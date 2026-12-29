@@ -193,10 +193,10 @@ function use_blocks(g: ssa.SFunc, pos: i32[], n: i32, asked: boolean[]): i32[][]
       }
     }
     let t = b.term;
-    if (t.kind_tag == ssa.TERM_BRIF && t.cond >= 0 && t.cond < n && asked[t.cond]) {
+    if (t.kind_tag == ssa.BrIfTerm && t.cond >= 0 && t.cond < n && asked[t.cond]) {
       uses = uses.with(t.cond, uses[t.cond].append(bi));
     }
-    if (t.kind_tag == ssa.TERM_RET && t.value >= 0 && t.value < n && asked[t.value]) {
+    if (t.kind_tag == ssa.RetTerm && t.value >= 0 && t.value < n && asked[t.value]) {
       uses = uses.with(t.value, uses[t.value].append(bi));
     }
   }
@@ -769,7 +769,7 @@ function spent_by(f: ssasem.Func, lent: boolean, parent: boolean[], deps: i32[][
       }
       spent = spend(spent, parent, ssasem.update_base(ins), bi);
     }
-    if (b.term.kind_tag == ssa.TERM_RET) {
+    if (b.term.kind_tag == ssa.RetTerm) {
       spent = spend(spent, parent, b.term.value, bi);
     }
     spent = spend_phi_inputs(g, pos, b, spent, parent, bi);
@@ -868,7 +868,7 @@ function reads_across(g: ssa.SFunc, b: ssa.SBlock, ins: ssa.SInst, at: i32[]): b
 
 function returns_across(b: ssa.SBlock, at: i32[], bi: i32): boolean {
   let v = b.term.value;
-  return b.term.kind_tag == ssa.TERM_RET && v >= 0 && v < at.len() && at[v] >= 0 && at[v] != bi;
+  return b.term.kind_tag == ssa.RetTerm && v >= 0 && v < at.len() && at[v] >= 0 && at[v] != bi;
 }
 
 function projection_blocks(g: ssa.SFunc, values: typeinfo.Type[]): i32[] {
@@ -933,7 +933,7 @@ function rereads_any(rd: Reads, g: ssa.SFunc, bi: i32, b: ssa.SBlock): boolean {
       }
     }
   }
-  if (b.term.kind_tag == ssa.TERM_RET && read_above(rd, bi, b.term.value)) {
+  if (b.term.kind_tag == ssa.RetTerm && read_above(rd, bi, b.term.value)) {
     return true;
   }
   for which in 0..ssa.successor_count(b.term) {
@@ -971,7 +971,7 @@ function sink_block(rd: Reads, g: ssa.SFunc, bi: i32, b: ssa.SBlock, values: typ
     }
   }
   let term = b.term;
-  if (b.term.kind_tag == ssa.TERM_RET) {
+  if (b.term.kind_tag == ssa.RetTerm) {
     r = reread(rd, g, bi, r, b.term.value);
     term = ssa.STerm { ...term, value: standing(r, b.term.value) };
   }

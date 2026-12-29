@@ -93,7 +93,7 @@ function decidable(g: ssa.SFunc): boolean {
     }
   }
   for b in g.blocks {
-    if (b.term.kind_tag == ssa.TERM_BRIF && b.term.cond >= 0 && b.term.cond < g.nvals && constant[b.term.cond]) {
+    if (b.term.kind_tag == ssa.BrIfTerm && b.term.cond >= 0 && b.term.cond < g.nvals && constant[b.term.cond]) {
       return true;
     }
   }
@@ -198,7 +198,7 @@ function thread_round(f: ssasem.Func, g: ssa.SFunc): Round {
 }
 
 function decided_term(f: ssasem.Func, s: Seen, bi: i32, t: ssa.STerm): ssa.STerm {
-  if (t.kind_tag != ssa.TERM_BRIF || t.t == t.f) {
+  if (t.kind_tag != ssa.BrIfTerm || t.t == t.f) {
     return t;
   }
   let d = outcome(f, s, s.head[bi], no_facts(), t.cond);
@@ -256,10 +256,10 @@ function float_constant(f: ssasem.Func, ins: ssa.SInst): boolean {
 }
 
 function moved_term(f: ssasem.Func, g: ssa.SFunc, s: Seen, bi: i32, t: ssa.STerm): ssa.STerm {
-  if (t.kind_tag == ssa.TERM_BR) {
+  if (t.kind_tag == ssa.BrTerm) {
     return ssa.t_br(reached(f, g, s, s.head[bi], t.target));
   }
-  if (t.kind_tag != ssa.TERM_BRIF) {
+  if (t.kind_tag != ssa.BrIfTerm) {
     return t;
   }
   if (t.t == t.f) {
@@ -286,7 +286,7 @@ function reached(f: ssasem.Func, g: ssa.SFunc, s: Seen, h: i32, id: i32): i32 {
   for hops in 0..16 {
     let b = g.blocks[s.at[cur]];
     let next: i32 = -1;
-    if (b.insts.len() == 0 && b.term.kind_tag == ssa.TERM_BR) {
+    if (b.insts.len() == 0 && b.term.kind_tag == ssa.BrTerm) {
       next = b.term.target;
     } else if (only_tests(f, s, b)) {
       let d = outcome(f, s, h, path, b.term.cond);
@@ -313,7 +313,7 @@ function reached(f: ssasem.Func, g: ssa.SFunc, s: Seen, h: i32, id: i32): i32 {
 // constants that only the test reads.
 function only_tests(f: ssasem.Func, s: Seen, b: ssa.SBlock): boolean {
   let n = b.insts.len();
-  if (n == 0 || b.term.kind_tag != ssa.TERM_BRIF || b.term.t == b.term.f) {
+  if (n == 0 || b.term.kind_tag != ssa.BrIfTerm || b.term.t == b.term.f) {
     return false;
   }
   let ins = b.insts[n - 1];
@@ -727,7 +727,7 @@ function block_facts(f: ssasem.Func, g: ssa.SFunc, s: Seen, dom: ssadeps.Dom): S
       }
       head = head.with(bi, h);
     }
-    if (b.term.kind_tag == ssa.TERM_BRIF && b.term.t != b.term.f) {
+    if (b.term.kind_tag == ssa.BrIfTerm && b.term.t != b.term.f) {
       let q = test_of(f, s.defs, b.term.cond);
       if (q.ok) {
         on_t = on_t.with(bi, facts.root.len());
@@ -909,7 +909,7 @@ function joined_into(into: i32[], bi: i32): i32 {
 
 function forwardable(g: ssa.SFunc, at: i32[], yi: i32): boolean {
   let y = g.blocks[yi];
-  if (y.term.kind_tag != ssa.TERM_BR || y.preds.len() == 0 || y.id == g.entry) {
+  if (y.term.kind_tag != ssa.BrTerm || y.preds.len() == 0 || y.id == g.entry) {
     return false;
   }
   let x = y.term.target;
@@ -928,7 +928,7 @@ function forwardable(g: ssa.SFunc, at: i32[], yi: i32): boolean {
       return false;
     }
     let qb = g.blocks[at[q]];
-    if (qb.term.kind_tag != ssa.TERM_BR || qb.term.target != y.id) {
+    if (qb.term.kind_tag != ssa.BrTerm || qb.term.target != y.id) {
       return false;
     }
   }
@@ -945,10 +945,10 @@ function join_cost_allows(g: ssa.SFunc, at: i32[], yi: i32, xi: i32, stack_phi_j
 // empty blocks.
 function ends_on_phi(g: ssa.SFunc, at: i32[], xi: i32): boolean {
   let xb = g.blocks[xi];
-  if (xb.term.kind_tag == ssa.TERM_RET) {
+  if (xb.term.kind_tag == ssa.RetTerm) {
     return phi_of(xb, xb.term.value).kind_tag == ssa.PHI;
   }
-  if (xb.term.kind_tag == ssa.TERM_BRIF) {
+  if (xb.term.kind_tag == ssa.BrIfTerm) {
     return xb.term.t != xb.term.f && phi_of(xb, xb.term.cond).kind_tag == ssa.PHI;
   }
   return chained_branch(g, at, xi) >= 0;
@@ -1117,7 +1117,7 @@ function merge_branch_chains(g0: ssa.SFunc): Forwarded {
 
 function chained_branch(g: ssa.SFunc, at: i32[], ji: i32): i32 {
   let jb = g.blocks[ji];
-  if (jb.term.kind_tag != ssa.TERM_BR || !ssa.has_phi(jb)) {
+  if (jb.term.kind_tag != ssa.BrTerm || !ssa.has_phi(jb)) {
     return -1;
   }
   let from = jb.id;
@@ -1128,10 +1128,10 @@ function chained_branch(g: ssa.SFunc, at: i32[], ji: i32): i32 {
       return -1;
     }
     let nb = g.blocks[ni];
-    if (nb.term.kind_tag == ssa.TERM_BRIF) {
+    if (nb.term.kind_tag == ssa.BrIfTerm) {
       return if (phi_of(jb, nb.term.cond).kind_tag == ssa.PHI && nb.term.t != nb.term.f) { ni } else { -1 };
     }
-    if (nb.term.kind_tag != ssa.TERM_BR) {
+    if (nb.term.kind_tag != ssa.BrTerm) {
       return -1;
     }
     from = nb.id;
@@ -1205,7 +1205,7 @@ function first_returning_join(f: ssasem.Func, g: ssa.SFunc, at: i32[]): i32 {
 
 function returning_join(f: ssasem.Func, g: ssa.SFunc, at: i32[], defs: ssa.SInst[], ri: i32): boolean {
   let r = g.blocks[ri];
-  return r.term.kind_tag == ssa.TERM_RET && r.preds.len() > 0 && r.id != g.entry && returns_arm_values(f, defs, r) && only_phis(r) && entered_by_jumps(g, at, r);
+  return r.term.kind_tag == ssa.RetTerm && r.preds.len() > 0 && r.id != g.entry && returns_arm_values(f, defs, r) && only_phis(r) && entered_by_jumps(g, at, r);
 }
 
 // A returned view keeps the shape that the return lowering gives it
@@ -1237,7 +1237,7 @@ function entered_by_jumps(g: ssa.SFunc, at: i32[], r: ssa.SBlock): boolean {
       return false;
     }
     let qb = g.blocks[at[q]];
-    if (qb.term.kind_tag != ssa.TERM_BR || qb.term.target != r.id) {
+    if (qb.term.kind_tag != ssa.BrTerm || qb.term.target != r.id) {
       return false;
     }
   }
@@ -1417,7 +1417,7 @@ function constant_join(g: ssa.SFunc, at: i32[], uses: i32[], defs: ssa.SInst[], 
   let chain: i32[] = [];
   let bi = ji;
   for _ in 0..16 {
-    if (g.blocks[bi].term.kind_tag != ssa.TERM_BR) {
+    if (g.blocks[bi].term.kind_tag != ssa.BrTerm) {
       break;
     }
     let target = g.blocks[bi].term.target;
@@ -1438,7 +1438,7 @@ function constant_join(g: ssa.SFunc, at: i32[], uses: i32[], defs: ssa.SInst[], 
     bi = next;
   }
   let bb = g.blocks[bi];
-  if (bb.term.kind_tag != ssa.TERM_BRIF || bb.term.t == bb.term.f) {
+  if (bb.term.kind_tag != ssa.BrIfTerm || bb.term.t == bb.term.f) {
     return no_join(ji);
   }
   let cond = phi_of(jb, bb.term.cond);
@@ -1474,7 +1474,7 @@ function constant_join(g: ssa.SFunc, at: i32[], uses: i32[], defs: ssa.SInst[], 
     }
     let qi = at[q];
     let qb = g.blocks[qi];
-    if (qi == ji || qb.term.kind_tag != ssa.TERM_BR || qb.term.target != jb.id) {
+    if (qi == ji || qb.term.kind_tag != ssa.BrTerm || qb.term.target != jb.id) {
       return no_join(ji);
     }
   }
@@ -1735,7 +1735,7 @@ function read_in_arms(b: ssa.SBlock, at: i32[], dom: ssadeps.Dom, c: Join, xi: i
   let term = b.term;
   if (ssa.term_operand(term) == v) {
     let nv = if (arm_of(dom, c, xi) == c.t) { val_t } else { val_f };
-    term = if (term.kind_tag == ssa.TERM_RET) { ssa.STerm { ...term, value: nv } } else { ssa.STerm { ...term, cond: nv } };
+    term = if (term.kind_tag == ssa.RetTerm) { ssa.STerm { ...term, value: nv } } else { ssa.STerm { ...term, cond: nv } };
   }
   return ssa.SBlock { ...b, insts: insts, term: term };
 }
@@ -1970,7 +1970,7 @@ function decided_land(f: ssasem.Func, g: ssa.SFunc, s: Seen, ji: i32, p: i32, ti
 // block does not end in such a test.
 function tail_start(f: ssasem.Func, s: Seen, b: ssa.SBlock): i32 {
   let n = b.insts.len();
-  if (n == 0 || b.term.kind_tag != ssa.TERM_BRIF || b.term.t == b.term.f) {
+  if (n == 0 || b.term.kind_tag != ssa.BrIfTerm || b.term.t == b.term.f) {
     return -1;
   }
   let ins = b.insts[n - 1];
@@ -1996,7 +1996,7 @@ function entered_by_jumps_from_outside(g: ssa.SFunc, at: i32[], dom: ssadeps.Dom
       return false;
     }
     let qb = g.blocks[at[q]];
-    if (qb.term.kind_tag != ssa.TERM_BR || qb.term.target != jb.id || ssadeps.dom_holds(dom, at[q], ji)) {
+    if (qb.term.kind_tag != ssa.BrTerm || qb.term.target != jb.id || ssadeps.dom_holds(dom, at[q], ji)) {
       return false;
     }
   }
@@ -2013,7 +2013,7 @@ function enclosed_blocks(f: ssasem.Func, g: ssa.SFunc, s: Seen, ji: i32): i32[] 
     grew = false;
     for k in 0..blocks.len() {
       let t = g.blocks[blocks[k]].term;
-      if (t.kind_tag != ssa.TERM_BR && t.kind_tag != ssa.TERM_BRIF) {
+      if (t.kind_tag != ssa.BrTerm && t.kind_tag != ssa.BrIfTerm) {
         return [];
       }
       for which in 0..ssa.edge_count(t) {
@@ -2237,7 +2237,7 @@ function renamed_list(from: i32[], to: i32[], vs: i32[]): i32[] {
 
 function copied_term(t: ssa.STerm, olds: i32[], map: i32[], old_ids: i32[], ids: i32[]): ssa.STerm {
   let out = ssa.STerm { ...t, target: renamed(old_ids, ids, t.target), t: renamed(old_ids, ids, t.t), f: renamed(old_ids, ids, t.f) };
-  if (t.kind_tag == ssa.TERM_BRIF) {
+  if (t.kind_tag == ssa.BrIfTerm) {
     out = ssa.STerm { ...out, cond: renamed(olds, map, t.cond) };
   }
   return out;
@@ -2245,13 +2245,13 @@ function copied_term(t: ssa.STerm, olds: i32[], map: i32[], old_ids: i32[], ids:
 
 function retargeted(t: ssa.STerm, from: i32, to: i32): ssa.STerm {
   let out = t;
-  if (out.kind_tag == ssa.TERM_BR && out.target == from) {
+  if (out.kind_tag == ssa.BrTerm && out.target == from) {
     out = ssa.STerm { ...out, target: to };
   }
-  if (out.kind_tag == ssa.TERM_BRIF && out.t == from) {
+  if (out.kind_tag == ssa.BrIfTerm && out.t == from) {
     out = ssa.STerm { ...out, t: to };
   }
-  if (out.kind_tag == ssa.TERM_BRIF && out.f == from) {
+  if (out.kind_tag == ssa.BrIfTerm && out.f == from) {
     out = ssa.STerm { ...out, f: to };
   }
   return out;
@@ -2565,9 +2565,9 @@ function reread(b: ssa.SBlock, at: i32[], reach: i32[], v: i32, xi: i32): ssa.SB
     insts = insts.append(ssa.SInst { ...ins, args: args });
   }
   let term = b.term;
-  if (term.kind_tag == ssa.TERM_BRIF && term.cond == v) {
+  if (term.kind_tag == ssa.BrIfTerm && term.cond == v) {
     term = ssa.STerm { ...term, cond: reach[xi] };
-  } else if (term.kind_tag == ssa.TERM_RET && term.value == v) {
+  } else if (term.kind_tag == ssa.RetTerm && term.value == v) {
     term = ssa.STerm { ...term, value: reach[xi] };
   }
   return ssa.SBlock { ...b, insts: insts, term: term };

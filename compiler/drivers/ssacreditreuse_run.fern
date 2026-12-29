@@ -82,7 +82,7 @@ function sparse_checks(f: ssa.SFunc, d: ssa.SFunc, r: ssa.SFunc): void {
   let changed = false;
   for b in mapped.blocks {
     let term = b.term;
-    if (!changed && term.kind_tag == ssa.TERM_BRIF) {
+    if (!changed && term.kind_tag == ssa.BrIfTerm) {
       term = ssa.STerm { ...term, cond: 0 };
       changed = true;
     }
@@ -501,7 +501,7 @@ function target_checks(target: string): void {
   }
   expect(ssa.SFunc { ...f, nvals: 2147483647 }, d, r, false, "invalid reuse boundary", 49);
   expect(ssa.SFunc { ...f, nparams: 1 }, d, r, false, "invalid reuse boundary", 50);
-  let orphan = ssa.SBlock { id: 2147483647, insts: [], preds: [], term: ssa.STerm { kind_tag: ssa.TERM_RET, cond: 0, target: 0, t: 0, f: 0, value: 0, targets: [] } };
+  let orphan = ssa.SBlock { id: 2147483647, insts: [], preds: [], term: ssa.STerm { kind_tag: ssa.RetTerm, cond: 0, target: 0, t: 0, f: 0, value: 0, targets: [] } };
   expect(ssa.SFunc { ...f, blocks: f.blocks.append(orphan) }, d, r, false, "unsupported reuse cycle or unreachable block", 51);
   expect(f, d, r, true, "proved guarded two-child partial replacement", 37);
 }

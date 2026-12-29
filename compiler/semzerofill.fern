@@ -89,7 +89,7 @@ function reads_inner(block: ssa.SBlock, inner: boolean[]): boolean {
       }
     }
   }
-  return block.term.kind_tag == ssa.TERM_RET && marked(inner, block.term.value) || block.term.kind_tag == ssa.TERM_BRIF && marked(inner, block.term.cond);
+  return block.term.kind_tag == ssa.RetTerm && marked(inner, block.term.value) || block.term.kind_tag == ssa.BrIfTerm && marked(inner, block.term.cond);
 }
 
 function loop_values(f: ssasem.Func, c: semunroll.Counted, phi: i32, step: i32, appended: i32): Option[boolean[]] {
@@ -255,7 +255,7 @@ pub function fill(f: ssasem.Func, c: semunroll.Counted, phi: i32, bound: i32, be
 }
 
 function jump(target: i32): ssa.STerm {
-  return ssa.STerm { kind_tag: ssa.TERM_BR, cond: 0, target: target, t: 0, f: 0, value: 0, targets: [] };
+  return ssa.STerm { kind_tag: ssa.BrTerm, cond: 0, target: target, t: 0, f: 0, value: 0, targets: [] };
 }
 
 // The zeroed array of `bound` elements, then the kernel of `written` when the
@@ -294,7 +294,7 @@ function replace(f: ssasem.Func, c: semunroll.Counted, phi: i32, original: i32, 
       blocks = blocks.append(fresh).append(join);
     } else if (i != c.bodies[0]) {
       if (i == before) {
-        block = ssa.SBlock { ...block, insts: block.insts.append(condition), term: ssa.STerm { kind_tag: ssa.TERM_BRIF, cond: value, target: 0, t: next, f: next + 1, value: 0, targets: [] } };
+        block = ssa.SBlock { ...block, insts: block.insts.append(condition), term: ssa.STerm { kind_tag: ssa.BrIfTerm, cond: value, target: 0, t: next, f: next + 1, value: 0, targets: [] } };
       } else if (i == exit) {
         block = ssa.SBlock { ...block, preds: [next + 1] };
       }

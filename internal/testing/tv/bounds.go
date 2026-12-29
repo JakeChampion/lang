@@ -25,9 +25,12 @@ type Block struct {
 	Term  Term
 }
 
+// Term is how a block ends. A switch goes to Else when no entry of Targets
+// has the value of Cond.
 type Term struct {
-	Kind, Cond, Target, Then, Else, Value int
-	Targets                               []int
+	Kind                            string
+	Cond, Target, Then, Else, Value int
+	Targets                         []int
 }
 
 // Fact is something that a pass knows of a value from other functions
@@ -101,8 +104,10 @@ func (f *BoundsFunc) add(w []string) error {
 		f.Blocks = append(f.Blocks, Block{ID: p.one(w[1]), Preds: p.list(w[2])})
 	case len(f.Blocks) == 0:
 		return fmt.Errorf("want a block first")
+	case len(w) == 8 && w[0] == "term" && !termKinds[w[1]]:
+		return fmt.Errorf("unknown end of a block")
 	case len(w) == 8 && w[0] == "term":
-		f.last().Term = Term{Kind: p.one(w[1]), Cond: p.one(w[2]), Target: p.one(w[3]), Then: p.one(w[4]), Else: p.one(w[5]), Value: p.one(w[6]), Targets: p.list(w[7])}
+		f.last().Term = Term{Kind: w[1], Cond: p.one(w[2]), Target: p.one(w[3]), Then: p.one(w[4]), Else: p.one(w[5]), Value: p.one(w[6]), Targets: p.list(w[7])}
 	case len(w) == 8 && (w[0] == "!" || w[0] == "."):
 		b := f.last()
 		b.Insts = append(b.Insts, Inst{Claim: w[0] == "!", Kind: p.one(w[1]), Result: p.one(w[2]), Type: w[3], Op: w[4], Imm: p.one(w[5]), Args: p.list(w[6]), Str: w[7]})
@@ -200,10 +205,6 @@ const (
 	semBytesNew    = -55
 	semArrayZero   = -59
 	semArrSwap     = -61
-
-	termBr   = 2
-	termBrIf = 3
-	termSw   = 5
 
 	accessChecked = 0
 	accessGroup   = 2
@@ -438,12 +439,12 @@ func dominators(f BoundsFunc) dominance {
 		t := f.Blocks[b].Term
 		var next []int
 		switch t.Kind {
-		case termBr:
+		case "br":
 			next = []int{t.Target}
-		case termBrIf:
+		case "brif":
 			next = []int{t.Then, t.Else}
-		case termSw:
-			next = append(append(next, t.Targets...), t.Target)
+		case "switch":
+			next = append(append(next, t.Targets...), t.Else)
 		}
 		for _, id := range next {
 			if to, ok := at[id]; ok && !visited[to] {
@@ -604,7 +605,7 @@ func sameElements(d Inst) bool {
 func (p *prover) widen(joins bool) {
 	var more []part
 	for b, blk := range p.f.Blocks {
-		if blk.Term.Kind == termBrIf && !p.branch[b] && (joins && p.defs[blk.Term.Cond].Kind == sPhi || p.touches(p.v(blk.Term.Cond), map[part]bool{})) {
+		if blk.Term.Kind == "brif" && !p.branch[b] && (joins && p.defs[blk.Term.Cond].Kind == sPhi || p.touches(p.v(blk.Term.Cond), map[part]bool{})) {
 			p.branch[b] = true
 			more = append(more, p.v(blk.Term.Cond))
 		}
@@ -828,17 +829,17 @@ type edge struct {
 func (p *prover) edges(b int) []edge {
 	t := p.f.Blocks[b].Term
 	switch t.Kind {
-	case termBr:
+	case "br":
 		return []edge{{to: t.Target}}
-	case termBrIf:
+	case "brif":
 		if !p.branch[b] {
 			return []edge{{to: t.Then}, {to: t.Else}}
 		}
 		x := p.v(t.Cond).name()
 		return []edge{{t.Then, []string{x}}, {t.Else, []string{"(not " + x + ")"}}}
-	case termSw:
+	case "switch":
 		var out []edge
-		for _, to := range append(append([]int{}, t.Targets...), t.Target) {
+		for _, to := range append(append([]int{}, t.Targets...), t.Else) {
 			if _, ok := p.at[to]; ok {
 				out = append(out, edge{to: to})
 			}
@@ -1260,6 +1261,8 @@ func (p *prover) constant(v int) (int64, bool) {
 	n, err := strconv.ParseInt(d.Str, 10, 64)
 	return n, err == nil
 }
+
+var termKinds = map[string]bool{"none": true, "ret": true, "br": true, "brif": true, "unreachable": true, "switch": true}
 
 var comparisons = map[string]string{"<": "(< %s %s)", "<=": "(<= %s %s)", ">": "(> %s %s)", ">=": "(>= %s %s)", "==": "(= %s %s)", "!=": "(not (= %s %s))", "&&": "(and %s %s)", "||": "(or %s %s)"}
 

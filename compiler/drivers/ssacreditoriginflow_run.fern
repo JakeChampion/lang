@@ -92,10 +92,10 @@ function changed(f: ssa.SFunc, mode: i32): ssa.SFunc {
       }
       insts = insts.append(op);
     }
-    if (term.kind_tag == ssa.TERM_RET && mode == 7) {
+    if (term.kind_tag == ssa.RetTerm && mode == 7) {
       term = ssa.STerm { ...term, value: 1 };
     }
-    if (term.kind_tag == ssa.TERM_BRIF) {
+    if (term.kind_tag == ssa.BrIfTerm) {
       if (mode == 13) {
         term = ssa.STerm { ...term, cond: 1 };
       }
@@ -126,7 +126,7 @@ function copies(f: ssa.SFunc): ssa.SFunc {
     if (b.id == f.entry) {
       insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.COPY, result: f.nvals, args: [1], imm: 0, str: "", counted: false });
     }
-    if (term.kind_tag == ssa.TERM_RET) {
+    if (term.kind_tag == ssa.RetTerm) {
       insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.COPY, result: f.nvals + 1, args: [term.value], imm: 0, str: "", counted: false });
       term = ssa.STerm { ...term, value: f.nvals + 1 };
     }
@@ -146,10 +146,10 @@ function sparse(f: ssa.SFunc): ssa.SFunc {
       preds = preds.append(2147483647 - p);
     }
     let term = b.term;
-    if (term.kind_tag == ssa.TERM_BR) {
+    if (term.kind_tag == ssa.BrTerm) {
       term = ssa.STerm { ...term, target: 2147483647 - term.target };
     }
-    if (term.kind_tag == ssa.TERM_BRIF) {
+    if (term.kind_tag == ssa.BrIfTerm) {
       term = ssa.STerm { ...term, t: 2147483647 - term.t, f: 2147483647 - term.f };
     }
     blocks = blocks.append(ssa.SBlock { ...b, id: 2147483647 - b.id, preds: preds, term: term });
@@ -185,13 +185,13 @@ function phi_controls(f: ssa.SFunc, producer: ssa.SFunc): void {
   expect(ssa.SFunc { ...f, blocks: chained, nvals: f.nvals + 1 }, [producer], "unavailable caller origin phi", 52);
   expect(sparse_ids.rename(ssa.SFunc { ...f, blocks: chained, nvals: f.nvals + 1 }), [producer], "unavailable caller origin phi", 52);
   expect(ssa.SFunc { ...f, blocks: duplicate }, [producer], "invalid caller origin graph", 53);
-  let cyclic_block = ssa.SBlock { id: 2147483647, insts: [], preds: [2147483647], term: ssa.STerm { kind_tag: ssa.TERM_BR, cond: -1, target: 2147483647, t: -1, f: -1, value: -1, targets: [] } };
+  let cyclic_block = ssa.SBlock { id: 2147483647, insts: [], preds: [2147483647], term: ssa.STerm { kind_tag: ssa.BrTerm, cond: -1, target: 2147483647, t: -1, f: -1, value: -1, targets: [] } };
   expect(ssa.SFunc { ...f, blocks: f.blocks.append(cyclic_block) }, [producer], "unsupported caller origin cycle", 54);
   expect(changed(copies(f), 1), [producer], "invalid caller origin credit transfer", 55);
   let dead: ssa.SBlock[] = [];
   for b in f.blocks {
     let term = b.term;
-    if (term.kind_tag == ssa.TERM_BRIF) {
+    if (term.kind_tag == ssa.BrIfTerm) {
       term = ssa.STerm { ...term, cond: 3 };
     }
     let insts: ssa.SInst[] = [];

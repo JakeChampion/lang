@@ -36,7 +36,7 @@ function sparse(f: ssa.SFunc): ssa.SFunc {
       preds = preds.append(p + 100000);
     }
     let t = b.term;
-    t = ssa.STerm { ...t, value: if (t.kind_tag == ssa.TERM_RET) { 2147483646 - t.value } else { t.value }, cond: if (t.kind_tag == ssa.TERM_BRIF) { 2147483646 - t.cond } else { t.cond }, target: t.target + 100000, t: t.t + 100000, f: t.f + 100000 };
+    t = ssa.STerm { ...t, value: if (t.kind_tag == ssa.RetTerm) { 2147483646 - t.value } else { t.value }, cond: if (t.kind_tag == ssa.BrIfTerm) { 2147483646 - t.cond } else { t.cond }, target: t.target + 100000, t: t.t + 100000, f: t.f + 100000 };
     blocks = blocks.append(ssa.SBlock { ...b, id: b.id + 100000, preds: preds, insts: insts, term: t });
   }
   return ssa.SFunc { ...f, nvals: 2147483647, entry: f.entry + 100000, blocks: blocks };
@@ -64,7 +64,7 @@ function block_controls(row: ssaprepare.Emitted, f: ssa.SFunc): void {
   check(row, ssa.SFunc { ...high, entry: 2147483647 }, false);
   check(row, ssa.SFunc { ...high, blocks: high.blocks.with(1, ssa.SBlock { ...high.blocks[1], id: high.blocks[0].id }) }, false);
   let b = high.blocks[0];
-  check(row, ssa.SFunc { ...high, blocks: high.blocks.with(0, ssa.SBlock { ...b, term: ssa.STerm { ...b.term, kind_tag: ssa.TERM_BR, target: 2147483647 } }) }, false);
+  check(row, ssa.SFunc { ...high, blocks: high.blocks.with(0, ssa.SBlock { ...b, term: ssa.STerm { ...b.term, kind_tag: ssa.BrTerm, target: 2147483647 } }) }, false);
 }
 
 function index_controls(row: ssaprepare.Emitted, f: ssa.SFunc, join: i32): void {
@@ -86,11 +86,11 @@ function index_controls(row: ssaprepare.Emitted, f: ssa.SFunc, join: i32): void 
   let blocks = copied.blocks;
   let prior = blocks[join].id;
   let ret = blocks[join].term;
-  blocks = blocks.with(join, ssa.SBlock { ...blocks[join], term: ssa.STerm { ...ret, kind_tag: ssa.TERM_BR, target: 100000 } });
+  blocks = blocks.with(join, ssa.SBlock { ...blocks[join], term: ssa.STerm { ...ret, kind_tag: ssa.BrTerm, target: 100000 } });
   i = 0;
   while (i < 65) {
     let id = 100000 + i * 31;
-    let term = if (i == 64) { ret } else { ssa.STerm { ...ret, kind_tag: ssa.TERM_BR, target: id + 31 } };
+    let term = if (i == 64) { ret } else { ssa.STerm { ...ret, kind_tag: ssa.BrTerm, target: id + 31 } };
     blocks = blocks.append(ssa.SBlock { ...b, id: id, insts: [], preds: [prior], term: term });
     prior = id;
     i += 1;
@@ -110,8 +110,8 @@ function index_controls(row: ssaprepare.Emitted, f: ssa.SFunc, join: i32): void 
 function queue_controls(row: ssaprepare.Emitted, f: ssa.SFunc, join: i32): void {
   let b = f.blocks[join];
   let branch = ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CONST_BOOL, result: f.nvals, args: [], imm: 1, str: "", counted: false };
-  let split = ssa.SBlock { ...b, insts: b.insts.append(branch), term: ssa.STerm { ...b.term, kind_tag: ssa.TERM_BRIF, cond: branch.result, t: 10000, f: 10001 } };
-  let left = ssa.SBlock { id: 10000, insts: [], preds: [b.id], term: ssa.STerm { ...b.term, kind_tag: ssa.TERM_BR, target: 10002 } };
+  let split = ssa.SBlock { ...b, insts: b.insts.append(branch), term: ssa.STerm { ...b.term, kind_tag: ssa.BrIfTerm, cond: branch.result, t: 10000, f: 10001 } };
+  let left = ssa.SBlock { id: 10000, insts: [], preds: [b.id], term: ssa.STerm { ...b.term, kind_tag: ssa.BrTerm, target: 10002 } };
   let right = ssa.SBlock { ...left, id: 10001 };
   let tail = ssa.SBlock { ...b, id: 10002, insts: [], preds: [left.id, right.id] };
   let blocks = [tail, right, left];
@@ -137,7 +137,7 @@ function queue_controls(row: ssaprepare.Emitted, f: ssa.SFunc, join: i32): void 
 function predecessor_graph(f: ssa.SFunc, join: i32, take_first: boolean): ssa.SFunc {
   let b = f.blocks[join];
   let branch = ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CONST_BOOL, result: f.nvals, args: [], imm: if (take_first) { 1 } else { 0 }, str: "", counted: false };
-  let blocks = f.blocks.with(join, ssa.SBlock { ...b, insts: b.insts.append(branch), term: ssa.STerm { ...b.term, kind_tag: ssa.TERM_BR, target: 200000 } });
+  let blocks = f.blocks.with(join, ssa.SBlock { ...b, insts: b.insts.append(branch), term: ssa.STerm { ...b.term, kind_tag: ssa.BrTerm, target: 200000 } });
   let preds: i32[] = [];
   let args: i32[] = [];
   let i = 65;
@@ -146,8 +146,8 @@ function predecessor_graph(f: ssa.SFunc, join: i32, take_first: boolean): ssa.SF
     let leaf = 100000 + i * 31;
     let spine = 200000 + i * 31;
     let copy = ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.COPY, result: f.nvals + 1 + i, args: [b.term.value], imm: 0, str: "", counted: false };
-    let term = if (i == 64) { ssa.STerm { ...b.term, kind_tag: ssa.TERM_BR, target: leaf } } else { ssa.STerm { ...b.term, kind_tag: ssa.TERM_BRIF, cond: branch.result, t: leaf, f: spine + 31 } };
-    blocks = blocks.append(ssa.SBlock { id: leaf, insts: [copy], preds: [spine], term: ssa.STerm { ...b.term, kind_tag: ssa.TERM_BR, target: 300000 } });
+    let term = if (i == 64) { ssa.STerm { ...b.term, kind_tag: ssa.BrTerm, target: leaf } } else { ssa.STerm { ...b.term, kind_tag: ssa.BrIfTerm, cond: branch.result, t: leaf, f: spine + 31 } };
+    blocks = blocks.append(ssa.SBlock { id: leaf, insts: [copy], preds: [spine], term: ssa.STerm { ...b.term, kind_tag: ssa.BrTerm, target: 300000 } });
     blocks = blocks.append(ssa.SBlock { id: spine, insts: [], preds: [if (i == 0) { b.id } else { spine - 31 }], term: term });
     preds = preds.append(leaf);
     args = args.append(copy.result);
@@ -220,5 +220,5 @@ pub function run(out: ssaprepare.Output): void {
   let copied = ssa.SFunc { ...f, nvals: f.nvals + 1, blocks: f.blocks.with(join, ssa.SBlock { ...b, insts: [phi, copy], term: ssa.STerm { ...b.term, value: copy.result } }) };
   check(row, copied, true);
   check(row, ssa.SFunc { ...copied, blocks: copied.blocks.with(join, ssa.SBlock { ...b, insts: [copy, phi] }) }, false);
-  check(row, ssa.SFunc { ...f, blocks: f.blocks.with(join, ssa.SBlock { ...b, term: ssa.STerm { ...b.term, kind_tag: ssa.TERM_BR, target: b.id }, preds: b.preds.append(b.id), insts: [ssa.SInst { ...phi, args: phi.args.append(phi.result) }] }) }, false);
+  check(row, ssa.SFunc { ...f, blocks: f.blocks.with(join, ssa.SBlock { ...b, term: ssa.STerm { ...b.term, kind_tag: ssa.BrTerm, target: b.id }, preds: b.preds.append(b.id), insts: [ssa.SInst { ...phi, args: phi.args.append(phi.result) }] }) }, false);
 }

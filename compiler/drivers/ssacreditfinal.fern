@@ -73,7 +73,7 @@ function damaged(f: ssa.SFunc): ssa.SFunc {
       }
     }
     let term = b.term;
-    if (f.name == "handoff" && term.kind_tag == ssa.TERM_RET) {
+    if (f.name == "handoff" && term.kind_tag == ssa.RetTerm) {
       term = ssa.STerm { ...term, value: 1 };
       changed = true;
     }

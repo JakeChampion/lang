@@ -51,13 +51,13 @@ function input_error(f: ssa.SFunc): string {
       }
       seen = seen.append(p);
     }
-    if (b.term.kind_tag < ssa.TERM_RET || b.term.kind_tag > ssa.TERM_BRIF || b.term.kind_tag == ssa.TERM_BRIF && b.term.t == b.term.f) {
+    if (!ssa.plain_end(b.term) || b.term.kind_tag == ssa.BrIfTerm && b.term.t == b.term.f) {
       return "invalid scalar helper terminator";
     }
     let targets: i32[] = [];
-    if (b.term.kind_tag == ssa.TERM_BR) {
+    if (b.term.kind_tag == ssa.BrTerm) {
       targets = [b.term.target];
-    } else if (b.term.kind_tag == ssa.TERM_BRIF) {
+    } else if (b.term.kind_tag == ssa.BrIfTerm) {
       targets = [b.term.t, b.term.f];
     }
     for t in targets {
@@ -173,11 +173,11 @@ pub function zero_or_exit(f: ssa.SFunc): helper.Proof {
       }
       row = row.with(op.result, value);
     }
-    if (b.term.kind_tag == ssa.TERM_RET) {
+    if (b.term.kind_tag == ssa.RetTerm) {
       if (!readable(row, b.term.value) || row[b.term.value] != 1) {
         return refused(f, "scalar helper return not proven zero");
       }
-    } else if (b.term.kind_tag == ssa.TERM_BRIF && !readable(row, b.term.cond)) {
+    } else if (b.term.kind_tag == ssa.BrIfTerm && !readable(row, b.term.cond)) {
       return refused(f, "unavailable scalar helper condition");
     }
     rows = rows.with(chosen, row);
@@ -197,10 +197,10 @@ function follows(f: ssa.SFunc, rows: Number[][], live: boolean[], from: i32, to:
     return false;
   }
   let term = f.blocks[index].term;
-  if (term.kind_tag == ssa.TERM_BR) {
+  if (term.kind_tag == ssa.BrTerm) {
     return term.target == to;
   }
-  if (term.kind_tag == ssa.TERM_BRIF) {
+  if (term.kind_tag == ssa.BrIfTerm) {
     let condition = rows[index][term.cond];
     return term.t == to && (!condition.known || condition.value != 0) || term.f == to && (!condition.known || condition.value == 0);
   }
@@ -327,7 +327,7 @@ pub function outcomes(f: ssa.SFunc): Outcomes {
           row = row.with(op.result, value);
         }
       }
-      if (active && b.term.kind_tag == ssa.TERM_RET) {
+      if (active && b.term.kind_tag == ssa.RetTerm) {
         result = Outcomes { ...result, returns: result.returns.with(input, true) };
       }
       rows = rows.with(chosen, row);

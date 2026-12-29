@@ -25,7 +25,7 @@ function renamed(ids: i32[], v: i32): i32 {
 }
 
 function term_value(term: ssa.STerm): i32 {
-  if (term.kind_tag == ssa.TERM_RET) {
+  if (term.kind_tag == ssa.RetTerm) {
     return term.value;
   }
   if (ssa.tests(term)) {

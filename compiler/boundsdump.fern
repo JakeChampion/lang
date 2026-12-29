@@ -63,7 +63,7 @@ function graph_text(f: ssasem.Func, claimed: boolean[], facts: string): string {
       out = out.append(mark + " " + n(ins.kind_tag) + " " + n(ins.result) + " " + ty + " " + (if (ins.op == ast.NoOp) { "none" } else { ast.binary_text(ins.op) }) + " " + n(ins.imm) + " " + list(ins.args) + " " + text + "\n");
     }
     let t = blk.term;
-    out = out.append("term " + n(t.kind_tag) + " " + n(t.cond) + " " + n(t.target) + " " + n(t.t) + " " + n(t.f) + " " + n(t.value) + " " + list(t.targets) + "\n");
+    out = out.append("term " + ssa.term_name(t.kind_tag) + " " + n(t.cond) + " " + n(t.target) + " " + n(t.t) + " " + n(t.f) + " " + n(t.value) + " " + list(t.targets) + "\n");
   }
   return out.join("");
 }

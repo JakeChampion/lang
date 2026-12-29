@@ -162,7 +162,7 @@ function hole_reads(f: ssa.SFunc, at: i32[], defs: ssa.SInst[], uses: i32[], h: 
       }
       out = Reads { ...out, fills: out.fills.append(fill) };
     }
-    if (b.term.kind_tag == ssa.TERM_RET && b.term.value == h) {
+    if (b.term.kind_tag == ssa.RetTerm && b.term.value == h) {
       return bad;
     }
   }
@@ -195,13 +195,13 @@ function null_branch(defs: ssa.SInst[], uses: i32[], b: ssa.SBlock, ins: ssa.SIn
   if (ins.kind_tag != ssa.BINARY || ins.ir_kind != ir.K_EQ || ins.args.len() != 2 || ins.args[0] != h || !is_zero(defs, ins.args[1])) {
     return false;
   }
-  return b.term.kind_tag == ssa.TERM_BRIF && b.term.cond == ins.result && uses[ins.result] == 1 && b.term.t != b.term.f;
+  return b.term.kind_tag == ssa.BrIfTerm && b.term.cond == ins.result && uses[ins.result] == 1 && b.term.t != b.term.f;
 }
 
 // A block with one predecessor that ends in a jump and holds `count`
 // instructions.
 function arm_of(b: ssa.SBlock, count: i32): boolean {
-  return b.preds.len() == 1 && b.insts.len() == count && b.term.kind_tag == ssa.TERM_BR;
+  return b.preds.len() == 1 && b.insts.len() == count && b.term.kind_tag == ssa.BrTerm;
 }
 
 // The fill that the compare `ins` of the block at bi decides: the block ends
@@ -267,7 +267,7 @@ function passed_on(f: ssa.SFunc, at: i32[], own arms: i32[], from: i32): i32[] {
   let p = from;
   while (arms.len() < 16) {
     let t = ssa.position_of(at, f.blocks[p].term.target);
-    if (t < 0 || f.blocks[p].term.kind_tag != ssa.TERM_BR || !arm_of(f.blocks[t], 0) || util.index_of_i32(arms, t) >= 0) {
+    if (t < 0 || f.blocks[p].term.kind_tag != ssa.BrTerm || !arm_of(f.blocks[t], 0) || util.index_of_i32(arms, t) >= 0) {
       return arms;
     }
     arms = arms.append(t);
@@ -366,7 +366,7 @@ function edges_agree(f: ssa.SFunc, at: i32[], defs: ssa.SInst[], head: i32, h: i
 // then gets a null where the hole starts.
 function returns_carrier(f: ssa.SFunc, fills: Fill[], web: i32[]): boolean {
   for b in f.blocks {
-    if (b.term.kind_tag == ssa.TERM_RET && util.index_of_i32(web, b.term.value) >= 0 && !is_result(fills, b.term.value)) {
+    if (b.term.kind_tag == ssa.RetTerm && util.index_of_i32(web, b.term.value) >= 0 && !is_result(fills, b.term.value)) {
       return true;
     }
   }
@@ -449,7 +449,7 @@ function with_cell(f: ssa.SFunc, site: Loop, number: i32): ssa.SFunc {
         insts = util.append_all(insts, start_of(site, number, f.nvals + 3 * s));
       }
     }
-    if (term.kind_tag == ssa.TERM_RET && util.index_of_i32(site.web, term.value) >= 0) {
+    if (term.kind_tag == ssa.RetTerm && util.index_of_i32(site.web, term.value) >= 0) {
       let cell = reads + 2 * bi;
       insts = insts.append(ssa.frame_cell(cell, number, site.offset));
       insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.LD_AT, result: cell + 1, args: [cell], imm: site.offset, str: "", counted: false });

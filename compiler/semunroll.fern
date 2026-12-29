@@ -208,7 +208,7 @@ function loop_shape(f: ssasem.Func, d: ssa.DefSites, hi: i32): Counted {
   }
   let heads = straight_run(f, d, hi, h.id);
   let t = g.blocks[heads[heads.len() - 1]];
-  if (t.term.kind_tag != ssa.TERM_BRIF || t.term.t == t.term.f) {
+  if (t.term.kind_tag != ssa.BrIfTerm || t.term.t == t.term.f) {
     return no_loop();
   }
   let exit_id = t.term.f;
@@ -245,11 +245,11 @@ function straight_run(f: ssasem.Func, d: ssa.DefSites, bi: i32, head_id: i32): i
 
 // The one block a branch can go to, or -1. A branch on a constant goes to one.
 function jump_target(f: ssasem.Func, d: ssa.DefSites, t: ssa.STerm): i32 {
-  if (t.kind_tag == ssa.TERM_BR) {
+  if (t.kind_tag == ssa.BrTerm) {
     return t.target;
   }
   if let Some(c) = def_inst(f.graph, d, t.cond) {
-    if (t.kind_tag == ssa.TERM_BRIF && c.kind_tag == ssa.CONST_BOOL) {
+    if (t.kind_tag == ssa.BrIfTerm && c.kind_tag == ssa.CONST_BOOL) {
       if (c.imm != 0) {
         return t.t;
       }
@@ -326,7 +326,7 @@ pub function counted_region(f: ssasem.Func, d: ssa.DefSites, hi: i32): Counted {
   }
   let heads = straight_run(f, d, hi, h.id);
   let t = g.blocks[heads[heads.len() - 1]];
-  if (t.term.kind_tag != ssa.TERM_BRIF || t.term.t == t.term.f) {
+  if (t.term.kind_tag != ssa.BrIfTerm || t.term.t == t.term.f) {
     return no_loop();
   }
   let exit_id = t.term.f;
@@ -364,7 +364,7 @@ function body_region(f: ssasem.Func, d: ssa.DefSites, test_id: i32, head_id: i32
     for r in wave {
       let b = g.blocks[r];
       let next = taken(f, d, b.term);
-      if (next.len() == 0 && b.term.kind_tag != ssa.TERM_UNREACHABLE) {
+      if (next.len() == 0 && b.term.kind_tag != ssa.UnreachableTerm) {
         return [];
       }
       for s in next {
@@ -554,7 +554,7 @@ function reads_any(b: ssa.SBlock, inner: boolean[]): boolean {
       return true;
     }
   }
-  return b.term.kind_tag == ssa.TERM_BRIF && is_marked(inner, b.term.cond) || b.term.kind_tag == ssa.TERM_RET && is_marked(inner, b.term.value);
+  return b.term.kind_tag == ssa.BrIfTerm && is_marked(inner, b.term.cond) || b.term.kind_tag == ssa.RetTerm && is_marked(inner, b.term.value);
 }
 
 // The straight-line copy that replaces one loop. `map` names the current copy
@@ -580,7 +580,7 @@ function unrolled_loop(f: ssasem.Func, d: ssa.DefSites, c: Counted): ssasem.Func
     }
   }
   cp = header_pass(cp, g, c, incoming, c.trips, true);
-  let head = ssa.SBlock { ...h, insts: cp.insts, term: ssa.STerm { kind_tag: ssa.TERM_BR, cond: 0, target: c.exit, t: 0, f: 0, value: 0, targets: [] } };
+  let head = ssa.SBlock { ...h, insts: cp.insts, term: ssa.STerm { kind_tag: ssa.BrTerm, cond: 0, target: c.exit, t: 0, f: 0, value: 0, targets: [] } };
   let finals = final_values(cp, h, c.iv);
   let test_id = test_block(g, c).id;
   let blocks: ssa.SBlock[] = [];
@@ -1132,7 +1132,7 @@ struct Bounded { span: i32[], pre: i32, exit: i32, iv: i32, x: i32, n: i32, incl
 function bounded_at(f: ssasem.Func, d: ssa.DefSites, hi: i32): Option[Bounded] {
   let g = f.graph;
   let h = g.blocks[hi];
-  if (h.preds.len() != 2 || h.id == g.entry || h.term.kind_tag != ssa.TERM_BRIF || h.insts.len() == 0 || h.insts[0].kind_tag != ssa.PHI) {
+  if (h.preds.len() != 2 || h.id == g.entry || h.term.kind_tag != ssa.BrIfTerm || h.insts.len() == 0 || h.insts[0].kind_tag != ssa.PHI) {
     return None;
   }
   let ti = ssa.position_of(d.pos, h.term.t);
@@ -1141,7 +1141,7 @@ function bounded_at(f: ssasem.Func, d: ssa.DefSites, hi: i32): Option[Bounded] {
   }
   let t = g.blocks[ti];
   let xi = ssa.position_of(d.pos, h.term.f);
-  if (t.term.kind_tag != ssa.TERM_BRIF || t.term.f != h.term.f || xi < 0 || !exit_of(g.blocks[xi], h.id, t.id)) {
+  if (t.term.kind_tag != ssa.BrIfTerm || t.term.f != h.term.f || xi < 0 || !exit_of(g.blocks[xi], h.id, t.id)) {
     return None;
   }
   let bodies = body_run(f, d, t.id, h.id, t.term.t);
@@ -1153,7 +1153,7 @@ function bounded_at(f: ssasem.Func, d: ssa.DefSites, hi: i32): Option[Bounded] {
     return None;
   }
   let pi = ssa.position_of(d.pos, h.preds[1 - latch]);
-  if (pi < 0 || g.blocks[pi].term.kind_tag != ssa.TERM_BR) {
+  if (pi < 0 || g.blocks[pi].term.kind_tag != ssa.BrTerm) {
     return None;
   }
   let span = util.append_all([hi, ti], bodies);
@@ -1234,7 +1234,7 @@ function unrolled_version_at(f: ssasem.Func, d: ssa.DefSites, hi: i32): Option[s
     }
     blk = renamed_uses(blk, joins);
     if (bi == b.pre) {
-      blk = ssa.SBlock { ...blk, insts: util.append_all(blk.insts, guard), term: ssa.STerm { kind_tag: ssa.TERM_BRIF, cond: guard[4].result, target: 0, t: head_copy, f: h.id, value: 0, targets: [] } };
+      blk = ssa.SBlock { ...blk, insts: util.append_all(blk.insts, guard), term: ssa.STerm { kind_tag: ssa.BrIfTerm, cond: guard[4].result, target: 0, t: head_copy, f: h.id, value: 0, targets: [] } };
     } else if (bi == b.exit) {
       blk = ssa.SBlock { ...blk, preds: x_preds, insts: util.append_all(phis, blk.insts) };
     }
@@ -1276,9 +1276,9 @@ function escaping_values(g: ssa.SFunc, h: ssa.SBlock, span: i32[]): i32[] {
     for ins in blk.insts {
       reads = util.append_all(reads, ins.args);
     }
-    if (blk.term.kind_tag == ssa.TERM_BRIF) {
+    if (blk.term.kind_tag == ssa.BrIfTerm) {
       reads = reads.append(blk.term.cond);
-    } else if (blk.term.kind_tag == ssa.TERM_RET) {
+    } else if (blk.term.kind_tag == ssa.RetTerm) {
       reads = reads.append(blk.term.value);
     }
     for v in reads {
@@ -1347,7 +1347,7 @@ function cloned_loop(f: ssasem.Func, span: i32[]): Cloned {
     }
     let term = ssa.STerm { ...src.term, target: moved_id(olds, ids, src.term.target), t: moved_id(olds, ids, src.term.t), f: moved_id(olds, ids, src.term.f) };
     if (k == 1) {
-      term = ssa.STerm { kind_tag: ssa.TERM_BR, cond: 0, target: term.t, t: 0, f: 0, value: 0, targets: [] };
+      term = ssa.STerm { kind_tag: ssa.BrTerm, cond: 0, target: term.t, t: 0, f: 0, value: 0, targets: [] };
     }
     blocks = blocks.append(ssa.SBlock { id: ids[k], insts: insts, term: term, preds: preds });
   }
@@ -1390,7 +1390,7 @@ function read_in(blocks: ssa.SBlock[], v: i32): boolean {
         return true;
       }
     }
-    if (b.term.kind_tag == ssa.TERM_BRIF && b.term.cond == v || b.term.kind_tag == ssa.TERM_RET && b.term.value == v) {
+    if (b.term.kind_tag == ssa.BrIfTerm && b.term.cond == v || b.term.kind_tag == ssa.RetTerm && b.term.value == v) {
       return true;
     }
   }

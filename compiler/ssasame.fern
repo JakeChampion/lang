@@ -29,7 +29,7 @@ function is_zero(defs: ssa.SInst[], v: i32): boolean {
 }
 
 function test_of(defs: ssa.SInst[], term: ssa.STerm): Test {
-  if (term.kind_tag != ssa.TERM_BRIF || term.t == term.f || term.cond < 0 || term.cond >= defs.len()) {
+  if (term.kind_tag != ssa.BrIfTerm || term.t == term.f || term.cond < 0 || term.cond >= defs.len()) {
     return no_test();
   }
   let c = defs[term.cond];
@@ -103,7 +103,7 @@ pub function decided(f: ssa.SFunc): ssa.SFunc {
 // The compare that decides the branch of b, when b holds it. -1 when it does
 // not.
 function own_test(b: ssa.SBlock): i32 {
-  if (b.term.kind_tag != ssa.TERM_BRIF || b.term.t == b.term.f) {
+  if (b.term.kind_tag != ssa.BrIfTerm || b.term.t == b.term.f) {
     return -1;
   }
   for k in 0..b.insts.len() {
@@ -292,7 +292,7 @@ function at_join(f: ssa.SFunc, at: i32[], defs: ssa.SInst[], dom: ssadeps.Dom, f
 // ends in a jump to `to`.
 function only_jumps(f: ssa.SFunc, s: i32, from: i32, to: i32): boolean {
   let b = f.blocks[s];
-  return b.preds.len() == 1 && b.preds[0] == from && b.term.kind_tag == ssa.TERM_BR && b.term.target == to;
+  return b.preds.len() == 1 && b.preds[0] == from && b.term.kind_tag == ssa.BrTerm && b.term.target == to;
 }
 
 function two_preds(b: ssa.SBlock, x: i32, y: i32): boolean {
@@ -300,7 +300,7 @@ function two_preds(b: ssa.SBlock, x: i32, y: i32): boolean {
 }
 
 function retargeted(t: ssa.STerm, from: i32, to: i32): ssa.STerm {
-  if (t.kind_tag == ssa.TERM_BR && t.target == from) {
+  if (t.kind_tag == ssa.BrTerm && t.target == from) {
     return ssa.t_br(to);
   }
   if (ssa.tests(t)) {

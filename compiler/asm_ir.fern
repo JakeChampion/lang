@@ -9760,7 +9760,7 @@ function ssa_unsupported(f: ssa.SFunc): string {
         return "ssa " + ssa.kind_name(ins.kind_tag) + " " + ins.str;
       }
     }
-    if (blk.term.kind_tag > ssa.TERM_BRIF && blk.term.kind_tag != ssa.TERM_SWITCH) {
+    if (blk.term.kind_tag == ssa.UnreachableTerm) {
       return "ssa terminator " + ssa.term_name(blk.term.kind_tag);
     }
   }
@@ -12680,7 +12680,7 @@ function ssa_retain_fusion(rows: ssaprepare.Fusion[], fu: SsaFuse, retain: boole
 
 function ssa_fuse(fv: FuseView, blk: ssa.SBlock): SsaFuse {
   let t = blk.term;
-  if (t.kind_tag != ssa.TERM_BRIF || t.t == t.f || blk.insts.len() == 0) {
+  if (t.kind_tag != ssa.BrIfTerm || t.t == t.f || blk.insts.len() == 0) {
     return ssa_no_fuse();
   }
   let last = blk.insts[blk.insts.len() - 1];
@@ -14002,7 +14002,7 @@ function ssa_rotates(f: ssa.SFunc, fr: SsaFrame, from: i32, to: i32): boolean {
     return false;
   }
   let h = f.blocks[ti];
-  if (h.term.kind_tag != ssa.TERM_BRIF || h.term.t == h.term.f) {
+  if (h.term.kind_tag != ssa.BrIfTerm || h.term.t == h.term.f) {
     return false;
   }
   if (ssa.has_phis(f, fr.blk_pos, h.term.t) || ssa.has_phis(f, fr.blk_pos, h.term.f)) {
@@ -14031,14 +14031,14 @@ function ssa_loop_tops(f: ssa.SFunc, fr: SsaFrame, reg_of: i32[]): boolean[] {
   for bi in 0..f.blocks.len() {
     let t = f.blocks[bi].term;
     let succ: i32[] = [];
-    if (t.kind_tag == ssa.TERM_BR && ssa_rotates(f, fr, bi, t.target)) {
+    if (t.kind_tag == ssa.BrTerm && ssa_rotates(f, fr, bi, t.target)) {
       let h = f.blocks[ssa.block_index(fr.blk_pos, t.target)].term;
       succ = [h.t, h.f];
-    } else if (t.kind_tag == ssa.TERM_BR) {
+    } else if (t.kind_tag == ssa.BrTerm) {
       succ = [t.target];
-    } else if (t.kind_tag == ssa.TERM_BRIF) {
+    } else if (t.kind_tag == ssa.BrIfTerm) {
       succ = [t.t, t.f];
-    } else if (t.kind_tag == ssa.TERM_SWITCH) {
+    } else if (t.kind_tag == ssa.SwitchTerm) {
       succ = t.targets.append(t.f);
     }
     for id in succ {
@@ -14076,7 +14076,7 @@ function ssa_skipped_blocks(f: ssa.SFunc, fr: SsaFrame, reg_of: i32[]): boolean[
 
 function ssa_term(f: ssa.SFunc, fr: SsaFrame, blk: ssa.SBlock, reg_of: i32[], lp: string, next: i32, top: i32, fu: SsaFuse, s: asmcore.EmitState): asmcore.EmitState {
   let t = blk.term;
-  if (t.kind_tag == ssa.TERM_RET) {
+  if (t.kind_tag == ssa.RetTerm) {
     if (t.value >= 0 && t.value < fr.lanes.len() && fr.lanes[t.value]) {
       s = ssa_move(reg_of[t.value], ssa_lane_ret(), s);
     } else if (t.value >= 0 && fr.imm.is_imm[t.value]) {
@@ -14086,7 +14086,7 @@ function ssa_term(f: ssa.SFunc, fr: SsaFrame, blk: ssa.SBlock, reg_of: i32[], lp
     }
     return ssa_emit_epilogue(fr, s);
   }
-  if (t.kind_tag == ssa.TERM_BR) {
+  if (t.kind_tag == ssa.BrTerm) {
     s = ssa_phi_moves(f, fr, reg_of, blk.id, t.target, s);
     if (ssa_rotates(f, fr, ssa.block_index(fr.blk_pos, blk.id), t.target)) {
       let h = f.blocks[ssa.block_index(fr.blk_pos, t.target)];
@@ -14095,10 +14095,10 @@ function ssa_term(f: ssa.SFunc, fr: SsaFrame, blk: ssa.SBlock, reg_of: i32[], lp
     }
     return ssa_jump_on(f, fr, reg_of, lp, t.target, next, s);
   }
-  if (t.kind_tag == ssa.TERM_BRIF) {
+  if (t.kind_tag == ssa.BrIfTerm) {
     return ssa_brif(f, fr, blk, reg_of, lp, next, top, fu, s);
   }
-  if (t.kind_tag == ssa.TERM_SWITCH) {
+  if (t.kind_tag == ssa.SwitchTerm) {
     return ssa_switch(f, fr, blk, reg_of, lp, next, s);
   }
   return ssa_emit_epilogue(fr, ssa_zero(s, "%rax"));
@@ -14260,7 +14260,7 @@ function ssa_shape_plan(f: ssa.SFunc, imm: ssa.Imms, shared: boolean): ShapePlan
       }
     }
     let t = blk.term;
-    if (t.kind_tag == ssa.TERM_RET && t.value >= 0 && t.value < shape.len()) {
+    if (t.kind_tag == ssa.RetTerm && t.value >= 0 && t.value < shape.len()) {
       shape = shape.with(t.value, false);
     }
     if (ssa.tests(t) && t.cond >= 0 && t.cond < shape.len()) {
@@ -14630,7 +14630,7 @@ function ssa_frame_split(f: ssa.SFunc, fr: SsaFrame, reg_of: i32[], early: Early
     let blk = f.blocks[bi];
     ok = ok.append(ssa_frameless(f, fr, reg_of, early, blk));
     let to: i32 = -1;
-    if (blk.term.kind_tag == ssa.TERM_BR && ssa_rotates(f, fr, bi, blk.term.target)) {
+    if (blk.term.kind_tag == ssa.BrTerm && ssa_rotates(f, fr, bi, blk.term.target)) {
       to = ssa.block_index(fr.blk_pos, blk.term.target);
     }
     tied = tied.append(to);
@@ -14697,7 +14697,7 @@ function ssa_frame_home(h: i32): boolean {
 // so its home counts too.
 function ssa_frameless(f: ssa.SFunc, fr: SsaFrame, reg_of: i32[], early: EarlyHomes, blk: ssa.SBlock): boolean {
   let t = blk.term;
-  if (t.kind_tag != ssa.TERM_RET && t.kind_tag != ssa.TERM_BR && t.kind_tag != ssa.TERM_BRIF) {
+  if (t.kind_tag != ssa.RetTerm && t.kind_tag != ssa.BrTerm && t.kind_tag != ssa.BrIfTerm) {
     return false;
   }
   for ins in blk.insts {
@@ -14716,7 +14716,7 @@ function ssa_frameless(f: ssa.SFunc, fr: SsaFrame, reg_of: i32[], early: EarlyHo
     }
   }
   for to in [t.target, t.t, t.f] {
-    let ti = if (t.kind_tag == ssa.TERM_RET) { -1 } else { ssa.block_index(fr.blk_pos, to) };
+    let ti = if (t.kind_tag == ssa.RetTerm) { -1 } else { ssa.block_index(fr.blk_pos, to) };
     if (ti >= 0) {
       for ins in f.blocks[ti].insts {
         if (ins.kind_tag == ssa.PHI && ssa_taken_home(early.late, reg_of[ins.result])) {

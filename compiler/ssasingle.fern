@@ -87,7 +87,7 @@ pub function singles(f: ssa.SFunc): ssa.SFunc {
   let terms: ssa.STerm[] = [];
   for bi in 0..f.blocks.len() {
     let t = f.blocks[bi].term;
-    if (t.kind_tag == ssa.TERM_RET && holds_single(plan, t.value)) {
+    if (t.kind_tag == ssa.RetTerm && holds_single(plan, t.value)) {
       let (id, more) = wide_at_end(plan, ends, bi, t.value);
       ends = more;
       t = ssa.STerm { ...t, value: id };
@@ -640,7 +640,7 @@ function wide_reads(f: ssa.SFunc, defs: ssa.SInst[], plan: Plan, at: i32[]): i32
         }
       }
     }
-    if (blk.term.kind_tag == ssa.TERM_RET && holds_single(plan, blk.term.value)) {
+    if (blk.term.kind_tag == ssa.RetTerm && holds_single(plan, blk.term.value)) {
       row = row.append(blk.term.value);
     }
     reads = reads.append(row);

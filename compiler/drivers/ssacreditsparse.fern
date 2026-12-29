@@ -31,10 +31,10 @@ pub function rename(f: ssa.SFunc): ssa.SFunc {
       insts = insts.append(ssa.SInst { ...op, result: id(op.result, f.nvals, pivot), args: args });
     }
     let term = b.term;
-    if (term.kind_tag == ssa.TERM_RET) {
+    if (term.kind_tag == ssa.RetTerm) {
       term = ssa.STerm { ...term, value: id(term.value, f.nvals, pivot) };
     }
-    if (term.kind_tag == ssa.TERM_BRIF) {
+    if (term.kind_tag == ssa.BrIfTerm) {
       term = ssa.STerm { ...term, cond: id(term.cond, f.nvals, pivot) };
     }
     blocks = blocks.append(ssa.SBlock { ...b, insts: insts, term: term });
@@ -50,7 +50,7 @@ pub function hole(f: ssa.SFunc, mode: i32): ssa.SFunc {
       let corrupt = mode == 0 && op.kind_tag == ssa.CALL || mode == 1 && op.kind_tag == ssa.PHI;
       insts = insts.append(if (corrupt) { ssa.SInst { ...op, args: op.args.with(0, 0) } } else { op });
     }
-    let term = if (mode == 2 && b.term.kind_tag == ssa.TERM_RET) { ssa.STerm { ...b.term, value: 0 } } else { b.term };
+    let term = if (mode == 2 && b.term.kind_tag == ssa.RetTerm) { ssa.STerm { ...b.term, value: 0 } } else { b.term };
     blocks = blocks.append(ssa.SBlock { ...b, insts: insts, term: term });
   }
   return ssa.SFunc { ...f, blocks: blocks };

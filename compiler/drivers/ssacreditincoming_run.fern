@@ -102,7 +102,7 @@ function changed(f: ssa.SFunc, mode: i32): ssa.SFunc {
       insts = insts.append(op);
     }
     let term = b.term;
-    if (term.kind_tag == ssa.TERM_BRIF && mode == 13) {
+    if (term.kind_tag == ssa.BrIfTerm && mode == 13) {
       term = ssa.STerm { ...term, cond: 1 };
     }
     blocks = blocks.append(ssa.SBlock { ...b, insts: insts, term: term });

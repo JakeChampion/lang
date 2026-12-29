@@ -1,3 +1,4 @@
+import "core/cmp";
 import "./ast";
 import "./parser";
 import "./astwalk";
@@ -13,7 +14,7 @@ import "std/string";
 // `ast.NoOp` for each other instruction.
 pub struct SInst { kind_tag: i32, result: i32, args: i32[], imm: i32, str: string, ir_kind: i32, counted: boolean, op: ast.Operator }
 
-pub struct STerm { kind_tag: i32, cond: i32, target: i32, t: i32, f: i32, value: i32, targets: i32[] }
+pub struct STerm { kind_tag: TermKind, cond: i32, target: i32, t: i32, f: i32, value: i32, targets: i32[] }
 
 pub struct SBlock { id: i32, insts: SInst[], term: STerm, preds: i32[] }
 
@@ -171,42 +172,33 @@ pub function cell_offset(ins: SInst): i32 {
   return ins.imm % 4096;
 }
 
-// The kinds of STerm.
-pub const TERM_NONE: i32 = 0;
-
-pub const TERM_RET: i32 = 1;
-
-pub const TERM_BR: i32 = 2;
-
-pub const TERM_BRIF: i32 = 3;
-
-pub const TERM_UNREACHABLE: i32 = 4;
-
-// A jump through a table: edge k reaches targets[k] when cond is k, and the
-// last edge reaches f for each other value of cond.
-pub const TERM_SWITCH: i32 = 5;
+// How a block ends. NoTerm is the end of a block that is not complete. A
+// SwitchTerm is a jump through a table: edge k reaches targets[k] when cond is
+// k, and the last edge reaches f for each other value of cond.
+@derive(cmp.Eq)
+pub enum TermKind { NoTerm, RetTerm, BrTerm, BrIfTerm, UnreachableTerm, SwitchTerm }
 
 pub function t_ret(value: i32): STerm {
-  return STerm { kind_tag: TERM_RET, cond: 0, target: 0, t: 0, f: 0, value: value, targets: [] };
+  return STerm { kind_tag: RetTerm, cond: 0, target: 0, t: 0, f: 0, value: value, targets: [] };
 }
 
 pub function t_br(target: i32): STerm {
-  return STerm { kind_tag: TERM_BR, cond: 0, target: target, t: 0, f: 0, value: 0, targets: [] };
+  return STerm { kind_tag: BrTerm, cond: 0, target: target, t: 0, f: 0, value: 0, targets: [] };
 }
 
 pub function t_brif(cond: i32, t: i32, f: i32): STerm {
-  return STerm { kind_tag: TERM_BRIF, cond: cond, target: 0, t: t, f: f, value: 0, targets: [] };
+  return STerm { kind_tag: BrIfTerm, cond: cond, target: 0, t: t, f: f, value: 0, targets: [] };
 }
 
 pub function t_switch(cond: i32, targets: i32[], other: i32): STerm {
-  return STerm { kind_tag: TERM_SWITCH, cond: cond, target: 0, t: 0, f: other, value: 0, targets: targets };
+  return STerm { kind_tag: SwitchTerm, cond: cond, target: 0, t: 0, f: other, value: 0, targets: targets };
 }
 
 // The entries of a switch of at most 64 entries and two targets: bit k is
 // set when entry k goes to the target that is not the default. Zero for any
 // other switch.
 pub function switch_bits(t: STerm): i64 {
-  if (t.kind_tag != TERM_SWITCH || t.targets.len() > 64) {
+  if (t.kind_tag != SwitchTerm || t.targets.len() > 64) {
     return 0i64;
   }
   let bits = 0i64;
@@ -235,14 +227,19 @@ pub function switch_hit(t: STerm): i32 {
   return -1;
 }
 
+// The block ends with a return, a jump or a two-way branch.
+pub function plain_end(t: STerm): boolean {
+  return t.kind_tag == RetTerm || t.kind_tag == BrTerm || t.kind_tag == BrIfTerm;
+}
+
 // The terminator reads cond: a two-way branch or a jump through a table.
 pub function tests(t: STerm): boolean {
-  return t.kind_tag == TERM_BRIF || t.kind_tag == TERM_SWITCH;
+  return t.kind_tag == BrIfTerm || t.kind_tag == SwitchTerm;
 }
 
 // The value that the end of a block reads, or -1.
 pub function term_read(t: STerm): i32 {
-  if (t.kind_tag == TERM_RET) {
+  if (t.kind_tag == RetTerm) {
     return t.value;
   }
   return if (tests(t)) { t.cond } else { -1 };
@@ -435,17 +432,17 @@ pub function print_func(f: SFunc): string {
       }
       out += "\n";
     }
-    if (blk.term.kind_tag == TERM_UNREACHABLE) {
+    if (blk.term.kind_tag == UnreachableTerm) {
       out += "    unreachable\n";
-    } else if (blk.term.kind_tag == TERM_RET && blk.term.value < 0) {
+    } else if (blk.term.kind_tag == RetTerm && blk.term.value < 0) {
       out += "    ret\n";
-    } else if (blk.term.kind_tag == TERM_RET) {
+    } else if (blk.term.kind_tag == RetTerm) {
       out = out + "    ret v" + util.i32_to_string(blk.term.value) + "\n";
-    } else if (blk.term.kind_tag == TERM_BR) {
+    } else if (blk.term.kind_tag == BrTerm) {
       out = out + "    br b" + util.i32_to_string(blk.term.target) + "\n";
-    } else if (blk.term.kind_tag == TERM_BRIF) {
+    } else if (blk.term.kind_tag == BrIfTerm) {
       out = out + "    brif v" + util.i32_to_string(blk.term.cond) + " b" + util.i32_to_string(blk.term.t) + " b" + util.i32_to_string(blk.term.f) + "\n";
-    } else if (blk.term.kind_tag == TERM_SWITCH) {
+    } else if (blk.term.kind_tag == SwitchTerm) {
       out = out + "    switch v" + util.i32_to_string(blk.term.cond);
       for id in blk.term.targets {
         out = out + " b" + util.i32_to_string(id);
@@ -677,26 +674,15 @@ pub function semantic_kind_count(): i32 {
   return SEMANTIC_KIND_NAMES.len();
 }
 
-const TERM_NAMES: string[] = ["", "ret", "br", "brif", "unreachable", "switch"];
-
-pub function term_count(): i32 {
-  return TERM_NAMES.len() - 1;
-}
-
-pub function term_id(name: string): i32 {
-  for id in 1..TERM_NAMES.len() {
-    if (TERM_NAMES[id] == name) {
-      return id;
-    }
-  }
-  return TERM_NONE;
-}
-
-pub function term_name(id: i32): string {
-  if (id >= 0 && id < TERM_NAMES.len()) {
-    return TERM_NAMES[id];
-  }
-  return "terminator " + util.i32_to_string(id);
+pub function term_name(k: TermKind): string {
+  return match (k) {
+    NoTerm => "none",
+    RetTerm => "ret",
+    BrTerm => "br",
+    BrIfTerm => "brif",
+    UnreachableTerm => "unreachable",
+    SwitchTerm => "switch",
+  };
 }
 
 function rewrite_args(ins: SInst, resolved: i32[]): SInst {
@@ -719,7 +705,7 @@ function rewrite_args(ins: SInst, resolved: i32[]): SInst {
 }
 
 function rewrite_term(t: STerm, resolved: i32[]): STerm {
-  if (t.kind_tag == TERM_RET) {
+  if (t.kind_tag == RetTerm) {
     return t_ret(resolved[t.value]);
   }
   if (tests(t)) {
@@ -969,7 +955,7 @@ pub function frame_split(f: SFunc, at: i32[], ok: boolean[], tied: i32[], fwd: i
   let returns = false;
   let sites = __alloc_bool(n);
   for b in 0..n {
-    returns = returns || early[b] && f.blocks[b].term.kind_tag == TERM_RET;
+    returns = returns || early[b] && f.blocks[b].term.kind_tag == RetTerm;
     for p in preds[b] {
       if (!early[b] && early[p]) {
         sites = sites.with(b, true);
@@ -1293,7 +1279,7 @@ function dominates(idom: i32[], a: i32, b: i32): boolean {
 
 pub function returns_call(blk: SBlock, k: i32): boolean {
   let ins = blk.insts[k];
-  return k == blk.insts.len() - 1 && blk.term.kind_tag == TERM_RET && ins.result >= 0 && blk.term.value == ins.result;
+  return k == blk.insts.len() - 1 && blk.term.kind_tag == RetTerm && ins.result >= 0 && blk.term.value == ins.result;
 }
 
 pub function calls_out(f: SFunc): boolean {
@@ -2507,7 +2493,7 @@ pub function regalloc_linear_fixed_costs(f: SFunc, nregs: i32, nsaved: i32, abi_
       }
       pos += 1;
     }
-    if (blk.term.kind_tag == TERM_RET) {
+    if (blk.term.kind_tag == RetTerm) {
       if (blk.term.value >= 0 && blk.term.value < lo.len() && pos < lo[blk.term.value]) {
         lo = lo.with(blk.term.value, pos);
       }
@@ -3089,7 +3075,7 @@ function return_prefs(f: SFunc, pref: i32[], abi_reg: i32): i32[] {
   }
   for blk in f.blocks {
     let v = blk.term.value;
-    if (blk.term.kind_tag == TERM_RET && v >= 0 && v < out.len() && out[v] < 0) {
+    if (blk.term.kind_tag == RetTerm && v >= 0 && v < out.len() && out[v] < 0) {
       out = out.with(v, abi_reg);
     }
   }
@@ -3124,7 +3110,7 @@ function sole_readers(f: SFunc): i32[] {
       }
     }
     let tv: i32 = -1;
-    if (blk.term.kind_tag == TERM_RET) {
+    if (blk.term.kind_tag == RetTerm) {
       tv = blk.term.value;
     }
     if (tests(blk.term)) {
@@ -3147,7 +3133,7 @@ function spill_weights(f: SFunc, at: i32[], costs: SpillCosts, bw: i32[], uses: 
     // A branch on the last integer comparison reads either operand directly
     // from a slot. With two slots it loads the left and folds the right.
     let folded = -1;
-    if (uses.len() > 0 && blk.term.kind_tag == TERM_BRIF && blk.term.t != blk.term.f && blk.insts.len() > 0) {
+    if (uses.len() > 0 && blk.term.kind_tag == BrIfTerm && blk.term.t != blk.term.f && blk.insts.len() > 0) {
       let last = blk.insts[blk.insts.len() - 1];
       if (last.kind_tag == BINARY && ir.is_int_cmp_kind(last.ir_kind) && last.result == blk.term.cond && uses[last.result] == 1) {
         folded = last.result;
@@ -3183,7 +3169,7 @@ function spill_weights(f: SFunc, at: i32[], costs: SpillCosts, bw: i32[], uses: 
       }
     }
     let tv: i32 = -1;
-    if (blk.term.kind_tag == TERM_RET) {
+    if (blk.term.kind_tag == RetTerm) {
       tv = blk.term.value;
     }
     if (tests(blk.term)) {
@@ -3333,7 +3319,7 @@ pub function loop_index_copy(f: SFunc, reg_of: i32[]): SFunc {
 function copy_loop_index(f: SFunc, at: i32[], head: i32, last: i32, param: i32, sites: i32[]): SFunc {
   let idom = immediate_dominators(f, at);
   let pre = idom[head];
-  if (pre < 0 || pre == head || f.blocks[pre].term.kind_tag != TERM_BR || f.blocks[pre].term.target != f.blocks[head].id) {
+  if (pre < 0 || pre == head || f.blocks[pre].term.kind_tag != BrTerm || f.blocks[pre].term.target != f.blocks[head].id) {
     return f;
   }
   for id in f.blocks[head].preds {
@@ -3597,7 +3583,7 @@ struct EntryCopy { plan: EntryPlan, lo: i32, hi: i32, reg: i32, tail: i32 }
 // compare and jump, so a copy at the end of the block goes before them.
 function branch_tail(blk: SBlock, uses: i32[]): i32 {
   let n = blk.insts.len();
-  if (blk.term.kind_tag != TERM_BRIF || n == 0 || !only_read_by(blk.insts[n - 1], blk.term.cond, uses)) {
+  if (blk.term.kind_tag != BrIfTerm || n == 0 || !only_read_by(blk.insts[n - 1], blk.term.cond, uses)) {
     return 0;
   }
   let last = blk.insts[n - 1];
@@ -4034,7 +4020,7 @@ function renamed_in(b: SBlock, from: i32, to: i32, keep: i32): SBlock {
   if (tests(t) && t.cond == from) {
     t = STerm { ...t, cond: to };
   }
-  if (t.kind_tag == TERM_RET && t.value == from) {
+  if (t.kind_tag == RetTerm && t.value == from) {
     t = STerm { ...t, value: to };
   }
   return SBlock { ...b, insts: insts, term: t };
@@ -4065,10 +4051,10 @@ pub struct LoopHome { head: i32, value: i32, reg: i32, first: i32, last: i32 }
 
 function array_loop_blocks(pre: SBlock, head: SBlock, body: SBlock, entry: i32): boolean {
   return pre.term.target == head.id
-    && head.id != entry && head.preds.len() == 2 && head.term.kind_tag == TERM_BRIF
+    && head.id != entry && head.preds.len() == 2 && head.term.kind_tag == BrIfTerm
     && head.term.t == body.id && head.term.f != body.id
     && body.id != entry && body.preds.len() == 1 && body.preds[0] == head.id
-    && body.term.kind_tag == TERM_BR && body.term.target == head.id;
+    && body.term.kind_tag == BrTerm && body.term.target == head.id;
 }
 
 function indexed_loop_base(head: SBlock, body: SBlock): i32 {
@@ -4106,7 +4092,7 @@ function unused_saved_reg(a: Alloc, saved: i32[], first: i32, last: i32): i32 {
 pub function array_loop_home(f: SFunc, a: Alloc, saved: i32[]): Option[LoopHome] {
   for h in 1..f.blocks.len() - 1 {
     let pre = f.blocks[h - 1];
-    if (pre.insts.len() != 0 || pre.term.kind_tag != TERM_BR) {
+    if (pre.insts.len() != 0 || pre.term.kind_tag != BrTerm) {
       continue;
     }
     let head = f.blocks[h];
@@ -4155,7 +4141,7 @@ pub struct GuardedHome { window: LoopHome, read: i32, store: i32 }
 
 function guarded_array(b: SBlock): i32 {
   let n = b.insts.len();
-  if (n < 2 || b.term.kind_tag != TERM_BRIF) {
+  if (n < 2 || b.term.kind_tag != BrIfTerm) {
     return -1;
   }
   let load = b.insts[n - 2];
@@ -4198,15 +4184,15 @@ function guarded_loop_end(f: SFunc, at: i32[], h: i32, latch: i32, first: i32): 
 pub function guarded_loop_home(f: SFunc, a: Alloc, saved: i32[], at: i32[]): Option[GuardedHome] {
   for bi in 1..f.blocks.len() - 2 {
     let write = f.blocks[bi + 1];
-    if (write.term.kind_tag != TERM_BR || write.insts.len() == 0) {
+    if (write.term.kind_tag != BrTerm || write.insts.len() == 0) {
       continue;
     }
     let load = f.blocks[bi];
-    if (load.term.kind_tag != TERM_BRIF || load.term.t != write.id) {
+    if (load.term.kind_tag != BrIfTerm || load.term.t != write.id) {
       continue;
     }
     let latch = block_index(at, write.term.target);
-    if (latch <= bi + 1 || f.blocks[latch].term.kind_tag != TERM_BR) {
+    if (latch <= bi + 1 || f.blocks[latch].term.kind_tag != BrTerm) {
       continue;
     }
     let h = block_index(at, f.blocks[latch].term.target);
@@ -4219,7 +4205,7 @@ pub function guarded_loop_home(f: SFunc, a: Alloc, saved: i32[], at: i32[]): Opt
     }
     let pre = f.blocks[h - 1];
     let head = f.blocks[h];
-    if (pre.insts.len() != 0 || pre.term.kind_tag != TERM_BR || pre.term.target != head.id
+    if (pre.insts.len() != 0 || pre.term.kind_tag != BrTerm || pre.term.target != head.id
       || head.preds.len() != 2 || head.insts.len() == 0 || head.insts[0].kind_tag != PHI) {
       continue;
     }
@@ -4510,13 +4496,13 @@ pub function positions_of(blocks: SBlock[]): i32[] {
 // `edge_count`, `successor_id` and `distinct_successor` are the only
 // functions that read the targets of a terminator.
 pub function edge_count(t: STerm): i32 {
-  if (t.kind_tag == TERM_BR) {
+  if (t.kind_tag == BrTerm) {
     return 1;
   }
-  if (t.kind_tag == TERM_BRIF) {
+  if (t.kind_tag == BrIfTerm) {
     return 2;
   }
-  if (t.kind_tag == TERM_SWITCH) {
+  if (t.kind_tag == SwitchTerm) {
     return t.targets.len() + 1;
   }
   return 0;
@@ -4524,10 +4510,10 @@ pub function edge_count(t: STerm): i32 {
 
 // The block that edge `which` of a terminator reaches, or -1 for no edge.
 pub function successor_id(t: STerm, which: i32): i32 {
-  if (t.kind_tag == TERM_BR && which == 0) {
+  if (t.kind_tag == BrTerm && which == 0) {
     return t.target;
   }
-  if (t.kind_tag == TERM_BRIF) {
+  if (t.kind_tag == BrIfTerm) {
     if (which == 0) {
       return t.t;
     }
@@ -4535,7 +4521,7 @@ pub function successor_id(t: STerm, which: i32): i32 {
       return t.f;
     }
   }
-  if (t.kind_tag == TERM_SWITCH && which >= 0 && which <= t.targets.len()) {
+  if (t.kind_tag == SwitchTerm && which >= 0 && which <= t.targets.len()) {
     return if (which < t.targets.len()) { t.targets[which] } else { t.f };
   }
   return -1;
@@ -4588,10 +4574,10 @@ pub function table_of(tables: i32[][], bi: i32): i32[] {
 // The first edge of a terminator that reaches block `id`, or -1. `table` is
 // its edge table.
 pub function edge_to(t: STerm, table: i32[], id: i32): i32 {
-  if (t.kind_tag == TERM_BR) {
+  if (t.kind_tag == BrTerm) {
     return if (t.target == id) { 0 } else { -1 };
   }
-  if (t.kind_tag == TERM_BRIF) {
+  if (t.kind_tag == BrIfTerm) {
     if (t.t == id) {
       return 0;
     }
@@ -4612,10 +4598,10 @@ pub function edge_to(t: STerm, table: i32[], id: i32): i32 {
 // The block that edge `which` reaches, or -1 when an earlier edge reaches it.
 // `table` is the edge table of the terminator.
 pub function distinct_successor(t: STerm, table: i32[], which: i32): i32 {
-  if (t.kind_tag == TERM_BR) {
+  if (t.kind_tag == BrTerm) {
     return if (which == 0) { t.target } else { -1 };
   }
-  if (t.kind_tag == TERM_BRIF) {
+  if (t.kind_tag == BrIfTerm) {
     if (which == 0) {
       return t.t;
     }
@@ -4640,10 +4626,10 @@ pub function successors(t: STerm): i32[] {
 
 // The number of distinct blocks a terminator can jump to.
 pub function successor_count(t: STerm): i32 {
-  if (t.kind_tag == TERM_BR) {
+  if (t.kind_tag == BrTerm) {
     return if (t.target >= 0) { 1 } else { 0 };
   }
-  if (t.kind_tag == TERM_BRIF) {
+  if (t.kind_tag == BrIfTerm) {
     let second = if (t.f >= 0 && t.f != t.t) { 1 } else { 0 };
     return if (t.t >= 0) { second + 1 } else { second };
   }
@@ -4659,10 +4645,10 @@ pub function successor_count(t: STerm): i32 {
 
 // The distinct successor `n` of a terminator, for n below `successor_count`.
 pub function nth_successor(t: STerm, n: i32): i32 {
-  if (t.kind_tag == TERM_BR) {
+  if (t.kind_tag == BrTerm) {
     return if (n == 0) { t.target } else { -1 };
   }
-  if (t.kind_tag == TERM_BRIF) {
+  if (t.kind_tag == BrIfTerm) {
     let second = if (t.f != t.t) { t.f } else { -1 };
     if (t.t < 0) {
       return if (n == 0) { second } else { -1 };
@@ -4707,7 +4693,7 @@ pub function reads_value(ins: SInst, v: i32): boolean {
 }
 
 pub function term_reads_value(t: STerm, v: i32): boolean {
-  if (t.kind_tag == TERM_RET) {
+  if (t.kind_tag == RetTerm) {
     return t.value == v;
   }
   if (tests(t)) {
@@ -4982,7 +4968,7 @@ function read_sites(f: SFunc, at: i32[], blk_start: i32[]): ReadSites {
         }
       }
       let tv: i32 = -1;
-      if (b.term.kind_tag == TERM_RET) {
+      if (b.term.kind_tag == RetTerm) {
         tv = b.term.value;
       }
       if (tests(b.term)) {
@@ -5713,7 +5699,7 @@ function literal_side(len: i32[], ins: SInst): i32 {
 
 // Whether `t` reaches block `id` only when `str_len(x) == n`.
 function length_guard(defs: SInst[], t: STerm, id: i32, x: i32, n: i32): boolean {
-  if (t.kind_tag != TERM_BRIF || t.t == t.f) {
+  if (t.kind_tag != BrIfTerm || t.t == t.f) {
     return false;
   }
   let c = copy_source(defs, t.cond);
@@ -5807,7 +5793,7 @@ pub function use_counts(f: SFunc): i32[] {
       }
     }
     let t = blk.term;
-    if (t.kind_tag == TERM_RET && t.value >= 0 && t.value < uses.len()) {
+    if (t.kind_tag == RetTerm && t.value >= 0 && t.value < uses.len()) {
       uses = uses.with(t.value, uses[t.value] + 1);
     }
     if (tests(t) && t.cond >= 0 && t.cond < uses.len()) {
@@ -5980,13 +5966,13 @@ pub function leaf_of(name: string, f: SFunc): Leaf[] {
       insts = insts.append(ins);
     }
     seen += 1;
-    if (b.term.kind_tag == TERM_RET) {
+    if (b.term.kind_tag == RetTerm) {
       if (seen != f.blocks.len()) {
         return [];
       }
       return returning_leaf(name, f, insts, b.term);
     }
-    if (b.term.kind_tag != TERM_BR) {
+    if (b.term.kind_tag != BrTerm) {
       return [];
     }
     bi = position_of(at, b.term.target);
@@ -7253,7 +7239,7 @@ function args_move(ins: SInst, resolved: i32[]): boolean {
 }
 
 function term_moves(t: STerm, resolved: i32[]): boolean {
-  if (t.kind_tag == TERM_RET) {
+  if (t.kind_tag == RetTerm) {
     return t.value >= 0 && resolved[t.value] != t.value;
   }
   if (tests(t)) {
@@ -7290,20 +7276,20 @@ pub function thread_forwarding(f: SFunc): Threading {
     let t = blk.term;
     let moved = false;
     // A branch on a constant is a jump.
-    if (t.kind_tag == TERM_BRIF && t.cond >= 0 && t.cond < konst.len() && konst[t.cond] >= 0) {
+    if (t.kind_tag == BrIfTerm && t.cond >= 0 && t.cond < konst.len() && konst[t.cond] >= 0) {
       t = t_br(if (konst[t.cond] == 1) { t.t } else { t.f });
       moved = true;
     }
-    if (t.kind_tag == TERM_BR) {
+    if (t.kind_tag == BrTerm) {
       let target = forwarded(ends, t.target);
       if (target != t.target) {
         t = STerm { ...t, target: target };
         moved = true;
       }
     }
-    if (t.kind_tag == TERM_BRIF) {
+    if (t.kind_tag == BrIfTerm) {
       let nt = forwarded_branch(f, at, ends, t);
-      moved = nt.kind_tag != TERM_BRIF || nt.t != t.t || nt.f != t.f;
+      moved = nt.kind_tag != BrIfTerm || nt.t != t.t || nt.f != t.f;
       t = nt;
     }
     if (moved) {
@@ -7386,7 +7372,7 @@ function plain_const_value(defs: SInst[], v: i32): i64 {
 }
 
 function known_test(defs: SInst[], t: STerm): KnownTest {
-  if (t.kind_tag != TERM_BRIF || t.t == t.f || t.cond < 0 || t.cond >= defs.len()) {
+  if (t.kind_tag != BrIfTerm || t.t == t.f || t.cond < 0 || t.cond >= defs.len()) {
     return no_known_test();
   }
   let c = defs[t.cond];
@@ -7406,7 +7392,7 @@ function known_test(defs: SInst[], t: STerm): KnownTest {
 // Whether block `b` holds nothing but its test and the constants that only
 // the test reads, so that an edge can go past it.
 function only_known_test(b: SBlock, defs: SInst[], uses: i32[]): boolean {
-  if (b.term.kind_tag != TERM_BRIF || b.term.cond < 0 || uses[b.term.cond] != 1) {
+  if (b.term.kind_tag != BrIfTerm || b.term.cond < 0 || uses[b.term.cond] != 1) {
     return false;
   }
   for ins in b.insts {
@@ -7459,7 +7445,7 @@ function known_target(s: SBlock, st: KnownTest, fact: EdgeFact): i32 {
 }
 
 function retargeted(t: STerm, from: i32, to: i32): STerm {
-  if (t.kind_tag == TERM_BR) {
+  if (t.kind_tag == BrTerm) {
     return STerm { ...t, target: to };
   }
   return STerm { ...t, t: if (t.t == from) { to } else { t.t }, f: if (t.f == from) { to } else { t.f } };
@@ -7498,7 +7484,7 @@ function joined_jumps(f: SFunc, targets: i32[]): SFunc {
       continue;
     }
     let p = position_of(at, g.blocks[t].preds[0]);
-    if (p < 0 || p == t || g.blocks[p].term.kind_tag != TERM_BR || g.blocks[p].term.target != id) {
+    if (p < 0 || p == t || g.blocks[p].term.kind_tag != BrTerm || g.blocks[p].term.target != id) {
       continue;
     }
     let tb = g.blocks[t];
@@ -7558,7 +7544,7 @@ function known_test_round(f: SFunc): KnownRound {
     }
     for pid in s.preds {
       let p = position_of(at, pid);
-      if (p < 0 || p == si || blocks[p].term.kind_tag != TERM_BR && blocks[p].term.kind_tag != TERM_BRIF) {
+      if (p < 0 || p == si || blocks[p].term.kind_tag != BrTerm && blocks[p].term.kind_tag != BrIfTerm) {
         continue;
       }
       let fact = edge_fact(f, at, defs, p, s.id, st, 32, []);
@@ -7567,7 +7553,7 @@ function known_test_round(f: SFunc): KnownRound {
       if (tp < 0 || to == s.id || has_phi(f.blocks[tp]) || any_marked(gained, fact.path)) {
         continue;
       }
-      if (blocks[p].term.kind_tag == TERM_BR) {
+      if (blocks[p].term.kind_tag == BrTerm) {
         jumps = jumps.append(to);
       }
       blocks = blocks.with(p, SBlock { ...blocks[p], term: retargeted(blocks[p].term, s.id, to) });
@@ -7584,7 +7570,7 @@ function known_test_round(f: SFunc): KnownRound {
 // A branch with a predecessor, in a block that holds only constants and the
 // compare that the branch reads. It costs no array.
 function test_shaped(b: SBlock): boolean {
-  if (b.term.kind_tag != TERM_BRIF || b.preds.len() == 0) {
+  if (b.term.kind_tag != BrIfTerm || b.preds.len() == 0) {
     return false;
   }
   for ins in b.insts {
@@ -7689,10 +7675,10 @@ function arm_constant(f: SFunc, at: i32[], defs: SInst[], head: i32, first: i32)
     if (!b.insts.all((ins: SInst): boolean => ins.kind_tag == CONST_INT || ins.kind_tag == CONST_BOOL || ins.kind_tag == CONST_I64)) {
       return none;
     }
-    if (b.term.kind_tag == TERM_RET && whole_const(defs, b.term.value)) {
+    if (b.term.kind_tag == RetTerm && whole_const(defs, b.term.value)) {
       return ArmConstant { ok: true, join: -1, value: whole_value(defs, b.term.value) };
     }
-    if (b.term.kind_tag != TERM_BR) {
+    if (b.term.kind_tag != BrTerm) {
       return none;
     }
     prev = id;
@@ -7740,7 +7726,7 @@ const SWITCH_CONSTANTS: i32 = 16;
 // table, without a jump. When a constant does not fit in a byte, the entries
 // that give the same constant go to one block.
 pub function constant_switches(f: SFunc): Threading {
-  if (!f.blocks.any((b: SBlock): boolean => b.term.kind_tag == TERM_SWITCH)) {
+  if (!f.blocks.any((b: SBlock): boolean => b.term.kind_tag == SwitchTerm)) {
     return Threading { f: f, changed: false };
   }
   let defs = inst_defs(f);
@@ -7757,7 +7743,7 @@ pub function constant_switches(f: SFunc): Threading {
   let changed = false;
   for h in 0..f.blocks.len() {
     let t = f.blocks[h].term;
-    if (t.kind_tag != TERM_SWITCH || t.targets.len() == 0) {
+    if (t.kind_tag != SwitchTerm || t.targets.len() == 0) {
       continue;
     }
     let head = f.blocks[h].id;
@@ -7836,7 +7822,7 @@ struct OrTest { value: i32, constant: i32, hit: i32, next: i32 }
 function has_or_tests(f: SFunc): boolean {
   let n = 0;
   for blk in f.blocks {
-    if (blk.term.kind_tag != TERM_BRIF) {
+    if (blk.term.kind_tag != BrIfTerm) {
       continue;
     }
     for ins in blk.insts {
@@ -7852,7 +7838,7 @@ function has_or_tests(f: SFunc): boolean {
 function or_test(defs: SInst[], uses: i32[], b: SBlock): OrTest {
   let none = OrTest { value: -1, constant: 0, hit: -1, next: -1 };
   let t = b.term;
-  if (t.kind_tag != TERM_BRIF || t.t == t.f || t.cond < 0 || t.cond >= defs.len() || uses[t.cond] != 1) {
+  if (t.kind_tag != BrIfTerm || t.t == t.f || t.cond < 0 || t.cond >= defs.len() || uses[t.cond] != 1) {
     return none;
   }
   let c = defs[t.cond];
@@ -8021,7 +8007,7 @@ function forward_ends(f: SFunc, at: i32[]): i32[] {
 // phi, or `id`.
 function jump_step(f: SFunc, at: i32[], id: i32): i32 {
   let b = f.blocks[at[id]];
-  if (b.insts.len() != 0 || b.term.kind_tag != TERM_BR) {
+  if (b.insts.len() != 0 || b.term.kind_tag != BrTerm) {
     return id;
   }
   let next = position_of(at, b.term.target);
@@ -8250,7 +8236,7 @@ function bool_join_at(f: SFunc, at: i32[], uses: i32[], j: i32): BoolJoin {
   let k: i32 = -1;
   let last = j;
   let br = blk.term;
-  if (br.kind_tag == TERM_BR) {
+  if (br.kind_tag == BrTerm) {
     k = position_of(at, br.target);
     if (k <= j || !branch_only(f.blocks[k], blk.id)) {
       return none;
@@ -8258,7 +8244,7 @@ function bool_join_at(f: SFunc, at: i32[], uses: i32[], j: i32): BoolJoin {
     last = k;
     br = f.blocks[k].term;
   }
-  if (br.kind_tag != TERM_BRIF || br.cond != blk.insts[0].result || br.t == br.f
+  if (br.kind_tag != BrIfTerm || br.cond != blk.insts[0].result || br.t == br.f
     || !plain_target(f, at, br.t, last) || !plain_target(f, at, br.f, last)) {
     return none;
   }
@@ -8280,7 +8266,7 @@ function entered_forward(f: SFunc, at: i32[], j: i32): boolean {
 }
 
 function branch_only(b: SBlock, from: i32): boolean {
-  return b.insts.len() == 0 && b.term.kind_tag == TERM_BRIF && b.preds.len() == 1 && b.preds[0] == from;
+  return b.insts.len() == 0 && b.term.kind_tag == BrIfTerm && b.preds.len() == 1 && b.preds[0] == from;
 }
 
 function plain_target(f: SFunc, at: i32[], id: i32, last: i32): boolean {
@@ -8307,7 +8293,7 @@ function thread_join(f: SFunc, at: i32[], konst: i32[], jn: BoolJoin, r: ThreadR
   let kept = 0;
   for i in 0..jb.preds.len() {
     let pp = at[jb.preds[i]];
-    if (blocks[pp].term.kind_tag == TERM_BR) {
+    if (blocks[pp].term.kind_tag == BrTerm) {
       blocks = blocks.with(pp, SBlock { ...blocks[pp], term: arm_term(jb.insts[0].args[i], konst, jn) });
       busy = busy.with(pp, true);
     } else {
@@ -8381,7 +8367,7 @@ function value_join(b: SBlock, uses: i32[]): boolean {
 }
 
 function return_join(b: SBlock, uses: i32[]): boolean {
-  return value_join(b, uses) && b.term.kind_tag == TERM_RET && b.term.value == b.insts[0].result;
+  return value_join(b, uses) && b.term.kind_tag == RetTerm && b.term.value == b.insts[0].result;
 }
 
 // A return join with no predecessor left goes. One with a single predecessor
@@ -8392,7 +8378,7 @@ function settled_return_joins(blocks: SBlock[], entry: i32): SBlock[] {
     if (b.preds.len() == 0 && b.id != entry) {
       continue;
     }
-    if (b.preds.len() == 1 && b.insts.len() == 1 && b.insts[0].kind_tag == PHI && b.term.kind_tag == TERM_RET && b.term.value == b.insts[0].result) {
+    if (b.preds.len() == 1 && b.insts.len() == 1 && b.insts[0].kind_tag == PHI && b.term.kind_tag == RetTerm && b.term.value == b.insts[0].result) {
       kept = kept.append(SBlock { ...b, insts: [], term: t_ret(b.insts[0].args[0]) });
     } else {
       kept = kept.append(b);
@@ -8404,7 +8390,7 @@ function settled_return_joins(blocks: SBlock[], entry: i32): SBlock[] {
 // Whether b jumps to its join with v, and v is the result of a call that ends
 // b, or of a call that ends a block which reaches b through joins only.
 function yields_call(f: SFunc, at: i32[], uses: i32[], b: SBlock, v: i32, fuel: i32): boolean {
-  if (b.term.kind_tag != TERM_BR || b.insts.len() == 0 || v < 0 || uses[v] != 1) {
+  if (b.term.kind_tag != BrTerm || b.insts.len() == 0 || v < 0 || uses[v] != 1) {
     return false;
   }
   let last = b.insts[b.insts.len() - 1];
@@ -8549,7 +8535,7 @@ function token_entry(f: SFunc, at: i32[], defs: SInst[], p: i32): TokenSplit {
 // block at p, or -1 when its arms or that block have another shape.
 function token_entry_meet(f: SFunc, at: i32[], p: i32): i32 {
   let term = f.blocks[p].term;
-  if (term.kind_tag != TERM_BRIF || term.t == term.f) {
+  if (term.kind_tag != BrIfTerm || term.t == term.f) {
     return -1;
   }
   let t = position_of(at, term.t);
@@ -8582,7 +8568,7 @@ function token_box(mb: SBlock, tb: SBlock, zb: SBlock, defs: SInst[]): i32 {
 
 // An arm of the uniqueness test: entered from the test alone, n instructions, then a jump.
 function token_arm(b: SBlock, from: i32, n: i32): boolean {
-  return sole_pred(b, from) && b.insts.len() == n && b.term.kind_tag == TERM_BR;
+  return sole_pred(b, from) && b.insts.len() == n && b.term.kind_tag == BrTerm;
 }
 
 // A block that two blocks enter and that starts with its one phi.
@@ -8600,7 +8586,7 @@ function sole_pred(b: SBlock, id: i32): boolean {
 // 1 when the block ends in a branch that a token which is a box takes to its
 // t side, 0 for its f side, -1 when the block does not end in a token test.
 function token_test(b: SBlock, defs: SInst[], tok: i32): i32 {
-  if (b.term.kind_tag != TERM_BRIF || b.term.cond < 0 || b.term.cond >= defs.len()) {
+  if (b.term.kind_tag != BrIfTerm || b.term.cond < 0 || b.term.cond >= defs.len()) {
     return -1;
   }
   let c = defs[b.term.cond];
@@ -8677,7 +8663,7 @@ function token_join(f: SFunc, at: i32[], head: i32, ta: i32, fa: i32): i32 {
 // Where the block at pos jumps, when it is entered from the block id alone
 // and ends in a jump. -1 for another block.
 function arm_target(f: SFunc, at: i32[], pos: i32, id: i32): i32 {
-  if (!sole_pred(f.blocks[pos], id) || f.blocks[pos].term.kind_tag != TERM_BR) {
+  if (!sole_pred(f.blocks[pos], id) || f.blocks[pos].term.kind_tag != BrTerm) {
     return -1;
   }
   return position_of(at, f.blocks[pos].term.target);
@@ -8800,7 +8786,7 @@ function same_load(loads: SInst[], ins: SInst): i32 {
 // The compare of the decided token test of b, or the zero it compares with
 // when nothing else in b reads that zero.
 function token_test_part(b: SBlock, defs: SInst[], ins: SInst): boolean {
-  if (b.term.kind_tag != TERM_BRIF || ins.result < 0) {
+  if (b.term.kind_tag != BrIfTerm || ins.result < 0) {
     return false;
   }
   if (ins.result == b.term.cond) {
@@ -8978,7 +8964,7 @@ function token_renamed(b: SBlock, map: i32[], no_phis: boolean): SBlock {
   if (tests(term)) {
     term = STerm { ...term, cond: token_mapped(map, term.cond) };
   }
-  if (term.kind_tag == TERM_RET && term.value >= 0) {
+  if (term.kind_tag == RetTerm && term.value >= 0) {
     term = STerm { ...term, value: token_mapped(map, term.value) };
   }
   return SBlock { ...b, insts: insts, term: term };
@@ -9012,7 +8998,7 @@ function token_read_outside(f: SFunc, region: boolean[], e: i32): boolean[] {
     if (tests(b.term)) {
       read = with_mark(read, b.term.cond);
     }
-    if (b.term.kind_tag == TERM_RET) {
+    if (b.term.kind_tag == RetTerm) {
       read = with_mark(read, b.term.value);
     }
   }
@@ -9105,7 +9091,7 @@ function merge_joins(r: Flattening, at: i32[]): Merging {
 function merge_join(m: Merging, h: i32, j: i32, at: i32[]): Merging {
   let hb = m.blocks[h];
   let jb = m.blocks[j];
-  if (hb.term.kind_tag != TERM_BR || hb.term.target != jb.id || jb.preds.len() != 1 || jb.preds[0] != hb.id || has_phi(jb)) {
+  if (hb.term.kind_tag != BrTerm || hb.term.target != jb.id || jb.preds.len() != 1 || jb.preds[0] != hb.id || has_phi(jb)) {
     return m;
   }
   let succ = successors(jb.term).map((id: i32): i32 => position_of(at, id));
@@ -9300,7 +9286,7 @@ function returns_value(f: SFunc, a: i32): boolean {
     return false;
   }
   let t = f.blocks[a].term;
-  return t.kind_tag == TERM_RET && t.value >= 0;
+  return t.kind_tag == RetTerm && t.value >= 0;
 }
 
 // `c ? vt : vf` has a form with no branch, for the condition `c` of the
@@ -9329,7 +9315,7 @@ function arm_exit(f: SFunc, at: i32[], p: i32, arm: i32): i32 {
     return p;
   }
   let t = f.blocks[arm].term;
-  if (t.kind_tag != TERM_BR) {
+  if (t.kind_tag != BrTerm) {
     return -1;
   }
   return position_of(at, t.target);
@@ -9337,7 +9323,7 @@ function arm_exit(f: SFunc, at: i32[], p: i32, arm: i32): i32 {
 
 function two_way(head: SBlock): boolean {
   let br = head.term;
-  return br.kind_tag == TERM_BRIF && br.t != br.f && !tested_by_call(head, br.cond);
+  return br.kind_tag == BrIfTerm && br.t != br.f && !tested_by_call(head, br.cond);
 }
 
 function tested_by_call(head: SBlock, cond: i32): boolean {
@@ -9356,7 +9342,7 @@ function select_arm(b: SBlock, from: i32): boolean {
   if (b.preds.len() != 1 || b.preds[0] != from || b.insts.len() > select_arm_limit()) {
     return false;
   }
-  if (b.term.kind_tag != TERM_RET && b.term.kind_tag != TERM_BR) {
+  if (b.term.kind_tag != RetTerm && b.term.kind_tag != BrTerm) {
     return false;
   }
   for ins in b.insts {
@@ -9664,7 +9650,7 @@ function signed_compare(ins: SInst): boolean {
 function has_upper_blocks(f: SFunc): boolean {
   for t in f.blocks {
     let n = t.insts.len();
-    if (n > 0 && n <= 2 && t.preds.len() == 1 && t.term.kind_tag == TERM_BRIF && signed_compare(t.insts[n - 1]) && t.insts[n - 1].result == t.term.cond) {
+    if (n > 0 && n <= 2 && t.preds.len() == 1 && t.term.kind_tag == BrIfTerm && signed_compare(t.insts[n - 1]) && t.insts[n - 1].result == t.term.cond) {
       return true;
     }
   }
@@ -9837,7 +9823,7 @@ function ranged_branches(f: SFunc, defs: SInst[]): SFunc {
   let fused: i32[] = [];
   for bi in 0..f.blocks.len() {
     let b = blocks[bi];
-    if (used[bi] || b.term.kind_tag != TERM_BRIF || b.term.t == b.term.f) {
+    if (used[bi] || b.term.kind_tag != BrIfTerm || b.term.t == b.term.f) {
       continue;
     }
     let low = low_test(defs, b.term.cond);
@@ -9885,7 +9871,7 @@ function ranged_branches(f: SFunc, defs: SInst[]): SFunc {
 // A block with the one predecessor `pred`, no phi, and no instruction but the
 // compare that its branch reads and a load or a constant.
 function upper_only(t: SBlock, pred: i32, defs: SInst[]): boolean {
-  if (t.preds.len() != 1 || t.preds[0] != pred || t.term.kind_tag != TERM_BRIF || t.term.t == t.term.f || t.insts.len() > 2) {
+  if (t.preds.len() != 1 || t.preds[0] != pred || t.term.kind_tag != BrIfTerm || t.term.t == t.term.f || t.insts.len() > 2) {
     return false;
   }
   for ins in t.insts {
@@ -10199,7 +10185,7 @@ struct Sunk { f: SFunc, changed: boolean }
 // move.
 function has_tail_load(f: SFunc): boolean {
   for blk in f.blocks {
-    if (blk.term.kind_tag == TERM_BRIF) {
+    if (blk.term.kind_tag == BrIfTerm) {
       let k = blk.insts.len();
       while (k > 0 && reads_only(blk.insts[k - 1])) {
         k -= 1;
@@ -10231,7 +10217,7 @@ function sink_round(f: SFunc): Sunk {
   let changed = false;
   for bi in 0..f.blocks.len() {
     let blk = f.blocks[bi];
-    if (blk.term.kind_tag != TERM_BRIF) {
+    if (blk.term.kind_tag != BrIfTerm) {
       continue;
     }
     let kept: SInst[] = [];
@@ -10294,7 +10280,7 @@ function sink_of(ins: SInst, bi: i32, in_tail: boolean, fl: Flow, readers: Reade
 // branch as one copy, or -1. A side that reads the value in its first block
 // gains nothing, so one side must read it later.
 function split_target(ins: SInst, bi: i32, fl: Flow, readers: Readers): i32 {
-  if (ins.kind_tag != LD_AT || fl.term.kind_tag != TERM_BRIF || readers.pinned[ins.result]) {
+  if (ins.kind_tag != LD_AT || fl.term.kind_tag != BrIfTerm || readers.pinned[ins.result]) {
     return -1;
   }
   let read = readers.blocks[ins.result];
@@ -10359,7 +10345,7 @@ struct Flow { at: i32[], idom: i32[], entries: i32[], term: STerm }
 
 // The position of the successor that `ins` can move to, or -1.
 function sink_target(ins: SInst, bi: i32, fl: Flow, readers: Readers): i32 {
-  if (ins.kind_tag != LD_AT || fl.term.kind_tag != TERM_BRIF || readers.pinned[ins.result]) {
+  if (ins.kind_tag != LD_AT || fl.term.kind_tag != BrIfTerm || readers.pinned[ins.result]) {
     return -1;
   }
   let read = readers.blocks[ins.result];
@@ -10542,7 +10528,7 @@ function literal_counts(f: SFunc): SFunc {
   }
   for bi in 0..blocks.len() {
     let t = blocks[bi].term;
-    if (t.kind_tag == TERM_BRIF && t.cond >= 0 && t.cond < never.len() && never[t.cond]) {
+    if (t.kind_tag == BrIfTerm && t.cond >= 0 && t.cond < never.len() && never[t.cond]) {
       blocks = blocks.with(bi, SBlock { ...blocks[bi], term: t_br(t.f) });
       branched = true;
     }
@@ -10682,7 +10668,7 @@ function nulls_on_entry(f: SFunc, defs: SInst[]): i32[][] {
 
 // The value that the branch `t` found null on its edge to block `id`, or -1.
 function null_on_edge(defs: SInst[], t: STerm, id: i32): i32 {
-  if (t.kind_tag != TERM_BRIF || t.t == t.f) {
+  if (t.kind_tag != BrIfTerm || t.t == t.f) {
     return -1;
   }
   let c = copy_source(defs, t.cond);
@@ -12112,7 +12098,7 @@ function null_tests(f: SFunc, defs: SInst[], at: i32[]): NullTests {
       there = t.f;
     }
     let b = position_of(at, there);
-    if (t.kind_tag == TERM_BRIF && t.t != t.f && b >= 0 && f.blocks[b].preds.len() == 1) {
+    if (t.kind_tag == BrIfTerm && t.t != t.f && b >= 0 && f.blocks[b].preds.len() == 1) {
       value = value.append(v);
       block = block.append(b);
     }
@@ -12372,7 +12358,7 @@ pub function shared_static_boxes(f: SFunc, hard: boolean[]): SFunc {
 // when a branch from it or from a later block goes to it or to an earlier
 // block.
 pub function hoisted_static_boxes(f: SFunc): SFunc {
-  if (f.blocks.len() < 2 || f.blocks[0].term.kind_tag != TERM_BR) {
+  if (f.blocks.len() < 2 || f.blocks[0].term.kind_tag != BrTerm) {
     return f;
   }
   let at = block_positions(f);
@@ -12529,7 +12515,7 @@ function term_use(t: STerm): i32 {
   if (tests(t)) {
     return t.cond;
   }
-  if (t.kind_tag == TERM_RET) {
+  if (t.kind_tag == RetTerm) {
     return t.value;
   }
   return -1;
@@ -13531,7 +13517,7 @@ pub function drop_low_wraps(f: SFunc): Formed {
       ninsts = ninsts.append(SInst { ...ins, args: nargs });
     }
     let t = blk.term;
-    if (t.kind_tag == TERM_RET) {
+    if (t.kind_tag == RetTerm) {
       t = STerm { ...t, value: resolve_repl(repl, t.value) };
     } else if (tests(t)) {
       t = STerm { ...t, cond: resolve_repl(repl, t.cond) };
@@ -13703,7 +13689,7 @@ function signed_compare_heads(f: SFunc, def_b: i32[], def_k: i32[]): CompareHead
   let block: i32[] = [];
   for hi in 0..f.blocks.len() {
     let t = f.blocks[hi].term;
-    if (t.kind_tag == TERM_BRIF && t.t != t.f) {
+    if (t.kind_tag == BrIfTerm && t.t != t.f) {
       let c = def_at(f, def_b, def_k, t.cond);
       if (c.kind_tag == BINARY && c.imm != 64 && c.args.len() == 2 && (c.ir_kind == ir.K_LT_S || c.ir_kind == ir.K_GT_S || c.ir_kind == ir.K_GE_S || c.ir_kind == ir.K_LE_S)) {
         for v in c.args {
@@ -13921,7 +13907,7 @@ function operand_bits(ins: SInst, k: i32, result: i32, f: SFunc, def_b: i32[], d
 }
 
 pub function term_operand(t: STerm): i32 {
-  if (t.kind_tag == TERM_RET) {
+  if (t.kind_tag == RetTerm) {
     return t.value;
   }
   if (tests(t)) {
@@ -13951,7 +13937,7 @@ pub function next_block_id(g: SFunc): i32 {
 }
 
 pub function t_unreachable(): STerm {
-  return STerm { kind_tag: TERM_UNREACHABLE, cond: 0, target: 0, t: 0, f: 0, value: 0, targets: [] };
+  return STerm { kind_tag: UnreachableTerm, cond: 0, target: 0, t: 0, f: 0, value: 0, targets: [] };
 }
 
 // branches_to is true when t can branch to block id.
@@ -15609,7 +15595,7 @@ function prune_marks(f: SFunc): boolean[] {
         }
       }
     }
-    let t = if (blk.term.kind_tag == TERM_RET) { blk.term.value } else if (tests(blk.term)) { blk.term.cond } else { -1 };
+    let t = if (blk.term.kind_tag == RetTerm) { blk.term.value } else if (tests(blk.term)) { blk.term.cond } else { -1 };
     if (t >= 0 && t < f.nvals && !live[t]) {
       live = live.with(t, true);
       work = work.append(t);
@@ -15693,7 +15679,7 @@ function forward_step(f: SFunc, blk_pos: i32[], imm: Imms, reg_of: i32[], id: i3
     return id;
   }
   let b = f.blocks[bi];
-  if (!only_phis(b) || b.term.kind_tag != TERM_BR || edge_moves(f, blk_pos, imm, reg_of, id, b.term.target)) {
+  if (!only_phis(b) || b.term.kind_tag != BrTerm || edge_moves(f, blk_pos, imm, reg_of, id, b.term.target)) {
     return id;
   }
   return b.term.target;
@@ -15825,7 +15811,7 @@ function area_kept(f: SFunc, index: i32[], words: i32): i64[] {
       }
     }
     let v = -1;
-    if (blk.term.kind_tag == TERM_RET) {
+    if (blk.term.kind_tag == RetTerm) {
       v = blk.term.value;
     }
     if (tests(blk.term)) {
