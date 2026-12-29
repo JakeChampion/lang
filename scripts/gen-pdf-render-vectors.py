@@ -41,6 +41,13 @@ PDF standard tells:
   of a shading at the same place in a pixel.
 - A shading with a box and a background. PDFium paints the background
   only in the box.
+- A pattern of tiles with a scale or a turn that is not a quarter of a
+  turn. PDFium gives a cell a whole number of pixels, and it moves each
+  cell to a whole pixel. Two cases have steps that are not whole pixels.
+  PDFium draws them at 16 times their size, and a pixel of the vector is
+  the mean of 256 pixels of PDFium.
+- A pattern of tiles in a paint with an alpha, when its cell also has an
+  alpha. PDFium does not use the alpha of the paint there.
 
 tests/stdlib/pdf_render_test.fern and
 tests/stdlib/pdf_render_text_test.fern have tests of those parts.
@@ -468,6 +475,69 @@ SHADE_CASES = [
            '/Pattern cs /P1 scn 0 0 32 32 re f')], 5),
 ]
 
+def tiles(keys, content):
+    """The object of a pattern of tiles with the keys `keys` and the content
+    `content`."""
+    return '<< /PatternType 1 /TilingType 1 %s /Length %d >>\nstream\n%s\nendstream' % (keys, len(content), content)
+
+# Two squares, red and blue, in a cell of 8 by 8.
+CHECK = '1 0 0 rg 0 0 4 4 re f 0 0 1 rg 4 4 4 4 re f'
+# A triangle in a cell of 8 by 8.
+WEDGE = '1 1 m 7 2 l 3 7 l f'
+ALL = '0 0 32 32 re f'
+
+TILE_CASES = [
+    ('tiles with their own colours', BOX, '/Pattern << /P1 5 0 R >>', '/Pattern cs /P1 scn ' + ALL,
+     [tiles('/PaintType 1 /BBox [0 0 8 8] /XStep 8 /YStep 8', CHECK)], 2),
+    ('tiles with a space between them and a matrix', BOX, '/Pattern << /P1 5 0 R >>',
+     '0.9 0.9 0.5 rg ' + ALL + ' /Pattern cs /P1 scn 2 2 28 28 re f',
+     [tiles('/PaintType 1 /BBox [0 0 4 4] /XStep 8 /YStep 6 /Matrix [1 0 0 1 3 2]', CHECK + ' 0 0.5 0 rg 1 1 m 3 1 l 2 3 l f')], 3),
+    ('tiles with the colour of the paint', BOX,
+     '/Pattern << /P1 5 0 R >> /ColorSpace << /Cs1 [/Pattern /DeviceRGB] >>',
+     '/Cs1 cs 0.2 0.6 0.4 /P1 scn ' + ALL + ' 0.8 0.2 0.2 /P1 scn 8 8 16 16 re f',
+     [tiles('/PaintType 2 /BBox [0 0 8 8] /XStep 8 /YStep 8', '0 0 1 rg ' + WEDGE)], 4),
+    ('tiles with a larger matrix in a stroke', BOX, '/Pattern << /P1 5 0 R >>',
+     '/Pattern CS /P1 SCN 6 w 5 5 22 22 re S',
+     [tiles('/PaintType 1 /BBox [0 0 8 8] /XStep 8 /YStep 8 /Matrix [2 0 0 2 0 0]', CHECK + ' 0 0.6 0 rg ' + WEDGE)], 3),
+    ('tiles with a quarter of a turn', BOX, '/Pattern << /P1 5 0 R >>', '/Pattern cs /P1 scn ' + ALL,
+     [tiles('/PaintType 1 /BBox [0 0 8 6] /XStep 8 /YStep 6 /Matrix [0 1 -1 0 30 1]', CHECK + ' 0 0.6 0 rg 5 1 m 7 1 l 6 3 l f')], 3),
+    ('tiles on a page with a quarter of a turn', BOX + ' /Rotate 90', '/Pattern << /P1 5 0 R >>', '/Pattern cs /P1 scn ' + ALL,
+     [tiles('/PaintType 1 /BBox [0 0 8 6] /XStep 8 /YStep 6 /Matrix [1 0 0 -1 2 31]', CHECK + ' 0 0.6 0 rg 5 1 m 7 1 l 6 3 l f')], 3),
+    ('tiles in a paint with an alpha', BOX, '/Pattern << /P1 5 0 R >> /ExtGState << /GS1 << /ca 0.5 >> >>',
+     '0 0.6 0 rg 0 0 32 16 re f /GS1 gs /Pattern cs /P1 scn ' + ALL,
+     [tiles('/PaintType 1 /BBox [0 0 8 8] /XStep 8 /YStep 8', CHECK)], 3),
+    ('tiles with an alpha in the cell', BOX, '/Pattern << /P1 5 0 R >>',
+     '0 0.6 0 rg 0 0 32 16 re f /Pattern cs /P1 scn ' + ALL,
+     [tiles('/PaintType 1 /BBox [0 0 8 8] /XStep 8 /YStep 8 /Resources << /ExtGState << /GS2 << /ca 0.25 >> >> >>',
+            CHECK + ' /GS2 gs 0 g 0 4 4 4 re f 1 0 0 rg 2 2 4 4 re f')], 4),
+    ('tiles with a box that is larger than the steps', BOX, '/Pattern << /P1 5 0 R >>', '/Pattern cs /P1 scn ' + ALL,
+     [tiles('/PaintType 1 /BBox [0 0 12 12] /XStep 8 /YStep 8', '1 0 0 rg 0 0 6 6 re f 0 0 1 rg 7 7 4 4 re f')], 2),
+    ('tiles with a cell that is larger than the page', BOX, '/Pattern << /P1 5 0 R >>', '/Pattern cs /P1 scn ' + ALL,
+     [tiles('/PaintType 1 /BBox [0 0 48 48] /XStep 48 /YStep 48 /Matrix [1 0 0 1 -8 -8]', '1 0 0 rg 10 10 m 40 14 l 20 40 l f 0 0 1 rg 0 0 12 48 re f')], 3),
+    ('tiles in a form and in a transform', BOX, '/XObject << /F1 5 0 R >>', 'q 1 0 0 1 3 5 cm /F1 Do Q',
+     [form('/BBox [0 0 24 24] /Resources << /Pattern << /P1 6 0 R >> >>', '/Pattern cs /P1 scn 0 0 24 24 re f'),
+      tiles('/PaintType 1 /BBox [0 0 8 8] /XStep 8 /YStep 8', CHECK)], 2),
+    ('tiles with tiles in a cell', BOX, '/Pattern << /P1 5 0 R >>', '/Pattern cs /P1 scn ' + ALL,
+     [tiles('/PaintType 1 /BBox [0 0 16 16] /XStep 16 /YStep 16 /Resources << /Pattern << /P2 6 0 R >> >>',
+            '0.9 g 0 0 16 16 re f /Pattern cs /P2 scn 2 2 12 12 re f'),
+      tiles('/PaintType 1 /BBox [0 0 4 4] /XStep 4 /YStep 4', '1 0 0 rg 0 0 2 2 re f')], 2),
+]
+
+# PDFium draws these cases at 16 times their size.
+FINE_TILE_CASES = [
+    ('tiles with steps of 5.5 and 4.5 pixels', BOX, '/Pattern << /P1 5 0 R >>', '/Pattern cs /P1 scn ' + ALL,
+     [tiles('/PaintType 1 /BBox [0 0 5.5 4.5] /XStep 5.5 /YStep 4.5',
+            '0.2 0.4 0.8 rg 0 0 5.5 4.5 re f 1 0.8 0 rg 1 1 m 4.5 1.5 l 2 3.5 l f')], 3),
+    ('tiles with steps of 2.5 pixels and a different colour at each side', BOX, '/Pattern << /P1 5 0 R >>',
+     '/Pattern cs /P1 scn ' + ALL,
+     [tiles('/PaintType 1 /BBox [0 0 2.5 2.5] /XStep 2.5 /YStep 2.5',
+            '0 0 1 rg 0 0 1 2.5 re f 0 1 0 rg 1.5 0 1 2.5 re f 1 0 0 rg 0 2 2.5 0.5 re f')], 3),
+    ('tiles with a quarter of a turn and steps of 3.5 and 2.5 pixels', BOX,
+     '/Pattern << /P1 5 0 R >> /ColorSpace << /Cs1 [/Pattern /DeviceRGB] >>',
+     '0.9 0.9 0.5 rg ' + ALL + ' /Cs1 cs 0.2 0.3 0.7 /P1 scn ' + ALL,
+     [tiles('/PaintType 2 /BBox [0 0 7 5] /XStep 7 /YStep 5 /Matrix [0 0.5 -0.5 0 31 1]', '1 1 m 6 1.5 l 2 4 l f')], 3),
+]
+
 FINE = 4
 TEXT_CASES = [
     ('text of a font with a Unicode map', BOX, F1, 'BT /F1 20 Tf 2 8 Td 0 0 0.8 rg (ACB) Tj ET', WIN, 11),
@@ -589,7 +659,7 @@ def picture(path, fine):
 def fine_of(case):
     """The count of the pixels of PDFium for each side of a pixel of a
     case."""
-    if case in SHADE_CASES:
+    if case in SHADE_CASES + FINE_TILE_CASES:
         return SHADE_FINE
     if case in TEXT_CASES:
         return FINE
@@ -609,7 +679,7 @@ def main():
              'slack: i32, width: i32, height: i32, rgb: string }', '',
              'pub function cases(): Case[] {', '  return [']
     with tempfile.TemporaryDirectory() as tmp:
-        for case in CASES + SHADE_CASES + TEXT_CASES + CFF_CASES + T1_CASES:
+        for case in CASES + SHADE_CASES + TILE_CASES + FINE_TILE_CASES + TEXT_CASES + CFF_CASES + T1_CASES:
             path = os.path.join(tmp, 'page.pdf')
             with open(path, 'wb') as out:
                 out.write(document(case))

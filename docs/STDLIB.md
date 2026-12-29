@@ -252,9 +252,10 @@ It reads a `Separation` and a `DeviceN` space through the tint function of the s
 It paints the text of a font whose program has TrueType outlines or CFF outlines, and of a font with a Type 1 program.
 It paints image XObjects and inline images: samples with no image filter and JPEG files, with stencils, soft masks and colour key masks.
 It paints the shadings of the types 1, 2 and 3 for the operator `sh` and for a pattern with a shading.
+It paints a pattern of tiles, with its own colours or with the colour of the paint.
 
 `page_with` keeps the fonts and the masks of their glyphs for the next page.
-It does not paint the text of each other font, a pattern of tiles or a shading that is a mesh.
+It does not paint the text of each other font or a shading that is a mesh.
 
 `std/xml.parse(text)` reads an XML 1.0 document into a tree, and `xml.parse_bytes(bytes)` finds the encoding of the bytes first.
 A node of the `Document` is a number.

@@ -14,9 +14,9 @@ The module follows the content from its start to its end. A paint operation chan
 
 An *image* is a rectangle of samples that the content paints in the unit square of the user space. The module reads the samples of an image XObject and of an inline image. It reads samples with no image filter, and the samples of a JPEG file.
 
-A *shading* gives a colour to each point of the page. The operator `sh` paints a shading, and a *pattern* with a shading is the colour of a fill, of a stroke or of text.
+A *shading* gives a colour to each point of the page. The operator `sh` paints a shading. A *pattern* is the colour of a fill, of a stroke or of text. It has a shading, or it has *tiles*: one small picture that repeats across and down.
 
-This module paints paths, text, images and shadings. It paints the text of a font whose program has TrueType outlines or CFF outlines, and of a font with a Type 1 program. It does not paint the text of each other font. It does not paint a pattern of tiles or a shading that is a mesh: #21520 has those parts.
+This module paints paths, text, images, shadings and patterns. It paints the text of a font whose program has TrueType outlines or CFF outlines, and of a font with a Type 1 program. It does not paint the text of each other font. It does not paint a shading that is a mesh: #21520 has that part.
 
 ## Contracts
 
@@ -27,7 +27,7 @@ This module paints paths, text, images and shadings. It paints the text of a fon
 - A CMYK colour has the red `1 - min(1, c + k)`, and the green and the blue the same way from `m` and `y`.
 - A colour of a `Separation` or a `DeviceN` space has a number for each ink. The tint function of the space gives the numbers of the colour in the second space of the space. The module reads the function with `std/pdf/func`, and the second space must be one of the spaces above. An `Indexed` space can have a table of such colours.
 - A `Separation` space with the ink `None` paints nothing.
-- A colour of a `Pattern` space names a pattern. A pattern with a shading paints the shading in a fill, in a stroke and in text. Each other pattern paints nothing. A stencil paints nothing when the colour of the fill is a pattern.
+- A colour of a `Pattern` space names a pattern. A pattern with a shading or with tiles paints in a fill, in a stroke and in text. Each other pattern paints nothing. A stencil paints nothing when the colour of the fill is a pattern.
 - A colour of each other space that the module does not read is black. That is also a space with a tint function that the module does not read.
 - `sh` paints a shading on each pixel of the clip, with the alpha of the fill. The module paints the shadings of the types 1, 2 and 3: a function of a point, a line, and two circles. A shading of each other type paints nothing.
 - The colour space of a shading is one of the spaces that the module reads for a colour, but not an `Indexed` space. Its `Function` entry is one function, or an array of 32 functions at most with one output each. A shading with other functions paints nothing.
@@ -36,6 +36,13 @@ This module paints paths, text, images and shadings. It paints the text of a fon
 - A shading paints only in its `BBox`. The `Background` of the shading of a pattern paints the other pixels of the fill or the stroke. It also paints the pixels where the shading has no colour. `sh` does not paint the background.
 - The matrix of a pattern takes the space of the pattern to the space at the start of the page. In a form, it is the space at the start of the form. The module does not read the `ExtGState` entry of a pattern and the `AntiAlias` entry of a shading.
 - A shading paints nothing when its line has its two points at the same place, or when a radius is below 0. A shading with a matrix that has no inverse also paints nothing.
+- A pattern of tiles has a content stream, a `BBox` of four numbers, an `XStep` and a `YStep`. The content paints a *cell* in the clip of the box, and the cell repeats at each step. A step below 0 is the same as the step above 0. A pattern with a step of 0 paints nothing, and so does a pattern with a matrix that has no inverse. A box of more than 1000000 steps across or down has no cells.
+- A pattern with the `PaintType` 1 has the colours of its content. A pattern with the `PaintType` 2 has the colour of the paint. The numbers before the name give that colour in the second space of the `Pattern` space. Such a pattern paints nothing when the `Pattern` space has no second space. In its content, the colour operators, `sh` and an image with colours do nothing. A pattern with each other `PaintType` paints nothing.
+- The content of a pattern has the resources of the pattern. A pattern with no resources has those of the content that names it. The module does not read the `TilingType` entry.
+- The alpha of a paint multiplies the alpha of each pixel of a pattern of tiles. A pixel of a cell that its content does not paint lets the page show.
+- The steps of a pattern of tiles are whole numbers of pixels in the picture that the module keeps for it. A pattern is *upright* when it has no turn, or a quarter of a turn. A pixel of the paint is one pixel of a cell when the pattern is upright and its steps are whole pixels on the page. For each other pattern, a pixel of the paint has the mean colour of the part of the cell under it. A shape in such a cell can be a quarter of a pixel from its place. A pattern with a turn has the mean colour less accurately.
+- Patterns of tiles and forms are 16 deep at most together. A pattern that is in its own cell paints nothing there.
+- A scope keeps the pictures of the last 16 patterns of tiles that its content named. Those pictures have two times the pixels of the page at most.
 - A pen with the width 0 paints a line that is one pixel wide.
 - The alpha of a fill is the `ca` of the graphics state, and the alpha of a stroke is its `CA`. A paint goes over the pixels below it with that alpha. The module does not read the blend mode and the soft mask of a graphics state.
 - A clip is the coverage of its path in each pixel. The coverage of two clips is the product of the two.
@@ -145,6 +152,8 @@ import "std/vector";
 <<images>>
 
 <<shadings>>
+
+<<tiles>>
 
 <<content>>
 
@@ -386,11 +395,11 @@ const NO_INK: i32 = 8;
 // of the space of the table, and the numbers of its colours as bytes. A
 // space of the kind `TINT` has its tint function in `tint`. Its `base` is
 // the kind of the space of the outputs of that function.
-struct Space { kind: i32, base: i32, table: u8[], tint: func.Function[] }
+struct Space { kind: i32, base: i32, table: u8[], tint: func.Function[], under: Space[] }
 
 @inline
 function plain(kind: i32): Space {
-  return Space { kind: kind, base: UNKNOWN, table: [], tint: [] };
+  return Space { kind: kind, base: UNKNOWN, table: [], tint: [], under: [] };
 }
 
 // The level from 0 to 255 of a number from 0 to 1.
@@ -547,7 +556,7 @@ function inked(d: read.Document, items: [pdf.Object]): (Space, i64) {
   if (tint.outputs < other.kind) {
     return (plain(UNKNOWN), cost);
   }
-  return (Space { kind: TINT, base: other.kind, table: [], tint: [tint] }, cost);
+  return (Space { kind: TINT, base: other.kind, table: [], tint: [tint], under: [] }, cost);
 }
 
 // The table of an `Indexed` space whose colours are in the space `s` of
@@ -578,20 +587,28 @@ function tabled(d: read.Document, items: [pdf.Object]): (Space, i64) {
   }
   let (table, more) = table_of(d, items[3]);
   if (base.kind == TINT) {
-    return (Space { kind: INDEXED, base: base.base, table: inked_table(base, table), tint: [] }, cost + more + 256i64 * base.tint[0].steps());
+    return (Space { kind: INDEXED, base: base.base, table: inked_table(base, table), tint: [], under: [] }, cost + more + 256i64 * base.tint[0].steps());
   }
   let most = 256 * base.kind;
-  return (Space { kind: INDEXED, base: base.kind, table: if (table.len() > most) { table.truncate(most) } else { table }, tint: [] }, cost + more);
+  return (Space { kind: INDEXED, base: base.kind, table: if (table.len() > most) { table.truncate(most) } else { table }, tint: [], under: [] }, cost + more);
 }
 
 // The space of the array `items`, whose first item is the family `name`,
 // and the cost of the read.
+function paired(d: read.Document, items: [pdf.Object], name: string, depth: i32): (Space, i64) {
+  if (name != "Pattern" || items.len() < 2 || depth != 0) {
+    return (family(name), 0i64);
+  }
+  let (under, cost) = space_in(d, items[1], 1);
+  return (Space { kind: PATTERN, base: UNKNOWN, table: [], tint: [], under: [under] }, cost);
+}
+
 function listed(d: read.Document, items: [pdf.Object], name: string, depth: i32): (Space, i64) {
   if (name == "ICCBased" && items.len() > 1) {
     return profiled(d, items[1]);
   }
   if (items.len() < 4) {
-    return (family(name), 0i64);
+    return paired(d, items, name, depth);
   }
   if ((name == "Indexed" || name == "I") && depth == 0) {
     return tabled(d, items);
@@ -651,10 +668,13 @@ struct Graphics {
   stroke: Color,
   fill_space: Space,
   stroke_space: Space,
-  // The shading of a pattern that is the colour of a fill or of a stroke:
-  // no item, or one item.
-  fill_shade: Shade[],
-  stroke_shade: Shade[],
+  // The pattern that is the colour of a fill or of a stroke: no item, or
+  // one item.
+  fill_pattern: Pattern[],
+  stroke_pattern: Pattern[],
+  // True in the content of a cell of a pattern that has no colours of its
+  // own. That content cannot change a colour.
+  fixed: boolean,
   fill_alpha: i32,
   stroke_alpha: i32,
   pen: vector.Pen,
@@ -1365,7 +1385,8 @@ A *run* is the state of the module while it paints one page. `paint` gives the p
 <<paints>>=
 // The parts of the resources that the content names. `base` is the
 // matrix at the start of the content, which takes the space of a pattern
-// to pixels. `kept` has the shadings that the content named.
+// to pixels. `kept` has the shadings that the content named, and `tiles`
+// has the pictures of the patterns of tiles that it named.
 struct Scope {
   resources: pdf.Object,
   objects: pdf.Object,
@@ -1376,6 +1397,7 @@ struct Scope {
   shadings: pdf.Object,
   base: vector.Matrix,
   kept: Kept[],
+  tiles: Laid[],
 }
 
 // The scope of the resources `resources` for content that starts with the
@@ -1387,7 +1409,7 @@ function scope_of(d: read.Document, resources: pdf.Object, base: vector.Matrix):
   let (fonts, fourth) = d.get_with_cost(resources, "Font");
   let (patterns, fifth) = d.get_with_cost(resources, "Pattern");
   let (shadings, sixth) = d.get_with_cost(resources, "Shading");
-  let scope = Scope { resources: resources, objects: objects, spaces: spaces, states: states, fonts: fonts, patterns: patterns, shadings: shadings, base: base, kept: [] };
+  let scope = Scope { resources: resources, objects: objects, spaces: spaces, states: states, fonts: fonts, patterns: patterns, shadings: shadings, base: base, kept: [], tiles: [] };
   return (scope, first + second + third + fourth + fifth + sixth);
 }
 
@@ -1442,30 +1464,30 @@ function (own r: Run) paint(m: vector.Mask, c: Color, alpha: i32): Run {
 
 // `r` after a fill of `path` with the rule `rule`.
 function (own r: Run) filled(path: vector.Path, rule: vector.Rule): Run {
-  if (r.g.fill_alpha == 0 || r.g.fill.none && r.g.fill_shade.len() == 0) {
+  if (r.g.fill_alpha == 0 || r.g.fill.none && r.g.fill_pattern.len() == 0) {
     return r;
   }
   let m = vector.fill(path.transformed(r.g.matrix), rule, region_of(r.g.clip, r.w, r.h));
   let (c, alpha) = (r.g.fill, r.g.fill_alpha);
-  if (r.g.fill_shade.len() > 0) {
-    let s = r.g.fill_shade[0];
-    return r.shaded(m, s, alpha);
+  if (r.g.fill_pattern.len() > 0) {
+    let p = r.g.fill_pattern[0];
+    return r.with_pattern(m, p, alpha);
   }
   return r.paint(m, c, alpha);
 }
 
 // `r` after a stroke of `path`.
 function (own r: Run) stroked(path: vector.Path): Run {
-  if (r.g.stroke_alpha == 0 || r.g.stroke.none && r.g.stroke_shade.len() == 0) {
+  if (r.g.stroke_alpha == 0 || r.g.stroke.none && r.g.stroke_pattern.len() == 0) {
     return r;
   }
   let most = if (r.budget / EDGE < vector.MAX_EDGES as i64) { (r.budget / EDGE) as i32 } else { vector.MAX_EDGES };
   let (m, made) = vector.stroke_with(path, r.g.nib(), r.g.matrix, region_of(r.g.clip, r.w, r.h), most);
   let (c, alpha) = (r.g.stroke, r.g.stroke_alpha);
   let spent = Run { ...r, budget: r.budget - made as i64 * EDGE - r.g.pen.dashes.len() as i64 };
-  if (spent.g.stroke_shade.len() > 0) {
-    let s = spent.g.stroke_shade[0];
-    return spent.shaded(m, s, alpha);
+  if (spent.g.stroke_pattern.len() > 0) {
+    let p = spent.g.stroke_pattern[0];
+    return spent.with_pattern(m, p, alpha);
   }
   return spent.paint(m, c, alpha);
 }
@@ -2710,7 +2732,7 @@ function (own r: Run) with_inline(d: read.Document, op: read.Operation): Run {
   };
   let (s, cost) = inline_of(d, op.operands[0], bytes, r.scope.spaces, r.budget);
   let spent = Run { ...r, budget: r.budget - PAINT - cost };
-  if (s.width == 0 || spent.budget < 0i64) {
+  if (s.width == 0 || spent.budget < 0i64 || spent.g.fixed && s.parts != 0) {
     return spent;
   }
   return spent.imaged(s);
@@ -2721,7 +2743,7 @@ function (own r: Run) with_inline(d: read.Document, op: read.Operation): Run {
 function (own r: Run) with_image(d: read.Document, number: i32, dict: pdf.Object): Run {
   let (s, cost) = masked_image(d, number, dict, r.budget);
   let spent = Run { ...r, budget: r.budget - cost };
-  if (s.width == 0 || spent.budget < 0i64) {
+  if (s.width == 0 || spent.budget < 0i64 || spent.g.fixed && s.parts != 0) {
     return spent;
   }
   return spent.imaged(s);
@@ -3262,6 +3284,9 @@ function (own r: Run) with_shade(d: read.Document, pattern: boolean, name: strin
 // `r` after the operator `sh` paints the shading that the content names
 // `name`. The shading paints each pixel of the clip.
 function (own r: Run) with_shading(d: read.Document, name: string): Run {
+  if (r.g.fixed) {
+    return r;
+  }
   let (spent, found) = r.with_shade(d, false, name);
   if (found.len() == 0) {
     return spent;
@@ -3273,18 +3298,751 @@ function (own r: Run) with_shading(d: read.Document, name: string): Run {
 }
 
 // `r` with the pattern that the content names `name` as the colour of a
-// fill, or of a stroke when `stroke` is true. A pattern with a shading
-// paints the shading. Each other pattern paints nothing.
-function (own r: Run) patterned(d: read.Document, stroke: boolean, name: string): Run {
+// fill, or of a stroke when `stroke` is true. `n` has the numbers of the
+// colour for a pattern that has no colours of its own.
+function (own r: Run) patterned(d: read.Document, stroke: boolean, name: string, n: f64[]): Run {
   let s = if (stroke) { r.g.stroke_space } else { r.g.fill_space };
   let g = r.g.colored(stroke, s, Color { r: 0, g: 0, b: 0, none: true });
   let plain = Run { ...r, g: g };
   if (s.kind != PATTERN) {
     return plain;
   }
-  let (spent, found) = plain.with_shade(d, true, name);
-  let next = if (stroke) { Graphics { ...spent.g, stroke_shade: found } } else { Graphics { ...spent.g, fill_shade: found } };
+  let ink = if (s.under.len() > 0) { color_in(s.under[0], n) } else { Color { r: 0, g: 0, b: 0, none: true } };
+  let (spent, found) = plain.with_named(d, name, ink);
+  let next = if (stroke) { Graphics { ...spent.g, stroke_pattern: found } } else { Graphics { ...spent.g, fill_pattern: found } };
   return Run { ...spent, g: next };
+}
+```
+
+### Tiles
+
+A *pattern of tiles* has a *cell*: a content stream that paints in a box. The cell repeats at each step across and at each step down. A pattern can have the colours of its content. If it does not, the paint gives one colour, and the content gives only the shapes.
+
+The module makes a *tile* before the paint: one picture of the cells for one step across and one step down. Each step has a whole number of pixels in the tile. A pixel of the paint then has the colour of a point of the tile. A pattern with no turn can have steps of whole pixels on the page. A pixel of the paint is then one pixel of the tile.
+
+For each other pattern, the tile has two pixels for each pixel of the page across and down. A pixel of the paint then has the mean colour of the part of the tile that it covers. The module keeps such a tile with the mean of each square of two by two pixels. Thus a paint reads fewer pixels. For a pattern with a turn, a pixel of the paint is the nearest of those squares.
+
+A tile has an alpha for each pixel. The module paints the cells two times, on white and on black, and the difference of the two pictures gives the alpha. A pattern with no colours of its own needs one paint, in black on white.
+
+When a tile has more pixels than the page, the picture is the page: the module paints each cell that the page shows.
+
+```fern
+<<tiles>>=
+// The pattern that is the colour of a paint.
+enum Pattern { Shading(Shade), Tiles(Tile) }
+
+// The largest index of a cell that the module paints.
+const MANY: f64 = 1000000.0;
+
+// The parts of a pattern of tiles that are the same for each paint.
+struct Cell {
+  // The number of the stream of the content.
+  number: i32,
+  // Whether the content gives the colours.
+  colours: boolean,
+  // The least x, the least y, the largest x and the largest y of the box.
+  box: f64[],
+  // The step across and the step down. Each is above 0.
+  across: f64,
+  down: f64,
+  matrix: vector.Matrix,
+  resources: pdf.Object,
+}
+
+// A picture of the cells of a pattern, for a paint.
+struct Tile {
+  // Four bytes for each pixel: the red, the green and the blue level,
+  // each times the alpha, and then the alpha. A pixel of a smooth tile
+  // has the mean of four pixels of the picture: a square from its place.
+  pixels: u8[],
+  width: i32,
+  height: i32,
+  // The matrix from a pixel of the page to the cells. The cell (i, j) has
+  // the points from (i, j) to (i + 1, j + 1).
+  back: vector.Matrix,
+  // The matrix from a point of the cell (0, 0) to a pixel of the picture.
+  onto: vector.Matrix,
+  // True when the picture has two pixels for each pixel of the page.
+  smooth: boolean,
+  // True when the paint gives the colour `ink`.
+  stencil: boolean,
+  ink: Color,
+}
+
+// The picture for the pattern that the content named `name`. `base` is
+// the base of the scope for which the module made the picture. `page` is
+// true for a picture of the page, which is good for that base only.
+struct Laid { name: string, tile: Tile, base: vector.Matrix, page: boolean }
+
+// The place of the cells in a picture of `width` by `height` pixels.
+struct Lay {
+  width: i32,
+  height: i32,
+  // The matrix from the space of the pattern to a pixel of the picture.
+  into: vector.Matrix,
+  // The matrix from a pixel of the picture to the cells.
+  from: vector.Matrix,
+  // Three parts of the tile.
+  back: vector.Matrix,
+  onto: vector.Matrix,
+  smooth: boolean,
+  // True for a picture of the page.
+  page: boolean,
+}
+
+// The matrix that moves a point by (x, y).
+function moved(x: f64, y: f64): vector.Matrix {
+  return vector.Matrix { a: 1.0, b: 0.0, c: 0.0, d: 1.0, e: x, f: y };
+}
+
+// The matrix that makes x larger `x` times and y larger `y` times.
+function scaled(x: f64, y: f64): vector.Matrix {
+  return vector.Matrix { a: x, b: 0.0, c: 0.0, d: y, e: 0.0, f: 0.0 };
+}
+
+// The least x, the least y, the largest x and the largest y of the four
+// corners of the rectangle `b` after the matrix `m`.
+function bounds(m: vector.Matrix, b: [f64]): f64[] {
+  let (ax, ay) = m.apply(b[0], b[1]);
+  let (bx, by) = m.apply(b[2], b[1]);
+  let (cx, cy) = m.apply(b[0], b[3]);
+  let (dx, dy) = m.apply(b[2], b[3]);
+  return [ax.min(bx).min(cx.min(dx)), ay.min(by).min(cy.min(dy)), ax.max(bx).max(cx.max(dx)), ay.max(by).max(cy.max(dy))];
+}
+
+// The two steps of the pattern `dict`, and the cost of the read.
+function steps_in(d: read.Document, dict: pdf.Object): (f64, f64, i64) {
+  let (x, first) = d.get_with_cost(dict, "XStep");
+  let (y, second) = d.get_with_cost(dict, "YStep");
+  return (read.real(x).abs(), read.real(y).abs(), first + second);
+}
+
+// The pattern of tiles that `patterns` names `name`, and the cost of the
+// read. `outer` has the resources for a pattern with no resources. There
+// is no item when the pattern is not a pattern of tiles with a box and
+// two steps.
+function cell_named(d: read.Document, patterns: pdf.Object, name: string, outer: pdf.Object): (Cell[], i64) {
+  let count = read.entry_count(patterns);
+  let pdf.Ref(number) = read.get(patterns, name) else {
+    return ([], count);
+  };
+  let (dict, first) = d.object_with_cost(number);
+  let (kind, second) = d.get_with_cost(dict, "PatternType");
+  let (paint, third) = d.get_with_cost(dict, "PaintType");
+  let (four, fourth) = numbers_of(d, read.get(dict, "BBox"));
+  let (six, fifth) = numbers_of(d, read.get(dict, "Matrix"));
+  let (across, down, sixth) = steps_in(d, dict);
+  let (resources, seventh) = resources_of(d, dict, outer);
+  let cost = count + first + second + third + fourth + fifth + sixth + seventh;
+  let colours = read.int_of(paint, 0);
+  if (read.int_of(kind, 0) != 1 || four.len() != 4 || !(across > 0.0 && down > 0.0) || colours != 1 && colours != 2) {
+    return ([], cost);
+  }
+  let box = [four[0].min(four[2]), four[1].min(four[3]), four[0].max(four[2]), four[1].max(four[3])];
+  return ([Cell { number: number, colours: colours == 1, box: box, across: across, down: down, matrix: matrix_of(six), resources: resources }], cost);
+}
+
+// The count of the pixels of a tile for a step of `length` pixels. The
+// result is also true when the step is that whole number of pixels.
+function pixels_for(length: f64): (f64, boolean) {
+  let n = (length + 0.5).floor().max(1.0);
+  return (n, (length - n).abs() < 0.004);
+}
+
+// 1.0 for a number that is not below 0, and -1.0 for each other number.
+function sign_of(v: f64): f64 {
+  return if (v < 0.0) { -1.0 } else { 1.0 };
+}
+
+// The matrix from a point of the cell (0, 0) to a pixel of a tile. The
+// tile has `across` pixels along the first step of the pattern and `down`
+// pixels along the second step. A step that goes to the left or up on
+// the page goes that way in the tile. `quarter` is true when the first
+// step goes up or down on the page.
+function onto_of(to: vector.Matrix, across: f64, down: f64, quarter: boolean): vector.Matrix {
+  if (quarter) {
+    let (first, second) = (sign_of(to.b), sign_of(to.c));
+    return vector.Matrix { a: 0.0, b: first * across, c: second * down, d: 0.0, e: (1.0 - second) / 2.0 * down, f: (1.0 - first) / 2.0 * across };
+  }
+  let (first, second) = (sign_of(to.a), sign_of(to.d));
+  return vector.Matrix { a: first * across, b: 0.0, c: 0.0, d: second * down, e: (1.0 - first) / 2.0 * across, f: (1.0 - second) / 2.0 * down };
+}
+
+// The place of the cells of `c` in the tile. When the tile has more
+// pixels than a page of `w` by `h` pixels, the place is in a picture of
+// the page. `to` goes from the space of the pattern to a pixel of the
+// page, and `back` goes the other way.
+function lay_of(c: Cell, to: vector.Matrix, back: vector.Matrix, w: i32, h: i32): Lay {
+  let cells = back.then(moved(0.0 - c.box[0], 0.0 - c.box[1])).then(scaled(1.0 / c.across, 1.0 / c.down));
+  let page = Lay { width: w, height: h, into: to, from: cells, back: scaled(1.0 / (w as f64), 1.0 / (h as f64)), onto: scaled(w as f64, h as f64), smooth: false, page: true };
+  let (across, down) = (c.across * (to.a * to.a + to.b * to.b).sqrt(), c.down * (to.c * to.c + to.d * to.d).sqrt());
+  let (even, level) = (pixels_for(across), pixels_for(down));
+  let quarter = to.a == 0.0 && to.d == 0.0;
+  let smooth = !(even.1 && level.1 && (quarter || to.b == 0.0 && to.c == 0.0));
+  let (first, second) = if (smooth) { (pixels_for(2.0 * across).0, pixels_for(2.0 * down).0) } else { (even.0, level.0) };
+  let onto = onto_of(to, first, second, quarter);
+  let Some(from) = onto.inverse() else {
+    return page;
+  };
+  if (!(first * second <= w as f64 * (h as f64))) {
+    return page;
+  }
+  let into = moved(0.0 - c.box[0], 0.0 - c.box[1]).then(scaled(1.0 / c.across, 1.0 / c.down)).then(onto);
+  let (width, height) = if (quarter) { (second as i32, first as i32) } else { (first as i32, second as i32) };
+  return Lay { width: width, height: height, into: into, from: from, back: cells, onto: onto, smooth: smooth, page: false };
+}
+
+// The first and the last index of the cells that touch the values from
+// `low` to `high`. The box of the cell `i` has the values from `i` to
+// `i + reach`. The last index is below the first index when the module
+// paints none of the cells.
+function cells_along(low: f64, high: f64, reach: f64): (i32, i32) {
+  let first = (low - reach + 0.000000001).floor() + 1.0;
+  let last = (high - 0.000000001).ceil() - 1.0;
+  if (!(first > 0.0 - MANY && last < MANY)) {
+    return (0, -1);
+  }
+  return (first as i32, last as i32);
+}
+
+// `r` after the content `content` of the cell (i, j) of `c` paints the
+// picture of `lay`, which is the picture of `r`. The scope of `r` has the
+// resources of the pattern, and it keeps its shadings and its tiles from
+// one cell to the next.
+function (own r: Run) with_cell(d: read.Document, c: Cell, lay: Lay, content: [u8], i: i32, j: i32): Run {
+  let m = moved(i as f64 * c.across, j as f64 * c.down).then(lay.into);
+  let g = Graphics { ...first_state(m), fixed: !c.colours };
+  let scope = Scope { ...r.scope, base: m };
+  let start = Run { ...r, g: g, saved: [], depth: 0, floor: 0, trace: no_trace(), scope: scope, budget: r.budget - PAINT, text: vector.identity(), line: vector.identity(), letters: vector.path() };
+  let box = vector.path().rect(c.box[0], c.box[1], c.box[2] - c.box[0], c.box[3] - c.box[1]);
+  return interpreted(d, start.clipped(box.transformed(m), vector.NonZero), content);
+}
+
+// `r` after the content `content` of each cell of `c` that touches the
+// picture of `lay` paints that picture.
+function (own r: Run) with_cells(d: read.Document, c: Cell, lay: Lay, content: [u8]): Run {
+  let b = bounds(lay.from, [0.0, 0.0, lay.width as f64, lay.height as f64]);
+  let (i0, i1) = cells_along(b[0], b[2], (c.box[2] - c.box[0]) / c.across);
+  let (j0, j1) = cells_along(b[1], b[3], (c.box[3] - c.box[1]) / c.down);
+  for j in j0..j1 + 1 {
+    for i in i0..i1 + 1 {
+      if (r.budget < 0i64) {
+        return r;
+      }
+      r = r.with_cell(d, c, lay, content, i, j);
+    }
+  }
+  return r;
+}
+
+// The pixels of a tile from the picture `light` of the cells on white
+// and the picture `dark` of the cells on black.
+function tile_of(light: [u8], dark: [u8]): u8[] {
+  let out = __alloc_u8(light.len());
+  for p in 0..light.len() / 4 {
+    let i = 4 * p;
+    let through = (light[i] as i32 - dark[i] as i32 + light[i + 1] as i32 - dark[i + 1] as i32 + light[i + 2] as i32 - dark[i + 2] as i32 + 1) / 3;
+    out = out.with(i, dark[i]).with(i + 1, dark[i + 1]).with(i + 2, dark[i + 2]).with(i + 3, (255 - through) as u8);
+  }
+  return out;
+}
+
+// The pixels of a tile with no colours of its own, from the picture
+// `light` of the cells in black on white.
+function stenciled(light: [u8]): u8[] {
+  let out = __alloc_u8(light.len());
+  for p in 0..light.len() / 4 {
+    let cover = 255u8 - light[4 * p];
+    out = out.with(4 * p, cover).with(4 * p + 1, cover).with(4 * p + 2, cover).with(4 * p + 3, cover);
+  }
+  return out;
+}
+
+// The pixels `p` of a picture of `w` by `h` pixels that repeats. Each
+// pixel of the result has the mean of a square of four pixels from its
+// place.
+function softened(p: [u8], w: i32, h: i32): u8[] {
+  let out = __alloc_u8(p.len());
+  for y in 0..h {
+    let (row, below) = (4 * y * w, 4 * (if (y + 1 < h) { y + 1 } else { 0 }) * w);
+    for x in 0..w {
+      let (here, next) = (4 * x, 4 * (if (x + 1 < w) { x + 1 } else { 0 }));
+      for k in 0..4 {
+        let sum = p[row + here + k] as i32 + p[row + next + k] as i32 + p[below + here + k] as i32 + p[below + next + k] as i32;
+        out = out.with(row + here + k, (sum + 2 >> 2) as u8);
+      }
+    }
+  }
+  return out;
+}
+
+// The pixels `p` of the picture of `lay` as a tile keeps them.
+function finished(own p: u8[], lay: Lay): u8[] {
+  if (lay.smooth) {
+    return softened(p, lay.width, lay.height);
+  }
+  return p;
+}
+
+// The pixels of the tile of `c` that the run `r` paints, with the budget
+// and the fonts of `r` after the paint. The picture of `r` is white.
+function tile_pixels(d: read.Document, c: Cell, lay: Lay, content: [u8], own r: Run): (u8[], i64, Fonts) {
+  let first = r.with_cells(d, c, lay, content);
+  if (!c.colours) {
+    return (finished(stenciled(first.out), lay), first.budget, first.known);
+  }
+  let light = first.out;
+  let again = Run { ...first, out: __alloc_u8(4 * lay.width * lay.height) };
+  let second = again.with_cells(d, c, lay, content);
+  return (finished(tile_of(light, second.out), lay), second.budget, second.known);
+}
+
+// `r` after it makes the tile of the pattern `c`, and that tile. There
+// is no tile when the pattern has no cell that the module can paint.
+function (own r: Run) laid(d: read.Document, c: Cell, name: string): (Run, Laid[]) {
+  let base = r.scope.base;
+  let to = c.matrix.then(base);
+  let Some(back) = to.inverse() else {
+    return (r, []);
+  };
+  let (stream, cost) = d.stream_with_cost(c.number, d.limit);
+  let lay = lay_of(c, to, back, r.w, r.h);
+  let (inner, more) = scope_of(d, c.resources, lay.into);
+  let spent = Run { ...r, budget: r.budget - cost - more };
+  let Ok(data) = stream else {
+    return (spent, []);
+  };
+  if (data.codec != "") {
+    return (spent, []);
+  }
+  let Run { out, w, h, g, saved, depth, floor, trace, scope, forms, budget, text, line, letters, known } = spent;
+  let inside = Run { out: white(lay.width, lay.height), w: lay.width, h: lay.height, g: g, saved: [], depth: 0, floor: 0, trace: no_trace(), scope: inner, forms: forms.append(c.number), budget: budget, text: text, line: line, letters: vector.path(), known: known };
+  let (pixels, left, fonts) = tile_pixels(d, c, lay, data.bytes, inside);
+  let tile = Tile { pixels: pixels, width: lay.width, height: lay.height, back: lay.back, onto: lay.onto, smooth: lay.smooth, stencil: !c.colours, ink: black() };
+  let after = Run { out: out, w: w, h: h, g: g, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: left, text: text, line: line, letters: letters, known: fonts };
+  return (after, [Laid { name: name, tile: tile, base: base, page: lay.page }]);
+}
+
+// The index in `tiles` of the picture for the pattern `name`, or -1.
+function tile_at(tiles: [Laid], name: string): i32 {
+  for k in 0..tiles.len() {
+    if (tiles[k].name == name) {
+      return k;
+    }
+  }
+  return -1;
+}
+
+// The tile of `k` for a scope with the base `base`, or no tile. The
+// bases of one scope are different only in where they put the cells. A
+// tile of one step across and down is good for each of them.
+function (k: Laid) for_base(base: vector.Matrix): Tile[] {
+  if (k.base.e == base.e && k.base.f == base.f) {
+    return [k.tile];
+  }
+  if (k.page) {
+    return [];
+  }
+  let Some(back) = base.inverse() else {
+    return [];
+  };
+  return [Tile { ...k.tile, back: back.then(k.base).then(k.tile.back) }];
+}
+
+// The tile that the scope `s` keeps for the pattern `name`, or no tile.
+function kept_tile(s: Scope, name: string): Tile[] {
+  let at = tile_at(s.tiles, name);
+  if (at < 0) {
+    return [];
+  }
+  return s.tiles[at].for_base(s.base);
+}
+
+// `tiles` with no picture for the pattern `name`.
+function tiles_without(tiles: Laid[], name: string): Laid[] {
+  let at = tile_at(tiles, name);
+  if (at < 0) {
+    return tiles;
+  }
+  let out: Laid[] = [];
+  return out.concat(tiles[0:at]).concat(tiles[at + 1:tiles.len()]);
+}
+
+// `tiles` with the picture `t`, which is the only picture for its
+// pattern. The result has `KEPT` pictures at most, and those pictures
+// have `room` pixels at most. The oldest pictures go first.
+function tiles_with(tiles: Laid[], t: Laid, room: i64): Laid[] {
+  let others = tiles_without(tiles, t.name);
+  let sum = t.tile.width as i64 * (t.tile.height as i64);
+  let first = others.len();
+  while (first > 0 && others.len() - first + 2 <= KEPT) {
+    sum += others[first - 1].tile.width as i64 * (others[first - 1].tile.height as i64);
+    if (sum > room) {
+      break;
+    }
+    first -= 1;
+  }
+  let out: Laid[] = [];
+  return out.concat(others[first:others.len()]).append(t);
+}
+
+// The pattern of the tile `t` for a paint with the colour `ink`. A tile
+// with no colours of its own and no colour of the paint paints nothing.
+function dyed(t: Tile, ink: Color): Pattern[] {
+  if (t.stencil && ink.none) {
+    return [];
+  }
+  return [Tiles(Tile { ...t, ink: ink })];
+}
+
+// `r` and the pattern of tiles that its content names `name`, for a
+// paint with the colour `ink`. The result has no pattern when the module
+// does not paint the pattern.
+function (own r: Run) with_tile(d: read.Document, name: string, ink: Color): (Run, Pattern[]) {
+  let kept = kept_tile(r.scope, name);
+  if (kept.len() != 0) {
+    return (Run { ...r, budget: r.budget - 1i64 }, dyed(kept[0], ink));
+  }
+  let (cells, cost) = cell_named(d, r.scope.patterns, name, r.scope.resources);
+  let spent = Run { ...r, budget: r.budget - cost };
+  if (cells.len() == 0 || spent.budget < 0i64 || spent.forms.len() >= FORMS || spent.forms.contains(cells[0].number)) {
+    return (spent, []);
+  }
+  let (after, made) = spent.laid(d, cells[0], name);
+  if (made.len() == 0) {
+    return (after, []);
+  }
+  let scope = Scope { ...after.scope, tiles: tiles_with(after.scope.tiles, made[0], 2i64 * (after.w as i64) * (after.h as i64)) };
+  return (Run { ...after, scope: scope }, dyed(made[0].tile, ink));
+}
+
+// `r` and the pattern that its content names `name`, for a paint. `ink`
+// is the colour for a pattern with no colours of its own.
+function (own r: Run) with_named(d: read.Document, name: string, ink: Color): (Run, Pattern[]) {
+  if (tile_at(r.scope.tiles, name) >= 0) {
+    return r.with_tile(d, name, ink);
+  }
+  let (spent, found) = r.with_shade(d, true, name);
+  if (found.len() > 0) {
+    return (spent, [Shading(found[0])]);
+  }
+  return spent.with_tile(d, name, ink);
+}
+
+// A number of pixels as an index from 0 to `n - 1`.
+@inline
+function within(v: f64, n: i32): i32 {
+  let i = v as i32;
+  if (i < 0) {
+    return 0;
+  }
+  return if (i < n) { i } else { n - 1 };
+}
+
+// The index `i` of a pixel in a row of `n` pixels that repeats.
+@inline
+function wrapped(i: i32, n: i32): i32 {
+  let k = i % n;
+  return if (k < 0) { k + n } else { k };
+}
+
+// The parts of a paint of a tile over the mask `m` that are the same for
+// each pixel. The picture has `w` pixels in a row.
+struct Wash { w: i32, m: vector.Mask, clip: Clip, alpha: i32, stencil: boolean, ink: Color }
+
+// The level `under` after a paint of the level `paint`. `through` is the
+// part of `under` that stays, and `part` is the part of the paint. Each
+// part is from 0 to 255.
+@inline
+function tiled_level(under: u8, paint: i32, through: i32, part: i32): u8 {
+  let v = (under as i32 * through + 127) / 255 + (paint * part + 127) / 255;
+  return (if (v > 255) { 255 } else { v }) as u8;
+}
+
+// `out` with a pixel of a tile over the pixel at `i`. The pixel of the
+// tile has the alpha `a` and the levels `c`, which `a` multiplies
+// already.
+@inline
+function tiled_over(own out: u8[], i: i32, c: Color, a: i32, part: i32): u8[] {
+  let through = 255 - (a * part + 127) / 255;
+  let (r, g, b) = (tiled_level(out[i], c.r, through, part), tiled_level(out[i + 1], c.g, through, part), tiled_level(out[i + 2], c.b, through, part));
+  return out.with(i, r).with(i + 1, g).with(i + 2, b);
+}
+
+// The levels of the colour `c` times the alpha `a`.
+@inline
+function dimmed(c: Color, a: i32): Color {
+  return Color { r: (c.r * a + 127) / 255, g: (c.g * a + 127) / 255, b: (c.b * a + 127) / 255, none: false };
+}
+
+// `out` with the pixel at `from` in `src` over the pixel (x, y) of the
+// picture. `cover` is the part of the pixel that the mask covers.
+@inline
+function tiled_one(own out: u8[], k: Wash, x: i32, y: i32, src: [u8], from: i32, cover: i32): u8[] {
+  let a = src[from + 3] as i32;
+  if (a == 0 || cover == 0) {
+    return out;
+  }
+  let c = if (k.stencil) { dimmed(k.ink, a) } else { Color { r: src[from] as i32, g: src[from + 1] as i32, b: src[from + 2] as i32, none: false } };
+  return tiled_over(out, 4 * (y * k.w + x), c, a, (cover * clip_at(k.clip, x, y) * k.alpha + 32512) / 65025);
+}
+
+// 8 levels `d` after a paint of the levels `s` with the alpha `a`. The
+// mask covers the part `c` of each pixel.
+@inline
+function tiled_lanes(d: u16x8, s: u16x8, a: u16x8, c: u16x8): u16x8 {
+  let half = __u16x8_splat(127);
+  let through = __u16x8_splat(255) - by_255(a * c + half);
+  return __u16x8_min(by_255(d * through + half) + by_255(s * c + half), __u16x8_splat(255));
+}
+
+// `out` with the four pixels at `from` in `src` over the four pixels at
+// `to`. `cov` has the part of each pixel that the mask covers, from `at`.
+// No clip and no alpha change that part.
+function tiled_four(own out: u8[], to: i32, src: [u8], from: i32, cov: [u8], at: i32, k: Wash): u8[] {
+  let c = __u8x16_swizzle(__u8x16_load_view(cov, at), __u8x16_of(0u8, 0u8, 0u8, 0u8, 1u8, 1u8, 1u8, 1u8, 2u8, 2u8, 2u8, 2u8, 3u8, 3u8, 3u8, 3u8));
+  let s = __u8x16_load_view(src, from);
+  let a = __u8x16_swizzle(s, __u8x16_of(3u8, 3u8, 3u8, 3u8, 7u8, 7u8, 7u8, 7u8, 11u8, 11u8, 11u8, 11u8, 15u8, 15u8, 15u8, 15u8));
+  let least = __u8x16_min(a, c);
+  if (__u8x16_bitmask(__u8x16_ne(least, __u8x16_splat(0u8))) == 0) {
+    return out;
+  }
+  if (!k.stencil && __u8x16_bitmask(__u8x16_eq(least, __u8x16_splat(255u8))) == 65535) {
+    return __u8x16_with(out, to, s);
+  }
+  let d = __u8x16_load_view(out, to);
+  let lo = __u8x16_widen_lo(s);
+  let hi = __u8x16_widen_hi(s);
+  if (k.stencil) {
+    let ink = __u16x8_of(k.ink.r, k.ink.g, k.ink.b, 255, k.ink.r, k.ink.g, k.ink.b, 255);
+    lo = by_255(lo * ink + __u16x8_splat(127));
+    hi = by_255(hi * ink + __u16x8_splat(127));
+  }
+  let first = tiled_lanes(__u8x16_widen_lo(d), lo, __u8x16_widen_lo(a), __u8x16_widen_lo(c));
+  let second = tiled_lanes(__u8x16_widen_hi(d), hi, __u8x16_widen_hi(a), __u8x16_widen_hi(c));
+  return __u8x16_with(out, to, __u16x8_narrow(first, second));
+}
+
+// `out` with the `n` pixels from `from` in `src` over the pixels of the
+// row `row` of the mask of `k`, from the column `col`.
+// fern-lint: allow cyclomatic-complexity
+function tiled_span(own out: u8[], k: Wash, row: i32, col: i32, n: i32, src: [u8], from: i32): u8[] {
+  let (x, y) = (k.m.left + col, k.m.top + row);
+  let (to, at) = (4 * (y * k.w + x), row * k.m.width + col);
+  let i = 0;
+  if (k.clip.all && k.alpha == 255) {
+    while (i + 4 <= n && at + i + 16 <= k.m.coverage.len() && from + 4 * i + 16 <= src.len() && to + 4 * i + 16 <= out.len()) {
+      out = tiled_four(out, to + 4 * i, src, from + 4 * i, k.m.coverage, at + i, k);
+      i += 4;
+    }
+  }
+  while (i < n) {
+    out = tiled_one(out, k, x + i, y, src, from + 4 * i, k.m.coverage[at + i] as i32);
+    i += 1;
+  }
+  return out;
+}
+
+// The place in the picture of `t` for each of `n` pixels of the page
+// from the pixel `first`: across when `across` is true, and down if not.
+// The tile has no turn. Thus the place across is the same in each row,
+// and the place down is the same in each column.
+function (t: Tile) places(first: i32, n: i32, across: boolean): f64[] {
+  let out = __alloc_f64(n);
+  for k in 0..n {
+    let middle = (first + k) as f64 + 0.5;
+    let (u, v) = t.back.apply(middle, middle);
+    let (px, py) = t.onto.apply(u - u.floor(), v - v.floor());
+    out = out.with(k, if (across) { px } else { py });
+  }
+  return out;
+}
+
+// The length of the run that starts at each place of `xs`. Each place of
+// a run is one pixel after the place before it, in a row of `n` pixels.
+function runs_of(xs: [f64], n: i32): i32[] {
+  let out = __alloc_i32(xs.len());
+  let next = 0;
+  for back in 0..xs.len() {
+    let k = xs.len() - 1 - back;
+    let follows = k + 1 < xs.len() && within(xs[k + 1], n) == within(xs[k], n) + 1;
+    next = if (follows) { next + 1 } else { 1 };
+    out = out.with(k, next);
+  }
+  return out;
+}
+
+// `out` with the tile `t` over the pixels of the mask of `k`. Each pixel
+// of the paint is one pixel of the tile, and the tile has no turn.
+function tiled_crisp(own out: u8[], k: Wash, t: Tile): u8[] {
+  let xs = t.places(k.m.left, k.m.width, true);
+  let ys = t.places(k.m.top, k.m.height, false);
+  let runs = runs_of(xs, t.width);
+  for row in 0..k.m.height {
+    let base = 4 * within(ys[row], t.height) * t.width;
+    let col = 0;
+    while (col < k.m.width) {
+      out = tiled_span(out, k, row, col, runs[col], t.pixels, base + 4 * within(xs[col], t.width));
+      col += runs[col];
+    }
+  }
+  return out;
+}
+
+// The places of two pixels in a row of `n` pixels that repeats: the pixel
+// with the number `v` of pixels in it, and the next pixel. Also the
+// weight of the second pixel from 0 to 255.
+@inline
+function two(v: f64, n: i32): (i32, i32, i32) {
+  let first = v.floor();
+  let a = wrapped(first as i32, n);
+  return (a, if (a + 1 < n) { a + 1 } else { 0 }, ((v - first) * 256.0) as i32);
+}
+
+// The level between the levels at `a` and `b` in `p`, with the weight `w`
+// for the second level.
+@inline
+function between(p: [u8], a: i32, b: i32, w: i32): u8 {
+  return (p[a] as i32 * (256 - w) + p[b] as i32 * w + 128 >> 8) as u8;
+}
+
+// The pixels of the row `j` of `t` for each place of `xs`: each pixel is
+// between two pixels of the row. The result goes to `rows` from `to`.
+function (t: Tile) stretched(own rows: u8[], to: i32, j: i32, xs: [f64]): u8[] {
+  let base = 4 * j * t.width;
+  let p = t.pixels;
+  for col in 0..xs.len() {
+    let (a, b, w) = two(xs[col] - 1.0, t.width);
+    let (x0, x1) = (base + 4 * a, base + 4 * b);
+    let (red, green, blue, alpha) = (between(p, x0, x1, w), between(p, x0 + 1, x1 + 1, w), between(p, x0 + 2, x1 + 2, w), between(p, x0 + 3, x1 + 3, w));
+    let i = to + 4 * col;
+    rows = rows.with(i, red).with(i + 1, green).with(i + 2, blue).with(i + 3, alpha);
+  }
+  return rows;
+}
+
+// `line` with `n` bytes between the bytes of two rows of `rows`, which
+// start at `a` and `b`. `w` is the weight of the second row.
+function blended(own line: u8[], rows: [u8], a: i32, b: i32, w: i32, n: i32): u8[] {
+  let first = __u16x8_splat(256 - w);
+  let second = __u16x8_splat(w);
+  let half = __u16x8_splat(128);
+  let i = 0;
+  while (i + 16 <= n) {
+    let x = __u8x16_load_view(rows, a + i);
+    let y = __u8x16_load_view(rows, b + i);
+    let lo = __u16x8_shr(__u8x16_widen_lo(x) * first + __u8x16_widen_lo(y) * second + half, 8);
+    let hi = __u16x8_shr(__u8x16_widen_hi(x) * first + __u8x16_widen_hi(y) * second + half, 8);
+    line = __u8x16_with(line, i, __u16x8_narrow(lo, hi));
+    i += 16;
+  }
+  while (i < n) {
+    line = line.with(i, between(rows, a + i, b + i, w));
+    i += 1;
+  }
+  return line;
+}
+
+// The rows of a tile that a paint made wider for its mask. `slots` has
+// the place in `rows` of each row of the tile, or -1.
+struct Stretch { rows: u8[], slots: i32[], used: i32 }
+
+// `s` with the row `j` of `t` for each place of `xs`.
+function (own s: Stretch) with_row(t: Tile, j: i32, xs: [f64]): Stretch {
+  if (s.slots[j] >= 0) {
+    return s;
+  }
+  let Stretch { rows, slots, used } = s;
+  return Stretch { rows: t.stretched(rows, used * 4 * xs.len(), j, xs), slots: slots.with(j, used), used: used + 1 };
+}
+
+// `out` with the smooth tile `t` over the pixels of the mask of `k`, for
+// a tile with no turn. Each pixel of the paint has the mean colour of
+// the part of the picture that it covers. A row of the mask uses two
+// rows of the tile.
+function tiled_smooth(own out: u8[], k: Wash, t: Tile): u8[] {
+  let xs = t.places(k.m.left, k.m.width, true);
+  let ys = t.places(k.m.top, k.m.height, false);
+  let wide = 4 * k.m.width;
+  let most = t.height.min(2 * k.m.height);
+  let slots = __alloc_i32(t.height);
+  for j in 0..t.height {
+    slots = slots.with(j, -1);
+  }
+  let s = Stretch { rows: __alloc_u8(most * wide), slots: slots, used: 0 };
+  let line = __alloc_u8(wide + 16);
+  for row in 0..k.m.height {
+    let (a, b, w) = two(ys[row] - 1.0, t.height);
+    s = s.with_row(t, a, xs).with_row(t, b, xs);
+    line = blended(line, s.rows, s.slots[a] * wide, s.slots[b] * wide, w, wide);
+    out = tiled_span(out, k, row, 0, k.m.width, line, 0);
+  }
+  return out;
+}
+
+// A number of pixels as a count of the parts of a pixel, in a row of
+// `limit` parts that repeats. A pixel has 65536 parts.
+function sixteenths(v: f64, limit: i64): i64 {
+  let whole = limit as f64 / 65536.0;
+  let parts = ((v - (v / whole).floor() * whole) * 65536.0) as i64;
+  return if (parts < 0i64) { 0i64 } else { parts.min(limit - 1i64) };
+}
+
+// `v` in a row of `limit` parts that repeats. `v` is from 0 to before
+// two times `limit`.
+@inline
+function lapped(v: i64, limit: i64): i64 {
+  return if (v >= limit) { v - limit } else { v };
+}
+
+// `out` with the tile `t` over the pixels of the mask of `k`, for a tile
+// with a turn. Each pixel of the paint is the pixel of the tile that is
+// nearest to its middle. The place in the tile changes by the same parts
+// for each pixel of a row.
+function tiled_turned(own out: u8[], k: Wash, t: Tile): u8[] {
+  let to = t.back.then(t.onto);
+  let (wide, tall) = (t.width as i64 * 65536i64, t.height as i64 * 65536i64);
+  let (dx, dy) = (sixteenths(to.a, wide), sixteenths(to.b, tall));
+  let line = __alloc_u8(4 * k.m.width + 16);
+  let p = t.pixels;
+  for row in 0..k.m.height {
+    let (u, v) = t.back.apply(k.m.left as f64 + 0.5, (k.m.top + row) as f64 + 0.5);
+    let (px, py) = t.onto.apply(u - u.floor(), v - v.floor());
+    let (x, y) = (sixteenths(px - 0.5, wide), sixteenths(py - 0.5, tall));
+    for col in 0..k.m.width {
+      let from = 4 * ((y >> 16i64) as i32 * t.width + (x >> 16i64) as i32);
+      let (red, green, blue, alpha) = (p[from], p[from + 1], p[from + 2], p[from + 3]);
+      line = line.with(4 * col, red).with(4 * col + 1, green).with(4 * col + 2, blue).with(4 * col + 3, alpha);
+      x = lapped(x + dx, wide);
+      y = lapped(y + dy, tall);
+    }
+    out = tiled_span(out, k, row, 0, k.m.width, line, 0);
+  }
+  return out;
+}
+
+// `r` after a paint of the tile `t` over the mask `m` with the alpha
+// `alpha`.
+function (own r: Run) tiled(m: vector.Mask, t: Tile, alpha: i32): Run {
+  let cost = cost_of(m);
+  let upright = t.back.b == 0.0 && t.back.c == 0.0 || t.back.a == 0.0 && t.back.d == 0.0;
+  let Run { out, w, h, g, saved, depth, floor, trace, scope, forms, budget, text, line, letters, known } = r;
+  let k = Wash { w: w, m: m, clip: g.clip, alpha: alpha, stencil: t.stencil, ink: t.ink };
+  let next = if (!upright) { tiled_turned(out, k, t) } else { if (t.smooth) { tiled_smooth(out, k, t) } else { tiled_crisp(out, k, t) } };
+  return Run { out: next, w: w, h: h, g: g, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget - cost, text: text, line: line, letters: letters, known: known };
+}
+
+// `r` after a paint of the pattern `p` over the mask `m` with the alpha
+// `alpha`.
+function (own r: Run) with_pattern(m: vector.Mask, p: Pattern, alpha: i32): Run {
+  match (p) {
+    Shading(s) => {
+      return r.shaded(m, s, alpha);
+    },
+    Tiles(t) => {
+      return r.tiled(m, t, alpha);
+    }
+  }
 }
 ```
 
@@ -3324,9 +4082,9 @@ function numbers(op: read.Operation): (f64[], boolean) {
 // `g` with the fill colour or the stroke colour `c` in the space `s`.
 function (g: Graphics) colored(stroke: boolean, s: Space, c: Color): Graphics {
   if (stroke) {
-    return Graphics { ...g, stroke_space: s, stroke: c, stroke_shade: [] };
+    return Graphics { ...g, stroke_space: s, stroke: c, stroke_pattern: [] };
   }
-  return Graphics { ...g, fill_space: s, fill: c, fill_shade: [] };
+  return Graphics { ...g, fill_space: s, fill: c, fill_pattern: [] };
 }
 
 // The operators that set the numbers of a colour in the current space.
@@ -3350,6 +4108,9 @@ function (own r: Run) tinted(d: read.Document, op: read.Operation): Run {
   let stroke = name.as_bytes()[0] < 97u8;
   let (n, named) = numbers(op);
   let kind = kind_of(name);
+  if (r.g.fixed) {
+    return r;
+  }
   if (kind != UNKNOWN) {
     return Run { ...r, g: r.g.colored(stroke, plain(kind), device(kind, n)) };
   }
@@ -3359,7 +4120,7 @@ function (own r: Run) tinted(d: read.Document, op: read.Operation): Run {
   }
   if (NUMBERS.contains(name)) {
     if (named) {
-      return r.patterned(d, stroke, read.name_of(op.operands[op.operands.len() - 1]));
+      return r.patterned(d, stroke, read.name_of(op.operands[op.operands.len() - 1]), n);
     }
     let s = if (stroke) { r.g.stroke_space } else { r.g.fill_space };
     return Run { ...r, g: r.g.colored(stroke, s, color_in(s, n)) };
@@ -3680,8 +4441,9 @@ function first_state(m: vector.Matrix): Graphics {
     stroke: black(),
     fill_space: plain(GRAY),
     stroke_space: plain(GRAY),
-    fill_shade: [],
-    stroke_shade: [],
+    fill_pattern: [],
+    stroke_pattern: [],
+    fixed: false,
     fill_alpha: 255,
     stroke_alpha: 255,
     pen: vector.pen(1.0),

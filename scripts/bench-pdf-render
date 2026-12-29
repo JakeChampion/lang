@@ -3,15 +3,19 @@
 
 Usage: scripts/bench-pdf-render [FILE...]
 
-With no FILE, the script makes five files. `words.pdf` has 20 pages with
+With no FILE, the script makes six files. `words.pdf` has 20 pages with
 50 lines of words each, in a TrueType font that reportlab embeds.
 `paths.pdf` has 5 pages with 400 shapes each: fills with an alpha, and
 strokes with dashes. `scan_flate.pdf` has one gray image of 2480 by 3508
 samples on an A4 page, with Flate data. `scan_jpeg.pdf` has the same
 image as a JPEG file, and the script makes it only with the Python
 package PIL. `shades.pdf` has 4 pages of A4. Each page has a shading
-along a line, a shading between two circles in a clip, and a pattern
-with a shading as a fill and as a stroke.
+along a line and a shading between two circles in a clip. It also has a
+pattern with a shading as a fill and as a stroke. `tiles.pdf` has 3 pages of A4.
+Each page has two fills with a pattern of tiles: one pattern with its own
+colours, and one with the colour of the paint. The steps of the patterns
+are whole pixels on the first page. The patterns of the second page have
+a scale of 0.66, and those of the third page have a turn of 30 degrees.
 
 bench/pdf/render.fern gives the least time of 10 runs on each file. One
 run is the open of the file from its bytes and the paint of each page.
@@ -23,7 +27,9 @@ for each page.
 The report also has the ink of the pictures of each program: the sum of
 255 less each red, green and blue level. A large difference shows that
 one program did not paint a part of the file. The ink of PDFium and of
-MuPDF needs the Python package numpy.
+MuPDF needs the Python package numpy. PDFium has more ink on `tiles.pdf`:
+it gives the cell of a pattern a whole number of pixels, and the cells of
+the second page are thus larger than their steps.
 
 Without a package, the report has no times for its library. The script
 needs reportlab only to make the first two files. FERN names the
@@ -170,17 +176,39 @@ def shades(path):
     written(path, objects)
 
 
+def tiles(path):
+    """A file with pages of patterns of tiles. The catalog is object 1, and
+    each page has three objects after it: its content and two patterns."""
+    matrices = [b'[1 0 0 1 0 0]', b'[0.66 0 0 0.66 0 0]', b'[0.866 0.5 -0.5 0.866 0 0]']
+    kids = b' '.join(b'%d 0 R' % (3 + 4 * k) for k in range(len(matrices)))
+    objects = [b'<< /Type /Catalog /Pages 2 0 R >>', b'<< /Type /Pages /Kids [%s] /Count %d >>' % (kids, len(matrices))]
+    content = b'/Pattern cs /P1 scn 20 430 555 392 re f /Cs1 cs 0.1 0.4 0.2 /P2 scn 20 20 555 392 re f'
+    cell = b'0.9 0.9 0.8 rg 0 0 8 8 re f 0.8 0.2 0.2 rg 1 1 3 3 re f 0.2 0.3 0.7 rg 4 4 m 7 5 l 5 7 l f'
+    hatch = b'2 w 0 0 m 8 8 l S'
+    for k, matrix in enumerate(matrices):
+        first = 3 + 4 * k
+        resources = b'/Pattern << /P1 %d 0 R /P2 %d 0 R >> /ColorSpace << /Cs1 [/Pattern /DeviceRGB] >>' % (first + 2, first + 3)
+        objects.append(b'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents %d 0 R /Resources << %s >> >>' % (
+            first + 1, resources))
+        objects.append(b'<< /Length %d >>\nstream\n' % len(content) + content + b'\nendstream')
+        for paint, body in ((1, cell), (2, hatch)):
+            keys = b'/PatternType 1 /PaintType %d /TilingType 1 /BBox [0 0 8 8] /XStep 8 /YStep 8 /Matrix %s' % (paint, matrix)
+            objects.append(b'<< %s /Length %d >>\nstream\n' % (keys, len(body)) + body + b'\nendstream')
+    written(path, objects)
+
+
 def made(tmp):
     """The paths of the files that the script makes."""
-    paths = [tmp / 'words.pdf', tmp / 'paths.pdf', tmp / 'shades.pdf', tmp / 'scan_flate.pdf']
+    paths = [tmp / 'words.pdf', tmp / 'paths.pdf', tmp / 'shades.pdf', tmp / 'tiles.pdf', tmp / 'scan_flate.pdf']
     try:
         words(paths[0])
         shapes(paths[1])
     except ImportError:
         sys.exit('bench-pdf-render: the files need the Python package reportlab')
     shades(paths[2])
+    tiles(paths[3])
     samples = scan_samples()
-    one_image(paths[3], b'/Filter /FlateDecode', zlib.compress(samples, 6))
+    one_image(paths[4], b'/Filter /FlateDecode', zlib.compress(samples, 6))
     try:
         from PIL import Image
     except ImportError:
@@ -188,7 +216,7 @@ def made(tmp):
     data = io.BytesIO()
     Image.frombytes('L', SCAN, samples).save(data, 'JPEG', quality=80)
     paths.append(tmp / 'scan_jpeg.pdf')
-    one_image(paths[4], b'/Filter /DCTDecode', data.getvalue())
+    one_image(paths[5], b'/Filter /DCTDecode', data.getvalue())
     return paths
 
 
