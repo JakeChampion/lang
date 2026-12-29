@@ -144,7 +144,7 @@ selfhost/x86-64-linux/string_slice.emit	1119
 selfhost/x86-64-linux/struct_drop.emit	2800
 selfhost/x86-64-linux/tokenize.emit	1215
 selfhost/x86-64-linux/utf8_ingest_unchecked.emit	9757
-selfhost/x86-64-linux/utf8_ingest_validated.emit	10536
+selfhost/x86-64-linux/utf8_ingest_validated.emit	10430
 selfhost/x86-64-linux/perceus_cfold.emit	2344
 selfhost/arm64-linux/perceus_cfold.emit	2593
 selfhost/wasm32-wasi/perceus_cfold.emit	2126

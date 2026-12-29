@@ -1,5 +1,6 @@
 import "std/array";
 import "std/filemode";
+import "std/filesystem";
 import "std/u64";
 import "./lib/gnu";
 import "./lib/mode";
@@ -201,7 +202,7 @@ function die_with_note(note: string): void {
 }
 
 function make(name: string, whole: i32, major: i32, minor: i32): void {
-  match (mknod(name, whole, major, minor)) {
+  match (filesystem.make_node(name, whole, major, minor)) {
     Ok(_) => {},
     Err(e) => {
       gnu.error(gnu.quotef(name) + ": " + gnu.io_error_text(e));

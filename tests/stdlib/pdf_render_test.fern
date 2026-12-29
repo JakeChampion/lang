@@ -407,27 +407,27 @@ function test_shading_budget(): test.TestOutcome {
   let three = "/Shading << /Sh1 << /ShadingType 2 /ColorSpace /DeviceRGB /Coords [0 0 16 0] /Function [5 0 R 5 0 R 5 0 R] >> >>";
   let far = "/Shading << /Sh1 << /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 100000 0] /Function 5 0 R >> >>";
   return all_of([
-    test.assert_eq(reaches(ramp, "/Sh1 sh", [long], 3500), true),
-    test.assert_eq(reaches(ramp, "/Sh1 sh", [long], 2200), false),
+    test.assert_eq(reaches(ramp, "/Sh1 sh", [long], 3800), true),
+    test.assert_eq(reaches(ramp, "/Sh1 sh", [long], 2400), false),
     // A scope keeps the ramp of a shading that its content names again.
-    test.assert_eq(reaches(ramp, "/Sh1 sh /Sh1 sh /Sh1 sh", [long], 3500), true),
-    test.assert_eq(reaches(ramp, "/Sh1 sh q 1 0 0 1 3 0 cm /Sh1 sh Q", [long], 3500), true),
-    test.assert_eq(reaches(ramp, "/Pattern cs /P1 scn" + fill + "/P1 scn" + fill + "/Pattern CS /P1 SCN", [long], 3500), true),
-    test.assert_eq(reaches(ramp, "/Sh1 sh /Pattern cs /P1 scn" + fill, [long], 3500), false),
+    test.assert_eq(reaches(ramp, "/Sh1 sh /Sh1 sh /Sh1 sh", [long], 4100), true),
+    test.assert_eq(reaches(ramp, "/Sh1 sh q 1 0 0 1 3 0 cm /Sh1 sh Q", [long], 4000), true),
+    test.assert_eq(reaches(ramp, "/Pattern cs /P1 scn" + fill + "/P1 scn" + fill + "/Pattern CS /P1 SCN", [long], 4100), true),
+    test.assert_eq(reaches(ramp, "/Sh1 sh /Pattern cs /P1 scn" + fill, [long], 3800), false),
     // A shading of two times the length has a ramp of 34 colours.
-    test.assert_eq(reaches(ramp, "/Sh1 sh q 2 0 0 2 0 0 cm /Sh1 sh Q", [long], 4500), false),
-    test.assert_eq(reaches(ramp, "/Sh1 sh q 2 0 0 2 0 0 cm /Sh1 sh Q", [long], 7500), true),
-    test.assert_eq(reaches(ramp, "/Sh1 sh q 2 0 0 2 0 0 cm /Sh1 sh /Sh1 sh Q", [long], 7500), true),
+    test.assert_eq(reaches(ramp, "/Sh1 sh q 2 0 0 2 0 0 cm /Sh1 sh Q", [long], 4800), false),
+    test.assert_eq(reaches(ramp, "/Sh1 sh q 2 0 0 2 0 0 cm /Sh1 sh Q", [long], 8000), true),
+    test.assert_eq(reaches(ramp, "/Sh1 sh q 2 0 0 2 0 0 cm /Sh1 sh /Sh1 sh Q", [long], 8100), true),
     // A scope keeps 16 shadings. The first of 17 shadings has a new ramp
     // after the others.
-    test.assert_eq(reaches(many + " >>", each + "/S1 sh", [long], 48000), true),
-    test.assert_eq(reaches(many + " >>", each + "/S0 sh", [long], 48000), false),
-    test.assert_eq(reaches(many + " >>", each + "/S0 sh", [long], 51000), true),
+    test.assert_eq(reaches(many + " >>", each + "/S1 sh", [long], 50600), true),
+    test.assert_eq(reaches(many + " >>", each + "/S0 sh", [long], 50400), false),
+    test.assert_eq(reaches(many + " >>", each + "/S0 sh", [long], 53600), true),
     // A function of a point uses its steps for each pixel of each paint.
     test.assert_eq(reaches(plane, "/Sh1 sh", [wide], 30000), true),
     test.assert_eq(reaches(plane, "/Sh1 sh", [wide], 24000), false),
     test.assert_eq(reaches(plane, "/Sh1 sh /Sh1 sh", [wide], 30000), false),
-    test.assert_eq(reaches(plane, "0 12 4 4 re W n /Sh1 sh", [wide], 10000), true),
+    test.assert_eq(reaches(plane, "0 12 4 4 re W n /Sh1 sh", [wide], 10700), true),
     // A shading that needs more than the budget paints nothing.
     test.assert_eq(pixel_with(plane, "1 0 0 rg 0 0 16 16 re f /Sh1 sh", [wide], 30000), "135 135 135"),
     test.assert_eq(pixel_with(plane, "1 0 0 rg 0 0 16 16 re f /Sh1 sh", [wide], 24000), "255 0 0"),
@@ -820,29 +820,29 @@ function test_tile_budget(): test.TestOutcome {
   return all_of([
     // The module paints the cell two times for a tile with colours, and
     // one time for a tile with no colours.
-    test.assert_eq(reached(P1, "/Pattern cs /P1 scn", own, 5200, 4000), "true false"),
-    test.assert_eq(reached(rgb, "/Rgb cs 0 1 0 /P1 scn", shape, 3300, 2400), "true false"),
+    test.assert_eq(reached(P1, "/Pattern cs /P1 scn", own, 10600, 8200), "true false"),
+    test.assert_eq(reached(rgb, "/Rgb cs 0 1 0 /P1 scn", shape, 6100, 4400), "true false"),
     // A scope keeps the tile of a pattern that its content names again.
-    test.assert_eq(reaches(P1, "/Pattern cs /P1 scn" + PAGE_FILL + "/P1 scn" + PAGE_FILL + "/P1 scn" + PAGE_FILL, own, 5200), true),
-    test.assert_eq(reaches(P1, "/Pattern cs /P1 scn q 1 0 0 1 3 0 cm /P1 scn Q /Pattern CS /P1 SCN", own, 5200), true),
-    test.assert_eq(reaches(rgb, "/Rgb cs 0 1 0 /P1 scn 1 0 0 /P1 scn", shape, 3300), true),
+    test.assert_eq(reaches(P1, "/Pattern cs /P1 scn" + PAGE_FILL + "/P1 scn" + PAGE_FILL + "/P1 scn" + PAGE_FILL, own, 10700), true),
+    test.assert_eq(reaches(P1, "/Pattern cs /P1 scn q 1 0 0 1 3 0 cm /P1 scn Q /Pattern CS /P1 SCN", own, 10700), true),
+    test.assert_eq(reaches(rgb, "/Rgb cs 0 1 0 /P1 scn 1 0 0 /P1 scn", shape, 6100), true),
     // A scope keeps 16 tiles. The first of 17 patterns has a new tile
     // after the others.
-    test.assert_eq(reaches(many + " >>", each + "/T1 scn", own, 80000), true),
-    test.assert_eq(reached(many + " >>", each + "/T0 scn", own, 85000, 80000), "true false"),
+    test.assert_eq(reaches(many + " >>", each + "/T1 scn", own, 162000), true),
+    test.assert_eq(reached(many + " >>", each + "/T0 scn", own, 172000, 162000), "true false"),
     // The tiles of a scope have two times the pixels of the page at
     // most.
-    test.assert_eq(reaches(three, "/Pattern cs /A scn /B scn /A scn", large, 11000), true),
-    test.assert_eq(reached(three, "/Pattern cs /A scn /B scn /C scn /A scn", large, 20000, 16000), "true false"),
+    test.assert_eq(reaches(three, "/Pattern cs /A scn /B scn /A scn", large, 22500), true),
+    test.assert_eq(reached(three, "/Pattern cs /A scn /B scn /C scn /A scn", large, 40800, 32600), "true false"),
     // A tile has each cell that touches it.
-    test.assert_eq(reached(P1, "/Pattern cs /P1 scn", [tiling("/PaintType 1 /BBox [0 0 12 12] /XStep 4 /YStep 4", long)], 36000, 28000), "true false"),
+    test.assert_eq(reached(P1, "/Pattern cs /P1 scn", [tiling("/PaintType 1 /BBox [0 0 12 12] /XStep 4 /YStep 4", long)], 70400, 54800), "true false"),
     // A paint of a tile uses the budget for the pixels of its mask.
-    test.assert_eq(reached(P1, "/Pattern cs /P1 scn" + PAGE_FILL.repeat(200), own, 14000, 9000), "true false"),
+    test.assert_eq(reached(P1, "/Pattern cs /P1 scn" + PAGE_FILL.repeat(200), own, 35000, 22500), "true false"),
     // The cells of a tile make the tile of a pattern in them one time.
-    test.assert_eq(reached(P1, "/Pattern cs /P1 scn", nest, 30000, 22000), "true false"),
+    test.assert_eq(reached(P1, "/Pattern cs /P1 scn", nest, 37800, 27700), "true false"),
     // A tile that needs more than the budget paints nothing.
-    test.assert_eq(pixel_with(P1, RED_PAGE + "/Pattern cs /P1 scn" + PAGE_FILL, [tiling("/PaintType 1 " + FOUR, "0 0 1 rg 0 0 4 4 re f")], 4000), "0 0 255"),
-    test.assert_eq(pixel_with(P1, RED_PAGE + "/Pattern cs /P1 scn" + PAGE_FILL, [tiling("/PaintType 1 " + FOUR, "0 0 1 rg 0 0 4 4 re f")], 2000), "255 0 0"),
+    test.assert_eq(pixel_with(P1, RED_PAGE + "/Pattern cs /P1 scn" + PAGE_FILL, [tiling("/PaintType 1 " + FOUR, "0 0 1 rg 0 0 4 4 re f")], 4500), "0 0 255"),
+    test.assert_eq(pixel_with(P1, RED_PAGE + "/Pattern cs /P1 scn" + PAGE_FILL, [tiling("/PaintType 1 " + FOUR, "0 0 1 rg 0 0 4 4 re f")], 2300), "255 0 0"),
     test.assert_eq(pixel_with(P1, RED_PAGE + "/Pattern cs /P1 scn" + PAGE_FILL, [tiling("/PaintType 1 /BBox [0 0 400 400] /XStep 1 /YStep 1", "0 0 1 rg 0 0 400 400 re f")], 100000), "255 0 0"),
   ]);
 }
@@ -1002,10 +1002,69 @@ function test_stroke_budget(): test.TestOutcome {
     test.assert_eq(half > 110 && half < 145, true),
     test.assert_eq(at(dashes, 5000), 0),
     test.assert_eq(at(dashes, 70), 255),
-    // Each stroke uses 10600 of the budget, so the last of the four has
+    // Each stroke uses 12740 of the budget, so the last of the four has
     // no dashes.
     test.assert_eq(at(far.repeat(3) + dashes, 60000) == half, true),
     test.assert_eq(at(far.repeat(3) + dashes, 40000), 0),
+  ]);
+}
+
+// The lines of a fill, of a clip and of a stroke use the budget: 2 for
+// each line, 1 for each row that a line crosses and 1 for each 8 columns.
+// The path of these pages goes 125 times around the page, so 250 of its
+// lines cross the 16 rows.
+function test_line_budget(): test.TestOutcome {
+  let around = "0 0 m " + "16 0 l 16 16 l 0 16 l 0 0 l ".repeat(125);
+  let green = RED_PAGE + "0 1 0 rg " + around + "f";
+  return all_of([
+    test.assert_eq(reached("", around + "f", [], 16500, 13000), "true false"),
+    test.assert_eq(reached("", around + "W n", [], 16500, 13000), "true false"),
+    test.assert_eq(reached("", "0.1 w " + around + "S", [], 32000, 25500), "true false"),
+    // A fill that needs more than the budget paints nothing.
+    test.assert_eq(pixel_with("", green, [], 16500) + " " + pixel_with("", green, [], 13000), "0 255 0 255 0 0"),
+    // Each operator uses 16.
+    test.assert_eq(reached("", "q Q ".repeat(500), [], 20000, 16000), "true false"),
+  ]);
+}
+
+const LARGE: string = "/MediaBox [0 0 256 256]";
+
+// `reached` for a page of 256 by 256 pixels.
+function reached_large(resources: string, content: string, extra: string[], large: i32, small: i32): string {
+  let reaches = (limit: i32) => {
+    let Some(p) = drawn(file_of(LARGE, resources, content + " 0 0 1 rg 0 0 256 256 re f", extra), 1.0, limit) else {
+      return false;
+    };
+    return p.rgba[0] == 0u8 && p.rgba[2] == 255u8;
+  };
+  return reaches(large).to_string() + " " + reaches(small).to_string();
+}
+
+// The mask of a page of 256 by 256 pixels has the cost 4097. Each kind of
+// paint uses a count of that cost, and each of these pages has 10 paints.
+function test_paint_rates(): test.TestOutcome {
+  let page = " 0 0 256 256 re ";
+  let ramp = "/ColorSpace /DeviceGray /Function << /FunctionType 2 /Domain [0 1] /N 1 >>";
+  let along = "/Shading << /Sh1 << /ShadingType 2 /Coords [0 0 256 0] " + ramp + " >> >>";
+  let boxed = "/Shading << /Sh1 << /ShadingType 2 /Coords [0 0 256 0] /BBox [0 0 256 256] " + ramp + " >> >>";
+  let circles = "/Shading << /Sh1 << /ShadingType 3 /Coords [128 128 0 128 128 128] " + ramp + " >> >>";
+  let tile = (keys: string) => [tiling("/PaintType 1 /BBox [0 0 4 4] /XStep 4 /YStep 4 " + keys, "0 0 2 2 re f")];
+  let tiles = "/Pattern cs /P1 scn" + (page + "f").repeat(10);
+  return all_of([
+    // A fill uses 1 time the cost of its mask.
+    test.assert_eq(reached_large("", (page + "f").repeat(10), [], 54000, 43000), "true false"),
+    // A clip uses 2 times the cost.
+    test.assert_eq(reached_large("", (page + "W n").repeat(10), [], 100000, 79000), "true false"),
+    // A shading along an axis uses 8 times the cost, and 16 times with a
+    // `BBox`. A shading between two circles uses 16 times the cost.
+    test.assert_eq(reached_large(along, "/Sh1 sh ".repeat(10), [], 370000, 295000), "true false"),
+    test.assert_eq(reached_large(boxed, "/Sh1 sh ".repeat(10), [], 740000, 580000), "true false"),
+    test.assert_eq(reached_large(circles, "/Sh1 sh ".repeat(10), [], 740000, 580000), "true false"),
+    // A tile uses 1 time the cost. A tile whose pixels have a mean uses 2
+    // times the cost, and a tile with a turn uses 4 times the cost.
+    test.assert_eq(reached_large(P1, tiles, tile(""), 57000, 45000), "true false"),
+    test.assert_eq(reached_large(P1, tiles, tile("/Matrix [0.37 0 0 0.37 0 0]"), 103000, 81000), "true false"),
+    test.assert_eq(reached_large(P1, tiles, tile("/Matrix [0.8 0.6 -0.6 0.8 0 0]"), 195000, 153000), "true false"),
   ]);
 }
 
@@ -1129,6 +1188,8 @@ function main(): i32 {
   r = r.it("the steps of a paint", test_paint_steps);
   r = r.it("forms", test_forms);
   r = r.it("the budget of a stroke", test_stroke_budget);
+  r = r.it("the budget of the lines of a path", test_line_budget);
+  r = r.it("the budget of each kind of paint", test_paint_rates);
   r = r.it("the budget of a resource", test_lookup_budget);
   r = r.it("the budget of a read", test_read_budget);
   r = r.it("many references in one resource", test_many_references);

@@ -12,18 +12,30 @@ import (
 	"github.com/jakechampion/lang/internal/testing/e2eharness"
 )
 
-func selfHostRenameFlagsSource(dir string) string {
+// The drivers that load no modules call the builtins. A program of a user gets
+// E097 for them and calls std/filesystem.
+const (
+	renameFlagsRawCalls = `function rename_new(a: string, b: string): Result[void, IoError] { return rename_noreplace(a, b); }
+function exchange(a: string, b: string): Result[void, IoError] { return rename_exchange(a, b); }
+`
+	renameFlagsStdCalls = `import "std/filesystem";
+function rename_new(a: string, b: string): Result[void, IoError] { return filesystem.rename_new(a, b); }
+function exchange(a: string, b: string): Result[void, IoError] { return filesystem.exchange(a, b); }
+`
+)
+
+func selfHostRenameFlagsSource(dir, calls string) string {
 	p := func(name string) string { return filepath.Join(dir, name) }
-	return fmt.Sprintf(`function main(): i32 {
+	return calls + fmt.Sprintf(`function main(): i32 {
     match (write_file(%[1]q, "A")) { Ok(_) => {}, Err(_) => { return 1; } }
     match (write_file(%[2]q, "B")) { Ok(_) => {}, Err(_) => { return 2; } }
-    match (rename_noreplace(%[1]q, %[2]q)) { Ok(_) => { return 3; }, Err(AlreadyExists(_)) => {}, Err(_) => { return 4; } }
-    match (rename_exchange(%[1]q, %[2]q)) { Ok(_) => {}, Err(_) => { return 5; } }
+    match (rename_new(%[1]q, %[2]q)) { Ok(_) => { return 3; }, Err(AlreadyExists(_)) => {}, Err(_) => { return 4; } }
+    match (exchange(%[1]q, %[2]q)) { Ok(_) => {}, Err(_) => { return 5; } }
     match (read_file(%[1]q)) { Ok(s) => { if (s != "B") { return 6; } }, Err(_) => { return 7; } }
     match (read_file(%[2]q)) { Ok(s) => { if (s != "A") { return 8; } }, Err(_) => { return 9; } }
-    match (rename_noreplace(%[1]q, %[3]q)) { Ok(_) => {}, Err(_) => { return 10; } }
+    match (rename_new(%[1]q, %[3]q)) { Ok(_) => {}, Err(_) => { return 10; } }
     match (read_file(%[1]q)) { Ok(_) => { return 11; }, Err(_) => {} }
-    match (rename_exchange(%[3]q, %[4]q)) { Ok(_) => { return 12; }, Err(NotFound(_)) => {}, Err(_) => { return 13; } }
+    match (exchange(%[3]q, %[4]q)) { Ok(_) => { return 12; }, Err(NotFound(_)) => {}, Err(_) => { return 13; } }
     return 0;
 }
 `, p("a"), p("b"), p("c"), p("missing"))
@@ -58,7 +70,7 @@ func TestSelfHostRenameFlagsIR(t *testing.T) {
 
 	work := t.TempDir()
 	cmd := exec.Command(driverBin)
-	cmd.Stdin = bytes.NewReader([]byte(selfHostRenameFlagsSource(work)))
+	cmd.Stdin = bytes.NewReader([]byte(selfHostRenameFlagsSource(work, renameFlagsRawCalls)))
 	asm, err := cmd.Output()
 	if err != nil || len(asm) == 0 {
 		t.Fatalf("driver failed: %v\n%s", err, driverStderr(err))
@@ -89,7 +101,7 @@ func TestSelfHostRenameFlagsIRArm64(t *testing.T) {
 
 	work := t.TempDir()
 	cmd := exec.Command(driverBin, "-target", "arm64-linux")
-	cmd.Stdin = bytes.NewReader([]byte(selfHostRenameFlagsSource(work)))
+	cmd.Stdin = bytes.NewReader([]byte(selfHostRenameFlagsSource(work, renameFlagsRawCalls)))
 	asm, err := cmd.Output()
 	if err != nil || len(asm) == 0 {
 		t.Fatalf("driver failed: %v\n%s", err, driverStderr(err))
@@ -118,7 +130,7 @@ func TestSelfHostArm64DarwinRenameFlags(t *testing.T) {
 	stdlib := e2eharness.SelfHostStdlibRoot(t)
 	work := t.TempDir()
 	src := filepath.Join(dir, "rename_flags.fern")
-	if err := os.WriteFile(src, []byte(selfHostRenameFlagsSource(work)), 0o644); err != nil {
+	if err := os.WriteFile(src, []byte(selfHostRenameFlagsSource(work, renameFlagsStdCalls)), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	bin := filepath.Join(t.TempDir(), "rename_flags")

@@ -1,3 +1,4 @@
+import "core/cmp";
 import "./typeinfo";
 import "std/string";
 
@@ -13,9 +14,9 @@ pub struct ExprString { value: string, line: i32, col: i32 }
 pub struct ExprBool { value: boolean, line: i32, col: i32 }
 
 // lit is the literal class of the node. `binary` and `unary` calculate it, so
-// each node comes from one of them. code is `binary_code(op)` and sc is
-// `scalar_code(ty)`.
-pub struct ExprBinary { op: string, left: Expr, right: Expr, line: i32, col: i32, ty: string, lit: i32, code: i32, sc: i32 }
+// each node comes from one of them. code is `binary_code(op)` and scalar is
+// `scalar_of(ty)`.
+pub struct ExprBinary { op: string, left: Expr, right: Expr, line: i32, col: i32, ty: string, lit: i32, code: i32, scalar: Scalar }
 
 // A cast has the op CAST or CHECKED_CAST, and `cast` holds its target type.
 pub struct ExprUnary { op: string, operand: Expr, line: i32, col: i32, ty: string, lit: i32, cast: string }
@@ -158,7 +159,7 @@ const LIT_PLACE: i32 = 512;
 
 pub function binary(op: string, left: Expr, right: Expr, line: i32, col: i32, ty: string): Expr {
   let code = binary_code(op);
-  return ExprBinary(ExprBinary { op: op, left: left, right: right, line: line, col: col, ty: ty, lit: binary_class(code, lit_class(left), lit_class(right)), code: code, sc: scalar_code(ty) });
+  return ExprBinary(ExprBinary { op: op, left: left, right: right, line: line, col: col, ty: ty, lit: binary_class(code, lit_class(left), lit_class(right)), code: code, scalar: scalar_of(ty) });
 }
 
 // The codes of the binary operators. Each group is a range, so a test for a
@@ -278,63 +279,46 @@ pub function binary_text(code: i32): string {
   return BINARY_OPS[code];
 }
 
-pub const SC_OTHER: i32 = 0;
+// The scalar that a type name can be.
+@derive(cmp.Eq)
+pub enum Scalar { OtherScalar, CharScalar, UsizeScalar, I64Scalar, U64Scalar, I32Scalar, U8Scalar, U16Scalar, I16Scalar, U32Scalar, F64Scalar, F32Scalar }
 
-pub const SC_CHAR: i32 = 1;
-
-pub const SC_USIZE: i32 = 2;
-
-pub const SC_I64: i32 = 3;
-
-pub const SC_U64: i32 = 4;
-
-pub const SC_I32: i32 = 5;
-
-pub const SC_U8: i32 = 6;
-
-pub const SC_U16: i32 = 7;
-
-pub const SC_I16: i32 = 8;
-
-pub const SC_U32: i32 = 9;
-
-// The integer codes are the range SC_USIZE to SC_U32.
-pub const SC_FIRST_INT: i32 = SC_USIZE;
-
-pub const SC_LAST_INT: i32 = SC_U32;
-
-pub const SC_F64: i32 = 10;
-
-pub const SC_F32: i32 = 11;
+// Reports an integer that has the same width on each target.
+pub function is_sized_int(k: Scalar): boolean {
+  return match (k) {
+    I64Scalar | U64Scalar | I32Scalar | U8Scalar | U16Scalar | I16Scalar | U32Scalar => true,
+    OtherScalar | CharScalar | UsizeScalar | F64Scalar | F32Scalar => false,
+  };
+}
 
 // The scalar that a type name is, from its length and its bytes. `width`
 // is the two digits of a name of three bytes: "32" is 13106, "64" is 13876
 // and "16" is 12598.
-pub function scalar_code(t: string): i32 {
+pub function scalar_of(t: string): Scalar {
   let n = t.len();
   if (n == 3) {
     let width = t[1] as i32 << 8 | t[2] as i32;
     if (t[0] == b'i') {
-      return if (width == 13106) { SC_I32 } else if (width == 13876) { SC_I64 } else if (width == 12598) { SC_I16 } else { SC_OTHER };
+      return if (width == 13106) { I32Scalar } else if (width == 13876) { I64Scalar } else if (width == 12598) { I16Scalar } else { OtherScalar };
     }
     if (t[0] == b'u') {
-      return if (width == 13106) { SC_U32 } else if (width == 13876) { SC_U64 } else if (width == 12598) { SC_U16 } else { SC_OTHER };
+      return if (width == 13106) { U32Scalar } else if (width == 13876) { U64Scalar } else if (width == 12598) { U16Scalar } else { OtherScalar };
     }
     if (t[0] == b'f') {
-      return if (width == 13876) { SC_F64 } else if (width == 13106) { SC_F32 } else { SC_OTHER };
+      return if (width == 13876) { F64Scalar } else if (width == 13106) { F32Scalar } else { OtherScalar };
     }
-    return SC_OTHER;
+    return OtherScalar;
   }
   if (n == 2) {
-    return if (t[0] == b'u' && t[1] == b'8') { SC_U8 } else { SC_OTHER };
+    return if (t[0] == b'u' && t[1] == b'8') { U8Scalar } else { OtherScalar };
   }
   if (n == 4) {
-    return if (t == "char") { SC_CHAR } else { SC_OTHER };
+    return if (t == "char") { CharScalar } else { OtherScalar };
   }
   if (n == 5) {
-    return if (t == "usize") { SC_USIZE } else { SC_OTHER };
+    return if (t == "usize") { UsizeScalar } else { OtherScalar };
   }
-  return SC_OTHER;
+  return OtherScalar;
 }
 
 pub function is_order_code(code: i32): boolean {

@@ -301,7 +301,7 @@ The module does not read a WOFF2 file of a font collection.
 `std/vector` has the paths of vector graphics: lines and curves, and the transforms that move them.
 `vector.fill(path, rule, within)` gives a mask with the coverage of each pixel that the path fills.
 `vector.stroke(path, pen, matrix, within)` gives the mask of a pen that goes along the path: a `Pen` has a width, caps, corners and dashes.
-`vector.stroke_with` also takes the most edges that the stroke can make, for a caller with a budget of work.
+`vector.fill_with` and `vector.stroke_with` take the most work of the mask from a caller with a budget, and they give its work.
 
 The module reads no file and it draws no pixel. A reader of PDF pages or of SVG pictures gives it paths, and `mask` of `std/android/draw` blends a mask into a frame.
 

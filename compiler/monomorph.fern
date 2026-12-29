@@ -1360,7 +1360,7 @@ function clone_bg(fd: ast.FuncDecl, key: string, impls: parser.ImplInfo[], reqs:
   let cts = key_type_args(fd, key);
   let (btp, bct) = bound_substitutions(fd, tparams, cts, impls);
   let rewritten = ast.FuncDecl { ...fd, body: bound_rewritten(fd, cts, reqs, funcs) };
-  return parser.instantiate_func(rewritten, parser.instance_name(parser.template_name(fd), key), btp, bct, impls);
+  return parser.instantiate_func(rewritten, parser.instance_name(parser.template_name(fd), key), btp, bct, funcs.projecting);
 }
 
 function bound_rewritten(fd: ast.FuncDecl, cts: string[], reqs: parser.TraitReq[], funcs: parser.MFns): ast.Stmt[] {
@@ -2167,13 +2167,14 @@ function monomorphize_module(mod: parser.Module, erased: string[]): parser.Modul
     return parser.Module { ...mod, funcs: funcs };
   }
 
-  let ins = parser.Insts { inames: [], itypes: [], iargs: [] };
+  let ins = parser.no_insts();
   let fns = parser.MFns { ...parser.mfns_of(funcs, mod.structs, mod.enums, mod.impls), lane_bounds: lane_bound_spellings(mod) };
   let menums = me_mono_enums(mod);
+  let gstructs = generic_structs(mod.structs);
   let rewritten: ast.FuncDecl[] = [];
   for i in 0..funcs.len() {
     let fd = funcs[i];
-    if (cloned_per_instance(fd, mod.structs, menums)) {
+    if (cloned_per_instance(fd, gstructs, menums)) {
       rewritten = rewritten.append(fd);
     } else {
       let env = parser.env_from_decl(fd);
@@ -2183,7 +2184,7 @@ function monomorphize_module(mod: parser.Module, erased: string[]): parser.Modul
     }
   }
 
-  let done = parser.Insts { inames: [], itypes: [], iargs: [] };
+  let done = parser.no_insts();
   let wi = 0;
   while (wi < ins.inames.len()) {
     let nm = ins.inames[wi];
@@ -2398,8 +2399,18 @@ function lane_map_decl(key: string): ast.FuncDecl {
   return ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: "__lanes_map__" + parser.sanitize_key(key), receiver_name: "", receiver_type: "", receiver_own: false, type_params: [], params: [param], ret_own: false, ret_type: arr, body: body, line: 0, col: 0, import_iface: "", import_wit: "", import_form: ast.plain_import(), all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: false, ret_fn_ret: "", ret_fn_param_types: [], is_package: false, module: "", impl_trait: "", dyn_traits: [], streams: [], is_unsafe: false, receiver_line: 0, receiver_col: 0, instance: false };
 }
 
-function cloned_per_instance(fd: ast.FuncDecl, structs: ast.StructDecl[], enums: parser.EnumDecl[]): boolean {
-  return parser.is_bg_template(fd) || is_gstruct_method(fd, structs) || is_genum_method(fd, enums);
+function generic_structs(structs: ast.StructDecl[]): ast.StructDecl[] {
+  let out: ast.StructDecl[] = [];
+  for sd in structs {
+    if (sd.type_params.len() > 0) {
+      out = out.append(sd);
+    }
+  }
+  return out;
+}
+
+function cloned_per_instance(fd: ast.FuncDecl, gstructs: ast.StructDecl[], enums: parser.EnumDecl[]): boolean {
+  return parser.is_bg_template(fd) || is_gstruct_method(fd, gstructs) || is_genum_method(fd, enums);
 }
 
 function is_genum_method(fd: ast.FuncDecl, enums: parser.EnumDecl[]): boolean {
@@ -2407,17 +2418,8 @@ function is_genum_method(fd: ast.FuncDecl, enums: parser.EnumDecl[]): boolean {
   return fd.receiver_type.len() > 0 && gi >= 0 && enums[gi].type_params.len() > 0;
 }
 
-function is_gstruct_method(fd: ast.FuncDecl, structs: ast.StructDecl[]): boolean {
-  if (fd.receiver_type.len() == 0) {
-    return false;
-  }
-  let base = parser.strip_struct_base(fd.receiver_type);
-  for i in 0..structs.len() {
-    if (structs[i].name == base && structs[i].type_params.len() > 0) {
-      return true;
-    }
-  }
-  return false;
+function is_gstruct_method(fd: ast.FuncDecl, gstructs: ast.StructDecl[]): boolean {
+  return fd.receiver_type.len() > 0 && parser.gstruct_index(gstructs, parser.strip_struct_base(fd.receiver_type)) >= 0;
 }
 
 function drop_bg_templates(funcs: ast.FuncDecl[], keep: string[]): ast.FuncDecl[] {
@@ -3427,7 +3429,7 @@ function ms_deferred_enums(mod: parser.Module, gstructs: ast.StructDecl[]): stri
 }
 
 function ms_enum_clone_ty(ty: string, enums: parser.EnumDecl[]): string {
-  let insts = me_collect_anno(ty, enums, parser.Insts { inames: [], itypes: [], iargs: [] });
+  let insts = me_collect_anno(ty, enums, parser.no_insts());
   if (insts.inames.len() == 0) {
     return ty;
   }
@@ -3516,7 +3518,7 @@ function ms_names_gstruct(ty: string, gstructs: ast.StructDecl[]): boolean {
   if (ty.len() == 0) {
     return false;
   }
-  return parser.mg_ty(ty, gstructs, parser.Insts { inames: [], itypes: [], iargs: [] }).mins.inames.len() > 0;
+  return parser.mg_ty(ty, gstructs, parser.no_insts()).mins.inames.len() > 0;
 }
 
 function ms_deferred_owner(sd_owner: string, receiver_type: string, deferred: string[]): boolean {
@@ -3747,12 +3749,7 @@ function has_trait(t: string, tr: string, g: Generics, impls: parser.ImplInfo[],
 }
 
 function ms_module(mod: parser.Module): parser.Module {
-  let gstructs: ast.StructDecl[] = [];
-  for gi in 0..mod.structs.len() {
-    if (mod.structs[gi].type_params.len() > 0) {
-      gstructs = gstructs.append(mod.structs[gi]);
-    }
-  }
+  let gstructs = generic_structs(mod.structs);
   let enum_refs = genum_bg_refs(mod.funcs, mod.enums);
   if (gstructs.len() == 0) {
     return parser.Module { ...mod, funcs: drop_bg_templates(mod.funcs, enum_refs) };
@@ -3760,7 +3757,7 @@ function ms_module(mod: parser.Module): parser.Module {
   let deferred = ms_deferred_enums(mod, gstructs);
   let keep = deferred.len() > 0;
 
-  let ins = parser.Insts { inames: [], itypes: [], iargs: [] };
+  let ins = parser.no_insts();
   let sfns = parser.MFns { ...parser.mfns_of(mod.funcs, mod.structs, mod.enums, mod.impls), on_call: wrapping_methods(mod.funcs, gstructs) };
   let impls = parser.impls_with_derives(mod);
 
@@ -3798,7 +3795,7 @@ function ms_module(mod: parser.Module): parser.Module {
   nfuncs = util.append_all(nfuncs, enum_bg_templates(mod.funcs, enum_refs, keep));
 
   let nimpls = mod.impls;
-  let done = parser.Insts { inames: [], itypes: [], iargs: [] };
+  let done = parser.no_insts();
   let wi = 0;
   while (wi < ins.inames.len()) {
     let base = ins.inames[wi];
@@ -5206,7 +5203,7 @@ pub function monomorphize_enums(mod: parser.Module): parser.Module {
   }
   let mmod = parser.Module { ...mod, enums: menums };
 
-  let ins = parser.Insts { inames: [], itypes: [], iargs: [] };
+  let ins = parser.no_insts();
   let efns = parser.mfns_of(mod.funcs, mod.structs, menums, mod.impls);
 
   let nfuncs: ast.FuncDecl[] = [];
