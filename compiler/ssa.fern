@@ -13842,13 +13842,14 @@ pub function fuse_word_pushes(f: SFunc): SFunc {
   let changed = false;
   for bi in 0..blocks.len() {
     let insts = blocks[bi].insts;
-    let count = 0;
+    let some = false;
     for ins in insts {
       if (word_append(ins)) {
-        count += 1;
+        some = true;
+        break;
       }
     }
-    if (count < 2) {
+    if (!some) {
       continue;
     }
     if (uses.len() == 0) {
