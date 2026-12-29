@@ -268,7 +268,7 @@ function decided_once(f: ssa.SFunc): Decided {
   for b in f.blocks {
     let taken = branch_taken(defs, b.term);
     if (taken >= 0) {
-      blocks = blocks.append(ssa.SBlock { ...b, term: ssa.STerm { kind_tag: ssa.TERM_BR, cond: 0, target: taken, t: 0, f: 0, value: 0, targets: [] } });
+      blocks = blocks.append(ssa.SBlock { ...b, term: ssa.STerm { kind_tag: ssa.BrTerm, cond: 0, target: taken, t: 0, f: 0, value: 0, targets: [] } });
       changed = true;
     } else {
       blocks = blocks.append(b);
@@ -293,7 +293,7 @@ function decided_once(f: ssa.SFunc): Decided {
 // The block a branch takes when its condition compares two constants or one
 // value with itself, or -1.
 function branch_taken(defs: ssa.SInst[], t: ssa.STerm): i32 {
-  if (t.kind_tag != ssa.TERM_BRIF || t.cond < 0 || t.cond >= defs.len()) {
+  if (t.kind_tag != ssa.BrIfTerm || t.cond < 0 || t.cond >= defs.len()) {
     return -1;
   }
   let c = defs[t.cond];

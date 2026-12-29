@@ -118,7 +118,7 @@ function index_test(defs: ssa.SInst[], b: ssa.SBlock, ins: ssa.SInst, i: i32): b
   if (ins.kind_tag != ssa.BINARY || ins.ir_kind != ir.K_EQ || ins.args[0] != i || defs[ins.args[1]].kind_tag != ssa.CONST_INT) {
     return false;
   }
-  return b.term.kind_tag == ssa.TERM_BRIF && b.term.cond == ins.result && b.term.t != b.term.f;
+  return b.term.kind_tag == ssa.BrIfTerm && b.term.cond == ins.result && b.term.t != b.term.f;
 }
 
 function same_fill(a: Loop, b: Loop): boolean {
@@ -145,7 +145,7 @@ function fill_join(f: ssa.SFunc, j: i32): boolean {
 }
 
 function fill_arm(b: ssa.SBlock, from: i32): boolean {
-  if (b.preds.len() != 1 || b.preds[0] != from || b.insts.len() != 1 || b.term.kind_tag != ssa.TERM_BR) {
+  if (b.preds.len() != 1 || b.preds[0] != from || b.insts.len() != 1 || b.term.kind_tag != ssa.BrTerm) {
     return false;
   }
   let st = b.insts[0];
@@ -169,7 +169,7 @@ function box_phi(f: ssa.SFunc, defs: ssa.SInst[], head: i32, site: Loop): boolea
       }
       fills += n;
     }
-    if (b.term.kind_tag == ssa.TERM_RET && b.term.value == site.h) {
+    if (b.term.kind_tag == ssa.RetTerm && b.term.value == site.h) {
       return false;
     }
   }

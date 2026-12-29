@@ -23,7 +23,7 @@ const askApp = "examples/android/ask"
 // only searches.
 func TestAndroidAskPage(t *testing.T) {
 	out := askProgram(t, "page_test.fern", e2eharness.RepoPath("examples/ai", "testdata", "tiny"))
-	if !bytes.Contains(out, []byte("# pass 51\n")) || !bytes.Contains(out, []byte("# fail 0\n")) {
+	if !bytes.Contains(out, []byte("# pass 53\n")) || !bytes.Contains(out, []byte("# fail 0\n")) {
 		t.Fatalf("page_test:\n%s", out)
 	}
 }
@@ -44,7 +44,9 @@ func TestAndroidAskModules(t *testing.T) {
 		name string
 		pass string
 	}{
-		{"actions_test.fern", "# pass 5\n"},
+		{"actions_test.fern", "# pass 6\n"},
+		{"agenda_test.fern", "# pass 5\n"},
+		{"daily_test.fern", "# pass 3\n"},
 		{"calc_test.fern", "# pass 3\n"},
 		{"document_test.fern", "# pass 3\n"},
 		{"markdown_test.fern", "# pass 6\n"},
@@ -149,14 +151,17 @@ func TestAndroidAskApk(t *testing.T) {
 			t.Errorf("the manifest does not ask for %s, which an answer in the background needs", name)
 		}
 	}
+	if !bytes.Contains(manifest, utf16le("android.permission.READ_CALENDAR")) {
+		t.Error("the manifest does not ask for the calendar, which the model reads")
+	}
 	if !bytes.Contains(manifest, utf16le("com.android.alarm.permission.SET_ALARM")) {
 		t.Error("the manifest does not ask for the permission to set an alarm, which a timer and an alarm need")
 	}
 	if !bytes.Contains(manifest, utf16le("android.permission.BIND_QUICK_SETTINGS_TILE")) {
 		t.Error("the manifest lets each app bind the tile service, which only the system can do")
 	}
-	if n := bytes.Count(manifest, utf16le(".permission.")); n != 8 {
-		t.Errorf("the manifest names %d permissions, want the seven of fern.toml and the guard of the tile", n)
+	if n := bytes.Count(manifest, utf16le(".permission.")); n != 12 {
+		t.Errorf("the manifest names %d permissions, want the ten of fern.toml and the guards of the tile and of the job", n)
 	}
 	for _, s := range []string{"android.intent.action.PROCESS_TEXT", "Ask Fern"} {
 		if !bytes.Contains(manifest, utf16le(s)) {

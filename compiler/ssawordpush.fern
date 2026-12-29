@@ -45,7 +45,7 @@ function fuse(own blocks: ssa.SBlock[], pos: i32[], uses: i32[], j: i32, k: i32)
   }
   let unique = blocks[u];
   let shared = blocks[c];
-  if (unique.preds.len() != 1 || shared.preds.len() != 1 || unique.preds[0] != shared.preds[0] || unique.term.kind_tag != ssa.TERM_BR || shared.term.kind_tag != ssa.TERM_BR || unique.insts.len() < 1 || shared.insts.len() < 2) {
+  if (unique.preds.len() != 1 || shared.preds.len() != 1 || unique.preds[0] != shared.preds[0] || unique.term.kind_tag != ssa.BrTerm || shared.term.kind_tag != ssa.BrTerm || unique.insts.len() < 1 || shared.insts.len() < 2) {
     return blocks;
   }
   let last = unique.insts.len() - 1;

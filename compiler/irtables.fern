@@ -139,14 +139,7 @@ pub function shape_index(structs: StructTab, shape: string): i32 {
 }
 
 pub function variant_decl_index(structs: StructTab, name: string, owner: string): i32 {
-  let vi = stab_first(structs, name);
-  while (vi >= 0) {
-    if (structs.decls[vi].enum_owner == owner) {
-      return vi;
-    }
-    vi = stab_next(structs, vi, name);
-  }
-  return -1;
+  return structs.owned.find(owner, name);
 }
 
 pub struct StructTab {
@@ -155,6 +148,7 @@ pub struct StructTab {
   next: i32[],
   ehead: i32[],
   enext: i32[],
+  owned: util.PairIndex,
 }
 
 function stab_buckets(): i32 {
@@ -181,7 +175,13 @@ pub function struct_tab(given: ast.StructDecl[], enums: parser.EnumDecl[]): Stru
     ehead = ehead.with(eb, k);
     k -= 1;
   }
-  return StructTab { decls: decls, head: head, next: next, ehead: ehead, enext: enext };
+  let owners: string[] = [];
+  let names: string[] = [];
+  for d in decls {
+    owners = owners.append(d.enum_owner);
+    names = names.append(d.name);
+  }
+  return StructTab { decls: decls, head: head, next: next, ehead: ehead, enext: enext, owned: util.pair_index(owners, names) };
 }
 
 // `decls` with each struct declared again in `extra` taking that declaration,
@@ -409,7 +409,7 @@ pub function with_variant_places(ops: ir.Op[], structs: StructTab): ir.Op[] {
 }
 
 pub function struct_tab_empty(): StructTab {
-  return StructTab { decls: [], head: [], next: [], ehead: [], enext: [] };
+  return StructTab { decls: [], head: [], next: [], ehead: [], enext: [], owned: util.pair_index([], []) };
 }
 
 pub function stab_first(structs: StructTab, name: string): i32 {

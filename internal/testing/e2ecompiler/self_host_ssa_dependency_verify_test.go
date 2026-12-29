@@ -242,11 +242,11 @@ func TestSelfHostSSADependencyVerificationOff(t *testing.T) {
 // other. The edge from C to B comes after B in reverse postorder, and A does
 // not dominate B.
 const dominatorChecks = `function edge(target: i32): ssa.STerm {
-  return ssa.STerm { kind_tag: 2, cond: -1, target: target, t: -1, f: -1, value: -1, targets: [] };
+  return ssa.STerm { kind_tag: ssa.BrTerm, cond: -1, target: target, t: -1, f: -1, value: -1, targets: [] };
 }
 
 function fork(t: i32, f: i32): ssa.STerm {
-  return ssa.STerm { kind_tag: 3, cond: 0, target: -1, t: t, f: f, value: -1, targets: [] };
+  return ssa.STerm { kind_tag: ssa.BrIfTerm, cond: 0, target: -1, t: t, f: f, value: -1, targets: [] };
 }
 
 function block(id: i32, preds: i32[], term: ssa.STerm): ssa.SBlock {
@@ -261,7 +261,7 @@ function idoms(blocks: ssa.SBlock[]): i32[] {
 }
 
 function dominator_checks(): i32 {
-  let ret = ssa.STerm { kind_tag: 1, cond: -1, target: -1, t: -1, f: -1, value: 0, targets: [] };
+  let ret = ssa.STerm { kind_tag: ssa.RetTerm, cond: -1, target: -1, t: -1, f: -1, value: 0, targets: [] };
   let looped = idoms([block(0, [], edge(1)), block(1, [0, 2], fork(2, 3)), block(2, [1], edge(1)), block(3, [1], ret)]);
   if (looped[0] != 0 || looped[1] != 0 || looped[2] != 1 || looped[3] != 1) { return 1; }
   let tangled = idoms([
@@ -279,9 +279,9 @@ function dominator_checks(): i32 {
 `
 
 const dominanceReuseChecks = `function dominance_reuse_checks(): i32 {
-  let ret = ssa.STerm { kind_tag: 1, cond: -1, target: -1, t: -1, f: -1, value: 0, targets: [] };
-  let split = ssa.STerm { kind_tag: 3, cond: 0, target: -1, t: 11, f: 30, value: -1, targets: [] };
-  let dead = ssa.STerm { kind_tag: 2, cond: -1, target: 50, t: -1, f: -1, value: -1, targets: [] };
+  let ret = ssa.STerm { kind_tag: ssa.RetTerm, cond: -1, target: -1, t: -1, f: -1, value: 0, targets: [] };
+  let split = ssa.STerm { kind_tag: ssa.BrIfTerm, cond: 0, target: -1, t: 11, f: 30, value: -1, targets: [] };
+  let dead = ssa.STerm { kind_tag: ssa.BrTerm, cond: -1, target: 50, t: -1, f: -1, value: -1, targets: [] };
   let param = ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: 6, result: 0, args: [], imm: 0, str: "", counted: false };
   let blocks: ssa.SBlock[] = [
     ssa.SBlock { id: 30, preds: [7, 11], insts: [], term: ret },

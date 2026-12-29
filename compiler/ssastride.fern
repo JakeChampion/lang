@@ -162,7 +162,7 @@ function has_entry(f: ssa.SFunc, at: i32[], inside: boolean[]): boolean {
 
 // The block at pre is not the latch at l, and it goes to one block.
 function enters(f: ssa.SFunc, pre: i32, l: i32): boolean {
-  return pre >= 0 && pre != l && f.blocks[pre].term.kind_tag == ssa.TERM_BR;
+  return pre >= 0 && pre != l && f.blocks[pre].term.kind_tag == ssa.BrTerm;
 }
 
 // The block at l, and the blocks that reach it with no pass through the

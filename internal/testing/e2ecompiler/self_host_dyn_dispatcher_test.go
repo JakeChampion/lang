@@ -205,8 +205,7 @@ func TestSelfHostDynCallHasOneTable(t *testing.T) {
 		b.WriteString("trait Shape { function (self: Self) size(): i32; }\n")
 		for i := range types {
 			if enums {
-				// A method that gives only a constant needs no jump table.
-				fmt.Fprintf(&b, "enum S%[1]d { A%[1]d(i32), B%[1]d(i32) }\nimpl Shape for S%[1]d { function (self: S%[1]d) size(): i32 { return match (self) { A%[1]d(n) => n * %[1]d, B%[1]d(n) => n - %[1]d }; } }\n", i)
+				fmt.Fprintf(&b, "enum S%[1]d { A%[1]d(i32), B%[1]d(i32) }\nimpl Shape for S%[1]d { function (self: S%[1]d) size(): i32 { return args().len() * %[1]d; } }\n", i)
 			} else {
 				fmt.Fprintf(&b, "struct S%[1]d { v: i32 }\nimpl Shape for S%[1]d { function (self: S%[1]d) size(): i32 { return self.v * %[1]d; } }\n", i)
 			}

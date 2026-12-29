@@ -2689,6 +2689,8 @@ function sig_table(sigs: FuncSig[]): SigTable {
 pub struct StructTable {
   structs: StructSig[],
   index: util.NameIndex,
+  // By the owner enum, which is empty for a plain struct, and the name.
+  owned: util.PairIndex,
   heads: util.NameIndex,
   resources: util.NameIndex,
   spellings: SpellMemo,
@@ -2760,10 +2762,12 @@ function spelling_of_stmt(st: ast.Stmt, own acc: string[]): string[] {
 
 function struct_table(structs: StructSig[], union_names: string[], resources: string[], spellings: SpellMemo): StructTable {
   let names: string[] = [];
+  let owners: string[] = [];
   for sd in structs {
     names = names.append(sd.name);
+    owners = owners.append(sd.enum_owner);
   }
-  return StructTable { structs: structs, index: util.name_index(names), heads: util.name_index(type_head_names(structs, union_names)), resources: util.name_index(resources), spellings: spellings };
+  return StructTable { structs: structs, index: util.name_index(names), owned: util.pair_index(owners, names), heads: util.name_index(type_head_names(structs, union_names)), resources: util.name_index(resources), spellings: spellings };
 }
 
 function type_head_names(structs: StructSig[], union_names: string[]): string[] {
@@ -2790,6 +2794,9 @@ pub struct UnionTable {
   vnames: string[],
   vowner: i32[],
   index: util.NameIndex,
+  // By the name of the union and of the variant. A union that has the name
+  // of an earlier one has no entry.
+  owned: util.PairIndex,
   head: i32[],
   next: i32[],
   lib_head: i32[],
@@ -2844,7 +2851,12 @@ function union_table(unions: UnionSig[]): UnionTable {
   for m in 0..unions.len() {
     names = names.append(unions[m].name);
   }
-  return UnionTable { unions: unions, vnames: vnames, vowner: vowner, index: util.name_index(names), head: head, next: next, lib_head: lib_head, lib_next: lib_next, from_import: false, bnames: bnames, bhead: bhead, bnext: bnext, view_memo: new_view_memo(), queries: new_queries() };
+  let index = util.name_index(names);
+  let owners: string[] = [];
+  for u in vowner {
+    owners = owners.append(if (index.find(names[u]) == u) { names[u] } else { "" });
+  }
+  return UnionTable { unions: unions, vnames: vnames, vowner: vowner, index: index, owned: util.pair_index(owners, vnames), head: head, next: next, lib_head: lib_head, lib_next: lib_next, from_import: false, bnames: bnames, bhead: bhead, bnext: bnext, view_memo: new_view_memo(), queries: new_queries() };
 }
 
 function declared_by_entry(u: UnionSig): boolean {
@@ -4834,12 +4846,9 @@ function (s: Scope) settled_variant(name: string): string {
 }
 
 function (s: Scope) lookup_owned_struct(name: string, owner: string): Option[StructSig] {
-  let i = s.structs.index.chain(name);
-  while (i >= 0) {
-    if (s.structs.structs[i].name == name && s.structs.structs[i].enum_owner == owner) {
-      return Some(s.structs.structs[i]);
-    }
-    i = s.structs.index.next[i];
+  let i = s.structs.owned.find(owner, name);
+  if (i >= 0) {
+    return Some(s.structs.structs[i]);
   }
   return s.lookup_struct(name);
 }
@@ -5900,18 +5909,7 @@ function try_operand_success(s: Scope, tu: typeinfo.TypeUnion): typeinfo.Type {
 }
 
 function is_variant_of(struct_name: string, union_name: string, unions: UnionTable): boolean {
-  let at = unions.index.find(union_name);
-  if (at < 0) {
-    return false;
-  }
-  let e = unions.head[util.hash_bucket(struct_name, 4093)];
-  while (e >= 0) {
-    if (unions.vowner[e] == at && unions.vnames[e] == struct_name) {
-      return true;
-    }
-    e = unions.next[e];
-  }
-  return false;
+  return union_name.len() > 0 && unions.owned.find(union_name, struct_name) >= 0;
 }
 
 // A builtin enum can have a signature with no row in the table.
@@ -17221,12 +17219,9 @@ function find_variant_sig(structs: StructTable, name: string): Option[StructSig]
   let bare = variant_pattern_name(name);
   let owner = variant_pattern_owner(name);
   if (owner.len() > 0) {
-    let k = structs.index.chain(bare);
-    while (k >= 0) {
-      if (structs.structs[k].name == bare && structs.structs[k].enum_owner == owner) {
-        return Some(structs.structs[k]);
-      }
-      k = structs.index.next[k];
+    let k = structs.owned.find(owner, bare);
+    if (k >= 0) {
+      return Some(structs.structs[k]);
     }
     // Option.Some, Result.Ok and Result.Err are the builtin's even when a user enum declares the same name.
     if (parser.builtin_enum_of(bare) == owner) {
@@ -30674,10 +30669,13 @@ function ow_variant_known(ctx: OwnCtx, name: string, owner: string): boolean {
   if (owner == "" && ow_ctor_name_taken(ctx, name)) {
     return false;
   }
+  if (owner != "") {
+    return ctx.decls.owned.find(owner, name) >= 0;
+  }
   let i = ctx.snames.chain(name);
   while (i >= 0) {
     let sd = ctx.structs[i];
-    if (sd.name == name && sd.enum_owner != "" && (owner == "" || sd.enum_owner == owner)) {
+    if (sd.name == name && sd.enum_owner != "") {
       return true;
     }
     i = ctx.snames.next[i];
@@ -41228,11 +41226,9 @@ function ow_arm_payload_ctx(ctx: OwnCtx, pat: ast.Pattern, whole: typeinfo.Type)
     let names = ctx.owned;
     let owner = ow_scrutinee_enum(whole, vname, ctx);
     let declared = false;
-    for at in ctx.snames.entries(vname) {
+    let places = if (owner.len() > 0) { ctx.decls.owned.entries(owner, vname) } else { ctx.snames.entries(vname) };
+    for at in places {
       let sd = ctx.structs[at];
-      if (owner.len() > 0 && sd.enum_owner != owner) {
-        continue;
-      }
       declared = true;
       if (sd.enum_owner.len() == 0) {
         if (binds[0] != "_" && !util.has_str(names, binds[0])) {
@@ -41490,21 +41486,36 @@ function ow_borrowed_params(fn: ast.FuncDecl, mod: parser.Module, ofuncs: OwnFun
 // no_handle and handle hold the current declaration classification.
 // struct_keys has the name and the enum owner of each struct, and
 // struct_rows the struct of each key.
-struct OwnDecls { structs: ast.StructDecl[], paths: callbackpaths.StructTable, struct_keys: util.NameIndex, struct_rows: i32[], snames: util.NameIndex, consuming: util.NameIndex, no_handle: util.NameIndex, handle: util.NameIndex, obligations: util.NameIndex, copy_results: util.NameIndex, slotted: util.NameIndex }
+struct OwnDecls { structs: ast.StructDecl[], paths: callbackpaths.StructTable, struct_keys: util.NameIndex, struct_rows: i32[], snames: util.NameIndex, owned: util.PairIndex, consuming: util.NameIndex, no_handle: util.NameIndex, handle: util.NameIndex, obligations: util.NameIndex, copy_results: util.NameIndex, slotted: util.NameIndex }
+
+function enum_owners(structs: ast.StructDecl[]): string[] {
+  let out: string[] = [];
+  for sd in structs {
+    out = out.append(sd.enum_owner);
+  }
+  return out;
+}
+
+function enum_names(enums: parser.EnumDecl[]): string[] {
+  let out: string[] = [];
+  for ed in enums {
+    out = out.append(ed.name);
+  }
+  return out;
+}
 
 // Variant payloads use the type parameters of their enum declaration.
 function ow_data_structs(mod: parser.Module): ast.StructDecl[] {
   let structs = mod.structs;
+  let enums = util.name_index(enum_names(mod.enums));
   for i in 0..structs.len() {
     let sd = structs[i];
     if (sd.enum_owner.len() == 0) {
       continue;
     }
-    for ed in mod.enums {
-      if (ed.name == sd.enum_owner) {
-        structs = structs.with(i, ast.StructDecl { ...sd, type_params: ed.type_params });
-        break;
-      }
+    let at = enums.find(sd.enum_owner);
+    if (at >= 0) {
+      structs = structs.with(i, ast.StructDecl { ...sd, type_params: mod.enums[at].type_params });
     }
   }
   return structs;
@@ -41561,7 +41572,7 @@ function ow_decls(mod: parser.Module, snames: util.NameIndex): OwnDecls {
       rows = rows.append(i);
     }
   }
-  let dx = OwnDecls { structs: structs, paths: callbackpaths.struct_table(structs), struct_keys: util.name_index(keys), struct_rows: rows, snames: snames, consuming: util.name_index(names), no_handle: util.name_index(decl_names), handle: util.name_index(no), obligations: util.name_index(obligations), copy_results: util.name_index([]), slotted: util.name_index([]) };
+  let dx = OwnDecls { structs: structs, paths: callbackpaths.struct_table(structs), struct_keys: util.name_index(keys), struct_rows: rows, snames: snames, owned: util.pair_index(enum_owners(mod.structs), snames.names), consuming: util.name_index(names), no_handle: util.name_index(decl_names), handle: util.name_index(no), obligations: util.name_index(obligations), copy_results: util.name_index([]), slotted: util.name_index([]) };
   return ow_slotted_decls(ow_classify_decls(dx, decl_names));
 }
 
@@ -45634,16 +45645,16 @@ function e057_annot_diags(type_name: string, tparams: string[], s: Scope, line: 
   return e057_annot_diags_tref(parser.parse_type_ref(type_name), tparams, s, line, col);
 }
 
-function e057_struct_diags(sd: ast.StructDecl, enums: parser.EnumDecl[], s: Scope): util.Diag[] {
+// `names` has the names of `enums`, and `ix` is its index.
+function e057_struct_diags(sd: ast.StructDecl, enums: parser.EnumDecl[], names: string[], ix: util.LastIndex, s: Scope): util.Diag[] {
   let tps = sd.type_params;
   let line = sd.line;
   let col = sd.col;
-  for ed in enums {
-    if (sd.enum_owner.len() > 0 && ed.name == sd.enum_owner) {
-      tps = ed.type_params;
-      line = ed.line;
-      col = ed.col;
-    }
+  let at = if (sd.enum_owner.len() > 0) { ix.find(names, sd.enum_owner) } else { -1 };
+  if (at >= 0) {
+    tps = enums[at].type_params;
+    line = enums[at].line;
+    col = enums[at].col;
   }
   let out: util.Diag[] = [];
   for field in sd.fields {
@@ -47351,19 +47362,19 @@ function e021_derive_field_diags(mod: parser.Module): (util.Diag[], string[]) {
       }
     }
   }
+  let variants = util.name_index(enum_owners(mod.structs));
   for ed in mod.enums {
     let elabels: string[] = [];
     let eftys: string[] = [];
     let ederives: string[] = [];
-    for vs in mod.structs {
-      if (vs.enum_owner == ed.name) {
-        if (ederives.len() == 0) {
-          ederives = vs.derives;
-        }
-        for field in vs.fields {
-          elabels = elabels.append("variant " + vs.name + " payload");
-          eftys = eftys.append(derive_field_text(field));
-        }
+    for at in variants.entries(ed.name) {
+      let vs = mod.structs[at];
+      if (ederives.len() == 0) {
+        ederives = vs.derives;
+      }
+      for field in vs.fields {
+        elabels = elabels.append("variant " + vs.name + " payload");
+        eftys = eftys.append(derive_field_text(field));
       }
     }
     for ederive in ederives {
@@ -48899,6 +48910,8 @@ function check_module_pass(mod: parser.Module, env: ModuleEnv, fda_diags: util.D
     }
   }
   let unresolved_field = false;
+  let enames = enum_names(mod.enums);
+  let enum_ix = util.last_index_of(enames);
   for esd in mod.structs {
     if (esd.type_params.len() == 0 && esd.enum_owner.len() == 0) {
       for field in esd.fields {
@@ -48910,7 +48923,7 @@ function check_module_pass(mod: parser.Module, env: ModuleEnv, fda_diags: util.D
         }
       }
     }
-    body_diags = util.append_diags(body_diags, e057_struct_diags(esd, mod.enums, fld_scope));
+    body_diags = util.append_diags(body_diags, e057_struct_diags(esd, mod.enums, enames, enum_ix, fld_scope));
   }
   body_diags = util.append_diags(body_diags, e085_decl_diags(mod, focus, e064_tn, annots));
   let cgd = const_inits.diags;

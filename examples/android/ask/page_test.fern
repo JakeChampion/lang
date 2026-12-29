@@ -8,6 +8,7 @@ import "std/ai/chat";
 import "std/ai/files";
 import "std/ai/session";
 import "std/android";
+import "std/android/calendar";
 import "std/android/draw";
 import "std/android/fonts";
 import "std/android/testkit";
@@ -16,9 +17,12 @@ import "std/android/ui";
 import "std/android/ui/sim";
 import "std/clock";
 import "std/filesystem";
+import "std/i64";
 import "std/number_parse";
 import "std/result";
 import "std/test";
+import "std/time";
+import "std/tz";
 import "std/worker";
 import "./assistants";
 import "./document";
@@ -27,6 +31,8 @@ import "./library";
 import "./page";
 import "./pictures";
 import "./actions";
+import "./agenda";
+import "./daily";
 import "./store";
 import "./talk";
 import "./tools";
@@ -835,6 +841,8 @@ const TIMER: string = "<think>\nA timer.\n</think>\n\n<tool_call>\n{\"name\": \"
 
 const CALL: string = "<think>\nI must search.\n</think>\n\n<tool_call>\n{\"name\": \"web_search\", \"arguments\": {\"query\": \"Boston weather\"}}\n</tool_call>";
 
+const PLANS: string = "<tool_call>\n{\"name\": \"get_events\", \"arguments\": {\"day\": \"2027-01-08\"}}\n</tool_call>";
+
 // A system whose model can search. The model is scripted: it calls the
 // search for a question about Boston, it answers from the results, and it
 // answers a question about France directly. A question about a loop makes it
@@ -842,6 +850,7 @@ const CALL: string = "<think>\nI must search.\n</think>\n\n<tool_call>\n{\"name\
 // does not end.
 function searches(hold: string): page.System {
   let lines = [
+    session.Line { has: "Snow today: Leeds\nThe calendar has no events", text: "<think>\nI read it.\n</think>\n\nA dry day with a dentist." },
     session.Line { has: "Summary again?", text: "<think>\nI have the notes.\n</think>\n\nStill a manual." },
     session.Line { has: "The warranty of the pump ends after 18 months.", text: "<think>\nThe part tells.\n</think>\n\nAfter 18 months." },
     session.Line { has: "Write the main points of this section", text: "A pump and its parts." },
@@ -853,6 +862,9 @@ function searches(hold: string): page.System {
     session.Line { has: actions.NO_APP, text: "<think>\nNo app.\n</think>\n\nThe phone has no clock app." },
     session.Line { has: "The phone shows it: Timer: 10 minutes", text: "<think>\nDone.\n</think>\n\nThe timer runs." },
     session.Line { has: "Set a timer for ten minutes.<|im_end|>\n<|im_start|>assistant\n", text: TIMER },
+    session.Line { has: agenda.ASKED, text: "<think>\nAsked.\n</think>\n\nPlease allow it." },
+    session.Line { has: "10:00 to 11:00: Dentist, at High Street", text: "<think>\nOne event.\n</think>\n\nThe dentist at ten." },
+    session.Line { has: "What are my plans on 8 January 2027?<|im_end|>\n<|im_start|>assistant\n", text: PLANS },
     session.Line { has: tools.CORRECTED, text: "<think>\nChanged.\n</think>\n\nLeeds, then." },
     session.Line { has: tools.FORGOTTEN, text: "<think>\nGone.\n</think>\n\nI forgot it." },
     session.Line { has: tools.MEMORY_OFF, text: "<think>\nOff.\n</think>\n\nThe memory is off." },
@@ -1123,6 +1135,83 @@ function test_actions(): test.TestOutcome {
   let refused = none.shell.app.answer;
   none = sim.event(none, android.Destroy);
   return test.assert_eq(done.join("|") + "\n" + refused, "The timer runs.|Timer: 10 minutes|android.intent.action.SET_TIMER 2|true\nThe phone has no clock app.");
+}
+
+// The model reads the events of a day from the calendar of the phone. The
+// first look asks the person for the permission.
+function test_calendar(): test.TestOutcome {
+  let zone = tz.local_zone();
+  let begin = agenda.instant(zone, time.date_of(2027, 1, 8), 10, 0);
+  let asked = cell_new("");
+  let calls = cell_new(0);
+  let sys = page.System {
+    ...searches(""),
+    events: (from: i64, to: i64): agenda.Reply => {
+      calls.set(calls.get() + 1);
+      if (calls.get() == 1) {
+        return agenda.Asked;
+      }
+      asked.set(((begin - from) / 3600000i64).to_string() + " " + ((to - begin) / 3600000i64).to_string());
+      return agenda.Have([calendar.Event { title: "Dentist", place: "High Street", begin: begin, end: begin + 3600000i64, all_day: false }]);
+    },
+  };
+  let s = until(ask(ready_in(new_dir("calendar"), sys), "What are my plans on 8 January 2027?"), page.READY);
+  let first = s.shell.app.answer;
+  s = until(ask(sim.tap(s, page.CLEAR_LABEL), "What are my plans on 8 January 2027?"), page.READY);
+  let p = s.shell.app;
+  let second = [p.answer, lines(p), asked.get()];
+  s = sim.event(s, android.Destroy);
+  return test.assert_eq(first + "\n" + second.join("|"), "Please allow it.\nThe dentist at ten.|Read the calendar: 2027-01-08|10 14");
+}
+
+// The settings give a time to the system. At that time the model reads the
+// weather, the events and the news in a conversation of its own, and the
+// system gets the answer. A draft of the person makes the summary wait. A
+// tap on the notification opens its conversation. With no model, the
+// system gets an empty text.
+function test_day(): test.TestOutcome {
+  let plans = cell_new("");
+  let briefs = cell_new("");
+  let given = cell_new("");
+  let base = searches("");
+  let sys = page.System {
+    ...base,
+    events: (from: i64, to: i64): agenda.Reply => agenda.Have([]),
+    plan: (d: daily.Daily): void => plans.set(plans.get() + d.on.to_string() + " " + daily.time_of(d) + ";"),
+    brief: (text: string): void => briefs.set(briefs.get() + "[" + text + "]"),
+    run: (u: tools.Use): own worker.Worker[tools.Outcome] => {
+      given.set(u.name + " " + u.text);
+      return base.run(u);
+    },
+  };
+  let talks = new_dir("day");
+  let s = until(ask(ready_in(talks, sys), "France?"), page.READY);
+  let old = s.shell.app.talk;
+  s = settings(s, page.DAILY_START);
+  s = sim.tap(sim.tap(s, page.DAILY_START), page.SOONER_LABEL);
+  let shown = save_page(s, "daily.png");
+  s = sim.after(sim.send(sim.send(s, page.Town("Leeds")), page.Close), 30i64);
+  s = sim.after(sim.send(sim.send(s, page.Draft("Wait")), page.Morning), 300i64);
+  let waits = s.shell.app.prompt;
+  s = sim.send(s, page.Draft(""));
+  let steps = 0;
+  while (s.shell.app.day != 0 && steps < 2000) {
+    clock.sleep_millis(10i64);
+    s = sim.after(s, 30i64);
+    steps += 1;
+  }
+  let p = s.shell.app;
+  let wrote = [p.answer, lines(p), (p.talk != old).to_string(), p.past.len().to_string(), given.get().replace("\n", " ").take(41)];
+  let id = p.talk;
+  s = sim.after(sim.send(sim.send(s, page.Open(old)), page.OpenDay), 30i64);
+  let opened = (s.shell.app.talk == id).to_string();
+  s = sim.event(s, android.Destroy);
+  let none = sim.after(started_on(page.Dirs { model: new_dir("private"), shared: new_dir("shared"), talks: talks }, sys), 30i64);
+  none = sim.after(sim.send(none, page.Morning), 100i64);
+  let kept = daily.time_of(none.shell.app.who.daily) + " " + none.shell.app.who.daily.city;
+  none = sim.event(none, android.Destroy);
+  let got = [plans.get(), waits, wrote.join("|"), opened, briefs.get(), kept];
+  return test.assert_eq(got.join("\n"), "true 07:30;true 07:00;\nFrance?\nA dry day with a dentist.|Read the weather, the calendar and the news|true|0|read_day Leeds The calendar has no events\ntrue\n[A dry day with a dentist.][]\n07:00 Leeds");
 }
 
 // The page after the model wrote the next questions, or stopped.
@@ -1744,6 +1833,8 @@ function main(): i32 {
   r = r.it("a fact that the model changes or deletes", test_corrections);
   r = r.it("a copy of all, and its restore in a second install", test_copy);
   r = r.it("the model starts a timer with the clock app, and reads when the phone has none", test_actions);
+  r = r.it("the calendar of the phone", test_calendar);
+  r = r.it("the summary of the day", test_day);
   r = r.it("the next questions after an answer, and a question that stops them", test_nexts);
   r = r.it("the model reads the start of the next prompt", test_read_ahead);
   r = r.it("a change of the facts deletes the file of the reading", test_the_file_of_the_reading);

@@ -98,7 +98,7 @@ pub function caller(f: ssa.SFunc, producers: ssa.SFunc[], shape: string): origin
           }
           row = row.with(util.index_of_i32(checked.values, op.result), value);
         }
-        if (b.term.kind_tag == ssa.TERM_RET) {
+        if (b.term.kind_tag == ssa.RetTerm) {
           let result = row[util.index_of_i32(checked.values, b.term.value)];
           if (result.kind != 1 || result.identity < 2 || result.words != 2 || balance[result.identity] != 1) {
             return refused(f, "owned caller allocation return required");
@@ -110,7 +110,7 @@ pub function caller(f: ssa.SFunc, producers: ssa.SFunc[], shape: string): origin
             }
           }
           returned = true;
-        } else if (b.term.kind_tag == ssa.TERM_BR) {
+        } else if (b.term.kind_tag == ssa.BrTerm) {
           destinations = destinations.with(index, b.term.target);
         } else {
           let condition = row[util.index_of_i32(checked.values, b.term.cond)];

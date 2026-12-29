@@ -153,7 +153,7 @@ function mutated(f: ssa.SFunc, mode: i32): ssa.SFunc {
       }
     }
     let term = b.term;
-    if (mode == 9 && term.kind_tag == ssa.TERM_RET) {
+    if (mode == 9 && term.kind_tag == ssa.RetTerm) {
       term = ssa.STerm { ...term, value: old };
       count += 1;
     }
@@ -179,13 +179,13 @@ function unsafe_storage(name: string, unique: boolean): ssa.SFunc {
   let c = ssa.SInst { ...p, result: 1, imm: 1 };
   let size = ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CONST_INT, result: 2, args: [], imm: 3, str: "", counted: false };
   let alloc = ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CALL, result: 3, args: [0, 2], imm: 0, str: "__fern_alloc_reuse", counted: false };
-  let ret = ssa.STerm { kind_tag: ssa.TERM_RET, value: 3, target: 0, cond: 0, t: 0, f: 0, targets: [] };
+  let ret = ssa.STerm { kind_tag: ssa.RetTerm, value: 3, target: 0, cond: 0, t: 0, f: 0, targets: [] };
   let entry = ssa.SBlock { id: 0, insts: [p, c, size, alloc], term: ret, preds: [] };
   if (!unique) {
     return ssa.SFunc { name: name, nparams: 2, nvals: 4, blocks: [entry], entry: 0, takes_env: false };
   }
   let test = ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CALL, result: 4, args: [0], imm: 0, str: "__fern_rc_is_unique", counted: false };
-  entry = ssa.SBlock { ...entry, insts: [p, c, size, test], term: ssa.STerm { ...ret, kind_tag: ssa.TERM_BRIF, cond: 4, t: 1, f: 2 } };
+  entry = ssa.SBlock { ...entry, insts: [p, c, size, test], term: ssa.STerm { ...ret, kind_tag: ssa.BrIfTerm, cond: 4, t: 1, f: 2 } };
   let yes = ssa.SBlock { id: 1, insts: [alloc], term: ret, preds: [0] };
   let no = ssa.SBlock { id: 2, insts: [], term: ssa.STerm { ...ret, value: 0 }, preds: [0] };
   return ssa.SFunc { name: name, nparams: 2, nvals: 5, blocks: [entry, yes, no], entry: 0, takes_env: false };

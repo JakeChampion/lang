@@ -19,11 +19,11 @@ function phi(result: i32, args: i32[]): ssa.SInst {
 }
 
 function branch(cond: i32, t: i32, f: i32): ssa.STerm {
-  return ssa.STerm { kind_tag: ssa.TERM_BRIF, cond: cond, target: 0, t: t, f: f, value: 0, targets: [] };
+  return ssa.STerm { kind_tag: ssa.BrIfTerm, cond: cond, target: 0, t: t, f: f, value: 0, targets: [] };
 }
 
 function back(v: i32): ssa.STerm {
-  return ssa.STerm { kind_tag: ssa.TERM_RET, cond: 0, target: 0, t: 0, f: 0, value: v, targets: [] };
+  return ssa.STerm { kind_tag: ssa.RetTerm, cond: 0, target: 0, t: 0, f: 0, value: v, targets: [] };
 }
 
 function block(id: i32, preds: i32[], insts: ssa.SInst[], term: ssa.STerm): ssa.SBlock {
@@ -129,7 +129,7 @@ function filled(failures0: i32): i32 {
   let at_cell = start.kind_tag == ssa.FRAME_CELL && ssa.cell_offset(start) == 8;
   failures = check(at_cell && last(find(a, 0)).result == start.result, "the hole starts at the cell, less the offset of the store", failures);
   let stores = fill.kind_tag == ssa.ST_AT && fill.args[0] == 3 && fill.args[1] == 8 && fill.imm == 8;
-  failures = check(stores && find(a, 2).term.kind_tag == ssa.TERM_BR && find(a, 2).term.target == 5, "the test block stores to the hole and jumps to the join", failures);
+  failures = check(stores && find(a, 2).term.kind_tag == ssa.BrTerm && find(a, 2).term.target == 5, "the test block stores to the hole and jumps to the join", failures);
   let same_cell = def(a, read.args[0]).kind_tag == ssa.FRAME_CELL && ssa.cell_number(def(a, read.args[0])) == ssa.cell_number(start);
   failures = check(read.kind_tag == ssa.LD_AT && read.imm == 8 && same_cell, "the return reads the cell", failures);
   return check(count(a, ssa.PHI) == 1 && count(a, ssa.ST_AT) == 2, "the phis of the result are gone, and no store sets the cell to null", failures);

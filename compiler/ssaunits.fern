@@ -502,12 +502,19 @@ function call_contract_error(c: ssasem.Contract, f: ssasem.Func): string {
   return mode_error(c.params, c.modes);
 }
 
+// Whether the fields of each record and of each enum of a table pass the checks
+// of a unit and of a walk, for a table with `records` records and `enums` enums.
+pub struct SchemaFacts { records: i32, enums: i32, rec_unit: boolean, rec_walk: boolean, enum_unit: boolean, enum_walk: boolean }
+
+pub function no_facts(): SchemaFacts {
+  return SchemaFacts { records: 0, enums: 0, rec_unit: true, rec_walk: true, enum_unit: true, enum_walk: true };
+}
+
 // lent is the parameter that the function lends its result from, or -1.
-pub struct SchemaView { rec_unit: boolean[], rec_walk: boolean[], enum_unit: boolean[], enum_walk: boolean[], writes: WriteRows, loans: LoanRows, raw_result: boolean, raw_values: i32[], raw_known: boolean, lenders: ssasem.Lenders, lent: i32 }
+pub struct SchemaView { facts: SchemaFacts, writes: WriteRows, loans: LoanRows, raw_result: boolean, raw_values: i32[], raw_known: boolean, lenders: ssasem.Lenders, lent: i32 }
 
 pub function no_view(): SchemaView {
-  let none: boolean[] = [];
-  return SchemaView { rec_unit: none, rec_walk: none, enum_unit: none, enum_walk: none, writes: no_writes(), loans: no_loans(), raw_result: false, raw_values: [], raw_known: false, lenders: ssasem.no_lenders(), lent: -1 };
+  return SchemaView { facts: no_facts(), writes: no_writes(), loans: no_loans(), raw_result: false, raw_values: [], raw_known: false, lenders: ssasem.no_lenders(), lent: -1 };
 }
 
 // A view under which a raw write can reach every value, so the plan builds
@@ -521,7 +528,7 @@ pub function heap_view(f: ssasem.Func): SchemaView {
 }
 
 pub function view_fits(v: SchemaView, f: ssasem.Func): boolean {
-  return v.rec_unit.len() == f.records.list.len() && v.enum_unit.len() == f.enums.list.len();
+  return v.facts.records == f.records.list.len() && v.facts.enums == f.enums.list.len();
 }
 
 pub function record_unit(r: semrecords.Record, f: ssasem.Func): boolean {
@@ -549,29 +556,11 @@ pub function enum_unit(e: semrecords.Enum, f: ssasem.Func): boolean {
 
 function schema_fields_error(f: ssasem.Func, view: SchemaView): string {
   let fits = view_fits(view, f);
-  let i = 0;
-  while (i < f.records.list.len()) {
-    let ok = false;
-    if (fits) {
-      ok = view.rec_unit[i];
-    } else {
-      ok = record_unit(f.records.list[i], f);
-    }
-    if (!ok) {
-      return "unsupported counted record field";
-    }
-    i += 1;
+  if (!(if (fits) { view.facts.rec_unit } else { f.records.list.all((r: semrecords.Record): boolean => record_unit(r, f)) })) {
+    return "unsupported counted record field";
   }
-  for i in 0..f.enums.list.len() {
-    let ok = false;
-    if (fits) {
-      ok = view.enum_unit[i];
-    } else {
-      ok = enum_unit(f.enums.list[i], f);
-    }
-    if (!ok) {
-      return "unsupported counted variant field";
-    }
+  if (!(if (fits) { view.facts.enum_unit } else { f.enums.list.all((e: semrecords.Enum): boolean => enum_unit(e, f)) })) {
+    return "unsupported counted variant field";
   }
   return "";
 }
@@ -742,7 +731,7 @@ function borrows_entry(f: ssasem.Func, defs: ssa.SInst[], a: ssasem.Analysis, ow
   }
   for bi in 0..f.graph.blocks.len() {
     let b = f.graph.blocks[bi];
-    if (b.term.kind_tag == ssa.TERM_RET && b.term.value >= 0 && borrowed[b.term.value]) {
+    if (b.term.kind_tag == ssa.RetTerm && b.term.value >= 0 && borrowed[b.term.value]) {
       return false;
     }
     for pos in 0..b.insts.len() {
@@ -778,7 +767,7 @@ function borrows_join(f: ssasem.Func, defs: ssa.SInst[], a: ssasem.Analysis, own
   }
   for bi in 0..f.graph.blocks.len() {
     let b = f.graph.blocks[bi];
-    if (b.term.kind_tag == ssa.TERM_RET && b.term.value >= 0 && borrowed[b.term.value]) {
+    if (b.term.kind_tag == ssa.RetTerm && b.term.value >= 0 && borrowed[b.term.value]) {
       return false;
     }
     for pos in 0..b.insts.len() {
@@ -1132,7 +1121,7 @@ function call_supplied(f: ssasem.Func, ins: ssa.SInst): boolean[] {
 
 // A function that lends its result returns it with no unit.
 function return_supplies(f: ssasem.Func, b: ssa.SBlock, lent: boolean): Supply[] {
-  if (!lent && b.term.kind_tag == ssa.TERM_RET && b.term.value >= 0 && ssasem.counted(f, f.values[b.term.value])) {
+  if (!lent && b.term.kind_tag == ssa.RetTerm && b.term.value >= 0 && ssasem.counted(f, f.values[b.term.value])) {
     return [Supply { value: b.term.value, slot: 0, mode: Undecided }];
   }
   return [];
@@ -1176,7 +1165,7 @@ function frame_views(f: ssasem.Func, defs: ssa.SInst[]): boolean[] {
         }
       }
     }
-    if (b.term.kind_tag == ssa.TERM_RET) {
+    if (b.term.kind_tag == ssa.RetTerm) {
       let ret = lent_view(f, defs, b.term.value);
       if (ret >= 0) {
         out = out.with(ret, false);
@@ -2593,7 +2582,7 @@ function consumed_values(f: ssasem.Func, owned: boolean[], sup: SupplyTable): bo
       }
       pos += 1;
     }
-    if (b.term.kind_tag == ssa.TERM_RET && b.term.value >= 0) {
+    if (b.term.kind_tag == ssa.RetTerm && b.term.value >= 0) {
       out = out.with(b.term.value, true);
     }
     bi += 1;
@@ -3508,10 +3497,10 @@ pub function plan_held(f: ssasem.Func, modes: passing.Mode[], semantic: ssasem.A
     let b = f.graph.blocks[bi];
     if (reachable[bi]) {
       let term_uses: i32[] = [];
-      if (b.term.kind_tag == ssa.TERM_RET) {
+      if (b.term.kind_tag == ssa.RetTerm) {
         term_uses = use_ids(b.term.value, analysis.dependencies);
       }
-      if (b.term.kind_tag == ssa.TERM_BRIF) {
+      if (b.term.kind_tag == ssa.BrIfTerm) {
         term_uses = use_ids(b.term.cond, analysis.dependencies);
       }
       let touched = ssalive.live_out_ids(analysis.flow, bi);
@@ -3574,7 +3563,7 @@ pub function plan_held(f: ssasem.Func, modes: passing.Mode[], semantic: ssasem.A
         live = live.with(v, false);
       }
       steps = steps.append(choose_ids(step(b.id, entry_point(), -1), [], entry_dead, owned, ids, []));
-      if (b.term.kind_tag == ssa.TERM_RET || b.term.kind_tag == ssa.TERM_UNREACHABLE) {
+      if (b.term.kind_tag == ssa.RetTerm || b.term.kind_tag == ssa.UnreachableTerm) {
         steps = steps.append(choose_ids(step(b.id, return_point(), -1), return_supplies(f, b, view.lent >= 0), term_uses, owned, ids, []));
       }
       for which in 0..ssa.successor_count(b.term) {
@@ -3734,7 +3723,7 @@ function sole_result(f: ssasem.Func, p: Plan, fresh: FreshRows, loans: LoanRows)
 function returns_arrays(f: ssasem.Func): boolean {
   let returns = 0;
   for b in f.graph.blocks {
-    if (b.term.kind_tag == ssa.TERM_RET) {
+    if (b.term.kind_tag == ssa.RetTerm) {
       if (b.term.value < 0 || !typeinfo.is_array(f.values[b.term.value])) {
         return false;
       }
@@ -3746,7 +3735,7 @@ function returns_arrays(f: ssasem.Func): boolean {
 
 function returns_sole(f: ssasem.Func, sole: boolean[]): boolean {
   for b in f.graph.blocks {
-    if (b.term.kind_tag == ssa.TERM_RET && !sole[b.term.value]) {
+    if (b.term.kind_tag == ssa.RetTerm && !sole[b.term.value]) {
       return false;
     }
   }
@@ -4177,7 +4166,7 @@ function keeps_box(f: ssasem.Func, phis: ssa.SInst[], v: i32, t: LoanRows): bool
         }
       }
     }
-    if (b.term.kind_tag == ssa.TERM_RET && b.term.value >= 0 && carried[b.term.value]) {
+    if (b.term.kind_tag == ssa.RetTerm && b.term.value >= 0 && carried[b.term.value]) {
       return true;
     }
   }
@@ -4261,7 +4250,7 @@ function lend_walk(f: ssasem.Func, modes: passing.Mode[], defs: ssa.SInst[], t: 
   let seen = __alloc_bool(f.graph.nvals);
   let work: i32[] = [];
   for b in f.graph.blocks {
-    if (b.term.kind_tag == ssa.TERM_RET && b.term.value >= 0 && !seen[b.term.value]) {
+    if (b.term.kind_tag == ssa.RetTerm && b.term.value >= 0 && !seen[b.term.value]) {
       seen = seen.with(b.term.value, true);
       work = work.append(b.term.value);
     }
@@ -4784,10 +4773,10 @@ function replay_point(b: ssa.SBlock, point: i32, target: i32): i32 {
   }
   if (point == edge_point()) {
     let edge = b.insts.len() + 2;
-    if (b.term.kind_tag == ssa.TERM_BR && target == b.term.target) {
+    if (b.term.kind_tag == ssa.BrTerm && target == b.term.target) {
       return edge;
     }
-    if (b.term.kind_tag == ssa.TERM_BRIF) {
+    if (b.term.kind_tag == ssa.BrIfTerm) {
       if (target == b.term.t) {
         return edge;
       }
@@ -5013,7 +5002,7 @@ function step_clears(s: Step, state: boolean[], owned: boolean[], ids: i32[]): i
 
 function verify_return(f: ssasem.Func, b: ssa.SBlock, p: Plan, idx: ReplayIndex, u: Counted, owned: boolean[], ids: i32[], deps: i32[][]): string {
   let state = u.on;
-  if (b.term.kind_tag == ssa.TERM_RET) {
+  if (b.term.kind_tag == ssa.RetTerm) {
     let why = read_error(state, b.term.value, owned, deps);
     if (why != "") {
       return why;
@@ -5078,14 +5067,14 @@ function verify_block(f: ssasem.Func, bi: i32, p: Plan, idx: ReplayIndex, owned:
   }
   let u = operations.units;
   let count = 1 + operations.count;
-  if (b.term.kind_tag == ssa.TERM_RET || b.term.kind_tag == ssa.TERM_UNREACHABLE) {
+  if (b.term.kind_tag == ssa.RetTerm || b.term.kind_tag == ssa.UnreachableTerm) {
     let why = verify_return(f, b, p, idx, u, owned, ids, analysis.dependencies);
     if (why != "") {
       return block_error(why);
     }
     count += 1;
   }
-  if (b.term.kind_tag == ssa.TERM_BRIF) {
+  if (b.term.kind_tag == ssa.BrIfTerm) {
     let why = read_error(u.on, b.term.cond, owned, analysis.dependencies);
     if (why != "") {
       return block_error(why);
@@ -5423,7 +5412,7 @@ function empty_sites(f: ssasem.Func, at: i32[]): i32[][] {
     out = out.append([]);
   }
   for b in f.graph.blocks {
-    if (b.term.kind_tag == ssa.TERM_BRIF && b.term.t != b.term.f) {
+    if (b.term.kind_tag == ssa.BrIfTerm && b.term.t != b.term.f) {
       for ins in b.insts {
         if (ins.kind_tag == ssasem.variant_is() && ins.result == b.term.cond && ins.args.len() == 1 && ins.args[0] >= 0 && ins.args[0] < out.len()) {
           let v = ins.args[0];
@@ -5442,7 +5431,7 @@ function empty_sites(f: ssasem.Func, at: i32[]): i32[][] {
 // Whether the edge from b to the block `to` leaves a test of the variant of d
 // that fixes d as a variant with no field.
 pub function static_on_edge(f: ssasem.Func, b: ssa.SBlock, to: i32, d: i32): boolean {
-  if (b.term.kind_tag != ssa.TERM_BRIF || b.term.t == b.term.f || d < 0 || d >= f.values.len()) {
+  if (b.term.kind_tag != ssa.BrIfTerm || b.term.t == b.term.f || d < 0 || d >= f.values.len()) {
     return false;
   }
   for ins in b.insts {
@@ -5844,7 +5833,7 @@ function claim_ahead(f: ssasem.Func, p: Plan, vr: VariantReads, from: i32, id: i
     }
     seen = seen.with(k, true);
     let b = f.graph.blocks[k];
-    if (b.term.kind_tag == ssa.TERM_UNREACHABLE || first_claim_of(f, p, b, slots) >= 0) {
+    if (b.term.kind_tag == ssa.UnreachableTerm || first_claim_of(f, p, b, slots) >= 0) {
       continue;
     }
     if (at == from || ssa.successor_count(b.term) == 0) {
@@ -7099,7 +7088,7 @@ function linked_supply(f: ssasem.Func, p: Plan, at: i32[], state: i32[], step: S
   }
   let b = f.graph.blocks[at[step.block]];
   if (step.point == return_point()) {
-    return b.term.kind_tag == ssa.TERM_RET && b.term.value == supply.value;
+    return b.term.kind_tag == ssa.RetTerm && b.term.value == supply.value;
   }
   if (step.point == edge_point()) {
     let dest = f.graph.blocks[at[step.target]];

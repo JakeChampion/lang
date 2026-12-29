@@ -204,7 +204,7 @@ function step(f: ssasem.Func, i: i32, usable: boolean[], index: util.NameIndex, 
         changed = changed || fed.changed;
       }
     }
-    if (handle(f.result) && b.term.kind_tag == ssa.TERM_RET) {
+    if (handle(f.result) && b.term.kind_tag == ssa.RetTerm) {
       result = meet(result, values[b.term.value]);
     }
   }

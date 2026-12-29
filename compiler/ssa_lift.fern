@@ -1102,7 +1102,7 @@ function lift_impl(kt: KindTable, name: string, nparams: i32, nslots: i32, ops: 
     let k = kt.names[tag];
     let cls = kt.classes[tag];
 
-    if (cur_term.kind_tag != ssa.TERM_NONE && tag != t_else && tag != t_end) {
+    if (cur_term.kind_tag != ssa.NoTerm && tag != t_else && tag != t_end) {
       i += 1;
       continue;
     }
@@ -1291,7 +1291,7 @@ function lift_impl(kt: KindTable, name: string, nparams: i32, nslots: i32, ops: 
       } else {
         let merge_id2 = sc_target[top];
         let reaches = 0;
-        if (cur_term.kind_tag == ssa.TERM_NONE && !cur_dead) {
+        if (cur_term.kind_tag == ssa.NoTerm && !cur_dead) {
           reaches = 1;
         }
         if (reaches == 1) {
@@ -1455,7 +1455,7 @@ function lift_impl(kt: KindTable, name: string, nparams: i32, nslots: i32, ops: 
         if (sc_seen_else[t2] == 0) {
           let else_id_a = sc_else[t2];
           let t_reaches = 0;
-          if (cur_term.kind_tag == ssa.TERM_NONE && !cur_dead) {
+          if (cur_term.kind_tag == ssa.NoTerm && !cur_dead) {
             t_reaches = 1;
           }
           let then_blk = cur_id;
@@ -1507,7 +1507,7 @@ function lift_impl(kt: KindTable, name: string, nparams: i32, nslots: i32, ops: 
           }
         } else {
           let e_reaches = 0;
-          if (cur_term.kind_tag == ssa.TERM_NONE && !cur_dead) {
+          if (cur_term.kind_tag == ssa.NoTerm && !cur_dead) {
             e_reaches = 1;
           }
           let else_blk = cur_id;
@@ -1717,7 +1717,7 @@ function lift_impl(kt: KindTable, name: string, nparams: i32, nslots: i32, ops: 
       } else {
         let eid = sc_target[t2];
         let bidx = scope_edges(edge_link, sc_edge_last[t2]);
-        let falls_through = !cur_dead && cur_term.kind_tag == ssa.TERM_NONE;
+        let falls_through = !cur_dead && cur_term.kind_tag == ssa.NoTerm;
         let fcur = cur_id;
         if (!cur_dead) {
           if (falls_through) {
@@ -1871,15 +1871,15 @@ function lift_impl(kt: KindTable, name: string, nparams: i32, nslots: i32, ops: 
   }
 
   if (ok) {
-    if (cur_term.kind_tag == ssa.TERM_NONE && stack.len() >= 1) {
+    if (cur_term.kind_tag == ssa.NoTerm && stack.len() >= 1) {
       cur_term = STerm_ret(stack[stack.len() - 1]);
-    } else if (cur_term.kind_tag == ssa.TERM_NONE && !cur_dead) {
+    } else if (cur_term.kind_tag == ssa.NoTerm && !cur_dead) {
       let dz = nvals;
       nvals += 1;
       cur_insts = cur_insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CONST_INT, result: dz, args: [], imm: 0, str: "", counted: false });
       cur_term = STerm_ret(dz);
     }
-    if (cur_term.kind_tag != ssa.TERM_NONE || cur_insts.len() > 0 || cur_id == 0) {
+    if (cur_term.kind_tag != ssa.NoTerm || cur_insts.len() > 0 || cur_id == 0) {
       blocks = blocks.append(ssa.SBlock { id: cur_id, insts: cur_insts, term: cur_term, preds: cur_preds });
     }
   }
@@ -1980,14 +1980,14 @@ function lift_task_mode(nvals: i32, stack: i32[], cur_insts: ssa.SInst[], ok: bo
 struct LoopFall { falls: boolean, tail: i32, cont: i32, next_blk: i32 }
 
 function loop_fall(dead: boolean, term: ssa.STerm, id: i32, next_blk: i32): LoopFall {
-  if (dead || term.kind_tag != ssa.TERM_NONE) {
+  if (dead || term.kind_tag != ssa.NoTerm) {
     return LoopFall { falls: false, tail: id, cont: -1, next_blk: next_blk };
   }
   return LoopFall { falls: true, tail: id, cont: next_blk, next_blk: next_blk + 1 };
 }
 
 function loop_tail_appended(blocks: ssa.SBlock[], dead: boolean, id: i32, insts: ssa.SInst[], term: ssa.STerm, preds: i32[]): ssa.SBlock[] {
-  if (dead || term.kind_tag == ssa.TERM_NONE) {
+  if (dead || term.kind_tag == ssa.NoTerm) {
     return blocks;
   }
   return blocks.append(ssa.SBlock { id: id, insts: insts, term: term, preds: preds });
@@ -2055,19 +2055,19 @@ function call_mark(op: ir.Op): i32 {
 }
 
 function STerm_ret(value: i32): ssa.STerm {
-  return ssa.STerm { kind_tag: ssa.TERM_RET, cond: 0, target: 0, t: 0, f: 0, value: value, targets: [] };
+  return ssa.STerm { kind_tag: ssa.RetTerm, cond: 0, target: 0, t: 0, f: 0, value: value, targets: [] };
 }
 
 function STerm_br(target: i32): ssa.STerm {
-  return ssa.STerm { kind_tag: ssa.TERM_BR, cond: 0, target: target, t: 0, f: 0, value: 0, targets: [] };
+  return ssa.STerm { kind_tag: ssa.BrTerm, cond: 0, target: target, t: 0, f: 0, value: 0, targets: [] };
 }
 
 function STerm_brif(cond: i32, t: i32, f: i32): ssa.STerm {
-  return ssa.STerm { kind_tag: ssa.TERM_BRIF, cond: cond, target: 0, t: t, f: f, value: 0, targets: [] };
+  return ssa.STerm { kind_tag: ssa.BrIfTerm, cond: cond, target: 0, t: t, f: f, value: 0, targets: [] };
 }
 
 function STerm_none(): ssa.STerm {
-  return ssa.STerm { kind_tag: ssa.TERM_NONE, cond: 0, target: 0, t: 0, f: 0, value: 0, targets: [] };
+  return ssa.STerm { kind_tag: ssa.NoTerm, cond: 0, target: 0, t: 0, f: 0, value: 0, targets: [] };
 }
 
 function located_values(own values: i64[], begin: i32, end: i32, pos: i64): i64[] {

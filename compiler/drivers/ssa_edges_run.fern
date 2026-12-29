@@ -2,19 +2,19 @@ import "../ssa";
 import "../util";
 
 function jump(to: i32): ssa.STerm {
-  return ssa.STerm { kind_tag: ssa.TERM_BR, cond: 0, target: to, t: 0, f: 0, value: 0, targets: [] };
+  return ssa.STerm { kind_tag: ssa.BrTerm, cond: 0, target: to, t: 0, f: 0, value: 0, targets: [] };
 }
 
 function branch(t: i32, f: i32): ssa.STerm {
-  return ssa.STerm { kind_tag: ssa.TERM_BRIF, cond: 0, target: 0, t: t, f: f, value: 0, targets: [] };
+  return ssa.STerm { kind_tag: ssa.BrIfTerm, cond: 0, target: 0, t: t, f: f, value: 0, targets: [] };
 }
 
 function switch_of(targets: i32[], f: i32): ssa.STerm {
-  return ssa.STerm { kind_tag: ssa.TERM_SWITCH, cond: 0, target: 0, t: 0, f: f, value: 0, targets: targets };
+  return ssa.STerm { kind_tag: ssa.SwitchTerm, cond: 0, target: 0, t: 0, f: f, value: 0, targets: targets };
 }
 
 function back(): ssa.STerm {
-  return ssa.STerm { kind_tag: ssa.TERM_RET, cond: 0, target: 0, t: 0, f: 0, value: 0, targets: [] };
+  return ssa.STerm { kind_tag: ssa.RetTerm, cond: 0, target: 0, t: 0, f: 0, value: 0, targets: [] };
 }
 
 function same(a: i32[], b: i32[]): boolean {

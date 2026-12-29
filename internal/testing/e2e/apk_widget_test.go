@@ -219,8 +219,9 @@ func TestApkCar(t *testing.T) {
 }
 
 // fern -apk gives an app with a wallpaper class and a tile class two
-// exported services that Android binds. Each has its permission and its
-// intent filter. The wallpaper also has the meta-data that names its XML
+// exported services that Android binds, and a job class a service that is
+// not exported. Each has its permission and its
+// intent filter, and the job has no intent filter. The wallpaper also has the meta-data that names its XML
 // resource, and the tile has none.
 func TestApkBoundServices(t *testing.T) {
 	dir := t.TempDir()
@@ -244,14 +245,16 @@ func TestApkBoundServices(t *testing.T) {
 	}
 	man := readZipEntry(t, zr, "AndroidManifest.xml")
 	// The manifest, the application, the uses-sdk, the activity with its
-	// meta-data, intent filter, action and category, and then two services
-	// with an intent filter and an action each, and one meta-data.
-	if n := xmlElements(t, "AndroidManifest.xml", man); n != 15 {
-		t.Errorf("the manifest has %d elements, want 15", n)
+	// meta-data, intent filter, action and category, then two services
+	// with an intent filter and an action each, one meta-data, and the
+	// service of the job.
+	if n := xmlElements(t, "AndroidManifest.xml", man); n != 16 {
+		t.Errorf("the manifest has %d elements, want 16", n)
 	}
 	for _, s := range []string{
 		"dev.fern.boundtest.Paper", "android.permission.BIND_WALLPAPER", "android.service.wallpaper.WallpaperService", "android.service.wallpaper",
 		"dev.fern.boundtest.Tile", "android.permission.BIND_QUICK_SETTINGS_TILE", "android.service.quicksettings.action.QS_TILE",
+		"dev.fern.boundtest.Day", "android.permission.BIND_JOB_SERVICE",
 	} {
 		if !bytes.Contains(man, utf16le(s)) {
 			t.Errorf("the manifest has no string %q", s)

@@ -92,30 +92,6 @@ function main(): i32 {
   out += "frame_area=" + util.i32_to_string(ssa.kind_id("frame_area")) + "/" + ssa.kind_name(ssa.FRAME_AREA) + "\n";
   out += "lit_eq=" + util.i32_to_string(ssa.kind_id("lit_eq")) + "/" + ssa.kind_name(ssa.LIT_EQ) + "\n";
 
-  let tn = ssa.term_count();
-  let tfailures = 0;
-  let tok = 0;
-  for tid in 1..=tn {
-    let tname = ssa.term_name(tid);
-    let tback = ssa.term_id(tname);
-    if (tname == "" || tback != tid) {
-      tfailures += 1;
-    } else {
-      tok += 1;
-    }
-  }
-  out = out + "term_count=" + util.i32_to_string(tn) + "\n";
-  out = out + "term_bijection_ok=" + util.i32_to_string(tok) + "\n";
-  out = out + "term_bijection_failures=" + util.i32_to_string(tfailures) + "\n";
-  out = out + "term_none_id=" + util.i32_to_string(ssa.term_id("")) + "\n";
-  let tnone = ssa.term_name(0);
-  out = out + "term_none_name_len=" + util.i32_to_string(tnone.len()) + "\n";
-  out = out + "ret=" + util.i32_to_string(ssa.term_id("ret")) + "\n";
-  out = out + "brif=" + util.i32_to_string(ssa.term_id("brif")) + "\n";
-  out = out + "unreachable=" + util.i32_to_string(ssa.term_id("unreachable")) + "\n";
-
-  out += "switch=" + util.i32_to_string(ssa.term_id("switch")) + "/" + ssa.term_name(ssa.TERM_SWITCH) + "\n";
-
   let semantic_count = ssa.semantic_kind_count();
   for sid in 1..semantic_count + 1 {
     out = out + "semantic" + util.i32_to_string(sid) + "=" + ssa.kind_name(-sid) + "\n";
@@ -136,5 +112,5 @@ function main(): i32 {
     print("lifted binary op holds a name");
     return 1;
   }
-  return failures + tfailures;
+  return failures;
 }

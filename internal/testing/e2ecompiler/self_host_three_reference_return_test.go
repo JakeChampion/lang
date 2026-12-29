@@ -112,7 +112,7 @@ const threeReferenceMetadata = `import "./passing"; import "./physicalbody"; imp
 import "./rccertify"; import "./rcsigs"; import "./ssa"; import "./ir"; import "./util"; import "std/string";
 function inst(kind: i32,result: i32,args: i32[],imm: i32,str: string): ssa.SInst {return ssa.lifted_inst(kind, result, args, imm, str);}
 function call(result: i32,name: string,args: i32[]): ssa.SInst {return inst(11,result,args,0,name);}
-function ret(v: i32): ssa.STerm {return ssa.STerm {kind_tag:1,cond:0,target:0,t:0,f:0,value:v, targets: [] };}
+function ret(v: i32): ssa.STerm {return ssa.STerm {kind_tag:ssa.RetTerm,cond:0,target:0,t:0,f:0,value:v, targets: [] };}
 function array_type(): typeinfo.Type {return typeinfo.TypeArray(typeinfo.TypeArray {elem:typeinfo.TypeString(typeinfo.TypeString {tag:0}),view:false});}
 function triple_type(): typeinfo.Type {return typeinfo.TypeTuple(typeinfo.TypeTuple {elements:[array_type(),array_type(),array_type()]});}
 function main(): i32 {
@@ -124,7 +124,7 @@ function main(): i32 {
  if (name=="call-return-secondary") {returned=1;}
  if (name=="call-return-third") {returned=2;}
  if (returned>=0) {result=array_type();}
- let m=physicalbody.Metadata {contracts:[ssasem.Contract {name:"triple",params:[],modes:[],result:triple_type()},ssasem.Contract {name:"case",params:params,modes:modes,result:result}],records:semrecords.no_records(),enums:[],finalizers:[],lent:[]};
+ let m=physicalbody.Metadata {contracts:[ssasem.Contract {name:"triple",params:[],modes:[],result:triple_type()},ssasem.Contract {name:"case",params:params,modes:modes,result:result}],records:semrecords.no_records(),enums:semrecords.no_enums(),finalizers:[],lent:[]};
  let abis=physicalbody.abis(physicalbody.Collection {producers:[m],rows:[]});let abi=abis.lookup("triple");
  if (!abi.known || !abi.pair_first || abi.pair_second!= -1 || abi.split_second!= -1 || abi.split_third!= -1 || !abi.result_unit) {print("invalid triple metadata");return 91;}
  if (name=="triple-metadata") {print("findings=0 unproved=0 failed=");return 0;}

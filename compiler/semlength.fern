@@ -48,7 +48,7 @@ function growing_entry(f: ssasem.Func, d: ssa.DefSites, hi: i32): Option[i32] {
     }
     if let Some(entry) = grows_by_one(f, d, hi, ins.result) {
       let at = at_block(f.graph, head.preds[entry]);
-      if (at >= 0 && f.graph.blocks[at].term.kind_tag == ssa.TERM_BR) {
+      if (at >= 0 && f.graph.blocks[at].term.kind_tag == ssa.BrTerm) {
         return Some(at);
       }
     }

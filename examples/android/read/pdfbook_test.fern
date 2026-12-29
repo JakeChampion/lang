@@ -76,6 +76,44 @@ function test_open(): Result[test.TestOutcome, string] {
   ]));
 }
 
+function line_text(l: pdfbook.Line): string {
+  return f"{l.passage}:{l.x},{l.y} {l.width}x{l.height}";
+}
+
+function lines_text(lines: pdfbook.Line[]): string {
+  return lines.map((l: pdfbook.Line): string => line_text(l)).join(" | ");
+}
+
+// The text of the first page is one passage of two lines in Helvetica of
+// 12 units, from 20 units. The first line is 76.704 units long, and its
+// baseline is at 100 units. The second line is 82.704 units long, and
+// its baseline is at 86 units. A line is from 0.2 of its size below the
+// baseline to 0.8 above it. The picture has 2 pixels for each unit, and
+// it is from the row 50 of the column.
+function test_lines(): Result[test.TestOutcome, string] {
+  let r = opened(100)?;
+  // At 200 percent the lines are from the row 761 of the picture, below
+  // the column of 700 rows.
+  let big = opened(200)?;
+  let top = lines_text(big.lines_of(0)) + "|" + lines_text(big.frames());
+  // The column has the pixels from (150, 500) of the picture, so the
+  // lines start left of the column.
+  let part = zoomed()?;
+  let third = opened(100)?.at(2);
+  return Ok(all_of([
+    test.assert_eq(lines_text(r.lines_of(0)), "0:40,430 154x25 | 0:40,458 166x25"),
+    test.assert_eq(lines_text(r.frames()), "0:40,430 166x53"),
+    test.assert_eq(lines_text(r.lines_of(1)) + "|" + lines_text(r.lines_of(-1)), "|"),
+    test.assert_eq(top, "|0:0,0 400x700"),
+    test.assert_eq(lines_text(part.lines_of(0)), "0:0,261 237x49 | 0:0,317 261x49"),
+    test.assert_eq(lines_text(part.frames()), "0:0,261 261x105"),
+    // A page with no text has no passage.
+    test.assert_eq(third.passages.len().to_string() + lines_text(third.frames()), "0"),
+    // The lines of a new room come with the new picture.
+    test.assert_eq(lines_text(opened(100)?.resized(pdfbook.Room { width: W / 2, height: H, zoom: 100 }).frames()), "0:20,390 83x27"),
+  ]));
+}
+
 function font_dir(): string {
   if let Ok(_) = read_file_bytes("examples/android/paper/testfonts/Roboto-Regular.ttf") {
     return "examples/android/paper/testfonts";
@@ -331,6 +369,7 @@ function main(): i32 {
   r = r.it("the size of a page in the column", () => settled(test_fit()));
   r = r.it("a page with a unit of two points", () => settled(test_unit()));
   r = r.it("the links of a page", () => settled(test_links()));
+  r = r.it("the lines of the passages of a page", () => settled(test_lines()));
   r = r.it("the outline", () => settled(test_outline()));
   r = r.it("the next page for a voice", () => settled(test_voice()));
   r = r.it("a page with much work", () => settled(test_slow()));

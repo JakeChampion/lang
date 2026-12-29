@@ -14,20 +14,17 @@ func TestSelfHostSsaTerminators(t *testing.T) {
 	const src = `import "./ast";
 import "./ssa";
 function main(): i32 {
-  let want = ["", "ret", "br", "brif", "unreachable"];
-  for k in 0..want.len() {
-    if (ssa.term_name(k) != want[k]) {
-      print(ssa.term_name(k));
-      return k + 1;
-    }
+  let names = "";
+  for k in [ssa.NoTerm, ssa.RetTerm, ssa.BrTerm, ssa.BrIfTerm, ssa.UnreachableTerm, ssa.SwitchTerm] {
+    names = names + ssa.term_name(k) + " ";
   }
-  if (ssa.term_name(9) != "terminator 9") {
-    print(ssa.term_name(9));
-    return 10;
+  if (names != "none ret br brif unreachable switch ") {
+    print(names);
+    return 1;
   }
   let one = ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: 1, result: 0, args: [], imm: 0, str: "1", counted: false };
-  let enter = ssa.SBlock { id: 0, preds: [], insts: [one], term: ssa.STerm { kind_tag: 2, cond: 0, target: 1, t: 0, f: 0, value: 0, targets: [] } };
-  let leave = ssa.SBlock { id: 1, preds: [0], insts: [], term: ssa.STerm { kind_tag: 4, cond: 0, target: 0, t: 0, f: 0, value: 0, targets: [] } };
+  let enter = ssa.SBlock { id: 0, preds: [], insts: [one], term: ssa.STerm { kind_tag: ssa.BrTerm, cond: 0, target: 1, t: 0, f: 0, value: 0, targets: [] } };
+  let leave = ssa.SBlock { id: 1, preds: [0], insts: [], term: ssa.STerm { kind_tag: ssa.UnreachableTerm, cond: 0, target: 0, t: 0, f: 0, value: 0, targets: [] } };
   let f = ssa.SFunc { name: "jump", nparams: 0, nvals: 1, entry: 0, takes_env: false, blocks: [enter, leave] };
   let uses = ssa.use_counts(f);
   if (uses[0] != 0) {

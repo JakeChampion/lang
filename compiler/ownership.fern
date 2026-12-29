@@ -578,7 +578,7 @@ function lends_from(f: ssasem.Func, lent: boolean[]): boolean {
     i += 1;
   }
   for b in f.graph.blocks {
-    if (b.term.kind_tag == ssa.TERM_RET && b.term.value >= 0 && ssasem.is_view(f.values[b.term.value])) {
+    if (b.term.kind_tag == ssa.RetTerm && b.term.value >= 0 && ssasem.is_view(f.values[b.term.value])) {
       return true;
     }
   }
@@ -602,7 +602,7 @@ function carried_values(f: ssasem.Func, name: string, a: ssasem.Analysis, defs: 
         out = out.with(ins.args[0], true);
       }
     }
-    if (b.term.kind_tag == ssa.TERM_RET && b.term.value >= 0) {
+    if (b.term.kind_tag == ssa.RetTerm && b.term.value >= 0) {
       out = mark(out, f, b.term.value, false);
     }
   }

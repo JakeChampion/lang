@@ -183,7 +183,7 @@ function element_splits(f: ssasem.Func, defs: ssa.SInst[], record: typeinfo.Type
     }
   }
   for b in f.graph.blocks {
-    if (b.term.kind_tag == ssa.TERM_RET && !element_built(f, defs, b.term.value, at, 0)) {
+    if (b.term.kind_tag == ssa.RetTerm && !element_built(f, defs, b.term.value, at, 0)) {
       return false;
     }
   }
@@ -447,7 +447,7 @@ pub function callee(f0: ssasem.Func): ssasem.Func {
   let bi = 0;
   while (bi < f.graph.blocks.len()) {
     let b = f.graph.blocks[bi];
-    if (b.term.kind_tag == ssa.TERM_RET && b.term.value >= 0) {
+    if (b.term.kind_tag == ssa.RetTerm && b.term.value >= 0) {
       let out = lower_return(f, b, parts);
       let block = ssa.SBlock { ...b, insts: out.insts, term: ssa.STerm { ...b.term, value: out.result } };
       f = ssasem.Func { ...out.f, graph: ssa.SFunc { ...out.f.graph, blocks: out.f.graph.blocks.with(bi, block) } };
@@ -718,7 +718,7 @@ pub function area_callee(f0: ssasem.Func): ssasem.Func {
   let f = with_area_param(f0);
   for bi in 0..f.graph.blocks.len() {
     let b = f.graph.blocks[bi];
-    if (b.term.kind_tag == ssa.TERM_RET && b.term.value >= 0) {
+    if (b.term.kind_tag == ssa.RetTerm && b.term.value >= 0) {
       let out = Lanes { f: f, insts: b.insts, value: -1 };
       if (flat.types.len() > 0) {
         for i in 0..flat.types.len() {
@@ -1076,7 +1076,7 @@ pub function phi_sources(defs: ssa.SInst[], v: i32): i32[] {
 pub function returned_values(f: ssasem.Func): i32[] {
   let out: i32[] = [];
   for b in f.graph.blocks {
-    if (b.term.kind_tag == ssa.TERM_RET && b.term.value >= 0) {
+    if (b.term.kind_tag == ssa.RetTerm && b.term.value >= 0) {
       out = out.append(b.term.value);
     }
   }
@@ -1831,7 +1831,7 @@ pub function split_param(f: ssasem.Func, p: i32, types: typeinfo.Type[]): ssasem
       insts = after_params(insts, ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssasem.record_new(), result: rebuilt, args: consecutive(p, types.len()), imm: 0, str: "", counted: false });
     }
     let term = moved_term(b.term, map);
-    if (b.term.kind_tag == ssa.TERM_RET && b.term.value == p) {
+    if (b.term.kind_tag == ssa.RetTerm && b.term.value == p) {
       term = ssa.STerm { ...term, value: rebuilt };
     }
     blocks = blocks.append(ssa.SBlock { ...b, insts: insts, term: term });
@@ -1875,7 +1875,7 @@ function joins_value(g: ssa.SFunc, v: i32): boolean {
         return true;
       }
     }
-    if (b.term.kind_tag == ssa.TERM_RET && b.term.value == v) {
+    if (b.term.kind_tag == ssa.RetTerm && b.term.value == v) {
       return true;
     }
   }
@@ -1992,10 +1992,10 @@ function moved_inst(ins: ssa.SInst, map: i32[], p: i32, extra: i32): ssa.SInst {
 }
 
 function moved_term(t: ssa.STerm, map: i32[]): ssa.STerm {
-  if (t.kind_tag == ssa.TERM_RET && t.value >= 0) {
+  if (t.kind_tag == ssa.RetTerm && t.value >= 0) {
     return ssa.STerm { ...t, value: moved(map, t.value) };
   }
-  if (t.kind_tag == ssa.TERM_BRIF) {
+  if (t.kind_tag == ssa.BrIfTerm) {
     return ssa.STerm { ...t, cond: moved(map, t.cond) };
   }
   return t;

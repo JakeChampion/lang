@@ -62,7 +62,7 @@ function factor(f: ssasem.Func): Factor {
     return no;
   }
   let b = f.graph.blocks[0];
-  if (b.term.kind_tag != ssa.TERM_RET) {
+  if (b.term.kind_tag != ssa.RetTerm) {
     return no;
   }
   let result = uncopy(f, b.term.value, []);
@@ -116,7 +116,7 @@ function binary_element(f: ssasem.Func, add: boolean): Factor {
     return no;
   }
   let b = f.graph.blocks[0];
-  if (b.term.kind_tag != ssa.TERM_RET) {
+  if (b.term.kind_tag != ssa.RetTerm) {
     return no;
   }
   let result = uncopy(f, b.term.value, []);
