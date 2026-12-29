@@ -6974,7 +6974,7 @@ function untyped_int_tree(e: ast.Expr, s: Scope): boolean {
     return (u.op == "-" || u.op == "+") && untyped_int_tree(u.operand, s);
   }
   if let ast.ExprBinary(b) = e {
-    return ast.int_literal_code(b.code) && untyped_int_tree(b.right, s) && untyped_int_tree(b.left, s);
+    return ast.gives_integer(b.operator) && untyped_int_tree(b.right, s) && untyped_int_tree(b.left, s);
   }
   if let ast.ExprCall(c) = e {
     return number_call_value(c, s);
@@ -15564,7 +15564,7 @@ function unsettled_tree(e: ast.Expr, lits: util.NameIndex): boolean {
       return (u.op == "-" || u.op == "+") && unsettled_tree(u.operand, lits);
     },
     ast.ExprBinary(b) => {
-      return ast.int_literal_code(b.code) && unsettled_tree(b.right, lits) && unsettled_tree(b.left, lits);
+      return ast.gives_integer(b.operator) && unsettled_tree(b.right, lits) && unsettled_tree(b.left, lits);
     },
     ast.ExprCall(c) => {
       return unsettled_value_block(c, [], 0, lits);
@@ -18883,7 +18883,7 @@ pub function numeric_literal_kind(e: ast.Expr): i32 {
     return 0;
   }
   if let ast.ExprBinary(b) = e {
-    if (!ast.int_literal_code(b.code)) {
+    if (!ast.gives_integer(b.operator)) {
       return 0;
     }
     return arms_literal_kind([b.right, b.left]);
@@ -19107,7 +19107,7 @@ function join_literal_kind(e: ast.Expr, gives: boolean, s: Scope): i32 {
 // for arithmetic on such a call and number literals.
 function open_literal_call(e: ast.Expr, s: Scope): boolean {
   if let ast.ExprBinary(b) = e {
-    if (!ast.int_literal_code(b.code)) {
+    if (!ast.gives_integer(b.operator)) {
       return false;
     }
     let l = open_literal_call(b.left, s);
@@ -19157,7 +19157,7 @@ function float_read_int_tree(e: ast.Expr): boolean {
     return (u.op == "-" || u.op == "+") && float_read_int_tree(u.operand);
   }
   if let ast.ExprBinary(b) = e {
-    return ast.int_literal_code(b.code) && float_read_int_tree(b.left) && float_read_int_tree(b.right);
+    return ast.gives_integer(b.operator) && float_read_int_tree(b.left) && float_read_int_tree(b.right);
   }
   return false;
 }

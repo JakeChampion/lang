@@ -15267,7 +15267,7 @@ pub function irt_guess(e: ast.Expr, params: ast.ParamDecl[], funcs: ast.FuncDecl
           return "string";
         }
       }
-      if (ast.is_checked_code(b.code)) {
+      if (ast.is_checked(b.operator)) {
         let right = irt_guess(b.right, params, funcs, structs, enums);
         let payload = irt_checked_integer(b, left, right);
         if (payload == "") {

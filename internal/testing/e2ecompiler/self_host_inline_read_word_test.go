@@ -328,7 +328,7 @@ function main(): i32 {
   if (row_load == 2) { owner = typeinfo.TypeString(typeinfo.TypeString { tag: 0 }); raw_name = "__raw_data"; }
   if (row_load == 5) { owner = typeinfo.TypeArray(typeinfo.TypeArray { elem: word_type(), view: false }); }
   let mode: passing.Mode = passing.Borrow;
-  let load_ops: ssa.SInst[] = [op(ssasem.param(), 0, [], 0, ""), op(ssasem.call(), 1, [0], 0, raw_name), op(1, 2, [], 0, ""), ssa.semantic_binary(3, [1, 2], 0, ast.OP_ADD), op(ssasem.call(), 4, [3], 0, "__load_i32")];
+  let load_ops: ssa.SInst[] = [op(ssasem.param(), 0, [], 0, ""), op(ssasem.call(), 1, [0], 0, raw_name), op(1, 2, [], 0, ""), ssa.semantic_binary(3, [1, 2], 0, ast.AddOp), op(ssasem.call(), 4, [3], 0, "__load_i32")];
   let load_types: typeinfo.Type[] = [owner, word_type(), int_type(), word_type(), int_type()];
   let load_ret: i32 = 4;
   if (row_load == 1) {
@@ -527,7 +527,7 @@ func TestSelfHostInlineOpaqueReturnSummary(t *testing.T) {
 
 const inlineWordFlowProbe = `
 function word_flow_probe_op(k: i32, r: i32, args: i32[], name: string): ssa.SInst {
-  return ssa.SInst { op: 0, ir_kind: 0, kind_tag: k, result: r, args: args, imm: 0, str: name, counted: false };
+  return ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: k, result: r, args: args, imm: 0, str: name, counted: false };
 }
 function word_flow_probe_jump(to: i32): ssa.STerm {
   return ssa.STerm { kind_tag: 2, cond: -1, target: to, t: -1, f: -1, value: -1, targets: [] };

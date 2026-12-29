@@ -1,3 +1,4 @@
+import "./ast";
 import "./ir";
 import "./util";
 import "./ssa";
@@ -457,7 +458,7 @@ function cloned(c: Facts, lp: Loop, v: i32, cl: Clone): Clone {
 }
 
 function const_int(result: i32, n: i64): ssa.SInst {
-  return ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssa.CONST_INT, result: result, args: [], imm: n as i32, str: "", counted: false };
+  return ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CONST_INT, result: result, args: [], imm: n as i32, str: "", counted: false };
 }
 
 // `cl` with `ins` as its next instruction and its value.
@@ -488,7 +489,7 @@ function with_pointer(f: ssa.SFunc, c: Facts, s: Site): ssa.SFunc {
   let p = cl.next;
   let moved = cl.next + 1;
   let args = if (lp.slot == 0) { [cl.value, moved] } else { [moved, cl.value] };
-  let phi = ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssa.PHI, result: p, args: args, imm: 0, str: "", counted: false };
+  let phi = ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.PHI, result: p, args: args, imm: 0, str: "", counted: false };
   let blocks = f.blocks;
   blocks = blocks.with(s.block, stepped_block(blocks[s.block], s, p, bias));
   blocks = blocks.with(lp.head, ssa.SBlock { ...blocks[lp.head], insts: [phi].concat(blocks[lp.head].insts) });

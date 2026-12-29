@@ -1,3 +1,4 @@
+import "./ast";
 import "./ssa";
 import "./ssasem";
 import "./typeinfo";
@@ -59,7 +60,7 @@ function graph_text(f: ssasem.Func, claimed: boolean[], facts: string): string {
       let mark = if (element_access(ins) && claimed[ins.result]) { "!" } else { "." };
       let named = ins.kind_tag == ssa.CONST_INT || ins.kind_tag == ssa.CONST_I64 || ins.kind_tag == ssasem.call() || element_access(ins);
       let text = if (named && ins.str != "") { ins.str } else { "-" };
-      out = out.append(mark + " " + n(ins.kind_tag) + " " + n(ins.result) + " " + ty + " " + n(ins.op) + " " + n(ins.imm) + " " + list(ins.args) + " " + text + "\n");
+      out = out.append(mark + " " + n(ins.kind_tag) + " " + n(ins.result) + " " + ty + " " + (if (ins.op == ast.NoOp) { "none" } else { ast.binary_text(ins.op) }) + " " + n(ins.imm) + " " + list(ins.args) + " " + text + "\n");
     }
     let t = blk.term;
     out = out.append("term " + n(t.kind_tag) + " " + n(t.cond) + " " + n(t.target) + " " + n(t.t) + " " + n(t.f) + " " + n(t.value) + " " + list(t.targets) + "\n");

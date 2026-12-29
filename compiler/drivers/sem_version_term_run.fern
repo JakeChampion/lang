@@ -13,10 +13,10 @@ function require(ok: boolean, code: i32): void {
 }
 
 function inst(kind: i32, result: i32, args: i32[], imm: i32): ssa.SInst {
-  return ssa.SInst { op: 0, ir_kind: 0, kind_tag: kind, result: result, args: args, imm: imm, str: "", counted: false };
+  return ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: kind, result: result, args: args, imm: imm, str: "", counted: false };
 }
 
-function binary(op: i32, result: i32, args: i32[]): ssa.SInst {
+function binary(op: ast.Operator, result: i32, args: i32[]): ssa.SInst {
   return ssa.SInst { op: op, ir_kind: 0, kind_tag: ssa.BINARY, result: result, args: args, imm: 0, str: "", counted: false };
 }
 
@@ -28,8 +28,8 @@ function looped(): ssasem.Func {
   let array: typeinfo.Type = typeinfo.TypeArray(typeinfo.TypeArray { elem: size, view: false });
   let blocks: ssa.SBlock[] = [
     ssa.SBlock { id: 0, preds: [], insts: [inst(ssa.PARAM, 0, [], 0), inst(ssa.PARAM, 1, [], 1), inst(ssa.CONST_INT, 2, [], 0)], term: ssa.t_br(1) },
-    ssa.SBlock { id: 1, preds: [0, 2], insts: [inst(ssa.PHI, 3, [2, 6], 0), binary(ast.OP_LT, 4, [3, 1])], term: ssa.t_brif(4, 2, 3) },
-    ssa.SBlock { id: 2, preds: [1], insts: [inst(ssasem.array_get(), 5, [0, 3], 0), inst(ssa.CONST_INT, 7, [], 1), binary(ast.OP_ADD, 6, [3, 7])], term: ssa.t_br(1) },
+    ssa.SBlock { id: 1, preds: [0, 2], insts: [inst(ssa.PHI, 3, [2, 6], 0), binary(ast.LtOp, 4, [3, 1])], term: ssa.t_brif(4, 2, 3) },
+    ssa.SBlock { id: 2, preds: [1], insts: [inst(ssasem.array_get(), 5, [0, 3], 0), inst(ssa.CONST_INT, 7, [], 1), binary(ast.AddOp, 6, [3, 7])], term: ssa.t_br(1) },
     ssa.SBlock { id: 3, preds: [1], insts: [inst(ssa.CONST_BOOL, 8, [], 1)], term: ssa.STerm { ...ssa.t_brif(8, 4, 5), value: 6 } },
     ssa.SBlock { id: 4, preds: [3], insts: [], term: ssa.t_ret(3) },
     ssa.SBlock { id: 5, preds: [3], insts: [], term: ssa.t_ret(1) },

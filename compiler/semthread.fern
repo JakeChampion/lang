@@ -1,3 +1,4 @@
+import "core/cmp";
 import "./ast";
 import "./ssa";
 import "./ssacondition" as condition;
@@ -240,14 +241,14 @@ function verdict(f: ssasem.Func, s: Seen, h: i32, path: Facts, q: Test): i32 {
 // What a test of a constant gives: an i32 constant has its comparison, and a
 // float constant is not NaN. -1 when the value of the test is not a constant.
 function constant_says(f: ssasem.Func, defs: ssa.SInst[], q: Test): i32 {
-  if (q.op == 0 || q.path != "" || q.root < 0 || q.root >= defs.len()) {
+  if (q.asks == AsksVariant || q.path != "" || q.root < 0 || q.root >= defs.len()) {
     return -1;
   }
   let c = defs[q.root];
-  if (q.op == IS_NAN) {
+  if (q.asks == AsksNaN) {
     return if (float_constant(f, c)) { 0 } else { -1 };
   }
-  return if (small_constant(f, c)) { compare_says(ast.OP_EQ, c.imm, q.op, q.k) } else { -1 };
+  return if (small_constant(f, c)) { compare_says(ast.EqOp, c.imm, q.op, q.k) } else { -1 };
 }
 
 function float_constant(f: ssasem.Func, ins: ssa.SInst): boolean {
@@ -338,24 +339,24 @@ function small_constant(f: ssasem.Func, ins: ssa.SInst): boolean {
   return ins.kind_tag == ssa.CONST_INT && ins.str == "" && ins.args.len() == 0 && ins.result >= 0 && ssasem.is_i32(f.values[ins.result]);
 }
 
-// The op of a test of a float value against itself: `x != x`.
-const IS_NAN: i32 = -1;
+// What a test asks of a value: its variant, whether a float is NaN (`x != x`),
+// or the comparison of an i32 with a constant.
+@derive(cmp.Eq)
+enum Asks { AsksVariant, AsksNaN, AsksOrder }
 
-// A fact is a variant test when its op is 0 and a NaN test when its op is
-// IS_NAN, else the i32 comparison `op k`.
-struct Facts { root: i32[], path: string[], variant: string[], op: i32[], k: i32[], is: boolean[], up: i32[] }
+// A fact is a test and whether it holds. Only AsksOrder has an operator.
+struct Facts { root: i32[], path: string[], variant: string[], asks: Asks[], op: ast.Operator[], k: i32[], is: boolean[], up: i32[] }
 
 function no_facts(): Facts {
-  return Facts { root: [], path: [], variant: [], op: [], k: [], is: [], up: [] };
+  return Facts { root: [], path: [], variant: [], asks: [], op: [], k: [], is: [], up: [] };
 }
 
 function with_fact(own facts: Facts, q: Test, taken: boolean, up: i32): Facts {
-  return Facts { root: facts.root.append(q.root), path: facts.path.append(q.path), variant: facts.variant.append(q.variant), op: facts.op.append(q.op), k: facts.k.append(q.k), is: facts.is.append(taken == q.yes), up: facts.up.append(up) };
+  return Facts { root: facts.root.append(q.root), path: facts.path.append(q.path), variant: facts.variant.append(q.variant), asks: facts.asks.append(q.asks), op: facts.op.append(q.op), k: facts.k.append(q.k), is: facts.is.append(taken == q.yes), up: facts.up.append(up) };
 }
 
-// A test of a variant (op 0), the comparison `root op k` of an i32 with a
-// constant, or the test that a float is NaN (op IS_NAN).
-struct Test { ok: boolean, root: i32, path: string, variant: string, op: i32, k: i32, ty: typeinfo.Type, yes: boolean }
+// AsksVariant reads `variant`, and AsksOrder is `root op k`.
+struct Test { ok: boolean, root: i32, path: string, variant: string, asks: Asks, op: ast.Operator, k: i32, ty: typeinfo.Type, yes: boolean }
 
 function test_of(f: ssasem.Func, defs: ssa.SInst[], cond: i32): Test {
   let yes = true;
@@ -366,7 +367,7 @@ function test_of(f: ssasem.Func, defs: ssa.SInst[], cond: i32): Test {
     d = through_copies(defs, d.args[0]);
     hops += 1;
   }
-  let none = Test { ok: false, root: -1, path: "", variant: "", op: 0, k: 0, ty: f.values[0], yes: false };
+  let none = Test { ok: false, root: -1, path: "", variant: "", asks: AsksVariant, op: ast.NoOp, k: 0, ty: f.values[0], yes: false };
   if (d.kind_tag == ssa.BINARY && ssasem.comparison(d.op) && d.args.len() == 2) {
     return compare_test(f, defs, d, yes, none);
   }
@@ -374,7 +375,7 @@ function test_of(f: ssasem.Func, defs: ssa.SInst[], cond: i32): Test {
     return none;
   }
   let k = key_of(defs, d.args[0]);
-  return Test { ok: true, root: k.root, path: k.path, variant: d.str, op: 0, k: 0, ty: f.values[d.args[0]], yes: yes };
+  return Test { ok: true, root: k.root, path: k.path, variant: d.str, asks: AsksVariant, op: ast.NoOp, k: 0, ty: f.values[d.args[0]], yes: yes };
 }
 
 function compare_test(f: ssasem.Func, defs: ssa.SInst[], d: ssa.SInst, yes: boolean, none: Test): Test {
@@ -400,74 +401,74 @@ function compare_test(f: ssasem.Func, defs: ssa.SInst[], d: ssa.SInst, yes: bool
     op = swapped(op);
   }
   let key = key_of(defs, a);
-  return Test { ok: true, root: key.root, path: key.path, variant: "", op: op, k: c.imm, ty: f.values[a], yes: yes };
+  return Test { ok: true, root: key.root, path: key.path, variant: "", asks: AsksOrder, op: op, k: c.imm, ty: f.values[a], yes: yes };
 }
 
 // `x != x` holds for NaN only, and `x == x` for each other float.
 function nan_test(f: ssasem.Func, defs: ssa.SInst[], d: ssa.SInst, yes: boolean, none: Test): Test {
   let key = key_of(defs, d.args[0]);
   let other = key_of(defs, d.args[1]);
-  if (d.op != ast.OP_NE && d.op != ast.OP_EQ || key.root != other.root || key.path != other.path) {
+  if (d.op != ast.NeOp && d.op != ast.EqOp || key.root != other.root || key.path != other.path) {
     return none;
   }
-  return Test { ok: true, root: key.root, path: key.path, variant: "", op: IS_NAN, k: 0, ty: f.values[d.args[0]], yes: yes == (d.op == ast.OP_NE) };
+  return Test { ok: true, root: key.root, path: key.path, variant: "", asks: AsksNaN, op: ast.NoOp, k: 0, ty: f.values[d.args[0]], yes: yes == (d.op == ast.NeOp) };
 }
 
 // The comparison with its operands swapped: `k < x` is `x > k`.
-function swapped(op: i32): i32 {
-  if (op == ast.OP_LT) {
-    return ast.OP_GT;
+function swapped(op: ast.Operator): ast.Operator {
+  if (op == ast.LtOp) {
+    return ast.GtOp;
   }
-  if (op == ast.OP_LE) {
-    return ast.OP_GE;
+  if (op == ast.LeOp) {
+    return ast.GeOp;
   }
-  if (op == ast.OP_GT) {
-    return ast.OP_LT;
+  if (op == ast.GtOp) {
+    return ast.LtOp;
   }
-  if (op == ast.OP_GE) {
-    return ast.OP_LE;
+  if (op == ast.GeOp) {
+    return ast.LeOp;
   }
   return op;
 }
 
-function negated(op: i32): i32 {
-  if (op == ast.OP_LT) {
-    return ast.OP_GE;
+function negated(op: ast.Operator): ast.Operator {
+  if (op == ast.LtOp) {
+    return ast.GeOp;
   }
-  if (op == ast.OP_LE) {
-    return ast.OP_GT;
+  if (op == ast.LeOp) {
+    return ast.GtOp;
   }
-  if (op == ast.OP_GT) {
-    return ast.OP_LE;
+  if (op == ast.GtOp) {
+    return ast.LeOp;
   }
-  if (op == ast.OP_GE) {
-    return ast.OP_LT;
+  if (op == ast.GeOp) {
+    return ast.LtOp;
   }
-  if (op == ast.OP_EQ) {
-    return ast.OP_NE;
+  if (op == ast.EqOp) {
+    return ast.NeOp;
   }
-  return ast.OP_EQ;
+  return ast.EqOp;
 }
 
 // Whether `x op k` holds for each x that the fact `x fop fk` allows: 1 when
 // it holds for each, 0 when it holds for none, -1 when the fact cannot tell.
-function compare_says(fop: i32, fk: i32, op: i32, k: i32): i32 {
-  if (fop == ast.OP_NE) {
-    if (k != fk || op != ast.OP_EQ && op != ast.OP_NE) {
+function compare_says(fop: ast.Operator, fk: i32, op: ast.Operator, k: i32): i32 {
+  if (fop == ast.NeOp) {
+    if (k != fk || op != ast.EqOp && op != ast.NeOp) {
       return -1;
     }
-    return if (op == ast.OP_NE) { 1 } else { 0 };
+    return if (op == ast.NeOp) { 1 } else { 0 };
   }
   let lo: i64 = -2147483648;
   let hi: i64 = 2147483647;
   let x = fk as i64;
-  if (fop == ast.OP_LT) {
+  if (fop == ast.LtOp) {
     hi = x - 1;
-  } else if (fop == ast.OP_LE) {
+  } else if (fop == ast.LeOp) {
     hi = x;
-  } else if (fop == ast.OP_GT) {
+  } else if (fop == ast.GtOp) {
     lo = x + 1;
-  } else if (fop == ast.OP_GE) {
+  } else if (fop == ast.GeOp) {
     lo = x;
   } else {
     lo = x;
@@ -477,19 +478,19 @@ function compare_says(fop: i32, fk: i32, op: i32, k: i32): i32 {
     return -1;
   }
   let c = condition.compare_interval(lo, hi, k as i64);
-  if (op == ast.OP_LT) {
+  if (op == ast.LtOp) {
     return c.less;
   }
-  if (op == ast.OP_LE) {
+  if (op == ast.LeOp) {
     return c.less_equal;
   }
-  if (op == ast.OP_GT) {
+  if (op == ast.GtOp) {
     return not_known(c.less_equal);
   }
-  if (op == ast.OP_GE) {
+  if (op == ast.GeOp) {
     return not_known(c.less);
   }
-  if (op == ast.OP_EQ) {
+  if (op == ast.EqOp) {
     return c.equal;
   }
   return not_known(c.equal);
@@ -515,7 +516,7 @@ function key_of(defs: ssa.SInst[], v: i32): Key {
       by = c.str + "/" + util.i32_to_string(c.imm);
     }
     let from = key_of(defs, d.args[0]);
-    return Key { root: from.root, path: from.path + "." + util.i32_to_string(k) + ":" + d.str + ":" + util.i32_to_string(d.op) + ":" + by };
+    return Key { root: from.root, path: from.path + "." + util.i32_to_string(k) + ":" + d.str + ":" + ast.binary_text(d.op) + ":" + by };
   }
   let reads = k == ssasem.variant_get() || k == ssasem.record_get() || k == ssasem.tuple_get();
   if (!reads || d.args.len() != 1 || d.args[0] < 0) {
@@ -536,7 +537,7 @@ const INDEXED_FACTS: i32 = 64;
 
 function unequal(facts: Facts, i: i32): boolean {
   let op = facts.op[i];
-  return op == (if (facts.is[i]) { ast.OP_NE } else { ast.OP_EQ });
+  return op == (if (facts.is[i]) { ast.NeOp } else { ast.EqOp });
 }
 
 function ne_key(root: i32, k: i32): string {
@@ -602,7 +603,7 @@ function compare_decided(facts: Facts, ix: FactIndex, h: i32, q: Test): i32 {
     }
     at = if (facts.up[at] >= 0) { ix.strong[facts.up[at]] } else { -1 };
   }
-  if (q.op != ast.OP_EQ && q.op != ast.OP_NE) {
+  if (q.op != ast.EqOp && q.op != ast.NeOp) {
     return d;
   }
   let key = ne_key(q.root, q.k);
@@ -610,7 +611,7 @@ function compare_decided(facts: Facts, ix: FactIndex, h: i32, q: Test): i32 {
   while (i >= 0) {
     if (ix.ne.names[i] == key && facts.path[i] == q.path && ix.pos[i] <= ix.pos[h] && ix.pos[h] < ix.pos[i] + ix.size[i] && (best < 0 || ix.pos[i] > ix.pos[best])) {
       best = i;
-      d = if (q.op == ast.OP_NE) { 1 } else { 0 };
+      d = if (q.op == ast.NeOp) { 1 } else { 0 };
     }
     i = ix.ne.next[i];
   }
@@ -630,7 +631,7 @@ function decide(f: ssasem.Func, facts: Facts, ix: FactIndex, h: i32, path: Facts
     }
     i -= 1;
   }
-  if (q.op != 0 && q.op != IS_NAN && ix.strong.len() > 0) {
+  if (q.asks == AsksOrder && ix.strong.len() > 0) {
     return if (h >= 0) { compare_decided(facts, ix, h, q) } else { -1 };
   }
   let at = h;
@@ -666,14 +667,11 @@ function decide(f: ssasem.Func, facts: Facts, ix: FactIndex, h: i32, path: Facts
 
 // What fact i tells of a comparison or of a NaN test of the same value.
 function scalar_fact_says(facts: Facts, i: i32, q: Test): i32 {
-  if (facts.op[i] == IS_NAN || q.op == IS_NAN) {
-    if (facts.op[i] != q.op) {
-      return -1;
-    }
-    return if (facts.is[i]) { 1 } else { 0 };
-  }
-  if (facts.op[i] == 0 || q.op == 0) {
+  if (facts.asks[i] != q.asks) {
     return -1;
+  }
+  if (q.asks == AsksNaN) {
+    return if (facts.is[i]) { 1 } else { 0 };
   }
   let fop = if (facts.is[i]) { facts.op[i] } else { negated(facts.op[i]) };
   return compare_says(fop, facts.k[i], q.op, q.k);
@@ -683,7 +681,7 @@ function fact_says(facts: Facts, i: i32, q: Test): i32 {
   if (facts.root[i] != q.root || facts.path[i] != q.path) {
     return -1;
   }
-  if (facts.op[i] != 0 || q.op != 0) {
+  if (facts.asks[i] != AsksVariant || q.asks != AsksVariant) {
     return scalar_fact_says(facts, i, q);
   }
   if (facts.is[i]) {
@@ -1647,7 +1645,7 @@ function arm_values(own s: Split, g: ssa.SFunc, defs: ssa.SInst[], c: Join, ti: 
       // a constant of its own.
       consts = consts.append(ssa.SInst { ...through_copies(defs, args[0]), result: id, args: [] });
     } else {
-      phis = phis.append(ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssa.PHI, result: id, args: args, imm: 0, str: "", counted: false });
+      phis = phis.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.PHI, result: id, args: args, imm: 0, str: "", counted: false });
     }
   }
   let blocks = s.blocks;
@@ -2513,7 +2511,7 @@ function with_meeting(b: ssa.SBlock, at: i32[], reach: i32[], def: ssa.SInst, re
   for p in b.preds {
     args = args.append(reach[at[p]]);
   }
-  let phi = ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssa.PHI, result: result, args: args, imm: 0, str: "", counted: false };
+  let phi = ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.PHI, result: result, args: args, imm: 0, str: "", counted: false };
   return ssa.SBlock { ...b, insts: util.append_all([phi], b.insts) };
 }
 

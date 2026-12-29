@@ -81,7 +81,7 @@ graph = ssa.SFunc { name: "call", nparams: 2, nvals: 4, entry: 7, takes_env: fal
 const unitString = `
 params = [st]; types = [st, st, st]; result = st; modes = [passing.Borrow];
 graph = ssa.SFunc { name: "concat", nparams: 1, nvals: 3, entry: 7, takes_env: false, blocks: [
-    ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0), ssa.SInst { op: 0, ir_kind: 0, kind_tag: 5, result: 1, args: [], imm: 0, str: "a", counted: false }, ssa.semantic_binary(2, [0, 1], 0, ast.OP_ADD)], term: ret(0) }
+    ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0), ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: 5, result: 1, args: [], imm: 0, str: "a", counted: false }, ssa.semantic_binary(2, [0, 1], 0, ast.AddOp)], term: ret(0) }
 ] };
 `
 
