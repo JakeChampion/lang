@@ -250,7 +250,7 @@ The stdlib parsers ran 45 seconds each on 2026-11-08 on the same kind of host, a
 | `FuzzSelfHostStdLzma` | 11512 in 90 s (2026-11-15) | 0 | none by the target. One by the review of the decoder, fixed in this change |
 | `FuzzSelfHostStdZip` | 11926 in 90 s (2026-11-15), and 37516 in 90 s with the write and the second read (2026-12-27) | 2 | none |
 | `FuzzSelfHostStdPDF` | 211824 in 90 s (2026-12-26) | 0 | none by the target. Hostile files made by hand found two slow paths, fixed in this change |
-| `FuzzSelfHostStdPDFRender` | 351034 in 600 s (2026-12-29), and 5360 in 150 s of the coverage-guided loop | 0 | none by the target. Hostile files made by hand found pages that use the full budget of the default limit for 31 seconds at most, which is #21687 |
+| `FuzzSelfHostStdPDFRender` | 351034 in 600 s (2026-12-29), and 5360 in 150 s of the coverage-guided loop | 0 | none by the target. Hostile files made by hand found #21687: the budget of a page did not limit its time. `scripts/bench-pdf-budget` makes such files |
 | `FuzzSelfHostStdXML` | 45756 in 90 s (2026-12-27), and 11099 in 150 s of the coverage-guided loop | 0 | none by the target. The test of the module found a method that read outside the tape for a very large node number, fixed in this change |
 | `FuzzSelfHostStdEPUB` | 29623 in 90 s (2026-12-27), and 7320 in 150 s of the coverage-guided loop | 1 | none |
 | `FuzzSelfHostStdWOFF` | 46776 in 90 s (2026-12-27), and 9709 in 150 s of the coverage-guided loop | 0 | none by the target. The review of the decoder found three limit checks that came too late, fixed in this change |
