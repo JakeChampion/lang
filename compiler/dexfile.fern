@@ -11,20 +11,13 @@ import "std/option";
 import "std/utf8";
 import "./util";
 
-// The kinds of a fixup: the unit at `at` gets the index of a string, of a
-// type, of a field or of a method.
-pub const STRING: i32 = 1;
-
-pub const TYPE: i32 = 2;
-
-pub const FIELD: i32 = 3;
-
-pub const METHOD: i32 = 4;
+// The table whose index a fixup puts in the code.
+pub enum Index { StringIndex, TypeIndex, FieldIndex, MethodIndex }
 
 // A reference of the code unit `at`. A string and a type use `text`. A
 // field uses its class `text`, its `name` and its type `ret`. A method uses
 // its class `text`, its `name`, its result `ret` and its `params`.
-pub struct Fixup { at: i32, kind: i32, text: string, name: string, ret: string, params: string[] }
+pub struct Fixup { at: i32, kind: Index, text: string, name: string, ret: string, params: string[] }
 
 // The handlers of a range of code: the descriptor of each class of
 // exception with the address of its handler, then the address of the
@@ -239,16 +232,12 @@ function want_method(w0: Wanted, class: string, name: string, ret: string, param
 }
 
 function want_fixup(w: Wanted, f: Fixup): Wanted {
-  if (f.kind == STRING) {
-    return Wanted { ...w, strings: with_key(w.strings, f.text) };
-  }
-  if (f.kind == TYPE) {
-    return want_type(w, f.text);
-  }
-  if (f.kind == FIELD) {
-    return want_field(w, f.text, f.name, f.ret);
-  }
-  return want_method(w, f.text, f.name, f.ret, f.params);
+  return match (f.kind) {
+    StringIndex => Wanted { ...w, strings: with_key(w.strings, f.text) },
+    TypeIndex => want_type(w, f.text),
+    FieldIndex => want_field(w, f.text, f.name, f.ret),
+    MethodIndex => want_method(w, f.text, f.name, f.ret, f.params),
+  };
 }
 
 function want_code(w0: Wanted, code: Code): Wanted {
@@ -379,16 +368,12 @@ function placed(classes: Class[], by_type: util.NameIndex, c: Class, out0: Class
 
 // The index of the fixup `f` in `ids`.
 function fixup_index(ids: Ids, f: Fixup): i32 {
-  if (f.kind == STRING) {
-    return index_or(ids.string_idx, f.text, NO_INDEX);
-  }
-  if (f.kind == TYPE) {
-    return index_or(ids.type_idx, f.text, NO_INDEX);
-  }
-  if (f.kind == FIELD) {
-    return index_or(ids.field_idx, field_key(f.text, f.name, f.ret), NO_INDEX);
-  }
-  return index_or(ids.method_idx, method_key(f.text, f.name, proto_key(f.ret, f.params)), NO_INDEX);
+  return match (f.kind) {
+    StringIndex => index_or(ids.string_idx, f.text, NO_INDEX),
+    TypeIndex => index_or(ids.type_idx, f.text, NO_INDEX),
+    FieldIndex => index_or(ids.field_idx, field_key(f.text, f.name, f.ret), NO_INDEX),
+    MethodIndex => index_or(ids.method_idx, method_key(f.text, f.name, proto_key(f.ret, f.params)), NO_INDEX),
+  };
 }
 
 // The units of `code` with the index of each fixup in place, or an error
