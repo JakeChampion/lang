@@ -742,6 +742,9 @@ function test_pdf(): test.TestOutcome {
     test.assert_eq(where(r.app) + " " + corner(r.app), "0:0/4 632x948 0,0"),
     test.assert_eq(edges.map((ok: boolean): string => if (ok) { "y" } else { "n" }).join(""), "yyyyyyyy"),
     test.assert_eq(f.pixel(360, 700) == white, true),
+    // The file has no font program for its red text. The text has the
+    // glyphs of a font of the app, 38 pixels high above the row 776.
+    test.assert_gt(colored(r, red, 740, 790), 50),
     test.assert_gt(ink(r, 1200, 1270), 50),
     test.assert_eq(read(r), "The first page. It has two lines.|Page before*|The fixture, page 1 of 4*|Next page*|"),
     test.assert_eq(f"{words.x},{words.y} {words.w}x{words.h}", "44,144 632x948"),
