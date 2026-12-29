@@ -22,9 +22,10 @@ func xattrFixture(t *testing.T, dir string) string {
 		t.Fatal(err)
 	}
 	p := func(name string) string { return filepath.Join(dir, name) }
-	return fmt.Sprintf(`function main(): i32 {
+	return fmt.Sprintf(`import "std/xattr";
+function main(): i32 {
     // The value verbatim, its NUL included.
-    match (getxattr(%[1]q, "user.fern")) {
+    match (xattr.get(%[1]q, "user.fern", true)) {
         Ok(v) => {
             if (v.len() != 11) { return 1; }
             if (slice_unchecked(v, 0, 5) != "hello") { return 2; }
@@ -33,28 +34,28 @@ func xattrFixture(t *testing.T, dir string) string {
         },
         Err(_) => { return 5; }
     }
-    // getxattr follows the link to f; lgetxattr asks about the link.
-    match (getxattr(%[2]q, "user.fern")) { Ok(v) => { if (v.len() != 11) { return 6; } }, Err(_) => { return 7; } }
-    match (lgetxattr(%[2]q, "user.fern")) { Ok(_) => { return 8; }, Err(_) => {} }
+    // With follow the call asks about f, and without it about the link.
+    match (xattr.get(%[2]q, "user.fern", true)) { Ok(v) => { if (v.len() != 11) { return 6; } }, Err(_) => { return 7; } }
+    match (xattr.get(%[2]q, "user.fern", false)) { Ok(_) => { return 8; }, Err(_) => {} }
     // An absent attribute carries the platform's own text.
-    match (getxattr(%[1]q, "user.absent")) {
+    match (xattr.get(%[1]q, "user.absent", true)) {
         Ok(_) => { return 9; },
         Err(Other(_, m, _)) => { if (m != %[4]q) { return 10; } },
         Err(_) => { return 11; }
     }
-    match (lgetxattr(%[3]q, "user.fern")) { Ok(_) => { return 12; }, Err(NotFound(_)) => {}, Err(_) => { return 13; } }
+    match (xattr.get(%[3]q, "user.fern", false)) { Ok(_) => { return 12; }, Err(NotFound(_)) => {}, Err(_) => { return 13; } }
     // A written value, NUL included, reads back whole.
-    match (setxattr(%[1]q, "user.set", "a" + "\x00" + "b")) { Ok(_) => {}, Err(_) => { return 14; } }
-    match (getxattr(%[1]q, "user.set")) { Ok(v) => { if (v.len() != 3 || v[1] != 0 as u8) { return 15; } }, Err(_) => { return 16; } }
+    match (xattr.set(%[1]q, "user.set", "a" + "\x00" + "b", true)) { Ok(_) => {}, Err(_) => { return 14; } }
+    match (xattr.get(%[1]q, "user.set", true)) { Ok(v) => { if (v.len() != 3 || v[1] != 0 as u8) { return 15; } }, Err(_) => { return 16; } }
     // An empty value is still an attribute.
-    match (setxattr(%[1]q, "user.empty", "")) { Ok(_) => {}, Err(_) => { return 17; } }
-    match (getxattr(%[1]q, "user.empty")) { Ok(v) => { if (v.len() != 0) { return 18; } }, Err(_) => { return 19; } }
-    // setxattr through the link lands on f; lsetxattr never does, whatever
+    match (xattr.set(%[1]q, "user.empty", "", true)) { Ok(_) => {}, Err(_) => { return 17; } }
+    match (xattr.get(%[1]q, "user.empty", true)) { Ok(v) => { if (v.len() != 0) { return 18; } }, Err(_) => { return 19; } }
+    // A write with follow lands on f; one without it never does, whatever
     // the link's own filesystem says to a user attribute on a symlink.
-    match (setxattr(%[2]q, "user.via", "v")) { Ok(_) => {}, Err(_) => { return 20; } }
-    match (lsetxattr(%[2]q, "user.link", "v")) { Ok(_) => {}, Err(_) => {} }
-    match (getxattr(%[1]q, "user.link")) { Ok(_) => { return 21; }, Err(_) => {} }
-    match (setxattr(%[3]q, "user.set", "v")) { Ok(_) => { return 22; }, Err(NotFound(_)) => {}, Err(_) => { return 23; } }
+    match (xattr.set(%[2]q, "user.via", "v", true)) { Ok(_) => {}, Err(_) => { return 20; } }
+    match (xattr.set(%[2]q, "user.link", "v", false)) { Ok(_) => {}, Err(_) => {} }
+    match (xattr.get(%[1]q, "user.link", true)) { Ok(_) => { return 21; }, Err(_) => {} }
+    match (xattr.set(%[3]q, "user.set", "v", true)) { Ok(_) => { return 22; }, Err(NotFound(_)) => {}, Err(_) => { return 23; } }
     return 0;
 }
 `, p("f"), p("l"), p("missing"), xattrAbsentText)
@@ -69,7 +70,7 @@ func checkXattrWrites(t *testing.T, dir string) {
 		}
 	}
 	if _, ok := hostUserXattr(t, f, "user.link"); ok {
-		t.Errorf("lsetxattr on the link set user.link on its target")
+		t.Errorf("a write to the link set user.link on its target")
 	}
 }
 
@@ -107,16 +108,14 @@ func TestArm64DarwinXattrPrimitives(t *testing.T) {
 func TestWASMXattrRefused(t *testing.T) {
 	bin := buildFernCLI(t)
 	for _, call := range []string{
-		`getxattr("a", "user.x")`, `lgetxattr("a", "user.x")`,
-		`setxattr("a", "user.x", "v")`, `lsetxattr("a", "user.x", "v")`,
-		`getxattr_bytes("a", "user.x")`, `lgetxattr_bytes("a", "user.x")`,
-		`setxattr_bytes("a", "user.x", [255 as u8])`, `lsetxattr_bytes("a", "user.x", [])`,
+		`xattr.get("a", "user.x", true)`, `xattr.set("a", "user.x", "v", true)`,
+		`xattr.get_bytes("a", "user.x", true)`, `xattr.set_bytes("a", "user.x", [255 as u8], true)`,
 	} {
 		name := call[:strings.IndexByte(call, '(')]
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()
 			src := filepath.Join(dir, "prog.fern")
-			prog := fmt.Sprintf("function main(): i32 {\n    match (%s) { Ok(_) => { return 0; }, Err(_) => { return 1; } }\n}\n", call)
+			prog := fmt.Sprintf("import \"std/xattr\";\nfunction main(): i32 {\n    match (%s) { Ok(_) => { return 0; }, Err(_) => { return 1; } }\n}\n", call)
 			if err := os.WriteFile(src, []byte(prog), 0o644); err != nil {
 				t.Fatal(err)
 			}

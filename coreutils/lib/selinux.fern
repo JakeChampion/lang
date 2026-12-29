@@ -1,6 +1,7 @@
 import "std/string";
 import "std/array";
 import "std/errno";
+import "std/xattr";
 import "./gnu";
 
 pub function enabled(): boolean {
@@ -49,8 +50,7 @@ pub function file_context(path: string, follow: boolean): Result[string, IoError
   if (target_os() == "darwin") {
     return Err(Unsupported);
   }
-  let got: Result[string, IoError] = if (follow) { getxattr(path, "security.selinux") } else { lgetxattr(path, "security.selinux") };
-  match (got) {
+  match (xattr.get(path, "security.selinux", follow)) {
     Ok(v) => {
       let ctx = trim_context(v);
       if (ctx.len() == 0) {
@@ -69,8 +69,7 @@ pub function set_file_context(path: string, ctx: string, follow: boolean): Resul
     return Err(Unsupported);
   }
   let value = ctx + "\x00";
-  let put: Result[void, IoError] = if (follow) { setxattr(path, "security.selinux", value) } else { lsetxattr(path, "security.selinux", value) };
-  match (put) {
+  match (xattr.set(path, "security.selinux", value, follow)) {
     Ok(_) => {
       return Ok(());
     },

@@ -15028,6 +15028,30 @@ function stdlib_only_wrapper(name: string): string {
   if (name == "access") {
     return "filemode.check_access from \"std/filemode\"";
   }
+  if (name == "getxattr") {
+    return "xattr.get from \"std/xattr\"";
+  }
+  if (name == "lgetxattr") {
+    return "xattr.get from \"std/xattr\"";
+  }
+  if (name == "getxattr_bytes") {
+    return "xattr.get_bytes from \"std/xattr\"";
+  }
+  if (name == "lgetxattr_bytes") {
+    return "xattr.get_bytes from \"std/xattr\"";
+  }
+  if (name == "setxattr") {
+    return "xattr.set from \"std/xattr\"";
+  }
+  if (name == "lsetxattr") {
+    return "xattr.set from \"std/xattr\"";
+  }
+  if (name == "setxattr_bytes") {
+    return "xattr.set_bytes from \"std/xattr\"";
+  }
+  if (name == "lsetxattr_bytes") {
+    return "xattr.set_bytes from \"std/xattr\"";
+  }
   return "";
 }
 

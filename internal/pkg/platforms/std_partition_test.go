@@ -584,6 +584,7 @@ var stdlibModuleReach = map[string]string{
 	"std/webp":                                "",
 	"std/woff":                                "",
 	"std/workdir":                             "cwd",
+	"std/xattr":                               "xattr",
 	"std/worker":                              "arena,fs,log,mmio,now,pollable,privileged,proc,reactor,signal,tcp,uring",
 	"std/xml":                                 "",
 	"std/xz":                                  "",
