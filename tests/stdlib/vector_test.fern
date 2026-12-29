@@ -206,12 +206,14 @@ function test_within(): test.TestOutcome {
 // is in the two masks, so the ends of their rows have the cells of an edge.
 function test_widths(): test.TestOutcome {
   let outcomes: test.TestOutcome[] = [];
-  for w in 1..37 {
+  for i in 0..50 {
+    // The widths near 256 and 512 are at the end of a word of marks.
+    let w = if (i < 36) { i + 1 } else if (i < 43) { i + 217 } else { i + 466 };
     let right = w as f64 - 0.25;
-    let p = vector.path().move_to(right, 0.0).line_to(right - 0.5, 9.0).line_to(right * 0.5, 17.5).line_to(0.0, 11.0).line_to(right * 0.75, 6.0);
-    let wide = vector.path().rect(40.0, 0.0, 2.0, 1.0).with_path(p, vector.identity());
+    let p = vector.path().move_to(right, 0.0).line_to(right - 0.5, 18.0).line_to(right * 0.5, 17.5).line_to(0.0, 11.0).line_to(right * 0.75, 6.0);
+    let wide = vector.path().rect(w as f64 + 3.0, 0.0, 2.0, 1.0).with_path(p, vector.identity());
     let within = vector.Region { left: 0, top: 0, width: w, height: 18 };
-    let whole = vector.fill(wide, vector.NonZero, vector.Region { left: 0, top: 0, width: 50, height: 18 });
+    let whole = vector.fill(wide, vector.NonZero, vector.Region { left: 0, top: 0, width: w + 13, height: 18 });
     outcomes = outcomes.append(test.assert_eq(cut_differs(whole, vector.fill(p, vector.NonZero, within), within, 1), ""));
   }
   return all_of(outcomes);
