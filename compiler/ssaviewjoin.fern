@@ -173,7 +173,7 @@ function no_span(): Span {
 }
 
 function inst(kind: i32, result: i32, args: i32[]): ssa.SInst {
-  return ssa.SInst { kind_tag: kind, result: result, args: args, imm: 0, str: "", ir_kind: 0, counted: false, op: 0 };
+  return ssa.SInst { kind_tag: kind, result: result, args: args, imm: 0, str: "", ir_kind: 0, counted: false, op: ast.NoOp };
 }
 
 function defined(j: Joins, v: i32, ty: typeinfo.Type, ins: ssa.SInst): (Joins, i32) {
@@ -205,8 +205,8 @@ function with_span(f: ssasem.Func, defs: ssa.SInst[], j: Joins, v: i32): Joins {
     if (typeinfo.is_array_view(f.values[d.args[0]])) {
       j = with_span(f, defs, j, d.args[0]);
       let outer = j.spans[d.args[0]];
-      let (jf, from) = defined(j, v, i32_type, ssa.semantic_binary(0, [outer.from, d.args[1]], 0, ast.OP_ADD));
-      let (jt, to) = defined(jf, v, i32_type, ssa.semantic_binary(0, [outer.from, d.args[2]], 0, ast.OP_ADD));
+      let (jf, from) = defined(j, v, i32_type, ssa.semantic_binary(0, [outer.from, d.args[1]], 0, ast.AddOp));
+      let (jt, to) = defined(jf, v, i32_type, ssa.semantic_binary(0, [outer.from, d.args[2]], 0, ast.AddOp));
       j = jt;
       span = Span { owner: outer.owner, from: from, to: to };
     }

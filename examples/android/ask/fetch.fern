@@ -4,12 +4,18 @@
 import "std/ai/install";
 import "std/filesystem";
 import "std/i64";
+import "std/path";
 
 pub const NOTE_NO_DOWNLOAD: string = "The download did not start. Tap the button to try again.";
 
 pub const NOTE_DOWNLOAD_FAILED: string = "The download failed. Examine the connection, then tap the button again.";
 
 pub const NOTE_DOWNLOADING: string = "The system downloads the model";
+
+pub const NOTE_STOPPED: string = "You stopped the download.";
+
+// The button that stops a download.
+pub const STOP_LABEL: string = "Stop the download";
 
 // A download that the system has not ended.
 pub const FETCH_RUNNING: i32 = 0;
@@ -149,4 +155,40 @@ pub function progress_note(came: i64, total: i64, ns: i64, waits: boolean): stri
   }
   let minutes = (seconds + 59i64) / 60i64;
   return part + (if (minutes == 1i64) { ". About 1 minute remains." } else { ". About " + minutes.to_string() + " minutes remain." });
+}
+
+// A download that the system has: the name of its model, the monotonic
+// time of its start in ns, and the numbers of its files.
+pub struct Coming { name: string, since: i64, wifi: boolean, ids: i64[] }
+
+// Keeps the download `c` in the file `file`, so that the app finds it
+// after a new start.
+pub function keep_coming(file: string, c: Coming): boolean {
+  if (file == "" || create_dir_all(path.parent(file).unwrap_or(".")).is_err()) {
+    return false;
+  }
+  let lines = [c.name, c.since.to_string(), c.wifi.to_string()].concat(c.ids.map((id: i64): string => id.to_string()));
+  return write_file(file, lines.join("\n")).is_ok();
+}
+
+pub function forget_coming(file: string): void {
+  let _ = remove_file(file);
+}
+
+// The download that `keep_coming` kept in the file `file`, or one with no
+// name and no files.
+pub function coming(file: string): Coming {
+  let none = Coming { name: "", since: 0i64, wifi: true, ids: [] };
+  let lines = read_file(file).unwrap_or("").split("\n");
+  if (lines.len() < 4) {
+    return none;
+  }
+  let ids: i64[] = [];
+  for line in lines.drop(3) {
+    let Ok(id) = line.parse[i64]() else {
+      return none;
+    };
+    ids = ids.append(id);
+  }
+  return Coming { name: lines[0].to_owned(), since: lines[1].parse[i64]().unwrap_or(0i64), wifi: lines[2] == "true", ids: ids };
 }

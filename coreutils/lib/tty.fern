@@ -1,5 +1,6 @@
 import "std/string";
 import "std/array";
+import "std/filesystem";
 import "std/terminal";
 
 function dirs(): string[] {
@@ -11,7 +12,7 @@ function is_char_device(st: FileStat): boolean {
 }
 
 function proc_name(want: i64): Option[string] {
-  match (read_link("/proc/self/fd/0")) {
+  match (filesystem.link_target("/proc/self/fd/0")) {
     Ok(target) => {
       if (target.len() == 0 || target[0] as i32 != 47) {
         return None;

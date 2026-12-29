@@ -293,6 +293,11 @@ func TestFilesystemBuiltinsAreStdlibOnly(t *testing.T) {
 		{`rename_noreplace("a", "b")`, `filesystem.rename_new("a", "b")`},
 		{`rename_exchange("a", "b")`, `filesystem.exchange("a", "b")`},
 		{`mknod("p", 4516, 0, 0)`, `filesystem.make_node("p", 4516, 0, 0)`},
+		{`create_link("a", "b")`, `filesystem.hard_link("a", "b")`},
+		{`create_symlink("a", "b")`, `filesystem.symlink("a", "b")`},
+		{`read_link("a")`, `filesystem.link_target("a")`},
+		{`read_link_bytes("a")`, `filesystem.link_target_bytes("a")`},
+		{`clone_file("a", "b")`, `filesystem.clone("a", "b")`},
 	} {
 		builtin, _, _ := strings.Cut(tc.call, "(")
 		t.Run(builtin, func(t *testing.T) {

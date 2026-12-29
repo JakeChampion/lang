@@ -12,9 +12,10 @@ import (
 )
 
 const cloneFileSource = `import "std/errno";
+import "std/filesystem";
 
 function main(): i32 {
-  match (clone_file("src.txt", "dst.txt")) {
+  match (filesystem.clone("src.txt", "dst.txt")) {
     Ok(_) => {
       match (read_file("dst.txt")) {
         Ok(text) => {
@@ -26,7 +27,7 @@ function main(): i32 {
           return 2;
         }
       }
-      match (clone_file("src.txt", "dst.txt")) {
+      match (filesystem.clone("src.txt", "dst.txt")) {
         Ok(_) => {
           if (target_os() == "darwin") {
             return 3;
@@ -46,7 +47,7 @@ function main(): i32 {
       print("refused");
     }
   }
-  match (clone_file("missing.txt", "dst2.txt")) {
+  match (filesystem.clone("missing.txt", "dst2.txt")) {
     Ok(_) => {
       return 5;
     },

@@ -1,0 +1,90 @@
+// The music and the sounds of Fern Salvo, on the host.
+import "std/i32";
+import "std/test";
+import "./music";
+import "./salvo";
+
+const RATE: i32 = 48000;
+
+function loudest(samples: [i32]): i32 {
+  let most = 0;
+  for v in samples {
+    most = most.max(v.abs());
+  }
+  return most;
+}
+
+function test_songs(): test.TestOutcome {
+  // Each song sounds in each second of its first 8, and none is too loud.
+  let bad = "";
+  for song in 0..music.BOSS + 1 {
+    let p = music.with_song(music.silent(), song);
+    for second in 0..8 {
+      let (samples, next) = music.played(p, 8000, 8000);
+      let most = loudest(samples);
+      if (samples.len() != 16000 || most < 1500 || most > 20000) {
+        bad += " " + song.to_string() + ":" + second.to_string() + "=" + most.to_string();
+      }
+      p = next;
+    }
+  }
+  return test.assert_eq(bad, "");
+}
+
+function test_pieces_join(): test.TestOutcome {
+  // Two short pieces are the same as one long piece.
+  let p = music.with_sounds(music.with_song(music.silent(), 1), salvo.S_BEAM, RATE);
+  let (all, _) = music.played(p, 900, RATE);
+  let (first, q) = music.played(p, 311, RATE);
+  let (second, _) = music.played(q, 589, RATE);
+  let same = first.len() + second.len() == all.len();
+  for k in 0..all.len() {
+    let v = if (k < first.len()) { first[k] } else { second[k - first.len()] };
+    same = same && v == all[k];
+  }
+  return test.assert_eq(same, true);
+}
+
+function test_no_song(): test.TestOutcome {
+  let (samples, _) = music.played(music.silent(), 500, RATE);
+  return test.assert_eq(samples.len().to_string() + " " + loudest(samples).to_string(), "1000 0");
+}
+
+function test_song_starts_one_time(): test.TestOutcome {
+  let (_, p) = music.played(music.with_song(music.silent(), 1), 500, RATE);
+  return test.assert_eq(music.with_song(p, 1).at.to_string() + " " + music.with_song(p, 2).at.to_string(), "500 0");
+}
+
+function test_each_sound(): test.TestOutcome {
+  let bad = "";
+  for bit in 0..12 {
+    let (samples, _) = music.played(music.with_sounds(music.silent(), 1 << bit, RATE), 1000, RATE);
+    let most = loudest(samples);
+    if (most < 1000 || most > 9000) {
+      bad += " " + bit.to_string() + "=" + most.to_string();
+    }
+  }
+  return test.assert_eq(bad, "");
+}
+
+function test_sounds_end(): test.TestOutcome {
+  // Four sounds at most play at one time, and each one ends.
+  let p = music.with_sounds(music.silent(), 4095, RATE);
+  let q = p;
+  for k in 0..20 {
+    let (_, next) = music.played(q, 4000, RATE);
+    q = next;
+  }
+  return test.assert_eq(p.voices.len().to_string() + " " + q.voices.len().to_string(), "4 0");
+}
+
+function main(): i32 {
+  let r = test.new("android salvo music");
+  r = r.it("the songs", test_songs);
+  r = r.it("the pieces of a song join", test_pieces_join);
+  r = r.it("no song", test_no_song);
+  r = r.it("a song starts one time", test_song_starts_one_time);
+  r = r.it("each sound", test_each_sound);
+  r = r.it("the sounds end", test_sounds_end);
+  return r.finish();
+}

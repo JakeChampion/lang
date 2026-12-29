@@ -20,6 +20,12 @@ The *content* of a page is a list of operations. An operation is its operands an
 
 The *outline* of a document is the list of its parts, which a reader shows as bookmarks. `Document.outline()` gives its items as a list of `Heading`: the title of each, its depth, and the index of its page.
 
+An *annotation* is a mark on a page that is not a part of its content: a link, a note, or a field of a form. `Document.annotations(page)` gives the annotations of a page as a list of `Annotation`. Each has its kind, its rectangle, its flags, and the number of the stream of its appearance.
+
+A *link* is an annotation that goes to a place when a person selects it. `Document.links(page)` gives the links of a page as a list of `Link`. Each has its rectangle and its `Target`: the index of a page of the document, or an address.
+
+*Optional content* is content that a reader can show or hide: a layer of a drawing, or the text of one language. A *group* is one such part. `Document.layers()` gives the state of each group as a reader starts with it. `Document.shows(layers, value)` tells whether content with that `OC` value shows.
+
 An *encrypted* file has strings and streams that a cipher changed, and the key of the cipher comes from a password. Many encrypted files have the empty password: `open` reads them. `open_with(bytes, options)` takes a password in its `Options`. `Document.object` then gives strings that are decrypted, and `Document.stream` decrypts a stream before its filters.
 
 ## Contracts
@@ -64,6 +70,19 @@ An *encrypted* file has strings and streams that a cipher changed, and the key o
 - The keys of a node of a name tree are in order, and the module finds a key by halves. A key that is not in order can be a key that the module does not find. A key is 32 nodes below the root at most.
 - An object is one item of the outline at most, so an outline with a loop ends. `Document.outline` gives 65536 items at most, and it does not read the items below the depth of 63.
 - `Document.outline` stops when its reads cost more than two times the limit of the document and 65536 more. It then gives the items before that.
+- `Document.annotations` gives the annotations in the order of the `Annots` array of the page, 65536 at most. A value of the array that is not a dictionary gives no annotation.
+- The appearance of an annotation is the `N` stream of its `AP` dictionary. When `N` is a dictionary of states, the appearance is the stream of the state that `AS` names. An annotation with no such stream has the appearance 0.
+- The rectangle of an annotation is its `Rect`. An annotation whose `Rect` is not four numbers has a rectangle with no area.
+- The module applies no flag. `HIDDEN` and `NO_VIEW` are the bits of the flags for an annotation that a reader does not show on a screen.
+- `Document.annotations` stops when its reads cost more than two times the limit of the document and 65536 more. It then gives the annotations before that. `Document.annotations_with_cost` also gives the cost of the reads.
+- `Document.links` gives the annotations of the kind `Link` that go to a place, in the order of the `Annots` array. The place of a link is its `Dest`, or the `D` of its action of the type `GoTo`. An action of the type `URI` gives an address.
+- A link to a page that is not in the document, and a link with a different action, are not in the result. The module does not read the `Base` of the addresses of a document. It also does not read the part of a page that a destination names.
+- `Document.links` stops at the same cost as `Document.annotations`. `Document.links_with_cost` also gives the cost of the reads.
+- `Document.layers` reads the configuration `D` of `OCProperties`: the `BaseState`, then the `ON` array, then the `OFF` array. It then applies each usage dictionary of the `AS` array that has the event `View` and the category `View`. The module reads no other configuration, and it has no function that changes the state of a group.
+- `Document.shows` is true for a document with no optional content, and for a value that is not a group or a membership dictionary. A group that is off hides its content only when its `Intent` has `View` or `All`.
+- A membership dictionary uses its `VE` expression when it has one. If not, it uses its `OCGs` and its policy `P`. A membership dictionary with no group shows its content.
+- The content of an expression shows when the module cannot read the expression to its end. Such an expression has an operator that is not `And`, `Or` or `Not`. It can also have more than 32 arrays one in the other, or more than 1024 operands.
+- `Document.shows_with_cost` also gives the cost of the reads.
 
 ## Executable example
 
@@ -127,6 +146,12 @@ function main(): i32 {
 <<text>>
 
 <<outline>>
+
+<<annotations>>
+
+<<links>>
+
+<<optional content>>
 ```
 
 ### Errors
@@ -3466,6 +3491,16 @@ function (d: Document) named(p: Places, key: [u8], spent: i64): (pdf.Object, i64
   return (value, cost);
 }
 
+// Where the destinations of the document are.
+function (d: Document) destinations(): Places {
+  let catalog = d.catalog();
+  let pages = __alloc_i32(d.places.len());
+  for k in 0..d.leaves.len() {
+    pages = pages.with(d.leaves[k], k + 1);
+  }
+  return Places { pages: pages, count: d.leaves.len(), tree: d.get(d.get(catalog, "Names"), "Dests"), dict: d.get(catalog, "Dests") };
+}
+
 // The index of the page that the first value `o` of a destination names,
 // or -1.
 function (p: Places) index_of(o: pdf.Object): i32 {
@@ -3543,13 +3578,439 @@ function (d: Document) headings(own w: Walk, p: Places, first: pdf.Object, depth
 // The items of the outline of the document, or an empty list for a
 // document with no outline.
 pub function (d: Document) outline(): Heading[] {
-  let catalog = d.catalog();
-  let pages = __alloc_i32(d.places.len());
-  for k in 0..d.leaves.len() {
-    pages = pages.with(d.leaves[k], k + 1);
+  let root = d.get(d.catalog(), "Outlines");
+  return d.headings(Walk { out: [], seen: __alloc_u8(d.places.len()), spent: 0i64 }, d.destinations(), get(root, "First"), 0).out;
+}
+```
+
+### The annotations
+
+A page names its annotations with `Annots`. An annotation has a `Subtype` and a `Rect`. Its `AP` dictionary has its *appearances*: each is a form that a reader paints in the rectangle. `N` is the normal appearance.
+
+`N` can also be a dictionary with one appearance for each state of the annotation, for example `On` and `Off` of a check box. `AS` then names the state that shows.
+
+```fern
+<<annotations>>=
+// An annotation of a page. `kind` is its subtype, such as `Link`. `box`
+// is its rectangle on the page. `flags` has the bits of its `F` value.
+// `appearance` is the number of the object of its normal appearance, or
+// 0 for an annotation with no such stream. `layer` is its `OC` value,
+// which names its optional content, or `Null`.
+pub struct Annotation { kind: string, box: Box, flags: i32, appearance: i32, layer: pdf.Object }
+
+// The bit of `Annotation.flags` for an annotation that does not show.
+pub const HIDDEN: i32 = 2;
+
+// The bit of `Annotation.flags` for an annotation that shows only on
+// paper.
+pub const NO_VIEW: i32 = 32;
+
+// The most annotations of a page that `annotations` gives.
+const ANNOTATIONS: i32 = 65536;
+
+// The number of the object that `o` refers to when that object is a
+// stream, or 0, and the cost of the read. `spent` is the cost of the
+// reads before this one.
+function (d: Document) stream_number(o: pdf.Object, spent: i64): (i32, i64) {
+  let pdf.Ref(n) = o else {
+    return (0, 0i64);
+  };
+  if (spent > d.limit as i64) {
+    return (0, 0i64);
   }
-  let p = Places { pages: pages, count: d.leaves.len(), tree: d.get(d.get(catalog, "Names"), "Dests"), dict: d.get(catalog, "Dests") };
-  let root = d.get(catalog, "Outlines");
-  return d.headings(Walk { out: [], seen: __alloc_u8(d.places.len()), spent: 0i64 }, p, get(root, "First"), 0).out;
+  let (found, cost) = d.indirect_with_cost(n);
+  if let Some(indirect) = found {
+    return (if (indirect.data >= 0) { n } else { 0 }, cost);
+  }
+  return (0, cost);
+}
+
+// The number of the object of the normal appearance of the annotation
+// `item`, or 0, and the cost of the reads.
+function (d: Document) appearance_of(item: pdf.Object, spent: i64): (i32, i64) {
+  let (all, first) = d.resolved_within(get(item, "AP"), spent);
+  let normal = get(all, "N");
+  let cost = first + entry_count(all);
+  let (direct, second) = d.stream_number(normal, spent + cost);
+  if (direct > 0) {
+    return (direct, cost + second);
+  }
+  let (states, third) = d.resolved_within(normal, spent + cost + second);
+  let (state, fourth) = d.resolved_within(get(item, "AS"), spent + cost + second + third);
+  let (chosen, fifth) = d.stream_number(get(states, name_of(state)), spent + cost + second + third + fourth);
+  return (chosen, cost + second + third + fourth + fifth + entry_count(states));
+}
+
+// The rectangle of the array `o` of four numbers, or a rectangle with no
+// area.
+function (d: Document) rect_of(o: pdf.Object): Box {
+  let none = Box { left: 0.0, bottom: 0.0, right: 0.0, top: 0.0 };
+  if let pdf.List(items) = o {
+    if (items.len() == 4) {
+      return d.box_of(o, none);
+    }
+  }
+  return none;
+}
+
+// The annotation of the dictionary `item`, and the cost of the reads.
+function (d: Document) annotation_of(item: pdf.Object, spent: i64): (Annotation, i64) {
+  let (kind, first) = d.resolved_within(get(item, "Subtype"), spent);
+  let (rect, second) = d.resolved_within(get(item, "Rect"), spent + first);
+  let (flags, third) = d.resolved_within(get(item, "F"), spent + first + second);
+  let (appearance, fourth) = d.appearance_of(item, spent + first + second + third);
+  let found = Annotation { kind: name_of(kind), box: d.rect_of(rect), flags: int_of(flags, 0), appearance: appearance, layer: get(item, "OC") };
+  return (found, first + second + third + fourth + entry_count(item));
+}
+
+// The values of the `Annots` array of the page `p`, and the cost of the
+// reads.
+function (d: Document) annots(p: Page): (pdf.Object[], i64) {
+  if (p.number <= 0) {
+    return ([], 0i64);
+  }
+  let (node, first) = d.object_with_cost(p.number);
+  let (list, second) = d.resolved_with_cost(get(node, "Annots"));
+  let spent = first + second + entry_count(node);
+  if let pdf.List(items) = list {
+    return (items, spent);
+  }
+  return ([], spent);
+}
+
+// The annotations of the page `p`, and the cost of the reads.
+pub function (d: Document) annotations_with_cost(p: Page): (Annotation[], i64) {
+  let out: Annotation[] = [];
+  let (items, spent) = d.annots(p);
+  for item in items {
+    if (out.len() >= ANNOTATIONS || spent > budget(d.limit)) {
+      break;
+    }
+    let (dict, cost) = d.resolved_within(item, spent);
+    spent += cost + 1i64;
+    if let pdf.Dict(_) = dict {
+      let (found, more) = d.annotation_of(dict, spent);
+      out = out.append(found);
+      spent += more;
+    }
+  }
+  return (out, spent);
+}
+
+// The annotations of the page `p`, in the order of the page.
+pub function (d: Document) annotations(p: Page): Annotation[] {
+  let (out, _) = d.annotations_with_cost(p);
+  return out;
+}
+```
+
+### The links
+
+An annotation with the `Subtype` `Link` goes to a place. Its `Dest` is a destination, as that of an item of the outline. If it has no `Dest`, its `A` is an *action*. An action of the type `GoTo` has a destination as its `D`, and an action of the type `URI` has an address as its `URI`.
+
+```fern
+<<links>>=
+// Where a link goes: the index of a page of the document, or an
+// address, which is a URI.
+pub enum Target { ToPage(i32), ToAddress(string) }
+
+// A link of a page: its rectangle on the page, and where it goes.
+pub struct Link { box: Box, target: Target }
+
+// The address of the action of the item `item`, or "" for an item with
+// no action of the type `URI`. The cost of the reads is with it.
+function (d: Document) address_of(item: pdf.Object, spent: i64): (string, i64) {
+  let (action, first) = d.resolved_within(get(item, "A"), spent);
+  let (kind, second) = d.resolved_within(get(action, "S"), spent + first);
+  let (address, third) = d.resolved_within(get(action, "URI"), spent + first + second);
+  let cost = first + second + third + entry_count(action);
+  if let pdf.Text(bytes) = address {
+    return (if (name_of(kind) == "URI") { text(bytes) } else { "" }, cost);
+  }
+  return ("", cost);
+}
+
+// Where the link `item` goes, or None, and the cost of the reads.
+function (d: Document) target_of(p: Places, item: pdf.Object, spent: i64): (Option[Target], i64) {
+  let (dest, first) = d.dest_of(item, spent);
+  if let pdf.Null = dest {
+    let (address, second) = d.address_of(item, spent + first);
+    return (if (address == "") { None } else { Some(ToAddress(address)) }, first + second);
+  }
+  let (page, second) = d.page_at(p, dest, spent + first);
+  return (if (page < 0) { None } else { Some(ToPage(page)) }, first + second);
+}
+
+// The link of the annotation `item`, or None for an annotation that is
+// not a link to a place. The cost of the reads is with it.
+function (d: Document) link_of(p: Places, item: pdf.Object, spent: i64): (Option[Link], i64) {
+  let (kind, first) = d.resolved_within(get(item, "Subtype"), spent);
+  if (name_of(kind) != "Link") {
+    return (None, first + entry_count(item));
+  }
+  let (rect, second) = d.resolved_within(get(item, "Rect"), spent + first);
+  let (target, third) = d.target_of(p, item, spent + first + second);
+  let cost = first + second + third + entry_count(item);
+  if let Some(found) = target {
+    return (Some(Link { box: d.rect_of(rect), target: found }), cost);
+  }
+  return (None, cost);
+}
+
+// The links of the page `p`, and the cost of the reads.
+pub function (d: Document) links_with_cost(p: Page): (Link[], i64) {
+  let out: Link[] = [];
+  let (items, spent) = d.annots(p);
+  if (items.len() == 0) {
+    return (out, spent);
+  }
+  let places = d.destinations();
+  for item in items {
+    if (out.len() >= ANNOTATIONS || spent > budget(d.limit)) {
+      break;
+    }
+    let (dict, cost) = d.resolved_within(item, spent);
+    let (found, more) = d.link_of(places, dict, spent + cost + 1i64);
+    spent += cost + more + 1i64;
+    if let Some(link) = found {
+      out = out.append(link);
+    }
+  }
+  return (out, spent);
+}
+
+// The links of the page `p`, in the order of the page.
+pub function (d: Document) links(p: Page): Link[] {
+  let (out, _) = d.links_with_cost(p);
+  return out;
+}
+```
+
+### Optional content
+
+`OCProperties` of the catalog has the optional content of a document. Its `OCGs` array has each group. Its `D` is the configuration that a reader starts with. `BaseState` of `D` is the state of each group: `ON` or `OFF`. The groups of the `ON` array of `D` are then on, and the groups of its `OFF` array are then off.
+
+The `AS` array of `D` has usage dictionaries. A usage dictionary with the `Event` `View` and the `Category` `View` applies when a reader shows a page on a screen. Each group of its `OCGs` then has the state that the `ViewState` of the group gives. That value is in the `View` dictionary of the `Usage` of the group.
+
+Content names a group with an `OC` value. The value can also be a *membership dictionary*, which has the `Type` `OCMD`. Its `OCGs` is a group or an array of groups, and its `P` is a policy: `AllOn`, `AnyOn`, `AnyOff` or `AllOff`.
+
+The `VE` of a membership dictionary is a *visibility expression*: an array of an operator and its operands. The operator is `And`, `Or` or `Not`. An operand is a group or an expression.
+
+```fern
+<<optional content>>=
+// The state of the optional content of a document. `hidden` has 1 at the
+// number of the object of each group that is off. It is empty for a
+// document with no optional content.
+pub struct Layers { hidden: u8[] }
+
+// The most arrays that a visibility expression has, one in the other,
+// and the most operands that the module reads for one expression.
+const EXPRESSION: i32 = 32;
+
+const OPERANDS: i32 = 1024;
+
+const OPERATORS: string[] = ["And", "Or", "Not"];
+
+// The result of a visibility expression: whether it is true, the cost of
+// the reads, and the count of the operands that the module read.
+struct Verdict { shows: boolean, cost: i64, count: i32 }
+
+// `hidden` with `value` at the number of each reference of the array `o`.
+function with_groups(own hidden: u8[], o: pdf.Object, value: u8): u8[] {
+  let pdf.List(items) = o else {
+    return hidden;
+  };
+  for item in items {
+    if let pdf.Ref(n) = item {
+      if (n > 0 && n < hidden.len()) {
+        hidden = hidden.with(n, value);
+      }
+    }
+  }
+  return hidden;
+}
+
+// Whether `o` is the name `name` or an array with that name.
+function names(o: pdf.Object, name: string): boolean {
+  if let pdf.List(items) = o {
+    for item in items {
+      if (name_of(item) == name) {
+        return true;
+      }
+    }
+    return false;
+  }
+  return name_of(o) == name;
+}
+
+// `hidden` after the usage dictionary `usage` of a configuration, for a
+// reader that shows a page on a screen. `spent` is the cost of the reads
+// before these, and the cost of these reads is with the result.
+function (d: Document) with_usage(own hidden: u8[], usage: pdf.Object, spent: i64): (u8[], i64) {
+  let cost = entry_count(usage);
+  if (name_of(get(usage, "Event")) != "View" || !names(d.resolved(get(usage, "Category")), "View")) {
+    return (hidden, cost);
+  }
+  let pdf.List(groups) = d.resolved(get(usage, "OCGs")) else {
+    return (hidden, cost);
+  };
+  for item in groups {
+    let pdf.Ref(n) = item else {
+      continue;
+    };
+    if (n <= 0 || n >= hidden.len() || spent + cost > d.limit as i64) {
+      continue;
+    }
+    let (group, more) = d.object_with_cost(n);
+    let state = name_of(d.get(d.get(d.get(group, "Usage"), "View"), "ViewState"));
+    cost += more + 1i64;
+    if (state == "ON" || state == "OFF") {
+      hidden = hidden.with(n, if (state == "OFF") { 1u8 } else { 0u8 });
+    }
+  }
+  return (hidden, cost);
+}
+
+// The state of the optional content of the document in the configuration
+// that a reader starts with, for a reader that shows a page on a screen.
+pub function (d: Document) layers(): Layers {
+  let properties = d.get(d.catalog(), "OCProperties");
+  let pdf.Dict(_) = properties else {
+    return Layers { hidden: [] };
+  };
+  let config = d.resolved(get(properties, "D"));
+  let hidden = __alloc_u8(d.places.len());
+  if (name_of(d.resolved(get(config, "BaseState"))) == "OFF") {
+    hidden = with_groups(hidden, d.resolved(get(properties, "OCGs")), 1u8);
+  }
+  hidden = with_groups(hidden, d.resolved(get(config, "ON")), 0u8);
+  hidden = with_groups(hidden, d.resolved(get(config, "OFF")), 1u8);
+  let spent = 0i64;
+  if let pdf.List(usages) = d.resolved(get(config, "AS")) {
+    for usage in usages {
+      let (next, cost) = d.with_usage(hidden, d.resolved(usage), spent);
+      hidden = next;
+      spent += cost;
+    }
+  }
+  return Layers { hidden: hidden };
+}
+
+// Whether the content of the group that `o` refers to shows, and the
+// cost of the reads. A group that is off hides its content only when
+// its `Intent` has `View` or `All`. A group with no `Intent` has `View`.
+function (d: Document) group_shows(l: Layers, o: pdf.Object, spent: i64): (boolean, i64) {
+  let pdf.Ref(n) = o else {
+    return (true, 0i64);
+  };
+  if (n <= 0 || n >= l.hidden.len() || l.hidden[n] == 0u8) {
+    return (true, 0i64);
+  }
+  let (group, first) = d.resolved_within(o, spent);
+  let (intent, second) = d.resolved_within(get(group, "Intent"), spent + first);
+  let cost = first + second + entry_count(group);
+  if let pdf.Null = intent {
+    return (false, cost);
+  }
+  return (!(names(intent, "View") || names(intent, "All")), cost);
+}
+
+// The visibility expression `o`. `o` is a group, or an array of an
+// operator and its operands. `depth` is the count of the arrays that `o`
+// is in. `seen` is the count of the operands that the module read before
+// this one. An array that the module cannot read is true.
+function (d: Document) expressed(l: Layers, o: pdf.Object, depth: i32, spent: i64, seen: i32): Verdict {
+  let (value, cost) = d.resolved_within(o, spent);
+  let pdf.List(items) = value else {
+    let (shows, more) = d.group_shows(l, o, spent + cost);
+    return Verdict { shows: shows, cost: cost + more, count: seen + 1 };
+  };
+  let operator = if (items.len() > 1) { name_of(items[0]) } else { "" };
+  if (depth >= EXPRESSION || !OPERATORS.contains(operator)) {
+    return Verdict { shows: true, cost: cost, count: seen + 1 };
+  }
+  let all = operator != "Or";
+  let count = seen + 1;
+  for k in 1..items.len() {
+    if (count > OPERANDS) {
+      break;
+    }
+    let inner = d.expressed(l, items[k], depth + 1, spent + cost, count);
+    cost += inner.cost;
+    count = inner.count;
+    if (operator == "Not" || inner.shows != all) {
+      return Verdict { shows: inner.shows != (operator == "Not"), cost: cost, count: count };
+    }
+  }
+  return Verdict { shows: all, cost: cost, count: count };
+}
+
+// Whether the counts `on` and `off` of the groups of a membership
+// dictionary show its content with the policy `policy`.
+function agreed(policy: string, on: i32, off: i32): boolean {
+  if (on + off == 0) {
+    return true;
+  }
+  if (policy == "AllOn") {
+    return off == 0;
+  }
+  if (policy == "AnyOff") {
+    return off > 0;
+  }
+  return if (policy == "AllOff") { on == 0 } else { on > 0 };
+}
+
+// Whether the content of the membership dictionary `dict` shows, and the
+// cost of the reads. The content of an expression with too many operands
+// shows.
+function (d: Document) member_shows(l: Layers, dict: pdf.Object, spent: i64): (boolean, i64) {
+  let (expression, first) = d.resolved_within(get(dict, "VE"), spent);
+  if let pdf.List(_) = expression {
+    let found = d.expressed(l, expression, 0, spent + first, 0);
+    return (found.shows || found.count > OPERANDS, first + found.cost + found.count as i64);
+  }
+  let (groups, second) = d.resolved_within(get(dict, "OCGs"), spent + first);
+  let (policy, third) = d.resolved_within(get(dict, "P"), spent + first + second);
+  let cost = first + second + third;
+  let items = if let pdf.List(many) = groups { many } else { [get(dict, "OCGs")] };
+  let (on, off) = (0, 0);
+  for item in items {
+    let pdf.Ref(_) = item else {
+      continue;
+    };
+    if (spent + cost > d.limit as i64) {
+      break;
+    }
+    let (shows, more) = d.group_shows(l, item, spent + cost);
+    cost += more + 1i64;
+    if (shows) {
+      on += 1;
+    } else {
+      off += 1;
+    }
+  }
+  return (agreed(name_of(policy), on, off), cost);
+}
+
+// Whether content with the `OC` value `o` shows, and the cost of the
+// reads. `o` refers to a group or to a membership dictionary. `spent` is
+// the cost of the reads before these.
+pub function (d: Document) shows_with_cost(l: Layers, o: pdf.Object, spent: i64): (boolean, i64) {
+  if (l.hidden.len() == 0) {
+    return (true, 0i64);
+  }
+  let (dict, cost) = d.resolved_within(o, spent);
+  if (name_of(get(dict, "Type")) == "OCMD") {
+    let (shows, more) = d.member_shows(l, dict, spent + cost);
+    return (shows, cost + more + entry_count(dict));
+  }
+  let (shows, more) = d.group_shows(l, o, spent + cost);
+  return (shows, cost + more);
+}
+
+// Whether content with the `OC` value `o` shows.
+pub function (d: Document) shows(l: Layers, o: pdf.Object): boolean {
+  let (shows, _) = d.shows_with_cost(l, o, 0i64);
+  return shows;
 }
 ```

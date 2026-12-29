@@ -142,6 +142,8 @@ gets a note with the two figures, and no download starts.
 - "Download on Wi-Fi" downloads only while the phone
   has Wi-Fi. Without Wi-Fi, the download waits.
 - "Download on any network" also uses a mobile connection.
+- "Stop the download" deletes the files that came. After that, the
+  person can start a different download.
 
 The page shows the part that came as a percentage. After the first
 seconds, it also shows an estimate of the time that remains. When the
@@ -442,6 +444,12 @@ A different app can share a link or a text with Fern Ask. A link starts
 a new conversation that asks for a summary of the page. Other text goes
 to the field, and the person adds a question.
 
+The menu of a text that a person selects in a different app has "Ask
+Fern". It starts a new conversation that shows the text and four buttons:
+"Explain", "Rewrite", "Translate" and "Reply". Each button asks its
+question about the text. The person can also write a question. The app
+does not open a link in the text.
+
 ## Questions about a file
 
 A different app can share a file with Fern Ask, or open a file with it.
@@ -498,6 +506,8 @@ app reads JPEG and PNG files.
 
 A second model answers the questions: SmolVLM-256M-Instruct, a download
 of 513 MB. The app tells the size and downloads it only after a tap. The
+settings show this model below the language models, with a button that
+deletes it. The
 pin of its files is the pin of `examples/ai/checkpoints/manifest.tsv`, and
 the copy into the private directory examines each file. The picture and
 the questions stay on the phone.
@@ -776,8 +786,6 @@ Run it after a change of the prompt, of a function, or of the model.
 
 - The screen for pictures ran on one phone, a OnePlus Open. The model
   described a comic of eight panels as a comic of three panels.
-- The settings do not delete the model for pictures. The storage settings
-  of Android do.
 - One phone ran an earlier build of this app, a OnePlus Open.
   `docs/AI-BENCHMARKS.md` has its figures.
 - The model is small. It can give a wrong answer from correct results, and

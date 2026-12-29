@@ -340,6 +340,7 @@ function main(): i32 {
 // info reads the stats of a file and a directory, the image of the program
 // through /proc/self/exe, and both clocks.
 const processInfoSrc = `import "std/clock";
+import "std/filesystem";
 import "std/rand";
 
 function main(): i32 {
@@ -361,7 +362,7 @@ function main(): i32 {
       print("etc stat failed");
     }
   }
-  match (read_link_bytes("/proc/self/exe")) {
+  match (filesystem.link_target_bytes("/proc/self/exe")) {
     Ok(b) => {
       unsafe {
         print("exe " + string_from_bytes_unchecked(b));

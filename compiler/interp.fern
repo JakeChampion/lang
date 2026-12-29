@@ -3923,7 +3923,7 @@ function call_integer_lane_builtin(name: string, args: Value[]): Value {
   return integer_lanes_map(ls[0], ls[1], verb);
 }
 
-function lanes_binary(code: i32, a: VLanes, rv: Value): Value {
+function lanes_binary(code: ast.Operator, a: VLanes, rv: Value): Value {
   let op = ast.binary_text(code);
   if let VLanes(b) = rv {
     if (a.kind != typeinfo.FloatLane && (op == "+" || op == "-" || op == "*")) {
@@ -4522,9 +4522,9 @@ function call_host_fs_path(name: string, path: string): Value {
 
 function call_host_fs_paths(name: string, from: string, to: string): Value {
   return match (name) {
-    "create_link" => void_result_value(create_link(from, to)),
-    "clone_file" => void_result_value(clone_file(from, to)),
-    "create_symlink" => void_result_value(create_symlink(from, to)),
+    "create_link" => void_result_value(filesystem.hard_link(from, to)),
+    "clone_file" => void_result_value(filesystem.clone(from, to)),
+    "create_symlink" => void_result_value(filesystem.symlink(from, to)),
     _ => void_result_value(rename(from, to)),
   };
 }
@@ -4556,9 +4556,9 @@ function call_host_fs_read(heap: interpheap.Heap, name: string, path: string): V
   return match (name) {
     "read_file" => string_result_value(read_file(path)),
     "read_file_bytes" => bytes_result_value(heap, read_file_bytes(path)),
-    "read_link" => string_result_value(read_link(path)),
+    "read_link" => string_result_value(filesystem.link_target(path)),
     "map_file_unchecked" => unchecked_result_value(read_file_bytes(path)),
-    "read_link_bytes" => bytes_result_value(heap, read_link_bytes(path)),
+    "read_link_bytes" => bytes_result_value(heap, filesystem.link_target_bytes(path)),
     "temp_dir" => string_result_value(temp_dir(path)),
     "stat" => stat_result_value(stat(path)),
     "lstat" => stat_result_value(lstat(path)),
@@ -5409,14 +5409,14 @@ function (own e: Env) write_slot(depth: i32, i: i32, v: Value): Env {
   return match (e.outer) { Some(parent) => Env { ...e, outer: Some(unsafe { share_unchecked(parent) }.write_slot(depth - 1, i, v)) }, None => e };
 }
 
-function sat_exact(code: i32, a: i64, b: i64): i64 {
-  if (code == ast.OP_SAT_ADD) {
+function sat_exact(code: ast.Operator, a: i64, b: i64): i64 {
+  if (code == ast.SatAddOp) {
     return a + b;
   }
-  if (code == ast.OP_SAT_SUB) {
+  if (code == ast.SatSubOp) {
     return a - b;
   }
-  if (code == ast.OP_SAT_SHL) {
+  if (code == ast.SatShlOp) {
     if (b < 0 || b >= 32) {
       return sat_shl_oor(a);
     }
@@ -5450,10 +5450,10 @@ function sat_clamp(v: i64, minv: i64, maxv: i64): i64 {
   return v;
 }
 
-function sat_i64(code: i32, a: i64, b: i64): i64 {
+function sat_i64(code: ast.Operator, a: i64, b: i64): i64 {
   let maxv: i64 = 9223372036854775807;
   let minv: i64 = -9223372036854775807 - 1;
-  if (code == ast.OP_SAT_ADD) {
+  if (code == ast.SatAddOp) {
     if (b > 0 && a > maxv - b) {
       return maxv;
     }
@@ -5462,7 +5462,7 @@ function sat_i64(code: i32, a: i64, b: i64): i64 {
     }
     return a + b;
   }
-  if (code == ast.OP_SAT_SUB) {
+  if (code == ast.SatSubOp) {
     if (b < 0 && a > maxv + b) {
       return maxv;
     }
@@ -5471,7 +5471,7 @@ function sat_i64(code: i32, a: i64, b: i64): i64 {
     }
     return a - b;
   }
-  if (code == ast.OP_SAT_SHL) {
+  if (code == ast.SatShlOp) {
     if (b >= 0 && b < 64) {
       let sh = a << b;
       if (sh >> b == a) {
@@ -5509,24 +5509,24 @@ function sat_i64(code: i32, a: i64, b: i64): i64 {
   return prod;
 }
 
-function sat_u64(code: i32, a: u64, b: u64): i64 {
+function sat_u64(code: ast.Operator, a: u64, b: u64): i64 {
   let one = 1 as u64;
   let maxv = 0 as u64 - one;
-  if (code == ast.OP_SAT_ADD) {
+  if (code == ast.SatAddOp) {
     let s = a + b;
     if (s < a) {
       return maxv as i64;
     }
     return s as i64;
   }
-  if (code == ast.OP_SAT_SUB) {
+  if (code == ast.SatSubOp) {
     if (a < b) {
       return 0;
     }
     let d = a - b;
     return d as i64;
   }
-  if (code == ast.OP_SAT_SHL) {
+  if (code == ast.SatShlOp) {
     if (b < 64 as u64) {
       let sh = a << b;
       if (sh >> b == a) {
@@ -5545,37 +5545,37 @@ function sat_u64(code: i32, a: u64, b: u64): i64 {
   return prod as i64;
 }
 
-function eval_usize_binary(code: i32, a: u64, b: u64): Value {
+function eval_usize_binary(code: ast.Operator, a: u64, b: u64): Value {
   let sh = b & (ptr_bits() - 1) as u64;
-  if (code == ast.OP_ADD) {
+  if (code == ast.AddOp) {
     return v_usize((a + b) as i64);
   }
-  if (code == ast.OP_SUB) {
+  if (code == ast.SubOp) {
     return v_usize((a - b) as i64);
   }
-  if (code == ast.OP_MUL) {
+  if (code == ast.MulOp) {
     return v_usize((a * b) as i64);
   }
-  if (code == ast.OP_DIV || code == ast.OP_REM) {
-    return usize_divide(code == ast.OP_DIV, a, b);
+  if (code == ast.DivOp || code == ast.RemOp) {
+    return usize_divide(code == ast.DivOp, a, b);
   }
-  if (code == ast.OP_SHL) {
+  if (code == ast.ShlOp) {
     return v_usize((a << sh) as i64);
   }
-  if (code == ast.OP_SHR) {
+  if (code == ast.ShrOp) {
     return v_usize((a >> sh) as i64);
   }
   return usize_bitwise(code, a, b);
 }
 
-function usize_bitwise(code: i32, a: u64, b: u64): Value {
-  if (code == ast.OP_AND) {
+function usize_bitwise(code: ast.Operator, a: u64, b: u64): Value {
+  if (code == ast.BitAndOp) {
     return v_usize((a & b) as i64);
   }
-  if (code == ast.OP_OR) {
+  if (code == ast.BitOrOp) {
     return v_usize((a | b) as i64);
   }
-  if (code == ast.OP_XOR) {
+  if (code == ast.BitXorOp) {
     return v_usize((a ^ b) as i64);
   }
   return usize_compare(code, a, b);
@@ -5594,36 +5594,36 @@ function usize_divide(quotient: boolean, a: u64, b: u64): Value {
   return v_usize((a % b) as i64);
 }
 
-function usize_compare(code: i32, a: u64, b: u64): Value {
-  if (code == ast.OP_EQ) {
+function usize_compare(code: ast.Operator, a: u64, b: u64): Value {
+  if (code == ast.EqOp) {
     return v_bool(a == b);
   }
-  if (code == ast.OP_NE) {
+  if (code == ast.NeOp) {
     return v_bool(a != b);
   }
-  if (code == ast.OP_LT) {
+  if (code == ast.LtOp) {
     return v_bool(a < b);
   }
-  if (code == ast.OP_LE) {
+  if (code == ast.LeOp) {
     return v_bool(a <= b);
   }
-  if (code == ast.OP_GT) {
+  if (code == ast.GtOp) {
     return v_bool(a > b);
   }
-  if (code == ast.OP_GE) {
+  if (code == ast.GeOp) {
     return v_bool(a >= b);
   }
   return v_err("operator `" + ast.binary_text(code) + "` is not defined on usize");
 }
 
-function strings_ordered(code: i32, a: string, b: string): boolean {
-  if (code == ast.OP_LT) {
+function strings_ordered(code: ast.Operator, a: string, b: string): boolean {
+  if (code == ast.LtOp) {
     return a < b;
   }
-  if (code == ast.OP_LE) {
+  if (code == ast.LeOp) {
     return a <= b;
   }
-  if (code == ast.OP_GT) {
+  if (code == ast.GtOp) {
     return a > b;
   }
   return a >= b;
@@ -5775,8 +5775,8 @@ function checked_64(op: string, a: i64, b: i64, signed: boolean): Option[i64] {
 }
 
 // `k` is the scalar of `ty`.
-function eval_typed_binary(code: i32, lv: Value, rv: Value, ty: string, k: ast.Scalar): Value {
-  if (ast.is_saturating_code(code) && is_int_like(lv) && is_int_like(rv)) {
+function eval_typed_binary(code: ast.Operator, lv: Value, rv: Value, ty: string, k: ast.Scalar): Value {
+  if (ast.is_saturating(code) && is_int_like(lv) && is_int_like(rv)) {
     if (k == ast.U8Scalar) {
       return v_int(sat_clamp(sat_exact(code, vint_as_i64(lv), vint_as_i64(rv)), 0, 255) as i32);
     }
@@ -5794,7 +5794,7 @@ function eval_typed_binary(code: i32, lv: Value, rv: Value, ty: string, k: ast.S
   return v;
 }
 
-function eval_binary_saturating(code: i32, lv: Value, rv: Value): Value {
+function eval_binary_saturating(code: ast.Operator, lv: Value, rv: Value): Value {
   match (lv) {
     VInt(li) => {
       match (rv) {
@@ -5851,194 +5851,194 @@ function eval_binary_plus(lv: Value, rv: Value): Value {
   }
 }
 
-function eval_binary_i64(code: i32, lv: Value, rv: Value): Value {
+function eval_binary_i64(code: ast.Operator, lv: Value, rv: Value): Value {
   let a = vint_as_i64(lv);
   let b = vint_as_i64(rv);
   let uns = is_vuint64(lv) || is_vuint64(rv);
-  if (code == ast.OP_ADD) {
+  if (code == ast.AddOp) {
     return v_wide(a + b, uns);
   }
-  if (code == ast.OP_SUB) {
+  if (code == ast.SubOp) {
     return v_wide(a - b, uns);
   }
-  if (code == ast.OP_MUL) {
+  if (code == ast.MulOp) {
     return v_wide(a * b, uns);
   }
-  if (code == ast.OP_AND) {
+  if (code == ast.BitAndOp) {
     return v_wide(a & b, uns);
   }
-  if (code == ast.OP_OR) {
+  if (code == ast.BitOrOp) {
     return v_wide(a | b, uns);
   }
-  if (code == ast.OP_XOR) {
+  if (code == ast.BitXorOp) {
     return v_wide(a ^ b, uns);
   }
-  if (code == ast.OP_SHL) {
+  if (code == ast.ShlOp) {
     return v_wide(a << b, uns);
   }
-  if (code == ast.OP_EQ) {
+  if (code == ast.EqOp) {
     return v_bool(a == b);
   }
-  if (code == ast.OP_NE) {
+  if (code == ast.NeOp) {
     return v_bool(a != b);
   }
   if (uns) {
     let ua = a as u64;
     let ub = b as u64;
     let uzero = 0 as u64;
-    if (ast.is_saturating_code(code)) {
+    if (ast.is_saturating(code)) {
       return v_uint64(sat_u64(code, ua, ub));
     }
-    if (code == ast.OP_DIV) {
+    if (code == ast.DivOp) {
       if (ub == uzero) {
         return v_uint64(0);
       }
       let uq = ua / ub;
       return v_uint64(uq as i64);
     }
-    if (code == ast.OP_REM) {
+    if (code == ast.RemOp) {
       if (ub == uzero) {
         return v_uint64(a);
       }
       let ur = ua % ub;
       return v_uint64(ur as i64);
     }
-    if (code == ast.OP_SHR) {
+    if (code == ast.ShrOp) {
       let ush = ua >> ub;
       return v_uint64(ush as i64);
     }
-    if (code == ast.OP_LT) {
+    if (code == ast.LtOp) {
       return v_bool(ua < ub);
     }
-    if (code == ast.OP_LE) {
+    if (code == ast.LeOp) {
       return v_bool(ua <= ub);
     }
-    if (code == ast.OP_GT) {
+    if (code == ast.GtOp) {
       return v_bool(ua > ub);
     }
-    if (code == ast.OP_GE) {
+    if (code == ast.GeOp) {
       return v_bool(ua >= ub);
     }
   }
-  if (ast.is_saturating_code(code)) {
+  if (ast.is_saturating(code)) {
     return v_int64(sat_i64(code, a, b));
   }
-  if (code == ast.OP_DIV) {
+  if (code == ast.DivOp) {
     if (b == 0) {
       return v_int64(0);
     }
     let q64 = a / b;
     return v_int64(q64);
   }
-  if (code == ast.OP_REM) {
+  if (code == ast.RemOp) {
     if (b == 0) {
       return v_int64(a);
     }
     let r64 = a % b;
     return v_int64(r64);
   }
-  if (code == ast.OP_LT) {
+  if (code == ast.LtOp) {
     return v_bool(a < b);
   }
-  if (code == ast.OP_LE) {
+  if (code == ast.LeOp) {
     return v_bool(a <= b);
   }
-  if (code == ast.OP_GT) {
+  if (code == ast.GtOp) {
     return v_bool(a > b);
   }
-  if (code == ast.OP_GE) {
+  if (code == ast.GeOp) {
     return v_bool(a >= b);
   }
-  if (code == ast.OP_SHR) {
+  if (code == ast.ShrOp) {
     return v_int64(a >> b);
   }
   return eval_binary_after_i64(code, lv, rv);
 }
 
-function eval_binary_after_i64(code: i32, lv: Value, rv: Value): Value {
+function eval_binary_after_i64(code: ast.Operator, lv: Value, rv: Value): Value {
   if (is_int_like(lv) && is_int_like(rv) && (is_vuint(lv) || is_vuint(rv))) {
     return eval_binary_u32(code, lv, rv);
   }
   return eval_binary_after_u32(code, lv, rv);
 }
 
-function eval_binary_u32(code: i32, lv: Value, rv: Value): Value {
+function eval_binary_u32(code: ast.Operator, lv: Value, rv: Value): Value {
   let la = vint_bits(lv);
   let rb = vint_bits(rv);
-  if (code == ast.OP_ADD) {
+  if (code == ast.AddOp) {
     return v_uint(la + rb);
   }
-  if (code == ast.OP_SUB) {
+  if (code == ast.SubOp) {
     return v_uint(la - rb);
   }
-  if (code == ast.OP_MUL) {
+  if (code == ast.MulOp) {
     return v_uint(la * rb);
   }
-  if (ast.is_saturating_code(code)) {
+  if (ast.is_saturating(code)) {
     return v_uint(sat_clamp(sat_exact(code, uint_zext(la), uint_zext(rb)), 0, 4294967295) as i32);
   }
-  if (code == ast.OP_AND) {
+  if (code == ast.BitAndOp) {
     return v_uint(la & rb);
   }
-  if (code == ast.OP_OR) {
+  if (code == ast.BitOrOp) {
     return v_uint(la | rb);
   }
-  if (code == ast.OP_XOR) {
+  if (code == ast.BitXorOp) {
     return v_uint(la ^ rb);
   }
-  if (code == ast.OP_SHL) {
+  if (code == ast.ShlOp) {
     return v_uint(la << (rb & 31));
   }
   let ua = uint_zext(la);
   let ub = uint_zext(rb);
-  if (code == ast.OP_SHR) {
+  if (code == ast.ShrOp) {
     let sc = (rb & 31) as i64;
     let shifted = ua >> sc;
     return v_uint(shifted as i32);
   }
-  if (code == ast.OP_DIV) {
+  if (code == ast.DivOp) {
     if (ub == 0) {
       return v_uint(0);
     }
     let uq = ua / ub;
     return v_uint(uq as i32);
   }
-  if (code == ast.OP_REM) {
+  if (code == ast.RemOp) {
     if (ub == 0) {
       return v_uint(la);
     }
     let ur = ua % ub;
     return v_uint(ur as i32);
   }
-  if (code == ast.OP_LT) {
+  if (code == ast.LtOp) {
     return v_bool(ua < ub);
   }
-  if (code == ast.OP_LE) {
+  if (code == ast.LeOp) {
     return v_bool(ua <= ub);
   }
-  if (code == ast.OP_GT) {
+  if (code == ast.GtOp) {
     return v_bool(ua > ub);
   }
-  if (code == ast.OP_GE) {
+  if (code == ast.GeOp) {
     return v_bool(ua >= ub);
   }
-  if (code == ast.OP_EQ) {
+  if (code == ast.EqOp) {
     return v_bool(la == rb);
   }
-  if (code == ast.OP_NE) {
+  if (code == ast.NeOp) {
     return v_bool(la != rb);
   }
   return eval_binary_after_u32(code, lv, rv);
 }
 
-function eval_binary_after_u32(code: i32, lv: Value, rv: Value): Value {
+function eval_binary_after_u32(code: ast.Operator, lv: Value, rv: Value): Value {
   if ((is_vfloat32(lv) || is_vfloat32(rv)) && (is_float_like(lv) || is_int_like(lv)) && (is_float_like(rv) || is_int_like(rv))) {
     return eval_binary_f32(code, lv, rv);
   }
   return eval_binary_after_f32(code, lv, rv);
 }
 
-function eval_binary_f32(code: i32, lv: Value, rv: Value): Value {
+function eval_binary_f32(code: ast.Operator, lv: Value, rv: Value): Value {
   let fa = vfloat_as_f64(lv);
   if (is_int_like(lv)) {
     fa = vint_as_i64(lv) as f64;
@@ -6047,53 +6047,53 @@ function eval_binary_f32(code: i32, lv: Value, rv: Value): Value {
   if (is_int_like(rv)) {
     fb = vint_as_i64(rv) as f64;
   }
-  if (code == ast.OP_ADD) {
+  if (code == ast.AddOp) {
     return v_float32(fa + fb);
   }
-  if (code == ast.OP_SUB) {
+  if (code == ast.SubOp) {
     return v_float32(fa - fb);
   }
-  if (code == ast.OP_MUL) {
+  if (code == ast.MulOp) {
     return v_float32(fa * fb);
   }
-  if (code == ast.OP_DIV) {
+  if (code == ast.DivOp) {
     return v_float32(fa / fb);
   }
-  if (code == ast.OP_REM) {
+  if (code == ast.RemOp) {
     return v_err("`%` on f32 is unsupported");
   }
-  if (code == ast.OP_LT) {
+  if (code == ast.LtOp) {
     return v_bool(fa < fb);
   }
-  if (code == ast.OP_LE) {
+  if (code == ast.LeOp) {
     return v_bool(fa <= fb);
   }
-  if (code == ast.OP_GT) {
+  if (code == ast.GtOp) {
     return v_bool(fa > fb);
   }
-  if (code == ast.OP_GE) {
+  if (code == ast.GeOp) {
     return v_bool(fa >= fb);
   }
-  if (code == ast.OP_EQ) {
+  if (code == ast.EqOp) {
     return v_bool(fa == fb);
   }
-  if (code == ast.OP_NE) {
+  if (code == ast.NeOp) {
     return v_bool(fa != fb);
   }
   return eval_binary_after_f32(code, lv, rv);
 }
 
-function eval_binary_after_f32(code: i32, lv: Value, rv: Value): Value {
-  if (ast.is_saturating_code(code)) {
+function eval_binary_after_f32(code: ast.Operator, lv: Value, rv: Value): Value {
+  if (ast.is_saturating(code)) {
     return eval_binary_saturating(code, lv, rv);
   }
-  if (code == ast.OP_ADD) {
+  if (code == ast.AddOp) {
     return eval_binary_plus(lv, rv);
   }
   return eval_binary_arith(code, lv, rv);
 }
 
-function eval_binary(code: i32, lv: Value, rv: Value): Value {
+function eval_binary(code: ast.Operator, lv: Value, rv: Value): Value {
   if let VInt(_) = lv {
     if let VInt(_) = rv {
       return eval_binary_after_f32(code, lv, rv);
@@ -6111,18 +6111,18 @@ function eval_binary(code: i32, lv: Value, rv: Value): Value {
   return eval_binary_after_i64(code, lv, rv);
 }
 
-function eval_binary_arith_sub_mul_div(code: i32, lv: Value, rv: Value): Value {
+function eval_binary_arith_sub_mul_div(code: ast.Operator, lv: Value, rv: Value): Value {
   match (lv) {
     VInt(li) => {
       match (rv) {
         VInt(ri) => {
-          if (code == ast.OP_SUB) {
+          if (code == ast.SubOp) {
             return v_int(li.v - ri.v);
           }
-          if (code == ast.OP_MUL) {
+          if (code == ast.MulOp) {
             return v_int(li.v * ri.v);
           }
-          if (code == ast.OP_DIV) {
+          if (code == ast.DivOp) {
             if (ri.v == 0) {
               return v_int(0);
             }
@@ -6141,13 +6141,13 @@ function eval_binary_arith_sub_mul_div(code: i32, lv: Value, rv: Value): Value {
     VFloat(lf) => {
       match (rv) {
         VFloat(rf) => {
-          if (code == ast.OP_SUB) {
+          if (code == ast.SubOp) {
             return v_float(lf.v - rf.v);
           }
-          if (code == ast.OP_MUL) {
+          if (code == ast.MulOp) {
             return v_float(lf.v * rf.v);
           }
-          if (code == ast.OP_DIV) {
+          if (code == ast.DivOp) {
             return v_float(lf.v / rf.v);
           }
           return v_err("`%` on f64 is unsupported");
@@ -6163,18 +6163,18 @@ function eval_binary_arith_sub_mul_div(code: i32, lv: Value, rv: Value): Value {
   }
 }
 
-function eval_binary_arith_compare(code: i32, lv: Value, rv: Value): Value {
+function eval_binary_arith_compare(code: ast.Operator, lv: Value, rv: Value): Value {
   match (lv) {
     VInt(li) => {
       match (rv) {
         VInt(ri) => {
-          if (code == ast.OP_LT) {
+          if (code == ast.LtOp) {
             return v_bool(li.v < ri.v);
           }
-          if (code == ast.OP_LE) {
+          if (code == ast.LeOp) {
             return v_bool(li.v <= ri.v);
           }
-          if (code == ast.OP_GT) {
+          if (code == ast.GtOp) {
             return v_bool(li.v > ri.v);
           }
           return v_bool(li.v >= ri.v);
@@ -6187,13 +6187,13 @@ function eval_binary_arith_compare(code: i32, lv: Value, rv: Value): Value {
     VFloat(lf) => {
       match (rv) {
         VFloat(rf) => {
-          if (code == ast.OP_LT) {
+          if (code == ast.LtOp) {
             return v_bool(lf.v < rf.v);
           }
-          if (code == ast.OP_LE) {
+          if (code == ast.LeOp) {
             return v_bool(lf.v <= rf.v);
           }
-          if (code == ast.OP_GT) {
+          if (code == ast.GtOp) {
             return v_bool(lf.v > rf.v);
           }
           return v_bool(lf.v >= rf.v);
@@ -6215,20 +6215,20 @@ function eval_binary_arith_compare(code: i32, lv: Value, rv: Value): Value {
   }
 }
 
-function eval_binary_arith_equal(code: i32, lv: Value, rv: Value): Value {
+function eval_binary_arith_equal(code: ast.Operator, lv: Value, rv: Value): Value {
   let eq = value_eq(lv, rv);
-  if (code == ast.OP_EQ) {
+  if (code == ast.EqOp) {
     return v_bool(eq);
   }
   return v_bool(!eq);
 }
 
-function eval_binary_arith_logic(code: i32, lv: Value, rv: Value): Value {
+function eval_binary_arith_logic(code: ast.Operator, lv: Value, rv: Value): Value {
   match (lv) {
     VBool(lb) => {
       match (rv) {
         VBool(rb) => {
-          if (code == ast.OP_LAND) {
+          if (code == ast.AndOp) {
             return v_bool(lb.v && rb.v);
           }
           return v_bool(lb.v || rb.v);
@@ -6244,21 +6244,21 @@ function eval_binary_arith_logic(code: i32, lv: Value, rv: Value): Value {
   }
 }
 
-function eval_binary_arith_bits(code: i32, lv: Value, rv: Value): Value {
+function eval_binary_arith_bits(code: ast.Operator, lv: Value, rv: Value): Value {
   match (lv) {
     VInt(li) => {
       match (rv) {
         VInt(ri) => {
-          if (code == ast.OP_AND) {
+          if (code == ast.BitAndOp) {
             return v_int(li.v & ri.v);
           }
-          if (code == ast.OP_OR) {
+          if (code == ast.BitOrOp) {
             return v_int(li.v | ri.v);
           }
-          if (code == ast.OP_XOR) {
+          if (code == ast.BitXorOp) {
             return v_int(li.v ^ ri.v);
           }
-          if (code == ast.OP_SHL) {
+          if (code == ast.ShlOp) {
             return v_int(li.v << ri.v);
           }
           return v_int(li.v >> ri.v);
@@ -6274,27 +6274,19 @@ function eval_binary_arith_bits(code: i32, lv: Value, rv: Value): Value {
   }
 }
 
-function unknown_binary_op(code: i32): Value {
+function unknown_binary_op(code: ast.Operator): Value {
   return v_err("unknown binary op: " + ast.binary_text(code));
 }
 
-function eval_binary_arith(code: i32, lv: Value, rv: Value): Value {
-  if (code >= ast.OP_SUB && code <= ast.OP_REM) {
-    return eval_binary_arith_sub_mul_div(code, lv, rv);
-  }
-  if (code >= ast.OP_AND && code <= ast.OP_SHR) {
-    return eval_binary_arith_bits(code, lv, rv);
-  }
-  if (ast.is_order_code(code)) {
-    return eval_binary_arith_compare(code, lv, rv);
-  }
-  if (code == ast.OP_EQ || code == ast.OP_NE) {
-    return eval_binary_arith_equal(code, lv, rv);
-  }
-  if (code == ast.OP_LAND || code == ast.OP_LOR) {
-    return eval_binary_arith_logic(code, lv, rv);
-  }
-  return unknown_binary_op(code);
+function eval_binary_arith(code: ast.Operator, lv: Value, rv: Value): Value {
+  return match (ast.group_of(code)) {
+    ast.ArithmeticGroup => if (code == ast.AddOp) { unknown_binary_op(code) } else { eval_binary_arith_sub_mul_div(code, lv, rv) },
+    ast.BitGroup => eval_binary_arith_bits(code, lv, rv),
+    ast.OrderGroup => eval_binary_arith_compare(code, lv, rv),
+    ast.EqualGroup => eval_binary_arith_equal(code, lv, rv),
+    ast.LogicGroup => eval_binary_arith_logic(code, lv, rv),
+    ast.NoGroup | ast.SaturatingGroup | ast.CheckedGroup => unknown_binary_op(code),
+  };
 }
 
 function f64_trunc_u32(v: f64): i32 {
@@ -6915,13 +6907,13 @@ function eval_binary_expr(b: ast.ExprBinary, own env: Env): ExprResult {
   if (is_err(lv)) {
     return with_env(lv, env);
   }
-  if (b.code == ast.OP_LAND || b.code == ast.OP_LOR) {
+  if (b.operator == ast.AndOp || b.operator == ast.OrOp) {
     match (lv) {
       VBool(lb) => {
-        if (b.code == ast.OP_LAND && !lb.v) {
+        if (b.operator == ast.AndOp && !lb.v) {
           return with_env(v_bool(false), env);
         }
-        if (b.code == ast.OP_LOR && lb.v) {
+        if (b.operator == ast.OrOp && lb.v) {
           return with_env(v_bool(true), env);
         }
       },
@@ -6935,8 +6927,9 @@ function eval_binary_expr(b: ast.ExprBinary, own env: Env): ExprResult {
     return with_env(rv, env);
   }
   let (bty, scalar) = binary_scalar(b.ty, b.scalar, env);
-  if (both_i32(lv, rv) && !ast.is_checked_code(b.code)) {
-    return with_env(eval_typed_binary(b.code, lv, rv, bty, scalar), env);
+  let group = ast.group_of(b.operator);
+  if (both_i32(lv, rv) && group != ast.CheckedGroup) {
+    return with_env(eval_typed_binary(b.operator, lv, rv, bty, scalar), env);
   }
   if (float_width(rv).len() > 0 && (ast.is_unsettled_int_literal(b.left) || ast.float_literal_tree(b.left))) {
     let lv_r = eval_expr(float_operand(b.left, b.right, rv), env);
@@ -6947,26 +6940,26 @@ function eval_binary_expr(b: ast.ExprBinary, own env: Env): ExprResult {
   if (overload.len() > 0) {
     return with_env(call_method(env.heap, lv, overload, [rv], env.funcs, env.owners, env.type_decls), env);
   }
-  if (ast.is_checked_code(b.code)) {
+  if (group == ast.CheckedGroup) {
     return with_env(eval_checked(b.op, lv, rv, checked_operand_type(b, lv)), env);
   }
-  if ((b.code == ast.OP_EQ || b.code == ast.OP_NE) && has_eq_method(lv, env.funcs, env.owners)) {
+  if (group == ast.EqualGroup && has_eq_method(lv, env.funcs, env.owners)) {
     let e = call_method(env.heap, lv, "eq", [rv], env.funcs, env.owners, env.type_decls);
     if let VBool(eb) = e {
-      if (b.code == ast.OP_NE) {
+      if (b.operator == ast.NeOp) {
         return with_env(v_bool(!eb.v), env);
       }
     }
     return with_env(e, env);
   }
-  if (ast.is_order_code(b.code) && orders_by_cmp(lv)) {
+  if (group == ast.OrderGroup && orders_by_cmp(lv)) {
     let c = call_method(env.heap, lv, "cmp", [rv], env.funcs, env.owners, env.type_decls);
     if (is_err(c)) {
       return with_env(c, env);
     }
-    return with_env(eval_binary(b.code, c, v_int(0)), env);
+    return with_env(eval_binary(b.operator, c, v_int(0)), env);
   }
-  return with_env(eval_typed_binary(b.code, lv, rv, bty, scalar), env);
+  return with_env(eval_typed_binary(b.operator, lv, rv, bty, scalar), env);
 }
 
 // The type of an operator result and its scalar. An associated type of a
@@ -12640,7 +12633,7 @@ function eval_match_stmt_mode(m: ast.StmtMatch, own env: Env, value_form: boolea
         if (is_err(low)) {
           return step_stop(env, low);
         }
-        matched = match_test_passes(eval_binary(ast.OP_EQ, sv, low));
+        matched = match_test_passes(eval_binary(ast.EqOp, sv, low));
         if (literal.has_range) {
           let high_r = eval_expr(float_operand(literal.range_hi, m.scrutinee, sv), env);
           env = high_r.env;
@@ -12648,8 +12641,8 @@ function eval_match_stmt_mode(m: ast.StmtMatch, own env: Env, value_form: boolea
           if (is_err(high)) {
             return step_stop(env, high);
           }
-          let upper = if (literal.range_inclusive) { ast.OP_LE } else { ast.OP_LT };
-          matched = match_test_passes(eval_binary(ast.OP_GE, sv, low)) && match_test_passes(eval_binary(upper, sv, high));
+          let upper = if (literal.range_inclusive) { ast.LeOp } else { ast.LtOp };
+          matched = match_test_passes(eval_binary(ast.GeOp, sv, low)) && match_test_passes(eval_binary(upper, sv, high));
         }
         if (matched && literal.at_binding.len() > 0) {
           bind_names = bind_names.append(literal.at_binding);

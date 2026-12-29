@@ -48,7 +48,8 @@ func fernString(tb testing.TB, src string, at int) (string, int) {
 }
 
 // pdfVectorFiles returns the PDF file of each case of a vectors file of the
-// renderer tests, as `file_of` of tests/stdlib/pdf_render_test.fern makes it.
+// renderer tests, as `file_with` of tests/stdlib/pdf_render_test.fern makes
+// it. Only some vectors files have keys of the catalog.
 func pdfVectorFiles(tb testing.TB, name string) [][]byte {
 	tb.Helper()
 	src, err := os.ReadFile(e2eharness.RepoPath("tests", "stdlib", name))
@@ -72,6 +73,12 @@ func pdfVectorFiles(tb testing.TB, name string) [][]byte {
 			return value
 		}
 		field("name")
+		catalog := ""
+		if strings.HasPrefix(line[at:], `, catalog: "`) {
+			if catalog = field("catalog"); catalog != "" {
+				catalog += " "
+			}
+		}
 		page, resources, content := field("page"), field("resources"), field("content")
 		k := strings.Index(line[at:], "extra: [")
 		if k < 0 {
@@ -79,7 +86,7 @@ func pdfVectorFiles(tb testing.TB, name string) [][]byte {
 		}
 		at += k + len("extra: [")
 		var file strings.Builder
-		file.WriteString("%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n")
+		fmt.Fprintf(&file, "%%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R %s>>\nendobj\n", catalog)
 		file.WriteString("2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n")
 		fmt.Fprintf(&file, "3 0 obj\n<< /Type /Page /Parent 2 0 R %s /Contents 4 0 R /Resources << %s >> >>\nendobj\n", page, resources)
 		fmt.Fprintf(&file, "4 0 obj\n<< /Length %d >>\nstream\n%s\nendstream\nendobj\n", len(content), content)

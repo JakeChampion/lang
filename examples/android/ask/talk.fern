@@ -298,6 +298,11 @@ pub function file_of(attached: string): string {
   return line.trim_end_chars(":").to_owned();
 }
 
+// The text of the file whose text is `attached`, without its first line.
+pub function text_of(attached: string): string {
+  return attached.drop(attached.split("\n")[0].len() + 1).to_owned();
+}
+
 // The text of a question for the model: the question, and the text
 // `attached` that the app read for it.
 pub function heard(question: string, attached: string): string {

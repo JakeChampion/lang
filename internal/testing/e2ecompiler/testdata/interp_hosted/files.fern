@@ -87,20 +87,20 @@ function main(): i32 {
   done("create_dir again", create_dir(d + "/sub", 493));
   done("create_dir_all", create_dir_all(d + "/deep/er/est"));
   show_stat("stat dir", stat(d + "/sub"));
-  done("create_symlink", create_symlink("a.txt", d + "/link"));
-  match (read_link(d + "/link")) {
+  done("create_symlink", filesystem.symlink("a.txt", d + "/link"));
+  match (filesystem.link_target(d + "/link")) {
     Ok(s) => { print("read_link: " + s); },
     Err(e) => { print("read_link: " + kind(e)); }
   }
   show_stat("lstat link", lstat(d + "/link"));
   show_stat("stat link", stat(d + "/link"));
-  done("create_link", create_link(d + "/a.txt", d + "/hard"));
+  done("create_link", filesystem.hard_link(d + "/a.txt", d + "/hard"));
   show_stat("stat hard", stat(d + "/hard"));
   done("rename", rename(d + "/hard", d + "/hard2"));
   done("rename_noreplace", filesystem.rename_new(d + "/hard2", d + "/a.txt"));
   done("rename_exchange", filesystem.exchange(d + "/b.bin", d + "/hard2"));
   show_stat("stat exchanged", stat(d + "/b.bin"));
-  done("clone_file", clone_file(d + "/a.txt", d + "/cloned"));
+  done("clone_file", filesystem.clone(d + "/a.txt", d + "/cloned"));
   done("write clone", write_file(d + "/clone", "hello world"));
   done("truncate", truncate(d + "/clone", 3i64));
   show_stat("stat truncated", stat(d + "/clone"));

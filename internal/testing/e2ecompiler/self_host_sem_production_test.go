@@ -2846,8 +2846,8 @@ function files(dir: string): i32 {
     match (create_dir(sub, 448)) { Ok(u) => { n = n + 1; }, Err(e) => { n = n + 1000; } }
     match (filemode.check_access(sub, 0)) { Ok(u) => { n = n + 2; }, Err(e) => { n = n + 2000; } }
     match (rename(sub, dir + "/e")) { Ok(u) => { n = n + 4; }, Err(e) => { n = n + 4000; } }
-    match (create_symlink(dir + "/e", dir + "/l")) { Ok(u) => { n = n + 8; }, Err(e) => { n = n + 8000; } }
-    match (read_link(dir + "/l")) { Ok(t) => { if (t.len() > 0) { n = n + 16; } }, Err(e) => { n = n + 16000; } }
+    match (filesystem.symlink(dir + "/e", dir + "/l")) { Ok(u) => { n = n + 8; }, Err(e) => { n = n + 8000; } }
+    match (filesystem.link_target(dir + "/l")) { Ok(t) => { if (t.len() > 0) { n = n + 16; } }, Err(e) => { n = n + 16000; } }
     match (filemode.set(dir + "/e", 493)) { Ok(u) => { n = n + 32; }, Err(e) => { n = n + 32000; } }
     match (filesystem.info(dir)) { Ok(fs) => { n = n + 64; }, Err(e) => { n = n + 64000; } }
     match (remove_file(dir + "/l")) { Ok(u) => { n = n + 128; }, Err(e) => { n = n + 128000; } }
@@ -3158,6 +3158,7 @@ function main(): i32 {
 }
 `},
 	{name: "os-floor-fresh-results-are-freed", atLeast: 3, want: "57|", nativeOnly: true, src: `import "std/filemode";
+import "std/filesystem";
 import "std/system";
 import "std/terminal";
 import "std/identity";
@@ -3167,7 +3168,7 @@ function leaves(dir: string, p: string): i32 {
     let n: i32 = 0;
     match (create_dir(p + ".d", 493)) { Ok(_) => { n = n + 1; }, Err(_) => { n = n + 2; } }
     match (remove_dir(p + ".d")) { Ok(_) => { n = n + 1; }, Err(_) => { n = n + 2; } }
-    match (create_link(p, p + ".h")) { Ok(_) => { n = n + 1; }, Err(_) => { n = n + 2; } }
+    match (filesystem.hard_link(p, p + ".h")) { Ok(_) => { n = n + 1; }, Err(_) => { n = n + 2; } }
     match (rename(p + ".h", p + ".r")) { Ok(_) => { n = n + 1; }, Err(_) => { n = n + 2; } }
     match (remove_file(p + ".r")) { Ok(_) => { n = n + 1; }, Err(_) => { n = n + 2; } }
     match (filemode.set(p, 420)) { Ok(_) => { n = n + 1; }, Err(_) => { n = n + 2; } }
@@ -3186,16 +3187,16 @@ function each(dir: string): i32 {
     n = n + sys.len() % 7;
     let env: string[] = environ();
     if (env.len() > 0) { n = n + 1; }
-    match (create_symlink("target", dir + "/lnk")) {
+    match (filesystem.symlink("target", dir + "/lnk")) {
         Ok(_) => {
-            match (read_link(dir + "/lnk")) {
+            match (filesystem.link_target(dir + "/lnk")) {
                 Ok(t) => { n = n + t.len(); },
                 Err(_) => {}
             }
         },
         Err(_) => { n = n + 1; }
     }
-    match (create_symlink("target", dir + "/missing/lnk")) {
+    match (filesystem.symlink("target", dir + "/missing/lnk")) {
         Ok(_) => {},
         Err(_) => { n = n + 2; }
     }
@@ -4792,6 +4793,7 @@ function main(): i32 {
 		"runtime __fern_remove_file: produced", "runtime __fern_remove_dir: produced",
 		"runtime __fern_set_priority: produced", "runtime __fern_truncate: produced",
 	}, src: `import "std/filemode";
+import "std/filesystem";
 import "std/process";
 function ok(r: Result[void, IoError]): i32 {
     match (r) { Ok(_) => { return 1; }, Err(_) => { return 0; } }
@@ -4806,7 +4808,7 @@ function main(): i32 {
     let n: i32 = 0;
     n = n + ok(create_dir(d, 493));
     n = n + ok(filemode.set(d, 448));
-    n = n + ok(create_symlink("nowhere", d + "/s"));
+    n = n + ok(filesystem.symlink("nowhere", d + "/s"));
     n = n + ok(rename(d + "/s", d + "/t"));
     n = n + ok(remove_file(d + "/t"));
     n = n + ok(remove_dir(d));

@@ -12,6 +12,10 @@ The samples of a component are in a plane. A baseline scan with all the componen
 
 `decode_pixels` gives the pixels with the channels of the file. A file with one component gives one gray byte for each pixel. A file with three components gives a red, a green and a blue byte for each pixel.
 
+A file with four components has the inks of a print: cyan, magenta, yellow and black. `decode_pixels` gives the four levels of each pixel as the file has them. `decode_image` gives the red, the green and the blue that the inks make on white paper.
+
+Adobe software writes an APP14 segment with a *colour transform*. The transform 0 tells that the components are the colours: red, green and blue, or the four inks. The transform 1 is YCbCr. The transform 2 is YCCK: the first three components are the YCbCr form of the complements of cyan, magenta and yellow.
+
 `decode_smaller` gives an image that is 2, 4 or 8 times smaller in each direction. The transform of a block then gives 4 by 4, 2 by 2 or 1 by 1 samples from the low frequencies. This is less work than a decode of the full image.
 
 The transform and the conversion are the integer forms of the Independent JPEG Group code. The pixels of a valid file are the same as those of libjpeg-turbo with `JDCT_ISLOW` and without its fancy chroma filter, at each size.
@@ -20,11 +24,17 @@ The transform and the conversion are the integer forms of the Independent JPEG G
 
 ## Contracts
 
-The decoder accepts 8-bit Huffman-coded files with one or three components: baseline (SOF0), extended (SOF1) and progressive (SOF2), with any sampling factors and with restart intervals. It refuses lossless and arithmetic-coded files with `Unsupported`. It also refuses with `Unsupported` a frame with more pixels than the limit, before it allocates for the image. `decode_image_limit`, `decode_pixels` and `decode_smaller` take the limit, which is for the pixels of the frame at its full size. `decode_image` uses `MAX_PIXELS`, the most pixels that the buffers of an image can hold.
+The decoder accepts 8-bit Huffman-coded files with one, three or four components: baseline (SOF0), extended (SOF1) and progressive (SOF2), with any sampling factors and with restart intervals. It refuses lossless and arithmetic-coded files with `Unsupported`. It also refuses with `Unsupported` a frame with more pixels than the limit, before it allocates for the image. `decode_image_limit`, `decode_pixels` and `decode_smaller` take the limit, which is for the pixels of the frame at its full size. `decode_image` uses `MAX_PIXELS`, the most pixels that the buffers of an image can hold.
 
 Data that ends early gives `Truncated`. The decoder does not read the data after a baseline scan that has all the components, so a fault there is not an error. A scan with corrupt data gives an image with wrong pixels in the blocks after the fault, not an error. A scan that uses a Huffman table that the file does not define is corrupt data in the same way. The pixels of `decode_image` are RGBA, and each alpha is 255.
 
 A side of a smaller image is the side of the frame divided by 2, 4 or 8, rounded up.
+
+A file with three components is YCbCr, unless its Adobe segment has the transform 0. A file with four components is YCCK when its Adobe segment has the transform 2, and its components are the inks if not.
+
+In a file with four components, a level of 255 is no ink and a level of 0 is all of the ink. Adobe software writes the levels in this form. `decode_pixels` does not change the levels. For `decode_image`, a level is the light that the ink lets through. Each of the red, the green and the blue is the product of the light of its ink and the light of the black.
+
+`size_of` gives the width and the height of the frame, and does not read the scans. It gives None for a file that the decoder refuses because of its frame.
 
 The decoder does not turn the image. `orientation` gives the EXIF orientation of a file, a number from 1 to 8, and 1 is an upright image. A camera writes a different number when it holds the sensor on its side. A file with no EXIF segment, and a segment that the function cannot read, give 1.
 
@@ -111,7 +121,8 @@ pub struct Image { width: i32, height: i32, pixels: u8[] }
 
 // The pixels of an image of `width` by `height` pixels, row by row, with
 // `channels` bytes for each pixel. One channel is a gray level. Three
-// channels are red, green and blue.
+// channels are red, green and blue. Four channels are cyan, magenta,
+// yellow and black.
 pub struct Pixels { width: i32, height: i32, channels: i32, bytes: u8[] }
 
 pub enum DecodeError { NotJpeg, Unsupported(string), Truncated, Corrupt(string) }
@@ -255,6 +266,12 @@ struct Decoder {
   // The samples of the image in one row of one MCU, for each factor of 1: 8,
   // 4, 2 or 1.
   size: i32,
+  // The colour transform of the Adobe segment, or -1 for a file with no
+  // such segment. With 0, the components are the colours. With 1, they
+  // are YCbCr, and with 2 they are YCCK.
+  adobe: i32,
+  // The pixels of the result are RGBA.
+  opaque: boolean,
 }
 
 // The size of the image that the decoder gives.
@@ -266,18 +283,18 @@ function (d: Decoder) out_height(): i32 {
   return (d.height * d.size + 7) / 8;
 }
 
-// The bytes of each pixel, which are four with `opaque`.
-function (d: Decoder) channels(opaque: boolean): i32 {
-  return if (opaque) { 4 } else { d.comps.len() };
+// The bytes of each pixel, which are four in an `opaque` decoder.
+function (d: Decoder) channels(): i32 {
+  return if (d.opaque) { 4 } else { d.comps.len() };
 }
 
 // The buffer for the pixels of the image, before the decoder writes them.
-function (d: Decoder) no_pixels(opaque: boolean): u8[] {
-  return __alloc_u8(d.out_width() * d.out_height() * d.channels(opaque));
+function (d: Decoder) no_pixels(): u8[] {
+  return __alloc_u8(d.out_width() * d.out_height() * d.channels());
 }
 
-function (d: Decoder) pixels(own bytes: u8[], opaque: boolean): Pixels {
-  return Pixels { width: d.out_width(), height: d.out_height(), channels: d.channels(opaque), bytes: bytes };
+function (d: Decoder) pixels(own bytes: u8[]): Pixels {
+  return Pixels { width: d.out_width(), height: d.out_height(), channels: d.channels(), bytes: bytes };
 }
 
 function u16_at(b: [u8], at: i32): i32 {
@@ -389,7 +406,8 @@ pub function decode_image_limit(data: [u8], max_pixels: i64): Result[Image, Deco
 // The pixels of the JPEG file `data` with the channels of the file, or an
 // error for a frame of more than `max_pixels` pixels. A file with one
 // component gives one gray byte for each pixel. A file with three
-// components gives a red, a green and a blue byte for each pixel.
+// components gives a red, a green and a blue byte for each pixel. A file
+// with four components gives the levels of its four inks.
 pub function decode_pixels(data: [u8], max_pixels: i64): Result[Pixels, DecodeError] {
   return decode_file(data, max_pixels, 8, false);
 }
@@ -402,6 +420,40 @@ pub function decode_smaller(data: [u8], max_pixels: i64, shrink: i32): Result[Pi
   return decode_file(data, max_pixels, size, false);
 }
 
+// The width and the height of the frame of the JPEG file `data`, or None
+// for data with no frame that the decoder accepts. The function does not
+// read the scans.
+pub function size_of(data: [u8]): Option[(i32, i32)] {
+  if (!starts_jpeg(data)) {
+    return None;
+  }
+  let at = next_marker(data, 2);
+  while (at >= 0) {
+    let end = at + 2 + u16_at(data, at + 2);
+    let marker = data[at + 1] as i32;
+    if (end > data.len() || marker == 218 || other_frame(marker)) {
+      return None;
+    }
+    if (huffman_frame(marker)) {
+      return frame_size(data, at + 4, end);
+    }
+    at = next_marker(data, end);
+  }
+  return None;
+}
+
+// The width and the height in the frame segment from `seg` to `end`.
+function frame_size(b: [u8], seg: i32, end: i32): Option[(i32, i32)] {
+  if (end - seg < 6 || b[seg] != 8u8) {
+    return None;
+  }
+  let (height, width, n) = (u16_at(b, seg + 1), u16_at(b, seg + 3), b[seg + 5] as i32);
+  if (width == 0 || height == 0 || n != 1 && n != 3 && n != 4) {
+    return None;
+  }
+  return Some((width, height));
+}
+
 // The image in `data`, with `size` samples for each 8 of the frame. With
 // `opaque`, it has four bytes for each pixel.
 function decode_file(data: [u8], max_pixels: i64, size: i32, opaque: boolean): Result[Pixels, DecodeError] {
@@ -409,7 +461,7 @@ function decode_file(data: [u8], max_pixels: i64, size: i32, opaque: boolean): R
   if (!starts_jpeg(b)) {
     return Err(NotJpeg);
   }
-  let d = Decoder { data: b, width: 0, height: 0, progressive: false, comps: [], quant: [[], [], [], []], dc_tables: [no_table(), no_table(), no_table(), no_table()], ac_tables: [no_table(), no_table(), no_table(), no_table()], restart: 0, hmax: 1, vmax: 1, mcux: 0, mcuy: 0, frame: false, max_pixels: max_pixels, size: size };
+  let d = Decoder { data: b, width: 0, height: 0, progressive: false, comps: [], quant: [[], [], [], []], dc_tables: [no_table(), no_table(), no_table(), no_table()], ac_tables: [no_table(), no_table(), no_table(), no_table()], restart: 0, hmax: 1, vmax: 1, mcux: 0, mcuy: 0, frame: false, max_pixels: max_pixels, size: size, adobe: -1, opaque: opaque };
   let coef: i32[] = [];
   let planes: u8[] = [];
   let scanned = false;
@@ -439,8 +491,8 @@ function decode_file(data: [u8], max_pixels: i64, size: i32, opaque: boolean): R
         d = laid_out(d, rows);
         planes = empty_planes(d);
         if (direct) {
-          let (_, pixels, _) = sequential_scan(d, seg, planes, d.no_pixels(opaque), d.channels(opaque), true);
-          return Ok(d.pixels(pixels, opaque));
+          let (_, pixels, _) = sequential_scan(d, seg, planes, d.no_pixels(), d.channels(), true);
+          return Ok(d.pixels(pixels));
         }
         if (d.progressive) {
           coef = __alloc_i32(total_blocks(d) * 64);
@@ -477,8 +529,8 @@ function decode_file(data: [u8], max_pixels: i64, size: i32, opaque: boolean): R
   if (d.progressive) {
     planes = transformed(d, coef, planes);
   }
-  let pixels = put_rows(d.no_pixels(opaque), d, planes, d.channels(opaque), 0, d.out_height());
-  return Ok(d.pixels(pixels, opaque));
+  let pixels = put_rows(d.no_pixels(), d, planes, d.channels(), 0, d.out_height());
+  return Ok(d.pixels(pixels));
 }
 
 function copy(data: [u8]): u8[] {
@@ -610,7 +662,27 @@ function segment(own d: Decoder, marker: i32, seg: i32, end: i32): Result[Decode
   if (other_frame(marker)) {
     return Err(Unsupported("lossless or arithmetic coding"));
   }
+  if (marker == 238) {
+    let transform = adobe_transform(d.data, seg, end, d.adobe);
+    return Ok(Decoder { ...d, adobe: transform });
+  }
   return Ok(d);
+}
+
+// The colour transform of the APP14 segment from `seg` to `end`, or
+// `otherwise` for a segment that is not from Adobe software. The segment
+// has the text `Adobe`, six bytes, and then the transform.
+function adobe_transform(b: [u8], seg: i32, end: i32, otherwise: i32): i32 {
+  let name = [65u8, 100u8, 111u8, 98u8, 101u8];
+  if (end - seg < 12) {
+    return otherwise;
+  }
+  for i in 0..name.len() {
+    if (b[seg + i] != name[i]) {
+      return otherwise;
+    }
+  }
+  return b[seg + 11] as i32;
 }
 
 function zeros(n: i32): i32[] {
@@ -706,7 +778,7 @@ function frame(own d: Decoder, seg: i32, end: i32, progressive: boolean): Result
   let height = u16_at(b, seg + 1);
   let width = u16_at(b, seg + 3);
   let n = b[seg + 5] as i32;
-  if (width <= 0 || height <= 0 || n != 1 && n != 3) {
+  if (width <= 0 || height <= 0 || n != 1 && n != 3 && n != 4) {
     return Err(Unsupported("this size or count of components"));
   }
   let (hmax, vmax) = max_sampling(b, seg, n);
@@ -1731,6 +1803,85 @@ function row_of(d: Decoder, c: Component, y: i32): i32 {
   return c.at + y * c.v * c.size / (d.vmax * d.size) * c.stride;
 }
 
+// The row `y` of the component `c` in `line`, with one sample for each
+// pixel of the image.
+function full_row(own line: u8[], d: Decoder, planes: [u8], c: Component, y: i32): u8[] {
+  return spread(line, planes, row_of(d, c, y), c.h * c.size, d.hmax * d.size, d.out_width());
+}
+
+// Writes `rows` rows of an image whose three components are red, green
+// and blue. The Adobe segment of such a file has the transform 0.
+function plain_rows(own out: u8[], d: Decoder, planes: [u8], channels: i32, first: i32, rows: i32): u8[] {
+  let width = d.out_width();
+  let (red, green, blue) = (__alloc_u8(width + ROW_SLACK), __alloc_u8(width + ROW_SLACK), __alloc_u8(width + ROW_SLACK));
+  for y in 0..rows {
+    red = full_row(red, d, planes, d.comps[0], y);
+    green = full_row(green, d, planes, d.comps[1], y);
+    blue = full_row(blue, d, planes, d.comps[2], y);
+    let to = (first + y) * width * channels;
+    for x in 0..width {
+      let at = to + channels * x;
+      out = out.with(at, red[x]).with(at + 1, green[x]).with(at + 2, blue[x]);
+      if (channels == 4) {
+        out = out.with(at + 3, 255u8);
+      }
+    }
+  }
+  return out;
+}
+
+// The product of two levels, where 255 is 1.
+function scaled(a: i32, b: i32): u8 {
+  return ((a * b + 127) / 255) as u8;
+}
+
+// Writes a row of `width` pixels of four inks to `out` from `to`. `inks`
+// has the cyan, the magenta and the yellow of each pixel, and `key` has
+// the black. A decoder that is not `opaque` writes the four levels. An
+// `opaque` decoder writes the red, the green and the blue: the level of
+// an ink is the light that the ink lets through.
+function ink_row(own out: u8[], to: i32, width: i32, opaque: boolean, inks: [u8], key: [u8]): u8[] {
+  for x in 0..width {
+    let at = to + 4 * x;
+    let k = key[x];
+    if (opaque) {
+      let light = k as i32;
+      out = out.with(at, scaled(inks[3 * x] as i32, light)).with(at + 1, scaled(inks[3 * x + 1] as i32, light));
+      out = out.with(at + 2, scaled(inks[3 * x + 2] as i32, light)).with(at + 3, 255u8);
+    } else {
+      out = out.with(at, inks[3 * x]).with(at + 1, inks[3 * x + 1]).with(at + 2, inks[3 * x + 2]).with(at + 3, k);
+    }
+  }
+  return out;
+}
+
+// Writes `rows` rows of an image with four components. The components
+// are cyan, magenta, yellow and black. With the Adobe transform 2, the
+// first three are the YCbCr form of the complements of the three inks.
+function ink_rows(own out: u8[], d: Decoder, planes: [u8], first: i32, rows: i32): u8[] {
+  let width = d.out_width();
+  let (l0, l1, l2, key) = (__alloc_u8(width + ROW_SLACK), __alloc_u8(width + ROW_SLACK), __alloc_u8(width + ROW_SLACK), __alloc_u8(width + ROW_SLACK));
+  let inks = __alloc_u8(3 * width + ROW_SLACK);
+  for y in 0..rows {
+    l0 = full_row(l0, d, planes, d.comps[0], y);
+    l1 = full_row(l1, d, planes, d.comps[1], y);
+    l2 = full_row(l2, d, planes, d.comps[2], y);
+    key = full_row(key, d, planes, d.comps[3], y);
+    if (d.adobe == 2) {
+      inks = color_row(inks, 0, width, 3, l0, 0, l1, 0, l2, 0);
+      for i in 0..3 * width {
+        inks = inks.with(i, 255u8 - inks[i]);
+      }
+    } else {
+      for x in 0..width {
+        inks = inks.with(3 * x, l0[x]).with(3 * x + 1, l1[x]).with(3 * x + 2, l2[x]);
+      }
+    }
+    out = ink_row(out, (first + y) * width * 4, width, d.opaque, inks, key);
+  }
+  return out;
+}
+
 // Writes `count` rows of the image to `out` from the row `first`. The first of
 // them is the first row of `planes`. The image can end before the last one.
 function put_rows(own out: u8[], d: Decoder, planes: [u8], channels: i32, first: i32, count: i32): u8[] {
@@ -1741,6 +1892,12 @@ function put_rows(own out: u8[], d: Decoder, planes: [u8], channels: i32, first:
       out = gray_row(out, (first + y) * width * channels, width, channels, planes, row_of(d, d.comps[0], y));
     }
     return out;
+  }
+  if (d.comps.len() == 4) {
+    return ink_rows(out, d, planes, first, rows);
+  }
+  if (d.adobe == 0) {
+    return plain_rows(out, d, planes, channels, first, rows);
   }
   let (c0, c1, c2) = (d.comps[0], d.comps[1], d.comps[2]);
   let full = d.hmax * d.size;

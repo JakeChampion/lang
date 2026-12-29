@@ -10,7 +10,8 @@ import (
 	"testing"
 )
 
-const fsComponentPrelude = `import "std/i64";
+const fsComponentPrelude = `import "std/filesystem";
+import "std/i64";
 import "std/i32";
 import "std/io";
 
@@ -195,7 +196,7 @@ function main(): i32 {
     match (stat("d/a.txt")) { Ok(s) => { print(f"stat file={s.is_file} dir={s.is_dir} size={s.size} nlink={s.nlink} has_inode={s.ino != 0 as i64}"); }, Err(e) => { print("stat " + kind(e)); } }
     match (stat("d/b")) { Ok(s) => { print(f"stat dir file={s.is_file} dir={s.is_dir}"); }, Err(e) => { print("stat dir " + kind(e)); } }
     match (stat("nope")) { Ok(_) => { print("stat missing ok"); }, Err(e) => { print("stat missing " + kind(e)); } }
-    unit("symlink", create_symlink("a.txt", "d/link"));
+    unit("symlink", filesystem.symlink("a.txt", "d/link"));
     match (lstat("d/link")) { Ok(s) => { print(f"lstat file={s.is_file} dir={s.is_dir}"); }, Err(e) => { print("lstat " + kind(e)); } }
     match (stat("d/link")) { Ok(s) => { print(f"stat link file={s.is_file} size={s.size}"); }, Err(e) => { print("stat link " + kind(e)); } }
     match (lstat("nope")) { Ok(_) => { print("lstat missing ok"); }, Err(e) => { print("lstat missing " + kind(e)); } }
@@ -276,17 +277,17 @@ remove_dir ok
 `},
 	{name: "links and rename", src: `function main(): i32 {
     unit("write", write_file("a.txt", "hello"));
-    unit("symlink", create_symlink("a.txt", "s"));
-    unit("symlink exists", create_symlink("a.txt", "s"));
-    unit("dangling symlink", create_symlink("nowhere", "dangle"));
-    match (read_link("s")) { Ok(t) => { print("read_link " + t); }, Err(e) => { print("read_link " + kind(e)); } }
-    match (read_link("dangle")) { Ok(t) => { print("read_link dangling " + t); }, Err(e) => { print("read_link dangling " + kind(e)); } }
-    match (read_link("a.txt")) { Ok(t) => { print("read_link file " + t); }, Err(e) => { print("read_link file " + kind(e)); } }
-    match (read_link("nope")) { Ok(t) => { print("read_link missing " + t); }, Err(e) => { print("read_link missing " + kind(e)); } }
-    unit("hard link", create_link("a.txt", "h"));
+    unit("symlink", filesystem.symlink("a.txt", "s"));
+    unit("symlink exists", filesystem.symlink("a.txt", "s"));
+    unit("dangling symlink", filesystem.symlink("nowhere", "dangle"));
+    match (filesystem.link_target("s")) { Ok(t) => { print("read_link " + t); }, Err(e) => { print("read_link " + kind(e)); } }
+    match (filesystem.link_target("dangle")) { Ok(t) => { print("read_link dangling " + t); }, Err(e) => { print("read_link dangling " + kind(e)); } }
+    match (filesystem.link_target("a.txt")) { Ok(t) => { print("read_link file " + t); }, Err(e) => { print("read_link file " + kind(e)); } }
+    match (filesystem.link_target("nope")) { Ok(t) => { print("read_link missing " + t); }, Err(e) => { print("read_link missing " + kind(e)); } }
+    unit("hard link", filesystem.hard_link("a.txt", "h"));
     match (stat("a.txt")) { Ok(s) => { print(f"nlink {s.nlink}"); }, Err(e) => { print("stat " + kind(e)); } }
-    unit("hard link exists", create_link("a.txt", "h"));
-    unit("hard link missing", create_link("nope", "h2"));
+    unit("hard link exists", filesystem.hard_link("a.txt", "h"));
+    unit("hard link missing", filesystem.hard_link("nope", "h2"));
     unit("rename", rename("h", "moved"));
     match (read_file("moved")) { Ok(s) => { print("moved [" + s + "]"); }, Err(e) => { print("moved " + kind(e)); } }
     unit("rename missing", rename("h", "x"));
@@ -404,9 +405,9 @@ reopened [file 3
     unit("remove_dir", remove_dir("d"));
     unit("remove_dir_all", remove_dir_all("d"));
     unit("rename", rename("f", "g"));
-    match (read_link("f")) { Ok(_) => { print("read_link ok"); }, Err(e) => { print("read_link " + kind(e)); } }
-    unit("create_symlink", create_symlink("f", "g"));
-    unit("create_link", create_link("f", "g"));
+    match (filesystem.link_target("f")) { Ok(_) => { print("read_link ok"); }, Err(e) => { print("read_link " + kind(e)); } }
+    unit("create_symlink", filesystem.symlink("f", "g"));
+    unit("create_link", filesystem.hard_link("f", "g"));
     unit("truncate", truncate("f", 0 as i64));
     unit("set_file_times", set_file_times("f", 0 as i64, 0 as i64, 0 as i64, 0 as i64, 0));
     match (temp_dir("t")) { Ok(_) => { print("temp_dir ok"); }, Err(e) => { print("temp_dir " + kind(e)); } }

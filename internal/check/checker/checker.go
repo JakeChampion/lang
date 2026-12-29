@@ -10432,6 +10432,11 @@ var StdlibOnlyBuiltins = map[string]string{
 	"mknod":              "filesystem.make_node from \"std/filesystem\"",
 	"rlimit_nofile":      "process.max_open_files from \"std/process\"",
 	"disable_core_dumps": "process.disable_dumps from \"std/process\"",
+	"create_link":        "filesystem.hard_link from \"std/filesystem\"",
+	"create_symlink":     "filesystem.symlink from \"std/filesystem\"",
+	"read_link":          "filesystem.link_target from \"std/filesystem\"",
+	"read_link_bytes":    "filesystem.link_target_bytes from \"std/filesystem\"",
+	"clone_file":         "filesystem.clone from \"std/filesystem\"",
 }
 
 func (c *checker) bytesDataCall(n *ast.Call, s *scope) bool {

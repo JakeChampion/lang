@@ -25,7 +25,7 @@ import "./store";
 import "./talk";
 import "./tools";
 import "./websearch";
-pub use "./fetch".{Fetch, no_fetch, FETCH_RUNNING, FETCH_DONE, FETCH_FAILED, NOTE_DOWNLOADING, NOTE_NO_DOWNLOAD, NOTE_DOWNLOAD_FAILED, room_note, progress_note};
+pub use "./fetch".{Fetch, no_fetch, FETCH_RUNNING, FETCH_DONE, FETCH_FAILED, NOTE_DOWNLOADING, NOTE_NO_DOWNLOAD, NOTE_DOWNLOAD_FAILED, NOTE_STOPPED, STOP_LABEL, room_note, progress_note};
 
 // `model` is the private directory for the models, as library.fern tells. `shared` is
 // the directory that a person can put the files in, or "". `talks` is the
@@ -178,6 +178,8 @@ const ASK: i32 = 2;
 const CANCEL: i32 = 3;
 
 const DOWNLOAD: i32 = 4;
+
+const HALT: i32 = 5;
 
 // The line of the page for one use of a function, and the change of the
 // facts that "Undo" takes back.
@@ -392,7 +394,7 @@ pub struct Page {
 // `Listen` starts and stops the microphone. `Hearing` has the words that
 // the device hears while the person speaks, `Heard` has the words after
 // the person stops, and `Deaf` comes when the device heard no words.
-pub enum Msg { Draft(string), Ask, Try(string), Stop, Tick, Look, Given(i32), Download(boolean), Clear, New(boolean), Talks, Close, Open(i32), Delete(i32), Find(string), More(i32), Pin(i32), Rename(i32), Title(string), Retitle, Export(i32), Copy(i32), Clip(string), Again, Edit, Fast, Thoughts(i32), Settings, Name(string), Notes(string), Unlearn(i32), Undo(i32), Remembering, Suggesting, Choose(string), Coach(string), Hire, Dismiss(string), Called(string), Taught(string), Ponder, Forget, Browse(string), SaveCopy, Incoming(string), AddCopy, DropCopy, Shared(string), Filed(string, string), Unfiled(string), Unfile, Share(i32), Pick(string), Use(string), Get(string, boolean), Drop(string), CanSpeak, Read(i32), Spoken, Listen, Hands, Hearing(string), Heard(string), Deaf, Picture(pictures.Msg) }
+pub enum Msg { Draft(string), Ask, Try(string), Stop, Tick, Look, Given(i32), Download(boolean), Clear, New(boolean), Talks, Close, Open(i32), Delete(i32), Find(string), More(i32), Pin(i32), Rename(i32), Title(string), Retitle, Export(i32), Copy(i32), Clip(string), Again, Edit, Fast, Thoughts(i32), Settings, Name(string), Notes(string), Unlearn(i32), Undo(i32), Remembering, Suggesting, Choose(string), Coach(string), Hire, Dismiss(string), Called(string), Taught(string), Ponder, Forget, Browse(string), SaveCopy, Incoming(string), AddCopy, DropCopy, Shared(string), Picked(string), Quick(string), Filed(string, string), Unfiled(string), Unfile, Share(i32), Pick(string), Use(string), Get(string, boolean), Drop(string), Halt, CanSpeak, Read(i32), Spoken, Listen, Hands, Hearing(string), Heard(string), Deaf, Picture(pictures.Msg) }
 
 const DOOR_CLOSED: i32 = 0;
 
@@ -434,7 +436,7 @@ pub function start(dirs: Dirs): Page {
 
 // The page of a phone with `memory` kilobytes of memory, or -1.
 pub function start_with(dirs: Dirs, memory: i64): Page {
-  let came = library.coming(dirs.model).unwrap_or(library.Coming { name: "", since: 0i64, wifi: true, ids: [] });
+  let came = fetch.coming(library.coming_path(dirs.model));
   return Page { memory: memory, choice: "", loaded: "", have: [], dropping: "", coming: came.name, progress: "", dirs: dirs, hands: false, told: 0, saying: "", silent: 0, was_fast: false, file: "", held: "", paper: "", whole: "", notes: [], digest: "", find: "", chosen: 0, renaming: false, title: "", phase: NO_MODEL, note: NOTE_NO_MODEL, draft: "", past: [], skip: 0, summary: "", gist: "", nexts: [], nexts_for: "", hint_due: false, hinting: false, hushing: false, hint_for: "", hints: "", priming: false, primed: "", reads: 0, reads_since: 0i64, used: 0, talk: 0, listing: false, setting: false, assistant: "", coaching: "", ruled: false, usual: false, who: store.person(dirs.talks), sure: false, list: [], clip: "", link: "", offer: "", keeping: false, incoming: None, sources: [], attached: "", eager: false, door: DOOR_CLOSED, typing: 0, hears: false, ear: EAR_QUIET, voice: VOICE_NONE, reading: -1, working: false, said: "", asks: 0, halted: false, fast: false, unfolded: -1, spoke: 0i64, prompt: "", answer: "", tokens: 0, want: LOOK, given: -1, model: None, setup: None, fetching: came.ids, fetched: [], wifi: came.wifi, since: 0i64, fetch_since: came.since, first: 0i64, last: 0i64, figures: "", form: talk.form(false, "", 0i64), raw: "", thought: "", steps: [], sought: [], using: tools.Use { name: "", text: "", about: "" }, search: None, mine: false, paused: 0i64, idle: 0i64, look: pictures.start(if (dirs.model == "") { "" } else { dirs.model + "-pictures" }, dirs.shared) };
 }
 
@@ -514,7 +516,7 @@ function wait_ms(p: Page): i32 {
 
 // The build of the app, on the page so that a picture of the page tells
 // it.
-pub const BUILD: string = "build 2026-12-29 z";
+pub const BUILD: string = "build 2026-12-29 zb";
 
 // The label of the button that starts a new conversation.
 pub const CLEAR_LABEL: string = "New";
@@ -731,7 +733,37 @@ function file_el(attached: string): ui.El[Msg][] {
   if (name == "") {
     return [];
   }
+  if (name == PICKED) {
+    return [ui.text(talk.text_of(attached)).sized(12.0).colored(ui.MUTED).wrapped().clamped(3)];
+  }
   return [ui.row([ui.space(), ui.text(FILE_LABEL + name).sized(12.0).colored(ui.MUTED).clamped(1)])];
+}
+
+// The name of a text that a person selected in a different app.
+pub const PICKED: string = "Selected text";
+
+// The buttons for a selected text, each with its question.
+pub const QUICKS: (string, string)[] = [
+  ("Explain", "Explain this text in simple words."),
+  ("Rewrite", "Rewrite this text so that it is clear and correct. Keep its meaning and its language."),
+  ("Translate", "Translate this text into English."),
+  ("Reply", "Write a short reply to this text."),
+];
+
+// The selected text `text` before its first question, with a button for
+// each usual question. The person can also write a question.
+function picked_el(text: string): ui.El[Msg] {
+  let buttons: ui.El[Msg][] = [];
+  for (label, question) in QUICKS {
+    buttons = buttons.append(ui.text_button(label, Quick(question)));
+  }
+  return ui.column(
+    [
+      ui.row([ui.text(PICKED).sized(12.0).colored(ui.MUTED).clamped(1).wide(), ui.text_button(UNFILE_LABEL, Unfile)]).spaced(8.0).aligned(ui.CENTER).height(48.0),
+      ui.text(text).wrapped().clamped(6),
+      ui.row(buttons).spaced(4.0),
+    ],
+  ).spaced(4.0).aligned(ui.STRETCH).padding(12.0).rounded(12.0).border(ui.OUTLINE, 1.0);
 }
 
 pub const UNDO_LABEL: string = "Undo";
@@ -829,8 +861,12 @@ function assistant_row(name: string, id: string, on: boolean): ui.El[Msg] {
   return ui.row([ui.text(name + (if (on) { CHOSEN } else { "" })).sized(TEXT_SP).weighted(if (on) { 700 } else { 400 }).clamped(1).grow(1.0)]).aligned(ui.CENTER).height(48.0).on_tap(Choose(id));
 }
 
-// What the page shows before the first question of a conversation.
+// What the page shows before the first question of a conversation. A
+// question about a file or a selected text needs no example.
 function opening(p: Page): ui.El[Msg][] {
+  if (p.file != "") {
+    return assistant_rows(p);
+  }
   let said: ui.El[Msg][] = [ui.text(HINT).colored(ui.MUTED).wrapped()];
   if (p.past.len() == 0) {
     said = said.concat(assistant_rows(p));
@@ -866,10 +902,13 @@ function talk(p: Page): ui.El[Msg][] {
   if (p.phase == NO_MODEL) {
     said = choices(p).concat([ui.outlined_button(DOWNLOAD_LABEL, Download(true)), ui.row([ui.text_button(DOWNLOAD_ANY_LABEL, Download(false))])]);
   }
+  if (p.phase == DOWNLOADING && p.fetching.len() > 0) {
+    said = [ui.outlined_button(fetch.STOP_LABEL, Halt)];
+  }
   if (p.phase == READY && p.prompt == "") {
     said = opening(p);
   }
-  if (p.prompt == "" && (p.phase == READY || p.phase == NO_MODEL)) {
+  if (p.prompt == "" && p.file == "" && (p.phase == READY || p.phase == NO_MODEL)) {
     said = said.append(ui.row([ui.text_button(PHOTO_LABEL, Picture(pictures.Open))]));
   }
   for i in 0..p.past.len() {
@@ -947,15 +986,40 @@ function model_el(p: Page, m: library.Model): ui.El[Msg] {
     acts = acts.append(ui.text_button(if (p.dropping == m.name) { DROP_SURE } else { DROP_LABEL + m.name }, Drop(m.name)));
   } else if (p.coming == "") {
     acts = [ui.outlined_button(GET_LABEL + m.name, Get(m.name, true)), ui.text_button(ANY_LABEL, Get(m.name, false))];
+  } else if (m.name == p.coming && p.fetching.len() > 0) {
+    acts = [ui.outlined_button(fetch.STOP_LABEL, Halt)];
   }
-  let rows: ui.El[Msg][] = [ui.row([ui.text(m.name).sized(TEXT_SP).weighted(700).grow(1.0), ui.text(state).sized(12.0)]).aligned(ui.CENTER)];
-  if (m.about != "") {
-    rows = rows.append(ui.text(m.about).sized(12.0).colored(ui.MUTED).wrapped());
+  return card(m.name, state, m.about, acts);
+}
+
+// A model of the settings: its name, its state, a line about it, and its
+// buttons.
+function card(name: string, state: string, about: string, acts: ui.El[Msg][]): ui.El[Msg] {
+  let rows: ui.El[Msg][] = [ui.row([ui.text(name).sized(TEXT_SP).weighted(700).wide(), ui.text(state).sized(12.0)]).aligned(ui.CENTER)];
+  if (about != "") {
+    rows = rows.append(ui.text(about).sized(12.0).colored(ui.MUTED).wrapped());
   }
   if (acts.len() > 0) {
     rows = rows.append(ui.row(acts).spaced(8.0).aligned(ui.CENTER));
   }
   return ui.column(rows).spaced(8.0).aligned(ui.STRETCH).padding(12.0).rounded(12.0).border(ui.OUTLINE, 1.0);
+}
+
+// The model for pictures with its state and its buttons.
+function viewer_el(p: Page): ui.El[Msg] {
+  let look = p.look;
+  let say = (m: pictures.Msg): Msg => Picture(m);
+  if (look.phase == pictures.DOWNLOADING) {
+    return card(pictures.MODEL, "Not complete", look.note, [ui.outlined_button(fetch.STOP_LABEL, say(pictures.Halt))]);
+  }
+  if (look.phase == pictures.COPYING) {
+    return card(pictures.MODEL, "Not complete", look.note, []);
+  }
+  if (look.have == pictures.HAVE) {
+    return card(pictures.MODEL, ON_PHONE, pictures.ABOUT, [ui.text_button(if (p.dropping == pictures.MODEL) { DROP_SURE } else { DROP_LABEL + pictures.MODEL }, Drop(pictures.MODEL))]);
+  }
+  let about = if (look.note == "") { pictures.ABOUT } else { look.note };
+  return card(pictures.MODEL, "", about, [ui.outlined_button(GET_LABEL + pictures.MODEL, say(pictures.Download(true))), ui.text_button(ANY_LABEL, say(pictures.Download(false)))]);
 }
 
 // The models that the phone has or can run.
@@ -970,7 +1034,7 @@ function model_rows(p: Page): ui.El[Msg][] {
       rows = rows.append(model_el(p, m));
     }
   }
-  return rows;
+  return rows.append(viewer_el(p));
 }
 
 pub const KEPT: string = "The app keeps your conversations, your name, your instructions and the facts in its private directory. It keeps nothing on a server.";
@@ -1208,8 +1272,10 @@ pub function view(p: Page, s: ui.Screen): ui.El[Msg] {
   ];
   rows = rows.concat(incoming_el(p));
   // The file that the next question is about.
-  if (p.file != "") {
-    rows = rows.append(ui.row([ui.text(FILE_LABEL + p.file).sized(12.0).colored(ui.MUTED).clamped(1).grow(1.0), ui.text_button(UNFILE_LABEL, Unfile)]).spaced(8.0).aligned(ui.CENTER));
+  if (p.file == PICKED && p.held != "") {
+    rows = rows.append(picked_el(p.held));
+  } else if (p.file != "") {
+    rows = rows.append(ui.row([ui.text(FILE_LABEL + p.file).sized(12.0).colored(ui.MUTED).clamped(1).wide(), ui.text_button(UNFILE_LABEL, Unfile)]).spaced(8.0).aligned(ui.CENTER));
   }
   rows = rows.append(ui.row(entry(p)).spaced(12.0).aligned(ui.CENTER));
   let below: ui.El[Msg][] = [ui.row([ui.text(if (p.fast) { FAST_ON } else { FAST_OFF }).sized(12.0).colored(ui.PRIMARY).wrapped().grow(1.0)]).aligned(ui.CENTER).height(32.0).grow(1.0).on_tap(Fast)];
@@ -1221,12 +1287,22 @@ pub function view(p: Page, s: ui.Screen): ui.El[Msg] {
   return ui.column(rows).spaced(8.0).padding(16.0).aligned(ui.STRETCH);
 }
 
-// The page with no conversation. An answer that the model writes stays.
+// The page after the screen for pictures closes.
+function in_front(own p: Page): Page {
+  if (!p.look.open) {
+    return p;
+  }
+  let look = pictures.update(p.look, pictures.Close);
+  return Page { ...p, look: look };
+}
+
+// The page with no conversation, in front of the screen for pictures. An
+// answer that the model writes stays.
 function cleared(own p: Page): Page {
   if (answers(p)) {
     return p;
   }
-  let at = seated(p, "");
+  let at = seated(in_front(p), "");
   return Page { ...at, past: [], skip: 0, summary: "", used: 0, voice: hushed(at.voice), talk: 0, listing: false, prompt: "", answer: "", thought: "", sought: [], sources: [], attached: "", paper: "", whole: "", notes: [], digest: "", file: "", held: "", figures: "" };
 }
 
@@ -1326,6 +1402,16 @@ function shared(own p: Page, text: string): Page {
     return Page { ...cleared(p), setting: false, draft: SUMMARY + given, eager: true };
   }
   return Page { ...cleared(p), setting: false, draft: given };
+}
+
+// The page after the person selected `text` in a different app. A new
+// conversation is about the text, and it waits for a question.
+function picked(own p: Page, text: string): Page {
+  let given = text.trim().to_owned();
+  if (given == "" || answers(p)) {
+    return p;
+  }
+  return Page { ...cleared(p), setting: false, file: PICKED, held: given, draft: "", eager: false };
 }
 
 pub const FILE_SUMMARY: string = "Give a summary of this file.";
@@ -1662,6 +1748,12 @@ function on_settings(own p: Page, msg: Msg): own Page {
     Shared(text) => {
       return shared(p, text);
     },
+    Picked(text) => {
+      return picked(p, text);
+    },
+    Quick(question) => {
+      return Page { ...p, draft: question, eager: true };
+    },
     Filed(name, text) => {
       return filed(p, name, text);
     },
@@ -1712,6 +1804,9 @@ function on_models(own p: Page, msg: Msg): own Page {
     Drop(name) => {
       return dropped(p, name);
     },
+    Halt => {
+      return asking(p.fetching.len() > 0, p, HALT);
+    },
     _ => {
       return on_answer(p, msg);
     }
@@ -1728,6 +1823,10 @@ function dropped(own p: Page, name: string): Page {
   }
   if (p.dropping != name) {
     return Page { ...p, dropping: name };
+  }
+  if (name == pictures.MODEL) {
+    let look = pictures.update(p.look, pictures.Drop);
+    return Page { ...p, dropping: "", look: look };
   }
   if (!mine) {
     let _ = library.deleted(p.dirs.model, name);
@@ -2199,13 +2298,23 @@ function download(own p: Page, f: fetch.Fetch): Page {
   match (fetch.begin(f, p.dirs.shared, items, fetch.size_of(m.files), p.wifi)) {
     Ok(ids) => {
       let now = clock.monotonic_nanos();
-      let _ = library.keep_coming(p.dirs.model, library.Coming { name: m.name, since: now, wifi: p.wifi, ids: ids });
+      let _ = fetch.keep_coming(library.coming_path(p.dirs.model), fetch.Coming { name: m.name, since: now, wifi: p.wifi, ids: ids });
       return reported(Page { ...p, coming: m.name, fetching: ids, fetch_since: now }, DOWNLOADING, fetch.NOTE_DOWNLOADING + ".");
     },
     Err(why) => {
       return concluded(p, why);
     }
   }
+}
+
+// Stops the download of a model, and deletes the files that came.
+function halted(own p: Page, f: fetch.Fetch): Page {
+  if (p.fetching.len() == 0) {
+    return p;
+  }
+  fetch.removed(f, p.fetching);
+  fetch.forget_coming(library.coming_path(p.dirs.model));
+  return concluded(Page { ...p, coming: "", fetching: [] }, fetch.NOTE_STOPPED);
 }
 
 // The bytes of the download of the model `name`.
@@ -2226,7 +2335,7 @@ function take_fetch(own p: Page, sys: System): Page {
   }
   match (fetch.look(sys.fetch, p.fetching)) {
     fetch.Broken => {
-      library.forget_coming(p.dirs.model);
+      fetch.forget_coming(library.coming_path(p.dirs.model));
       return concluded(Page { ...p, coming: "", fetching: [] }, fetch.NOTE_DOWNLOAD_FAILED);
     },
     fetch.Came(bytes) => {
@@ -2254,6 +2363,9 @@ function wanted(own p: Page, sys: System): Page {
   let at = Page { ...p, want: NOTHING };
   if (want == DOWNLOAD && at.coming == "") {
     return download(at, sys.fetch);
+  }
+  if (want == HALT) {
+    return halted(at, sys.fetch);
   }
   if (want == LOOK) {
     return look(at, sys);
@@ -2347,7 +2459,7 @@ function take_setup(own p: Page, sys: System): Page {
   let name = if (at.fetched.len() > 0) { at.coming } else { "The model" };
   let coming = if (at.fetched.len() > 0) { "" } else { at.coming };
   if (coming == "") {
-    library.forget_coming(at.dirs.model);
+    fetch.forget_coming(library.coming_path(at.dirs.model));
   }
   let have = library.names(at.dirs.model);
   let next = Page { ...at, fetched: [], coming: coming, have: have };

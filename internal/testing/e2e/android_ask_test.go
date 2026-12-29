@@ -23,7 +23,7 @@ const askApp = "examples/android/ask"
 // only searches.
 func TestAndroidAskPage(t *testing.T) {
 	out := askProgram(t, "page_test.fern", e2eharness.RepoPath("examples/ai", "testdata", "tiny"))
-	if !bytes.Contains(out, []byte("# pass 49\n")) || !bytes.Contains(out, []byte("# fail 0\n")) {
+	if !bytes.Contains(out, []byte("# pass 51\n")) || !bytes.Contains(out, []byte("# fail 0\n")) {
 		t.Fatalf("page_test:\n%s", out)
 	}
 }
@@ -32,7 +32,7 @@ func TestAndroidAskPage(t *testing.T) {
 // of a model that reads a picture.
 func TestAndroidAskPictures(t *testing.T) {
 	out := askProgram(t, "pictures_test.fern", e2eharness.RepoPath("examples/ai", "testdata", "tiny-viewer"), e2eharness.RepoPath("examples/ai", "checkpoints", "house.png"))
-	if !bytes.Contains(out, []byte("# pass 6\n")) || !bytes.Contains(out, []byte("# fail 0\n")) {
+	if !bytes.Contains(out, []byte("# pass 8\n")) || !bytes.Contains(out, []byte("# fail 0\n")) {
 		t.Fatalf("pictures_test:\n%s", out)
 	}
 }
@@ -157,6 +157,11 @@ func TestAndroidAskApk(t *testing.T) {
 	}
 	if n := bytes.Count(manifest, utf16le(".permission.")); n != 8 {
 		t.Errorf("the manifest names %d permissions, want the seven of fern.toml and the guard of the tile", n)
+	}
+	for _, s := range []string{"android.intent.action.PROCESS_TEXT", "Ask Fern"} {
+		if !bytes.Contains(manifest, utf16le(s)) {
+			t.Errorf("the manifest has no %q, which the menu of a selected text needs", s)
+		}
 	}
 	if !bytes.Contains(manifest, utf16le("dev.fern.ask.Answering")) {
 		t.Error("the manifest has no foreground service for an answer")

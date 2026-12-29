@@ -81,19 +81,76 @@ func TestSelfHostCompilerFreesWhatItAllocatesX86_64(t *testing.T) {
 		{"x86-64 asm of checker driver", []string{"-target", "x86-64-linux", "-emit", "asm", "-o", filepath.Join(out, "checker.s")}, filepath.Join(dir, "drivers", "checker_check_run.fern")},
 	} {
 		t.Run(strings.ReplaceAll(c.name, " ", "_"), func(t *testing.T) {
-			cmd := runnerCommand(runner, compiler, append(c.args, c.src, stdlib)...)
-			cmd.Env = e2eharness.ChildEnv()
-			var stderr strings.Builder
-			cmd.Stderr = &stderr
-			if err := cmd.Run(); err != nil {
-				t.Fatalf("compile failed: %v\n%s", err, stderr.String())
-			}
-			var allocs, frees, live int64
-			if _, err := fmtSscan(leakSummaryLine(stderr.String()), &allocs, &frees, &live); err != nil || allocs == 0 {
-				t.Fatalf("no leakcheck summary from the compiler: %v\n%s", err, stderr.String())
-			}
-			if allocs != frees || live != 0 {
-				t.Errorf("compiler census allocs=%d frees=%d live_bytes=%d, want every allocation freed", allocs, frees, live)
+			compilerCensus(t, runnerCommand(runner, compiler, append(c.args, c.src, stdlib)...), 0)
+		})
+	}
+
+	// A mode that is not a compile, and the output that shows that it did its work.
+	broken := filepath.Join(dir, "broken.fern")
+	ugly := filepath.Join(dir, "ugly.fern")
+	doc := filepath.Join(dir, "doc.fern.md")
+	pkg := filepath.Join(dir, "app")
+	writeTree(t, dir, map[string]string{
+		"broken.fern":   strings.Replace(compilerCensusProgram, "return sum(xs);", `return sum("text") + absent;`, 1),
+		"ugly.fern":     strings.ReplaceAll(compilerCensusProgram, "  ", " "),
+		"doc.fern.md":   "# A document\n\n```fern\n<<*>>=\npub function one(): i32 {\n  return 1;\n}\n```\n",
+		"dep/fern.toml": "[package]\nname = \"dep\"\n",
+		"dep/lib.fern":  "pub function two(): i32 {\n  return 2;\n}\n",
+		"app/fern.toml": "[package]\nname = \"app\"\n\n[dependencies]\ndep = { path = \"../dep\" }\n",
+		"app/main.fern": "import \"dep\";\n\nfunction main(): i32 {\n  return dep.two();\n}\n",
+	})
+	uri := fileURI(prog)
+	at := func(id int, method string, line, character int) lspMsg {
+		return lspMsg{"id": id, "method": "textDocument/" + method, "params": lspMsg{
+			"textDocument": lspMsg{"uri": uri}, "position": lspMsg{"line": line, "character": character},
+			"context": lspMsg{"includeDeclaration": true}, "newName": "renamed"}}
+	}
+	whole := func(id int, method string) lspMsg {
+		return lspMsg{"id": id, "method": "textDocument/" + method, "params": lspMsg{
+			"textDocument": lspMsg{"uri": uri}, "context": lspMsg{"diagnostics": []lspMsg{}},
+			"range": lspMsg{"start": lspMsg{"line": 0, "character": 0}, "end": lspMsg{"line": 27, "character": 0}}}}
+	}
+	var editor strings.Builder
+	for _, m := range session(
+		lspOpen(uri, compilerCensusProgram),
+		at(2, "hover", 23, 9), at(3, "completion", 23, 11), at(4, "definition", 23, 9),
+		at(5, "references", 7, 10), at(6, "signatureHelp", 23, 13), at(7, "rename", 7, 10),
+		whole(8, "documentSymbol"), whole(9, "semanticTokens/full"), whole(10, "inlayHint"), whole(11, "codeAction"),
+		lspFormat(12, uri),
+		lspChange(uri, strings.Replace(compilerCensusProgram, "return sum(xs);", "return sum(absent);", 1)),
+		at(13, "hover", 23, 9),
+		lspChange(uri, "function main(: i32 {"),
+		lspChange(uri, compilerCensusProgram),
+		lspClose(uri),
+	) {
+		editor.Write(lspFrameBytes(t, m))
+	}
+	for _, c := range []struct {
+		name  string
+		args  []string
+		stdin string
+		code  int
+		want  string
+	}{
+		{"check", []string{"-check", prog, stdlib}, "", 0, ""},
+		{"check of a program with errors", []string{"-check", broken, stdlib}, "", 1, "absent"},
+		{"check of a package", []string{"-check", pkg, stdlib}, "", 0, ""},
+		{"interp", []string{"-interp", prog, stdlib}, "", 45, "an even number of items in the list"},
+		{"repl", []string{"-repl", stdlib}, "let s = \"a string for the heap of the session\";\ns + s\nabsent\n1 +\n", 0, "session"},
+		{"language server", []string{"-lsp", stdlib}, editor.String(), 0, `"id":13`},
+		{"fmt", []string{"-fmt", ugly}, "", 0, "  let t: i32 = 0;"},
+		{"lint", []string{"-lint", prog}, "", 0, ""},
+		{"doc", []string{"-doc", doc}, "", 0, "one"},
+		{"tangle", []string{"-tangle", doc}, "", 0, "return 1;"},
+		{"weave", []string{"-weave", doc}, "", 0, "A document"},
+		{"vendor", []string{"-vendor", pkg}, "", 0, "1 package(s)"},
+		{"explain", []string{"-explain", "E043", stdlib}, "", 0, "E043"},
+	} {
+		t.Run(strings.ReplaceAll(c.name, " ", "_"), func(t *testing.T) {
+			cmd := runnerCommand(runner, compiler, c.args...)
+			cmd.Stdin = strings.NewReader(c.stdin)
+			if out := compilerCensus(t, cmd, c.code); !strings.Contains(out, c.want) {
+				t.Errorf("output has no %q:\n%s", c.want, out)
 			}
 		})
 	}
@@ -103,6 +160,25 @@ func TestSelfHostCompilerFreesWhatItAllocatesX86_64(t *testing.T) {
 	if code := run.ProcessState.ExitCode(); code != 45 || string(got) != "an even number of items in the list\n" {
 		t.Errorf("compiled program exited %d with %q, want 45 and its line", code, got)
 	}
+}
+
+// compilerCensus runs a compiler that has the leak census, and gives its output.
+func compilerCensus(t *testing.T, cmd *exec.Cmd, code int) string {
+	t.Helper()
+	cmd.Env = e2eharness.ChildEnv()
+	var stdout, stderr strings.Builder
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	if err := cmd.Run(); cmd.ProcessState == nil || cmd.ProcessState.ExitCode() != code {
+		t.Fatalf("exit %v, want %d\n%s%s", err, code, stdout.String(), stderr.String())
+	}
+	var allocs, frees, live int64
+	if _, err := fmtSscan(leakSummaryLine(stderr.String()), &allocs, &frees, &live); err != nil || allocs == 0 {
+		t.Fatalf("no leakcheck summary from the compiler: %v\n%s", err, stderr.String())
+	}
+	if allocs != frees || live != 0 {
+		t.Errorf("compiler census allocs=%d frees=%d live_bytes=%d, want every allocation freed", allocs, frees, live)
+	}
+	return stdout.String() + stderr.String()
 }
 
 func runnerCommand(runner []string, bin string, args ...string) *exec.Cmd {

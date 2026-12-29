@@ -22,6 +22,8 @@ A `Reader` and a `Writer` have methods that write the data of one file to the di
 <<all file systems>>
 
 <<the entries>>
+
+<<the links>>
 ```
 
 ### One file system
@@ -73,5 +75,41 @@ pub function exchange(a: string, b: string): Result[void, IoError] {
 // FIFO does not use `major` and `minor`.
 pub function make_node(path: string, mode: i32, major: i32, minor: i32): Result[void, IoError] {
   return mknod(path, mode, major, minor);
+}
+```
+
+### The links
+
+A hard link is one more name for a file. A symbolic link holds the text of a path, and that path can name nothing.
+
+A clone shares the data of its source on the disk until one of the two files changes. The kernel refuses a clone when the file system cannot share data, and `errno.of` then gives a value such as `EOPNOTSUPP`. A WASI target gives `Unsupported`.
+
+```fern
+<<the links>>=
+// Makes `path` one more name for the file `target`. If `target` is a symbolic
+// link, the new name is for the link.
+pub function hard_link(target: string, path: string): Result[void, IoError] {
+  return create_link(target, path);
+}
+
+// Makes a symbolic link at `path` that holds the text `target`.
+pub function symlink(target: string, path: string): Result[void, IoError] {
+  return create_symlink(target, path);
+}
+
+// The text of the symbolic link at `path`. Text that is not UTF-8 gives
+// `InvalidUtf8`.
+pub function link_target(path: string): Result[string, IoError] {
+  return read_link(path);
+}
+
+// The bytes of the symbolic link at `path`.
+pub function link_target_bytes(path: string): Result[u8[], IoError] {
+  return read_link_bytes(path);
+}
+
+// Makes the new file `to` a clone of the file `from`.
+pub function clone(from: string, to: string): Result[void, IoError] {
+  return clone_file(from, to);
 }
 ```

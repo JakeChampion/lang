@@ -69,14 +69,14 @@ function main(): i32 {
   if (v != 0) { return 7; }
   return 2;
 }`, 7},
-		{"lstat_nofollow_flag", `
+		{"lstat_nofollow_flag", `import "std/filesystem";
 function main(): i32 {
   let d: string = "";
   match (temp_dir("lst")) { Ok(p) => { d = p; }, Err(_) => { return 1; } }
   let f: string = d + "/f";
   match (write_file(f, "x")) { Ok(_) => {}, Err(_) => { return 2; } }
   let l: string = d + "/l";
-  match (create_symlink(f, l)) { Ok(_) => {}, Err(_) => { return 3; } }
+  match (filesystem.symlink(f, l)) { Ok(_) => {}, Err(_) => { return 3; } }
   match (lstat(f)) { Ok(s) => { if (!s.is_file) { return 4; } }, Err(_) => { return 5; } }
   match (lstat(l)) {
     Ok(s) => { if (s.is_file) { return 6; } if (s.is_dir) { return 7; } },

@@ -34,8 +34,8 @@ func TestSelfHostWasmIoErrorOwnsPath(t *testing.T) {
 		{"rmdir", `remove_dir(p)`},
 		{"rename", `rename(p, p)`},
 		{"read directory", `read_dir(p)`},
-		{"read link", `read_link(p)`},
-		{"read link success", `read_link(p)`},
+		{"read link", `filesystem.link_target(p)`},
+		{"read link success", `filesystem.link_target(p)`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			suffix := "/child"
@@ -51,7 +51,8 @@ func TestSelfHostWasmIoErrorOwnsPath(t *testing.T) {
 				suffix = ".link"
 				matchBody = `Ok(target) => { if (target != "contents") { return 6; } }, Err(_) => { return 7; }`
 			}
-			source := fmt.Sprintf(`import "std/string";
+			source := fmt.Sprintf(`import "std/filesystem";
+import "std/string";
 function main(): i32 {
   let p: string = args().len().to_string() + %q;
   let i: i32 = 0;

@@ -3554,7 +3554,7 @@ function followed_letter(own r0: Run): (string, Run) {
 }
 
 function link_target(path: string): string {
-  match (read_link_bytes(path)) {
+  match (filesystem.link_target_bytes(path)) {
     Ok(b) => {
       return unsafe { string_from_bytes_unchecked(b) };
     },

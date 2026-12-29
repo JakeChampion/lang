@@ -7,6 +7,7 @@
 // holds for the square root and for a product with a sum that has one
 // rounding. A compare, a negate and an absolute value of f32 values give the
 // same result in each precision.
+import "./ast";
 import "./ir";
 import "./ssa";
 import "./util";
@@ -437,7 +438,7 @@ function single_of(plan: Plan, v: i32): i32 {
 }
 
 function unary(kind: i32, result: i32, arg: i32): ssa.SInst {
-  return ssa.SInst { op: 0, ir_kind: kind, kind_tag: ssa.UNARY, result: result, args: [arg], imm: 0, str: ir.kind_name(kind), counted: false };
+  return ssa.SInst { op: ast.NoOp, ir_kind: kind, kind_tag: ssa.UNARY, result: result, args: [arg], imm: 0, str: ir.kind_name(kind), counted: false };
 }
 
 function end_widen(ends: Ends, block: i32, value: i32): (i32, Ends) {
@@ -586,7 +587,7 @@ function with_copies(insts: ssa.SInst[], ins: ssa.SInst, plan: Plan): ssa.SInst[
   }
   if (plan.narrow[r] > 0 && exact_const(ins)) {
     let word = f32_bits(f64_from_bits(util.lit_to_i64(ins.str)) as f32);
-    insts = insts.append(ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssa.CONST_INT, result: plan.narrow[r] - 1, args: [], imm: word, str: "", counted: false });
+    insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CONST_INT, result: plan.narrow[r] - 1, args: [], imm: word, str: "", counted: false });
     insts = insts.append(unary(ir.K_FS_FROM_BITS, plan.narrow[r], plan.narrow[r] - 1));
   } else if (plan.narrow[r] > 0) {
     insts = insts.append(unary(ir.K_FS_NARROW, plan.narrow[r], r));

@@ -54,9 +54,10 @@ pub struct App { package: string, label: string, lib: string, version_code: i32,
 // it the settings activity of the live wallpaper of the app.
 pub struct Activity { name: string, label: string, exported: boolean, filter: IntentFilter, wallpaper_settings: boolean }
 
-// An intent filter: its actions, its categories, and the data that an
-// intent must have.
-pub struct IntentFilter { actions: string[], categories: string[], data: Data[] }
+// An intent filter: the label that a menu of Android shows for it, or "" for
+// the label of the activity, its actions, its categories, and the data that
+// an intent must have.
+pub struct IntentFilter { label: string, actions: string[], categories: string[], data: Data[] }
 
 // One data element of an intent filter: the manifest attribute `attr`,
 // which is scheme, host, path, pathPrefix, pathPattern or mimeType, and its
@@ -546,7 +547,7 @@ function lib_meta(app: App): androidxml.Element {
   return androidxml.element("meta-data", [text_attr("name", "android.app.lib_name"), text_attr("value", app.lib)], []);
 }
 
-// The intent-filter element of `f`: its actions, its categories, and one
+// The intent-filter element of `f`: its label, its actions, its categories, and one
 // data element for each item of its data.
 function filter_element(f: IntentFilter): androidxml.Element {
   let kids: androidxml.Element[] = [];
@@ -559,7 +560,7 @@ function filter_element(f: IntentFilter): androidxml.Element {
   for d in f.data {
     kids = kids.append(androidxml.element("data", [text_attr(d.attr, d.value)], []));
   }
-  return androidxml.element("intent-filter", [], kids);
+  return androidxml.element("intent-filter", if (f.label == "") { [] } else { [text_attr("label", f.label)] }, kids);
 }
 
 // An activity of `app` after the first one. It has the standard launch

@@ -1,0 +1,321 @@
+// The music and the sounds of Fern Salvo. The music is lists of notes that
+// a small synthesizer plays with an echo. Every function is pure: a place in
+// a song always has the same sound.
+import "std/f64";
+import "std/i32";
+import "../tone";
+import "./salvo";
+
+// The songs.
+pub const TITLE: i32 = 0;
+
+pub const BOSS: i32 = 6;
+
+// The song of the stage `stage`.
+pub function of_stage(stage: i32): i32 {
+  return 1 + stage;
+}
+
+// A step of a song is a sixteenth note. `lead`, `bass` and `chords` give the
+// note of each step in semitones above the lowest A of a piano. HOLD keeps the
+// last note, and REST is silence. A bar has 16 steps. `chords` has the root
+// of each half of a bar, and `minor` tells for each root whether its third is
+// small. `drums` is one bar: 1 a kick, 2 a snare and 4 a hat.
+struct Song { step_ms: i32, lead: i32[], bass: i32[], chords: i32[], minor: i32[], drums: i32[] }
+
+const HOLD: i32 = -1;
+
+const REST: i32 = -2;
+
+const LEAD_TITLE: i32[] = [
+  48, -1, -1, -1, 55, -1, -1, 53, 51, -1, -1, -1, 50, -1, 48, -1,
+  46, -1, -1, -1, 50, -1, -1, 53, 55, -1, -1, -1, -1, -1, -2, -1,
+  44, -1, -1, -1, 51, -1, -1, 50, 48, -1, -1, -1, 51, -1, 56, -1,
+  55, -1, -1, -1, 54, -1, -1, -1, 55, -1, -1, -1, -1, -1, -2, -1,
+];
+
+const LEAD_FIRST: i32[] = [
+  -2, -1, 52, -1, 57, -1, 59, 60, -1, -1, 59, -1, 57, -1, 55, -1,
+  57, -1, -1, 52, -1, -1, 50, -1, 52, -1, -1, -1, -1, -1, -2, -1,
+  -2, -1, 53, -1, 57, -1, 60, 64, -1, -1, 62, -1, 60, -1, 59, -1,
+  60, -1, 59, -1, 55, -1, -1, 59, -1, -1, 62, -1, -1, -1, -2, -1,
+  64, -1, -1, 62, 60, -1, 59, -1, 57, -1, -1, 59, 60, -1, 57, -1,
+  55, -1, 57, 59, -1, -1, 55, -1, 52, -1, -1, -1, -1, -1, -2, -1,
+  53, -1, 55, -1, 57, -1, 60, -1, 59, -1, 60, -1, 62, -1, 64, -1,
+  65, -1, 64, -1, 62, -1, 59, -1, 56, -1, -1, -1, 59, -1, -2, -1,
+];
+
+const LEAD_SECOND: i32[] = [
+  50, -1, -1, -1, -1, -1, 51, -1, 50, -1, -1, 45, -1, -1, -1, -1,
+  -2, -1, -1, -1, 46, -1, 48, -1, 50, -1, -1, -1, -1, -1, -2, -1,
+  53, -1, -1, -1, -1, -1, 55, -1, 53, -1, -1, 51, -1, -1, 50, -1,
+  49, -1, -1, -1, -1, -1, -1, -1, 52, -1, -1, -1, -1, -1, -2, -1,
+];
+
+const LEAD_THIRD: i32[] = [
+  52, -2, 52, 52, -1, -1, 55, -1, 57, -1, 58, -1, 57, -1, 55, -1,
+  52, -2, 52, 52, -1, -1, 50, -1, 52, -1, -1, -1, -2, -1, 47, 50,
+  52, -2, 52, 52, -1, -1, 55, -1, 57, -1, 59, -1, 62, -1, 59, -1,
+  60, -1, -1, 59, -1, -1, 57, -1, 58, -1, -1, 59, -1, -1, -2, -1,
+];
+
+const LEAD_FOURTH: i32[] = [
+  57, -1, -1, 53, -1, -1, 50, -1, 53, -1, 57, -1, 62, -1, -1, -1,
+  60, -1, -1, 58, -1, -1, 55, -1, 58, -1, -1, -1, -2, -1, 53, 55,
+  57, -1, -1, 60, -1, -1, 57, -1, 53, -1, 55, -1, 57, -1, -1, -1,
+  57, -1, -1, -1, 52, -1, -1, -1, 49, -1, 52, -1, 61, -1, -2, -1,
+];
+
+const LEAD_FIFTH: i32[] = [
+  53, -2, 53, -2, 56, -1, 53, -1, 60, -1, -1, 58, -1, -1, 56, -1,
+  53, -2, 53, -2, 56, -1, 58, -1, 60, -1, -1, -1, -2, -1, 60, 61,
+  61, -1, -1, 60, -1, -1, 58, -1, 56, -1, -1, 58, -1, -1, 53, -1,
+  55, -1, -1, -1, 58, -1, 55, -1, 52, -1, -1, -1, 55, -1, -2, -1,
+];
+
+const LEAD_BOSS: i32[] = [
+  45, 46, 45, -2, 51, -1, 50, -1, 45, 46, 45, -2, 52, -1, 51, -1,
+  45, 46, 45, -2, 51, -1, 50, -1, 53, -1, 52, -1, 51, -1, 48, -1,
+];
+
+const DRIVE: i32[] = [5, 0, 4, 0, 6, 0, 4, 1, 4, 1, 5, 0, 6, 0, 4, 2];
+
+const CALM: i32[] = [1, 0, 0, 0, 4, 0, 0, 0, 2, 0, 0, 1, 4, 0, 0, 0];
+
+const DEEP: i32[] = [1, 0, 0, 4, 0, 0, 1, 0, 2, 0, 0, 4, 0, 4, 0, 0];
+
+const MARCH: i32[] = [5, 0, 4, 1, 6, 0, 5, 0, 5, 0, 5, 1, 6, 0, 6, 2];
+
+const GLINT: i32[] = [1, 0, 4, 0, 4, 0, 4, 0, 2, 0, 4, 1, 4, 0, 4, 4];
+
+const ANVIL: i32[] = [5, 0, 4, 0, 6, 0, 4, 1, 5, 1, 4, 0, 6, 0, 6, 6];
+
+// The rhythms of the bass: the octave of each step above the root, or a
+// rest.
+const PULSE: i32[] = [0, -2, 0, 0, 12, -2, 0, -2, 0, -2, 0, 0, 12, -2, 10, -2];
+
+const SLOW: i32[] = [0, -1, -1, -1, -1, -1, 7, -1, 0, -1, -1, -1, 12, -1, 7, -1];
+
+const GALLOP: i32[] = [0, -2, 0, 0, 0, -2, 0, 0, 0, -2, 0, 0, 12, -2, 12, 0];
+
+const DRIFT: i32[] = [0, -1, -1, 0, -2, -1, 7, -1, 12, -1, -1, 7, -2, -1, 0, -1];
+
+const HAMMER: i32[] = [0, -2, 0, -2, 0, 0, -2, 0, 0, -2, 0, -2, 12, 0, -2, 0];
+
+function song(k: i32): Song {
+  if (k == TITLE) {
+    return Song { step_ms: 135, lead: LEAD_TITLE, bass: SLOW, chords: [24, 24, 22, 22, 20, 20, 19, 19], minor: [1, 1, 0, 0, 0, 0, 0, 0], drums: CALM };
+  }
+  if (k == 1) {
+    return Song { step_ms: 102, lead: LEAD_FIRST, bass: PULSE, chords: [21, 21, 21, 21, 17, 17, 19, 19, 21, 21, 16, 16, 17, 19, 16, 16], minor: [1, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0], drums: DRIVE };
+  }
+  if (k == 2) {
+    return Song { step_ms: 128, lead: LEAD_SECOND, bass: SLOW, chords: [26, 26, 22, 22, 19, 19, 21, 21], minor: [1, 1, 0, 0, 1, 1, 0, 0], drums: DEEP };
+  }
+  if (k == 3) {
+    return Song { step_ms: 98, lead: LEAD_THIRD, bass: GALLOP, chords: [16, 16, 16, 16, 16, 16, 24, 23], minor: [1, 1, 1, 1, 1, 1, 0, 0], drums: MARCH };
+  }
+  if (k == 4) {
+    return Song { step_ms: 118, lead: LEAD_FOURTH, bass: DRIFT, chords: [26, 26, 22, 22, 17, 17, 21, 21], minor: [1, 1, 0, 0, 0, 0, 0, 0], drums: GLINT };
+  }
+  if (k == 5) {
+    return Song { step_ms: 108, lead: LEAD_FIFTH, bass: HAMMER, chords: [17, 17, 17, 17, 13, 13, 15, 24], minor: [1, 1, 1, 1, 0, 0, 0, 0], drums: ANVIL };
+  }
+  return Song { step_ms: 88, lead: LEAD_BOSS, bass: GALLOP, chords: [21, 21, 21, 20], minor: [1, 1, 1, 0], drums: MARCH };
+}
+
+// The frequency of a note.
+function hertz(note: i32): f64 {
+  return 27.5 * (note as f64 / 12.0).exp2();
+}
+
+function fract(v: f64): f64 {
+  return v - v.floor();
+}
+
+// A square wave with the part `duty` of it high.
+function square(at: f64, duty: f64): f64 {
+  if (fract(at) < duty) {
+    return 1.0;
+  }
+  return -1.0;
+}
+
+function triangle(at: f64): f64 {
+  return 4.0 * (fract(at) - 0.5).abs() - 1.0;
+}
+
+// The noise of the sample `k`, from -1 to 1.
+function hiss(k: i64): f64 {
+  let n = k * 1103515245 + 12345 & 2147483647;
+  n = (n ^ n >> 13) * 1664525 + 1013904223 & 2147483647;
+  return (n >> 9 & 2047) as f64 / 1023.5 - 1.0;
+}
+
+// The step that starts the note of the step `k` of `notes`: the steps with
+// HOLD go back to it.
+function start_of(notes: [i32], k: i32): i32 {
+  let at = k;
+  while (at > 0 && notes[at] == HOLD) {
+    at -= 1;
+  }
+  return at;
+}
+
+// The place of a voice in its song at one time: its note, or REST, and the
+// seconds since that note started.
+struct Note { note: i32, age: f64 }
+
+function note_at(notes: [i32], time: f64, step: f64): Note {
+  let total = (time / step).floor();
+  let k = (total as i64 % (notes.len() as i64)) as i32;
+  let start = start_of(notes, k);
+  return Note { note: notes[start], age: time - (total - (k - start) as f64) * step };
+}
+
+function lead(s: Song, time: f64, step: f64): f64 {
+  if (time < 0.0) {
+    return 0.0;
+  }
+  let n = note_at(s.lead, time, step);
+  if (n.note == REST) {
+    return 0.0;
+  }
+  let bend = if (n.age > 0.15) { 0.006 * (n.age * 34.0).sin() } else { 0.0 };
+  let gain = (n.age * 200.0).min(1.0) * (-n.age * 2.4).exp();
+  return gain * square(hertz(n.note + 12) * n.age + bend, 0.25);
+}
+
+function bass(s: Song, time: f64, step: f64, root: i32): f64 {
+  let n = note_at(s.bass, time, step);
+  if (n.note == REST) {
+    return 0.0;
+  }
+  return (n.age * 300.0).min(1.0) * (-n.age * 5.0).exp() * triangle(hertz(root + n.note) * n.age);
+}
+
+// The three notes of a chord, one after the other and very fast.
+function chord(age: f64, k: i32, root: i32, minor: i32): f64 {
+  let note = root + 24 + [0, 4 - minor, 7, 12][k % 4];
+  return (age * 300.0).min(1.0) * (-age * 14.0).exp() * square(hertz(note) * age, 0.5);
+}
+
+function drum(kind: i32, age: f64, at: i64): f64 {
+  let out = 0.0;
+  if ((kind & 1) != 0) {
+    out += 1.3 * (-age * 18.0).exp() * (6.283185 * (48.0 * age + 5.0 * (1.0 - (-age * 34.0).exp()))).sin();
+  }
+  if ((kind & 2) != 0) {
+    out += 0.8 * (-age * 20.0).exp() * hiss(at / 2);
+  }
+  if ((kind & 4) != 0) {
+    out += 0.22 * (-age * 70.0).exp() * hiss(at);
+  }
+  return out;
+}
+
+// The loudest sample of the music.
+const LOUD: f64 = 3400.0;
+
+// The left and the right sample of the song `s` at the sample `at`.
+function mixed(s: Song, at: i64, rate: i32): (i32, i32) {
+  let time = at as f64 / (rate as f64);
+  let step = s.step_ms as f64 / 1000.0;
+  let total = (time / step).floor();
+  let k = (total as i64 & 15) as i32;
+  let half = ((total / 8.0).floor() as i64 % (s.chords.len() as i64)) as i32;
+  let age = time - total * step;
+  let root = s.chords[half];
+  let dry = 0.62 * lead(s, time, step);
+  let wet = 0.24 * lead(s, time - 3.0 * step, step);
+  let mid = 1.1 * bass(s, time, step, root - 12) + drum(s.drums[k], age, at);
+  let arp = 0.2 * chord(age, k, root, s.minor[half]);
+  return ((LOUD * (dry + mid + arp * 1.3)) as i32, (LOUD * (dry * 0.8 + wet * 1.4 + mid + arp * 0.7)) as i32);
+}
+
+// The tone of each sound of the game, from the one that tells the most.
+function tones(): (i32, tone.Tone)[] {
+  return [
+    (salvo.S_HURT, tone.Tone { from: 300.0, to: 30.0, ms: 700, noise: 0.6 }),
+    (salvo.S_WARN, tone.Tone { from: 180.0, to: 520.0, ms: 700, noise: 0.05 }),
+    (salvo.S_BOOM, tone.Tone { from: 120.0, to: 20.0, ms: 1400, noise: 0.8 }),
+    (salvo.S_EXTRA, tone.Tone { from: 520.0, to: 2100.0, ms: 420, noise: 0.0 }),
+    (salvo.S_LASER, tone.Tone { from: 900.0, to: 120.0, ms: 700, noise: 0.35 }),
+    (salvo.S_BLAST, tone.Tone { from: 1400.0, to: 60.0, ms: 520, noise: 0.45 }),
+    (salvo.S_BEAM, tone.Tone { from: 1200.0, to: 140.0, ms: 320, noise: 0.15 }),
+    (salvo.S_PICK, tone.Tone { from: 660.0, to: 1560.0, ms: 150, noise: 0.0 }),
+    (salvo.S_POD, tone.Tone { from: 260.0, to: 780.0, ms: 110, noise: 0.1 }),
+    (salvo.S_KILL, tone.Tone { from: 260.0, to: 50.0, ms: 200, noise: 0.75 }),
+    (salvo.S_CLINK, tone.Tone { from: 1900.0, to: 1500.0, ms: 35, noise: 0.1 }),
+    (salvo.S_HIT, tone.Tone { from: 420.0, to: 300.0, ms: 25, noise: 0.5 }),
+  ];
+}
+
+// A sound that plays: its samples, and the first one that did not play.
+struct Voice { event: i32, samples: i32[], at: i32 }
+
+// The most sounds that play at one time.
+const VOICES: i32 = 4;
+
+// `song` is the song that plays, or -1, and `at` its next sample.
+pub struct Player { song: i32, at: i64, voices: Voice[] }
+
+pub function silent(): Player {
+  return Player { song: -1, at: 0, voices: [] };
+}
+
+// The player with the song `song`, from its start when another one played.
+pub function with_song(p: Player, song: i32): Player {
+  if (p.song == song) {
+    return p;
+  }
+  return Player { ...p, song: song, at: 0 };
+}
+
+// The player after the sounds with the bits `sounds` start. A sound starts
+// again when it plays, and the oldest one of VOICES sounds stops.
+pub function with_sounds(p: Player, sounds: i32, rate: i32): Player {
+  if (sounds == 0) {
+    return p;
+  }
+  let voices: Voice[] = [];
+  for v in p.voices {
+    if ((sounds & v.event) == 0) {
+      voices = voices.append(v);
+    }
+  }
+  for (s, t) in tones() {
+    if ((sounds & s) != 0 && voices.len() < VOICES) {
+      voices = voices.append(Voice { event: s, samples: tone.samples(t, rate), at: 0 });
+    }
+  }
+  return Player { ...p, voices: voices };
+}
+
+function limited(v: i32): i32 {
+  return v.clamp(-32000, 32000);
+}
+
+// The next `n` frames of the player at `rate` frames a second, left then
+// right, and the player after them.
+pub function played(p: Player, n: i32, rate: i32): (i32[], Player) {
+  let out: i32[] = [];
+  let s = song(p.song);
+  for k in 0..n {
+    let (left, right) = if (p.song < 0) { (0, 0) } else { mixed(s, p.at + k as i64, rate) };
+    let hit = 0;
+    for v in p.voices {
+      if (v.at + k < v.samples.len()) {
+        hit += v.samples[v.at + k];
+      }
+    }
+    out = out.append(limited(left + hit)).append(limited(right + hit));
+  }
+  let voices: Voice[] = [];
+  for v in p.voices {
+    if (v.at + n < v.samples.len()) {
+      voices = voices.append(Voice { ...v, at: v.at + n });
+    }
+  }
+  return (out, Player { ...p, at: p.at + n as i64, voices: voices });
+}

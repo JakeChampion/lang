@@ -322,7 +322,7 @@ var stdlibModuleReach = map[string]string{
 	"std/fetch":                               "config,env,fs,host,ktls,log,mmio,mmsg,multicast,namelookup,now,pollable,privileged,random,reactor,tcp,unix,uring,userid,vsock",
 	"std/ffi":                                 "",
 	"std/filemode":                            "fsmode,fsowner",
-	"std/filesystem":                          "fsinfo,fsnode,fsrename,fssync",
+	"std/filesystem":                          "fs,fsinfo,fsnode,fsrename,fssync",
 	"std/filetime":                            "fs",
 	"std/format":                              "",
 	"std/frames":                              "",

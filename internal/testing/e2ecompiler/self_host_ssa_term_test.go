@@ -11,7 +11,8 @@ import (
 // value: the zero in the value field of `br` and `unreachable` is not a use
 // of v0, for the certifier as for every other pass.
 func TestSelfHostSsaTerminators(t *testing.T) {
-	const src = `import "./ssa";
+	const src = `import "./ast";
+import "./ssa";
 function main(): i32 {
   let want = ["", "ret", "br", "brif", "unreachable"];
   for k in 0..want.len() {
@@ -24,7 +25,7 @@ function main(): i32 {
     print(ssa.term_name(9));
     return 10;
   }
-  let one = ssa.SInst { op: 0, ir_kind: 0, kind_tag: 1, result: 0, args: [], imm: 0, str: "1", counted: false };
+  let one = ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: 1, result: 0, args: [], imm: 0, str: "1", counted: false };
   let enter = ssa.SBlock { id: 0, preds: [], insts: [one], term: ssa.STerm { kind_tag: 2, cond: 0, target: 1, t: 0, f: 0, value: 0, targets: [] } };
   let leave = ssa.SBlock { id: 1, preds: [0], insts: [], term: ssa.STerm { kind_tag: 4, cond: 0, target: 0, t: 0, f: 0, value: 0, targets: [] } };
   let f = ssa.SFunc { name: "jump", nparams: 0, nvals: 1, entry: 0, takes_env: false, blocks: [enter, leave] };

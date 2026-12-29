@@ -10,19 +10,19 @@ import (
 const boundsLoop = `fern-tv bounds indices
 func sum 0
 block 0 -
-. 6 0 ai32 0 0 - -
-. 6 1 i32 0 1 - -
-. 1 2 i32 0 START - -
-. 1 3 i32 0 STEP - -
-. -13 4 i32 0 0 0 -
+. 6 0 ai32 none 0 - -
+. 6 1 i32 none 1 - -
+. 1 2 i32 none START - -
+. 1 3 i32 none STEP - -
+. -13 4 i32 none 0 0 -
 term 2 -1 1 -1 -1 -1 -
 block 1 0,2
-. 8 5 i32 0 0 2,7 -
+. 8 5 i32 none 0 2,7 -
 . 9 6 b TEST 0 5,LIMIT -
 term 3 6 -1 2 3 -1 -
 block 2 1
-! -3 8 i32 0 1 0,5 -
-. 9 7 i32 1 0 5,3 -
+! -3 8 i32 none 1 0,5 -
+. 9 7 i32 + 0 5,3 -
 term 2 -1 1 -1 -1 -1 -
 block 3 1
 term 1 -1 -1 -1 -1 2 -
@@ -47,7 +47,7 @@ func oneFunc(t *testing.T, dump string) BoundsFunc {
 
 func TestProveClaim(t *testing.T) {
 	z3 := Z3(t)
-	below, atMost := "11", "12"
+	below, atMost := "<", "<="
 	length, param := "4", "1"
 	guarded := loopDump("0", "1", below, length)
 	for _, c := range []struct {
@@ -63,7 +63,7 @@ func TestProveClaim(t *testing.T) {
 		// The branch goes to the body when the test is false.
 		{"with_the_branch_turned", strings.Replace(guarded, "term 3 6 -1 2 3", "term 3 6 -1 3 2", 1), false},
 		// Each value of the other array says nothing of this one.
-		{"below_the_length_of_another", strings.Replace(guarded, ". -13 4 i32 0 0 0 -", ". 6 9 ai32 0 2 - -\n. -13 4 i32 0 0 9 -", 1), false},
+		{"below_the_length_of_another", strings.Replace(guarded, ". -13 4 i32 none 0 0 -", ". 6 9 ai32 none 2 - -\n. -13 4 i32 none 0 9 -", 1), false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			f := oneFunc(t, c.dump)
@@ -79,12 +79,12 @@ func TestProveClaim(t *testing.T) {
 }
 
 func TestParseBoundsRefuses(t *testing.T) {
-	whole := loopDump("0", "1", "11", "4")
+	whole := loopDump("0", "1", "<", "4")
 	for name, dump := range map[string]string{
 		"no_end":            strings.Replace(whole, "fern-tv end\n", "", 1),
 		"one_in_another":    strings.Replace(whole, "block 1", "fern-tv bounds sign\nblock 1", 1),
 		"unknown_line":      strings.Replace(whole, "term 2", "jump 2", 1),
-		"short_instruction": strings.Replace(whole, ". 1 2 i32 0 0 - -", ". 1 2 i32 0", 1),
+		"short_instruction": strings.Replace(whole, ". 1 2 i32 none 0 - -", ". 1 2 i32 none", 1),
 		"not_a_number":      strings.Replace(whole, "0,5", "0,x", 1),
 		"no_block":          strings.Replace(whole, "block 0 -\n", "", 1),
 	} {
