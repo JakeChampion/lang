@@ -4522,9 +4522,9 @@ function call_host_fs_path(name: string, path: string): Value {
 
 function call_host_fs_paths(name: string, from: string, to: string): Value {
   return match (name) {
-    "create_link" => void_result_value(create_link(from, to)),
-    "clone_file" => void_result_value(clone_file(from, to)),
-    "create_symlink" => void_result_value(create_symlink(from, to)),
+    "create_link" => void_result_value(filesystem.hard_link(from, to)),
+    "clone_file" => void_result_value(filesystem.clone(from, to)),
+    "create_symlink" => void_result_value(filesystem.symlink(from, to)),
     _ => void_result_value(rename(from, to)),
   };
 }
@@ -4556,9 +4556,9 @@ function call_host_fs_read(heap: interpheap.Heap, name: string, path: string): V
   return match (name) {
     "read_file" => string_result_value(read_file(path)),
     "read_file_bytes" => bytes_result_value(heap, read_file_bytes(path)),
-    "read_link" => string_result_value(read_link(path)),
+    "read_link" => string_result_value(filesystem.link_target(path)),
     "map_file_unchecked" => unchecked_result_value(read_file_bytes(path)),
-    "read_link_bytes" => bytes_result_value(heap, read_link_bytes(path)),
+    "read_link_bytes" => bytes_result_value(heap, filesystem.link_target_bytes(path)),
     "temp_dir" => string_result_value(temp_dir(path)),
     "stat" => stat_result_value(stat(path)),
     "lstat" => stat_result_value(lstat(path)),

@@ -43,7 +43,7 @@ function main(): i32 {
     match (open_reader_with(%[6]q, 16)) { Ok(r) => { r.close(); }, Err(_) => { return 21; } }
     // Bit 9 refuses a symlink at the last component (ELOOP); without it
     // the same name opens.
-    match (create_symlink(%[1]q, %[7]q)) { Ok(_) => {}, Err(_) => { return 22; } }
+    match (filesystem.symlink(%[1]q, %[7]q)) { Ok(_) => {}, Err(_) => { return 22; } }
     match (open_reader_with(%[7]q, 512)) { Ok(r) => { r.close(); return 23; }, Err(e) => { match (e) { Unsupported => { return 24; }, _ => {} } } }
     match (open_reader_with(%[7]q, 0)) { Ok(r) => { r.close(); }, Err(_) => { return 25; } }
     // Bits 5, 6 and 8 (dsync, sync, noctty) are accepted on a regular
@@ -134,7 +134,8 @@ func TestInterpOpenWith(t *testing.T) {
 	openWithCheckTree(t, dir)
 }
 
-const openWithWasmSrc = `function main(): i32 {
+const openWithWasmSrc = `import "std/filesystem";
+function main(): i32 {
     match (open_writer_with("w.txt", 1)) { Ok(w) => { w.write("abc"); w.close(); }, Err(_) => { return 1; } }
     match (open_writer_with("w.txt", 1)) { Ok(w) => { w.write("Z"); w.close(); }, Err(_) => { return 2; } }
     match (read_file("w.txt")) { Ok(s) => { if (s != "Zbc") { return 3; } }, Err(_) => { return 4; } }
@@ -149,7 +150,7 @@ const openWithWasmSrc = `function main(): i32 {
     match (open_writer_with("excl.txt", 5)) { Ok(w) => { w.write("x"); w.close(); }, Err(_) => { return 10; } }
     match (open_writer_with("excl.txt", 5)) { Ok(w) => { w.close(); return 11; }, Err(e) => { match (e) { AlreadyExists(_) => {}, _ => { return 12; } } } }
     match (open_reader_with("w.txt", 16)) { Ok(r) => { r.close(); return 13; }, Err(e) => { match (e) { Unsupported => { return 14; }, _ => {} } } }
-    match (create_symlink("w.txt", "lnk")) { Ok(_) => {}, Err(_) => { return 15; } }
+    match (filesystem.symlink("w.txt", "lnk")) { Ok(_) => {}, Err(_) => { return 15; } }
     match (open_reader_with("lnk", 512)) { Ok(r) => { r.close(); return 16; }, Err(e) => { match (e) { Unsupported => { return 17; }, _ => {} } } }
     match (open_reader_with("lnk", 0)) { Ok(r) => { r.close(); }, Err(_) => { return 18; } }
     match (open_writer_with("w.txt", 32 | 64)) { Ok(w) => { w.close(); return 19; }, Err(e) => { match (e) { Other(_, _, n) => { if (n != 95) { return 27; } }, _ => { return 26; } } } }

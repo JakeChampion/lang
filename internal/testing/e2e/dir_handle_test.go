@@ -10,8 +10,9 @@ import (
 	"testing"
 
 	"github.com/jakechampion/lang/internal/check/checker"
+	"github.com/jakechampion/lang/internal/oracle/treeshake"
+	"github.com/jakechampion/lang/internal/pkg/modload"
 	"github.com/jakechampion/lang/internal/pkg/platforms"
-	"github.com/jakechampion/lang/internal/syntax/parser"
 )
 
 const (
@@ -25,7 +26,8 @@ func dirHandleSource(root string, deep bool) string {
 		walk = fmt.Sprintf(`
     if (rm_tree(top, "deep") != %d) { return 42; }`, dirDeepLevels+1)
 	}
-	return fmt.Sprintf(`// rm_tree removes the directory `+"`name`"+` inside d, answering how many
+	return fmt.Sprintf(`import "std/filesystem";
+// rm_tree removes the directory `+"`name`"+` inside d, answering how many
 // directories deep the longest chain under it ran, or a negative step code.
 function rm_tree(d: Dir, name: string): i32 {
     let Ok(c) = d.open_dir(name) else { return 0 - 1000; };
@@ -65,7 +67,7 @@ function open_under(top: Dir, sub: Dir, root: string): i32 {
     }
     match (r.close()) { Ok(_) => {}, Err(_) => { return 53; } }
     match (top.open_reader("l")) { Ok(_) => { return 54; }, Err(_) => {} }
-    match (create_symlink("f", root + "/lf")) { Ok(_) => {}, Err(_) => { return 55; } }
+    match (filesystem.symlink("f", root + "/lf")) { Ok(_) => {}, Err(_) => { return 55; } }
     match (top.open_reader("lf")) { Ok(_) => { return 56; }, Err(e) => { match (e) { Other(p, _, n) => { if (p != "lf" || n != 40) { return 57; } }, _ => { return 58; } } } }
     match (top.open_reader_with("lf", 0)) { Ok(_) => { return 59; }, Err(_) => {} }
     match (top.remove_file("lf")) { Ok(_) => {}, Err(_) => { return 60; } }
@@ -242,13 +244,15 @@ func TestInterpDirHandle(t *testing.T) {
 }
 
 func TestDirHandleGatedOnFsdir(t *testing.T) {
-	prog, err := parser.Parse(dirHandleSource("/tmp", false))
+	prog, _, err := modload.LoadSource(dirHandleSource("/tmp", false))
 	if err != nil {
-		t.Fatalf("parse: %v", err)
+		t.Fatalf("load: %v", err)
 	}
-	if _, err := checker.Check(prog); err != nil {
+	info, err := checker.Check(prog)
+	if err != nil {
 		t.Fatalf("check: %v", err)
 	}
+	treeshake.Run(prog, info)
 	for _, target := range []string{"wasm32-wasi", "wasm32-wasi-http"} {
 		vs := platforms.Enforce(prog, target)
 		sawDir := false

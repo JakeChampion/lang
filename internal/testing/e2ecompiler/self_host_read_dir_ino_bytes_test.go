@@ -16,7 +16,8 @@ import (
 // bad, a file whose name is not UTF-8. Each exit status names the check that
 // failed. With dots, the reader of all entries gives the two dot entries.
 func readDirInoBytesSource(bad, kinds, handles, dots bool) string {
-	src := `function same(a: u8[], b: u8[]): boolean {
+	src := `import "std/filesystem";
+function same(a: u8[], b: u8[]): boolean {
     if (a.len() != b.len()) { return false; }
     for i in 0..a.len() {
         if (a[i] != b[i]) { return false; }
@@ -61,7 +62,7 @@ function check(es: DirEntryBytes[]): i32 {
 function main(): i32 {
     match (create_dir_all("d/sub")) { Err(_) => { return 1; }, Ok(_) => {} }
     match (write_file("d/a.txt", "x")) { Err(_) => { return 2; }, Ok(_) => {} }
-    match (create_symlink("a.txt", "d/lnk")) { Err(_) => { return 3; }, Ok(_) => {} }
+    match (filesystem.symlink("a.txt", "d/lnk")) { Err(_) => { return 3; }, Ok(_) => {} }
     let want: i32 = 3;
     if (BAD) {
         match (write_file("d/" + unsafe { string_from_bytes_unchecked(bad_name()) }, "y")) { Err(_) => { return 4; }, Ok(_) => {} }

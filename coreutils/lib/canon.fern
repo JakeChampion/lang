@@ -2,6 +2,7 @@ import "std/string";
 import "std/array";
 import "std/errno";
 import "std/filemode";
+import "std/filesystem";
 import "std/workdir";
 
 pub function existing(): i32 {
@@ -298,7 +299,7 @@ function stood_here(seen: Seen[], key: string, dev: i64, ino: i64): boolean {
 // POSIX path bytes can be invalid UTF-8. Keep this unsafe representation local
 // to the byte-oriented coreutils path resolver; public text readers validate.
 pub function byte_link_target(path: string): Result[string, IoError] {
-  match (read_link_bytes(path)) {
+  match (filesystem.link_target_bytes(path)) {
     Ok(bytes) => {
       return Ok(unsafe { string_from_bytes_unchecked(bytes) });
     },

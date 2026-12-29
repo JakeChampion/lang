@@ -67,6 +67,7 @@ import "./walk";
 import "./ws";
 import "std/clock";
 import "std/filemode";
+import "std/filesystem";
 import "std/system";
 import "std/terminal";
 import "std/workdir";
@@ -6179,7 +6180,7 @@ function install_pack_file(stem: string, kind: string, bytes: u8[]): Result[void
   let mask = filemode.mask();
   let temp = stage_pack_file(path, kind, 0o444 & (0o777 ^ mask), bytes)?;
   defer remove_file(temp);
-  match (create_link(temp, path)) {
+  match (filesystem.hard_link(temp, path)) {
     Ok(_) => {
       return Ok(());
     },

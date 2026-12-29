@@ -6,6 +6,7 @@
 // inside it. As in jq, a path of a module and of a `-L` directory is the path
 // that C `realpath` gives, with each symbolic link followed, or the path as it
 // is when `realpath` fails.
+import "std/filesystem";
 import "std/io";
 import "std/json";
 import "std/path";
@@ -64,7 +65,7 @@ function current_directory(): Option[string] {
   }
   // Linux exposes the physical directory here. On hosts without procfs,
   // realpath keeps the relative path when it cannot make it absolute.
-  return match (read_link("/proc/self/cwd")) {
+  return match (filesystem.link_target("/proc/self/cwd")) {
     Ok(cwd) => Some(cwd),
     Err(_) => None,
   };
@@ -112,7 +113,7 @@ function resolve(p: string): Option[string] {
       if (links > 40) {
         return None;
       }
-      let Ok(target) = read_link(next) else {
+      let Ok(target) = filesystem.link_target(next) else {
         return None;
       };
       rest = target + slice_unchecked(rest, end, rest.len()).to_owned();

@@ -1,6 +1,7 @@
 import "std/string";
 import "std/errno";
 import "std/filemode";
+import "std/filesystem";
 import "core/map";
 import "std/rand";
 import "../coreutils/lib/gnu";
@@ -2331,7 +2332,7 @@ function open_next(p: Prog, own r: Run): Run {
 function follow_links(r: Run, name: string): string {
   let path = name;
   for links in 0..41 {
-    match (read_link_bytes(path)) {
+    match (filesystem.link_target_bytes(path)) {
       Ok(bytes) => {
         if (links == 40) {
           fail(r, "couldn't follow symlink " + name + ": Too many levels of symbolic links");
