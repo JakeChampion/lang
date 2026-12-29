@@ -7,11 +7,11 @@ var logLeveledIRCases = []struct {
 	main string
 	want int
 }{
-	{"plain-fields", `let lg: log.Logger = log.new(log.INFO); return lg.info_().str("u", "ann").int("id", 7).bool("ok", true).render("hi").len();`, 29},
-	{"json-record", `let lg: log.Logger = log.new_json(log.WARN); return lg.error_().int("code", 42).render("boom").len();`, 41},
-	{"filtered", `let lg: log.Logger = log.new(log.INFO); return lg.debug_().str("k", "v").render("noisy").len();`, 0},
-	{"json-escape", `let lg: log.Logger = log.new_json(log.TRACE); return lg.trace_().render("a\"b\nc").len();`, 34},
-	{"boundary", `let lg: log.Logger = log.new(log.WARN); return lg.warn_().render("edge").len();`, 12},
+	{"plain-fields", `let lg: log.Logger = log.new(log.Info); return lg.info_().str("u", "ann").int("id", 7).bool("ok", true).render("hi").len();`, 29},
+	{"json-record", `let lg: log.Logger = log.new_json(log.Warn); return lg.error_().int("code", 42).render("boom").len();`, 41},
+	{"filtered", `let lg: log.Logger = log.new(log.Info); return lg.debug_().str("k", "v").render("noisy").len();`, 0},
+	{"json-escape", `let lg: log.Logger = log.new_json(log.Trace); return lg.trace_().render("a\"b\nc").len();`, 34},
+	{"boundary", `let lg: log.Logger = log.new(log.Warn); return lg.warn_().render("edge").len();`, 12},
 }
 
 func logLeveledIRSrc(mainBody string) string {

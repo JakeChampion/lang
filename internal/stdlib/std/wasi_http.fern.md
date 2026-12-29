@@ -32,9 +32,9 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<7 function method_name(m: WasiHttpMethod): string>>
 
-<<8 const READ_WHOLE: i32>>
+<<8 enum Ended>>
 
-<<9 function drain(body: i32, cap: Option[i32]): (u8[], i32)>>
+<<9 function drain(body: i32, cap: Option[i32]): (u8[], Ended)>>
 
 <<10 function request_set_scheme(req: i32, some: i32, scheme: i32, other: string): i32>>
 
@@ -325,24 +325,21 @@ function method_name(m: WasiHttpMethod): string {
 }
 ```
 
-### `8 const READ_WHOLE: i32`
+### `8 enum Ended`
 
 ```fern
-<<8 const READ_WHOLE: i32>>=
-const READ_WHOLE: i32 = 0;
-
-const READ_PAST_CAP: i32 = 1;
-
-const READ_FAILED: i32 = 2;
+<<8 enum Ended>>=
+// How the read of a body ended.
+enum Ended { Whole, PastCap, Failed }
 ```
 
-### `9 function drain(body: i32, cap: Option[i32]): (u8[], i32)`
+### `9 function drain(body: i32, cap: Option[i32]): (u8[], Ended)`
 
 ```fern
-<<9 function drain(body: i32, cap: Option[i32]): (u8[], i32)>>=
-function drain(body: i32, cap: Option[i32]): (u8[], i32) {
+<<9 function drain(body: i32, cap: Option[i32]): (u8[], Ended)>>=
+function drain(body: i32, cap: Option[i32]): (u8[], Ended) {
   let data: u8[] = [];
-  let how = READ_WHOLE;
+  let how = Whole;
   match (body_stream(body)) {
     Ok(stream) => {
       let (read, ended) = read_stream(stream, cap);
@@ -356,13 +353,13 @@ function drain(body: i32, cap: Option[i32]): (u8[], i32) {
   return (data, how);
 }
 
-function read_stream(stream: i32, cap: Option[i32]): (u8[], i32) {
+function read_stream(stream: i32, cap: Option[i32]): (u8[], Ended) {
   let data: u8[] = [];
   while (true) {
     match (stream_read(stream, WRITE_CHUNK as i64)) {
       Ok(chunk) => {
         if (past(data.len() + chunk.len(), cap)) {
-          return (data, READ_PAST_CAP);
+          return (data, PastCap);
         }
         let i = 0;
         while (i < chunk.len()) {
@@ -372,9 +369,9 @@ function read_stream(stream: i32, cap: Option[i32]): (u8[], i32) {
       },
       Err(e) => {
         if (e == 1) {
-          return (data, READ_WHOLE);
+          return (data, Whole);
         }
-        return (data, READ_FAILED);
+        return (data, Failed);
       }
     }
   }
@@ -1003,7 +1000,7 @@ function read_response(resp: i32, cap: i32): Result[HttpResponse, OutgoingError]
   let status = response_status(resp);
   let headers = headers_of(response_headers(resp));
   let data: u8[] = [];
-  let how = READ_WHOLE;
+  let how = Whole;
   match (response_consume(resp)) {
     Ok(body) => {
       let (read, ended) = drain(body, Some(cap));
@@ -1013,12 +1010,10 @@ function read_response(resp: i32, cap: i32): Result[HttpResponse, OutgoingError]
     Err(e) => {}
   }
   response_drop(resp);
-  if (how == READ_PAST_CAP) {
-    return Err(BodyPastCap);
-  }
-  if (how == READ_FAILED) {
-    return Err(CutShort);
-  }
-  return Ok(HttpResponse { status: status, headers: headers, body: BodyBytes(data), trailers: HeaderMap { names: [], values: [] }, background: None });
+  return match (how) {
+    PastCap => Err(BodyPastCap),
+    Failed => Err(CutShort),
+    Whole => Ok(HttpResponse { status: status, headers: headers, body: BodyBytes(data), trailers: HeaderMap { names: [], values: [] }, background: None }),
+  };
 }
 ```
