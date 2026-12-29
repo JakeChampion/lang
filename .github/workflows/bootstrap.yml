@@ -103,6 +103,9 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/actions
+      - uses: ./.github/actions/sources
       - name: make bootstrap (pinned stage0 -> stage1, smoke-tested, installed)
         run: make bootstrap
       - name: make distcheck (stage1 -> stage2 -> stage3, stage2 == stage3)
@@ -177,6 +180,9 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/actions
+      - uses: ./.github/actions/sources
       - uses: ./.github/actions/setup-fern
         with:
           compiler-cache: "false"

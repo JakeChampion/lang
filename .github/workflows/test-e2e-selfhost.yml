@@ -143,6 +143,9 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/actions
+      - uses: ./.github/actions/sources
       - uses: ./.github/actions/setup-fern
         with:
           wasmtime: "true" # the CLI tests' `-target wasm32-wasi` sub-legs run wasmtime
@@ -242,6 +245,9 @@ jobs:
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/actions
+      - uses: ./.github/actions/sources
       - uses: ./.github/actions/setup-fern
       - uses: ./.github/actions/selfhost-driver-cache
         with:
@@ -298,6 +304,9 @@ jobs:
       FERN_STDTEST_SHARD: "${{ matrix.shard }}/8"
     steps:
       - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/actions
+      - uses: ./.github/actions/sources
       - uses: ./.github/actions/setup-fern
         with:
           wasmtime: "true"
@@ -417,6 +426,9 @@ jobs:
       LEG_RUNS: ${{ inputs.extras || !contains(fromJSON('["wasm", "x86-64-harden", "arm64-harden", "arm64-harden-bidi", "wasm-harden", "x86-64-few-registers"]'), matrix.leg) }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/actions
+      - uses: ./.github/actions/sources
       - uses: ./.github/actions/setup-fern
         if: ${{ env.LEG_RUNS == 'true' }}
         with:
@@ -580,6 +592,9 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/actions
+      - uses: ./.github/actions/sources
       - uses: ./.github/actions/setup-fern
       - uses: ./.github/actions/selfhost-driver-cache
       - name: qemu-system-aarch64 and qemu-system-x86_64
@@ -1063,6 +1078,9 @@ jobs:
       LEG_RUNS: ${{ inputs.extras || matrix.host != 'aarch64' }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/actions
+      - uses: ./.github/actions/sources
       - uses: ./.github/actions/setup-fern
         if: ${{ env.LEG_RUNS == 'true' }}
       - uses: ./.github/actions/selfhost-driver-cache
@@ -1108,6 +1126,9 @@ jobs:
       GOMAXPROCS: "4"
     steps:
       - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/actions
+      - uses: ./.github/actions/sources
       - uses: ./.github/actions/setup-fern
       - uses: ./.github/actions/selfhost-driver-cache
       - name: compare checker mutations with the Go oracle
@@ -1131,6 +1152,9 @@ jobs:
           - { target: sanitize-arm64-wasm, qemu: "true", wasmtime: "true" }
     steps:
       - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/actions
+      - uses: ./.github/actions/sources
       - uses: ./.github/actions/setup-fern
         with:
           wasmtime: ${{ matrix.wasmtime }}
@@ -1199,6 +1223,9 @@ jobs:
           - { leg: cpu-baseline, test: "TestCPUBaselineOfTheCompiler|TestCPUBaselineRefusesAnInstructionAboveIt|TestCPUBaselineRefusesTheMemoryTaggingOfAHardenedProgram|TestFernFixturesSelfHostArm64DarwinBaseline|TestSectionsFlagNamesTheCodeAndKeepsTheSegments", wasmtime: "false", qemu: "true" }
     steps:
       - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/actions
+      - uses: ./.github/actions/sources
       - uses: ./.github/actions/setup-fern
         with:
           wasmtime: ${{ matrix.wasmtime }}
@@ -1248,7 +1275,10 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 35 # Setup, residual tests and cleanup surround the unchanged 28-minute workers.
     steps:
-      - uses: actions/checkout@v7 # for the ../../examples + ../../internal/stdlib data files the tests read
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/actions
+      - uses: ./.github/actions/sources # for the ../../examples + ../../internal/stdlib data files the tests read
       - uses: ./.github/actions/setup-fern
         with:
           wasmtime: "true"
@@ -1380,6 +1410,9 @@ jobs:
       FERN_CI_TOLERATE_VANISHED_SHARDS: "0"
     steps:
       - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/actions
+      - uses: ./.github/actions/sources
       - uses: actions/download-artifact@v8
         continue-on-error: true
         with:

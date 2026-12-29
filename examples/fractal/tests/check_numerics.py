@@ -2,7 +2,6 @@
 """Check seeded random pixels, tile edges, and reference-center changes at 113-bit precision."""
 import argparse
 import hashlib
-import importlib.util
 import json
 import math
 import os
@@ -14,10 +13,17 @@ import tempfile
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
-spec = importlib.util.spec_from_file_location("tile_bench", HERE.parent / "fractal-2026-10-23/compare.py")
-tile_bench = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(tile_bench)
-CASES = list(tile_bench.CASES)
+CASES = [
+    ("whole", 0, 0, 0),
+    ("seahorse14", 14, 7194, 7652),
+    ("dive20", 20, 460418, 489730),
+    ("dive30", 30, 471468254, 501484165),
+    ("dive38", 38, 120695873044, 128379946314),
+    ("dive42", 42, 1931133968718, 2054079141036),
+    ("minibrot20", 20, 195329, 524288),
+    ("spiral15", 15, 14241, 17078),
+    ("exterior42", 42, 0, 0),
+]
 for name, real, imaginary in [("cardioid-cusp42", 0.25, 0.0), ("period-two-tangent42", -1.25, 0.0), ("critical-orbit38", -0.75, 0.0)]:
     z = 38 if name.endswith("38") else 42
     CASES.append((name, z, int((real + 2.5) / 4 * 2**z), int((2 - imaginary) / 4 * 2**z)))
@@ -47,7 +53,7 @@ def main():
         calls = "\n".join(f"  sample({z}, {x}, {y});" for _, z, x, y in CASES)
         (directory / "samples.fern").write_text((HERE / "numeric-samples.fern.in").read_text().replace("CALLS", calls))
         subprocess.run([str(options.fern.resolve()), "-target", "x86-64-linux", "-O", "-o", str(directory / "samples"), str(directory / "samples.fern"), str(ROOT / "internal/stdlib")], env=environment, check=True)
-        oracle = HERE.parent / "fractal-acceleration-2026-10-23/quad.cpp"
+        oracle = HERE / "quad.cpp"
         subprocess.run(["g++", "-O2", "-ffp-contract=off", str(oracle), "-o", str(directory / "quad")], check=True)
         samples = list(struct.iter_unpack(">ddIiii", subprocess.check_output([str(directory / "samples")], env=environment)))
         if len(samples) != len(CASES) * PER_CASE: raise ValueError("sample count differs")

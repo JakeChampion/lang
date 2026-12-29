@@ -63,6 +63,9 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/actions
+      - uses: ./.github/actions/sources
       - name: Install the pinned toolchain (mise.toml)
         uses: jdx/mise-action@v4
         with:
@@ -85,6 +88,9 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/actions
+      - uses: ./.github/actions/sources
       # In a UTF-8 locale, GNU sed takes its character classes and its case
       # mappings from the libc of Darwin. scripts/gen-libc-ctype.c writes them
       # as a Fern module. Only a Darwin host can run it, so this step makes
@@ -162,6 +168,9 @@ jobs:
       GNU_COREUTILS_VERSION: "9.12"
     steps:
       - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/actions
+      - uses: ./.github/actions/sources
 
       # An Apple Silicon dev machine reproduces THIS lane's platform exactly, so
       # its two native-execution steps can be run locally and recorded against
@@ -606,6 +615,9 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/actions
+      - uses: ./.github/actions/sources
       - uses: actions/download-artifact@v8
         with:
           pattern: coreutils-corpus-darwin-shard*

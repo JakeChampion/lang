@@ -29,15 +29,15 @@ func checkDropsSelfHostSources(t *testing.T, lane string) {
 		t.Fatalf("%s.yml: no jobs found — did the `jobs:` layout change?", lane)
 	}
 	for name, job := range jobs {
-		checkout := strings.Index(job, "- uses: actions/checkout@")
+		checkout := strings.Index(job, "- uses: ./.github/actions/sources\n")
 		drop := strings.Index(job, "- uses: "+dropSelfHostAction+"\n")
 		if checkout < 0 || drop < 0 {
 			t.Errorf("%s.yml job %q skips self-host-only changes (ci.yml's lane table) but does "+
-				"not run %s after checkout", lane, name, dropSelfHostAction)
+				"not run %s after ./.github/actions/sources", lane, name, dropSelfHostAction)
 			continue
 		}
 		if between := job[checkout:drop]; strings.Count(between, "\n      - ") > 1 {
-			t.Errorf("%s.yml job %q runs a step between checkout and %s; delete the "+
+			t.Errorf("%s.yml job %q runs a step between ./.github/actions/sources and %s; delete the "+
 				"self-host sources before anything else can read them", lane, name, dropSelfHostAction)
 		}
 	}
