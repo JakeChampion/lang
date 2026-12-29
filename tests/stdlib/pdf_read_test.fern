@@ -899,6 +899,95 @@ function test_annotation_limits(): Result[test.TestOutcome, test.TestOutcome] {
   ]));
 }
 
+// The links of the page `index` of a document: the rectangle of each,
+// and where it goes.
+function links_of(d: read.Document, index: i32): string {
+  let Some(p) = d.page(index) else {
+    return "no page";
+  };
+  let out: string[] = [];
+  for l in d.links(p) {
+    let to = match (l.target) {
+      read.ToPage(k) => f"page {k}",
+      read.ToAddress(a) => a,
+    };
+    out = out.append(f"{l.box.left as i32},{l.box.bottom as i32},{l.box.right as i32},{l.box.top as i32} {to}");
+  }
+  return out.join("|");
+}
+
+// A file of three pages whose catalog has the keys `keys`. The first
+// page has the annotations `notes`.
+function linked(keys: string, notes: string): Made {
+  let m = made().object(1, "<< /Type /Catalog /Pages 2 0 R " + keys + " >>");
+  m = m.object(2, "<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R] /Count 3 /MediaBox [0 0 200 300] >>");
+  m = m.object(3, "<< /Type /Page /Parent 2 0 R /Annots " + notes + " >>").object(4, "<< /Type /Page /Parent 2 0 R >>");
+  return m.object(5, "<< /Type /Page /Parent 2 0 R /Annots [] >>");
+}
+
+function test_links(): Result[test.TestOutcome, test.TestOutcome] {
+  let m = linked("/Dests 30 0 R /Names << /Dests 31 0 R >>", "[6 0 R 7 0 R 8 0 R 9 0 R 10 0 R 11 0 R 12 0 R 13 0 R 14 0 R 15 0 R 16 0 R 17 (text) 99 0 R]");
+  // A destination, and an action with a destination.
+  m = m.object(6, "<< /Type /Annot /Subtype /Link /Rect [30 40 10 20] /Dest [4 0 R /Fit] >>");
+  m = m.object(7, "<< /Subtype /Link /Rect [0 0 5 6] /A << /S /GoTo /D [5 0 R /XYZ 0 300 0] >> >>");
+  // A name of the dictionary of the catalog, and a key of the name tree.
+  m = m.object(8, "<< /Subtype /Link /Rect [1 1 2 2] /Dest /a >>");
+  m = m.object(9, "<< /Subtype /Link /Rect [2 2 3 3] /A << /S /GoTo /D (alpha) >> >>");
+  // An address, with values that are references.
+  m = m.object(10, "<< /Subtype 20 0 R /Rect 21 0 R /A 22 0 R >>");
+  // Links that go to no place: a different action, no action, a page
+  // that is not in the file, and an action with no address.
+  m = m.object(11, "<< /Subtype /Link /Rect [0 0 1 1] /A << /S /Launch /F (a.exe) /URI (x) >> >>");
+  m = m.object(12, "<< /Subtype /Link /Rect [0 0 1 1] >>");
+  m = m.object(13, "<< /Subtype /Link /Rect [0 0 1 1] /Dest [99 0 R /Fit] >>");
+  m = m.object(14, "<< /Subtype /Link /Rect [0 0 1 1] /A << /S /URI >> >>");
+  // An annotation that is not a link.
+  m = m.object(15, "<< /Subtype /Text /Rect [0 0 1 1] /Dest [3 0 R /Fit] >>");
+  // A rectangle of three numbers, and a page by its index.
+  m = m.object(16, "<< /Subtype /Link /Rect [0 0 1] /Dest [2 /Fit] >>");
+  m = m.object(20, "/Link").object(21, "[4 4 8 8]").object(22, "<< /S /URI /URI 23 0 R >>").object(23, "(https://example.com/a?b=1)");
+  m = m.object(30, "<< /a [4 0 R /Fit] >>").object(31, "<< /Names [(alpha) [3 0 R /Fit]] >>");
+  let d = opened(m.table("/Root 1 0 R"))?;
+  let Some(first) = d.page(0) else {
+    return Ok(test.fail("the file has no page"));
+  };
+  let (all, cost) = d.links_with_cost(first);
+  return Ok(all_of([
+    test.assert_eq(links_of(d, 0), "10,20,30,40 page 1|0,0,5,6 page 2|1,1,2,2 page 1|2,2,3,3 page 0|4,4,8,8 https://example.com/a?b=1|0,0,0,0 page 2"),
+    test.assert_eq(links_of(d, 1) + "|" + links_of(d, 2) + "|" + links_of(d, 3), "||no page"),
+    test.assert_eq(all.len(), 6),
+    test.assert_gt(cost, 300i64),
+  ]));
+}
+
+// 3000 links, each an object of 2000 bytes. With the limit 60000, the
+// module reads no link after its reads cost more than 60000.
+function test_link_limits(): Result[test.TestOutcome, test.TestOutcome] {
+  let refs: string[] = [];
+  for k in 0..3000 {
+    refs = refs.append((10 + k).to_string() + " 0 R");
+  }
+  let m = linked("", "[" + refs.join(" ") + "]");
+  for k in 0..3000 {
+    m = m.object(10 + k, "<< /Subtype /Link /Rect [0 0 1 1] /Dest [4 0 R /Fit] /Contents (" + "0123456789".repeat(200) + ") >>");
+  }
+  let file = m.table("/Root 1 0 R");
+  let d = opened(file)?;
+  let Ok(small) = read.open_with(file, read.Options { ...read.options(), limit: 60000 }) else {
+    return Ok(test.fail("the file did not open with a limit"));
+  };
+  let Some(p) = small.page(0) else {
+    return Ok(test.fail("the file has no page"));
+  };
+  let (few, cost) = small.links_with_cost(p);
+  return Ok(all_of([
+    test.assert_eq(links_of(d, 0).split("|").len(), 3000),
+    test.assert_eq(few.len(), 17),
+    test.assert_gt(cost, 60000i64),
+    test.assert_gt(70000i64, cost),
+  ]));
+}
+
 function test_refusals(): test.TestOutcome {
   let encrypted = one_page().object(5, "<< /Filter /Standard >>").table("/Root 1 0 R /Encrypt 5 0 R");
   let no_catalog = made().object(1, "(a string)").table("/Root 1 0 R");
@@ -1170,6 +1259,8 @@ function main(): i32 {
   r = r.it("an outline with loops, with deep items and with much work", () => settled(test_outline_limits()));
   r = r.it("the annotations of a page", () => settled(test_annotations()));
   r = r.it("a page with many annotations", () => settled(test_annotation_limits()));
+  r = r.it("the links of a page", () => settled(test_links()));
+  r = r.it("a page with many links", () => settled(test_link_limits()));
   r = r.it("open refuses", test_refusals);
   r = r.it("deep objects, a loop of sections and a short table", () => settled(test_limits()));
   r = r.it("a file that is made to cost much", () => settled(test_hostile()));

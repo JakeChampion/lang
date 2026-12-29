@@ -235,6 +235,7 @@ The result has the rows before the first error, and the error.
 `Document.outline()` gives the items of the outline: the title, the depth and the page of each, with the destinations that have names.
 
 `Document.annotations(page)` gives the annotations of a page: the kind, the rectangle, the flags and the appearance stream of each.
+`Document.links(page)` gives the links of a page: the rectangle of each, and the page of the document or the address that it goes to.
 
 The module reads a file that the standard security handler encrypts: RC4, AES with a key of 128 bits and AES with a key of 256 bits.
 `open` tries the empty password, and the `password` of the options of `open_with` is the user password or the owner password.

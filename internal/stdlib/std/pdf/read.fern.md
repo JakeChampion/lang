@@ -22,6 +22,8 @@ The *outline* of a document is the list of its parts, which a reader shows as bo
 
 An *annotation* is a mark on a page that is not a part of its content: a link, a note, or a field of a form. `Document.annotations(page)` gives the annotations of a page as a list of `Annotation`. Each has its kind, its rectangle, its flags, and the number of the stream of its appearance.
 
+A *link* is an annotation that goes to a place when a person selects it. `Document.links(page)` gives the links of a page as a list of `Link`. Each has its rectangle and its `Target`: the index of a page of the document, or an address.
+
 An *encrypted* file has strings and streams that a cipher changed, and the key of the cipher comes from a password. Many encrypted files have the empty password: `open` reads them. `open_with(bytes, options)` takes a password in its `Options`. `Document.object` then gives strings that are decrypted, and `Document.stream` decrypts a stream before its filters.
 
 ## Contracts
@@ -71,6 +73,9 @@ An *encrypted* file has strings and streams that a cipher changed, and the key o
 - The rectangle of an annotation is its `Rect`. An annotation whose `Rect` is not four numbers has a rectangle with no area.
 - The module applies no flag. `HIDDEN` and `NO_VIEW` are the bits of the flags for an annotation that a reader does not show on a screen.
 - `Document.annotations` stops when its reads cost more than two times the limit of the document and 65536 more. It then gives the annotations before that. `Document.annotations_with_cost` also gives the cost of the reads.
+- `Document.links` gives the annotations of the kind `Link` that go to a place, in the order of the `Annots` array. The place of a link is its `Dest`, or the `D` of its action of the type `GoTo`. An action of the type `URI` gives an address.
+- A link to a page that is not in the document, and a link with a different action, are not in the result. The module does not read the `Base` of the addresses of a document. It also does not read the part of a page that a destination names.
+- `Document.links` stops at the same cost as `Document.annotations`. `Document.links_with_cost` also gives the cost of the reads.
 
 ## Executable example
 
@@ -136,6 +141,8 @@ function main(): i32 {
 <<outline>>
 
 <<annotations>>
+
+<<links>>
 ```
 
 ### Errors
@@ -3475,6 +3482,16 @@ function (d: Document) named(p: Places, key: [u8], spent: i64): (pdf.Object, i64
   return (value, cost);
 }
 
+// Where the destinations of the document are.
+function (d: Document) destinations(): Places {
+  let catalog = d.catalog();
+  let pages = __alloc_i32(d.places.len());
+  for k in 0..d.leaves.len() {
+    pages = pages.with(d.leaves[k], k + 1);
+  }
+  return Places { pages: pages, count: d.leaves.len(), tree: d.get(d.get(catalog, "Names"), "Dests"), dict: d.get(catalog, "Dests") };
+}
+
 // The index of the page that the first value `o` of a destination names,
 // or -1.
 function (p: Places) index_of(o: pdf.Object): i32 {
@@ -3552,14 +3569,8 @@ function (d: Document) headings(own w: Walk, p: Places, first: pdf.Object, depth
 // The items of the outline of the document, or an empty list for a
 // document with no outline.
 pub function (d: Document) outline(): Heading[] {
-  let catalog = d.catalog();
-  let pages = __alloc_i32(d.places.len());
-  for k in 0..d.leaves.len() {
-    pages = pages.with(d.leaves[k], k + 1);
-  }
-  let p = Places { pages: pages, count: d.leaves.len(), tree: d.get(d.get(catalog, "Names"), "Dests"), dict: d.get(catalog, "Dests") };
-  let root = d.get(catalog, "Outlines");
-  return d.headings(Walk { out: [], seen: __alloc_u8(d.places.len()), spent: 0i64 }, p, get(root, "First"), 0).out;
+  let root = d.get(d.catalog(), "Outlines");
+  return d.headings(Walk { out: [], seen: __alloc_u8(d.places.len()), spent: 0i64 }, d.destinations(), get(root, "First"), 0).out;
 }
 ```
 
@@ -3641,18 +3652,25 @@ function (d: Document) annotation_of(item: pdf.Object, spent: i64): (Annotation,
   return (Annotation { kind: name_of(kind), box: d.rect_of(rect), flags: int_of(flags, 0), appearance: appearance }, first + second + third + fourth + entry_count(item));
 }
 
-// The annotations of the page `p`, and the cost of the reads.
-pub function (d: Document) annotations_with_cost(p: Page): (Annotation[], i64) {
-  let out: Annotation[] = [];
+// The values of the `Annots` array of the page `p`, and the cost of the
+// reads.
+function (d: Document) annots(p: Page): (pdf.Object[], i64) {
   if (p.number <= 0) {
-    return (out, 0i64);
+    return ([], 0i64);
   }
   let (node, first) = d.object_with_cost(p.number);
   let (list, second) = d.resolved_with_cost(get(node, "Annots"));
   let spent = first + second + entry_count(node);
-  let pdf.List(items) = list else {
-    return (out, spent);
-  };
+  if let pdf.List(items) = list {
+    return (items, spent);
+  }
+  return ([], spent);
+}
+
+// The annotations of the page `p`, and the cost of the reads.
+pub function (d: Document) annotations_with_cost(p: Page): (Annotation[], i64) {
+  let out: Annotation[] = [];
+  let (items, spent) = d.annots(p);
   for item in items {
     if (out.len() >= ANNOTATIONS || spent > budget(d.limit)) {
       break;
@@ -3671,6 +3689,88 @@ pub function (d: Document) annotations_with_cost(p: Page): (Annotation[], i64) {
 // The annotations of the page `p`, in the order of the page.
 pub function (d: Document) annotations(p: Page): Annotation[] {
   let (out, _) = d.annotations_with_cost(p);
+  return out;
+}
+```
+
+### The links
+
+An annotation with the `Subtype` `Link` goes to a place. Its `Dest` is a destination, as that of an item of the outline. If it has no `Dest`, its `A` is an *action*. An action of the type `GoTo` has a destination as its `D`, and an action of the type `URI` has an address as its `URI`.
+
+```fern
+<<links>>=
+// Where a link goes: the index of a page of the document, or an
+// address, which is a URI.
+pub enum Target { ToPage(i32), ToAddress(string) }
+
+// A link of a page: its rectangle on the page, and where it goes.
+pub struct Link { box: Box, target: Target }
+
+// The address of the action of the item `item`, or "" for an item with
+// no action of the type `URI`. The cost of the reads is with it.
+function (d: Document) address_of(item: pdf.Object, spent: i64): (string, i64) {
+  let (action, first) = d.resolved_within(get(item, "A"), spent);
+  let (kind, second) = d.resolved_within(get(action, "S"), spent + first);
+  let (address, third) = d.resolved_within(get(action, "URI"), spent + first + second);
+  let cost = first + second + third + entry_count(action);
+  if let pdf.Text(bytes) = address {
+    return (if (name_of(kind) == "URI") { text(bytes) } else { "" }, cost);
+  }
+  return ("", cost);
+}
+
+// Where the link `item` goes, or None, and the cost of the reads.
+function (d: Document) target_of(p: Places, item: pdf.Object, spent: i64): (Option[Target], i64) {
+  let (dest, first) = d.dest_of(item, spent);
+  if let pdf.Null = dest {
+    let (address, second) = d.address_of(item, spent + first);
+    return (if (address == "") { None } else { Some(ToAddress(address)) }, first + second);
+  }
+  let (page, second) = d.page_at(p, dest, spent + first);
+  return (if (page < 0) { None } else { Some(ToPage(page)) }, first + second);
+}
+
+// The link of the annotation `item`, or None for an annotation that is
+// not a link to a place. The cost of the reads is with it.
+function (d: Document) link_of(p: Places, item: pdf.Object, spent: i64): (Option[Link], i64) {
+  let (kind, first) = d.resolved_within(get(item, "Subtype"), spent);
+  if (name_of(kind) != "Link") {
+    return (None, first + entry_count(item));
+  }
+  let (rect, second) = d.resolved_within(get(item, "Rect"), spent + first);
+  let (target, third) = d.target_of(p, item, spent + first + second);
+  let cost = first + second + third + entry_count(item);
+  if let Some(found) = target {
+    return (Some(Link { box: d.rect_of(rect), target: found }), cost);
+  }
+  return (None, cost);
+}
+
+// The links of the page `p`, and the cost of the reads.
+pub function (d: Document) links_with_cost(p: Page): (Link[], i64) {
+  let out: Link[] = [];
+  let (items, spent) = d.annots(p);
+  if (items.len() == 0) {
+    return (out, spent);
+  }
+  let places = d.destinations();
+  for item in items {
+    if (out.len() >= ANNOTATIONS || spent > budget(d.limit)) {
+      break;
+    }
+    let (dict, cost) = d.resolved_within(item, spent);
+    let (found, more) = d.link_of(places, dict, spent + cost + 1i64);
+    spent += cost + more + 1i64;
+    if let Some(link) = found {
+      out = out.append(link);
+    }
+  }
+  return (out, spent);
+}
+
+// The links of the page `p`, in the order of the page.
+pub function (d: Document) links(p: Page): Link[] {
+  let (out, _) = d.links_with_cost(p);
   return out;
 }
 ```
