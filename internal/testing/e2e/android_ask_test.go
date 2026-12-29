@@ -17,13 +17,13 @@ const askApp = "examples/android/ask"
 // page_test.fern runs the page of the app on the simulator, with the small
 // checkpoint as the model: no model, the copy and the load, an answer, a
 // stop with a second prompt, a wrong file, the download button, the
-// models of a phone, a delete of the model, a
+// models of a phone, a delete of the model, a change of the model, a
 // conversation of two turns, a conversation that is too long, a search of
 // the web with a scripted model, a stop of a search, and a model that
 // only searches.
 func TestAndroidAskPage(t *testing.T) {
 	out := askProgram(t, "page_test.fern", e2eharness.RepoPath("examples/ai", "testdata", "tiny"))
-	if !bytes.Contains(out, []byte("# pass 46\n")) || !bytes.Contains(out, []byte("# fail 0\n")) {
+	if !bytes.Contains(out, []byte("# pass 49\n")) || !bytes.Contains(out, []byte("# fail 0\n")) {
 		t.Fatalf("page_test:\n%s", out)
 	}
 }

@@ -12414,7 +12414,7 @@ function hides_bare_var(t: string, funcs: MFns): boolean {
 
 function inserted_map(cfa: ast.ExprFieldAccess, args: ast.Expr[], env: MEnv, funcs: MFns): string {
   let rt = mono_infer(cfa.obj, env, funcs);
-  if (me_map_args(rt).len() == 2) {
+  if (rt.starts_with("Map[") && !rt.ends_with("[]")) {
     return rt;
   }
   if (!map_literal_chain(cfa.obj)) {

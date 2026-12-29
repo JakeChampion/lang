@@ -73,8 +73,8 @@ class AstEqGeneratorTest(unittest.TestCase):
         self.assertIn(
             "function expr_call_left(a: ast.ExprCall, b: ast.ExprCall, left: i32): i32 {\n"
             "  if (left <= 0 || a.line != b.line || a.tags != b.tags) {\n    return -1;\n  }\n"
-            "  left = expr_left(a.callee, b.callee, left - 1);\n  if (left < 0) {\n    return -1;\n  }\n"
-            "  return expr_list_left(a.args, b.args, left);\n}", out)
+            "  left = expr_list_left(a.args, b.args, left - 1);\n  if (left < 0) {\n    return -1;\n  }\n"
+            "  return expr_left(a.callee, b.callee, left);\n}", out)
         self.assertIn("  if (left <= 0 || a.name != b.name) {\n    return -1;\n  }\n"
                       "  return type_left(a.of, b.of, left - 1);\n}", out)
 

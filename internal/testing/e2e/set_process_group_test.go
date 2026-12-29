@@ -4,16 +4,18 @@ import (
 	"testing"
 
 	"github.com/jakechampion/lang/internal/check/checker"
+	"github.com/jakechampion/lang/internal/oracle/treeshake"
+	"github.com/jakechampion/lang/internal/pkg/modload"
 	"github.com/jakechampion/lang/internal/pkg/platforms"
-	"github.com/jakechampion/lang/internal/syntax/parser"
 )
 
-const setProcessGroupSource = `function main(): i32 {
+const setProcessGroupSource = `import "std/process";
+function main(): i32 {
     // pid 0 is the caller and pgid 0 is the pid's own value, so this is a
     // process moving into a fresh group of its own. The test binary is a
     // child of the runner rather than a session leader, which is the one
     // case setpgid(2) refuses.
-    match (set_process_group(0, 0)) {
+    match (process.set_group(0, 0)) {
         Ok(_) => {},
         Err(_) => { return 1; }
     }
@@ -22,7 +24,7 @@ const setProcessGroupSource = `function main(): i32 {
     // errnos has a named IoError variant, so each arrives as
     // Other(path, strerror, errno) — and the path is empty, because the primitive
     // took two integers and never saw a file.
-    match (set_process_group(4194304, 0)) {
+    match (process.set_group(4194304, 0)) {
         Ok(_) => { return 2; },
         Err(e) => {
             match (e) {
@@ -36,7 +38,7 @@ const setProcessGroupSource = `function main(): i32 {
     }
 
     // A negative pgid: EINVAL.
-    match (set_process_group(0, 0 - 1)) {
+    match (process.set_group(0, 0 - 1)) {
         Ok(_) => { return 6; },
         Err(e) => {
             match (e) {
@@ -52,7 +54,7 @@ const setProcessGroupSource = `function main(): i32 {
     // A pgid that names no group in this session: EPERM. The same number as
     // the ESRCH arm, on the other side of the call — so an emit that
     // transposes the two operands reports the wrong errno here as well.
-    match (set_process_group(0, 4194304)) {
+    match (process.set_group(0, 4194304)) {
         Ok(_) => { return 10; },
         Err(e) => {
             match (e) {
@@ -69,12 +71,13 @@ const setProcessGroupSource = `function main(): i32 {
 
 const setProcessGroupDeliverySource = `import "std/signal";
 import "std/clock";
+import "std/process";
 function main(): i32 {
     let kid: i32 = proc_fork();
     if (kid < 0) { return 1; }
     if (kid == 0) {
         // The child's half: a group of its own, whose id is its own pid.
-        match (set_process_group(0, 0)) {
+        match (process.set_group(0, 0)) {
             Ok(_) => {},
             Err(_) => { exit(71); }
         }
@@ -85,7 +88,7 @@ function main(): i32 {
     }
     // The parent's half. Both sides make the call so that neither ordering
     // leaves the child ungrouped; nothing execs here, so this one succeeds.
-    match (set_process_group(kid, kid)) {
+    match (process.set_group(kid, kid)) {
         Ok(_) => {},
         Err(_) => { return 2; }
     }
@@ -135,13 +138,15 @@ func TestInterpSetProcessGroup(t *testing.T) {
 }
 
 func TestWASMSetProcessGroupRefused(t *testing.T) {
-	prog, err := parser.Parse(setProcessGroupSource)
+	prog, _, err := modload.LoadSource(setProcessGroupSource)
 	if err != nil {
 		t.Fatalf("parse: %v", err)
 	}
-	if _, err := checker.Check(prog); err != nil {
+	info, err := checker.Check(prog)
+	if err != nil {
 		t.Fatalf("check: %v", err)
 	}
+	treeshake.Run(prog, info)
 	for _, target := range []string{"wasm32-wasi", "wasm32-wasi-http"} {
 		vs := platforms.Enforce(prog, target)
 		if len(vs) == 0 {
