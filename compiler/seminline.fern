@@ -3125,13 +3125,14 @@ function part(built: ssa.SInst, read: ssa.SInst): Part {
   return Part { ok: true, value: built.args[read.imm], flag: -1, filler: false };
 }
 
-struct Head { block: i32, ins: ssa.SInst, of: i32, read: ssa.SInst }
+// `before` is the head of the same value that came before this one, or -1.
+struct Head { block: i32, ins: ssa.SInst, of: i32, read: ssa.SInst, before: i32 }
 
 // `uses` and `keep` count the reads of each value in the function as the edits
 // leave it. `uses` counts each read. `keep` counts the reads that need the
 // value whole. The counts of a swapped read are on the value that replaces it.
 // `built` holds the types that the function builds.
-struct Edits { defs: Defs, base: i32, added: typeinfo.Type[], swap: i32[], entry: ssa.SInst[], heads: Head[], uses: i32[], keep: i32[], built: semtypes.TypeIndex, chained: boolean[], carried: boolean[] }
+struct Edits { defs: Defs, base: i32, added: typeinfo.Type[], swap: i32[], entry: ssa.SInst[], heads: Head[], last_head: i32[], uses: i32[], keep: i32[], built: semtypes.TypeIndex, chained: boolean[], carried: boolean[] }
 
 function value_type(e: Edits, v: i32): typeinfo.Type {
   return e.added[v - e.base];
@@ -3547,7 +3548,7 @@ function split_round(f: ssasem.Func, modes: passing.Mode[], carried: boolean[]):
     swap = swap.append(-1);
   }
   let chained = chained_rebuilds(f, defs, modes);
-  let e = Edits { defs: defs, base: f.values.len(), added: [], swap: swap, entry: [], heads: [], uses: ssa.use_counts(f.graph), keep: keep_counts(f.graph), built: built_types(f.graph, f), chained: chained, carried: carried };
+  let e = Edits { defs: defs, base: f.values.len(), added: [], swap: swap, entry: [], heads: [], last_head: util.minus_ones(f.values.len()), uses: ssa.use_counts(f.graph), keep: keep_counts(f.graph), built: built_types(f.graph, f), chained: chained, carried: carried };
   let any = false;
   let tried = __alloc_bool(f.graph.nvals);
   for b in f.graph.blocks {
@@ -3922,7 +3923,7 @@ function part_of(f: ssasem.Func, own w: Walk, read: ssa.SInst, v: i32, depth: i3
   let nv = e0.base + e0.added.len();
   let pb = d0.blocks[x];
   let cur = Walk {
-    e: Edits { ...e0, defs: Defs { insts: d0.insts.append(ssa.no_inst()), blocks: d0.blocks.append(pb) }, added: e0.added.append(ty) },
+    e: Edits { ...e0, defs: Defs { insts: d0.insts.append(ssa.no_inst()), blocks: d0.blocks.append(pb) }, added: e0.added.append(ty), last_head: e0.last_head.append(-1) },
     value: -1, phis: w.phis.append(x), parts: w.parts.append(nv),
   };
   let args: i32[] = [];
@@ -3933,7 +3934,7 @@ function part_of(f: ssasem.Func, own w: Walk, read: ssa.SInst, v: i32, depth: i3
   let ins = ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.PHI, result: nv, args: args, imm: 0, str: "", counted: false };
   let e1 = cur.e;
   let d1 = e1.defs;
-  return Walk { ...cur, e: Edits { ...e1, defs: Defs { ...d1, insts: d1.insts.with(nv, ins) }, heads: e1.heads.append(Head { block: pb, ins: ins, of: x, read: read }) }, value: nv };
+  return Walk { ...cur, e: Edits { ...e1, defs: Defs { ...d1, insts: d1.insts.with(nv, ins) }, heads: e1.heads.append(Head { block: pb, ins: ins, of: x, read: read, before: e1.last_head[x] }), last_head: e1.last_head.with(x, e1.heads.len()) }, value: nv };
 }
 
 // A phi can reach a record parameter. Its field is read once at entry.
@@ -3951,15 +3952,18 @@ function param_part(own w: Walk, x: i32, read: ssa.SInst, ty: typeinfo.Type): Wa
   let d0 = e0.defs;
   let nv = e0.base + e0.added.len();
   let ins = ssa.SInst { ...read, result: nv, args: [x] };
-  let head = Head { block: -1, ins: ins, of: x, read: read };
-  return Walk { ...w, e: Edits { ...e0, defs: Defs { insts: d0.insts.append(ins), blocks: d0.blocks.append(-1) }, added: e0.added.append(ty), entry: e0.entry.append(ins), heads: e0.heads.append(head) }, value: nv };
+  let head = Head { block: -1, ins: ins, of: x, read: read, before: e0.last_head[x] };
+  return Walk { ...w, e: Edits { ...e0, defs: Defs { insts: d0.insts.append(ins), blocks: d0.blocks.append(-1) }, added: e0.added.append(ty), last_head: e0.last_head.append(-1).with(x, e0.heads.len()), entry: e0.entry.append(ins), heads: e0.heads.append(head) }, value: nv };
 }
 
 function made_part(e: Edits, x: i32, read: ssa.SInst, ty: typeinfo.Type): i32 {
-  for h in e.heads {
-    if (h.of == x && h.read.kind_tag == read.kind_tag && h.read.imm == read.imm && h.read.str == read.str && semtypes.equal(value_type(e, h.ins.result), ty)) {
+  let i = e.last_head[x];
+  while (i >= 0) {
+    let h = e.heads[i];
+    if (h.read.kind_tag == read.kind_tag && h.read.imm == read.imm && h.read.str == read.str && semtypes.equal(value_type(e, h.ins.result), ty)) {
       return h.ins.result;
     }
+    i = h.before;
   }
   return -1;
 }
@@ -4021,7 +4025,7 @@ function part_value(own w: Walk, p: Part, ty: typeinfo.Type): Walk {
   if (p.filler) {
     ins = ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssasem.zero(), result: nv, args: [], imm: 0, str: "", counted: false };
   }
-  return Walk { ...w, e: Edits { ...e0, defs: Defs { insts: d0.insts.append(ins), blocks: d0.blocks.append(-1) }, added: e0.added.append(ty), entry: e0.entry.append(ins) }, value: nv };
+  return Walk { ...w, e: Edits { ...e0, defs: Defs { insts: d0.insts.append(ins), blocks: d0.blocks.append(-1) }, added: e0.added.append(ty), last_head: e0.last_head.append(-1), entry: e0.entry.append(ins) }, value: nv };
 }
 
 function applied(f: ssasem.Func, e: Edits): ssasem.Func {
