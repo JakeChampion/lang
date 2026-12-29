@@ -6372,7 +6372,10 @@ function emit_ssa_allocated_arm64(prepared: ssaprepare.Body, label_name: string,
   let seen_slots = prepared.seen_slots;
   s = asmcore.EmitState { ...s, dw_first: true, dw_pos: 0 };
   let formed = prepared.formed;
-  let f = ssa.hoisted_static_boxes(ssa.shared_lengths(ssa.hoisted_lengths(ssa.hoisted_constants(ssastride.pointers(ssa.shared_lane_addresses(formed.f)), false))));
+  // The sanitizer finds a released array at the check of its length. A limit
+  // is more code than the check that it replaces.
+  let limited = if (s.sanitize || s.size) { formed.f } else { ssa.hoisted_lane_limits(formed.f) };
+  let f = ssa.hoisted_static_boxes(ssa.shared_lengths(ssa.hoisted_lengths(ssa.hoisted_constants(ssastride.pointers(ssa.shared_lane_addresses(limited)), false))));
   f = ssa.shared_static_boxes(f, ssa.hard_call_positions(f, ssa.cold_positions(f, s.size, asmcore.ssa_inline_back(s), false)));
   let picked = ssa_allocated(f, r, s);
   let tried = ssa.split_spilled(f, picked.alloc.reg_of, picked.floats);

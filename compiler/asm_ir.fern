@@ -13330,6 +13330,17 @@ function ssa_addr_inst(ins: ssa.SInst, reg_of: i32[], own s: asmcore.EmitState):
   return ssa_store(reg_of, ins.result, d, s);
 }
 
+function ssa_bound(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmcore.EmitState {
+  let b = ssa_src(reg_of, ins.args[0], "%rcx");
+  s = ssa_load(reg_of, ins.args[0], b, s);
+  if (ssa_in_x(reg_of, ins.args[1])) {
+    s = ssa_alu_rr(s, 7, 64, ssa_reg(reg_of[ins.args[1]]), b);
+  } else {
+    s = s.write("    cmpq " + ssa_operand(reg_of, ins.args[1], s) + ", " + b + "\n");
+  }
+  return ssa_trap_jump(s, "jae", if (ins.imm == 1) { "__fern_str_oob_abort" } else { "__fern_oob_abort" });
+}
+
 function ssa_inst(ins: ssa.SInst, reg_of: i32[], lp: string, fr: SsaFrame, r: irtables.Lowered, own s: asmcore.EmitState): asmcore.EmitState {
   let k = ins.kind_tag;
   if (ssa.back_copy_call(ins) && asmcore.ssa_inline_back(s)) {
@@ -13349,6 +13360,9 @@ function ssa_inst(ins: ssa.SInst, reg_of: i32[], lp: string, fr: SsaFrame, r: ir
   }
   if (k == ssa.STR_VIEW) {
     return ssa_str_view(ins, reg_of, ssa_view_off(fr, ins.result), s);
+  }
+  if (k == ssa.BOUND) {
+    return ssa_bound(ins, reg_of, s.need("heap"));
   }
   if (k == ssa.FRAME_CELL || k == ssa.FRAME_AREA) {
     let d = ssa_dst(reg_of, ins.result);
@@ -14238,7 +14252,10 @@ function emit_ssa_allocated_x86(prepared: ssaprepare.Body, label_name: string, e
   let seen_slots = prepared.seen_slots;
   s = asmcore.EmitState { ...s, dw_first: true, dw_pos: 0 };
   let formed = prepared.formed;
-  let f = ssa.hoisted_constants(ssa.shared_sum_offsets(formed.f), true);
+  // The sanitizer finds a released array at the check of its length. A limit
+  // is more code than the check that it replaces.
+  let limited = if (s.sanitize || s.size) { formed.f } else { ssa.hoisted_lane_limits(formed.f) };
+  let f = ssa.hoisted_constants(ssa.shared_sum_offsets(limited), true);
   let imm = ssa_imms(f, s);
   s = asmcore.EmitState { ...s, ssa_boxed: ssadeps.boxed_values(f), ssa_even: ssadeps.even_values(f) };
   let floats = ssa.float_values(f, []);
