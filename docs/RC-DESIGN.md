@@ -148,7 +148,16 @@ read past the live reads off its twin only for a parent that it owns
 
 A merge can undo a re-read, so the re-reads of `semsink.sink` run again on
 a function that `reuse` changed. The pass then re-reads a projection below a
-call that only borrows its parent. It then runs `semlatehold.fern`.
+call that only borrows its parent.
+
+A call can consume a record, and the block can read a field of that record
+after the call. `moves_above_spend` moves such reads above the call. The
+record then dies at the call, and the plan holds only the fields. The pass
+does this only when nothing else needs the record after the call. It holds
+four counted fields at most. It does not do this for a parameter that the
+caller keeps, because the callee then finds the record shared in any case.
+
+The pass then runs `semlatehold.fern`.
 That pass finds a read off a value that a later call consumes. The read is
 used past the call, and the call is in a lower block. The pass reads the
 value again just before the call, and the uses that the call dominates take

@@ -6729,14 +6729,15 @@ function escaping_bindings(body: ast.Stmt[]): string[] {
   if (local.len() == 0) {
     return [];
   }
-  let all = uses_in(body, []);
+  let all = util.name_index(uses_in(body, []));
+  let inside = util.name_index(local);
   let out: string[] = [];
-  for d in local {
+  for d in util.distinct(local) {
     if (d.len() < 2 || d[0] != b'=') {
       continue;
     }
     let n = slice_unchecked(d, 1, d.len()).to_owned();
-    if (util.index_of_str(out, n) < 0 && util.count_str(all, n) > util.count_str(local, n)) {
+    if (all.entries(n).len() > inside.entries(n).len()) {
       out = out.append(n);
     }
   }

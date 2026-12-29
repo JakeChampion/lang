@@ -285,7 +285,8 @@ function spends_any(ins: ssa.SInst, up: i32[]): boolean {
 }
 
 // sink_past_lent merges a repeated read into a dominating read (`reuse`),
-// then re-reads a projection below a call that only borrows its parent. It
+// then re-reads a projection below a call that only borrows its parent, and
+// moves a field read above a call that consumes its record. It
 // runs once ownership inference has settled the callees' modes, which
 // `sink` runs before: a record or variant parameter declared borrowed that a
 // callee consumes is counted by then. facts describe the graph of f when
@@ -308,8 +309,144 @@ pub function sink_past_lent(f: ssasem.Func, facts: ssadeps.Facts): Sunk {
   if (sk.reread > 0) {
     facts = ssadeps.unchecked();
   }
-  let late = semlatehold.reread_before_spends(sk.f, facts);
-  return Sunk { f: late.f, reread: ru.reread + moved.reread + sk.reread + late.reread };
+  let above = moves_above_spend(sk.f);
+  if (above.reread > 0) {
+    facts = ssadeps.unchecked();
+  }
+  let late = semlatehold.reread_before_spends(above.f, facts);
+  return Sunk { f: late.f, reread: ru.reread + moved.reread + sk.reread + above.reread + late.reread };
+}
+
+// A record that a call consumes in the block at position `block`, where a
+// later read of the block takes a field of it.
+struct SpentRecord { block: i32, record: i32 }
+
+// moves_above_spend moves the field reads of a record above the call of their
+// block that consumes it, when nothing else needs the record after the call.
+// The record then dies at the call and the plan holds only the fields. With
+// the reads below the call, the record has a second holder in the callee.
+function moves_above_spend(f: ssasem.Func): Sunk {
+  let found = spent_records(f);
+  if (found.len() == 0) {
+    return Sunk { f: f, reread: 0 };
+  }
+  let g = f.graph;
+  let flow = ssalive.compute_checked(g, empty_lists(g.nvals));
+  if (!flow.ok) {
+    return Sunk { f: f, reread: 0 };
+  }
+  let blocks = g.blocks;
+  let n = 0;
+  for at in found {
+    if (!ssalive.live_out_has(flow, at.block, at.record)) {
+      let b = blocks[at.block];
+      let insts = raised_reads(f, b.insts, at.record);
+      if (insts.len() > 0) {
+        blocks = blocks.with(at.block, ssa.SBlock { ...b, insts: insts });
+        n += 1;
+      }
+    }
+  }
+  if (n == 0) {
+    return Sunk { f: f, reread: 0 };
+  }
+  return Sunk { f: ssasem.Func { ...f, graph: ssa.SFunc { ...g, blocks: blocks } }, reread: n };
+}
+
+function spent_records(f: ssasem.Func): SpentRecord[] {
+  let out: SpentRecord[] = [];
+  let lent = borrowed_params(f);
+  let spent_in = util.minus_ones(f.graph.nvals);
+  for bi in 0..f.graph.blocks.len() {
+    for ins in f.graph.blocks[bi].insts {
+      if (ins.kind_tag == ssasem.record_get() && spent_in[ins.args[0]] == bi) {
+        spent_in = spent_in.with(ins.args[0], -1);
+        out = out.append(SpentRecord { block: bi, record: ins.args[0] });
+      } else if (ins.kind_tag == ssasem.call()) {
+        let modes = ssasem.callee_modes(f, ins);
+        for k in 0..ins.args.len() {
+          let v = ins.args[k];
+          if (k < modes.len() && modes[k] == passing.Counted && typeinfo.has_fields(f.values[v]) && util.index_of_i32(lent, v) < 0) {
+            spent_in = spent_in.with(v, bi);
+          }
+        }
+      }
+    }
+  }
+  return out;
+}
+
+// The parameters that the caller of f keeps. A call that consumes one gets a
+// count of it, so the callee finds it shared.
+function borrowed_params(f: ssasem.Func): i32[] {
+  let out: i32[] = [];
+  let row = f.calls.find(f.graph.name);
+  for ins in f.graph.blocks[0].insts {
+    if (ins.kind_tag == ssa.PARAM && (row < 0 || ins.imm >= f.calls.list[row].modes.len() || f.calls.list[row].modes[ins.imm] != passing.Counted)) {
+      out = out.append(ins.result);
+    }
+  }
+  return out;
+}
+
+// The most counted fields to hold in place of their record.
+const HELD_FIELDS: i32 = 4;
+
+// The instructions with the reads of `record` that follow the last call that
+// takes it above that call. Empty when the call or a later use needs the
+// record itself.
+function raised_reads(f: ssasem.Func, insts: ssa.SInst[], record: i32): ssa.SInst[] {
+  let none: ssa.SInst[] = [];
+  let from = -1;
+  let held = 0;
+  for k in 0..insts.len() {
+    let ins = insts[k];
+    if (util.index_of_i32(ins.args, record) >= 0) {
+      if (ins.kind_tag != ssasem.record_get()) {
+        from = k;
+        held = 0;
+      } else if (counted_projection(ins, f.values)) {
+        held += 1;
+      }
+    }
+  }
+  if (from < 0 || held > HELD_FIELDS || insts[from].kind_tag != ssasem.call() || !takes_once(f, insts[from], record)) {
+    return none;
+  }
+  let out: ssa.SInst[] = [];
+  for k in 0..from {
+    out = out.append(insts[k]);
+  }
+  let rest: ssa.SInst[] = [];
+  for k in from..insts.len() {
+    if (k > from && util.index_of_i32(insts[k].args, record) >= 0) {
+      out = out.append(insts[k]);
+    } else {
+      rest = rest.append(insts[k]);
+    }
+  }
+  if (out.len() == from) {
+    return none;
+  }
+  for ins in rest {
+    out = out.append(ins);
+  }
+  return out;
+}
+
+// The call consumes the record at one parameter and gets it at no other.
+function takes_once(f: ssasem.Func, call: ssa.SInst, record: i32): boolean {
+  let modes = ssasem.callee_modes(f, call);
+  let n = 0;
+  for k in 0..call.args.len() {
+    if (call.args[k] == record) {
+      if (k >= modes.len() || modes[k] != passing.Counted) {
+        return false;
+      }
+      n += 1;
+    }
+  }
+  return n == 1;
 }
 
 // moves_past_lent moves a record or tuple field read down to its first use
