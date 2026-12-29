@@ -241,6 +241,9 @@ function note_binding(s: State, name: string, value: i32): State {
 }
 
 function leave(s: State, count: i32, scope: checker.Scope): State {
+  if (s.names.len() == count) {
+    return State { ...s, scope: scope };
+  }
   return State { ...s, names: prefix_names(s.names, count), by_name: s.by_name.cut_to(s.names, count), vals: prefix(s.vals, count), scope: scope };
 }
 

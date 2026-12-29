@@ -100,3 +100,11 @@ block, and `live_out_ids` merges them in the order of the values.
 
 The instructions to compile two chains of 4000 `&&` go from 3101 M to 2330 M.
 The growth from 1000 to 4000 is now 4.05 times. This repairs #21686.
+
+## A block that binds nothing
+
+`semsource.leave` copied the list of the names in scope at the end of each
+block. It now does this only when the block made a binding. A function with
+8000 defers compiles in 0.65 s and not in 1.26 s, and the growth from 2000 is
+5.0 times. `semsource.merge_env` still compares each name at each join, and
+that is the largest part of the growth that stays.
