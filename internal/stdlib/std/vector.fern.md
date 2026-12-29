@@ -689,6 +689,18 @@ function marked_groups(own bits: i64[], at: i32, first: i32, last: i32): i64[] {
   return bits;
 }
 
+// The part of the pixel `j` that is to the left of an edge. The edge goes
+// from the x `lo` to the x `hi` and ends in that pixel. `tall` is the height
+// of the edge, and `each` is its height for each pixel across.
+@inline
+function left_of(lo: f64, hi: f64, j: i32, tall: i32, each: f64): i32 {
+  let start = j as f64;
+  if (lo >= start) {
+    return whole(tall as f64 * (0.5 * (lo + hi) - start));
+  }
+  return whole(0.5 * each * (hi - start) * (hi - start));
+}
+
 // Adds a part of an edge in the row `r` of a band, between the x `x0` and the
 // x `x1`. `tall` is the height of the part in the units of the cells, and
 // `dir` is 1 or -1.
@@ -720,9 +732,7 @@ function part(own acc: u8[], own bits: i64[], b: Band, r: i32, x0: f64, x1: f64,
   let i = lo as i32;
   let j = i.max(hi.ceil() as i32 - 1);
   let each = tall as f64 / greater(hi - lo, 1e-9);
-  // The part of the last pixel that is to the left of the edge.
-  let from = greater(lo, j as f64);
-  let after = whole(0.5 * each * (hi - from) * (hi + from - 2.0 * (j as f64)));
+  let after = left_of(lo, hi, j, tall, each);
   let k = i;
   // The height that the pixels before `k` have, and the pixels up to `k`.
   let had = 0;
