@@ -35716,9 +35716,10 @@ function lu_frame(stmts: ast.Stmt[], head: ast.Stmt, is_loop: boolean, label: st
 }
 
 // Whether a part of the statement can leave the block: a return, a jump, a
-// loop, or a call that does not return.
+// loop, or a call that does not return. A return in a lambda leaves only the
+// lambda.
 function lu_can_leave(st: ast.Stmt, noret: util.NameIndex): boolean {
-  return astwalk.fold_stmt_nodes(st, false, (part: ast.Stmt, own found: boolean): boolean => found || lu_leaves_here(part, noret), (e: ast.Expr, own found: boolean): boolean => found, astwalk.descend_all);
+  return astwalk.fold_stmt_nodes(st, false, (part: ast.Stmt, own found: boolean): boolean => found || lu_leaves_here(part, noret), (e: ast.Expr, own found: boolean): boolean => found, not_lambda);
 }
 
 function lu_leaves_here(st: ast.Stmt, noret: util.NameIndex): boolean {
@@ -38498,24 +38499,58 @@ function lu_count_name(e: ast.Expr, own counts: LuNameCount): LuNameCount {
   return counts;
 }
 
+// Occurrences by their place. `heads` has the last one of each bucket, and
+// `prior` the one before each in its bucket.
+struct LuPlaces { occ: LuOcc[], heads: i32[], prior: i32[] }
+
+function lu_place_bucket(line: i32, col: i32, buckets: i32): i32 {
+  return line * 31 + col & buckets - 1;
+}
+
+function lu_places(occ: LuOcc[]): LuPlaces {
+  let heads = util.minus_ones(util.bucket_count(occ.len()));
+  let prior = util.minus_ones(occ.len());
+  for i in 0..occ.len() {
+    let b = lu_place_bucket(occ[i].line, occ[i].col, heads.len());
+    prior = prior.with(i, heads[b]);
+    heads = heads.with(b, i);
+  }
+  return LuPlaces { occ: occ, heads: heads, prior: prior };
+}
+
+// The index of the last occurrence of `name` at the place, or -1.
+function (p: LuPlaces) last_of(name: string, line: i32, col: i32): i32 {
+  let i = p.heads[lu_place_bucket(line, col, p.heads.len())];
+  while (i >= 0) {
+    if (p.occ[i].line == line && p.occ[i].col == col && p.occ[i].name == name) {
+      return i;
+    }
+    i = p.prior[i];
+  }
+  return -1;
+}
+
+function lu_occ_names(occ: LuOcc[]): util.NameIndex {
+  let names: string[] = [];
+  for o in occ {
+    names = names.append(o.name);
+  }
+  return util.name_index(names);
+}
+
 // The indexes of the occurrences that can end a value of the owner: each
 // assignment, the last occurrence before an assignment whose value does not
 // read the owner, and the last occurrence of all.
-function lu_loan_moves(facts: LuFacts, assigns: ast.StmtAssign[], owner: string): i32[] {
+function lu_loan_moves(facts: LuFacts, uses: util.NameIndex, assigns: ast.StmtAssign[], targets: LuPlaces, owner: string): i32[] {
   let moves: i32[] = [];
   let last = -1;
-  for i in 0..facts.occ.len() {
-    let occ = facts.occ[i];
-    if (occ.name != owner) {
-      continue;
-    }
-    for a in assigns {
-      if (a.target == owner && a.target_line == occ.line && a.target_col == occ.col) {
-        if (last >= 0 && astwalk.fold_expr(a.value, LuNameCount { name: owner, count: 0 }, lu_count_name).count == 0) {
-          moves = moves.append(last);
-        }
-        moves = moves.append(i);
+  for i in uses.entries(owner) {
+    let at = targets.last_of(owner, facts.occ[i].line, facts.occ[i].col);
+    if (at >= 0) {
+      if (last >= 0 && astwalk.fold_expr(assigns[at].value, LuNameCount { name: owner, count: 0 }, lu_count_name).count == 0) {
+        moves = moves.append(last);
       }
+      moves = moves.append(i);
     }
     last = i;
   }
@@ -38523,59 +38558,45 @@ function lu_loan_moves(facts: LuFacts, assigns: ast.StmtAssign[], owner: string)
 }
 
 // The first move of the owner after the lambda reads it. The last move is the
-// result when no move follows the lambda.
-function lu_loan_bound(facts: LuFacts, moves: i32[], lm: ast.ExprLambda, owner: string): i32 {
-  let inside: LuOcc[] = [];
-  for st in lm.body {
-    inside = astwalk.fold_stmt_nodes(st, LuFacts { ...lu_empty_facts(), occ: inside }, lu_fact_stmt, lu_fact_expr, astwalk.descend_all).occ;
-  }
+// result when no move follows the lambda. The moves are in order.
+function lu_loan_bound(places: LuPlaces, moves: i32[], inside: LuOcc[], owner: string): i32 {
   let read = -1;
-  for i in 0..facts.occ.len() {
-    if (facts.occ[i].name == owner && lu_occ_in(inside, facts.occ[i])) {
-      read = i;
+  for o in inside {
+    read = read.max(places.last_of(owner, o.line, o.col));
+  }
+  let lo = 0;
+  let hi = moves.len() - 1;
+  while (lo < hi) {
+    let mid = lo + (hi - lo) / 2;
+    if (moves[mid] > read) {
+      hi = mid;
+    } else {
+      lo = mid + 1;
     }
   }
-  let bound = moves[moves.len() - 1];
-  for move in moves {
-    if (move > read && move < bound) {
-      bound = move;
-    }
-  }
-  return bound;
+  return moves[lo];
 }
 
 // Every use of this callback is a direct call before the owner's last read.
-function lu_loan_ends(facts: LuFacts, calls: LuOcc[], callback: string, owner: string): boolean {
+function lu_loan_ends(facts: LuFacts, uses: util.NameIndex, calls: LuOcc[], callback: string, owner: string): boolean {
   let last = -1;
-  for i in 0..facts.occ.len() {
-    if (facts.occ[i].name == owner) {
-      last = i;
-    }
+  for i in uses.entries(owner) {
+    last = i;
   }
-  return lu_loan_ends_before(facts, calls, callback, last);
+  return lu_last_direct_use(facts, uses, lu_places(calls), callback) < last;
 }
 
-// Every use of this callback is a direct call before index `last`.
-function lu_loan_ends_before(facts: LuFacts, calls: LuOcc[], callback: string, last: i32): boolean {
-  for i in 0..facts.occ.len() {
-    let occurrence = facts.occ[i];
-    if (occurrence.name != callback) {
-      continue;
+// The index of the last use of this callback, or -1 when it has none. The
+// count of the occurrences when a use is not a direct call.
+function lu_last_direct_use(facts: LuFacts, uses: util.NameIndex, calls: LuPlaces, callback: string): i32 {
+  let last = -1;
+  for i in uses.entries(callback) {
+    if (calls.last_of(callback, facts.occ[i].line, facts.occ[i].col) < 0) {
+      return facts.occ.len();
     }
-    if (i >= last) {
-      return false;
-    }
-    let direct = false;
-    for call in calls {
-      if (call.name == occurrence.name && call.line == occurrence.line && call.col == occurrence.col) {
-        direct = true;
-      }
-    }
-    if (!direct) {
-      return false;
-    }
+    last = i;
   }
-  return true;
+  return last;
 }
 
 function lu_loan_captures(lm: ast.ExprLambda, owner: string): boolean {
@@ -38586,24 +38607,23 @@ function lu_loan_captures(lm: ast.ExprLambda, owner: string): boolean {
   return util.has_str(names, owner);
 }
 
-function lu_owner_loan_ends(vars: ast.StmtVar[], facts: LuFacts, calls: LuOcc[], owner: string, moves: i32[]): boolean {
-  let captured = false;
-  let safe = true;
-  for callback in vars {
-    if let ast.ExprLambda(lm) = callback.init {
-      if (lu_loan_captures(lm, owner)) {
-        captured = true;
-        safe = safe && lu_loan_ends_before(facts, calls, callback.name, lu_loan_bound(facts, moves, lm, owner));
-      }
-    }
+// A lambda in a local of the body: the names that it reads or writes, and
+// the last use of the local as lu_last_direct_use gives it.
+struct LuLoanCallback { inside: LuOcc[], last_use: i32 }
+
+function lu_lambda_occ(lm: ast.ExprLambda): LuOcc[] {
+  let inside: LuOcc[] = [];
+  for st in lm.body {
+    inside = astwalk.fold_stmt_nodes(st, LuFacts { ...lu_empty_facts(), occ: inside }, lu_fact_stmt, lu_fact_expr, astwalk.descend_all).occ;
   }
-  return captured && safe;
+  return inside;
 }
 
 function lu_without_names(names: string[], removed: string[]): string[] {
+  let gone = util.name_index(removed);
   let out: string[] = [];
   for name in names {
-    if (!util.has_str(removed, name)) {
+    if (!gone.has(name)) {
       out = out.append(name);
     }
   }
@@ -38639,9 +38659,42 @@ function lu_ended_callback_loans(body: ast.Stmt[], own facts: LuFacts): LuFacts 
   if (!check.valid || check.lambdas != bound || check.assigns != assigns.len()) {
     return facts;
   }
+  let targets: LuOcc[] = [];
+  for a in assigns {
+    targets = targets.append(LuOcc { name: a.target, line: a.target_line, col: a.target_col });
+  }
+  let uses = lu_occ_names(facts.occ);
+  let places = lu_places(facts.occ);
+  let target_places = lu_places(targets);
+  let call_places = lu_places(calls);
+  // Each name that a callback captures, with the index of the callback.
+  let callbacks: LuLoanCallback[] = [];
+  let captured: string[] = [];
+  let captor: i32[] = [];
+  for v in vars {
+    if let ast.ExprLambda(lm) = v.init {
+      let inside = lu_lambda_occ(lm);
+      for name in util.distinct(lu_occ_names(inside).names) {
+        captured = captured.append(name);
+        captor = captor.append(callbacks.len());
+      }
+      callbacks = callbacks.append(LuLoanCallback { inside: inside, last_use: lu_last_direct_use(facts, uses, call_places, v.name) });
+    }
+  }
+  let captures = util.name_index(captured);
   let ended: string[] = [];
   for owner in vars {
-    if (lu_owner_loan_ends(vars, facts, calls, owner.name, lu_loan_moves(facts, assigns, owner.name))) {
+    let held = captures.entries(owner.name);
+    if (held.len() == 0) {
+      continue;
+    }
+    let moves = lu_loan_moves(facts, uses, assigns, target_places, owner.name);
+    let safe = true;
+    for at in held {
+      let callback = callbacks[captor[at]];
+      safe = safe && callback.last_use < lu_loan_bound(places, moves, callback.inside, owner.name);
+    }
+    if (safe) {
       ended = ended.append(owner.name);
     }
   }
@@ -38691,11 +38744,11 @@ function lu_calls_before_owner(binding: LuCallbackBinding, owner: string): LuOcc
   return calls;
 }
 
-function lu_called_before_owner(binding: LuCallbackBinding, facts: LuFacts, owner: string): boolean {
+function lu_called_before_owner(binding: LuCallbackBinding, facts: LuFacts, uses: util.NameIndex, owner: string): boolean {
   let calls = lu_calls_before_owner(binding, owner);
   for call in calls {
     if (call.name == binding.name) {
-      return lu_loan_ends(facts, calls, binding.name, owner);
+      return lu_loan_ends(facts, uses, calls, binding.name, owner);
     }
   }
   return false;
@@ -38717,11 +38770,9 @@ function lu_direct_callback_loans(body: ast.Stmt[], own facts: LuFacts): LuFacts
   if (!check.valid || check.lambdas != bindings.len()) {
     return facts;
   }
+  let uses = lu_occ_names(facts.occ);
   let ended: string[] = [];
-  for owner in facts.captured {
-    if (util.has_str(ended, owner)) {
-      continue;
-    }
+  for owner in util.distinct(facts.captured) {
     let local = false;
     for v in facts.vars {
       if (v.name == owner) {
@@ -38736,7 +38787,7 @@ function lu_direct_callback_loans(body: ast.Stmt[], own facts: LuFacts): LuFacts
     for binding in bindings {
       if (lu_loan_captures(binding.lm, owner)) {
         captured = true;
-        if (!lu_called_before_owner(binding, facts, owner)) {
+        if (!lu_called_before_owner(binding, facts, uses, owner)) {
           safe = false;
           break;
         }
