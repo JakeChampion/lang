@@ -16,7 +16,7 @@ func TestSelfHostStdTestShardCoverage(t *testing.T) {
 		if got := selfHostStdTestShard(t, all); !reflect.DeepEqual(got, all) {
 			t.Fatal("the default selector changed the complete corpus")
 		}
-		for _, count := range []int{1, 4, 8} {
+		for _, count := range []int{1, 2, 3, 4, 7, 8} {
 			seen := map[string]int{}
 			for index := 0; index < count; index++ {
 				t.Setenv("FERN_STDTEST_SHARD", fmt.Sprintf("%d/%d", index, count))
@@ -34,7 +34,7 @@ func TestSelfHostStdTestShardCoverage(t *testing.T) {
 }
 
 // Each row of .github/stdtest-weights.txt names a case, so no row is dead.
-// At four and at eight shards, the heaviest cases go to different shards,
+// At each shard count of the workflow, the heaviest cases go to different shards,
 // one for each shard. No shard holds more than its share of the total
 // weight and the heaviest case.
 func TestSelfHostStdTestShardWeights(t *testing.T) {
@@ -68,7 +68,7 @@ func TestSelfHostStdTestShardWeights(t *testing.T) {
 		byWeight = append(byWeight, tc.name)
 	}
 	sort.SliceStable(byWeight, func(a, b int) bool { return weight(byWeight[a]) > weight(byWeight[b]) })
-	for _, count := range []int{4, 8} {
+	for _, count := range []int{2, 3, 4, 7, 8} {
 		owners := map[string]int{}
 		for index := 0; index < count; index++ {
 			t.Setenv("FERN_STDTEST_SHARD", fmt.Sprintf("%d/%d", index, count))

@@ -8,7 +8,7 @@ BINS     := $(addprefix build/,$(EXAMPLES))
 FERN_SRC_FILTER = grep -z -v -e '^conformance/' -e '^docs/benchmarks/' -e '/testdata/'
 FERN_SRC_LIST = git ls-files -z '*.fern' '*.fern.md' | $(FERN_SRC_FILTER)
 
-.PHONY: all build test vet deadcode actionlint hooks testnames freeze check-sources selfhost-cli bootstrap distcheck clean examples run-% fmt fmt-check gofmt gofmt-check lint-all ci-selftest fern-test-cache digest-check log-table-check huffman-table-check ast-eq-check ast-eq-check net-bench-rows-check deflate-bench-rows-check perf-history-check walkie-emulator-check native-emulator-check fluid-emulator-check
+.PHONY: all build test vet deadcode actionlint hooks testnames freeze check-sources check-library-sources check-driver-sources selfhost-cli bootstrap distcheck clean examples run-% fmt fmt-check gofmt gofmt-check lint-all ci-selftest fern-test-cache digest-check log-table-check huffman-table-check ast-eq-check ast-eq-check net-bench-rows-check deflate-bench-rows-check perf-history-check walkie-emulator-check native-emulator-check fluid-emulator-check
 
 all: build test
 
@@ -208,9 +208,13 @@ freeze:
 # one of them still calls is clean here and red wherever its test builds it
 # (#9969 deleted semsource.modes_differ with semsource_census_run still calling
 # it, and four internal/testing/e2ecompiler tests went red for it in CI).
-check-sources: bin/fern runtime-check
+check-sources: check-library-sources check-driver-sources
+
+check-library-sources: bin/fern runtime-check
 	./bin/fern -check compiler/fern.fern
 	./scripts/stdlib_check.sh
+
+check-driver-sources: bin/fern
 	./scripts/selfhost_driver_check.sh
 
 .PHONY: runtime-bundle-check runtime-check

@@ -359,24 +359,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { leg: x86-64, shard: 0, count: 8 }
-          - { leg: x86-64, shard: 1, count: 8 }
-          - { leg: x86-64, shard: 2, count: 8 }
-          - { leg: x86-64, shard: 3, count: 8 }
-          - { leg: x86-64, shard: 4, count: 8 }
-          - { leg: x86-64, shard: 5, count: 8 }
-          - { leg: x86-64, shard: 6, count: 8 }
-          - { leg: x86-64, shard: 7, count: 8 }
-          - { leg: arm64, shard: 0, count: 8 }
-          - { leg: arm64, shard: 1, count: 8 }
-          - { leg: arm64, shard: 2, count: 8 }
-          - { leg: arm64, shard: 3, count: 8 }
+          - { leg: x86-64, shard: 0, count: 3 }
+          - { leg: x86-64, shard: 1, count: 3 }
+          - { leg: x86-64, shard: 2, count: 3 }
+          - { leg: arm64, shard: 0, count: 3 }
+          - { leg: arm64, shard: 1, count: 3 }
+          - { leg: arm64, shard: 2, count: 3 }
           # The full UAX #9 corpus needs its own QEMU worker (run 44806773506).
           - { leg: arm64-bidi, shard: 0, count: 1 }
-          - { leg: arm64, shard: 4, count: 8 }
-          - { leg: arm64, shard: 5, count: 8 }
-          - { leg: arm64, shard: 6, count: 8 }
-          - { leg: arm64, shard: 7, count: 8 }
           - { leg: interp, shard: 0, count: 4 }
           - { leg: interp, shard: 1, count: 4 }
           - { leg: interp, shard: 2, count: 4 }
@@ -384,14 +374,8 @@ jobs:
           - { leg: x86-64-tls, shard: 0, count: 1 }
           - { leg: arm64-tls, shard: 0, count: 1 }
           - { leg: crypto-wasm, shard: 0, count: 1 }
-          # Seven shards keep a run with no cached oracle verdicts under the 33-minute timeout.
-          - { leg: wasm-sanitize, shard: 0, count: 7 }
-          - { leg: wasm-sanitize, shard: 1, count: 7 }
-          - { leg: wasm-sanitize, shard: 2, count: 7 }
-          - { leg: wasm-sanitize, shard: 3, count: 7 }
-          - { leg: wasm-sanitize, shard: 4, count: 7 }
-          - { leg: wasm-sanitize, shard: 5, count: 7 }
-          - { leg: wasm-sanitize, shard: 6, count: 7 }
+          - { leg: wasm-sanitize, shard: 0, count: 2 }
+          - { leg: wasm-sanitize, shard: 1, count: 2 }
     # .github/stdtest-weights.txt sets which cases each shard runs.
     env:
       FERN_STDTEST_SHARD: "${{ matrix.shard }}/${{ matrix.count }}"
