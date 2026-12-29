@@ -63,7 +63,7 @@ pub struct VFloat32 { v: f64 }
 // A packed view of a string holds the string in `text`, and `bytes` is empty.
 // `spare` is the store of an earlier state of the array, or empty. Its slots
 // after the length are the reserved slots of an array with an empty store.
-pub struct VArr { items: Value[], bytes: u8[], text: string, packed: boolean, elem: string, elem_code: i32, view: boolean, store: interpheap.Root, offset: i32, spare: i64[] }
+pub struct VArr { items: Value[], bytes: u8[], text: string, packed: boolean, elem: string, elem_scalar: ast.Scalar, view: boolean, store: interpheap.Root, offset: i32, spare: i64[] }
 
 // A tuple, a map or a record that the program builds has a key that no other
 // value has. A shared value is then stored and copied one time. The key is
@@ -284,99 +284,57 @@ function coerce_int_width(val: Value, type_name: string): Value {
   if (type_name.len() == 0) {
     return val;
   }
-  return coerce_scalar(val, ast.scalar_code(type_name), type_name);
+  return coerce_scalar(val, ast.scalar_of(type_name), type_name);
 }
 
-// coerce_scalar is coerce_int_width with the scalar code `k` of `type_name`.
-function coerce_scalar(val: Value, k: i32, type_name: string): Value {
-  if (k == ast.SC_OTHER) {
-    return if (type_name.len() > 0 && takes_shape(val)) { coerce_to_declared(val, type_name, no_types()) } else { val };
-  }
-  if (k == ast.SC_CHAR) {
-    return char_value(val);
-  }
-  if (holds_scalar(val, k)) {
+// coerce_scalar is coerce_int_width with the scalar `k` of `type_name`.
+function coerce_scalar(val: Value, k: ast.Scalar, type_name: string): Value {
+  if (k != ast.OtherScalar && k != ast.CharScalar && holds_scalar(val, k)) {
     return val;
   }
-  if (k == ast.SC_USIZE && is_int_like(val)) {
-    return v_usize(vint_as_i64(val));
-  }
-  if (k == ast.SC_I64 || k == ast.SC_U64) {
-    let uns64 = k == ast.SC_U64;
-    match (val) {
-      VInt(i) => {
-        return v_wide(i.v as i64, uns64);
-      },
-      VInt64(i) => {
-        return v_wide(unpack_i64(i), uns64);
-      },
-      VUint(u) => {
-        return v_wide(uint_zext(u.v), uns64);
-      },
-      _ => {
-        return val;
-      }
-    }
-  }
-  if (k == ast.SC_I32 && is_int_like(val)) {
-    return v_int(vint_as_i64(val) as i32);
-  }
-  if (k == ast.SC_U8 && is_int_like(val)) {
-    return v_byte(vint_as_i64(val) as i32);
-  }
-  if ((k == ast.SC_U16 || k == ast.SC_I16) && is_int_like(val)) {
-    return v_half(vint_as_i64(val), k == ast.SC_I16);
-  }
-  if (k == ast.SC_U32) {
-    match (val) {
-      VInt(i) => {
-        return v_uint(i.v);
-      },
-      VInt64(i) => {
-        return v_uint(i.lo);
-      },
-      _ => {
-        return val;
-      }
-    }
-  }
-  if (k == ast.SC_F64) {
-    match (val) {
-      VFloat32(f) => {
-        return v_float(f.v);
-      },
-      VInt(i) => {
-        return v_float(i.v as f64);
-      },
-      VInt64(i) => {
-        return v_float(wide_as_f64(i));
-      },
-      _ => {}
-    }
-  }
-  if (k == ast.SC_F32) {
-    match (val) {
-      VFloat(f) => {
-        return v_float32(f.v);
-      },
-      VInt(i) => {
-        return v_float32(i.v as f64);
-      },
-      VInt64(i) => {
-        return wide_as_f32(i);
-      },
-      _ => {
-        return val;
-      }
-    }
-  }
-  return val;
+  return match (k) {
+    ast.OtherScalar => if (type_name.len() > 0 && takes_shape(val)) { coerce_to_declared(val, type_name, no_types()) } else { val },
+    ast.CharScalar => char_value(val),
+    ast.UsizeScalar => if (is_int_like(val)) { v_usize(vint_as_i64(val)) } else { val },
+    ast.I64Scalar => as_wide(val, false),
+    ast.U64Scalar => as_wide(val, true),
+    ast.I32Scalar => if (is_int_like(val)) { v_int(vint_as_i64(val) as i32) } else { val },
+    ast.U8Scalar => if (is_int_like(val)) { v_byte(vint_as_i64(val) as i32) } else { val },
+    ast.U16Scalar => if (is_int_like(val)) { v_half(vint_as_i64(val), false) } else { val },
+    ast.I16Scalar => if (is_int_like(val)) { v_half(vint_as_i64(val), true) } else { val },
+    ast.U32Scalar => match (val) {
+      VInt(i) => v_uint(i.v),
+      VInt64(i) => v_uint(i.lo),
+      _ => val,
+    },
+    ast.F64Scalar => match (val) {
+      VFloat32(f) => v_float(f.v),
+      VInt(i) => v_float(i.v as f64),
+      VInt64(i) => v_float(wide_as_f64(i)),
+      _ => val,
+    },
+    ast.F32Scalar => match (val) {
+      VFloat(f) => v_float32(f.v),
+      VInt(i) => v_float32(i.v as f64),
+      VInt64(i) => wide_as_f32(i),
+      _ => val,
+    },
+  };
+}
+
+function as_wide(val: Value, unsigned: boolean): Value {
+  return match (val) {
+    VInt(i) => v_wide(i.v as i64, unsigned),
+    VInt64(i) => v_wide(unpack_i64(i), unsigned),
+    VUint(u) => v_wide(uint_zext(u.v), unsigned),
+    _ => val,
+  };
 }
 
 // coerce_scalar for a caller that has the functions of the module.
 @inline
-function coerce_declared(val: Value, k: i32, type_name: string, funcs: Funcs): Value {
-  if (k == ast.SC_OTHER) {
+function coerce_declared(val: Value, k: ast.Scalar, type_name: string, funcs: Funcs): Value {
+  if (k == ast.OtherScalar) {
     return if (type_name.len() > 0 && takes_shape(val)) { coerce_to_declared(val, type_name, funcs.types) } else { val };
   }
   return coerce_scalar(val, k, type_name);
@@ -434,20 +392,20 @@ function coerce_to_declared(val: Value, type_name: string, types: TypeTable): Va
   }
 }
 
-// Reports a value that coerce_scalar returns unchanged for the scalar code
+// Reports a value that coerce_scalar returns unchanged for the scalar
 // `k`, other than a char.
-function holds_scalar(val: Value, k: i32): boolean {
-  if (k == ast.SC_OTHER) {
+function holds_scalar(val: Value, k: ast.Scalar): boolean {
+  if (k == ast.OtherScalar) {
     return !takes_shape(val);
   }
   if let VInt(i) = val {
-    return k == ast.SC_I32 && i.half == 0 || k == ast.SC_U8 && i.is_byte && !i.is_char && (i.v & 255) == i.v;
+    return k == ast.I32Scalar && i.half == 0 || k == ast.U8Scalar && i.is_byte && !i.is_char && (i.v & 255) == i.v;
   }
   if let VInt64(i) = val {
-    if (k == ast.SC_USIZE) {
+    if (k == ast.UsizeScalar) {
       return i.ptr && i.unsigned && i.hi == 0;
     }
-    return (k == ast.SC_I64 || k == ast.SC_U64) && i.unsigned == (k == ast.SC_U64) && !i.ptr;
+    return (k == ast.I64Scalar || k == ast.U64Scalar) && i.unsigned == (k == ast.U64Scalar) && !i.ptr;
   }
   return false;
 }
@@ -463,7 +421,7 @@ function tuple_holds(t: VTuple, ty: parser.TypeRef): boolean {
       if (part.args.len() != inner.elements.len() || !tuple_holds(inner, part)) {
         return false;
       }
-    } else if (!plain_part(part) || !holds_scalar(t.elements[i], ast.scalar_code(part.base))) {
+    } else if (!plain_part(part) || !holds_scalar(t.elements[i], ast.scalar_of(part.base))) {
       return false;
     }
   }
@@ -761,23 +719,23 @@ function v_arr(heap: interpheap.Heap, elements: Value[]): Value {
 
 function v_arr_of(heap: interpheap.Heap, elements: Value[], elem: string): Value {
   let unwritten: i64[] = [];
-  return VArr(VArr { items: elements, bytes: [], text: "", packed: false, elem: elem, elem_code: ast.scalar_code(elem), view: false, store: interpheap.allocate(heap, "", unwritten, []), offset: 0, spare: [] });
+  return VArr(VArr { items: elements, bytes: [], text: "", packed: false, elem: elem, elem_scalar: ast.scalar_of(elem), view: false, store: interpheap.allocate(heap, "", unwritten, []), offset: 0, spare: [] });
 }
 
 function v_bytes_of(heap: interpheap.Heap, b: u8[], elem: string): Value {
   let unwritten: i64[] = [];
-  return VArr(VArr { items: [], bytes: b, text: "", packed: true, elem: elem, elem_code: ast.scalar_code(elem), view: false, store: interpheap.allocate(heap, "", unwritten, []), offset: 0, spare: [] });
+  return VArr(VArr { items: [], bytes: b, text: "", packed: true, elem: elem, elem_scalar: ast.scalar_of(elem), view: false, store: interpheap.allocate(heap, "", unwritten, []), offset: 0, spare: [] });
 }
 
 function v_view_of(heap: interpheap.Heap, elements: Value[], elem: string): Value {
   let unwritten: i64[] = [];
-  return VArr(VArr { items: elements, bytes: [], text: "", packed: false, elem: elem, elem_code: ast.scalar_code(elem), view: true, store: interpheap.allocate(heap, "", unwritten, []), offset: 0, spare: [] });
+  return VArr(VArr { items: elements, bytes: [], text: "", packed: false, elem: elem, elem_scalar: ast.scalar_of(elem), view: true, store: interpheap.allocate(heap, "", unwritten, []), offset: 0, spare: [] });
 }
 
 // The bytes of `s` as a view. The view shares the string.
 function v_text_view(heap: interpheap.Heap, s: string): Value {
   let unwritten: i64[] = [];
-  return VArr(VArr { items: [], bytes: [], text: s, packed: true, elem: "u8", elem_code: ast.scalar_code("u8"), view: true, store: interpheap.allocate(heap, "", unwritten, []), offset: 0, spare: [] });
+  return VArr(VArr { items: [], bytes: [], text: s, packed: true, elem: "u8", elem_scalar: ast.scalar_of("u8"), view: true, store: interpheap.allocate(heap, "", unwritten, []), offset: 0, spare: [] });
 }
 
 function packed_len(a: VArr): i32 {
@@ -818,7 +776,7 @@ function arr_len_in(a: VArr, st: i64[]): i32 {
 }
 
 function arr_at(a: VArr, i: i32): Value {
-  return coerce_scalar(arr_raw_at(a, i), a.elem_code, a.elem);
+  return coerce_scalar(arr_raw_at(a, i), a.elem_scalar, a.elem);
 }
 
 function arr_raw_at(a: VArr, i: i32): Value {
@@ -874,10 +832,10 @@ function arr_items(a: VArr): Value[] {
 // length it has now; a view taken as an array is a copy.
 function arr_retyped(a: VArr, elem: string, view: boolean): Value {
   if (view == a.view) {
-    return VArr(VArr { ...a, elem: elem, elem_code: ast.scalar_code(elem) });
+    return VArr(VArr { ...a, elem: elem, elem_scalar: ast.scalar_of(elem) });
   }
   if (view) {
-    return arr_view(VArr { ...a, elem: elem, elem_code: ast.scalar_code(elem) }, 0, arr_len(a));
+    return arr_view(VArr { ...a, elem: elem, elem_scalar: ast.scalar_of(elem) }, 0, arr_len(a));
   }
   if (a.packed && interpheap.words(a.store).len() == 0) {
     return v_bytes_of(a.store.heap, packed_bytes(a), elem);
@@ -898,7 +856,7 @@ function arr_view(a: VArr, from: i32, to: i32): Value {
       items = items.append(els[i]);
     }
   }
-  return VArr(VArr { items: items, bytes: [], text: "", packed: false, elem: a.elem, elem_code: a.elem_code, view: true, store: a.store, offset: a.offset + from, spare: [] });
+  return VArr(VArr { items: items, bytes: [], text: "", packed: false, elem: a.elem, elem_scalar: a.elem_scalar, view: true, store: a.store, offset: a.offset + from, spare: [] });
 }
 
 // Every slot of the array's capacity, as the integers a builtin writes.
@@ -1024,7 +982,7 @@ function send_copy_array(heap: interpheap.Heap, a: VArr, c: SendCopies): Sent {
   if let Some(done) = send_copied(c, key) {
     if let VArr(d) = done {
       if (d.elem != a.elem) {
-        return Sent { value: VArr(VArr { ...d, elem: a.elem, elem_code: a.elem_code }), copies: c };
+        return Sent { value: VArr(VArr { ...d, elem: a.elem, elem_scalar: a.elem_scalar }), copies: c };
       }
     }
     return Sent { value: done, copies: c };
@@ -1341,7 +1299,7 @@ function no_take(): ElemTake {
   return ElemTake { at: -1, index: -1, value: None };
 }
 
-pub struct CallParams { names: string[], types: string[], codes: i32[], result_code: i32 }
+pub struct CallParams { names: string[], types: string[], scalars: ast.Scalar[], result_scalar: ast.Scalar }
 
 // The program's functions in declaration order, indexed by the name a call
 // uses: the declared name, except that a Map `__iterator` is `iter`.
@@ -1757,18 +1715,18 @@ function derived_spellings(own acc: util.NameIndex, spelling: string, ref: parse
 function param_layout(fd: ast.FuncDecl): CallParams {
   let names: string[] = [];
   let types: string[] = [];
-  let codes: i32[] = [];
+  let scalars: ast.Scalar[] = [];
   if (fd.receiver_name.len() > 0) {
-    codes = codes.append(ast.SC_OTHER);
+    scalars = scalars.append(ast.OtherScalar);
     names = names.append(fd.receiver_name);
     types = types.append("");
   }
   for p in fd.params {
     names = names.append(p.name);
     types = types.append(p.type_name);
-    codes = codes.append(ast.scalar_code(p.type_name));
+    scalars = scalars.append(ast.scalar_of(p.type_name));
   }
-  return CallParams { names: names, types: types, codes: codes, result_code: ast.scalar_code(fd.ret_type) };
+  return CallParams { names: names, types: types, scalars: scalars, result_scalar: ast.scalar_of(fd.ret_type) };
 }
 
 function funcs_of(decls: ast.FuncDecl[], uses: Option[checker.InterpLastUses], structs: ast.StructDecl[], impls: parser.ImplInfo[]): Funcs {
@@ -1954,7 +1912,7 @@ function (e: Env) bounds_of(tp: string): string {
 
 function (e: Env) bind_decl(name: string, v: Value, decl_ty: string): Env {
   let ns = e.names.append(name);
-  let vs = e.values.append(coerce_declared(v, ast.scalar_code(decl_ty), decl_ty, e.funcs));
+  let vs = e.values.append(coerce_declared(v, ast.scalar_of(decl_ty), decl_ty, e.funcs));
   let ts = e.types.append(decl_ty);
   return Env { ...e, names: ns, values: vs, types: ts };
 }
@@ -1985,7 +1943,7 @@ function (e: Env) bind_params(at: i32, own args: Value[], recv: Value, has_recv:
     return frame;
   }
   for i in 0..args.len() {
-    vs = vs.append(coerce_declared(args[i], layout.codes[offset + i], layout.types[offset + i], e.funcs));
+    vs = vs.append(coerce_declared(args[i], layout.scalars[offset + i], layout.types[offset + i], e.funcs));
   }
   if (e.names.len() == 0) {
     return Env { ...e, base: 0, names: layout.names, types: layout.types, values: vs };
@@ -2848,7 +2806,7 @@ function cell_any_value(s: string, at: Cell[i32], edges: interpheap.Root[], heap
     let elem = cell_name_value(s, at);
     if let VArr(a) = first {
       if (a.elem != elem) {
-        return Got { value: VArr(VArr { ...a, elem: elem, elem_code: ast.scalar_code(elem) }), seen: seen };
+        return Got { value: VArr(VArr { ...a, elem: elem, elem_scalar: ast.scalar_of(elem) }), seen: seen };
       }
     }
     return Got { value: first, seen: seen };
@@ -2877,7 +2835,7 @@ function cell_compound_value(s: string, at: Cell[i32], edges: interpheap.Root[],
     let view = cell_hex_value(s, at) != 0i64;
     let elem = cell_name_value(s, at);
     let items = cell_parts_value(s, at, edges, heap, seen);
-    return Got { value: VArr(VArr { items: items.values, bytes: [], text: "", packed: false, elem: elem, elem_code: ast.scalar_code(elem), view: view, store: edges[edge], offset: offset, spare: [] }), seen: items.seen };
+    return Got { value: VArr(VArr { items: items.values, bytes: [], text: "", packed: false, elem: elem, elem_scalar: ast.scalar_of(elem), view: view, store: edges[edge], offset: offset, spare: [] }), seen: items.seen };
   }
   if (tag == 116) {
     let els = cell_parts_value(s, at, edges, heap, seen);
@@ -5675,8 +5633,7 @@ function checked_operand_tag(side: ast.Expr): string {
     ast.ExprNumber(n) => n.suffix,
     _ => ast.expr_ty(side),
   };
-  let k = ast.scalar_code(tag);
-  return if (k > ast.SC_USIZE && k <= ast.SC_LAST_INT) { tag } else { "" };
+  return if (ast.is_sized_int(ast.scalar_of(tag))) { tag } else { "" };
 }
 
 function checked_operand_type(b: ast.ExprBinary, lv: Value): string {
@@ -5692,14 +5649,14 @@ function eval_checked(op: string, lv: Value, rv: Value, ty: string): Value {
   if (!is_int_like(lv) || !is_int_like(rv)) {
     return v_err("checked operator `" + op + "` on a non-integer");
   }
-  let k = ast.scalar_code(ty);
-  let signed = k == ast.SC_I16 || k == ast.SC_I32 || k == ast.SC_I64;
+  let k = ast.scalar_of(ty);
+  let signed = k == ast.I16Scalar || k == ast.I32Scalar || k == ast.I64Scalar;
   let width: i64 = 32;
-  if (k == ast.SC_U8) {
+  if (k == ast.U8Scalar) {
     width = 8;
-  } else if (k == ast.SC_U16 || k == ast.SC_I16) {
+  } else if (k == ast.U16Scalar || k == ast.I16Scalar) {
     width = 16;
-  } else if (k == ast.SC_I64 || k == ast.SC_U64) {
+  } else if (k == ast.I64Scalar || k == ast.U64Scalar) {
     width = 64;
   }
   let a = vint_as_i64(coerce_scalar(lv, k, ty));
@@ -5816,21 +5773,21 @@ function checked_64(op: string, a: i64, b: i64, signed: boolean): Option[i64] {
   return Some((a as u64 >> b as u64) as i64);
 }
 
-// `k` is the scalar code of `ty`.
-function eval_typed_binary(code: i32, lv: Value, rv: Value, ty: string, k: i32): Value {
+// `k` is the scalar of `ty`.
+function eval_typed_binary(code: i32, lv: Value, rv: Value, ty: string, k: ast.Scalar): Value {
   if (ast.is_saturating_code(code) && is_int_like(lv) && is_int_like(rv)) {
-    if (k == ast.SC_U8) {
+    if (k == ast.U8Scalar) {
       return v_int(sat_clamp(sat_exact(code, vint_as_i64(lv), vint_as_i64(rv)), 0, 255) as i32);
     }
-    if (k == ast.SC_U16) {
+    if (k == ast.U16Scalar) {
       return v_half(sat_clamp(sat_exact(code, vint_as_i64(lv), vint_as_i64(rv)), 0, 65535), false);
     }
-    if (k == ast.SC_I16) {
+    if (k == ast.I16Scalar) {
       return v_half(sat_clamp(sat_exact(code, vint_as_i64(lv), vint_as_i64(rv)), -32768, 32767), true);
     }
   }
   let v = eval_binary(code, lv, rv);
-  if (k >= ast.SC_FIRST_INT && k <= ast.SC_LAST_INT) {
+  if (k == ast.UsizeScalar || ast.is_sized_int(k)) {
     return coerce_scalar(v, k, ty);
   }
   return v;
@@ -6976,9 +6933,9 @@ function eval_binary_expr(b: ast.ExprBinary, own env: Env): ExprResult {
   if (is_err(rv)) {
     return with_env(rv, env);
   }
-  let (bty, bsc) = binary_scalar(b.ty, b.sc, env);
+  let (bty, scalar) = binary_scalar(b.ty, b.scalar, env);
   if (both_i32(lv, rv) && !ast.is_checked_code(b.code)) {
-    return with_env(eval_typed_binary(b.code, lv, rv, bty, bsc), env);
+    return with_env(eval_typed_binary(b.code, lv, rv, bty, scalar), env);
   }
   if (float_width(rv).len() > 0 && (ast.is_unsettled_int_literal(b.left) || ast.float_literal_tree(b.left))) {
     let lv_r = eval_expr(float_operand(b.left, b.right, rv), env);
@@ -7008,19 +6965,19 @@ function eval_binary_expr(b: ast.ExprBinary, own env: Env): ExprResult {
     }
     return with_env(eval_binary(b.code, c, v_int(0)), env);
   }
-  return with_env(eval_typed_binary(b.code, lv, rv, bty, bsc), env);
+  return with_env(eval_typed_binary(b.code, lv, rv, bty, scalar), env);
 }
 
-// The type of an operator result and its scalar code. An associated type of a
+// The type of an operator result and its scalar. An associated type of a
 // type parameter, such as `T::Item`, takes its binding in the impl for `T`.
-function binary_scalar(ty: string, sc: i32, env: Env): (string, i32) {
-  if (sc != ast.SC_OTHER || !util.contains(ty, "::")) {
-    return (ty, sc);
+function binary_scalar(ty: string, scalar: ast.Scalar, env: Env): (string, ast.Scalar) {
+  if (scalar != ast.OtherScalar || !util.contains(ty, "::")) {
+    return (ty, scalar);
   }
   let sep = util.index_of_sub(ty, "::");
   let base = bound_type_spelling(slice_unchecked(ty, 0, sep).to_owned(), env);
   let bound = parser.resolve_proj_in_type(base + slice_unchecked(ty, sep, ty.len()), env.funcs.impls);
-  return (bound, ast.scalar_code(bound));
+  return (bound, ast.scalar_of(bound));
 }
 
 // Two `VInt` operands have no float width and no operator method.
@@ -7191,7 +7148,7 @@ function eval_unary_expr(u: ast.ExprUnary, own env: Env): ExprResult {
     return with_env(converted_residual(eval_unary_try(ov, env.owners), env), env);
   }
   // Negate the wide magnitude before conversion to the checked result width.
-  let (uty, _) = binary_scalar(u.ty, ast.scalar_code(u.ty), env);
+  let (uty, _) = binary_scalar(u.ty, ast.scalar_of(u.ty), env);
   return with_env(coerce_int_width(eval_unary(u.op, u.cast, ov), uty), env);
 }
 
@@ -7837,10 +7794,10 @@ function eval_taken_index(x: ast.ExprIndex, read: ast.ExprIdent, own env: Env): 
   }
   if (i == take.index) {
     if let Some(v) = take.value {
-      return with_env(coerce_declared(v, arr.elem_code, arr.elem, env.funcs), env);
+      return with_env(coerce_declared(v, arr.elem_scalar, arr.elem, env.funcs), env);
     }
   }
-  return with_env(coerce_declared(arr_raw_at_in(arr, st, i), arr.elem_code, arr.elem, env.funcs), env);
+  return with_env(coerce_declared(arr_raw_at_in(arr, st, i), arr.elem_scalar, arr.elem, env.funcs), env);
 }
 
 function eval_expr_index(x: ast.ExprIndex, own env: Env): ExprResult {
@@ -7874,7 +7831,7 @@ function eval_expr_index(x: ast.ExprIndex, own env: Env): ExprResult {
       if (i < 0) {
         return with_env(index_abort(aborts.arr_oob(), value_text(iv), n), env);
       }
-      return with_env(coerce_declared(arr_raw_at_in(arr, st, i), arr.elem_code, arr.elem, env.funcs), env);
+      return with_env(coerce_declared(arr_raw_at_in(arr, st, i), arr.elem_scalar, arr.elem, env.funcs), env);
     },
     VString(s) => {
       let si = index_in(iv, s.v.len());
@@ -8123,7 +8080,7 @@ function float_width_at(v: Value, ty: string, tp: string, env: Env): string {
 function literal_settled_at(v: Value, e: ast.Expr, ty: string, tp: string, width: string, env: Env): Value {
   if (ty == tp) {
     if (ast.is_unsettled_int_literal(e)) {
-      return coerce_scalar(v, ast.scalar_code(width), width);
+      return coerce_scalar(v, ast.scalar_of(width), width);
     }
     return v;
   }
@@ -8223,7 +8180,7 @@ function settled_field(decl: Option[ast.StructDecl], targs: string[], field: str
     for fd in sd.fields {
       if (fd.name == field) {
         let ty = if (targs.len() == sd.type_params.len()) { parser.subst_ty(fd.type_name, sd.type_params, targs) } else { fd.type_name };
-        return coerce_declared(fv, ast.scalar_code(ty), ty, funcs);
+        return coerce_declared(fv, ast.scalar_of(ty), ty, funcs);
       }
     }
   }
@@ -8452,7 +8409,7 @@ function call_closure(heap: interpheap.Heap, cv: Value, args: Value[], funcs: Fu
   if (step.sig != 1) {
     return v_void();
   }
-  return coerce_declared(unwrap_try(step.ret), ast.scalar_code(fv.ret_type), fv.ret_type, funcs);
+  return coerce_declared(unwrap_try(step.ret), ast.scalar_of(fv.ret_type), fv.ret_type, funcs);
 }
 
 function assoc_index(funcs: Funcs, type_name: string, name: string): i32 {
@@ -8541,7 +8498,7 @@ function call_assoc_at(heap: interpheap.Heap, ai: i32, type_name: string, name: 
   if (step.sig != 1) {
     return v_void();
   }
-  return coerce_declared(unwrap_try(step.ret), funcs.params[ai].result_code, fd.ret_type, funcs);
+  return coerce_declared(unwrap_try(step.ret), funcs.params[ai].result_scalar, fd.ret_type, funcs);
 }
 
 function tyarg_of_value(v: Value): string {
@@ -9025,14 +8982,14 @@ function reserve_for(spare: i64[], v: Value): i64[] {
 function arr_reserved(heap: interpheap.Heap, reserve: i64[], items: Value[], elem: string): Value {
   let none: i64[] = [];
   let spare: i64[] = if (reserve.len() - 1 <= items.len()) { [] } else { reserve };
-  return VArr(VArr { items: items, bytes: [], text: "", packed: false, elem: elem, elem_code: ast.scalar_code(elem), view: false, store: interpheap.allocate(heap, "", none, []), offset: 0, spare: spare });
+  return VArr(VArr { items: items, bytes: [], text: "", packed: false, elem: elem, elem_scalar: ast.scalar_of(elem), view: false, store: interpheap.allocate(heap, "", none, []), offset: 0, spare: spare });
 }
 
 // The same, for an array of bytes.
 function bytes_reserved(heap: interpheap.Heap, reserve: i64[], b: u8[], elem: string): Value {
   let none: i64[] = [];
   let spare: i64[] = if (reserve.len() - 1 <= b.len()) { [] } else { reserve };
-  return VArr(VArr { items: [], bytes: b, text: "", packed: true, elem: elem, elem_code: ast.scalar_code(elem), view: false, store: interpheap.allocate(heap, "", none, []), offset: 0, spare: spare });
+  return VArr(VArr { items: [], bytes: b, text: "", packed: true, elem: elem, elem_scalar: ast.scalar_of(elem), view: false, store: interpheap.allocate(heap, "", none, []), offset: 0, spare: spare });
 }
 
 // The array methods that array_method always takes. The receiver goes to it
@@ -9321,7 +9278,7 @@ function call_declared_method(heap: interpheap.Heap, recv: Value, recv_static: s
     if (step.sig != 1) {
       return v_void();
     }
-    return coerce_declared(unwrap_try(step.ret), funcs.params[at].result_code, fd.ret_type, funcs);
+    return coerce_declared(unwrap_try(step.ret), funcs.params[at].result_scalar, fd.ret_type, funcs);
   }
   if (name == "to_string" && args.len() == 0) {
     match (recv) {
@@ -12179,7 +12136,7 @@ function call_func_targs(heap: interpheap.Heap, name: string, own args: Value[],
   if (step.sig != 1) {
     return v_void();
   }
-  return coerce_declared(unwrap_try(step.ret), funcs.params[at].result_code, fd.ret_type, funcs);
+  return coerce_declared(unwrap_try(step.ret), funcs.params[at].result_scalar, fd.ret_type, funcs);
 }
 
 // The function with no receiver whose name no builtin takes, or -1.
@@ -12997,7 +12954,7 @@ function eval_assign_stmt(a: ast.StmtAssign, own env: Env): StepResult {
     return step_stop(env, v_err("assign to undefined `" + a.target + "`"));
   }
   let ty = env.type_at(depth, i);
-  av = coerce_declared(av, ast.scalar_code(ty), ty, env.funcs);
+  av = coerce_declared(av, ast.scalar_of(ty), ty, env.funcs);
   if (cell && cell_slot_set(env.slot_at(depth, i), av)) {
     return step_none(env);
   }
