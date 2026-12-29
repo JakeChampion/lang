@@ -955,10 +955,6 @@ pub function no_env_rows(): EnvRows {
   return EnvRows { rows: [], by_env: util.name_index(none) };
 }
 
-pub function (e: EnvRows) has(fn_ty: typeinfo.Type, env_ty: typeinfo.Type): boolean {
-  return e.has_keyed(env_key(env_ty), fn_ty, env_ty);
-}
-
 // The key of the index: the body of an environment, and the spelling of each
 // other type. Two equal types have one key.
 pub function env_key(env_ty: typeinfo.Type): string {
@@ -978,10 +974,6 @@ pub function (e: EnvRows) has_keyed(key: string, fn_ty: typeinfo.Type, env_ty: t
     i = e.by_env.next[i];
   }
   return false;
-}
-
-pub function (e: EnvRows) added(row: EnvRow): EnvRows {
-  return e.added_keyed(env_key(row.env_ty), row);
 }
 
 // `key` is `env_key(row.env_ty)`.
