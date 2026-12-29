@@ -6,6 +6,7 @@ import "../astwalk";
 import "../builtinsigs";
 import "../lexer";
 import "../parser";
+import "../typeref";
 import "../monomorph";
 import "../returninfer";
 import "../astpasses";
@@ -127,15 +128,15 @@ function check_owned_grouped_callback_types(): test.TestOutcome {
 }
 
 function check_owned_composite_type_refs(): test.TestOutcome {
-  let callback = parser.parse_type_ref("() => own (() => i32)");
-  if (!parser.ref_is_own(parser.ref_fn_result(callback))) {
+  let callback = typeref.parse_type_ref("() => own (() => i32)");
+  if (!typeref.ref_is_own(typeref.ref_fn_result(callback))) {
     return test.fail("the callback result lost its own prefix");
   }
-  if (!parser.ref_is_fn_value(parser.ref_without_own(parser.ref_fn_result(callback)))) {
+  if (!typeref.ref_is_fn_value(typeref.ref_without_own(typeref.ref_fn_result(callback)))) {
     return test.fail("the owned callback result lost its function type");
   }
-  let array = parser.parse_type_ref("() => own ((i32, i32)[])");
-  let result = parser.ref_ungroup(parser.ref_without_own(parser.ref_fn_result(array)));
+  let array = typeref.parse_type_ref("() => own ((i32, i32)[])");
+  let result = typeref.ref_ungroup(typeref.ref_without_own(typeref.ref_fn_result(array)));
   if (result.array_depth != 1 || !result.is_tuple || result.args.len() != 2) {
     return test.fail("the owned tuple array result lost its structure");
   }
