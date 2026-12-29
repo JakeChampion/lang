@@ -3,6 +3,7 @@
 import "std/android/draw";
 import "std/epub/page";
 import "std/option";
+import "std/pdf/font";
 import "std/result";
 import "std/string";
 import "./book";
@@ -54,11 +55,25 @@ function is_pdf(bytes: [u8]): boolean {
   return false;
 }
 
+// The fonts `fonts` of a book as the fonts for a PDF file. The families
+// `serif` and `monospace` are the families of CSS, and each other family
+// has no serifs. A font with a weight from 600 is bold.
+function spares_of(fonts: page.Fonts): pdfbook.Spare[] {
+  let out: pdfbook.Spare[] = [];
+  for k in 0..fonts.fonts.len() {
+    let name = fonts.families[k];
+    let family = if (name == "serif") { font.Serif } else if (name == "monospace") { font.Mono } else { font.Sans };
+    out = out.append(pdfbook.Spare { family: family, bold: fonts.weights[k] >= 600, italic: fonts.italics[k], program: fonts.fonts[k] });
+  }
+  return out;
+}
+
 // The document of the bytes of a file, at its first page. `fonts` has
-// the fonts for the text of a book.
+// the fonts for the text of a book. A PDF file uses them for the text of
+// a font with no font program.
 pub function open(bytes: u8[], fonts: page.Fonts, m: Room): Result[Reading, string] {
   if (is_pdf(bytes)) {
-    return Ok(Pdf(pdfbook.open(bytes, m.pixels())?));
+    return Ok(Pdf(pdfbook.open(bytes, spares_of(fonts), m.pixels())?));
   }
   return Ok(Epub(book.open(bytes, fonts, m.view())?));
 }
