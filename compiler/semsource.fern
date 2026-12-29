@@ -251,7 +251,7 @@ function merge_env(s: State, envs: i32[][], count: i32): State {
     for env in envs {
       if (env[at] != first) {
         let phi = define(s, ssa.PHI, envs.map((e: i32[]): i32 => e[at]), 0, "", s.values[first]);
-        s = note_binding(phi.s, s.names[at], phi.id);
+        s = note_binding(phi.s, phi.s.names[at], phi.id);
         vals = vals.with(at, phi.id);
         break;
       }
@@ -8283,7 +8283,7 @@ function prebind(s: State): State {
   let i = 0;
   while (i < s.learned.len()) {
     let z = define(s, ssasem.zero(), [], 0, "", s.learned_types[i]);
-    s = bind(z.s, s.learned[i], z.id);
+    s = bind(z.s, z.s.learned[i], z.id);
     i += 1;
   }
   return s;
