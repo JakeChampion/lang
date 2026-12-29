@@ -138,18 +138,30 @@ pub function (x: JobParameters) local(): jni.Local {
 }
 
 // The class android.app.job.JobParameters and the IDs of its members.
-pub struct JobParametersClass { class: jni.GlobalClass }
+pub struct JobParametersClass { class: jni.GlobalClass, id_get_job_id: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function job_parameters_class(e: jni.Env): Result[JobParametersClass, jni.JavaError] {
   let held = jni.global_class(e, "android/app/job/JobParameters")?;
-  return Ok(JobParametersClass { class: held });
+  let class = held.borrow();
+  let id_get_job_id = jni.get_method_id(e, class, "getJobId", "()I");
+  jni.check_lookup(e, held)?;
+  return Ok(JobParametersClass { class: held, id_get_job_id: id_get_job_id });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: JobParametersClass) release(e: jni.Env): void {
   jni.delete_global_class(e, c.class);
+}
+
+// android.app.job.JobParameters.getJobId()I
+pub function (c: JobParametersClass) get_job_id(e: jni.Env, self: JobParameters): Result[i32, jni.JavaError] {
+  let args = jni.jvalue_alloc(0);
+  let got = jni.invoke(e, 5, self.ref, c.id_get_job_id, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(got as i32);
 }
 
 // A android.app.job.JobScheduler.

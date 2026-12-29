@@ -2415,8 +2415,7 @@ function cloned_per_instance(fd: ast.FuncDecl, gstructs: ast.StructDecl[], enums
 }
 
 function is_genum_method(fd: ast.FuncDecl, enums: parser.EnumDecl[]): boolean {
-  let gi = parser.genum_index(enums, parser.strip_struct_base(fd.receiver_type));
-  return fd.receiver_type.len() > 0 && gi >= 0 && enums[gi].type_params.len() > 0;
+  return fd.receiver_type.len() > 0 && parser.genum_index(enums, parser.strip_struct_base(fd.receiver_type)) >= 0;
 }
 
 function is_gstruct_method(fd: ast.FuncDecl, gstructs: ast.StructDecl[]): boolean {

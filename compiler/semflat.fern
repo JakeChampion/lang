@@ -165,7 +165,8 @@ function allowed_result(ins: ssa.SInst, calls: util.NameIndex): boolean {
     || k == ssasem.append() || k == ssasem.with() || k == ssasem.arr_slice() || k == ssasem.arr_concat() || k == ssasem.arr_swap();
 }
 
-function scan_types(own s: Scan, f: ssasem.Func, open: boolean): Scan {
+// `read` has the starts of the tables that an earlier function gave to the scan.
+function scan_types(own s: Scan, f: ssasem.Func, read: i32[], open: boolean): Scan {
   let why = "an array of it in another type in " + f.graph.name;
   if (open) {
     why = "used by " + f.graph.name + ", which no rewrite reaches";
@@ -183,7 +184,8 @@ function scan_types(own s: Scan, f: ssasem.Func, open: boolean): Scan {
     }
     s = nested(s, c.result, true, why);
   }
-  for r in f.records.list {
+  for i in semrecords.unread_from(read, f.records.start)..f.records.list.len() {
+    let r = f.records.list[i];
     if (s.seen.has(r.ty)) {
       continue;
     }
@@ -192,7 +194,8 @@ function scan_types(own s: Scan, f: ssasem.Func, open: boolean): Scan {
       s = nested(s, fl.ty, false, why);
     }
   }
-  for e in f.enums.list {
+  for i in semrecords.unread_from(read, f.enums.start)..f.enums.list.len() {
+    let e = f.enums.list[i];
     if (s.seen.has(e.ty)) {
       continue;
     }
@@ -206,8 +209,11 @@ function scan_types(own s: Scan, f: ssasem.Func, open: boolean): Scan {
   for row in f.envs {
     s = nested(nested(s, row.fn_ty, false, why), row.env_ty, false, why);
   }
-  for row in f.dyns {
-    s = nested(nested(s, row.fn_ty, false, why), row.env_ty, false, why);
+  for d in f.dyns {
+    s = nested(s, d.ty, false, why);
+    for c in d.concretes {
+      s = nested(s, c, false, why);
+    }
   }
   return s;
 }
@@ -248,9 +254,11 @@ pub function plan(funcs: ssasem.Func[], live: boolean[], closed: boolean[], name
   let no_bad: boolean[] = [];
   let s = Scan { keys: no_keys, recs: no_recs, bad: no_bad, why: no_keys, index: util.name_index(no_keys), seen: semtypes.no_types() };
   let rewritten: string[] = [];
+  let read: i32[] = [];
   for i in 0..funcs.len() {
     let f = funcs[i];
-    for r in f.records.list {
+    for at in semrecords.unread_from(read, f.records.start)..f.records.list.len() {
+      let r = f.records.list[at];
       if (!candidate(f, r)) {
         continue;
       }
@@ -259,6 +267,7 @@ pub function plan(funcs: ssasem.Func[], live: boolean[], closed: boolean[], name
         s = Scan { ...s, keys: s.keys.append(key), recs: s.recs.append(r), bad: s.bad.append(false), why: s.why.append(""), index: util.grown(s.index, key) };
       }
     }
+    read = semrecords.with_read(read, f.records, f.enums);
     if (live[i]) {
       rewritten = rewritten.append(names[i]);
     }
@@ -267,12 +276,16 @@ pub function plan(funcs: ssasem.Func[], live: boolean[], closed: boolean[], name
     return no_plan();
   }
   let calls = util.name_index(rewritten);
+  read = [];
   for i in 0..funcs.len() {
     if (live[i]) {
-      s = scan_body(scan_types(s, funcs[i], false), funcs[i], calls);
+      s = scan_body(scan_types(s, funcs[i], read, false), funcs[i], calls);
     } else if (closed[i]) {
-      s = scan_types(s, funcs[i], true);
+      s = scan_types(s, funcs[i], read, true);
+    } else {
+      continue;
     }
+    read = semrecords.with_read(read, funcs[i].records, funcs[i].enums);
   }
   let flats: Flat[] = [];
   let keys: string[] = [];

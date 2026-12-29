@@ -114,14 +114,18 @@ function variant_key(t: typeinfo.Type, name: string): string {
 
 function universe(funcs: ssasem.Func[], usable: boolean[]): Universe {
   let u = Universe { fields: util.name_index([]), field_owner: [], variants: util.name_index([]), variant_owner: [], variant_first: [], variant_last: [], rec_ix: util.name_index([]), rec_seen: semtypes.no_types(), recs: [], rec_fields: [], enum_ix: util.name_index([]), enum_seen: semtypes.no_types(), enums: [] };
+  let read: i32[] = [];
   for i in 0..funcs.len() {
     if (usable[i]) {
-      for r in funcs[i].records.list {
-        u = with_record(u, r);
+      let records = funcs[i].records;
+      let enums = funcs[i].enums;
+      for k in semrecords.unread_from(read, records.start)..records.list.len() {
+        u = with_record(u, records.list[k]);
       }
-      for e in funcs[i].enums.list {
-        u = with_enum(u, e);
+      for k in semrecords.unread_from(read, enums.start)..enums.list.len() {
+        u = with_enum(u, enums.list[k]);
       }
+      read = semrecords.with_read(read, records, enums);
     }
   }
   return u;

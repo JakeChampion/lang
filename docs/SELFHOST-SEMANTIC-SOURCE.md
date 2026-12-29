@@ -612,7 +612,12 @@ Unsupported constructs refuse the whole function with a reason.
   which it has to be: a drop helper is emitted by every function that mentions
   the record, and two copies that disagree are a refusal; the rows close over
   the schema table (`env_rows_closed`), so a frame reaching the type only
-  through a field lists the same environments as the frame that built it. A wide
+  through a field lists the same environments as the frame that built it.
+  The schema tables of a frame that reaches a `dyn` type start with the
+  closure of that type. The frames that reach the same `dyn` types share this
+  start (`semrecords.Start`), and a pass over the module reads it one time
+  (`semrecords.unread_from`). `Func.dyns` has one entry for each `dyn` type,
+  with all its concrete types. A wide
   capture is refused at the physical layer for the reason a wide TUPLE
   element is — the env box stores each slot through `op_arr_make` at width
   32, the one array construction here that is not written at its element's

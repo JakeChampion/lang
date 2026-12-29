@@ -221,6 +221,16 @@ pub function cancel(ctx: usize, id: i32): void {
   }
 }
 
+// The number of the job `j`, or 0 after an error of Java.
+pub function id(ctx: usize, j: Job): i32 {
+  let e = android.env(ctx);
+  let Ok(c) = bindings.job_parameters_class(e) else {
+    return 0;
+  };
+  defer c.release(e);
+  return c.get_job_id(e, bindings.JobParameters { ref: j.params.ref }).unwrap_or(0);
+}
+
 // Deletes the references of the job `j` that Android ended. Do not use `j`
 // after this call.
 pub function drop(ctx: usize, j: Job): void {

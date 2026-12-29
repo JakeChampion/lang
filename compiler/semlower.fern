@@ -522,7 +522,7 @@ function inferred_rows(mod: parser.Module, built: semsource.Built, declared: Pla
 // lend says the module is a whole program, so that a function may lend its
 // result (`ssaunits.lend_rows`).
 function produced_rows(mod: parser.Module, structs: irtables.StructTab, opts: semsource.BuildOpts, lend: boolean): Inference {
-  let built = semsource.with_analyses(semsource.build_module_with(mod, opts));
+  let built = with_dyn_drops(semsource.with_analyses(semsource.build_module_with(mod, opts)));
   util.arr_push_cliff_report("sem:built", 0);
   let records = util.append_all(util.append_all(instance_records(built), laid_decls(structs, built)), packed_decls(structs, built));
   if (records.len() > 0) {
@@ -537,6 +537,30 @@ function produced_rows(mod: parser.Module, structs: irtables.StructTab, opts: se
   }
   util.arr_push_cliff_report("sem:lowered", 0);
   return inf;
+}
+
+// The module with the `drops` of each `dyn` type. One answer serves all bodies.
+function with_dyn_drops(built: semsource.Built): semsource.Built {
+  let known: ssasem.DynType[] = [];
+  let decls = built.decls;
+  for i in 0..decls.len() {
+    known = ssarc.with_dyn_drops(known, decls[i].func);
+    decls = decls.with(i, with_known_drops(decls[i], known));
+  }
+  let instances = built.instances;
+  for i in 0..instances.len() {
+    known = ssarc.with_dyn_drops(known, instances[i].func);
+    instances = instances.with(i, with_known_drops(instances[i], known));
+  }
+  return semsource.Built { ...built, decls: decls, instances: instances };
+}
+
+function with_known_drops(p: semsource.Produced, known: ssasem.DynType[]): semsource.Produced {
+  if (p.func.dyns.len() == 0) {
+    return p;
+  }
+  let dyns = p.func.dyns.map((d: ssasem.DynType): ssasem.DynType => known[ssasem.dyn_type_at(known, d.ty)]);
+  return semsource.Produced { ...p, func: ssasem.Func { ...p.func, dyns: dyns } };
 }
 
 // The declarations come from the lists that the shared drop helpers read, so
@@ -643,16 +667,16 @@ function module_helpers(built: semsource.Built, structs: irtables.StructTab): ss
     return ssarc.no_helpers(built.contracts, structs);
   }
   let envs = ssasem.no_env_rows();
-  let dyns = ssasem.no_env_rows();
+  let dyns: ssasem.DynType[] = [];
   let map_module = false;
   for p in util.append_all(built.decls, built.instances) {
     envs = envs.with_all(p.func.envs);
-    dyns = dyns.with_all(p.func.dyns);
+    dyns = ssasem.with_dyn_types(dyns, p.func.dyns);
     map_module = map_module || p.func.map_module;
   }
   let f = ssasem.Func {
     ...built.decls[0].func, records: built.records, enums: built.enums, schema_checked: false,
-    envs: envs.rows, dyns: dyns.rows, finalizers: built.finalizers, map_module: map_module,
+    envs: envs.rows, dyns: dyns, finalizers: built.finalizers, map_module: map_module,
   };
   return ssarc.with_drop_helpers(ssarc.no_helpers(built.contracts, structs), f);
 }

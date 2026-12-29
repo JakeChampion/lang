@@ -23,7 +23,7 @@ call:
   person saves the event there.
 
 The model runs on the phone, so the conversation stays there. The app
-reaches the network for four things only, and no other text goes to a
+reaches the network for five things only, and no other text goes to a
 service:
 
 - The download of the files of a model, when a person taps the button
@@ -31,6 +31,8 @@ service:
 - A search of the model: the query goes to the search service.
 - A link in a question: the app gets the page of the link.
 - The weather: the name of the city goes to the weather service.
+- The summary of the day, when a person starts it: the app gets the
+  weather and a page of Wikipedia with the news of the day.
 
 The microphone button uses a recognition service that does all its work
 on the phone. The audio does not go to a server.
@@ -684,6 +686,33 @@ model tells the person to ask again after that. The events stay on the
 phone. But the model can put a word of an event into a search of the web,
 when a question asks for the two things.
 
+## The summary of the day
+
+A person can start a summary of the day in the settings, with a time and a
+city. It is off at the start. At that time each day the model writes some
+sentences about the weather, the events of the calendar and the news. A
+notification shows them, and a tap on it opens the conversation, so that
+the person can ask more.
+
+`std/android/job` asks Android to start the work at the time of the next
+summary, and each job asks for the one after it. The job waits for a
+network, and it stays after a restart of the phone. Android can start it
+later than the time, for example when the phone does not move for a long
+time. When the app has no window, Android starts it without one.
+
+The app reads the weather, the events and the news itself, and gives them
+to the model as one text (`daily.fern`). The model then does not choose a
+function. The text names only the parts that the app has: with a text
+that named the weather and had none, Qwen3-0.6B invented rain.
+
+A small model can leave out an event. In 4 summaries of a day with two
+events, Qwen3-0.6B left out one event one time.
+
+A summary waits while the person writes a question or while the model
+answers. With no model on the phone there is no summary on that day. The
+summary loads the model and uses the processors for some minutes, so it
+uses the battery.
+
 ## The functions of the model
 
 The first message of each prompt tells the model when to call each
@@ -875,6 +904,10 @@ with no app for it tells the model. One case is for the calendar: the
 first look asks for the permission, and the second one gives the events of
 the day to the model.
 
+One case is for the summary of the day. It has the time in the settings,
+the wait for a draft, the text of the notification and a tap on it. It
+also has a phone with no model.
+
 One case is for the next questions:
 the page shows two, a tap asks one, a question stops the pass, and the
 setting stops them. One case is for the sources of an answer, and one is for a link and a
@@ -895,7 +928,7 @@ The other three checks are these:
 - `TestAndroidAskTool` runs `talk_tool.fern` with the small checkpoint.
 - `TestAndroidAskMeasure` runs `measure.fern` with the small checkpoint
   and two questions.
-- `TestAndroidAskApk` builds the APK and checks its manifest: the eight
+- `TestAndroidAskApk` builds the APK and checks its manifest: the ten
   permissions of `fern.toml` and no other one, the foreground service,
   the query for the recognition service, and no weights in the APK.
 
@@ -908,6 +941,7 @@ The other three checks are these:
 | `score_test.fern` | A line of a file of cases, the score of a function, and the score of an answer. |
 | `actions_test.fern` | The arguments of a timer, an alarm, a map, a call, a message and a new event, the intent of each one, and the text that the model reads. |
 | `agenda_test.fern` | The days that a word names, the range of a day, the text of the events, and an answer with no events. |
+| `daily_test.fern` | The time of the summary of the day, the wait for the next one, and the text that the model reads. |
 | `pictures_test.fern` | Two questions about a photo, a new photo, a file that is not a picture, "Back", the picker, the download of the model, and a download that fails. |
 | `store_test.fern` | A save, the list, a load, a delete, files that are not conversations, the titles, the settings, a title and a pin, the search, the Markdown of a conversation, and the file that a conversation is about. |
 | `tools_test.fern` | The summary of the older turns, the next questions in a text of the model, the words of a conversation by voice, the use that a call asks for, the sources of a search, the link of a question, the date and the clock, the prompt, and the step after each text of the model. |
