@@ -20,6 +20,7 @@ func fsMetaSource(prefix string, withChmod, withNoFollow bool) string {
 		return filepath.Join(prefix, name)
 	}
 	src := fmt.Sprintf(`import "std/filemode";
+import "std/filesystem";
 function main(): i32 {
     // A rename moves the entry: the bytes arrive under the new name and the
     // old one stops resolving. Nothing is copied.
@@ -88,7 +89,7 @@ function main(): i32 {
 	if withNoFollow {
 		src += fmt.Sprintf(`    // Bit 0 writes the SYMLINK's own timestamps. Both halves matter: the
     // link moves and the file it names does not.
-    match (create_symlink("b.txt", %[1]q)) { Ok(_) => {}, Err(_) => { return 38; } }
+    match (filesystem.symlink("b.txt", %[1]q)) { Ok(_) => {}, Err(_) => { return 38; } }
     // lstat has to describe the LINK, or the check below is vacuous: both
     // paths would name the same file and the flag would prove nothing.
     match (lstat(%[1]q)) { Ok(st) => { if (st.is_file) { return 44; } }, Err(_) => { return 45; } }

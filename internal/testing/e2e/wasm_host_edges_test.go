@@ -29,7 +29,8 @@ func TestWASMExitCodeCollapsesToOne(t *testing.T) {
 }
 
 func TestWASMNoPreopenIsNotFound(t *testing.T) {
-	src := `function say(op: string, e: IoError): void {
+	src := `import "std/filesystem";
+function say(op: string, e: IoError): void {
     match (e) {
         NotFound(_) => { print(op + " NotFound"); },
         _ => { print(op + " other"); }
@@ -46,13 +47,13 @@ function main(): i32 {
     match (read_dir(".")) { Ok(_) => { print("read_dir ok"); }, Err(e) => { say("read_dir", e); } }
     match (remove_dir("d")) { Ok(_) => { print("remove_dir ok"); }, Err(e) => { say("remove_dir", e); } }
     match (rename("f", "g")) { Ok(_) => { print("rename ok"); }, Err(e) => { say("rename", e); } }
-    match (read_link("f")) { Ok(_) => { print("read_link ok"); }, Err(e) => { say("read_link", e); } }
-    match (create_symlink("f", "g")) { Ok(_) => { print("create_symlink ok"); }, Err(e) => { say("create_symlink", e); } }
+    match (filesystem.link_target("f")) { Ok(_) => { print("read_link ok"); }, Err(e) => { say("read_link", e); } }
+    match (filesystem.symlink("f", "g")) { Ok(_) => { print("create_symlink ok"); }, Err(e) => { say("create_symlink", e); } }
     match (truncate("f", 0 as i64)) { Ok(_) => { print("truncate ok"); }, Err(e) => { say("truncate", e); } }
     match (create_dir_all("d/e")) { Ok(_) => { print("create_dir_all ok"); }, Err(e) => { say("create_dir_all", e); } }
     match (temp_dir("t")) { Ok(_) => { print("temp_dir ok"); }, Err(e) => { say("temp_dir", e); } }
     match (remove_dir_all("d")) { Ok(_) => { print("remove_dir_all ok"); }, Err(e) => { say("remove_dir_all", e); } }
-    match (create_link("f", "g")) { Ok(_) => { print("create_link ok"); }, Err(e) => { say("create_link", e); } }
+    match (filesystem.hard_link("f", "g")) { Ok(_) => { print("create_link ok"); }, Err(e) => { say("create_link", e); } }
     match (set_file_times("f", 0 as i64, 0 as i64, 0 as i64, 0 as i64, 0)) { Ok(_) => { print("set_file_times ok"); }, Err(e) => { say("set_file_times", e); } }
     match (open_appender("f")) { Ok(_) => { print("open_appender ok"); }, Err(e) => { say("open_appender", e); } }
     match (open_reader_with("f", 0)) { Ok(_) => { print("open_reader_with ok"); }, Err(e) => { say("open_reader_with", e); } }

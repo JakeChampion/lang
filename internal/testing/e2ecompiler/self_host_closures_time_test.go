@@ -204,7 +204,7 @@ func TestSelfHostConstantArmsAndDefersCompileInLinearTime(t *testing.T) {
 // the receiver of each call is the rest of the chain. The time grew with the
 // fourth power of N when each query on a call read that chain again (#21646).
 func TestSelfHostMapEntriesCompileInLessThanSquareTime(t *testing.T) {
-	const entries = 100
+	const entries = 300
 	for _, tc := range []struct{ name, head, entry, tail string }{
 		{"literal", "Map {\n    \"none\": 0,\n", "    \"key%d\": %d,\n", "  };\n"},
 		{"first entry open", "Map {\n    \"none\": None,\n", "    \"key%d\": Some(%d),\n", "  };\n"},

@@ -15189,6 +15189,21 @@ function stdlib_only_wrapper(name: string): string {
   if (name == "disable_core_dumps") {
     return "process.disable_dumps from \"std/process\"";
   }
+  if (name == "create_link") {
+    return "filesystem.hard_link from \"std/filesystem\"";
+  }
+  if (name == "create_symlink") {
+    return "filesystem.symlink from \"std/filesystem\"";
+  }
+  if (name == "read_link") {
+    return "filesystem.link_target from \"std/filesystem\"";
+  }
+  if (name == "read_link_bytes") {
+    return "filesystem.link_target_bytes from \"std/filesystem\"";
+  }
+  if (name == "clone_file") {
+    return "filesystem.clone from \"std/filesystem\"";
+  }
   return "";
 }
 

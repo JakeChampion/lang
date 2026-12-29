@@ -19,6 +19,7 @@ import "std/tz";
 import "./selinux";
 import "./vercmp";
 import "std/clock";
+import "std/filesystem";
 import "std/system";
 import "std/terminal";
 import "std/workdir";
@@ -917,7 +918,7 @@ function stat_record(c: Cfg, e: Ent, cmdline: boolean): (Ent, boolean, string) {
     }
   }
   if (c.format == fmt_long()) {
-    match (read_link(path)) {
+    match (filesystem.link_target(path)) {
       Ok(t) => {
         out = Ent { ...out, target: t, has_target: true };
       },

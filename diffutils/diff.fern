@@ -12,6 +12,7 @@ import "../coreutils/lib/filetype";
 import "../coreutils/lib/bre";
 import "../coreutils/lib/fnmatch";
 import "std/clock";
+import "std/filesystem";
 import "std/terminal";
 
 const EXIT_DIFFER: i32 = 1;
@@ -1216,7 +1217,7 @@ function compare_links(run: Run, sides: Side[]): i32 {
   }
   let targets: u8[][] = [];
   for f in 0..2 {
-    match (read_link_bytes(sides[f].name)) {
+    match (filesystem.link_target_bytes(sides[f].name)) {
       Ok(t) => {
         targets = targets.append(t);
       },
