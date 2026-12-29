@@ -999,7 +999,7 @@ function open_region(own rg: Regions, dom: ssadeps.Dom, reach: boolean[], arm: i
 function regions_round(w: Walk, own rg: Regions, dom: ssadeps.Dom, reach: boolean[], with_tokens: boolean): Regions {
   for bi in 0..w.f.blocks.len() {
     let t = w.f.blocks[bi].term;
-    if (reach[bi] && t.kind_tag == ssa.TERM_BRIF && t.t != t.f) {
+    if (reach[bi] && t.kind_tag == ssa.BrIfTerm && t.t != t.f) {
       let c = cond_of(w, rg.roots, split_test(w, bi), with_tokens);
       let arm = w.at[t.f];
       if (c.on_true) {
@@ -1025,7 +1025,7 @@ function each_edge_tests(w: Walk, regions: i32[][], arm: i32, root: i32, with_to
       return false;
     }
     let t = w.f.blocks[pb].term;
-    if (t.kind_tag != ssa.TERM_BRIF || t.t == t.f) {
+    if (t.kind_tag != ssa.BrIfTerm || t.t == t.f) {
       return false;
     }
     let c = cond_of(w, regions, split_test(w, pb), with_tokens);
@@ -1939,12 +1939,12 @@ function splits_of(w: Walk): Splits {
   let returns: boolean[] = [];
   for b in w.f.blocks {
     let t = b.term;
-    returns = returns.append(t.kind_tag == ssa.TERM_RET);
+    returns = returns.append(t.kind_tag == ssa.RetTerm);
     for e in 0..ssa.edge_count(t) {
       let sid = ssa.successor_id(t, e);
       to = to.append(if (sid >= 0 && sid < w.at.len()) { w.at[sid] } else { -1 });
     }
-    if (t.kind_tag != ssa.TERM_BRIF || t.t == t.f) {
+    if (t.kind_tag != ssa.BrIfTerm || t.t == t.f) {
       word = word.append(-1);
       on_true = on_true.append(false);
     } else {
@@ -2300,7 +2300,7 @@ function touches(w: Walk, null_taken: boolean[]): boolean[] {
     for ins in b.insts {
       t = touch_inst(t, w, ins);
     }
-    if (b.term.kind_tag == ssa.TERM_RET && b.term.value >= 0 && hands_out) {
+    if (b.term.kind_tag == ssa.RetTerm && b.term.value >= 0 && hands_out) {
       t = touch(t, w, b.term.value);
     }
   }
@@ -2511,7 +2511,7 @@ function tracked_root(w: Walk, touched: boolean[], v: i32): boolean {
 function returned_roots(w: Walk): boolean[] {
   let out = __alloc_bool(w.f.nvals);
   for b in w.f.blocks {
-    if (b.term.kind_tag == ssa.TERM_RET && b.term.value >= 0 && b.term.value < w.root.len()) {
+    if (b.term.kind_tag == ssa.RetTerm && b.term.value >= 0 && b.term.value < w.root.len()) {
       out = out.with(w.root[b.term.value], true);
     }
     for ins in b.insts {
@@ -2802,7 +2802,7 @@ function doomed_blocks(w: Walk): boolean[] {
 }
 
 function ends_doomed(w: Walk, doomed: boolean[], t: ssa.STerm): boolean {
-  if (t.kind_tag == ssa.TERM_UNREACHABLE) {
+  if (t.kind_tag == ssa.UnreachableTerm) {
     return true;
   }
   let any = false;
@@ -2823,7 +2823,7 @@ function ends_doomed(w: Walk, doomed: boolean[], t: ssa.STerm): boolean {
 // loop ends, so its header is doomed too. A loop with an inner loop is not.
 function counted_doomed(w: Walk, doomed: boolean[], hi: i32): boolean {
   let t = w.f.blocks[hi].term;
-  if (t.kind_tag != ssa.TERM_BRIF || t.t == t.f || w.at[t.t] < 0 || w.at[t.f] < 0) {
+  if (t.kind_tag != ssa.BrIfTerm || t.t == t.f || w.at[t.t] < 0 || w.at[t.f] < 0) {
     return false;
   }
   let body = loop_blocks(w, hi);
@@ -3375,7 +3375,7 @@ function returned_tag(w: Walk, block: i32): i32 {
     return -1;
   }
   let t = w.f.blocks[w.at[block]].term;
-  if (t.kind_tag != ssa.TERM_RET || t.value < 0) {
+  if (t.kind_tag != ssa.RetTerm || t.value < 0) {
     return -1;
   }
   let d = def_at(w, t.value);
@@ -3744,8 +3744,8 @@ function ended_at_exit(f: ssa.SFunc): ssa.SFunc {
   let blocks: ssa.SBlock[] = [];
   let cut = false;
   for b in f.blocks {
-    if (b.term.kind_tag != ssa.TERM_UNREACHABLE && exits(b)) {
-      blocks = blocks.append(ssa.SBlock { ...b, term: ssa.STerm { kind_tag: ssa.TERM_UNREACHABLE, cond: 0, target: 0, t: 0, f: 0, value: 0, targets: [] } });
+    if (b.term.kind_tag != ssa.UnreachableTerm && exits(b)) {
+      blocks = blocks.append(ssa.SBlock { ...b, term: ssa.STerm { kind_tag: ssa.UnreachableTerm, cond: 0, target: 0, t: 0, f: 0, value: 0, targets: [] } });
       cut = true;
     } else {
       blocks = blocks.append(b);
@@ -3809,7 +3809,7 @@ function join_key(w: Walk, bi: i32): i32 {
     return -1;
   }
   let t = w.f.blocks[d].term;
-  if (t.kind_tag != ssa.TERM_BRIF || t.t == t.f) {
+  if (t.kind_tag != ssa.BrIfTerm || t.t == t.f) {
     return -1;
   }
   let ts = split_test(w, d);
@@ -3835,7 +3835,7 @@ function edge_sides(w: Walk, b: ssa.SBlock, n: i32, p: Progress): i32[] {
     return none;
   }
   let t = w.f.blocks[d].term;
-  if (t.kind_tag != ssa.TERM_BRIF || t.t == t.f) {
+  if (t.kind_tag != ssa.BrIfTerm || t.t == t.f) {
     return none;
   }
   let ts = split_test(w, d);
@@ -4126,7 +4126,7 @@ function compared(w: Walk, ins: ssa.SInst): Tag {
 
 function tag_on_edge(w: Walk, bi: i32, sid: i32): Tag {
   let t = w.f.blocks[bi].term;
-  if (t.kind_tag != ssa.TERM_BRIF || t.t == t.f) {
+  if (t.kind_tag != ssa.BrIfTerm || t.t == t.f) {
     return Tag { word: -1, c: 0, equal: false };
   }
   let ins = def_in(w, t.cond);
@@ -4162,7 +4162,7 @@ function settle_edge(own p: Progress, w: Walk, bi: i32, sid: i32): Progress {
 // hold a plain count.
 function unique_on_edge(own p: Progress, w: Walk, bi: i32, sid: i32): Progress {
   let t = w.f.blocks[bi].term;
-  if (t.kind_tag != ssa.TERM_BRIF || t.t == t.f || sid != t.t) {
+  if (t.kind_tag != ssa.BrIfTerm || t.t == t.f || sid != t.t) {
     return p;
   }
   let c = def_in(w, t.cond);
@@ -4182,7 +4182,7 @@ function unique_on_edge(own p: Progress, w: Walk, bi: i32, sid: i32): Progress {
 // operand, and its fresh unit was never there.
 function same_box_on_edge(own p: Progress, w: Walk, bi: i32, sid: i32): Progress {
   let t = w.f.blocks[bi].term;
-  if (t.kind_tag != ssa.TERM_BRIF || t.t == t.f) {
+  if (t.kind_tag != ssa.BrIfTerm || t.t == t.f) {
     return p;
   }
   let c = def_in(w, t.cond);
@@ -4215,7 +4215,7 @@ function first_on_shared_arm(w: Walk, block: i32, root: i32, result: i32): boole
     return false;
   }
   let t = w.f.blocks[pb].term;
-  if (t.kind_tag != ssa.TERM_BRIF || t.t == t.f || t.f != block) {
+  if (t.kind_tag != ssa.BrIfTerm || t.t == t.f || t.f != block) {
     return false;
   }
   let c = def_in(w, t.cond);
@@ -4857,7 +4857,7 @@ function live_token_of(p: Progress, w: Walk, r: i32): i32 {
 // the token.
 function token_side_on_edge(own p: Progress, w: Walk, bi: i32, sid: i32): Progress {
   let t = w.f.blocks[bi].term;
-  if (t.kind_tag != ssa.TERM_BRIF || t.t == t.f) {
+  if (t.kind_tag != ssa.BrIfTerm || t.t == t.f) {
     return p;
   }
   let ts = split_test(w, bi);
@@ -5030,7 +5030,7 @@ function reached(p: Progress, w: Walk, bi: i32): boolean {
 // the edge of a later test where it is not zero.
 function null_dead_on_edge(p: Progress, w: Walk, bi: i32, sid: i32): boolean {
   let t = w.f.blocks[bi].term;
-  if (t.kind_tag != ssa.TERM_BRIF || t.t == t.f) {
+  if (t.kind_tag != ssa.BrIfTerm || t.t == t.f) {
     return false;
   }
   let ts = split_test(w, bi);
@@ -5045,7 +5045,7 @@ function null_dead_on_edge(p: Progress, w: Walk, bi: i32, sid: i32): boolean {
 // on every path. A literal is never unique, so no path takes the edge.
 function literal_unique_edge(p: Progress, w: Walk, bi: i32, sid: i32): boolean {
   let t = w.f.blocks[bi].term;
-  if (t.kind_tag != ssa.TERM_BRIF || t.t == t.f || sid != t.t) {
+  if (t.kind_tag != ssa.BrIfTerm || t.t == t.f || sid != t.t) {
     return false;
   }
   let c = def_in(w, t.cond);
@@ -5060,7 +5060,7 @@ function literal_unique_edge(p: Progress, w: Walk, bi: i32, sid: i32): boolean {
 // have: no path takes the edge.
 function twin_dead_on_edge(p: Progress, w: Walk, bi: i32, sid: i32): boolean {
   let t = w.f.blocks[bi].term;
-  if (t.kind_tag != ssa.TERM_BRIF || t.t == t.f) {
+  if (t.kind_tag != ssa.BrIfTerm || t.t == t.f) {
     return false;
   }
   let c = def_in(w, t.cond);
@@ -5082,7 +5082,7 @@ function dead_on_edge(p: Progress, w: Walk, bi: i32, sid: i32): boolean {
 // zero, so no path takes the edge where a test finds that it is the box.
 function token_dead_on_edge(p: Progress, w: Walk, bi: i32, sid: i32): boolean {
   let t = w.f.blocks[bi].term;
-  if (t.kind_tag != ssa.TERM_BRIF || t.t == t.f) {
+  if (t.kind_tag != ssa.BrIfTerm || t.t == t.f) {
     return false;
   }
   let ts = split_test(w, bi);
@@ -5110,7 +5110,7 @@ function token_dead_on_edge(p: Progress, w: Walk, bi: i32, sid: i32): boolean {
 // holder, so no path takes the edge where `__fern_rc_is_unique` is true.
 function shared_dead_on_edge(p: Progress, w: Walk, bi: i32, sid: i32): boolean {
   let t = w.f.blocks[bi].term;
-  if (t.kind_tag != ssa.TERM_BRIF || t.t == t.f || sid != t.t) {
+  if (t.kind_tag != ssa.BrIfTerm || t.t == t.f || sid != t.t) {
     return false;
   }
   let c = def_in(w, t.cond);
@@ -5249,7 +5249,7 @@ function block_round(own p: Progress, w: Walk, lv: Live, bi: i32, takes: Takes):
   p = entry_row(p, w, lv, bi);
   p = apply_block(p, w, bi, takes);
   let changed = false;
-  if (b.term.kind_tag == ssa.TERM_RET) {
+  if (b.term.kind_tag == ssa.RetTerm) {
     p = apply_return(p, w, lv, bi);
   } else {
     let r = hand_edges(p, w, lv, bi);
@@ -5935,7 +5935,7 @@ function prune_token(w: Walk, tok: i32, hold: boolean): PrunedFunc {
     let bi = 0;
     while (bi < f.blocks.len()) {
       let t = pr.terms[bi];
-      if (reach[bi] && t.kind_tag == ssa.TERM_BRIF && t.t != t.f) {
+      if (reach[bi] && t.kind_tag == ssa.BrIfTerm && t.t != t.f) {
         let ts = tested(w, t.cond);
         let fx = -1;
         if (ts.word >= 0) {
@@ -5971,7 +5971,7 @@ function prune_token(w: Walk, tok: i32, hold: boolean): PrunedFunc {
   for bi in 0..f.blocks.len() {
     let term = pr.terms[bi];
     if (!reach[bi]) {
-      term = ssa.STerm { kind_tag: ssa.TERM_RET, cond: 0, target: 0, t: 0, f: 0, value: -1, targets: [] };
+      term = ssa.STerm { kind_tag: ssa.RetTerm, cond: 0, target: 0, t: 0, f: 0, value: -1, targets: [] };
     }
     let b = ssa.SBlock { ...f.blocks[bi], term: term };
     out = out.append(token_phis(without_dropped_preds(w, b, pr.dropped, reach), rew, box, hold));
@@ -6152,7 +6152,7 @@ function drop_arm(w: Walk, own pr: Pruned, pb: i32, sid: i32, box: i32, zero: bo
       let ob = w.at[w.openers[pb][at]];
       let t = w.f.blocks[ob].term;
       let c = cond_of(w, w.regions, tested(w, t.cond), true);
-      if (t.kind_tag == ssa.TERM_BRIF && c.root == box) {
+      if (t.kind_tag == ssa.BrIfTerm && c.root == box) {
         let arm = t.f;
         if (c.on_true) {
           arm = t.t;
@@ -6169,18 +6169,18 @@ function drop_edge(w: Walk, own pr: Pruned, pb: i32, sid: i32): Pruned {
     return pr;
   }
   let t = pr.terms[pb];
-  if (t.kind_tag == ssa.TERM_BRIF && t.t != t.f && (t.t == sid || t.f == sid)) {
+  if (t.kind_tag == ssa.BrIfTerm && t.t != t.f && (t.t == sid || t.f == sid)) {
     let other = t.f;
     if (t.f == sid) {
       other = t.t;
     }
-    pr = Pruned { ...pr, dropped: pr.dropped.with(pb, sid), terms: pr.terms.with(pb, ssa.STerm { kind_tag: ssa.TERM_BR, cond: 0, target: other, t: 0, f: 0, value: -1, targets: [] }) };
+    pr = Pruned { ...pr, dropped: pr.dropped.with(pb, sid), terms: pr.terms.with(pb, ssa.STerm { kind_tag: ssa.BrTerm, cond: 0, target: other, t: 0, f: 0, value: -1, targets: [] }) };
     return pr;
   }
   if (ssa.successor_id(t, 0) != sid) {
     return pr;
   }
-  let end = ssa.STerm { kind_tag: ssa.TERM_RET, cond: 0, target: 0, t: 0, f: 0, value: -1, targets: [] };
+  let end = ssa.STerm { kind_tag: ssa.RetTerm, cond: 0, target: 0, t: 0, f: 0, value: -1, targets: [] };
   pr = Pruned { ...pr, dropped: pr.dropped.with(pb, sid), terms: pr.terms.with(pb, end) };
   for pid in w.f.blocks[pb].preds {
     let pp = w.at[pid];
@@ -6423,17 +6423,17 @@ function extracted(f: ssa.SFunc, at: i32[], from: i32): ssa.SFunc {
 }
 
 function into_region(t: ssa.STerm, at: i32[], region: boolean[]): ssa.STerm {
-  if (t.kind_tag == ssa.TERM_SWITCH) {
+  if (t.kind_tag == ssa.SwitchTerm) {
     return switch_into_region(t, at, region);
   }
-  if (t.kind_tag != ssa.TERM_BRIF || t.t == t.f) {
+  if (t.kind_tag != ssa.BrIfTerm || t.t == t.f) {
     return t;
   }
   if (!region[at[t.f]]) {
-    return ssa.STerm { kind_tag: ssa.TERM_BR, cond: 0, target: t.t, t: 0, f: 0, value: -1, targets: [] };
+    return ssa.STerm { kind_tag: ssa.BrTerm, cond: 0, target: t.t, t: 0, f: 0, value: -1, targets: [] };
   }
   if (!region[at[t.t]]) {
-    return ssa.STerm { kind_tag: ssa.TERM_BR, cond: 0, target: t.f, t: 0, f: 0, value: -1, targets: [] };
+    return ssa.STerm { kind_tag: ssa.BrTerm, cond: 0, target: t.f, t: 0, f: 0, value: -1, targets: [] };
   }
   return t;
 }

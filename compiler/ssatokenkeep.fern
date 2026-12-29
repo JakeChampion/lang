@@ -120,7 +120,7 @@ function test_block(f: ssa.SFunc, at: i32[], defs: ssa.SInst[], fast: i32, slow:
     return -1;
   }
   let term = f.blocks[p].term;
-  if (term.kind_tag != ssa.TERM_BRIF || term.t != f.blocks[fast].id || term.f != f.blocks[slow].id) {
+  if (term.kind_tag != ssa.BrIfTerm || term.t != f.blocks[fast].id || term.f != f.blocks[slow].id) {
     return -1;
   }
   if (tests_unique(defs[term.cond], box)) {
@@ -138,7 +138,7 @@ function arms(f: ssa.SFunc, fast: i32, slow: i32, meet: i32): boolean {
 }
 
 function arm(b: ssa.SBlock, meet: i32): boolean {
-  return b.preds.len() == 1 && b.term.kind_tag == ssa.TERM_BR && b.term.target == meet;
+  return b.preds.len() == 1 && b.term.kind_tag == ssa.BrTerm && b.term.target == meet;
 }
 
 // The site with the shape that its allocation builds, when the size is a
@@ -257,7 +257,7 @@ function proves_shape(f: ssa.SFunc, at: i32[], defs: ssa.SInst[], p: i32, box: i
       return false;
     }
     let term = f.blocks[up].term;
-    if (term.kind_tag == ssa.TERM_BRIF && term.t != term.f) {
+    if (term.kind_tag == ssa.BrIfTerm && term.t != term.f) {
       let c = defs[term.cond];
       if (term.t == b.id && compared_shape(defs, c, box) != "") {
         return compared_shape(defs, c, box) == shape;
@@ -677,7 +677,7 @@ function shared_arm(f: ssa.SFunc, at: i32[], defs: ssa.SInst[], bi: i32, box: i3
     return false;
   }
   let term = f.blocks[p].term;
-  return term.kind_tag == ssa.TERM_BRIF && term.f == b.id && term.t != b.id && tests_unique(defs[term.cond], box);
+  return term.kind_tag == ssa.BrIfTerm && term.f == b.id && term.t != b.id && tests_unique(defs[term.cond], box);
 }
 
 function with_arm(move: Move, arm: i32, meet: i32, tok: i32): Move {

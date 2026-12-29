@@ -9711,7 +9711,7 @@ function jump_from(own e: Emit, f: ssasem.Func, p: ssaunits.Plan, from: i32, pos
 }
 
 function set_return_words(own e: Emit, b: ssa.SBlock): Emit {
-  if (b.term.kind_tag != ssa.TERM_RET) {
+  if (b.term.kind_tag != ssa.RetTerm) {
     return e;
   }
   e = Emit { ...e, r: return_scalar_words(e.r, b) };
@@ -9767,7 +9767,7 @@ function no_chains(n: i32): Chains {
 struct Test { box: i32, name: string }
 
 function block_test(b: ssa.SBlock): Test {
-  if (b.term.kind_tag != ssa.TERM_BRIF || b.term.t == b.term.f) {
+  if (b.term.kind_tag != ssa.BrIfTerm || b.term.t == b.term.f) {
     return Test { box: -1, name: "" };
   }
   for ins in b.insts {
@@ -9945,14 +9945,14 @@ function terminator(own e: Emit, f: ssasem.Func, p: ssaunits.Plan, order: i32[],
     let c = e.chains.list[ci];
     return chain_table(e, f, p, position, c);
   }
-  if (b.term.kind_tag == ssa.TERM_RET || b.term.kind_tag == ssa.TERM_UNREACHABLE) {
+  if (b.term.kind_tag == ssa.RetTerm || b.term.kind_tag == ssa.UnreachableTerm) {
     let ret = at(p, e.steps, b.id, ssaunits.return_point(), -1);
     e = Emit { ...e, r: supplies(e.r, f, p, ret, false, [], [], token_slot(f)) };
-    if (b.term.kind_tag == ssa.TERM_RET && b.term.value >= 0 && e.links[b.term.value] >= 0) {
+    if (b.term.kind_tag == ssa.RetTerm && b.term.value >= 0 && e.links[b.term.value] >= 0) {
       e = Emit { ...e, r: take_owed(e.r, b.term.value, e.links[b.term.value]) };
     }
     e = Emit { ...e, r: drops(e.r, ret, f, p, e.links, b, -1) };
-    if (b.term.kind_tag == ssa.TERM_UNREACHABLE && !ends_in_exit(f, b)) {
+    if (b.term.kind_tag == ssa.UnreachableTerm && !ends_in_exit(f, b)) {
       e = Emit { ...e, r: emit(e.r, ir.op_const_i32(134)) };
       e = Emit { ...e, r: emit(e.r, ir.op_exit()) };
     }
@@ -9960,7 +9960,7 @@ function terminator(own e: Emit, f: ssasem.Func, p: ssaunits.Plan, order: i32[],
     if (e.why != "") {
       return e;
     }
-    if (b.term.kind_tag == ssa.TERM_RET && b.term.value >= 0) {
+    if (b.term.kind_tag == ssa.RetTerm && b.term.value >= 0) {
       e = Emit { ...e, r: emit(e.r, ir.op_load_local(b.term.value)) };
     } else {
       e = Emit { ...e, r: zero(e.r, f.result) };
@@ -9968,7 +9968,7 @@ function terminator(own e: Emit, f: ssasem.Func, p: ssaunits.Plan, order: i32[],
     let return_op = located_return(e.r, b.id);
     return Emit { ...e, r: emit(e.r, return_op) };
   }
-  if (b.term.kind_tag == ssa.TERM_BR) {
+  if (b.term.kind_tag == ssa.BrTerm) {
     return jump(e, f, p, order, position, b.term.target);
   }
   if (b.term.t == b.term.f) {

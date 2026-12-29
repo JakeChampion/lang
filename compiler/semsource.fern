@@ -178,7 +178,7 @@ function inst(kind: i32, result: i32, args: i32[], imm: i32, str: string): ssa.S
 }
 
 function t_none(): ssa.STerm {
-  return ssa.STerm { kind_tag: ssa.TERM_NONE, cond: 0, target: 0, t: 0, f: 0, value: 0, targets: [] };
+  return ssa.STerm { kind_tag: ssa.NoTerm, cond: 0, target: 0, t: 0, f: 0, value: 0, targets: [] };
 }
 
 function emit(s: State, ins: ssa.SInst): State {
@@ -6153,10 +6153,10 @@ function mapped_args(args: i32[], map: i32[]): i32[] {
 }
 
 function mapped_term(t: ssa.STerm, map: i32[]): ssa.STerm {
-  if (t.kind_tag == ssa.TERM_RET && t.value >= 0) {
+  if (t.kind_tag == ssa.RetTerm && t.value >= 0) {
     return ssa.STerm { ...t, value: resolve(map, t.value) };
   }
-  if (t.kind_tag == ssa.TERM_BRIF) {
+  if (t.kind_tag == ssa.BrIfTerm) {
     return ssa.STerm { ...t, cond: resolve(map, t.cond) };
   }
   return t;
@@ -10050,7 +10050,7 @@ function copy_returned_views(f: ssasem.Func): ssasem.Func {
   let blocks: ssa.SBlock[] = [];
   for b in f.graph.blocks {
     let v = b.term.value;
-    if (b.term.kind_tag == ssa.TERM_RET && v >= 0 && ssasem.is_view(values[v])) {
+    if (b.term.kind_tag == ssa.RetTerm && v >= 0 && ssasem.is_view(values[v])) {
       let first = values.len();
       for t in ssasem.view_copy_types() {
         values = values.append(t);
@@ -11963,7 +11963,7 @@ function renumber_source_block(own out: sourcepos.SourceInfo, b: ssa.SBlock, pos
       }
     }
   }
-  if (b.term.kind_tag == ssa.TERM_RET) {
+  if (b.term.kind_tag == ssa.RetTerm) {
     out = sourcepos.SourceInfo { ...out, terms: out.terms.with(b.id, pos) };
   }
   return (out, pos);
@@ -11995,10 +11995,10 @@ function renumber_block(b: ssa.SBlock, map: i32[], ids: i32[]): ssa.SBlock {
 
 function renumber_term(input: ssa.STerm, map: i32[], ids: i32[]): ssa.STerm {
   let term = mapped_term(input, map);
-  if (term.kind_tag == ssa.TERM_RET && term.value >= 0) {
+  if (term.kind_tag == ssa.RetTerm && term.value >= 0) {
     term = ssa.STerm { ...term, value: ids[term.value] };
   }
-  if (term.kind_tag == ssa.TERM_BRIF) {
+  if (term.kind_tag == ssa.BrIfTerm) {
     term = ssa.STerm { ...term, cond: ids[term.cond] };
   }
   return term;

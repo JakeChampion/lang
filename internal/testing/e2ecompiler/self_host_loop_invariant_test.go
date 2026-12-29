@@ -164,7 +164,7 @@ function main(): i32 {
   if (!same(results(f.blocks[2].insts), [3, 5, 6, 8, 9, 10, 13, 7])) {
     return 2;
   }
-  if (f.nvals != 15 || f.blocks[0].term.kind_tag != ssa.TERM_BR) {
+  if (f.nvals != 15 || f.blocks[0].term.kind_tag != ssa.BrTerm) {
     return 3;
   }
   let copy = f.blocks[0].insts[2];

@@ -33,7 +33,7 @@ function outcome_controls(f: ssa.SFunc): void {
   let reverse: ssa.SBlock[] = [];
   for b in f.blocks {
     let term = b.term;
-    if (term.kind_tag == ssa.TERM_BRIF) {
+    if (term.kind_tag == ssa.BrIfTerm) {
       term = ssa.STerm { ...term, t: term.f, f: term.t };
     }
     reverse = reverse.append(ssa.SBlock { ...b, term: term });
@@ -42,7 +42,7 @@ function outcome_controls(f: ssa.SFunc): void {
   let unknown: ssa.SBlock[] = [];
   for b in f.blocks {
     let term = b.term;
-    if (term.kind_tag == ssa.TERM_BRIF) {
+    if (term.kind_tag == ssa.BrIfTerm) {
       term = ssa.STerm { ...term, cond: 1 };
     }
     unknown = unknown.append(ssa.SBlock { ...b, term: term });
@@ -63,9 +63,9 @@ function outcome_controls(f: ssa.SFunc): void {
   require(!dead_effect.proof.ok && dead_effect.proof.message == "scalar helper return not proven zero", 49);
 
   let params = [ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.PARAM, result: 0, args: [], imm: 0, str: "", counted: false }, ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.PARAM, result: 1, args: [], imm: 1, str: "", counted: false }, ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CONST_INT, result: 2, args: [], imm: 0, str: "", counted: false }, ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CONST_INT, result: 3, args: [], imm: -2147483648, str: "", counted: false }];
-  let branch = ssa.STerm { kind_tag: ssa.TERM_BRIF, cond: 0, target: 0, t: 1, f: 2, value: 0, targets: [] };
-  let jump = ssa.STerm { ...branch, kind_tag: ssa.TERM_BR, target: 3 };
-  let ret = ssa.STerm { ...branch, kind_tag: ssa.TERM_RET, value: 2 };
+  let branch = ssa.STerm { kind_tag: ssa.BrIfTerm, cond: 0, target: 0, t: 1, f: 2, value: 0, targets: [] };
+  let jump = ssa.STerm { ...branch, kind_tag: ssa.BrTerm, target: 3 };
+  let ret = ssa.STerm { ...branch, kind_tag: ssa.RetTerm, value: 2 };
   let selected = ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.PHI, result: 4, args: [3, 2], imm: 0, str: "", counted: false };
   let leave = ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.RT_CALL, result: 5, args: [1], imm: 0, str: "exit", counted: false };
   let blocks = [ssa.SBlock { id: 0, insts: params, preds: [], term: branch }, ssa.SBlock { id: 1, insts: [], preds: [0], term: jump }, ssa.SBlock { id: 2, insts: [], preds: [0], term: jump }, ssa.SBlock { id: 3, insts: [selected], preds: [1, 2], term: ssa.STerm { ...branch, cond: 4, t: 4, f: 5 } }, ssa.SBlock { id: 4, insts: [], preds: [3], term: ret }, ssa.SBlock { id: 5, insts: [leave], preds: [3], term: ret }];
@@ -81,8 +81,8 @@ function outcome_controls(f: ssa.SFunc): void {
 function select_controls(f: ssa.SFunc): void {
   let params = [ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.PARAM, result: 0, args: [], imm: 0, str: "", counted: false }, ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.PARAM, result: 1, args: [], imm: 1, str: "", counted: false }, ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CONST_INT, result: 2, args: [], imm: 0, str: "", counted: false }, ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CONST_INT, result: 3, args: [], imm: -2147483648, str: "", counted: false }];
   let pick = ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.SELECT, result: 4, args: [0, 3, 2], imm: 0, str: "", counted: false };
-  let branch = ssa.STerm { kind_tag: ssa.TERM_BRIF, cond: 4, target: 0, t: 1, f: 2, value: 0, targets: [] };
-  let ret = ssa.STerm { ...branch, kind_tag: ssa.TERM_RET, value: 2 };
+  let branch = ssa.STerm { kind_tag: ssa.BrIfTerm, cond: 4, target: 0, t: 1, f: 2, value: 0, targets: [] };
+  let ret = ssa.STerm { ...branch, kind_tag: ssa.RetTerm, value: 2 };
   let leave = ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.RT_CALL, result: 5, args: [1], imm: 0, str: "exit", counted: false };
   let blocks = [ssa.SBlock { id: 0, insts: params.append(pick), preds: [], term: branch }, ssa.SBlock { id: 1, insts: [], preds: [0], term: ret }, ssa.SBlock { id: 2, insts: [leave], preds: [0], term: ret }];
   let picked = ssa.SFunc { ...f, blocks: blocks, entry: 0, nvals: 6 };
@@ -122,7 +122,7 @@ function changed(f: ssa.SFunc, mode: i32): ssa.SFunc {
           hits += 1;
         }
       }
-      if (mode == 6 && b.term.kind_tag == ssa.TERM_RET && !exiting && op.result == b.term.value) {
+      if (mode == 6 && b.term.kind_tag == ssa.RetTerm && !exiting && op.result == b.term.value) {
         next = ssa.SInst { ...op, imm: 7 };
         hits += 1;
       } else if (mode == 7 && op.kind_tag == ssa.PHI) {
@@ -141,13 +141,13 @@ function changed(f: ssa.SFunc, mode: i32): ssa.SFunc {
       } else if (mode == 11 && op.kind_tag == ssa.PARAM && op.imm == 1) {
         next = ssa.SInst { ...op, result: 0 };
         hits += 1;
-      } else if (mode == 12 && b.term.kind_tag == ssa.TERM_RET && !exiting && op.result == b.term.value) {
+      } else if (mode == 12 && b.term.kind_tag == ssa.RetTerm && !exiting && op.result == b.term.value) {
         next = ssa.SInst { ...op, kind_tag: ssa.COPY, args: [1] };
         hits += 1;
       } else if (mode == 13 && op.kind_tag == ssa.RT_CALL) {
         next = ssa.SInst { ...op, args: [f.nvals - 1] };
         hits += 1;
-      } else if (mode == 14 && b.term.kind_tag == ssa.TERM_RET && exiting && op.result == b.term.value) {
+      } else if (mode == 14 && b.term.kind_tag == ssa.RetTerm && exiting && op.result == b.term.value) {
         next = ssa.SInst { ...op, imm: 7 };
         hits += 1;
       }
@@ -192,9 +192,9 @@ function joined_form(f: ssa.SFunc): ssa.SFunc {
   let normal: i32 = -1;
   let exiting: i32 = -1;
   for b in f.blocks {
-    if (b.term.kind_tag == ssa.TERM_RET && exits_in(b)) {
+    if (b.term.kind_tag == ssa.RetTerm && exits_in(b)) {
       exiting = b.id;
-    } else if (b.term.kind_tag == ssa.TERM_RET) {
+    } else if (b.term.kind_tag == ssa.RetTerm) {
       normal = b.id;
     }
   }
@@ -202,7 +202,7 @@ function joined_form(f: ssa.SFunc): ssa.SFunc {
   let blocks: ssa.SBlock[] = [];
   for b in f.blocks {
     if (b.id == exiting) {
-      blocks = blocks.append(ssa.SBlock { ...b, term: ssa.STerm { ...b.term, kind_tag: ssa.TERM_BR, target: normal } });
+      blocks = blocks.append(ssa.SBlock { ...b, term: ssa.STerm { ...b.term, kind_tag: ssa.BrTerm, target: normal } });
     } else if (b.id == normal) {
       blocks = blocks.append(ssa.SBlock { ...b, preds: b.preds.append(exiting) });
     } else {
@@ -308,9 +308,9 @@ function target_checks(target: string): void {
       preds = preds.append(2147483647 - p);
     }
     let term = b.term;
-    if (term.kind_tag == ssa.TERM_BR) {
+    if (term.kind_tag == ssa.BrTerm) {
       term = ssa.STerm { ...term, target: 2147483647 - term.target };
-    } else if (term.kind_tag == ssa.TERM_BRIF) {
+    } else if (term.kind_tag == ssa.BrIfTerm) {
       term = ssa.STerm { ...term, t: 2147483647 - term.t, f: 2147483647 - term.f };
     }
     sparse = sparse.append(ssa.SBlock { ...b, id: 2147483647 - b.id, preds: preds, term: term });
@@ -320,14 +320,14 @@ function target_checks(target: string): void {
   let broken: ssa.SBlock[] = [];
   for b in f.blocks {
     let term = b.term;
-    if (term.kind_tag == ssa.TERM_BRIF) {
+    if (term.kind_tag == ssa.BrIfTerm) {
       term = ssa.STerm { ...term, cond: f.nvals - 1 };
     }
     broken = broken.append(ssa.SBlock { ...b, term: term });
   }
   expect(ssa.SFunc { ...f, blocks: broken }, false, "unavailable scalar helper condition", 37);
   let params = [ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.PARAM, result: 0, args: [], imm: 0, str: "", counted: false }, ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.PARAM, result: 1, args: [], imm: 1, str: "", counted: false }];
-  let jump = ssa.STerm { kind_tag: ssa.TERM_BR, cond: 0, target: 1, t: 0, f: 0, value: 0, targets: [] };
+  let jump = ssa.STerm { kind_tag: ssa.BrTerm, cond: 0, target: 1, t: 0, f: 0, value: 0, targets: [] };
   let cycle = [ssa.SBlock { id: 0, insts: params, preds: [], term: jump }, ssa.SBlock { id: 1, insts: [], preds: [0, 1], term: jump }];
   expect(ssa.SFunc { ...f, blocks: cycle, entry: 0, nvals: 2 }, false, "unsupported scalar helper cycle", 38);
   expect(f, true, "proved scalar zero-or-exit effects", 35);

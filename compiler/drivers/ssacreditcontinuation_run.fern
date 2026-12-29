@@ -99,7 +99,7 @@ function straight(f: ssa.SFunc, mode: i32): ssa.SFunc {
   for b in f.blocks {
     let insts = b.insts;
     let term = b.term;
-    if (term.kind_tag == ssa.TERM_RET) {
+    if (term.kind_tag == ssa.RetTerm) {
       changed += 1;
       if (mode < 2) {
         term = ssa.STerm { ...term, value: call.args[mode] };
@@ -134,13 +134,13 @@ function branched(f: ssa.SFunc, mode: i32): ssa.SFunc {
   let blocks: ssa.SBlock[] = [];
   let changed = 0;
   for b in f.blocks {
-    if (b.term.kind_tag != ssa.TERM_RET) {
+    if (b.term.kind_tag != ssa.RetTerm) {
       blocks = blocks.append(b);
     } else {
       changed += 1;
       let condition = if (mode == 4) { call.result } else { parameter(f, 0) };
-      blocks = blocks.append(ssa.SBlock { ...b, term: ssa.STerm { ...b.term, kind_tag: ssa.TERM_BRIF, cond: condition, t: next, f: next + 1 } });
-      let jump = ssa.STerm { kind_tag: ssa.TERM_BR, value: 0, target: next + 2, cond: 0, t: 0, f: 0, targets: [] };
+      blocks = blocks.append(ssa.SBlock { ...b, term: ssa.STerm { ...b.term, kind_tag: ssa.BrIfTerm, cond: condition, t: next, f: next + 1 } });
+      let jump = ssa.STerm { kind_tag: ssa.BrTerm, value: 0, target: next + 2, cond: 0, t: 0, f: 0, targets: [] };
       let left = ssa.SBlock { id: next, insts: [copy(f.nvals, call.result)], term: jump, preds: [b.id] };
       let right_arg = if (mode == 1) { call.args[0] } else { call.result };
       let right = ssa.SBlock { id: next + 1, insts: [copy(f.nvals + 1, right_arg)], term: jump, preds: [b.id] };
@@ -190,8 +190,8 @@ function cycling(f: ssa.SFunc): ssa.SFunc {
   }
   let blocks: ssa.SBlock[] = [];
   for b in f.blocks {
-    if (b.term.kind_tag == ssa.TERM_RET) {
-      let jump = ssa.STerm { ...b.term, kind_tag: ssa.TERM_BR, target: next };
+    if (b.term.kind_tag == ssa.RetTerm) {
+      let jump = ssa.STerm { ...b.term, kind_tag: ssa.BrTerm, target: next };
       blocks = blocks.append(ssa.SBlock { ...b, term: jump });
       blocks = blocks.append(ssa.SBlock { id: next, insts: [], term: jump, preds: [b.id, next] });
     } else {

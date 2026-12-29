@@ -229,7 +229,7 @@ function scan_body(own s: Scan, f: ssasem.Func, calls: util.NameIndex): Scan {
         }
       }
     }
-    if (b.term.kind_tag == ssa.TERM_BRIF) {
+    if (b.term.kind_tag == ssa.BrIfTerm) {
       if let Some(at) = direct(s, f.values[b.term.cond]) {
         s = mark(s, at, "a branch condition");
       }
@@ -499,10 +499,10 @@ function parts_of(p: Plan, f: ssasem.Func, own b: Body): Split {
         }
       }
     }
-    if (blk.term.kind_tag == ssa.TERM_RET) {
+    if (blk.term.kind_tag == ssa.RetTerm) {
       whole = whole_use(whole, blk.term.value);
     }
-    if (blk.term.kind_tag == ssa.TERM_BRIF) {
+    if (blk.term.kind_tag == ssa.BrIfTerm) {
       whole = whole_use(whole, blk.term.cond);
     }
   }

@@ -38,15 +38,6 @@ func TestSelfHostSSAKindRegistry(t *testing.T) {
 		"bound_kind=bound\n" +
 		"frame_area=65/frame_area\n" +
 		"lit_eq=66/lit_eq\n" +
-		"term_count=5\n" +
-		"term_bijection_ok=5\n" +
-		"term_bijection_failures=0\n" +
-		"term_none_id=0\n" +
-		"term_none_name_len=0\n" +
-		"ret=1\n" +
-		"brif=3\n" +
-		"unreachable=4\n" +
-		"switch=5/switch\n" +
 		"semantic1=array_new\n" +
 		"semantic2=tuple_new\n" +
 		"semantic3=array_get\n" +

@@ -49,7 +49,7 @@ function block(f: ssa.SFunc, id: i32): ssa.SBlock {
 // The first branch whose true successor is entered only from it and defines a value.
 function conditional(f: ssa.SFunc): ssa.SBlock {
   for b in f.blocks {
-    if (b.term.kind_tag == ssa.TERM_BRIF && b.term.t != b.term.f) {
+    if (b.term.kind_tag == ssa.BrIfTerm && b.term.t != b.term.f) {
       let target = block(f, b.term.t);
       if (target.preds.len() == 1 && target.insts.len() > 0) {
         return b;

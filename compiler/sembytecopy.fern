@@ -138,7 +138,7 @@ function addition(ins: ssa.SInst): boolean {
 }
 
 function loop_edges(h: ssa.SBlock, body: ssa.SBlock, exit: ssa.SBlock): boolean {
-  return body.term.kind_tag == ssa.TERM_BR && body.preds.len() == 1 && body.preds[0] == h.id
+  return body.term.kind_tag == ssa.BrTerm && body.preds.len() == 1 && body.preds[0] == h.id
     && exit.preds.len() == 1 && exit.preds[0] == h.id;
 }
 
@@ -149,7 +149,7 @@ function latch(f: ssasem.Func, ix: Index, h: ssa.SBlock, body: ssa.SBlock): i32 
     return body.id;
   }
   let step = f.graph.blocks[ix.blocks[body.term.target]];
-  if (step.term.kind_tag == ssa.TERM_BR && step.term.target == h.id && step.preds.len() == 1 && step.preds[0] == body.id) {
+  if (step.term.kind_tag == ssa.BrTerm && step.term.target == h.id && step.preds.len() == 1 && step.preds[0] == body.id) {
     return step.id;
   }
   return -1;
@@ -216,7 +216,7 @@ function chain_binary(op: ast.Operator): boolean {
 
 function header(f: ssasem.Func, ix: Index, h: ssa.SBlock): Loop {
   let no = no_loop();
-  if (h.term.kind_tag != ssa.TERM_BRIF || h.preds.len() != 2) {
+  if (h.term.kind_tag != ssa.BrIfTerm || h.preds.len() != 2) {
     return no;
   }
   let body = f.graph.blocks[ix.blocks[h.term.t]];
@@ -555,22 +555,22 @@ function only_pred(b: ssa.SBlock, id: i32): boolean {
 // the arms and writes the element.
 function slide_header(f: ssasem.Func, ix: Index, h: ssa.SBlock): Loop {
   let no = no_loop();
-  if (h.term.kind_tag != ssa.TERM_BRIF || h.preds.len() != 2) {
+  if (h.term.kind_tag != ssa.BrIfTerm || h.preds.len() != 2) {
     return no;
   }
   let body = block_of(f, ix, h.term.t);
   let exit = block_of(f, ix, h.term.f);
-  if (body.term.kind_tag != ssa.TERM_BRIF || !only_pred(body, h.id) || !only_pred(exit, h.id)) {
+  if (body.term.kind_tag != ssa.BrIfTerm || !only_pred(body, h.id) || !only_pred(exit, h.id)) {
     return no;
   }
   let yes = block_of(f, ix, body.term.t);
   let zero = block_of(f, ix, body.term.f);
-  if (yes.term.kind_tag != ssa.TERM_BR || zero.term.kind_tag != ssa.TERM_BR || yes.term.target != zero.term.target || !only_pred(yes, body.id) || !only_pred(zero, body.id)) {
+  if (yes.term.kind_tag != ssa.BrTerm || zero.term.kind_tag != ssa.BrTerm || yes.term.target != zero.term.target || !only_pred(yes, body.id) || !only_pred(zero, body.id)) {
     return no;
   }
   let join = block_of(f, ix, yes.term.target);
   let back = util.index_of_i32(h.preds, join.id);
-  if (join.term.kind_tag != ssa.TERM_BR || join.term.target != h.id || join.preds.len() != 2 || back < 0) {
+  if (join.term.kind_tag != ssa.BrTerm || join.term.target != h.id || join.preds.len() != 2 || back < 0) {
     return no;
   }
   let cmp = ix.defs[h.term.cond];
@@ -692,10 +692,10 @@ function body_escapes(b: ssa.SBlock, ix: Index, l: Loop): boolean {
     }
   }
   let v = b.term.value;
-  if (b.term.kind_tag == ssa.TERM_BRIF) {
+  if (b.term.kind_tag == ssa.BrIfTerm) {
     v = b.term.cond;
   }
-  return (b.term.kind_tag == ssa.TERM_RET || b.term.kind_tag == ssa.TERM_BRIF) && in_loop_body(ix, v, l);
+  return (b.term.kind_tag == ssa.RetTerm || b.term.kind_tag == ssa.BrIfTerm) && in_loop_body(ix, v, l);
 }
 
 function in_loop_body(ix: Index, v: i32, l: Loop): boolean {
@@ -749,7 +749,7 @@ function may_have_copy_loop(g: ssa.SFunc): boolean {
     return false;
   }
   for b in g.blocks {
-    if (b.term.kind_tag == ssa.TERM_BRIF && b.preds.len() == 2) {
+    if (b.term.kind_tag == ssa.BrIfTerm && b.preds.len() == 2) {
       return true;
     }
   }
@@ -907,7 +907,7 @@ function replace(f: ssasem.Func, ix: Index, l: Loop, contracts: ssasem.Contract[
     if (b.id == l.head) {
       b = replaced_header(b, l, zero);
     } else if (b.id == l.body) {
-      b = ssa.SBlock { ...b, insts: util.append_all(util.append_all(lifted_defs(ix, l), distance), written), term: ssa.STerm { ...b.term, kind_tag: ssa.TERM_BR, target: l.exit } };
+      b = ssa.SBlock { ...b, insts: util.append_all(util.append_all(lifted_defs(ix, l), distance), written), term: ssa.STerm { ...b.term, kind_tag: ssa.BrTerm, target: l.exit } };
     } else {
       b = outside(b, l, fresh);
       if (b.id == l.exit) {

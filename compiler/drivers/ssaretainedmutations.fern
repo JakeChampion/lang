@@ -17,7 +17,7 @@ function effect(name: string, op: ssa.SInst): boolean {
 }
 
 function wrapper_return(name: string, term: ssa.STerm): boolean {
-  return name == "handoff" && term.kind_tag == ssa.TERM_RET;
+  return name == "handoff" && term.kind_tag == ssa.RetTerm;
 }
 
 pub function damaged(row: ssaprepare.Emitted): ssaprepare.Emitted {

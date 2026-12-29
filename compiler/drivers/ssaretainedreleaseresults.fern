@@ -29,7 +29,7 @@ function results(pair: ssaprepare.Emitted[], row_index: i32, arch: string): void
     let oi = 0;
     for op in b.insts {
       if (op.kind_tag == ssa.CALL && op.str == "__fern_rc_dec") {
-        require(b.term.kind_tag == ssa.TERM_RET, 228);
+        require(b.term.kind_tag == ssa.RetTerm, 228);
         let fresh = ssa.SInst { ...op, result: f.nvals };
         let block = ssa.SBlock { ...b, insts: b.insts.with(oi, fresh) };
         let renamed = ssa.SFunc { ...f, nvals: f.nvals + 1, blocks: f.blocks.with(bi, block) };
