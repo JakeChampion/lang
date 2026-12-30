@@ -1560,6 +1560,32 @@ function one_note(keys: string): string {
   return note_pixel(RED_PAGE, ["<< /Subtype /Square /Rect [8 8 16 16] " + keys + " >>"], forms, 12, 4);
 }
 
+const PAPER: string = "255 204 153";
+
+// The stroke of an operator that also fills replaces the fill. The path
+// starts 4 units from the sides of the page, and the stroke is 8 units
+// wide. The points are on the two sides of the path, and in the middle.
+function test_fill_and_stroke(): test.TestOutcome {
+  let states = "/ExtGState << /Same << /ca 0.5 /CA 0.5 >> /Line << /CA 0.5 >> /Mixed << /ca 0.5 /CA 0.25 /BM /Multiply >> /Soft << /SMask << /S /Luminosity /G 5 0 R >> >> >>";
+  let mask = form("/BBox [0 0 24 24] /Group << /S /Transparency /CS /DeviceGray >>", "0.5 g 0 0 24 24 re f");
+  let at = (state: string, paint: string) => {
+    let content = "1 0.8 0.6 rg 0 0 24 24 re f /" + state + " gs 0 0 1 rg 1 0 0 RG 8 w 4 4 16 16 re " + paint;
+    let Some(p) = drawn(file_of("/MediaBox [0 0 24 24]", states, content, [mask]), 1.0, read.LIMIT) else {
+      return "no picture";
+    };
+    let one = (x: i32) => p.rgba[4 * (12 * 24 + x)].to_string() + " " + p.rgba[4 * (12 * 24 + x) + 1].to_string() + " " + p.rgba[4 * (12 * 24 + x) + 2].to_string();
+    return one(2) + "|" + one(6) + "|" + one(12);
+  };
+  return all_of([
+    test.assert_eq(at("Same", "B"), "255 102 76|255 102 76|127 102 204"),
+    test.assert_eq(at("Line", "b"), "255 102 76|255 102 76|0 0 255"),
+    test.assert_eq(at("Mixed", "B*"), "255 153 115|255 153 115|127 102 153"),
+    test.assert_eq(at("Soft", "B"), "255 102 76|255 102 76|127 102 204"),
+    test.assert_eq(at("Same", "S"), "255 102 76|255 102 76|" + PAPER),
+    test.assert_eq(at("Same", "f"), PAPER + "|127 102 204|127 102 204"),
+  ]);
+}
+
 function test_annotations(): test.TestOutcome {
   let green = form("/BBox [0 0 4 4]", "0 1 0 rg 0 0 4 4 re f");
   let square = ["<< /Subtype /Square /Rect [8 8 16 16] /AP << /N 6 0 R >> >>"];
@@ -2242,6 +2268,7 @@ function main(): i32 {
   r = r.it("the steps of a paint", test_paint_steps);
   r = r.it("forms", test_forms);
   r = r.it("the appearances of annotations", test_annotations);
+  r = r.it("a stroke that replaces the fill", test_fill_and_stroke);
   r = r.it("the budget of the annotations", test_annotation_budget);
   r = r.it("the budget of a stroke", test_stroke_budget);
   r = r.it("optional content", test_layers);

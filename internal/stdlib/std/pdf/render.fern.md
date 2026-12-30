@@ -70,6 +70,7 @@ This module paints paths, text, images, shadings and patterns. It paints the tex
 - The alpha of a fill is the `ca` of the graphics state, and the alpha of a stroke is its `CA`. A paint goes over the pixels below it with that alpha.
 - The blend mode is the `BM` of the graphics state. The module reads the 16 modes of the PDF specification, and `Compatible` is `Normal`. An array gives its first name that the module reads. A value with no such name gives `Normal`.
 - A paint with a blend mode uses the colour of the pixels below it only where they have paint. Where the page has no paint, the colour of the paint goes on the page as it is. A fill and a stroke of one operator are one paint.
+- The stroke of an operator that also fills replaces the fill, also when the stroke is not opaque. A stroke with a pattern goes over the fill.
 - A form with a `Group` whose `S` is `Transparency` is a transparency group. Its content starts with the alpha 1 and the blend mode `Normal`. The `ca` and the blend mode of the graphics state apply to the group one time, when it goes over the page.
 - A group whose `I` is true is *isolated*. A blend mode in an isolated group uses only the paint of that group.
 - An isolated group paints in a layer when the graphics state has an alpha, a blend mode or a soft mask. It also paints in a layer when a paint of its content can have a blend mode. Such content has `gs` and a graphics state with a blend mode, `Do` and a form, or `Tf` and a Type 3 font. The module reads 32 entries at most of each such dictionary of the resources, and more entries have the same result as a blend mode. The check uses the cost of the bytes of the content, and the cost of each read.
@@ -971,8 +972,6 @@ struct Graphics {
   // True in the content of a cell of a pattern that has no colours of its
   // own. That content cannot change a colour.
   fixed: bool,
-  // What an operator paints: `FILL`, `STROKE`, or 0 for the two.
-  part: i32,
   // True when a paint gives the shape of an object: each alpha is then 1,
   // and the paint uses no blend mode and no soft mask.
   solid: bool,
@@ -2046,45 +2045,113 @@ function (own r: Run) paint(m: vector.Mask, c: Color, alpha: i32): Run {
   return Run { out: next, w: w, h: h, g: g, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget - cost, text: text, line: line, letters: letters, known: known, layers: layers, layer: layer.with_mask(m) };
 }
 
-const FILL: i32 = 1;
+// Whether a fill with the graphics state of `r` has a paint.
+function (r: Run) fills(): bool {
+  return r.g.fill_alpha != 0 && (!r.g.fill.none || r.g.fill_pattern.len() > 0);
+}
 
-const STROKE: i32 = 2;
+// Whether a stroke with the graphics state of `r` has a paint.
+function (r: Run) draws(): bool {
+  return r.g.stroke_alpha != 0 && (!r.g.stroke.none || r.g.stroke_pattern.len() > 0);
+}
+
+// The pixels of a fill of `path` with the rule `rule`, and `r` after the
+// cost of them.
+function (own r: Run) fill_mask(path: vector.Path, rule: vector.Rule): (Run, vector.Mask) {
+  let (m, work) = vector.fill_with(path.transformed(r.g.matrix), rule, region_of(r.g.clip, r.w, r.h), r.budget);
+  return (Run { ...r, budget: r.budget - work }, m);
+}
+
+// The pixels of a stroke of `path`, and `r` after the cost of them.
+function (own r: Run) stroke_mask(path: vector.Path): (Run, vector.Mask) {
+  let most = if r.budget / EDGE < vector.MAX_EDGES as i64 { (r.budget / EDGE) as i32 } else { vector.MAX_EDGES };
+  let (m, made, work) = vector.stroke_with(path, r.g.nib(), r.g.matrix, region_of(r.g.clip, r.w, r.h), most, r.budget);
+  return (Run { ...r, budget: r.budget - made as i64 * EDGE - r.g.pen.dashes.len() as i64 - work }, m);
+}
+
+// `r` after a paint of the pixels `m` with the colour or the pattern of a
+// fill.
+function (own r: Run) fill_in(m: vector.Mask): Run {
+  if r.budget < 0i64 {
+    return r;
+  }
+  let (c, alpha) = (r.g.fill, r.g.fill_alpha);
+  if r.g.fill_pattern.len() > 0 {
+    let p = r.g.fill_pattern[0];
+    return r.with_pattern(m, p, alpha);
+  }
+  return r.paint(m, c, alpha);
+}
+
+// `r` after a paint of the pixels `m` with the colour or the pattern of a
+// stroke.
+function (own r: Run) stroke_in(m: vector.Mask): Run {
+  if r.budget < 0i64 {
+    return r;
+  }
+  let (c, alpha) = (r.g.stroke, r.g.stroke_alpha);
+  if r.g.stroke_pattern.len() > 0 {
+    let p = r.g.stroke_pattern[0];
+    return r.with_pattern(m, p, alpha);
+  }
+  return r.paint(m, c, alpha);
+}
 
 // `r` after a fill of `path` with the rule `rule`.
 function (own r: Run) filled(path: vector.Path, rule: vector.Rule): Run {
-  if r.g.part == STROKE || r.g.fill_alpha == 0 || r.g.fill.none && r.g.fill_pattern.len() == 0 {
+  if !r.fills() {
     return r;
   }
-  let (m, work) = vector.fill_with(path.transformed(r.g.matrix), rule, region_of(r.g.clip, r.w, r.h), r.budget);
-  let spent = Run { ...r, budget: r.budget - work };
-  if spent.budget < 0i64 {
-    return spent;
-  }
-  let (c, alpha) = (spent.g.fill, spent.g.fill_alpha);
-  if spent.g.fill_pattern.len() > 0 {
-    let p = spent.g.fill_pattern[0];
-    return spent.with_pattern(m, p, alpha);
-  }
-  return spent.paint(m, c, alpha);
+  let (spent, m) = r.fill_mask(path, rule);
+  return spent.fill_in(m);
 }
 
 // `r` after a stroke of `path`.
 function (own r: Run) stroked(path: vector.Path): Run {
-  if r.g.part == FILL || r.g.stroke_alpha == 0 || r.g.stroke.none && r.g.stroke_pattern.len() == 0 {
+  if !r.draws() {
     return r;
   }
-  let most = if r.budget / EDGE < vector.MAX_EDGES as i64 { (r.budget / EDGE) as i32 } else { vector.MAX_EDGES };
-  let (m, made, work) = vector.stroke_with(path, r.g.nib(), r.g.matrix, region_of(r.g.clip, r.w, r.h), most, r.budget);
-  let (c, alpha) = (r.g.stroke, r.g.stroke_alpha);
-  let spent = Run { ...r, budget: r.budget - made as i64 * EDGE - r.g.pen.dashes.len() as i64 - work };
-  if spent.budget < 0i64 {
-    return spent;
+  let (spent, m) = r.stroke_mask(path);
+  return spent.stroke_in(m);
+}
+
+// The mask `m` of a paint below a paint with the mask `top` and the alpha
+// `alpha`. The result has no part of the pixels of `top`. A pixel that
+// `top` covers in part gets more, because the paint of `top` then takes a
+// part of it.
+function below(own m: vector.Mask, top: vector.Mask, alpha: i32): vector.Mask {
+  let vector.Mask { left, top: first, width, height, coverage: out } = m;
+  let from = left.max(top.left);
+  let to = (left + width).min(top.left + top.width);
+  for y in first.max(top.top)..(first + height).min(top.top + top.height) {
+    let (row, over) = ((y - first) * width - left, (y - top.top) * top.width - top.left);
+    for x in from..to {
+      let n = top.coverage[over + x] as i32;
+      if n != 0 {
+        let left_over = 65025 - n * alpha;
+        let share = if left_over == 0 { 0 } else { (out[row + x] as i32 * (255 - n) * 255 + left_over / 2) / left_over };
+        out = out.with(row + x, share as u8);
+      }
+    }
   }
-  if spent.g.stroke_pattern.len() > 0 {
-    let p = spent.g.stroke_pattern[0];
-    return spent.with_pattern(m, p, alpha);
+  return vector.Mask { left: left, top: first, width: width, height: height, coverage: out };
+}
+
+// `r` after a fill and a stroke of `path` by one operator. The stroke
+// replaces the fill, also when it is not opaque.
+function (own r: Run) filled_and_stroked(path: vector.Path, rule: vector.Rule): Run {
+  let alpha = r.g.stroke_alpha;
+  let hides = alpha == 255 && r.g.veil.len() == 0;
+  if hides || !r.fills() || !r.draws() || r.g.stroke_pattern.len() > 0 {
+    return r.filled(path, rule).stroked(path);
   }
-  return spent.paint(m, c, alpha);
+  let (one, inside) = r.fill_mask(path, rule);
+  let (two, line) = one.stroke_mask(path);
+  if two.budget < 0i64 {
+    return two;
+  }
+  let spent = Run { ...two, budget: two.budget - cost_of(line) };
+  return spent.fill_in(below(inside, line, alpha)).stroke_in(line);
 }
 
 // `r` with a clip that has only the pixels in `path`, whose points are
@@ -2126,10 +2193,11 @@ function (own r: Run) shown(name: string): Run {
   let path = if closes(name) { open.close() } else { open };
   let rule = fill_of(name);
   r = rest;
-  if rule != 0 {
+  if rule != 0 && strokes(name) {
+    r = r.filled_and_stroked(path, rule_of(rule));
+  } else if rule != 0 {
     r = r.filled(path, rule_of(rule));
-  }
-  if strokes(name) {
+  } else if strokes(name) {
     r = r.stroked(path);
   }
   if clip != 0 {
@@ -2823,10 +2891,11 @@ function (own r: Run) inked(path: vector.Path, mode: i32): Run {
   if path.verbs.len() == 0 {
     return r;
   }
-  if mode % 2 == 0 {
+  if mode % 4 == 2 {
+    r = r.filled_and_stroked(path, vector.NonZero);
+  } else if mode % 2 == 0 {
     r = r.filled(path, vector.NonZero);
-  }
-  if mode % 4 == 1 || mode % 4 == 2 {
+  } else if mode % 4 == 1 {
     r = r.stroked(path);
   }
   if mode >= 4 {
@@ -7381,22 +7450,6 @@ function (r: Run) plain_paint(name: string): bool {
   return true;
 }
 
-// Whether the paint operator `name` has a fill and a stroke.
-function (r: Run) fills_and_strokes(name: string): bool {
-  return strokes(name) && fill_of(name) != 0 || SHOWS.contains(name) && r.g.style.mode % 4 == 2;
-}
-
-// `r` after the paint operator `op` in a knockout group. The operator has
-// a fill and a stroke, which are two elements.
-function (own r: Run) knocked_parts(d: read.Document, op: read.Operation): Run {
-  let (g, text, line) = (r.g, r.text, r.line);
-  let trace = Trace { path: vector.path().with_path(r.trace.path, vector.identity()), x: r.trace.x, y: r.trace.y, sx: r.trace.sx, sy: r.trace.sy, clip: r.trace.clip };
-  let letters = vector.path().with_path(r.letters, vector.identity());
-  let first = Run { ...r, g: Graphics { ...g, part: FILL } }.knocked(d, Act(op));
-  let second = Run { ...first, g: Graphics { ...g, part: STROKE }, trace: trace, text: text, line: line, letters: letters }.knocked(d, Act(op));
-  return Run { ...second, g: Graphics { ...second.g, part: 0 } };
-}
-
 // `r` after the content `content` of a knockout group that is not
 // isolated, directly on the pixels of `r`.
 function (own r: Run) knocking(d: read.Document, content: [u8]): Run {
@@ -7883,7 +7936,7 @@ function (own r: Run) done(d: read.Document, before: read.Operation): Run {
 // `r` after the paint operator `op`.
 function (own r: Run) with_paint(d: read.Document, op: read.Operation): Run {
   if r.layer.knock.on && !r.plain_paint(op.operator) {
-    return if r.fills_and_strokes(op.operator) { r.knocked_parts(d, op) } else { r.knocked(d, Act(op)) };
+    return r.knocked(d, Act(op));
   }
   return if r.g.blend != 0 { r.blended(d, op) } else { r.acted(d, op) };
 }
@@ -8080,7 +8133,6 @@ function first_state(m: vector.Matrix): Graphics {
     fill_pattern: [],
     stroke_pattern: [],
     fixed: false,
-    part: 0,
     solid: false,
     fill_alpha: 255,
     stroke_alpha: 255,
