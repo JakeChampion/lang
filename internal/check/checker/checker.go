@@ -12824,6 +12824,10 @@ func (c *checker) checkMatchArms(n *ast.Match, s *scope) {
 
 func (c *checker) widenGenericScrutinee(tag ast.Expr, tagT ast.Type) ast.Type {
 	if widened := c.widenGenericValue(tag, tagT); widened != nil {
+		tagT = widened
+	}
+	if widened := c.widenCompositeByLiterals(tagT, tag); widened != nil {
+		c.settleNumeric(tag, widened)
 		return widened
 	}
 	return tagT
