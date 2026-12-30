@@ -13,8 +13,32 @@ import (
 	"time"
 )
 
-func WasiPollStorageProbe(expr string) string {
-	return `function main(): i32 {
+// WasiPollForms is the source text that a probe uses to wait. open makes the
+// timer p from a time in milliseconds.
+type WasiPollForms struct {
+	header, clock, open, token, wait, close string
+}
+
+// WasiPollBuiltins is for the drivers of the compiler that load no module.
+var WasiPollBuiltins = WasiPollForms{
+	clock: "monotonic_ns()",
+	open:  "let p: i32 = wasm_timer_pollable(%d as i64 * 1000000i64);",
+	token: "p",
+	wait:  "poll",
+	close: "wasm_pollable_drop(p);",
+}
+
+var WasiPollStd = WasiPollForms{
+	header: "import \"std/clock\";\nimport \"std/poll\";\n",
+	clock:  "clock.monotonic_nanos()",
+	open:   "let p = poll.timer(%d);",
+	token:  "p.token",
+	wait:   "poll.wait",
+	close:  "p.close();",
+}
+
+func WasiPollStorageProbe(f WasiPollForms, expr string) string {
+	return f.header + `function main(): i32 {
     let ps: i32[] = [41, 42];
     let i: i32 = 0;
     let stable: i64 = 0;
@@ -30,15 +54,14 @@ func WasiPollStorageProbe(expr string) string {
 }`
 }
 
-func WasiPollCensusProbe(expr string) string {
-	return `function main(): i32 {
+func WasiPollCensusProbe(f WasiPollForms, expr string) string {
+	return f.header + `function main(): i32 {
     let i: i32 = 0;
     while (i < 32) {
-        let duration: i64 = 0;
-        let p: i32 = wasm_timer_pollable(duration);
-        let ps: i32[] = [p];
+        ` + fmt.Sprintf(f.open, 0) + `
+        let ps: i32[] = [` + f.token + `];
         let result: i32 = ` + expr + `;
-        wasm_pollable_drop(p);
+        ` + f.close + `
         if (result != 0) { return 1; }
         i = i + 1;
     }
@@ -46,35 +69,32 @@ func WasiPollCensusProbe(expr string) string {
 }`
 }
 
-// WasiPollDeadlineCases reads the monotonic clock with the expression
-// monotonic. header holds the imports that the expression needs. The stdin
-// drivers of the compiler load no module, so they pass a builtin and no header.
-func WasiPollDeadlineCases(header, monotonic string) []struct{ Name, Source string } {
+func WasiPollDeadlineCases(f WasiPollForms) []struct{ Name, Source string } {
 	var cases []struct{ Name, Source string }
 	for _, tc := range []struct {
 		name      string
-		duration  int64
+		timer     int
 		ms, want  int
 		minimumNS int64
 		empty     bool
 	}{
-		{"zero", 60000000000, 0, -1, 0, false},
-		{"finite", 60000000000, 5, -1, 5000000, false},
+		{"zero", 60000, 0, -1, 0, false},
+		{"finite", 60000, 5, -1, 5000000, false},
 		{"empty-finite", 0, 5, -1, 5000000, true},
-		{"ready", 1000000, 5000, 0, 1000000, false},
-		{"indefinite", 1000000, -1, 0, 1000000, false},
+		{"ready", 1, 5000, 0, 1000000, false},
+		{"indefinite", 1, -1, 0, 1000000, false},
 	} {
-		setup := fmt.Sprintf("let duration: i64 = %d; let p: i32 = wasm_timer_pollable(duration); let ps: i32[] = [p];", tc.duration)
-		cleanup := "wasm_pollable_drop(p);"
+		setup := fmt.Sprintf(f.open+" let ps: i32[] = [%s];", tc.timer, f.token)
+		cleanup := f.close
 		if tc.empty {
 			setup, cleanup = "let ps: i32[] = [];", ""
 		}
-		src := header + fmt.Sprintf(`function main(): i32 {
+		src := f.header + fmt.Sprintf(`function main(): i32 {
     let i: i32 = 0;
     while (i < 32) {
         let before: i64 = %s;
         %s
-        let result: i32 = poll(ps, %d);
+        let result: i32 = %s(ps, %d);
         let elapsed: i64 = %s - before;
         %s
         if (result != %d) { return 1; }
@@ -83,7 +103,7 @@ func WasiPollDeadlineCases(header, monotonic string) []struct{ Name, Source stri
         i = i + 1;
     }
     return 0;
-}`, monotonic, setup, tc.ms, monotonic, cleanup, tc.want, tc.minimumNS)
+}`, f.clock, setup, f.wait, tc.ms, f.clock, cleanup, tc.want, tc.minimumNS)
 		cases = append(cases, struct{ Name, Source string }{tc.name, src})
 	}
 	return cases

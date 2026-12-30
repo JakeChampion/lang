@@ -2284,16 +2284,6 @@ func varInit(t *testing.T, prog *ast.Program, name string) ast.Expr {
 	return nil
 }
 
-func TestWasmReactorBuiltinSigs(t *testing.T) {
-	ok := `function main(): i32 {
-    let p: i32 = wasm_timer_pollable(1000000);
-    return wasm_block(p);
-}`
-	if err := checkSource(t, ok); err != nil {
-		t.Errorf("wasm reactor builtins should type-check, got: %v", err)
-	}
-}
-
 func TestReadDirInoSig(t *testing.T) {
 	ok := `function main(): i32 {
     match (read_dir_ino(".")) {

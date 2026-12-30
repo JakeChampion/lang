@@ -10,9 +10,10 @@ import (
 
 func TestPollEmptySetInterpWasm(t *testing.T) {
 	bin := buildFernCLI(t)
-	const src = `function main(): i32 {
+	const src = `import "std/poll";
+function main(): i32 {
     let fds: i32[] = [];
-    return poll(fds, 0);
+    return poll.wait(fds, 0);
 }`
 
 	t.Run("interp", func(t *testing.T) {
@@ -20,7 +21,7 @@ func TestPollEmptySetInterpWasm(t *testing.T) {
 		cmd.Stdin = strings.NewReader(src)
 		_ = cmd.Run()
 		if code := cmd.ProcessState.ExitCode(); code != 255 {
-			t.Errorf("interp poll([], 0) exit = %d, want 255 (-1)", code)
+			t.Errorf("interp poll.wait([], 0) exit = %d, want 255 (-1)", code)
 		}
 	})
 

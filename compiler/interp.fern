@@ -32,6 +32,7 @@ import "std/errno";
 import "std/filemode";
 import "std/filesystem";
 import "std/filetime";
+import "std/poll";
 import "std/process";
 import "std/system";
 import "std/terminal";
@@ -4429,7 +4430,7 @@ function call_host_core(name: string, args: Value[]): Value {
 
 function call_host_wait(name: string, args: Value[]): Value {
   if (name == "poll") {
-    return v_int(poll(arg_i32s(args, 0), arg_i32(args, 1)));
+    return v_int(poll.wait(arg_i32s(args, 0), arg_i32(args, 1)));
   }
   if (name == "sleep_ms") {
     clock.sleep_millis(arg_i64(args, 0));
@@ -4879,7 +4880,7 @@ function call_host_tcp_fd(name: string, args: Value[]): Value {
   }
   return match (name) {
     "tcp_local_port" => v_int(tcp_local_port(sock)),
-    "tcp_pollable" => v_int(tcp_pollable(sock.fd)),
+    "tcp_pollable" => v_int(poll.socket(sock.fd).token),
     "tcp_socket_ctl" => v_int(tcp_socket_ctl(sock, arg_i32(args, 1), arg_i32(args, 2))),
     _ => v_err("undefined function: " + name),
   };
@@ -4993,7 +4994,7 @@ function call_host_system(heap: interpheap.Heap, name: string, args: Value[]): V
     "chdir" => void_result_value(workdir.change(arg_str(args, 0))),
     "unix_listen" => opened_socket(net.listen_unix(arg_str(args, 0), arg_i32(args, 1))),
     "unix_connect" => opened_socket(net.connect_unix(arg_str(args, 0))),
-    "timer_fd" => v_int(timer_fd(arg_i32(args, 0))),
+    "timer_fd" => v_int(poll.timer(arg_i32(args, 0)).token),
     "sysctl" => call_host_sysctl(heap, arg_i32s(args, 0)),
     _ => v_err("undefined function: " + name),
   };

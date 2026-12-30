@@ -1,3 +1,4 @@
+import "std/poll";
 import "std/test";
 import "std/clock";
 import "std/pty";
@@ -11,7 +12,7 @@ function text(b: u8[]): string {
 // output. A child that writes nothing for 20 seconds ends the read.
 function read_reply(c: pty.Child, n: i32): string {
   let got: u8[] = [];
-  while (got.len() < n && poll([c.output.fd], 20000) == 0) {
+  while (got.len() < n && poll.wait([c.output.fd], 20000) == 0) {
     let chunk = pty.read(c, n - got.len());
     if (chunk.len() == 0) {
       break;

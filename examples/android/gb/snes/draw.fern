@@ -15,7 +15,7 @@ function get(g: block.Block, word: i32): i32 {
   return block.get(g, word);
 }
 
-function set(g: block.Block, word: i32, v: i32): void {
+function set(g: block.Block, word: i32, v: i32): () {
   block.set(g, word, v);
 }
 
@@ -62,7 +62,7 @@ function layer_window(g: block.Block, to: i32, n: i32): bool {
 
 // Puts the row at `from` in the row at `to`, with `step` words from one
 // dot to the next. The dots of the mask do not go when `masked`.
-function merged(g: block.Block, to: i32, from: i32, step: i32, masked: bool): void {
+function merged(g: block.Block, to: i32, from: i32, step: i32, masked: bool): () {
   for x in 0..256 {
     let v = get(g, from + x * step);
     if (v > get(g, to + x) && !(masked && block.byte(g, state.MASK + x) != 0)) {
@@ -74,7 +74,7 @@ function merged(g: block.Block, to: i32, from: i32, step: i32, masked: bool): vo
 // The row of the layer `n` goes in the main row and in the second row, as
 // the registers tell. In the modes with 512 dots, the second row has the
 // even dots.
-function placed(g: block.Block, n: i32, from: i32, second: bool): void {
+function placed(g: block.Block, n: i32, from: i32, second: bool): () {
   let bit = 1 << n;
   let main = (ppu.last(g, 0x2C) & bit) != 0;
   let sub = second && (ppu.last(g, 0x2D) & bit) != 0;
@@ -91,7 +91,7 @@ function placed(g: block.Block, n: i32, from: i32, second: bool): void {
 }
 
 // Draws each layer that shows.
-function drawn(g: block.Block, line: i32, second: bool): void {
+function drawn(g: block.Block, line: i32, second: bool): () {
   let shown = ppu.last(g, 0x2C) | (if (second) { ppu.last(g, 0x2D) } else { 0 });
   for n in 0..4 {
     if ((shown >> n & 1) != 0 && layers.drawn(g, n, line, second)) {
@@ -159,7 +159,7 @@ function mean(a: i32, b: i32): i32 {
 }
 
 // The main row goes to the picture at `to`, with no sums of colours.
-function plain_shown(g: block.Block, to: i32, light: i32, back: i32): void {
+function plain_shown(g: block.Block, to: i32, light: i32, back: i32): () {
   for x in 0..256 {
     let v = get(g, row.MAIN_AT + x);
     let c = (if (v == 0) { back } else { v }) & 0x7FFF;
@@ -170,7 +170,7 @@ function plain_shown(g: block.Block, to: i32, light: i32, back: i32): void {
 // The rows go to the picture at `to`. A line of 512 dots has a dot of the
 // second row before each dot of the main row, and the picture has the mean
 // of the two. The rules for such a dot are those of the main dot before it.
-function shown(g: block.Block, to: i32, double: bool): void {
+function shown(g: block.Block, to: i32, double: bool): () {
   let light = ppu.last(g, 0) & 15;
   let back = BEHIND << 16 | row.color(g, 0);
   if (!double && (ppu.last(g, 0x31) & 0x3F) == 0 && (ppu.last(g, 0x30) & 0xC0) == 0) {
@@ -197,7 +197,7 @@ function shown(g: block.Block, to: i32, double: bool): void {
   }
 }
 
-function black(g: block.Block, to: i32): void {
+function black(g: block.Block, to: i32): () {
   for x in 0..256 {
     block.set_half(g, to + x * 2, 0x8000);
   }
@@ -205,7 +205,7 @@ function black(g: block.Block, to: i32): void {
 
 // Draws the line `line` of the display, from 1. A picture of 239 lines
 // loses its first and its last lines.
-pub function line(g: block.Block, line: i32): void {
+pub function line(g: block.Block, line: i32): () {
   layers.squares(g, line);
   let y = line - 1 - (if (ppu.rows(g) == 239) { 7 } else { 0 });
   if (y < 0 || y >= state.LCD_H) {

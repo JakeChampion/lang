@@ -9,7 +9,6 @@ import (
 func TestSelfHostPollIRArm64(t *testing.T) {
 	arm64gcc, qemu := arm64Tooling(t)
 	x86gcc, x86runner := x86_64Tooling(t)
-	interpBin := buildLangBinForInterp(t)
 	dir := t.TempDir()
 	copySelfHostDriver(t, dir, "drivers/asm_ir_run.fern")
 	driverBin := buildSelfHostBin(t, x86gcc, dir, "drivers/asm_ir_run.fern", "driver")
@@ -18,7 +17,7 @@ func TestSelfHostPollIRArm64(t *testing.T) {
     let fds: i32[] = [];
     return poll(fds, 0);
 }`
-	want := interpExit(t, interpBin, prog)
+	const want = 255
 
 	asm := runCapture(t, x86gcc, x86runner, driverBin, []byte(prog), "-target", "arm64-linux")
 	if len(asm) == 0 {
@@ -42,6 +41,6 @@ func TestSelfHostPollIRArm64(t *testing.T) {
 	cmd := runArm64Bin(qemu, bin)
 	_ = cmd.Run()
 	if code := cmd.ProcessState.ExitCode(); code != want {
-		t.Errorf("poll([],0) exited %d, want %d (interp oracle)", code, want)
+		t.Errorf("poll([],0) exited %d, want %d (-1)", code, want)
 	}
 }

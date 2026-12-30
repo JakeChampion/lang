@@ -15229,6 +15229,27 @@ function stdlib_only_wrapper(name: string): string {
   if (name == "set_args") {
     return "process.set_arguments from \"std/process\"";
   }
+  if (name == "poll") {
+    return "poll.wait from \"std/poll\"";
+  }
+  if (name == "wasm_poll") {
+    return "poll.wait from \"std/poll\"";
+  }
+  if (name == "wasm_block") {
+    return "poll.wait from \"std/poll\"";
+  }
+  if (name == "timer_fd") {
+    return "poll.timer from \"std/poll\"";
+  }
+  if (name == "wasm_timer_pollable") {
+    return "poll.timer from \"std/poll\"";
+  }
+  if (name == "tcp_pollable") {
+    return "poll.socket from \"std/poll\"";
+  }
+  if (name == "wasm_pollable_drop") {
+    return "the close method of poll.Source from \"std/poll\"";
+  }
   return "";
 }
 
@@ -37341,9 +37362,15 @@ function lu_held_local(fx: LuFn, site: LuSite, call: ast.Expr, aid: ast.ExprIden
 
 // An argument to an own parameter that is a literal, an update or a call,
 // and that an owned name holds as lu_held_local says. Its key carries "&".
+// So does the key of a value block that gives a fresh value in each arm.
 function lu_held_arg(a: ast.Expr, e: ast.Expr, site: LuSite, fx: LuFn, own acc: string[]): string[] {
   if (fx.interp || ow_ident_name(a).len() > 0 || ow_reads_a_part(a)) {
     return acc;
+  }
+  if let ast.ExprCall(c) = a {
+    if (ast.is_value_block(c) && lu_fresh_value(fx, a)) {
+      return acc.append(lu_key(ast.expr_line(a), ast.expr_col(a)) + "&");
+    }
   }
   let last = astwalk.fold_expr(a, ast.ExprIdent { name: "", line: 0, col: 0, ty: "", builtin: false, slot: 0 }, lu_later_name);
   if (last.line > 0 && lu_held_value(fx, site, e, a, ast.ExprIdent { ...last, name: "" })) {

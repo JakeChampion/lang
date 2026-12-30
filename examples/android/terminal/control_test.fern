@@ -2,6 +2,7 @@
 // device with a frame in memory starts a shell of the host, and writes the
 // name of each call in a log. With TERMINAL_CONTROL_PNG set to a
 // directory, a test also writes its frame there as a PNG file.
+import "std/poll";
 import "std/android";
 import "std/android/draw";
 import "std/android/fonts";
@@ -182,7 +183,7 @@ function pumped(own r: Run, done: (control.App) => bool): Run {
       }
       clock.sleep_millis(wait as i64);
       r = after(r, android.Tick);
-    } else if (poll([fd_of(r.app)], if (wait < 0) { 1000 } else { wait }) == 0) {
+    } else if (poll.wait([fd_of(r.app)], if (wait < 0) { 1000 } else { wait }) == 0) {
       r = after(r, android.Ready(control.IDENT));
     } else if (wait >= 0) {
       r = after(r, android.Tick);
@@ -477,7 +478,7 @@ function test_the_end_shows_the_screen(): test.TestOutcome {
 // A `Ready` event with a different identifier is not for the session.
 function test_an_event_of_another_descriptor(): test.TestOutcome {
   let r = started("echo 12345; read x; sleep 30");
-  let ready = poll([fd_of(r.app)], 20000);
+  let ready = poll.wait([fd_of(r.app)], 20000);
   r = after(r, android.Ready(control.IDENT + 1));
   let early = has_row(r.app, "12345");
   r = until_row(r, "12345");

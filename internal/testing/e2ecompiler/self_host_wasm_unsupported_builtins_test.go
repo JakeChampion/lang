@@ -113,11 +113,4 @@ func TestSelfHostWasmUnsupportedBuiltins(t *testing.T) {
 			}
 		})
 	}
-
-	t.Run("timer_fd_names_the_analog", func(t *testing.T) {
-		_, _, errOut := run(prodDriver, rejected[1].src)
-		if !strings.Contains(errOut, "wasm_timer_pollable") {
-			t.Errorf("timer_fd diagnostic %q does not point at wasm_timer_pollable", errOut)
-		}
-	})
 }

@@ -701,19 +701,5 @@ pub function violation_message(v: Violation): string {
   if (util.has_str(providable(), v.capability)) {
     msg = msg + "; or import a module with a `@provide(\"" + v.capability + "\")` function";
   }
-  let alt = equivalent(v.builtin);
-  if (alt.len() > 0 && has_capability(v.target, gated_capability(alt))) {
-    msg = msg + "; use `" + alt + "`, which this target provides";
-  }
   return msg;
-}
-
-function equivalent(builtin: string): string {
-  if (builtin == "timer_fd") {
-    return "wasm_timer_pollable";
-  }
-  if (builtin == "wasm_timer_pollable") {
-    return "timer_fd";
-  }
-  return "";
 }

@@ -64,9 +64,6 @@ func TestPollablesRefusedOffWasi(t *testing.T) {
 		if err != nil {
 			t.Fatalf("parse: %v", err)
 		}
-		if _, err := checker.Check(prog); err != nil {
-			t.Fatalf("check: %v", err)
-		}
 		for _, target := range []string{"x86-64-linux", "arm64-linux", "arm64-android", "x86-64-android", "arm64-darwin", "arm64-freestanding", "x86-64-freestanding"} {
 			vs := platforms.Enforce(prog, target)
 			if len(vs) == 0 || vs[0].Builtin != c.builtin || vs[0].Capability != c.capability {

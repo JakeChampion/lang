@@ -86,7 +86,7 @@ function get(g: block.Block, word: i32): i32 {
   return block.get(g, word);
 }
 
-function set(g: block.Block, word: i32, v: i32): void {
+function set(g: block.Block, word: i32, v: i32): () {
   block.set(g, word, v);
 }
 
@@ -126,7 +126,7 @@ pub function read(g: block.Block, r: i32): i32 {
   return reg(g, r & 0x7F);
 }
 
-pub function write(g: block.Block, r: i32, v: i32): void {
+pub function write(g: block.Block, r: i32, v: i32): () {
   if (r > 0x7F) {
     return;
   }
@@ -158,7 +158,7 @@ function filtered(v: i32, one: i32, two: i32, way: i32): i32 {
 
 // The next 4 samples of the voice at `w` go in its buffer. After a block
 // of 9 bytes, the voice goes to the next block or to its loop.
-function decoded(g: block.Block, w: i32, n: i32): void {
+function decoded(g: block.Block, w: i32, n: i32): () {
   let a = get(g, w + ADDRESS);
   let at = get(g, w + BYTE);
   let head = ram(g, a);
@@ -245,7 +245,7 @@ function phase_limited(g: block.Block, w: i32, to: i32): i32 {
 }
 
 // The level of the voice at `w`, with its registers from `r`, goes on.
-function enveloped(g: block.Block, w: i32, r: i32): void {
+function enveloped(g: block.Block, w: i32, r: i32): () {
   let level = get(g, w + LEVEL);
   if (get(g, w + PHASE) == RELEASE) {
     set(g, w + LEVEL, if (level < 8) { 0 } else { level - 8 });
@@ -266,7 +266,7 @@ function enveloped(g: block.Block, w: i32, r: i32): void {
 }
 
 // The first frames of a voice: it reads its address and fills its buffer.
-function voice_starts(g: block.Block, w: i32, n: i32): void {
+function voice_starts(g: block.Block, w: i32, n: i32): () {
   let delay = get(g, w + DELAY);
   if (delay == 5) {
     set(g, w + ADDRESS, ram16(g, sample_entry(g, n)));
@@ -281,7 +281,7 @@ function voice_starts(g: block.Block, w: i32, n: i32): void {
 }
 
 // The keys of the voice `n` change at each second frame.
-function keyed(g: block.Block, w: i32, n: i32): void {
+function keyed(g: block.Block, w: i32, n: i32): () {
   if (get(g, EVEN) == 0) {
     return;
   }
@@ -307,7 +307,7 @@ function pitch(g: block.Block, n: i32): i32 {
 
 // Adds the output `out` of the voice `n` to the two sides, and to the
 // echo.
-function voice_heard(g: block.Block, n: i32, out: i32): void {
+function voice_heard(g: block.Block, n: i32, out: i32): () {
   let left = out * signed_reg(g, n * 16) >> 7;
   let right = out * signed_reg(g, n * 16 + 1) >> 7;
   set(g, LEFT, limited(get(g, LEFT) + left));
@@ -329,7 +329,7 @@ function voice_level(g: block.Block, w: i32, n: i32): i32 {
 }
 
 // One frame of the voice `n`.
-function voice(g: block.Block, n: i32): void {
+function voice(g: block.Block, n: i32): () {
   let w = state.VOICES + n * VOICE_WORDS;
   let step = pitch(g, n);
   if (get(g, w + DELAY) > 0) {
@@ -368,7 +368,7 @@ function echo_side(g: block.Block, side: i32): i32 {
   return limited(half(sum) + newest) & ~1;
 }
 
-function echo_written(g: block.Block, a: i32, side: i32, sum: i32, heard: i32): void {
+function echo_written(g: block.Block, a: i32, side: i32, sum: i32, heard: i32): () {
   let v = limited(sum + (heard * signed_reg(g, 0x0D) >> 7)) & ~1;
   block.set_byte(g, state.SOUND_RAM + (a + side * 2 & 0xFFFF), v);
   block.set_byte(g, state.SOUND_RAM + (a + side * 2 + 1 & 0xFFFF), v >> 8);
@@ -376,7 +376,7 @@ function echo_written(g: block.Block, a: i32, side: i32, sum: i32, heard: i32): 
 
 // The echo reads a frame from its ring in the memory, and writes a new one
 // there. The result has the two sides of the output, 16 bits each.
-function echo(g: block.Block): void {
+function echo(g: block.Block): () {
   let a = (reg(g, 0x6D) << 8) + get(g, ECHO_AT);
   let place = get(g, ECHO_PLACE) + 1 & 7;
   set(g, ECHO_PLACE, place);
@@ -398,7 +398,7 @@ function echo(g: block.Block): void {
 }
 
 // The work of each frame that the voices share.
-function shared(g: block.Block): void {
+function shared(g: block.Block): () {
   let clock = get(g, CLOCK);
   set(g, CLOCK, if (clock == 0) { 0x77FF } else { clock - 1 });
   let even = get(g, EVEN) ^ 1;
@@ -428,7 +428,7 @@ function smooth(g: block.Block, side: i32, t: f64): i32 {
 }
 
 // A frame of the chip goes to the phone: it makes 0, 1 or more frames.
-function heard(g: block.Block): void {
+function heard(g: block.Block): () {
   for k in 0..6 {
     set(g, LAST + k, get(g, LAST + k + 2));
   }
@@ -446,7 +446,7 @@ function heard(g: block.Block): void {
 }
 
 // The chip makes one frame of sound.
-pub function frame(g: block.Block): void {
+pub function frame(g: block.Block): () {
   shared(g);
   set(g, LEFT, 0);
   set(g, RIGHT, 0);
@@ -472,7 +472,7 @@ function height(k: i32): f64 {
 
 // Makes the curve. The 4 numbers that one place between two samples uses
 // have the sum 2048.
-function curve_made(g: block.Block): void {
+function curve_made(g: block.Block): () {
   for k in 0..128 {
     let places = [k, k + 256, 511 - k, 255 - k];
     let sum = 0.0;
@@ -486,7 +486,7 @@ function curve_made(g: block.Block): void {
 }
 
 // The chip starts quiet, and it makes `rate` frames a second.
-pub function start(g: block.Block, rate: i32): void {
+pub function start(g: block.Block, rate: i32): () {
   set(g, RATE, rate);
   set(g, NOISE, 0x4000);
   block.set_byte(g, state.SOUND_REGS + 0x6C, 0xE0);
