@@ -24,6 +24,7 @@ try {
     p.frames = 0;
     p.bytes = 0;
     p.latencies = [];
+    p.hold();
   }
   const at = performance.now();
   timer = setInterval(() => {
@@ -33,14 +34,15 @@ try {
   await new Promise((r) => setTimeout(r, seconds * 1000));
   clearInterval(timer);
   const elapsed = (performance.now() - at) / 1000;
-  // One process decodes the frames of every client, so a busy host delays
-  // the timer. The count of commands is thus not a property of the server.
+  // A busy host delays the timer. The count of commands is thus not a
+  // property of the server.
   await until(
     () => peers.every((p) => p.error || p.sent.size === 0),
     "the server did not acknowledge every command",
     10000,
   );
   for (const p of peers) {
+    p.release();
     assert.equal(p.error, null);
     assert.ok(
       p.frames / elapsed >= 5,
