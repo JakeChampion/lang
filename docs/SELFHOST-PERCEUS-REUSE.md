@@ -545,7 +545,7 @@ Constructor reuse now covers, on **both** the cross-statement
 (`emit_self_overwrite_reuse`) paths, structs whose every field is:
 
 - a flat scalar (`reuse_field_is_scalar`),
-- a leak-safe rc array (`is_leaksafe_array_field` — `i32[]`/`boolean[]`/`i64[]`/`f64[]`),
+- a leak-safe rc array (`is_leaksafe_array_field` — `i32[]`/`bool[]`/`i64[]`/`f64[]`),
 - or a **direct nested-struct** pointer field (`inner: Inner`, `decl_is_struct`).
 
 All gated by the single `struct_fields_reusable` predicate; an overwritten

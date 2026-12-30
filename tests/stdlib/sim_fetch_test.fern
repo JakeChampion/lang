@@ -732,7 +732,7 @@ function test_routes_pool_apart(): test.TestOutcome {
   return test.assert_eq(n.connects(), 2);
 }
 
-function __via_proxy(public_only: boolean, no_proxy: string, cgi: boolean): fetch.Policy {
+function __via_proxy(public_only: bool, no_proxy: string, cgi: bool): fetch.Policy {
   let method: Option[string] = None;
   if (cgi) {
     method = Some("GET");

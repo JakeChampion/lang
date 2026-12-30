@@ -7,7 +7,7 @@ function mode(value: i32): void;
 @import("libaaudio.so", "mock_timestamp_calls")
 function calls(): i32;
 
-function available(value: i32, position: i64, time_ns: i64, channels: i32): boolean {
+function available(value: i32, position: i64, time_ns: i64, channels: i32): bool {
   mode(value);
   let stream = audio.Stream { ptr: 123 as usize, rate: 48000 };
   let stamp = if (channels == 0) { stream.timestamp() } else { audio.Music { ptr: stream.ptr, rate: stream.rate, channels: channels }.timestamp() };
@@ -17,7 +17,7 @@ function available(value: i32, position: i64, time_ns: i64, channels: i32): bool
   return anchor.frame_position == position && anchor.monotonic_ns == time_ns && calls() == 1;
 }
 
-function unavailable(value: i32, channels: i32): boolean {
+function unavailable(value: i32, channels: i32): bool {
   mode(value);
   let stream = audio.Stream { ptr: 123 as usize, rate: 48000 };
   let stamp = if (channels == 0) { stream.timestamp() } else { audio.Music { ptr: stream.ptr, rate: stream.rate, channels: channels }.timestamp() };
@@ -60,7 +60,7 @@ function repeated(channels: i32): i32 {
 @import("libaaudio.so", "mock_timestamp_value")
 function counters(written: i64, read: i64): void;
 
-function pending(ptr: usize, written: i64, read: i64, expected: Option[i64]): boolean {
+function pending(ptr: usize, written: i64, read: i64, expected: Option[i64]): bool {
   counters(written, read);
   let mono = audio.Stream { ptr: ptr, rate: 48000 }.pending_frames();
   let wanted_calls = if (ptr == 0 as usize) { 0 } else { 2 };
@@ -72,7 +72,7 @@ function pending(ptr: usize, written: i64, read: i64, expected: Option[i64]): bo
   return stereo == expected && calls() == wanted_calls;
 }
 
-function routed_devices(): boolean {
+function routed_devices(): bool {
   for ptr in [0 as usize, 123 as usize] {
     let s = audio.Stream { ptr: ptr, rate: 48000 };
     let music = audio.Music { ptr: ptr, rate: 48000, channels: 2 };
@@ -92,7 +92,7 @@ function routed_devices(): boolean {
   return true;
 }
 
-function format_readings(): boolean {
+function format_readings(): bool {
   for m in [11, 12, 13] {
     for ptr in [0 as usize, 123 as usize] {
       let s = audio.Stream { ptr: ptr, rate: 48000 };

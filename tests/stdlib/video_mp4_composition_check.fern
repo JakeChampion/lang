@@ -53,11 +53,11 @@ function expected(counts: [u32], values: [u32], version: u32, sample: i32): i64 
   return -999i64;
 }
 
-function unchanged(actual: mp4.Packet, original: mp4.Packet): boolean {
+function unchanged(actual: mp4.Packet, original: mp4.Packet): bool {
   return actual.offset == original.offset && actual.bytes == original.bytes && actual.description == original.description && actual.decode_time == original.decode_time && actual.duration == original.duration && actual.sync == original.sync;
 }
 
-function compare(input: u8[], old: boxes.Box, parents: [boxes.Box], original: mp4.Track, counts: u32[], values: u32[], version: u32): boolean {
+function compare(input: u8[], old: boxes.Box, parents: [boxes.Box], original: mp4.Track, counts: u32[], values: u32[], version: u32): bool {
   let replacement = table(counts, values, version);
   let bytes = replace(input, old, parents, replacement);
   let Ok(index) = mp4.inspect(bytes, mp4.default_limits()) else {
@@ -108,7 +108,7 @@ pub function patterns(input: u8[], old: boxes.Box, parents: [boxes.Box]): test.T
   return test.pass();
 }
 
-function rejected(input: u8[], old: boxes.Box, parents: [boxes.Box], counts: u32[]): boolean {
+function rejected(input: u8[], old: boxes.Box, parents: [boxes.Box], counts: u32[]): bool {
   let values: u32[] = [];
   for _ in counts {
     values = values.append(0u32);

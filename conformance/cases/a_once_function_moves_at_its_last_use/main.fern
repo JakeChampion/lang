@@ -8,7 +8,7 @@ function step(own xs: i32[]): once () => i32 { return once (): i32 => bump(xs)[0
 struct Holder { k: once () => i32 }
 function call(own f: once () => i32): i32 { return f(); }
 function run(own h: Holder): i32 { let f = h.k; return f(); }
-function pick(flag: boolean, own a: once () => i32, own b: once () => i32): once () => i32 {
+function pick(flag: bool, own a: once () => i32, own b: once () => i32): once () => i32 {
   if (flag) { return a; }
   return b;
 }

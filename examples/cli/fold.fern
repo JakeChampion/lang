@@ -22,7 +22,7 @@ function slurp(path: string): string {
   return io.read_input(path).unwrap_or("");
 }
 
-function fold_line(line: string, width: i32, at_spaces: boolean): void {
+function fold_line(line: string, width: i32, at_spaces: bool): void {
   if (width <= 0) {
     print(line);
     return;

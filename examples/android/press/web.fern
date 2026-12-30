@@ -46,7 +46,7 @@ function decoded(bytes: u8[], w: i32, h: i32): Option[draw.Image] {
 
 // A lossless WebP file. This device has no encoder for a WebP file with a
 // quality.
-function webp_file(img: draw.Image, lossless: boolean): Option[u8[]] {
+function webp_file(img: draw.Image, lossless: bool): Option[u8[]] {
   if (!lossless) {
     return None;
   }
@@ -55,21 +55,21 @@ function webp_file(img: draw.Image, lossless: boolean): Option[u8[]] {
 
 // Asks the page to save the file: the line `calls file MIME BYTES NAME`,
 // with BYTES in base64.
-function file(name: string, mime: string, bytes: u8[]): boolean {
+function file(name: string, mime: string, bytes: u8[]): bool {
   eprint("calls file " + mime + " " + base64.encode(bytes) + " " + name);
   return true;
 }
 
 function main(): i32 {
   let d = press.Device {
-    pick: (): boolean => {
+    pick: (): bool => {
       eprint("calls pick image");
       return true;
     },
     decode: decoded,
-    webp: (img: draw.Image, quality: i32, lossless: boolean): Option[u8[]] => webp_file(img, lossless),
-    save: (name: string, mime: string, dir: string, bytes: u8[]): boolean => file(name, mime, bytes),
-    share: (name: string, mime: string, dir: string, bytes: u8[]): boolean => file(name, mime, bytes),
+    webp: (img: draw.Image, quality: i32, lossless: bool): Option[u8[]] => webp_file(img, lossless),
+    save: (name: string, mime: string, dir: string, bytes: u8[]): bool => file(name, mime, bytes),
+    share: (name: string, mime: string, dir: string, bytes: u8[]): bool => file(name, mime, bytes),
   };
   return web.run_with(press.start(), press.program(d), told);
 }

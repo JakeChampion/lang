@@ -15,7 +15,7 @@ function constant64(value: i64): ir.Op { return ir.op_const_i64_text(util.i64_to
 
 function marked(op: ir.Op): ir.Op { return ir.Op { ...op, source: 9000000000i64, decl: 37 }; }
 
-function equal(a: ir.Op[], b: ir.Op[]): boolean {
+function equal(a: ir.Op[], b: ir.Op[]): bool {
   if (a.len() != b.len()) { return false; }
   for i in 0..a.len() {
     let x=a[i]; let y=b[i];
@@ -25,7 +25,7 @@ function equal(a: ir.Op[], b: ir.Op[]): boolean {
   return true;
 }
 
-function fold64(a: i64, b: i64, verb: string, unsigned: boolean): ir.Op[] {
+function fold64(a: i64, b: i64, verb: string, unsigned: bool): ir.Op[] {
   return ir.fold_const_binaries([marked(constant64(a)), marked(constant64(b)), marked(ir.op_bin(verb,64,unsigned))]);
 }
 

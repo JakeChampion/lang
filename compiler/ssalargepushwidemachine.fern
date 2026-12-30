@@ -16,7 +16,7 @@ function zero(r: ranges.Interval): half.Half {
   return numeric_half(value.number(r, 0 as i64));
 }
 
-function nonnegative(r: ranges.Interval, v: value.Value): boolean {
+function nonnegative(r: ranges.Interval, v: value.Value): bool {
   return value.valid(r, v) && v.factor as i64 * r.low + v.offset >= 0;
 }
 
@@ -40,7 +40,7 @@ function number(r: ranges.Interval, w: shared.Word, width: i32): value.Value {
   return if (w.high.kind == 1) { value.join32(r, w.low.number, w.high.number) } else { value.unknown() };
 }
 
-function initial_register(r: ranges.Interval, reg: i32, oversized: boolean): shared.Word {
+function initial_register(r: ranges.Interval, reg: i32, oversized: bool): shared.Word {
   return match (reg) {
     4 => shared.identity(3, 0),
     8 => shared.identity(8, 0),
@@ -49,7 +49,7 @@ function initial_register(r: ranges.Interval, reg: i32, oversized: boolean): sha
   };
 }
 
-function initial(r: ranges.Interval, oversized: boolean): shared.State {
+function initial(r: ranges.Interval, oversized: bool): shared.State {
   let regs: shared.Word[] = [];
   for reg in 0..16 {
     regs = regs.append(initial_register(r, reg, oversized));
@@ -72,7 +72,7 @@ function narrowed(r: ranges.Interval, w: shared.Word, width: i32): shared.Word {
   return if (w.low.kind == 1) { numeric(r, w.low.number) } else { shared.from_halves(w.low, zero(r)) };
 }
 
-function slot(s: shared.State, r: ranges.Interval, op: isa.Op): boolean {
+function slot(s: shared.State, r: ranges.Interval, op: isa.Op): bool {
   if (s.oversized || op.index < 0 || op.scale != 8 || !shared.same_word(s.regs[op.base], shared.identity(9, 0))) {
     return false;
   }
@@ -80,7 +80,7 @@ function slot(s: shared.State, r: ranges.Interval, op: isa.Op): boolean {
   return value.valid(r, index) && index.factor == 0 && index.offset >= 0 as i64 && index.offset <= 60 as i64 && index.offset == ranges.expected_class(r) as i64;
 }
 
-function cell_extent(op: isa.Op): boolean {
+function cell_extent(op: isa.Op): bool {
   return (op.width == 32 || op.width == 64) && op.offset >= 0 && op.offset <= 8 - op.width / 8 && op.offset % 4 == 0;
 }
 
@@ -141,7 +141,7 @@ function arithmetic_source(s: shared.State, r: ranges.Interval, op: isa.Op): val
   return if (op.source < 0) { value.number(r, op.immediate as i64) } else { number(r, s.regs[op.source], op.width) };
 }
 
-function add_sub(r: ranges.Interval, a: value.Value, b: value.Value, subtract: boolean, width: i32): value.Value {
+function add_sub(r: ranges.Interval, a: value.Value, b: value.Value, subtract: bool, width: i32): value.Value {
   if (!value.valid(r, b) || b.factor != 0) {
     return value.unknown();
   }
@@ -149,7 +149,7 @@ function add_sub(r: ranges.Interval, a: value.Value, b: value.Value, subtract: b
   return if (width == 64 || nonnegative(r, v)) { v } else { value.unknown() };
 }
 
-function shift(r: ranges.Interval, v: value.Value, count: value.Value, left: boolean): value.Value {
+function shift(r: ranges.Interval, v: value.Value, count: value.Value, left: bool): value.Value {
   if (!nonnegative(r, v) || v.factor != 0 || !value.valid(r, count) || count.factor != 0) {
     return value.unknown();
   }
@@ -281,7 +281,7 @@ function final_register(s: shared.State, r: ranges.Interval, reg: i32): shared.W
   return initial_register(r, reg, s.oversized);
 }
 
-function finished(s: shared.State, r: ranges.Interval): boolean {
+function finished(s: shared.State, r: ranges.Interval): bool {
   for reg in 0..16 {
     if (!shared.same_word(s.regs[reg], final_register(s, r, reg))) {
       return false;
@@ -303,9 +303,9 @@ function execute(s: shared.State, r: ranges.Interval, item: decoder.WideOp, pc: 
   return Flow { state: next, next: pc + 1 };
 }
 
-function path(p: decoder.WideProgram, r: ranges.Interval, oversized: boolean): boolean {
+function path(p: decoder.WideProgram, r: ranges.Interval, oversized: bool): bool {
   let s = initial(r, oversized);
-  let visited: boolean[] = [];
+  let visited: bool[] = [];
   for op in p.ops {
     visited = visited.append(false);
   }
@@ -329,7 +329,7 @@ function path(p: decoder.WideProgram, r: ranges.Interval, oversized: boolean): b
   return false;
 }
 
-pub function check(output: string): boolean {
+pub function check(output: string): bool {
   let p = decoder.large_program(output);
   if (p.error != "") {
     return false;

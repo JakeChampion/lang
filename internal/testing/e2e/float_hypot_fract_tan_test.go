@@ -5,7 +5,7 @@ import "testing"
 const floatHypotFractTanProg = `
 import "std/f32";
 import "std/f64";
-function approx(a: f64, b: f64): boolean { let d: f64 = a - b; if (d < 0.0) { d = 0.0 - d; } return d < 0.001; }
+function approx(a: f64, b: f64): bool { let d: f64 = a - b; if (d < 0.0) { d = 0.0 - d; } return d < 0.001; }
 function main(): i32 {
     // ---- hypot (f64) ----
     if (!approx((3.0).hypot(4.0), 5.0)) { return 1; }

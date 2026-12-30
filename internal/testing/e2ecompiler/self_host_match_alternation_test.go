@@ -82,14 +82,14 @@ func TestSelfHostLiteralAlternationSharesBody(t *testing.T) {
 	}
 }
 
-const selectLetForm = `@noinline function picked(c: boolean, a: i32, b: i32): i32 {
+const selectLetForm = `@noinline function picked(c: bool, a: i32, b: i32): i32 {
   let base = if (c) { 7 } else { 3 };
   let ptr = if (c) { a } else { b };
   return base * 100 + ptr;
 }
 `
 
-const selectAssignForm = `@noinline function picked(c: boolean, a: i32, b: i32): i32 {
+const selectAssignForm = `@noinline function picked(c: bool, a: i32, b: i32): i32 {
   let base = 3;
   let ptr = b;
   if (c) {

@@ -36,7 +36,7 @@ pub function fresh(key: [u8]): Kept {
   return Kept { key: own_key.concat(key), hosts: [] };
 }
 
-function same(a: [u8], b: [u8]): boolean {
+function same(a: [u8], b: [u8]): bool {
   if (a.len() != b.len()) {
     return false;
   }

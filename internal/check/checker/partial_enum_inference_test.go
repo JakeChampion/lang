@@ -5,7 +5,7 @@ import "testing"
 func TestPartialEnumPayloadInference(t *testing.T) {
 	for _, tc := range []struct{ name, source string }{
 		{"inferred-lambda-result", `function main(): i32 { let f = () => { return Ok(3); }; match(f()) { Ok(v) => { return v; }, Err(_) => { return 0; } } }`},
-		{"inferred-lambda-result-join", `function exercise(flag: boolean): void { let f = () => { if (flag) { return Ok(3); } return Err("failure"); }; match(f()) { Ok(v) => { assert(v == 3); }, Err(e) => { assert(e == "failure"); } } }`},
+		{"inferred-lambda-result-join", `function exercise(flag: bool): void { let f = () => { if (flag) { return Ok(3); } return Err("failure"); }; match(f()) { Ok(v) => { assert(v == 3); }, Err(e) => { assert(e == "failure"); } } }`},
 		{"direct-extracted", `function make(): i64 { match (Ok(3)) { Ok(v) => { return v; }, Err(_) => { return 0i64; } } } function main(): i32 { assert(make() == 3i64); return 0; }`},
 		{"same-parameter", `enum Choice[T, E] { Pair(T, T), Reject(E) } function main(): i32 { let o = Pair(1, 4294967297i64); match(o) { Pair(a, b) => { assert(a == 1i64); assert(b == 4294967297i64); }, Reject(_) => { return 1; } } return 0; }`},
 		{"same-parameter-reversed", `enum Choice[T, E] { Pair(T, T), Reject(E) } function main(): i32 { let o = Pair(4294967297i64, 1); match(o) { Pair(a, b) => { assert(a == 4294967297i64); assert(b == 1i64); }, Reject(_) => { return 1; } } return 0; }`},
@@ -42,15 +42,15 @@ func TestPartialEnumPayloadInference(t *testing.T) {
 
 func TestPartialEnumInferenceRejectsKnownConflicts(t *testing.T) {
 	for _, source := range []string{
-		`function exercise(flag: boolean): void { let f = () => { if (flag) { return Ok(3); } return Ok("failure"); }; }`,
+		`function exercise(flag: bool): void { let f = () => { if (flag) { return Ok(3); } return Ok("failure"); }; }`,
 		`function make(): u8 { match (Ok(300)) { Ok(v) => { return v; }, Err(_) => { return 0u8; } } } function main(): i32 { return 0; }`,
 		`function a(o: Result[i32, string]): void {} function b(o: Result[i64, string]): void {} function main(): i32 { let o = Ok(3); a(o); b(o); return 0; }`,
 		`function f(): u8 { let o = Ok(300); match (o) { Ok(v) => { return v; }, Err(_) => { return 0u8; } } }`,
 		`function f(): Result[u8, string] { let o = Ok(300); return o; }`,
 		`function f(): Result[u32, string] { let o = Ok(-3); return o; }`,
 		`function f(): Result[i32, string] { let o = Ok(4294967297); return o; }`,
-		`function f(): Result[string, boolean] { let o = Ok(3); return o; }`,
-		`function f(): Result[i32, boolean] { let o = Err("x"); return o; }`,
+		`function f(): Result[string, bool] { let o = Ok(3); return o; }`,
+		`function f(): Result[i32, bool] { let o = Err("x"); return o; }`,
 		`function main(): i32 { let o = if (true) { Ok(3) } else { Ok("x") }; return 0; }`,
 		`function main(): i32 { let o = Ok("x"); match (o) { Ok(v) => { return v + 1; }, Err(e) => { return 0; } } }`,
 		`function main(): i32 { let o = Err(3); match (o) { Ok(v) => { return 0; }, Err(e) => { return e.len(); } } }`,

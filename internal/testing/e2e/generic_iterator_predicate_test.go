@@ -11,9 +11,9 @@ import (
 var predicateAdapterPrelude = `pub trait Iterator[T] { function (self: Self) next(): Option[(T, Self)]; }
 struct RangeIter { cur: i32, end: i32 }
 impl Iterator[i32] for RangeIter { function (self: Self) next(): Option[(i32, Self)] { if (self.cur >= self.end) { return None; } return Some((self.cur, RangeIter { cur: self.cur + 1, end: self.end })); } }
-function any[T, I: Iterator[T]](it: I, pred: (T) => boolean): boolean { let cur = it; let go = true; while (go) { match (cur.next()) { Some(t) => { if (pred(t.0)) { return true; } cur = t.1; }, None => { go = false; }, } } return false; }
-function all[T, I: Iterator[T]](it: I, pred: (T) => boolean): boolean { let cur = it; let go = true; while (go) { match (cur.next()) { Some(t) => { if (!pred(t.0)) { return false; } cur = t.1; }, None => { go = false; }, } } return true; }
-function find[T, I: Iterator[T]](it: I, pred: (T) => boolean): Option[T] { let cur = it; let go = true; while (go) { match (cur.next()) { Some(t) => { if (pred(t.0)) { return Some(t.0); } cur = t.1; }, None => { go = false; }, } } return None; }
+function any[T, I: Iterator[T]](it: I, pred: (T) => bool): bool { let cur = it; let go = true; while (go) { match (cur.next()) { Some(t) => { if (pred(t.0)) { return true; } cur = t.1; }, None => { go = false; }, } } return false; }
+function all[T, I: Iterator[T]](it: I, pred: (T) => bool): bool { let cur = it; let go = true; while (go) { match (cur.next()) { Some(t) => { if (!pred(t.0)) { return false; } cur = t.1; }, None => { go = false; }, } } return true; }
+function find[T, I: Iterator[T]](it: I, pred: (T) => bool): Option[T] { let cur = it; let go = true; while (go) { match (cur.next()) { Some(t) => { if (pred(t.0)) { return Some(t.0); } cur = t.1; }, None => { go = false; }, } } return None; }
 `
 
 var predicateAdapterCases = []struct {
@@ -21,12 +21,12 @@ var predicateAdapterCases = []struct {
 	main string
 	want int
 }{
-	{"any-hit", `function main(): i32 { if (any(RangeIter { cur: 0, end: 5 }, (x: i32): boolean => { return x == 3; })) { return 5; } return 0; }`, 5},
-	{"any-miss", `function main(): i32 { if (any(RangeIter { cur: 0, end: 5 }, (x: i32): boolean => { return x > 9; })) { return 0; } return 9; }`, 9},
-	{"all-true", `function main(): i32 { if (all(RangeIter { cur: 0, end: 5 }, (x: i32): boolean => { return x < 10; })) { return 6; } return 0; }`, 6},
-	{"all-false", `function main(): i32 { if (all(RangeIter { cur: 0, end: 5 }, (x: i32): boolean => { return x % 2 == 0; })) { return 0; } return 8; }`, 8},
-	{"find-some", `function main(): i32 { match (find(RangeIter { cur: 0, end: 9 }, (x: i32): boolean => { return x >= 2 && x % 2 == 0; })) { Some(v) => { return v; }, None => { return 99; } } }`, 2},
-	{"find-none", `function main(): i32 { match (find(RangeIter { cur: 0, end: 3 }, (x: i32): boolean => { return x > 100; })) { Some(v) => { return v; }, None => { return 7; } } }`, 7},
+	{"any-hit", `function main(): i32 { if (any(RangeIter { cur: 0, end: 5 }, (x: i32): bool => { return x == 3; })) { return 5; } return 0; }`, 5},
+	{"any-miss", `function main(): i32 { if (any(RangeIter { cur: 0, end: 5 }, (x: i32): bool => { return x > 9; })) { return 0; } return 9; }`, 9},
+	{"all-true", `function main(): i32 { if (all(RangeIter { cur: 0, end: 5 }, (x: i32): bool => { return x < 10; })) { return 6; } return 0; }`, 6},
+	{"all-false", `function main(): i32 { if (all(RangeIter { cur: 0, end: 5 }, (x: i32): bool => { return x % 2 == 0; })) { return 0; } return 8; }`, 8},
+	{"find-some", `function main(): i32 { match (find(RangeIter { cur: 0, end: 9 }, (x: i32): bool => { return x >= 2 && x % 2 == 0; })) { Some(v) => { return v; }, None => { return 99; } } }`, 2},
+	{"find-none", `function main(): i32 { match (find(RangeIter { cur: 0, end: 3 }, (x: i32): bool => { return x > 100; })) { Some(v) => { return v; }, None => { return 7; } } }`, 7},
 }
 
 func TestNativeGenericPredicateAdapters(t *testing.T) {

@@ -5,7 +5,7 @@ import "./typeinfo";
 import "./sourcepos";
 import "./util";
 
-pub struct Counted { f: ssasem.Func, changed: boolean }
+pub struct Counted { f: ssasem.Func, changed: bool }
 
 // A loop header phi that starts as an empty array and gets an append of
 // itself on the back edge holds one element for each trip. Its length is the
@@ -82,7 +82,7 @@ function lifted(f: ssasem.Func, d: ssa.DefSites, hi: i32, at: i32): Option[ssase
   return Some(ssasem.Func { ...f, graph: ssa.SFunc { ...g, blocks: blocks } });
 }
 
-function liftable(f: ssasem.Func, d: ssa.DefSites, ins: ssa.SInst, at: i32, done: i32[]): boolean {
+function liftable(f: ssasem.Func, d: ssa.DefSites, ins: ssa.SInst, at: i32, done: i32[]): bool {
   if (ins.result < 0) {
     return false;
   }
@@ -147,7 +147,7 @@ function definition(f: ssasem.Func, d: ssa.DefSites, value: i32): Option[ssa.SIn
   return Some(f.graph.blocks[d.block[value]].insts[d.at[value]]);
 }
 
-function empty(f: ssasem.Func, d: ssa.DefSites, value: i32, depth: i32): boolean {
+function empty(f: ssasem.Func, d: ssa.DefSites, value: i32, depth: i32): bool {
   if (depth > 8) {
     return false;
   }

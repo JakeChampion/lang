@@ -187,7 +187,7 @@ pub function tabs_expanded(text: string, at: i32, end: i32): string {
 // The lines of the message after the header, from `at`: each line with
 // `indent` spaces, and the tabs expanded with `tabs`. The empty lines at
 // the start go, and `short` stops at the first empty line.
-function remainder(text: string, at_in: i32, indent: i32, tabs: boolean, short: boolean, ctx: Context): string {
+function remainder(text: string, at_in: i32, indent: i32, tabs: bool, short: bool, ctx: Context): string {
   let at = at_in;
   let out = "";
   let first = true;
@@ -213,12 +213,12 @@ function remainder(text: string, at_in: i32, indent: i32, tabs: boolean, short: 
 // ---- The matches of grep in the text (append_line_with_color of git) ----
 
 // A pattern of grep: its regex, or a fixed text.
-pub struct HiPattern { re: bre.Bre[], fixed: string, icase: boolean }
+pub struct HiPattern { re: bre.Bre[], fixed: string, icase: bool }
 
 // The patterns of `--grep`, `--author` and `--committer`, and the colors
 // of `color.grep.selected` and `color.grep.matchSelected`. With no
 // patterns or with `--invert-grep`, there is no color.
-pub struct Highlight { body: HiPattern[], authors: HiPattern[], committers: HiPattern[], line: string, matched: string, invert: boolean }
+pub struct Highlight { body: HiPattern[], authors: HiPattern[], committers: HiPattern[], line: string, matched: string, invert: bool }
 
 pub function no_highlight(): Highlight {
   return Highlight { body: [], authors: [], committers: [], line: "", matched: "", invert: false };
@@ -257,7 +257,7 @@ function with_color(set: string, text: string): string {
 
 // The bytes `from` to `to` of `text` with each match of `pats` in its
 // color: the leftmost match of the patterns, and the longest of those.
-pub function highlighted(h: Highlight, pats: HiPattern[], on: boolean, text: string, from: i32, to: i32): string {
+pub function highlighted(h: Highlight, pats: HiPattern[], on: bool, text: string, from: i32, to: i32): string {
   if (!on || h.invert || pats.len() == 0) {
     return objects.part(text, from, to);
   }
@@ -291,7 +291,7 @@ pub function highlighted(h: Highlight, pats: HiPattern[], on: boolean, text: str
 // A line of the message, with its tabs expanded when `tabs` is true, and
 // the matches of `--grep` in their colors: each part between two tabs has
 // its own matches, as in `strbuf_add_tabexpand` of git.
-function highlighted_line(ctx: Context, text: string, at: i32, end: i32, tabs: boolean): string {
+function highlighted_line(ctx: Context, text: string, at: i32, end: i32, tabs: bool): string {
   let h = ctx.hi;
   if (!tabs) {
     return highlighted(h, h.body, ctx.color, text, at, end);
@@ -337,7 +337,7 @@ function rtrim(text: string): string {
 // the text, which `%<|(N)` counts. `notes` is the text of the notes of
 // the commit when `notes_shown` is true, which `%N` gives. `sig` is the
 // check of the signature of the commit, which `%G?` and the others give.
-pub struct Context { abbrev: (string) => string, abbrev_commit: boolean, parents: string[], dates: date.Mode, decorations: Decoration[], mailmap: mailmap.Mailmap, use_mailmap: boolean, mark: string, side: string, reflog: ReflogLine[], color: boolean, pal: color.Palette, hi: Highlight, from: string, graph_width: i32, notes: string, notes_shown: boolean, sig: sig.Check }
+pub struct Context { abbrev: (string) => string, abbrev_commit: bool, parents: string[], dates: date.Mode, decorations: Decoration[], mailmap: mailmap.Mailmap, use_mailmap: bool, mark: string, side: string, reflog: ReflogLine[], color: bool, pal: color.Palette, hi: Highlight, from: string, graph_width: i32, notes: string, notes_shown: bool, sig: sig.Check }
 
 // A ref that names a commit, with its kind (`color.DECORATION_LOCAL` and
 // the others). A decoration of `HEAD` that names a branch of the commit
@@ -346,7 +346,7 @@ pub struct Decoration { name: string, kind: i32, branch: string }
 
 // The decorations `ds` between `prefix` and `suffix`, with `, ` between
 // two: `format_decorations` of git.
-pub function decorations_text(ds: Decoration[], with_color: boolean, pal: color.Palette, prefix: string, suffix: string): string {
+pub function decorations_text(ds: Decoration[], with_color: bool, pal: color.Palette, prefix: string, suffix: string): string {
   if (ds.len() == 0) {
     return "";
   }
@@ -401,7 +401,7 @@ function shown_parents(ctx: Context, names: string[]): string {
   return out;
 }
 
-function user_line(ctx: Context, what: string, p: Person, fuller: boolean): string {
+function user_line(ctx: Context, what: string, p: Person, fuller: bool): string {
   let id = p.name + " <" + p.email + ">";
   let h = ctx.hi;
   return what + ": " + (if (fuller) { "    " } else { "" }) + highlighted(h, if (what == "Author") { h.authors } else { h.committers }, ctx.color, id, 0, id.len()) + "\n";
@@ -444,7 +444,7 @@ pub function reflog_header(e: ReflogLine): string {
 // True when the format has a placeholder `%G`, for which git checks the
 // signature of the commit, with or without `+`, `-` or a space before the
 // letter.
-pub function uses_signature(format: string): boolean {
+pub function uses_signature(format: string): bool {
   let i = 0;
   while (i + 1 < format.len()) {
     if (format[i] != b'%') {
@@ -487,7 +487,7 @@ pub function pretty(c: Commit, ctx: Context, form: string): string {
 
 // The first line of a built-in form: `commit HASH` with the parents and
 // the decorations.
-pub function first_line(c: Commit, ctx: Context, form: string, with_parents: boolean): string {
+pub function first_line(c: Commit, ctx: Context, form: string, with_parents: bool): string {
   let abbrev = ctx.abbrev;
   let name = if (ctx.abbrev_commit) { abbrev(c.hash) } else { c.hash };
   let mark = if (ctx.mark.len() > 0) { ctx.mark + " " } else { "" };
@@ -584,7 +584,7 @@ function person_field(raw: Person, letter: u8, ctx: Context): Option[string] {
   };
 }
 
-function commit_color(pal: color.Palette, text: string, auto: boolean): string {
+function commit_color(pal: color.Palette, text: string, auto: bool): string {
   return if (auto) { pal.get(color.COMMIT) + text + color.RESET } else { text };
 }
 
@@ -592,7 +592,7 @@ function commit_color(pal: color.Palette, text: string, auto: boolean): string {
 // count of bytes that it takes, or 0: `parse_color` of git. With no
 // colors, only `%C(always,...)` gives a text. A spec that is not a color
 // gives none, and `bad_color` finds it first.
-function color_placeholder(format: string, at: i32, want: boolean): (string, i32) {
+function color_placeholder(format: string, at: i32, want: bool): (string, i32) {
   if (at + 1 < format.len() && format[at + 1] == b'(') {
     let close = at + 2;
     while (close < format.len() && format[close] != b')') {
@@ -621,7 +621,7 @@ function color_placeholder(format: string, at: i32, want: boolean): (string, i32
 
 // The color of a spec of `%C(...)` without its `auto,` or `always,`, and
 // false when the spec gives no color.
-function color_spec(text: string, want: boolean): (string, boolean) {
+function color_spec(text: string, want: bool): (string, bool) {
   if (text.starts_with("auto,")) {
     return (objects.part(text, 5, text.len()), want);
   }
@@ -633,7 +633,7 @@ function color_spec(text: string, want: boolean): (string, boolean) {
 
 // The first color spec of the format that is not a color, which git
 // stops on, or an empty string.
-pub function bad_color(format: string, want: boolean): string {
+pub function bad_color(format: string, want: bool): string {
   let i = 0;
   while (i + 1 < format.len()) {
     if (format[i] == b'%' && format[i + 1] == b'%') {
@@ -660,7 +660,7 @@ pub function bad_color(format: string, want: boolean): string {
 
 // The text for the placeholder at `at`, which is after a `%`, and the
 // count of bytes that it takes. A count of 0 is not a placeholder.
-function placeholder(c: Commit, ctx: Context, format: string, at: i32, auto: boolean): (string, i32) {
+function placeholder(c: Commit, ctx: Context, format: string, at: i32, auto: bool): (string, i32) {
   let letter = format[at];
   let abbrev = ctx.abbrev;
   if ((letter == b'a' || letter == b'c') && at + 1 < format.len()) {
@@ -765,7 +765,7 @@ const FORMATTING_LIMIT: i64 = 16384;
 // far, the colors of `%C(auto)`, the padding, the side and the cut that the
 // next placeholder takes, and the wrap of `%w()` with the start of the text
 // that it wraps.
-struct Expansion { out: string, auto: boolean, padding: i32, flush: i32, trunc: i32, wrap_start: i32, width: i32, indent1: i32, indent2: i32 }
+struct Expansion { out: string, auto: bool, padding: i32, flush: i32, trunc: i32, wrap_start: i32, width: i32, indent1: i32, indent2: i32 }
 
 // The number at `at`, as `strtol` of C reads it: the white space, a sign
 // and the digits. It gives the place after the digits, or `at` when there

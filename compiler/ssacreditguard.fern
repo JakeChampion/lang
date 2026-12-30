@@ -18,7 +18,7 @@ function failed(a: Arena, why: string): Result[Built, BuildError] {
   return Err(BuildError { arena: a, message: why });
 }
 
-function valid(a: Arena, id: i32): boolean {
+function valid(a: Arena, id: i32): bool {
   return id >= 0 && id < a.nodes.len();
 }
 
@@ -131,7 +131,7 @@ pub function select(a: Arena, condition: i32, when_true: i32, when_false: i32): 
   return combine(no.arena, 0, yes.id, no.id);
 }
 
-pub function evaluate(a: Arena, id: i32, variables: i32[], values: boolean[]): Option[i32] {
+pub function evaluate(a: Arena, id: i32, variables: i32[], values: bool[]): Option[i32] {
   if (!valid(a, id) || variables.len() != values.len()) {
     return None;
   }
@@ -157,7 +157,7 @@ pub function evaluate(a: Arena, id: i32, variables: i32[], values: boolean[]): O
   return Some(a.nodes[at].value);
 }
 
-pub function is_constant(a: Arena, id: i32, value: i32): boolean {
+pub function is_constant(a: Arena, id: i32, value: i32): bool {
   return valid(a, id) && a.nodes[id].variable < 0 && a.nodes[id].value == value;
 }
 

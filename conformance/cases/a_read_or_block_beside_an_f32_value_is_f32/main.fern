@@ -2,7 +2,7 @@ function two[T](a: T, b: T): T {
   return b;
 }
 
-function yes(): boolean {
+function yes(): bool {
   return args().len() >= 0;
 }
 

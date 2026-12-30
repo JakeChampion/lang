@@ -151,7 +151,7 @@ pub function carry(g: state.Gba): i32 {
 }
 
 // `a` plus `b` plus `c`. With `s`, the sum sets the four flags.
-pub function add3(g: state.Gba, a: i32, b: i32, c: i32, s: boolean): i32 {
+pub function add3(g: state.Gba, a: i32, b: i32, c: i32, s: bool): i32 {
   let wide = (a as u32) as i64 + (b as u32) as i64 + c as i64;
   let r = ((wide & 0xFFFFFFFFi64) as u32) as i32;
   if (s) {
@@ -169,7 +169,7 @@ pub function add3(g: state.Gba, a: i32, b: i32, c: i32, s: boolean): i32 {
 }
 
 // An addition or a subtraction of the operation `opc` on data.
-pub function sum(g: state.Gba, opc: i32, a: i32, b: i32, s: boolean): i32 {
+pub function sum(g: state.Gba, opc: i32, a: i32, b: i32, s: bool): i32 {
   let c = carry(g);
   if (opc == 2 || opc == 10) {
     return add3(g, a, ~b, 1, s);
@@ -259,7 +259,7 @@ function shift_signed(g: state.Gba, v: i32, n: i32): i32 {
 
 // `v` turned right by `n` bits. A count of 0 in an instruction turns `v`
 // by one bit through the flag C.
-function turn(g: state.Gba, v: i32, n: i32, fixed: boolean): i32 {
+function turn(g: state.Gba, v: i32, n: i32, fixed: bool): i32 {
   if (n == 0 && fixed) {
     let out = carry(g) << 31 | lsr(v, 1);
     set_shift_carry(g, v);
@@ -276,7 +276,7 @@ function turn(g: state.Gba, v: i32, n: i32, fixed: boolean): i32 {
 // `v` after the shift of the kind `kind` by `n` bits. `fixed` tells that
 // the count is in the instruction, where a count of 0 means 32 for the
 // shifts to the right. The carry of the shift goes in SHIFT_CARRY.
-pub function shift(g: state.Gba, kind: i32, v: i32, n: i32, fixed: boolean): i32 {
+pub function shift(g: state.Gba, kind: i32, v: i32, n: i32, fixed: bool): i32 {
   if (kind == 0) {
     return shift_left(g, v, n);
   }
@@ -295,7 +295,7 @@ const TESTED: i32[] = [FLAG_Z, FLAG_C, FLAG_N, FLAG_V];
 
 // The kinds of condition from 4 that the flags `f` hold: C and not Z,
 // N the same as V, and that with not Z. The kind 7 always holds.
-function compound(f: i32, kind: i32): boolean {
+function compound(f: i32, kind: i32): bool {
   let z = (f & FLAG_Z) != 0;
   let same = f < 0 == ((f & FLAG_V) != 0);
   if (kind == 4) {
@@ -309,7 +309,7 @@ function compound(f: i32, kind: i32): boolean {
 
 // The condition `c` of an instruction holds for the flags `f`. The low
 // bit of a condition asks for the opposite of its kind.
-pub function holds(f: i32, c: i32): boolean {
+pub function holds(f: i32, c: i32): bool {
   let kind = c >> 1;
   let yes = if (kind < 4) { (f & TESTED[kind]) != 0 } else { compound(f, kind) };
   return yes != ((c & 1) != 0 && kind != 7);
@@ -357,7 +357,7 @@ function operand2(g: state.Gba, op: i32): i32 {
 
 // The result of the operation `opc` on `a` and `b`. `sets` tells that
 // the operation sets the flags.
-function result(g: state.Gba, opc: i32, a: i32, b: i32, sets: boolean): i32 {
+function result(g: state.Gba, opc: i32, a: i32, b: i32, sets: bool): i32 {
   if (SUMS[opc] == 1) {
     return sum(g, opc, a, b, sets);
   }
@@ -419,7 +419,7 @@ function status(g: state.Gba, op: i32): i32 {
 
 // The cycles of a product by `b`: one for each byte of `b` to the last
 // one that is not a copy of the sign, or not 0 when `signed` is false.
-pub function product_cycles(b: i32, signed: boolean): i32 {
+pub function product_cycles(b: i32, signed: bool): i32 {
   for n in 1..4 {
     let high = b >> n * 8;
     if (high == 0 || signed && high == -1) {
@@ -633,7 +633,7 @@ function block_moved(g: state.Gba, op: i32, list: i32, a: i32, after: i32): void
 // register moves the register 15 and changes the base by 64.
 // The cycles, after the first one, of a load or a store of `n`
 // registers. `jumps` tells that a load puts a value in the register 15.
-pub function block_cycles(n: i32, load: boolean, jumps: boolean): i32 {
+pub function block_cycles(n: i32, load: bool, jumps: bool): i32 {
   if (!load) {
     return n;
   }

@@ -1,8 +1,8 @@
 import "core/cmp";
 
-pub struct Layout { ok: boolean, why: string, slots: i32[], count: i32 }
+pub struct Layout { ok: bool, why: string, slots: i32[], count: i32 }
 
-pub struct Region { ok: boolean, why: string, blocks: Layout[], transient: i32, keep_count: i32, scratch_start: i32 }
+pub struct Region { ok: bool, why: string, blocks: Layout[], transient: i32, keep_count: i32, scratch_start: i32 }
 
 struct TokenSpan { row: i32, start: i32, end: i32 }
 
@@ -50,11 +50,11 @@ pub function assign(starts: i32[], ends: i32[]): Layout {
   return Layout { ok: true, why: "", slots: slots, count: occupied_until.len() };
 }
 
-function invalid_layout_row(starts: i32[], ends: i32[], slots: i32[], count: i32, row: i32): boolean {
+function invalid_layout_row(starts: i32[], ends: i32[], slots: i32[], count: i32, row: i32): bool {
   return starts[row] < 0 || ends[row] < starts[row] || slots[row] < 0 || slots[row] >= count;
 }
 
-function spans_overlap(starts: i32[], ends: i32[], row: i32, other: i32): boolean {
+function spans_overlap(starts: i32[], ends: i32[], row: i32, other: i32): bool {
   return starts[row] <= ends[other] && starts[other] <= ends[row];
 }
 
@@ -107,7 +107,7 @@ pub function region(starts: i32[][], ends: i32[][], first: i32): Region {
   return Region { ok: true, why: "", blocks: blocks, transient: first, keep_count: keep_count, scratch_start: first + 1 + keep_count };
 }
 
-function invalid_region_dimensions(starts: i32[][], ends: i32[][], first: i32, r: Region): boolean {
+function invalid_region_dimensions(starts: i32[][], ends: i32[][], first: i32, r: Region): bool {
   return !r.ok || starts.len() != ends.len() || r.blocks.len() != starts.len()
     || first < 0 || first == 2147483647 || r.transient != first || r.keep_count < 0;
 }

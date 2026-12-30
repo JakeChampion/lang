@@ -182,7 +182,7 @@ function usage(status: i32): void {
 }
 
 // `utf8` is set when the locale reads text as UTF-8.
-struct Opts { debug: boolean, quiet: boolean, extended: boolean, separate: boolean, in_place: boolean, suffix: string, posix: i32, zero: boolean, unbuffered: boolean, line_len: i32, follow: boolean, sandbox: boolean, utf8: boolean }
+struct Opts { debug: bool, quiet: bool, extended: bool, separate: bool, in_place: bool, suffix: string, posix: i32, zero: bool, unbuffered: bool, line_len: i32, follow: bool, sandbox: bool, utf8: bool }
 
 struct Addr { kind: i32, n: u64, step: u64, rx: i32 }
 
@@ -190,7 +190,7 @@ struct Addr { kind: i32, n: u64, step: u64, rx: i32 }
 // closing brace of {. `out` is the output of w, W and the w flag of s.
 // In a UTF-8 locale `ymap` holds the characters of y in pairs, and `table`
 // is empty unless each pair maps a byte of ASCII to one byte.
-struct Cmd { a1: Addr, a2: Addr, bang: boolean, op: u8, text: u8[], name: string, num: i32, jump: i32, sub: i32, out: i32, table: u8[], ymap: u8[][] }
+struct Cmd { a1: Addr, a2: Addr, bang: bool, op: u8, text: u8[], name: string, num: i32, jump: i32, sub: i32, out: i32, table: u8[], ymap: u8[][] }
 
 // An empty regex stands for the last regex that ran. `nosub` marks a regex of
 // an address: GNU sed compiles it without groups, and checks the groups when
@@ -199,20 +199,20 @@ struct Cmd { a1: Addr, a2: Addr, bang: boolean, op: u8, text: u8[], name: string
 // `syntax` is the syntax of `re`. `dfa` holds the dfa of GNU sed for a regex
 // with the M flag, when whole_test needs a regex other than `re`. `resub`
 // holds the regex that live_rx gives after an s command takes its groups.
-struct Rx { re: bre.Bre, empty: boolean, nosub: boolean, src: u8[], icase: boolean, multi: boolean, syntax: bre.Syntax, dfa: bre.Bre[], resub: Rx[] }
+struct Rx { re: bre.Bre, empty: bool, nosub: bool, src: u8[], icase: bool, multi: bool, syntax: bre.Syntax, dfa: bre.Bre[], resub: Rx[] }
 
 struct ROp { kind: i32, text: u8[], n: i32 }
 
 // `text` is the replacement and `numb` the number flag, 0 when absent, as
 // --debug prints them.
-struct Sub { rx: i32, ops: ROp[], global: boolean, nth: u64, print: i32, eval: boolean, out: i32, cased: boolean, refs: i32, text: u8[], numb: u64 }
+struct Sub { rx: i32, ops: ROp[], global: bool, nth: u64, print: i32, eval: bool, out: i32, cased: bool, refs: i32, text: u8[], numb: u64 }
 
 // Where the script reader is: a file and its line, or an -e expression.
-struct Loc { is_file: boolean, fname: string, line: i32, expr: i32 }
+struct Loc { is_file: bool, fname: string, line: i32, expr: i32 }
 
 struct WFile { name: string, w: Writer, kind: i32 }
 
-struct Comp { o: Opts, src: u8[], pos: i32, ch: i32, loc: Loc, nexpr: i32, first: boolean, cmds: Cmd[], rxs: Rx[], subs: Sub[], wfiles: WFile[], rnames: string[], blocks: i32[], block_locs: Loc[], pending: i32, pend: u8[], quiet: boolean }
+struct Comp { o: Opts, src: u8[], pos: i32, ch: i32, loc: Loc, nexpr: i32, first: bool, cmds: Cmd[], rxs: Rx[], subs: Sub[], wfiles: WFile[], rnames: string[], blocks: i32[], block_locs: Loc[], pending: i32, pend: u8[], quiet: bool }
 
 // ---------------------------------------------------------------------------
 // Messages
@@ -286,15 +286,15 @@ function savchar(c: Comp): Comp {
   return Comp { ...c, pos: c.pos - 1 };
 }
 
-function is_blank(ch: i32): boolean {
+function is_blank(ch: i32): bool {
   return ch == 32 || ch == 9;
 }
 
-function is_space(ch: i32): boolean {
+function is_space(ch: i32): bool {
   return ch == 32 || ch >= 9 && ch <= 13;
 }
 
-function is_digit(ch: i32): boolean {
+function is_digit(ch: i32): bool {
   return ch >= 48 && ch <= 57;
 }
 
@@ -380,7 +380,7 @@ function script_char_width(lead: i32): i32 {
 
 // A prefix can still be incomplete when the script ends. glibc checks for
 // overlong encodings and surrogates when the final byte arrives.
-function script_second_byte_ok(lead: i32, second: i32): boolean {
+function script_second_byte_ok(lead: i32, second: i32): bool {
   return match (lead) {
     0xe0 => second >= 0xa0,
     0xed => second < 0xa0,
@@ -423,7 +423,7 @@ function check_delimiter(c: Comp, slash: i32): void {
 // replacement whose delimiter is &. In a regex, a bracket expression is
 // copied as it is: the delimiter does not end it, and a backslash in it is
 // a literal character.
-function match_slash(c0: Comp, slash: i32, regex: boolean): (Comp, u8[], boolean) {
+function match_slash(c0: Comp, slash: i32, regex: bool): (Comp, u8[], bool) {
   check_delimiter(c0, slash);
   let c = c0;
   let h = buf_new(32);
@@ -689,14 +689,14 @@ function no_addr(): Addr {
   return Addr { kind: A_NONE, n: 0, step: 0, rx: -1 };
 }
 
-function make_rx(text: u8[], syntax: bre.Syntax, nosub: boolean): Rx {
+function make_rx(text: u8[], syntax: bre.Syntax, nosub: bool): Rx {
   let re = bre.bre_compile_bytes_syntax(text, syntax);
   let multi = syntax.multiline;
   let dfa = if (multi && re.buf_anchor && !re.no_dfa) { [bre.bre_dfa_bytes(text, syntax)] } else { [] };
   return Rx { re: re, empty: false, nosub: nosub, src: text, icase: syntax.icase, multi: multi, syntax: syntax, dfa: dfa, resub: [] };
 }
 
-function compile_rx(c: Comp, pat: u8[], icase: boolean, multi: boolean, refs: i32, subst: boolean): (Comp, i32) {
+function compile_rx(c: Comp, pat: u8[], icase: bool, multi: bool, refs: i32, subst: bool): (Comp, i32) {
   let idx = c.rxs.len();
   if (pat.len() == 0) {
     if (icase || multi) {
@@ -723,7 +723,7 @@ function compile_rx(c: Comp, pat: u8[], icase: boolean, multi: boolean, refs: i3
   return (Comp { ...c, rxs: c.rxs.append(rx) }, idx);
 }
 
-function compile_address(c0: Comp, ch: i32): (Comp, Addr, boolean) {
+function compile_address(c0: Comp, ch: i32): (Comp, Addr, bool) {
   let c = c0;
   if (ch == 47 || ch == 92) {
     let delim = ch;
@@ -731,7 +731,7 @@ function compile_address(c0: Comp, ch: i32): (Comp, Addr, boolean) {
       c = inchar(c);
       delim = c.ch;
     }
-    let ms: (Comp, u8[], boolean) = match_slash(c, delim, true);
+    let ms: (Comp, u8[], bool) = match_slash(c, delim, true);
     c = ms.0;
     if (!ms.2) {
       bad_prog(c, "unterminated address regex");
@@ -781,7 +781,7 @@ function compile_address(c0: Comp, ch: i32): (Comp, Addr, boolean) {
   return (c, no_addr(), false);
 }
 
-function new_cmd(a1: Addr, a2: Addr, bang: boolean, op: i32): Cmd {
+function new_cmd(a1: Addr, a2: Addr, bang: bool, op: i32): Cmd {
   return Cmd { a1: a1, a2: a2, bang: bang, op: op as u8, text: [], name: "", num: -1, jump: -1, sub: -1, out: -1, table: [], ymap: [] };
 }
 
@@ -812,7 +812,7 @@ function compile_command(c0: Comp): Comp {
   let c = c0;
   let a1 = no_addr();
   let a2 = no_addr();
-  let r: (Comp, Addr, boolean) = compile_address(c, c.ch);
+  let r: (Comp, Addr, bool) = compile_address(c, c.ch);
   c = r.0;
   if (r.2) {
     a1 = r.1;
@@ -822,7 +822,7 @@ function compile_command(c0: Comp): Comp {
     c = in_nonblank(c);
     if (c.ch == 44) {
       c = in_nonblank(c);
-      let r2: (Comp, Addr, boolean) = compile_address(c, c.ch);
+      let r2: (Comp, Addr, bool) = compile_address(c, c.ch);
       c = r2.0;
       if (!r2.2) {
         bad_prog(c, "unexpected `,'");
@@ -934,7 +934,7 @@ function compile_comment(c0: Comp, cmd: Cmd): Comp {
 // GNU sed compares the requested version with its release using strverscmp.
 // Release components start with nonzero digits. A leading zero in the
 // request therefore sorts first, even when more digits follow it.
-function requires_newer_sed(request: string): boolean {
+function requires_newer_sed(request: string): bool {
   let release = "4.9";
   let i = 0;
   while (i < request.len() && i < release.len()) {
@@ -1192,20 +1192,20 @@ function open_wfile(c0: Comp): (Comp, i32) {
 function compile_subst(c0: Comp, cmd: Cmd): Comp {
   let c = inchar(c0);
   let slash = c.ch;
-  let m1: (Comp, u8[], boolean) = match_slash(c, slash, true);
+  let m1: (Comp, u8[], bool) = match_slash(c, slash, true);
   c = m1.0;
   if (!m1.2) {
     bad_prog(c, "unterminated `s' command");
   }
-  let m2: (Comp, u8[], boolean) = match_slash(c, slash, false);
+  let m2: (Comp, u8[], bool) = match_slash(c, slash, false);
   c = m2.0;
   if (!m2.2) {
     bad_prog(c, "unterminated `s' command");
   }
   let rtext = normalize(c, m2.1, TEXT_REPLACEMENT);
-  let rp: (ROp[], i32, boolean) = parse_replacement(c, rtext);
+  let rp: (ROp[], i32, bool) = parse_replacement(c, rtext);
   let sub = Sub { rx: -1, ops: rp.0, global: false, nth: 0, print: 0, eval: false, out: -1, cased: rp.2, refs: rp.1, text: rtext, numb: 0 };
-  let fl: (Comp, Sub, boolean, boolean) = subst_flags(c, sub);
+  let fl: (Comp, Sub, bool, bool) = subst_flags(c, sub);
   c = fl.0;
   sub = fl.1;
   let rr: (Comp, i32) = compile_rx(c, m1.1, fl.2, fl.3, rp.1, true);
@@ -1226,7 +1226,7 @@ function compile_subst(c0: Comp, cmd: Cmd): Comp {
 // belong to the regex.
 // One arm for each flag of s.
 // fern-lint: allow cyclomatic-complexity
-function subst_flags(c0: Comp, sub0: Sub): (Comp, Sub, boolean, boolean) {
+function subst_flags(c0: Comp, sub0: Sub): (Comp, Sub, bool, bool) {
   let c = c0;
   let sub = sub0;
   let icase = false;
@@ -1287,7 +1287,7 @@ function subst_flags(c0: Comp, sub0: Sub): (Comp, Sub, boolean, boolean) {
 // parse_replacement splits a replacement into literal text, group references
 // and case conversions. It gives the highest group referenced, and whether a
 // case conversion is present.
-function parse_replacement(c: Comp, t: u8[]): (ROp[], i32, boolean) {
+function parse_replacement(c: Comp, t: u8[]): (ROp[], i32, bool) {
   let ops: ROp[] = [];
   let h = buf_new(t.len() + 1);
   let max = 0;
@@ -1381,12 +1381,12 @@ function y_text(c: Comp, t: u8[]): u8[] {
 function compile_translate(c0: Comp, cmd: Cmd): Comp {
   let c = inchar(c0);
   let slash = c.ch;
-  let m1: (Comp, u8[], boolean) = match_slash(c, slash, false);
+  let m1: (Comp, u8[], bool) = match_slash(c, slash, false);
   c = m1.0;
   if (!m1.2) {
     bad_prog(c, "unterminated `y' command");
   }
-  let m2: (Comp, u8[], boolean) = match_slash(c, slash, false);
+  let m2: (Comp, u8[], bool) = match_slash(c, slash, false);
   c = m2.0;
   if (!m2.2) {
     bad_prog(c, "unterminated `y' command");
@@ -1395,7 +1395,7 @@ function compile_translate(c0: Comp, cmd: Cmd): Comp {
   let dst = y_text(c, m2.1);
   // ASCII pairs need no character arrays. Debug output keeps the original
   // pairs in script order, including duplicates.
-  if (c.o.utf8 && (c.o.debug || src.any((b: u8): boolean => b >= 128u8) || dst.any((b: u8): boolean => b >= 128u8))) {
+  if (c.o.utf8 && (c.o.debug || src.any((b: u8): bool => b >= 128u8) || dst.any((b: u8): bool => b >= 128u8))) {
     return compile_translate_utf8(c, cmd, chars_of(src), chars_of(dst));
   }
   if (src.len() != dst.len()) {
@@ -1483,7 +1483,7 @@ function translate_chars(h: usize, ps: u8[], pairs: u8[][]): u8[] {
 // A pair of y matches a character of the text when its first n bytes are
 // the n bytes of that character, as in GNU sed. Thus a byte that starts no
 // character takes the first pair whose character starts with it.
-function same_bytes(a: u8[], t: u8[], at: i32, n: i32): boolean {
+function same_bytes(a: u8[], t: u8[], at: i32, n: i32): bool {
   if (a.len() < n) {
     return false;
   }
@@ -1498,9 +1498,9 @@ function same_bytes(a: u8[], t: u8[], at: i32, n: i32): boolean {
 // The script after every chunk: the program the run executes.
 // The state of --debug: each command as it prints it, the depth of the
 // blocks in the trace, and a mark for each e command that ran.
-struct Debug { cmds: u8[][], level: Cell[i32], ran: Cell[boolean[]] }
+struct Debug { cmds: u8[][], level: Cell[i32], ran: Cell[bool[]] }
 
-struct Prog { translation: usize, cmds: Cmd[], rxs: Rx[], subs: Sub[], o: Opts, wfiles: WFile[], rnames: string[], where: string, delim: i32, debug: boolean, dbg: Debug }
+struct Prog { translation: usize, cmds: Cmd[], rxs: Rx[], subs: Sub[], o: Opts, wfiles: WFile[], rnames: string[], where: string, delim: i32, debug: bool, dbg: Debug }
 
 // late_null_data completes a regex with the M flag that comes before -z. A
 // regex that is only ^ or only $ gets the NUL as its anchor. Each other regex
@@ -1629,24 +1629,24 @@ struct Out { name: string, w: Writer, h: usize, kind: i32, limit: Cell[i64], mod
 // `ends`, `lens` and `checks` tell for each write of GNU since `base` where
 // it ends, the length of the call that made it, and whether that call
 // checks for an error. `exact` writes at once at each write of GNU.
-struct Gm { bs: i64, alloc: boolean, base: i64, gw: i64, ends: i64[], lens: i64[], checks: boolean[], exact: boolean }
+struct Gm { bs: i64, alloc: bool, base: i64, gw: i64, ends: i64[], lens: i64[], checks: bool[], exact: bool }
 
-struct App { file: boolean, data: u8[], name: string }
+struct App { file: bool, data: u8[], name: string }
 
 // A file that R reads a line at a time.
-struct RFile { r: Reader, ok: boolean, buf: u8[], pos: i32, eof: boolean }
+struct RFile { r: Reader, ok: bool, buf: u8[], pos: i32, eof: bool }
 
 // The file that -i edits: its name, the temporary file and its output.
 struct Edit { target: string, tmp: string, st: FileStat }
 
-struct Inp { files: string[], next: i32, r: Reader, open: boolean, name: string, edit: Option[Edit] }
+struct Inp { files: string[], next: i32, r: Reader, open: bool, name: string, edit: Option[Edit] }
 
 // The state of the run. The buffer of the open input and the read position
 // in it are fields of their own, as the reading of each line changes them.
 // `schomped` is the newline state of the spare line of GNU sed. A
 // substitution builds its result in that line and then exchanges it with the
 // pattern space, and `e` exchanges the two again.
-struct Run { ps: u8[], chomped: boolean, schomped: boolean, hold: u8[], hchomped: boolean, replaced: boolean, line: u64, end: i32, code: i32, got: boolean, ibuf: u8[], ipos: i32, ieof: boolean, apps: App[], ranges: i32[], rend: u64[], last_rx: i32, nosub: boolean[], outs: Out[], missing: boolean[], cur: i32, rfiles: RFile[], inp: Inp, bad: boolean }
+struct Run { ps: u8[], chomped: bool, schomped: bool, hold: u8[], hchomped: bool, replaced: bool, line: u64, end: i32, code: i32, got: bool, ibuf: u8[], ipos: i32, ieof: bool, apps: App[], ranges: i32[], rend: u64[], last_rx: i32, nosub: bool[], outs: Out[], missing: bool[], cur: i32, rfiles: RFile[], inp: Inp, bad: bool }
 
 function initial_ranges(p: Prog): i32[] {
   let out: i32[] = [];
@@ -1701,7 +1701,7 @@ function stdio_block(): i64 {
 // its large blocks only when an error found later shows nothing more than
 // an error found at once: each call to stdio checks for an error, and the
 // run writes nowhere else and reads at most one input.
-function exact_output(p: Prog, inputs: i32): boolean {
+function exact_output(p: Prog, inputs: i32): bool {
   if (p.o.debug || p.o.in_place || p.o.unbuffered || inputs > 1) {
     return true;
   }
@@ -1742,8 +1742,8 @@ function make_rfiles(p: Prog): RFile[] {
   return out;
 }
 
-function falses(n: i32): boolean[] {
-  let out: boolean[] = [];
+function falses(n: i32): bool[] {
+  let out: bool[] = [];
   for _ in 0..n {
     out = out.append(false);
   }
@@ -1802,7 +1802,7 @@ function put_byte(r: Run, i: i32, b: i32): void {
 
 // noted follows one call of GNU sed to stdio, of `n` bytes. `checked` tells
 // that GNU sed checks the call for an error, as ck_fwrite does.
-function noted(r: Run, i: i32, n: i32, checked: boolean): void {
+function noted(r: Run, i: i32, n: i32, checked: bool): void {
   let kind = r.outs[i].kind;
   if (kind == KIND_STDOUT) {
     if (buf_len(r.outs[i].h) as i64 > r.outs[i].limit.get() && n > 0) {
@@ -1901,7 +1901,7 @@ function std_slow(r: Run, i: i32, n: i32, how: i32): void {
 // first write of GNU that ends after the last byte that went out.
 // The result is the count of bytes after a lost one that the buffer of
 // glibc takes again, as calls of one byte.
-function std_write(r: Run, i: i32, all: boolean): i32 {
+function std_write(r: Run, i: i32, all: bool): i32 {
   let o = r.outs[i];
   let g = o.model.get();
   let held = buf_len(o.h);
@@ -2020,7 +2020,7 @@ function missing_newline(p: Prog, own r: Run, i: i32): Run {
   return Run { ...r, missing: r.missing.with(i, false) };
 }
 
-function output_pattern(p: Prog, own r0: Run, i: i32, text: u8[], lo: i32, hi: i32, chomped: boolean): Run {
+function output_pattern(p: Prog, own r0: Run, i: i32, text: u8[], lo: i32, hi: i32, chomped: bool): Run {
   let r = missing_newline(p, r0, i);
   put(r, i, text, lo, hi);
   if (chomped) {
@@ -2245,7 +2245,7 @@ function read_long_line(p: Prog, own r0: Run): Run {
 
 // has_data tells whether the open input has another byte, and reads ahead
 // when its buffer is empty.
-function has_data(p: Prog, own r: Run): (Run, boolean) {
+function has_data(p: Prog, own r: Run): (Run, bool) {
   if (!r.inp.open) {
     return (r, false);
   }
@@ -2264,8 +2264,8 @@ function has_data(p: Prog, own r: Run): (Run, boolean) {
 
 // at_eof tells whether the line just read is the last one. Without -s it
 // opens the next files to look for more input, as GNU sed does.
-function at_eof(p: Prog, own r0: Run): (Run, boolean) {
-  let hd: (Run, boolean) = has_data(p, r0);
+function at_eof(p: Prog, own r0: Run): (Run, bool) {
+  let hd: (Run, bool) = has_data(p, r0);
   let r = hd.0;
   if (hd.1) {
     return (r, false);
@@ -2276,7 +2276,7 @@ function at_eof(p: Prog, own r0: Run): (Run, boolean) {
   while (r.inp.next < r.inp.files.len()) {
     r = close_input(p, r);
     r = open_next(p, r);
-    let more: (Run, boolean) = has_data(p, r);
+    let more: (Run, bool) = has_data(p, r);
     r = more.0;
     if (more.1) {
       return (r, false);
@@ -2470,7 +2470,7 @@ function finish_edit(p: Prog, own r: Run, e: Edit): Run {
 
 // read_pattern_space empties the append queue, then reads the next line into
 // the pattern space, or after it with `append`, as N does.
-function read_pattern_space(p: Prog, own r0: Run, append: boolean): Run {
+function read_pattern_space(p: Prog, own r0: Run, append: bool): Run {
   let r = r0;
   if (r.apps.len() > 0) {
     r = dump_append(p, r);
@@ -2487,7 +2487,7 @@ function read_pattern_space(p: Prog, own r0: Run, append: boolean): Run {
 // read_next_line reads a line that the fast path of read_pattern_space does
 // not take: a line after the pattern space for N, a line past the input
 // buffer, or the first line of the next file.
-function read_next_line(p: Prog, own r0: Run, append: boolean): Run {
+function read_next_line(p: Prog, own r0: Run, append: bool): Run {
   let old = r0.ps;
   let r = Run { ...r0, replaced: false };
   while (true) {
@@ -2544,7 +2544,7 @@ function part_at(ps: u8[], lo: i32): Part {
 
 // by_parts tells if the regex that resolve_rx gave matches one part at a
 // time.
-function by_parts(p: Prog, r: Run): boolean {
+function by_parts(p: Prog, r: Run): bool {
   return p.o.zero && p.rxs[r.last_rx].multi;
 }
 
@@ -2552,7 +2552,7 @@ function by_parts(p: Prog, r: Run): boolean {
 // space from its start. A NUL does not divide the text of the dfa. The result
 // is (decided, hit). The dfa decides an address unless it cannot read the
 // pattern. Without a match of the dfa, the regex cannot match.
-function whole_test(rx: Rx, ps: u8[], address: boolean): (boolean, boolean) {
+function whole_test(rx: Rx, ps: u8[], address: bool): (bool, bool) {
   if (rx.syntax.anchor_byte == 0 && (!address || rx.re.no_dfa)) {
     return (false, true);
   }
@@ -2563,7 +2563,7 @@ function whole_test(rx: Rx, ps: u8[], address: boolean): (boolean, boolean) {
 
 // An s command asks for the groups of a match also without a reference: then
 // `regs` holds and `groups` does not. An address asks for neither.
-function part_match(re: bre.Bre, part: Part, from: i32, regs: boolean, groups: boolean): bre.BreMatch {
+function part_match(re: bre.Bre, part: Part, from: i32, regs: bool, groups: bool): bre.BreMatch {
   let lo = part.lo;
   if (!groups) {
     let (fs, fe) = if (regs) { re.search_regs_bytes(part.text, from, part.hi - lo) } else { re.search_from_bytes(part.text, from, part.hi - lo) };
@@ -2582,7 +2582,7 @@ function part_match(re: bre.Bre, part: Part, from: i32, regs: boolean, groups: b
 
 // part_search gives the leftmost match that starts at or after `start`, in
 // the part `at` or in a part after it. It also gives the part of the match.
-function part_search(re: bre.Bre, ps: u8[], at: Part, start: i32, regs: boolean, groups: boolean): (Part, bre.BreMatch) {
+function part_search(re: bre.Bre, ps: u8[], at: Part, start: i32, regs: bool, groups: bool): (Part, bre.BreMatch) {
   let part = if (start > at.hi) { part_at(ps, start) } else { at };
   let from = start - part.lo;
   while (true) {
@@ -2626,7 +2626,7 @@ function resolve_rx(p: Prog, own r: Run, idx: i32): (Run, bre.Bre) {
   return (r, re);
 }
 
-function match_one(p: Prog, own r: Run, a: Addr): (Run, boolean) {
+function match_one(p: Prog, own r: Run, a: Addr): (Run, bool) {
   if (a.kind == A_LINE) {
     let hit = r.line == a.n;
     return (r, hit);
@@ -2665,7 +2665,7 @@ function close_range(own r: Run, idx: i32, cmd: Cmd): Run {
   return Run { ...r, ranges: r.ranges.with(idx, st) };
 }
 
-function match_address(p: Prog, own r: Run, idx: i32, cmd: Cmd): (Run, boolean) {
+function match_address(p: Prog, own r: Run, idx: i32, cmd: Cmd): (Run, bool) {
   if (cmd.a2.kind == A_NONE) {
     return match_one(p, r, cmd.a1);
   }
@@ -2682,7 +2682,7 @@ function match_address(p: Prog, own r: Run, idx: i32, cmd: Cmd): (Run, boolean) 
 // in_range tests a line inside an active range. A line past a second line
 // number is outside it, but a line past the end of addr1,+N is the last one
 // inside, and addr1,~N ends at the next multiple of N.
-function in_range(p: Prog, own r: Run, idx: i32, cmd: Cmd): (Run, boolean) {
+function in_range(p: Prog, own r: Run, idx: i32, cmd: Cmd): (Run, bool) {
   let k = cmd.a2.kind;
   let l = r.line;
   if (k == A_LINE) {
@@ -2701,7 +2701,7 @@ function in_range(p: Prog, own r: Run, idx: i32, cmd: Cmd): (Run, boolean) {
     }
     return (r, true);
   }
-  let m: (Run, boolean) = match_one(p, r, cmd.a2);
+  let m: (Run, bool) = match_one(p, r, cmd.a2);
   if (m.1) {
     return (close_range(m.0, idx, cmd), true);
   }
@@ -2711,7 +2711,7 @@ function in_range(p: Prog, own r: Run, idx: i32, cmd: Cmd): (Run, boolean) {
 // start_range tests the first address of an inactive range. A line number
 // starts the range on a later line too, when that line is not already past
 // a second line number.
-function start_range(p: Prog, own r0: Run, idx: i32, cmd: Cmd): (Run, boolean) {
+function start_range(p: Prog, own r0: Run, idx: i32, cmd: Cmd): (Run, bool) {
   let r = r0;
   let l = r.line;
   if (cmd.a1.kind == A_LINE) {
@@ -2719,7 +2719,7 @@ function start_range(p: Prog, own r0: Run, idx: i32, cmd: Cmd): (Run, boolean) {
       return (r, false);
     }
   } else {
-    let m: (Run, boolean) = match_one(p, r, cmd.a1);
+    let m: (Run, bool) = match_one(p, r, cmd.a1);
     r = m.0;
     if (!m.1) {
       return (r, false);
@@ -2743,7 +2743,7 @@ function start_range(p: Prog, own r0: Run, idx: i32, cmd: Cmd): (Run, boolean) {
     return (set_range(r, idx, RANGE_ACTIVE, end), true);
   }
   if (a2.kind == A_LAST) {
-    let e: (Run, boolean) = at_eof(p, r);
+    let e: (Run, bool) = at_eof(p, r);
     if (e.1) {
       return (close_range(e.0, idx, cmd), true);
     }
@@ -2899,7 +2899,7 @@ function exec_delete_first(p: Prog, own r: Run): Run {
 // At the end of the input, n writes the pattern space itself, and the cycle
 // then ends without a write.
 function exec_next(p: Prog, own r0: Run): Run {
-  let e: (Run, boolean) = at_eof(p, r0);
+  let e: (Run, bool) = at_eof(p, r0);
   let r = e.0;
   if (e.1) {
     if (!p.o.quiet) {
@@ -2920,7 +2920,7 @@ function exec_next(p: Prog, own r0: Run): Run {
 }
 
 function exec_append_next(p: Prog, own r0: Run): Run {
-  let e: (Run, boolean) = at_eof(p, r0);
+  let e: (Run, bool) = at_eof(p, r0);
   let r = e.0;
   if (e.1) {
     if (p.o.posix != POSIX_EXTENDED) {
@@ -2936,7 +2936,7 @@ function exec_append_next(p: Prog, own r0: Run): Run {
 }
 
 // rfile_line takes the next line of an R file, with its delimiter.
-function rfile_line(p: Prog, r: Run, f0: RFile, name: string): (RFile, u8[], boolean) {
+function rfile_line(p: Prog, r: Run, f0: RFile, name: string): (RFile, u8[], bool) {
   let f = f0;
   let none: u8[] = [];
   if (!f.ok || f.eof) {
@@ -2981,7 +2981,7 @@ function rfile_line(p: Prog, r: Run, f0: RFile, name: string): (RFile, u8[], boo
 }
 
 function exec_read_line(p: Prog, own r: Run, cmd: Cmd): Run {
-  let lr: (RFile, u8[], boolean) = rfile_line(p, r, r.rfiles[cmd.out], cmd.name);
+  let lr: (RFile, u8[], bool) = rfile_line(p, r, r.rfiles[cmd.out], cmd.name);
   let rfiles = r.rfiles.with(cmd.out, lr.0);
   if (!lr.2) {
     return Run { ...r, rfiles: rfiles };
@@ -3039,7 +3039,7 @@ function list_letter(b: u8): i32 {
 }
 
 // A C char is unsigned on arm64 Linux and Android, and signed on the other targets.
-function char_is_signed(): boolean {
+function char_is_signed(): bool {
   return target_arch() != "arm64" || target_os() == "darwin";
 }
 
@@ -3479,7 +3479,7 @@ function debug_piece(h: usize, last: i32, kind: i32, t: u8[], lo: i32, hi: i32, 
 
 // debug_replacement writes a replacement as GNU sed prints it: in the pieces
 // that GNU sed splits it into, at each backslash and each &.
-function debug_replacement(h: usize, t: u8[], basic: boolean): void {
+function debug_replacement(h: usize, t: u8[], basic: bool): void {
   let last = 0;
   let kind = 0;
   let base = 0;
@@ -3674,7 +3674,7 @@ function trace_text(p: Prog, r: Run, text: string): void {
   settle(p, r, OUT_STDOUT);
 }
 
-function trace_space(p: Prog, r: Run, hold: boolean): void {
+function trace_space(p: Prog, r: Run, hold: bool): void {
   let h = r.outs[OUT_STDOUT].h;
   let before = buf_len(h);
   if (hold) {
@@ -3756,7 +3756,7 @@ function trace_after(p: Prog, r: Run, pc: i32, cmd: Cmd): void {
 
 // trace_registers writes the groups of the first match of s, up to the
 // first group that did not take part.
-function trace_registers(p: Prog, r: Run, re: bre.Bre, ps: u8[], ms: i32, me: i32, parts: boolean): void {
+function trace_registers(p: Prog, r: Run, re: bre.Bre, ps: u8[], ms: i32, me: i32, parts: bool): void {
   let m = if (parts) { part_search(re, ps, part_at(ps, 0), 0, true, true).1 } else { re.search_groups_bytes(ps, 0, ps.len()) };
   let h = r.outs[OUT_STDOUT].h;
   let before = buf_len(h);

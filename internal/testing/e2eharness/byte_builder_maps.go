@@ -46,7 +46,7 @@ function slow(kind: i32, src: u8[], table: u8[]): u8[] {
     }
     return out;
 }
-function equal(a: u8[], b: u8[]): boolean {
+function equal(a: u8[], b: u8[]): bool {
     if (a.len() != b.len()) { return false; }
     let i = 0;
     while (i < a.len()) { if (a[i] != b[i]) { return false; } i = i + 1; }

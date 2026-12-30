@@ -18,7 +18,7 @@ pub struct TokString { value: string, line: i32, col: i32 }
 
 pub struct TokError { msg: string, code: string, line: i32, col: i32 }
 
-pub struct FStringPart { lit: string, expr: string, is_expr: boolean, line: i32, col: i32 }
+pub struct FStringPart { lit: string, expr: string, is_expr: bool, line: i32, col: i32 }
 
 pub struct TokFString { parts: FStringPart[], line: i32, col: i32 }
 
@@ -33,19 +33,19 @@ pub enum Token {
   TokFString(TokFString),
 }
 
-function is_digit(b: i32): boolean {
+function is_digit(b: i32): bool {
   return b >= 48 && b <= 57;
 }
 
-function is_alpha(b: i32): boolean {
+function is_alpha(b: i32): bool {
   return b >= 65 && b <= 90 || b >= 97 && b <= 122 || b == 95;
 }
 
-pub function is_alphanumeric(b: i32): boolean {
+pub function is_alphanumeric(b: i32): bool {
   return is_digit(b) || is_alpha(b);
 }
 
-function is_hex_digit(b: i32): boolean {
+function is_hex_digit(b: i32): bool {
   return b >= 48 && b <= 57 || b >= 97 && b <= 102 || b >= 65 && b <= 70;
 }
 
@@ -62,16 +62,16 @@ function hex_val(b: i32): i32 {
   return 0;
 }
 
-function is_space(b: i32): boolean {
+function is_space(b: i32): bool {
   return b == 32 || b >= 9 && b <= 13;
 }
 
-function is_suffix_start(b: i32): boolean {
+function is_suffix_start(b: i32): bool {
   return b == 105 || b == 117 || b == 102;
 }
 
 // fern-lint: allow cyclomatic-complexity
-function is_keyword(name: string): boolean {
+function is_keyword(name: string): bool {
   if (name.len() < 2 || name.len() > 8) {
     return false;
   }
@@ -95,7 +95,7 @@ function is_keyword(name: string): boolean {
     return name == "true" || name == "type" || name == "trait";
   }
   if (c == b'b') {
-    return name == "break" || name == "boolean";
+    return name == "break";
   }
   if (c == b'c') {
     return name == "continue" || name == "const";
@@ -128,7 +128,7 @@ function is_keyword(name: string): boolean {
 }
 
 pub function keywords(): string[] {
-  return ["as", "boolean", "break", "const", "continue", "defer", "dyn", "else", "enum", "errdefer", "f32", "f32x4", "f64", "f64x2", "false", "for", "function", "i16", "i16x8", "i32", "i32x4", "i64", "i64x2", "i8x16", "if", "impl", "import", "let", "loop", "match", "pub", "return", "string", "struct", "trait", "true", "type", "u16", "u16x8", "u32", "u32x4", "u64", "u64x2", "u8", "u8x16", "use", "usize", "void", "when", "while"];
+  return ["as", "break", "const", "continue", "defer", "dyn", "else", "enum", "errdefer", "f32", "f32x4", "f64", "f64x2", "false", "for", "function", "i16", "i16x8", "i32", "i32x4", "i64", "i64x2", "i8x16", "if", "impl", "import", "let", "loop", "match", "pub", "return", "string", "struct", "trait", "true", "type", "u16", "u16x8", "u32", "u32x4", "u64", "u64x2", "u8", "u8x16", "use", "usize", "void", "when", "while"];
 }
 
 const NUMERIC_SUFFIXES: string[] = ["", "i32", "i64", "u8", "u32", "u64", "usize", "f32", "f64", "char", "u16", "i16"];
@@ -142,7 +142,7 @@ function numeric_suffix_tag(s: string): u8 {
   return 0u8;
 }
 
-function numeric_flags(suffix: u8, is_float: boolean): u8 {
+function numeric_flags(suffix: u8, is_float: bool): u8 {
   if (is_float) {
     return suffix | 16u8;
   }
@@ -157,7 +157,7 @@ pub function (t: TokNumber) suffix(): string {
   return "";
 }
 
-pub function (t: TokNumber) is_float(): boolean {
+pub function (t: TokNumber) is_float(): bool {
   return (t.flags & 16u8) != 0u8;
 }
 
@@ -172,7 +172,7 @@ function suffix_end(src: string, i: i32, n: i32): i32 {
   return e;
 }
 
-function digit_run_end(src: string, i: i32, n: i32, base: i32, separators: boolean): i32 {
+function digit_run_end(src: string, i: i32, n: i32, base: i32, separators: bool): i32 {
   let e = i;
   while (e < n) {
     let c = src[e] as i32;
@@ -188,14 +188,14 @@ function digit_run_end(src: string, i: i32, n: i32, base: i32, separators: boole
   return e;
 }
 
-function is_base_digit(c: i32, base: i32): boolean {
+function is_base_digit(c: i32, base: i32): bool {
   if (base == 16) {
     return is_hex_digit(c);
   }
   return is_digit(c) && c - 48 < base;
 }
 
-function misplaced_separator(src: string, begin: i32, end: i32, n: i32): boolean {
+function misplaced_separator(src: string, begin: i32, end: i32, n: i32): bool {
   return end > begin && end < n && src[end] == b'_';
 }
 
@@ -368,9 +368,9 @@ function single_punct(b: i32): string {
   return PUNCT_TEXTS[k - 1];
 }
 
-pub struct Comment { line: i32, col: i32, text: string, trailing: boolean }
+pub struct Comment { line: i32, col: i32, text: string, trailing: bool }
 
-function code_before(src: string, i: i32): boolean {
+function code_before(src: string, i: i32): bool {
   let j = i - 1;
   while (j >= 0 && src[j] != b'\n') {
     if (src[j] != b' ' && src[j] != b'\t' && src[j] != b'\r' && src[j] != 11u8 && src[j] != 12u8) {
@@ -381,7 +381,7 @@ function code_before(src: string, i: i32): boolean {
   return false;
 }
 
-function comment_tok(line: i32, col: i32, text: string, trailing: boolean): Comment {
+function comment_tok(line: i32, col: i32, text: string, trailing: bool): Comment {
   return Comment { line: line, col: col, text: text, trailing: trailing };
 }
 
@@ -389,7 +389,7 @@ pub struct LexResult { tokens: Token[], comments: Comment[] }
 
 struct Lex { src: string, i: i32, n: i32, line: i32, col: i32, comments: Comment[] }
 
-function (l: Lex) at_end(): boolean {
+function (l: Lex) at_end(): bool {
   return l.i >= l.n;
 }
 
@@ -421,7 +421,7 @@ function (own l: Lex) skip(k: i32): Lex {
   return Lex { ...l, i: l.i + k, col: l.col + k };
 }
 
-function skip_trivia(own l: Lex, keep: boolean): Lex {
+function skip_trivia(own l: Lex, keep: bool): Lex {
   let i = l.i;
   let line = l.line;
   let col = l.col;
@@ -476,7 +476,7 @@ pub function punct_tok(text: string, line: i32, col: i32): Token {
   return TokPunct(TokPunct { text: text, line: line, col: col });
 }
 
-pub function number_tok(text: string, suffix: string, is_float: boolean, line: i32, col: i32): Token {
+pub function number_tok(text: string, suffix: string, is_float: bool, line: i32, col: i32): Token {
   return TokNumber(TokNumber { text: text, raw: "", flags: numeric_flags(numeric_suffix_tag(suffix), is_float), line: line, col: col });
 }
 
@@ -560,7 +560,7 @@ pub function rebase_tokens(toks: Token[], base_line: i32, base_col: i32): Token[
   return out;
 }
 
-function is_blank_range(s: string): boolean {
+function is_blank_range(s: string): bool {
   for i in 0..s.len() {
     if (!is_space(s[i] as i32)) {
       return false;
@@ -569,7 +569,7 @@ function is_blank_range(s: string): boolean {
   return true;
 }
 
-pub function is_error_tok(t: Token): boolean {
+pub function is_error_tok(t: Token): bool {
   match (t) {
     TokError(_) => {
       return true;
@@ -580,7 +580,7 @@ pub function is_error_tok(t: Token): boolean {
   }
 }
 
-pub function has_error(toks: Token[]): boolean {
+pub function has_error(toks: Token[]): bool {
   for i in 0..toks.len() {
     if (is_error_tok(toks[i])) {
       return true;
@@ -589,7 +589,7 @@ pub function has_error(toks: Token[]): boolean {
   return false;
 }
 
-function scan_number(own l: Lex, after_dot: boolean, start_line: i32, start_col: i32): NumResult {
+function scan_number(own l: Lex, after_dot: bool, start_line: i32, start_col: i32): NumResult {
   let begin = l.i;
   let is_hex = false;
   if (l.peek_byte() == 48 && l.i + 1 < l.n
@@ -789,6 +789,10 @@ function ident_or_keyword(name: string, start_line: i32, start_col: i32): Token 
   if (is_keyword(name)) {
     return keyword_tok(name, start_line, start_col);
   }
+  if (name == "boolean") {
+    // The old spelling of `bool`.
+    return ident_tok("bool", start_line, start_col);
+  }
   return ident_tok(name, start_line, start_col);
 }
 
@@ -915,7 +919,7 @@ pub function decode_source(bytes: u8[]): Result[string, TokError] {
 
 struct EscVal { lex: Lex, val: i32, err: string }
 
-function quoted_escape(own l: Lex, is_byte: boolean, kind_name: string): EscVal {
+function quoted_escape(own l: Lex, is_byte: bool, kind_name: string): EscVal {
   l = l.advance();
   if (l.at_end()) {
     return EscVal { lex: l, val: 0, err: "unterminated " + kind_name + " literal" };
@@ -955,7 +959,7 @@ function quoted_escape(own l: Lex, is_byte: boolean, kind_name: string): EscVal 
   return EscVal { lex: l, val: 0, err: "unknown escape \\" + rune_of_byte(esc) + " in " + kind_name + " literal" };
 }
 
-function hex_escape(own l: Lex, is_byte: boolean, kind_name: string): EscVal {
+function hex_escape(own l: Lex, is_byte: bool, kind_name: string): EscVal {
   if (l.i + 1 >= l.n || !is_hex_digit(l.src[l.i] as i32) || !is_hex_digit(l.src[l.i + 1] as i32)) {
     return EscVal { lex: l, val: 0, err: "\\x escape needs two hex digits" };
   }
@@ -1017,7 +1021,7 @@ function upper_hex(v: i32): string {
   return out;
 }
 
-function closing_quote_ahead(l: Lex): boolean {
+function closing_quote_ahead(l: Lex): bool {
   let j = l.i;
   while (j < l.n && l.src[j] != b'\n') {
     if (l.src[j] == b'\'') {
@@ -1028,7 +1032,7 @@ function closing_quote_ahead(l: Lex): boolean {
   return false;
 }
 
-function scan_quoted(own l: Lex, is_byte: boolean, start_line: i32, start_col: i32): NumResult {
+function scan_quoted(own l: Lex, is_byte: bool, start_line: i32, start_col: i32): NumResult {
   let begin = l.i;
   let kind_name = "character";
   let suffix = "char";
@@ -1259,7 +1263,7 @@ pub function tokenize_full(src: string): LexResult {
   return tokenize_impl(src, true, 1);
 }
 
-function tokenize_impl(src: string, keep: boolean, first_line: i32): LexResult {
+function tokenize_impl(src: string, keep: bool, first_line: i32): LexResult {
   let l = Lex { src: src, i: 0, n: src.len(), line: first_line, col: 1, comments: [] };
   let out: Token[] = [];
   let after_dot = false;

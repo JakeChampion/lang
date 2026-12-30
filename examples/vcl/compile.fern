@@ -91,7 +91,7 @@ function header_key(name: string): string {
   return slice_unchecked(name, prefix.len(), name.len()).to_owned();
 }
 
-function is_header(name: string): boolean {
+function is_header(name: string): bool {
   return name.contains(".http.");
 }
 
@@ -244,7 +244,7 @@ pub function unset_code(name: string): string {
   return msg_update(obj, "headers", f"t.{obj}.headers.unset({quote(header_key(name))})");
 }
 
-struct Emit { code: string, name: string, next: i32, ok: boolean, err: string }
+struct Emit { code: string, name: string, next: i32, ok: bool, err: string }
 
 function emit_err(msg: string): Emit {
   return Emit { code: "", name: "", next: 0, ok: false, err: msg };
@@ -304,7 +304,7 @@ function literal_code(e: ast.Expr): Result[string, string] {
 
 pub struct Env { acls: string[], backends: machine.Backend[] }
 
-function has_backend(env: Env, name: string): boolean {
+function has_backend(env: Env, name: string): bool {
   for b in env.backends {
     if (b.name == name) {
       return true;
@@ -332,7 +332,7 @@ function name_code(env: Env, name: string): Result[string, string] {
   return Err(f"unknown name '{name}'");
 }
 
-function is_ordering(op: string): boolean {
+function is_ordering(op: string): bool {
   return op == "<" || op == "<=" || op == ">" || op == ">=";
 }
 
@@ -345,7 +345,7 @@ function acl_operand(env: Env, e: ast.Expr): Option[string] {
   return None;
 }
 
-struct Seq { code: string, names: string[], next: i32, ok: boolean, err: string }
+struct Seq { code: string, names: string[], next: i32, ok: bool, err: string }
 
 function emit_seq(env: Env, es: ast.Expr[], ind: string, n: i32): Seq {
   let code = "";
@@ -482,7 +482,7 @@ pub function emit_expr(env: Env, e: ast.Expr, ind: string, n: i32): Emit {
   }
 }
 
-struct Stmts { code: string, next: i32, ok: boolean, err: string }
+struct Stmts { code: string, next: i32, ok: bool, err: string }
 
 function stmts_err(msg: string): Stmts {
   return Stmts { code: "", next: 0, ok: false, err: msg };
@@ -616,7 +616,7 @@ function emit_block(env: Env, b: ast.Block, ind: string, n: i32): Stmts {
 }
 
 function emit_acl(a: ast.AclDecl): Result[string, string] {
-  let code = f"// ACL `{a.name}`, compiled: masks folded, longest prefix wins.\nfunction acl_{a.name}(addr: string): boolean {{\n" + "  match (eval.parse_ipv4(addr)) {\n" + "    None => {\n      return false;\n    },\n" + "    Some(ip) => {\n" + "      let best: i32 = 0 - 1;\n" + "      let neg: boolean = false;\n";
+  let code = f"// ACL `{a.name}`, compiled: masks folded, longest prefix wins.\nfunction acl_{a.name}(addr: string): bool {{\n" + "  match (eval.parse_ipv4(addr)) {\n" + "    None => {\n      return false;\n    },\n" + "    Some(ip) => {\n" + "      let best: i32 = 0 - 1;\n" + "      let neg: bool = false;\n";
   for e in a.entries {
     let Some(base) = eval.parse_ipv4(e.host) else {
       return Err(f"ACL entry '{e.host}' is not an IPv4 address or 'localhost'");

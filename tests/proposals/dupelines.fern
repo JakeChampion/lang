@@ -130,7 +130,7 @@ function occurrences(lines: string[], text: string): i32 {
   return n;
 }
 
-function groups_equal(a: Group[], b: Group[]): boolean {
+function groups_equal(a: Group[], b: Group[]): bool {
   if (a.len() != b.len()) {
     return false;
   }
@@ -217,7 +217,7 @@ function test_every_unreported_line_is_unique(): test.TestOutcome {
       let b = build(specs_of(kind), pattern);
       let r = find_dups(b.lines);
 
-      let reported: boolean[] = [];
+      let reported: bool[] = [];
       let z = 0;
       while (z < b.lines.len()) {
         reported = reported.append(false);

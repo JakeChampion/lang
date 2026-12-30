@@ -27,7 +27,7 @@ function same(seed: Result[u8[], string]): test.TestOutcome {
   return test.assert_true(crypto.consteq(bytes, SEED.as_bytes()));
 }
 
-function new_store(): Result[boolean, string] {
+function new_store(): Result[bool, string] {
   return Ok(false);
 }
 
@@ -110,12 +110,12 @@ function main(): i32 {
   let clear = remove_file(keys + "/identity.sealed");
   r2 = r2.it("known phones require the existing identity", () => test.assert_true(identity_store.load(keys, old, new_store, seal, open).is_err()));
   let clear_peers = remove_file(keys + "/peers.sealed");
-  r2 = r2.it("a completed migration requires its sealed list", () => test.assert_true(key_files.load(keys, old, (): Result[boolean, string] => Ok(true), seal, open, mark).is_err()));
+  r2 = r2.it("a completed migration requires its sealed list", () => test.assert_true(key_files.load(keys, old, (): Result[bool, string] => Ok(true), seal, open, mark).is_err()));
   let clear_old_peers = remove_file(old + "/peers");
-  r2 = r2.it("a provisioned key requires the sealed identity", () => test.assert_true(identity_store.load(keys, old, (): Result[boolean, string] => Ok(true), seal, open).is_err()));
+  r2 = r2.it("a provisioned key requires the sealed identity", () => test.assert_true(identity_store.load(keys, old, (): Result[bool, string] => Ok(true), seal, open).is_err()));
   let legacy_copy = write_file(old + "/identity", SEED);
-  r2 = r2.it("legacy migration requires an unused key alias", () => test.assert_true(identity_store.load(keys, old, (): Result[boolean, string] => Ok(true), seal, open).is_err()));
-  r2 = r2.it("a failed key lookup stops provisioning", () => test.assert_true(identity_store.load(keys, old, (): Result[boolean, string] => Err("key store unavailable"), seal, open).is_err()));
+  r2 = r2.it("legacy migration requires an unused key alias", () => test.assert_true(identity_store.load(keys, old, (): Result[bool, string] => Ok(true), seal, open).is_err()));
+  r2 = r2.it("a failed key lookup stops provisioning", () => test.assert_true(identity_store.load(keys, old, (): Result[bool, string] => Err("key store unavailable"), seal, open).is_err()));
   r2 = r2.it("a failed recovery preserves the legacy file", () => test.assert_file_contents(old + "/identity", SEED));
   let malformed = write_file(old + "/identity", "incomplete");
   r2 = r2.it("fresh install keeps the same seed after restart", () => {

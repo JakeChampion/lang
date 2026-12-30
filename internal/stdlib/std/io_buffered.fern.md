@@ -120,7 +120,7 @@ pub function (w: BytesWriter) len(): i32 {
   return w.data.len();
 }
 
-pub function (w: BytesWriter) is_empty(): boolean {
+pub function (w: BytesWriter) is_empty(): bool {
   return w.data.len() == 0;
 }
 
@@ -359,7 +359,7 @@ function __buf_writer_failed(b: BufWriter): Result[BufWriter, IoError] {
 <<8 pub struct ByteLineReader>>=
 // `failed` holds a read error that arrived behind a partial record: the
 // record is answered first and the error on the next call.
-pub struct ByteLineReader { r: Reader, chunk: u8[], pos: i32, eof: boolean, term: i32, chunk_size: i32, failed: Option[IoError] }
+pub struct ByteLineReader { r: Reader, chunk: u8[], pos: i32, eof: bool, term: i32, chunk_size: i32, failed: Option[IoError] }
 ```
 
 ### `9 pub function byte_line_reader_new(r: Reader, term: i32, chunk_size: i32): ByteLineReader`
@@ -447,7 +447,7 @@ pub function (lr: ByteLineReader) next_line_bytes(): Result[(Option[u8[]], ByteL
   }
 }
 
-pub function (lr: ByteLineReader) skip_line(): Result[(boolean, ByteLineReader), IoError] {
+pub function (lr: ByteLineReader) skip_line(): Result[(bool, ByteLineReader), IoError] {
   let s = lr;
   let partial = false;
   while (true) {
@@ -561,7 +561,7 @@ function text_scalar_width(lead: i32): i32 {
   return 0;
 }
 
-function text_second_byte_valid(lead: i32, second: i32): boolean {
+function text_second_byte_valid(lead: i32, second: i32): bool {
   match (lead) {
     224 => {
       return second >= 160;

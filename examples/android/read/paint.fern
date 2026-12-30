@@ -16,7 +16,7 @@ import "./book";
 // different colour shows in its own colour. On the dark paper of `night`,
 // text with a dark colour shows in `ink` also. `mark` is the colour
 // behind the text that a voice reads.
-pub struct Theme { paper: i32, ink: i32, mark: i32, night: boolean }
+pub struct Theme { paper: i32, ink: i32, mark: i32, night: bool }
 
 // Dark text on light paper.
 pub function day(): Theme {

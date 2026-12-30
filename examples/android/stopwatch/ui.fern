@@ -17,11 +17,11 @@ import "./stopwatch";
 pub struct View {
   page: i32,
   // The title and the MENU button show, and the menu is open.
-  chrome: boolean,
-  menu: boolean,
+  chrome: bool,
+  menu: bool,
   clock: string,
   elapsed: i64,
-  running: boolean,
+  running: bool,
   values: i32[],
   // The burn-in offset of the main screen.
   dx: i32,
@@ -209,7 +209,7 @@ pub function render(f: draw.Frame, v: View): void {
 
 // The radius of a dot of text with `pitch`, for the thin font or the normal
 // font.
-function dot_r(pitch: i32, thin: boolean): i32 {
+function dot_r(pitch: i32, thin: bool): i32 {
   if (thin) {
     return pitch * 26 / 100;
   }
@@ -289,7 +289,7 @@ function list_header(f: draw.Frame, title: string, scroll: i32): void {
   look.outlined(f, look.Rect { ...b, y: b.y - scroll }, "BACK", look.muted());
 }
 
-function visible(f: draw.Frame, r: screen.Rect): boolean {
+function visible(f: draw.Frame, r: screen.Rect): bool {
   return r.y + r.h > 0 && r.y < f.height;
 }
 
@@ -348,7 +348,7 @@ function setting(f: draw.Frame, v: View, k: i32, r: screen.Rect, p: i32, summary
 
 // A switch: a white pill with a black dot when on, and an outline with a
 // grey dot when off.
-function toggle(f: draw.Frame, r: screen.Rect, on: boolean): void {
+function toggle(f: draw.Frame, r: screen.Rect, on: bool): void {
   let rad = r.h / 2;
   if (on) {
     f.round_rect(r.x, r.y, r.w, r.h, rad, look.ink());

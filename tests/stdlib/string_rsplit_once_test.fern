@@ -1,7 +1,7 @@
 import "std/test";
 import "std/string";
 
-function pair_is(o: Option[(string, string)], h: string, t: string): boolean {
+function pair_is(o: Option[(string, string)], h: string, t: string): bool {
   match (o) {
     Some(p) => {
       return p.0 == h && p.1 == t;

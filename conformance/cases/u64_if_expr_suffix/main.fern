@@ -4,19 +4,19 @@
 
 
 
-function shifted(c: boolean, p: u64): u64 {
+function shifted(c: bool, p: u64): u64 {
     return (if (c) { 18446744073709551615u64 } else { p }) >> 60u64;
 }
 
-function both_lit(c: boolean): u64 {
+function both_lit(c: bool): u64 {
     return (if (c) { 18446744073709551615u64 } else { 0u64 }) >> 60u64;
 }
 
-function divided(c: boolean, d: u64): u64 {
+function divided(c: bool, d: u64): u64 {
     return (if (c) { 18446744073709551615u64 } else { 0u64 }) / d;
 }
 
-function narrow(c: boolean): u32 {
+function narrow(c: bool): u32 {
     return (if (c) { 4294967295u32 } else { 0u32 }) >> 24u32;
 }
 

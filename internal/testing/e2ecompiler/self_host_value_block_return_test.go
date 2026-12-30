@@ -2,11 +2,11 @@ package e2ecompiler
 
 import "testing"
 
-const valueBlockReturnSrc = `function bare(c: boolean): i32 { let t: i32 = { return 5; }; return 100 + t; }
-function led(c: boolean): i32 { let t: i32 = { let z: i32 = 0; return 5; }; return 100 + t; }
-function nested(c: boolean): i32 { let t: i32 = { if (c) { return 5; } return 6; }; return 100 + t; }
-function valued(c: boolean): i32 { let t: i32 = { let z: i32 = 2; z * 3 }; return t; }
-function iife(c: boolean): i32 { let t: i32 = ((): i32 => { return 5; })(); return 10 + t; }
+const valueBlockReturnSrc = `function bare(c: bool): i32 { let t: i32 = { return 5; }; return 100 + t; }
+function led(c: bool): i32 { let t: i32 = { let z: i32 = 0; return 5; }; return 100 + t; }
+function nested(c: bool): i32 { let t: i32 = { if (c) { return 5; } return 6; }; return 100 + t; }
+function valued(c: bool): i32 { let t: i32 = { let z: i32 = 2; z * 3 }; return t; }
+function iife(c: bool): i32 { let t: i32 = ((): i32 => { return 5; })(); return 10 + t; }
 function main(): i32 { return bare(true) + led(true) + nested(true) + valued(true) + iife(true); }
 `
 

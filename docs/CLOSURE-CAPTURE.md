@@ -25,7 +25,7 @@ or a reference.
 ## The two cases
 
 **Scalar captures** — `i32`, `i64`, the unsigned widths (`u8`, `u32`,
-`u64`, `usize`), `f32`, `f64`, and `boolean` — are **shared**, not copied:
+`u64`, `usize`), `f32`, `f64`, and `bool` — are **shared**, not copied:
 
 - mutating the capture inside the closure is legal (the stateful
   "counter closure" works), and

@@ -9,7 +9,7 @@ import (
 
 const genericFnArgWidthProgram = `import "core/iter" as iter;
 
-function filter[T, I: iter.Iterator[T]](it: I, keep: (T) => boolean): T[] {
+function filter[T, I: iter.Iterator[T]](it: I, keep: (T) => bool): T[] {
     let out: T[] = [];
     let cur = it;
     let go = true;
@@ -27,7 +27,7 @@ function filter[T, I: iter.Iterator[T]](it: I, keep: (T) => boolean): T[] {
 
 function main(): i32 {
     let xs: f64[] = [5.5, 2.25, 8.5, 1.75, 4.5];
-    let big = filter(iter.of(xs), (x: f64): boolean => { return x > 3.0; });
+    let big = filter(iter.of(xs), (x: f64): bool => { return x > 3.0; });
     if (big.len() != 3) { return 99; }
     return (big[0] as i32) + (big[1] as i32) + (big[2] as i32);
 }

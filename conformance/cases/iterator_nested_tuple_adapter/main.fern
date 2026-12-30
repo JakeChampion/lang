@@ -4,12 +4,12 @@ struct Pair[A, B] { first: A, second: B }
 
 function main(): i32 {
   let xs: (string, i32)[] = [("a", 1), ("b", 2)];
-  let it = iter.of(xs).filter((p: (string, i32)): boolean => p.1 > 0);
+  let it = iter.of(xs).filter((p: (string, i32)): bool => p.1 > 0);
   if (it.len() != 2) {
     return 1;
   }
   let arrays: (i32, i32[])[] = [(1, [2, 3]), (4, [5])];
-  let nested = iter.of(arrays).filter((p: (i32, i32[])): boolean => p.1.len() > 0);
+  let nested = iter.of(arrays).filter((p: (i32, i32[])): bool => p.1.len() > 0);
   if (nested.len() != 2) {
     return 2;
   }

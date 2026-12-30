@@ -8,7 +8,7 @@ import "./macsign";
 // What Info.plist says about the app. `agent` keeps the app out of the Dock
 // (LSUIElement). `local_network` is the text that macOS shows when the app
 // first connects to a device on the local network, or "" for none.
-pub struct App { exec: string, id: string, name: string, version: string, build: string, agent: boolean, local_network: string }
+pub struct App { exec: string, id: string, name: string, version: string, build: string, agent: bool, local_network: string }
 
 // A file of Contents/Resources: its name there and its bytes.
 pub struct Resource { name: string, data: u8[] }
@@ -59,6 +59,6 @@ pub function code_resources(resources: Resource[]): string {
 
 // What the signature of the executable of `app` seals: the identifier, the
 // text of Info.plist and of CodeResources, and the entitlements.
-pub function seal(app: App, info: string, resources: string, entitlements: string[], hardened: boolean): macsign.Seal {
+pub function seal(app: App, info: string, resources: string, entitlements: string[], hardened: bool): macsign.Seal {
   return macsign.Seal { ident: app.id, info_plist: crypto.sha256(info.as_bytes()), resources: crypto.sha256(resources.as_bytes()), entitlements: entitlements, hardened: hardened };
 }

@@ -60,14 +60,14 @@ function require_caps(result: Option[regex.Captures]): regex.Captures {
   return regex.Captures { text: "", starts: [], ends: [], names: [] };
 }
 
-function none(o: Option[i32]): boolean {
+function none(o: Option[i32]): bool {
   if let Some(_) = o {
     return false;
   }
   return true;
 }
 
-function at(o: Option[i32], want: i32): boolean {
+function at(o: Option[i32], want: i32): bool {
   if let Some(v) = o {
     return v == want;
   }

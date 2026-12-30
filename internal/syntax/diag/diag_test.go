@@ -217,7 +217,7 @@ func TestFormatLabeledIncludesFilenameOnSecondary(t *testing.T) {
 	err := &fakeLabeledErr{
 		fakeErr: fakeErr{
 			pos: ast.Position{Line: 2, Col: 1},
-			msg: "cannot assign boolean to i32",
+			msg: "cannot assign bool to i32",
 		},
 		labels: []Label{
 			{Pos: ast.Position{Line: 2, Col: 1}, Length: 1, Message: "primary", Kind: LabelPrimary},

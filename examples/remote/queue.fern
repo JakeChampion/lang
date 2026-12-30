@@ -22,13 +22,13 @@ pub function (q: Queue[T]) len(): i32 {
   return q.count;
 }
 
-pub function (q: Queue[T]) is_full(): boolean {
+pub function (q: Queue[T]) is_full(): bool {
   return q.count == q.slots.len();
 }
 
 // The second result is false when the queue is full. The queue then does
 // not hold `value`.
-pub function (own q: Queue[T]) push(value: T): (Queue[T], boolean) {
+pub function (own q: Queue[T]) push(value: T): (Queue[T], bool) {
   if (q.count == q.slots.len()) {
     return (q, false);
   }

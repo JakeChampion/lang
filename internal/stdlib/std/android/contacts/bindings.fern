@@ -5,7 +5,7 @@ import "std/option";
 // A android.content.ContentResolver.
 pub struct ContentResolver { ref: usize }
 
-pub function (x: ContentResolver) is_null(): boolean {
+pub function (x: ContentResolver) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -62,7 +62,7 @@ pub function (c: ContentResolverClass) query(e: jni.Env, self: ContentResolver, 
 // A android.content.Context.
 pub struct Context { ref: usize }
 
-pub function (x: Context) is_null(): boolean {
+pub function (x: Context) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -104,7 +104,7 @@ pub function (c: ContextClass) get_content_resolver(e: jni.Env, self: Context): 
 // A android.database.Cursor.
 pub struct Cursor { ref: usize }
 
-pub function (x: Cursor) is_null(): boolean {
+pub function (x: Cursor) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -160,7 +160,7 @@ pub function (c: CursorClass) get_string(e: jni.Env, self: Cursor, a0: i32): Res
 }
 
 // android.database.Cursor.moveToNext()Z
-pub function (c: CursorClass) move_to_next(e: jni.Env, self: Cursor): Result[boolean, jni.JavaError] {
+pub function (c: CursorClass) move_to_next(e: jni.Env, self: Cursor): Result[bool, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   let got = jni.invoke(e, 1, self.ref, c.id_move_to_next, args);
   jni.free_buffer(args);
@@ -171,7 +171,7 @@ pub function (c: CursorClass) move_to_next(e: jni.Env, self: Cursor): Result[boo
 // A android.net.Uri.
 pub struct Uri { ref: usize }
 
-pub function (x: Uri) is_null(): boolean {
+pub function (x: Uri) is_null(): bool {
   return x.ref == 0 as usize;
 }
 

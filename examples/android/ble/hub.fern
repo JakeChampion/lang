@@ -63,7 +63,7 @@ pub struct Sensor {
   link: link.Link,
   parts: Part[],
   battery: Option[u8],
-  leaving: boolean,
+  leaving: bool,
   read_at: i64,
   held: Held[],
 }
@@ -80,7 +80,7 @@ pub function (s: Sensor) value_of(ch: queue.Characteristic): Option[Held] {
 
 // The recorder gets each value of the sensors. It adds rows to its log
 // only while `recording` is true.
-pub struct Hub { config: Config, scanning: boolean, seen: Seen[], sensors: Sensor[], recorder: recorder.Recorder, recording: boolean }
+pub struct Hub { config: Config, scanning: bool, seen: Seen[], sensors: Sensor[], recorder: recorder.Recorder, recording: bool }
 
 pub function new(config: Config, now: i64): Hub {
   return Hub { config: config, scanning: false, seen: [], sensors: [], recorder: recorder.new(config.recorder, 0, now), recording: false };
@@ -88,7 +88,7 @@ pub function new(config: Config, now: i64): Hub {
 
 pub enum Input {
   // The user wants the scan, or wants no scan.
-  Scan(boolean),
+  Scan(bool),
   // The scan found a device.
   Found(Advert),
   // The scan did not start, with this error code of Android.
@@ -114,7 +114,7 @@ pub enum Input {
   Write { address: string, part: i32, value: u8[] },
   // The user wants the notifications or the indications of the
   // characteristic `part` of the sensor, or does not want them.
-  Watch { address: string, part: i32, on: boolean },
+  Watch { address: string, part: i32, on: bool },
   // Time passed.
   Tick,
 }
@@ -199,7 +199,7 @@ function next_read(h: Hub, s: Sensor): Option[i64] {
 }
 
 // True when the app uses the values of this characteristic.
-pub function known(id: uuid.Uuid): boolean {
+pub function known(id: uuid.Uuid): bool {
   return id == uuid.HEART_RATE_MEASUREMENT || id == uuid.CSC_MEASUREMENT || id == uuid.RSC_MEASUREMENT || id == uuid.TEMPERATURE || id == uuid.BATTERY_LEVEL;
 }
 
@@ -226,7 +226,7 @@ function mode_of(p: Part): queue.Mode {
 // True for a characteristic that the hub reads on each new connection, and
 // then each `read_ms`. A sensor sends its battery level and its temperature
 // only when they change, and some sensors do not send them.
-function reads(p: Part): boolean {
+function reads(p: Part): bool {
   return (p.properties & PROPERTY_READ) != 0 && (p.ch.id == uuid.BATTERY_LEVEL || p.ch.id == uuid.TEMPERATURE);
 }
 
@@ -375,7 +375,7 @@ function write_by_user(p: Part, part: i32, value: u8[]): Option[link.Input] {
 
 // The hub keeps the subscriptions to the characteristics that it uses, so
 // the user does not change them.
-function watch_by_user(p: Part, on: boolean): Option[link.Input] {
+function watch_by_user(p: Part, on: bool): Option[link.Input] {
   let mode = sent_as(p);
   if (known(p.ch.id) || mode == queue.Off) {
     return None;
@@ -404,7 +404,7 @@ function drive(own t: Turn, i: i32, input: link.Input): Turn {
   return t;
 }
 
-function scan(own t: Turn, on: boolean): Turn {
+function scan(own t: Turn, on: bool): Turn {
   if (on == t.h.scanning) {
     return t;
   }

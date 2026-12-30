@@ -15,7 +15,7 @@ function pair_name(i: i32): (string, i32) {
     return ("k" + i.to_string(), i % 7);
 }
 
-function yn(b: boolean): string {
+function yn(b: bool): string {
     if (b) { return "t"; }
     return "f";
 }
@@ -56,7 +56,7 @@ function main(): i32 {
     a = a.insert(("k5", 5), 500);
     let sa: i32 = a.get_or(("k" + 5.to_string(), 5), 0) + a.get_or(("k299", 299 % 7), 0) + a.get_or(("k1", 2), 0);
 
-    let b: Map[(boolean, i64, (char, u8)), string] = map_new(4);
+    let b: Map[(bool, i64, (char, u8)), string] = map_new(4);
     b = b.insert((true, 9000000000i64, ('a', 2 as u8)), "x");
     b = b.insert((false, 9000000000i64, ('a', 2 as u8)), "y");
     let sb: string = b.get_or((true, 9000000000i64, ('a', 2 as u8)), "-") + b.get_or((false, 9000000000i64, ('a', 2 as u8)), "-")
@@ -66,8 +66,8 @@ function main(): i32 {
     c = c.insert([], 3);
     let parts: string[] = ["a", "b" + "c"];
     let sc: i32 = c.get_or(parts, 0) * 100 + c.get_or(["ab", "c"], 0) * 10 + c.get_or([], 0);
-    let hc: boolean = c.contains(["ab"]);
-    let had: boolean = c.contains(["ab", "c"]);
+    let hc: bool = c.contains(["ab"]);
+    let had: bool = c.contains(["ab", "c"]);
     let c2 = c.remove(["ab", "c"]);
 
     let d: Map[i32[][], i32] = map_new(4);

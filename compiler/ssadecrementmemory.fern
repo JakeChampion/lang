@@ -1,12 +1,12 @@
 import "./ssadecrementcount" as count;
 
-pub struct Memory { shared: boolean, stored: count.Value }
+pub struct Memory { shared: bool, stored: count.Value }
 
-pub function initial(shared: boolean): Memory {
+pub function initial(shared: bool): Memory {
   return Memory { shared: shared, stored: count.original(shared) };
 }
 
-pub function valid(m: Memory): boolean {
+pub function valid(m: Memory): bool {
   return count.valid(m.stored) && m.stored.family == count.original(m.shared).family;
 }
 
@@ -31,7 +31,7 @@ pub function store(m: Memory, offset: i32, width: i32, value: count.Value): Memo
   return Memory { ...m, stored: value };
 }
 
-pub function finished(m: Memory): boolean {
+pub function finished(m: Memory): bool {
   if (!valid(m)) {
     return false;
   }

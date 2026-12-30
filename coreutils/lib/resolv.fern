@@ -47,7 +47,7 @@ function first_v4_word(xs: net.IpAddr[]): Option[i32] {
   return None;
 }
 
-pub struct Source { name: string, success_return: boolean, notfound_return: boolean, unavail_return: boolean }
+pub struct Source { name: string, success_return: bool, notfound_return: bool, unavail_return: bool }
 
 pub function source(name: string): Source {
   return Source { name: name, success_return: true, notfound_return: false, unavail_return: false };
@@ -137,7 +137,7 @@ function apply_action(s: Source, pair: string): Source {
   return r;
 }
 
-pub function (s: Source) stops(status: i32): boolean {
+pub function (s: Source) stops(status: i32): bool {
   if (status == success()) {
     return s.success_return;
   }
@@ -222,7 +222,7 @@ pub function resolve(name: string): Option[i32] {
 }
 
 // A login record can append an X display to the hostname.
-pub function login_host(host: string, lookup: boolean): string {
+pub function login_host(host: string, lookup: bool): string {
   if (!lookup) {
     return host;
   }

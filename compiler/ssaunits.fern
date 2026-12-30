@@ -38,13 +38,13 @@ pub struct Supply { value: i32, slot: i32, mode: Transfer }
 
 pub struct Step { block: i32, point: i32, target: i32, supplies: Supply[], drops: i32[], hand_roots: i32[], hand_fields: i32[] }
 
-pub struct Plan { ok: boolean, why: string, steps: Step[], owned: boolean[], literal: boolean[], grows: i32[], grow_fields: i32[], grow_tops: i32[], takes: i32[], held: boolean[], payloads: boolean[], likely: boolean[], kept: boolean[], entry_kept: boolean[], frame_views: boolean[], constants: string[], text_lens: i32[], appended: boolean[], analysis: ssasem.Analysis, defs: ssa.SInst[], modes: passing.Mode[], unit_analysis: ssasem.Analysis, unique_receivers: boolean[], linked_receivers: boolean[], fresh_seeded: boolean, checked_writes: boolean[], links: i32[], chained: boolean[], reuse: Reuse, forced: boolean[], lenders: ssasem.Lenders, lent: i32 }
+pub struct Plan { ok: bool, why: string, steps: Step[], owned: bool[], literal: bool[], grows: i32[], grow_fields: i32[], grow_tops: i32[], takes: i32[], held: bool[], payloads: bool[], likely: bool[], kept: bool[], entry_kept: bool[], frame_views: bool[], constants: string[], text_lens: i32[], appended: bool[], analysis: ssasem.Analysis, defs: ssa.SInst[], modes: passing.Mode[], unit_analysis: ssasem.Analysis, unique_receivers: bool[], linked_receivers: bool[], fresh_seeded: bool, checked_writes: bool[], links: i32[], chained: bool[], reuse: Reuse, forced: bool[], lenders: ssasem.Lenders, lent: i32 }
 
 // The counted units of the replay. `log` has each value whose flag changed
 // since the row was clear, so a flag that is set has its value in `log`.
-struct Counted { on: boolean[], held: i32, log: i32[] }
+struct Counted { on: bool[], held: i32, log: i32[] }
 
-struct Ledger { ok: boolean, why: string, units: Counted }
+struct Ledger { ok: bool, why: string, units: Counted }
 
 pub struct GrowRow { callee: string, param: i32, field: i32 }
 
@@ -68,20 +68,20 @@ pub function grow_fields_of(t: GrowTable, callee: string, param: i32): i32[] {
   return out;
 }
 
-pub function grows_buffer(t: GrowTable, callee: string, param: i32): boolean {
+pub function grows_buffer(t: GrowTable, callee: string, param: i32): bool {
   return has_row_at(t.rows, t.by_callee, callee, param, -1);
 }
 
 // Whether the callee can grow what a call hands it at param: a field of the
 // record, or the buffer.
-pub function grows_handed(t: GrowTable, callee: string, param: i32, handed: typeinfo.Type): boolean {
+pub function grows_handed(t: GrowTable, callee: string, param: i32, handed: typeinfo.Type): bool {
   if (typeinfo.has_fields(handed)) {
     return grow_fields_of(t, callee, param).len() > 0;
   }
   return grows_buffer(t, callee, param);
 }
 
-function has_row(rows: GrowRow[], callee: string, param: i32, field: i32): boolean {
+function has_row(rows: GrowRow[], callee: string, param: i32, field: i32): bool {
   for row in rows {
     if (row.callee == callee && row.param == param && row.field == field) {
       return true;
@@ -90,7 +90,7 @@ function has_row(rows: GrowRow[], callee: string, param: i32, field: i32): boole
   return false;
 }
 
-pub function grow_rows_agree(a: GrowTable, b: GrowTable, callees: string[]): boolean {
+pub function grow_rows_agree(a: GrowTable, b: GrowTable, callees: string[]): bool {
   for callee in callees {
     if (!rows_within(a, b, callee) || !rows_within(b, a, callee)) {
       return false;
@@ -99,7 +99,7 @@ pub function grow_rows_agree(a: GrowTable, b: GrowTable, callees: string[]): boo
   return true;
 }
 
-function rows_within(a: GrowTable, b: GrowTable, callee: string): boolean {
+function rows_within(a: GrowTable, b: GrowTable, callee: string): bool {
   let i = a.by_callee.chain(callee);
   while (i >= 0) {
     let row = a.rows[i];
@@ -118,7 +118,7 @@ function with_row(rows: GrowRow[], callee: string, param: i32, field: i32): Grow
   return rows.append(GrowRow { callee: callee, param: param, field: field });
 }
 
-function has_row_at(rows: GrowRow[], ix: util.NameIndex, callee: string, param: i32, field: i32): boolean {
+function has_row_at(rows: GrowRow[], ix: util.NameIndex, callee: string, param: i32, field: i32): bool {
   let i = ix.chain(callee);
   while (i >= 0) {
     if (rows[i].callee == callee && rows[i].param == param && rows[i].field == field) {
@@ -204,7 +204,7 @@ function call_rows(callee: string, f: ssasem.Func, p: Plan, at: i32[], written: 
   return out;
 }
 
-struct GrowScan { rows: GrowRow[], seen: boolean[] }
+struct GrowScan { rows: GrowRow[], seen: bool[] }
 
 function dying_lent_rows(callee: string, f: ssasem.Func, p: Plan, defs: ssa.SInst[], s: Step, ins: ssa.SInst, table: GrowRow[], tix: util.NameIndex, own scan: GrowScan): GrowScan {
   if (ins.kind_tag != ssasem.call()) {
@@ -227,11 +227,11 @@ function dying_lent_rows(callee: string, f: ssasem.Func, p: Plan, defs: ssa.SIns
   return GrowScan { rows: out, seen: seen };
 }
 
-struct Carried { params: i32[], seen: boolean[] }
+struct Carried { params: i32[], seen: bool[] }
 
 // The parameters that the box of v can be, less those that `seen` has. `seen`
 // gets each value on the way to them.
-function carried_params(f: ssasem.Func, defs: ssa.SInst[], v: i32, own seen: boolean[]): Carried {
+function carried_params(f: ssasem.Func, defs: ssa.SInst[], v: i32, own seen: bool[]): Carried {
   let out: i32[] = [];
   let work: i32[] = [v];
   let k = 0;
@@ -279,7 +279,7 @@ pub function grow_table(keys: string[], funcs: ssasem.Func[], plans: Plan[]): Gr
     }
   }
   let callers = plan_callers(kix, funcs, plans, at);
-  let dirty: boolean[] = [];
+  let dirty: bool[] = [];
   while (dirty.len() < plans.len()) {
     dirty = dirty.append(true);
   }
@@ -397,7 +397,7 @@ function step(block: i32, point: i32, target: i32): Step {
   return Step { block: block, point: point, target: target, supplies: [], drops: [], hand_roots: [], hand_fields: [] };
 }
 
-function unit_free(t: typeinfo.Type): boolean {
+function unit_free(t: typeinfo.Type): bool {
   if (semtypes.is_never(t) || typeinfo.is_lanes(t)) {
     return true;
   }
@@ -416,22 +416,22 @@ function unit_free(t: typeinfo.Type): boolean {
   return semtypes.is_handle(t);
 }
 
-function supported(t: typeinfo.Type, f: ssasem.Func): boolean {
+function supported(t: typeinfo.Type, f: ssasem.Func): bool {
   return unit_shape(t, f, true);
 }
 
-pub function has_nominal(t: typeinfo.Type, f: ssasem.Func): boolean {
+pub function has_nominal(t: typeinfo.Type, f: ssasem.Func): bool {
   if (typeinfo.has_fields(t)) {
     return semrecords.find(f.records, t) >= 0;
   }
   return semrecords.find_enum(f.enums, t) >= 0;
 }
 
-pub function nominal(t: typeinfo.Type, f: ssasem.Func, lookup: boolean): boolean {
+pub function nominal(t: typeinfo.Type, f: ssasem.Func, lookup: bool): bool {
   return !lookup || has_nominal(t, f);
 }
 
-function unit_shape(t: typeinfo.Type, f: ssasem.Func, lookup: boolean): boolean {
+function unit_shape(t: typeinfo.Type, f: ssasem.Func, lookup: bool): bool {
   if (unit_free(t)) {
     return true;
   }
@@ -504,14 +504,14 @@ function call_contract_error(c: ssasem.Contract, f: ssasem.Func): string {
 
 // Whether the fields of each record and of each enum of a table pass the checks
 // of a unit and of a walk, for a table with `records` records and `enums` enums.
-pub struct SchemaFacts { records: i32, enums: i32, rec_unit: boolean, rec_walk: boolean, enum_unit: boolean, enum_walk: boolean }
+pub struct SchemaFacts { records: i32, enums: i32, rec_unit: bool, rec_walk: bool, enum_unit: bool, enum_walk: bool }
 
 pub function no_facts(): SchemaFacts {
   return SchemaFacts { records: 0, enums: 0, rec_unit: true, rec_walk: true, enum_unit: true, enum_walk: true };
 }
 
 // lent is the parameter that the function lends its result from, or -1.
-pub struct SchemaView { facts: SchemaFacts, writes: WriteRows, loans: LoanRows, raw_result: boolean, raw_values: i32[], raw_known: boolean, lenders: ssasem.Lenders, lent: i32 }
+pub struct SchemaView { facts: SchemaFacts, writes: WriteRows, loans: LoanRows, raw_result: bool, raw_values: i32[], raw_known: bool, lenders: ssasem.Lenders, lent: i32 }
 
 pub function no_view(): SchemaView {
   return SchemaView { facts: no_facts(), writes: no_writes(), loans: no_loans(), raw_result: false, raw_values: [], raw_known: false, lenders: ssasem.no_lenders(), lent: -1 };
@@ -527,11 +527,11 @@ pub function heap_view(f: ssasem.Func): SchemaView {
   return SchemaView { ...no_view(), raw_values: all, raw_known: true };
 }
 
-pub function view_fits(v: SchemaView, f: ssasem.Func): boolean {
+pub function view_fits(v: SchemaView, f: ssasem.Func): bool {
   return v.facts.records == f.records.list.len() && v.facts.enums == f.enums.list.len();
 }
 
-pub function record_unit(r: semrecords.Record, f: ssasem.Func): boolean {
+pub function record_unit(r: semrecords.Record, f: ssasem.Func): bool {
   for field in r.fields {
     if (!unit_shape(field.ty, f, false)) {
       return false;
@@ -540,7 +540,7 @@ pub function record_unit(r: semrecords.Record, f: ssasem.Func): boolean {
   return true;
 }
 
-pub function enum_unit(e: semrecords.Enum, f: ssasem.Func): boolean {
+pub function enum_unit(e: semrecords.Enum, f: ssasem.Func): bool {
   for vr in e.variants {
     if (!semrecords.inhabited(vr)) {
       continue;
@@ -556,10 +556,10 @@ pub function enum_unit(e: semrecords.Enum, f: ssasem.Func): boolean {
 
 function schema_fields_error(f: ssasem.Func, view: SchemaView): string {
   let fits = view_fits(view, f);
-  if (!(if (fits) { view.facts.rec_unit } else { f.records.list.all((r: semrecords.Record): boolean => record_unit(r, f)) })) {
+  if (!(if (fits) { view.facts.rec_unit } else { f.records.list.all((r: semrecords.Record): bool => record_unit(r, f)) })) {
     return "unsupported counted record field";
   }
-  if (!(if (fits) { view.facts.enum_unit } else { f.enums.list.all((e: semrecords.Enum): boolean => enum_unit(e, f)) })) {
+  if (!(if (fits) { view.facts.enum_unit } else { f.enums.list.all((e: semrecords.Enum): bool => enum_unit(e, f)) })) {
     return "unsupported counted variant field";
   }
   return "";
@@ -616,17 +616,17 @@ function contract_error(f: ssasem.Func, modes: passing.Mode[], view: SchemaView)
   return mode_error(f.params, modes);
 }
 
-function construction(kind: i32): boolean {
+function construction(kind: i32): bool {
   return kind == ssasem.array_new() || kind == ssasem.bytes_new() || kind == ssasem.array_reserve() || kind == ssasem.array_zero() || kind == ssasem.tuple_new() || kind == ssasem.record_new() || kind == ssasem.variant_new() || kind == ssasem.dyn_box()
     || kind == ssasem.closure_new() || kind == ssasem.cell_new() || kind == ssasem.map_new()
     || kind == ssasem.map_cleared();
 }
 
-function fresh_unit(kind: i32): boolean {
+function fresh_unit(kind: i32): bool {
   return kind == ssa.PHI || kind == ssa.BINARY || kind == ssasem.append_range() || kind == ssasem.zero() || construction(kind) || hands_out(kind);
 }
 
-function hands_out(kind: i32): boolean {
+function hands_out(kind: i32): bool {
   return kind == ssasem.call() || kind == ssasem.call_value() || kind == ssasem.closure_new()
     || kind == ssasem.append() || kind == ssasem.with() || kind == ssasem.slice() || kind == ssasem.cell_get()
     || kind == ssasem.map_insert() || kind == ssasem.map_get_or() || kind == ssasem.map_get()
@@ -637,7 +637,7 @@ function hands_out(kind: i32): boolean {
 
 // A string literal, a static box, or a phi of them: an immortal box that
 // needs no retain.
-function literals(f: ssasem.Func, consts: string[]): boolean[] {
+function literals(f: ssasem.Func, consts: string[]): bool[] {
   let out = __alloc_bool(f.graph.nvals);
   for b in f.graph.blocks {
     for ins in b.insts {
@@ -670,7 +670,7 @@ function literals(f: ssasem.Func, consts: string[]): boolean[] {
   return out;
 }
 
-function owned_values(f: ssasem.Func, modes: passing.Mode[], defs: ssa.SInst[], consts: string[], a: ssasem.Analysis): boolean[] {
+function owned_values(f: ssasem.Func, modes: passing.Mode[], defs: ssa.SInst[], consts: string[], a: ssasem.Analysis): bool[] {
   let out = __alloc_bool(f.graph.nvals);
   let cells = ssasem.cell_borrows(f);
   for b in f.graph.blocks {
@@ -690,8 +690,8 @@ function owned_values(f: ssasem.Func, modes: passing.Mode[], defs: ssa.SInst[], 
 
 // The bytes of a string are a borrow of the string when each use reads
 // them within one instruction. Such a view has no count of its own.
-function without_lent_bytes(f: ssasem.Func, own owned: boolean[], defs: ssa.SInst[]): boolean[] {
-  let views: boolean[] = [];
+function without_lent_bytes(f: ssasem.Func, own owned: bool[], defs: ssa.SInst[]): bool[] {
+  let views: bool[] = [];
   for b in f.graph.blocks {
     for ins in b.insts {
       if (ins.kind_tag == ssasem.str_byte_view() && owned[ins.result]) {
@@ -712,7 +712,7 @@ function without_lent_bytes(f: ssasem.Func, own owned: boolean[], defs: ssa.SIns
 // argument of the slot is a part of the slot. No return and no other phi
 // takes the slot or a borrow of it, because the borrow would then live past
 // the reads that this function checks.
-function borrows_entry(f: ssasem.Func, defs: ssa.SInst[], a: ssasem.Analysis, owned: boolean[], phi: ssa.SInst): boolean {
+function borrows_entry(f: ssasem.Func, defs: ssa.SInst[], a: ssasem.Analysis, owned: bool[], phi: ssa.SInst): bool {
   if (phi.args.len() < 2 || phi.args[0] < 0) {
     return false;
   }
@@ -756,7 +756,7 @@ function borrows_entry(f: ssasem.Func, defs: ssa.SInst[], a: ssasem.Analysis, ow
 // in a loop never borrows a value of an earlier turn. No operation, return or
 // phi takes the join or a borrow of it, because the certifier then counts a
 // unit in the join.
-function borrows_join(f: ssasem.Func, defs: ssa.SInst[], a: ssasem.Analysis, owned: boolean[], phi: ssa.SInst, dom: ssadeps.Dom, home: i32[]): boolean {
+function borrows_join(f: ssasem.Func, defs: ssa.SInst[], a: ssasem.Analysis, owned: bool[], phi: ssa.SInst, dom: ssadeps.Dom, home: i32[]): bool {
   let held = join_held(f, defs, owned, phi, dom, home);
   if (held.len() == 0) {
     return false;
@@ -781,7 +781,7 @@ function borrows_join(f: ssasem.Func, defs: ssa.SInst[], a: ssasem.Analysis, own
 
 // The held values that enter the join phi, or none when a value that enters
 // it cannot lend to it.
-function join_held(f: ssasem.Func, defs: ssa.SInst[], owned: boolean[], phi: ssa.SInst, dom: ssadeps.Dom, home: i32[]): i32[] {
+function join_held(f: ssasem.Func, defs: ssa.SInst[], owned: bool[], phi: ssa.SInst, dom: ssadeps.Dom, home: i32[]): i32[] {
   let held: i32[] = [];
   for arg in phi.args {
     let r = join_lender(f, defs, owned, phi.result, dom, home, arg);
@@ -797,7 +797,7 @@ function join_held(f: ssasem.Func, defs: ssa.SInst[], owned: boolean[], phi: ssa
 
 // The held value that arg lends to the join, -1 when arg lends with no held
 // value, or -2 when arg cannot lend.
-function join_lender(f: ssasem.Func, defs: ssa.SInst[], owned: boolean[], join: i32, dom: ssadeps.Dom, home: i32[], arg: i32): i32 {
+function join_lender(f: ssasem.Func, defs: ssa.SInst[], owned: bool[], join: i32, dom: ssadeps.Dom, home: i32[], arg: i32): i32 {
   if (arg < 0) {
     return -2;
   }
@@ -814,7 +814,7 @@ function join_lender(f: ssasem.Func, defs: ssa.SInst[], owned: boolean[], join: 
 
 // The instruction at pos reads no borrow of the join, or it reads one while
 // each held value stays alive and it takes no unit of the borrow.
-function lends_at(f: ssasem.Func, a: ssasem.Analysis, borrowed: boolean[], held: i32[], join: i32, bi: i32, pos: i32): boolean {
+function lends_at(f: ssasem.Func, a: ssasem.Analysis, borrowed: bool[], held: i32[], join: i32, bi: i32, pos: i32): bool {
   let ins = f.graph.blocks[bi].insts[pos];
   if (ins.result == join || !reads_any(ins.args, borrowed)) {
     return true;
@@ -835,7 +835,7 @@ function lends_at(f: ssasem.Func, a: ssasem.Analysis, borrowed: boolean[], held:
   return true;
 }
 
-function reads_any(args: i32[], marked: boolean[]): boolean {
+function reads_any(args: i32[], marked: bool[]): bool {
   for arg in args {
     if (arg >= 0 && arg < marked.len() && marked[arg]) {
       return true;
@@ -844,7 +844,7 @@ function reads_any(args: i32[], marked: boolean[]): boolean {
   return false;
 }
 
-function phi_ownership(f: ssasem.Func, owned: boolean[], defs: ssa.SInst[], consts: string[], analysis: ssasem.Analysis): boolean[] {
+function phi_ownership(f: ssasem.Func, owned: bool[], defs: ssa.SInst[], consts: string[], analysis: ssasem.Analysis): bool[] {
   let out = owned;
   for b in f.graph.blocks {
     for ins in b.insts {
@@ -918,8 +918,8 @@ function lent_root(f: ssasem.Func, defs: ssa.SInst[], v: i32): i32 {
 
 // The reads between each borrowing join and the values that lend to it. A take
 // of such a read moves the part out of the value that keeps it for the join.
-function joined_reads(f: ssasem.Func, owned: boolean[], defs: ssa.SInst[]): boolean[] {
-  let out: boolean[] = [];
+function joined_reads(f: ssasem.Func, owned: bool[], defs: ssa.SInst[]): bool[] {
+  let out: bool[] = [];
   for b in f.graph.blocks {
     for ins in b.insts {
       if (ins.kind_tag != ssa.PHI || owned[ins.result] || !ssasem.counted(f, f.values[ins.result])) {
@@ -940,12 +940,12 @@ function joined_reads(f: ssasem.Func, owned: boolean[], defs: ssa.SInst[]): bool
   return out;
 }
 
-pub function part_read(kind: i32): boolean {
+pub function part_read(kind: i32): bool {
   return kind == ssasem.variant_get() || kind == ssasem.variant_as() || kind == ssasem.record_get()
     || kind == ssasem.tuple_get() || kind == ssasem.array_get();
 }
 
-function view_retain_error(f: ssasem.Func, steps: Step[], literal: boolean[], defs: ssa.SInst[]): string {
+function view_retain_error(f: ssasem.Func, steps: Step[], literal: bool[], defs: ssa.SInst[]): string {
   for s in steps {
     for item in s.supplies {
       if (item.mode == Retain && ssasem.is_view(f.values[item.value]) && !retagged_string(f, defs, item.value) && !literal[item.value]) {
@@ -956,7 +956,7 @@ function view_retain_error(f: ssasem.Func, steps: Step[], literal: boolean[], de
   return "";
 }
 
-function retagged_string(f: ssasem.Func, defs: ssa.SInst[], v: i32): boolean {
+function retagged_string(f: ssasem.Func, defs: ssa.SInst[], v: i32): bool {
   let d = defs[v];
   return d.kind_tag == ssasem.str_as() && d.args.len() == 1 && !ssasem.is_view(f.values[d.args[0]]);
 }
@@ -976,7 +976,7 @@ function use_ids(value: i32, deps: i32[][]): i32[] {
 
 function operation_supplies(f: ssasem.Func, ins: ssa.SInst): Supply[] {
   let out: Supply[] = [];
-  let counted: boolean[] = [];
+  let counted: bool[] = [];
   if (ins.kind_tag == ssasem.call()) {
     counted = call_supplied(f, ins);
   } else if (ins.kind_tag == ssasem.call_value()) {
@@ -1053,7 +1053,7 @@ function lent_operands(ins: ssa.SInst, counted: Supply[]): i32[] {
   return out;
 }
 
-function lent_owners(ins: ssa.SInst, counted: Supply[], deps: i32[][], owned: boolean[], ids: i32[]): i32[] {
+function lent_owners(ins: ssa.SInst, counted: Supply[], deps: i32[][], owned: bool[], ids: i32[]): i32[] {
   let out: i32[] = [];
   if (counted.len() == 0) {
     return out;
@@ -1087,22 +1087,22 @@ function identity_roots(defs: ssa.SInst[]): i32[] {
   return out;
 }
 
-function passes_unit(ins: ssa.SInst): boolean {
+function passes_unit(ins: ssa.SInst): bool {
   return (ins.kind_tag == ssasem.variant_up() || ins.kind_tag == ssasem.variant_as()) && ins.args.len() == 1 && ins.args[0] >= 0;
 }
 
 // The counted value a supply of v moves: v, or the value under an identity
 // op when v is not counted itself.
-function supplied_unit(owned: boolean[], ids: i32[], v: i32): i32 {
+function supplied_unit(owned: bool[], ids: i32[], v: i32): i32 {
   if (owned[v] || ids[v] < 0) {
     return v;
   }
   return ids[v];
 }
 
-function call_value_supplied(f: ssasem.Func, ins: ssa.SInst): boolean[] {
+function call_value_supplied(f: ssasem.Func, ins: ssa.SInst): bool[] {
   let callee = f.values[ins.args[0]];
-  let out: boolean[] = [ssasem.func_once(callee)];
+  let out: bool[] = [ssasem.func_once(callee)];
   let params = ssasem.func_params(callee);
   for i in 0..params.len() {
     out = out.append(ssasem.func_param_own(callee, i) && ssasem.counted(f, f.values[ins.args[i + 1]]));
@@ -1110,9 +1110,9 @@ function call_value_supplied(f: ssasem.Func, ins: ssa.SInst): boolean[] {
   return out;
 }
 
-function call_supplied(f: ssasem.Func, ins: ssa.SInst): boolean[] {
+function call_supplied(f: ssasem.Func, ins: ssa.SInst): bool[] {
   let c = f.calls.list[f.calls.find(ins.str)];
-  let out: boolean[] = [];
+  let out: bool[] = [];
   for i in 0..ins.args.len() {
     out = out.append(c.modes[i] == passing.Counted && ssasem.counted(f, f.values[ins.args[i]]));
   }
@@ -1120,14 +1120,14 @@ function call_supplied(f: ssasem.Func, ins: ssa.SInst): boolean[] {
 }
 
 // A function that lends its result returns it with no unit.
-function return_supplies(f: ssasem.Func, b: ssa.SBlock, lent: boolean): Supply[] {
+function return_supplies(f: ssasem.Func, b: ssa.SBlock, lent: bool): Supply[] {
   if (!lent && b.term.kind_tag == ssa.RetTerm && b.term.value >= 0 && ssasem.counted(f, f.values[b.term.value])) {
     return [Supply { value: b.term.value, slot: 0, mode: Undecided }];
   }
   return [];
 }
 
-function edge_supplies(f: ssasem.Func, b: ssa.SBlock, si: i32, owned: boolean[]): Supply[] {
+function edge_supplies(f: ssasem.Func, b: ssa.SBlock, si: i32, owned: bool[]): Supply[] {
   let succ = f.graph.blocks[si];
   let pi = -1;
   let out: Supply[] = [];
@@ -1144,7 +1144,7 @@ function edge_supplies(f: ssasem.Func, b: ssa.SBlock, si: i32, owned: boolean[])
   return out;
 }
 
-function frame_views(f: ssasem.Func, defs: ssa.SInst[]): boolean[] {
+function frame_views(f: ssasem.Func, defs: ssa.SInst[]): bool[] {
   let out = __alloc_bool(f.graph.nvals);
   for b in f.graph.blocks {
     for ins in b.insts {
@@ -1178,11 +1178,11 @@ function frame_views(f: ssasem.Func, defs: ssa.SInst[]): boolean[] {
 // The views that need no storage on the heap: a slice of a string and a
 // slice that is an array view have their descriptor in the frame, and the
 // bytes of a string are a borrow of the string.
-function framed_view(f: ssasem.Func, ins: ssa.SInst): boolean {
+function framed_view(f: ssasem.Func, ins: ssa.SInst): bool {
   return ins.kind_tag == ssasem.slice() || ins.kind_tag == ssasem.str_byte_view() || array_view_slice(f, ins);
 }
 
-function array_view_slice(f: ssasem.Func, ins: ssa.SInst): boolean {
+function array_view_slice(f: ssasem.Func, ins: ssa.SInst): bool {
   if (ins.kind_tag != ssasem.arr_slice() || ins.result < 0 || ins.result >= f.values.len()) {
     return false;
   }
@@ -1208,7 +1208,7 @@ function text_lens(f: ssasem.Func): i32[] {
 }
 
 // The texts that a later `+` or range append takes as its receiver.
-function appended_texts(f: ssasem.Func): boolean[] {
+function appended_texts(f: ssasem.Func): bool[] {
   let out = __alloc_bool(f.graph.nvals);
   for b in f.graph.blocks {
     for ins in b.insts {
@@ -1258,7 +1258,7 @@ function constants(f: ssasem.Func, defs: ssa.SInst[], view: SchemaView): string[
 // Raw writes reach array payloads. Immutable containers remain constant when
 // every child is constant. An immortal empty array has no writable element,
 // and the length setter leaves its header unchanged.
-function raw_literal(raw: boolean[], ins: ssa.SInst): boolean {
+function raw_literal(raw: bool[], ins: ssa.SInst): bool {
   if (!raw[ins.result]) {
     return false;
   }
@@ -1268,7 +1268,7 @@ function raw_literal(raw: boolean[], ins: ssa.SInst): boolean {
   return ins.kind_tag == ssasem.bytes_new() && ins.str.len() > 0;
 }
 
-function placeable(f: ssasem.Func, raw: boolean[], out: string[], ins: ssa.SInst): Construction {
+function placeable(f: ssasem.Func, raw: bool[], out: string[], ins: ssa.SInst): Construction {
   let built = built_fields(f, ins);
   if (!built.ok || built.fields.len() != ins.args.len() || raw_literal(raw, ins) || out[ins.result] != "") {
     return Construction { ...built, ok: false };
@@ -1279,9 +1279,9 @@ function placeable(f: ssasem.Func, raw: boolean[], out: string[], ins: ssa.SInst
   return built;
 }
 
-struct BoxWords { text: string, waiting: boolean }
+struct BoxWords { text: string, waiting: bool }
 
-function box_words(f: ssasem.Func, defs: ssa.SInst[], raw: boolean[], out: string[], ins: ssa.SInst, fields: semrecords.Field[]): BoxWords {
+function box_words(f: ssasem.Func, defs: ssa.SInst[], raw: bool[], out: string[], ins: ssa.SInst, fields: semrecords.Field[]): BoxWords {
   if (ins.kind_tag == ssasem.bytes_new()) {
     return BoxWords { text: "|" + ins.str, waiting: false };
   }
@@ -1361,7 +1361,7 @@ function enum_word(f: ssasem.Func, defs: ssa.SInst[], v: i32): string {
   return util.i32_to_string(semrecords.find_variant(f.enums.list[semrecords.find_enum(f.enums, f.values[d.result])], d.str));
 }
 
-function placed_box(f: ssasem.Func, defs: ssa.SInst[], raw: boolean[], v: i32): i32 {
+function placed_box(f: ssasem.Func, defs: ssa.SInst[], raw: bool[], v: i32): i32 {
   if (v < 0) {
     return -1;
   }
@@ -1450,14 +1450,14 @@ function raw_args(writes: WriteRows, ins: ssa.SInst): i32[] {
 // builtin write itself would.
 // inputs and raw retain the final reach for the exact input graphs. A queued
 // parameter or return change replaces that graph's reach before convergence.
-pub struct WriteRows { rows: util.NameIndex, params: boolean[][], results: util.NameIndex, cells: util.NameIndex, inputs: util.NameIndex, raw: i32[][] }
+pub struct WriteRows { rows: util.NameIndex, params: bool[][], results: util.NameIndex, cells: util.NameIndex, inputs: util.NameIndex, raw: i32[][] }
 
 pub function no_writes(): WriteRows {
   let none: string[] = [];
   return WriteRows { rows: util.name_index(none), params: [], results: util.name_index(none), cells: util.name_index(none), inputs: util.name_index(none), raw: [] };
 }
 
-struct WriteQueue { jobs: i32[], queued: boolean[] }
+struct WriteQueue { jobs: i32[], queued: bool[] }
 
 function queue_write(own q: WriteQueue, i: i32): WriteQueue {
   if (q.queued[i]) {
@@ -1608,7 +1608,7 @@ pub function write_rows(keys: string[], funcs: ssasem.Func[]): WriteRows {
   return out;
 }
 
-function written_params(f: ssasem.Func, defs: ssa.SInst[], reached: i32[]): boolean[] {
+function written_params(f: ssasem.Func, defs: ssa.SInst[], reached: i32[]): bool[] {
   let out = __alloc_bool(f.graph.nparams);
   for v in reached {
     let d = defs[v];
@@ -1620,7 +1620,7 @@ function written_params(f: ssasem.Func, defs: ssa.SInst[], reached: i32[]): bool
 }
 
 // The cells and results of two write tables agree. It holds for every function at once.
-pub function write_tables_agree(a: WriteRows, b: WriteRows): boolean {
+pub function write_tables_agree(a: WriteRows, b: WriteRows): bool {
   if (a.cells.names.len() != b.cells.names.len()) {
     return false;
   }
@@ -1640,7 +1640,7 @@ pub function write_tables_agree(a: WriteRows, b: WriteRows): boolean {
   return true;
 }
 
-pub function written_rows_agree(a: WriteRows, b: WriteRows, callees: string[]): boolean {
+pub function written_rows_agree(a: WriteRows, b: WriteRows, callees: string[]): bool {
   for callee in callees {
     let left = written_row(a, callee);
     let right = written_row(b, callee);
@@ -1656,7 +1656,7 @@ pub function written_rows_agree(a: WriteRows, b: WriteRows, callees: string[]): 
   return true;
 }
 
-function written_row(rows: WriteRows, name: string): boolean[] {
+function written_row(rows: WriteRows, name: string): bool[] {
   let i = rows.rows.find(name);
   if (i < 0) {
     return [];
@@ -1664,7 +1664,7 @@ function written_row(rows: WriteRows, name: string): boolean[] {
   return rows.params[i];
 }
 
-struct Construction { ok: boolean, fields: semrecords.Field[] }
+struct Construction { ok: bool, fields: semrecords.Field[] }
 
 function built_fields(f: ssasem.Func, ins: ssa.SInst): Construction {
   let none: semrecords.Field[] = [];
@@ -1742,7 +1742,7 @@ function constant_cast_arg(ins: ssa.SInst): i32 {
   return -1;
 }
 
-function integer_literal(f: ssasem.Func, ins: ssa.SInst): boolean {
+function integer_literal(f: ssasem.Func, ins: ssa.SInst): bool {
   if (ins.kind_tag != ssa.CONST_INT || ins.result < 0 || ins.result >= f.values.len()) {
     return false;
   }
@@ -1899,7 +1899,7 @@ function narrow_integer_word(t: typeinfo.Type, bits: i64): string {
   return "";
 }
 
-function narrow_scalar(t: typeinfo.Type): boolean {
+function narrow_scalar(t: typeinfo.Type): bool {
   if let typeinfo.TypeBool(_) = t {
     return true;
   }
@@ -1920,7 +1920,7 @@ function lent_view(f: ssasem.Func, defs: ssa.SInst[], v: i32): i32 {
   return -1;
 }
 
-function reads_view(f: ssasem.Func, ins: ssa.SInst, at: i32, lent: boolean, array: boolean): boolean {
+function reads_view(f: ssasem.Func, ins: ssa.SInst, at: i32, lent: bool, array: bool): bool {
   let k = ins.kind_tag;
   if (k == ssa.BINARY || k == ssasem.append_range() || k == ssasem.length() || k == ssasem.str_index() || k == ssasem.str_bytes()) {
     return true;
@@ -1947,13 +1947,13 @@ function reads_view(f: ssasem.Func, ins: ssa.SInst, at: i32, lent: boolean, arra
   return k == ssasem.call() && lent;
 }
 
-function projection(kind: i32): boolean {
+function projection(kind: i32): bool {
   return kind == ssa.COPY || kind == ssasem.array_get() || kind == ssasem.tuple_get() || kind == ssasem.record_get()
     || kind == ssasem.variant_get() || kind == ssasem.variant_up() || kind == ssasem.variant_as()
     || kind == ssasem.slice() || kind == ssasem.arr_slice() || kind == ssasem.str_as() || kind == ssasem.array_lend() || kind == ssasem.str_byte_view() || kind == ssasem.dyn_up() || kind == ssasem.dyn_as();
 }
 
-function reads(a: ssasem.Analysis, arg: i32, w: i32): boolean {
+function reads(a: ssasem.Analysis, arg: i32, w: i32): bool {
   if (arg < 0) {
     return false;
   }
@@ -2006,15 +2006,15 @@ function (own r: LastReads) of_block(f: ssasem.Func, parents: i32[][], bi: i32):
   return r.read_at(parents, ssa.term_operand(b.term), bi, pos);
 }
 
-function (r: LastReads) after(bi: i32, pos: i32, v: i32): boolean {
+function (r: LastReads) after(bi: i32, pos: i32, v: i32): bool {
   return r.block[v] == bi && r.at[v] > pos;
 }
 
-function other_field_get(ins: ssa.SInst, root: i32, field: i32): boolean {
+function other_field_get(ins: ssa.SInst, root: i32, field: i32): bool {
   return ins.kind_tag == ssasem.record_get() && ins.args[0] == root && ins.imm != field;
 }
 
-function projection_root(f: ssasem.Func, a: ssasem.Analysis, owned: boolean[], defs: ssa.SInst[], bi: i32, pos: i32, v: i32): i32 {
+function projection_root(f: ssasem.Func, a: ssasem.Analysis, owned: bool[], defs: ssa.SInst[], bi: i32, pos: i32, v: i32): i32 {
   let none: i32 = -1;
   let get = defs[v];
   if (get.kind_tag != ssasem.record_get()) {
@@ -2036,15 +2036,15 @@ function projection_root(f: ssasem.Func, a: ssasem.Analysis, owned: boolean[], d
   return root;
 }
 
-function other_tuple_get(ins: ssa.SInst, root: i32, field: i32): boolean {
+function other_tuple_get(ins: ssa.SInst, root: i32, field: i32): bool {
   return ins.kind_tag == ssasem.tuple_get() && ins.args.len() == 1 && ins.args[0] == root && ins.imm != field;
 }
 
-function takeable_root(kind: i32): boolean {
+function takeable_root(kind: i32): bool {
   return construction(kind);
 }
 
-function tuple_take_field(f: ssasem.Func, a: ssasem.Analysis, owned: boolean[], defs: ssa.SInst[], bi: i32, pos: i32): i32 {
+function tuple_take_field(f: ssasem.Func, a: ssasem.Analysis, owned: bool[], defs: ssa.SInst[], bi: i32, pos: i32): i32 {
   let none: i32 = -1;
   let ins = f.graph.blocks[bi].insts[pos];
   if (ins.kind_tag != ssasem.tuple_get()) {
@@ -2072,7 +2072,7 @@ function tuple_take_field(f: ssasem.Func, a: ssasem.Analysis, owned: boolean[], 
   return ins.imm;
 }
 
-function tuple_takes(f: ssasem.Func, a: ssasem.Analysis, owned: boolean[], defs: ssa.SInst[]): i32[] {
+function tuple_takes(f: ssasem.Func, a: ssasem.Analysis, owned: bool[], defs: ssa.SInst[]): i32[] {
   let out: i32[] = [];
   for vi in 0..f.graph.nvals {
     out = out.append(-1);
@@ -2091,9 +2091,9 @@ function tuple_takes(f: ssasem.Func, a: ssasem.Analysis, owned: boolean[], defs:
   return out;
 }
 
-struct Units { owned: boolean[], parents: i32[][], deps: i32[][], takes: i32[], held: boolean[], payloads: boolean[], reflow: boolean, likely: boolean[] }
+struct Units { owned: bool[], parents: i32[][], deps: i32[][], takes: i32[], held: bool[], payloads: bool[], reflow: bool, likely: bool[] }
 
-function units_of(f: ssasem.Func, base: boolean[], a: ssasem.Analysis, defs: ssa.SInst[], sup: SupplyTable, forced: boolean[], consts: string[]): Units {
+function units_of(f: ssasem.Func, base: bool[], a: ssasem.Analysis, defs: ssa.SInst[], sup: SupplyTable, forced: bool[], consts: string[]): Units {
   let pt = payload_takes(f, a, base, defs, __alloc_bool(f.graph.nvals), consts);
   let payloads = pt.taken;
   let likely = pt.likely;
@@ -2168,7 +2168,7 @@ function units_of(f: ssasem.Func, base: boolean[], a: ssasem.Analysis, defs: ssa
   return Units { owned: owned, parents: parents, deps: deps, takes: takes, held: held, payloads: payloads, reflow: reflow, likely: likely };
 }
 
-function takes_past_holds(f: ssasem.Func, a: ssasem.Analysis, owned: boolean[], held: boolean[], defs: ssa.SInst[], consts: string[]): PayloadTakes {
+function takes_past_holds(f: ssasem.Func, a: ssasem.Analysis, owned: bool[], held: bool[], defs: ssa.SInst[], consts: string[]): PayloadTakes {
   let none = PayloadTakes { taken: __alloc_bool(f.graph.nvals), crossing: false, likely: __alloc_bool(f.graph.nvals) };
   if (count_true(held) == 0) {
     return none;
@@ -2192,7 +2192,7 @@ function takes_past_holds(f: ssasem.Func, a: ssasem.Analysis, owned: boolean[], 
 
 // Whether a container that held is anchored to is live past r's read. Its
 // slot then still counts held there, so a take of r never finds held unique.
-function anchor_live_at(f: ssasem.Func, a: ssasem.Analysis, live: ssalive.Flow, held: i32, r: i32): boolean {
+function anchor_live_at(f: ssasem.Func, a: ssasem.Analysis, live: ssalive.Flow, held: i32, r: i32): bool {
   for bi in 0..f.graph.blocks.len() {
     let pos = 0;
     for ins in f.graph.blocks[bi].insts {
@@ -2210,7 +2210,7 @@ function anchor_live_at(f: ssasem.Func, a: ssasem.Analysis, live: ssalive.Flow, 
   return false;
 }
 
-function twin_holds(f: ssasem.Func, a: ssasem.Analysis, defs: ssa.SInst[], owned: boolean[], held: boolean[], bare: ssalive.Flow): boolean[] {
+function twin_holds(f: ssasem.Func, a: ssasem.Analysis, defs: ssa.SInst[], owned: bool[], held: bool[], bare: ssalive.Flow): bool[] {
   let out = held;
   let reads = field_reads(f, owned);
   for bi in 0..f.graph.blocks.len() {
@@ -2229,7 +2229,7 @@ function twin_holds(f: ssasem.Func, a: ssasem.Analysis, defs: ssa.SInst[], owned
   return out;
 }
 
-function holds_off(f: ssasem.Func, a: ssasem.Analysis, defs: ssa.SInst[], bare: ssalive.Flow, first: i32, r: i32, bi: i32, pos: i32, own out: boolean[]): boolean[] {
+function holds_off(f: ssasem.Func, a: ssasem.Analysis, defs: ssa.SInst[], bare: ssalive.Flow, first: i32, r: i32, bi: i32, pos: i32, own out: bool[]): bool[] {
   let k = a.anchored.start[first];
   while (k < a.anchored.start[first + 1]) {
     let w = a.anchored.at[k];
@@ -2241,7 +2241,7 @@ function holds_off(f: ssasem.Func, a: ssasem.Analysis, defs: ssa.SInst[], bare: 
   return out;
 }
 
-function field_reads(f: ssasem.Func, owned: boolean[]): i32[][] {
+function field_reads(f: ssasem.Func, owned: bool[]): i32[][] {
   let out = util.empty_i32_lists(f.graph.nvals);
   for b in f.graph.blocks {
     for ins in b.insts {
@@ -2256,7 +2256,7 @@ function field_reads(f: ssasem.Func, owned: boolean[]): i32[][] {
   return out;
 }
 
-function either(a: boolean[], b: boolean[]): boolean[] {
+function either(a: bool[], b: bool[]): bool[] {
   let out = a;
   let i = 0;
   while (i < b.len() && i < out.len()) {
@@ -2268,7 +2268,7 @@ function either(a: boolean[], b: boolean[]): boolean[] {
   return out;
 }
 
-function slot_held(defs: ssa.SInst[], held: boolean[], r: i32): boolean {
+function slot_held(defs: ssa.SInst[], held: bool[], r: i32): bool {
   let d = defs[r];
   for w in 0..held.len() {
     let h = defs[w];
@@ -2279,7 +2279,7 @@ function slot_held(defs: ssa.SInst[], held: boolean[], r: i32): boolean {
   return false;
 }
 
-function through_takes(parents: i32[][], deps: i32[][], takes: i32[], held: boolean[], payloads: boolean[]): i32[][] {
+function through_takes(parents: i32[][], deps: i32[][], takes: i32[], held: bool[], payloads: bool[]): i32[][] {
   let out = deps;
   for w in 0..deps.len() {
     out = out.with(w, reach_through(parents, deps, takes, held, payloads, w, []));
@@ -2287,7 +2287,7 @@ function through_takes(parents: i32[][], deps: i32[][], takes: i32[], held: bool
   return out;
 }
 
-function reach_through(parents: i32[][], deps: i32[][], takes: i32[], held: boolean[], payloads: boolean[], x: i32, own out: i32[]): i32[] {
+function reach_through(parents: i32[][], deps: i32[][], takes: i32[], held: bool[], payloads: bool[], x: i32, own out: i32[]): i32[] {
   for p in parents[x] {
     if (util.index_of_i32(out, p) >= 0) {
       continue;
@@ -2320,7 +2320,7 @@ function units_analysis(f: ssasem.Func, a: ssasem.Analysis, units: Units): ssase
   return ssasem.Analysis { ...a, ok: flow.ok, why: flow.why, parents: units.parents, dependencies: units.deps, flow: flow, anchored: ssasem.anchored_of(units.deps, f.graph.nvals) };
 }
 
-function retainable_read(f: ssasem.Func, a: ssasem.Analysis, defs: ssa.SInst[], w: i32): boolean {
+function retainable_read(f: ssasem.Func, a: ssasem.Analysis, defs: ssa.SInst[], w: i32): bool {
   let k = defs[w].kind_tag;
   if (k != ssasem.array_get() && k != ssasem.record_get() && k != ssasem.tuple_get() && !payload_read(defs[w]) && ssasem.lent_of(a, w) < 0) {
     return false;
@@ -2332,11 +2332,11 @@ function retainable_read(f: ssasem.Func, a: ssasem.Analysis, defs: ssa.SInst[], 
 // A read of a field of a variant, or of the member of a union as its struct.
 // Such a member is the box of the union, and a count on it is a count of
 // that box.
-function payload_read(ins: ssa.SInst): boolean {
+function payload_read(ins: ssa.SInst): bool {
   return (ins.kind_tag == ssasem.variant_get() || ins.kind_tag == ssasem.variant_as()) && ins.args.len() == 1 && ins.args[0] >= 0;
 }
 
-function retainable_reads(f: ssasem.Func, a: ssasem.Analysis, defs: ssa.SInst[]): boolean[] {
+function retainable_reads(f: ssasem.Func, a: ssasem.Analysis, defs: ssa.SInst[]): bool[] {
   let out = __alloc_bool(f.graph.nvals);
   for w in 0..f.graph.nvals {
     if (retainable_read(f, a, defs, w)) {
@@ -2346,7 +2346,7 @@ function retainable_reads(f: ssasem.Func, a: ssasem.Analysis, defs: ssa.SInst[])
   return out;
 }
 
-function outliving(f: ssasem.Func, a: ssasem.Analysis, defs: ssa.SInst[], owned: boolean[], held: boolean[], flows: Flows, s: i32, bi: i32, pos: i32, si: i32, args: i32[]): i32[] {
+function outliving(f: ssasem.Func, a: ssasem.Analysis, defs: ssa.SInst[], owned: bool[], held: bool[], flows: Flows, s: i32, bi: i32, pos: i32, si: i32, args: i32[]): i32[] {
   let out: i32[] = [];
   let k = a.anchored.start[s];
   while (k < a.anchored.start[s + 1]) {
@@ -2369,7 +2369,7 @@ function outliving(f: ssasem.Func, a: ssasem.Analysis, defs: ssa.SInst[], owned:
   return out;
 }
 
-function in_hand(a: ssasem.Analysis, flows: Flows, w: i32, bi: i32, pos: i32, si: i32): boolean {
+function in_hand(a: ssasem.Analysis, flows: Flows, w: i32, bi: i32, pos: i32, si: i32): bool {
   if (live_past(a, flows.bare, w, bi, pos, si)) {
     return true;
   }
@@ -2386,7 +2386,7 @@ function in_hand(a: ssasem.Analysis, flows: Flows, w: i32, bi: i32, pos: i32, si
 
 // live_past says v is live after position pos of block bi, or on entry to
 // the block at position si when si is set.
-function live_past(a: ssasem.Analysis, fl: ssalive.Flow, v: i32, bi: i32, pos: i32, si: i32): boolean {
+function live_past(a: ssasem.Analysis, fl: ssalive.Flow, v: i32, bi: i32, pos: i32, si: i32): bool {
   if (si >= 0) {
     return ssalive.live_in_has(fl, si, v);
   }
@@ -2395,7 +2395,7 @@ function live_past(a: ssasem.Analysis, fl: ssalive.Flow, v: i32, bi: i32, pos: i
 
 // lends_view_of says an argument of the call is a view anchored on w. The
 // view reads the storage of w for the length of the call.
-pub function lends_view_of(f: ssasem.Func, a: ssasem.Analysis, args: i32[], w: i32): boolean {
+pub function lends_view_of(f: ssasem.Func, a: ssasem.Analysis, args: i32[], w: i32): bool {
   let k = a.anchored.start[w];
   while (k < a.anchored.start[w + 1]) {
     let x = a.anchored.at[k];
@@ -2407,7 +2407,7 @@ pub function lends_view_of(f: ssasem.Func, a: ssasem.Analysis, args: i32[], w: i
   return false;
 }
 
-function held_elements(f: ssasem.Func, a: ssasem.Analysis, owned: boolean[], defs: ssa.SInst[], sup: SupplyTable, flows: Flows): boolean[] {
+function held_elements(f: ssasem.Func, a: ssasem.Analysis, owned: bool[], defs: ssa.SInst[], sup: SupplyTable, flows: Flows): bool[] {
   let consumed = consumed_values(f, owned, sup);
   let loose = holds_settled(f, a, defs, flows, consumed, owned, sup);
   if (count_true(loose) == 0) {
@@ -2416,7 +2416,7 @@ function held_elements(f: ssasem.Func, a: ssasem.Analysis, owned: boolean[], def
   return holds_settled(f, a, defs, Flows { ...flows, firm: loose }, consumed, owned, sup);
 }
 
-function holds_settled(f: ssasem.Func, a: ssasem.Analysis, defs: ssa.SInst[], flows: Flows, consumed: boolean[], owned: boolean[], sup: SupplyTable): boolean[] {
+function holds_settled(f: ssasem.Func, a: ssasem.Analysis, defs: ssa.SInst[], flows: Flows, consumed: bool[], owned: bool[], sup: SupplyTable): bool[] {
   let out = __alloc_bool(f.graph.nvals);
   let before: i32 = -1;
   let count = 0;
@@ -2430,9 +2430,9 @@ function holds_settled(f: ssasem.Func, a: ssasem.Analysis, defs: ssa.SInst[], fl
 
 // firm is the holds of a first pass. When it is set, a read is in hand only
 // through its own uses and the reads anchored to it that firm does not hold.
-struct Flows { direct: ssalive.Flow, bare: ssalive.Flow, firm: boolean[] }
+struct Flows { direct: ssalive.Flow, bare: ssalive.Flow, firm: bool[] }
 
-function hold_pass(f: ssasem.Func, a: ssasem.Analysis, defs: ssa.SInst[], flows: Flows, consumed: boolean[], owned: boolean[], own out: boolean[], sup: SupplyTable): boolean[] {
+function hold_pass(f: ssasem.Func, a: ssasem.Analysis, defs: ssa.SInst[], flows: Flows, consumed: bool[], owned: bool[], own out: bool[], sup: SupplyTable): bool[] {
   let last = no_last_reads(f.graph.nvals);
   for bi in 0..f.graph.blocks.len() {
     let b = f.graph.blocks[bi];
@@ -2448,7 +2448,7 @@ function hold_pass(f: ssasem.Func, a: ssasem.Analysis, defs: ssa.SInst[], flows:
   return out;
 }
 
-function hold_at(f: ssasem.Func, a: ssasem.Analysis, defs: ssa.SInst[], flows: Flows, last: LastReads, consumed: boolean[], owned: boolean[], own out: boolean[], ins: ssa.SInst, bi: i32, pos: i32, supplies: Supply[]): boolean[] {
+function hold_at(f: ssasem.Func, a: ssasem.Analysis, defs: ssa.SInst[], flows: Flows, last: LastReads, consumed: bool[], owned: bool[], own out: bool[], ins: ssa.SInst, bi: i32, pos: i32, supplies: Supply[]): bool[] {
   for got in supplies {
     if (owned[got.value] || out[got.value]) {
       let past = outliving(f, a, defs, owned, out, flows, got.value, bi, pos, -1, ins.args);
@@ -2491,7 +2491,7 @@ function hold_at(f: ssasem.Func, a: ssasem.Analysis, defs: ssa.SInst[], flows: F
 
 // A take of a slot does not wait for the lent results that can be parts of
 // that slot: they are held at the take.
-function hold_lent_parts(a: ssasem.Analysis, own out: boolean[], get: ssa.SInst, bi: i32, pos: i32): boolean[] {
+function hold_lent_parts(a: ssasem.Analysis, own out: bool[], get: ssa.SInst, bi: i32, pos: i32): bool[] {
   for p in a.lent_parts {
     if (ssasem.lent_part_of(a, p, get.args[0], get.imm) && ssasem.used_after(a, bi, pos, p.value)) {
       out = out.with(p.value, true);
@@ -2500,7 +2500,7 @@ function hold_lent_parts(a: ssasem.Analysis, own out: boolean[], get: ssa.SInst,
   return out;
 }
 
-function hold_along(f: ssasem.Func, a: ssasem.Analysis, defs: ssa.SInst[], owned: boolean[], flows: Flows, own out: boolean[], b: ssa.SBlock, bi: i32): boolean[] {
+function hold_along(f: ssasem.Func, a: ssasem.Analysis, defs: ssa.SInst[], owned: bool[], flows: Flows, own out: bool[], b: ssa.SBlock, bi: i32): bool[] {
   for which in 0..ssa.successor_count(b.term) {
     let target = ssa.nth_successor(b.term, which);
     let si = ssalive.position(a.flow, target);
@@ -2515,14 +2515,14 @@ function hold_along(f: ssasem.Func, a: ssasem.Analysis, defs: ssa.SInst[], owned
   return out;
 }
 
-function mark_all(own flags: boolean[], ids: i32[]): boolean[] {
+function mark_all(own flags: bool[], ids: i32[]): bool[] {
   for id in ids {
     flags = flags.with(id, true);
   }
   return flags;
 }
 
-pub function count_true(flags: boolean[]): i32 {
+pub function count_true(flags: bool[]): i32 {
   let n = 0;
   for flag in flags {
     if (flag) {
@@ -2532,7 +2532,7 @@ pub function count_true(flags: boolean[]): i32 {
   return n;
 }
 
-function dying_reads(f: ssasem.Func, a: ssasem.Analysis, direct: ssalive.Flow, last: LastReads, owned: boolean[], held: boolean[], supplies: Supply[], bi: i32, pos: i32): i32[] {
+function dying_reads(f: ssasem.Func, a: ssasem.Analysis, direct: ssalive.Flow, last: LastReads, owned: bool[], held: bool[], supplies: Supply[], bi: i32, pos: i32): i32[] {
   let out: i32[] = [];
   for u in f.graph.blocks[bi].insts[pos].args {
     if (u < 0) {
@@ -2546,7 +2546,7 @@ function dying_reads(f: ssasem.Func, a: ssasem.Analysis, direct: ssalive.Flow, l
   return out;
 }
 
-function dying_read(direct: ssalive.Flow, last: LastReads, owned: boolean[], held: boolean[], supplies: Supply[], bi: i32, pos: i32, v: i32, own out: i32[]): i32[] {
+function dying_read(direct: ssalive.Flow, last: LastReads, owned: bool[], held: bool[], supplies: Supply[], bi: i32, pos: i32, v: i32, own out: i32[]): i32[] {
   if (!(owned[v] || held[v]) || util.has_i32(out, v) || supplied(supplies, v)) {
     return out;
   }
@@ -2556,7 +2556,7 @@ function dying_read(direct: ssalive.Flow, last: LastReads, owned: boolean[], hel
   return out;
 }
 
-function supplied(supplies: Supply[], v: i32): boolean {
+function supplied(supplies: Supply[], v: i32): bool {
   for got in supplies {
     if (got.value == v) {
       return true;
@@ -2565,7 +2565,7 @@ function supplied(supplies: Supply[], v: i32): boolean {
   return false;
 }
 
-function consumed_values(f: ssasem.Func, owned: boolean[], sup: SupplyTable): boolean[] {
+function consumed_values(f: ssasem.Func, owned: bool[], sup: SupplyTable): bool[] {
   let out = __alloc_bool(f.graph.nvals);
   let bi = 0;
   for b in f.graph.blocks {
@@ -2590,7 +2590,7 @@ function consumed_values(f: ssasem.Func, owned: boolean[], sup: SupplyTable): bo
   return out;
 }
 
-function wanted(anchored: ssasem.Anchored, consumed: boolean[], w: i32): boolean {
+function wanted(anchored: ssasem.Anchored, consumed: bool[], w: i32): bool {
   if (consumed[w]) {
     return true;
   }
@@ -2604,11 +2604,11 @@ function wanted(anchored: ssasem.Anchored, consumed: boolean[], w: i32): boolean
   return false;
 }
 
-function other_payload_get(ins: ssa.SInst, root: i32, slot: i32): boolean {
+function other_payload_get(ins: ssa.SInst, root: i32, slot: i32): bool {
   return ins.kind_tag == ssasem.variant_get() && ins.args.len() == 1 && ins.args[0] == root && ins.imm != slot;
 }
 
-function payload_root(f: ssasem.Func, a: ssasem.Analysis, owned: boolean[], spec: boolean[], defs: ssa.SInst[], bi: i32, pos: i32, consts: string[]): i32 {
+function payload_root(f: ssasem.Func, a: ssasem.Analysis, owned: bool[], spec: bool[], defs: ssa.SInst[], bi: i32, pos: i32, consts: string[]): i32 {
   let none: i32 = -1;
   let ins = f.graph.blocks[bi].insts[pos];
   let field = ins.kind_tag == ssasem.record_get();
@@ -2650,7 +2650,7 @@ function payload_root(f: ssasem.Func, a: ssasem.Analysis, owned: boolean[], spec
   return root;
 }
 
-function slot_takeable(f: ssasem.Func, a: ssasem.Analysis, defs: ssa.SInst[], got: typeinfo.Type, root: i32, field: boolean, element: boolean, slot: boolean): boolean {
+function slot_takeable(f: ssasem.Func, a: ssasem.Analysis, defs: ssa.SInst[], got: typeinfo.Type, root: i32, field: bool, element: bool, slot: bool): bool {
   let box = f.values[root];
   if (ssasem.has_finalizer(f, box)) {
     return false;
@@ -2670,7 +2670,7 @@ function slot_takeable(f: ssasem.Func, a: ssasem.Analysis, defs: ssa.SInst[], go
   return !(ssasem.is_view(got) || unknown_layout(f, box)) || sole_box(a, defs, root, __alloc_bool(f.graph.nvals));
 }
 
-function needed_past_slot(f: ssasem.Func, a: ssasem.Analysis, defs: ssa.SInst[], bi: i32, pos: i32, take: ssa.SInst, strict: boolean, own_root: boolean, through_take: boolean): boolean {
+function needed_past_slot(f: ssasem.Func, a: ssasem.Analysis, defs: ssa.SInst[], bi: i32, pos: i32, take: ssa.SInst, strict: bool, own_root: bool, through_take: bool): bool {
   if (a.joined.len() > 0 && a.joined[take.result]) {
     return true;
   }
@@ -2729,7 +2729,7 @@ function needed_past_slot(f: ssasem.Func, a: ssasem.Analysis, defs: ssa.SInst[],
 
 // A call that borrows the record at argument k and reads none of its slot
 // `take.imm` can see the record while that slot is taken.
-function lent_past_slot(f: ssasem.Func, a: ssasem.Analysis, later: ssa.SInst, k: i32, take: ssa.SInst): boolean {
+function lent_past_slot(f: ssasem.Func, a: ssasem.Analysis, later: ssa.SInst, k: i32, take: ssa.SInst): bool {
   if (take.kind_tag != ssasem.record_get()) {
     return false;
   }
@@ -2807,7 +2807,7 @@ function kept_store_back(a: ssasem.Analysis, defs: ssa.SInst[], b: ssa.SBlock, b
   return [rec, field, store];
 }
 
-function reaches_past_kept(a: ssasem.Analysis, w: i32, root: i32, kept: i32[], seen: boolean[]): boolean {
+function reaches_past_kept(a: ssasem.Analysis, w: i32, root: i32, kept: i32[], seen: bool[]): bool {
   if (kept.len() == 0) {
     return true;
   }
@@ -2826,7 +2826,7 @@ function reaches_past_kept(a: ssasem.Analysis, w: i32, root: i32, kept: i32[], s
   return false;
 }
 
-function reaches_root(a: ssasem.Analysis, defs: ssa.SInst[], take: ssa.SInst, root: i32, through_take: boolean, w: i32): boolean {
+function reaches_root(a: ssasem.Analysis, defs: ssa.SInst[], take: ssa.SInst, root: i32, through_take: bool, w: i32): bool {
   if (w < 0 || w == root || through_take && w == take.result) {
     return false;
   }
@@ -2856,7 +2856,7 @@ function reaches_root(a: ssasem.Analysis, defs: ssa.SInst[], take: ssa.SInst, ro
   return hop < 0 || !other_slot_get(defs[hop], take);
 }
 
-function named_after(f: ssasem.Func, a: ssasem.Analysis, defs: ssa.SInst[], bi: i32, v: i32, take: ssa.SInst): boolean {
+function named_after(f: ssasem.Func, a: ssasem.Analysis, defs: ssa.SInst[], bi: i32, v: i32, take: ssa.SInst): bool {
   let seen = __alloc_bool(f.graph.blocks.len());
   let work: i32[] = [bi];
   let next = 0;
@@ -2890,7 +2890,7 @@ function named_after(f: ssasem.Func, a: ssasem.Analysis, defs: ssa.SInst[], bi: 
   return false;
 }
 
-function block_defines(blk: ssa.SBlock, v: i32): boolean {
+function block_defines(blk: ssa.SBlock, v: i32): bool {
   for ins in blk.insts {
     if (ins.result == v) {
       return true;
@@ -2899,7 +2899,7 @@ function block_defines(blk: ssa.SBlock, v: i32): boolean {
   return false;
 }
 
-function phi_reads_on(u: ssasem.Uses, blk: ssa.SBlock, k: i32, pred: i32, v: i32): boolean {
+function phi_reads_on(u: ssasem.Uses, blk: ssa.SBlock, k: i32, pred: i32, v: i32): bool {
   let i = ssasem.first_use_in(u, v, k);
   while (i < u.start[v + 1] && u.block[i] == k) {
     if (u.kinds[i] == 8 && u.slot[i] < blk.preds.len() && blk.preds[u.slot[i]] == pred) {
@@ -2910,7 +2910,7 @@ function phi_reads_on(u: ssasem.Uses, blk: ssa.SBlock, k: i32, pred: i32, v: i32
   return false;
 }
 
-function block_reads(u: ssasem.Uses, defs: ssa.SInst[], blk: ssa.SBlock, k: i32, v: i32, take: ssa.SInst): boolean {
+function block_reads(u: ssasem.Uses, defs: ssa.SInst[], blk: ssa.SBlock, k: i32, v: i32, take: ssa.SInst): bool {
   let i = ssasem.first_use_in(u, v, k);
   while (i < u.start[v + 1] && u.block[i] == k) {
     if (u.kinds[i] == ssasem.term_use()) {
@@ -2927,12 +2927,12 @@ function block_reads(u: ssasem.Uses, defs: ssa.SInst[], blk: ssa.SBlock, k: i32,
   return false;
 }
 
-function same_slot_with(defs: ssa.SInst[], later: ssa.SInst, take: ssa.SInst): boolean {
+function same_slot_with(defs: ssa.SInst[], later: ssa.SInst, take: ssa.SInst): bool {
   return take.kind_tag == ssasem.array_get() && later.kind_tag == ssasem.with() && later.args.len() == 3 && later.args[0] == take.args[0]
     && same_index(defs, later.args[1], take.args[1]);
 }
 
-pub function same_index(defs: ssa.SInst[], x: i32, y: i32): boolean {
+pub function same_index(defs: ssa.SInst[], x: i32, y: i32): bool {
   if (x == y) {
     return true;
   }
@@ -2944,7 +2944,7 @@ pub function same_index(defs: ssa.SInst[], x: i32, y: i32): boolean {
   return a.kind_tag == ssa.CONST_INT && b.kind_tag == ssa.CONST_INT && a.imm == b.imm && a.str == b.str;
 }
 
-function other_slot_get(later: ssa.SInst, take: ssa.SInst): boolean {
+function other_slot_get(later: ssa.SInst, take: ssa.SInst): bool {
   if (take.kind_tag == ssasem.record_get()) {
     return other_field_get(later, take.args[0], take.imm);
   }
@@ -2956,22 +2956,22 @@ function other_slot_get(later: ssa.SInst, take: ssa.SInst): boolean {
 
 // A slot of the type `t` can give its value away. A value with no count,
 // such as an enum with no payload, has nothing to give.
-function field_takeable(f: ssasem.Func, t: typeinfo.Type): boolean {
+function field_takeable(f: ssasem.Func, t: typeinfo.Type): bool {
   if (ssasem.is_view(t) || ssasem.is_text(t) || !ssasem.counted(f, t)) {
     return false;
   }
   return typeinfo.is_array(t) || ssasem.is_map(t) || typeinfo.is_record(t) || is_union(t);
 }
 
-function taken_read(kind: i32): boolean {
+function taken_read(kind: i32): bool {
   return kind == ssasem.record_get() || kind == ssasem.variant_get() || kind == ssasem.tuple_get();
 }
 
-function taken_root(kind: i32): boolean {
+function taken_root(kind: i32): bool {
   return taken_read(kind) || kind == ssasem.array_get();
 }
 
-function sole_box(a: ssasem.Analysis, defs: ssa.SInst[], v: i32, seen: boolean[]): boolean {
+function sole_box(a: ssasem.Analysis, defs: ssa.SInst[], v: i32, seen: bool[]): bool {
   if (v < 0 || v >= defs.len()) {
     return false;
   }
@@ -3010,7 +3010,7 @@ pub function shell_root(f: ssasem.Func, p: Plan, ins: ssa.SInst): i32 {
 // d is the shell of a payload that a read takes at or before point in the
 // block with the id block. A drop of d there releases the box alone, never
 // its parts.
-pub function shell_box(f: ssasem.Func, p: Plan, d: i32, block: i32, point: i32): boolean {
+pub function shell_box(f: ssasem.Func, p: Plan, d: i32, block: i32, point: i32): bool {
   let u = p.unit_analysis.uses;
   if (d < 0 || d + 1 >= u.start.len()) {
     return false;
@@ -3024,14 +3024,14 @@ pub function shell_box(f: ssasem.Func, p: Plan, d: i32, block: i32, point: i32):
   return false;
 }
 
-function is_union(t: typeinfo.Type): boolean {
+function is_union(t: typeinfo.Type): bool {
   if let typeinfo.TypeUnion(_) = t {
     return true;
   }
   return false;
 }
 
-function option_layout(f: ssasem.Func, t: typeinfo.Type): boolean {
+function option_layout(f: ssasem.Func, t: typeinfo.Type): bool {
   let at = semrecords.find_enum(f.enums, t);
   if (at < 0) {
     return true;
@@ -3039,15 +3039,15 @@ function option_layout(f: ssasem.Func, t: typeinfo.Type): boolean {
   return f.enums.list[at].layout == semrecords.BuiltinSum;
 }
 
-function unknown_layout(f: ssasem.Func, t: typeinfo.Type): boolean {
+function unknown_layout(f: ssasem.Func, t: typeinfo.Type): bool {
   return semrecords.find_enum(f.enums, t) < 0;
 }
 
-struct PayloadTakes { taken: boolean[], crossing: boolean, likely: boolean[] }
+struct PayloadTakes { taken: bool[], crossing: bool, likely: bool[] }
 
 // A held value is likely the frame's alone too: it was retained because the
 // box it was read from went to a callee, which is usually done with it.
-function payload_takes(f: ssasem.Func, a: ssasem.Analysis, owned: boolean[], defs: ssa.SInst[], held: boolean[], consts: string[]): PayloadTakes {
+function payload_takes(f: ssasem.Func, a: ssasem.Analysis, owned: bool[], defs: ssa.SInst[], held: bool[], consts: string[]): PayloadTakes {
   let out = __alloc_bool(f.graph.nvals);
   let crossing = false;
   let own = owned;
@@ -3076,12 +3076,12 @@ function payload_takes(f: ssasem.Func, a: ssasem.Analysis, owned: boolean[], def
   return PayloadTakes { taken: out, crossing: crossing, likely: spec };
 }
 
-function member_union(f: ssasem.Func, t: typeinfo.Type): boolean {
+function member_union(f: ssasem.Func, t: typeinfo.Type): bool {
   let e = semrecords.find_enum(f.enums, t);
   return e >= 0 && f.enums.list[e].layout == semrecords.MemberStructs;
 }
 
-function likely_unique(f: ssasem.Func, defs: ssa.SInst[]): boolean[] {
+function likely_unique(f: ssasem.Func, defs: ssa.SInst[]): bool[] {
   let out = __alloc_bool(f.graph.nvals);
   for b in f.graph.blocks {
     for ins in b.insts {
@@ -3116,7 +3116,7 @@ function likely_unique(f: ssasem.Func, defs: ssa.SInst[]): boolean[] {
   return out;
 }
 
-function field_grow_root(f: ssasem.Func, a: ssasem.Analysis, owned: boolean[], payloads: boolean[], defs: ssa.SInst[], bi: i32, pos: i32): i32 {
+function field_grow_root(f: ssasem.Func, a: ssasem.Analysis, owned: bool[], payloads: bool[], defs: ssa.SInst[], bi: i32, pos: i32): i32 {
   let ins = f.graph.blocks[bi].insts[pos];
   if (!ssasem.string_append(f, ins) && !box_update(ins)) {
     return -1;
@@ -3135,7 +3135,7 @@ function field_grow_root(f: ssasem.Func, a: ssasem.Analysis, owned: boolean[], p
 // a field of its owner, or -1. The take leaves the box of the record with
 // one count only when the frame is its one holder. Thus a test of that box
 // is sufficient for a grow or a steal of the field.
-function taken_record_root(f: ssasem.Func, a: ssasem.Analysis, payloads: boolean[], defs: ssa.SInst[], bi: i32, pos: i32, v: i32): i32 {
+function taken_record_root(f: ssasem.Func, a: ssasem.Analysis, payloads: bool[], defs: ssa.SInst[], bi: i32, pos: i32, v: i32): i32 {
   let none: i32 = -1;
   let get = defs[v];
   if (get.kind_tag != ssasem.record_get()) {
@@ -3155,7 +3155,7 @@ function taken_record_root(f: ssasem.Func, a: ssasem.Analysis, payloads: boolean
 // that parameter, or -1. The frame must not need the field past the grow, as
 // for a take of the field, because the grow clears a slot of the box of the
 // field. The lowering tests the count of the parameter also.
-function nested_grow_top(f: ssasem.Func, a: ssasem.Analysis, owned: boolean[], defs: ssa.SInst[], bi: i32, pos: i32): i32 {
+function nested_grow_top(f: ssasem.Func, a: ssasem.Analysis, owned: bool[], defs: ssa.SInst[], bi: i32, pos: i32): i32 {
   let none: i32 = -1;
   let ins = f.graph.blocks[bi].insts[pos];
   if (!box_update(ins)) {
@@ -3188,13 +3188,13 @@ function nested_grow_top(f: ssasem.Func, a: ssasem.Analysis, owned: boolean[], d
   return top;
 }
 
-function grow_record(f: ssasem.Func, t: typeinfo.Type): boolean {
+function grow_record(f: ssasem.Func, t: typeinfo.Type): bool {
   return typeinfo.is_record(t) && !ssasem.has_finalizer(f, t);
 }
 
 // The blocks that a path joins with one block: each block of `before` gets
 // to that block, and that block gets to each block of `after`.
-struct Joined { before: boolean[], after: boolean[] }
+struct Joined { before: bool[], after: bool[] }
 
 // The blocks that have a path to the block `bi`, and the blocks that a path
 // from `bi` gets to.
@@ -3240,7 +3240,7 @@ function block_of_use(f: ssasem.Func, a: ssasem.Analysis, at: i32[], u: i32): i3
   return at[f.graph.blocks[block].preds[a.uses.slot[u]]];
 }
 
-function field_read(f: ssasem.Func, a: ssasem.Analysis, u: i32): boolean {
+function field_read(f: ssasem.Func, a: ssasem.Analysis, u: i32): bool {
   return a.uses.kinds[u] != ssasem.term_use() && f.graph.blocks[a.uses.block[u]].insts[a.uses.at[u]].kind_tag == ssasem.record_get();
 }
 
@@ -3248,7 +3248,7 @@ function field_read(f: ssasem.Func, a: ssasem.Analysis, u: i32): boolean {
 // in another block that is not a field read can move or release the box
 // before the grow runs, or read the box after the grow. A use in a block
 // that no path joins with the block of the grow does neither.
-function spent_in_another_block(f: ssasem.Func, a: ssasem.Analysis, root: i32, bi: i32): boolean {
+function spent_in_another_block(f: ssasem.Func, a: ssasem.Analysis, root: i32, bi: i32): bool {
   let at = if (a.facts.checked) { a.facts.at } else { ssa.block_positions(f.graph) };
   let paths = Joined { before: [], after: [] };
   for u in a.uses.start[root]..a.uses.start[root + 1] {
@@ -3279,7 +3279,7 @@ pub function occurrences(xs: i32[], v: i32): i32 {
   return n;
 }
 
-function steals(f: ssasem.Func, a: ssasem.Analysis, owned: boolean[], payloads: boolean[], defs: ssa.SInst[], bi: i32, pos: i32, s: Step): Step {
+function steals(f: ssasem.Func, a: ssasem.Analysis, owned: bool[], payloads: bool[], defs: ssa.SInst[], bi: i32, pos: i32, s: Step): Step {
   let ins = f.graph.blocks[bi].insts[pos];
   if (ins.kind_tag != ssasem.call()) {
     return s;
@@ -3302,7 +3302,7 @@ function steals(f: ssasem.Func, a: ssasem.Analysis, owned: boolean[], payloads: 
   return Step { ...s, supplies: out };
 }
 
-function hands(f: ssasem.Func, a: ssasem.Analysis, owned: boolean[], defs: ssa.SInst[], bi: i32, pos: i32, s: Step): Step {
+function hands(f: ssasem.Func, a: ssasem.Analysis, owned: bool[], defs: ssa.SInst[], bi: i32, pos: i32, s: Step): Step {
   let ins = f.graph.blocks[bi].insts[pos];
   if (ins.kind_tag != ssasem.call()) {
     return s;
@@ -3339,7 +3339,7 @@ function hands(f: ssasem.Func, a: ssasem.Analysis, owned: boolean[], defs: ssa.S
   return Step { ...s, hand_roots: roots, hand_fields: fields };
 }
 
-function choose_ids(s: Step, supplies: Supply[], dead: i32[], owned: boolean[], ids: i32[], pinned: i32[]): Step {
+function choose_ids(s: Step, supplies: Supply[], dead: i32[], owned: bool[], ids: i32[], pinned: i32[]): Step {
   let moved: i32[] = [];
   let selected = supplies;
   let i = selected.len() - 1;
@@ -3384,7 +3384,7 @@ pub function plan_analyzed(f: ssasem.Func, modes: passing.Mode[], semantic: ssas
 // grow_holds names the reads to count so that an array parameter or an owned
 // array goes whole to a write in place: a callee's grow position or an update
 // here. The array itself must not be read again, only reads taken off it before.
-pub function grow_holds(f: ssasem.Func, p: Plan, grows: GrowTable): boolean[] {
+pub function grow_holds(f: ssasem.Func, p: Plan, grows: GrowTable): bool[] {
   let out = __alloc_bool(f.graph.nvals);
   if (!p.ok) {
     return out;
@@ -3442,11 +3442,11 @@ function grown_params(f: ssasem.Func, p: Plan, grows: GrowTable, ins: ssa.SInst)
   return out;
 }
 
-function handed_array(f: ssasem.Func, p: Plan, v: i32): boolean {
+function handed_array(f: ssasem.Func, p: Plan, v: i32): bool {
   return v >= 0 && (p.defs[v].kind_tag == ssa.PARAM || p.owned[v]) && typeinfo.is_array(f.values[v]);
 }
 
-function forced_of(p: Plan, f: ssasem.Func): boolean[] {
+function forced_of(p: Plan, f: ssasem.Func): bool[] {
   if (p.forced.len() == f.graph.nvals) {
     return p.forced;
   }
@@ -3454,7 +3454,7 @@ function forced_of(p: Plan, f: ssasem.Func): boolean[] {
 }
 
 // plan_held plans with the element reads in forced counted as holds.
-pub function plan_held(f: ssasem.Func, modes: passing.Mode[], semantic: ssasem.Analysis, view: SchemaView, forced: boolean[]): Plan {
+pub function plan_held(f: ssasem.Func, modes: passing.Mode[], semantic: ssasem.Analysis, view: SchemaView, forced: bool[]): Plan {
   if (!semantic.ok) {
     return bad(semantic.why);
   }
@@ -3608,7 +3608,7 @@ pub function without_constant_drops(p: Plan): Plan {
   return Plan { ...p, steps: out };
 }
 
-function checked_writes(f: ssasem.Func): boolean[] {
+function checked_writes(f: ssasem.Func): bool[] {
   let out = __alloc_bool(f.graph.nvals);
   for b in f.graph.blocks {
     for i in 0..b.insts.len() {
@@ -3621,7 +3621,7 @@ function checked_writes(f: ssasem.Func): boolean[] {
   return out;
 }
 
-function read_before(b: ssa.SBlock, end: i32, arr: i32, index: i32): boolean {
+function read_before(b: ssa.SBlock, end: i32, arr: i32, index: i32): bool {
   for j in 0..end {
     let r = b.insts[j];
     if (r.kind_tag == ssasem.array_get() && r.args.len() == 2 && r.args[0] == arr && r.args[1] == index) {
@@ -3634,9 +3634,9 @@ function read_before(b: ssa.SBlock, end: i32, arr: i32, index: i32): boolean {
 // unique: the updates whose receiver no unit but the frame's holds.
 // linked: the same where a link has left the parameter's box, so a lent
 // with counts as sole there.
-struct Receivers { unique: boolean[], linked: boolean[] }
+struct Receivers { unique: bool[], linked: bool[] }
 
-function receivers_of(f: ssasem.Func, steps: Step[], consts: string[], fresh: FreshRows, loans: LoanRows, defs: ssa.SInst[], owned: boolean[], kept: boolean[]): Receivers {
+function receivers_of(f: ssasem.Func, steps: Step[], consts: string[], fresh: FreshRows, loans: LoanRows, defs: ssa.SInst[], owned: bool[], kept: bool[]): Receivers {
   let lent = lent_withs(f, owned, kept);
   let unique = unique_receivers(f, steps, consts, fresh, loans, lent, owned);
   if (!util.any_true(lent)) {
@@ -3645,7 +3645,7 @@ function receivers_of(f: ssasem.Func, steps: Step[], consts: string[], fresh: Fr
   return Receivers { unique: unique, linked: unique_receivers(f, steps, consts, fresh, loans, __alloc_bool(f.graph.nvals), owned) };
 }
 
-function unique_receivers(f: ssasem.Func, steps: Step[], consts: string[], fresh: FreshRows, loans: LoanRows, lent: boolean[], owned: boolean[]): boolean[] {
+function unique_receivers(f: ssasem.Func, steps: Step[], consts: string[], fresh: FreshRows, loans: LoanRows, lent: bool[], owned: bool[]): bool[] {
   let out = __alloc_bool(f.graph.nvals);
   let sole = sole_boxes(f, steps, consts, fresh, loans, -1, lent, owned);
   let at = ssa.block_positions(f.graph);
@@ -3720,7 +3720,7 @@ function sole_result(f: ssasem.Func, p: Plan, fresh: FreshRows, loans: LoanRows)
   return -2;
 }
 
-function returns_arrays(f: ssasem.Func): boolean {
+function returns_arrays(f: ssasem.Func): bool {
   let returns = 0;
   for b in f.graph.blocks {
     if (b.term.kind_tag == ssa.RetTerm) {
@@ -3733,7 +3733,7 @@ function returns_arrays(f: ssasem.Func): boolean {
   return returns > 0;
 }
 
-function returns_sole(f: ssasem.Func, sole: boolean[]): boolean {
+function returns_sole(f: ssasem.Func, sole: bool[]): bool {
   for b in f.graph.blocks {
     if (b.term.kind_tag == ssa.RetTerm && !sole[b.term.value]) {
       return false;
@@ -3754,7 +3754,7 @@ pub function with_fresh(p: Plan, f: ssasem.Func, fresh: FreshRows, loans: LoanRo
   return Plan { ...p, unique_receivers: receivers.unique, linked_receivers: receivers.linked, fresh_seeded: seeded };
 }
 
-function calls_any(f: ssasem.Func, names: util.NameIndex): boolean {
+function calls_any(f: ssasem.Func, names: util.NameIndex): bool {
   for b in f.graph.blocks {
     for ins in b.insts {
       if (ins.kind_tag == ssasem.call() && names.has(ins.str)) {
@@ -3765,7 +3765,7 @@ function calls_any(f: ssasem.Func, names: util.NameIndex): boolean {
   return false;
 }
 
-pub function fresh_rows_agree(a: FreshRows, b: FreshRows, callees: string[]): boolean {
+pub function fresh_rows_agree(a: FreshRows, b: FreshRows, callees: string[]): bool {
   for callee in callees {
     if (fresh_through(a, callee) != fresh_through(b, callee)) {
       return false;
@@ -3774,20 +3774,20 @@ pub function fresh_rows_agree(a: FreshRows, b: FreshRows, callees: string[]): bo
   return true;
 }
 
-function unique_check(ins: ssa.SInst): boolean {
+function unique_check(ins: ssa.SInst): bool {
   return ins.kind_tag == ssasem.call() && ssasem.is_unique_check(ins.str);
 }
 
-function box_update(ins: ssa.SInst): boolean {
+function box_update(ins: ssa.SInst): bool {
   return in_place_write(ins) || ins.kind_tag == ssasem.append() || ins.kind_tag == ssasem.arr_concat() || ins.kind_tag == ssasem.truncate();
 }
 
 // A write of elements that leaves the box sole: it copies a shared box first.
-function in_place_write(ins: ssa.SInst): boolean {
+function in_place_write(ins: ssa.SInst): bool {
   return ins.kind_tag == ssasem.with() || ins.kind_tag == ssasem.arr_swap();
 }
 
-function moved_at(st: Step, v: i32, slot: i32): boolean {
+function moved_at(st: Step, v: i32, slot: i32): bool {
   for supply in st.supplies {
     if (supply.slot == slot && supply.value == v) {
       return supply.mode == Move;
@@ -3809,7 +3809,7 @@ function passed_slot(ins: ssa.SInst, fresh: FreshRows): i32 {
   return -1;
 }
 
-function sole_boxes(f: ssasem.Func, steps: Step[], consts: string[], fresh: FreshRows, loans: LoanRows, seed: i32, lent: boolean[], owned: boolean[]): boolean[] {
+function sole_boxes(f: ssasem.Func, steps: Step[], consts: string[], fresh: FreshRows, loans: LoanRows, seed: i32, lent: bool[], owned: bool[]): bool[] {
   let sole = __alloc_bool(f.graph.nvals);
   if (seed >= 0) {
     sole = sole.with(seed, true);
@@ -3870,7 +3870,7 @@ function sole_boxes(f: ssasem.Func, steps: Step[], consts: string[], fresh: Fres
 // receiver has another holder, so its result is sole whatever the receiver
 // is. A receiver that can be the box of a borrowed array parameter is
 // excluded, because a linked push can keep that box.
-function unlinked(links: SoleLinks, cut: boolean[]): SoleLinks {
+function unlinked(links: SoleLinks, cut: bool[]): SoleLinks {
   let out = SoleLinks { from: [], to: [] };
   for i in 0..links.from.len() {
     if (!cut[links.to[i]]) {
@@ -3881,7 +3881,7 @@ function unlinked(links: SoleLinks, cut: boolean[]): SoleLinks {
 }
 
 // The values that can hold the box of an array parameter that is not owned.
-function linkable_values(f: ssasem.Func, owned: boolean[]): boolean[] {
+function linkable_values(f: ssasem.Func, owned: bool[]): bool[] {
   let out = __alloc_bool(f.graph.nvals);
   for v in 0..f.graph.nparams {
     if (typeinfo.is_array(f.values[v]) && !(v < owned.len() && owned[v])) {
@@ -3914,7 +3914,7 @@ function linkable_values(f: ssasem.Func, owned: boolean[]): boolean[] {
 // to that array parameter after it returns. `reads` has, for each parameter,
 // the record slots that the function reads through it, or -1 when it can
 // read any slot or keep the record.
-pub struct LoanRows { rows: util.NameIndex, keeps: boolean[][], reads: i32[][][] }
+pub struct LoanRows { rows: util.NameIndex, keeps: bool[][], reads: i32[][][] }
 
 pub function no_loans(): LoanRows {
   let none: string[] = [];
@@ -3924,7 +3924,7 @@ pub function no_loans(): LoanRows {
 // Whether a call of `name` can keep a reference to its argument at `i`. A
 // callee with no row, such as an extern or a builtin that
 // ssasem.holds_no_argument does not name, can keep one.
-function keeps_loan(t: LoanRows, name: string, i: i32): boolean {
+function keeps_loan(t: LoanRows, name: string, i: i32): bool {
   if (ssasem.holds_no_argument(name)) {
     return false;
   }
@@ -3936,10 +3936,10 @@ function keeps_loan(t: LoanRows, name: string, i: i32): boolean {
 // it when no use of the parameter can keep a reference. A function in a cycle
 // of calls that lends the parameter around the cycle keeps its flag. bodies
 // is false for a function whose calls do not run its graph.
-pub function loan_rows(keys: string[], funcs: ssasem.Func[], bodies: boolean[]): LoanRows {
+pub function loan_rows(keys: string[], funcs: ssasem.Func[], bodies: bool[]): LoanRows {
   let index = util.name_index(keys);
   let callers = write_callers(index, funcs);
-  let keeps: boolean[][] = [];
+  let keeps: bool[][] = [];
   let pending = WriteQueue { jobs: [], queued: __alloc_bool(funcs.len()) };
   for i in 0..funcs.len() {
     keeps = keeps.append(all_kept(funcs[i].graph.nparams));
@@ -3967,12 +3967,12 @@ pub function loan_rows(keys: string[], funcs: ssasem.Func[], bodies: boolean[]):
 // What a function does with a record parameter: the slots that it reads,
 // the calls that borrow it (by callee and argument), or `any` for a use that
 // can read any slot or keep the record.
-struct ParamUse { slots: i32[], callees: i32[], args: i32[], any: boolean }
+struct ParamUse { slots: i32[], callees: i32[], args: i32[], any: bool }
 
 // lend_read_rows is a least fixpoint. Each row starts with no slot, and a pass
 // adds the slots of the calls that borrow the parameter. A function with no
 // body can read any slot.
-function lend_read_rows(index: util.NameIndex, funcs: ssasem.Func[], bodies: boolean[], callers: i32[][]): i32[][][] {
+function lend_read_rows(index: util.NameIndex, funcs: ssasem.Func[], bodies: bool[], callers: i32[][]): i32[][][] {
   let uses: ParamUse[][] = [];
   let reads: i32[][][] = [];
   let pending = WriteQueue { jobs: [], queued: __alloc_bool(funcs.len()) };
@@ -4027,7 +4027,7 @@ function lent_reads(uses: ParamUse[], reads: i32[][][]): i32[][] {
 
 // One pass over f for each record parameter. A parameter that is not a
 // record, and each parameter of a function with no body, can read any slot.
-function param_uses(f: ssasem.Func, index: util.NameIndex, body: boolean): ParamUse[] {
+function param_uses(f: ssasem.Func, index: util.NameIndex, body: bool): ParamUse[] {
   let any = ParamUse { slots: [], callees: [], args: [], any: true };
   let out: ParamUse[] = [];
   while (out.len() < f.graph.nparams) {
@@ -4096,7 +4096,7 @@ function with_slot(slots: i32[], slot: i32): i32[] {
   return if (placed) { out } else { out.append(slot) };
 }
 
-function same_rows(a: i32[][], b: i32[][]): boolean {
+function same_rows(a: i32[][], b: i32[][]): bool {
   if (a.len() != b.len()) {
     return false;
   }
@@ -4108,7 +4108,7 @@ function same_rows(a: i32[][], b: i32[][]): boolean {
   return true;
 }
 
-function has_record(ts: typeinfo.Type[]): boolean {
+function has_record(ts: typeinfo.Type[]): bool {
   for t in ts {
     if (typeinfo.has_fields(t)) {
       return true;
@@ -4119,7 +4119,7 @@ function has_record(ts: typeinfo.Type[]): boolean {
 
 // A parameter that is not an array keeps its flag, because no sole box
 // depends on it.
-function kept_loans(f: ssasem.Func, t: LoanRows): boolean[] {
+function kept_loans(f: ssasem.Func, t: LoanRows): bool[] {
   let out = all_kept(f.graph.nparams);
   let phis: ssa.SInst[] = [];
   for b in f.graph.blocks {
@@ -4142,7 +4142,7 @@ function kept_loans(f: ssasem.Func, t: LoanRows): boolean[] {
 // Whether f can keep a reference to the box of v after it returns. A plain
 // phi carries the box. A return of the box, and any use that only_reads does
 // not accept, can keep it.
-function keeps_box(f: ssasem.Func, phis: ssa.SInst[], v: i32, t: LoanRows): boolean {
+function keeps_box(f: ssasem.Func, phis: ssa.SInst[], v: i32, t: LoanRows): bool {
   let carried = __alloc_bool(f.graph.nvals).with(v, true);
   let grew = true;
   while (grew) {
@@ -4173,15 +4173,15 @@ function keeps_box(f: ssasem.Func, phis: ssa.SInst[], v: i32, t: LoanRows): bool
   return false;
 }
 
-function all_kept(n: i32): boolean[] {
-  let out: boolean[] = [];
+function all_kept(n: i32): bool[] {
+  let out: bool[] = [];
   while (out.len() < n) {
     out = out.append(true);
   }
   return out;
 }
 
-function carries_any(carried: boolean[], args: i32[]): boolean {
+function carries_any(carried: bool[], args: i32[]): bool {
   for a in args {
     if (a >= 0 && carried[a]) {
       return true;
@@ -4190,7 +4190,7 @@ function carries_any(carried: boolean[], args: i32[]): boolean {
   return false;
 }
 
-pub function loan_rows_agree(a: LoanRows, b: LoanRows, callees: string[]): boolean {
+pub function loan_rows_agree(a: LoanRows, b: LoanRows, callees: string[]): bool {
   for callee in callees {
     let left = loan_row(a, callee);
     let right = loan_row(b, callee);
@@ -4246,7 +4246,7 @@ struct LendWalk { source: i32, values: i32[], slots: i32[] }
 // the static boxes; when it is empty, the plan checks them
 // (`lends_unowned`). undecided marks the functions whose lending is not
 // known yet.
-function lend_walk(f: ssasem.Func, modes: passing.Mode[], defs: ssa.SInst[], t: ssasem.Lenders, undecided: boolean[], statics: boolean[]): LendWalk {
+function lend_walk(f: ssasem.Func, modes: passing.Mode[], defs: ssa.SInst[], t: ssasem.Lenders, undecided: bool[], statics: bool[]): LendWalk {
   let seen = __alloc_bool(f.graph.nvals);
   let work: i32[] = [];
   for b in f.graph.blocks {
@@ -4335,11 +4335,11 @@ function with_slots(own slots: i32[], more: i32[]): i32[] {
 // returns is a part of one borrowed parameter or a constant, and each call
 // on the way lends. open marks the functions that can lend: their
 // callers are all in the module and call them directly.
-pub function lend_rows(keys: string[], funcs: ssasem.Func[], modes: passing.Mode[][], open: boolean[], views: SchemaView[]): ssasem.Lenders {
+pub function lend_rows(keys: string[], funcs: ssasem.Func[], modes: passing.Mode[][], open: bool[], views: SchemaView[]): ssasem.Lenders {
   let t = ssasem.Lenders { rows: util.name_index(keys), params: util.minus_ones(funcs.len()), slots: util.empty_i32_lists(funcs.len()) };
   let none: ssa.SInst[] = [];
   let defs: ssa.SInst[][] = [];
-  let statics: boolean[][] = [];
+  let statics: bool[][] = [];
   for i in 0..funcs.len() {
     defs = defs.append(if (open[i]) { ssa.inst_defs(funcs[i].graph) } else { none });
     statics = statics.append([]);
@@ -4377,7 +4377,7 @@ pub function lend_rows(keys: string[], funcs: ssasem.Func[], modes: passing.Mode
 // Whether a function may lend its result by its signature: the result is a
 // counted value with no view, and a parameter that the frame borrows can
 // hold it.
-pub function may_lend(f: ssasem.Func, modes: passing.Mode[]): boolean {
+pub function may_lend(f: ssasem.Func, modes: passing.Mode[]): bool {
   if (!ssasem.counted(f, f.result) || ssasem.holds_view(f, f.result) || ssasem.is_map(f.result) || modes.len() != f.params.len()) {
     return false;
   }
@@ -4397,7 +4397,7 @@ pub function may_lend(f: ssasem.Func, modes: passing.Mode[]): boolean {
 
 // Whether f returns words beside its result: a pair or scalar words that
 // sempair or semscalarreturn split out.
-function splits_result(f: ssasem.Func): boolean {
+function splits_result(f: ssasem.Func): bool {
   for b in f.graph.blocks {
     for ins in b.insts {
       if (ins.kind_tag == ssasem.call() && (sempair.pair_set_slot(ins.str) >= 0 || ins.str.starts_with(semscalarreturn.set_prefix()))) {
@@ -4408,7 +4408,7 @@ function splits_result(f: ssasem.Func): boolean {
   return false;
 }
 
-function walks_construction(defs: ssa.SInst[], values: i32[]): boolean {
+function walks_construction(defs: ssa.SInst[], values: i32[]): bool {
   for v in values {
     if (construction(defs[v].kind_tag)) {
       return true;
@@ -4418,7 +4418,7 @@ function walks_construction(defs: ssa.SInst[], values: i32[]): boolean {
 }
 
 // The values that the plan makes static boxes (`constants`).
-function static_values(f: ssasem.Func, defs: ssa.SInst[], view: SchemaView): boolean[] {
+function static_values(f: ssasem.Func, defs: ssa.SInst[], view: SchemaView): bool[] {
   let out = __alloc_bool(f.graph.nvals);
   let c = constants(f, defs, view);
   for v in 0..c.len() {
@@ -4435,7 +4435,7 @@ pub function lent_refusal(): string {
 
 // Whether no value that the lent result of p is made of holds a unit,
 // except a static box, whose drop the lowering removes.
-function lends_unowned(f: ssasem.Func, p: Plan): boolean {
+function lends_unowned(f: ssasem.Func, p: Plan): bool {
   let w = lend_walk(f, p.modes, p.defs, p.lenders, [], []);
   if (w.source != p.lent) {
     return false;
@@ -4448,7 +4448,7 @@ function lends_unowned(f: ssasem.Func, p: Plan): boolean {
   return true;
 }
 
-pub function lend_rows_agree(a: ssasem.Lenders, b: ssasem.Lenders, names: string[]): boolean {
+pub function lend_rows_agree(a: ssasem.Lenders, b: ssasem.Lenders, names: string[]): bool {
   if (a.params.len() == 0 && b.params.len() == 0) {
     return true;
   }
@@ -4468,7 +4468,7 @@ function read_rows(t: LoanRows, name: string): i32[][] {
   return t.reads[i];
 }
 
-function loan_row(t: LoanRows, name: string): boolean[] {
+function loan_row(t: LoanRows, name: string): bool[] {
   let i = t.rows.find(name);
   if (i < 0) {
     return [];
@@ -4478,7 +4478,7 @@ function loan_row(t: LoanRows, name: string): boolean[] {
 
 // Whether `ins` only reads its operand at `i` and keeps no reference to it,
 // so the operand stays sole.
-function only_reads(ins: ssa.SInst, i: i32, loans: LoanRows): boolean {
+function only_reads(ins: ssa.SInst, i: i32, loans: LoanRows): bool {
   if (ins.kind_tag == ssasem.call()) {
     return !keeps_loan(loans, ins.str, i);
   }
@@ -4491,7 +4491,7 @@ function only_reads(ins: ssa.SInst, i: i32, loans: LoanRows): boolean {
 struct SoleLinks { from: i32[], to: i32[] }
 
 // The box of the result of `ins` can be a parameter that the caller lends.
-function carries_lent(f: ssasem.Func, ins: ssa.SInst, lent: boolean[], owned: boolean[]): boolean {
+function carries_lent(f: ssasem.Func, ins: ssa.SInst, lent: bool[], owned: bool[]): bool {
   if (ins.kind_tag == ssa.PARAM) {
     return !(ins.result < owned.len() && owned[ins.result]);
   }
@@ -4510,7 +4510,7 @@ function carries_lent(f: ssasem.Func, ins: ssa.SInst, lent: boolean[], owned: bo
   return false;
 }
 
-function lent_withs(f: ssasem.Func, owned: boolean[], kept: boolean[]): boolean[] {
+function lent_withs(f: ssasem.Func, owned: bool[], kept: bool[]): bool[] {
   let lent = __alloc_bool(f.graph.nvals);
   let changed = true;
   while (changed) {
@@ -4535,7 +4535,7 @@ function lent_withs(f: ssasem.Func, owned: boolean[], kept: boolean[]): boolean[
   return out;
 }
 
-function settled(own sole: boolean[], links: SoleLinks): boolean[] {
+function settled(own sole: bool[], links: SoleLinks): bool[] {
   let changed = true;
   while (changed) {
     changed = false;
@@ -4551,7 +4551,7 @@ function settled(own sole: boolean[], links: SoleLinks): boolean[] {
   return sole;
 }
 
-function fresh_array(ins: ssa.SInst, consts: string[], fresh: FreshRows): boolean {
+function fresh_array(ins: ssa.SInst, consts: string[], fresh: FreshRows): bool {
   if (ins.kind_tag == ssasem.bytes_new()) {
     return ins.imm == 0 || consts[ins.result] == "";
   }
@@ -4564,7 +4564,7 @@ function fresh_array(ins: ssa.SInst, consts: string[], fresh: FreshRows): boolea
   return ins.kind_tag == ssasem.array_reserve() || ins.kind_tag == ssasem.array_zero();
 }
 
-function entry_kept_of(f: ssasem.Func, a: ssasem.Analysis, b: ssa.SBlock, si: i32, own out: boolean[]): boolean[] {
+function entry_kept_of(f: ssasem.Func, a: ssasem.Analysis, b: ssa.SBlock, si: i32, own out: bool[]): bool[] {
   let succ = f.graph.blocks[si];
   if (!ssa.has_phi(succ)) {
     return out;
@@ -4582,7 +4582,7 @@ function entry_kept_of(f: ssasem.Func, a: ssasem.Analysis, b: ssa.SBlock, si: i3
   return out;
 }
 
-function read_error(state: boolean[], value: i32, owned: boolean[], deps: i32[][]): string {
+function read_error(state: bool[], value: i32, owned: bool[], deps: i32[][]): string {
   if (value < 0) {
     return "";
   }
@@ -4620,7 +4620,7 @@ function units_at(own u: Counted, mark: i32): Counted {
 }
 
 // `u` must be clear.
-function invariant(f: ssasem.Func, bi: i32, owned: boolean[], flow: ssalive.Flow, own u: Counted): Counted {
+function invariant(f: ssasem.Func, bi: i32, owned: bool[], flow: ssalive.Flow, own u: Counted): Counted {
   for v in ssalive.live_in_ids(flow, bi) {
     if (owned[v] && !u.on[v]) {
       u = unit_set(u, v);
@@ -4634,7 +4634,7 @@ function invariant(f: ssasem.Func, bi: i32, owned: boolean[], flow: ssalive.Flow
   return u;
 }
 
-function holds_invariant(state: boolean[], held: i32, f: ssasem.Func, bi: i32, owned: boolean[], flow: ssalive.Flow): boolean {
+function holds_invariant(state: bool[], held: i32, f: ssasem.Func, bi: i32, owned: bool[], flow: ssalive.Flow): bool {
   let want = 0;
   for v in ssalive.live_in_ids(flow, bi) {
     if (owned[v]) {
@@ -4655,7 +4655,7 @@ function holds_invariant(state: boolean[], held: i32, f: ssasem.Func, bi: i32, o
   return held == want;
 }
 
-function same_bits(a: boolean[], b: boolean[]): boolean {
+function same_bits(a: bool[], b: bool[]): bool {
   for i in 0..a.len() {
     if (a[i] != b[i]) {
       return false;
@@ -4705,7 +4705,7 @@ function steps_by_block(p: Plan): i32[][] {
   return out;
 }
 
-function tabled_step(s: Step): boolean {
+function tabled_step(s: Step): bool {
   return s.target == -1 && s.point >= return_point();
 }
 
@@ -4827,7 +4827,7 @@ function find_step(b: ssa.SBlock, idx: ReplayIndex, point: i32, target: i32): i3
   return idx.slots[idx.offsets[idx.positions[b.id]] + at];
 }
 
-function supply_error(state: boolean[], supplies: Supply[], wanted: Supply[], owned: boolean[], deps: i32[][]): string {
+function supply_error(state: bool[], supplies: Supply[], wanted: Supply[], owned: bool[], deps: i32[][]): string {
   if (supplies.len() != wanted.len()) {
     return "unit supply arity";
   }
@@ -4847,7 +4847,7 @@ function supply_error(state: boolean[], supplies: Supply[], wanted: Supply[], ow
   return "";
 }
 
-function replay_error(state: boolean[], s: Step, wanted: Supply[], result: i32, owned: boolean[], ids: i32[], deps: i32[][]): string {
+function replay_error(state: bool[], s: Step, wanted: Supply[], result: i32, owned: bool[], ids: i32[], deps: i32[][]): string {
   let why = supply_error(state, s.supplies, wanted, owned, deps);
   if (why != "") {
     return why;
@@ -4883,7 +4883,7 @@ function replay_error(state: boolean[], s: Step, wanted: Supply[], result: i32, 
   return "";
 }
 
-function apply_step(own u: Counted, s: Step, result: i32, owned: boolean[], ids: i32[]): Counted {
+function apply_step(own u: Counted, s: Step, result: i32, owned: bool[], ids: i32[]): Counted {
   for got in s.supplies {
     if (got.mode == Move) {
       let moved = supplied_unit(owned, ids, got.value);
@@ -4909,7 +4909,7 @@ function progress_error(why: string): ReplayProgress {
   return ReplayProgress { why: why, units: Counted { on: [], held: 0, log: [] }, count: 0 };
 }
 
-function verify_operations(f: ssasem.Func, b: ssa.SBlock, p: Plan, idx: ReplayIndex, own next: Counted, owned: boolean[], ids: i32[], deps: i32[][]): ReplayProgress {
+function verify_operations(f: ssasem.Func, b: ssa.SBlock, p: Plan, idx: ReplayIndex, own next: Counted, owned: bool[], ids: i32[], deps: i32[][]): ReplayProgress {
   let at0 = find_step(b, idx, entry_point(), -1);
   if (at0 < 0) {
     return progress_error("missing or duplicate entry step");
@@ -4950,7 +4950,7 @@ function verify_operations(f: ssasem.Func, b: ssa.SBlock, p: Plan, idx: ReplayIn
   return ReplayProgress { why: "", units: next, count: count };
 }
 
-function lent_error(state: boolean[], s: Step, ins: ssa.SInst, counted: Supply[], owned: boolean[], ids: i32[], deps: i32[][]): string {
+function lent_error(state: bool[], s: Step, ins: ssa.SInst, counted: Supply[], owned: bool[], ids: i32[], deps: i32[][]): string {
   if (s.supplies.len() != counted.len()) {
     return "";
   }
@@ -4977,12 +4977,12 @@ function lent_error(state: boolean[], s: Step, ins: ssa.SInst, counted: Supply[]
   return "";
 }
 
-function lent_cleared(value: i32, state: boolean[], owned: boolean[], cleared: i32[]): boolean {
+function lent_cleared(value: i32, state: bool[], owned: bool[], cleared: i32[]): bool {
   return owned[value] && (!state[value] || util.has_i32(cleared, value));
 }
 
 // The number of units of `state` that the step moves or drops.
-function step_clears(s: Step, state: boolean[], owned: boolean[], ids: i32[]): i32 {
+function step_clears(s: Step, state: bool[], owned: bool[], ids: i32[]): i32 {
   let cleared: i32[] = [];
   for got in s.supplies {
     if (got.mode == Move) {
@@ -5000,7 +5000,7 @@ function step_clears(s: Step, state: boolean[], owned: boolean[], ids: i32[]): i
   return cleared.len();
 }
 
-function verify_return(f: ssasem.Func, b: ssa.SBlock, p: Plan, idx: ReplayIndex, u: Counted, owned: boolean[], ids: i32[], deps: i32[][]): string {
+function verify_return(f: ssasem.Func, b: ssa.SBlock, p: Plan, idx: ReplayIndex, u: Counted, owned: bool[], ids: i32[], deps: i32[][]): string {
   let state = u.on;
   if (b.term.kind_tag == ssa.RetTerm) {
     let why = read_error(state, b.term.value, owned, deps);
@@ -5022,7 +5022,7 @@ function verify_return(f: ssasem.Func, b: ssa.SBlock, p: Plan, idx: ReplayIndex,
   return "";
 }
 
-function enter_phis(b: ssa.SBlock, own u: Counted, owned: boolean[]): Ledger {
+function enter_phis(b: ssa.SBlock, own u: Counted, owned: bool[]): Ledger {
   for ins in b.insts {
     if (ins.kind_tag == ssa.PHI && owned[ins.result]) {
       if (u.on[ins.result]) {
@@ -5034,7 +5034,7 @@ function enter_phis(b: ssa.SBlock, own u: Counted, owned: boolean[]): Ledger {
   return Ledger { ok: true, why: "", units: u };
 }
 
-function verify_edge(f: ssasem.Func, b: ssa.SBlock, target: i32, p: Plan, idx: ReplayIndex, own u: Counted, owned: boolean[], ids: i32[], analysis: ssasem.Analysis): Ledger {
+function verify_edge(f: ssasem.Func, b: ssa.SBlock, target: i32, p: Plan, idx: ReplayIndex, own u: Counted, owned: bool[], ids: i32[], analysis: ssasem.Analysis): Ledger {
   let at = find_step(b, idx, edge_point(), target);
   if (at < 0) {
     return rejected("missing or duplicate edge step");
@@ -5059,7 +5059,7 @@ function block_error(why: string): BlockProgress {
 }
 
 // `clear` must be clear.
-function verify_block(f: ssasem.Func, bi: i32, p: Plan, idx: ReplayIndex, owned: boolean[], ids: i32[], analysis: ssasem.Analysis, own clear: Counted): BlockProgress {
+function verify_block(f: ssasem.Func, bi: i32, p: Plan, idx: ReplayIndex, owned: bool[], ids: i32[], analysis: ssasem.Analysis, own clear: Counted): BlockProgress {
   let b = f.graph.blocks[bi];
   let operations = verify_operations(f, b, p, idx, invariant(f, bi, owned, analysis.flow, clear), owned, ids, analysis.dependencies);
   if (operations.why != "") {
@@ -5100,7 +5100,7 @@ pub function verify_planned(f: ssasem.Func, modes: passing.Mode[], p: Plan): str
   return verify_analyzed(f, modes, p, p.analysis, false);
 }
 
-function verify_analyzed(f: ssasem.Func, modes: passing.Mode[], p: Plan, semantic: ssasem.Analysis, whole: boolean): string {
+function verify_analyzed(f: ssasem.Func, modes: passing.Mode[], p: Plan, semantic: ssasem.Analysis, whole: bool): string {
   if (!p.ok || p.why != "") {
     return "missing successful unit plan";
   }
@@ -5167,24 +5167,24 @@ function verify_analyzed(f: ssasem.Func, modes: passing.Mode[], p: Plan, semanti
   return verify_reuse(f, p, reachable, idx);
 }
 
-pub struct Reuse { pairs: ReusePairs[], keeps: Keeps[], carry: Carry, reads: VariantReads, verdicts: Verdicts, disabled: boolean }
+pub struct Reuse { pairs: ReusePairs[], keeps: Keeps[], carry: Carry, reads: VariantReads, verdicts: Verdicts, disabled: bool }
 
 pub function no_reuse(): Reuse {
   return Reuse { pairs: [], keeps: [], carry: no_carry(), reads: VariantReads { at: [], dom: ssadeps.no_dom(), sites: [], names: [], shared: [], empty: [] }, verdicts: no_verdicts(), disabled: false };
 }
 
 // The switches that turn the reuse layer off, read once for a module.
-pub struct ReuseSwitches { off: boolean, bisect: optbisect.Switches }
+pub struct ReuseSwitches { off: bool, bisect: optbisect.Switches }
 
 pub function reuse_switches(): ReuseSwitches {
   return ReuseSwitches { off: util.debug_flag("FERN_DEBUG_SELFHOST_NO_REUSE", "FERN_SELFHOST_NO_REUSE"), bisect: optbisect.switches() };
 }
 
-pub function reuse_layer_disabled(name: string): boolean {
+pub function reuse_layer_disabled(name: string): bool {
   return reuse_off_by(reuse_switches(), name);
 }
 
-pub function reuse_off_by(sw: ReuseSwitches, name: string): boolean {
+pub function reuse_off_by(sw: ReuseSwitches, name: string): bool {
   return sw.off || !optbisect.allowed_by(sw.bisect, "reuse", name);
 }
 
@@ -5201,7 +5201,7 @@ pub function with_reuse_by(f: ssasem.Func, p: Plan, idx: i32[][], dom: ssadeps.D
 
 // p with the reuse pairs of f. `off` gives a plan that pairs nothing.
 @noinline
-pub function reuse_planned(f: ssasem.Func, p: Plan, idx: i32[][], dom: ssadeps.Dom, off: boolean): Plan {
+pub function reuse_planned(f: ssasem.Func, p: Plan, idx: i32[][], dom: ssadeps.Dom, off: bool): Plan {
   if (!p.ok) {
     return Plan { ...p, reuse: Reuse { ...p.reuse, disabled: off } };
   }
@@ -5221,13 +5221,13 @@ pub function reuse_planned(f: ssasem.Func, p: Plan, idx: i32[][], dom: ssadeps.D
   return Plan { ...p, links: links, chained: chained_withs(f, links), reuse: Reuse { pairs: pairs, keeps: keeps, carry: carry, reads: vr, verdicts: verdicts_of(f, p, keeps, dom), disabled: off } };
 }
 
-pub function static_box(p: Plan, d: i32): boolean {
+pub function static_box(p: Plan, d: i32): bool {
   return d >= 0 && d < p.constants.len() && p.constants[d] != "";
 }
 
 // A box that dies at point can give its memory to a construction. A static
 // box has no memory to give, and a shell has given its parts away.
-function donor_box(f: ssasem.Func, p: Plan, d: i32, block: i32, point: i32): boolean {
+function donor_box(f: ssasem.Func, p: Plan, d: i32, block: i32, point: i32): bool {
   return !static_box(p, d) && !shell_box(f, p, d, block, point);
 }
 
@@ -5246,11 +5246,11 @@ function indexed_step(p: Plan, i: i32, point: i32): Step {
   return Step { block: -1, point: point, target: -1, supplies: [], drops: [], hand_roots: [], hand_fields: [] };
 }
 
-pub function payload_taken(f: ssasem.Func, p: Plan, ins: ssa.SInst): boolean {
+pub function payload_taken(f: ssasem.Func, p: Plan, ins: ssa.SInst): bool {
   return ins.result < p.payloads.len() && p.payloads[ins.result] && shell_root(f, p, ins) < 0;
 }
 
-pub function deferred_retain(f: ssasem.Func, p: Plan, step: Step, ins: ssa.SInst): boolean {
+pub function deferred_retain(f: ssasem.Func, p: Plan, step: Step, ins: ssa.SInst): bool {
   if (ssasem.string_append(f, ins)) {
     return receiver_retained(step);
   }
@@ -5269,7 +5269,7 @@ pub function deferred_retain(f: ssasem.Func, p: Plan, step: Step, ins: ssa.SInst
   return receiver_retained(step);
 }
 
-pub function receiver_retained(step: Step): boolean {
+pub function receiver_retained(step: Step): bool {
   for supply in step.supplies {
     if (supply.slot == 0 && supply.mode == Retain) {
       return true;
@@ -5376,7 +5376,7 @@ pub function known_variant(vr: VariantReads, b: ssa.SBlock, d: i32): string {
 
 // `empty` holds, for each value, the blocks where a variant test fixes it as a
 // variant with no field, which is a static box (`empty_variant`).
-pub struct VariantReads { at: i32[], dom: ssadeps.Dom, sites: i32[][], names: string[][], shared: boolean[], empty: i32[][] }
+pub struct VariantReads { at: i32[], dom: ssadeps.Dom, sites: i32[][], names: string[][], shared: bool[], empty: i32[][] }
 
 function variant_reads(f: ssasem.Func, p: Plan, dom: ssadeps.Dom): VariantReads {
   let sites: i32[][] = [];
@@ -5430,7 +5430,7 @@ function empty_sites(f: ssasem.Func, at: i32[]): i32[][] {
 
 // Whether the edge from b to the block `to` leaves a test of the variant of d
 // that fixes d as a variant with no field.
-pub function static_on_edge(f: ssasem.Func, b: ssa.SBlock, to: i32, d: i32): boolean {
+pub function static_on_edge(f: ssasem.Func, b: ssa.SBlock, to: i32, d: i32): bool {
   if (b.term.kind_tag != ssa.BrIfTerm || b.term.t == b.term.f || d < 0 || d >= f.values.len()) {
     return false;
   }
@@ -5443,7 +5443,7 @@ pub function static_on_edge(f: ssasem.Func, b: ssa.SBlock, to: i32, d: i32): boo
   return false;
 }
 
-function only_pred(f: ssasem.Func, block: i32, pred: i32): boolean {
+function only_pred(f: ssasem.Func, block: i32, pred: i32): bool {
   for b in f.graph.blocks {
     if (b.id == block) {
       return b.preds.len() == 1 && b.preds[0] == pred;
@@ -5473,7 +5473,7 @@ function other_variant(f: ssasem.Func, t: typeinfo.Type, name: string): string {
 // A variant of an enum of boxes with no field and no finalizer. Each
 // construction of it is a constant (`constants`), so its value is a static box
 // with an immortal count.
-pub function empty_variant(f: ssasem.Func, t: typeinfo.Type, name: string): boolean {
+pub function empty_variant(f: ssasem.Func, t: typeinfo.Type, name: string): bool {
   let e = semrecords.find_enum(f.enums, t);
   if (e < 0 || f.enums.list[e].layout != semrecords.OwnVariants || ssasem.has_finalizer(f, t) || ssasem.immediate_enum(f, t)) {
     return false;
@@ -5483,7 +5483,7 @@ pub function empty_variant(f: ssasem.Func, t: typeinfo.Type, name: string): bool
 }
 
 // Whether a variant test fixes d as a static box in block b.
-pub function known_static(vr: VariantReads, b: ssa.SBlock, d: i32): boolean {
+pub function known_static(vr: VariantReads, b: ssa.SBlock, d: i32): bool {
   if (d < 0 || d >= vr.empty.len() || b.id < 0 || b.id >= vr.at.len() || vr.at[b.id] < 0) {
     return false;
   }
@@ -5537,7 +5537,7 @@ function block_claims(f: ssasem.Func, p: Plan, b: ssa.SBlock): Claims {
   return Claims { counts: counts, last: last };
 }
 
-function claimed_after(c: Claims, slots: i32, pos: i32): boolean {
+function claimed_after(c: Claims, slots: i32, pos: i32): bool {
   let at = util.index_of_i32(c.counts, slots);
   return at >= 0 && c.last[at] > pos;
 }
@@ -5625,7 +5625,7 @@ function route_graph(f: ssasem.Func, p: Plan, idx: i32[][], dying: Dying[], vr: 
 
 // The reuse pairs of each block with no carried token, or none when reuse is
 // off.
-function local_pairs(f: ssasem.Func, p: Plan, idx: i32[][], vr: VariantReads, off: boolean): ReusePairs[] {
+function local_pairs(f: ssasem.Func, p: Plan, idx: i32[][], vr: VariantReads, off: bool): ReusePairs[] {
   let out: ReusePairs[] = [];
   if (off) {
     return out;
@@ -5659,7 +5659,7 @@ function open_claims(f: ssasem.Func, p: Plan, b: ssa.SBlock, own_pairs: ReusePai
   return out;
 }
 
-function claims_slots(g: RouteGraph, k: i32, slots: i32): boolean {
+function claims_slots(g: RouteGraph, k: i32, slots: i32): bool {
   return util.index_of_i32(g.claims[k], slots) >= 0;
 }
 
@@ -5667,7 +5667,7 @@ struct RouteMarks { seen: i32[], way: i32[], stamp: i32 }
 
 struct Searched { routes: Routes, marks: RouteMarks }
 
-struct Way { ok: boolean, blocks: i32[], nulls: i32[], marks: RouteMarks }
+struct Way { ok: bool, blocks: i32[], nulls: i32[], marks: RouteMarks }
 
 function route_marks(n: i32): RouteMarks {
   let seen: i32[] = [];
@@ -5769,7 +5769,7 @@ function split_preds(f: ssasem.Func, g: RouteGraph, sources: i32[], target: i32,
   return out;
 }
 
-function null_edge(f: ssasem.Func, g: RouteGraph, sources: i32[], id: i32, slots: i32, d: i32): boolean {
+function null_edge(f: ssasem.Func, g: RouteGraph, sources: i32[], id: i32, slots: i32, d: i32): bool {
   let k = g.at[id];
   return util.index_of_i32(sources, id) < 0 && util.index_of_i32(g.dies[k], d) >= 0
     && donor_slots(f, g.reads, f.graph.blocks[k], d) != slots;
@@ -5821,7 +5821,7 @@ function dying_unclaimed(f: ssasem.Func, p: Plan, idx: i32[][], links: i32[], vr
 // Whether each path from block `id` reaches a block that builds a value of
 // `slots` slots. A path that leaves the function or returns to block `from`,
 // where the value died, does not. A path to an unreachable block never runs.
-function claim_ahead(f: ssasem.Func, p: Plan, vr: VariantReads, from: i32, id: i32, slots: i32): boolean {
+function claim_ahead(f: ssasem.Func, p: Plan, vr: VariantReads, from: i32, id: i32, slots: i32): bool {
   let seen = __alloc_bool(f.graph.blocks.len());
   let work = util.stack_push(util.stack(), id);
   while (util.stack_len(work) > 0) {
@@ -5846,14 +5846,14 @@ function claim_ahead(f: ssasem.Func, p: Plan, vr: VariantReads, from: i32, id: i
   return true;
 }
 
-function claimed_from(c: Claims, slots: i32, pos: i32): boolean {
+function claimed_from(c: Claims, slots: i32, pos: i32): bool {
   let at = util.index_of_i32(c.counts, slots);
   return at >= 0 && c.last[at] >= pos;
 }
 
 struct Holds { blocks: i32[], at: i32[], edges: i32[], slots: i32 }
 
-function holds_of(f: ssasem.Func, vr: VariantReads, dying: Dying[], holding: boolean[], first: i32, d: i32, i0: i32, slots: i32): Holds {
+function holds_of(f: ssasem.Func, vr: VariantReads, dying: Dying[], holding: bool[], first: i32, d: i32, i0: i32, slots: i32): Holds {
   let h = Holds { blocks: [f.graph.blocks[first].id], at: [dying[first].at[i0]], edges: [dying[first].edges[i0]], slots: slots };
   for bj in first + 1..dying.len() {
     let j = util.index_of_i32(dying[bj].values, d);
@@ -5864,17 +5864,17 @@ function holds_of(f: ssasem.Func, vr: VariantReads, dying: Dying[], holding: boo
   return h;
 }
 
-function can_hold(b: ssa.SBlock): boolean {
+function can_hold(b: ssa.SBlock): bool {
   return ssa.successor_count(b.term) > 0;
 }
 
-function carried_pairs(f: ssasem.Func, p: Plan, idx: i32[][], links: i32[], off: boolean, vr: VariantReads, local: ReusePairs[]): Carry {
+function carried_pairs(f: ssasem.Func, p: Plan, idx: i32[][], links: i32[], off: bool, vr: VariantReads, local: ReusePairs[]): Carry {
   let c = no_carry();
   if (off) {
     return c;
   }
   let dying: Dying[] = [];
-  let holding: boolean[] = [];
+  let holding: bool[] = [];
   for b in f.graph.blocks {
     dying = dying.append(dying_unclaimed(f, p, idx, links, vr, b));
     holding = holding.append(false);
@@ -5972,7 +5972,7 @@ function served_by(f: ssasem.Func, p: Plan, idx: i32[][], g: RouteGraph, own c: 
 
 // When values that die in the block already serve every construction of the
 // slot count from at on, a carried token would only take one's place.
-function served_in_block(f: ssasem.Func, p: Plan, b: ssa.SBlock, local: ReusePairs, at: i32, slots: i32): boolean {
+function served_in_block(f: ssasem.Func, p: Plan, b: ssa.SBlock, local: ReusePairs, at: i32, slots: i32): bool {
   for pos in at..b.insts.len() {
     let ins = b.insts[pos];
     if (ins.kind_tag != ssa.PARAM && ins.kind_tag != ssa.PHI && recipient_slots(f, p, ins) == slots && local.builds[pos] < 0 && local.selfs[pos] < 0) {
@@ -6009,7 +6009,7 @@ pub function carry_exits(c: Carry, from: i32, to: i32): i32[] {
   return out;
 }
 
-pub function carry_held_for(c: Carry, b: i32, pos: i32): boolean {
+pub function carry_held_for(c: Carry, b: i32, pos: i32): bool {
   let into = util.index_of_i32(c.to, b);
   return into >= 0 && c.build_at[into] == pos;
 }
@@ -6033,7 +6033,7 @@ pub function carry_held(c: Carry, b: i32, pos: i32): i32 {
   return -1;
 }
 
-function reuse_pairs(f: ssasem.Func, p: Plan, idx: i32[][], vr: VariantReads, b: ssa.SBlock, off: boolean, carry: Carry): ReusePairs {
+function reuse_pairs(f: ssasem.Func, p: Plan, idx: i32[][], vr: VariantReads, b: ssa.SBlock, off: bool, carry: Carry): ReusePairs {
   let into = util.index_of_i32(carry.to, b.id);
   let tokens: i32[] = [];
   let builds: i32[] = [];
@@ -6108,14 +6108,14 @@ function without_at(xs: i32[], k: i32): i32[] {
   return out;
 }
 
-pub struct Keeps { donors: i32[], slots: boolean[][], values: i32[][], late: i32[][], moved: i32[][], freed: boolean[][], start: i32[], taken: i32[], built: i32[], lives: boolean[] }
+pub struct Keeps { donors: i32[], slots: bool[][], values: i32[][], late: i32[][], moved: i32[][], freed: bool[][], start: i32[], taken: i32[], built: i32[], lives: bool[] }
 
 function keep_slots(f: ssasem.Func, p: Plan, idx: i32[][], b: ssa.SBlock, ins: ssa.SInst, built: i32, donor: i32, taken: i32, uses: ssasem.Uses): Keeps {
   let none = no_keeps();
   if (!rebuilds(f, ins, donor)) {
     return none;
   }
-  let slots: boolean[] = [];
+  let slots: bool[] = [];
   while (slots.len() < ins.args.len()) {
     slots = slots.append(false);
   }
@@ -6181,7 +6181,7 @@ pub function no_keeps(): Keeps {
   return Keeps { donors: [], slots: [], values: [], late: [], moved: [], freed: [], start: [], taken: [], built: [], lives: [] };
 }
 
-function rebuilds(f: ssasem.Func, ins: ssa.SInst, donor: i32): boolean {
+function rebuilds(f: ssasem.Func, ins: ssa.SInst, donor: i32): bool {
   if (ins.kind_tag == ssasem.record_new() && member_of(f, ins, donor) != "") {
     return true;
   }
@@ -6208,7 +6208,7 @@ function member_of(f: ssasem.Func, ins: ssa.SInst, donor: i32): string {
   return "";
 }
 
-function rebuilt_read(f: ssasem.Func, ins: ssa.SInst, get: ssa.SInst, donor: i32): boolean {
+function rebuilt_read(f: ssasem.Func, ins: ssa.SInst, get: ssa.SInst, donor: i32): bool {
   if (get.args.len() != 1 || get.args[0] != donor) {
     return false;
   }
@@ -6237,7 +6237,7 @@ function slot_reads(b: ssa.SBlock, v: i32, slot: i32, to: i32): i32 {
 // A step from `from` retains, moves or releases `donor` before the step at
 // `taken` releases it, so the count that a gate at `from` reads is not the
 // count at the reuse.
-function counts_donor(p: Plan, idx: i32[][], b: ssa.SBlock, donor: i32, from: i32, taken: i32): boolean {
+function counts_donor(p: Plan, idx: i32[][], b: ssa.SBlock, donor: i32, from: i32, taken: i32): bool {
   for pos in from..=taken {
     let step = step_of(p, idx, b.id, pos, -1);
     if (pos < taken && util.index_of_i32(step.drops, donor) >= 0) {
@@ -6253,7 +6253,7 @@ function counts_donor(p: Plan, idx: i32[][], b: ssa.SBlock, donor: i32, from: i3
 }
 
 // v is the box of `donor`, read through casts that keep the box.
-function same_box(defs: ssa.SInst[], v: i32, donor: i32): boolean {
+function same_box(defs: ssa.SInst[], v: i32, donor: i32): bool {
   let at = v;
   while (at != donor && at >= 0 && at < defs.len() && box_cast(defs[at].kind_tag) && defs[at].args.len() == 1) {
     at = defs[at].args[0];
@@ -6261,12 +6261,12 @@ function same_box(defs: ssa.SInst[], v: i32, donor: i32): boolean {
   return at == donor;
 }
 
-function box_cast(kind: i32): boolean {
+function box_cast(kind: i32): bool {
   return kind == ssa.COPY || kind == ssasem.variant_up() || kind == ssasem.variant_as() || kind == ssasem.str_as()
     || kind == ssasem.array_lend() || kind == ssasem.dyn_up() || kind == ssasem.dyn_as();
 }
 
-function only_read(b: ssa.SBlock, v: i32, from: i32, to: i32): boolean {
+function only_read(b: ssa.SBlock, v: i32, from: i32, to: i32): bool {
   let pos = from;
   while (pos <= to && pos < b.insts.len()) {
     let ins = b.insts[pos];
@@ -6278,14 +6278,14 @@ function only_read(b: ssa.SBlock, v: i32, from: i32, to: i32): boolean {
   return true;
 }
 
-function held_read(p: Plan, ins: ssa.SInst): boolean {
+function held_read(p: Plan, ins: ssa.SInst): bool {
   return ins.result < p.takes.len() && p.takes[ins.result] >= 0
     || ins.result < p.held.len() && p.held[ins.result];
 }
 
 // A carried construction inside a keep's or a classified donor's span reads its token from the donor's own local
 // (ssarc.block_body), so it never needs the block's token slot.
-function token_busy(pairs: ReusePairs, carried: boolean[], from: i32, to: i32, own_build: i32): boolean {
+function token_busy(pairs: ReusePairs, carried: bool[], from: i32, to: i32, own_build: i32): bool {
   for pos in 0..pairs.builds.len() {
     if (pos != own_build) {
       if (pairs.selfs[pos] >= 0 && !carried[pos] && pos >= from && pos <= to) {
@@ -6302,7 +6302,7 @@ function token_busy(pairs: ReusePairs, carried: boolean[], from: i32, to: i32, o
   return false;
 }
 
-function carried_builds(c: Carry, b: ssa.SBlock): boolean[] {
+function carried_builds(c: Carry, b: ssa.SBlock): bool[] {
   let out = __alloc_bool(b.insts.len());
   for pos in 0..b.insts.len() {
     out = out.with(pos, carry_held_for(c, b.id, pos));
@@ -6347,7 +6347,7 @@ function classified(f: ssasem.Func, p: Plan, idx: i32[][], b: ssa.SBlock, bi: i3
       let start = first_classified_take(f, p, b, bi, uses, d, pos, links);
       if (start >= 0 && util.index_of_i32(out.donors, d) < 0 && util.index_of_i32(pairs.selfs, d) < 0) {
         let moved: i32[] = [];
-        let freed: boolean[] = [];
+        let freed: bool[] = [];
         let n = donor_fields(f, b.insts[start], d);
         while (freed.len() < n) {
           freed = freed.append(false);
@@ -6465,7 +6465,7 @@ function death_verdict(f: ssasem.Func, p: Plan, keeps: Keeps[], dom: ssadeps.Dom
 }
 
 // Each counted field of d is freed by the death or cleared by the run.
-function nothing_left(f: ssasem.Func, d: i32, freed: boolean[], cleared: boolean[]): boolean {
+function nothing_left(f: ssasem.Func, d: i32, freed: bool[], cleared: bool[]): bool {
   let fields = ssasem.record_fields(f.values[d], f);
   for i in 0..fields.len() {
     if (ssasem.counted(f, fields[i].ty) && !(i < freed.len() && freed[i]) && !(i < cleared.len() && cleared[i])) {
@@ -6477,7 +6477,7 @@ function nothing_left(f: ssasem.Func, d: i32, freed: boolean[], cleared: boolean
 
 // The slots that a tested run took from d and that the death does not free,
 // or none.
-function run_cleared(f: ssasem.Func, p: Plan, moved: i32[], freed: boolean[], d: i32): boolean[] {
+function run_cleared(f: ssasem.Func, p: Plan, moved: i32[], freed: bool[], d: i32): bool[] {
   let out = __alloc_bool(freed.len());
   let any = false;
   for v in moved {
@@ -6493,7 +6493,7 @@ function run_cleared(f: ssasem.Func, p: Plan, moved: i32[], freed: boolean[], d:
   return out;
 }
 
-function tested_member(f: ssasem.Func, p: Plan, ins: ssa.SInst, d: i32, first: ssa.SInst): boolean {
+function tested_member(f: ssasem.Func, p: Plan, ins: ssa.SInst, d: i32, first: ssa.SInst): bool {
   let same = ins.kind_tag == first.kind_tag && (ins.kind_tag == ssasem.record_get() || ins.str == first.str);
   return same && classified_take(f, p, ins, d) && shell_root(f, p, ins) != d;
 }
@@ -6566,7 +6566,7 @@ function reread_fence(f: ssasem.Func, b: ssa.SBlock, d: i32, fence: i32, to: i32
   return fence;
 }
 
-function may_release(f: ssasem.Func, p: Plan, ins: ssa.SInst, drops: i32[], d: i32): boolean {
+function may_release(f: ssasem.Func, p: Plan, ins: ssa.SInst, drops: i32[], d: i32): bool {
   for v in drops {
     if (releases(f, p, v, d)) {
       return true;
@@ -6583,14 +6583,14 @@ function may_release(f: ssasem.Func, p: Plan, ins: ssa.SInst, drops: i32[], d: i
   return false;
 }
 
-function releases(f: ssasem.Func, p: Plan, v: i32, d: i32): boolean {
+function releases(f: ssasem.Func, p: Plan, v: i32, d: i32): bool {
   return ssasem.may_hold(f, f.values[v], f.values[d]) && !part_of(p.defs, v, d);
 }
 
 // A call can release a count that an argument holds when it takes that argument, or when the argument
 // reaches a cell or a closure.
-function call_releases(f: ssasem.Func, p: Plan, ins: ssa.SInst, d: i32): boolean {
-  let taken: boolean[] = [];
+function call_releases(f: ssasem.Func, p: Plan, ins: ssa.SInst, d: i32): bool {
+  let taken: bool[] = [];
   let known = false;
   for i in 0..ins.args.len() {
     let a = ins.args[i];
@@ -6607,7 +6607,7 @@ function call_releases(f: ssasem.Func, p: Plan, ins: ssa.SInst, d: i32): boolean
   return false;
 }
 
-function call_supplied_by_kind(f: ssasem.Func, ins: ssa.SInst): boolean[] {
+function call_supplied_by_kind(f: ssasem.Func, ins: ssa.SInst): bool[] {
   if (ins.kind_tag == ssasem.call_value()) {
     return call_value_supplied(f, ins);
   }
@@ -6616,7 +6616,7 @@ function call_supplied_by_kind(f: ssasem.Func, ins: ssa.SInst): boolean[] {
 
 // A part of d holds d only through a cycle of cells, which this ignores: a
 // missed fence costs a copy, not a fault.
-function part_of(defs: ssa.SInst[], v: i32, d: i32): boolean {
+function part_of(defs: ssa.SInst[], v: i32, d: i32): bool {
   let r = ssa.copy_root(defs, v);
   for steps in 0..defs.len() {
     if (r == d) {
@@ -6654,7 +6654,7 @@ function first_classified_take(f: ssasem.Func, p: Plan, b: ssa.SBlock, bi: i32, 
     }
     if (first >= 0 && util.index_of_i32(ins.args, d) >= 0) {
       let same = ins.kind_tag == ssasem.record_get() || ins.str == b.insts[first].str;
-      let fits: boolean = classified_take(f, p, ins, d) && same && slot_reads(b, d, ins.imm, dies) == 1
+      let fits: bool = classified_take(f, p, ins, d) && same && slot_reads(b, d, ins.imm, dies) == 1
         || ins.kind_tag == ssasem.variant_is() || taken_read(ins.kind_tag) && !(ins.result < p.payloads.len() && p.payloads[ins.result]);
       if (!fits || shell_root(f, p, ins) == d) {
         return -1;
@@ -6667,7 +6667,7 @@ function first_classified_take(f: ssasem.Func, p: Plan, b: ssa.SBlock, bi: i32, 
   return first;
 }
 
-function classified_take(f: ssasem.Func, p: Plan, ins: ssa.SInst, d: i32): boolean {
+function classified_take(f: ssasem.Func, p: Plan, ins: ssa.SInst, d: i32): bool {
   if (ins.args.len() != 1 || ins.args[0] != d || !payload_taken(f, p, ins) || !ssasem.counted(f, f.values[ins.result])) {
     return false;
   }
@@ -6693,7 +6693,7 @@ function donor_fields(f: ssasem.Func, get: ssa.SInst, d: i32): i32 {
   return f.enums.list[e].variants[v].fields.len();
 }
 
-function keep_overlaps(k: Keeps, from: i32, to: i32): boolean {
+function keep_overlaps(k: Keeps, from: i32, to: i32): bool {
   for i in 0..k.donors.len() {
     let end = k.built[i];
     if (end < 0) {
@@ -6707,7 +6707,7 @@ function keep_overlaps(k: Keeps, from: i32, to: i32): boolean {
 }
 
 // Live keeps need distinct donor and field identities, not disjoint intervals.
-function keep_identity_conflict(held: Keeps, limit: i32, donor: i32, values: i32[], moved: i32[], from: i32, to: i32): boolean {
+function keep_identity_conflict(held: Keeps, limit: i32, donor: i32, values: i32[], moved: i32[], from: i32, to: i32): bool {
   for other in 0..limit {
     let end = if (held.built[other] >= 0) { held.built[other] } else { held.taken[other] };
     if (held.start[other] <= to && from <= end) {
@@ -6730,7 +6730,7 @@ function keep_identity_conflict(held: Keeps, limit: i32, donor: i32, values: i32
 }
 
 // Whether a keep or a classified donor holds the token slot across the construction at pos.
-pub function token_slot_held(k: Keeps, pos: i32): boolean {
+pub function token_slot_held(k: Keeps, pos: i32): bool {
   return keep_overlaps(k, pos, pos);
 }
 
@@ -6748,7 +6748,7 @@ pub function classified_at(k: Keeps, pos: i32): Option[i32] {
 // of the donor, changes no count, or is the rebuild of a keep. A call that
 // borrows the donor can release another value. No step drops another value, reuses
 // another box or ends another row.
-pub function count_holds(f: ssasem.Func, p: Plan, idx: i32[][], b: ssa.SBlock, pairs: ReusePairs, k: Keeps, row: i32): boolean {
+pub function count_holds(f: ssasem.Func, p: Plan, idx: i32[][], b: ssa.SBlock, pairs: ReusePairs, k: Keeps, row: i32): bool {
   let d = k.donors[row];
   let death = if (k.built[row] >= 0) { k.built[row] } else { k.taken[row] };
   if (k.start[row] < 0 || death >= b.insts.len() || death >= pairs.selfs.len() || death >= pairs.builds.len() || death >= pairs.tokens.len()) {
@@ -6774,12 +6774,12 @@ pub function count_holds(f: ssasem.Func, p: Plan, idx: i32[][], b: ssa.SBlock, p
   return true;
 }
 
-function other(v: i32, d: i32): boolean {
+function other(v: i32, d: i32): bool {
   return v >= 0 && v != d;
 }
 
 // A constant, or a scalar operation with no counted operand or result.
-function count_neutral(f: ssasem.Func, ins: ssa.SInst): boolean {
+function count_neutral(f: ssasem.Func, ins: ssa.SInst): bool {
   let kind = ins.kind_tag;
   if (kind == ssasem.zero() || kind == ssa.CONST_INT || kind == ssa.CONST_BOOL) {
     return true;
@@ -6805,7 +6805,7 @@ pub function kept_values(k: Keeps): i32[] {
   return out;
 }
 
-pub function token_kept(k: Keeps, pos: i32, donor: i32): boolean {
+pub function token_kept(k: Keeps, pos: i32, donor: i32): bool {
   for i in 0..k.taken.len() {
     if (k.taken[i] == pos && k.built[i] != pos && !k.lives[i] && k.donors[i] == donor) {
       return true;
@@ -6823,7 +6823,7 @@ pub function tested_values(k: Keeps): i32[] {
   return moved_where(k, true);
 }
 
-function moved_where(k: Keeps, lives: boolean): i32[] {
+function moved_where(k: Keeps, lives: bool): i32[] {
   let out: i32[] = [];
   for i in 0..k.moved.len() {
     if (k.lives[i] == lives) {
@@ -6836,7 +6836,7 @@ function moved_where(k: Keeps, lives: boolean): i32[] {
 }
 
 // Whether a tested run ends at pos, which frees the token slot it held.
-pub function tested_ends(k: Keeps, pos: i32): boolean {
+pub function tested_ends(k: Keeps, pos: i32): bool {
   for i in 0..k.donors.len() {
     if (k.lives[i] && k.taken[i] == pos) {
       return true;
@@ -6900,7 +6900,7 @@ function links_of(f: ssasem.Func, p: Plan, idx: i32[][]): i32[] {
 // the same block on the same root, and no instruction between the two reads
 // the root or a value linked to it. If that receiver is the box of the root,
 // the earlier with found the box unique, and it is unique still.
-function chained_withs(f: ssasem.Func, links: i32[]): boolean[] {
+function chained_withs(f: ssasem.Func, links: i32[]): bool[] {
   let out = __alloc_bool(f.graph.nvals);
   for b in f.graph.blocks {
     for j in 0..b.insts.len() {
@@ -6925,7 +6925,7 @@ function chained_withs(f: ssasem.Func, links: i32[]): boolean[] {
 }
 
 // Whether an argument at `from` or after it is the root or is linked to it.
-function reads_linked(f: ssasem.Func, links: i32[], args: i32[], from: i32, root: i32): boolean {
+function reads_linked(f: ssasem.Func, links: i32[], args: i32[], from: i32, root: i32): bool {
   for k in from..args.len() {
     let a = args[k];
     if (a == root || a >= f.graph.nparams && a < links.len() && links[a] == root) {
@@ -6935,7 +6935,7 @@ function reads_linked(f: ssasem.Func, links: i32[], args: i32[], from: i32, root
   return false;
 }
 
-function link_kind(f: ssasem.Func, p: Plan, ins: ssa.SInst): boolean {
+function link_kind(f: ssasem.Func, p: Plan, ins: ssa.SInst): bool {
   if (box_update(ins)) {
     return p.grows[ins.result] < 0;
   }
@@ -6945,8 +6945,8 @@ function link_kind(f: ssasem.Func, p: Plan, ins: ssa.SInst): boolean {
   return ins.kind_tag == ssa.PHI && typeinfo.is_array(f.values[ins.result]);
 }
 
-function link_roots(f: ssasem.Func, p: Plan): boolean[] {
-  let ok: boolean[] = [];
+function link_roots(f: ssasem.Func, p: Plan): bool[] {
+  let ok: bool[] = [];
   for v in 0..f.graph.nparams {
     ok = ok.append(typeinfo.is_array(f.values[v]) && !(v < p.owned.len() && p.owned[v]) && !p.entry_kept[v]);
   }
@@ -6955,7 +6955,7 @@ function link_roots(f: ssasem.Func, p: Plan): boolean[] {
 
 // One pass over the instructions. An input that the pass has changed is read
 // in its new state, so a chain of updates settles in one pass.
-function propagate(f: ssasem.Func, p: Plan, idx: i32[][], first: i32[], state: i32[], roots: boolean[]): i32[] {
+function propagate(f: ssasem.Func, p: Plan, idx: i32[][], first: i32[], state: i32[], roots: bool[]): i32[] {
   let top: i32 = -2;
   let out = state;
   for b in f.graph.blocks {
@@ -6995,7 +6995,7 @@ function propagate(f: ssasem.Func, p: Plan, idx: i32[][], first: i32[], state: i
 
 // An array read out of a call's returned pair is linked as the call's own
 // result would be. The pair words are captured right after the call.
-function pair_call_root(f: ssasem.Func, p: Plan, idx: i32[][], b: ssa.SBlock, pos: i32, first: i32[], state: i32[], roots: boolean[], ins: ssa.SInst): i32 {
+function pair_call_root(f: ssasem.Func, p: Plan, idx: i32[][], b: ssa.SBlock, pos: i32, first: i32[], state: i32[], roots: bool[], ins: ssa.SInst): i32 {
   if (ins.args.len() != 1) {
     return -1;
   }
@@ -7018,7 +7018,7 @@ function pair_call_root(f: ssasem.Func, p: Plan, idx: i32[][], b: ssa.SBlock, po
 // The root of the one argument that can have a link. `first` is the state
 // before the first pass: a call with two such arguments has no link, in
 // whichever order the passes settle them.
-function call_root(f: ssasem.Func, step: Step, first: i32[], state: i32[], roots: boolean[], ins: ssa.SInst): i32 {
+function call_root(f: ssasem.Func, step: Step, first: i32[], state: i32[], roots: bool[], ins: ssa.SInst): i32 {
   if (ssasem.sized_alloc(ins.str) || ssasem.fresh_result_builtin(ins.str)) {
     return -1;
   }
@@ -7035,7 +7035,7 @@ function call_root(f: ssasem.Func, step: Step, first: i32[], state: i32[], roots
   return if (linked >= 0) { input_root(f, state, roots, ins.args[linked]) } else { -1 };
 }
 
-function lent_last(f: ssasem.Func, step: Step, modes: passing.Mode[], ins: ssa.SInst, i: i32): boolean {
+function lent_last(f: ssasem.Func, step: Step, modes: passing.Mode[], ins: ssa.SInst, i: i32): bool {
   let a = ins.args[i];
   if (i >= modes.len() || modes[i] != passing.Borrow || occurrences(ins.args, a) != 1) {
     return false;
@@ -7046,7 +7046,7 @@ function lent_last(f: ssasem.Func, step: Step, modes: passing.Mode[], ins: ssa.S
   return util.index_of_i32(step.drops, a) >= 0;
 }
 
-function input_root(f: ssasem.Func, state: i32[], roots: boolean[], a: i32): i32 {
+function input_root(f: ssasem.Func, state: i32[], roots: bool[], a: i32): i32 {
   if (a < 0) {
     return -1;
   }
@@ -7082,7 +7082,7 @@ function unlink(own state: i32[], v: i32): i32[] {
   return state.with(v, -1);
 }
 
-function linked_supply(f: ssasem.Func, p: Plan, at: i32[], state: i32[], step: Step, supply: Supply): boolean {
+function linked_supply(f: ssasem.Func, p: Plan, at: i32[], state: i32[], step: Step, supply: Supply): bool {
   if (supply.mode != Move) {
     return false;
   }
@@ -7110,21 +7110,21 @@ function linked_supply(f: ssasem.Func, p: Plan, at: i32[], state: i32[], step: S
 
 // A linked array moved into a tuple, a record, a variant or a returned pair
 // ends its link there.
-pub function constructs(ins: ssa.SInst): boolean {
+pub function constructs(ins: ssa.SInst): bool {
   if (ins.kind_tag == ssasem.call()) {
     return ins.str.starts_with("__pair_set");
   }
   return ins.kind_tag == ssasem.tuple_new() || ins.kind_tag == ssasem.record_new() || ins.kind_tag == ssasem.variant_new();
 }
 
-function same_root(a: i32, b: i32): boolean {
+function same_root(a: i32, b: i32): bool {
   if (a == -1 || b == -1) {
     return false;
   }
   return a == b || a == -2 || b == -2;
 }
 
-function verify_reuse(f: ssasem.Func, p: Plan, reachable: boolean[], idx: ReplayIndex): string {
+function verify_reuse(f: ssasem.Func, p: Plan, reachable: bool[], idx: ReplayIndex): string {
   let r = p.reuse;
   if (r.pairs.len() == 0 && r.keeps.len() == 0 && r.carry.from.len() == 0 && r.carry.to.len() == 0) {
     return "";
@@ -7203,7 +7203,7 @@ function verify_block_tokens(f: ssasem.Func, p: Plan, idx: ReplayIndex, bi: i32,
   return verify_keeps(pr, carried_builds(r.carry, b), r.keeps[bi]);
 }
 
-function verify_keeps(pr: ReusePairs, carried: boolean[], k: Keeps): string {
+function verify_keeps(pr: ReusePairs, carried: bool[], k: Keeps): string {
   let i = 0;
   while (i < k.donors.len()) {
     let built = k.built[i];
@@ -7258,7 +7258,7 @@ function without_token(set: i32[], d: i32): i32[] {
   return out;
 }
 
-function same_tokens(a: i32[], b: i32[]): boolean {
+function same_tokens(a: i32[], b: i32[]): bool {
   if (a.len() != b.len()) {
     return false;
   }
@@ -7302,7 +7302,7 @@ function tokens_over(c: Carry, from: i32, to: i32, out: i32[]): i32[] {
   return over;
 }
 
-function verify_carry(f: ssasem.Func, p: Plan, idx: ReplayIndex, r: Reuse, reachable: boolean[]): string {
+function verify_carry(f: ssasem.Func, p: Plan, idx: ReplayIndex, r: Reuse, reachable: bool[]): string {
   let c = r.carry;
   let at = ssa.block_positions(f.graph);
   for i in 0..c.from.len() {
@@ -7330,7 +7330,7 @@ function verify_carry(f: ssasem.Func, p: Plan, idx: ReplayIndex, r: Reuse, reach
     }
   }
   let entry: i32[][] = [];
-  let known: boolean[] = [];
+  let known: bool[] = [];
   for b in f.graph.blocks {
     entry = entry.append([]);
     known = known.append(false);

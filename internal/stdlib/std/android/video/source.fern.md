@@ -129,7 +129,7 @@ pub function (source: Source) read_at(offset: i64, count: i32): Result[u8[], fra
   return read_bytes(source.fd, position, bytes);
 }
 
-function begin(e: jni.Env): boolean {
+function begin(e: jni.Env): bool {
   if (e.is_null()) {
     return false;
   }
@@ -195,7 +195,7 @@ function from_asset(e: jni.Env, c: bindings.Classes, asset: bindings.AssetFileDe
   return duplicate(fd, offset, length, maximum);
 }
 
-function valid_uri(uri: string): boolean {
+function valid_uri(uri: string): bool {
   if (!uri.starts_with("content://") || uri.len() <= 10 || uri.len() > 8192) {
     return false;
   }

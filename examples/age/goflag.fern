@@ -6,7 +6,7 @@ import "./text";
 
 // A flag that the command line sets, in the order of the command line.
 pub enum Flag {
-  BoolFlag(string, boolean),
+  BoolFlag(string, bool),
   ValueFlag(string, string),
 }
 
@@ -25,7 +25,7 @@ const TRUE_WORDS: string[] = ["1", "t", "T", "TRUE", "true", "True"];
 
 const FALSE_WORDS: string[] = ["0", "f", "F", "FALSE", "false", "False"];
 
-function has(names: string[], name: string): boolean {
+function has(names: string[], name: string): bool {
   for n in names {
     if (n == name) {
       return true;
@@ -35,7 +35,7 @@ function has(names: string[], name: string): boolean {
 }
 
 // Go's strconv.ParseBool.
-function bool_value(v: string): Option[boolean] {
+function bool_value(v: string): Option[bool] {
   if (has(TRUE_WORDS, v)) {
     return Some(true);
   }
@@ -47,7 +47,7 @@ function bool_value(v: string): Option[boolean] {
 
 // The state of the parser after one argument: the flags, the index of the
 // next argument, and whether the flags have ended.
-struct Step { flags: Flag[], next: i32, ended: boolean }
+struct Step { flags: Flag[], next: i32, ended: bool }
 
 enum Stepped {
   Went(Step),

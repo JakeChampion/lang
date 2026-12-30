@@ -364,7 +364,7 @@ rolled loops. Tiny code.
 ### 15. String fields + ascii-fold + strip_prefix/suffix · small · ☑
 
 **Surface**: `fields(s) string[]` (whitespace split, no
-empties), `eq_ignore_ascii_case(a, b) boolean`,
+empties), `eq_ignore_ascii_case(a, b) bool`,
 `strip_prefix(s, p) Option[string]`, `strip_suffix(s, p)
 Option[string]`.
 

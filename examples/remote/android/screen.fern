@@ -162,7 +162,7 @@ pub function (v: View) pushed(w0: i32, h0: i32, w: i32, h: i32, x: f32, y: f32):
   return next;
 }
 
-pub function (v: View) same(o: View): boolean {
+pub function (v: View) same(o: View): bool {
   return v.zoom == o.zoom && v.x == o.x && v.y == o.y;
 }
 

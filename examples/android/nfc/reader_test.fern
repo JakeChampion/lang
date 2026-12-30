@@ -20,9 +20,9 @@ function the_link(): tag.Link {
 
 // What the phone of a test did. `has_nfc` and `links` tell what the phone
 // answers.
-struct Phone { calls: Cell[string[]], sent: Cell[u8[][]], has_nfc: boolean, links: boolean }
+struct Phone { calls: Cell[string[]], sent: Cell[u8[][]], has_nfc: bool, links: bool }
 
-function phone(has_nfc: boolean, links: boolean): Phone {
+function phone(has_nfc: bool, links: bool): Phone {
   let no_calls: string[] = [];
   let no_bytes: u8[][] = [];
   return Phone { calls: cell_new(no_calls), sent: cell_new(no_bytes), has_nfc: has_nfc, links: links };
@@ -38,7 +38,7 @@ function number(h: usize): string {
 
 function device(p: Phone): tag.Device {
   return tag.Device {
-    listen: (): boolean => {
+    listen: (): bool => {
       p.did("listen");
       return p.has_nfc;
     },
@@ -47,14 +47,14 @@ function device(p: Phone): tag.Device {
       p.did("link " + number(held.ref));
       return if (p.links) { Some(the_link()) } else { None };
     },
-    wait: (l: tag.Link, ms: i32): boolean => false,
-    send: (l: tag.Link, bytes: u8[]): boolean => {
+    wait: (l: tag.Link, ms: i32): bool => false,
+    send: (l: tag.Link, bytes: u8[]): bool => {
       p.did("send " + number(l.held.ref));
       p.sent.set(p.sent.get().append(bytes));
       return true;
     },
-    write: (l: tag.Link, bytes: u8[]): boolean => false,
-    lock: (l: tag.Link): boolean => false,
+    write: (l: tag.Link, bytes: u8[]): bool => false,
+    lock: (l: tag.Link): bool => false,
     close: (l: tag.Link): void => p.did("close " + number(l.held.ref)),
     release: (held: jni.Global): void => p.did("release " + number(held.ref)),
   };

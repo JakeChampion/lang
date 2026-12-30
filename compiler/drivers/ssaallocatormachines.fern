@@ -3,7 +3,7 @@ import "../ssadecrementtext" as text;
 import "../ssainlineuniqueisa" as registers;
 import "std/string";
 
-function require(ok: boolean, group: string): void {
+function require(ok: bool, group: string): void {
   if (!ok) {
     print("allocator machine controls failed: " + group);
     exit(180);
@@ -15,7 +15,7 @@ function change(s: string, from: string, to: string): string {
   return s.split(from).join(to);
 }
 
-function mutation(s: string, from: string, to: string, expected: boolean): void {
+function mutation(s: string, from: string, to: string, expected: bool): void {
   require(machine.check(change(s, from, to)) == expected, from + " -> " + to);
 }
 

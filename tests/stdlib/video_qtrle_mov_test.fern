@@ -9,7 +9,7 @@ import "std/test";
 import "video_mp4_file_check" as filecheck;
 import "video_qtrle_mov_vectors" as vectors;
 
-function pixels_equal(actual: [u32], text: string): boolean {
+function pixels_equal(actual: [u32], text: string): bool {
   let Ok(expected) = hex.decode(text) else {
     return false;
   };
@@ -24,7 +24,7 @@ function pixels_equal(actual: [u32], text: string): boolean {
   return true;
 }
 
-function packet_equal(p: mp4.Packet, e: vectors.Packet): boolean {
+function packet_equal(p: mp4.Packet, e: vectors.Packet): bool {
   return p.offset == e.offset && p.bytes == e.bytes && p.decode_time == e.dts && p.presentation_time == e.pts && p.duration == e.duration && p.sync == e.sync && p.description == 0;
 }
 

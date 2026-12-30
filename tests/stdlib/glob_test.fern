@@ -81,7 +81,7 @@ function test_many_stars_finish(): test.TestOutcome {
 }
 
 // The options of a gitignore glob.
-function git_options(ci: boolean): glob.GlobOptions {
+function git_options(ci: bool): glob.GlobOptions {
   return glob.GlobOptions { literal_separator: true, backslash_escape: true, case_insensitive: ci };
 }
 

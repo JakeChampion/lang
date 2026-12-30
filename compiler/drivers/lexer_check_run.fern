@@ -464,7 +464,7 @@ function test_string_errors(): test.TestOutcome {
   return test.pass();
 }
 
-function lex_error_is(src: string, msg: string, code: string): boolean {
+function lex_error_is(src: string, msg: string, code: string): bool {
   let toks = lexer.tokenize(src);
   if let lexer.TokError(e) = toks[toks.len() - 1] {
     return e.msg == msg && e.code == code;
@@ -549,7 +549,7 @@ function test_unknown_char(): test.TestOutcome {
   return test.pass();
 }
 
-function string_is(src: string, want: string): boolean {
+function string_is(src: string, want: string): bool {
   let t = lexer.tokenize(src);
   if (t.len() != 2) {
     return false;
@@ -592,7 +592,7 @@ function test_string_escapes(): test.TestOutcome {
   return test.pass();
 }
 
-function check_quoted(src: string, want_text: string, want_suffix: string): boolean {
+function check_quoted(src: string, want_text: string, want_suffix: string): bool {
   let t = lexer.tokenize(src);
   if (t.len() != 2) {
     return false;
@@ -719,7 +719,7 @@ function test_quoted_literals(): test.TestOutcome {
   return test.pass();
 }
 
-function check_part(p: lexer.FStringPart, want_expr: boolean, want_text: string, want_line: i32, want_col: i32): boolean {
+function check_part(p: lexer.FStringPart, want_expr: bool, want_text: string, want_line: i32, want_col: i32): bool {
   if (p.is_expr != want_expr) {
     return false;
   }
@@ -910,7 +910,7 @@ function test_fstring_positions(): test.TestOutcome {
   return test.pass();
 }
 
-function check_comment(c: lexer.Comment, line: i32, col: i32, text: string): boolean {
+function check_comment(c: lexer.Comment, line: i32, col: i32, text: string): bool {
   return c.line == line && c.col == col && c.text == text;
 }
 

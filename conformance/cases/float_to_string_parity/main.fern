@@ -3,7 +3,7 @@ import "std/f64";
 import "std/number_parse";
 import "std/string";
 
-function roundtrips(x: f32, tol: f32): boolean {
+function roundtrips(x: f32, tol: f32): bool {
   match (x.to_string().parse[f64]()) {
     Ok(y) => {
       return (y - x as f64).abs() <= tol as f64;

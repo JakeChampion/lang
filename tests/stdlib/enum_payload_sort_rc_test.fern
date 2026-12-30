@@ -15,7 +15,7 @@ function by_bytes(a: string, b: string): i32 {
   return a.cmp(b);
 }
 
-function ascending(xs: string[]): boolean {
+function ascending(xs: string[]): bool {
   let i = 1;
   while (i < xs.len()) {
     if (xs[i - 1].cmp(xs[i]) > 0) {

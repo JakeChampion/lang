@@ -31,12 +31,12 @@ pub function (f: Format) text(): string {
   return out;
 }
 
-pub function (f: Format) is_empty(): boolean {
+pub function (f: Format) is_empty(): bool {
   return f.parts.len() == 0;
 }
 
 // Whether the link of a line holds its line number.
-pub function (f: Format) by_line(): boolean {
+pub function (f: Format) by_line(): bool {
   for p in f.parts {
     if (p == "{line}") {
       return true;
@@ -116,7 +116,7 @@ function variable_at(input: string, i: i32): Result[(string, i32), string] {
   return Ok(("{" + name + "}", close + 1));
 }
 
-function has(parts: string[], v: string): boolean {
+function has(parts: string[], v: string): bool {
   for p in parts {
     if (p == v) {
       return true;
@@ -151,11 +151,11 @@ function checked(parts: string[]): Result[Format, string] {
   return Ok(f);
 }
 
-function is_var(p: string): boolean {
+function is_var(p: string): bool {
   return p[0] == b'{';
 }
 
-function valid_scheme(first: string): boolean {
+function valid_scheme(first: string): bool {
   if (is_var(first)) {
     return false;
   }
@@ -171,13 +171,13 @@ function valid_scheme(first: string): boolean {
   return true;
 }
 
-function is_alnum(c: u8): boolean {
+function is_alnum(c: u8): bool {
   return c >= b'0' && c <= b'9' || c >= b'A' && c <= b'Z' || c >= b'a' && c <= b'z';
 }
 
 const HEX: string = "0123456789ABCDEF";
 
-function safe_path_byte(c: u8): boolean {
+function safe_path_byte(c: u8): bool {
   return is_alnum(c) || c >= 128u8 || __memchr("/:-._~", c as i32, 0) >= 0;
 }
 

@@ -24,7 +24,7 @@ function main(): i32 {
 	let n: i32 = 64;
 	let probe0: i64 = __heap_bump_bytes();
 	let xs: i64[] = build(n * n);
-	let counters: boolean = __heap_bump_bytes() - probe0 > 0 as i64;
+	let counters: bool = __heap_bump_bytes() - probe0 > 0 as i64;
 	let elem_bytes: i64 = (n * n * 8) as i64;
 	let small: i64 = 1024 as i64;
 

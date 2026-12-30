@@ -127,37 +127,37 @@ const writeLoopFunctions = `@noinline function write16(own a: u16[], at: i32, sr
   for i in 0..n { a = a.append(i as f64 * 0.5 - k as f64); }
   return a;
 }
-@noinline function same16(a: u16[], b: u16[]): boolean {
+@noinline function same16(a: u16[], b: u16[]): bool {
   if (a.len() != b.len()) { return false; }
   for i in 0..a.len() { if (a[i] != b[i]) { return false; } }
   return true;
 }
-@noinline function samei16(a: i16[], b: i16[]): boolean {
+@noinline function samei16(a: i16[], b: i16[]): bool {
   if (a.len() != b.len()) { return false; }
   for i in 0..a.len() { if (a[i] != b[i]) { return false; } }
   return true;
 }
-@noinline function same32(a: i32[], b: i32[]): boolean {
+@noinline function same32(a: i32[], b: i32[]): bool {
   if (a.len() != b.len()) { return false; }
   for i in 0..a.len() { if (a[i] != b[i]) { return false; } }
   return true;
 }
-@noinline function samef32(a: f32[], b: f32[]): boolean {
+@noinline function samef32(a: f32[], b: f32[]): bool {
   if (a.len() != b.len()) { return false; }
   for i in 0..a.len() { if (a[i] != b[i]) { return false; } }
   return true;
 }
-@noinline function samec(a: char[], b: char[]): boolean {
+@noinline function samec(a: char[], b: char[]): bool {
   if (a.len() != b.len()) { return false; }
   for i in 0..a.len() { if (a[i] != b[i]) { return false; } }
   return true;
 }
-@noinline function same64(a: i64[], b: i64[]): boolean {
+@noinline function same64(a: i64[], b: i64[]): bool {
   if (a.len() != b.len()) { return false; }
   for i in 0..a.len() { if (a[i] != b[i]) { return false; } }
   return true;
 }
-@noinline function samef64(a: f64[], b: f64[]): boolean {
+@noinline function samef64(a: f64[], b: f64[]): bool {
   if (a.len() != b.len()) { return false; }
   for i in 0..a.len() { if (a[i] != b[i]) { return false; } }
   return true;
@@ -311,7 +311,7 @@ const writeLoopOtherElements = `@noinline function writez(own a: usize[], src: u
   while (i < n) { a = a.with(i, src[i]); i += 1; }
   return a.append("tail");
 }
-@noinline function writeb(own a: boolean[], src: boolean[], n: i32): boolean[] {
+@noinline function writeb(own a: bool[], src: bool[], n: i32): bool[] {
   for i in 0..n { a = a.with(i, src[i]); }
   return a.append(true);
 }
@@ -325,8 +325,8 @@ const writeLoopOtherElements = `@noinline function writez(own a: usize[], src: u
   for i in 0..n { out = out.append(prefix + i.to_string()); }
   return out;
 }
-@noinline function flags(n: i32, from: i32): boolean[] {
-  let out: boolean[] = [];
+@noinline function flags(n: i32, from: i32): bool[] {
+  let out: bool[] = [];
   for i in 0..n { out = out.append(i >= from); }
   return out;
 }

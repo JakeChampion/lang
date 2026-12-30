@@ -12,7 +12,7 @@ import "./trail";
 
 pub struct Rect { x: i32, y: i32, w: i32, h: i32 }
 
-pub function (r: Rect) contains(x: f64, y: f64): boolean {
+pub function (r: Rect) contains(x: f64, y: f64): bool {
   return x >= r.x as f64 && y >= r.y as f64 && x < (r.x + r.w) as f64 && y < (r.y + r.h) as f64;
 }
 
@@ -34,7 +34,7 @@ pub function actions(): Action[] {
 
 // What the app does on the phone for the model. `Pin` pins the app to the
 // screen, so the Home key and the Overview key do not leave it.
-pub enum Want { Save, Keywords, Immersive(boolean), Awake(boolean), Pin(boolean) }
+pub enum Want { Save, Keywords, Immersive(bool), Awake(bool), Pin(bool) }
 
 // A splat for the GPU: its place, its velocity and its colour.
 pub struct Splat { x: f64, y: f64, dx: f64, dy: f64, color: config.Rgb }
@@ -44,7 +44,7 @@ pub struct Splat { x: f64, y: f64, dx: f64, dy: f64, color: config.Rgb }
 // `step` seconds each, and a draw. `effects` tells that the draw makes the
 // bloom and the sun rays again. `starved` tells that the newest place of a
 // finger was older than at each frame before it.
-pub struct Frame { burst: i32, splats: Splat[], steps: i32, step: f64, draw: boolean, effects: boolean, starved: boolean }
+pub struct Frame { burst: i32, splats: Splat[], steps: i32, step: f64, draw: bool, effects: bool, starved: bool }
 
 // A pointer of an Android touch event: the number that Android gives it,
 // its tool, and its places in pixels of the window, from the oldest. The
@@ -112,21 +112,21 @@ pub struct Model {
   effects_ns: i64,
   bursts: i32[],
   color_timer: f64,
-  still: boolean,
-  open: boolean,
+  still: bool,
+  open: bool,
   scroll: i32,
   touch: i32,
   row: i32,
-  dragged: boolean,
+  dragged: bool,
   touch_y: f64,
-  kid: boolean,
+  kid: bool,
   hold_ms: i64,
-  full: boolean,
+  full: bool,
   note: string,
   speed: string,
   details: string[],
   note_ms: i64,
-  redraw: boolean,
+  redraw: bool,
   wants: Want[],
 }
 
@@ -137,7 +137,7 @@ function no_layout(): Layout {
 
 // The model at the start of the app. `still` tells that the system asks for
 // no animation: the fluid then starts paused, with no burst.
-pub function new(cfg: config.Config, still: boolean, seed: i64, now_ns: i64): Model {
+pub function new(cfg: config.Config, still: bool, seed: i64, now_ns: i64): Model {
   let m = Model {
     cfg: config.Config { ...cfg, paused: cfg.paused || still },
     clock: clock.new(now_ns),
@@ -222,13 +222,13 @@ pub function (m: Model) held(now_ms: i64): f64 {
 
 // A note shows, or it went a moment ago, and a frame must take it off the
 // screen.
-function (m: Model) noting(now_ms: i64): boolean {
+function (m: Model) noting(now_ms: i64): bool {
   return m.note_ms > 0i64 && now_ms < m.note_ms + 100i64;
 }
 
 // The app must draw frames: the fluid moves, or a part of the screen changes
 // with the time.
-pub function (m: Model) animating(now_ms: i64): boolean {
+pub function (m: Model) animating(now_ms: i64): bool {
   return !m.cfg.paused || m.redraw || m.bursts.len() > 0 || m.fingers.pending() || m.hold_ms >= 0i64 || m.noting(now_ms);
 }
 
@@ -262,7 +262,7 @@ function (m: Model) scrolled(to: i32): Model {
 }
 
 // The state of the toggle of `a`, for the rows that are toggles.
-pub function (m: Model) is_on(a: Action): boolean {
+pub function (m: Model) is_on(a: Action): bool {
   match (a) {
     Full => {
       return m.full;
@@ -339,7 +339,7 @@ pub function (m: Model) leave_by_service(): Model {
   return m;
 }
 
-function (m: Model) opened(open: boolean): Model {
+function (m: Model) opened(open: bool): Model {
   return Model { ...m, open: open, scroll: 0, touch: NONE, ui: -1, redraw: true };
 }
 
@@ -568,7 +568,7 @@ pub function (m: Model) pressed_row(): i32 {
 }
 
 // The finger is on the button that opens the dialog.
-pub function (m: Model) pressed_button(): boolean {
+pub function (m: Model) pressed_button(): bool {
   return m.ui >= 0 && m.touch == ON_BUTTON;
 }
 
@@ -611,7 +611,7 @@ pub function (m: Model) typed(c: i32, now_ns: i64): Model {
 
 // The model after the back key or the Escape key, and whether the key
 // closes the app. The key closes the dialog. In kid mode it does nothing.
-pub function (m: Model) back(): (Model, boolean) {
+pub function (m: Model) back(): (Model, bool) {
   if (m.kid) {
     return (m, false);
   }

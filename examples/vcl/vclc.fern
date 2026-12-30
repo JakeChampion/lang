@@ -19,7 +19,7 @@ function report_problems(path: string, ps: check.Problem[]): void {
   }
 }
 
-struct Opts { path: string, prefix: string, ok: boolean }
+struct Opts { path: string, prefix: string, ok: bool }
 
 function parse_opts(argv: string[]): Opts {
   let o = Opts { path: "", prefix: "./", ok: false };

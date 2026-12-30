@@ -14,11 +14,11 @@ struct AppErr { code: i32 }
 impl From[IoErr] for AppErr {
     function from(value: IoErr): Self { return AppErr { code: value.code + 100 }; }
 }
-function read(ok: boolean): Result[i32, IoErr] {
+function read(ok: bool): Result[i32, IoErr] {
     if (ok) { return Ok(8); }
     return Err(IoErr { code: 42 });
 }
-function run(ok: boolean): Result[i32, AppErr] {
+function run(ok: bool): Result[i32, AppErr] {
     let v: i32 = read(ok)?;
     return Ok(v);
 }

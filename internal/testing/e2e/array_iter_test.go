@@ -16,7 +16,7 @@ function main(): i32 { let xs: i32[] = [10, 20, 12]; return iter.sum(iter.of(xs)
 	{"len-array", `import "core/iter";
 function main(): i32 { let xs: i32[] = [1, 1, 1, 1, 1]; return iter.of(xs).len(); }`, 5},
 	{"filter-len", `import "core/iter";
-function main(): i32 { let xs: i32[] = [1, 2, 3, 4, 5, 6]; let e: i32[] = iter.of(xs).filter((n: i32): boolean => { return n % 2 == 0; }).collect(); return iter.of(e).len(); }`, 3},
+function main(): i32 { let xs: i32[] = [1, 2, 3, 4, 5, 6]; let e: i32[] = iter.of(xs).filter((n: i32): bool => { return n % 2 == 0; }).collect(); return iter.of(e).len(); }`, 3},
 	{"map-sum", `import "core/iter";
 function main(): i32 { let xs: i32[] = [1, 2, 3, 4]; let sq: i32[] = iter.of(xs).map((n: i32): i32 => { return n * n; }).collect(); return iter.sum(iter.of(sq)); }`, 30},
 	{"sum-map-keys", `import "core/iter";
@@ -50,7 +50,7 @@ func TestArrayIterCombinators(t *testing.T) {
 }
 
 const parametricGenericTraitProg = `pub trait Iterator[T] { function (self: Self) next(): Option[(T, Self)]; }
-struct One[T] { v: T, done: boolean }
+struct One[T] { v: T, done: bool }
 impl[T] Iterator[T] for One[T] {
     function (self: Self) next(): Option[(T, Self)] {
         if (self.done) { return None; }

@@ -7,7 +7,7 @@ pub struct Result { bodies: irtables.LowerResult[], extra: irtables.LowerResult[
 
 pub struct MappedResult { result: Result, extra_indices: i32[] }
 
-function unchanged(bodies: irtables.LowerResult[], extra: irtables.LowerResult[], mapped: boolean): MappedResult {
+function unchanged(bodies: irtables.LowerResult[], extra: irtables.LowerResult[], mapped: bool): MappedResult {
   let indices: i32[] = [];
   if (mapped) {
     for i in 0..extra.len() {
@@ -17,7 +17,7 @@ function unchanged(bodies: irtables.LowerResult[], extra: irtables.LowerResult[]
   return MappedResult { result: Result { bodies: bodies, extra: extra }, extra_indices: indices };
 }
 
-function mentions(r: irtables.LowerResult, name: string): boolean {
+function mentions(r: irtables.LowerResult, name: string): bool {
   for op in r.ops {
     if (util.contains(op.str, name)) {
       return true;
@@ -26,7 +26,7 @@ function mentions(r: irtables.LowerResult, name: string): boolean {
   return false;
 }
 
-function referenced(all: irtables.LowerResult[], at: i32): boolean {
+function referenced(all: irtables.LowerResult[], at: i32): bool {
   for i in 0..all.len() {
     if (i != at && all[i].ok && !all[i].superseded && mentions(all[i], all[at].name)) {
       return true;
@@ -35,7 +35,7 @@ function referenced(all: irtables.LowerResult[], at: i32): boolean {
   return false;
 }
 
-function ordinary_candidate(mod: parser.Module, r: irtables.LowerResult): boolean {
+function ordinary_candidate(mod: parser.Module, r: irtables.LowerResult): bool {
   return r.ok && !r.superseded && r.name.starts_with("ndarray__")
     && !util.contains(r.name, ".") && !parser.named_outside(mod, r.name);
 }
@@ -57,7 +57,7 @@ pub function unused_adapter_mapped(mod: parser.Module, bodies: irtables.LowerRes
   return pruned_adapter(mod, bodies, extra, true);
 }
 
-function pruned_adapter(mod: parser.Module, bodies: irtables.LowerResult[], extra: irtables.LowerResult[], mapped: boolean): MappedResult {
+function pruned_adapter(mod: parser.Module, bodies: irtables.LowerResult[], extra: irtables.LowerResult[], mapped: bool): MappedResult {
   let declared = if (bodies.len() < mod.funcs.len()) { bodies.len() } else { mod.funcs.len() };
   let Some(adapter) = adapter_index(mod, declared) else {
     return unchanged(bodies, extra, mapped);
@@ -69,7 +69,7 @@ function pruned_adapter(mod: parser.Module, bodies: irtables.LowerResult[], extr
   if (!ordinary_candidate(mod, all[adapter]) || referenced(all, adapter)) {
     return unchanged(bodies, extra, mapped);
   }
-  let candidates: boolean[] = [];
+  let candidates: bool[] = [];
   for r in all {
     candidates = candidates.append(r.name == "ndarray__inner_kernel");
   }

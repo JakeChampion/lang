@@ -520,7 +520,7 @@ func valueTypeName(v Value) (string, bool) {
 	case String:
 		return "string", true
 	case Bool:
-		return "boolean", true
+		return "bool", true
 	case Float:
 		if x.Width == 64 {
 			return "f64", true
@@ -894,7 +894,7 @@ func New() *Interp {
 	i.Builtins["slice_unchecked"] = &Builtin{Fn: builtinSliceUnchecked}
 	i.Builtins["__method_string_bytes"] = &Builtin{Fn: builtinStringBytes}
 	i.Builtins["__method_string_as_bytes"] = &Builtin{Fn: builtinStringBytes}
-	i.Builtins["__method_boolean_to_string"] = &Builtin{Fn: builtinBoolToString}
+	i.Builtins["__method_bool_to_string"] = &Builtin{Fn: builtinBoolToString}
 	for _, primitive := range []string{"i32", "i64", "u8", "u32", "u64", "usize", "f32", "f64", "char", "string"} {
 		i.Builtins["__primitive_"+primitive+"_to_string"] = &Builtin{Fn: builtinPrimitiveToString(primitive)}
 	}
@@ -1900,7 +1900,7 @@ func builtinTcpAcceptWith(i *Interp, args []Value) (Value, error) {
 	}
 	nonblocking, ok := args[1].(Bool)
 	if !ok {
-		return nil, fmt.Errorf("tcp_accept_with: expected boolean nonblocking arg, got %T", args[1])
+		return nil, fmt.Errorf("tcp_accept_with: expected bool nonblocking arg, got %T", args[1])
 	}
 	return i.acceptOn(int64(id), bool(nonblocking))
 }
@@ -2137,7 +2137,7 @@ func builtinTcpListenWith(i *Interp, args []Value) (Value, error) {
 	}
 	reuse, ok := args[3].(Bool)
 	if !ok {
-		return nil, fmt.Errorf("tcp_listen_with: expected boolean reuse_port arg, got %T", args[3])
+		return nil, fmt.Errorf("tcp_listen_with: expected bool reuse_port arg, got %T", args[3])
 	}
 	lc := net.ListenConfig{}
 	lc.SetMultipathTCP(false)
@@ -2186,7 +2186,7 @@ func builtinTcpConnectWith(i *Interp, args []Value) (Value, error) {
 	}
 	nonblocking, ok := args[2].(Bool)
 	if !ok {
-		return nil, fmt.Errorf("tcp_connect_with: expected boolean nonblocking arg, got %T", args[2])
+		return nil, fmt.Errorf("tcp_connect_with: expected bool nonblocking arg, got %T", args[2])
 	}
 	got, err := i.dialTcp(ip, int(port))
 	if err != nil {
@@ -2344,7 +2344,7 @@ func builtinTcpAddrInto(i *Interp, args []Value) (Value, error) {
 	}
 	peer, ok := args[1].(Bool)
 	if !ok {
-		return nil, fmt.Errorf("tcp_addr_into: expected boolean peer arg, got %T", args[1])
+		return nil, fmt.Errorf("tcp_addr_into: expected bool peer arg, got %T", args[1])
 	}
 	out, ok := args[2].(Array)
 	if !ok {
@@ -5501,7 +5501,7 @@ func builtinSetExtproc(_ *Interp, args []Value) (Value, error) {
 	}
 	on, ok := args[1].(Bool)
 	if !ok {
-		return nil, fmt.Errorf("set_extproc: expected boolean, got %T", args[1])
+		return nil, fmt.Errorf("set_extproc: expected bool, got %T", args[1])
 	}
 	if err := tty.SetExtproc(int(fd), bool(on)); err != nil {
 		return resultErr(classifyIoError("", err)), nil
@@ -5675,11 +5675,11 @@ func builtinSetArgs(i *Interp, args []Value) (Value, error) {
 
 func builtinBoolToString(_ *Interp, args []Value) (Value, error) {
 	if len(args) != 1 {
-		return nil, fmt.Errorf("boolean.to_string(): expected 1 arg (receiver), got %d", len(args))
+		return nil, fmt.Errorf("bool.to_string(): expected 1 arg (receiver), got %d", len(args))
 	}
 	b, ok := args[0].(Bool)
 	if !ok {
-		return nil, fmt.Errorf("boolean.to_string(): receiver is %T, not a boolean", args[0])
+		return nil, fmt.Errorf("bool.to_string(): receiver is %T, not a boolean", args[0])
 	}
 	if b {
 		return String("true"), nil
@@ -7117,7 +7117,7 @@ func (i *Interp) execStmtInner(s ast.Stmt, e *env) (result, error) {
 						}
 						gb, ok := gv.(Bool)
 						if !ok {
-							return result{}, fmt.Errorf("interp: match guard yielded %T, expected boolean", gv)
+							return result{}, fmt.Errorf("interp: match guard yielded %T, expected bool", gv)
 						}
 						if !bool(gb) {
 							continue
@@ -7160,7 +7160,7 @@ func (i *Interp) execStmtInner(s ast.Stmt, e *env) (result, error) {
 					}
 					gb, ok := gv.(Bool)
 					if !ok {
-						return result{}, fmt.Errorf("interp: match guard yielded %T, expected boolean", gv)
+						return result{}, fmt.Errorf("interp: match guard yielded %T, expected bool", gv)
 					}
 					if !bool(gb) {
 						continue
@@ -7202,7 +7202,7 @@ func (i *Interp) execStmtInner(s ast.Stmt, e *env) (result, error) {
 					}
 					gb, ok := gv.(Bool)
 					if !ok {
-						return result{}, fmt.Errorf("interp: match guard yielded %T, expected boolean", gv)
+						return result{}, fmt.Errorf("interp: match guard yielded %T, expected bool", gv)
 					}
 					if !bool(gb) {
 						continue
@@ -7251,7 +7251,7 @@ func (i *Interp) execStmtInner(s ast.Stmt, e *env) (result, error) {
 				}
 				gb, ok := gv.(Bool)
 				if !ok {
-					return result{}, fmt.Errorf("interp: match guard yielded %T, expected boolean", gv)
+					return result{}, fmt.Errorf("interp: match guard yielded %T, expected bool", gv)
 				}
 				if !bool(gb) {
 					continue
@@ -7931,7 +7931,7 @@ func (i *Interp) evalBare(e ast.Expr, env *env) (Value, error) {
 					}
 					gb, ok := gv.(Bool)
 					if !ok {
-						return nil, fmt.Errorf("interp: match guard yielded %T, expected boolean", gv)
+						return nil, fmt.Errorf("interp: match guard yielded %T, expected bool", gv)
 					}
 					if !bool(gb) {
 						continue
@@ -7966,7 +7966,7 @@ func (i *Interp) evalBare(e ast.Expr, env *env) (Value, error) {
 					}
 					gb, ok := gv.(Bool)
 					if !ok {
-						return nil, fmt.Errorf("interp: match guard yielded %T, expected boolean", gv)
+						return nil, fmt.Errorf("interp: match guard yielded %T, expected bool", gv)
 					}
 					if !bool(gb) {
 						continue
@@ -8001,7 +8001,7 @@ func (i *Interp) evalBare(e ast.Expr, env *env) (Value, error) {
 					}
 					gb, ok := gv.(Bool)
 					if !ok {
-						return nil, fmt.Errorf("interp: match guard yielded %T, expected boolean", gv)
+						return nil, fmt.Errorf("interp: match guard yielded %T, expected bool", gv)
 					}
 					if !bool(gb) {
 						continue
@@ -8043,7 +8043,7 @@ func (i *Interp) evalBare(e ast.Expr, env *env) (Value, error) {
 				}
 				gb, ok := gv.(Bool)
 				if !ok {
-					return nil, fmt.Errorf("interp: match guard yielded %T, expected boolean", gv)
+					return nil, fmt.Errorf("interp: match guard yielded %T, expected bool", gv)
 				}
 				if !bool(gb) {
 					continue

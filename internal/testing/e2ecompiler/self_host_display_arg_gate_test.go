@@ -100,7 +100,7 @@ function main(): i32 {
 	// source imports, including local values and arithmetic results.
 	const primitivesSrc = `function main(): i32 {
     let a: i32 = 7; let b: i64 = 7i64; let c: u32 = 7 as u32; let d: u64 = 7 as u64;
-    let e: f64 = 1.5; let f: boolean = true; let g: u8 = 65 as u8;
+    let e: f64 = 1.5; let f: bool = true; let g: u8 = 65 as u8;
     print(a); print(b); print(c); print(d); print(e); print(f); print(g);
     print(7); print(1 + 2);
     write(a); write("|"); eprint(a);
@@ -115,7 +115,7 @@ function main(): i32 {
 }
 `
 	const booleanSrc = `function main(): i32 {
-    let b: boolean = true;
+    let b: bool = true;
     print(b);
     print(false);
     return 0;
@@ -126,7 +126,7 @@ function main(): i32 {
 	}{
 		{"accept", acceptSrc, "litlocloc-catlabQ!Q!done\n"},
 		{"accept-primitives", primitivesSrc, "7\n7\n7\n7\n1.5\ntrue\n65\n7\n3\n7|"},
-		{"accept-boolean-without-import", booleanSrc, "true\nfalse\n"},
+		{"accept-bool-without-import", booleanSrc, "true\nfalse\n"},
 		{"accept-shadowing-to-string", shadowSrc, "SHADOW\nSHADOW\n"},
 	}
 	for _, tc := range accepts {

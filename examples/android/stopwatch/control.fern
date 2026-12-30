@@ -25,8 +25,8 @@ pub struct Device {
   size: (usize) => (i32, i32),
   lock: (usize) => draw.Frame,
   post: (draw.Frame) => void,
-  immersive: (boolean) => void,
-  keep_screen_on: (boolean) => void,
+  immersive: (bool) => void,
+  keep_screen_on: (bool) => void,
   volume_stream: (i32) => void,
   finish: () => void,
   open_tone: (i32) => (usize, i32),
@@ -37,7 +37,7 @@ pub struct Device {
 
 // A touch from its down event to its up event. `slider` is the setting whose
 // slider it drags, or -1.
-struct Press { active: boolean, x: f32, y: f32, at: i64, moved: boolean, fired: boolean, on_dial: boolean, scroll0: i32, slider: i32 }
+struct Press { active: bool, x: f32, y: f32, at: i64, moved: bool, fired: bool, on_dial: bool, scroll0: i32, slider: i32 }
 
 pub struct App {
   dev: Device,
@@ -50,7 +50,7 @@ pub struct App {
   total: i64,
   values: i32[],
   page: i32,
-  menu: boolean,
+  menu: bool,
   // The title and the MENU button show until this monotonic time.
   chrome_until: i64,
   press: Press,
@@ -71,8 +71,8 @@ pub struct App {
   tone_rate: i32,
   tone_usage: i32,
   // The window shows: from the Start event to the Stop event.
-  shown: boolean,
-  screen_on: boolean,
+  shown: bool,
+  screen_on: bool,
   drawn: string,
 }
 
@@ -402,7 +402,7 @@ function to_main(own s: App): App {
   return show_chrome(main_settings(App { ...s, page: screen.MAIN, scroll: 0, menu: false }), s.dev.mono_ms());
 }
 
-function in_circle(r: screen.Rect, x: f32, y: f32): boolean {
+function in_circle(r: screen.Rect, x: f32, y: f32): bool {
   let dx = x - (r.x + r.w / 2) as f32;
   let dy = y - (r.y + r.h / 2) as f32;
   let rad = (r.w / 2) as f32;
@@ -512,7 +512,7 @@ function moved(own s: App, w: i32, h: i32, x: f32, y: f32): App {
 // A tap at x and y: the action of the node of the screen that it is on.
 // A tap on no node starts or pauses the stopwatch when the finger went
 // down on the dial, and else shows the title and the MENU button.
-function tap(own s: App, w: i32, h: i32, x: f32, y: f32, on_dial: boolean, now: i64): App {
+function tap(own s: App, w: i32, h: i32, x: f32, y: f32, on_dial: bool, now: i64): App {
   if let Some(n) = scene.hit(ui.nodes(view(s), w, h), x as i32, y as i32) {
     return acted(s, n.tap.name, n.tap.arg, now);
   }

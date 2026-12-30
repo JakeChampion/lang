@@ -7,7 +7,7 @@ import "std/envflag";
 import "std/string";
 
 // stamp is a digest of the compiler's bytes, so an entry another build wrote is not a hit.
-pub struct Memo { on: boolean, path: string, adds: usize, hits: usize, misses: usize, call_kind: i32, stamp: string }
+pub struct Memo { on: bool, path: string, adds: usize, hits: usize, misses: usize, call_kind: i32, stamp: string }
 
 // Two digests of a function from two seeds: 128 bits, so a hit that names
 // another function is not a practical risk.
@@ -128,7 +128,7 @@ function own_binary(): string {
   return "";
 }
 
-function has_slash(s: string): boolean {
+function has_slash(s: string): bool {
   for i in 0..s.len() {
     if (s[i] == b'/') {
       return true;
@@ -159,7 +159,7 @@ function word_at(raw: [u8], at: i32): i64 {
   return v;
 }
 
-function bucket_has(raw: [u8], k: Key): boolean {
+function bucket_has(raw: [u8], k: Key): bool {
   for e in 0..raw.len() / entry_bytes() {
     let at = e * entry_bytes();
     if (word_at(raw, at) == k.a && word_at(raw, at + 8) == k.b) {
@@ -235,7 +235,7 @@ function roll_abi(d: i64, a: rccertify.Abi): i64 {
   return util.roll_flag(util.roll_flag(out, a.result_word), a.result_lent);
 }
 
-pub function hit(m: Memo, k: Key): boolean {
+pub function hit(m: Memo, k: Key): bool {
   if (!m.on) {
     return false;
   }

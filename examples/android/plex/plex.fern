@@ -64,7 +64,7 @@ pub function post(c: Client, u: string): Request {
   return Request { method: "POST", url: u, headers: headers(c), body: "" };
 }
 
-pub function (r: Reply) ok(): boolean {
+pub function (r: Reply) ok(): bool {
   return r.status >= 200 && r.status < 300;
 }
 
@@ -143,7 +143,7 @@ function digits(s: string): i64 {
   return v;
 }
 
-pub function flag(d: json.Document, n: i32, key: string): boolean {
+pub function flag(d: json.Document, n: i32, key: string): bool {
   if let Some(v) = d.get(n, key) {
     if let Some(b) = d.as_bool(v) {
       return b;
@@ -222,7 +222,7 @@ pub function user_request(c: Client): Request {
 }
 
 // A user of the Plex Home of the account. A protected user has a PIN.
-pub struct HomeUser { uuid: string, title: string, protected: boolean, admin: boolean }
+pub struct HomeUser { uuid: string, title: string, protected: bool, admin: bool }
 
 pub function home_users(c: Client): Request {
   return get(c, CLIENTS + "/api/v2/home/users");
@@ -291,9 +291,9 @@ pub function parse_account(body: string): Account {
 
 // A connection of a server. `address` and `port` are the IP address and
 // the port that `uri` names, and `protocol` is "https" or "http".
-pub struct Connection { uri: string, local: boolean, relay: boolean, address: string, port: i32, protocol: string, ipv6: boolean }
+pub struct Connection { uri: string, local: bool, relay: bool, address: string, port: i32, protocol: string, ipv6: bool }
 
-pub struct Server { name: string, id: string, token: string, owned: boolean, connections: Connection[] }
+pub struct Server { name: string, id: string, token: string, owned: bool, connections: Connection[] }
 
 pub function resources_request(c: Client): Request {
   return get(c, CLIENTS + "/api/v2/resources?includeHttps=1&includeRelay=1");
@@ -412,7 +412,7 @@ function ipv4_parts(host: string): Option[i32[]] {
   return Some(out);
 }
 
-function ip_literal(host: string): boolean {
+function ip_literal(host: string): bool {
   if let Some(_) = ipv4_parts(host) {
     return true;
   }
@@ -424,7 +424,7 @@ function ip_literal(host: string): boolean {
 // Tailscale uses), 127/8 or 169.254/16, a unique local IPv6 address
 // (fc00::/7), or a name of a local network such as "nas.local" or a
 // Tailscale name "nas.tail1234.ts.net".
-pub function private_host(host: string): boolean {
+pub function private_host(host: string): bool {
   if let Some(a) = ipv4_parts(host) {
     return a[0] == 10 || a[0] == 127 || a[0] == 172 && a[1] >= 16 && a[1] <= 31 || a[0] == 192 && a[1] == 168 || a[0] == 100 && a[1] >= 64 && a[1] <= 127 || a[0] == 169 && a[1] == 254;
   }
@@ -476,12 +476,12 @@ pub function sorts(): Sort[] {
 
 // The `size` items of library `key` from `start`, in `sort` order, and only
 // those not watched when `unwatched` is true.
-pub function section_items(c: Client, b: Base, key: string, start: i32, size: i32, sort: string, unwatched: boolean): Request {
+pub function section_items(c: Client, b: Base, key: string, start: i32, size: i32, sort: string, unwatched: bool): Request {
   let q = url.query_encode(unwatched_filter([("X-Plex-Container-Start", start.to_string()), ("X-Plex-Container-Size", size.to_string()), ("sort", sort), ("includeGuids", "0")], unwatched));
   return get(c.with_token(b.token), b.uri + "/library/sections/" + key + "/all?" + q);
 }
 
-function unwatched_filter(own q: (string, string)[], unwatched: boolean): (string, string)[] {
+function unwatched_filter(own q: (string, string)[], unwatched: bool): (string, string)[] {
   if (unwatched) {
     return q.append(("unwatched", "1"));
   }
@@ -490,7 +490,7 @@ function unwatched_filter(own q: (string, string)[], unwatched: boolean): (strin
 
 // The first letters of the titles of library `key`, in the order of the
 // title sort, with the number of items of each.
-pub function first_letters(c: Client, b: Base, key: string, unwatched: boolean): Request {
+pub function first_letters(c: Client, b: Base, key: string, unwatched: bool): Request {
   let q = url.query_encode(unwatched_filter([], unwatched));
   let path = b.uri + "/library/sections/" + key + "/firstCharacter";
   if (q.len() > 0) {
@@ -548,7 +548,7 @@ pub function search(c: Client, b: Base, query: string): Request {
 }
 
 // Marks an item watched, or unwatched.
-pub function scrobble(c: Client, b: Base, key: string, watched: boolean): Request {
+pub function scrobble(c: Client, b: Base, key: string, watched: bool): Request {
   let verb = "/:/unscrobble?";
   if (watched) {
     verb = "/:/scrobble?";
@@ -603,7 +603,7 @@ pub function parse_sections(body: string): Section[] {
 // subtitles. `selected` is true for the track that the server remembers,
 // and `external` is true for a subtitle file beside the video. A `forced`
 // subtitle track has only the lines in a foreign language.
-pub struct Track { id: string, kind: i32, title: string, language: string, codec: string, selected: boolean, external: boolean, key: string, forced: boolean }
+pub struct Track { id: string, kind: i32, title: string, language: string, codec: string, selected: bool, external: bool, key: string, forced: bool }
 
 // A file of a version of an item. `indexes` is "sd" when the server holds
 // preview thumbnails of it.
@@ -611,7 +611,7 @@ pub struct Part { id: string, key: string, container: string, size: i64, indexes
 
 // `hdr` is true for a video in HDR10, HLG or Dolby Vision, and `frame_rate`
 // is the frames of its video each second, or 0.
-pub struct Media { container: string, video: string, audio: string, resolution: string, bitrate: i32, width: i32, height: i32, hdr: boolean, frame_rate: f32, parts: Part[] }
+pub struct Media { container: string, video: string, audio: string, resolution: string, bitrate: i32, width: i32, height: i32, hdr: bool, frame_rate: f32, parts: Part[] }
 
 // An item of a library: a movie, a show, a season, an episode, an artist,
 // an album or a track. `key` is its ratingKey.
@@ -651,7 +651,7 @@ pub struct Marker { kind: string, start_ms: i64, end_ms: i64 }
 
 // The item as the server sees it after it is marked watched, or not
 // watched when `seen` is false.
-pub function marked(it: Item, seen: boolean): Item {
+pub function marked(it: Item, seen: bool): Item {
   if (seen) {
     return Item { ...it, views: 1, offset_ms: 0i64, viewed_leaves: it.leaves };
   }
@@ -689,7 +689,7 @@ function media_of(d: json.Document, n: i32): Media[] {
 // Whether the video stream of the first part of the version at `m` is in
 // HDR, and its frame rate. PQ is the curve of HDR10 and HDR10+, and
 // ARIB STD-B67 is HLG.
-function picture_of(d: json.Document, m: i32): (boolean, f32) {
+function picture_of(d: json.Document, m: i32): (bool, f32) {
   for p in elements(d, m, "Part") {
     for t in elements(d, p, "Stream") {
       if (int(d, t, "streamType") == 1i64) {
@@ -823,7 +823,7 @@ pub function parse_hubs(body: string): Hub[] {
 
 // --- what the screens show of an item
 
-pub function playable_kind(kind: string): boolean {
+pub function playable_kind(kind: string): bool {
   return kind == "movie" || kind == "episode" || kind == "track" || kind == "clip";
 }
 
@@ -913,7 +913,7 @@ function shelf_card(it: Item): Item {
 
 // True for the key of a card that only the app knows, which the server
 // has no metadata for.
-pub function app_key(key: string): boolean {
+pub function app_key(key: string): bool {
   return key.starts_with("saved-");
 }
 
@@ -954,7 +954,7 @@ pub function episode_code(it: Item): string {
   return "S" + it.parent_index.to_string() + " E" + it.index.to_string();
 }
 
-pub function watched(it: Item): boolean {
+pub function watched(it: Item): bool {
   if (it.leaves > 0) {
     return it.viewed_leaves >= it.leaves;
   }
@@ -1072,7 +1072,7 @@ pub function auto_quality(): i32 {
 }
 
 // The containers that ExoPlayer reads.
-function direct_container(c: string): boolean {
+function direct_container(c: string): bool {
   return c == "mp4" || c == "m4v" || c == "mov" || c == "mkv" || c == "webm" || c == "mpegts" || c == "ts" || c == "mp3" || c == "m4a" || c == "aac" || c == "flac" || c == "ogg" || c == "opus" || c == "wav";
 }
 
@@ -1113,7 +1113,7 @@ pub function baseline_decoders(): string[] {
 }
 
 // Whether a decoder of `decoders` takes `codec`. No codec needs no decoder.
-function decodes(decoders: string[], codec: string): boolean {
+function decodes(decoders: string[], codec: string): bool {
   if (codec.len() == 0) {
     return true;
   }
@@ -1126,14 +1126,14 @@ function decodes(decoders: string[], codec: string): boolean {
 
 // Whether the phone, with the decoder types `decoders`, can play the first
 // version of the item as it is.
-pub function direct_playable(it: Item, decoders: string[]): boolean {
+pub function direct_playable(it: Item, decoders: string[]): bool {
   return direct_with(it, decoders, no_choice());
 }
 
 // As direct_playable, with the sound of `choice`. The app draws the video
 // on a window in SDR, so a video in HDR plays as a transcode, in which the
 // server maps its colours to SDR.
-pub function direct_with(it: Item, decoders: string[], choice: Choice): boolean {
+pub function direct_with(it: Item, decoders: string[], choice: Choice): bool {
   if (it.media.len() == 0 || it.media[0].parts.len() == 0) {
     return false;
   }
@@ -1149,7 +1149,7 @@ pub function download_request(c: Client, b: Base, it: Item): Request {
 
 // The name of the file of a download of the item: its key and the
 // extension of its container, or of Matroska for a transcode.
-pub function download_name(it: Item, transcoded: boolean): string {
+pub function download_name(it: Item, transcoded: bool): string {
   let ext = "bin";
   if (transcoded) {
     ext = "transcode.mkv";
@@ -1162,7 +1162,7 @@ pub function download_name(it: Item, transcoded: boolean): string {
 // True when the download `name` of `it` is a transcode. A transcode made
 // before its name said so has the name of an MKV file of an item that is
 // not MKV.
-pub function transcoded_file(it: Item, name: string): boolean {
+pub function transcoded_file(it: Item, name: string): bool {
   if (name.ends_with(".transcode.mkv")) {
     return true;
   }
@@ -1173,7 +1173,7 @@ pub function transcoded_file(it: Item, name: string): boolean {
 // track, the one that it played, and no subtitle of images: it burned the
 // chosen one in. A file as it is keeps each subtitle of images inside it,
 // which the player draws.
-pub function file_item(it: Item, transcoded: boolean): Item {
+pub function file_item(it: Item, transcoded: bool): Item {
   if (it.media.len() == 0 || it.media[0].parts.len() == 0) {
     return it;
   }
@@ -1217,7 +1217,7 @@ pub function profile_extra(q: Quality, protocol: string, decoders: string[]): st
     parts = parts.append("add-limitation(scope=videoCodec&scopeName=*&type=upperBound&name=video.bitrate&value=" + q.kbps.to_string() + "&replace=true)");
   }
   let container = if (protocol == "hls") { "mpegts" } else { "mkv" };
-  let sounds = ["aac", "ac3", "eac3"].filter((c: string): boolean => c == "aac" || decodes(decoders, c));
+  let sounds = ["aac", "ac3", "eac3"].filter((c: string): bool => c == "aac" || decodes(decoders, c));
   parts = parts.append("add-transcode-target(type=videoProfile&context=streaming&protocol=" + protocol + "&container=" + container + "&videoCodec=h264&audioCodec=" + sounds.join(",") + ")");
   return parts.join("+");
 }
@@ -1297,7 +1297,7 @@ pub function stop_transcode(c: Client, b: Base, session: string): Request {
 // The address that the player opens for the item, whether it is a
 // transcode that the server keeps a session for, and where the player seeks
 // to when it is ready.
-pub struct Stream { url: string, transcode: boolean, offset_ms: i64 }
+pub struct Stream { url: string, transcode: bool, offset_ms: i64 }
 
 // The phone plays the file as it is at Original quality, when it decodes
 // the video and the chosen sound. The app draws a text subtitle, and the
@@ -1346,7 +1346,7 @@ function tracks_of_kind(it: Item, kind: i32): Track[] {
   if (it.media.len() == 0 || it.media[0].parts.len() == 0) {
     return [];
   }
-  return it.media[0].parts[0].tracks.filter((t: Track): boolean => t.kind == kind);
+  return it.media[0].parts[0].tracks.filter((t: Track): bool => t.kind == kind);
 }
 
 // The sound tracks of the first version of an item, in the order of the
@@ -1429,7 +1429,7 @@ pub function language_name(code: string): string {
   return "";
 }
 
-pub function speaks(t: Track, code: string): boolean {
+pub function speaks(t: Track, code: string): bool {
   return code.len() > 0 && language_code(t.language) == code;
 }
 
@@ -1452,23 +1452,23 @@ pub const SUBS_ALWAYS: i32 = 2;
 pub function preferred(it: Item, lang: string, subs: i32): Choice {
   let base = remembered(it);
   let sounds = audio_tracks(it);
-  let texts = subtitle_tracks(it).filter((t: Track): boolean => speaks(t, lang));
-  if (!sounds.any((t: Track): boolean => speaks(t, lang)) && texts.len() == 0) {
+  let texts = subtitle_tracks(it).filter((t: Track): bool => speaks(t, lang));
+  if (!sounds.any((t: Track): bool => speaks(t, lang)) && texts.len() == 0) {
     return base;
   }
   let audio = base.audio;
-  if (!sounds.any((t: Track): boolean => t.id == audio && speaks(t, lang))) {
-    let in_lang = sounds.filter((t: Track): boolean => speaks(t, lang));
-    let plain = in_lang.filter((t: Track): boolean => !t.title.to_ascii_lower().contains("comment"));
+  if (!sounds.any((t: Track): bool => t.id == audio && speaks(t, lang))) {
+    let in_lang = sounds.filter((t: Track): bool => speaks(t, lang));
+    let plain = in_lang.filter((t: Track): bool => !t.title.to_ascii_lower().contains("comment"));
     if (plain.len() > 0) {
       audio = plain[0].id;
     } else if (in_lang.len() > 0) {
       audio = in_lang[0].id;
     }
   }
-  let heard = sounds.any((t: Track): boolean => t.id == audio && speaks(t, lang));
-  let full = texts.filter((t: Track): boolean => !t.forced);
-  let forced = texts.filter((t: Track): boolean => t.forced);
+  let heard = sounds.any((t: Track): bool => t.id == audio && speaks(t, lang));
+  let full = texts.filter((t: Track): bool => !t.forced);
+  let forced = texts.filter((t: Track): bool => t.forced);
   let sub = "";
   if (subs == SUBS_ALWAYS || subs == SUBS_FOREIGN && !heard) {
     sub = base.subtitle;
@@ -1549,13 +1549,13 @@ pub function text_subtitle(it: Item, choice: Choice): Option[Track] {
 }
 
 // True for the codec of a subtitle that the app draws itself.
-function text_codec(codec: string): boolean {
+function text_codec(codec: string): bool {
   return ["srt", "subrip", "vtt", "webvtt", "ass", "ssa"].contains(codec);
 }
 
 // True for the codec of a subtitle of images that the player decodes from
 // the file.
-function image_codec(codec: string): boolean {
+function image_codec(codec: string): bool {
   return ["pgs", "hdmv_pgs_subtitle", "vobsub", "dvd_subtitle", "dvb_subtitle"].contains(codec);
 }
 
@@ -1565,7 +1565,7 @@ pub function image_subtitle_index(it: Item, choice: Choice): i32 {
   if (choice.subtitle.len() == 0) {
     return -1;
   }
-  let inside = subtitle_tracks(it).filter((t: Track): boolean => !t.external);
+  let inside = subtitle_tracks(it).filter((t: Track): bool => !t.external);
   for k in 0..inside.len() {
     if (inside[k].id == choice.subtitle && image_codec(inside[k].codec)) {
       return k;

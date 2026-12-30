@@ -16,7 +16,7 @@ Reserved across all syntactic positions:
 ```
 function let use as
 if else while for loop break continue return
-true false boolean void string
+true false bool void string
 i16 i32 i64 u8 u16 u32 u64 usize f32 f64
 struct enum type
 import pub const
@@ -52,7 +52,7 @@ identifiers everywhere else:
 | Byte | `b'x'`, `b'\n'` | `u8` |
 | String | `"tab\there"` | `string` |
 | f-string | `f"{n} items"` | `string` |
-| Boolean | `true`, `false` | `boolean` |
+| Boolean | `true`, `false` | `bool` |
 | Unit | `()` | `void` |
 
 An `_` between two digits separates them and is otherwise ignored, in every
@@ -314,7 +314,7 @@ function main(): i32 {
 ```
 
 `{{` and `}}` escape literal braces inside an f-string. Each hole
-becomes `(expr).to_string()`. A string, a number and a `boolean` need no
+becomes `(expr).to_string()`. A string, a number and a `bool` need no
 import. A user type needs a `to_string` method in scope.
 
 ## Attributes

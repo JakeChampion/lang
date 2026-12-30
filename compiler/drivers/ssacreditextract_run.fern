@@ -9,7 +9,7 @@ import "../util";
 import "../ssacredithelper" as helper;
 import "../ssacreditextract" as extract;
 
-function require(ok: boolean, id: i32): void {
+function require(ok: bool, id: i32): void {
   if (!ok) {
     exit(id);
   }
@@ -21,7 +21,7 @@ function lift(r: irtables.LowerResult): ssa.SFunc {
   return out.func;
 }
 
-function expect(f: ssa.SFunc, drop: ssa.SFunc, release: ssa.SFunc, ok: boolean, id: i32): void {
+function expect(f: ssa.SFunc, drop: ssa.SFunc, release: ssa.SFunc, ok: bool, id: i32): void {
   let p = extract.check(f, drop, release, helper.FlatChild { offset: 0 });
   if (p.ok != ok || p.function_name != f.name || p.message == "") {
     print(p.function_name + ": " + p.message);
@@ -62,7 +62,7 @@ function mutate(r: irtables.LowerResult, mode: i32): irtables.LowerResult {
   return irtables.LowerResult { ...r, ops: ops };
 }
 
-function freed_parent(ops: ir.Op[], i: i32): boolean {
+function freed_parent(ops: ir.Op[], i: i32): bool {
   let op = ops[i];
   return i > 0 && op.kind_tag == ir.kind_id("call_direct") && op.str == "__fern_rc_dec" && ops[i - 1].kind_tag == ir.kind_id("load_local") && ops[i - 1].i32_imm == 0;
 }

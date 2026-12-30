@@ -80,15 +80,15 @@ function pending(): Result[player.Player, frame.VideoError] {
   return Ok(p);
 }
 
-function idle(event: player.Event): boolean {
+function idle(event: player.Event): bool {
   return match (event) { player.Idle => true, _ => false };
 }
 
-function failure(event: player.Event, error: frame.VideoError): boolean {
+function failure(event: player.Event, error: frame.VideoError): bool {
   return match (event) { player.Failure(value) => value == error, _ => false };
 }
 
-function scheduled(event: player.Event): boolean {
+function scheduled(event: player.Event): bool {
   return match (event) { player.FrameScheduled(value) => value == 223456i64, _ => false };
 }
 
@@ -114,7 +114,7 @@ function snapshot(p: player.Player): i64[] {
   return values.append(p.target_us).append(p.recovery_us).append(p.last_frame_us).append(p.scheduled_frames).append(p.dropped_frames).append(if (p.failed) { 1i64 } else { 0i64 }).append(if (p.paused) { 1i64 } else { 0i64 }).append(if (p.output_eos) { 1i64 } else { 0i64 }).append(if (p.decoder_live) { 1i64 } else { 0i64 });
 }
 
-function unchanged(result: player.Tick, before: i64[], calls: i32, releases: i32): boolean {
+function unchanged(result: player.Tick, before: i64[], calls: i32, releases: i32): bool {
   return snapshot(result.player) == before && audio_calls() == calls && released() == releases;
 }
 
@@ -125,11 +125,11 @@ function finish(own p: player.Player, code: i32): i32 {
   return if (live() == 0) { 0 } else { code + 1 };
 }
 
-function synchronized(result: player.Tick, before: i64[], count: i32): boolean {
+function synchronized(result: player.Tick, before: i64[], count: i32): bool {
   return idle(result.event) && output_fields(result.player) == before && queued() == count && released() == 1 && audio_calls() == 1;
 }
 
-function rendered(result: player.Tick): boolean {
+function rendered(result: player.Tick): bool {
   return scheduled(result.event) && result.player.pending.is_none() && result.player.scheduled_frames == 2 && last_deadline() == 9906543210i64;
 }
 
@@ -258,7 +258,7 @@ function states(channels: i32): i32 {
   return finish(p, 503);
 }
 
-function anchor_matches(p: player.Player, us: i64, ns: i64): boolean {
+function anchor_matches(p: player.Player, us: i64, ns: i64): bool {
   return match (p.clock) { Some(c) => c.media_us == us && c.monotonic_ns == ns, None => false };
 }
 

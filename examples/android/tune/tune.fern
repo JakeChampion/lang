@@ -195,7 +195,7 @@ pub struct Sound { ptr: usize, rate: i32, channels: i32, ring: usize }
 pub struct Cover { key: string, image: draw.Image, color: Option[i32] }
 
 // What the player tells Android about the track that plays.
-pub struct Now { title: string, artist: string, album: string, length_ms: i64, at_ms: i64, playing: boolean, art: Option[draw.Image] }
+pub struct Now { title: string, artist: string, album: string, length_ms: i64, at_ms: i64, playing: bool, art: Option[draw.Image] }
 
 // The locks of the device that keep the phone awake while a track plays,
 // or 0 for no lock.
@@ -271,7 +271,7 @@ pub enum Want { Load(i32), Follow(i32), Resume, Hold, Seek(f64), Scan, Grant, Li
 // puts in a playlist: the screen then shows the playlists. While `naming`
 // is true, the person types the name `name` of a new playlist.
 pub struct Model {
-  fresh: boolean,
+  fresh: bool,
   tracks: Track[],
   scan: string[],
   tab: i32,
@@ -287,7 +287,7 @@ pub struct Model {
   sleep_us: i64,
   salt: i32,
   level: i32,
-  tint: boolean,
+  tint: bool,
   fade_s: i32,
   gain: Gain,
   editing: i32,
@@ -295,56 +295,56 @@ pub struct Model {
   asking: i32,
   tone: i32[],
   filters: eq.Equalizer,
-  tuning: boolean,
+  tuning: bool,
   bars: f64[],
-  settings: boolean,
+  settings: bool,
   look: i32,
   hidden: string[],
   off: i32[],
   query: string,
-  open: boolean,
+  open: bool,
   current: i32,
-  playing: boolean,
+  playing: bool,
   at_ms: i64,
   length_ms: i64,
-  shuffle: boolean,
+  shuffle: bool,
   repeat: i32,
   queue: i32[],
   spot: i32,
   chosen: i32[],
-  detail: boolean,
-  lined: boolean,
+  detail: bool,
+  lined: bool,
   error: string,
   wants: Want[],
   sound: Sound,
   pending: i32[],
   folder: string,
   home: string,
-  choosing: boolean,
+  choosing: bool,
   dir: string,
   dirs: string[],
   told: string,
   awake: Awake,
-  asked: boolean,
-  made: boolean,
-  lost: boolean,
+  asked: bool,
+  made: bool,
+  lost: bool,
   covers: Cover[],
   bare: string[],
   pictures: string[],
   art: Option[draw.Image],
   lyrics: Line[],
-  sung: boolean,
-  more: boolean,
-  have: Map[string, boolean],
-  seen: Map[string, boolean],
-  listed: Map[string, boolean],
-  walking: boolean,
-  dirty: boolean,
+  sung: bool,
+  more: bool,
+  have: Map[string, bool],
+  seen: Map[string, bool],
+  listed: Map[string, bool],
+  walking: bool,
+  dirty: bool,
   wanted: string[],
   playlists: Playlist[],
   list: string,
   adding: string[],
-  naming: boolean,
+  naming: bool,
   name: string,
 }
 
@@ -357,7 +357,7 @@ pub function start(scan: string[]): Model {
 // saved at an earlier time. The tracks are in the order of the library. It looks for the files again after the screen
 // shows, and gets the picture of each album.
 // The settings that the player keeps for its next start.
-pub struct Prefs { look: i32, sort: i32, hidden: string[], off: i32[], level: i32, tint: boolean, fade: i32, tone: i32[] }
+pub struct Prefs { look: i32, sort: i32, hidden: string[], off: i32[], level: i32, tint: bool, fade: i32, tone: i32[] }
 
 pub function no_prefs(): Prefs {
   return Prefs { look: LOOK_SYSTEM, sort: BY_ALBUM, hidden: [], off: [], level: LEVEL_TRACK, tint: false, fade: 0, tone: [0, 0, 0, 0, 0] };
@@ -369,7 +369,7 @@ pub function prefs(m: Model): Prefs {
 
 // The colors of the player: light or dark as the person chose, or as the
 // system is. With `tint`, they come from the cover of the track that plays.
-pub function theme(m: Model, dark: boolean): ui.Theme {
+pub function theme(m: Model, dark: bool): ui.Theme {
   let d = m.look == LOOK_DARK || m.look == LOOK_SYSTEM && dark;
   if let Some(seed) = tint_color(m) {
     return ui.seeded(seed, d);
@@ -381,7 +381,7 @@ pub function theme(m: Model, dark: boolean): ui.Theme {
 // dark grey cards, and black or white text. Red marks what is on: the
 // tab that shows, the bar of the time, and a button that is on. `track`
 // is the grey of the button of the sound and of the bar of the tools.
-pub function plain_theme(dark: boolean): ui.Theme {
+pub function plain_theme(dark: bool): ui.Theme {
   let white = draw.rgb(255, 255, 255);
   if (dark) {
     return ui.Theme { background: draw.rgb(0, 0, 0), surface: draw.rgb(28, 28, 28), primary: look.red(), on_primary: white, action: look.red(), ink: white, muted: draw.rgb(160, 160, 160), outline: draw.rgb(70, 70, 70), track: draw.rgb(48, 48, 48), pressed: draw.rgba(255, 255, 255, 31), error: draw.rgb(242, 184, 181) };
@@ -456,7 +456,7 @@ pub function retitled(t: Track, d: Draft): Track {
 
 // Where the player was: the paths of its queue, the place of the track in
 // the queue, the time in the track, shuffle and repeat.
-pub struct Place { paths: string[], spot: i32, at_ms: i64, shuffle: boolean, repeat: i32 }
+pub struct Place { paths: string[], spot: i32, at_ms: i64, shuffle: bool, repeat: i32 }
 
 pub function no_place(): Place {
   return Place { paths: [], spot: -1, at_ms: 0i64, shuffle: false, repeat: NO_REPEAT };
@@ -565,7 +565,7 @@ pub function start_in(home: string, folder: string): Model {
 // change the file of a track: the player writes it again when the app
 // comes back. `Background` puts the app behind the other apps, and the
 // track plays on.
-pub enum Msg { Search(string), Pick(i32), Toggle, Next, Previous, Sought(i32), Opened, Closed, Shuffled, Repeated, Beat, Finished, Failed(string), Tab(i32), Artist(string), Album(string, string), Up, Found(Track), Files(string[]), Rescan, Returned, Choose, Into(string), Out, Dirs(string, string[]), Use, Play(boolean), SeekMs(i64), Focus(boolean), Menu(i32), MenuClosed, PlayNext, Enqueue, Lined(boolean), Jump(i32), Drop(i32), Shift(i32, i32), Closing, Walk(string[]), Listed(string, string[]), OpenList(string), AddTo, SaveQueue, ToList(string), NewList, Named(string), Create, Unlist(i32), Relist(i32, i32), DeleteList, Favorite, Imported(string, string[]), Export, Exported(string), Genre(string), Place(string), Sort, ToAlbum, ToArtist, Details, Speed, Pitch, Sleep, Slept(i64), Lyrics, More, Settings(boolean), Look, Tint, Fade, Tuning(boolean), Boost(i32, f64), Preset(i32), Restore(Place), Away, EditTags, Typed(i32, string), SaveTags, Retagged(i32, boolean), Asking(i32), Background, TabShown(i32), Hide, Unhide(string), ShuffleAll(i32), PlayList(string), Level }
+pub enum Msg { Search(string), Pick(i32), Toggle, Next, Previous, Sought(i32), Opened, Closed, Shuffled, Repeated, Beat, Finished, Failed(string), Tab(i32), Artist(string), Album(string, string), Up, Found(Track), Files(string[]), Rescan, Returned, Choose, Into(string), Out, Dirs(string, string[]), Use, Play(bool), SeekMs(i64), Focus(bool), Menu(i32), MenuClosed, PlayNext, Enqueue, Lined(bool), Jump(i32), Drop(i32), Shift(i32, i32), Closing, Walk(string[]), Listed(string, string[]), OpenList(string), AddTo, SaveQueue, ToList(string), NewList, Named(string), Create, Unlist(i32), Relist(i32, i32), DeleteList, Favorite, Imported(string, string[]), Export, Exported(string), Genre(string), Place(string), Sort, ToAlbum, ToArtist, Details, Speed, Pitch, Sleep, Slept(i64), Lyrics, More, Settings(bool), Look, Tint, Fade, Tuning(bool), Boost(i32, f64), Preset(i32), Restore(Place), Away, EditTags, Typed(i32, string), SaveTags, Retagged(i32, bool), Asking(i32), Background, TabShown(i32), Hide, Unhide(string), ShuffleAll(i32), PlayList(string), Level }
 
 // The key of the album of a track: the artist that the album is under,
 // and its name.
@@ -585,7 +585,7 @@ pub function cover_of(m: Model, key: string): Option[draw.Image] {
 
 // True when the player has the picture of the album or knows that the
 // album has none.
-pub function knows_cover(m: Model, key: string): boolean {
+pub function knows_cover(m: Model, key: string): bool {
   return m.bare.contains(key) || cover_of(m, key).is_some();
 }
 
@@ -679,7 +679,7 @@ function unlisted(lists: Playlist[], name: string, path: string): Playlist[] {
 }
 
 // True when the track that plays is in the favorites.
-pub function favorite(m: Model): boolean {
+pub function favorite(m: Model): bool {
   if (m.current < 0) {
     return false;
   }
@@ -704,7 +704,7 @@ pub function clock(ms: i64): string {
   return (s / 60).to_string() + ":" + rest;
 }
 
-function has(text: string, want: string): boolean {
+function has(text: string, want: string): bool {
   return want.len() == 0 || text.to_lower().contains(want);
 }
 
@@ -718,13 +718,13 @@ function at_top(m: Model): Model {
 }
 
 // A list of the library shows, not a part of one.
-function rooted(m: Model): boolean {
+function rooted(m: Model): bool {
   return m.artist.len() == 0 && m.album.len() == 0 && m.genre.len() == 0 && m.place.len() == 0 && m.list.len() == 0;
 }
 
 // The track is by the artist `name`: its album is under that name, or its
 // artists have that name.
-function by(t: Track, name: string): boolean {
+function by(t: Track, name: string): bool {
   return t.by == name || t.artists.contains(name);
 }
 
@@ -737,7 +737,7 @@ pub function genre_of(t: Track): string {
 
 // The track is on the album, of the genre, in the directory or by the
 // artist that shows.
-function in_view(m: Model, t: Track): boolean {
+function in_view(m: Model, t: Track): bool {
   if (m.album.len() > 0) {
     return t.album == m.album && t.by == m.album_by;
   }
@@ -912,7 +912,7 @@ pub function albums(m: Model): Group[] {
 
 // `a` comes before `b` in the library: by the artist, then the album, then
 // the number, then the title.
-function before(a: Track, b: Track): boolean {
+function before(a: Track, b: Track): bool {
   let artist = order(a.by, b.by);
   if (artist != 0) {
     return artist < 0;
@@ -1002,10 +1002,10 @@ function placed(i: i32, to: i32[]): i32 {
 
 // The player with no track that `gone` is true for. The track that plays
 // stops when it is one of them.
-function without(m: Model, gone: (Track) => boolean): Model {
+function without(m: Model, gone: (Track) => bool): Model {
   let kept: Track[] = [];
   let to: i32[] = [];
-  let have: Map[string, boolean] = map_new(64);
+  let have: Map[string, bool] = map_new(64);
   for t in m.tracks {
     if (gone(t)) {
       to = to.append(-1);
@@ -1041,16 +1041,16 @@ function without(m: Model, gone: (Track) => boolean): Model {
 // track whose file is not in a directory that the walk read.
 pub function pruned(m: Model): Model {
   let (listed, seen) = (m.listed, m.seen);
-  return without(Model { ...m, walking: false, seen: map_new(64), listed: map_new(64) }, (t: Track): boolean => listed.get(dir_of(t.path)).is_some() && seen.get(t.path).is_none());
+  return without(Model { ...m, walking: false, seen: map_new(64), listed: map_new(64) }, (t: Track): bool => listed.get(dir_of(t.path)).is_some() && seen.get(t.path).is_none());
 }
 
 // The path is the directory `dir`, or below it.
-function below(path: string, dir: string): boolean {
+function below(path: string, dir: string): bool {
   return path == dir || path.starts_with(dir + "/");
 }
 
 // The path is in a directory that the person hides.
-function hides(m: Model, path: string): boolean {
+function hides(m: Model, path: string): bool {
   for dir in m.hidden {
     if (below(path, dir)) {
       return true;
@@ -1270,7 +1270,7 @@ function groups_list(m: Model): (ui.El[Msg], string) {
 
 // The order `sort` changes the list that shows: songs that are not those
 // of an album or of a playlist, or albums.
-function sorts(m: Model): boolean {
+function sorts(m: Model): bool {
   if (rooted(m)) {
     return m.tab == SONGS || m.tab == ALBUMS;
   }
@@ -1483,7 +1483,7 @@ function db_label(db: i32): string {
 
 // The player after the file of the track `i` got the tags of the draft, or
 // after the player could not write them.
-function retagged(m: Model, i: i32, ok: boolean): Model {
+function retagged(m: Model, i: i32, ok: bool): Model {
   if (i < 0 || i >= m.tracks.len()) {
     return m;
   }
@@ -1576,7 +1576,7 @@ pub function fallen(old: f64[], now: f64[]): f64[] {
   return out;
 }
 
-function toggle_label(name: string, on: boolean): string {
+function toggle_label(name: string, on: bool): string {
   if (on) {
     return name + " on";
   }
@@ -1698,7 +1698,7 @@ function icon(paint: (draw.Frame, i32, i32, i32, i32) => void, key: string, side
 }
 
 // The color of a button that is on, or of one that is off.
-function lit(theme: ui.Theme, on: boolean): i32 {
+function lit(theme: ui.Theme, on: bool): i32 {
   return if (on) { theme.primary } else { theme.ink };
 }
 
@@ -1766,7 +1766,7 @@ function now_playing(m: Model, s: ui.Screen): ui.El[Msg] {
 function tab_shown(m: Model, which: i32): Model {
   let wants = m.wants.append(KeepPrefs);
   if (m.off.contains(which)) {
-    return Model { ...m, off: m.off.filter((t: i32): boolean => t != which), wants: wants };
+    return Model { ...m, off: m.off.filter((t: i32): bool => t != which), wants: wants };
   }
   let tab = m.tab;
   if (tab == which) {
@@ -1781,7 +1781,7 @@ function hid(m: Model): Model {
   if (dir.len() == 0 || m.hidden.contains(dir)) {
     return m;
   }
-  let next = without(m, (t: Track): boolean => below(t.path, dir));
+  let next = without(m, (t: Track): bool => below(t.path, dir));
   return Model { ...at_top(next), hidden: m.hidden.append(dir), wants: next.wants.append(KeepPrefs) };
 }
 
@@ -1903,7 +1903,7 @@ function started_from(m: Model, i: i32): Model {
 
 // The player with shuffle on or off. On: the tracks after the one that
 // plays are in a new order. Off: the queue is in the order of the library.
-function shuffled(m: Model, on: boolean): Model {
+function shuffled(m: Model, on: bool): Model {
   if (on) {
     return Model { ...m, shuffle: true, queue: mixed(m.queue, m.spot, m.salt) };
   }
@@ -1932,13 +1932,13 @@ function queued(m: Model, at: i32): Model {
 // when it is there.
 function chose_also(m: Model, i: i32): Model {
   if (m.chosen.contains(i)) {
-    return Model { ...m, chosen: m.chosen.filter((c: i32): boolean => c != i), detail: false };
+    return Model { ...m, chosen: m.chosen.filter((c: i32): bool => c != i), detail: false };
   }
   return Model { ...m, chosen: m.chosen.append(i), detail: false };
 }
 
 // The player on the album or on the artist of the one track of the menu.
-function went_to(m: Model, album: boolean): Model {
+function went_to(m: Model, album: bool): Model {
   if (m.chosen.len() != 1) {
     return m;
   }
@@ -1995,7 +1995,7 @@ function stopped(m: Model): Model {
 
 // The next track of the queue. At the end of the queue, the queue starts
 // again when `again` is set or the player repeats the queue.
-function went_on(m: Model, again: boolean): Model {
+function went_on(m: Model, again: bool): Model {
   if (m.queue.len() == 0) {
     return m;
   }
@@ -2394,7 +2394,7 @@ pub function update(own m: Model, msg: Msg): Model {
       return relisted_row(m, from, to);
     },
     DeleteList => {
-      return with_lists(Model { ...m, list: "" }, m.playlists.filter((p: Playlist): boolean => p.name != m.list));
+      return with_lists(Model { ...m, list: "" }, m.playlists.filter((p: Playlist): bool => p.name != m.list));
     },
     Favorite => {
       return liked(m);
@@ -2447,7 +2447,7 @@ pub function update(own m: Model, msg: Msg): Model {
       return hid(m);
     },
     Unhide(dir) => {
-      return Model { ...m, hidden: m.hidden.filter((h: string): boolean => h != dir), wants: m.wants.append(KeepPrefs).append(Scan) };
+      return Model { ...m, hidden: m.hidden.filter((h: string): bool => h != dir), wants: m.wants.append(KeepPrefs).append(Scan) };
     },
     Lyrics => {
       return Model { ...m, sung: !m.sung };

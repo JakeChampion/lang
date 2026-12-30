@@ -15,7 +15,7 @@ function in_if(n: i32): Result[string, string] {
     return if (n == 1) { Ok("one") } else { unexpected(n) };
 }
 
-function nested(n: i32, m: i32): Result[boolean, string] {
+function nested(n: i32, m: i32): Result[bool, string] {
     return match (n) {
         1 => match (m) { 1 => Ok(true), _ => unexpected(m) },
         _ => unexpected(n),

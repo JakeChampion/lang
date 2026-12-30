@@ -113,7 +113,7 @@ function fake(dir: string, now: i64): control.Device {
     mono_ms: (): i64 => now,
     wall_ms: (): i64 => EPOCH + now,
     utc_offset_ms: (unix_ms: i64): i32 => 0,
-    is_24h: (): boolean => false,
+    is_24h: (): bool => false,
     country: (): string => "US",
     read: (path: string): string => testkit.read_text(path),
     write: (path: string, text: string): void => { let ok = write_file(path, text); },
@@ -127,19 +127,19 @@ function fake(dir: string, now: i64): control.Device {
     }),
     apps: (): paper.Entry[] => installed(dir),
     app_keys: (): string[] => keys(dir),
-    launch: (key: string, x: i32, y: i32, w: i32, h: i32): boolean => {
+    launch: (key: string, x: i32, y: i32, w: i32, h: i32): bool => {
       log_line(dir, "launch " + key);
       return true;
     },
-    open: (what: string, arg: string): boolean => {
+    open: (what: string, arg: string): bool => {
       log_line(dir, "open " + what + " " + arg);
       return true;
     },
-    translucent: (on: boolean): void => log_line(dir, "translucent " + on.to_string()),
-    rotate: (on: boolean): void => { let ok = write_file(dir + "/rotate", testkit.read_text(dir + "/rotate") + on.to_string() + " "); },
-    stop_ready: (): boolean => testkit.read_text(dir + "/service").len() > 0,
+    translucent: (on: bool): void => log_line(dir, "translucent " + on.to_string()),
+    rotate: (on: bool): void => { let ok = write_file(dir + "/rotate", testkit.read_text(dir + "/rotate") + on.to_string() + " "); },
+    stop_ready: (): bool => testkit.read_text(dir + "/service").len() > 0,
     // The file "stopped" holds the packages that are stopped now.
-    stoppable: (pkgs: string[]): string[] => pkgs.filter((p: string): boolean => !paper.has(testkit.read_text(dir + "/stopped").split("\n"), p)),
+    stoppable: (pkgs: string[]): string[] => pkgs.filter((p: string): bool => !paper.has(testkit.read_text(dir + "/stopped").split("\n"), p)),
     // The "Force stop" button of a package in the file "off" is disabled,
     // and a package in the file "absent" shows no button.
     stop_press: (pkg: string, what: string): i32 => {
@@ -159,14 +159,14 @@ function fake(dir: string, now: i64): control.Device {
     hide_field: (): void => field_line(dir, "hide"),
     access: (items: android.AccessItem[]): void => access_line(dir, items),
     bars: (): void => {},
-    has_location: (): boolean => testkit.read_text(dir + "/located").len() > 0,
+    has_location: (): bool => testkit.read_text(dir + "/located").len() > 0,
     ask_location: (): void => {},
     location: (): Option[(f64, f64)] => Some((51.5, -0.1)),
     fetch: (url: string): worker.Worker[string] => {
       log_line(dir, "fetch");
       return worker.spawn((): string => "");
     },
-    listener_on: (): boolean => false,
+    listener_on: (): bool => false,
     default_allowed: (): string[] => ["com.android.dialer"],
     open_held: (pkg: string, key: string): void => log_line(dir, "held " + key),
     request_frame: (): void => { let ok = write_file(dir + "/asked", testkit.read_text(dir + "/asked") + "f"); },
@@ -684,7 +684,7 @@ function saved(r: Run): paper.Settings {
 }
 
 // Whether the screen has a node with the action `act`.
-function has(r: Run, act: string): boolean {
+function has(r: Run, act: string): bool {
   return find(r, act).y != -100;
 }
 

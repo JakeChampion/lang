@@ -27,11 +27,11 @@ pub struct Channel { info: Info, books: i32[], scales: f32[], coefficients: f32[
 
 struct Pulse { start: i32, offsets: i32[], amplitudes: i32[] }
 
-struct Scales { normal: i32, intensity: i32, noise: i32, first_noise: boolean }
+struct Scales { normal: i32, intensity: i32, noise: i32, first_noise: bool }
 
 // Validate the public window description before any band indexing.
 // fern-lint: allow cyclomatic-complexity
-pub function valid_info(i: Info, grid: tables.Grid): boolean {
+pub function valid_info(i: Info, grid: tables.Grid): bool {
   if (!tables.valid(grid) || i.sequence < 0 || i.sequence > 3 || i.shape < 0 || i.shape > 1 || i.groups.len() < 2 || i.groups.len() > 9) {
     return false;
   }
@@ -359,7 +359,7 @@ function noise(own values: f32[], start: i32, end: i32, scale: f32, seed: u32): 
   return (values, seed);
 }
 
-function correlated(other: Option[Channel], mask: [i32], band: i32): boolean {
+function correlated(other: Option[Channel], mask: [i32], band: i32): bool {
   if (band >= mask.len() || mask[band] == 0) {
     return false;
   }

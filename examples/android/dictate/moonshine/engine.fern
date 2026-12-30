@@ -135,7 +135,7 @@ function shown(r: Result[void, install.Error]): Result[void, string] {
 
 // Whether the file at `made` is there and is not older than the file at
 // `source`.
-function is_fresh(made: string, source: string): boolean {
+function is_fresh(made: string, source: string): bool {
   let Ok(m) = stat(made) else {
     return false;
   };
@@ -147,7 +147,7 @@ function is_fresh(made: string, source: string): boolean {
 
 // Removes the copies of the weights with 16-bit floats, and the parts of
 // such copies. False if one stays.
-function drop_half(dir: string): boolean {
+function drop_half(dir: string): bool {
   let ok = true;
   for name in read_dir(dir).unwrap_or([]) {
     if (name.starts_with(HALF)) {
@@ -233,7 +233,7 @@ const SPEED_OUTS: i32 = 1024;
 // SPEED_OUTS rows for SPEED_ROWS rows. The matrix is in the form of a
 // file when `mapped`, as the matrices of a model are, and in memory if
 // not.
-function timed(times: i32, mapped: boolean): i64 {
+function timed(times: i32, mapped: bool): i64 {
   let x = __alloc_f32(SPEED_ROWS * SPEED_INS);
   for i in 0..x.len() {
     x = x.with(i, (i % 97) as f32 * 0.01f32 - 0.4f32);
@@ -306,7 +306,7 @@ function pooled(workers: i32): i64 {
 
 // Whether the directory `dir` has the files of the model `m`. A file that
 // an earlier version of the app put there with no record is read one time.
-pub function installed(dir: string, m: install.Manifest): boolean {
+pub function installed(dir: string, m: install.Manifest): bool {
   return m.adopt(dir);
 }
 
@@ -344,7 +344,7 @@ pub function megabytes(dir: string, m: install.Manifest): i64 {
 }
 
 // Removes the files of the model from the directory `dir`.
-pub function remove(dir: string, m: install.Manifest): boolean {
+pub function remove(dir: string, m: install.Manifest): bool {
   return drop_half(dir) && m.remove(dir).is_ok();
 }
 
@@ -423,7 +423,7 @@ function trimmed(have: i32, rate: i32, quiet_ms: i32): i32 {
 // What to do with a part of `have` samples while the person speaks.
 // `spoke` tells that the dictation had speech, `quiet_ms` is the time
 // since the last speech, and `speech_ms` is the speech of the part.
-pub function cut(have: i32, rate: i32, spoke: boolean, quiet_ms: i32, speech_ms: i32): Cut {
+pub function cut(have: i32, rate: i32, spoke: bool, quiet_ms: i32, speech_ms: i32): Cut {
   if (rate <= 0) {
     return Go;
   }
@@ -467,7 +467,7 @@ const QUIET_FRAME_MS: i32 = 20;
 // words for less. At a pause, the last words are due at once. A text does not
 // read the quiet time that `cut` and `last` remove, because the listener
 // starts again for a recording that is shorter than the one before it.
-pub function live(have: i32, passed: i32, rate: i32, spoke: boolean, quiet_ms: i32, took_ms: i32): i32 {
+pub function live(have: i32, passed: i32, rate: i32, spoke: bool, quiet_ms: i32, took_ms: i32): i32 {
   if (rate <= 0) {
     return 0;
   }
@@ -520,7 +520,7 @@ pub function hearing(): Hearing {
 }
 
 // True when the sound `whole` starts with the sound that `h` read.
-function (h: Hearing) starts(whole: f32[]): boolean {
+function (h: Hearing) starts(whole: f32[]): bool {
   if (whole.len() < h.sound.len()) {
     return false;
   }

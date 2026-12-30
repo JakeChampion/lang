@@ -85,7 +85,7 @@ The kinds from 19 to 23 belong to this module. The bits above the low 8 of the k
 
 ```fern
 <<events>>=
-pub enum Change { Prepared, Completed, Failed(i32, i32), Buffering(boolean), Rendering, Seeked, AudioNotPlaying, VideoNotPlaying, Cues }
+pub enum Change { Prepared, Completed, Failed(i32, i32), Buffering(bool), Rendering, Seeked, AudioNotPlaying, VideoNotPlaying, Cues }
 
 const PREPARED: i32 = 19;
 
@@ -179,7 +179,7 @@ function slot_tag(slot: i32): i32 {
   return 0;
 }
 
-function buffering_info(on: boolean): i32 {
+function buffering_info(on: bool): i32 {
   if (on) {
     return INFO_BUFFERING_START;
   }
@@ -188,7 +188,7 @@ function buffering_info(on: boolean): i32 {
 
 // Whether the Posted event `e` carries a change of the player in the slot
 // `slot`.
-pub function sent_by(e: android.Event, slot: i32): boolean {
+pub function sent_by(e: android.Event, slot: i32): bool {
   let android.Posted(tagged, arg) = e else {
     return false;
   };
@@ -239,11 +239,11 @@ Android clamps larger values internally, despite the Java long parameter.
 pub struct Player { obj: jni.Global, listener: jni.Global, slot: i32 }
 
 // Whether the player `p` sent the Posted event `e`.
-pub function (p: Player) sent(e: android.Event): boolean {
+pub function (p: Player) sent(e: android.Event): bool {
   return sent_by(e, p.slot);
 }
 
-function cleared(e: jni.Env): boolean {
+function cleared(e: jni.Env): bool {
   let exception = jni.exception_occurred(e);
   if (exception.is_null()) {
     return false;
@@ -253,7 +253,7 @@ function cleared(e: jni.Env): boolean {
   return true;
 }
 
-function begin(e: jni.Env): boolean {
+function begin(e: jni.Env): bool {
   if (e.is_null()) {
     return false;
   }
@@ -273,7 +273,7 @@ function end(e: jni.Env): void {
 }
 
 // True when the call of a wrapper did not throw.
-function done(got: Result[void, jni.JavaError]): boolean {
+function done(got: Result[void, jni.JavaError]): bool {
   return match (got) {
     Ok(_) => true,
     Err(_) => false,
@@ -301,7 +301,7 @@ function attributes(e: jni.Env, c: bindings.Classes): Result[bindings.AudioAttri
 }
 
 // Gives the player `mp` the listener and the audio attributes of a film.
-function wire(e: jni.Env, c: bindings.Classes, mp: bindings.MediaPlayer, listener: usize): Result[boolean, jni.JavaError] {
+function wire(e: jni.Env, c: bindings.Classes, mp: bindings.MediaPlayer, listener: usize): Result[bool, jni.JavaError] {
   c.media_player.set_on_prepared_listener(e, mp, bindings.MediaPlayer_OnPreparedListener { ref: listener })?;
   c.media_player.set_on_completion_listener(e, mp, bindings.MediaPlayer_OnCompletionListener { ref: listener })?;
   c.media_player.set_on_error_listener(e, mp, bindings.MediaPlayer_OnErrorListener { ref: listener })?;
@@ -379,7 +379,7 @@ function session_of(e: jni.Env, players: bindings.MediaPlayerClass, mp: bindings
   };
 }
 
-function valid_uri(uri: string): boolean {
+function valid_uri(uri: string): bool {
   if (uri.len() == 0 || uri.len() > 8192) {
     return false;
   }
@@ -393,7 +393,7 @@ function valid_uri(uri: string): boolean {
 
 // Prepares a path, file URI, HTTP address, or granted content URI.
 // Prepared or Failed follows. An immediate failure returns false.
-pub function open(ctx: usize, p: Player, uri: string): boolean {
+pub function open(ctx: usize, p: Player, uri: string): bool {
   let e = android.env(ctx);
   if (!begin(e)) {
     return false;
@@ -424,7 +424,7 @@ pub function open(ctx: usize, p: Player, uri: string): boolean {
 }
 
 // Gives the player `p` the surface `surface`, or no surface for a null one.
-function set_surface(e: jni.Env, p: Player, surface: usize): boolean {
+function set_surface(e: jni.Env, p: Player, surface: usize): bool {
   let Ok(players) = bindings.media_player_class(e) else {
     return false;
   };
@@ -434,7 +434,7 @@ function set_surface(e: jni.Env, p: Player, surface: usize): boolean {
 
 // Shows the video on window `w`. It gives the window up as the target of
 // lock first.
-pub function show(ctx: usize, p: Player, w: android.Window): boolean {
+pub function show(ctx: usize, p: Player, w: android.Window): bool {
   let e = android.env(ctx);
   if (!begin(e)) {
     return false;
@@ -517,7 +517,7 @@ function release_target(e: jni.Env, c: TargetClasses, st: usize, surface: usize)
 }
 
 // Shows the video on the target in place of the window.
-pub function show_target(ctx: usize, p: Player, t: Target): boolean {
+pub function show_target(ctx: usize, p: Player, t: Target): bool {
   let e = android.env(ctx);
   if (!begin(e)) {
     return false;
@@ -533,7 +533,7 @@ pub struct TargetFrame { matrix: f32[], time_ns: i64 }
 // True when the texture holds a frame of the target. Until then the matrix
 // is the identity, and the texture can still hold a frame of a target
 // before: the transform of each real frame turns the rows over.
-pub function (f: TargetFrame) held(): boolean {
+pub function (f: TargetFrame) held(): bool {
   if (f.matrix.len() != 16) {
     return false;
   }
@@ -606,7 +606,7 @@ pub function hide(ctx: usize, p: Player): void {
   let ok = set_surface(e, p, 0 as usize);
 }
 
-pub function start(ctx: usize, p: Player): boolean {
+pub function start(ctx: usize, p: Player): bool {
   let e = android.env(ctx);
   if (!begin(e)) {
     return false;
@@ -619,7 +619,7 @@ pub function start(ctx: usize, p: Player): boolean {
   return done(players.start(e, java_player(p)));
 }
 
-pub function pause(ctx: usize, p: Player): boolean {
+pub function pause(ctx: usize, p: Player): bool {
   let e = android.env(ctx);
   if (!begin(e)) {
     return false;
@@ -638,7 +638,7 @@ pub function pause(ctx: usize, p: Player): boolean {
 pub enum SeekMode { Exact, Sync }
 
 // Moves to `ms` milliseconds from the start. Seeked follows.
-pub function seek(ctx: usize, p: Player, ms: i64, mode: SeekMode): boolean {
+pub function seek(ctx: usize, p: Player, ms: i64, mode: SeekMode): bool {
   let e = android.env(ctx);
   if (!begin(e)) {
     return false;
@@ -691,7 +691,7 @@ pub function duration_ms(ctx: usize, p: Player): i64 {
   };
 }
 
-pub function playing(ctx: usize, p: Player): boolean {
+pub function playing(ctx: usize, p: Player): bool {
   let e = android.env(ctx);
   if (!begin(e)) {
     return false;
@@ -746,7 +746,7 @@ pub function timestamp(ctx: usize, p: Player): Option[Timestamp] {
 }
 
 // True when the prepared player selected a sound track.
-pub function has_audio(ctx: usize, p: Player): boolean {
+pub function has_audio(ctx: usize, p: Player): bool {
   let e = android.env(ctx);
   if (!begin(e)) {
     return false;
@@ -811,7 +811,7 @@ pub function audio_tracks(ctx: usize, p: Player): i32[] {
 }
 
 // Plays the track with the index `index`.
-pub function select_track(ctx: usize, p: Player, index: i32): boolean {
+pub function select_track(ctx: usize, p: Player, index: i32): bool {
   let e = android.env(ctx);
   if (!begin(e)) {
     return false;
@@ -826,7 +826,7 @@ pub function select_track(ctx: usize, p: Player, index: i32): boolean {
 
 // Plays at `rate` times the normal speed, from 0.25 to 4.0, with
 // PlaybackParams. False for a rate out of that range.
-pub function set_speed(ctx: usize, p: Player, rate: f32): boolean {
+pub function set_speed(ctx: usize, p: Player, rate: f32): bool {
   if (!(rate >= 0.25f32 && rate <= 4.0f32)) {
     return false;
   }
@@ -888,7 +888,7 @@ pub function stop(ctx: usize, p: Player): void {
 }
 
 // Sets the gain of both audio channels. A gain of 1 is the original level.
-pub function set_volume(ctx: usize, p: Player, gain: f32): boolean {
+pub function set_volume(ctx: usize, p: Player, gain: f32): bool {
   let e = android.env(ctx);
   if (!begin(e)) {
     return false;
@@ -903,7 +903,7 @@ pub function set_volume(ctx: usize, p: Player, gain: f32): boolean {
 
 // Gives the player `next`, which must be prepared, to the player `p`, so
 // it starts with no gap when `p` completes. None takes it away.
-pub function set_next(ctx: usize, p: Player, next: Option[Player]): boolean {
+pub function set_next(ctx: usize, p: Player, next: Option[Player]): bool {
   let e = android.env(ctx);
   if (!begin(e)) {
     return false;

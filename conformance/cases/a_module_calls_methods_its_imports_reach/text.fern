@@ -1,5 +1,5 @@
 import "std/string";
 
-pub function ready(): boolean {
+pub function ready(): bool {
     return "ok".contains("o");
 }

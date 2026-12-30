@@ -6,7 +6,7 @@ const timeSpanIRPrelude = `struct Civil { year: i32, month: i32, day: i32 }
 struct Sp { years: i32, months: i32, weeks: i32, days: i32, hours: i32, minutes: i32, seconds: i32, nanos: i32 }
 struct Dur { sec: i64, nsec: i32 }
 struct Moment { sec: i64, nsec: i32 }
-function is_leap_year(y: i32): boolean { if (y % 4 != 0) { return false; } if (y % 100 != 0) { return true; } return y % 400 == 0; }
+function is_leap_year(y: i32): bool { if (y % 4 != 0) { return false; } if (y % 100 != 0) { return true; } return y % 400 == 0; }
 function days_in_month(y: i32, m: i32): i32 {
     if (m == 1) { return 31; } if (m == 2) { if (is_leap_year(y)) { return 29; } return 28; }
     if (m == 3) { return 31; } if (m == 4) { return 30; } if (m == 5) { return 31; } if (m == 6) { return 30; }

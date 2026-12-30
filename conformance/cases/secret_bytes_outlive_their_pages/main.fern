@@ -19,7 +19,7 @@ function copy_out(): u8[] {
   return bytes;
 }
 
-function overwrite(): boolean {
+function overwrite(): bool {
   let Ok(p) = secret.new(16) else {
     return false;
   };

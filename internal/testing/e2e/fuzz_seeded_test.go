@@ -22,7 +22,7 @@ function target(input: u8[]): test.TestOutcome {
 
 function always_pass(input: u8[]): test.TestOutcome { return test.pass(); }
 
-function outcome_failed(o: test.TestOutcome): boolean {
+function outcome_failed(o: test.TestOutcome): bool {
     match (o) { Fail(m) => { return true; }, Pass => { return false; } }
 }
 

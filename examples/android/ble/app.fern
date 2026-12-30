@@ -69,7 +69,7 @@ function wanted(ctx: usize): string[] {
 
 // Starts or stops the foreground service. While it runs, a lock keeps the
 // CPU awake with the screen off, so that each row gets its second.
-function keep(ctx: usize, awake: Cell[Option[service.Awake]], on: boolean): boolean {
+function keep(ctx: usize, awake: Cell[Option[service.Awake]], on: bool): bool {
   if (on && !service.start(ctx, SERVICE)) {
     return false;
   }
@@ -88,7 +88,7 @@ function keep(ctx: usize, awake: Cell[Option[service.Awake]], on: boolean): bool
 }
 
 // True when the app has each Bluetooth permission of this Android version.
-function allowed(ctx: usize): boolean {
+function allowed(ctx: usize): bool {
   for name in bluetooth(ctx) {
     if (!android.has_permission(ctx, name)) {
       return false;
@@ -108,28 +108,28 @@ function app_main(ctx: usize): usize {
   let d = logger.Device {
     now: (): i64 => clock.monotonic_nanos() / 1000000,
     wall: (): i64 => clock.unix_millis(),
-    allowed: (): boolean => allowed(ctx),
+    allowed: (): bool => allowed(ctx),
     ask: (): void => { android.request_permissions(ctx, wanted(ctx)); },
-    scan: (on: boolean): boolean => {
+    scan: (on: bool): bool => {
       let done = radio.scan(ctx, r, on);
       log.info("ble: scan " + on.to_string() + " " + done.to_string());
       return done;
     },
-    gatt: (address: string, c: queue.Command): boolean => radio.command(ctx, r, links, address, c),
-    keep: (on: boolean): boolean => keep(ctx, awake, on),
+    gatt: (address: string, c: queue.Command): bool => radio.command(ctx, r, links, address, c),
+    keep: (on: bool): bool => keep(ctx, awake, on),
     hide: (): void => android.to_background(ctx),
-    save: (name: string, mime: string, bytes: u8[]): boolean => {
+    save: (name: string, mime: string, bytes: u8[]): bool => {
       let done = media.save(android.env(ctx), android.activity_object(ctx), name, mime, logger.FOLDER, bytes);
       log.info("ble: save " + name + " " + done.to_string());
       return done;
     },
-    share: (name: string, mime: string, bytes: u8[]): boolean => {
+    share: (name: string, mime: string, bytes: u8[]): bool => {
       let done = media.share(ctx, name, mime, logger.FOLDER, bytes);
       log.info("ble: share " + name + " " + done.to_string());
       return done;
     },
     offset: (at: i64): i32 => android.utc_offset_ms(ctx, at),
-    serve: (c: simulator.Command): boolean => {
+    serve: (c: simulator.Command): bool => {
       let done = server.command(ctx, gatt_server, c);
       // A notification comes each second, so it has no line.
       if let simulator.Notify { .. } = c {

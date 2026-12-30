@@ -148,8 +148,8 @@ function main(): i32 {
 	{
 		name: "named_pick_as_callback",
 		src: `
-function pick(p: (i32, i32), q: (i32, i32), c: boolean): (i32, i32) { if (c) { return p; } return q; }
-function apply(f: ((i32,i32), (i32,i32), boolean) => (i32,i32)): i32 {
+function pick(p: (i32, i32), q: (i32, i32), c: bool): (i32, i32) { if (c) { return p; } return q; }
+function apply(f: ((i32,i32), (i32,i32), bool) => (i32,i32)): i32 {
     let a = (3, 4);
     let b = (5, 6);
     let r = f(a, b, true);

@@ -79,7 +79,7 @@ function received_packets(): test.TestOutcome {
   return test.assert_eq(index, 150);
 }
 
-function loss_allocations(reuse: boolean): i64 {
+function loss_allocations(reuse: bool): i64 {
   let Ok(state) = output.decoder(48000, 2) else {
     return -1;
   };

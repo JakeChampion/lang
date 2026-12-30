@@ -41,7 +41,7 @@ function (h: Holder) buffer(): u8[] {
 }
 
 @noinline
-function written(fd: Socket, bytes: u8[]): boolean {
+function written(fd: Socket, bytes: u8[]): bool {
   let held = bytes;
   let view = bytes[0:1];
   if (held[0] != 0u8 || view[0] != 0u8) {
@@ -52,12 +52,12 @@ function written(fd: Socket, bytes: u8[]): boolean {
 }
 
 @noinline
-function other_written(fd: Socket, bytes: u8[]): boolean {
+function other_written(fd: Socket, bytes: u8[]): bool {
   return written(fd, bytes);
 }
 
 @noinline
-function choose_writer(n: i32): (Socket, u8[]) => boolean {
+function choose_writer(n: i32): (Socket, u8[]) => bool {
   if (n == 0) {
     return written;
   }
@@ -65,7 +65,7 @@ function choose_writer(n: i32): (Socket, u8[]) => boolean {
 }
 
 @noinline
-function check(fd: Socket, mode: string): boolean {
+function check(fd: Socket, mode: string): bool {
   if (mode == "record" || mode == "method") {
     let h = Holder { bytes: [0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8] };
     let bytes = if (mode == "method") { h.buffer() } else { h.bytes };

@@ -30,7 +30,7 @@ function rotate_record(dir: string): Result[i32, IoError] {
   return Ok(count);
 }
 
-function clear_on_each_branch(dir: string, early: boolean): Result[i32, IoError] {
+function clear_on_each_branch(dir: string, early: bool): Result[i32, IoError] {
   let w: Writer = open_writer(dir + "/e.txt")?;
   let ws: Writer[] = [w];
   w.close()?;

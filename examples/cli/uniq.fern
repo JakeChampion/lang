@@ -4,13 +4,13 @@ import "std/i32";
 import "std/io";
 import "std/array";
 
-struct Opts { count: boolean, only_dups: boolean, only_unique: boolean, ignore_case: boolean }
+struct Opts { count: bool, only_dups: bool, only_unique: bool, ignore_case: bool }
 
 function slurp(path: string): string {
   return io.read_input(path).unwrap_or("");
 }
 
-function same(a: string, b: string, ci: boolean): boolean {
+function same(a: string, b: string, ci: bool): bool {
   if (ci) {
     return a.eq_ignore_ascii_case(b);
   }

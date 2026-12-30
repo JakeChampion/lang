@@ -118,7 +118,7 @@ function main(): i32 {
     }
     // A different seed gives a different permutation.
     let p3: i32[] = rand.shuffle_seeded(xs, 2025 as i64);
-    let identical: boolean = true;
+    let identical: bool = true;
     let w2: i32 = 0;
     while (w2 < 40) {
         if (p3[w2] != p1[w2]) { identical = false; }
@@ -209,7 +209,7 @@ function main(): i32 {
     let os1 = rand.rng_bytes(rand.rng_seed_from_os(), 32);
     let os2 = rand.rng_bytes(rand.rng_seed_from_os(), 32);
     if (os1.1.len() != 32 || os2.1.len() != 32) { return 37; }
-    let same_os_bytes: boolean = true;
+    let same_os_bytes: bool = true;
     let oi: i32 = 0;
     while (oi < 32) {
         if (os1.1[oi] != os2.1[oi]) { same_os_bytes = false; }
@@ -217,7 +217,7 @@ function main(): i32 {
     }
     if (same_os_bytes) { return 38; }
     // And the bytes are not all the same one.
-    let flat: boolean = true;
+    let flat: bool = true;
     let f2: i32 = 1;
     while (f2 < 32) {
         if (os1.1[f2] != os1.1[0]) { flat = false; }

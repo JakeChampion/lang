@@ -49,7 +49,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<6 pub function parse(req: HttpRequest): Result[Form, FormError]>>
 
-<<7 function __is_form(ct: string): boolean>>
+<<7 function __is_form(ct: string): bool>>
 
 <<8 pub function (f: Form) get(name: string): Option[string]>>
 ```
@@ -161,11 +161,11 @@ pub function parse(req: HttpRequest): Result[Form, FormError] {
 }
 ```
 
-### `7 function __is_form(ct: string): boolean`
+### `7 function __is_form(ct: string): bool`
 
 ```fern
-<<7 function __is_form(ct: string): boolean>>=
-function __is_form(ct: string): boolean {
+<<7 function __is_form(ct: string): bool>>=
+function __is_form(ct: string): bool {
   let kind = ct;
   if let Some(semi) = ct.index_of(";") {
     kind = ct.slice_snap(0, semi);
@@ -203,7 +203,7 @@ pub function (f: Form) get_all(name: string): string[] {
   }
 }
 
-pub function (f: Form) has(name: string): boolean {
+pub function (f: Form) has(name: string): bool {
   match (f.fields.get(name)) {
     Some(vs) => {
       return true;

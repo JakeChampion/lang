@@ -14,7 +14,7 @@ function bytes(seed: string, n: i32): u8[] {
   return out;
 }
 
-function party(initiator: boolean, name: string): secure.Handshake {
+function party(initiator: bool, name: string): secure.Handshake {
   return secure.start(initiator, bytes(name + " key", 32), bytes(name + " nonce", 16), bytes(name + " kem", secure.KEM_RANDOM));
 }
 

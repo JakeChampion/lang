@@ -128,7 +128,7 @@ function main(): i32 { return f(1); }
 function main(): i32 { let n: i32 = 4; let m = 5; return g(n) + g(m); }
 `, 0},
 	{"scalar-expressions-into-own", `function g(own y: i32): i32 { return y; }
-function k(own b: boolean): i32 { if (b) { return 1; } return 0; }
+function k(own b: bool): i32 { if (b) { return 1; } return 0; }
 function f(): i32 { return 7; }
 function h(xs: i32[]): i32 { let m = 4 - 2; return g(4 - 2) + g(f()) + g(m) + g(xs[0]) + g(-m) + k(m < 3) + k(!(m > 3)); }
 function main(): i32 { return h([1]); }

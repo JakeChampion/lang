@@ -36,16 +36,16 @@ function nibble(c: u8): i32 {
 }
 
 // The modules of a vector: the bits of the number before its last bit.
-function modules_of(v: Vector): boolean[] {
+function modules_of(v: Vector): bool[] {
   let h = v.modules.as_bytes();
-  let bits: boolean[] = [];
+  let bits: bool[] = [];
   for i in 0..h.len() {
     for b in 0..4 {
       bits = bits.append((nibble(h[i]) >> 3 - b & 1) == 1);
     }
   }
   let from = bits.len() - 1 - v.rows * v.cols;
-  let out: boolean[] = [];
+  let out: bool[] = [];
   for i in from..bits.len() - 1 {
     out = out.append(bits[i]);
   }
@@ -245,7 +245,7 @@ function test_encodation(): test.TestOutcome {
 
 // The modules of `c` with `count` modules changed. The changed modules are
 // 4 modules apart, so they are in different codewords.
-function damaged(c: datamatrix.Code, count: i32): boolean[] {
+function damaged(c: datamatrix.Code, count: i32): bool[] {
   let m = c.modules;
   for i in 0..count {
     let at = (3 + 4 * (i / 3)) * c.cols + 3 + 4 * (i % 3);
@@ -256,7 +256,7 @@ function damaged(c: datamatrix.Code, count: i32): boolean[] {
 
 // The modules of `c` with each module of a square of `side` modules
 // changed. The square starts at the module (10, 10).
-function burned(c: datamatrix.Code, side: i32): boolean[] {
+function burned(c: datamatrix.Code, side: i32): bool[] {
   let m = c.modules;
   for y in 10..10 + side {
     for x in 10..10 + side {
@@ -389,7 +389,7 @@ function test_bad_size(): test.TestOutcome {
 // True when the left side and the bottom side of `c` are solid, and the top
 // side and the right side alternate, with a light corner. A module outside
 // the symbol is light.
-function finder_good(c: datamatrix.Code): boolean {
+function finder_good(c: datamatrix.Code): bool {
   let good = !c.dark(c.cols - 1, 0) && !c.dark(-1, 0) && !c.dark(0, c.rows);
   for y in 0..c.rows {
     good = good && c.dark(0, y) && c.dark(c.cols - 1, y) == (y % 2 == 1);

@@ -2,11 +2,11 @@ import "../fern_toml";
 import "../docsummary";
 import "../util";
 
-function dep_after(a: fern_toml.Dep, b: fern_toml.Dep): boolean {
+function dep_after(a: fern_toml.Dep, b: fern_toml.Dep): bool {
   return util.str_less(b.name, a.name);
 }
 
-function str_after(a: string, b: string): boolean {
+function str_after(a: string, b: string): bool {
   return util.str_less(b, a);
 }
 

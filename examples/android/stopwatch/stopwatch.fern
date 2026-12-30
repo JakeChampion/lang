@@ -13,7 +13,7 @@ pub function elapsed_ms(started_at: i64, anteriority: i64, now: i64): i64 {
   return anteriority + nonneg(now - started_at);
 }
 
-pub function is_running(started_at: i64): boolean {
+pub function is_running(started_at: i64): bool {
   return started_at != 0;
 }
 
@@ -31,7 +31,7 @@ pub function pause(started_at: i64, anteriority: i64, now: i64): i64 {
 }
 
 // "1:02:03", or "1:02" when the seconds are hidden.
-pub function stopwatch_text(elapsed: i64, show_seconds: boolean): string {
+pub function stopwatch_text(elapsed: i64, show_seconds: bool): string {
   let total_s = nonneg(elapsed) / 1000;
   let h = total_s / 3600;
   let m = total_s / 60 % 60;
@@ -51,7 +51,7 @@ pub function clock_text(local_ms: i64): string {
 // Milliseconds until the stopwatch text next changes. The display updates
 // once per second, or once per minute when the seconds are hidden. The extra
 // 10 ms makes sure that the tick lands after the boundary, not before it.
-pub function stopwatch_tick_in(elapsed: i64, show_seconds: boolean): i64 {
+pub function stopwatch_tick_in(elapsed: i64, show_seconds: bool): i64 {
   if (show_seconds) {
     return 1010 - floor_mod(elapsed, 1000);
   }
@@ -65,7 +65,7 @@ pub function clock_tick_in(local_ms: i64): i64 {
 
 // The colour of the digits. They are red while the stopwatch is paused with
 // time on it, and white otherwise.
-pub function stopwatch_color(running: boolean, elapsed: i64): i32 {
+pub function stopwatch_color(running: bool, elapsed: i64): i32 {
   if (!running && elapsed > 0) {
     return look.red();
   }
@@ -73,7 +73,7 @@ pub function stopwatch_color(running: boolean, elapsed: i64): i32 {
 }
 
 // The words under the digits.
-pub function status_text(running: boolean, elapsed: i64): string {
+pub function status_text(running: bool, elapsed: i64): string {
   if (running) {
     return "RUNNING";
   }
@@ -88,7 +88,7 @@ pub function status_text(running: boolean, elapsed: i64): string {
 pub const RING_DOTS: i32 = 60;
 
 // The dot of the ring that the stopwatch is on.
-pub function ring_position(elapsed: i64, show_seconds: boolean): i32 {
+pub function ring_position(elapsed: i64, show_seconds: bool): i32 {
   let unit: i64 = 1000;
   if (!show_seconds) {
     unit = 60000;
@@ -99,7 +99,7 @@ pub function ring_position(elapsed: i64, show_seconds: boolean): i32 {
 // The colour of dot `k` of the ring. The dots that passed are white while the
 // stopwatch runs and grey while it is paused. The current dot is red while it
 // runs. The other dots are dim.
-pub function ring_color(k: i32, elapsed: i64, show_seconds: boolean, running: boolean): i32 {
+pub function ring_color(k: i32, elapsed: i64, show_seconds: bool, running: bool): i32 {
   let at = ring_position(elapsed, show_seconds);
   if (running && k == at) {
     return look.red();
@@ -143,7 +143,7 @@ pub function beep_samples(rate: i32): i32[] {
 
 // The screen keeps on while the stopwatch runs. With the stopwatch turned
 // off the app is a bedside clock, so the screen keeps on all the time.
-pub function keep_screen_on(running: boolean, stopwatch_enabled: boolean): boolean {
+pub function keep_screen_on(running: bool, stopwatch_enabled: bool): bool {
   return running || !stopwatch_enabled;
 }
 
@@ -239,7 +239,7 @@ pub function value(values: i32[], key: string): i32 {
   return values[i];
 }
 
-pub function on(values: i32[], key: string): boolean {
+pub function on(values: i32[], key: string): bool {
   return value(values, key) != 0;
 }
 
@@ -285,13 +285,13 @@ pub struct Setting {
   section: string,
   title: string,
   summary: string,
-  toggle: boolean,
+  toggle: bool,
   min: i32,
   max: i32,
   default: i32,
 }
 
-function toggle(key: string, section: string, title: string, summary: string, on: boolean): Setting {
+function toggle(key: string, section: string, title: string, summary: string, on: bool): Setting {
   let d = 0;
   if (on) {
     d = 1;

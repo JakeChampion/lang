@@ -86,7 +86,7 @@ function texts(sheet: string, body: string): string {
   return out;
 }
 
-function flag(on: boolean, letter: string): string {
+function flag(on: bool, letter: string): string {
   return if (on) { letter } else { "" };
 }
 
@@ -379,7 +379,7 @@ function test_block_styles(): test.TestOutcome {
 }
 
 // Is `v` a number that is not an infinity?
-function finite(v: f64): boolean {
+function finite(v: f64): bool {
   return v - v == 0.0;
 }
 
@@ -402,7 +402,7 @@ function wrong_runs(f: flow.Flow): string {
 // What is wrong with the blocks of `f`, or "". The blocks have the runs
 // in their order, and each length is a number.
 // Are the picture and the style of `b` in the lists of `f`?
-function placed(f: flow.Flow, b: flow.Block): boolean {
+function placed(f: flow.Flow, b: flow.Block): bool {
   return b.picture < f.pictures.len() && b.style >= 0 && b.style < f.styles.len();
 }
 

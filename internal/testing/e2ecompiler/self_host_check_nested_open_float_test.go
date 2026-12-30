@@ -12,17 +12,17 @@ func TestSelfHostCheckNestedOpenFloatAgreesWithGo(t *testing.T) {
 		"function main(): i32 {\n  "
 	linesAgreeWithGo(t, before, "\n  return 0;\n}\n", []string{
 		"let q = hr(Box { v: Box { v: 2 } }, Box { v: Box { v: 2.5 } });",
-		"let q = hr(Box { v: Box { v: 2 } }, Box { v: Box { v: 2.5 } }); let g: boolean = q;",
-		"let q = hr(Box { v: Box { v: 2 } }, Box { v: Box { v: 2.5 } }).v; let g: boolean = q;",
-		"let q = hr(Box { v: Box { v: 2 } }, Box { v: Box { v: 2.5 } }).v.v; let g: boolean = q;",
+		"let q = hr(Box { v: Box { v: 2 } }, Box { v: Box { v: 2.5 } }); let g: bool = q;",
+		"let q = hr(Box { v: Box { v: 2 } }, Box { v: Box { v: 2.5 } }).v; let g: bool = q;",
+		"let q = hr(Box { v: Box { v: 2 } }, Box { v: Box { v: 2.5 } }).v.v; let g: bool = q;",
 		"let q = hr(Box { v: Box { v: 2 } }, Box { v: Box { v: 2.5 } }).v.v; let w: f32 = q;",
 		"let q: Box[Box[f64]] = hr(Box { v: Box { v: 2 } }, Box { v: Box { v: 2.5 } });",
-		"let q = hr(Box { v: (2, 1) }, Box { v: (2.5, 1) }); let g: boolean = q;",
-		"let q = hr(Box { v: (2, 1) }, Box { v: (2.5, 1) }).v.0; let g: boolean = q;",
-		"let q = hr(Box { v: [2] }, Box { v: [2.5] }).v[0]; let g: boolean = q;",
-		"let q = hr(Box { v: Box { v: Box { v: 2 } } }, Box { v: Box { v: Box { v: 2.5 } } }).v.v.v; let g: boolean = q;",
+		"let q = hr(Box { v: (2, 1) }, Box { v: (2.5, 1) }); let g: bool = q;",
+		"let q = hr(Box { v: (2, 1) }, Box { v: (2.5, 1) }).v.0; let g: bool = q;",
+		"let q = hr(Box { v: [2] }, Box { v: [2.5] }).v[0]; let g: bool = q;",
+		"let q = hr(Box { v: Box { v: Box { v: 2 } } }, Box { v: Box { v: Box { v: 2.5 } } }).v.v.v; let g: bool = q;",
 		// Integer arguments only keep the integer.
-		"let q = hr(Box { v: Box { v: 2 } }, Box { v: Box { v: 3 } }).v.v; let g: boolean = q;",
+		"let q = hr(Box { v: Box { v: 2 } }, Box { v: Box { v: 3 } }).v.v; let g: bool = q;",
 		"let q = hr(Box { v: Box { v: 2 } }, Box { v: Box { v: 3 } }); let w: Box[Box[u8]] = q;",
 		"let q = one(Box { v: Box { v: 2 } }); let w: Box[Box[u8]] = q;",
 	})

@@ -2,7 +2,7 @@ import "core/cmp";
 import "core/ops";
 import "std/array";
 
-function lawful[T: cmp.Eq + cmp.Ord + cmp.Hash + cmp.Display](a: T, b: T, text: string): boolean {
+function lawful[T: cmp.Eq + cmp.Ord + cmp.Hash + cmp.Display](a: T, b: T, text: string): bool {
   return a.eq(b) && a.cmp(b) == 0 && a.hash() == b.hash() && a.to_string() == text;
 }
 

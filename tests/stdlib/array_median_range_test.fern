@@ -12,7 +12,7 @@ function unwrap(o: Option[f64]): f64 {
   }
 }
 
-function is_none(o: Option[f64]): boolean {
+function is_none(o: Option[f64]): bool {
   match (o) {
     Some(v) => {
       return false;
@@ -23,7 +23,7 @@ function is_none(o: Option[f64]): boolean {
   }
 }
 
-function near(a: f64, b: f64): boolean {
+function near(a: f64, b: f64): bool {
   let d = a - b;
   if (d < 0.0) {
     d = 0.0 - d;

@@ -35,7 +35,7 @@ pub function result_text(status: i32): string {
 const ENDS: string[] = [".apks", ".xapk", ".apkm"];
 
 // True when the file `name` is a bundle of split APKs.
-pub function is_bundle(name: string): boolean {
+pub function is_bundle(name: string): bool {
   return name.to_lower().ends_with_any(ENDS);
 }
 
@@ -68,27 +68,27 @@ const DATA_DIR: string = "Android/obb/";
 // What the app installs from the files `members` of a bundle, on a phone
 // with the processor kinds `abis`, the best first, such as "arm64-v8a".
 pub function plan(members: archive.Member[], abis: string[]): Result[Plan, string] {
-  let files = members.filter((m: archive.Member): boolean => !m.name.ends_with("/"));
-  let apks = files.filter((m: archive.Member): boolean => m.name.to_lower().ends_with(".apk"));
+  let files = members.filter((m: archive.Member): bool => !m.name.ends_with("/"));
+  let apks = files.filter((m: archive.Member): bool => m.name.to_lower().ends_with(".apk"));
   // A set of bundletool has the splits of each phone in one folder, and
   // whole APKs for old phones in another.
-  let splits = apks.filter((m: archive.Member): boolean => m.name.starts_with("splits/"));
+  let splits = apks.filter((m: archive.Member): bool => m.name.starts_with("splits/"));
   if (splits.len() > 0) {
     apks = splits;
   }
   let chosen = "";
   for abi in abis {
     let kind = abi.to_lower().replace("-", "_");
-    if (chosen.len() == 0 && apks.any((m: archive.Member): boolean => kind_of(m.name) == kind)) {
+    if (chosen.len() == 0 && apks.any((m: archive.Member): bool => kind_of(m.name) == kind)) {
       chosen = kind;
     }
   }
-  let parts = apks.filter((m: archive.Member): boolean => kind_of(m.name).len() == 0 || kind_of(m.name) == chosen);
+  let parts = apks.filter((m: archive.Member): bool => kind_of(m.name).len() == 0 || kind_of(m.name) == chosen);
   // A set of bundletool for old phones has only whole APKs, one for each
   // processor kind and screen. One of them is the app.
-  if (splits.len() == 0 && apks.any((m: archive.Member): boolean => m.name.starts_with(WHOLE_DIR))) {
-    let whole = parts.filter((m: archive.Member): boolean => m.name.starts_with(WHOLE_DIR));
-    parts = whole.filter((m: archive.Member): boolean => kind_of(m.name) == chosen).take(1);
+  if (splits.len() == 0 && apks.any((m: archive.Member): bool => m.name.starts_with(WHOLE_DIR))) {
+    let whole = parts.filter((m: archive.Member): bool => m.name.starts_with(WHOLE_DIR));
+    parts = whole.filter((m: archive.Member): bool => kind_of(m.name) == chosen).take(1);
     if (parts.len() == 0) {
       parts = whole.take(1);
     }
@@ -100,17 +100,17 @@ pub function plan(members: archive.Member[], abis: string[]): Result[Plan, strin
   for p in parts {
     bytes += p.size;
   }
-  return Ok(Plan { parts: parts, skipped: apks.len() - parts.len(), data: files.filter((m: archive.Member): boolean => m.name.starts_with(DATA_DIR)), bytes: bytes });
+  return Ok(Plan { parts: parts, skipped: apks.len() - parts.len(), data: files.filter((m: archive.Member): bool => m.name.starts_with(DATA_DIR)), bytes: bytes });
 }
 
 // The part that has the code of the app. The other parts add to it.
 function base_of(parts: archive.Member[]): archive.Member {
   for name in ["base.apk", "base-master.apk"] {
-    if let Some(m) = parts.find((m: archive.Member): boolean => store.base(m.name) == name) {
+    if let Some(m) = parts.find((m: archive.Member): bool => store.base(m.name) == name) {
       return m;
     }
   }
-  let whole = parts.filter((m: archive.Member): boolean => !store.base(m.name).starts_with("config.") && !store.base(m.name).starts_with("split_"));
+  let whole = parts.filter((m: archive.Member): bool => !store.base(m.name).starts_with("config.") && !store.base(m.name).starts_with("split_"));
   return if (whole.len() > 0) { whole[0] } else { parts[0] };
 }
 
@@ -123,7 +123,7 @@ const MOST_BASE: i32 = 100663296;
 
 // The processor kinds of this phone, the best first.
 pub function phone_abis(): string[] {
-  return property.get("ro.product.cpu.abilist").unwrap_or("").split(",").filter((a: string): boolean => a.len() > 0);
+  return property.get("ro.product.cpu.abilist").unwrap_or("").split(",").filter((a: string): bool => a.len() > 0);
 }
 
 pub function read(place: store.Place, path: string, abis: string[]): Result[Info, string] {
@@ -138,7 +138,7 @@ pub function read(place: store.Place, path: string, abis: string[]): Result[Info
 
 // The parts of the name of a data file that are safe below the storage.
 function safe_path(name: string): string {
-  return name.split("/").filter((p: string): boolean => p.len() > 0 && p != "." && p != "..").join("/");
+  return name.split("/").filter((p: string): bool => p.len() > 0 && p != "." && p != "..").join("/");
 }
 
 // Makes the folder `dir` of the phone and each folder above it.

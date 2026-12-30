@@ -171,21 +171,21 @@ struct App {
   window: usize,
   canvas: Option[gl.Canvas],
   fluid: Option[sim.Fluid],
-  unfit: boolean,
+  unfit: bool,
   mt: overlay.Metrics,
   art: screen.Art,
   spoken: string,
   pace: pace.Pace,
   touches: report.Touch,
   work: i64,
-  priority: boolean,
+  priority: bool,
   walls: wall.Walls,
-  asked: boolean,
+  asked: bool,
   prefs_path: string,
   tile: Option[tile.Tile],
-  settings: boolean,
+  settings: bool,
   sheet: sheet.Sheet,
-  stale: boolean,
+  stale: bool,
 }
 
 function now_ms(): i64 {
@@ -273,7 +273,7 @@ function closed(s: App): void {
   }
 }
 
-function flag(name: string, before: boolean, after: boolean): void {
+function flag(name: string, before: bool, after: bool): void {
   if (before != after) {
     log.info("fluid: " + name + " " + after.to_string());
   }

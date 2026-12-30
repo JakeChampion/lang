@@ -52,11 +52,11 @@ func TestSelfHostBuiltinConstructorArity(t *testing.T) {
 func TestSelfHostBuiltinUnitPayloads(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	oracle := buildLangBinForInterp(t)
-	const source = `function stage(flag: boolean): Result[void, string] {
+	const source = `function stage(flag: bool): Result[void, string] {
  if (flag) { return Ok(()); }
  return Err(args()[0] + "-failure");
 }
-function propagate(flag: boolean): Result[void, string] { stage(flag)?; return Result.Ok(()); }
+function propagate(flag: bool): Result[void, string] { stage(flag)?; return Result.Ok(()); }
 function main(): i32 {
  match (propagate(true)) {
   Ok(unit) => {

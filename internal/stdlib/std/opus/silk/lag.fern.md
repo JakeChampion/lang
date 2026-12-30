@@ -390,7 +390,7 @@ function fine_search(x: [f32], lag: i32, rate: i32, subframes: i32): (i32, i32) 
 <<search>>=
 // `lag` is the common lag, and `lags` holds the lag of each subframe. An
 // unvoiced frame has 0 for each.
-pub struct Pitch { voiced: boolean, lag: i32, contour: i32, lags: i32[], correlation: f32 }
+pub struct Pitch { voiced: bool, lag: i32, contour: i32, lags: i32[], correlation: f32 }
 
 pub function unvoiced(subframes: i32): Pitch {
   return Pitch { voiced: false, lag: 0, contour: 0, lags: if (subframes == 2) { [0, 0] } else { [0, 0, 0, 0] }, correlation: 0.0f32 };

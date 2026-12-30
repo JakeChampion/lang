@@ -202,7 +202,7 @@ function app_main_entry(): usize;
 // `checks` has the sound of each final text that waits for it. `sent` is
 // the sound of the final text at work, and `late` that of the pieces of
 // `kept`. `stale` tells that the check at work is of an earlier dictation.
-struct Piece { samples: i32[], last: boolean }
+struct Piece { samples: i32[], last: bool }
 
 // A test of the model `k`: the time of the last request, and the time
 // that the first text needed, or -1 before that text. `probe` of the app
@@ -236,7 +236,7 @@ const MOST_WAITING: i32 = 8;
 // `listing` is the first word that the page of the learned words shows, or
 // -1 when a different page shows. `typing` is the word that the person adds.
 // `named_ms` is the time of the last read of the contacts, or 0.
-struct App { checker: Option[listener.Listener], checks: i32[][], sent: i32[], late: i32[], stale: boolean, listing: i32, typing: Option[string], named_ms: i64, modeling: boolean, dropping: i32, trial: Option[Trial], probe: Option[listener.Listener], warming: Option[worker.Worker[engine.Measured]], speed: string, notes: string[], fetching: boolean, prefs: settings.Settings, theme: theme.Theme, setting: boolean, asked: boolean, hint_at: i32, hint_id: i32, clip_at: i32, hint_ms: i64, stroke_mark: boolean, stroke_face: boolean, newest: i32, popup: keys.Popup, picking: boolean, down_ms: i64, slid: i32, drag: keys.Drag, emoji_note: string, clip_stamp: i64, clip_ms: i64, stroke: finger.Point[], stroke_key: string, stroke_id: i32, drawn_ms: i64, tongue: i32, mine: learned.Learned, unsaved: i32, words: lexicon.Lexicon, net: Option[finger.Net], hints: string[], told: android.AccessItem[], fonts: text.Fonts, glyphs: text.Cache, repeat_at: i64, by_model: boolean, heard: i32[], ears: Option[listener.Listener], kind: i32, todo: Piece[], kept: string, spoken: i32, passed: i32, asked_ms: i64, took: i32, heard_rate: i32, setup: Option[worker.Worker[string]], model_note: string, system: Option[speech.Recognizer], by_system: boolean, below: i32, ctx: usize, model: board.Model, stub: recognizer.Stub, keys: usize, page: usize, mic: audio.Stream, capturing: boolean, ear: endpoint.Endpoint }
+struct App { checker: Option[listener.Listener], checks: i32[][], sent: i32[], late: i32[], stale: bool, listing: i32, typing: Option[string], named_ms: i64, modeling: bool, dropping: i32, trial: Option[Trial], probe: Option[listener.Listener], warming: Option[worker.Worker[engine.Measured]], speed: string, notes: string[], fetching: bool, prefs: settings.Settings, theme: theme.Theme, setting: bool, asked: bool, hint_at: i32, hint_id: i32, clip_at: i32, hint_ms: i64, stroke_mark: bool, stroke_face: bool, newest: i32, popup: keys.Popup, picking: bool, down_ms: i64, slid: i32, drag: keys.Drag, emoji_note: string, clip_stamp: i64, clip_ms: i64, stroke: finger.Point[], stroke_key: string, stroke_id: i32, drawn_ms: i64, tongue: i32, mine: learned.Learned, unsaved: i32, words: lexicon.Lexicon, net: Option[finger.Net], hints: string[], told: android.AccessItem[], fonts: text.Fonts, glyphs: text.Cache, repeat_at: i64, by_model: bool, heard: i32[], ears: Option[listener.Listener], kind: i32, todo: Piece[], kept: string, spoken: i32, passed: i32, asked_ms: i64, took: i32, heard_rate: i32, setup: Option[worker.Worker[string]], model_note: string, system: Option[speech.Recognizer], by_system: bool, below: i32, ctx: usize, model: board.Model, stub: recognizer.Stub, keys: usize, page: usize, mic: audio.Stream, capturing: bool, ear: endpoint.Endpoint }
 
 const WORDS: string = "lexicon.bin";
 
@@ -429,7 +429,7 @@ function with_emoji(own t: App): App {
     for (_, sample) in emoji_list.SAMPLES {
       tried = tried.covering(0, sample, find);
     }
-    let version = emoji.newest((e: string): boolean => text.is_picture(tried, 0, e));
+    let version = emoji.newest((e: string): bool => text.is_picture(tried, 0, e));
     s = send(App { ...s, newest: version, fonts: tried }, board.Newest(version));
   }
   let all = emoji.RECENT + s.model.shown().join("") + s.model.offers().join("") + emoji.ICONS.join("");
@@ -881,7 +881,7 @@ function emoji_font_note(ctx: usize): string {
 
 // The page of the speech models with `modeling`, or the page of the
 // settings.
-function settings_view(own c: text.Cache, f: draw.Frame, fs: text.Fonts, prefs: settings.Settings, shown: models.Card[], modeling: boolean, speed: string): text.Cache {
+function settings_view(own c: text.Cache, f: draw.Frame, fs: text.Fonts, prefs: settings.Settings, shown: models.Card[], modeling: bool, speed: string): text.Cache {
   if (modeling) {
     return screen.speech_models(c, f, fs, shown, if (speed == "") { screen.MODELS_HINT } else { speed });
   }
@@ -1078,11 +1078,11 @@ function offer_dir(s: App, k: i32): string {
 }
 
 // True while the listener makes a text.
-function at_work(s: App): boolean {
+function at_work(s: App): bool {
   return busy(s.ears);
 }
 
-function busy(e: Option[listener.Listener]): boolean {
+function busy(e: Option[listener.Listener]): bool {
   return match (e) {
     Some(l) => l.busy(),
     None => false,
@@ -1681,7 +1681,7 @@ function flat_stroke(s: App): finger.Point[] {
 }
 
 // True when the finger went far from the key that it went down on.
-function swiping(s: App): boolean {
+function swiping(s: App): bool {
   if (!s.prefs.swipe || s.stroke.len() < 2 || s.keys == 0 as usize) {
     return false;
   }
@@ -1982,7 +1982,7 @@ function touched(own t: App, index: i32, pointers: android.TouchPointer[]): App 
 }
 
 // A click or a long click of a screen reader on the item `id`.
-function acted(own s: App, id: i32, long: boolean): App {
+function acted(own s: App, id: i32, long: bool): App {
   if (s.keys == 0 as usize) {
     return s;
   }

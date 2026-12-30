@@ -77,7 +77,7 @@ function entropy(seed: i32, n: i32): u8[] {
   return out;
 }
 
-struct Pair { client: conn.Conn, server: Option[conn.Conn], now: i64, log: string, drop_server: i32, server_cfg: conn.Config, client_sent: i32, server_sent: i32, lose_every: i32, carried: i32, reorder: boolean, client_path: u8[], drop_client: i32, retry_key: u8[], path_ecn: i32, mark_in: i32 }
+struct Pair { client: conn.Conn, server: Option[conn.Conn], now: i64, log: string, drop_server: i32, server_cfg: conn.Config, client_sent: i32, server_sent: i32, lose_every: i32, carried: i32, reorder: bool, client_path: u8[], drop_client: i32, retry_key: u8[], path_ecn: i32, mark_in: i32 }
 
 function start(cc: conn.Config, sc: conn.Config): Result[Pair, string] {
   return start_at(cc, sc, WALL_MS);
@@ -185,7 +185,7 @@ function to_client(p: Pair, d: u8[]): Pair {
   return Pair { ...p, client: step.events_taken(), log: p.log + noted("client", step) };
 }
 
-function exchange(p: Pair): (Pair, boolean) {
+function exchange(p: Pair): (Pair, bool) {
   let c = p.client.transmit(at_ns(p.now));
   let out = c.datagrams();
   let cur = Pair { ...p, client: c.sent(), client_sent: p.client_sent + out.len(), mark_in: on_path(p, c.ecn_codepoint()) };
@@ -233,7 +233,7 @@ function on_path(p: Pair, mark: i32): i32 {
   return mark;
 }
 
-function carried(p: Pair): (Pair, boolean) {
+function carried(p: Pair): (Pair, bool) {
   let n = p.carried + 1;
   return (Pair { ...p, carried: n }, p.lose_every > 0 && n % p.lose_every == 0);
 }
@@ -759,7 +759,7 @@ function test_idle(): test.TestOutcome {
   }
 }
 
-struct Echo { p: Pair, size: i32, got: u8[], fin: boolean, server_done: boolean }
+struct Echo { p: Pair, size: i32, got: u8[], fin: bool, server_done: bool }
 
 function echo_round(e: Echo, until: i64): Echo {
   let cur = e;
@@ -920,7 +920,7 @@ function peer_update(p: Pair, payload: u8[]): u8[] {
   return packet.seal_short(server_of(p).scid, p.client.spaces[2].next_pn, 2, true, false, payload, k.updated());
 }
 
-function updated_ack(p: Pair, datagrams: u8[][]): boolean {
+function updated_ack(p: Pair, datagrams: u8[][]): bool {
   let Some(k) = p.client.spaces[2].recv else {
     return false;
   };
@@ -1203,7 +1203,7 @@ function close_code(c: conn.Conn): i64 {
   return -1i64;
 }
 
-function received_pn(c: conn.Conn, pn: i64): boolean {
+function received_pn(c: conn.Conn, pn: i64): bool {
   for r in c.spaces[2].ranges {
     if (r.low <= pn && pn <= r.high) {
       return true;

@@ -8,7 +8,7 @@ import "std/video/playback_clock";
 import "std/option";
 import "std/clock";
 
-pub struct State { music: audio.Music, samples: i32[], at: i32, first: i32, origin: playback_clock.AudioOrigin, started_ns: i64, paused_ns: Option[i64], failed: boolean, base: i32, total: i32, source: Option[audio_pcm.Stream], path: string, peak: i32 }
+pub struct State { music: audio.Music, samples: i32[], at: i32, first: i32, origin: playback_clock.AudioOrigin, started_ns: i64, paused_ns: Option[i64], failed: bool, base: i32, total: i32, source: Option[audio_pcm.Stream], path: string, peak: i32 }
 
 function take_source(own state: State): (State, Option[audio_pcm.Stream]) {
   let State { music, samples, at, first, origin, started_ns, paused_ns, failed, base, total, source, path, peak } = state;
@@ -129,7 +129,7 @@ pub function create_stream(own stream: audio_pcm.Stream, reader: Reader, path: s
   return create_with(stream, (offset: i64): Result[i64, IoError] => reader.seek(offset, 0), (count: i32): Result[u8[], IoError] => reader.read_chunk_bytes(count), path);
 }
 
-function block_ok(block: pcm.Block): boolean {
+function block_ok(block: pcm.Block): bool {
   return block.format == pcm.Format { sample_rate: 48000, channels: 2, bits_per_sample: 16 } && block.samples.len() > 0 && block.samples.len() <= 48000 && block.samples.len() % 2 == 0;
 }
 
@@ -159,7 +159,7 @@ pub function create(block: pcm.Block, media_us: i64): Result[State, frame.VideoE
   return Ok(State { ...state, started_ns: clock.monotonic_nanos() });
 }
 
-pub function (state: State) ready(now_ns: i64): boolean {
+pub function (state: State) ready(now_ns: i64): bool {
   let frames = (state.total - state.first) / 2;
   let duration = frames as i64 * 1000000000i64 / 48000i64;
   return !state.failed && state.paused_ns.is_none() && state.at == state.total && now_ns - state.started_ns >= duration + 100000000i64;

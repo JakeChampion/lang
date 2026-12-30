@@ -145,7 +145,7 @@ pub struct Font {
   hmtx: i32,
   hmetrics: i32,
   glyphs: i32,
-  long_loca: boolean,
+  long_loca: bool,
   units_per_em: i32,
   ascender: i32,
   descender: i32,
@@ -285,12 +285,12 @@ function cff_table(b: [u8], base: i32, glyphs: i32): Cff {
 
 // Whether a font has glyphs that the module can draw: outlines in a CFF
 // table or in `glyf`, or color bitmaps.
-function drawn(cff: Cff, glyf: boolean, bitmaps: boolean): boolean {
+function drawn(cff: Cff, glyf: bool, bitmaps: bool): bool {
   return cff.charstrings >= 0 || glyf || bitmaps;
 }
 
 // The font `index` in `data`. A `program` needs no Unicode character map.
-function parsed(data: u8[], index: i32, program: boolean): Option[Font] {
+function parsed(data: u8[], index: i32, program: bool): Option[Font] {
   let b = data;
   let base = directory(b, index);
   if (base < 0) {
@@ -329,7 +329,7 @@ function font_base(b: [u8], index: i32): i32 {
 
 // The versions of a TrueType font, of an Apple TrueType font, "true", and
 // of an OpenType font with CFF outlines.
-function known_version(v: i32): boolean {
+function known_version(v: i32): bool {
   return v == 65536 || v == 1953658213 || v == OTTO;
 }
 
@@ -408,7 +408,7 @@ function map_of(f: Font, platform: i32, encoding: i32): i32 {
 }
 
 // Whether the font has a character map for `platform` and `encoding`.
-pub function (f: Font) has_map(platform: i32, encoding: i32): boolean {
+pub function (f: Font) has_map(platform: i32, encoding: i32): bool {
   return map_of(f, platform, encoding) >= 0;
 }
 
@@ -571,7 +571,7 @@ function groups_table(b: u8[], t: i32): u16[] {
 
 // Whether the table can hold the group of the code points `from` to `to`,
 // whose first glyph is `first`.
-function group_fits(from: i32, to: i32, first: i32): boolean {
+function group_fits(from: i32, to: i32, first: i32): bool {
   let most = first + to.min(MAX_MAPPED - 1) - from;
   return from >= 0 && from <= to && first >= 0 && (from >= MAX_MAPPED || most <= 65535);
 }
@@ -723,7 +723,7 @@ function kern_subtables(b: [u8], gpos: i32): i32[] {
 // of `count` lookups.
 function kern_lookups(b: [u8], features: i32, count: i32): i32[] {
   let out: i32[] = [];
-  let seen: boolean[] = [];
+  let seen: bool[] = [];
   for i in 0..count {
     seen = seen.append(false);
   }
@@ -930,7 +930,7 @@ pub const MANUAL_ZWJ: i32 = 4;
 // offset from its pen. A glyph that GPOS attaches has the distance to its
 // parent glyph in `chain`, and `attach` is 1 for a mark and 2 for a
 // cursive join. `rtl` is the direction of the run.
-pub struct Positions { advances: i32[], dx: i32[], dy: i32[], chain: i32[], attach: i32[], rtl: boolean }
+pub struct Positions { advances: i32[], dx: i32[], dy: i32[], chain: i32[], attach: i32[], rtl: bool }
 
 // A GSUB or GPOS lookup: its type, its flags, its offset, its count of
 // subtables, the offset of the coverage of its mark filtering set or -1,
@@ -945,7 +945,7 @@ pub struct Positions { advances: i32[], dx: i32[], dy: i32[], chain: i32[], atta
 // `seconds` holds the second glyph of each ligature when all the subtables
 // hold ligatures, else each glyph. `products` holds the
 // glyphs that the lookup can give, or each glyph.
-struct Lookup { kind: i32, flag: i32, at: i32, count: i32, set: i32, table: i32, gpos: boolean, subs: Subtable[], dense: u16[], seconds: Digest, products: Digest, marks: Dense, only: i32, starts: u64[] }
+struct Lookup { kind: i32, flag: i32, at: i32, count: i32, set: i32, table: i32, gpos: bool, subs: Subtable[], dense: u16[], seconds: Digest, products: Digest, marks: Dense, only: i32, starts: u64[] }
 
 // The three words of a digest, which `lookup_digests` tells.
 struct Digest { a: u64, b: u64, c: u64 }
@@ -955,7 +955,7 @@ const NO_GLYPH: Digest = Digest { a: 0u64, b: 0u64, c: 0u64 };
 const EACH_GLYPH: Digest = Digest { a: 0xffffffffffffffffu64, b: 0xffffffffffffffffu64, c: 0xffffffffffffffffu64 };
 
 @inline
-function in_digest(d: Digest, g: i32): boolean {
+function in_digest(d: Digest, g: i32): bool {
   return (d.a >> (g & 63) as u64 & d.b >> (g >> 4 & 63) as u64 & d.c >> (g >> 9 & 63) as u64 & 1u64) != 0u64;
 }
 
@@ -984,7 +984,7 @@ struct Apply { mask: i32, opts: i32, base: i32 }
 // only when its mask has a bit of `mask` and, when `syllable` is not 0, it
 // is in that syllable. A default ignorable glyph that does not match is
 // skipped. A ZWNJ is skipped only with `zwnj`, and a ZWJ only with `zwj`.
-struct Matcher { mask: i32, syllable: i32, zwnj: boolean, zwj: boolean }
+struct Matcher { mask: i32, syllable: i32, zwnj: bool, zwj: bool }
 
 // A sequence of `n` values of 16 bits at `at`. A value of `kind` 0 is a
 // glyph, of 1 a class of the class definition at `table`, and of 2 the
@@ -1008,7 +1008,7 @@ const MIN_LIMIT: i32 = 16384;
 // and without this each attempt could examine each of them for nothing.
 const SUBTABLES_PER_ATTEMPT: i32 = 64;
 
-function tag_is(b: [u8], at: i32, tag: string): boolean {
+function tag_is(b: [u8], at: i32, tag: string): bool {
   return tag.len() == 4 && u8_at(b, at) == tag[0] as i32 && u8_at(b, at + 1) == tag[1] as i32 && u8_at(b, at + 2) == tag[2] as i32 && u8_at(b, at + 3) == tag[3] as i32;
 }
 
@@ -1052,7 +1052,7 @@ pub function (f: Font) position_lookups(script: string, feature: string): i32[] 
 
 // Whether the GSUB table, or the GPOS table with `gpos`, has the script
 // `script`.
-pub function (f: Font) has_script(script: string, gpos: boolean): boolean {
+pub function (f: Font) has_script(script: string, gpos: bool): bool {
   let b = f.data;
   let t = if (gpos) { f.gpos } else { f.gsub };
   if (t < 0) {
@@ -1069,13 +1069,13 @@ pub function (f: Font) has_script(script: string, gpos: boolean): boolean {
 
 // Whether the GSUB or the GPOS table has the feature `feature` for the
 // script `script`, with lookups or without.
-pub function (f: Font) has_feature(script: string, feature: string): boolean {
+pub function (f: Font) has_feature(script: string, feature: string): bool {
   return feature_tables(f.data, f.gsub, script, feature).len() > 0 || feature_tables(f.data, f.gpos, script, feature).len() > 0;
 }
 
 // Whether the GPOS table has the feature `feature` for the script
 // `script`, with lookups or without.
-pub function (f: Font) has_position_feature(script: string, feature: string): boolean {
+pub function (f: Font) has_position_feature(script: string, feature: string): bool {
   return feature_tables(f.data, f.gpos, script, feature).len() > 0;
 }
 
@@ -1128,7 +1128,7 @@ function feature_tables(b: [u8], t: i32, script: string, feature: string): i32[]
 // applies to the glyphs `gs` as one input, with no glyphs skipped. With
 // `zero_context` a chain context with glyphs before or after its input does
 // not apply.
-pub function (f: Font) would_substitute(script: string, feature: string, gs: i32[], zero_context: boolean): boolean {
+pub function (f: Font) would_substitute(script: string, feature: string, gs: i32[], zero_context: bool): bool {
   return would_substitute_lookups(f.prepared_substitutions(script, feature), gs, zero_context);
 }
 
@@ -1140,7 +1140,7 @@ pub function (f: Font) prepared_substitutions(script: string, feature: string): 
 
 // Whether one of the prepared GSUB lookups `ps` applies to the glyphs `gs`,
 // as `would_substitute` tells it.
-pub function would_substitute_lookups(ps: PreparedLookup[], gs: i32[], zero_context: boolean): boolean {
+pub function would_substitute_lookups(ps: PreparedLookup[], gs: i32[], zero_context: bool): bool {
   if (gs.len() == 0) {
     return false;
   }
@@ -1161,7 +1161,7 @@ pub function would_substitute_lookups(ps: PreparedLookup[], gs: i32[], zero_cont
 }
 
 // Whether the GSUB subtable `sub` of `l` applies to the glyphs `gs`.
-function would_apply(b: [u8], l: Lookup, sub: Subtable, gs: i32[], zero_context: boolean): boolean {
+function would_apply(b: [u8], l: Lookup, sub: Subtable, gs: i32[], zero_context: bool): bool {
   let (st, kind) = (sub.at, sub.kind);
   let cov = covered_index(b, l, sub, gs[0]);
   if (cov < 0) {
@@ -1178,7 +1178,7 @@ function would_apply(b: [u8], l: Lookup, sub: Subtable, gs: i32[], zero_context:
 
 // Whether a ligature of the set `cov` of the subtable `st` has the parts
 // `gs`.
-function ligature_would_apply(b: [u8], st: i32, cov: i32, gs: i32[]): boolean {
+function ligature_would_apply(b: [u8], st: i32, cov: i32, gs: i32[]): bool {
   if (cov >= u16_at(b, st + 4)) {
     return false;
   }
@@ -1193,7 +1193,7 @@ function ligature_would_apply(b: [u8], st: i32, cov: i32, gs: i32[]): boolean {
 }
 
 // Whether a rule of the context subtable `st` has the input `gs`.
-function context_would_apply(b: [u8], st: i32, kind: i32, cov: i32, gs: i32[], zero_context: boolean): boolean {
+function context_would_apply(b: [u8], st: i32, kind: i32, cov: i32, gs: i32[], zero_context: bool): bool {
   let format = u16_at(b, st);
   let set = rule_set(b, st, kind, cov, gs[0], format);
   let chain = kind - 5;
@@ -1212,7 +1212,7 @@ function context_would_apply(b: [u8], st: i32, kind: i32, cov: i32, gs: i32[], z
 }
 
 // Whether the glyphs of `gs` from `from` are the values of `s`.
-function seq_matches(b: [u8], s: Seq, gs: i32[], from: i32): boolean {
+function seq_matches(b: [u8], s: Seq, gs: i32[], from: i32): bool {
   for k in from..gs.len() {
     if (!seq_has(b, s, k - from, gs[k])) {
       return false;
@@ -1222,7 +1222,7 @@ function seq_matches(b: [u8], s: Seq, gs: i32[], from: i32): boolean {
 }
 
 // The lookup `li` of the GSUB or GPOS table at `t`.
-function lookup_of(f: Font, t: i32, gpos: boolean, li: i32): Lookup {
+function lookup_of(f: Font, t: i32, gpos: bool, li: i32): Lookup {
   let b = f.data;
   let list = t + u16_at(b, t + 8);
   if (t < 0 || li < 0 || li >= u16_at(b, list)) {
@@ -1279,7 +1279,7 @@ function mark_set(f: Font, set: i32): i32 {
 }
 
 // Whether the GDEF table gives the glyph classes.
-pub function (f: Font) has_glyph_classes(): boolean {
+pub function (f: Font) has_glyph_classes(): bool {
   return gdef_offset(f, 4) != 0;
 }
 
@@ -1317,12 +1317,12 @@ function with_class(p: i32, c: i32): i32 {
 }
 
 // The right-to-left flag alone does not filter any glyph class.
-function filters_classes(l: Lookup): boolean {
+function filters_classes(l: Lookup): bool {
   return (l.flag & ~1) != 0 || l.set >= 0;
 }
 
 // Whether the flags of `l` make it skip the glyph at `i` of `r`.
-function skipped(f: Font, l: Lookup, r: Run, i: i32): boolean {
+function skipped(f: Font, l: Lookup, r: Run, i: i32): bool {
   return filters_classes(l) && skipped_class(f, l, r, i);
 }
 
@@ -1330,7 +1330,7 @@ function skipped(f: Font, l: Lookup, r: Run, i: i32): boolean {
 // tells is not a mark. The flag of the bases is 2 and that of the ligatures
 // is 4.
 @inline
-function skips(f: Font, l: Lookup, r: Run, i: i32): boolean {
+function skips(f: Font, l: Lookup, r: Run, i: i32): bool {
   let g = r.glyphs[i];
   if (g >= 0 && g < f.classes.len() && f.classes[g] < 3u8) {
     return (l.flag & f.classes[g] as i32 << 1) != 0;
@@ -1338,7 +1338,7 @@ function skips(f: Font, l: Lookup, r: Run, i: i32): boolean {
   return skipped_class(f, l, r, i);
 }
 
-function skipped_class(f: Font, l: Lookup, r: Run, i: i32): boolean {
+function skipped_class(f: Font, l: Lookup, r: Run, i: i32): bool {
   let g = r.glyphs[i];
   let c = f.class_at(r, i);
   if (c == 1 && (l.flag & 2) != 0 || c == 2 && (l.flag & 4) != 0) {
@@ -1368,7 +1368,7 @@ function input_matcher(r: Run, l: Lookup, a: Apply, i: i32): Matcher {
 
 // The matcher of the glyphs before or after the input of `l` at `i`. They
 // stay in the syllable of `i` only with `same_syllable`.
-function context_matcher(r: Run, l: Lookup, a: Apply, i: i32, same_syllable: boolean): Matcher {
+function context_matcher(r: Run, l: Lookup, a: Apply, i: i32, same_syllable: bool): Matcher {
   let syllable = if (same_syllable) { syllable_at(r, l, a, i) } else { 0 };
   return Matcher { mask: -1, syllable: syllable, zwnj: l.gpos || (a.opts & MANUAL_ZWNJ) == 0, zwj: true };
 }
@@ -1411,13 +1411,13 @@ function match_at(f: Font, r: Run, l: Lookup, m: Matcher, j: i32, s: Seq, k: i32
 
 // Whether a glyph with the properties `p` is default ignorable. As in
 // HarfBuzz, a glyph that a GSUB lookup substituted is not.
-pub function is_ignorable(p: i32): boolean {
+pub function is_ignorable(p: i32): bool {
   return (p & IGNORABLE) != 0 && (p & SUBSTITUTED) == 0;
 }
 
 // Whether a glyph with the properties `p` is a default ignorable glyph that
 // the search can skip.
-function may_skip(p: i32, m: Matcher, gpos: boolean): boolean {
+function may_skip(p: i32, m: Matcher, gpos: bool): bool {
   return is_ignorable(p) && (m.zwnj || (p & ZWNJ) == 0) && (m.zwj || (p & ZWJ) == 0) && (gpos || (p & HIDDEN) == 0);
 }
 
@@ -1434,7 +1434,7 @@ function plain_next(r: Run, l: Lookup, i: i32): i32 {
   return if (j < r.glyphs.len() && !filters_classes(l) && (r.props[j] & IGNORABLE) == 0) { j } else { -1 };
 }
 
-function seq_has(b: [u8], s: Seq, k: i32, g: i32): boolean {
+function seq_has(b: [u8], s: Seq, k: i32, g: i32): bool {
   let v = u16_at(b, s.at + 2 * k);
   if (s.kind == 0) {
     return v == g;
@@ -1485,7 +1485,7 @@ function input_positions(f: Font, r: Run, l: Lookup, a: Apply, i: i32, s: Seq): 
 // flags of `l` skip it. When `i` is on a part of a ligature, `j` must be on
 // the same part, unless the flags skip the base of the ligature. Else `j`
 // must not be on a part of another ligature.
-function same_ligature(f: Font, r: Run, l: Lookup, i: i32, j: i32, base0: i32): (boolean, i32) {
+function same_ligature(f: Font, r: Run, l: Lookup, i: i32, j: i32, base0: i32): (bool, i32) {
   let (first_id, first_part) = (lig_id(r.ligs[i]), lig_part(r.ligs[i]));
   let (this_id, this_part) = (lig_id(r.ligs[j]), lig_part(r.ligs[j]));
   if (first_id == 0 || first_part == 0) {
@@ -1513,7 +1513,7 @@ function ligature_base(f: Font, r: Run, l: Lookup, i: i32, id: i32): i32 {
 
 // Whether the glyphs from `i` in the direction `step` match `s`. With
 // `same_syllable` they must be in the syllable of `i`.
-function matched_context(f: Font, r: Run, l: Lookup, a: Apply, i: i32, s: Seq, step: i32, same_syllable: boolean): boolean {
+function matched_context(f: Font, r: Run, l: Lookup, a: Apply, i: i32, s: Seq, step: i32, same_syllable: bool): bool {
   let m = context_matcher(r, l, a, i, same_syllable);
   let j = i;
   for k in 0..s.n {
@@ -1679,7 +1679,7 @@ function ligature_parts(f: Font, r: Run, l: Lookup, at: i32, i: i32, a: Apply): 
 // cluster, the mask, the values and the ligature of the glyph at `i`, and
 // they are SUBSTITUTED. With `multiplied`, they are MULTIPLIED too, and
 // each one is a part of the glyph when the glyph is not in a ligature.
-function replaced(own r: Run, i: i32, to: i32[], multiplied: boolean): Run {
+function replaced(own r: Run, i: i32, to: i32[], multiplied: bool): Run {
   let parts = multiplied && lig_id(r.ligs[i]) == 0;
   let prop = r.props[i] | SUBSTITUTED | (if (multiplied) { MULTIPLIED } else { 0 });
   let run = if (to.len() == 1) { r } else { resized(r, i, to.len()) };
@@ -1804,7 +1804,7 @@ function without_joined(own r: Run): Run {
   while (n < gs.len() && gs[n] != JOINED) {
     n += 1;
   }
-  return Run { ...r, glyphs: gs.filter((g: i32): boolean => g != JOINED), clusters: kept(r.clusters, gs, n), masks: kept(r.masks, gs, n), ligs: kept(r.ligs, gs, n), props: kept(r.props, gs, n), vars: kept(r.vars, gs, n) };
+  return Run { ...r, glyphs: gs.filter((g: i32): bool => g != JOINED), clusters: kept(r.clusters, gs, n), masks: kept(r.masks, gs, n), ligs: kept(r.ligs, gs, n), props: kept(r.props, gs, n), vars: kept(r.vars, gs, n) };
 }
 
 // The numbers of `xs` whose glyph in `gs` is not JOINED. The first such glyph
@@ -1866,7 +1866,7 @@ function with_ligature_values(f: Font, own r: Run, ps: i32[]): Run {
 
 // The properties `p` of a new ligature glyph. A glyph that is not a base or
 // a mark with marks after it takes the class of a ligature.
-function lig_class(p: i32, is_lig: boolean): i32 {
+function lig_class(p: i32, is_lig: bool): i32 {
   return if (is_lig) { with_class(p, 2) } else { p };
 }
 
@@ -1880,7 +1880,7 @@ function next_serial(serial: i32): i32 {
 // the ligature `id`, or 0 when they are a base and its marks. A skipped mark
 // between two parts takes the part before it, and so do the marks after the
 // last part.
-function with_parts(f: Font, own r: Run, ps: i32[], id: i32, mark_lig: boolean): Run {
+function with_parts(f: Font, own r: Run, ps: i32[], id: i32, mark_lig: bool): Run {
   let run = r;
   let last_n = lig_parts(f, run, ps[0]);
   let total = last_n;
@@ -2088,7 +2088,7 @@ struct Joins { left: i32, more: i32[] }
 //
 // A pair adjustment is the one lookup that can have `g` and give false,
 // when it does not move its second glyph.
-pub function (f: Font) joins(ls: i32[], gpos: boolean, g: i32): boolean {
+pub function (f: Font) joins(ls: i32[], gpos: bool, g: i32): bool {
   let t = if (gpos) { f.gpos } else { f.gsub };
   if (t < 0) {
     return false;
@@ -2114,7 +2114,7 @@ pub function (f: Font) joins(ls: i32[], gpos: boolean, g: i32): boolean {
 
 // Whether the flags `flag` of a lookup can skip a glyph of the class
 // `class`. The flags can name a set of marks, so it is true for each mark.
-function can_skip(flag: i32, class: i32): boolean {
+function can_skip(flag: i32, class: i32): bool {
   return class == 3 || class == 1 && (flag & 2) != 0 || class == 2 && (flag & 4) != 0;
 }
 
@@ -2144,7 +2144,7 @@ function lookup_joins(f: Font, l: Lookup, g: i32, class: i32, js: Joins): Joins 
 // Whether the GPOS subtable `st` of a type that has no rules can join two
 // glyphs over `g`. A pair adjustment that moves its second glyph does. A
 // cursive join and a mark do when they are `g`.
-function position_joins(b: [u8], st: i32, kind: i32, g: i32): boolean {
+function position_joins(b: [u8], st: i32, kind: i32, g: i32): bool {
   return match (kind) {
     1 => false,
     2 => u16_at(b, st + 6) != 0,
@@ -2197,7 +2197,7 @@ function ligature_joins(b: [u8], st: i32, g: i32, js: Joins): Joins {
 }
 
 // Whether a value of `s` matches the glyph `g`.
-function seq_holds(b: [u8], s: Seq, g: i32): boolean {
+function seq_holds(b: [u8], s: Seq, g: i32): bool {
   for k in 0..s.n {
     if (seq_has(b, s, k, g)) {
       return true;
@@ -2272,7 +2272,7 @@ function rule_joins(b: [u8], st: i32, kind: i32, at: i32, g: i32, js: Joins): Jo
 
 // Cache a lookup and its first-glyph coverage for use across text runs.
 // `pairs` tells that `pairs_placed` applies the lookup.
-pub struct PreparedLookup { font: Font, lookup: Lookup, reverse: boolean, pairs: boolean, kerns: Option[Kerns], skips: Digest, digests: u64[] }
+pub struct PreparedLookup { font: Font, lookup: Lookup, reverse: bool, pairs: bool, kerns: Option[Kerns], skips: Digest, digests: u64[] }
 
 // The most 16-bit values that `prepare_lookups` keeps for its lookups. The
 // tables that come after them are searched in the font.
@@ -2284,7 +2284,7 @@ const MAX_SUBTABLES: i32 = 4096;
 // A prepared lookup for each of the lookups `ls` of the GSUB table, or of
 // the GPOS table with `gpos`. A lookup with no room for its subtables keeps
 // no facts of them, and applies as a lookup with no preparation.
-pub function (f: Font) prepare_lookups(ls: i32[], gpos: boolean): PreparedLookup[] {
+pub function (f: Font) prepare_lookups(ls: i32[], gpos: bool): PreparedLookup[] {
   let out: PreparedLookup[] = [];
   let room = MAX_DENSE;
   let left = MAX_SUBTABLES;
@@ -2344,7 +2344,7 @@ function skipped_glyphs(l: Lookup, classes: Digest[]): Digest {
 
 // The lookup `l` prepared. With `reads` it keeps the facts of its subtables,
 // and `room` values of their tables at most.
-function prepared_lookup(f: Font, l: Lookup, reads: boolean, room: i32, classes: Digest[]): PreparedLookup {
+function prepared_lookup(f: Font, l: Lookup, reads: bool, room: i32, classes: Digest[]): PreparedLookup {
   let reverse = !l.gpos && l.count > 0 && subtable(f.data, l, 0).1 == 8;
   let skips = skipped_glyphs(l, classes);
   if (!reads) {
@@ -2352,7 +2352,7 @@ function prepared_lookup(f: Font, l: Lookup, reads: boolean, room: i32, classes:
     return PreparedLookup { font: f, lookup: l, reverse: reverse, pairs: false, kerns: None, skips: skips, digests: [full, full, full] };
   }
   let facts = with_subtables(f.data, l, room);
-  let pairs = l.gpos && l.count > 0 && l.count < SUBTABLES_PER_ATTEMPT && facts.subs.all((sub: Subtable): boolean => sub.kind == 2);
+  let pairs = l.gpos && l.count > 0 && l.count < SUBTABLES_PER_ATTEMPT && facts.subs.all((sub: Subtable): bool => sub.kind == 2);
   return PreparedLookup { font: f, lookup: facts, reverse: reverse, pairs: pairs, kerns: if (pairs) { kerns_of(f, facts) } else { None }, skips: skips, digests: lookup_digests(f.data, facts) };
 }
 
@@ -2373,7 +2373,7 @@ const KERN_FIRST: u8 = 2;
 // format 2, `cells` also has the class of each second glyph from `second`, at
 // `twos`, and the subtable has `columns` classes of them. In format 1, the
 // first pair set has its bits at `twos` of `sets`, and `columns` has no use.
-struct KernTable { by_class: boolean, at: i32, first: i32, count: i32, ones: i32, second: i32, seconds: i32, twos: i32, columns: i32 }
+struct KernTable { by_class: bool, at: i32, first: i32, count: i32, ones: i32, second: i32, seconds: i32, twos: i32, columns: i32 }
 
 // The `Kerns` of the prepared pair adjustment `l`. There is none when the
 // font has no table of its glyph classes, when a mark set filters the glyphs,
@@ -2415,7 +2415,7 @@ function kerns_of(f: Font, l: Lookup): Option[Kerns] {
 // 1 more than the index of the pair set of the first glyph `g`, or with
 // `by_class` than its class, or 0 when `sub` has no pair with it. `sub` has
 // `rows` pair sets or classes.
-function first_number(l: Lookup, sub: Subtable, by_class: boolean, rows: i32, g: i32): i32 {
+function first_number(l: Lookup, sub: Subtable, by_class: bool, rows: i32, g: i32): i32 {
   let k = dense_value(l, sub.covered, g) - 1;
   let row = if (k < 0 || !by_class) { k } else { dense_value(l, sub.one, g) };
   return if (row < rows) { row + 1 } else { 0 };
@@ -2436,7 +2436,7 @@ function skip_states(classes: u8[], flag: i32): u8[] {
 
 // Whether `sub` has dense tables, and each pair of it only moves the first
 // glyph along the line.
-function moves_the_pen(b: [u8], sub: Subtable): boolean {
+function moves_the_pen(b: [u8], sub: Subtable): bool {
   let known = match (u16_at(b, sub.at)) {
     1 => true,
     2 => sub.one.count >= 0 && sub.two.count >= 0,
@@ -2523,13 +2523,13 @@ function kern_state(states: u8[], g: i32): u8 {
 // Whether the glyph `g` at `j` can be the second of a pair with the glyph
 // before it, as far as its class, its mask and its properties tell.
 @inline
-function pairs_directly(r: Run, states: u8[], a: Apply, j: i32, g: i32): boolean {
+function pairs_directly(r: Run, states: u8[], a: Apply, j: i32, g: i32): bool {
   return (kern_state(states, g) & KERN_SKIPS) == 0u8 && (r.props[j] & IGNORABLE) == 0 && (r.masks[j] & a.mask) != 0;
 }
 
 // `pairs_placed` for a lookup with `Kerns`.
 @noinline
-function kerned(f: Font, r: Run, l: Lookup, a: Apply, k: Kerns): (Run, boolean) {
+function kerned(f: Font, r: Run, l: Lookup, a: Apply, k: Kerns): (Run, bool) {
   let b = f.data;
   let advances = r.pos.advances;
   let (gs, ms, states, tables) = (r.glyphs, r.masks, k.glyphs, k.tables);
@@ -2624,7 +2624,7 @@ function starts_of(subs: Subtable[], dense: u16[]): u64[] {
 }
 
 // `only` of a lookup with the subtables `subs`.
-function only_kind(b: [u8], gpos: boolean, subs: Subtable[]): i32 {
+function only_kind(b: [u8], gpos: bool, subs: Subtable[]): i32 {
   if (gpos || subs.len() == 0 || subs.len() >= SUBTABLES_PER_ATTEMPT) {
     return 0;
   }
@@ -2638,7 +2638,7 @@ function only_kind(b: [u8], gpos: boolean, subs: Subtable[]): i32 {
 }
 
 // Whether a sequence of the subtable at `at` has no glyphs.
-function has_empty_sequence(b: [u8], at: i32): boolean {
+function has_empty_sequence(b: [u8], at: i32): bool {
   for k in 0..u16_at(b, at + 4) {
     if (u16_at(b, at + u16_at(b, at + 6 + 2 * k)) == 0) {
       return true;
@@ -2653,7 +2653,7 @@ const MAX_READS: i32 = 4096;
 // The second glyph of each ligature of the subtables `subs`, or each glyph
 // when a subtable has another type, when a ligature has one part, or when the
 // subtables have too many ligatures.
-function ligature_seconds(b: [u8], gpos: boolean, subs: Subtable[]): Digest {
+function ligature_seconds(b: [u8], gpos: bool, subs: Subtable[]): Digest {
   let out = NO_GLYPH;
   let left = MAX_READS;
   for sub in subs {
@@ -2681,7 +2681,7 @@ function ligature_seconds(b: [u8], gpos: boolean, subs: Subtable[]): Digest {
 
 // The glyphs that the subtables `subs` of the types 1, 2 and 4 can give, or
 // each glyph when a subtable has another type or can give too many glyphs.
-function products_of(b: [u8], gpos: boolean, subs: Subtable[]): Digest {
+function products_of(b: [u8], gpos: bool, subs: Subtable[]): Digest {
   let out = NO_GLYPH;
   let left = MAX_READS;
   for sub in subs {
@@ -2715,7 +2715,7 @@ function product(b: [u8], kind: i32, at: i32, m: i32): i32 {
 // place. The table is a class definition, or a coverage table with `cover`.
 // A table that is not in the order of its glyphs gives NOT_DENSE, and so
 // does one that makes `xs` larger than `room`.
-function with_dense(own xs: u16[], b: [u8], at: i32, cover: boolean, room: i32): (u16[], Dense) {
+function with_dense(own xs: u16[], b: [u8], at: i32, cover: bool, room: i32): (u16[], Dense) {
   let format = u16_at(b, at);
   if (!cover && format == 1) {
     return with_class_array(xs, b, at, room);
@@ -2866,7 +2866,7 @@ function digest_bits(lo: i32, hi: i32, shift: i32): u64 {
 // Whether the digest at `at` of `ds` can hold the glyph `g`. A digest that
 // `ds` does not have holds each glyph.
 @inline
-function digest_has(ds: [u64], at: i32, g: i32): boolean {
+function digest_has(ds: [u64], at: i32, g: i32): bool {
   if (at + 2 >= ds.len()) {
     return true;
   }
@@ -2932,13 +2932,13 @@ pub function apply_each(ps: PreparedLookup[], r: Run, masks: i32[], opts: i32[])
 // Whether a run with the digest `all` can have a glyph that `p` starts at and
 // the second part of one of its ligatures.
 @inline
-function can_hold(p: PreparedLookup, all: Digest): boolean {
+function can_hold(p: PreparedLookup, all: Digest): bool {
   return shares(Digest { a: p.digests[0], b: p.digests[1], c: p.digests[2] }, all) && shares(p.lookup.seconds, all);
 }
 
 // Whether each word of `x` and of `y` has a bit in common.
 @inline
-function shares(x: Digest, y: Digest): boolean {
+function shares(x: Digest, y: Digest): bool {
   return (x.a & y.a) != 0u64 && (x.b & y.b) != 0u64 && (x.c & y.c) != 0u64;
 }
 
@@ -2966,7 +2966,7 @@ function bits_of_all(ms: i32[]): i32 {
 
 // `r` after `p` at each glyph that it tries, and whether `p` applied at one
 // of them. A lookup that did not apply changed only the attempts of the run.
-function applied_prepared(p: PreparedLookup, r: Run, mask: i32, opts: i32): (Run, boolean) {
+function applied_prepared(p: PreparedLookup, r: Run, mask: i32, opts: i32): (Run, bool) {
   let a = Apply { mask: mask, opts: opts, base: r.glyphs.len() };
   if (p.reverse) {
     return (reverse_substituted(p.font, r, p.lookup, a), true);
@@ -2991,7 +2991,7 @@ function with_attempts_taken(r: Run, tried: i32): Run {
 // Whether the digest `d0`, `d4`, `d9` and `starts` hold a glyph of `r` that the lookup
 // of `p` tries with the mask `mask`.
 @noinline
-function holds_tried(p: PreparedLookup, r: Run, mask: i32, d0: u64, d4: u64, d9: u64): boolean {
+function holds_tried(p: PreparedLookup, r: Run, mask: i32, d0: u64, d4: u64, d9: u64): bool {
   let (gs, ms, starts) = (r.glyphs, r.masks, p.lookup.starts);
   let filter = filters_classes(p.lookup);
   for i in 0..gs.len() {
@@ -3056,7 +3056,7 @@ pub function (f: Font) position(r: Run, li: i32, mask: i32, opts: i32): Run {
 // glyph to the last, and whether `l` applied at one of them. Each glyph that
 // `l` tries takes one from the attempts of the run, and the lookup stops when
 // none are left.
-function applied_to_each(f: Font, r: Run, l: Lookup, a: Apply, digests: [u64]): (Run, boolean) {
+function applied_to_each(f: Font, r: Run, l: Lookup, a: Apply, digests: [u64]): (Run, bool) {
   if (l.only == 2) {
     return multiplied(f, r, l, a, digests);
   }
@@ -3156,7 +3156,7 @@ function next_start(l: Lookup, r: Run, mask: i32, i: i32, budget: i32): (i32, i3
 
 // `applied_to_each` for a lookup of sequences only. It finds the sequence of
 // each glyph first, and then makes room for all of them.
-function multiplied(f: Font, r: Run, l: Lookup, a: Apply, digests: [u64]): (Run, boolean) {
+function multiplied(f: Font, r: Run, l: Lookup, a: Apply, digests: [u64]): (Run, bool) {
   let b = f.data;
   let run = r;
   let budget = r.ops;
@@ -3269,7 +3269,7 @@ function with_room(own xs: i32[], at: i32[], grown: i32[], more: i32): i32[] {
 // `tries`, or true for a lookup that is not prepared or that has too many
 // subtables for one attempt.
 @inline
-function can_try(b: [u8], r: Run, l: Lookup, i: i32): boolean {
+function can_try(b: [u8], r: Run, l: Lookup, i: i32): bool {
   let n = l.subs.len();
   return n == 0 || n >= SUBTABLES_PER_ATTEMPT || tries(b, r, l, i);
 }
@@ -3277,7 +3277,7 @@ function can_try(b: [u8], r: Run, l: Lookup, i: i32): boolean {
 // Whether the prepared lookup `l` can apply to the glyph at `i`: a subtable
 // covers it, and the next glyph can be the second part of a ligature.
 @inline
-function tries(b: [u8], r: Run, l: Lookup, i: i32): boolean {
+function tries(b: [u8], r: Run, l: Lookup, i: i32): bool {
   let g = r.glyphs[i];
   let j = plain_next(r, l, i);
   if (j >= 0 && !in_digest(l.seconds, r.glyphs[j])) {
@@ -3341,7 +3341,7 @@ A lookup that attaches a glyph keeps the distance to the glyph that it attaches 
 <<positioning>>=
 // `r` with the advance of each glyph from the font, no offsets and no
 // attachments. `rtl` is true for a run that goes from right to left.
-pub function (f: Font) with_advances(r: Run, rtl: boolean): Run {
+pub function (f: Font) with_advances(r: Run, rtl: bool): Run {
   let advances = __alloc_i32(r.glyphs.len());
   let fixed = f.coords.len() == 0;
   for i in 0..r.glyphs.len() {
@@ -3420,7 +3420,7 @@ function pair_placed(f: Font, own r: Run, l: Lookup, st: i32, cov: i32, i: i32, 
 // `r` after the prepared lookup `l`, whose subtables are all pair
 // adjustments, at each glyph whose mask has a bit of `a.mask`, and whether
 // `l` applied at one of them, as `applied_to_each` gives it.
-function pairs_placed(f: Font, r: Run, l: Lookup, a: Apply): (Run, boolean) {
+function pairs_placed(f: Font, r: Run, l: Lookup, a: Apply): (Run, bool) {
   let run = r;
   let budget = r.ops;
   let filter = filters_classes(l);
@@ -3444,7 +3444,7 @@ function pairs_placed(f: Font, r: Run, l: Lookup, a: Apply): (Run, boolean) {
 // `r` after `l` at the glyph `i`, and the index of the next glyph to try, or
 // -1 when no subtable has the pair.
 @inline
-function placed_at(f: Font, own r: Run, l: Lookup, a: Apply, i: i32, filter: boolean): (Run, i32) {
+function placed_at(f: Font, own r: Run, l: Lookup, a: Apply, i: i32, filter: bool): (Run, i32) {
   let b = f.data;
   let j = -1;
   for s in 0..l.subs.len() {
@@ -3474,7 +3474,7 @@ function placed_at(f: Font, own r: Run, l: Lookup, a: Apply, i: i32, filter: boo
 
 // The glyph that `l` pairs with the glyph at `i`, as `next_any` gives it.
 @inline
-function next_pair(f: Font, r: Run, l: Lookup, a: Apply, i: i32, filter: boolean): i32 {
+function next_pair(f: Font, r: Run, l: Lookup, a: Apply, i: i32, filter: bool): i32 {
   let j = i + 1;
   if (j < r.glyphs.len() && (r.props[j] & IGNORABLE) == 0 && (r.masks[j] & a.mask) != 0 && !(filter && skips(f, l, r, j))) {
     return j;
@@ -3621,7 +3621,7 @@ function mark_target(f: Font, r: Run, l: Lookup, st: i32, kind: i32, i: i32, m: 
 // Whether the glyph at `j` is not a later part of a multiple substitution:
 // HarfBuzz attaches a mark only to the first part, but stops at a mark in
 // the sequence.
-function first_part(f: Font, r: Run, j: i32): boolean {
+function first_part(f: Font, r: Run, j: i32): bool {
   let part = lig_part(r.ligs[j]);
   if ((r.props[j] & MULTIPLIED) == 0 || part == 0 || j == 0) {
     return true;
@@ -3632,7 +3632,7 @@ function first_part(f: Font, r: Run, j: i32): boolean {
 
 // Whether two marks with the ligature values `a` and `b` are on the same
 // part of a ligature, or one of them is a ligature of marks.
-function same_part(a: i32, b: i32): boolean {
+function same_part(a: i32, b: i32): bool {
   let (id1, id2) = (lig_id(a), lig_id(b));
   let (c1, c2) = (lig_part(a), lig_part(b));
   if (id1 == id2) {
@@ -3697,7 +3697,7 @@ function kern_table(b: [u8], t: i32, end0: i32): i32[] {
 
 // The `n` subtables from `at0` of a kern table that ends at `end`, as
 // `kern_table` gives them, of the version of Apple with `apple`.
-function kern_subtables_at(b: [u8], at0: i32, n: i32, end: i32, apple: boolean): i32[] {
+function kern_subtables_at(b: [u8], at0: i32, n: i32, end: i32, apple: bool): i32[] {
   let none: i32[] = [];
   let head = if (apple) { 8 } else { 6 };
   let (at, out, i) = (at0, none, 0);
@@ -3715,7 +3715,7 @@ function kern_subtables_at(b: [u8], at0: i32, n: i32, end: i32, apple: boolean):
 }
 
 // The flags of a subtable with the coverage byte `c`.
-function kern_flags(c: i32, apple: boolean): i32 {
+function kern_flags(c: i32, apple: bool): i32 {
   if (apple) {
     return (if ((c & 0x80) == 0) { KERN_HORIZONTAL } else { 0 }) | (if ((c & 0x40) != 0) { KERN_CROSS } else { 0 }) | (if ((c & 0x20) != 0) { KERN_VARIATION } else { 0 });
   }
@@ -3724,7 +3724,7 @@ function kern_flags(c: i32, apple: boolean): i32 {
 
 // Whether the subtable at `at` of the format `format`, with its data at
 // `d`, stays before `limit`, as HarfBuzz checks it.
-function kern_subtable_ok(b: [u8], at: i32, d: i32, format: i32, limit: i32): boolean {
+function kern_subtable_ok(b: [u8], at: i32, d: i32, format: i32, limit: i32): bool {
   if (format == 0) {
     return d + 8 <= limit && d + 8 + 6 * u16_at(b, d) <= limit;
   }
@@ -3738,18 +3738,18 @@ function kern_subtable_ok(b: [u8], at: i32, d: i32, format: i32, limit: i32): bo
 }
 
 // Whether the class table of format 2 at `at` stays before `limit`.
-function class_table_ok(b: [u8], at: i32, limit: i32): boolean {
+function class_table_ok(b: [u8], at: i32, limit: i32): bool {
   return at + 4 <= limit && at + 4 + 2 * u16_at(b, at + 2) <= limit;
 }
 
 // Whether the font has a kern table with a subtable.
-pub function (f: Font) has_kern_table(): boolean {
+pub function (f: Font) has_kern_table(): bool {
   return f.kern.len() > 0;
 }
 
 // Whether a subtable of the kern table has the format `format`, or with
 // `format` of -1, is cross-stream.
-function kern_has(f: Font, format: i32): boolean {
+function kern_has(f: Font, format: i32): bool {
   let k = 0;
   while (k < f.kern.len()) {
     if (format < 0 && (f.kern[k + 3] & KERN_CROSS) != 0 || f.kern[k + 2] == format) {
@@ -3761,12 +3761,12 @@ function kern_has(f: Font, format: i32): boolean {
 }
 
 // Whether a subtable of the kern table is a state machine, of format 1.
-pub function (f: Font) has_kern_machine(): boolean {
+pub function (f: Font) has_kern_machine(): bool {
   return kern_has(f, 1);
 }
 
 // Whether a subtable of the kern table moves the glyphs up or down.
-pub function (f: Font) has_cross_kern(): boolean {
+pub function (f: Font) has_cross_kern(): bool {
   return kern_has(f, -1);
 }
 
@@ -3812,7 +3812,7 @@ function cross_chained(own p: Positions): Positions {
 
 // Whether a glyph of `r` is a first glyph of the subtable `sub`, which
 // HarfBuzz asks before it applies the subtable.
-function kern_touches(f: Font, r: Run, sub: i32[]): boolean {
+function kern_touches(f: Font, r: Run, sub: i32[]): bool {
   let b = f.data;
   let (at, d, format) = (sub[0], sub[0] + sub[4], sub[2]);
   if (format == 3) {
@@ -3831,7 +3831,7 @@ function kern_touches(f: Font, r: Run, sub: i32[]): boolean {
 
 // Whether glyph `g` is the first glyph of a pair of the subtable of format 0
 // with its data at `d`.
-function first_of_pair(b: [u8], d: i32, g: i32): boolean {
+function first_of_pair(b: [u8], d: i32, g: i32): bool {
   let lo = 0;
   let hi = u16_at(b, d);
   while (lo < hi) {
@@ -3859,7 +3859,7 @@ function kern_class(b: [u8], at: i32, g: i32): i32 {
 // The positions of `r` after the subtable `sub`, for the glyphs in the
 // visual order `order`. A pair is a glyph and the next glyph that is not a
 // mark and not default ignorable.
-function kerned_by(f: Font, r: Run, order: i32[], sub: i32[], cross: boolean): Positions {
+function kerned_by(f: Font, r: Run, order: i32[], sub: i32[], cross: bool): Positions {
   let p = r.pos;
   let marks = Lookup { kind: 0, flag: 8, at: 0, count: 0, set: -1, table: 0, gpos: true, subs: [], dense: [], seconds: EACH_GLYPH, products: EACH_GLYPH, marks: NOT_DENSE, only: 0, starts: [] };
   let idx = 0;
@@ -3969,7 +3969,7 @@ function axis_index(f: Font, tag: string): i32 {
 }
 
 // True when the font has the axis `tag`, such as "wght" for the weight.
-pub function (f: Font) has_axis(tag: string): boolean {
+pub function (f: Font) has_axis(tag: string): bool {
   return axis_index(f, tag) >= 0;
 }
 
@@ -4078,7 +4078,7 @@ function tuple_scalar(f: Font, peak: i32, mid: i32): f64 {
 
 // A list of point numbers from the font. `every` is true for the list that
 // names each point of the glyph. `next` is the offset after the list.
-struct PointList { points: i32[], every: boolean, next: i32 }
+struct PointList { points: i32[], every: bool, next: i32 }
 
 function packed_points(b: [u8], at: i32): PointList {
   let n = u8_at(b, at);
@@ -4170,7 +4170,7 @@ function between(c: i32, ca: i32, cb: i32, da: f64, db: f64): f64 {
 // Gives each point of the contour from `first` to `last` that the tuple
 // does not name a delta from the named points before it and after it. `cs`
 // holds the coordinates of the default design.
-function fill_contour(own d: f64[], named: boolean[], cs: i32[], first: i32, last: i32): f64[] {
+function fill_contour(own d: f64[], named: bool[], cs: i32[], first: i32, last: i32): f64[] {
   let ts: i32[] = [];
   for i in first..last + 1 {
     if (named[i]) {
@@ -4198,7 +4198,7 @@ function fill_contour(own d: f64[], named: boolean[], cs: i32[], first: i32, las
   return out;
 }
 
-function fill(own d: f64[], named: boolean[], cs: i32[], ends: i32[]): f64[] {
+function fill(own d: f64[], named: bool[], cs: i32[], ends: i32[]): f64[] {
   let out = d;
   let first = 0;
   for e in ends {
@@ -4222,7 +4222,7 @@ function tuple_deltas(l: PointList, values: i32[], from: i32, cs: i32[], ends: i
     return out;
   }
   out = zeros(total);
-  let named: boolean[] = [];
+  let named: bool[] = [];
   for i in 0..total {
     named = named.append(false);
   }
@@ -4442,7 +4442,7 @@ function advance_delta(f: Font, g: i32): f64 {
 // A point of an outline, in font units, on the curve or a control point.
 // Two control points of a cubic curve of CFF come in a row, and each has
 // `cubic`.
-struct Point { x: f64, y: f64, on: boolean, cubic: boolean }
+struct Point { x: f64, y: f64, on: bool, cubic: bool }
 
 // The points of a simple glyph in font units, the flags of each, and the
 // last point of each contour. For a composite glyph, the points are the
@@ -4685,7 +4685,7 @@ function split_contours(pts: Point[], ends: i32[]): Point[][] {
 // A part of a composite glyph: the glyph, its offset, its matrix, and the
 // offset of the next part in the font, or -1 after the last part. With
 // `metrics`, the composite glyph has the origin of this part.
-struct Part { glyph: i32, dx: i32, dy: i32, a: f64, b: f64, c: f64, d: f64, metrics: boolean, next: i32 }
+struct Part { glyph: i32, dx: i32, dy: i32, a: f64, b: f64, c: f64, d: f64, metrics: bool, next: i32 }
 
 function read_part(b: [u8], at0: i32): Part {
   let flags = u16_at(b, at0);
@@ -5022,7 +5022,7 @@ function bias(n: i32): i32 {
 // contours that are done and the one that is open, the count of stems, and
 // whether the width is settled. `ops` counts the operators that ran.
 // `vsindex` selects the regions of a blend.
-struct T2 { stack: f64[], x: f64, y: f64, cs: Point[][], cur: Point[], stems: i32, width: boolean, done: boolean, ops: i32, vsindex: i32 }
+struct T2 { stack: f64[], x: f64, y: f64, cs: Point[][], cur: Point[], stems: i32, width: bool, done: bool, ops: i32, vsindex: i32 }
 
 // The most operators of one glyph, and the depth of the calls of
 // subroutines. A hostile font can call the same subroutine many times.
@@ -5081,15 +5081,15 @@ function run(f: Font, local: i32, own st: T2, start: i32, end: i32, depth: i32):
 
 // The first bytes of a number, of a call of a local or a global
 // subroutine, and of a hint mask or a counter mask.
-function is_number(b0: i32): boolean {
+function is_number(b0: i32): bool {
   return b0 >= 32 || b0 == 28;
 }
 
-function is_call(b0: i32): boolean {
+function is_call(b0: i32): bool {
   return b0 == 10 || b0 == 29;
 }
 
-function is_mask(b0: i32): boolean {
+function is_mask(b0: i32): bool {
   return b0 == 19 || b0 == 20;
 }
 
@@ -5179,7 +5179,7 @@ function cleared(own t: T2): T2 {
 
 // The state with the width settled: the first number of the stack is the
 // width when `extra` is true.
-function settled(own t: T2, extra: boolean): T2 {
+function settled(own t: T2, extra: bool): T2 {
   if (t.width || !extra) {
     return T2 { ...t, width: true };
   }
@@ -5195,15 +5195,15 @@ function stemmed(own t: T2): T2 {
 }
 
 // The stem operators, the moves and the lines.
-function is_stem(op: i32): boolean {
+function is_stem(op: i32): bool {
   return op == 1 || op == 3 || op == 18 || op == 23;
 }
 
-function is_move(op: i32): boolean {
+function is_move(op: i32): bool {
   return op == 21 || op == 22 || op == 4;
 }
 
-function is_line(op: i32): boolean {
+function is_line(op: i32): bool {
   return op == 5 || op == 6 || op == 7;
 }
 
@@ -5305,7 +5305,7 @@ function curved(own t: T2, op: i32): T2 {
 
 // rrcurveto, or rcurveline with `line` true: curves of six numbers, then a
 // line from the last two.
-function curves_then_line(own t: T2, line: boolean): T2 {
+function curves_then_line(own t: T2, line: bool): T2 {
   let s = t.stack;
   let n = s.len();
   let room = if (line) { n - 2 } else { n };
@@ -5337,7 +5337,7 @@ function line_curve(own t: T2): T2 {
 // hhcurveto, with `across` true, or vvcurveto: curves that start and end
 // horizontal, or vertical. An odd first number moves the first point
 // across.
-function straight_curves(own t: T2, across: boolean): T2 {
+function straight_curves(own t: T2, across: bool): T2 {
   let s = t.stack;
   let n = s.len();
   let out = t;
@@ -5353,7 +5353,7 @@ function straight_curves(own t: T2, across: boolean): T2 {
 
 // hvcurveto, with `across` true, or vhcurveto: curves whose tangents change
 // between horizontal and vertical. A fifth number ends the last curve.
-function turning_curves(own t: T2, across: boolean): T2 {
+function turning_curves(own t: T2, across: bool): T2 {
   let s = t.stack;
   let n = s.len();
   let out = t;
@@ -5431,7 +5431,7 @@ function top_dict(b: [u8], at: i32): (i32, i32) {
 // A real number of a DICT while its nibbles are read: the digits as one
 // number, the count of the digits after the point, and the exponent.
 // `part` is 0 before the point, 1 after it, and 2 in the exponent.
-struct Real { digits: f64, places: i32, exponent: i32, negative: boolean, down: boolean, part: i32 }
+struct Real { digits: f64, places: i32, exponent: i32, negative: bool, down: bool, part: i32 }
 
 function (r: Real) with_nibble(n: i32): Real {
   if (n <= 9 && r.part == 2) {
@@ -5542,7 +5542,7 @@ pub function parse_cff(data: u8[]): Option[Font] {
 }
 
 // Whether the font has a CID-keyed CFF table.
-pub function (f: Font) cff_is_cid(): boolean {
+pub function (f: Font) cff_is_cid(): bool {
   if (f.cff.top < 0) {
     return false;
   }
@@ -5571,7 +5571,7 @@ function usual_charset(kind: i32, glyphs: i32): i32[] {
 // `out` with the identifiers of the ranges of the charset at `at`, up to
 // `glyphs` identifiers. A range has the count of the identifiers after
 // its first one in two bytes with `wide`, and in one byte without it.
-function with_ranges(own out: i32[], b: [u8], at: i32, glyphs: i32, wide: boolean): i32[] {
+function with_ranges(own out: i32[], b: [u8], at: i32, glyphs: i32, wide: bool): i32[] {
   let i = at;
   while (out.len() < glyphs && i < b.len()) {
     let first = u16_at(b, i);
@@ -5770,7 +5770,7 @@ pub function (f: Font) extents(g: i32): Option[Extents] {
 }
 
 // Whether the font is at a place that is not its default design.
-function is_varied(f: Font): boolean {
+function is_varied(f: Font): bool {
   for c in f.coords {
     if (c != 0.0) {
       return true;
@@ -5789,7 +5789,7 @@ function left_bearing(f: Font, g: i32, none: i32): i32 {
 // The box of the points of `cs`, each edge rounded. With `per_axis`, as
 // for CFF, a box with no width or no height has 0 in place of that edge.
 // Else such a box has zero size.
-function points_extents(cs: Point[][], per_axis: boolean): Extents {
+function points_extents(cs: Point[][], per_axis: bool): Extents {
   let (x0, y0, x1, y1) = (1.0e9, 1.0e9, -1.0e9, -1.0e9);
   for c in cs {
     for p in c {
@@ -5806,7 +5806,7 @@ function points_extents(cs: Point[][], per_axis: boolean): Extents {
 
 // The edge `from` rounded, and the distance from it to the edge `to`
 // rounded, or zeros when not `ok`.
-function rounded_span(from: f64, to: f64, ok: boolean): (i32, i32) {
+function rounded_span(from: f64, to: f64, ok: bool): (i32, i32) {
   if (!ok) {
     return (0, 0);
   }
@@ -6110,7 +6110,7 @@ function outline(r: Raster, c: Point[], m: Affine): Raster {
 // `p` with the part of a contour that goes to the point `q`. The part
 // starts after a control point at (`qx`, `qy`) when `control` is true. A
 // line to the `last` point is the line that closes the contour.
-function with_point(own p: vector.Path, q: Point, control: boolean, qx: f64, qy: f64, last: boolean): vector.Path {
+function with_point(own p: vector.Path, q: Point, control: bool, qx: f64, qy: f64, last: bool): vector.Path {
   if (q.on && control) {
     return p.quad_to(qx, qy, q.x, q.y);
   }
@@ -6305,12 +6305,12 @@ function base_record(f: Font, g: i32): i32 {
 }
 
 // Whether glyph `g` has colors in COLR.
-function (f: Font) has_paints(g: i32): boolean {
+function (f: Font) has_paints(g: i32): bool {
   return f.cpal >= 0 && (base_paint(f, g) >= 0 || base_record(f, g) >= 0);
 }
 
 // Whether glyph `g` has colors: in COLR, or as a color bitmap.
-pub function (f: Font) has_colors(g: i32): boolean {
+pub function (f: Font) has_colors(g: i32): bool {
   return f.has_paints(g) || f.has_bitmap(g);
 }
 
@@ -6618,7 +6618,7 @@ function gradient_over(f: Font, at: i32, m: Affine, clip: f64[], own dst: Layer,
 // and its premultiplied color, in the order of the places.
 struct ColorLine { extend: i32, stops: f64[] }
 
-function color_stops(f: Font, at: i32, var: boolean, fg: i32): ColorLine {
+function color_stops(f: Font, at: i32, var: bool, fg: i32): ColorLine {
   let b = f.data;
   let size = if (var) { 10 } else { 6 };
   let stops: f64[] = [];
@@ -6863,7 +6863,7 @@ function i8_at(b: [u8], at: i32): i32 {
 // pixels of the strike, with y up, and the pixels to the em of the strike
 // on each axis. `len` is 0 for no image. With `bottom`, `top` is the place
 // of the bottom edge.
-struct Sbit { at: i32, len: i32, left: i32, top: i32, ppem_x: i32, ppem_y: i32, bottom: boolean }
+struct Sbit { at: i32, len: i32, left: i32, top: i32, ppem_x: i32, ppem_y: i32, bottom: bool }
 
 const NO_SBIT: Sbit = Sbit { at: 0, len: 0, left: 0, top: 0, ppem_x: 0, ppem_y: 0, bottom: false };
 
@@ -6980,7 +6980,7 @@ function better(best: Sbit, s: Sbit, px: f64): Sbit {
 // The data of a glyph has the place of the bottom left corner of its image,
 // a type of four letters and the image. The type `dupe` gives the glyph
 // that has the image, and `again` is whether to read that glyph.
-function sbix_image(f: Font, strike: i32, g: i32, again: boolean): Sbit {
+function sbix_image(f: Font, strike: i32, g: i32, again: bool): Sbit {
   let b = f.data;
   let ppem = u16_at(b, strike);
   let at = strike + u32_at(b, strike + 4 + 4 * g);
@@ -6997,7 +6997,7 @@ function sbix_image(f: Font, strike: i32, g: i32, again: boolean): Sbit {
   return Sbit { at: at + 8, len: len - 8, left: i16_at(b, at), top: i16_at(b, at + 2), ppem_x: ppem, ppem_y: ppem, bottom: true };
 }
 
-function table_tag(b: [u8], at: i32, tag: string): boolean {
+function table_tag(b: [u8], at: i32, tag: string): bool {
   return at >= 0 && b.len() >= at + 4 && b[at] == tag[0] && b[at + 1] == tag[1] && b[at + 2] == tag[2] && b[at + 3] == tag[3];
 }
 
@@ -7021,7 +7021,7 @@ function sbit_for(f: Font, g: i32, px: f64): Sbit {
 }
 
 // Whether glyph `g` has a color bitmap.
-pub function (f: Font) has_bitmap(g: i32): boolean {
+pub function (f: Font) has_bitmap(g: i32): bool {
   return sbit_for(f, g, 0.0).len > 0;
 }
 

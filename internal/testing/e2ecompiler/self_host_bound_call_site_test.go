@@ -30,7 +30,7 @@ var boundCallSiteCases = []struct {
 		"import \"core/cmp\" as c;\nstruct Pt { x: i32 }\nfunction need[T: c.Eq](a: T): i32 { return 1; }\nfunction main(): i32 { return need(Pt { x: 1 }); }\n",
 		[]string{"4:35 type argument T = Pt does not implement trait cmp.Eq required by need"}},
 	{"imported-trait-impl-ok",
-		"import \"core/cmp\";\nstruct Pt { x: i32 }\nimpl cmp.Eq for Pt { function (self: Pt) eq(other: Pt): boolean { return self.x == other.x; } }\nfunction need[T: cmp.Eq](a: T): i32 { return 1; }\nfunction main(): i32 { return need(Pt { x: 1 }); }\n",
+		"import \"core/cmp\";\nstruct Pt { x: i32 }\nimpl cmp.Eq for Pt { function (self: Pt) eq(other: Pt): bool { return self.x == other.x; } }\nfunction need[T: cmp.Eq](a: T): i32 { return 1; }\nfunction main(): i32 { return need(Pt { x: 1 }); }\n",
 		nil},
 	{"imported-trait-derive-ok",
 		"import \"core/cmp\";\n@derive(cmp.Eq)\nstruct Pt { x: i32 }\nfunction need[T: cmp.Eq](a: T): i32 { return 1; }\nfunction main(): i32 { return need(Pt { x: 1 }); }\n",

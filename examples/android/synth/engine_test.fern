@@ -11,7 +11,7 @@ import "./patch";
 const RATE: f64 = 48000.0;
 
 // A failure with `what` when `ok` is false.
-function check(ok: boolean, what: string): test.TestOutcome {
+function check(ok: bool, what: string): test.TestOutcome {
   return if (ok) { test.pass() } else { test.fail(what) };
 }
 
@@ -87,7 +87,7 @@ function test_the_sine_wave(): test.TestOutcome {
 }
 
 // One second of a wave at `hertz`. With `limited`, the wave of the engine.
-function one_second(kind: i32, hertz: f64, limited: boolean): f32[] {
+function one_second(kind: i32, hertz: f64, limited: bool): f32[] {
   let dt = (hertz / RATE) as f32;
   let t = 0.0f32;
   let out: f32[] = [];

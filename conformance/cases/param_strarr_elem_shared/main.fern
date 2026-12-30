@@ -89,7 +89,7 @@ function churn(seed: i32): i32 {
   return junk.len() - 64;
 }
 
-function intact(shared: string[], n: i32): boolean {
+function intact(shared: string[], n: i32): bool {
   let i: i32 = 0;
   while (i < n) {
     if (shared[i] != "ROW:" + i.to_string() + "|payload" + (i * 7).to_string()) { return false; }
@@ -104,7 +104,7 @@ function main(): i32 {
   let form: i32 = 0;
   while (form < 6) {
     let shared: string[] = share(16, form);
-    let ok: boolean = true;
+    let ok: bool = true;
     let r: i32 = 0;
     while (r < 8) {
       r = r + 1 + churn(r);

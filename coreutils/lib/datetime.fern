@@ -6,7 +6,7 @@ import "std/time";
 import "std/tz";
 import "./timefmt";
 
-pub struct Result { ok: boolean, sec: i64, nsec: i64, hint: i64, dbg: string }
+pub struct Result { ok: bool, sec: i64, nsec: i64, hint: i64, dbg: string }
 
 pub struct ByteResult { result: Result, tail: u8[] }
 
@@ -132,25 +132,25 @@ function t_unumber_dotted(): i32 {
   return 25;
 }
 
-pub struct Tok { kind: i32, value: i64, digits: i32, negative: boolean, nsec: i64, end: i32 }
+pub struct Tok { kind: i32, value: i64, digits: i32, negative: bool, nsec: i64, end: i32 }
 
 function tok(kind: i32, value: i64): Tok {
   return Tok { kind: kind, value: value, digits: 0, negative: false, nsec: 0, end: 0 };
 }
 
-function is_unit(k: i32): boolean {
+function is_unit(k: i32): bool {
   return k >= t_year_unit() && k <= t_sec_unit();
 }
 
-function is_space(c: i32): boolean {
+function is_space(c: i32): bool {
   return c == 32 || c >= 9 && c <= 13;
 }
 
-function is_digit(c: i32): boolean {
+function is_digit(c: i32): bool {
   return c >= 48 && c <= 57;
 }
 
-function is_alpha(c: i32): boolean {
+function is_alpha(c: i32): bool {
   return c >= 65 && c <= 90 || c >= 97 && c <= 122;
 }
 
@@ -166,7 +166,7 @@ function meridian_value(w: string): i32 {
   return 0;
 }
 
-function month_or_day(w: string, abbrev: boolean): Option[Tok] {
+function month_or_day(w: string, abbrev: bool): Option[Tok] {
   if (abbrev) {
     return month_or_day_abbrev(w[0] as i32 * 65536 + w[1] as i32 * 256 + w[2] as i32);
   }
@@ -615,7 +615,7 @@ function lookup_zone(w: string, lt: LocalTable): Option[Tok] {
   return fixed_zone(w);
 }
 
-function strip_periods(w: string): (string, boolean) {
+function strip_periods(w: string): (string, bool) {
   let out: u8[] = [];
   let found = false;
   let i = 0;
@@ -674,7 +674,7 @@ function lookup_word(w: string, lt: LocalTable): (Tok, string) {
   if (w.len() == 1 && is_alpha(w[0] as i32)) {
     return (military(w[0] as i32), "");
   }
-  let stripped: (string, boolean) = strip_periods(w);
+  let stripped: (string, bool) = strip_periods(w);
   if (stripped.1 && stripped.0.len() > 0) {
     match (lookup_zone(stripped.0, lt)) {
       Some(t) => {
@@ -873,7 +873,7 @@ function lex(s: [u8], lt: LocalTable): (Tok[], string) {
   }
 }
 
-struct Pc { ok: boolean, next: i32, year: i64, year_digits: i32, month: i64, day: i64, hour: i64, minutes: i64, sec: i64, nsec: i64, meridian: i32, time_zone: i64, local_isdst: i32, day_ordinal: i64, day_number: i32, rels_seen: boolean, timespec_seen: boolean, ts_sec: i64, ts_nsec: i64, dates_seen: i32, days_seen: i32, times_seen: i32, local_zones_seen: i32, zones_seen: i32, j_zones_seen: i32, dsts_seen: i32, year_seen: boolean, rel: Rel, la: boolean, debug: boolean, dbg: string, d_dates: boolean, d_days: boolean, d_times: boolean, d_local: boolean, d_zones: boolean, d_year: boolean, d_ordinal: boolean }
+struct Pc { ok: bool, next: i32, year: i64, year_digits: i32, month: i64, day: i64, hour: i64, minutes: i64, sec: i64, nsec: i64, meridian: i32, time_zone: i64, local_isdst: i32, day_ordinal: i64, day_number: i32, rels_seen: bool, timespec_seen: bool, ts_sec: i64, ts_nsec: i64, dates_seen: i32, days_seen: i32, times_seen: i32, local_zones_seen: i32, zones_seen: i32, j_zones_seen: i32, dsts_seen: i32, year_seen: bool, rel: Rel, la: bool, debug: bool, dbg: string, d_dates: bool, d_days: bool, d_times: bool, d_local: bool, d_zones: bool, d_year: bool, d_ordinal: bool }
 
 struct Rel { year: i64, month: i64, day: i64, hour: i64, minutes: i64, seconds: i64, ns: i64 }
 
@@ -1134,11 +1134,11 @@ function at(toks: Tok[], i: i32): Tok {
   return tok(t_eof(), 0);
 }
 
-function is_char(t: Tok, c: i32): boolean {
+function is_char(t: Tok, c: i32): bool {
   return t.kind == t_char() && t.value == c as i64;
 }
 
-function done(pc: Pc, i: i32, la: boolean): Pc {
+function done(pc: Pc, i: i32, la: bool): Pc {
   return Pc { ...pc, ok: true, next: i, la: la };
 }
 
@@ -1146,7 +1146,7 @@ function fail_at(pc: Pc, i: i32): Pc {
   return Pc { ...pc, ok: false, next: i };
 }
 
-function colon_minutes(toks: Tok[], i: i32): (boolean, i64, i32) {
+function colon_minutes(toks: Tok[], i: i32): (bool, i64, i32) {
   if (is_char(at(toks, i), 58)) {
     let m = at(toks, i + 1);
     if (m.kind != t_unumber()) {
@@ -1159,7 +1159,7 @@ function colon_minutes(toks: Tok[], i: i32): (boolean, i64, i32) {
 
 function zone_offset(pc: Pc, toks: Tok[], i: i32): Pc {
   let s = at(toks, i);
-  let cm: (boolean, i64, i32) = colon_minutes(toks, i + 1);
+  let cm: (bool, i64, i32) = colon_minutes(toks, i + 1);
   if (!cm.0) {
     return fail_at(pc, cm.2);
   }
@@ -1170,7 +1170,7 @@ function zone_offset(pc: Pc, toks: Tok[], i: i32): Pc {
   return done(Pc { ...r, zones_seen: r.zones_seen + 1 }, cm.2, cm.1 < 0 as i64);
 }
 
-function unsigned_seconds(t: Tok): (boolean, i64, i64) {
+function unsigned_seconds(t: Tok): (bool, i64, i64) {
   if (t.kind == t_unumber()) {
     return (true, t.value, 0);
   }
@@ -1180,7 +1180,7 @@ function unsigned_seconds(t: Tok): (boolean, i64, i64) {
   return (false, 0, 0);
 }
 
-struct RelUnit { ok: boolean, r: Rel, next: i32 }
+struct RelUnit { ok: bool, r: Rel, next: i32 }
 
 function relunit(toks: Tok[], i: i32): RelUnit {
   let a = at(toks, i);
@@ -1241,7 +1241,7 @@ function iso_time(pc: Pc, toks: Tok[], i: i32): Pc {
   let sec: i64 = 0;
   let ns: i64 = 0;
   if (is_char(at(toks, j), 58)) {
-    let s: (boolean, i64, i64) = unsigned_seconds(at(toks, j + 1));
+    let s: (bool, i64, i64) = unsigned_seconds(at(toks, j + 1));
     if (!s.0) {
       return fail_at(pc, j + 1);
     }
@@ -1270,7 +1270,7 @@ function time_item(pc: Pc, toks: Tok[], i: i32): Pc {
   let sec: i64 = 0;
   let ns: i64 = 0;
   if (is_char(at(toks, j), 58)) {
-    let s: (boolean, i64, i64) = unsigned_seconds(at(toks, j + 1));
+    let s: (bool, i64, i64) = unsigned_seconds(at(toks, j + 1));
     if (!s.0) {
       return fail_at(pc, j + 1);
     }
@@ -1428,7 +1428,7 @@ function zone_item(pc: Pc, toks: Tok[], i: i32): Pc {
     if (r.ok) {
       return done(trace_current(trace_relative(apply_relative(p, r.r, 1), "relative"), "zone"), r.next, false);
     }
-    let cm: (boolean, i64, i32) = colon_minutes(toks, i + 2);
+    let cm: (bool, i64, i32) = colon_minutes(toks, i + 2);
     if (!cm.0) {
       return fail_at(pc, cm.2);
     }
@@ -1572,17 +1572,17 @@ function parse_items(pc: Pc, toks: Tok[], bad_word: string): Pc {
   return done(p, i, false);
 }
 
-struct Mk { ok: boolean, t: i64, f: timefmt.Tm, isdst: boolean, gmtoff: i64 }
+struct Mk { ok: bool, t: i64, f: timefmt.Tm, isdst: bool, gmtoff: i64 }
 
 function mk_fail(): Mk {
   return Mk { ok: false, t: 0, f: timefmt.civil_at(0), isdst: false, gmtoff: 0 };
 }
 
-function year_ok(y: i64): boolean {
+function year_ok(y: i64): bool {
   return y >= 0 as i64 - 2147481748 as i64 && y <= 2147485547 as i64;
 }
 
-function big(v: i64): boolean {
+function big(v: i64): bool {
   return v > 4000000000 as i64 || v < 0 as i64 - 4000000000 as i64;
 }
 
@@ -1665,7 +1665,7 @@ function mktime(z: tz.Zone, year: i64, mon: i64, mday: i64, hour: i64, min: i64,
   return Mk { ok: year_ok(f.year), t: t, f: f, isdst: e.dst, gmtoff: e.off as i64 };
 }
 
-function mktime_ok(year: i64, mon: i64, mday: i64, hour: i64, min: i64, sec: i64, f: timefmt.Tm): boolean {
+function mktime_ok(year: i64, mon: i64, mday: i64, hour: i64, min: i64, sec: i64, f: timefmt.Tm): bool {
   return f.year == year && (f.month - 1) as i64 == mon && f.day as i64 == mday && f.hour as i64 == hour && f.min as i64 == min && f.sec as i64 == sec;
 }
 
@@ -1691,7 +1691,7 @@ function to_hour(h: i64, meridian: i32): i64 {
   return -1;
 }
 
-function add_ok(a: i64, b: i64): boolean {
+function add_ok(a: i64, b: i64): bool {
   if (b > 0 as i64) {
     return a <= 9223372036854775807 as i64 - b;
   }
@@ -1725,14 +1725,14 @@ function right(s: string, width: i32): string {
   return out;
 }
 
-function mark(same: boolean, dashes: string): string {
+function mark(same: bool, dashes: string): string {
   if (same) {
     return "";
   }
   return dashes;
 }
 
-function trace_not_ok(pc: Pc, year: i64, mon: i64, mday: i64, hour: i64, min: i64, sec: i64, r: Mk, zone_seen: boolean): Pc {
+function trace_not_ok(pc: Pc, year: i64, mon: i64, mday: i64, hour: i64, min: i64, sec: i64, r: Mk, zone_seen: bool): Pc {
   if (!pc.debug) {
     return pc;
   }
@@ -1760,7 +1760,7 @@ function trace_not_ok(pc: Pc, year: i64, mon: i64, mday: i64, hour: i64, min: i6
   return dline(p, "       missing timezone");
 }
 
-function resolve(pc_in: Pc, z: tz.Zone, now_isdst: boolean, hint: i64): Result {
+function resolve(pc_in: Pc, z: tz.Zone, now_isdst: bool, hint: i64): Result {
   let pc = pc_in;
   if (pc.timespec_seen) {
     return Result { ok: true, sec: pc.ts_sec, nsec: pc.ts_nsec, hint: hint, dbg: pc.dbg };
@@ -2024,14 +2024,14 @@ function local_table(z: tz.Zone, now: i64): LocalTable {
   return LocalTable { names: names, isdst: flags };
 }
 
-function dst_flag(b: boolean): i32 {
+function dst_flag(b: bool): i32 {
   if (b) {
     return 1;
   }
   return 0;
 }
 
-function tz_prefix(s: [u8]): (boolean, string, i32, boolean) {
+function tz_prefix(s: [u8]): (bool, string, i32, bool) {
   if (!(s.len() >= 4 && s[0] as i32 == 84 && s[1] as i32 == 90 && s[2] as i32 == 61 && s[3] as i32 == 34)) {
     return (false, "", 0, true);
   }
@@ -2074,7 +2074,7 @@ pub function parse(text: string, now_sec: i64, now_nsec: i64, hint: i64): Result
   return parse_full(text, tz.local_zone(), "", false, now_sec, now_nsec, hint, false);
 }
 
-pub function parse_full(text: string, z: tz.Zone, tzstring: string, has_tz: boolean, now_sec: i64, now_nsec: i64, hint: i64, debug: boolean): Result {
+pub function parse_full(text: string, z: tz.Zone, tzstring: string, has_tz: bool, now_sec: i64, now_nsec: i64, hint: i64, debug: bool): Result {
   let raw = parse_full_bytes(text.as_bytes(), z, tzstring, has_tz, now_sec, now_nsec, hint, debug);
   if (raw.tail.len() == 0) {
     return raw.result;
@@ -2082,14 +2082,14 @@ pub function parse_full(text: string, z: tz.Zone, tzstring: string, has_tz: bool
   return Result { ...raw.result, dbg: raw.result.dbg + utf8.from_bytes_lossy(raw.tail) };
 }
 
-pub function parse_full_bytes(text: [u8], z: tz.Zone, tzstring: string, has_tz: boolean, now_sec: i64, now_nsec: i64, hint: i64, debug: boolean): ByteResult {
+pub function parse_full_bytes(text: [u8], z: tz.Zone, tzstring: string, has_tz: bool, now_sec: i64, now_nsec: i64, hint: i64, debug: bool): ByteResult {
   let zone = z;
   let start = trim_left(text);
   let s: [u8] = text[start:];
   let tzs = tzstring;
   let has = has_tz;
   let prefixed = false;
-  let pre: (boolean, string, i32, boolean) = tz_prefix(s);
+  let pre: (bool, string, i32, bool) = tz_prefix(s);
   if (!pre.3) {
     let dbg = "";
     if (debug) {
@@ -2170,7 +2170,7 @@ pub function parse_full_bytes(text: [u8], z: tz.Zone, tzstring: string, has_tz: 
   return byte_result(Result { ...r, dbg: out });
 }
 
-pub function posixtime(s: string, bits: i32, z: tz.Zone, now: i64, hint: i64): (boolean, i64, i64) {
+pub function posixtime(s: string, bits: i32, z: tz.Zone, now: i64, hint: i64): (bool, i64, i64) {
   let n = s.len();
   let len = n;
   let dot = -1;
@@ -2209,7 +2209,7 @@ pub function posixtime(s: string, bits: i32, z: tz.Zone, now: i64, hint: i64): (
   let year: i64 = 0;
   let have_year = false;
   let ycount = pairs.len() - 4;
-  let y: (boolean, i64) = (false, 0);
+  let y: (bool, i64) = (false, 0);
   if ((bits & 2) == 0) {
     y = posix_year(pairs, 0, ycount, bits, z, now);
     if (!y.0) {
@@ -2254,7 +2254,7 @@ pub function posixtime(s: string, bits: i32, z: tz.Zone, now: i64, hint: i64): (
   }
 }
 
-function posix_year(pairs: i32[], at: i32, count: i32, bits: i32, z: tz.Zone, now: i64): (boolean, i64) {
+function posix_year(pairs: i32[], at: i32, count: i32, bits: i32, z: tz.Zone, now: i64): (bool, i64) {
   if (count == 0) {
     return (true, timefmt.break_time(z, now).year);
   }

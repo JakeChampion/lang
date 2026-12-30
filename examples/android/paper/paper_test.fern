@@ -98,7 +98,7 @@ function test_stop_targets(): test.TestOutcome {
   let all = apps().append(paper.entry("com.google.android.gm", "Compose", "Compose", ""));
   let s = paper.Settings { ...paper.defaults(), keep: ["com.spotify.music"] };
   let got = paper.stop_targets(all, s);
-  return test.assert_eq(paper.has(got, paper.OWN_PACKAGE).to_string() + " " + paper.has(got, "com.spotify.music").to_string() + " " + got.filter((p: string): boolean => p == "com.google.android.gm").len().to_string() + " " + (got.len() > 1).to_string(), "false false 1 true");
+  return test.assert_eq(paper.has(got, paper.OWN_PACKAGE).to_string() + " " + paper.has(got, "com.spotify.music").to_string() + " " + got.filter((p: string): bool => p == "com.google.android.gm").len().to_string() + " " + (got.len() > 1).to_string(), "false false 1 true");
 }
 
 // A settings file from before the keys shows the weather and the music

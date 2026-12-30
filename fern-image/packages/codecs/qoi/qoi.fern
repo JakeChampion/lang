@@ -40,7 +40,7 @@ function checked_layout(width: u32, height: u32, channels: i32, limits: pixels.L
   };
 }
 
-function signature(input: [u8]): boolean {
+function signature(input: [u8]): bool {
   return input[0] == b'q' && input[1] == b'o' && input[2] == b'i' && input[3] == b'f';
 }
 
@@ -159,7 +159,7 @@ function store(own bytes: u8[], at: i32, n: i32, p: u32): u8[] {
   return bytes;
 }
 
-pub function decode(input: [u8], limits: Limits, cancelled: () => boolean): Result[Decoded, QoiError] {
+pub function decode(input: [u8], limits: Limits, cancelled: () => bool): Result[Decoded, QoiError] {
   if (cancelled()) {
     return Err(QoiError.Cancelled);
   }
@@ -169,7 +169,7 @@ pub function decode(input: [u8], limits: Limits, cancelled: () => boolean): Resu
   return Ok(Decoded { image: image, color_space: header.color_space });
 }
 
-function decode_pixels(input: [u8], layout: pixels.Layout, end: i32, cancelled: () => boolean): Result[pixels.Image, QoiError] {
+function decode_pixels(input: [u8], layout: pixels.Layout, end: i32, cancelled: () => bool): Result[pixels.Image, QoiError] {
   let bytes = __alloc_u8(layout.bytes);
   let n = pixels.channels(layout.format);
   let total = layout.bytes / n;
@@ -220,7 +220,7 @@ function delta(a: u8, b: u8): i32 {
   return (a as i32 - b as i32 + 128 & 255) - 128;
 }
 
-function in_range(n: i32, low: i32, high: i32): boolean {
+function in_range(n: i32, low: i32, high: i32): bool {
   return n >= low && n <= high;
 }
 
@@ -288,7 +288,7 @@ function header_bytes(layout: pixels.Layout, color_space: ColorSpace): u8[] {
   ];
 }
 
-pub function encode(image: pixels.Image, color_space: ColorSpace, max_bytes: i32, cancelled: () => boolean): Result[u8[], QoiError] {
+pub function encode(image: pixels.Image, color_space: ColorSpace, max_bytes: i32, cancelled: () => bool): Result[u8[], QoiError] {
   if (cancelled()) {
     return Err(QoiError.Cancelled);
   }
@@ -310,7 +310,7 @@ pub function encode(image: pixels.Image, color_space: ColorSpace, max_bytes: i32
   return Ok(bytes);
 }
 
-function encode_rows(own state: Encoder, image: pixels.Image, max_bytes: i32, cancelled: () => boolean): Result[Encoder, QoiError] {
+function encode_rows(own state: Encoder, image: pixels.Image, max_bytes: i32, cancelled: () => bool): Result[Encoder, QoiError] {
   let l = image.layout;
   let n = pixels.channels(l.format);
   for y in 0..l.height {

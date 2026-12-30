@@ -137,7 +137,7 @@ function test_output_paths(): test.TestOutcome {
 
 function test_cancelled_rows(): test.TestOutcome {
   let polls = cell_new(0);
-  let stop = (): boolean => {
+  let stop = (): bool => {
     polls.set(polls.get() + 1);
     return polls.get() >= 4;
   };

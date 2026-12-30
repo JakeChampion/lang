@@ -376,7 +376,7 @@ function test_deadline(): test.TestOutcome {
 // true from a Connect command to the connection or to a Close command.
 // `enabled` has the text of each subscription that the sensor got on the
 // connection that is there. `inbox` has the events that Android owes.
-struct Sensor { near: boolean, trying: boolean, linked: boolean, enabled: string[], inbox: queue.Event[], writes: i32 }
+struct Sensor { near: bool, trying: bool, linked: bool, enabled: string[], inbox: queue.Event[], writes: i32 }
 
 function without(list: string[], prefix: string): string[] {
   let out: string[] = [];
@@ -425,7 +425,7 @@ function (s: Sensor) took(c: queue.Command): Sensor {
 }
 
 // The sensor comes into range or goes out of it.
-function (s: Sensor) moved(near: boolean): Sensor {
+function (s: Sensor) moved(near: bool): Sensor {
   if (s.linked && !near) {
     return Sensor { ...s, near: false, linked: false, enabled: [], inbox: [queue.Disconnected(8)] };
   }
@@ -494,7 +494,7 @@ function world(): World {
   return w.input(link.Start).input(subscribe(RATE, queue.Notify)).input(subscribe(BATTERY, queue.Indicate));
 }
 
-function is_ready(l: link.Link): boolean {
+function is_ready(l: link.Link): bool {
   if let link.Ready = l.state {
     return true;
   }

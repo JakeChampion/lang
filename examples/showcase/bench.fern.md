@@ -96,7 +96,7 @@ Each decode must reproduce the corpus checksum. The response reports a codec tha
 ```fern
 <<Compression benchmark>>=
 @derive(json.Json)
-struct Codec { name: string, bytes: i32, rounds: i32, encode_ns: i64, decode_ns: i64, lossless: boolean }
+struct Codec { name: string, bytes: i32, rounds: i32, encode_ns: i64, decode_ns: i64, lossless: bool }
 
 @derive(json.Json)
 struct CompressResult { bytes: i32, checksum: i32, codecs: Codec[] }

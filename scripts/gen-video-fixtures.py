@@ -63,7 +63,7 @@ def main():
         out.extend(['  ];', '}', ''])
     (ROOT / 'tests/stdlib/video_vectors.fern').write_text('\n'.join(out))
     configs = ['// Generated from FFmpeg AVC and HEVC records.',
-               'pub struct Vector { hevc: boolean, config: string, packet: string, argb: string }',
+               'pub struct Vector { hevc: bool, config: string, packet: string, argb: string }',
                'pub function vectors(): Vector[] { return [']
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)

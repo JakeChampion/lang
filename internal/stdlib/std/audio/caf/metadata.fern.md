@@ -14,7 +14,7 @@ import "std/f64";
 
 pub struct Description { rate: i32, channels: i32, bytes: i32, frames: i32, depth: i32 }
 
-pub struct Table { count: i32, valid: i64, priming: i64, remainder: i64, declared: boolean }
+pub struct Table { count: i32, valid: i64, priming: i64, remainder: i64, declared: bool }
 
 // Check the complete fixed description before any packet or PCM allocation.
 // fern-lint: allow cyclomatic-complexity
@@ -93,7 +93,7 @@ pub function variable(input: [u8], at: i32, end: i32): Result[(i32, i32), pcm.Au
 
 // Packet counts and signed presentation fields share the same bounded table extent.
 // fern-lint: allow cyclomatic-complexity
-pub function table(input: [u8], declared: boolean, data_bytes: i64, desc: Description, maximum: i32): Result[Table, pcm.AudioError] {
+pub function table(input: [u8], declared: bool, data_bytes: i64, desc: Description, maximum: i32): Result[Table, pcm.AudioError] {
   if (maximum < 1 || data_bytes < 0i64) {
     return Err(pcm.Limit);
   }

@@ -172,7 +172,7 @@ function span(b: [u8], at: i32, n: i32): u8[] {
 }
 
 // A cursor over the bytes of a message. A read past the end sets `bad`.
-struct Cursor { b: u8[], at: i32, bad: boolean }
+struct Cursor { b: u8[], at: i32, bad: bool }
 
 function take(r: Cursor, n: i32): (Cursor, i64) {
   if (r.at + n > r.b.len()) {

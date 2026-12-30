@@ -8,13 +8,13 @@ var deriveDefaultIRCases = []struct {
 	expected int
 }{
 	{"basic-scalars",
-		`trait Default { function default(): Self; } @derive(Default) struct Cfg { a: i32, s: string, b: boolean } function main(): i32 { let c: Cfg = Cfg.default(); return c.a + c.s.len() + 5; }`, 5},
+		`trait Default { function default(): Self; } @derive(Default) struct Cfg { a: i32, s: string, b: bool } function main(): i32 { let c: Cfg = Cfg.default(); return c.a + c.s.len() + 5; }`, 5},
 	{"chained",
 		`trait Default { function default(): Self; } @derive(Default) struct Cfg { a: i32, s: string } function main(): i32 { return Cfg.default().a + Cfg.default().s.len() + 6; }`, 6},
 	{"inferred-binding",
 		`trait Default { function default(): Self; } @derive(Default) struct Cfg { a: i32, b: i32 } function main(): i32 { let c = Cfg.default(); return c.a + c.b + 7; }`, 7},
-	{"boolean-default",
-		`trait Default { function default(): Self; } @derive(Default) struct F { flag: boolean, x: i32 } function main(): i32 { let f: F = F.default(); if (f.flag) { return 1; } return f.x + 8; }`, 8},
+	{"bool-default",
+		`trait Default { function default(): Self; } @derive(Default) struct F { flag: bool, x: i32 } function main(): i32 { let f: F = F.default(); if (f.flag) { return 1; } return f.x + 8; }`, 8},
 	{"multi-i32",
 		`trait Default { function default(): Self; } @derive(Default) struct M { a: i32, b: i32, c: i32 } function main(): i32 { let m: M = M.default(); return m.a + m.b + m.c + 10; }`, 10},
 }

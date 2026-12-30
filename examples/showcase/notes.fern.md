@@ -56,7 +56,7 @@ function signed(state: State, token: string): string {
   return f"{token}.{hex.encode(crypto.hmac_sha256(state.secret.bytes(), token.bytes()))}";
 }
 
-pub function valid_token(state: State, value: string): boolean {
+pub function valid_token(state: State, value: string): bool {
   let parts = value.split(".");
   if (parts.len() != 2 || parts[0].len() != 24) {
     return false;

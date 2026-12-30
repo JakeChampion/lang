@@ -442,7 +442,7 @@ function base128(b: [u8], p: i32): Result[(i32, i32), WoffError] {
 
 // Does the table with the tag `tag` and the transform number `form` have a
 // transform? An error for a transform that the format does not have.
-function transformed(tag: u32, form: i32, p: i32): Result[boolean, WoffError] {
+function transformed(tag: u32, form: i32, p: i32): Result[bool, WoffError] {
   if (tag == GLYF || tag == LOCA) {
     if (form == 0 || form == 3) {
       return Ok(form == 0);
@@ -528,7 +528,7 @@ A bitmap before the bounding boxes tells which glyphs have one. A second bitmap 
 // `long` tells that the `loca` table has 32-bit offsets. `end` is the end
 // of the instruction stream. `overlap` is the bitmap of the overlap flags
 // after it, or -1 for a table with none.
-struct Streams { contours: i32, points: i32, flags: i32, glyphs: i32, composites: i32, bitmap: i32, boxes: i32, instructions: i32, overlap: i32, end: i32, count: i32, long: boolean }
+struct Streams { contours: i32, points: i32, flags: i32, glyphs: i32, composites: i32, bitmap: i32, boxes: i32, instructions: i32, overlap: i32, end: i32, count: i32, long: bool }
 
 // The streams of the table at `from` with `size` bytes.
 function streams_of(t: [u8], from: i32, size: i32): Result[Streams, WoffError] {
@@ -731,7 +731,7 @@ function composite_plan(own c: Cursor, t: [u8], s: Streams): Cursor {
 
 // True when the bit number `index` of the bitmap at `at` is 1.
 @inline
-function bit_of(t: [u8], at: i32, index: i32): boolean {
+function bit_of(t: [u8], at: i32, index: i32): bool {
   return (t[at + (index >> 3)] as i32 & 0x80 >> (index & 7)) != 0;
 }
 
@@ -994,7 +994,7 @@ function put_glyph(own out: u8[], at: i32, t: [u8], c: Cursor): (u8[], i32) {
 // The first `size` bytes of `glyf` are the `glyf` table. `offsets` has the
 // offset of each glyph in it, and `lows` has the least x of each glyph.
 // `long` tells that the `loca` table has 32-bit offsets.
-struct Glyphs { glyf: u8[], size: i32, offsets: i32[], lows: i32[], long: boolean }
+struct Glyphs { glyf: u8[], size: i32, offsets: i32[], lows: i32[], long: bool }
 
 // An array of `room` bytes with the first `size` bytes of `out`.
 @noinline
@@ -1071,7 +1071,7 @@ function hmtx_size(flags: i32, wide: i32, count: i32): i32 {
 
 // `out` with a left side bearing: the 2 bytes of `t` at `at` when the table
 // has it, or the least x `low` of the glyph.
-function put_side(own out: u8[], t: [u8], has: boolean, at: i32, low: i32): u8[] {
+function put_side(own out: u8[], t: [u8], has: bool, at: i32, low: i32): u8[] {
   return if (has) { copied(out, t, at, 2) } else { put16(out, low) };
 }
 
@@ -1141,7 +1141,7 @@ function wide_of(t: [u8], tables: Table[]): i32 {
 
 // True when `x` is the glyph table `tag` with its transform, which has the
 // number 0.
-function made_again(x: Table, tag: u32): boolean {
+function made_again(x: Table, tag: u32): bool {
   return x.tag == tag && x.form == 0;
 }
 
@@ -1235,7 +1235,7 @@ The first 4 bytes of the file tell its format.
 pub const LIMIT: i32 = 67108864;
 
 // Is `bytes` a WOFF file or a WOFF2 file?
-pub function is_woff(bytes: [u8]): boolean {
+pub function is_woff(bytes: [u8]): bool {
   return bytes.len() >= 4 && (be32(bytes, 0) == WOFF || be32(bytes, 0) == WOFF2);
 }
 

@@ -13,7 +13,7 @@ function mk(n: i32): string {
     while (i < n) { s = s + "abcd"; i = i + 1; }
     return s;
 }
-function pick(a: string, s: string, keep: boolean): string {
+function pick(a: string, s: string, keep: bool): string {
     a = s + s;
     if (keep) { return a; }
     return "fixed";

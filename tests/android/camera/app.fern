@@ -30,7 +30,7 @@ function app_main(ctx: usize): usize {
 }
 
 // Whether the luma of `f` has more than one value.
-function varied(f: camera.Frame): boolean {
+function varied(f: camera.Frame): bool {
   for b in f.y {
     if (b != f.y[0]) {
       return true;

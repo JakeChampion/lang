@@ -3,11 +3,11 @@ function make(n: i32): Result[i32[], string] {
   return Ok([n, n + 1]);
 }
 
-function good(before: [i32], after: [i32], n: i32): boolean {
+function good(before: [i32], after: [i32], n: i32): bool {
   return before[0] == n && after[0] == n + 7 && before[1] == after[1];
 }
 
-function let_else(n: i32): boolean {
+function let_else(n: i32): bool {
   let Ok(xs) = make(n) else {
     return false;
   };
@@ -17,7 +17,7 @@ function let_else(n: i32): boolean {
   return good(retained, xs, n) && read() == n + 7;
 }
 
-function if_let(n: i32): boolean {
+function if_let(n: i32): bool {
   if let Ok(xs) = make(n) {
     let retained = xs;
     xs = xs.with(0, n + 7);
@@ -26,7 +26,7 @@ function if_let(n: i32): boolean {
   return false;
 }
 
-function statement(n: i32): boolean {
+function statement(n: i32): bool {
   match (make(n)) {
     Ok(xs) => {
       let retained = xs;
@@ -40,7 +40,7 @@ function statement(n: i32): boolean {
   return false;
 }
 
-function value(n: i32): boolean {
+function value(n: i32): bool {
   return match (make(n)) {
     Ok(xs) => { let retained = xs; xs = xs.with(0, n + 7); good(retained, xs, n) },
     Err(_) => false,
@@ -52,7 +52,7 @@ function consume(own xs: i32[]): i32 {
   return xs.len();
 }
 
-function shadow(own xs: i32[], n: i32): boolean {
+function shadow(own xs: i32[], n: i32): bool {
   let size = consume(xs);
   if let Ok(xs) = make(n) {
     let retained = xs;
@@ -62,8 +62,8 @@ function shadow(own xs: i32[], n: i32): boolean {
   return false;
 }
 
-function lambda_copy(n: i32): boolean {
-  let f = (): boolean => {
+function lambda_copy(n: i32): bool {
+  let f = (): bool => {
     let Ok(xs) = make(n) else {
       return false;
     };
@@ -76,7 +76,7 @@ function lambda_copy(n: i32): boolean {
   return f();
 }
 
-function lambda_value(n: i32): boolean {
+function lambda_value(n: i32): bool {
   let f = (): i32 => match (make(n)) {
     Ok(xs) => { let retained = xs; retained[0] + xs.len() },
     Err(_) => 0,

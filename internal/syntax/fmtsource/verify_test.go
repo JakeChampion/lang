@@ -28,7 +28,7 @@ func TestVerifyAcceptsWhatTheFormatterCanChange(t *testing.T) {
 		{"trailing comma", "function f(): i32[] { return [1, 2,]; }\n", "function f(): i32[] { return [1, 2]; }\n"},
 		{"redundant parentheses", "function f(a: i32): i32 { return (a + 1); }\n", "function f(a: i32): i32 { return a + 1; }\n"},
 		{"lambda with one return", "function f(): i32 { let g = (x: i32) => { return x; }; return g(1); }\n", "function f(): i32 { let g = (x: i32) => x; return g(1); }\n"},
-		{"boolean alias", "function f(a: bool): boolean { return a; }\n", "function f(a: boolean): boolean { return a; }\n"},
+		{"bool alias", "function f(a: bool): bool { return a; }\n", "function f(a: bool): bool { return a; }\n"},
 		{"field shorthand", "struct P { x: i32 }\nfunction f(p: P): i32 { let P { x: x } = p; return x; }\n", "struct P { x: i32 }\nfunction f(p: P): i32 { let P { x } = p; return x; }\n"},
 		{"comment after a block of one line", "function f(a: i32): i32 {\n  while (a > 9) { a = a - 1; } // shrink\n  return a;\n}\n",
 			"function f(a: i32): i32 {\n  while (a > 9) { // shrink\n    a = a - 1;\n  }\n  return a;\n}\n"},

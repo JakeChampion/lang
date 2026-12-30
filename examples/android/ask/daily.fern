@@ -16,7 +16,7 @@ pub const QUESTION: string = "Give me a short summary of my day.";
 
 // What the person chose: if the summary comes, its time in minutes after
 // midnight, and the city for the weather or "".
-pub struct Daily { on: boolean, at: i32, city: string }
+pub struct Daily { on: bool, at: i32, city: string }
 
 const DAY_MINUTES: i32 = 1440;
 

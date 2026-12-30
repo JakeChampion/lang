@@ -7,14 +7,14 @@ import "std/i32";
 import "std/i64" as i64m;
 import "std/u32" as u32m;
 import "std/u64" as u64m;
-function ci32(o: Option[i32], want: i32): boolean { match (o) { Some(v) => { return v == want; }, None => { return false; } } }
-function ni32(o: Option[i32]): boolean { match (o) { Some(v) => { return false; }, None => { return true; } } }
-function ci64(o: Option[i64], want: i64): boolean { match (o) { Some(v) => { return v == want; }, None => { return false; } } }
-function ni64(o: Option[i64]): boolean { match (o) { Some(v) => { return false; }, None => { return true; } } }
-function cu32(o: Option[u32], want: u32): boolean { match (o) { Some(v) => { return v == want; }, None => { return false; } } }
-function nu32(o: Option[u32]): boolean { match (o) { Some(v) => { return false; }, None => { return true; } } }
-function cu64(o: Option[u64], want: u64): boolean { match (o) { Some(v) => { return v == want; }, None => { return false; } } }
-function nu64(o: Option[u64]): boolean { match (o) { Some(v) => { return false; }, None => { return true; } } }
+function ci32(o: Option[i32], want: i32): bool { match (o) { Some(v) => { return v == want; }, None => { return false; } } }
+function ni32(o: Option[i32]): bool { match (o) { Some(v) => { return false; }, None => { return true; } } }
+function ci64(o: Option[i64], want: i64): bool { match (o) { Some(v) => { return v == want; }, None => { return false; } } }
+function ni64(o: Option[i64]): bool { match (o) { Some(v) => { return false; }, None => { return true; } } }
+function cu32(o: Option[u32], want: u32): bool { match (o) { Some(v) => { return v == want; }, None => { return false; } } }
+function nu32(o: Option[u32]): bool { match (o) { Some(v) => { return false; }, None => { return true; } } }
+function cu64(o: Option[u64], want: u64): bool { match (o) { Some(v) => { return v == want; }, None => { return false; } } }
+function nu64(o: Option[u64]): bool { match (o) { Some(v) => { return false; }, None => { return true; } } }
 function main(): i32 {
     // i32: exact, the overflow boundary (2^30 fits, 2^31 does not), exp 0, a
     // zero and a negative base, and a negative exponent.

@@ -37,15 +37,15 @@ const PLAIN: i32 = -1;
 
 const NOT_READ: string = "The app cannot read this archive.";
 
-function is_zip(name: string): boolean {
+function is_zip(name: string): bool {
   return name.to_lower().ends_with_any(ZIP_ENDS);
 }
 
-function is_seven(name: string): boolean {
+function is_seven(name: string): bool {
   return name.to_lower().ends_with(".7z");
 }
 
-function is_tar(name: string): boolean {
+function is_tar(name: string): bool {
   return name.to_lower().ends_with_any(TAR_ENDS);
 }
 
@@ -61,7 +61,7 @@ function packing(name: string): i32 {
 }
 
 // True when the app lists and extracts the file `name`.
-pub function opens(name: string): boolean {
+pub function opens(name: string): bool {
   return is_zip(name) || is_tar(name) || is_seven(name) || packing(name) != 0;
 }
 
@@ -221,7 +221,7 @@ function pax_path(data: u8[]): string {
 
 // One file or folder of a tar archive: its name, its size, and true for
 // a folder.
-struct Item { name: string, size: i64, dir: boolean }
+struct Item { name: string, size: i64, dir: bool }
 
 // The feed after the next header of a tar archive, and the item of that
 // header. It is None at the end of the archive. The bytes of the item
@@ -232,7 +232,7 @@ function next_item(own f: Feed): Result[(Feed, Option[Item]), string] {
   while (true) {
     let (after, block) = take(feed, 512)?;
     feed = after;
-    if (block.len() < 512 || block.all((b: u8): boolean => b == 0u8)) {
+    if (block.len() < 512 || block.all((b: u8): bool => b == 0u8)) {
       return Ok((feed, None));
     }
     let size = tar_number(ntlm.part(block, 124, 136));

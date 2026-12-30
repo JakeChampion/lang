@@ -178,7 +178,7 @@ nanoseconds. While the first one returns true, `update` gets a message
 for each frame of the display:
 
 ```fern
-ui.program(view, update).with_frames((m: Model): boolean => m.moving, (ns: i64): Msg => Frame(ns))
+ui.program(view, update).with_frames((m: Model): bool => m.moving, (ns: i64): Msg => Frame(ns))
 ```
 
 `std/android/motion` has the curves of Android animations:

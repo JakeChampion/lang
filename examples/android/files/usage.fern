@@ -21,7 +21,7 @@ pub struct Twins { size: i64, paths: string[] }
 // `whole` is false when the folder has more files than the report reads.
 // `tops` has the bytes of each folder and file of the directory itself.
 // The name of a folder ends with a slash.
-pub struct Report { bytes: i64, files: i32, shares: Share[], tops: Share[], largest: smb.Entry[], old: smb.Entry[], twins: Twins[], whole: boolean }
+pub struct Report { bytes: i64, files: i32, shares: Share[], tops: Share[], largest: smb.Entry[], old: smb.Entry[], twins: Twins[], whole: bool }
 
 pub function empty(): Report {
   return Report { bytes: 0i64, files: 0, shares: [], tops: [], largest: [], old: [], twins: [], whole: true };
@@ -81,13 +81,13 @@ pub const YEAR: i64 = 31536000i64;
 // The `most` largest of `files` that did not change in the year before
 // `now`, a time in seconds. A file with no time is not in the list.
 pub function old(files: smb.Entry[], now: i64, most: i32): smb.Entry[] {
-  return largest(files.filter((f: smb.Entry): boolean => f.modified > 0i64 && f.modified < now - YEAR), most);
+  return largest(files.filter((f: smb.Entry): bool => f.modified > 0i64 && f.modified < now - YEAR), most);
 }
 
 // The groups of two or more of `files` that have the same size, which is
 // not 0. Only such files can be copies of each other.
 pub function same_size(files: smb.Entry[]): smb.Entry[][] {
-  let sorted = cmp.sort_by(files.filter((f: smb.Entry): boolean => f.size > 0i64), (a: smb.Entry, b: smb.Entry): i32 => if (a.size != b.size) { larger(a.size, b.size) } else if (a.name < b.name) { -1 } else if (a.name > b.name) { 1 } else { 0 });
+  let sorted = cmp.sort_by(files.filter((f: smb.Entry): bool => f.size > 0i64), (a: smb.Entry, b: smb.Entry): i32 => if (a.size != b.size) { larger(a.size, b.size) } else if (a.name < b.name) { -1 } else if (a.name > b.name) { 1 } else { 0 });
   let out: smb.Entry[][] = [];
   let at = 0;
   while (at < sorted.len()) {
@@ -110,7 +110,7 @@ const MOST_FOLDERS: i32 = 4000;
 // What is below a directory: its files and its directories, each with its
 // path below the directory as its name. `whole` is false when the
 // directory has more than the function reads.
-pub struct Tree { files: smb.Entry[], dirs: string[], whole: boolean }
+pub struct Tree { files: smb.Entry[], dirs: string[], whole: bool }
 
 // The tree of the directory `path`. A directory below it that does not
 // open is not an error.
@@ -144,7 +144,7 @@ pub function tree(place: store.Place, path: string): Result[Tree, string] {
 
 // The files below the directory `path`, and false when the directory has
 // more than the function reads.
-pub function walk(place: store.Place, path: string): Result[(smb.Entry[], boolean), string] {
+pub function walk(place: store.Place, path: string): Result[(smb.Entry[], bool), string] {
   let found = tree(place, path)?;
   return Ok((found.files, found.whole));
 }
@@ -154,7 +154,7 @@ const MOST_COMPARED: i64 = 4294967296i64;
 
 // The files of `groups` that have the same SHA-256 sum, with the group
 // that wastes the most room first. A file that does not read is not a copy.
-function compared(place: store.Place, path: string, groups: smb.Entry[][]): (Twins[], boolean) {
+function compared(place: store.Place, path: string, groups: smb.Entry[][]): (Twins[], bool) {
   let out: Twins[] = [];
   let budget = MOST_COMPARED;
   let whole = true;
@@ -169,7 +169,7 @@ function compared(place: store.Place, path: string, groups: smb.Entry[][]): (Twi
       budget -= f.size;
       sums = sums.append(store.sha256(place, store.join(path, f.name)).unwrap_or(""));
     }
-    let used: boolean[] = group.map((f: smb.Entry): boolean => false);
+    let used: bool[] = group.map((f: smb.Entry): bool => false);
     for i in 0..group.len() {
       if (used[i] || sums[i].len() == 0) {
         continue;

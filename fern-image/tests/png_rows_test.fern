@@ -3,7 +3,7 @@ import "../packages/pixels/pixels";
 import "./fixtures/png" as fixtures;
 import "std/test";
 
-function never_cancel(): boolean {
+function never_cancel(): bool {
   return false;
 }
 
@@ -13,7 +13,7 @@ function collect(data: [u8], first: i32, count: i32): Result[png.RowFold[pixels.
   return png.fold_rows(data, first, count, pixels.default_limits(), png.default_row_limits(), never_cancel, seed, consume);
 }
 
-function agrees(data: [u8], expected: [u8], channels: i32): boolean {
+function agrees(data: [u8], expected: [u8], channels: i32): bool {
   let Ok(result) = collect(data, 0, 2) else {
     return false;
   };
@@ -146,7 +146,7 @@ function cancellation(): test.TestOutcome {
     return test.fail("encode");
   };
   let polls = cell_new(0);
-  let cancelled = (): boolean => {
+  let cancelled = (): bool => {
     polls.set(polls.get() + 1);
     return false;
   };
@@ -155,7 +155,7 @@ function cancellation(): test.TestOutcome {
   let total = polls.get();
   for stop in 1..=total {
     polls.set(0);
-    let cancel_at = (): boolean => {
+    let cancel_at = (): bool => {
       polls.set(polls.get() + 1);
       return polls.get() >= stop;
     };

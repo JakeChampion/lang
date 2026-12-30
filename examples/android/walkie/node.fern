@@ -16,7 +16,7 @@ import "./voice";
 
 // A datagram to send: to the broadcast address on each walkie port, or to
 // the peer.
-pub struct Datagram { broadcast: boolean, data: u8[] }
+pub struct Datagram { broadcast: bool, data: u8[] }
 
 pub struct Node {
   link: lan.Link,
@@ -25,7 +25,7 @@ pub struct Node {
   sess: session.Session,
   // Random bytes for the key exchange: 32 for the key, then 16 for the nonce.
   seed: u8[],
-  capture: boolean,
+  capture: bool,
   // Microphone samples at `voice.RATE` that do not fill a frame yet.
   pending: i32[],
   enc: Option[opus.Encoder],
@@ -36,7 +36,7 @@ pub struct Node {
   // node share, and the rekey of this side's voice: due at the next tick,
   // or offered and not accepted yet.
   random: Cell[u8[]],
-  rekey_due: boolean,
+  rekey_due: bool,
   offer: Option[secure.Offer],
   offer_at: i64,
   // The last accept that this side sent, for an offer that comes again.
@@ -55,9 +55,9 @@ pub struct Node {
   // The user confirmed the string of this session. Then the two phones send
   // their identities on the channel, at `pin_at`, until each one knows that
   // the other has its identity.
-  confirmed: boolean,
-  pinning: boolean,
-  peer_has_mine: boolean,
+  confirmed: bool,
+  pinning: bool,
+  peer_has_mine: bool,
   pin_at: i64,
   // The end of a transmission with no held button, or 0.
   talk_until: i64,
@@ -118,7 +118,7 @@ pub function forget(n: Node): Node {
   return Node { ...n, pins: [] };
 }
 
-function knows(n: Node, identity: u8[]): boolean {
+function knows(n: Node, identity: u8[]): bool {
   for p in n.pins {
     if (p == identity) {
       return true;
@@ -149,7 +149,7 @@ pub function close(own n: Node): void {
 }
 
 // The session ended, or the key exchange did: a tap starts a new node.
-pub function ended(n: Node): boolean {
+pub function ended(n: Node): bool {
   match (n.link.phase) {
     lan.Closed => {
       return true;
@@ -183,7 +183,7 @@ pub function with_role(n: Node, role: i32, random: i64): Node {
 
 // The node in a room of the server, while it searches. The phone that made
 // the room leads, and the session joins the room.
-pub function in_room(n: Node, lead: boolean, random: i64, now: i64): Node {
+pub function in_room(n: Node, lead: bool, random: i64, now: i64): Node {
   let lan.Searching = n.link.phase else {
     return n;
   };
@@ -204,7 +204,7 @@ pub function transport_lost(n: Node, peer: net.IpAddr, now: i64): Node {
 }
 
 // The transport was lost, and the peer did not leave.
-pub function reconnecting(n: Node): boolean {
+pub function reconnecting(n: Node): bool {
   if let session.Reconnecting = n.sess.state {
     return true;
   }
@@ -259,7 +259,7 @@ pub function receive(own n: Node, data: [u8], len: i32, from: net.SocketAddr, no
   return n;
 }
 
-function searching(n: Node): boolean {
+function searching(n: Node): bool {
   if let lan.Searching = n.link.phase {
     return true;
   }
@@ -482,7 +482,7 @@ function send_pin(own n: Node, now: i64): Node {
   return send_frame(Node { ...n, pin_at: now + lan.RESEND_MS }, lan.CONTROL, protocol.encode(protocol.Identity(public, signature, flags)));
 }
 
-function pins_done(n: Node): boolean {
+function pins_done(n: Node): bool {
   return n.peer_identity.len() > 0 && n.peer_has_mine;
 }
 

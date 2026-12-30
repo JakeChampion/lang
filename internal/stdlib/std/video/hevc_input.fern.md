@@ -64,19 +64,19 @@ import "std/option";
 
 pub struct Limits { video: frame.Limits, input: nals.Limits, max_packets: i32, max_units_per_packet: i32 }
 
-pub struct Packet { offset: i64, irap: boolean, idr: boolean, bytes: u8[] }
+pub struct Packet { offset: i64, irap: bool, idr: bool, bytes: u8[] }
 
 pub enum Event { Waiting, PacketReady(Packet), End }
 
 struct Header { kind: i32, temporal: i32 }
 
-struct Identity { parameter_id: i32, kind: i32, temporal: i32, first: boolean }
+struct Identity { parameter_id: i32, kind: i32, temporal: i32, first: bool }
 
 struct SequenceSlot { value: hevc.Sequence, encoded: u8[], generation: i64 }
 
 struct PictureSlot { value: pps.PictureParameters, encoded: u8[], generation: i64 }
 
-pub struct Stream { units: nals.Stream, sequences: SequenceSlot[], pictures: PictureSlot[], next_sequence: i64, aud_temporal: Option[i32], prefix_ceiling: Option[i32], packet: u8[], packet_offset: i64, packet_units: i32, last: Option[Identity], pending: Option[nals.Unit], pending_offset: i64, ended: boolean, need_irap: boolean, bitstream_end: boolean, finished: boolean, packets: i32, limits: Limits }
+pub struct Stream { units: nals.Stream, sequences: SequenceSlot[], pictures: PictureSlot[], next_sequence: i64, aud_temporal: Option[i32], prefix_ceiling: Option[i32], packet: u8[], packet_offset: i64, packet_units: i32, last: Option[Identity], pending: Option[nals.Unit], pending_offset: i64, ended: bool, need_irap: bool, bitstream_end: bool, finished: bool, packets: i32, limits: Limits }
 
 pub struct Step { stream: Stream, event: Event }
 
@@ -92,19 +92,19 @@ pub function create(limits: Limits): Result[Stream, nals.ReadError] {
   return Ok(Stream { units: units, sequences: [], pictures: [], next_sequence: 0i64, aud_temporal: None, prefix_ceiling: None, packet: [], packet_offset: 0i64, packet_units: 0, last: None, pending: None, pending_offset: 0i64, ended: false, need_irap: false, bitstream_end: false, finished: false, packets: 0, limits: limits });
 }
 
-function irap(kind: i32): boolean {
+function irap(kind: i32): bool {
   return kind >= 16 && kind <= 21;
 }
 
-function supported(kind: i32): boolean {
+function supported(kind: i32): bool {
   return kind <= 9 || irap(kind) || kind >= 32 && kind <= 40;
 }
 
-function temporal_zero(kind: i32): boolean {
+function temporal_zero(kind: i32): bool {
   return irap(kind) || kind >= 32 && kind <= 33 || kind == 36 || kind == 37;
 }
 
-function header_temporal(kind: i32, temporal: i32): boolean {
+function header_temporal(kind: i32, temporal: i32): bool {
   if (temporal_zero(kind)) {
     return temporal == 0;
   }
@@ -260,7 +260,7 @@ function continuation(stream: Stream, identity: Option[Identity]): Result[void, 
   return Ok(());
 }
 
-function prefix(kind: i32): boolean {
+function prefix(kind: i32): bool {
   return kind >= 32 && kind <= 35 || kind == 39;
 }
 
@@ -280,7 +280,7 @@ function aud_position(stream: Stream, kind: i32): Result[void, frame.VideoError]
   return Ok(());
 }
 
-function boundary(stream: Stream, kind: i32, identity: Option[Identity]): boolean {
+function boundary(stream: Stream, kind: i32, identity: Option[Identity]): bool {
   let first = match (identity) { Some(value) => value.first, None => false };
   return stream.last.is_some() && (prefix(kind) || first);
 }

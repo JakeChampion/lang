@@ -37,12 +37,21 @@ func (w Warning) Format(name string) string {
 	return fmt.Sprintf("%s:%d:%d: %s", name, w.Pos.Line, w.Pos.Col, head)
 }
 
-func Check(entry string, prog *ast.Program, target string, assets *embed.Set) ([]Warning, error) {
-	targetOS, targetArch := "", ""
-	if d := platforms.ForTarget(target); d != nil {
-		targetOS, targetArch = d.Environment, d.ISA
+// FoldInputs gives the constants that a build for target has. With no target,
+// that is a build for the host.
+func FoldInputs(target string, assets *embed.Set) constfold.Inputs {
+	if target == "" {
+		target = platforms.Host()
 	}
-	if err := constfold.FoldWith(prog, constfold.Inputs{Assets: assets, TargetOS: targetOS, TargetArch: targetArch}); err != nil {
+	in := constfold.Inputs{Assets: assets}
+	if d := platforms.ForTarget(target); d != nil {
+		in.TargetOS, in.TargetArch = d.Environment, d.ISA
+	}
+	return in
+}
+
+func Check(entry string, prog *ast.Program, target string, assets *embed.Set) ([]Warning, error) {
+	if err := constfold.FoldWith(prog, FoldInputs(target, assets)); err != nil {
 		return nil, err
 	}
 	info, err := checker.CheckTarget(prog, target)

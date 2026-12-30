@@ -5,7 +5,7 @@ import "std/option";
 // A android.accessibilityservice.AccessibilityService.
 pub struct AccessibilityService { ref: usize }
 
-pub function (x: AccessibilityService) is_null(): boolean {
+pub function (x: AccessibilityService) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -53,7 +53,7 @@ pub function (c: AccessibilityServiceClass) get_root_in_active_window(e: jni.Env
 }
 
 // android.accessibilityservice.AccessibilityService.performGlobalAction(I)Z
-pub function (c: AccessibilityServiceClass) perform_global_action(e: jni.Env, self: AccessibilityService, a0: i32): Result[boolean, jni.JavaError] {
+pub function (c: AccessibilityServiceClass) perform_global_action(e: jni.Env, self: AccessibilityService, a0: i32): Result[bool, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
   let got = jni.invoke(e, 1, self.ref, c.id_perform_global_action, args);
@@ -65,7 +65,7 @@ pub function (c: AccessibilityServiceClass) perform_global_action(e: jni.Env, se
 // A android.app.Activity.
 pub struct Activity { ref: usize }
 
-pub function (x: Activity) is_null(): boolean {
+pub function (x: Activity) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -123,7 +123,7 @@ pub function (c: ActivityClass) run_on_ui_thread(e: jni.Env, self: Activity, a0:
 // A android.app.ActivityOptions.
 pub struct ActivityOptions { ref: usize }
 
-pub function (x: ActivityOptions) is_null(): boolean {
+pub function (x: ActivityOptions) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -182,7 +182,7 @@ pub function (c: ActivityOptionsClass) make_clip_reveal_animation(e: jni.Env, a0
 }
 
 // False when the device does not have the member of `set_pending_intent_background_activity_start_mode`.
-pub function (c: ActivityOptionsClass) has_set_pending_intent_background_activity_start_mode(): boolean {
+pub function (c: ActivityOptionsClass) has_set_pending_intent_background_activity_start_mode(): bool {
   return c.id_set_pending_intent_background_activity_start_mode.is_some();
 }
 
@@ -211,7 +211,7 @@ pub function (c: ActivityOptionsClass) to_bundle(e: jni.Env, self: ActivityOptio
 // A android.app.Notification.
 pub struct Notification { ref: usize }
 
-pub function (x: Notification) is_null(): boolean {
+pub function (x: Notification) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -304,7 +304,7 @@ pub function (c: NotificationClass) set_flags(e: jni.Env, self: Notification, va
 // A android.app.PendingIntent.
 pub struct PendingIntent { ref: usize }
 
-pub function (x: PendingIntent) is_null(): boolean {
+pub function (x: PendingIntent) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -358,7 +358,7 @@ pub function (c: PendingIntentClass) send(e: jni.Env, self: PendingIntent, a0: C
 // A android.content.ComponentName.
 pub struct ComponentName { ref: usize }
 
-pub function (x: ComponentName) is_null(): boolean {
+pub function (x: ComponentName) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -403,7 +403,7 @@ pub function (c: ComponentNameClass) unflatten_from_string(e: jni.Env, a0: strin
 // A android.content.ContentResolver.
 pub struct ContentResolver { ref: usize }
 
-pub function (x: ContentResolver) is_null(): boolean {
+pub function (x: ContentResolver) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -433,7 +433,7 @@ pub function (c: ContentResolverClass) release(e: jni.Env): void {
 // A android.content.Context.
 pub struct Context { ref: usize }
 
-pub function (x: Context) is_null(): boolean {
+pub function (x: Context) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -524,7 +524,7 @@ pub function (c: ContextClass) start_activity(e: jni.Env, self: Context, a0: Int
 // A android.content.Intent.
 pub struct Intent { ref: usize }
 
-pub function (x: Intent) is_null(): boolean {
+pub function (x: Intent) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -678,7 +678,7 @@ pub function (c: IntentClass) set_component(e: jni.Env, self: Intent, a0: Compon
 // A android.content.pm.ActivityInfo.
 pub struct ActivityInfo { ref: usize }
 
-pub function (x: ActivityInfo) is_null(): boolean {
+pub function (x: ActivityInfo) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -712,7 +712,7 @@ pub function (c: ActivityInfoClass) release(e: jni.Env): void {
 // A android.content.pm.ApplicationInfo.
 pub struct ApplicationInfo { ref: usize }
 
-pub function (x: ApplicationInfo) is_null(): boolean {
+pub function (x: ApplicationInfo) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -763,7 +763,7 @@ pub function (c: ApplicationInfoClass) set_flags(e: jni.Env, self: ApplicationIn
 // A android.content.pm.PackageItemInfo.
 pub struct PackageItemInfo { ref: usize }
 
-pub function (x: PackageItemInfo) is_null(): boolean {
+pub function (x: PackageItemInfo) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -830,7 +830,7 @@ pub function (c: PackageItemInfoClass) set_package_name(e: jni.Env, self: Packag
 // A android.content.pm.PackageManager.
 pub struct PackageManager { ref: usize }
 
-pub function (x: PackageManager) is_null(): boolean {
+pub function (x: PackageManager) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -944,7 +944,7 @@ pub function (c: PackageManagerClass) resolve_activity(e: jni.Env, self: Package
 // A android.content.pm.ResolveInfo.
 pub struct ResolveInfo { ref: usize }
 
-pub function (x: ResolveInfo) is_null(): boolean {
+pub function (x: ResolveInfo) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -1001,7 +1001,7 @@ pub function (c: ResolveInfoClass) set_activity_info(e: jni.Env, self: ResolveIn
 // A android.content.res.Resources.
 pub struct Resources { ref: usize }
 
-pub function (x: Resources) is_null(): boolean {
+pub function (x: Resources) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -1066,7 +1066,7 @@ pub function (c: ResourcesClass) get_string(e: jni.Env, self: Resources, a0: i32
 // A android.location.Location.
 pub struct Location { ref: usize }
 
-pub function (x: Location) is_null(): boolean {
+pub function (x: Location) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -1130,7 +1130,7 @@ pub function (c: LocationClass) get_time(e: jni.Env, self: Location): Result[i64
 // A android.location.LocationManager.
 pub struct LocationManager { ref: usize }
 
-pub function (x: LocationManager) is_null(): boolean {
+pub function (x: LocationManager) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -1175,7 +1175,7 @@ pub function (c: LocationManagerClass) get_last_known_location(e: jni.Env, self:
 }
 
 // android.location.LocationManager.getProviders(Z)Ljava/util/List;
-pub function (c: LocationManagerClass) get_providers(e: jni.Env, self: LocationManager, a0: boolean): Result[List, jni.JavaError] {
+pub function (c: LocationManagerClass) get_providers(e: jni.Env, self: LocationManager, a0: bool): Result[List, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, jni.jbool(a0));
   let got = jni.invoke(e, 0, self.ref, c.id_get_providers, args);
@@ -1187,7 +1187,7 @@ pub function (c: LocationManagerClass) get_providers(e: jni.Env, self: LocationM
 // A android.net.Uri.
 pub struct Uri { ref: usize }
 
-pub function (x: Uri) is_null(): boolean {
+pub function (x: Uri) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -1232,7 +1232,7 @@ pub function (c: UriClass) parse(e: jni.Env, a0: string): Result[Uri, jni.JavaEr
 // A android.os.Bundle.
 pub struct Bundle { ref: usize }
 
-pub function (x: Bundle) is_null(): boolean {
+pub function (x: Bundle) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -1277,7 +1277,7 @@ pub function (c: BundleClass) get_char_sequence(e: jni.Env, self: Bundle, a0: st
 // A android.provider.Settings.Secure.
 pub struct Settings_Secure { ref: usize }
 
-pub function (x: Settings_Secure) is_null(): boolean {
+pub function (x: Settings_Secure) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -1325,7 +1325,7 @@ pub function (c: Settings_SecureClass) get_string(e: jni.Env, a0: ContentResolve
 // A android.provider.Telephony.Sms.
 pub struct Telephony_Sms { ref: usize }
 
-pub function (x: Telephony_Sms) is_null(): boolean {
+pub function (x: Telephony_Sms) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -1370,7 +1370,7 @@ pub function (c: Telephony_SmsClass) get_default_sms_package(e: jni.Env, a0: Con
 // A android.service.notification.NotificationListenerService.
 pub struct NotificationListenerService { ref: usize }
 
-pub function (x: NotificationListenerService) is_null(): boolean {
+pub function (x: NotificationListenerService) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -1430,7 +1430,7 @@ pub function (c: NotificationListenerServiceClass) get_active_notifications(e: j
 // A android.service.notification.StatusBarNotification.
 pub struct StatusBarNotification { ref: usize }
 
-pub function (x: StatusBarNotification) is_null(): boolean {
+pub function (x: StatusBarNotification) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -1511,7 +1511,7 @@ pub function (c: StatusBarNotificationClass) get_post_time(e: jni.Env, self: Sta
 }
 
 // android.service.notification.StatusBarNotification.isClearable()Z
-pub function (c: StatusBarNotificationClass) is_clearable(e: jni.Env, self: StatusBarNotification): Result[boolean, jni.JavaError] {
+pub function (c: StatusBarNotificationClass) is_clearable(e: jni.Env, self: StatusBarNotification): Result[bool, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   let got = jni.invoke(e, 1, self.ref, c.id_is_clearable, args);
   jni.free_buffer(args);
@@ -1520,7 +1520,7 @@ pub function (c: StatusBarNotificationClass) is_clearable(e: jni.Env, self: Stat
 }
 
 // android.service.notification.StatusBarNotification.isOngoing()Z
-pub function (c: StatusBarNotificationClass) is_ongoing(e: jni.Env, self: StatusBarNotification): Result[boolean, jni.JavaError] {
+pub function (c: StatusBarNotificationClass) is_ongoing(e: jni.Env, self: StatusBarNotification): Result[bool, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   let got = jni.invoke(e, 1, self.ref, c.id_is_ongoing, args);
   jni.free_buffer(args);
@@ -1531,7 +1531,7 @@ pub function (c: StatusBarNotificationClass) is_ongoing(e: jni.Env, self: Status
 // A android.telecom.TelecomManager.
 pub struct TelecomManager { ref: usize }
 
-pub function (x: TelecomManager) is_null(): boolean {
+pub function (x: TelecomManager) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -1575,7 +1575,7 @@ pub function (c: TelecomManagerClass) get_default_dialer_package(e: jni.Env, sel
 // A android.text.format.DateFormat.
 pub struct DateFormat { ref: usize }
 
-pub function (x: DateFormat) is_null(): boolean {
+pub function (x: DateFormat) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -1606,7 +1606,7 @@ pub function (c: DateFormatClass) release(e: jni.Env): void {
 }
 
 // android.text.format.DateFormat.is24HourFormat(Landroid/content/Context;)Z
-pub function (c: DateFormatClass) is24_hour_format(e: jni.Env, a0: Context): Result[boolean, jni.JavaError] {
+pub function (c: DateFormatClass) is24_hour_format(e: jni.Env, a0: Context): Result[bool, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   let got = jni.invoke_static(e, 1, c.class.borrow(), c.id_is24_hour_format, args);
@@ -1618,7 +1618,7 @@ pub function (c: DateFormatClass) is24_hour_format(e: jni.Env, a0: Context): Res
 // A android.view.accessibility.AccessibilityNodeInfo.
 pub struct AccessibilityNodeInfo { ref: usize }
 
-pub function (x: AccessibilityNodeInfo) is_null(): boolean {
+pub function (x: AccessibilityNodeInfo) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -1716,7 +1716,7 @@ pub function (c: AccessibilityNodeInfoClass) get_text(e: jni.Env, self: Accessib
 }
 
 // android.view.accessibility.AccessibilityNodeInfo.isClickable()Z
-pub function (c: AccessibilityNodeInfoClass) is_clickable(e: jni.Env, self: AccessibilityNodeInfo): Result[boolean, jni.JavaError] {
+pub function (c: AccessibilityNodeInfoClass) is_clickable(e: jni.Env, self: AccessibilityNodeInfo): Result[bool, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   let got = jni.invoke(e, 1, self.ref, c.id_is_clickable, args);
   jni.free_buffer(args);
@@ -1725,7 +1725,7 @@ pub function (c: AccessibilityNodeInfoClass) is_clickable(e: jni.Env, self: Acce
 }
 
 // android.view.accessibility.AccessibilityNodeInfo.isEnabled()Z
-pub function (c: AccessibilityNodeInfoClass) is_enabled(e: jni.Env, self: AccessibilityNodeInfo): Result[boolean, jni.JavaError] {
+pub function (c: AccessibilityNodeInfoClass) is_enabled(e: jni.Env, self: AccessibilityNodeInfo): Result[bool, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   let got = jni.invoke(e, 1, self.ref, c.id_is_enabled, args);
   jni.free_buffer(args);
@@ -1734,7 +1734,7 @@ pub function (c: AccessibilityNodeInfoClass) is_enabled(e: jni.Env, self: Access
 }
 
 // android.view.accessibility.AccessibilityNodeInfo.performAction(I)Z
-pub function (c: AccessibilityNodeInfoClass) perform_action(e: jni.Env, self: AccessibilityNodeInfo, a0: i32): Result[boolean, jni.JavaError] {
+pub function (c: AccessibilityNodeInfoClass) perform_action(e: jni.Env, self: AccessibilityNodeInfo, a0: i32): Result[bool, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
   let got = jni.invoke(e, 1, self.ref, c.id_perform_action, args);
@@ -1746,7 +1746,7 @@ pub function (c: AccessibilityNodeInfoClass) perform_action(e: jni.Env, self: Ac
 // A android.view.View.
 pub struct View { ref: usize }
 
-pub function (x: View) is_null(): boolean {
+pub function (x: View) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -1793,7 +1793,7 @@ pub function (c: ViewClass) set_system_ui_visibility(e: jni.Env, self: View, a0:
 // A android.view.Window.
 pub struct Window { ref: usize }
 
-pub function (x: Window) is_null(): boolean {
+pub function (x: Window) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -1835,7 +1835,7 @@ pub function (c: WindowClass) get_decor_view(e: jni.Env, self: Window): Result[V
 // A java.io.File.
 pub struct File { ref: usize }
 
-pub function (x: File) is_null(): boolean {
+pub function (x: File) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -1879,7 +1879,7 @@ pub function (c: FileClass) get_absolute_path(e: jni.Env, self: File): Result[st
 // A java.lang.CharSequence.
 pub struct CharSequence { ref: usize }
 
-pub function (x: CharSequence) is_null(): boolean {
+pub function (x: CharSequence) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -1923,7 +1923,7 @@ pub function (c: CharSequenceClass) to_string(e: jni.Env, self: CharSequence): R
 // A java.util.HashMap.
 pub struct HashMap { ref: usize }
 
-pub function (x: HashMap) is_null(): boolean {
+pub function (x: HashMap) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -1990,7 +1990,7 @@ pub function (c: HashMapClass) remove(e: jni.Env, self: HashMap, a0: jni.Object)
 // A java.util.List.
 pub struct List { ref: usize }
 
-pub function (x: List) is_null(): boolean {
+pub function (x: List) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -2044,7 +2044,7 @@ pub function (c: ListClass) size(e: jni.Env, self: List): Result[i32, jni.JavaEr
 // A java.util.Locale.
 pub struct Locale { ref: usize }
 
-pub function (x: Locale) is_null(): boolean {
+pub function (x: Locale) is_null(): bool {
   return x.ref == 0 as usize;
 }
 

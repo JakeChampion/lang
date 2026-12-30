@@ -65,14 +65,14 @@ struct H { format: F, frames: i32, size: i32 }
   return rate_of(h.format) + h.size;
 }
 
-struct L { neg: boolean, kind: i32, hi: u64, lo: u64, e: i32 }
-struct P { v: L, erange: boolean, end: i32 }
+struct L { neg: bool, kind: i32, hi: u64, lo: u64, e: i32 }
+struct P { v: L, erange: bool, end: i32 }
 
 @noinline function parse(i: i32): P {
   return P { v: L { neg: i % 2 == 0, kind: i, hi: 7, lo: 9, e: 3 }, erange: false, end: i };
 }
 
-@noinline function same(a: P, b: P): boolean {
+@noinline function same(a: P, b: P): bool {
   return a.v.neg == b.v.neg && a.v.kind == b.v.kind && a.v.hi == b.v.hi && a.v.lo == b.v.lo && a.v.e == b.v.e && a.erange == b.erange && a.end == b.end;
 }
 

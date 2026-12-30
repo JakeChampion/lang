@@ -49,7 +49,7 @@ function joined(xs: i32[]): string {
 // positions of the glyphs must be those of HarfBuzz too. `shape.shape` must
 // give the run of the shaper. shape_indic_test checks that for the Indic
 // shaper, whose `shape.shape` is slow in the interpreter.
-function differences(font: Option[truetype.Font], cases: string, script: string, placed: boolean): string {
+function differences(font: Option[truetype.Font], cases: string, script: string, placed: bool): string {
   let Some(f) = font else {
     return "the font did not parse";
   };
@@ -108,7 +108,7 @@ function test_would_substitute(): test.TestOutcome {
   let got = [f.has_script("dev2", false), f.has_script("dev2", true), f.has_script("mlm2", false), f.has_feature("dev2", "rphf"), f.has_feature("dev2", "pref"), f.would_substitute("dev2", "rphf", [ra, virama], true), f.would_substitute("dev2", "rphf", [ka, virama], true), f.would_substitute("dev2", "rphf", [ra], true), f.would_substitute("dev2", "blwf", [virama, ra], true)];
   let rphf = f.prepared_substitutions("dev2", "rphf");
   let prepared = [truetype.would_substitute_lookups(rphf, [ra, virama], true), truetype.would_substitute_lookups(rphf, [ka, virama], true), truetype.would_substitute_lookups(rphf, [], true), truetype.would_substitute_lookups([], [ra, virama], true)];
-  return test.assert_eq(got.concat(prepared).map((b: boolean): string => if (b) { "1" } else { "0" }).join(""), "1101010011000");
+  return test.assert_eq(got.concat(prepared).map((b: bool): string => if (b) { "1" } else { "0" }).join(""), "1101010011000");
 }
 
 // Each type and format of GSUB lookup, the flags that skip marks and
@@ -301,7 +301,7 @@ function test_prepared_second_parts(): test.TestOutcome {
 // Whether the lookup 0 of the table with the lookup table `lookup` joins
 // glyphs over the glyph 3, for a font whose GSUB or GPOS table is `lookup`
 // with two lookups. The lookup 1 is the ligature of the glyphs 10 and 3.
-function joins_over(gpos: boolean, lookup: i32[]): boolean {
+function joins_over(gpos: bool, lookup: i32[]): bool {
   let Some(base) = devanagari() else {
     return false;
   };
@@ -404,7 +404,7 @@ function all_of(r: truetype.Run): string {
 }
 
 // The count of the lookups of GSUB, or of GPOS.
-function lookup_count(f: truetype.Font, gpos: boolean): i32 {
+function lookup_count(f: truetype.Font, gpos: bool): i32 {
   let table = if (gpos) { f.gpos } else { f.gsub };
   if (table < 0) {
     return 0;
@@ -710,7 +710,7 @@ function test_glyph_classes_match_gdef(): test.TestOutcome {
   }
   let bare = truetype.Font { ...f, gdef: -1 };
   let got = [classes.len() == f.glyphs, wrong == 0, seen[1] > 0, seen[3] > 0, bare.with_glyph_classes().classes.len() == 0];
-  return test.assert_eq(got.map((b: boolean): string => if (b) { "1" } else { "0" }).join(""), "11111");
+  return test.assert_eq(got.map((b: bool): string => if (b) { "1" } else { "0" }).join(""), "11111");
 }
 
 function main(): i32 {

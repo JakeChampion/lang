@@ -465,7 +465,7 @@ function test_file_item(): test.TestOutcome {
     return test.fail("the tracks of the transcode: " + ids(plex.audio_tracks(copy)) + " " + ids(plex.subtitle_tracks(copy)));
   }
   let mp4 = plex.Item { ...it, media: [plex.Media { ...it.media[0], container: "mp4" }] };
-  return test.assert_eq([plex.transcoded_file(it, "7.transcode.mkv"), plex.transcoded_file(it, "7.mkv"), plex.transcoded_file(mp4, "7.mkv"), plex.transcoded_file(mp4, "7.mp4")].map((b: boolean): string => b.to_string()).join(","), "true,false,true,false");
+  return test.assert_eq([plex.transcoded_file(it, "7.transcode.mkv"), plex.transcoded_file(it, "7.mkv"), plex.transcoded_file(mp4, "7.mkv"), plex.transcoded_file(mp4, "7.mp4")].map((b: bool): string => b.to_string()).join(","), "true,false,true,false");
 }
 
 // A file with E-AC-3 sound does not play as it is on a phone with no

@@ -27,7 +27,7 @@ function wait(): i32 {
   return 0 - 3;
 }
 
-function ready(): boolean {
+function ready(): bool {
   return wait() >= 0;
 }
 

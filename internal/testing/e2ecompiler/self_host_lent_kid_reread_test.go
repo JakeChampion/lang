@@ -15,14 +15,14 @@ import (
 const lentKidRereadProg = `struct SInst { kind: i32, result: i32, args: i32[], str: string }
 struct Head { of: i32, ins: SInst }
 struct Defs { insts: SInst[], blocks: i32[] }
-struct Edits { defs: Defs, added: i32[], heads: Head[], base: i32, kept: boolean[] }
+struct Edits { defs: Defs, added: i32[], heads: Head[], base: i32, kept: bool[] }
 struct Walk { e: Edits, value: i32, phis: i32[], parts: i32[] }
-struct Part { ok: boolean, value: i32 }
+struct Part { ok: bool, value: i32 }
 
 @noinline function no_inst(): SInst { return SInst { kind: 0, result: 0 - 1, args: [], str: "" }; }
 @noinline function through_copies(d: Defs, v: i32): i32 { return v; }
 @noinline function def_inst(d: Defs, x: i32): SInst { if (x >= 0 && x < d.insts.len()) { return d.insts[x]; } return no_inst(); }
-@noinline function builds(k: i32): boolean { return k == 7; }
+@noinline function builds(k: i32): bool { return k == 7; }
 @noinline function index_of(xs: i32[], x: i32): i32 { for i in 0..xs.len() { if (xs[i] == x) { return i; } } return 0 - 1; }
 @noinline function made_part(e: Edits, x: i32): i32 { for h in e.heads { if (h.of == x) { return h.ins.result; } } return 0 - 1; }
 @noinline function part_value(own w: Walk, p: Part): Walk { return Walk { ...w, value: p.value }; }

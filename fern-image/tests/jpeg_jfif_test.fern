@@ -3,7 +3,7 @@ import "../packages/codecs/jpeg/header";
 import "./fixtures/jpeg_headers" as fixtures;
 import "std/test";
 
-function never(): boolean {
+function never(): bool {
   return false;
 }
 
@@ -35,7 +35,7 @@ function insert(input: [u8], at: i32, data: [u8]): u8[] {
   return append(append(append([], input[:at]), data), input[at:]);
 }
 
-function rejected(input: [u8], wanted: jfif.JfifError): boolean {
+function rejected(input: [u8], wanted: jfif.JfifError): bool {
   return match (jfif.inspect(input, header.default_limits(), never)) { Err(e) => e == wanted, Ok(_) => false };
 }
 
@@ -194,7 +194,7 @@ function limits(): test.TestOutcome {
     }
   }
   let polls = cell_new(0);
-  let result = jfif.inspect(source, header.HeaderLimits { ...defaults, max_input_bytes: 0 }, (): boolean => {
+  let result = jfif.inspect(source, header.HeaderLimits { ...defaults, max_input_bytes: 0 }, (): bool => {
     polls.set(polls.get() + 1);
     return true;
   });
@@ -204,7 +204,7 @@ function limits(): test.TestOutcome {
 function ownership(): test.TestOutcome {
   let input = fixtures.rgb444();
   let shared = cell_new(input);
-  let info = match (jfif.inspect(input, header.default_limits(), (): boolean => {
+  let info = match (jfif.inspect(input, header.default_limits(), (): bool => {
     shared.set(shared.get().with(0, 0));
     return false;
   })) { Ok(v) => v, Err(_) => { return test.fail("input COW during callback"); } };
@@ -220,7 +220,7 @@ function ownership(): test.TestOutcome {
 function cancellation(): test.TestOutcome {
   let source = insert(fixtures.rgb444(), 2, [255 as u8, 255 as u8, 255 as u8]);
   let count = cell_new(0);
-  let success = jfif.inspect(source, header.default_limits(), (): boolean => {
+  let success = jfif.inspect(source, header.default_limits(), (): bool => {
     count.set(count.get() + 1);
     return false;
   });
@@ -229,7 +229,7 @@ function cancellation(): test.TestOutcome {
   }
   for stop in 1..=count.get() {
     let polls = cell_new(0);
-    let result = jfif.inspect(source, header.default_limits(), (): boolean => {
+    let result = jfif.inspect(source, header.default_limits(), (): bool => {
       polls.set(polls.get() + 1);
       return polls.get() == stop;
     });

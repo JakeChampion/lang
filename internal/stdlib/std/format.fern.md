@@ -236,7 +236,7 @@ function __format_apply_spec(s: string, spec: string): string {
   return val + __repeat_char(fill, pad);
 }
 
-function __is_decimal_numeral(s: string): boolean {
+function __is_decimal_numeral(s: string): bool {
   let n = s.len();
   let i = 0;
   if (i < n && (s[i] == 43 || s[i] == 45)) {
@@ -344,7 +344,7 @@ function __round_to_places(s: string, places: i32): string {
   return out;
 }
 
-function __is_align(c: i32): boolean {
+function __is_align(c: i32): bool {
   return c == 60 || c == 62 || c == 94;
 }
 

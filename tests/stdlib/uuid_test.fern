@@ -69,7 +69,7 @@ function test_version_malformed(): test.TestOutcome {
   return test.assert_true(!has_version("", 0));
 }
 
-function has_version(s: string, want: i32): boolean {
+function has_version(s: string, want: i32): bool {
   if let Ok(v) = uuid.version(s) {
     return v == want;
   }

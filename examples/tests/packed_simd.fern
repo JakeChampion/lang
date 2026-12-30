@@ -1,6 +1,6 @@
 import "std/array";
 
-function require(ok: boolean): void {
+function require(ok: bool): void {
   if (!ok) {
     exit(1);
   }

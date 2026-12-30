@@ -148,20 +148,20 @@ pub function classes_of(cps: i32[]): i32[] {
   return out;
 }
 
-function is_isolate_start(t: i32): boolean {
+function is_isolate_start(t: i32): bool {
   return t == LRI || t == RLI || t == FSI;
 }
 
-function is_embedding(t: i32): boolean {
+function is_embedding(t: i32): bool {
   return t == LRE || t == RLE || t == LRO || t == RLO;
 }
 
-function is_removed(t: i32): boolean {
+function is_removed(t: i32): bool {
   return is_embedding(t) || t == PDF || t == BN;
 }
 
 // The neutral and isolate classes of the rules N1 and N2.
-function is_ni(t: i32): boolean {
+function is_ni(t: i32): bool {
   return t == B || t == S || t == WS || t == ON || t == LRI || t == RLI || t == FSI || t == PDI;
 }
 
@@ -321,7 +321,7 @@ struct Explicit { levels: i32[], types: i32[] }
 
 // One entry of the directional status stack: the level, the override
 // class or -1, and whether an isolate started it.
-struct Status { level: i32, over: i32, isolate: boolean }
+struct Status { level: i32, over: i32, isolate: bool }
 
 function next_odd(level: i32): i32 {
   return level + 1 | 1;
@@ -377,7 +377,7 @@ function overridden(st: Status, t: i32): i32 {
 }
 
 // True when a new entry at `level` fits on the stack.
-function fits(s: Embedding, level: i32): boolean {
+function fits(s: Embedding, level: i32): bool {
   return level <= MAX_DEPTH && s.overflow_isolates == 0 && s.overflow_embeds == 0;
 }
 
@@ -397,7 +397,7 @@ function push_embedding(s: Embedding, t: i32): Embedding {
 
 // True when the isolate initiator at `i` is right to left. An FSI takes
 // the direction of the first strong letter up to its matching PDI.
-function isolate_rtl(cls: i32[], matches: i32[], i: i32): boolean {
+function isolate_rtl(cls: i32[], matches: i32[], i: i32): bool {
   if (cls[i] != FSI) {
     return cls[i] == RLI;
   }
@@ -406,7 +406,7 @@ function isolate_rtl(cls: i32[], matches: i32[], i: i32): boolean {
 }
 
 // X5a to X5c: an isolate.
-function push_isolate(s: Embedding, rtl: boolean): Embedding {
+function push_isolate(s: Embedding, rtl: bool): Embedding {
   let top = top_of(s);
   let next = if (rtl) { next_odd(top.level) } else { next_even(top.level) };
   if (fits(s, next)) {
@@ -970,7 +970,7 @@ pub function resolve(text: string, direction: i32): Resolved {
 
 // True when a class in `cls` can give a level other than 0 to a paragraph
 // that is left to right. With none, each level is 0 or REMOVED.
-function has_rtl(cls: i32[]): boolean {
+function has_rtl(cls: i32[]): bool {
   for t in cls {
     if (t == R || t == AL || t == AN || t >= LRE) {
       return true;

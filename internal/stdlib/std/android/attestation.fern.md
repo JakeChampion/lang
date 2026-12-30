@@ -135,7 +135,7 @@ pub enum SecurityLevel { Software, TrustedEnvironment, StrongBox }
 
 pub enum BootState { Verified, SelfSigned, Unverified, Failed }
 
-pub struct RootOfTrust { boot_key: u8[], locked: boolean, state: BootState, boot_hash: u8[] }
+pub struct RootOfTrust { boot_key: u8[], locked: bool, state: BootState, boot_hash: u8[] }
 
 // One entry of an authorization list: its KeyMint tag number and the DER of its value.
 pub struct Entry { tag: i32, value: u8[] }
@@ -339,7 +339,7 @@ function (a: Authorizations) __value(tag: i32): Option[u8[]] {
 }
 
 // True when the list has the tag. Use it for the tags without a value, such as TAG_NO_AUTH_REQUIRED.
-pub function (a: Authorizations) has(tag: i32): boolean {
+pub function (a: Authorizations) has(tag: i32): bool {
   match (a.__value(tag)) {
     Some(_) => {
       return true;
@@ -523,7 +523,7 @@ function __parsed(chain: u8[][]): Result[x509.Certificate[], AttestationError] {
 }
 
 // The root is a trust anchor, so its dates are not checked.
-function __linked(certs: x509.Certificate[], now: time.Timestamp): Result[boolean, AttestationError] {
+function __linked(certs: x509.Certificate[], now: time.Timestamp): Result[bool, AttestationError] {
   let i = 0;
   while (i < certs.len() - 1) {
     __issued(certs[i], certs[i + 1], i)?;
@@ -542,7 +542,7 @@ function __usable(c: x509.Certificate, i: i32): Result[x509.Certificate, Attesta
   return Ok(c);
 }
 
-function __issued(c: x509.Certificate, issuer: x509.Certificate, i: i32): Result[boolean, AttestationError] {
+function __issued(c: x509.Certificate, issuer: x509.Certificate, i: i32): Result[bool, AttestationError] {
   if (!issuer.ca || issuer.key_usage != -1 && (issuer.key_usage & x509.KU_KEY_CERT_SIGN) == 0) {
     return Err(BadCertificate(i + 1, "not a certificate authority"));
   }
@@ -562,7 +562,7 @@ function __issued(c: x509.Certificate, issuer: x509.Certificate, i: i32): Result
   return Ok(true);
 }
 
-function __trusted(root: x509.Certificate, roots: string[]): boolean {
+function __trusted(root: x509.Certificate, roots: string[]): bool {
   let h = hex.encode(crypto.sha256_new().update(root.spki).finish());
   for r in roots {
     if (r == h) {
@@ -572,7 +572,7 @@ function __trusted(root: x509.Certificate, roots: string[]): boolean {
   return false;
 }
 
-function __same(a: [u8], b: [u8]): boolean {
+function __same(a: [u8], b: [u8]): bool {
   if (a.len() != b.len()) {
     return false;
   }

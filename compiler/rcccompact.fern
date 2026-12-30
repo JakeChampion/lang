@@ -3,7 +3,7 @@ import "./util";
 
 pub struct Dense { f: ssa.SFunc, original: i32[] }
 
-function worthwhile(f: ssa.SFunc): boolean {
+function worthwhile(f: ssa.SFunc): bool {
   if (f.nvals < 256 || f.nparams < 0 || f.nparams > f.nvals) {
     return false;
   }

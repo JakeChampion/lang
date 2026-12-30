@@ -47,7 +47,7 @@ function zeros(n: i32): f32[] {
   return out;
 }
 
-function flag(b: boolean): string {
+function flag(b: bool): string {
   if (b) {
     return "1";
   }

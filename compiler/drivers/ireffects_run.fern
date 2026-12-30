@@ -72,7 +72,7 @@ function branch_cases(): Case[] {
   ];
 }
 
-function cases_agree(cases: Case[]): boolean {
+function cases_agree(cases: Case[]): bool {
   let ok = true;
   for c in cases {
     let got = ireffects.problem(c.before, c.after);
@@ -99,7 +99,7 @@ function many_arms(n: i32): ir.Op[] {
   return out;
 }
 
-function long_body_agrees(): boolean {
+function long_body_agrees(): bool {
   let why = ireffects.problem(many_arms(100000), many_arms(99999));
   if (why != "") {
     print("ireffects: one arm of 100000 left out: [" + why + "], want no problem");
@@ -110,7 +110,7 @@ function long_body_agrees(): boolean {
 
 struct Effect { op: ir.Op, bits: i32 }
 
-function table_agrees(): boolean {
+function table_agrees(): bool {
   let rows: Effect[] = [
     Effect { op: ir.op_bin("add", 32, false), bits: 0 },
     Effect { op: ir.op_float("fsqrt"), bits: 0 },
@@ -142,7 +142,7 @@ function table_agrees(): boolean {
 }
 
 // The real passes on a body with a constant condition and dead code.
-function passes_agree(): boolean {
+function passes_agree(): bool {
   let body = join([call("a"), [word(0), ir.op_if(0)], call("never"), [ir.op_end(), word(1), ir.op_if(0)], store(8), [ir.op_end(), word(0), ir.op_return()], call("dead")]);
   let out = ireffects.optimize_ops("f", body, 0, 1);
   let kept: string[] = [];

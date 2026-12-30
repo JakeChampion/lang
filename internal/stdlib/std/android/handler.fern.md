@@ -59,7 +59,7 @@ import "std/result";
 // A global reference to a Handler on the main Looper, or 0.
 pub struct Handler { held: jni.Global }
 
-pub function (h: Handler) live(): boolean {
+pub function (h: Handler) live(): bool {
   return !h.held.is_null();
 }
 
@@ -75,7 +75,7 @@ pub function new(e: jni.Env, callback: usize): Result[Handler, jni.JavaError] {
 
 // Sends the command `what` with the number `arg` and the object `obj` to
 // the thread of `h`. It is false when the command did not go.
-pub function (h: Handler) send(e: jni.Env, what: i32, arg: i32, obj: usize): boolean {
+pub function (h: Handler) send(e: jni.Env, what: i32, arg: i32, obj: usize): bool {
   if (!h.live()) {
     return false;
   }

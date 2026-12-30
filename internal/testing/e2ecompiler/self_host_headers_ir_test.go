@@ -46,7 +46,7 @@ function (h: Headers) set(name: string, value: string): Headers {
     let key: string = lower(name);
     let new_names: string[] = [];
     let new_values: string[] = [];
-    let inserted: boolean = false;
+    let inserted: bool = false;
     let i: i32 = 0;
     while (i < h.names.len()) {
         if (h.names[i] == key) {

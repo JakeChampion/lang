@@ -129,7 +129,7 @@ func fernTypeSpelling(t *testing.T, ty ast.Type) string {
 	case ast.StringType:
 		return "string"
 	case ast.BoolType:
-		return "boolean"
+		return "bool"
 	case ast.VoidType:
 		return "void"
 	case ast.FloatType:

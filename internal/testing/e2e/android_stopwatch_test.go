@@ -150,16 +150,16 @@ func TestJNIExportWidths(t *testing.T) {
 		{"(env: usize, cls: usize): void", ""},
 		{"(env: usize): i32", "a JNI method takes the JNIEnv* and a jobject or jclass first, each as usize"},
 		{"(env: i32, cls: usize): i32", "a JNI method takes the JNIEnv* and a jobject or jclass first, each as usize"},
-		{"(env: usize, cls: usize, on: boolean): i32", "parameter on is boolean, which has no JNI type of its width"},
+		{"(env: usize, cls: usize, on: bool): i32", "parameter on is bool, which has no JNI type of its width"},
 		{"(env: usize, cls: usize, s: string): i32", "parameter s is string, which has no JNI type of its width"},
-		{"(env: usize, cls: usize): boolean", "the result is boolean, which has no JNI type of its width"},
+		{"(env: usize, cls: usize): bool", "the result is bool, which has no JNI type of its width"},
 	}
 	for _, c := range cases {
 		t.Run(c.sig, func(t *testing.T) {
 			body := "return 0;"
 			if strings.HasSuffix(c.sig, "void") {
 				body = ""
-			} else if strings.HasSuffix(c.sig, "boolean") {
+			} else if strings.HasSuffix(c.sig, "bool") {
 				body = "return true;"
 			}
 			src := "pub function Java_dev_fern_t_T_m" + c.sig + " { " + body + " }\nfunction main(): i32 { return 0; }\n"

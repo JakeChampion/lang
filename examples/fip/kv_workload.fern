@@ -12,7 +12,7 @@ pub struct Config {
   mix: string,
   load: i32,
   sharing: string,
-  samples: boolean,
+  samples: bool,
 }
 
 pub struct Tape { input: u8[], probes: string[], seed: u8[], seed_count: i32 }

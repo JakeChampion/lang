@@ -22,7 +22,7 @@ pub struct Layer { ix: pack.Index, base: i32, cdat: i32, gda2: i32, gdo2: i32, g
 // The files of the graph, the lowest first. `v2` is true when each file
 // has the corrected commit dates. `hashes` is the count of the hashes of a
 // Bloom filter, 0 when no file has filters.
-pub struct Graph { layers: Layer[], width: i32, v2: boolean, hashes: i32, bloom: i32 }
+pub struct Graph { layers: Layer[], width: i32, v2: bool, hashes: i32, bloom: i32 }
 
 // The generation of a commit that the graph does not have.
 pub const INFINITY: i64 = 9223372036854775807;
@@ -36,7 +36,7 @@ pub function none(): Graph {
   return Graph { layers: [], width: 0, v2: false, hashes: 0, bloom: 0 };
 }
 
-pub function (g: Graph) enabled(): boolean {
+pub function (g: Graph) enabled(): bool {
   return g.layers.len() > 0;
 }
 
@@ -163,7 +163,7 @@ pub function open(dir: string, a: i32, bloom_in: i32): Graph {
 
 // True when the graph has generation numbers: the first commit of the top
 // file has a level above 0 (`generation_numbers_enabled`).
-pub function generation_numbers(g: Graph): boolean {
+pub function generation_numbers(g: Graph): bool {
   if (g.layers.len() == 0) {
     return false;
   }

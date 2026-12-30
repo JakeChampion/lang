@@ -4,7 +4,7 @@ import "../packages/codecs/icc/matrix_model";
 import "../packages/codecs/icc/envelope";
 import "../packages/codecs/icc/tag_data";
 
-function never(): boolean {
+function never(): bool {
   return false;
 }
 
@@ -88,7 +88,7 @@ function emit(path: string): i32 {
   let data = match (model(input[:], profile, count)) { Ok(value) => value, Err(code) => { return code; } };
   let requested = match (request) { 0 => envelope.Intent.Perceptual, 1 => envelope.Intent.Relative, 2 => envelope.Intent.Saturation, _ => envelope.Intent.Absolute };
   let polls = cell_new(0);
-  let result = srgb_transform.transform(matrix_model.ForwardData { ...data, requested_intent: requested }, srgb_transform.DeviceRgb8 { r: input[24], g: input[25], b: input[26] }, matrix_trc_eval.EvalLimits { max_samples: maximum }, (): boolean => {
+  let result = srgb_transform.transform(matrix_model.ForwardData { ...data, requested_intent: requested }, srgb_transform.DeviceRgb8 { r: input[24], g: input[25], b: input[26] }, matrix_trc_eval.EvalLimits { max_samples: maximum }, (): bool => {
     polls.set(polls.get() + 1);
     return stop != 0 && polls.get() == stop;
   });

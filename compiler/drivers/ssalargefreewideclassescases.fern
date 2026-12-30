@@ -1733,7 +1733,7 @@ function batch_1536(): Case[] {
   ];
 }
 
-function check(cases: Case[]): boolean {
+function check(cases: Case[]): bool {
   for c in cases {
     let actual = classes.result(c.mode, c.low, c.high, c.minimum, c.maximum);
     if (actual.len() != c.expected.len()) {
@@ -1748,7 +1748,7 @@ function check(cases: Case[]): boolean {
   return true;
 }
 
-pub function run(): boolean {
+pub function run(): bool {
   if (!check(batch_0())) {
     return false;
   }

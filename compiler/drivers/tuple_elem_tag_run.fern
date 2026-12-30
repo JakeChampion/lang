@@ -52,7 +52,7 @@ function show(s: string): string {
 
 function main(): i32 {
   let corpus: string[] = [
-    "(i32, i32)", "(i32, string, boolean)", "(Map[a, b], i32)",
+    "(i32, i32)", "(i32, string, bool)", "(Map[a, b], i32)",
     "((a, b), c)", "(i32[], string)", "(Option[i32], Result[i32, u32])",
     "(x)", "(i32, i32)[]", "()", "i32", "Map[a, b]", "Option[i32]", "",
     "(a, (b, c), d)",

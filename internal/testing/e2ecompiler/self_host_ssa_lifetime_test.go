@@ -91,12 +91,12 @@ func lifetimeFixture(t *testing.T, name string) (source, want string) {
 }
 
 const keptAgreesSource = `
-function kept_agrees(f: ssa.SFunc, deps: i32[][], full: ssalive.Flow): boolean {
+function kept_agrees(f: ssa.SFunc, deps: i32[][], full: ssalive.Flow): bool {
     let at = ssa.block_positions(f);
     let defs = ssa.def_sites_of(f);
     let m: i32 = 2;
     while (m <= 3) {
-        let keep: boolean[] = [];
+        let keep: bool[] = [];
         let v: i32 = 0;
         while (v < f.nvals) { keep = keep.append(v % m == 0); v = v + 1; }
         let kept = ssalive.compute_kept(f, deps, keep);
@@ -106,8 +106,8 @@ function kept_agrees(f: ssa.SFunc, deps: i32[][], full: ssalive.Flow): boolean {
         while (bi < f.blocks.len()) {
             v = 0;
             while (v < f.nvals) {
-                let live_in: boolean = keep[v] && ssalive.live_in_has(full, bi, v);
-                let live_out: boolean = keep[v] && ssalive.live_out_has(full, bi, v);
+                let live_in: bool = keep[v] && ssalive.live_in_has(full, bi, v);
+                let live_out: bool = keep[v] && ssalive.live_out_has(full, bi, v);
                 if (ssalive.live_in_has(kept, bi, v) != live_in || ssalive.live_out_has(kept, bi, v) != live_out) { return false; }
                 if (ssalive.live_in_has(reused, bi, v) != live_in || ssalive.live_out_has(reused, bi, v) != live_out) { return false; }
                 v = v + 1;

@@ -11,11 +11,11 @@ import (
 const stdErrorSrc = `import "core/error" as error;
 struct NotFound { what: string }
 impl error.Error for NotFound { function (self: Self) message(): string { return self.what; } }
-function find(ok: boolean): Result[i32, NotFound] {
+function find(ok: bool): Result[i32, NotFound] {
     if (ok) { return Ok(42); }
     return Err(NotFound { what: "missing" });
 }
-function handler(ok: boolean): Result[i32, dyn error.Error] {
+function handler(ok: bool): Result[i32, dyn error.Error] {
     let v: i32 = find(ok)?;
     return Ok(v + 1);
 }

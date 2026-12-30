@@ -226,7 +226,7 @@ pub function setting_card(w: i32, h: i32, k: i32, lines: i32[], line: i32, title
 }
 
 // The height of a card with `lines` lines of summary.
-pub function card_h(w: i32, h: i32, toggle: boolean, lines: i32, line: i32, title_h: i32): i32 {
+pub function card_h(w: i32, h: i32, toggle: bool, lines: i32, line: i32, title_h: i32): i32 {
   let body = head_h(w, h, toggle, title_h);
   if (lines > 0) {
     body = body + dp(w, h, 6) + lines * line;
@@ -239,7 +239,7 @@ pub function card_h(w: i32, h: i32, toggle: boolean, lines: i32, line: i32, titl
 
 // The height of the first line of a card: the title, and the switch or the
 // value.
-pub function head_h(w: i32, h: i32, toggle: boolean, title_h: i32): i32 {
+pub function head_h(w: i32, h: i32, toggle: bool, title_h: i32): i32 {
   let body = title_h;
   if (toggle && body < switch_h(w, h)) {
     body = switch_h(w, h);

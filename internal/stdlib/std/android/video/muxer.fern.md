@@ -121,7 +121,7 @@ pub function (muxer: Muxer) start(): Result[void, frame.VideoError] {
   return Ok(());
 }
 
-function valid_sample(track: i32, view: video.BufferView, presentation_time_us: i64, flags: u32): boolean {
+function valid_sample(track: i32, view: video.BufferView, presentation_time_us: i64, flags: u32): bool {
   if (track < 0 || view.size < 0 || presentation_time_us < 0i64 || (flags & 4294967290u32) != 0u32 || view.size > 0 && view.data == 0 as usize) {
     return false;
   }

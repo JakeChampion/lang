@@ -48,9 +48,9 @@ The root chunk preserves the declaration order. The chunks below contain the com
 <<*>>=
 <<module introduction>>
 
-<<2 function __glob_class(p: string, start: i32, ch: i32): (boolean, i32)>>
+<<2 function __glob_class(p: string, start: i32, ch: i32): (bool, i32)>>
 
-<<3 pub function is_match(pattern: string, text: string): boolean>>
+<<3 pub function is_match(pattern: string, text: string): bool>>
 
 <<4 pub function compile(pattern: string, opts: GlobOptions): Result[Glob, GlobError]>>
 ```
@@ -67,11 +67,11 @@ import "std/u8";
 import "std/utf8";
 ```
 
-### `2 function __glob_class(p: string, start: i32, ch: i32): (boolean, i32)`
+### `2 function __glob_class(p: string, start: i32, ch: i32): (bool, i32)`
 
 ```fern
-<<2 function __glob_class(p: string, start: i32, ch: i32): (boolean, i32)>>=
-function __glob_class(p: string, start: i32, ch: i32): (boolean, i32) {
+<<2 function __glob_class(p: string, start: i32, ch: i32): (bool, i32)>>=
+function __glob_class(p: string, start: i32, ch: i32): (bool, i32) {
   let i = start + 1;
   let negate = false;
   if (i < p.len() && (p[i] == 33 || p[i] == 94)) {
@@ -106,8 +106,8 @@ function __glob_class(p: string, start: i32, ch: i32): (boolean, i32) {
 
 // Each step maps the text positions that the pattern so far can reach
 // to the positions after one more pattern token.
-function __glob_match(p: string, t: string): boolean {
-  let cur: boolean[] = [true];
+function __glob_match(p: string, t: string): bool {
+  let cur: bool[] = [true];
   for k in 0..t.len() {
     cur = cur.append(false);
   }
@@ -140,7 +140,7 @@ function __glob_match(p: string, t: string): boolean {
   return cur[t.len()];
 }
 
-function __glob_any(cur: boolean[]): boolean {
+function __glob_any(cur: bool[]): bool {
   for v in cur {
     if (v) {
       return true;
@@ -149,8 +149,8 @@ function __glob_any(cur: boolean[]): boolean {
   return false;
 }
 
-function __glob_globstar(cur: boolean[], t: string, slash: boolean): boolean[] {
-  let next: boolean[] = [];
+function __glob_globstar(cur: bool[], t: string, slash: bool): bool[] {
+  let next: bool[] = [];
   let seen = false;
   for k in 0..cur.len() {
     if (slash) {
@@ -163,8 +163,8 @@ function __glob_globstar(cur: boolean[], t: string, slash: boolean): boolean[] {
   return next;
 }
 
-function __glob_star(cur: boolean[], t: string): boolean[] {
-  let next: boolean[] = [];
+function __glob_star(cur: bool[], t: string): bool[] {
+  let next: bool[] = [];
   let carry = false;
   for k in 0..cur.len() {
     let v = cur[k] || carry;
@@ -174,9 +174,9 @@ function __glob_star(cur: boolean[], t: string): boolean[] {
   return next;
 }
 
-function __glob_one(cur: boolean[], p: string, pi: i32, t: string): boolean[] {
+function __glob_one(cur: bool[], p: string, pi: i32, t: string): bool[] {
   let pc = p[pi] as i32;
-  let next: boolean[] = [false];
+  let next: bool[] = [false];
   for k in 0..t.len() {
     let ch = t[k] as i32;
     if (!cur[k]) {
@@ -193,11 +193,11 @@ function __glob_one(cur: boolean[], p: string, pi: i32, t: string): boolean[] {
 }
 ```
 
-### `3 pub function is_match(pattern: string, text: string): boolean`
+### `3 pub function is_match(pattern: string, text: string): bool`
 
 ```fern
-<<3 pub function is_match(pattern: string, text: string): boolean>>=
-pub function is_match(pattern: string, text: string): boolean {
+<<3 pub function is_match(pattern: string, text: string): bool>>=
+pub function is_match(pattern: string, text: string): bool {
   return __glob_match(pattern, text);
 }
 ```
@@ -211,9 +211,9 @@ pub function is_match(pattern: string, text: string): boolean {
 // character a literal. With `case_insensitive`, ASCII letters match in
 // either case.
 pub struct GlobOptions {
-  literal_separator: boolean,
-  backslash_escape: boolean,
-  case_insensitive: boolean,
+  literal_separator: bool,
+  backslash_escape: bool,
+  case_insensitive: bool,
 }
 
 // A glob that does not compile: the glob and the reason.
@@ -233,7 +233,7 @@ impl cmp.Display for GlobError {}
 
 // A compiled glob. It matches when one of its variants matches. A variant is
 // the glob with one choice for each `{a,b}` group.
-pub struct Glob { variants: GlobVariant[], classes: u8[], fold: boolean, sep: boolean }
+pub struct Glob { variants: GlobVariant[], classes: u8[], fold: bool, sep: bool }
 
 // One variant: a literal test, or the states of an automaton.
 struct GlobVariant { kind: i32, lit: string, states: u8[], args: i32[] }
@@ -338,12 +338,12 @@ function __glob_double_star(p: GlobParse, pattern: string): GlobParse {
 }
 
 // Whether `**` follows a `/`, or a `{` or a `,` of a group.
-function __glob_after_component(prev: i32, grouped: boolean): boolean {
+function __glob_after_component(prev: i32, grouped: bool): bool {
   return prev == 47 || grouped && (prev == 44 || prev == 123);
 }
 
 // Whether `**` ends the glob, or a choice of a group.
-function __glob_before_end(peek: i32, grouped: boolean): boolean {
+function __glob_before_end(peek: i32, grouped: bool): bool {
   return peek < 0 || grouped && (peek == 44 || peek == 125);
 }
 
@@ -359,7 +359,7 @@ function __glob_leading_stars(p: GlobParse, peek: i32, after: i32): GlobParse {
 
 // The `/` token before `**` becomes a recursive suffix or a recursive
 // middle. A recursive token before it stays.
-function __glob_recursive_token(p: GlobParse, suffix: boolean): GlobParse {
+function __glob_recursive_token(p: GlobParse, suffix: bool): GlobParse {
   let top = __glob_top(p);
   let last = top[top.len() - 1].kind;
   let q = GlobParse { ...p, stack: p.stack.with(p.stack.len() - 1, top.take(top.len() - 1)) };
@@ -446,7 +446,7 @@ function __glob_ranges(pattern: string, start: i32): Result[(i32[], i32), GlobEr
 }
 
 // A class from the `[` at `p.at`, added as a table of 256 bytes.
-function __glob_class_at(p: GlobParse, pattern: string, fold: boolean): Result[GlobParse, GlobError] {
+function __glob_class_at(p: GlobParse, pattern: string, fold: bool): Result[GlobParse, GlobError] {
   let at = p.at + 1;
   let negated = at < pattern.len() && (pattern[at] == b'!' || pattern[at] == b'^');
   if (negated) {
@@ -576,7 +576,7 @@ function __glob_variants(tokens: GlobTok[], groups: GlobTok[][][], count: i32): 
 
 // The literal of `tokens` from `from`, or None when a token is not a literal
 // or, with `name`, the literal holds a `/`.
-function __glob_literal(tokens: GlobTok[], from: i32, name: boolean): Option[string] {
+function __glob_literal(tokens: GlobTok[], from: i32, name: bool): Option[string] {
   let bytes = __alloc_u8(tokens.len() - from);
   for k in from..tokens.len() {
     let t = tokens[k];
@@ -595,7 +595,7 @@ function __glob_lit_variant(kind: i32, lit: string): GlobVariant {
 
 // The fastest test for one variant. The literal forms are those of the
 // globset crate: a whole path, a base name, and a suffix of a base name.
-function __glob_variant(tokens: GlobTok[], sep: boolean): GlobVariant {
+function __glob_variant(tokens: GlobTok[], sep: bool): GlobVariant {
   if let Some(lit) = __glob_literal(tokens, 0, false) {
     return __glob_lit_variant(VARIANT_EXACT, lit);
   }
@@ -610,7 +610,7 @@ function __glob_variant(tokens: GlobTok[], sep: boolean): GlobVariant {
 
 // The literal form that the tokens can have, and the count of tokens
 // before the literal, or -1: `**/lit`, `**/*lit`, or `*lit`.
-function __glob_form(tokens: GlobTok[], sep: boolean): (i32, i32) {
+function __glob_form(tokens: GlobTok[], sep: bool): (i32, i32) {
   let first = if (tokens.len() > 0) { tokens[0].kind } else { -1 };
   let second = if (tokens.len() > 1) { tokens[1].kind } else { -1 };
   if (first == GLOB_PREFIX && second == GLOB_STAR && sep) {
@@ -681,12 +681,12 @@ pub function compile(pattern: string, opts: GlobOptions): Result[Glob, GlobError
   return Ok(Glob { variants: variants, classes: p.classes, fold: opts.case_insensitive, sep: opts.literal_separator });
 }
 
-function __glob_eq(a: u8, b: u8, fold: boolean): boolean {
+function __glob_eq(a: u8, b: u8, fold: bool): bool {
   return a == b || fold && a.to_ascii_lower() == b.to_ascii_lower();
 }
 
 // Whether `text` ends with `lit` from `from` on.
-function __glob_ends(text: string, from: i32, lit: string, fold: boolean): boolean {
+function __glob_ends(text: string, from: i32, lit: string, fold: bool): bool {
   let start = text.len() - lit.len();
   if (start < from) {
     return false;
@@ -706,12 +706,12 @@ function __glob_base(text: string): i32 {
   return __rmemchr(text, 47, text.len() - 1) + 1;
 }
 
-function __glob_member(g: Glob, class: i32, b: u8): boolean {
+function __glob_member(g: Glob, class: i32, b: u8): bool {
   return g.classes[class * 256 + b as i32] == 1;
 }
 
 // Whether one byte `b` lets state `i` of a single-state token advance.
-function __glob_takes(g: Glob, v: GlobVariant, i: i32, b: u8): boolean {
+function __glob_takes(g: Glob, v: GlobVariant, i: i32, b: u8): bool {
   let s = v.states[i];
   if (s == STATE_LIT) {
     return __glob_eq(b, v.args[i] as u8, g.fold);
@@ -805,7 +805,7 @@ function __glob_closure(v: GlobVariant, own set: u8[]): u8[] {
 
 // The automaton with one byte for each state. It serves an automaton of
 // more than 64 states.
-function __glob_run(g: Glob, v: GlobVariant, text: string): boolean {
+function __glob_run(g: Glob, v: GlobVariant, text: string): bool {
   let n = v.states.len();
   if (n <= 64) {
     return __glob_run_bits(g, v, text);
@@ -827,7 +827,7 @@ function __glob_run(g: Glob, v: GlobVariant, text: string): boolean {
   return cur[n - 1] == 1;
 }
 
-function __glob_any_u8(set: u8[]): boolean {
+function __glob_any_u8(set: u8[]): bool {
   for x in set {
     if (x != 0) {
       return true;
@@ -838,7 +838,7 @@ function __glob_any_u8(set: u8[]): boolean {
 
 // The automaton with one bit of a u64 for each state. It allocates nothing,
 // and it stops at the first byte that leaves no state.
-function __glob_run_bits(g: Glob, v: GlobVariant, text: string): boolean {
+function __glob_run_bits(g: Glob, v: GlobVariant, text: string): bool {
   let cur = __glob_close_bits(v, 1u64);
   for k in 0..text.len() {
     let b = text[k];
@@ -875,7 +875,7 @@ function __glob_close_bits(v: GlobVariant, set0: u64): u64 {
   return set;
 }
 
-function __glob_variant_matches(g: Glob, v: GlobVariant, text: string): boolean {
+function __glob_variant_matches(g: Glob, v: GlobVariant, text: string): bool {
   return match (v.kind) {
     VARIANT_EXACT => text.len() == v.lit.len() && __glob_ends(text, 0, v.lit, g.fold),
     VARIANT_BASENAME => text.len() - __glob_base(text) == v.lit.len() && __glob_ends(text, 0, v.lit, g.fold),
@@ -886,7 +886,7 @@ function __glob_variant_matches(g: Glob, v: GlobVariant, text: string): boolean 
 }
 
 // Whether `text`, a whole path, matches the compiled glob.
-pub function (g: Glob) matches(text: string): boolean {
+pub function (g: Glob) matches(text: string): bool {
   for v in g.variants {
     if (__glob_variant_matches(g, v, text)) {
       return true;

@@ -12,14 +12,14 @@ import "../analysis";
 import "../bitstream";
 import "../audio";
 
-function require(ok: boolean, message: string): void {
+function require(ok: bool, message: string): void {
   if (!ok) {
     eprint("FAIL: " + message);
     exit(1);
   }
 }
 
-function near(a: f64, b: f64, tolerance: f64): boolean {
+function near(a: f64, b: f64, tolerance: f64): bool {
   return (a - b).abs() <= tolerance;
 }
 
@@ -424,7 +424,7 @@ function encoder_features(): void {
 }
 
 // Compare the packed recurrence with independently evaluated scalar steps.
-function grid_bits_match(cosine: [f64], sine: [f64], offset: i32, count: i32, start: f64, step: f64): boolean {
+function grid_bits_match(cosine: [f64], sine: [f64], offset: i32, count: i32, start: f64, step: f64): bool {
   let dc = step.cos();
   let ds = step.sin();
   let c = 0.0;
@@ -720,7 +720,7 @@ function packed_tests(): void {
   }
 }
 
-function verify_scan(template: codec.Decoder, data: u8[]): boolean {
+function verify_scan(template: codec.Decoder, data: u8[]): bool {
   let scanned = codec.scan_block(data, 0, 256, 1);
   let decoded = codec.decode_block(codec.Decoder { ...template, lap_zero: false }, data, 0);
   match (scanned) {

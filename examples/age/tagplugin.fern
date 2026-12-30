@@ -23,7 +23,7 @@ function unwrap(own s: pluginserver.Session, k: tag.TagKey, stanzas: format.Stan
   return (s, format.Incorrect);
 }
 
-pub function run(hybrid: boolean): i32 {
+pub function run(hybrid: bool): i32 {
   let argv = args();
   let usage = if (hybrid) { TAGPQ_USAGE } else { TAG_USAGE };
   let flags = match (pluginserver.flags(goflag.Names { bools: [], values: [] }, usage, array.slice(argv, 1, argv.len()))) {

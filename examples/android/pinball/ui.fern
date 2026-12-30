@@ -12,7 +12,7 @@ import "./pinball";
 // `scores` is the table of the best scores. `place` is the place in it of
 // the score of the game that ended, or -1. `top` is the height of the part
 // of the window that the system covers. `sound` tells that the sound is on.
-pub struct View { page: i32, game: pinball.Game, scores: i32[], place: i32, top: i32, sound: boolean }
+pub struct View { page: i32, game: pinball.Game, scores: i32[], place: i32, top: i32, sound: bool }
 
 // Where the table is on the window. The table starts at `x0` and `y0`, and
 // `scale` pixels are one unit of it. The scores are in the bar at `bar_y`,
@@ -154,7 +154,7 @@ function balls(p: Pen, g: pinball.Game): void {
   }
 }
 
-function has_stuck(g: pinball.Game): boolean {
+function has_stuck(g: pinball.Game): bool {
   for b in g.balls {
     if (b.stuck) {
       return true;

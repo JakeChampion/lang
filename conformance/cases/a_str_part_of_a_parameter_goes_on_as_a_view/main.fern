@@ -43,7 +43,7 @@ function relay(xs: str[]): str {
   return ys[0];
 }
 
-function either(xs: str[], c: boolean): str {
+function either(xs: str[], c: bool): str {
   return if (c) { xs[0] } else { xs[1] };
 }
 
@@ -63,7 +63,7 @@ function grid(xs: str[][]): str {
   return xs[1][0];
 }
 
-function chosen(xs: str[], c: boolean): str {
+function chosen(xs: str[], c: bool): str {
   let r = xs[0];
   if (c) {
     r = xs[1];

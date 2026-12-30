@@ -27,7 +27,7 @@ var resultErrStringRows = []leakRow{
         n = (n + q.unwrap_or("xyz").len()) % 101;`), true},
 	{"scalar_ok", resultErrLoopSrc(`        let q: Result[i32, string] = Err((i + 1000).to_string());
         n = (n + q.unwrap_or(3)) % 101;`), true},
-	{"bool_ok", resultErrLoopSrc(`        let q: Result[boolean, string] = Err((i + 1000).to_string());
+	{"bool_ok", resultErrLoopSrc(`        let q: Result[bool, string] = Err((i + 1000).to_string());
         if (q.unwrap_or(true)) { n = n + 1; }`), true},
 	{"scalar_ok_built_ok", `import "std/result";
 @noinline function pick(q: Result[i32, string]): i32 { return q.unwrap_or(3); }

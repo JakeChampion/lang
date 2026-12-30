@@ -40,7 +40,7 @@ function malformed_and_limits(): test.TestOutcome {
   return test.pass();
 }
 
-function range_matches(window: file.Window, seeks: i32, reads: i32): boolean {
+function range_matches(window: file.Window, seeks: i32, reads: i32): bool {
   let bytes = window.view();
   return bytes.len() == 3 && bytes[0] == 1u8 && bytes[1] == 2u8 && bytes[2] == 3u8 && seeks == 1 && reads == 3;
 }
@@ -85,7 +85,7 @@ function big_offsets(): test.TestOutcome {
   return test.pass();
 }
 
-function read_failure(own window: file.Window, mode: i32): boolean {
+function read_failure(own window: file.Window, mode: i32): bool {
   let seek = (offset: i64): Result[i64, IoError] => Ok(offset);
   let Ok(positioned) = window.step_with(seek, flac_file_check.no_read) else {
     return false;
@@ -98,7 +98,7 @@ function read_failure(own window: file.Window, mode: i32): boolean {
   };
 }
 
-function range_failure(mode: i32): boolean {
+function range_failure(mode: i32): bool {
   let Ok(window) = file.create(8589934592i64, 3, source.Limits { chunk_size: 1, max_buffer_bytes: 3 }) else {
     return false;
   };

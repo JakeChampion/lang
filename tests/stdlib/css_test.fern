@@ -516,7 +516,7 @@ function joined(a: u8[], b: u8[]): u8[] {
 
 // The bytes of the ASCII text `text` in UTF-16: the low byte is first for
 // `little`.
-function utf16(text: string, little: boolean): u8[] {
+function utf16(text: string, little: bool): u8[] {
   let out: u8[] = [];
   for b in text.bytes() {
     out = if (little) { out.append(b).append(0u8) } else { out.append(0u8).append(b) };
@@ -555,7 +555,7 @@ function test_encodings(): test.TestOutcome {
 // same specificity? A selector with `|` can need an `@namespace` rule. The
 // selector is in the second rule, because a parse ignores a byte order mark
 // at the start of a text.
-function rereads(sheet: css.Stylesheet, sel: i32): boolean {
+function rereads(sheet: css.Stylesheet, sel: i32): bool {
   let text = sheet.selector_text(sel);
   if (text.contains("|")) {
     return true;
@@ -571,7 +571,7 @@ function rereads(sheet: css.Stylesheet, sel: i32): boolean {
 }
 
 // Is `name` made only of small letters and hyphens?
-function is_plain(name: string): boolean {
+function is_plain(name: string): bool {
   for b in name.bytes() {
     if (b != 45u8 && (b < 97u8 || b > 122u8)) {
       return false;
@@ -581,7 +581,7 @@ function is_plain(name: string): boolean {
 }
 
 // Does the declaration `d` read again from its name and its value?
-function redeclares(d: css.Declaration): boolean {
+function redeclares(d: css.Declaration): bool {
   if (!is_plain(d.name)) {
     return true;
   }

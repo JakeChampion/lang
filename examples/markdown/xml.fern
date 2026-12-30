@@ -87,7 +87,7 @@ pub function write(w: io_buffered.BufWriter, t: nodes.Tree, o: markdown.Options,
 struct Walk { s: nodes.Step, indent: i32 }
 
 // Writes the start or the end of a node, and gives the next step.
-function step(out: usize, t: nodes.Tree, x: Walk, sourcepos: boolean, table: u8[]): Walk {
+function step(out: usize, t: nodes.Tree, x: Walk, sourcepos: bool, table: u8[]): Walk {
   let n = x.s.node;
   let indent = x.indent;
   if (!x.s.exit) {
@@ -114,7 +114,7 @@ function spaces(out: usize, n: i32): void {
 }
 
 // Writes the start of the node `x`, and gives the indent of its children.
-function enter(out: usize, t: nodes.Tree, x: i32, indent: i32, sourcepos: boolean, table: u8[]): i32 {
+function enter(out: usize, t: nodes.Tree, x: i32, indent: i32, sourcepos: bool, table: u8[]): i32 {
   let k = t.kind(x);
   spaces(out, indent);
   buf_push_byte(out, 60);
@@ -137,7 +137,7 @@ function enter(out: usize, t: nodes.Tree, x: i32, indent: i32, sourcepos: boolea
 
 // Writes the attributes of the node `x` of the kind `k`, and the text of a
 // leaf. Gives true for a leaf with text.
-function attributes(out: usize, t: nodes.Tree, x: i32, k: i32, table: u8[]): boolean {
+function attributes(out: usize, t: nodes.Tree, x: i32, k: i32, table: u8[]): bool {
   if (k == nodes.DOCUMENT) {
     buf_push(out, " xmlns=\"http://commonmark.org/xml/1.0\"");
   } else if (k == nodes.LIST) {

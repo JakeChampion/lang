@@ -57,7 +57,7 @@ function blob(): u8[] {
   return [65u8, 0u8, 66u8, 255u8, 67u8];
 }
 
-function bytes_are(bs: u8[], want: u8[]): boolean {
+function bytes_are(bs: u8[], want: u8[]): bool {
   if (bs.len() != want.len()) {
     return false;
   }

@@ -44,13 +44,13 @@ function test_or_else(): test.TestOutcome {
 
 function test_filter_keep(): test.TestOutcome {
   let s: Option[i32] = Some(5);
-  let r = s.filter((x: i32): boolean => x > 3);
+  let r = s.filter((x: i32): bool => x > 3);
   return test.assert_eq(r.unwrap_or(0), 5);
 }
 
 function test_filter_drop(): test.TestOutcome {
   let s: Option[i32] = Some(2);
-  let r = s.filter((x: i32): boolean => x > 3);
+  let r = s.filter((x: i32): bool => x > 3);
   return test.assert_true(r.is_none());
 }
 
@@ -64,7 +64,7 @@ function test_map_or(): test.TestOutcome {
 
 function test_is_some_and(): test.TestOutcome {
   let s: Option[i32] = Some(5);
-  return test.assert_true(s.is_some_and((x: i32): boolean => x > 3));
+  return test.assert_true(s.is_some_and((x: i32): bool => x > 3));
 }
 
 function test_or(): test.TestOutcome {

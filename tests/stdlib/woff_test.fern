@@ -147,7 +147,7 @@ function plain(tag: string, data: u8[]): Entry {
 }
 
 // Does the directory give the table `e` a second length?
-function has_length(e: Entry): boolean {
+function has_length(e: Entry): bool {
   return if (e.tag == "glyf" || e.tag == "loca") { e.form == 0 } else { e.form != 0 };
 }
 
@@ -285,7 +285,7 @@ function font_of(file: [u8]): u8[] {
 }
 
 // A `head` table. Its checksum of the font is not correct.
-function head(long: boolean): u8[] {
+function head(long: bool): u8[] {
   let out: u8[] = [];
   out = b32(b32(b32(b32(out, 0x00010000u32), 0x00010000u32), 0x12345678u32), 0x5f0f3cf5u32);
   out = out.concat(pattern(34, 3));
@@ -359,14 +359,14 @@ function test_tags(): test.TestOutcome {
   return all_of([test.assert_eq(tags.len(), 63), test.assert_eq(r16(font, 4), 63), test.assert_eq(defect(font), "")]);
 }
 
-struct Pt { x: i32, y: i32, on: boolean }
+struct Pt { x: i32, y: i32, on: bool }
 
 // A glyph. A simple glyph has `points`, and `ends` has the index of the
 // last point of each contour. A composite glyph has `parts`, the bytes of
 // its components. `box` is empty for a glyph that gets its bounding box
 // from its points. `wide` is the least count of the bytes of the
 // coordinates of a point: 0, 3 or 4.
-struct Glyph { ends: i32[], points: Pt[], parts: u8[], code: u8[], box: i32[], overlap: boolean, wide: i32 }
+struct Glyph { ends: i32[], points: Pt[], parts: u8[], code: u8[], box: i32[], overlap: bool, wide: i32 }
 
 function no_glyph(): Glyph {
   return Glyph { ends: [], points: [], parts: [], code: [], box: [], overlap: false, wide: 0 };
@@ -399,7 +399,7 @@ function abs(v: i32): i32 {
 }
 
 // The flag of a point, and then the bytes of its coordinates.
-function triplet(dx: i32, dy: i32, on: boolean, wide: i32): u8[] {
+function triplet(dx: i32, dy: i32, on: bool, wide: i32): u8[] {
   let ax = abs(dx);
   let ay = abs(dy);
   let curve = if (on) { 0 } else { 128 };
@@ -486,7 +486,7 @@ function with_glyph(own s: Packed, g: Glyph): Packed {
 }
 
 // The `glyf` table of `glyphs` with the transform.
-function packed_glyphs(glyphs: Glyph[], long: boolean): u8[] {
+function packed_glyphs(glyphs: Glyph[], long: bool): u8[] {
   let s = Packed { contours: [], counts: [], flags: [], data: [], composites: [], boxes: [], code: [] };
   let bitmap = zeros(glyphs.len() + 31 >> 5 << 2);
   let overlap = zeros(glyphs.len() + 7 >> 3);
@@ -512,14 +512,14 @@ function packed_glyphs(glyphs: Glyph[], long: boolean): u8[] {
 }
 
 // The entries of the two glyph tables of `glyphs` with the transform.
-function glyph_entries(glyphs: Glyph[], long: boolean): Entry[] {
+function glyph_entries(glyphs: Glyph[], long: bool): Entry[] {
   let packed = packed_glyphs(glyphs, long);
   let width = if (long) { 4 } else { 2 };
   return [Entry { tag: "glyf", form: 0, full: packed.len(), data: packed }, Entry { tag: "loca", form: 0, full: (glyphs.len() + 1) * width, data: [] }];
 }
 
 // The font of a WOFF2 file with the glyphs `glyphs`.
-function glyph_font(glyphs: Glyph[], long: boolean): u8[] {
+function glyph_font(glyphs: Glyph[], long: bool): u8[] {
   let pair = glyph_entries(glyphs, long);
   return font_of(woff2_file(0x00010000u32, [plain("head", head(long)), pair[0], pair[1]]));
 }

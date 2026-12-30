@@ -61,7 +61,7 @@ function checked_result_inst(fd: ast.FuncDecl, c: ast.ExprCall, env: parser.MEnv
 
 // whole_spelling is true when t gives the arguments of each generic type in
 // it, and holds no type variable and no function type.
-function whole_spelling(t: string, funcs: parser.MFns): boolean {
+function whole_spelling(t: string, funcs: parser.MFns): bool {
   if (t.len() == 0 || t == "fn" || parser.type_str_vars(t, []).len() > 0) {
     return false;
   }
@@ -167,7 +167,7 @@ function call_bound_params(fd: ast.FuncDecl, from: i32, rvars: string[], rcts: s
   return out;
 }
 
-function has_free_decl(funcs: parser.MFns, name: string): boolean {
+function has_free_decl(funcs: parser.MFns, name: string): bool {
   for fd in funcs.decls {
     if (fd.name == name && fd.receiver_type.len() == 0) {
       return true;
@@ -323,7 +323,7 @@ function mono_args_spelled(c: ast.ExprCall, pspell: string[], env: parser.MEnv, 
   return (nargs, cur);
 }
 
-function call_args_want_expected(c: ast.ExprCall, env: parser.MEnv, funcs: parser.MFns): boolean {
+function call_args_want_expected(c: ast.ExprCall, env: parser.MEnv, funcs: parser.MFns): bool {
   for a in c.args {
     if (arg_wants_expected(a, env, funcs)) {
       return true;
@@ -332,7 +332,7 @@ function call_args_want_expected(c: ast.ExprCall, env: parser.MEnv, funcs: parse
   return false;
 }
 
-function arg_wants_expected(a: ast.Expr, env: parser.MEnv, funcs: parser.MFns): boolean {
+function arg_wants_expected(a: ast.Expr, env: parser.MEnv, funcs: parser.MFns): bool {
   if (parser.generic_fn_value_name(a, env, funcs).len() > 0) {
     return true;
   }
@@ -360,7 +360,7 @@ function arg_wants_expected(a: ast.Expr, env: parser.MEnv, funcs: parser.MFns): 
   return false;
 }
 
-function call_wants_expected(ac: ast.ExprCall, env: parser.MEnv, funcs: parser.MFns): boolean {
+function call_wants_expected(ac: ast.ExprCall, env: parser.MEnv, funcs: parser.MFns): bool {
   if let ast.ExprIdent(cid) = ac.callee {
     return env.elook(cid.name).len() == 0 && (parser.bg_find(funcs, cid.name) >= 0 || call_args_want_expected(ac, env, funcs));
   }
@@ -377,7 +377,7 @@ function call_wants_expected(ac: ast.ExprCall, env: parser.MEnv, funcs: parser.M
 }
 
 // A value block gives its expected type to the value of its last statement.
-function result_wants_expected(body: ast.Stmt[], env: parser.MEnv, funcs: parser.MFns): boolean {
+function result_wants_expected(body: ast.Stmt[], env: parser.MEnv, funcs: parser.MFns): bool {
   if (body.len() == 0) {
     return false;
   }
@@ -411,7 +411,7 @@ function value_local_of(body: ast.Stmt[]): string {
 
 // A value block that keeps its value in a local gives its expected type to
 // each value that it stores there.
-function store_wants_expected(stmts: ast.Stmt[], local: string, env: parser.MEnv, funcs: parser.MFns): boolean {
+function store_wants_expected(stmts: ast.Stmt[], local: string, env: parser.MEnv, funcs: parser.MFns): bool {
   for st in stmts {
     if let ast.StmtAssign(a) = st {
       if (a.target == local && arg_wants_expected(a.value, env, funcs)) {
@@ -450,7 +450,7 @@ function typed_value_local(body: ast.Stmt[], result: string, env: parser.MEnv, f
   return body;
 }
 
-function arm_wants_expected(arms: ast.MatchArm[], env: parser.MEnv, funcs: parser.MFns): boolean {
+function arm_wants_expected(arms: ast.MatchArm[], env: parser.MEnv, funcs: parser.MFns): bool {
   for arm in arms {
     if (result_wants_expected(arm.body, env, funcs)) {
       return true;
@@ -936,8 +936,8 @@ function literal_binds(s: ast.ExprStructLit, tparams: string[], env: parser.MEnv
 // binds_first is true for a field value that binds its type parameters before
 // the other fields do, as in the checker: a number that is not an integer
 // literal. A float field then gives T to an integer literal field before it.
-function binds_first(v: ast.Expr, actual: string): boolean {
-  return !ast.int_literal_tree(v) && actual != "boolean" && actual != "char" && typeinfo.is_scalar_type_name(actual);
+function binds_first(v: ast.Expr, actual: string): bool {
+  return !ast.int_literal_tree(v) && actual != "bool" && actual != "char" && typeinfo.is_scalar_type_name(actual);
 }
 
 // LitBinds holds the type parameters that the fields of a struct literal
@@ -1390,13 +1390,13 @@ function method_bound_rewritten(m: ast.FuncDecl, tparams: string[], cts: string[
   return bound_rewritten(ast.FuncDecl { ...m, type_params: vars, bound_traits: bounds }, at, reqs, funcs);
 }
 
-function is_concrete_array_method(fd: ast.FuncDecl): boolean {
+function is_concrete_array_method(fd: ast.FuncDecl): bool {
   let elem = parser.array_method_element(fd.receiver_type);
   return fd.receiver_name.len() > 0 && elem.len() > 0
     && parser.type_str_vars(elem, []).len() == 0;
 }
 
-function is_generic_array_method(fd: ast.FuncDecl): boolean {
+function is_generic_array_method(fd: ast.FuncDecl): bool {
   if (fd.receiver_name.len() == 0) {
     return false;
   }
@@ -1485,7 +1485,7 @@ function map_receiver_typevars(recv: string): string[] {
   return out;
 }
 
-function is_generic_map_method(fd: ast.FuncDecl): boolean {
+function is_generic_map_method(fd: ast.FuncDecl): bool {
   if (fd.receiver_name.len() == 0) {
     return false;
   }
@@ -1618,7 +1618,7 @@ function smm_own_typevars(fd: ast.FuncDecl, recv_vars: string[]): string[] {
   return own;
 }
 
-function is_generic_method_own_tps(fd: ast.FuncDecl, structs: ast.StructDecl[], enums: parser.EnumDecl[]): boolean {
+function is_generic_method_own_tps(fd: ast.FuncDecl, structs: ast.StructDecl[], enums: parser.EnumDecl[]): bool {
   if (fd.receiver_name.len() == 0) {
     return false;
   }
@@ -1652,7 +1652,7 @@ function is_generic_method_own_tps(fd: ast.FuncDecl, structs: ast.StructDecl[], 
   return own.len() > 0;
 }
 
-function is_plain_method_tps(fd: ast.FuncDecl, structs: ast.StructDecl[], enums: parser.EnumDecl[]): boolean {
+function is_plain_method_tps(fd: ast.FuncDecl, structs: ast.StructDecl[], enums: parser.EnumDecl[]): bool {
   if (fd.type_params.len() == 0 || typeref.first_bracket(fd.receiver_type) >= 0) {
     return false;
   }
@@ -1668,7 +1668,7 @@ function is_plain_method_tps(fd: ast.FuncDecl, structs: ast.StructDecl[], enums:
   return true;
 }
 
-function is_plain_receiver(name: string, structs: ast.StructDecl[], enums: parser.EnumDecl[]): boolean {
+function is_plain_receiver(name: string, structs: ast.StructDecl[], enums: parser.EnumDecl[]): bool {
   if (typeinfo.is_primitive_type_name(name) && name != "void") {
     return true;
   }
@@ -1878,7 +1878,7 @@ function promote_all_vars(fd: ast.FuncDecl): ast.FuncDecl {
   return ast.FuncDecl { ...fd, type_params: tps, bound_traits: bts };
 }
 
-function body_names_value(body: ast.Stmt[], gnames: string[]): boolean {
+function body_names_value(body: ast.Stmt[], gnames: string[]): bool {
   let scan = ValScan { names: gnames, refs: __alloc_i32(gnames.len()), callee_refs: __alloc_i32(gnames.len()) };
   for st in body {
     scan = astwalk.fold_stmt_nodes(st, scan, val_scan_stmt, val_scan_expr, astwalk.descend_all);
@@ -1891,7 +1891,7 @@ function body_names_value(body: ast.Stmt[], gnames: string[]): boolean {
   return false;
 }
 
-function signature_vars_complete(fd: ast.FuncDecl): boolean {
+function signature_vars_complete(fd: ast.FuncDecl): bool {
   let spelled = parser.type_str_vars(typeref.fn_tag_spelling(fd.ret_type, fd.ret_fn_ret, fd.ret_fn_param_types), []);
   for p in fd.params {
     spelled = parser.type_str_vars(parser.param_spelling(p), spelled);
@@ -1946,7 +1946,7 @@ function val_scan_expr(e: ast.Expr, own acc: ValScan): ValScan {
   return acc;
 }
 
-struct FwdScan { params: ast.ParamDecl[], evars: string[], gnames: string[], hit: boolean }
+struct FwdScan { params: ast.ParamDecl[], evars: string[], gnames: string[], hit: bool }
 
 function fwd_scan_stmt(st: ast.Stmt, own acc: FwdScan): FwdScan {
   return acc;
@@ -1988,7 +1988,7 @@ function fwd_scan_expr(e: ast.Expr, own acc: FwdScan): FwdScan {
   }
 }
 
-function carries_erased_var(pd: ast.ParamDecl, evars: string[]): boolean {
+function carries_erased_var(pd: ast.ParamDecl, evars: string[]): bool {
   if (util.has_str(evars, pd.type_name)) {
     return true;
   }
@@ -1996,7 +1996,7 @@ function carries_erased_var(pd: ast.ParamDecl, evars: string[]): boolean {
     return false;
   }
   for v in evars {
-    if (parser.type_mentions_var(pd.fn_ret, v) || util.any_str(pd.fn_param_types, (t: string): boolean => parser.type_mentions_var(t, v))) {
+    if (parser.type_mentions_var(pd.fn_ret, v) || util.any_str(pd.fn_param_types, (t: string): bool => parser.type_mentions_var(t, v))) {
       return true;
     }
   }
@@ -2020,7 +2020,7 @@ function erased_vars_of(fd: ast.FuncDecl): string[] {
   return out;
 }
 
-function erased_vars_bindable(params: ast.ParamDecl[], vars: string[]): boolean {
+function erased_vars_bindable(params: ast.ParamDecl[], vars: string[]): bool {
   for v in vars {
     let ok = parser.has_fn_param_arg_var(params, v) || parser.has_fn_param_ret_var(params, v);
     for pd in params {
@@ -2057,7 +2057,7 @@ function type_args_depth(key: string): i32 {
 
 // A type argument that has no instance: it is over the depth limit or the
 // size limit of a type, or it is at the limit of the levels of type arguments.
-pub function over_type_limit(cts: string[]): boolean {
+pub function over_type_limit(cts: string[]): bool {
   for ct in cts {
     if (type_args_depth(ct) >= MAX_INSTANCE_DEPTH) {
       return true;
@@ -2117,7 +2117,7 @@ function stranded_names(mod: parser.Module, candidates: string[], erased: string
   return out;
 }
 
-function fn_param_promoted(fd: ast.FuncDecl): boolean {
+function fn_param_promoted(fd: ast.FuncDecl): bool {
   for b in fd.bound_traits {
     if (b.len() > 0) {
       return false;
@@ -2275,7 +2275,7 @@ function lane_type_of(elem: string): string {
   return "f64x2";
 }
 
-function lane_kernel(fd: ast.FuncDecl, elem: string, funcs: parser.MFns): boolean {
+function lane_kernel(fd: ast.FuncDecl, elem: string, funcs: parser.MFns): bool {
   if (fd.type_params.len() != 1 || fd.params.len() != 1 || fd.receiver_name.len() > 0) {
     return false;
   }
@@ -2294,7 +2294,7 @@ function lane_kernel(fd: ast.FuncDecl, elem: string, funcs: parser.MFns): boolea
   return lane_fusable(fd.name, [elem, lanes], funcs, []);
 }
 
-function lane_fusable(name: string, types: string[], funcs: parser.MFns, seen: string[]): boolean {
+function lane_fusable(name: string, types: string[], funcs: parser.MFns, seen: string[]): bool {
   let gi = parser.bg_find(funcs, name);
   if (gi < 0 || util.has_str(seen, name)) {
     return true;
@@ -2347,7 +2347,7 @@ function lane_reach(e: ast.Expr, own acc: string[]): string[] {
   return acc;
 }
 
-function std_methods(name: string, types: string[], funcs: parser.MFns): boolean {
+function std_methods(name: string, types: string[], funcs: parser.MFns): bool {
   for d in funcs.decls {
     if (d.name == name && util.has_str(types, d.receiver_type) && d.stdlib.len() == 0) {
       return false;
@@ -2410,15 +2410,15 @@ function generic_structs(structs: ast.StructDecl[]): ast.StructDecl[] {
   return out;
 }
 
-function cloned_per_instance(fd: ast.FuncDecl, gstructs: ast.StructDecl[], enums: parser.EnumDecl[]): boolean {
+function cloned_per_instance(fd: ast.FuncDecl, gstructs: ast.StructDecl[], enums: parser.EnumDecl[]): bool {
   return parser.is_bg_template(fd) || is_gstruct_method(fd, gstructs) || is_genum_method(fd, enums);
 }
 
-function is_genum_method(fd: ast.FuncDecl, enums: parser.EnumDecl[]): boolean {
+function is_genum_method(fd: ast.FuncDecl, enums: parser.EnumDecl[]): bool {
   return fd.receiver_type.len() > 0 && parser.genum_index(enums, parser.strip_struct_base(fd.receiver_type)) >= 0;
 }
 
-function is_gstruct_method(fd: ast.FuncDecl, gstructs: ast.StructDecl[]): boolean {
+function is_gstruct_method(fd: ast.FuncDecl, gstructs: ast.StructDecl[]): bool {
   return fd.receiver_type.len() > 0 && parser.gstruct_index(gstructs, parser.strip_struct_base(fd.receiver_type)) >= 0;
 }
 
@@ -2432,7 +2432,7 @@ function drop_bg_templates(funcs: ast.FuncDecl[], keep: string[]): ast.FuncDecl[
   return out;
 }
 
-function has_func_named(a: ast.FuncDecl[], b: ast.FuncDecl[], name: string): boolean {
+function has_func_named(a: ast.FuncDecl[], b: ast.FuncDecl[], name: string): bool {
   for i in 0..a.len() {
     if (a[i].name == name) {
       return true;
@@ -3010,7 +3010,7 @@ function drop_type_args(ty: string, name: string): string {
   let run = 0;
   let i = 0;
   while (i < ty.len()) {
-    let at_name: boolean = i + name.len() <= ty.len() && util.str_eq_at(ty, i, name)
+    let at_name: bool = i + name.len() <= ty.len() && util.str_eq_at(ty, i, name)
       && (i == 0 || !typeref.ident_byte(ty[i - 1] as i32));
     if (at_name && i + name.len() < ty.len() && ty[i + name.len()] == b'[') {
       out = out + slice_unchecked(ty, run, i) + name;
@@ -3093,7 +3093,7 @@ function ms_var_ty(ann: string, init: ast.Expr, ninit: ast.Expr, env: parser.MEn
   return "";
 }
 
-function any_number_literal(es: ast.Expr[]): boolean {
+function any_number_literal(es: ast.Expr[]): bool {
   for i in 0..es.len() {
     if (parser.number_literal_tree(es[i])) {
       return true;
@@ -3102,7 +3102,7 @@ function any_number_literal(es: ast.Expr[]): boolean {
   return false;
 }
 
-function ms_concrete_ty(t: string, gstructs: ast.StructDecl[], funcs: parser.MFns): boolean {
+function ms_concrete_ty(t: string, gstructs: ast.StructDecl[], funcs: parser.MFns): bool {
   if (t.len() == 0 || parser.mono_ty_mentions_var(t)) {
     return false;
   }
@@ -3152,7 +3152,7 @@ function mg_var_record(v: ast.StmtVar, env: parser.MEnv, gstructs: ast.StructDec
 }
 
 // ty names a clone of the generic struct `base`.
-function mg_clone_of(ins: parser.Insts, base: string, ty: string): boolean {
+function mg_clone_of(ins: parser.Insts, base: string, ty: string): bool {
   for i in 0..ins.inames.len() {
     if (ins.inames[i] == base && parser.instance_name(base, ins.itypes[i]) == ty) {
       return true;
@@ -3312,7 +3312,7 @@ function nested_receiver_binds(recv: string, base: string, cts: string[], funcs:
 // variables, such as `Opt[Opt[T]]`, when the instance of the type with the
 // type arguments cts does not match that receiver, such as `Opt[i32]`. A
 // receiver with no type variables, such as `Box[i32]`, fits its own instance.
-function nested_receiver_fits(recv: string, base: string, type_params: string[], const_params: string[], cts: string[], funcs: parser.MFns): boolean {
+function nested_receiver_fits(recv: string, base: string, type_params: string[], const_params: string[], cts: string[], funcs: parser.MFns): bool {
   if (typeref.first_bracket(recv) <= 0 || receiver_param_names(recv, type_params, const_params).len() == cts.len()) {
     return true;
   }
@@ -3401,7 +3401,7 @@ function ms_deferred_enums(mod: parser.Module, gstructs: ast.StructDecl[]): stri
       continue;
     }
     for f in sd.fields {
-      if (ms_names_gstruct(f.type_name, gstructs) || ms_names_gstruct(f.fn_ret, gstructs) || util.any_str(f.fn_param_types, (t: string): boolean => ms_names_gstruct(t, gstructs))) {
+      if (ms_names_gstruct(f.type_name, gstructs) || ms_names_gstruct(f.fn_ret, gstructs) || util.any_str(f.fn_param_types, (t: string): bool => ms_names_gstruct(t, gstructs))) {
         out = out.append(sd.enum_owner);
         break;
       }
@@ -3441,7 +3441,7 @@ function ms_enum_clone_ty(ty: string, enums: parser.EnumDecl[]): string {
   return me_rewrite_ty(ty, enums);
 }
 
-function enum_clone_exists(enums: parser.EnumDecl[], name: string): boolean {
+function enum_clone_exists(enums: parser.EnumDecl[], name: string): bool {
   for ed in enums {
     if (ed.name == name && ed.type_params.len() == 0) {
       return true;
@@ -3450,7 +3450,7 @@ function enum_clone_exists(enums: parser.EnumDecl[], name: string): boolean {
   return false;
 }
 
-function ms_fn_names_gstruct(fd: ast.FuncDecl, gstructs: ast.StructDecl[]): boolean {
+function ms_fn_names_gstruct(fd: ast.FuncDecl, gstructs: ast.StructDecl[]): bool {
   let names = ms_names_gstruct(fd.ret_type, gstructs) || ms_names_gstruct(fd.ret_fn_ret, gstructs);
   for p in fd.params {
     if (ms_names_gstruct(p.type_name, gstructs) || ms_names_gstruct(p.fn_ret, gstructs)) {
@@ -3464,7 +3464,7 @@ function ms_fn_names_gstruct(fd: ast.FuncDecl, gstructs: ast.StructDecl[]): bool
   return u.hit;
 }
 
-function ms_callees_name_gstruct(fd: ast.FuncDecl, funcs: ast.FuncDecl[], generics: string[], gstructs: ast.StructDecl[]): boolean {
+function ms_callees_name_gstruct(fd: ast.FuncDecl, funcs: ast.FuncDecl[], generics: string[], gstructs: ast.StructDecl[]): bool {
   let refs = bg_refs_body(fd.body, BgRefs { names: generics, hit: [] });
   let i = 0;
   while (i < refs.hit.len()) {
@@ -3481,7 +3481,7 @@ function ms_callees_name_gstruct(fd: ast.FuncDecl, funcs: ast.FuncDecl[], generi
   return false;
 }
 
-struct MsNames { gstructs: ast.StructDecl[], hit: boolean }
+struct MsNames { gstructs: ast.StructDecl[], hit: bool }
 
 function ms_names_stmt(st: ast.Stmt, own u: MsNames): MsNames {
   if let ast.StmtVar(v) = st {
@@ -3514,21 +3514,21 @@ function ms_names_expr(e: ast.Expr, own u: MsNames): MsNames {
   return u;
 }
 
-function ms_names_gstruct(ty: string, gstructs: ast.StructDecl[]): boolean {
+function ms_names_gstruct(ty: string, gstructs: ast.StructDecl[]): bool {
   if (ty.len() == 0) {
     return false;
   }
   return parser.mg_ty(ty, gstructs, parser.no_insts()).mins.inames.len() > 0;
 }
 
-function ms_deferred_owner(sd_owner: string, receiver_type: string, deferred: string[]): boolean {
+function ms_deferred_owner(sd_owner: string, receiver_type: string, deferred: string[]): bool {
   if (sd_owner.len() > 0) {
     return util.has_str(deferred, sd_owner);
   }
   return receiver_type.len() > 0 && util.has_str(deferred, parser.strip_struct_base(receiver_type));
 }
 
-function plain_struct_named(structs: ast.StructDecl[], name: string): boolean {
+function plain_struct_named(structs: ast.StructDecl[], name: string): bool {
   for sd in structs {
     if (sd.name == name && sd.enum_owner.len() == 0) {
       return true;
@@ -3557,7 +3557,7 @@ function wrapping_methods(funcs: ast.FuncDecl[], gstructs: ast.StructDecl[]): st
   return out;
 }
 
-function wraps(t: typeref.TypeRef, recv: string, gstructs: ast.StructDecl[]): boolean {
+function wraps(t: typeref.TypeRef, recv: string, gstructs: ast.StructDecl[]): bool {
   let generic = !t.is_tuple && !t.is_fn && parser.gstruct_index(gstructs, t.base) >= 0;
   for a in t.args {
     if (generic && util.contains(typeref.render_type_ref(a), recv) || wraps(a, recv, gstructs)) {
@@ -3581,7 +3581,7 @@ struct MsClones { fns: ast.FuncDecl[], ins: parser.Insts }
 // `base` has an integer at each const parameter. A body generic over its own
 // const parameter names `Ring[N, i32]`, and that is not an instance to clone
 // methods for.
-function const_args_known(base: string, key: string, gstructs: ast.StructDecl[], mod: parser.Module): boolean {
+function const_args_known(base: string, key: string, gstructs: ast.StructDecl[], mod: parser.Module): bool {
   let gsi = parser.gstruct_index(gstructs, base);
   if (gsi < 0 || gstructs[gsi].const_params.len() == 0) {
     return true;
@@ -3630,7 +3630,7 @@ function gstruct_arity(base: string, gstructs: ast.StructDecl[]): i32 {
 // base with type arguments cts. A method derived for trait K covers an
 // instance only when each type argument has K, as the checker's
 // derives_instance says.
-function derive_covers(mm: ast.FuncDecl, base: string, cts: string[], mod: parser.Module, impls: parser.ImplInfo[]): boolean {
+function derive_covers(mm: ast.FuncDecl, base: string, cts: string[], mod: parser.Module, impls: parser.ImplInfo[]): bool {
   if (mm.impl_trait.len() == 0 || !generic_derive(impls, base, mm.impl_trait)) {
     return true;
   }
@@ -3644,7 +3644,7 @@ function derive_covers(mm: ast.FuncDecl, base: string, cts: string[], mod: parse
 }
 
 // base is a generic type, so a derive on it is an impl that names it bare.
-function generic_derive(impls: parser.ImplInfo[], base: string, tr: string): boolean {
+function generic_derive(impls: parser.ImplInfo[], base: string, tr: string): bool {
   for im in impls {
     if (im.trait_name == tr && im.impl_type == base && im.type_params.len() == 0) {
       return true;
@@ -3655,7 +3655,7 @@ function generic_derive(impls: parser.ImplInfo[], base: string, tr: string): boo
 
 // A derive on a generic type gives an impl that names the bare type and binds
 // none of its type parameters.
-function derived_generic(im: parser.ImplInfo, g: Generics): boolean {
+function derived_generic(im: parser.ImplInfo, g: Generics): bool {
   if (im.type_params.len() > 0 || util.base_type_name(im.impl_type) != im.impl_type || im.impl_type.ends_with("]")) {
     return false;
   }
@@ -3702,7 +3702,7 @@ function instance_ref(t: string, g: Generics): typeref.TypeRef {
 // has_trait says whether the concrete type t has the trait tr: an impl that
 // t matches and whose bounds its arguments meet, or a derive whose type
 // arguments have tr. A type variable has every trait, as in the checker.
-function has_trait(t: string, tr: string, g: Generics, impls: parser.ImplInfo[], depth: i32): boolean {
+function has_trait(t: string, tr: string, g: Generics, impls: parser.ImplInfo[], depth: i32): bool {
   if (depth > 32 || parser.looks_type_var(t)) {
     return true;
   }
@@ -3869,7 +3869,7 @@ function genum_single_arg(ty: string): string {
 
 // A const position that holds a name, not an integer, is generic: `E[N]` in
 // a function over `const N`.
-function names_const_param(parts: string[], ed: parser.EnumDecl): boolean {
+function names_const_param(parts: string[], ed: parser.EnumDecl): bool {
   for i in 0..parts.len() {
     if (util.has_str(ed.const_params, ed.type_params[i]) && !parser.is_const_arg(parts[i])) {
       return true;
@@ -3929,7 +3929,7 @@ function ge_parts_key(parts: string[], enums: parser.EnumDecl[]): string {
   return key;
 }
 
-struct GEInst { ok: boolean, base: string, key: string, mang: string }
+struct GEInst { ok: bool, base: string, key: string, mang: string }
 
 // The key part of a generic instance among several type arguments: the name its clone gets.
 function ge_nested_key_part(p: string, enums: parser.EnumDecl[]): string {
@@ -4029,7 +4029,7 @@ function ge_applied_key(arg: string, lb: i32, enums: parser.EnumDecl[]): string 
 
 // keyed_by_mangle is true for a type argument whose key is a mangle of its
 // spelling: a tuple, an array, or an applied type such as Opt[u8].
-function keyed_by_mangle(t: string): boolean {
+function keyed_by_mangle(t: string): bool {
   return t.len() > 0 && (t[0] == b'(' || parser.type_ends_arr(t) || typeref.first_bracket(t) > 0);
 }
 
@@ -4323,7 +4323,7 @@ function ctor_owner(funcs: parser.MFns, callee: ast.Expr, vname: string, expecte
   return parser.genum_owner_of_ctor(funcs, callee, vname);
 }
 
-function variant_is_shared(enums: parser.EnumDecl[], owner: i32, vname: string): boolean {
+function variant_is_shared(enums: parser.EnumDecl[], owner: i32, vname: string): bool {
   for i in 0..enums.len() {
     if (i != owner && enums[i].type_params.len() > 0 && util.has_str(enums[i].variant_names, vname)) {
       return true;
@@ -4975,11 +4975,11 @@ function genum_bg_refs(funcs: ast.FuncDecl[], enums: parser.EnumDecl[]): string[
   return refs.hit;
 }
 
-function generic_receiver_method(fd: ast.FuncDecl, enums: parser.EnumDecl[]): boolean {
+function generic_receiver_method(fd: ast.FuncDecl, enums: parser.EnumDecl[]): bool {
   return is_genum_method(fd, enums) || fd.receiver_type.len() > 0 && parser.type_str_vars(fd.receiver_type, fd.type_params).len() > 0;
 }
 
-function enum_bg_templates(funcs: ast.FuncDecl[], refs: string[], keep: boolean): ast.FuncDecl[] {
+function enum_bg_templates(funcs: ast.FuncDecl[], refs: string[], keep: bool): ast.FuncDecl[] {
   if (keep) {
     return [];
   }
@@ -5026,7 +5026,7 @@ function bg_ref_hit(own r: BgRefs, name: string): BgRefs {
   return r;
 }
 
-function folds_method(name: string, verb: string): boolean {
+function folds_method(name: string, verb: string): bool {
   if (!name.ends_with(verb)) {
     return false;
   }
@@ -5072,7 +5072,7 @@ function enum_self_ty(ty: string, name: string, recv: string): string {
   let i = 0;
   while (i < ty.len()) {
     let end = i + name.len();
-    let bare: boolean = end <= ty.len() && util.str_range_eq(ty, i, end, name) && (i == 0 || !typeref.ident_byte(ty[i - 1] as i32))
+    let bare: bool = end <= ty.len() && util.str_range_eq(ty, i, end, name) && (i == 0 || !typeref.ident_byte(ty[i - 1] as i32))
       && (end == ty.len() || !typeref.ident_byte(ty[end] as i32) && ty[end] != b'[');
     if (bare) {
       out = out + slice_unchecked(ty, run, i) + recv;
@@ -5349,7 +5349,7 @@ function replace_struct_ident(ty: string, from: string, to: string): string {
   return replace_ident(ty, from, to, false);
 }
 
-function replace_ident(ty: string, from: string, to: string, bare_only: boolean): string {
+function replace_ident(ty: string, from: string, to: string, bare_only: bool): string {
   if (ty.len() == 0 || from.len() == 0 || from == to) {
     return ty;
   }

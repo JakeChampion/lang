@@ -6,11 +6,11 @@ import (
 	"testing"
 )
 
-const tupleElemFieldCommon = `struct Holder { bytes: u8[], flag: boolean }
+const tupleElemFieldCommon = `struct Holder { bytes: u8[], flag: bool }
 struct P { x: i32 }
 struct Bag { ps: P[], n: i32 }
 
-function make(): (u8[], boolean) {
+function make(): (u8[], bool) {
   let t: u8[] = __alloc_u8(4);
   return (t, true);
 }
@@ -18,7 +18,7 @@ function mk_bag(): (P[], i32) {
   let ps: P[] = [P { x: 1 }, P { x: 2 }, P { x: 3 }];
   return (ps, 9);
 }
-function nest(): (i32, (u8[], boolean)) {
+function nest(): (i32, (u8[], bool)) {
   let t: u8[] = __alloc_u8(6);
   return (1, (t, false));
 }
@@ -28,11 +28,11 @@ var tupleElemFieldCases = []struct {
 	name, direct, local string
 }{
 	{"u8_elem_direct",
-		`let m: (u8[], boolean) = make();
+		`let m: (u8[], bool) = make();
     let h: Holder = Holder { bytes: m.0, flag: m.1 };
     if (!h.flag) { return 2; }
     acc = acc + h.bytes.len();`,
-		`let m: (u8[], boolean) = make();
+		`let m: (u8[], bool) = make();
     let b: u8[] = m.0;
     let h: Holder = Holder { bytes: b, flag: m.1 };
     if (!h.flag) { return 2; }
@@ -48,11 +48,11 @@ var tupleElemFieldCases = []struct {
     if (b.n != 9) { return 3; }
     acc = acc + b.ps[2].x;`},
 	{"nested_tuple_elem",
-		`let n: (i32, (u8[], boolean)) = nest();
+		`let n: (i32, (u8[], bool)) = nest();
     let h: Holder = Holder { bytes: n.1.0, flag: n.1.1 };
     if (h.flag) { return 4; }
     acc = acc + h.bytes.len();`,
-		`let n: (i32, (u8[], boolean)) = nest();
+		`let n: (i32, (u8[], bool)) = nest();
     let b: u8[] = n.1.0;
     let h: Holder = Holder { bytes: b, flag: n.1.1 };
     if (h.flag) { return 4; }

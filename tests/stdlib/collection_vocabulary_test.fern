@@ -11,7 +11,7 @@ function bump(v: i32): i32 {
   return v + 1;
 }
 
-function even_key(k: i32, v: i32): boolean {
+function even_key(k: i32, v: i32): bool {
   return k % 2 == 0;
 }
 
@@ -119,7 +119,7 @@ function test_sets(): test.TestOutcome {
   if (a.intersection(b).len() != 2 || a.symmetric_difference(b).len() != 2 || !a.union(b).is_superset(b)) {
     return test.fail("set algebra");
   }
-  if (a.filter((x: i32): boolean => x > 2).len() != 2 || a.fold(0, (acc: i32, x: i32): i32 => acc + x) != 9) {
+  if (a.filter((x: i32): bool => x > 2).len() != 2 || a.fold(0, (acc: i32, x: i32): i32 => acc + x) != 9) {
     return test.fail("set filter / fold");
   }
   let oa = ordset.of([1, 2, 3]).insert(4).remove(1);

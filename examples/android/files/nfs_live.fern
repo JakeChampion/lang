@@ -79,7 +79,7 @@ function test_large(): test.TestOutcome {
   }
   let made = nfs.make_dir(s, "many");
   let wrote = nfs.write(s, "many/big.bin", 0i64, data);
-  let back = nfs.read(s, "many/big.bin", 0i64, 400000).map((p: smb.Part): boolean => p.data == data && p.size == 300000i64).unwrap_or(false);
+  let back = nfs.read(s, "many/big.bin", 0i64, 400000).map((p: smb.Part): bool => p.data == data && p.size == 300000i64).unwrap_or(false);
   let each = true;
   for i in 0..400 {
     each = each && nfs.write(s, "many/file-" + i.to_string() + ".txt", 0i64, "x".bytes()).is_ok();

@@ -2,10 +2,10 @@ package e2ecompiler
 
 import "testing"
 
-const eqVerbsIRPrelude = `trait Eq { function (self: Self) eq(other: Self): boolean; }
-impl Eq for i32 { function (self: Self) eq(other: Self): boolean { return self == other; } }
-impl Eq for string { function (self: Self) eq(other: Self): boolean { return self == other; } }
-pub function contains[T: Eq](xs: T[], target: T): boolean {
+const eqVerbsIRPrelude = `trait Eq { function (self: Self) eq(other: Self): bool; }
+impl Eq for i32 { function (self: Self) eq(other: Self): bool { return self == other; } }
+impl Eq for string { function (self: Self) eq(other: Self): bool { return self == other; } }
+pub function contains[T: Eq](xs: T[], target: T): bool {
     for x in xs {
         if (x == target) { return true; }
     }

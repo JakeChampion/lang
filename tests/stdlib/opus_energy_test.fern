@@ -20,7 +20,7 @@ function frand(own g: Gen, lo: f32, hi: f32): (Gen, f32) {
   return (g1, lo + (hi - lo) * ((r % 65536) as f32) / 65536.0f32);
 }
 
-function flag(b: boolean): string {
+function flag(b: bool): string {
   if (b) {
     return "1";
   }

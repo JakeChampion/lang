@@ -23,7 +23,7 @@ struct Rule { attr: string, want: string, variant: string }
 
 struct Flag {
   key: string,
-  enabled: boolean,
+  enabled: bool,
   rollout_bp: i32,
   rules: Rule[],
   force_on: string[],
@@ -41,7 +41,7 @@ function attr_of(u: User, k: string): Option[string] {
   return None;
 }
 
-function rule_matches(u: User, r: Rule): boolean {
+function rule_matches(u: User, r: Rule): bool {
   match (attr_of(u, r.attr)) {
     Some(v) => {
       return v == r.want;
@@ -52,7 +52,7 @@ function rule_matches(u: User, r: Rule): boolean {
   }
 }
 
-function has_str(xs: string[], s: string): boolean {
+function has_str(xs: string[], s: string): bool {
   for i in 0..xs.len() {
     if (xs[i] == s) {
       return true;
@@ -82,7 +82,7 @@ function evaluate(f: Flag, u: User): string {
   return "off";
 }
 
-function is_on(f: Flag, u: User): boolean {
+function is_on(f: Flag, u: User): bool {
   return evaluate(f, u) == "on";
 }
 

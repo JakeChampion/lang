@@ -42,7 +42,7 @@ function test_split(): test.TestOutcome {
 // that fit less after it, and the result is in the sequence of the text.
 function test_pick_finds_the_part(): test.TestOutcome {
   let parts = passages.split(long_text(30, 22, "The warranty of the pump ends after 18 months."));
-  let none = parts.map((p: string): boolean => false);
+  let none = parts.map((p: string): bool => false);
   let picked = passages.pick(parts, "When does the warranty of the pump end?", none, 300);
   let text = passages.joined(parts, picked);
   return test.assert_eq(parts.len().to_string() + "|" + numbers(picked) + "|" + text.contains("18 months").to_string() + "|" + text.starts_with("[...]\n").to_string() + "|" + passages.told(picked, parts.len()), "30|22|true|true|part 23 of 30");
@@ -53,20 +53,20 @@ function test_pick_finds_the_part(): test.TestOutcome {
 // When the model has parts from an earlier question, it gets no new part.
 function test_pick_without_a_fit(): test.TestOutcome {
   let parts = passages.split(long_text(10, 4, "The pump is blue."));
-  let none = parts.map((p: string): boolean => false);
+  let none = parts.map((p: string): bool => false);
   let first = passages.pick(parts, "Give a summary of this file.", none, 300);
-  let had = parts.map((p: string): boolean => false);
+  let had = parts.map((p: string): bool => false);
   had = had.with(0, true);
   let next = passages.pick(parts, "Tell me more.", had, 300);
   let again = passages.pick(parts, "What colour is the pump?", had, 300);
-  return test.assert_eq(numbers(first) + "|" + numbers(next) + "|" + numbers(again) + "|" + passages.joined(parts, first).contains("\n[...]\n").to_string() + "|" + numbers(passages.pick(passages.split(long_text(30, 4, "x")), "Summary?", passages.split(long_text(30, 4, "x")).map((p: string): boolean => false), 600)), "0 9||4|true|0 7 15 22 29");
+  return test.assert_eq(numbers(first) + "|" + numbers(next) + "|" + numbers(again) + "|" + passages.joined(parts, first).contains("\n[...]\n").to_string() + "|" + numbers(passages.pick(passages.split(long_text(30, 4, "x")), "Summary?", passages.split(long_text(30, 4, "x")).map((p: string): bool => false), 600)), "0 9||4|true|0 7 15 22 29");
 }
 
 // A part that the model has is not selected again. A text in the limit
 // is selected whole, with no name of parts.
 function test_pick_new_parts_only(): test.TestOutcome {
   let parts = passages.split(long_text(6, 2, "The pump has a red valve.") + "\nThe valve of the pump opens at 4 bar.");
-  let had = parts.map((p: string): boolean => false);
+  let had = parts.map((p: string): bool => false);
   had = had.with(2, true);
   let picked = passages.pick(parts, "valve of the pump", had, 300);
   let short = passages.split("A short note about ferns.");
@@ -86,7 +86,7 @@ function test_sections(): test.TestOutcome {
   let many = passages.sections(passages.split(long_text(60, 4, "x")), 300);
   let some = passages.sampled(many);
   let asks = [passages.wants_all("Give a summary of this file."), passages.wants_all("Summarize it"), passages.wants_all("What are the key points?"), passages.wants_all("When does the warranty end?")];
-  let got = [five.len().to_string(), passages.count(five[0]).to_string(), passages.sampled(five).len().to_string(), many.len().to_string(), some.len().to_string(), (some[0] == many[0]).to_string(), (some[7] == many[many.len() - 1]).to_string(), asks.map((b: boolean): string => b.to_string()).join(" ")];
+  let got = [five.len().to_string(), passages.count(five[0]).to_string(), passages.sampled(five).len().to_string(), many.len().to_string(), some.len().to_string(), (some[0] == many[0]).to_string(), (some[7] == many[many.len() - 1]).to_string(), asks.map((b: bool): string => b.to_string()).join(" ")];
   return test.assert_eq(got.join("|"), "6|501|6|21|8|true|true|true true true false");
 }
 

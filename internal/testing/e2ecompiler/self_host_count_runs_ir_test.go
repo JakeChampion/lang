@@ -10,12 +10,12 @@ import (
 )
 
 const countRunsIRProg = `function ref(s: string, inside: i32, set: u8[]): i32 {
-    let prev: boolean = inside != 0;
+    let prev: bool = inside != 0;
     let runs: i32 = 0;
     let i: i32 = 0;
     while (i < s.len()) {
         let b: i32 = s[i] as i32;
-        let member: boolean = b < set.len() && set[b] as i32 != 0;
+        let member: bool = b < set.len() && set[b] as i32 != 0;
         if (member && !prev) { runs = runs + 1; }
         prev = member;
         i = i + 1;

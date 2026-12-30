@@ -101,13 +101,13 @@ func TestLiteralReceiverOfANestedReceiverFollowsTheCallInRecheck(t *testing.T) {
 func TestTypedArgumentDecidesAnOpenLiteralReceiverInRecheck(t *testing.T) {
 	const pre = "struct Box[T] { v: T }\n" +
 		"function (self: Box[T]) conv[U](f: (T) => U): U { return f(self.v); }\n" +
-		"function (self: Box[T]) same(o: T): boolean { return true; }\n" +
-		"function (xs: T[]) has(v: T): boolean { return xs.len() > 0; }\n" +
+		"function (self: Box[T]) same(o: T): bool { return true; }\n" +
+		"function (xs: T[]) has(v: T): bool { return xs.len() > 0; }\n" +
 		"function (xs: T[]) mapped[U](f: (T) => U): U[] { let out: U[] = []; for x in xs { out = out.append(f(x)); } return out; }\n"
 	for _, tc := range []struct{ name, body string }{
 		{"typed element argument", "let xs = [250, 1]; let y: u8 = 1; print(xs.has(y)); print(xs[0] + 10);"},
 		{"typed lambda parameter", "let zs = [250, 1]; let ys = zs.mapped((a: u8): u8 => a + 10); print(ys[0]); print(zs[0] + 10);"},
-		{"function value", "let ws = [250, 1]; let g = (a: u8): boolean => a > 3; print(ws.mapped(g).len()); print(ws[1] + 255);"},
+		{"function value", "let ws = [250, 1]; let g = (a: u8): bool => a > 3; print(ws.mapped(g).len()); print(ws[1] + 255);"},
 		{"struct with typed lambda", "let b = Box { v: 250 }; print(b.conv((x: u8): u8 => x + 10)); print(b.v + 10);"},
 		{"struct with typed argument", "let c = Box { v: 250 }; let k: u8 = 3; print(c.same(k)); print(c.v + 10);"},
 		{"float receiver", "let fs = [2.5, 1.5]; let h: f32 = 0.5; print(fs.has(h)); print(fs[0] / 3.0);"},
@@ -133,7 +133,7 @@ func TestTypedArgumentDecidesAnOpenLiteralReceiverInRecheck(t *testing.T) {
 func TestCompositeStepPartFollowsTheUseInRecheck(t *testing.T) {
 	const pre = "enum Opt[T] { Some(T), None }\n" +
 		"function count(o: Opt[u8]): i32 { match (o) { Opt.Some(v) => { return v as i32; }, Opt.None => { return 0; } } }\n" +
-		"function (xs: T[]) has(v: T): boolean { return xs.len() > 0; }\n"
+		"function (xs: T[]) has(v: T): bool { return xs.len() > 0; }\n"
 	for _, tc := range []struct{ name, body string }{
 		{"scalar on a local", "let xs = [1]; let ys = xs.append(2); let z: u8 = ys[0]; print(xs.has(z));"},
 		{"enum on a local", "let xs = [Opt.Some(1)]; let ys = xs.append(Opt.Some(2)); print(count(ys[1])); print(xs.has(ys[0]));"},

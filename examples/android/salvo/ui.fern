@@ -15,7 +15,7 @@ import "./stages";
 // `scores` is the table of the best scores, and `place` the place in it of
 // the game that ended, or -1. `sound` tells that the sound is on, and `time`
 // is the seconds that the title shows for.
-pub struct View { page: i32, game: salvo.Game, scores: i32[], place: i32, sound: boolean, time: f64 }
+pub struct View { page: i32, game: salvo.Game, scores: i32[], place: i32, sound: bool, time: f64 }
 
 // The height of the picture: the field and the bar below it.
 pub const HIGH: i32 = 216;
@@ -50,7 +50,7 @@ pub function pod_button(w: i32, h: i32): Button {
 }
 
 // True when a finger at (`x`, `y`) is on the button `b`, or near it.
-pub function on_button(b: Button, x: f32, y: f32): boolean {
+pub function on_button(b: Button, x: f32, y: f32): bool {
   let dx = x - b.x as f32;
   let dy = y - b.y as f32;
   let r = b.r as f32 * 1.35f32;
@@ -526,7 +526,7 @@ function mine(f: draw.Frame, e: salvo.Foe, ramp: [i32]): void {
 }
 
 // The eye of a boss: the part that a shot must hit. A shut eye is dark.
-function eye(f: draw.Frame, x: i32, y: i32, r: i32, open: boolean, lit: boolean): void {
+function eye(f: draw.Frame, x: i32, y: i32, r: i32, open: bool, lit: bool): void {
   art.ball(f, x, y, r, art.steel());
   if (!open) {
     f.store(x - r + 2, y - 1, r * 2 - 3, 3, art.steel()[0]);
@@ -752,7 +752,7 @@ function field(f: draw.Frame, g: salvo.Game): void {
 }
 
 // The warning before a boss goes on and off.
-function warns(g: salvo.Game): boolean {
+function warns(g: salvo.Game): bool {
   for e in g.foes {
     if (salvo.is_boss(e.kind)) {
       return e.age < 2.6 && (e.age * 5.0) as i32 % 2 == 0;
@@ -825,7 +825,7 @@ function bar(f: draw.Frame, v: View): void {
 pub const NAME: string = "SALVO";
 
 // A line of the title goes on and off.
-function blinks(time: f64): boolean {
+function blinks(time: f64): bool {
   return (time * 1.6) as i32 % 2 == 0;
 }
 

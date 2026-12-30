@@ -12,7 +12,7 @@ pub struct Dep {
   url: string,
   hash: string,
   version: string,
-  governed: boolean,
+  governed: bool,
   caps: string[],
   line: i32,
 }
@@ -80,7 +80,7 @@ pub function line_content(raw: string): string {
   return raw.trim();
 }
 
-function is_integer_text(s: string): boolean {
+function is_integer_text(s: string): bool {
   let i = 0;
   if (s.len() > 1 && s[0] == b'-') {
     i = 1;
@@ -484,7 +484,7 @@ function parse_str_array(val: string): Result[string[], string] {
   return Ok(out);
 }
 
-pub function is_version(s: string): boolean {
+pub function is_version(s: string): bool {
   let parts = util.split_char(s, b'.');
   if (parts.len() != 3) {
     return false;
@@ -497,7 +497,7 @@ pub function is_version(s: string): boolean {
   return true;
 }
 
-pub function valid_dep_name(s: string): boolean {
+pub function valid_dep_name(s: string): bool {
   if (s.len() == 0 || is_digit(s[0])) {
     return false;
   }
@@ -509,11 +509,11 @@ pub function valid_dep_name(s: string): boolean {
   return true;
 }
 
-function is_digit(c: u8): boolean {
+function is_digit(c: u8): bool {
   return c >= b'0' && c <= b'9';
 }
 
-function is_letter(c: u8): boolean {
+function is_letter(c: u8): bool {
   return c >= b'a' && c <= b'z' || c >= b'A' && c <= b'Z';
 }
 
@@ -668,7 +668,7 @@ function classified(d: Dep): Result[Dep, string] {
   return source_classified(d, remote);
 }
 
-function source_classified(d: Dep, remote: boolean): Result[Dep, string] {
+function source_classified(d: Dep, remote: bool): Result[Dep, string] {
   if (d.path.len() > 0) {
     if (remote) {
       return Err("a dependency is either `path` or `url`+`hash`, not both");
@@ -753,7 +753,7 @@ pub function dep_path(m: Manifest, name: string): Option[string] {
   return None;
 }
 
-pub function has_dep(m: Manifest, name: string): boolean {
+pub function has_dep(m: Manifest, name: string): bool {
   let i = 0;
   while (i < m.deps.len()) {
     if (m.deps[i].name == name) {
@@ -796,7 +796,7 @@ pub function dep_names(m: Manifest): string[] {
   return out;
 }
 
-pub function dep_governed(m: Manifest, name: string): boolean {
+pub function dep_governed(m: Manifest, name: string): bool {
   let i = 0;
   while (i < m.deps.len()) {
     if (m.deps[i].name == name) {
@@ -913,7 +913,7 @@ pub function validate_serial(s: string): Result[string, string] {
 }
 
 // a < b for two valid serials.
-pub function serial_below(a: string, b: string): boolean {
+pub function serial_below(a: string, b: string): bool {
   return a.len() < b.len() || a.len() == b.len() && util.str_less(a, b);
 }
 
@@ -979,7 +979,7 @@ function with_lock_field(e: LockEntry, key: string, v: string): Result[LockEntry
   return Err("unknown key " + docsummary.quote(key));
 }
 
-pub function lock_has(entries: LockEntry[], name: string): boolean {
+pub function lock_has(entries: LockEntry[], name: string): bool {
   let i = 0;
   while (i < entries.len()) {
     if (entries[i].name == name) {

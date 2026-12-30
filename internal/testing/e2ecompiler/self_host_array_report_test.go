@@ -15,7 +15,7 @@ const selfHostArrayReportSrc = `import "std/array";
   return xs.map((x: i64): i64 => x + (1 as i64)).map((x: i64): i64 => x * (2 as i64)).fold(0 as i64, (a: i64, b: i64): i64 => a + b);
 }
 @noinline function filtered(xs: i64[]): i64 {
-  return xs.filter((x: i64): boolean => x > (1 as i64)).map((x: i64): i64 => x * (2 as i64)).fold(0 as i64, (a: i64, b: i64): i64 => a + b);
+  return xs.filter((x: i64): bool => x > (1 as i64)).map((x: i64): i64 => x * (2 as i64)).fold(0 as i64, (a: i64, b: i64): i64 => a + b);
 }
 @noinline function own_map(own xs: i64[]): i64[] {
   return xs.map((x: i64): i64 => x + (1 as i64));
@@ -57,7 +57,7 @@ const selfHostArrayReportSrc = `import "std/array";
   return xs.map((x: i64): i64 => xs[0] + x).take(2).fold(0 as i64, (a: i64, b: i64): i64 => a + b);
 }
 @noinline function prefix(xs: i64[]): i64 {
-  return array.take_while(xs, (x: i64): boolean => x < (3 as i64)).fold(0 as i64, (a: i64, b: i64): i64 => a + b);
+  return array.take_while(xs, (x: i64): bool => x < (3 as i64)).fold(0 as i64, (a: i64, b: i64): i64 => a + b);
 }
 @noinline function flattened(xs: i64[]): i64 {
   return xs.flat_map((x: i64): i64[] => [x, x]).fold(0 as i64, (a: i64, b: i64): i64 => a + b);

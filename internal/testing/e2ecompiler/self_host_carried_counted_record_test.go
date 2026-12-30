@@ -83,7 +83,7 @@ func innerLoopOf(body string) (string, bool) {
 const carriedCountedRecordMain = `import "std/bench";
 
 struct Grid { a: i32[], b: i32[], c: i32[], d: i32[], e: i32[], n: i32 }
-struct Pass { g: Grid, changed: boolean }
+struct Pass { g: Grid, changed: bool }
 struct Names { all: string[], tag: string, count: i32 }
 
 @noinline function fill(own g: Grid, from: i32, to: i32, add: i32): Grid {

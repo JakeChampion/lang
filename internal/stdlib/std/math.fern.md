@@ -135,7 +135,7 @@ pub function rgb_luminance(rgb: i32): i32 {
   return (r * 299 + g * 587 + b * 114) / 1000;
 }
 
-pub function rgb_is_dark(rgb: i32): boolean {
+pub function rgb_is_dark(rgb: i32): bool {
   return rgb_luminance(rgb) < 128;
 }
 ```

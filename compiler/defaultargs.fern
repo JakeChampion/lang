@@ -5,7 +5,7 @@ import "./util";
 import "std/array";
 import "std/option";
 
-function module_has_default_params(mod: parser.Module): boolean {
+function module_has_default_params(mod: parser.Module): bool {
   for fi in 0..mod.funcs.len() {
     let ps = mod.funcs[fi].params;
     for pi in 0..ps.len() {
@@ -42,7 +42,7 @@ function (ff: FreeFuncs) params_of(name: string): ast.ParamDecl[] {
   return ff.funcs[ff.at[k]].params;
 }
 
-function fda_args_have_named(args: ast.Expr[]): boolean {
+function fda_args_have_named(args: ast.Expr[]): bool {
   for i in 0..args.len() {
     if (parser.is_named_marker(args[i])) {
       return true;
@@ -88,7 +88,7 @@ function fda_named_count_of(e: ast.Expr, own acc: i32): i32 {
   return acc;
 }
 
-function stmts_have_named(stmts: ast.Stmt[]): boolean {
+function stmts_have_named(stmts: ast.Stmt[]): bool {
   let n = 0;
   for st in stmts {
     n = astwalk.fold_stmt(st, n, fda_named_count_of);
@@ -96,7 +96,7 @@ function stmts_have_named(stmts: ast.Stmt[]): boolean {
   return n > 0;
 }
 
-function module_has_named_args(mod: parser.Module): boolean {
+function module_has_named_args(mod: parser.Module): bool {
   for fi in 0..mod.funcs.len() {
     if (stmts_have_named(mod.funcs[fi].body)) {
       return true;
@@ -105,7 +105,7 @@ function module_has_named_args(mod: parser.Module): boolean {
   return false;
 }
 
-pub function needed(mod: parser.Module): boolean {
+pub function needed(mod: parser.Module): bool {
   return module_has_default_params(mod) || module_has_named_args(mod);
 }
 
@@ -176,7 +176,7 @@ function fda_call(c: ast.ExprCall, w: FdaWalk): (ast.Expr, FdaWalk) {
   return (fda_call_of(c, w.funcs), w);
 }
 
-function fda_expr_at(e: ast.Expr, w: FdaWalk): (ast.Expr, FdaWalk, boolean) {
+function fda_expr_at(e: ast.Expr, w: FdaWalk): (ast.Expr, FdaWalk, bool) {
   match (e) {
     ast.ExprCall(c) => {
       let args: ast.Expr[] = [];
@@ -199,7 +199,7 @@ function fda_expr_at(e: ast.Expr, w: FdaWalk): (ast.Expr, FdaWalk, boolean) {
   }
 }
 
-function fda_stmt_at(st: ast.Stmt, w: FdaWalk): (ast.Stmt, FdaWalk, boolean) {
+function fda_stmt_at(st: ast.Stmt, w: FdaWalk): (ast.Stmt, FdaWalk, bool) {
   match (st) {
     ast.StmtVar(v) => {
       let recursive = ast.var_binds_itself(v);
@@ -265,7 +265,7 @@ pub function fill_stmts(stmts: ast.Stmt[], params: ast.ParamDecl[], funcs: FreeF
   return (out, tail.diags);
 }
 
-function fda_const_value(name: string, funcs: ast.FuncDecl[]): (ast.Expr, boolean) {
+function fda_const_value(name: string, funcs: ast.FuncDecl[]): (ast.Expr, bool) {
   for fd in funcs {
     if (fd.is_const && fd.receiver_type.len() == 0 && fd.name == name && fd.body.len() == 1) {
       match (fd.body[0]) {
@@ -357,7 +357,7 @@ function fda_call_error(c: ast.ExprCall, funcs: FreeFuncs, local: string[]): (st
     return ("E077", "named arguments are not supported for call to \"" + callee + "\"");
   }
   let params = funcs.params_of(callee);
-  let filled: boolean[] = [];
+  let filled: bool[] = [];
   for k in 0..params.len() {
     filled = filled.append(false);
   }

@@ -74,11 +74,11 @@ function main(): i32 {
 function (d: Doc) len(): i32 { return d.n; }
 function (d: Doc) get(k: i32): Option[i32] { return Some(d.n + k); }
 function (d: Doc) keys(): i32[] { return [d.n]; }
-function (d: Doc) contains(k: i32): boolean { return k == d.n; }
+function (d: Doc) contains(k: i32): bool { return k == d.n; }
 function (d: Doc) split(sep: string): i32 { return d.n + sep.len(); }
 function (d: Doc) trim(): i32 { return d.n - 1; }
 function (d: Doc) index_of(k: i32): i32 { return k; }
-function (d: Doc) is_empty(): boolean { return d.n == 0; }
+function (d: Doc) is_empty(): bool { return d.n == 0; }
 function (d: Doc) last(): i32 { return d.n; }
 function main(): i32 {
     let d: Doc = Doc { n: 5 };

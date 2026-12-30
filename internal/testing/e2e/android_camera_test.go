@@ -158,7 +158,7 @@ function with_lens(request: usize, session: usize, l: camera.Lens): camera.Camer
   return camera.Camera { manager: none, device: none, reader: none, container: none, output: none, target: none, request: request, session: session, pipe: -1, block: none, width: 1920, height: 1080, lens: l };
 }
 
-function bit(b: boolean): i64 {
+function bit(b: bool): i64 {
   return if (b) { 1i64 } else { 0i64 };
 }
 

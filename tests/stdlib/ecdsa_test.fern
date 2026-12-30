@@ -43,11 +43,11 @@ function message384(): u8[] {
   return "fern p384 verification".bytes();
 }
 
-function verified(point: string, h: sha2.Hash, msg: u8[], sig: string): boolean {
+function verified(point: string, h: sha2.Hash, msg: u8[], sig: string): bool {
   return verified_on(ecdsa.P256, point, h, msg, sig);
 }
 
-function verified_on(curve: ecdsa.Curve, point: string, h: sha2.Hash, msg: u8[], sig: string): boolean {
+function verified_on(curve: ecdsa.Curve, point: string, h: sha2.Hash, msg: u8[], sig: string): bool {
   match (ecdsa.public_key(curve, __codec_bytes(hex.decode(point)))) {
     Ok(k) => {
       return k.verify(h, msg, __codec_bytes(hex.decode(sig)));

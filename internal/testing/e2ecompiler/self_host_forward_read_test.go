@@ -76,7 +76,7 @@ function bent(v: u8, k: i32): u8 {
 
 // On one path, a second write takes the result of the first write before
 // the read.
-@noinline function taken(xs: u8[], c: boolean): u8[] {
+@noinline function taken(xs: u8[], c: bool): u8[] {
   let a = xs.with(0, 9u8);
   if (c) {
     a = a.with(1, far(a[1]));

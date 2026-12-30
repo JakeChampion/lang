@@ -118,7 +118,7 @@ function check_vector(reader: Reader, v: linear_audio_vectors.Vector): Result[vo
   return Ok(());
 }
 
-function reference_file(v: linear_audio_vectors.Vector, damaged: boolean): Result[void, string] {
+function reference_file(v: linear_audio_vectors.Vector, damaged: bool): Result[void, string] {
   let encoded = ref.unpack(v.encoded)?;
   if (damaged) {
     // Point the first extent beyond EOF: FORM/RIFF size, AU data offset,
@@ -152,7 +152,7 @@ function reference_file(v: linear_audio_vectors.Vector, damaged: boolean): Resul
 }
 
 // Describe mono 16-bit PCM at 44100 Hz in either container.
-function aiff_fixture(compressed: boolean, frames: u8, aligned: boolean): u8[] {
+function aiff_fixture(compressed: bool, frames: u8, aligned: bool): u8[] {
   let prefix = if (compressed) { "464f524d00000030414946434656455200000004a2805140434f4d4d00000018" } else { "464f524d0000001e41494646434f4d4d00000012" };
   let suffix = if (compressed) { "4e4f4e450000" } else { "" };
   let Ok(data) = hex.decode(prefix + "0001000000000010400eac44000000000000" + suffix) else {
@@ -179,7 +179,7 @@ function aiff_fixture(compressed: boolean, frames: u8, aligned: boolean): u8[] {
   return bytes;
 }
 
-function sound_extent(compressed: boolean, frames: u8, aligned: boolean): test.TestOutcome {
+function sound_extent(compressed: bool, frames: u8, aligned: bool): test.TestOutcome {
   let bytes = aiff_fixture(compressed, frames, aligned);
   let path = "fern-aiff-" + hex.encode(rand.bytes(8));
   let Ok(writer) = open_exclusive(path) else {

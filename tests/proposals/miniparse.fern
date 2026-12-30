@@ -24,15 +24,15 @@ function tk_keyword(): i32 {
 
 struct Token { kind: i32, text: string, value: i32, line: i32, col: i32 }
 
-function is_digit(b: i32): boolean {
+function is_digit(b: i32): bool {
   return b >= 48 && b <= 57;
 }
 
-function is_ident_start(b: i32): boolean {
+function is_ident_start(b: i32): bool {
   return b >= 97 && b <= 122 || b >= 65 && b <= 90 || b == 95;
 }
 
-function is_ident_part(b: i32): boolean {
+function is_ident_part(b: i32): bool {
   return is_ident_start(b) || is_digit(b);
 }
 
@@ -40,7 +40,7 @@ function keywords(): string[] {
   return ["var", "if", "else", "while", "print"];
 }
 
-function is_keyword(w: string): boolean {
+function is_keyword(w: string): bool {
   let ks = keywords();
   for i in 0..ks.len() {
     if (ks[i] == w) {
@@ -174,7 +174,7 @@ enum Stmt {
 
 struct P { toks: Token[], pos: i32, error: string, line: i32, col: i32 }
 
-function failed(p: P): boolean {
+function failed(p: P): bool {
   return p.error.len() > 0;
 }
 
@@ -190,12 +190,12 @@ function peek(p: P): Token {
   return p.toks[p.pos];
 }
 
-function at_punct(p: P, s: string): boolean {
+function at_punct(p: P, s: string): bool {
   let t = peek(p);
   return t.kind == tk_punct() && t.text == s;
 }
 
-function at_keyword(p: P, s: string): boolean {
+function at_keyword(p: P, s: string): bool {
   let t = peek(p);
   return t.kind == tk_keyword() && t.text == s;
 }
@@ -695,7 +695,7 @@ function test_the_tree_means_what_the_source_says(): test.TestOutcome {
   return test.pass();
 }
 
-function same(a: i32[], b: i32[]): boolean {
+function same(a: i32[], b: i32[]): bool {
   if (a.len() != b.len()) {
     return false;
   }

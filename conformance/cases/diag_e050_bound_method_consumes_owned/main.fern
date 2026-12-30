@@ -28,7 +28,7 @@ function read_then_eaten[T: Eat](own x: T): i32 {
   return x.peek() + x.peek() + x.eat();
 }
 
-function eaten_on_each_path[T: Eat](own x: T, first: boolean): i32 {
+function eaten_on_each_path[T: Eat](own x: T, first: bool): i32 {
   if (first) {
     return x.eat();
   }

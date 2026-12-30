@@ -116,13 +116,13 @@ function main(): i32 {
 }`, 22},
 	{"tuple-return-rebind", `struct Blk { insts: i32[] }
 function emit(s: Blk, x: i32): Blk { return Blk { insts: s.insts.append(x) }; }
-function step(s: Blk, x: i32): (Blk, boolean) { return (emit(s, x), true); }
+function step(s: Blk, x: i32): (Blk, bool) { return (emit(s, x), true); }
 function main(): i32 {
     let s: Blk = Blk { insts: [] };
-    let r: (Blk, boolean) = step(s, 1);
+    let r: (Blk, bool) = step(s, 1);
     s = r.0;
     let before: i32 = s.insts.len();
-    let t: (Blk, boolean) = step(s, 3);
+    let t: (Blk, bool) = step(s, 3);
     let after: i32 = s.insts.len();
     return before * 10 + after + (t.0.insts.len() - 2);
 }`, 11},

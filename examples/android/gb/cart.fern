@@ -20,7 +20,7 @@ pub const MBC5: i32 = 5;
 // memory of the cartridge, and `battery` tells that the memory stays when
 // the power is off. `color` tells that the ROM runs on the colour model,
 // and `clock` that the cartridge has a clock.
-pub struct Header { title: string, mapper: i32, banks: i32, ram: i32, battery: boolean, color: boolean, clock: boolean }
+pub struct Header { title: string, mapper: i32, banks: i32, ram: i32, battery: bool, color: bool, clock: bool }
 
 // The words of the clock: the seconds, the minutes, the hours, the low 8
 // bits of the days and the flags, as they are now and then as the program
@@ -59,7 +59,7 @@ function mapper_of(kind: i32): i32 {
   return -1;
 }
 
-function has_battery(kind: i32): boolean {
+function has_battery(kind: i32): bool {
   return kind == 0x03 || kind == 0x06 || kind == 0x09 || kind == 0x0F || kind == 0x10 || kind == 0x13 || kind == 0x1B || kind == 0x1E;
 }
 

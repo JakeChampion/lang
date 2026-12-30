@@ -14,12 +14,12 @@ import "./config";
 // The regex of a driver. It is extended with `xfuncname` and for a
 // built-in driver, and basic with `funcname`. `given` is false for a
 // driver with no regex.
-pub struct Funcname { given: boolean, pattern: string, extended: boolean, icase: boolean }
+pub struct Funcname { given: bool, pattern: string, extended: bool, icase: bool }
 
 // The drivers that the configuration names, with each `diff.NAME.KEY`.
 pub struct Drivers { user: Map[string, Funcname], words: Map[string, string], binary: Map[string, i32] }
 
-struct Builtin { name: string, icase: boolean, pattern: string, words: string }
+struct Builtin { name: string, icase: bool, pattern: string, words: string }
 
 // The built-in drivers of git 2.56.1, in the order of their names.
 function builtins(): Builtin[] {
@@ -170,7 +170,7 @@ pub function bad_entry(c: config.Config): Option[config.Entry] {
   return None;
 }
 
-pub function bad_setting(e: config.Entry): boolean {
+pub function bad_setting(e: config.Entry): bool {
   if (!e.name.starts_with("diff.")) {
     return false;
   }
@@ -231,7 +231,7 @@ pub function from_config(c: config.Config): Drivers {
 // Git's word regex for one side of a file pair. In a multibyte locale
 // userdiff_find_by_name selects the multibyte form of a built-in driver
 // on its first lookup, after the configuration has been read.
-pub function (d: Drivers) word_pattern(attrs: attr.Attrs[], path: string, regular: boolean, utf8: boolean): Option[u8[]] {
+pub function (d: Drivers) word_pattern(attrs: attr.Attrs[], path: string, regular: bool, utf8: bool): Option[u8[]] {
   let name = "default";
   if (regular && attrs.len() > 0) {
     name = attr.value_of(attrs[0], path, "diff");
@@ -295,7 +295,7 @@ function with_pattern(f: Option[Funcname]): Option[Funcname] {
 
 // Return 1 for binary, 0 for text, and -1 to inspect the blob. Nonregular
 // files and paths without a known driver use the default driver's setting.
-pub function (d: Drivers) binary_mode(attrs: attr.Attrs[], path: string, regular: boolean): i32 {
+pub function (d: Drivers) binary_mode(attrs: attr.Attrs[], path: string, regular: bool): i32 {
   let fallback = d.binary.get_or("default", -1);
   if (!regular || attrs.len() == 0) {
     return fallback;
@@ -335,7 +335,7 @@ pub function (d: Drivers) for_range(attrs: attr.Attrs[], path: string): Option[F
   return with_pattern(d.by_path(attrs, path));
 }
 
-struct Reg { re: bre.Bre, negate: boolean }
+struct Reg { re: bre.Bre, negate: bool }
 
 // The compiled regex of a driver (`xdiff_set_find_func`): one regex for
 // each line of the pattern. A line that starts with `!` refuses the lines
@@ -363,7 +363,7 @@ pub function finder_of(f: Funcname): Finder {
   return Finder { regs: regs, died: "" };
 }
 
-function is_space(b: u8): boolean {
+function is_space(b: u8): bool {
   return b == b' ' || b >= 9 && b <= 13;
 }
 

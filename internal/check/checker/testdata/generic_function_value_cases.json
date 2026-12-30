@@ -31,7 +31,7 @@
   },
   {
     "name": "nested tuple result conflict",
-    "source": "function id[T](x: T): T { return x; } function run(): void { let f: ((i32, boolean)) => (string, boolean) = id; }",
+    "source": "function id[T](x: T): T { return x; } function run(): void { let f: ((i32, bool)) => (string, bool) = id; }",
     "want": "E003"
   },
   {

@@ -96,7 +96,7 @@ The native simulation and the browser comparison call these same rules.
 ```fern
 <<Machine rules>>=
 @export("fern:showcase/foundry", "conducts")
-pub fip function conducts(kind: i32): boolean {
+pub fip function conducts(kind: i32): bool {
   return kind == 7 || kind == 8 || kind == 10;
 }
 
@@ -117,7 +117,7 @@ pub fip function material(kind: i32, state: i32): i32 {
 }
 
 @export("fern:showcase/foundry", "accepts")
-pub fip function accepts(kind: i32, material: i32): boolean {
+pub fip function accepts(kind: i32, material: i32): bool {
   if (kind == 7) {
     return material == 1;
   }
@@ -125,7 +125,7 @@ pub fip function accepts(kind: i32, material: i32): boolean {
 }
 
 @export("fern:showcase/foundry", "rail-path")
-pub fip function rail_path(a: i32, b: i32, c: i32, d: i32): boolean {
+pub fip function rail_path(a: i32, b: i32, c: i32, d: i32): bool {
   return a == 9 && b == 9 && c == 9 && (d == 9 || d == 11);
 }
 

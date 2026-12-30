@@ -72,7 +72,7 @@ function q(s: string): string {
   return text.quote(s.as_bytes());
 }
 
-struct Opts { version: boolean, pq: boolean, convert: boolean, output: string }
+struct Opts { version: bool, pq: bool, convert: bool, output: string }
 
 function options(flags: goflag.Flag[]): Opts {
   let o = Opts { version: false, pq: false, convert: false, output: "" };
@@ -119,7 +119,7 @@ function created(): string {
 }
 
 // The recipient and the secret key line of a new key pair.
-function new_key(pq: boolean): Result[(string, string), string] {
+function new_key(pq: bool): Result[(string, string), string] {
   if (pq) {
     let seed = rand.bytes(32);
     __ct_secret(seed);
@@ -141,7 +141,7 @@ function write_error(out_name: string, e: IoError): string {
 
 // A new key pair. The public key goes to the standard error too when out is
 // not a terminal.
-function generate(out: Writer, out_name: string, pq: boolean): Option[string] {
+function generate(out: Writer, out_name: string, pq: bool): Option[string] {
   match (out.stat()) {
     Ok(st) => {
       if (st.is_file && (st.mode & 4u32) != 0u32) {

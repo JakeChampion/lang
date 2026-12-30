@@ -64,11 +64,11 @@ function opened(ctx: usize, uri: usize, dir: string): press.Msg {
 function app_main(ctx: usize): usize {
   let dir = android.cache_dir(ctx);
   let d = press.Device {
-    pick: (): boolean => device.pick(ctx),
+    pick: (): bool => device.pick(ctx),
     decode: (bytes: u8[], w: i32, h: i32): Option[draw.Image] => image.decode_cover(bytes, w, h),
-    webp: (img: draw.Image, quality: i32, lossless: boolean): Option[u8[]] => image.encode(img, if (lossless) { image.WebpLossless } else { image.Webp }, if (lossless) { 75 } else { quality }),
-    save: (name: string, mime: string, dir: string, bytes: u8[]): boolean => media.save(android.env(ctx), android.activity_object(ctx), name, mime, dir, bytes),
-    share: (name: string, mime: string, dir: string, bytes: u8[]): boolean => media.share(ctx, name, mime, dir, bytes),
+    webp: (img: draw.Image, quality: i32, lossless: bool): Option[u8[]] => image.encode(img, if (lossless) { image.WebpLossless } else { image.Webp }, if (lossless) { 75 } else { quality }),
+    save: (name: string, mime: string, dir: string, bytes: u8[]): bool => media.save(android.env(ctx), android.activity_object(ctx), name, mime, dir, bytes),
+    share: (name: string, mime: string, dir: string, bytes: u8[]): bool => media.share(ctx, name, mime, dir, bytes),
   };
   let base = press.program(d);
   let p = base.with_system((event: android.Event): Option[press.Msg] => {

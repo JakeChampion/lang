@@ -86,7 +86,7 @@ func TestUnsafeBlockValueRoundTrip(t *testing.T) {
 		`defer unsafe { release(b); }; return "";`,
 		`return unsafe { let x = raw(b); x };`,
 	} {
-		source := "function f(b: u8[], ok: boolean): string { " + body + " }"
+		source := "function f(b: u8[], ok: bool): string { " + body + " }"
 		prog, err := parser.Parse(source)
 		if err != nil {
 			t.Fatalf("%v\n%s", err, source)

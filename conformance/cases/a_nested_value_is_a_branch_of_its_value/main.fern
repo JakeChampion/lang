@@ -1,4 +1,4 @@
-function place_settles(c: boolean, o: Option[i32]): void {
+function place_settles(c: bool, o: Option[i32]): void {
   let p = (200, 1);
   let r: (u8, i32) = if (c) { (3, 2) } else { if (c) { p } else { p } };
   print(r.0 + 100);
@@ -12,7 +12,7 @@ function place_settles(c: boolean, o: Option[i32]): void {
   print(w);
 }
 
-function float_branch(c: boolean, o: Option[i32]): void {
+function float_branch(c: bool, o: Option[i32]): void {
   let p = 5;
   let q = if (c) { 0.5 } else if (!c) { p } else { p };
   print(q / 2);
@@ -24,7 +24,7 @@ function float_branch(c: boolean, o: Option[i32]): void {
   print(h / 2);
 }
 
-function read_stays_open(c: boolean): void {
+function read_stays_open(c: bool): void {
   let p = 5;
   let q = if (c) { 0.5 } else { if (!c) { p } else { p } };
   let r: u8 = p;

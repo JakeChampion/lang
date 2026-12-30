@@ -13,7 +13,7 @@ import "./ssauniqueselectedunit" as finalproof;
 import "./ssauniqueunion" as unionproof;
 import "std/string";
 
-function require(ok: boolean): void {
+function require(ok: bool): void {
   if (!ok) {
     exit(192);
   }
@@ -35,7 +35,7 @@ pub function record_output(out: ssaprepare.Output): void {
   }
 }
 
-function check(row: ssaprepare.Emitted, expected: boolean): void {
+function check(row: ssaprepare.Emitted, expected: bool): void {
   let p = caller.check_selected([row], row.label_name, row.context.architecture);
   if (p.ok != expected) {
     print(if (expected) { "expected admission" } else { "expected refusal" });
@@ -239,7 +239,7 @@ function annotations(row: ssaprepare.Emitted): void {
   require(!caller.check_body(zero.assembly, zero.context.architecture, changed).ok);
 }
 
-function tag_guard(row: ssaprepare.Emitted, arm: boolean): string {
+function tag_guard(row: ssaprepare.Emitted, arm: bool): string {
   if (arm) {
     for line in row.assembly.split("\n") {
       if (line.starts_with("    tbnz x0, #0, ")) {

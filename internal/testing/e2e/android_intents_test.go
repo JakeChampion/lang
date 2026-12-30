@@ -45,7 +45,7 @@ pub function took(ctx: usize): i32 {
 pub function one_extra(ctx: usize): i32 {
   return intents.current_extra(ctx, "note").len();
 }
-function bit(ok: boolean, n: i32): i32 {
+function bit(ok: bool, n: i32): i32 {
   return if (ok) { n } else { 0 };
 }
 pub function reads(ctx: usize, held: usize): i32 {

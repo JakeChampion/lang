@@ -30,7 +30,7 @@ function main(): i32 {
   let s: string = "hi";
   let sv: str = "view";
   let f: f64 = 1.5;
-  let b: boolean = true;
+  let b: bool = true;
   let arr: i32[] = [1, 2, 3];
   let arr2: string[][] = [];
   let p: P = mk();

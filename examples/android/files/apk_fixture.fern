@@ -14,7 +14,7 @@ struct Attr { name: i32, kind: i32, data: i64 }
 
 const NONE: i64 = 0xffffffffi64;
 
-function pool_chunk(strings: string[], narrow: boolean): u8[] {
+function pool_chunk(strings: string[], narrow: bool): u8[] {
   let data: u8[] = [];
   let offsets: u8[] = [];
   for s in strings {
@@ -54,7 +54,7 @@ function start_tag(name: i32, attrs: Attr[]): u8[] {
 // the code 7, for Android 11 or later, with two permissions. With
 // `narrow`, the strings are UTF-8 and each attribute that has a resource
 // ID has an empty name, as a tool that shrinks an APK makes them.
-pub function manifest(narrow: boolean): u8[] {
+pub function manifest(narrow: bool): u8[] {
   let named = if (narrow) { ["", "", "", ""] } else { ["versionCode", "versionName", "minSdkVersion", "name"] };
   let strings = named.concat(["package", "manifest", "uses-sdk", "uses-permission", "dev.fern.sample", "2.5", "android.permission.CAMERA", "android.permission.INTERNET"]);
   let ids = ntlm.put32(ntlm.put16(ntlm.put16([], 0x180), 8), 24i64);
@@ -94,7 +94,7 @@ pub function signed(apk: u8[], pairs: u8[]): u8[] {
 
 // Writes the APK `name` in the folder `dir` of the phone. It is false
 // when a file does not go to the disk.
-pub function write(dir: string, name: string): boolean {
+pub function write(dir: string, name: string): bool {
   let parts = dir + "/.apk-parts";
   let wrote = create_dir_all(parts).is_ok() && write_file_bytes(parts + "/AndroidManifest.xml", manifest(false)).is_ok() && write_file(parts + "/classes.dex", "dex ".repeat(600)).is_ok();
   let items = [smb.Entry { name: "AndroidManifest.xml", dir: false, size: 0i64, modified: 0i64 }, smb.Entry { name: "classes.dex", dir: false, size: 0i64, modified: 0i64 }];
@@ -106,7 +106,7 @@ pub function write(dir: string, name: string): boolean {
 // Writes a bundle to the file `name` of the folder `dir`: the APK of
 // `write` as base.apk, two parts for processor kinds, one part for a
 // language, and one data file. It leaves its parts in `dir`/.bundle-parts.
-pub function write_bundle(dir: string, name: string): boolean {
+pub function write_bundle(dir: string, name: string): bool {
   let parts = dir + "/.bundle-parts";
   let data = parts + "/Android/obb/dev.fern.sample";
   let wrote = create_dir_all(data).is_ok() && write_file(data + "/main.obb", "data ".repeat(40000)).is_ok() && write(parts, "base.apk");

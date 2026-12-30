@@ -45,7 +45,7 @@ function main(): i32 { match (f(0 - 3)) { Ok(v) => {}, Err(e) => { print("err");
 		"B\nA\nerr\n", 0, false},
 	{"conditional-and-late-registration",
 		`function step(x: i32): Result[i32, i32] { if (x < 0) { return Err(1); } return Ok(x); }
-function f(reg: boolean, x: i32): Result[i32, i32] {
+function f(reg: bool, x: i32): Result[i32, i32] {
     if (reg) { defer print("C"); }
     let v: i32 = step(x)?;
     defer print("L");
@@ -82,9 +82,9 @@ function main(): i32 {
     return 1;
 }`, "", 7, true},
 	{"defer-reads-binding-after-try",
-		`function get(ok: boolean): Option[i32] { if (ok) { return Some(1); } return None; }
+		`function get(ok: bool): Option[i32] { if (ok) { return Some(1); } return None; }
 function show(n: i32): void { if (n == 1) { print("deferred"); } }
-function f(ok: boolean): Option[i32] {
+function f(ok: bool): Option[i32] {
     let x: i32 = get(ok)?;
     defer show(x);
     return Some(x);

@@ -12,7 +12,7 @@ sidebar:
 | Integers   | `i16` `i32` `i64` `u8` `u16` `u32` `u64` `usize`      |
 | Floats     | `f32` `f64`                                          |
 | Text       | `string` (owned UTF-8), `str` (a borrowed string slice), `char` (a Unicode scalar value) |
-| Other      | `boolean` `void` (its value is `()`)                 |
+| Other      | `bool` `void` (its value is `()`)                 |
 | Composite  | `T[]` (array), `[T]` (slice), `(T, U, ...)` (tuple), `Map[K, V]`, `Cell[T]` |
 | Function   | `(T1, T2) => R`                                      |
 | Trait object | `dyn Trait` — see [Traits](../traits/#runtime-dispatch--dyn-trait) |
@@ -279,7 +279,7 @@ failing on an unknown method.
 | Operation             | Returns              |
 | --------------------- | -------------------- |
 | `len()`               | `i32`                |
-| `contains(k)`         | `boolean`            |
+| `contains(k)`         | `bool`            |
 | `get(k)`              | `Option[V]`          |
 | `get_or(k, fallback)` | `V`                  |
 | `keys()` / `values()` | `K[]` / `V[]`        |

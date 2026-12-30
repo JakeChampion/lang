@@ -268,7 +268,7 @@ byte-identical.
 
 **Blocker.** The self-host `infer_expr_type` is name-based: a struct
 field read `x.f` resolves via the *first* struct declaring field `f`.
-`interp.fern`'s `Value` union has `VInt{v:i32}`, `VBool{v:boolean}`,
+`interp.fern`'s `Value` union has `VInt{v:i32}`, `VBool{v:bool}`,
 `VString{v:string}`, `VFloat{v:f64}` — all field `v` — so `s.v.len()`
 (where `s` is a `VString`) infers `s.v` as `i32` (the first `v`) and
 emits a bogus `i32.len()` call.

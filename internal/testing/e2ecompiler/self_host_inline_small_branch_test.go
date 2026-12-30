@@ -39,13 +39,13 @@ const inlineSmallBranchProg = `function slow(a: i32, b: i32): i32 {
     t = t * 31 + (a ^ 168) % 26 - (b & 120) / 1;
     return t % 1000;
 }
-function pick(fast: boolean, a: i32, b: i32): boolean {
+function pick(fast: bool, a: i32, b: i32): bool {
     if (fast) {
         return a < b;
     }
     return slow(a, b) < 0;
 }
-@noinline function count(n: i32, fast: boolean): i32 {
+@noinline function count(n: i32, fast: bool): i32 {
     let c: i32 = 0;
     let i: i32 = 0;
     while (i < n) {

@@ -2,11 +2,11 @@
 pub enum Color { Red, Black }
 
 pub enum Tree {
-  Node(Color, Tree, i32, boolean, Tree),
+  Node(Color, Tree, i32, bool, Tree),
   Leaf,
 }
 
-function is_red(t: Tree): boolean {
+function is_red(t: Tree): bool {
   match (t) {
     Node(Red(), _, _, _, _) => {
       return true;
@@ -17,7 +17,7 @@ function is_red(t: Tree): boolean {
   }
 }
 
-function balance_left(l: Tree, k: i32, v: boolean, r: Tree): Tree {
+function balance_left(l: Tree, k: i32, v: bool, r: Tree): Tree {
   match (l) {
     Node(_, Node(Red(), lx, kx, vx, rx), ky, vy, ry) => {
       return Node(Red, Node(Black, lx, kx, vx, rx), ky, vy, Node(Black, ry, k, v, r));
@@ -34,7 +34,7 @@ function balance_left(l: Tree, k: i32, v: boolean, r: Tree): Tree {
   }
 }
 
-function balance_right(l: Tree, k: i32, v: boolean, r: Tree): Tree {
+function balance_right(l: Tree, k: i32, v: bool, r: Tree): Tree {
   match (r) {
     Node(_, Node(Red(), lx, kx, vx, rx), ky, vy, ry) => {
       return Node(Red, Node(Black, l, k, v, lx), kx, vx, Node(Black, rx, ky, vy, ry));
@@ -51,7 +51,7 @@ function balance_right(l: Tree, k: i32, v: boolean, r: Tree): Tree {
   }
 }
 
-function ins(t: Tree, k: i32, v: boolean): Tree {
+function ins(t: Tree, k: i32, v: bool): Tree {
   match (t) {
     Node(Red(), l, kx, vx, r) => {
       if (k < kx) {
@@ -87,11 +87,11 @@ function set_black(t: Tree): Tree {
   return match (t) { Node(_, l, k, v, r) => Node(Black, l, k, v, r), _ => t };
 }
 
-pub function insert(t: Tree, k: i32, v: boolean): Tree {
+pub function insert(t: Tree, k: i32, v: bool): Tree {
   return set_black(ins(t, k, v));
 }
 
-pub function fold(t: Tree, b: i32, f: (i32, boolean, i32) => i32): i32 {
+pub function fold(t: Tree, b: i32, f: (i32, bool, i32) => i32): i32 {
   return match (t) { Node(_, l, k, v, r) => fold(r, f(k, v, fold(l, b, f)), f), Leaf => b };
 }
 
@@ -108,7 +108,7 @@ pub function make_tree(n: i32): Tree {
 }
 
 pub function count_true(t: Tree): i32 {
-  return fold(t, 0, (k: i32, v: boolean, r: i32): i32 => {
+  return fold(t, 0, (k: i32, v: bool, r: i32): i32 => {
     if (v) {
       return r + 1;
     }

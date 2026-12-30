@@ -50,7 +50,7 @@ pub function arithmetic(s: shared.State, r: value.Interval, op: isa.Op): shared.
   return shared.write(shared.State { ...s, flags: condition.unknown_flags() }, op.destination, numeric(r, result));
 }
 
-pub function positive_signed(r: value.Interval, v: value.Value, width: i32): boolean {
+pub function positive_signed(r: value.Interval, v: value.Value, width: i32): bool {
   let high = value.upper(r, v);
   if (!high.valid) {
     return false;
@@ -162,15 +162,15 @@ function step(s: shared.State, r: value.Interval, pc: i32, op: isa.Op, ops: Inst
   return extended(s, r, pc, op, ops);
 }
 
-function in_program(p: isa.ArrayProgram, pc: i32): boolean {
+function in_program(p: isa.ArrayProgram, pc: i32): bool {
   return pc >= 0 && pc < p.ops.len();
 }
 
 // Both string representations follow the same control flow; their entry, instruction
 // and return checks decide which changes to registers and storage are permitted.
-pub function path(p: isa.ArrayProgram, r: value.Interval, register_entry: boolean, s: shared.State, unguarded: (shared.State, shared.State, value.Interval) => shared.State, ops: Instructions, finished: (shared.State, value.Interval, boolean) => boolean): boolean {
+pub function path(p: isa.ArrayProgram, r: value.Interval, register_entry: bool, s: shared.State, unguarded: (shared.State, shared.State, value.Interval) => shared.State, ops: Instructions, finished: (shared.State, value.Interval, bool) => bool): bool {
   let original = s;
-  let visited: boolean[] = [];
+  let visited: bool[] = [];
   for op in p.ops {
     visited = visited.append(false);
   }

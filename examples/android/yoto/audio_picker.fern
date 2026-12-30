@@ -16,7 +16,7 @@ const INTENT: string = "Landroid/content/Intent;";
 
 const CALLBACK: string = "dev.fern.storydeck.AudioImport";
 
-function healthy(e: jni.Env, ref: usize): boolean {
+function healthy(e: jni.Env, ref: usize): bool {
   return jni.check(e).is_ok() && ref != 0 as usize;
 }
 
@@ -52,7 +52,7 @@ function int_call(e: jni.Env, obj: usize, name: string, sig: string, values: usi
   return if (jni.check(e).is_ok()) { result } else { -1 };
 }
 
-function flag(e: jni.Env, obj: usize, name: string): boolean {
+function flag(e: jni.Env, obj: usize, name: string): bool {
   let cls = jni.get_object_class(e, obj);
   defer jni.delete_local_class(e, cls);
   let method = jni.get_method_id(e, cls.borrow(), name, "()Z");
@@ -63,7 +63,7 @@ function flag(e: jni.Env, obj: usize, name: string): boolean {
   return jni.check(e).is_ok() && value != 0;
 }
 
-pub function open(ctx: usize): boolean {
+pub function open(ctx: usize): bool {
   if (android.detached(ctx)) {
     return false;
   }
@@ -100,7 +100,7 @@ pub function selected(e: jni.Env, result: i32, data: usize): void {
 }
 
 // Use a Java thread because a document provider can wait for a file.
-pub function copy_later(ctx: usize, intent: usize, id: i32, limit: i32, dir: string): boolean {
+pub function copy_later(ctx: usize, intent: usize, id: i32, limit: i32, dir: string): bool {
   let e = android.env(ctx);
   defer jni.delete_global_ref(e, jni.Global { ref: intent });
   if (dir.len() == 0) {
@@ -159,7 +159,7 @@ function name_of(e: jni.Env, resolver: usize, uri: usize): string {
   return if (healthy(e, name.ref)) { jni.string_of(e, name.ref) } else { "" };
 }
 
-function copy_bytes(e: jni.Env, input: usize, path: string, buffer: usize): boolean {
+function copy_bytes(e: jni.Env, input: usize, path: string, buffer: usize): bool {
   let input_class = jni.get_object_class(e, input);
   let read = jni.get_method_id(e, input_class.borrow(), "read", "([B)I");
   if (jni.check(e).is_err()) {

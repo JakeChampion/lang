@@ -77,7 +77,7 @@ function chr(b: i32): string {
   return unsafe { string_from_bytes_unchecked([b as u8]) };
 }
 
-function is_octal(c: i32): boolean {
+function is_octal(c: i32): bool {
   return c >= 48 && c <= 55;
 }
 
@@ -121,7 +121,7 @@ function printable_str(s: u8[]): string {
   return out;
 }
 
-function class_name_is(bytes: u8[], text: string): boolean {
+function class_name_is(bytes: u8[], text: string): bool {
   if (bytes.len() != text.len()) {
     return false;
   }
@@ -175,7 +175,7 @@ function class_id(name: u8[]): i32 {
   return -1;
 }
 
-function in_class(cls: i32, c: i32): boolean {
+function in_class(cls: i32, c: i32): bool {
   let lower = c >= 97 && c <= 122;
   let upper = c >= 65 && c <= 90;
   let digit = c >= 48 && c <= 57;
@@ -247,7 +247,7 @@ function class_size(cls: i32): u64 {
 
 struct ES { s: u8[], esc: u8[] }
 
-function es_is(e: ES, i: i32, b: i32): boolean {
+function es_is(e: ES, i: i32, b: i32): bool {
   return i < e.s.len() && e.s[i] as i32 == b && e.esc[i] as i32 == 0;
 }
 
@@ -452,7 +452,7 @@ function repeat_count(digits: u8[]): u64 {
   return v;
 }
 
-struct Cur { i: i32, st: i32, fresh: boolean, k: u64 }
+struct Cur { i: i32, st: i32, fresh: bool, k: u64 }
 
 function cur_new(): Cur {
   return Cur { i: 0, st: 0, fresh: true, k: 0 as u64 };
@@ -540,7 +540,7 @@ function count_indefinite(items: Item[]): i32 {
   return n;
 }
 
-function has_equiv(items: Item[]): boolean {
+function has_equiv(items: Item[]): bool {
   let i = 0;
   while (i < items.len()) {
     if (items[i].kind == 3) {
@@ -551,7 +551,7 @@ function has_equiv(items: Item[]): boolean {
   return false;
 }
 
-function has_restricted_class(items: Item[]): boolean {
+function has_restricted_class(items: Item[]): bool {
   let i = 0;
   while (i < items.len()) {
     if (items[i].kind == 2 && items[i].a != 6 && items[i].a != 10) {
@@ -562,7 +562,7 @@ function has_restricted_class(items: Item[]): boolean {
   return false;
 }
 
-function members(items: Item[], flip: boolean): u8[] {
+function members(items: Item[], flip: bool): u8[] {
   let set = __alloc_u8(256);
   let i = 0;
   while (i < 256) {
@@ -628,7 +628,7 @@ function to_lower(c: i32): i32 {
   return c;
 }
 
-function build_xlate(s1: Item[], s2: Item[], truncate: boolean): u8[] {
+function build_xlate(s1: Item[], s2: Item[], truncate: bool): u8[] {
   let t = identity_table();
   let c1 = cur_new();
   let c2 = cur_new();
@@ -658,7 +658,7 @@ function build_xlate(s1: Item[], s2: Item[], truncate: boolean): u8[] {
   return t;
 }
 
-function build_xlate_complement(s1: Item[], s2: Item[], truncate: boolean): u8[] {
+function build_xlate_complement(s1: Item[], s2: Item[], truncate: bool): u8[] {
   let t = identity_table();
   let in1 = members(s1, false);
   let cur = cur_new();
@@ -743,7 +743,7 @@ function xf_delete_squeeze(chunk: u8[], del: u8[], sq: u8[], last: i32): (u8[], 
   return (buf, j, prev);
 }
 
-function check_operands(ops: string[], deleting: boolean, squeezing: boolean): void {
+function check_operands(ops: string[], deleting: bool, squeezing: bool): void {
   let n = ops.len();
   if (n == 0) {
     gnu.die_usage("missing operand", 1);

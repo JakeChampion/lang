@@ -19,7 +19,7 @@ function transform_error(error: idct.IdctError): DecodeError {
   return match (error) { idct.Cancelled => DecodeCancelled, _ => DecodeTransform(error) };
 }
 
-function write_block(own image: pixels.Image, block: entropy.CoefficientBlock, values: [u8], cancelled: () => boolean): Result[pixels.Image, DecodeError] {
+function write_block(own image: pixels.Image, block: entropy.CoefficientBlock, values: [u8], cancelled: () => bool): Result[pixels.Image, DecodeError] {
   if (values.len() != 64 || block.x < 0 || block.y < 0) {
     return Err(DecodeStorage(pixels.Storage));
   }
@@ -54,7 +54,7 @@ function write_block(own image: pixels.Image, block: entropy.CoefficientBlock, v
 }
 
 // RGB8 storage repeats the unmanaged component sample in all three channels.
-pub function decode(input: [u8], limits: entropy.BlockLimits, cancelled: () => boolean): Result[pixels.Image, DecodeError] {
+pub function decode(input: [u8], limits: entropy.BlockLimits, cancelled: () => bool): Result[pixels.Image, DecodeError] {
   let inspection = match (entropy.inspect_blocks(input, limits, cancelled)) { Ok(v) => v, Err(e) => { return Err(entropy_error(e)); } };
   if (inspection.header.components.len() != 1) {
     return Err(DecodeUnsupported);

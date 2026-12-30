@@ -149,7 +149,7 @@ func TestSelfHostTreeshakeStdlibIR(t *testing.T) {
 	})
 
 	t.Run("guard-reachability", func(t *testing.T) {
-		const guardProg = `function guard_only(n: i32): boolean { return n > 5; }
+		const guardProg = `function guard_only(n: i32): bool { return n > 5; }
 enum E { N(i32), Z }
 function main(): i32 {
     let e: E = E.N(7);

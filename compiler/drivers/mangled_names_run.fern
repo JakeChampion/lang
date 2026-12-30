@@ -1,7 +1,7 @@
 import "../parser";
 import "../util";
 
-function flag(b: boolean): string {
+function flag(b: bool): string {
   if (b) {
     return "yes";
   }

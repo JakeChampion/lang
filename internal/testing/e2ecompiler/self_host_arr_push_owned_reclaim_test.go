@@ -156,7 +156,7 @@ func TestSelfHostArrPushOwnedWideReclaimWasm(t *testing.T) {
 	}
 }
 
-const returnedRebindProg = `struct V { a: i32, b: u64, c: boolean }
+const returnedRebindProg = `struct V { a: i32, b: u64, c: bool }
 function step(v: V, k: i32): V {
     return V { a: v.a + k, b: v.b + (k as u64), c: !v.c };
 }

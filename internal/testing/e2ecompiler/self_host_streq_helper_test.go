@@ -20,7 +20,7 @@ func TestSelfHostStreqHelperGap(t *testing.T) {
 	leb := assemblerSource(t, "watbin.fern")
 	const prog = `
 function mk(c: i32): string { return unsafe { string_from_bytes_unchecked([c as u8]) }; }
-function streq(a: string, b: string): boolean { return a == b; }
+function streq(a: string, b: string): bool { return a == b; }
 function main(): i32 {
     let a: string = mk(120);
     let b: string = mk(120);

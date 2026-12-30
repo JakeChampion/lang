@@ -116,7 +116,7 @@ function full(): i32 {
   return result;
 }
 
-function origin_ok(s: audio_path.State): boolean {
+function origin_ok(s: audio_path.State): bool {
   return s.first == 9600 && s.origin.media_us == 100000i64 && s.origin.frame_position == 0i64 && s.at > s.first && s.at - s.first <= 2048;
 }
 

@@ -15,12 +15,12 @@ function failed(code: i32, why: string): Summary {
   return Summary { code: code, why: why, keeps: 0, peak: 0 };
 }
 
-function donor_matches(witness: ssakeepregion.Witness, donor: ssakeepregion.Witness, row: i32, nvals: i32, scratch: i32): boolean {
+function donor_matches(witness: ssakeepregion.Witness, donor: ssakeepregion.Witness, row: i32, nvals: i32, scratch: i32): bool {
   return witness.ok && donor.ok && donor.row == row && witness.slot == donor.slot
     && witness.slot > nvals && witness.slot < scratch;
 }
 
-function slot_matches(found: ssakeepregion.Witness, row: i32, slot: i32): boolean {
+function slot_matches(found: ssakeepregion.Witness, row: i32, slot: i32): bool {
   return found.ok && found.row == row && found.slot == slot;
 }
 

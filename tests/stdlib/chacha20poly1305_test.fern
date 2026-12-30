@@ -139,7 +139,7 @@ function test_open_long(): test.TestOutcome {
   return test.assert_eq(shown(open_bytes(key_seq(128), aead_nonce(), __codec_bytes(hex.decode(long_sealed())), long_aad())), hex.encode(long_plaintext()));
 }
 
-function forged(r: Result[u8[], aead.AeadError]): boolean {
+function forged(r: Result[u8[], aead.AeadError]): bool {
   match (r) {
     Err(e) => {
       match (e) {
@@ -401,7 +401,7 @@ function lengths(): i32[] {
   return out;
 }
 
-function same(a: [u8], b: [u8]): boolean {
+function same(a: [u8], b: [u8]): bool {
   if (a.len() != b.len()) {
     return false;
   }

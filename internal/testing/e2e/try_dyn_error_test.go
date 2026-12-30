@@ -11,11 +11,11 @@ import (
 const tryDynErrorSrc = `trait Error { function (self: Self) message(): string; }
 struct NotFound { what: string }
 impl Error for NotFound { function (self: Self) message(): string { return self.what; } }
-function find(ok: boolean): Result[i32, NotFound] {
+function find(ok: bool): Result[i32, NotFound] {
     if (ok) { return Ok(42); }
     return Err(NotFound { what: "missing" });
 }
-function handler(ok: boolean): Result[i32, dyn Error] {
+function handler(ok: bool): Result[i32, dyn Error] {
     let v: i32 = find(ok)?;
     return Ok(v + 1);
 }
@@ -65,11 +65,11 @@ trait Msg { function (self: Self) msg(): i32; }
 struct E { c: i32 }
 impl Code for E { function (self: Self) code(): i32 { return self.c; } }
 impl Msg for E { function (self: Self) msg(): i32 { return 100; } }
-function find(ok: boolean): Result[i32, E] {
+function find(ok: bool): Result[i32, E] {
     if (ok) { return Ok(42); }
     return Err(E { c: 7 });
 }
-function handler(ok: boolean): Result[i32, dyn Code + Msg] {
+function handler(ok: bool): Result[i32, dyn Code + Msg] {
     let v: i32 = find(ok)?;
     return Ok(v);
 }

@@ -53,7 +53,7 @@ func TestSelfHostPerceusNQueens(t *testing.T) {
 function encode(xs: nqueens.Positions, n: i32): i64 {
   let code: i64 = 0i64;
   let count: i32 = 0;
-  let done: boolean = false;
+  let done: bool = false;
   while (!done) {
     match (xs) {
       nqueens.NoPositions => { done = true; },
@@ -73,7 +73,7 @@ function check(n: i32, expected: i64[]): i32 {
   let saved: nqueens.Solutions = solutions;
   let remaining: i64[] = expected;
   let count: i32 = 0;
-  let done: boolean = false;
+  let done: bool = false;
   while (!done) {
     match (solutions) {
       nqueens.NoSolutions => { done = true; },

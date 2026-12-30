@@ -21,12 +21,12 @@ A Retry ends that opportunity, even before a protected server packet arrives.
 function main(): i32 {
   let c = __base(config([]), false, [1u8], [2u8], [2u8], 0);
   let reply = packet.Header { kind: packet.VersionNegotiation, version: 0, dcid: c.scid, scid: c.odcid, token: [], tag: [], versions: [2i64], at: 0, pn_at: 0, end: 0 };
-  if (c.__version_negotiation(reply, 0).state != CLOSED) { return 1; }
+  if (c.__version_negotiation(reply, 0).state != Ended) { return 1; }
   for other in [packet.Header { ...reply, dcid: [] }, packet.Header { ...reply, scid: [] }, packet.Header { ...reply, versions: [packet.VERSION_1] }] {
-    if (c.__version_negotiation(other, 0).state != HANDSHAKING) { return 2; }
+    if (c.__version_negotiation(other, 0).state != Handshaking) { return 2; }
   }
   let retried = Conn { ...c, retry_scid: Some([3u8]), dcid: [3u8] };
-  if (retried.__version_negotiation(reply, 0).state != HANDSHAKING) { return 3; }
+  if (retried.__version_negotiation(reply, 0).state != Handshaking) { return 3; }
   return 0;
 }
 ```
@@ -41,7 +41,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<dependencies 2>>
 
-<<3 const HANDSHAKING: i32>>
+<<3 enum Phase>>
 
 <<4 pub function config(alpn: string[]): Config>>
 
@@ -57,17 +57,17 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<10 function (c: Conn) __initial_keys(dcid: [u8]): Conn>>
 
-<<11 pub function (c: Conn) connected(): boolean>>
+<<11 pub function (c: Conn) connected(): bool>>
 
 <<12 function __earliest(a: i64, b: i64): i64>>
 
 <<13 pub function (c: Conn) events_taken(): Conn>>
 
-<<15 pub function (c: Conn) open_stream(uni: boolean): Result[(Conn, i64), string]>>
+<<15 pub function (c: Conn) open_stream(uni: bool): Result[(Conn, i64), string]>>
 
 <<16 function (c: Conn) __checked(): Result[Conn, string]>>
 
-<<17 pub function (c: Conn) written(id: i64, data: u8[], fin: boolean): Conn>>
+<<17 pub function (c: Conn) written(id: i64, data: u8[], fin: bool): Conn>>
 
 <<18 function (c: Conn) __fail(code: i64, frame_type: i64, reason: string, now: i64): Conn>>
 
@@ -77,7 +77,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<21 pub function (c: Conn) update_keys(now: time.Instant): Result[Conn, string]>>
 
-<<22 function (c: Conn) __promote_keys(send: packet.Keys, recv: packet.Keys, pn: i64, now: i64, remote: boolean)...>>
+<<22 function (c: Conn) __promote_keys(send: packet.Keys, recv: packet.Keys, pn: i64, now: i64, remote: bool)...>>
 
 <<23 pub function (c: Conn) receive(datagram: [u8], now: time.Instant): Conn>>
 
@@ -136,21 +136,24 @@ import "std/option";
 import "std/i64";
 import "std/time";
 import "std/crypto";
+import "core/cmp";
 ```
 
-### `3 const HANDSHAKING: i32`
+### `3 enum Phase`
 
 ```fern
-<<3 const HANDSHAKING: i32>>=
-const HANDSHAKING: i32 = 0;
+<<3 enum Phase>>=
+// The phase of a connection. It goes only from one to a later one.
+@derive(cmp.Eq)
+enum Phase { Handshaking, Established, Closing, Draining, Ended }
 
-const ESTABLISHED: i32 = 1;
-
-const CLOSING: i32 = 2;
-
-const DRAINING: i32 = 3;
-
-const CLOSED: i32 = 4;
+// True after a close from this side or from the peer.
+function (p: Phase) ending(): bool {
+  return match (p) {
+    Handshaking | Established => false,
+    Closing | Draining | Ended => true,
+  };
+}
 
 const MAX_ACK_RANGES: i32 = 32;
 
@@ -166,7 +169,7 @@ pub struct Config {
   server_name: string,
   roots: verify.Roots,
   identity: Option[identity.Identity],
-  ecn: boolean,
+  ecn: bool,
   // ticket_key seals the session tickets a server issues; empty, it issues
   // none and resumes none. resume is the ticket a client offers.
   ticket_key: u8[],
@@ -174,11 +177,11 @@ pub struct Config {
   resume: Option[Ticket],
   // early_data has a client send 0-RTT with a ticket that allows it, and a
   // server take 0-RTT and issue tickets that allow it.
-  early_data: boolean,
+  early_data: bool,
   // verify is false when a client does not check the chain and the name of
   // the certificate of the server. It still checks the signature of the
   // handshake with the key of the certificate.
-  verify: boolean,
+  verify: bool,
 }
 
 // Ticket is a session ticket with the transport parameters of the server
@@ -253,7 +256,7 @@ pub function (c: Config) with_early_data(): Config {
 
 ```fern
 <<5 pub struct Close>>=
-pub struct Close { code: i64, frame_type: i64, reason: string, app: boolean, remote: boolean }
+pub struct Close { code: i64, frame_type: i64, reason: string, app: bool, remote: bool }
 
 pub enum Event { Connected, Closed(Close) }
 
@@ -264,12 +267,12 @@ struct Space {
   largest_recv: i64,
   largest_recv_at: i64,
   ranges: frames.AckRange[],
-  ack_wanted: boolean,
+  ack_wanted: bool,
   crypto_out: u8[],
   crypto_sent: i64,
   crypto_lost: i64[],
   crypto_in: streams.Reassembly,
-  discarded: boolean,
+  discarded: bool,
   // ecn counts the marks of the packets received in the space, and
   // peer_ecn holds the largest counts the peer's ACKs reported.
   ecn: frames.Ecn,
@@ -277,13 +280,13 @@ struct Space {
 }
 
 // Keep the handshake and the policy that authenticated its peer together.
-opaque struct ClientHandshake { state: handshake.Client, server_name: string, roots: verify.Roots, verify: boolean, prior: Option[tlsclient.Ticket] }
+opaque struct ClientHandshake { state: handshake.Client, server_name: string, roots: verify.Roots, verify: bool, prior: Option[tlsclient.Ticket] }
 
 enum Tls { TlsClient(ClientHandshake), TlsServer(handshake.Server), TlsNone }
 
 pub struct Conn {
   config: Config,
-  server: boolean,
+  server: bool,
   tls: Tls,
   spaces: Space[],
   recovery: recovery.Recovery,
@@ -292,19 +295,19 @@ pub struct Conn {
   odcid: u8[],
   retry_scid: Option[u8[]],
   token: u8[],
-  peer_seen: boolean,
+  peer_seen: bool,
   peer_params: Option[params.Params],
   reset_token: u8[],
-  state: i32,
+  state: Phase,
   close: Option[Close],
-  close_pending: boolean,
+  close_pending: bool,
   close_until: i64,
   idle_until: i64,
-  validated: boolean,
+  validated: bool,
   plans: Plan[],
   received_bytes: i64,
   sent_bytes: i64,
-  handshake_done_pending: boolean,
+  handshake_done_pending: bool,
   probes: i32[],
   pending: frames.Frame[],
   reader: frames.Reader,
@@ -312,15 +315,15 @@ pub struct Conn {
   streams: streams.Streams,
   events: Event[],
   out: u8[][],
-  key_phase: boolean,
+  key_phase: bool,
   key_next_send: Option[packet.Keys],
   key_next_recv: Option[packet.Keys],
   key_previous_recv: Option[packet.Keys],
   key_first_recv: i64,
   key_previous_max: i64,
   key_first_sent: i64,
-  key_unacked: boolean,
-  key_awaiting_peer: boolean,
+  key_unacked: bool,
+  key_awaiting_peer: bool,
   key_generate_at: i64,
   key_discard_at: i64,
   key_sent: i64,
@@ -341,7 +344,7 @@ pub struct Conn {
   // mark of each held packet. ecn_failed stops marking on this path.
   ecn_in: i32,
   held_ecn: i32[],
-  ecn_failed: boolean,
+  ecn_failed: bool,
   // ticket_entropy is the randomness of the ticket a server issues, and
   // tickets the tickets a client received.
   ticket_entropy: u8[],
@@ -349,7 +352,7 @@ pub struct Conn {
   // zero_rtt says a client sends application packets as 0-RTT, and
   // early_recv holds the keys a server opens 0-RTT packets with.
   // early_streams are the streams that carried data in 0-RTT.
-  zero_rtt: boolean,
+  zero_rtt: bool,
   early_recv: Option[packet.Keys],
   early_streams: i64[],
 }
@@ -416,9 +419,9 @@ function __tls_server_config(c: Config, chain: u8[][], schemes: i32[], params_by
   return handshake.ServerConfig { ...handshake.server_config(chain, schemes), alpn: c.alpn, quic: true, extensions: [ext], early_data: c.early_data };
 }
 
-function __base(c: Config, server: boolean, scid: u8[], dcid: u8[], odcid: u8[], now: i64): Conn {
+function __base(c: Config, server: bool, scid: u8[], dcid: u8[], odcid: u8[], now: i64): Conn {
   let r = recovery.new(c.max_datagram, server).with_max_ack_delay(time.duration_millis(25));
-  return Conn { config: c, server: server, tls: TlsNone, spaces: [__space(), __space(), __space()], recovery: r, scid: scid, dcid: dcid, odcid: odcid, retry_scid: None, token: [], peer_seen: false, peer_params: None, reset_token: [], state: HANDSHAKING, close: None, close_pending: false, close_until: 0 as i64, idle_until: now + c.params.max_idle_timeout * 1000000, validated: !server, plans: [__no_plan(0), __no_plan(1), __no_plan(2)], reader: frames.reader(), received_bytes: 0 as i64, sent_bytes: 0 as i64, handshake_done_pending: false, probes: [], pending: [], held: [], streams: streams.table(server, c.params), events: [], out: [], key_phase: false, key_next_send: None, key_next_recv: None, key_previous_recv: None, key_first_recv: 0 as i64, key_previous_max: -1i64, key_first_sent: 0 as i64, key_unacked: false, key_awaiting_peer: false, key_generate_at: 0 as i64, key_discard_at: 0 as i64, key_sent: 0 as i64, failed_auth: 0 as i64, wall_offset: 0 as i64, cid_secret: [], local_cids: [Cid { seq: 0 as i64, id: scid, token: [] }], local_next: 1 as i64, remote_cids: [], dcid_seq: 0 as i64, retire_prior: 0 as i64, cids_version: 0 as i64, on_dcid: [], accepted: 0 as i64, path: [], probe: None, ecn_in: 0, held_ecn: [], ecn_failed: false, ticket_entropy: [], tickets: [], zero_rtt: false, early_recv: None, early_streams: [] };
+  return Conn { config: c, server: server, tls: TlsNone, spaces: [__space(), __space(), __space()], recovery: r, scid: scid, dcid: dcid, odcid: odcid, retry_scid: None, token: [], peer_seen: false, peer_params: None, reset_token: [], state: Handshaking, close: None, close_pending: false, close_until: 0 as i64, idle_until: now + c.params.max_idle_timeout * 1000000, validated: !server, plans: [__no_plan(0), __no_plan(1), __no_plan(2)], reader: frames.reader(), received_bytes: 0 as i64, sent_bytes: 0 as i64, handshake_done_pending: false, probes: [], pending: [], held: [], streams: streams.table(server, c.params), events: [], out: [], key_phase: false, key_next_send: None, key_next_recv: None, key_previous_recv: None, key_first_recv: 0 as i64, key_previous_max: -1i64, key_first_sent: 0 as i64, key_unacked: false, key_awaiting_peer: false, key_generate_at: 0 as i64, key_discard_at: 0 as i64, key_sent: 0 as i64, failed_auth: 0 as i64, wall_offset: 0 as i64, cid_secret: [], local_cids: [Cid { seq: 0 as i64, id: scid, token: [] }], local_next: 1 as i64, remote_cids: [], dcid_seq: 0 as i64, retire_prior: 0 as i64, cids_version: 0 as i64, on_dcid: [], accepted: 0 as i64, path: [], probe: None, ecn_in: 0, held_ecn: [], ecn_failed: false, ticket_entropy: [], tickets: [], zero_rtt: false, early_recv: None, early_streams: [] };
 }
 ```
 
@@ -438,7 +441,7 @@ function __offered(c: Config, unix_ms: i64): Option[handshake.Resumption] {
   return tlsclient.offered_for(t.tls, c.server_name, time.timestamp_from_unix_millis(unix_ms), c.roots, c.verify);
 }
 
-function __early_wanted(c: Config): boolean {
+function __early_wanted(c: Config): bool {
   let Some(t) = c.resume else {
     return false;
   };
@@ -605,18 +608,18 @@ function (c: Conn) __initial_keys(dcid: [u8]): Conn {
 }
 ```
 
-### `11 pub function (c: Conn) connected(): boolean`
+### `11 pub function (c: Conn) connected(): bool`
 
 ```fern
-<<11 pub function (c: Conn) connected(): boolean>>=
-pub function (c: Conn) connected(): boolean {
-  return c.state == ESTABLISHED;
+<<11 pub function (c: Conn) connected(): bool>>=
+pub function (c: Conn) connected(): bool {
+  return c.state == Established;
 }
 
 // handshaking is whether the connection has neither completed its handshake
 // nor begun to close.
-pub function (c: Conn) handshaking(): boolean {
-  return c.state == HANDSHAKING;
+pub function (c: Conn) handshaking(): bool {
+  return c.state == Handshaking;
 }
 
 // retried is whether the connection went through a Retry: the server asked
@@ -635,12 +638,12 @@ pub function (c: Conn) tickets_taken(): Conn {
 
 // sending_early says a client sends application data in 0-RTT, before the
 // handshake ends.
-pub function (c: Conn) sending_early(): boolean {
+pub function (c: Conn) sending_early(): bool {
   return c.zero_rtt;
 }
 
 // resumed says the handshake resumed a session with a ticket.
-pub function (c: Conn) resumed(): boolean {
+pub function (c: Conn) resumed(): bool {
   match (c.tls) {
     TlsClient(t) => {
       return t.state.resumed();
@@ -656,7 +659,7 @@ pub function (c: Conn) resumed(): boolean {
 
 // early_stream says stream id carried data in 0-RTT, which an attacker
 // can replay (RFC 9001 section 9.2).
-pub function (c: Conn) early_stream(id: i64): boolean {
+pub function (c: Conn) early_stream(id: i64): bool {
   for s in c.early_streams {
     if (s == id) {
       return true;
@@ -665,16 +668,16 @@ pub function (c: Conn) early_stream(id: i64): boolean {
   return false;
 }
 
-pub function (c: Conn) retried(): boolean {
+pub function (c: Conn) retried(): bool {
   return c.retry_scid.is_some();
 }
 
-pub function (c: Conn) confirmed(): boolean {
-  return c.state == ESTABLISHED && c.spaces[recovery.HANDSHAKE].discarded;
+pub function (c: Conn) confirmed(): bool {
+  return c.state == Established && c.spaces[recovery.HANDSHAKE].discarded;
 }
 
-pub function (c: Conn) done(): boolean {
-  return c.state == CLOSED;
+pub function (c: Conn) done(): bool {
+  return c.state == Ended;
 }
 
 pub function (c: Conn) alpn(): string {
@@ -744,10 +747,10 @@ pub function (c: Conn) deadline(): Option[time.Instant] {
 }
 
 function (c: Conn) __deadline(): i64 {
-  if (c.state == CLOSED) {
+  if (c.state == Ended) {
     return 0 as i64;
   }
-  if (c.state == CLOSING || c.state == DRAINING) {
+  if (c.state == Closing || c.state == Draining) {
     return c.close_until;
   }
   let probe_until = 0 as i64;
@@ -793,11 +796,11 @@ pub function (c: Conn) sent(): Conn {
 }
 ```
 
-### `15 pub function (c: Conn) open_stream(uni: boolean): Result[(Conn, i64), string]`
+### `15 pub function (c: Conn) open_stream(uni: bool): Result[(Conn, i64), string]`
 
 ```fern
-<<15 pub function (c: Conn) open_stream(uni: boolean): Result[(Conn, i64), string]>>=
-pub function (c: Conn) open_stream(uni: boolean): Result[(Conn, i64), string] {
+<<15 pub function (c: Conn) open_stream(uni: bool): Result[(Conn, i64), string]>>=
+pub function (c: Conn) open_stream(uni: bool): Result[(Conn, i64), string] {
   if (!c.__app_ready()) {
     return Err("quic: the connection is not established");
   }
@@ -809,29 +812,29 @@ pub function (c: Conn) open_stream(uni: boolean): Result[(Conn, i64), string] {
   return Ok((cur, id));
 }
 
-pub function (c: Conn) can_open(uni: boolean): boolean {
+pub function (c: Conn) can_open(uni: bool): bool {
   return c.__app_ready() && c.streams.can_open(uni);
 }
 
 // __app_ready says streams can carry data: once established, while a
 // client sends 0-RTT, and on a server that took 0-RTT once it can write
 // 1-RTT.
-function (c: Conn) __app_ready(): boolean {
-  if (c.state == ESTABLISHED || c.zero_rtt) {
+function (c: Conn) __app_ready(): bool {
+  if (c.state == Established || c.zero_rtt) {
     return true;
   }
-  return c.server && c.state == HANDSHAKING && c.early_recv.is_some() && c.spaces[recovery.APPLICATION].send.is_some();
+  return c.server && c.state == Handshaking && c.early_recv.is_some() && c.spaces[recovery.APPLICATION].send.is_some();
 }
 
-pub function (c: Conn) blocked_open(uni: boolean): Conn {
+pub function (c: Conn) blocked_open(uni: bool): Conn {
   return Conn { ...c, streams: c.streams.blocked_open(uni) };
 }
 
-pub function (c: Conn) write(id: i64, data: u8[], fin: boolean): Result[Conn, string] {
+pub function (c: Conn) write(id: i64, data: u8[], fin: bool): Result[Conn, string] {
   return c.written(id, data, fin).__checked();
 }
 
-pub function (c: Conn) read(id: i64): Result[(Conn, u8[], boolean), string] {
+pub function (c: Conn) read(id: i64): Result[(Conn, u8[], bool), string] {
   let cur = c.read_into(id);
   if (cur.refused() != "") {
     return Err("quic: " + cur.refused());
@@ -862,11 +865,11 @@ function (c: Conn) __checked(): Result[Conn, string] {
 }
 ```
 
-### `17 pub function (c: Conn) written(id: i64, data: u8[], fin: boolean): Conn`
+### `17 pub function (c: Conn) written(id: i64, data: u8[], fin: bool): Conn`
 
 ```fern
-<<17 pub function (c: Conn) written(id: i64, data: u8[], fin: boolean): Conn>>=
-pub function (c: Conn) written(id: i64, data: u8[], fin: boolean): Conn {
+<<17 pub function (c: Conn) written(id: i64, data: u8[], fin: bool): Conn>>=
+pub function (c: Conn) written(id: i64, data: u8[], fin: bool): Conn {
   return Conn { ...c, streams: c.streams.write(id, data, fin) };
 }
 
@@ -890,7 +893,7 @@ pub function (c: Conn) read_data(): u8[] {
   return c.streams.read_data;
 }
 
-pub function (c: Conn) read_fin(): boolean {
+pub function (c: Conn) read_fin(): bool {
   return c.streams.read_fin;
 }
 
@@ -902,16 +905,16 @@ pub function (c: Conn) buffered(id: i64): i64 {
   return c.streams.buffered(id);
 }
 
-pub function (c: Conn) close(code: i64, reason: string, app: boolean, now: time.Instant): Conn {
+pub function (c: Conn) close(code: i64, reason: string, app: bool, now: time.Instant): Conn {
   return c.__close(code, reason, app, time.instant_nanos(now));
 }
 
-function (c: Conn) __close(code: i64, reason: string, app: boolean, now: i64): Conn {
-  if (c.state >= CLOSING) {
+function (c: Conn) __close(code: i64, reason: string, app: bool, now: i64): Conn {
+  if (c.state.ending()) {
     return c;
   }
   let why = Close { code: code, frame_type: 0 as i64, reason: reason, app: app, remote: false };
-  return Conn { ...c, state: CLOSING, close: Some(why), close_pending: true, close_until: now + 3 * c.recovery.pto_ns(recovery.APPLICATION), events: c.events.append(Closed(why)) };
+  return Conn { ...c, state: Closing, close: Some(why), close_pending: true, close_until: now + 3 * c.recovery.pto_ns(recovery.APPLICATION), events: c.events.append(Closed(why)) };
 }
 ```
 
@@ -920,22 +923,22 @@ function (c: Conn) __close(code: i64, reason: string, app: boolean, now: i64): C
 ```fern
 <<18 function (c: Conn) __fail(code: i64, frame_type: i64, reason: string, now: i64): Conn>>=
 function (c: Conn) __fail(code: i64, frame_type: i64, reason: string, now: i64): Conn {
-  if (c.state >= CLOSING) {
+  if (c.state.ending()) {
     return c;
   }
   let why = Close { code: code, frame_type: frame_type, reason: reason, app: false, remote: false };
-  return Conn { ...c, state: CLOSING, close: Some(why), close_pending: true, close_until: now + 3 * c.recovery.pto_ns(recovery.APPLICATION), events: c.events.append(Closed(why)) };
+  return Conn { ...c, state: Closing, close: Some(why), close_pending: true, close_until: now + 3 * c.recovery.pto_ns(recovery.APPLICATION), events: c.events.append(Closed(why)) };
 }
 
 function (c: Conn) __drain(why: Close, now: i64): Conn {
-  if (c.state >= DRAINING) {
+  if (c.state == Draining || c.state == Ended) {
     return c;
   }
   let events = c.events;
-  if (c.state < CLOSING) {
+  if (!c.state.ending()) {
     events = events.append(Closed(why));
   }
-  return Conn { ...c, state: DRAINING, close: Some(why), close_pending: false, close_until: now + 3 * c.recovery.pto_ns(recovery.APPLICATION), events: events };
+  return Conn { ...c, state: Draining, close: Some(why), close_pending: false, close_until: now + 3 * c.recovery.pto_ns(recovery.APPLICATION), events: events };
 }
 ```
 
@@ -954,18 +957,18 @@ pub function (c: Conn) tick(now: time.Instant): Conn {
 ```fern
 <<20 function (c: Conn) __tick(now: i64): Conn>>=
 function (c: Conn) __tick(now: i64): Conn {
-  if (c.state == CLOSING || c.state == DRAINING) {
+  if (c.state == Closing || c.state == Draining) {
     if (now >= c.close_until) {
-      return Conn { ...c, state: CLOSED };
+      return Conn { ...c, state: Ended };
     }
     return c;
   }
-  if (c.state == CLOSED) {
+  if (c.state == Ended) {
     return c;
   }
   if (c.idle_until > 0 && now >= c.idle_until) {
     let why = Close { code: frames.NO_ERROR, frame_type: 0 as i64, reason: "idle timeout", app: false, remote: false };
-    return Conn { ...c, state: CLOSED, close: Some(why), events: c.events.append(Closed(why)) };
+    return Conn { ...c, state: Ended, close: Some(why), events: c.events.append(Closed(why)) };
   }
   let cur = c.__probe_timed_out(now);
   let t = cur.recovery.timer_ns();
@@ -1004,7 +1007,7 @@ pub function (c: Conn) update_keys(now: time.Instant): Result[Conn, string] {
 }
 
 function (c: Conn) __update_keys(now: i64): Result[Conn, string] {
-  if (c.state != ESTABLISHED || !c.recovery.handshake_confirmed) {
+  if (c.state != Established || !c.recovery.handshake_confirmed) {
     return Err("quic: key update before handshake confirmation");
   }
   if (c.key_awaiting_peer || c.key_unacked || c.recovery.spaces[recovery.APPLICATION].largest_acked < c.key_first_sent) {
@@ -1020,11 +1023,11 @@ function (c: Conn) __update_keys(now: i64): Result[Conn, string] {
 }
 ```
 
-### `22 function (c: Conn) __promote_keys(send: packet.Keys, recv: packet.Keys, pn: i64, now: i64, remote: boolean)...`
+### `22 function (c: Conn) __promote_keys(send: packet.Keys, recv: packet.Keys, pn: i64, now: i64, remote: bool)...`
 
 ```fern
-<<22 function (c: Conn) __promote_keys(send: packet.Keys, recv: packet.Keys, pn: i64, now: i64, remote: boolean)...>>=
-function (c: Conn) __promote_keys(send: packet.Keys, recv: packet.Keys, pn: i64, now: i64, remote: boolean): Conn {
+<<22 function (c: Conn) __promote_keys(send: packet.Keys, recv: packet.Keys, pn: i64, now: i64, remote: bool)...>>=
+function (c: Conn) __promote_keys(send: packet.Keys, recv: packet.Keys, pn: i64, now: i64, remote: bool): Conn {
   let s = c.spaces[recovery.APPLICATION];
   let pto = c.recovery.pto_ns(recovery.APPLICATION);
   let discard = 0;
@@ -1041,7 +1044,7 @@ function (c: Conn) __key_timers(now: i64): Conn {
   }
   if (cur.key_generate_at > 0 && now >= cur.key_generate_at) {
     cur = Conn { ...cur, key_generate_at: 0 as i64 };
-    if (cur.state == ESTABLISHED) {
+    if (cur.state == Established) {
       if let Some(send) = cur.spaces[recovery.APPLICATION].send {
         if let Some(recv) = cur.spaces[recovery.APPLICATION].recv {
           cur = Conn { ...cur, key_next_send: Some(send.updated()), key_next_recv: Some(recv.updated()) };
@@ -1073,7 +1076,7 @@ function (c: Conn) __receive_key(u: packet.Unprotected, current: packet.Keys, no
 }
 
 // __previous_kept says the previous receive keys are not discarded yet.
-function (c: Conn) __previous_kept(now: i64): boolean {
+function (c: Conn) __previous_kept(now: i64): bool {
   return c.key_discard_at == 0 || now < c.key_discard_at;
 }
 
@@ -1143,22 +1146,22 @@ pub function (c: Conn) receive_from(datagram: [u8], path: [u8], ecn: i32, now: t
   if (__same(path, c.path)) {
     return marked.__receive(datagram, ns);
   }
-  if (!c.server || c.state != ESTABLISHED) {
+  if (!c.server || c.state != Established) {
     return c;
   }
   let cur = marked.__receive(datagram, ns);
-  if (cur.accepted == c.accepted || cur.state >= CLOSING) {
+  if (cur.accepted == c.accepted || cur.state.ending()) {
     return cur;
   }
   return cur.__migrating(path, datagram.len() as i64, ns);
 }
 
 function (c: Conn) __receive(datagram: [u8], now: i64): Conn {
-  if (c.state == CLOSED) {
+  if (c.state == Ended) {
     return c;
   }
   let cur = Conn { ...c, received_bytes: c.received_bytes + datagram.len() as i64 };
-  if (cur.state == CLOSING) {
+  if (cur.state == Closing) {
     return Conn { ...cur, close_pending: true };
   }
   cur = cur.__datagram(datagram, now);
@@ -1173,7 +1176,7 @@ function (c: Conn) __receive(datagram: [u8], now: i64): Conn {
 function (c: Conn) __datagram(datagram: [u8], now: i64): Conn {
   let cur = c;
   let at = 0;
-  while (at < datagram.len() && cur.state < CLOSING) {
+  while (at < datagram.len() && !cur.state.ending()) {
     match (packet.parse(datagram, at, cur.config.cid_len)) {
       Ok(h) => {
         cur = cur.__packet(datagram, h, now);
@@ -1239,7 +1242,7 @@ function (c: Conn) __version_negotiation(h: packet.Header, now: i64): Conn {
     return c;
   }
   let why = Close { code: frames.NO_ERROR, frame_type: 0 as i64, reason: "no version in common", app: false, remote: true };
-  return Conn { ...c, state: CLOSED, close: Some(why), events: c.events.append(Closed(why)) };
+  return Conn { ...c, state: Ended, close: Some(why), events: c.events.append(Closed(why)) };
 }
 
 function (c: Conn) __retry(datagram: [u8], h: packet.Header, now: i64): Conn {
@@ -1254,7 +1257,7 @@ function (c: Conn) __retry(datagram: [u8], h: packet.Header, now: i64): Conn {
 // __ours is whether a datagram names this connection: one of the IDs this
 // side issued, or, on a server still in its handshake, the ID the client
 // addressed it by first: the Retry's, or the one the client chose.
-function (c: Conn) __ours(h: packet.Header): boolean {
+function (c: Conn) __ours(h: packet.Header): bool {
   for k in c.local_cids {
     if (__same(h.dcid, k.id)) {
       return true;
@@ -1301,7 +1304,7 @@ function (c: Conn) __protected_application(datagram: [u8], h: packet.Header, key
         return c.__opened(h, o, recovery.APPLICATION, frames.IN_ONE_RTT, now);
       }
       let cur = c.__key_authenticated(o, generation, now);
-      if (cur.state >= CLOSING) {
+      if (cur.state.ending()) {
         return cur;
       }
       return cur.__opened(h, o, recovery.APPLICATION, frames.IN_ONE_RTT, now);
@@ -1357,7 +1360,7 @@ function (c: Conn) __retry_held(now: i64): Conn {
   let marks = c.held_ecn;
   let cur = Conn { ...c, held: [], held_ecn: [] };
   for i in 0..held.len() {
-    if (cur.state < CLOSING) {
+    if (!cur.state.ending()) {
       cur = Conn { ...cur, ecn_in: marks[i] }.__datagram(held[i], now);
     }
   }
@@ -1397,7 +1400,7 @@ function (c: Conn) __opened(h: packet.Header, o: packet.Opened, space: i32, kind
   cur = Conn { ...cur, reader: cur.reader.started(o.payload), on_dcid: h.dcid }.__frames(o.payload, space, kind, now);
   let eliciting = cur.reader.elicited;
   cur = Conn { ...cur, reader: cur.reader.done() };
-  if (cur.state < CLOSING) {
+  if (!cur.state.ending()) {
     cur = Conn { ...cur, idle_until: __idle(cur, now) }.__received(space, o.pn, eliciting, now);
   }
   return cur;
@@ -1435,7 +1438,7 @@ function __idle(c: Conn, now: i64): i64 {
   return now + d;
 }
 
-function (c: Conn) __received(space: i32, pn: i64, eliciting: boolean, now: i64): Conn {
+function (c: Conn) __received(space: i32, pn: i64, eliciting: bool, now: i64): Conn {
   let s = c.spaces[space].__received(pn, eliciting, now);
   if (c.ecn_in != 0) {
     s = Space { ...s, ecn: __counted(s.ecn, c.ecn_in) };
@@ -1458,7 +1461,7 @@ function __counted(e: frames.Ecn, mark: i32): frames.Ecn {
   return e;
 }
 
-function (s: Space) __received(pn: i64, eliciting: boolean, now: i64): Space {
+function (s: Space) __received(pn: i64, eliciting: bool, now: i64): Space {
   let largest = s.largest_recv;
   let at = s.largest_recv_at;
   if (pn > largest) {
@@ -1471,7 +1474,7 @@ function (s: Space) __received(pn: i64, eliciting: boolean, now: i64): Space {
 // __frames acts on each frame of the payload as the reader reads it.
 function (c: Conn) __frames(payload: u8[], space: i32, kind: i32, now: i64): Conn {
   let cur = c;
-  while (cur.state < CLOSING && cur.reader.more()) {
+  while (!cur.state.ending() && cur.reader.more()) {
     cur = Conn { ...cur, reader: cur.reader.next() };
     if let Some(e) = cur.reader.failed {
       return cur.__fail(e.code, e.frame_type, e.reason, now);
@@ -1577,7 +1580,7 @@ function (c: Conn) __cids_offered(): Conn {
   let Some(p) = c.peer_params else {
     return c;
   };
-  if (c.config.cid_len == 0 || c.state != ESTABLISHED) {
+  if (c.config.cid_len == 0 || c.state != Established) {
     return c;
   }
   let cur = c;
@@ -1804,7 +1807,7 @@ function (c: Conn) __ecn_validated(space: i32, a: frames.Ack, acked: recovery.Se
 }
 
 // __marking is whether the next packet leaves marked ECT(0).
-function (c: Conn) __marking(): boolean {
+function (c: Conn) __marking(): bool {
   return c.config.ecn && !c.ecn_failed;
 }
 
@@ -1957,7 +1960,7 @@ function (c: Conn) __server_step(r: Result[handshake.ServerStep, handshake.Hands
 function (c: Conn) __tls_events(events: handshake.Event[], now: i64): Conn {
   let cur = c;
   for e in events {
-    if (cur.state >= CLOSING) {
+    if (cur.state.ending()) {
       return cur;
     }
     cur = cur.__tls_event(e, now);
@@ -2018,7 +2021,7 @@ pub function (c: Conn) early_state(): i32 {
 // __ticket_issued sends a server's session ticket once the handshake is
 // done, when the config has a ticket key.
 function (c: Conn) __ticket_issued(now: i64): Conn {
-  if (!c.server || c.config.ticket_key.len() != 32 || c.state >= CLOSING) {
+  if (!c.server || c.config.ticket_key.len() != 32 || c.state.ending()) {
     return c;
   }
   match (c.tls) {
@@ -2164,7 +2167,7 @@ function (c: Conn) __server_question(t: handshake.Server, e: handshake.Event, no
   }
 }
 
-function __trusted(cfg: ClientHandshake, v: handshake.Verification, unix_sec: i64): boolean {
+function __trusted(cfg: ClientHandshake, v: handshake.Verification, unix_sec: i64): bool {
   if (!cfg.verify) {
     if (v.chain.len() == 0) {
       return false;
@@ -2195,7 +2198,7 @@ function (c: Conn) __connected(now: i64): Conn {
       if let Some(t) = p.stateless_reset_token {
         token = t;
       }
-      let cur = Conn { ...c, state: ESTABLISHED, peer_params: Some(p), streams: c.streams.with_peer(p), recovery: c.recovery.with_max_ack_delay(time.duration_millis(p.max_ack_delay)), events: c.events.append(Event.Connected), remote_cids: [Cid { seq: 0 as i64, id: c.dcid, token: token }] };
+      let cur = Conn { ...c, state: Established, peer_params: Some(p), streams: c.streams.with_peer(p), recovery: c.recovery.with_max_ack_delay(time.duration_millis(p.max_ack_delay)), events: c.events.append(Event.Connected), remote_cids: [Cid { seq: 0 as i64, id: c.dcid, token: token }] };
       if (cur.server) {
         cur = Conn { ...cur, handshake_done_pending: true, recovery: cur.recovery.confirmed() }.__discard(recovery.HANDSHAKE);
       }
@@ -2299,7 +2302,7 @@ function (c: Conn) __datagram_sent(now: i64): Conn {
 // A plan is one space's part of the next datagram, built in the space's
 // slot in `plans`. `sized` is whether its payload's buffer has the
 // datagram's room; the slot keeps that buffer for the next datagram.
-struct Plan { space: i32, payload: u8[], eliciting: boolean, resend: recovery.Resend[], sized: boolean, challenge: boolean }
+struct Plan { space: i32, payload: u8[], eliciting: bool, resend: recovery.Resend[], sized: bool, challenge: bool }
 ```
 
 ### `32 function __no_plan(space: i32): Plan`
@@ -2333,7 +2336,7 @@ function __seal_limit(keys: packet.Keys): i64 {
 }
 
 function (c: Conn) __aead_guard(now: i64): Conn {
-  if (c.state >= CLOSING) {
+  if (c.state.ending()) {
     return c;
   }
   let cur = c;
@@ -2363,10 +2366,10 @@ function (c: Conn) __aead_guard(now: i64): Conn {
 }
 
 function (c: Conn) __datagram_guarded(now: i64): Conn {
-  if (c.state == DRAINING || c.state == CLOSED) {
+  if (c.state == Draining || c.state == Ended) {
     return c;
   }
-  if (c.state == CLOSING) {
+  if (c.state == Closing) {
     return c.__close_datagram();
   }
   let cur = c;
@@ -2402,7 +2405,7 @@ function (c: Conn) __plan(space: i32, room: i32, now: i64): Conn {
   return cur.__crypto_out(space, room).__control_out(space, room).__streams_out(space, room).__probe_out(space).__acked_out(space);
 }
 
-function (c: Conn) __planned(space: i32, f: frames.Frame, again: boolean): Conn {
+function (c: Conn) __planned(space: i32, f: frames.Frame, again: bool): Conn {
   let cur = c.__pushed(space, f);
   if let frames.PathChallenge(_) = f {
     cur = Conn { ...cur, plans: cur.plans.with(space, Plan { ...cur.plans[space], challenge: true }) };
@@ -2643,14 +2646,14 @@ function (c: Conn) __seal(planned: i32, now: i64): Conn {
   return Conn { ...cur, out: cur.out.append(out), sent_bytes: cur.sent_bytes + out.len() as i64 };
 }
 
-function __planned_in(planned: i32, space: i32): boolean {
+function __planned_in(planned: i32, space: i32): bool {
   return (planned >> space & 1) != 0;
 }
 
 // __challenge_padded says whether a datagram carrying a PATH_CHALLENGE is
 // expanded to the minimum datagram size (RFC 9000 section 8.2.1): yes, when
 // the probed path's amplification budget has room for it.
-function (c: Conn) __challenge_padded(planned: i32): boolean {
+function (c: Conn) __challenge_padded(planned: i32): bool {
   if (!__planned_in(planned, recovery.APPLICATION) || !c.plans[recovery.APPLICATION].challenge) {
     return false;
   }
@@ -2697,7 +2700,7 @@ function (c: Conn) __sealed_long(space: i32, pn: i64, n: i32, payload: [u8], key
   return packet.seal_long(packet.Long { kind: kind, dcid: c.dcid, scid: c.scid, token: token, pn: pn, pn_len: n }, payload, keys);
 }
 
-function (c: Conn) __recorded(p: Plan, now: i64, size: i32, padded: boolean): Conn {
+function (c: Conn) __recorded(p: Plan, now: i64, size: i32, padded: bool): Conn {
   let pn = c.spaces[p.space].next_pn;
   let sent = recovery.Sent { pn: pn, at: time.instant_from_nanos(now), size: size, ack_eliciting: p.eliciting, in_flight: p.eliciting || padded, ect: c.__marking(), resend: p.resend };
   let sent_count = c.key_sent;
@@ -2791,7 +2794,7 @@ function __push_range(out: frames.AckRange[], r: frames.AckRange): frames.AckRan
   return out.append(r);
 }
 
-function __has(ranges: frames.AckRange[], pn: i64): boolean {
+function __has(ranges: frames.AckRange[], pn: i64): bool {
   for r in ranges {
     if (pn >= r.low && pn <= r.high) {
       return true;
@@ -2836,7 +2839,7 @@ function __max(a: i64, b: i64): i64 {
   return b;
 }
 
-function __is(o: Option[u8[]], b: [u8]): boolean {
+function __is(o: Option[u8[]], b: [u8]): bool {
   match (o) {
     Some(x) => {
       return __same(x, b);
@@ -2847,7 +2850,7 @@ function __is(o: Option[u8[]], b: [u8]): boolean {
   }
 }
 
-function __same_option(a: Option[u8[]], b: Option[u8[]]): boolean {
+function __same_option(a: Option[u8[]], b: Option[u8[]]): bool {
   match (a) {
     Some(x) => {
       return __is(b, x);
@@ -2858,7 +2861,7 @@ function __same_option(a: Option[u8[]], b: Option[u8[]]): boolean {
   }
 }
 
-function __same(a: [u8], b: [u8]): boolean {
+function __same(a: [u8], b: [u8]): bool {
   if (a.len() != b.len()) {
     return false;
   }

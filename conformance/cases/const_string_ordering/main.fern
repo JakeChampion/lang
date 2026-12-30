@@ -1,9 +1,9 @@
 // The ordering operators fold on string constants. They compare bytes.
-const A: boolean = "a" < "b";
-const B: boolean = "ab" >= "b";
-const C: boolean = "" <= "a";
-const D: boolean = "b" > "ab";
-const E: boolean = "Z" < "a";
+const A: bool = "a" < "b";
+const B: bool = "ab" >= "b";
+const C: bool = "" <= "a";
+const D: bool = "b" > "ab";
+const E: bool = "Z" < "a";
 
 function main(): i32 {
     print(f"{A} {B} {C} {D} {E}");

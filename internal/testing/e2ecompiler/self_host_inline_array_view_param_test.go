@@ -19,13 +19,13 @@ const inlineArrayViewParamProgram = `@noinline function fresh(n: i32): u8[] {
     }
     return out;
 }
-@noinline function letter(b: u8): boolean {
+@noinline function letter(b: u8): bool {
     return b >= 97 as u8 && b <= 122 as u8;
 }
-function lower(s: [u8], at: i32): boolean {
+function lower(s: [u8], at: i32): bool {
     return letter(s[at]);
 }
-function plain(buf: [u8], from: i32, end: i32): boolean {
+function plain(buf: [u8], from: i32, end: i32): bool {
     let i: i32 = from;
     while (i < end) {
         if (!lower(buf, i)) { return false; }
@@ -33,7 +33,7 @@ function plain(buf: [u8], from: i32, end: i32): boolean {
     }
     return end - from == buf.len();
 }
-@noinline function checked(buf: u8[]): boolean {
+@noinline function checked(buf: u8[]): bool {
     return plain(buf, 0, buf.len());
 }
 function halves(v: [u8]): i32 {

@@ -16,7 +16,7 @@ import "std/string";
 import "std/io";
 import "std/number_parse";
 
-struct Opts { count: i32, by_bytes: boolean }
+struct Opts { count: i32, by_bytes: bool }
 
 function emit(text: string, o: Opts): void {
   if (o.by_bytes) {

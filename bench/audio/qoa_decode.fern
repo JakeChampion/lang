@@ -17,7 +17,7 @@ function hash(samples: [i32], count: i32, value: u32): u32 {
 struct Pass { output: i32[], frames: i64, observed: i32, checksum: u32 }
 
 // Decodes every frame of the file into the reusable output of the state.
-function pass(own state: Pass, input: [u8], hashed: boolean): Result[Pass, pcm.AudioError] {
+function pass(own state: Pass, input: [u8], hashed: bool): Result[Pass, pcm.AudioError] {
   let Pass { output, frames, observed, checksum } = state;
   let limits = pcm.default_limits();
   let at = 8;

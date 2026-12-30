@@ -10,7 +10,7 @@ function copied(bytes: [u8], first: i32, count: i32): u8[] {
   return result;
 }
 
-function source(bytes: [u8], position: Cell[i32], calls: Cell[i32], partial: boolean): (i32) => Result[u8[], IoError] {
+function source(bytes: [u8], position: Cell[i32], calls: Cell[i32], partial: bool): (i32) => Result[u8[], IoError] {
   let storage: u8[] = copied(bytes, 0, bytes.len());
   return (requested: i32): Result[u8[], IoError] => {
     let sizes = [1, 3, 27, 255, 4096];
@@ -28,7 +28,7 @@ function no_more_reads(_: i32): Result[u8[], IoError] {
   return Err(IoError.Interrupted);
 }
 
-pub function run(bytes: [u8], formats: [u8], expected: [u8], chunk: i32, cooperative: boolean): Result[void, string] {
+pub function run(bytes: [u8], formats: [u8], expected: [u8], chunk: i32, cooperative: bool): Result[void, string] {
   let state = match (input.create(vorbisfile.default_limits(), chunk)) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
   let position = cell_new(0);
   let calls = cell_new(0);

@@ -65,7 +65,7 @@ enum Content {
 
 // Reads up to limit bytes of a file, or of the standard input for "-". The
 // error is for the open.
-function read_named(name: string, stdin_used: boolean, limit: i32, open_failed: string): Result[Content, string] {
+function read_named(name: string, stdin_used: bool, limit: i32, open_failed: string): Result[Content, string] {
   if (name == "-" && stdin_used) {
     return Err("standard input is used for multiple purposes");
   }
@@ -188,7 +188,7 @@ function encrypted_ssh_identity(name: string, b: u8[], embedded: Option[ssh.Publ
   return Ok([keys.EncryptedSsh(name, b, public)]);
 }
 
-function identity_file(name: string, stdin_used: boolean): Result[keys.Identity[], string] {
+function identity_file(name: string, stdin_used: bool): Result[keys.Identity[], string] {
   let content = read_named(name, stdin_used, IDENTITY_LIMIT + 1, "failed to open file")?;
   match (content) {
     Read(b) => {
@@ -219,7 +219,7 @@ function data_less(name: string): Result[keys.Identity, cli.Fatal] {
 }
 
 // The identities of -i and -j, in the order of the command line.
-function identities(o: cli.Opts, stdin_used: boolean): Result[keys.Identity[], cli.Fatal] {
+function identities(o: cli.Opts, stdin_used: bool): Result[keys.Identity[], cli.Fatal] {
   let out: keys.Identity[] = [];
   for f in o.id_flags {
     if (f.plugin) {
@@ -238,7 +238,7 @@ function identities(o: cli.Opts, stdin_used: boolean): Result[keys.Identity[], c
   return Ok(out);
 }
 
-function recipient_file(name: string, stdin_used: boolean): Result[keys.Recipient[], string] {
+function recipient_file(name: string, stdin_used: bool): Result[keys.Recipient[], string] {
   return match (read_named(name, stdin_used, 16777216, "failed to open recipient file")) {
     Ok(Read(b)) => keys.recipients_file(b, name),
     Ok(ReadFailed(why)) => Err(f"{q(name)}: failed to read recipients file: {why}"),
@@ -282,7 +282,7 @@ function secret(prompt: string): Result[u8[], string] {
 }
 
 // Two secrets are equal. Only the verdict is public.
-function same_secret(a: [u8], b: [u8]): boolean {
+function same_secret(a: [u8], b: [u8]): bool {
   if (a.len() != b.len()) {
     return false;
   }
@@ -329,7 +329,7 @@ function encryption_passphrase(): Result[u8[], cli.Fatal] {
 }
 
 // The recipients of the identity files and plugins, for -e -i and -e -j.
-function identity_recipients(o: cli.Opts, stdin_used: boolean): Result[keys.Recipient[], cli.Fatal] {
+function identity_recipients(o: cli.Opts, stdin_used: bool): Result[keys.Recipient[], cli.Fatal] {
   let out: keys.Recipient[] = [];
   for f in o.id_flags {
     let name = f.value;
@@ -359,7 +359,7 @@ function identity_recipients(o: cli.Opts, stdin_used: boolean): Result[keys.Reci
   return Ok(out);
 }
 
-function recipients(o: cli.Opts, stdin_used: boolean): Result[keys.Recipient[], cli.Fatal] {
+function recipients(o: cli.Opts, stdin_used: bool): Result[keys.Recipient[], cli.Fatal] {
   if (o.passphrase) {
     return Ok([keys.ScryptTo(encryption_passphrase()?)]);
   }
@@ -368,7 +368,7 @@ function recipients(o: cli.Opts, stdin_used: boolean): Result[keys.Recipient[], 
 }
 
 // The recipients of -r and -R.
-function named_recipients(o: cli.Opts, stdin_used: boolean): Result[keys.Recipient[], cli.Fatal] {
+function named_recipients(o: cli.Opts, stdin_used: bool): Result[keys.Recipient[], cli.Fatal] {
   let out: keys.Recipient[] = [];
   for arg in o.recipients {
     match (keys.parse_recipient(arg)) {
@@ -401,23 +401,23 @@ struct Sink {
   path: string,
   w: Option[Writer],
   temp: string,
-  armor: boolean,
-  started: boolean,
+  armor: bool,
+  started: bool,
   // Bytes for the armor that do not fill a line yet.
   pending: u8[],
   fail: Option[string],
   // Hold all of the output until the end, for the check of a decryption to a
   // terminal.
-  hold: boolean,
+  hold: bool,
   held: u8[],
 }
 
-function sink_to(path: string, armor: boolean): Sink {
+function sink_to(path: string, armor: bool): Sink {
   let w = if (path == "" || path == "-") { Some(stdout()) } else { None };
   return Sink { path: path, w: w, temp: "", armor: armor, started: false, pending: [], fail: None, hold: false, held: [] };
 }
 
-function to_file(k: Sink): boolean {
+function to_file(k: Sink): bool {
   return k.path != "" && k.path != "-";
 }
 
@@ -574,7 +574,7 @@ function sink_abort(own k: Sink): void {
 // A sealed chunk of the payload, and whether it is the last one by its
 // length, or age's message for a payload that ends too soon.
 enum Sealed {
-  Chunk(u8[], boolean),
+  Chunk(u8[], bool),
   Cut(string),
 }
 
@@ -596,7 +596,7 @@ function next_sealed(own s: source.Src, index: i64): (source.Src, Sealed) {
 
 // Opens a chunk. A full chunk that does not open as a middle chunk can be the
 // last one. The result is the plaintext and whether the chunk was the last.
-function open_sealed(key: chacha20poly1305.Key, index: i64, own sealed: u8[], last: boolean): Option[(u8[], boolean)] {
+function open_sealed(key: chacha20poly1305.Key, index: i64, own sealed: u8[], last: bool): Option[(u8[], bool)] {
   let n = sealed.len() - 16;
   let spare = if (last) { [] } else { array.slice(sealed, 0, sealed.len()) };
   if let Some(b) = format.open_chunk(key, index, last, sealed) {
@@ -651,7 +651,7 @@ function decrypt_stream(own s: source.Src, own out: Sink, key: chacha20poly1305.
 }
 
 // The specification's rule: an scrypt stanza is the only stanza.
-function scrypt_not_alone(h: format.Header): boolean {
+function scrypt_not_alone(h: format.Header): bool {
   for st in h.stanzas {
     if (st.kind == "scrypt" && h.stanzas.len() != 1) {
       return true;
@@ -660,7 +660,7 @@ function scrypt_not_alone(h: format.Header): boolean {
   return false;
 }
 
-function scrypt_file(h: format.Header): boolean {
+function scrypt_file(h: format.Header): bool {
   return h.stanzas.len() == 1 && h.stanzas[0].kind == "scrypt";
 }
 
@@ -782,7 +782,7 @@ function open_encrypted(name: string, b: u8[]): Result[keys.Identity[], string] 
 }
 
 // age's ErrIncorrectIdentity: the identity is not for this stanza.
-function incorrect(u: format.Unwrapped): boolean {
+function incorrect(u: format.Unwrapped): bool {
   return match (u) {
     format.Incorrect => true,
     _ => false,
@@ -920,7 +920,7 @@ function key_or_fatal(u: format.Unwrapped): Result[u8[], cli.Fatal] {
 }
 
 // age's native identities: the keys that age tries before the others.
-function native(id: keys.Identity): boolean {
+function native(id: keys.Identity): bool {
   return match (id) {
     keys.X25519Id(_) | keys.HybridId(_) => true,
     _ => false,
@@ -945,7 +945,7 @@ function in_age_order(ids: keys.Identity[]): keys.Identity[] {
 // The file key from the first identity that unwraps a stanza, in age's order.
 // With no -i, age asks for a passphrase. After the identities of -i, age's
 // rejectScryptIdentity refuses a file that a passphrase encrypts.
-function file_key_of(h: format.Header, ids: keys.Identity[], flagged: boolean): Result[u8[], cli.Fatal] {
+function file_key_of(h: format.Header, ids: keys.Identity[], flagged: bool): Result[u8[], cli.Fatal] {
   if (!flagged) {
     let u = lazy_scrypt(h, "Enter passphrase:");
     if (incorrect(u)) {
@@ -981,7 +981,7 @@ function read_header(own input: source.Raw): (source.Src, Result[format.Header, 
   };
 }
 
-function decrypt(o: cli.Opts, own input: source.Raw, stdin_used: boolean): Option[cli.Fatal] {
+function decrypt(o: cli.Opts, own input: source.Raw, stdin_used: bool): Option[cli.Fatal] {
   let ids = match (identities(o, stdin_used)) {
     Ok(ids) => ids,
     Err(f) => {
@@ -1022,7 +1022,7 @@ function decrypt(o: cli.Opts, own input: source.Raw, stdin_used: boolean): Optio
 // age holds the output to a terminal until the end: a decryption, to check
 // that it is text, and any output when the input is the terminal too, so
 // that it does not mix with a prompt.
-function holds_for_terminal(o: cli.Opts, stdin_used: boolean): boolean {
+function holds_for_terminal(o: cli.Opts, stdin_used: bool): bool {
   if (o.output != "" && o.output != "-" || !stdout().isatty()) {
     return false;
   }
@@ -1030,7 +1030,7 @@ function holds_for_terminal(o: cli.Opts, stdin_used: boolean): boolean {
 }
 
 // age's check that a decryption to a terminal is text.
-function checks_text(o: cli.Opts): boolean {
+function checks_text(o: cli.Opts): bool {
   return o.decrypt && o.output == "" && stdout().isatty();
 }
 
@@ -1055,7 +1055,7 @@ function buffer_terminal(): Result[source.Raw, cli.Fatal] {
   return Ok(source.raw_bytes(buf));
 }
 
-function contains(b: [u8], p: [u8]): boolean {
+function contains(b: [u8], p: [u8]): bool {
   let i = 0;
   while (i + p.len() <= b.len()) {
     let j = 0;
@@ -1071,7 +1071,7 @@ function contains(b: [u8], p: [u8]): boolean {
 }
 
 // A chunk of plaintext, and whether the input ended in it.
-struct Plain { bytes: u8[], ended: boolean }
+struct Plain { bytes: u8[], ended: bool }
 
 function read_plain(own s: source.Src): (source.Src, Result[Plain, string]) {
   let (t, chunk, f) = source.read_full(s, format.CHUNK);
@@ -1198,7 +1198,7 @@ function wrap_native(file_key: [u8], r: keys.Recipient): Result[format.Stanza, s
   return Err("");
 }
 
-function same_labels(a: string[], b: string[]): boolean {
+function same_labels(a: string[], b: string[]): bool {
   if (a.len() != b.len()) {
     return false;
   }
@@ -1210,7 +1210,7 @@ function same_labels(a: string[], b: string[]): boolean {
   return true;
 }
 
-function has_label(labels: string[], label: string): boolean {
+function has_label(labels: string[], label: string): bool {
   for l in labels {
     if (l == label) {
       return true;
@@ -1270,7 +1270,7 @@ function seal_header(rs: keys.Recipient[], nonce: [u8]): Result[(format.Header, 
 }
 
 // The header and the nonce, as age.Encrypt writes them.
-function start_output(o: cli.Opts, h: format.Header, nonce: [u8], stdin_used: boolean): (Sink, Option[string]) {
+function start_output(o: cli.Opts, h: format.Header, nonce: [u8], stdin_used: bool): (Sink, Option[string]) {
   let out = sink_write(Sink { ...sink_to(o.output, o.armor), hold: holds_for_terminal(o, stdin_used) }, format.marshal(h).as_bytes());
   if let Some(why) = out.fail {
     return (out, Some("failed to write header: " + why));
@@ -1282,7 +1282,7 @@ function start_output(o: cli.Opts, h: format.Header, nonce: [u8], stdin_used: bo
   return (out, None);
 }
 
-function encrypt(o: cli.Opts, own input: source.Raw, stdin_used: boolean): Option[cli.Fatal] {
+function encrypt(o: cli.Opts, own input: source.Raw, stdin_used: bool): Option[cli.Fatal] {
   let rs = match (recipients(o, stdin_used)) {
     Ok(rs) => rs,
     Err(f) => {
@@ -1335,7 +1335,7 @@ function terminal_refusal(o: cli.Opts): Option[cli.Fatal] {
 
 // The check of a decryption to a terminal: valid UTF-8 with no control
 // character other than "\n", "\r" and "\t" (Go's unicode.IsControl).
-function printable(b: [u8]): boolean {
+function printable(b: [u8]): bool {
   if (!text.valid_utf8(b)) {
     return false;
   }
@@ -1349,7 +1349,7 @@ function printable(b: [u8]): boolean {
 
 // A C0 or C1 control character, or DEL, starts at b[i]. In valid UTF-8, a C1
 // character is 0xc2 and then a byte below 0xa0.
-function control_at(b: [u8], i: i32): boolean {
+function control_at(b: [u8], i: i32): bool {
   let c = b[i];
   let c0 = c < 0x20u8 && c != b'\n' && c != b'\r' && c != b'\t';
   return c0 || c == 0x7fu8 || c == 0xc2u8 && i + 1 < b.len() && b[i + 1] < 0xa0u8;

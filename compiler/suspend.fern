@@ -6,7 +6,7 @@ import "./util";
 import "./valueclass";
 import "std/string";
 
-pub struct Set { rows: util.NameIndex, classes: string[], indirect: boolean, on: boolean }
+pub struct Set { rows: util.NameIndex, classes: string[], indirect: bool, on: bool }
 
 pub function none(): Set {
   let no: string[] = [];
@@ -18,8 +18,8 @@ pub function classify(keys: string[], funcs: ssasem.Func[]): Set {
     return none();
   }
   let rows = util.name_index(keys);
-  let marks: boolean[] = [];
-  let dyn_calls: boolean[] = [];
+  let marks: bool[] = [];
+  let dyn_calls: bool[] = [];
   let through: string[][] = [];
   let made: string[] = [];
   let made_sigs: string[] = [];
@@ -92,7 +92,7 @@ pub function classify(keys: string[], funcs: ssasem.Func[]): Set {
 
 // Whether a function calls __task_park or __task_park_until. Without such a
 // call no function suspends.
-function any_park(funcs: ssasem.Func[]): boolean {
+function any_park(funcs: ssasem.Func[]): bool {
   for f in funcs {
     for b in f.graph.blocks {
       for ins in b.insts {
@@ -108,7 +108,7 @@ function any_park(funcs: ssasem.Func[]): boolean {
 // The signatures of the closures that a suspending function is made as. A
 // function that no closure_new makes, such as a specialised clone, is only
 // called directly and gives no signature.
-function closure_sigs(keys: string[], funcs: ssasem.Func[], closed: boolean[], made: string[], made_sigs: string[]): string[] {
+function closure_sigs(keys: string[], funcs: ssasem.Func[], closed: bool[], made: string[], made_sigs: string[]): string[] {
   let out: string[] = [];
   let i = 0;
   while (i < keys.len() && i < funcs.len()) {
@@ -150,7 +150,7 @@ function sig_of(params: typeinfo.Type[], result: typeinfo.Type): string {
   return s + ") => " + typeinfo.spelling(result);
 }
 
-function calls_through(through: string[], sigs: string[]): boolean {
+function calls_through(through: string[], sigs: string[]): bool {
   for t in through {
     if (t == "" || util.has_str(sigs, "") || util.has_str(sigs, t)) {
       return true;
@@ -172,11 +172,11 @@ function result_class(funcs: ssasem.Func[], i: i32): string {
   return "w";
 }
 
-function trampoline(key: string): boolean {
+function trampoline(key: string): bool {
   return key.starts_with("async__run_task");
 }
 
-function spread(seed: boolean[], callers: i32[][], keys: string[]): boolean[] {
+function spread(seed: bool[], callers: i32[][], keys: string[]): bool[] {
   let marks = seed;
   let work: i32[] = [];
   let i = 0;
@@ -202,7 +202,7 @@ function spread(seed: boolean[], callers: i32[][], keys: string[]): boolean[] {
   return marks;
 }
 
-function is_site(o: ir.Op, set: Set): boolean {
+function is_site(o: ir.Op, set: Set): bool {
   if (o.kind_tag == ir.K_CALL_DIRECT) {
     return o.str == "__task_park" || o.str == "__fern_task_park" || o.str == "__task_park_until" || o.str == "__fern_task_park_until" || set.rows.has(o.str);
   }
@@ -378,7 +378,7 @@ function flush(t: Tx): Tx {
 
 // A construct with no site in it goes into a segment whole: a rewind skips it
 // with the rest of the segment, so it needs no guard of its own.
-function site_free(t: Tx, ops: ir.Op[], at: i32): boolean {
+function site_free(t: Tx, ops: ir.Op[], at: i32): bool {
   let end = t.end_of[at];
   if (end < 0 || t.before[end + 1] != t.before[at]) {
     return false;
@@ -419,7 +419,7 @@ function nest_step(k: i32): i32 {
   return 0;
 }
 
-function ends_control(seg: ir.Op[]): boolean {
+function ends_control(seg: ir.Op[]): bool {
   let depth = 0;
   for o in seg {
     if (depth == 0 && ir.is_terminator_kind(o.kind_tag)) {
@@ -573,7 +573,7 @@ function group_end(ops: ir.Op[], at: i32): i32 {
 
 function site_saves(t: Tx, r: irtables.LowerState, at: i32, call: ir.Op, again: ir.Op[]): i32[] {
   let n = r.n_locals + 2 + t.tmps.len();
-  let keep: boolean[] = [];
+  let keep: bool[] = [];
   let s = 0;
   while (s < n) {
     keep = keep.append(s < r.n_locals && has_bit(t.live, (at + 1) * words(r.n_locals), s));
@@ -593,7 +593,7 @@ function site_saves(t: Tx, r: irtables.LowerState, at: i32, call: ir.Op, again: 
   return out;
 }
 
-function mark_reads(own keep: boolean[], ops: ir.Op[]): boolean[] {
+function mark_reads(own keep: bool[], ops: ir.Op[]): bool[] {
   for o in ops {
     let lo = read_lo(o);
     let hi = lo + read_count(o);
@@ -625,7 +625,7 @@ function words(n_slots: i32): i32 {
   return (n_slots + 31) / 32;
 }
 
-function has_bit(bits: i32[], base: i32, s: i32): boolean {
+function has_bit(bits: i32[], base: i32, s: i32): bool {
   return (bits[base + s / 32] & 1 << s % 32) != 0;
 }
 
@@ -911,7 +911,7 @@ function sub_carry(xs: ir.Op[][], n: i32): ir.Op[][] {
   return out;
 }
 
-function stores_slot(ops: ir.Op[], slot: i32): boolean {
+function stores_slot(ops: ir.Op[], slot: i32): bool {
   for o in ops {
     if ((o.kind_tag == ir.K_STORE_LOCAL || o.kind_tag == ir.K_TEE_LOCAL) && o.i32_imm == slot) {
       return true;

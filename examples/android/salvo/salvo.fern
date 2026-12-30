@@ -121,11 +121,11 @@ pub const S_HURT: i32 = 2048;
 // width of the view. `hp` is the power that destroys it. `fire` is the
 // seconds to its next shot, and `shots` counts its shots. `up` is that of
 // its wave. `lit` is the seconds that it shows a hit for.
-pub struct Foe { kind: i32, x: f64, y: f64, y0: f64, w: f64, hp: i32, age: f64, fire: f64, shots: i32, up: boolean, lit: f64 }
+pub struct Foe { kind: i32, x: f64, y: f64, y0: f64, w: f64, hp: i32, age: f64, fire: f64, shots: i32, up: bool, lit: f64 }
 
 // A round part of a foe. A shot that hits a part that is not weak does
 // nothing.
-pub struct Part { x: f64, y: f64, r: f64, weak: boolean }
+pub struct Part { x: f64, y: f64, r: f64, weak: bool }
 
 // A shot of the ship. A shot loses the power that a foe takes, and it is
 // gone with no power left. `life` is the seconds that it has. `dir` is 1
@@ -152,15 +152,15 @@ pub struct Game {
   ground: stages.Ground,
   waves: stages.Wave[],
   cam: f64,
-  fought: boolean,
+  fought: bool,
   x: f64,
   y: f64,
   tx: f64,
   ty: f64,
-  held: boolean,
+  held: bool,
   charge: f64,
   reload: f64,
-  rockets: boolean,
+  rockets: bool,
   rocket_wait: f64,
   guards: i32,
   pod: i32,
@@ -261,7 +261,7 @@ pub function aimed(g: Game, x: f64, y: f64): Game {
 }
 
 // The game after the button of the beam goes down or up.
-pub function charging(g: Game, down: boolean): Game {
+pub function charging(g: Game, down: bool): Game {
   return Game { ...g, held: down };
 }
 
@@ -278,7 +278,7 @@ pub function pod_sent(g: Game): Game {
   return Game { ...t, pod_at: AWAY, pvx: if (g.pod_at == FRONT) { 330.0 } else { -330.0 } };
 }
 
-function near(x1: f64, y1: f64, x2: f64, y2: f64, d: f64): boolean {
+function near(x1: f64, y1: f64, x2: f64, y2: f64, d: f64): bool {
   let dx = x1 - x2;
   let dy = y1 - y2;
   return dx * dx + dy * dy < d * d;
@@ -295,12 +295,12 @@ function toward(v: f64, to: f64, by: f64): f64 {
   return to;
 }
 
-function solid(g: Game, x: f64, y: f64): boolean {
+function solid(g: Game, x: f64, y: f64): bool {
   return stages.solid(g.ground, g.cam + x, y);
 }
 
 // True when the ship at (`x`, `y`) touches the ground.
-function blocked(g: Game, x: f64, y: f64): boolean {
+function blocked(g: Game, x: f64, y: f64): bool {
   return solid(g, x - 10.0, y - 4.0) || solid(g, x + 11.0, y - 4.0) || solid(g, x - 10.0, y + 4.0) || solid(g, x + 11.0, y + 4.0);
 }
 
@@ -363,11 +363,11 @@ pub function points(kind: i32): i32 {
   return [100, 120, 150, 200, 300, 400, 800, 200, 10000, 15000, 30000, 35000, 50000][kind];
 }
 
-pub function is_boss(kind: i32): boolean {
+pub function is_boss(kind: i32): bool {
   return kind >= stages.WARDEN;
 }
 
-function on_ground(kind: i32): boolean {
+function on_ground(kind: i32): bool {
   return kind == stages.TURRET || kind == stages.WALKER || kind == stages.HATCH;
 }
 
@@ -380,7 +380,7 @@ function foot(kind: i32): f64 {
 }
 
 // The y of a foe of `kind` that stands on the ground at `x`.
-function stand(g: Game, kind: i32, x: f64, up: boolean): f64 {
+function stand(g: Game, kind: i32, x: f64, up: bool): f64 {
   if (up) {
     return stages.ceil_y(g.ground, g.cam + x) + foot(kind);
   }
@@ -396,7 +396,7 @@ function first_fire(g: Game, kind: i32): f64 {
 }
 
 // A new foe of `kind` on the right side of the view of `g`.
-pub function new_foe(g: Game, kind: i32, y0: f64, up: boolean): Foe {
+pub function new_foe(g: Game, kind: i32, y0: f64, up: bool): Foe {
   let x = g.w + 14.0;
   let y = if (on_ground(kind)) { stand(g, kind, x, up) } else { y0 };
   return Foe { kind: kind, x: x, y: y, y0: y, w: g.w, hp: strength(kind, g.lap), age: 0.0, fire: first_fire(g, kind), shots: 0, up: up, lit: 0.0 };
@@ -434,7 +434,7 @@ function eel_at(age0: f64, w: f64, k: i32): (f64, f64) {
 }
 
 // The core of the warden is open for a part of the time.
-pub function core_open(f: Foe): boolean {
+pub function core_open(f: Foe): bool {
   return f.age > 3.0 && f.age - (f.age / 4.0).floor() * 4.0 > 1.4;
 }
 
@@ -712,7 +712,7 @@ function foe_bullets(f: Foe, g: Game): (Bullet[], f64) {
 }
 
 // True when `f` is out of the view.
-function gone(f: Foe): boolean {
+function gone(f: Foe): bool {
   return !is_boss(f.kind) && (f.x < -24.0 || f.x > f.w + 40.0 && f.age > 1.0);
 }
 
@@ -1106,7 +1106,7 @@ function hurt(g: Game): Game {
 }
 
 // True when the pod or a guard stops the bullet `b`.
-function stopped(g: Game, b: Bullet): boolean {
+function stopped(g: Game, b: Bullet): bool {
   if (g.pod > 0 && near(b.x, b.y, g.px, g.py, POD_R + 3.0)) {
     return true;
   }
@@ -1120,14 +1120,14 @@ function stopped(g: Game, b: Bullet): boolean {
 }
 
 // True when a ram of the press `f` is on the ship.
-function rammed(g: Game, f: Foe): boolean {
+function rammed(g: Game, f: Foe): bool {
   let reach = ram_reach(f);
   let left = f.x - RAM_X - reach;
   return reach > 0.0 && g.x > left - 16.0 && g.x < f.x - RAM_X + 10.0 && ((g.y - f.y).abs() - RAM_Y).abs() < 12.0;
 }
 
 // True when the foe `f`, its laser or its rams touch the ship.
-function touched(g: Game, f: Foe): boolean {
+function touched(g: Game, f: Foe): bool {
   if (laser(f) == 2 && g.x < f.x && (g.y - f.y).abs() < 13.0 || rammed(g, f)) {
     return true;
   }

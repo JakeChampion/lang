@@ -16,7 +16,7 @@ const ownReusableProgram = `enum List { Nil, Cons(i64, List) }
 @noinline function bump_rev(xs: List): List {
     let acc: List = Nil;
     let cur: List = xs;
-    let go: boolean = true;
+    let go: bool = true;
     while (go) {
         match (cur) {
             Cons(y, more) => { acc = Cons(y + 1i64, acc); cur = more; },
@@ -85,7 +85,7 @@ func TestSelfHostOwnsABoxItCanReuse(t *testing.T) {
 	}
 }
 
-const ownReusableRecordProgram = `struct Walker { names: string[], marks: i32[], at: i32, depth: i32, seen: boolean[], kinds: i32[], label: string, lines: i32[], cols: i32[], open: boolean, close: i32, next: i32, prev: i32, tail: i32[], head: i32 }
+const ownReusableRecordProgram = `struct Walker { names: string[], marks: i32[], at: i32, depth: i32, seen: bool[], kinds: i32[], label: string, lines: i32[], cols: i32[], open: bool, close: i32, next: i32, prev: i32, tail: i32[], head: i32 }
 
 // The function takes its walker apart and builds a walker. So the box of the
 // walker can supply the construction, though one caller keeps its walker.

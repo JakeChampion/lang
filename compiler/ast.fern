@@ -4,14 +4,14 @@ import "std/string";
 
 // bits is parsed once from text: the f64 bit pattern of a float literal, and
 // the value of an integer literal.
-pub struct ExprNumber { text: string, suffix: string, raw: string, is_float: boolean, bits: i64, line: i32, col: i32 }
+pub struct ExprNumber { text: string, suffix: string, raw: string, is_float: bool, bits: i64, line: i32, col: i32 }
 
 // builtin: names the builtin itself, which no binding in scope can capture.
-pub struct ExprIdent { name: string, line: i32, col: i32, ty: string, builtin: boolean, slot: i32 }
+pub struct ExprIdent { name: string, line: i32, col: i32, ty: string, builtin: bool, slot: i32 }
 
 pub struct ExprString { value: string, line: i32, col: i32 }
 
-pub struct ExprBool { value: boolean, line: i32, col: i32 }
+pub struct ExprBool { value: bool, line: i32, col: i32 }
 
 // lit is the literal class of the node. `binary` and `unary` calculate it, so
 // each node comes from one of them. operator is `operator_of(op)` and scalar is
@@ -54,19 +54,19 @@ pub function range_call_name(iter: Expr): string {
   return "";
 }
 
-pub struct ExprLambda { params: ParamDecl[], ret_own: boolean, ret_type: string, body: Stmt[], use_infer: boolean, origin: string, line: i32, col: i32, captures: TypedBinding[], captures_known: boolean, ret_fn_ret: string, ret_fn_param_types: string[], once: boolean }
+pub struct ExprLambda { params: ParamDecl[], ret_own: bool, ret_type: string, body: Stmt[], use_infer: bool, origin: string, line: i32, col: i32, captures: TypedBinding[], captures_known: bool, ret_fn_ret: string, ret_fn_param_types: string[], once: bool }
 
 pub struct ExprTuple { elements: Expr[], line: i32, col: i32 }
 
-pub struct ExprIndex { array: Expr, index: Expr, unchecked: boolean, ty: string, line: i32, col: i32 }
+pub struct ExprIndex { array: Expr, index: Expr, unchecked: bool, ty: string, line: i32, col: i32 }
 
-pub struct ExprSlice { array: Expr, start: Expr, end: Expr, ty: string, open_end: boolean, open_start: boolean, line: i32, col: i32 }
+pub struct ExprSlice { array: Expr, start: Expr, end: Expr, ty: string, open_end: bool, open_start: bool, line: i32, col: i32 }
 
-pub struct ExprStructLit { type_name: string, field_names: string[], field_lines: i32[], field_cols: i32[], field_values: Expr[], has_base: boolean, base: Expr, line: i32, col: i32, written: string, enum_owner: string }
+pub struct ExprStructLit { type_name: string, field_names: string[], field_lines: i32[], field_cols: i32[], field_values: Expr[], has_base: bool, base: Expr, line: i32, col: i32, written: string, enum_owner: string }
 
 // display marks a `to_string` callee that binds through `cmp.Display`: an
 // f-string part, or the argument of `print`, `write` or `eprint`.
-pub struct ExprFieldAccess { obj: Expr, field: string, line: i32, col: i32, ty: string, const_read: boolean, display: boolean }
+pub struct ExprFieldAccess { obj: Expr, field: string, line: i32, col: i32, ty: string, const_read: bool, display: bool }
 
 // A parse error, or a mark where the parser has no node. A mark has no
 // code.
@@ -88,7 +88,7 @@ pub struct ExprUnknown { fault: Fault, line: i32, col: i32 }
 
 pub struct ExprMapLit { keys: Expr[], vals: Expr[], line: i32, col: i32 }
 
-pub struct ExprFString { lits: string[], exprs: Expr[], is_expr: boolean[], line: i32, col: i32 }
+pub struct ExprFString { lits: string[], exprs: Expr[], is_expr: bool[], line: i32, col: i32 }
 
 pub struct ExprZero { type_name: string, line: i32, col: i32 }
 
@@ -274,7 +274,7 @@ pub function group_of(op: Operator): OperatorGroup {
 pub enum Scalar { OtherScalar, CharScalar, UsizeScalar, I64Scalar, U64Scalar, I32Scalar, U8Scalar, U16Scalar, I16Scalar, U32Scalar, F64Scalar, F32Scalar }
 
 // Reports an integer that has the same width on each target.
-pub function is_sized_int(k: Scalar): boolean {
+pub function is_sized_int(k: Scalar): bool {
   return match (k) {
     I64Scalar | U64Scalar | I32Scalar | U8Scalar | U16Scalar | I16Scalar | U32Scalar => true,
     OtherScalar | CharScalar | UsizeScalar | F64Scalar | F32Scalar => false,
@@ -311,15 +311,15 @@ pub function scalar_of(t: string): Scalar {
   return OtherScalar;
 }
 
-pub function is_ordering(op: Operator): boolean {
+pub function is_ordering(op: Operator): bool {
   return op == LtOp || op == LeOp || op == GtOp || op == GeOp;
 }
 
-pub function is_saturating(op: Operator): boolean {
+pub function is_saturating(op: Operator): bool {
   return op == SatAddOp || op == SatSubOp || op == SatMulOp || op == SatShlOp;
 }
 
-pub function is_checked(op: Operator): boolean {
+pub function is_checked(op: Operator): bool {
   return group_of(op) == CheckedGroup;
 }
 
@@ -332,7 +332,7 @@ pub function unary(op: string, operand: Expr, line: i32, col: i32, ty: string): 
 }
 
 // `operand as target`, or `operand as? target` when checked.
-pub function cast(operand: Expr, target: string, checked: boolean, line: i32, col: i32, ty: string): Expr {
+pub function cast(operand: Expr, target: string, checked: bool, line: i32, col: i32, ty: string): Expr {
   let op = CAST;
   if (checked) {
     op = CHECKED_CAST;
@@ -408,7 +408,7 @@ function number_class(n: ExprNumber): i32 {
 }
 
 // An integer literal that the parser gave the float type of a destination.
-pub function float_settled_int(n: ExprNumber): boolean {
+pub function float_settled_int(n: ExprNumber): bool {
   if (!n.is_float || n.suffix.len() > 0) {
     return false;
   }
@@ -455,61 +455,61 @@ function binary_class(op: Operator, left: i32, right: i32): i32 {
 }
 
 // Reports an operator on integers that has a result for all operands.
-pub function is_total(op: Operator): boolean {
+pub function is_total(op: Operator): bool {
   return op == AddOp || op == SubOp || op == MulOp || group_of(op) == BitGroup;
 }
 
 // Reports an operator that gives an integer from two integers.
-pub function gives_integer(op: Operator): boolean {
+pub function gives_integer(op: Operator): bool {
   let group = group_of(op);
   return group == ArithmeticGroup || group == BitGroup || group == SaturatingGroup;
 }
 
-pub function int_literal_tree(e: Expr): boolean {
+pub function int_literal_tree(e: Expr): bool {
   return (lit_class(e) & LIT_INT) != 0;
 }
 
-pub function i32_literal_tree(e: Expr): boolean {
+pub function i32_literal_tree(e: Expr): bool {
   return (lit_class(e) & LIT_I32) != 0;
 }
 
-pub function is_unsettled_int_literal(e: Expr): boolean {
+pub function is_unsettled_int_literal(e: Expr): bool {
   return (lit_class(e) & LIT_ARITH) != 0;
 }
 
-pub function float_literal_tree(e: Expr): boolean {
+pub function float_literal_tree(e: Expr): bool {
   return (lit_class(e) & LIT_FLOAT) != 0;
 }
 
-pub function float_settled_tree(e: Expr): boolean {
+pub function float_settled_tree(e: Expr): bool {
   return (lit_class(e) & LIT_FLOAT_INT) != 0;
 }
 
 // True when e reads a local, or a part of one, below floats with no suffix
 // and `-`, `+`, `*` and `/`.
-pub function float_place_tree(e: Expr): boolean {
+pub function float_place_tree(e: Expr): bool {
   let places = LIT_PLACES | LIT_PLACE;
   return (lit_class(e) & places) == places;
 }
 
 // False for a tree that is a number literal of no kind.
-pub function number_literal_tree(e: Expr): boolean {
+pub function number_literal_tree(e: Expr): bool {
   return (lit_class(e) & LIT_NUMBER) != 0;
 }
 
-pub function literal_operand(e: Expr): boolean {
+pub function literal_operand(e: Expr): bool {
   return (lit_class(e) & LIT_OPERAND) != 0;
 }
 
-pub function read_side_tree(e: Expr): boolean {
+pub function read_side_tree(e: Expr): bool {
   return (lit_class(e) & LIT_READ) != 0;
 }
 
-pub function is_unit_literal(n: ExprNumber): boolean {
+pub function is_unit_literal(n: ExprNumber): bool {
   return n.raw == "()";
 }
 
-pub function is_hex_lit(text: string): boolean {
+pub function is_hex_lit(text: string): bool {
   return text.len() > 2 && text[0] as i32 == 48
     && (text[1] as i32 == 120 || text[1] as i32 == 88);
 }
@@ -521,7 +521,7 @@ function lower_hex_byte(b: i32): i32 {
   return b;
 }
 
-pub function magnitude_fits(text: string, start: i32, max: string): boolean {
+pub function magnitude_fits(text: string, start: i32, max: string): bool {
   let i = start;
   while (i < text.len() && text[i] as i32 == 48) {
     i += 1;
@@ -540,7 +540,7 @@ pub function magnitude_fits(text: string, start: i32, max: string): boolean {
   return true;
 }
 
-pub function literal_is_i64(text: string): boolean {
+pub function literal_is_i64(text: string): bool {
   // Nine characters hold at most nine decimal or seven hex digits.
   if (text.len() <= 9) {
     return false;
@@ -557,7 +557,7 @@ pub function literal_is_i64(text: string): boolean {
   return !magnitude_fits(text, start, m);
 }
 
-pub function var_binds_itself(v: StmtVar): boolean {
+pub function var_binds_itself(v: StmtVar): bool {
   if let ExprLambda(lm) = v.init {
     return lm.origin == ORIGIN_NESTED_FN;
   }
@@ -794,21 +794,21 @@ pub function receiver_tag(e: Expr): string {
   return expr_ty(e);
 }
 
-pub function is_call(e: Expr): boolean {
+pub function is_call(e: Expr): bool {
   if let ExprCall(_) = e {
     return true;
   }
   return false;
 }
 
-pub function is_unknown(e: Expr): boolean {
+pub function is_unknown(e: Expr): bool {
   if let ExprUnknown(_) = e {
     return true;
   }
   return false;
 }
 
-pub function is_true_literal(e: Expr): boolean {
+pub function is_true_literal(e: Expr): bool {
   if let ExprBool(b) = e {
     return b.value;
   }
@@ -879,7 +879,7 @@ pub function expr_col(e: Expr): i32 {
 
 // The pattern of a destructuring binding. A plain binding has no binds. A
 // record pattern names the field of each bind in `fields`.
-pub struct Destr { binds: DestrBind[], fields: string[], record: string, at: string, rest_written: boolean, struct_match: boolean, prelude: boolean }
+pub struct Destr { binds: DestrBind[], fields: string[], record: string, at: string, rest_written: bool, struct_match: bool, prelude: bool }
 
 // One bind of a pattern: a name, or a nested tuple pattern in `nested`.
 pub struct DestrBind { name: string, nested: Destr[] }
@@ -921,14 +921,14 @@ pub function destr_names(d: Destr): string[] {
 // position for each part of the type: a read before that position reads the
 // part as a literal. A part that is no literal has -1. One position stands
 // for each part. It is empty otherwise.
-pub struct StmtVar { decl_id: i32, name: string, type_name: string, init: Expr, line: i32, col: i32, fn_ret: string, fn_param_types: string[], destr: Destr, header: boolean, lit_until: i64[] }
+pub struct StmtVar { decl_id: i32, name: string, type_name: string, init: Expr, line: i32, col: i32, fn_ret: string, fn_param_types: string[], destr: Destr, header: bool, lit_until: i64[] }
 
-pub function destructures(v: StmtVar): boolean {
+pub function destructures(v: StmtVar): bool {
   return v.destr.binds.len() > 0;
 }
 
 // A record pattern names a field for each bind. A tuple pattern names none.
-pub function record_destr(d: Destr): boolean {
+pub function record_destr(d: Destr): bool {
   return d.fields.len() > 0;
 }
 
@@ -1002,27 +1002,27 @@ pub struct StmtReturn { value: Expr, line: i32, col: i32 }
 pub struct StmtExpr { value: Expr, line: i32, op: string }
 
 // arms_open is the line of the brace that opens the arms of a value match.
-pub struct MatchSugar { scrut: Expr, tup: TupArm[], strct: StructArm[], lits: LitArm[], arms: MatchArm[], line: i32, col: i32, origin: string, else_chained: boolean, arms_open: i32 }
+pub struct MatchSugar { scrut: Expr, tup: TupArm[], strct: StructArm[], lits: LitArm[], arms: MatchArm[], line: i32, col: i32, origin: string, else_chained: bool, arms_open: i32 }
 
 // kw_line and kw_col are the position of the `if` keyword of an if chain. line
 // is the statement line, and is 0 for an `if` in value position.
-pub struct StmtIf { cond: Expr, then_body: Stmt[], else_body: Stmt[], line: i32, kw_line: i32, kw_col: i32, else_chained: boolean, sugar: MatchSugar, origin: string }
+pub struct StmtIf { cond: Expr, then_body: Stmt[], else_body: Stmt[], line: i32, kw_line: i32, kw_col: i32, else_chained: bool, sugar: MatchSugar, origin: string }
 
-pub struct StmtWhile { cond: Expr, body: Stmt[], label: string, line: i32, is_loop: boolean }
+pub struct StmtWhile { cond: Expr, body: Stmt[], label: string, line: i32, is_loop: bool }
 
 // `op` is the operator of a compound assignment as written, `+` for `x += e`, and empty for `=`.
 pub struct StmtAssign { target: string, value: Expr, line: i32, col: i32, target_line: i32, target_col: i32, op: string }
 
-pub struct PatVariant { type_name: string, binding: string, extra_bindings: string[], nested: Pattern[], at_binding: string, field_names: string[], lit_cond: Expr, has_lit_cond: boolean, tup_kinds: i32[], tup_binds: string[], tup_lits: Expr[], tup_pats: Pattern[], record_syntax: boolean, rest_written: boolean, bare_name: boolean, scalar_binding: boolean, scalar_cells: string[] }
+pub struct PatVariant { type_name: string, binding: string, extra_bindings: string[], nested: Pattern[], at_binding: string, field_names: string[], lit_cond: Expr, has_lit_cond: bool, tup_kinds: i32[], tup_binds: string[], tup_lits: Expr[], tup_pats: Pattern[], record_syntax: bool, rest_written: bool, bare_name: bool, scalar_binding: bool, scalar_cells: string[] }
 
-pub struct PatLiteral { lit: Expr, range_hi: Expr, has_range: boolean, range_inclusive: boolean, at_binding: string, scalar_cells: string[] }
+pub struct PatLiteral { lit: Expr, range_hi: Expr, has_range: bool, range_inclusive: bool, at_binding: string, scalar_cells: string[] }
 
 pub enum Pattern { PatVariant(PatVariant), PatWildcard, PatLiteral(PatLiteral) }
 
-pub struct MatchArm { pattern: Pattern, body: Stmt[], line: i32, col: i32, guard: Expr, has_guard: boolean, alt_cont: boolean }
+pub struct MatchArm { pattern: Pattern, body: Stmt[], line: i32, col: i32, guard: Expr, has_guard: bool, alt_cont: bool }
 
 // arms_open is the line of the brace that opens the arms of a value match.
-pub struct StmtMatch { scrutinee: Expr, arms: MatchArm[], line: i32, col: i32, origin: string, sugar: MatchArm[], else_chained: boolean, arms_open: i32 }
+pub struct StmtMatch { scrutinee: Expr, arms: MatchArm[], line: i32, col: i32, origin: string, sugar: MatchArm[], else_chained: bool, arms_open: i32 }
 
 // A parsed for loop shares the declaration counter with ordinary let declarations.
 // A generated loop has ID zero.
@@ -1051,13 +1051,13 @@ pub enum Stmt {
   StmtDefer(StmtDefer),
 }
 
-pub struct ParamDecl { name: string, type_name: string, own: boolean, recv: boolean, send: boolean, has_default: boolean, default_value: Expr, fn_ret: string, fn_param_types: string[], line: i32, col: i32 }
+pub struct ParamDecl { name: string, type_name: string, own: bool, recv: bool, send: bool, has_default: bool, default_value: Expr, fn_ret: string, fn_param_types: string[], line: i32, col: i32 }
 
-pub struct LitArm { is_wild: boolean, lit: Expr, guard: Expr, has_guard: boolean, body: Stmt[], line: i32, col: i32, range_hi: Expr, has_range: boolean, range_inclusive: boolean, alt_cont: boolean, at_binding: string }
+pub struct LitArm { is_wild: bool, lit: Expr, guard: Expr, has_guard: bool, body: Stmt[], line: i32, col: i32, range_hi: Expr, has_range: bool, range_inclusive: bool, alt_cont: bool, at_binding: string }
 
-pub struct TupArm { is_wild: boolean, elem_kinds: i32[], binds: string[], lits: Expr[], elem_pats: Pattern[], at_binding: string, guard: Expr, has_guard: boolean, body: Stmt[], line: i32, col: i32, alt_cont: boolean }
+pub struct TupArm { is_wild: bool, elem_kinds: i32[], binds: string[], lits: Expr[], elem_pats: Pattern[], at_binding: string, guard: Expr, has_guard: bool, body: Stmt[], line: i32, col: i32, alt_cont: bool }
 
-pub struct StructArm { is_wild: boolean, type_name: string, binds: string[], fields: string[], field_kinds: i32[], field_lits: Expr[], field_pats: Pattern[], at_binding: string, rest_written: boolean, guard: Expr, has_guard: boolean, body: Stmt[], line: i32, col: i32 }
+pub struct StructArm { is_wild: bool, type_name: string, binds: string[], fields: string[], field_kinds: i32[], field_lits: Expr[], field_pats: Pattern[], at_binding: string, rest_written: bool, guard: Expr, has_guard: bool, body: Stmt[], line: i32, col: i32 }
 
 pub function operator_method(op: string): string {
   return match (op) {
@@ -1091,7 +1091,7 @@ pub function operator_trait(method: string): string {
 // the symbol can be absent. `data`: the symbol is a variable, and the
 // declaration gives its address. `fixed`: the count of parameters before the
 // first variadic one, or -1 for a function that is not variadic.
-pub struct ImportForm { weak: boolean, data: boolean, fixed: i32 }
+pub struct ImportForm { weak: bool, data: bool, fixed: i32 }
 
 pub function plain_import(): ImportForm {
   return ImportForm { weak: false, data: false, fixed: -1 };
@@ -1099,8 +1099,35 @@ pub function plain_import(): ImportForm {
 
 // `instance` marks a function that the checker made from a generic function
 // for one set of type arguments.
-pub struct FuncDecl { stdlib: string, no_inline: boolean, always_inline: boolean, name: string, receiver_name: string, receiver_type: string, receiver_own: boolean, receiver_line: i32, receiver_col: i32, type_params: string[], params: ParamDecl[], ret_own: boolean, ret_type: string, body: Stmt[], line: i32, col: i32, import_iface: string, import_wit: string, import_form: ImportForm, all_type_params: string[], bound_traits: string[], bound_modules: string[], fip: boolean, fbip: boolean, fip_allowance: i32, async: boolean, is_const: boolean, is_pub: boolean, is_package: boolean, ret_fn_ret: string, ret_fn_param_types: string[], module: string, impl_trait: string, dyn_traits: string[], streams: i32[], is_unsafe: boolean, instance: boolean }
+pub struct FuncDecl { stdlib: string, no_inline: bool, always_inline: bool, name: string, receiver_name: string, receiver_type: string, receiver_own: bool, receiver_line: i32, receiver_col: i32, type_params: string[], params: ParamDecl[], ret_own: bool, ret_type: string, body: Stmt[], line: i32, col: i32, import_iface: string, import_wit: string, import_form: ImportForm, all_type_params: string[], bound_traits: string[], bound_modules: string[], fip: bool, fbip: bool, fip_allowance: i32, async: bool, is_const: bool, is_pub: bool, is_package: bool, ret_fn_ret: string, ret_fn_param_types: string[], module: string, impl_trait: string, dyn_traits: string[], streams: i32[], is_unsafe: bool, instance: bool }
 
 pub struct StructFieldDecl { name: string, type_name: string, fn_ret: string, fn_param_types: string[], line: i32, col: i32 }
 
-pub struct StructDecl { name: string, fields: StructFieldDecl[], type_params: string[], const_params: string[], derives: string[], line: i32, col: i32, enum_owner: string, must_consume: boolean, secret: boolean, value_type: boolean, variant_field_names: string[], is_pub: boolean, is_package: boolean, opaque: boolean, module: string }
+pub struct StructDecl { name: string, fields: StructFieldDecl[], type_params: string[], const_params: string[], derives: string[], line: i32, col: i32, enum_owner: string, must_consume: bool, secret: bool, value_type: bool, variant_field_names: string[], is_pub: bool, is_package: bool, opaque: bool, module: string }
+
+pub struct Import { path: string, is_reexport: bool, reexport_names: string[], alias: string, line: i32, col: i32, resolved: string }
+
+pub struct TodoSite { line: i32, col: i32 }
+
+pub struct ModuleSight { module: string, imports: string[], qualifiers: string[], direct: string[], reaches: string[], reexport_keys: string[], reexport_targets: string[], package: string }
+
+pub struct Module { funcs: FuncDecl[], structs: StructDecl[], imports: Import[], faults: Stmt[], enums: EnumDecl[], resources: ResourceDecl[], exports: ExportBinding[], marks: FuncMark[], impls: ImplInfo[], trait_reqs: TraitReq[], trait_decls: TraitDecl[], substituted_consts: string[], todo_sites: TodoSite[], sights: ModuleSight[] }
+
+pub struct TraitReq { trait_name: string, type_params: string[], methods: string[], req_sigs: FuncDecl[], supertraits: string[], assoc_sigs: FuncDecl[], provided: string[], assoc_types: string[], module: string, default_sigs: FuncDecl[], visible_from: string[] }
+
+pub struct TraitDecl { name: string, type_params: string[], const_params: string[], supertraits: string[], methods: FuncDecl[], line: i32, col: i32, is_pub: bool, is_package: bool, assoc_types: string[] }
+
+pub struct ResourceDecl { name: string, iface: string, wit: string, line: i32, col: i32 }
+
+// A function that the image exports. @export names a wasm world export,
+// and -export a C symbol (c_abi). @jni names a JNI method: `iface` is the
+// Java class and `wit` the Java declaration.
+pub struct ExportBinding { func_name: string, iface: string, wit: string, c_abi: bool, method: bool, jni: bool }
+
+// An attribute on a function that a later pass reads: `@provide("log")`, with
+// the capability as `arg`, or `@norc`.
+pub struct FuncMark { attr: string, arg: string, func_name: string, line: i32, col: i32 }
+
+pub struct EnumDecl { name: string, variant_names: string[], type_params: string[], const_params: string[], line: i32, col: i32, must_consume: bool, try_marker: bool, is_pub: bool, is_package: bool, module: string, instance: string, visible_from: string[] }
+
+pub struct ImplInfo { trait_name: string, impl_type: string, type_params: string[], all_type_params: string[], bounds: string[], method_names: string[], trait_spelling: string, trait_ref: string, assoc_names: string[], assoc_values: string[], trait_module: string, module: string, line: i32, col: i32, trait_line: i32, trait_col: i32 }

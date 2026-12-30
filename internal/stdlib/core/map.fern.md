@@ -23,7 +23,7 @@ function main(): i32 {
   ages = ages.update("ada", 0, (n: i32): i32 => n + 1);
   let total = ages.fold(0, (sum: i32, name: string, age: i32): i32 => sum + age);
   if (total != 46) { return 3; }
-  let adults = ages.filter((name: string, age: i32): boolean => age >= 18);
+  let adults = ages.filter((name: string, age: i32): bool => age >= 18);
   if (adults.len() != 1 || !adults.contains("ada")) { return 4; }
   return 0;
 }
@@ -390,7 +390,7 @@ function __map_hash_scalar(k: usize): i32 {
   return __map_wang_mix(k as i32);
 }
 
-function __map_eq_scalar(a: usize, b: usize): boolean {
+function __map_eq_scalar(a: usize, b: usize): bool {
   return a == b;
 }
 
@@ -403,7 +403,7 @@ function __map_hash_wide(k: usize): i32 {
   }
 }
 
-function __map_eq_wide(a: usize, b: usize): boolean {
+function __map_eq_wide(a: usize, b: usize): bool {
   unsafe {
     return __map_cell_load(a) == __map_cell_load(b);
   }
@@ -415,7 +415,7 @@ function __map_hash_str(k: usize): i32 {
   }
 }
 
-function __map_eq_str(a: usize, b: usize): boolean {
+function __map_eq_str(a: usize, b: usize): bool {
   unsafe {
     return a as string == b as string;
   }
@@ -448,7 +448,7 @@ pub(package) function __map_lookup(m: usize, k: usize): i32 {
   }
 }
 
-pub(package) function __map_has_impl(m: usize, k: usize): boolean {
+pub(package) function __map_has_impl(m: usize, k: usize): bool {
   return __map_lookup(m, k) != -1;
 }
 ```
@@ -765,7 +765,7 @@ pub(package) function __map_get_cell_f64_impl(m: usize, k: usize): Option[f64] {
   }
 }
 
-pub(package) function __map_get_cell_keyed_impl(m: usize, k: usize, hash_fn: (usize) => i32, eq_fn: (usize, usize) => boolean): Option[i64] {
+pub(package) function __map_get_cell_keyed_impl(m: usize, k: usize, hash_fn: (usize) => i32, eq_fn: (usize, usize) => bool): Option[i64] {
   unsafe {
     let idx = __map_lookup_keyed(m, k, hash_fn, eq_fn);
     if (idx == -1) {
@@ -775,7 +775,7 @@ pub(package) function __map_get_cell_keyed_impl(m: usize, k: usize, hash_fn: (us
   }
 }
 
-pub(package) function __map_get_cell_f64_keyed_impl(m: usize, k: usize, hash_fn: (usize) => i32, eq_fn: (usize, usize) => boolean): Option[f64] {
+pub(package) function __map_get_cell_f64_keyed_impl(m: usize, k: usize, hash_fn: (usize) => i32, eq_fn: (usize, usize) => bool): Option[f64] {
   unsafe {
     let idx = __map_lookup_keyed(m, k, hash_fn, eq_fn);
     if (idx == -1) {
@@ -841,14 +841,14 @@ pub(package) function __map_cell_f32_column(m: usize, kvOffset: i32): f32[] {
   }
 }
 
-pub(package) function __map_bool_column(m: usize, kvOffset: i32): boolean[] {
+pub(package) function __map_bool_column(m: usize, kvOffset: i32): bool[] {
   unsafe {
     let buf = __load_ptr(m);
     let cap = __load_i32(buf);
     let len_ = __load_i32(buf + 4);
     let entryStride = 2 * __ptr_width();
     let entriesBase = buf + __map_hdr(buf) as usize + (cap * 4) as usize;
-    let out: boolean[] = [];
+    let out: bool[] = [];
     let i = 0;
     while (i < len_) {
       out = out.append(__load_i32(entriesBase + (i * entryStride) as usize + kvOffset as usize) != 0);
@@ -972,7 +972,7 @@ pub(package) function __map_string_column(m: usize, kvOffset: i32): usize {
   }
 }
 
-pub(package) function __map_box_column(m: usize, kvOffset: i32, retain: boolean): usize {
+pub(package) function __map_box_column(m: usize, kvOffset: i32, retain: bool): usize {
   unsafe {
     let buf = __load_ptr(m);
     let cap = __load_i32(buf);
@@ -1087,7 +1087,7 @@ pub(package) function __map_key_of(m: usize, k: usize): usize {
   }
 }
 
-pub(package) function __map_key_of_keyed(m: usize, k: usize, hash_fn: (usize) => i32, eq_fn: (usize, usize) => boolean): usize {
+pub(package) function __map_key_of_keyed(m: usize, k: usize, hash_fn: (usize) => i32, eq_fn: (usize, usize) => bool): usize {
   unsafe {
     let idx = __map_lookup_keyed(m, k, hash_fn, eq_fn);
     if (idx == -1) {
@@ -1180,7 +1180,7 @@ pub(package) function __map_drop_boxes_impl(m: usize, release: (usize) => usize)
   }
 }
 
-pub(package) function __map_delete_impl(m: usize, k: usize): boolean {
+pub(package) function __map_delete_impl(m: usize, k: usize): bool {
   unsafe {
     let keyKind = __load_i32(__load_ptr(m) + 8);
     if (keyKind == 0) {
@@ -1220,7 +1220,7 @@ pub(package) function __map_clear_impl(m: usize): void {
 
 ```fern
 <<15 function __map_lookup_keyed(m: usize, k: usize, hash_fn: (usize)>>=
-function __map_lookup_keyed(m: usize, k: usize, hash_fn: (usize) => i32, eq_fn: (usize, usize) => boolean): i32 {
+function __map_lookup_keyed(m: usize, k: usize, hash_fn: (usize) => i32, eq_fn: (usize, usize) => bool): i32 {
   unsafe {
     let buf = __load_ptr(m);
     let cap = __load_i32(buf);
@@ -1288,11 +1288,11 @@ function __map_lookup_keyed(m: usize, k: usize, hash_fn: (usize) => i32, eq_fn: 
 
 ```fern
 <<16 pub(package) function __map_has_keyed_impl(m: usize, k: usize, hash_fn: (usize)>>=
-pub(package) function __map_has_keyed_impl(m: usize, k: usize, hash_fn: (usize) => i32, eq_fn: (usize, usize) => boolean): boolean {
+pub(package) function __map_has_keyed_impl(m: usize, k: usize, hash_fn: (usize) => i32, eq_fn: (usize, usize) => bool): bool {
   return __map_lookup_keyed(m, k, hash_fn, eq_fn) != -1;
 }
 
-pub(package) function __map_get_keyed_impl(m: usize, k: usize, hash_fn: (usize) => i32, eq_fn: (usize, usize) => boolean): Option[usize] {
+pub(package) function __map_get_keyed_impl(m: usize, k: usize, hash_fn: (usize) => i32, eq_fn: (usize, usize) => bool): Option[usize] {
   unsafe {
     let idx = __map_lookup_keyed(m, k, hash_fn, eq_fn);
     if (idx == -1) {
@@ -1302,7 +1302,7 @@ pub(package) function __map_get_keyed_impl(m: usize, k: usize, hash_fn: (usize) 
   }
 }
 
-pub(package) function __map_get_ref_keyed_impl(m: usize, k: usize, hash_fn: (usize) => i32, eq_fn: (usize, usize) => boolean): usize {
+pub(package) function __map_get_ref_keyed_impl(m: usize, k: usize, hash_fn: (usize) => i32, eq_fn: (usize, usize) => bool): usize {
   unsafe {
     let idx = __map_lookup_keyed(m, k, hash_fn, eq_fn);
     if (idx == -1) {
@@ -1312,7 +1312,7 @@ pub(package) function __map_get_ref_keyed_impl(m: usize, k: usize, hash_fn: (usi
   }
 }
 
-pub(package) function __map_slot_keyed_impl(m: usize, k: usize, hash_fn: (usize) => i32, eq_fn: (usize, usize) => boolean): usize {
+pub(package) function __map_slot_keyed_impl(m: usize, k: usize, hash_fn: (usize) => i32, eq_fn: (usize, usize) => bool): usize {
   unsafe {
     let idx = __map_lookup_keyed(m, k, hash_fn, eq_fn);
     if (idx == -1) {
@@ -1325,7 +1325,7 @@ pub(package) function __map_slot_keyed_impl(m: usize, k: usize, hash_fn: (usize)
   }
 }
 
-pub(package) function __map_get_or_keyed_impl(m: usize, k: usize, fallback: usize, hash_fn: (usize) => i32, eq_fn: (usize, usize) => boolean): usize {
+pub(package) function __map_get_or_keyed_impl(m: usize, k: usize, fallback: usize, hash_fn: (usize) => i32, eq_fn: (usize, usize) => bool): usize {
   unsafe {
     let idx = __map_lookup_keyed(m, k, hash_fn, eq_fn);
     if (idx == -1) {
@@ -1335,7 +1335,7 @@ pub(package) function __map_get_or_keyed_impl(m: usize, k: usize, fallback: usiz
   }
 }
 
-pub(package) function __map_lookup_val_keyed(m: usize, k: usize, hash_fn: (usize) => i32, eq_fn: (usize, usize) => boolean): usize {
+pub(package) function __map_lookup_val_keyed(m: usize, k: usize, hash_fn: (usize) => i32, eq_fn: (usize, usize) => bool): usize {
   let idx = __map_lookup_keyed(m, k, hash_fn, eq_fn);
   if (idx == -1) {
     return 0;
@@ -1406,13 +1406,13 @@ function __map_grow_keyed(m: usize, hash_fn: (usize) => i32): usize {
 
 ```fern
 <<18 pub(package) function __map_set_keyed_impl(m: usize, k: usize, v: usize, hash_fn: (usize)>>=
-pub(package) function __map_set_keyed_impl(m: usize, k: usize, v: usize, hash_fn: (usize) => i32, eq_fn: (usize, usize) => boolean): usize {
+pub(package) function __map_set_keyed_impl(m: usize, k: usize, v: usize, hash_fn: (usize) => i32, eq_fn: (usize, usize) => bool): usize {
   m = __map_cow_inplace(m);
   __map_put_keyed(m, k, v, hash_fn, eq_fn);
   return m;
 }
 
-pub(package) function __map_put_keyed(m: usize, k: usize, v: usize, hash_fn: (usize) => i32, eq_fn: (usize, usize) => boolean): usize {
+pub(package) function __map_put_keyed(m: usize, k: usize, v: usize, hash_fn: (usize) => i32, eq_fn: (usize, usize) => bool): usize {
   unsafe {
     let buf = __load_ptr(m);
     let cap = __load_i32(buf);
@@ -1448,7 +1448,7 @@ pub(package) function __map_put_keyed(m: usize, k: usize, v: usize, hash_fn: (us
     let eb = 128 as u64 * lo;
     let tb = 254 as u64 * lo;
     let probed = 0;
-    let done: boolean = insertSlot != 0 - 1;
+    let done: bool = insertSlot != 0 - 1;
     while (!done && probed < cap) {
       let w = __load_i64(ctrlBase + bucket as usize) as u64;
       let x = w ^ h2b;
@@ -1495,7 +1495,7 @@ pub(package) function __map_put_keyed(m: usize, k: usize, v: usize, hash_fn: (us
 
 ```fern
 <<19 pub(package) function __map_delete_keyed_impl(m: usize, k: usize, hash_fn: (usize)>>=
-pub(package) function __map_delete_keyed_impl(m: usize, k: usize, hash_fn: (usize) => i32, eq_fn: (usize, usize) => boolean): boolean {
+pub(package) function __map_delete_keyed_impl(m: usize, k: usize, hash_fn: (usize) => i32, eq_fn: (usize, usize) => bool): bool {
   unsafe {
     let buf = __load_ptr(m);
     let seed = __map_seed(buf);
@@ -1627,7 +1627,7 @@ pub function (m: Map[K, V]) update(k: K, init: V, fn: (V) => V): Map[K, V] {
   return m.insert(k, fn(cur));
 }
 
-pub function (m: Map[K, V]) is_empty(): boolean {
+pub function (m: Map[K, V]) is_empty(): bool {
   return m.len() == 0;
 }
 
@@ -1653,7 +1653,7 @@ pub function (m: Map[K, V]) map_values[W](f: (V) => W): Map[K, W] {
   return out;
 }
 
-pub function (m: Map[K, V]) filter(pred: (K, V) => boolean): Map[K, V] {
+pub function (m: Map[K, V]) filter(pred: (K, V) => bool): Map[K, V] {
   let out: Map[K, V] = map_new(m.len());
   for (k, v) in m {
     if (pred(k, v)) {
@@ -1663,7 +1663,7 @@ pub function (m: Map[K, V]) filter(pred: (K, V) => boolean): Map[K, V] {
   return out;
 }
 
-pub function (m: Map[K, V: cmp.Eq]) contains_value(target: V): boolean {
+pub function (m: Map[K, V: cmp.Eq]) contains_value(target: V): bool {
   for v in m.values() {
     if (v == target) {
       return true;

@@ -57,12 +57,12 @@ function loop_scale(xs: f64[], k: f64): f64[] {
 
 // All NaNs count as equal: a payload is not guaranteed across backends, and
 // the sign of a NaN product is not what this is testing.
-function bits_equal(a: f64, b: f64): boolean {
+function bits_equal(a: f64, b: f64): bool {
 	if (a != a) { return b != b; }
 	return a == b;
 }
 
-function same(a: f64[], b: f64[]): boolean {
+function same(a: f64[], b: f64[]): bool {
 	if (a.len() != b.len()) { return false; }
 	let i: i32 = 0;
 	while (i < a.len()) {

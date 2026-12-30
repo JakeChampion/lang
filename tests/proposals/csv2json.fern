@@ -44,9 +44,9 @@ import "std/string";
 
 struct Table { rows: string[][] }
 
-struct Parsed { ok: boolean, table: Table, err: string }
+struct Parsed { ok: bool, table: Table, err: string }
 
-function needs_quoting(cell: string): boolean {
+function needs_quoting(cell: string): bool {
   let i = 0;
   while (i < cell.len()) {
     let c = cell[i];
@@ -215,7 +215,7 @@ function to_json(t: Table): string {
   return out + "]";
 }
 
-struct JsonRead { ok: boolean, values: string[], err: string }
+struct JsonRead { ok: bool, values: string[], err: string }
 
 function json_string_at(s: string, at: i32): JsonRead {
   let none: string[] = [];
@@ -328,7 +328,7 @@ function nasty_cells(): string[] {
   ];
 }
 
-function tables_equal(a: Table, b: Table): boolean {
+function tables_equal(a: Table, b: Table): bool {
   if (a.rows.len() != b.rows.len()) {
     return false;
   }

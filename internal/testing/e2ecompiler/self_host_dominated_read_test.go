@@ -20,7 +20,7 @@ var dominatedReadCases = []struct{ name, merged, bare string }{
 
 // The read under the if does not dominate the read after it, so the later
 // read keeps its own check.
-const undominatedRead = `@noinline function pick(xs: i32[], i: i32, flag: boolean): i32 { let a: i32 = 0; if (flag) { a = xs[i]; } return a + xs[i]; } `
+const undominatedRead = `@noinline function pick(xs: i32[], i: i32, flag: bool): i32 { let a: i32 = 0; if (flag) { a = xs[i]; } return a + xs[i]; } `
 
 func TestSelfHostDominatedReadMerged(t *testing.T) {
 	gcc, runner := x86_64Tooling(t)

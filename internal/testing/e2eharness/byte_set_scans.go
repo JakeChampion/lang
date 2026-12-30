@@ -22,7 +22,7 @@ const byteSetScansProgram = `fip function scan(bytes: u8[], from: i32, set: u8[]
 fip function runs(bytes: u8[], inside: i32, set: u8[]): i32 {
     return __count_runs_bytes(bytes, inside, set);
 }
-function member(b: u8, set: u8[]): boolean {
+function member(b: u8, set: u8[]): bool {
     return b as i32 < set.len() && set[b as i32] != 0 as u8;
 }
 function slow_scan(bytes: u8[], from: i32, set: u8[]): i32 {

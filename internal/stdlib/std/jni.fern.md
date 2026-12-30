@@ -51,14 +51,14 @@ import "std/utf8";
 @derive(ffi.CLayout)
 pub struct Env { ptr: usize }
 
-pub function (e: Env) is_null(): boolean {
+pub function (e: Env) is_null(): bool {
   return e.ptr == 0 as usize;
 }
 
 // The JavaVM of the process. Each thread can use it.
 pub struct JavaVm { ptr: usize }
 
-pub function (vm: JavaVm) is_null(): boolean {
+pub function (vm: JavaVm) is_null(): bool {
   return vm.ptr == 0 as usize;
 }
 
@@ -66,7 +66,7 @@ pub function (vm: JavaVm) is_null(): boolean {
 pub struct Class { ref: usize }
 
 // True when no class was found.
-pub function (c: Class) is_null(): boolean {
+pub function (c: Class) is_null(): bool {
   return c.ref == 0 as usize;
 }
 
@@ -74,7 +74,7 @@ pub function (c: Class) is_null(): boolean {
 // thread until `delete_local_ref`, or until its frame ends.
 pub struct Local { ref: usize }
 
-pub function (l: Local) is_null(): boolean {
+pub function (l: Local) is_null(): bool {
   return l.ref == 0 as usize;
 }
 
@@ -83,7 +83,7 @@ pub function (l: Local) is_null(): boolean {
 pub struct LocalClass { ref: usize }
 
 // True when no class was found.
-pub function (l: LocalClass) is_null(): boolean {
+pub function (l: LocalClass) is_null(): bool {
   return l.ref == 0 as usize;
 }
 
@@ -96,14 +96,14 @@ pub function (l: LocalClass) borrow(): Class {
 // `delete_global_ref`.
 pub struct Global { ref: usize }
 
-pub function (g: Global) is_null(): boolean {
+pub function (g: Global) is_null(): bool {
   return g.ref == 0 as usize;
 }
 
 // A weak global reference. The collector can take its object at any time.
 pub struct WeakGlobal { ref: usize }
 
-pub function (w: WeakGlobal) is_null(): boolean {
+pub function (w: WeakGlobal) is_null(): bool {
   return w.ref == 0 as usize;
 }
 
@@ -111,7 +111,7 @@ pub function (w: WeakGlobal) is_null(): boolean {
 // `delete_global_class`.
 pub struct GlobalClass { ref: usize }
 
-pub function (g: GlobalClass) is_null(): boolean {
+pub function (g: GlobalClass) is_null(): bool {
   return g.ref == 0 as usize;
 }
 
@@ -427,7 +427,7 @@ pub function exception_clear(env: Env): usize {
 
 // Clears a pending exception and releases the local throwable reference
 // returned by ExceptionOccurred.
-function clear_if_thrown(env: Env): boolean {
+function clear_if_thrown(env: Env): bool {
   let thrown = exception_occurred(env);
   if (thrown.is_null()) {
     return false;
@@ -477,7 +477,7 @@ pub function delete_weak_global_ref(env: Env, w: WeakGlobal): usize {
 
 // Starts a frame with room for `capacity` local references. It is false,
 // with the exception cleared, when the VM has no memory for the frame.
-pub function push_local_frame(env: Env, capacity: i32): boolean {
+pub function push_local_frame(env: Env, capacity: i32): bool {
   if (call1(env, 19, capacity as usize) as i32 != 0) {
     exception_clear(env);
     return false;
@@ -928,7 +928,7 @@ pub function call_object(env: Env, obj: usize, name: string, sig: string, values
 // Calls the void method `name` of `obj`, with the signature `sig` and the
 // arguments `values`. It is false, and it clears the exception, when the
 // method throws.
-pub function call_void(env: Env, obj: usize, name: string, sig: string, values: usize[]): boolean {
+pub function call_void(env: Env, obj: usize, name: string, sig: string, values: usize[]): bool {
   let args: usize = jvalues(values);
   let class = get_object_class(env, obj);
   let done: usize = call_void_method_a(env, obj, get_method_id(env, class.borrow(), name, sig), args);
@@ -994,7 +994,7 @@ pub function (x: Object) local(): Local {
 }
 
 // True for the Java value null.
-pub function (x: Object) is_null(): boolean {
+pub function (x: Object) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -1193,7 +1193,7 @@ pub function write_static_field(env: Env, result: i32, clazz: Class, field: Stat
 }
 
 // The value 1 for true and 0 for false, as a jvalue holds a boolean.
-pub function jbool(b: boolean): usize {
+pub function jbool(b: bool): usize {
   if (b) {
     return 1 as usize;
   }

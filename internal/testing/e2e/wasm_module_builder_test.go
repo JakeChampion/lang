@@ -77,8 +77,8 @@ function main(): i32 {
 
     // Scan section IDs; require a memory (5) and a start (8) section
     // to be present — proves with_memory/with_start set their gates.
-    let saw_mem: boolean = false;
-    let saw_start: boolean = false;
+    let saw_mem: bool = false;
+    let saw_start: bool = false;
     let i: i32 = 8; // past the 8-byte preamble
     // Cheap structural scan: section id byte then LEB body size.
     // Bodies here are small (<128), so the size is a single byte.

@@ -37,9 +37,9 @@ function main(): i32 { return mk(3i32)(4i32) & 63i32; }`, 14},
     let fs: ((i32) => i32)[] = [((x0: i32) => (lf(x0) * 2i32)), ((x1: i32) => x1)];
     return fs[0i32](3i32) & 63i32;
 }`, 8},
-	{"passthrough-arg-captures-fn-local", `function pick[T](cond: boolean, a: T, b: T): T { return if (cond) { a } else { b }; }
+	{"passthrough-arg-captures-fn-local", `function pick[T](cond: bool, a: T, b: T): T { return if (cond) { a } else { b }; }
 function main(): i32 {
-    function lf(x: i32): boolean { return false; }
+    function lf(x: i32): bool { return false; }
     let v1: (i32) => i32 = pick(true, ((x0: i32) => (if (lf(4i32)) { x0 } else { 34i32 })), ((x1: i32) => 5i32));
     return v1(3i32) & 255i32;
 }`, 34},
@@ -57,11 +57,11 @@ function main(): i32 {
     let v1: i64[] = (if (true) { [806i64, lf(1i32), 155i64] } else { [452i64] });
     return (v1[1i32] as i32) & 63i32;
 }`, 53},
-	{"wide-fn-param-called-directly", `function mk(lf: (i64) => boolean): i32 {
+	{"wide-fn-param-called-directly", `function mk(lf: (i64) => bool): i32 {
     return (if (lf(4i64)) { 7i32 } else { 34i32 });
 }
 function main(): i32 { return mk(((y: i64) => (y > 3i64))) & 63i32; }`, 7},
-	{"wide-fn-param-captured", `function mk(lf: (i64) => boolean): (i32) => i32 {
+	{"wide-fn-param-captured", `function mk(lf: (i64) => bool): (i32) => i32 {
     return ((x0: i32) => (if (lf(4i64)) { x0 } else { 34i32 }));
 }
 function main(): i32 { return mk(((y: i64) => (y > 9i64)))(3i32) & 63i32; }`, 34},
@@ -87,7 +87,7 @@ function main(): i32 { return mk(((y: f32) => ((y * 4.0f32) as i32)))(1i32) & 63
 }
 function main(): i32 { return mk(((y: f32) => ((y * 4.0f32) as i32))) & 63i32; }`, 11},
 	{"nested-wide-fn-local-captured", `function mk(): (i32) => i32 {
-    function lf(p: i64): boolean { return p > 3i64; }
+    function lf(p: i64): bool { return p > 3i64; }
     return ((x0: i32) => (if (lf(4i64)) { x0 * 5i32 } else { 34i32 }));
 }
 function main(): i32 { return mk()(3i32) & 63i32; }`, 15},

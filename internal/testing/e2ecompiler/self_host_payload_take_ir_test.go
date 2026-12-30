@@ -46,7 +46,7 @@ function main(): i32 {
     return 0;
 }`, 1000},
 	{"element-take-survives-a-keeping-update", `import "std/array";
-struct Send { buf: u8[], fin: boolean }
+struct Send { buf: u8[], fin: bool }
 struct St { id: i64, send: Send }
 struct Streams { list: St[], n: i32, refused: string }
 function refuse(own s: Streams, why: string): Streams {
@@ -72,7 +72,7 @@ function main(): i32 {
     return 0;
 }`, 20},
 	{"element-take-through-spliced-update", `import "std/array";
-struct Send { buf: u8[], fin: boolean }
+struct Send { buf: u8[], fin: bool }
 struct St { id: i64, send: Send }
 struct Streams { list: St[], n: i32, refused: string }
 function refuse(s: Streams, why: string): Streams {
@@ -172,13 +172,13 @@ function main(): i32 {
 }`, 10},
 	{"element-take-across-a-branch", `import "std/array";
 struct Frames { buf: u8[], left: i64 }
-struct Req { id: i64, frames: Frames, fin: boolean }
+struct Req { id: i64, frames: Frames, fin: bool }
 struct Sess { reqs: Req[], n: i32, tag: string }
 function put(s: Sess, i: i32, r: Req): Sess {
     return Sess { ...s, reqs: s.reqs.with(i, r) };
 }
 @noinline
-function on_bytes(s: Sess, i: i32, bytes: u8[], fin: boolean): Sess {
+function on_bytes(s: Sess, i: i32, bytes: u8[], fin: bool): Sess {
     let r: Req = s.reqs[i];
     r = Req { ...r, frames: Frames { ...r.frames, buf: r.frames.buf.concat(bytes) }, fin: r.fin || fin };
     return put(s, i, r);
@@ -241,14 +241,14 @@ function main(): i32 {
     return 0;
 }`, 1100},
 	{"element-take-through-a-reused-donor", `import "std/array";
-struct Req { buf: u8[], fin: boolean }
+struct Req { buf: u8[], fin: bool }
 struct St { reqs: Req[], n: i32 }
 struct H { st: St, tag: i32 }
 @noinline
-function feed(h: H, i: i32, data: u8[], fin: boolean): H {
+function feed(h: H, i: i32, data: u8[], fin: bool): H {
     let r: Req = h.st.reqs[i];
     let buf: u8[] = r.buf.concat(data);
-    let done: boolean = r.fin || fin;
+    let done: bool = r.fin || fin;
     let st: St = St { ...h.st, reqs: h.st.reqs.with(i, Req { ...r, buf: buf, fin: done }) };
     return H { ...h, st: st };
 }

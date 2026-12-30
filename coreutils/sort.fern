@@ -199,19 +199,19 @@ function help_text(): string {
   return out;
 }
 
-function is_blank_b(c: i32): boolean {
+function is_blank_b(c: i32): bool {
   return c == 32 || c == 9 || c == 10;
 }
 
-function is_print_b(c: i32): boolean {
+function is_print_b(c: i32): bool {
   return c >= 32 && c < 127;
 }
 
-function is_digit_b(c: i32): boolean {
+function is_digit_b(c: i32): bool {
   return c >= 48 && c <= 57;
 }
 
-function is_alnum_b(c: i32): boolean {
+function is_alnum_b(c: i32): bool {
   return c >= 48 && c <= 57 || c >= 65 && c <= 90 || c >= 97 && c <= 122;
 }
 
@@ -234,14 +234,14 @@ function ignore_nondictionary(): i32 {
   return 2;
 }
 
-function ignored(kind: i32, c: i32): boolean {
+function ignored(kind: i32, c: i32): bool {
   if (kind == ignore_nonprinting()) {
     return !is_print_b(c);
   }
   return !is_alnum_b(c) && !is_blank_b(c);
 }
 
-struct Key { sword: u64, schar: u64, eword: u64, echar: u64, skipsblanks: boolean, skipeblanks: boolean, ignore: i32, translate: boolean, numeric: boolean, general: boolean, human: boolean, month: boolean, version: boolean, random: boolean, reverse: boolean, obsolete: boolean }
+struct Key { sword: u64, schar: u64, eword: u64, echar: u64, skipsblanks: bool, skipeblanks: bool, ignore: i32, translate: bool, numeric: bool, general: bool, human: bool, month: bool, version: bool, random: bool, reverse: bool, obsolete: bool }
 
 function field_max(): u64 {
   return 18446744073709551615 as u64;
@@ -255,11 +255,11 @@ function global_key_new(): Key {
   return Key { ...key_new(), sword: field_max() };
 }
 
-function key_numeric(k: Key): boolean {
+function key_numeric(k: Key): bool {
   return k.numeric || k.general || k.human;
 }
 
-function default_key_compare(k: Key): boolean {
+function default_key_compare(k: Key): bool {
   return !(k.ignore != ignore_none() || k.translate || k.skipsblanks || k.skipeblanks || key_numeric(k) || k.month || k.version || k.random);
 }
 
@@ -267,7 +267,7 @@ function tab_default(): i32 {
   return -1;
 }
 
-struct Conf { keys: Key[], tab: i32, reverse: boolean, unique: boolean, stable: boolean, term: i32, seed: [u8], debug: boolean, gkey_only: boolean }
+struct Conf { keys: Key[], tab: i32, reverse: bool, unique: bool, stable: bool, term: i32, seed: [u8], debug: bool, gkey_only: bool }
 
 function die(msg: string): void {
   gnu.error(msg);
@@ -282,7 +282,7 @@ function bad_field(spec: string, msgid: string): string {
   return msgid + ": invalid field specification " + gnu.quote(spec);
 }
 
-function parse_count(s: string, from: i32): (u64, i32, boolean) {
+function parse_count(s: string, from: i32): (u64, i32, bool) {
   let i = from;
   while (i < s.len() && gnu.is_blank(s[i] as i32)) {
     i += 1;
@@ -310,7 +310,7 @@ function parse_count(s: string, from: i32): (u64, i32, boolean) {
 }
 
 function parse_field_count(spec: string, from: i32, msgid: string): Result[(u64, i32), string] {
-  let r: (u64, i32, boolean) = parse_count(spec, from);
+  let r: (u64, i32, bool) = parse_count(spec, from);
   if (!r.2) {
     return Err(msgid + ": invalid count at start of " + gnu.quote(slice_unchecked(spec, from, spec.len()) + ""));
   }
@@ -637,7 +637,7 @@ function skip_zeros(text: u8[], from: i32, end: i32): i32 {
   return i;
 }
 
-function nonzero_after(text: u8[], from: i32, end: i32): boolean {
+function nonzero_after(text: u8[], from: i32, end: i32): bool {
   let i = skip_zeros(text, from, end);
   if (byte_at(text, i, end) == 46) {
     i = skip_zeros(text, i + 1, end);
@@ -945,7 +945,7 @@ function modified_key_bytes(k: Key, text: u8[], lo: i32, hi: i32): u8[] {
   return bytes;
 }
 
-function plain_version(k: Key): boolean {
+function plain_version(k: Key): bool {
   return k.version && !k.random && k.ignore == ignore_none() && !k.translate;
 }
 
@@ -1081,7 +1081,7 @@ function numeric_key(text: u8[], a0: i32, a1: i32): i64 {
   return key;
 }
 
-function plain_numeric(k: Key): boolean {
+function plain_numeric(k: Key): bool {
   return k.numeric && !k.general && !k.human && !k.random;
 }
 
@@ -1192,7 +1192,7 @@ function compare_at(c: Conf, text: u8[], input: byte_input.Array, lines: i64[], 
   return r;
 }
 
-function in_order(c: Conf, text: u8[], lines: i64[]): boolean {
+function in_order(c: Conf, text: u8[], lines: i64[]): bool {
   let i = 1;
   while (i < lines.len()) {
     if (compare(c, text, lines[i - 1], text, lines[i]) > 0) {
@@ -1359,11 +1359,11 @@ function line_words(c: Conf, text: u8[], lines: i64[], nkeys: i64[], spans: i64[
   return out2;
 }
 
-function word_signed(c: Conf): boolean {
+function word_signed(c: Conf): bool {
   return c.keys.len() > 0 && plain_numeric(c.keys[0]);
 }
 
-function word_reversed(c: Conf): boolean {
+function word_reversed(c: Conf): bool {
   if (c.keys.len() > 0) {
     return c.keys[0].reverse;
   }
@@ -1384,7 +1384,7 @@ function read_size(): i32 {
   return 262144;
 }
 
-function read_into(h: usize, path: string, name_list: boolean): Result[i32, string] {
+function read_into(h: usize, path: string, name_list: bool): Result[i32, string] {
   let r = stdin();
   if (path != "-") {
     match (open_reader(path)) {
@@ -1403,7 +1403,7 @@ function read_into(h: usize, path: string, name_list: boolean): Result[i32, stri
   return last;
 }
 
-function read_into_from(h: usize, r: Reader, path: string, name_list: boolean): Result[i32, string] {
+function read_into_from(h: usize, r: Reader, path: string, name_list: bool): Result[i32, string] {
   let last = -1;
   while (true) {
     match (r.read_chunk_bytes(read_size())) {
@@ -1477,7 +1477,7 @@ function check_input(path: string): Result[void, IoError] {
   }
 }
 
-function inputs_readable(files: string[]): boolean {
+function inputs_readable(files: string[]): bool {
   let i = 0;
   while (i < files.len()) {
     if (files[i] != "-") {
@@ -1494,7 +1494,7 @@ function inputs_readable(files: string[]): boolean {
   return true;
 }
 
-struct Out { w: io_buffered.BufWriter, file: string, to_stdout: boolean }
+struct Out { w: io_buffered.BufWriter, file: string, to_stdout: bool }
 
 // Acquire the output before reading inputs, without truncating an input alias.
 function open_output(a: Args): Result[Writer, IoError] {
@@ -1855,7 +1855,7 @@ function decimal_end(text: u8[], start: i32, end: i32): i32 {
   return p;
 }
 
-function raw_number_end(text: u8[], beg: i32, lim: i32, human: boolean): i32 {
+function raw_number_end(text: u8[], beg: i32, lim: i32, human: bool): i32 {
   let p = beg;
   if (p < lim && text[p] as i32 == 45) {
     p += 1;
@@ -1871,7 +1871,7 @@ function raw_number_end(text: u8[], beg: i32, lim: i32, human: boolean): i32 {
   return p;
 }
 
-function debug_key(own o: Out, c: Conf, text: u8[], lo: i32, hi: i32, k: Key, has_key: boolean): Out {
+function debug_key(own o: Out, c: Conf, text: u8[], lo: i32, hi: i32, k: Key, has_key: bool): Out {
   let beg = lo;
   let lim = hi;
   if (has_key) {
@@ -1986,7 +1986,7 @@ function obsolete_advice(k: Key): string {
   return "obsolescent key " + gnu.quote(old) + " used; consider " + gnu.quote(fresh) + " instead";
 }
 
-function spans_fields(k: Key): boolean {
+function spans_fields(k: Key): bool {
   let sfield = k.sword;
   if (sfield == field_max()) {
     sfield = 0;
@@ -1994,7 +1994,7 @@ function spans_fields(k: Key): boolean {
   return sfield < k.eword;
 }
 
-function key_warnings(keys: Key[], tab: i32, gkey_only: boolean, gkey: Key, last_resort: boolean): void {
+function key_warnings(keys: Key[], tab: i32, gkey_only: bool, gkey: Key, last_resort: bool): void {
   gnu.error("text ordering performed using simple byte comparison");
   let ugkey = gkey;
   let span = false;
@@ -2059,7 +2059,7 @@ function unused_globals(u: Key, k: Key): Key {
   return Key { ...out, skipsblanks: out.skipsblanks && !k.skipsblanks, skipeblanks: out.skipeblanks && !k.skipeblanks, month: out.month && !k.month, numeric: out.numeric && !k.numeric, general: out.general && !k.general, human: out.human && !k.human, random: out.random && !k.random, version: out.version && !k.version, reverse: out.reverse && !k.reverse };
 }
 
-function numeric_locale_warnings(tab: i32, span: boolean, general_span: boolean): void {
+function numeric_locale_warnings(tab: i32, span: bool, general_span: bool): void {
   if (tab == 46) {
     if (span) {
       gnu.error("field separator " + gnu.quote(".") + " is treated as a decimal point in numbers");
@@ -2076,7 +2076,7 @@ function numeric_locale_warnings(tab: i32, span: boolean, general_span: boolean)
   gnu.error("numbers use " + gnu.quote(".") + " as a decimal point in this locale");
 }
 
-function check_order(c: Conf, name: string, quiet: boolean): i32 {
+function check_order(c: Conf, name: string, quiet: bool): i32 {
   let r = stdin();
   if (name != "-") {
     match (open_reader(name)) {
@@ -2096,7 +2096,7 @@ function check_order(c: Conf, name: string, quiet: boolean): i32 {
   return status;
 }
 
-function check_reader(c: Conf, r: Reader, name: string, quiet: boolean): i32 {
+function check_reader(c: Conf, r: Reader, name: string, quiet: bool): i32 {
   let buf: u8[] = [];
   let prev = -1i64;
   let at = 0;
@@ -2216,7 +2216,7 @@ function declare_options(): gnu.Opt[] {
   return opts;
 }
 
-struct Args { gkey: Key, keys: Key[], tab: i32, have_tab: boolean, checkonly: i32, merge: boolean, unique: boolean, stable: boolean, zero: boolean, debug: boolean, outfile: string, have_out: boolean, randsource: string, have_rand: boolean, files: string[], files0: string, have_files0: boolean }
+struct Args { gkey: Key, keys: Key[], tab: i32, have_tab: bool, checkonly: i32, merge: bool, unique: bool, stable: bool, zero: bool, debug: bool, outfile: string, have_out: bool, randsource: string, have_rand: bool, files: string[], files0: string, have_files0: bool }
 
 function args_new(): Args {
   let keys: Key[] = [];
@@ -2370,7 +2370,7 @@ pub function main(): i32 {
   return run(a);
 }
 
-function operand(a0: Args, g0: gnu.Getopt, tok: string, obsolete_usage: boolean, posixly: boolean): Result[(Args, gnu.Getopt), string] {
+function operand(a0: Args, g0: gnu.Getopt, tok: string, obsolete_usage: bool, posixly: bool): Result[(Args, gnu.Getopt), string] {
   let a = a0;
   let g = g0;
   if (tok.len() == 0 || tok[0] as i32 != 43) {
@@ -2391,14 +2391,14 @@ function operand(a0: Args, g0: gnu.Getopt, tok: string, obsolete_usage: boolean,
     return Ok((Args { ...a, files: a.files.append(tok) }, g));
   }
   let k = key_new();
-  let r: (u64, i32, boolean) = parse_count(tok, 1);
+  let r: (u64, i32, bool) = parse_count(tok, 1);
   if (!r.2) {
     return Ok((Args { ...a, files: a.files.append(tok) }, g));
   }
   k = Key { ...k, sword: r.0 };
   let i = r.1;
   if (i < tok.len() && tok[i] as i32 == 46) {
-    let c: (u64, i32, boolean) = parse_count(tok, i + 1);
+    let c: (u64, i32, bool) = parse_count(tok, i + 1);
     if (!c.2) {
       return Ok((Args { ...a, files: a.files.append(tok) }, g));
     }
@@ -2537,7 +2537,7 @@ function sort_letter(w: i32): string {
 }
 
 function parallel(a: Args, v: string): Result[Args, string] {
-  let r: (u64, i32, boolean) = parse_count(v, 0);
+  let r: (u64, i32, bool) = parse_count(v, 0);
   if (!r.2) {
     return Err(xstrtol_message(1, "--parallel", v));
   }
@@ -2550,7 +2550,7 @@ function parallel(a: Args, v: string): Result[Args, string] {
   return Ok(a);
 }
 
-function valid_batch_size(v: string): boolean {
+function valid_batch_size(v: string): bool {
   let count: (u64, i32) = gnu.parse_number(v);
   if (count.1 == 1 || count.1 == 4) {
     let status = 1;
@@ -2789,7 +2789,7 @@ function sort_to(c: Conf, a: Args, files: string[], own w: Writer): i32 {
   return 0;
 }
 
-struct Feeds { failed: boolean, rs: Reader[], names: string[], eof: boolean[], fresh: u8[] }
+struct Feeds { failed: bool, rs: Reader[], names: string[], eof: bool[], fresh: u8[] }
 
 function merge_files(c: Conf, a: Args, files: string[], own w: Writer): i32 {
   let n = files.len();
@@ -2831,7 +2831,7 @@ function merge_files(c: Conf, a: Args, files: string[], own w: Writer): i32 {
   }
 }
 
-function merge_feeds(c: Conf, unique: boolean, own m: Feeds, own bufs: u8[][], own at: i32[], own cur: i64[], own out: Out): i32 {
+function merge_feeds(c: Conf, unique: bool, own m: Feeds, own bufs: u8[][], own at: i32[], own cur: i64[], own out: Out): i32 {
   let n = m.rs.len();
   let term = c.term;
   let h = out.w.handle();
@@ -2917,7 +2917,7 @@ function close_feeds(own m: Feeds): void {
   }
 }
 
-function open_feed(own m: Feeds, path: string, o_file: boolean, o_dev: i64, o_ino: i64, term: i32): Feeds {
+function open_feed(own m: Feeds, path: string, o_file: bool, o_dev: i64, o_ino: i64, term: i32): Feeds {
   let r = stdin();
   if (path != "-") {
     match (open_reader(path)) {

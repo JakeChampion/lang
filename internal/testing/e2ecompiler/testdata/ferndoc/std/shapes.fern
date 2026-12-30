@@ -47,7 +47,7 @@ pub function first[T](xs: T[]): Option[T] {
 }
 
 // count returns the number of keys that test accepts.
-pub function count(m: Map[string, i32], test: (Map[string, i32], string) => boolean): i32 {
+pub function count(m: Map[string, i32], test: (Map[string, i32], string) => bool): i32 {
   let n = 0;
   for k in m.keys() {
     if (test(m, k)) {

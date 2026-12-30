@@ -24,7 +24,7 @@ function main(): i32 {
 	if (__rc_underflow_count() != 0) { return 99; }
 	return a + b;
 }`, 10, true},
-		{"consumed-tuple-destructure", `function tup(t: (string, i32), re: boolean): i32 {
+		{"consumed-tuple-destructure", `function tup(t: (string, i32), re: bool): i32 {
 	if (re) { t = ("xyz", 10); }
 	let (s, k) = t;
 	return k + s.len();
@@ -36,7 +36,7 @@ function main(): i32 {
 	if (__rc_underflow_count() != 0) { return 99; }
 	return a + b + t.1;
 }`, 18, false},
-		{"consumed-tuple-alias", `function g(t: (i32[], i32), re: boolean): i32 {
+		{"consumed-tuple-alias", `function g(t: (i32[], i32), re: bool): i32 {
 	if (re) { t = ([7], 3); }
 	let u = t;
 	return u.0[0] + u.1;

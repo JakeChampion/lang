@@ -5,9 +5,9 @@ import "./session";
 // Two engines joined by a simulated link: each message arrives `delay`
 // milliseconds after it is sent, in order. The capture flags follow the
 // Capture actions, as the audio pipeline would.
-struct Flight { at: i64, to_b: boolean, m: protocol.Message }
+struct Flight { at: i64, to_b: bool, m: protocol.Message }
 
-struct Sim { a: session.Session, b: session.Session, cap_a: boolean, cap_b: boolean, wire: Flight[], head: i32, now: i64, delay: i64, notices: string[], both: i32, mismatch: i32 }
+struct Sim { a: session.Session, b: session.Session, cap_a: bool, cap_b: bool, wire: Flight[], head: i32, now: i64, delay: i64, notices: string[], both: i32, mismatch: i32 }
 
 function sim(delay: i32): Sim {
   let s = Sim { a: session.new(), b: session.new(), cap_a: false, cap_b: false, wire: [], head: 0, now: 0 as i64, delay: delay as i64, notices: [], both: 0, mismatch: 0 };
@@ -31,7 +31,7 @@ function hellos(s: Sim): Sim {
 }
 
 // Applies one event to side A (`to_a`) or B, then the resulting actions.
-function event(s: Sim, to_a: boolean, e: session.Event): Sim {
+function event(s: Sim, to_a: bool, e: session.Event): Sim {
   let acts: session.Action[] = [];
   if (to_a) {
     let (next, out) = session.step(s.a, e, s.now);
@@ -227,7 +227,7 @@ function test_late_grant_cannot_start_a_second_speaker(): test.TestOutcome {
   return test.assert_eq(state_of(a2) + " " + state_of(b1) + " " + captures(acts, true).to_string(), "TRANSMITTING CONNECTED_LISTENING false");
 }
 
-function captures(acts: session.Action[], on: boolean): boolean {
+function captures(acts: session.Action[], on: bool): bool {
   for a in acts {
     match (a) {
       session.Capture(value) => {
@@ -241,7 +241,7 @@ function captures(acts: session.Action[], on: boolean): boolean {
   return false;
 }
 
-function releases(acts: session.Action[], request: i32): boolean {
+function releases(acts: session.Action[], request: i32): bool {
   for a in acts {
     match (a) {
       session.Send(protocol.PttRelease(r)) => {

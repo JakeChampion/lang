@@ -32,7 +32,7 @@ function main(): i32 { let r = RangeIter { cur: 0, end: 5 }; return sum_it(r); }
 	{"generic-two-impls", `pub trait Iterator[T] { function (self: Self) next(): Option[(T, Self)]; }
 struct RangeIter { cur: i32, end: i32 }
 impl Iterator[i32] for RangeIter { function (self: Self) next(): Option[(i32, Self)] { if (self.cur >= self.end) { return None; } return Some((self.cur, RangeIter { cur: self.cur + 1, end: self.end })); } }
-struct Single { v: i32, done: boolean }
+struct Single { v: i32, done: bool }
 impl Iterator[i32] for Single { function (self: Self) next(): Option[(i32, Self)] { if (self.done) { return None; } return Some((self.v, Single { v: self.v, done: true })); } }
 function sum_it[I: Iterator[i32]](it: I): i32 { let total = 0; let cur = it; let go = true; while (go) { match (cur.next()) { Some(t) => { total = total + t.0; cur = t.1; }, None => { go = false; }, } } return total; }
 function main(): i32 { return sum_it(RangeIter { cur: 0, end: 5 }) + sum_it(Single { v: 7, done: false }); }`, 17},

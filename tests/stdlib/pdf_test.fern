@@ -18,7 +18,7 @@ function text(b: [u8]): string {
   return unsafe { string_from_bytes_unchecked(copy) };
 }
 
-function same(a: [u8], b: [u8]): boolean {
+function same(a: [u8], b: [u8]): bool {
   if (a.len() != b.len()) {
     return false;
   }
@@ -175,7 +175,7 @@ function test_images(): test.TestOutcome {
   ]);
 }
 
-function near(a: f64, b: f64): boolean {
+function near(a: f64, b: f64): bool {
   return (a - b).abs() < 0.001;
 }
 
@@ -336,7 +336,7 @@ function test_jpeg(): test.TestOutcome {
     table_fault(all) == "", find(all, "/Width 16 /Height 8 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length " + file.len().to_string() + " >>", 0) > 0,
     same(stream_of(all, 5), file),
   ];
-  let want: boolean[] = [];
+  let want: bool[] = [];
   for _ in 0..got.len() {
     want = want.append(true);
   }

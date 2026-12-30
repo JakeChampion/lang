@@ -27,7 +27,7 @@ import "./ssaretainedtext" as retainedtext;
 import "./ssaconstructorisas" as constructorisas;
 import "./ssasmallcallerflows" as smallcallerflows;
 
-function require(ok: boolean, code: i32): void {
+function require(ok: bool, code: i32): void {
   if (!ok) {
     exit(code);
   }
@@ -54,7 +54,7 @@ function find(rows: ssaprepare.Emitted[], name: string): i32 {
   return -1;
 }
 
-function selection(g: ircore.Gated, arm: boolean): void {
+function selection(g: ircore.Gated, arm: bool): void {
   let changed = irtables.LowerResult { ...g.cache[0], ops: [ir.op_const_i32(37), ir.op_return()] };
   let tail = irtables.LowerResult { ...changed, name: "retained_tail" };
   let loser = irtables.LowerResult { ...tail, ops: [ir.op_const_i32(99), ir.op_return()] };
@@ -78,7 +78,7 @@ function selection(g: ircore.Gated, arm: boolean): void {
   require(unknown.bodies[0].body.selected.origin.producer < 0, 19);
 }
 
-function settled(g: ircore.Gated, arm: boolean): void {
+function settled(g: ircore.Gated, arm: bool): void {
   let off = retained.emit(g, g.cache, g.physical, arm, false, true, 0, -1);
   let on = retained.emit(g, g.cache, g.physical, arm, true, true, 0, -1);
   require(off.bodies.len() == 0 && off.text == on.text, 20);
@@ -134,7 +134,7 @@ function renamed(g: ircore.Gated): void {
   base.release();
 }
 
-function debug_body(g: ircore.Gated, arm: boolean, var_rows: boolean): void {
+function debug_body(g: ircore.Gated, arm: bool, var_rows: bool): void {
   let recs = buf_new(4096);
   let r = irtables.LowerResult { ...g.cache[0], n_locals: 1, ops: [ir.op_const_i32(43), ir.op_store_local(0), ir.op_load_local(0), ir.op_return()], dbg_slots: [0], dbg_names: ["observed"], dbg_types: ["i32"] };
   let rows: ssaprepare.Emitted[] = [];

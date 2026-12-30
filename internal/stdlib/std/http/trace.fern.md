@@ -22,13 +22,13 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<3 pub struct Context>>
 
-<<4 pub function (c: Context) sampled(): boolean>>
+<<4 pub function (c: Context) sampled(): bool>>
 
-<<5 function __parent_shape(s: string): boolean>>
+<<5 function __parent_shape(s: string): bool>>
 
 <<6 pub function parse_state(v: string): Result[string, headers.HeaderValueError]>>
 
-<<7 function __state_key(k: string): boolean>>
+<<7 function __state_key(k: string): bool>>
 ```
 
 ### `module introduction`
@@ -53,11 +53,11 @@ import "std/option";
 pub struct Context { trace_id: string, span_id: string, flags: i32, state: string }
 ```
 
-### `4 pub function (c: Context) sampled(): boolean`
+### `4 pub function (c: Context) sampled(): bool`
 
 ```fern
-<<4 pub function (c: Context) sampled(): boolean>>=
-pub function (c: Context) sampled(): boolean {
+<<4 pub function (c: Context) sampled(): bool>>=
+pub function (c: Context) sampled(): bool {
   return (c.flags & 1) != 0;
 }
 
@@ -140,11 +140,11 @@ function __parse(v: string): Option[Context] {
 }
 ```
 
-### `5 function __parent_shape(s: string): boolean`
+### `5 function __parent_shape(s: string): bool`
 
 ```fern
-<<5 function __parent_shape(s: string): boolean>>=
-function __parent_shape(s: string): boolean {
+<<5 function __parent_shape(s: string): bool>>=
+function __parent_shape(s: string): bool {
   if (s.len() < 55 || s[2] != b'-' || s[35] != b'-' || s[52] != b'-') {
     return false;
   }
@@ -201,29 +201,29 @@ function __parse_state(v: string): Option[string] {
 }
 ```
 
-### `7 function __state_key(k: string): boolean`
+### `7 function __state_key(k: string): bool`
 
 ```fern
-<<7 function __state_key(k: string): boolean>>=
-function __state_key(k: string): boolean {
+<<7 function __state_key(k: string): bool>>=
+function __state_key(k: string): bool {
   let Some(at) = k.index_of("@") else {
     return k.len() <= 256 && __key_start(k[0], false) && __key_rest(k.drop(1));
   };
   return __tenant_key(k.take(at), k.drop(at + 1));
 }
 
-function __tenant_key(tenant: string, system: string): boolean {
+function __tenant_key(tenant: string, system: string): bool {
   if (tenant.len() == 0 || tenant.len() > 241 || system.len() == 0 || system.len() > 14) {
     return false;
   }
   return __key_start(tenant[0], true) && __key_rest(tenant.drop(1)) && __key_start(system[0], false) && __key_rest(system.drop(1));
 }
 
-function __key_start(b: u8, digit: boolean): boolean {
+function __key_start(b: u8, digit: bool): bool {
   return b >= b'a' && b <= b'z' || digit && b >= b'0' && b <= b'9';
 }
 
-function __key_rest(s: string): boolean {
+function __key_rest(s: string): bool {
   for b in s.bytes() {
     let ok = b >= b'a' && b <= b'z' || b >= b'0' && b <= b'9' || b == b'_' || b == b'-' || b == b'*' || b == b'/';
     if (!ok) {
@@ -233,7 +233,7 @@ function __key_rest(s: string): boolean {
   return true;
 }
 
-function __state_value(v: string): boolean {
+function __state_value(v: string): bool {
   if (v.len() == 0 || v.len() > 256 || v[v.len() - 1] == b' ') {
     return false;
   }
@@ -245,7 +245,7 @@ function __state_value(v: string): boolean {
   return true;
 }
 
-function __id_ok(s: string): boolean {
+function __id_ok(s: string): bool {
   if (!__lower_hex(s)) {
     return false;
   }
@@ -257,7 +257,7 @@ function __id_ok(s: string): boolean {
   return false;
 }
 
-function __lower_hex(s: string): boolean {
+function __lower_hex(s: string): bool {
   for b in s.bytes() {
     if (!(b >= b'0' && b <= b'9' || b >= b'a' && b <= b'f')) {
       return false;

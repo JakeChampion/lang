@@ -65,7 +65,7 @@ pub struct Next { kind: i32, value: json.JsonValue, message: string }
 
 // One file of the input, and its text once the source has read it. The
 // name of stdin is "".
-pub struct File { name: string, text: string, loaded: boolean }
+pub struct File { name: string, text: string, loaded: bool }
 
 // The input files, and the place of the next value in the file `at`.
 //
@@ -88,27 +88,27 @@ pub struct Source {
   at: i32,
   text: string,
   pos: i32,
-  fast: boolean,
-  slow: boolean,
+  fast: bool,
+  slow: bool,
   pending: reader.Value[],
   next_pending: i32,
   base: i32,
   error: string,
   error_at: i32,
-  raw: boolean,
-  seq: boolean,
+  raw: bool,
+  seq: bool,
   end: i32,
-  started: boolean,
-  slurp: boolean,
-  unreadable: boolean,
-  gave: boolean,
-  named_at_end: boolean,
+  started: bool,
+  slurp: bool,
+  unreadable: bool,
+  gave: bool,
+  named_at_end: bool,
   carry: string,
   open: i32,
-  stopped: boolean,
+  stopped: bool,
   resume: i32,
-  resumed: boolean,
-  waiting: boolean,
+  resumed: bool,
+  waiting: bool,
   carried: i32,
   lines_before: i32,
   column_before: i32,
@@ -122,7 +122,7 @@ pub function empty(): Source {
 // The values of the files `names`, or of stdin when there is none. With
 // `raw`, each line is a string. The source reads a file when it gets to it,
 // so a program that reads no input does not read stdin.
-pub function source(names: string[], raw: boolean, seq: boolean): Source {
+pub function source(names: string[], raw: bool, seq: bool): Source {
   let files: File[] = [];
   for n in names {
     files = files.append(File { name: n, text: "", loaded: false });
@@ -133,7 +133,7 @@ pub function source(names: string[], raw: boolean, seq: boolean): Source {
   return of_files(files, raw, seq);
 }
 
-function of_files(files: File[], raw: boolean, seq: boolean): Source {
+function of_files(files: File[], raw: bool, seq: bool): Source {
   return Source { files: files, at: -1, text: "", pos: 0, fast: true, slow: false, pending: [], next_pending: 0, base: 0, error: "", error_at: 0, raw: raw, seq: seq, end: 0, started: false, slurp: false, unreadable: false, gave: false, named_at_end: false, carry: "", open: -1, stopped: false, resume: -1, resumed: false, waiting: seq, carried: 0, lines_before: 0, column_before: 0 };
 }
 
@@ -234,7 +234,7 @@ function last_read_start(text: string, from: i32): i32 {
 }
 
 // Whether `s` has a `\u` escape of a high surrogate.
-function has_high_surrogate(s: string): boolean {
+function has_high_surrogate(s: string): bool {
   let i = 0;
   while (i + 3 < s.len()) {
     if (s[i] == b'\\' && s[i + 1] == b'u' && (s[i + 2] == b'd' || s[i + 2] == b'D')) {
@@ -248,13 +248,13 @@ function has_high_surrogate(s: string): boolean {
   return false;
 }
 
-function is_space(b: u8): boolean {
+function is_space(b: u8): bool {
   return b == b' ' || b == b'\t' || b == b'\n' || b == b'\r';
 }
 
 // Whether a literal can end before the byte at `i`: jq ends a literal at
 // white space and at the start of a string, an array or an object.
-function literal_ends(s: string, i: i32): boolean {
+function literal_ends(s: string, i: i32): bool {
   if (i >= s.len()) {
     return true;
   }
@@ -387,7 +387,7 @@ function literals(v: json.JsonValue): json.JsonValue {
 }
 
 // `v` with its literals in the form of jq, and whether one changed.
-function canonical_literals(v: json.JsonValue): (json.JsonValue, boolean) {
+function canonical_literals(v: json.JsonValue): (json.JsonValue, bool) {
   match (v) {
     json.JNumber(t) => {
       if (number.in_canonical_form(t)) {
@@ -442,7 +442,7 @@ function canonical_literals(v: json.JsonValue): (json.JsonValue, boolean) {
   }
 }
 
-function is_scalar(v: json.JsonValue): boolean {
+function is_scalar(v: json.JsonValue): bool {
   return match (v) {
     json.JArray(_) => false,
     json.JObject(_) => false,

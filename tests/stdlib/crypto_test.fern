@@ -279,7 +279,7 @@ function test_sha3_one_shots(): test.TestOutcome {
   return test.assert_eq(hex.encode(crypto.sha3_512_new().update("ab".as_bytes()).update("c".as_bytes()).finish()), hex.encode(crypto.sha3_512(abc)));
 }
 
-function rejected_length(r: Result[u8[], crypto.ShakeError], wanted: i32): boolean {
+function rejected_length(r: Result[u8[], crypto.ShakeError], wanted: i32): bool {
   if let Err(e) = r {
     if let InvalidOutputLength(n) = e {
       return n == wanted;

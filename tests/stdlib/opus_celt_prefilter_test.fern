@@ -31,7 +31,7 @@ function hash(xs: [f32]): u32 {
   return h;
 }
 
-function flag(b: boolean): string {
+function flag(b: bool): string {
   if (b) {
     return "1";
   }

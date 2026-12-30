@@ -206,7 +206,7 @@ function field_of(names: (string, i32)[], name: string): i32 {
 }
 
 // The tags have no field.
-pub function (t: Tags) empty(): boolean {
+pub function (t: Tags) empty(): bool {
   return t.title.len() == 0 && t.artist.len() == 0 && t.album.len() == 0 && t.album_artist.len() == 0 && t.track == 0 && t.year == 0 && t.genre.len() == 0 && t.lyrics.len() == 0 && t.gain == 0.0 && t.album_gain == 0.0;
 }
 ```
@@ -215,7 +215,7 @@ pub function (t: Tags) empty(): boolean {
 
 ```fern
 <<texts>>=
-function __fits(at: i32, size: i32, end: i32): boolean {
+function __fits(at: i32, size: i32, end: i32): bool {
   return at >= 0 && at <= end && size >= 0 && size <= end - at;
 }
 
@@ -367,7 +367,7 @@ function utf8_text(input: [u8], from: i32, to: i32): string {
 // The byte order of a UTF-16 text at `at`, and the byte that its units
 // start at: a byte order mark tells the order, and `big` is the order of a
 // text with no mark.
-function byte_order(input: [u8], at: i32, end: i32, big: boolean): (boolean, i32) {
+function byte_order(input: [u8], at: i32, end: i32, big: bool): (bool, i32) {
   if (at + 2 <= end && input[at] == 255u8 && input[at + 1] == 254u8) {
     return (false, at + 2);
   }
@@ -388,7 +388,7 @@ function with_unit(own cps: i32[], high: i32, unit: i32): i32[] {
 
 // The UTF-16 text of the bytes from `from` to `to`, as far as its first
 // zero unit. `big` is the byte order when the text has no byte order mark.
-function utf16(input: [u8], from: i32, to: i32, big: boolean): string {
+function utf16(input: [u8], from: i32, to: i32, big: bool): string {
   let end = to.min(input.len());
   let (order, start) = byte_order(input, from, end, big);
   let at = start;
@@ -449,7 +449,7 @@ function text_as(input: [u8], kind: u8, from: i32, to: i32): string {
 
 // The byte after the end of the text that starts at `at`: a zero byte, or
 // two zero bytes for a text in UTF-16.
-function after_text(input: [u8], at: i32, to: i32, wide: boolean): i32 {
+function after_text(input: [u8], at: i32, to: i32, wide: bool): i32 {
   let p = at;
   while (p < to) {
     if (!wide && input[p] == 0u8) {
@@ -927,7 +927,7 @@ function written_names(): string[] {
   return ["TITLE", "ARTIST", "ALBUM", "ALBUMARTIST", "ALBUM ARTIST", "TRACKNUMBER", "DATE", "YEAR", "GENRE"];
 }
 
-function has(names: string[], name: string): boolean {
+function has(names: string[], name: string): bool {
   for n in names {
     if (n == name) {
       return true;
@@ -1100,7 +1100,7 @@ function kept_comments(input: [u8], from: i32, to: i32): (u8[], string[], i32) {
 }
 
 // The comment from `from` to `to` has a name of `written`.
-function is_written(input: [u8], from: i32, to: i32, written: string[]): boolean {
+function is_written(input: [u8], from: i32, to: i32, written: string[]): bool {
   let eq = from;
   while (eq < to && input[eq] != b'=') {
     eq += 1;
@@ -1128,7 +1128,7 @@ function comment_block(vendor: [u8], comments: string[]): u8[] {
 // The block of FLAC at `at` with the comments of `t` when it is the
 // Vorbis comment block, the byte after it, and its flag of the last block.
 // A block that goes past the end gives no bytes and -1.
-function flac_block(input: [u8], at: i32, t: Tags): (u8[], i32, boolean) {
+function flac_block(input: [u8], at: i32, t: Tags): (u8[], i32, bool) {
   if (!__fits(at, 4, input.len())) {
     return ([], -1, true);
   }

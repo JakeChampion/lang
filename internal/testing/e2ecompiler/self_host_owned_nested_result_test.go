@@ -41,9 +41,9 @@ func ownedNestedResultCases(t *testing.T, bin string, runner []string, dir strin
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			params := "own state: State, flag: boolean"
+			params := "own state: State, flag: bool"
 			if tc.init != "" {
-				params = "flag: boolean"
+				params = "flag: bool"
 			}
 			source := ownedNestedDecls + "function work(" + params + "): i32 { " + tc.init + tc.body + " } function main(): i32 { return 0; }"
 			check := func(label string, ds []driverDiag) {
@@ -88,7 +88,7 @@ func TestSelfHostOwnedNestedResultWasm(t *testing.T) {
 
 func TestSelfHostOwnedNestedResultRuns(t *testing.T) {
 	cli := buildSelfHostCLI(t)
-	source := ownedNestedDecls + `function work(n: i32, flag: boolean): i32 {
+	source := ownedNestedDecls + `function work(n: i32, flag: bool): i32 {
   let state = State { n: n, bytes: [7u8] };
   while (true) {
     match ((state.next(), flag)) {

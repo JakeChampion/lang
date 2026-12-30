@@ -12,7 +12,7 @@ made 5,920 calls, at about 140 K Ir each.
 
 ## What changed
 
-`seen` is now a `boolean[]` from `__alloc_bool(ops.len())`, which is
+`seen` is now a `bool[]` from `__alloc_bool(ops.len())`, which is
 zero from the start.
 
 ## Measured

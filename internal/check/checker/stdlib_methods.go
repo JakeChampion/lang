@@ -67,7 +67,7 @@ var stdlibMethodIndex = map[string]map[string]string{
 		"message":   "core/error",
 		"to_string": "core/error",
 	},
-	"boolean": {
+	"bool": {
 		"cmp":        "core/cmp",
 		"cmp_prefix": "core/cmp",
 		"eq":         "core/cmp",

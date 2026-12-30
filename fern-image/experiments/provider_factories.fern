@@ -2,7 +2,7 @@ enum ProbeFault { Bounds, Order, Cancelled }
 
 struct Cursor { next: i32, bytes: u8[] }
 
-struct ProbeReader { read: (i32, () => boolean) => Result[u8[], ProbeFault] }
+struct ProbeReader { read: (i32, () => bool) => Result[u8[], ProbeFault] }
 
 struct Factory { open: () => Result[ProbeReader, ProbeFault] }
 
@@ -13,7 +13,7 @@ struct Ledger { sessions: ProbeSession[], hits: i32 }
 function factory(bytes: u8[]): Factory {
   let open = (): Result[ProbeReader, ProbeFault] => {
     let state = cell_new(Cursor { next: 0, bytes: bytes });
-    let read = (y: i32, cancelled: () => boolean): Result[u8[], ProbeFault] => {
+    let read = (y: i32, cancelled: () => bool): Result[u8[], ProbeFault] => {
       if (cancelled()) {
         return Err(ProbeFault.Cancelled);
       }
@@ -44,7 +44,7 @@ function capability(): i32 {
   let Ok(second) = alias.open() else {
     return 2;
   };
-  let never = (): boolean => false;
+  let never = (): bool => false;
   let Ok(row) = first.read(0, never) else {
     return 3;
   };
@@ -55,7 +55,7 @@ function capability(): i32 {
     return 5;
   };
   let order = match (first.read(0, never)) { Err(ProbeFault.Order) => true, _ => false };
-  let cancel = match (second.read(1, (): boolean => true)) { Err(ProbeFault.Cancelled) => true, _ => false };
+  let cancel = match (second.read(1, (): bool => true)) { Err(ProbeFault.Cancelled) => true, _ => false };
   let Ok(after) = second.read(1, never) else {
     return 6;
   };

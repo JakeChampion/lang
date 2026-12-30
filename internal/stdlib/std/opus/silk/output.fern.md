@@ -122,14 +122,14 @@ function convert(own previous: State, input: [i32], duration: i32, decoded_chann
   return Ok((State { ...previous, filters: filters, input_buffer: input_buffer, output_buffer: output_buffer }, output));
 }
 
-function packet_samples(own decoder: silk.Decoder, own range: range.Decoder, rate: i32, duration: i32, stream: i32, channels: i32, fec: boolean): Result[(silk.Decoder, range.Decoder, i32[]), pcm.AudioError] {
+function packet_samples(own decoder: silk.Decoder, own range: range.Decoder, rate: i32, duration: i32, stream: i32, channels: i32, fec: bool): Result[(silk.Decoder, range.Decoder, i32[]), pcm.AudioError] {
   if (fec) {
     return silk.decode_fec(decoder, range, rate, duration, stream, channels);
   }
   return silk.decode_range(decoder, range, rate, duration, stream, channels);
 }
 
-function decode_packet(own previous: State, own range: range.Decoder, duration: i32, fec: boolean, own output: f32[]): Result[(State, range.Decoder, f32[]), pcm.AudioError] {
+function decode_packet(own previous: State, own range: range.Decoder, duration: i32, fec: bool, own output: f32[]): Result[(State, range.Decoder, f32[]), pcm.AudioError] {
   let State { decoder, filters, input_rate, output_rate, output_channels, stream_channels, filter_channels, input_buffer, output_buffer } = previous;
   let decoded_channels = if (stream_channels == 2 && output_channels == 2) { 2 } else { 1 };
   let (next, last, samples) = packet_samples(decoder, range, input_rate, duration, stream_channels, decoded_channels, fec)?;

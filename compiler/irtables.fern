@@ -57,7 +57,7 @@ pub function sig_reg_of(rows: string[]): SigReg {
   return SigReg { rows: rows, head: head, next: next };
 }
 
-pub function sig_reg_has_exact(r: SigReg, name: string): boolean {
+pub function sig_reg_has_exact(r: SigReg, name: string): bool {
   let i = r.head[sig_key_bucket(name, r.head.len())];
   while (i >= 0) {
     if (r.rows[i] == name) {
@@ -256,7 +256,7 @@ function union_members(e: parser.EnumDecl, shapes: util.NameIndex): i32[] {
   return util.sorted_by(out, index_after);
 }
 
-function index_after(a: i32, b: i32): boolean {
+function index_after(a: i32, b: i32): bool {
   return a > b;
 }
 
@@ -330,7 +330,7 @@ pub function enum_grouped(decls: ast.StructDecl[]): ast.StructDecl[] {
     }
   }
   let out: ast.StructDecl[] = [];
-  let placed: boolean[] = [];
+  let placed: bool[] = [];
   for _ in 0..firsts.len() {
     placed = placed.append(false);
   }
@@ -356,7 +356,7 @@ pub function enum_grouped(decls: ast.StructDecl[]): ast.StructDecl[] {
 
 struct TagPlace { read: i32, now: i32, shape: string }
 
-function place_after(a: TagPlace, b: TagPlace): boolean {
+function place_after(a: TagPlace, b: TagPlace): bool {
   return a.read > b.read;
 }
 
@@ -469,7 +469,7 @@ function stab_enum_skip(structs: StructTab, from: i32, owner: string): i32 {
   return -1;
 }
 
-pub function decl_is_struct(structs: StructTab, name: string): boolean {
+pub function decl_is_struct(structs: StructTab, name: string): bool {
   return stab_first(structs, name) >= 0;
 }
 
@@ -477,13 +477,13 @@ pub function dyn_arm_set(tag: string): util.NameIndex {
   return util.name_index(ir.dyn_dispatch_arms(tag));
 }
 
-pub function dyn_arm_matches(fd: ast.FuncDecl, arms: util.NameIndex): boolean {
+pub function dyn_arm_matches(fd: ast.FuncDecl, arms: util.NameIndex): bool {
   return arms.has(parser.decl_key(fd));
 }
 
 // A value of the enum is the index of its variant: no variant holds a field,
 // and the enum has no `drop`.
-pub function enum_immediate(structs: StructTab, funcs: ast.FuncDecl[], owner: string): boolean {
+pub function enum_immediate(structs: StructTab, funcs: ast.FuncDecl[], owner: string): bool {
   let i = stab_enum_first(structs, owner);
   while (i >= 0) {
     if (structs.decls[i].fields.len() > 0) {
@@ -499,7 +499,7 @@ pub function enum_immediate(structs: StructTab, funcs: ast.FuncDecl[], owner: st
   return true;
 }
 
-pub function decl_is_enum(structs: StructTab, name: string): boolean {
+pub function decl_is_enum(structs: StructTab, name: string): bool {
   if (name.len() == 0) {
     return false;
   }
@@ -521,12 +521,12 @@ pub function tuple_type_elem_tag(t: string, n: i32): string {
   return rt;
 }
 
-pub function decl_is_prim_recv(structs: StructTab, name: string): boolean {
+pub function decl_is_prim_recv(structs: StructTab, name: string): bool {
   return !decl_is_struct(structs, name) && util.index_of_str(prim_type_ids(), name) >= 0;
 }
 
 pub function prim_type_ids(): string[] {
-  return ["i32", "boolean", "bool", "i64", "u32", "u64", "usize", "f64", "f32", "string", "u8", "char", "u16", "i16", "Reader", "Writer", "Dir", "Socket"];
+  return ["i32", "bool", "i64", "u32", "u64", "usize", "f64", "f32", "string", "u8", "char", "u16", "i16", "Reader", "Writer", "Dir", "Socket"];
 }
 
 pub function prim_type_id(structs: StructTab, name: string): i32 {
@@ -570,11 +570,11 @@ pub function decl_field_type_at(structs: StructTab, struct_name: string, index: 
   return decl_at_field_type(structs, decl_index_of(structs, struct_name), index);
 }
 
-function unsigned_kind(kind: string): boolean {
+function unsigned_kind(kind: string): bool {
   return kind == "u8" || kind == "u16" || kind == "u32" || kind == "u64";
 }
 
-pub function sat_binary_ops(op: ast.Operator, kind: string, wide: boolean, lslot: i32, rslot: i32, oslot: i32): ir.Op[] {
+pub function sat_binary_ops(op: ast.Operator, kind: string, wide: bool, lslot: i32, rslot: i32, oslot: i32): ir.Op[] {
   let uns = unsigned_kind(kind);
   let w = 0;
   if (wide) {
@@ -787,7 +787,7 @@ function sat_arith(k: string, kind: string, w: i32, own ops: ir.Op[]): ir.Op[] {
   };
 }
 
-function shift_count_oor(kind: string, uns: boolean, w: i32, rslot: i32, own ops: ir.Op[]): ir.Op[] {
+function shift_count_oor(kind: string, uns: bool, w: i32, rslot: i32, own ops: ir.Op[]): ir.Op[] {
   ops = sat_load(rslot, ops);
   if (w == 64) {
     ops = ops.append(ir.op_const_i64_text("63"));
@@ -808,7 +808,7 @@ function shift_count_oor(kind: string, uns: boolean, w: i32, rslot: i32, own ops
   return ops.append(ir.op_bin("or", 0, false));
 }
 
-function shl_lost(kind: string, uns: boolean, w: i32, lslot: i32, rslot: i32, own ops: ir.Op[]): ir.Op[] {
+function shl_lost(kind: string, uns: bool, w: i32, lslot: i32, rslot: i32, own ops: ir.Op[]): ir.Op[] {
   let back = "shr_s";
   if (uns) {
     back = "shr_u";
@@ -822,7 +822,7 @@ function shl_lost(kind: string, uns: boolean, w: i32, lslot: i32, rslot: i32, ow
   return ops.append(ir.op_bin("or", 0, false));
 }
 
-function chk_overflow(op: ast.Operator, kind: string, uns: boolean, w: i32, lslot: i32, rslot: i32, own ops: ir.Op[]): ir.Op[] {
+function chk_overflow(op: ast.Operator, kind: string, uns: bool, w: i32, lslot: i32, rslot: i32, own ops: ir.Op[]): ir.Op[] {
   if (op == ast.CheckedShlOp) {
     return shl_lost(kind, uns, w, lslot, rslot, ops);
   }
@@ -891,7 +891,7 @@ function add_lost(act: string, kind: string, w: i32, lslot: i32, rslot: i32, own
 
 // Whether l * r is out of range. At 64 bits the high half of the product
 // shows it with no division.
-function mul_lost(kind: string, uns: boolean, w: i32, lslot: i32, rslot: i32, own ops: ir.Op[]): ir.Op[] {
+function mul_lost(kind: string, uns: bool, w: i32, lslot: i32, rslot: i32, own ops: ir.Op[]): ir.Op[] {
   if (w == 64 && uns) {
     ops = sat_load(lslot, ops);
     ops = sat_load(rslot, ops);
@@ -935,7 +935,7 @@ function mul_lost(kind: string, uns: boolean, w: i32, lslot: i32, rslot: i32, ow
   return ops.append(ir.op_bin("and", 0, false));
 }
 
-function chk_base(op: ast.Operator, uns: boolean): string {
+function chk_base(op: ast.Operator, uns: bool): string {
   let basek = "add";
   if (op == ast.CheckedSubOp) {
     basek = "sub";
@@ -970,7 +970,7 @@ function chk_base(op: ast.Operator, uns: boolean): string {
   return basek;
 }
 
-pub function chk_present_ops(op: ast.Operator, kind: string, wide: boolean, lslot: i32, rslot: i32): ir.Op[] {
+pub function chk_present_ops(op: ast.Operator, kind: string, wide: bool, lslot: i32, rslot: i32): ir.Op[] {
   let w = 0;
   if (wide) {
     w = 64;
@@ -981,7 +981,7 @@ pub function chk_present_ops(op: ast.Operator, kind: string, wide: boolean, lslo
 }
 
 // A false presence flag produces a scalar zero without division or shifts.
-pub function chk_value_ops(op: ast.Operator, kind: string, wide: boolean, lslot: i32, rslot: i32, present: i32, oslot: i32): ir.Op[] {
+pub function chk_value_ops(op: ast.Operator, kind: string, wide: bool, lslot: i32, rslot: i32, present: i32, oslot: i32): ir.Op[] {
   let w = 0;
   if (wide) {
     w = 64;
@@ -997,7 +997,7 @@ pub function chk_value_ops(op: ast.Operator, kind: string, wide: boolean, lslot:
   return sat_load(oslot, ops);
 }
 
-pub function chk_binary_ops(op: ast.Operator, kind: string, wide: boolean, lslot: i32, rslot: i32, oslot: i32): ir.Op[] {
+pub function chk_binary_ops(op: ast.Operator, kind: string, wide: bool, lslot: i32, rslot: i32, oslot: i32): ir.Op[] {
   let uns = unsigned_kind(kind);
   let w = 0;
   if (wide) {
@@ -1065,12 +1065,12 @@ pub function f64_math_builtin_kind(name: string): string {
 }
 
 pub struct LowerResult {
-  ok: boolean,
+  ok: bool,
   ops: ir.Op[],
   n_locals: i32,
   n_params: i32,
-  erased_wide: boolean,
-  superseded: boolean,
+  erased_wide: bool,
+  superseded: bool,
   arr_slots: i32[],
   i64_slots: i32[],
   f64_slots: i32[],
@@ -1096,7 +1096,7 @@ pub struct Lowered {
   ops: ir.Op[],
   n_locals: i32,
   n_params: i32,
-  erased_wide: boolean,
+  erased_wide: bool,
   arr_slots: i32[],
   i64_slots: i32[],
   f64_slots: i32[],
@@ -1205,13 +1205,13 @@ pub function no_unsuspended(): Unsuspended {
 }
 
 pub struct LowerState {
-  ok: boolean,
+  ok: bool,
   ops: ir.Op[],
   n_locals: i32,
   scratch_start: i32,
   n_params: i32,
-  erased_wide: boolean,
-  superseded: boolean,
+  erased_wide: bool,
+  superseded: bool,
   arr_slots: i32[],
   i64_slots: i32[],
   f64_slots: i32[],
@@ -1279,7 +1279,7 @@ pub function lane_builtin_op(verb: string): string {
 
 // The IR op of a builtin of an integer lane type, or "" for a builtin
 // with its own lowering.
-pub function integer_lane_builtin_op(verb: string, signed: boolean): string {
+pub function integer_lane_builtin_op(verb: string, signed: bool): string {
   let verbs: string[] = ["splat", "bitmask", "min", "max", "eq", "ne", "lt", "add_sat", "sub_sat", "avg", "and", "or", "xor", "select", "shl", "shr", "abs"];
   let unsigned: string[] = ["visplat", "vibitmask", "viminu", "vimaxu", "vieq", "vine", "viltu", "viaddu", "visubu", "viavg", "vand", "vor", "vxor", "vselect", "vishl", "vishru", ""];
   let signeds: string[] = ["visplat", "vibitmask", "vimins", "vimaxs", "vieq", "vine", "vilts", "viadds", "visubs", "", "vand", "vor", "vxor", "vselect", "vishl", "vishrs", "viabs"];
@@ -1292,7 +1292,7 @@ pub function integer_lane_builtin_op(verb: string, signed: boolean): string {
 
 // The IR op of a builtin that changes the shape of integer lanes, or ""
 // for each other builtin.
-pub function lane_shape_builtin_op(verb: string, signed: boolean): string {
+pub function lane_shape_builtin_op(verb: string, signed: bool): string {
   if (verb == "widen_lo") {
     return if (signed) { "viwidenlos" } else { "viwidenlou" };
   }
@@ -1309,7 +1309,7 @@ pub function lane_shape_builtin_op(verb: string, signed: boolean): string {
 }
 
 // The IR op of an operator on integer lanes.
-pub function lane_int_operator(unary: boolean, op: ast.Operator): string {
+pub function lane_int_operator(unary: bool, op: ast.Operator): string {
   if (unary) {
     return "vineg";
   }
@@ -1343,7 +1343,7 @@ pub function local_decl_count(stmts: ast.Stmt[], name: string): i32 {
   return n;
 }
 
-function erased_expr_uses_any(e: ast.Expr, names: string[]): boolean {
+function erased_expr_uses_any(e: ast.Expr, names: string[]): bool {
   let ids = astwalk.collect_idents_expr(e, []);
   for i in 0..ids.len() {
     if (util.index_of_str(names, ids[i]) >= 0) {
@@ -1353,7 +1353,7 @@ function erased_expr_uses_any(e: ast.Expr, names: string[]): boolean {
   return false;
 }
 
-function erased_return_value_ok(e: ast.Expr, names: string[]): boolean {
+function erased_return_value_ok(e: ast.Expr, names: string[]): bool {
   match (e) {
     ast.ExprIdent(rid) => {
       if (util.index_of_str(names, rid.name) >= 0) {
@@ -1373,7 +1373,7 @@ function erased_return_value_ok(e: ast.Expr, names: string[]): boolean {
   return !erased_expr_uses_any(e, names);
 }
 
-function erased_uses_only_returned(stmts: ast.Stmt[], names: string[]): boolean {
+function erased_uses_only_returned(stmts: ast.Stmt[], names: string[]): bool {
   for stmt in stmts {
     match (stmt) {
       ast.StmtReturn(r) => {
@@ -1449,7 +1449,7 @@ function erased_uses_only_returned(stmts: ast.Stmt[], names: string[]): boolean 
   return true;
 }
 
-pub function erased_passthrough_safe(fn: ast.FuncDecl): boolean {
+pub function erased_passthrough_safe(fn: ast.FuncDecl): bool {
   if (!declares_typevars(fn)) {
     return false;
   }
@@ -1471,7 +1471,7 @@ pub function erased_passthrough_safe(fn: ast.FuncDecl): boolean {
   return erased_uses_only_returned(fn.body, enames);
 }
 
-function declares_typevars(fn: ast.FuncDecl): boolean {
+function declares_typevars(fn: ast.FuncDecl): bool {
   return fn.type_params.len() > 0 || fn.all_type_params.len() > 0;
 }
 
@@ -1534,7 +1534,7 @@ function sig_name(fn: ast.FuncDecl): string {
   return parser.decl_key(fn);
 }
 
-pub function lambda_has_no_captures(lam: ast.ExprLambda): boolean {
+pub function lambda_has_no_captures(lam: ast.ExprLambda): bool {
   return lam.captures_known && lam.captures.len() == 0;
 }
 
@@ -1557,7 +1557,7 @@ pub function lambda_write_targets(stmts: ast.Stmt[]): string[] {
   return out;
 }
 
-pub function capture_frame_descend(e: ast.Expr): boolean {
+pub function capture_frame_descend(e: ast.Expr): bool {
   if let ast.ExprLambda(lm) = e {
     return parser.is_value_block_origin(lm.origin);
   }
@@ -1572,7 +1572,7 @@ pub function capture_assign_targets(stmts: ast.Stmt[]): string[] {
   return out;
 }
 
-pub function is_iife_callee(c: ast.ExprCall): boolean {
+pub function is_iife_callee(c: ast.ExprCall): bool {
   if (c.args.len() != 0) {
     return false;
   }

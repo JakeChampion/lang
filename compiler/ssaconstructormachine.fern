@@ -6,7 +6,7 @@ import "./ssaboxroutines" as recbox;
 import "./ssaconstructorbound" as boundary;
 import "./ssaprepare";
 
-function initial_register(words: i32, register_entry: boolean, i: i32): machineword.Word {
+function initial_register(words: i32, register_entry: bool, i: i32): machineword.Word {
   if (register_entry && i == 0) {
     return machineword.token(9, 0);
   }
@@ -16,7 +16,7 @@ function initial_register(words: i32, register_entry: boolean, i: i32): machinew
   return if (i == 4) { machineword.token(2, 0) } else { machineword.token(1, i as i64) };
 }
 
-function initial_word(words: i32, register_entry: boolean, i: i32): machineword.Word {
+function initial_word(words: i32, register_entry: bool, i: i32): machineword.Word {
   if (i == 16 || i == 17) {
     return machineword.token(4, 0);
   }
@@ -26,7 +26,7 @@ function initial_word(words: i32, register_entry: boolean, i: i32): machineword.
   return if (i < 22) { machineword.token(5, (i / 2) as i64) } else { machineword.token(6, ((i - 22) / 2) as i64) };
 }
 
-function initial(words: i32, register_entry: boolean): machine.State {
+function initial(words: i32, register_entry: bool): machine.State {
   let regs: machineword.Word[] = [];
   let memory: machineword.Half[] = [];
   let writes: i32[] = [];
@@ -45,7 +45,7 @@ function initial(words: i32, register_entry: boolean): machine.State {
   return machine.initial_state(regs, memory, writes);
 }
 
-function pointer(w: machineword.Word): boolean {
+function pointer(w: machineword.Word): bool {
   return (w.low.kind == 2 || w.low.kind == 3) && machineword.equal(w, machineword.token(w.low.kind, w.low.identity));
 }
 
@@ -76,7 +76,7 @@ function cell_extent(s: machine.State, kind: i32, at: i64, bytes: i32): i32 {
   return -1;
 }
 
-function writable(s: machine.State, at: i32): boolean {
+function writable(s: machine.State, at: i32): bool {
   return at >= 0 && at < 16 || s.calls == 1 && at >= 23 && at < s.cells.len();
 }
 
@@ -112,7 +112,7 @@ function stack_step(s: machine.State, op: isa.Op): machine.State {
 // not known: a push of %rcx or of %rdi. __fern_rec_box takes the number of
 // words in %rdi and keeps it. The routine of the size takes no argument, and
 // %rdi is not known after it.
-function allocation(s: machine.State, words: i32, sized: boolean, pc: i32, op: isa.Op): machine.State {
+function allocation(s: machine.State, words: i32, sized: bool, pc: i32, op: isa.Op): machine.State {
   let named = sized && op.symbol == asmcore.sized_rec_box(words);
   if (s.calls != 0 || !named && (op.symbol != "__fern_rec_box" || !machineword.equal(s.regs[7], machineword.number(words as i64)))) {
     return machine.State { ...s, ok: false };
@@ -161,7 +161,7 @@ function simple(s: machine.State, op: isa.Op): machine.State {
   return machine.State { ...s, ok: false };
 }
 
-function step(s: machine.State, words: i32, sized: boolean, pc: i32, op: isa.Op): machine.State {
+function step(s: machine.State, words: i32, sized: bool, pc: i32, op: isa.Op): machine.State {
   if (op.kind == 3 || op.kind == 4 || op.kind == 22) {
     return machine.memory_step(s, op, cell, load_at, store_at);
   }
@@ -187,7 +187,7 @@ function expected_memory(original: machine.State, tag: i64, i: i32): machineword
 
 // At the return, %rax holds the box and each register that a call keeps has
 // its value at the entry. A caller does not read the other registers.
-function finished(s: machine.State, words: i32, tag: i64, register_entry: boolean): boolean {
+function finished(s: machine.State, words: i32, tag: i64, register_entry: bool): bool {
   if (s.calls != 1 || !s.ok) {
     return false;
   }
@@ -203,7 +203,7 @@ function finished(s: machine.State, words: i32, tag: i64, register_entry: boolea
   return finished_memory(s, original, tag);
 }
 
-function finished_memory(s: machine.State, original: machine.State, tag: i64): boolean {
+function finished_memory(s: machine.State, original: machine.State, tag: i64): bool {
   for i in 16..s.cells.len() {
     if (!machineword.same(s.cells[i], expected_memory(original, tag, i))) {
       return false;
@@ -215,9 +215,9 @@ function finished_memory(s: machine.State, original: machine.State, tag: i64): b
   return true;
 }
 
-function path(p: isa.ArrayProgram, words: i32, sized: boolean, tag: i64, register_entry: boolean): boolean {
+function path(p: isa.ArrayProgram, words: i32, sized: bool, tag: i64, register_entry: bool): bool {
   let s = initial(words, register_entry);
-  let visited: boolean[] = [];
+  let visited: bool[] = [];
   for op in p.ops {
     visited = visited.append(false);
   }
@@ -247,7 +247,7 @@ function path(p: isa.ArrayProgram, words: i32, sized: boolean, tag: i64, registe
   return false;
 }
 
-pub function check(output: ssaprepare.Output, name: string): boolean {
+pub function check(output: ssaprepare.Output, name: string): bool {
   let bound = boundary.resolve(output, name);
   if (bound.error != "" || !recbox.allocation(output.text)) {
     return false;

@@ -45,7 +45,7 @@ pub function (e: SpecError) message(): string {
   };
 }
 
-function is_continuation(b: u8): boolean {
+function is_continuation(b: u8): bool {
   return (b & 0xc0 as u8) == 0x80 as u8;
 }
 
@@ -113,7 +113,7 @@ pub function default_spec(algo: Algo): Spec {
   };
 }
 
-pub function (spec: Spec) matches(hash: u32[]): boolean {
+pub function (spec: Spec) matches(hash: u32[]): bool {
   for i in 0..spec.data.len() {
     if ((hash[i] & spec.mask[i]) != spec.data[i]) {
       return false;
@@ -123,11 +123,11 @@ pub function (spec: Spec) matches(hash: u32[]): boolean {
 }
 
 // A git SHA-256 repository has a 64-digit tree hash on the first line.
-pub function looks_like_sha256(commit: string): boolean {
+pub function looks_like_sha256(commit: string): bool {
   return match (commit.index_of("\n")) { Some(i) => i == 5 + 64, None => false };
 }
 
-function at(s: string, i: i32, needle: string): boolean {
+function at(s: string, i: i32, needle: string): bool {
   if (i + needle.len() > s.len()) {
     return false;
   }
@@ -139,7 +139,7 @@ function at(s: string, i: i32, needle: string): boolean {
   return true;
 }
 
-function is_blank(b: u8): boolean {
+function is_blank(b: u8): bool {
   return b == b' ' || b == b'\t';
 }
 
@@ -358,7 +358,7 @@ function lanes(dynamic: u8[]): u8[] {
   return out;
 }
 
-function lane_matches(h: crypto.Sha1x8, k: i32, spec: Spec): boolean {
+function lane_matches(h: crypto.Sha1x8, k: i32, spec: Spec): bool {
   for w in 0..5 {
     if ((h.word(w, k) & spec.mask[w]) != spec.data[w]) {
       return false;
@@ -402,7 +402,7 @@ function search_sha1(j: Job, start: i64, end: i64): Option[i64] {
   return None;
 }
 
-function lane_matches_sha256(h: crypto.Sha256x8, k: i32, spec: Spec): boolean {
+function lane_matches_sha256(h: crypto.Sha256x8, k: i32, spec: Spec): bool {
   for w in 0..8 {
     if ((h.word(w, k) & spec.mask[w]) != spec.data[w]) {
       return false;

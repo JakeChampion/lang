@@ -12,15 +12,15 @@ function eat(own r: Run): i32 {
   return r.n;
 }
 
-function from_param(t: (boolean, Run)): i32 {
+function from_param(t: (bool, Run)): i32 {
   return eat(t.1);
 }
 
-function from_lent_result(t: (boolean, Run)): i32 {
+function from_lent_result(t: (bool, Run)): i32 {
   return eat(same(t).1);
 }
 
-function from_lent_local(t: (boolean, Run)): i32 {
+function from_lent_local(t: (bool, Run)): i32 {
   let r = same(t).1;
   return eat(r);
 }

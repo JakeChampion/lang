@@ -4,5 +4,5 @@
 
 
 
-function is_empty[T](xs: T[]): boolean { return xs.len() == 0; }
+function is_empty[T](xs: T[]): bool { return xs.len() == 0; }
 function main(): i32 { let e: i32[] = []; let xs: i32[] = [1]; let a = 0; if (is_empty(e)) { a = a + 10; } if (is_empty(xs)) { a = a + 1; } return a; }

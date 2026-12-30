@@ -217,7 +217,7 @@ above).
   never calls the existing `blockDiverges` (`checker.go:3005`) on the body.
 - **Scenario:**
   ```fern
-  function f(b: boolean): Point {
+  function f(b: bool): Point {
     if (b) { return Point { x: 10, y: 20 }; }
     // falls off the end when b == false
   }

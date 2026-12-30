@@ -131,7 +131,7 @@ function clear_bit(base: usize, index: usize): void {
 }
 
 @norc
-function in_use(base: usize, index: usize): boolean {
+function in_use(base: usize, index: usize): bool {
   unsafe {
     return (__load_i64(word_of(base, index)) & mask_of(index)) != 0i64;
   }
@@ -309,7 +309,7 @@ pub function (f: Frames) reserve(start: usize, len: usize): usize {
 }
 
 // Whether `frame` is the address of a frame of the region that is in use.
-pub function (f: Frames) owns(frame: usize): boolean {
+pub function (f: Frames) owns(frame: usize): bool {
   if (frame < f.base || frame >= f.end() || frame % FRAME_BYTES != ZERO) {
     return false;
   }
@@ -317,7 +317,7 @@ pub function (f: Frames) owns(frame: usize): boolean {
 }
 
 // Returns a frame. False when the region does not own it.
-pub function (f: Frames) free(frame: usize): boolean {
+pub function (f: Frames) free(frame: usize): bool {
   if (!f.owns(frame)) {
     return false;
   }
@@ -327,7 +327,7 @@ pub function (f: Frames) free(frame: usize): boolean {
 
 // Returns the `n` frames of a run. False, and nothing freed, when the region
 // does not own every one of them.
-pub function (f: Frames) free_run(frame: usize, n: usize): boolean {
+pub function (f: Frames) free_run(frame: usize, n: usize): bool {
   let k = ZERO;
   while (k < n) {
     if (!f.owns(frame + k * FRAME_BYTES)) {

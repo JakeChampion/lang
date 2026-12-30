@@ -2,7 +2,7 @@ import "../ssauniqueunit" as unit;
 import "../ssaprepare";
 import "std/string";
 
-function check(text: string, row: ssaprepare.Emitted, expected: boolean): void {
+function check(text: string, row: ssaprepare.Emitted, expected: bool): void {
   let p = unit.check_unit(text, row.context.architecture, row.body.formed.f);
   if (p.ok != expected || p.function_name != row.body.formed.f.name || !p.ok && p.message == "") {
     print(text);
@@ -11,7 +11,7 @@ function check(text: string, row: ssaprepare.Emitted, expected: boolean): void {
   }
 }
 
-pub function run(out: ssaprepare.Output, aligned: boolean): void {
+pub function run(out: ssaprepare.Output, aligned: bool): void {
   let row = out.bodies[0];
   check(out.text, row, !aligned);
   if (aligned) {

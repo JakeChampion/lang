@@ -44,7 +44,7 @@ function debug_escapes(): Option[regex.Regex] {
 }
 
 // Quote a command-line byte string, including invalid bytes in Unix arguments.
-pub function quoted(s: string, escape_single: boolean = false): string {
+pub function quoted(s: string, escape_single: bool = false): string {
   let out = buf_new(s.len());
   buf_push_byte(out, 34);
   let start = 0;
@@ -110,7 +110,7 @@ pub function chars(s: string): i32 {
 }
 
 // A list of strings, as Rust writes a Vec of strings with {:?}.
-pub function quoted_list(items: string[], escape_single: boolean = false): string {
+pub function quoted_list(items: string[], escape_single: bool = false): string {
   let parts: string[] = [];
   for s in items {
     parts = parts.append(quoted(s, escape_single));
@@ -141,7 +141,7 @@ const T_COMMA: i32 = 8;
 
 const T_CLOSE: i32 = 9;
 
-function component_end(glob: string, at: i32, grouped: boolean): boolean {
+function component_end(glob: string, at: i32, grouped: bool): bool {
   return at == glob.len() || glob[at] == b'/' || grouped && (glob[at] == b',' || glob[at] == b'}');
 }
 
@@ -234,7 +234,7 @@ function literal_of(kinds: i32[], chars: string[], from: i32, to: i32): string {
 // "regex", and the key that the strategy counts.
 // Each branch is one strategy, in the order that globset tries them.
 // fern-lint: allow cyclomatic-complexity
-function strategy(glob: string, sep: boolean, ci: boolean): (string, string) {
+function strategy(glob: string, sep: bool, ci: bool): (string, string) {
   if (ci) {
     return ("regex", glob);
   }
@@ -301,7 +301,7 @@ function strategy(glob: string, sep: boolean, ci: boolean): (string, string) {
 }
 
 // The literal prefix of a glob that ends with `*` or `/**`, or "".
-function prefix_of(kinds: i32[], chars: string[], sep: boolean): string {
+function prefix_of(kinds: i32[], chars: string[], sep: bool): string {
   let n = kinds.len();
   if (n == 0 || kinds[n - 1] == T_STAR && sep || kinds[n - 1] != T_STAR && kinds[n - 1] != T_RSUFFIX) {
     return "";
@@ -312,7 +312,7 @@ function prefix_of(kinds: i32[], chars: string[], sep: boolean): string {
 
 // The literal suffix of a glob that starts with `**/` or `*`, or "", and
 // whether it follows a `/`.
-function suffix_of(kinds: i32[], chars: string[], sep: boolean): (string, boolean) {
+function suffix_of(kinds: i32[], chars: string[], sep: bool): (string, bool) {
   let n = kinds.len();
   if (n == 0) {
     return ("", false);
@@ -381,7 +381,7 @@ function regex_class(raw: string): (string, string) {
   return ("Class { negated: " + f"{negated}" + ", ranges: [" + ranges.join(", ") + "] }", re + "]");
 }
 
-function regex_alternates(kinds: i32[], chars: string[], open: i32, close: i32, sep: boolean): Option[(string, string)] {
+function regex_alternates(kinds: i32[], chars: string[], open: i32, close: i32, sep: bool): Option[(string, string)] {
   let choices: string[] = [];
   let patterns: string[] = [];
   // globset pops alternatives off its parser stack in reverse order.
@@ -404,7 +404,7 @@ function regex_alternates(kinds: i32[], chars: string[], open: i32, close: i32, 
 }
 
 // Render the token names and regex for one sequence, including brace groups.
-function regex_parts(kinds: i32[], chars: string[], start: i32, end: i32, sep: boolean): Option[(string, string)] {
+function regex_parts(kinds: i32[], chars: string[], start: i32, end: i32, sep: bool): Option[(string, string)] {
   let re = "";
   let names: string[] = [];
   let i = start;
@@ -442,7 +442,7 @@ function regex_parts(kinds: i32[], chars: string[], start: i32, end: i32, sep: b
   return Some((names.join(", "), re));
 }
 
-function regex_message(glob: string, sep: boolean, ci: boolean): Option[string] {
+function regex_message(glob: string, sep: bool, ci: bool): Option[string] {
   let (kinds, chars) = tokens(glob);
   let Some((names, pattern)) = regex_parts(kinds, chars, 0, kinds.len(), sep) else {
     return None;
@@ -454,7 +454,7 @@ function regex_message(glob: string, sep: boolean, ci: boolean): Option[string] 
 
 // The message of globset when it builds a set of the globs `globs`.
 // `ci` says for each glob whether it ignores the case.
-pub function glob_set_logs(globs: string[], sep: boolean, ci: boolean[]): (i32, string)[] {
+pub function glob_set_logs(globs: string[], sep: bool, ci: bool[]): (i32, string)[] {
   let lines: (i32, string)[] = [];
   let lits: string[] = [];
   let bases: string[] = [];

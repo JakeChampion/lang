@@ -4,7 +4,7 @@ import "../ssafusedstringmachine" as fused;
 import "../ssaseparatestringmachine" as separate;
 import "std/string";
 
-function require(ok: boolean, group: string): void {
+function require(ok: bool, group: string): void {
   if (!ok) {
     print("string release composition controls failed: " + group);
     exit(180);

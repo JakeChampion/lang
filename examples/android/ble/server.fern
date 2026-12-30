@@ -90,7 +90,7 @@ pub function service(s: simulator.Service): peripheral.Service {
 
 // The advertisement of the simulator: a central can connect. With `name`,
 // the scan response has the name of the phone.
-pub function advert(services: uuid.Uuid[], name: boolean): peripheral.Advert {
+pub function advert(services: uuid.Uuid[], name: bool): peripheral.Advert {
   return peripheral.Advert {
     services: services.map((u: uuid.Uuid) => u.to_string()),
     mode: peripheral.ADVERTISE_LOW_LATENCY,
@@ -100,7 +100,7 @@ pub function advert(services: uuid.Uuid[], name: boolean): peripheral.Advert {
   };
 }
 
-function done(ctx: usize, s: peripheral.Server, c: simulator.Command): boolean {
+function done(ctx: usize, s: peripheral.Server, c: simulator.Command): bool {
   return match (c) {
     simulator.Add(of) => peripheral.add(ctx, s, service(of)),
     simulator.Advertise(services, name) => peripheral.advertise(ctx, s, advert(services, name)),
@@ -113,7 +113,7 @@ function done(ctx: usize, s: peripheral.Server, c: simulator.Command): boolean {
 // Does the command of the simulator. `held` has the server from `Open` to
 // `Shut`. It is false when Android refuses the command, and when the app
 // has no server.
-pub function command(ctx: usize, held: Cell[Option[peripheral.Server]], c: simulator.Command): boolean {
+pub function command(ctx: usize, held: Cell[Option[peripheral.Server]], c: simulator.Command): bool {
   if let simulator.Open = c {
     shut(ctx, held);
     let made = peripheral.open(ctx);

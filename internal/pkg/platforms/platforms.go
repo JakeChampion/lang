@@ -2,6 +2,7 @@ package platforms
 
 import (
 	"fmt"
+	"runtime"
 	"sort"
 )
 
@@ -138,6 +139,16 @@ var table = map[string]struct {
 		isa: "wasm32", environment: "wasi-http",
 		description: "WebAssembly Component Model — proxy world (wasi:http/incoming-handler).",
 	},
+}
+
+// Host gives the target of this program, or arm64-linux on a host that is no
+// target.
+func Host() string {
+	isa := map[string]string{"arm64": "arm64", "amd64": "x86-64"}[runtime.GOARCH]
+	if name := isa + "-" + runtime.GOOS; isa != "" && ForTarget(name) != nil {
+		return name
+	}
+	return "arm64-linux"
 }
 
 func ForTarget(name string) *Descriptor {

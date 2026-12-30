@@ -11,7 +11,7 @@ import "./snake";
 // `scores` is the table of the best scores. `place` is the place in it of
 // the score of the game that ended, or -1. `top` is the height of the part
 // of the window that the system covers. `sound` tells that the sound is on.
-pub struct View { page: i32, game: snake.Game, scores: i32[], place: i32, top: i32, sound: boolean }
+pub struct View { page: i32, game: snake.Game, scores: i32[], place: i32, top: i32, sound: bool }
 
 // Where the grid is on the window: it starts at `x0` and `y0`, and each
 // cell is `cell` pixels wide. The scores are in the bar at `bar_y`, which

@@ -58,7 +58,7 @@ function leb_i64(buf: i32[], value: i64): i32[] {
 
 pub struct WatTok { kind: i32, text: string }
 
-function wat_is_space(c: i32): boolean {
+function wat_is_space(c: i32): bool {
   return c == 32 || c == 9 || c == 10 || c == 13;
 }
 
@@ -230,7 +230,7 @@ function parse_dec_i64(s: string): i64 {
   return v;
 }
 
-struct Integer { neg: boolean, magnitude: u64 }
+struct Integer { neg: bool, magnitude: u64 }
 
 // The magnitude wraps nothing: a digit outside the base or a value past
 // u64 stops the build, so a bad immediate cannot become a wrong one.
@@ -630,7 +630,7 @@ function simd_int_math(verb: string): i32 {
 // True for a verb that the shape at `at` does not have: lanes of 8 bits
 // have no multiply, lanes of 32 bits have no saturating arithmetic and no
 // average, and lanes of 64 bits also have no minimum and no maximum.
-function simd_int_absent(at: i32, verb: string): boolean {
+function simd_int_absent(at: i32, verb: string): bool {
   if (at == 0) {
     return verb == "mul";
   }
@@ -733,11 +733,11 @@ function shuffle_indices(own out: i32[], nodes: SExpr[], start: i32): i32[] {
   return out;
 }
 
-function simd_has_memarg(op: string): boolean {
+function simd_has_memarg(op: string): bool {
   return op == "v128.load" || op == "v128.store";
 }
 
-function simd_has_lane(op: string): boolean {
+function simd_has_lane(op: string): bool {
   return op.ends_with(".extract_lane") || op.ends_with(".extract_lane_s") || op.ends_with(".extract_lane_u") || op.ends_with(".replace_lane");
 }
 
@@ -774,7 +774,7 @@ function simd_arity(op: string): i32 {
   return 1;
 }
 
-function simd_binary_verb(op: string): boolean {
+function simd_binary_verb(op: string): bool {
   return op.ends_with(".add") || op.ends_with(".sub") || op.ends_with(".mul") || op.ends_with(".div")
     || op.ends_with(".min") || op.ends_with(".max") || op.ends_with(".pmin") || op.ends_with(".pmax")
     || op.ends_with(".eq") || op.ends_with(".ne") || op.ends_with(".lt") || op.ends_with(".gt") || op.ends_with(".lt_s")
@@ -785,7 +785,7 @@ function simd_binary_verb(op: string): boolean {
 
 // True for an operation on integer lanes that takes two operands. A
 // shift takes the lanes and a count.
-function simd_int_binary(op: string): boolean {
+function simd_int_binary(op: string): bool {
   let Some(dot) = op.index_of(".") else {
     return false;
   };
@@ -812,7 +812,7 @@ function bulk_mem_tail(out: i32[], idx: i32): i32[] {
   return o;
 }
 
-function is_offset_atom(n: SExpr): boolean {
+function is_offset_atom(n: SExpr): bool {
   if (n.kind == 0) {
     return false;
   }
@@ -2200,11 +2200,11 @@ function comp_canon_typed(kind: i32, typeop: i32): i32[] {
   return wsection(8, [1, typeop]);
 }
 
-function trampolined(k: i32): boolean {
+function trampolined(k: i32): bool {
   return k == 1 || k == 2 || k >= 5 && k <= 7 || k == 9 || k == 10;
 }
 
-function lowers_realloc(k: i32): boolean {
+function lowers_realloc(k: i32): bool {
   return k == 2 || k == 6;
 }
 
@@ -2265,7 +2265,7 @@ function suffix_group_find(order: string[], iface: string): i32 {
   return -1;
 }
 
-struct SuffixWired { o: i32[], n_cfunc: i32, n_corefunc: i32, n_inst: i32, user_inst: i32, memory: boolean, realloc: i32 }
+struct SuffixWired { o: i32[], n_cfunc: i32, n_corefunc: i32, n_inst: i32, user_inst: i32, memory: bool, realloc: i32 }
 
 function component_suffix_wired(imp_iface: string[], imp_name: string[], imp_kind: i32[], imp_inst: i32[], imp_params: i32[][], imp_results: i32[][], imp_typeop: i32[], n_inst0: i32, user_mod: i32): SuffixWired {
   let n = imp_iface.len();
@@ -2396,7 +2396,7 @@ function component_suffix_wired(imp_iface: string[], imp_name: string[], imp_kin
   return SuffixWired { o: o, n_cfunc: n_cfunc, n_corefunc: n_corefunc, n_inst: n_inst, user_inst: user_inst, memory: need_mem, realloc: if (need_realloc) { realloc_f } else { -1 } };
 }
 
-pub struct SyncLift { iface: string, name: string, ty: i32, heap_arg: boolean, heap_result: boolean }
+pub struct SyncLift { iface: string, name: string, ty: i32, heap_arg: bool, heap_result: bool }
 
 function sync_exports(w: SuffixWired, own o: i32[], lifts: SyncLift[], async_count: i32): i32[] {
   let core_idx = w.n_corefunc + 1 + async_count;

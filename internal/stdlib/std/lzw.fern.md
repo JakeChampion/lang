@@ -141,13 +141,13 @@ pub function decode_with_limit(input: [u8], limit: i32): Decoded {
 
 // Whether a code of the block mode clears the table: 256 after the first
 // code.
-function __lzw_clear(code: i32, old: i32): boolean {
+function __lzw_clear(code: i32, old: i32): bool {
   return code == 256 && old >= 0;
 }
 
 // Whether the table has the code, or the code is the next free one after a
 // first code.
-function __lzw_known(code: i32, free: i32, old: i32): boolean {
+function __lzw_known(code: i32, free: i32, old: i32): bool {
   return code <= free && (old >= 0 || code < 256);
 }
 
@@ -198,7 +198,7 @@ function __lzw_code(input: [u8], pos: i64, bits: i32): i32 {
 
 // Appends the string of `code`, with the byte `fin` after it when `kwk`.
 // It gives the output and the first byte of the string.
-function __lzw_string(s: __Lzw, own out: u8[], code0: i32, kwk: boolean, fin: i32): (u8[], i32) {
+function __lzw_string(s: __Lzw, own out: u8[], code0: i32, kwk: bool, fin: i32): (u8[], i32) {
   let stack: u8[] = [];
   if (kwk) {
     stack = stack.append(fin as u8);

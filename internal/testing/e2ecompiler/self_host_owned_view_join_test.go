@@ -34,7 +34,7 @@ func ownedViewJoinCases(t *testing.T, bin string, runner []string, dir string) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			source := "function take(v: str): i32 { return v.len(); }\n" +
-				"function work(a: string, v: str, xs: i32[], ys: [i32], c: boolean): i32 { " + tc.body + " return 0; }\n" +
+				"function work(a: string, v: str, xs: i32[], ys: [i32], c: bool): i32 { " + tc.body + " return 0; }\n" +
 				"function main(): i32 { return 0; }\n"
 			check := func(label string, ds []driverDiag) {
 				t.Helper()

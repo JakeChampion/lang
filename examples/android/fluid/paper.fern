@@ -119,19 +119,19 @@ function hues(p: Palette): Option[(f64, f64)] {
 }
 
 // The palette `p` has the hues near one hue.
-pub function one_hue(p: Palette): boolean {
+pub function one_hue(p: Palette): bool {
   return hues(p).is_some();
 }
 
 // The settings of the wallpaper. `drift` lets the app add splats with no
 // touch. `thrift` lets the battery saver of the system slow the wallpaper.
-pub struct Prefs { palette: Palette, drift: boolean, thrift: boolean }
+pub struct Prefs { palette: Palette, drift: bool, thrift: bool }
 
 pub function default_prefs(): Prefs {
   return Prefs { palette: Cycle, drift: true, thrift: true };
 }
 
-pub function (a: Prefs) same(b: Prefs): boolean {
+pub function (a: Prefs) same(b: Prefs): bool {
   return palette_word(a.palette) == palette_word(b.palette) && a.drift == b.drift && a.thrift == b.thrift;
 }
 
@@ -190,16 +190,16 @@ pub enum Want { Attach(wallpaper.Engine, android.Window), Detach(wallpaper.Engin
 pub struct Paper {
   engines: wallpaper.Engines,
   prefs: Prefs,
-  dark: boolean,
-  saver: boolean,
-  stale: boolean,
+  dark: bool,
+  saver: bool,
+  stale: bool,
   system_ns: i64,
   fingers: fingers.Fingers,
   clock: clock.Clock,
   rng: i64,
   drawn_ns: i64,
   drift_ns: i64,
-  seeded: boolean,
+  seeded: bool,
   hue: f64,
   told: i32,
   wants: Want[],
@@ -236,7 +236,7 @@ pub function (p: Paper) done(): Paper {
 
 // The battery saver slows the wallpaper now: the battery saver of the
 // system is on, and the settings let it.
-pub function (p: Paper) saving(): boolean {
+pub function (p: Paper) saving(): bool {
   return p.saver && p.prefs.thrift;
 }
 
@@ -316,13 +316,13 @@ pub function (p: Paper) shown(): wallpaper.View[] {
 // What the textures of the fluid come from: the size of the fluid in
 // pixels, the battery saver and the theme. The app gives the fluid its
 // textures again when the shape changes.
-pub struct Shape { width: i32, height: i32, saver: boolean, dark: boolean }
+pub struct Shape { width: i32, height: i32, saver: bool, dark: bool }
 
 pub function no_shape(): Shape {
   return Shape { width: 0, height: 0, saver: false, dark: false };
 }
 
-pub function (a: Shape) same(b: Shape): boolean {
+pub function (a: Shape) same(b: Shape): bool {
   return a.width == b.width && a.height == b.height && a.saver == b.saver && a.dark == b.dark;
 }
 
@@ -342,7 +342,7 @@ pub function (p: Paper) shape(): Option[Shape] {
 // saver on, each texture has half the resolution on each side, the pressure
 // takes half the iterations, the GPU draws one pixel across one dp, and the
 // fluid has no bloom and no sun rays.
-pub function settings(dark: boolean, saver: boolean): config.Config {
+pub function settings(dark: bool, saver: bool): config.Config {
   let base = config.defaults();
   let back = if (dark) { config.Rgb { r: 0.0, g: 0.0, b: 0.0 } } else { config.Rgb { r: 0.92, g: 0.93, b: 0.95 } };
   let themed = config.Config { ...base, back_color: back, bloom: dark, sunrays: dark, touch_prediction: 0.0 };
@@ -366,13 +366,13 @@ pub function grid(s: Shape): (i32, i32, i32, i32) {
 }
 
 // The shortest time between two frames.
-pub function interval_ns(saver: boolean): i64 {
+pub function interval_ns(saver: bool): i64 {
   return if (saver) { SAVER_FRAME_NS } else { FRAME_NS };
 }
 
 // The steps of the fluid for a frame of `dt` seconds, and the seconds of
 // each step.
-pub function steps(dt: f64, saver: boolean): (i32, f64) {
+pub function steps(dt: f64, saver: bool): (i32, f64) {
   if (!saver) {
     return clock.steps(dt);
   }
@@ -383,7 +383,7 @@ pub function steps(dt: f64, saver: boolean): (i32, f64) {
 }
 
 // The app draws an engine now.
-pub function (p: Paper) animating(): boolean {
+pub function (p: Paper) animating(): bool {
   return p.shown().len() > 0;
 }
 
@@ -403,7 +403,7 @@ pub function (p: Paper) wait_ms(ns: i64): i32 {
 }
 
 // The app must read the theme and the battery saver at `ns`.
-pub function (p: Paper) asks_system(ns: i64): boolean {
+pub function (p: Paper) asks_system(ns: i64): bool {
   return p.stale || p.animating() && ns - p.system_ns >= SYSTEM_NS;
 }
 
@@ -440,7 +440,7 @@ function (p: Paper) recolored(): Paper {
 }
 
 // `wants` has the colours for the engine `en`.
-function tells(wants: Want[], en: wallpaper.Engine): boolean {
+function tells(wants: Want[], en: wallpaper.Engine): bool {
   for w in wants {
     if let Colors(other) = w {
       if (other.slot == en.slot) {
@@ -453,7 +453,7 @@ function tells(wants: Want[], en: wallpaper.Engine): boolean {
 
 // The wallpaper after the app read the theme and the battery saver at
 // `ns`. A new theme gives new colours to the system.
-pub function (p: Paper) with_system(dark: boolean, saver: boolean, ns: i64): Paper {
+pub function (p: Paper) with_system(dark: bool, saver: bool, ns: i64): Paper {
   return Paper { ...p, dark: dark, saver: saver, stale: false, system_ns: ns }.recolored();
 }
 
@@ -584,7 +584,7 @@ pub function (p: Paper) after(ev: wallpaper.Event, ns: i64): Paper {
 // app drew an engine before the change. When the app starts to draw, the
 // clock starts again, so the fluid does not jump by the time that nobody
 // saw it, and the next frame is due at once.
-function (p: Paper) settled(was: boolean, ns: i64): Paper {
+function (p: Paper) settled(was: bool, ns: i64): Paper {
   if (was || !p.animating()) {
     return p;
   }
@@ -594,7 +594,7 @@ function (p: Paper) settled(was: boolean, ns: i64): Paper {
 // What a frame does: `draw` tells that the app draws each engine of
 // `shown`. Before that, the fluid takes the splats and then `steps` steps
 // of `step` seconds.
-pub struct Frame { draw: boolean, splats: fluid.Splat[], steps: i32, step: f64 }
+pub struct Frame { draw: bool, splats: fluid.Splat[], steps: i32, step: f64 }
 
 function no_frame(): Frame {
   return Frame { draw: false, splats: [], steps: 0, step: 0.0 };

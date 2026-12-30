@@ -192,11 +192,11 @@ function attenuation_refusals(mans: ManifestAt[], held: Holding[], root_dir: str
   return out;
 }
 
-pub struct ModuleAt { dir: string, owner_dir: string, name: string, stdlib: boolean }
+pub struct ModuleAt { dir: string, owner_dir: string, name: string, stdlib: bool }
 
 pub struct Checked { pkgs: caps.Pkg[], refused: Refusal[] }
 
-function within(dir: string, parent: string): boolean {
+function within(dir: string, parent: string): bool {
   return dir == parent || dir.len() > parent.len() && dir.starts_with(parent) && dir[parent.len()] == b'/';
 }
 

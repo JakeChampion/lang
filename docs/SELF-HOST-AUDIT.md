@@ -1842,7 +1842,7 @@ better than a mutating visitor.
 1. Convert `wasm_ir`'s `collect_*` family onto `fold_expr` / `fold_stmt`, keeping
    the deduping policy explicit in the caller's `f` and pinning the set
    semantics with a test.
-2. Convert `wasm_ir`'s `module_uses_*` predicates — these are folds to `boolean`
+2. Convert `wasm_ir`'s `module_uses_*` predicates — these are folds to `bool`
    and are the easiest half.
 3. Convert `checker`'s scope-threading passes onto `fold_stmt_nodes` (the
    accumulator carries the `Scope`).

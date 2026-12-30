@@ -1,12 +1,12 @@
 // A value `if` or `match` in an array literal gives tuple literals. Each
 // tuple literal takes the tuple type of a typed destination, or the float
 // type of the same part of another element.
-function pick(c: boolean): (f64, i32)[] {
+function pick(c: bool): (f64, i32)[] {
     let a: (f64, i32)[] = [if (c) { (1, 2) } else { (3, 4) }];
     return a;
 }
 
-function both(c: boolean): (f64, i32)[] {
+function both(c: bool): (f64, i32)[] {
     let a: (f64, i32)[] = [(5, 6), match (c) { true => (1, 2), false => (3, 4) }];
     return a;
 }

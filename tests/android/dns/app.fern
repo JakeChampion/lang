@@ -13,7 +13,7 @@ import "std/time";
 import "std/tls/client";
 import "std/tls/verify";
 
-struct App { done: boolean }
+struct App { done: bool }
 
 @import("libc.so", "setenv")
 function c_setenv(name: usize, value: usize, overwrite: i32): i32;
@@ -86,7 +86,7 @@ function tls_check(host: string): void {
   }
 }
 
-function override_check(): boolean {
+function override_check(): bool {
   let name = jni.cstr("SSL_CERT_FILE");
   let empty = jni.cstr("");
   let set = c_setenv(name, empty, 1);

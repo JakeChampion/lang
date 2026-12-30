@@ -2,7 +2,7 @@ import "../packages/codecs/jpeg/chroma";
 import "../packages/codecs/jpeg/planes";
 import "std/i32";
 
-function never(): boolean {
+function never(): bool {
   return false;
 }
 

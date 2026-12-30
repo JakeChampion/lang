@@ -35,7 +35,7 @@ pub function create(pre_skip: i32): Result[Timing, pcm.AudioError] {
   return Ok(Timing { pre_skip: pre_skip as i64, decoded: 0i64, initial: None, last_granule: -1i64, trim_at: None, page_end: 0i64 });
 }
 
-function first(t: Timing, granule: i64, frames: i64, eos: boolean): Result[i64, pcm.AudioError] {
+function first(t: Timing, granule: i64, frames: i64, eos: bool): Result[i64, pcm.AudioError] {
   if (eos) {
     if (granule < t.pre_skip) {
       return Err(pcm.Header);
@@ -46,7 +46,7 @@ function first(t: Timing, granule: i64, frames: i64, eos: boolean): Result[i64, 
   return Ok(if (granule > frames) { granule - frames } else { 0i64 });
 }
 
-function subsequent(t: Timing, granule: i64, frames: i64, eos: boolean): Result[void, pcm.AudioError] {
+function subsequent(t: Timing, granule: i64, frames: i64, eos: bool): Result[void, pcm.AudioError] {
   let Some(expected) = t.last_granule +? frames else {
     return Err(pcm.Limit);
   };
@@ -56,7 +56,7 @@ function subsequent(t: Timing, granule: i64, frames: i64, eos: boolean): Result[
   return Ok(());
 }
 
-function page_initial(t: Timing, granule: i64, frames: i64, eos: boolean): Result[i64, pcm.AudioError] {
+function page_initial(t: Timing, granule: i64, frames: i64, eos: bool): Result[i64, pcm.AudioError] {
   return match (t.initial) {
     None => first(t, granule, frames, eos),
     Some(value) => {
@@ -66,7 +66,7 @@ function page_initial(t: Timing, granule: i64, frames: i64, eos: boolean): Resul
   };
 }
 
-pub function page(t: Timing, granule: i64, frames: i64, eos: boolean): Result[Timing, pcm.AudioError] {
+pub function page(t: Timing, granule: i64, frames: i64, eos: bool): Result[Timing, pcm.AudioError] {
   if (granule < 0i64 || frames <= 0i64 || t.decoded != t.page_end) {
     return Err(pcm.Header);
   }
@@ -81,7 +81,7 @@ pub function page(t: Timing, granule: i64, frames: i64, eos: boolean): Result[Ti
   return Ok(Timing { ...t, initial: Some(initial), last_granule: granule, trim_at: trim, page_end: end });
 }
 
-function ending(t: Timing, granule: i64, initial: i64, eos: boolean): Result[Option[i64], pcm.AudioError] {
+function ending(t: Timing, granule: i64, initial: i64, eos: bool): Result[Option[i64], pcm.AudioError] {
   if (eos) {
     let kept = granule - initial;
     if (kept < t.pre_skip) {

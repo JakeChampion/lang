@@ -68,7 +68,7 @@ function source_error(value: source.ReadError): ReadError {
   };
 }
 
-function valid(limits: Limits): boolean {
+function valid(limits: Limits): bool {
   return limits.annex.video.max_pixels >= 0 && limits.annex.video.max_packet_bytes > 0 && limits.annex.max_frame_units >= 0 && limits.annex.max_obus >= 0 && limits.max_temporal_units >= 0 && limits.max_operations > 0;
 }
 

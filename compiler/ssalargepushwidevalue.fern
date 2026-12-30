@@ -4,9 +4,9 @@ import "./ssacondition" as condition;
 pub use "./ssacondition".{Comparison};
 import "./ssalargepushwideranges" as ranges;
 
-struct WordQuotient { known: boolean, value: i64 }
+struct WordQuotient { known: bool, value: i64 }
 
-function bounded(n: i64): boolean {
+function bounded(n: i64): bool {
   return n >= -(34359738367 as i64) && n <= 34359738367 as i64;
 }
 
@@ -14,7 +14,7 @@ function endpoint(v: affine.Value, n: i64): i64 {
   return v.factor as i64 * n + v.offset;
 }
 
-pub function valid(r: ranges.Interval, v: affine.Value): boolean {
+pub function valid(r: ranges.Interval, v: affine.Value): bool {
   if (!ranges.valid(r) || v.residue != 0 || v.factor != 0 && v.factor != 1 || !bounded(v.offset)) {
     return false;
   }

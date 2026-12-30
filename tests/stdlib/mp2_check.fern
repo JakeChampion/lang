@@ -16,7 +16,7 @@ pub function samples(actual: [f32], count: i32, expected: [u8], at: i32): Result
   return Ok(());
 }
 
-function decode(own state: mp2.Decoder, encoded: [u8], at: i32, own buffer: f32[], own work: mp2.Workspace, reuse: boolean): (mp2.Decoder, mp2.Workspace, Result[mp2.Frame, pcm.AudioError]) {
+function decode(own state: mp2.Decoder, encoded: [u8], at: i32, own buffer: f32[], own work: mp2.Workspace, reuse: bool): (mp2.Decoder, mp2.Workspace, Result[mp2.Frame, pcm.AudioError]) {
   if (reuse) {
     return state.decode_frame_with(encoded, at, buffer, work, pcm.default_limits());
   }
@@ -24,7 +24,7 @@ function decode(own state: mp2.Decoder, encoded: [u8], at: i32, own buffer: f32[
   return (decoder, work, result);
 }
 
-function buffered(encoded: [u8], expected: [u8], rate: i32, channels: i32, reuse: boolean): Result[void, string] {
+function buffered(encoded: [u8], expected: [u8], rate: i32, channels: i32, reuse: bool): Result[void, string] {
   let work = mp2.workspace();
   let state = mp2.decoder();
   let count = 1152 * channels;

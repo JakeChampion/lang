@@ -14,7 +14,7 @@ import (
 // loop allocates nothing.
 const updateBaseBoxProgram = `import "std/bench";
 
-struct Cfg { tabify: boolean, sep: u8[] }
+struct Cfg { tabify: bool, sep: u8[] }
 struct Line { buf: usize, pos: i32, pend: i32 }
 
 @noinline function (l: Line) space(c: Cfg): Line {

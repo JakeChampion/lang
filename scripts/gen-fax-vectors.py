@@ -245,7 +245,7 @@ def main():
         'pub struct Picture { name: string, columns: i32, rows: i32, want: string }',
         '',
         '// The data of the picture `picture` in one form.',
-        'pub struct Case { picture: i32, form: string, scheme: fax.Scheme, aligned: boolean, data: string }',
+        'pub struct Case { picture: i32, form: string, scheme: fax.Scheme, aligned: bool, data: string }',
         '',
         'pub function pictures(): Picture[] {',
         '  return [',

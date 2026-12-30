@@ -59,7 +59,7 @@ function result_of(dir: string, c: score.Case, u: tools.Use): string {
   return read_file(path.join([dir, c.results])).unwrap_or(websearch.FAILED);
 }
 
-function mark(ok: boolean): string {
+function mark(ok: bool): string {
   return if (ok) { "ok  " } else { "MISS" };
 }
 

@@ -12,7 +12,7 @@ function targets(xs: i32[], acc: i32[]): i32[] {
     return acc;
 }
 
-function has(ys: i32[], v: i32): boolean {
+function has(ys: i32[], v: i32): bool {
     let i: i32 = 0;
     while (i < ys.len()) {
         if (ys[i] == v) { return true; }

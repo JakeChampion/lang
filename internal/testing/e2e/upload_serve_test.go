@@ -60,7 +60,7 @@ import "std/serve";
 function upload(req: HttpRequest): Result[HttpResponse, multipart.MultipartError] {
   let out: string = "";
   let r: multipart.Reader = multipart.open(req, multipart.Limits { ...multipart.limits(), parts: 4 })?;
-  let going: boolean = true;
+  let going: bool = true;
   while (going) {
     match (r.next()?) {
       NextPart(part, r1) => {
@@ -86,9 +86,9 @@ function sized(part: multipart.Part, r: multipart.Reader): Result[(string, multi
   let bytes: i32 = 0;
   let sum: i32 = 0;
   let cur: multipart.Reader = r;
-  let done: boolean = false;
+  let done: bool = false;
   while (!done) {
-    let piece: (u8[], boolean, multipart.Reader) = cur.read(1000)?;
+    let piece: (u8[], bool, multipart.Reader) = cur.read(1000)?;
     for b in piece.0 {
       sum = sum + b as i32;
     }

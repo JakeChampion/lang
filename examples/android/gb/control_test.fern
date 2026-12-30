@@ -45,7 +45,7 @@ function free_frame(own f: draw.Frame): void {
 // and whether it closed. `urls` are the files that the app asked Android to
 // get, `far` how far the download is, `came` the bytes that it gives, and
 // `gone` the count of the downloads that the app removed.
-struct Log { paths: Cell[string[]], files: Cell[u8[][]], asked: Cell[i32], posted: Cell[i32], sounds: Cell[i32], fingers: Cell[f32[]], on: Cell[boolean], picks: Cell[i32], wall: Cell[i64], waiting: Cell[i32], quiet: Cell[i32], closed: Cell[boolean], urls: Cell[string[]], far: Cell[download.Progress], came: Cell[u8[]], gone: Cell[i32] }
+struct Log { paths: Cell[string[]], files: Cell[u8[][]], asked: Cell[i32], posted: Cell[i32], sounds: Cell[i32], fingers: Cell[f32[]], on: Cell[bool], picks: Cell[i32], wall: Cell[i64], waiting: Cell[i32], quiet: Cell[i32], closed: Cell[bool], urls: Cell[string[]], far: Cell[download.Progress], came: Cell[u8[]], gone: Cell[i32] }
 
 function new_log(): Log {
   return Log { paths: cell_new([]), files: cell_new([]), asked: cell_new(0), posted: cell_new(0), sounds: cell_new(0), fingers: cell_new([]), on: cell_new(false), picks: cell_new(0), wall: cell_new(1000i64), waiting: cell_new(2880), quiet: cell_new(0), closed: cell_new(false), urls: cell_new([]), far: cell_new(download.Progress { status: download.PENDING, done: 0i64, total: -1i64 }), came: cell_new([]), gone: cell_new(0) };
@@ -114,8 +114,8 @@ function fake(f: draw.Frame, l: Log): control.Device {
     size: (window: usize): (i32, i32) => (W, H),
     lock: (window: usize): draw.Frame => f,
     post: (g: draw.Frame): void => l.posted.set(l.posted.get() + 1),
-    immersive: (on: boolean): void => {},
-    keep_screen_on: (on: boolean): void => l.on.set(on),
+    immersive: (on: bool): void => {},
+    keep_screen_on: (on: bool): void => l.on.set(on),
     finish: (): void => l.closed.set(true),
     request_frame: (): void => l.asked.set(l.asked.get() + 1),
     rate: (): i32 => 48000,

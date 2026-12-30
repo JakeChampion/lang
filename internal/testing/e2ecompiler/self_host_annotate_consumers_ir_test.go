@@ -14,34 +14,34 @@ var annotateConsumerCases = []struct {
 }{
 	{"bool_call_closure_local", `import "core/cmp";
 function main(): i32 {
-    let flip: boolean = false;
-    let g = (): boolean => { return true; };
-    if (flip) { g = (): boolean => { return false; }; }
+    let flip: bool = false;
+    let g = (): bool => { return true; };
+    if (flip) { g = (): bool => { return false; }; }
     let n: i32 = g().to_string().len();
     if (n == 4) { return 42; }
     return n;
 }`},
 	{"bool_call_closure_local_control", `import "core/cmp";
 function main(): i32 {
-    let flip: boolean = false;
-    let g = (): boolean => { return true; };
-    if (flip) { g = (): boolean => { return false; }; }
-    let b: boolean = g();
+    let flip: bool = false;
+    let g = (): bool => { return true; };
+    if (flip) { g = (): bool => { return false; }; }
+    let b: bool = g();
     let n: i32 = b.to_string().len();
     if (n == 4) { return 42; }
     return n;
 }`},
 	{"bool_tuple_elem_to_string", `import "core/cmp";
 function main(): i32 {
-    let t: (boolean, i32) = (true, 1);
+    let t: (bool, i32) = (true, 1);
     let n: i32 = t.0.to_string().len();
     if (n == 4) { return 42; }
     return n;
 }`},
 	{"bool_tuple_elem_to_string_control", `import "core/cmp";
 function main(): i32 {
-    let t: (boolean, i32) = (true, 1);
-    let b: boolean = t.0;
+    let t: (bool, i32) = (true, 1);
+    let b: bool = t.0;
     let n: i32 = b.to_string().len();
     if (n == 4) { return 42; }
     return n;
@@ -431,7 +431,7 @@ function main(): i32 {
     return f(S { o: Some(41) });
 }`},
 	{"fnvalue_local_strarr_index", `function main(): i32 {
-    let flip: boolean = false;
+    let flip: bool = false;
     let g = (): string[] => { return ["ab", "c"]; };
     if (flip) { g = (): string[] => { return ["zz", "y"]; }; }
     let n: i32 = g()[0].len();
@@ -441,13 +441,13 @@ function main(): i32 {
 	{"fnvalue_local_option_unwrap", `import "std/option";
 
 function main(): i32 {
-    let flip: boolean = false;
+    let flip: bool = false;
     let g = (n: i32): Option[i32] => { return Some(n + 41); };
     if (flip) { g = (n: i32): Option[i32] => { return Some(n); }; }
     return g(1).unwrap_or(9);
 }`},
 	{"fnvalue_local_tuple_elem", `function main(): i32 {
-    let flip: boolean = false;
+    let flip: bool = false;
     let g = (): (string, i32) => { return ("abcd", 7); };
     if (flip) { g = (): (string, i32) => { return ("zz", 1); }; }
     let t = g();
@@ -456,7 +456,7 @@ function main(): i32 {
 	{"fnvalue_local_map_get_or", `import "core/map";
 
 function main(): i32 {
-    let flip: boolean = false;
+    let flip: bool = false;
     let g = (): Map[string, i32] => {
         let m: Map[string, i32] = Map { "k": 1 };
         return m;
@@ -525,7 +525,7 @@ function main(): i32 {
 function mk(n: i64): i32[] { return [(n % 100i64) as i32, 7]; }
 function main(): i32 { return pick(mk); }`},
 	{"fnwiden_tuple_ret_capture", `function main(): i32 {
-    let flip: boolean = false;
+    let flip: bool = false;
     let g = (): (string, i32) => { return ("abcd", 4); };
     if (flip) { g = (): (string, i32) => { return ("z", 1); }; }
     let h = () => g().1 + 38;

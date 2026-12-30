@@ -81,7 +81,7 @@ function test_the_ends_of_ranges(): test.TestOutcome {
 // Each code point from U+0300 of the ranges of `name` has the width `w`.
 // With `or_joins`, it can have the width 0 also: a skin tone is an emoji
 // that joins the cell before it.
-function agrees(t: width.Table, name: string, w: i32, or_joins: boolean): test.TestOutcome {
+function agrees(t: width.Table, name: string, w: i32, or_joins: bool): test.TestOutcome {
   let Some(ranges) = unicode.property_ranges(name) else {
     return test.fail(f"std/unicode has no property {name}");
   };

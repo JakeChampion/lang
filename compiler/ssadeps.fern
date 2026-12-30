@@ -3,7 +3,7 @@ import "./ssa";
 import "./ssalive";
 import "./util";
 
-pub function reachable_blocks(f: ssa.SFunc): boolean[] {
+pub function reachable_blocks(f: ssa.SFunc): bool[] {
   let at = ssa.block_positions(f);
   let reachable = __alloc_bool(f.blocks.len());
   let entry = at[f.entry];
@@ -26,7 +26,7 @@ pub function reachable_blocks(f: ssa.SFunc): boolean[] {
 }
 
 // The blocks that the entry reaches. Checked facts already hold them.
-pub function reachable_in(f: ssa.SFunc, g: Facts): boolean[] {
+pub function reachable_in(f: ssa.SFunc, g: Facts): bool[] {
   if (g.checked) {
     return g.reachable;
   }
@@ -42,7 +42,7 @@ pub function no_dom(): Dom {
   return Dom { pre: [], post: [], idom: [], by_clock: [], postorder: [] };
 }
 
-pub function dom_holds(d: Dom, bi: i32, di: i32): boolean {
+pub function dom_holds(d: Dom, bi: i32, di: i32): bool {
   if (d.pre[bi] < 0 || d.pre[di] < 0) {
     return false;
   }
@@ -111,7 +111,7 @@ pub function reverse_postorder(d: Dom): i32[] {
   return out;
 }
 
-pub function reachable_from_dom(d: Dom): boolean[] {
+pub function reachable_from_dom(d: Dom): bool[] {
   let out = __alloc_bool(d.pre.len());
   for bi in 0..d.pre.len() {
     out = out.with(bi, d.pre[bi] >= 0);
@@ -126,7 +126,7 @@ pub function push_at(own stack: i32[], d: i32, v: i32): i32[] {
   return stack.append(v);
 }
 
-function available(value: i32, block: i32, pos: i32, defs: i32[], positions: i32[], dom: Dom): boolean {
+function available(value: i32, block: i32, pos: i32, defs: i32[], positions: i32[], dom: Dom): bool {
   let definition = defs[value];
   if (definition < 0) {
     return false;
@@ -179,11 +179,11 @@ pub function analyze_checked(f: ssa.SFunc, dependencies: i32[][], g: Facts): ssa
 }
 
 // Checked facts come only from an analysis that verifies, so they need no read of the switch.
-pub function verifying(g: Facts): boolean {
+pub function verifying(g: Facts): bool {
   return g.checked || util.verify_on();
 }
 
-pub struct Facts { checked: boolean, why: string, at: i32[], defs: i32[], positions: i32[], reachable: boolean[], dom: Dom }
+pub struct Facts { checked: bool, why: string, at: i32[], defs: i32[], positions: i32[], reachable: bool[], dom: Dom }
 
 pub function unchecked(): Facts {
   return Facts { checked: false, why: "", at: [], defs: [], positions: [], reachable: [], dom: no_dom() };
@@ -355,7 +355,7 @@ function uses_error(f: ssa.SFunc, dependencies: i32[][], g: Facts): string {
 // load already read the box, so the value is not null and holds no tag bit.
 // The test of a variant with no field counts as a load: its operand is a live
 // value of an enum of boxes, which is a box or a static box.
-pub function boxed_values(f: ssa.SFunc): boolean[] {
+pub function boxed_values(f: ssa.SFunc): bool[] {
   let counted = counted_values(f);
   if (counted.len() == 0) {
     return counted;
@@ -397,8 +397,8 @@ pub function boxed_values(f: ssa.SFunc): boolean[] {
 
 // The values that an `ssa.even_count` names. Such a value is never an odd
 // address, so a count of it needs no test of bit 0.
-pub function even_values(f: ssa.SFunc): boolean[] {
-  let out: boolean[] = [];
+pub function even_values(f: ssa.SFunc): bool[] {
+  let out: bool[] = [];
   for blk in f.blocks {
     for ins in blk.insts {
       if (counts_box(ins) && ssa.even_count(ins)) {
@@ -413,7 +413,7 @@ pub function even_values(f: ssa.SFunc): boolean[] {
 }
 
 // The values that some count names, or no values when the function has no count.
-function counted_values(f: ssa.SFunc): boolean[] {
+function counted_values(f: ssa.SFunc): bool[] {
   let counted = __alloc_bool(f.nvals);
   let any = false;
   for blk in f.blocks {
@@ -430,23 +430,23 @@ function counted_values(f: ssa.SFunc): boolean[] {
   return counted;
 }
 
-function counts_box(ins: ssa.SInst): boolean {
+function counts_box(ins: ssa.SInst): bool {
   return ins.kind_tag == ssa.CALL && ins.args.len() == 1 && ins.args[0] >= 0
     && (ins.str == "__fern_rc_inc" || ins.str == "__fern_rc_is_unique" || ins.str == "__fern_rc_dec" || ssa.inline_release(ins) || ssa.shared_dec(ins));
 }
 
-function loads_from(ins: ssa.SInst, v: i32, lits: boolean[]): boolean {
+function loads_from(ins: ssa.SInst, v: i32, lits: bool[]): bool {
   return ins.kind_tag == ssa.LD_AT && ins.args.len() == 1 && ins.args[0] == v && ins.imm >= ssa.tag_offset() || static_test(ins, lits) && ins.args[0] == v;
 }
 
 // The compare of a value with the address of a static box, which is the test
 // of a variant with no field (`ssa_lift.lift_variant_is_prod`).
-function static_test(ins: ssa.SInst, lits: boolean[]): boolean {
+function static_test(ins: ssa.SInst, lits: bool[]): bool {
   return ins.kind_tag == ssa.BINARY && ins.ir_kind == ir.K_EQ && ins.imm == 64 && ins.args.len() == 2 && ins.args[0] >= 0 && ins.args[1] >= 0 && lits[ins.args[1]];
 }
 
 // The values that are the address of a static box.
-function static_boxes(f: ssa.SFunc): boolean[] {
+function static_boxes(f: ssa.SFunc): bool[] {
   let out = __alloc_bool(f.nvals);
   for blk in f.blocks {
     for ins in blk.insts {
@@ -463,7 +463,7 @@ function static_boxes(f: ssa.SFunc): boolean[] {
 // the same value before load k. Each is -1 for no load.
 struct LoadSites { blocks: i32[], last: i32[], prior: i32[] }
 
-function load_blocks(f: ssa.SFunc, counted: boolean[], lits: boolean[]): LoadSites {
+function load_blocks(f: ssa.SFunc, counted: bool[], lits: bool[]): LoadSites {
   let blocks: i32[] = [];
   let last = util.minus_ones(f.nvals);
   let prior: i32[] = [];
@@ -480,7 +480,7 @@ function load_blocks(f: ssa.SFunc, counted: boolean[], lits: boolean[]): LoadSit
   return LoadSites { blocks: blocks, last: last, prior: prior };
 }
 
-function loaded_elsewhere(loads: LoadSites, v: i32, bi: i32): boolean {
+function loaded_elsewhere(loads: LoadSites, v: i32, bi: i32): bool {
   let k = loads.last[v];
   while (k >= 0) {
     if (loads.blocks[k] != bi) {
@@ -492,7 +492,7 @@ function loaded_elsewhere(loads: LoadSites, v: i32, bi: i32): boolean {
 }
 
 // `dom` must be the tree of the graph when loaded_elsewhere holds.
-function loaded_above(dom: Dom, loads: LoadSites, v: i32, bi: i32): boolean {
+function loaded_above(dom: Dom, loads: LoadSites, v: i32, bi: i32): bool {
   let k = loads.last[v];
   while (k >= 0) {
     if (loads.blocks[k] != bi && dom_holds(dom, bi, loads.blocks[k])) {

@@ -35,7 +35,7 @@ impl Tag for i32 { function (self: Self) tag(): i32 { return 1; } }
 impl Tag for string { function (self: Self) tag(): i32 { return 2; } }
 impl Tag for f64 { function (self: Self) tag(): i32 { return 3; } }
 impl Tag for f32 { function (self: Self) tag(): i32 { return 4; } }
-impl Tag for boolean { function (self: Self) tag(): i32 { return 5; } }
+impl Tag for bool { function (self: Self) tag(): i32 { return 5; } }
 impl Tag for u32 { function (self: Self) tag(): i32 { return 6; } }
 impl Tag for u64 { function (self: Self) tag(): i32 { return 7; } }
 
@@ -75,7 +75,7 @@ var fnValueRecvDispatchCases = []struct {
 	{"key_string", 2, fnValueRecvScalarTrait + `function main(): i32 { return pick(0, (q: i32): string => "abc"); }`},
 	{"key_f64", 3, fnValueRecvScalarTrait + `function main(): i32 { return pick(0, (q: i32): f64 => 1.5); }`},
 	{"key_f32", 4, fnValueRecvScalarTrait + `function main(): i32 { return pick(0, (q: i32): f32 => 1.5 as f32); }`},
-	{"key_boolean", 5, fnValueRecvScalarTrait + `function main(): i32 { return pick(0, (q: i32): boolean => true); }`},
+	{"key_boolean", 5, fnValueRecvScalarTrait + `function main(): i32 { return pick(0, (q: i32): bool => true); }`},
 	{"key_u32", 6, fnValueRecvScalarTrait + `function main(): i32 { return pick(0, (q: i32): u32 => 1u32); }`},
 	{"key_u64", 7, fnValueRecvScalarTrait + `function main(): i32 { return pick(0, (q: i32): u64 => 1u64); }`},
 }

@@ -40,7 +40,7 @@ function refusal[T](r: Result[T, noise.NoiseError]): string {
 }
 
 // The handshake of one peer of a vector.
-function start(v: Vector, initiator: boolean): Result[noise.Handshake, noise.NoiseError] {
+function start(v: Vector, initiator: bool): Result[noise.Handshake, noise.NoiseError] {
   let s = if (initiator) { v.init_static } else { v.resp_static };
   let rs = if (initiator) { v.init_remote_static } else { v.resp_remote_static };
   let e = if (initiator) { v.init_ephemeral } else { v.resp_ephemeral };
@@ -197,7 +197,7 @@ function test_names(): test.TestOutcome {
   ]);
 }
 
-function start_of(name: string, initiator: boolean, s: string, rs: string, psks: i32): string {
+function start_of(name: string, initiator: bool, s: string, rs: string, psks: i32): string {
   let Ok(c) = noise.setup(name, initiator) else {
     return "setup";
   };
@@ -641,7 +641,7 @@ function nn_setup(): noise.Setup {
   return nn_setup();
 }
 
-function nn(initiator: boolean): noise.Handshake {
+function nn(initiator: bool): noise.Handshake {
   let c = if (initiator) { nn_setup() } else {
     match (noise.setup(NN, false)) {
       Ok(c) => c,

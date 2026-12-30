@@ -17,7 +17,7 @@ function grow_table_arg(t: Tables): Tables {
 function grow_tables_forward(s: Scope): Scope {
     return Scope { ...s, tables: grow_table_arg(s.tables) };
 }
-function valid(s: Scope, names: i32, values: i32): boolean {
+function valid(s: Scope, names: i32, values: i32): bool {
     return s.names.len() == names && s.names[0] == "seed"
         && s.tables.keys.len() == 1 && s.tables.keys[0] == "key"
         && s.tables.values.len() == values && s.tables.values[0] == 7;

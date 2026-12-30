@@ -15,8 +15,8 @@ func TestMainResultStatusAgrees(t *testing.T) {
 		want      int
 	}{
 		{"void", "function main(): void { print(\"\"); }\n", 0},
-		{"boolean-true", "function main(): boolean { return true; }\n", 1},
-		{"boolean-false", "function main(): boolean { return false; }\n", 0},
+		{"bool-true", "function main(): bool { return true; }\n", 1},
+		{"bool-false", "function main(): bool { return false; }\n", 0},
 		{"i32", "function main(): i32 { return 42; }\n", 42},
 		{"i32-negative", "function main(): i32 { return -1; }\n", 255},
 		{"i64-low-byte", "function main(): i64 { return 5000000003 as i64; }\n", 3},

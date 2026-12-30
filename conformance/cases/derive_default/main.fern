@@ -7,7 +7,7 @@
 import "core/cmp";
 
 @derive(cmp.Default) struct Inner { n: i32 }
-@derive(cmp.Default) struct Wrap { p: Inner, label: string, flag: boolean, ratio: f64 }
+@derive(cmp.Default) struct Wrap { p: Inner, label: string, flag: bool, ratio: f64 }
 @derive(cmp.Default) struct Pair[T] { a: T, b: T }
 @derive(cmp.Default) enum Status { Idle, Running(i32), Done(i32, i32) }
 

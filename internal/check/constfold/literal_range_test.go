@@ -51,7 +51,7 @@ func TestConstLiteralRangeIsE047AtTheLiteral(t *testing.T) {
 		{`const B: u64 = 18446744073709551616;`, "literal 18446744073709551616 does not fit in u64", 16},
 		{`const B: i32 = 18446744073709551616;`, "literal 18446744073709551616 does not fit in i32", 16},
 		{`const B = 18446744073709551616;`, "literal 18446744073709551616 does not fit in i64", 11},
-		{`const B: boolean = 18446744073709551616 > 1;`, "literal 18446744073709551616 does not fit in i64", 20},
+		{`const B: bool = 18446744073709551616 > 1;`, "literal 18446744073709551616 does not fit in i64", 17},
 	}
 	for _, c := range cases {
 		errs := foldErrors(t, c.src+"\nfunction main(): i32 { return 0; }")

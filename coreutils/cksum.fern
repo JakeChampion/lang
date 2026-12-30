@@ -42,11 +42,11 @@ function sel_blake2b(): i32 {
   return 12;
 }
 
-function is_digest(sel: i32): boolean {
+function is_digest(sel: i32): bool {
   return sel > sel_crc32b();
 }
 
-function takes_length(sel: i32): boolean {
+function takes_length(sel: i32): bool {
   return sel == sel_blake2b() || sel == sel_sha2() || sel == sel_sha3();
 }
 
@@ -187,7 +187,7 @@ function plain_raw(sel: i32, p: Plain): u8[] {
   return out;
 }
 
-function plain_reader(own r: Reader, sel: i32, owned: boolean): Result[Plain, IoError] {
+function plain_reader(own r: Reader, sel: i32, owned: bool): Result[Plain, IoError] {
   let p = plain_new(sel);
   while (true) {
     match (r.read_chunk_bytes(65536)) {
@@ -225,7 +225,7 @@ function plain_path(path: string, sel: i32): Result[Plain, IoError] {
   }
 }
 
-struct Conf { s: digest.Settings, sel: i32, specified: boolean, bits: i32, named_bits: boolean, bits_text: string, raw: boolean, b64: boolean, tag_given: boolean }
+struct Conf { s: digest.Settings, sel: i32, specified: bool, bits: i32, named_bits: bool, bits_text: string, raw: bool, b64: bool, tag_given: bool }
 
 function opt_length(): i32 {
   return 1;
@@ -491,14 +491,14 @@ function delim(c: Conf): string {
   return "\n";
 }
 
-function plain_line(c: Conf, fields: string, name: string, named: boolean): string {
+function plain_line(c: Conf, fields: string, name: string, named: bool): string {
   if (!named) {
     return fields + delim(c);
   }
   return fields + " " + name + delim(c);
 }
 
-function compute_one(c: Conf, name: string, named: boolean, o: io_buffered.BufWriter): (boolean, io_buffered.BufWriter) {
+function compute_one(c: Conf, name: string, named: bool, o: io_buffered.BufWriter): (bool, io_buffered.BufWriter) {
   let out = o;
   if (is_digest(c.sel)) {
     let a = digest_algo(c.sel, c.s.bits);
@@ -524,12 +524,12 @@ function compute_one(c: Conf, name: string, named: boolean, o: io_buffered.BufWr
   }
 }
 
-function compute(c: Conf, names: string[], named: boolean, o: io_buffered.BufWriter): (boolean, io_buffered.BufWriter) {
+function compute(c: Conf, names: string[], named: bool, o: io_buffered.BufWriter): (bool, io_buffered.BufWriter) {
   let out = o;
   let ok = true;
   let i = 0;
   while (i < names.len()) {
-    let r: (boolean, io_buffered.BufWriter) = compute_one(c, names[i], named, out);
+    let r: (bool, io_buffered.BufWriter) = compute_one(c, names[i], named, out);
     out = gnu.flush(r.1);
     if (!r.0) {
       ok = false;
@@ -539,7 +539,7 @@ function compute(c: Conf, names: string[], named: boolean, o: io_buffered.BufWri
   return (ok, out);
 }
 
-function verify(c: Conf, names: string[], o: io_buffered.BufWriter): (boolean, io_buffered.BufWriter) {
+function verify(c: Conf, names: string[], o: io_buffered.BufWriter): (bool, io_buffered.BufWriter) {
   let a = digest.algo_crc();
   if (c.specified) {
     if (c.sel == sel_sha2()) {
@@ -590,11 +590,11 @@ pub function main(): i32 {
   let out = gnu.out_new();
   let ok = true;
   if (c.s.check) {
-    let rv: (boolean, io_buffered.BufWriter) = verify(c, names, out);
+    let rv: (bool, io_buffered.BufWriter) = verify(c, names, out);
     ok = rv.0;
     out = rv.1;
   } else {
-    let rc: (boolean, io_buffered.BufWriter) = compute(c, names, named, out);
+    let rc: (bool, io_buffered.BufWriter) = compute(c, names, named, out);
     ok = rc.0;
     out = rc.1;
   }
