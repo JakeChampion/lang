@@ -2,6 +2,7 @@ import "./viewerase";
 import "./sourcepos";
 import "core/map";
 import "./parser";
+import "./builtinenums";
 import "./returninfer";
 import "./asmcore";
 import "./util";
@@ -407,7 +408,7 @@ pub function lift_lambdas_typed(mod: ast.Module): ast.Module {
 }
 
 function with_builtin_enums(lifted: ast.Module): ast.Module {
-  return ast.Module { funcs: lifted.funcs, structs: parser.inject_builtin_enums(lifted.structs), imports: lifted.imports, faults: lifted.faults, enums: lifted.enums, resources: lifted.resources, exports: lifted.exports, marks: lifted.marks, impls: lifted.impls, trait_reqs: lifted.trait_reqs, trait_decls: lifted.trait_decls, substituted_consts: lifted.substituted_consts, todo_sites: lifted.todo_sites, sights: lifted.sights };
+  return ast.Module { funcs: lifted.funcs, structs: builtinenums.inject_builtin_enums(lifted.structs), imports: lifted.imports, faults: lifted.faults, enums: lifted.enums, resources: lifted.resources, exports: lifted.exports, marks: lifted.marks, impls: lifted.impls, trait_reqs: lifted.trait_reqs, trait_decls: lifted.trait_decls, substituted_consts: lifted.substituted_consts, todo_sites: lifted.todo_sites, sights: lifted.sights };
 }
 
 // The fill and move kernels are needs by their own names (asmcore.need_array_helper).
