@@ -4,6 +4,7 @@ import "./literals";
 import "./lexer";
 import "./lexical";
 import "./parser";
+import "./typevars";
 import "./variantfields";
 import "./typeref";
 import "./localfuncs";
@@ -7321,7 +7322,7 @@ function eval_expr_call_expect(c: ast.ExprCall, own env: Env, expect: string): E
             let probe = probe_r.value;
             if (is_err(probe)) {
               if (util.has_str(env.bound_tps, oid.name)) {
-                let tp = parser.written_type_var(oid.name);
+                let tp = typevars.written_type_var(oid.name);
                 return with_env(v_err("internal: the type parameter " + tp + " of " + env.bound_fn + " has no type argument at " + tp + "." + fa.field + "(); this is a compiler bug, please report it"), env);
               }
               variant_call = true;
