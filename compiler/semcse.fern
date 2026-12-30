@@ -11,9 +11,10 @@ import "./util";
 
 pub struct Merged { f: ssasem.Func, merged: i32 }
 
-// index maps the result of each arithmetic operation on scalars to the first
-// one with the same operator and operands. It is empty when no read can use it. Two reads compare their arguments
-// through it, so `a[i - 1]` in two blocks is one read. The operations stay:
+// index maps each integer constant to the first one with the same value, and
+// the result of each arithmetic operation on scalars to the first one with the
+// same operator and operands. It is empty when no read can use it. Two reads compare their arguments
+// through it, so `a[0]` or `a[i - 1]` in two blocks is one read. The operations stay:
 // ssa.merge_duplicates decides those. state has the state of the arrays that
 // each read of a number sees, and two reads merge only in one state.
 struct Same { of: i32[], merged: i32, index: i32[], state: i32[] }
@@ -271,15 +272,15 @@ function entry_states(g: ssa.SFunc, wrote: i32[]): i32[] {
 }
 
 function index_keys(f: ssasem.Func, n: i32): i32[] {
-  let sums = false;
-  let indexed = false;
+  let indexed = 0;
   for b in f.graph.blocks {
     for ins in b.insts {
-      sums = sums || arithmetic(ins, f.values);
-      indexed = indexed || ins.kind_tag == ssasem.array_get() || ins.kind_tag == ssasem.str_index();
+      if (ins.kind_tag == ssasem.array_get() || ins.kind_tag == ssasem.str_index()) {
+        indexed += 1;
+      }
     }
   }
-  if (!sums || !indexed) {
+  if (indexed < 2) {
     return [];
   }
   let key = identity(n);
@@ -307,14 +308,6 @@ function index_keys(f: ssasem.Func, n: i32): i32[] {
         } else {
           key = key.with(u.result, first);
         }
-      }
-    }
-  }
-  // A constant keeps its own id as the argument of a read.
-  for b in f.graph.blocks {
-    for ins in b.insts {
-      if (ins.kind_tag == ssa.CONST_INT && ins.result >= 0 && ins.result < n) {
-        key = key.with(ins.result, ins.result);
       }
     }
   }
@@ -409,7 +402,7 @@ pub function read_slots(reads: ssa.SInst[], own steady: i32[]): Slots {
   return Slots { head: head, next: next, steady: steady };
 }
 
-function buckets(n: i32): i32 {
+pub function buckets(n: i32): i32 {
   let nb = 2;
   while (nb <= n * 2) {
     nb *= 2;

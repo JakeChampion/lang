@@ -34,6 +34,7 @@ import "./byteconst";
 import "./seminline";
 import "./semspecial";
 import "./sourcepos";
+import "./semcallmerge";
 import "./semcell";
 import "./semdead";
 import "./semhoist";
@@ -10818,7 +10819,8 @@ function produce_with(mod: ast.Module, verify: bool, opts: BuildOpts, impls: Imp
     table = sp.table;
     // Register-return lowering can erase the record field that supplied an
     // array. Prove caller and field bounds while that origin is still visible.
-    let ranged = if (opts.passes.range_proofs) { caller_ranges(sp.all, names, mod) } else { sp.all };
+    let shared = if (opts.passes.inline) { merge_pure_calls(sp.all, names) } else { sp.all };
+    let ranged = if (opts.passes.range_proofs) { caller_ranges(shared, names, mod) } else { shared };
     let inlined = inline_leaves(ranged, names, mod, opts, sp.roots, builtins.names);
     table = split_contracts(table, inlined.all, names);
     laid = inlined.laid;
@@ -11255,6 +11257,29 @@ function with_flat_records(funcs: ssasem.Func[], all: Produced[], names: string[
       }
     }
     out = out.append(ssasem.Func { ...f, records: semrecords.Records { ...f.records, list: list } });
+  }
+  return out;
+}
+
+function merge_pure_calls(all: Produced[], names: string[]): Produced[] {
+  let funcs: ssasem.Func[] = [];
+  let usable: bool[] = [];
+  for p in all {
+    funcs = funcs.append(p.func);
+    usable = usable.append(p.ok && !p.template && !p.bodyless);
+  }
+  let pure = semcallmerge.pure_functions(funcs, names, usable);
+  let sw = optbisect.switches();
+  let out: Produced[] = [];
+  for i in 0..all.len() {
+    let p = all[i];
+    if (usable[i]) {
+      let m = semcallmerge.merge(p.func, pure);
+      if (m.merged > 0 && optbisect.allowed_by(sw, "merge-calls", names[i])) {
+        p = Produced { ...p, func: m.f, analysis: None };
+      }
+    }
+    out = out.append(p);
   }
   return out;
 }
