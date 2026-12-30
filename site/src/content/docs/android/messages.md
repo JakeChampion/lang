@@ -148,8 +148,8 @@ ui.program(view, update).with_jobs((m: Model, msg: Msg): own worker.Worker[Msg][
 
 A worker gets a copy of what its closure captures, so it cannot change the
 state. The message type must be able to cross to a worker: scalars,
-strings, and records, enums and arrays of them. While a job runs, the loop
-looks for its end each 16 ms. In a test, `sim.jobs_done(s)` waits for each
+strings, and records, enums and arrays of them. The loop sleeps while a job runs, and the
+end of the job wakes it. In a test, `sim.jobs_done(s)` waits for each
 job and gives its message to `update`.
 
 ## Timers

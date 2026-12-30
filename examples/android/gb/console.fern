@@ -156,6 +156,12 @@ function moved(keys: i32, bits: [i32]): i32 {
 
 // The buttons of the bits `keys` are down, and no other button.
 pub function press(c: Console, keys: i32): () {
+  press_two(c, keys, 0);
+}
+
+// The buttons of the bits `keys` are down, and those of `two` on the second
+// pad of a console that has one.
+pub function press_two(c: Console, keys: i32, two: i32): () {
   match (c) {
     Classic(m) => {
       gb.press(m, keys & 0xFF);
@@ -164,10 +170,10 @@ pub function press(c: Console, keys: i32): () {
       gba.press(m, moved(keys, ADVANCE_BITS));
     },
     Nes(m) => {
-      nes.press(m, moved(keys, NES_BITS));
+      nes.press(m, moved(keys, NES_BITS), moved(two, NES_BITS));
     },
     Snes(m) => {
-      snes.press(m, moved(keys, SNES_BITS));
+      snes.press(m, moved(keys, SNES_BITS), moved(two, SNES_BITS));
     }
   }
 }
@@ -179,13 +185,70 @@ pub function run(c: Console, seconds: f64): () {
       gb.run(m, (seconds * (mem.CLOCK as f64)) as i32);
     },
     Advance(m) => {
-      gba.run(m, (seconds * (state.CLOCK as f64)) as i32);
+      let ran = gba.run(m, (seconds * (state.CLOCK as f64)) as i32);
     },
     Nes(m) => {
       nes.run(m, seconds);
     },
     Snes(m) => {
       snes.run(m, seconds);
+    }
+  }
+}
+
+// Two persons use one console of this kind, each with a pad. A handheld has
+// one person and a port for a cable.
+pub function two_pads(c: Console): bool {
+  return match (c) {
+    Classic(m) => false,
+    Advance(m) => false,
+    Nes(m) => true,
+    Snes(m) => true,
+  };
+}
+
+// A cable joins the two consoles. The result is false for two consoles that
+// no cable joins.
+pub function join(a: Console, b: Console): bool {
+  if let Classic(m) = a {
+    if let Classic(n) = b {
+      gb.join(m, n);
+      return true;
+    }
+  }
+  if let Advance(m) = a {
+    if let Advance(n) = b {
+      gba.join(m, n);
+      return true;
+    }
+  }
+  return false;
+}
+
+// The person takes the cable out of the console.
+pub function part(c: Console): () {
+  match (c) {
+    Classic(m) => {
+      gb.part(m);
+    },
+    Advance(m) => {
+      gba.part(m);
+    },
+    Nes(m) => {},
+    Snes(m) => {}
+  }
+}
+
+// Two consoles with a cable run for `seconds` seconds of their clock.
+pub function run_two(a: Console, b: Console, seconds: f64): () {
+  if let Classic(m) = a {
+    if let Classic(n) = b {
+      gb.run_two(m, n, (seconds * (mem.CLOCK as f64)) as i32);
+    }
+  }
+  if let Advance(m) = a {
+    if let Advance(n) = b {
+      gba.run_two(m, n, (seconds * (state.CLOCK as f64)) as i32);
     }
   }
 }
@@ -275,6 +338,16 @@ pub function serial(c: Console): string {
     Advance(m) => "",
     Nes(m) => "",
     Snes(m) => "",
+  };
+}
+
+// The checksum of the memory that the program works with.
+pub function sum(c: Console): u32 {
+  return match (c) {
+    Classic(m) => gb.sum(m),
+    Advance(m) => gba.sum(m),
+    Nes(m) => nes.sum(m),
+    Snes(m) => snes.sum(m),
   };
 }
 

@@ -2,8 +2,10 @@
 // first model, with the display of four shades, or the colour model for a
 // ROM that asks for it. It runs the program of a ROM for a count of cycles
 // of the clock, takes the buttons, and gives the picture and the sound. It does no I/O, so the host tests it.
+import "std/hash/crc32";
 import "./apu";
 import "./bus";
+import "./cable";
 import "./cart";
 import "./cpu";
 import "./mem";
@@ -67,6 +69,22 @@ pub function unpatched(m: Machine, at: i32, old: i32): () {
   mem.poke(m.g, at, old);
 }
 
+// The program of the console draws the picture in the header of the
+// cartridge, and leaves its tiles in the memory of the display. Each bit of
+// the header is a square of 4 pixels.
+function header_drawn(g: mem.Gb): () {
+  for k in 0..96 {
+    let pair = mem.peek(g, mem.ROM + 0x104 + k / 2);
+    let bits = if (k % 2 == 0) { pair >> 4 } else { pair & 15 };
+    let row = 0;
+    for b in 0..4 {
+      row |= (bits >> b & 1) * 3 << b * 2;
+    }
+    mem.poke(g, mem.VRAM + 16 + k * 4, row);
+    mem.poke(g, mem.VRAM + 18 + k * 4, row);
+  }
+}
+
 // The registers after the program of the console that starts a cartridge.
 function started(g: mem.Gb): () {
   let regs = [0x00, 0x13, 0x00, 0xD8, 0x01, 0x4D, 0xB0, 0x01];
@@ -80,6 +98,8 @@ function started(g: mem.Gb): () {
   for k in 0..io.len() / 2 {
     mem.set_io(g, io[k * 2], io[k * 2 + 1]);
   }
+  apu.settled(g);
+  header_drawn(g);
   mem.set(g, mem.MODE, 1);
   mem.set_io(g, 0x44, 144);
   mem.set(g, mem.WRAM_AT, 0x1000);
@@ -97,6 +117,8 @@ function color_started(g: mem.Gb): () {
     mem.set(g, k, regs[k]);
   }
   mem.set_io(g, 0x55, 0xFF);
+  mem.set_io(g, 0x68, 0x80);
+  mem.set_io(g, 0x6A, 0x80);
   for k in 0..128 {
     mem.poke(g, mem.PALETTES + k, 0xFF);
   }
@@ -139,6 +161,36 @@ pub function run(m: Machine, cycles: i32): () {
   mem.set(m.g, mem.SPENT, 0);
   while (mem.get(m.g, mem.SPENT) < cycles) {
     cpu.step(m.g);
+  }
+}
+
+// A cable joins the two machines.
+pub function join(a: Machine, b: Machine): () {
+  mem.set(a.g, mem.CABLE, 1);
+  mem.set(b.g, mem.CABLE, 1);
+}
+
+// The person takes the cable out of the machine.
+pub function part(m: Machine): () {
+  mem.set(m.g, mem.CABLE, 0);
+  mem.set(m.g, mem.BYTE_LEFT, 0);
+}
+
+// Two machines with a cable run for `cycles` cycles each, in turns.
+pub function run_two(a: Machine, b: Machine, cycles: i32): () {
+  let to = 0;
+  let at_a = 0;
+  let at_b = 0;
+  while (to < cycles) {
+    to += cable.SLICE;
+    run(a, to - at_a);
+    run(b, to - at_b);
+    let took_a = mem.get(a.g, mem.SPENT);
+    let took_b = mem.get(b.g, mem.SPENT);
+    cable.passed(a.g, b.g, took_a);
+    cable.passed(b.g, a.g, took_b);
+    at_a += took_a;
+    at_b += took_b;
   }
 }
 
@@ -223,6 +275,11 @@ pub function kept(m: Machine): () {
   mem.set(m.g, mem.RAM_DIRTY, 0);
 }
 
+// The checksum of the memory that a program works with.
+pub function sum(m: Machine): u32 {
+  return crc32.of(mem.take(m.g, mem.WRAM, mem.OAM - mem.WRAM));
+}
+
 // The whole state of the machine, without the ROM.
 pub function snapshot(m: Machine): u8[] {
   mem.set(m.g, FORM, FORM_NOW);
@@ -239,5 +296,6 @@ pub function resume(m: Machine, bytes: [u8]): bool {
   mem.put(m.g, 0, bytes);
   mem.set(m.g, apu.RATE, rate);
   mem.set(m.g, mem.RAM_DIRTY, 1);
+  part(m);
   return true;
 }

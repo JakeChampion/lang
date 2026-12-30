@@ -46,7 +46,7 @@ pub const BUS: i32 = 10;
 pub const JAMMED: i32 = 11;
 
 // The buttons that are down, the bits that the program did not read yet,
-// and the bit that holds them.
+// and the bit that holds them. The second pad has the bits from 8.
 pub const KEYS: i32 = 12;
 
 pub const SHIFT: i32 = 13;

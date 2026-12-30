@@ -10,6 +10,7 @@ import "std/android/ui";
 import "std/android/ui/scene";
 import "std/android/ui/sim";
 import "std/kv";
+import "std/poll";
 import "std/test";
 import "std/truetype";
 import "std/worker";
@@ -838,8 +839,8 @@ function joined_jobs(own ws: worker.Worker[Job][]): i32 {
 // it. A step that comes before the worker ends polls it again, so the
 // number of steps it takes depends on the schedule, and the test reads only
 // the state after jobs_done.
-function test_a_job_gives_a_message(): test.TestOutcome {
-  let p = ui.program(fetched_view, fetched_update).with_jobs((m: Fetched, j: Job): own worker.Worker[Job][] => {
+function fetching(): ui.Program[Fetched, Job] {
+  return ui.program(fetched_view, fetched_update).with_jobs((m: Fetched, j: Job): own worker.Worker[Job][] => {
     match (j) {
       Fetch => {
         let asked = m.asked;
@@ -850,9 +851,39 @@ function test_a_job_gives_a_message(): test.TestOutcome {
       }
     }
   });
+}
+
+// On a device with a looper, the shell does not wake for a job that runs,
+// and a Tick does not poll it. The event of the looper gives the result to
+// `update`. The descriptor can report the end a short time before the poll
+// finds it, so the test gives the event until the job is gone.
+function test_the_end_of_a_job_wakes_the_loop(): test.TestOutcome {
+  let s = sim.tap(sim.looped(sim.start(Fetched { n: 0, asked: 0 }, fetching(), fonts(), 200, 400, 1.0), true), "fetch");
+  if (!worker.parallel()) {
+    return test.assert_eq(sim.jobs_done(s).shell.app.n.to_string(), "42");
+  }
+  let got = s.shell.host.seen.to_string() + " " + ui.wait(s.shell, s.p).to_string();
+  let looper = s.notes.get("looper").split("\n");
+  let fd = looper[1].strip_prefix("watch ").unwrap_or("").parse[i32]().unwrap_or(-1);
+  got += " " + (fd >= 0).to_string() + " " + poll.wait([fd], 60000).to_string();
+  s = sim.event(s, android.Tick);
+  got += " " + s.shell.jobs.len().to_string() + " " + s.shell.app.n.to_string();
+  let turns = 0;
+  while (s.shell.jobs.len() > 0 && turns < 100000) {
+    s = sim.job_ended(s);
+    turns += 1;
+  }
+  got += " " + s.shell.app.n.to_string() + " " + s.shell.host.seen.to_string() + " " + ui.wait(s.shell, s.p).to_string();
+  got += " " + s.notes.get("looper").contains("unwatch " + fd.to_string() + "\n").to_string();
+  return test.assert_eq(got, "1 -1 true 0 1 0 42 0 -1 true");
+}
+
+function test_a_job_gives_a_message(): test.TestOutcome {
+  let p = fetching();
   let s = sim.jobs_done(sim.tap(sim.start(Fetched { n: 0, asked: 0 }, p, fonts(), 200, 400, 1.0), "fetch"));
   let got = s.shell.app.n.to_string() + " " + sim.shows(s, "n 42").to_string() + " " + s.shell.jobs.len().to_string() + " " + ui.wait(s.shell, s.p).to_string();
-  // While a job runs, the loop wakes in 16 ms at most to poll it.
+  // While a job runs that no looper watches, the loop wakes in 16 ms at most
+  // to poll it.
   let sh = s.shell;
   let running = ui.Shell { app: sh.app, host: sh.host, said: sh.said, jobs: [worker.spawn((): Job => Got(1))] };
   got += " " + ui.wait(running, s.p).to_string() + " " + joined_jobs(running.jobs).to_string();
@@ -933,6 +964,18 @@ function test_no_window_asks_no_frame(): test.TestOutcome {
   s = sim.event(s, android.WindowCreated(android.Window { ptr: 1 as usize }));
   let back = sim.frames_asked(s) - before;
   return test.assert_eq((shown > 0).to_string() + " " + hidden.to_string() + " " + (back > 0).to_string() + " " + s.shell.app.picked.to_string(), "true 0 true 2");
+}
+
+// The accessibility service gets the screen when its nodes change. A
+// message that changes no node gives it nothing.
+function test_the_same_screen_is_published_one_time(): test.TestOutcome {
+  let s = sim.frame(sim.start(Feed { picked: -1, frames: 0 }, feed(), fonts(), 200, 400, 1.0));
+  let first = sim.published(s);
+  s = sim.frame(sim.send(s, Pick(1)));
+  let same = sim.published(s) - first;
+  s = sim.drag(s, 100, 350, 100, 50, 96i64);
+  let moved = sim.published(s) > first;
+  return test.assert_eq((first > 0).to_string() + " " + same.to_string() + " " + moved.to_string() + " " + s.shell.app.picked.to_string(), "true 0 true 1");
 }
 
 function test_animating_gives_frames(): test.TestOutcome {
@@ -1770,10 +1813,12 @@ function main(): i32 {
   r = r.it("the back key closes the app or tells it", test_back_closes_or_tells);
   r = r.it("a Pause keeps the state that a relaunch restores", test_state_survives_a_relaunch);
   r = r.it("a job runs beside the loop and gives a message", test_a_job_gives_a_message);
+  r = r.it("the end of a job wakes the loop of a device with a looper", test_the_end_of_a_job_wakes_the_loop);
   r = r.it("a program that waits gets ticks", test_wait_gives_ticks);
   r = r.it("a program scrolls and flings its list", test_program_scrolls_and_flings);
   r = r.it("a program that animates gets frames", test_animating_gives_frames);
   r = r.it("a program with no window asks for no frame", test_no_window_asks_no_frame);
+  r = r.it("the same screen goes to the accessibility service one time", test_the_same_screen_is_published_one_time);
   r = r.it("the theme follows the system", test_theme_follows_the_system);
   r = r.it("a text follows the font size of the system", test_text_follows_the_font_scale);
   r = r.it("a field has its text, its line and its caret", test_field_layout);

@@ -90,6 +90,11 @@ func TestSelfHostCheckerCodeSequenceX86_64(t *testing.T) {
 		{"e106-empty-array-field-of-a-written-type", "struct Box[T] { v: T }\nfunction main(): i32 { let b = Box[i32" + strings.Repeat("[]", 66) + "] { v: [] }; return 0; }\n", "E106", false},
 		{"e106-empty-array-of-a-written-let-type", "function main(): i32 { let c: i32" + strings.Repeat("[]", 66) + " = []; return 0; }\n", "E106", false},
 		{"e106-empty-array-of-a-written-type-in-an-instance", "function f[T](x: T, n: i32): i32 {\n  if (n == 0) { return 0; }\n  let y: T[] = [];\n  return f(y, n - 1);\n}\nfunction main(): i32 { return f(1, 3); }\n", "E106", false},
+		// One ownership setup has the functions and their instances.
+		{"ownership-error-beside-an-instance", "function keep(own ys: i32[]): i32 { return ys[0]; }\nfunction id[T](x: T): T { return x; }\nfunction f(): i32 { let xs: i32[] = [1]; let k = keep(xs); return k + xs[0] + id(2); }\nfunction main(): i32 { return f(); }\n", "E051", false},
+		{"ownership-error-in-a-generic-with-an-instance", "function keep(own ys: i32[]): i32 { return ys[0]; }\nfunction two[T](own x: T, k: (own T) => i32): i32 { let a = k(x); let b = k(x); return a + b; }\nfunction main(): i32 { return two([1], keep); }\n", "E050", false},
+		{"ownership-errors-in-a-generic-and-its-caller", "function keep(own ys: i32[]): i32 { return ys[0]; }\nfunction two[T](own x: T, k: (own T) => i32): i32 { let a = k(x); let b = k(x); return a + b; }\nfunction f(): i32 { let xs: i32[] = [1]; let n = keep(xs); return n + xs[0]; }\nfunction main(): i32 { return two([1], keep) + f(); }\n", "E050,E051", false},
+		{"owned-values-through-instances", "function keep(own ys: i32[]): i32 { return ys[0]; }\nfunction give[T](x: T): T { let y = x; return y; }\nfunction dup[T](x: T): (T, T) { return (x, x); }\nfunction main(): i32 { let xs: i32[] = [1]; let (a, b) = dup(xs); return keep(a) + keep(b) + keep(give(xs)); }\n", "", false},
 		{"e106-tuple-let-over-the-limit-read-later", tupleLetChain(11, "    let b = [a11, a11];\n    let (x, y) = (a11, 1);\n    let z = (x, 2);\n    let w = (b, 3);\n"), "E106", false},
 	}
 

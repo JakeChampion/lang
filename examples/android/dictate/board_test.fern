@@ -97,7 +97,7 @@ function test_slide(): test.TestOutcome {
 }
 
 // A move of the cursor makes the keyboard ask for the text at the new
-// place. A dictation and an editor for a password ask for nothing. `Back`
+// place. An editor for a password asks for nothing. `Back`
 // waits for the last answer, and removes the word of the new place.
 function test_moved(): test.TestOutcome {
   let (typed, _) = run(board.start(), [board.Before("one two")]);
@@ -108,7 +108,7 @@ function test_moved(): test.TestOutcome {
   let (secret, _) = run(board.start(), [board.Shown(true, true, 0, false)]);
   let (_, hidden) = board.update(secret, board.Moved);
   let counts = [effects.len(), asked.asked, busy.len(), hidden.len()];
-  return test.assert_eq(name_of(effects[0]) + "|" + none + "|" + back + "|" + counts.map((n: i32): string => n.to_string()).join(" "), "look||swap(1,)|1 1 0 0");
+  return test.assert_eq(name_of(effects[0]) + "|" + none + "|" + back + "|" + counts.map((n: i32): string => n.to_string()).join(" "), "look||swap(1,)|1 1 1 0");
 }
 
 // The Delete key takes a correction back only while the editor has the
@@ -699,6 +699,21 @@ function test_checked(): test.TestOutcome {
   return test.assert_eq([live, moved, after, more, typed, quiet, other].join("|"), "look replace(3+4,now, and) 00|look 00|stop commit( and go) look replace(10+0,now and go,) look replace(2+0,so,) look 00|look compose( and go) look replace(3+7,now, and go) 00|stop commit( and go) look type(x) look 01|clear stop cancel look replace(3+0,now,) look 00|stop commit( and go) look look 00");
 }
 
+// A dictation ends with no edit when its text is not before the cursor,
+// as after the app sends the message and makes the editor empty. An
+// answer from before the last edit, and an editor that never had the
+// text, end nothing.
+function test_editor_changed(): test.TestOutcome {
+  let heard = [board.Heard(recognizer.Partial("on our way")), board.Moved, board.Before("On our way")];
+  let (shown, _) = run(listening(""), heard);
+  let (sent, effects) = run(shown, [board.Moved, board.Before(""), board.Heard(recognizer.Final("on our way"))]);
+  let (early, _) = run(shown, [board.Moved, board.Heard(recognizer.Partial("on our way home")), board.Before("On our way")]);
+  let (blind, _) = run(listening(""), [board.Heard(recognizer.Partial("on our way")), board.Moved, board.Before(""), board.Moved, board.Before("")]);
+  let (stopped, late) = run(shown, [board.Pressed(keys.Stop), board.Moved, board.Before(""), board.Heard(recognizer.Final("on our way"))]);
+  let states = [shown, sent, early, blind, stopped].map((m: board.Model): string => m.dictating().to_string()).join(" ");
+  return test.assert_eq(effects + "|" + late + "|" + states, "cancel|stop cancel|true false true true false");
+}
+
 function main(): i32 {
   let r = test.new("dictate board");
   r = r.it("the keys type text, and shift is for one letter", test_typing);
@@ -716,6 +731,7 @@ function main(): i32 {
   r = r.it("a cancel discards the provisional text and stops the recognizer", test_cancel);
   r = r.it("a failure keeps the text and shows its reason", test_failure);
   r = r.it("hidden keys end a dictation with no edit", test_hidden);
+  r = r.it("a dictation ends when the editor loses its text", test_editor_changed);
   r = r.it("a password gets no dictation, and a new editor ends one", test_editor);
   r = r.it("the keys for capital letters and for marks, and the action of Enter", test_layers);
   r = r.it("the word that the person types, and a suggestion", test_words);

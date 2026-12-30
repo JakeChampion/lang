@@ -189,7 +189,7 @@ def main():
         reference = out / 'reference-qoi'
         source = root / 'fern-image/benchmarks/qoi_worker.fern'
         for label, target, flags in [('build-fern', fern, ['-O']), ('build-sanitized', sanitized, ['-sanitize'])]:
-            run(label, [options.fern.resolve(), '-target', fern_target, *flags, '-o', target, source, root / 'internal/stdlib'])
+            run(label, [options.fern.resolve(), '-stdlib', root / 'internal/stdlib', '-target', fern_target, *flags, '-o', target, source])
         run('build-reference', [options.cc, '-O3', '-DNDEBUG', '-Wall', '-Wextra', '-Werror',
                                 '-DQOI_REFERENCE_HEADER=' + json.dumps(str(paths['reference_header'])),
                                 root / 'fern-image/benchmarks/qoi_reference_worker.c', '-o', reference])

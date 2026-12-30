@@ -122,4 +122,4 @@ support `?` without a user declaration of that marker.
 |---|---|
 | `E078` | an `@try` enum does not have the shape `?` requires |
 | `E042` | `?` on a type that is not `?`-able, outside a function, or with a mismatched enclosing return type |
-| `E079` | `?` inside a `defer` / `errdefer` action |
+| `E079` | `?`, `return`, `break` or `continue` that leaves a `defer` / `errdefer` action |

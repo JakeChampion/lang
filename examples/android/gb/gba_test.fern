@@ -52,6 +52,37 @@ function test_interrupt(): test.TestOutcome {
   return test.assert_eq(gba.frames(m).to_string() + " " + bus.read32(m.g, 0x03000000).to_string(), "10 10");
 }
 
+// A program that sends `send` to each machine on the cable when all of them
+// are ready, and keeps what came at 03000000.
+function talks(send: string): string {
+  return "E3A00301 E2800C01 E3A01A02 E1C012B8 E3A020" + send + " E1C022BA E1D012B8 E3110008 0AFFFFFC E3811083 E1C012B8 E5903020 E3A04403 E5843000 EAFFFFFB";
+}
+
+// Each of two machines with a cable gets the bits of the first and those of
+// the second. The control tells each one its number.
+function test_cable(): test.TestOutcome {
+  let a = machine(talks("42"));
+  defer gba.release(a);
+  let b = machine(talks("17"));
+  defer gba.release(b);
+  gba.join(a, b);
+  gba.run_two(a, b, 4000);
+  let got = bus.read32(a.g, 0x03000000).to_string() + " ";
+  gba.run_two(a, b, 4000);
+  for m in [a, b] {
+    got += bus.read32(m.g, 0x03000000).to_string() + " " + (state.io(m.g, 0x128) & 0xFC).to_string() + " ";
+  }
+  return test.assert_eq(got, "0 1507394 8 1507394 28 ");
+}
+
+// The bits that come are 1 when no cable is there, and the transfer ends.
+function test_no_cable(): test.TestOutcome {
+  let m = machine("E3A00301 E2800C01 E3A01A01 E3811081 E1C012B8 " + IDLE);
+  defer gba.release(m);
+  gba.run(m, 200);
+  return test.assert_eq(bus.read32(m.g, 0x04000120).to_string() + " " + (state.io(m.g, 0x128) & 0x80).to_string(), "-1 0");
+}
+
 function pixel_at(m: gba.Machine, x: i32, y: i32): string {
   return gba.pixel(m, x, y).to_string() + " ";
 }
@@ -366,7 +397,29 @@ function test_sound(): test.TestOutcome {
   bus.write16(g, 0x04000062, 0xF080);
   bus.write16(g, 0x04000064, 0x8700);
   gba.run(m, gba.FRAME_CYCLES);
-  return test.assert_eq(quiet.to_string() + " " + queue.to_string() + " " + (loudest(m) > 1000).to_string(), "0 4096 true");
+  return test.assert_eq(quiet.to_string() + " " + queue.to_string() + " " + (loudest(m) > 1000).to_string(), "0 8192 true");
+}
+
+// The third channel plays one table while the program changes the other one.
+function test_two_tables(): test.TestOutcome {
+  let m = machine(IDLE);
+  defer gba.release(m);
+  let g = m.g;
+  bus.write16(g, 0x04000084, 0x80);
+  bus.write16(g, 0x04000082, 0x0002);
+  bus.write16(g, 0x04000080, 0x4477);
+  // The table 1 plays, and the table 0 gets a tone.
+  bus.write16(g, 0x04000070, 0xC0);
+  for k in 0..4 {
+    bus.write32(g, 0x04000090 + k * 4, if (k < 2) { 0xFFFFFFFFu32 as i32 } else { 0 });
+  }
+  bus.write16(g, 0x04000072, 0x2000);
+  bus.write16(g, 0x04000074, 0x8600);
+  gba.run(m, gba.FRAME_CYCLES);
+  let first = loudest(m);
+  bus.write16(g, 0x04000070, 0x80);
+  gba.run(m, gba.FRAME_CYCLES);
+  return test.assert_eq((first < 200).to_string() + " " + (loudest(m) > 1000).to_string(), "true true");
 }
 
 // A queue that plays 131072 samples a second, each the opposite of the
@@ -404,7 +457,7 @@ function test_sound_side(): test.TestOutcome {
   gba.run(m, gba.FRAME_CYCLES);
   let frames = gba.sound(m);
   let n = frames.len();
-  return test.assert_eq(frames[n - 2].to_string() + " " + frames[n - 1].to_string(), "4096 0");
+  return test.assert_eq(frames[n - 2].to_string() + " " + frames[n - 1].to_string(), "8192 0");
 }
 
 // A button that is down is a 0 in the register of the buttons.
@@ -453,9 +506,12 @@ function main(): i32 {
   r = r.it("a copy of memory", test_copy);
   r = r.it("the calls of the system", test_system_calls);
   r = r.it("a flash memory", test_flash);
+  r = r.it("a cable", test_cable);
+  r = r.it("a port with no cable", test_no_cable);
   r = r.it("a small memory", test_small_memory);
   r = r.it("a plain memory", test_plain_memory);
   r = r.it("the clock of a cartridge", test_cartridge_clock);
+  r = r.it("the two tables of a wave", test_two_tables);
   r = r.it("the sound", test_sound);
   r = r.it("the mean of a fast queue", test_sound_mean);
   r = r.it("a queue on one side", test_sound_side);

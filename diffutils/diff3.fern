@@ -229,7 +229,7 @@ function spawn_diff(prog: string, argv: string[]): u8[] {
       return __alloc_u8(0);
     },
   };
-  let pid = proc_fork();
+  let pid = process.fork();
   if (pid == 0) {
     p.w.dup_onto(1);
     let rc = gnu.exec_command(prog, argv, environ());
@@ -247,7 +247,7 @@ function spawn_diff(prog: string, argv: string[]): u8[] {
     },
   };
   p.r.close();
-  check_status(prog, proc_waitpid_status(pid));
+  check_status(prog, process.wait_status(pid));
   return out;
 }
 

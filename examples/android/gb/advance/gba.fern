@@ -1,11 +1,13 @@
 // The Game Boy Advance machine of Fern GB: a processor, a display, four
 // timers, the sound and the memory of a cartridge. The app has no part
 // of the ROM of the system of the console.
+import "std/hash/crc32";
 import "std/string";
 import "./bus";
 import "./arm";
 import "./audio";
 import "./bios";
+import "./cable";
 import "./cpu";
 import "./devices";
 import "./dma";
@@ -56,9 +58,10 @@ pub function unpatched(m: Machine, at: i32, old: i32): () {
 // cartridge put at 03007FFC.
 const INTERRUPT: i32[] = [-382906353, -476052735, -493887488, -451874812, -390246385, -497094652];
 
-// The ROM `rom` has the header of a cartridge of this console.
+// The ROM `rom` has the header of a cartridge of this console, or it starts
+// with the jump over an empty header.
 pub function fits(rom: [u8]): bool {
-  return rom.len() >= 0xC0 && rom[0xB2] as i32 == 0x96;
+  return rom.len() >= 0xC0 && (rom[0xB2] == 0x96 || rom[0x01] == 0 && rom[0x02] == 0 && rom[0x03] == 0xEA);
 }
 
 // The title in the header of the ROM `rom`.
@@ -159,8 +162,9 @@ function step(g: state.Gba): i32 {
   return if (cycles == 0) { cpu.step(g) } else { cycles };
 }
 
-// The machine runs for `cycles` cycles of the clock at least.
-pub function run(m: Machine, cycles: i32): () {
+// The machine runs for `cycles` cycles of the clock at least. The result is
+// the cycles that it ran for.
+pub function run(m: Machine, cycles: i32): i32 {
   let g = m.g;
   let spent = 0;
   while (spent < cycles) {
@@ -171,6 +175,39 @@ pub function run(m: Machine, cycles: i32): () {
       devices.sync(g);
     }
     interrupts(g);
+  }
+  return spent;
+}
+
+// A cable joins the two machines.
+pub function join(a: Machine, b: Machine): () {
+  state.set(a.g, state.CABLE, 1);
+  state.set(b.g, state.CABLE, 2);
+}
+
+// The person takes the cable out of the machine.
+pub function part(m: Machine): () {
+  state.set(m.g, state.CABLE, 0);
+  state.set(m.g, state.SEND_LEFT, 0);
+}
+
+// Two machines with a cable run for `cycles` cycles each, in turns.
+pub function run_two(a: Machine, b: Machine, cycles: i32): () {
+  let to = 0;
+  let at_a = 0;
+  let at_b = 0;
+  while (to < cycles) {
+    to += cable.SLICE;
+    let took_a = run(a, to - at_a);
+    let took_b = run(b, to - at_b);
+    cable.pins(a.g, b.g);
+    cable.pins(b.g, a.g);
+    cable.passed(a.g, b.g, took_a);
+    cable.passed(b.g, a.g, took_b);
+    interrupts(a.g);
+    interrupts(b.g);
+    at_a += took_a;
+    at_b += took_b;
   }
 }
 
@@ -225,6 +262,11 @@ pub function kept(m: Machine): () {
   save.kept(m.g);
 }
 
+// The checksum of the memory that a program works with.
+pub function sum(m: Machine): u32 {
+  return crc32.of(state.take(m.g, state.EWRAM, state.IWRAM + 0x8000 - state.EWRAM));
+}
+
 // The whole state of the machine, without the ROM: the block to the ROM,
 // and then the four channels of the sound.
 pub function snapshot(m: Machine): u8[] {
@@ -233,6 +275,7 @@ pub function snapshot(m: Machine): u8[] {
     let n = state.ROM + audio.STATE_BYTES;
     let out = __alloc_u8(n);
     __memcpy(__bytes_data(out[0:n]), m.g.p, state.ROM);
+    audio.unplaced(__bytes_data(out[0:n]));
     __memcpy(__bytes_data(out[state.ROM:n]), audio.block(m.g).p, audio.STATE_BYTES);
     return out;
   }
@@ -252,6 +295,7 @@ pub function resume(m: Machine, bytes: [u8]): bool {
   state.put(m.g, 0, head);
   audio.resume(m.g, block, bytes[state.ROM:bytes.len()]);
   save.changed(m.g);
+  part(m);
   return true;
 }
 

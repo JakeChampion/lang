@@ -79,6 +79,7 @@ import "std/filemode";
 import "std/system";
 import "std/terminal";
 import "std/workdir";
+import "std/process";
 
 function blank_line_map(src: string): bool[] {
   let out: bool[] = [false];
@@ -3309,6 +3310,28 @@ function write_image_exec(out_path: string, image: u8[]): Result[(), IoError] {
   return filemode.set(out_path, 493);
 }
 
+// The source file in `files` that `out_path` names, or "" for none. Two paths
+// name one file when the device and the inode agree.
+function output_source(out_path: string, files: string[]): string {
+  if (out_path.len() == 0) {
+    return "";
+  }
+  let Ok(out) = stat(out_path) else {
+    return "";
+  };
+  for f in files {
+    if (util.clean_path(f) == util.clean_path(out_path)) {
+      return f;
+    }
+    if let Ok(src) = stat(f) {
+      if (out.ino != 0i64 && src.ino == out.ino && src.dev == out.dev) {
+        return f;
+      }
+    }
+  }
+  return "";
+}
+
 // The output is the image when the build made one, and the text otherwise.
 function write_output(out_path: string, text: string, image: u8[], t: string, emit: string): Result[(), IoError] {
   if (image.len() == 0) {
@@ -5957,17 +5980,17 @@ function exec_and_wait(path: string, argv: string[]): i32 {
   for i in 1..argv.len() {
     rest = rest.append(argv[i]);
   }
-  let pid = proc_fork();
+  let pid = process.fork();
   if (pid < 0) {
     eprint("fern: -run: cannot start " + path + " (fork failed: " + util.i32_to_string(-pid) + ")");
     return 1;
   }
   if (pid == 0) {
-    let rc = proc_exec(path, rest);
+    let rc = process.exec(path, rest);
     eprint("fern: -run: cannot execute " + path + " (" + util.i32_to_string(-rc) + ")");
     exit(127);
   }
-  return proc_waitpid(pid);
+  return process.wait_code(pid);
 }
 
 function run_built(target: string, out: string, prog_args: string[], qemu: string): i32 {
@@ -8993,6 +9016,10 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
   if (mode_fmt) {
     return run_format_files(st, pos, fmt_write, fmt_diff, out_path);
   }
+  if (prog_args.len() > 0 && !mode_interp && !tf.run_it) {
+    eprint("fern: one program expected, got \"" + entry_path + "\" and \"" + prog_args[0] + "\": only -run and -interp pass arguments to the program");
+    return 2;
+  }
   let (form, refused) = output_form(target, emit, out_path.len() > 0);
   if (refused.len() > 0 && !(mode_check || mode_interp || mode_caps || mode_effects || array_report == semarrayreport.Stdout)) {
     eprint("fern: " + refused);
@@ -9025,6 +9052,11 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
   let b = ld.b;
   let merged = b.merged;
   let pkgs = b.pkgs;
+  let clash = output_source(out_path, util.append_all([entry_path], b.files));
+  if (clash.len() > 0) {
+    eprint("fern: the output \"" + out_path + "\" is the source file \"" + clash + "\"");
+    return 2;
+  }
 
   if (mode_caps) {
     write(caps.format_rows(package_rows(merged, pkgs, target)));

@@ -104,7 +104,10 @@ function device(notes: Notes, w: i32, h: i32, d: f64, dark: bool, font: f64, rtl
     detach: (p: painter.Painter): painter.Painter => p,
     close: (p: painter.Painter): painter.Painter => p,
     present: (own p: painter.Painter, window: usize, nodes: scene.Node[], background: i32): painter.Painter => p,
-    publish: (items: android.AccessItem[]): () => notes.put("spoken", said(items)),
+    publish: (items: android.AccessItem[]): () => {
+      notes.put("spoken", said(items));
+      notes.put("published", notes.get("published") + "p");
+    },
     show_keyboard: (text: string, lines: bool): () => notes.add("calls", "keyboard " + text.replace("\n", "↵")),
     set_keyboard: (text: string, caret: i32): () => notes.add("calls", "keyboard " + text.replace("\n", "↵")),
     hide_keyboard: (): () => notes.add("calls", "no keyboard"),
@@ -112,7 +115,19 @@ function device(notes: Notes, w: i32, h: i32, d: f64, dark: bool, font: f64, rtl
     fallbacks: (weight: i32, cp: i32): fonts.Found[] => [],
     rtl: (): bool => rtl,
     pointers: (action: i32): ui.Pointer[] => pointers(notes, "pointers"),
+    watch: (fd: i32): bool => watched(notes, fd),
+    unwatch: (fd: i32): () => notes.add("looper", "unwatch " + fd.to_string()),
   };
+}
+
+// The device has a looper when the note `looper` has text. It then takes
+// each descriptor, and the note gets a line for each call.
+function watched(notes: Notes, fd: i32): bool {
+  if (notes.get("looper").len() == 0) {
+    return false;
+  }
+  notes.add("looper", "watch " + fd.to_string());
+  return true;
 }
 
 // The pointers of the note `name`: a line for each, with its id, its x,
@@ -165,6 +180,21 @@ pub function relaunch[S, M](own s: Sim[S, M], own state: S): Sim[S, M] {
 // default font size.
 pub function scaled[S, M](own s: Sim[S, M], font: f64): Sim[S, M] {
   return event(Sim { p: s.p, shell: s.shell, notes: s.notes, w: s.w, h: s.h, d: s.d, dark: s.dark, font: font, rtl: s.rtl, now: s.now }, android.WindowResized(android.Window { ptr: 1 as usize }));
+}
+
+// The simulator with a looper that watches the jobs, as the loop of a
+// phone has, or with none. With a looper, a job that ends gets its poll
+// from `job_ended` only. The note `looper` has a line for each descriptor
+// that the looper gets or loses: `watch` or `unwatch`, and the descriptor.
+pub function looped[S, M](own s: Sim[S, M], on: bool): Sim[S, M] {
+  s.notes.put("looper", if (on) { "on\n" } else { "" });
+  return s;
+}
+
+// Gives the shell the event of the looper for a job that ended, and draws
+// a frame.
+pub function job_ended[S, M](own s: Sim[S, M]): Sim[S, M] {
+  return event(s, android.Ready(android.IDENT_JOBS));
 }
 
 // The simulator with the loop kept alive after a Destroy, as
@@ -552,6 +582,12 @@ pub function says[S, M](s: Sim[S, M], label: string): bool {
 // The number of frames that the program asked the device for.
 pub function frames_asked[S, M](s: Sim[S, M]): i32 {
   return s.notes.get("frames").len();
+}
+
+// The number of times that the program gave the screen to the
+// accessibility service.
+pub function published[S, M](s: Sim[S, M]): i32 {
+  return s.notes.get("published").len();
 }
 
 // The program closed the app.

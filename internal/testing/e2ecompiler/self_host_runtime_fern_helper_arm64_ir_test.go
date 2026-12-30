@@ -18,7 +18,7 @@ func TestSelfHostRuntimeHelperSyscallLeavesAreFernArm64IR(t *testing.T) {
 		t.Fatalf("abs stdlib root: %v", err)
 	}
 
-	prog := "import \"std/array\";\nimport \"std/clock\";\nimport \"std/poll\";\nimport \"std/rand\";\n" +
+	prog := "import \"std/array\";\nimport \"std/clock\";\nimport \"std/poll\";\nimport \"std/process\";\nimport \"std/rand\";\n" +
 		"function bad_socket(): Socket {\n    unsafe {\n        return __socket_from_fd(999);\n    }\n}\n" +
 		"function main(): i32 {\n" +
 		"    let b: u8[] = rand.bytes(8);\n" +
@@ -47,14 +47,14 @@ func TestSelfHostRuntimeHelperSyscallLeavesAreFernArm64IR(t *testing.T) {
 		"    clock.sleep_millis(1);\n" +
 		"    let pfds: i32[] = [];\n" +
 		"    if (poll.wait(pfds, 0) != 0 - 1) { return 15; }\n" +
-		"    if (proc_waitpid(0 - 1) == 0) { return 16; }\n" +
+		"    if (process.wait_code(0 - 1) == 0) { return 16; }\n" +
 		"    if (poll.timer(1).token < 0) { return 17; }\n" +
 		"    if (tcp_listen(0).fd < 0) { return 18; }\n" +
 		"    if (tcp_connect_with([127u8, 0u8, 0u8, 1u8], 1, false).fd == 0) { return 19; }\n" +
 		"    if (tcp_recv_into(bad_socket(), [0u8, 0u8, 0u8, 0u8]) >= 0) { return 20; }\n" +
 		"    let av: string[] = [];\n" +
-		"    if (proc_exec(\"/nonexistent\", av) == 0) { return 21; }\n" +
-		"    if (proc_fork() == 123456) { return 22; }\n" +
+		"    if (process.exec(\"/nonexistent\", av) == 0) { return 21; }\n" +
+		"    if (process.fork() == 123456) { return 22; }\n" +
 		"    if (tcp_send_bytes(bad_socket(), [120u8]) >= 0) { return 23; }\n" +
 		"    write(\"x\");\n" +
 		"    putchar(65);\n" +
@@ -162,7 +162,7 @@ func TestSelfHostSyscallLeavesDarwinizedArm64(t *testing.T) {
 	copySelfHostDriver(t, dir, "drivers/asm_load_run.fern")
 	mmc := buildSelfHostBin(t, x86gcc, dir, "drivers/asm_load_run.fern", "mmc_darwin_rb")
 
-	prog := "import \"std/clock\";\nimport \"std/rand\";\n" +
+	prog := "import \"std/clock\";\nimport \"std/process\";\nimport \"std/rand\";\n" +
 		"function bad_socket(): Socket {\n    unsafe {\n        return __socket_from_fd(999);\n    }\n}\n" +
 		"function main(): i32 {\n" +
 		"    let b: u8[] = rand.bytes(8);\n" +
@@ -190,7 +190,7 @@ func TestSelfHostSyscallLeavesDarwinizedArm64(t *testing.T) {
 		"    clock.sleep_millis(1);\n" +
 		"    if (tcp_connect_with([127u8, 0u8, 0u8, 1u8], 1, false).fd == 0) { return 15; }\n" +
 		"    if (tcp_recv_into(bad_socket(), [0u8, 0u8, 0u8, 0u8]) >= 0) { return 16; }\n" +
-		"    if (proc_fork() == 123456) { return 17; }\n" +
+		"    if (process.fork() == 123456) { return 17; }\n" +
 		"    write(\"x\");\n" +
 		"    putchar(65);\n" +
 		"    eprint(\"x\");\n" +

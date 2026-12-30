@@ -105,12 +105,13 @@ func TestEnforceIOUringByTarget(t *testing.T) {
 }
 
 func TestEnforceProcByTarget(t *testing.T) {
-	src := `function main(): i32 {
-    let pid: i32 = proc_fork();
+	src := `import "std/process";
+function main(): i32 {
+    let pid: i32 = process.fork();
     if (pid == 0) {
-        return proc_exec("/bin/true", []);
+        return process.exec("/bin/true", []);
     }
-    return proc_waitpid(pid);
+    return process.wait_code(pid);
 }`
 	for _, target := range []string{"x86-64-linux", "arm64-linux", "arm64-darwin", "arm64-android"} {
 		if vs := platforms.Enforce(prepared(t, src, false), target); len(vs) != 0 {

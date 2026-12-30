@@ -6218,6 +6218,10 @@ type checker struct {
 	checkedN     int
 	inferReturns *[]ast.Type
 	loopLabels   []string
+	// heldAction is "a `defer`" or "an `errdefer`" while the checker is in a
+	// deferred action. heldLabels holds the labels of the loops around it.
+	heldAction string
+	heldLabels []string
 
 	ownFuncs map[string][]bool
 	// sendLambdas holds each closure written as the argument of a `send`
@@ -10389,90 +10393,98 @@ var StdlibOnlyBuiltins = map[string]string{
 	"unix_connect":  "net.connect_unix from \"std/net\"",
 	"vsock_connect": "net.connect_vsock from \"std/net\"",
 
-	"udp_bind":            "net.udp_socket from \"std/net\"",
-	"udp_bind_shared":     "net.udp_socket_shared from \"std/net\"",
-	"udp_bind_with":       "net.udp_socket_with from \"std/net\"",
-	"udp_connect":         "net.set_peer from \"std/net\"",
-	"udp_multicast":       "net.join_group or net.leave_group from \"std/net\"",
-	"udp_recvfrom":        "net.recv_from from \"std/net\"",
-	"udp_recvmmsg":        "net.inbox from \"std/net\"",
-	"udp_sendmmsg":        "net.send_many from \"std/net\"",
-	"udp_sendto":          "net.send_to from \"std/net\"",
-	"udp_sendto_bytes":    "net.send_to from \"std/net\"",
-	"getuid":              "identity.user from \"std/identity\"",
-	"getgid":              "identity.group from \"std/identity\"",
-	"geteuid":             "identity.effective_user from \"std/identity\"",
-	"getegid":             "identity.effective_group from \"std/identity\"",
-	"getgroups":           "identity.groups from \"std/identity\"",
-	"setuid":              "identity.set_user from \"std/identity\"",
-	"setgid":              "identity.set_group from \"std/identity\"",
-	"setgroups":           "identity.set_groups from \"std/identity\"",
-	"isatty":              "terminal.is_terminal from \"std/terminal\"",
-	"window_size":         "terminal.size from \"std/terminal\"",
-	"set_window_size":     "terminal.set_size from \"std/terminal\"",
-	"termios_get":         "terminal.attributes from \"std/terminal\"",
-	"termios_set":         "terminal.set_attributes from \"std/terminal\"",
-	"set_extproc":         "terminal.set_external_processing from \"std/terminal\"",
-	"pty_open":            "pty.open from \"std/pty\"",
-	"proc_new_session":    "pty.new_session from \"std/pty\"",
-	"hostname":            "system.host_name from \"std/system\"",
-	"uname_field":         "system.uname from \"std/system\"",
-	"cpu_count":           "system.cpus from \"std/system\"",
-	"prctl_query":         "system.process_control from \"std/system\"",
-	"sysctl":              "system.kernel_variable from \"std/system\"",
-	"getcwd":              "workdir.current from \"std/workdir\"",
-	"chdir":               "workdir.change from \"std/workdir\"",
-	"chroot":              "workdir.change_root from \"std/workdir\"",
-	"umask":               "filemode.set_mask from \"std/filemode\"",
-	"chmod":               "filemode.set from \"std/filemode\"",
-	"chmod_at":            "filemode.set_at from \"std/filemode\"",
-	"chown_at":            "filemode.set_owner from \"std/filemode\"",
-	"access":              "filemode.check_access from \"std/filemode\"",
-	"getxattr":            "xattr.get from \"std/xattr\"",
-	"getxattr_bytes":      "xattr.get_bytes from \"std/xattr\"",
-	"lgetxattr":           "xattr.get from \"std/xattr\"",
-	"lgetxattr_bytes":     "xattr.get_bytes from \"std/xattr\"",
-	"setxattr":            "xattr.set from \"std/xattr\"",
-	"setxattr_bytes":      "xattr.set_bytes from \"std/xattr\"",
-	"lsetxattr":           "xattr.set from \"std/xattr\"",
-	"lsetxattr_bytes":     "xattr.set_bytes from \"std/xattr\"",
-	"statfs":              "filesystem.info from \"std/filesystem\"",
-	"mounts":              "filesystem.mounted from \"std/filesystem\"",
-	"sync":                "filesystem.flush from \"std/filesystem\"",
-	"process_alive":       "process.is_alive from \"std/process\"",
-	"set_process_group":   "process.set_group from \"std/process\"",
-	"priority":            "process.niceness from \"std/process\"",
-	"set_priority":        "process.set_niceness from \"std/process\"",
-	"rename_noreplace":    "filesystem.rename_new from \"std/filesystem\"",
-	"rename_exchange":     "filesystem.exchange from \"std/filesystem\"",
-	"mknod":               "filesystem.make_node from \"std/filesystem\"",
-	"rlimit_nofile":       "process.max_open_files from \"std/process\"",
-	"disable_core_dumps":  "process.disable_dumps from \"std/process\"",
-	"create_link":         "filesystem.hard_link from \"std/filesystem\"",
-	"create_symlink":      "filesystem.symlink from \"std/filesystem\"",
-	"read_link":           "filesystem.link_target from \"std/filesystem\"",
-	"read_link_bytes":     "filesystem.link_target_bytes from \"std/filesystem\"",
-	"clone_file":          "filesystem.clone from \"std/filesystem\"",
-	"truncate":            "filesystem.resize from \"std/filesystem\"",
-	"write_file_exec":     "filesystem.write_program from \"std/filesystem\"",
-	"set_file_times":      "filetime.set_with from \"std/filetime\"",
-	"config_get":          "platform.host().config from \"std/platform\"",
-	"tcp_ktls":            "ktls.install from \"std/tls/ktls\"",
-	"map_file_unchecked":  "filesystem.map_unchecked from \"std/filesystem\"",
-	"open_dir":            "filesystem.directory from \"std/filesystem\"",
-	"reader_from_fd":      "process.reader_on from \"std/process\"",
-	"set_args":            "process.set_arguments from \"std/process\"",
-	"poll":                "poll.wait from \"std/poll\"",
-	"timer_fd":            "poll.timer from \"std/poll\"",
-	"tcp_pollable":        "poll.socket from \"std/poll\"",
-	"wasm_poll":           "poll.wait from \"std/poll\"",
-	"wasm_block":          "poll.wait from \"std/poll\"",
-	"wasm_timer_pollable": "poll.timer from \"std/poll\"",
-	"wasm_pollable_drop":  "the close method of poll.Source from \"std/poll\"",
-	"reactor_new":         "reactor.open from \"std/reactor\"",
-	"reactor_ctl":         "the methods of reactor.Reactor from \"std/reactor\"",
-	"reactor_wait":        "the wait method of reactor.Reactor from \"std/reactor\"",
-	"pipe":                "process.new_pipe from \"std/process\"",
+	"udp_bind":             "net.udp_socket from \"std/net\"",
+	"udp_bind_shared":      "net.udp_socket_shared from \"std/net\"",
+	"udp_bind_with":        "net.udp_socket_with from \"std/net\"",
+	"udp_connect":          "net.set_peer from \"std/net\"",
+	"udp_multicast":        "net.join_group or net.leave_group from \"std/net\"",
+	"udp_recvfrom":         "net.recv_from from \"std/net\"",
+	"udp_recvmmsg":         "net.inbox from \"std/net\"",
+	"udp_sendmmsg":         "net.send_many from \"std/net\"",
+	"udp_sendto":           "net.send_to from \"std/net\"",
+	"udp_sendto_bytes":     "net.send_to from \"std/net\"",
+	"getuid":               "identity.user from \"std/identity\"",
+	"getgid":               "identity.group from \"std/identity\"",
+	"geteuid":              "identity.effective_user from \"std/identity\"",
+	"getegid":              "identity.effective_group from \"std/identity\"",
+	"getgroups":            "identity.groups from \"std/identity\"",
+	"setuid":               "identity.set_user from \"std/identity\"",
+	"setgid":               "identity.set_group from \"std/identity\"",
+	"setgroups":            "identity.set_groups from \"std/identity\"",
+	"isatty":               "terminal.is_terminal from \"std/terminal\"",
+	"window_size":          "terminal.size from \"std/terminal\"",
+	"set_window_size":      "terminal.set_size from \"std/terminal\"",
+	"termios_get":          "terminal.attributes from \"std/terminal\"",
+	"termios_set":          "terminal.set_attributes from \"std/terminal\"",
+	"set_extproc":          "terminal.set_external_processing from \"std/terminal\"",
+	"pty_open":             "pty.open from \"std/pty\"",
+	"proc_new_session":     "pty.new_session from \"std/pty\"",
+	"hostname":             "system.host_name from \"std/system\"",
+	"uname_field":          "system.uname from \"std/system\"",
+	"cpu_count":            "system.cpus from \"std/system\"",
+	"prctl_query":          "system.process_control from \"std/system\"",
+	"sysctl":               "system.kernel_variable from \"std/system\"",
+	"getcwd":               "workdir.current from \"std/workdir\"",
+	"chdir":                "workdir.change from \"std/workdir\"",
+	"chroot":               "workdir.change_root from \"std/workdir\"",
+	"umask":                "filemode.set_mask from \"std/filemode\"",
+	"chmod":                "filemode.set from \"std/filemode\"",
+	"chmod_at":             "filemode.set_at from \"std/filemode\"",
+	"chown_at":             "filemode.set_owner from \"std/filemode\"",
+	"access":               "filemode.check_access from \"std/filemode\"",
+	"getxattr":             "xattr.get from \"std/xattr\"",
+	"getxattr_bytes":       "xattr.get_bytes from \"std/xattr\"",
+	"lgetxattr":            "xattr.get from \"std/xattr\"",
+	"lgetxattr_bytes":      "xattr.get_bytes from \"std/xattr\"",
+	"setxattr":             "xattr.set from \"std/xattr\"",
+	"setxattr_bytes":       "xattr.set_bytes from \"std/xattr\"",
+	"lsetxattr":            "xattr.set from \"std/xattr\"",
+	"lsetxattr_bytes":      "xattr.set_bytes from \"std/xattr\"",
+	"statfs":               "filesystem.info from \"std/filesystem\"",
+	"mounts":               "filesystem.mounted from \"std/filesystem\"",
+	"sync":                 "filesystem.flush from \"std/filesystem\"",
+	"process_alive":        "process.is_alive from \"std/process\"",
+	"set_process_group":    "process.set_group from \"std/process\"",
+	"priority":             "process.niceness from \"std/process\"",
+	"set_priority":         "process.set_niceness from \"std/process\"",
+	"rename_noreplace":     "filesystem.rename_new from \"std/filesystem\"",
+	"rename_exchange":      "filesystem.exchange from \"std/filesystem\"",
+	"mknod":                "filesystem.make_node from \"std/filesystem\"",
+	"rlimit_nofile":        "process.max_open_files from \"std/process\"",
+	"disable_core_dumps":   "process.disable_dumps from \"std/process\"",
+	"create_link":          "filesystem.hard_link from \"std/filesystem\"",
+	"create_symlink":       "filesystem.symlink from \"std/filesystem\"",
+	"read_link":            "filesystem.link_target from \"std/filesystem\"",
+	"read_link_bytes":      "filesystem.link_target_bytes from \"std/filesystem\"",
+	"clone_file":           "filesystem.clone from \"std/filesystem\"",
+	"truncate":             "filesystem.resize from \"std/filesystem\"",
+	"write_file_exec":      "filesystem.write_program from \"std/filesystem\"",
+	"set_file_times":       "filetime.set_with from \"std/filetime\"",
+	"config_get":           "platform.host().config from \"std/platform\"",
+	"tcp_ktls":             "ktls.install from \"std/tls/ktls\"",
+	"map_file_unchecked":   "filesystem.map_unchecked from \"std/filesystem\"",
+	"open_dir":             "filesystem.directory from \"std/filesystem\"",
+	"reader_from_fd":       "process.reader_on from \"std/process\"",
+	"set_args":             "process.set_arguments from \"std/process\"",
+	"poll":                 "poll.wait from \"std/poll\"",
+	"timer_fd":             "poll.timer from \"std/poll\"",
+	"tcp_pollable":         "poll.socket from \"std/poll\"",
+	"wasm_poll":            "poll.wait from \"std/poll\"",
+	"wasm_block":           "poll.wait from \"std/poll\"",
+	"wasm_timer_pollable":  "poll.timer from \"std/poll\"",
+	"wasm_pollable_drop":   "the close method of poll.Source from \"std/poll\"",
+	"reactor_new":          "reactor.open from \"std/reactor\"",
+	"reactor_ctl":          "the methods of reactor.Reactor from \"std/reactor\"",
+	"reactor_wait":         "the wait method of reactor.Reactor from \"std/reactor\"",
+	"pipe":                 "process.new_pipe from \"std/process\"",
+	"proc_fork":            "process.fork from \"std/process\"",
+	"proc_exec":            "process.exec from \"std/process\"",
+	"proc_exec_as":         "process.exec_as from \"std/process\"",
+	"proc_waitpid":         "process.wait_code from \"std/process\"",
+	"proc_waitpid_nohang":  "process.wait_code_now from \"std/process\"",
+	"proc_waitpid_status":  "process.wait_status from \"std/process\"",
+	"proc_wait_any":        "process.wait_any from \"std/process\"",
+	"proc_wait_any_nohang": "process.wait_any_now from \"std/process\"",
 }
 
 func (c *checker) bytesDataCall(n *ast.Call, s *scope) bool {
@@ -11423,12 +11435,26 @@ func (c *checker) mapColumnType(e ast.Expr, t, column ast.Type) ast.Type {
 }
 
 func (c *checker) labelInScope(label string) bool {
-	for _, l := range c.loopLabels {
-		if l == label {
-			return true
-		}
+	return slices.Contains(c.loopLabels, label)
+}
+
+// heldExit reports a jump that leaves a deferred action.
+func (c *checker) heldExit(word string, pos ast.Position) {
+	c.errfCode(pos, "E079", "`%s` is not allowed to leave %s action: a deferred action must run to its end", word, c.heldAction)
+}
+
+func (c *checker) checkJump(word, label string, pos ast.Position) {
+	switch {
+	case c.loopDepth == 0 && c.heldAction != "":
+		c.heldExit(word, pos)
+	case c.loopDepth == 0:
+		c.errfCode(pos, "E011", "%s outside of a loop", word)
+	case label == "" || c.labelInScope(label):
+	case slices.Contains(c.heldLabels, label):
+		c.heldExit(word, pos)
+	default:
+		c.errfCode(pos, "E058", "%s label %q does not match any enclosing loop", word, label)
 	}
-	return false
 }
 
 func (c *checker) checkStmt(st ast.Stmt, s *scope) {
@@ -11495,18 +11521,13 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 		}
 		c.loopDepth--
 	case *ast.Break:
-		if c.loopDepth == 0 {
-			c.errfCode(n.P, "E011", "break outside of a loop")
-		} else if n.Label != "" && !c.labelInScope(n.Label) {
-			c.errfCode(n.P, "E058", "break label %q does not match any enclosing loop", n.Label)
-		}
+		c.checkJump("break", n.Label, n.P)
 	case *ast.Continue:
-		if c.loopDepth == 0 {
-			c.errfCode(n.P, "E011", "continue outside of a loop")
-		} else if n.Label != "" && !c.labelInScope(n.Label) {
-			c.errfCode(n.P, "E058", "continue label %q does not match any enclosing loop", n.Label)
-		}
+		c.checkJump("continue", n.Label, n.P)
 	case *ast.Return:
+		if c.heldAction != "" {
+			c.heldExit("return", n.P)
+		}
 		want := c.current.ReturnType
 		if c.inferReturns != nil && c.current.ReturnUnannotated {
 			if n.Value == nil {
@@ -11572,6 +11593,16 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 			c.inferReturns = nil
 			defer func() { c.inferReturns = prevInfer }()
 		}
+		prevDepth, prevLabels, prevHeld, prevHeldLabels := c.loopDepth, c.loopLabels, c.heldAction, c.heldLabels
+		c.heldLabels = slices.Concat(c.heldLabels, c.loopLabels)
+		c.loopDepth, c.loopLabels = 0, nil
+		c.heldAction = "a `defer`"
+		if n.OnError {
+			c.heldAction = "an `errdefer`"
+		}
+		defer func() {
+			c.loopDepth, c.loopLabels, c.heldAction, c.heldLabels = prevDepth, prevLabels, prevHeld, prevHeldLabels
+		}()
 		if blk, ok := n.Expr.(*ast.BlockExpr); ok {
 			bs := newScope(s)
 			prevMutualRec := c.mutualRecSiblings
@@ -14419,6 +14450,8 @@ func (c *checker) checkLocalFunc(fn *ast.FuncDecl, outer *scope) {
 	}
 	c.current = fn
 	c.loopDepth = 0
+	prevHeld := c.heldAction
+	c.heldAction = ""
 	mySiblings := c.mutualRecSiblings
 	c.captureSink = func(name string, t ast.Type) {
 		if _, ok := captured[name]; ok {
@@ -14447,6 +14480,7 @@ func (c *checker) checkLocalFunc(fn *ast.FuncDecl, outer *scope) {
 		c.captureOuter = prevOuter
 		c.captureChain = c.captureChain[:len(c.captureChain)-1]
 		c.loopDepth = prevLoop
+		c.heldAction = prevHeld
 	}()
 
 	c.checkBlock(fn.Body, root)
@@ -16912,6 +16946,8 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			c.inferReturns = &lamRets
 		}
 		c.loopDepth = 0
+		prevHeld := c.heldAction
+		c.heldAction = ""
 		c.captureSink = func(name string, t ast.Type) {
 			if _, ok := captured[name]; ok {
 				return
@@ -16931,6 +16967,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		c.captureSink = prevSink
 		c.captureOuter = prevOuter
 		c.loopDepth = prevLoop
+		c.heldAction = prevHeld
 		c.inferReturns = prevInfer
 		var openResult *litLocal
 		var openVals []ast.Expr

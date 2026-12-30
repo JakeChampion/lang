@@ -47,9 +47,9 @@ func TestSelfHostSecondaryRules(t *testing.T) {
 	for name, c := range map[string]struct {
 		src, code, msg string
 	}{
-		"no parameter":  {"@secondary\nfunction s(): () {}" + main, "E105", "must take one usize, the context id, and return void"},
-		"an i32":        {"@secondary\nfunction s(n: i32): () {}" + main, "E105", "must take one usize, the context id, and return void"},
-		"a result":      {"@secondary\nfunction s(c: usize): i32 {\n  return 1;\n}" + main, "E105", "must take one usize, the context id, and return void"},
+		"no parameter":  {"@secondary\nfunction s(): () {}" + main, "E105", "must take one usize, the context id, and return ()"},
+		"an i32":        {"@secondary\nfunction s(n: i32): () {}" + main, "E105", "must take one usize, the context id, and return ()"},
+		"a result":      {"@secondary\nfunction s(c: usize): i32 {\n  return 1;\n}" + main, "E105", "must take one usize, the context id, and return ()"},
 		"two entries":   {"@secondary\nfunction a(c: usize): () {}\n@secondary\nfunction b(c: usize): () {}" + main, "E105", "is a second entry: \"a\" is the first"},
 		"implies @norc": {"@secondary\nfunction s(c: usize): () {\n  let t = \"x\";\n}" + main, "E102", "`@secondary` function \"s\" may not use a string"},
 	} {

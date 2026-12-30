@@ -71,24 +71,25 @@ function main(): i32 {
 
 const signalInterruptWaitSource = `import "std/signal";
 import "std/clock";
+import "std/process";
 function main(): i32 {
     let usr1: i32 = 10;
     if (target_os() == "darwin") { usr1 = 30; }
     if (signal.catch_interrupting(usr1) != 0) { return 10; }
-    let pid: i32 = proc_fork();
+    let pid: i32 = process.fork();
     if (pid < 0) { return 11; }
     if (pid == 0) {
         clock.sleep_millis(60000 as i64);
         exit(0);
     }
     print("ready");
-    if (proc_waitpid(pid) != 0 - 4) { return 12; }
+    if (process.wait_code(pid) != 0 - 4) { return 12; }
     if (!signal.taken(usr1)) { return 13; }
     match (signal.send(pid, 9)) {
         Ok(_) => {},
         Err(_) => { return 14; }
     }
-    if (proc_waitpid(pid) != 128 + 9) { return 15; }
+    if (process.wait_code(pid) != 128 + 9) { return 15; }
     print("done");
     return 0;
 }

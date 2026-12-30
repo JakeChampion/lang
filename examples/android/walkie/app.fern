@@ -22,7 +22,7 @@ import "std/log";
 import "std/net";
 import "std/rand";
 import "std/tls/verify";
-import "./control";
+import "../tcp";
 import "./direct";
 import "./internet";
 import "./identity_store";
@@ -85,7 +85,7 @@ struct App {
   // owner, the stream to the peer, and the owner that the client dials at
   // `dial_at`.
   listener: Option[Socket],
-  stream: Option[control.Stream],
+  stream: Option[tcp.Stream],
   owner_ip: Option[net.IpAddr],
   dial_at: i64,
   // The room of the internet mode, the request for one, and the code that
@@ -484,7 +484,7 @@ function ungrouped(own s: App): App {
   if let Some(st) = s.stream {
     n = node.transport_lost(n, st.peer, now_ms());
   }
-  return App { ...s, listener: control.close_listener(s.listener), stream: control.close_option(s.stream), owner_ip: None, group_broadcast: None, group_role: lan.ROLE_ANY, node: node.with_role(n, lan.ROLE_ANY, node_id()), drawn: "" };
+  return App { ...s, listener: tcp.close_listener(s.listener), stream: tcp.close_option(s.stream), owner_ip: None, group_broadcast: None, group_role: lan.ROLE_ANY, node: node.with_role(n, lan.ROLE_ANY, node_id()), drawn: "" };
 }
 
 function grouped(own s: App, g: p2p.Group): App {
@@ -497,13 +497,13 @@ function grouped(own s: App, g: p2p.Group): App {
       return s;
     },
     direct.Relisten => {
-      return App { ...s, listener: control.listen(lan.PORT) };
+      return App { ...s, listener: tcp.listen(lan.PORT) };
     },
     direct.Joined(m) => {
       let t = ungrouped(s);
       log.info("walkie: Wi-Fi Direct group, owner " + g.owner_address + ", this phone owns it " + g.owner.to_string());
       let n = node.with_role(node.noticed(t.node, ""), m.role, node_id());
-      let listener = if (g.owner) { control.listen(lan.PORT) } else { None };
+      let listener = if (g.owner) { tcp.listen(lan.PORT) } else { None };
       return App { ...t, group_broadcast: m.broadcast, group_role: m.role, node: n, listener: listener, owner_ip: m.owner, dial_at: 0i64, drawn: "" };
     }
   }
@@ -630,7 +630,7 @@ function destroyed(own s: App): App {
   if let Some(f) = s.audio_focus {
     focus.close(s.ctx, f);
   }
-  return App { ...s, serving: false, p2p: None, awake: None, audio_focus: None, listener: control.close_listener(s.listener), stream: control.close_option(s.stream), owner_ip: None };
+  return App { ...s, serving: false, p2p: None, awake: None, audio_focus: None, listener: tcp.close_listener(s.listener), stream: tcp.close_option(s.stream), owner_ip: None };
 }
 
 // A call or another app took the audio focus: the transmission stops. A
@@ -859,7 +859,7 @@ function drop_direct(own s: App): App {
   if let Some(p) = s.p2p {
     p2p.stop(s.ctx, p);
   }
-  return App { ...s, p2p: None, peers: [], peer_start: 0, group_broadcast: None, group_role: lan.ROLE_ANY, listener: control.close_listener(s.listener), stream: control.close_option(s.stream), owner_ip: None };
+  return App { ...s, p2p: None, peers: [], peer_start: 0, group_broadcast: None, group_role: lan.ROLE_ANY, listener: tcp.close_listener(s.listener), stream: tcp.close_option(s.stream), owner_ip: None };
 }
 
 function search_touch(own s: App, w: i32, h: i32, action: i32, x: f32, y: f32): App {
@@ -1031,7 +1031,7 @@ function pump(own s: App, now: i64): App {
 // loses its peer at once.
 function streamed(own s: App, now: i64): App {
   let t: App = dialled(accepted(s), now);
-  t = App { ...t, stream: control.step_option(t.stream) };
+  t = App { ...t, stream: tcp.step_option(t.stream) };
   let Some(st) = t.stream else {
     return t;
   };
@@ -1045,18 +1045,18 @@ function streamed(own s: App, now: i64): App {
   }
   log.info("walkie: the control stream to " + st.peer.to_string() + " closed");
   n = node.transport_lost(n, st.peer, now);
-  return App { ...t, node: n, stream: control.close_option(t.stream), dial_at: now + 1000i64 };
+  return App { ...t, node: n, stream: tcp.close_option(t.stream), dial_at: now + 1000i64 };
 }
 
 function accepted(own s: App): App {
   let Some(l) = s.listener else {
     return s;
   };
-  let Some(st) = control.accept(l) else {
+  let Some(st) = tcp.accept(l) else {
     return s;
   };
   log.info("walkie: control stream from " + st.peer.to_string());
-  let old: Option[control.Stream] = control.close_option(s.stream);
+  let old: Option[tcp.Stream] = tcp.close_option(s.stream);
   return App { ...s, stream: Some(st) };
 }
 
@@ -1067,7 +1067,7 @@ function dialled(own s: App, now: i64): App {
   let Some(ip) = s.owner_ip else {
     return s;
   };
-  return App { ...s, stream: control.dial(ip, lan.PORT), dial_at: now + 1000i64 };
+  return App { ...s, stream: tcp.dial(ip, lan.PORT), dial_at: now + 1000i64 };
 }
 
 // The key exchange, the control frames and the proofs go over the control
@@ -1082,13 +1082,13 @@ function route(own s: App): App {
   let keep: node.Datagram[] = [];
   let sent: u8[][] = [];
   for d in s.node.out {
-    if (!d.broadcast && control.carries(d.data)) {
+    if (!d.broadcast && lan.carries(d.data)) {
       sent = sent.append(d.data);
     } else {
       keep = keep.append(d);
     }
   }
-  return App { ...s, node: node.Node { ...s.node, out: keep }, stream: control.send_all(s.stream, sent) };
+  return App { ...s, node: node.Node { ...s.node, out: keep }, stream: tcp.send_all(s.stream, sent) };
 }
 
 // In a room, a lost transport starts a new key exchange through the relay,

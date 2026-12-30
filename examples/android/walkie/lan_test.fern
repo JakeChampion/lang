@@ -1,7 +1,7 @@
 import "std/crypto";
 import "std/test";
 import "./lan";
-import "./secure";
+import "../secure";
 
 function bytes(seed: string, n: i32): u8[] {
   let h = crypto.sha256(seed.as_bytes());

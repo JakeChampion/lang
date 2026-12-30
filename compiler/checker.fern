@@ -3,6 +3,7 @@ import "./literals";
 import "./util";
 import "./lexer";
 import "./parser";
+import "./builtinenums";
 import "./typeargs";
 import "./dyntraits";
 import "./assocproj";
@@ -15267,6 +15268,30 @@ function stdlib_only_wrapper(name: string): string {
   if (name == "pipe") {
     return "process.new_pipe from \"std/process\"";
   }
+  if (name == "proc_fork") {
+    return "process.fork from \"std/process\"";
+  }
+  if (name == "proc_exec") {
+    return "process.exec from \"std/process\"";
+  }
+  if (name == "proc_exec_as") {
+    return "process.exec_as from \"std/process\"";
+  }
+  if (name == "proc_waitpid") {
+    return "process.wait_code from \"std/process\"";
+  }
+  if (name == "proc_waitpid_nohang") {
+    return "process.wait_code_now from \"std/process\"";
+  }
+  if (name == "proc_waitpid_status") {
+    return "process.wait_status from \"std/process\"";
+  }
+  if (name == "proc_wait_any") {
+    return "process.wait_any from \"std/process\"";
+  }
+  if (name == "proc_wait_any_nohang") {
+    return "process.wait_any_now from \"std/process\"";
+  }
   return "";
 }
 
@@ -17773,19 +17798,19 @@ function label_in_scope(labels: string[], name: string): bool {
   return false;
 }
 
-function loop_diags_in_exprs(st: ast.Stmt, in_loop: bool, labels: string[]): util.Diag[] {
+function loop_diags_in_exprs(st: ast.Stmt, in_loop: bool, labels: string[], held: string, outer: string[]): util.Diag[] {
   return astwalk.fold_stmt_pruned(
     st, no_diags(), (e: ast.Expr, own a: util.Diag[]): util.Diag[] => {
       match (e) {
         ast.ExprCall(c) => {
           if (ast.is_value_block(c)) {
-            return util.append_diags(a, loop_diags(ast.vb_body(c), in_loop, labels));
+            return util.append_diags(a, loop_diags(ast.vb_body(c), in_loop, labels, held, outer));
           }
           return a;
         },
         ast.ExprLambda(lm) => {
           let nolabels: string[] = [];
-          return util.append_diags(a, loop_diags(lm.body, false, nolabels));
+          return util.append_diags(a, loop_diags(lm.body, false, nolabels, "", nolabels));
         },
         _ => {
           return a;
@@ -17810,53 +17835,83 @@ function not_a_scope_root(e: ast.Expr): bool {
   }
 }
 
-function loop_diags(stmts: ast.Stmt[], in_loop: bool, labels: string[]): util.Diag[] {
+// A jump that leaves a deferred action. `held` names the action.
+function held_exit(word: string, held: string, line: i32, col: i32): util.Diag {
+  return dg_at("E079", "`" + word + "` is not allowed to leave " + held + " action: a deferred action must run to its end", line, col);
+}
+
+// The diagnostic for a `break` or a `continue`, or no diagnostic.
+function jump_diags(word: string, label: string, line: i32, col: i32, in_loop: bool, labels: string[], held: string, outer: string[]): util.Diag[] {
+  if (!in_loop) {
+    if (held.len() > 0) {
+      return [held_exit(word, held, line, col)];
+    }
+    return [dg_at("E011", word + " outside of a loop", line, col)];
+  }
+  if (label.len() == 0 || label_in_scope(labels, label)) {
+    return [];
+  }
+  if (label_in_scope(outer, label)) {
+    return [held_exit(word, held, line, col)];
+  }
+  return [dg_at("E058", word + " label \"" + label + "\" does not match any enclosing loop", line, col)];
+}
+
+// `held` is "a `defer`" or "an `errdefer`" in a deferred action, and `outer`
+// holds the labels of the loops around that action.
+function loop_diags(stmts: ast.Stmt[], in_loop: bool, labels: string[], held: string, outer: string[]): util.Diag[] {
   let out: util.Diag[] = [];
   for stmt in stmts {
     match (stmt) {
       ast.StmtBreak(bk) => {
-        if (!in_loop) {
-          out = out.append(dg_at("E011", "break outside of a loop", bk.line, bk.col));
-        } else if (bk.label.len() > 0 && !label_in_scope(labels, bk.label)) {
-          out = out.append(dg_at("E058", "break label \"" + bk.label + "\" does not match any enclosing loop", bk.line, bk.col));
-        }
+        out = util.append_diags(out, jump_diags("break", bk.label, bk.line, bk.col, in_loop, labels, held, outer));
       },
       ast.StmtContinue(ck) => {
-        if (!in_loop) {
-          out = out.append(dg_at("E011", "continue outside of a loop", ck.line, ck.col));
-        } else if (ck.label.len() > 0 && !label_in_scope(labels, ck.label)) {
-          out = out.append(dg_at("E058", "continue label \"" + ck.label + "\" does not match any enclosing loop", ck.line, ck.col));
+        out = util.append_diags(out, jump_diags("continue", ck.label, ck.line, ck.col, in_loop, labels, held, outer));
+      },
+      ast.StmtReturn(rt) => {
+        if (held.len() > 0 && rt.line > 0) {
+          out = out.append(held_exit("return", held, rt.line, rt.col));
         }
+        out = util.append_diags(out, loop_diags_in_exprs(stmt, in_loop, labels, held, outer));
       },
       ast.StmtWhile(w) => {
         let wl = labels;
         if (w.label.len() > 0) {
           wl = labels.append(w.label);
         }
-        out = util.append_diags(out, loop_diags(w.body, true, wl));
+        out = util.append_diags(out, loop_diags(w.body, true, wl, held, outer));
       },
       ast.StmtFor(fr) => {
         let fl = labels;
         if (fr.label.len() > 0) {
           fl = labels.append(fr.label);
         }
-        out = util.append_diags(out, loop_diags(fr.body, true, fl));
+        out = util.append_diags(out, loop_diags(fr.body, true, fl, held, outer));
       },
       ast.StmtIf(f) => {
-        out = util.append_diags(out, loop_diags(f.then_body, in_loop, labels));
-        out = util.append_diags(out, loop_diags(f.else_body, in_loop, labels));
+        out = util.append_diags(out, loop_diags(f.then_body, in_loop, labels, held, outer));
+        out = util.append_diags(out, loop_diags(f.else_body, in_loop, labels, held, outer));
       },
       ast.StmtMatch(m) => {
         for arm in m.arms {
-          out = util.append_diags(out, loop_diags(arm.body, in_loop, labels));
+          out = util.append_diags(out, loop_diags(arm.body, in_loop, labels, held, outer));
         }
       },
       ast.StmtDefer(d) => {
         let one: ast.Stmt[] = [d.action];
-        out = util.append_diags(out, loop_diags(one, in_loop, labels));
+        let kind = "a `defer`";
+        if (d.on_error != 0) {
+          kind = "an `errdefer`";
+        }
+        let around = outer;
+        for label in labels {
+          around = around.append(label);
+        }
+        out = util.append_diags(out, loop_diags(one, false, [], kind, around));
       },
       _ => {
-        out = util.append_diags(out, loop_diags_in_exprs(stmt, in_loop, labels));
+        out = util.append_diags(out, loop_diags_in_exprs(stmt, in_loop, labels, held, outer));
       }
     }
   }
@@ -27114,7 +27169,7 @@ function unit_variant(mod: ast.Module, owner: string, name: string): bool {
   if (name == "None" && (owner.len() == 0 || owner == "Option")) {
     return true;
   }
-  return declares_unit_variant(mod.structs, owner, name) || parser.builtin_enum_of(name).len() > 0 && declares_unit_variant(parser.inject_builtin_enums([]), owner, name);
+  return declares_unit_variant(mod.structs, owner, name) || parser.builtin_enum_of(name).len() > 0 && declares_unit_variant(builtinenums.inject_builtin_enums([]), owner, name);
 }
 
 function declares_unit_variant(structs: ast.StructDecl[], owner: string, name: string): bool {
@@ -44471,7 +44526,7 @@ function own_typed_body(typed: ast.FuncDecl[], instances: ast.FuncDecl[], i: i32
 
 // The facts of a module that the ownership pass reads in each function.
 // instances holds the annotated form of each function after the typed ones.
-struct OwnSetup { instances: ast.FuncDecl[], ofuncs: OwnFuncs, builtins: util.NameIndex, snames: util.NameIndex, decls: OwnDecls, kinds: Cell[OwnKindProofs], result_mod: ast.Module, fresh: util.NameIndex, fresh_methods: util.NameIndex, noret: util.NameIndex, fresh_scrut: util.NameIndex, handle_borrows: util.NameIndex, lenders: OwnLenders, proofs: Cell[OwnDataProofs] }
+struct OwnSetup { factories: OclFactoryState, instances: ast.FuncDecl[], ofuncs: OwnFuncs, builtins: util.NameIndex, snames: util.NameIndex, decls: OwnDecls, kinds: Cell[OwnKindProofs], result_mod: ast.Module, fresh: util.NameIndex, fresh_methods: util.NameIndex, noret: util.NameIndex, fresh_scrut: util.NameIndex, handle_borrows: util.NameIndex, lenders: OwnLenders, proofs: Cell[OwnDataProofs] }
 
 function own_setup(mod: ast.Module, env: ModuleEnv, typed: ast.FuncDecl[]): OwnSetup {
   let ofuncs = collect_own_funcs(mod);
@@ -44492,7 +44547,9 @@ function own_setup(mod: ast.Module, env: ModuleEnv, typed: ast.FuncDecl[]): OwnS
   let borrows = ow_result_borrows(result_mod, result_funcs, builtins, result_lenders);
   let body_lenders = ow_body_lenders(result_mod, result_funcs, builtins, borrows, result_lenders, proofs);
   let fresh_methods = ow_fresh_methods(mod, ofuncs, builtins, borrows);
-  return OwnSetup { instances: instances, ofuncs: ofuncs, builtins: builtins, snames: snames, decls: decls, kinds: kinds, result_mod: result_mod, fresh: ow_fresh_owners(mod, ofuncs, builtins, borrows), fresh_methods: fresh_methods, noret: lu_no_return_funcs(mod), fresh_scrut: ow_signature_fresh_owners(result_mod, collect_own_funcs(result_mod), builtins, decls, kinds), handle_borrows: ow_handle_borrows(mod, borrows, decls), lenders: OwnLenders { ...ow_lenders_within(ow_lenders(mod, ofuncs, decls, kinds), body_lenders), fresh_methods: fresh_methods }, proofs: proofs };
+  let empty_names: string[] = [];
+  let factories = OclFactoryState { mod: result_mod, env: env, kinds: kinds, cache: cell_new(OclFactoryCache { known: false, factories: OclFactories { names: util.name_index(empty_names), funcs: [], rows: [], decls: decls, containers: OclContainers { names: util.name_index(empty_names), holds: [] }, stores: util.name_index(empty_names), store_pairs: [] } }) };
+  return OwnSetup { factories: factories, instances: instances, ofuncs: ofuncs, builtins: builtins, snames: snames, decls: decls, kinds: kinds, result_mod: result_mod, fresh: ow_fresh_owners(mod, ofuncs, builtins, borrows), fresh_methods: fresh_methods, noret: lu_no_return_funcs(mod), fresh_scrut: ow_signature_fresh_owners(result_mod, collect_own_funcs(result_mod), builtins, decls, kinds), handle_borrows: ow_handle_borrows(mod, borrows, decls), lenders: OwnLenders { ...ow_lenders_within(ow_lenders(mod, ofuncs, decls, kinds), body_lenders), fresh_methods: fresh_methods }, proofs: proofs };
 }
 
 // The facts for the last-use keys of the interpreter in mod. mod is
@@ -44530,17 +44587,13 @@ pub function (lu: InterpLastUses) keys_of(i: i32): util.NameIndex {
   return util.name_index(keys);
 }
 
-// typed holds the annotated form of the first functions of mod.
-pub function own_diags(mod: ast.Module, env: ModuleEnv, focus: util.NameIndex, typed: ast.FuncDecl[]): util.Diag[] {
-  let s = own_setup(mod, env, typed);
+// The ownership diagnostics of the functions from..to of mod. s is the setup
+// of mod, and typed holds the annotated form of the first functions of mod.
+function own_diags(s: OwnSetup, mod: ast.Module, env: ModuleEnv, typed: ast.FuncDecl[], from: i32, to: i32): util.Diag[] {
   let out: util.Diag[] = ow_value_diags(s.decls, s.proofs);
-  let empty_names: string[] = [];
-  let factories = OclFactoryState { mod: s.result_mod, env: env, kinds: s.kinds, cache: cell_new(OclFactoryCache { known: false, factories: OclFactories { names: util.name_index(empty_names), funcs: [], rows: [], decls: s.decls, containers: OclContainers { names: util.name_index(empty_names), holds: [] }, stores: util.name_index(empty_names), store_pairs: [] } }) };
-  for i in 0..mod.funcs.len() {
+  let factories = s.factories;
+  for i in from..to {
     let fn = mod.funcs[i];
-    if (!in_focus(focus, fn)) {
-      continue;
-    }
     fn = ast.FuncDecl { ...fn, body: ownmatch.source(fn.body) };
     let lu_fn = fn;
     if (i < typed.len()) {
@@ -48824,12 +48877,44 @@ function checked_module(raw_mod: ast.Module, entry_file: string, raw_floor: bool
   let env = admission_env(mod, entry_file, raw_floor);
   mod = qualify_variants_in(mod, env, whole_focus(mod));
   let typed = annotate_prepared(mod, module_env(mod), whole_focus(mod));
-  let mt = ModuleTypes { ...check_module_pass(mod, env, util.append_diags(fda_diags, written_depth_diags(filled)), [], typed.funcs, unread), typed: typed };
+  let parts = check_module_pass(mod, env, util.append_diags(fda_diags, written_depth_diags(filled)), [], unread);
+  if (!pass_clean(parts)) {
+    let ownership: util.Diag[] = [];
+    if (parts.owned) {
+      ownership = own_diags(own_setup(mod, env, typed.funcs), mod, env, typed.funcs, 0, mod.funcs.len());
+    }
+    return pass_types(parts, ownership, typed);
+  }
+  // One setup has the facts for the ownership rules of the functions and of
+  // their instances. No function names an instance, so the instances do not
+  // change the facts of the functions.
+  let made = instantiated_clones(mod, filled, env);
+  let cmod = mod;
+  let cenv = env;
+  let names: string[] = [];
+  if (made.funcs.len() > 0) {
+    let funcs = mod.funcs;
+    for cl in made.funcs {
+      funcs = funcs.append(cl);
+      names = names.append(cl.name);
+    }
+    cmod = ast.Module { ...mod, funcs: funcs };
+    cenv = admission_env(cmod, entry_file, raw_floor);
+  }
+  let setup = own_setup(cmod, cenv, typed.funcs);
+  let mt = pass_types(parts, own_diags(setup, cmod, env, typed.funcs, 0, mod.funcs.len()), typed);
   if (mt.diags.len() > 0) {
     return mt;
   }
-  let made = instantiated_clones(mod, filled, env);
-  let found = instance_diags(mod, made, entry_file, raw_floor, typed.funcs);
+  let found = made.written;
+  if (made.funcs.len() > 0) {
+    let cparts = check_module_pass(cmod, cenv, made.written, names, []);
+    let ownership: util.Diag[] = [];
+    if (cparts.owned) {
+      ownership = own_diags(setup, cmod, cenv, typed.funcs, mod.funcs.len(), cmod.funcs.len());
+    }
+    found = pass_types(cparts, ownership, typed).diags;
+  }
   if (made.refused.len() > 0) {
     // Only the type limit diagnostics are true: the calls with no instance
     // are calls of the generic functions.
@@ -48850,32 +48935,36 @@ function checked_module(raw_mod: ast.Module, entry_file: string, raw_floor: bool
   return ModuleTypes { ...mt, all_well_typed: false, diags: found };
 }
 
-// The diagnostics of the instances of the generic functions of mod.
-function instance_diags(mod: ast.Module, made: Clones, entry_file: string, raw_floor: bool, typed: ast.FuncDecl[]): util.Diag[] {
-  if (made.funcs.len() == 0) {
-    return made.written;
-  }
-  let funcs = mod.funcs;
-  let names: string[] = [];
-  for cl in made.funcs {
-    funcs = funcs.append(cl);
-    names = names.append(cl.name);
-  }
-  let cmod = ast.Module { ...mod, funcs: funcs };
-  return check_module_pass(cmod, admission_env(cmod, entry_file, raw_floor), made.written, names, typed, []).diags;
-}
-
 function in_focus(focus: util.NameIndex, fd: ast.FuncDecl): bool {
   return focus.names.len() == 0 || focus.find(fd.name) >= 0;
 }
 
 function prepared_module(filled: ast.Module): ast.Module {
   let revalued = pretype_module(settle_literal_locals(filled));
-  return ast.Module { ...revalued, structs: parser.inject_builtin_enums(revalued.structs) };
+  return ast.Module { ...revalued, structs: builtinenums.inject_builtin_enums(revalued.structs) };
+}
+
+// What a pass finds in a module, apart from the ownership diagnostics.
+// `before` and `after` are the diagnostics on each side of them. `owned` is
+// false for a module that gets no ownership diagnostics. `raw` marks
+// diagnostics that are complete as they are.
+struct PassParts { sigs: FuncSig[], well_typed: bool, before: util.Diag[], after: util.Diag[], owned: bool, raw: bool }
+
+function pass_clean(p: PassParts): bool {
+  return p.owned && p.before.len() == 0 && p.after.len() == 0;
+}
+
+// The types of a module that has the parts p and the ownership diagnostics.
+function pass_types(p: PassParts, ownership: util.Diag[], typed: ast.Module): ModuleTypes {
+  if (p.raw) {
+    return ModuleTypes { sigs: p.sigs, all_well_typed: false, diags: p.before, typed: typed };
+  }
+  let dd = thin_map_import_diags(util.append_diags(util.append_diags(p.before, ownership), p.after));
+  return ModuleTypes { sigs: p.sigs, all_well_typed: p.well_typed && dd.len() == 0, diags: dd, typed: typed };
 }
 
 // `unread` marks the functions of `mod` whose body the caller removed.
-function check_module_pass(mod: ast.Module, env: ModuleEnv, fda_diags: util.Diag[], focus_names: string[], typed: ast.FuncDecl[], unread: bool[]): ModuleTypes {
+function check_module_pass(mod: ast.Module, env: ModuleEnv, fda_diags: util.Diag[], focus_names: string[], unread: bool[]): PassParts {
   let focus = util.name_index(focus_names);
   let imports = env.imports;
   let rnames = env.structs.resources.names;
@@ -49027,7 +49116,7 @@ function check_module_pass(mod: ast.Module, env: ModuleEnv, fda_diags: util.Diag
     function_diags = util.append_diags(function_diags, stmts_call_diags(dbody, dsc));
     function_diags = util.append_diags(function_diags, unsafe_stmts(dbody, dsc, fsc.sigs.raw_allowed));
     function_diags = util.append_diags(function_diags, stmts_assign_diags(dbody, dsc, unions));
-    function_diags = util.append_diags(function_diags, loop_diags(dbody, false, []));
+    function_diags = util.append_diags(function_diags, loop_diags(dbody, false, [], "", []));
     function_diags = util.append_diags(function_diags, dupvar_diags(dbody));
     function_diags = util.append_diags(function_diags, match_diags(dbody, stt, ut, const_names));
     let pdi = 0;
@@ -49188,7 +49277,7 @@ function check_module_pass(mod: ast.Module, env: ModuleEnv, fda_diags: util.Diag
   body_diags = util.append_diags(body_diags, e085_decl_diags(mod, focus, e064_tn, annots));
   let cgd = const_inits.diags;
   if (cgd.len() > 0) {
-    return ModuleTypes { sigs: sigs, all_well_typed: false, diags: cgd, typed: mod };
+    return PassParts { sigs: sigs, well_typed: false, before: cgd, after: [], owned: false, raw: true };
   }
   let decl_diags: util.Diag[] = [];
   if (focus_names.len() == 0) {
@@ -49199,16 +49288,9 @@ function check_module_pass(mod: ast.Module, env: ModuleEnv, fda_diags: util.Diag
   leading = util.append_diags(leading, signature_diags);
   leading = util.append_diags(leading, e021_object_safety_diags(mod, focus));
   leading = util.append_diags(leading, e021_unknown_dyn_trait_diags(mod, focus));
-  // Callback ownership depends on the types of captures held in records.
-  let ownership: util.Diag[] = [];
-  if (!unresolved_field) {
-    ownership = own_diags(mod, env, focus, typed);
-  }
-  let dd = thin_map_import_diags(util.append_diags(util.append_diags(util.append_diags(leading, body_diags), ownership), util.append_diags(e049_diags(mod, env, focus), e060_e062_diags(mod, focus))));
-  if (dd.len() > 0) {
-    well_typed = false;
-  }
-  return ModuleTypes { sigs: sigs, all_well_typed: well_typed, diags: dd, typed: mod };
+  // Callback ownership depends on the types of captures held in records, so
+  // a field of an unknown type stops the ownership rules.
+  return PassParts { sigs: sigs, well_typed: well_typed, before: util.append_diags(leading, body_diags), after: util.append_diags(e049_diags(mod, env, focus), e060_e062_diags(mod, focus)), owned: !unresolved_field, raw: false };
 }
 
 function body_source_order(diags: util.Diag[]): util.Diag[] {
@@ -49238,7 +49320,7 @@ function module_env(mod: ast.Module): ModuleEnv {
 
 function module_env_with_file(mod: ast.Module, entry_file: string): ModuleEnv {
   let rnames = resource_names(mod);
-  let structs = collect_struct_sigs(parser.inject_builtin_enums(mod.structs), declared_union_names(mod), rnames);
+  let structs = collect_struct_sigs(builtinenums.inject_builtin_enums(mod.structs), declared_union_names(mod), rnames);
   let unions = collect_union_sigs(mod);
   for ed in mod.enums {
     unions = unions.append(enum_union_sig(ed));
@@ -52718,7 +52800,7 @@ function colliding_variant_names(mod: ast.Module): string[] {
       full = full.append(vn);
     }
   }
-  for sd in parser.inject_builtin_enums([]) {
+  for sd in builtinenums.inject_builtin_enums([]) {
     if (sd.enum_owner.len() > 0) {
       full = full.append(sd.name);
     }
@@ -52796,7 +52878,7 @@ function enum_members(s: Scope, name: string, variant: string): string[] {
   if (variant_bare_name(variant).len() == variant.len()) {
     return out;
   }
-  for sd in parser.inject_builtin_enums([]) {
+  for sd in builtinenums.inject_builtin_enums([]) {
     if (sd.enum_owner == name) {
       out = out.append(sd.name);
     }

@@ -59,6 +59,9 @@ const READ_MS: i32 = 40;
 // The time between two looks at a worker.
 const POLL_MS: i32 = 50;
 
+// The ident of the worker of `setup` on the looper.
+const IDENT_SETUP: i32 = android.IDENT_APP;
+
 // The time before a key that repeats types again, and the time between
 // two repeats.
 const REPEAT_FIRST_MS: i64 = 400i64;
@@ -198,7 +201,8 @@ function app_main_entry(): usize;
 // each second. `asked_ms` is the time of the last request to the listener,
 // and `took` is the milliseconds that its text needed. `spoken` is the speech time of the detector at the start
 // of the current part. `setup` copies the files
-// of the model, and `model_note` is the line of the page about the model.
+// of the model, `setup_seen` tells that the looper wakes the loop when
+// that worker ends, and `model_note` is the line of the page about the model.
 // `checker` is the worker of the model that checks the final texts, and
 // `checks` has the sound of each final text that waits for it. `sent` is
 // the sound of the final text at work, and `late` that of the pieces of
@@ -237,7 +241,7 @@ const MOST_WAITING: i32 = 8;
 // `listing` is the first word that the page of the learned words shows, or
 // -1 when a different page shows. `typing` is the word that the person adds.
 // `named_ms` is the time of the last read of the contacts, or 0.
-struct App { checker: Option[listener.Listener], checks: i32[][], sent: i32[], late: i32[], stale: bool, listing: i32, typing: Option[string], named_ms: i64, modeling: bool, dropping: i32, trial: Option[Trial], probe: Option[listener.Listener], warming: Option[worker.Worker[engine.Measured]], speed: string, notes: string[], fetching: bool, prefs: settings.Settings, theme: theme.Theme, setting: bool, asked: bool, hint_at: i32, hint_id: i32, clip_at: i32, hint_ms: i64, stroke_mark: bool, stroke_face: bool, newest: i32, popup: keys.Popup, picking: bool, down_ms: i64, slid: i32, drag: keys.Drag, emoji_note: string, clip_stamp: i64, clip_ms: i64, stroke: finger.Point[], stroke_key: string, stroke_id: i32, drawn_ms: i64, tongue: i32, mine: learned.Learned, unsaved: i32, words: lexicon.Lexicon, net: Option[finger.Net], hints: string[], told: android.AccessItem[], fonts: text.Fonts, glyphs: text.Cache, repeat_at: i64, by_model: bool, heard: i32[], ears: Option[listener.Listener], kind: i32, todo: Piece[], kept: string, spoken: i32, passed: i32, asked_ms: i64, took: i32, heard_rate: i32, setup: Option[worker.Worker[string]], model_note: string, system: Option[speech.Recognizer], by_system: bool, below: i32, ctx: usize, model: board.Model, stub: recognizer.Stub, keys: usize, page: usize, mic: audio.Stream, capturing: bool, ear: endpoint.Endpoint }
+struct App { checker: Option[listener.Listener], checks: i32[][], sent: i32[], late: i32[], stale: bool, listing: i32, typing: Option[string], named_ms: i64, modeling: bool, dropping: i32, trial: Option[Trial], probe: Option[listener.Listener], warming: Option[worker.Worker[engine.Measured]], speed: string, notes: string[], fetching: bool, prefs: settings.Settings, theme: theme.Theme, setting: bool, asked: bool, hint_at: i32, hint_id: i32, clip_at: i32, hint_ms: i64, stroke_mark: bool, stroke_face: bool, newest: i32, popup: keys.Popup, picking: bool, down_ms: i64, slid: i32, drag: keys.Drag, emoji_note: string, clip_stamp: i64, clip_ms: i64, stroke: finger.Point[], stroke_key: string, stroke_id: i32, drawn_ms: i64, tongue: i32, mine: learned.Learned, unsaved: i32, words: lexicon.Lexicon, net: Option[finger.Net], hints: string[], told: android.AccessItem[], fonts: text.Fonts, glyphs: text.Cache, repeat_at: i64, by_model: bool, heard: i32[], ears: Option[listener.Listener], kind: i32, todo: Piece[], kept: string, spoken: i32, passed: i32, asked_ms: i64, took: i32, heard_rate: i32, setup: Option[worker.Worker[string]], setup_seen: bool, model_note: string, system: Option[speech.Recognizer], by_system: bool, below: i32, ctx: usize, model: board.Model, stub: recognizer.Stub, keys: usize, page: usize, mic: audio.Stream, capturing: bool, ear: endpoint.Endpoint }
 
 const WORDS: string = "lexicon.bin";
 
@@ -809,7 +813,7 @@ function forget(own s: App): App {
 }
 
 function app_main(ctx: usize): usize {
-  let first = App { checker: None, checks: [], sent: [], late: [], stale: false, listing: -1, typing: None, named_ms: 0i64, modeling: false, dropping: -1, trial: None, probe: None, warming: None, speed: "", notes: engine.offers().map((_: engine.Offer): string => ""), fetching: false, prefs: read_prefs(ctx), theme: theme.dark(), setting: false, asked: false, hint_at: -1, hint_id: -1, clip_at: -1, hint_ms: 0i64, stroke_mark: false, stroke_face: false, newest: 0, popup: keys.no_popup(), picking: false, down_ms: 0i64, slid: 0, drag: keys.no_drag(), emoji_note: "", clip_stamp: 0i64, clip_ms: 0i64, stroke: [], stroke_key: "", stroke_id: -1, drawn_ms: 0i64, tongue: 0, mine: read_learned(ctx, language.of(0)), unsaved: 0, words: read_words(ctx, language.of(0)), net: read_net(ctx), hints: [], told: [], fonts: text.system(ctx, "sans-serif", [500]), glyphs: text.new_cache(), repeat_at: 0i64, by_model: false, heard: [], ears: None, kind: 0, todo: [], kept: "", spoken: 0, passed: 0, asked_ms: 0i64, took: 0, heard_rate: 0, setup: None, model_note: "", system: None, by_system: false, below: 0, ctx: ctx, model: first_model(ctx), stub: recognizer.stub(), keys: 0 as usize, page: 0 as usize, mic: audio.Stream { ptr: 0 as usize, rate: 0 }, capturing: false, ear: endpoint.start(RATE) };
+  let first = App { checker: None, checks: [], sent: [], late: [], stale: false, listing: -1, typing: None, named_ms: 0i64, modeling: false, dropping: -1, trial: None, probe: None, warming: None, speed: "", notes: engine.offers().map((_: engine.Offer): string => ""), fetching: false, prefs: read_prefs(ctx), theme: theme.dark(), setting: false, asked: false, hint_at: -1, hint_id: -1, clip_at: -1, hint_ms: 0i64, stroke_mark: false, stroke_face: false, newest: 0, popup: keys.no_popup(), picking: false, down_ms: 0i64, slid: 0, drag: keys.no_drag(), emoji_note: "", clip_stamp: 0i64, clip_ms: 0i64, stroke: [], stroke_key: "", stroke_id: -1, drawn_ms: 0i64, tongue: 0, mine: read_learned(ctx, language.of(0)), unsaved: 0, words: read_words(ctx, language.of(0)), net: read_net(ctx), hints: [], told: [], fonts: text.system(ctx, "sans-serif", [500]), glyphs: text.new_cache(), repeat_at: 0i64, by_model: false, heard: [], ears: None, kind: 0, todo: [], kept: "", spoken: 0, passed: 0, asked_ms: 0i64, took: 0, heard_rate: 0, setup: None, setup_seen: false, model_note: "", system: None, by_system: false, below: 0, ctx: ctx, model: first_model(ctx), stub: recognizer.stub(), keys: 0 as usize, page: 0 as usize, mic: audio.Stream { ptr: 0 as usize, rate: 0 }, capturing: false, ear: endpoint.start(RATE) };
   let last = android.run(ctx, first, (own s: App, e: android.Event): App => step(s, e), (s: App): i32 => wait_ms(s));
   return 0 as usize;
 }
@@ -826,7 +830,7 @@ function wait_ms(s: App): i32 {
   if (s.repeat_at > 0i64) {
     return ((s.repeat_at - now_ms()).max(1i64) as i32).min(POLL_MS);
   }
-  if (at_work(s) || busy(s.checker) || s.setup.is_some() || s.trial.is_some()) {
+  if (at_work(s) || busy(s.checker) || s.setup.is_some() && !s.setup_seen || s.trial.is_some()) {
     return POLL_MS;
   }
   let stub = s.stub.wait_ms(now_ms());
@@ -1443,7 +1447,7 @@ function take_shared(own s: App): App {
       let closed = mine.close();
     }
   }
-  return App { ...s, fetching: false, model_note: board.MODEL_COPYING, setup: Some(job) };
+  return with_setup(App { ...s, fetching: false, model_note: board.MODEL_COPYING }, job);
 }
 
 // The line of the page about the model. When the model is not there, a
@@ -1467,15 +1471,39 @@ function find_model(own t: App): App {
     let Some(job) = from_assets(s.ctx, to) else {
       return App { ...s, model_note: board.NO_MODEL };
     };
-    return App { ...s, model_note: board.MODEL_COPYING, setup: Some(job) };
+    return with_setup(App { ...s, model_note: board.MODEL_COPYING }, job);
   }
-  return App { ...s, model_note: board.MODEL_COPYING, setup: Some(worker.spawn((): string => copy_model(from, to))) };
+  return with_setup(App { ...s, model_note: board.MODEL_COPYING }, worker.spawn((): string => copy_model(from, to)));
+}
+
+// The app with the worker `job` as its setup. The end of the worker wakes
+// the loop when the looper takes its end descriptor.
+function with_setup(own s: App, own job: worker.Worker[string]): App {
+  let (w, fd) = job.end_fd();
+  return App { ...s, setup: Some(w), setup_seen: android.watch(fd, IDENT_SETUP) };
+}
+
+// The worker of the setup, which the looper does not watch. A worker that
+// ended closes its end descriptor at the poll, and the looper must not
+// have the descriptor then.
+function off_looper(own j: Option[worker.Worker[string]], seen: bool): Option[worker.Worker[string]] {
+  let Some(w) = j else {
+    return None;
+  };
+  let (job, fd) = w.end_fd();
+  if (seen) {
+    android.unwatch(fd);
+  }
+  return Some(job);
 }
 
 // Takes the result of the copy of the model when its worker ends.
 function take_setup(own s: App): App {
-  let (setup, ended) = poll_job(s.setup);
-  let at = App { ...s, setup: setup };
+  let (setup, ended) = poll_job(off_looper(s.setup, s.setup_seen));
+  let at = App { ...s, setup: None, setup_seen: false };
+  if let Some(job) = setup {
+    return with_setup(at, job);
+  }
   let Some(note) = ended else {
     return at;
   };
@@ -2107,6 +2135,9 @@ function step(own s: App, e: android.Event): App {
     android.Tick => {
       let (stub, hs) = s.stub.step(now_ms());
       return draw_keys(hold_hint(hold_key(repeat_key(take_check(take_text(take_trial(take_setup(hear(listen(App { ...s, stub: stub }), hs)))))))));
+    },
+    android.Ready(ident) => {
+      return if (ident == IDENT_SETUP) { draw_keys(take_setup(s)) } else { s };
     },
     android.WindowCreated(w) => {
       return draw_page(find_model(App { ...s, page: w.ptr }));

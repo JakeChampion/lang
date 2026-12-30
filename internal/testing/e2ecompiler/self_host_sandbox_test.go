@@ -40,7 +40,7 @@ function main(): i32 {
     let Ok(_) = q.w.set_nonblocking(true) else { return 5; };
     q.r.close();
     q.w.close();
-    let pid: i32 = proc_fork();
+    let pid: i32 = process.fork();
     if (pid == 0) { exit(0); }
     match (read_file("/proc/self/stat")) { Ok(_) => {}, Err(_) => { return 6; } }
     return 0;

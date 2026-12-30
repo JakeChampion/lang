@@ -23,6 +23,7 @@ import "../platforms";
 import "../semlower";
 import "../rtmodule";
 import "std/string";
+import "std/process";
 
 function verify_provided_module(merged: ast.Module, target: string): i32 {
   let d = semlower.driven(merged, target);
@@ -219,7 +220,7 @@ function emit_unit_to_file(out_dir: string, unit_spec: string, v: View, parts: f
 }
 
 function spawn_batch(self_exe: string, entry_path: string, tmp: string, lo: i32, hi: i32, target: string, cache_dir: string): i32 {
-  let pid = proc_fork();
+  let pid = process.fork();
   if (pid < 0) {
     return -1;
   }
@@ -233,10 +234,10 @@ function spawn_batch(self_exe: string, entry_path: string, tmp: string, lo: i32,
       argv = argv.append("-cache-dir");
       argv = argv.append(cache_dir);
     }
-    let rc = proc_exec(self_exe, argv);
+    let rc = process.exec(self_exe, argv);
     exit(127);
   }
-  return proc_waitpid(pid);
+  return process.wait_code(pid);
 }
 
 function emit_per_module_spawned(entry_path: string, entry: ast.Module, loaded: flatten.LoadedModule[], target: string, func_budget: i32, batch: i32, self_exe: string, cache_dir: string): i32 {
