@@ -1,0 +1,140 @@
+// The NES machine of Fern GB: a processor, a display, the sound and the
+// chip of a cartridge. It does no I/O, so the host tests it.
+import "../block";
+import "./apu";
+import "./cart";
+import "./cpu";
+import "./ppu";
+import "./state";
+
+pub const LCD_W: i32 = state.LCD_W;
+
+pub const LCD_H: i32 = state.LCD_H;
+
+// A machine with a cartridge in it. `battery` tells that the memory of
+// the cartridge stays when the power is off.
+pub struct Machine { g: block.Block, battery: bool }
+
+// The file `rom` is a ROM of this console.
+pub function fits(rom: [u8]): bool {
+  return cart.fits(rom);
+}
+
+// The title of the ROM `rom`, or why the machine cannot run it. A ROM of
+// this console has no title.
+pub function title(rom: [u8]): Result[string, string] {
+  let h = cart.header(rom)?;
+  return Ok("");
+}
+
+// A machine that starts the ROM `rom` and makes `rate` frames of sound a
+// second, or why it cannot run the ROM.
+pub function load(rom: [u8], rate: i32): Result[Machine, string] {
+  let h = cart.header(rom)?;
+  let g = block.make(cart.block_bytes(h), state.SIZE);
+  cart.insert(g, h, rom);
+  ppu.start(g);
+  apu.start(g, rate);
+  cpu.reset(g);
+  return Ok(Machine { g: g, battery: h.battery });
+}
+
+// Gives the memory of the machine back. No call can use `m` after.
+pub function release(m: Machine): () {
+  block.release(m.g, state.SIZE);
+}
+
+// The buttons of the bits `keys` are down, and no other button. From the
+// bit 0, they are A, B, Select, Start, up, down, left and right.
+pub function press(m: Machine, keys: i32): () {
+  block.set(m.g, state.KEYS, keys);
+}
+
+// The machine runs for `seconds` seconds, to the end of an instruction.
+pub function run(m: Machine, seconds: f64): () {
+  let clock = if (block.get(m.g, state.SLOW) != 0) { state.CLOCK_50 } else { state.CLOCK };
+  let from = block.get(m.g, state.CYCLES);
+  let cycles = (seconds * (clock as f64)) as i32;
+  while (block.get(m.g, state.CYCLES) - from < cycles) {
+    cpu.step(m.g);
+  }
+}
+
+// The count of the pictures that the display made.
+pub function frames(m: Machine): i32 {
+  return block.get(m.g, state.FRAMES);
+}
+
+// The colour of the pixel at `x` and `y` of the last whole picture: 5
+// bits each of red, green and blue from the bit 0. The bit 15 is 1.
+pub function pixel(m: Machine, x: i32, y: i32): i32 {
+  return block.half(m.g, state.FRONT + (y * state.LCD_W + x) * 2);
+}
+
+// The frames of sound that wait, left then right.
+pub function sound(m: Machine): i32[] {
+  return block.drain(m.g, state.SOUND, apu.WAITING);
+}
+
+// The program changed the memory of the cartridge after the last call of
+// `saved`.
+pub function unsaved(m: Machine): bool {
+  return m.battery && block.get(m.g, state.RAM_DIRTY) != 0;
+}
+
+// The memory of the cartridge, for a file: 8 KB, or as much of 64 KB as
+// the program uses.
+pub function saved(m: Machine): u8[] {
+  block.set(m.g, state.RAM_DIRTY, 0);
+  let n = state.SAVE_BYTES;
+  while (n > 0x2000 && empty(m.g, state.SAVE + n - 0x2000)) {
+    n -= 0x2000;
+  }
+  return block.take(m.g, state.SAVE, n);
+}
+
+// The 8 KB at the offset `at` have no byte but 0.
+function empty(g: block.Block, at: i32): bool {
+  for k in 0..0x800 {
+    if (block.get(g, at / 4 + k) != 0) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// Puts the bytes of a file in the memory of the cartridge. The result is
+// false for a file that is not such a memory.
+pub function restore(m: Machine, bytes: [u8]): bool {
+  if (!m.battery || bytes.len() == 0 || bytes.len() > state.SAVE_BYTES || bytes.len() % 0x2000 != 0) {
+    return false;
+  }
+  block.put(m.g, state.SAVE, bytes);
+  return true;
+}
+
+const FORM_NOW: i32 = 0x464E0001;
+
+// The whole state of the machine, without the ROM.
+pub function snapshot(m: Machine): u8[] {
+  block.set(m.g, state.FORM, FORM_NOW);
+  return block.take(m.g, 0, state.ROM);
+}
+
+// The machine goes back to the state `bytes` of `snapshot`. The result is
+// false for bytes that are not a state of a ROM of this size and chip.
+pub function resume(m: Machine, bytes: [u8]): bool {
+  if (bytes.len() != state.ROM || block.word_of(bytes, state.FORM) != FORM_NOW) {
+    return false;
+  }
+  for word in [state.SIZE, state.MAPPER, state.PRG_BYTES] {
+    if (block.word_of(bytes, word) != block.get(m.g, word)) {
+      return false;
+    }
+  }
+  let rate = block.get(m.g, apu.RATE);
+  block.put(m.g, 0, bytes);
+  block.set(m.g, apu.RATE, rate);
+  block.set(m.g, state.RAM_DIRTY, 1);
+  return true;
+}

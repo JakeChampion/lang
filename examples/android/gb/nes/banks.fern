@@ -1,0 +1,129 @@
+// The banks of the cartridge of the NES machine: the places of the program,
+// of the tiles, of the names and of the memory of the cartridge, and the
+// registers of its chip.
+import "../block";
+import "./state";
+
+// The ways to put the names of the display in its memory. The first
+// number is the bank for each of the four tables, 2 bits each.
+pub const ROWS: i32 = 0x50;
+
+pub const COLUMNS: i32 = 0x44;
+
+pub const LOW: i32 = 0x00;
+
+pub const HIGH: i32 = 0x55;
+
+pub const FOUR: i32 = 0xE4;
+
+// The registers of the chips, by their number from CHIP. The chips use
+// the first 16 for their banks.
+pub const COUNT: i32 = 16;
+
+pub const LATCH: i32 = 17;
+
+pub const AGAIN: i32 = 18;
+
+pub const ALLOWED: i32 = 19;
+
+pub const SELECT: i32 = 20;
+
+pub const MODE: i32 = 21;
+
+pub const SHIFT: i32 = 22;
+
+pub const LAST_WRITE: i32 = 23;
+
+pub const PART: i32 = 24;
+
+pub const NAMES_FIXED: i32 = 25;
+
+pub const FIVE: i32 = 26;
+
+pub const IN_PICTURE: i32 = 50;
+
+function get(g: block.Block, word: i32): i32 {
+  return block.get(g, word);
+}
+
+function set(g: block.Block, word: i32, v: i32): () {
+  block.set(g, word, v);
+}
+
+// The register `n` of the chip.
+pub function chip(g: block.Block, n: i32): i32 {
+  return get(g, state.CHIP + n);
+}
+
+pub function set_chip(g: block.Block, n: i32, v: i32): () {
+  set(g, state.CHIP + n, v);
+}
+
+// The bank `bank` of a memory of `banks` banks. A negative number counts
+// from the end.
+pub function wrapped(bank: i32, banks: i32): i32 {
+  let k = bank % banks;
+  return if (k < 0) { k + banks } else { k };
+}
+
+// Puts the bank `bank` of 8 KB of the program at 8000 + 2000 * `slot`.
+pub function prg8(g: block.Block, slot: i32, bank: i32): () {
+  let banks = get(g, state.PRG_BYTES) / 0x2000;
+  set(g, state.PRG + slot, state.ROM + wrapped(bank, if (banks < 1) { 1 } else { banks }) * 0x2000);
+}
+
+pub function prg16(g: block.Block, half: i32, bank: i32): () {
+  prg8(g, half * 2, bank * 2);
+  prg8(g, half * 2 + 1, bank * 2 + 1);
+}
+
+pub function prg32(g: block.Block, bank: i32): () {
+  prg16(g, 0, bank * 2);
+  prg16(g, 1, bank * 2 + 1);
+}
+
+// Puts `count` banks of 1 KB of the tiles from the bank `bank` at the slot
+// `slot` of the set of banks at the word `set_at`.
+pub function chr_in(g: block.Block, set_at: i32, slot: i32, bank: i32, count: i32): () {
+  let banks = get(g, state.CHR_BYTES) / 0x400;
+  for k in 0..count {
+    set(g, set_at + slot + k, get(g, state.CHR_AT) + wrapped(bank + k, banks) * 0x400);
+  }
+}
+
+pub function chr(g: block.Block, slot: i32, bank: i32, count: i32): () {
+  chr_in(g, state.CHR, slot, bank, count);
+}
+
+// Puts the tables of the names in their memory in the way `way`. The four
+// tables of a cartridge with its own memory for them do not move.
+pub function names(g: block.Block, way: i32): () {
+  if (chip(g, NAMES_FIXED) != 0) {
+    return;
+  }
+  for k in 0..4 {
+    set(g, state.NAMES + k, state.NAME_RAM + (way >> k * 2 & 3) * 0x400);
+  }
+}
+
+// `v` of the two low bits of a register that chooses the way of the names.
+pub function names_of(v: i32): i32 {
+  let ways = [COLUMNS, ROWS, LOW, HIGH];
+  return ways[v & 3];
+}
+
+// Puts the bank `bank` of 8 KB of the memory of the cartridge at 6000.
+// `may` has the bit 1 to let the program read it and the bit 2 to let it
+// write.
+pub function ram(g: block.Block, bank: i32, may: i32): () {
+  set(g, state.PRG6, state.SAVE + (bank & 7) * 0x2000);
+  set(g, state.PRG6_USE, may);
+}
+
+pub function ask(g: block.Block): () {
+  set(g, state.IRQ, get(g, state.IRQ) | state.CART_IRQ);
+}
+
+pub function calm(g: block.Block): () {
+  set(g, state.IRQ, get(g, state.IRQ) & ~state.CART_IRQ);
+}

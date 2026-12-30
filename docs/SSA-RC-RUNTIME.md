@@ -86,7 +86,7 @@ and uses `base+8` as the data pointer, so the flat backend, the evaluator and
 this emitter agree on where a block starts. The emitter-built cells - closure
 environments and closure cells (`closureLines`), `dyn` boxes (`boxDynLines`) -
 lay the same header down themselves, with the payload size at `base+4` for
-`__fern_closure_drop`. The Option[IoError] and Result[void, IoError] boxes the
+`__fern_closure_drop`. The Option[IoError] and Result[(), IoError] boxes the
 I/O helpers return (`emitOptionBox`, `emitResultUnitBox`) are ordinary rc = 1
 boxes of 24 bytes in every arm, None included: that is the IR's uniform enum
 box size plus the rc header, so the IR frees them like any other box. The flat

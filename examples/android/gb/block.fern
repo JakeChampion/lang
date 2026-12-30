@@ -1,0 +1,139 @@
+// The memory of a machine of Fern GB: one block of bytes that holds each
+// part of the machine, with the ROM at its end. A function of a machine
+// changes the block in place, so a Block is a handle and not a value.
+
+// `p` is the address of the block.
+pub struct Block { p: usize }
+
+// The bytes after the ROM, for a load of 4 bytes at its last byte.
+const SPARE: i32 = 8;
+
+// A block of `bytes` bytes, with each byte 0. The word `size` holds its
+// size.
+pub function make(bytes: i32, size: i32): Block {
+  unsafe {
+    let n = bytes + SPARE;
+    let p: usize = __alloc(n);
+    let at = 0;
+    while (at + 8 <= n) {
+      __store_i64(p + at as usize, 0i64);
+      at += 8;
+    }
+    while (at < n) {
+      __store_u8(p + at as usize, 0);
+      at += 1;
+    }
+    let g = Block { p: p };
+    set(g, size, bytes);
+    return g;
+  }
+}
+
+// Gives the block back. The word `size` holds its size.
+pub function release(g: Block, size: i32): () {
+  unsafe {
+    if (g.p != 0 as usize) {
+      __free(g.p, get(g, size) + SPARE);
+    }
+  }
+}
+
+pub function get(g: Block, word: i32): i32 {
+  unsafe {
+    return __load_i32(g.p + (word * 4) as usize);
+  }
+}
+
+pub function set(g: Block, word: i32, v: i32): () {
+  unsafe {
+    __store_i32(g.p + (word * 4) as usize, v);
+  }
+}
+
+// The byte at the offset `at` of the block.
+pub function byte(g: Block, at: i32): i32 {
+  unsafe {
+    return __load_u8(g.p + at as usize) as i32;
+  }
+}
+
+pub function set_byte(g: Block, at: i32, v: i32): () {
+  unsafe {
+    __store_u8(g.p + at as usize, v & 255);
+  }
+}
+
+// The 16 bits at the offset `at` of the block.
+pub function half(g: Block, at: i32): i32 {
+  unsafe {
+    return __load_i32(g.p + at as usize) & 0xFFFF;
+  }
+}
+
+pub function set_half(g: Block, at: i32, v: i32): () {
+  unsafe {
+    __store_u8(g.p + at as usize, v & 255);
+    __store_u8(g.p + (at + 1) as usize, v >> 8 & 255);
+  }
+}
+
+// Copies `bytes` to the offset `at` of the block.
+pub function put(g: Block, at: i32, bytes: [u8]): () {
+  unsafe {
+    if (bytes.len() > 0) {
+      __memcpy(g.p + at as usize, __bytes_data(bytes), bytes.len());
+    }
+  }
+}
+
+// The `n` bytes at the offset `at` of the block.
+pub function take(g: Block, at: i32, n: i32): u8[] {
+  unsafe {
+    let out = __alloc_u8(n);
+    if (n > 0) {
+      __memcpy(__bytes_data(out[0:n]), g.p + at as usize, n);
+    }
+    return out;
+  }
+}
+
+// Copies `n` bytes of the block from the offset `from` to the offset `to`.
+pub function copy(g: Block, to: i32, from: i32, n: i32): () {
+  unsafe {
+    __memcpy(g.p + to as usize, g.p + from as usize, n);
+  }
+}
+
+// The most frames of sound that wait.
+pub const SOUND_FRAMES: i32 = 4096;
+
+// Puts one frame of sound after those that wait at the offset `at`. The
+// word `waiting` is their count. A full queue drops the frame.
+pub function hear(g: Block, at: i32, waiting: i32, left: i32, right: i32): () {
+  let n = get(g, waiting);
+  if (n >= SOUND_FRAMES) {
+    return;
+  }
+  unsafe {
+    __store_i32(g.p + (at + n * 8) as usize, left);
+    __store_i32(g.p + (at + n * 8 + 4) as usize, right);
+  }
+  set(g, waiting, n + 1);
+}
+
+// The frames of sound that wait, left then right, and no frame waits after.
+pub function drain(g: Block, at: i32, waiting: i32): i32[] {
+  let out: i32[] = [];
+  unsafe {
+    for k in 0..get(g, waiting) * 2 {
+      out = out.append(__load_i32(g.p + (at + k * 4) as usize));
+    }
+  }
+  set(g, waiting, 0);
+  return out;
+}
+
+// The word `k` of the bytes `bytes` of a state.
+pub function word_of(bytes: [u8], k: i32): i32 {
+  return bytes[k * 4] as i32 | bytes[k * 4 + 1] as i32 << 8 | bytes[k * 4 + 2] as i32 << 16 | bytes[k * 4 + 3] as i32 << 24;
+}

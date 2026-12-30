@@ -19,7 +19,8 @@ import (
 func TestSelfHostCallNestChecksInPolynomialTime(t *testing.T) {
 	cli := e2eharness.SelfHostCLI(t)
 	stdlib := e2eharness.SelfHostStdlibRoot(t)
-	const header = `struct El[M] { n: i32 }
+	const header = `import "std/option";
+struct El[M] { n: i32 }
 function column[M](kids: El[M][]): El[M] { return El { n: kids.len() as i32 }; }
 function text[M](s: string): El[M] { return El { n: 1 }; }
 function pad[M](e: El[M], n: i32): El[M] { return e; }
@@ -74,6 +75,9 @@ enum Msg { A, B }
 		}},
 		{"a match value in an array literal", 8, func(n int) string {
 			return strings.Repeat(`column([match (c) { 0 => text("n"), _ => `, n) + `text("x")` + strings.Repeat(" }])", n)
+		}},
+		{"a method on an if value with a large literal", 8, func(n int) string {
+			return "El { n: " + strings.Repeat("(if (c > 0) { ", n) + "Some(5000000000)" + strings.Repeat(" } else { Some(1) }).or_else(() => Some(3i64))", n) + ".unwrap_or(0i64) as i32 }"
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

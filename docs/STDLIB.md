@@ -269,6 +269,8 @@ The `look` of a font tells its family, and whether it is bold or italic.
 
 `std/pdf/render.page(document, page, scale)` gives the picture of a page as RGBA pixels, and `render.size_of(page, scale)` gives the size of that picture.
 `render.page_matrix(page, scale)` gives the matrix from a point of the page to its pixel in that picture.
+`render.section(document, page, scale, rectangle)` gives a rectangle of that picture, and it does not make the other pixels.
+A reader thus shows a page at a scale whose whole picture is too large, and `render.extent_of(page, scale)` gives the size of that whole picture.
 It paints the paths of the content: fills, strokes, clips, the alpha of a graphics state and form XObjects.
 It applies the blend mode and the soft mask of a graphics state, and it paints a transparency group as one object.
 It reads the device colour spaces, the calibrated spaces, `ICCBased` spaces, `Lab` spaces and `Indexed` spaces.

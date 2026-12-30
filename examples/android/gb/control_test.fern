@@ -452,6 +452,20 @@ function test_import_advance(): test.TestOutcome {
   return test.assert_eq(got + s.touched.to_string(), "1 WIDE true true 240 256 512");
 }
 
+// A ROM of the NES console starts the machine of that console. It has no
+// buttons L and R.
+function test_import_nes(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log();
+  let rom = testrom.nes(0, 0, 1, "4C 00 E0", "40");
+  let s = frames(control.imported(shown(f, l), "square.nes", rom), 0, 3);
+  defer free_machine(s);
+  save(f, "play-nes");
+  let lay = ui.layout_of(W, H, 0, s.machine);
+  return test.assert_eq(s.page.to_string() + " " + s.name + " " + (pictures(s) > 0).to_string() + " " + lay.shoulders.to_string() + " " + (lay.lcd.w / lay.scale).to_string() + " " + (lay.lcd.h / lay.scale).to_string(), "1 SQUARE true false 256 240");
+}
+
 // SAVE keeps the state of the machine in a file of the ROM, and LOAD
 // takes the machine back to it. The state is there when the ROM starts
 // again. FAST runs the machine at three times its speed with no sound.
@@ -728,7 +742,7 @@ function test_free_names(): test.TestOutcome {
       bad += if (other == name) { name + " " } else { "" };
     }
     names = names.append(name);
-    if (!free.url(game).starts_with("https://hh3.gbdev.io/static/database-gb") || game.licence.len() == 0 || game.bytes > 33554432) {
+    if (!free.url(game).starts_with("https://hh3.gbdev.io/static/database-") || game.licence.len() == 0 || game.bytes > 33554432) {
       bad += game.title + " ";
     }
   }
@@ -750,6 +764,7 @@ function main(): i32 {
   r = r.it("the picker", test_pick);
   r = r.it("a ROM that the person chose", test_import);
   r = r.it("a ROM of the Game Boy Advance console", test_import_advance);
+  r = r.it("a ROM of the NES console", test_import_nes);
   r = r.it("a file that is not a ROM", test_refused);
   r = r.it("a ROM whose file is not there", test_lost_file);
   r = r.it("the file of a battery", test_battery_file);

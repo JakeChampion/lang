@@ -1,0 +1,373 @@
+// The chips of the NES machine with a counter of cycles: the family VRC,
+// the chip 69 and the chip 19 of Namco. They do not make their sound.
+import "../block";
+import "./banks";
+import "./state";
+
+// The counter of the chips of one maker counts lines of 341 dots, or
+// cycles. The mode has the bit 2 to count, and the bit 4 for cycles.
+function line_counter(g: block.Block): () {
+  if ((banks.chip(g, banks.MODE) & 2) == 0) {
+    return;
+  }
+  if ((banks.chip(g, banks.MODE) & 4) == 0) {
+    let part = banks.chip(g, banks.PART) - 3;
+    banks.set_chip(g, banks.PART, if (part <= 0) { part + 341 } else { part });
+    if (part > 0) {
+      return;
+    }
+  }
+  let count = banks.chip(g, banks.COUNT);
+  if (count == 0xFF) {
+    banks.set_chip(g, banks.COUNT, banks.chip(g, banks.LATCH));
+    banks.ask(g);
+  } else {
+    banks.set_chip(g, banks.COUNT, count + 1);
+  }
+}
+
+function line_counter_mode(g: block.Block, v: i32): () {
+  banks.set_chip(g, banks.MODE, v);
+  if ((v & 2) != 0) {
+    banks.set_chip(g, banks.COUNT, banks.chip(g, banks.LATCH));
+    banks.set_chip(g, banks.PART, 341);
+  }
+  banks.calm(g);
+}
+
+// The program saw the interrupt: the bit 0 of the mode tells to go on.
+function line_counter_seen(g: block.Block): () {
+  let mode = banks.chip(g, banks.MODE);
+  banks.set_chip(g, banks.MODE, mode & ~2 | (mode & 1) << 1);
+  banks.calm(g);
+}
+
+// The register from 0 to 3 of the address `a` on a chip whose low lines
+// go to the lines `low` and `high` of the bus.
+function lines_of(a: i32, low: i32, high: i32): i32 {
+  return (if ((a & low) != 0) { 1 } else { 0 }) | (if ((a & high) != 0) { 2 } else { 0 });
+}
+
+// The register of the chips 21, 22, 23 and 25 at the address `a`. Each has
+// two or more ways to connect its lines.
+function two_register(g: block.Block, a: i32): i32 {
+  let kind = block.get(g, state.MAPPER);
+  if (kind == 21) {
+    return lines_of(a, 0x42, 0x84);
+  }
+  if (kind == 22) {
+    return lines_of(a, 2, 1);
+  }
+  return if (kind == 23) { lines_of(a, 0x05, 0x0A) } else { lines_of(a, 0x0A, 0x05) };
+}
+
+function two_programs(g: block.Block): () {
+  let swap = if ((banks.chip(g, banks.SELECT) & 2) != 0) { 2 } else { 0 };
+  banks.prg8(g, swap, banks.chip(g, 8));
+  banks.prg8(g, 1, banks.chip(g, 9));
+  banks.prg8(g, 2 - swap, -2);
+  banks.prg8(g, 3, -1);
+}
+
+// Half of a bank of the tiles: a register of 4 bits. The chip 22 does not
+// use the lowest bit.
+function two_tiles(g: block.Block, a: i32, r: i32, v: i32): () {
+  let slot = ((a >> 12) - 11) * 2 + (r >> 1);
+  let old = banks.chip(g, slot);
+  let bank = if ((r & 1) == 0) { old & 0x1F0 | v & 15 } else { old & 15 | (v & 31) << 4 };
+  banks.set_chip(g, slot, bank);
+  banks.chr(g, slot, if (block.get(g, state.MAPPER) == 22) { bank >> 1 } else { bank }, 1);
+}
+
+function two_control(g: block.Block, r: i32, v: i32): () {
+  if (r >= 2) {
+    banks.set_chip(g, banks.SELECT, v);
+    two_programs(g);
+  } else if (v != 0xFF) {
+    banks.names(g, banks.names_of(v));
+  }
+}
+
+function two_counter(g: block.Block, r: i32, v: i32): () {
+  let latch = banks.chip(g, banks.LATCH);
+  match (r) {
+    0 => {
+      banks.set_chip(g, banks.LATCH, latch & 0xF0 | v & 15);
+    },
+    1 => {
+      banks.set_chip(g, banks.LATCH, latch & 15 | (v & 15) << 4);
+    },
+    2 => {
+      line_counter_mode(g, v);
+    },
+    _ => {
+      line_counter_seen(g);
+    }
+  }
+}
+
+function two(g: block.Block, a: i32, v: i32): () {
+  let r = two_register(g, a);
+  let page = a >> 12;
+  if (page == 8 || page == 10) {
+    banks.set_chip(g, page / 2 + 4, v & 31);
+    two_programs(g);
+  } else if (page == 9) {
+    two_control(g, r, v);
+  } else if (page < 15) {
+    two_tiles(g, a, r, v);
+  } else {
+    two_counter(g, r, v);
+  }
+}
+
+// The chips 24 and 26, VRC6, without their sound.
+function six(g: block.Block, a: i32, v: i32): () {
+  let r = if (block.get(g, state.MAPPER) == 24) { a & 3 } else { lines_of(a, 2, 1) };
+  let page = a >> 12;
+  if (page == 8) {
+    banks.prg16(g, 0, v & 15);
+  } else if (page == 11 && r == 3) {
+    banks.names(g, banks.names_of(v >> 2));
+  } else if (page == 12) {
+    banks.prg8(g, 2, v & 31);
+  } else if (page == 13 || page == 14) {
+    banks.chr(g, (page - 13) * 4 + r, v, 1);
+  } else if (page == 15) {
+    whole_counter(g, r, v);
+  }
+}
+
+// The registers of a line counter with a latch of 8 bits.
+function whole_counter(g: block.Block, r: i32, v: i32): () {
+  if (r == 0) {
+    banks.set_chip(g, banks.LATCH, v);
+  } else if (r == 1) {
+    line_counter_mode(g, v);
+  } else if (r == 2) {
+    line_counter_seen(g);
+  }
+}
+
+// The chip 85, VRC7, without its sound.
+function seven(g: block.Block, a: i32, v: i32): () {
+  let odd = if ((a & 0x18) != 0) { 1 } else { 0 };
+  let r = ((a >> 12) - 8) * 2 + odd;
+  if (r < 3) {
+    banks.prg8(g, r, v & 0x3F);
+  } else if (r >= 4 && r < 12) {
+    banks.chr(g, r - 4, v, 1);
+  } else if (r == 12) {
+    banks.names(g, banks.names_of(v));
+  } else if (r > 12) {
+    whole_counter(g, r - 13, v);
+  }
+}
+
+// The chip 73, VRC3: a bank of the program and a counter of 16 bits.
+function vrc3(g: block.Block, a: i32, v: i32): () {
+  let r = (a >> 12) - 8;
+  if (r < 4) {
+    banks.set_chip(g, banks.LATCH, banks.chip(g, banks.LATCH) & ~(15 << r * 4) | (v & 15) << r * 4);
+  } else if (r == 4) {
+    banks.set_chip(g, banks.MODE, v);
+    if ((v & 2) != 0) {
+      banks.set_chip(g, banks.COUNT, banks.chip(g, banks.LATCH));
+    }
+    banks.calm(g);
+  } else if (r == 5) {
+    line_counter_seen(g);
+  } else if (r == 7) {
+    banks.prg16(g, 0, v & 15);
+  }
+}
+
+function vrc3_count(g: block.Block): () {
+  if ((banks.chip(g, banks.MODE) & 2) == 0) {
+    return;
+  }
+  let mask = if ((banks.chip(g, banks.MODE) & 4) != 0) { 0xFF } else { 0xFFFF };
+  let count = banks.chip(g, banks.COUNT);
+  if ((count & mask) == mask) {
+    banks.set_chip(g, banks.COUNT, banks.chip(g, banks.LATCH));
+    banks.ask(g);
+  } else {
+    banks.set_chip(g, banks.COUNT, count + 1);
+  }
+}
+
+// The chip 75, VRC1.
+function vrc1(g: block.Block, a: i32, v: i32): () {
+  let r = (a >> 12) - 8;
+  if ((r & 1) == 0 && r < 6) {
+    banks.prg8(g, r / 2, v & 15);
+  } else if (r == 1) {
+    banks.names(g, banks.names_of(v & 1));
+    banks.set_chip(g, 0, banks.chip(g, 0) & 15 | (v & 2) << 3);
+    banks.set_chip(g, 1, banks.chip(g, 1) & 15 | (v & 4) << 2);
+  } else if (r >= 6) {
+    banks.set_chip(g, r - 6, banks.chip(g, r - 6) & 0x10 | v & 15);
+  }
+  banks.chr(g, 0, banks.chip(g, 0) * 4, 4);
+  banks.chr(g, 4, banks.chip(g, 1) * 4, 4);
+}
+
+// The bank at 6000 is in the ROM, or in the memory of the cartridge.
+function fme_low(g: block.Block, v: i32): () {
+  if ((v & 0x40) == 0) {
+    let count = block.get(g, state.PRG_BYTES) / 0x2000;
+    block.set(g, state.PRG6, state.ROM + banks.wrapped(v & 0x3F, count) * 0x2000);
+    block.set(g, state.PRG6_USE, 1);
+  } else {
+    banks.ram(g, 0, if ((v & 0x80) != 0) { 3 } else { 0 });
+  }
+}
+
+// The chip 69: a register that chooses one of 16 more, and a counter of
+// cycles.
+function fme(g: block.Block, a: i32, v: i32): () {
+  if (a < 0xA000) {
+    banks.set_chip(g, banks.SELECT, v & 15);
+    return;
+  }
+  if (a >= 0xC000) {
+    return;
+  }
+  let r = banks.chip(g, banks.SELECT);
+  if (r < 8) {
+    banks.chr(g, r, v, 1);
+  } else if (r == 8) {
+    fme_low(g, v);
+  } else if (r < 12) {
+    banks.prg8(g, r - 9, v & 0x3F);
+  } else if (r == 12) {
+    banks.names(g, banks.names_of(v));
+  } else if (r == 13) {
+    banks.set_chip(g, banks.MODE, v);
+    banks.calm(g);
+  } else {
+    let shift = (r - 14) * 8;
+    banks.set_chip(g, banks.COUNT, banks.chip(g, banks.COUNT) & ~(0xFF << shift) | v << shift);
+  }
+}
+
+function fme_count(g: block.Block): () {
+  if ((banks.chip(g, banks.MODE) & 0x80) == 0) {
+    return;
+  }
+  let count = banks.chip(g, banks.COUNT) - 1;
+  if (count < 0 && (banks.chip(g, banks.MODE) & 1) != 0) {
+    banks.ask(g);
+  }
+  banks.set_chip(g, banks.COUNT, count & 0xFFFF);
+}
+
+// The chip 19 of Namco, without its sound. Its memory of 128 bytes is at
+// the start of the memory of the chip 5.
+function namco(g: block.Block, a: i32, v: i32): () {
+  let r = a >> 11;
+  if (r >= 16 && r < 24) {
+    banks.chr(g, r - 16, v, 1);
+  } else if (r >= 24 && r < 28) {
+    if (v >= 0xE0) {
+      block.set(g, state.NAMES + r - 24, state.NAME_RAM + (v & 1) * 0x400);
+    } else {
+      banks.chr_in(g, state.NAMES, r - 24, v, 1);
+    }
+  } else if (r >= 28 && r < 31) {
+    banks.prg8(g, r - 28, v & 0x3F);
+  } else if (r == 31) {
+    banks.set_chip(g, banks.SELECT, v);
+  }
+}
+
+function namco_next(g: block.Block, at: i32): () {
+  if ((at & 0x80) != 0) {
+    banks.set_chip(g, banks.SELECT, at + 1 & 0x7F | 0x80);
+  }
+}
+
+pub function namco_low(g: block.Block, a: i32, v: i32): () {
+  if (a < 0x5000) {
+    let at = banks.chip(g, banks.SELECT);
+    block.set_byte(g, state.CHIP_RAM + (at & 0x7F), v);
+    namco_next(g, at);
+    return;
+  }
+  if (a < 0x5800) {
+    banks.set_chip(g, banks.COUNT, banks.chip(g, banks.COUNT) & 0x7F00 | v);
+  } else {
+    banks.set_chip(g, banks.COUNT, banks.chip(g, banks.COUNT) & 0xFF | (v & 0x7F) << 8);
+    banks.set_chip(g, banks.MODE, v >> 7);
+  }
+  banks.calm(g);
+}
+
+pub function namco_read(g: block.Block, a: i32): i32 {
+  if (a < 0x4800) {
+    return block.get(g, state.BUS);
+  }
+  if (a < 0x5000) {
+    let at = banks.chip(g, banks.SELECT);
+    namco_next(g, at);
+    return block.byte(g, state.CHIP_RAM + (at & 0x7F));
+  }
+  return if (a < 0x5800) { banks.chip(g, banks.COUNT) & 255 } else { banks.chip(g, banks.COUNT) >> 8 | banks.chip(g, banks.MODE) << 7 };
+}
+
+function namco_count(g: block.Block): () {
+  let count = banks.chip(g, banks.COUNT);
+  if (banks.chip(g, banks.MODE) != 0 && count < 0x7FFF) {
+    banks.set_chip(g, banks.COUNT, count + 1);
+    if (count + 1 == 0x7FFF) {
+      banks.ask(g);
+    }
+  }
+}
+
+// One cycle of the processor passes on a chip that counts them.
+pub function count(g: block.Block): () {
+  let kind = block.get(g, state.MAPPER);
+  if (kind == 69) {
+    fme_count(g);
+  } else if (kind == 19) {
+    namco_count(g);
+  } else if (kind == 73) {
+    vrc3_count(g);
+  } else {
+    line_counter(g);
+  }
+}
+
+// A write of `v` to the address `a` from 8000.
+pub function write(g: block.Block, a: i32, v: i32): () {
+  match (block.get(g, state.MAPPER)) {
+    19 => {
+      namco(g, a, v);
+    },
+    24 | 26 => {
+      six(g, a, v);
+    },
+    69 => {
+      fme(g, a, v);
+    },
+    73 => {
+      vrc3(g, a, v);
+    },
+    75 => {
+      vrc1(g, a, v);
+    },
+    85 => {
+      seven(g, a, v);
+    },
+    _ => {
+      two(g, a, v);
+    }
+  }
+}
+
+// The chip counts the cycles of the processor.
+pub function counts(g: block.Block): bool {
+  let chip = block.get(g, state.MAPPER);
+  return chip != 22 && chip != 75;
+}
