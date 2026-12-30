@@ -275,7 +275,7 @@ function test_palettes(): test.TestOutcome {
 // The layout for the display of the Game Boy Advance console has the
 // buttons L and R below the display, above the pad, in the window.
 function test_wide_display(): test.TestOutcome {
-  let l = ui.layout_for(W, H, 0, 240, 160);
+  let l = ui.layout_for(W, H, 0, 240, 160, true);
   let old = ui.layout(W, H, 0);
   let inside = l.left.x >= 0 && l.right.x + l.right.w <= W && l.left.y >= l.lcd.y + l.lcd.h && l.left.y + l.left.h <= l.pad_y - l.pad_r;
   let got = l.shoulders.to_string() + " " + old.shoulders.to_string() + " " + (l.lcd.w == 240 * l.scale && l.lcd.h == 160 * l.scale).to_string() + " " + (l.lcd.x >= 0 && l.lcd.x + l.lcd.w <= W).to_string() + " " + inside.to_string() + " ";

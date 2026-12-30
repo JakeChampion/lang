@@ -84,3 +84,39 @@ pub function advance(code: string): u8[] {
   }
   return out;
 }
+
+// The bytes of `code`, which has 2 hexadecimal digits for each.
+function bytes_of(code: string): i32[] {
+  let out: i32[] = [];
+  let first = -1;
+  for c in code.as_bytes() {
+    let d = digit(c as i32);
+    if (d >= 0 && first >= 0) {
+      out = out.append(first << 4 | d);
+      first = -1;
+    } else if (d >= 0) {
+      first = d;
+    }
+  }
+  return out;
+}
+
+// A ROM for the machine of the NES console, for a cartridge with the chip
+// `chip` and `banks` banks of 16 KB. Its program is `code` at E000, and an
+// interrupt runs `handler` at E100. The byte at 1FF0 in each bank of 8 KB
+// is the number of the bank. `flags` is the byte 6 of the header less the
+// bits of the chip.
+pub function nes(chip: i32, flags: i32, banks: i32, code: string, handler: string): u8[] {
+  let out: u8[] = [];
+  for k in 0..16 + banks * 0x4000 {
+    out = out.append(0u8);
+  }
+  for b in 0..banks * 2 {
+    out = out.with(16 + b * 0x2000 + 0x1FF0, b as u8);
+  }
+  out = patched(out, 0, [0x4E, 0x45, 0x53, 0x1A, banks, 0, (chip & 15) << 4 | flags, chip & 0xF0]);
+  let last = 16 + banks * 0x4000 - 0x2000;
+  out = patched(out, last, bytes_of(code));
+  out = patched(out, last + 0x100, bytes_of(handler));
+  return patched(out, last + 0x1FFA, [0x00, 0xE1, 0x00, 0xE0, 0x00, 0xE1]);
+}
