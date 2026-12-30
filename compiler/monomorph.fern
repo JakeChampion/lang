@@ -548,9 +548,10 @@ function me_method_ret_type(rty: string, name: string, funcs: parser.MFns): stri
     }
   }
   let Some(at) = me_method_decl(funcs, rty, name) else {
-    return "";
+    return parser.me_fn_ret_spelling(parser.me_field_type_in(funcs, rty, name));
   };
-  return me_receiver_subst(funcs.decls[at], rty, funcs.decls[at].ret_type, funcs);
+  let fd = funcs.decls[at];
+  return me_receiver_subst(fd, rty, typeref.fn_tag_spelling(fd.ret_type, fd.ret_fn_ret, fd.ret_fn_param_types), funcs);
 }
 
 function me_method_decl(funcs: parser.MFns, rty: string, name: string): Option[i32] {
@@ -4618,10 +4619,10 @@ function me_scrutinee_type(e: ast.Expr, env: parser.MEnv, enums: ast.EnumDecl[],
           return "";
         },
         ast.ExprLambda(lm) => {
-          return lm.ret_type;
+          return typeref.fn_tag_spelling(lm.ret_type, lm.ret_fn_ret, lm.ret_fn_param_types);
         },
         _ => {
-          return "";
+          return parser.me_fn_ret_spelling(me_scrutinee_type(c.callee, env, enums, structs, funcs, ins));
         }
       }
     },
@@ -4746,7 +4747,7 @@ function me_stmt(st: ast.Stmt, env: parser.MEnv, ret_ty: string, enums: ast.Enum
       let iv = me_expr(v.init, v.type_name, env, enums, structs, funcs, ins);
       let cins = me_collect_slot(v.type_name, v.fn_ret, v.fn_param_types, enums, iv.rins);
       let nslot = me_rewrite_slot(v.type_name, v.fn_ret, v.fn_param_types, enums);
-      let vty = v.type_name;
+      let vty = typeref.fn_tag_spelling(v.type_name, v.fn_ret, v.fn_param_types);
       if vty == "fn" {
         match v.init {
           ast.ExprLambda(lm) => {

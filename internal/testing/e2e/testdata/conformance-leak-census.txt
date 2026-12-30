@@ -563,6 +563,7 @@ bytes_of_a_parameter_string_return                   0
 bytes_writer                                         0
 c2_consuming_reuse                                   0
 call_of_a_call_through_a_function_value              0
+call_of_a_function_value_returns_an_enum_instance 0
 call_result_arg_temp                                 0
 call_result_payload_is_a_fresh_local                 0
 call_type_args_user_type                             0

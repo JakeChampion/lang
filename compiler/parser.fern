@@ -11950,9 +11950,9 @@ pub function me_field_type_of(structs: ast.StructDecl[], sname: string, fname: s
         if fs[j].name == fname {
           let targs = typeref.type_args_of(sname);
           if structs[i].type_params.len() > 0 && targs.len() == structs[i].type_params.len() {
-            return typeref.subst_ty(fs[j].type_name, structs[i].type_params, targs);
+            return typeref.subst_ty(field_spelling(fs[j]), structs[i].type_params, targs);
           }
-          return fs[j].type_name;
+          return field_spelling(fs[j]);
         }
       }
     }
@@ -11971,9 +11971,9 @@ pub function me_field_type_in(funcs: MFns, sname: string, fname: string): string
         if f.name == fname {
           let targs = typeref.type_args_of(sname);
           if sd.type_params.len() > 0 && targs.len() == sd.type_params.len() {
-            return typeref.subst_ty(f.type_name, sd.type_params, targs);
+            return typeref.subst_ty(field_spelling(f), sd.type_params, targs);
           }
-          return f.type_name;
+          return field_spelling(f);
         }
       }
     }
@@ -12023,18 +12023,8 @@ pub function lit_field_spelling(funcs: MFns, sname: string, written: string, fna
 }
 
 pub function me_fn_ret_spelling(t: string): string {
-  let last: i32 = -1;
-  let i = 0;
-  while i + 4 <= t.len() {
-    if util.str_eq_at(t, i, " => ") {
-      last = i;
-    }
-    i += 1;
-  }
-  if last < 0 {
-    return "";
-  }
-  return slice_unchecked(t, last + 4, t.len()).to_owned();
+  let at = typeref.top_arrow_at(t);
+  return if at < 0 { "" } else { slice_unchecked(t, at + 3, t.len()).to_owned() };
 }
 
 pub function me_tuple_elem_type(ty: string, field: string): string {
