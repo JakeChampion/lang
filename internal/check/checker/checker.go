@@ -10837,6 +10837,12 @@ func (c *checker) settleLiteralResult(fn *ast.FuncDecl) {
 		return true
 	})
 	w := fn.ReturnType
+	for _, v := range vals {
+		if wide := c.widenGenericBinding(v, w); wide != nil {
+			w = wide
+			break
+		}
+	}
 	if wide := c.widenCompositeByLiterals(w, vals...); wide != nil {
 		w = wide
 	}
@@ -15696,19 +15702,19 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					if st, ok := tt.(ast.StructType); ok && len(st.Args) > 0 && !openParts && !receiverNestsArgs(c.info.GenericFuncs[mangled]) {
 						writtenTypeArgs = takeWrittenTypeArgs(n, writtenTypeArgs)
 						n.TypeArgs, recvTypeArgs = st.Args, true
-						c.followLitReceiver(n, fa.Target)
+						c.followLitReceiver(n, fa.Target, tt, s)
 					}
 					if et, ok := tt.(ast.EnumType); ok && len(et.Args) > 0 && !openParts && c.info.GenericFuncs[mangled] != nil && !receiverNestsArgs(c.info.GenericFuncs[mangled]) {
 						writtenTypeArgs = takeWrittenTypeArgs(n, writtenTypeArgs)
 						n.TypeArgs, recvTypeArgs = et.Args, true
-						c.followLitReceiver(n, fa.Target)
+						c.followLitReceiver(n, fa.Target, tt, s)
 					}
 					nested := c.nestedListReceiver(mangled)
 					if at, ok := tt.(ast.ArrayType); ok && !nested {
 						writtenTypeArgs = takeWrittenTypeArgs(n, writtenTypeArgs)
 						n.TypeArgs, recvTypeArgs = []ast.Type{at.Elem}, true
 						if !step {
-							c.followLitReceiver(n, fa.Target)
+							c.followLitReceiver(n, fa.Target, tt, s)
 						}
 					}
 					if sl, ok := tt.(ast.SliceType); ok && !nested {
@@ -16238,7 +16244,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				}
 				if openPartsRecv {
 					// The call takes each literal part of the receiver once a use fixes it.
-					c.followLitReceiver(n, n.Args[0])
+					c.followLitReceiver(n, n.Args[0], argTypes[0], s)
 					c.followOpenReceiver(n, n.Args[0])
 				}
 				c.followLitArgs(n, genericFn, recvIsArg0, sub)
@@ -17495,6 +17501,8 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				return nil
 			}
 		}
+		// The type that the field must have is not the type of its object.
+		c.expectedType = nil
 		ft := c.fieldAccessType(n, s, c.checkExpr(n.Target, s))
 		c.noteLitField(n, ft, s)
 		return ft
@@ -18736,6 +18744,10 @@ func (c *checker) settleWholeElement(e ast.Expr, hint ast.Type) {
 	default:
 		return
 	}
+	if join := c.armJoins[target]; join != nil {
+		c.settleReadOfBranches(e, target, join, hint)
+		return
+	}
 	call, fn, declared := c.genericCallProjection(target)
 	pt, ok := declared.(ast.ParamType)
 	if call == nil || !ok {
@@ -19440,7 +19452,10 @@ func (c *checker) widenCompositeByLiterals(t ast.Type, es ...ast.Expr) ast.Type 
 		elems := append([]ast.Type(nil), tt.Elems...)
 		changed := false
 		for i := range elems {
-			if w := c.widenCompositeByLiterals(elems[i], tupleElemExprs(es, i)...); w != nil {
+			open := make([]ast.Type, len(elems))
+			open[i] = ast.ParamType{Name: "T"}
+			parts := append(tupleElemExprs(es, i), c.calledPartExprs(es, ast.TupleType{Elems: open}, "T")...)
+			if w := c.widenCompositeByLiterals(elems[i], parts...); w != nil {
 				elems[i], changed = w, true
 			}
 		}
@@ -19448,7 +19463,8 @@ func (c *checker) widenCompositeByLiterals(t ast.Type, es ...ast.Expr) ast.Type 
 			return ast.TupleType{Elems: elems}
 		}
 	case ast.ArrayType:
-		if w := c.widenCompositeByLiterals(tt.Elem, arrayElemExprs(es)...); w != nil {
+		parts := append(arrayElemExprs(es), c.calledPartExprs(es, ast.ArrayType{Elem: ast.ParamType{Name: "T"}}, "T")...)
+		if w := c.widenCompositeByLiterals(tt.Elem, parts...); w != nil {
 			return ast.ArrayType{Elem: w}
 		}
 	case ast.SliceType:
@@ -19463,7 +19479,8 @@ func (c *checker) widenCompositeByLiterals(t ast.Type, es ...ast.Expr) ast.Type 
 		args := append([]ast.Type(nil), tt.Args...)
 		changed := false
 		for i, tp := range sd.TypeParams {
-			if w := c.widenCompositeByLiterals(args[i], c.structParamExprs(sd, tp, es)...); w != nil {
+			parts := append(c.structParamExprs(sd, tp, es), c.calledPartExprs(es, ast.StructType{Name: tt.Name, Args: paramTypes(sd.TypeParams)}, tp)...)
+			if w := c.widenCompositeByLiterals(args[i], parts...); w != nil {
 				args[i], changed = w, true
 			}
 		}
@@ -19478,7 +19495,7 @@ func (c *checker) widenCompositeByLiterals(t ast.Type, es ...ast.Expr) ast.Type 
 		args := append([]ast.Type(nil), tt.Args...)
 		changed := false
 		for i, tp := range ed.TypeParams {
-			var parts []ast.Expr
+			parts := c.calledPartExprs(es, ast.EnumType{Name: tt.Name, Args: paramTypes(ed.TypeParams)}, tp)
 			for _, e := range valueExprs(es) {
 				parts = append(parts, c.payloadsOfParam(e, ed, tp)...)
 			}
@@ -19491,6 +19508,26 @@ func (c *checker) widenCompositeByLiterals(t ast.Type, es ...ast.Expr) ast.Type 
 		}
 	}
 	return nil
+}
+
+// calledPartExprs is the arguments of the generic calls in es that give the
+// part tp of t, such as the 5 of `wrap(5)` for the T of `Box[T]`.
+func (c *checker) calledPartExprs(es []ast.Expr, t ast.Type, tp string) []ast.Expr {
+	var out []ast.Expr
+	for _, e := range valueExprs(es) {
+		if call, ok := e.(*ast.Call); ok && c.genericCallOf(call) != nil && !c.shadowedGenericCalls[call] {
+			out = append(out, c.callParamExprs(call, t, tp)...)
+		}
+	}
+	return out
+}
+
+func paramTypes(names []string) []ast.Type {
+	out := make([]ast.Type, len(names))
+	for i, name := range names {
+		out[i] = ast.ParamType{Name: name}
+	}
+	return out
 }
 
 func (c *checker) structParamExprs(sd *ast.StructDecl, tp string, es []ast.Expr) []ast.Expr {
@@ -20787,10 +20824,10 @@ func (c *checker) unsettledIntLitExceeds(e ast.Expr, negated bool, t ast.NumberT
 	case *ast.Call, *ast.FieldAccess, *ast.Index:
 		call, fn, declared := c.genericCallProjection(x)
 		if call == nil {
-			if ix, ok := x.(*ast.Index); ok {
-				return c.unsettledIntLitExceeds(ix.Array, false, t)
+			if ix, ok := x.(*ast.Index); ok && c.unsettledIntLitExceeds(ix.Array, false, t) {
+				return true
 			}
-			return false
+			return slices.ContainsFunc(readsOfBranches(x), func(e ast.Expr) bool { return c.unsettledIntLitExceeds(e, false, t) })
 		}
 		for k, tp := range fn.TypeParams {
 			if !typeMentionsParam(declared, tp) || !holdsPolymorphicNumeric(call.TypeArgs[k]) {
