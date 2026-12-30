@@ -15481,6 +15481,21 @@ function stdlib_only_wrapper(name: string): string {
   if name == "reactor_wait" {
     return "the wait method of reactor.Reactor from \"std/reactor\"";
   }
+  if name == "ring_new" {
+    return "async.real_driver_io_uring from \"std/async\"";
+  }
+  if name == "ring_ctl" {
+    return "the methods of async.RealDriver from \"std/async\"";
+  }
+  if name == "ring_wait" {
+    return "the methods of async.RealDriver from \"std/async\"";
+  }
+  if name == "ring_recv" {
+    return "the methods of async.RealDriver from \"std/async\"";
+  }
+  if name == "ring_send_zc" {
+    return "the methods of async.RealDriver from \"std/async\"";
+  }
   if name == "subprocess" {
     return "process.run_text from \"std/process\"";
   }
