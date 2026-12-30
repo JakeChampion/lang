@@ -1,12 +1,14 @@
 // The SNES machine of Fern GB: a processor, a display, a second processor
 // for the sound, and the memories of a cartridge. It does no I/O, so the
 // host tests it.
+import "std/hash/crc32";
 import "std/array";
 import "../block";
 import "./bus";
 import "./cart";
 import "./cpu";
 import "./dsp";
+import "./plotter";
 import "./ppu";
 import "./second";
 import "./solver";
@@ -52,11 +54,12 @@ pub function release(m: Machine): () {
   block.release(m.g, state.SIZE);
 }
 
-// The buttons of the bits `keys` are down, and no other button. From the
+// The buttons of the bits `keys` are down on the first pad, those of `two` on
+// the second pad, and no other button. From the
 // bit 15 to the bit 4, they are B, Y, Select, Start, up, down, left,
 // right, A, X, L and R.
-pub function press(m: Machine, keys: i32): () {
-  block.set(m.g, state.KEYS, keys);
+pub function press(m: Machine, keys: i32, two: i32): () {
+  block.set(m.g, state.KEYS, keys | two << 16);
 }
 
 // The time of the main clock, in ticks.
@@ -91,10 +94,47 @@ pub function run(m: Machine, seconds: f64): () {
   if (block.get(m.g, state.PART) == state.SECOND) {
     run_two(m.g, from, ticks);
   }
+  if (block.get(m.g, state.PART) == state.PLOTTER) {
+    while (now(m.g) - from < ticks) {
+      cpu.step(m.g);
+      plotter.run(m.g, now(m.g));
+    }
+  }
   while (now(m.g) - from < ticks) {
     cpu.step(m.g);
   }
   spc.sync(m.g);
+}
+
+// The byte at `a` of the memory of the machine or of its ROM, or 0.
+pub function peek(m: Machine, a: i32): i32 {
+  let at = bus.place(m.g, a);
+  return if (at < 0) { 0 } else { block.byte(m.g, at) };
+}
+
+// Changes a byte of the memory. The ROM changes only with `patched`.
+pub function poke(m: Machine, a: i32, v: i32): () {
+  let at = bus.place(m.g, a);
+  if (at >= 0 && at < state.ROM) {
+    block.set_byte(m.g, at, v);
+  }
+}
+
+pub function in_rom(m: Machine, a: i32): bool {
+  return bus.place(m.g, a) >= state.ROM;
+}
+
+// The byte at `a` of the ROM becomes `v`. The result has its place and its
+// old byte.
+pub function patched(m: Machine, a: i32, v: i32): i32[] {
+  let at = bus.place(m.g, a);
+  let old = block.byte(m.g, at);
+  block.set_byte(m.g, at, v);
+  return [at, old];
+}
+
+pub function unpatched(m: Machine, at: i32, old: i32): () {
+  block.set_byte(m.g, at, old);
 }
 
 // The count of the pictures that the display made.
@@ -136,6 +176,16 @@ pub function restore(m: Machine, bytes: [u8]): bool {
 }
 
 const FORM_NOW: i32 = 0x53460001;
+
+// The file of the app has the memory of the cartridge as it is now.
+pub function kept(m: Machine): () {
+  block.set(m.g, state.RAM_DIRTY, 0);
+}
+
+// The checksum of the memory that a program works with.
+pub function sum(m: Machine): u32 {
+  return crc32.of(block.take(m.g, state.WORK, 0x20000));
+}
 
 // The whole state of the machine, without the ROM.
 pub function snapshot(m: Machine): u8[] {

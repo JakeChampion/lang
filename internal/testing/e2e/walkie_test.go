@@ -75,7 +75,7 @@ func TestWalkieScreen(t *testing.T) {
 // The control stream of a Wi-Fi Direct group: the frames, and a TCP
 // connection on the loopback address.
 func TestWalkieControlStream(t *testing.T) {
-	runWalkieTest(t, "control_test.fern")
+	runWalkieTest(t, "tcp_test.fern")
 }
 
 // The rooms of the internet mode: codes, joins, the rate limit, the expiry
@@ -104,6 +104,11 @@ func TestWalkieModes(t *testing.T) {
 // peer list and the invitations.
 func TestWalkieDirect(t *testing.T) {
 	runWalkieTest(t, "direct_test.fern")
+}
+
+// The pace of the loop: slow while the phone waits for a datagram.
+func TestWalkiePace(t *testing.T) {
+	runWalkieTest(t, "pace_test.fern")
 }
 
 func TestWalkieKeyMigration(t *testing.T) {

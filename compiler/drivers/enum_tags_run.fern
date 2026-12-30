@@ -1,6 +1,6 @@
 import "../ir";
 import "../irtables";
-import "../parser";
+import "../builtinenums";
 import "../ast";
 import "../util";
 
@@ -75,7 +75,7 @@ function main(): i32 {
   for s in ["M1", "M2", "M3", "Y", "Z"] {
     out = out + s + " -> " + util.i32_to_string(irtables.shape_index(utab, s)) + "\n";
   }
-  out = out + "builtin gap: " + gap(parser.inject_builtin_enums([])) + "\n";
+  out = out + "builtin gap: " + gap(builtinenums.inject_builtin_enums([])) + "\n";
   write(out);
   return 0;
 }

@@ -157,7 +157,8 @@ func TestSelfHostFloatConversionInstructions(t *testing.T) {
 		t.Errorf("__fn_whole clamps the float before it converts it:\n%s", whole)
 	}
 	total := asmFunction(string(asm), "__fn_total:")
-	if !regexp.MustCompile(`    xorpd (%xmm\d+), (%xmm\d+)\n\.Lssa_total_2:`).MatchString(total) || strings.Contains(total, "movabsq $0,") {
+	// The entry block also makes the 0 of the loop counter, in either order.
+	if !regexp.MustCompile(`\.Lssa_total_0:\n(?:    xorl %\w+, %\w+\n)?    xorpd %xmm\d+, %xmm\d+\n`).MatchString(total) || strings.Contains(total, "movabsq $0,") {
 		t.Errorf("__fn_total does not make 0.0 with an exclusive OR:\n%s", total)
 	}
 }

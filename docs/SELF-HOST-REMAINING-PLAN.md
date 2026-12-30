@@ -186,7 +186,7 @@ StmtUnknown). Field assignment desugars to `__set_field(obj, "field",
 v)`, shape-dispatched to the field slot like a field read
 (`self_host_field_assign_test.go`). The emitter now also injects the
 builtin enums the Go checker auto-injects — `JsonValue` and `IoError`
-(`parser.inject_builtin_enums`, seeded into `emit_module`'s struct table,
+(`builtinenums.inject_builtin_enums`, seeded into `emit_module`'s struct table,
 not `parse_module` which is a tested API) — so a program uses `std/json`
 or `IoError` without a local `enum` declaration
 (`self_host_json_test.go` now bundles no enum;
@@ -589,7 +589,7 @@ planned order:
     waitpid's the child, decodes the exit status (WIFEXITED → status>>8;
     signal → 128+sig), and packs the result into a `ProcessResult
     {stdout, stderr, exit_code}` struct (decl injected via
-    `parser.inject_builtin_enums`, shape pointer pre-interned in the
+    `builtinenums.inject_builtin_enums`, shape pointer pre-interned in the
     .rodata pool). The child falls back to `/bin/<cmd>` and
     `/usr/bin/<cmd>` so bare names like `"echo"` / `"sh"` / `"cat"`
     resolve without a full PATH search; spawn failure lands as
@@ -716,7 +716,7 @@ planned order:
     declaration to resolve field offsets. Tried adding the decls to
     the stdlib files first — that broke the Go checker by tipping
     its resolution toward "field, not method" for `h.get_all(…)` etc.
-    Instead inject them in `parser.inject_builtin_enums` (same hook
+    Instead inject them in `builtinenums.inject_builtin_enums` (same hook
     as `FileStat` / `IoError`) so the self-host gets the entries
     without changing the stdlib source. `header_map_migrated_test` and
     `http_request_headers_migrated_test` now match the interpreter
@@ -865,7 +865,7 @@ planned order:
     builds a `FileStat` struct (`{is_file, is_dir, size}`);
     `remove_dir_all` recurses (open as dir → recurse children → rmdir;
     ENOTDIR → unlink; ENOENT → None). `stat` needs a synthetic
-    `FileStat` struct decl (injected in `parser.inject_builtin_enums`)
+    `FileStat` struct decl (injected in `builtinenums.inject_builtin_enums`)
     so field access knows the layout, and "FileStat" is pre-interned
     before the `.rodata` pool so the helper's shape pointer resolves
     even in programs that never mention `stat`. The arm64 `struct stat`

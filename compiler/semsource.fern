@@ -3,6 +3,7 @@ import "./ast";
 import "./capturebox";
 import "./astwalk";
 import "./parser";
+import "./dyntraits";
 import "./typeref";
 import "./astbuild";
 import "./lexer";
@@ -28,10 +29,12 @@ import "./rtbytecopy";
 import "./semunique";
 import "./sembytecopy";
 import "./semversion";
+import "./semwrites";
 import "./byteconst";
 import "./seminline";
 import "./semspecial";
 import "./sourcepos";
+import "./semcallmerge";
 import "./semcell";
 import "./semdead";
 import "./semhoist";
@@ -975,7 +978,7 @@ function payload_variant(name: string, ty: typeinfo.Type): semrecords.Variant {
   if (typeinfo.is_void(ty)) {
     return semrecords.Variant { name: name, fields: [] };
   }
-  return semrecords.Variant { name: name, fields: [semrecords.Field { name: parser.VARIANT_PAYLOAD_PREFIX, ty: ty }] };
+  return semrecords.Variant { name: name, fields: [semrecords.Field { name: astbuild.VARIANT_PAYLOAD_PREFIX, ty: ty }] };
 }
 
 struct Payloads { types: typeinfo.Type[], unit: bool }
@@ -2115,7 +2118,7 @@ function composite_key(op: string, left: typeinfo.Type, s: State): string {
 // built-in handle receiver.
 function method_owner(t: typeinfo.Type): string {
   if let typeinfo.TypeTuple(tup) = t {
-    return parser.tuple_arity_namespace(tup.elements.len());
+    return typeref.tuple_arity_namespace(tup.elements.len());
   }
   if let typeinfo.TypeDescriptor(d) = t {
     return d.name;
@@ -2212,7 +2215,7 @@ function word_equality(s: State, key: string, t: typeinfo.Type): bool {
     return false;
   }
   for receiver in s.finalized {
-    if (parser.receiver_base(receiver) == owner) {
+    if (typeref.receiver_base(receiver) == owner) {
       return false;
     }
   }
@@ -3177,7 +3180,7 @@ function primitive_text_fallback(c: ast.ExprCall, fa: ast.ExprFieldAccess, recv:
 }
 
 function primitive_method(c: ast.ExprCall, fa: ast.ExprFieldAccess, recv: i32, s: State, statement: bool): Value {
-  let owner = parser.receiver_base(typeinfo.spelling(s.values[recv]));
+  let owner = typeref.receiver_base(typeinfo.spelling(s.values[recv]));
   if (owner == "str") {
     owner = "string";
   }
@@ -4093,7 +4096,7 @@ function type_head(obj: ast.Expr, s: State): string {
     if (util.has_str(s.binding.names, id.name)) {
       let actual = ssasem.substitute(typeinfo.TypeErased(typeinfo.TypeErased { name: id.name }), s.binding);
       if (semtypes.concrete(actual, false)) {
-        return parser.receiver_base(typeinfo.spelling(actual));
+        return typeref.receiver_base(typeinfo.spelling(actual));
       }
     }
     return declared_type_head(checker.receiver_namespace(id.name), s);
@@ -6578,7 +6581,7 @@ function layout_of(opts: BuildOpts, finalizers: ssasem.Finalizer[], dyn_held: st
   let plain = dyn_held;
   for row in finalizers {
     finalized = finalized.append(row.receiver);
-    plain = plain.append(parser.receiver_base(row.receiver));
+    plain = plain.append(typeref.receiver_base(row.receiver));
   }
   let derived: string[] = [];
   for fd in funcs {
@@ -8117,7 +8120,7 @@ function found_implementers(traits: string[], impls: ast.ImplInfo[]): string[] {
   let none: string[] = [];
   let seen = util.name_index(none);
   for imp in impls {
-    let n = parser.receiver_base(imp.impl_type);
+    let n = typeref.receiver_base(imp.impl_type);
     if (parser.impl_trait_key(imp) == util.base_type_name(traits[0]) && !seen.has(n)) {
       seen = util.grown(seen, n);
       out = out.append(n);
@@ -8140,7 +8143,7 @@ function implementers_of(tr: string, impls: ast.ImplInfo[]): util.NameIndex {
   let names: string[] = [];
   for imp in impls {
     if (implements_trait(imp, tr)) {
-      names = names.append(parser.receiver_base(imp.impl_type));
+      names = names.append(typeref.receiver_base(imp.impl_type));
     }
   }
   return util.name_index(names);
@@ -8198,7 +8201,7 @@ function shadowed_builtins(mod: ast.Module, builtins: Builtins): string[] {
   for fd in mod.funcs {
     if (fd.receiver_type.len() == 0) {
       keys = keys.append(fd.name);
-    } else if (!std_string && parser.receiver_base(fd.receiver_type) == "string") {
+    } else if (!std_string && typeref.receiver_base(fd.receiver_type) == "string") {
       keys = keys.append(parser.decl_key(fd));
     }
   }
@@ -10723,7 +10726,7 @@ pub function check_views(mod: ast.Module): util.Diag[] {
 }
 
 function produce_module(mod: ast.Module, verify: bool, opts: BuildOpts): Built {
-  let impls = impls_of(parser.impls_with_derives(mod));
+  let impls = impls_of(dyntraits.impls_with_derives(mod));
   return produce_with(mod, verify, opts, impls, declared_dyn_implementers(mod, impls));
 }
 
@@ -10816,11 +10819,12 @@ function produce_with(mod: ast.Module, verify: bool, opts: BuildOpts, impls: Imp
     table = sp.table;
     // Register-return lowering can erase the record field that supplied an
     // array. Prove caller and field bounds while that origin is still visible.
-    let ranged = if (opts.passes.range_proofs) { caller_ranges(sp.all, names, mod) } else { sp.all };
+    let shared = if (opts.passes.inline) { merge_pure_calls(sp.all, names) } else { sp.all };
+    let ranged = if (opts.passes.range_proofs) { caller_ranges(shared, names, mod) } else { shared };
     let inlined = inline_leaves(ranged, names, mod, opts, sp.roots, builtins.names);
     table = split_contracts(table, inlined.all, names);
     laid = inlined.laid;
-    all = version_loops(prune_dead_constructions(reach_module(scale_ndarray_maps(unique_loops(byte_copy_loops(unroll_bounded_loops(folded_concats(without_unnamed(inlined.all, names, inlined.spliced, mod)), opts.passes.range_proofs))), names, mod, opts.array_report, opts.passes), names, mod, opts, true), opts.stack_phi_joins), opts.size || !opts.passes.range_proofs);
+    all = version_loops(prune_dead_constructions(reach_module(scale_ndarray_maps(unique_loops(byte_copy_loops(unroll_bounded_loops(folded_concats(without_unnamed(inlined.all, names, inlined.spliced, mod)), opts.passes.range_proofs))), names, mod, opts.array_report, opts.passes), names, mod, opts, true), names, opts.stack_phi_joins), opts.size || !opts.passes.range_proofs);
     if (opts.passes.range_proofs) {
       all = sign_tested_reads(all);
     }
@@ -11257,6 +11261,29 @@ function with_flat_records(funcs: ssasem.Func[], all: Produced[], names: string[
   return out;
 }
 
+function merge_pure_calls(all: Produced[], names: string[]): Produced[] {
+  let funcs: ssasem.Func[] = [];
+  let usable: bool[] = [];
+  for p in all {
+    funcs = funcs.append(p.func);
+    usable = usable.append(p.ok && !p.template && !p.bodyless);
+  }
+  let pure = semcallmerge.pure_functions(funcs, names, usable);
+  let sw = optbisect.switches();
+  let out: Produced[] = [];
+  for i in 0..all.len() {
+    let p = all[i];
+    if (usable[i]) {
+      let m = semcallmerge.merge(p.func, pure);
+      if (m.merged > 0 && optbisect.allowed_by(sw, "merge-calls", names[i])) {
+        p = Produced { ...p, func: m.f, analysis: None };
+      }
+    }
+    out = out.append(p);
+  }
+  return out;
+}
+
 function inline_leaves(all: Produced[], names: string[], mod: ast.Module, opts: BuildOpts, roots: i32[], lowered: util.NameIndex): Spliced {
   if (!opts.passes.inline) {
     return Spliced { all: all, spliced: [], laid: [] };
@@ -11273,8 +11300,7 @@ function inline_leaves(all: Produced[], names: string[], mod: ast.Module, opts: 
   let sw = optbisect.switches();
   let layouts = util.name_index(stdlib_names(all, names, mod.funcs, "std/ndarray"));
   let drops = drop_methods(mod);
-  let i = 0;
-  while (i < all.len()) {
+  for i in 0..all.len() {
     let p = all[i];
     let usable = p.ok && !p.template && !p.bodyless;
     let d = decl_of(p, i, mod.funcs.len(), keys);
@@ -11285,7 +11311,6 @@ function inline_leaves(all: Produced[], names: string[], mod: ast.Module, opts: 
     unnamed = unnamed.append(outside_uncalled(p, names[i], i, mod, late, drops) && !(layouts.has(names[i]) && semndlayout.reads_call(names[i])));
     always = always.append(d >= 0 && mod.funcs[d].always_inline);
     idle = idle.append(p.idle);
-    i += 1;
   }
   funcs = with_flat_records(funcs, all, names, opts.passes);
   let out = seminline.inline_leaves(funcs, names, modes, inlinable, rewrite, unnamed, always, idle, opts.size, opts.whole, roots);
@@ -11691,7 +11716,18 @@ function unroll_bounded_loops(all: Produced[], range_proofs: bool): Produced[] {
   return out;
 }
 
-function prune_dead_constructions(all: Produced[], stack_phi_joins: bool): Produced[] {
+function array_writers(all: Produced[], names: string[]): semwrites.Writers {
+  let funcs: ssasem.Func[] = [];
+  let usable: bool[] = [];
+  for p in all {
+    funcs = funcs.append(p.func);
+    usable = usable.append(p.ok && !p.template && !p.bodyless || p.dropped);
+  }
+  return semwrites.writers(funcs, names, usable);
+}
+
+function prune_dead_constructions(all: Produced[], names: string[], stack_phi_joins: bool): Produced[] {
+  let writers = array_writers(all, names);
   let sw = optbisect.switches();
   let out: Produced[] = [];
   for old in all {
@@ -11726,7 +11762,7 @@ function prune_dead_constructions(all: Produced[], stack_phi_joins: bool): Produ
       if (sk.reread > 0 && optbisect.allowed_by(sw, "sink", name)) {
         p = Produced { ...p, func: sk.f, analysis: None };
       }
-      let cs = semcse.merge(p.func);
+      let cs = semcse.merge(p.func, writers);
       if (cs.merged > 0 && optbisect.allowed_by(sw, "cse", name)) {
         p = Produced { ...p, func: cs.f, analysis: None };
         // A merged read can be the value that an earlier write consumed.
@@ -11854,7 +11890,7 @@ function found_dyn_arms(funcs: ast.FuncDecl[], implementers: util.NameIndex, met
     if (generic_decl(fd) || n == 0 || n >= 2 && fd.receiver_type.ends_with("[]")) {
       continue;
     }
-    if (traits.len() > 0 && !implementers.has(parser.receiver_base(fd.receiver_type))) {
+    if (traits.len() > 0 && !implementers.has(typeref.receiver_base(fd.receiver_type))) {
       continue;
     }
     if (parser.dyn_arm_matches(fd, traits, method)) {

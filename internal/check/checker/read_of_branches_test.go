@@ -73,3 +73,23 @@ func TestLambdaResultWidensAReceiver(t *testing.T) {
 		}
 	}
 }
+
+// A read of a literal is an element of an array literal, or the value that a
+// match reads. The literal takes the type that it needs there.
+func TestReadOfALiteralInAnArrayAndInAMatch(t *testing.T) {
+	for _, tc := range []struct{ stmt, want string }{
+		{"let r = [(7596230406, 1).0, 5][0] == 7596230406i64;", ""},
+		{"let r = [[(7596230406, 1).0, 5][0], 4][0] == 7596230406i64;", ""},
+		{"let r: u8 = [(75, 1).0, 5][0];", ""},
+		{"let r: f64 = [(75, 1).0, 5][0];", ""},
+		{"let r: u8 = [(75, 1).0, 500][0];", "literal 500 does not fit in u8"},
+		{"let r = match ((Has(7749510492), false).0) { Has(x) => x, Not => 1 };", ""},
+		{"let r = match ([Has(7749510492)][0]) { Has(x) => x, Not => 1 };", ""},
+		{"let r = if let Has(x) = (Has(7749510492), false).0 { x } else { 1 };", ""},
+	} {
+		msg := checkSrc(t, "enum Opt[T] { Has(T), Not }\nfunction main(): i32 { "+tc.stmt+" return 0; }\n")
+		if tc.want == "" && msg != "" || !strings.Contains(msg, tc.want) {
+			t.Errorf("%s: got %q, want %q", tc.stmt, msg, tc.want)
+		}
+	}
+}

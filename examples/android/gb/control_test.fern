@@ -7,6 +7,7 @@ import "std/android";
 import "std/android/download";
 import "std/android/draw";
 import "std/android/testkit";
+import "std/hash/crc32";
 import "std/string";
 import "std/test";
 import "std/zip";
@@ -18,7 +19,9 @@ import "./demo";
 import "./free";
 import "./keys";
 import "./panel";
+import "./party";
 import "./testrom";
+import "./typing";
 import "./ui";
 
 const W: i32 = 540;
@@ -50,10 +53,10 @@ function free_frame(own f: draw.Frame): () {
 // `gone` the count of the downloads that the app removed. `taps` counts the
 // vibrations, `turned` is the way that the screen turns, `axes` are those of
 // the controller, and `wide` tells that the window is H by W.
-struct Log { paths: Cell[string[]], files: Cell[u8[][]], asked: Cell[i32], posted: Cell[i32], sounds: Cell[i32], fingers: Cell[f32[]], on: Cell[bool], picks: Cell[i32], wall: Cell[i64], waiting: Cell[i32], quiet: Cell[i32], closed: Cell[bool], urls: Cell[string[]], far: Cell[download.Progress], came: Cell[u8[]], gone: Cell[i32], taps: Cell[i32], turned: Cell[i32], axes: Cell[f32[]], wide: Cell[bool] }
+struct Log { paths: Cell[string[]], files: Cell[u8[][]], asked: Cell[i32], posted: Cell[i32], sounds: Cell[i32], fingers: Cell[f32[]], on: Cell[bool], picks: Cell[i32], wall: Cell[i64], waiting: Cell[i32], quiet: Cell[i32], closed: Cell[bool], urls: Cell[string[]], far: Cell[download.Progress], came: Cell[u8[]], gone: Cell[i32], taps: Cell[i32], turned: Cell[i32], axes: Cell[f32[]], wide: Cell[bool], now: Cell[i64] }
 
 function new_log(): Log {
-  return Log { paths: cell_new([]), files: cell_new([]), asked: cell_new(0), posted: cell_new(0), sounds: cell_new(0), fingers: cell_new([]), on: cell_new(false), picks: cell_new(0), wall: cell_new(1000i64), waiting: cell_new(2880), quiet: cell_new(0), closed: cell_new(false), urls: cell_new([]), far: cell_new(download.Progress { status: download.PENDING, done: 0i64, total: -1i64 }), came: cell_new([]), gone: cell_new(0), taps: cell_new(0), turned: cell_new(-1), axes: cell_new([]), wide: cell_new(false) };
+  return Log { paths: cell_new([]), files: cell_new([]), asked: cell_new(0), posted: cell_new(0), sounds: cell_new(0), fingers: cell_new([]), on: cell_new(false), picks: cell_new(0), wall: cell_new(1000i64), waiting: cell_new(2880), quiet: cell_new(0), closed: cell_new(false), urls: cell_new([]), far: cell_new(download.Progress { status: download.PENDING, done: 0i64, total: -1i64 }), came: cell_new([]), gone: cell_new(0), taps: cell_new(0), turned: cell_new(-1), axes: cell_new([]), wide: cell_new(false), now: cell_new(0i64) };
 }
 
 // The bytes of the file `path`, or no byte.
@@ -109,6 +112,12 @@ function asked_for(l: Log, url: string): i64 {
   return 42i64;
 }
 
+// Each look at the clock is a millisecond after the last one.
+function ticked(l: Log): i64 {
+  l.now.set(l.now.get() + 1000000i64);
+  return l.now.get();
+}
+
 function fake(f: draw.Frame, l: Log): control.Device {
   return control.Device {
     read: (path: string): string => text(l, path),
@@ -128,16 +137,20 @@ function fake(f: draw.Frame, l: Log): control.Device {
     quiet: (): () => l.quiet.set(l.quiet.get() + 1),
     touches: (action: i32): f32[] => l.fingers.get(),
     tap: (): () => l.taps.set(l.taps.get() + 1),
+    paste: (): string => text(l, "clipboard"),
     turn: (which: i32): () => l.turned.set(which),
     axes: (): f32[] => l.axes.get(),
     pick: (): () => l.picks.set(l.picks.get() + 1),
+    create: (name: string): () => put(l, "created", bytes_of(name)),
     wall: (): i64 => l.wall.get(),
     zone: (): i32 => 3600,
     waiting: (): i32 => l.waiting.get(),
+    now: (): i64 => ticked(l),
     fetch: (url: string, name: string, title: string): i64 => asked_for(l, url),
     progress: (id: i64): download.Progress => l.far.get(),
     fetched: (name: string): u8[] => l.came.get(),
     forget: (id: i64): () => l.gone.set(l.gone.get() + 1),
+    phone: (): string => "PHONE",
   };
 }
 
@@ -411,7 +424,7 @@ function test_settings(): test.TestOutcome {
   let again = shown(f, l);
   got += again.sound.to_string() + " " + again.palette.to_string() + " ";
   let third = tap_row(tap_row(tap_on(again, ui.settings_button(W, H)), 1), 0);
-  return test.assert_eq(got + third.palette.to_string() + " " + third.sound.to_string() + " " + back(third).page.to_string(), "2 false 2 sound off|palette 2|speed 3|turns 0|vibration on| 0 0 false 2 0 true 0");
+  return test.assert_eq(got + third.palette.to_string() + " " + third.sound.to_string() + " " + back(third).page.to_string(), "2 false 2 sound off|palette 2|speed 3|turns 0|vibration on|look 0|soft 0|ahead 0|times 0| 0 0 false 2 0 true 0");
 }
 
 // OPEN A ROM shows the picker of documents.
@@ -459,13 +472,13 @@ function test_patch(): test.TestOutcome {
   s = control.imported(s, "New one.ips", patch);
   save(f, "patch");
   got += s.page.to_string() + " " + s.note + " ";
-  // The cartridge row is the third one: RESUME, DEMO, OLD.
-  s = tap_row(s, 2);
+  // The cartridge row is the fifth one: RESUME, CHEATS, TWO PLAYERS, DEMO, OLD.
+  s = tap_row(s, 4);
   got += s.page.to_string() + " " + s.name + " " + text(l, "/data/library").replace("\n", "|") + " ";
   got += (file(l, "/data/NEW-ONE.gb")[0x7FFF] as i32).to_string() + " " + (file(l, "/data/OLD.gb")[0x7FFF] as i32 != 0x5A).to_string() + " ";
   // A tap on DEMO forgets the patch.
   s = control.imported(s, "other.ips", patch);
-  s = tap_row(s, 1);
+  s = tap_row(s, 3);
   defer free_machine(s);
   return test.assert_eq(got + s.page.to_string() + " " + s.patch.len().to_string(), "OLD 0 Tap the ROM of this patch. 1 NEW-ONE NEW-ONE|OLD| 90 true 0 0");
 }
@@ -751,7 +764,7 @@ function test_lost_file(): test.TestOutcome {
   let s = frames(in_demo(f, l), 0, 3);
   defer free_machine(s);
   let before = pictures(s);
-  s = tap_row(back(s), 2);
+  s = tap_row(back(s), 4);
   return test.assert_eq(s.page.to_string() + " " + s.note + " " + (pictures(s) == before).to_string(), "0 This file is not a ROM. true");
 }
 
@@ -863,10 +876,270 @@ function test_delete_running(): test.TestOutcome {
   let l = new_log();
   put_roms(l);
   let s = back(frames(tap_row(shown(f, l), 2), 0, 30));
-  s = tap_row(tap_cross(s, 3), 3);
+  s = tap_row(tap_cross(s, 4), 4);
   let got = s.machine.is_some().to_string() + " [" + s.name + "] " + s.library.join(",") + " ";
   s = back(s);
   return test.assert_eq(got + l.closed.get().to_string() + " " + l.paths.get().join(" "), "false [] A,C true /data/library /data/A.gb /data/A.sav /data/A.state /data/C.gb");
+}
+
+// The byte at `a` of the memory of the machine of `s`.
+function byte(s: control.App, a: i32): i32 {
+  return if let Some(m) = s.machine { console.peek(m, a) } else { -1 };
+}
+
+// The app after the keys of `text` on the screen.
+function wrote(s: control.App, text: string): control.App {
+  let t = s;
+  for c in text.as_bytes() {
+    for k in 0..typing.COUNT {
+      let r = typing.key_rect(W, H, ui.main_button(W, H).y, k);
+      if (typing.key_at(W, H, ui.main_button(W, H).y, (r.x + 2) as f32, (r.y + 2) as f32) == c as i32) {
+        t = tap_on(t, r);
+      }
+    }
+  }
+  return t;
+}
+
+// A code that the person types changes the memory of the game for each
+// frame. A tap sets the cheat off, and the game has its cheats when it starts
+// again.
+function test_cheats(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log();
+  let s = tap_row(back(frames(control.imported(shown(f, l), "game.gb", demo.rom()), 0, 3)), 1);
+  save(f, "cheats-none");
+  s = tap_on(s, ui.small_button(W, H));
+  s = tap_on(wrote(s, "12"), ui.main_button(W, H));
+  save(f, "code");
+  let got = s.page.to_string() + " " + s.note + " ";
+  s = tap_on(wrote(s, "<<015A80DD"), ui.main_button(W, H));
+  got += s.page.to_string() + " " + text(l, "/data/GAME.cheats").replace("\n", "|") + " ";
+  s = frames(tap_row(back(s), 0), 10, 2);
+  got += byte(s, 0xDD80).to_string() + " ";
+  s = tap_row(tap_row(back(s), 1), 0);
+  if let Some(m) = s.machine {
+    console.poke(m, 0xDD80, 7, 0);
+  }
+  s = frames(tap_row(back(s), 0), 20, 2);
+  got += byte(s, 0xDD80).to_string() + " " + text(l, "/data/GAME.cheats").take(2) + " ";
+  s = tap_row(tap_row(back(s), 1), 0);
+  free_machine(s);
+  let again = frames(tap_row(shown(f, l), 1), 30, 2);
+  defer free_machine(again);
+  return test.assert_eq(got + byte(again, 0xDD80).to_string(), "10 NOT A CODE FOR THIS GAME 9 + 015A80DD|015A80DD|| 90 7 -  90");
+}
+
+// PASTE takes the cheats of a text with names. The cross of a cheat asks, and
+// a second tap on its row deletes it. The files of the cheats go with the
+// game.
+function test_paste(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log();
+  let s = tap_row(back(frames(control.imported(shown(f, l), "game.gb", demo.rom()), 0, 3)), 1);
+  s = tap_on(s, ui.small_button(W, H));
+  put(l, "clipboard", bytes_of("Many lives\n01 05 80 DD\n\nLong name of a cheat\n010681DD+010782DD\nno code\n"));
+  s = tap_on(s, typing.row(W, H, ui.find_field(W, H, 0), 0));
+  let got = "";
+  for c in s.cheats {
+    got += c.name + " " + c.codes.join("+") + ", ";
+  }
+  s = tap_cross(tap_row(s, 1), 0);
+  save(f, "cheats");
+  s = tap_row(s, 0);
+  got += s.cheats.len().to_string() + " " + s.cheats[0].name + " " + s.steps.len().to_string() + " ";
+  s = back(back(s));
+  s = tap_row(tap_cross(shown(f, l), 1), 1);
+  return test.assert_eq(got + l.paths.get().join(" "), "MANY LIVES 010580DD, LONG NAME OF A CHEAT 010681DD+010782DD, 1 LONG NAME OF A CHEAT 0 /data/library clipboard");
+}
+
+// The settings write a file with the saves of all games and no ROM. A phone
+// with no game takes that file, and then the ROM. A phone with other saves
+// asks for the file two times.
+function test_backup(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log();
+  let s = back(frames(control.imported(shown(f, l), "saver.gb", saving_rom()), 0, 3));
+  defer free_machine(s);
+  s = tap_on(s, ui.settings_button(W, H));
+  s = tap_row(control.App { ...s, scroll: ui.max_scroll(W, H, 0, 10) }, 9);
+  let zipped = control.saves(s);
+  let got = text(l, "created") + " ";
+  let new = new_log();
+  let t = control.imported(shown(f, new), "saves.zip", zipped);
+  got += t.note + " " + new.paths.get().join(" ") + " ";
+  t = control.imported(t, "saver.gb", saving_rom());
+  got += byte(t, 0xA000).to_string() + " ";
+  put(l, "/data/SAVER.sav", [1u8]);
+  t = control.imported(back(t), "saves.zip", zipped);
+  got += t.note + " ";
+  s = control.imported(s, "saves.zip", zipped);
+  got += s.note + " " + file(l, "/data/SAVER.sav").len().to_string() + " ";
+  s = control.imported(s, "saves.zip", zipped);
+  save(f, "saves-back");
+  free_machine(t);
+  return test.assert_eq(got + s.note + " " + file(l, "/data/SAVER.sav").len().to_string() + " " + s.machine.is_some().to_string(), "fern-gb-saves.zip Your saves are back. /data/SAVER.sav /data/SAVER.left /data/SAVER.cover 90 Your saves are back. Open it again to replace your saves. 1 Your saves are back. 8192 false");
+}
+
+// The memory of a cartridge from a different emulator waits for a tap on its
+// game. A game that it does not fit keeps its own memory.
+function test_save_file(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log();
+  let memory: u8[] = [];
+  for k in 0..8192 {
+    memory = memory.append(77u8);
+  }
+  let s = back(frames(control.imported(shown(f, l), "saver.gb", saving_rom()), 0, 3));
+  s = control.imported(s, "Saver (World).srm", memory);
+  save(f, "save-waits");
+  let got = s.note + " ";
+  s = tap_row(s, 4);
+  got += s.page.to_string() + " " + (file(l, "/data/SAVER.sav")[0] as i32).to_string() + " ";
+  s = frames(s, 0, 3);
+  got += if let Some(m) = s.machine { console.serial(m).as_bytes()[0] as i32 } else { -1 }.to_string() + " ";
+  s = control.imported(back(s), "x.sav", memory.take(100));
+  s = tap_row(s, 4);
+  defer free_machine(s);
+  return test.assert_eq(got + s.page.to_string() + " " + s.note, "Tap the ROM of this save. 1 77 77 0 This save is for a different game.");
+}
+
+// The pictures come early with RUN AHEAD, and the machine itself is the same:
+// its state and its sound. The memory of the cartridge did not change.
+function test_ahead(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log();
+  let s = frames(in_demo(f, l), 0, 90);
+  defer free_machine(s);
+  s = at(s, android.Key(22, 0));
+  let t = control.App { ...s, ahead: 2 };
+  let got = "";
+  let Some(m) = s.machine else {
+    return test.fail("no machine");
+  };
+  let from = console.snapshot(m);
+  for u in [s, t] {
+    let back = console.resume(m, from);
+    let v = frames(control.App { ...u, last_ns: 0i64 }, 90, 12);
+    // The state tells also if the memory of the cartridge is in its file.
+    let memory = console.saved(m);
+    got += crc32.of(console.snapshot(m)).to_string() + " " + crc32.of(f.bytes()).to_string() + " ";
+  }
+  let parts = got.split(" ");
+  return test.assert_eq((parts[0] == parts[2]).to_string() + " " + (parts[1] == parts[3]).to_string(), "true false");
+}
+
+// The page of the game of two persons shows the phones that search, and then
+// the code that the persons compare. A tap on NO starts the search again.
+function test_two_players(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log();
+  let s = tap_row(back(in_demo(f, l)), 2);
+  defer free_machine(s);
+  let got = s.page.to_string() + " " + s.party.phase.to_string() + " ";
+  let said = party.Said { address: "10.0.0.2", bytes: bytes_of("FERNGB1|999999999999999999999999||OTHER PHONE: DEMO") };
+  s = frames(control.App { ...s, mail: party.Mail { ...party.no_mail(), said: [said] } }, 0, 1);
+  save(f, "two-players");
+  got += s.party.peers.len().to_string() + " " + s.party.peers[0].name + " ";
+  let asks = at(control.App { ...s, party: party.Party { ...s.party, phase: party.ASK, code: "482193" } }, android.Tick);
+  asks = control.App { ...asks, dirty: true };
+  asks = at(asks, android.Tick);
+  save(f, "two-players-code");
+  let no = tap_row(asks, 1);
+  got += no.party.phase.to_string() + " " + no.party.orders.hang.to_string() + " ";
+  let out = back(no);
+  return test.assert_eq(got + out.page.to_string() + " " + out.party.phase.to_string(), "11 1 1 OTHER PHONE: DEMO 1 true 0 0");
+}
+
+// TIMES shows a line with the times of the last 60 frames.
+function test_times(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log();
+  let s = frames(control.App { ...in_demo(f, l), times: true }, 0, 30);
+  s = frames(at(s, android.Key(22, 0)), 30, 32);
+  defer free_machine(s);
+  save(f, "times");
+  return test.assert_eq(s.meter.line, "492 FPS  WORK 1.0 MAX 1.0  SOUND 60  BUTTON 2.0");
+}
+
+// The last game that ran is the first one of the list, with a picture of the
+// moment when the person left it.
+function test_covers(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log();
+  put_roms(l);
+  let s = back(frames(tap_row(shown(f, l), 3), 0, 3));
+  defer free_machine(s);
+  save(f, "covers");
+  let got = s.library.join(",") + " ";
+  for cover in s.covers {
+    got += cover.w.to_string() + " ";
+  }
+  let t = shown(f, l);
+  return test.assert_eq(got + t.library.join(",") + " " + t.covers[0].w.to_string() + "x" + t.covers[0].h.to_string(), "C,A,B 80 0 0 C,A,B 80x72");
+}
+
+// The search shows the games that have the text in their name. A keyboard
+// writes also, and a tap on a game starts it.
+function test_find(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log();
+  put(l, "/data/library", bytes_of("RED-ONE\nBLUE\nRED-TWO\n"));
+  put(l, "/data/RED-TWO.gb", saving_rom());
+  let s = tap_on(shown(f, l), ui.find_button(W, H));
+  let got = s.page.to_string() + " " + s.library.len().to_string() + " ";
+  // The keys R, E and D, and then the key T of a keyboard.
+  for k in [13, 12, 22] {
+    s = tap_on(s, typing.key_rect(W, H, ui.main_button(W, H).y, k));
+  }
+  save(f, "find");
+  got += s.query + " ";
+  s = at(at(s, android.Key(69, 0)), android.Key(48, 0));
+  got += s.query + " ";
+  s = tap_on(s, typing.row(W, H, ui.find_field(W, H, 0), 0));
+  defer free_machine(s);
+  return test.assert_eq(got + s.page.to_string() + " " + s.name + " " + s.library.join(","), "8 3 RED RED-T 1 RED-TWO RED-TWO,RED-ONE,BLUE");
+}
+
+// A controller moves through a page, and the list moves with it. The key A
+// taps, and the key B goes back. A finger takes the mark off.
+function test_roam(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log();
+  let names = "";
+  for k in 0..30 {
+    names += "GAME-" + k.to_string() + "\n";
+  }
+  put(l, "/data/library", bytes_of(names));
+  put(l, "/data/GAME-19.gb", saving_rom());
+  let s = shown(f, l);
+  for k in 0..21 {
+    s = at(at(s, android.Key(20, 0)), android.Key(20, 1));
+  }
+  save(f, "roam");
+  let row = ui.row_rect(W, H, 0, s.scroll, 20);
+  let box = ui.list_box(W, H, 0);
+  let got = s.cursor.to_string() + " " + (row.y >= box.y && row.y + row.h <= box.end).to_string() + " ";
+  let played = at(s, android.Key(96, 0));
+  defer free_machine(played);
+  got += played.page.to_string() + " " + played.name + " ";
+  // The stick of the controller moves one row for each tilt.
+  l.axes.set([0.0f32, -1.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32]);
+  s = at(at(s, android.Joystick(0)), android.Joystick(0));
+  got += s.cursor.to_string() + " ";
+  s = tap_on(s, ui.settings_button(W, H));
+  got += s.page.to_string() + " " + s.cursor.to_string() + " ";
+  return test.assert_eq(got + at(s, android.Key(97, 0)).page.to_string(), "20 true 1 GAME-19 19 2 -1 0");
 }
 
 // Another app gives a ROM before the window shows, and the ROM runs. A file
@@ -1016,6 +1289,16 @@ function main(): i32 {
   r = r.it("a list that moves", test_list_moves);
   r = r.it("a ROM that the person deletes", test_delete);
   r = r.it("a ROM that runs when the person deletes it", test_delete_running);
+  r = r.it("the pictures of the games", test_covers);
+  r = r.it("the file of the saves", test_backup);
+  r = r.it("a save of a different emulator", test_save_file);
+  r = r.it("the pictures come early", test_ahead);
+  r = r.it("the page of two persons", test_two_players);
+  r = r.it("the line of the times", test_times);
+  r = r.it("the cheats", test_cheats);
+  r = r.it("the cheats of the clipboard", test_paste);
+  r = r.it("the search", test_find);
+  r = r.it("a controller on a page", test_roam);
   r = r.it("a file from another app", test_given);
   r = r.it("a free game", test_free_game);
   r = r.it("a free game that comes while a game runs", test_free_behind_a_game);

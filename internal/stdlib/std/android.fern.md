@@ -22,7 +22,7 @@ An app can have more than one activity: each `[[android.activity]]` table of its
 
 Another activity comes in front in three cases: Android makes a new activity of the app, an activity that is not in front gets its Start or its Resume, or the activity in front gets its Destroy while the loop has another activity. In the last case the newest of the other activities comes in front, and `step` gets no Destroy event. Each time, the loop first gives `WindowDestroyed` for the window that the old activity has. It also lets the input queue of that activity go. Then `step` gets `Posted(FRONT, 0)`, and `activity_name` gives the Java class of the activity that is now in front. An activity can come back in front with the window that it had. Then `WindowCreated` for that window comes after the `FRONT` event. The first activity of a loop gives no `FRONT` event. An activity that takes over a loop with no activity gives one. A loop keeps 8 activities that are not in front, and it finishes an activity that comes after them.
 
-A service of the app can start the loop when no activity runs, such as the media browser that Android Auto binds, the Quick Settings tile of `std/android/tile`, the input method of `std/android/ime`, or the card of `std/android/hce`. `start_alone` starts a loop with no activity, or holds the live loop. The loop gives the events of the service to `step` with no window. `hold_loop` lets the loop go again. Each kind of service holds the loop with its own bit, such as `HOLDER_BROWSE`, so one service does not let go the loop that another one holds. A loop with no activity ends when neither the app nor a service keeps it. The engines of a live wallpaper of `std/android/wallpaper` send their events to that one loop too, and each event names its engine.
+A service of the app can start the loop when no activity runs, such as the media browser that Android Auto binds, the Quick Settings tile of `std/android/tile`, the input method of `std/android/ime`, the card of `std/android/hce`, or the overlay of `std/android/overlay`. `start_alone` starts a loop with no activity, or holds the live loop. The loop gives the events of the service to `step` with no window. `hold_loop` lets the loop go again. Each kind of service holds the loop with its own bit, such as `HOLDER_BROWSE`, so one service does not let go the loop that another one holds. A loop with no activity ends when neither the app nor a service keeps it. The engines of a live wallpaper of `std/android/wallpaper` send their events to that one loop too, and each event names its engine.
 
 When the loop has no activity and the app does not keep it alive, `step` gets a last Destroy event, and `run` returns. Thus Destroy is always the last event of a loop. While the loop has no activity, `activity_object` gives the Application Context, and `detached` is true.
 
@@ -291,7 +291,7 @@ From Android 13 the system gives the back key and the back gesture to a callback
 
 Before Android 15, the keyboard counts only for an activity with `android:windowSoftInputMode` set to adjust its size, as `fern -apk` sets it. From Android 15 the window goes under the bars and the keyboard. Then the insets come from the bars, the keyboard and the cutout of the display.
 
-`Ready` has the ident of a source that another module added to the looper of the loop thread, when that source has data. The module reads the data when it gets the event, so the looper does not give the same data again. `std/android/sensors` adds its queue with the ident `IDENT_SENSORS`, and `std/android/camera` adds a pipe with the ident `IDENT_CAMERA`.
+`Ready` has the ident of a source that another module added to the looper of the loop thread, when that source has data. The module reads the data when it gets the event, so the looper does not give the same data again. `std/android/sensors` adds its queue with the ident `IDENT_SENSORS`, and `std/android/camera` adds a pipe with the ident `IDENT_CAMERA`. `std/android/ui` adds the end descriptor of each job with the ident `IDENT_JOBS`.
 
 An app adds a descriptor of its own with `watch`, such as a socket that does not block. While the descriptor has bytes to read, the loop gives `Ready` with the ident that the app gave. So an app with a connection does not need a short `timeout` to read it: it reads when `Ready` comes. The idents from `IDENT_APP` are free for the app. `unwatch` takes the descriptor from the looper. Call it before the descriptor closes.
 
@@ -1034,6 +1034,8 @@ pub(package) const HOLDER_CARD: i32 = 16;
 
 pub(package) const HOLDER_JOB: i32 = 32;
 
+pub(package) const HOLDER_OVERLAY: i32 = 64;
+
 // Starts a loop with no activity at `thread_main`, for the service
 // `service` of the app, such as the media browser that Android Auto binds
 // while no activity runs. The loop holds the Application of the service. A
@@ -1465,13 +1467,16 @@ const IDENT_MESSAGE: i32 = 1;
 const IDENT_INPUT: i32 = 2;
 
 // The first ident of a source that another module adds to the looper of
-// the loop thread. std/android/sensors uses IDENT_SENSORS, and
-// std/android/camera uses IDENT_CAMERA.
+// the loop thread. std/android/sensors uses IDENT_SENSORS,
+// std/android/camera uses IDENT_CAMERA, and std/android/ui uses IDENT_JOBS.
 const IDENT_READY: i32 = 3;
 
 pub const IDENT_SENSORS: i32 = 3;
 
 pub const IDENT_CAMERA: i32 = 4;
+
+// The ident of the end descriptor of a job of std/android/ui.
+pub const IDENT_JOBS: i32 = 5;
 
 // The first ident that an app can give to `watch`.
 pub const IDENT_APP: i32 = 16;
@@ -1482,7 +1487,15 @@ pub const IDENT_APP: i32 = 16;
 // `IDENT_APP` or the looper refuses the descriptor. Call it on the loop
 // thread, in a step.
 pub function watch(fd: i32, ident: i32): bool {
-  if (ident < IDENT_APP || fd < 0) {
+  if (ident < IDENT_APP) {
+    return false;
+  }
+  return watch_as(fd, ident);
+}
+
+// As `watch`, for the module that owns the ident `ident`.
+pub function watch_as(fd: i32, ident: i32): bool {
+  if (fd < 0) {
     return false;
   }
   unsafe {

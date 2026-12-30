@@ -1,0 +1,62 @@
+import "std/option";
+
+struct Box[T] { v: T }
+
+function wrap[T](x: T): Box[T] {
+  return Box { v: x };
+}
+
+function same[T](x: T): T {
+  return x;
+}
+
+function pick[T](a: T, b: T): T {
+  return b;
+}
+
+function reads(): () {
+  let a: u8 = same([(4, 1).0][0]);
+  let b: u8[] = same([[4][0], 5]);
+  let c: (u8, i32) = same(([4][0], 5));
+  let d: Box[u8] = same(Box { v: [4][0] });
+  let e: Option[u8] = same(Some([250][0]));
+  let f: u8[] = [[[4]][0]][0];
+  let g: u8[] = [([250], 16).0][0];
+  let h: Box[u8][] = [[Box { v: Box { v: 6 } }.v]][0];
+  let i: i64 = same([(5000000000, 1).0][0]);
+  print(a.to_string() + " " + b[1].to_string() + " " + c.0.to_string() + " " + d.v.to_string());
+  print(e.unwrap_or(0).to_string() + " " + f[0].to_string() + " " + g[0].to_string() + " " + h[0].v.to_string());
+  print(i.to_string());
+}
+
+function calls(): () {
+  let a: u8[] = same([wrap(4).v]);
+  let b: u8 = pick((4, 16).0, [same(9)][0]);
+  let c: Box[u8] = same(same(wrap(wrap(9)).v));
+  let d: Option[u8[]] = same(Some(wrap([6]).v));
+  let e: u8[][] = wrap([wrap([4]).v]).v;
+  let f: Box[Box[u8]] = wrap(wrap(wrap(6)).v);
+  let g: (i64, i64) = Some((5000000000, 1)).unwrap_or((1, 2i64));
+  print(a[0].to_string() + " " + b.to_string() + " " + c.v.to_string() + " " + d.unwrap_or([0])[0].to_string());
+  print(e[0][0].to_string() + " " + f.v.v.to_string() + " " + g.0.to_string());
+}
+
+function branches(c: bool): () {
+  let a: u8[] = [if (c) { [1][0] } else { 2 }];
+  let b: u8 = [if (c) { (1, 16).0 } else { 8 }][0];
+  let d: f32 = [if (c) { (1.5, 16).0 } else { 8.5 }][0];
+  let e: u8 = [if (c) { 3 } else { same(7) }][0];
+  let f: u8[] = (if (c) { [1] } else { [2] }, 1).0;
+  let g: u8 = wrap([if (c) { 2 } else { 1 }][0]).v;
+  let h: (u8, i32) = (if (c) { [1][0] } else { 2 }, 1);
+  print(a[0].to_string() + " " + b.to_string() + " " + d.to_string() + " " + e.to_string());
+  print(f[0].to_string() + " " + g.to_string() + " " + h.0.to_string());
+}
+
+function main(): i32 {
+  reads();
+  calls();
+  branches(true);
+  branches(false);
+  return 0;
+}

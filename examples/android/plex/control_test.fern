@@ -1407,7 +1407,15 @@ function test_album_queue_repeat_and_sleep(): test.TestOutcome {
   if (sleep_at < 800i64 + 15i64 * 60000i64) {
     return test.fail("the sleep timer is set for less than 15 minutes");
   }
-  let slept = settle(timed, log, sleep_at + 1i64, f);
+  let seen = control.timeout(timed, 900i64);
+  let hidden = at(timed, log, 900i64, f, android.Stop);
+  let report_in = control.timeout(hidden, hidden.play.reported_at + 4000i64);
+  let sleep_in = control.timeout(hidden, sleep_at - 200i64);
+  if (seen != 500 || report_in != 6000 || sleep_in < 1 || sleep_in > 200) {
+    return test.fail("hidden music does not wait for the report and the sleep timer: " + [seen, report_in, sleep_in].map((n: i32): string => n.to_string()).join(" "));
+  }
+  let back = at(hidden, log, 950i64, f, android.Start);
+  let slept = settle(back, log, sleep_at + 1i64, f);
   if (count_calls(log, "pause") != pauses + 1 || !slept.play.paused) {
     return test.fail("the sleep timer did not pause the music: " + log.calls.get().join(" | "));
   }

@@ -29,6 +29,20 @@ while (bi < f.blocks.len()) {
         if (ssalive.live_out_has(result, bi, v)) { outs = outs.append(v); }
         v = v + 1;
     }
+    let keep: bool[] = [];
+    let kept: i32[] = [];
+    for w in 0..f.nvals {
+      keep = keep.append(w % 3 != 1);
+    }
+    for w in ins {
+      if (keep[w]) {
+        kept = kept.append(w);
+      }
+    }
+    if (!same(ssalive.live_in_among(result, bi, ssalive.row_of(result, keep)), kept)) {
+      print("live_in_among");
+      return 3;
+    }
     if (!same(ssalive.live_in_ids(result, bi), ins)) { print("live_in_ids"); return 3; }
     if (!same(ssalive.live_out_ids(result, bi), outs)) { print("live_out_ids"); return 3; }
     let si: i32 = 0;

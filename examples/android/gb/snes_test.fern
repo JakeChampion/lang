@@ -62,7 +62,7 @@ function test_header(): test.TestOutcome {
     whole = whole.append(b);
   }
   got += refused(whole) + " " + refused(testrom.snes(true, 0, 0, 1, IDLE, BACK)) + " ";
-  return test.assert_eq(got + refused(testrom.snes(false, 0x13, 0, 1, IDLE, BACK)), "true false false [FERN TEST] [FERN TEST] [FERN TEST] Fern GB does not have the chip Super FX of this SNES game.");
+  return test.assert_eq(got + refused(testrom.snes(false, 0x25, 0, 1, IDLE, BACK)), "true false false [FERN TEST] [FERN TEST] [FERN TEST] Fern GB does not have the chip OBC1 of this SNES game.");
 }
 
 // The words of the answer of the chip DSP-1 to a command, from its port of
@@ -150,6 +150,31 @@ function test_second_timer(): test.TestOutcome {
   set(m, [0x3010, 77]);
   got += snes.resume(m, kept).to_string() + " " + bus.read(m.g, 0x3010).to_string();
   return test.assert_eq(got, "6 1 11 10 true 6");
+}
+
+// The chip Super FX draws a line of 12 pixels in 4 colours, reads one pixel
+// back, and adds in a loop. It then stops with an interrupt, whose program
+// is at 010C of the memory of the console.
+function test_plotter(): test.TestOutcome {
+  // iwt r1, #6; iwt r2, #9; ibt r0, #2; color; iwt r12, #12; iwt r13, #loop;
+  // loop: plot; loop; inc r5; iwt r1, #7; to r6; rpix; with r5; add #3;
+  // stop; nop
+  let draw = "F10600 F20900 A002 4E FC0C00 FD0F90 4C 3C D5 F10700 16 3D 4C 25 3E 53 00 01";
+  let rom = testrom.coded(testrom.snes(false, 0x13, 0, 4, "58 80FE", BACK), 0x1000, draw).with(0x7FFE, 0x0Cu8).with(0x7FFF, 1u8);
+  let m = started(rom);
+  defer snes.release(m);
+  // inc $20; lda $3031; rti
+  let handler = [0xE6, 0x20, 0xAD, 0x31, 0x30, 0x40];
+  for k in 0..handler.len() {
+    set(m, [0x7E010C + k, handler[k]]);
+  }
+  set(m, [0x3034, 0, 0x303A, 0x18, 0x3039, 1, 0x301E, 0x00, 0x301F, 0x90]);
+  snes.run(m, 0.01);
+  let got = memory(m, 0x20) + (bus.read(m.g, 0x3030) & 0x20).to_string() + " ";
+  for a in [0x300A, 0x300C, 0x3002, 0x700012, 0x700013, 0x700113, 0x700213] {
+    got += bus.read(m.g, a).to_string() + " ";
+  }
+  return test.assert_eq(got, "1 0 15 2 7 0 3 255 192 ");
 }
 
 // The banks of a ROM in halves, and of a ROM in whole banks.
@@ -347,15 +372,19 @@ function test_numbers(): test.TestOutcome {
 function test_buttons(): test.TestOutcome {
   let m = machine(IDLE);
   defer snes.release(m);
-  snes.press(m, 0x9050);
+  snes.press(m, 0x9050, 0x8010);
   set(m, [0x4200, 1]);
   snes.run(m, 2.0 * PICTURE);
-  let got = bus.read(m.g, 0x4218).to_string() + " " + bus.read(m.g, 0x4219).to_string() + " ";
+  let got = bus.read(m.g, 0x4218).to_string() + " " + bus.read(m.g, 0x4219).to_string() + " " + bus.read(m.g, 0x421A).to_string() + " " + bus.read(m.g, 0x421B).to_string() + " ";
   set(m, [0x4200, 0, 0x4016, 1, 0x4016, 0]);
   for k in 0..18 {
     got += (bus.read(m.g, 0x4016) & 1).to_string();
   }
-  return test.assert_eq(got, "80 144 100100000101000011");
+  got += " ";
+  for k in 0..18 {
+    got += (bus.read(m.g, 0x4017) & 1).to_string();
+  }
+  return test.assert_eq(got, "80 144 16 128 100100000101000011 100000000001000011");
 }
 
 // Waits until the port `port` of the sound processor gives `v`.
@@ -480,6 +509,7 @@ function main(): i32 {
   r = r.it("the place of the chip DSP-1", test_solver_place);
   r = r.it("the chip SA-1", test_second);
   r = r.it("the interrupts of the chip SA-1", test_second_timer);
+  r = r.it("the chip Super FX", test_plotter);
   r = r.it("the banks of a ROM", test_banks);
   r = r.it("the processor", test_processor);
   r = r.it("the time of an instruction", test_time);

@@ -974,6 +974,29 @@ function use_ids(value: i32, deps: i32[][]): i32[] {
   return ids;
 }
 
+// The results and the reads of the instructions of `b`. The reads of a phi are
+// on the edges into the block, so they are not here.
+function named_values(b: ssa.SBlock, deps: i32[][]): i32[] {
+  let out: i32[] = [];
+  for ins in b.insts {
+    if (ins.result >= 0) {
+      out = out.append(ins.result);
+    }
+    if (ins.kind_tag == ssa.PARAM || ins.kind_tag == ssa.PHI) {
+      continue;
+    }
+    for arg in ins.args {
+      if (arg >= 0) {
+        out = out.append(arg);
+        for dep in deps[arg] {
+          out = out.append(dep);
+        }
+      }
+    }
+  }
+  return out;
+}
+
 function operation_supplies(f: ssasem.Func, ins: ssa.SInst): Supply[] {
   let out: Supply[] = [];
   let counted: bool[] = [];
@@ -2567,10 +2590,10 @@ function supplied(supplies: Supply[], v: i32): bool {
 
 function consumed_values(f: ssasem.Func, owned: bool[], sup: SupplyTable): bool[] {
   let out = __alloc_bool(f.graph.nvals);
-  let bi = 0;
-  for b in f.graph.blocks {
-    let pos = 0;
-    for ins in b.insts {
+  for bi in 0..f.graph.blocks.len() {
+    let b = f.graph.blocks[bi];
+    for pos in 0..b.insts.len() {
+      let ins = b.insts[pos];
       if (ins.kind_tag == ssa.PHI) {
         if (owned[ins.result]) {
           out = mark_all(out, ins.args);
@@ -2580,12 +2603,10 @@ function consumed_values(f: ssasem.Func, owned: bool[], sup: SupplyTable): bool[
           out = out.with(got.value, true);
         }
       }
-      pos += 1;
     }
     if (b.term.kind_tag == ssa.RetTerm && b.term.value >= 0) {
       out = out.with(b.term.value, true);
     }
-    bi += 1;
   }
   return out;
 }
@@ -2796,7 +2817,7 @@ function kept_store_back(a: ssasem.Analysis, defs: ssa.SInst[], b: ssa.SBlock, b
       }
       return util.append_all([rec, field], through);
     }
-    if (later.kind_tag == ssasem.with() && later.args.len() == 3 && a.uses.slot[u] == 0 && same_index(defs, later.args[1], take.args[1])) {
+    if (later.kind_tag == ssasem.with() && later.args.len() == 3 && a.uses.slot[u] == 0 && ssasem.same_index(defs, later.args[1], take.args[1])) {
       store = later.result;
     }
     u += 1;
@@ -2929,19 +2950,7 @@ function block_reads(u: ssasem.Uses, defs: ssa.SInst[], blk: ssa.SBlock, k: i32,
 
 function same_slot_with(defs: ssa.SInst[], later: ssa.SInst, take: ssa.SInst): bool {
   return take.kind_tag == ssasem.array_get() && later.kind_tag == ssasem.with() && later.args.len() == 3 && later.args[0] == take.args[0]
-    && same_index(defs, later.args[1], take.args[1]);
-}
-
-pub function same_index(defs: ssa.SInst[], x: i32, y: i32): bool {
-  if (x == y) {
-    return true;
-  }
-  if (x < 0 || y < 0 || x >= defs.len() || y >= defs.len()) {
-    return false;
-  }
-  let a = defs[x];
-  let b = defs[y];
-  return a.kind_tag == ssa.CONST_INT && b.kind_tag == ssa.CONST_INT && a.imm == b.imm && a.str == b.str;
+    && ssasem.same_index(defs, later.args[1], take.args[1]);
 }
 
 function other_slot_get(later: ssa.SInst, take: ssa.SInst): bool {
@@ -3503,11 +3512,11 @@ pub function plan_held(f: ssasem.Func, modes: passing.Mode[], semantic: ssasem.A
       if (b.term.kind_tag == ssa.BrIfTerm) {
         term_uses = use_ids(b.term.cond, analysis.dependencies);
       }
-      let touched = ssalive.live_out_ids(analysis.flow, bi);
-      for v in term_uses {
-        touched = touched.append(v);
-      }
+      let touched = named_values(b, analysis.dependencies);
       for v in touched {
+        live = live.with(v, ssalive.live_out_has(analysis.flow, bi, v));
+      }
+      for v in term_uses {
         live = live.with(v, true);
       }
       let pos = b.insts.len() - 1;
@@ -3527,13 +3536,11 @@ pub function plan_held(f: ssasem.Func, modes: passing.Mode[], semantic: ssasem.A
               if (!live[arg]) {
                 dead = dead.append(arg);
                 live = live.with(arg, true);
-                touched = touched.append(arg);
               }
               for dep in analysis.dependencies[arg] {
                 if (!live[dep]) {
                   dead = dead.append(dep);
                   live = live.with(dep, true);
-                  touched = touched.append(dep);
                 }
               }
             }
@@ -3560,6 +3567,9 @@ pub function plan_held(f: ssasem.Func, modes: passing.Mode[], semantic: ssasem.A
         }
       }
       for v in touched {
+        live = live.with(v, false);
+      }
+      for v in term_uses {
         live = live.with(v, false);
       }
       steps = steps.append(choose_ids(step(b.id, entry_point(), -1), [], entry_dead, owned, ids, []));
@@ -4620,9 +4630,9 @@ function units_at(own u: Counted, mark: i32): Counted {
 }
 
 // `u` must be clear.
-function invariant(f: ssasem.Func, bi: i32, owned: bool[], flow: ssalive.Flow, own u: Counted): Counted {
-  for v in ssalive.live_in_ids(flow, bi) {
-    if (owned[v] && !u.on[v]) {
+function invariant(f: ssasem.Func, bi: i32, idx: ReplayIndex, owned: bool[], flow: ssalive.Flow, own u: Counted): Counted {
+  for v in ssalive.live_in_among(flow, bi, idx.owners) {
+    if (!u.on[v]) {
       u = unit_set(u, v);
     }
   }
@@ -4634,15 +4644,13 @@ function invariant(f: ssasem.Func, bi: i32, owned: bool[], flow: ssalive.Flow, o
   return u;
 }
 
-function holds_invariant(state: bool[], held: i32, f: ssasem.Func, bi: i32, owned: bool[], flow: ssalive.Flow): bool {
+function holds_invariant(state: bool[], held: i32, f: ssasem.Func, bi: i32, idx: ReplayIndex, owned: bool[], flow: ssalive.Flow): bool {
   let want = 0;
-  for v in ssalive.live_in_ids(flow, bi) {
-    if (owned[v]) {
-      if (!state[v]) {
-        return false;
-      }
-      want += 1;
+  for v in ssalive.live_in_among(flow, bi, idx.owners) {
+    if (!state[v]) {
+      return false;
     }
+    want += 1;
   }
   for ins in f.graph.blocks[bi].insts {
     if ((ins.kind_tag == ssa.PHI || ins.kind_tag == ssa.PARAM) && owned[ins.result] && !ssalive.live_in_has(flow, bi, ins.result)) {
@@ -4757,7 +4765,8 @@ pub function step_at(p: Plan, idx: i32[][], block: i32, point: i32, target: i32)
   return -1;
 }
 
-struct ReplayIndex { positions: i32[], offsets: i32[], slots: i32[] }
+// `owners` has the owned values, as a row for ssalive.live_in_among.
+struct ReplayIndex { positions: i32[], offsets: i32[], slots: i32[], owners: i64[] }
 
 function replay_point(b: ssa.SBlock, point: i32, target: i32): i32 {
   if (target == -1) {
@@ -4788,7 +4797,7 @@ function replay_point(b: ssa.SBlock, point: i32, target: i32): i32 {
   return -1;
 }
 
-function replay_index(f: ssasem.Func, p: Plan, flow: ssalive.Flow): ReplayIndex {
+function replay_index(f: ssasem.Func, p: Plan, owned: bool[], flow: ssalive.Flow): ReplayIndex {
   let offsets: i32[] = [];
   let slots: i32[] = [];
   for b in f.graph.blocks {
@@ -4816,7 +4825,7 @@ function replay_index(f: ssasem.Func, p: Plan, flow: ssalive.Flow): ReplayIndex 
     }
     i += 1;
   }
-  return ReplayIndex { positions: flow.at, offsets: offsets, slots: slots };
+  return ReplayIndex { positions: flow.at, offsets: offsets, slots: slots, owners: ssalive.row_of(flow, owned) };
 }
 
 function find_step(b: ssa.SBlock, idx: ReplayIndex, point: i32, target: i32): i32 {
@@ -5045,7 +5054,7 @@ function verify_edge(f: ssasem.Func, b: ssa.SBlock, target: i32, p: Plan, idx: R
     return rejected(why);
   }
   let entered = enter_phis(f.graph.blocks[si], apply_step(u, p.steps[at], -1, owned, ids), owned);
-  if (entered.ok && !holds_invariant(entered.units.on, entered.units.held, f, si, owned, analysis.flow)) {
+  if (entered.ok && !holds_invariant(entered.units.on, entered.units.held, f, si, idx, owned, analysis.flow)) {
     return rejected("edge unit invariant mismatch");
   }
   return entered;
@@ -5061,7 +5070,7 @@ function block_error(why: string): BlockProgress {
 // `clear` must be clear.
 function verify_block(f: ssasem.Func, bi: i32, p: Plan, idx: ReplayIndex, owned: bool[], ids: i32[], analysis: ssasem.Analysis, own clear: Counted): BlockProgress {
   let b = f.graph.blocks[bi];
-  let operations = verify_operations(f, b, p, idx, invariant(f, bi, owned, analysis.flow, clear), owned, ids, analysis.dependencies);
+  let operations = verify_operations(f, b, p, idx, invariant(f, bi, idx, owned, analysis.flow, clear), owned, ids, analysis.dependencies);
   if (operations.why != "") {
     return block_error(operations.why);
   }
@@ -5147,7 +5156,7 @@ function verify_analyzed(f: ssasem.Func, modes: passing.Mode[], p: Plan, semanti
     analysis = p.unit_analysis;
   }
   let reachable = ssadeps.reachable_in(f.graph, analysis.facts);
-  let idx = replay_index(f, p, analysis.flow);
+  let idx = replay_index(f, p, owned, analysis.flow);
   let ids = identity_roots(defs);
   let count = 0;
   let clear = Counted { on: __alloc_bool(f.graph.nvals), held: 0, log: [] };

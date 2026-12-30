@@ -620,13 +620,17 @@ function main(): i32 {
 
 	t.Run("opt-elides-after-the-gates", func(t *testing.T) {
 		srcPath := filepath.Join(dir, "capassert.fern")
-		src := "function main(): i32 {\n    assert(proc_fork() >= 0);\n    return 0;\n}\n"
+		src := "import \"std/process\";\nfunction main(): i32 {\n    assert(process.fork() >= 0);\n    return 0;\n}\n"
+		stdlibRoot, err := filepath.Abs("../../stdlib")
+		if err != nil {
+			t.Fatalf("abs stdlib root: %v", err)
+		}
 		if err := os.WriteFile(srcPath, []byte(src), 0o644); err != nil {
 			t.Fatalf("write src: %v", err)
 		}
 		for _, leg := range [][]string{
-			{"-target", "wasm32-wasi", "-emit", "asm", srcPath},
-			{"-target", "wasm32-wasi", "-emit", "asm", "-O", srcPath},
+			{"-target", "wasm32-wasi", "-emit", "asm", srcPath, stdlibRoot},
+			{"-target", "wasm32-wasi", "-emit", "asm", "-O", srcPath, stdlibRoot},
 		} {
 			out, code := runDriver(t, leg...)
 			if code == 0 {

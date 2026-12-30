@@ -7,7 +7,6 @@ import (
 	"runtime"
 	"testing"
 
-	"github.com/jakechampion/lang/internal/check/checker"
 	"github.com/jakechampion/lang/internal/pkg/platforms"
 	"github.com/jakechampion/lang/internal/syntax/parser"
 )
@@ -16,23 +15,24 @@ func pipeSource(forks bool) string {
 	child := ""
 	if forks {
 		child = `
-    let Ok(q) = pipe() else { return 20; };
-    let pid: i32 = proc_fork();
+    let Ok(q) = process.new_pipe() else { return 20; };
+    let pid: i32 = process.fork();
     if (pid < 0) {
         return 21;
     }
     if (pid == 0) {
         match (q.r.dup_onto(0)) { Ok(_) => {}, Err(_) => { exit(22); } }
-        proc_exec("/bin/sh", ["-c", "c=$(cat); [ \"$c\" = piped ] && exit 7; exit 9"]);
+        process.exec("/bin/sh", ["-c", "c=$(cat); [ \"$c\" = piped ] && exit 7; exit 9"]);
         exit(23);
     }
     q.r.close();
     match (q.w.write("piped\n")) { Ok(_) => {}, Err(_) => { return 24; } }
     q.w.close();
-    return proc_waitpid(pid);`
+    return process.wait_code(pid);`
 	}
-	return `function main(): i32 {
-    let Ok(p) = pipe() else { return 10; };
+	return `import "std/process";
+function main(): i32 {
+    let Ok(p) = process.new_pipe() else { return 10; };
     match (p.w.write("through\n")) { Ok(_) => {}, Err(_) => { return 11; } }
     p.w.close();
     match (p.r.read_chunk(64)) {
@@ -91,12 +91,9 @@ func TestInterpPipe(t *testing.T) {
 }
 
 func TestPipeGatedOnProc(t *testing.T) {
-	prog, err := parser.Parse(pipeSource(false))
+	prog, err := parser.Parse("function main(): i32 { let _ = pipe(); return 0; }")
 	if err != nil {
 		t.Fatalf("parse: %v", err)
-	}
-	if _, err := checker.Check(prog); err != nil {
-		t.Fatalf("check: %v", err)
 	}
 	for _, target := range []string{"wasm32-wasi", "wasm32-wasi-http"} {
 		vs := platforms.Enforce(prog, target)

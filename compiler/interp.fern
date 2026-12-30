@@ -4,6 +4,9 @@ import "./literals";
 import "./lexer";
 import "./lexical";
 import "./parser";
+import "./builtinenums";
+import "./astbuild";
+import "./assocproj";
 import "./typevars";
 import "./variantfields";
 import "./typeref";
@@ -1135,7 +1138,7 @@ function unwrap_try(v: Value): Value {
 pub struct TypeDecls { decls: ast.StructDecl[], names: util.NameIndex }
 
 pub function module_type_decls(structs: ast.StructDecl[]): TypeDecls {
-  let all = parser.inject_builtin_enums(structs);
+  let all = builtinenums.inject_builtin_enums(structs);
   all = add_variant_decl(all, "Some", 1, "Option");
   all = add_variant_decl(all, "None", 0, "Option");
   all = add_variant_decl(all, "Ok", 1, "Result");
@@ -1214,7 +1217,7 @@ function add_variant_decl(acc: ast.StructDecl[], name: string, arity: i32, enum_
   }
   let fields: ast.StructFieldDecl[] = [];
   for f in 0..arity {
-    fields = fields.append(parser.bare_field(parser.variant_payload_name(f), ""));
+    fields = fields.append(astbuild.bare_field(astbuild.variant_payload_name(f), ""));
   }
   return acc.append(ast.StructDecl { name: name, fields: fields, type_params: [], const_params: [], derives: [], line: 0, col: 0, enum_owner: enum_name, must_consume: false, secret: false, value_type: false, variant_field_names: [], is_pub: true, is_package: false, opaque: false, module: "" });
 }
@@ -1250,7 +1253,7 @@ function v_variant_in(heap: interpheap.Heap, owner: string, name: string, args: 
 function v_variant_keyed(owner: string, name: string, args: Value[], key: i64): Value {
   let vnames: string[] = [];
   for vi in 0..args.len() {
-    vnames = vnames.append(parser.variant_payload_name(vi));
+    vnames = vnames.append(astbuild.variant_payload_name(vi));
   }
   return VStruct(VStruct { type_name: name, field_names: vnames, field_values: args, owner: owner, targs: [], key: key });
 }
@@ -4981,7 +4984,7 @@ function call_host_proc(name: string, args: Value[]): Value {
     return v_struct("ProcessResult", ["stdout", "stderr", "exit_code"], [v_string(r.stdout), v_string(r.stderr), v_int(r.exit_code)]);
   }
   if (name == "pipe") {
-    return pipe_result_value(pipe());
+    return pipe_result_value(process.new_pipe());
   }
   // The stage0 pin knows neither builtin, so the interpreter cannot call them until the pin moves.
   if (name == "reader_from_fd" || name == "pty_open") {
@@ -6998,7 +7001,7 @@ function binary_scalar(ty: string, scalar: ast.Scalar, env: Env): (string, ast.S
   }
   let sep = util.index_of_sub(ty, "::");
   let base = bound_type_spelling(slice_unchecked(ty, 0, sep).to_owned(), env);
-  let bound = parser.resolve_proj_in_type(base + slice_unchecked(ty, sep, ty.len()), env.funcs.impls);
+  let bound = assocproj.resolve_proj_in_type(base + slice_unchecked(ty, sep, ty.len()), env.funcs.impls);
   return (bound, ast.scalar_of(bound));
 }
 
@@ -8082,7 +8085,7 @@ function float_width_at(v: Value, ty: string, tp: string, env: Env): string {
     return "";
   };
   let at = env.type_decls.first(sv.type_name);
-  let args = parser.type_args_of(ty);
+  let args = typeref.type_args_of(ty);
   if (at < 0 || args.len() == 0 || args.len() != env.type_decls.decls[at].type_params.len() || util.base_type_name(ty) != sv.type_name) {
     return "";
   }
@@ -8115,7 +8118,7 @@ function literal_settled_at(v: Value, e: ast.Expr, ty: string, tp: string, width
   let Some(sd) = literal_decl(sl, env) else {
     return v;
   };
-  let args = parser.type_args_of(ty);
+  let args = typeref.type_args_of(ty);
   if (sl.written.len() > 0 || sl.has_base || args.len() == 0 || args.len() != sd.type_params.len() || util.base_type_name(ty) != sl.type_name) {
     return v;
   }
@@ -8789,7 +8792,7 @@ function runtime_receiver_name(spelling: string): string {
   if (spelling == "str") {
     return "string";
   }
-  let tuple = parser.tuple_namespace(spelling);
+  let tuple = typeref.tuple_namespace(spelling);
   if (tuple.len() > 0) {
     return tuple;
   }
@@ -8811,7 +8814,7 @@ function dispatch_type_name(v: Value): string {
     }
   }
   if let VTuple(tv) = v {
-    return parser.tuple_arity_namespace(tv.elements.len());
+    return typeref.tuple_arity_namespace(tv.elements.len());
   }
   return value_type_name(v);
 }
@@ -12708,9 +12711,9 @@ function eval_match_stmt_mode(m: ast.StmtMatch, own env: Env, value_form: bool, 
         }
         match (sv) {
           VStruct(vs) => {
-            if (vs.type_name == pv.type_name || vs.type_name == parser.derive_simple_name(pv.type_name)) {
+            if (vs.type_name == pv.type_name || vs.type_name == typeref.derive_simple_name(pv.type_name)) {
               matched = true;
-              let is_payload = vs.field_names.len() > 0 && vs.field_names[0] == parser.VARIANT_PAYLOAD_PREFIX;
+              let is_payload = vs.field_names.len() > 0 && vs.field_names[0] == astbuild.VARIANT_PAYLOAD_PREFIX;
               if (pv.at_binding.len() > 0) {
                 bind_names = bind_names.append(pv.at_binding);
                 bind_values = bind_values.append(sv);
@@ -12731,7 +12734,7 @@ function eval_match_stmt_mode(m: ast.StmtMatch, own env: Env, value_form: bool, 
                 }
                 if (first < count) {
                   let r = env.funcs.types.ref_of(bound_type_spelling(env.static_type_of(m.scrutinee), env));
-                  let simple = parser.derive_simple_name(pv.type_name);
+                  let simple = typeref.derive_simple_name(pv.type_name);
                   let owner = r.base;
                   if (simple.len() < pv.type_name.len()) {
                     owner = slice_unchecked(pv.type_name, 0, pv.type_name.len() - simple.len() - 1).to_owned();

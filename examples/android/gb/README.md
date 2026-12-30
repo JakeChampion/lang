@@ -21,8 +21,9 @@ run. Use only the ROM files that you have the right to use.
 
 ## How to use it
 
-- The first page is the list of the ROMs. Tap DEMO to start the ROM of
-  the app.
+- The first page is the list of the ROMs, the last one that ran first. Each
+  game has a picture of the moment when you left it. Tap DEMO to start the
+  ROM of the app.
 - Tap OPEN A ROM to choose a ROM file with the picker of documents of
   Android. The app copies the file to its private directory, puts its
   name in the list and starts it. The app needs no permission for this.
@@ -32,6 +33,7 @@ run. Use only the ROM files that you have the right to use.
   delete the ROM and its saves, or tap the cross again to keep them.
 - A game goes on from the moment that you left it.
 - Tap FREE GAMES to show the free games. Tap a game to get it.
+- Tap FIND to look for a game by a part of its name.
 
 A different app, such as a file manager, can also give a ROM to Fern GB. Use
 the "open with" or the "share" of that app if the picker does not show the
@@ -99,6 +101,67 @@ hub can stop working.
 | Grub Glide | Game Boy | Ethan Hazel | Zlib |
 | Max Pirate Extra Boom | Game Boy | Lemmy Hawkins | MIT |
 
+## The cheats
+
+While a game waits, its list has a CHEATS row. ADD A CHEAT opens a page with
+a keyboard. Type a code there, or copy a text with codes in a different app
+and tap PASTE. A line that is not a code gives the name of the codes below
+it. Tap NEXT LINE between the lines of a code with more than one line. A tap
+on a cheat sets it on or off, and its cross deletes it.
+
+| Console | Codes |
+|---|---|
+| Game Boy, Game Boy Color | GameShark (`01VVAAAA`) and Game Genie (`XXX-XXX-XXX`) |
+| Game Boy Advance | CodeBreaker, GameShark and Action Replay |
+| NES | Game Genie (6 or 8 letters), and `AAAA:VV` |
+| SNES | Action Replay (`AAAAAAVV`), Game Genie (`XXXX-XXXX`), and `AAAAAA:VV` |
+
+A code of the Game Boy Advance must not need a key of its own for each game.
+The app does not have the kinds of codes that use a button of the device of
+that time.
+
+## Two players
+
+Two persons can play together with two phones. A cable joins two Game Boy
+consoles, or two Game Boy Advance consoles, so games such as Pokémon can
+exchange and battle. On the NES and on the SNES, the two persons use one
+console, each with a pad.
+
+1. Connect both phones to the same Wi-Fi. The hotspot of one phone is good
+   also.
+2. Start the game on each phone, and go to the place in the game where the
+   two persons meet.
+3. Tap MENU and then TWO PLAYERS on both phones.
+4. Tap the other phone in the list on one of them.
+5. Both phones show a code of six digits. Tap YES on both if it is the same.
+
+Each phone runs the consoles of both persons, and only the buttons go over
+the Wi-Fi. So the cable has no delay, and a slow network does not break an
+exchange. A button acts some pictures late, as the network needs. For this,
+each phone must have the ROM of both games. The app does not send a ROM. If
+the two games are Red and Blue, open both of them on both phones first.
+
+FAST, REW, SAVE, LOAD and the cheats do not work while two persons play.
+MENU stops both phones, and the page has GO ON and STOP. After the end, each
+person has the console with the save of that moment. On the NES and on the
+SNES, the person who used the console of the other phone goes back to the
+game of before.
+
+The messages are secret. Each phone makes new keys for each game, and the
+code tells that no other phone is between the two. Say YES only to a person
+that you know, because the phones exchange the states of the consoles.
+
+## The saves on a different phone
+
+SAVES in the settings writes one ZIP file with the saves of all games. It
+has the memory of each cartridge, the states, the pictures and the cheats,
+but no ROM. Open that file with OPEN A ROM on the other phone. The order
+does not matter: the saves wait for their ROMs. If the file replaces other
+saves, the app asks you to open it again.
+
+The app also takes a save of a different emulator, a file with the end
+`.sav` or `.srm`. Open the file and then tap its game.
+
 ## The buttons
 
 - On the page of the machine, the fingers hold the pad, A, B, SELECT and
@@ -124,7 +187,9 @@ hub can stop working.
 | REW | Backspace | L2 |
 | FAST | Tab | R2 |
 
-The sticks of a controller hold the pad also.
+The sticks of a controller hold the pad also. On the other pages, the pad
+moves a white line from one part to the next, A taps, and B goes back.
+
 KEYS in the settings gives each button a key of your choice. Tap a button
 and then press the key.
 
@@ -178,8 +243,6 @@ times that of the console. A slow phone does not reach the highest speeds.
 The machine does not have these parts:
 
 - The infrared port and the motor of a cartridge that shakes.
-- The serial cable to a second console. A byte that the program sends
-  goes nowhere, and the port reads FF.
 - The program that the console runs before a cartridge. The machine
   starts with the registers that this program leaves.
 
@@ -207,7 +270,7 @@ The second machine does not have these parts:
   parts of the machine get the time of an instruction after it ends.
 - A list of games. A ROM that does not have the text of its memory gets
   a plain memory.
-- The cable to a second console, and the sensors of a cartridge.
+- The sensors of a cartridge.
 - The values that the console gives for a read of an address with no
   memory.
 
@@ -225,8 +288,8 @@ The third machine does not have these parts:
 
 - A cartridge with a different chip. The list shows the number of the
   chip, and the machine does not start.
-- The sound that a chip of a cartridge adds.
-- The disk drive, the light gun and the second pad.
+- The sound that the chip VRC7 of one cartridge adds.
+- The disk drive and the light gun.
 - The colours of one television. The machine makes its colours from the
   signal of the console, so they can be different from those of other
   emulators.
@@ -240,7 +303,7 @@ The third machine does not have these parts:
 | Copies | The eight channels, for a copy at once and for a copy at the end of each line. |
 | Sound | The SPC700 processor with its timers. The sound chip has eight voices with their envelopes, the noise, the voice that changes the pitch of the next one, and the echo. |
 | Cartridge | A ROM in halves of a bank or in whole banks, also one of more than 4 MB, and a memory of up to 128 KB. A copier header before the ROM is not a problem. |
-| Chips | The DSP-1, and the SA-1 with its second processor. |
+| Chips | The DSP-1, the SA-1 with its second processor, and the Super FX. |
 | Consoles | The console of 60 pictures a second, and the console of 50 for a ROM with that mark in its header. |
 
 The app has no copy of the small ROM of the sound processor. Fern code
@@ -248,22 +311,40 @@ does the work of that ROM: it takes the program of a game and starts it.
 
 The fourth machine does not have these parts:
 
-- A cartridge with a different chip, such as the Super FX. The app shows
+- A cartridge with a different chip, such as the S-DD1 or the DSP-2. The app shows
   the name of the chip, and the machine does not start.
 - A change of a register in the middle of a line. The change shows from
   the next line.
 - All of the 512 dots of a line in the modes 5 and 6. A pixel of the
   display is the mean of two dots.
 - The first 7 lines and the last 8 lines of a picture of 239 lines.
-- The second pad, the mouse and the light gun.
+- The mouse and the light gun.
 
 ## The settings
 
 The SETTINGS button on the list opens the page of the settings. A tap on
 the SOUND row sets the sound on or off. A tap on the SHADES row changes
 the four colours of the display of the first model: GREY, GREEN or SEPIA.
-A ROM of the colour model has its own colours. The app keeps the
-two values in the file `settings` of its private directory.
+A ROM of the colour model has its own colours.
+
+LOOK gives the display a dark line around each pixel (GRID) or below it
+(LINES). COLORS set to SOFT gives a handheld the pale colours of its own
+display. The sections above tell what the other rows do.
+
+Many games show the effect of a button one or two pictures after the console
+reads it. RUN AHEAD makes the machine run 1 or 2 pictures more, shows the
+result, and takes the machine back. The effect of a button then shows
+earlier. It costs the time of those pictures, so a slow phone can become too
+slow. A game with no such delay does not need it.
+
+TIMES shows a line below the display with the times of the last 60 pictures:
+
+| Text | What it is |
+|---|---|
+| FPS | The pictures a second that the app gave to Android. |
+| WORK, MAX | The mean time and the longest time of the work for one picture, in milliseconds. A display of 60 pictures a second leaves 16.7. |
+| SOUND | The milliseconds of sound that wait. The app tries to keep 60. |
+| BUTTON | The longest time from a button to the picture after it, in milliseconds. The time that the phone takes for the touch and for the display comes with it. |
 
 ## The files
 
@@ -273,12 +354,15 @@ run of characters.
 
 | File | What it holds |
 |---|---|
-| `library` | The names of the ROMs of the list, the newest first. The list keeps 200 names. |
+| `library` | The names of the ROMs of the list, the last one that ran first. The list keeps 200 names. |
 | `download` | The number of the download that runs, and its game. |
 | `NAME.gb` | The ROM, for each of the machines. |
 | `NAME.sav` | The memory of a cartridge with a battery, and then its clock. Other emulators use the same file. |
 | `NAME.state` | The state of the machine that SAVE kept. A later version of the app can refuse it. |
-| `settings` | The sound and the shades. |
+| `NAME.left` | The state of the machine when the person left the game. |
+| `NAME.cover` | The small picture of the game in the list. |
+| `NAME.cheats` | The cheats of the game, as text. |
+| `settings` | The values of the settings. |
 
 ## Where the code is
 
@@ -304,28 +388,37 @@ run of characters.
 | `block.fern` | The block of memory of a machine, and the sound that waits in it. The third machine and the fourth machine use it. |
 | `nes/nes.fern` | The third machine: it starts a ROM, runs it, takes the buttons, and gives the picture and the sound. |
 | `nes/cpu.fern`, `nes/bus.fern`, `nes/state.fern` | The processor, the address space and the block of memory of the third machine. |
-| `nes/ppu.fern`, `nes/apu.fern` | The display and the sound of the third machine. |
+| `nes/ppu.fern`, `nes/apu.fern`, `nes/extra.fern` | The display and the sound of the third machine, and the sound that a chip of a cartridge adds. |
 | `nes/cart.fern`, `nes/banks.fern` | The header of a ROM of the third machine, and the places of its banks. |
 | `nes/plain.fern`, `nes/mmc.fern`, `nes/mmc5.fern`, `nes/counters.fern` | The chips of the cartridges of the third machine. |
 | `snes/snes.fern` | The fourth machine: it starts a ROM, runs it, takes the buttons, and gives the picture and the sound. |
 | `snes/cpu.fern`, `snes/bus.fern`, `snes/state.fern` | The processor, the address space with the copies and the clock, and the block of memory of the fourth machine. |
 | `snes/ppu.fern`, `snes/draw.fern`, `snes/layers.fern`, `snes/objects.fern`, `snes/row.fern` | The registers of the display, the line of the picture, the backgrounds, the objects and the row of dots of a layer. |
-| `snes/solver.fern`, `snes/second.fern` | The chips DSP-1 and SA-1 of a cartridge. |
+| `snes/solver.fern`, `snes/second.fern`, `snes/plotter.fern` | The chips DSP-1, SA-1 and Super FX of a cartridge. |
 | `snes/spc.fern`, `snes/boot.fern`, `snes/dsp.fern` | The sound processor, its start and the sound chip. |
 | `snes/cart.fern` | The header of a ROM of the fourth machine, and the places of its banks. |
 | `patch.fern` | The patches in the formats IPS, BPS and UPS. |
 | `tape.fern` | The last states of the machine, to turn the game back. |
+| `meter.fern` | The times of the line of TIMES. |
 | `slots.fern` | The files of the slots, with their pictures. |
 | `archive.fern` | The ROM or the patch in a ZIP file. |
+| `cheats.fern` | The codes of cheats, and what they change in a machine. |
+| `cable.fern`, `advance/cable.fern` | The serial ports, and the cable between two machines. |
+| `party.fern` | The game of two persons: the search, the code, the states and the buttons of each step. It does no input and no output. |
+| `wire.fern` | The network of that game. |
+| `backup.fern` | The file with the saves of all games. |
 | `demo.fern` | The ROM of the app. |
 | `free.fern` | The free games and their addresses. |
 | `panel.fern` | The places of the display and of the buttons, and the buttons below the fingers. |
 | `keys.fern` | The keys and the sticks of keyboards and controllers. |
+| `typing.fern` | The keyboard on the pages that take a text. |
+| `roam.fern` | The way of a controller from one part of a page to the next. |
 | `ui.fern` | The look of each page and the launcher icon. It draws on a frame and does no other I/O. |
 | `control.fern` | The behaviour of the app on its events: the fingers, the keys, the frames of the display and the files. Each input and output goes through a `Device`. |
 | `app.fern` | The NativeActivity. It gives `control.fern` the device of the phone. |
 | `testrom.fern` | Small ROMs for the tests. |
-| `../document.fern` | The picker of documents of Android, and the bytes of the document that the person chose. Press uses it also. |
+| `../secure.fern`, `../tcp.fern` | The keys and the messages between two phones. The walkie-talkie uses them also. |
+| `../document.fern` | The pickers of Android for a document and for a new document, and the bytes of the document. |
 | `../arcade.fern` | The head of the first page and the page of the settings, which the Fern games have also. |
 
 ## Build
@@ -354,6 +447,12 @@ results. It checks each part of the table above. `gba_test.fern` does the
 same for the second machine, `nes_test.fern` for the third and
 `snes_test.fern` for the fourth. `patch_test.fern` checks the patches and
 the ZIP files, and `tape_test.fern` the tape and the slots.
+`cheats_test.fern` checks one code or more of each kind. `party_test.fern`
+runs two apps side by side with a cable and with two pads.
+
+The cable ran the battle of two persons of the free game Apotris. Each of 17
+games and programs also ran for 400 steps on two phones of a test, with random buttons.
+The memory of the consoles was the same after each step.
 
 During the work on the machine, it also ran six public test ROMs. The
 ROMs `cpu_instrs`, `instr_timing`, `mem_timing` and `halt_bug` of Blargg
@@ -415,6 +514,13 @@ A comparison by eye found no wrong picture. The sound of one program was
 compared with bsnes, one sample at a time. The samples were the same, but
 four notes started up to half a millisecond earlier. Those ROM files are
 not in the repository.
+
+Random codes of cheats changed the memory of small programs on this app and
+on a different emulator: Gambatte, mGBA, Nestopia and Snes9x. For three of
+the consoles, all of the results were the same. For the Game Boy Advance, 8
+of 400 were different. In three of those, this app compares two numbers with
+their sign, as the documents of CodeBreaker tell. In the others, mGBA took
+the code for one of a different device.
 
 The Android CI lane runs the APK on an x86-64 emulator with
 `emulator_check.py`. The check reads the log lines of the app and the

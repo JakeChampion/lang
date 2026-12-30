@@ -1,0 +1,59 @@
+// The cable between two Game Boy machines. The serial ports exchange a byte:
+// the port that starts it gives the clock, and the other port follows.
+import "./mem";
+
+const SB: i32 = 0x01;
+
+const SC: i32 = 0x02;
+
+// The cycles of the display clock that a byte takes, and those of a byte with
+// the fast clock of the colour model.
+const BYTE: i32 = 4096;
+
+const FAST_BYTE: i32 = 128;
+
+// The cycles that two machines run for, one after the other. It is less than
+// the time of a byte.
+pub const SLICE: i32 = 64;
+
+// A write of `v` to SC of a machine with a cable. The byte takes its time
+// when this port gives the clock.
+pub function control(g: mem.Gb, v: i32): () {
+  mem.set_io(g, SC, v);
+  let time = 0;
+  if ((v & 0x81) == 0x81) {
+    let fast = (v & 2) != 0 && mem.get(g, mem.COLOR) == 1;
+    time = (if (fast) { FAST_BYTE } else { BYTE }) >> mem.get(g, mem.FAST);
+  }
+  mem.set(g, mem.BYTE_LEFT, time);
+}
+
+// The machine `g` ran for `cycles` cycles. A byte that it sent to `other` and
+// that had its time is there now.
+pub function passed(g: mem.Gb, other: mem.Gb, cycles: i32): () {
+  let left = mem.get(g, mem.BYTE_LEFT);
+  if (left == 0) {
+    return;
+  }
+  if (left > cycles) {
+    mem.set(g, mem.BYTE_LEFT, left - cycles);
+    return;
+  }
+  mem.set(g, mem.BYTE_LEFT, 0);
+  let follows = (mem.io(other, SC) & 1) == 0;
+  let byte = mem.io(g, SB);
+  mem.set_io(g, SB, if (follows) { mem.io(other, SB) } else { 0xFF });
+  done(g);
+  if (follows) {
+    mem.set_io(other, SB, byte);
+    if ((mem.io(other, SC) & 0x80) != 0) {
+      done(other);
+    }
+  }
+}
+
+// The port has a whole byte.
+function done(g: mem.Gb): () {
+  mem.set_io(g, SC, mem.io(g, SC) & 0x7F);
+  mem.interrupt(g, 8);
+}

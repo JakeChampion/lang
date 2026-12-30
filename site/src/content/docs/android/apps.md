@@ -40,6 +40,7 @@ phones and on x86-64 emulators.
 | Walkie | A walkie-talkie on the LAN | [`fern-walkie.apk`][walkie] | [`walkie`][walkie-src] |
 | Stopwatch | A stopwatch | [`fern-stopwatch.apk`][stopwatch] | [`stopwatch`][stopwatch-src] |
 | To-do | A to-do list with a text field | [`fern-todo.apk`][todo] | [`todo`][todo-src] |
+| Dim | A screen that is darker than the lowest brightness, with a colour | [`fern-dim.apk`][dim] | [`dim`][dim-src] |
 | Counter | A counter of `std/android/ui` | [`fern-counter.apk`][counter] | [`counter`][counter-src] |
 | Native | The smallest NativeActivity | [`fern-native.apk`][native] | [`native`][native-src] |
 
@@ -100,6 +101,7 @@ APKs.
 [walkie]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-walkie.apk
 [stopwatch]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-stopwatch.apk
 [todo]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-todo.apk
+[dim]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-dim.apk
 [counter]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-counter.apk
 [native]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-native.apk
 [paper-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/paper
@@ -128,5 +130,6 @@ APKs.
 [walkie-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/walkie
 [stopwatch-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/stopwatch
 [todo-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/todo
+[dim-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/dim
 [counter-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/counter
 [native-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/native

@@ -11,6 +11,8 @@ import "./ireffects";
 import "./physicalbody";
 import "./lift";
 import "./parser";
+import "./builtinenums";
+import "./astbuild";
 import "./ast";
 import "./returninfer";
 import "./astpasses";
@@ -416,7 +418,7 @@ function pure_rows(keys: string[], funcs: ssasem.Func[]): util.NameIndex {
       }
     }
   }
-  return util.name_index(unmarked(keys, spread_marks(bad, callers)));
+  return util.name_index(unmarked(keys, util.spread_marks(bad, callers)));
 }
 
 function any_map_call(funcs: ssasem.Func[]): bool {
@@ -438,27 +440,6 @@ function effect_builtins(): string[] {
     out = out.append(c.builtin);
   }
   return out;
-}
-
-function spread_marks(seed: bool[], callers: i32[][]): bool[] {
-  let marks = seed;
-  let work: i32[] = [];
-  for i in 0..marks.len() {
-    if (marks[i]) {
-      work = work.append(i);
-    }
-  }
-  let next = 0;
-  while (next < work.len()) {
-    for c in callers[work[next]] {
-      if (!marks[c]) {
-        marks = marks.with(c, true);
-        work = work.append(c);
-      }
-    }
-    next += 1;
-  }
-  return marks;
 }
 
 function unmarked(keys: string[], marks: bool[]): string[] {
@@ -574,7 +555,7 @@ function instance_records(built: semsource.Built): ast.StructDecl[] {
       }
       let fields: ast.StructFieldDecl[] = [];
       for fl in rec.fields {
-        fields = fields.append(parser.bare_field(fl.name, field_spelling(fl.ty)));
+        fields = fields.append(astbuild.bare_field(fl.name, field_spelling(fl.ty)));
       }
       out = out.append(ast.StructDecl { name: ssasem.type_key(rec.ty), fields: fields, type_params: [], const_params: [], derives: [], line: 0, col: 0, enum_owner: "", must_consume: false, secret: false, value_type: false, variant_field_names: [], is_pub: false, is_package: false, opaque: false, module: "" });
     }
@@ -589,7 +570,7 @@ function laid_decls(structs: irtables.StructTab, built: semsource.Built): ast.St
   for rec in built.laid {
     let fields: ast.StructFieldDecl[] = [];
     for fl in rec.fields {
-      fields = fields.append(parser.bare_field(fl.name, field_spelling(fl.ty)));
+      fields = fields.append(astbuild.bare_field(fl.name, field_spelling(fl.ty)));
     }
     let at = irtables.decl_index_of(structs, ssasem.type_key(rec.ty));
     if (at >= 0) {
@@ -617,7 +598,7 @@ function packed_decls(structs: irtables.StructTab, built: semsource.Built): ast.
       }
       let fields: ast.StructFieldDecl[] = [];
       for fl in v.fields {
-        fields = fields.append(parser.bare_field(fl.name, field_spelling(fl.ty)));
+        fields = fields.append(astbuild.bare_field(fl.name, field_spelling(fl.ty)));
       }
       out = out.append(ast.StructDecl { ...structs.decls[at], fields: fields });
     }
@@ -638,7 +619,7 @@ function instance_variants(built: semsource.Built): ast.StructDecl[] {
       }
       let fields: ast.StructFieldDecl[] = [];
       for fl in v.fields {
-        fields = fields.append(parser.bare_field(fl.name, field_spelling(fl.ty)));
+        fields = fields.append(astbuild.bare_field(fl.name, field_spelling(fl.ty)));
       }
       out = out.append(ast.StructDecl { name: name, fields: fields, type_params: [], const_params: [], derives: [], line: 0, col: 0, enum_owner: ssasem.type_key(e.ty), must_consume: false, secret: false, value_type: false, variant_field_names: [], is_pub: false, is_package: false, opaque: false, module: "" });
     }
@@ -972,7 +953,7 @@ pub function runtime_lowering(src: string): physicalbody.Lowered {
 
 pub function runtime_module_lowering(source: ast.Module): physicalbody.Lowered {
   let parsed = returninfer.infer_ret_types_module(source);
-  let mod = ast.Module { ...parsed, structs: parser.inject_builtin_enums(unpositioned(parsed.structs)) };
+  let mod = ast.Module { ...parsed, structs: builtinenums.inject_builtin_enums(unpositioned(parsed.structs)) };
   let diags = checker.build_runtime_gate_diags(mod);
   if (diags.len() > 0) {
     eprint(util.pos_str("(runtime)", rtmodule.paths(), diags[0].line, diags[0].col) + ": " + diags[0].code + ": " + diags[0].message);

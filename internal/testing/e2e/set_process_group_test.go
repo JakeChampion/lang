@@ -73,7 +73,7 @@ const setProcessGroupDeliverySource = `import "std/signal";
 import "std/clock";
 import "std/process";
 function main(): i32 {
-    let kid: i32 = proc_fork();
+    let kid: i32 = process.fork();
     if (kid < 0) { return 1; }
     if (kid == 0) {
         // The child's half: a group of its own, whose id is its own pid.
@@ -99,7 +99,7 @@ function main(): i32 {
         Err(_) => { return 3; }
     }
     // proc_waitpid reports a signal death as 128+signal.
-    let status: i32 = proc_waitpid(kid);
+    let status: i32 = process.wait_code(kid);
     if (status != 137) { return 4; }
     return 0;
 }

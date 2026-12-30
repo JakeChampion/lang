@@ -4,15 +4,24 @@ import (
 	"archive/tar"
 	"bytes"
 	"compress/gzip"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
 	"crypto/sha256"
+	"crypto/x509"
+	"crypto/x509/pkix"
 	"encoding/hex"
+	"encoding/pem"
+	"math/big"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/jakechampion/lang/internal/testing/e2eharness"
 )
@@ -73,6 +82,7 @@ func serve(t *testing.T, body []byte) string {
 type fetchEnv struct {
 	dir, cache string
 	t          *testing.T
+	env        []string // more settings for a run of census
 }
 
 // census runs the shipped compiler that has the leak census. The run must
@@ -81,7 +91,7 @@ func (e fetchEnv) census(code int, args ...string) string {
 	e.t.Helper()
 	cmd := exec.Command(e2eharness.ShippedFernCensus(e.t), args...)
 	cmd.Dir = e.dir
-	cmd.Env = e2eharness.ChildEnv("FERN_CACHE_DIR=" + e.cache)
+	cmd.Env = append(e2eharness.ChildEnv("FERN_CACHE_DIR="+e.cache), e.env...)
 	return compilerCensus(e.t, cmd, code)
 }
 
@@ -373,6 +383,79 @@ func TestShippedFernPackageDownloadsFreeWhatTheyAllocate(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestShippedFernTLSAndProxyDownloadsFreeWhatTheyAllocate(t *testing.T) {
+	archive, hash := helperArchive(t)
+	manifest := func(url string) map[string]string {
+		return map[string]string{
+			"fern.toml": "[package]\nname = \"app\"\n[dependencies]\nhelper = { url = \"" + url + "\", hash = \"" + hash + "\" }\n",
+		}
+	}
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write(archive) })
+
+	secure := httptest.NewTLSServer(handler)
+	t.Cleanup(secure.Close)
+	roots := filepath.Join(t.TempDir(), "roots.pem")
+	cert := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: secure.Certificate().Raw})
+	if err := os.WriteFile(roots, cert, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	direct := []string{"no_proxy=127.0.0.1", "NO_PROXY=127.0.0.1"}
+	t.Run("TLS", func(t *testing.T) {
+		e := newFetchEnv(t, manifest(secure.URL+"/helper.tar.gz"))
+		e.env = append(direct, "SSL_CERT_FILE="+roots)
+		if out := e.census(0, "-fetch"); !strings.Contains(out, "1 downloaded, 2 package(s) checked") {
+			t.Errorf("-fetch through TLS:\n%s", out)
+		}
+	})
+	t.Run("TLS_without_trust", func(t *testing.T) {
+		key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+		if err != nil {
+			t.Fatal(err)
+		}
+		tmpl := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "another root"},
+			NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour), IsCA: true, BasicConstraintsValid: true}
+		der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		wrong := filepath.Join(t.TempDir(), "wrong.pem")
+		if err := os.WriteFile(wrong, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		e := newFetchEnv(t, manifest(secure.URL+"/helper.tar.gz"))
+		e.env = append(direct, "SSL_CERT_FILE="+wrong)
+		if out := e.census(1, "-fetch"); !strings.Contains(out, "fetch "+secure.URL+"/helper.tar.gz: TLS") {
+			t.Errorf("-fetch from a server without trust:\n%s", out)
+		}
+	})
+
+	var through atomic.Int32
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		through.Add(1)
+		if r.URL.Host != "origin.invalid" {
+			http.Error(w, "the proxy does not know "+r.URL.Host, http.StatusBadGateway)
+			return
+		}
+		w.Write(archive)
+	}))
+	t.Cleanup(proxy.Close)
+	viaProxy := []string{"http_proxy=" + proxy.URL, "no_proxy=", "NO_PROXY="}
+	t.Run("proxy", func(t *testing.T) {
+		e := newFetchEnv(t, manifest("http://origin.invalid/helper.tar.gz"))
+		e.env = viaProxy
+		if out := e.census(0, "-fetch"); !strings.Contains(out, "1 downloaded, 2 package(s) checked") || through.Load() != 1 {
+			t.Errorf("-fetch through a proxy, which got %d requests:\n%s", through.Load(), out)
+		}
+	})
+	t.Run("proxy_refusal", func(t *testing.T) {
+		e := newFetchEnv(t, manifest("http://other.invalid/helper.tar.gz"))
+		e.env = viaProxy
+		if out := e.census(1, "-fetch"); !strings.Contains(out, "HTTP 502") {
+			t.Errorf("-fetch of a host that the proxy refuses:\n%s", out)
+		}
+	})
 }
 
 func TestSelfHostCLIFetchNeedsTheShippedFern(t *testing.T) {

@@ -2,6 +2,7 @@
 // goes to the part of the machine that has the address. It holds the timer,
 // the buttons and the serial port also.
 import "./apu";
+import "./cable";
 import "./cart";
 import "./mem";
 import "./ppu";
@@ -235,6 +236,23 @@ function work(g: mem.Gb, a: i32): i32 {
   return mem.WRAM + mem.get(g, mem.WRAM_AT) + (a & 0x0FFF);
 }
 
+// The offset in the block of the byte at `a` of the memory of the console or
+// of the cartridge, or -1. `bank` is 0 for the bank that the program uses, or
+// the number of a bank plus 1.
+pub function place(g: mem.Gb, a: i32, bank: i32): i32 {
+  if (a >= 0xFF80) {
+    return mem.IO + a - 0xFF00;
+  }
+  if (a >= 0xFE00 || a < 0xA000) {
+    return -1;
+  }
+  if (a >= 0xC000) {
+    return if (bank > 0 && (a & 0x1000) != 0) { mem.WRAM + work_bank(bank - 1 & 7) * 0x1000 + (a & 0x0FFF) } else { work(g, a) };
+  }
+  let size = mem.get(g, mem.RAM_BYTES);
+  return if (bank > 0 && size > 0) { mem.ERAM + ((bank - 1) * 0x2000 + a - 0xA000) % size } else { cart.ram_at(g, a) };
+}
+
 // The byte at the address `a`.
 pub function read(g: mem.Gb, a: i32): i32 {
   if (a < 0x8000) {
@@ -273,8 +291,12 @@ function timer_write(g: mem.Gb, a: i32, v: i32): () {
 }
 
 // A write to SC that starts a byte: the byte goes out at once, and the
-// port reads FF, for no other console is there.
+// port reads FF when no other console is there.
 function serial(g: mem.Gb, v: i32): () {
+  if (mem.get(g, mem.CABLE) != 0) {
+    cable.control(g, v);
+    return;
+  }
   mem.set_io(g, SC, v);
   if ((v & 0x81) != 0x81) {
     return;

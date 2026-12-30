@@ -22,7 +22,7 @@ import "std/log";
 import "std/net";
 import "std/rand";
 import "std/tls/verify";
-import "./control";
+import "../tcp";
 import "./direct";
 import "./internet";
 import "./identity_store";
@@ -31,6 +31,7 @@ import "./key_files";
 import "./lan";
 import "./modes";
 import "./node";
+import "./pace";
 import "./pcm";
 import "./rooms";
 import "./screen";
@@ -84,7 +85,7 @@ struct App {
   // owner, the stream to the peer, and the owner that the client dials at
   // `dial_at`.
   listener: Option[Socket],
-  stream: Option[control.Stream],
+  stream: Option[tcp.Stream],
   owner_ip: Option[net.IpAddr],
   dial_at: i64,
   // The room of the internet mode, the request for one, and the code that
@@ -110,6 +111,8 @@ struct App {
   awake: Option[service.Awake],
   // Whether the notification shows the phone as talking.
   noticed: bool,
+  // Whether a datagram on the socket wakes the loop.
+  watched: bool,
 }
 
 @jni("dev.fern.walkie.Direct extends android.content.BroadcastReceiver", "void onReceive(android.content.Context, android.content.Intent)")
@@ -316,8 +319,8 @@ function app_main(ctx: usize): usize {
   let n: node.Node = fresh_node(notice, id_seed, pins, lan.ROLE_ANY);
   log.warn("walkie: identity " + hex.encode(node.identity_key(n).take(4)) + ", " + pins.len().to_string() + " known phones");
   log.warn("walkie: node " + n.link.me.to_string() + ", port " + port.to_string() + ", socket " + fd.to_string() + ", speaker rate " + spk.rate.to_string() + ", mode " + modes.name(mode) + ", server " + server);
-  let first = App { ctx: ctx, window: 0 as usize, sock: sock, receive_buf: __alloc_u8(2048), sender_buf: __alloc_u8(net.SENDER_BYTES), node: n, mic: audio.Stream { ptr: 0 as usize, rate: 0 }, spk: spk, capturing: false, up: pcm.resampler(voice.RATE, voice.RATE), down: pcm.resampler(voice.RATE, spk.rate), agc: pcm.agc(), queue: [], pressed: false, toggled: false, drawn: "", asked: false, serving: false, p2p: None, discovery: ui.Searching, peers: [], peer_start: 0, group_broadcast: None, group_role: lan.ROLE_ANY, audio_focus: focus.new(ctx, FOCUS), listener: None, stream: None, owner_ip: None, dial_at: 0i64, room: None, asking: None, entering: None, dir: dir, keys: keys, id_seed: id_seed, pins: pins, mode: mode, menu: false, server: server, host_edit: None, awake: None, noticed: false };
-  let last: App = android.run(ctx, first, (own s: App, e: android.Event): App => step(s, e), (s: App): i32 => 10);
+  let first = App { ctx: ctx, window: 0 as usize, sock: sock, receive_buf: __alloc_u8(2048), sender_buf: __alloc_u8(net.SENDER_BYTES), node: n, mic: audio.Stream { ptr: 0 as usize, rate: 0 }, spk: spk, capturing: false, up: pcm.resampler(voice.RATE, voice.RATE), down: pcm.resampler(voice.RATE, spk.rate), agc: pcm.agc(), queue: [], pressed: false, toggled: false, drawn: "", asked: false, serving: false, p2p: None, discovery: ui.Searching, peers: [], peer_start: 0, group_broadcast: None, group_role: lan.ROLE_ANY, audio_focus: focus.new(ctx, FOCUS), listener: None, stream: None, owner_ip: None, dial_at: 0i64, room: None, asking: None, entering: None, dir: dir, keys: keys, id_seed: id_seed, pins: pins, mode: mode, menu: false, server: server, host_edit: None, awake: None, noticed: false, watched: false };
+  let last: App = android.run(ctx, first, (own s: App, e: android.Event): App => step(s, e), wait_ms);
   shut(last);
   return 0 as usize;
 }
@@ -336,11 +339,35 @@ function shut(own s: App): () {
   }
 }
 
+// The ident of the datagram socket on the looper.
+const IDENT_SOCKET: i32 = android.IDENT_APP;
+
+// The talk, the sound and the connections that only a step moves.
+function busy(s: App): bool {
+  return s.capturing || s.node.capture || s.pressed || s.toggled || s.node.talk_until != 0i64 || s.queue.len() > 0 || s.listener.is_some() || s.stream.is_some() || s.asking.is_some();
+}
+
+function wait_ms(s: App): i32 {
+  return pace.wait(s.watched, busy(s), s.node.heard_at, now_ms());
+}
+
+// The looper takes a descriptor only on the loop thread, so the first step
+// gives it the socket.
+function watch_socket(own s: App): App {
+  if (s.watched) {
+    return s;
+  }
+  let Some(sock) = s.sock else {
+    return s;
+  };
+  return App { ...s, watched: android.watch(sock.fd, IDENT_SOCKET) };
+}
+
 function step(own s: App, e: android.Event): App {
   if let android.Destroy = e {
     return destroyed(s);
   }
-  let t: App = event(s, e);
+  let t: App = event(watch_socket(s), e);
   return draw(pump(t, now_ms()));
 }
 
@@ -457,7 +484,7 @@ function ungrouped(own s: App): App {
   if let Some(st) = s.stream {
     n = node.transport_lost(n, st.peer, now_ms());
   }
-  return App { ...s, listener: control.close_listener(s.listener), stream: control.close_option(s.stream), owner_ip: None, group_broadcast: None, group_role: lan.ROLE_ANY, node: node.with_role(n, lan.ROLE_ANY, node_id()), drawn: "" };
+  return App { ...s, listener: tcp.close_listener(s.listener), stream: tcp.close_option(s.stream), owner_ip: None, group_broadcast: None, group_role: lan.ROLE_ANY, node: node.with_role(n, lan.ROLE_ANY, node_id()), drawn: "" };
 }
 
 function grouped(own s: App, g: p2p.Group): App {
@@ -470,13 +497,13 @@ function grouped(own s: App, g: p2p.Group): App {
       return s;
     },
     direct.Relisten => {
-      return App { ...s, listener: control.listen(lan.PORT) };
+      return App { ...s, listener: tcp.listen(lan.PORT) };
     },
     direct.Joined(m) => {
       let t = ungrouped(s);
       log.info("walkie: Wi-Fi Direct group, owner " + g.owner_address + ", this phone owns it " + g.owner.to_string());
       let n = node.with_role(node.noticed(t.node, ""), m.role, node_id());
-      let listener = if (g.owner) { control.listen(lan.PORT) } else { None };
+      let listener = if (g.owner) { tcp.listen(lan.PORT) } else { None };
       return App { ...t, group_broadcast: m.broadcast, group_role: m.role, node: n, listener: listener, owner_ip: m.owner, dial_at: 0i64, drawn: "" };
     }
   }
@@ -603,7 +630,7 @@ function destroyed(own s: App): App {
   if let Some(f) = s.audio_focus {
     focus.close(s.ctx, f);
   }
-  return App { ...s, serving: false, p2p: None, awake: None, audio_focus: None, listener: control.close_listener(s.listener), stream: control.close_option(s.stream), owner_ip: None };
+  return App { ...s, serving: false, p2p: None, awake: None, audio_focus: None, listener: tcp.close_listener(s.listener), stream: tcp.close_option(s.stream), owner_ip: None };
 }
 
 // A call or another app took the audio focus: the transmission stops. A
@@ -832,7 +859,7 @@ function drop_direct(own s: App): App {
   if let Some(p) = s.p2p {
     p2p.stop(s.ctx, p);
   }
-  return App { ...s, p2p: None, peers: [], peer_start: 0, group_broadcast: None, group_role: lan.ROLE_ANY, listener: control.close_listener(s.listener), stream: control.close_option(s.stream), owner_ip: None };
+  return App { ...s, p2p: None, peers: [], peer_start: 0, group_broadcast: None, group_role: lan.ROLE_ANY, listener: tcp.close_listener(s.listener), stream: tcp.close_option(s.stream), owner_ip: None };
 }
 
 function search_touch(own s: App, w: i32, h: i32, action: i32, x: f32, y: f32): App {
@@ -1004,7 +1031,7 @@ function pump(own s: App, now: i64): App {
 // loses its peer at once.
 function streamed(own s: App, now: i64): App {
   let t: App = dialled(accepted(s), now);
-  t = App { ...t, stream: control.step_option(t.stream) };
+  t = App { ...t, stream: tcp.step_option(t.stream) };
   let Some(st) = t.stream else {
     return t;
   };
@@ -1018,18 +1045,18 @@ function streamed(own s: App, now: i64): App {
   }
   log.info("walkie: the control stream to " + st.peer.to_string() + " closed");
   n = node.transport_lost(n, st.peer, now);
-  return App { ...t, node: n, stream: control.close_option(t.stream), dial_at: now + 1000i64 };
+  return App { ...t, node: n, stream: tcp.close_option(t.stream), dial_at: now + 1000i64 };
 }
 
 function accepted(own s: App): App {
   let Some(l) = s.listener else {
     return s;
   };
-  let Some(st) = control.accept(l) else {
+  let Some(st) = tcp.accept(l) else {
     return s;
   };
   log.info("walkie: control stream from " + st.peer.to_string());
-  let old: Option[control.Stream] = control.close_option(s.stream);
+  let old: Option[tcp.Stream] = tcp.close_option(s.stream);
   return App { ...s, stream: Some(st) };
 }
 
@@ -1040,7 +1067,7 @@ function dialled(own s: App, now: i64): App {
   let Some(ip) = s.owner_ip else {
     return s;
   };
-  return App { ...s, stream: control.dial(ip, lan.PORT), dial_at: now + 1000i64 };
+  return App { ...s, stream: tcp.dial(ip, lan.PORT), dial_at: now + 1000i64 };
 }
 
 // The key exchange, the control frames and the proofs go over the control
@@ -1055,13 +1082,13 @@ function route(own s: App): App {
   let keep: node.Datagram[] = [];
   let sent: u8[][] = [];
   for d in s.node.out {
-    if (!d.broadcast && control.carries(d.data)) {
+    if (!d.broadcast && lan.carries(d.data)) {
       sent = sent.append(d.data);
     } else {
       keep = keep.append(d);
     }
   }
-  return App { ...s, node: node.Node { ...s.node, out: keep }, stream: control.send_all(s.stream, sent) };
+  return App { ...s, node: node.Node { ...s.node, out: keep }, stream: tcp.send_all(s.stream, sent) };
 }
 
 // In a room, a lost transport starts a new key exchange through the relay,

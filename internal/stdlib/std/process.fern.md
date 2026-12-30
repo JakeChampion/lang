@@ -456,6 +456,60 @@ pub function reader_on(fd: i32): Result[Reader, IoError] {
   return reader_from_fd(fd);
 }
 
+// Makes a child that is a copy of the caller. It gives 0 in the child, the id
+// of the child in the caller, or a negative error number.
+pub function fork(): i32 {
+  return proc_fork();
+}
+
+// Replaces the caller with the program at `path`, whose argument 0 is `path`.
+// It returns only when it fails, with a negative error number.
+pub function exec(path: string, args: string[]): i32 {
+  return proc_exec(path, args);
+}
+
+// The same as `exec`, with all the arguments in `argv` and the environment in
+// `envp`.
+pub function exec_as(path: string, argv: string[], envp: string[]): i32 {
+  return proc_exec_as(path, argv, envp);
+}
+
+// Waits for the child `pid`, or for any child when `pid` is -1. The exit code,
+// 128 and the number of the signal that stopped the child, or a negative error
+// number.
+pub function wait_code(pid: i32): i32 {
+  return proc_waitpid(pid);
+}
+
+// The same as `wait_code`, but it gives -1 at once when the child runs.
+pub function wait_code_now(pid: i32): i32 {
+  return proc_waitpid_nohang(pid);
+}
+
+// Waits for the child `pid` and gives the status word of the kernel, or a
+// negative error number.
+pub function wait_status(pid: i32): i32 {
+  return proc_waitpid_status(pid);
+}
+
+// Waits for the next child that stops. The id is in the high 32 bits and the
+// status word of the kernel is in the low 32 bits. A negative value is an error
+// number.
+pub function wait_any(): i64 {
+  return proc_wait_any();
+}
+
+// The same as `wait_any`, but it gives 0 at once when each child runs.
+pub function wait_any_now(): i64 {
+  return proc_wait_any_nohang();
+}
+
+// A new pipe: its reader gives the bytes that its writer takes. The two ends
+// close on `exec`.
+pub function new_pipe(): Result[Pipe, IoError] {
+  return pipe();
+}
+
 // Replaces the arguments that `args()` gives from now on. A program that runs
 // the `main` of a different program in the same process uses it.
 pub function set_arguments(argv: string[]): () {

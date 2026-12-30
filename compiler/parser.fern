@@ -9,26 +9,14 @@ import "./builtinsigs";
 import "./typeinfo";
 import "./typeref";
 import "./settle";
+import "./dyntraits";
+import "./assocproj";
 import "./typevars";
 import "./labels";
 import "./variantfields";
 import "std/option";
 
 struct ParamDestr { pattern: ast.Destr, synth: string, line: i32, col: i32 }
-
-pub const VARIANT_PAYLOAD_PREFIX: string = "__ev";
-
-// The first enum payload field has no numeric suffix.
-pub function variant_payload_name(index: i32): string {
-  if (index <= 0) {
-    return VARIANT_PAYLOAD_PREFIX;
-  }
-  return VARIANT_PAYLOAD_PREFIX + util.i32_to_string(index);
-}
-
-pub function bare_field(name: string, type_name: string): ast.StructFieldDecl {
-  return ast.StructFieldDecl { name: name, type_name: type_name, fn_ret: "", fn_param_types: [], line: 0, col: 0 };
-}
 
 pub function warn_unresolved_imports(mod: ast.Module, driver: string): bool {
   if (mod.imports.len() == 0) {
@@ -1571,7 +1559,7 @@ function (p: Par) peek_const_arg(): string {
     if (p.verbatim) {
       return x.text;
     }
-    return const_arg_text(x.text);
+    return typeref.const_arg_text(x.text);
   }
   return "";
 }
@@ -8907,7 +8895,7 @@ function parse_fn_decl(p: Par, item: string): (ast.FuncDecl, Par) {
 }
 
 function parse_struct_field(p: Par): (ast.StructFieldDecl, Par) {
-  let at = ast.StructFieldDecl { ...bare_field(p.peek_ident(), ""), line: p.peek_line(), col: p.peek_col() };
+  let at = ast.StructFieldDecl { ...astbuild.bare_field(p.peek_ident(), ""), line: p.peek_line(), col: p.peek_col() };
   if (at.name.len() == 0) {
     return (at, p.refused_type("expected a name, got " + tok_desc(p.peek())));
   }
@@ -9063,7 +9051,7 @@ function parse_enum_decl(p: Par): (string, ast.StructDecl[], string[], string[],
       while (more) {
         let (rf, rf_p) = parse_struct_field(p);
         p = rf_p;
-        fields = fields.append(ast.StructFieldDecl { ...rf, name: variant_payload_name(fields.len()), line: 0, col: 0 });
+        fields = fields.append(ast.StructFieldDecl { ...rf, name: astbuild.variant_payload_name(fields.len()), line: 0, col: 0 });
         vfnames = vfnames.append(rf.name);
         more = p.type_errs.len() == errs_before && p.peek_punct() == ",";
         if (more) {
@@ -9077,13 +9065,13 @@ function parse_enum_decl(p: Par): (string, ast.StructDecl[], string[], string[],
       }
     } else if (p.peek_punct() == "(") {
       p = p.advance();
-      let (tr, tr_p) = parse_field_type(p, VARIANT_PAYLOAD_PREFIX);
+      let (tr, tr_p) = parse_field_type(p, astbuild.VARIANT_PAYLOAD_PREFIX);
       p = tr_p;
       fields = fields.append(tr);
       let (pmore, pmore_p) = p.more_elems(")");
       p = pmore_p;
       while (pmore) {
-        let (tr2, tr2_p) = parse_field_type(p, variant_payload_name(fields.len()));
+        let (tr2, tr2_p) = parse_field_type(p, astbuild.variant_payload_name(fields.len()));
         p = tr2_p;
         fields = fields.append(tr2);
         let (pm2, pm2_p) = p.more_elems(")");
@@ -9264,40 +9252,6 @@ function parse_assoc_const_decl(p: Par, require_value: bool): (ast.FuncDecl, Par
   return (ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: name, receiver_name: "", receiver_type: "", receiver_own: false, type_params: notp, params: noparams, ret_own: false, ret_type: tr_name, body: body, line: cline, col: ccol, import_iface: "", import_wit: "", import_form: ast.plain_import(), all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: true, is_pub: false, ret_fn_ret: "", ret_fn_param_types: [], is_package: false, module: "", impl_trait: "", dyn_traits: [], streams: [], is_unsafe: false, receiver_line: 0, receiver_col: 0, instance: false }, p);
 }
 
-function struct_declared(structs: ast.StructDecl[], name: string): bool {
-  for i in 0..structs.len() {
-    if (structs[i].name == name) {
-      return true;
-    }
-  }
-  return false;
-}
-
-function name_declared(structs: ast.StructDecl[], name: string): bool {
-  if (struct_declared(structs, name)) {
-    return true;
-  }
-  for sd in structs {
-    if (sd.enum_owner == name) {
-      return true;
-    }
-  }
-  return false;
-}
-
-function add_builtin_variant(acc: ast.StructDecl[], name: string, payload_types: string[], enum_name: string): ast.StructDecl[] {
-  for sd in acc {
-    if (sd.name == name && sd.enum_owner == enum_name) {
-      return acc;
-    }
-  }
-  let fields: ast.StructFieldDecl[] = [];
-  for t in payload_types {
-    fields = fields.append(bare_field(variant_payload_name(fields.len()), t));
-  }
-  return acc.append(ast.StructDecl { name: name, fields: fields, type_params: [], const_params: [], derives: [], line: 0, col: 0, enum_owner: enum_name, must_consume: false, secret: false, value_type: false, variant_field_names: [], is_pub: true, is_package: false, opaque: false, module: "" });
-}
-
 pub function builtin_function_names(): string[] {
   return [
     "print", "write", "eprint", "putchar",
@@ -9387,175 +9341,6 @@ pub function builtin_enum_of(name: string): string {
     return "StreamFault";
   }
   return "";
-}
-
-pub function inject_builtin_enums(structs: ast.StructDecl[]): ast.StructDecl[] {
-  let none: string[] = [];
-  structs = add_builtin_variant(structs, "NotFound", ["string"], "IoError");
-  structs = add_builtin_variant(structs, "PermissionDenied", ["string"], "IoError");
-  structs = add_builtin_variant(structs, "AlreadyExists", ["string"], "IoError");
-  structs = add_builtin_variant(structs, "InvalidUtf8", ["string"], "IoError");
-  structs = add_builtin_variant(structs, "Interrupted", none, "IoError");
-  structs = add_builtin_variant(structs, "Unsupported", none, "IoError");
-  structs = add_builtin_variant(structs, "Other", ["string", "string", "i32"], "IoError");
-  structs = add_builtin_variant(structs, "BodyText", ["string"], "Body");
-  structs = add_builtin_variant(structs, "BodyBytes", ["u8[]"], "Body");
-  structs = add_builtin_variant(structs, "BodyStream", ["ByteStream"], "Body");
-  structs = add_builtin_variant(structs, "BodyFile", ["string"], "Body");
-  structs = add_builtin_variant(structs, "BodyChunks", ["ChunkProducer"], "Body");
-  structs = add_builtin_variant(structs, "BodyFileRanges", ["string", "i64[]", "u8[][]"], "Body");
-  structs = add_builtin_variant(structs, "StreamTooLarge", none, "StreamFault");
-  structs = add_builtin_variant(structs, "StreamFramingTooLarge", none, "StreamFault");
-  structs = add_builtin_variant(structs, "StreamTimeout", none, "StreamFault");
-  structs = add_builtin_variant(structs, "StreamMalformed", none, "StreamFault");
-  structs = add_builtin_variant(structs, "StreamCutShort", none, "StreamFault");
-  structs = add_builtin_variant(structs, "StreamCancelled", none, "StreamFault");
-  if (!name_declared(structs, "FileStat")) {
-    let fsf: ast.StructFieldDecl[] = [];
-    fsf = fsf.append(bare_field("is_file", "bool"));
-    fsf = fsf.append(bare_field("is_dir", "bool"));
-    fsf = fsf.append(bare_field("size", "i64"));
-    fsf = fsf.append(bare_field("mode", "u32"));
-    fsf = fsf.append(bare_field("nlink", "u32"));
-    fsf = fsf.append(bare_field("uid", "u32"));
-    fsf = fsf.append(bare_field("gid", "u32"));
-    fsf = fsf.append(bare_field("dev", "i64"));
-    fsf = fsf.append(bare_field("rdev", "i64"));
-    fsf = fsf.append(bare_field("ino", "i64"));
-    fsf = fsf.append(bare_field("blksize", "i64"));
-    fsf = fsf.append(bare_field("blocks", "i64"));
-    fsf = fsf.append(bare_field("atime", "i64"));
-    fsf = fsf.append(bare_field("atime_nsec", "i64"));
-    fsf = fsf.append(bare_field("mtime", "i64"));
-    fsf = fsf.append(bare_field("mtime_nsec", "i64"));
-    fsf = fsf.append(bare_field("ctime", "i64"));
-    fsf = fsf.append(bare_field("ctime_nsec", "i64"));
-    fsf = fsf.append(bare_field("btime", "i64"));
-    fsf = fsf.append(bare_field("btime_nsec", "i64"));
-    structs = structs.append(ast.StructDecl { name: "FileStat", fields: fsf, type_params: [], const_params: [], derives: [], line: 0, col: 0, enum_owner: "", must_consume: false, secret: false, value_type: false, variant_field_names: [], is_pub: true, is_package: false, opaque: false, module: "" });
-  }
-  if (!name_declared(structs, "DirEntry")) {
-    let def: ast.StructFieldDecl[] = [];
-    def = def.append(bare_field("name", "string"));
-    def = def.append(bare_field("ino", "i64"));
-    def = def.append(bare_field("kind", "u32"));
-    structs = structs.append(ast.StructDecl { name: "DirEntry", fields: def, type_params: [], const_params: [], derives: [], line: 0, col: 0, enum_owner: "", must_consume: false, secret: false, value_type: false, variant_field_names: [], is_pub: true, is_package: false, opaque: false, module: "" });
-  }
-  if (!name_declared(structs, "DirEntryBytes")) {
-    let deb: ast.StructFieldDecl[] = [];
-    deb = deb.append(bare_field("name", "u8[]"));
-    deb = deb.append(bare_field("ino", "i64"));
-    deb = deb.append(bare_field("kind", "u32"));
-    structs = structs.append(ast.StructDecl { name: "DirEntryBytes", fields: deb, type_params: [], const_params: [], derives: [], line: 0, col: 0, enum_owner: "", must_consume: false, secret: false, value_type: false, variant_field_names: [], is_pub: true, is_package: false, opaque: false, module: "" });
-  }
-  if (!name_declared(structs, "FsStat")) {
-    let fvf: ast.StructFieldDecl[] = [];
-    fvf = fvf.append(bare_field("block_size", "i64"));
-    fvf = fvf.append(bare_field("blocks", "i64"));
-    fvf = fvf.append(bare_field("blocks_free", "i64"));
-    fvf = fvf.append(bare_field("blocks_avail", "i64"));
-    fvf = fvf.append(bare_field("files", "i64"));
-    fvf = fvf.append(bare_field("files_free", "i64"));
-    fvf = fvf.append(bare_field("name_max", "i64"));
-    fvf = fvf.append(bare_field("path_max", "i64"));
-    fvf = fvf.append(bare_field("fs_type", "i64"));
-    fvf = fvf.append(bare_field("fsid", "i64"));
-    fvf = fvf.append(bare_field("frag_size", "i64"));
-    fvf = fvf.append(bare_field("fs_type_name", "string"));
-    structs = structs.append(ast.StructDecl { name: "FsStat", fields: fvf, type_params: [], const_params: [], derives: [], line: 0, col: 0, enum_owner: "", must_consume: false, secret: false, value_type: false, variant_field_names: [], is_pub: true, is_package: false, opaque: false, module: "" });
-  }
-  if (!name_declared(structs, "MountEntry")) {
-    let mef: ast.StructFieldDecl[] = [];
-    mef = mef.append(bare_field("source", "string"));
-    mef = mef.append(bare_field("target", "string"));
-    mef = mef.append(bare_field("fstype", "string"));
-    mef = mef.append(bare_field("dev", "i64"));
-    structs = structs.append(ast.StructDecl { name: "MountEntry", fields: mef, type_params: [], const_params: [], derives: [], line: 0, col: 0, enum_owner: "", must_consume: false, secret: false, value_type: false, variant_field_names: [], is_pub: true, is_package: false, opaque: false, module: "" });
-  }
-  if (!name_declared(structs, "WinSize")) {
-    let wsf: ast.StructFieldDecl[] = [];
-    wsf = wsf.append(bare_field("rows", "i64"));
-    wsf = wsf.append(bare_field("cols", "i64"));
-    structs = structs.append(ast.StructDecl { name: "WinSize", fields: wsf, type_params: [], const_params: [], derives: [], line: 0, col: 0, enum_owner: "", must_consume: false, secret: false, value_type: false, variant_field_names: [], is_pub: true, is_package: false, opaque: false, module: "" });
-  }
-  structs = add_builtin_pipes(structs);
-  if (!name_declared(structs, "ProcessResult")) {
-    let prf: ast.StructFieldDecl[] = [];
-    prf = prf.append(bare_field("stdout", "string"));
-    prf = prf.append(bare_field("stderr", "string"));
-    prf = prf.append(bare_field("exit_code", "i32"));
-    structs = structs.append(ast.StructDecl { name: "ProcessResult", fields: prf, type_params: [], const_params: [], derives: [], line: 0, col: 0, enum_owner: "", must_consume: false, secret: false, value_type: false, variant_field_names: [], is_pub: true, is_package: false, opaque: false, module: "" });
-  }
-  if (!name_declared(structs, "HeaderMap")) {
-    let hmf: ast.StructFieldDecl[] = [];
-    hmf = hmf.append(bare_field("names", "string[]"));
-    hmf = hmf.append(bare_field("values", "string[]"));
-    structs = structs.append(ast.StructDecl { name: "HeaderMap", fields: hmf, type_params: [], const_params: [], derives: [], line: 0, col: 0, enum_owner: "", must_consume: false, secret: false, value_type: false, variant_field_names: [], is_pub: true, is_package: false, opaque: false, module: "" });
-  }
-  structs = add_builtin_stream(structs);
-  if (!name_declared(structs, "ChunkProducer")) {
-    let cpf: ast.StructFieldDecl[] = [];
-    cpf = cpf.append(ast.StructFieldDecl { name: "next", type_name: "fn", fn_ret: "Option[u8[]]", fn_param_types: ["i32"], line: 0, col: 0 });
-    cpf = cpf.append(bare_field("idle_ms", "i32"));
-    cpf = cpf.append(bare_field("filler", "u8[]"));
-    cpf = cpf.append(ast.StructFieldDecl { name: "trailers", type_name: "fn", fn_ret: "HeaderMap", fn_param_types: [], line: 0, col: 0 });
-    structs = structs.append(ast.StructDecl { name: "ChunkProducer", fields: cpf, type_params: [], const_params: [], derives: [], line: 0, col: 0, enum_owner: "", must_consume: false, secret: false, value_type: false, variant_field_names: [], is_pub: true, is_package: false, opaque: false, module: "" });
-  }
-  if (!name_declared(structs, "HttpRequest")) {
-    let hrf: ast.StructFieldDecl[] = [];
-    hrf = hrf.append(bare_field("method", "string"));
-    hrf = hrf.append(bare_field("path", "string"));
-    hrf = hrf.append(bare_field("body", "ByteStream"));
-    hrf = hrf.append(bare_field("headers", "HeaderMap"));
-    hrf = hrf.append(bare_field("trailers", "HeaderMap"));
-    structs = structs.append(ast.StructDecl { name: "HttpRequest", fields: hrf, type_params: [], const_params: [], derives: [], line: 0, col: 0, enum_owner: "", must_consume: false, secret: false, value_type: false, variant_field_names: [], is_pub: true, is_package: false, opaque: false, module: "" });
-  }
-  if (!name_declared(structs, "HttpResponse")) {
-    let hsf: ast.StructFieldDecl[] = [];
-    hsf = hsf.append(bare_field("status", "i32"));
-    hsf = hsf.append(bare_field("body", "Body"));
-    hsf = hsf.append(bare_field("headers", "HeaderMap"));
-    hsf = hsf.append(bare_field("trailers", "HeaderMap"));
-    hsf = hsf.append(bare_field("background", "Option[() => ()]"));
-    structs = structs.append(ast.StructDecl { name: "HttpResponse", fields: hsf, type_params: [], const_params: [], derives: [], line: 0, col: 0, enum_owner: "", must_consume: false, secret: false, value_type: false, variant_field_names: [], is_pub: true, is_package: false, opaque: false, module: "" });
-  }
-  return structs;
-}
-
-// The results of `pipe` and of `pty_open`.
-function add_builtin_pipes(structs: ast.StructDecl[]): ast.StructDecl[] {
-  if (!name_declared(structs, "Pipe")) {
-    let pf: ast.StructFieldDecl[] = [];
-    pf = pf.append(bare_field("r", "Reader"));
-    pf = pf.append(bare_field("w", "Writer"));
-    structs = structs.append(ast.StructDecl { name: "Pipe", fields: pf, type_params: [], const_params: [], derives: [], line: 0, col: 0, enum_owner: "", must_consume: false, secret: false, value_type: false, variant_field_names: [], is_pub: true, is_package: false, opaque: false, module: "" });
-  }
-  if (!name_declared(structs, "Pty")) {
-    let tf: ast.StructFieldDecl[] = [];
-    tf = tf.append(bare_field("r", "Reader"));
-    tf = tf.append(bare_field("w", "Writer"));
-    tf = tf.append(bare_field("slave", "Reader"));
-    structs = structs.append(ast.StructDecl { name: "Pty", fields: tf, type_params: [], const_params: [], derives: [], line: 0, col: 0, enum_owner: "", must_consume: false, secret: false, value_type: false, variant_field_names: [], is_pub: true, is_package: false, opaque: false, module: "" });
-  }
-  return structs;
-}
-
-function add_builtin_stream(structs: ast.StructDecl[]): ast.StructDecl[] {
-  if (!name_declared(structs, "BodySource")) {
-    let bsf: ast.StructFieldDecl[] = [];
-    bsf = bsf.append(ast.StructFieldDecl { name: "next", type_name: "fn", fn_ret: "Option[u8[]]", fn_param_types: [], line: 0, col: 0 });
-    bsf = bsf.append(bare_field("fault", "Cell[Option[StreamFault]]"));
-    bsf = bsf.append(ast.StructFieldDecl { name: "send", type_name: "fn", fn_ret: "i32", fn_param_types: ["u8[]"], line: 0, col: 0 });
-    structs = structs.append(ast.StructDecl { name: "BodySource", fields: bsf, type_params: [], const_params: [], derives: [], line: 0, col: 0, enum_owner: "", must_consume: false, secret: false, value_type: false, variant_field_names: [], is_pub: true, is_package: false, opaque: false, module: "" });
-  }
-  if (!name_declared(structs, "ByteStream")) {
-    let stf: ast.StructFieldDecl[] = [];
-    stf = stf.append(bare_field("data", "u8[]"));
-    stf = stf.append(bare_field("pos", "i32"));
-    stf = stf.append(bare_field("source", "Option[BodySource]"));
-    structs = structs.append(ast.StructDecl { name: "ByteStream", fields: stf, type_params: [], const_params: [], derives: [], line: 0, col: 0, enum_owner: "", must_consume: false, secret: false, value_type: false, variant_field_names: [], is_pub: true, is_package: false, opaque: false, module: "" });
-  }
-  return structs;
 }
 
 pub struct MEnv { mnames: string[], mtypes: string[] }
@@ -9739,7 +9524,7 @@ pub function mfns_of(decls: ast.FuncDecl[], structs: ast.StructDecl[], enums: as
 function renamed_receivers(decls: ast.FuncDecl[]): string[] {
   let out: string[] = [];
   for fd in decls {
-    if (fd.receiver_type.len() > 0 && derive_simple_name(fd.name) != fd.name) {
+    if (fd.receiver_type.len() > 0 && typeref.derive_simple_name(fd.name) != fd.name) {
       let base = util.base_type_name(fd.receiver_type);
       if (!util.has_str(out, base)) {
         out = out.append(base);
@@ -10310,8 +10095,8 @@ pub function settle_open_parts(have: string, other: string, enums: ast.EnumDecl[
       return "(" + settled_parts(hp, op, enums).join(", ") + ")";
     }
   }
-  let ha = type_args_of(have);
-  let oa = type_args_of(other);
+  let ha = typeref.type_args_of(have);
+  let oa = typeref.type_args_of(other);
   if (ha.len() > 0 && ha.len() == oa.len() && strip_struct_base(have) == strip_struct_base(other)) {
     return strip_struct_base(have) + "[" + settled_parts(ha, oa, enums).join(", ") + "]";
   }
@@ -10334,7 +10119,7 @@ pub function has_open_part(t: string, enums: ast.EnumDecl[]): bool {
   if (typeref.type_ends_arr(t)) {
     return has_open_part(typeref.elem_spelling(t), enums);
   }
-  let parts = type_args_of(t);
+  let parts = typeref.type_args_of(t);
   if (util.is_tuple_type_name(t) && t.ends_with(")")) {
     parts = typeref.split_top_commas(slice_unchecked(t, 1, t.len() - 1));
   }
@@ -10939,7 +10724,7 @@ function decl_call_ret_type(funcs: MFns, fd: ast.FuncDecl, args: ast.Expr[], env
   if (fd.type_params.len() != 1) {
     cts = util.split_char(key, b';');
   }
-  let rt = resolve_proj_in_type(typeref.subst_ty(ret, fd.type_params, cts), funcs.impls);
+  let rt = assocproj.resolve_proj_in_type(typeref.subst_ty(ret, fd.type_params, cts), funcs.impls);
   let rvars = typeref.type_str_vars(rt, []);
   if (rvars.len() > 0) {
     rt = resolve_residual_ret(fd, args, env, funcs, rt, rvars);
@@ -11140,7 +10925,7 @@ function builtin_method_type(cfa: ast.ExprFieldAccess, env: MEnv, funcs: MFns): 
 // The result of a call of a name with no Fern signature: a function value,
 // a generic variant, or a builtin. The checker has not typed the call yet.
 function unsigned_call_type(c: ast.ExprCall, name: string, env: MEnv, funcs: MFns): string {
-  let fn_value = fn_spelling_ret(env.elook(name));
+  let fn_value = typeref.spelling_without_own(fn_spelling_ret(env.elook(name)));
   if (fn_value.len() > 0) {
     return fn_value;
   }
@@ -11273,7 +11058,7 @@ function field_call_type(cfa: ast.ExprFieldAccess, env: MEnv, funcs: MFns): stri
   if (owner.len() == 0) {
     return "";
   }
-  return callable_ret_spelling(lit_field_spelling(funcs, owner, owner, cfa.field));
+  return typeref.spelling_without_own(callable_ret_spelling(lit_field_spelling(funcs, owner, owner, cfa.field)));
 }
 
 pub function mono_infer(e: ast.Expr, env: MEnv, funcs: MFns): string {
@@ -11609,7 +11394,7 @@ function mapm_ret_of(cfa: ast.ExprFieldAccess, args: ast.Expr[], env: MEnv, func
     return "";
   }
   if (gi < 0) {
-    let kv = type_args_of(rt);
+    let kv = typeref.type_args_of(rt);
     if (kv.len() != 2) {
       return "";
     }
@@ -11715,19 +11500,6 @@ function pat_variant_bare(vname: string): string {
   return bare;
 }
 
-pub function type_args_of(ty: string): string[] {
-  let out: string[] = [];
-  let lb = typeref.first_bracket(ty);
-  if (lb <= 0 || !ty.ends_with("]")) {
-    return out;
-  }
-  let parts = typeref.split_top_commas(slice_unchecked(ty, lb + 1, ty.len() - 1));
-  for i in 0..parts.len() {
-    out = out.append(parts[i].trim());
-  }
-  return out;
-}
-
 pub function mono_variant_field_tys(sty: string, vname: string, fns: MFns): string[] {
   if (sty.len() == 0 || hides_var(sty, fns)) {
     return [];
@@ -11760,14 +11532,14 @@ function variant_owner(sty: string, enums: ast.EnumDecl[]): i32 {
   let base = strip_struct_base(sty);
   for i in 0..enums.len() {
     if (enums[i].name == base) {
-      return if (type_args_of(sty).len() == enums[i].type_params.len()) { i } else { -1 };
+      return if (typeref.type_args_of(sty).len() == enums[i].type_params.len()) { i } else { -1 };
     }
   }
   return -1;
 }
 
 function variant_fields_of(sty: string, ed: ast.EnumDecl, variant: ast.StructDecl, field_names: string[]): string[] {
-  let cts = type_args_of(sty);
+  let cts = typeref.type_args_of(sty);
   let fields = variant.fields;
   let out: string[] = [];
   if (field_names.len() > 0) {
@@ -11819,7 +11591,7 @@ pub function field_spelling(f: ast.StructFieldDecl): string {
 struct InstStruct { at: i32, cts: string[] }
 
 pub function inst_struct(ot: string, funcs: MFns): InstStruct {
-  let cts = type_args_of(ot);
+  let cts = typeref.type_args_of(ot);
   let si = first_struct_named(funcs, strip_struct_base(ot), false);
   if (typeref.first_bracket(ot) < 0) {
     let k = 1;
@@ -12070,7 +11842,7 @@ pub function bound_entry_substitutions(entry: string, concrete: string, impls: a
   if (bref.args.len() == 0) {
     return (names, types);
   }
-  let tr_name = derive_simple_name(util.base_type_name(entry));
+  let tr_name = typeref.derive_simple_name(util.base_type_name(entry));
   let cref = typeref.parse_type_ref(concrete);
   for im in impls {
     if (im.trait_name != tr_name) {
@@ -12186,7 +11958,7 @@ function bound_method(ty: string, m: string, receiver: bool, ctx: BoundUse): str
   };
   let fd = ctx.funcs.decls[at];
   if (ctx.by_trait && receiver && fd.impl_trait.len() > 0) {
-    return fd.impl_trait + "." + derive_simple_name(fd.name);
+    return fd.impl_trait + "." + typeref.derive_simple_name(fd.name);
   }
   return fd.name;
 }
@@ -12202,7 +11974,7 @@ function bound_field(fa: ast.ExprFieldAccess, ctx: BoundUse): string {
 
 function bound_supplies(reqs: ast.TraitReq[], bound: string, method: string): bool {
   for entry in typeref.split_plus_bounds(bound) {
-    for ri in trait_closure(reqs, derive_simple_name(util.base_type_name(entry)), "") {
+    for ri in dyntraits.trait_closure(reqs, typeref.derive_simple_name(util.base_type_name(entry)), "") {
       if (util.has_str(reqs[ri].methods, method) || util.has_str(reqs[ri].provided, method)) {
         return true;
       }
@@ -12343,7 +12115,7 @@ pub function instantiate_func(fd: ast.FuncDecl, name: string, tparams: string[],
   let (pvars, pvals) = projection_args(tparams, cts, impls);
   let nparams: ast.ParamDecl[] = [];
   for i in 0..fd.params.len() {
-    nparams = nparams.append(ast.ParamDecl { ...fd.params[i], type_name: resolve_proj_in_type(typeref.subst_ty(fd.params[i].type_name, tparams, cts), impls), fn_ret: typeref.subst_ty(fd.params[i].fn_ret, tparams, cts), fn_param_types: typeref.subst_ty_each(fd.params[i].fn_param_types, tparams, cts) });
+    nparams = nparams.append(ast.ParamDecl { ...fd.params[i], type_name: assocproj.resolve_proj_in_type(typeref.subst_ty(fd.params[i].type_name, tparams, cts), impls), fn_ret: typeref.subst_ty(fd.params[i].fn_ret, tparams, cts), fn_param_types: typeref.subst_ty_each(fd.params[i].fn_param_types, tparams, cts) });
   }
   let notp: string[] = [];
   return ast.FuncDecl {
@@ -12356,7 +12128,7 @@ pub function instantiate_func(fd: ast.FuncDecl, name: string, tparams: string[],
     instance: true,
     bound_traits: notp,
     params: nparams,
-    ret_type: resolve_proj_in_type(typeref.subst_ty(fd.ret_type, tparams, cts), impls),
+    ret_type: assocproj.resolve_proj_in_type(typeref.subst_ty(fd.ret_type, tparams, cts), impls),
     ret_fn_ret: typeref.subst_ty(fd.ret_fn_ret, tparams, cts),
     ret_fn_param_types: typeref.subst_ty_each(fd.ret_fn_param_types, tparams, cts),
     body: const_reads(fd, subst_stmts(fd.body, pvars, pvals), tparams, cts),
@@ -12373,7 +12145,7 @@ function projection_args(tparams: string[], cts: string[], impls: ast.ImplInfo[]
     for im in impls {
       if (util.base_type_name(im.impl_type) == bare) {
         for n in im.assoc_names {
-          let bound = assoc_binding_for(impls, cts[i], n);
+          let bound = assocproj.assoc_binding_for(impls, cts[i], n);
           if (bound.len() > 0 && !util.has_str(vars, tparams[i] + "::" + n)) {
             vars = vars.append(tparams[i] + "::" + n);
             vals = vals.append(bound);
@@ -12982,7 +12754,7 @@ pub function me_field_type_of(structs: ast.StructDecl[], sname: string, fname: s
       let fs = structs[i].fields;
       for j in 0..fs.len() {
         if (fs[j].name == fname) {
-          let targs = type_args_of(sname);
+          let targs = typeref.type_args_of(sname);
           if (structs[i].type_params.len() > 0 && targs.len() == structs[i].type_params.len()) {
             return typeref.subst_ty(fs[j].type_name, structs[i].type_params, targs);
           }
@@ -13003,7 +12775,7 @@ pub function me_field_type_in(funcs: MFns, sname: string, fname: string): string
       let sd = funcs.structs[i];
       for f in sd.fields {
         if (f.name == fname) {
-          let targs = type_args_of(sname);
+          let targs = typeref.type_args_of(sname);
           if (sd.type_params.len() > 0 && targs.len() == sd.type_params.len()) {
             return typeref.subst_ty(f.type_name, sd.type_params, targs);
           }
@@ -13038,7 +12810,7 @@ pub function lit_field_spelling(funcs: MFns, sname: string, written: string, fna
     return spelling;
   }
   let base = strip_struct_base(sname);
-  let args = type_args_of(written);
+  let args = typeref.type_args_of(written);
   let i = funcs.snames.chain(base);
   while (i >= 0) {
     let sd = funcs.structs[i];
@@ -13432,229 +13204,8 @@ pub function default_nonconst_reason(e: ast.Expr): (string, bool) {
   }
 }
 
-pub function retag_type_arg_indexes(mod: ast.Module): ast.Module {
-  let generics: string[] = [];
-  let methods: string[] = [];
-  let types: string[] = [];
-  for fd in mod.funcs {
-    if (fd.all_type_params.len() > 0 && fd.receiver_type.len() == 0) {
-      generics = generics.append(fd.name);
-    }
-    if (fd.all_type_params.len() > 0 && fd.receiver_type.len() > 0) {
-      methods = methods.append(fd.name);
-    }
-  }
-  let const_firsts = const_first_generics(mod.funcs);
-  if (generics.len() == 0 && methods.len() == 0) {
-    return mod;
-  }
-  let sites: bool[] = [];
-  let any_site = false;
-  for fd in mod.funcs {
-    let site = rta_has_index_call(fd.body);
-    sites = sites.append(site);
-    any_site = any_site || site;
-  }
-  if (!any_site) {
-    return mod;
-  }
-  for sd in mod.structs {
-    types = types.append(sd.name);
-  }
-  for ed in mod.enums {
-    types = types.append(ed.name);
-  }
-  for rd in mod.resources {
-    types = types.append(rd.name);
-  }
-  types = util.append_all(types, ["Option", "Result"]);
-  let consts: string[] = [];
-  for fd in mod.funcs {
-    if (fd.is_const && fd.receiver_type.len() == 0) {
-      consts = consts.append(fd.name);
-    }
-  }
-  let funcs: ast.FuncDecl[] = [];
-  for k in 0..mod.funcs.len() {
-    let fd = mod.funcs[k];
-    if (!sites[k]) {
-      funcs = funcs.append(fd);
-      continue;
-    }
-    let shadow = astwalk.collect_bound_stmts(fd.body, consts);
-    for pd in fd.params {
-      shadow = shadow.append(pd.name);
-    }
-    let ftypes = types;
-    if (fd.all_type_params.len() > 0 || fd.type_params.len() > 0) {
-      ftypes = util.append_all(util.append_all(ftypes, fd.all_type_params), fd.type_params);
-      for pd in fd.params {
-        ftypes = rta_type_names(pd.type_name, ftypes);
-      }
-      ftypes = rta_type_names(fd.ret_type, ftypes);
-      ftypes = rta_type_names(fd.receiver_type, ftypes);
-    }
-    function rw(x: ast.Expr): ast.Expr {
-      return rta_call_of(x, generics, methods, const_firsts, ftypes, shadow);
-    }
-    funcs = funcs.append(ast.FuncDecl { ...fd, body: astwalk.map_stmts(fd.body, rw) });
-  }
-  return ast.Module { ...mod, funcs: funcs };
-}
-
-function rta_has_index_call(stmts: ast.Stmt[]): bool {
-  let found = false;
-  for st in stmts {
-    found = astwalk.fold_stmt_nodes(st, found, rta_skip_stmt, rta_index_call_of, astwalk.descend_all);
-  }
-  return found;
-}
-
-function rta_skip_stmt(st: ast.Stmt, own acc: bool): bool {
-  return acc;
-}
-
-function rta_index_call_of(e: ast.Expr, own acc: bool): bool {
-  if let ast.ExprCall(c) = e {
-    if let ast.ExprIndex(_) = c.callee {
-      return true;
-    }
-  }
-  return acc;
-}
-
-function rta_type_names(ty: string, acc: string[]): string[] {
-  let start: i32 = -1;
-  for i in 0..=ty.len() {
-    let word = i < ty.len() && lexer.is_alphanumeric(ty[i] as i32);
-    if (word && start < 0) {
-      start = i;
-    }
-    if (!word && start >= 0) {
-      acc = acc.append(slice_unchecked(ty, start, i).to_owned());
-      start = -1;
-    }
-  }
-  return acc;
-}
-
-function rta_call_of(x: ast.Expr, generics: string[], methods: string[], const_firsts: string[], types: string[], shadow: string[]): ast.Expr {
-  if let ast.ExprCall(c) = x {
-    if (c.type_args.len() > 0) {
-      return x;
-    }
-    if let ast.ExprIndex(ix) = c.callee {
-      let fname = rta_callee_name(ix.array, shadow);
-      let targ = rta_type_spelling(ix.index, types, shadow);
-      if let ast.ExprFieldAccess(fa) = ix.array {
-        if (targ.len() > 0 && !util.has_str(generics, fname) && util.has_str(methods, fa.field)) {
-          return ast.ExprCall(ast.ExprCall { ...c, callee: ix.array, type_args: [targ] });
-        }
-      }
-      if (targ.len() == 0 && fname.len() > 0 && util.has_str(const_firsts, fname)) {
-        return ast.ExprCall(ast.ExprCall { ...c, callee: ix.array, type_args: [const_bracket_spelling(ix.index)] });
-      }
-      if (targ.len() > 0 && fname.len() > 0 && util.has_str(generics, fname)) {
-        return ast.ExprCall(ast.ExprCall { ...c, callee: ix.array, type_args: [targ] });
-      }
-    }
-  }
-  return x;
-}
-
-function const_first_generics(funcs: ast.FuncDecl[]): string[] {
-  let out: string[] = [];
-  for fd in funcs {
-    if (fd.all_type_params.len() > 0 && fd.receiver_type.len() == 0 && typevars.is_const_tparam(fd, fd.all_type_params[0])) {
-      out = out.append(fd.name);
-    }
-  }
-  return out;
-}
-
-pub function const_arg_text(text: string): string {
-  let hex = text.len() > 2 && text[0] == b'0' && (text[1] == b'x' || text[1] == b'X');
-  let at = 0;
-  if (hex) {
-    at = 2;
-  }
-  while (at + 1 < text.len() && text[at] == b'0') {
-    at += 1;
-  }
-  if (!hex) {
-    return slice_unchecked(text, at, text.len()).to_owned();
-  }
-  if (text.len() - at > 15) {
-    return "99999999999";
-  }
-  return util.i64_to_string(util.lit_to_i64(text));
-}
-
 pub function const_arg_fits(spelling: string): bool {
   return spelling.len() <= 10 && util.lit_to_i64(spelling) <= 2147483647;
-}
-
-function const_bracket_spelling(e: ast.Expr): string {
-  if let ast.ExprNumber(n) = e {
-    if (!n.is_float && n.suffix.len() == 0) {
-      return const_arg_text(n.text);
-    }
-  }
-  if let ast.ExprIdent(id) = e {
-    return id.name;
-  }
-  return "";
-}
-
-function rta_type_spelling(e: ast.Expr, types: string[], shadow: string[]): string {
-  if let ast.ExprIdent(id) = e {
-    if (util.has_str(shadow, id.name)) {
-      return "";
-    }
-    if (util.has_str(types, id.name) || id.name == "bool" || id.name == "char" || id.name == "str") {
-      return id.name;
-    }
-    return "";
-  }
-  if let ast.ExprIndex(ix) = e {
-    let head = rta_type_spelling(ix.array, types, shadow);
-    let arg = rta_type_spelling(ix.index, types, shadow);
-    if (head.len() > 0 && arg.len() > 0) {
-      return head + "[" + arg + "]";
-    }
-  }
-  if let ast.ExprTuple(tl) = e {
-    let parts: string[] = [];
-    for el in tl.elements {
-      let part = rta_type_spelling(el, types, shadow);
-      if (part.len() == 0) {
-        return "";
-      }
-      parts = parts.append(part);
-    }
-    if (parts.len() > 1) {
-      return "(" + parts.join(", ") + ")";
-    }
-  }
-  return "";
-}
-
-function rta_callee_name(callee: ast.Expr, shadow: string[]): string {
-  if let ast.ExprIdent(fid) = callee {
-    if (util.has_str(shadow, fid.name)) {
-      return "";
-    }
-    return fid.name;
-  }
-  if let ast.ExprFieldAccess(fa) = callee {
-    if let ast.ExprIdent(mid) = fa.obj {
-      if (util.has_str(shadow, mid.name)) {
-        return "";
-      }
-      return mid.name + "." + fa.field;
-    }
-  }
-  return "";
 }
 
 function irt_param_type(params: ast.ParamDecl[], name: string): string {
@@ -13979,91 +13530,11 @@ function irt_call_ret(name: string, call: ast.ExprCall, params: ast.ParamDecl[],
   return "";
 }
 
-pub function erase_view_spelling(ty: string): string {
-  return fold_view_spelling(erase_str_names(ty));
-}
-
-function view_opens_at(ty: string, i: i32): bool {
-  if (i + 1 < ty.len() && ty[i + 1] == b']') {
-    return false;
-  }
-  if (i == 0) {
-    return true;
-  }
-  let prev = ty[i - 1];
-  return prev == b'(' || prev == b'[' || prev == b',' || prev == b' ';
-}
-
-function fold_view_spelling(ty: string): string {
-  for i in 0..ty.len() {
-    if (ty[i] == b'[' && view_opens_at(ty, i)) {
-      let close = typeref.matching_bracket(ty, i);
-      if (close < 0) {
-        return ty;
-      }
-      let inner = fold_view_spelling(slice_unchecked(ty, i + 1, close).to_owned());
-      return slice_unchecked(ty, 0, i) + inner + "[]" + fold_view_spelling(slice_unchecked(ty, close + 1, ty.len()).to_owned());
-    }
-  }
-  return ty;
-}
-
-function erase_str_names(ty: string): string {
-  let out = "";
-  let start = 0;
-  let i = 0;
-  while (i < ty.len()) {
-    if (!typeref.ident_byte(ty[i] as i32)) {
-      i += 1;
-      continue;
-    }
-    let j = i;
-    while (j < ty.len() && typeref.ident_byte(ty[j] as i32)) {
-      j += 1;
-    }
-    let qualified = i > 0 && (ty[i - 1] == b'.' || ty[i - 1] == b':') || j < ty.len() && (ty[j] == b'.' || ty[j] == b':');
-    if (j - i == 3 && !qualified && util.str_range_eq(ty, i, j, "str")) {
-      out = out + slice_unchecked(ty, start, i) + "string";
-      start = j;
-    }
-    i = j;
-  }
-  if (start == 0) {
-    return ty;
-  }
-  return out + slice_unchecked(ty, start, ty.len());
-}
-
-pub function receiver_base(receiver: string): string {
-  let tuple = tuple_namespace(receiver);
-  if (tuple.len() > 0) {
-    return tuple;
-  }
-  return util.base_type_name(erase_view_spelling(receiver));
-}
-
-// tuple_namespace names the method namespace of a tuple spelling, `tuple2`
-// for `(A, B)`, and is empty for any other spelling.
-pub function tuple_namespace(spelling: string): string {
-  if (!util.is_tuple_type_name(spelling)) {
-    return "";
-  }
-  let r = typeref.parse_type_ref(spelling);
-  if (!r.is_tuple || r.array_depth > 0) {
-    return "";
-  }
-  return tuple_arity_namespace(r.args.len());
-}
-
-pub function tuple_arity_namespace(arity: i32): string {
-  return "tuple" + util.i32_to_string(arity);
-}
-
 pub function decl_key(fd: ast.FuncDecl): string {
   if (fd.receiver_type.len() == 0) {
     return fd.name;
   }
-  return receiver_base(fd.receiver_type) + "." + fd.name;
+  return typeref.receiver_base(fd.receiver_type) + "." + fd.name;
 }
 
 pub function receiver_namespace(receiver: string): string {
@@ -14074,7 +13545,7 @@ pub function receiver_namespace(receiver: string): string {
   if (r.is_view) {
     return "slice";
   }
-  return receiver_base(receiver);
+  return typeref.receiver_base(receiver);
 }
 
 pub function spells_view(ty: string): bool {
@@ -14082,7 +13553,7 @@ pub function spells_view(ty: string): bool {
   let n = ty.len();
   while (i < n) {
     let b = ty[i];
-    if (b == b'[' && view_opens_at(ty, i)) {
+    if (b == b'[' && typeref.view_opens_at(ty, i)) {
       return true;
     }
     if (b == b's' && i + 2 < n && ty[i + 1] == b't' && ty[i + 2] == b'r'
@@ -14105,7 +13576,7 @@ pub function erase_view_structs(sds: ast.StructDecl[]): ast.StructDecl[] {
 function erase_view_struct(sd: ast.StructDecl): ast.StructDecl {
   let fields: ast.StructFieldDecl[] = [];
   for f in sd.fields {
-    fields = fields.append(ast.StructFieldDecl { ...f, type_name: erase_view_spelling(f.type_name), fn_ret: erase_view_spelling(f.fn_ret), fn_param_types: f.fn_param_types.map((t: string): string => erase_view_spelling(t)) });
+    fields = fields.append(ast.StructFieldDecl { ...f, type_name: typeref.erase_view_spelling(f.type_name), fn_ret: typeref.erase_view_spelling(f.fn_ret), fn_param_types: f.fn_param_types.map((t: string): string => typeref.erase_view_spelling(t)) });
   }
   return ast.StructDecl { ...sd, fields: fields };
 }
@@ -14239,147 +13710,6 @@ function claim_method_name(fd0: ast.FuncDecl, tname: string, own keys: util.Name
   return MethodClaim { fn: renamed_fd, keys: util.grown(keys, rkey), traits: traits.append(tname) };
 }
 
-pub function derive_method_name(kind: string): string {
-  return match (kind) {
-    "Display" => "to_string",
-    "Debug" => "to_debug",
-    "Json" => "to_json",
-    "FromJson" => "from_json_value",
-    "Eq" => "eq",
-    "Ord" => "cmp",
-    "Hash" => "hash",
-    "Default" => "default",
-    _ => "",
-  };
-}
-
-// The impls of mod and one impl for each trait that a struct or an enum
-// derives, so that a lowering finds a derived method as it finds an
-// explicit one.
-pub function impls_with_derives(mod: ast.Module): ast.ImplInfo[] {
-  let out = mod.impls;
-  let seen: string[] = [];
-  for sd in mod.structs {
-    let owner = sd.name;
-    if (sd.enum_owner.len() > 0) {
-      owner = sd.enum_owner;
-    }
-    for d in sd.derives {
-      let name = derive_simple_name(d);
-      let method = derive_method_name(name);
-      if (method.len() == 0 || util.has_str(seen, owner + " " + d)) {
-        continue;
-      }
-      seen = seen.append(owner + " " + d);
-      let module = "";
-      if (d.len() > name.len()) {
-        module = slice_unchecked(d, 0, d.len() - name.len() - 1).to_owned();
-      }
-      out = out.append(ast.ImplInfo { trait_name: name, impl_type: owner, type_params: [], all_type_params: sd.type_params, bounds: [], method_names: [method], trait_spelling: d, trait_ref: "", assoc_names: [], assoc_values: [], trait_module: module, module: sd.module, line: sd.line, col: sd.col, trait_line: sd.line, trait_col: sd.col });
-    }
-  }
-  return out;
-}
-
-pub function resolve_dyn_traits(mod: ast.Module): ast.Module {
-  let bases: string[] = [];
-  let served: string[][] = [];
-  for fd in mod.funcs {
-    let own: string[] = [];
-    let base = "";
-    if (fd.receiver_type.len() > 0 && !fd.receiver_type.ends_with("[]")) {
-      base = receiver_base(fd.receiver_type);
-      if (fd.impl_trait.len() > 0) {
-        own = own.append(fd.impl_trait);
-      }
-    }
-    bases = bases.append(base);
-    served = served.append(own);
-  }
-  let ix = util.name_index(bases);
-  for im in impls_with_derives(mod) {
-    if (im.trait_name.len() > 0 && !im.impl_type.ends_with("[]")) {
-      let bn = receiver_base(im.impl_type);
-      for ri in trait_closure(mod.trait_reqs, im.trait_name, im.trait_module) {
-        let req = mod.trait_reqs[ri];
-        for m in req.provided {
-          let at = answering_method(mod.funcs, ix, bn, m, req.trait_name);
-          if (at >= 0 && !util.has_str(served[at], im.trait_name)) {
-            served = served.with(at, served[at].append(im.trait_name));
-          }
-        }
-      }
-    }
-  }
-  let out: ast.FuncDecl[] = [];
-  for i in 0..mod.funcs.len() {
-    let fd = mod.funcs[i];
-    if (fd.dyn_traits.len() > 0 || served[i].len() > 0) {
-      fd = ast.FuncDecl { ...fd, dyn_traits: served[i], streams: [] };
-    }
-    out = out.append(fd);
-  }
-  return ast.Module { ...mod, funcs: out };
-}
-
-function answering_method(funcs: ast.FuncDecl[], ix: util.NameIndex, bn: string, m: string, tn: string): i32 {
-  let inherent: i32 = -1;
-  let i = ix.chain(bn);
-  while (i >= 0) {
-    if (ix.names[i] == bn && derive_simple_name(funcs[i].name) == m) {
-      if (funcs[i].impl_trait == tn) {
-        return i;
-      }
-      if (funcs[i].impl_trait.len() == 0 && inherent < 0) {
-        inherent = i;
-      }
-    }
-    i = ix.next[i];
-  }
-  return inherent;
-}
-
-function trait_closure(reqs: ast.TraitReq[], tn: string, module: string): i32[] {
-  let out: i32[] = [];
-  let first = trait_req_index(reqs, tn, module);
-  if (first >= 0) {
-    out = out.append(first);
-  }
-  let k = 0;
-  while (k < out.len()) {
-    let r = reqs[out[k]];
-    for sup in r.supertraits {
-      let at = trait_req_index(reqs, util.base_type_name(sup), r.module);
-      if (at >= 0 && util.index_of_i32(out, at) < 0) {
-        out = out.append(at);
-      }
-    }
-    k += 1;
-  }
-  return out;
-}
-
-function trait_req_index(reqs: ast.TraitReq[], tn: string, module: string): i32 {
-  let base = util.base_type_name(tn);
-  let name = derive_simple_name(base);
-  let owner = module;
-  if (base.len() > name.len()) {
-    owner = slice_unchecked(base, 0, base.len() - name.len() - 1).to_owned();
-  }
-  let any: i32 = -1;
-  for i in 0..reqs.len() {
-    if (reqs[i].trait_name == name) {
-      if (reqs[i].module == owner) {
-        return i;
-      }
-      if (any < 0) {
-        any = i;
-      }
-    }
-  }
-  return any;
-}
-
 pub function dyn_trait_set(ty: string): string[] {
   let out: string[] = [];
   if (ty.len() <= 4 || !ty.starts_with("dyn ")) {
@@ -14402,11 +13732,11 @@ function answers_traits(fd: ast.FuncDecl, traits: string[], method: string): boo
   if (traits.len() == 0) {
     return fd.name == method;
   }
-  if (derive_simple_name(fd.name) != method) {
+  if (typeref.derive_simple_name(fd.name) != method) {
     return false;
   }
   for t in traits {
-    if (util.has_str(fd.dyn_traits, derive_simple_name(util.base_type_name(t)))) {
+    if (util.has_str(fd.dyn_traits, typeref.derive_simple_name(util.base_type_name(t)))) {
       return true;
     }
   }
@@ -14457,7 +13787,7 @@ pub function route_inherited_defaults(mod: ast.Module): ast.Module {
 }
 
 pub function is_inherited_default(impls: ast.ImplInfo[], reqs: ast.TraitReq[], fd: ast.FuncDecl): bool {
-  let name = derive_simple_name(fd.name);
+  let name = typeref.derive_simple_name(fd.name);
   if (!has_default_sig(reqs, fd.impl_trait, name)) {
     return false;
   }
@@ -14486,7 +13816,7 @@ function has_default_sig(reqs: ast.TraitReq[], trait_name: string, name: string)
 // The function is the `drop` of its receiver type.
 pub function drop_provider(fd: ast.FuncDecl): bool {
   let provider = fd.impl_trait == "Drop" || fd.impl_trait == "" && util.index_of_str(fd.dyn_traits, "Drop") >= 0;
-  return provider && derive_simple_name(fd.name) == "drop" && fd.receiver_type != "";
+  return provider && typeref.derive_simple_name(fd.name) == "drop" && fd.receiver_type != "";
 }
 
 // The mark of a derive whose qualifier its module does not import. With the
@@ -14504,7 +13834,7 @@ pub function derive_spelling(d: string): string {
 // Whether `mod` imports the qualifier of the derive `d`. A derive with no
 // qualifier needs no import.
 pub function derive_qualifier_imported(mod: ast.Module, d: string): bool {
-  let name = derive_simple_name(d);
+  let name = typeref.derive_simple_name(d);
   if (name.len() == d.len()) {
     return true;
   }
@@ -14517,23 +13847,10 @@ pub function derive_qualifier_imported(mod: ast.Module, d: string): bool {
   return false;
 }
 
-pub function derive_simple_name(name: string): string {
-  let last_dot: i32 = -1;
-  for i in 0..name.len() {
-    if (name[i] == b'.') {
-      last_dot = i;
-    }
-  }
-  if (last_dot >= 0) {
-    return slice_unchecked(name, last_dot + 1, name.len()).to_owned();
-  }
-  return name;
-}
-
 function derive_kinds(derives: string[]): string[] {
   let kinds: string[] = [];
   for d in derives {
-    kinds = kinds.append(derive_simple_name(d));
+    kinds = kinds.append(typeref.derive_simple_name(d));
   }
   return kinds;
 }
@@ -14654,7 +13971,7 @@ function attr_conflict(attrs: DeclAttr[], next_attr: DeclAttr): string {
 
 // Whether the derive `d` makes a method that takes a value of the type without `own`.
 function derived_method_reads_value(d: string): bool {
-  let kind = derive_simple_name(d);
+  let kind = typeref.derive_simple_name(d);
   return kind != "Default" && kind != "FromJson";
 }
 
@@ -15100,7 +14417,7 @@ function parse_impl_decl(p: Par): (ast.FuncDecl[], string, string, string[], str
   if (open && p.peek_punct() == "}") {
     p = p.advance();
   }
-  return (out, derive_simple_name(strip_struct_base(trait_name)), impl_type, impl_tps, impl_tbs, method_names, trait_spelling, ImplDecl { trait_ref: trait_name, type_ref: impl_type, type_params: impl_tpl.tnames, bounds: impl_tpl.tbounds, methods: out, line: iline, col: icol, trait_line: first_at.peek_line(), trait_col: first_at.peek_col(), assoc_names: assoc_names, assoc_values: assoc_values }, impl_bad, p);
+  return (out, typeref.derive_simple_name(strip_struct_base(trait_name)), impl_type, impl_tps, impl_tbs, method_names, trait_spelling, ImplDecl { trait_ref: trait_name, type_ref: impl_type, type_params: impl_tpl.tnames, bounds: impl_tpl.tbounds, methods: out, line: iline, col: icol, trait_line: first_at.peek_line(), trait_col: first_at.peek_col(), assoc_names: assoc_names, assoc_values: assoc_values }, impl_bad, p);
 }
 
 function is_builtin_generic_base(b: string): bool {
@@ -15652,7 +14969,7 @@ function trait_const_reads(m: ast.FuncDecl, body: ast.Stmt[], consts: string[], 
 }
 
 pub function inherit_default(m: ast.FuncDecl, trait_params: string[], trait_consts: string[], im: ast.ImplInfo): ast.FuncDecl {
-  let args = type_args_of(im.trait_ref);
+  let args = typeref.type_args_of(im.trait_ref);
   let from: string[] = [];
   let to: string[] = [];
   for v in m.all_type_params {
@@ -15768,7 +15085,7 @@ function parse_trait_decl(p: Par): (TraitDefault[], ast.TraitReq, ast.TraitDecl,
   if (tname.len() > 0) {
     p = p.advance();
   }
-  let simple = derive_simple_name(tname);
+  let simple = typeref.derive_simple_name(tname);
   // Trait parameters bind arguments in requirements and inherited methods.
   let (trait_tps, trait_tp_p) = parse_type_param_list(p);
   p = trait_tp_p;
@@ -16414,13 +15731,13 @@ function parse_module_flagged(toks: lexer.Token[], verbatim: bool): (ast.Module,
     parsed = ast.Module { ...parsed, funcs: settle_const_types(parsed.funcs, structs, parsed.enums), substituted_consts: inferred };
     parsed = desugar_trait_params(parsed, trait_decl_names(traits), false);
   }
-  let labelled = labels.resolve_labels_module(resolve_assoc_projections(parsed));
+  let labelled = labels.resolve_labels_module(assocproj.resolve_assoc_projections(parsed));
   if (!verbatim) {
     labelled = variantfields.resolve_variant_fields_module(labelled);
   }
   let settled = ast.Module { ...labelled, funcs: settle.settle_funcs(labelled.funcs, labelled.structs) };
   if (!verbatim) {
-    settled = route_inherited_defaults(resolve_dyn_traits(typevars.rename_type_vars_module(settled)));
+    settled = route_inherited_defaults(dyntraits.resolve_dyn_traits(typevars.rename_type_vars_module(settled)));
   }
   return (settled, traits, impl_decls, flines, inline_hints);
 }
@@ -16594,7 +15911,7 @@ pub function merge_module(into: ast.Module, from: ast.Module): ast.Module {
   for nti in 0..from.trait_reqs.len() {
     ntreqs = ntreqs.append(from.trait_reqs[nti]);
   }
-  return resolve_assoc_projections(ast.Module { ...into, funcs: nfuncs, structs: nstructs, enums: concat_enums(into.enums, from.enums), resources: nresources, exports: nexports, marks: nmarks, impls: nimpls, trait_reqs: ntreqs, trait_decls: ntdecls });
+  return assocproj.resolve_assoc_projections(ast.Module { ...into, funcs: nfuncs, structs: nstructs, enums: concat_enums(into.enums, from.enums), resources: nresources, exports: nexports, marks: nmarks, impls: nimpls, trait_reqs: ntreqs, trait_decls: ntdecls });
 }
 
 pub function merge_module_prefixed(into: ast.Module, from: ast.Module, prefix: string): ast.Module {
@@ -16634,128 +15951,5 @@ pub function merge_module_prefixed(into: ast.Module, from: ast.Module, prefix: s
   for nti in 0..from.trait_reqs.len() {
     ntreqs = ntreqs.append(from.trait_reqs[nti]);
   }
-  return resolve_assoc_projections(ast.Module { ...into, funcs: nfuncs, structs: nstructs, enums: concat_enums(into.enums, from.enums), resources: nresources, exports: nexports, marks: nmarks, impls: nimpls, trait_reqs: ntreqs, trait_decls: ntdecls });
-}
-
-function subst_impl_params(im: ast.ImplInfo, base: string, bound: string): string {
-  if (im.all_type_params.len() == 0) {
-    return bound;
-  }
-  let pats = type_args_of(im.impl_type);
-  let args = type_args_of(base);
-  if (pats.len() == 0 || pats.len() != args.len()) {
-    return bound;
-  }
-  let ps: string[] = [];
-  let cs: string[] = [];
-  for k in 0..pats.len() {
-    if (typeref.tp_index(pats[k], im.all_type_params) >= 0) {
-      ps = ps.append(pats[k]);
-      cs = cs.append(args[k]);
-    }
-  }
-  if (ps.len() == 0) {
-    return bound;
-  }
-  return typeref.subst_ty(bound, ps, cs);
-}
-
-function assoc_binding_for(impls: ast.ImplInfo[], base: string, name: string): string {
-  let bare = util.base_type_name(base);
-  for im in impls {
-    if (util.base_type_name(im.impl_type) == bare) {
-      for i in 0..im.assoc_names.len() {
-        if (im.assoc_names[i] == name && i < im.assoc_values.len()) {
-          return subst_impl_params(im, base, im.assoc_values[i]);
-        }
-      }
-    }
-  }
-  return "";
-}
-
-pub function resolve_proj_in_type(t: string, impls: ast.ImplInfo[]): string {
-  if (!util.contains(t, "::")) {
-    return t;
-  }
-  let out = "";
-  let run = 0;
-  let i = 0;
-  while (i < t.len()) {
-    if (i + 1 < t.len() && t[i] == b':' && t[i + 1] == b':') {
-      out += slice_unchecked(t, run, i);
-      run = i;
-      let bs = out.len();
-      if (bs > 0 && out[bs - 1] == b']') {
-        let depth = 0;
-        let j = bs;
-        while (j > 0) {
-          j -= 1;
-          if (out[j] == b']') {
-            depth += 1;
-          }
-          if (out[j] == b'[') {
-            depth -= 1;
-            if (depth == 0) {
-              bs = j;
-              j = 0;
-            }
-          }
-        }
-      }
-      while (bs > 0 && typeref.ident_byte(out[bs - 1] as i32)) {
-        bs -= 1;
-      }
-      let base = slice_unchecked(out, bs, out.len()).to_owned();
-      let ns = i + 2;
-      let ne = ns;
-      while (ne < t.len() && typeref.ident_byte(t[ne] as i32)) {
-        ne += 1;
-      }
-      let nm = slice_unchecked(t, ns, ne).to_owned();
-      let bound = assoc_binding_for(impls, base, nm);
-      if (base.len() > 0 && nm.len() > 0 && bound.len() > 0) {
-        out = slice_unchecked(out, 0, bs) + bound;
-        i = ne;
-        run = i;
-        continue;
-      }
-    }
-    i += 1;
-  }
-  return out + slice_unchecked(t, run, t.len());
-}
-
-pub function resolve_assoc_projections(mod: ast.Module): ast.Module {
-  let any = false;
-  for im in mod.impls {
-    if (im.assoc_names.len() > 0) {
-      any = true;
-    }
-  }
-  if (!any) {
-    return mod;
-  }
-  let fs: ast.FuncDecl[] = [];
-  for f in mod.funcs {
-    let ps: ast.ParamDecl[] = [];
-    for pd in f.params {
-      ps = ps.append(ast.ParamDecl { ...pd, type_name: resolve_proj_in_type(pd.type_name, mod.impls) });
-    }
-    fs = fs.append(ast.FuncDecl {
-      ...f,
-      params: ps,
-      ret_type: resolve_proj_in_type(f.ret_type, mod.impls),
-      receiver_type: resolve_proj_in_type(f.receiver_type, mod.impls),
-    });
-  }
-  let sds: ast.StructDecl[] = [];
-  for sd in mod.structs {
-    let flds: ast.StructFieldDecl[] = [];
-    for fd in sd.fields {
-      flds = flds.append(ast.StructFieldDecl { ...fd, type_name: resolve_proj_in_type(fd.type_name, mod.impls) });
-    }
-    sds = sds.append(ast.StructDecl { ...sd, fields: flds });
-  }
-  return ast.Module { ...mod, funcs: fs, structs: sds };
+  return assocproj.resolve_assoc_projections(ast.Module { ...into, funcs: nfuncs, structs: nstructs, enums: concat_enums(into.enums, from.enums), resources: nresources, exports: nexports, marks: nmarks, impls: nimpls, trait_reqs: ntreqs, trait_decls: ntdecls });
 }

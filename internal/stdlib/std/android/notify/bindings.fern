@@ -48,7 +48,7 @@ pub function (x: Notification_Builder) local(): jni.Local {
 }
 
 // The class android.app.Notification.Builder and the IDs of its members.
-pub struct Notification_BuilderClass { class: jni.GlobalClass, id_new_context: jni.MethodId, id_new_context_string: Option[jni.MethodId], id_build: jni.MethodId, id_set_auto_cancel: jni.MethodId, id_set_content_intent: jni.MethodId, id_set_content_text: jni.MethodId, id_set_content_title: jni.MethodId, id_set_ongoing: jni.MethodId, id_set_progress: jni.MethodId, id_set_small_icon: jni.MethodId, id_set_style: jni.MethodId }
+pub struct Notification_BuilderClass { class: jni.GlobalClass, id_new_context: jni.MethodId, id_new_context_string: Option[jni.MethodId], id_add_action: jni.MethodId, id_build: jni.MethodId, id_set_auto_cancel: jni.MethodId, id_set_content_intent: jni.MethodId, id_set_content_text: jni.MethodId, id_set_content_title: jni.MethodId, id_set_ongoing: jni.MethodId, id_set_progress: jni.MethodId, id_set_small_icon: jni.MethodId, id_set_style: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
@@ -58,6 +58,8 @@ pub function notification_builder_class(e: jni.Env): Result[Notification_Builder
   let id_new_context = jni.get_method_id(e, class, "<init>", "(Landroid/content/Context;)V");
   jni.check_lookup(e, held)?;
   let id_new_context_string = jni.optional_method_id(e, class, "<init>", "(Landroid/content/Context;Ljava/lang/String;)V");
+  let id_add_action = jni.get_method_id(e, class, "addAction", "(ILjava/lang/CharSequence;Landroid/app/PendingIntent;)Landroid/app/Notification$Builder;");
+  jni.check_lookup(e, held)?;
   let id_build = jni.get_method_id(e, class, "build", "()Landroid/app/Notification;");
   jni.check_lookup(e, held)?;
   let id_set_auto_cancel = jni.get_method_id(e, class, "setAutoCancel", "(Z)Landroid/app/Notification$Builder;");
@@ -76,7 +78,7 @@ pub function notification_builder_class(e: jni.Env): Result[Notification_Builder
   jni.check_lookup(e, held)?;
   let id_set_style = jni.get_method_id(e, class, "setStyle", "(Landroid/app/Notification$Style;)Landroid/app/Notification$Builder;");
   jni.check_lookup(e, held)?;
-  return Ok(Notification_BuilderClass { class: held, id_new_context: id_new_context, id_new_context_string: id_new_context_string, id_build: id_build, id_set_auto_cancel: id_set_auto_cancel, id_set_content_intent: id_set_content_intent, id_set_content_text: id_set_content_text, id_set_content_title: id_set_content_title, id_set_ongoing: id_set_ongoing, id_set_progress: id_set_progress, id_set_small_icon: id_set_small_icon, id_set_style: id_set_style });
+  return Ok(Notification_BuilderClass { class: held, id_new_context: id_new_context, id_new_context_string: id_new_context_string, id_add_action: id_add_action, id_build: id_build, id_set_auto_cancel: id_set_auto_cancel, id_set_content_intent: id_set_content_intent, id_set_content_text: id_set_content_text, id_set_content_title: id_set_content_title, id_set_ongoing: id_set_ongoing, id_set_progress: id_set_progress, id_set_small_icon: id_set_small_icon, id_set_style: id_set_style });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -110,6 +112,18 @@ pub function (c: Notification_BuilderClass) new_context_string(e: jni.Env, a0: C
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.jvalue_set_int(args, 1, s1.ref);
   let got = jni.new_object_a(e, c.class.borrow(), id, args).ref;
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(Notification_Builder { ref: got });
+}
+
+// android.app.Notification.Builder.addAction(ILjava/lang/CharSequence;Landroid/app/PendingIntent;)Landroid/app/Notification$Builder;
+pub function (c: Notification_BuilderClass) add_action(e: jni.Env, self: Notification_Builder, a0: i32, a1: jni.Object, a2: PendingIntent): Result[Notification_Builder, jni.JavaError] {
+  let args = jni.jvalue_alloc(3);
+  jni.jvalue_set_int(args, 0, a0 as usize);
+  jni.jvalue_set_int(args, 1, a1.ref);
+  jni.jvalue_set_int(args, 2, a2.ref);
+  let got = jni.invoke(e, 0, self.ref, c.id_add_action, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(Notification_Builder { ref: got });
@@ -450,7 +464,7 @@ pub function (x: PendingIntent) local(): jni.Local {
 }
 
 // The class android.app.PendingIntent and the IDs of its members.
-pub struct PendingIntentClass { class: jni.GlobalClass, id_get_activity: jni.StaticMethodId }
+pub struct PendingIntentClass { class: jni.GlobalClass, id_get_activity: jni.StaticMethodId, id_get_service: jni.StaticMethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
@@ -459,7 +473,9 @@ pub function pending_intent_class(e: jni.Env): Result[PendingIntentClass, jni.Ja
   let class = held.borrow();
   let id_get_activity = jni.get_static_method_id(e, class, "getActivity", "(Landroid/content/Context;ILandroid/content/Intent;I)Landroid/app/PendingIntent;");
   jni.check_lookup(e, held)?;
-  return Ok(PendingIntentClass { class: held, id_get_activity: id_get_activity });
+  let id_get_service = jni.get_static_method_id(e, class, "getService", "(Landroid/content/Context;ILandroid/content/Intent;I)Landroid/app/PendingIntent;");
+  jni.check_lookup(e, held)?;
+  return Ok(PendingIntentClass { class: held, id_get_activity: id_get_activity, id_get_service: id_get_service });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -475,6 +491,19 @@ pub function (c: PendingIntentClass) get_activity(e: jni.Env, a0: Context, a1: i
   jni.jvalue_set_int(args, 2, a2.ref);
   jni.jvalue_set_int(args, 3, a3 as usize);
   let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_get_activity, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(PendingIntent { ref: got });
+}
+
+// android.app.PendingIntent.getService(Landroid/content/Context;ILandroid/content/Intent;I)Landroid/app/PendingIntent;
+pub function (c: PendingIntentClass) get_service(e: jni.Env, a0: Context, a1: i32, a2: Intent, a3: i32): Result[PendingIntent, jni.JavaError] {
+  let args = jni.jvalue_alloc(4);
+  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 1, a1 as usize);
+  jni.jvalue_set_int(args, 2, a2.ref);
+  jni.jvalue_set_int(args, 3, a3 as usize);
+  let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_get_service, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(PendingIntent { ref: got });
@@ -565,21 +594,37 @@ pub function (x: Intent) local(): jni.Local {
 }
 
 // The class android.content.Intent and the IDs of its members.
-pub struct IntentClass { class: jni.GlobalClass, id_set_action: jni.MethodId }
+pub struct IntentClass { class: jni.GlobalClass, id_new: jni.MethodId, id_set_action: jni.MethodId, id_set_class_name: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function intent_class(e: jni.Env): Result[IntentClass, jni.JavaError] {
   let held = jni.global_class(e, "android/content/Intent")?;
   let class = held.borrow();
+  let id_new = jni.get_method_id(e, class, "<init>", "(Ljava/lang/String;)V");
+  jni.check_lookup(e, held)?;
   let id_set_action = jni.get_method_id(e, class, "setAction", "(Ljava/lang/String;)Landroid/content/Intent;");
   jni.check_lookup(e, held)?;
-  return Ok(IntentClass { class: held, id_set_action: id_set_action });
+  let id_set_class_name = jni.get_method_id(e, class, "setClassName", "(Ljava/lang/String;Ljava/lang/String;)Landroid/content/Intent;");
+  jni.check_lookup(e, held)?;
+  return Ok(IntentClass { class: held, id_new: id_new, id_set_action: id_set_action, id_set_class_name: id_set_class_name });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: IntentClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
+}
+
+// android.content.Intent.<init>(Ljava/lang/String;)V
+pub function (c: IntentClass) new(e: jni.Env, a0: string): Result[Intent, jni.JavaError] {
+  let s0 = jni.checked_string(e, a0)?;
+  defer jni.delete_local_ref(e, s0);
+  let args = jni.jvalue_alloc(1);
+  jni.jvalue_set_int(args, 0, s0.ref);
+  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(Intent { ref: got });
 }
 
 // android.content.Intent.setAction(Ljava/lang/String;)Landroid/content/Intent;
@@ -589,6 +634,21 @@ pub function (c: IntentClass) set_action(e: jni.Env, self: Intent, a0: string): 
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, s0.ref);
   let got = jni.invoke(e, 0, self.ref, c.id_set_action, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(Intent { ref: got });
+}
+
+// android.content.Intent.setClassName(Ljava/lang/String;Ljava/lang/String;)Landroid/content/Intent;
+pub function (c: IntentClass) set_class_name(e: jni.Env, self: Intent, a0: string, a1: string): Result[Intent, jni.JavaError] {
+  let s0 = jni.checked_string(e, a0)?;
+  defer jni.delete_local_ref(e, s0);
+  let s1 = jni.checked_string(e, a1)?;
+  defer jni.delete_local_ref(e, s1);
+  let args = jni.jvalue_alloc(2);
+  jni.jvalue_set_int(args, 0, s0.ref);
+  jni.jvalue_set_int(args, 1, s1.ref);
+  let got = jni.invoke(e, 0, self.ref, c.id_set_class_name, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(Intent { ref: got });

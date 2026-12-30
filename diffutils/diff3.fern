@@ -1,6 +1,7 @@
 import "std/errno";
 import "../coreutils/lib/gnu";
 import "diff";
+import "std/process";
 
 const EXIT_TROUBLE: i32 = 2;
 
@@ -221,14 +222,14 @@ function read_diff(cfg: Cfg, a: string, b: string): u8[] {
 }
 
 function spawn_diff(prog: string, argv: string[]): u8[] {
-  let p = match (pipe()) {
+  let p = match (process.new_pipe()) {
     Ok(p) => p,
     Err(e) => {
       fatal("pipe: " + gnu.io_error_text(e));
       return __alloc_u8(0);
     },
   };
-  let pid = proc_fork();
+  let pid = process.fork();
   if (pid == 0) {
     p.w.dup_onto(1);
     let rc = gnu.exec_command(prog, argv, environ());
@@ -246,7 +247,7 @@ function spawn_diff(prog: string, argv: string[]): u8[] {
     },
   };
   p.r.close();
-  check_status(prog, proc_waitpid_status(pid));
+  check_status(prog, process.wait_status(pid));
   return out;
 }
 

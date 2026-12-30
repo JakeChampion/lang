@@ -7,11 +7,12 @@ import (
 	"testing"
 )
 
-const procExecReclaimSrc = `function main(): i32 {
+const procExecReclaimSrc = `import "std/process";
+function main(): i32 {
     let i: i32 = 0;
     while (i < 20) {
-        if (proc_exec("/nonexistent/x", ["a", "bb"]) >= 0) { return 99; }
-        if (proc_exec_as("/nonexistent/y", ["y", "c"], ["K=V", "L=W"]) >= 0) { return 98; }
+        if (process.exec("/nonexistent/x", ["a", "bb"]) >= 0) { return 99; }
+        if (process.exec_as("/nonexistent/y", ["y", "c"], ["K=V", "L=W"]) >= 0) { return 98; }
         i = i + 1;
     }
     let r = subprocess("echo", ["hello", "world"], "");

@@ -3,6 +3,7 @@
 import "../block";
 import "./cart";
 import "./draw";
+import "./plotter";
 import "./ppu";
 import "./second";
 import "./solver";
@@ -143,14 +144,16 @@ pub function wait(g: block.Block): () {
   advance(g, if (left < 6) { 6 } else { left });
 }
 
-// The next bit of the pad. After the 16 bits, each bit is 1.
-function pad(g: block.Block): i32 {
+// The next bit of the pad whose bits start at the bit `at`. After the 16
+// bits, each bit is 1.
+function pad(g: block.Block, at: i32): i32 {
   if (get(g, state.STROBE) != 0) {
-    return get(g, state.KEYS) >> 15 & 1;
+    return get(g, state.KEYS) >> at + 15 & 1;
   }
   let bits = get(g, state.SHIFT);
-  set(g, state.SHIFT, bits << 1 & 0xFFFF | 1);
-  return bits >> 15 & 1;
+  let own = bits >> at & 0xFFFF;
+  set(g, state.SHIFT, bits & ~(0xFFFF << at) | (own << 1 & 0xFFFF | 1) << at);
+  return own >> 15;
 }
 
 // The time between two pictures, the end of a line, and the time in which
@@ -187,7 +190,9 @@ function system_read(g: block.Block, a: i32): i32 {
     0x4216 => get(g, state.PRODUCT) & 0xFF,
     0x4217 => get(g, state.PRODUCT) >> 8,
     0x4218 => get(g, state.PADS) & 0xFF,
-    0x4219 => get(g, state.PADS) >> 8,
+    0x4219 => get(g, state.PADS) >> 8 & 0xFF,
+    0x421A => get(g, state.PADS) >> 16 & 0xFF,
+    0x421B => get(g, state.PADS) >> 24 & 0xFF,
     _ => if (a > 0x4219 && a < 0x4220) { 0 } else { open },
   };
 }
@@ -207,10 +212,10 @@ function port_read(g: block.Block, a: i32): i32 {
     return block.byte(g, state.COPIES + (a & 0x7F));
   }
   if (a == 0x4016) {
-    return open & 0xFC | pad(g);
+    return open & 0xFC | pad(g, 0);
   }
   if (a == 0x4017) {
-    return open & 0xE0 | 0x1C;
+    return open & 0xE0 | 0x1C | pad(g, 16);
   }
   return if (a >= 0x4200 && a < 0x4300) { system_read(g, a) } else { open };
 }
@@ -359,7 +364,7 @@ function port(a: i32): bool {
 
 // The offset in the block of the byte `a` of the memory of the cartridge,
 // or -1. A small memory shows more than once.
-function save_at(g: block.Block, a: i32): i32 {
+pub function save_at(g: block.Block, a: i32): i32 {
   let bytes = get(g, state.RAM_BYTES);
   if (bytes == 0) {
     return -1;
@@ -382,7 +387,7 @@ function solver_status(g: block.Block, a: i32): bool {
 // The byte at `a` of a page that is not plain memory.
 function odd_load(g: block.Block, a: i32): i32 {
   if (get(g, state.PART) >= state.SECOND) {
-    let v = second.load(g, a);
+    let v = if (get(g, state.PART) == state.PLOTTER) { plotter.load(g, a) } else { second.load(g, a) };
     if (v >= 0) {
       return v;
     }
@@ -400,8 +405,17 @@ function odd_load(g: block.Block, a: i32): i32 {
   return if (at < 0) { get(g, state.BUS) } else { block.byte(g, at) };
 }
 
+// The byte `v` goes to a chip with a processor. The result is true if the
+// machine has no more work with it.
+function chip_store(g: block.Block, a: i32, v: i32): bool {
+  if (get(g, state.PART) == state.PLOTTER) {
+    return plotter.store(g, a, v);
+  }
+  return second.store(g, a, v) || get(g, state.PART) == state.TWIN;
+}
+
 function odd_store(g: block.Block, a: i32, v: i32): () {
-  if (get(g, state.PART) >= state.SECOND && (second.store(g, a, v) || get(g, state.PART) == state.TWIN)) {
+  if (get(g, state.PART) >= state.SECOND && chip_store(g, a, v)) {
     return;
   }
   if (port(a)) {
@@ -419,6 +433,12 @@ function odd_store(g: block.Block, a: i32, v: i32): () {
     block.set_byte(g, at, v);
     set(g, state.RAM_DIRTY, 1);
   }
+}
+
+// The offset in the block of the byte at `a` of a memory or of the ROM, or -1.
+pub function place(g: block.Block, a: i32): i32 {
+  let at = get(g, state.READS / 4 + (a >> 13));
+  return if (at != 0) { at + (a & 0x1FFF) } else { save_at(g, a) };
 }
 
 // The byte at `a`, with no time on the clock.

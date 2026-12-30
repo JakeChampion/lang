@@ -101,19 +101,20 @@ func TestSelfHostWorkerReclaimsJoinedRegions(t *testing.T) {
 
 // A zero-length munmap must fail. The next successful removal must balance
 // the census once, for both a completed child and an unused region.
-const workerUnmapFailureProg = `function main(): i32 {
+const workerUnmapFailureProg = `import "std/process";
+function main(): i32 {
   unsafe {
     let size: i64 = 1048576i64;
     let region: i64 = __worker_region(size);
     if (region <= 0i64) { return 91; }
-    let pid: i32 = proc_fork();
+    let pid: i32 = process.fork();
     if (pid < 0) { return 92; }
     if (pid == 0) {
       __heap_adopt(region + 64i64, region + size);
       let root: usize = __send_root(__send_copy(Some("worker-" + 7.to_string())));
       __worker_exit(region, root);
     }
-    if (proc_waitpid(pid) != 0) { return 93; }
+    if (process.wait_code(pid) != 0) { return 93; }
     let root: usize = __worker_reap(region);
     if (root == 0) { return 94; }
     let old: Option[string] = __send_adopt(root);

@@ -16,11 +16,12 @@ import (
 // checks fork/wait behavior and Fern's filter; Android app policy has its own
 // corpus gate and device execution remains a separate test lane.
 func TestAndroidWorkerClone(t *testing.T) {
-	const source = `function main(): i32 {
-  let pid = proc_fork();
+	const source = `import "std/process";
+function main(): i32 {
+  let pid = process.fork();
   if (pid < 0) { return 20; }
   if (pid == 0) { exit(7); }
-  return proc_waitpid(pid) - 7;
+  return process.wait_code(pid) - 7;
  }`
 	gcc, host := sandboxHost(t)
 	dir := t.TempDir()

@@ -331,6 +331,15 @@ func TestProcessControlBuiltinsAreStdlibOnly(t *testing.T) {
 		{`disable_core_dumps()`, `process.disable_dumps()`},
 		{`reader_from_fd(3)`, `process.reader_on(3)`},
 		{`set_args(["a"])`, `process.set_arguments(["a"])`},
+		{`pipe()`, `process.new_pipe()`},
+		{`proc_fork()`, `process.fork()`},
+		{`proc_exec("p", [])`, `process.exec("p", [])`},
+		{`proc_exec_as("p", [], [])`, `process.exec_as("p", [], [])`},
+		{`proc_waitpid(1)`, `process.wait_code(1)`},
+		{`proc_waitpid_nohang(1)`, `process.wait_code_now(1)`},
+		{`proc_waitpid_status(1)`, `process.wait_status(1)`},
+		{`proc_wait_any()`, `process.wait_any()`},
+		{`proc_wait_any_nohang()`, `process.wait_any_now()`},
 	} {
 		builtin, _, _ := strings.Cut(tc.call, "(")
 		t.Run(builtin, func(t *testing.T) {

@@ -177,18 +177,22 @@ function test_scroll(): test.TestOutcome {
   return test.assert_eq(pixel_at(m, 12, 6) + pixel_at(m, 13, 6) + pixel_at(m, 20, 13) + pixel_at(m, 21, 13) + pixel_at(m, 13, 5), "black white white black black ");
 }
 
-// A program reads the buttons one at a time.
+// A program reads the buttons of each pad one at a time.
 function test_buttons(): test.TestOutcome {
   let m = machine(0, IDLE);
   defer nes.release(m);
-  nes.press(m, 0x89);
+  nes.press(m, 0x89, 0x42);
   bus.write(m.g, 0x4016, 1);
   bus.write(m.g, 0x4016, 0);
   let got = "";
   for k in 0..10 {
     got += (bus.read(m.g, 0x4016) & 1).to_string();
   }
-  return test.assert_eq(got, "1001000111");
+  got += " ";
+  for k in 0..10 {
+    got += (bus.read(m.g, 0x4017) & 1).to_string();
+  }
+  return test.assert_eq(got, "1001000111 0100001011");
 }
 
 // The loudest level of the sound that waits.
@@ -213,6 +217,56 @@ function test_sound(): test.TestOutcome {
   let n = nes.sound(m).len();
   nes.run(m, 2.0 * PICTURE);
   return test.assert_eq((quiet < 100).to_string() + " " + (loudest(m) > 1000).to_string() + " " + (n > 3000 && n < 3300).to_string(), "true true true");
+}
+
+// The machine with the chip `chip` after the writes `pairs`, each an address
+// and then a value. The display shows its background at the same time. The result tells if
+// the machine plays a tone of 440 waves a second, and if it is loud.
+function tone(chip: i32, pairs: [i32]): string {
+  let m = machine(chip, IDLE);
+  defer nes.release(m);
+  bus.write(m.g, 0x2001, 0x0A);
+  nes.run(m, 2.0 * PICTURE);
+  for k in 0..pairs.len() / 2 {
+    bus.write(m.g, pairs[k * 2], pairs[k * 2 + 1]);
+  }
+  nes.run(m, 0.08);
+  let wave = nes.sound(m);
+  nes.run(m, 0.08);
+  wave = nes.sound(m);
+  let rises = 0;
+  let below = false;
+  let most = 0;
+  for v in wave {
+    most = if (v > most) { v } else { most };
+    if (v < -500) {
+      below = true;
+    } else if (v > 500 && below) {
+      below = false;
+      rises += 1;
+    }
+  }
+  return (rises >= 34 && rises <= 36).to_string() + " " + (most > 1000).to_string() + ", ";
+}
+
+// Each chip with sound plays the same tone. The chip 4 has no sound.
+function test_chip_sound(): test.TestOutcome {
+  let got = tone(24, [0x9000, 0x7F, 0x9001, 0xFD, 0x9002, 0x80]);
+  got += tone(26, [0x9000, 0x7F, 0x9002, 0xFD, 0x9001, 0x80]);
+  // The ramp has 14 steps and not 16.
+  got += tone(24, [0xB000, 0x20, 0xB001, 0x22, 0xB002, 0x81]);
+  got += tone(5, [0x5015, 1, 0x5000, 0xBF, 0x5002, 0xFD, 0x5003, 0]);
+  got += tone(69, [0xC000, 0, 0xE000, 127, 0xC000, 7, 0xE000, 0x3E, 0xC000, 8, 0xE000, 13]);
+  let namco = [0xE000, 0, 0xF800, 0x80];
+  for k in 0..16 {
+    namco = namco.append(0x4800).append(if (k < 8) { 0xFF } else { 0 });
+  }
+  namco = namco.append(0xF800).append(0xF8);
+  for v in [0x35, 0, 0x1E, 0, 0xE0, 0, 0, 15] {
+    namco = namco.append(0x4800).append(v);
+  }
+  got += tone(19, namco) + tone(4, [0x9000, 0x7F, 0x9001, 0xFD, 0x9002, 0x80]);
+  return test.assert_eq(got, "true true, true true, true true, true true, true true, true true, false false, ");
 }
 
 // The number of the bank of 8 KB at each of the four places of the
@@ -354,6 +408,23 @@ function test_state(): test.TestOutcome {
   return test.assert_eq(got + nes.resume(m, kept.take(1000)).to_string() + " " + nes.resume(other, kept).to_string(), "true true true true false false");
 }
 
+// A state of an old version of the app has no words of the sound of the
+// chip. The chip starts when the machine goes back to that state.
+function test_old_state(): test.TestOutcome {
+  let m = machine(24, IDLE);
+  defer nes.release(m);
+  let old = nes.snapshot(m);
+  for k in state.EXTRA..state.RAM {
+    old = old.with(k, 0u8);
+  }
+  let resumed = nes.resume(m, old);
+  for pair in [[0x9000, 0x7F], [0x9001, 0xFD], [0x9002, 0x80]] {
+    bus.write(m.g, pair[0], pair[1]);
+  }
+  nes.run(m, 2.0 * PICTURE);
+  return test.assert_eq(resumed.to_string() + " " + (loudest(m) > 1000).to_string(), "true true");
+}
+
 function main(): i32 {
   let r = test.new("android gb nes machine");
   r = r.it("the header of a ROM", test_header);
@@ -366,6 +437,7 @@ function main(): i32 {
   r = r.it("a background that moves", test_scroll);
   r = r.it("the buttons", test_buttons);
   r = r.it("the sound", test_sound);
+  r = r.it("the sound of the chips", test_chip_sound);
   r = r.it("the chip 1", test_chip_1);
   r = r.it("the chip 2", test_chip_2);
   r = r.it("the chip 4", test_chip_4);
@@ -373,5 +445,6 @@ function main(): i32 {
   r = r.it("the counters of cycles and of lines", test_cycle_counters);
   r = r.it("the memory of a cartridge", test_battery);
   r = r.it("a state of the machine", test_state);
+  r = r.it("a state of an old version", test_old_state);
   return r.finish();
 }

@@ -245,17 +245,18 @@ function main(): i32 {
     return 0;
 }`},
 		{"pseudo-terminal", `import "std/pty";
+import "std/process";
 function main(): i32 {
     stdin().close();
     let Ok(p) = pty.open() else { return 1; };
     if (!p.slave.isatty()) { return 2; }
-    let pid: i32 = proc_fork();
+    let pid: i32 = process.fork();
     if (pid < 0) { return 3; }
     if (pid == 0) {
         match (p.slave.dup_onto(0)) { Ok(_) => {}, Err(_) => { exit(4); } }
         exit(0 - pty.new_session(0));
     }
-    let code: i32 = proc_waitpid(pid);
+    let code: i32 = process.wait_code(pid);
     p.r.close();
     p.w.close();
     p.slave.close();
@@ -359,11 +360,11 @@ function main(): i32 {
     tcp_close(fd);
     if (terminal.is_terminal(0)) { return 2; }
     if (!process.disable_dumps()) { return 3; }
-    let Ok(q) = pipe() else { return 4; };
+    let Ok(q) = process.new_pipe() else { return 4; };
     let Ok(_) = q.w.set_nonblocking(true) else { return 5; };
     q.r.close();
     q.w.close();
-    let pid: i32 = proc_fork();
+    let pid: i32 = process.fork();
     if (pid == 0) { exit(0); }
     match (read_file("/proc/self/stat")) { Ok(_) => {}, Err(_) => { return 6; } }
     return 0;

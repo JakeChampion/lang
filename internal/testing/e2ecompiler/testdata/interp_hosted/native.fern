@@ -170,7 +170,7 @@ function main(): i32 {
   print(f"subprocess: [{r.stdout}] [{r.stderr}] {r.exit_code}");
   let r2: ProcessResult = subprocess("/bin/sh", ["-c", "cat; echo err >&2; exit 3"], "in");
   print(f"subprocess2: [{r2.stdout}] [{r2.stderr}] {r2.exit_code}");
-  match (pipe()) {
+  match (process.new_pipe()) {
     Ok(p) => {
       done("pipe write", p.w.write("through"));
       done("pipe w close", p.w.close());
@@ -182,8 +182,8 @@ function main(): i32 {
     },
     Err(e) => { print("pipe: " + kind(e)); }
   }
-  print(f"proc_fork: {proc_fork()} exec: {proc_exec("/bin/true", [])} exec_as: {proc_exec_as("/bin/true", [], [])}");
-  print(f"waitpid: {proc_waitpid(1)} {proc_waitpid_nohang(1)} {proc_waitpid_status(1)} {proc_wait_any()}");
+  print(f"proc_fork: {process.fork()} exec: {process.exec("/bin/true", [])} exec_as: {process.exec_as("/bin/true", [], [])}");
+  print(f"waitpid: {process.wait_code(1)} {process.wait_code_now(1)} {process.wait_status(1)} {process.wait_any()}");
   let t: i32 = poll.timer(5).token;
   print(f"timer_fd ok: {t >= 0}");
   if (t >= 0) {

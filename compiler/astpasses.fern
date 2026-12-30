@@ -2,7 +2,8 @@ import "./resourcedrops";
 import "./viewerase";
 import "./ast";
 import "./defaultargs";
-import "./parser";
+import "./builtinenums";
+import "./typeargs";
 import "./labels";
 import "./monomorph";
 import "./localfuncs";
@@ -11,7 +12,7 @@ import "./returninfer";
 import "./rangeloops";
 
 pub function desugar_prepass_module(raw: ast.Module): ast.Module {
-  let mod = parser.retag_type_arg_indexes(raw);
+  let mod = typeargs.retag_type_arg_indexes(raw);
   let need_fda = defaultargs.needed(mod);
   let none: string[] = [];
   let free = defaultargs.free_funcs(mod.funcs);
@@ -37,7 +38,7 @@ pub function module_with_builtins(mod: ast.Module): ast.Module {
 }
 
 pub function module_with_builtins_typed(mod: ast.Module): ast.Module {
-  let declared = ast.Module { ...mod, structs: parser.inject_builtin_enums(mod.structs) };
+  let declared = ast.Module { ...mod, structs: builtinenums.inject_builtin_enums(mod.structs) };
   let hoisted = localfuncs.hoist_local_funcs_module(desugar_prepass_module(declared), lift.box_recursive_captures);
   return monomorph.monomorphize_all(monomorph.register_struct_method_generics(monomorph.register_map_method_generics(monomorph.register_array_method_generics(resourcedrops.lower_defers_prepass_module(hoisted, returninfer.infer_func_returns(hoisted, false))))));
 }

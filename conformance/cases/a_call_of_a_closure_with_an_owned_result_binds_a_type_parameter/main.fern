@@ -1,0 +1,43 @@
+// The result of a call through a function value is a value of the type that
+// follows `own`. A generic call that takes that value binds its type
+// parameter to the type, for a field, a local and a parameter that hold
+// the function.
+struct Source[M] { one: (M[]) => own M[] }
+
+function after[M](a: M[], b: M[]): M[] {
+  let out = a;
+  for x in b {
+    out = out.append(x);
+  }
+  return out;
+}
+
+function by_field[M](ws: M[], s: Source[M]): M[] {
+  let made = s.one(ws);
+  return after([], made);
+}
+
+function by_local[M](ws: M[], s: Source[M]): M[] {
+  let f = s.one;
+  let made = f(ws);
+  return after([], made);
+}
+
+function by_parameter[M](ws: M[], one: (M[]) => own M[]): M[] {
+  let made = one(ws);
+  return after([], made);
+}
+
+function by_tuple[M](ws: M[], two: (M[]) => own (M[], M[])): M[] {
+  let (made, rest) = two(ws);
+  return after(rest, made);
+}
+
+function main(): i32 {
+  let a = by_field([1], Source { one: (ws: i32[]): own i32[] => [ws[0], 2] });
+  let b = by_local(["x"], Source { one: (ws: string[]): own string[] => [ws[0], "y", "z"] });
+  let c = by_parameter([1i64], (ws: i64[]): own i64[] => [ws[0], 2i64, 3i64, 4i64]);
+  let d = by_tuple([true], (ws: bool[]): own (bool[], bool[]) => ([ws[0], false], [true]));
+  print(f"{a.len()} {b[0]}{b[1]}{b[2]} {c.len()} {d.len()}");
+  return 0;
+}

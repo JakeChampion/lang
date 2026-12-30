@@ -458,7 +458,7 @@ pub struct Page {
 // `Listen` starts and stops the microphone. `Hearing` has the words that
 // the device hears while the person speaks, `Heard` has the words after
 // the person stops, and `Deaf` comes when the device heard no words.
-pub enum Msg { Draft(string), Ask, Try(string), Stop, Tick, Look, Given(i32), Download(bool), Clear, New(bool), Talks, Close, Open(i32), Delete(i32), Find(string), More(i32), Pin(i32), Rename(i32), Title(string), Retitle, Export(i32), Copy(i32), Clip(string), Again, Edit, Fast, Thoughts(i32), Settings, Name(string), Notes(string), Unlearn(i32), Undo(i32), Remembering, Suggesting, Daily, Sooner(i32), Town(string), Morning, Evening, OpenDay, PickFolder, Folder(string), Reread, LeaveFolder, Choose(string), Coach(string), Hire, Dismiss(string), Automatic, Called(string), Taught(string), Ponder, Forget, Browse(string), SaveCopy, Incoming(string), AddCopy, DropCopy, Shared(string), Picked(string), Quick(string), Filed(string, string), Unfiled(string), Unfile, Share(i32), Stronger, Pick(string), Use(string), Get(string, bool), Drop(string), Halt, CanSpeak, Read(i32), Spoken, Listen, Hands, Hearing(string), Heard(string), Deaf, Picture(pictures.Msg), Speech(ears.Msg) }
+pub enum Msg { Draft(string), Ask, Try(string), Stop, Tick, Look, Given(i32), Download(bool), Clear, New(bool), Talks, Close, Open(i32), Delete(i32), Find(string), More(i32), Pin(i32), Rename(i32), Title(string), Retitle, Export(i32), Copy(i32), Clip(string), Again, Edit, Fast, Thoughts(i32), Settings, Name(string), Notes(string), Unlearn(i32), Undo(i32), Remembering, Suggesting, Daily, Sooner(i32), Town(string), Morning, Evening, OpenDay, PickFolder, Folder(string), Reread, LeaveFolder, Choose(string), Coach(string), Hire, Dismiss(string), Automatic, Called(string), Taught(string), Ponder, Forget, Browse(string), SaveCopy, Incoming(string), AddCopy, DropCopy, Shared(string), Picked(string), Quick(string), Filed(string, string), Unfiled(string), Unfile, Share(i32), Stronger, Pick(string), Use(string), Get(string, bool), Drop(string), Halt, CanSpeak, Read(i32), Spoken, Listen, Hands, Hearing(string), Heard(string), Deaf, Picture(pictures.Msg), Speech(ears.Msg), Away }
 
 const DOOR_CLOSED: i32 = 0;
 
@@ -2330,6 +2330,11 @@ function on_speech(own p: Page, msg: Msg): own Page {
   match (msg) {
     Hands => {
       return if (p.hands) { hands_off(p, NOTE_HANDS_ENDED) } else { hands_on(p) };
+    },
+    // Android gives a hidden app no sound of the microphone, so a
+    // conversation by voice ends when the app leaves the screen.
+    Away => {
+      return if (p.hands) { hands_off(p, NOTE_HANDS_ENDED) } else { p };
     },
     Try(question) => {
       return asking(p.phase == READY, Page { ...p, draft: question }, ASK);

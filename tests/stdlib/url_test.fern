@@ -313,7 +313,11 @@ function test_parse_userinfo(): test.TestOutcome {
   if (__parse_host_port("http://user:pw@host:8080/p") != "host|8080") {
     return test.fail("userinfo not stripped");
   }
-  return test.assert_eq(__parse_host_port("http://a@b@host/p"), "host|0");
+  if (__parse_host_port("http://a@b@host/p") != "host|0") {
+    return test.fail("the last @ ends the userinfo");
+  }
+  let forged = "http://evil.example\\@good.example/";
+  return test.assert_eq(__parse_host_port(forged), bad_host(forged));
 }
 
 function test_parse_ipv6(): test.TestOutcome {

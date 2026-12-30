@@ -9,8 +9,9 @@ import (
 	"testing"
 
 	"github.com/jakechampion/lang/internal/check/checker"
+	"github.com/jakechampion/lang/internal/oracle/treeshake"
+	"github.com/jakechampion/lang/internal/pkg/modload"
 	"github.com/jakechampion/lang/internal/pkg/platforms"
-	"github.com/jakechampion/lang/internal/syntax/parser"
 	"github.com/jakechampion/lang/internal/testing/e2eharness"
 )
 
@@ -18,8 +19,9 @@ import (
 // the index of the child that proc_wait_any names and its raw status word.
 // The last line is the result when no child is left: -ECHILD.
 const procWaitAnySource = `import "std/clock";
+import "std/process";
 function spawn(code: i32, delay: i64): i32 {
-    let pid = proc_fork();
+    let pid = process.fork();
     if (pid == 0) {
         clock.sleep_millis(delay);
         exit(code);
@@ -28,7 +30,7 @@ function spawn(code: i32, delay: i64): i32 {
 }
 
 function poll_child(own gate: Pipe): i32 {
-    let pid = proc_fork();
+    let pid = process.fork();
     if (pid == 0) {
         gate.w.close();
         gate.r.read_chunk(1);
@@ -36,11 +38,11 @@ function poll_child(own gate: Pipe): i32 {
     }
     if (pid < 0) { return 10; }
     gate.r.close();
-    let pending = proc_wait_any_nohang();
+    let pending = process.wait_any_now();
     gate.w.close();
     if (pending != 0) { return 11; }
     for n in 0..5000 {
-        let r = proc_wait_any_nohang();
+        let r = process.wait_any_now();
         if (r != 0) {
             if ((r >> 32) as i32 != pid || (r & 65535) != 143 * 256) { return 12; }
             return 0;
@@ -51,14 +53,14 @@ function poll_child(own gate: Pipe): i32 {
 }
 
 function main(): i32 {
-    match (pipe()) {
+    match (process.new_pipe()) {
         Ok(gate) => {
             let rc = poll_child(gate);
             if (rc != 0) { return rc; }
         },
         Err(_) => { return 14; }
     }
-    if (proc_wait_any_nohang() != -10) { return 15; }
+    if (process.wait_any_now() != -10) { return 15; }
     let kids: i32[] = [spawn(3, 800 as i64), spawn(5, 0 as i64), spawn(7, 400 as i64)];
     for k in kids {
         if (k <= 0) {
@@ -66,7 +68,7 @@ function main(): i32 {
         }
     }
     for n in 0..3 {
-        let r = proc_wait_any();
+        let r = process.wait_any();
         if (r < 0) {
             print(f"wait {n}: {r}");
             return 3;
@@ -81,7 +83,7 @@ function main(): i32 {
         }
         print(f"{found} {status}");
     }
-    print(proc_wait_any().to_string());
+    print(process.wait_any().to_string());
     return 0;
 }
 `
@@ -118,8 +120,9 @@ func TestArm64DarwinProcWaitAny(t *testing.T) {
 
 func TestInterpProcWaitAny(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "prog.fern")
-	src := `function main(): i32 {
-    if (proc_wait_any() != -10 || proc_wait_any_nohang() != -10) { return 2; }
+	src := `import "std/process";
+function main(): i32 {
+    if (process.wait_any() != -10 || process.wait_any_now() != -10) { return 2; }
     return 0;
 }
 `
@@ -130,14 +133,17 @@ func TestInterpProcWaitAny(t *testing.T) {
 }
 
 func TestWASMProcWaitAnyRefused(t *testing.T) {
-	const src = `function main(): i32 { return (proc_wait_any() >> 32) as i32; }`
-	prog, err := parser.Parse(src)
+	const src = `import "std/process";
+function main(): i32 { return (process.wait_any() >> 32) as i32; }`
+	prog, _, err := modload.LoadSource(src)
 	if err != nil {
-		t.Fatalf("parse: %v", err)
+		t.Fatalf("load: %v", err)
 	}
-	if _, err := checker.Check(prog); err != nil {
+	info, err := checker.Check(prog)
+	if err != nil {
 		t.Fatalf("check: %v", err)
 	}
+	treeshake.Run(prog, info)
 	dir := t.TempDir()
 	path := filepath.Join(dir, "prog.fern")
 	if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
@@ -153,7 +159,7 @@ func TestWASMProcWaitAnyRefused(t *testing.T) {
 	if err == nil {
 		t.Errorf("the compiler built proc_wait_any for wasm32-wasi, which has no processes")
 	}
-	if !strings.Contains(string(out), "required by `proc_wait_any`; targets providing it") {
+	if !strings.Contains(string(out), "required by `proc_wait_any` (reached via \"wait_any\" from module \"process\")") {
 		t.Errorf("the wasm32-wasi refusal does not name the builtin:\n%s", out)
 	}
 }

@@ -1,6 +1,8 @@
 import "./ast";
 import "./lexer";
 import "./parser";
+import "./builtinenums";
+import "./astbuild";
 import "./typeref";
 import "./astwalk";
 import "./util";
@@ -5296,7 +5298,7 @@ function bind_variant_payloads(pv: ast.PatVariant, st: EmitState): EmitState {
     return out;
   }
   let sd = st.struct_decls.decls[di];
-  let payloaded = sd.fields.len() > 0 && sd.fields[0].name == parser.VARIANT_PAYLOAD_PREFIX;
+  let payloaded = sd.fields.len() > 0 && sd.fields[0].name == astbuild.VARIANT_PAYLOAD_PREFIX;
   if (!payloaded) {
     for nm in names {
       out = out.bind_local_typed(nm, struct_local_tag(sd.name, st));
@@ -5385,7 +5387,7 @@ function callgate_known_names(mod: ast.Module): string[] {
   out = out.append("None");
   out = out.append("Ok");
   out = out.append("Err");
-  let sd = parser.inject_builtin_enums(mod.structs);
+  let sd = builtinenums.inject_builtin_enums(mod.structs);
   for si in 0..sd.len() {
     out = out.append(sd[si].name);
   }

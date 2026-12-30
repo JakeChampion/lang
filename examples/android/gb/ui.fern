@@ -3,12 +3,14 @@
 // of look.fern. It tells which buttons the fingers hold also. It draws on
 // a frame and does no other I/O, so the host tests it on a frame in memory.
 import "std/android/draw";
+import "std/array";
 import "../arcade";
 import "../look";
 import "../matrix";
 import "./console";
 import "./panel";
 import "./slots";
+import "./typing";
 
 // The pages of the app.
 pub const LIBRARY: i32 = 0;
@@ -29,6 +31,22 @@ pub const PLACES: i32 = 6;
 
 pub const KEYS: i32 = 7;
 
+// The search for a game by its name.
+pub const FIND: i32 = 8;
+
+// The cheats of the game, and the page that takes the code of a new one.
+pub const CHEATS: i32 = 9;
+
+pub const CODE: i32 = 10;
+
+// The game of two persons on two phones.
+pub const LINK: i32 = 11;
+
+// The page `page` has the keyboard.
+pub function writes(page: i32): bool {
+  return page == FIND || page == CODE;
+}
+
 // The buttons of the bar of the machine.
 pub const MENU: i32 = 1;
 
@@ -41,6 +59,12 @@ pub const LOAD: i32 = 4;
 // The sets of the four shades of the display.
 pub const PALETTES: string[] = ["GREY", "GREEN", "SEPIA"];
 
+// The looks of the display: each pixel as a square, with a dark line around
+// it, or with a dark line below it.
+pub const LOOKS: string[] = ["PLAIN", "GRID", "LINES"];
+
+const GRID: i32 = 1;
+
 // `rows` are the rows of the list, and `details` the small line of each
 // row, if it has one. `values` has the setting of each row, or "". Each row from `crossed` on has a cross, and `doomed`
 // is the row that asks to delete its ROM, or -1.
@@ -52,8 +76,12 @@ pub const PALETTES: string[] = ["GREY", "GREEN", "SEPIA"];
 // back. `lit` is the button of the bar that the person used a moment ago,
 // or 0. `slots` are the slots of the game, and `ages` their small lines.
 // `tweaks` are the places of the buttons, and `group` the buttons that the
-// person moves, or -1.
-pub struct View { page: i32, top: i32, rows: string[], details: string[], values: string[], crossed: i32, doomed: i32, scroll: i32, note: string, palette: i32, keys: i32, fast: bool, rewound: bool, lit: i32, slots: slots.Slot[], ages: string[], tweaks: panel.Tweak[], group: i32, machine: Option[console.Console] }
+// person moves, or -1. `covers` has a small picture for each row, or none.
+// `query` is the text of the search. `cursor` is the part of the page that
+// a controller is on, or -1. `look` is one of LOOKS, and `soft` tells that a
+// handheld has the soft colours of its display. `times` is the line of the
+// times that the app measured, or "".
+pub struct View { covers: slots.Slot[], query: string, cursor: i32, look: i32, soft: bool, page: i32, top: i32, rows: string[], details: string[], values: string[], crossed: i32, doomed: i32, scroll: i32, note: string, palette: i32, keys: i32, fast: bool, rewound: bool, lit: i32, slots: slots.Slot[], ages: string[], tweaks: panel.Tweak[], group: i32, times: string, machine: Option[console.Console] }
 
 // The colours of the four shades of the palette `palette`, from the
 // lightest.
@@ -81,24 +109,68 @@ pub function shown(colors: [i32], pixel: i32): i32 {
   return draw.rgb(wide(pixel), wide(pixel >> 5), wide(pixel >> 10));
 }
 
-// Draws the last whole picture of the machine `m` on the display.
-function screen(f: draw.Frame, l: panel.Layout, m: console.Console, palette: i32): () {
+// The colour `color` as the display of a handheld shows it: each part goes
+// a little into the other two.
+pub function softened(color: i32): i32 {
+  let r = color & 255;
+  let g = color >> 8 & 255;
+  let b = color >> 16 & 255;
+  return draw.rgb((r * 26 + g * 4 + b * 2) / 32, (g * 24 + b * 8) / 32, (r * 6 + g * 4 + b * 22) / 32);
+}
+
+// The dark form of `color` between two pixels of the display.
+function darker(color: i32): i32 {
+  return (color >> 1 & 0x7F7F7F) + (color >> 3 & 0x1F1F1F) | color & ~0xFFFFFF;
+}
+
+function within(f: draw.Frame, r: look.Rect): bool {
+  return r.x >= 0 && r.y >= 0 && r.x + r.w <= f.width && r.y + r.h <= f.height;
+}
+
+// The colour on the window of the pixel at (`x`, `y`) of the machine `m`.
+function pixel_color(m: console.Console, colors: [i32], soft: bool, x: i32, y: i32): i32 {
+  let color = shown(colors, console.pixel(m, x, y));
+  return if (soft) { softened(color) } else { color };
+}
+
+// Draws the last whole picture of the machine `m` on the display, with its
+// look. A pixel of 1 or 2 pixels of the window has no dark line.
+function screen(f: draw.Frame, l: panel.Layout, m: console.Console, v: View): () {
   let r = l.lcd;
-  if (r.x < 0 || r.y < 0 || r.x + r.w > f.width || r.y + r.h > f.height) {
+  if (!within(f, r)) {
     return;
   }
-  let colors = shades(palette);
+  let colors = shades(v.palette);
+  let soft = v.soft && console.soft(m);
+  let grid = v.look == GRID && l.scale > 2;
   unsafe {
     for y in 0..console.height(m) {
       let row = f.bits + (((r.y + y * l.scale) * f.stride + r.x) * 4) as usize;
       for x in 0..console.width(m) {
-        let color = shown(colors, console.pixel(m, x, y));
+        let color = pixel_color(m, colors, soft, x, y);
         for k in 0..l.scale {
           __store_i32(row + ((x * l.scale + k) * 4) as usize, color);
         }
+        if (grid) {
+          __store_i32(row + ((x * l.scale + l.scale - 1) * 4) as usize, darker(color));
+        }
       }
-      for k in 1..l.scale {
-        __memcpy(row + (k * f.stride * 4) as usize, row, r.w * 4);
+      copied(f, l, row, if (v.look != 0 && l.scale > 2) { l.scale - 1 } else { l.scale });
+    }
+  }
+}
+
+// The line of the window at `row` goes in the lines below it, up to
+// `lines`. The other lines of the pixels of the machine get its dark form.
+function copied(f: draw.Frame, l: panel.Layout, row: usize, lines: i32): () {
+  unsafe {
+    for k in 1..lines {
+      __memcpy(row + (k * f.stride * 4) as usize, row, l.lcd.w * 4);
+    }
+    for k in lines..l.scale {
+      let last = row + (k * f.stride * 4) as usize;
+      for x in 0..l.lcd.w {
+        __store_i32(last + (x * 4) as usize, darker(__load_i32(row + (x * 4) as usize)));
       }
     }
   }
@@ -167,9 +239,25 @@ function play(f: draw.Frame, v: View): () {
   let edge = arcade.dp(w, h, 6);
   f.round_rect(l.lcd.x - edge, l.lcd.y - edge, l.lcd.w + 2 * edge, l.lcd.h + 2 * edge, edge, look.outline());
   if let Some(m) = v.machine {
-    screen(f, l, m, v.palette);
+    screen(f, l, m, v);
   }
   controls(f, l, v.keys);
+  times(f, l, v.times);
+}
+
+// The line of the times, below the display, or on its last lines when there
+// is no room below it.
+function times(f: draw.Frame, l: panel.Layout, text: string): () {
+  if (text.len() == 0) {
+    return;
+  }
+  let gap = arcade.dp(f.width, f.height, 3);
+  let pitch = matrix.fit_pitch(text, l.lcd.w, arcade.at_least(arcade.dp(f.width, f.height, 2), 1));
+  let high = matrix.height(pitch) + 2 * gap;
+  let below = l.lcd.y + l.lcd.h + arcade.dp(f.width, f.height, 6);
+  let y = if (below + high <= f.height) { below } else { l.lcd.y + l.lcd.h - high };
+  f.fill(l.lcd.x, y, l.lcd.w, high, look.bg());
+  arcade.centred(f, l.lcd.x + l.lcd.w / 2, y + gap, text, pitch, look.ink());
 }
 
 // The name of the app on its first page.
@@ -237,23 +325,28 @@ pub function cross_rect(r: look.Rect): look.Rect {
   return look.Rect { ...r, x: r.x + r.w - r.h, w: r.h };
 }
 
-// The two small buttons of a page: next to each other below the large one,
-// or above it in a wide window.
+// The three small buttons of the list: next to each other below the large
+// one, or above it in a wide window.
 pub function settings_button(w: i32, h: i32): look.Rect {
-  let r = arcade.settings_button(w, h);
-  if (w > h) {
-    let b = main_button(w, h);
-    return look.Rect { ...r, x: b.x + (b.w - r.w) / 2, y: b.y - r.h - arcade.dp(w, h, 14) };
-  }
-  return look.Rect { ...r, x: w / 2 + arcade.dp(w, h, 8) };
+  return list_button(w, h, 0);
+}
+
+pub function find_button(w: i32, h: i32): look.Rect {
+  return list_button(w, h, 1);
 }
 
 pub function free_button(w: i32, h: i32): look.Rect {
-  let r = settings_button(w, h);
+  return list_button(w, h, 2);
+}
+
+function list_button(w: i32, h: i32, k: i32): look.Rect {
+  let r = arcade.settings_button(w, h);
   if (w > h) {
-    return look.Rect { ...r, y: r.y - r.h - arcade.dp(w, h, 12) };
+    let b = main_button(w, h);
+    return look.Rect { ...r, x: b.x + (b.w - r.w) / 2, y: b.y - (k + 1) * (r.h + arcade.dp(w, h, 12)) };
   }
-  return look.Rect { ...r, x: r.x - r.w - arcade.dp(w, h, 16) };
+  let wide = arcade.dp(w, h, 118);
+  return look.Rect { ...r, x: (w - wide) / 2 + (1 - k) * (wide + arcade.dp(w, h, 10)), w: wide };
 }
 
 // The one small button of a page.
@@ -294,11 +387,13 @@ function noted(f: draw.Frame, v: View, text: string): () {
 }
 
 // The row `r` of a list, with the small line `detail` below its text. The
-// text has the width `room`, and the outline the colour `edge`.
-function row_card(f: draw.Frame, r: look.Rect, room: i32, edge: i32, text: string, detail: string): () {
+// text has the width `room`, and the outline the colour `edge`. `left` is
+// the space that a picture takes before the text.
+function row_card(f: draw.Frame, r: look.Rect, left: i32, whole: i32, edge: i32, text: string, detail: string): () {
   let w = f.width;
   let h = f.height;
-  let side = arcade.dp(w, h, 20);
+  let side = left + arcade.dp(w, h, if (left > 0) { 10 } else { 20 });
+  let room = whole - left;
   let pitch = matrix.fit_pitch(text, room, arcade.at_least(arcade.dp(w, h, 3), 1));
   look.card(f, r, edge);
   if (detail.len() == 0) {
@@ -312,11 +407,39 @@ function row_card(f: draw.Frame, r: look.Rect, room: i32, edge: i32, text: strin
   matrix.text(f, r.x + side, y + matrix.height(pitch) + gap, detail, tiny, look.muted());
 }
 
-// The part of the row `r` with its setting.
-function value_rect(w: i32, h: i32, r: look.Rect): look.Rect {
-  let vw = arcade.dp(w, h, 92);
+// The part of the row `r` with its setting, `wide` dp wide.
+function value_rect(w: i32, h: i32, r: look.Rect, wide: i32): look.Rect {
+  let vw = arcade.dp(w, h, wide);
   let vh = arcade.dp(w, h, 34);
   return look.Rect { x: r.x + r.w - vw - arcade.dp(w, h, 10), y: r.y + (r.h - vh) / 2, w: vw, h: vh };
+}
+
+// The part of the row `r` with the picture of its game.
+function cover_rect(w: i32, h: i32, r: look.Rect): look.Rect {
+  let gap = arcade.dp(w, h, 8);
+  return look.Rect { x: r.x + gap, y: r.y + gap, w: (r.h - 2 * gap) * 3 / 2, h: r.h - 2 * gap };
+}
+
+// The picture of the game of the row `k`. A game of the person that has no
+// picture has a black field.
+function row_picture(f: draw.Frame, v: View, k: i32, r: look.Rect): () {
+  if (k >= v.covers.len() || v.covers[k].w == 0 && k < v.crossed) {
+    return;
+  }
+  let c = cover_rect(f.width, f.height, r);
+  f.fill(c.x, c.y, c.w, c.h, look.bg());
+  if (v.covers[k].w > 0) {
+    slot_picture(f, c, v.covers[k], shades(v.palette));
+  }
+}
+
+// The setting `value` of a row, if it has one.
+function row_value(f: draw.Frame, b: look.Rect, value: string): () {
+  if (value == "OFF") {
+    look.pill(f, b, value, look.outline(), look.muted());
+  } else if (value.len() > 0) {
+    look.pill(f, b, value, look.ink(), look.bg());
+  }
 }
 
 // The row `k` of the list at `r`, with its cross or its setting.
@@ -324,19 +447,20 @@ function list_row(f: draw.Frame, v: View, k: i32, r: look.Rect): () {
   let side = arcade.dp(f.width, f.height, 20);
   let edge = if (k == v.doomed) { look.red() } else { look.outline() };
   let detail = if (k < v.details.len()) { v.details[k] } else { "" };
+  let left = if (k < v.covers.len()) { cover_rect(f.width, f.height, r).w + arcade.dp(f.width, f.height, 8) } else { 0 };
   let value = if (k < v.values.len()) { v.values[k] } else { "" };
   if (k < v.crossed) {
-    let b = value_rect(f.width, f.height, r);
-    row_card(f, r, if (value.len() > 0) { b.x - r.x - 2 * side } else { r.w - 2 * side }, edge, v.rows[k], detail);
-    if (value == "OFF") {
-      look.pill(f, b, value, look.outline(), look.muted());
-    } else if (value.len() > 0) {
-      look.pill(f, b, value, look.ink(), look.bg());
-    }
+    let b = value_rect(f.width, f.height, r, 92);
+    row_card(f, r, left, if (value.len() > 0) { b.x - r.x - 2 * side } else { r.w - 2 * side }, edge, v.rows[k], detail);
+    row_picture(f, v, k, r);
+    row_value(f, b, value);
     return;
   }
   let c = cross_rect(r);
-  row_card(f, r, r.w - side - c.w, edge, v.rows[k], detail);
+  let b = value_rect(f.width, f.height, look.Rect { ...r, w: r.w - c.w + arcade.dp(f.width, f.height, 10) }, 56);
+  row_card(f, r, left, (if (value.len() > 0) { b.x - r.x - side } else { r.w - side - c.w }) - side / 2, edge, v.rows[k], detail);
+  row_picture(f, v, k, r);
+  row_value(f, b, value);
   look.dots_in(f, c, "X", look.label_pitch(c), look.muted());
 }
 
@@ -361,6 +485,7 @@ function library(f: draw.Frame, v: View): () {
   list(f, v, NAME);
   look.pill(f, main_button(f.width, f.height), "OPEN A ROM", look.ink(), look.bg());
   look.outlined(f, free_button(f.width, f.height), "FREE GAMES", look.muted());
+  look.outlined(f, find_button(f.width, f.height), "FIND", look.muted());
   look.outlined(f, settings_button(f.width, f.height), "SETTINGS", look.muted());
 }
 
@@ -378,6 +503,50 @@ function free_games(f: draw.Frame, v: View): () {
   if (h > w) {
     arcade.centred(f, w / 2, b.y + b.h + arcade.dp(w, h, 22), "FROM HOMEBREW HUB: HH.GBDEV.IO", arcade.at_least(arcade.dp(w, h, 2), 1), look.muted());
   }
+}
+
+// The line of the text of the search.
+pub function find_field(w: i32, h: i32, top: i32): look.Rect {
+  return typing.field(w, h, top, arcade.heading_end(w, h, top, FIND_NAME));
+}
+
+const FIND_NAME: string = "FIND";
+
+// It is as high as FIND_NAME.
+const CODE_NAME: string = "CODE";
+
+// The most games that the page of the search shows.
+pub function find_rows(w: i32, h: i32, top: i32): i32 {
+  return typing.rows(w, h, find_field(w, h, top), main_button(w, h).y);
+}
+
+// A page with the keyboard: the search, with the games that have the text in
+// their name, or the page for a code.
+function writing(f: draw.Frame, v: View, name: string, hint: string, button: string): () {
+  let w = f.width;
+  let h = f.height;
+  let line = find_field(w, h, v.top);
+  if (typing.headed(w, h)) {
+    heading(f, v.top, name);
+  }
+  typing.render(f, line, main_button(w, h).y, v.query, hint);
+  for k in 0..v.rows.len() {
+    list_row(f, v, k, typing.row(w, h, line, k));
+  }
+  look.pill(f, main_button(w, h), button, look.ink(), look.bg());
+}
+
+// The page of the cheats of the game.
+function cheat_list(f: draw.Frame, v: View): () {
+  list(f, v, "CHEATS");
+  look.pill(f, main_button(f.width, f.height), "DONE", look.ink(), look.bg());
+  look.outlined(f, small_button(f.width, f.height), "ADD A CHEAT", look.muted());
+}
+
+// The page of the game of two persons.
+function link(f: draw.Frame, v: View): () {
+  list(f, v, "2 PLAYERS");
+  look.pill(f, main_button(f.width, f.height), "BACK", look.ink(), look.bg());
 }
 
 // The page of the settings: a row for each one.
@@ -516,25 +685,106 @@ function places(f: draw.Frame, v: View): () {
   controls(f, l, v.keys);
 }
 
+// The buttons of the page of `v`.
+function page_buttons(v: View, w: i32, h: i32): look.Rect[] {
+  let main = main_button(w, h);
+  if (v.page == LIBRARY) {
+    return [main, free_button(w, h), find_button(w, h), settings_button(w, h)];
+  }
+  if (v.page == LOADS || v.page == KEYS || v.page == CHEATS) {
+    return [main, small_button(w, h)];
+  }
+  if (!writes(v.page)) {
+    return [main];
+  }
+  let out = [main];
+  for k in 0..typing.COUNT {
+    out = out.append(typing.key_rect(w, h, main.y, k));
+  }
+  return out;
+}
+
+// The parts of the page of `v` that take a tap, for a controller: the rows
+// first. The page of the machine and the page of the places have none.
+pub function parts(v: View, w: i32, h: i32): look.Rect[] {
+  let out: look.Rect[] = [];
+  if (v.page == PLAY || v.page == PLACES) {
+    return out;
+  }
+  for k in 0..v.slots.len() {
+    out = out.append(slot_rect(w, h, v.top, k));
+  }
+  let rows = if (v.page == SAVES || v.page == LOADS) { 0 } else { v.rows.len() };
+  for k in 0..rows {
+    out = out.append(if (writes(v.page)) { typing.row(w, h, find_field(w, h, v.top), k) } else { row_rect(w, h, v.top, v.scroll, k) });
+  }
+  for k in v.crossed..rows {
+    out = out.append(cross_rect(row_rect(w, h, v.top, v.scroll, k)));
+  }
+  return out.concat(page_buttons(v, w, h));
+}
+
+// A white line around the part that a controller is on.
+function marked(f: draw.Frame, v: View): () {
+  let all = parts(v, f.width, f.height);
+  if (v.cursor < 0 || v.cursor >= all.len()) {
+    return;
+  }
+  let gap = arcade.at_least(arcade.dp(f.width, f.height, 3), 1);
+  let thick = arcade.at_least(arcade.dp(f.width, f.height, 2), 1);
+  let r = panel.grown(all[v.cursor], gap);
+  f.fill(r.x, r.y, r.w, thick, look.ink());
+  f.fill(r.x, r.y + r.h - thick, r.w, thick, look.ink());
+  f.fill(r.x, r.y, thick, r.h, look.ink());
+  f.fill(r.x + r.w - thick, r.y, thick, r.h, look.ink());
+}
+
 // Draws the view `v` on the whole frame.
 pub function render(f: draw.Frame, v: View): () {
+  drawn(f, v);
+  marked(f, v);
+}
+
+// fern-lint: allow cyclomatic-complexity
+function drawn(f: draw.Frame, v: View): () {
   f.fill(0, 0, f.width, f.height, look.bg());
-  if (v.page == PLAY) {
-    play(f, v);
-  } else if (v.page == SETTINGS) {
-    settings(f, v);
-  } else if (v.page == FREE) {
-    free_games(f, v);
-  } else if (v.page == PLACES) {
-    places(f, v);
-  } else if (v.page == KEYS) {
-    key_page(f, v);
-  } else if (v.page == SAVES) {
-    slot_page(f, v, "SAVE");
-  } else if (v.page == LOADS) {
-    slot_page(f, v, "LOAD");
-  } else {
-    library(f, v);
+  match (v.page) {
+    PLAY => {
+      play(f, v);
+    },
+    SETTINGS => {
+      settings(f, v);
+    },
+    FREE => {
+      free_games(f, v);
+    },
+    PLACES => {
+      places(f, v);
+    },
+    KEYS => {
+      key_page(f, v);
+    },
+    FIND => {
+      writing(f, v, FIND_NAME, "NAME OF A GAME", "BACK");
+    },
+    CODE => {
+      writing(f, v, CODE_NAME, "TYPE A CODE", "DONE");
+    },
+    CHEATS => {
+      cheat_list(f, v);
+    },
+    LINK => {
+      link(f, v);
+    },
+    SAVES => {
+      slot_page(f, v, "SAVE");
+    },
+    LOADS => {
+      slot_page(f, v, "LOAD");
+    },
+    _ => {
+      library(f, v);
+    }
   }
 }
 

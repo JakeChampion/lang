@@ -5,26 +5,29 @@ import "./ssabytes";
 import "./ssadeps";
 import "./ssasem";
 import "./semtypes";
+import "./semwrites";
 import "./typeinfo";
 import "./util";
 
 pub struct Merged { f: ssasem.Func, merged: i32 }
 
-// index maps the result of each arithmetic operation on scalars to the first
-// one with the same operator and operands. It is empty when no read can use it. Two reads compare their arguments
-// through it, so `a[i - 1]` in two blocks is one read. The operations stay:
-// ssa.merge_duplicates decides those.
-struct Same { of: i32[], merged: i32, index: i32[] }
+// index maps each integer constant to the first one with the same value, and
+// the result of each arithmetic operation on scalars to the first one with the
+// same operator and operands. It is empty when no read can use it. Two reads compare their arguments
+// through it, so `a[0]` or `a[i - 1]` in two blocks is one read. The operations stay:
+// ssa.merge_duplicates decides those. state has the state of the arrays that
+// each read of a number sees, and two reads merge only in one state.
+struct Same { of: i32[], merged: i32, index: i32[], state: i32[] }
 
 // A scalar read also merges into the same read in a dominating block. A
 // counted read does not: semsink decides those, since the merge keeps the
 // first read alive across the blocks between them.
 struct Across { reads: ssa.SInst[], at: i32[], slots: Slots, dom: ssadeps.Dom }
 
-pub function merge(f0: ssasem.Func): Merged {
+pub function merge(f0: ssasem.Func, writers: semwrites.Writers): Merged {
   let lent = lent_reads(f0);
   let f = lent.f;
-  let same = Same { of: lent.of, merged: lent.merged, index: index_keys(f, lent.of.len()) };
+  let same = Same { of: lent.of, merged: lent.merged, index: index_keys(f, lent.of.len()), state: read_states(f, writers, lent.of.len()) };
   let across = scalar_reads(f.graph, f.values, same);
   let before: i32 = -1;
   while (same.merged != before) {
@@ -196,16 +199,88 @@ function steady_values(g: ssa.SFunc, same: Same): i32[] {
   return steady;
 }
 
-function index_keys(f: ssasem.Func, n: i32): i32[] {
-  let sums = false;
-  let indexed = false;
-  for b in f.graph.blocks {
+// The state of the arrays at each element read of a number, or 0 for each other
+// value. A write starts a state, and so does a block that two states reach.
+function read_states(f: ssasem.Func, writers: semwrites.Writers, n: i32): i32[] {
+  let state = __alloc_i32(n);
+  let g = f.graph;
+  let wrote: i32[] = [];
+  let any = false;
+  for b in g.blocks {
+    let last = 0;
     for ins in b.insts {
-      sums = sums || arithmetic(ins, f.values);
-      indexed = indexed || ins.kind_tag == ssasem.array_get() || ins.kind_tag == ssasem.str_index();
+      last += if (writers.write(f, ins)) { 1 } else { 0 };
+    }
+    wrote = wrote.append(last);
+    any = any || last > 0;
+  }
+  if (!any) {
+    return state;
+  }
+  let entry = entry_states(g, wrote);
+  let next = 2 * g.blocks.len() + 1;
+  for bi in 0..g.blocks.len() {
+    let now = entry[bi];
+    let left = wrote[bi];
+    for ins in g.blocks[bi].insts {
+      if (ins.kind_tag == ssasem.array_get() && ins.result >= 0 && ins.result < n && !ssasem.reference(f.values[ins.result])) {
+        state = state.with(ins.result, now);
+      } else if (left > 0 && writers.write(f, ins)) {
+        left -= 1;
+        now = if (left == 0) { exit_state(bi) } else { next };
+        next += 1;
+      }
     }
   }
-  if (!sums || !indexed) {
+  return state;
+}
+
+// The state that a block with a write leaves, and the state of a block that
+// more than one state reaches.
+function exit_state(bi: i32): i32 {
+  return 2 * bi + 1;
+}
+
+function joined_state(bi: i32): i32 {
+  return 2 * bi + 2;
+}
+
+// The state at the start of each block. -1 is a block that no path has reached.
+function entry_states(g: ssa.SFunc, wrote: i32[]): i32[] {
+  let at = ssa.block_positions(g);
+  let entry = util.minus_ones(g.blocks.len());
+  entry = entry.with(at[g.entry], 0);
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for bi in 0..g.blocks.len() {
+      let met = if (bi == at[g.entry]) { 0 } else { -1 };
+      for p in g.blocks[bi].preds {
+        let pi = at[p];
+        let out = if (entry[pi] >= 0 && wrote[pi] > 0) { exit_state(pi) } else { entry[pi] };
+        if (out >= 0 && out != met) {
+          met = if (met < 0) { out } else { joined_state(bi) };
+        }
+      }
+      if (met != entry[bi] && entry[bi] != joined_state(bi)) {
+        entry = entry.with(bi, met);
+        changed = true;
+      }
+    }
+  }
+  return entry;
+}
+
+function index_keys(f: ssasem.Func, n: i32): i32[] {
+  let indexed = 0;
+  for b in f.graph.blocks {
+    for ins in b.insts {
+      if (ins.kind_tag == ssasem.array_get() || ins.kind_tag == ssasem.str_index()) {
+        indexed += 1;
+      }
+    }
+  }
+  if (indexed < 2) {
     return [];
   }
   let key = identity(n);
@@ -233,14 +308,6 @@ function index_keys(f: ssasem.Func, n: i32): i32[] {
         } else {
           key = key.with(u.result, first);
         }
-      }
-    }
-  }
-  // A constant keeps its own id as the argument of a read.
-  for b in f.graph.blocks {
-    for ins in b.insts {
-      if (ins.kind_tag == ssa.CONST_INT && ins.result >= 0 && ins.result < n) {
-        key = key.with(ins.result, ins.result);
       }
     }
   }
@@ -335,7 +402,7 @@ pub function read_slots(reads: ssa.SInst[], own steady: i32[]): Slots {
   return Slots { head: head, next: next, steady: steady };
 }
 
-function buckets(n: i32): i32 {
+pub function buckets(n: i32): i32 {
   let nb = 2;
   while (nb <= n * 2) {
     nb *= 2;
@@ -362,7 +429,7 @@ function merge_block(b: ssa.SBlock, values: typeinfo.Type[], own same: Same): Sa
       }
       let u = ssa.SInst { ...ins, args: keyed(ins.args, same) };
       let slot = read_hash(u) & head.len() - 1;
-      if let Some(first) = earlier(seen, next, head[slot], u, values) {
+      if let Some(first) = earlier(seen, next, head[slot], u, values, same.state) {
         same = Same { ...same, of: same.of.with(ins.result, first), merged: same.merged + 1 };
       } else {
         next = next.append(head[slot]);
@@ -407,18 +474,18 @@ pub function same_slot(a: ssa.SInst, b: ssa.SInst, same: i32[], values: typeinfo
 
 function same_read(a: ssa.SInst, b: ssa.SInst, same: Same, values: typeinfo.Type[]): bool {
   return read(a.kind_tag) && a.kind_tag == b.kind_tag && a.imm == b.imm && a.str == b.str
-    && util.same_i32s(keyed(a.args, same), keyed(b.args, same)) && semtypes.equal(values[a.result], values[b.result]);
+    && same.state[a.result] == same.state[b.result] && util.same_i32s(keyed(a.args, same), keyed(b.args, same)) && semtypes.equal(values[a.result], values[b.result]);
 }
 
 function read(kind: i32): bool {
   return kind == ssasem.record_get() || kind == ssasem.tuple_get() || kind == ssasem.variant_get() || kind == ssasem.array_get() || kind == ssasem.str_index();
 }
 
-function earlier(seen: ssa.SInst[], next: i32[], at: i32, u: ssa.SInst, values: typeinfo.Type[]): Option[i32] {
+function earlier(seen: ssa.SInst[], next: i32[], at: i32, u: ssa.SInst, values: typeinfo.Type[], state: i32[]): Option[i32] {
   let i = at;
   while (i >= 0) {
     let s = seen[i];
-    if (s.kind_tag == u.kind_tag && s.imm == u.imm && s.str == u.str && s.op == u.op && util.same_i32s(s.args, u.args) && semtypes.equal(values[s.result], values[u.result])) {
+    if (s.kind_tag == u.kind_tag && s.imm == u.imm && s.str == u.str && s.op == u.op && state[s.result] == state[u.result] && util.same_i32s(s.args, u.args) && semtypes.equal(values[s.result], values[u.result])) {
       return Some(s.result);
     }
     i = next[i];
