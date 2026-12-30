@@ -612,6 +612,9 @@ pub function parse(s: string): Result[Url, UrlError] {
     while (i < authority_end) {
       if (s[i] == 64) {
         host_start = i + 1;
+      } else if (s[i] == 92) {
+        // A browser ends the authority at a backslash, so the host would differ.
+        return Err(UrlError { text: s, kind: InvalidHost });
       }
       i += 1;
     }
