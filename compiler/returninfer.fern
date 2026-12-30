@@ -101,7 +101,7 @@ function irt_arm_scope(pattern: ast.Pattern, scrut_ty: string, params: ast.Param
       types = parser.variant_field_types(scrut_ty, pv.type_name, mod.enums, mod.structs, pv.field_names);
     }
     for i in 0..pv.extra_bindings.len() + 1 {
-      let name = parser.payload_binder(pv, i);
+      let name = ast.payload_binder(pv, i);
       if (name != "" && name != "_") {
         let ty = if (i < types.len()) { types[i] } else { "" };
         params = irt_bind_param(params, name, ty, "", []);

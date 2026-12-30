@@ -1895,7 +1895,7 @@ function print_pattern_ctx(pat: ast.Pattern, always_parens: bool): string {
       if (pv.at_binding.len() > 0) {
         head = pv.at_binding + " @ " + pv.type_name;
       }
-      if (parser.is_record_pattern(pv)) {
+      if (ast.is_record_pattern(pv)) {
         return head + " " + print_record_fields(pv);
       }
       if (pv.nested.len() > 0) {
@@ -1907,7 +1907,7 @@ function print_pattern_ctx(pat: ast.Pattern, always_parens: bool): string {
           if (parser.pattern_needs_probe(pv.nested[ni])) {
             np += print_pattern_ctx(pv.nested[ni], true);
           } else {
-            np += payload_slot(pv, parser.payload_binder(pv, ni));
+            np += payload_slot(pv, ast.payload_binder(pv, ni));
           }
         }
         return np + ")";
@@ -2091,7 +2091,7 @@ function print_record_fields(pv: ast.PatVariant): string {
       out += ", ";
     }
     let field = pv.field_names[i];
-    let slot = payload_slot(pv, parser.payload_binder(pv, i));
+    let slot = payload_slot(pv, ast.payload_binder(pv, i));
     if (i < pv.nested.len() && parser.pattern_needs_probe(pv.nested[i])) {
       slot = print_pattern_ctx(pv.nested[i], true);
     }

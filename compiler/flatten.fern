@@ -1,6 +1,7 @@
 import "./ast";
 import "./util";
 import "./parser";
+import "./variantfields";
 import "./typeref";
 import "./settle";
 import "./astbuild";
@@ -1708,7 +1709,7 @@ pub function qualified_name(q: Qualifiers, alias: string, name: string): string 
 }
 
 pub function bundle(entry0: parser.Module, imports0: LoadedModule[], target: string): parser.Module {
-  return parser.resolve_variant_fields_module(bundle_with_prefixes(entry0, imports0, target, assign_prefixes(imports0)));
+  return variantfields.resolve_variant_fields_module(bundle_with_prefixes(entry0, imports0, target, assign_prefixes(imports0)));
 }
 
 pub function bundle_with_prefixes(entry0: parser.Module, imports0: LoadedModule[], target: string, pfxs: string[]): parser.Module {
