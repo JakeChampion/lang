@@ -118,13 +118,16 @@ function root_of(up: i32[], v: i32): i32 {
 }
 
 function one_root_twice(up: i32[], tested: i32[]): boolean {
-  let roots: i32[] = [];
+  let met = __alloc_bool(up.len());
   for v in tested {
     let r = root_of(up, v);
-    if (util.index_of_i32(roots, r) >= 0) {
+    if (r < 0 || r >= up.len()) {
+      continue;
+    }
+    if (met[r]) {
       return true;
     }
-    roots = roots.append(r);
+    met = met.with(r, true);
   }
   return false;
 }

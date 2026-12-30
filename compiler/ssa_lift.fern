@@ -1740,19 +1740,15 @@ function lift_impl(kt: KindTable, name: string, nparams: i32, nslots: i32, ops: 
           while (matb.len() < nb * ne) {
             matb = matb.append(0);
           }
-          let rb = 0;
-          while (rb < nb) {
+          for rb in 0..nb {
             slot_pos = slot_pos.with(dl_slot[dfrom_b + rb], rb);
-            let ob = dl_old[dfrom_b + rb];
-            let cell = rb * ne;
-            let stop = cell + ne;
-            while (cell < stop) {
-              matb = matb.with(cell, ob);
-              cell += 1;
-            }
-            rb += 1;
           }
           for qb1 in 0..ne {
+            // A row is too short for a call that fills it, so this fills a
+            // column.
+            for rb in 0..nb {
+              matb = matb.with(rb * ne + qb1, dl_old[dfrom_b + rb]);
+            }
             let eb = bidx[qb1];
             let pjb = edge_from[eb];
             let pendb = edge_end(edge_from, eb, ep_slot.len());
