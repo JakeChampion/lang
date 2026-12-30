@@ -76,7 +76,7 @@ An *encrypted* file has strings and streams that a cipher changed, and the key o
 - `Document.annotations` gives the annotations in the order of the `Annots` array of the page, 65536 at most. A value of the array that is not a dictionary gives no annotation.
 - The appearance of an annotation is the `N` stream of its `AP` dictionary. When `N` is a dictionary of states, the appearance is the stream of the state that `AS` names. An annotation with no such stream has the appearance 0.
 - The rectangle of an annotation is its `Rect`. An annotation whose `Rect` is not four numbers has a rectangle with no area.
-- The module applies no flag. `HIDDEN` and `NO_VIEW` are the bits of the flags for an annotation that a reader does not show on a screen.
+- The module applies no flag. `HIDDEN` and `NO_VIEW` are the bits of the flags for an annotation that a reader does not show on a screen. `NO_ROTATE` is the bit for an annotation that stays upright on a page that turns.
 - `Document.annotations` stops when its reads cost more than two times the limit of the document and 65536 more. It then gives the annotations before that. `Document.annotations_with_cost` also gives the cost of the reads.
 - `Document.links` gives the annotations of the kind `Link` that go to a place, in the order of the `Annots` array. The place of a link is its `Dest`, or the `D` of its action of the type `GoTo`. An action of the type `URI` gives an address.
 - A link to a page that is not in the document, and a link with a different action, are not in the result. The module does not read the `Base` of the addresses of a document. It also does not read the part of a page that a destination names.
@@ -3753,8 +3753,8 @@ A page names its annotations with `Annots`. An annotation has a `Subtype` and a 
 // is its rectangle on the page. `flags` has the bits of its `F` value.
 // `appearance` is the number of the object of its normal appearance, or
 // 0 for an annotation with no such stream. `layer` is its `OC` value,
-// which names its optional content, or `Null`.
-pub struct Annotation { kind: string, box: Box, flags: i32, appearance: i32, layer: pdf.Object }
+// which names its optional content, or `Null`. `dict` is its dictionary.
+pub struct Annotation { kind: string, box: Box, flags: i32, appearance: i32, layer: pdf.Object, dict: pdf.Object }
 
 // The bit of `Annotation.flags` for an annotation that does not show.
 pub const HIDDEN: i32 = 2;
@@ -3762,6 +3762,10 @@ pub const HIDDEN: i32 = 2;
 // The bit of `Annotation.flags` for an annotation that shows only on
 // paper.
 pub const NO_VIEW: i32 = 32;
+
+// The bit of `Annotation.flags` for an annotation that stays upright when
+// a reader turns the page.
+pub const NO_ROTATE: i32 = 16;
 
 // The most annotations of a page that `annotations` gives.
 const ANNOTATIONS: i32 = 65536;
@@ -3817,7 +3821,7 @@ function (d: Document) annotation_of(item: pdf.Object, spent: i64): (Annotation,
   let (rect, second) = d.resolved_within(get(item, "Rect"), spent + first);
   let (flags, third) = d.resolved_within(get(item, "F"), spent + first + second);
   let (appearance, fourth) = d.appearance_of(item, spent + first + second + third);
-  let found = Annotation { kind: name_of(kind), box: d.rect_of(rect), flags: int_of(flags, 0), appearance: appearance, layer: get(item, "OC") };
+  let found = Annotation { kind: name_of(kind), box: d.rect_of(rect), flags: int_of(flags, 0), appearance: appearance, layer: get(item, "OC"), dict: item };
   return (found, first + second + third + fourth + entry_count(item));
 }
 

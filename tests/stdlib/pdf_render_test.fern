@@ -1560,7 +1560,138 @@ function one_note(keys: string): string {
   return note_pixel(RED_PAGE, ["<< /Subtype /Square /Rect [8 8 16 16] " + keys + " >>"], forms, 12, 4);
 }
 
+// The colours of the pixels `points` of a page of one colour. The page has
+// one annotation with no appearance, the rectangle from (2, 2) to (14, 14)
+// and the keys `keys`.
+function marks(page: string, keys: string, points: [(i32, i32)]): string {
+  let notes = ["<< /Rect [2 2 14 14] " + keys + " >>"];
+  let Some(p) = drawn(file_of(BOX + page + " /Annots [5 0 R]", "", "1 0.8 0.6 rg 0 0 16 16 re f", notes), 1.0, read.LIMIT) else {
+    return "no picture";
+  };
+  let out: string[] = [];
+  for (x, y) in points {
+    let at = 4 * (y * p.width + x);
+    out = out.append(p.rgba[at].to_string() + " " + p.rgba[at + 1].to_string() + " " + p.rgba[at + 2].to_string());
+  }
+  return out.join("|");
+}
+
 const PAPER: string = "255 204 153";
+
+// The border of a link and the shapes. The points are on the border, and
+// in the middle.
+function test_shape_marks(): test.TestOutcome {
+  let two: (i32, i32)[] = [(2, 8), (8, 8)];
+  let at = (keys: string) => marks("", keys, two);
+  let blue = "/C [0 0 1] /IC [0 1 0] /BS << /W 2 >>";
+  return all_of([
+    test.assert_eq(at("/Subtype /Link"), "0 0 0|" + PAPER),
+    test.assert_eq(at("/Subtype /Link /Border [0 0 0]") + "|" + at("/Subtype /Link /C []"), PAPER + "|" + PAPER + "|" + PAPER + "|" + PAPER),
+    test.assert_eq(at("/Subtype /Link /Border [0 0 1] /C [1 0 0] /IC [0 1 0]"), "255 0 0|" + PAPER),
+    // A border with an underline, and one with dashes of 4 units that
+    // start at the bottom left corner.
+    test.assert_eq(marks("", "/Subtype /Link /C [0 0 1] /BS << /W 2 /S /U >>", [(8, 13), (2, 8), (8, 2)]), "0 0 255|" + PAPER + "|" + PAPER),
+    test.assert_eq(marks("", "/Subtype /Link /C [0 0 1] /Border [0 0 2 [4]]", [(4, 13), (9, 13)]), "0 0 255|" + PAPER),
+    test.assert_eq(marks("", "/Subtype /Link /C [0 0 1] /BS << /W 2 /S /D /D [4] >>", [(4, 13), (9, 13)]), "0 0 255|" + PAPER),
+    test.assert_eq(at("/Subtype /Square " + blue), "0 0 255|0 255 0"),
+    test.assert_eq(at("/Subtype /Square /IC [0.5]"), "0 0 0|128 128 128"),
+    test.assert_eq(at("/Subtype /Square /C [0 0 0 0] /IC [0 1 1 0]"), "255 255 255|255 0 0"),
+    test.assert_eq(at("/Subtype /Square /RD [3 3 3 3] " + blue), PAPER + "|0 255 0"),
+    // The opacity applies one time where the border meets the inside.
+    test.assert_eq(marks("", "/Subtype /Square /CA 0.5 /C [0 0 1] /IC [0 1 0] /BS << /W 4 >>", [(3, 8), (5, 8), (8, 8)]), "127 102 204|127 102 204|127 230 76"),
+    // A circle does not have the corner of its rectangle.
+    test.assert_eq(marks("", "/Subtype /Circle " + blue, [(3, 8), (8, 8), (2, 2)]), "0 0 255|0 255 0|" + PAPER),
+    // A border that is wider than the rectangle.
+    test.assert_eq(at("/Subtype /Square /C [0 0 1] /BS << /W 40 >>"), PAPER + "|" + PAPER),
+    // The flags apply, and the module does not know each kind.
+    test.assert_eq(at("/Subtype /Link /F 2") + "|" + at("/Subtype /Stamp /C [1 0 0]"), PAPER + "|" + PAPER + "|" + PAPER + "|" + PAPER),
+  ]);
+}
+
+// The marks on text. The part of the text goes from (2, 4) to (14, 12).
+function test_text_marks(): test.TestOutcome {
+  let usual = " /QuadPoints [2 12 14 12 2 4 14 4]";
+  let turn = " /QuadPoints [2 4 14 4 14 12 2 12]";
+  let three: (i32, i32)[] = [(8, 5), (8, 8), (8, 1)];
+  let at = (keys: string) => marks("", keys, three);
+  let lines = (kind: string, quad: string) => marks("", "/Subtype /" + kind + " /C [0 0 1]" + quad, [(8, 7), (8, 11), (8, 4)]);
+  return all_of([
+    // A highlight multiplies the colour below it.
+    test.assert_eq(at("/Subtype /Highlight /C [1 1 0]" + usual), "255 204 0|255 204 0|" + PAPER),
+    test.assert_eq(at("/Subtype /Highlight" + turn), "255 204 0|255 204 0|" + PAPER),
+    test.assert_eq(at("/Subtype /Highlight /C []" + usual) + "|" + at("/Subtype /Highlight /C [1 1 0] /QuadPoints [2 12 14 12]"), [PAPER, PAPER, PAPER, PAPER, PAPER, PAPER].join("|")),
+    // Two parts that meet paint one time.
+    test.assert_eq(at("/Subtype /Highlight /CA 0.5 /C [1 1 0] /QuadPoints [2 12 14 12 2 4 14 4 2 12 14 12 2 4 14 4]"), "255 204 76|255 204 76|" + PAPER),
+    // A line below the text and a line through it. The two orders of the
+    // corners give the same line.
+    test.assert_eq(lines("Underline", usual), lines("Underline", turn)),
+    test.assert_eq(lines("StrikeOut", usual), lines("StrikeOut", turn)),
+    test.assert_eq(lines("Underline", usual), PAPER + "|127 102 204|" + PAPER),
+    test.assert_eq(lines("StrikeOut", usual), "191 153 179|" + PAPER + "|" + PAPER),
+    test.assert_eq(marks("", "/Subtype /Squiggly /C [0 0 1]" + usual, [(8, 11)]) == PAPER, false),
+    test.assert_eq(marks("", "/Subtype /Squiggly /C [0 0 1]" + usual, [(8, 8)]), PAPER),
+    // A part of a text with no height.
+    test.assert_eq(at("/Subtype /Squiggly /QuadPoints [2 4 14 4 2 4 14 4]") == "no picture", false),
+  ]);
+}
+
+// The lines, the pen and the notes.
+function test_line_marks(): test.TestOutcome {
+  let blue = "/C [0 0 1] /IC [0 1 0] /BS << /W 2 >>";
+  let level = blue + " /L [2 8 14 8]";
+  let ends = (name: string, x: i32, y: i32) => marks("", "/Subtype /Line /C [0 0 1] /IC [0 1 0] /BS << /W 1 >> /L [2 8 9 8] /LE [/None /" + name + "]", [(x, y)]);
+  return all_of([
+    test.assert_eq(marks("", "/Subtype /Line " + level, [(8, 8), (8, 4)]), "0 0 255|" + PAPER),
+    test.assert_eq(marks("", "/Subtype /Line " + blue + " /L [2 8]", [(2, 8)]), PAPER),
+    // The ends of a line: closed shapes have the colour of the inside, and
+    // an open arrow does not.
+    test.assert_eq(ends("Square", 9, 7) + "|" + ends("Diamond", 9, 7) + "|" + ends("Circle", 9, 7), "0 255 0|0 255 0|0 255 0"),
+    test.assert_eq(ends("None", 9, 7) + "|" + ends("Square", 13, 6), PAPER + "|" + PAPER),
+    test.assert_eq(ends("ClosedArrow", 5, 7) + "|" + (ends("OpenArrow", 5, 7) == "0 255 0").to_string(), "0 255 0|false"),
+    test.assert_eq(ends("RClosedArrow", 12, 7) + "|" + ends("ROpenArrow", 12, 7), "0 255 0|" + PAPER),
+    test.assert_eq(ends("Butt", 9, 5) == PAPER, false),
+    test.assert_eq(ends("Slash", 10, 5) == PAPER, false),
+    test.assert_eq(marks("", "/Subtype /Polygon " + blue + " /Vertices [2 2 14 2 8 14]", [(8, 10), (8, 13)]), "0 255 0|0 0 255"),
+    test.assert_eq(marks("", "/Subtype /PolyLine " + blue + " /Vertices [2 2 14 2 14 14]", [(8, 13), (13, 8), (8, 8)]), "0 0 255|0 0 255|" + PAPER),
+    // The pen has a round point, also for one point.
+    test.assert_eq(marks("", "/Subtype /Ink /C [0 0 1] /BS << /W 2 >> /InkList [[2 8 14 8] [8 2]]", [(8, 8), (8, 13), (8, 4)]), "0 0 255|64 51 229|" + PAPER),
+    test.assert_eq(marks("", "/Subtype /Ink /C [0 0 1] /BS << /W 0 >> /InkList [[2 8 14 8]]", [(8, 8)]), PAPER),
+    // A note is yellow, and it has its place at the top left corner.
+    test.assert_eq(marks("", "/Subtype /Text", [(5, 5), (3, 8), (1, 8)]), "255 255 0|0 0 0|" + PAPER),
+  ]);
+}
+
+// The pixels at (12, 12), (4, 4) and (12, 4) of a page that turns by
+// `turn` degrees. The rectangle of the annotation is 6 by 2 units from
+// the top left corner (6, 10).
+function turned_note(turn: i32, flags: i32): string {
+  let green = form("/BBox [0 0 6 2]", "0 1 0 rg 0 0 6 2 re f 0 0 1 rg 0 0 2 2 re f");
+  let note = "<< /Subtype /Stamp /Rect [6 8 12 10] /F " + flags.to_string() + " /AP << /N 6 0 R >> >>";
+  let Some(p) = drawn(file_of(BOX + " /Rotate " + turn.to_string() + " /Annots [5 0 R]", "", "", [note, green]), 1.0, read.LIMIT) else {
+    return "no picture";
+  };
+  let out = "";
+  for y in 0..p.height {
+    for x in 0..p.width {
+      let at = 4 * (y * p.width + x);
+      if p.rgba[at] == 0u8 && p.rgba[at + 2] == 255u8 {
+        return "blue from " + x.to_string() + " " + y.to_string();
+      }
+    }
+  }
+  return "no blue";
+}
+
+function test_upright(): test.TestOutcome {
+  return all_of([
+    test.assert_eq(turned_note(0, 16) + "|" + turned_note(0, 0), "blue from 6 6|blue from 6 6"),
+    // The top left corner of the rectangle stays, and the annotation goes
+    // to the right and down from it.
+    test.assert_eq(turned_note(90, 16) + "|" + turned_note(90, 0), "blue from 10 6|blue from 8 6"),
+    test.assert_eq(turned_note(180, 16) + "|" + turned_note(180, 0), "blue from 10 10|blue from 8 8"),
+    test.assert_eq(turned_note(270, 16) + "|" + turned_note(270, 0), "blue from 6 10|blue from 6 8"),
+  ]);
+}
 
 // The stroke of an operator that also fills replaces the fill. The path
 // starts 4 units from the sides of the page, and the stroke is 8 units
@@ -2268,6 +2399,10 @@ function main(): i32 {
   r = r.it("the steps of a paint", test_paint_steps);
   r = r.it("forms", test_forms);
   r = r.it("the appearances of annotations", test_annotations);
+  r = r.it("the marks of shapes with no appearance", test_shape_marks);
+  r = r.it("the marks on text with no appearance", test_text_marks);
+  r = r.it("the marks of lines with no appearance", test_line_marks);
+  r = r.it("an annotation that stays upright", test_upright);
   r = r.it("a stroke that replaces the fill", test_fill_and_stroke);
   r = r.it("the budget of the annotations", test_annotation_budget);
   r = r.it("the budget of a stroke", test_stroke_budget);

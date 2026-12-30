@@ -90,7 +90,11 @@ This module paints paths, text, images, shadings and patterns. It paints the tex
 - A clip is the coverage of its path in each pixel. The coverage of two clips is the product of the two.
 - The module paints the content of a form that the content paints, and of the forms in that form, 16 deep at most. It does not paint a form that is in itself. A form clips to its `BBox`.
 - The module paints the normal appearance of each annotation of the page, after the content, in the order of the `Annots` array. The appearance gets the place and the size of the rectangle of the annotation. It starts with the graphics state of the start of a page.
-- An annotation with the flag `Hidden` or `NoView` does not paint, and a `Popup` does not paint. An annotation with no appearance stream does not paint: the module makes no appearance from the other keys of an annotation. The flags `NoZoom` and `NoRotate` have no effect.
+- An annotation with the flag `Hidden` or `NoView` does not paint, and a `Popup` does not paint. The flag `NoRotate` keeps an annotation upright on a page that turns, with its top left corner in its place. The flag `NoZoom` has no effect, because a picture has no usual size.
+- An annotation with no appearance stream paints from its other keys when its kind is one of these: `Link`, `Highlight`, `Underline`, `StrikeOut`, `Squiggly`, `Square`, `Circle`, `Line`, `PolyLine`, `Polygon`, `Ink` and `Text`. Each other kind then paints nothing, for example `FreeText`, `Stamp` and `Widget`.
+- The colour of such an annotation is `C`, and the colour of its inside is `IC`. An annotation with no `C` is black, but a `Highlight` and a `Text` are yellow. An empty array gives no paint. `CA` is the opacity.
+- The border has the width and the dashes of `BS`, or those of `Border`. It is 1 unit wide when the annotation has neither. The border is all in the rectangle. The radii of the corners in `Border`, and the effects of `BE`, have no effect. The styles `B` and `I` paint as `S`.
+- A `Highlight` multiplies the colours below it. The lines of `Underline`, `StrikeOut` and `Squiggly` have a width from the height of the text. A `Text` paints as a small sheet of paper, for each value of `Name`.
 - The read of the annotations uses the cost that `std/pdf/read` gives for it. Each appearance uses 1024, and the budget of a form.
 - Content in a marked-content sequence with the tag `OC` paints only when its optional content shows. The `Properties` resources of the content name its group or its membership dictionary. An image, a form and an annotation with an `OC` key paint in the same condition. `Document.layers` and `Document.shows` of `std/pdf/read` tell the state: that of the start of the document, for a page on a screen.
 - Content that does not show changes the graphics state and the text state. Its clip applies to the content after it, and its text moves the text after it. Its text also goes into the clip in a text render mode that clips.
@@ -234,6 +238,8 @@ import "std/vector";
 <<glyph procedures>>
 
 <<content>>
+
+<<annotations>>
 
 <<pub function page>>
 ```
@@ -7994,13 +8000,477 @@ function interpreted(d: read.Document, own r: Run, content: [u8]): Run {
 }
 ```
 
+### Annotations
+
+An annotation with an appearance paints after the content of the page. The appearance is a form. A matrix moves its box, after the matrix of the form, to the rectangle of the annotation.
+
+An annotation with no appearance has the values of its *mark* in its dictionary: a colour, a width, and the points of its lines. The module makes the operators of a content stream from these values, and it paints them as the content of a page.
+
+A mark on text has the four corners of each part of the text in `QuadPoints`. The standard gives the corners in the order of a turn from the bottom left corner. Almost all programs write the two corners at the top first, from left to right, and then the two at the bottom. The directions of the two sides show which order a file uses.
+
+```fern
+<<annotations>>=
+// The matrix that moves the appearance `dict` to the rectangle `to` of
+// its annotation, and the cost of the read. The box of the appearance,
+// after the matrix of the appearance, gets the place and the size of the
+// rectangle. `None` for a box or a rectangle with no area.
+function fitted(d: read.Document, dict: pdf.Object, to: read.Box): (Option[vector.Matrix], i64) {
+  let (matrix, first) = d.get_with_cost(dict, "Matrix");
+  let (six, second) = numbers_of(d, matrix);
+  let (box, third) = d.get_with_cost(dict, "BBox");
+  let (four, fourth) = numbers_of(d, box);
+  let cost = first + second + third + fourth;
+  if four.len() != 4 {
+    return (None, cost);
+  }
+  let m = matrix_of(six);
+  let (x0, y0) = m.apply(four[0], four[1]);
+  let (x1, y1) = m.apply(four[2], four[1]);
+  let (x2, y2) = m.apply(four[2], four[3]);
+  let (x3, y3) = m.apply(four[0], four[3]);
+  let (left, bottom) = (x0.min(x1).min(x2).min(x3), y0.min(y1).min(y2).min(y3));
+  let (w, h) = (x0.max(x1).max(x2).max(x3) - left, y0.max(y1).max(y2).max(y3) - bottom);
+  if !(w > 0.0) || !(h > 0.0) || !(to.right > to.left) || !(to.top > to.bottom) {
+    return (None, cost);
+  }
+  let (sx, sy) = ((to.right - to.left) / w, (to.top - to.bottom) / h);
+  return (Some(vector.Matrix { a: sx, b: 0.0, c: 0.0, d: sy, e: to.left - left * sx, f: to.bottom - bottom * sy }), cost);
+}
+
+// The kinds of annotations that have a mark with no appearance.
+const MARKED: string[] = ["Link", "Highlight", "Underline", "StrikeOut", "Squiggly", "Square", "Circle", "Line", "Polygon", "PolyLine", "Ink", "Text"];
+
+// The kinds of the marks on the parts of a text.
+const ON_TEXT: string[] = ["Highlight", "Underline", "StrikeOut", "Squiggly"];
+
+// The kinds of the marks that are only lines.
+const LINES: string[] = ["Line", "PolyLine", "Ink"];
+
+// Whether a reader shows the annotation `a` on a screen. A `Popup` shows
+// only when a person opens it.
+function shows(a: read.Annotation): bool {
+  return (a.flags & (read.HIDDEN | read.NO_VIEW)) == 0 && a.kind != "Popup" && (a.appearance > 0 || MARKED.contains(a.kind));
+}
+
+// The operation of the operator `name` with the numbers `numbers`.
+function operation(name: string, numbers: f64[]): read.Operation {
+  let operands: pdf.Object[] = [];
+  for n in numbers {
+    operands = operands.append(pdf.Real(n));
+  }
+  return read.Operation { operator: name, operands: operands, next: 0 };
+}
+
+// The number `o`, or `usual` for an object that is not a number.
+function real_or(o: pdf.Object, usual: f64): f64 {
+  return match o {
+    pdf.Int(n) => n as f64,
+    pdf.Real(x) => x,
+    _ => usual,
+  };
+}
+
+// The width of the line of a mark and its dashes. `under` is true for a
+// line only at the bottom of a rectangle.
+struct Border { width: f64, dashes: f64[], under: bool }
+
+// The border of the annotation `dict`, and the cost of the reads. It is
+// the `BS` dictionary, or the `Border` array of a file with no `BS`.
+function border_of(d: read.Document, dict: pdf.Object): (Border, i64) {
+  let usual = Border { width: 1.0, dashes: [], under: false };
+  let (style, first) = d.get_with_cost(dict, "BS");
+  if let pdf.Dict(_) = style {
+    let (width, second) = d.get_with_cost(style, "W");
+    let (kind, third) = d.get_with_cost(style, "S");
+    let (dashes, fourth) = numbers_of(d, read.get(style, "D"));
+    let name = read.name_of(kind);
+    let pattern = if dashes.len() == 0 { [3.0] } else { dashes };
+    let border = Border {
+      width: real_or(width, 1.0),
+      dashes: if name == "D" { pattern } else { [] },
+      under: name == "U",
+    };
+    return (border, first + second + third + fourth);
+  }
+  let (list, second) = d.get_with_cost(dict, "Border");
+  let pdf.List(items) = list else {
+    return (usual, first + second);
+  };
+  if items.len() < 3 {
+    return (usual, first + second);
+  }
+  let (width, third) = d.resolved_with_cost(items[2]);
+  let (dashes, fourth) = if items.len() > 3 { numbers_of(d, items[3]) } else { ([], 0i64) };
+  return (Border { width: read.real(width), dashes: dashes, under: false }, first + second + third + fourth);
+}
+
+// The operation that sets the colour with the numbers `c`, for a stroke
+// when `line` is true. `None` for a count of numbers that gives no
+// colour.
+function color_operation(c: f64[], line: bool): Option[read.Operation] {
+  let (fill, stroke) = if c.len() == 1 { ("g", "G") } else if c.len() == 3 { ("rg", "RG") } else if c.len() == 4 { ("k", "K") } else { ("", "") };
+  return if fill == "" { None } else { Some(operation(if line { stroke } else { fill }, c)) };
+}
+
+// `r` after the operations `all`.
+function (own r: Run) followed(d: read.Document, all: read.Operation[]): Run {
+  for op in all {
+    if r.budget < 0i64 {
+      break;
+    }
+    r = Run { ...r, budget: r.budget - OPERATOR }.done(d, op);
+  }
+  return r;
+}
+
+// The numbers of the key `key` of `dict`, or `usual` when `dict` does not
+// have the key, and `r` after the cost of the read.
+function (own r: Run) numbers_at(d: read.Document, dict: pdf.Object, key: string, usual: f64[]): (Run, f64[]) {
+  let value = read.get(dict, key);
+  if let pdf.Null = value {
+    return (r, usual);
+  }
+  let (numbers, cost) = numbers_of(d, value);
+  return (Run { ...r, budget: r.budget - cost }, numbers);
+}
+
+// The operations of a path through the points of `numbers`, each an x and
+// a y.
+function line_through(numbers: f64[]): read.Operation[] {
+  let out: read.Operation[] = [];
+  let i = 0;
+  while i + 2 <= numbers.len() {
+    out = out.append(operation(if i == 0 { "m" } else { "l" }, [numbers[i], numbers[i + 1]]));
+    i += 2;
+  }
+  return out;
+}
+
+// The operations of the path of an ellipse with the centre (x, y) and the
+// radii `a` and `b`.
+function ellipse(x: f64, y: f64, a: f64, b: f64): read.Operation[] {
+  let k = 0.5522847498307936;
+  let (p, q) = (k * a, k * b);
+  return [
+    operation("m", [x + a, y]),
+    operation("c", [x + a, y + q, x + p, y + b, x, y + b]),
+    operation("c", [x - p, y + b, x - a, y + q, x - a, y]),
+    operation("c", [x - a, y - q, x - p, y - b, x, y - b]),
+    operation("c", [x + p, y - b, x + a, y - q, x + a, y]),
+    operation("h", []),
+  ];
+}
+
+// The shape of the end `name` of a line, and whether it is closed. The
+// numbers are an x and a y for each point. The x goes along the line to
+// its end, which is at (0, 0). The unit is the size of the shape.
+function end_shape(name: string): (f64[], bool) {
+  return match name {
+    "OpenArrow" => ([-0.866, 0.5, 0.0, 0.0, -0.866, -0.5], false),
+    "ClosedArrow" => ([-0.866, 0.5, 0.0, 0.0, -0.866, -0.5], true),
+    "ROpenArrow" => ([0.866, 0.5, 0.0, 0.0, 0.866, -0.5], false),
+    "RClosedArrow" => ([0.866, 0.5, 0.0, 0.0, 0.866, -0.5], true),
+    "Butt" => ([0.0, 0.5, 0.0, -0.5], false),
+    "Slash" => ([0.25, 0.433, -0.25, -0.433], false),
+    "Square" => ([-0.5, -0.5, 0.5, -0.5, 0.5, 0.5, -0.5, 0.5], true),
+    "Diamond" => ([-0.5, 0.0, 0.0, -0.5, 0.5, 0.0, 0.0, 0.5], true),
+    _ => ([], false),
+  };
+}
+
+// The operations of the end `name` of a line. The line goes from (ax, ay)
+// to its end (x, y), and the shape has the size `size`. `both` is the
+// operator that paints a closed shape.
+function line_end(name: string, ax: f64, ay: f64, x: f64, y: f64, size: f64, both: string): read.Operation[] {
+  if name == "Circle" {
+    return ellipse(x, y, 0.5 * size, 0.5 * size).append(operation(both, []));
+  }
+  let (shape, closed) = end_shape(name);
+  let length = ((x - ax) * (x - ax) + (y - ay) * (y - ay)).sqrt();
+  if shape.len() == 0 || !(length > 0.0) {
+    return [];
+  }
+  let (ux, uy) = (size * (x - ax) / length, size * (y - ay) / length);
+  let points: f64[] = [];
+  let i = 0;
+  while i + 2 <= shape.len() {
+    let (along, across) = (shape[i], shape[i + 1]);
+    points = points.append(x + along * ux - across * uy).append(y + along * uy + across * ux);
+    i += 2;
+  }
+  let path = line_through(points);
+  return if closed { path.append(operation("h", [])).append(operation(both, [])) } else { path.append(operation("S", [])) };
+}
+
+// A part of a text that has a mark: its top side from (ax, ay) to
+// (bx, by), and its bottom side from (cx, cy) to (dx, dy).
+struct Quad { ax: f64, ay: f64, bx: f64, by: f64, cx: f64, cy: f64, dx: f64, dy: f64 }
+
+// The part of a text with the eight numbers of `n` from `at`. The two
+// orders of the corners are in the text above.
+function quad_at(n: f64[], at: i32): Quad {
+  let (x0, y0, x1, y1) = (n[at], n[at + 1], n[at + 2], n[at + 3]);
+  let (x2, y2, x3, y3) = (n[at + 4], n[at + 5], n[at + 6], n[at + 7]);
+  if (x1 - x0) * (x3 - x2) + (y1 - y0) * (y3 - y2) < 0.0 {
+    return Quad { ax: x3, ay: y3, bx: x2, by: y2, cx: x0, cy: y0, dx: x1, dy: y1 };
+  }
+  return Quad { ax: x0, ay: y0, bx: x1, by: y1, cx: x2, cy: y2, dx: x3, dy: y3 };
+}
+
+// The point of `q` at `along` from its left side to its right side, and
+// at `up` from its bottom side to its top side. The two are from 0 to 1.
+function (q: Quad) at(along: f64, up: f64): (f64, f64) {
+  let (lx, ly) = (q.cx + (q.ax - q.cx) * up, q.cy + (q.ay - q.cy) * up);
+  let (rx, ry) = (q.dx + (q.bx - q.dx) * up, q.dy + (q.by - q.dy) * up);
+  return (lx + (rx - lx) * along, ly + (ry - ly) * along);
+}
+
+// The length of the line between two points of `q`.
+function (q: Quad) between(a: (f64, f64), b: (f64, f64)): f64 {
+  let ((ax, ay), (bx, by)) = (a, b);
+  return ((bx - ax) * (bx - ax) + (by - ay) * (by - ay)).sqrt();
+}
+
+// The operations of a straight line in `q` at `up` of its height.
+function (q: Quad) ruled(up: f64): read.Operation[] {
+  let ((ax, ay), (bx, by)) = (q.at(0.0, up), q.at(1.0, up));
+  let height = q.between(q.at(0.5, 0.0), q.at(0.5, 1.0));
+  return [operation("w", [height / 16.0]), operation("m", [ax, ay]), operation("l", [bx, by]), operation("S", [])];
+}
+
+// The most parts of a line that goes up and down.
+const WAVES: i32 = 256;
+
+// The operations of a line at the bottom of `q` that goes up and down.
+function (q: Quad) waved(): read.Operation[] {
+  let height = q.between(q.at(0.5, 0.0), q.at(0.5, 1.0));
+  let n = (q.between(q.at(0.0, 0.0), q.at(1.0, 0.0)) / (height / 12.0)).ceil().max(1.0).min(WAVES as f64) as i32;
+  let points: f64[] = [];
+  for i in 0..n + 1 {
+    let (x, y) = q.at(i as f64 / (n as f64), if i % 2 == 0 { 0.03 } else { 0.12 });
+    points = points.append(x).append(y);
+  }
+  return [operation("w", [height / 24.0])].concat(line_through(points)).append(operation("S", []));
+}
+
+// The operations of the area of `q`.
+function (q: Quad) area(): read.Operation[] {
+  return line_through([q.ax, q.ay, q.bx, q.by, q.dx, q.dy, q.cx, q.cy]).append(operation("h", []));
+}
+
+// `r` after the mark `a` on the parts of a text. A highlight uses the
+// colours of the text below it.
+function (own r: Run) text_marked(d: read.Document, a: read.Annotation): Run {
+  let (s, n) = r.numbers_at(d, a.dict, "QuadPoints", []);
+  if a.kind == "Highlight" {
+    s = Run { ...s, g: Graphics { ...s.g, blend: MODES.index_of("Multiply").unwrap_or(0) } };
+  }
+  let at = 0;
+  while at + 8 <= n.len() && s.budget >= 0i64 {
+    let q = quad_at(n, at);
+    let marks = match a.kind {
+      "Highlight" => q.area(),
+      "Underline" => q.ruled(0.0625),
+      "StrikeOut" => q.ruled(0.5),
+      _ => q.waved(),
+    };
+    s = s.followed(d, marks);
+    at += 8;
+  }
+  return if a.kind == "Highlight" { s.done(d, operation("f", [])) } else { s };
+}
+
+// `r` after the mark `a` of the kind `Link`, `Square` or `Circle`: a
+// border that is all in the rectangle of the annotation. `paint` is the
+// operator that paints it.
+function (own r: Run) boxed(d: read.Document, a: read.Annotation, b: Border, paint: string): Run {
+  let (s, inset) = if a.kind == "Link" { (r, [0.0]) } else { r.numbers_at(d, a.dict, "RD", []) };
+  let (left, bottom, right, top) = if inset.len() == 4 { (inset[0], inset[1], inset[2], inset[3]) } else { (0.0, 0.0, 0.0, 0.0) };
+  let half = 0.5 * b.width;
+  let (x0, y0) = (a.box.left + left + half, a.box.bottom + bottom + half);
+  let (x1, y1) = (a.box.right - right - half, a.box.top - top - half);
+  if !(x1 >= x0) || !(y1 >= y0) {
+    return s;
+  }
+  if b.under {
+    return s.followed(d, line_through([a.box.left + left, y0, a.box.right - right, y0]).append(operation("S", [])));
+  }
+  let path = if a.kind == "Circle" { ellipse(0.5 * (x0 + x1), 0.5 * (y0 + y1), 0.5 * (x1 - x0), 0.5 * (y1 - y0)) } else { [operation("re", [x0, y0, x1 - x0, y1 - y0])] };
+  return s.followed(d, path.append(operation(paint, [])));
+}
+
+// `r` after the mark `a` of the kind `Line`, `PolyLine` or `Polygon`.
+// `both` is the operator that paints a closed shape.
+function (own r: Run) lines_marked(d: read.Document, a: read.Annotation, b: Border, both: string): Run {
+  let (s, n) = r.numbers_at(d, a.dict, if a.kind == "Line" { "L" } else { "Vertices" }, []);
+  let last = n.len() / 2 * 2 - 2;
+  if last < 2 {
+    return s;
+  }
+  let path = line_through(n);
+  if a.kind == "Polygon" {
+    return s.followed(d, path.append(operation("h", [])).append(operation(both, [])));
+  }
+  let (ends, cost) = d.get_with_cost(a.dict, "LE");
+  let t = Run { ...s, budget: s.budget - cost };
+  t = t.followed(d, path.append(operation("S", [])));
+  let pdf.List(names) = ends else {
+    return t;
+  };
+  if names.len() != 2 || !(b.width > 0.0) {
+    return t;
+  }
+  let size = 6.0 * b.width;
+  // The ends have no dashes.
+  t = t.followed(d, [read.Operation { operator: "d", operands: [pdf.List([]), pdf.Int(0i64)], next: 0 }]);
+  t = t.followed(d, line_end(read.name_of(names[0]), n[2], n[3], n[0], n[1], size, both));
+  return t.followed(d, line_end(read.name_of(names[1]), n[last - 2], n[last - 1], n[last], n[last + 1], size, both));
+}
+
+// `r` after the mark `a` of the kind `Ink`: the lines of a pen, which has
+// a round point.
+function (own r: Run) drawn_by_pen(d: read.Document, a: read.Annotation): Run {
+  let (list, first) = d.get_with_cost(a.dict, "InkList");
+  let s = Run { ...r, budget: r.budget - first }.followed(d, [operation("J", [1.0]), operation("j", [1.0])]);
+  let pdf.List(items) = list else {
+    return s;
+  };
+  for item in items {
+    if s.budget < 0i64 {
+      break;
+    }
+    let (n, cost) = numbers_of(d, item);
+    s = Run { ...s, budget: s.budget - cost - 1i64 };
+    if n.len() >= 2 {
+      // A line to its own start is a point of the pen.
+      let points = if n.len() < 4 { [n[0], n[1], n[0], n[1]] } else { n };
+      s = s.followed(d, line_through(points).append(operation("S", [])));
+    }
+  }
+  return s;
+}
+
+// `r` after the mark `a` of the kind `Text`: a sheet of paper of 18 by 18
+// units with three lines, at the top left corner of the rectangle.
+function (own r: Run) sheet(d: read.Document, a: read.Annotation): Run {
+  let (x, y) = (a.box.left, a.box.top);
+  let s = r.followed(d, [operation("w", [1.0]), operation("G", [0.0]), operation("re", [x + 1.5, y - 16.5, 15.0, 15.0]), operation("B", [])]);
+  for k in 0..3 {
+    let at = y - 5.0 - 4.0 * (k as f64);
+    s = s.followed(d, line_through([x + 4.5, at, x + 13.5, at]).append(operation("S", [])));
+  }
+  return s;
+}
+
+// The operator that paints a closed shape with a line, an inside or the
+// two.
+function closed_paint(line: bool, inside: bool): string {
+  if line {
+    return if inside { "B" } else { "S" };
+  }
+  return if inside { "f" } else { "n" };
+}
+
+// `r` after the mark `a` of a line or a shape. `colored` is true when its
+// line has a colour.
+function (own r: Run) shape_marked(d: read.Document, a: read.Annotation, colored: bool): Run {
+  let (s, inside) = if a.kind == "Link" { (r, []) } else { r.numbers_at(d, a.dict, "IC", []) };
+  let (b, cost) = border_of(d, a.dict);
+  let fill = color_operation(inside, false);
+  let strokes = colored && b.width > 0.0;
+  if !strokes && LINES.contains(a.kind) {
+    return s;
+  }
+  let g = Graphics { ...s.g, pen: vector.Pen { ...s.g.pen, width: b.width } };
+  let t = Run { ...s, g: g.dashed(b.dashes, 0.0), budget: s.budget - cost };
+  if let Some(op) = fill {
+    t = t.done(d, op);
+  }
+  let paint = closed_paint(strokes, fill.is_some());
+  return match a.kind {
+    "Link" | "Square" | "Circle" => t.boxed(d, a, b, paint),
+    "Ink" => t.drawn_by_pen(d, a),
+    _ => t.lines_marked(d, a, b, paint),
+  };
+}
+
+// `r` after the mark of the annotation `a`, which has no appearance.
+function (own r: Run) marked_by(d: read.Document, a: read.Annotation): Run {
+  let yellow = a.kind == "Highlight" || a.kind == "Text";
+  let (s, c) = r.numbers_at(d, a.dict, "C", if yellow { [1.0, 1.0, 0.0] } else { [0.0] });
+  let (alpha, cost) = d.get_with_cost(a.dict, "CA");
+  let part = real_or(alpha, 1.0);
+  let t = Run { ...s, g: s.g.with_number("CA", part).with_number("ca", part), budget: s.budget - cost };
+  let Some(op) = color_operation(c, !yellow) else {
+    return if yellow || ON_TEXT.contains(a.kind) { t } else { t.shape_marked(d, a, false) };
+  };
+  t = t.done(d, op);
+  if a.kind == "Text" {
+    return t.sheet(d, a);
+  }
+  return if ON_TEXT.contains(a.kind) { t.text_marked(d, a) } else { t.shape_marked(d, a, true) };
+}
+
+// The matrix that keeps the annotation `a` upright on a page that turns
+// to the right by `turn` quarters of a circle. The top left corner of the
+// annotation stays in its place.
+function upright(a: read.Annotation, turn: i32): vector.Matrix {
+  if turn == 0 || (a.flags & read.NO_ROTATE) == 0 && a.kind != "Text" {
+    return vector.identity();
+  }
+  let (x, y) = (a.box.left, a.box.top);
+  let (c, s) = if turn == 1 { (0.0, 1.0) } else if turn == 2 { (-1.0, 0.0) } else { (0.0, -1.0) };
+  return vector.Matrix { a: c, b: s, c: 0.0 - s, d: c, e: x - c * x + s * y, f: y - s * x - c * y };
+}
+
+// `r` after the annotation `a` of a page whose view has the matrix `view`
+// and the turn `turn`. The annotation starts with the graphics state of
+// the start of a page.
+function (own r: Run) noted(d: read.Document, a: read.Annotation, view: vector.Matrix, turn: i32): Run {
+  if !shows(a) {
+    return r;
+  }
+  let (seen, first) = d.shows_with_cost(r.layers, a.layer, 0i64);
+  let spent = Run { ...r, budget: r.budget - PAINT - first };
+  if !seen {
+    return spent;
+  }
+  let m = upright(a, turn).then(view);
+  let start = Run { ...spent, g: first_state(m), saved: [], depth: 0, floor: 0, trace: no_trace(), forms: [] };
+  if a.appearance <= 0 {
+    return start.marked_by(d, a);
+  }
+  let (dict, cost) = d.object_with_cost(a.appearance);
+  let (place, more) = fitted(d, dict, a.box);
+  start = Run { ...start, budget: start.budget - cost - more };
+  let Some(moved) = place else {
+    return start;
+  };
+  return Run { ...start, g: first_state(moved.then(m)) }.formed(d, a.appearance, dict);
+}
+
+// `r` after the annotations of the page `p`, in the order of the page.
+function (own r: Run) annotated(d: read.Document, p: read.Page, view: vector.Matrix): Run {
+  if r.budget < 0i64 {
+    return r;
+  }
+  let (all, cost) = d.annotations_with_cost(p);
+  r = Run { ...r, budget: r.budget - cost };
+  for a in all {
+    if r.budget < 0i64 {
+      break;
+    }
+    r = r.noted(d, a, view, quarters(p));
+  }
+  return r;
+}
+```
+
 ### `page`
 
 The *view* of a page is the size of the picture, and the transform from the units of the page to its pixels. The y of a page goes up, and the rows of a picture go down. A rotation of the page turns the picture to the right by that angle.
 
 A *section* is a rectangle of the picture of a page. A reader that shows a page at a large scale asks for the section on its screen. The view of a section is the view of the page, moved by the corner of the section. Each paint asks `std/vector` for the pixels of the section only.
-
-An annotation with an appearance paints after the content of the page. The appearance is a form. A matrix moves its box, after the matrix of the form, to the rectangle of the annotation.
 
 ```fern
 <<pub function page>>=
@@ -8013,6 +8483,11 @@ struct View { matrix: vector.Matrix, width: i32, height: i32 }
 function pixels_of(length: f64): i32 {
   let n = (length - 0.000001).ceil();
   return if n >= 1.0 && n <= MAX_PIXELS as f64 { n as i32 } else { 0 };
+}
+
+// The turn of the page `p` to the right, in quarters of a circle.
+function quarters(p: read.Page): i32 {
+  return (p.rotate / 90 % 4 + 4) % 4;
 }
 
 // The matrix of the crop box `b` at the scale `s`, for the rotation
@@ -8040,7 +8515,7 @@ function view_of(p: read.Page, scale: f64): Option[View] {
   if !(s > 0.0) || !s.is_finite() {
     return None;
   }
-  let turn = (p.rotate / 90 % 4 + 4) % 4;
+  let turn = quarters(p);
   let across = (p.crop.right - p.crop.left).abs() * s;
   let up = (p.crop.top - p.crop.bottom).abs() * s;
   let (w, h) = if turn % 2 == 1 { (pixels_of(up), pixels_of(across)) } else { (pixels_of(across), pixels_of(up)) };
@@ -8142,77 +8617,6 @@ function first_state(m: vector.Matrix): Graphics {
     veil: [],
     style: Style { face: 0, size: 0.0, spacing: 0.0, word: 0.0, scale: 1.0, leading: 0.0, rise: 0.0, mode: 0 },
   };
-}
-
-// The matrix that moves the appearance `dict` to the rectangle `to` of
-// its annotation, and the cost of the read. The box of the appearance,
-// after the matrix of the appearance, gets the place and the size of the
-// rectangle. `None` for a box or a rectangle with no area.
-function fitted(d: read.Document, dict: pdf.Object, to: read.Box): (Option[vector.Matrix], i64) {
-  let (matrix, first) = d.get_with_cost(dict, "Matrix");
-  let (six, second) = numbers_of(d, matrix);
-  let (box, third) = d.get_with_cost(dict, "BBox");
-  let (four, fourth) = numbers_of(d, box);
-  let cost = first + second + third + fourth;
-  if four.len() != 4 {
-    return (None, cost);
-  }
-  let m = matrix_of(six);
-  let (x0, y0) = m.apply(four[0], four[1]);
-  let (x1, y1) = m.apply(four[2], four[1]);
-  let (x2, y2) = m.apply(four[2], four[3]);
-  let (x3, y3) = m.apply(four[0], four[3]);
-  let (left, bottom) = (x0.min(x1).min(x2).min(x3), y0.min(y1).min(y2).min(y3));
-  let (w, h) = (x0.max(x1).max(x2).max(x3) - left, y0.max(y1).max(y2).max(y3) - bottom);
-  if !(w > 0.0) || !(h > 0.0) || !(to.right > to.left) || !(to.top > to.bottom) {
-    return (None, cost);
-  }
-  let (sx, sy) = ((to.right - to.left) / w, (to.top - to.bottom) / h);
-  return (Some(vector.Matrix { a: sx, b: 0.0, c: 0.0, d: sy, e: to.left - left * sx, f: to.bottom - bottom * sy }), cost);
-}
-
-// Whether a reader shows the annotation `a` on a screen. A `Popup` shows
-// only when a person opens it.
-function shows(a: read.Annotation): bool {
-  return a.appearance > 0 && (a.flags & (read.HIDDEN | read.NO_VIEW)) == 0 && a.kind != "Popup";
-}
-
-// `r` after the appearance of the annotation `a` of a page whose view
-// has the matrix `view`. The appearance starts with the graphics state
-// of the start of a page.
-function (own r: Run) noted(d: read.Document, a: read.Annotation, view: vector.Matrix): Run {
-  if !shows(a) {
-    return r;
-  }
-  let (seen, first) = d.shows_with_cost(r.layers, a.layer, 0i64);
-  let (dict, cost) = d.object_with_cost(a.appearance);
-  let (place, more) = fitted(d, dict, a.box);
-  let spent = Run { ...r, budget: r.budget - PAINT - first - cost - more };
-  let Some(m) = place else {
-    return spent;
-  };
-  if !seen {
-    return spent;
-  }
-  let start = Run { ...spent, g: first_state(m.then(view)), saved: [], depth: 0, floor: 0, trace: no_trace(), forms: [] };
-  return start.formed(d, a.appearance, dict);
-}
-
-// `r` after the appearances of the annotations of the page `p`, in the
-// order of the page.
-function (own r: Run) annotated(d: read.Document, p: read.Page, view: vector.Matrix): Run {
-  if r.budget < 0i64 {
-    return r;
-  }
-  let (all, cost) = d.annotations_with_cost(p);
-  r = Run { ...r, budget: r.budget - cost };
-  for a in all {
-    if r.budget < 0i64 {
-      break;
-    }
-    r = r.noted(d, a, view);
-  }
-  return r;
 }
 
 // The picture of the page `p` of `d`, with `scale` pixels for each unit
