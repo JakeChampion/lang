@@ -16920,7 +16920,7 @@ function with_body_types(own out: BranchValues, body: ast.Stmt[], dest: typeinfo
   let cur = s;
   let i = 0;
   while i + 1 < body.len() {
-    cur = bind_stmt(body[i], cur);
+    cur = lit_return_bind(body[i], cur, cur.lit_keys);
     i += 1;
   }
   if let ast.StmtReturn(r) = body[i] {
@@ -24922,7 +24922,7 @@ function scoped_leaves(e: ast.Expr, s: Scope): (ScopedLeaf[], bool) {
 function with_scoped_leaves(own out: ScopedLeaf[], body: ast.Stmt[], s: Scope): ScopedLeaf[] {
   let cur = s;
   for i in 0..body.len() - 1 {
-    cur = bind_stmt(body[i], cur);
+    cur = lit_return_bind(body[i], cur, cur.lit_keys);
   }
   let last = body[body.len() - 1];
   if let ast.StmtReturn(r) = last {
@@ -55434,6 +55434,7 @@ function lit_call_local_bound(c: ast.ExprCall, s: Scope, st: LitInfer): (typeinf
       return (none, st, false, no_names, no_types);
     }
   }
+  s = lit_keyed(s, st);
   c = gcall_view(c, s);
   if c.type_args.len() > 0 {
     return (none, st, false, no_names, no_types);
@@ -56340,7 +56341,8 @@ function lit_open_call_results(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
 }
 
 // lit_seed_lambda_args infers the body of each lambda argument of the call e,
-// and of each call in an argument or an operand of e.
+// and of each call in an argument or an operand of e. It opens the locals of
+// each value block that is an argument too.
 function lit_seed_lambda_args(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
   if let ast.ExprUnary(u) = e {
     return lit_seed_lambda_args(u.operand, s, st);
@@ -56353,7 +56355,7 @@ function lit_seed_lambda_args(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
   };
   let out = st;
   for a in c.args {
-    out = lit_seed_lambda_args(a, s, out);
+    out = lit_seed_block_locals(a, s, lit_seed_lambda_args(a, s, out));
   }
   let pts: typeinfo.Type[] = [];
   for a in c.args {
@@ -56505,12 +56507,97 @@ function lit_element_path(e: ast.Expr, s: Scope): bool {
 // lit_tree_at is lit_tree with the index of each element read in the tree
 // settled, as lit_expr settles an index outside a literal tree.
 function lit_tree_at(e: ast.Expr, s: Scope, st: LitInfer): (bool, i32[], LitInfer) {
-  let opened = lit_seed_lambda_args(e, s, st);
+  let opened = lit_seed_block_locals(e, s, lit_seed_lambda_args(e, s, st));
   let (seed, ids) = lit_tree(e, lit_keyed(s, opened), []);
   if !seed {
     return (false, ids, opened);
   }
   return (true, ids, lit_tree_indices(e, s, opened));
+}
+
+// lit_seed_block_locals walks each value block of the arithmetic e that binds
+// a local, so that a value that reads the local has the group of the local.
+function lit_seed_block_locals(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
+  if let ast.ExprUnary(u) = e {
+    return lit_seed_block_locals(u.operand, s, st);
+  }
+  if let ast.ExprBinary(b) = e {
+    return lit_seed_block_locals(b.right, s, lit_seed_block_locals(b.left, s, st));
+  }
+  let ast.ExprCall(c) = e else {
+    return st;
+  };
+  if !ast.is_value_block(c) || !block_binds_number(ast.vb_body(c)) || lit_body_walked(ast.vb_body(c), st) {
+    return st;
+  }
+  return lit_walk_value(e, s, st);
+}
+
+// block_binds_number is true when a branch of a value block binds a local
+// and each value of the block can be a number tree.
+function block_binds_number(body: ast.Stmt[]): bool {
+  return block_binds_local(body) && mx_body_result_exprs(body).all(number_tree_shape);
+}
+
+function number_tree_shape(e: ast.Expr): bool {
+  if let ast.ExprUnary(u) = e {
+    return number_tree_shape(u.operand);
+  }
+  if let ast.ExprBinary(b) = e {
+    return number_tree_shape(b.left) && number_tree_shape(b.right);
+  }
+  if let ast.ExprCall(c) = e {
+    return ast.is_value_block(c) && mx_body_result_exprs(ast.vb_body(c)).all(number_tree_shape);
+  }
+  if let ast.ExprIdent(_) = e {
+    return true;
+  }
+  if let ast.ExprFieldAccess(fa) = e {
+    return number_tree_shape(fa.obj);
+  }
+  if let ast.ExprIndex(ix) = e {
+    return number_tree_shape(ix.array);
+  }
+  return int_literal_tree(e) || float_literal_tree(e);
+}
+
+function tree_binds_local(e: ast.Expr): bool {
+  if let ast.ExprUnary(u) = e {
+    return tree_binds_local(u.operand);
+  }
+  if let ast.ExprBinary(b) = e {
+    return tree_binds_local(b.left) || tree_binds_local(b.right);
+  }
+  if let ast.ExprCall(c) = e {
+    return ast.is_value_block(c) && block_binds_local(ast.vb_body(c));
+  }
+  return false;
+}
+
+// block_binds_local is true when the body of a value block, one of its
+// branches, or a value block in one of its values declares a local.
+function block_binds_local(body: ast.Stmt[]): bool {
+  for stmt in body {
+    if let ast.StmtVar(_) = stmt {
+      return true;
+    }
+    if let ast.StmtReturn(r) = stmt {
+      if tree_binds_local(r.value) {
+        return true;
+      }
+    }
+    if let ast.StmtIf(f) = stmt {
+      if block_binds_local(f.then_body) || block_binds_local(f.else_body) {
+        return true;
+      }
+    }
+    if let ast.StmtMatch(m) = stmt {
+      if m.arms.any((arm: ast.MatchArm) => block_binds_local(arm.body)) {
+        return true;
+      }
+    }
+  }
+  return false;
 }
 
 // lit_whole_tree_at is lit_tree_at for a caller that does not use the groups of
@@ -56586,7 +56673,7 @@ function lit_seed(e: ast.Expr, s: Scope, st: LitInfer): (bool, i32[], LitInfer) 
       return (false, [], st);
     }
   }
-  let opened = lit_open_call_parts(e, s, lit_seed_lambda_args(e, s, st));
+  let opened = lit_open_call_parts(e, s, lit_seed_block_locals(e, s, lit_seed_lambda_args(e, s, st)));
   let (seed, ids) = lit_seed_tree(e, lit_keyed(s, opened), []);
   if !seed || lit_float_mix(opened, e, ids, s) {
     return (false, ids, st);
@@ -56961,7 +57048,7 @@ function lit_walk_arms(body: ast.Stmt[], s: Scope, st: LitInfer): (LitInfer, boo
     }
     let tails = out.tails.append(lit_tail_at(r));
     let recorded = LitInfer { ...out, tails: tails, tail_at: out.tail_at.with_last_position(tails), tail_scopes: out.tail_scopes.append(cur) };
-    return (lit_walk_value(r.value, cur, recorded), true);
+    return (lit_seed_block_locals(r.value, cur, lit_walk_value(r.value, cur, recorded)), true);
   }
   if let ast.StmtIf(f) = body[last] {
     let (a, aok) = lit_walk_arms(f.then_body, cur, lit_expr(f.cond, cur, out));
@@ -61152,9 +61239,9 @@ function lit_call_payload(c: ast.ExprCall, payload: typeinfo.Type[], s: Scope, s
     if pts.len() == 0 {
       pts = variant_payload_types(c, s);
     }
-    gwants = gcall_arg_wants(c, s, out);
+    gwants = gcall_arg_wants(c, ks, out);
   } else if any_ctor_literal(c.args, ks) || any_literal_block(c.args, ks) || c.args.any(lit_holds_composite) {
-    gwants = gcall_arg_wants(c, s, out);
+    gwants = gcall_arg_wants(c, ks, out);
   }
   out = lit_settled_whole_args(c, s, out);
   for i in 0..c.args.len() {
@@ -61240,9 +61327,30 @@ function gcall_arg_wants(c: ast.ExprCall, s: Scope, st: LitInfer): typeinfo.Type
     if is_unknown(want) && k < sig.param_type_names.len() {
       want = gcall_float_arg_want(c, sig, k, s, st);
     }
+    if is_unknown(want) && k < sig.param_type_names.len() {
+      want = gcall_wide_arg_want(c, sig, k, wn, s);
+    }
     out = out.append(want);
   }
   return out;
+}
+
+// gcall_wide_arg_want is the type of parameter k of sig when an integer
+// literal that `i32` cannot hold is an argument beside it and binds the type
+// parameter that parameter k names, such as `5000000000` beside a literal
+// local.
+function gcall_wide_arg_want(c: ast.ExprCall, sig: FuncSig, k: i32, written: string[], s: Scope): typeinfo.Type {
+  for tp in sig.typevars {
+    if util.has_str(written, tp) || lit_func_param(sig, k, tp) || !type_ref_names_any(sig_param_ref(sig, k), [tp]) {
+      continue;
+    }
+    for j in 0..sig.param_type_names.len().min(c.args.len()) {
+      if j != k && sig.param_type_names[j] == tp && int_literal_tree(c.args[j]) && wide_int_tree(c.args[j]) {
+        return type_from_ref_subst(sig_param_ref(sig, k), [tp], [typeinfo.t_i64()], s.type_names());
+      }
+    }
+  }
+  return t_unknown("no wide argument");
 }
 
 // gcall_float_arg_want is the type of parameter k of sig for an argument that
@@ -62788,7 +62896,10 @@ function lit_settle_func_parts(es: ast.Expr[], s: Scope, st: LitInfer): LitInfer
 
 function lit_composite_array(a: ast.ExprArray, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, bool) {
   st = lit_join_start(a.elements, s, st);
-  let joined = array_elem_type_of(check_expr(ast.ExprArray(a), s));
+  for el in a.elements {
+    st = lit_seed_block_locals(el, s, st);
+  }
+  let joined = array_elem_type_of(check_expr(ast.ExprArray(a), lit_keyed(s, st)));
   for el in a.elements {
     if lit_call_keeps_int(el, joined, s, st) {
       return (check_expr(ast.ExprArray(a), lit_typed_scope(s, st)), st, false);
@@ -62932,10 +63043,10 @@ function mlit_linked(es: ast.Expr[]): ast.Expr[] {
 // part of a local.
 function lit_column(es: ast.Expr[], joined: typeinfo.Type, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, bool, bool) {
   if !st.open_wide {
-    // A join of literals only has no typed value to settle a wide literal part.
-    let typed = if all_literal_only(es) { t_unknown("a join of literals only") } else { joined };
     let first = st.wides.len();
     let (elem, out, any, agree) = lit_column(es, joined, s, LitInfer { ...st, open_wide: true });
+    // A join of literals only has no typed value to settle a wide literal part.
+    let typed = if all_literal_only(es) || lit_all_trees(es, lit_keyed(s, out)) { t_unknown("a join of literals only") } else { joined };
     return (elem, lit_close_wides(elem, typed, first, LitInfer { ...out, open_wide: false, wide_seen: st.wide_seen }), any, agree);
   }
   let st0 = st;
@@ -63789,6 +63900,11 @@ function literal_only(e: ast.Expr): bool {
     }
   }
   return false;
+}
+
+// lit_all_trees is true when each value of es is a literal tree.
+function lit_all_trees(es: ast.Expr[], s: Scope): bool {
+  return es.all((e: ast.Expr) => lit_tree(e, s, []).0);
 }
 
 function all_literal_only(es: ast.Expr[]): bool {

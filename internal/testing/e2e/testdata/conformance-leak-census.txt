@@ -168,6 +168,7 @@ a_literal_argument_of_a_generic_call_takes_a_usize_destination 0
 a_literal_array_argument_joins_a_float_array_argument 0
 a_literal_handed_to_reactor_wait_is_fresh            0
 a_literal_in_a_closed_part_of_a_generic_field_takes_that_part_type 0
+a_literal_local_of_a_block_widens_with_its_join 0
 a_literal_local_shares_the_width_of_a_generic_call   0
 a_literal_local_shares_the_width_of_a_generic_call_part 0
 a_literal_local_stored_in_a_literal_part_takes_its_type 0
@@ -2004,3 +2005,4 @@ zero_width_slice                                     0
 a_nested_call_result_is_an_owned_argument            0
 a_long_chain_of_method_calls_checks_fast             0
 a_unit_result_before_a_lambda_body                   0
+a_wide_literal_beside_a_literal_local_in_a_call_in_place 0
