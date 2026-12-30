@@ -3,6 +3,7 @@ import "./literals";
 import "./util";
 import "./lexer";
 import "./parser";
+import "./instkey";
 import "./reserved";
 import "./builtinenums";
 import "./typeargs";
@@ -48145,7 +48146,7 @@ function bound_inst(g: ast.FuncDecl, bn: string[], bt: typeinfo.Type[]): Option[
     }
     cts = cts.append(type_label(bt[k]));
   }
-  return Some(Inst { name: g.name, cts: cts, key: parser.instance_name(g.name, cts.join(";")), over: monomorph.over_type_limit(cts) });
+  return Some(Inst { name: g.name, cts: cts, key: instkey.instance_name(g.name, cts.join(";")), over: monomorph.over_type_limit(cts) });
 }
 
 function spellable(t: typeinfo.Type): bool {
