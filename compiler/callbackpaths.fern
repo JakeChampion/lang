@@ -1,4 +1,5 @@
 import "./parser";
+import "./typeref";
 import "./ast";
 import "./util";
 
@@ -89,7 +90,7 @@ function type_name(ty: string): string {
 function type_args(ty: string): string[] {
   let at = util.index_of_sub(ty, "[");
   if (at > 0 && ty[ty.len() - 1] == b']') {
-    return parser.split_top_commas(slice_unchecked(ty, at + 1, ty.len() - 1).to_owned());
+    return typeref.split_top_commas(slice_unchecked(ty, at + 1, ty.len() - 1).to_owned());
   }
   return [];
 }
@@ -126,7 +127,7 @@ function projection_type_in(table: StructTable, ty: string, part: string): strin
   if (group >= 0) {
     part = slice_unchecked(part, 0, group).to_owned();
   }
-  let arrow = parser.top_arrow_at(ty);
+  let arrow = typeref.top_arrow_at(ty);
   if (part == "r:*" && arrow >= 0) {
     return slice_unchecked(ty, arrow + 2, ty.len()).to_owned().trim();
   }
@@ -139,7 +140,7 @@ function projection_type_in(table: StructTable, ty: string, part: string): strin
     }
   }
   if (part.starts_with("t:") && ty.len() > 2 && ty[0] == b'(') {
-    let parts = parser.split_top_commas(slice_unchecked(ty, 1, ty.len() - 1).to_owned());
+    let parts = typeref.split_top_commas(slice_unchecked(ty, 1, ty.len() - 1).to_owned());
     let index = util.lit_to_i32(slice_unchecked(part, 2, part.len()).to_owned());
     if (index >= 0 && index < parts.len()) {
       return parts[index];
@@ -150,9 +151,9 @@ function projection_type_in(table: StructTable, ty: string, part: string): strin
     for member in decl.fields {
       if (util.str_range_eq(part, 2, part.len(), member.name) && part.starts_with("f:")) {
         if (args.len() == decl.type_params.len()) {
-          return parser.subst_ty(parser.fn_tag_spelling(member.type_name, member.fn_ret, member.fn_param_types), decl.type_params, args);
+          return parser.subst_ty(typeref.fn_tag_spelling(member.type_name, member.fn_ret, member.fn_param_types), decl.type_params, args);
         }
-        return parser.fn_tag_spelling(member.type_name, member.fn_ret, member.fn_param_types);
+        return typeref.fn_tag_spelling(member.type_name, member.fn_ret, member.fn_param_types);
       }
     }
   }

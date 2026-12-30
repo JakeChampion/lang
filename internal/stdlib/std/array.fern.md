@@ -1034,10 +1034,7 @@ pub function (xs: T[]) windows(size: i32): T[][] {
 }
 
 pub function (xs: T[]) concat(other: [T]): T[] {
-  let out: T[] = [];
-  for x in xs {
-    out = out.append(x);
-  }
+  let out = xs;
   for y in other {
     out = out.append(y);
   }

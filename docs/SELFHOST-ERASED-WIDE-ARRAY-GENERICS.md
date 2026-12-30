@@ -242,7 +242,7 @@ it. It is closed end-to-end:
   is NO depth-1 comma. With one, the parens are a TUPLE and each fn-typed
   element keeps its full signature — `"((i32) => i32, i32)"` — because the
   result type is what lets the checker type a call through the element (#7961).
-  Consumers ask `parser.ref_is_fn_value` rather than matching the spelling.
+  Consumers ask `typeref.ref_is_fn_value` rather than matching the spelling.
 - The lift pass wraps every fn-valued tuple element into a `__mkclo$` env box.
 - `irlower`'s `"clo"` element tag drives env-first `t.N(args)` dispatch plus
   closure-local binding.

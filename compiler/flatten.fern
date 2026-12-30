@@ -1,6 +1,7 @@
 import "./ast";
 import "./util";
 import "./parser";
+import "./typeref";
 import "./astbuild";
 import "./decltypes";
 import "./astwalk";
@@ -106,10 +107,10 @@ function reaches_two_variants(key: string, ctx: RewriteCtx): boolean {
 // as a bare variant reference does, and the checker selects the enum.
 function rewrite_literal_name(tn: string, ctx: RewriteCtx): string {
   let dot = util.index_of_byte(tn, b'.', 0);
-  if (dot < 0 && parser.first_bracket(tn) < 0 && match_ivar(tn, ctx).ambiguous) {
+  if (dot < 0 && typeref.first_bracket(tn) < 0 && match_ivar(tn, ctx).ambiguous) {
     return mangle_bare_value(tn, ctx);
   }
-  if (dot > 0 && util.index_of_byte(tn, b'.', dot + 1) < 0 && parser.first_bracket(tn) < 0) {
+  if (dot > 0 && util.index_of_byte(tn, b'.', dot + 1) < 0 && typeref.first_bracket(tn) < 0) {
     let qual = slice_unchecked(tn, 0, dot);
     if (is_in(qual, ctx.modnames)) {
       let key = util.mangled(resolve_prefix(qual, ctx), slice_unchecked(tn, dot + 1, tn.len()));
@@ -570,7 +571,7 @@ function result_err_is_dyn_error(error_pfx: string, result: string): boolean {
   if (error_pfx.len() == 0) {
     return false;
   }
-  return parser.strip_type_spaces(result) == "Result[HttpResponse,dyn" + error_pfx + ".Error]";
+  return typeref.strip_type_spaces(result) == "Result[HttpResponse,dyn" + error_pfx + ".Error]";
 }
 
 function loaded_prefix(imports: LoadedModule[], pfxs: string[], path: string): string {
@@ -591,12 +592,12 @@ function path_is(p: string, want: string): boolean {
 }
 
 function result_of_response(t: string): boolean {
-  let s = parser.strip_type_spaces(t);
+  let s = typeref.strip_type_spaces(t);
   return s.len() > 20 && s.starts_with("Result[HttpResponse,");
 }
 
 function tuple_halves(t: string): (string, string) {
-  let s = parser.strip_type_spaces(t);
+  let s = typeref.strip_type_spaces(t);
   if (s.len() < 4 || s[0] != b'(' || s[s.len() - 1] != b')') {
     return ("", "");
   }
@@ -743,28 +744,28 @@ function with_type_params(ctx: RewriteCtx, names: string[]): RewriteCtx {
 }
 
 pub function rewrite_type_name(tn: string, ctx: RewriteCtx): string {
-  if (parser.spelling_is_own(tn)) {
-    return "own " + rewrite_type_spelling(parser.spelling_without_own(tn), ctx);
+  if (typeref.spelling_is_own(tn)) {
+    return "own " + rewrite_type_spelling(typeref.spelling_without_own(tn), ctx);
   }
   return rewrite_type_spelling(tn, ctx);
 }
 
 function rewrite_type_spelling(tn: string, ctx: RewriteCtx): string {
-  return rewrite_type_parsed(tn, parser.parse_type_ref(tn), ctx);
+  return rewrite_type_parsed(tn, typeref.parse_type_ref(tn), ctx);
 }
 
 // The rewrite of one argument of a parsed type. The argument is not parsed a
 // second time, so the work on a type does not grow with the square of its
 // depth at each level.
-function rewrite_type_arg(arg: parser.TypeRef, ctx: RewriteCtx): string {
-  let spelling = parser.render_type_ref(arg);
-  if (parser.spelling_is_own(spelling)) {
+function rewrite_type_arg(arg: typeref.TypeRef, ctx: RewriteCtx): string {
+  let spelling = typeref.render_type_ref(arg);
+  if (typeref.spelling_is_own(spelling)) {
     return rewrite_type_name(spelling, ctx);
   }
   return rewrite_type_parsed(spelling, arg, ctx);
 }
 
-function rewrite_type_parsed(tn: string, tref: parser.TypeRef, ctx: RewriteCtx): string {
+function rewrite_type_parsed(tn: string, tref: typeref.TypeRef, ctx: RewriteCtx): string {
   if (util.has_str(ctx.type_params, tref.base)) {
     return tn;
   }
@@ -836,7 +837,7 @@ function rewrite_type_parsed(tn: string, tref: parser.TypeRef, ctx: RewriteCtx):
           return en + "." + mangled_name(owner, slice_unchecked(rest, member_dot + 1, rest.len()).to_owned());
         }
       }
-      let rb = parser.first_bracket(rest);
+      let rb = typeref.first_bracket(rest);
       if (rb < 0) {
         return lookup_reexport(util.mangled(prefix, rest), ctx);
       }
@@ -848,7 +849,7 @@ function rewrite_type_parsed(tn: string, tref: parser.TypeRef, ctx: RewriteCtx):
     }
     return tn;
   }
-  let br = parser.first_bracket(tn);
+  let br = typeref.first_bracket(tn);
   if (br < 0) {
     return bare_type(tn, ctx);
   }
@@ -869,7 +870,7 @@ function bare_type(tn: string, ctx: RewriteCtx): string {
 }
 
 function rewrite_variant_name(tn: string, ctx: RewriteCtx): string {
-  if (util.index_of_byte(tn, b'.', 0) < 0 && parser.first_bracket(tn) < 0) {
+  if (util.index_of_byte(tn, b'.', 0) < 0 && typeref.first_bracket(tn) < 0) {
     return mangle_bare(tn, ctx);
   }
   return rewrite_type_name(tn, ctx);
@@ -1358,12 +1359,12 @@ function rewrite_module_bodies(mod: parser.Module, ctx: RewriteCtx): parser.Modu
 }
 
 function rewrite_trait_ref(spelling: string, ctx: RewriteCtx): string {
-  let ref = parser.parse_type_ref(spelling);
-  let args: parser.TypeRef[] = [];
+  let ref = typeref.parse_type_ref(spelling);
+  let args: typeref.TypeRef[] = [];
   for arg in ref.args {
-    args = args.append(parser.parse_type_ref(rewrite_type_name(parser.render_type_ref(arg), ctx)));
+    args = args.append(typeref.parse_type_ref(rewrite_type_name(typeref.render_type_ref(arg), ctx)));
   }
-  return parser.render_type_ref(parser.TypeRef { ...ref, base: canon_trait(ref.base, ctx), args: args });
+  return typeref.render_type_ref(typeref.TypeRef { ...ref, base: canon_trait(ref.base, ctx), args: args });
 }
 
 function mangle_trait_reqs(reqs: parser.TraitReq[], ctx: RewriteCtx): parser.TraitReq[] {
