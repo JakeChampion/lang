@@ -16136,6 +16136,27 @@ function mx_each_bad(f: MxFold): MxFold[] {
   return out;
 }
 
+// mx_arm_store is the arm e of the type t. A read of a composite literal joins
+// as the literal does. A read of a number has the type t.
+function mx_arm_store(t: typeinfo.Type, e: ast.Expr): VbStore {
+  return VbStore { t: t, e: if (is_primitive_type(t)) { e } else { mx_arm_literal(e) } };
+}
+
+// mx_arm_literal is e with the first literal that each read of a composite
+// literal yields in place of the read.
+function mx_arm_literal(e: ast.Expr): ast.Expr {
+  if (lit_field_or_index(e) && lit_read_of_literals(e)) {
+    return lit_read_parts(e)[0];
+  }
+  if let ast.ExprTuple(t) = e {
+    return ast.ExprTuple(ast.ExprTuple { ...t, elements: t.elements.map(mx_arm_literal) });
+  }
+  if let ast.ExprArray(a) = e {
+    return ast.ExprArray(ast.ExprArray { ...a, elements: a.elements.map(mx_arm_literal) });
+  }
+  return e;
+}
+
 function mx_fold_arms(types: typeinfo.Type[], exprs: ast.Expr[], unions: UnionSig[], enums: ast.EnumDecl[], if_form: bool, assigns: bool): MxFold {
   let none: ast.Expr = ast.ExprUnknown(ast.ExprUnknown { fault: ast.fault_mark(""), line: 0, col: 0 });
   let unjudged = MxFold { ok: true, acc: VbStore { t: t_unknown("value block arms unjudged"), e: none }, bad: t_unknown(""), bad_index: 0, later: [] };
@@ -16147,10 +16168,10 @@ function mx_fold_arms(types: typeinfo.Type[], exprs: ast.Expr[], unions: UnionSi
       return unjudged;
     }
   }
-  let acc = VbStore { t: types[0], e: exprs[0] };
+  let acc = mx_arm_store(types[0], exprs[0]);
   let bads: MxBad[] = [];
   for j in 1..types.len() {
-    let arm = VbStore { t: types[j], e: exprs[j] };
+    let arm = mx_arm_store(types[j], exprs[j]);
     let scalar = scalar_numeric_join(acc.t, arm.t);
     if (!is_unknown(scalar) && scalar_arms_settled(acc, arm)) {
       acc = VbStore { t: scalar, e: none };
@@ -16492,7 +16513,7 @@ function part_reads_int_local(e: ast.Expr, s: Scope): bool {
 // struct_lit_at_dest is true when e is a struct literal with no written type
 // arguments and dest is a settled type of the same struct.
 function struct_lit_at_dest(e: ast.Expr, t: typeinfo.Type, dest: typeinfo.Type): bool {
-  let ast.ExprStructLit(sl) = e else {
+  let ast.ExprStructLit(sl) = mx_arm_literal(e) else {
     return false;
   };
   if (sl.written.len() > 0 || sl.has_base || type_contains_unknown(dest)) {
@@ -16508,8 +16529,13 @@ function struct_lit_at_dest(e: ast.Expr, t: typeinfo.Type, dest: typeinfo.Type):
 
 // composite_lit_yields is true when the generic struct literals in e, an
 // array or a tuple of them, settle to `to`, and at least one of them differs
-// from it. With variants, a variant constructor of literals settles too.
+// from it. With variants, a variant constructor of literals settles too. A read
+// of a literal settles when each part that it can yield does.
 function composite_lit_yields(e: ast.Expr, from: typeinfo.Type, to: typeinfo.Type, variants: bool, s: Scope): bool {
+  if (lit_field_or_index(e) && !is_primitive_type(from) && lit_read_of_literals(e)) {
+    let (ok, differs) = composite_parts_yield(lit_read_parts(e), [], [to], variants, s);
+    return ok && differs;
+  }
   if let ast.ExprArray(a) = e {
     if let typeinfo.TypeArray(ta) = to {
       let (ok, differs) = composite_parts_yield(a.elements, [], [ta.elem], variants, s);
@@ -16958,10 +16984,18 @@ function mx_branch_fold(body: ast.Stmt[], types: typeinfo.Type[], exprs: ast.Exp
 
 // mx_sibling_ranges checks the literals of each arm that takes the type of a
 // sibling arm, as `Box { v: 300 }` beside `Box { v: 1 as u8 }`. A destination
-// checks the arms itself.
+// checks the arms itself, except a read of a struct literal.
 function mx_sibling_ranges(types: typeinfo.Type[], settled: typeinfo.Type[], arms: ast.Expr[], want: typeinfo.Type, scopes: Scope[]): util.Diag[] {
   let out: util.Diag[] = [];
-  if (!is_unknown(want) || types.len() != settled.len() || types.len() != arms.len()) {
+  if (types.len() != settled.len() || types.len() != arms.len()) {
+    return out;
+  }
+  if (!is_unknown(want)) {
+    for i in 0..arms.len() {
+      if (lit_field_or_index(arms[i]) && struct_lit_at_dest(arms[i], types[i], want)) {
+        out = util.append_diags(out, dest_value_diags(arms[i], want, join_scope(scopes, i)));
+      }
+    }
     return out;
   }
   for i in 0..arms.len() {
@@ -50231,7 +50265,7 @@ function settle_struct_lit_wide(e: ast.Expr, t: typeinfo.Type, s: Scope): ast.Ex
   }
   if let ast.ExprCall(c) = e {
     if (ast.is_value_block(c)) {
-      return map_block_values(e, "", (tail: ast.Expr) => settle_at(lit_settle_part_arg(tail, t), t, s)).unwrap_or(e);
+      return map_block_values(e, "", (tail: ast.Expr) => settle_at(if (!is_primitive_type(t) && lit_composite_read_parts(tail).len() > 0) { tail } else { lit_settle_part_arg(tail, t) }, t, s)).unwrap_or(e);
     }
   }
   if let ast.ExprArray(a) = e {
@@ -50378,6 +50412,9 @@ function annotate_typed(e: ast.Expr, s: Scope): Typed {
       let call = ast.ExprCall(ast.ExprCall { callee: annotate_callee(c, ct, s), args: nargs, line: c.line, col: c.col, type_args: stamped_type_args(c, s), ty: type_to_irtag(ct) });
       if (ast.is_value_block(c) && generic_call_value(e, s) || open_call_receiver(c, s)) {
         call = stamped_at_dest(call, ct, s);
+      }
+      if (ast.is_value_block(c) && settled_type(ct) && !is_primitive_type(ct) && lit_element_values(e).any((value: ast.Expr) => lit_composite_read_parts(value).len() > 0)) {
+        call = settle_at(call, ct, s);
       }
       if let typeinfo.TypeMap(wm) = joined {
         call = stamped_map_literal(call, wm, s);
@@ -51752,10 +51789,20 @@ function vb_untyped_takes(e: ast.Expr, t: typeinfo.Type, beside: ast.Expr): bool
   return is_float(t) || is_integer(t) && (!int_literal_tree(beside) || int_range_diags(e, type_to_irtag(t), false).len() == 0);
 }
 
-function vb_pinned_ranges(ts: typeinfo.Type[], es: ast.Expr[], s: Scope): util.Diag[] {
+function vb_pinned_ranges(arm_types: typeinfo.Type[], arms: ast.Expr[], s: Scope): util.Diag[] {
   let out: util.Diag[] = [];
-  if (ts.len() != es.len() || ts.len() == 0) {
+  if (arm_types.len() != arms.len() || arm_types.len() == 0) {
     return out;
+  }
+  // A read of a composite literal counts as each literal that it can yield.
+  let ts: typeinfo.Type[] = [];
+  let es: ast.Expr[] = [];
+  for i in 0..arms.len() {
+    let parts = if (is_primitive_type(arm_types[i])) { [] } else { lit_composite_read_parts(arms[i]) };
+    for part in if (parts.len() > 0) { parts } else { [arms[i]] } {
+      ts = ts.append(arm_types[i]);
+      es = es.append(part);
+    }
   }
   if let typeinfo.TypeUnion(u0) = ts[0] {
     let n = u0.args.len();
@@ -51815,6 +51862,25 @@ function vb_pinned_ranges(ts: typeinfo.Type[], es: ast.Expr[], s: Scope): util.D
       out = util.append_diags(out, vb_pinned_ranges(cols[k], ecols[k], s));
     }
     return out;
+  }
+  if let typeinfo.TypeArray(_) = ts[0] {
+    let elems: typeinfo.Type[] = [];
+    let elements: ast.Expr[] = [];
+    for i in 0..ts.len() {
+      let typeinfo.TypeArray(ta) = ts[i] else {
+        return out;
+      };
+      if let ast.ExprArray(a) = es[i] {
+        for element in a.elements {
+          elems = elems.append(ta.elem);
+          elements = elements.append(element);
+        }
+      } else {
+        elems = elems.append(ta.elem);
+        elements = elements.append(es[i]);
+      }
+    }
+    return vb_pinned_ranges(elems, elements, s);
   }
   let pin = "";
   let i = 0;
@@ -51984,7 +52050,7 @@ function vb_arms_unified(ts: typeinfo.Type[], es: ast.Expr[]): typeinfo.Type {
   }
   let ss: VbStore[] = [];
   for i in 0..ts.len() {
-    ss = ss.append(VbStore { t: ts[i], e: es[i] });
+    ss = ss.append(mx_arm_store(ts[i], es[i]));
   }
   return vb_stores_unified(ss);
 }
