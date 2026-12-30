@@ -31293,7 +31293,8 @@ struct LuFn { interp: bool, checked_params: string[], ret_own: bool, facts: LuFa
 // the statements, and `seen_at` has the statement of each. `leave_from[j]` is
 // the first statement at or after `j` that can leave the block. Both leave out
 // statement 0, because each query is about the statements after `idx`.
-struct LuFrame { stmts: ast.Stmt[], idx: i32, head: ast.Stmt, is_loop: bool, label: string, lets: util.NameIndex, let_at: i32[], seen: util.NameIndex, seen_at: i32[], leave_from: i32[] }
+// `seen_from[j]` is the first place in `seen` of a name of statement `j`.
+struct LuFrame { stmts: ast.Stmt[], idx: i32, head: ast.Stmt, is_loop: bool, label: string, lets: util.NameIndex, let_at: i32[], seen: util.NameIndex, seen_at: i32[], seen_from: i32[], leave_from: i32[] }
 
 // A binding ends at scope. It is new on each iteration of the loops that
 // surround its declaration, but not of loops nested inside it.
@@ -35860,8 +35861,10 @@ function lu_frame(stmts: ast.Stmt[], head: ast.Stmt, is_loop: bool, label: strin
   let at: i32[] = [];
   let seen: string[] = [];
   let seen_at: i32[] = [];
+  let seen_from: i32[] = [];
   let leave_from: i32[] = [];
   for j in 0..stmts.len() {
+    seen_from = seen_from.append(seen.len());
     names = lu_var_names(stmts[j], names);
     while (at.len() < names.len()) {
       at = at.append(j);
@@ -35883,7 +35886,7 @@ function lu_frame(stmts: ast.Stmt[], head: ast.Stmt, is_loop: bool, label: strin
   while (leave_from.len() <= stmts.len()) {
     leave_from = leave_from.append(stmts.len());
   }
-  return LuFrame { stmts: stmts, idx: 0, head: head, is_loop: is_loop, label: label, lets: util.name_index(names), let_at: at, seen: util.name_index(seen), seen_at: seen_at, leave_from: leave_from };
+  return LuFrame { stmts: stmts, idx: 0, head: head, is_loop: is_loop, label: label, lets: util.name_index(names), let_at: at, seen: util.name_index(seen), seen_at: seen_at, seen_from: seen_from.append(seen.len()), leave_from: leave_from };
 }
 
 // Whether a part of the statement can leave the block: a return, a jump, a
@@ -35920,7 +35923,17 @@ function lu_leaves_here(st: ast.Stmt, noret: util.NameIndex): bool {
 // `name`, does not assign it, and does not end a path.
 function lu_next_touch(f: LuFrame, after: i32, name: string): i32 {
   let leave = f.leave_from[after + 1];
-  let k = f.seen.chain(name);
+  let k: i32 = -1;
+  // The chain from the last place of the name in this statement has only the
+  // statements after it.
+  for at in f.seen_from[after]..f.seen_from[after + 1] {
+    if (f.seen.names[at] == name) {
+      k = at;
+    }
+  }
+  if (k < 0) {
+    k = f.seen.chain(name);
+  }
   while (k >= 0 && f.seen_at[k] < leave) {
     if (f.seen_at[k] > after && f.seen.names[k] == name) {
       return f.seen_at[k];
