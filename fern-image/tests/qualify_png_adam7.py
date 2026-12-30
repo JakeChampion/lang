@@ -95,7 +95,7 @@ def main():
         return result
 
     binary = out / ('worker.wasm' if args.target == 'wasm32-wasi' else 'worker')
-    run('build', [compiler, '-target', args.target, '-sanitize', '-o', binary, repo / 'fern-image/tests/png_adam7_corpus.fern', repo / 'internal/stdlib'], repo)
+    run('build', [compiler, '-stdlib', repo / 'internal/stdlib', '-target', args.target, '-sanitize', '-o', binary, repo / 'fern-image/tests/png_adam7_corpus.fern'], repo)
     record['binary_sha256'] = digest(binary)
     for first in range(0, len(values), 16):
         batch = values[first:first + 16]

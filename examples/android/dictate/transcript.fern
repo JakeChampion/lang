@@ -226,9 +226,20 @@ pub function (t: Transcript) expected(): string {
 
 // True when `text`, the text before the cursor, ends with `words`. The
 // editor gives WINDOW characters at most, so a full `text` can be shorter
-// than `words`.
+// than `words`. A full `text` can start with half of a character of two
+// code units, so its first character can be different.
 pub function shows(text: string, words: string): bool {
-  return text.ends_with(words) || units(text) >= WINDOW && words.ends_with(text);
+  if (text.ends_with(words)) {
+    return true;
+  }
+  if (units(text) < WINDOW) {
+    return false;
+  }
+  let first = 1;
+  while (first < text.len() && text[first] >= 128u8 && text[first] < 192u8) {
+    first += 1;
+  }
+  return words.ends_with(text.split_at(first).1);
 }
 
 // The first span stays as it is.

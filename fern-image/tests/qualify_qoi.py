@@ -182,7 +182,7 @@ def main():
     source_hash = digest(source)
     artifact = out / "fern-reference"
     flags = ["-emit", "core-module"] if args.target == "wasm32-wasi" else ["-sanitize"]
-    command = [str(args.fern.resolve()), "-target", args.target, *flags, "-o", str(artifact), str(source), str(repo / "internal/stdlib")]
+    command = [str(args.fern.resolve()), "-stdlib", str(repo / "internal/stdlib"), "-target", args.target, *flags, "-o", str(artifact), str(source)]
     started = time.monotonic()
     build = subprocess.run(command, cwd=repo, env=dict(os.environ, FERN_LEAKCHECK="1"), capture_output=True, timeout=120)
     (out / "build.stdout").write_bytes(build.stdout)

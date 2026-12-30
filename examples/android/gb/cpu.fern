@@ -512,12 +512,15 @@ function waiting(g: mem.Gb): i32 {
 }
 
 // HALT stops the processor until an interrupt waits. When one waits now
-// and the processor takes none, it reads the next opcode twice.
+// and the processor takes none, it reads the next opcode twice. Directly
+// after EI the processor takes it, and HALT runs again after.
 function halt(g: mem.Gb): () {
-  if (mem.get(g, mem.IME) == 0 && waiting(g) != 0) {
-    mem.set(g, mem.HALT_BUG, 1);
-  } else {
+  if (mem.get(g, mem.IME) == 1 || waiting(g) == 0) {
     mem.set(g, mem.HALTED, 1);
+  } else if (mem.get(g, mem.IME_SOON) == 1) {
+    mem.set(g, mem.PC, mem.get(g, mem.PC) - 1 & 0xFFFF);
+  } else {
+    mem.set(g, mem.HALT_BUG, 1);
   }
 }
 

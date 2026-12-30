@@ -170,8 +170,8 @@ def main():
                            '-isystem', reference, '-isystem', reference / 'lib/include',
                            repo / 'fern-image/tests/reference_jxl_bits.cc', reference / 'lib/jxl/dec_bit_reader.cc', '-o', oracle])
     binary = out / ('worker.wasm' if args.target == 'wasm32-wasi' else 'worker')
-    run('worker-build', [compiler, '-target', args.target, '-sanitize', '-o', binary,
-                         repo / 'fern-image/tests/jxl_bits_corpus.fern', repo / 'internal/stdlib'], cwd=repo)
+    run('worker-build', [compiler, '-stdlib', repo / 'internal/stdlib', '-target', args.target, '-sanitize', '-o', binary,
+                         repo / 'fern-image/tests/jxl_bits_corpus.fern'], cwd=repo)
     record['binary_sha256'] = dict(worker=digest(binary), reference=digest(oracle))
     selected = list(islice(cases(), args.max_cases))
     for start in range(0, len(selected), 16):

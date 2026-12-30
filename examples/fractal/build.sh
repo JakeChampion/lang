@@ -27,7 +27,7 @@ if [ -z "${FERN:-}" ]; then
   "$stage0" -target "$host_target" -o "$dir/fern-checkout" ../../compiler/fern.fern ../../internal/stdlib
   FERN="$dir/fern-checkout"
 fi
-"$FERN" -target x86-64-linux -O -o server ../showcase/server.fern.md ../../internal/stdlib
+"$FERN" -stdlib ../../internal/stdlib -target x86-64-linux -O -o server ../showcase/server.fern.md
 
 ../showcase/build-assets.sh "$FERN"
 
@@ -35,7 +35,7 @@ fi
 prepare_server="$PWD/server"
 if [ "$host_target" != x86-64-linux ]; then
   prepare_server="$(mktemp -d)/prepare-server"
-  "$FERN" -target "$host_target" -O -o "$prepare_server" ../showcase/server.fern.md ../../internal/stdlib
+  "$FERN" -stdlib ../../internal/stdlib -target "$host_target" -O -o "$prepare_server" ../showcase/server.fern.md
 fi
 node ../showcase/prepare.mjs "$PWD/.showcase" "$prepare_server"
 

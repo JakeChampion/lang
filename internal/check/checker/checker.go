@@ -6218,6 +6218,10 @@ type checker struct {
 	checkedN     int
 	inferReturns *[]ast.Type
 	loopLabels   []string
+	// heldAction is "a `defer`" or "an `errdefer`" while the checker is in a
+	// deferred action. heldLabels holds the labels of the loops around it.
+	heldAction string
+	heldLabels []string
 
 	ownFuncs map[string][]bool
 	// sendLambdas holds each closure written as the argument of a `send`
@@ -11432,12 +11436,26 @@ func (c *checker) mapColumnType(e ast.Expr, t, column ast.Type) ast.Type {
 }
 
 func (c *checker) labelInScope(label string) bool {
-	for _, l := range c.loopLabels {
-		if l == label {
-			return true
-		}
+	return slices.Contains(c.loopLabels, label)
+}
+
+// heldExit reports a jump that leaves a deferred action.
+func (c *checker) heldExit(word string, pos ast.Position) {
+	c.errfCode(pos, "E079", "`%s` is not allowed to leave %s action: a deferred action must run to its end", word, c.heldAction)
+}
+
+func (c *checker) checkJump(word, label string, pos ast.Position) {
+	switch {
+	case c.loopDepth == 0 && c.heldAction != "":
+		c.heldExit(word, pos)
+	case c.loopDepth == 0:
+		c.errfCode(pos, "E011", "%s outside of a loop", word)
+	case label == "" || c.labelInScope(label):
+	case slices.Contains(c.heldLabels, label):
+		c.heldExit(word, pos)
+	default:
+		c.errfCode(pos, "E058", "%s label %q does not match any enclosing loop", word, label)
 	}
-	return false
 }
 
 func (c *checker) checkStmt(st ast.Stmt, s *scope) {
@@ -11504,18 +11522,13 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 		}
 		c.loopDepth--
 	case *ast.Break:
-		if c.loopDepth == 0 {
-			c.errfCode(n.P, "E011", "break outside of a loop")
-		} else if n.Label != "" && !c.labelInScope(n.Label) {
-			c.errfCode(n.P, "E058", "break label %q does not match any enclosing loop", n.Label)
-		}
+		c.checkJump("break", n.Label, n.P)
 	case *ast.Continue:
-		if c.loopDepth == 0 {
-			c.errfCode(n.P, "E011", "continue outside of a loop")
-		} else if n.Label != "" && !c.labelInScope(n.Label) {
-			c.errfCode(n.P, "E058", "continue label %q does not match any enclosing loop", n.Label)
-		}
+		c.checkJump("continue", n.Label, n.P)
 	case *ast.Return:
+		if c.heldAction != "" {
+			c.heldExit("return", n.P)
+		}
 		want := c.current.ReturnType
 		if c.inferReturns != nil && c.current.ReturnUnannotated {
 			if n.Value == nil {
@@ -11581,6 +11594,16 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 			c.inferReturns = nil
 			defer func() { c.inferReturns = prevInfer }()
 		}
+		prevDepth, prevLabels, prevHeld, prevHeldLabels := c.loopDepth, c.loopLabels, c.heldAction, c.heldLabels
+		c.heldLabels = slices.Concat(c.heldLabels, c.loopLabels)
+		c.loopDepth, c.loopLabels = 0, nil
+		c.heldAction = "a `defer`"
+		if n.OnError {
+			c.heldAction = "an `errdefer`"
+		}
+		defer func() {
+			c.loopDepth, c.loopLabels, c.heldAction, c.heldLabels = prevDepth, prevLabels, prevHeld, prevHeldLabels
+		}()
 		if blk, ok := n.Expr.(*ast.BlockExpr); ok {
 			bs := newScope(s)
 			prevMutualRec := c.mutualRecSiblings
@@ -14428,6 +14451,8 @@ func (c *checker) checkLocalFunc(fn *ast.FuncDecl, outer *scope) {
 	}
 	c.current = fn
 	c.loopDepth = 0
+	prevHeld := c.heldAction
+	c.heldAction = ""
 	mySiblings := c.mutualRecSiblings
 	c.captureSink = func(name string, t ast.Type) {
 		if _, ok := captured[name]; ok {
@@ -14456,6 +14481,7 @@ func (c *checker) checkLocalFunc(fn *ast.FuncDecl, outer *scope) {
 		c.captureOuter = prevOuter
 		c.captureChain = c.captureChain[:len(c.captureChain)-1]
 		c.loopDepth = prevLoop
+		c.heldAction = prevHeld
 	}()
 
 	c.checkBlock(fn.Body, root)
@@ -16921,6 +16947,8 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			c.inferReturns = &lamRets
 		}
 		c.loopDepth = 0
+		prevHeld := c.heldAction
+		c.heldAction = ""
 		c.captureSink = func(name string, t ast.Type) {
 			if _, ok := captured[name]; ok {
 				return
@@ -16940,6 +16968,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		c.captureSink = prevSink
 		c.captureOuter = prevOuter
 		c.loopDepth = prevLoop
+		c.heldAction = prevHeld
 		c.inferReturns = prevInfer
 		var openResult *litLocal
 		var openVals []ast.Expr

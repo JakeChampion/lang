@@ -1,0 +1,19 @@
+function c(): i32 {
+  let n = 0;
+  outer: for i in 0..5 {
+    errdefer {
+      for j in 0..2 {
+        if (j == i) {
+          continue outer;
+        }
+      }
+    }
+    n = n + 1;
+  }
+  return n;
+}
+
+function main(): i32 {
+  print(c().to_string());
+  return 0;
+}
