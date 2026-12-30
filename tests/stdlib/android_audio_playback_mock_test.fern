@@ -7,13 +7,13 @@ import "std/video/frame";
 import "std/bench";
 
 @import("libmediandk.so", "audio_mock_mode")
-function mode(value: i32): void;
+function mode(value: i32): ();
 
 @import("libmediandk.so", "audio_mock_block")
-function block(first: i32, frames: i32): void;
+function block(first: i32, frames: i32): ();
 
 @import("libmediandk.so", "audio_mock_channels")
-function channels(count: i32): void;
+function channels(count: i32): ();
 
 @import("libmediandk.so", "audio_mock_live")
 function live(): i32;
@@ -22,7 +22,7 @@ function live(): i32;
 function released(): i32;
 
 @import("libaaudio.so", "mock_write_plan")
-function plan(direct: i32, offset: i32, result: i32): void;
+function plan(direct: i32, offset: i32, result: i32): ();
 
 @import("libaaudio.so", "mock_write_calls")
 function calls(): i32;
@@ -31,10 +31,10 @@ function calls(): i32;
 function sample(index: i32): i32;
 
 @import("libaaudio.so", "mock_capture_begin")
-function capture(): void;
+function capture(): ();
 
 @import("libaaudio.so", "mock_capture_end")
-function capture_end(): void;
+function capture_end(): ();
 
 function config(): codec.Config {
   return codec.Config { request: capabilities.Request { mime: "audio/mp4a-latm", sample_rate: 48000, channels: 2, profile: 2 }, csd0: [18u8, 16u8], csd1: [18u8, 16u8], csd2: [18u8, 16u8], pcm_encoding: codec.PCM_I16 };

@@ -1,4 +1,4 @@
-function __fern_sp_exec_failed(cmdz: usize, clen: i32, rc: i32): void {
+function __fern_sp_exec_failed(cmdz: usize, clen: i32, rc: i32): () {
   let e = -rc;
   let ndig = 1;
   let tt = e;

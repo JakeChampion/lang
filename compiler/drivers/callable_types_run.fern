@@ -50,7 +50,7 @@ function shape(t: typeinfo.Type): string {
 
 function main(): i32 {
   let corpus: string[] = [
-    "() => void", "fn", "(i64, string) => bool", "((((i32) => string[])))",
+    "() => ()", "fn", "(i64, string) => bool", "((((i32) => string[])))",
     "((i64) => string, (bool, i32[])) => (string) => i64[]",
     "((i32) => string)[]", "(Foo[string], Option[i32[]]) => Foo[bool]",
     "(Map[string, (i32) => Foo[i64]]) => Result[string, i32]",

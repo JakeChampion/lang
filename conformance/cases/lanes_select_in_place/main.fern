@@ -3,16 +3,16 @@
 // second choice. In crowd, the register pressure also spills one choice, so
 // it is loaded from memory while the other choice is still in a register.
 
-function show(tag: string, v: f64x2): void {
+function show(tag: string, v: f64x2): () {
   print(tag + " " + __f64x2_lane(v, 0).to_string() + " " + __f64x2_lane(v, 1).to_string());
 }
 
-function show4(tag: string, v: f32x4): void {
+function show4(tag: string, v: f32x4): () {
   print(tag + " " + __f32x4_lane(v, 0).to_string() + " " + __f32x4_lane(v, 1).to_string() + " " + __f32x4_lane(v, 2).to_string() + " " + __f32x4_lane(v, 3).to_string());
 }
 
 @noinline
-function pick(x: f64x2, y: f64x2, n: i32): void {
+function pick(x: f64x2, y: f64x2, n: i32): () {
   let a = x;
   let b = y;
   let i = 0;
@@ -27,7 +27,7 @@ function pick(x: f64x2, y: f64x2, n: i32): void {
 }
 
 @noinline
-function pick4(x: f32x4, y: f32x4, n: i32): void {
+function pick4(x: f32x4, y: f32x4, n: i32): () {
   let a = x;
   let b = y;
   let i = 0;
@@ -42,7 +42,7 @@ function pick4(x: f32x4, y: f32x4, n: i32): void {
 }
 
 @noinline
-function crowd(x: f64x2, y: f64x2, n: i32): void {
+function crowd(x: f64x2, y: f64x2, n: i32): () {
   let a = x;
   let b = y;
   let v1 = x + __f64x2_splat(1.0);

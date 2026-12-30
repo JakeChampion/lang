@@ -812,7 +812,7 @@ capability. The `@provide` attribute marks it, in a module that the program impo
 
 ```
 @provide("log")
-pub function uart_write(data: usize, len: i32): void {
+pub function uart_write(data: usize, len: i32): () {
   // Write len bytes, starting at data, to the device.
 }
 ```
@@ -823,9 +823,9 @@ The program names its board with an import, as a TamaGo program does. The rule:
   the descriptor set (`platforms.provided` in `compiler/platforms.fern`,
   `platforms.Provided` in Go).
 - **`log` and `exit` take providers.** A `log` provider has the signature
-  `(data: usize, len: i32): void`. It gets an address and a length, not a string, so
+  `(data: usize, len: i32): ()`. It gets an address and a length, not a string, so
   the call changes no reference count. An `exit` provider has the signature
-  `(code: i32): void`. It ends the run of the machine: a qemu-virt board calls PSCI
+  `(code: i32): ()`. It ends the run of the machine: a qemu-virt board calls PSCI
   `SYSTEM_OFF`, and a qemu microvm board writes the `isa-debug-exit` port.
 - **E101** refuses a capability that takes no provider, a provider with a different
   signature, and two providers of one capability.

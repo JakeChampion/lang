@@ -229,7 +229,7 @@ function drained(s: Sensors): Reading[] {
 }
 
 // Turns the sensors of `s` off and frees its queue.
-pub function stop(s: Sensors): void {
+pub function stop(s: Sensors): () {
   unsafe {
     let gone: i32 = c_destroy_queue(s.manager, s.queue);
     __free(s.events, EVENT_SIZE * BATCH);

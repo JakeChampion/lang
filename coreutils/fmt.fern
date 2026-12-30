@@ -230,11 +230,11 @@ function byte_set(members: bool): u8[] {
 
 struct Out { w: io_buffered.BufWriter, col: i32, tabs: bool }
 
-function finish_out(own o: Out): void {
+function finish_out(own o: Out): () {
   gnu.finish(o.w);
 }
 
-function push_spacing(h: usize, col: i32, n: i32, tabs: bool): void {
+function push_spacing(h: usize, col: i32, n: i32, tabs: bool): () {
   if (n <= 0) {
     return;
   }

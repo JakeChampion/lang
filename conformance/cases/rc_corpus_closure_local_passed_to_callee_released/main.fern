@@ -10,7 +10,7 @@
 
 
 @noinline
-function each(n: i32, f: (i32) => i32): void {
+function each(n: i32, f: (i32) => i32): () {
     let i: i32 = 0;
     while (i < n) { f(i); i = i + 1; }
 }

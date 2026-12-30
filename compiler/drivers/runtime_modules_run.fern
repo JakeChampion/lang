@@ -5,7 +5,7 @@ import "../semlower";
 import "../util";
 import "std/string";
 
-function require(ok: bool, code: i32): void {
+function require(ok: bool, code: i32): () {
   if (!ok) {
     exit(code);
   }
@@ -20,7 +20,7 @@ function has(mod: ast.Module, name: string): bool {
   return false;
 }
 
-function check_target(target: string): void {
+function check_target(target: string): () {
   let names = rtmodule.names(target);
   require(names.len() > 200, 1);
   let all = rtmodule.load_with(target, names.join(" "), 1, "", true);
@@ -47,7 +47,7 @@ function check_target(target: string): void {
   print(target + " runtime modules ok");
 }
 
-function check_wasm(target: string): void {
+function check_wasm(target: string): () {
   let names = rtmodule.names(target);
   require(names.len() > 0, 10);
   let all = rtmodule.load_wasm(target, names.join(" "));

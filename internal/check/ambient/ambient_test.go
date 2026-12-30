@@ -57,7 +57,7 @@ function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
 			name: "an effect one call deeper is the handler's",
 			src: `import "std/http";
 import "std/platform";
-function helper(): void { eprint("deep"); }
+function helper(): () { eprint("deep"); }
 function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
     helper();` + handlerTail,
 			want: []string{"eprint@log"},
@@ -104,7 +104,7 @@ function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
 			src: `import "std/http";
 import "std/platform";
 function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
-    let f: () => void = (): void => { eprint("hit"); };
+    let f: () => () = (): () => { eprint("hit"); };
     f();` + handlerTail,
 			want: []string{"eprint@log"},
 		},
@@ -112,8 +112,8 @@ function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
 			name: "a function value named in the body is followed",
 			src: `import "std/http";
 import "std/platform";
-function noisy(): void { eprint("hit"); }
-function run(f: () => void): void { f(); }
+function noisy(): () { eprint("hit"); }
+function run(f: () => ()): () { f(); }
 function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
     run(noisy);` + handlerTail,
 			want: []string{"eprint@log"},
@@ -132,9 +132,9 @@ function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
 			name: "a local closure spelled like an effectful function is not that function",
 			src: `import "std/http";
 import "std/platform";
-function noisy(): void { eprint("hit"); }
+function noisy(): () { eprint("hit"); }
 function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
-    let noisy: () => void = (): void => {};
+    let noisy: () => () = (): () => {};
     noisy();` + handlerTail,
 			want: nil,
 		},
@@ -142,9 +142,9 @@ function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
 			name: "a nested function spelled like an effectful function is not that function",
 			src: `import "std/http";
 import "std/platform";
-function noisy(): void { eprint("hit"); }
+function noisy(): () { eprint("hit"); }
 function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
-    function noisy(): void {}
+    function noisy(): () {}
     noisy();` + handlerTail,
 			want: nil,
 		},
@@ -153,7 +153,7 @@ function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
 			src: `import "std/http";
 import "std/platform";
 function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
-    function helper(): void { eprint("hit"); }
+    function helper(): () { eprint("hit"); }
     helper();` + handlerTail,
 			want: []string{"eprint@log"},
 		},
@@ -161,7 +161,7 @@ function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
 			name: "a free function spelled like a bag method is not reached by the method call",
 			src: `import "std/http";
 import "std/platform";
-function log(msg: string): void { eprint(msg); }
+function log(msg: string): () { eprint(msg); }
 function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
     plat.log("hit");` + handlerTail,
 			want: nil,
@@ -171,7 +171,7 @@ function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
 			src: `import "std/http";
 import "std/platform";
 struct Sink { n: i32 }
-function (s: Sink) log(msg: string): void { eprint(msg); }
+function (s: Sink) log(msg: string): () { eprint(msg); }
 function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
     plat.log("hit");` + handlerTail,
 			want: nil,
@@ -181,7 +181,7 @@ function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
 			src: `import "std/http";
 import "std/platform";
 struct Sink { n: i32 }
-function (s: Sink) log(msg: string): void { eprint(msg); }
+function (s: Sink) log(msg: string): () { eprint(msg); }
 function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
     let s: Sink = Sink { n: 1 };
     s.log("hit");` + handlerTail,
@@ -191,7 +191,7 @@ function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
 			name: "an array receiver method reached on a typed receiver is followed",
 			src: `import "std/http";
 import "std/platform";
-function (arr: i32[]) noisy(): void { eprint("hit"); }
+function (arr: i32[]) noisy(): () { eprint("hit"); }
 function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
     let xs: i32[] = [1];
     xs.noisy();` + handlerTail,
@@ -253,8 +253,8 @@ function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
 func TestMessageNamesTheChainAndTheBag(t *testing.T) {
 	vs := enforce(t, `import "std/http";
 import "std/platform";
-function deep(): void { eprint("x"); }
-function mid(): void { deep(); }
+function deep(): () { eprint("x"); }
+function mid(): () { deep(); }
 function handle(req: HttpRequest, bag: platform.Platform): HttpResponse {
     mid();`+handlerTail)
 	if len(vs) != 1 {

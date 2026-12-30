@@ -10,7 +10,7 @@ import (
 func TestHandleTypeQueriesRetainGenericAndRecursiveHandles(t *testing.T) {
 	prog, err := parser.Parse(`
 struct Handle { fd: i32 }
-function (own h: Handle) close(): void {}
+function (own h: Handle) close(): () {}
 struct Box[T] { value: T }
 struct A { children: B[], handle: Handle }
 struct B { parents: A[] }

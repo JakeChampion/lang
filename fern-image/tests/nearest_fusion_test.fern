@@ -196,7 +196,7 @@ function cached(): test.TestOutcome {
   graph = match (pipeline.nearest(graph, 3, 2, limits)) { Ok(v) => v, Err(_) => { return test.fail("middle"); } };
   graph = match (pipeline.nearest(graph, 2, 2, limits)) { Ok(v) => v, Err(_) => { return test.fail("output"); } };
   let calls = cell_new(0);
-  let consume = (row: pixels.Image): Result[void, string] => {
+  let consume = (row: pixels.Image): Result[(), string] => {
     let Ok(p) = pixels.read_pixel(row, 1, 0) else {
       return Err("pixel");
     };

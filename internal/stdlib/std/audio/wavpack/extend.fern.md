@@ -122,7 +122,7 @@ function nonzero(input: [u8], at: i64, end: i64, sample: i32, info: FloatInfo, e
   return Ok((next, sign | exponent as u32 << 23u32 | filled & 8388607u32));
 }
 
-function validate_float(info: FloatInfo, extra: bool): Result[void, pcm.AudioError] {
+function validate_float(info: FloatInfo, extra: bool): Result[(), pcm.AudioError] {
   let shifts = info.shift | info.min_zeros | info.max_ones;
   if (shifts < 0 || shifts > 31 || info.exponent < 0 || info.exponent > 255 || info.flags > 63u32) {
     return Err(pcm.Header);
@@ -151,7 +151,7 @@ pub function floats(input: [u8], at: i64, end: i64, count: i32, info: FloatInfo,
   return Ok(output);
 }
 
-function validate_integer(info: IntInfo, extra: bool): Result[void, pcm.AudioError] {
+function validate_integer(info: IntInfo, extra: bool): Result[(), pcm.AudioError] {
   let combined = info.sent | info.zeros | info.ones | info.dups | info.width | info.shift;
   if (combined < 0 || combined > 31 || info.sent + info.zeros + info.ones + info.dups > 32) {
     return Err(pcm.Header);

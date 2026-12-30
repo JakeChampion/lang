@@ -9,7 +9,7 @@ function valid_depth(depth: i32): bool {
   return depth == 1 || depth == 2 || depth == 4 || depth == 8;
 }
 
-function table_shape(colors: [u8], alpha: [u8], has_alpha: bool, depth: i32): Result[void, PaletteError] {
+function table_shape(colors: [u8], alpha: [u8], has_alpha: bool, depth: i32): Result[(), PaletteError] {
   if (!valid_depth(depth)) {
     return Err(PaletteError.Depth);
   }
@@ -42,7 +42,7 @@ pub function prepare(colors: [u8], alpha: [u8], has_alpha: bool, depth: i32, can
   return Ok(IndexedPalette { rgba: rgba, depth: depth, has_alpha: has_alpha });
 }
 
-function row_shape(row: [u8], width: i32, palette: IndexedPalette): Result[void, PaletteError] {
+function row_shape(row: [u8], width: i32, palette: IndexedPalette): Result[(), PaletteError] {
   if (!valid_depth(palette.depth)) {
     return Err(PaletteError.Depth);
   }
@@ -62,7 +62,7 @@ function sample(row: [u8], x: i32, depth: i32): i32 {
   return row[x / per_byte] as i32 >> shift & (1 << depth) - 1;
 }
 
-pub function validate_row(row: [u8], width: i32, palette: IndexedPalette, cancelled: () => bool): Result[void, PaletteError] {
+pub function validate_row(row: [u8], width: i32, palette: IndexedPalette, cancelled: () => bool): Result[(), PaletteError] {
   row_shape(row, width, palette)?;
   if (cancelled()) {
     return Err(PaletteError.Cancelled);

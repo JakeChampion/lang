@@ -49,7 +49,7 @@ pub function mounted(): Result[MountEntry[], IoError] {
 }
 
 // Writes the changed data of all file systems to the disk.
-pub function flush(): void {
+pub function flush(): () {
   sync();
 }
 ```
@@ -62,20 +62,20 @@ A rename in one step prevents a race. A program that first looks for the destina
 <<the entries>>=
 // Renames `from` to `to`. If `to` exists, the result is `AlreadyExists` and
 // nothing changes.
-pub function rename_new(from: string, to: string): Result[void, IoError] {
+pub function rename_new(from: string, to: string): Result[(), IoError] {
   return rename_noreplace(from, to);
 }
 
 // Each of the two names gets the file of the other name, in one step. The
 // two names must exist.
-pub function exchange(a: string, b: string): Result[void, IoError] {
+pub function exchange(a: string, b: string): Result[(), IoError] {
   return rename_exchange(a, b);
 }
 
 // Makes a FIFO or a device at `path`. `mode` has the bits of the file type
 // and the permission bits, and the file mode mask removes bits from it. A
 // FIFO does not use `major` and `minor`.
-pub function make_node(path: string, mode: i32, major: i32, minor: i32): Result[void, IoError] {
+pub function make_node(path: string, mode: i32, major: i32, minor: i32): Result[(), IoError] {
   return mknod(path, mode, major, minor);
 }
 ```
@@ -90,12 +90,12 @@ A clone shares the data of its source on the disk until one of the two files cha
 <<the links>>=
 // Makes `path` one more name for the file `target`. If `target` is a symbolic
 // link, the new name is for the link.
-pub function hard_link(target: string, path: string): Result[void, IoError] {
+pub function hard_link(target: string, path: string): Result[(), IoError] {
   return create_link(target, path);
 }
 
 // Makes a symbolic link at `path` that holds the text `target`.
-pub function symlink(target: string, path: string): Result[void, IoError] {
+pub function symlink(target: string, path: string): Result[(), IoError] {
   return create_symlink(target, path);
 }
 
@@ -111,7 +111,7 @@ pub function link_target_bytes(path: string): Result[u8[], IoError] {
 }
 
 // Makes the new file `to` a clone of the file `from`.
-pub function clone(from: string, to: string): Result[void, IoError] {
+pub function clone(from: string, to: string): Result[(), IoError] {
   return clone_file(from, to);
 }
 ```
@@ -122,13 +122,13 @@ pub function clone(from: string, to: string): Result[void, IoError] {
 <<the contents>>=
 // Sets the length of the file at `path`. A shorter length removes the end of
 // the file, and a longer length adds bytes of zero. The file must exist.
-pub function resize(path: string, length: i64): Result[void, IoError] {
+pub function resize(path: string, length: i64): Result[(), IoError] {
   return truncate(path, length);
 }
 
 // Writes `text` to the file at `path`, and lets each user run the file. The
 // file mode mask removes bits from the mode.
-pub function write_program(path: string, text: string): Result[void, IoError] {
+pub function write_program(path: string, text: string): Result[(), IoError] {
   return write_file_exec(path, text);
 }
 

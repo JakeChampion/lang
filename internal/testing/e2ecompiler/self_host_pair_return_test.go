@@ -1889,7 +1889,7 @@ struct Watched { p: usize, s: string }
 struct View { v: [u8], n: i32 }
 
 impl mem.Drop for Watched {
-  function (self: Self) drop(): void {
+  function (self: Self) drop(): () {
     unsafe { __store_i64(self.p, __load_i64(self.p) + 1i64); }
   }
 }

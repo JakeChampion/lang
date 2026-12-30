@@ -13,7 +13,7 @@ func TestArrSetLenReachesEveryHolder(t *testing.T) {
 		{
 			name: "alias, field and parameter",
 			src: `struct Holder { b: u8[] }
-			function shrink(b: u8[]): void { unsafe { __arr_set_len(b, 2); } }
+			function shrink(b: u8[]): () { unsafe { __arr_set_len(b, 2); } }
 			function main(): i32 {
 				let buf: u8[] = [1u8, 2u8, 3u8, 4u8];
 				let alias: u8[] = buf;

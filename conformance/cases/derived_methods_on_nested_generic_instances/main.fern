@@ -15,7 +15,7 @@ enum Opt[T] {
   Nope,
 }
 
-function main(): void {
+function main(): () {
   let a: Box[Opt[i64]] = Box { v: Opt.Has(3) };
   let b: Opt[Box[string]] = Opt.Has(Box { v: "s" });
   let c: Opt[i32[]] = Opt.Has([1, 2]);

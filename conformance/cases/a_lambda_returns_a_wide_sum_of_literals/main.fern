@@ -6,7 +6,7 @@ function run(f: () => i64): i64 {
   return f();
 }
 
-function main(): void {
+function main(): () {
   print(run(() => 3 + 5000000000));
   let y = apply(() => 3 + 5000000000);
   print(y);

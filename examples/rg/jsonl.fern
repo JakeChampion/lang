@@ -16,7 +16,7 @@ const B64: string = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456
 pub struct Counts { matches: i32, lines: i32, printed: i64, searched: i64, searches: i32, with_match: i32 }
 
 // Appends `text` from `lo` to `hi` as a JSON string.
-function push_string(h: usize, text: string, lo: i32, hi: i32): void {
+function push_string(h: usize, text: string, lo: i32, hi: i32): () {
   buf_push_byte(h, 34);
   let done = lo;
   let i = lo;
@@ -57,7 +57,7 @@ function push_block_escapes(h: usize, text: string, i: i32, done: i32, escapes: 
   return done;
 }
 
-function push_escape(h: usize, b: i32): void {
+function push_escape(h: usize, b: i32): () {
   buf_push_byte(h, 92);
   let escaped = match (b) {
     34 => 34,
@@ -108,7 +108,7 @@ function valid_field(text: string, lo: i32, hi: i32): bool {
 }
 
 // Appends {"text":...} or {"bytes":...} for `text` from `lo` to `hi`.
-function push_data(h: usize, text: string, lo: i32, hi: i32): void {
+function push_data(h: usize, text: string, lo: i32, hi: i32): () {
   if (valid_field(text, lo, hi)) {
     buf_push(h, "{\"text\":");
     push_string(h, text, lo, hi);
@@ -131,7 +131,7 @@ function base64_group(text: string, i: i32): u64 {
     | B64[b2 & 63] as u64 << 24;
 }
 
-function push_base64(h: usize, text: string, lo: i32, hi: i32): void {
+function push_base64(h: usize, text: string, lo: i32, hi: i32): () {
   let i = lo;
   while (hi - i >= 6) {
     buf_push_u64(h, base64_group(text, i) | base64_group(text, i + 3) << 32);
@@ -161,7 +161,7 @@ pub function path_field(name: string): string {
 }
 
 // The message that starts the output of a file.
-pub function begin(h: usize, path: string): void {
+pub function begin(h: usize, path: string): () {
   buf_push(h, "{\"type\":\"begin\",\"data\":{");
   buf_push(h, path);
   buf_push(h, "}}\n");
@@ -170,7 +170,7 @@ pub function begin(h: usize, path: string): void {
 // A "match" or a "context" message for the line from `start` to `end` of
 // `text`, with its line terminator. `spans` holds the start and the end of
 // each match as byte offsets into `text`.
-pub function line(h: usize, kind: string, path: string, text: string, start: i32, end: i32, ln: Option[i32], spans: i32[]): void {
+pub function line(h: usize, kind: string, path: string, text: string, start: i32, end: i32, ln: Option[i32], spans: i32[]): () {
   let stop = if (end < text.len()) { end + 1 } else { end };
   buf_push(h, "{\"type\":\"");
   buf_push(h, kind);
@@ -223,7 +223,7 @@ function elapsed(nanos: i64, sorted: bool): string {
   return "{\"secs\":" + secs + ",\"nanos\":" + rest + "," + human + "}";
 }
 
-function push_count(h: usize, key: string, value: i64): void {
+function push_count(h: usize, key: string, value: i64): () {
   buf_push(h, key);
   if (value < 0i64) {
     buf_push_byte(h, 45);
@@ -235,7 +235,7 @@ function push_count(h: usize, key: string, value: i64): void {
 
 // The message that ends the output of a file. `binary` is the offset of the
 // first NUL byte, or -1.
-pub function end(h: usize, path: string, binary: i32, c: Counts, nanos: i64): void {
+pub function end(h: usize, path: string, binary: i32, c: Counts, nanos: i64): () {
   buf_push(h, "{\"type\":\"end\",\"data\":{");
   buf_push(h, path);
   buf_push(h, ",\"binary_offset\":");

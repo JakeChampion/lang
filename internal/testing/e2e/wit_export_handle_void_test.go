@@ -60,7 +60,7 @@ resource Req;
 resource Resp;
 
 @export("local:test/handler@0.1.0", "handle")
-function on_request(r: borrow Req, o: borrow Resp): void { return; }`
+function on_request(r: borrow Req, o: borrow Resp): () { return; }`
 	mainPath := filepath.Join(dir, "reactor.fern")
 	if err := os.WriteFile(mainPath, []byte(prog), 0o644); err != nil {
 		t.Fatalf("write prog: %v", err)

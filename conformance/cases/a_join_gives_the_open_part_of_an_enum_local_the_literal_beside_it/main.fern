@@ -21,7 +21,7 @@ function (o: Two[A, B]) left(): Option[A] {
   };
 }
 
-function main(): void {
+function main(): () {
   let p = Two.Has(None, 2);
   let k = 5;
   let r = if (k == 0) { p } else { Two.Has(Some(k), 3) };

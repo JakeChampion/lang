@@ -113,7 +113,7 @@ pub function main(): i32 {
 
 // Pending blanks occupy a contiguous input span. GNU can replace only the
 // first byte by a tab when the first pending blank ended at a tab stop.
-function flush_blanks(h: usize, buf: u8[], start: i32, count: i32, first_tab: bool): void {
+function flush_blanks(h: usize, buf: u8[], start: i32, count: i32, first_tab: bool): () {
   if (count == 0) {
     return;
   }
@@ -134,7 +134,7 @@ function new_wide(): Wide {
   return Wide { column: 0u64, idx: 0, at_stop: false, prev_blank: true, converting: true, carry: 0 as usize };
 }
 
-function flush_wide(h: usize, carry: usize, buf: u8[], start: i32, count: i32, tab: bool): void {
+function flush_wide(h: usize, carry: usize, buf: u8[], start: i32, count: i32, tab: bool): () {
   if (carry != 0 as usize) {
     let prefix = buf_take_bytes(carry);
     buf_free(carry);

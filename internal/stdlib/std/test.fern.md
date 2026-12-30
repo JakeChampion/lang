@@ -1452,7 +1452,7 @@ function __bench_sort_us(samples: i64[]): i64[] {
 
 ```fern
 <<20 pub function (r: TestRunner) bench(name: string, iterations: i32, fn: ()>>=
-pub function (r: TestRunner) bench(name: string, iterations: i32, fn: () => void): TestRunner {
+pub function (r: TestRunner) bench(name: string, iterations: i32, fn: () => ()): TestRunner {
   if (iterations <= 0) {
     return r.it(name, () => fail("bench: iterations must be > 0"));
   }
@@ -1485,7 +1485,7 @@ pub function (r: TestRunner) bench(name: string, iterations: i32, fn: () => void
 }
 
 // Fails when the median iteration takes longer than `budget`.
-pub function (r: TestRunner) bench_max(name: string, iterations: i32, fn: () => void, budget: time.Duration): TestRunner {
+pub function (r: TestRunner) bench_max(name: string, iterations: i32, fn: () => (), budget: time.Duration): TestRunner {
   let max_us = budget.as_micros();
   if (iterations <= 0) {
     return r.it(name, () => fail("bench: iterations must be > 0"));

@@ -20,7 +20,7 @@ function a8(x: u8[]): u8 {
   return x[1];
 }
 
-function main(): void {
+function main(): () {
   let y = of2([250, 1]).v[0];
   let m: u8 = y;
   print(m);

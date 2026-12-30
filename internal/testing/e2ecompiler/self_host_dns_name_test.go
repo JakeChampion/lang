@@ -12,7 +12,7 @@ func dnsNameRoundtripSource() string {
 import "std/array";
 import "std/string";
 import "std/result";
-function check(wire: u8[], name: string): void {
+function check(wire: u8[], name: string): () {
  let Ok(decoded) = dns.decode_name(wire, 0) else { assert(false); return; };
  assert(decoded.name == name && decoded.next == wire.len());
  let Ok(encoded) = dns.encode_name(name) else { assert(false); return; };

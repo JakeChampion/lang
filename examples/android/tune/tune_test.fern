@@ -171,39 +171,39 @@ function device(): player.Device {
   let none: i32[] = [];
   let heard: Cell[i32[]] = cell_new(none);
   return player.Device {
-    grant: (): void => {},
+    grant: (): () => {},
     roots: ["music"],
     names: (at: string): string[] => names_in(at),
     is_dir: (path: string): bool => names_in(path).len() > 0,
     demo: (): string[] => [],
     now: (): i64 => 0i64,
     dirs: (at: string): string[] => dirs_of(at),
-    keep: (folder: string): void => {},
+    keep: (folder: string): () => {},
     decode: (bytes: u8[], w: i32, h: i32): Option[draw.Image] => decoded(bytes, w, h),
-    save: (text: string): void => {},
-    keep_lists: (text: string): void => {},
-    keep_prefs: (text: string): void => {},
-    keep_place: (text: string): void => {},
+    save: (text: string): () => {},
+    keep_lists: (text: string): () => {},
+    keep_prefs: (text: string): () => {},
+    keep_place: (text: string): () => {},
     write_bytes: (path: string, bytes: u8[]): bool => path.starts_with("music/") && tags.read(bytes).title == "Fern Morning",
     ask_write: (path: string): bool => false,
-    to_back: (): void => {},
+    to_back: (): () => {},
     asked: (): tune.Msg[] => [],
     write_text: (path: string, text: string): bool => path.starts_with("music/") && text.starts_with("#EXTM3U\nFern/First Light/02 Slow Water.wav\n"),
     kept: (name: string): u8[] => [],
-    put: (name: string, bytes: u8[]): void => {},
-    show: (now: tune.Now): void => {},
-    quit: (title: string): void => {},
+    put: (name: string, bytes: u8[]): () => {},
+    show: (now: tune.Now): () => {},
+    quit: (title: string): () => {},
     wake: (): tune.Awake => tune.Awake { wake: jni.Global { ref: 1 as usize }, wifi: jni.Global { ref: 1 as usize } },
-    sleep: (a: tune.Awake): void => {},
+    sleep: (a: tune.Awake): () => {},
     size: (path: string): i64 => read(path).len() as i64,
     part: (path: string, at: i64, n: i32): u8[] => library.parts_of(read(path))(at, n),
     read: (path: string): u8[] => read(path),
     open: (rate: i32, channels: i32): tune.Sound => tune.Sound { ptr: 1 as usize, rate: rate, channels: channels, ring: 0 as usize },
     rerouted: (s: tune.Sound): tune.Sound => s,
-    start: (s: tune.Sound): void => {},
-    pause: (s: tune.Sound): void => {},
-    flush: (s: tune.Sound): void => {},
-    close: (s: tune.Sound): void => {},
+    start: (s: tune.Sound): () => {},
+    pause: (s: tune.Sound): () => {},
+    flush: (s: tune.Sound): () => {},
+    close: (s: tune.Sound): () => {},
     write: (s: tune.Sound, samples: [i32]): i32 => {
       let n = samples.len().min(s.rate * s.channels / 50);
       let all = heard.get().concat(samples[0:n]);
@@ -230,7 +230,7 @@ function started(): sim.Sim[player.Player, tune.Msg] {
   return started_from(tune.start(paths()));
 }
 
-function saved(s: sim.Sim[player.Player, tune.Msg], name: string): void {
+function saved(s: sim.Sim[player.Player, tune.Msg], name: string): () {
   if let Some(out) = env("TUNE_UI_PNG") {
     let fr = sim.picture(s);
     let ok = testkit.save_png(fr, out + "/" + name + ".png");
@@ -347,7 +347,7 @@ function test_repeat_and_previous(): test.TestOutcome {
 // track plays, it closes the app.
 function test_back_closes_the_track_then_the_app(): test.TestOutcome {
   let backs = 0;
-  let dev = player.Device { ...device(), to_back: (): void => { backs += 1; } };
+  let dev = player.Device { ...device(), to_back: (): () => { backs += 1; } };
   let s = sim.after(sim.start(player.wrap(tune.start(paths())), player.program(dev), test_fonts(), 1080, 2400, 2.75), 50i64);
   s = sim.tap(sim.tap(s, "Slow Water"), "Now playing, Slow Water");
   let open = s.shell.app.model.open;
@@ -365,7 +365,7 @@ function test_a_new_device_plays_on(): test.TestOutcome {
   let gone = false;
   let none: i32[] = [];
   let starts: Cell[i32[]] = cell_new(none);
-  let dev = player.Device { ...device(), rerouted: (s: tune.Sound): tune.Sound => if (gone && s.ptr == 1 as usize) { tune.Sound { ...s, ptr: 2 as usize } } else { s }, start: (s: tune.Sound): void => starts.set(starts.get().append(s.ptr as i32)) };
+  let dev = player.Device { ...device(), rerouted: (s: tune.Sound): tune.Sound => if (gone && s.ptr == 1 as usize) { tune.Sound { ...s, ptr: 2 as usize } } else { s }, start: (s: tune.Sound): () => starts.set(starts.get().append(s.ptr as i32)) };
   let s = sim.after(sim.start(player.wrap(tune.start(paths())), player.program(dev), test_fonts(), 1080, 2400, 2.75), 50i64);
   s = sim.after(sim.tap(s, "Slow Water"), 100i64);
   let first = starts.get().map((p: i32): string => p.to_string()).join(",") + " " + (s.shell.app.model.sound.ptr as i64).to_string();

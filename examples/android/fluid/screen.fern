@@ -31,7 +31,7 @@ pub function no_art(): Art {
   return Art { button: no_slot(), panel: no_slot(), list: no_slot(), exit: no_slot(), note: no_slot(), sheet: no_slot(), backdrop: gl.Texture { id: 0, width: 0, height: 0 } };
 }
 
-pub function free_art(a: Art): void {
+pub function free_art(a: Art): () {
   for s in [a.button, a.panel, a.list, a.exit, a.note, a.sheet] {
     gl.free(s.tex);
   }

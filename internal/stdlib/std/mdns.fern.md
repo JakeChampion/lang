@@ -537,7 +537,7 @@ pub function open(group: net.SocketAddr, iface: i32): Result[Socket, net.NetErro
   }
 }
 
-function configure(sock: Socket, group: net.IpAddr, iface: i32): Result[void, net.NetError] {
+function configure(sock: Socket, group: net.IpAddr, iface: i32): Result[(), net.NetError] {
   net.set_nonblocking(sock, true)?;
   net.join_group(sock, group, iface)?;
   net.set_multicast_ttl(sock, 255)?;
@@ -548,7 +548,7 @@ function configure(sock: Socket, group: net.IpAddr, iface: i32): Result[void, ne
   return Ok(());
 }
 
-pub function send(sock: Socket, m: dns.Message, to: net.SocketAddr): Result[void, MdnsError] {
+pub function send(sock: Socket, m: dns.Message, to: net.SocketAddr): Result[(), MdnsError] {
   match (dns.encode(m)) {
     Ok(wire) => {
       match (net.send_to(sock, wire, to)) {
@@ -619,12 +619,12 @@ pub function receive(sock: Socket, timeout: time.Duration): Result[Option[Receiv
 <<responder>>=
 // Tells the group about the service. RFC 6762, section 8.3, asks for two
 // announcements, one second apart.
-pub function announce(sock: Socket, s: Service, group: net.SocketAddr): Result[void, MdnsError] {
+pub function announce(sock: Socket, s: Service, group: net.SocketAddr): Result[(), MdnsError] {
   return send(sock, announcement(s), group);
 }
 
 // Tells the group that the service stopped.
-pub function withdraw(sock: Socket, s: Service, group: net.SocketAddr): Result[void, MdnsError] {
+pub function withdraw(sock: Socket, s: Service, group: net.SocketAddr): Result[(), MdnsError] {
   return send(sock, goodbye(s), group);
 }
 

@@ -260,7 +260,7 @@ pub function read(s: Server, path: string, offset: i64, n: i32): Result[smb.Part
 
 // Writes `data` as the whole file `path`. The service takes a file whole,
 // so a write at an offset other than 0 is an error.
-pub function write(s: Server, path: string, offset: i64, data: u8[]): Result[void, string] {
+pub function write(s: Server, path: string, offset: i64, data: u8[]): Result[(), string] {
   if (offset != 0i64) {
     return Err("This service takes a file whole.");
   }
@@ -270,7 +270,7 @@ pub function write(s: Server, path: string, offset: i64, data: u8[]): Result[voi
 
 // Sends the file `local` of the phone as the file `path`, without reading
 // all of it into memory. The signature does not cover the bytes.
-pub function put_file(s: Server, path: string, local: string): Result[void, string] {
+pub function put_file(s: Server, path: string, local: string): Result[(), string] {
   let Ok(r) = open_reader(local) else {
     return Err("The file on the phone cannot be read.");
   };
@@ -280,7 +280,7 @@ pub function put_file(s: Server, path: string, local: string): Result[void, stri
 }
 
 // Makes the folder `path`: an empty key that ends with a slash.
-pub function make_dir(s: Server, path: string): Result[void, string] {
+pub function make_dir(s: Server, path: string): Result[(), string] {
   let reply = sent(asked(s, "PUT", prefix_of(path), [], [], EMPTY), [200])?;
   return Ok(());
 }
@@ -296,13 +296,13 @@ function keys_below(s: Server, prefix: string): Result[string[], string] {
   return Ok(out);
 }
 
-function delete(s: Server, key: string): Result[void, string] {
+function delete(s: Server, key: string): Result[(), string] {
   let reply = sent(asked(s, "DELETE", key, [], [], EMPTY), [200, 204])?;
   return Ok(());
 }
 
 // Deletes the file `path`, or the folder `path` with what it holds.
-pub function remove(s: Server, path: string, dir: bool): Result[void, string] {
+pub function remove(s: Server, path: string, dir: bool): Result[(), string] {
   if (!dir) {
     return delete(s, key_of(path));
   }
@@ -312,7 +312,7 @@ pub function remove(s: Server, path: string, dir: bool): Result[void, string] {
   return Ok(());
 }
 
-function copy(s: Server, from: string, to: string): Result[void, string] {
+function copy(s: Server, from: string, to: string): Result[(), string] {
   let source = "/" + encoded(s.bucket, false) + "/" + encoded(from, true);
   let reply = sent(asked(s, "PUT", to, [], [("x-amz-copy-source", source)], EMPTY), [200])?;
   // The service can answer 200 and tell an error in the body.
@@ -332,7 +332,7 @@ function has(s: Server, key: string): Result[bool, string] {
 // Renames `from` to `to`. The service has no rename, so each key gets a
 // copy with its new name, then the old key goes. An item that has the
 // name `to` stays.
-pub function rename(s: Server, from: string, to: string): Result[void, string] {
+pub function rename(s: Server, from: string, to: string): Result[(), string] {
   let old = key_of(from);
   let new = key_of(to);
   if (old.len() == 0 || new.len() == 0) {

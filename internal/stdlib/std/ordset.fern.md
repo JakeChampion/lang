@@ -195,7 +195,7 @@ pub function (s: OrdSet[T]) fold[A](init: A, f: (A, T) => A): A {
   return s.root.fold(init, (a: A, k: T, v: i32) => f(a, k));
 }
 
-pub function (s: OrdSet[T]) for_each(f: (T) => void): void {
+pub function (s: OrdSet[T]) for_each(f: (T) => ()): () {
   s.root.for_each((k: T, v: i32) => f(k));
 }
 

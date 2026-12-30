@@ -11,7 +11,7 @@ import (
 
 const HTTPByteSerializationProgram = `import "std/http";
 import "std/stream";
-function emit(data: u8[]): void {
+function emit(data: u8[]): () {
     let w = stdout();
     match (w.write_bytes(data)) { Err(_) => { assert(false); }, Ok(_) => {} }
 }

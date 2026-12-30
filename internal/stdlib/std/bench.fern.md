@@ -116,7 +116,7 @@ pub struct Report {
 
 ```fern
 <<6 pub function run(name: string, warmup: i32, iterations: i32, body: ()>>=
-pub function run(name: string, warmup: i32, iterations: i32, body: () => void): Report {
+pub function run(name: string, warmup: i32, iterations: i32, body: () => ()): Report {
   let w = 0;
   while (w < warmup) {
     body();
@@ -288,7 +288,7 @@ pub function (r: Report) describe(): string {
     + " fresh_bytes=" + r.fresh_bytes.to_string();
 }
 
-pub function run_repeated(name: string, warmup: i32, iterations: i32, runs: i32, body: () => void): Report[] {
+pub function run_repeated(name: string, warmup: i32, iterations: i32, runs: i32, body: () => ()): Report[] {
   let out: Report[] = [];
   let r = 0;
   while (r < runs) {

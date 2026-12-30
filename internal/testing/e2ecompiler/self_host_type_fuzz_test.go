@@ -44,7 +44,7 @@ var typeFuzzCases = []struct {
 	{"map-value-keeps-its-mode", "function mk(m: Map[string, string[]]): i32 { let n: Map[string, str[]] = m; return 0; }\nfunction main(): i32 { return 0; }\n",
 		[]string{"1:46 E003 variable \"n\": expected Map[string, str[]], got Map[string, string[]]"}},
 	{"wide-literal-beside-a-typed-float", "function main(): i32 { let x: f64 = 2.0; let y = x * 4294967296; return 0; }\n", nil},
-	{"wide-literal-beside-a-float-literal-local", "function main(): void { let x = 1.5; print(x / 4294967296); }\n", nil},
+	{"wide-literal-beside-a-float-literal-local", "function main(): () { let x = 1.5; print(x / 4294967296); }\n", nil},
 	{"empty-array-in-a-number-place", "function main(): i32 { let m: u8 = [[]]; return 0; }\n",
 		[]string{"1:24 E003 variable \"m\": expected u8, got [][]"}},
 	{"wide-literal-beside-a-float-literal", "function main(): i32 { let y = 4294967296 / 2.0; return 0; }\n",

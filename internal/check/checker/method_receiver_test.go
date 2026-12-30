@@ -93,7 +93,7 @@ func TestMethodReceiverNamesACallerTypeParameter(t *testing.T) {
 		{"argument of the wrong type", "function f[T](x: T): T { let b: Box[(i32, T)] = Box { v: (1, x) }; return b.put(x).v.1; }", "E038"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			err := checkSource(t, pre+test.body+"\nfunction main(): void { }\n")
+			err := checkSource(t, pre+test.body+"\nfunction main(): () { }\n")
 			if got := errCodes(err); got != test.codes {
 				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
 			}
@@ -122,7 +122,7 @@ func TestMethodReceiverNestsATypeParameter(t *testing.T) {
 		{"receiver that does not fit", "let b: Box[i32] = Box { v: 5 }; let g = b.inner();", "E043"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			err := checkSource(t, pre+"function main(): void { "+test.body+" }\n")
+			err := checkSource(t, pre+"function main(): () { "+test.body+" }\n")
 			if got := errCodes(err); got != test.codes {
 				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
 			}
@@ -150,7 +150,7 @@ func TestLiteralReceiverOfANestedReceiverFollowsTheCall(t *testing.T) {
 		{"nested part that does not fit", "let b = Box { v: Box { v: 300 } }; let x: Box[u8] = b.inner();", "E047"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			err := checkSource(t, pre+"function main(): void { "+test.body+" }\n")
+			err := checkSource(t, pre+"function main(): () { "+test.body+" }\n")
 			if got := errCodes(err); got != test.codes {
 				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
 			}
@@ -178,7 +178,7 @@ func TestTypedArgumentDecidesAnOpenLiteralReceiver(t *testing.T) {
 		{"struct literal that does not fit", "let b = Box { v: 256 }; let k: u8 = 3; let h = b.same(k);", "E047"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			err := checkSource(t, pre+"function main(): void { "+test.body+" }\n")
+			err := checkSource(t, pre+"function main(): () { "+test.body+" }\n")
 			if got := errCodes(err); got != test.codes {
 				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
 			}
@@ -198,7 +198,7 @@ func TestRefusedArgumentLeavesNoUninferredParameter(t *testing.T) {
 		{"parameter that no argument binds", "let r = ap(1, 2);", "E038"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			err := checkSource(t, pre+"function main(): void { "+test.body+" }\n")
+			err := checkSource(t, pre+"function main(): () { "+test.body+" }\n")
 			if got := errCodes(err); got != test.codes {
 				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
 			}

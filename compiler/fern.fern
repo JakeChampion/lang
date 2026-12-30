@@ -329,7 +329,7 @@ function decode_source_read(input: Result[u8[], IoError]): Result[string, lexer.
   }
 }
 
-function report_source_read_failure(st: DiagStyle, what: string, path: string, e: lexer.TokError): void {
+function report_source_read_failure(st: DiagStyle, what: string, path: string, e: lexer.TokError): () {
   if (e.code.len() > 0) {
     let d = util.Diag { related: [], length: 0, code: e.code, message: e.msg, line: e.line, col: e.col, fix: None };
     let no_files: string[] = [];
@@ -350,7 +350,7 @@ function mode_message(flag: string, text: string): string {
 
 // A mode written with no dash is read as the entry file. The line names the
 // flag.
-function report_entry_read_failure(st: DiagStyle, path: string, e: lexer.TokError): void {
+function report_entry_read_failure(st: DiagStyle, path: string, e: lexer.TokError): () {
   report_source_read_failure(st, "entry file", path, e);
   if (find_flag("-" + path).mode) {
     eprint("fern: " + path + " is not a file: the mode flag is -" + path);
@@ -1219,7 +1219,7 @@ function c_import_body(f: ast.FuncDecl, k: i32, structs: ast.StructDecl[], targe
   if (f.ret_type == "f32" || f.ret_type == "f64") {
     ret = ": " + f.ret_type;
     stmt = "return __c_call" + n + "_" + f.ret_type + "(" + args + ");";
-  } else if (f.ret_type != "" && f.ret_type != "void") {
+  } else if (f.ret_type != "" && f.ret_type != "()") {
     ret = ": " + f.ret_type;
     stmt = "return " + call + " as " + f.ret_type + ";";
   }
@@ -1480,7 +1480,7 @@ function jni_unify_heads(methods: JniMethod[]): (JniMethod[], string) {
 // String or int[], is a usize. A byte, char or short is an i32, and the
 // wrapper extends it with jni_extend.
 function jni_fern_type(t: string): string {
-  let java: string[] = ["void", "boolean", "byte", "char", "short", "int", "long", "float", "double"];
+  let java: string[] = ["()", "boolean", "byte", "char", "short", "int", "long", "float", "double"];
   let fern: string[] = ["", "u8", "i32", "i32", "i32", "i32", "i64", "f32", "f64"];
   let k = util.index_of_str(java, t);
   if (k >= 0) {
@@ -1619,7 +1619,7 @@ function jni_signature_refusal(f: ast.FuncDecl, jd: JavaDecl, structs: ast.Struc
     }
   }
   let ret = f.ret_type;
-  if (ret == "void") {
+  if (ret == "()") {
     ret = "";
   }
   if (!jni_type_fits(structs, ret, jd.result)) {
@@ -1819,10 +1819,10 @@ pub function jni_wrappers(m: ast.Module, methods: JniMethod[]): ast.Module {
       decl = decl + p.name + ": " + jni_abi_type(m.structs, p.type_name);
     }
     let call = jni_call(jm, m.structs);
-    if (f.ret_type.len() > 0 && f.ret_type != "void") {
+    if (f.ret_type.len() > 0 && f.ret_type != "()") {
       src = src + "pub function " + jm.symbol + "(" + decl + "): " + jni_abi_type(m.structs, f.ret_type) + " {\n  return " + call + ";\n}\n";
     } else {
-      src = src + "pub function " + jm.symbol + "(" + decl + "): void {\n  " + call + ";\n}\n";
+      src = src + "pub function " + jm.symbol + "(" + decl + "): () {\n  " + call + ";\n}\n";
     }
   }
   let gen = parser.parse_module(lexer.tokenize(src));
@@ -2051,7 +2051,7 @@ function jni_export_refusal(f: ast.FuncDecl): string {
       return "parameter " + p.name + " is " + p.type_name + ", which has no JNI type of its width; use usize for a reference, i32 for jint, i64 for jlong or u8 for jboolean";
     }
   }
-  if (f.ret_type != "void" && f.ret_type != "" && !jni_width(f.ret_type)) {
+  if (f.ret_type != "()" && f.ret_type != "" && !jni_width(f.ret_type)) {
     return "the result is " + f.ret_type + ", which has no JNI type of its width; use usize for a reference, i32 for jint, i64 for jlong or u8 for jboolean";
   }
   return "";
@@ -3298,7 +3298,7 @@ function target_writes_binary(t: string, emit: string): bool {
 }
 
 // An image with the mode of an executable file.
-function write_image_exec(out_path: string, image: u8[]): Result[void, IoError] {
+function write_image_exec(out_path: string, image: u8[]): Result[(), IoError] {
   match (write_file_bytes(out_path, image)) {
     Err(e) => {
       return Err(e);
@@ -3309,7 +3309,7 @@ function write_image_exec(out_path: string, image: u8[]): Result[void, IoError] 
 }
 
 // The output is the image when the build made one, and the text otherwise.
-function write_output(out_path: string, text: string, image: u8[], t: string, emit: string): Result[void, IoError] {
+function write_output(out_path: string, text: string, image: u8[], t: string, emit: string): Result[(), IoError] {
   if (image.len() == 0) {
     return write_file(out_path, text);
   }
@@ -4387,7 +4387,7 @@ function tangle_error(path: string, line: i32, col: i32, msg: string): string {
   return path + ":" + util.i32_to_string(line) + ":" + util.i32_to_string(col) + ": error[E092]: " + msg;
 }
 
-function eprint_tangle_error(path: string, line: i32, col: i32, msg: string): void {
+function eprint_tangle_error(path: string, line: i32, col: i32, msg: string): () {
   eprint(tangle_error(path, line, col, msg) + snippet(plain_style(), path, line, col, "31", 0));
 }
 
@@ -4822,7 +4822,7 @@ function repl_line(s: interp.Session, line: string, line_number: i32, st: DiagSt
   if (!trimmed.ends_with(";") && !trimmed.ends_with("}")) {
     src += ";";
   }
-  let prefix = "function __repl(): void { ";
+  let prefix = "function __repl(): () { ";
   let m = parser.parse_module(lexer.tokenize(prefix + src + " }"));
   if (repl_parse_error(m, st, line_number, line.len(), prefix.len())) {
     return s;
@@ -4946,7 +4946,7 @@ function read_document(path: string): (string, bool) {
   return ("", false);
 }
 
-function warn_unused_chunks(path: string, d: literate.Doc): void {
+function warn_unused_chunks(path: string, d: literate.Doc): () {
   for name in literate.unused_chunks(d) {
     eprint(path + ":" + util.i32_to_string(literate.chunk_line(d, name)) + ":1: warning[W003]: chunk <<" + name + ">> is defined but never used");
   }

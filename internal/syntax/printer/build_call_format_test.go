@@ -6,7 +6,7 @@ func TestFormatKeepsABuildCall(t *testing.T) {
 	const source = `import "core/map";
 
 function main(): i32 {
-  let xs: i32[] = Array.build((b: ArrayBuilder[i32]): void => {
+  let xs: i32[] = Array.build((b: ArrayBuilder[i32]): () => {
     b.append(7);
     // The second element.
     b.append(8);
@@ -25,11 +25,11 @@ function main(): i32 {
       _ => {}
     }
   });
-  let m: Map[string, i32] = Map.build((b: MapBuilder[string, i32]): void => { b.insert("a", 1); });
-  if (Array.build((b: ArrayBuilder[i32]): void => { b.append(1); }).len() > 1) {
+  let m: Map[string, i32] = Map.build((b: MapBuilder[string, i32]): () => { b.insert("a", 1); });
+  if (Array.build((b: ArrayBuilder[i32]): () => { b.append(1); }).len() > 1) {
     return 1;
   }
-  let ys = if (true) { Array.build((b: ArrayBuilder[i32]): void => { b.append(1); }) } else { xs };
+  let ys = if (true) { Array.build((b: ArrayBuilder[i32]): () => { b.append(1); }) } else { xs };
   return xs[0] + ys[0] + m.len();
 }
 `

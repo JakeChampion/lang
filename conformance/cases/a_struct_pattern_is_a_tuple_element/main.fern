@@ -9,7 +9,7 @@ struct Q[T] { v: T, w: i32 }
 
 enum E { V(P), W }
 
-function main(): void {
+function main(): () {
   let t = (P { a: 1 }, 2);
   match (t) {
     (P { a }, _) => {

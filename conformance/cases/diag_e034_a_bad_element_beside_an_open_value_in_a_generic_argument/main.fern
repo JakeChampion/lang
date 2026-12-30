@@ -23,7 +23,7 @@ function first[M](xs: Option[M][]): Option[M] {
   return xs[0];
 }
 
-function main(): void {
+function main(): () {
   let arr = [column([text("a"), 5])];
   let after = column([5, text("b")]);
   let opt = first([maybe("c"), 5]);

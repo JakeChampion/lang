@@ -15,13 +15,13 @@ function apply[T](f: () => T): T {
   return f();
 }
 
-function take(o: Option[u8]): void {
+function take(o: Option[u8]): () {
   if let Some(v) = o {
     print(v + 10);
   }
 }
 
-function main(): void {
+function main(): () {
   let a: Option[u8] = Some(id(255));
   if let Some(v) = a {
     print(v + 1);

@@ -31,7 +31,7 @@ function sign(n: i32): string {
   };
 }
 
-function main(): void {
+function main(): () {
   print(size("abc").unwrap_or(-1));
   print(size("").unwrap_or(-1));
   print(sign(-4));

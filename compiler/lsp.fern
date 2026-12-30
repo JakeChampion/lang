@@ -181,7 +181,7 @@ pub function changed_text(params: json.JsonValue): Option[string] {
   }
 }
 
-pub function send(body: string): Result[void, IoError] {
+pub function send(body: string): Result[(), IoError] {
   return stdout().write("Content-Length: " + util.i32_to_string(body.len()) + "\r\n\r\n" + body);
 }
 

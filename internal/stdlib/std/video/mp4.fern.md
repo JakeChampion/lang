@@ -235,7 +235,7 @@ function packet_sizes(input: [u8], children: [boxes.Box], scan: Scan): Result[i3
   return Ok(sizes);
 }
 
-function reject_encryption(children: [boxes.Box]): Result[void, pcm.AudioError] {
+function reject_encryption(children: [boxes.Box]): Result[(), pcm.AudioError] {
   for name in ["senc", "saiz", "saio"] {
     if let Some(_) = boxes.one(children, name)? {
       return Err(pcm.Unsupported);
@@ -342,7 +342,7 @@ function media_boxes(top: [boxes.Box]): Result[tables.Media[], pcm.AudioError] {
   return Ok(media);
 }
 
-pub(package) function validate_limits(input: [u8], limits: Limits): Result[void, pcm.AudioError] {
+pub(package) function validate_limits(input: [u8], limits: Limits): Result[(), pcm.AudioError] {
   if (input.len() > limits.max_input_bytes || limits.max_input_bytes < 0) {
     return Err(pcm.Limit);
   }
@@ -445,14 +445,14 @@ pub(package) function inspect_movie(input: [u8], media: tables.Media[], file_byt
   return match (movie_index(input, media, file_bytes, top_boxes, configured)) { Ok(value) => Ok(value), Err(error) => Err(video_error(error)) };
 }
 
-function source_extent(input: [u8], media: [tables.Media], file_bytes: i64, top_boxes: i32, maximum: i32): Result[void, pcm.AudioError] {
+function source_extent(input: [u8], media: [tables.Media], file_bytes: i64, top_boxes: i32, maximum: i32): Result[(), pcm.AudioError] {
   if (file_bytes < input.len() as i64 || media.len() == 0 || top_boxes < 1 || top_boxes > maximum || media.len() > top_boxes) {
     return Err(pcm.Header);
   }
   return media_extents(media, file_bytes);
 }
 
-function media_extents(media: [tables.Media], file_bytes: i64): Result[void, pcm.AudioError] {
+function media_extents(media: [tables.Media], file_bytes: i64): Result[(), pcm.AudioError] {
   let end = 0i64;
   for range in media {
     if (range.start < end || range.end < range.start || range.end > file_bytes) {

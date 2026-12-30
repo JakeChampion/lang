@@ -1,5 +1,5 @@
 // Puts the marks of the inlined calls in the order of their addresses.
-function __fern_profile_sort(base: usize): void {
+function __fern_profile_sort(base: usize): () {
   let tab = __load_i64(base + 4337824) as usize;
   let n = __load_i64(tab) as usize;
   let rows: usize = tab + 16;

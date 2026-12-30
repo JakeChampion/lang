@@ -2,7 +2,7 @@
 // An element that does not join with the elements before it is an error.
 enum Two[A, B] { Nil, Has(Option[A], B) }
 
-function main(): void {
+function main(): () {
   let n: u8 = 3;
   let a = [Two.Has(Some(4), 3), Two.Has(None, "x")];
   let b = [Some(1), None, Some("s")];

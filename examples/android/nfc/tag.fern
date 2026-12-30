@@ -60,7 +60,7 @@ pub struct Device {
   // Starts the reader mode. It gives false when the phone has no NFC, and
   // when NFC is off.
   listen: () => bool,
-  stop: () => void,
+  stop: () => (),
   link: (jni.Global, Tech) => Option[Link],
   // Sets the time that the phone waits for an answer of a link, in
   // milliseconds.
@@ -71,7 +71,7 @@ pub struct Device {
   write: (Link, u8[]) => bool,
   // Makes the tag of a link read-only. The end comes as a signal.
   lock: (Link) => bool,
-  close: (Link) => void,
+  close: (Link) => (),
   // Lets go of a tag that the app does not use.
-  release: (jni.Global) => void,
+  release: (jni.Global) => (),
 }

@@ -1063,12 +1063,12 @@ pub opaque struct Task[T] { id: i32, entry: () => T, shared: Cell[TaskShared] }
 // A task whose last handle goes away is cancelled, so its `defer` blocks run
 // and its record is released. A task that was not started has only a record.
 impl[T] mem.Drop for Task[T] {
-  function (self: Task[T]) drop(): void {
+  function (self: Task[T]) drop(): () {
     __task_dropped(self.id, self.entry, self.shared.get());
   }
 }
 
-function __task_dropped[T](id: i32, entry: () => T, state: TaskShared): void {
+function __task_dropped[T](id: i32, entry: () => T, state: TaskShared): () {
   if (state.detached) {
     return;
   }
@@ -1106,7 +1106,7 @@ pub unsafe function task_adopted[T](id: i32, entry: () => T): Task[T] {
 
 // Gives the task to a scheduler that keeps it by its id and its entry, and
 // that brings it back with task_adopted. The handle does not cancel the task.
-pub unsafe function task_detach[T](t: Task[T]): void {
+pub unsafe function task_detach[T](t: Task[T]): () {
   t.shared.set(TaskShared { ...t.shared.get(), detached: true });
 }
 
@@ -1139,7 +1139,7 @@ pub function task_resume[T](t: Task[T], wake: Wake): TaskStatus[T] {
 
 // Resumes a parked task with Cancelled and takes its status. The task runs
 // to its end, so its `defer` blocks run and its record is released.
-pub function task_cancel[T](t: Task[T]): void {
+pub function task_cancel[T](t: Task[T]): () {
   match (task_resume(t, Wake.Cancelled)) {
     Done(_) => {},
     Suspended(_) => {}
@@ -1150,7 +1150,7 @@ pub function task_cancel[T](t: Task[T]): void {
 // task started two times, or a task or a future resumed when its task
 // ended, was not started, or is running. A handler can reach this code, and
 // a handler has no ambient log, so there is no message.
-function __task_expect(phase: TaskPhase, want: TaskPhase): void {
+function __task_expect(phase: TaskPhase, want: TaskPhase): () {
   if (phase != want) {
     exit(134);
   }
@@ -1238,7 +1238,7 @@ function __task_woken[T](t: Task[T], step: i32, wake: Wake): Future[T] {
   return __task_future(t, st);
 }
 
-function __task_wake(id: i32, wake: Wake): void {
+function __task_wake(id: i32, wake: Wake): () {
   unsafe {
     match (wake) {
       Woke(at) => {
@@ -1345,7 +1345,7 @@ pub function call_resume[A, B, T](c: Call[A, B, T], wake: Wake): TaskStatus[T] {
 
 // Resumes a parked call with Cancelled and takes its status, as task_cancel
 // does for a task.
-pub function call_cancel[A, B, T](c: Call[A, B, T]): void {
+pub function call_cancel[A, B, T](c: Call[A, B, T]): () {
   match (call_resume(c, Wake.Cancelled)) {
     Done(_) => {},
     Suspended(_) => {}
@@ -1407,7 +1407,7 @@ pub function wait[T](own f: Future[T]): Option[T] {
 
 // Ends a future whose value the program does not take. A pending future is
 // resumed with Cancelled, which releases what it holds.
-pub function cancel[T](own f: Future[T]): void {
+pub function cancel[T](own f: Future[T]): () {
   if let Pending(w, k) = f {
     match (k(Wake.Cancelled)) {
       _ => {}

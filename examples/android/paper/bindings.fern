@@ -39,7 +39,7 @@ pub function accessibility_service_class(e: jni.Env): Result[AccessibilityServic
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: AccessibilityServiceClass) release(e: jni.Env): void {
+pub function (c: AccessibilityServiceClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -97,7 +97,7 @@ pub function activity_class(e: jni.Env): Result[ActivityClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ActivityClass) release(e: jni.Env): void {
+pub function (c: ActivityClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -111,7 +111,7 @@ pub function (c: ActivityClass) get_window(e: jni.Env, self: Activity): Result[W
 }
 
 // android.app.Activity.runOnUiThread(Ljava/lang/Runnable;)V
-pub function (c: ActivityClass) run_on_ui_thread(e: jni.Env, self: Activity, a0: jni.Object): Result[void, jni.JavaError] {
+pub function (c: ActivityClass) run_on_ui_thread(e: jni.Env, self: Activity, a0: jni.Object): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.invoke(e, 9, self.ref, c.id_run_on_ui_thread, args);
@@ -154,7 +154,7 @@ pub function activity_options_class(e: jni.Env): Result[ActivityOptionsClass, jn
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ActivityOptionsClass) release(e: jni.Env): void {
+pub function (c: ActivityOptionsClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -245,7 +245,7 @@ pub function notification_class(e: jni.Env): Result[NotificationClass, jni.JavaE
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: NotificationClass) release(e: jni.Env): void {
+pub function (c: NotificationClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -258,7 +258,7 @@ pub function (c: NotificationClass) category(e: jni.Env, self: Notification): Re
   return Ok(text);
 }
 
-pub function (c: NotificationClass) set_category(e: jni.Env, self: Notification, value: string): Result[void, jni.JavaError] {
+pub function (c: NotificationClass) set_category(e: jni.Env, self: Notification, value: string): Result[(), jni.JavaError] {
   let text = jni.checked_string(e, value)?;
   defer jni.delete_local_ref(e, text);
   jni.write_field(e, 0, self.ref, c.id_category, text.ref);
@@ -272,7 +272,7 @@ pub function (c: NotificationClass) content_intent(e: jni.Env, self: Notificatio
   return Ok(PendingIntent { ref: got });
 }
 
-pub function (c: NotificationClass) set_content_intent(e: jni.Env, self: Notification, value: PendingIntent): Result[void, jni.JavaError] {
+pub function (c: NotificationClass) set_content_intent(e: jni.Env, self: Notification, value: PendingIntent): Result[(), jni.JavaError] {
   jni.write_field(e, 0, self.ref, c.id_content_intent, value.ref);
   return jni.check(e);
 }
@@ -284,7 +284,7 @@ pub function (c: NotificationClass) extras(e: jni.Env, self: Notification): Resu
   return Ok(Bundle { ref: got });
 }
 
-pub function (c: NotificationClass) set_extras(e: jni.Env, self: Notification, value: Bundle): Result[void, jni.JavaError] {
+pub function (c: NotificationClass) set_extras(e: jni.Env, self: Notification, value: Bundle): Result[(), jni.JavaError] {
   jni.write_field(e, 0, self.ref, c.id_extras, value.ref);
   return jni.check(e);
 }
@@ -296,7 +296,7 @@ pub function (c: NotificationClass) flags(e: jni.Env, self: Notification): Resul
   return Ok(got as i32);
 }
 
-pub function (c: NotificationClass) set_flags(e: jni.Env, self: Notification, value: i32): Result[void, jni.JavaError] {
+pub function (c: NotificationClass) set_flags(e: jni.Env, self: Notification, value: i32): Result[(), jni.JavaError] {
   jni.write_field(e, 5, self.ref, c.id_flags, value as usize);
   return jni.check(e);
 }
@@ -330,12 +330,12 @@ pub function pending_intent_class(e: jni.Env): Result[PendingIntentClass, jni.Ja
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: PendingIntentClass) release(e: jni.Env): void {
+pub function (c: PendingIntentClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
 // android.app.PendingIntent.send(Landroid/content/Context;ILandroid/content/Intent;Landroid/app/PendingIntent$OnFinished;Landroid/os/Handler;Ljava/lang/String;Landroid/os/Bundle;)V
-pub function (c: PendingIntentClass) send(e: jni.Env, self: PendingIntent, a0: Context, a1: i32, a2: Intent, a3: jni.Object, a4: jni.Object, a5: Option[string], a6: Bundle): Result[void, jni.JavaError] {
+pub function (c: PendingIntentClass) send(e: jni.Env, self: PendingIntent, a0: Context, a1: i32, a2: Intent, a3: jni.Object, a4: jni.Object, a5: Option[string], a6: Bundle): Result[(), jni.JavaError] {
   let s5 = jni.Local { ref: 0 as usize };
   if let Some(t5) = a5 {
     s5 = jni.checked_string(e, t5)?;
@@ -384,7 +384,7 @@ pub function component_name_class(e: jni.Env): Result[ComponentNameClass, jni.Ja
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ComponentNameClass) release(e: jni.Env): void {
+pub function (c: ComponentNameClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -426,7 +426,7 @@ pub function content_resolver_class(e: jni.Env): Result[ContentResolverClass, jn
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ContentResolverClass) release(e: jni.Env): void {
+pub function (c: ContentResolverClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -467,7 +467,7 @@ pub function context_class(e: jni.Env): Result[ContextClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ContextClass) release(e: jni.Env): void {
+pub function (c: ContextClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -511,7 +511,7 @@ pub function (c: ContextClass) get_system_service(e: jni.Env, self: Context, a0:
 }
 
 // android.content.Context.startActivity(Landroid/content/Intent;Landroid/os/Bundle;)V
-pub function (c: ContextClass) start_activity(e: jni.Env, self: Context, a0: Intent, a1: Bundle): Result[void, jni.JavaError] {
+pub function (c: ContextClass) start_activity(e: jni.Env, self: Context, a0: Intent, a1: Bundle): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.jvalue_set_int(args, 1, a1.ref);
@@ -584,7 +584,7 @@ pub function intent_class(e: jni.Env): Result[IntentClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: IntentClass) release(e: jni.Env): void {
+pub function (c: IntentClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -705,7 +705,7 @@ pub function activity_info_class(e: jni.Env): Result[ActivityInfoClass, jni.Java
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ActivityInfoClass) release(e: jni.Env): void {
+pub function (c: ActivityInfoClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -744,7 +744,7 @@ pub function application_info_class(e: jni.Env): Result[ApplicationInfoClass, jn
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ApplicationInfoClass) release(e: jni.Env): void {
+pub function (c: ApplicationInfoClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -755,7 +755,7 @@ pub function (c: ApplicationInfoClass) flags(e: jni.Env, self: ApplicationInfo):
   return Ok(got as i32);
 }
 
-pub function (c: ApplicationInfoClass) set_flags(e: jni.Env, self: ApplicationInfo, value: i32): Result[void, jni.JavaError] {
+pub function (c: ApplicationInfoClass) set_flags(e: jni.Env, self: ApplicationInfo, value: i32): Result[(), jni.JavaError] {
   jni.write_field(e, 5, self.ref, c.id_flags, value as usize);
   return jni.check(e);
 }
@@ -791,7 +791,7 @@ pub function package_item_info_class(e: jni.Env): Result[PackageItemInfoClass, j
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: PackageItemInfoClass) release(e: jni.Env): void {
+pub function (c: PackageItemInfoClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -804,7 +804,7 @@ pub function (c: PackageItemInfoClass) name(e: jni.Env, self: PackageItemInfo): 
   return Ok(text);
 }
 
-pub function (c: PackageItemInfoClass) set_name(e: jni.Env, self: PackageItemInfo, value: string): Result[void, jni.JavaError] {
+pub function (c: PackageItemInfoClass) set_name(e: jni.Env, self: PackageItemInfo, value: string): Result[(), jni.JavaError] {
   let text = jni.checked_string(e, value)?;
   defer jni.delete_local_ref(e, text);
   jni.write_field(e, 0, self.ref, c.id_name, text.ref);
@@ -820,7 +820,7 @@ pub function (c: PackageItemInfoClass) package_name(e: jni.Env, self: PackageIte
   return Ok(text);
 }
 
-pub function (c: PackageItemInfoClass) set_package_name(e: jni.Env, self: PackageItemInfo, value: string): Result[void, jni.JavaError] {
+pub function (c: PackageItemInfoClass) set_package_name(e: jni.Env, self: PackageItemInfo, value: string): Result[(), jni.JavaError] {
   let text = jni.checked_string(e, value)?;
   defer jni.delete_local_ref(e, text);
   jni.write_field(e, 0, self.ref, c.id_package_name, text.ref);
@@ -868,7 +868,7 @@ pub function package_manager_class(e: jni.Env): Result[PackageManagerClass, jni.
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: PackageManagerClass) release(e: jni.Env): void {
+pub function (c: PackageManagerClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -972,7 +972,7 @@ pub function resolve_info_class(e: jni.Env): Result[ResolveInfoClass, jni.JavaEr
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ResolveInfoClass) release(e: jni.Env): void {
+pub function (c: ResolveInfoClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -993,7 +993,7 @@ pub function (c: ResolveInfoClass) activity_info(e: jni.Env, self: ResolveInfo):
   return Ok(ActivityInfo { ref: got });
 }
 
-pub function (c: ResolveInfoClass) set_activity_info(e: jni.Env, self: ResolveInfo, value: ActivityInfo): Result[void, jni.JavaError] {
+pub function (c: ResolveInfoClass) set_activity_info(e: jni.Env, self: ResolveInfo, value: ActivityInfo): Result[(), jni.JavaError] {
   jni.write_field(e, 0, self.ref, c.id_activity_info, value.ref);
   return jni.check(e);
 }
@@ -1029,7 +1029,7 @@ pub function resources_class(e: jni.Env): Result[ResourcesClass, jni.JavaError] 
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ResourcesClass) release(e: jni.Env): void {
+pub function (c: ResourcesClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -1096,7 +1096,7 @@ pub function location_class(e: jni.Env): Result[LocationClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: LocationClass) release(e: jni.Env): void {
+pub function (c: LocationClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -1158,7 +1158,7 @@ pub function location_manager_class(e: jni.Env): Result[LocationManagerClass, jn
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: LocationManagerClass) release(e: jni.Env): void {
+pub function (c: LocationManagerClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -1213,7 +1213,7 @@ pub function uri_class(e: jni.Env): Result[UriClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: UriClass) release(e: jni.Env): void {
+pub function (c: UriClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -1258,7 +1258,7 @@ pub function bundle_class(e: jni.Env): Result[BundleClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: BundleClass) release(e: jni.Env): void {
+pub function (c: BundleClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -1303,7 +1303,7 @@ pub function settings_secure_class(e: jni.Env): Result[Settings_SecureClass, jni
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: Settings_SecureClass) release(e: jni.Env): void {
+pub function (c: Settings_SecureClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -1351,7 +1351,7 @@ pub function telephony_sms_class(e: jni.Env): Result[Telephony_SmsClass, jni.Jav
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: Telephony_SmsClass) release(e: jni.Env): void {
+pub function (c: Telephony_SmsClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -1402,12 +1402,12 @@ pub function notification_listener_service_class(e: jni.Env): Result[Notificatio
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: NotificationListenerServiceClass) release(e: jni.Env): void {
+pub function (c: NotificationListenerServiceClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
 // android.service.notification.NotificationListenerService.cancelNotification(Ljava/lang/String;)V
-pub function (c: NotificationListenerServiceClass) cancel_notification(e: jni.Env, self: NotificationListenerService, a0: string): Result[void, jni.JavaError] {
+pub function (c: NotificationListenerServiceClass) cancel_notification(e: jni.Env, self: NotificationListenerService, a0: string): Result[(), jni.JavaError] {
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
@@ -1466,7 +1466,7 @@ pub function status_bar_notification_class(e: jni.Env): Result[StatusBarNotifica
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: StatusBarNotificationClass) release(e: jni.Env): void {
+pub function (c: StatusBarNotificationClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -1557,7 +1557,7 @@ pub function telecom_manager_class(e: jni.Env): Result[TelecomManagerClass, jni.
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: TelecomManagerClass) release(e: jni.Env): void {
+pub function (c: TelecomManagerClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -1601,7 +1601,7 @@ pub function date_format_class(e: jni.Env): Result[DateFormatClass, jni.JavaErro
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: DateFormatClass) release(e: jni.Env): void {
+pub function (c: DateFormatClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -1660,7 +1660,7 @@ pub function accessibility_node_info_class(e: jni.Env): Result[AccessibilityNode
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: AccessibilityNodeInfoClass) release(e: jni.Env): void {
+pub function (c: AccessibilityNodeInfoClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -1776,12 +1776,12 @@ pub function view_class(e: jni.Env): Result[ViewClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ViewClass) release(e: jni.Env): void {
+pub function (c: ViewClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
 // android.view.View.setSystemUiVisibility(I)V
-pub function (c: ViewClass) set_system_ui_visibility(e: jni.Env, self: View, a0: i32): Result[void, jni.JavaError] {
+pub function (c: ViewClass) set_system_ui_visibility(e: jni.Env, self: View, a0: i32): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
   jni.invoke(e, 9, self.ref, c.id_set_system_ui_visibility, args);
@@ -1819,7 +1819,7 @@ pub function window_class(e: jni.Env): Result[WindowClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: WindowClass) release(e: jni.Env): void {
+pub function (c: WindowClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -1861,7 +1861,7 @@ pub function file_class(e: jni.Env): Result[FileClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: FileClass) release(e: jni.Env): void {
+pub function (c: FileClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -1905,7 +1905,7 @@ pub function char_sequence_class(e: jni.Env): Result[CharSequenceClass, jni.Java
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: CharSequenceClass) release(e: jni.Env): void {
+pub function (c: CharSequenceClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -1953,7 +1953,7 @@ pub function hash_map_class(e: jni.Env): Result[HashMapClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: HashMapClass) release(e: jni.Env): void {
+pub function (c: HashMapClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -2018,7 +2018,7 @@ pub function list_class(e: jni.Env): Result[ListClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ListClass) release(e: jni.Env): void {
+pub function (c: ListClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -2072,7 +2072,7 @@ pub function locale_class(e: jni.Env): Result[LocaleClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: LocaleClass) release(e: jni.Env): void {
+pub function (c: LocaleClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -2184,7 +2184,7 @@ pub function classes(e: jni.Env): Result[Classes, jni.JavaError] {
 }
 
 // Deletes the reference to each class. Do not use `c` after this call.
-pub function (c: Classes) release(e: jni.Env): void {
+pub function (c: Classes) release(e: jni.Env): () {
   c.accessibility_service.release(e);
   c.activity.release(e);
   c.activity_options.release(e);

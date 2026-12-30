@@ -114,7 +114,7 @@ These take typed values, but they change ownership, layout, or control flow outs
 
 | Method | Signature | Obligation |
 |---|---|---|
-| `close_unchecked()` on `Reader`, `Writer` and `Dir` | `-> Result[void, IoError]` | The call closes the handle through a borrow. No copy of the handle can be used after the call, and no other copy can be closed. |
+| `close_unchecked()` on `Reader`, `Writer` and `Dir` | `-> Result[(), IoError]` | The call closes the handle through a borrow. No copy of the handle can be used after the call, and no other copy can be closed. |
 
 SEC-042 makes `close` consume its handle.
 The interpreter in `compiler/interp.fern` keeps each handle in a shared value, so it cannot give that value to `close`.

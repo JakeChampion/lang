@@ -21,7 +21,7 @@ const MPEG1: i32[] = [0, 32, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 3
 
 const MPEG2: i32[] = [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160];
 
-function grammar(a: i32, b: i32, c: i32): Result[void, pcm.AudioError] {
+function grammar(a: i32, b: i32, c: i32): Result[(), pcm.AudioError] {
   if ((a & 224) != 224 || (a >> 3 & 3) == 1 || (a & 6) == 0 || b >> 4 == 15 || (b >> 2 & 3) == 3 || (c & 3) == 2) {
     return Err(pcm.Header);
   }

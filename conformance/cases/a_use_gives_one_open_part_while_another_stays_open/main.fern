@@ -16,7 +16,7 @@ function (p: Pair[A, B]) second(): B {
   return p.b;
 }
 
-function main(): void {
+function main(): () {
   let p = Pair { a: None, b: None };
   print(p.first("s"));
   let q: Option[i64] = p.b;

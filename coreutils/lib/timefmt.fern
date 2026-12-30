@@ -42,7 +42,7 @@ function pad_none(): i32 {
   return 4;
 }
 
-function width_add(h: usize, text: string, width: i32, pad: i32): void {
+function width_add(h: usize, text: string, width: i32, pad: i32): () {
   let w = width;
   if (pad == pad_none() || w < 0) {
     w = 0;
@@ -181,7 +181,7 @@ function digits_of(v: i64, mask: i32): string {
   return unsafe { string_from_bytes_unchecked(rev) };
 }
 
-function number(h: usize, digits: string, negative: bool, sign_always: bool, width_in: i32, pad_in: i32, d: i32): void {
+function number(h: usize, digits: string, negative: bool, sign_always: bool, width_in: i32, pad_in: i32, d: i32): () {
   let width = number_sign(h, digits.len(), negative, sign_always, width_in, pad_in, d);
   width_add(h, digits, width, pad_or_zero(pad_in));
 }
@@ -231,7 +231,7 @@ function digit_count(v: i64): i32 {
   return n;
 }
 
-function plain_number(h: usize, v: i64, negative: bool, sign_always: bool, width_in: i32, pad_in: i32, d: i32): void {
+function plain_number(h: usize, v: i64, negative: bool, sign_always: bool, width_in: i32, pad_in: i32, d: i32): () {
   let n = digit_count(v);
   let width = number_sign(h, n, negative, sign_always, width_in, pad_in, d);
   let pad = pad_or_zero(pad_in);
@@ -305,7 +305,7 @@ function parse_spec(fmt: u8[], i: i32, upcase: bool, width: i32): Spec {
   return Spec { pad: pad, width: w, up: up, low: false, change: change, modifier: modifier, c: c, at: i, end: j };
 }
 
-function yearish(h: usize, s: Spec, v: i64, negative: bool, d: i32, yr_spec: i32): void {
+function yearish(h: usize, s: Spec, v: i64, negative: bool, d: i32, yr_spec: i32): () {
   let pad = s.pad;
   if (pad == pad_zero()) {
     pad = yr_spec;
@@ -318,11 +318,11 @@ function yearish(h: usize, s: Spec, v: i64, negative: bool, d: i32, yr_spec: i32
   plain_number(h, v, negative, sign_always, s.width, pad, d);
 }
 
-function plain(h: usize, s: Spec, v: i64, d: i32): void {
+function plain(h: usize, s: Spec, v: i64, d: i32): () {
   plain_number(h, abs64(v), v < 0 as i64, false, s.width, s.pad, d);
 }
 
-function spacepad(h: usize, s: Spec, v: i64, d: i32): void {
+function spacepad(h: usize, s: Spec, v: i64, d: i32): () {
   let pad = s.pad;
   if (pad == pad_zero()) {
     pad = pad_space();
@@ -330,7 +330,7 @@ function spacepad(h: usize, s: Spec, v: i64, d: i32): void {
   plain_number(h, abs64(v), v < 0 as i64, false, s.width, pad, d);
 }
 
-function tz_offset(h: usize, s: Spec, tm: Tm, colons: i32): void {
+function tz_offset(h: usize, s: Spec, tm: Tm, colons: i32): () {
   let diff = tm.offset;
   let negative = diff < 0;
   if (diff == 0) {
@@ -372,7 +372,7 @@ function tz_offset(h: usize, s: Spec, tm: Tm, colons: i32): void {
   number(h, digits_of(v as i64, mask), negative, true, s.width, s.pad, d);
 }
 
-function nanoseconds(h: usize, s: Spec, nsec: i64): void {
+function nanoseconds(h: usize, s: Spec, nsec: i64): () {
   let width = s.width;
   if (width <= 0) {
     width = 9;
@@ -475,7 +475,7 @@ function is_o(s: Spec): bool {
   return s.modifier == 79;
 }
 
-function subformat(h: usize, s: Spec, sub: string, tm: Tm, t: i64, nsec: i64, yr_spec: i32, subwidth: i32): void {
+function subformat(h: usize, s: Spec, sub: string, tm: Tm, t: i64, nsec: i64, yr_spec: i32, subwidth: i32): () {
   let subpad = s.pad;
   if (s.c == 99 || s.c == 120 || s.c == 88 || s.c == 114) {
     subpad = pad_zero();
@@ -484,7 +484,7 @@ function subformat(h: usize, s: Spec, sub: string, tm: Tm, t: i64, nsec: i64, yr
   width_add(h, inner, s.width, s.pad);
 }
 
-function text(h: usize, s: Spec, value: string, up: bool, low: bool): void {
+function text(h: usize, s: Spec, value: string, up: bool, low: bool): () {
   width_add(h, cased(value, up, low), s.width, s.pad);
 }
 
@@ -826,7 +826,7 @@ function compile_with(fmt: u8[], upcase: bool, width0: i32): Format {
   return Format { source: fmt, pieces: ps };
 }
 
-function literal_add(h: usize, source: u8[], p: Piece): void {
+function literal_add(h: usize, source: u8[], p: Piece): () {
   let width = p.s.width;
   if (p.s.pad == pad_none() || width < 0) {
     width = 0;

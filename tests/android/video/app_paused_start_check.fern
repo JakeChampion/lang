@@ -6,13 +6,13 @@ import "std/android";
 import "std/android/video/source";
 
 @import("libaaudio.so", "av_audio_reset")
-function reset(): void;
+function reset(): ();
 
 @import("libaaudio.so", "av_audio_count")
 function count(what: i32): i32;
 
 @import("libaaudio.so", "av_audio_mode")
-function mode(value: i32): void;
+function mode(value: i32): ();
 
 function empty(): app.App {
   return app.App { ctx: 0 as usize, playback: None, fd: -1, content: None, sound: None, audio_reader: None, content_audio: None, stage: 0, resume_ns: 0i64, started_ns: 1000000000i64, done: false, lifecycle_pause_ns: Some(1000000000i64), lifecycle_was_playing: false };

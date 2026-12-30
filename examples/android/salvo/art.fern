@@ -186,7 +186,7 @@ pub const HATCH: string[] = [
 ];
 
 // Writes one pixel. A pixel outside the frame is not written.
-pub function put(f: draw.Frame, x: i32, y: i32, color: i32): void {
+pub function put(f: draw.Frame, x: i32, y: i32, color: i32): () {
   if (x < 0 || y < 0 || x >= f.width || y >= f.height) {
     return;
   }
@@ -215,7 +215,7 @@ function row_of(k: i32, n: i32, how: i32): i32 {
 
 // Draws the picture `rows` with its middle at (cx, cy). `white` draws each
 // pixel white, for a foe that takes a hit.
-pub function picture(f: draw.Frame, cx: i32, cy: i32, rows: [string], colors: [i32], how: i32, white: bool): void {
+pub function picture(f: draw.Frame, cx: i32, cy: i32, rows: [string], colors: [i32], how: i32, white: bool): () {
   let n = rows.len();
   let high = if (how == MIRRORED) { 2 * n - 1 } else { n };
   let left = cx - rows[n - 1].len() / 2;
@@ -248,7 +248,7 @@ pub function shade(v: f64, n: i32, x: i32, y: i32): i32 {
 
 // A ball with its light from the top left. `ramp` has its colors from dark
 // to light.
-pub function ball(f: draw.Frame, cx: i32, cy: i32, r: i32, ramp: [i32]): void {
+pub function ball(f: draw.Frame, cx: i32, cy: i32, r: i32, ramp: [i32]): () {
   let rr = (r * r + r) as f64;
   for y in -r..r + 1 {
     for x in -r..r + 1 {
@@ -263,7 +263,7 @@ pub function ball(f: draw.Frame, cx: i32, cy: i32, r: i32, ramp: [i32]): void {
 }
 
 // A ball in one color.
-pub function disc(f: draw.Frame, cx: i32, cy: i32, r: i32, color: i32): void {
+pub function disc(f: draw.Frame, cx: i32, cy: i32, r: i32, color: i32): () {
   for y in -r..r + 1 {
     for x in -r..r + 1 {
       if (x * x + y * y <= r * r + r / 2) {
@@ -274,7 +274,7 @@ pub function disc(f: draw.Frame, cx: i32, cy: i32, r: i32, color: i32): void {
 }
 
 // The circle of the radius `r`, `t` pixels wide.
-pub function ring(f: draw.Frame, cx: i32, cy: i32, r: i32, t: i32, color: i32): void {
+pub function ring(f: draw.Frame, cx: i32, cy: i32, r: i32, t: i32, color: i32): () {
   let inner = (r - t) * (r - t) + (r - t) / 2;
   for y in -r..r + 1 {
     for x in -r..r + 1 {
@@ -288,7 +288,7 @@ pub function ring(f: draw.Frame, cx: i32, cy: i32, r: i32, t: i32, color: i32): 
 
 // A metal plate with a light edge at the top left and a dark edge at the
 // bottom right.
-pub function plate(f: draw.Frame, x: i32, y: i32, w: i32, h: i32, ramp: [i32]): void {
+pub function plate(f: draw.Frame, x: i32, y: i32, w: i32, h: i32, ramp: [i32]): () {
   f.store(x, y, w, h, ramp[0]);
   f.store(x + 1, y + 1, w - 2, h - 2, ramp[1]);
   f.store(x + 1, y + 1, w - 3, h - 3, ramp[3]);

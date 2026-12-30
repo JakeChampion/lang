@@ -3874,7 +3874,7 @@ func TestWASMStringConcat(t *testing.T) {
 }
 
 func TestWASMStringConcatPreservesContent(t *testing.T) {
-	src := `function main(): void {
+	src := `function main(): () {
 		print("hello, " + "world");
 	}`
 	out := runWasmCapturingStdout(t, src)
@@ -8418,7 +8418,7 @@ func TestCmdLangComponentWrapCliVoidMain(t *testing.T) {
 	dir := t.TempDir()
 	srcPath := filepath.Join(dir, "void.fern")
 	src := []byte(`import "std/clock";
-function main(): void {
+function main(): () {
     let t: i64 = clock.monotonic_nanos();
 }`)
 	if err := os.WriteFile(srcPath, src, 0o644); err != nil {
@@ -14669,10 +14669,10 @@ func TestWASMVoidCallThroughFunctionValue(t *testing.T) {
 		src  string
 	}{
 		{"fn-typed-parameter", `
-function apply(f: (i32) => void, x: i32): void { f(x); }
+function apply(f: (i32) => (), x: i32): () { f(x); }
 function main(): i32 {
     let seen: i32 = 0;
-    apply((n: i32): void => { seen = n; }, 7);
+    apply((n: i32): () => { seen = n; }, 7);
     if (seen != 7) { return 1; }
     return 0;
 }
@@ -14680,7 +14680,7 @@ function main(): i32 {
 		{"local-lambda", `
 function main(): i32 {
     let seen: i32 = 0;
-    let lam: (i32) => void = (n: i32): void => { seen = n; };
+    let lam: (i32) => () = (n: i32): () => { seen = n; };
     lam(7);
     if (seen != 7) { return 1; }
     return 0;
@@ -14690,7 +14690,7 @@ function main(): i32 {
 function main(): i32 {
     let base: i32 = 10;
     let seen: i32 = 0;
-    let cap: (i32) => void = (n: i32): void => { seen = n + base; };
+    let cap: (i32) => () = (n: i32): () => { seen = n + base; };
     cap(7);
     if (seen != 17) { return 1; }
     return 0;
@@ -14699,7 +14699,7 @@ function main(): i32 {
 		{"array-element", `
 function main(): i32 {
     let seen: i32 = 0;
-    let arr: ((i32) => void)[] = [(n: i32): void => { seen = n; }];
+    let arr: ((i32) => ())[] = [(n: i32): () => { seen = n; }];
     arr[0](7);
     if (seen != 7) { return 1; }
     return 0;
@@ -14708,8 +14708,8 @@ function main(): i32 {
 		{"higher-order-result", `
 function main(): i32 {
     let seen: i32 = 0;
-    let pick: () => (i32) => void = (): (i32) => void => {
-        return (n: i32): void => { seen = n; };
+    let pick: () => (i32) => () = (): (i32) => () => {
+        return (n: i32): () => { seen = n; };
     };
     pick()(7);
     if (seen != 7) { return 1; }
@@ -14737,7 +14737,7 @@ function main(): i32 {
     v = v.append(1);
     v = v.append(2);
     let total: i32 = 0;
-    v.for_each((x: i32): void => { total = total + x; });
+    v.for_each((x: i32): () => { total = total + x; });
     if (total != 3) { return 1; }
     return 0;
 }

@@ -147,7 +147,7 @@ pub struct BufWriter { w: Writer, buf: BufBlock, cap: i32, err: Cell[Option[IoEr
 pub(package) struct BufBlock { h: usize }
 
 impl mem.Drop for BufBlock {
-  function (self: BufBlock) drop(): void {
+  function (self: BufBlock) drop(): () {
     buf_free(self.h);
   }
 }
@@ -260,7 +260,7 @@ pub function (b: BufWriter) write_i64(n: i64): Result[BufWriter, IoError] {
   return b.write_u64(n as u64);
 }
 
-pub(package) function buf_push_i64(h: usize, n: i64): void {
+pub(package) function buf_push_i64(h: usize, n: i64): () {
   if (n < 0 as i64) {
     buf_push_byte(h, 45);
     buf_push_decimal(h, 0 as u64 - n as u64);
@@ -281,7 +281,7 @@ pub function (b: BufWriter) flush(): Result[BufWriter, IoError] {
   return __buf_writer_put_bytes(b, buf_take_bytes(b.buf.h));
 }
 
-pub function (own b: BufWriter) close(): Result[void, IoError] {
+pub function (own b: BufWriter) close(): Result[(), IoError] {
   let pending = buf_len(b.buf.h);
   let failed: Option[IoError] = match (b.flush()) { Err(e) => Some(e), Ok(_) => None };
   if let Err(e) = b.w.close() {

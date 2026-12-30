@@ -129,7 +129,7 @@ func TestSelfHostItemFaultsAllFindings(t *testing.T) {
 		traitT + "impl T for A { type = i32; function f(self: A): i32 { return 1; } }\n" + main,
 		traitT + "impl T for A { function f(self: A): i32; }\n" + main,
 		"struct S { a: i32 }\nimpl S {\n  function get(self): i32 return self.a;\n}\n" + main,
-		"function f(): void;\nfunction main(): i32 { f(); return 0; }\n",
+		"function f(): ();\nfunction main(): i32 { f(); return 0; }\n",
 		"function main(): i32 { function g(): i32; return 0; }\n",
 		"@import(\"env\", \"f\")\nfunction f(): i32 { return 1; }\n" + main,
 		"@export(\"env\", \"f\")\nfunction f(): i32;\n" + main,
@@ -428,14 +428,14 @@ func TestSelfHostParamListAllFindings(t *testing.T) {
 func TestSelfHostFaultStopsTheStatementAllFindings(t *testing.T) {
 	h := selfHostCLIForHost(t)
 	programs := []string{
-		"function main(): void {\n  let xs = [1, 2];\n  match (xs[1] {\n    _ => {}\n  }\n  match (xs[0]) {\n    _ => {}\n  }\n}\n",
-		"struct P { tap: i32 }\nfunction main(): void {\n  let x = P { tap: 1 };\n  match (x.tap {\n    1 => {},\n    _ => {}\n  }\n}\n",
-		"function main(): void {\n  let n = 1;\n  let h = ( => [n, 3];\n}\n",
-		"function main(): void {\n  let h = (] .x;\n}\n",
-		"function main(): void {\n  let h = ( => 1);\n}\n",
-		"function mks(x: i32): i32[] {\n  return [x];\n}\nfunction main(): void {\n  for sd in mks( 1 { }\n}\n",
+		"function main(): () {\n  let xs = [1, 2];\n  match (xs[1] {\n    _ => {}\n  }\n  match (xs[0]) {\n    _ => {}\n  }\n}\n",
+		"struct P { tap: i32 }\nfunction main(): () {\n  let x = P { tap: 1 };\n  match (x.tap {\n    1 => {},\n    _ => {}\n  }\n}\n",
+		"function main(): () {\n  let n = 1;\n  let h = ( => [n, 3];\n}\n",
+		"function main(): () {\n  let h = (] .x;\n}\n",
+		"function main(): () {\n  let h = ( => 1);\n}\n",
+		"function mks(x: i32): i32[] {\n  return [x];\n}\nfunction main(): () {\n  for sd in mks( 1 { }\n}\n",
 		"function mks(): i32[] {\n  return [1];\n}\nfunction pick(): i32 {\n  for sd in mks( {\n    if (sd == 1) { return sd; }\n  }\n  return 0;\n}\n",
-		"trait Make { function make(n: i32): Self; }\nstruct A { n: i32 }\nimpl Make for A {\n  function make: i32): Self {\n    return A { n: 1 };\n  }\n}\nfunction main(): void {}\n",
+		"trait Make { function make(n: i32): Self; }\nstruct A { n: i32 }\nimpl Make for A {\n  function make: i32): Self {\n    return A { n: 1 };\n  }\n}\nfunction main(): () {}\n",
 		"function main(): i32 {\n  let x = Some(1);\n  let y = Some(2);\n  let (Some(a), Some(b)) = (x y) else {\n    return 1;\n  };\n  return a + b;\n}\n",
 		"function main(): i32 {\n  let n = Some(5);\n  match n) {\n    Some(v) => { return v; },\n    None => { return 1; }\n  }\n}\n",
 		"function main(): i32 {\n  let f = (x: i32): i32 => { return x; ; return 0; } }\n",
@@ -448,10 +448,10 @@ func TestSelfHostPatternStartAllFindings(t *testing.T) {
 	h := selfHostCLIForHost(t)
 	programs := []string{
 		"enum T2 { Pr((i32, i32)), No }\nfunction g(t: T2): i32 {\n  match (t) {\n    Pr((a, b)) => { return a + b; },\n    _ => { return 9; },\n\n  return 0 - 2;\n}\n",
-		"function main(): void {\n  let t = 1;\n  if let return = t { }\n}\n",
-		"function main(): void {\n  let t = 1;\n  if let + = t { }\n}\n",
-		"enum E { A, B }\nfunction main(): void {\n  let t = E.A;\n  match (t) { A | + => {}, _ => {} }\n}\n",
-		"function main(): void {\n  let t = 1;\n  match (t) { i32 => {}, _ => {} }\n}\n",
+		"function main(): () {\n  let t = 1;\n  if let return = t { }\n}\n",
+		"function main(): () {\n  let t = 1;\n  if let + = t { }\n}\n",
+		"enum E { A, B }\nfunction main(): () {\n  let t = E.A;\n  match (t) { A | + => {}, _ => {} }\n}\n",
+		"function main(): () {\n  let t = 1;\n  match (t) { i32 => {}, _ => {} }\n}\n",
 	}
 	checkFindingsAgree(t, h, programs, 1)
 }
@@ -460,14 +460,14 @@ func TestSelfHostPatternStartAllFindings(t *testing.T) {
 func TestSelfHostTuplePatternCountAllFindings(t *testing.T) {
 	h := selfHostCLIForHost(t)
 	programs := []string{
-		"function main(): void {\n  let t = (1, 2);\n  match (t) { (x) => {}, _ => {} }\n}\n",
-		"function main(): void {\n  let t = (1, 2);\n  match (t) { () => {}, _ => {} }\n}\n",
-		"enum R { Full((i32, i32)), Empty }\nfunction main(): void {\n  let r = R.Empty;\n  match (r) { Full(((x), 1)) => {}, _ => {} }\n}\n",
-		"function main(): void {\n  let t = (1, 2);\n  let (x) = t;\n}\n",
-		"function main(): void {\n  let t = (1, 2);\n  let v = match (t) { (x) => 1, _ => 2 };\n}\n",
-		"function main(): void {\n  let t = (1, 2);\n  for (x) in [t] { }\n}\n",
-		"function main(): void {\n  let t = (1, 2);\n  for (x, 1) in [t] { }\n}\n",
-		"function main(): void {\n  let t = (1, 2);\n  for p @ (x) in [t] { }\n}\n",
+		"function main(): () {\n  let t = (1, 2);\n  match (t) { (x) => {}, _ => {} }\n}\n",
+		"function main(): () {\n  let t = (1, 2);\n  match (t) { () => {}, _ => {} }\n}\n",
+		"enum R { Full((i32, i32)), Empty }\nfunction main(): () {\n  let r = R.Empty;\n  match (r) { Full(((x), 1)) => {}, _ => {} }\n}\n",
+		"function main(): () {\n  let t = (1, 2);\n  let (x) = t;\n}\n",
+		"function main(): () {\n  let t = (1, 2);\n  let v = match (t) { (x) => 1, _ => 2 };\n}\n",
+		"function main(): () {\n  let t = (1, 2);\n  for (x) in [t] { }\n}\n",
+		"function main(): () {\n  let t = (1, 2);\n  for (x, 1) in [t] { }\n}\n",
+		"function main(): () {\n  let t = (1, 2);\n  for p @ (x) in [t] { }\n}\n",
 	}
 	checkFindingsAgree(t, h, programs, 1)
 }
@@ -541,10 +541,10 @@ func TestSelfHostArgumentStopAllFindings(t *testing.T) {
 func TestSelfHostMissingBodyOpenAllFindings(t *testing.T) {
 	h := selfHostCLIForHost(t)
 	programs := []string{
-		"function each(n: i32, f: (i32) => i32): i32 { return f(n); }\nfunction outer(): i32 {\n    let seen: i32 = 0;\n    function visit(x: i32): i32\n        seen = seen * 10 + x;\n        return seen;\n    }\n    each(3, visit);\n    return seen;\n}\nfunction main(): void { }\n",
-		"enum E { Aa(i32), Bb(i32), Cc }\nfunction f(e: E): i32 {\n    let Aa(x) | Bb(x) = e else return 15; };\n    return x;\n}\nfunction main(): void { }\n",
-		"function f(d: bool): i32 {\n  let n: i32[] = if (d) { [3] } else [1] };\n  return n[0];\n}\nfunction main(): void { }\n",
-		"function main(): void {\n  function inner(x: i32): ) { return x; }\n  let y = 1;\n  let z = ;\n}\n",
+		"function each(n: i32, f: (i32) => i32): i32 { return f(n); }\nfunction outer(): i32 {\n    let seen: i32 = 0;\n    function visit(x: i32): i32\n        seen = seen * 10 + x;\n        return seen;\n    }\n    each(3, visit);\n    return seen;\n}\nfunction main(): () { }\n",
+		"enum E { Aa(i32), Bb(i32), Cc }\nfunction f(e: E): i32 {\n    let Aa(x) | Bb(x) = e else return 15; };\n    return x;\n}\nfunction main(): () { }\n",
+		"function f(d: bool): i32 {\n  let n: i32[] = if (d) { [3] } else [1] };\n  return n[0];\n}\nfunction main(): () { }\n",
+		"function main(): () {\n  function inner(x: i32): ) { return x; }\n  let y = 1;\n  let z = ;\n}\n",
 	}
 	checkFindingsAgree(t, h, programs, 1)
 }
@@ -554,9 +554,9 @@ func TestSelfHostMissingBodyOpenAllFindings(t *testing.T) {
 func TestSelfHostDeclarationHeadStopAllFindings(t *testing.T) {
 	h := selfHostCLIForHost(t)
 	programs := []string{
-		"struct Opt[T] { v: T }\nfunction (o: Opt[T]]) get(): T { return o.v; }\nfunction main(): void { }\n",
-		"import \"core/convert\";\nenum A { Wrapped(i32) }\nstruct B { }\nimpl convert.FromB] for A { function from(b: B): A { return A.Wrapped(7); } }\nfunction main(): void { }\n",
-		"function (xs: T[) has(v: T): bool { return true; }\nfunction main(): void { }\n",
+		"struct Opt[T] { v: T }\nfunction (o: Opt[T]]) get(): T { return o.v; }\nfunction main(): () { }\n",
+		"import \"core/convert\";\nenum A { Wrapped(i32) }\nstruct B { }\nimpl convert.FromB] for A { function from(b: B): A { return A.Wrapped(7); } }\nfunction main(): () { }\n",
+		"function (xs: T[) has(v: T): bool { return true; }\nfunction main(): () { }\n",
 	}
 	checkFindingsAgree(t, h, programs, 1)
 }
@@ -566,9 +566,9 @@ func TestSelfHostDeclarationHeadStopAllFindings(t *testing.T) {
 func TestSelfHostExpressionStopAllFindings(t *testing.T) {
 	h := selfHostCLIForHost(t)
 	programs := []string{
-		"function f(bs: u8[]): i32 {\n    return (unsafe { string_from_bytes_uncheckedbs) }).len();\n}\nfunction main(): void { }\n",
-		"function main(): void {\n  for (c, d) in [(250, 0.1) {\n    let z: i32 = c;\n  }\n}\n",
-		"struct Point { x: i32, y: i32 }\nfunction main(): void {\n  let a = (Point { x, y });\n}\n",
+		"function f(bs: u8[]): i32 {\n    return (unsafe { string_from_bytes_uncheckedbs) }).len();\n}\nfunction main(): () { }\n",
+		"function main(): () {\n  for (c, d) in [(250, 0.1) {\n    let z: i32 = c;\n  }\n}\n",
+		"struct Point { x: i32, y: i32 }\nfunction main(): () {\n  let a = (Point { x, y });\n}\n",
 	}
 	checkFindingsAgree(t, h, programs, 1)
 }
@@ -578,11 +578,11 @@ func TestSelfHostExpressionStopAllFindings(t *testing.T) {
 func TestSelfHostFaultStopPropagatesAllFindings(t *testing.T) {
 	h := selfHostCLIForHost(t)
 	programs := []string{
-		"struct Pair { a: i32, b: i32 }\nstruct Wrap { p: Pair }\nfunction main(): void {\n  let w = Wrap { p: Pair { a 200, b: 1 } };\n  let z = ;\n}\n",
-		"struct Mag { mag: u64[] }\nfunction first(m: Mag): u64 { return m.mag[0]; }\nfunction main(): void {\n  print(first(Mag { mag: [1 as u64, 2 as u64 }).to_string());\n  let z = ;\n}\n",
+		"struct Pair { a: i32, b: i32 }\nstruct Wrap { p: Pair }\nfunction main(): () {\n  let w = Wrap { p: Pair { a 200, b: 1 } };\n  let z = ;\n}\n",
+		"struct Mag { mag: u64[] }\nfunction first(m: Mag): u64 { return m.mag[0]; }\nfunction main(): () {\n  print(first(Mag { mag: [1 as u64, 2 as u64 }).to_string());\n  let z = ;\n}\n",
 		"function main(): i32 {\n  let b: i32[] = [1, 2];\n  let bad = 0;\n  if (b.len() != 2 || (b[1 as i32) != 108) { bad = bad + 1; }\n  let z = ;\n  return bad;\n}\n",
-		"struct Holder { id: i32, items: i32[] }\nfunction main(): void {\n  let i = 1;\n  let b: Holder = Holder { id: 1, items: i + 2, i + 3] };\n  let z = ;\n}\n",
-		"struct Point { x: i32, y: i32 }\nfunction main(): void {\n  let arrow = (Point { x, y }: Point => x + y;\n}\n",
+		"struct Holder { id: i32, items: i32[] }\nfunction main(): () {\n  let i = 1;\n  let b: Holder = Holder { id: 1, items: i + 2, i + 3] };\n  let z = ;\n}\n",
+		"struct Point { x: i32, y: i32 }\nfunction main(): () {\n  let arrow = (Point { x, y }: Point => x + y;\n}\n",
 	}
 	checkFindingsAgree(t, h, programs, 1)
 }

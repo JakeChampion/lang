@@ -5,11 +5,11 @@ import "std/audio/source";
 import "std/video/frame";
 import "std/hex";
 
-function write_packet(packet: hevc_input.Packet): void {
+function write_packet(packet: hevc_input.Packet): () {
   print("H " + packet.offset.to_string() + " " + (if (packet.irap) { "1" } else { "0" }) + " " + (if (packet.idr) { "1" } else { "0" }) + " " + hex.encode(packet.bytes));
 }
 
-function emit(reader: Reader): Result[void, string] {
+function emit(reader: Reader): Result[(), string] {
   let defaults = hevc_input.default_limits();
   let limits = hevc_input.Limits { ...defaults, video: frame.Limits { ...defaults.video, max_packet_bytes: 1048576 }, input: nals.Limits { ...defaults.input, input: source.Limits { chunk_size: 3, max_buffer_bytes: 1048576 }, max_unit_bytes: 1048568 } };
   let stream = match (hevc_input.create(limits)) { Ok(value) => value, Err(error) => { return Err(error.message()); } };

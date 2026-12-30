@@ -245,7 +245,7 @@ function scan_options(): (Scan, string[]) {
   return (s, g.operands());
 }
 
-function security_context(named: bool): void {
+function security_context(named: bool): () {
   if (selinux.enabled()) {
     gnu.error("setting a security context is not supported on this system");
     exit(1);

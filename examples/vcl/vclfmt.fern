@@ -6,7 +6,7 @@ import "./diag";
 import "./parser";
 import "./printer";
 
-function report(path: string, diags: diag.Diag[]): void {
+function report(path: string, diags: diag.Diag[]): () {
   for d in diags {
     eprint(d.render(path));
   }

@@ -331,7 +331,7 @@ function literal(s: string): string {
   return unsafe { string_from_bytes_unchecked(out) };
 }
 
-function format_die(f: string, what: string): void {
+function format_die(f: string, what: string): () {
   gnu.error("format " + diagnostic.quote(f) + " " + what);
   exit(1);
 }
@@ -442,7 +442,7 @@ function terminate(b: Block, written: bool): Block {
   return push_byte(b, 10);
 }
 
-function block_finish(own o: io_buffered.BufWriter, b: Block): void {
+function block_finish(own o: io_buffered.BufWriter, b: Block): () {
   let (w, _) = flush_block(o, b);
   gnu.finish(w);
 }
@@ -648,7 +648,7 @@ function digit_col(i: i32, digits: i32, prec: i32): i32 {
   return i;
 }
 
-function emit_fixed(h: usize, mag: u8[], neg: bool, prec: i32, width: i32): void {
+function emit_fixed(h: usize, mag: u8[], neg: bool, prec: i32, width: i32): () {
   let w = width;
   if (neg) {
     buf_push_byte(h, 45);
@@ -676,7 +676,7 @@ function emit_fixed(h: usize, mag: u8[], neg: bool, prec: i32, width: i32): void
   buf_push_range(h, s, from, s.len());
 }
 
-function push_zeros(h: usize, n: i32): void {
+function push_zeros(h: usize, n: i32): () {
   let left = n;
   while (left > 0) {
     let c = left;
@@ -1113,7 +1113,7 @@ function emit_term(own o: io_buffered.BufWriter, b: Block, f: Fmt, v: ld.LD): (i
   return (o, push_str(out, f.post));
 }
 
-function write_overflow(own o: io_buffered.BufWriter): void {
+function write_overflow(own o: io_buffered.BufWriter): () {
   gnu.finish(o);
   gnu.error("write error: " + gnu.eoverflow_text());
   exit(1);

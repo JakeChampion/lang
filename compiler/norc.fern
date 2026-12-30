@@ -139,8 +139,8 @@ pub function early_diags(mod: ast.Module): util.Diag[] {
       first = util.mangled_name(m.func_name);
     }
     for fd in mod.funcs {
-      if (marks_function(fd, m) && (fd.params.len() > 0 || fd.ret_type != "void")) {
-        out = out.append(util.violation_diag("E104", what + "must take no parameters and return void", module, m.line, m.col));
+      if (marks_function(fd, m) && (fd.params.len() > 0 || fd.ret_type != "()")) {
+        out = out.append(util.violation_diag("E104", what + "must take no parameters and return ()", module, m.line, m.col));
       }
     }
   }
@@ -173,8 +173,8 @@ pub function secondary_diags(mod: ast.Module): util.Diag[] {
       first = util.mangled_name(m.func_name);
     }
     for fd in mod.funcs {
-      if (marks_function(fd, m) && (fd.params.len() != 1 || fd.params[0].type_name != "usize" || fd.ret_type != "void")) {
-        out = out.append(util.violation_diag("E105", what + "must take one usize, the context id, and return void", module, m.line, m.col));
+      if (marks_function(fd, m) && (fd.params.len() != 1 || fd.params[0].type_name != "usize" || fd.ret_type != "()")) {
+        out = out.append(util.violation_diag("E105", what + "must take one usize, the context id, and return ()", module, m.line, m.col));
       }
     }
   }
@@ -225,8 +225,8 @@ function marked_by(rule: ast.FuncMark[], fd: ast.FuncDecl): bool {
 function interrupt_shape(mod: ast.Module, m: ast.FuncMark, what: string, module: string): util.Diag[] {
   let out: util.Diag[] = [];
   for fd in mod.funcs {
-    if (marks_function(fd, m) && (fd.params.len() > 0 || fd.ret_type != "void")) {
-      out = out.append(util.violation_diag("E103", what + "must take no parameters and return void", module, m.line, m.col));
+    if (marks_function(fd, m) && (fd.params.len() > 0 || fd.ret_type != "()")) {
+      out = out.append(util.violation_diag("E103", what + "must take no parameters and return ()", module, m.line, m.col));
     }
   }
   return out;
@@ -422,7 +422,7 @@ pub function direct_c_import(fd: ast.FuncDecl): bool {
       return false;
     }
   }
-  return fd.ret_type == "void" || fd.ret_type == "" || scalar(fd.ret_type);
+  return fd.ret_type == "()" || fd.ret_type == "" || scalar(fd.ret_type);
 }
 
 function bad(cx: Ctx, what: string, line: i32, col: i32, own out: Found): own Found {
@@ -440,7 +440,7 @@ function check_function(fd: ast.FuncDecl, cx: Ctx, m: ast.FuncMark, own out: Fou
       out = bad(cx, "takes \"" + p.name + "\" of type " + p.type_name + ", which is not a scalar", p.line, p.col, out);
     }
   }
-  if (fd.ret_type != "void" && !scalar(fd.ret_type) && !scalar_tuple(fd.ret_type)) {
+  if (fd.ret_type != "()" && !scalar(fd.ret_type) && !scalar_tuple(fd.ret_type)) {
     out = bad(cx, "returns " + fd.ret_type + ", which is not a scalar or a tuple of two to four scalars", m.line, m.col, out);
   }
   return check_block(fd.body, cx, out);

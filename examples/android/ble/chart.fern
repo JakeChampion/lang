@@ -81,8 +81,8 @@ pub function thickness(h: i32): i32 {
 }
 
 // Draws the bars of the chart in the color `ink`.
-pub function paint(p: Plot, ink: i32): (draw.Frame, i32, i32, i32, i32) => void {
-  return (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): void => {
+pub function paint(p: Plot, ink: i32): (draw.Frame, i32, i32, i32, i32) => () {
+  return (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): () => {
     let n = p.columns.len();
     for k in 0..n {
       let left = k * w / n;

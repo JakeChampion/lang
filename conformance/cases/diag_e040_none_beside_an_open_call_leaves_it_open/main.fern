@@ -17,7 +17,7 @@ function first[M](xs: Option[M][]): Option[M] {
   return xs[0];
 }
 
-function main(): void {
+function main(): () {
   let a = first([text("c"), None]);
   let b = first([None, text("c")]);
   let c = first([mk(), None]);

@@ -1,6 +1,6 @@
 import "../ssastringvalue" as value;
 
-function require(ok: bool, group: string): void {
+function require(ok: bool, group: string): () {
   if (!ok) {
     print("string-length arithmetic controls failed: " + group);
     exit(180);
@@ -55,7 +55,7 @@ function scalar_class(n: i64): i32 {
   return -2;
 }
 
-function sample(r: value.Interval, fused: bool, w: i64, d: i32): void {
+function sample(r: value.Interval, fused: bool, w: i64, d: i32): () {
   let original = value.length(r);
   require(same(value.point(r, original, w, d), bytes(w, d)), "full-width length limbs");
   let shifted = value.shift_three(r, value.add(r, original, 7 as i64));
@@ -72,7 +72,7 @@ function sample(r: value.Interval, fused: bool, w: i64, d: i32): void {
   }
 }
 
-function interval(r: value.Interval, fused: bool): void {
+function interval(r: value.Interval, fused: bool): () {
   require(value.valid_interval(r), "partition validity");
   for w in [r.low, r.low + (r.high - r.low) / (2 as i64), r.high] {
     for d in r.min_residue..=r.max_residue {
@@ -81,7 +81,7 @@ function interval(r: value.Interval, fused: bool): void {
   }
 }
 
-pub function run_limit(limit: i32): void {
+pub function run_limit(limit: i32): () {
   let index = 0;
   for fused in [true, false] {
     for r in value.intervals(fused) {
@@ -93,7 +93,7 @@ pub function run_limit(limit: i32): void {
   }
 }
 
-function residue_coverage(r: value.Interval, fused: bool): void {
+function residue_coverage(r: value.Interval, fused: bool): () {
   if (r.low == 0) {
     require(r.high == 0 && r.min_residue == 0 && r.max_residue == 0, "empty fused length");
   } else if (!fused && r.high == 1152921504606846976 as i64) {
@@ -103,7 +103,7 @@ function residue_coverage(r: value.Interval, fused: bool): void {
   }
 }
 
-function coverage(): void {
+function coverage(): () {
   for fused in [true, false] {
     let next = if (fused) { 0 as i64 } else { 1 as i64 };
     let ranges = value.intervals(fused);
@@ -116,7 +116,7 @@ function coverage(): void {
   }
 }
 
-function invalid(): void {
+function invalid(): () {
   let good = row(1 as i64, 10 as i64, 0, 7);
   for r in [row(-(1 as i64), 1 as i64, 0, 7), row(2 as i64, 1 as i64, 0, 7), row(0 as i64, 10 as i64, 0, 7), row(1 as i64, 10 as i64, -1, 7), row(1 as i64, 10 as i64, 0, 8), row(1 as i64, 10 as i64, 4, 3), row(1 as i64, 9223372036854775807 as i64, 0, 7)] {
     require(!value.valid_interval(r) && !value.valid(r, value.words(r)), "malformed interval");
@@ -132,7 +132,7 @@ function invalid(): void {
   require(value.expected_class(row(65532 as i64, 65533 as i64, 0, 7), true) == -1, "mixed small and large");
 }
 
-function boundaries(): void {
+function boundaries(): () {
   let wrap = row(536870912 as i64, 536870912 as i64, 0, 7);
   interval(wrap, true);
   require(!value.valid(wrap, value.zero32(wrap, value.length(wrap))), "crossing low32 truncation");
@@ -149,7 +149,7 @@ function boundaries(): void {
   require(value.compare(uncertain, value.words(uncertain), -(1 as i64)).less == -1, "unsupported comparison bound");
 }
 
-pub function run(): void {
+pub function run(): () {
   invalid();
   coverage();
   boundaries();

@@ -36,7 +36,7 @@ pub struct Display { red: Chromaticity, green: Chromaticity, blue: Chromaticity,
 
 pub enum Metadata { ContentLight(Light), MasteringDisplay(Display) }
 
-function trailing(input: [u8], at: i32): Result[void, frame.VideoError] {
+function trailing(input: [u8], at: i32): Result[(), frame.VideoError] {
   if (at >= input.len()) {
     return Err(frame.Truncated);
   }

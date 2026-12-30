@@ -1,7 +1,7 @@
 struct P[T] { x: T }
 struct Q[T, U] { a: T, b: U }
 
-function main(): void {
+function main(): () {
   let c = false;
   let o: Option[i64] = None;
   let p = P { x: 5 };

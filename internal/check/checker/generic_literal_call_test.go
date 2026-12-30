@@ -269,7 +269,7 @@ func TestAnIntegerLocalInAGenericCallStaysAnInteger(t *testing.T) {
 	const decls = "struct Box[T] { v: T }\n" +
 		"struct W[T] { b: Box[T], c: T }\n" +
 		"function mk[T](v: T): Box[T] { return Box { v: v }; }\n" +
-		"function gg[T](b: Box[T], c: T): void {}\n" +
+		"function gg[T](b: Box[T], c: T): () {}\n" +
 		"function hr[T](a: T, b: T): T { return a; }\n"
 	for _, test := range []struct {
 		name, body, code, want string

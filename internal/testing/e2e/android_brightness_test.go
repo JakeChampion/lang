@@ -11,7 +11,7 @@ func TestAndroidBrightnessAndVolume(t *testing.T) {
 	src := androidSource(t)
 	src += `
 pub function context_size(): i32 { return Context.c_size() as i32; }
-pub function wire(ctx: usize, activity: usize, read: i32, write: i32, e: usize): void {
+pub function wire(ctx: usize, activity: usize, read: i32, write: i32, e: usize): () {
   unsafe {
     Context.c_store_activity(ctx, activity);
     Context.c_store_ui_read(ctx, read);
@@ -19,10 +19,10 @@ pub function wire(ctx: usize, activity: usize, read: i32, write: i32, e: usize):
     Context.c_store_env(ctx, e);
   }
 }
-pub function light(ctx: usize, permille: i32): void { brightness(ctx, permille as f32 / 1000.0f32); }
+pub function light(ctx: usize, permille: i32): () { brightness(ctx, permille as f32 / 1000.0f32); }
 pub function requests(ctx: usize, read: i32): i32 { return on_ui_request(read, 0, ctx); }
 pub function level(ctx: usize): i32 { let (v, m) = volume(ctx); return v * 100 + m; }
-pub function set_level(ctx: usize, v: i32): void { set_volume(ctx, v); }
+pub function set_level(ctx: usize, v: i32): () { set_volume(ctx, v); }
 pub function system_light(ctx: usize): i32 { return (system_brightness(ctx) * 1000.0f32) as i32; }
 `
 	const check = `#include <stdint.h>
@@ -169,7 +169,7 @@ int main(int argc, char **argv) {
 // the field in the first integer registers.
 func TestJNIFloatFieldSetters(t *testing.T) {
 	const src = `import "std/jni";
-pub function set_all(env: usize): void {
+pub function set_all(env: usize): () {
   jni.set_float_field(jni.Env { ptr: env }, 11 as usize, jni.FieldId { id: 21 as usize }, 1.5f32);
   jni.set_double_field(jni.Env { ptr: env }, 12 as usize, jni.FieldId { id: 22 as usize }, -2.25);
   jni.set_static_float_field(jni.Env { ptr: env }, jni.Class { ref: 13 as usize }, jni.StaticFieldId { id: 23 as usize }, 0.125f32);

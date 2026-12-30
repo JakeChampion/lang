@@ -1451,7 +1451,7 @@ function get_func_line(a: Lines, start: i32, limit: i32, em: Emit): Option[(i32,
 
 // Writes the header `@@ -s1,c1 +s2,c2 @@` of a hunk, with the bytes
 // [func_s, func_e) of `a` as its function line: `xdl_emit_hunk_hdr`.
-function emit_hunk_hdr(out: usize, s1: i32, c1: i32, s2: i32, c2: i32, a: Lines, func_s: i32, func_e: i32): void {
+function emit_hunk_hdr(out: usize, s1: i32, c1: i32, s2: i32, c2: i32, a: Lines, func_s: i32, func_e: i32): () {
   let head = "@@ -" + (if (c1 != 0) { s1 } else { s1 - 1 }).to_string() + (if (c1 != 1) { "," + c1.to_string() } else { "" }) + " +" + (if (c2 != 0) { s2 } else { s2 - 1 }).to_string() + (if (c2 != 1) { "," + c2.to_string() } else { "" }) + " @@";
   buf_push(out, head);
   if (func_e > func_s) {
@@ -1462,7 +1462,7 @@ function emit_hunk_hdr(out: usize, s1: i32, c1: i32, s2: i32, c2: i32, a: Lines,
   buf_push_byte(out, b'\n' as i32);
 }
 
-function put_line(out: usize, l: Lines, i: i32, prefix: i32): void {
+function put_line(out: usize, l: Lines, i: i32, prefix: i32): () {
   buf_push_byte(out, prefix);
   let s = l.starts[i];
   let e = l.starts[i + 1];
@@ -1477,7 +1477,7 @@ function put_line(out: usize, l: Lines, i: i32, prefix: i32): void {
 // and the lines with ` `, `-` and `+`.
 // It follows the C line for line, so that the output stays that of git.
 // fern-lint: allow cyclomatic-complexity
-pub function unified(out: usize, a: Lines, b: Lines, script: Change[], em: Emit): void {
+pub function unified(out: usize, a: Lines, b: Lines, script: Change[], em: Emit): () {
   let n1 = a.count();
   let n2 = b.count();
   let func_s = 0;
@@ -1802,7 +1802,7 @@ function cr_needed(base: Lines, ours: Lines, theirs: Lines, m: Region): bool {
   return cr > 0;
 }
 
-function put_eol(out: usize, cr: bool): void {
+function put_eol(out: usize, cr: bool): () {
   if (cr) {
     buf_push_byte(out, b'\r' as i32);
   }
@@ -1811,7 +1811,7 @@ function put_eol(out: usize, cr: bool): void {
 
 // Writes `count` lines from line `i`. With `add_nl`, a last line with no
 // line end gets one.
-function put_lines(out: usize, l: Lines, i: i32, count: i32, cr: bool, add_nl: bool): void {
+function put_lines(out: usize, l: Lines, i: i32, count: i32, cr: bool, add_nl: bool): () {
   if (count < 1) {
     return;
   }
@@ -1822,7 +1822,7 @@ function put_lines(out: usize, l: Lines, i: i32, count: i32, cr: bool, add_nl: b
   }
 }
 
-function put_marker(out: usize, ch: u8, size: i32, name: string, cr: bool): void {
+function put_marker(out: usize, ch: u8, size: i32, name: string, cr: bool): () {
   for k in 0..size {
     buf_push_byte(out, ch as i32);
   }
@@ -1833,7 +1833,7 @@ function put_marker(out: usize, ch: u8, size: i32, name: string, cr: bool): void
   put_eol(out, cr);
 }
 
-function put_conflict(out: usize, base: Lines, ours: Lines, theirs: Lines, m: Region, o: Merge, cr: bool): void {
+function put_conflict(out: usize, base: Lines, ours: Lines, theirs: Lines, m: Region, o: Merge, cr: bool): () {
   let size = if (o.marker_size > 0) { o.marker_size } else { 7 };
   put_marker(out, b'<', size, o.ours, cr);
   put_lines(out, ours, m.i1, m.chg1, cr, true);

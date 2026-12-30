@@ -14,7 +14,7 @@ function event(own state: input.Input, source: Reader, cooperative: bool): Resul
   return Ok((next, match (value) { Some(value) => input.Output(value), None => input.Finished }));
 }
 
-function complete(source: Reader, ref: opus_file_check.Reference, progress: opus_file_check.Progress): Result[void, string] {
+function complete(source: Reader, ref: opus_file_check.Reference, progress: opus_file_check.Progress): Result[(), string] {
   let offset = match (source.seek(0i64, 1)) { Ok(value) => value, Err(e) => { return Err("seek: " + e.message()); } };
   if (offset != ref.bytes.len() as i64 || progress.link != ref.links.len()) {
     return Err("file position or complete reference PCM");
@@ -22,7 +22,7 @@ function complete(source: Reader, ref: opus_file_check.Reference, progress: opus
   return Ok(());
 }
 
-function decode(source: Reader, ref: opus_file_check.Reference, cooperative: bool): Result[void, string] {
+function decode(source: Reader, ref: opus_file_check.Reference, cooperative: bool): Result[(), string] {
   let state = match (input.create(opusfile.default_limits(), 17)) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
   let progress = opus_file_check.Progress { link: 0, stage: 0, samples: 0 };
   while (true) {
@@ -37,7 +37,7 @@ function decode(source: Reader, ref: opus_file_check.Reference, cooperative: boo
   return complete(source, ref, progress);
 }
 
-function indexed(reader: Reader, ref: opus_file_check.Reference): Result[void, string] {
+function indexed(reader: Reader, ref: opus_file_check.Reference): Result[(), string] {
   let index = match (file.inspect(reader, opusfile.default_seek_limits())) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
   let cursor = opusfile.seek_reader(index);
   let (_, count) = cursor.want();
@@ -72,7 +72,7 @@ function indexed(reader: Reader, ref: opus_file_check.Reference): Result[void, s
   return Ok(());
 }
 
-function read_file(path: string, ref: opus_file_check.Reference, mode: string): Result[void, string] {
+function read_file(path: string, ref: opus_file_check.Reference, mode: string): Result[(), string] {
   let source = match (open_reader(path)) { Ok(value) => value, Err(e) => { return Err("open: " + e.message()); } };
   let result = match (mode) {
     "indexed" => indexed(source, ref),

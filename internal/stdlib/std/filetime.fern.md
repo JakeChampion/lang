@@ -110,23 +110,23 @@ pub const NOW_MODIFIED: i32 = 16;
 
 // Sets the times of `path`. The seconds and the nanoseconds have the form of
 // the fields of a `FileStat`. `flags` is 0 or a set of the constants above.
-pub function set_with(path: string, atime: i64, atime_nsec: i64, mtime: i64, mtime_nsec: i64, flags: i32): Result[void, IoError] {
+pub function set_with(path: string, atime: i64, atime_nsec: i64, mtime: i64, mtime_nsec: i64, flags: i32): Result[(), IoError] {
   return set_file_times(path, atime, atime_nsec, mtime, mtime_nsec, flags);
 }
 
 // Sets the access time and the modification time of `path`.
-pub function set(path: string, accessed: time.Timestamp, modified: time.Timestamp): Result[void, IoError] {
+pub function set(path: string, accessed: time.Timestamp, modified: time.Timestamp): Result[(), IoError] {
   return set_file_times(path, accessed.sec, accessed.nsec as i64, modified.sec, modified.nsec as i64, 0);
 }
 
 // Sets the modification time of `path`, and keeps its access time.
-pub function set_modified(path: string, modified: time.Timestamp): Result[void, IoError] {
+pub function set_modified(path: string, modified: time.Timestamp): Result[(), IoError] {
   return set_file_times(path, 0, 0, modified.sec, modified.nsec as i64, KEEP_ACCESSED);
 }
 
 // Sets the access time and the modification time of `path` to the time of
 // the clock. The file must exist.
-pub function touch(path: string): Result[void, IoError] {
+pub function touch(path: string): Result[(), IoError] {
   return set_file_times(path, 0, 0, 0, 0, NOW_ACCESSED | NOW_MODIFIED);
 }
 ```

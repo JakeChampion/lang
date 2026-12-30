@@ -151,12 +151,12 @@ function no_pair(): Pair {
   return Pair { read: no_target(), write: no_target() };
 }
 
-function free_target(t: Target): void {
+function free_target(t: Target): () {
   gles.delete_framebuffer(t.fbo);
   gles.delete_texture(t.texture);
 }
 
-function free_pair(p: Pair): void {
+function free_pair(p: Pair): () {
   free_target(p.read);
   free_target(p.write);
 }
@@ -235,7 +235,7 @@ function (p: Programs) list(): Program[] {
   return [p.blur, p.copy, p.clear, p.bloom_prefilter, p.bloom_blur, p.bloom_final, p.sunrays_mask, p.sunrays, p.splat, p.advection, p.divergence, p.curl, p.vorticity, p.pressure, p.gradient_subtract];
 }
 
-function free_programs(p: Programs): void {
+function free_programs(p: Programs): () {
   for one in p.list() {
     if (one.id != 0) {
       gles.delete_program(one.id);
@@ -312,7 +312,7 @@ function noise(size: i32, rng: i64): Target {
 
 // The state of OpenGL ES for the passes: the square at attribute 0, no
 // scissor test, and the clear colour of a new target.
-function (f: Fluid) begin(): void {
+function (f: Fluid) begin(): () {
   gles.disable(gles.SCISSOR_TEST);
   gles.vertex_attrib_pointer(0, 2, gles.FLOAT, 0, 0, f.quad);
   gles.enable_vertex_attrib_array(0);
@@ -349,7 +349,7 @@ pub function open(cfg: config.Config, width: i32, height: i32, ratio: f64, rng: 
 }
 
 // Frees each program and each texture of the fluid.
-pub function close(f: Fluid): void {
+pub function close(f: Fluid): () {
   free_targets(f.targets);
   free_target(f.view);
   free_pair(f.targets.dye);
@@ -366,7 +366,7 @@ pub function close(f: Fluid): void {
 }
 
 // Frees the targets that a new size does not keep.
-function free_targets(t: Targets): void {
+function free_targets(t: Targets): () {
   free_target(t.divergence);
   free_target(t.curl);
   free_pair(t.pressure);
@@ -390,13 +390,13 @@ pub function (f: Fluid) work(): Work {
 }
 
 // Uses the program `p` for the next passes.
-function (f: Fluid) with_program(p: Program): void {
+function (f: Fluid) with_program(p: Program): () {
   f.taps.set(p.taps);
   gles.use_program(p.id);
 }
 
 // Counts one pass into `t` with the program in use.
-function (f: Fluid) counted(t: Target): void {
+function (f: Fluid) counted(t: Target): () {
   let w = f.meter.get();
   let px = t.width as i64 * (t.height as i64);
   f.meter.set(Work { passes: w.passes + 1i64, pixels: w.pixels + px, texels: w.texels + px * (f.taps.get() as i64) });
@@ -404,7 +404,7 @@ function (f: Fluid) counted(t: Target): void {
 
 // Draws the square into `t` with the program in use, over the pixels that
 // `t` has. A pass with a blend uses it.
-function (f: Fluid) blit(t: Target): void {
+function (f: Fluid) blit(t: Target): () {
   f.counted(t);
   gles.viewport(t.x, t.y, t.width, t.height);
   gles.bind_framebuffer(gles.FRAMEBUFFER, t.fbo);
@@ -413,7 +413,7 @@ function (f: Fluid) blit(t: Target): void {
 
 // Draws the square into `t` with the program in use, in the place of each
 // pixel that `t` has. A pass with no blend uses it.
-function (f: Fluid) fill(t: Target): void {
+function (f: Fluid) fill(t: Target): () {
   f.counted(t);
   gles.viewport(t.x, t.y, t.width, t.height);
   gles.bind_framebuffer(gles.FRAMEBUFFER, t.fbo);
@@ -428,7 +428,7 @@ function attach(t: Target, unit: i32): i32 {
   return unit;
 }
 
-function texel(p: Program, t: Target): void {
+function texel(p: Program, t: Target): () {
   gles.uniform2f(p.at[TEXEL_SIZE], (1.0 / (t.width as f64)) as f32, (1.0 / (t.height as f64)) as f32);
 }
 
@@ -619,7 +619,7 @@ pub function (f: Fluid) step(cfg: config.Config, dt: f64): Fluid {
 // bloom and the sun rays from the dye first. Without it, it uses the ones
 // of the draw before, which is correct for a part of a second: they are
 // soft pictures of the dye.
-pub function (f: Fluid) render(cfg: config.Config, to: Target, effects: bool): void {
+pub function (f: Fluid) render(cfg: config.Config, to: Target, effects: bool): () {
   f.begin();
   let t = f.targets;
   if (effects && cfg.bloom) {
@@ -658,7 +658,7 @@ pub function (f: Fluid) render(cfg: config.Config, to: Target, effects: bool): v
 // Draws the fluid on the window. A window with more pixels than the fluid
 // draws gets the picture of `view`, made larger. `effects` is as for
 // `render`.
-pub function (f: Fluid) show(cfg: config.Config, effects: bool): void {
+pub function (f: Fluid) show(cfg: config.Config, effects: bool): () {
   f.show_on(cfg, f.window(), effects);
 }
 
@@ -666,7 +666,7 @@ pub function (f: Fluid) show(cfg: config.Config, effects: bool): void {
 // The part can be larger than that window, which then shows a part of the
 // fluid. Thus one fluid shows on each window of an app, of each size.
 // `effects` is as for `render`.
-pub function (f: Fluid) show_on(cfg: config.Config, to: Target, effects: bool): void {
+pub function (f: Fluid) show_on(cfg: config.Config, to: Target, effects: bool): () {
   if (f.view.texture == 0) {
     f.render(cfg, to, effects);
     return;
@@ -687,7 +687,7 @@ pub function part(x: i32, y: i32, width: i32, height: i32): Target {
 
 // Draws the bloom of `source` into `to`: the bright part of the dye, made
 // smaller and larger again through the targets of `blooms`.
-function (f: Fluid) bloom(cfg: config.Config, source: Target, to: Target): void {
+function (f: Fluid) bloom(cfg: config.Config, source: Target, to: Target): () {
   let chain = f.targets.blooms;
   if (chain.len() < 2) {
     return;
@@ -733,7 +733,7 @@ function (f: Fluid) bloom(cfg: config.Config, source: Target, to: Target): void 
 // Draws the sun rays of `source` into `to`. `mask` takes the mask of the
 // dye between the two passes. It has the size of the sun rays, which the
 // pass of the rays reads it at.
-function (f: Fluid) sunrays(cfg: config.Config, source: Target, mask: Target, to: Target): void {
+function (f: Fluid) sunrays(cfg: config.Config, source: Target, mask: Target, to: Target): () {
   let ps = f.programs;
   gles.disable(gles.BLEND);
   f.with_program(ps.sunrays_mask);
@@ -747,7 +747,7 @@ function (f: Fluid) sunrays(cfg: config.Config, source: Target, mask: Target, to
 }
 
 // Blurs `t` across and then down, through `temp`.
-function (f: Fluid) blur(t: Target, temp: Target): void {
+function (f: Fluid) blur(t: Target, temp: Target): () {
   let p = f.programs.blur;
   f.with_program(p);
   gles.uniform2f(p.at[TEXEL_SIZE], (1.0 / (t.width as f64)) as f32, 0.0 as f32);

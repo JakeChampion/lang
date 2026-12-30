@@ -5,7 +5,7 @@ import "std/android/player";
 function context(): usize;
 
 @import("libandroid.so", "mock_player_mode")
-function mode(value: i32): void;
+function mode(value: i32): ();
 
 @import("libandroid.so", "mock_player_live")
 function live(): i32;
@@ -29,7 +29,7 @@ function seek_time(): i64;
 function seek_mode(): i32;
 
 @import("libandroid.so", "mock_player_audio_track")
-function audio_track(track: i32): void;
+function audio_track(track: i32): ();
 
 @import("libandroid.so", "mock_player_selected_track")
 function selected_track(): i32;

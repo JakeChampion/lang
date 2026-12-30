@@ -1,6 +1,6 @@
 struct P[T] { x: T }
 
-function main(): void {
+function main(): () {
   let o = Some(1);
   let n: Option[i32] = None;
   let p: P[i64] = P { x: 3000000000 };

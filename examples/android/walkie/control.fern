@@ -171,7 +171,7 @@ pub function send_all(own o: Option[Stream], data: u8[][]): Option[Stream] {
   }
 }
 
-pub function close(own st: Stream): void {
+pub function close(own st: Stream): () {
   let closed = net.close(st.sock);
 }
 

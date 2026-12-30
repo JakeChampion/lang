@@ -28,7 +28,7 @@ function largest(): u64 {
   }
 }
 
-function main(): void {
+function main(): () {
   print(total());
   print(first());
   print(largest());

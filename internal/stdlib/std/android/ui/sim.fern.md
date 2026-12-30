@@ -63,13 +63,13 @@ import "std/worker";
 // Where a device keeps what the program asks of it. `add` adds a line to
 // the text of a name, `put` replaces that text, and `get` reads it. `state`
 // is the path of the file for the state of the program.
-pub struct Notes { add: (string, string) => void, put: (string, string) => void, get: (string) => string, state: string }
+pub struct Notes { add: (string, string) => (), put: (string, string) => (), get: (string) => string, state: string }
 
 // Notes in the files of the directory `dir`.
 pub function files(dir: string): Notes {
   return Notes {
-    add: (name: string, line: string): void => { let ok = write_file(dir + "/" + name, testkit.read_text(dir + "/" + name) + line + "\n"); },
-    put: (name: string, text: string): void => { let ok = write_file(dir + "/" + name, text); },
+    add: (name: string, line: string): () => { let ok = write_file(dir + "/" + name, testkit.read_text(dir + "/" + name) + line + "\n"); },
+    put: (name: string, text: string): () => { let ok = write_file(dir + "/" + name, text); },
     get: (name: string): string => testkit.read_text(dir + "/" + name),
     state: dir + "/state.kv",
   };
@@ -98,16 +98,16 @@ function device(notes: Notes, w: i32, h: i32, d: f64, dark: bool, font: f64, rtl
     dark: (): bool => dark,
     font_scale: (): f64 => font,
     now: (): i64 => now * 1000000i64,
-    request_frame: (): void => {},
-    finish: (): void => notes.add("calls", "finish"),
+    request_frame: (): () => {},
+    finish: (): () => notes.add("calls", "finish"),
     attach: (p: painter.Painter, window: usize): painter.Painter => p,
     detach: (p: painter.Painter): painter.Painter => p,
     close: (p: painter.Painter): painter.Painter => p,
     present: (own p: painter.Painter, window: usize, nodes: scene.Node[], background: i32): painter.Painter => p,
-    publish: (items: android.AccessItem[]): void => notes.put("spoken", said(items)),
-    show_keyboard: (text: string, lines: bool): void => notes.add("calls", "keyboard " + text.replace("\n", "↵")),
-    set_keyboard: (text: string, caret: i32): void => notes.add("calls", "keyboard " + text.replace("\n", "↵")),
-    hide_keyboard: (): void => notes.add("calls", "no keyboard"),
+    publish: (items: android.AccessItem[]): () => notes.put("spoken", said(items)),
+    show_keyboard: (text: string, lines: bool): () => notes.add("calls", "keyboard " + text.replace("\n", "↵")),
+    set_keyboard: (text: string, caret: i32): () => notes.add("calls", "keyboard " + text.replace("\n", "↵")),
+    hide_keyboard: (): () => notes.add("calls", "no keyboard"),
     state_file: (): string => notes.state,
     fallbacks: (weight: i32, cp: i32): fonts.Found[] => [],
     rtl: (): bool => rtl,

@@ -241,7 +241,7 @@ func TestArrayLitAndIndex(t *testing.T) {
 }
 
 func TestAssignToCallIsError(t *testing.T) {
-	_, err := Parse("function f(): void { f() = 1; }")
+	_, err := Parse("function f(): () { f() = 1; }")
 	if err == nil {
 		t.Fatal("expected parse error for assign-to-call")
 	}
@@ -704,7 +704,7 @@ func TestRefusedTypeSpellings(t *testing.T) {
 			t.Errorf("%s: err = %v, want an error saying %q", tc.src, err, tc.want)
 		}
 	}
-	prog, err := Parse(`function g(v: float.Vec): void { let u = (); }`)
+	prog, err := Parse(`function g(v: float.Vec): () { let u = (); }`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -716,7 +716,7 @@ func TestRefusedTypeSpellings(t *testing.T) {
 
 func TestBoolAndUnitTypeSpellings(t *testing.T) {
 	prog, err := Parse(`function f(x: bool, u: ()): Result[(), bool] { return Ok(()); }
-function g(b: bool.Flag): void { b.bool(); }`)
+function g(b: bool.Flag): () { b.bool(); }`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -727,8 +727,8 @@ function g(b: bool.Flag): void { b.bool(); }`)
 	if _, ok := f.Params[1].Type.(ast.VoidType); !ok {
 		t.Errorf("`()` param = %T, want VoidType", f.Params[1].Type)
 	}
-	if got := f.ReturnType.String(); got != "Result[void, bool]" {
-		t.Errorf("return type = %s, want Result[void, bool]", got)
+	if got := f.ReturnType.String(); got != "Result[(), bool]" {
+		t.Errorf("return type = %s, want Result[(), bool]", got)
 	}
 	st, ok := prog.Funcs[1].Params[0].Type.(ast.StructType)
 	if !ok || st.Name != "bool.Flag" {
@@ -3112,8 +3112,8 @@ impl[T: Display] Display for Box[T] {
 }
 
 func TestParametricImplMethodOwnTypeParamsRejected(t *testing.T) {
-	if _, err := Parse(`trait T { function (self: Self) f(): void; }
-impl[A] T for Box[A] { function (self: Self) f[B](): void {} }`); err == nil {
+	if _, err := Parse(`trait T { function (self: Self) f(): (); }
+impl[A] T for Box[A] { function (self: Self) f[B](): () {} }`); err == nil {
 		t.Error("impl-method with its own type params inside a parametric impl should be a parse error")
 	}
 }
@@ -3127,8 +3127,8 @@ func TestTraitImplParseErrors(t *testing.T) {
 	if _, err := Parse(`impl T Point { }`); err == nil {
 		t.Error("`impl T Point` without `for` should be a parse error")
 	}
-	if _, err := Parse(`trait T { function (self: Self) f(): void; }
-impl T for Self { function (self: Self) f(): void {} }`); err == nil {
+	if _, err := Parse(`trait T { function (self: Self) f(): (); }
+impl T for Self { function (self: Self) f(): () {} }`); err == nil {
 		t.Error("`impl T for Self` should be a parse error")
 	}
 }
@@ -3509,7 +3509,7 @@ func TestArrowLambdaParse(t *testing.T) {
 
 func TestArrayBuildDesugars(t *testing.T) {
 	prog, err := Parse(`function f(): i32[] {
-  return Array.build((b: ArrayBuilder[i32]): void => {
+  return Array.build((b: ArrayBuilder[i32]): () => {
     b.append(1);
     while (true) { b.append(2); }
   });
@@ -3560,7 +3560,7 @@ func TestBuildCallKeepsItsWrittenForm(t *testing.T) {
 		appends   int
 	}{
 		{"Array", `function f(): i32[] {
-  return Array.build((b: ArrayBuilder[i32]): void => {
+  return Array.build((b: ArrayBuilder[i32]): () => {
     b.append(1);
     if (true) { b.append(2); } else { b.append(3); }
     while (true) { b.append(4); }
@@ -3570,7 +3570,7 @@ func TestBuildCallKeepsItsWrittenForm(t *testing.T) {
   });
 }`, 7},
 		{"Map", `function f(): Map[i32, i32] {
-  return Map.build((b: MapBuilder[i32, i32]): void => {
+  return Map.build((b: MapBuilder[i32, i32]): () => {
     b.insert(1, 2);
     if (true) { b.insert(3, 4); }
   });
@@ -3623,7 +3623,7 @@ func TestArrayBuildMalformed(t *testing.T) {
 
 func TestMapBuildDesugars(t *testing.T) {
 	prog, err := Parse(`function f(): i32 {
-  let m = Map.build((b: MapBuilder[i32, i32]): void => {
+  let m = Map.build((b: MapBuilder[i32, i32]): () => {
     b.insert(1, 2);
   });
   return 0;
@@ -3835,7 +3835,7 @@ func TestParseStrViewType(t *testing.T) {
 	if _, err := Parse(`function g(): i32 { let str: i32 = 2; return str; }`); err != nil {
 		t.Errorf("`str` as an identifier: %v", err)
 	}
-	prog2, err := Parse(`function h(x: str.Foo): void {}`)
+	prog2, err := Parse(`function h(x: str.Foo): () {}`)
 	if err != nil {
 		t.Fatalf("str.Foo: %v", err)
 	}
@@ -4175,7 +4175,7 @@ func TestFunctionBodyTailIsItsValue(t *testing.T) {
 	for _, src := range []string{
 		"function f(a: i32): i32 { a + 1 }",
 		"function f(a: i32): i32 { let b = a; if b > 0 { b } else { 0 } }",
-		"function f(): void { print(1) }",
+		"function f(): () { print(1) }",
 		"trait T { function (s: Self) f(): i32 { 1 } }",
 	} {
 		prog, err := Parse(src)
@@ -4197,11 +4197,11 @@ func TestFunctionBodyTailIsItsValue(t *testing.T) {
 
 func TestTrailingStatementIsNotAValue(t *testing.T) {
 	for _, src := range []string{
-		"function f(c: bool): void { { if (c) { print(1); } else { print(2); } } }",
+		"function f(c: bool): () { { if (c) { print(1); } else { print(2); } } }",
 		"function f(c: bool): i32 { match c { true => { return 1; }, false => { let x = 2; return x; } } }",
 		"function f(c: bool): i32 { if c { return 1; } else { return 2; } }",
 		"function f(o: Option[i32]): i32 { unsafe { let Some(x) = o else { return 0; }; return x; } }",
-		"function f(o: Option[i32]): void { { let Some(x) = o else { return; }; print(x); } }",
+		"function f(o: Option[i32]): () { { let Some(x) = o else { return; }; print(x); } }",
 	} {
 		prog, err := Parse(src)
 		if err != nil {

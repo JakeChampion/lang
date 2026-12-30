@@ -13,7 +13,7 @@ import (
 const deflateWindowSource = `import "std/deflate";
 import "std/hex";
 import "std/i32";
-function emit(bits: i32, distance: i32): void {
+function emit(bits: i32, distance: i32): () {
   let data: u8[] = [113u8, 122u8, 120u8, 65u8];
   let i: i32 = 4;
   while (i < distance) {

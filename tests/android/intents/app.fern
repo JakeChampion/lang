@@ -12,11 +12,11 @@ import "std/jni";
 import "std/log";
 
 @jni("dev.fern.intentstest.Main extends android.app.NativeActivity", "void onNewIntent(android.content.Intent)")
-pub function main_new_intent(env: jni.Env, thiz: usize, intent: usize): void {
+pub function main_new_intent(env: jni.Env, thiz: usize, intent: usize): () {
   intents.arrived(env, thiz, intent);
 }
 
-pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): void {
+pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): () {
   launch.start(activity, app_main_entry());
 }
 
@@ -28,7 +28,7 @@ struct App { ctx: usize }
 // Writes the line of the intent `i`, and lets the intent go. An intent with
 // the extra "browse" asks the app to send that link out. An intent with
 // the extra "share" asks the app to share that text.
-function tell(ctx: usize, what: string, i: intents.Intent): void {
+function tell(ctx: usize, what: string, i: intents.Intent): () {
   let link = intents.extra(ctx, i, "browse");
   let text = intents.extra(ctx, i, "share");
   let line = "intents: " + what + " action=" + intents.action(ctx, i) + " data=" + intents.data(ctx, i) + " mime=" + intents.mime(ctx, i);
@@ -45,7 +45,7 @@ function tell(ctx: usize, what: string, i: intents.Intent): void {
 
 // Writes the line of the intent that the app did not take before. With no
 // such intent, the line has the action of the intent of the activity.
-function took(ctx: usize, what: string): void {
+function took(ctx: usize, what: string): () {
   if let Some(i) = intents.take(ctx) {
     tell(ctx, what, i);
     return;

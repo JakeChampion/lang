@@ -24,7 +24,7 @@ function pair[U](): (U, U) {
   return pair();
 }
 
-function main(): void {
+function main(): () {
   let k = 2;
   let a = [text("a"), Some(1)];
   let b = [Some(1), text("b")];

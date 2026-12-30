@@ -3,7 +3,7 @@
 // writes each value that it reads to its private words at `out`.
 
 @noinline
-function store_then_release(x: usize, y: usize, out: usize): void {
+function store_then_release(x: usize, y: usize, out: usize): () {
   unsafe {
     __store_i64(x, 1i64);
     __atomic_store_release(y, 1i64);
@@ -11,7 +11,7 @@ function store_then_release(x: usize, y: usize, out: usize): void {
 }
 
 @noinline
-function acquire_then_load(x: usize, y: usize, out: usize): void {
+function acquire_then_load(x: usize, y: usize, out: usize): () {
   unsafe {
     __store_i64(out, __atomic_load_acquire(y));
     __store_i64(out + 8 as usize, __load_i64(x));
@@ -19,7 +19,7 @@ function acquire_then_load(x: usize, y: usize, out: usize): void {
 }
 
 @noinline
-function store_then_store(x: usize, y: usize, out: usize): void {
+function store_then_store(x: usize, y: usize, out: usize): () {
   unsafe {
     __store_i64(x, 1i64);
     __store_i64(y, 1i64);
@@ -27,7 +27,7 @@ function store_then_store(x: usize, y: usize, out: usize): void {
 }
 
 @noinline
-function load_then_load(x: usize, y: usize, out: usize): void {
+function load_then_load(x: usize, y: usize, out: usize): () {
   unsafe {
     __store_i64(out, __load_i64(y));
     __store_i64(out + 8 as usize, __load_i64(x));
@@ -35,7 +35,7 @@ function load_then_load(x: usize, y: usize, out: usize): void {
 }
 
 @noinline
-function release_then_acquire(x: usize, y: usize, out: usize): void {
+function release_then_acquire(x: usize, y: usize, out: usize): () {
   unsafe {
     __atomic_store_release(x, 1i64);
     __store_i64(out, __atomic_load_acquire(y));
@@ -43,7 +43,7 @@ function release_then_acquire(x: usize, y: usize, out: usize): void {
 }
 
 @noinline
-function cas_then_acquire(x: usize, y: usize, out: usize): void {
+function cas_then_acquire(x: usize, y: usize, out: usize): () {
   unsafe {
     __store_i64(out + 8 as usize, __atomic_cas(x, 0i64, 1i64));
     __store_i64(out, __atomic_load_acquire(y));
@@ -51,7 +51,7 @@ function cas_then_acquire(x: usize, y: usize, out: usize): void {
 }
 
 @noinline
-function cas_then_load(x: usize, y: usize, out: usize): void {
+function cas_then_load(x: usize, y: usize, out: usize): () {
   unsafe {
     __store_i64(out + 8 as usize, __atomic_cas(x, 0i64, 1i64));
     __store_i64(out, __load_i64(y));
@@ -59,7 +59,7 @@ function cas_then_load(x: usize, y: usize, out: usize): void {
 }
 
 @noinline
-function add_then_acquire(x: usize, y: usize, out: usize): void {
+function add_then_acquire(x: usize, y: usize, out: usize): () {
   unsafe {
     __store_i64(out + 8 as usize, __atomic_fetch_add(x, 1i64));
     __store_i64(out, __atomic_load_acquire(y));
@@ -67,7 +67,7 @@ function add_then_acquire(x: usize, y: usize, out: usize): void {
 }
 
 @noinline
-function release_then_cas(x: usize, y: usize, out: usize): void {
+function release_then_cas(x: usize, y: usize, out: usize): () {
   unsafe {
     __atomic_store_release(x, 1i64);
     __store_i64(out, __atomic_cas(y, 1i64, 0i64));
@@ -75,7 +75,7 @@ function release_then_cas(x: usize, y: usize, out: usize): void {
 }
 
 @noinline
-function load_then_release(x: usize, y: usize, out: usize): void {
+function load_then_release(x: usize, y: usize, out: usize): () {
   unsafe {
     __store_i64(out, __load_i64(x));
     __atomic_store_release(y, 1i64);
@@ -83,7 +83,7 @@ function load_then_release(x: usize, y: usize, out: usize): void {
 }
 
 @noinline
-function acquire_then_store(x: usize, y: usize, out: usize): void {
+function acquire_then_store(x: usize, y: usize, out: usize): () {
   unsafe {
     __store_i64(out, __atomic_load_acquire(y));
     __store_i64(x, 1i64);
@@ -91,21 +91,21 @@ function acquire_then_store(x: usize, y: usize, out: usize): void {
 }
 
 @noinline
-function store_one(x: usize, y: usize, out: usize): void {
+function store_one(x: usize, y: usize, out: usize): () {
   unsafe {
     __store_i64(x, 1i64);
   }
 }
 
 @noinline
-function release_one(x: usize, y: usize, out: usize): void {
+function release_one(x: usize, y: usize, out: usize): () {
   unsafe {
     __atomic_store_release(x, 1i64);
   }
 }
 
 @noinline
-function load_acquire_then_release(x: usize, y: usize, out: usize): void {
+function load_acquire_then_release(x: usize, y: usize, out: usize): () {
   unsafe {
     __store_i64(out, __atomic_load_acquire(x));
     __atomic_store_release(y, 1i64);
@@ -113,7 +113,7 @@ function load_acquire_then_release(x: usize, y: usize, out: usize): void {
 }
 
 @noinline
-function acquire_then_acquire(x: usize, y: usize, out: usize): void {
+function acquire_then_acquire(x: usize, y: usize, out: usize): () {
   unsafe {
     __store_i64(out, __atomic_load_acquire(x));
     __store_i64(out + 8 as usize, __atomic_load_acquire(y));
@@ -121,7 +121,7 @@ function acquire_then_acquire(x: usize, y: usize, out: usize): void {
 }
 
 @noinline
-function store_then_add(x: usize, y: usize, out: usize): void {
+function store_then_add(x: usize, y: usize, out: usize): () {
   unsafe {
     __store_i64(x, 1i64);
     __store_i64(out, __atomic_fetch_add(y, 1i64));
@@ -129,7 +129,7 @@ function store_then_add(x: usize, y: usize, out: usize): void {
 }
 
 @noinline
-function add_then_load(x: usize, y: usize, out: usize): void {
+function add_then_load(x: usize, y: usize, out: usize): () {
   unsafe {
     __store_i64(out, __atomic_fetch_add(y, 1i64));
     __store_i64(out + 8 as usize, __load_i64(x));
@@ -137,7 +137,7 @@ function add_then_load(x: usize, y: usize, out: usize): void {
 }
 
 @noinline
-function store_then_unlock(x: usize, y: usize, out: usize): void {
+function store_then_unlock(x: usize, y: usize, out: usize): () {
   unsafe {
     __store_i64(x, 1i64);
     __atomic_store_release(y, 0i64);
@@ -145,7 +145,7 @@ function store_then_unlock(x: usize, y: usize, out: usize): void {
 }
 
 @noinline
-function lock_then_load(x: usize, y: usize, out: usize): void {
+function lock_then_load(x: usize, y: usize, out: usize): () {
   unsafe {
     __store_i64(out, __atomic_cas(y, 0i64, 1i64));
     __store_i64(out + 8 as usize, __load_i64(x));

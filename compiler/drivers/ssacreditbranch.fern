@@ -8,7 +8,7 @@ import "../ssa_lift";
 import "../ssacreditreuse" as reuse;
 import "./ssacreditsparse" as sparse;
 
-function require(ok: bool, id: i32): void {
+function require(ok: bool, id: i32): () {
   if (!ok) {
     exit(id);
   }
@@ -24,7 +24,7 @@ function found(fs: ssa.SFunc[], name: string): ssa.SFunc {
   return fs[0];
 }
 
-function check(fs: ssa.SFunc[], f: ssa.SFunc, why: string): void {
+function check(fs: ssa.SFunc[], f: ssa.SFunc, why: string): () {
   let fields = [reuse.ScalarField { root: 3, offset: 0 }, reuse.ScalarField { root: 4, offset: 0 }, reuse.ScalarField { root: 5, offset: 0 }];
   let empty: ssa.SFunc[] = [];
   for consumer in [f, sparse.rename(f)] {
@@ -187,7 +187,7 @@ function credit(f: ssa.SFunc): ssa.SFunc {
   return ssa.SFunc { ...f, blocks: blocks };
 }
 
-pub function run(source: string, target: string): void {
+pub function run(source: string, target: string): () {
   let driven = semlower.driven(boxed.parsed(source, ["parent", "replace", "handoff"]), target);
   let g = match (ircore.gate_program(ircore.sub_lifted(driven.sub, driven.full), driven.sub)) { Some(g) => g, None => { exit(97); } };
   let cache = ircore.inline_tiny_leaves(g.im, g.cache, driven.sub.physical_lent);

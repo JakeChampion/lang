@@ -38,7 +38,7 @@ function add(own s: sim.Sim[todo.Model, todo.Msg], text: string): sim.Sim[todo.M
   return sim.tap(sim.type_in(s, "draft", text), "Add");
 }
 
-function saved(s: sim.Sim[todo.Model, todo.Msg], name: string): void {
+function saved(s: sim.Sim[todo.Model, todo.Msg], name: string): () {
   if let Some(out) = env("TODO_UI_PNG") {
     let fr = sim.picture(s);
     let ok = testkit.save_png(fr, out + "/" + name + ".png");

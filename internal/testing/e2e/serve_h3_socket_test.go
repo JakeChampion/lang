@@ -128,7 +128,7 @@ function main(): i32 {
   let cfg: conn.Config = h3q.transport(conn.config([]).client_side("localhost", roots));
   let Ok(q) = conn.client(cfg, rand.bytes(conn.client_entropy(cfg)), clock.instant(), clock.now()) else { return 2; };
   let Ok(sock) = net.udp_socket(local) else { return 2; };
-  let nb: Result[void, net.NetError] = net.set_nonblocking(sock, true);
+  let nb: Result[(), net.NetError] = net.set_nonblocking(sock, true);
   let c: h3q.Conn = h3q.client(q, h3.config());
   let buf: u8[] = __alloc_u8(65536);
   let sent: i32 = 0;
@@ -173,7 +173,7 @@ function main(): i32 {
       let final: u8[][] = closed.datagrams();
       closed = closed.sent();
       for d in final { let r: Result[i32, net.NetError] = net.send_to(sock, d, peer); }
-      let shut: Result[void, net.NetError] = net.close(sock);
+      let shut: Result[(), net.NetError] = net.close(sock);
       print(first);
       return 0;
     }

@@ -57,7 +57,7 @@ function blocks(count: i32, kind: i32, seed: u32): u8[] {
   return out;
 }
 
-function show_rows(tag: string, t: f32[]): void {
+function show_rows(tag: string, t: f32[]): () {
   let out: string = tag + " " + t.len().to_string();
   for v in t {
     out = out + " " + hex(f32_bits(v), 8);
@@ -65,7 +65,7 @@ function show_rows(tag: string, t: f32[]): void {
   print(out);
 }
 
-function rows_line(rows: i32, outs: i32, n: i32, kind: i32): void {
+function rows_line(rows: i32, outs: i32, n: i32, kind: i32): () {
   let x: u8[] = blocks(rows * n, kind, (n * 7 + kind) as u32);
   let w: u8[] = blocks(outs * n, kind, (n * 11 + kind) as u32);
   show_rows("rows " + rows.to_string() + " " + outs.to_string() + " " + n.to_string() + " " + kind.to_string(), __block_rows(x, w, rows, outs));

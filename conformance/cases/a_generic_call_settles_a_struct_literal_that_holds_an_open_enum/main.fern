@@ -34,7 +34,7 @@ function takes[A, B](p: Pair[A, B], d: A): A {
   return p.first(d);
 }
 
-function main(): void {
+function main(): () {
   let b = Box { v: None };
   print(tb(b, "s"));
   let c = Box { v: None };

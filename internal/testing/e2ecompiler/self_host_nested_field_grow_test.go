@@ -81,7 +81,7 @@ function sum(xs: i32[]): i32 {
   for x in xs { t = t + x; }
   return t;
 }
-function show(tag: string, l: L): void {
+function show(tag: string, l: L): () {
   print(tag + " names=" + l.names.len().to_string() + " heads=" + sum(l.by.heads).to_string() + " count=" + l.by.count.to_string());
 }
 function fresh(): L {

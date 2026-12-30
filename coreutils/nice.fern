@@ -207,7 +207,7 @@ pub function main(): i32 {
   return 126;
 }
 
-function fail_exec(cmd: string, en: i32): void {
+function fail_exec(cmd: string, en: i32): () {
   gnu.error(diagnostic.quote(cmd) + ": " + errno.text(en));
   if (en == 2) {
     exit(127);

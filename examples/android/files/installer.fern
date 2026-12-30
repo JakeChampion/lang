@@ -208,7 +208,7 @@ function asked(e: jni.Env, context: usize, intent: usize): bool {
 // The onReceive of the receiver, on its thread. The request of `install`
 // makes the session. A result that asks for the person starts the screen
 // of Android that asks. Each other result goes to the loop.
-pub function received(e: jni.Env, context: usize, intent: usize): void {
+pub function received(e: jni.Env, context: usize, intent: usize): () {
   if (intent == 0 as usize || !jni.push_local_frame(e, 64)) {
     return;
   }

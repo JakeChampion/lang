@@ -70,7 +70,7 @@ pub function (b: Buffer) outside(start: usize, end: usize): bool {
   return b.virtual + b.bytes <= start || b.virtual >= end;
 }
 
-pub function (b: Buffer) sync(): void {
+pub function (b: Buffer) sync(): () {
   __fence();
 }
 ```

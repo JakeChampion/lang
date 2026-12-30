@@ -1,6 +1,6 @@
 import "../ssacapacityvalue" as value;
 
-function require(ok: bool, group: string): void {
+function require(ok: bool, group: string): () {
   if (!ok) {
     print("capacity arithmetic controls failed: " + group);
     exit(179);
@@ -11,7 +11,7 @@ function is_number(r: value.Interval, v: value.Value, n: i64): bool {
   return value.valid(r, v) && v.factor == 0 && v.offset == n;
 }
 
-function malformed(): void {
+function malformed(): () {
   let r = value.Interval { low: 257, high: 320 };
   let bad: value.Value[] = [value.Value { factor: 1, offset: 0 as i64, residue: -1 }, value.unknown(), value.Value { factor: -1, offset: 0 as i64, residue: 0 }, value.Value { factor: 2, offset: 0 as i64, residue: 0 }, value.Value { factor: 0, offset: 4294967296 as i64, residue: 0 }, value.Value { factor: 0, offset: -(4294967296 as i64), residue: 0 }, value.Value { factor: 1, offset: 4294967295 as i64, residue: 0 }];
   for v in bad {
@@ -24,7 +24,7 @@ function malformed(): void {
   }
 }
 
-function invalid_intervals(): void {
+function invalid_intervals(): () {
   let bad: value.Interval[] = [value.Interval { low: 0, high: 1 }, value.Interval { low: 2, high: 1 }, value.Interval { low: 1, high: 65536 }, value.Interval { low: -2147483648, high: 2147483647 }, value.Interval { low: 4294967297 as i64, high: 4294967297 as i64 }];
   for r in bad {
     require(!value.valid_interval(r) && !value.valid(r, value.original(r)) && !value.valid(r, value.expected(r)), "invalid interval");
@@ -38,7 +38,7 @@ function invalid_intervals(): void {
   require(!value.valid(cross, value.expected(cross)), "rounding boundary");
 }
 
-function arithmetic(): void {
+function arithmetic(): () {
   let r = value.Interval { low: 1, high: 256 };
   let n = value.original(r);
   require(value.valid(r, n) && n.factor == 1 && n.offset == 0 as i64, "original identity");
@@ -53,7 +53,7 @@ function arithmetic(): void {
   require(value.power(-1) == 0 as i64 && value.power(32) == 0 as i64 && value.power(31) == 2147483648 as i64, "power bounds");
 }
 
-function partial_width(): void {
+function partial_width(): () {
   let r = value.Interval { low: 1, high: 256 };
   require(is_number(r, value.zero32(r, value.number(r, -(1 as i64))), 4294967295 as i64), "negative MOV32");
   require(is_number(r, value.zero32(r, value.number(r, -(4294967295 as i64))), 1 as i64), "low word wrap");
@@ -65,7 +65,7 @@ function partial_width(): void {
   require(!value.valid(r, value.zero32(r, value.add(r, n, -(128 as i64)))), "wrap-crossing refusal");
 }
 
-function comparisons(): void {
+function comparisons(): () {
   let r = value.Interval { low: 1, high: 256 };
   let n = value.original(r);
   let c = value.compare(r, n, 256 as i64);
@@ -75,7 +75,7 @@ function comparisons(): void {
   constant_comparisons(r, n);
 }
 
-function constant_comparisons(r: value.Interval, n: value.Value): void {
+function constant_comparisons(r: value.Interval, n: value.Value): () {
   let c = value.compare(r, n, 0 as i64);
   require(c.less == 0 && c.equal == 0 && c.less_equal == 0, "strict greater");
   c = value.compare(r, n, 257 as i64);
@@ -84,7 +84,7 @@ function constant_comparisons(r: value.Interval, n: value.Value): void {
   require(c.less == 0 && c.equal == 1 && c.less_equal == 1, "constant equality");
 }
 
-function masks(): void {
+function masks(): () {
   let r = value.Interval { low: 257, high: 320 };
   let sum = value.add(r, value.original(r), 63 as i64);
   require(is_number(r, value.mask(r, sum, value.number(r, -(64 as i64))), 320 as i64), "rounding mask");
@@ -112,7 +112,7 @@ function scalar_expected(n: i32): i64 {
   return if (rounded > 65535) { 65535 as i64 } else { rounded as i64 };
 }
 
-pub function audit(limit: i32): void {
+pub function audit(limit: i32): () {
   require(limit >= 1 && limit <= 65535, "audit input bound");
   let rows = value.intervals();
   require(rows.len() == 40, "partition size");
@@ -132,7 +132,7 @@ pub function audit(limit: i32): void {
   require(next == 65536, "complete domain");
 }
 
-function rounding(r: value.Interval, expected: value.Value): void {
+function rounding(r: value.Interval, expected: value.Value): () {
   if (r.high <= 256) {
     require(expected.factor == 1 && expected.offset == 0 as i64, "identity result");
     return;
@@ -149,7 +149,7 @@ function rounding(r: value.Interval, expected: value.Value): void {
   require(actual.factor == expected.factor && actual.offset == expected.offset, "independent specification");
 }
 
-pub function run(): void {
+pub function run(): () {
   malformed();
   invalid_intervals();
   arithmetic();

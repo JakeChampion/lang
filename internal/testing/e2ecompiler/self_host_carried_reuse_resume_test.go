@@ -46,7 +46,7 @@ function parts(input: u8[]): (u8[], Cur) {
   return (held, next);
 }
 
-function main(): void {
+function main(): () {
   let input: u8[] = [2u8, 7u8, 8u8, 1u8, 9u8, 131u8, 4u8, 5u8, 6u8, 3u8];
   let t = async.task_new((): string => {
     let (held, cur) = parts(input);

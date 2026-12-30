@@ -20,7 +20,7 @@ import "std/audio/wire";
 
 pub struct Tags { vendor: u8[], comments: u8[][] }
 
-pub function signature(input: [u8], kind: u8): Result[void, pcm.AudioError] {
+pub function signature(input: [u8], kind: u8): Result[(), pcm.AudioError] {
   if (input.len() < 7) {
     return Err(pcm.Truncated);
   }

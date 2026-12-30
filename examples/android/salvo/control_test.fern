@@ -35,7 +35,7 @@ function new_log(file: string): Log {
 function fake(f: draw.Frame, l: Log): control.Device {
   return control.Device {
     read: (path: string): string => if (path == "/data/settings") { l.prefs.get() } else { l.file.get() },
-    write: (path: string, text: string): void => {
+    write: (path: string, text: string): () => {
       if (path == "/data/settings") {
         l.prefs.set(text);
       } else {
@@ -44,16 +44,16 @@ function fake(f: draw.Frame, l: Log): control.Device {
     },
     size: (window: usize): (i32, i32) => (W, H),
     lock: (window: usize): draw.Frame => f,
-    post: (g: draw.Frame): void => l.posted.set(l.posted.get() + 1),
-    immersive: (on: bool): void => {},
-    keep_screen_on: (on: bool): void => l.on.set(on),
-    finish: (): void => l.closed.set(true),
-    request_frame: (): void => l.asked.set(l.asked.get() + 1),
+    post: (g: draw.Frame): () => l.posted.set(l.posted.get() + 1),
+    immersive: (on: bool): () => {},
+    keep_screen_on: (on: bool): () => l.on.set(on),
+    finish: (): () => l.closed.set(true),
+    request_frame: (): () => l.asked.set(l.asked.get() + 1),
     fingers: (action: i32): control.Finger[] => l.down.get(),
     rate: (): i32 => 8000,
     waiting: (): i32 => l.waiting.get(),
-    sound: (frames: i32[]): void => l.heard.set(l.heard.get() + frames.len() / 2),
-    quiet: (): void => l.quiet.set(l.quiet.get() + 1),
+    sound: (frames: i32[]): () => l.heard.set(l.heard.get() + frames.len() / 2),
+    quiet: (): () => l.quiet.set(l.quiet.get() + 1),
   };
 }
 

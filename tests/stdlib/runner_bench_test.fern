@@ -1,7 +1,7 @@
 import "std/test";
 import "std/time";
 
-function workload_tiny(): void {
+function workload_tiny(): () {
   let i = 0;
   let sum = 0;
   while (i < 100) {
@@ -10,7 +10,7 @@ function workload_tiny(): void {
   }
 }
 
-function workload_string_build(): void {
+function workload_string_build(): () {
   let s = "";
   let i = 0;
   while (i < 50) {

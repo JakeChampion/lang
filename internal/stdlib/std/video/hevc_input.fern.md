@@ -132,7 +132,7 @@ function nal_header(input: [u8]): Result[Header, frame.VideoError] {
   return Ok(Header { kind: kind, temporal: temporal });
 }
 
-function delimiter(input: [u8], kind: i32): Result[void, frame.VideoError] {
+function delimiter(input: [u8], kind: i32): Result[(), frame.VideoError] {
   if (kind == 36 || kind == 37) {
     return if (input.len() == 2) { Ok(()) } else { Err(frame.Header) };
   }
@@ -246,7 +246,7 @@ function unit_identity(own stream: Stream, input: [u8], header: Header): Result[
   return Ok((stream, None));
 }
 
-function continuation(stream: Stream, identity: Option[Identity]): Result[void, frame.VideoError] {
+function continuation(stream: Stream, identity: Option[Identity]): Result[(), frame.VideoError] {
   if let Some(next) = identity {
     if (!next.first) {
       let Some(last) = stream.last else {
@@ -264,7 +264,7 @@ function prefix(kind: i32): bool {
   return kind >= 32 && kind <= 35 || kind == 39;
 }
 
-function sequence_start(stream: Stream, identity: Option[Identity]): Result[void, frame.VideoError] {
+function sequence_start(stream: Stream, identity: Option[Identity]): Result[(), frame.VideoError] {
   if let Some(next) = identity {
     if (stream.need_irap && next.first && !irap(next.kind)) {
       return Err(frame.Header);
@@ -273,7 +273,7 @@ function sequence_start(stream: Stream, identity: Option[Identity]): Result[void
   return Ok(());
 }
 
-function aud_position(stream: Stream, kind: i32): Result[void, frame.VideoError] {
+function aud_position(stream: Stream, kind: i32): Result[(), frame.VideoError] {
   if (kind == 35 && stream.packet_units != 0 && !stream.last.is_some()) {
     return Err(frame.Header);
   }
@@ -285,7 +285,7 @@ function boundary(stream: Stream, kind: i32, identity: Option[Identity]): bool {
   return stream.last.is_some() && (prefix(kind) || first);
 }
 
-function suffix(stream: Stream, kind: i32): Result[void, frame.VideoError] {
+function suffix(stream: Stream, kind: i32): Result[(), frame.VideoError] {
   if ((kind >= 36 && kind <= 38 || kind == 40) && !stream.last.is_some()) {
     return Err(frame.Header);
   }
@@ -295,7 +295,7 @@ function suffix(stream: Stream, kind: i32): Result[void, frame.VideoError] {
   return Ok(());
 }
 
-function filler(input: [u8]): Result[void, frame.VideoError] {
+function filler(input: [u8]): Result[(), frame.VideoError] {
   if (input.len() < 3) {
     return Err(frame.Truncated);
   }
@@ -335,7 +335,7 @@ function emit(own stream: Stream): Result[Step, frame.VideoError] {
   return Ok(Step { stream: Stream { ...stream, packet: [], packet_units: 0, last: None, aud_temporal: None, prefix_ceiling: None, ended: false, packets: stream.packets + 1 }, event: PacketReady(packet) });
 }
 
-function picture_temporal(stream: Stream, temporal: i32): Result[void, frame.VideoError] {
+function picture_temporal(stream: Stream, temporal: i32): Result[(), frame.VideoError] {
   if let Some(aud) = stream.aud_temporal {
     if (aud != temporal) {
       return Err(frame.Header);
@@ -349,7 +349,7 @@ function picture_temporal(stream: Stream, temporal: i32): Result[void, frame.Vid
   return Ok(());
 }
 
-function packet_temporal(stream: Stream, header: Header, identity: Option[Identity]): Result[void, frame.VideoError] {
+function packet_temporal(stream: Stream, header: Header, identity: Option[Identity]): Result[(), frame.VideoError] {
   if let Some(picture) = identity {
     picture_temporal(stream, picture.temporal)?;
   }

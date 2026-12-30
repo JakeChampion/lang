@@ -232,7 +232,7 @@ pub function whole(o: json.JsonObject, name: string): Result[i32, Error] {
 }
 
 // The field `name` must be the string `want`.
-pub function text_is(o: json.JsonObject, name: string, want: string): Result[void, Error] {
+pub function text_is(o: json.JsonObject, name: string, want: string): Result[(), Error] {
   match (o.get(name)) {
     Some(json.JString(got)) => {
       if (got == want) {

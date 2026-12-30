@@ -2675,7 +2675,7 @@ func formatType(t ast.Type) string {
 	case ast.BoolType:
 		return "bool"
 	case ast.VoidType:
-		return "void"
+		return "()"
 	case ast.StringType:
 		return "string"
 	case ast.CharType:

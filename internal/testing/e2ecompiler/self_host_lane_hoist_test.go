@@ -18,7 +18,7 @@ const laneHoistProg = `@noinline function halves(a: u16x8, b: u16x8): u8x16 {
   return __u16x8_narrow(a, b);
 }
 
-@noinline function rows(p: usize, n: i32, k: i32): void {
+@noinline function rows(p: usize, n: i32, k: i32): () {
   unsafe {
     for i in 0..n {
       let at = p + (i * 16) as usize;

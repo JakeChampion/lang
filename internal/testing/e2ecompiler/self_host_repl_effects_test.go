@@ -22,7 +22,7 @@ func TestSelfHostREPL(t *testing.T) {
 		"function dbl(x: i32): i32 { return x * 2; }",
 		"dbl(21)",
 		`print("side")`,
-		`function f(): void { print("in f"); }`,
+		`function f(): () { print("in f"); }`,
 		"f()",
 		"let a: i32[] = [1, 2];",
 		"a",
@@ -146,14 +146,14 @@ func effectsRun(t *testing.T, src string) (string, int) {
 func TestSelfHostEffects(t *testing.T) {
 	src := `struct Logger { path: string }
 
-function (l: Logger) log(msg: string): void {
+function (l: Logger) log(msg: string): () {
   match (write_file(l.path, msg)) {
     Ok(_) => {},
     Err(_) => {}
   }
 }
 
-function save(p: string): void {
+function save(p: string): () {
   let l: Logger = Logger { path: p };
   l.log("x");
 }
@@ -162,17 +162,17 @@ function wrap(n: i32): Option[i32] {
   return Some(n);
 }
 
-function shout(): void {
+function shout(): () {
   print("hi");
 }
 
-function apply(f: () => void): void {
+function apply(f: () => ()): () {
   f();
 }
 
-pub function run(): void {
+pub function run(): () {
   apply(shout);
-  let k: () => void = () => { save("y"); };
+  let k: () => () = () => { save("y"); };
   k();
 }
 
@@ -221,13 +221,13 @@ main  fs,log  (example: main → run → save → Logger.log → write_file)
 		t.Errorf("exit %d\n%s", code, firstDifference(out, want))
 	}
 
-	field := `struct Route { handler: () => void }
+	field := `struct Route { handler: () => () }
 
-function shout(): void {
+function shout(): () {
   print("hi");
 }
 
-function dispatch(r: Route): void {
+function dispatch(r: Route): () {
   r.handler();
 }
 
@@ -244,17 +244,17 @@ function main(): i32 {
 
 struct Loud { path: string }
 
-function (q: Quiet) log(msg: string): void {
+function (q: Quiet) log(msg: string): () {
 }
 
-function (l: Loud) log(msg: string): void {
+function (l: Loud) log(msg: string): () {
   match (write_file(l.path, msg)) {
     Ok(_) => {},
     Err(_) => {}
   }
 }
 
-function save(): void {
+function save(): () {
   let q: Quiet = Quiet { n: 1 };
   q.log("x");
 }
@@ -270,17 +270,17 @@ function main(): i32 {
 
 	methodFirst := `struct Loud { path: string }
 
-function (l: Loud) save(msg: string): void {
+function (l: Loud) save(msg: string): () {
   match (write_file(l.path, msg)) {
     Ok(_) => {},
     Err(_) => {}
   }
 }
 
-function save(): void {
+function save(): () {
 }
 
-function apply(f: () => void): void {
+function apply(f: () => ()): () {
   f();
 }
 

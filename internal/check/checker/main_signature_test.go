@@ -24,7 +24,7 @@ func TestMainSignatureSkipsMethods(t *testing.T) {
 // error names the file of that module (#14286).
 func TestMainSignatureInImportedModule(t *testing.T) {
 	err, paths := checkFiles(t, map[string]string{
-		"lib.fern":  "function main(n: i32): void {}\npub function f(): i32 { return 1; }\n",
+		"lib.fern":  "function main(n: i32): () {}\npub function f(): i32 { return 1; }\n",
 		"main.fern": "import \"./lib\";\nfunction main(): i32 { return lib.f() - 1; }\n",
 	}, "main.fern")
 	if err == nil || !strings.Contains(err.Error(), "main takes no parameters") {

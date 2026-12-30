@@ -20,7 +20,7 @@ pub function pick(ctx: usize): bool {
 }
 
 // Gives the result of the picker to the loop of the app.
-pub function result(env: jni.Env, request: i32, code: i32, data: usize): void {
+pub function result(env: jni.Env, request: i32, code: i32, data: usize): () {
   if (request == REQUEST) {
     documents.picked(env, PICKED, code, data);
   }

@@ -12,7 +12,7 @@ function expected(): Result[u8[], string] {
   return Err("missing reference PCM");
 }
 
-function sequential(reader: Reader, expected: [u8]): Result[void, string] {
+function sequential(reader: Reader, expected: [u8]): Result[(), string] {
   let state = match (input.create(input.default_limits())) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
   let samples: i32[] = [];
   let at = 0;
@@ -43,7 +43,7 @@ function sequential(reader: Reader, expected: [u8]): Result[void, string] {
   }
 }
 
-function indexed(reader: Reader, expected: [u8]): Result[void, string] {
+function indexed(reader: Reader, expected: [u8]): Result[(), string] {
   let index = match (file.inspect(reader, file.default_limits())) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
   let state = match (file.reader(index).seek(17i64)) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
   let samples: i32[] = [];
@@ -75,7 +75,7 @@ function indexed(reader: Reader, expected: [u8]): Result[void, string] {
   }
 }
 
-function decode(path: string): Result[void, string] {
+function decode(path: string): Result[(), string] {
   let expected = expected()?;
   let reader = match (open_reader(path)) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
   let result = sequential(reader, expected);

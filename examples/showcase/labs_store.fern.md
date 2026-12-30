@@ -52,7 +52,7 @@ pub function load(directory: string, name: string): Result[Option[string], strin
   return Ok(Some(fields[1]));
 }
 
-pub function save(directory: string, name: string, payload: string): Result[void, string] {
+pub function save(directory: string, name: string, payload: string): Result[(), string] {
   if (directory == "") {
     return Ok(());
   }

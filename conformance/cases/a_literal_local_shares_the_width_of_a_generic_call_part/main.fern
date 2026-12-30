@@ -16,7 +16,7 @@ function two[T](v: T): (T, T) {
   return (v, v);
 }
 
-function main(): void {
+function main(): () {
   let x = 300;
   let b = boxed(x);
   let z: u16 = b.v;

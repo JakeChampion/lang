@@ -17,7 +17,7 @@ function (e: El[M]) wide(): El[M] {
   return e;
 }
 
-function main(): void {
+function main(): () {
   let alone = [column([text("a")])];
   let both = [column([text("b")]), text("c")];
   let chained = [column([text("d")]).wide(), column([text("e")])];

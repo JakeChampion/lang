@@ -198,7 +198,7 @@ function part(r: Reader, count: i32, name: string): Result[u8[], Error] {
 }
 
 // Reads and drops `count` bytes.
-function skip(r: Reader, count: i32, name: string): Result[void, Error] {
+function skip(r: Reader, count: i32, name: string): Result[(), Error] {
   let left = count;
   while (left > 0) {
     let want = left.min(PART);
@@ -357,7 +357,7 @@ function block_part(r: Reader, count: i32, name: string): Result[u8[], Error] {
 }
 
 // Reads and drops `count` bytes before the tensor `name`.
-function skip_far(r: Reader, count: i64, name: string): Result[void, Error] {
+function skip_far(r: Reader, count: i64, name: string): Result[(), Error] {
   let left = count;
   while (left > 0i64) {
     let want = if (left > PART as i64) { PART } else { left as i32 };
@@ -494,7 +494,7 @@ function wrote(w: Writer, bytes: [u8], e: safetensors.Entry): bool {
 
 // Writes the safetensors file at `from` to the file `to` with each matrix
 // of F32 as F16.
-pub function halve(from: string, to: string): Result[void, Error] {
+pub function halve(from: string, to: string): Result[(), Error] {
   let mapped = unsafe { map_file_unchecked(from) };
   let Ok(file) = mapped else {
     return Err(CannotOpen(from));

@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-const closeIoErrorSrc = `function code_of(o: Result[void, IoError]): i32 {
+const closeIoErrorSrc = `function code_of(o: Result[(), IoError]): i32 {
     match (o) {
         Err(e) => {
             match (e) {

@@ -225,7 +225,7 @@ function correct_position(frame: wavpack.Frame, at: i64, count: i32, next: i64):
   return frame.first_frame == at && frame.frames == count && next == at + count as i64;
 }
 
-function sample_reads(own input: u8[], expected: [u8]): Result[void, string] {
+function sample_reads(own input: u8[], expected: [u8]): Result[(), string] {
   let limits = wavpack.default_limits();
   let Ok(reader) = wavpack.sample_reader(input, limits) else {
     return Err("sample reader");

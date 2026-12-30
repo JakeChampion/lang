@@ -47,7 +47,7 @@ function byte(b: [u8], at: i32): Result[u8, Error] {
 }
 
 // An error when `b` has bytes after its first `used` bytes.
-function ended(b: [u8], used: i32): Result[void, Error] {
+function ended(b: [u8], used: i32): Result[(), Error] {
   if (b.len() > used) {
     return Err(Excess(b.len() - used));
   }

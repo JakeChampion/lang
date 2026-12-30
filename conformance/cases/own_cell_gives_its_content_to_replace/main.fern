@@ -99,7 +99,7 @@ function assigned_at_the_last_read(dir: string): Result[i32, IoError] {
   return Ok(n + shut(x));
 }
 
-function report(label: string, r: Result[i32, IoError]): void {
+function report(label: string, r: Result[i32, IoError]): () {
   match (r) {
     Ok(n) => {
       print(label + " " + n.to_string());

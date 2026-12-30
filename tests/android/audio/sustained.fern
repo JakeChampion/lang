@@ -101,7 +101,7 @@ pub function (w: Window) line(): string {
   return "blocks=" + w.blocks.to_string() + " decode_ns_p50=" + h.rank(500).to_string() + " decode_ns_p95=" + h.rank(950).to_string() + " decode_ns_max=" + h.max.to_string() + " steady_allocations=" + w.allocations.to_string();
 }
 
-pub function stop(p: Player): void {
+pub function stop(p: Player): () {
   p.stream.pause();
   p.stream.close();
 }

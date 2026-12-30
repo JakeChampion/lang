@@ -21,17 +21,17 @@ pub struct Device {
   wall_ms: () => i64,
   utc_offset_ms: (i64) => i32,
   read: (string) => string,
-  write: (string, string) => void,
+  write: (string, string) => (),
   size: (usize) => (i32, i32),
   lock: (usize) => draw.Frame,
-  post: (draw.Frame) => void,
-  immersive: (bool) => void,
-  keep_screen_on: (bool) => void,
-  volume_stream: (i32) => void,
-  finish: () => void,
+  post: (draw.Frame) => (),
+  immersive: (bool) => (),
+  keep_screen_on: (bool) => (),
+  volume_stream: (i32) => (),
+  finish: () => (),
   open_tone: (i32) => (usize, i32),
-  play_tone: (usize, i32) => void,
-  close_tone: (usize) => void,
+  play_tone: (usize, i32) => (),
+  close_tone: (usize) => (),
   random: () => i32,
 }
 
@@ -127,18 +127,18 @@ function event(own s: App, e: android.Event): App {
   }
 }
 
-function log_window(s: App, window: usize): void {
+function log_window(s: App, window: usize): () {
   let (w, h) = s.dev.size(window);
   log.info("stopwatch: window " + w.to_string() + "x" + h.to_string());
 }
 
-function save_state(s: App): void {
+function save_state(s: App): () {
   if (s.dir.len() > 0) {
     s.dev.write(s.dir + "/state", stopwatch.store(["started_at", "anteriority", "total"], [s.started_at, s.anteriority, s.total]));
   }
 }
 
-function save_settings(s: App): void {
+function save_settings(s: App): () {
   if (s.dir.len() > 0) {
     s.dev.write(s.dir + "/settings", stopwatch.save_settings(s.values));
   }
@@ -161,7 +161,7 @@ function stopped(own s: App): App {
 }
 
 // Closes the stream of the beeps. Call it when the app ends.
-pub function close(s: App): void {
+pub function close(s: App): () {
   if (s.tone != 0 as usize) {
     s.dev.close_tone(s.tone);
   }

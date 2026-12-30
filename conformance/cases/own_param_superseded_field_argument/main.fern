@@ -25,7 +25,7 @@ function count(own b: Box): i32 {
 }
 
 @noinline
-function eat(own b: Box): void {
+function eat(own b: Box): () {
   let s: i32 = b.r.size();
 }
 
@@ -41,7 +41,7 @@ function total(own b: Box, k: i32): i32 {
 }
 
 @noinline
-function discard(own b: Box, k: i32): void {
+function discard(own b: Box, k: i32): () {
   eat(Box { ...b, r: grow(b.r, k) });
 }
 

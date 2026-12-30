@@ -20,7 +20,7 @@ pub function pick(ctx: usize): bool {
 
 // Gives the URI of the chosen image to the loop of the app as a global
 // reference, or 0 when the person chose nothing.
-pub function picked(e: jni.Env, result: i32, data: usize): void {
+pub function picked(e: jni.Env, result: i32, data: usize): () {
   document.picked(e, PICKED, result, data);
 }
 

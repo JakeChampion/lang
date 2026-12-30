@@ -6,7 +6,7 @@ function h(xs: f64[]): f64 {
   return xs[0];
 }
 
-function main(): void {
+function main(): () {
   let c = false;
   let d = true;
   let q: f64[] = if (c) { [3000000000] } else { [7] };

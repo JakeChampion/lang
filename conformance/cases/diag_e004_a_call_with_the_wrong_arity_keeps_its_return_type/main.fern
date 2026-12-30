@@ -17,7 +17,7 @@ function mk[T](): T {
   return mk();
 }
 
-function main(): void {
+function main(): () {
   let a = [mk(), one(1, 2)];
   let b: bool = one();
   let p = Pt { x: 1 };

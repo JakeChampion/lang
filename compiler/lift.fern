@@ -1181,7 +1181,7 @@ function make_wrap_named_func(fnname: string, wrapname: string, mfuncs: MFuncs):
   }
   let call: ast.Expr = ast.ExprCall(ast.ExprCall { callee: ast.ExprIdent(ast.ExprIdent { name: fnname, line: 0, col: 0, ty: "", builtin: false, slot: 0 }), args: args, line: 0, col: 0, type_args: [], ty: "" });
   let body: ast.Stmt = ast.StmtReturn(ast.StmtReturn { value: call, line: tgt.line, col: tgt.col });
-  if (tgt.ret_type == "void") {
+  if (tgt.ret_type == "()") {
     body = ast.StmtExpr(ast.StmtExpr { value: call, line: tgt.line, op: "" });
   }
   let bd: ast.Stmt[] = [body];
@@ -1242,7 +1242,7 @@ function try_fn_field_value(e: ast.Expr, fd: ast.FuncDecl, vars: VarDecls, funcs
             let cl2: ast.Expr = ast.ExprLambda(ast.ExprLambda { ...il, body: cnds });
             walked = InlineCloRes { expr: ast.ExprCall(ast.ExprCall { callee: cl2, args: c.args, line: c.line, col: c.col, type_args: c.type_args, ty: c.ty }), funcs: cnda.funcs, counter: cnda.counter };
           }
-          if (!iife_arms_all_boxable(cnds, iife_scope_fd(fd, cnds), mfuncs)) {
+          if (!iife_arms_all_boxable(cnds, bound_names(vars, fd).with_block(cnds), mfuncs)) {
             return walked;
           }
           let fdx = iife_scope_fd(fd, cnds);
@@ -1290,8 +1290,8 @@ function try_fn_field_value(e: ast.Expr, fd: ast.FuncDecl, vars: VarDecls, funcs
   }
 }
 
-function iife_arms_all_boxable(stmts: ast.Stmt[], fd: ast.FuncDecl, mfuncs: MFuncs): bool {
-  match (iife_arm_values_boxable(stmts, 0, fd, mfuncs)) {
+function iife_arms_all_boxable(stmts: ast.Stmt[], scope: BoundNames, mfuncs: MFuncs): bool {
+  match (iife_arm_values_boxable(stmts, 0, scope, mfuncs)) {
     Some(n) => {
       return n > 0;
     },
@@ -1309,7 +1309,7 @@ function iife_scope_fd(fd: ast.FuncDecl, body: ast.Stmt[]): ast.FuncDecl {
   return ast.FuncDecl { ...fd, body: nb };
 }
 
-function iife_arm_values_boxable(stmts: ast.Stmt[], seen: i32, fd: ast.FuncDecl, mfuncs: MFuncs): Option[i32] {
+function iife_arm_values_boxable(stmts: ast.Stmt[], seen: i32, scope: BoundNames, mfuncs: MFuncs): Option[i32] {
   let n = seen;
   for stmt in stmts {
     match (stmt) {
@@ -1319,7 +1319,7 @@ function iife_arm_values_boxable(stmts: ast.Stmt[], seen: i32, fd: ast.FuncDecl,
             n += 1;
           },
           ast.ExprIdent(rid) => {
-            if (!arm_names_module_fn(rid.name, fd, mfuncs) && !names_local_fn_value(rid, mfuncs)) {
+            if (!arm_names_module_fn(rid.name, scope, mfuncs) && !names_local_fn_value(rid, mfuncs)) {
               return None;
             }
             n += 1;
@@ -1332,13 +1332,13 @@ function iife_arm_values_boxable(stmts: ast.Stmt[], seen: i32, fd: ast.FuncDecl,
                 if (rc.args.len() != 0 || ril.params.len() != 0) {
                   return None;
                 }
-                let Some(deep) = iife_arm_values_boxable(ril.body, n, fd, mfuncs) else {
+                let Some(deep) = iife_arm_values_boxable(ril.body, n, scope, mfuncs) else {
                   return None;
                 };
                 n = deep;
               },
               ast.ExprIdent(cid) => {
-                if (!passthrough_call_boxable(rc, cid.name, fd, mfuncs) && !arm_calls_fn_returning(rc, cid, fd, mfuncs)) {
+                if (!passthrough_call_boxable(rc, cid.name, scope, mfuncs) && !arm_calls_fn_returning(rc, cid, scope, mfuncs)) {
                   return None;
                 }
                 n += 1;
@@ -1354,17 +1354,17 @@ function iife_arm_values_boxable(stmts: ast.Stmt[], seen: i32, fd: ast.FuncDecl,
         }
       },
       ast.StmtIf(iff) => {
-        let Some(after_then) = iife_arm_values_boxable(iff.then_body, n, fd, mfuncs) else {
+        let Some(after_then) = iife_arm_values_boxable(iff.then_body, n, scope, mfuncs) else {
           return None;
         };
-        let Some(after_else) = iife_arm_values_boxable(iff.else_body, after_then, fd, mfuncs) else {
+        let Some(after_else) = iife_arm_values_boxable(iff.else_body, after_then, scope, mfuncs) else {
           return None;
         };
         n = after_else;
       },
       ast.StmtMatch(mm) => {
         for a in 0..mm.arms.len() {
-          let Some(after_arm) = iife_arm_values_boxable(mm.arms[a].body, n, fd, mfuncs) else {
+          let Some(after_arm) = iife_arm_values_boxable(mm.arms[a].body, n, scope, mfuncs) else {
             return None;
           };
           n = after_arm;
@@ -1376,20 +1376,20 @@ function iife_arm_values_boxable(stmts: ast.Stmt[], seen: i32, fd: ast.FuncDecl,
   return Some(n);
 }
 
-function passthrough_call_boxable(rc: ast.ExprCall, callee: string, fd: ast.FuncDecl, mfuncs: MFuncs): bool {
+function passthrough_call_boxable(rc: ast.ExprCall, callee: string, scope: BoundNames, mfuncs: MFuncs): bool {
   let found = false;
   for i in 0..rc.args.len() {
     if (lift_callee_is_typevar_passthrough(mfuncs, callee, i)) {
       if let ast.ExprCall(ic) = rc.args[i] {
         if let ast.ExprLambda(il) = ic.callee {
-          if (ic.args.len() != 0 || il.params.len() != 0 || !iife_arms_all_boxable(il.body, iife_scope_fd(fd, il.body), mfuncs)) {
+          if (ic.args.len() != 0 || il.params.len() != 0 || !iife_arms_all_boxable(il.body, scope.with_block(il.body), mfuncs)) {
             return false;
           }
           found = true;
         }
       }
       if (lift_arg_is_passthrough_fn_value(rc.args[i], mfuncs) || arg_names_local_fn_value(rc.args[i], mfuncs)) {
-        if (!passthrough_arg_boxable(rc.args[i], fd, mfuncs)) {
+        if (!passthrough_arg_boxable(rc.args[i], scope, mfuncs)) {
           return false;
         }
         found = true;
@@ -1427,18 +1427,18 @@ function arg_names_local_fn_value(arg: ast.Expr, mfuncs: MFuncs): bool {
   return false;
 }
 
-function passthrough_arg_boxable(arg: ast.Expr, fd: ast.FuncDecl, mfuncs: MFuncs): bool {
+function passthrough_arg_boxable(arg: ast.Expr, scope: BoundNames, mfuncs: MFuncs): bool {
   match (arg) {
     ast.ExprLambda(_) => {
       return true;
     },
     ast.ExprIdent(id) => {
-      return arm_names_module_fn(id.name, fd, mfuncs) || names_local_fn_value(id, mfuncs);
+      return arm_names_module_fn(id.name, scope, mfuncs) || names_local_fn_value(id, mfuncs);
     },
     ast.ExprCall(c) => {
       match (c.callee) {
         ast.ExprIdent(cid) => {
-          return passthrough_call_boxable(c, cid.name, fd, mfuncs);
+          return passthrough_call_boxable(c, cid.name, scope, mfuncs);
         },
         _ => {
           return false;
@@ -1976,7 +1976,37 @@ function spelled_param_is_fn(parts: string[], idx: i32): bool {
 // deferred holds the names that a deferred statement reads out of a nested
 // block. The statement is outside the block, so a call in it reads the local as
 // a value.
-struct VarDecls { decls: ast.StmtVar[], names: util.NameIndex, uses: Cell[Option[LambdaUses]], deferred: string[] }
+struct VarDecls { decls: ast.StmtVar[], names: util.NameIndex, uses: Cell[Option[LambdaUses]], bound: Cell[Option[BoundNames]], deferred: string[] }
+
+// The names that a function binds, and the names that a block value in it
+// binds.
+struct BoundNames { names: util.NameIndex, block: string[] }
+
+function names_bound_in(fd: ast.FuncDecl): BoundNames {
+  let names = fd_bound_names(fd);
+  if (fd.receiver_name.len() > 0) {
+    names = names.append(fd.receiver_name);
+  }
+  return BoundNames { names: util.name_index(names), block: [] };
+}
+
+// The names of `fd`, whose variables are `vars`.
+function bound_names(vars: VarDecls, fd: ast.FuncDecl): BoundNames {
+  if let Some(made) = vars.bound.get() {
+    return made;
+  }
+  let made = names_bound_in(fd);
+  vars.bound.set(Some(made));
+  return made;
+}
+
+function (b: BoundNames) with_block(body: ast.Stmt[]): BoundNames {
+  return BoundNames { ...b, block: astwalk.collect_bound_stmts(body, b.block) };
+}
+
+function (b: BoundNames) binds(name: string): bool {
+  return util.has_str(b.block, name) || b.names.has(name);
+}
 
 // The names that the body uses as values, and the names that a hoisted IIFE
 // of the body captures.
@@ -2000,7 +2030,7 @@ function var_decls_in(body: ast.Stmt[], own acc: VarCollect): VarCollect {
 
 function var_decls_of(body: ast.Stmt[]): VarDecls {
   let c = var_decls_in(body, VarCollect { decls: [], names: [] });
-  return VarDecls { decls: c.decls, names: util.name_index(c.names), uses: cell_new(None), deferred: deferred_nested_locals(body) };
+  return VarDecls { decls: c.decls, names: util.name_index(c.names), uses: cell_new(None), bound: cell_new(None), deferred: deferred_nested_locals(body) };
 }
 
 function deferred_nested_locals(body: ast.Stmt[]): string[] {
@@ -2025,7 +2055,7 @@ function deferred_nested_locals(body: ast.Stmt[]): string[] {
 
 function iife_scope_vars(vars: VarDecls, body: ast.Stmt[]): VarDecls {
   let c = var_decls_in(body, VarCollect { decls: vars.decls, names: vars.names.names });
-  return VarDecls { decls: c.decls, names: util.name_index(c.names), uses: cell_new(None), deferred: vars.deferred };
+  return VarDecls { decls: c.decls, names: util.name_index(c.names), uses: cell_new(None), bound: cell_new(None), deferred: vars.deferred };
 }
 
 function first_var_decl(vars: VarDecls, name: string): Option[i32] {
@@ -2212,7 +2242,7 @@ function array_elem_is_env_boxed(e: ast.Expr, fd: ast.FuncDecl, structs: irtable
         ast.ExprLambda(il) => {
           return c.args.len() == 0 && il.params.len() == 0
             && iife_arms_hold_fn_value(il.body, fd, structs, mfuncs)
-            && iife_arms_have_unboxed_fn(il.body, iife_scope_fd(fd, il.body), mfuncs);
+            && iife_arms_have_unboxed_fn(il.body, names_bound_in(fd).with_block(il.body), mfuncs);
         },
         ast.ExprIdent(cid) => {
           for i in 0..c.args.len() {
@@ -2266,30 +2296,30 @@ function lift_store_arg_is_fn_name(arg: ast.Expr, mfield: string, idx: i32, fd: 
   return false;
 }
 
-function iife_arms_have_unboxed_fn(stmts: ast.Stmt[], fd: ast.FuncDecl, mfuncs: MFuncs): bool {
+function iife_arms_have_unboxed_fn(stmts: ast.Stmt[], scope: BoundNames, mfuncs: MFuncs): bool {
   for stmt in stmts {
     match (stmt) {
       ast.StmtReturn(r) => {
-        if (arm_value_is_unboxed_fn(r.value, fd, mfuncs)) {
+        if (arm_value_is_unboxed_fn(r.value, scope, mfuncs)) {
           return true;
         }
       },
       ast.StmtAssign(a) => {
-        if (is_arm_value_store(a) && arm_value_is_unboxed_fn(a.value, fd, mfuncs)) {
+        if (is_arm_value_store(a) && arm_value_is_unboxed_fn(a.value, scope, mfuncs)) {
           return true;
         }
       },
       ast.StmtIf(iff) => {
-        if (iife_arms_have_unboxed_fn(iff.then_body, fd, mfuncs)) {
+        if (iife_arms_have_unboxed_fn(iff.then_body, scope, mfuncs)) {
           return true;
         }
-        if (iife_arms_have_unboxed_fn(iff.else_body, fd, mfuncs)) {
+        if (iife_arms_have_unboxed_fn(iff.else_body, scope, mfuncs)) {
           return true;
         }
       },
       ast.StmtMatch(mm) => {
         for a in 0..mm.arms.len() {
-          if (iife_arms_have_unboxed_fn(mm.arms[a].body, fd, mfuncs)) {
+          if (iife_arms_have_unboxed_fn(mm.arms[a].body, scope, mfuncs)) {
             return true;
           }
         }
@@ -2300,19 +2330,19 @@ function iife_arms_have_unboxed_fn(stmts: ast.Stmt[], fd: ast.FuncDecl, mfuncs: 
   return false;
 }
 
-function arm_value_is_unboxed_fn(e: ast.Expr, fd: ast.FuncDecl, mfuncs: MFuncs): bool {
+function arm_value_is_unboxed_fn(e: ast.Expr, scope: BoundNames, mfuncs: MFuncs): bool {
   if let ast.ExprIdent(id) = e {
-    return arm_names_module_fn(id.name, fd, mfuncs);
+    return arm_names_module_fn(id.name, scope, mfuncs);
   }
-  return passthrough_arg_has_lambda(e, fd, mfuncs);
+  return passthrough_arg_has_lambda(e, scope, mfuncs);
 }
 
-function arm_names_module_fn(name: string, fd: ast.FuncDecl, mfuncs: MFuncs): bool {
-  return !lift_ident_is_param(fd, name) && lift_names_fn_value(mfuncs, name);
+function arm_names_module_fn(name: string, scope: BoundNames, mfuncs: MFuncs): bool {
+  return !scope.binds(name) && lift_names_fn_value(mfuncs, name);
 }
 
-function arm_calls_fn_returning(rc: ast.ExprCall, cid: ast.ExprIdent, fd: ast.FuncDecl, mfuncs: MFuncs): bool {
-  if (lift_ident_is_param(fd, cid.name)) {
+function arm_calls_fn_returning(rc: ast.ExprCall, cid: ast.ExprIdent, scope: BoundNames, mfuncs: MFuncs): bool {
+  if (scope.binds(cid.name)) {
     return calls_local_fn_returning(rc, cid, mfuncs);
   }
   return lift_callee_returns_fn(mfuncs, cid.name);
@@ -2322,7 +2352,7 @@ function calls_local_fn_returning(rc: ast.ExprCall, cid: ast.ExprIdent, mfuncs: 
   return rc.ty == "fn" && names_local_fn_value(cid, mfuncs);
 }
 
-function passthrough_arg_has_lambda(e: ast.Expr, fd: ast.FuncDecl, mfuncs: MFuncs): bool {
+function passthrough_arg_has_lambda(e: ast.Expr, scope: BoundNames, mfuncs: MFuncs): bool {
   match (e) {
     ast.ExprLambda(_) => {
       return true;
@@ -2332,14 +2362,14 @@ function passthrough_arg_has_lambda(e: ast.Expr, fd: ast.FuncDecl, mfuncs: MFunc
         ast.ExprIdent(cid) => {
           for i in 0..c.args.len() {
             if (lift_callee_is_typevar_passthrough(mfuncs, cid.name, i)
-              && passthrough_arg_has_lambda(c.args[i], fd, mfuncs)) {
+              && passthrough_arg_has_lambda(c.args[i], scope, mfuncs)) {
               return true;
             }
           }
         },
         ast.ExprLambda(il) => {
           if (c.args.len() == 0 && il.params.len() == 0) {
-            return iife_arms_have_unboxed_fn(il.body, fd, mfuncs);
+            return iife_arms_have_unboxed_fn(il.body, scope, mfuncs);
           }
         },
         _ => {}
@@ -2632,7 +2662,7 @@ function ilc_expr_at(e: ast.Expr, acc: InlineCloAcc, fd: ast.FuncDecl, vars: Var
         ast.ExprLambda(ielam) => {
           let lifts = call.args.len() == 0 && ielam.params.len() == 0 && block_can_lift(ielam.body, mfuncs);
           if (lifts && iife_arms_hold_fn_value(ielam.body, fd, structs, mfuncs)
-            && iife_arms_have_unboxed_fn(ielam.body, iife_scope_fd(fd, ielam.body), mfuncs)) {
+            && iife_arms_have_unboxed_fn(ielam.body, bound_names(vars, fd).with_block(ielam.body), mfuncs)) {
             let iar = hoist_value_iife(ielam, fd, fs, ct, structs, mfuncs);
             if (iar.counter > ct) {
               fs = iar.funcs;
@@ -3047,12 +3077,13 @@ function value_use_idents_stmt(st: ast.Stmt, own acc: string[]): string[] {
 
 // The names that the hoisted IIFEs of the body capture.
 function hoisted_iife_captures(fd: ast.FuncDecl, structs: irtables.StructTab, mfuncs: MFuncs): string[] {
+  let scope = names_bound_in(fd);
   function visit(e: ast.Expr, own names: string[]): string[] {
     if let ast.ExprCall(c) = e {
       if let ast.ExprLambda(il) = c.callee {
         if (irtables.is_iife_callee(c)
           && iife_arms_hold_fn_value(il.body, fd, structs, mfuncs)
-          && iife_arms_have_unboxed_fn(il.body, iife_scope_fd(fd, il.body), mfuncs)) {
+          && iife_arms_have_unboxed_fn(il.body, scope.with_block(il.body), mfuncs)) {
           return astwalk.collect_lambda_idents(il, names);
         }
       }

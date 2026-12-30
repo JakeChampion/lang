@@ -4,7 +4,7 @@ function (o: Two[A, B]) right(d: B): B {
   return match (o) { Two.Has(_, y) => y, Two.Nil => d };
 }
 
-function main(): void {
+function main(): () {
   let n: i64 = 5;
   let o = Two.Nil;
   o = Two.Has(Some(n), 3);

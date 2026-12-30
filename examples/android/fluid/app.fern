@@ -43,7 +43,7 @@ import "./trail";
 import "./wall";
 import "std/clock";
 
-pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): void {
+pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): () {
   launch.start(activity, app_main_entry());
 }
 
@@ -56,38 +56,38 @@ pub function on_create_engine(env: jni.Env, thiz: usize): usize {
 }
 
 @jni("dev.fern.fluid.Paper", "void onDestroy()")
-pub function on_service_destroy(env: jni.Env, thiz: usize): void {
+pub function on_service_destroy(env: jni.Env, thiz: usize): () {
   log.info("fluid: paper service destroyed");
   wallpaper.service_destroyed(env, thiz);
 }
 
 @jni("dev.fern.fluid.Palette extends android.service.quicksettings.TileService", "void onTileAdded()")
-pub function on_tile_added(env: jni.Env, thiz: usize): void {
+pub function on_tile_added(env: jni.Env, thiz: usize): () {
   tile.added(env, thiz, app_main_entry());
 }
 
 @jni("dev.fern.fluid.Palette", "void onTileRemoved()")
-pub function on_tile_removed(env: jni.Env, thiz: usize): void {
+pub function on_tile_removed(env: jni.Env, thiz: usize): () {
   tile.removed(env, thiz, app_main_entry());
 }
 
 @jni("dev.fern.fluid.Palette", "void onStartListening()")
-pub function on_tile_listening(env: jni.Env, thiz: usize): void {
+pub function on_tile_listening(env: jni.Env, thiz: usize): () {
   tile.listening(env, thiz, app_main_entry());
 }
 
 @jni("dev.fern.fluid.Palette", "void onStopListening()")
-pub function on_tile_stopped(env: jni.Env, thiz: usize): void {
+pub function on_tile_stopped(env: jni.Env, thiz: usize): () {
   tile.stopped(env);
 }
 
 @jni("dev.fern.fluid.Palette", "void onClick()")
-pub function on_tile_click(env: jni.Env, thiz: usize): void {
+pub function on_tile_click(env: jni.Env, thiz: usize): () {
   tile.clicked(env);
 }
 
 @jni("dev.fern.fluid.Palette", "void onDestroy()")
-pub function on_tile_destroy(env: jni.Env, thiz: usize): void {
+pub function on_tile_destroy(env: jni.Env, thiz: usize): () {
   log.info("fluid: tile service destroyed");
   tile.destroyed(env, thiz);
 }
@@ -101,43 +101,43 @@ const SETTINGS: string = "dev.fern.fluid.Settings";
 const PREFS_FILE: string = "/wallpaper.txt";
 
 @jni("dev.fern.fluid.Engine(outer android.service.wallpaper.WallpaperService) extends android.service.wallpaper.WallpaperService$Engine implements android.os.Handler$Callback", "void onCreate(android.view.SurfaceHolder)")
-pub function on_engine_create(env: jni.Env, thiz: usize, holder: usize): void {
+pub function on_engine_create(env: jni.Env, thiz: usize, holder: usize): () {
   wallpaper.created(env, thiz, holder);
   wallpaper.touchable(env, thiz, true);
 }
 
 @jni("dev.fern.fluid.Engine", "void onTouchEvent(android.view.MotionEvent)")
-pub function on_engine_touch(env: jni.Env, thiz: usize, motion: usize): void {
+pub function on_engine_touch(env: jni.Env, thiz: usize, motion: usize): () {
   wallpaper.touched(env, thiz, motion);
 }
 
 @jni("dev.fern.fluid.Engine", "void onSurfaceCreated(android.view.SurfaceHolder)")
-pub function on_surface_created(env: jni.Env, thiz: usize, holder: usize): void {
+pub function on_surface_created(env: jni.Env, thiz: usize, holder: usize): () {
   wallpaper.surface_created(env, thiz, holder);
 }
 
 @jni("dev.fern.fluid.Engine", "void onSurfaceChanged(android.view.SurfaceHolder, int, int, int)")
-pub function on_surface_changed(env: jni.Env, thiz: usize, holder: usize, format: i32, width: i32, height: i32): void {
+pub function on_surface_changed(env: jni.Env, thiz: usize, holder: usize, format: i32, width: i32, height: i32): () {
   wallpaper.surface_changed(env, thiz, holder, format, width, height);
 }
 
 @jni("dev.fern.fluid.Engine", "void onSurfaceDestroyed(android.view.SurfaceHolder)")
-pub function on_surface_destroyed(env: jni.Env, thiz: usize, holder: usize): void {
+pub function on_surface_destroyed(env: jni.Env, thiz: usize, holder: usize): () {
   wallpaper.surface_destroyed(env, thiz, holder);
 }
 
 @jni("dev.fern.fluid.Engine", "void onVisibilityChanged(boolean)")
-pub function on_visibility_changed(env: jni.Env, thiz: usize, visible: u8): void {
+pub function on_visibility_changed(env: jni.Env, thiz: usize, visible: u8): () {
   wallpaper.visibility(env, thiz, visible);
 }
 
 @jni("dev.fern.fluid.Engine", "void onOffsetsChanged(float, float, float, float, int, int)")
-pub function on_offsets_changed(env: jni.Env, thiz: usize, x: f32, y: f32, x_step: f32, y_step: f32, x_pixels: i32, y_pixels: i32): void {
+pub function on_offsets_changed(env: jni.Env, thiz: usize, x: f32, y: f32, x_step: f32, y_step: f32, x_pixels: i32, y_pixels: i32): () {
   wallpaper.offsets(env, thiz, wallpaper.Offsets { x: x, y: y, x_step: x_step, y_step: y_step, x_pixels: x_pixels, y_pixels: y_pixels });
 }
 
 @jni("dev.fern.fluid.Engine", "void onDestroy()")
-pub function on_engine_destroy(env: jni.Env, thiz: usize): void {
+pub function on_engine_destroy(env: jni.Env, thiz: usize): () {
   wallpaper.engine_destroyed(env, thiz);
 }
 
@@ -259,7 +259,7 @@ function app_main(ctx: usize): usize {
 }
 
 // Frees what the app has on the GPU.
-function closed(s: App): void {
+function closed(s: App): () {
   if let Some(t) = s.tile {
     tile.release(s.ctx, t);
   }
@@ -273,14 +273,14 @@ function closed(s: App): void {
   }
 }
 
-function flag(name: string, before: bool, after: bool): void {
+function flag(name: string, before: bool, after: bool): () {
   if (before != after) {
     log.info("fluid: " + name + " " + after.to_string());
   }
 }
 
 // Writes each change of the state to the log.
-function report(a: fluid.Model, b: fluid.Model): void {
+function report(a: fluid.Model, b: fluid.Model): () {
   flag("dialog", a.open, b.open);
   flag("paused", a.cfg.paused, b.cfg.paused);
   flag("bloom", a.cfg.bloom, b.cfg.bloom);

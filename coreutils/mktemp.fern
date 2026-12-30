@@ -263,7 +263,7 @@ function make(s: Settings, head: string, run: i32, tail: string): Attempt {
   return last;
 }
 
-function undo(s: Settings, name: string): void {
+function undo(s: Settings, name: string): () {
   if (s.dry_run) {
     return;
   }

@@ -11,7 +11,7 @@
 
 
 
-function show(label: string, o: Option[str]): void {
+function show(label: string, o: Option[str]): () {
     match (o) {
         Some(v) => { print(label + ":[" + v + "]"); },
         None => { print(label + ":none"); }

@@ -5,56 +5,56 @@ struct P[T] {
   a: T,
 }
 
-function payload(): void {
+function payload(): () {
   let n = 1;
   let v = Some(n);
   let y: u8 = n;
   let z: Option[i32] = v;
 }
 
-function negated_payload(): void {
+function negated_payload(): () {
   let n = 1;
   let v = Some(0 - n);
   let y: u8 = n;
   let z: Option[i32] = v;
 }
 
-function struct_part(): void {
+function struct_part(): () {
   let n = 1;
   let v = P { a: n };
   let y: u8 = n;
   let z: P[i32] = v;
 }
 
-function tuple_part(): void {
+function tuple_part(): () {
   let n = 1;
   let v = (n, 1);
   let y: u8 = n;
   let z: (i32, i32) = v;
 }
 
-function tuple_tree(): void {
+function tuple_tree(): () {
   let n = 1;
   let v = (n + 0, 1);
   let y: u8 = n;
   let z: (i32, i32) = v;
 }
 
-function array_part(): void {
+function array_part(): () {
   let n = 1;
   let v = [n];
   let y: u8 = n;
   let z: i32[] = v;
 }
 
-function array_tree(): void {
+function array_tree(): () {
   let n = 1;
   let v = [n + 0];
   let y: u8 = n;
   let z: i32[] = v;
 }
 
-function main(): void {
+function main(): () {
   payload();
   negated_payload();
   struct_part();

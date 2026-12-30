@@ -69,7 +69,7 @@ function parse_count(text: string): Result[i32, RequestError] {
 
 // A source is a relative path of unreserved bytes. Each segment is a name,
 // so a source cannot climb out of the origin root or have two spellings.
-function check_source(source: string, limits: Limits): Result[void, RequestError] {
+function check_source(source: string, limits: Limits): Result[(), RequestError] {
   let bytes = source.as_bytes();
   if (bytes.len() == 0 || bytes.len() > limits.max_source_bytes) {
     return Err(RequestError.Source);
@@ -85,7 +85,7 @@ function check_source(source: string, limits: Limits): Result[void, RequestError
   return Ok(());
 }
 
-function check_transform(t: Transform, limits: Limits): Result[void, RequestError] {
+function check_transform(t: Transform, limits: Limits): Result[(), RequestError] {
   if (t.width < 1 || t.height < 1 || t.quality < 1 || t.quality > 100) {
     return Err(RequestError.Value);
   }
@@ -146,7 +146,7 @@ function transform_of(values: [string]): Result[Transform, RequestError] {
 }
 
 // Only lowercase hexadecimal passes, so a signature has one spelling.
-function check_signature(secret: [u8], text: string, sig: string): Result[void, RequestError] {
+function check_signature(secret: [u8], text: string, sig: string): Result[(), RequestError] {
   let Ok(given) = hex.decode(sig) else {
     return Err(RequestError.Signature);
   };

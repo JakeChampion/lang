@@ -69,7 +69,7 @@ pub function allowed(ctx: usize): bool {
 
 // Shows the dialog of the permission. The answer comes with the next
 // Resume.
-pub function ask(ctx: usize): void {
+pub function ask(ctx: usize): () {
   android.request_permissions(ctx, [PERMISSION]);
 }
 

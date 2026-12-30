@@ -5,7 +5,7 @@ import "std/test";
 // The pixels of `paint` on a frame of 48 by 48 with a white background:
 // the count that are not white, and the count of those in the border of
 // 4 pixels, which an icon leaves free.
-function drawn(paint: (draw.Frame, i32, i32, i32, i32) => void): (i32, i32) {
+function drawn(paint: (draw.Frame, i32, i32, i32, i32) => ()): (i32, i32) {
   let f = draw.offscreen(48, 48);
   let white = draw.rgb(255, 255, 255);
   f.fill(0, 0, 48, 48, white);
@@ -62,7 +62,7 @@ function test_variants_differ(): test.TestOutcome {
 
 // The mean column of the pixels of `paint` that are not white, in tenths
 // of a pixel.
-function middle_column(paint: (draw.Frame, i32, i32, i32, i32) => void): i32 {
+function middle_column(paint: (draw.Frame, i32, i32, i32, i32) => ()): i32 {
   let f = draw.offscreen(48, 48);
   let white = draw.rgb(255, 255, 255);
   f.fill(0, 0, 48, 48, white);

@@ -1541,7 +1541,7 @@ function line_value(value: string): i64 {
   return (n % (256 as u64)) as i64;
 }
 
-function check_value(tok: string, value: string): void {
+function check_value(tok: string, value: string): () {
   if (tok == "rows" || tok == "cols" || tok == "columns") {
     return;
   }
@@ -1599,7 +1599,7 @@ function known_mode(tok: string): bool {
   return true;
 }
 
-function validate(toks: string[]): void {
+function validate(toks: string[]): () {
   let i = 0;
   while (i < toks.len()) {
     let tok = toks[i];
@@ -1629,7 +1629,7 @@ function any_setting(toks: string[]): bool {
   return false;
 }
 
-function device_error(dev: string, e: IoError): void {
+function device_error(dev: string, e: IoError): () {
   gnu.error(gnu.quotef(dev) + ": " + gnu.io_error_text(e));
   exit(1);
 }
@@ -1651,7 +1651,7 @@ function apply_list(st: Set, r: Reader, dev: string, toks: string[]): Set {
   return s;
 }
 
-function apply_size(r: Reader, dev: string, tok: string, value: string): void {
+function apply_size(r: Reader, dev: string, tok: string, value: string): () {
   let n = need_int(value);
   let rows: i64 = 0;
   let cols: i64 = 0;
@@ -1770,7 +1770,7 @@ function apply_token(st: Set, r: Reader, dev: string, tok: string, value: string
   return apply_mode(st, m.0, neg);
 }
 
-function apply_extproc(r: Reader, dev: string, on: bool): void {
+function apply_extproc(r: Reader, dev: string, on: bool): () {
   match (r.set_extproc(on)) {
     Err(e) => {
       gnu.error(gnu.quotef(dev) + ": error setting " + gnu.quote("extproc") + ": " + gnu.io_error_text(e));
@@ -1812,7 +1812,7 @@ function glibc_refused(st: Set, before: i64[], now: i64[]): bool {
   return missed && !moved;
 }
 
-function check_speeds(st: Set): void {
+function check_speeds(st: Set): () {
   if (!st.has_isp || !st.has_osp) {
     return;
   }

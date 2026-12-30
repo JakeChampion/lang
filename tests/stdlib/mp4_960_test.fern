@@ -50,7 +50,7 @@ function drain(index: mp4.Index, bytes: [u8], expected: [u8], channels: i32, ski
   return Err("cursor did not finish");
 }
 
-function movie(v: mp4_960_vectors.Vector, encoded: string, skip: i32, frames: i32): Result[void, string] {
+function movie(v: mp4_960_vectors.Vector, encoded: string, skip: i32, frames: i32): Result[(), string] {
   let bytes = ref.unpack(encoded)?;
   let expected = ref.unpack(v.pcm)?;
   let whole = match (mp4.decode(bytes, mp4.default_limits())) { Ok(value) => value, Err(e) => { return Err("decode: " + e.message()); } };

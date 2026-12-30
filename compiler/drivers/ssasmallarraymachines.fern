@@ -2,7 +2,7 @@ import "../ssasmallarraymachine" as machine;
 import "../ssainlineuniqueisa" as registers;
 import "std/string";
 
-function require(ok: bool, group: string): void {
+function require(ok: bool, group: string): () {
   if (!ok) {
     print("small-array machine controls failed: " + group);
     exit(180);
@@ -19,11 +19,11 @@ function change(s: string, from: string, to: string): string {
   return outer[0] + "__fn___fern_arr_dec:\n" + parts.join(to) + "__fn___fern_str_free:\n" + next[1];
 }
 
-function mutation(s: string, from: string, to: string, expected: bool): void {
+function mutation(s: string, from: string, to: string, expected: bool): () {
   require(machine.check(change(s, from, to)) == expected, from + " -> " + to);
 }
 
-function heap(s: string): void {
+function heap(s: string): () {
   let clear = "movl $0, -8(%rax)";
   for line in ["", "movl $1, -8(%rax)", "movq $0, -8(%rax)", "movl $0, -4(%rax)", "movl $0, -12(%rax)", "movl $0, -8(%rax)\nmovl $0, -8(%rax)"] {
     mutation(s, clear, line, false);
@@ -42,7 +42,7 @@ function heap(s: string): void {
   mutation(s, "leaq -16(%rax), %rdx", "leaq -8(%rax), %rdx", false);
 }
 
-function slots(s: string): void {
+function slots(s: string): () {
   let load = "movq (%r8,%rcx,8), %rdi";
   for line in ["movl (%r8,%rcx,8), %edi", "movq 4(%r8,%rcx,8), %rdi", "movq (%r8,%rcx,4), %rdi", "movq (%r8,%rax,8), %rdi", "movq (%rdx), %rdi"] {
     mutation(s, load, line, false);
@@ -56,7 +56,7 @@ function slots(s: string): void {
   mutation(s, "leaq __fern_freelist(%rip), %r8", "leaq __fern_large_freelist(%rip), %r8", false);
 }
 
-function calls(s: string): void {
+function calls(s: string): () {
   let call = "call __fern_capw";
   for line in ["", "call __fern_large_push", "call __other", "call __fern_capw\ncall __fern_capw", "movq %rax, (%rsp)\ncall __fern_capw", "movq $3, (%rsp)\ncall __fern_capw"] {
     mutation(s, call, line, false);
@@ -84,7 +84,7 @@ function calls(s: string): void {
   }
 }
 
-function identities(s: string): void {
+function identities(s: string): () {
   let regs = registers.registers(false, 64);
   let words = registers.registers(false, 32);
   for i in 0..regs.len() {
@@ -100,7 +100,7 @@ function identities(s: string): void {
   mutation(s, "movl -8(%rax), %ecx", "movl %ebx, %ecx\nmovq %rcx, %rbx\nmovl -8(%rax), %ecx", false);
 }
 
-pub function run(output: string): void {
+pub function run(output: string): () {
   require(machine.check(output), "actual complete output, both entries");
   heap(output);
   slots(output);

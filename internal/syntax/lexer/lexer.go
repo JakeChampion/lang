@@ -96,7 +96,6 @@ var keywords = map[string]bool{
 	"return":   true,
 	"true":     true,
 	"false":    true,
-	"void":     true,
 	"string":   true,
 	"i32":      true,
 	"i64":      true,
@@ -400,6 +399,9 @@ func (l *lexer) next() (Token, error) {
 		} else if text == "boolean" {
 			// The old spelling of `bool`.
 			text = "bool"
+		} else if text == "void" {
+			// The old spelling of the unit type.
+			kind, text = Keyword, "()"
 		}
 		return Token{Kind: kind, Text: text, Pos: start}, nil
 	}

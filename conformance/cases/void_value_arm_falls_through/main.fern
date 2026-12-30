@@ -1,11 +1,11 @@
 // An arm whose body is an if expression or a match expression of type void
 // is a statement. The statement after the match still runs.
 
-function note(tag: string): void {
+function note(tag: string): () {
   print(tag);
 }
 
-function f(n: i32, raw: bool): void {
+function f(n: i32, raw: bool): () {
   match (n) {
     1 => if (raw) { note("raw") } else { note("cooked") },
     2 => if (raw) { note("a"); note("b") } else if (n == 2) { note("two") } else { note("c") },
@@ -15,7 +15,7 @@ function f(n: i32, raw: bool): void {
   note("after");
 }
 
-function g(v: Option[i32]): void {
+function g(v: Option[i32]): () {
   match (v) {
     Some(k) => if (k > 0) { note("positive") } else { note("other") },
     None => note("none"),

@@ -6,7 +6,7 @@
 // When a process exits, the kernel moves its children to launchd before it
 // posts NOTE_EXIT, and a watch added after the post never fires. So after the
 // watch is added, a worker whose parent is no longer `parent` gets SIGTERM.
-function __fern_watch_parent(parent: i32, worker: i32): void {
+function __fern_watch_parent(parent: i32, worker: i32): () {
   // A watchdog uses only its own kqueue. In particular, an inherited pipe
   // writer would keep a worker waiting for EOF while we wait for its exit.
   // PROC_PIDLISTFDS returns eight-byte proc_fdinfo entries, fd first.
@@ -57,7 +57,7 @@ function __fern_watch_parent(parent: i32, worker: i32): void {
 
 // One struct kevent at byte `at` of `ev`: EVFILT_PROC (-5) with EV_ADD and
 // EV_ONESHOT (17) and NOTE_EXIT (0x80000000) for `pid`.
-function __fern_watch_exit_event(ev: usize, at: i32, pid: i32): void {
+function __fern_watch_exit_event(ev: usize, at: i32, pid: i32): () {
   let e = ev + at as usize;
   __raw_store_ptr(e, 0, pid as usize);
   let filter: i32 = -5;

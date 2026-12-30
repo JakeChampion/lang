@@ -92,7 +92,7 @@ pub function tail(own cursor: file.Cursor, src: io.Source, ref: mp3.Decoded, pos
   }
 }
 
-pub function run(bytes: u8[], ref: mp3.Decoded): Result[void, string] {
+pub function run(bytes: u8[], ref: mp3.Decoded): Result[(), string] {
   let src = io.mock(bytes);
   let idx = index(src, file.default_limits())?;
   if (idx.frames * (ref.channels as i64) != ref.samples.len() as i64 || idx.input_bytes != bytes.len() as i64) {
@@ -116,7 +116,7 @@ pub function run(bytes: u8[], ref: mp3.Decoded): Result[void, string] {
   return Ok(());
 }
 
-pub function reference(v: mp3_vectors.Vector): Result[void, string] {
+pub function reference(v: mp3_vectors.Vector): Result[(), string] {
   let Ok(bytes) = hex.decode(v.bytes) else {
     return Err("reference input");
   };

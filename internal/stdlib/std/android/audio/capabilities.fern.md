@@ -81,7 +81,7 @@ function inspect(env: jni.Env, c: bindings.Classes, info: bindings.MediaCodecInf
   return Ok(Some(CodecInfo { name: shared.codec_name(env, c, info)?, request: request, implementation: attr.implementation, vendor: attr.vendor, alias: attr.alias, supported: supported }));
 }
 
-function validate_discovery(env: jni.Env, api_level: i32, request: Request, max_codecs: i32): Result[void, frame.VideoError] {
+function validate_discovery(env: jni.Env, api_level: i32, request: Request, max_codecs: i32): Result[(), frame.VideoError] {
   if (env.is_null() || api_level < 21 || !valid(request)) {
     return Err(frame.Header);
   }

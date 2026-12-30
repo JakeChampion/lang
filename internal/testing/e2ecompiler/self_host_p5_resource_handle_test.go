@@ -190,7 +190,7 @@ function block(h: borrow Pollable);
 function ready(h: borrow Pollable): bool;
 
 @import("wasi:io/poll@0.2.0", "[resource-drop]pollable")
-function drop_pollable(h: own Pollable): void;
+function drop_pollable(h: own Pollable): ();
 
 function main(): i32 {
     let p: own Pollable = subscribe(0 as u64);
@@ -279,7 +279,7 @@ function block(h: borrow Pollable);
 function ready(h: borrow Pollable): bool;
 
 @import("wasi:io/poll@0.2.0", "[resource-drop]pollable")
-function drop_pollable(h: own Pollable): void;
+function drop_pollable(h: own Pollable): ();
 
 function main(): i32 {
     let p: own Pollable = subscribe(0 as u64);

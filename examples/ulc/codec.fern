@@ -120,7 +120,7 @@ function coefficients_into(own r: BitReader, size: i32, own out: f64[], clear: b
 pub struct CoefficientCursor { reader: BitReader, noise_samples: i32, silent: bool, needs_scale: bool }
 
 @inline
-function store_coefficient(address: usize, n: i32, value: f64, packed: bool): void {
+function store_coefficient(address: usize, n: i32, value: f64, packed: bool): () {
   unsafe {
     if (packed) {
       __store_i32(address + (4 * n) as usize, f32_bits(value as f32));
@@ -145,7 +145,7 @@ function noise_word(magnitude: u32, packed: bool): u32 {
 }
 
 @inline
-function store_noise_word(address: usize, n: i32, magnitude: u32, sign: u32, packed: bool): void {
+function store_noise_word(address: usize, n: i32, magnitude: u32, sign: u32, packed: bool): () {
   unsafe {
     if (packed) {
       __store_i32(address + (4 * n) as usize, (magnitude ^ sign) as i32);
@@ -156,7 +156,7 @@ function store_noise_word(address: usize, n: i32, magnitude: u32, sign: u32, pac
 }
 
 @inline
-function store_noise(address: usize, n: i32, magnitude: u32, sign: u32, packed: bool): void {
+function store_noise(address: usize, n: i32, magnitude: u32, sign: u32, packed: bool): () {
   store_noise_word(address, n, noise_word(magnitude, packed), sign, packed);
 }
 
@@ -579,7 +579,7 @@ pub function decoder(block_size: i32, channels: i32): Result[Decoder, string] {
 
 // Blocks in the file container start on byte boundaries. Output is interleaved.
 @inline
-function store_sample(address: usize, sample: i32, channels: i32, channel: i32, value: f64): void {
+function store_sample(address: usize, sample: i32, channels: i32, channel: i32, value: f64): () {
   unsafe {
     let at = address + (8 * (sample * channels + channel)) as usize;
     if ((channel & 1) != 0) {

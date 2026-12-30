@@ -717,7 +717,7 @@ same code(s) the Go checker does — restricted to
   now parses to a real `StmtSwitch` node (desugared to the if/else chain
   only at emit), so the checker sees the shape. The genuinely-remaining
   codes are E044 (typed closure captures — Go only emits it for a captured
-  `void` value, near-unreachable), E023 (unknown-enum
+  `()` value, near-unreachable), E023 (unknown-enum
   scrutinee — already surfaces as E035 here), and E032 (`use` binding
   inference) / E053 (`fip` allocation analysis) — each needing a language
   feature or analysis the self-host doesn't yet model end-to-end.
@@ -1306,7 +1306,7 @@ slice:
   resolution), and the match walk reports E023 when `lookup_union` misses
   a non-reserved name. E064 additionally checks generic BASES (native
   `knownTypeName` parity), with declared traits/resources allowlisted.
-- **E044** — the one native shape (a captured `void` call result) is
+- **E044** — the one native shape (a captured `()` call result) is
   detectable syntactically: `e044_diags` tracks void-call-initialised vars
   and flags a lambda capturing one (modulo shadowing lambda params).
 - **E053** — `fip` is now parsed (`FuncDecl.fip`, same

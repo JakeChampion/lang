@@ -3,6 +3,6 @@
 
 import "./shapes";
 
-function main(): void {
+function main(): () {
   let a = shapes.Hidden.H(1);
 }

@@ -67,7 +67,7 @@ function index_ranges(): test.TestOutcome {
   return test.assert_true(offset == bytes.len() as i64 && position == 35i64);
 }
 
-function read_error(index: file.Index, bytes: u8[]): Result[void, source.ReadError] {
+function read_error(index: file.Index, bytes: u8[]): Result[(), source.ReadError] {
   let position = cell_new(0);
   let calls = cell_new(0);
   let read = wavpack_input_check.bytes_reader(bytes, position, calls, true);

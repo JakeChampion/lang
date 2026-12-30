@@ -1166,7 +1166,7 @@ function max(a: i32, b: i32): i32 {
 ```fern
 <<drawing>>=
 // Draws `sp` in `color` with its first pen at x and its baseline at y.
-pub function put(fr: draw.Frame, sp: Sprite, x: i32, y: i32, color: i32): void {
+pub function put(fr: draw.Frame, sp: Sprite, x: i32, y: i32, color: i32): () {
   if (sp.w > 0) {
     fr.mask(x - sp.left, y - sp.base, sp.w, sp.h, sp.cov, color);
   }

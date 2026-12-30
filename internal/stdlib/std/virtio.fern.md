@@ -169,7 +169,7 @@ pub function (d: Device) negotiate(low: u32, high: u32): Option[Features] {
   }
 }
 
-pub function (d: Device) ready(): void {
+pub function (d: Device) ready(): () {
   unsafe {
     __mmio_store32(d.base + REG_STATUS, STATUS_ACKNOWLEDGE | STATUS_DRIVER | STATUS_FEATURES_OK | STATUS_DRIVER_OK);
   }
@@ -257,7 +257,7 @@ pub function (d: Device) queue(index: i32, size: i32, f: frames.Frames, tables: 
 
 // Writes descriptor `i`: the physical address and the length of a buffer, the
 // DESC_* flags, and the next descriptor of the chain when DESC_NEXT is set.
-pub function (q: Queue) set(i: i32, address: usize, len: i32, flags: u32, next: i32): void {
+pub function (q: Queue) set(i: i32, address: usize, len: i32, flags: u32, next: i32): () {
   let d = q.desc + (16 * i) as usize;
   raw.store_u64(d, address as u64);
   raw.store_u32(d + 8 as usize, len as u32);
@@ -271,7 +271,7 @@ pub function (q: Queue) available(): i32 {
 }
 
 // Puts the chain at `head` on the available ring and notifies the device.
-pub function (q: Queue) submit(head: i32): void {
+pub function (q: Queue) submit(head: i32): () {
   let idx = q.available();
   raw.store_u16(q.avail + (4 + 2 * (idx % q.size)) as usize, head as u32);
   __fence();

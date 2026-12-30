@@ -29,7 +29,7 @@ func TestSelfHostStackOperandMoveCycles(t *testing.T) {
 }
 
 const stackOperandCycleDriver = `
-function probe(homes: i32[]): void {
+function probe(homes: i32[]): () {
   let ins = ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: 0, result: 0, args: [0,1,2,3], imm: 0, str: "", counted: false };
   let destinations = ["%rax", "%rsi", "%rdi", "%r8"];
   let moves = ssa_arg_moves(ins, homes, destinations, asmcore.new_state());

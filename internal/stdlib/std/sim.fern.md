@@ -471,7 +471,7 @@ function __slot_add(s: Sim, slot: WorkerSlot): i32 {
   return slots.len();
 }
 
-function __slot_set(s: Sim, index: i32, slot: WorkerSlot): void {
+function __slot_set(s: Sim, index: i32, slot: WorkerSlot): () {
   s.workers.set(s.workers.get().with(index, slot));
 }
 
@@ -502,7 +502,7 @@ function __adopt_thunk(root: usize): () => usize {
 // Seeded turns of the parked workers. With `until` at a worker, the turns go
 // on until that worker is done. Otherwise each turn is the seed's call, and
 // the spawner goes on when the seed says so.
-function __worker_turns(s: Sim, until: i32): void {
+function __worker_turns(s: Sim, until: i32): () {
   while (true) {
     if (until >= 0) {
       if (s.workers.get()[until].done) {
@@ -551,7 +551,7 @@ function __next_slot(s: Sim): i32 {
   return ties[__roll(s, ties.len())];
 }
 
-function __resume_slot(s: Sim, index: i32): void {
+function __resume_slot(s: Sim, index: i32): () {
   let slot = s.workers.get()[index];
   unsafe {
     // The slot holds the id and the rooted thunk of the task that parked.

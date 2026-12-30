@@ -8,7 +8,7 @@ import "std/i32";
 
 enum Slot { Named(i32), Empty }
 
-function by_params(exit: (i32) => void, eprint: (string) => void, n: i32): i32 {
+function by_params(exit: (i32) => (), eprint: (string) => (), n: i32): i32 {
   assert(n > 0, "n must be positive");
   exit(n);
   eprint("param");
@@ -22,7 +22,7 @@ function by_values(exit: i32, eprint: string): i32 {
 }
 
 function by_lets(n: i32): i32 {
-  let exit: (i32) => void = (c: i32): void => { print(f"let exit {c}"); };
+  let exit: (i32) => () = (c: i32): () => { print(f"let exit {c}"); };
   let eprint: i32 = 7;
   assert(n < eprint, "n too large");
   exit(n);
@@ -49,12 +49,12 @@ function in_closure(exit: i32): i32 {
   return check(1);
 }
 
-function later_param(exit: (i32) => void): i32 {
+function later_param(exit: (i32) => ()): i32 {
   todo("later");
 }
 
 function later_let(n: i32): string {
-  let eprint: (string) => void = (s: string): void => { print(s); };
+  let eprint: (string) => () = (s: string): () => { print(s); };
   let exit: i32 = n;
   todo;
 }
@@ -71,14 +71,14 @@ function later_pattern(s: Slot): i32 {
 }
 
 function main(): i32 {
-  let a: i32 = by_params((c: i32): void => { print(f"param exit {c}"); }, (s: string): void => { print(s); }, 2);
+  let a: i32 = by_params((c: i32): () => { print(f"param exit {c}"); }, (s: string): () => { print(s); }, 2);
   let b: i32 = by_values(3, "four");
   let c: i32 = by_lets(5);
   let d: i32 = by_pattern(Named(6)) + in_closure(7);
   let e: i32 = later_pattern(Named(1));
   print(f"{a} {b} {c} {d} {e}");
   if (e < 0) {
-    later_param((c: i32): void => {});
+    later_param((c: i32): () => {});
     print(later_let(e));
   }
   return 0;

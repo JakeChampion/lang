@@ -2,7 +2,7 @@ struct P[T] {
   a: T,
 }
 
-function main(): void {
+function main(): () {
   let o = Some(P { a: 2 });
   let z: Option[P[u8]] = o;
   match (z) {

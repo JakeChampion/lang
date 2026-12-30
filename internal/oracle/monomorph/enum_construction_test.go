@@ -114,7 +114,7 @@ func TestQualifiedVariantPatternOfAClonedEnum(t *testing.T) {
 		`let n: u8 = 2; let o: Two[string, u8] = Two.Has(None, n); print(match (o) { Two.Has(_, y) => y, Two.Nil => 0 });`,
 		`let n: u8 = 2; let o: Two[string, u8] = Two.Has(None, n); if let Two.Has(Some(s), _) = o { print(s); }`,
 	} {
-		prog, _, err := modload.LoadSource(decls + "function main(): void { " + body + " }\n")
+		prog, _, err := modload.LoadSource(decls + "function main(): () { " + body + " }\n")
 		if err != nil {
 			t.Fatal(err)
 		}

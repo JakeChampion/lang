@@ -53,14 +53,14 @@ pub function event(value: vorbisfile.Event, formats: [u8], expected: [u8], progr
   return Ok(Progress { link: link, position: position, sample: sample, tags: tags, ended: ended });
 }
 
-pub function finish(progress: Progress, formats: [u8], expected: [u8]): Result[void, string] {
+pub function finish(progress: Progress, formats: [u8], expected: [u8]): Result[(), string] {
   if (progress.tags != progress.ended || progress.ended != formats.len() / 12 || progress.sample * 4 != expected.len()) {
     return Err("incomplete stream events");
   }
   return Ok(());
 }
 
-pub function run(encoded: [u8], formats: [u8], expected: [u8], chunk: i32): Result[void, string] {
+pub function run(encoded: [u8], formats: [u8], expected: [u8], chunk: i32): Result[(), string] {
   let decoder = match (vorbisfile.decoder(vorbisfile.default_limits())) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
   let at = 0;
   let progress = create();

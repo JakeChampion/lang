@@ -13,7 +13,7 @@ Seekable callers verify the optional APE header at the returned tag boundary.
 import "std/audio/pcm";
 import "std/audio/wire";
 
-function id3_footer(input: [u8], at: i32, size: i32): Result[void, pcm.AudioError] {
+function id3_footer(input: [u8], at: i32, size: i32): Result[(), pcm.AudioError] {
   let f = at + 10 + size;
   if (!wire.tag(input, f, "3DI")) {
     return Err(pcm.Header);
@@ -153,7 +153,7 @@ pub function inspect_id3(input: [u8]): Result[Id3, pcm.AudioError] {
   return Ok(Id3 { payload_bytes: bytes, footer: footer });
 }
 
-pub function check_footer(input: [u8], header: [u8]): Result[void, pcm.AudioError] {
+pub function check_footer(input: [u8], header: [u8]): Result[(), pcm.AudioError] {
   if (input.len() < 10 || header.len() != 10) {
     return Err(pcm.Truncated);
   }
@@ -205,7 +205,7 @@ pub function (own state: Trailer) feed(input: [u8]): Result[Trailer, pcm.AudioEr
   return Ok(Trailer { ...state, first: first, last: last, bytes: state.bytes + input.len() as i64 });
 }
 
-function complete_ape(state: Trailer, end: i64, at: i32): Result[void, pcm.AudioError] {
+function complete_ape(state: Trailer, end: i64, at: i32): Result[(), pcm.AudioError] {
   if (end < 32i64 || at < 32 || !wire.tag(state.last, at - 32, "APETAGEX")) {
     return Err(pcm.Header);
   }
@@ -220,7 +220,7 @@ function complete_ape(state: Trailer, end: i64, at: i32): Result[void, pcm.Audio
   return Ok(());
 }
 
-pub function (state: Trailer) finish(): Result[void, pcm.AudioError] {
+pub function (state: Trailer) finish(): Result[(), pcm.AudioError] {
   let end = state.bytes;
   let at = state.last.len();
   if (end >= 128i64 && wire.tag(state.last, at - 128, "TAG")) {

@@ -12,7 +12,7 @@ import "./ssacreditboxed" as boxed;
 import "./ssacreditsparse" as sparse;
 import "./ssacreditbranch" as branch;
 
-function require(ok: bool, id: i32): void {
+function require(ok: bool, id: i32): () {
   if (!ok) {
     exit(id);
   }
@@ -32,7 +32,7 @@ function body(sub: ircore.Sub, name: string): ssa.SFunc {
 }
 
 function source(): string {
-  return source_with_assertion("@noinline\nfunction require(ok: bool, code: i32): void { if (!ok) { exit(code); } }\n");
+  return source_with_assertion("@noinline\nfunction require(ok: bool, code: i32): () { if (!ok) { exit(code); } }\n");
 }
 
 function source_with_assertion(assertion: string): string {
@@ -45,7 +45,7 @@ function source_with_assertion(assertion: string): string {
     + "function main(): i32 { let c = Leaf { n: 7, a: 0, b: 0, c: 0, d: 0 }; let p = handoff(true,c,c,c); return boxed_result(p); }\n";
 }
 
-function expect(p: helper.Proof, name: string, why: string): void {
+function expect(p: helper.Proof, name: string, why: string): () {
   let ok = why == "proved checked-capacity consumer invocation";
   if (p.ok != ok || p.function_name != name || p.message != why) {
     print(p.function_name + ": " + p.message + " expected: " + why);
@@ -163,7 +163,7 @@ function mutated(f: ssa.SFunc, mode: i32): ssa.SFunc {
   return ssa.SFunc { ...f, blocks: blocks, nvals: nvals };
 }
 
-function controls(sub: ircore.Sub, f: ssa.SFunc, assertion: ssa.SFunc): void {
+function controls(sub: ircore.Sub, f: ssa.SFunc, assertion: ssa.SFunc): () {
   let reasons = ["invalid storage donor generation", "parent allocation size mismatch", "releasing a shared child slot", "storage transfer requires one old parent credit", "old parent used after release", "old parent used after release", "old parent used after release", "old parent used after release", "old parent used after release", "result shape not initialized", "result has stale or uninitialized slot", "unsupported reuse operation", "storage transfer requires discharged children"];
   for mode in 1..=reasons.len() {
     let p = check(sub, mutated(f, mode), assertion);
@@ -191,13 +191,13 @@ function unsafe_storage(name: string, unique: bool): ssa.SFunc {
   return ssa.SFunc { name: name, nparams: 2, nvals: 5, blocks: [entry, yes, no], entry: 0, takes_env: false };
 }
 
-function target_checks(target: string): void {
+function target_checks(target: string): () {
   let sub = semlower.driven(boxed.parsed(source(), ["parent", "replace", "handoff"]), target).sub;
-  branch.run(source_with_assertion("function require(ok: bool, code: i32): void { return; }\n"), target);
+  branch.run(source_with_assertion("function require(ok: bool, code: i32): () { return; }\n"), target);
   let f = body(sub, "replace");
   let assertion = body(sub, "require");
   expect(check(sub, f, assertion), "replace", "scalar call may exit with unproved caller obligations");
-  let safe = semlower.driven(parser.parse_module(lexer.tokenize("@noinline\nfunction require(ok: bool, code: i32): void { return; }\nfunction main(): i32 { require(true,1); return 0; }\n")), target).sub;
+  let safe = semlower.driven(parser.parse_module(lexer.tokenize("@noinline\nfunction require(ok: bool, code: i32): () { return; }\nfunction main(): i32 { require(true,1); return 0; }\n")), target).sub;
   expect(check(sub, f, body(safe, "require")), "replace", "proved checked-capacity consumer invocation");
   expect(check(sub, ssa.form(f).f, body(safe, "require")), "replace", "proved checked-capacity consumer invocation");
   controls(sub, f, body(safe, "require"));

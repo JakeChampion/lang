@@ -96,7 +96,7 @@ function segment(audio: Samples, first: i32, last: i32, match_volume: bool): Res
   return wav.encode(samples, format, limits()).map_err((error: pcm.AudioError): string => error.message());
 }
 
-pub function discard(parts: api.LocalAudio[]): void {
+pub function discard(parts: api.LocalAudio[]): () {
   for part in parts {
     if (part.temporary) {
       let removed = remove_file(part.path);

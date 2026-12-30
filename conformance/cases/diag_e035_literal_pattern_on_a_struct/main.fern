@@ -8,6 +8,6 @@ function f(l: Line): i32 {
   return match (l) { 5 => 1, _ => 2 };
 }
 
-function main(): void {
+function main(): () {
   print(f(Line { n: 1, length: (2, 3) }));
 }

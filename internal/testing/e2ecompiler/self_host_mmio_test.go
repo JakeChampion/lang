@@ -59,7 +59,7 @@ func TestSelfHostMMIOAccessesSurvive(t *testing.T) {
 
 // ring writes a descriptor, then rings the doorbell. The fence keeps the order of
 // the two stores for the device.
-const fenceRingSrc = `@noinline function ring(p: usize): void {
+const fenceRingSrc = `@noinline function ring(p: usize): () {
   unsafe {
     __mmio_store32(p, 7);
   }

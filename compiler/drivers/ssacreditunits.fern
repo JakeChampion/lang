@@ -6,7 +6,7 @@ import "../ircore";
 import "../physicalbody";
 import "./ssacredithelperorigins" as helpers;
 
-function require(ok: bool, code: i32): void {
+function require(ok: bool, code: i32): () {
   if (!ok) {
     exit(code);
   }
@@ -56,7 +56,7 @@ function tail(g: ircore.Gated, u: ircore.Units, k: i32, start: i32): i32 {
   return i;
 }
 
-function selected(g: ircore.Gated, u: ircore.Units): void {
+function selected(g: ircore.Gated, u: ircore.Units): () {
   require(u.mods.len() == 4 && u.physical.len() == 4 && u.caches[3].len() == 0, 173);
   require(u.physical[3].rows.len() == 0 && u.physical[3].producers.len() == 2, 174);
   let seen = 0;
@@ -74,8 +74,8 @@ function selected(g: ircore.Gated, u: ircore.Units): void {
   require(seen == g.im.funcs.len() && u.loose.len() == 1 && u.loose[0].name == "loose" && g.cache.len() > g.im.funcs.len(), 182);
 }
 
-function run_target(target: string): void {
-  let source = "struct Token { n: i32 } trait Drop { function (self: Self) drop(): void; } impl Drop for Token { function (self: Self) drop(): void {} } @noinline function first(): i32 { return loose(); } @noinline function loose(): i32 { return 7; } @noinline function keyed(m: Map[(i32, i32), i32]): Map[(i32, i32), i32] { return m; } function main(): i32 { let t = Token { n: 3 }; return first() + t.n; }";
+function run_target(target: string): () {
+  let source = "struct Token { n: i32 } trait Drop { function (self: Self) drop(): (); } impl Drop for Token { function (self: Self) drop(): () {} } @noinline function first(): i32 { return loose(); } @noinline function loose(): i32 { return 7; } @noinline function keyed(m: Map[(i32, i32), i32]): Map[(i32, i32), i32] { return m; } function main(): i32 { let t = Token { n: 3 }; return first() + t.n; }";
   let d = semlower.driven(parser.parse_module(lexer.tokenize(source)), target);
   let g = semlower.program(d);
   require(g.physical.rows.len() == g.cache.len() && g.physical.producers.len() == 2, 169);
@@ -99,7 +99,7 @@ function run_target(target: string): void {
   }
 }
 
-pub function run(): void {
+pub function run(): () {
   for target in ["arm64-linux", "x86-64-linux", "wasm32-wasi"] {
     run_target(target);
     let d = semlower.driven(parser.parse_module(lexer.tokenize("")), target);

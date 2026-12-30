@@ -19,7 +19,7 @@ func TestSelfHostRawWordConstantOffsets(t *testing.T) {
 	for _, tc := range cases {
 		fmt.Fprintf(&source, "@noinline function peek_%s(p: usize): usize { return __raw_load_ptr(p, %d); }\n", tc.name, tc.index)
 		if tc.index > 0 {
-			fmt.Fprintf(&source, "@noinline function poke_%s(p: usize, n: usize): void { __raw_store_ptr(p, %d, n); }\n", tc.name, tc.index)
+			fmt.Fprintf(&source, "@noinline function poke_%s(p: usize, n: usize): () { __raw_store_ptr(p, %d, n); }\n", tc.name, tc.index)
 		}
 	}
 	source.WriteString("function main(): i32 { let p: usize = __raw_arr_box(4097); let status: i32 = 0;\n")

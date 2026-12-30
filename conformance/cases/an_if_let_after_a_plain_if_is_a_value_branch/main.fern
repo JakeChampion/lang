@@ -13,7 +13,7 @@ function computed(n: i32): i32 {
 function alternatives(n: i32): string {
   return if (n > 5) { "big" } else if let 1 | 2 = n { "low" } else if (n > 3) { "mid" } else { "other" };
 }
-function main(): void {
+function main(): () {
   print(chain(Half(3), 1)); print(chain(Empty, 0)); print(chain(Full(8), 0)); print(chain(Half(3), 2));
   print(one(Full(6), 0)); print(one(Half(6), 0)); print(one(Empty, 5));
   print(computed(2)); print(computed(9)); print(computed(0));

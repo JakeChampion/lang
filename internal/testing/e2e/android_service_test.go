@@ -47,7 +47,7 @@ pub function no_wifi(ctx: usize): i32 {
   return if (multicast.lock.is_null()) { 0 } else { 1 };
 }
 
-pub function halt(ctx: usize): void {
+pub function halt(ctx: usize): () {
   service.stop(ctx, CLASS);
 }
 

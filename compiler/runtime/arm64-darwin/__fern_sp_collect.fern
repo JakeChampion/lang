@@ -50,7 +50,7 @@ function __fern_sp_collect(pid: i32, in_w: i32, out_r: i32, err_r: i32, input: s
 
 // Fills the block `st`. With input, the write end does not block and does not
 // raise SIGPIPE. Without input, the write end is closed.
-function __fern_sp_begin(st: usize, in_w: i32, out_r: i32, err_r: i32, ilen: i32): void {
+function __fern_sp_begin(st: usize, in_w: i32, out_r: i32, err_r: i32, ilen: i32): () {
   __store_i32(st + 24, 0);
   let fd = in_w;
   if (ilen == 0) {
@@ -107,7 +107,7 @@ function __fern_sp_fill(st: usize, k: i32, dst: usize, room: i32): i32 {
 }
 
 // Closes the pipe of pollfd `k`, and makes poll skip it.
-function __fern_sp_shut(st: usize, k: i32): void {
+function __fern_sp_shut(st: usize, k: i32): () {
   let fd = __load_i32(st + (k * 8) as usize);
   if (fd >= 0) {
     __syscall3(6, fd as i64, 0, 0);

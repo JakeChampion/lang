@@ -6,7 +6,7 @@ struct P[T] { p: (T, i32) }
 
 struct A[T] { xs: T[] }
 
-function main(): void {
+function main(): () {
   let w = W { o: Opt.Some(250) };
   match (w.o) {
     Opt.Some(v) => {

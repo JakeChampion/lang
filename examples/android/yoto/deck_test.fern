@@ -144,7 +144,7 @@ function test_fonts(): text.Fonts {
   return text.load(found, weights, (path: string): u8[] => read_file_bytes(path).unwrap_or([]));
 }
 
-function preview(s: sim.Sim[deck.Model, deck.Msg], name: string): void {
+function preview(s: sim.Sim[deck.Model, deck.Msg], name: string): () {
   if let Some(dir) = env("STORY_DECK_UI_PNG") {
     let frame = sim.picture(s);
     let saved = testkit.save_png(frame, dir + "/" + name + ".png");
@@ -157,7 +157,7 @@ function no_audio(): phone.Output {
     open: (address: string): Option[player.Player] => None,
     start: (media: player.Player): bool => false,
     pause: (media: player.Player): bool => false,
-    close: (media: player.Player): void => {},
+    close: (media: player.Player): () => {},
     seek: (media: player.Player, ms: i64): bool => false,
     position: (media: player.Player): i64 => 0i64,
     duration: (media: player.Player): i64 => 0i64,
@@ -405,7 +405,7 @@ function test_phone_playback(): test.TestOutcome {
     },
     start: (media: player.Player): bool => true,
     pause: (media: player.Player): bool => true,
-    close: (media: player.Player): void => closes.set(closes.get() + 1),
+    close: (media: player.Player): () => closes.set(closes.get() + 1),
   };
   let queue = [api.Stream { title: "Intro", url: "https://example.com/intro", chapter: "01", key: "01", art: "" }, api.Stream { title: "Fox at dusk", url: "https://example.com/fox", chapter: "01", key: "03", art: "" }];
   let state = phone.apply(phone.received(m.phone, m.phone.revision, Ok(queue)), output);

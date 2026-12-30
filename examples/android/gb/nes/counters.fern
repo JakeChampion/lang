@@ -6,7 +6,7 @@ import "./state";
 
 // The counter of the chips of one maker counts lines of 341 dots, or
 // cycles. The mode has the bit 2 to count, and the bit 4 for cycles.
-function line_counter(g: block.Block): void {
+function line_counter(g: block.Block): () {
   if ((banks.chip(g, banks.MODE) & 2) == 0) {
     return;
   }
@@ -26,7 +26,7 @@ function line_counter(g: block.Block): void {
   }
 }
 
-function line_counter_mode(g: block.Block, v: i32): void {
+function line_counter_mode(g: block.Block, v: i32): () {
   banks.set_chip(g, banks.MODE, v);
   if ((v & 2) != 0) {
     banks.set_chip(g, banks.COUNT, banks.chip(g, banks.LATCH));
@@ -36,7 +36,7 @@ function line_counter_mode(g: block.Block, v: i32): void {
 }
 
 // The program saw the interrupt: the bit 0 of the mode tells to go on.
-function line_counter_seen(g: block.Block): void {
+function line_counter_seen(g: block.Block): () {
   let mode = banks.chip(g, banks.MODE);
   banks.set_chip(g, banks.MODE, mode & ~2 | (mode & 1) << 1);
   banks.calm(g);
@@ -61,7 +61,7 @@ function two_register(g: block.Block, a: i32): i32 {
   return if (kind == 23) { lines_of(a, 0x05, 0x0A) } else { lines_of(a, 0x0A, 0x05) };
 }
 
-function two_programs(g: block.Block): void {
+function two_programs(g: block.Block): () {
   let swap = if ((banks.chip(g, banks.SELECT) & 2) != 0) { 2 } else { 0 };
   banks.prg8(g, swap, banks.chip(g, 8));
   banks.prg8(g, 1, banks.chip(g, 9));
@@ -71,7 +71,7 @@ function two_programs(g: block.Block): void {
 
 // Half of a bank of the tiles: a register of 4 bits. The chip 22 does not
 // use the lowest bit.
-function two_tiles(g: block.Block, a: i32, r: i32, v: i32): void {
+function two_tiles(g: block.Block, a: i32, r: i32, v: i32): () {
   let slot = ((a >> 12) - 11) * 2 + (r >> 1);
   let old = banks.chip(g, slot);
   let bank = if ((r & 1) == 0) { old & 0x1F0 | v & 15 } else { old & 15 | (v & 31) << 4 };
@@ -79,7 +79,7 @@ function two_tiles(g: block.Block, a: i32, r: i32, v: i32): void {
   banks.chr(g, slot, if (block.get(g, state.MAPPER) == 22) { bank >> 1 } else { bank }, 1);
 }
 
-function two_control(g: block.Block, r: i32, v: i32): void {
+function two_control(g: block.Block, r: i32, v: i32): () {
   if (r >= 2) {
     banks.set_chip(g, banks.SELECT, v);
     two_programs(g);
@@ -88,7 +88,7 @@ function two_control(g: block.Block, r: i32, v: i32): void {
   }
 }
 
-function two_counter(g: block.Block, r: i32, v: i32): void {
+function two_counter(g: block.Block, r: i32, v: i32): () {
   let latch = banks.chip(g, banks.LATCH);
   match (r) {
     0 => {
@@ -106,7 +106,7 @@ function two_counter(g: block.Block, r: i32, v: i32): void {
   }
 }
 
-function two(g: block.Block, a: i32, v: i32): void {
+function two(g: block.Block, a: i32, v: i32): () {
   let r = two_register(g, a);
   let page = a >> 12;
   if (page == 8 || page == 10) {
@@ -122,7 +122,7 @@ function two(g: block.Block, a: i32, v: i32): void {
 }
 
 // The chips 24 and 26, VRC6, without their sound.
-function six(g: block.Block, a: i32, v: i32): void {
+function six(g: block.Block, a: i32, v: i32): () {
   let r = if (block.get(g, state.MAPPER) == 24) { a & 3 } else { lines_of(a, 2, 1) };
   let page = a >> 12;
   if (page == 8) {
@@ -139,7 +139,7 @@ function six(g: block.Block, a: i32, v: i32): void {
 }
 
 // The registers of a line counter with a latch of 8 bits.
-function whole_counter(g: block.Block, r: i32, v: i32): void {
+function whole_counter(g: block.Block, r: i32, v: i32): () {
   if (r == 0) {
     banks.set_chip(g, banks.LATCH, v);
   } else if (r == 1) {
@@ -150,7 +150,7 @@ function whole_counter(g: block.Block, r: i32, v: i32): void {
 }
 
 // The chip 85, VRC7, without its sound.
-function seven(g: block.Block, a: i32, v: i32): void {
+function seven(g: block.Block, a: i32, v: i32): () {
   let odd = if ((a & 0x18) != 0) { 1 } else { 0 };
   let r = ((a >> 12) - 8) * 2 + odd;
   if (r < 3) {
@@ -165,7 +165,7 @@ function seven(g: block.Block, a: i32, v: i32): void {
 }
 
 // The chip 73, VRC3: a bank of the program and a counter of 16 bits.
-function vrc3(g: block.Block, a: i32, v: i32): void {
+function vrc3(g: block.Block, a: i32, v: i32): () {
   let r = (a >> 12) - 8;
   if (r < 4) {
     banks.set_chip(g, banks.LATCH, banks.chip(g, banks.LATCH) & ~(15 << r * 4) | (v & 15) << r * 4);
@@ -182,7 +182,7 @@ function vrc3(g: block.Block, a: i32, v: i32): void {
   }
 }
 
-function vrc3_count(g: block.Block): void {
+function vrc3_count(g: block.Block): () {
   if ((banks.chip(g, banks.MODE) & 2) == 0) {
     return;
   }
@@ -197,7 +197,7 @@ function vrc3_count(g: block.Block): void {
 }
 
 // The chip 75, VRC1.
-function vrc1(g: block.Block, a: i32, v: i32): void {
+function vrc1(g: block.Block, a: i32, v: i32): () {
   let r = (a >> 12) - 8;
   if ((r & 1) == 0 && r < 6) {
     banks.prg8(g, r / 2, v & 15);
@@ -213,7 +213,7 @@ function vrc1(g: block.Block, a: i32, v: i32): void {
 }
 
 // The bank at 6000 is in the ROM, or in the memory of the cartridge.
-function fme_low(g: block.Block, v: i32): void {
+function fme_low(g: block.Block, v: i32): () {
   if ((v & 0x40) == 0) {
     let count = block.get(g, state.PRG_BYTES) / 0x2000;
     block.set(g, state.PRG6, state.ROM + banks.wrapped(v & 0x3F, count) * 0x2000);
@@ -225,7 +225,7 @@ function fme_low(g: block.Block, v: i32): void {
 
 // The chip 69: a register that chooses one of 16 more, and a counter of
 // cycles.
-function fme(g: block.Block, a: i32, v: i32): void {
+function fme(g: block.Block, a: i32, v: i32): () {
   if (a < 0xA000) {
     banks.set_chip(g, banks.SELECT, v & 15);
     return;
@@ -251,7 +251,7 @@ function fme(g: block.Block, a: i32, v: i32): void {
   }
 }
 
-function fme_count(g: block.Block): void {
+function fme_count(g: block.Block): () {
   if ((banks.chip(g, banks.MODE) & 0x80) == 0) {
     return;
   }
@@ -264,7 +264,7 @@ function fme_count(g: block.Block): void {
 
 // The chip 19 of Namco, without its sound. Its memory of 128 bytes is at
 // the start of the memory of the chip 5.
-function namco(g: block.Block, a: i32, v: i32): void {
+function namco(g: block.Block, a: i32, v: i32): () {
   let r = a >> 11;
   if (r >= 16 && r < 24) {
     banks.chr(g, r - 16, v, 1);
@@ -281,13 +281,13 @@ function namco(g: block.Block, a: i32, v: i32): void {
   }
 }
 
-function namco_next(g: block.Block, at: i32): void {
+function namco_next(g: block.Block, at: i32): () {
   if ((at & 0x80) != 0) {
     banks.set_chip(g, banks.SELECT, at + 1 & 0x7F | 0x80);
   }
 }
 
-pub function namco_low(g: block.Block, a: i32, v: i32): void {
+pub function namco_low(g: block.Block, a: i32, v: i32): () {
   if (a < 0x5000) {
     let at = banks.chip(g, banks.SELECT);
     block.set_byte(g, state.CHIP_RAM + (at & 0x7F), v);
@@ -315,7 +315,7 @@ pub function namco_read(g: block.Block, a: i32): i32 {
   return if (a < 0x5800) { banks.chip(g, banks.COUNT) & 255 } else { banks.chip(g, banks.COUNT) >> 8 | banks.chip(g, banks.MODE) << 7 };
 }
 
-function namco_count(g: block.Block): void {
+function namco_count(g: block.Block): () {
   let count = banks.chip(g, banks.COUNT);
   if (banks.chip(g, banks.MODE) != 0 && count < 0x7FFF) {
     banks.set_chip(g, banks.COUNT, count + 1);
@@ -326,7 +326,7 @@ function namco_count(g: block.Block): void {
 }
 
 // One cycle of the processor passes on a chip that counts them.
-pub function count(g: block.Block): void {
+pub function count(g: block.Block): () {
   let kind = block.get(g, state.MAPPER);
   if (kind == 69) {
     fme_count(g);
@@ -340,7 +340,7 @@ pub function count(g: block.Block): void {
 }
 
 // A write of `v` to the address `a` from 8000.
-pub function write(g: block.Block, a: i32, v: i32): void {
+pub function write(g: block.Block, a: i32, v: i32): () {
   match (block.get(g, state.MAPPER)) {
     19 => {
       namco(g, a, v);

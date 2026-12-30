@@ -65,7 +65,7 @@ function probe_core(db: kv_config_core.Db, tape: kv_workload.Tape, c: kv_workloa
   return kv_workload.bytes_digest(digest, db.output, db.out_count);
 }
 
-function export_core(db: kv_config_core.Db): void {
+function export_core(db: kv_config_core.Db): () {
   for i in 0..db.slots {
     if (db.used[i] != 0) {
       print(f"entry,{kv_workload.hex(db.keys, i * db.key_bytes, db.key_bytes)},{kv_workload.hex(db.values, i * db.value_bytes, db.value_bytes)}");
@@ -148,7 +148,7 @@ function probe_map(db: kv_config_map.Db, tape: kv_workload.Tape, c: kv_workload.
   return kv_workload.bytes_digest(digest, db.output, db.output.len());
 }
 
-function export_map(db: kv_config_map.Db): void {
+function export_map(db: kv_config_map.Db): () {
   for key in db.entries.keys() {
     let value = db.entries.get_or(key, "");
     print(f"entry,{kv_workload.hex(key.bytes(), 0, db.key_bytes)},{kv_workload.hex(value.bytes(), 0, db.value_bytes)}");
@@ -230,7 +230,7 @@ function probe_pmap(db: kv_config_pmap.Db, tape: kv_workload.Tape, c: kv_workloa
   return kv_workload.bytes_digest(digest, db.output, db.output.len());
 }
 
-function export_pmap(db: kv_config_pmap.Db): void {
+function export_pmap(db: kv_config_pmap.Db): () {
   for key in db.entries.keys() {
     let value = db.entries.get_or(key, "");
     print(f"entry,{kv_workload.hex(key.bytes(), 0, db.key_bytes)},{kv_workload.hex(value.bytes(), 0, db.value_bytes)}");

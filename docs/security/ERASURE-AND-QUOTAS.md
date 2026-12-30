@@ -56,7 +56,7 @@ On x86-64 the instructions that Valgrind counts grow by these amounts. Valgrind 
 
 ## Erasure
 
-`std/crypto` gains `erase[T: ops.Zero](own xs: T[]): void`.
+`std/crypto` gains `erase[T: ops.Zero](own xs: T[]): ()`.
 It takes an owned array of any element type that has a zero, such as `u8[]`, `u32[]`, `i64[]` or `f64[]`.
 It writes `T.zero()` into every element with `with`, which stores in place when no other reference shares the array.
 Uniquely held storage contains zeroes at release.

@@ -22,7 +22,7 @@ function five(g: block.Block, a: i32): i32 {
 
 // The bank of 8 KB of the program or of the memory of the cartridge that
 // the register value `v` gives.
-function five_prg(g: block.Block, slot: i32, v: i32): void {
+function five_prg(g: block.Block, slot: i32, v: i32): () {
   if ((v & 0x80) != 0 || slot == 3) {
     banks.prg8(g, slot, v & 0x7F);
   } else {
@@ -31,7 +31,7 @@ function five_prg(g: block.Block, slot: i32, v: i32): void {
 }
 
 // The registers of the banks of the program are 5113 to 5117.
-function five_programs(g: block.Block): void {
+function five_programs(g: block.Block): () {
   let mode = five(g, 0) & 3;
   banks.ram(g, five(g, 0x13), 3);
   let last = five(g, 0x17);
@@ -60,7 +60,7 @@ function five_programs(g: block.Block): void {
 
 // The program wrote the first register of the display. The chip 5 has a
 // set of banks for the background while the objects have 16 lines.
-pub function controlled(g: block.Block): void {
+pub function controlled(g: block.Block): () {
   if (block.get(g, state.MAPPER) == 5) {
     let split = (block.get(g, state.CTRL) & 0x20) != 0 || banks.chip(g, LAST_SET) != 0;
     block.set(g, state.SPLIT_CHR, if (split) { 1 } else { 0 });
@@ -69,7 +69,7 @@ pub function controlled(g: block.Block): void {
 
 // The two sets of the banks of the tiles: the registers 5120 to 5127, and
 // 5128 to 512B for the background. The size of a bank is 8 KB to 1 KB.
-function five_tiles(g: block.Block): void {
+function five_tiles(g: block.Block): () {
   let size = 8 >> (five(g, 1) & 3);
   for k in 0..8 {
     let slot = k | size - 1;
@@ -81,14 +81,14 @@ function five_tiles(g: block.Block): void {
 
 // The four tables of the names are in the memory of the console, in the
 // memory of the chip, or in the table with one name.
-function five_names(g: block.Block, v: i32): void {
+function five_names(g: block.Block, v: i32): () {
   let places = [state.NAME_RAM, state.NAME_RAM + 0x400, state.CHIP_RAM, state.FILL];
   for k in 0..4 {
     block.set(g, state.NAMES + k, places[v >> k * 2 & 3]);
   }
 }
 
-function five_fill(g: block.Block): void {
+function five_fill(g: block.Block): () {
   for k in 0..0x3C0 {
     block.set_byte(g, state.FILL + k, five(g, 6));
   }
@@ -98,7 +98,7 @@ function five_fill(g: block.Block): void {
 }
 
 // A write to the registers 5100 to 5130.
-function five_register(g: block.Block, r: i32, v: i32): void {
+function five_register(g: block.Block, r: i32, v: i32): () {
   if (r < 0x18) {
     five_low(g, r, v);
   } else if (r >= 0x20 && r < 0x2C) {
@@ -111,7 +111,7 @@ function five_register(g: block.Block, r: i32, v: i32): void {
 }
 
 // A write to the registers 5100 to 5117.
-function five_low(g: block.Block, r: i32, v: i32): void {
+function five_low(g: block.Block, r: i32, v: i32): () {
   banks.set_chip(g, banks.FIVE + r, v);
   match (r) {
     1 => {
@@ -135,7 +135,7 @@ function five_low(g: block.Block, r: i32, v: i32): void {
   }
 }
 
-pub function write(g: block.Block, a: i32, v: i32): void {
+pub function write(g: block.Block, a: i32, v: i32): () {
   if (a >= 0x5C00) {
     block.set_byte(g, state.CHIP_RAM + (a & 0x3FF), v);
   } else if (a >= 0x5100 && a <= 0x5130) {
@@ -171,7 +171,7 @@ pub function read(g: block.Block, a: i32): i32 {
 
 // The display starts the line `line`, from 0 to 240. `on` tells that it
 // reads the tiles. The chip 5 counts the lines.
-pub function line(g: block.Block, line: i32, on: bool): void {
+pub function line(g: block.Block, line: i32, on: bool): () {
   if (block.get(g, state.MAPPER) != 5) {
     return;
   }
@@ -197,7 +197,7 @@ pub function extended(g: block.Block, v: i32): i32 {
 }
 
 // A write to the memory of the chip 5 through a bank of the program.
-pub function store(g: block.Block, a: i32, v: i32): void {
+pub function store(g: block.Block, a: i32, v: i32): () {
   let at = block.get(g, state.PRG + (a >> 13 & 3)) + (a & 0x1FFF);
   if (at < state.ROM) {
     block.set_byte(g, at, v);
@@ -206,7 +206,7 @@ pub function store(g: block.Block, a: i32, v: i32): void {
 }
 
 // The banks at the start.
-pub function start(g: block.Block): void {
+pub function start(g: block.Block): () {
   banks.set_chip(g, banks.FIVE, 3);
   banks.set_chip(g, banks.FIVE + 1, 3);
   banks.set_chip(g, banks.FIVE + 0x17, 0xFF);

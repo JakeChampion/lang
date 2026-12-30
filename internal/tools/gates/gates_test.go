@@ -43,7 +43,7 @@ func TestCheckPlacesEntryModuleViolations(t *testing.T) {
 	}{
 		{"ambient", "", `import "std/http";
 import "std/platform";
-function helper(): void { eprint("hit"); }
+function helper(): () { eprint("hit"); }
 function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
     helper();
     return http.ok("");

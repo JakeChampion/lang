@@ -112,14 +112,14 @@ pub function request(host: string, port: i32, line: string, code: string, roots:
   return Request { ...r, out: command };
 }
 
-function close_slot(slot: Cell[Option[Socket]]): void {
+function close_slot(slot: Cell[Option[Socket]]): () {
   if let Some(sock) = slot.replace(None) {
     let closed = net.close(sock);
   }
 }
 
 // Closes the sockets of a request that the app does not need now.
-pub function cancel(r: Request): void {
+pub function cancel(r: Request): () {
   close_slot(r.netd);
   close_slot(r.sock);
 }

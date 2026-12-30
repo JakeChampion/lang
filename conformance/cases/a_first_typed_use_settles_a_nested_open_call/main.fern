@@ -57,7 +57,7 @@ function inner[T](x: T): i32 {
   return s.len() + c.len();
 }
 
-function main(): void {
+function main(): () {
   let b = all2(of2([]));
   let n: u8[] = b;
   print(n.len());

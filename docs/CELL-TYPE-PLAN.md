@@ -197,7 +197,7 @@ c.set(n + 1);                     // in-place write — a statement, returns voi
 - `cell_new(initial: T): Cell[T]` — a builtin constructor (parallels
   `map_new`), inferring `T` from the argument.
 - `(c: Cell[T]) get(): T` — load the slot.
-- `(c: Cell[T]) set(v: T): void` — store the slot **in place**.
+- `(c: Cell[T]) set(v: T): ()` — store the slot **in place**.
 
 `set` returns **void** on purpose: `Cell` is exactly where in-place
 mutation is sanctioned, so `c.set(v);` is a normal statement and is **not**

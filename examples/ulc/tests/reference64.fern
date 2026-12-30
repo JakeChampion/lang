@@ -31,7 +31,7 @@ function decode(path: string): Result[audio.Audio, string] {
   return Ok(audio.Audio { rate: h.rate, channels: h.channels, samples: output });
 }
 
-function run(): Result[void, string] {
+function run(): Result[(), string] {
   let argv = args();
   if (argv.len() != 3) {
     return Err("usage: reference64 INPUT.ulc OUTPUT.wav");

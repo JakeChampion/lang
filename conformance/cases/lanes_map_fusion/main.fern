@@ -68,7 +68,7 @@ function traced[T: Trace + ops.Add](x: T): T {
   return x.trace().add(x);
 }
 
-function line(tag: string, xs: f64[]): void {
+function line(tag: string, xs: f64[]): () {
   let out: string = tag;
   for x in xs {
     out = out + " " + x.to_string();
@@ -76,7 +76,7 @@ function line(tag: string, xs: f64[]): void {
   print(out);
 }
 
-function line32(tag: string, xs: f32[]): void {
+function line32(tag: string, xs: f32[]): () {
   let out: string = tag;
   for x in xs {
     out = out + " " + (x as f64).to_string();

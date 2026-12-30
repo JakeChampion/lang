@@ -17,7 +17,7 @@ function empty(): HeaderMap {
   return HeaderMap { names: [], values: [] };
 }
 
-function respond(next: (i32) => Option[u8[]], bg: Option[() => void]): HttpResponse {
+function respond(next: (i32) => Option[u8[]], bg: Option[() => ()]): HttpResponse {
   let filler: u8[] = [];
   return HttpResponse { status: 200, body: BodyChunks(ChunkProducer { next: next, idle_ms: 0, filler: filler, trailers: empty }), headers: empty(), trailers: empty(), background: bg };
 }
@@ -42,7 +42,7 @@ function chunks(r: HttpResponse): (i32) => i32 {
   return (i: i32): i32 => 0 - 1;
 }
 
-function both(r: HttpResponse, work: () => void): () => void {
+function both(r: HttpResponse, work: () => ()): () => () {
   match (r.background) {
     Some(first) => {
       return () => {
@@ -55,8 +55,8 @@ function both(r: HttpResponse, work: () => void): () => void {
   return work;
 }
 
-function control(r: HttpResponse): () => void {
-  let o: Option[() => void] = r.background;
+function control(r: HttpResponse): () => () {
+  let o: Option[() => ()] = r.background;
   match (o) {
     Some(first) => {
       return () => { first(); };
@@ -82,12 +82,12 @@ function main(): i32 {
   if (sized(0) != 3 || sized(5) != 0) {
     return 201;
   }
-  let run: () => void = both(r, () => log.set(log.get() * 10 + 2));
+  let run: () => () = both(r, () => log.set(log.get() * 10 + 2));
   run();
   if (log.get() != 12) {
     return 202;
   }
-  let again: () => void = control(r);
+  let again: () => () = control(r);
   again();
   if (log.get() != 121) {
     return 203;

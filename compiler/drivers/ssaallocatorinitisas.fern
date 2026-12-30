@@ -4,7 +4,7 @@ import "../ssadecrementtext" as text;
 import "../ssainlineuniqueisa" as registers;
 import "std/string";
 
-function require(ok: bool, group: string): void {
+function require(ok: bool, group: string): () {
   if (!ok) {
     print("allocator initialization instruction controls failed: " + group);
     exit(180);
@@ -21,13 +21,13 @@ function sample(code: string): isa.Op {
   return p.ops[0];
 }
 
-function same(a: isa.Op, b: isa.Op): void {
+function same(a: isa.Op, b: isa.Op): () {
   require(a.kind == b.kind && a.width == b.width && a.source == b.source && a.destination == b.destination, "same operation");
   require(a.base == b.base && a.index == b.index && a.scale == b.scale && a.offset == b.offset, "same address");
   require(a.immediate == b.immediate && a.condition == b.condition && a.target == b.target && a.symbol == b.symbol, "same operands");
 }
 
-function wide(): void {
+function wide(): () {
   let i = 0;
   for reg in registers.registers(false, 64) {
     for literal in ["0", "-1", "2147483647", "2147483648", "4294967296", "17179869184", "9223372036854775807", "-9223372036854775808"] {
@@ -47,7 +47,7 @@ function wide(): void {
   }
 }
 
-function xor_and_syscall(): void {
+function xor_and_syscall(): () {
   let i = 0;
   for reg in registers.registers(false, 32) {
     let op = sample("xorl " + reg + ", " + reg);
@@ -66,7 +66,7 @@ function xor_and_syscall(): void {
   }
 }
 
-function actual(output: string): void {
+function actual(output: string): () {
   let p = init.program(output);
   let old = isa.allocator_program(output);
   let body = text.allocator(output);
@@ -108,16 +108,16 @@ function actual_added(op: isa.Op, line: string): i32 {
   return 0;
 }
 
-function actual_advised(op: isa.Op): void {
+function actual_advised(op: isa.Op): () {
   require(op.kind == 36 && op.symbol == "17175674880" && op.width == 64 && op.destination == 6, "actual advised length");
 }
 
-function actual_wide(op: isa.Op, line: string): void {
+function actual_wide(op: isa.Op, line: string): () {
   require(op.kind == 36 && op.symbol == "17179869184" && op.width == 64, "actual wide size");
   require(op.destination == (if (line.ends_with("%rax")) { 0 } else { if (line.ends_with("%rsi")) { 6 } else { 1 } }), "actual wide destination");
 }
 
-function selection(): void {
+function selection(): () {
   let cycle = init.program(fixture(".Lcycle:\njmp .Lcycle\nsyscall"));
   require(cycle.error == "" && cycle.ops[1].target == 0 && cycle.ops[2].kind == 37, "cycle remains data");
   let outbound = sample("ja .Loutside");
@@ -128,7 +128,7 @@ function selection(): void {
   }
 }
 
-pub function run(output: string): void {
+pub function run(output: string): () {
   actual(output);
   wide();
   xor_and_syscall();

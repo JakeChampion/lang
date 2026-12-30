@@ -123,7 +123,7 @@ pub function state(canvases: mosaic.State, games: rally.State, fractals: fractal
   };
 }
 
-pub function record(state: State, req: HttpRequest, response: HttpResponse, started: i64): void {
+pub function record(state: State, req: HttpRequest, response: HttpResponse, started: i64): () {
   state.requests.set(state.requests.get() + 1);
   if (response.status >= 400 && response.status < 500) {
     state.client_errors.set(state.client_errors.get() + 1);

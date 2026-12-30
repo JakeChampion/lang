@@ -56,13 +56,13 @@ import "std/android/draw";
 function c_manager_create(): usize;
 
 @import("libcamera2ndk.so", "ACameraManager_delete")
-function c_manager_delete(manager: usize): void;
+function c_manager_delete(manager: usize): ();
 
 @import("libcamera2ndk.so", "ACameraManager_getCameraIdList")
 function c_id_list(manager: usize, out: usize): i32;
 
 @import("libcamera2ndk.so", "ACameraManager_deleteCameraIdList")
-function c_id_list_delete(list: usize): void;
+function c_id_list_delete(list: usize): ();
 
 @import("libcamera2ndk.so", "ACameraManager_getCameraCharacteristics")
 function c_characteristics(manager: usize, id: usize, out: usize): i32;
@@ -71,7 +71,7 @@ function c_characteristics(manager: usize, id: usize, out: usize): i32;
 function c_entry(meta: usize, tag: u32, out: usize): i32;
 
 @import("libcamera2ndk.so", "ACameraMetadata_free")
-function c_metadata_free(meta: usize): void;
+function c_metadata_free(meta: usize): ();
 
 @import("libcamera2ndk.so", "ACameraManager_openCamera")
 function c_open(manager: usize, id: usize, callbacks: usize, out: usize): i32;
@@ -83,13 +83,13 @@ function c_device_close(device: usize): i32;
 function c_request_create(device: usize, template: i32, out: usize): i32;
 
 @import("libcamera2ndk.so", "ACaptureRequest_free")
-function c_request_free(request: usize): void;
+function c_request_free(request: usize): ();
 
 @import("libcamera2ndk.so", "ACameraOutputTarget_create")
 function c_target_create(window: usize, out: usize): i32;
 
 @import("libcamera2ndk.so", "ACameraOutputTarget_free")
-function c_target_free(target: usize): void;
+function c_target_free(target: usize): ();
 
 @import("libcamera2ndk.so", "ACaptureRequest_addTarget")
 function c_request_add_target(request: usize, target: usize): i32;
@@ -98,13 +98,13 @@ function c_request_add_target(request: usize, target: usize): i32;
 function c_container_create(out: usize): i32;
 
 @import("libcamera2ndk.so", "ACaptureSessionOutputContainer_free")
-function c_container_free(container: usize): void;
+function c_container_free(container: usize): ();
 
 @import("libcamera2ndk.so", "ACaptureSessionOutput_create")
 function c_output_create(window: usize, out: usize): i32;
 
 @import("libcamera2ndk.so", "ACaptureSessionOutput_free")
-function c_output_free(output: usize): void;
+function c_output_free(output: usize): ();
 
 @import("libcamera2ndk.so", "ACaptureSessionOutputContainer_add")
 function c_container_add(container: usize, output: usize): i32;
@@ -131,13 +131,13 @@ function c_request_entry(request: usize, tag: u32, out: usize): i32;
 function c_stop_repeating(session: usize): i32;
 
 @import("libcamera2ndk.so", "ACameraCaptureSession_close")
-function c_session_close(session: usize): void;
+function c_session_close(session: usize): ();
 
 @import("libmediandk.so", "AImageReader_new")
 function c_reader_new(width: i32, height: i32, format: i32, images: i32, out: usize): i32;
 
 @import("libmediandk.so", "AImageReader_delete")
-function c_reader_delete(reader: usize): void;
+function c_reader_delete(reader: usize): ();
 
 @import("libmediandk.so", "AImageReader_getWindow")
 function c_reader_window(reader: usize, out: usize): i32;
@@ -149,7 +149,7 @@ function c_reader_listen(reader: usize, listener: usize): i32;
 function c_latest_image(reader: usize, out: usize): i32;
 
 @import("libmediandk.so", "AImage_delete")
-function c_image_delete(image: usize): void;
+function c_image_delete(image: usize): ();
 
 @import("libmediandk.so", "AImage_getTimestamp")
 function c_image_time(image: usize, out: usize): i32;
@@ -277,7 +277,7 @@ function camera_failed_entry(): usize;
 
 // The onImageAvailable of the reader. It writes one byte to the pipe, so the
 // loop wakes.
-function frame_ready(block: usize, reader: usize): void {
+function frame_ready(block: usize, reader: usize): () {
   unsafe {
     let wrote: i64 = c_write(__load_i32(block), block + 4 as usize, 1 as usize);
   }
@@ -285,10 +285,10 @@ function frame_ready(block: usize, reader: usize): void {
 
 // onDisconnected of the device, and onClosed, onReady and onActive of the
 // session.
-function camera_quiet(block: usize, object: usize): void {}
+function camera_quiet(block: usize, object: usize): () {}
 
 // onError of the device. The camera then gives no more frames.
-function camera_failed(block: usize, device: usize, error: i32): void {}
+function camera_failed(block: usize, device: usize, error: i32): () {}
 
 // The newest frame of `c`, when `e` is the Ready event of the camera.
 pub function event(c: Camera, e: android.Event): Option[Frame] {
@@ -307,7 +307,7 @@ pub function newest(c: Camera): Option[Frame] {
   return latest(c);
 }
 
-function drain(fd: i32): void {
+function drain(fd: i32): () {
   unsafe {
     let buf: usize = __alloc(64);
     while (c_read(fd, buf, 64 as usize) > 0i64) {}
@@ -411,7 +411,7 @@ pub function allowed(ctx: usize): bool {
 }
 
 // Shows the dialog of the permission. The answer comes with the next Resume.
-pub function ask(ctx: usize): void {
+pub function ask(ctx: usize): () {
   if (!allowed(ctx)) {
     android.request_permissions(ctx, [PERMISSION]);
   }
@@ -641,7 +641,7 @@ pub function has(facing: i32): bool {
 // device and the session after it: 8 + 16 + 24 + 32 bytes.
 const CALLBACKS: i32 = 80;
 
-function callbacks(block: usize): void {
+function callbacks(block: usize): () {
   unsafe {
     let reader = block + BLOCK as usize;
     __store_ptr(reader, block);
@@ -766,7 +766,7 @@ function streamed(c: Camera): Option[Camera] {
 }
 
 // Closes the camera of `c` and frees each part of it.
-pub function stop(c: Camera): void {
+pub function stop(c: Camera): () {
   unsafe {
     if (c.session != 0 as usize) {
       let stopped: i32 = c_stop_repeating(c.session);

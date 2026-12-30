@@ -4,7 +4,7 @@ import "std/audio/mp3/spectral";
 import "std/audio/pcm";
 import "aac_kernel_check" as ref;
 
-pub function samples(actual: [f32], count: i32, expected: [u8], at: i32): Result[void, string] {
+pub function samples(actual: [f32], count: i32, expected: [u8], at: i32): Result[(), string] {
   if (count < 0 || count > actual.len() || at < 0 || count > expected.len() / 4 - at) {
     return Err("PCM extent");
   }
@@ -24,7 +24,7 @@ function decode(own state: mp2.Decoder, encoded: [u8], at: i32, own buffer: f32[
   return (decoder, work, result);
 }
 
-function buffered(encoded: [u8], expected: [u8], rate: i32, channels: i32, reuse: bool): Result[void, string] {
+function buffered(encoded: [u8], expected: [u8], rate: i32, channels: i32, reuse: bool): Result[(), string] {
   let work = mp2.workspace();
   let state = mp2.decoder();
   let count = 1152 * channels;
@@ -57,7 +57,7 @@ function buffered(encoded: [u8], expected: [u8], rate: i32, channels: i32, reuse
   return Ok(());
 }
 
-pub function run(encoded: [u8], expected: [u8], rate: i32, channels: i32, frames: i32): Result[void, string] {
+pub function run(encoded: [u8], expected: [u8], rate: i32, channels: i32, frames: i32): Result[(), string] {
   let decoded = match (mp2.decode_raw(encoded, pcm.default_limits())) { Ok(value) => value, Err(e) => { return Err("whole decode: " + e.message()); } };
   if (decoded.sample_rate != rate || decoded.channels != channels || decoded.samples.len() != frames * channels) {
     return Err("whole format or sample count");

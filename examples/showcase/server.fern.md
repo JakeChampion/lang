@@ -297,7 +297,7 @@ function main(): i32 {
         Ok(_) => {
           let defaults = serve.config();
           let config = serve.Config { ...defaults, limits: http.HttpLimits { ...defaults.limits, body: 16384 }, max_connections: 8192, max_connections_per_ip: 8192, max_in_flight: 16384, background_deadline: time.duration_seconds(0) };
-          return serve.exit_code(serve.run_shutdown(8080, config, app.handler(), (reason: string): void => eprint("showcase: " + reason)));
+          return serve.exit_code(serve.run_shutdown(8080, config, app.handler(), (reason: string): () => eprint("showcase: " + reason)));
         },
         Err(error) => {
           eprint(error.message());
@@ -320,7 +320,7 @@ A separate build script compresses these immutable bytes with three standard enc
 
 ```fern
 <<Prepare lesson assets>>=
-function prepare(root: string, destination: string): Result[void, string] {
+function prepare(root: string, destination: string): Result[(), string] {
   let pages = source.load_files(root, files())?;
   let preview_directory = util.dir_of(destination) + "/prism";
   create_dir_all(preview_directory).map_err((e: IoError): string => "Cannot create preview directory.")?;

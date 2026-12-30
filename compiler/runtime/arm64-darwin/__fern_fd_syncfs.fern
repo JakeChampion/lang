@@ -1,4 +1,4 @@
-function __fern_fd_syncfs(fd: i32): Result[void, IoError] {
+function __fern_fd_syncfs(fd: i32): Result[(), IoError] {
   let ck = __syscall3(92, fd as i64, 1, 0) as i32;
   if (ck < 0) {
     return Err(__fern_io_error(-ck, ""));

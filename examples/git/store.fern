@@ -54,7 +54,7 @@ pub function tree_seen(s: Store, name: string): Option[objects.RawTree] {
 }
 
 // Keeps the entries of the tree `name`.
-pub function keep_tree(s: Store, name: string, list: objects.RawTree): void {
+pub function keep_tree(s: Store, name: string, list: objects.RawTree): () {
   let t = s.trees.get();
   s.trees.set(Trees { names: [], lists: [] });
   let names = t.names;
@@ -85,7 +85,7 @@ pub function hold(s: Store, kind: string, body: u8[]): string {
 }
 
 // Drops the objects that the store holds in memory.
-pub function release(s: Store): void {
+pub function release(s: Store): () {
   s.held.set(no_objects());
 }
 

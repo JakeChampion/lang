@@ -68,7 +68,7 @@ function close_group(groups: Group[], first: i32, blocks: i32, frame: i64, frame
   return Ok(groups.append(Group { first: first, count: blocks - first, frame: frame, frames: frames }));
 }
 
-function compatible(input: [u8], value: block.Block, first: pcm.Format, floating: bool, norm: i32): Result[void, pcm.AudioError] {
+function compatible(input: [u8], value: block.Block, first: pcm.Format, floating: bool, norm: i32): Result[(), pcm.AudioError] {
   if (value.frames == 0) {
     return packet.validate_metadata(value);
   }
@@ -161,7 +161,7 @@ function finish_scan(state: Scan, input_bytes: i32, format: pcm.Format, floating
   return Ok(Index { info: info, blocks: state.blocks, groups: state.groups, input_bytes: input_bytes, limits: limits });
 }
 
-function check_limits(input: [u8], limits: Limits): Result[void, pcm.AudioError] {
+function check_limits(input: [u8], limits: Limits): Result[(), pcm.AudioError] {
   pcm.check_input(input, limits.audio)?;
   if (limits.max_blocks < 1 || limits.max_metadata < 0) {
     return Err(pcm.Limit);
@@ -285,7 +285,7 @@ function make_group_index(own state: Scan, profile: Info, bytes: i32, limits: Li
   return Ok(GroupIndex { index: Index { info: info, blocks: state.blocks, groups: state.groups, input_bytes: bytes, limits: limits } });
 }
 
-function check_group_block(input: [u8], state: Scan, value: block.Block, limits: Limits): Result[void, pcm.AudioError] {
+function check_group_block(input: [u8], state: Scan, value: block.Block, limits: Limits): Result[(), pcm.AudioError] {
   pcm.check_input(input, limits.audio)?;
   if (state.blocks.len() >= limits.max_blocks) {
     return Err(pcm.Limit);

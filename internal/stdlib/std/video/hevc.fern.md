@@ -211,7 +211,7 @@ function ordering(input: [u8], at: i64, sub: i32): Result[Ordering, frame.VideoE
   return Ok(Ordering { at: at, buffering: buffering as i32 + 1, reorder: reorder as i32 });
 }
 
-function block_dimensions(format: frame.Format, minimum: i32, ctb: i32): Result[void, frame.VideoError] {
+function block_dimensions(format: frame.Format, minimum: i32, ctb: i32): Result[(), frame.VideoError] {
   if (ctb < 4 || format.width % (1 << minimum) != 0 || format.height % (1 << minimum) != 0) {
     return Err(frame.Header);
   }

@@ -52,7 +52,7 @@ pub function string_keys(n: i32): string[] {
   return keys;
 }
 
-pub function report(name: string, n: i32, total_ns: i64, rounds: i32, checksum: u64): void {
+pub function report(name: string, n: i32, total_ns: i64, rounds: i32, checksum: u64): () {
   let lookups = n as i64 * (rounds as i64);
   let tenths = total_ns * 10 / lookups;
   print(f"{name}\tn={n}\tns_per_lookup={tenths / 10}.{tenths % 10}\tchecksum={checksum}");

@@ -604,7 +604,7 @@ pub function listen(ctx: usize, a: Adapter, flags: i32): bool {
 }
 
 // Stops the reader mode.
-pub function stop(ctx: usize, a: Adapter): void {
+pub function stop(ctx: usize, a: Adapter): () {
   let activity = bindings.Activity { ref: android.activity_object(ctx) };
   let stopped = with_classes(ctx, (e: jni.Env, c: bindings.Classes): Result[bool, jni.JavaError] => {
     c.nfc_adapter.disable_reader_mode(e, bindings.NfcAdapter { ref: a.adapter.ref }, activity)?;
@@ -614,7 +614,7 @@ pub function stop(ctx: usize, a: Adapter): void {
 
 // Stops the reader mode, ends the thread of the module after the
 // operations that wait, and deletes the references of the adapter.
-pub function shut(ctx: usize, a: Adapter): void {
+pub function shut(ctx: usize, a: Adapter): () {
   stop(ctx, a);
   let e = android.env(ctx);
   a.work.end_thread(e);
@@ -689,7 +689,7 @@ pub function link(ctx: usize, t: Tag, tech: Tech): Option[Link] {
 
 // Deletes the reference of `t`. The links of the tag stay. Do not use `t`
 // after this call.
-pub function release(ctx: usize, t: Tag): void {
+pub function release(ctx: usize, t: Tag): () {
   jni.delete_global_ref(android.env(ctx), t.held);
 }
 ```
@@ -805,7 +805,7 @@ pub function lock(ctx: usize, a: Adapter, l: Link): bool {
 
 // Closes the link after its operations that wait, and deletes its
 // reference. Do not use `l` after this call.
-pub function close(ctx: usize, a: Adapter, l: Link): void {
+pub function close(ctx: usize, a: Adapter, l: Link): () {
   if (!post(ctx, a, OP_CLOSE, l, 0, [])) {
     jni.delete_global_ref(android.env(ctx), l.held);
   }
@@ -937,7 +937,7 @@ function found(e: jni.Env, held: jni.Global, tag: usize): bool {
 }
 
 @jni("dev.fern.android.NfcReader implements android.nfc.NfcAdapter$ReaderCallback", "void onTagDiscovered(android.nfc.Tag)")
-pub function tag_discovered(env: jni.Env, thiz: usize, tag: usize): void {
+pub function tag_discovered(env: jni.Env, thiz: usize, tag: usize): () {
   if (android.live_loop(env) == 0 as usize || tag == 0 as usize || !jni.push_local_frame(env, 32)) {
     return;
   }
@@ -1028,7 +1028,7 @@ function written(e: jni.Env, c: bindings.Classes, l: Link, bytes: [u8]): Result[
 }
 
 // Connects the technology of `l` when it is not connected.
-function connected(e: jni.Env, c: bindings.Classes, l: Link): Result[void, jni.JavaError] {
+function connected(e: jni.Env, c: bindings.Classes, l: Link): Result[(), jni.JavaError] {
   let of = bindings.TagTechnology { ref: l.held.ref };
   if (c.tag_technology.is_connected(e, of)?) {
     return Ok(());
@@ -1073,12 +1073,12 @@ function fault_of(text: string): Fault {
 }
 
 // Closes the technology of `l` and deletes its reference.
-function closed(e: jni.Env, c: bindings.Classes, l: Link): void {
+function closed(e: jni.Env, c: bindings.Classes, l: Link): () {
   let shut = c.tag_technology.close(e, bindings.TagTechnology { ref: l.held.ref }).is_ok();
   jni.delete_global_ref(e, l.held);
 }
 
-function run(e: jni.Env, j: Job): void {
+function run(e: jni.Env, j: Job): () {
   let Ok(c) = bindings.classes(e) else {
     let told = send(e, Failed(j.link, Refused("the NFC classes are not there")));
     return;

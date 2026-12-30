@@ -30,7 +30,7 @@ pub function context_class(e: jni.Env): Result[ContextClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ContextClass) release(e: jni.Env): void {
+pub function (c: ContextClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -73,7 +73,7 @@ pub function activity_class(e: jni.Env): Result[ActivityClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ActivityClass) release(e: jni.Env): void {
+pub function (c: ActivityClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -103,7 +103,7 @@ pub function bundle_class(e: jni.Env): Result[BundleClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: BundleClass) release(e: jni.Env): void {
+pub function (c: BundleClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -142,12 +142,12 @@ pub function nfc_adapter_class(e: jni.Env): Result[NfcAdapterClass, jni.JavaErro
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: NfcAdapterClass) release(e: jni.Env): void {
+pub function (c: NfcAdapterClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
 // android.nfc.NfcAdapter.disableReaderMode(Landroid/app/Activity;)V
-pub function (c: NfcAdapterClass) disable_reader_mode(e: jni.Env, self: NfcAdapter, a0: Activity): Result[void, jni.JavaError] {
+pub function (c: NfcAdapterClass) disable_reader_mode(e: jni.Env, self: NfcAdapter, a0: Activity): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.invoke(e, 9, self.ref, c.id_disable_reader_mode, args);
@@ -157,7 +157,7 @@ pub function (c: NfcAdapterClass) disable_reader_mode(e: jni.Env, self: NfcAdapt
 }
 
 // android.nfc.NfcAdapter.enableReaderMode(Landroid/app/Activity;Landroid/nfc/NfcAdapter$ReaderCallback;ILandroid/os/Bundle;)V
-pub function (c: NfcAdapterClass) enable_reader_mode(e: jni.Env, self: NfcAdapter, a0: Activity, a1: NfcAdapter_ReaderCallback, a2: i32, a3: Bundle): Result[void, jni.JavaError] {
+pub function (c: NfcAdapterClass) enable_reader_mode(e: jni.Env, self: NfcAdapter, a0: Activity, a1: NfcAdapter_ReaderCallback, a2: i32, a3: Bundle): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(4);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.jvalue_set_int(args, 1, a1.ref);
@@ -214,7 +214,7 @@ pub function nfc_adapter_reader_callback_class(e: jni.Env): Result[NfcAdapter_Re
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: NfcAdapter_ReaderCallbackClass) release(e: jni.Env): void {
+pub function (c: NfcAdapter_ReaderCallbackClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -249,7 +249,7 @@ pub function tag_class(e: jni.Env): Result[TagClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: TagClass) release(e: jni.Env): void {
+pub function (c: TagClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -304,12 +304,12 @@ pub function tag_technology_class(e: jni.Env): Result[TagTechnologyClass, jni.Ja
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: TagTechnologyClass) release(e: jni.Env): void {
+pub function (c: TagTechnologyClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
 // android.nfc.tech.TagTechnology.close()V
-pub function (c: TagTechnologyClass) close(e: jni.Env, self: TagTechnology): Result[void, jni.JavaError] {
+pub function (c: TagTechnologyClass) close(e: jni.Env, self: TagTechnology): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   jni.invoke(e, 9, self.ref, c.id_close, args);
   jni.free_buffer(args);
@@ -318,7 +318,7 @@ pub function (c: TagTechnologyClass) close(e: jni.Env, self: TagTechnology): Res
 }
 
 // android.nfc.tech.TagTechnology.connect()V
-pub function (c: TagTechnologyClass) connect(e: jni.Env, self: TagTechnology): Result[void, jni.JavaError] {
+pub function (c: TagTechnologyClass) connect(e: jni.Env, self: TagTechnology): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   jni.invoke(e, 9, self.ref, c.id_connect, args);
   jni.free_buffer(args);
@@ -376,7 +376,7 @@ pub function iso_dep_class(e: jni.Env): Result[IsoDepClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: IsoDepClass) release(e: jni.Env): void {
+pub function (c: IsoDepClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -409,7 +409,7 @@ pub function (c: IsoDepClass) get_historical_bytes(e: jni.Env, self: IsoDep): Re
 }
 
 // android.nfc.tech.IsoDep.setTimeout(I)V
-pub function (c: IsoDepClass) set_timeout(e: jni.Env, self: IsoDep, a0: i32): Result[void, jni.JavaError] {
+pub function (c: IsoDepClass) set_timeout(e: jni.Env, self: IsoDep, a0: i32): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
   jni.invoke(e, 9, self.ref, c.id_set_timeout, args);
@@ -467,7 +467,7 @@ pub function nfc_a_class(e: jni.Env): Result[NfcAClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: NfcAClass) release(e: jni.Env): void {
+pub function (c: NfcAClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -548,7 +548,7 @@ pub function nfc_b_class(e: jni.Env): Result[NfcBClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: NfcBClass) release(e: jni.Env): void {
+pub function (c: NfcBClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -629,7 +629,7 @@ pub function nfc_f_class(e: jni.Env): Result[NfcFClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: NfcFClass) release(e: jni.Env): void {
+pub function (c: NfcFClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -710,7 +710,7 @@ pub function nfc_v_class(e: jni.Env): Result[NfcVClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: NfcVClass) release(e: jni.Env): void {
+pub function (c: NfcVClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -789,7 +789,7 @@ pub function mifare_ultralight_class(e: jni.Env): Result[MifareUltralightClass, 
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: MifareUltralightClass) release(e: jni.Env): void {
+pub function (c: MifareUltralightClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -869,7 +869,7 @@ pub function ndef_class(e: jni.Env): Result[NdefClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: NdefClass) release(e: jni.Env): void {
+pub function (c: NdefClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -940,7 +940,7 @@ pub function (c: NdefClass) make_read_only(e: jni.Env, self: Ndef): Result[bool,
 }
 
 // android.nfc.tech.Ndef.writeNdefMessage(Landroid/nfc/NdefMessage;)V
-pub function (c: NdefClass) write_ndef_message(e: jni.Env, self: Ndef, a0: NdefMessage): Result[void, jni.JavaError] {
+pub function (c: NdefClass) write_ndef_message(e: jni.Env, self: Ndef, a0: NdefMessage): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.invoke(e, 9, self.ref, c.id_write_ndef_message, args);
@@ -984,12 +984,12 @@ pub function ndef_formatable_class(e: jni.Env): Result[NdefFormatableClass, jni.
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: NdefFormatableClass) release(e: jni.Env): void {
+pub function (c: NdefFormatableClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
 // android.nfc.tech.NdefFormatable.format(Landroid/nfc/NdefMessage;)V
-pub function (c: NdefFormatableClass) format(e: jni.Env, self: NdefFormatable, a0: NdefMessage): Result[void, jni.JavaError] {
+pub function (c: NdefFormatableClass) format(e: jni.Env, self: NdefFormatable, a0: NdefMessage): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.invoke(e, 9, self.ref, c.id_format, args);
@@ -1039,7 +1039,7 @@ pub function ndef_message_class(e: jni.Env): Result[NdefMessageClass, jni.JavaEr
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: NdefMessageClass) release(e: jni.Env): void {
+pub function (c: NdefMessageClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -1091,7 +1091,7 @@ pub function class_class(e: jni.Env): Result[ClassClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ClassClass) release(e: jni.Env): void {
+pub function (c: ClassClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -1133,7 +1133,7 @@ pub function class_loader_class(e: jni.Env): Result[ClassLoaderClass, jni.JavaEr
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ClassLoaderClass) release(e: jni.Env): void {
+pub function (c: ClassLoaderClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -1207,7 +1207,7 @@ pub function classes(e: jni.Env): Result[Classes, jni.JavaError] {
 }
 
 // Deletes the reference to each class. Do not use `c` after this call.
-pub function (c: Classes) release(e: jni.Env): void {
+pub function (c: Classes) release(e: jni.Env): () {
   c.context.release(e);
   c.activity.release(e);
   c.bundle.release(e);

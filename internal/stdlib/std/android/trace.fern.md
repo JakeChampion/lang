@@ -47,13 +47,13 @@ import "std/jni";
 function c_enabled(): i32;
 
 @import("libandroid.so", "ATrace_beginSection")
-function c_begin(name: usize): void;
+function c_begin(name: usize): ();
 
 @import("libandroid.so", "ATrace_endSection")
-function c_end(): void;
+function c_end(): ();
 
 @import("libandroid.so", "ATrace_setCounter", weak)
-function c_counter(name: usize, value: i64): void;
+function c_counter(name: usize, value: i64): ();
 
 @import("libc.so", "__system_property_get")
 function c_property(name: usize, value: usize): i32;
@@ -69,7 +69,7 @@ pub function enabled(): bool {
 }
 
 // Starts the section `name`.
-pub function begin(name: string): void {
+pub function begin(name: string): () {
   if (!enabled()) {
     return;
   }
@@ -79,14 +79,14 @@ pub function begin(name: string): void {
 }
 
 // Stops the last section that started on this thread.
-pub function end(): void {
+pub function end(): () {
   if (enabled()) {
     c_end();
   }
 }
 
 // Sets the counter `name` to `value`.
-pub function counter(name: string, value: i64): void {
+pub function counter(name: string, value: i64): () {
   if (!enabled() || sdk() < 29) {
     return;
   }

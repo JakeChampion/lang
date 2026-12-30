@@ -4,7 +4,7 @@ struct Box[T] {
   v: T,
 }
 
-function main(): void {
+function main(): () {
   let a = [Box { v: Some(300) }, Box { v: Some(1 as u8) }];
   let b = [Box { v: (300, 1) }, Box { v: (1 as u8, 2 as u8) }];
   let c = [Box { v: [300] }, Box { v: [1 as u8] }];

@@ -28,7 +28,7 @@ function both(s: string, xs: i32[], i: i32): i32 {
 // return: returning the call is E002. Its self call is the last thing in the
 // ENTRY block, with no branch before it, so the block being split is also the
 // block that jumps back to the header.
-function serve(c: Cell[i32]): void {
+function serve(c: Cell[i32]): () {
     if (c.get() >= 300000) { return; }
     c.set(c.get() + 1);
     serve(c);

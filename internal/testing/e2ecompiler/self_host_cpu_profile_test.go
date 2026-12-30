@@ -317,7 +317,7 @@ func TestSelfHostCPUProfileRetainsLateSamples(t *testing.T) {
 			_, qemu = arm64Tooling(t)
 			getpid, gettid, tgkill = "172", "178", "131"
 		}
-		body := `(pid: i64, tid: i64): void {
+		body := `(pid: i64, tid: i64): () {
   let i: i32 = 0;
   while (i < 10000) { __syscall3(` + tgkill + `, pid, tid, 27); i = i + 1; }
 }

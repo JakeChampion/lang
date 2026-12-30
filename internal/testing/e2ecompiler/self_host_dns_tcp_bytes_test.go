@@ -41,7 +41,7 @@ func dnsTCPBytesFaultSource(t *testing.T) string {
 import "std/array";
 enum DnsError { NoReply, NetFailed(net.NetError) }
 ` + e2eharness.HostErrnoFern() + body + `
-function probe(mode: i32): void {
+function probe(mode: i32): () {
     let data: u8[] = [0u8, 255u8, 128u8, 65u8, 0u8, 254u8, 253u8, 10u8];
     if (mode == 6) { data = []; }
     let calls: i32 = 0;

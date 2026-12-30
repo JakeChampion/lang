@@ -136,7 +136,7 @@ function test_one_shot_query(): test.TestOutcome {
   }
 }
 
-function step(r: Result[void, mdns.MdnsError], what: string): Result[void, string] {
+function step(r: Result[(), mdns.MdnsError], what: string): Result[(), string] {
   match (r) {
     Ok(_) => {
       return Ok(());

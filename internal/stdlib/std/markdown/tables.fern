@@ -57,7 +57,7 @@ function position(d: blocks.Doc, r: i32, k: i32, header: bool): Position {
   return Position { line: el - (d.to(r) - k - 1), column: sc, offset: sc - a, end: e - start };
 }
 
-function sourcepos(out: usize, line: i32, start: i32, end: i32): void {
+function sourcepos(out: usize, line: i32, start: i32, end: i32): () {
   if (line > 0) {
     buf_push(out, " data-sourcepos=\"" + line.to_string() + ":" + start.to_string() + "-" + line.to_string() + ":" + end.to_string() + "\"");
   }

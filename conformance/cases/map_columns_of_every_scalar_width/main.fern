@@ -1,6 +1,6 @@
 import "core/map";
 
-function main(): void {
+function main(): () {
   let a: Map[u16, string] = map_new(8);
   a = a.insert(300, "a");
   a = a.insert(65535, "b");

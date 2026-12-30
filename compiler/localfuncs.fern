@@ -310,7 +310,7 @@ function hl_fn_value(lam: ast.ExprLambda, hname: string, caps: string[]): ast.Ex
   }
   let call = astbuild.e_call(astbuild.e_ident(hname), args);
   let body: ast.Stmt[] = [astbuild.s_return(call)];
-  if (lam.ret_type.len() == 0 || lam.ret_type == "void") {
+  if (lam.ret_type.len() == 0 || lam.ret_type == "()") {
     body = [astbuild.s_expr(call)];
   }
   return astbuild.e_lambda_at(params, lam.ret_type, body, "", lam.line, lam.col, lam.ret_fn_ret, lam.ret_fn_param_types, lam.ret_own);

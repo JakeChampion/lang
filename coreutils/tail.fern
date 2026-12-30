@@ -558,7 +558,7 @@ function tell(r: Reader): i64 {
   }
 }
 
-function seek_to(r: Reader, pos: i64): void {
+function seek_to(r: Reader, pos: i64): () {
   match (r.seek(pos, 0)) {
     Ok(_) => {},
     Err(_) => {}

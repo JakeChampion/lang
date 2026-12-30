@@ -53,7 +53,7 @@ function values(count: i32): i32[] {
 function produced(input: [i32], components: [frame.Component], tables: frame.ComponentTables, options: frame.Options, cancelled: () => bool): Result[u8[], frame.ProducedError[writer.EncodeError]] {
   return frame.encode_components_produced(
     input, components, tables, options, cancelled,
-    (source: [i32], consume: ([i32]) => Result[void, writer.EncodeError]): Result[void, writer.EncodeError] => {
+    (source: [i32], consume: ([i32]) => Result[(), writer.EncodeError]): Result[(), writer.EncodeError] => {
       let at = 0;
       while (at < source.len()) {
         let end = if (source.len() - at < 64) { source.len() } else { at + 64 };
@@ -237,7 +237,7 @@ function producer_failures(): test.TestOutcome {
   }
   let result = frame.encode_components_produced(
     (), [component(0, 1, 1)], tables(), options(1, 1, 0), never,
-    (context: void, emit: ([i32]) => Result[void, writer.EncodeError]): Result[void, string] => {
+    (context: (), emit: ([i32]) => Result[(), writer.EncodeError]): Result[(), string] => {
       let ignored = emit(input[0:63]);
       let ignored_again = emit(input);
       return Err("source stopped");
@@ -248,7 +248,7 @@ function producer_failures(): test.TestOutcome {
   }
   let escaped = frame.encode_components_produced(
     (), [component(0, 1, 1)], tables(), options(1, 1, 0), never,
-    (context: void, emit: ([i32]) => Result[void, writer.EncodeError]): Result[void, ([i32]) => Result[void, writer.EncodeError]] => Err(emit),
+    (context: (), emit: ([i32]) => Result[(), writer.EncodeError]): Result[(), ([i32]) => Result[(), writer.EncodeError]] => Err(emit),
   );
   let Err(frame.FrameSource(late)) = escaped else {
     return test.fail("source errors retain their supplied type");
@@ -267,7 +267,7 @@ function geometry_and_aliases(): test.TestOutcome {
   let dummy = cell_new(0);
   let result = frame.encode_components_produced(
     (), components, t, options(17, 17, 1), never,
-    (source: void, emit: ([i32]) => Result[void, writer.EncodeError]): Result[void, writer.EncodeError] => {
+    (source: (), emit: ([i32]) => Result[(), writer.EncodeError]): Result[(), writer.EncodeError] => {
       let folded = mcu_order.fold_blocks[i32, writer.EncodeError](17, 17, factors, 24, never, 0, (state: i32, at: mcu_order.Address): Result[i32, writer.EncodeError] => {
         count.set(count.get() + 1);
         if (at.dummy) {

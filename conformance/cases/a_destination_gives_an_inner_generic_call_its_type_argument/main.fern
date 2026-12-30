@@ -84,7 +84,7 @@ function show(e: El[Msg]): string {
   return tap + " " + e.label;
 }
 
-function main(): void {
+function main(): () {
   print(show(column[Msg]([text("written")])));
   let e: El[Msg] = column([text("let")]);
   print(show(e));

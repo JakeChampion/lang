@@ -9,6 +9,6 @@ function f(l: Line): i32 {
   return match (l) { Line { n: 1, .. } => 1, _ => "x" };
 }
 
-function main(): void {
+function main(): () {
   print(f(Line { n: 1, length: (2, 3) }));
 }

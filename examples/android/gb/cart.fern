@@ -124,7 +124,7 @@ pub function rom_bytes(h: Header): i32 {
 }
 
 // Puts the cartridge of `h` and `rom` in the machine `g`.
-pub function insert(g: mem.Gb, h: Header, rom: [u8]): void {
+pub function insert(g: mem.Gb, h: Header, rom: [u8]): () {
   mem.put(g, mem.ROM, rom);
   mem.set(g, mem.MAPPER, h.mapper);
   mem.set(g, mem.ROM_BANKS, h.banks);
@@ -137,7 +137,7 @@ pub function insert(g: mem.Gb, h: Header, rom: [u8]): void {
 }
 
 // Sets the offsets of the banks from the registers of the chip.
-function mapped(g: mem.Gb): void {
+function mapped(g: mem.Gb): () {
   let mapper = mem.get(g, mem.MAPPER);
   let low = mem.get(g, mem.BANK_LOW);
   let high = mem.get(g, mem.BANK_HIGH);
@@ -193,14 +193,14 @@ function low_bank(mapper: i32, a: i32, now: i32, v: i32): i32 {
 }
 
 // The memory of the cartridge is on after a write of `v` to its register.
-function ram_on(g: mem.Gb, v: i32): void {
+function ram_on(g: mem.Gb, v: i32): () {
   mem.set(g, mem.RAM_ON, if ((v & 0x0F) == 0x0A) { 1 } else { 0 });
 }
 
 // A write of `v` to an address from 4000 of the ROM: the high bits of the
 // number of a bank, the mode of an MBC1, or the register of an MBC3 that
 // catches the clock when a 1 comes after a 0.
-function high_control(g: mem.Gb, mapper: i32, a: i32, v: i32): void {
+function high_control(g: mem.Gb, mapper: i32, a: i32, v: i32): () {
   if (mapper == MBC2) {
     return;
   }
@@ -220,7 +220,7 @@ function high_control(g: mem.Gb, mapper: i32, a: i32, v: i32): void {
 
 // A write of `v` to the address `a` of the ROM, which goes to the chip.
 // The bit 8 of the address selects the register of an MBC2.
-pub function control(g: mem.Gb, a: i32, v: i32): void {
+pub function control(g: mem.Gb, a: i32, v: i32): () {
   let mapper = mem.get(g, mem.MAPPER);
   if (mapper == PLAIN) {
     return;
@@ -275,7 +275,7 @@ pub function ram(g: mem.Gb, a: i32): i32 {
   return mem.peek(g, at);
 }
 
-pub function set_ram(g: mem.Gb, a: i32, v: i32): void {
+pub function set_ram(g: mem.Gb, a: i32, v: i32): () {
   let word = clock_word(g);
   let at = ram_at(g, a);
   if (word >= 0) {
@@ -291,7 +291,7 @@ pub function set_ram(g: mem.Gb, a: i32, v: i32): void {
 
 // The clock of the cartridge goes on by `seconds` seconds, unless the
 // program stopped it.
-function passed(g: mem.Gb, seconds: i64): void {
+function passed(g: mem.Gb, seconds: i64): () {
   let flags = mem.get(g, NOW + 4);
   if ((flags & 0x40) != 0 || seconds <= 0i64) {
     return;
@@ -315,7 +315,7 @@ function time(g: mem.Gb): i64 {
 
 // Tells the cartridge that the time of the world is `now` seconds from
 // 1970. Its clock goes on by the time since the last call.
-pub function told(g: mem.Gb, now: i64): void {
+pub function told(g: mem.Gb, now: i64): () {
   if (mem.get(g, HAS_CLOCK) == 0) {
     return;
   }
@@ -346,7 +346,7 @@ pub function clock_bytes(g: mem.Gb): u8[] {
 }
 
 // Puts the bytes `bytes` of a file in the clock.
-pub function set_clock(g: mem.Gb, bytes: [u8]): void {
+pub function set_clock(g: mem.Gb, bytes: [u8]): () {
   if (mem.get(g, HAS_CLOCK) == 0 || bytes.len() < 44) {
     return;
   }

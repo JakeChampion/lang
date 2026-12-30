@@ -8,7 +8,7 @@ function is_failed(r: Result[guard.Built, guard.BuildError]): bool {
   return match (r) { Ok(_) => false, Err(_) => true };
 }
 
-function require(ok: bool, id: i32): void {
+function require(ok: bool, id: i32): () {
   if (!ok) {
     exit(id);
   }

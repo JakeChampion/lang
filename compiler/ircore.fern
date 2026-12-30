@@ -248,7 +248,7 @@ pub function ssa_refuse(name: string, why: string): i32 {
 
 // A search on the tag of an enum is correct only when the emitter gives the
 // variants the order that the lowering read.
-pub function require_variant_order(name: string, ops: ir.Op[], structs: irtables.StructTab): void {
+pub function require_variant_order(name: string, ops: ir.Op[], structs: irtables.StructTab): () {
   let fault = irtables.variant_order_fault(ops, structs);
   if (fault != "") {
     eprint("fern: error: internal: " + name + ": " + fault);
@@ -466,7 +466,7 @@ pub function all_runtime_need_roots(): string[] {
   ]);
 }
 
-pub function eprint_ir_ineligible(): void {
+pub function eprint_ir_ineligible(): () {
   eprint("fern: error: module is not IR-eligible; the AST emitter is no longer reachable from this driver (set FERN_STRICT_IR=1 to name the bail site)");
 }
 
@@ -488,7 +488,7 @@ pub function unsupported_op_refuse(tag: i32, backend: string): string {
   return "";
 }
 
-pub function ssa_inst_refuse(kind: string, what: string, backend: string): void {
+pub function ssa_inst_refuse(kind: string, what: string, backend: string): () {
   eprint("fern: error: no instruction selection for SSA instruction " + kind + " " + what + " on the " + backend + " backend — refusing to emit it as a unary");
   exit(3);
 }
@@ -1154,7 +1154,7 @@ function splice_leaf_body(leaf: irtables.LowerResult, base: i32, ret: i32, words
 
 // refuse_claims stops an emit the typed lowering refused; the CLI reports
 // the same verdicts, with their file, before it reaches a backend.
-pub function refuse_claims(refused: util.Diag[]): void {
+pub function refuse_claims(refused: util.Diag[]): () {
   if (refused.len() > 0) {
     eprint(util.format_diags(refused));
     exit(1);

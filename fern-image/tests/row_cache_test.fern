@@ -14,7 +14,7 @@ function reuse(): test.TestOutcome {
   };
   graph = match (pipeline.bilinear(graph, 8, 8, limits)) { Ok(v) => v, Err(_) => { return test.fail("bilinear"); } };
   let calls = cell_new(0);
-  let consume = (row: pixels.Image): Result[void, string] => {
+  let consume = (row: pixels.Image): Result[(), string] => {
     let Ok(p) = pixels.read_pixel(row, 7, 0) else {
       return Err("pixel");
     };
@@ -47,7 +47,7 @@ function rejected(first: i32, count: i32, cache_bytes: i32, limits: pipeline.Lim
     return false;
   };
   let calls = cell_new(0);
-  let consume = (_row: pixels.Image): Result[void, string] => {
+  let consume = (_row: pixels.Image): Result[(), string] => {
     calls.set(calls.get() + 1);
     return Ok(());
   };
@@ -67,7 +67,7 @@ function limits(): test.TestOutcome {
     && rejected(0, 8, 96, pipeline.Limits { ...limits, max_nodes: 1 }, pipeline.InvalidGraph));
 }
 
-function discard(row: pixels.Image): Result[void, string] {
+function discard(row: pixels.Image): Result[(), string] {
   let Ok(p) = pixels.read_pixel(row, 7, 0) else {
     return Err("pixel");
   };
@@ -105,7 +105,7 @@ function eviction(): test.TestOutcome {
   for _ in 1..64 {
     deep = match (pipeline.nearest(deep, 1, 2, limits)) { Ok(v) => v, Err(_) => { return test.fail("deep graph"); } };
   }
-  let accept = (row: pixels.Image): Result[void, string] => {
+  let accept = (row: pixels.Image): Result[(), string] => {
     let Ok(p) = pixels.read_pixel(row, 0, 0) else {
       return Err("pixel");
     };
@@ -127,7 +127,7 @@ function consumer_errors(): test.TestOutcome {
   let expected = reason;
   let empty: pixels.Image[] = [];
   let saved = cell_new(empty);
-  let consume = (row: pixels.Image): Result[void, string] => {
+  let consume = (row: pixels.Image): Result[(), string] => {
     saved.set(saved.get().append(row));
     if (saved.get().len() == 3) {
       return Err(reason);
@@ -142,7 +142,7 @@ function consumer_errors(): test.TestOutcome {
   let Ok(p) = pixels.read_pixel(retained[2], 7, 0) else {
     return test.fail("retained pixel");
   };
-  let reject = (_row: pixels.Image): Result[void, i32] => Err(77);
+  let reject = (_row: pixels.Image): Result[(), i32] => Err(77);
   let numeric = match (pipeline.render_rows(input, 0, 8, pipeline.default_limits(), 96, never_cancel, reject)) { Err(pipeline.ConsumerFailure(e)) => e == 77, _ => false };
   let after = match (pipeline.render_rows(input, 0, 8, pipeline.default_limits(), 96, never_cancel, discard)) { Ok(v) => v.rows == 8, Err(_) => false };
   return test.assert_true(stopped && numeric && after && p.r == 17 && p.a == 255);
@@ -153,7 +153,7 @@ function cancellation(): test.TestOutcome {
     return test.fail("graph");
   };
   let completed = cell_new(0);
-  let consume = (_row: pixels.Image): Result[void, string] => {
+  let consume = (_row: pixels.Image): Result[(), string] => {
     completed.set(completed.get() + 1);
     return Ok(());
   };
@@ -174,7 +174,7 @@ function cancellation(): test.TestOutcome {
     }
     return false;
   };
-  let accept = (_row: pixels.Image): Result[void, string] => {
+  let accept = (_row: pixels.Image): Result[(), string] => {
     finished.set(finished.get() + 1);
     return Ok(());
   };
@@ -201,7 +201,7 @@ function agrees(format: pixels.Format): bool {
   input = match (pipeline.bilinear(input, 4, 5, limits)) { Ok(v) => v, Err(_) => { return false; } };
   let empty: pixels.Image[] = [];
   let saved = cell_new(empty);
-  let consume = (row: pixels.Image): Result[void, string] => {
+  let consume = (row: pixels.Image): Result[(), string] => {
     saved.set(saved.get().append(row));
     return Ok(());
   };

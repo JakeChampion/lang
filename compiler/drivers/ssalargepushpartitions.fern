@@ -1,13 +1,13 @@
 import "../ssalargepushranges" as ranges;
 
-function require(ok: bool, group: string): void {
+function require(ok: bool, group: string): () {
   if (!ok) {
     print("large-push partition controls failed: " + group);
     exit(180);
   }
 }
 
-function invalid(): void {
+function invalid(): () {
   let bad: ranges.Interval[] = [ranges.Interval { low: -1, high: 0 }, ranges.Interval { low: 2, high: 1 }, ranges.Interval { low: 0, high: 1073741825 }, ranges.Interval { low: -2147483648, high: 2147483647 }];
   for r in bad {
     require(!ranges.valid(r), "invalid interval");
@@ -41,7 +41,7 @@ function scalar_class(n: i32): i32 {
   return index;
 }
 
-function bins(): void {
+function bins(): () {
   let caps = ranges.capacities();
   require(caps.len() == 45 && caps[0] == 524288 && caps[44] == 1073741824, "ordered capacity bounds");
   let index = 0;
@@ -70,7 +70,7 @@ function arithmetic(n: i32): i64 {
   return sum / quantum * quantum;
 }
 
-pub function audit(limit: i32): void {
+pub function audit(limit: i32): () {
   let rows = ranges.intervals();
   require(rows.len() == 57 && limit >= 1 && limit <= rows.len(), "partition count and audit bound");
   let next = 0;
@@ -86,7 +86,7 @@ pub function audit(limit: i32): void {
   require(next == 1073741825, "complete recycled input domain");
 }
 
-function row(r: ranges.Interval): void {
+function row(r: ranges.Interval): () {
   let index = ranges.expected_class(r);
   let rounded = ranges.rounded(r);
   require(index >= 0 && index < 45 && rounded == ranges.capacities()[index] as i64, "constant independent capacity");
@@ -96,7 +96,7 @@ function row(r: ranges.Interval): void {
   }
 }
 
-pub function run(): void {
+pub function run(): () {
   invalid();
   bins();
   audit(57);

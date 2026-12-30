@@ -1,4 +1,4 @@
-function main(): void {
+function main(): () {
   let b = 3;
   print((if (b > 0) { b / 2 } else { 2.5 }).to_string());
   let q = 2;

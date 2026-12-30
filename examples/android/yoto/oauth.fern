@@ -94,12 +94,12 @@ function close_client(own flow: Flow): Flow {
   return Flow { ...flow, client: None, received: "" };
 }
 
-pub function close(own flow: Flow): void {
+pub function close(own flow: Flow): () {
   let cleared = close_client(flow);
   let closed = net.close(cleared.listener);
 }
 
-function response(client: Socket, status: i32, message: string): void {
+function response(client: Socket, status: i32, message: string): () {
   let reply = http.text(status, message).with_header("Cache-Control", "no-store");
   let sent = net.write(client, http.serialize_response_bytes(reply));
 }

@@ -224,7 +224,7 @@ function fill(x: i32, y: i32, w: i32, h: i32, color: i32, r: i32): scene.Node {
 // Text in the dot font of std/android/draw, at `scale` pixels to the dot.
 function label(m: Metrics, x: i32, y: i32, s: string, scale: i32, color: i32): scene.Node {
   let key = "text|" + scale.to_string() + "|" + color.to_string() + "|" + s;
-  let n = scene.node(x, y, draw.text_width(s, scale), draw.text_height(scale), scene.Custom(key, 0, (f: draw.Frame, bx: i32, by: i32, bw: i32, bh: i32): void => f.text(bx, by, s, scale, color)));
+  let n = scene.node(x, y, draw.text_width(s, scale), draw.text_height(scale), scene.Custom(key, 0, (f: draw.Frame, bx: i32, by: i32, bw: i32, bh: i32): () => f.text(bx, by, s, scale, color)));
   return scene.Node { ...n, say: s };
 }
 
@@ -235,7 +235,7 @@ function tap(n: scene.Node, act: string): scene.Node {
 // Words in the dot-matrix font, `pitch` pixels from dot to dot.
 function dots(x: i32, y: i32, s: string, pitch: i32, color: i32): scene.Node {
   let key = "dots|" + pitch.to_string() + "|" + color.to_string() + "|" + s;
-  let n = scene.node(x, y, matrix.width(s, pitch), matrix.height(pitch), scene.Custom(key, 0, (f: draw.Frame, bx: i32, by: i32, bw: i32, bh: i32): void => matrix.text(f, bx, by, s, pitch, color)));
+  let n = scene.node(x, y, matrix.width(s, pitch), matrix.height(pitch), scene.Custom(key, 0, (f: draw.Frame, bx: i32, by: i32, bw: i32, bh: i32): () => matrix.text(f, bx, by, s, pitch, color)));
   return scene.Node { ...n, say: s };
 }
 
@@ -281,7 +281,7 @@ function img(v: View, x: i32, y: i32, w: i32, h: i32, key: string, r: i32, act: 
   if let Some(image) = v.cache.get(key) {
     return mk(x, y, w, h, scene.Picture(key, image, r), act, group);
   }
-  return mk(x, y, w, h, scene.Custom(WANTED + key, 0, (f: draw.Frame, bx: i32, by: i32, bw: i32, bh: i32): void => f.round_rect(bx, by, bw, bh, r, look.surface())), act, group);
+  return mk(x, y, w, h, scene.Custom(WANTED + key, 0, (f: draw.Frame, bx: i32, by: i32, bw: i32, bh: i32): () => f.round_rect(bx, by, bw, bh, r, look.surface())), act, group);
 }
 
 // A bar of the colour `back`, with its first `permille` thousandths in
@@ -320,13 +320,13 @@ function button(m: Metrics, x: i32, y: i32, text: string, primary: bool, act: st
   let p = small_pitch(m);
   let ts = m.ts;
   let key = "button|" + p.to_string() + "|" + ts.to_string() + "|" + primary.to_string() + "|" + text;
-  let n = scene.node(x, y, button_width(m, text), button_height(m), scene.Custom(key, 0, (f: draw.Frame, bx: i32, by: i32, bw: i32, bh: i32): void => paint_button(f, look.Rect { x: bx, y: by, w: bw, h: bh }, text, p, ts, primary)));
+  let n = scene.node(x, y, button_width(m, text), button_height(m), scene.Custom(key, 0, (f: draw.Frame, bx: i32, by: i32, bw: i32, bh: i32): () => paint_button(f, look.Rect { x: bx, y: by, w: bw, h: bh }, text, p, ts, primary)));
   return [scene.Node { ...tap(n, act), say: text }];
 }
 
 // The words of a button are dot-matrix words when the dot font has each
 // character of them, else the text font.
-function paint_button(f: draw.Frame, r: look.Rect, text: string, pitch: i32, ts: i32, primary: bool): void {
+function paint_button(f: draw.Frame, r: look.Rect, text: string, pitch: i32, ts: i32, primary: bool): () {
   let color = look.ink();
   if (primary) {
     f.round_rect(r.x, r.y, r.w, r.h, r.h / 2, look.ink());
@@ -1213,7 +1213,7 @@ function player(m: Metrics, v: View): scene.Node[] {
   out = out.append(tap(fill(m.w / 2 - r, cy - r, 2 * r, 2 * r, look.red(), r), "toggle"));
   let gp = 3 * m.u;
   let key = "glyph|" + gp.to_string() + "|" + p.paused.to_string();
-  out = out.append(scene.node(m.w / 2 - 4 * gp, cy - 4 * gp, 8 * gp, 8 * gp, scene.Custom(key, 0, (f: draw.Frame, bx: i32, by: i32, bw: i32, bh: i32): void => play_glyph(f, bx + bw / 2, by + bh / 2, gp, p.paused))));
+  out = out.append(scene.node(m.w / 2 - 4 * gp, cy - 4 * gp, 8 * gp, 8 * gp, scene.Custom(key, 0, (f: draw.Frame, bx: i32, by: i32, bw: i32, bh: i32): () => play_glyph(f, bx + bw / 2, by + bh / 2, gp, p.paused))));
   out = out.append(tap(scene.node(m.w / 2 + gap - small, cy - small, 2 * small, 2 * small, scene.Outline(look.outline(), small, line)), "ffw"));
   out = out.append(dots(m.w / 2 + gap - matrix.width("+30", sp) / 2, cy - matrix.height(sp) / 2, "+30", sp, look.ink()));
   if (p.status.len() > 0) {
@@ -1241,7 +1241,7 @@ function player(m: Metrics, v: View): scene.Node[] {
   out = out.append(bar);
   let dot = m.u;
   let bkey = "seek|" + dot.to_string() + "|" + permille.to_string();
-  out = out.append(scene.node(bar.x, bar.y, bar.w, bar.h, scene.Custom(bkey, 0, (f: draw.Frame, bx: i32, by: i32, bw: i32, bh: i32): void => seek_dots(f, look.Rect { x: bx, y: by, w: bw, h: bh }, permille, dot))));
+  out = out.append(scene.node(bar.x, bar.y, bar.w, bar.h, scene.Custom(bkey, 0, (f: draw.Frame, bx: i32, by: i32, bw: i32, bh: i32): () => seek_dots(f, look.Rect { x: bx, y: by, w: bw, h: bh }, permille, dot))));
   let at = plex.clock_text(shown_ms);
   out = out.append(dots(bar.x, bar.y + bar.h + 6 * m.u, at, sp, look.ink()));
   let total = plex.clock_text(p.duration_ms);
@@ -1488,7 +1488,7 @@ function track_row(m: Metrics, x: i32, y: i32, w: i32, h: i32, title: string, on
 // The play or pause sign in white dots, `pitch` pixels from dot to dot,
 // with its centre at cx and cy. Play is a triangle of four columns, and
 // pause is two columns.
-function play_glyph(f: draw.Frame, cx: i32, cy: i32, pitch: i32, paused: bool): void {
+function play_glyph(f: draw.Frame, cx: i32, cy: i32, pitch: i32, paused: bool): () {
   let d = pitch * 45 / 100;
   if (d < 1) {
     d = 1;
@@ -1510,7 +1510,7 @@ function play_glyph(f: draw.Frame, cx: i32, cy: i32, pitch: i32, paused: bool): 
 
 // The seek bar as a row of dots: white up to the position, a red dot at
 // it, and grey after it.
-function seek_dots(f: draw.Frame, r: look.Rect, permille: i32, dot: i32): void {
+function seek_dots(f: draw.Frame, r: look.Rect, permille: i32, dot: i32): () {
   let step = 4 * dot;
   let n = r.w / step + 1;
   if (n < 2) {

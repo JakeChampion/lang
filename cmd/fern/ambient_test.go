@@ -8,7 +8,7 @@ import (
 func TestCheckRefusesAmbientEffectInHandler(t *testing.T) {
 	entry := writeFern(t, `import "std/http";
 import "std/platform";
-function helper(): void { eprint("hit"); }
+function helper(): () { eprint("hit"); }
 function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
     helper();
     return http.ok("");
@@ -30,7 +30,7 @@ function main(): i32 { return 0; }
 func TestCheckAllowsEffectsThroughTheBag(t *testing.T) {
 	entry := writeFern(t, `import "std/http";
 import "std/platform";
-function helper(plat: platform.Platform): void { plat.log("hit"); }
+function helper(plat: platform.Platform): () { plat.log("hit"); }
 function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
     helper(plat);
     return http.ok("");

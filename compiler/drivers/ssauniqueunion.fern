@@ -7,7 +7,7 @@ import "../semrecords";
 import "../semtypes";
 import "../typeinfo";
 
-function require(ok: bool): void {
+function require(ok: bool): () {
   if (!ok) {
     exit(196);
   }
@@ -18,17 +18,17 @@ function metadata(row: ssaprepare.Emitted, m: physicalbody.Metadata): ssaprepare
   return ssaprepare.Emitted { ...row, body: ssaprepare.Body { ...row.body, selected: s } };
 }
 
-function check(row: ssaprepare.Emitted, expected: bool): void {
+function check(row: ssaprepare.Emitted, expected: bool): () {
   let p = caller.check_selected([row], row.label_name, row.context.architecture);
   require(p.ok == expected && p.function_name == row.label_name);
 }
 
-function schema(row: ssaprepare.Emitted, e: semrecords.Enum, expected: bool): void {
+function schema(row: ssaprepare.Emitted, e: semrecords.Enum, expected: bool): () {
   let m = selected.metadata(row);
   check(metadata(row, physicalbody.Metadata { ...m, enums: semrecords.enums_of([e]) }), expected);
 }
 
-function variants(row: ssaprepare.Emitted, e: semrecords.Enum): void {
+function variants(row: ssaprepare.Emitted, e: semrecords.Enum): () {
   require(e.variants.len() >= 2 && e.variants[0].fields.len() > 0);
   let v = e.variants[0];
   let f = v.fields[0];
@@ -50,7 +50,7 @@ function variants(row: ssaprepare.Emitted, e: semrecords.Enum): void {
   schema(row, semrecords.Enum { ...e, views: !e.views, nests_func: !e.nests_func }, true);
 }
 
-function producers(row: ssaprepare.Emitted, e: semrecords.Enum): void {
+function producers(row: ssaprepare.Emitted, e: semrecords.Enum): () {
   let m = selected.metadata(row);
   let empty = physicalbody.Metadata { ...m, enums: semrecords.enums_of([]) };
   check(metadata(row, empty), false);
@@ -65,7 +65,7 @@ function producers(row: ssaprepare.Emitted, e: semrecords.Enum): void {
   }
 }
 
-function member_records(row: ssaprepare.Emitted, e: semrecords.Enum): void {
+function member_records(row: ssaprepare.Emitted, e: semrecords.Enum): () {
   if (e.layout != semrecords.MemberStructs) {
     return;
   }
@@ -103,7 +103,7 @@ function member_records(row: ssaprepare.Emitted, e: semrecords.Enum): void {
   }
 }
 
-pub function run(row: ssaprepare.Emitted): void {
+pub function run(row: ssaprepare.Emitted): () {
   let cs = selected.contracts(row);
   if let typeinfo.TypeUnion(_) = cs[0].params[0] {
     let count = 0;

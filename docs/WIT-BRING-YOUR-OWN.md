@@ -1353,7 +1353,7 @@ world-driven composer (P2) wires it.
        `vec(0)` results), surfacing each handle param's imported resource as in
        6a. Gated by `TestExportHandleVoidComposes` (a Fern reactor
        `@export("local:test/handler","handle") on_request(r: borrow Req, o: borrow
-       Resp): void` over two `@import`ed resources composes; `wasm-tools validate`
+       Resp): ()` over two `@import`ed resources composes; `wasm-tools validate`
        + the WIT declares the void two-handle export). Uses `borrow` (never
        auto-dropped); the `own`-consume path needs `[resource-drop]` wired in a
        reactor export (`ComposeExportsFromWorld` currently rejects it) — the next
@@ -1391,7 +1391,7 @@ world-driven composer (P2) wires it.
        composes. ✅ Done (compose-gated).** The headline bring-your-own-WIT
        demonstration: a Fern reactor `@export("wasi:http/incoming-handler@0.2.0",
        "handle") on_request(request: own IncomingRequest, response_out: own
-       ResponseOutparam): void` compiles, and the world-driven composer produces a
+       ResponseOutparam): ()` compiles, and the world-driven composer produces a
        valid `wasi:http` component against the repo's actual `wasi:http` WIT (the
        `cmd/fern/wit` `http` world, supplied as *input* via
        `wasm-tools component embed -w http` — **not** the compiler's embedded HTTP

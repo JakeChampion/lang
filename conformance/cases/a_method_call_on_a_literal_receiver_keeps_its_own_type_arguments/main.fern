@@ -24,7 +24,7 @@ function (xs: T[]) mapped[U](f: (T) => U): U[] {
   return out;
 }
 
-function main(): void {
+function main(): () {
   let weights = [400, 500, 700];
   let found = weights.map((weight: i32): Option[i32] => Some(weight + 1));
   print(found.len());

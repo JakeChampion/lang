@@ -6,11 +6,11 @@ var voidBareReturnIRCases = []struct {
 	name string
 	main string
 }{
-	{"tail", `function f(x: i32): void { print("hi"); return; } function main(): i32 { f(5); return 42; }`},
-	{"early-taken", `function f(x: i32): void { if (x > 0) { return; } print("neg"); } function main(): i32 { f(5); return 42; }`},
-	{"early-not-taken", `function f(x: i32): void { if (x > 0) { return; } print("neg"); } function main(): i32 { f(0 - 1); return 42; }`},
-	{"in-loop", `function f(n: i32): void { let i: i32 = 0; while (i < n) { if (i == 2) { return; } print("x"); i = i + 1; } } function main(): i32 { f(5); return 42; }`},
-	{"two-helpers", `function a(x: i32): void { if (x > 0) { return; } print("a"); } function b(x: i32): void { print("b"); return; } function main(): i32 { a(1); b(2); return 42; }`},
+	{"tail", `function f(x: i32): () { print("hi"); return; } function main(): i32 { f(5); return 42; }`},
+	{"early-taken", `function f(x: i32): () { if (x > 0) { return; } print("neg"); } function main(): i32 { f(5); return 42; }`},
+	{"early-not-taken", `function f(x: i32): () { if (x > 0) { return; } print("neg"); } function main(): i32 { f(0 - 1); return 42; }`},
+	{"in-loop", `function f(n: i32): () { let i: i32 = 0; while (i < n) { if (i == 2) { return; } print("x"); i = i + 1; } } function main(): i32 { f(5); return 42; }`},
+	{"two-helpers", `function a(x: i32): () { if (x > 0) { return; } print("a"); } function b(x: i32): () { print("b"); return; } function main(): i32 { a(1); b(2); return 42; }`},
 }
 
 func TestSelfHostVoidBareReturnIR(t *testing.T) {

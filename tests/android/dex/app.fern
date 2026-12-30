@@ -9,7 +9,7 @@ import "std/jni";
 import "std/log";
 
 @jni("dev.fern.dextest.Main extends android.app.NativeActivity", "void noteCreated()")
-pub function note_created(env: jni.Env, thiz: usize): void {
+pub function note_created(env: jni.Env, thiz: usize): () {
   log.warn("dextest: activity class bound");
 }
 
@@ -19,7 +19,7 @@ pub function ping(env: jni.Env, thiz: usize, n: i32): i32 {
 }
 
 @jni("dev.fern.dextest.Ping", "void run()")
-pub function run(env: jni.Env, thiz: usize): void {}
+pub function run(env: jni.Env, thiz: usize): () {}
 
 // A class whose constructor gives one argument to the constructor of its
 // superclass.
@@ -71,7 +71,7 @@ pub function pick_bytes(env: jni.Env, cls: usize, bytes: usize, n: i32): i32 {
 }
 
 // Calls each overload of Over.pick, and logs the two results.
-function overloads(env: jni.Env, loader: usize, load: jni.MethodId): void {
+function overloads(env: jni.Env, loader: usize, load: jni.MethodId): () {
   let named: usize = jni.jvalues([jni.new_string(env, "dev.fern.dextest.Over").ref]);
   let class = jni.Class { ref: jni.call_object_method_a(env, loader, load, named).ref };
   let one: usize = jni.jvalues([10 as usize]);
@@ -103,7 +103,7 @@ function mark_of(env: jni.Env, obj: usize, class: jni.Class): i32 {
 
 // Makes an object of each class that has a constructor with parameters,
 // and logs what the constructor of its superclass kept.
-function constructors(env: jni.Env, loader: usize, load: jni.MethodId): void {
+function constructors(env: jni.Env, loader: usize, load: jni.MethodId): () {
   let none: usize = jni.jvalue_alloc(0);
   let text: usize = jni.jvalues([jni.new_string(env, "worker").ref]);
   let (named, named_class) = made(env, loader, load, "dev.fern.dextest.Named", "(Ljava/lang/String;)V", text);
@@ -134,7 +134,7 @@ function constructors(env: jni.Env, loader: usize, load: jni.MethodId): void {
   jni.free_buffer(outer);
 }
 
-pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): void {
+pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): () {
   unsafe {
     let env = jni.Env { ptr: __load_ptr(activity + 16 as usize) };
     let obj: usize = __load_ptr(activity + 24 as usize);

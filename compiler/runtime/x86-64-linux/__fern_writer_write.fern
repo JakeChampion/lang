@@ -1,4 +1,4 @@
-function __fern_writer_write(fd: i32, s: string): Result[void, IoError] {
+function __fern_writer_write(fd: i32, s: string): Result[(), IoError] {
   let n = s.len();
   let data = __raw_data(s);
   let off = 0;

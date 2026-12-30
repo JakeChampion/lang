@@ -63,7 +63,7 @@ This is correct *only* while `m` is unique. Introduce any live alias and
 the edit is silently lost:
 
 ```fern
-function bump(m: Map[i32, i32]): void {
+function bump(m: Map[i32, i32]): () {
     m.set(42, 999);          // rc > 1 here → CoW copies, copy is dropped
 }
 
@@ -154,7 +154,7 @@ which is dropped.)
 A new checker rule rejects an `*ast.ExprStmt` whose expression is a call
 to a value-returning collection method (the `__method_Map_*` /
 `__method_Array_*` lowerings, and any user `pub function (x: T) …`
-returning non-`void`) when the result is discarded:
+returning non-`()`) when the result is discarded:
 
 ```
 E055: result of `Map.insert` is unused; assign it back
@@ -167,11 +167,11 @@ Implementation site: the `*ast.ExprStmt` arm of the checker
 The checker already has the method-name → signature map
 (`c.info.FuncSigs`, populated at `checker.go:1350`), so the result type
 is known at the statement; gate on "callee is a registered collection
-mutator (or a non-`void`-returning user method on a collection/struct
+mutator (or a non-`()`-returning user method on a collection/struct
 type) **and** the statement discards it."
 
 Scope guardrails (avoid false positives):
-- Only fires for **value-returning** calls. `void` methods (logging,
+- Only fires for **value-returning** calls. `()` methods (logging,
   `Writer.write` style sinks) are unaffected.
 - A genuine "compute and discard" can opt out with `_ = expr;`
   (assign to the hole), keeping the escape valve explicit.
@@ -385,7 +385,7 @@ Each step is independently shippable and leaves the language working.
 - **Parser:** `arr[i] = v` rejection + `.with` suggestion; `build`
   closure parses.
 - **Checker:** E055 fires on discarded collection result and is silent
-  on `_ = expr;`, on `void` methods, and inside `build` bodies; builder
+  on `_ = expr;`, on `()` methods, and inside `build` bodies; builder
   escape → E050/E051; `fip` + builder accepted (E053 *not* raised).
 - **e2e (x86-64 + wasm locally; arm64 on CI):** builder vs loop parity;
   the §1 aliased-bump regression now rejected; pipeline/`map` forms
@@ -401,7 +401,7 @@ Each step is independently shippable and leaves the language working.
    `insert`/`remove`/`append` (explicit, Roc-ish). Leaning
    `insert`/`without`/`append` for maps and `with`/`append` for arrays;
    to be settled before step 2 since the aliases bake it in.
-2. **E055 breadth:** collection-only at first vs all non-`void` pure
+2. **E055 breadth:** collection-only at first vs all non-`()` pure
    calls. Start narrow; the wider rule risks false positives on
    side-effecting methods that also return a value.
 3. **Builder read-back:** v1 forbids reading pointer-shaped contents to

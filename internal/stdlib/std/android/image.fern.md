@@ -56,7 +56,7 @@ import "std/i32";
 function c_create(buffer: usize, length: usize, out: usize): i32;
 
 @import("libjnigraphics.so", "AImageDecoder_delete")
-function c_delete(decoder: usize): void;
+function c_delete(decoder: usize): ();
 
 @import("libjnigraphics.so", "AImageDecoder_getHeaderInfo")
 function c_header(decoder: usize): usize;
@@ -115,7 +115,7 @@ function open(bytes: [u8]): Option[Decoder] {
   }
 }
 
-function close(d: Decoder): void {
+function close(d: Decoder): () {
   c_delete(d.handle);
   unsafe {
     __free(d.bytes, d.len);
@@ -200,7 +200,7 @@ function c_advance(decoder: usize): i32;
 function c_frame_info(): usize;
 
 @import("libjnigraphics.so", "AImageDecoderFrameInfo_delete", weak)
-function c_frame_info_delete(info: usize): void;
+function c_frame_info_delete(info: usize): ();
 
 @import("libjnigraphics.so", "AImageDecoder_getFrameInfo", weak)
 function c_get_frame_info(decoder: usize, info: usize): i32;
@@ -275,7 +275,7 @@ function frames_of(d: Decoder, w: i32, h: i32, most_bytes: i64): Option[Animatio
 }
 
 // Sets the pixels of the rectangle `r` of the buffer to transparent.
-function clear_rect(buf: usize, w: i32, h: i32, r: Rect): void {
+function clear_rect(buf: usize, w: i32, h: i32, r: Rect): () {
   let x0 = r.left.max(0);
   let x1 = r.right.min(w);
   if (x1 <= x0) {

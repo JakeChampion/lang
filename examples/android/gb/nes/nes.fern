@@ -40,18 +40,18 @@ pub function load(rom: [u8], rate: i32): Result[Machine, string] {
 }
 
 // Gives the memory of the machine back. No call can use `m` after.
-pub function release(m: Machine): void {
+pub function release(m: Machine): () {
   block.release(m.g, state.SIZE);
 }
 
 // The buttons of the bits `keys` are down, and no other button. From the
 // bit 0, they are A, B, Select, Start, up, down, left and right.
-pub function press(m: Machine, keys: i32): void {
+pub function press(m: Machine, keys: i32): () {
   block.set(m.g, state.KEYS, keys);
 }
 
 // The machine runs for `seconds` seconds, to the end of an instruction.
-pub function run(m: Machine, seconds: f64): void {
+pub function run(m: Machine, seconds: f64): () {
   let clock = if (block.get(m.g, state.SLOW) != 0) { state.CLOCK_50 } else { state.CLOCK };
   let from = block.get(m.g, state.CYCLES);
   let cycles = (seconds * (clock as f64)) as i32;

@@ -19,7 +19,7 @@ async function half(x: f64): f64 { return x / 2.0; }
 async function scale_by(x: f32, k: i32): f32 { return x * (k as f32); }
 async function is_pos(n: i64): bool { return n > 0; }
 async function bump(b: u8): u32 { return (b as u32) + 1; }
-async function tick(n: i32): void { print("tick"); }
+async function tick(n: i32): () { print("tick"); }
 function main(): i32 { print("main ran"); return 0; }
 `)
 	checkDeclares(t, printed, []string{`"add" (func`, `"scale-by" (func`, `"[task-return]add"`}, nil)

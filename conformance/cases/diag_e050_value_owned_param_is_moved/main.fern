@@ -2,7 +2,7 @@
 @value
 struct Key { bytes: u8[] }
 
-function (own key: Key) erase(): void {}
+function (own key: Key) erase(): () {}
 
 function consume(own key: Key): i32 {
   key.erase();

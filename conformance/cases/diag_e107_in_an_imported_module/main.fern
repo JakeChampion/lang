@@ -2,6 +2,6 @@
 
 import "./lib";
 
-function main(): void {
+function main(): () {
   print(lib.run());
 }

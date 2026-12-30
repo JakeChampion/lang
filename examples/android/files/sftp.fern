@@ -379,8 +379,8 @@ function write_all(c: ssh.Conn, handle: u8[], offset: i64, data: u8[]): Result[s
 
 // Writes `data` to the file from the byte `offset`. A write from the byte
 // 0 makes the file, or empties the file that is there.
-pub function write(s: ssh.Server, path: string, offset: i64, data: u8[]): Result[void, string] {
-  return session(s, (c: ssh.Conn): Result[void, string] => {
+pub function write(s: ssh.Server, path: string, offset: i64, data: u8[]): Result[(), string] {
+  return session(s, (c: ssh.Conn): Result[(), string] => {
     let flags = if (offset == 0i64) { FOR_NEW } else { FOR_WRITE };
     let (c2, opened) = call(c, OPEN, open_body(full(s, path), flags), HANDLE)?;
     let handle = handle_of(opened);
@@ -390,8 +390,8 @@ pub function write(s: ssh.Server, path: string, offset: i64, data: u8[]): Result
   });
 }
 
-pub function make_dir(s: ssh.Server, path: string): Result[void, string] {
-  return session(s, (c: ssh.Conn): Result[void, string] => {
+pub function make_dir(s: ssh.Server, path: string): Result[(), string] {
+  return session(s, (c: ssh.Conn): Result[(), string] => {
     let c2 = done(c, MKDIR, ssh.put32(path_body(full(s, path)), 0i64))?;
     return Ok(());
   });
@@ -420,16 +420,16 @@ function emptied(c: ssh.Conn, dir: string, depth: i32): Result[ssh.Conn, string]
 }
 
 // Removes the file, or the folder and all that it holds.
-pub function remove(s: ssh.Server, path: string, dir: bool): Result[void, string] {
-  return session(s, (c: ssh.Conn): Result[void, string] => {
+pub function remove(s: ssh.Server, path: string, dir: bool): Result[(), string] {
+  return session(s, (c: ssh.Conn): Result[(), string] => {
     let target = full(s, path);
     let c2 = if (dir) { emptied(c, target, 0)? } else { done(c, REMOVE, path_body(target))? };
     return Ok(());
   });
 }
 
-pub function rename(s: ssh.Server, from: string, to: string): Result[void, string] {
-  return session(s, (c: ssh.Conn): Result[void, string] => {
+pub function rename(s: ssh.Server, from: string, to: string): Result[(), string] {
+  return session(s, (c: ssh.Conn): Result[(), string] => {
     let c2 = done(c, RENAME, ssh.put_text(path_body(full(s, from)), full(s, to)))?;
     return Ok(());
   });

@@ -1,4 +1,4 @@
-function main(): void {
+function main(): () {
   let n = 250;
   let g = () => {
     let f = () => n;

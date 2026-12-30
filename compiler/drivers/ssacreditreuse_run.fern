@@ -9,7 +9,7 @@ import "../ssa_lift";
 import "../ssacreditreuse" as reuse;
 import "./ssacreditsparse" as sparse;
 
-function require(ok: bool, id: i32): void {
+function require(ok: bool, id: i32): () {
   if (!ok) {
     exit(id);
   }
@@ -21,7 +21,7 @@ function lift(r: irtables.LowerResult): ssa.SFunc {
   return out.func;
 }
 
-function expect(f: ssa.SFunc, d: ssa.SFunc, r: ssa.SFunc, ok: bool, why: string, id: i32): void {
+function expect(f: ssa.SFunc, d: ssa.SFunc, r: ssa.SFunc, ok: bool, why: string, id: i32): () {
   let p = reuse.check(f, d, r, "Parent");
   if (p.ok != ok || p.function_name != f.name || p.message != why) {
     print(p.function_name + ": " + p.message);
@@ -73,7 +73,7 @@ function mutation(body: irtables.LowerResult, mode: i32): irtables.LowerResult {
   return irtables.LowerResult { ...body, ops: ops };
 }
 
-function sparse_checks(f: ssa.SFunc, d: ssa.SFunc, r: ssa.SFunc): void {
+function sparse_checks(f: ssa.SFunc, d: ssa.SFunc, r: ssa.SFunc): () {
   let mapped = sparse.rename(f);
   expect(sparse.hole(mapped, 0), d, r, false, "undefined reuse operand", 80);
   expect(sparse.hole(mapped, 1), d, r, false, "invalid acyclic phi operand", 81);
@@ -236,7 +236,7 @@ function child_drop_mutation(body: irtables.LowerResult, field: i32, mode: i32):
   return irtables.LowerResult { ...body, ops: ops, n_locals: body.n_locals + 1 };
 }
 
-function child_drop_checks(body: irtables.LowerResult, d: ssa.SFunc, r: ssa.SFunc, field: i32): void {
+function child_drop_checks(body: irtables.LowerResult, d: ssa.SFunc, r: ssa.SFunc, field: i32): () {
   let reasons = ["proved guarded two-child partial replacement", "proved guarded two-child partial replacement", "proved guarded two-child partial replacement", "children-only drop with stale slot", "child used after final credit or anchor", "children-only drop requires unique parent", "children-only drop with stale slot", "unconsumed child credit", "parent reference required"];
   for mode in 0..reasons.len() {
     expect(lift(child_drop_mutation(body, field, mode)), d, r, mode < 3, reasons[mode], 81 + mode);
@@ -276,7 +276,7 @@ function scalar_read_mutation(body: irtables.LowerResult, field: i32, mode: i32)
   return irtables.LowerResult { ...body, ops: ops, n_locals: body.n_locals + 1 };
 }
 
-function scalar_reads(body: irtables.LowerResult, d: ssa.SFunc, r: ssa.SFunc, field: i32): void {
+function scalar_reads(body: irtables.LowerResult, d: ssa.SFunc, r: ssa.SFunc, field: i32): () {
   let facts = [reuse.ScalarField { root: 4 + field, offset: 0 }];
   let reasons = ["proved guarded two-child partial replacement", "child used after final credit or anchor", "missing scalar child field layout", "flat child reference required"];
   for mode in 0..reasons.len() {
@@ -354,7 +354,7 @@ function numeric_mutation(body: irtables.LowerResult, field: i32, mode: i32): ir
   return irtables.LowerResult { ...reading, ops: ops, n_locals: body.n_locals + 2 };
 }
 
-function numeric_checks(body: irtables.LowerResult, d: ssa.SFunc, r: ssa.SFunc, field: i32): void {
+function numeric_checks(body: irtables.LowerResult, d: ssa.SFunc, r: ssa.SFunc, field: i32): () {
   let reasons = ["proved guarded two-child partial replacement", "child used after final credit or anchor", "integer add requires numeric operands", "signed comparison requires narrowed numeric operands", "unsupported reuse operation", "unsupported reuse operation", "unsupported reuse operation", "unsupported reuse operation", "integer cast requires numeric operand", "proved guarded two-child partial replacement"];
   for mode in 0..reasons.len() {
     let f = lift(numeric_mutation(body, field, mode));
@@ -403,14 +403,14 @@ function shallow_mutation(body: irtables.LowerResult, field: i32, mode: i32): ir
   return irtables.LowerResult { ...body, ops: ops };
 }
 
-function shallow_checks(body: irtables.LowerResult, d: ssa.SFunc, r: ssa.SFunc, field: i32): void {
+function shallow_checks(body: irtables.LowerResult, d: ssa.SFunc, r: ssa.SFunc, field: i32): () {
   let reasons = ["proved guarded two-child partial replacement", "proved guarded two-child partial replacement", "old parent used after release", "shallow parent release requires shared parent", "old parent used after release", "old parent used after release"];
   for mode in 0..reasons.len() {
     expect(lift(shallow_mutation(body, field, mode)), d, r, mode < 2, reasons[mode], 92 + mode);
   }
 }
 
-function target_checks(target: string): void {
+function target_checks(target: string): () {
   let source = "struct Leaf { n: i32, a: i32, b: i32, c: i32, d: i32 }\nstruct Parent { left: Leaf, right: Leaf }\n@noinline\nfunction replace(own p: Parent, child: Leaf): Parent { return Parent { ...p, left: child }; }\nfunction main(): i32 { return 0; }\n";
   let sub = semlower.driven(parser.parse_module(lexer.tokenize(source)), target).sub;
   let bodies: irtables.LowerResult[] = [];
@@ -506,7 +506,7 @@ function target_checks(target: string): void {
   expect(f, d, r, true, "proved guarded two-child partial replacement", 37);
 }
 
-function right_checks(target: string): void {
+function right_checks(target: string): () {
   let source = "struct Leaf { n: i32, a: i32, b: i32, c: i32, d: i32 }\nstruct Parent { left: Leaf, right: Leaf }\n@noinline\nfunction replace_right(own p: Parent, child: Leaf): Parent { return Parent { ...p, right: child }; }\nfunction main(): i32 { return 0; }\n";
   let sub = semlower.driven(parser.parse_module(lexer.tokenize(source)), target).sub;
   let bodies: irtables.LowerResult[] = [];
@@ -566,7 +566,7 @@ function runtime_read(p: RuntimeParent, left: i32, right: i32): bool {
   return p.left.n == left && p.right.n == right;
 }
 
-function runtime_checks(): void {
+function runtime_checks(): () {
   let left = runtime_left(runtime_parent(runtime_leaf(11), runtime_leaf(22)), runtime_leaf(33));
   require(runtime_read(left, 33, 22), 70);
   let right = runtime_right(runtime_parent(runtime_leaf(44), runtime_leaf(55)), runtime_leaf(66));
@@ -599,8 +599,8 @@ function named_body(rows: irtables.LowerResult[], name: string): ssa.SFunc {
   return lift(matches[0]);
 }
 
-function caller_controls(target: string): void {
-  let text = "struct Leaf { n: i32, a: i32, b: i32, c: i32, d: i32 }\nstruct Parent { left: Leaf, right: Leaf }\n@noinline\nfunction partial_left(own p: Parent, child: Leaf): Parent { return Parent { ...p, left: child }; }\n@noinline\nfunction partial_right(own p: Parent, child: Leaf): Parent { return Parent { ...p, right: child }; }\nfunction main(): i32 { return 0; }\n" + "\n@noinline\nfunction assertion(ok: bool, id: i32): void { if (!ok) { exit(id); } }\n";
+function caller_controls(target: string): () {
+  let text = "struct Leaf { n: i32, a: i32, b: i32, c: i32, d: i32 }\nstruct Parent { left: Leaf, right: Leaf }\n@noinline\nfunction partial_left(own p: Parent, child: Leaf): Parent { return Parent { ...p, left: child }; }\n@noinline\nfunction partial_right(own p: Parent, child: Leaf): Parent { return Parent { ...p, right: child }; }\nfunction main(): i32 { return 0; }\n" + "\n@noinline\nfunction assertion(ok: bool, id: i32): () { if (!ok) { exit(id); } }\n";
   let sub = semlower.driven(parser.parse_module(lexer.tokenize(text)), target).sub;
   let d = named_body(sub.extra, "__sem_drop_Parent");
   let r = named_body(sub.extra, "__sem_release_Parent");

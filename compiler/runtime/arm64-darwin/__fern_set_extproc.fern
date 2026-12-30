@@ -1,4 +1,4 @@
-function __fern_set_extproc(fd: i32, on: bool): Result[void, IoError] {
+function __fern_set_extproc(fd: i32, on: bool): Result[(), IoError] {
   let buf = __raw_scratch(16);
   let v = 0;
   if (on) {

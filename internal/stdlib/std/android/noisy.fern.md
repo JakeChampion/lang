@@ -113,7 +113,7 @@ pub function start(ctx: usize, class: string): Option[Noisy] {
 }
 
 // Unregisters the receiver and releases the references retained by start.
-pub function stop(ctx: usize, n: Noisy): void {
+pub function stop(ctx: usize, n: Noisy): () {
   let e = android.env(ctx);
   defer jni.delete_global_ref(e, n.context);
   defer jni.delete_global_ref(e, n.receiver);
@@ -131,7 +131,7 @@ pub function stop(ctx: usize, n: Noisy): void {
 // The onReceive of the app's receiver: `env`, `receiver` and `intent` are
 // its arguments. It runs on the main thread, and sends the broadcast to the
 // loop thread.
-pub function received(e: jni.Env, receiver: usize, intent: usize): void {
+pub function received(e: jni.Env, receiver: usize, intent: usize): () {
   let sent = android.tell(e, NOISY, 0 as usize);
 }
 ```

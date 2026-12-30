@@ -9,12 +9,12 @@ function f(s: Statuus[i32]): i32 {
   }
 }
 
-function g(a: () => never, b: (Undef) => i32): void {
+function g(a: () => never, b: (Undef) => i32): () {
   let x: () => i32 = a;
   let y: (i32) => i32 = b;
 }
 
-function h(x: fn): void {}
+function h(x: fn): () {}
 
 function main(): i32 {
   h(1);

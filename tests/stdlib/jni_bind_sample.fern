@@ -71,7 +71,7 @@ pub function point_class(e: jni.Env): Result[PointClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: PointClass) release(e: jni.Env): void {
+pub function (c: PointClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -176,7 +176,7 @@ pub function (c: PointClass) parts(e: jni.Env, self: Point, a0: jni.Object): Res
 }
 
 // dev.fern.Point.release()V
-pub function (c: PointClass) release_(e: jni.Env, self: Point): Result[void, jni.JavaError] {
+pub function (c: PointClass) release_(e: jni.Env, self: Point): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   jni.invoke(e, 9, self.ref, c.id_release_, args);
   jni.free_buffer(args);
@@ -185,7 +185,7 @@ pub function (c: PointClass) release_(e: jni.Env, self: Point): Result[void, jni
 }
 
 // dev.fern.Point.set(I)V
-pub function (c: PointClass) set_int(e: jni.Env, self: Point, a0: i32): Result[void, jni.JavaError] {
+pub function (c: PointClass) set_int(e: jni.Env, self: Point, a0: i32): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
   jni.invoke(e, 9, self.ref, c.id_set_int, args);
@@ -195,7 +195,7 @@ pub function (c: PointClass) set_int(e: jni.Env, self: Point, a0: i32): Result[v
 }
 
 // dev.fern.Point.set(Ljava/lang/String;J)V
-pub function (c: PointClass) set_string_long(e: jni.Env, self: Point, a0: string, a1: i64): Result[void, jni.JavaError] {
+pub function (c: PointClass) set_string_long(e: jni.Env, self: Point, a0: string, a1: i64): Result[(), jni.JavaError] {
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(2);
@@ -216,7 +216,7 @@ pub function (c: PointClass) label(e: jni.Env, self: Point): Result[string, jni.
   return Ok(text);
 }
 
-pub function (c: PointClass) set_label(e: jni.Env, self: Point, value: string): Result[void, jni.JavaError] {
+pub function (c: PointClass) set_label(e: jni.Env, self: Point, value: string): Result[(), jni.JavaError] {
   let text = jni.checked_string(e, value)?;
   defer jni.delete_local_ref(e, text);
   jni.write_field(e, 0, self.ref, c.id_label, text.ref);
@@ -230,7 +230,7 @@ pub function (c: PointClass) made(e: jni.Env): Result[i64, jni.JavaError] {
   return Ok(got as i64);
 }
 
-pub function (c: PointClass) set_made(e: jni.Env, value: i64): Result[void, jni.JavaError] {
+pub function (c: PointClass) set_made(e: jni.Env, value: i64): Result[(), jni.JavaError] {
   jni.write_static_field(e, 6, c.class.borrow(), c.id_made, value as usize);
   return jni.check(e);
 }
@@ -242,7 +242,7 @@ pub function (c: PointClass) outline(e: jni.Env, self: Point): Result[Shape, jni
   return Ok(Shape { ref: got });
 }
 
-pub function (c: PointClass) set_outline(e: jni.Env, self: Point, value: Shape): Result[void, jni.JavaError] {
+pub function (c: PointClass) set_outline(e: jni.Env, self: Point, value: Shape): Result[(), jni.JavaError] {
   jni.write_field(e, 0, self.ref, c.id_outline, value.ref);
   return jni.check(e);
 }
@@ -254,7 +254,7 @@ pub function (c: PointClass) weights(e: jni.Env, self: Point): Result[jni.Object
   return Ok(jni.Object { ref: got });
 }
 
-pub function (c: PointClass) set_weights(e: jni.Env, self: Point, value: jni.Object): Result[void, jni.JavaError] {
+pub function (c: PointClass) set_weights(e: jni.Env, self: Point, value: jni.Object): Result[(), jni.JavaError] {
   jni.write_field(e, 0, self.ref, c.id_weights, value.ref);
   return jni.check(e);
 }
@@ -266,7 +266,7 @@ pub function (c: PointClass) x(e: jni.Env, self: Point): Result[i32, jni.JavaErr
   return Ok(got as i32);
 }
 
-pub function (c: PointClass) set_x(e: jni.Env, self: Point, value: i32): Result[void, jni.JavaError] {
+pub function (c: PointClass) set_x(e: jni.Env, self: Point, value: i32): Result[(), jni.JavaError] {
   jni.write_field(e, 5, self.ref, c.id_x, value as usize);
   return jni.check(e);
 }
@@ -302,7 +302,7 @@ pub function shape_class(e: jni.Env): Result[ShapeClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ShapeClass) release(e: jni.Env): void {
+pub function (c: ShapeClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -355,7 +355,7 @@ pub function sample_class(e: jni.Env): Result[SampleClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: SampleClass) release(e: jni.Env): void {
+pub function (c: SampleClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -432,7 +432,7 @@ pub function classes(e: jni.Env): Result[Classes, jni.JavaError] {
 }
 
 // Deletes the reference to each class. Do not use `c` after this call.
-pub function (c: Classes) release(e: jni.Env): void {
+pub function (c: Classes) release(e: jni.Env): () {
   c.point.release(e);
   c.shape.release(e);
   c.sample.release(e);

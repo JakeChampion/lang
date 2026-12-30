@@ -2,7 +2,7 @@
 // call. With that defect, neither of these two chains ends.
 struct Handle { fd: i32 }
 
-function (own h: Handle) close(): void {}
+function (own h: Handle) close(): () {}
 
 struct Sum { h: Handle, n: i32 }
 
@@ -22,7 +22,7 @@ function (own s: Sum) total(): i32 {
   return s.n;
 }
 
-function main(): void {
+function main(): () {
   print(start().add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).total());
   let s = start().same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1);
   print(s.n);

@@ -62,7 +62,7 @@ pub function rate_index(rate: i32): i32 {
   return 12;
 }
 
-function supported(object_type: i32, rate: i32): Result[void, pcm.AudioError] {
+function supported(object_type: i32, rate: i32): Result[(), pcm.AudioError] {
   if (object_type != 2 || rate < 7350 || rate > 96000) {
     return Err(pcm.Unsupported);
   }
@@ -267,7 +267,7 @@ function with_stereo(config: Config): Result[Config, pcm.AudioError] {
 }
 
 // The decoder upsamples by two, so the SBR rate must be twice the core rate.
-function sbr_rate(config: Config, rate: i32): Result[void, pcm.AudioError] {
+function sbr_rate(config: Config, rate: i32): Result[(), pcm.AudioError] {
   if (config.frame_size != 1024 || rate != 2 * config.sample_rate) {
     return Err(pcm.Unsupported);
   }

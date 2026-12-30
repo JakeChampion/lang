@@ -163,7 +163,7 @@ function record(room: Room, p: Project, event: Change): Result[i64, http.HttpErr
   return Ok(next.revision);
 }
 
-function pending(room: Room, cursor: Cell[i64], connection: websocket.Conn, client_id: string): void {
+function pending(room: Room, cursor: Cell[i64], connection: websocket.Conn, client_id: string): () {
   let p = room.state.projects.get()[room.at];
   if (cursor.get() == p.revision) {
     return;
@@ -197,11 +197,11 @@ pub function socket(state: State, app: string, req: HttpRequest): Result[HttpRes
   let credits = cell_new(32i64);
   let factory_cursor = cell_new(-1i64);
   let handlers = websocket.Handlers {
-    open: (connection: websocket.Conn): void => {
+    open: (connection: websocket.Conn): () => {
       pending(room, cursor, connection, subscription.listener.id);
       factory_pending(room, factory_cursor, connection);
     },
-    message: (connection: websocket.Conn, message: websocket.Message): void => {
+    message: (connection: websocket.Conn, message: websocket.Message): () => {
       let started = clock.monotonic_nanos();
       match (message) {
         Text(text) => {
@@ -272,11 +272,11 @@ pub function socket(state: State, app: string, req: HttpRequest): Result[HttpRes
         }
       }
     },
-    drain: (connection: websocket.Conn): void => {},
-    close: (connection: websocket.Conn, code: i32, reason: string): void => live.cancel(subscription),
+    drain: (connection: websocket.Conn): () => {},
+    close: (connection: websocket.Conn, code: i32, reason: string): () => live.cancel(subscription),
   };
   let options = websocket.Options { ...websocket.options(), max_message: 8192, backpressure: 524288, max_backpressure: 1048576 };
-  match (websocket.accept_with_push(req, options, handlers, (connection: websocket.Conn): void => {
+  match (websocket.accept_with_push(req, options, handlers, (connection: websocket.Conn): () => {
     while (live.wait_for(subscription, push_delay(room, app))) {
       pending(room, cursor, connection, subscription.listener.id);
       factory_pending(room, factory_cursor, connection);
@@ -372,7 +372,7 @@ function packets(p: Project): Project {
   return Project { ...p, packet: full, delta: delta, publication: publication, base_publication: p.publication, sent_cargo: p.factory.cargo, sent_power: p.factory.powered };
 }
 
-function factory_pending(room: Room, cursor: Cell[i64], connection: websocket.Conn): void {
+function factory_pending(room: Room, cursor: Cell[i64], connection: websocket.Conn): () {
   let p = room.state.projects.get()[room.at];
   if (p.factory.cargo.len() == 0) {
     return;

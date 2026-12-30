@@ -78,7 +78,7 @@ pub(package) enum PkgNode { PkgEmpty, PkgLeaf(i32) }
 
 	check(t, "buffer-i64", `import "std/io_buffered"; function main(): i32 { io_buffered.buf_push_i64(0 as usize, 1i64); return 0; }`, 1, "pub(package)")
 
-	check(t, "buffer-block", `import "std/io_buffered"; function inspect(b: io_buffered.BufBlock): void {} function main(): i32 { return 0; }`, 1, "pub(package)")
+	check(t, "buffer-block", `import "std/io_buffered"; function inspect(b: io_buffered.BufBlock): () {} function main(): i32 { return 0; }`, 1, "pub(package)")
 
 	check(t, "private_ref",
 		"import \"./lib\";\nfunction main(): i32 { return lib.hidden(); }\n",

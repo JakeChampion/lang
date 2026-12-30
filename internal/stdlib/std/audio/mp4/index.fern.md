@@ -73,7 +73,7 @@ function exclusive(values: [boxes.Box], first: string, second: string): Result[b
 
 // Validate every composition row before accepting the zero-offset audio case.
 // fern-lint: allow cyclomatic-complexity
-function composition(input: [u8], values: [boxes.Box], maximum: i32): Result[void, pcm.AudioError] {
+function composition(input: [u8], values: [boxes.Box], maximum: i32): Result[(), pcm.AudioError] {
   let Some(box) = boxes.one(values, "ctts")? else {
     return Ok(());
   };
@@ -154,7 +154,7 @@ function track(input: [u8], box: boxes.Box, own scan: Scan, kind: u32): Result[(
   return Ok((Scan { ...next, budget: b5 }, Some(value)));
 }
 
-function packet_limits(sizes: [i32], maximum: i32): Result[void, pcm.AudioError] {
+function packet_limits(sizes: [i32], maximum: i32): Result[(), pcm.AudioError] {
   for size in sizes {
     if (size > maximum) {
       return Err(pcm.Limit);
@@ -163,7 +163,7 @@ function packet_limits(sizes: [i32], maximum: i32): Result[void, pcm.AudioError]
   return Ok(());
 }
 
-function file_type(input: [u8], top: [boxes.Box]): Result[void, pcm.AudioError] {
+function file_type(input: [u8], top: [boxes.Box]): Result[(), pcm.AudioError] {
   let box = boxes.required(top, "ftyp")?;
   if (box.end - box.data < 8 || (box.end - box.data) % 4 != 0) {
     return Err(pcm.Header);
@@ -171,7 +171,7 @@ function file_type(input: [u8], top: [boxes.Box]): Result[void, pcm.AudioError] 
   return Ok(());
 }
 
-pub(package) function validate_limits(input: [u8], limits: Limits): Result[void, pcm.AudioError] {
+pub(package) function validate_limits(input: [u8], limits: Limits): Result[(), pcm.AudioError] {
   pcm.check_input(input, limits.audio)?;
   if (limits.max_boxes < 1 || limits.max_tracks < 1 || limits.max_packets < 1 || limits.max_descriptions < 1 || limits.max_edits < 0) {
     return Err(pcm.Limit);
@@ -226,7 +226,7 @@ function packets_end(packets: [tables.Packet]): i64 {
 }
 
 // The media duration of a fragmented track can cover only its `moov` packets.
-function check_duration(track: Track, initial: i64, fragmented: bool): Result[void, pcm.AudioError] {
+function check_duration(track: Track, initial: i64, fragmented: bool): Result[(), pcm.AudioError] {
   if (track.packets.len() == 0) {
     return Err(pcm.Header);
   }
@@ -326,7 +326,7 @@ pub function inspect(input: [u8], limits: Limits, kind: u32): Result[Index, pcm.
   return movie_tracks(input, children, input, movie_fragments(top), Scan { budget: next, media: media, limits: limits, packets: 0, file_bytes: input.len() as i64, fragmented: false }, kind);
 }
 
-function source_ranges(media: [tables.Media], file_bytes: i64, top_boxes: i32, maximum: i32): Result[void, pcm.AudioError] {
+function source_ranges(media: [tables.Media], file_bytes: i64, top_boxes: i32, maximum: i32): Result[(), pcm.AudioError] {
   if (media.len() == 0 || media.len() > top_boxes || top_boxes < 1 || top_boxes > maximum) {
     return Err(pcm.Header);
   }

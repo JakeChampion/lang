@@ -6,7 +6,7 @@ function opt(w: Writer): Option[Writer] {
   return Some(w);
 }
 
-function keep(path: string): Result[void, IoError] {
+function keep(path: string): Result[(), IoError] {
   let w: Writer = open_writer(path)?;
   let v: Writer = open_writer(path)?;
   let a = match (opt(w)) {

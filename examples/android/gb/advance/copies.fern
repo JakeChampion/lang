@@ -27,7 +27,7 @@ pub function length(g: state.Gba, n: i32): i32 {
 }
 
 // The copy `n` goes on.
-pub function latch(g: state.Gba, n: i32): void {
+pub function latch(g: state.Gba, n: i32): () {
   let w = words(n);
   state.set(g, w + FROM, state.word(g, state.IO + 0xB0 + n * 12) & 0x0FFFFFFF);
   state.set(g, w + TO, state.word(g, state.IO + 0xB4 + n * 12) & 0x0FFFFFFF);

@@ -223,7 +223,7 @@ function test_string_keys(): test.TestOutcome {
 function test_for_each(): test.TestOutcome {
   let m = ordmap.from([(2, 20), (1, 10)]);
   let seen = 0;
-  function visit(k: i32, v: i32): void {
+  function visit(k: i32, v: i32): () {
     seen = seen * 3 + k * 100 + v;
   }
   m.for_each(visit);

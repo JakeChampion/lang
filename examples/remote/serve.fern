@@ -31,7 +31,7 @@ pub function describe(input: host.Input): string {
 // Runs one session to its end. The result is the key of the client when
 // the session was a pairing, and empty when it was not. `paired` gets that
 // key when the pairing is complete, before the session ends.
-function serve(own p: peer.Peer, number: i32, format: frame.Format, picture: (i32) => Option[u32[]], give: (host.Input) => void, paired: (u8[]) => void, own latest: u32[]): (u8[], u32[]) {
+function serve(own p: peer.Peer, number: i32, format: frame.Format, picture: (i32) => Option[u32[]], give: (host.Input) => (), paired: (u8[]) => (), own latest: u32[]): (u8[], u32[]) {
   let e = endpoint.host_end(p, format, 24, number as u64, false);
   let start = clock.monotonic_nanos();
   let pin: u8[] = [];
@@ -115,7 +115,7 @@ function beacon(s: Settings, name: string, port: i32, public_key: u8[]): Option[
 // gets each input event of a client. `ready` gets the port and the public
 // key of the host when the host listens. `paired` gets the public key of
 // each client when its pairing is complete, while its session is open.
-pub function run(s: Settings, name: string, format: frame.Format, picture: (i32) => Option[u32[]], give: (host.Input) => void, ready: (i32, u8[]) => void, paired: (u8[]) => void): i32 {
+pub function run(s: Settings, name: string, format: frame.Format, picture: (i32) => Option[u32[]], give: (host.Input) => (), ready: (i32, u8[]) => (), paired: (u8[]) => ()): i32 {
   let Ok(id) = session.identity(s.key) else {
     eprint(name + ": the key is not valid");
     return 2;

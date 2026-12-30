@@ -24,7 +24,7 @@ const GICR: usize = 0x080A0000;
 pub const TIMER_IRQ: i32 = 30;
 
 @provide("log")
-pub function uart_write(data: usize, len: i32): void {
+pub function uart_write(data: usize, len: i32): () {
   unsafe {
     let i = 0;
     while (i < len) {
@@ -36,7 +36,7 @@ pub function uart_write(data: usize, len: i32): void {
 
 // PSCI SYSTEM_OFF.
 @provide("exit")
-pub function power_off(code: i32): void {
+pub function power_off(code: i32): () {
   unsafe {
     __hvc(0x84000008i64, 0i64, 0i64, 0i64);
   }
@@ -45,7 +45,7 @@ pub function power_off(code: i32): void {
 // Enables group 1 interrupts at the distributor, wakes the redistributor of
 // this core, enables the timer line at priority 0x80, and opens the CPU
 // interface to every priority.
-pub function gic_init(): void {
+pub function gic_init(): () {
   unsafe {
     __mmio_store32(GICD, 0x12);
     let waker = GICR + 0x14;
@@ -63,7 +63,7 @@ pub function gic_init(): void {
 
 // Enables the SPI line id (32 or more) at the distributor: group 1, priority
 // 0x80, edge-triggered, routed to this core.
-pub function gic_enable(id: i32): void {
+pub function gic_enable(id: i32): () {
   unsafe {
     let word = (id / 32 * 4) as usize;
     let bit = 1 << id % 32;
@@ -84,7 +84,7 @@ pub function timer_period(): i64 {
   }
 }
 
-pub function timer_start(): void {
+pub function timer_start(): () {
   unsafe {
     __sysreg_write("cntp_tval_el0", timer_period());
     __sysreg_write("cntp_ctl_el0", 1i64);
@@ -94,7 +94,7 @@ pub function timer_start(): void {
 // The top half of every IRQ: it sets the line's bit in the IRQ region, counts a
 // timer tick in tpidr_el0 and rearms the timer, and acknowledges the line.
 @interrupt("irq")
-function on_irq(): void {
+function on_irq(): () {
   unsafe {
     let id = __sysreg_read("icc_iar1_el1") as i32;
     if (id < 1020) {
@@ -152,7 +152,7 @@ pub const DEVICES_BYTES: usize = 0x03000000;
 // and the faulting address in tpidrro_el0 and tpidr_el1, and steps over the
 // instruction.
 @interrupt("sync")
-function on_sync(): void {
+function on_sync(): () {
   unsafe {
     __sysreg_write("tpidrro_el0", __sysreg_read("esr_el1") >> 26i64);
     __sysreg_write("tpidr_el1", __sysreg_read("far_el1"));
@@ -360,7 +360,7 @@ const LAPIC: usize = 0xfee00000;
 pub const TIMER_IRQ: i32 = 32;
 
 @provide("log")
-pub function uart_write(data: usize, len: i32): void {
+pub function uart_write(data: usize, len: i32): () {
   unsafe {
     let i = 0;
     while (i < len) {
@@ -372,7 +372,7 @@ pub function uart_write(data: usize, len: i32): void {
 
 // qemu exits with the status value * 2 + 1.
 @provide("exit")
-pub function exit_qemu(code: i32): void {
+pub function exit_qemu(code: i32): () {
   unsafe {
     __port_out8(0xf4, code);
   }
@@ -381,7 +381,7 @@ pub function exit_qemu(code: i32): void {
 // Enables the local APIC, and starts its timer in
 // periodic mode on the timer vector: the bus clock divided by 16, 62500 counts
 // for each period.
-pub function apic_init(): void {
+pub function apic_init(): () {
   unsafe {
     __mmio_store32(LAPIC + 0xf0, 0x1ff);
     __mmio_store32(LAPIC + 0x3e0, 3);
@@ -393,7 +393,7 @@ pub function apic_init(): void {
 // The top half of the timer interrupt: it sets the vector's bit in the IRQ
 // region, counts the tick in kernel_gs_base, and signals the end of interrupt.
 @interrupt("32")
-function on_timer(): void {
+function on_timer(): () {
   unsafe {
     let word = __irq_pending() + (TIMER_IRQ / 32 * 4) as usize;
     __mmio_store32(word, __mmio_load32(word) | (1 << (TIMER_IRQ % 32)));
@@ -409,7 +409,7 @@ const IOAPIC: usize = 0xfec00000;
 
 // Routes the IOAPIC input gsi to NET_IRQ on this core, edge-triggered,
 // active high and unmasked.
-pub function ioapic_route(gsi: i32): void {
+pub function ioapic_route(gsi: i32): () {
   unsafe {
     __mmio_store32(IOAPIC, 0x11 + 2 * gsi);
     __mmio_store32(IOAPIC + 0x10, 0);
@@ -421,7 +421,7 @@ pub function ioapic_route(gsi: i32): void {
 // The top half of the network interrupt: it sets the vector's bit in the IRQ
 // region and signals the end of interrupt.
 @interrupt("33")
-function on_net(): void {
+function on_net(): () {
   unsafe {
     let word = __irq_pending() + (NET_IRQ / 32 * 4) as usize;
     __mmio_store32(word, __mmio_load32(word) | (1 << (NET_IRQ % 32)));
@@ -480,7 +480,7 @@ pub function command_line(info: pvh.StartInfo): u8[] {
 // A page fault ends the run: qemu exits with 35 for the value 17. The test
 // asks for the fault through the command line, after everything else ran.
 @interrupt("pf")
-function on_page_fault(): void {
+function on_page_fault(): () {
   unsafe {
     __port_out8(0xf4, 17);
   }

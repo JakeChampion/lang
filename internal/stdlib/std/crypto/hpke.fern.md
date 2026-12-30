@@ -187,7 +187,7 @@ pub function mlkem768x25519_key(seed: [u8]): Result[HybridKey, HpkeError] {
 
 // The checks of a public key before use: its length and the modulus of its
 // ML-KEM-768 part. The X25519 part can be any 32 bytes.
-pub function mlkem768x25519_check_public_key(public_key: [u8]): Result[void, HpkeError] {
+pub function mlkem768x25519_check_public_key(public_key: [u8]): Result[(), HpkeError] {
   if (public_key.len() != PUBLIC_KEY_SIZE) {
     return Err(Length("public key", public_key.len(), PUBLIC_KEY_SIZE));
   }
@@ -308,7 +308,7 @@ pub function mlkem768p256_derive_key_pair(ikm: [u8]): Result[HybridP256Key, Hpke
 
 // The checks of a public key before use: its length, the modulus of its
 // ML-KEM-768 part and the point of its P-256 part.
-pub function mlkem768p256_check_public_key(public_key: [u8]): Result[void, HpkeError] {
+pub function mlkem768p256_check_public_key(public_key: [u8]): Result[(), HpkeError] {
   if (public_key.len() != MLKEM768_P256_PUBLIC_KEY_SIZE) {
     return Err(Length("public key", public_key.len(), MLKEM768_P256_PUBLIC_KEY_SIZE));
   }
@@ -405,7 +405,7 @@ function __kem_suite(kem_id: i32): u8[] {
   return __bytes_into(__alloc_u8(5), 0, "KEM".as_bytes(), 0, 3).with(3, (kem_id >> 8 & 255) as u8).with(4, (kem_id & 255) as u8);
 }
 
-function __check_scalar(scalar: [u8]): Result[void, HpkeError] {
+function __check_scalar(scalar: [u8]): Result[(), HpkeError] {
   if (scalar.len() != 32) {
     return Err(Length("P-256 scalar", scalar.len(), 32));
   }
@@ -437,7 +437,7 @@ pub function p256_derive_key_pair(ikm: [u8]): Result[P256Key, HpkeError] {
   return Err(Scalar);
 }
 
-pub function p256_check_public_key(public_key: [u8]): Result[void, HpkeError] {
+pub function p256_check_public_key(public_key: [u8]): Result[(), HpkeError] {
   if (public_key.len() != P256_PUBLIC_KEY_SIZE) {
     return Err(Length("public key", public_key.len(), P256_PUBLIC_KEY_SIZE));
   }

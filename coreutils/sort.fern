@@ -269,12 +269,12 @@ function tab_default(): i32 {
 
 struct Conf { keys: Key[], tab: i32, reverse: bool, unique: bool, stable: bool, term: i32, seed: [u8], debug: bool, gkey_only: bool }
 
-function die(msg: string): void {
+function die(msg: string): () {
   gnu.error(msg);
   exit(sort_failure());
 }
 
-function die_file(msg: string, file: string, e: IoError): void {
+function die_file(msg: string, file: string, e: IoError): () {
   die(msg + ": " + gnu.quotef(file) + ": " + gnu.io_error_text(e));
 }
 
@@ -1462,7 +1462,7 @@ function concat_bytes(a: u8[], b: u8[]): u8[] {
   return out;
 }
 
-function check_input(path: string): Result[void, IoError] {
+function check_input(path: string): Result[(), IoError] {
   if (target_os() != "wasi") {
     return filemode.check_access(path, 4);
   }
@@ -1527,7 +1527,7 @@ function out_name(o: Out): string {
   return gnu.quotef(o.file);
 }
 
-function out_die(own o: Out, stage: string, e: IoError): void {
+function out_die(own o: Out, stage: string, e: IoError): () {
   gnu.error(stage + ": " + out_name(o) + ": " + gnu.io_error_text(e));
   if (target_os() == "darwin" && o.to_stdout) {
     if let Err(close_error) = stdout().close() {
@@ -1561,7 +1561,7 @@ function out_written(own o: Out, written: Result[io_buffered.BufWriter, IoError]
   return o;
 }
 
-function out_finish(own o: Out): void {
+function out_finish(own o: Out): () {
   let flushed = o.w.flush();
   let done = out_written(o, flushed, "fflush failed");
   gnu.close_stdout_with(done.w, false, sort_failure());
@@ -1773,7 +1773,7 @@ function inherit(k: Key, g: Key): Key {
   return Key { ...k, ignore: g.ignore, translate: g.translate, skipsblanks: g.skipsblanks, skipeblanks: g.skipeblanks, month: g.month, numeric: g.numeric, general: g.general, human: g.human, version: g.version, random: g.random, reverse: g.reverse };
 }
 
-function check_ordering_compatibility(keys: Key[]): Result[void, string] {
+function check_ordering_compatibility(keys: Key[]): Result[(), string] {
   let i = 0;
   while (i < keys.len()) {
     let k = keys[i];
@@ -1994,7 +1994,7 @@ function spans_fields(k: Key): bool {
   return sfield < k.eword;
 }
 
-function key_warnings(keys: Key[], tab: i32, gkey_only: bool, gkey: Key, last_resort: bool): void {
+function key_warnings(keys: Key[], tab: i32, gkey_only: bool, gkey: Key, last_resort: bool): () {
   gnu.error("text ordering performed using simple byte comparison");
   let ugkey = gkey;
   let span = false;
@@ -2059,7 +2059,7 @@ function unused_globals(u: Key, k: Key): Key {
   return Key { ...out, skipsblanks: out.skipsblanks && !k.skipsblanks, skipeblanks: out.skipeblanks && !k.skipeblanks, month: out.month && !k.month, numeric: out.numeric && !k.numeric, general: out.general && !k.general, human: out.human && !k.human, random: out.random && !k.random, version: out.version && !k.version, reverse: out.reverse && !k.reverse };
 }
 
-function numeric_locale_warnings(tab: i32, span: bool, general_span: bool): void {
+function numeric_locale_warnings(tab: i32, span: bool, general_span: bool): () {
   if (tab == 46) {
     if (span) {
       gnu.error("field separator " + gnu.quote(".") + " is treated as a decimal point in numbers");
@@ -2907,7 +2907,7 @@ function merge_feeds(c: Conf, unique: bool, own m: Feeds, own bufs: u8[][], own 
   }
 }
 
-function close_feeds(own m: Feeds): void {
+function close_feeds(own m: Feeds): () {
   let f = 0;
   for fed in m.rs {
     if (m.names[f] != "-") {

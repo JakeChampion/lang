@@ -157,7 +157,7 @@ function begin(e: jni.Env): bool {
   return true;
 }
 
-function end(e: jni.Env): void {
+function end(e: jni.Env): () {
   jni.pop_local_frame(e, 0 as usize);
 }
 
@@ -174,13 +174,13 @@ function hold(e: jni.Env, service: usize, thread_main: usize): bool {
 
 // The onTileAdded of the service. `thread_main` is the entry of the loop
 // of the app, as `launch.start` takes it.
-pub function added(e: jni.Env, service: usize, thread_main: usize): void {
+pub function added(e: jni.Env, service: usize, thread_main: usize): () {
   let held = hold(e, service, thread_main);
   let sent = android.tell(e, ADDED, 0 as usize);
 }
 
 // The onTileRemoved of the service.
-pub function removed(e: jni.Env, service: usize, thread_main: usize): void {
+pub function removed(e: jni.Env, service: usize, thread_main: usize): () {
   let held = hold(e, service, thread_main);
   let sent = android.tell(e, REMOVED, 0 as usize);
 }
@@ -205,7 +205,7 @@ function tile_of(e: jni.Env, service: usize): jni.Global {
 }
 
 // The onStartListening of the service: Android shows the tile.
-pub function listening(e: jni.Env, service: usize, thread_main: usize): void {
+pub function listening(e: jni.Env, service: usize, thread_main: usize): () {
   if (!hold(e, service, thread_main)) {
     return;
   }
@@ -220,18 +220,18 @@ pub function listening(e: jni.Env, service: usize, thread_main: usize): void {
 }
 
 // The onStopListening of the service.
-pub function stopped(e: jni.Env): void {
+pub function stopped(e: jni.Env): () {
   let sent = android.tell(e, STOPPED, 0 as usize);
 }
 
 // The onClick of the service.
-pub function clicked(e: jni.Env): void {
+pub function clicked(e: jni.Env): () {
   let sent = android.tell(e, CLICKED, 0 as usize);
 }
 
 // The onDestroy of the service: it lets the loop go, and calls the
 // onDestroy of TileService.
-pub function destroyed(e: jni.Env, service: usize): void {
+pub function destroyed(e: jni.Env, service: usize): () {
   android.end_service(e, service);
   android.hold_loop(e, android.HOLDER_TILE, false);
   let class = jni.find_class(e, "android/service/quicksettings/TileService");
@@ -331,7 +331,7 @@ function text_or_null(e: jni.Env, text: string): Result[jni.Object, jni.JavaErro
   return Ok(jni.Object { ref: jni.checked_string(e, text)?.ref });
 }
 
-function shown(e: jni.Env, c: bindings.TileClass, t: Tile, look: Look): Result[void, jni.JavaError] {
+function shown(e: jni.Env, c: bindings.TileClass, t: Tile, look: Look): Result[(), jni.JavaError] {
   let tile = bindings.Tile { ref: t.held.ref };
   c.set_state(e, tile, state_code(look.state))?;
   c.set_label(e, tile, text_or_null(e, look.label)?)?;
@@ -342,7 +342,7 @@ function shown(e: jni.Env, c: bindings.TileClass, t: Tile, look: Look): Result[v
 }
 
 // Deletes the reference of the tile `t`. Do not use `t` after this call.
-pub function release(ctx: usize, t: Tile): void {
+pub function release(ctx: usize, t: Tile): () {
   jni.delete_global_ref(android.env(ctx), t.held);
 }
 ```

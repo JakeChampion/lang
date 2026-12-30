@@ -266,7 +266,7 @@ function with_pads(o: Opts): Opts {
   return Opts { ...o, pad: pad, blank: blank };
 }
 
-function push_lineno(h: usize, n: i64, o: Opts): void {
+function push_lineno(h: usize, n: i64, o: Opts): () {
   let mag = n as u64;
   if (n < 0 as i64) {
     mag = 0 as u64 - mag;

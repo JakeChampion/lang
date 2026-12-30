@@ -1,4 +1,4 @@
-function main(): void {
+function main(): () {
   let x: f32 = 0.1;
   x = 0.3;
   print((x as f64).to_string());

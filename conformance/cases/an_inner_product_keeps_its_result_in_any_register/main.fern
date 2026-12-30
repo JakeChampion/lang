@@ -12,7 +12,7 @@ function flat(a: f64[], b: f64[], rows: i32, extent: i32, columns: i32): string 
   return out.map((x: f64): string => x.to_string()).join(" ") + " " + (rows + extent + columns).to_string();
 }
 
-function main(): void {
+function main(): () {
   let xs = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0];
   let ys = [1.0, 0.0, 2.0, 0.0, 1.0, 3.0, 2.0, 2.0, 1.0];
   let out = product(ndarray.from_flat(xs, [2, 3]), ndarray.from_flat(ys, [3, 3]), 0.5);

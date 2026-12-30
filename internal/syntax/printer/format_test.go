@@ -163,16 +163,16 @@ function nested(box: Box, n: i32): i32 {
 }
 
 func TestFormatEmptyBlockStaysCompact(t *testing.T) {
-	got := formatSrc(t, `function f(): void {}`)
-	want := "function f(): void {}\n"
+	got := formatSrc(t, `function f(): () {}`)
+	want := "function f(): () {}\n"
 	if got != want {
 		t.Errorf("got:\n%q\nwant:\n%q", got, want)
 	}
 }
 
 func TestFormatOmittedReturnTypeAsWritten(t *testing.T) {
-	got := formatSrc(t, "function f() {}\nfunction g(): void {}\n")
-	want := "function f() {}\n\nfunction g(): void {}\n"
+	got := formatSrc(t, "function f() {}\nfunction g(): () {}\n")
+	want := "function f() {}\n\nfunction g(): () {}\n"
 	if got != want {
 		t.Errorf("got:\n%q\nwant:\n%q", got, want)
 	}
@@ -502,7 +502,7 @@ func TestFormatCallbackAttr(t *testing.T) {
 }
 
 func TestFormatProvideAttr(t *testing.T) {
-	got := formatSrc(t, `@provide("log") pub function uart(data: usize, len: i32): void {}`)
+	got := formatSrc(t, `@provide("log") pub function uart(data: usize, len: i32): () {}`)
 	if !strings.Contains(got, "@provide(\"log\")\npub function uart(") {
 		t.Errorf("@provide not preserved:\n%s", got)
 	}
@@ -546,7 +546,7 @@ func TestFormatPreservesLeadingComment(t *testing.T) {
 }
 
 func TestFormatPreservesTrailingComment(t *testing.T) {
-	src := `function main(): void {
+	src := `function main(): () {
   putchar(70);  // F
   putchar(66);  // B
 }`
@@ -703,8 +703,8 @@ func TestFormatGenericMethodRoundTrip(t *testing.T) {
 }
 
 func TestFormatOwnReceiverRoundTrip(t *testing.T) {
-	got := formatSrc(t, `function (own self: Box) drop(): void {}`)
-	if !strings.Contains(got, "function (own self: Box) drop(): void") {
+	got := formatSrc(t, `function (own self: Box) drop(): () {}`)
+	if !strings.Contains(got, "function (own self: Box) drop(): ()") {
 		t.Errorf("expected `own` receiver preserved; got:\n%s", got)
 	}
 	if again := formatSrc(t, got); got != again {
@@ -799,9 +799,9 @@ func TestFormatFStringRoundTrip(t *testing.T) {
 
 func TestFormatDeferRoundTrip(t *testing.T) {
 	srcs := []string{
-		`function f(): void { defer cleanup(); }`,
-		`function f(r: Reader): void { defer r.close(); }`,
-		`function f(r: Reader, w: Writer): void {
+		`function f(): () { defer cleanup(); }`,
+		`function f(r: Reader): () { defer r.close(); }`,
+		`function f(r: Reader, w: Writer): () {
 defer r.close();
 defer w.close();
 }`,
@@ -820,7 +820,7 @@ defer w.close();
 
 func TestFormatDeferBlockRoundTrip(t *testing.T) {
 	srcs := []string{
-		`function f(): void { let x = 0; defer { x = x + 1; } }`,
+		`function f(): () { let x = 0; defer { x = x + 1; } }`,
 		`function f(): Result[i32, i32] { let x = 0; errdefer { x = x + 2; } return Ok(x); }`,
 	}
 	for _, src := range srcs {
@@ -1316,7 +1316,7 @@ func TestFormatKeepsArrowLambda(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := formatSrc(t, tc.src)
-			if strings.Contains(got, "): void {") {
+			if strings.Contains(got, "): () {") {
 				t.Errorf("formatted output invented a void return type:\n%s", got)
 			}
 			if !strings.Contains(got, tc.want) {
@@ -1637,7 +1637,7 @@ function g(): i32 {  // one
 }
 
 func TestFormatKeepsAssertSugar(t *testing.T) {
-	src := "function f(x: i32): void {\n  assert(x > 0);\n  assert(x < 10, \"x is \" + x.to_string());\n}\n"
+	src := "function f(x: i32): () {\n  assert(x > 0);\n  assert(x < 10, \"x is \" + x.to_string());\n}\n"
 	got := formatSrc(t, src)
 	for _, want := range []string{"assert(x > 0);", "assert(x < 10, \"x is \" + x.to_string());"} {
 		if !strings.Contains(got, want) {
