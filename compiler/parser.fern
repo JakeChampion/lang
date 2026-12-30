@@ -9,6 +9,7 @@ import "./builtinsigs";
 import "./typeinfo";
 import "./typeref";
 import "./settle";
+import "./dyntraits";
 import "./assocproj";
 import "./typevars";
 import "./labels";
@@ -12190,7 +12191,7 @@ function bound_field(fa: ast.ExprFieldAccess, ctx: BoundUse): string {
 
 function bound_supplies(reqs: ast.TraitReq[], bound: string, method: string): bool {
   for entry in typeref.split_plus_bounds(bound) {
-    for ri in trait_closure(reqs, typeref.derive_simple_name(util.base_type_name(entry)), "") {
+    for ri in dyntraits.trait_closure(reqs, typeref.derive_simple_name(util.base_type_name(entry)), "") {
       if (util.has_str(reqs[ri].methods, method) || util.has_str(reqs[ri].provided, method)) {
         return true;
       }
@@ -14145,147 +14146,6 @@ function claim_method_name(fd0: ast.FuncDecl, tname: string, own keys: util.Name
   }
   let renamed_fd = ast.FuncDecl { ...fd, name: renamed };
   return MethodClaim { fn: renamed_fd, keys: util.grown(keys, rkey), traits: traits.append(tname) };
-}
-
-pub function derive_method_name(kind: string): string {
-  return match (kind) {
-    "Display" => "to_string",
-    "Debug" => "to_debug",
-    "Json" => "to_json",
-    "FromJson" => "from_json_value",
-    "Eq" => "eq",
-    "Ord" => "cmp",
-    "Hash" => "hash",
-    "Default" => "default",
-    _ => "",
-  };
-}
-
-// The impls of mod and one impl for each trait that a struct or an enum
-// derives, so that a lowering finds a derived method as it finds an
-// explicit one.
-pub function impls_with_derives(mod: ast.Module): ast.ImplInfo[] {
-  let out = mod.impls;
-  let seen: string[] = [];
-  for sd in mod.structs {
-    let owner = sd.name;
-    if (sd.enum_owner.len() > 0) {
-      owner = sd.enum_owner;
-    }
-    for d in sd.derives {
-      let name = typeref.derive_simple_name(d);
-      let method = derive_method_name(name);
-      if (method.len() == 0 || util.has_str(seen, owner + " " + d)) {
-        continue;
-      }
-      seen = seen.append(owner + " " + d);
-      let module = "";
-      if (d.len() > name.len()) {
-        module = slice_unchecked(d, 0, d.len() - name.len() - 1).to_owned();
-      }
-      out = out.append(ast.ImplInfo { trait_name: name, impl_type: owner, type_params: [], all_type_params: sd.type_params, bounds: [], method_names: [method], trait_spelling: d, trait_ref: "", assoc_names: [], assoc_values: [], trait_module: module, module: sd.module, line: sd.line, col: sd.col, trait_line: sd.line, trait_col: sd.col });
-    }
-  }
-  return out;
-}
-
-pub function resolve_dyn_traits(mod: ast.Module): ast.Module {
-  let bases: string[] = [];
-  let served: string[][] = [];
-  for fd in mod.funcs {
-    let own: string[] = [];
-    let base = "";
-    if (fd.receiver_type.len() > 0 && !fd.receiver_type.ends_with("[]")) {
-      base = typeref.receiver_base(fd.receiver_type);
-      if (fd.impl_trait.len() > 0) {
-        own = own.append(fd.impl_trait);
-      }
-    }
-    bases = bases.append(base);
-    served = served.append(own);
-  }
-  let ix = util.name_index(bases);
-  for im in impls_with_derives(mod) {
-    if (im.trait_name.len() > 0 && !im.impl_type.ends_with("[]")) {
-      let bn = typeref.receiver_base(im.impl_type);
-      for ri in trait_closure(mod.trait_reqs, im.trait_name, im.trait_module) {
-        let req = mod.trait_reqs[ri];
-        for m in req.provided {
-          let at = answering_method(mod.funcs, ix, bn, m, req.trait_name);
-          if (at >= 0 && !util.has_str(served[at], im.trait_name)) {
-            served = served.with(at, served[at].append(im.trait_name));
-          }
-        }
-      }
-    }
-  }
-  let out: ast.FuncDecl[] = [];
-  for i in 0..mod.funcs.len() {
-    let fd = mod.funcs[i];
-    if (fd.dyn_traits.len() > 0 || served[i].len() > 0) {
-      fd = ast.FuncDecl { ...fd, dyn_traits: served[i], streams: [] };
-    }
-    out = out.append(fd);
-  }
-  return ast.Module { ...mod, funcs: out };
-}
-
-function answering_method(funcs: ast.FuncDecl[], ix: util.NameIndex, bn: string, m: string, tn: string): i32 {
-  let inherent: i32 = -1;
-  let i = ix.chain(bn);
-  while (i >= 0) {
-    if (ix.names[i] == bn && typeref.derive_simple_name(funcs[i].name) == m) {
-      if (funcs[i].impl_trait == tn) {
-        return i;
-      }
-      if (funcs[i].impl_trait.len() == 0 && inherent < 0) {
-        inherent = i;
-      }
-    }
-    i = ix.next[i];
-  }
-  return inherent;
-}
-
-function trait_closure(reqs: ast.TraitReq[], tn: string, module: string): i32[] {
-  let out: i32[] = [];
-  let first = trait_req_index(reqs, tn, module);
-  if (first >= 0) {
-    out = out.append(first);
-  }
-  let k = 0;
-  while (k < out.len()) {
-    let r = reqs[out[k]];
-    for sup in r.supertraits {
-      let at = trait_req_index(reqs, util.base_type_name(sup), r.module);
-      if (at >= 0 && util.index_of_i32(out, at) < 0) {
-        out = out.append(at);
-      }
-    }
-    k += 1;
-  }
-  return out;
-}
-
-function trait_req_index(reqs: ast.TraitReq[], tn: string, module: string): i32 {
-  let base = util.base_type_name(tn);
-  let name = typeref.derive_simple_name(base);
-  let owner = module;
-  if (base.len() > name.len()) {
-    owner = slice_unchecked(base, 0, base.len() - name.len() - 1).to_owned();
-  }
-  let any: i32 = -1;
-  for i in 0..reqs.len() {
-    if (reqs[i].trait_name == name) {
-      if (reqs[i].module == owner) {
-        return i;
-      }
-      if (any < 0) {
-        any = i;
-      }
-    }
-  }
-  return any;
 }
 
 pub function dyn_trait_set(ty: string): string[] {
@@ -16315,7 +16175,7 @@ function parse_module_flagged(toks: lexer.Token[], verbatim: bool): (ast.Module,
   }
   let settled = ast.Module { ...labelled, funcs: settle.settle_funcs(labelled.funcs, labelled.structs) };
   if (!verbatim) {
-    settled = route_inherited_defaults(resolve_dyn_traits(typevars.rename_type_vars_module(settled)));
+    settled = route_inherited_defaults(dyntraits.resolve_dyn_traits(typevars.rename_type_vars_module(settled)));
   }
   return (settled, traits, impl_decls, flines, inline_hints);
 }
