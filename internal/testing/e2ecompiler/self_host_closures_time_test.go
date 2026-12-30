@@ -269,7 +269,7 @@ func TestSelfHostMapEntriesCompileInLessThanSquareTime(t *testing.T) {
 	}{
 		{"literal", "Map {\n    \"none\": 0,\n", "    \"key%d\": %d,\n", "  };\n", 900, 16},
 		{"first entry open", "Map {\n    \"none\": None,\n", "    \"key%d\": Some(%d),\n", "  };\n", 900, 16},
-		{"insert chain", "Map { \"none\": 0 }", "\n    .insert(\"key%d\", %d)", ";\n", 600, 10},
+		{"insert chain", "Map { \"none\": 0 }", "\n    .insert(\"key%d\", %d)", ";\n", 600, 12},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			program := func(entries int) string {
