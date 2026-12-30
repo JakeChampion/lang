@@ -84,7 +84,7 @@ x86_64/record_update.text	1189
 x86_64/sort_inplace.text	1735
 x86_64/sort_inplace.ir	26576709
 x86_64/sort_ints.text	2393
-x86_64/sort_ints.ir	16802980
+x86_64/sort_ints.ir	16518561
 x86_64/sort_strings.text	3977
 x86_64/sort_strings.ir	85726827
 x86_64/string_build.text	2187
@@ -312,7 +312,7 @@ x86_64/pmap_insert.dr	10920316
 x86_64/pvec_with.dr	10362438
 x86_64/record_update.dr	1246
 x86_64/sort_inplace.dr	5742534
-x86_64/sort_ints.dr	3463028
+x86_64/sort_ints.dr	3182894
 x86_64/sort_strings.dr	20990115
 x86_64/string_build.dr	9576923
 x86_64/string_count_byte.dr	13913900

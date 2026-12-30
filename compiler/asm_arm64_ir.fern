@@ -6411,6 +6411,10 @@ function ssa_allocated(f: ssa.SFunc, r: irtables.Lowered, s: asmcore.EmitState):
   return Allocated { imm: imm, call_kinds: call_kinds, alloc: alloc, floats: floats };
 }
 
+function ssa_entry_homes(f: ssa.SFunc, a: Allocated): ssa.EntryHomes {
+  return ssa.entry_homes(f, a.alloc, ssa_used_in(a.alloc.reg_of, ssa_nregs(), ssa_nregs() + ssa_nsaved()), a.floats);
+}
+
 function emit_ssa_allocated_arm64(prepared: ssaprepare.Body, label_name: string, entry: ssaprepare.ReleaseEntry, context: Option[ssaprepare.Context], s: asmcore.EmitState): asmcore.EmitState {
   let r = prepared.lowered;
   let seen_vals = prepared.seen_vals;
@@ -6424,14 +6428,17 @@ function emit_ssa_allocated_arm64(prepared: ssaprepare.Body, label_name: string,
   f = ssa.shared_static_boxes(f, ssa.hard_call_positions(f, ssa.cold_positions(f, s.size, asmcore.ssa_inline_back(s), false)));
   let picked = ssa_allocated(f, r, s);
   let tried = ssa.split_spilled(f, picked.alloc.reg_of, picked.floats);
+  let homes = ssa_entry_homes(f, picked);
   if (tried.cost > 0) {
     let again = ssa_allocated(tried.f, r, s);
-    if ((ssa.spill_cost(tried.f, again.alloc.reg_of, ssa.SpillCosts { fold_alu_rhs: false, two_address: false, spilled: [], stack_params: -1 }) + tried.cost) * 10 < ssa.spill_cost(f, picked.alloc.reg_of, ssa.SpillCosts { fold_alu_rhs: false, two_address: false, spilled: [], stack_params: -1 }) * 9) {
+    let split = ssa_entry_homes(tried.f, again);
+    let costs = ssa.SpillCosts { fold_alu_rhs: false, two_address: false, spilled: [], stack_params: -1 };
+    if ((ssa.spill_cost(split.f, split.alloc.reg_of, costs) + tried.cost) * 10 < ssa.spill_cost(homes.f, homes.alloc.reg_of, costs) * 9) {
       f = tried.f;
       picked = again;
+      homes = split;
     }
   }
-  let homes = ssa.entry_homes(f, picked.alloc, ssa_used_in(picked.alloc.reg_of, ssa_nregs(), ssa_nregs() + ssa_nsaved()), picked.floats);
   if (homes.f.nvals != f.nvals) {
     f = homes.f;
     picked = Allocated { ...picked, imm: ssa_arm64_imms(f), call_kinds: homes.alloc.cold, alloc: homes.alloc };

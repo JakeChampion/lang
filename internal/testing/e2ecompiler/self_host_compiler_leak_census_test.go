@@ -165,7 +165,9 @@ func TestSelfHostCompilerFreesWhatItAllocatesX86_64(t *testing.T) {
 // compilerCensus runs a compiler that has the leak census, and gives its output.
 func compilerCensus(t *testing.T, cmd *exec.Cmd, code int) string {
 	t.Helper()
-	cmd.Env = e2eharness.ChildEnv()
+	if cmd.Env == nil {
+		cmd.Env = e2eharness.ChildEnv()
+	}
 	var stdout, stderr strings.Builder
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := cmd.Run(); cmd.ProcessState == nil || cmd.ProcessState.ExitCode() != code {

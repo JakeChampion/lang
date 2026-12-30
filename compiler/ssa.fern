@@ -2952,6 +2952,7 @@ function fill_register_gaps(f: SFunc, own reg_of: i32[], shape: SlotShape, hi: i
   let wants = loop_wants(f, reg_of, hi, fl, sites, shape, rules.bw);
   let saved = usable & ~((1 << rules.nregs) - 1);
   let order = cmp.sort_by_in_place(spills, (a: i32, b: i32): i32 => weight[b] - weight[a]);
+  let homeless = order;
   // A value in a register can make the move of its phi mate worth a register.
   for _ in 0..3 {
     let left: i32[] = [];
@@ -2973,6 +2974,9 @@ function fill_register_gaps(f: SFunc, own reg_of: i32[], shape: SlotShape, hi: i
     }
     order = left;
   }
+  let taken = take_registers(f, reg_of, busy, values, homeless, ranges, moves, hi, weight, rules, usable);
+  reg_of = taken.reg_of;
+  busy = taken.busy;
   // The phis of a loop and their operands can be worth registers together
   // when no one of them is alone.
   for v in order {
@@ -3143,6 +3147,120 @@ function wanted_in_loop(w: LoopWants, h: i32, reg_of: i32[], busy: i32[], saved:
     }
   }
   return if (left == 0) { open } else { 0 };
+}
+
+struct Taken { reg_of: i32[], busy: i32[] }
+
+// A value in memory takes a register from the values that hold it where it is
+// live, when it gains more than they lose. Each of them then looks for a gap.
+function take_registers(f: SFunc, own reg_of: i32[], own busy: i32[], values: i32[], order: i32[], ranges: LiveRanges, moves: PhiMoves, hi: i32[], weight: i32[], rules: GapRules, usable: i32): Taken {
+  let holders: i32[][] = [];
+  for _ in 0..rules.nregs + rules.nsaved {
+    holders = holders.append([]);
+  }
+  for v in values.concat(order) {
+    if (reg_of[v] >= 0 && reg_of[v] < holders.len()) {
+      holders = holders.with(reg_of[v], holders[reg_of[v]].append(v));
+    }
+  }
+  for v in order {
+    let gain = if (reg_of[v] == -1) { gap_gain(moves, reg_of, hi, weight, v) } else { 0 };
+    if (gain < TAKE_LEAST) {
+      continue;
+    }
+    let best: i32 = -1;
+    let least = gain;
+    for r in 0..holders.len() {
+      if ((usable & 1 << r) == 0) {
+        continue;
+      }
+      let cost = 0;
+      for u in holders[r] {
+        if (reg_of[u] == r && ranges_meet(ranges, u, v)) {
+          // A parameter keeps its register.
+          cost += if (u < f.nparams) { gain } else { weight[u] };
+          if (cost >= least) {
+            break;
+          }
+        }
+      }
+      if (cost < least && gap_allows(rules, ranges, v, r)) {
+        least = cost;
+        best = r;
+      }
+    }
+    if (best < 0) {
+      continue;
+    }
+    let out: i32[] = [];
+    for u in holders[best] {
+      if (reg_of[u] == best && ranges_meet(ranges, u, v)) {
+        out = out.append(u);
+      }
+    }
+    for u in out {
+      reg_of = reg_of.with(u, -1);
+      busy = without_busy(busy, ranges, u, 1 << best);
+    }
+    reg_of = reg_of.with(v, best);
+    holders = holders.with(best, holders[best].append(v));
+    // Two values can meet at one position, so the holders that stay mark it again.
+    for u in holders[best] {
+      if (reg_of[u] == best && (u == v || any_meets(ranges, out, u))) {
+        busy = with_busy(busy, ranges, u, 1 << best);
+      }
+    }
+    for u in cmp.sort_by_in_place(out, (a: i32, b: i32): i32 => weight[b] - weight[a]) {
+      let free = usable & ~busy_in(busy, ranges, u);
+      let s = if (free != 0) { gap_register(free, moves, reg_of, ranges, rules, u) } else { -1 };
+      if (s >= 0) {
+        reg_of = reg_of.with(u, s);
+        busy = with_busy(busy, ranges, u, 1 << s);
+        holders = holders.with(s, holders[s].append(u));
+      }
+    }
+  }
+  return Taken { reg_of: reg_of, busy: busy };
+}
+
+// The least gain for which a value takes the register of others.
+const TAKE_LEAST: i32 = 64;
+
+function ranges_meet(r: LiveRanges, a: i32, b: i32): bool {
+  if (r.start[a + 1] - r.start[a] > r.start[b + 1] - r.start[b]) {
+    return ranges_meet(r, b, a);
+  }
+  for i in r.start[a]..r.start[a + 1] {
+    let k = range_from(r, b, r.lo[i]);
+    if (k < r.start[b + 1] && r.lo[k] <= r.hi[i]) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function any_meets(r: LiveRanges, values: i32[], v: i32): bool {
+  for u in values {
+    if (ranges_meet(r, u, v)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// The first range of v that ends at or after position p.
+function range_from(r: LiveRanges, v: i32, p: i32): i32 {
+  let lo = r.start[v];
+  let hi = r.start[v + 1];
+  while (lo < hi) {
+    let mid: i32 = (lo + hi) / 2;
+    if (r.hi[mid] < p) {
+      lo = mid + 1;
+    } else {
+      hi = mid;
+    }
+  }
+  return lo;
 }
 
 // The most values that fill_register_gaps tries to place together.

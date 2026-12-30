@@ -75,6 +75,16 @@ type fetchEnv struct {
 	t          *testing.T
 }
 
+// census runs the shipped compiler that has the leak census. The run must
+// exit with code, and it must free each allocation.
+func (e fetchEnv) census(code int, args ...string) string {
+	e.t.Helper()
+	cmd := exec.Command(e2eharness.ShippedFernCensus(e.t), args...)
+	cmd.Dir = e.dir
+	cmd.Env = e2eharness.ChildEnv("FERN_CACHE_DIR=" + e.cache)
+	return compilerCensus(e.t, cmd, code)
+}
+
 func newFetchEnv(t *testing.T, files map[string]string) fetchEnv {
 	t.Helper()
 	e := fetchEnv{dir: t.TempDir(), cache: t.TempDir(), t: t}
@@ -276,6 +286,92 @@ func TestShippedFernResolveURL(t *testing.T) {
 	}
 	if out, code := e.run("-run", "main.fern"); code != 9 {
 		t.Errorf("after -fetch: exit %d\n%s", code, out)
+	}
+}
+
+func TestShippedFernPackageDownloadsFreeWhatTheyAllocate(t *testing.T) {
+	archive, hash := helperArchive(t)
+	base := serve(t, archive)
+	manifest := func(url, hash string) map[string]string {
+		return map[string]string{
+			"fern.toml": "[package]\nname = \"app\"\n[dependencies]\nhelper = { url = \"" + url + "\", hash = \"" + hash + "\" }\n",
+			"main.fern": helperMain,
+		}
+	}
+
+	t.Run("fetch", func(t *testing.T) {
+		e := newFetchEnv(t, manifest(base+"/helper.tar.gz", hash))
+		if out := e.census(0, "-fetch"); !strings.Contains(out, "1 downloaded, 2 package(s) checked") {
+			t.Errorf("first -fetch:\n%s", out)
+		}
+		if out := e.census(0, "-fetch"); !strings.Contains(out, "0 downloaded, 2 package(s) checked") {
+			t.Errorf("second -fetch:\n%s", out)
+		}
+	})
+	t.Run("add", func(t *testing.T) {
+		e := newFetchEnv(t, map[string]string{"fern.toml": "[package]\nname = \"app\"\n", "main.fern": helperMain})
+		if out := e.census(0, "-add", "helper", "url:"+base+"/helper.tar.gz"); !strings.Contains(out, hash) {
+			t.Errorf("-add:\n%s", out)
+		}
+		if out := e.census(1, "-add", "other", "url:ftp://example.com/x.tar.gz"); !strings.Contains(out, "add: url must be http(s)") {
+			t.Errorf("-add of a url that is not http:\n%s", out)
+		}
+	})
+	t.Run("resolve", func(t *testing.T) {
+		url := base + "/helper-1.0.0.tar.gz"
+		e := newFetchEnv(t, map[string]string{
+			"fern.toml":  "[package]\nname = \"app\"\nindex = \"index.toml\"\n[dependencies]\nhelper = \"1.0.0\"\n",
+			"index.toml": "[helper]\n\"1.0.0\" = { url = \"" + url + "\", hash = \"" + hash + "\" }\n",
+			"main.fern":  helperMain,
+		})
+		if out := e.census(0, "-resolve"); !strings.Contains(out, "1 package(s) pinned") {
+			t.Errorf("-resolve:\n%s", out)
+		}
+		if err := os.RemoveAll(filepath.Join(e.cache, "pkgs")); err != nil {
+			t.Fatal(err)
+		}
+		if out := e.census(0, "-fetch"); !strings.Contains(out, "fetching helper@1.0.0 ("+url+")") {
+			t.Errorf("-fetch from the lock:\n%s", out)
+		}
+		absent := newFetchEnv(t, map[string]string{
+			"fern.toml":  "[package]\nname = \"app\"\nindex = \"index.toml\"\n[dependencies]\nhelper = \"2.0.0\"\n",
+			"index.toml": "[helper]\n\"1.0.0\" = { url = \"" + url + "\", hash = \"" + hash + "\" }\n",
+		})
+		if out := absent.census(1, "-resolve"); !strings.Contains(out, "has no version 2.0.0 in the index") {
+			t.Errorf("-resolve of a version that the index does not have:\n%s", out)
+		}
+		if err := os.Remove(filepath.Join(absent.dir, "index.toml")); err != nil {
+			t.Fatal(err)
+		}
+		if out := absent.census(1, "-resolve"); !strings.Contains(out, "index.toml: cannot read") {
+			t.Errorf("-resolve without its index:\n%s", out)
+		}
+	})
+
+	_, other := helperArchive(t, tarEntry{name: "helper/extra.fern", body: "\n"})
+	escaping, escHash := helperArchive(t, tarEntry{name: "../evil.fern", body: "x"})
+	linked, linkHash := helperArchive(t, tarEntry{name: "helper/link", body: "/etc/passwd", typeflag: tar.TypeSymlink})
+	plain := []byte("not an archive\n")
+	cut := archive[:len(archive)/2]
+	absent := httptest.NewServer(http.NotFoundHandler())
+	t.Cleanup(absent.Close)
+	closed := httptest.NewServer(http.NotFoundHandler())
+	closed.Close()
+	for _, c := range []struct{ name, url, hash, want string }{
+		{"hash mismatch", base, other, "hash mismatch"},
+		{"escaping entry", serve(t, escaping), escHash, "escapes the package directory"},
+		{"symlink", serve(t, linked), linkHash, "has unsupported type 50"},
+		{"not gzip", serve(t, plain), sha256Ref(plain), "cannot gunzip the archive"},
+		{"truncated", serve(t, cut), sha256Ref(cut), "the compressed data ends early"},
+		{"status 404", absent.URL, hash, "HTTP 404"},
+		{"no server", closed.URL, hash, "connect: "},
+	} {
+		t.Run(strings.ReplaceAll(c.name, " ", "_"), func(t *testing.T) {
+			e := newFetchEnv(t, manifest(c.url, c.hash))
+			if out := e.census(1, "-fetch"); !strings.Contains(out, c.want) {
+				t.Errorf("output has no %q:\n%s", c.want, out)
+			}
+		})
 	}
 }
 

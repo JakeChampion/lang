@@ -3,6 +3,7 @@
 import "./ast";
 import "./astwalk";
 import "./parser";
+import "./typevars";
 import "./typeref";
 import "./astbuild";
 import "./typeinfo";
@@ -1342,7 +1343,7 @@ function instance_impls(impls: ast.ImplInfo[], base: string, cts: string[], mang
     }
     out = out.append(ast.ImplInfo {
       ...im, impl_type: mang, type_params: [], all_type_params: [], bounds: [],
-      trait_ref: typeref.subst_ty(im.trait_ref, ns, ts), assoc_values: parser.rename_ty_list(im.assoc_values, ns, ts),
+      trait_ref: typeref.subst_ty(im.trait_ref, ns, ts), assoc_values: typevars.rename_ty_list(im.assoc_values, ns, ts),
     });
   }
   return out;
