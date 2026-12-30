@@ -121,6 +121,22 @@ hub can stop working.
 | R | S | R1 |
 | X | D | X |
 | Y | C | Y |
+| REW | Backspace | L2 |
+| FAST | Tab | R2 |
+
+The sticks of a controller hold the pad also.
+KEYS in the settings gives each button a key of your choice. Tap a button
+and then press the key.
+
+BUTTONS in the settings moves the buttons on the screen. Drag a group of
+buttons to its new place. Tap a group and then SMALLER or LARGER to change
+its size. A high and a wide screen each have their own places.
+
+Turn the phone on its side to have the display in the middle and the buttons
+on the two sides. SCREEN in the settings can keep one of the two forms.
+
+The phone vibrates when a finger goes down on a button. VIBRATION in the settings
+stops that.
 
 The second machine and the fourth machine have the buttons L and R also.
 They are below the display. The fourth machine also has X and Y.
@@ -302,7 +318,9 @@ run of characters.
 | `archive.fern` | The ROM or the patch in a ZIP file. |
 | `demo.fern` | The ROM of the app. |
 | `free.fern` | The free games and their addresses. |
-| `ui.fern` | The layout and the look of each page, the buttons below the fingers, and the launcher icon. It draws on a frame and does no other I/O. |
+| `panel.fern` | The places of the display and of the buttons, and the buttons below the fingers. |
+| `keys.fern` | The keys and the sticks of keyboards and controllers. |
+| `ui.fern` | The look of each page and the launcher icon. It draws on a frame and does no other I/O. |
 | `control.fern` | The behaviour of the app on its events: the fingers, the keys, the frames of the display and the files. Each input and output goes through a `Device`. |
 | `app.fern` | The NativeActivity. It gives `control.fern` the device of the phone. |
 | `testrom.fern` | Small ROMs for the tests. |

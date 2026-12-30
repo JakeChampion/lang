@@ -13,7 +13,7 @@ android.content.res.Resources getConfiguration
 android.content.res.Configuration getLocales getLayoutDirection fontScale densityDpi screenWidthDp screenHeightDp uiMode UI_MODE_NIGHT_MASK UI_MODE_NIGHT_YES
 android.os.LocaleList toLanguageTags
 android.view.Window getDecorView setFlags getAttributes setAttributes
-android.view.View onInitializeAccessibilityNodeInfo getLocationInWindow getLocationOnScreen getParent sendAccessibilityEvent performAccessibilityAction <init>(Landroid/content/Context;)V setImportantForAccessibility setAccessibilityDelegate setSystemUiVisibility requestUnbufferedDispatch(I)V? getWidth getHeight requestApplyInsets setOnApplyWindowInsetsListener onApplyWindowInsets requestFocus()Z clearFocus getWindowToken LAYOUT_DIRECTION_RTL
+android.view.View onInitializeAccessibilityNodeInfo getLocationInWindow getLocationOnScreen getParent sendAccessibilityEvent performAccessibilityAction performHapticFeedback(I)Z <init>(Landroid/content/Context;)V setImportantForAccessibility setAccessibilityDelegate setSystemUiVisibility requestUnbufferedDispatch(I)V? getWidth getHeight requestApplyInsets setOnApplyWindowInsetsListener onApplyWindowInsets requestFocus()Z clearFocus getWindowToken LAYOUT_DIRECTION_RTL
 android.view.View$AccessibilityDelegate -
 android.view.View$OnApplyWindowInsetsListener -
 android.view.WindowInsets getInsets(I)Landroid/graphics/Insets;? isVisible(I)Z?

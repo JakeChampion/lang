@@ -460,7 +460,7 @@ function message_event(kind: i32, arg: usize): Event {
 
 The context block that `start` hangs off `ANativeActivity.instance` is a `Context`. It holds the two pipes, the activity, the thread handle, the function of the app that the loop thread calls, the JNIEnv of the loop thread, the window flags, the time of the last vsync, the frame flags, the Choreographer of the loop thread, and the input event of the `Touch`, `Joystick` or `Key` step that runs. Each thread reads and writes one field at a time, so a write of one thread does not overwrite a field of the other.
 
-Only the UI thread can change the views of the activity. `immersive` sets bit 0 for hidden bars and bit 1 for an explicit request, and sends a request to the UI thread through the pipe of the text fields. The UI thread applies the bits through its JNIEnv, which the activity holds. The focus callback applies them again, because Android shows the bars again while another window has the focus. The window gets the focus after it shows, and again each time the user returns to it. `brightness` goes to the UI thread in the same way, because it changes the attributes of the window. `pip_auto` goes there too: it gives the activity the `PictureInPictureParams` of a video, so Android shows the activity in a small window when the user leaves it. `orientation` goes there too: it calls `setRequestedOrientation` of the activity. `in_pip` tells whether the activity shows in that window. `translucent` needs no request of this kind: NativeActivity sets the format of its window on the UI thread for a call from each thread.
+Only the UI thread can change the views of the activity. `immersive` sets bit 0 for hidden bars and bit 1 for an explicit request, and sends a request to the UI thread through the pipe of the text fields. The UI thread applies the bits through its JNIEnv, which the activity holds. The focus callback applies them again, because Android shows the bars again while another window has the focus. The window gets the focus after it shows, and again each time the user returns to it. `brightness` goes to the UI thread in the same way, because it changes the attributes of the window. `pip_auto` goes there too: it gives the activity the `PictureInPictureParams` of a video, so Android shows the activity in a small window when the user leaves it. `orientation` goes there too: it calls `setRequestedOrientation` of the activity. `tap` goes there too: it calls `performHapticFeedback` of the decor view. `in_pip` tells whether the activity shows in that window. `translucent` needs no request of this kind: NativeActivity sets the format of its window on the UI thread for a call from each thread.
 
 `NativeActivity` and `Callbacks` have the fields of `ANativeActivity` and `ANativeActivityCallbacks` in `android/native_activity.h`, in their order. `@derive(ffi.CLayout)` gives each field its C offset.
 
@@ -2614,6 +2614,35 @@ function dispatch_at_once(e: jni.Env, activity: bindings.Activity, source: i32):
   return views.request_unbuffered_dispatch(e, decor.view, source);
 }
 
+// Makes the phone give the short vibration of a key. The phone gives none
+// when the person has the vibration of touches off. It needs no permission.
+pub function tap(ctx: usize): () {
+  ui_request(ctx, UiRequest { op: TAP, a: 0, b: 0, data: 0 as usize });
+}
+
+// HapticFeedbackConstants.KEYBOARD_TAP.
+const KEYBOARD_TAP: i32 = 3;
+
+// Does the request of `tap` on the UI thread.
+function tapped(ctx: usize): () {
+  unsafe {
+    let activity: usize = Context.c_load_activity(ctx);
+    let e = jni.Env { ptr: NativeActivity.c_load_env(activity) };
+    let felt = haptic(e, bindings.Activity { ref: NativeActivity.c_load_clazz(activity) });
+  }
+}
+
+function haptic(e: jni.Env, activity: bindings.Activity): Result[bool, jni.JavaError] {
+  if (!jni.push_local_frame(e, 8)) {
+    return Ok(false);
+  }
+  defer end_frame(e);
+  let views = bindings.view_class(e)?;
+  defer views.release(e);
+  let decor = decor_of(e, activity)?;
+  return views.perform_haptic_feedback(e, decor.view, KEYBOARD_TAP);
+}
+
 // Asks Android for the mode of the display with the most refreshes in a
 // second, at the size that the display has now, while the window shows.
 // Without it, a display with more than one rate can stay at its low rate.
@@ -3167,6 +3196,9 @@ const PIP_OFF: i32 = 12;
 // ActivityInfo.SCREEN_ORIENTATION_.
 const ORIENTATION: i32 = 13;
 
+// The request of `tap`.
+const TAP: i32 = 14;
+
 // ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED, SENSOR_LANDSCAPE and
 // SENSOR_PORTRAIT.
 pub const ORIENTATION_ANY: i32 = -1;
@@ -3311,6 +3343,10 @@ function do_request(ctx: usize, r: UiRequest): bool {
   }
   if (r.op == ORIENTATION) {
     apply_orientation(ctx, r.a);
+    return false;
+  }
+  if (r.op == TAP) {
+    tapped(ctx);
     return false;
   }
   if (r.op > FIELD_HIDE) {

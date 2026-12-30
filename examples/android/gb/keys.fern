@@ -1,0 +1,143 @@
+// The keys of keyboards and controllers, and the buttons of the machine that
+// they hold. The person can give each button a key.
+import "std/array";
+import "std/option";
+import "std/result";
+import "std/string";
+import "./console";
+
+// The actions that a key can hold and that are not buttons of a machine.
+pub const REWIND: i32 = 65536;
+
+pub const FAST: i32 = 131072;
+
+// The buttons that the person can give a key, with their names.
+pub const BUTTONS: i32[] = [console.UP, console.DOWN, console.LEFT, console.RIGHT, console.A, console.B, console.X, console.Y, console.L, console.R, console.SELECT, console.START, REWIND, FAST];
+
+pub const NAMES: string[] = ["UP", "DOWN", "LEFT", "RIGHT", "A", "B", "X", "Y", "L", "R", "SELECT", "START", "REWIND", "FAST"];
+
+// A trigger of a controller gives the key code 104 or 105.
+pub const LEFT_TRIGGER: i32 = 104;
+
+pub const RIGHT_TRIGGER: i32 = 105;
+
+// The keys of the app: two for most buttons, one of a controller and one of
+// a keyboard.
+const CODES: i32[] = [22, 21, 19, 20, 96, 97, 109, 108, 52, 54, 62, 66, 102, 103, 29, 47, 99, 100, 32, 31, LEFT_TRIGGER, RIGHT_TRIGGER, 67, 61];
+
+const HELD: i32[] = [console.RIGHT, console.LEFT, console.UP, console.DOWN, console.A, console.B, console.SELECT, console.START, console.A, console.B, console.SELECT, console.START, console.L, console.R, console.L, console.R, console.X, console.Y, console.X, console.Y, REWIND, FAST, REWIND, FAST];
+
+// The key of the person for each of BUTTONS, or 0 for the keys of the app.
+pub function plain(): i32[] {
+  let out: i32[] = [];
+  for button in BUTTONS {
+    out = out.append(0);
+  }
+  return out;
+}
+
+// The bits that the key `code` holds with the keys `own_keys` of the
+// person, or 0. A button with a key of the person does not have the keys of
+// the app.
+pub function held(own_keys: i32[], code: i32): i32 {
+  for k in 0..BUTTONS.len() {
+    if (own_keys[k] == code) {
+      return BUTTONS[k];
+    }
+  }
+  for k in 0..CODES.len() {
+    if (CODES[k] == code) {
+      let place = BUTTONS.index_of(HELD[k]).unwrap_or(0);
+      return if (own_keys[place] == 0) { HELD[k] } else { 0 };
+    }
+  }
+  return 0;
+}
+
+// The keys with the key `code` for the button `place`. A different button
+// that had it gets the keys of the app again.
+pub function given(own own_keys: i32[], place: i32, code: i32): i32[] {
+  for k in 0..own_keys.len() {
+    if (own_keys[k] == code) {
+      own_keys = own_keys.with(k, 0);
+    }
+  }
+  return own_keys.with(place, code);
+}
+
+const PAD_NAMES: string[] = ["PAD A", "PAD B", "PAD C", "PAD X", "PAD Y", "PAD Z", "L1", "R1", "L2", "R2", "L3", "R3", "PAD START", "PAD SELECT"];
+
+// The name of the key `code`.
+pub function name(code: i32): string {
+  if (code >= 96 && code <= 109) {
+    return PAD_NAMES[code - 96];
+  }
+  if (code >= 29 && code <= 54) {
+    return unsafe { string_from_bytes_unchecked([(code - 29 + 65) as u8]) };
+  }
+  if (code >= 19 && code <= 22) {
+    return ["UP", "DOWN", "LEFT", "RIGHT"][code - 19];
+  }
+  return "KEY " + code.to_string();
+}
+
+// The text of the keys of the person for a file.
+pub function text(own_keys: i32[]): string {
+  let out = "";
+  for code in own_keys {
+    out += code.to_string() + " ";
+  }
+  return out;
+}
+
+pub function parse(text: string): i32[] {
+  let parts = text.split(" ");
+  let out = plain();
+  for k in 0..out.len() {
+    if (k < parts.len()) {
+      out = out.with(k, parts[k].parse[i32]().unwrap_or(0));
+    }
+  }
+  return out;
+}
+
+// The tilt of a stick that holds a direction.
+const TILT: f32 = 0.45f32;
+
+// The directions of a stick at (`x`, `y`). A tilt between two directions
+// holds the two.
+function direction(x: f32, y: f32): i32 {
+  let d2 = x * x + y * y;
+  if (d2 < TILT * TILT) {
+    return 0;
+  }
+  // The cosine of 67.5 degrees, squared.
+  let out = 0;
+  if (x * x >= d2 * 0.1464f32) {
+    out |= if (x > 0.0f32) { console.RIGHT } else { console.LEFT };
+  }
+  if (y * y >= d2 * 0.1464f32) {
+    out |= if (y > 0.0f32) { console.DOWN } else { console.UP };
+  }
+  return out;
+}
+
+// The bits that the sticks of a controller hold. `axes` has the x and the y
+// of the left stick, of the right stick and of the pad, and then the left
+// and the right trigger.
+pub function sticks(own_keys: i32[], axes: f32[]): i32 {
+  if (axes.len() < 8) {
+    return 0;
+  }
+  let out = 0;
+  for k in 0..3 {
+    out |= direction(axes[k * 2], axes[k * 2 + 1]);
+  }
+  if (axes[6] > 0.5f32) {
+    out |= held(own_keys, LEFT_TRIGGER);
+  }
+  if (axes[7] > 0.5f32) {
+    out |= held(own_keys, RIGHT_TRIGGER);
+  }
+  return out;
+}
