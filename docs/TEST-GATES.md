@@ -977,8 +977,8 @@ the depth of the nest.
 `TestSelfHostCheckOfACallOnALargeValueIsFast` checks a generic call on a
 nest of 21 `match` values. A comparison reads a limited number of nodes
 (`LIMIT` in `scripts/gen_ast_eq.py`). The memo keeps no answer for a call
-above the limit, and no answer for a value block. The test fails when the
-memo compares such a call again and again.
+above the limit. The test fails when the memo compares such a call again and
+again.
 
 ## The constant-time gate
 
