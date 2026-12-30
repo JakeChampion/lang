@@ -15422,6 +15422,9 @@ function stdlib_only_wrapper(name: string): string {
   if (name == "subprocess") {
     return "process.run_text from \"std/process\"";
   }
+  if (name == "environ") {
+    return "process.environment from \"std/process\"";
+  }
   if (name == "pipe") {
     return "process.new_pipe from \"std/process\"";
   }

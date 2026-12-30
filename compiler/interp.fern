@@ -4405,7 +4405,7 @@ function call_host_process(heap: interpheap.Heap, name: string, vals: Value[]): 
     return option_string_value(env(arg_str(vals, 0)));
   }
   if (name == "environ") {
-    return string_array_value(heap, environ());
+    return string_array_value(heap, process.environment());
   }
   if (name == "hostname") {
     return v_string(system.host_name());

@@ -3079,7 +3079,7 @@ function run_shell(r: Run, cmd: u8[]): u8[] {
   if (pid == 0) {
     pp.r.close();
     pp.w.dup_onto(1);
-    process.exec_as("/bin/sh", ["sh", "-c", text], environ());
+    process.exec_as("/bin/sh", ["sh", "-c", text], process.environment());
     exit(127);
   }
   pp.w.close();

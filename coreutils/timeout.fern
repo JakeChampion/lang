@@ -203,7 +203,7 @@ function send(pid: i32, sig: i32): () {
 }
 
 function run_child(cmd: string, argv: string[]): () {
-  let en = gnu.exec_command(cmd, argv, environ());
+  let en = gnu.exec_command(cmd, argv, process.environment());
   gnu.error("failed to run command " + diagnostic.quote(cmd) + ": " + errno.text(en));
   if (en == 2) {
     exit(127);

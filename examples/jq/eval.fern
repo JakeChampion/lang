@@ -5,6 +5,7 @@
 // place. A sink that stops the filter sets the signal of the state: an
 // error, a `break`, or a halt. A generator stops at the first signal, so a
 // filter with no end stops in `first`, `limit` and `label`.
+import "std/process";
 import "std/json";
 import "std/base64";
 import "std/f64";
@@ -1755,7 +1756,7 @@ function value3(name: string, v: json.JsonValue, a: json.JsonValue, b: json.Json
 // The environment of the process as an object.
 pub function environment(): json.JsonValue {
   let o = json.object();
-  for entry in environ() {
+  for entry in process.environment() {
     let at = 0;
     while (at < entry.len() && entry[at] != b'=') {
       at += 1;

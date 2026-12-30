@@ -1,3 +1,4 @@
+import "std/process";
 import "std/errno";
 import "std/filemode";
 import "./lib/gnu";
@@ -192,6 +193,6 @@ pub function main(): i32 {
     redirect_error();
   }
 
-  fail_exec(rest[0], gnu.exec_command(rest[0], rest, environ()));
+  fail_exec(rest[0], gnu.exec_command(rest[0], rest, process.environment()));
   return 126;
 }

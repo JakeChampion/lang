@@ -1,3 +1,4 @@
+import "std/process";
 import "core/map";
 import "std/string";
 import "std/array";
@@ -85,7 +86,7 @@ pub function main(): i32 {
   }
   let o = gnu.stdio_new();
   let ok = true;
-  let all = environ();
+  let all = process.environment();
   if (operands.len() == 0) {
     let i = 0;
     while (i < all.len()) {
