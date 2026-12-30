@@ -1,0 +1,44 @@
+import "std/option";
+
+struct Box[T] { v: T }
+
+function wrap[T](x: T): Box[T] {
+  return Box { v: x };
+}
+
+function unbox[T](b: Box[T]): T {
+  return b.v;
+}
+
+function or_default[T](o: Option[T], d: T): T {
+  return match (o) { Some(x) => x, None => d };
+}
+
+function yes(): boolean {
+  return args().len() >= 0;
+}
+
+function main(): i32 {
+  let small = (if (yes()) { Some(5) } else { Some(1) }).unwrap_or(2u8);
+  print(small.to_string());
+  let given: u8 = (if (yes()) { Some(6) } else { None }).unwrap_or(2);
+  print(given.to_string());
+  let half: f32 = (if (yes()) { Some(5.5) } else { Some(1.5) }).unwrap_or(2.5);
+  print(half.to_string());
+  print((if (yes()) { Some(5000000000) } else { Some(1) }).is_none().to_string());
+  let wide = (if (yes()) { wrap(5000000000) } else { wrap(1) }).v;
+  print(wide.to_string());
+  let byte: u8 = (if (yes()) { wrap(7) } else { wrap(1) }).v;
+  print(byte.to_string());
+  let first: u8 = (if (yes()) { (8, 1) } else { (1, 2) }).0;
+  print(first.to_string());
+  let element: u8 = (if (yes()) { [9] } else { [1] })[0];
+  print(element.to_string());
+  let passed = or_default(if (yes()) { Some(10) } else { Some(1) }, 2u8);
+  print(passed.to_string());
+  let single: f32 = unbox(if (yes()) { wrap(11.5) } else { wrap(1.5) });
+  print(single.to_string());
+  let large = or_default(match (yes()) { true => Some(12), _ => Some(6000000000) }, 2);
+  print((large + 6000000000).to_string());
+  return 0;
+}

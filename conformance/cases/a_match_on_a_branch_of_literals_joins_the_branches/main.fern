@@ -1,0 +1,30 @@
+struct Box[T] { v: T }
+
+function wrap[T](x: T): Box[T] {
+  return Box { v: x };
+}
+
+function yes(): boolean {
+  return args().len() >= 0;
+}
+
+function main(): i32 {
+  let wide = match (if (yes()) { Some(5000000000) } else { Some(1) }) { Some(x) => x, None => 2 };
+  print(wide.to_string());
+  let later = match (if (yes()) { Some(1) } else { Some(5000000000) }) { Some(x) => x, None => 2 };
+  print((later + 5000000000).to_string());
+  let small: u8 = match (if (yes()) { Some(5) } else { Some(1) }) { Some(x) => x, None => 2 };
+  print(small.to_string());
+  let half: f32 = match (if (yes()) { Some(5.5) } else { Some(1.5) }) { Some(x) => x, None => 2.5 };
+  print(half.to_string());
+  let nested = match (match (yes()) { true => Some(6000000000), _ => Some(1) }) { Some(x) => x, None => 2 };
+  print(nested.to_string());
+  let first = match (if (yes()) { Some([7000000000]) } else { Some([2]) }) { Some(a) => a[0], None => 2 };
+  print(first.to_string());
+  let boxed = match (if (yes()) { wrap(8000000000) } else { wrap(1) }) { Box { v } => v };
+  print(boxed.to_string());
+  if let Some(x) = (if (yes()) { Some(9000000000) } else { Some(1) }) {
+    print(x.to_string());
+  }
+  return 0;
+}

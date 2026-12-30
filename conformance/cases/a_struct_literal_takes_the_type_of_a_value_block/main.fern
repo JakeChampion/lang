@@ -1,0 +1,19 @@
+struct Box[T] { v: T }
+
+function yes(): boolean {
+  return args().len() >= 0;
+}
+
+function main(): i32 {
+  let half = Box { v: if (yes()) { (1, 4.5).1 } else { 2.5 } };
+  print(half.v.to_string());
+  let text = Box { v: { let q = "a"; q } };
+  print(text.v);
+  let wide = Box { v: if (yes()) { let q: i64 = 3; q } else { 1 } };
+  print((wide.v + 5000000000).to_string());
+  let named = Box { v: match ((1, "x")) { (1, s) => s, _ => "n" } };
+  print(named.v);
+  let held = Box { v: match (Some(5i64)) { Some(x) => x, None => 0 } };
+  print(held.v.to_string());
+  return 0;
+}

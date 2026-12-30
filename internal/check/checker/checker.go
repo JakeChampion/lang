@@ -12806,22 +12806,40 @@ func (c *checker) widenGenericBinding(e ast.Expr, t ast.Type) ast.Type {
 
 // widenGenericValue widens the generic call that e of type t is, that a
 // field projection or an element e reads, such as `of2([5000000000]).v`, or
-// that an element of a tuple literal e is. It gives the new type of e, or nil
-// when nothing widened.
+// that an element of a tuple literal e or a branch of e is. It gives the new
+// type of e, or nil when nothing widened.
 func (c *checker) widenGenericValue(e ast.Expr, t ast.Type) ast.Type {
 	switch x := e.(type) {
 	case *ast.Call:
 		return c.widenGenericCallByLiterals(x, false)
 	case *ast.FieldAccess:
-		if c.widenGenericValue(x.Target, nil) == nil {
+		whole := c.widenGenericValue(x.Target, nil)
+		if whole == nil {
 			return nil
 		}
-		return c.settledProjectionType(e)
+		if part := c.settledProjectionType(e); part != nil {
+			return part
+		}
+		return c.declaredFieldType(whole, x.Field)
 	case *ast.Index:
 		if x.IsSlice || c.widenGenericValue(x.Array, nil) == nil {
 			return nil
 		}
 		return c.settledProjectionType(e)
+	case *ast.IfExpr, *ast.MatchExpr, *ast.BlockExpr:
+		var wide ast.Type
+		if t != nil {
+			wide = c.widenCompositeByLiterals(t, e)
+		}
+		for _, leaf := range valueLeaves(e) {
+			if wide == nil && leaf != e {
+				wide = c.widenGenericValue(leaf, t)
+			}
+		}
+		if wide != nil {
+			c.settleNumeric(e, wide)
+		}
+		return wide
 	case *ast.TupleLit:
 		tt, ok := t.(ast.TupleType)
 		if !ok || len(tt.Elems) != len(x.Elems) {
@@ -19769,6 +19787,20 @@ func (c *checker) paramBoundParts(pt ast.Type, e ast.Expr, tp string) ([]ast.Exp
 	}
 	if !typeMentionsParam(pt, tp) {
 		return nil, true
+	}
+	if leaves := valueLeaves(e); len(leaves) != 1 || leaves[0] != e {
+		var out []ast.Expr
+		for _, leaf := range leaves {
+			if ec, ok := c.info.EnumConstructions[leaf]; ok && len(ec.Payloads) == 0 {
+				continue
+			}
+			got, ok := c.paramBoundParts(pt, leaf, tp)
+			if !ok {
+				return nil, false
+			}
+			out = append(out, got...)
+		}
+		return out, true
 	}
 	if call, fn, declared := c.genericCallProjection(e); call != nil {
 		return c.callBoundParts(pt, call, fn, declared, tp)
