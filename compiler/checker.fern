@@ -52674,7 +52674,7 @@ function struct_record_value_body(lm: ast.ExprLambda, s: Scope): ast.Stmt[] {
   if (lm.body.len() == 1) {
     if let Some(m) = parser.struct_record_source(lm.body[0]) {
       if (struct_record_match(m, s)) {
-        return parser.struct_record_value_body(m, lm.ret_type);
+        return parser.struct_record_value_body(m);
       }
     }
   }
@@ -55260,6 +55260,25 @@ function lit_part_ctor_dests(e: ast.Expr, want: typeinfo.Type, s: Scope, st: Lit
       }
     }
   }
+  if (!settled_type(want)) {
+    return st;
+  }
+  let parts = lit_read_parts(e);
+  for part in parts {
+    st = lit_part_ctor_dests(part, want, s, st);
+  }
+  if (parts.len() == 0 && lit_field_or_index(e) && !settled_number(want)) {
+    return lit_first_demand(e, want, s, st);
+  }
+  if let ast.ExprCall(c) = e {
+    let (demanded, found) = lit_block_demand(e, want, s, st);
+    if (found) {
+      return demanded;
+    }
+    if (!settled_number(want) && !variant_value(e)) {
+      return lit_first_demand(e, want, s, st);
+    }
+  }
   return st;
 }
 
@@ -56981,6 +57000,9 @@ function lit_is_cmp(op: string): bool {
 }
 
 function lit_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
+  if (settled_type(want) && !settled_number(want) && lit_ctor_literal(e, s)) {
+    return lit_ctor_dest_literals(e, want, s, st);
+  }
   if (is_integer(want) || is_float(want)) {
     st = lit_open_leaves(e, want, s, lit_method_read_demand(e, want, s, st));
   }
@@ -57016,9 +57038,9 @@ function lit_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): L
       return lit_type_demand(lt, want, lo);
     }
   }
-  if (lit_field_or_index(e) && settled_number(want)) {
+  if (lit_field_or_index(e) && settled_type(want)) {
     let (root, lifted, ok) = lit_place_root(e, want, s);
-    if (ok && lit_holds_open_call(root, s)) {
+    if (ok && (lit_holds_open_call(root, s) || !settled_number(want) && !lit_pure_place(root))) {
       return lit_demand(root, lifted, s, st);
     }
   }
@@ -58248,8 +58270,6 @@ function lit_array_demand(e: ast.Expr, wa: typeinfo.TypeArray, s: Scope, st: Lit
       if (is_integer(wa.elem) && (lit_call_float(el, s) || call_keeps_float(el, wa.elem, s))) {
         // The call keeps its float, and the destination refuses the array.
         out = lit_expr(el, s, out);
-      } else if (is_unknown(lead) && settled_type(wa.elem) && lit_ctor_literal(el, s)) {
-        out = lit_ctor_dest_literals(el, wa.elem, s, out);
       } else if (is_unknown(lead)) {
         out = lit_demand(el, wa.elem, s, out);
       } else if let ast.ExprIdent(_) = el {
@@ -58582,6 +58602,36 @@ function lit_place_lift(e: ast.Expr, want: typeinfo.Type, s: Scope): (ast.Expr, 
     return (e, want, false);
   }
   return gcall_of(root, lifted, s);
+}
+
+// lit_holds_composite is true for a read or a call with a composite of
+// literals in it, such as `ident(Some(5))` or `[Some(5)][0]`, and for a value
+// block with such a branch.
+function lit_holds_composite(e: ast.Expr): bool {
+  let held = (x: ast.Expr) => composite_literal(x) || literal_value_block(x) || lit_holds_composite(x);
+  if let ast.ExprFieldAccess(fa) = e {
+    return held(fa.obj);
+  }
+  if let ast.ExprIndex(ix) = e {
+    return held(ix.array);
+  }
+  if let ast.ExprArray(a) = e {
+    return a.elements.any(held);
+  }
+  if let ast.ExprTuple(t) = e {
+    return t.elements.any(held);
+  }
+  if let ast.ExprStructLit(sl) = e {
+    return sl.field_values.any(held);
+  }
+  if let ast.ExprCall(c) = e {
+    if (parser.is_value_block(c)) {
+      let (leaves, ok) = literals.branch_leaves(e, []);
+      return ok && leaves.any(lit_holds_composite);
+    }
+    return c.args.any(held);
+  }
+  return false;
 }
 
 // lit_place_root is the value that the place e reads a part of, with the type
@@ -60159,7 +60209,9 @@ function lit_typed_receiver(c: ast.ExprCall, s: Scope, st: LitInfer): LitInfer {
   let parts = lit_read_parts(fa.obj);
   let read = parts.len() > 0 && parts.all((part: ast.Expr) => lit_ctor_literal(part, s) || variant_value(part) || number_composite_literal(part));
   let place = lit_call_place(fa.obj, s);
-  let ctor = block || read || place || lit_ctor_literal(fa.obj, s);
+  let whole = struct_lit_without_base(fa.obj) && composite_literal(fa.obj);
+  let holds = lit_holds_composite(fa.obj) || whole || lit_open_call_value(fa.obj, s);
+  let ctor = block || read || place || holds || lit_ctor_literal(fa.obj, s);
   let recv = if (ctor) { check_expr(fa.obj, s) } else { lit_marked_local_type(lit_marked_place_type(fa.obj, s, st), s, st) };
   let marked = ctor || lit_marked(recv) || lit_open_name(recv).len() > 0;
   if let typeinfo.TypeStruct(rs) = recv {
@@ -60220,10 +60272,12 @@ function lit_typed_receiver(c: ast.ExprCall, s: Scope, st: LitInfer): LitInfer {
   }
   if (place) {
     let (held, next, found) = lit_call_or_field_local(fa.obj, s, st);
-    return if (found) { lit_type_demand(held, want, next) } else { st };
+    if (found || !holds) {
+      return if (found) { lit_type_demand(held, want, next) } else { st };
+    }
   }
-  if (ctor) {
-    return lit_ctor_dest_literals(fa.obj, want, s, st);
+  if (whole) {
+    st = LitInfer { ...st, pargs: st.pargs.append(lit_arg_site(c, c.args.len())), ptypes: st.ptypes.append(want) };
   }
   return lit_demand(fa.obj, want, s, st);
 }
@@ -60326,7 +60380,7 @@ function lit_call_payload(c: ast.ExprCall, payload: typeinfo.Type[], s: Scope, s
       pts = variant_payload_types(c, s);
     }
     gwants = gcall_arg_wants(c, s, out);
-  } else if (any_ctor_literal(c.args, ks) || any_literal_block(c.args, ks)) {
+  } else if (any_ctor_literal(c.args, ks) || any_literal_block(c.args, ks) || c.args.any(lit_holds_composite)) {
     gwants = gcall_arg_wants(c, s, out);
   }
   out = lit_settled_whole_args(c, s, out);
@@ -60340,6 +60394,8 @@ function lit_call_payload(c: ast.ExprCall, payload: typeinfo.Type[], s: Scope, s
     } else if (i < gwants.len() && settled_type(gwants[i]) && lit_literal_block(c.args[i], s)) {
       out = lit_block_demand(c.args[i], gwants[i], s, out).0;
     } else if (i < gwants.len() && (settled_number(gwants[i]) || settled_type(gwants[i]) && (gcall_open(c.args[i], s) || lit_whole_read(c.args[i], s) || lit_holds_open_call(c.args[i], s)))) {
+      out = lit_second_demand(c.args[i], gwants[i], s, out);
+    } else if (i < gwants.len() && settled_type(gwants[i]) && !settled_number(gwants[i]) && lit_holds_composite(c.args[i])) {
       out = lit_second_demand(c.args[i], gwants[i], s, out);
     } else if (linked) {
       out = blocked;
@@ -65406,12 +65462,12 @@ function lit_scan_expr(e: ast.Expr, own sc: LitScan): LitScan {
     return sc;
   }
   if let ast.ExprIndex(element) = e {
-    if (literal_value_block(element.array)) {
+    if (literal_value_block(element.array) || lit_holds_composite(element.array)) {
       return LitScan { ...sc, found: true };
     }
   }
   if let ast.ExprFieldAccess(read) = e {
-    if (literal_value_block(read.obj) || lit_composite_read_parts(read.obj).len() > 0) {
+    if (literal_value_block(read.obj) || lit_holds_composite(read.obj) || lit_composite_read_parts(read.obj).len() > 0) {
       return LitScan { ...sc, found: true };
     }
   }
