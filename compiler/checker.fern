@@ -4,6 +4,7 @@ import "./util";
 import "./lexer";
 import "./parser";
 import "./typeref";
+import "./settle";
 import "./astbuild";
 import "./asteq";
 import "./derive";
@@ -49957,7 +49958,7 @@ function settle_array_literals(a: ast.ExprArray, s: Scope): ast.Expr {
       els = els.append(element);
     }
   }
-  return parser.settle_to_name(ast.ExprArray(ast.ExprArray { ...a, elements: els }), tag + "[]");
+  return settle.settle_to_name(ast.ExprArray(ast.ExprArray { ...a, elements: els }), tag + "[]");
 }
 
 function all_int_literal_trees(es: ast.Expr[]): boolean {
