@@ -83,6 +83,12 @@ enum Msg { A, B }
 		{"a method on an if value with a typed literal", 8, func(n int) string {
 			return "El { n: " + strings.Repeat("(if (c > 0) { ", n) + "Some(5000000000i64)" + strings.Repeat(" } else { Some(1) }).or_else(() => Some(2i64))", n) + ".unwrap_or(0) as i32 }"
 		}},
+		{"a method on an if value that binds a name", 8, func(n int) string {
+			return "El { n: " + strings.Repeat("(if (c > 0) { let q = 1; ", n) + "Some(5i64)" + strings.Repeat(" } else { Some(1i64) }).or_else(() => Some(1i64))", n) + ".unwrap_or(0) as i32 }"
+		}},
+		{"a method on a match value that binds a name", 8, func(n int) string {
+			return "El { n: " + strings.Repeat("(match (Some(c)) { Some(q) => ", n) + "Some(5i64)" + strings.Repeat(", None => Some(1i64) }).or_else(() => Some(1i64))", n) + ".unwrap_or(0) as i32 }"
+		}},
 		{"a method with a typed argument on an if value of a call", 8, func(n int) string {
 			return "El { n: " + strings.Repeat("(if (c > 0) { same(", n) + "Some(5000000000)" + strings.Repeat(") } else { Some(1) }).or(Some(2i64))", n) + ".unwrap_or(0i64) as i32 }"
 		}},
