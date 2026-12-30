@@ -1,0 +1,55 @@
+struct Fns[T] { start: () => own T, next: (own T, i32) => own T, size: (own T) => i32 }
+
+struct Step { run: once (i32) => Step }
+
+// The locals hold function values with an `own` result of a type parameter.
+function run[T](p: Fns[T]): i32 {
+  let start = p.start;
+  let next = p.next;
+  let size = p.size;
+  return size(next(start(), 2));
+}
+
+function pack[T](start: () => own T, next: (own T, i32) => own T, size: (own T) => i32): i32 {
+  return run(Fns { start: start, next: next, size: size });
+}
+
+function step[T](own state: T, next: (own T, i32) => own T): Step {
+  return Step { run: once (k: i32): Step => step(next(state, k), next) };
+}
+
+// Only the callbacks give T, and an argument of the call reads a local.
+function begin[T](start: () => own T, next: (own T, i32) => own T): Step {
+  let first = start;
+  return step(first(), next);
+}
+
+function take(own s: Step, k: i32): Step {
+  let go = s.run;
+  return go(k);
+}
+
+function call(f: () => ()): () {
+  f();
+}
+
+function serve[T](start: () => T, show: (T) => string): () {
+  print(show(start()));
+}
+
+// Only the callbacks give T, and the closure captures them.
+function deferred[T](start: () => T, show: (T) => string): () {
+  call((): () => serve(start, show));
+}
+
+function main(): () {
+  let size = (own xs: i32[]): i32 => xs.len() * 10 + xs[1];
+  print(pack((): own i32[] => [4], (own xs: i32[], n: i32): own i32[] => xs.append(n), size));
+  let s = begin((): own i32[] => [1], (own xs: i32[], n: i32): own i32[] => {
+    print(xs.len() + n);
+    return xs.append(n);
+  });
+  let _ = take(take(s, 5), 6);
+  deferred((): i32 => 7, (n: i32): string => n.to_string());
+  deferred((): string => "text", (t: string): string => t);
+}

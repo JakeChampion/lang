@@ -1808,7 +1808,7 @@ function promote_erased_forwarders(funcs: ast.FuncDecl[]): ast.FuncDecl[] {
       if fd.receiver_type.len() == 0 && fd.receiver_name.len() == 0 && fd.all_type_params.len() > fd.type_params.len() {
         let evars = erased_vars_of(fd);
         if evars.len() > 0 && erased_vars_bindable(fd.params, evars) {
-          let scan = FwdScan { params: fd.params, evars: evars, gnames: gnames, hit: false };
+          let scan = FwdScan { names: erased_names(fd.params, evars), gnames: gnames, hit: false };
           for st in fd.body {
             scan = astwalk.fold_stmt_nodes(st, scan, fwd_scan_stmt, fwd_scan_expr, astwalk.descend_all);
           }
@@ -1950,9 +1950,37 @@ function val_scan_expr(e: ast.Expr, own acc: ValScan): ValScan {
   return acc;
 }
 
-struct FwdScan { params: ast.ParamDecl[], evars: string[], gnames: string[], hit: bool }
+struct FwdScan { names: string[], gnames: string[], hit: bool }
 
+// The parameters with a type that names an erased variable.
+function erased_names(params: ast.ParamDecl[], evars: string[]): string[] {
+  let out: string[] = [];
+  for p in params {
+    if carries_erased_var(p, evars) {
+      out = out.append(p.name);
+    }
+  }
+  return out;
+}
+
+function reads_any(e: ast.Expr, names: string[]): bool {
+  return astwalk.fold_expr(e, false, (x: ast.Expr, own acc: bool): bool => acc || is_name_in(x, names));
+}
+
+function is_name_in(e: ast.Expr, names: string[]): bool {
+  return match e {
+    ast.ExprIdent(id) => util.has_str(names, id.name),
+    _ => false,
+  };
+}
+
+// A local that reads an erased name can hold a value of an erased type too.
 function fwd_scan_stmt(st: ast.Stmt, own acc: FwdScan): FwdScan {
+  if let ast.StmtVar(v) = st {
+    if !acc.hit && !util.has_str(acc.names, v.name) && reads_any(v.init, acc.names) {
+      return FwdScan { ...acc, names: acc.names.append(v.name) };
+    }
+  }
   return acc;
 }
 
@@ -1960,36 +1988,16 @@ function fwd_scan_expr(e: ast.Expr, own acc: FwdScan): FwdScan {
   if acc.hit {
     return acc;
   }
-  match e {
-    ast.ExprCall(c) => {
-      match c.callee {
-        ast.ExprIdent(cid) => {
-          if !util.has_str(acc.gnames, cid.name) {
-            return acc;
-          }
-          for arg in c.args {
-            match arg {
-              ast.ExprIdent(aid) => {
-                for pi in 0..acc.params.len() {
-                  if acc.params[pi].name == aid.name && carries_erased_var(acc.params[pi], acc.evars) {
-                    return FwdScan { ...acc, hit: true };
-                  }
-                }
-              },
-              _ => {}
-            }
-          }
-          return acc;
-        },
-        _ => {
-          return acc;
-        }
-      }
-    },
-    _ => {
-      return acc;
-    }
+  let ast.ExprCall(c) = e else {
+    return acc;
+  };
+  let ast.ExprIdent(cid) = c.callee else {
+    return acc;
+  };
+  if util.has_str(acc.gnames, cid.name) && c.args.any((arg: ast.Expr): bool => reads_any(arg, acc.names)) {
+    return FwdScan { ...acc, hit: true };
   }
+  return acc;
 }
 
 function carries_erased_var(pd: ast.ParamDecl, evars: string[]): bool {
@@ -3576,6 +3584,59 @@ function wraps(t: typeref.TypeRef, recv: string, gstructs: ast.StructDecl[]): bo
   return false;
 }
 
+// The instances that a pass made, in the order of its list. `parents` holds
+// for each one the instance whose clone asked for it, or -1.
+struct Lineage { parents: i32[] }
+
+// Gives the instance `at` as the parent of each instance that ins has since.
+function (own l: Lineage) reach(ins: parser.Insts, at: i32): Lineage {
+  let parents = l.parents;
+  while parents.len() < ins.inames.len() {
+    parents = parents.append(at);
+  }
+  return Lineage { parents: parents };
+}
+
+// Whether the instance `at` has an ancestor of the same generic type with a
+// smaller type argument inside its own. The methods of such a type ask for a
+// larger instance each time, so to clone each method does not end.
+function (l: Lineage) grows(ins: parser.Insts, at: i32): bool {
+  let name = ins.inames[at];
+  let key = ins.itypes[at];
+  let up = l.parents[at];
+  while up >= 0 {
+    if ins.inames[up] == name && key_inside(ins.itypes[up], key) {
+      return true;
+    }
+    up = l.parents[up];
+  }
+  return false;
+}
+
+function key_inside(small: string, large: string): bool {
+  for part in small.split(";") {
+    for whole in large.split(";") {
+      if part.len() > 0 && part.len() < whole.len() && util.contains(whole, part) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+// `on_call` with each method of the generic type `base` that no impl holds.
+// It is `on_call` itself when it has them all.
+function with_methods_of(on_call: string[], funcs: ast.FuncDecl[], base: string): string[] {
+  let out = on_call;
+  for fd in funcs {
+    let name = base + "." + fd.name;
+    if fd.receiver_type.len() > 0 && fd.impl_trait.len() == 0 && parser.strip_struct_base(fd.receiver_type) == base && util.index_of_str(out, name) < 0 {
+      out = out.append(name);
+    }
+  }
+  return out;
+}
+
 function on_call_template(funcs: ast.FuncDecl[], name: string): ast.FuncDecl {
   let at = 0;
   while parser.strip_struct_base(funcs[at].receiver_type) + "." + funcs[at].name != name {
@@ -3757,17 +3818,31 @@ function has_trait(t: string, tr: string, g: Generics, impls: ast.ImplInfo[], de
   return false;
 }
 
+// A pass over the module. `grown` is a generic type whose methods must be
+// cloned on call, or "" when the pass is complete.
+struct MonoPass { mod: ast.Module, grown: string }
+
 function ms_module(mod: ast.Module): ast.Module {
+  let on_call = wrapping_methods(mod.funcs, generic_structs(mod.structs));
+  let pass = ms_pass(mod, on_call);
+  while pass.grown.len() > 0 {
+    on_call = with_methods_of(on_call, mod.funcs, pass.grown);
+    pass = ms_pass(mod, on_call);
+  }
+  return pass.mod;
+}
+
+function ms_pass(mod: ast.Module, on_call: string[]): MonoPass {
   let gstructs = generic_structs(mod.structs);
   let enum_refs = genum_bg_refs(mod.funcs, mod.enums);
   if gstructs.len() == 0 {
-    return ast.Module { ...mod, funcs: drop_bg_templates(mod.funcs, enum_refs) };
+    return MonoPass { mod: ast.Module { ...mod, funcs: drop_bg_templates(mod.funcs, enum_refs) }, grown: "" };
   }
   let deferred = ms_deferred_enums(mod, gstructs);
   let keep = deferred.len() > 0;
 
   let ins = parser.no_insts();
-  let sfns = parser.MFns { ...parser.mfns_of(mod.funcs, mod.structs, mod.enums, mod.impls), on_call: wrapping_methods(mod.funcs, gstructs) };
+  let sfns = parser.MFns { ...parser.mfns_of(mod.funcs, mod.structs, mod.enums, mod.impls), on_call: on_call };
   let impls = dyntraits.impls_with_derives(mod);
 
   let nstructs: ast.StructDecl[] = [];
@@ -3805,10 +3880,15 @@ function ms_module(mod: ast.Module): ast.Module {
 
   let nimpls = mod.impls;
   let done = parser.no_insts();
+  let lineage = Lineage { parents: [] }.reach(ins, -1);
   let wi = 0;
   while wi < ins.inames.len() {
+    lineage = lineage.reach(ins, wi - 1);
     let base = ins.inames[wi];
     let key = ins.itypes[wi];
+    if parser.gstruct_index(gstructs, base) >= 0 && lineage.grows(ins, wi) && with_methods_of(on_call, mod.funcs, base).len() > on_call.len() {
+      return MonoPass { mod: mod, grown: base };
+    }
     if done.ihas(base, key) {
       wi += 1;
       continue;
@@ -3858,7 +3938,7 @@ function ms_module(mod: ast.Module): ast.Module {
     wi += 1;
   }
 
-  return ast.Module { ...mod, funcs: nfuncs, structs: nstructs, impls: nimpls };
+  return MonoPass { mod: ast.Module { ...mod, funcs: nfuncs, structs: nstructs, impls: nimpls }, grown: "" };
 }
 
 function genum_single_arg(ty: string): string {
@@ -4377,6 +4457,28 @@ function me_block_at(c: ast.ExprCall, expected: string, enums: ast.EnumDecl[]): 
   return c.callee;
 }
 
+// Asks for the clone of the method that fa names, when the enum of its
+// receiver has its methods cloned on call.
+function me_on_call_request(fa: ast.ExprFieldAccess, env: parser.MEnv, enums: ast.EnumDecl[], structs: ast.StructDecl[], funcs: parser.MFns, ins: parser.Insts): parser.Insts {
+  if funcs.on_call.len() == 0 {
+    return ins;
+  }
+  let sfx = "." + fa.field;
+  let named = false;
+  for name in funcs.on_call {
+    named = named || name.ends_with(sfx);
+  }
+  if !named {
+    return ins;
+  }
+  let ty = me_scrutinee_type(fa.obj, env, enums, structs, funcs, ins);
+  let inst = ge_inst_of(ty, enums);
+  if !inst.ok || util.index_of_str(funcs.on_call, inst.base + sfx) < 0 {
+    return ins;
+  }
+  return ins.iadd_arg(inst.base + sfx, inst.key, genum_single_arg(ty));
+}
+
 function me_expr(e: ast.Expr, expected: string, env: parser.MEnv, enums: ast.EnumDecl[], structs: ast.StructDecl[], funcs: parser.MFns, ins: parser.Insts): RExpr {
   match e {
     ast.ExprBinary(b) => {
@@ -4519,7 +4621,7 @@ function me_expr(e: ast.Expr, expected: string, env: parser.MEnv, enums: ast.Enu
         _ => {}
       }
       let ob = me_expr(fa.obj, "", env, enums, structs, funcs, ins);
-      return RExpr { rexpr: ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: ob.rexpr }), rins: ob.rins };
+      return RExpr { rexpr: ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: ob.rexpr }), rins: me_on_call_request(fa, env, enums, structs, funcs, ob.rins) };
     },
     ast.ExprLambda(lm) => {
       let lb = me_stmts(lm.body, parser.bind_params(env, lm.params), lm.ret_type, enums, structs, funcs, ins);
@@ -5199,6 +5301,16 @@ function me_mono_enums(mod: ast.Module): ast.EnumDecl[] {
 }
 
 pub function monomorphize_enums(mod: ast.Module): ast.Module {
+  let on_call: string[] = [];
+  let pass = me_pass(mod, on_call);
+  while pass.grown.len() > 0 {
+    on_call = with_methods_of(on_call, mod.funcs, pass.grown);
+    pass = me_pass(mod, on_call);
+  }
+  return pass.mod;
+}
+
+function me_pass(mod: ast.Module, on_call: string[]): MonoPass {
   let menums = me_mono_enums(mod);
   let eimpls = dyntraits.impls_with_derives(mod);
   let any = false;
@@ -5208,12 +5320,12 @@ pub function monomorphize_enums(mod: ast.Module): ast.Module {
     }
   }
   if !any {
-    return mod;
+    return MonoPass { mod: mod, grown: "" };
   }
   let mmod = ast.Module { ...mod, enums: menums };
 
   let ins = parser.no_insts();
-  let efns = parser.mfns_of(mod.funcs, mod.structs, menums, mod.impls);
+  let efns = parser.MFns { ...parser.mfns_of(mod.funcs, mod.structs, menums, mod.impls), on_call: on_call };
 
   let nfuncs: ast.FuncDecl[] = [];
   let held: ast.FuncDecl[] = [];
@@ -5257,20 +5369,33 @@ pub function monomorphize_enums(mod: ast.Module): ast.Module {
   let cl_structs: ast.StructDecl[] = [];
   let nimpls = mod.impls;
   let instantiated: string[] = [];
+  let lineage = Lineage { parents: [] }.reach(ins, -1);
   let wi = 0;
   while wi < ins.inames.len() {
+    lineage = lineage.reach(ins, wi - 1);
     let base = ins.inames[wi];
     let key = ins.itypes[wi];
+    if util.index_of_str(on_call, base) >= 0 {
+      let mm = on_call_template(mod.funcs, base);
+      let owner = parser.strip_struct_base(mm.receiver_type);
+      let ed = menums[parser.genum_index(menums, owner)];
+      let cts = me_instance_args(ed, key, ins.iargs[wi], mod.structs, menums);
+      let cm = clone_enum_method(mm, ed, cts, util.mangled(owner, key), mmod, efns, ins);
+      ins = cm.fins;
+      nfuncs = nfuncs.append(cm.ffn);
+      wi += 1;
+      continue;
+    }
     let gidx = parser.genum_index(menums, base);
+    if gidx >= 0 && lineage.grows(ins, wi) && with_methods_of(on_call, mod.funcs, base).len() > on_call.len() {
+      return MonoPass { mod: mod, grown: base };
+    }
     let step = me_bg_step(gidx, base, key, mmod, efns, BgStep { funcs: nfuncs, ins: ins });
     nfuncs = step.funcs;
     ins = step.ins;
     if gidx >= 0 {
       let ed = menums[gidx];
-      let cts: string[] = [ins.iargs[wi]];
-      if ed.type_params.len() != 1 {
-        cts = instkey.split_key(key, ed.type_params.len(), mod.structs, menums);
-      }
+      let cts = me_instance_args(ed, key, ins.iargs[wi], mod.structs, menums);
       let mname = util.mangled(base, key);
       let nvn: string[] = [];
       for vi2 in 0..ed.variant_names.len() {
@@ -5306,7 +5431,7 @@ pub function monomorphize_enums(mod: ast.Module): ast.Module {
       cl_enums = cl_enums.append(ast.EnumDecl { name: mname, variant_names: nvn, type_params: [], const_params: [], line: ed.line, col: ed.col, must_consume: ed.must_consume, try_marker: ed.try_marker, is_pub: true, is_package: false, module: ed.module, instance: ed.name + "[" + typeref.subst_ty_join(cts, ",", [], []) + "]", visible_from: ed.visible_from });
       for mi in 0..mod.funcs.len() {
         let mm = mod.funcs[mi];
-        if mm.receiver_type.len() > 0 && parser.strip_struct_base(mm.receiver_type) == base && derive_covers(mm, base, cts, mod, eimpls)
+        if mm.receiver_type.len() > 0 && parser.strip_struct_base(mm.receiver_type) == base && util.index_of_str(on_call, base + "." + mm.name) < 0 && derive_covers(mm, base, cts, mod, eimpls)
           && nested_receiver_fits(mm.receiver_type, ed.name, ed.type_params, ed.const_params, cts, efns) {
           let cm = clone_enum_method(mm, ed, cts, mname, mmod, efns, ins);
           ins = cm.fins;
@@ -5351,7 +5476,16 @@ pub function monomorphize_enums(mod: ast.Module): ast.Module {
     nfuncs = nfuncs.append(held[hi]);
   }
 
-  return ast.Module { ...mod, funcs: nfuncs, structs: out_structs, enums: out_enums, impls: nimpls };
+  return MonoPass { mod: ast.Module { ...mod, funcs: nfuncs, structs: out_structs, enums: out_enums, impls: nimpls }, grown: "" };
+}
+
+// The type arguments of the instance `key` of ed. `arg` is the one argument
+// as the source writes it.
+function me_instance_args(ed: ast.EnumDecl, key: string, arg: string, structs: ast.StructDecl[], enums: ast.EnumDecl[]): string[] {
+  if ed.type_params.len() == 1 {
+    return [arg];
+  }
+  return instkey.split_key(key, ed.type_params.len(), structs, enums);
 }
 
 function replace_struct_ident(ty: string, from: string, to: string): string {

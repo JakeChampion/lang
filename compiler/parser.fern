@@ -8666,7 +8666,8 @@ function parse_fn_decl(p: Par, item: string): (ast.FuncDecl, Par) {
     p = Par { ...p, type_errs: kept };
   }
   if receiver_type.len() == 0 && (body_binds_bare_var(fbody, params, unbounded_tps, bounded_tps)
-    || body_feeds_user_parametric(fbody, erased_only(unbounded_tps, bounded_tps))) {
+    || body_feeds_user_parametric(fbody, erased_only(unbounded_tps, bounded_tps))
+    || all_fn_param_bound(params, erased_only(unbounded_tps, bounded_tps)) && holds_lambda(fbody)) {
     let all_bindable = true;
     for di in 0..unbounded_tps.len() {
       let dn = unbounded_tps[di];
@@ -9483,6 +9484,9 @@ pub function has_open_part(t: string, enums: ast.EnumDecl[]): bool {
 }
 
 function bind_argument_types(pattern: string, concrete: string, tparams: string[], binds: MEnv, structs: ast.StructDecl[], enums: ast.EnumDecl[]): MEnv {
+  if typeref.spelling_is_own(pattern) || typeref.spelling_is_own(concrete) {
+    return bind_argument_types(typeref.spelling_without_own(pattern), typeref.spelling_without_own(concrete), tparams, binds, structs, enums);
+  }
   if typeref.tp_index(pattern, tparams) >= 0 {
     let have = binds.elook(pattern);
     if concrete.len() > 0 && have.len() == 0 {
@@ -13675,6 +13679,24 @@ function erased_only(tps: string[], bounded: string[]): string[] {
     }
   }
   return out;
+}
+
+// holds_lambda is true when stmts write a closure. A closure in a function
+// whose callbacks alone give its type variables can capture a value of such a
+// type, so the function has one clone for each type.
+function holds_lambda(stmts: ast.Stmt[]): bool {
+  let hit = false;
+  for st in stmts {
+    hit = astwalk.fold_stmt(st, hit, (e: ast.Expr, own acc: bool): bool => acc || is_written_lambda(e));
+  }
+  return hit;
+}
+
+function is_written_lambda(e: ast.Expr): bool {
+  return match e {
+    ast.ExprLambda(lm) => lm.origin.len() == 0,
+    _ => false,
+  };
 }
 
 struct ParScan { vars: string[], hit: bool }

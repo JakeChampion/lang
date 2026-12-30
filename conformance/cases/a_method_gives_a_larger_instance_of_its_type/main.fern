@@ -1,0 +1,107 @@
+struct Box[T] {
+  v: T,
+}
+
+struct Cup[T] {
+  v: T,
+}
+
+struct Pair[A, B] {
+  a: A,
+  b: B,
+}
+
+enum Tree[T] {
+  Leaf(T),
+  Node(Tree[T], Tree[T]),
+}
+
+function (self: Box[T]) many(): Box[T[]] {
+  return Box { v: [self.v, self.v] };
+}
+
+function (self: Box[T]) twice(): Box[(T, T)] {
+  return Box { v: (self.v, self.v) };
+}
+
+function (self: Box[T]) maybe(): Option[Box[Option[T]]] {
+  return Some(Box { v: Some(self.v) });
+}
+
+// The larger instance is only in the body.
+function (self: Box[T]) count(): i32 {
+  let all = Box { v: [self.v] };
+  return all.v.len();
+}
+
+// The larger instance comes back through a second type.
+function (self: Box[T]) pour(): Cup[T[]] {
+  return Cup { v: [self.v] };
+}
+
+function (self: Cup[T]) back(): Box[T] {
+  return Box { v: self.v };
+}
+
+function (self: Pair[A, B]) nest(): Pair[B, A[]] {
+  return Pair { a: self.b, b: [self.a] };
+}
+
+function (self: Tree[T]) lists(): Tree[T[]] {
+  match self {
+    Leaf(v) => {
+      return Leaf([v]);
+    },
+    Node(l, r) => {
+      return Node(l.lists(), r.lists());
+    }
+  }
+}
+
+function (self: Tree[T]) size(): i32 {
+  match self {
+    Leaf(_) => {
+      return 1;
+    },
+    Node(l, r) => {
+      return l.size() + r.size();
+    }
+  }
+}
+
+function main(): () {
+  let b = Box { v: 4 };
+  print(b.many().v.len());
+  print(b.many().many().v[1][0]);
+  print(b.twice().v.1);
+  match b.maybe() {
+    Some(m) => {
+      match m.v {
+        Some(n) => {
+          print(n);
+        },
+        None => {}
+      }
+    },
+    None => {}
+  }
+  print(b.count());
+  print(Box { v: "text" }.pour().back().pour().v[0][0]);
+  let p = Pair { a: 1, b: "two" }.nest().nest();
+  print(p.a[0]);
+  print(p.b[0]);
+  let t: Tree[i32] = Node(Leaf(7), Leaf(8));
+  let lists = t.lists().lists();
+  print(lists.size());
+  match lists {
+    Node(l, _) => {
+      match l {
+        Leaf(v) => {
+          print(v[0][0]);
+        },
+        Node(_, _) => {}
+      }
+    },
+    Leaf(_) => {}
+  }
+}

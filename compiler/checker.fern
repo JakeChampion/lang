@@ -2580,7 +2580,7 @@ const MEMO_LIMIT: i32 = 4096;
 // The query of an entry of the memo. AskLarge has no answer: it marks the
 // position of a call that is too large for one comparison.
 @derive(cmp.Eq)
-enum MemoQuery { AskResult, AskOpenValue, AskOpenCall, AskHeldOpenCall, AskLarge, AskValue }
+enum MemoQuery { AskResult, AskOpenValue, AskOpenCall, AskHeldOpenCall, AskLarge, AskValue, AskOpenShape }
 
 // The part of the query in the hash of an entry.
 function memo_query_hash(q: MemoQuery): i32 {
@@ -2591,6 +2591,7 @@ function memo_query_hash(q: MemoQuery): i32 {
     AskHeldOpenCall => 4,
     AskLarge => 5,
     AskValue => 6,
+    AskOpenShape => 7,
   };
 }
 
@@ -55718,6 +55719,17 @@ function lit_whole_bind(c: ast.ExprCall, sig: FuncSig, tp: string, s: Scope, st:
 // `[[1, 2], [3]]` for `xs: T[]`. Each such part must hold a literal group.
 function lit_part_whole_arg(c: ast.ExprCall, sig: FuncSig, p: i32, tp: string, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, bool) {
   let none = t_unknown("not a part binding");
+  if lit_nested_part(sig, p, tp, c.args[p], s).is_some() {
+    let (called, after, found) = lit_call_or_field_local(c.args[p], s, st);
+    let (walked, places) = lit_ref_part_types(sig_param_ref(sig, p), called, tp, []);
+    if !found || !walked || places.len() == 0 {
+      return (none, st, false);
+    }
+    for i in 1..places.len() {
+      after = lit_type_link(places[0], places[i], after);
+    }
+    return (places[0], after, true);
+  }
   // A literal part never settles an open call beside it (#20655).
   if !lit_composite(c.args[p]) || holds_open_value(c.args[p], s) {
     return (none, st, false);
@@ -59737,10 +59749,37 @@ function lit_bound_groups(sig: FuncSig, c: ast.ExprCall, tp: string, s: Scope): 
 }
 
 // lit_part_call is true when argument e of parameter k of sig is an open
-// generic call, and the parameter names tp in a part, such as `mk(250)` for
-// the parameter `b: Box[T]`.
+// generic call, and the parameter names tp in an open part of its result,
+// such as `mk(250)` for the parameter `b: Box[T]`.
 function lit_part_call(sig: FuncSig, k: i32, tp: string, e: ast.Expr, s: Scope): bool {
-  return lit_part_param(sig, k, tp) && (lit_plain_call(e) && gcall_open_result(e, s) || lit_call_place(e, s));
+  if !lit_part_param(sig, k, tp) {
+    return false;
+  }
+  if lit_call_place(e, s) {
+    return true;
+  }
+  let (shape, open) = gcall_open_shape(e, s);
+  let (ok, parts) = lit_ref_part_types(sig_param_ref(sig, k), shape, tp, []);
+  return open && (!ok || parts.any(whole_open_place));
+}
+
+// lit_nested_part is the type that the result of the open generic call e
+// binds to tp of parameter k of sig, when the literal place is inside that
+// type, such as `[250]` for the `T` of `b: Box[T]` in `Box[i32[]]`.
+function lit_nested_part(sig: FuncSig, k: i32, tp: string, e: ast.Expr, s: Scope): Option[typeinfo.Type] {
+  let (shape, open) = gcall_open_shape(e, s);
+  if !open {
+    return None;
+  }
+  let (ok, parts) = lit_ref_part_types(sig_param_ref(sig, k), shape, tp, []);
+  if !ok || parts.any(whole_open_place) {
+    return None;
+  }
+  return parts.find(holds_open_part);
+}
+
+function whole_open_place(t: typeinfo.Type): bool {
+  return is_unknown(t) && lit_id(t) < 0;
 }
 
 // lit_part_place is true when argument e of parameter k of sig is a local, a
@@ -59814,20 +59853,83 @@ function lit_marked_arg(e: ast.Expr, s: Scope): bool {
 // type parameter that only literals bind, such as `mk(250)`, `idt(mk(250))`
 // or `bid(b)` for a struct local b of literals.
 function gcall_open_result(e: ast.Expr, s: Scope): bool {
+  return gcall_open_shape(e, s).1;
+}
+
+// gcall_open_shape is the result type of the generic call e, with an unbound
+// part in each place that only literals bind. It is false when the result
+// has no such place.
+function gcall_open_shape(e: ast.Expr, s: Scope): (typeinfo.Type, bool) {
+  let none = t_unknown("not an open result");
   let ast.ExprCall(c) = e else {
-    return false;
+    return (none, false);
   };
+  if ast.is_value_block(c) {
+    return (none, false);
+  }
+  let (known, kept, kept_open, _) = memo_read(s, AskOpenShape, c, none);
+  if known {
+    return (kept, kept_open);
+  }
+  let (shape, open) = gcall_open_shape_once(c, s);
+  memo_keep(s, AskOpenShape, c, none, shape, open, false);
+  return (shape, open);
+}
+
+function gcall_open_shape_once(c: ast.ExprCall, s: Scope): (typeinfo.Type, bool) {
+  let none = t_unknown("not an open result");
   let v = gcall_view(c, s);
   let Some(sig) = gcall_sig(v, s) else {
-    return false;
+    return (none, false);
   };
   let ret = sig_ret_ref(sig);
+  let names: string[] = [];
+  let types: typeinfo.Type[] = [];
   for tp in sig_type_params(sig) {
-    if type_ref_names_any(ret, [tp]) && (lit_bound_typevar(sig, v, tp, s) || open_calls_tier(sig, v, tp, s) > 0) {
-      return true;
+    if !type_ref_names_any(ret, [tp]) {
+      continue;
+    }
+    if let Some(part) = open_argument_part(sig, v, tp, s) {
+      names = names.append(tp);
+      types = types.append(part);
+    } else if lit_bound_typevar(sig, v, tp, s) || open_calls_tier(sig, v, tp, s) > 0 {
+      names = names.append(tp);
+      types = types.append(t_unbound(tp));
     }
   }
-  return false;
+  if names.len() == 0 {
+    return (none, false);
+  }
+  // A binding with an unknown part is not a literal place, so a closed type
+  // takes the place of it.
+  let (bn, bt) = call_type_bindings(sig, v, s);
+  for tp in sig_type_params(sig) {
+    if !util.has_str(names, tp) {
+      let at = util.index_of_str(bn, tp);
+      names = names.append(tp);
+      types = types.append(if at >= 0 && !holds_open_part(bt[at]) { bt[at] } else { typeinfo.t_i32() });
+    }
+  }
+  return (type_from_ref_subst(ret, names, types, s.type_names()), true);
+}
+
+// open_argument_part is the type that an open call argument of c binds to
+// tp, when the literal place is inside that type.
+function open_argument_part(sig: FuncSig, c: ast.ExprCall, tp: string, s: Scope): Option[typeinfo.Type] {
+  for k in 0..sig.param_type_names.len().min(c.args.len()) {
+    if sig.param_type_names[k] == tp {
+      let (shape, open) = gcall_open_shape(c.args[k], s);
+      if open {
+        return Some(shape);
+      }
+    } else if lit_part_param(sig, k, tp) {
+      let part = lit_nested_part(sig, k, tp, c.args[k], s);
+      if part.is_some() {
+        return part;
+      }
+    }
+  }
+  return None;
 }
 
 // lit_part_demand demands of argument k of c its parameter type, with w in
