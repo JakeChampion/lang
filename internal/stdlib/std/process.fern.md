@@ -456,6 +456,12 @@ pub function reader_on(fd: i32): Result[Reader, IoError] {
   return reader_from_fd(fd);
 }
 
+// Replaces the arguments that `args()` gives from now on. A program that runs
+// the `main` of a different program in the same process uses it.
+pub function set_arguments(argv: string[]): void {
+  set_args(argv);
+}
+
 // Keeps the caller out of a core dump. True when the kernel accepts it.
 pub function disable_dumps(): boolean {
   return disable_core_dumps();

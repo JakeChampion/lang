@@ -1,3 +1,4 @@
+import "std/process";
 import "std/i32";
 import "std/i64";
 import "std/io";
@@ -23,7 +24,7 @@ function main(): i32 {
   unsafe {
     let a: string[] = args();
     print(f"args: {a.len()}");
-    set_args(["x", "y", "z"]);
+    process.set_arguments(["x", "y", "z"]);
     print(f"set_args: {args().len()} {args()[1]}");
     match (env("FERN_HOSTED_PROBE")) {
       Some(v) => { print("env: " + v); },

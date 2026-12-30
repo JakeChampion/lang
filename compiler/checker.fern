@@ -15227,6 +15227,9 @@ function stdlib_only_wrapper(name: string): string {
   if (name == "reader_from_fd") {
     return "process.reader_on from \"std/process\"";
   }
+  if (name == "set_args") {
+    return "process.set_arguments from \"std/process\"";
+  }
   return "";
 }
 

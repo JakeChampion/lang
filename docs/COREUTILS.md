@@ -897,7 +897,7 @@ y
 ```
 
 or with the utility named as its first argument, `fern-coreutils yes`.
-That form calls `set_args` with argv shifted by one before dispatching
+That form calls `process.set_arguments` with argv shifted by one before dispatching
 (#9694), so the utility sees its own name as argv[0] there too.
 
 Nothing in `lib/gnu.fern` or the utilities changes to support this, and

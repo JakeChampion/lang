@@ -1,3 +1,4 @@
+import "std/process";
 import "std/signal";
 import "std/io";
 import "std/errno";
@@ -185,7 +186,7 @@ function side_by_side(cfg: Cfg, ops: string[]): i32 {
   }
   let argv = diff_argv(cfg, tail.append("-y").append("--").append(ops[0]).append(ops[1]));
   if (cfg.program.len() == 0) {
-    set_args(argv);
+    process.set_arguments(argv);
     return diff.run_diff(argv);
   }
   if (target_os() == "wasi") {
@@ -663,7 +664,7 @@ function forked_commands(cfg: Cfg, argv: string[]): Commands {
     p.w.dup_onto(1);
     p.w.close();
     if (cfg.program.len() == 0) {
-      set_args(argv);
+      process.set_arguments(argv);
       exit(diff.run_diff(argv));
     }
     let rc = gnu.exec_command(program(cfg), argv, environ());

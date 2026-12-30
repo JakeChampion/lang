@@ -330,6 +330,7 @@ func TestProcessControlBuiltinsAreStdlibOnly(t *testing.T) {
 		{`rlimit_nofile()`, `process.max_open_files()`},
 		{`disable_core_dumps()`, `process.disable_dumps()`},
 		{`reader_from_fd(3)`, `process.reader_on(3)`},
+		{`set_args(["a"])`, `process.set_arguments(["a"])`},
 	} {
 		builtin, _, _ := strings.Cut(tc.call, "(")
 		t.Run(builtin, func(t *testing.T) {

@@ -10452,6 +10452,7 @@ var StdlibOnlyBuiltins = map[string]string{
 	"map_file_unchecked": "filesystem.map_unchecked from \"std/filesystem\"",
 	"open_dir":           "filesystem.directory from \"std/filesystem\"",
 	"reader_from_fd":     "process.reader_on from \"std/process\"",
+	"set_args":           "process.set_arguments from \"std/process\"",
 }
 
 func (c *checker) bytesDataCall(n *ast.Call, s *scope) bool {

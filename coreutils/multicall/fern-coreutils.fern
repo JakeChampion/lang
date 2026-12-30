@@ -1,3 +1,4 @@
+import "std/process";
 import "../lib/gnu";
 import "../[" as u_bracket;
 import "../arch" as u_arch;
@@ -194,7 +195,7 @@ function main(): i32 {
     for a in argv[1:] {
       shifted = shifted.append(a);
     }
-    set_args(shifted);
+    process.set_arguments(shifted);
   }
   if (n == "[") {
     return u_bracket.main();
