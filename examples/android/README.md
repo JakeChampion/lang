@@ -26,6 +26,10 @@ and [`paper/`](paper/README.md), a home screen, are complete apps. They share th
 Plex server. It gets the file of each track as it is on the server, and the
 decoders of [`tune/`](tune/README.md) play it.
 
+[Fern Dim](dim/README.md) makes the screen darker than the lowest brightness
+of the phone. It draws over each app from an accessibility service, and it
+has a Quick Settings tile, a schedule and a pause for bright places.
+
 [Press](press/README.md) converts and compresses images, with the JPEG
 and PNG encoders of the standard library and the WebP encoder of the phone.
 

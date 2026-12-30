@@ -1,0 +1,147 @@
+// The rules of Fern Dim: the settings, the colour of the overlay, the
+// schedule and the light sensor. It has no Android code, so dim_test.fern
+// runs it on the host.
+import "core/cmp";
+import "std/f64";
+import "std/i32";
+import "std/i64";
+import "std/kv";
+
+// The most that the app darkens the screen, in percent. A person can still
+// find the switch on a screen with this setting.
+pub const DARKEST: i32 = 90;
+
+pub const STRONGEST: i32 = 60;
+
+// Where the notification of the app shows.
+@derive(cmp.Eq)
+pub enum Notice { Shown, Quiet, Hidden }
+
+// `dark` and `strength` are percentages. `on_at` and `off_at` are minutes
+// after midnight.
+pub struct Settings { dark: i32, tint: i32, strength: i32, auto_on: bool, on_at: i32, auto_off: bool, off_at: i32, boot: bool, notice: Notice, buttons: bool, light: bool, lux: i32, smooth: bool }
+
+pub function defaults(): Settings {
+  return Settings { dark: 40, tint: 0, strength: 20, auto_on: false, on_at: 22 * 60, auto_off: false, off_at: 7 * 60, boot: false, notice: Shown, buttons: true, light: false, lux: 100, smooth: true };
+}
+
+// A colour of the tint, 0xRRGGBB.
+pub struct Tint { name: string, color: i32 }
+
+pub function tints(): Tint[] {
+  return [Tint { name: "None", color: 0 }, Tint { name: "Amber", color: 0xff8c1a }, Tint { name: "Candle", color: 0xff5a1f }, Tint { name: "Red", color: 0xff1a1a }, Tint { name: "Green", color: 0x2ecc71 }, Tint { name: "Blue", color: 0x3f7bff }];
+}
+
+// The colour of the overlay for the settings `s`, 0xAARRGGBB: a black
+// layer over a layer of the tint, as one layer.
+pub function color(s: Settings): i32 {
+  let dark = s.dark as f64 / 100.0;
+  let strength = if (s.tint == 0) { 0.0 } else { s.strength as f64 / 100.0 };
+  let alpha = 1.0 - (1.0 - dark) * (1.0 - strength);
+  if (alpha <= 0.0) {
+    return 0;
+  }
+  let part = strength * (1.0 - dark) / alpha;
+  let rgb = tints()[s.tint].color;
+  let out = rounded(alpha * 255.0) << 24;
+  for shift in [16, 8, 0] {
+    out = out | rounded((rgb >> shift & 255) as f64 * part) << shift;
+  }
+  return out;
+}
+
+function rounded(x: f64): i32 {
+  return (x + 0.5) as i32;
+}
+
+// The minutes of a day.
+pub const DAY: i64 = 1440i64;
+
+// The last time at or before the minute `now` when the clock showed `at`.
+function last_time(at: i32, now: i64): i64 {
+  let today = now - now % DAY + at as i64;
+  return if (today <= now) { today } else { today - DAY };
+}
+
+// Whether the schedule turns the app on (true) or off (false) after the
+// minute `seen` and not after the minute `now`. The later time wins. The
+// minutes count from a midnight of the clock of the phone.
+pub function scheduled(s: Settings, seen: i64, now: i64): Option[bool] {
+  let on = if (s.auto_on) { last_time(s.on_at, now) } else { -1i64 };
+  let off = if (s.auto_off) { last_time(s.off_at, now) } else { -1i64 };
+  if (on.max(off) <= seen || on == off) {
+    return None;
+  }
+  return Some(on > off);
+}
+
+// The part of a change that the filter keeps after one step.
+const KEPT: f64 = 0.9;
+
+// The milliseconds of one step of the filter.
+pub const STEP_MS: i32 = 250;
+
+// The light around the phone: the last value of the sensor and the value
+// after the filter, in lux. The filter works on the logarithm, so a short
+// flash does not go over a low limit.
+pub struct Light { raw: f64, level: f64 }
+
+pub function filtered(l: Light): Light {
+  let from = (l.level + 1.0).log();
+  let to = (l.raw + 1.0).log();
+  if ((from - to).abs() < 0.02) {
+    return Light { ...l, level: l.raw };
+  }
+  return Light { ...l, level: (to + (from - to) * KEPT).exp() - 1.0 };
+}
+
+// Whether the light keeps the screen bright. A light that is a little below
+// the limit changes nothing, so the overlay does not go on and off.
+pub function bright(s: Settings, l: Light, was: bool): bool {
+  if (!s.light) {
+    return false;
+  }
+  let limit = s.lux as f64;
+  return if (was) { l.level > limit * 0.7 } else { l.level > limit };
+}
+
+// The limits that the person can choose, in lux.
+pub function limits(): i32[] {
+  return [3, 10, 30, 100, 300, 1000, 3000, 10000];
+}
+
+function notice_code(n: Notice): i64 {
+  return match (n) {
+    Shown => 0i64,
+    Quiet => 1i64,
+    Hidden => 2i64,
+  };
+}
+
+function ranged(k: kv.Store, key: string, fallback: i32, most: i32): i32 {
+  return k.int(key, fallback as i64).max(0i64).min(most as i64) as i32;
+}
+
+pub function saved(s: Settings, k: kv.Store): kv.Store {
+  return k.set_int("dark", s.dark as i64).set_int("tint", s.tint as i64).set_int("strength", s.strength as i64).set_flag("auto_on", s.auto_on).set_int("on_at", s.on_at as i64).set_flag("auto_off", s.auto_off).set_int("off_at", s.off_at as i64).set_flag("boot", s.boot).set_int("notice", notice_code(s.notice)).set_flag("buttons", s.buttons).set_flag("light", s.light).set_int("lux", s.lux as i64).set_flag("smooth", s.smooth);
+}
+
+// The settings in `k`. A value that is not valid becomes a valid one.
+pub function restored(k: kv.Store): Settings {
+  let d = defaults();
+  let notice: Notice = match (k.int("notice", 0i64)) {
+    1i64 => Quiet,
+    2i64 => Hidden,
+    _ => Shown,
+  };
+  return Settings { dark: ranged(k, "dark", d.dark, DARKEST), tint: ranged(k, "tint", 0, tints().len() - 1), strength: ranged(k, "strength", d.strength, STRONGEST), auto_on: k.flag("auto_on", false), on_at: ranged(k, "on_at", d.on_at, 1439), auto_off: k.flag("auto_off", false), off_at: ranged(k, "off_at", d.off_at, 1439), boot: k.flag("boot", false), notice: notice, buttons: k.flag("buttons", true), light: k.flag("light", false), lux: ranged(k, "lux", d.lux, 100000), smooth: k.flag("smooth", true) };
+}
+
+// The time `at` as 07:05.
+pub function clock(at: i32): string {
+  return two(at / 60) + ":" + two(at % 60);
+}
+
+function two(n: i32): string {
+  return if (n < 10) { "0" + n.to_string() } else { n.to_string() };
+}

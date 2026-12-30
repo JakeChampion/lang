@@ -149,6 +149,11 @@ name: Android
 # wallpaper of examples/android/fluid takes its place.
 # examples/android/tune is a music player: its check plays a tune that the
 # app made, and reads the time of the track when the back key closes the app.
+# examples/android/dim darkens the whole screen: its check turns its
+# accessibility service on, clicks its Quick Settings tile, and requires
+# darker pixels to the last row, a touch that goes through, and the first
+# pixels again after a second click.
+#
 # examples/android/paper is a home screen: its check makes it the home app,
 # opens the app list, finds Paper in it, and goes back with the back key.
 # examples/android/plex is the Plex client: its check runs it against a fake
@@ -292,6 +297,7 @@ jobs:
           ./bin/fern -apk build/android-stopwatch/fern-keystorecheck.apk -apk-package dev.fern.keystorecheck -apk-label "Fern Keystore Check" -apk-backup tests/android/keystore/screen.fern
           ./bin/fern -target x86-64-linux -o build/android-stopwatch/jnibind tools/jnibind/jnibind.fern
           ./bin/fern -apk build/android-stopwatch/fern-counter.apk examples/android/counter/app.fern
+          ./bin/fern -apk build/android-stopwatch/fern-dim.apk examples/android/dim/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-todo.apk examples/android/todo/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-ask.apk examples/android/ask/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-dictate.apk examples/android/dictate/app.fern
@@ -406,6 +412,7 @@ jobs:
             build/android-stopwatch/fern-keystorecheck.apk
             build/android-stopwatch/jnibind
             build/android-stopwatch/fern-counter.apk
+            build/android-stopwatch/fern-dim.apk
             build/android-stopwatch/fern-counter-bundle.apk
             build/android-stopwatch/fern-todo.apk
             build/android-stopwatch/fern-ask.apk
@@ -525,10 +532,12 @@ jobs:
             chmod +x build/android-stopwatch/jnibind
             build/android-stopwatch/jnibind "$ANDROID_HOME/platforms/android-34/android.jar" tests/android/jnibind/bindings.spec | diff -u tests/android/jnibind/bindings.fern - || echo "bindings of tests/android/jnibind" >> build/android-stopwatch/emulator/failed
             build/android-stopwatch/jnibind "$ANDROID_HOME/platforms/android-34/android.jar" examples/android/paper/bindings.spec | diff -u examples/android/paper/bindings.fern - || echo "bindings of examples/android/paper" >> build/android-stopwatch/emulator/failed
+            build/android-stopwatch/jnibind "$ANDROID_HOME/platforms/android-34/android.jar" examples/android/dim/bindings.spec | diff -u examples/android/dim/bindings.fern - || echo "bindings of examples/android/dim" >> build/android-stopwatch/emulator/failed
             build/android-stopwatch/jnibind "$ANDROID_HOME/platforms/android-34/android.jar" internal/stdlib/std/android/bindings.spec | diff -u internal/stdlib/std/android/bindings.fern - || echo "bindings of std/android" >> build/android-stopwatch/emulator/failed
             build/android-stopwatch/jnibind "$ANDROID_HOME/platforms/android-34/android.jar" internal/stdlib/std/android/focus/bindings.spec | diff -u internal/stdlib/std/android/focus/bindings.fern - || echo "bindings of std/android/focus" >> build/android-stopwatch/emulator/failed
             build/android-stopwatch/jnibind "$ANDROID_HOME/platforms/android-34/android.jar" internal/stdlib/std/android/media/bindings.spec | diff -u internal/stdlib/std/android/media/bindings.fern - || echo "bindings of std/android/media" >> build/android-stopwatch/emulator/failed
             build/android-stopwatch/jnibind "$ANDROID_HOME/platforms/android-34/android.jar" internal/stdlib/std/android/noisy/bindings.spec | diff -u internal/stdlib/std/android/noisy/bindings.fern - || echo "bindings of std/android/noisy" >> build/android-stopwatch/emulator/failed
+            build/android-stopwatch/jnibind "$ANDROID_HOME/platforms/android-34/android.jar" internal/stdlib/std/android/overlay/bindings.spec | diff -u internal/stdlib/std/android/overlay/bindings.fern - || echo "bindings of std/android/overlay" >> build/android-stopwatch/emulator/failed
             build/android-stopwatch/jnibind "$ANDROID_HOME/platforms/android-34/android.jar" internal/stdlib/std/android/notify/bindings.spec | diff -u internal/stdlib/std/android/notify/bindings.fern - || echo "bindings of std/android/notify" >> build/android-stopwatch/emulator/failed
             build/android-stopwatch/jnibind "$ANDROID_HOME/platforms/android-34/android.jar" internal/stdlib/std/android/p2p/bindings.spec | diff -u internal/stdlib/std/android/p2p/bindings.fern - || echo "bindings of std/android/p2p" >> build/android-stopwatch/emulator/failed
             build/android-stopwatch/jnibind "$ANDROID_HOME/platforms/android-34/android.jar" internal/stdlib/std/android/ble/bindings.spec | diff -u internal/stdlib/std/android/ble/bindings.fern - || echo "bindings of std/android/ble" >> build/android-stopwatch/emulator/failed
@@ -582,6 +591,7 @@ jobs:
             python3 tests/android/wallpaper/emulator_check.py build/android-stopwatch/fern-papertest.apk build/android-stopwatch/emulator/wallpaper build/android-stopwatch/fern-fluid.apk || echo "tests/android/wallpaper" >> build/android-stopwatch/emulator/failed
             python3 examples/android/tune/emulator_check.py build/android-stopwatch/fern-tune.apk build/android-stopwatch/emulator/tune || echo "examples/android/tune" >> build/android-stopwatch/emulator/failed
             python3 examples/android/paper/emulator_check.py build/android-stopwatch/fern-paper.apk build/android-stopwatch/fern-notifytest.apk build/android-stopwatch/emulator/paper || echo "examples/android/paper" >> build/android-stopwatch/emulator/failed
+            python3 examples/android/dim/emulator_check.py build/android-stopwatch/fern-dim.apk build/android-stopwatch/emulator/dim || echo "examples/android/dim" >> build/android-stopwatch/emulator/failed
             python3 examples/android/plex/emulator_check.py build/android-stopwatch/fern-plex.apk build/android-stopwatch/emulator/plex build/android-stopwatch/pattern.mp4 || echo "examples/android/plex" >> build/android-stopwatch/emulator/failed
             python3 tests/android/tz/emulator_check.py build/android-stopwatch/zone build/android-stopwatch/emulator/tz || echo "tests/android/tz" >> build/android-stopwatch/emulator/failed
             python3 examples/android/walkie/emulator_check.py build/android-stopwatch/fern-walkie.apk build/android-stopwatch/fern-walkie2.apk build/android-stopwatch/emulator/walkie || echo "examples/android/walkie" >> build/android-stopwatch/emulator/failed
