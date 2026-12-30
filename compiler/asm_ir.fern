@@ -8228,7 +8228,7 @@ function ssa_fixed_masks(f: ssa.SFunc, imm: ssa.Imms, no_spills: bool, extra: bo
 // Stops the compile when the allocation of `f` fails the check of
 // ssaalloccheck. The rules are those of the emitter for this allocation: an
 // allocation with no slot can hold r11 where no instruction writes it.
-function ssa_check_allocation(f: ssa.SFunc, imm: ssa.Imms, floats: bool[], alloc: ssa.Alloc, carry: i32[], ops: ir.Op[], label_name: string, s: asmcore.EmitState): void {
+function ssa_check_allocation(f: ssa.SFunc, imm: ssa.Imms, floats: bool[], alloc: ssa.Alloc, carry: i32[], ops: ir.Op[], label_name: string, s: asmcore.EmitState): () {
   let no_spills = ssa.spill_count(alloc.reg_of) == 0 && ssa_can_borrow_r11(f, imm, floats);
   let rules = ssaalloccheck.Rules {
     nregs: ssa_nregs(), nsaved: ssa_nsaved(), nf: ssa_nfregs(), nfs: 0, abi_reg: 0,
@@ -14125,7 +14125,7 @@ function ssa_lane_ret(): i32 {
   return ssa_fbase();
 }
 
-function ssa_lane_refuse(what: string): void {
+function ssa_lane_refuse(what: string): () {
   eprint("fern: error: " + what + ": a lane value crosses a call only as one of the first " + util.i32_to_string(ssa_nargs()) + " arguments of a direct call, or as its result");
   exit(3);
 }

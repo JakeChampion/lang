@@ -33,7 +33,7 @@ pub function whole(v: mp3_freeformat_vectors.Case): Result[mp3.Decoded, string] 
   return Ok(playable);
 }
 
-pub function packets(v: mp3_freeformat_vectors.Case): Result[void, string] {
+pub function packets(v: mp3_freeformat_vectors.Case): Result[(), string] {
   let bytes = match (hex.decode(v.bytes)) { Ok(value) => value, Err(_) => { return Err("fixture bytes"); } };
   let codec = mp3.decoder();
   let output = spectral.zeros(2305).with(2304, 123.0f32);
@@ -61,7 +61,7 @@ pub function packets(v: mp3_freeformat_vectors.Case): Result[void, string] {
   return Ok(());
 }
 
-pub function stream(v: mp3_freeformat_vectors.Case, chunk: i32, partial: bool): Result[void, string] {
+pub function stream(v: mp3_freeformat_vectors.Case, chunk: i32, partial: bool): Result[(), string] {
   let expected = whole(v)?;
   let bytes = match (hex.decode(v.bytes)) { Ok(value) => value, Err(_) => { return Err("fixture bytes"); } };
   let ref = mp3_input_check.Reference { sample_rate: v.rate, channels: v.channels, frames: (v.samples / v.channels) as i64, start: 0i64, samples: expected.samples };
@@ -90,7 +90,7 @@ function memory_tail(own cursor: seek.Cursor, bytes: [u8], expected: mp3.Decoded
   }
 }
 
-pub function memory(v: mp3_freeformat_vectors.Case, complete: bool): Result[void, string] {
+pub function memory(v: mp3_freeformat_vectors.Case, complete: bool): Result[(), string] {
   let expected = whole(v)?;
   let bytes = match (hex.decode(v.bytes)) { Ok(value) => value, Err(_) => { return Err("fixture bytes"); } };
   let index = match (seek.inspect(bytes, seek.default_limits())) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
@@ -118,7 +118,7 @@ pub function memory(v: mp3_freeformat_vectors.Case, complete: bool): Result[void
   return Ok(());
 }
 
-pub function files(v: mp3_freeformat_vectors.Case, complete: bool): Result[void, string] {
+pub function files(v: mp3_freeformat_vectors.Case, complete: bool): Result[(), string] {
   let expected = whole(v)?;
   let bytes = match (hex.decode(v.bytes)) { Ok(value) => value, Err(_) => { return Err("fixture bytes"); } };
   if (complete) {

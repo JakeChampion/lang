@@ -3,13 +3,13 @@ import "./audio_pcm";
 import "std/video/frame";
 
 @import("libaaudio.so", "av_audio_reset")
-function reset(): void;
+function reset(): ();
 
 @import("libaaudio.so", "av_audio_mode")
-function mode(value: i32): void;
+function mode(value: i32): ();
 
 @import("libaaudio.so", "av_audio_base")
-function base(value: i32): void;
+function base(value: i32): ();
 
 @import("libaaudio.so", "av_audio_count")
 function count(what: i32): i32;

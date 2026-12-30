@@ -254,7 +254,7 @@ function normalizer(all: json.JsonObject): Result[bool, Error] {
 }
 
 // A byte-level step must not add a space, and it must split the text.
-function byte_level(v: json.JsonValue): Result[void, Error] {
+function byte_level(v: json.JsonValue): Result[(), Error] {
   let json.JObject(o) = v else {
     return Err(Missing("pre_tokenizer"));
   };
@@ -280,7 +280,7 @@ const AS_PATTERN: i32 = 2;
 const SPLIT: string = "(?i:'s|'t|'re|'ve|'m|'ll|'d)|[^\\r\\n\\p{L}\\p{N}]?\\p{L}+|\\p{N}| ?[^\\s\\p{L}\\p{N}]+[\\r\\n]*|\\s*[\\r\\n]+|\\s+(?!\\S)|\\s+";
 
 // A byte-level step that splits the text.
-function byte_level_words(v: json.JsonValue): Result[void, Error] {
+function byte_level_words(v: json.JsonValue): Result[(), Error] {
   byte_level(v)?;
   let json.JObject(o) = v else {
     return Err(Missing("pre_tokenizer"));
@@ -293,7 +293,7 @@ function byte_level_words(v: json.JsonValue): Result[void, Error] {
 
 // A Split step must have the pattern `SPLIT`, and each match is one word.
 // The byte-level step after it must not split the text again.
-function split_then_bytes(split: json.JsonObject, bytes: json.JsonValue): Result[void, Error] {
+function split_then_bytes(split: json.JsonObject, bytes: json.JsonValue): Result[(), Error] {
   let pattern = "";
   if let Some(json.JObject(p)) = split.get("pattern") {
     if let Some(json.JString(text)) = p.get("Regex") {
@@ -359,7 +359,7 @@ function pre_tokenizer(all: json.JsonObject): Result[i32, Error] {
   return two_steps(o);
 }
 
-function other_parts(all: json.JsonObject): Result[void, Error] {
+function other_parts(all: json.JsonObject): Result[(), Error] {
   let decoder = kind_of(all.get("decoder"));
   if (decoder != "ByteLevel") {
     return Err(Unsupported("decoder", decoder));
@@ -372,7 +372,7 @@ function other_parts(all: json.JsonObject): Result[void, Error] {
 }
 
 // A setting of the model that must be empty.
-function empty(model: json.JsonObject, name: string): Result[void, Error] {
+function empty(model: json.JsonObject, name: string): Result[(), Error] {
   match (model.get(name)) {
     None => {
       return Ok(());

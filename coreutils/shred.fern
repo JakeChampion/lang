@@ -999,7 +999,7 @@ function shred_all(operands: string[], s: Settings, rnd: Rand): i32 {
   return 1;
 }
 
-function rand_close(rnd: Rand): void {
+function rand_close(rnd: Rand): () {
   if (!rnd.from_file) {
     buf_free(rnd.block);
   }

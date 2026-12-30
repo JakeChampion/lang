@@ -11,14 +11,14 @@ function bump(own xs: i32[]): i32[] {
   return xs.with(0, xs[0] + 10);
 }
 
-function arrays(xs: i32[]): void {
+function arrays(xs: i32[]): () {
   print(bump(loan(xs))[0]);
   let saved = loan(xs);
   print(bump(saved)[0]);
   print(xs[0]);
 }
 
-function callback(xs: i32[], f: (i32[]) => i32[]): void {
+function callback(xs: i32[], f: (i32[]) => i32[]): () {
   print(bump(f(xs))[1]);
   print(xs[0]);
 }
@@ -33,7 +33,7 @@ function rewrite(own data: Data[i32[]]): Data[i32[]] {
   return Data { value: data.value.with(0, 21) };
 }
 
-function records(data: Data[i32[]]): void {
+function records(data: Data[i32[]]): () {
   let saved = loan_data(data);
   print(rewrite(saved).value[0]);
   print(data.value[0]);
@@ -47,12 +47,12 @@ function update(own m: Map[string, i32]): Map[string, i32] {
   return m.insert("k", 9);
 }
 
-function maps(m: Map[string, i32]): void {
+function maps(m: Map[string, i32]): () {
   print(update(loan_map(m)).get_or("k", 0));
   print(m.get_or("k", 0));
 }
 
-function snapshots(v: pvec.PVec[i32], m: pmap.PMap[i32, i32]): void {
+function snapshots(v: pvec.PVec[i32], m: pmap.PMap[i32, i32]): () {
   let saved = v.to_array();
   print(bump(saved)[0]);
   print(v.get_or(0, 0));

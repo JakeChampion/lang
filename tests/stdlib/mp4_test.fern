@@ -6,7 +6,7 @@ import "aac_kernel_check" as ref;
 import "mp4_vectors";
 
 // Each retained AudioSpecificConfig parses to the configuration of its sample description.
-function specific_configs(v: mp4_vectors.Vector): Result[void, string] {
+function specific_configs(v: mp4_vectors.Vector): Result[(), string] {
   let name = v.name;
   let limits = mp4.default_limits();
   let index = match (mp4.inspect(ref.unpack(v.bytes)?, limits)) { Ok(value) => value, Err(e) => { return Err(name + " index: " + e.message()); } };
@@ -27,7 +27,7 @@ function specific_configs(v: mp4_vectors.Vector): Result[void, string] {
   return Ok(());
 }
 
-function reference(v: mp4_vectors.Vector): Result[void, string] {
+function reference(v: mp4_vectors.Vector): Result[(), string] {
   let input = ref.unpack(v.bytes)?;
   let expected = ref.unpack(v.pcm)?;
   let limits = mp4.default_limits();

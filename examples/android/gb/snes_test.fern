@@ -1,0 +1,408 @@
+// The machine of Fern GB for the SNES console, on the host: the header of
+// a ROM, the processor on small programs, the display, the copies of
+// memory, the buttons, the sound processor and its chip, the memory of a
+// cartridge, and the state of the machine.
+import "std/test";
+import "./block";
+import "./demo";
+import "./snes/bus";
+import "./snes/cpu";
+import "./snes/snes";
+import "./snes/state";
+import "./testrom";
+
+// A program that does nothing.
+const IDLE: string = "80FE";
+
+// The end of an interrupt with no other work.
+const BACK: string = "40";
+
+const PICTURE: f64 = 1.0 / 60.0988;
+
+function started(rom: [u8]): snes.Machine {
+  match (snes.load(rom, 32000)) {
+    Ok(m) => {
+      return m;
+    },
+    Err(why) => {
+      print("the machine refused a ROM: " + why);
+      exit(1);
+    }
+  }
+}
+
+function machine(code: string): snes.Machine {
+  return started(testrom.snes(false, 0, 0, 1, code, BACK));
+}
+
+// The byte at `a` of the memory of the console.
+function memory(m: snes.Machine, a: i32): string {
+  return block.byte(m.g, state.WORK + a).to_string() + " ";
+}
+
+function refused(rom: [u8]): string {
+  match (snes.title(rom)) {
+    Ok(title) => {
+      return "[" + title + "]";
+    },
+    Err(why) => {
+      return why;
+    }
+  }
+}
+
+function test_header(): test.TestOutcome {
+  let rom = testrom.snes(false, 0, 0, 1, IDLE, BACK);
+  let got = snes.fits(rom).to_string() + " " + snes.fits(demo.rom()).to_string() + " " + snes.fits(testrom.nes(0, 0, 2, IDLE, BACK)).to_string() + " " + refused(rom) + " ";
+  let copied = block.make(0x200, 0);
+  defer block.release(copied, 0);
+  let whole = block.take(copied, 0, 0x200);
+  for b in rom {
+    whole = whole.append(b);
+  }
+  got += refused(whole) + " " + refused(testrom.snes(true, 0, 0, 1, IDLE, BACK)) + " ";
+  return test.assert_eq(got + refused(testrom.snes(false, 0x13, 0, 1, IDLE, BACK)), "true false false [FERN TEST] [FERN TEST] [FERN TEST] Fern GB does not have the chip Super FX of this SNES game.");
+}
+
+// The banks of a ROM in halves, and of a ROM in whole banks.
+function test_banks(): test.TestOutcome {
+  let m = started(testrom.snes(false, 0, 0, 4, IDLE, BACK));
+  defer snes.release(m);
+  let n = started(testrom.snes(true, 0, 0, 4, IDLE, BACK));
+  defer snes.release(n);
+  let got = "";
+  for a in [0x018000, 0x038000, 0x828000, 0x058000] {
+    got += bus.read(m.g, a).to_string() + " ";
+  }
+  for a in [0xC10000, 0x430000, 0xC20000] {
+    got += bus.read(n.g, a).to_string() + " ";
+  }
+  bus.write(m.g, 0x7E0123, 9);
+  return test.assert_eq(got + bus.read(m.g, 0x000123).to_string() + " " + bus.read(m.g, 0x830123).to_string(), "1 3 2 1 1 3 2 9 9");
+}
+
+// clc; xce; rep #$30; lda #$12FF; inc a; sta $10; ldx #3; loop: asl $10;
+// dex; bne loop; sep #$20; sed; lda #$19; clc; adc #$28; cld; sta $12;
+// stay
+function test_processor(): test.TestOutcome {
+  let m = machine("18 FB C230 A9FF12 1A 8510 A20300 0610 CA D0FB E220 F8 A919 18 6928 D8 8512 80FE");
+  defer snes.release(m);
+  snes.run(m, 0.001);
+  return test.assert_eq(memory(m, 0x10) + memory(m, 0x11) + memory(m, 0x12), "0 152 71 ");
+}
+
+// The ticks of nop, lda #1, sta $10, lda $4210 and jmp: a read of the ROM
+// or of the memory takes 8 ticks, and one of a register or none takes 6.
+function test_time(): test.TestOutcome {
+  let m = machine("EA A901 8510 AD1042 4C0880");
+  defer snes.release(m);
+  let got = "";
+  for k in 0..6 {
+    let from = block.get(m.g, state.H);
+    cpu.step(m.g);
+    got += (block.get(m.g, state.H) - from).to_string() + " ";
+  }
+  return test.assert_eq(got, "14 16 24 30 24 24 ");
+}
+
+// lda #$80; sta $4200; stay. The interrupt: inc $20; rti
+function test_picture_interrupt(): test.TestOutcome {
+  let m = started(testrom.snes(false, 0, 0, 1, "18 FB A980 8D0042 80FE", "E620 40"));
+  defer snes.release(m);
+  snes.run(m, 10.95 * PICTURE);
+  return test.assert_eq(snes.frames(m).to_string() + " " + memory(m, 0x20), "11 11 ");
+}
+
+// The console of 50 pictures a second.
+function test_slow(): test.TestOutcome {
+  let m = started(testrom.snes(false, 0, 0, 1, IDLE, BACK).with(0x7FD9, 2u8));
+  defer snes.release(m);
+  snes.run(m, 1.01);
+  return test.assert_eq(snes.frames(m).to_string(), "50");
+}
+
+// Writes each pair of an address and a byte.
+function set(m: snes.Machine, pairs: i32[]): void {
+  for k in 0..pairs.len() / 2 {
+    bus.write(m.g, pairs[k * 2], pairs[k * 2 + 1]);
+  }
+}
+
+// Writes `words` in the memory of the display from the word `a`.
+function show(m: snes.Machine, a: i32, words: i32[]): void {
+  set(m, [0x2115, 0x80, 0x2116, a & 255, 0x2117, a >> 8]);
+  for w in words {
+    set(m, [0x2118, w & 255, 0x2119, w >> 8]);
+  }
+}
+
+// Sets the colour `k` of the palettes.
+function paint(m: snes.Machine, k: i32, color: i32): void {
+  set(m, [0x2121, k, 0x2122, color & 255, 0x2122, color >> 8]);
+}
+
+// The background 1 of the mode 1 has a white tile at the tile 2 of the
+// line 1. The objects are red, and the colour behind is black. The objects
+// have 4 bytes each in `objects`.
+function drawn(m: snes.Machine, objects: i32[]): void {
+  set(m, [0x2100, 0x80, 0x2105, 1, 0x210B, 1, 0x2101, 1, 0x212C, 0x11]);
+  show(m, 0x1010, [255, 255, 255, 255, 255, 255, 255, 255]);
+  show(m, 0x2010, [255, 255, 255, 255, 255, 255, 255, 255]);
+  show(m, 0x0022, [1]);
+  paint(m, 0, 0);
+  paint(m, 1, 0x7FFF);
+  paint(m, 193, 0x001F);
+  set(m, [0x2102, 0, 0x2103, 0]);
+  for k in 0..512 {
+    set(m, [0x2104, if (k < objects.len()) { objects[k] } else { 0xF0 }]);
+  }
+  for k in 0..32 {
+    set(m, [0x2104, 0]);
+  }
+  set(m, [0x2100, 0x0F]);
+}
+
+// The colour of the pixel at `x` and `y`: its red, green and blue.
+function pixel_at(m: snes.Machine, x: i32, y: i32): string {
+  let p = snes.pixel(m, x, y) & 0x7FFF;
+  return match (p) {
+    0 => "black ",
+    0x7FFF => "white ",
+    0x001F => "red ",
+    _ => (p & 31).to_string() + "/" + (p >> 5 & 31).to_string() + "/" + (p >> 10).to_string() + " ",
+  };
+}
+
+// An object behind the background and one in front of it. The first line
+// of the display is the line 1 of the background.
+function test_picture(): test.TestOutcome {
+  let m = machine(IDLE);
+  defer snes.release(m);
+  drawn(m, [12, 9, 1, 0x08, 20, 9, 1, 0x38]);
+  snes.run(m, 3.0 * PICTURE);
+  let got = pixel_at(m, 11, 10) + pixel_at(m, 12, 10) + pixel_at(m, 16, 10) + pixel_at(m, 20, 10) + pixel_at(m, 27, 10) + pixel_at(m, 28, 10);
+  return test.assert_eq(got + pixel_at(m, 16, 6) + pixel_at(m, 16, 7) + pixel_at(m, 16, 14) + pixel_at(m, 16, 15) + pixel_at(m, 16, 17), "black red white red red black black white white red black ");
+}
+
+// The scroll of a background, and half of the light of the display.
+function test_scroll(): test.TestOutcome {
+  let m = machine(IDLE);
+  defer snes.release(m);
+  drawn(m, []);
+  set(m, [0x210D, 3, 0x210D, 0, 0x210E, 2, 0x210E, 0, 0x2100, 7]);
+  snes.run(m, 3.0 * PICTURE);
+  return test.assert_eq(pixel_at(m, 12, 5) + pixel_at(m, 13, 5) + pixel_at(m, 20, 12) + pixel_at(m, 21, 12) + pixel_at(m, 13, 13), "black 15/15/15 15/15/15 black black ");
+}
+
+// Half of the sum of the background and a fixed blue, but not in the
+// window from the dot 0 to the dot 19.
+function test_sum(): test.TestOutcome {
+  let m = machine(IDLE);
+  defer snes.release(m);
+  drawn(m, []);
+  set(m, [0x2125, 0x20, 0x2126, 0, 0x2127, 19, 0x2130, 0x20, 0x2131, 0x61, 0x2132, 0x9F]);
+  snes.run(m, 3.0 * PICTURE);
+  return test.assert_eq(pixel_at(m, 0, 0) + pixel_at(m, 40, 0) + pixel_at(m, 16, 9) + pixel_at(m, 19, 9) + pixel_at(m, 20, 9), "black 0/0/15 white white 15/15/31 ");
+}
+
+// The turned background of the mode 7 at two times its size.
+function test_turned(): test.TestOutcome {
+  let m = machine(IDLE);
+  defer snes.release(m);
+  drawn(m, []);
+  let words: i32[] = [];
+  for k in 0..64 {
+    words = words.append(0x0100);
+  }
+  show(m, 0x0040, words);
+  show(m, 0x0000, [0, 1]);
+  set(m, [0x2100, 0x0F, 0x2105, 7, 0x212C, 1, 0x211B, 0x80, 0x211B, 0, 0x211E, 0x80, 0x211E, 0]);
+  snes.run(m, 3.0 * PICTURE);
+  return test.assert_eq(pixel_at(m, 15, 4) + pixel_at(m, 16, 4) + pixel_at(m, 31, 14) + pixel_at(m, 32, 14) + pixel_at(m, 16, 15), "black white white black black ");
+}
+
+// A copy of 4 bytes to the memory of the display, and a copy that changes
+// the light at the line 9.
+function test_copies(): test.TestOutcome {
+  let m = machine(IDLE);
+  defer snes.release(m);
+  drawn(m, []);
+  let bytes = [0x34, 0x12, 0x78, 0x56, 8, 0x0F, 1, 0x00, 1, 0x0F, 0];
+  for k in 0..bytes.len() {
+    bus.write(m.g, 0x7E1000 + k, bytes[k]);
+  }
+  set(m, [0x2100, 0x80, 0x2115, 0x80, 0x2116, 0, 0x2117, 0x40]);
+  set(m, [0x4300, 1, 0x4301, 0x18, 0x4302, 0, 0x4303, 0x10, 0x4304, 0x7E, 0x4305, 4, 0x4306, 0, 0x420B, 1]);
+  snes.run(m, 0.0001);
+  let got = block.half(m.g, state.VRAM + 0x8000).to_string() + " " + block.half(m.g, state.VRAM + 0x8002).to_string() + " ";
+  set(m, [0x2100, 0x0F, 0x4300, 0, 0x4301, 0, 0x4302, 4, 0x420C, 1]);
+  snes.run(m, 4.0 * PICTURE);
+  return test.assert_eq(got + pixel_at(m, 16, 7) + pixel_at(m, 16, 8) + pixel_at(m, 16, 9), "4660 22136 white black white ");
+}
+
+// The product and the quotient of the registers from 4202.
+function test_numbers(): test.TestOutcome {
+  let m = machine(IDLE);
+  defer snes.release(m);
+  set(m, [0x4202, 200, 0x4203, 100]);
+  snes.run(m, 0.0001);
+  let got = (bus.read(m.g, 0x4216) | bus.read(m.g, 0x4217) << 8).to_string() + " ";
+  set(m, [0x4204, 0x10, 0x4205, 0x27, 0x4206, 7]);
+  snes.run(m, 0.0001);
+  got += (bus.read(m.g, 0x4214) | bus.read(m.g, 0x4215) << 8).to_string() + " " + bus.read(m.g, 0x4216).to_string() + " ";
+  set(m, [0x211B, 0x00, 0x211B, 0xFF, 0x211C, 3]);
+  return test.assert_eq(got + (bus.read(m.g, 0x2134) | bus.read(m.g, 0x2135) << 8 | bus.read(m.g, 0x2136) << 16).to_string(), "20000 1428 4 16776448");
+}
+
+// The console reads the buttons at the end of a picture, and a program
+// can read them one at a time.
+function test_buttons(): test.TestOutcome {
+  let m = machine(IDLE);
+  defer snes.release(m);
+  snes.press(m, 0x9050);
+  set(m, [0x4200, 1]);
+  snes.run(m, 2.0 * PICTURE);
+  let got = bus.read(m.g, 0x4218).to_string() + " " + bus.read(m.g, 0x4219).to_string() + " ";
+  set(m, [0x4200, 0, 0x4016, 1, 0x4016, 0]);
+  for k in 0..18 {
+    got += (bus.read(m.g, 0x4016) & 1).to_string();
+  }
+  return test.assert_eq(got, "80 144 100100000101000011");
+}
+
+// Waits until the port `port` of the sound processor gives `v`.
+function answered(m: snes.Machine, port: i32, v: i32): bool {
+  for k in 0..20000 {
+    if (bus.read(m.g, port) == v) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// Sends `bytes` to the sound processor, to 0300, and starts the program at
+// `entry` of them.
+function sent(m: snes.Machine, bytes: i32[], entry: i32): bool {
+  let right = answered(m, 0x2140, 0xAA) && answered(m, 0x2141, 0xBB);
+  set(m, [0x2141, 1, 0x2142, 0, 0x2143, 3, 0x2140, 0xCC]);
+  right = answered(m, 0x2140, 0xCC) && right;
+  for k in 0..bytes.len() {
+    set(m, [0x2141, bytes[k], 0x2140, k]);
+    right = answered(m, 0x2140, k) && right;
+  }
+  set(m, [0x2141, 0, 0x2142, entry, 0x2143, 3, 0x2140, bytes.len() + 2]);
+  return right;
+}
+
+// The loudest level of the sound that waits.
+function loudest(m: snes.Machine): i32 {
+  let most = 0;
+  for v in snes.sound(m) {
+    most = if (v > most) { v } else { most };
+  }
+  return most;
+}
+
+// A program for the sound processor starts the voice 0 with a square wave
+// and then answers with 77.
+function test_sound(): test.TestOutcome {
+  let m = machine(IDLE);
+  defer snes.release(m);
+  snes.run(m, 2.0 * PICTURE);
+  let quiet = loudest(m);
+  let bytes = [0x04, 0x03, 0x04, 0x03, 0xB3, 0x77, 0x77, 0x77, 0x77, 0x99, 0x99, 0x99, 0x99];
+  let entry = bytes.len();
+  for pair in [[0x5D, 3], [0x6C, 0x20], [0x0C, 127], [0x1C, 127], [0x00, 127], [0x01, 127], [0x03, 16], [0x07, 127], [0x5C, 0], [0x4C, 1]] {
+    for b in [0x8F, pair[0], 0xF2, 0x8F, pair[1], 0xF3] {
+      bytes = bytes.append(b);
+    }
+  }
+  for b in [0x8F, 77, 0xF4, 0x2F, 0xFE] {
+    bytes = bytes.append(b);
+  }
+  let got = sent(m, bytes, entry).to_string() + " " + answered(m, 0x2140, 77).to_string() + " ";
+  snes.run(m, 1.0 * PICTURE);
+  let n = snes.sound(m).len();
+  snes.run(m, 2.0 * PICTURE);
+  let wave = snes.sound(m);
+  got += (wave.len() > 2100 && wave.len() < 2160).to_string() + " " + quiet.to_string() + " ";
+  let turns = 0;
+  for k in 1..wave.len() / 2 {
+    turns += if (wave[k * 2] > 0 && wave[k * 2 - 2] <= 0) { 1 } else { 0 };
+  }
+  return test.assert_eq(got + (turns >= 65 && turns <= 68).to_string(), "true true true 0 true");
+}
+
+// The interrupt of the timer at the line 100. cli; stay. The interrupt:
+// inc $20; lda $4211; rti
+function test_line_interrupt(): test.TestOutcome {
+  let rom = testrom.snes(false, 0, 0, 1, "58 80FE", "E620 AD1142 40");
+  let m = started(rom);
+  defer snes.release(m);
+  set(m, [0x4209, 100, 0x420A, 0, 0x4200, 0x20]);
+  while (block.byte(m.g, state.WORK + 0x20) == 0 && snes.frames(m) < 3) {
+    cpu.step(m.g);
+  }
+  let got = block.get(m.g, state.LINE).to_string() + " ";
+  snes.run(m, 3.0 * PICTURE);
+  return test.assert_eq(got + memory(m, 0x20), "100 4 ");
+}
+
+// The memory of a cartridge with a battery goes in a file and comes back.
+function test_battery(): test.TestOutcome {
+  let rom = testrom.snes(false, 2, 3, 2, IDLE, BACK);
+  let m = started(rom);
+  defer snes.release(m);
+  let got = snes.unsaved(m).to_string() + " ";
+  bus.write(m.g, 0x700123, 77);
+  got += snes.unsaved(m).to_string() + " ";
+  let kept = snes.saved(m);
+  got += snes.unsaved(m).to_string() + " " + kept.len().to_string() + " ";
+  let n = started(rom);
+  defer snes.release(n);
+  got += snes.restore(n, kept).to_string() + " " + bus.read(n.g, 0x700123).to_string() + " ";
+  let plain = started(testrom.snes(false, 1, 3, 2, IDLE, BACK));
+  defer snes.release(plain);
+  bus.write(plain.g, 0x700123, 77);
+  return test.assert_eq(got + snes.unsaved(plain).to_string() + " " + snes.restore(n, kept.take(100)).to_string(), "false true false 8192 true 77 false false");
+}
+
+// The machine goes back to a state and then does the same things again. It
+// refuses bytes that are not a state of its ROM. inc $10; stay
+function test_state(): test.TestOutcome {
+  let m = machine("E610 80FC");
+  defer snes.release(m);
+  snes.run(m, 0.0101);
+  let kept = snes.snapshot(m);
+  let then = memory(m, 0x10);
+  snes.run(m, 0.001);
+  let later = memory(m, 0x10);
+  let got = (then != later).to_string() + " " + snes.resume(m, kept).to_string() + " " + (memory(m, 0x10) == then).to_string() + " ";
+  snes.run(m, 0.001);
+  got += (memory(m, 0x10) == later).to_string() + " ";
+  let other = started(testrom.snes(false, 0, 0, 2, IDLE, BACK));
+  defer snes.release(other);
+  return test.assert_eq(got + snes.resume(m, kept.take(1000)).to_string() + " " + snes.resume(other, kept).to_string(), "true true true true false false");
+}
+
+function main(): i32 {
+  let r = test.new("android gb snes machine");
+  r = r.it("the header of a ROM", test_header);
+  r = r.it("the banks of a ROM", test_banks);
+  r = r.it("the processor", test_processor);
+  r = r.it("the time of an instruction", test_time);
+  r = r.it("the interrupt of the end of a picture", test_picture_interrupt);
+  r = r.it("the interrupt of a line", test_line_interrupt);
+  r = r.it("the console of 50 pictures a second", test_slow);
+  r = r.it("the background and the objects", test_picture);
+  r = r.it("a background that moves", test_scroll);
+  r = r.it("the sum of two colours", test_sum);
+  r = r.it("the turned background", test_turned);
+  r = r.it("the copies of memory", test_copies);
+  r = r.it("the product and the quotient", test_numbers);
+  r = r.it("the buttons", test_buttons);
+  r = r.it("the sound", test_sound);
+  r = r.it("the memory of a cartridge", test_battery);
+  r = r.it("a state of the machine", test_state);
+  return r.finish();
+}

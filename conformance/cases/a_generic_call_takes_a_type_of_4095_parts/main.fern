@@ -8,7 +8,7 @@ function first[T](x: P[T, T]): T {
   return x.a;
 }
 
-function main(): void {
+function main(): () {
   let a4 = twice(twice(twice(twice(1))));
   let a8 = twice(twice(twice(twice(a4))));
   let a11 = twice(twice(twice(a8)));

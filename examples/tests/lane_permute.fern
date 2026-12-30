@@ -1,6 +1,6 @@
 import "std/array";
 
-function bits32(value: f32x4, bytes: u8[]): void {
+function bits32(value: f32x4, bytes: u8[]): () {
   let words = [__f32x4_lane_bits(value, 0), __f32x4_lane_bits(value, 1), __f32x4_lane_bits(value, 2), __f32x4_lane_bits(value, 3)];
   for i in 0..4 {
     let expected = 0u32;
@@ -11,7 +11,7 @@ function bits32(value: f32x4, bytes: u8[]): void {
   }
 }
 
-function bits64(value: f64x2, bytes: u8[]): void {
+function bits64(value: f64x2, bytes: u8[]): () {
   let words = [__f64x2_lane_bits(value, 0), __f64x2_lane_bits(value, 1)];
   for i in 0..2 {
     let expected = 0u64;
@@ -22,7 +22,7 @@ function bits64(value: f64x2, bytes: u8[]): void {
   }
 }
 
-function check(got: u8[], a: u8[], b: u8[], width: i32, mode: i32): void {
+function check(got: u8[], a: u8[], b: u8[], width: i32, mode: i32): () {
   let bytes = width / 8;
   let lanes = 16 / bytes;
   for i in 0..16 {

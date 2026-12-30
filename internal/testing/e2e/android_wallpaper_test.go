@@ -118,32 +118,32 @@ import "std/jni";
 pub function make(e: usize, service: usize): usize {
   return wallpaper.engine(jni.Env { ptr: e }, service, "dev.fern.papertest.Engine", 0 as usize);
 }
-pub function on_create(e: usize, engine: usize, holder: usize): void {
+pub function on_create(e: usize, engine: usize, holder: usize): () {
   wallpaper.created(jni.Env { ptr: e }, engine, holder);
 }
-pub function on_surface(e: usize, engine: usize, holder: usize): void {
+pub function on_surface(e: usize, engine: usize, holder: usize): () {
   wallpaper.surface_created(jni.Env { ptr: e }, engine, holder);
 }
-pub function on_size(e: usize, engine: usize, holder: usize, width: i32, height: i32): void {
+pub function on_size(e: usize, engine: usize, holder: usize, width: i32, height: i32): () {
   wallpaper.surface_changed(jni.Env { ptr: e }, engine, holder, 1, width, height);
 }
-pub function on_gone(e: usize, engine: usize, holder: usize): void {
+pub function on_gone(e: usize, engine: usize, holder: usize): () {
   wallpaper.surface_destroyed(jni.Env { ptr: e }, engine, holder);
 }
-pub function on_visible(e: usize, engine: usize, visible: i32): void {
+pub function on_visible(e: usize, engine: usize, visible: i32): () {
   wallpaper.visibility(jni.Env { ptr: e }, engine, visible as u8);
 }
-pub function on_offsets(e: usize, engine: usize, x_pixels: i32): void {
+pub function on_offsets(e: usize, engine: usize, x_pixels: i32): () {
   wallpaper.offsets(jni.Env { ptr: e }, engine, wallpaper.Offsets { x: 0.5 as f32, y: 0.25 as f32, x_step: 0.125 as f32, y_step: 1.0 as f32, x_pixels: x_pixels, y_pixels: 7 });
 }
-pub function on_touch(e: usize, engine: usize, motion: usize): void {
+pub function on_touch(e: usize, engine: usize, motion: usize): () {
   wallpaper.touchable(jni.Env { ptr: e }, engine, true);
   wallpaper.touched(jni.Env { ptr: e }, engine, motion);
 }
-pub function on_engine_destroy(e: usize, engine: usize): void {
+pub function on_engine_destroy(e: usize, engine: usize): () {
   wallpaper.engine_destroyed(jni.Env { ptr: e }, engine);
 }
-pub function on_service_destroy(e: usize, service: usize): void {
+pub function on_service_destroy(e: usize, service: usize): () {
   wallpaper.service_destroyed(jni.Env { ptr: e }, service);
 }
 pub function paint(ctx: usize, slot: i32, primary: i32, dark_text: i32): i32 {

@@ -78,7 +78,7 @@ struct App { ctx: usize, window: usize, wanted: settings.Settings, keys: kept.Ke
 // The state of an app that has no session: it shows `why`.
 struct Idle { ctx: usize, window: usize, why: string }
 
-pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): void {
+pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): () {
   launch.start(activity, app_main_entry());
 }
 
@@ -157,7 +157,7 @@ function load(ctx: usize): kept.Kept {
 }
 
 // Seals the record and writes its file. A failure writes a line to logcat.
-function save(ctx: usize, k: kept.Kept): void {
+function save(ctx: usize, k: kept.Kept): () {
   let dir = android.no_backup_dir(ctx);
   let e = android.env(ctx);
   if (dir == "") {
@@ -235,13 +235,13 @@ function timeout(s: App): i32 {
   return STEP_MS;
 }
 
-function back(ctx: usize, code: i32, action: i32): void {
+function back(ctx: usize, code: i32, action: i32): () {
   if (code == 4 && action == 1) {
     android.finish(ctx);
   }
 }
 
-function message(window: usize, text: string): void {
+function message(window: usize, text: string): () {
   if (window == 0 as usize) {
     return;
   }
@@ -626,7 +626,7 @@ function poll(own s: App): App {
 }
 
 // A white cross with a black edge at the pointer of the trackpad mode.
-function mark(f: draw.Frame, x: i32, y: i32): void {
+function mark(f: draw.Frame, x: i32, y: i32): () {
   f.fill(x - 13, y - 3, 26, 6, android.rgb(0, 0, 0));
   f.fill(x - 3, y - 13, 6, 26, android.rgb(0, 0, 0));
   f.fill(x - 11, y - 1, 22, 2, android.rgb(255, 255, 255));

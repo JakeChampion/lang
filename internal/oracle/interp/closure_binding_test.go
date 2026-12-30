@@ -20,7 +20,7 @@ let n = 99; return inner(); } return 99; }`, 7},
 		{"original binding remains mutable", `function main(): i32 {
 let n = 1; let call = (): i32 => n; n = 7; return call(); }`, 7},
 		{"write through original binding", `function main(): i32 {
-let n = 1; if (true) { let put = (): void => { n = 7; };
+let n = 1; if (true) { let put = (): () => { n = 7; };
 let n = 99; put(); if (n != 99) { return 98; } } return n; }`, 7},
 		{"recursive local function", `function main(): i32 {
 function rec(n: i32): i32 { if (n == 0) { return 7; } return rec(n - 1); }

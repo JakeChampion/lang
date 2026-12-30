@@ -185,7 +185,7 @@ function echo(c: server.Connection): string {
               if (c.session.client_chain().len() > 0) {
                 mode = mode + " client " + c.session.client_chain().len().to_string();
               }
-              let first: Result[void, tls.TlsError] = end.conn.close();
+              let first: Result[(), tls.TlsError] = end.conn.close();
               match (end.conn.close()) {
                 Ok(_) => {},
                 Err(e) => {

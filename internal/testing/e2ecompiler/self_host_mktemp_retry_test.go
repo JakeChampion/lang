@@ -97,7 +97,7 @@ func mktempRetryMode(full bool) (env, args []string) {
 }
 
 const mktempRetryChecks = `
-function check_retry(limit: i32, stop: i32, success: bool): void {
+function check_retry(limit: i32, stop: i32, success: bool): () {
   let seen: i32 = 0;
   function candidate(at: i32): (Attempt, bool) {
     seen = seen + 1;

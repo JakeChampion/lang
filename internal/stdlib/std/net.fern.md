@@ -101,9 +101,9 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<35 pub enum Shutdown>>
 
-<<36 pub function set_nodelay(sock: Socket, on: bool): Result[void, NetError]>>
+<<36 pub function set_nodelay(sock: Socket, on: bool): Result[(), NetError]>>
 
-<<37 function __socket_ctl(sock: Socket, op: i32, on: bool): Result[void, NetError]>>
+<<37 function __socket_ctl(sock: Socket, op: i32, on: bool): Result[(), NetError]>>
 
 <<38 pub function udp_socket(addr: SocketAddr): Result[Socket, NetError]>>
 
@@ -1587,24 +1587,24 @@ pub enum Shutdown {
 }
 ```
 
-### `36 pub function set_nodelay(sock: Socket, on: bool): Result[void, NetError]`
+### `36 pub function set_nodelay(sock: Socket, on: bool): Result[(), NetError]`
 
 ```fern
-<<36 pub function set_nodelay(sock: Socket, on: bool): Result[void, NetError]>>=
-pub function set_nodelay(sock: Socket, on: bool): Result[void, NetError] {
+<<36 pub function set_nodelay(sock: Socket, on: bool): Result[(), NetError]>>=
+pub function set_nodelay(sock: Socket, on: bool): Result[(), NetError] {
   return __socket_ctl(sock, 1, on);
 }
 
-pub function set_keepalive(sock: Socket, on: bool): Result[void, NetError] {
+pub function set_keepalive(sock: Socket, on: bool): Result[(), NetError] {
   return __socket_ctl(sock, 2, on);
 }
 
-pub function set_nonblocking(sock: Socket, on: bool): Result[void, NetError] {
+pub function set_nonblocking(sock: Socket, on: bool): Result[(), NetError] {
   return __socket_ctl(sock, 3, on);
 }
 
 // Lets a UDP socket send to a broadcast address, such as 255.255.255.255.
-pub function set_broadcast(sock: Socket, on: bool): Result[void, NetError] {
+pub function set_broadcast(sock: Socket, on: bool): Result[(), NetError] {
   return __socket_ctl(sock, 9, on);
 }
 
@@ -1612,13 +1612,13 @@ pub function set_broadcast(sock: Socket, on: bool): Result[void, NetError] {
 // Inbox as one message that reports the size of its segments (Linux's
 // UDP_GRO). Other hosts refuse it, and an Inbox then brings each datagram
 // on its own.
-pub function set_udp_gro(sock: Socket, on: bool): Result[void, NetError] {
+pub function set_udp_gro(sock: Socket, on: bool): Result[(), NetError] {
   return __socket_ctl(sock, 10, on);
 }
 
 // Asks for the TOS byte of each datagram an Inbox receives, whose low two
 // bits are the ECN mark (Linux's IP_RECVTOS and IPV6_RECVTCLASS).
-pub function set_recv_tos(sock: Socket, on: bool): Result[void, NetError] {
+pub function set_recv_tos(sock: Socket, on: bool): Result[(), NetError] {
   return __either_family(sock, 11, 12, __flag(on));
 }
 
@@ -1627,36 +1627,36 @@ pub function set_recv_tos(sock: Socket, on: bool): Result[void, NetError] {
 // selects the interface. Datagrams sent to the group then reach the socket.
 // On Android, Wi-Fi drops them unless the app holds the lock of
 // `receive_multicast` of `std/android/service`.
-pub function join_group(sock: Socket, group: IpAddr, iface: i32): Result[void, NetError] {
+pub function join_group(sock: Socket, group: IpAddr, iface: i32): Result[(), NetError] {
   return __socket_result(udp_multicast(sock, 1, iface, group.bytes()));
 }
 
 // Removes the membership that join_group made with the same arguments.
-pub function leave_group(sock: Socket, group: IpAddr, iface: i32): Result[void, NetError] {
+pub function leave_group(sock: Socket, group: IpAddr, iface: i32): Result[(), NetError] {
   return __socket_result(udp_multicast(sock, 2, iface, group.bytes()));
 }
 
 // Sets the number of hops a multicast datagram the socket sends can make:
 // the IPv4 TTL or the IPv6 hop limit. The default is 1, the local link.
-pub function set_multicast_ttl(sock: Socket, hops: i32): Result[void, NetError] {
+pub function set_multicast_ttl(sock: Socket, hops: i32): Result[(), NetError] {
   return __either_family(sock, 13, 14, hops);
 }
 
 // Controls whether the multicast datagrams the socket sends also reach the
 // members of the group on this host. The default is on.
-pub function set_multicast_loop(sock: Socket, on: bool): Result[void, NetError] {
+pub function set_multicast_loop(sock: Socket, on: bool): Result[(), NetError] {
   return __either_family(sock, 15, 16, __flag(on));
 }
 
 // Sends the multicast datagrams of the socket on the interface with the index
 // `iface`. When `iface` is 0, the kernel selects the interface again.
-pub function set_multicast_interface(sock: Socket, iface: i32): Result[void, NetError] {
+pub function set_multicast_interface(sock: Socket, iface: i32): Result[(), NetError] {
   return __either_family(sock, 17, 18, iface);
 }
 
 // Sets the IPv4 option `v4` and the IPv6 option `v6`. The socket's own family
 // decides which of the two takes, so one success is enough.
-function __either_family(sock: Socket, v4: i32, v6: i32, arg: i32): Result[void, NetError] {
+function __either_family(sock: Socket, v4: i32, v6: i32, arg: i32): Result[(), NetError] {
   let a = tcp_socket_ctl(sock, v4, arg);
   let b = tcp_socket_ctl(sock, v6, arg);
   if (a < 0 && b < 0) {
@@ -1684,7 +1684,7 @@ pub function peer_key(sock: Socket): Option[i32] {
   return Some(k);
 }
 
-pub function shutdown(sock: Socket, how: Shutdown): Result[void, NetError] {
+pub function shutdown(sock: Socket, how: Shutdown): Result[(), NetError] {
   let arg = 2;
   match (how) {
     Read => {
@@ -1701,15 +1701,15 @@ pub function shutdown(sock: Socket, how: Shutdown): Result[void, NetError] {
 }
 ```
 
-### `37 function __socket_ctl(sock: Socket, op: i32, on: bool): Result[void, NetError]`
+### `37 function __socket_ctl(sock: Socket, op: i32, on: bool): Result[(), NetError]`
 
 ```fern
-<<37 function __socket_ctl(sock: Socket, op: i32, on: bool): Result[void, NetError]>>=
-function __socket_ctl(sock: Socket, op: i32, on: bool): Result[void, NetError] {
+<<37 function __socket_ctl(sock: Socket, op: i32, on: bool): Result[(), NetError]>>=
+function __socket_ctl(sock: Socket, op: i32, on: bool): Result[(), NetError] {
   return __socket_result(tcp_socket_ctl(sock, op, __flag(on)));
 }
 
-function __socket_result(r: i32): Result[void, NetError] {
+function __socket_result(r: i32): Result[(), NetError] {
   if (r < 0) {
     return Err(error_from_host(r));
   }
@@ -1750,7 +1750,7 @@ pub function udp_socket_shared(addr: SocketAddr): Result[Socket, NetError] {
   return __socket_open(udp_bind_shared(addr.ip.bytes(), addr.port));
 }
 
-pub function set_peer(sock: Socket, peer: SocketAddr): Result[void, NetError] {
+pub function set_peer(sock: Socket, peer: SocketAddr): Result[(), NetError] {
   return __socket_result(udp_connect(sock, peer.ip.bytes(), peer.port));
 }
 
@@ -2028,7 +2028,7 @@ pub function connect_start(addr: SocketAddr): Result[Socket, NetError] {
   return __tcp_socket(tcp_connect_with(addr.ip.bytes(), addr.port, true));
 }
 
-pub function connect_result(sock: Socket): Result[void, NetError] {
+pub function connect_result(sock: Socket): Result[(), NetError] {
   return __socket_result(tcp_socket_ctl(sock, 5, 0));
 }
 
@@ -2116,7 +2116,7 @@ pub function local_port(sock: Socket): Result[i32, NetError] {
   return __socket_count(tcp_local_port(sock));
 }
 
-pub function close(own sock: Socket): Result[void, NetError] {
+pub function close(own sock: Socket): Result[(), NetError] {
   return __socket_result(tcp_close(sock));
 }
 ```

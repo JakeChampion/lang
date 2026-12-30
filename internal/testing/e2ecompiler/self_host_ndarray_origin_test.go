@@ -16,7 +16,7 @@ pub function join(a: i32[], b: i32[]): i32[] {
   for n in b { out = out.append(n); }
   return out;
 }
-pub function check_shape(shape: i32[]): void {}
+pub function check_shape(shape: i32[]): () {}
 pub function (a: NdArray[T]) map[U](f: (T) => U): NdArray[U] {
   let out: U[] = [];
   let i: i32 = a.data.len();

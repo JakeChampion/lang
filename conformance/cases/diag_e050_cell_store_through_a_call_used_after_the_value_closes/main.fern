@@ -2,7 +2,7 @@
 struct Handle { fd: i32 }
 function (own h: Handle) close(): i32 { return h.fd; }
 function peek(h: Handle): i32 { return h.fd; }
-function keep(slot: Cell[Handle], h: Handle): void {
+function keep(slot: Cell[Handle], h: Handle): () {
   slot.set(h);
 }
 function bad(slot: Cell[Handle]): i32 {

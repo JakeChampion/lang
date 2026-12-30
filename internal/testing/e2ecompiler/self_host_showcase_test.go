@@ -41,15 +41,15 @@ pub function check(): i32 {
 func TestSelfHostPatternCallbackReturnScope(t *testing.T) {
 	dir := t.TempDir()
 	writeTree(t, dir, map[string]string{
-		"main.fern": `function invoke(f: Option[(i32) => void]): void {
+		"main.fern": `function invoke(f: Option[(i32) => ()]): () {
  if let Some(callback) = f {
-  let nested = (): void => callback(21);
+  let nested = (): () => callback(21);
   nested();
  }
 }
 function main(): i32 {
  let total = cell_new(0);
- invoke(Some((n: i32): void => { total.set(total.get() + n); }));
+ invoke(Some((n: i32): () => { total.set(total.get() + n); }));
  let result: Result[(i32) => i32, string] = Ok((n: i32): i32 => n * 2);
  match (result) {
   Ok(callback) when total.get() == 21 => {

@@ -275,7 +275,7 @@ pub function restored(w: Walls, root: Option[gl.Canvas]): Walls {
 
 // Frees what the wallpaper has on the GPU, before the app closes the
 // context.
-pub function close(w: Walls): void {
+pub function close(w: Walls): () {
   if let Some(f) = w.fluid {
     sim.close(f);
   }

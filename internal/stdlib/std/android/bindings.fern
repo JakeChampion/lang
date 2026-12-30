@@ -57,7 +57,7 @@ pub function context_class(e: jni.Env): Result[ContextClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ContextClass) release(e: jni.Env): void {
+pub function (c: ContextClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -160,7 +160,7 @@ pub function (c: ContextClass) get_system_service(e: jni.Env, self: Context, a0:
 }
 
 // android.content.Context.registerComponentCallbacks(Landroid/content/ComponentCallbacks;)V
-pub function (c: ContextClass) register_component_callbacks(e: jni.Env, self: Context, a0: jni.Object): Result[void, jni.JavaError] {
+pub function (c: ContextClass) register_component_callbacks(e: jni.Env, self: Context, a0: jni.Object): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.invoke(e, 9, self.ref, c.id_register_component_callbacks, args);
@@ -217,12 +217,12 @@ pub function activity_class(e: jni.Env): Result[ActivityClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ActivityClass) release(e: jni.Env): void {
+pub function (c: ActivityClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
 // android.app.Activity.addContentView(Landroid/view/View;Landroid/view/ViewGroup$LayoutParams;)V
-pub function (c: ActivityClass) add_content_view(e: jni.Env, self: Activity, a0: View, a1: ViewGroup_LayoutParams): Result[void, jni.JavaError] {
+pub function (c: ActivityClass) add_content_view(e: jni.Env, self: Activity, a0: View, a1: ViewGroup_LayoutParams): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.jvalue_set_int(args, 1, a1.ref);
@@ -295,7 +295,7 @@ pub function (c: ActivityClass) move_task_to_back(e: jni.Env, self: Activity, a0
 }
 
 // android.app.Activity.requestPermissions([Ljava/lang/String;I)V
-pub function (c: ActivityClass) request_permissions(e: jni.Env, self: Activity, a0: jni.Object, a1: i32): Result[void, jni.JavaError] {
+pub function (c: ActivityClass) request_permissions(e: jni.Env, self: Activity, a0: jni.Object, a1: i32): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.jvalue_set_int(args, 1, a1 as usize);
@@ -311,7 +311,7 @@ pub function (c: ActivityClass) has_set_picture_in_picture_params(): bool {
 }
 
 // android.app.Activity.setPictureInPictureParams(Landroid/app/PictureInPictureParams;)V
-pub function (c: ActivityClass) set_picture_in_picture_params(e: jni.Env, self: Activity, a0: jni.Object): Result[void, jni.JavaError] {
+pub function (c: ActivityClass) set_picture_in_picture_params(e: jni.Env, self: Activity, a0: jni.Object): Result[(), jni.JavaError] {
   let Some(id) = c.id_set_picture_in_picture_params else {
     return Err(jni.absent("android.app.Activity.setPictureInPictureParams"));
   };
@@ -324,7 +324,7 @@ pub function (c: ActivityClass) set_picture_in_picture_params(e: jni.Env, self: 
 }
 
 // android.app.Activity.setRequestedOrientation(I)V
-pub function (c: ActivityClass) set_requested_orientation(e: jni.Env, self: Activity, a0: i32): Result[void, jni.JavaError] {
+pub function (c: ActivityClass) set_requested_orientation(e: jni.Env, self: Activity, a0: i32): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
   jni.invoke(e, 9, self.ref, c.id_set_requested_orientation, args);
@@ -334,7 +334,7 @@ pub function (c: ActivityClass) set_requested_orientation(e: jni.Env, self: Acti
 }
 
 // android.app.Activity.setVolumeControlStream(I)V
-pub function (c: ActivityClass) set_volume_control_stream(e: jni.Env, self: Activity, a0: i32): Result[void, jni.JavaError] {
+pub function (c: ActivityClass) set_volume_control_stream(e: jni.Env, self: Activity, a0: i32): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
   jni.invoke(e, 9, self.ref, c.id_set_volume_control_stream, args);
@@ -372,7 +372,7 @@ pub function file_class(e: jni.Env): Result[FileClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: FileClass) release(e: jni.Env): void {
+pub function (c: FileClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -416,7 +416,7 @@ pub function intent_class(e: jni.Env): Result[IntentClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: IntentClass) release(e: jni.Env): void {
+pub function (c: IntentClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -460,7 +460,7 @@ pub function application_info_class(e: jni.Env): Result[ApplicationInfoClass, jn
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ApplicationInfoClass) release(e: jni.Env): void {
+pub function (c: ApplicationInfoClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -473,7 +473,7 @@ pub function (c: ApplicationInfoClass) native_library_dir(e: jni.Env, self: Appl
   return Ok(text);
 }
 
-pub function (c: ApplicationInfoClass) set_native_library_dir(e: jni.Env, self: ApplicationInfo, value: string): Result[void, jni.JavaError] {
+pub function (c: ApplicationInfoClass) set_native_library_dir(e: jni.Env, self: ApplicationInfo, value: string): Result[(), jni.JavaError] {
   let text = jni.checked_string(e, value)?;
   defer jni.delete_local_ref(e, text);
   jni.write_field(e, 0, self.ref, c.id_native_library_dir, text.ref);
@@ -508,7 +508,7 @@ pub function package_manager_class(e: jni.Env): Result[PackageManagerClass, jni.
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: PackageManagerClass) release(e: jni.Env): void {
+pub function (c: PackageManagerClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -543,7 +543,7 @@ pub function key_character_map_class(e: jni.Env): Result[KeyCharacterMapClass, j
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: KeyCharacterMapClass) release(e: jni.Env): void {
+pub function (c: KeyCharacterMapClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -599,7 +599,7 @@ pub function settings_system_class(e: jni.Env): Result[Settings_SystemClass, jni
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: Settings_SystemClass) release(e: jni.Env): void {
+pub function (c: Settings_SystemClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -652,7 +652,7 @@ pub function audio_manager_class(e: jni.Env): Result[AudioManagerClass, jni.Java
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: AudioManagerClass) release(e: jni.Env): void {
+pub function (c: AudioManagerClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -677,7 +677,7 @@ pub function (c: AudioManagerClass) get_stream_volume(e: jni.Env, self: AudioMan
 }
 
 // android.media.AudioManager.setStreamVolume(III)V
-pub function (c: AudioManagerClass) set_stream_volume(e: jni.Env, self: AudioManager, a0: i32, a1: i32, a2: i32): Result[void, jni.JavaError] {
+pub function (c: AudioManagerClass) set_stream_volume(e: jni.Env, self: AudioManager, a0: i32, a1: i32, a2: i32): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(3);
   jni.jvalue_set_int(args, 0, a0 as usize);
   jni.jvalue_set_int(args, 1, a1 as usize);
@@ -717,7 +717,7 @@ pub function power_manager_class(e: jni.Env): Result[PowerManagerClass, jni.Java
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: PowerManagerClass) release(e: jni.Env): void {
+pub function (c: PowerManagerClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -761,7 +761,7 @@ pub function time_zone_class(e: jni.Env): Result[TimeZoneClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: TimeZoneClass) release(e: jni.Env): void {
+pub function (c: TimeZoneClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -813,7 +813,7 @@ pub function resources_class(e: jni.Env): Result[ResourcesClass, jni.JavaError] 
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ResourcesClass) release(e: jni.Env): void {
+pub function (c: ResourcesClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -871,7 +871,7 @@ pub function configuration_class(e: jni.Env): Result[ConfigurationClass, jni.Jav
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ConfigurationClass) release(e: jni.Env): void {
+pub function (c: ConfigurationClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -900,7 +900,7 @@ pub function (c: ConfigurationClass) density_dpi(e: jni.Env, self: Configuration
   return Ok(got as i32);
 }
 
-pub function (c: ConfigurationClass) set_density_dpi(e: jni.Env, self: Configuration, value: i32): Result[void, jni.JavaError] {
+pub function (c: ConfigurationClass) set_density_dpi(e: jni.Env, self: Configuration, value: i32): Result[(), jni.JavaError] {
   jni.write_field(e, 5, self.ref, c.id_density_dpi, value as usize);
   return jni.check(e);
 }
@@ -912,7 +912,7 @@ pub function (c: ConfigurationClass) font_scale(e: jni.Env, self: Configuration)
   return Ok(got);
 }
 
-pub function (c: ConfigurationClass) set_font_scale(e: jni.Env, self: Configuration, value: f32): Result[void, jni.JavaError] {
+pub function (c: ConfigurationClass) set_font_scale(e: jni.Env, self: Configuration, value: f32): Result[(), jni.JavaError] {
   jni.set_float_field(e, self.ref, c.id_font_scale, value);
   return jni.check(e);
 }
@@ -924,7 +924,7 @@ pub function (c: ConfigurationClass) screen_height_dp(e: jni.Env, self: Configur
   return Ok(got as i32);
 }
 
-pub function (c: ConfigurationClass) set_screen_height_dp(e: jni.Env, self: Configuration, value: i32): Result[void, jni.JavaError] {
+pub function (c: ConfigurationClass) set_screen_height_dp(e: jni.Env, self: Configuration, value: i32): Result[(), jni.JavaError] {
   jni.write_field(e, 5, self.ref, c.id_screen_height_dp, value as usize);
   return jni.check(e);
 }
@@ -936,7 +936,7 @@ pub function (c: ConfigurationClass) screen_width_dp(e: jni.Env, self: Configura
   return Ok(got as i32);
 }
 
-pub function (c: ConfigurationClass) set_screen_width_dp(e: jni.Env, self: Configuration, value: i32): Result[void, jni.JavaError] {
+pub function (c: ConfigurationClass) set_screen_width_dp(e: jni.Env, self: Configuration, value: i32): Result[(), jni.JavaError] {
   jni.write_field(e, 5, self.ref, c.id_screen_width_dp, value as usize);
   return jni.check(e);
 }
@@ -948,7 +948,7 @@ pub function (c: ConfigurationClass) ui_mode(e: jni.Env, self: Configuration): R
   return Ok(got as i32);
 }
 
-pub function (c: ConfigurationClass) set_ui_mode(e: jni.Env, self: Configuration, value: i32): Result[void, jni.JavaError] {
+pub function (c: ConfigurationClass) set_ui_mode(e: jni.Env, self: Configuration, value: i32): Result[(), jni.JavaError] {
   jni.write_field(e, 5, self.ref, c.id_ui_mode, value as usize);
   return jni.check(e);
 }
@@ -982,7 +982,7 @@ pub function locale_list_class(e: jni.Env): Result[LocaleListClass, jni.JavaErro
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: LocaleListClass) release(e: jni.Env): void {
+pub function (c: LocaleListClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -1032,7 +1032,7 @@ pub function window_class(e: jni.Env): Result[WindowClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: WindowClass) release(e: jni.Env): void {
+pub function (c: WindowClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -1055,7 +1055,7 @@ pub function (c: WindowClass) get_decor_view(e: jni.Env, self: Window): Result[V
 }
 
 // android.view.Window.setAttributes(Landroid/view/WindowManager$LayoutParams;)V
-pub function (c: WindowClass) set_attributes(e: jni.Env, self: Window, a0: WindowManager_LayoutParams): Result[void, jni.JavaError] {
+pub function (c: WindowClass) set_attributes(e: jni.Env, self: Window, a0: WindowManager_LayoutParams): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.invoke(e, 9, self.ref, c.id_set_attributes, args);
@@ -1065,7 +1065,7 @@ pub function (c: WindowClass) set_attributes(e: jni.Env, self: Window, a0: Windo
 }
 
 // android.view.Window.setFlags(II)V
-pub function (c: WindowClass) set_flags(e: jni.Env, self: Window, a0: i32, a1: i32): Result[void, jni.JavaError] {
+pub function (c: WindowClass) set_flags(e: jni.Env, self: Window, a0: i32, a1: i32): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0 as usize);
   jni.jvalue_set_int(args, 1, a1 as usize);
@@ -1141,7 +1141,7 @@ pub function view_class(e: jni.Env): Result[ViewClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ViewClass) release(e: jni.Env): void {
+pub function (c: ViewClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -1156,7 +1156,7 @@ pub function (c: ViewClass) new(e: jni.Env, a0: Context): Result[View, jni.JavaE
 }
 
 // android.view.View.clearFocus()V
-pub function (c: ViewClass) clear_focus(e: jni.Env, self: View): Result[void, jni.JavaError] {
+pub function (c: ViewClass) clear_focus(e: jni.Env, self: View): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   jni.invoke(e, 9, self.ref, c.id_clear_focus, args);
   jni.free_buffer(args);
@@ -1174,7 +1174,7 @@ pub function (c: ViewClass) get_height(e: jni.Env, self: View): Result[i32, jni.
 }
 
 // android.view.View.getLocationInWindow([I)V
-pub function (c: ViewClass) get_location_in_window(e: jni.Env, self: View, a0: jni.Object): Result[void, jni.JavaError] {
+pub function (c: ViewClass) get_location_in_window(e: jni.Env, self: View, a0: jni.Object): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.invoke(e, 9, self.ref, c.id_get_location_in_window, args);
@@ -1184,7 +1184,7 @@ pub function (c: ViewClass) get_location_in_window(e: jni.Env, self: View, a0: j
 }
 
 // android.view.View.getLocationOnScreen([I)V
-pub function (c: ViewClass) get_location_on_screen(e: jni.Env, self: View, a0: jni.Object): Result[void, jni.JavaError] {
+pub function (c: ViewClass) get_location_on_screen(e: jni.Env, self: View, a0: jni.Object): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.invoke(e, 9, self.ref, c.id_get_location_on_screen, args);
@@ -1231,7 +1231,7 @@ pub function (c: ViewClass) on_apply_window_insets(e: jni.Env, self: View, a0: W
 }
 
 // android.view.View.onInitializeAccessibilityNodeInfo(Landroid/view/accessibility/AccessibilityNodeInfo;)V
-pub function (c: ViewClass) on_initialize_accessibility_node_info(e: jni.Env, self: View, a0: AccessibilityNodeInfo): Result[void, jni.JavaError] {
+pub function (c: ViewClass) on_initialize_accessibility_node_info(e: jni.Env, self: View, a0: AccessibilityNodeInfo): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.invoke(e, 9, self.ref, c.id_on_initialize_accessibility_node_info, args);
@@ -1252,7 +1252,7 @@ pub function (c: ViewClass) perform_accessibility_action(e: jni.Env, self: View,
 }
 
 // android.view.View.requestApplyInsets()V
-pub function (c: ViewClass) request_apply_insets(e: jni.Env, self: View): Result[void, jni.JavaError] {
+pub function (c: ViewClass) request_apply_insets(e: jni.Env, self: View): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   jni.invoke(e, 9, self.ref, c.id_request_apply_insets, args);
   jni.free_buffer(args);
@@ -1275,7 +1275,7 @@ pub function (c: ViewClass) has_request_unbuffered_dispatch(): bool {
 }
 
 // android.view.View.requestUnbufferedDispatch(I)V
-pub function (c: ViewClass) request_unbuffered_dispatch(e: jni.Env, self: View, a0: i32): Result[void, jni.JavaError] {
+pub function (c: ViewClass) request_unbuffered_dispatch(e: jni.Env, self: View, a0: i32): Result[(), jni.JavaError] {
   let Some(id) = c.id_request_unbuffered_dispatch else {
     return Err(jni.absent("android.view.View.requestUnbufferedDispatch"));
   };
@@ -1288,7 +1288,7 @@ pub function (c: ViewClass) request_unbuffered_dispatch(e: jni.Env, self: View, 
 }
 
 // android.view.View.sendAccessibilityEvent(I)V
-pub function (c: ViewClass) send_accessibility_event(e: jni.Env, self: View, a0: i32): Result[void, jni.JavaError] {
+pub function (c: ViewClass) send_accessibility_event(e: jni.Env, self: View, a0: i32): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
   jni.invoke(e, 9, self.ref, c.id_send_accessibility_event, args);
@@ -1298,7 +1298,7 @@ pub function (c: ViewClass) send_accessibility_event(e: jni.Env, self: View, a0:
 }
 
 // android.view.View.setAccessibilityDelegate(Landroid/view/View$AccessibilityDelegate;)V
-pub function (c: ViewClass) set_accessibility_delegate(e: jni.Env, self: View, a0: View_AccessibilityDelegate): Result[void, jni.JavaError] {
+pub function (c: ViewClass) set_accessibility_delegate(e: jni.Env, self: View, a0: View_AccessibilityDelegate): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.invoke(e, 9, self.ref, c.id_set_accessibility_delegate, args);
@@ -1308,7 +1308,7 @@ pub function (c: ViewClass) set_accessibility_delegate(e: jni.Env, self: View, a
 }
 
 // android.view.View.setImportantForAccessibility(I)V
-pub function (c: ViewClass) set_important_for_accessibility(e: jni.Env, self: View, a0: i32): Result[void, jni.JavaError] {
+pub function (c: ViewClass) set_important_for_accessibility(e: jni.Env, self: View, a0: i32): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
   jni.invoke(e, 9, self.ref, c.id_set_important_for_accessibility, args);
@@ -1318,7 +1318,7 @@ pub function (c: ViewClass) set_important_for_accessibility(e: jni.Env, self: Vi
 }
 
 // android.view.View.setOnApplyWindowInsetsListener(Landroid/view/View$OnApplyWindowInsetsListener;)V
-pub function (c: ViewClass) set_on_apply_window_insets_listener(e: jni.Env, self: View, a0: View_OnApplyWindowInsetsListener): Result[void, jni.JavaError] {
+pub function (c: ViewClass) set_on_apply_window_insets_listener(e: jni.Env, self: View, a0: View_OnApplyWindowInsetsListener): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.invoke(e, 9, self.ref, c.id_set_on_apply_window_insets_listener, args);
@@ -1328,7 +1328,7 @@ pub function (c: ViewClass) set_on_apply_window_insets_listener(e: jni.Env, self
 }
 
 // android.view.View.setSystemUiVisibility(I)V
-pub function (c: ViewClass) set_system_ui_visibility(e: jni.Env, self: View, a0: i32): Result[void, jni.JavaError] {
+pub function (c: ViewClass) set_system_ui_visibility(e: jni.Env, self: View, a0: i32): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
   jni.invoke(e, 9, self.ref, c.id_set_system_ui_visibility, args);
@@ -1363,7 +1363,7 @@ pub function view_accessibility_delegate_class(e: jni.Env): Result[View_Accessib
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: View_AccessibilityDelegateClass) release(e: jni.Env): void {
+pub function (c: View_AccessibilityDelegateClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -1393,7 +1393,7 @@ pub function view_on_apply_window_insets_listener_class(e: jni.Env): Result[View
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: View_OnApplyWindowInsetsListenerClass) release(e: jni.Env): void {
+pub function (c: View_OnApplyWindowInsetsListenerClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -1426,7 +1426,7 @@ pub function window_insets_class(e: jni.Env): Result[WindowInsetsClass, jni.Java
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: WindowInsetsClass) release(e: jni.Env): void {
+pub function (c: WindowInsetsClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -1499,7 +1499,7 @@ pub function window_insets_type_class(e: jni.Env): Result[WindowInsets_TypeClass
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: WindowInsets_TypeClass) release(e: jni.Env): void {
+pub function (c: WindowInsets_TypeClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -1565,7 +1565,7 @@ pub function insets_class(e: jni.Env): Result[InsetsClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: InsetsClass) release(e: jni.Env): void {
+pub function (c: InsetsClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -1626,12 +1626,12 @@ pub function on_back_invoked_dispatcher_class(e: jni.Env): Result[OnBackInvokedD
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: OnBackInvokedDispatcherClass) release(e: jni.Env): void {
+pub function (c: OnBackInvokedDispatcherClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
 // android.window.OnBackInvokedDispatcher.registerOnBackInvokedCallback(ILandroid/window/OnBackInvokedCallback;)V
-pub function (c: OnBackInvokedDispatcherClass) register_on_back_invoked_callback(e: jni.Env, self: OnBackInvokedDispatcher, a0: i32, a1: OnBackInvokedCallback): Result[void, jni.JavaError] {
+pub function (c: OnBackInvokedDispatcherClass) register_on_back_invoked_callback(e: jni.Env, self: OnBackInvokedDispatcher, a0: i32, a1: OnBackInvokedCallback): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0 as usize);
   jni.jvalue_set_int(args, 1, a1.ref);
@@ -1667,7 +1667,7 @@ pub function on_back_invoked_callback_class(e: jni.Env): Result[OnBackInvokedCal
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: OnBackInvokedCallbackClass) release(e: jni.Env): void {
+pub function (c: OnBackInvokedCallbackClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -1700,7 +1700,7 @@ pub function window_manager_class(e: jni.Env): Result[WindowManagerClass, jni.Ja
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: WindowManagerClass) release(e: jni.Env): void {
+pub function (c: WindowManagerClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -1752,7 +1752,7 @@ pub function window_manager_layout_params_class(e: jni.Env): Result[WindowManage
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: WindowManager_LayoutParamsClass) release(e: jni.Env): void {
+pub function (c: WindowManager_LayoutParamsClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -1763,7 +1763,7 @@ pub function (c: WindowManager_LayoutParamsClass) preferred_display_mode_id(e: j
   return Ok(got as i32);
 }
 
-pub function (c: WindowManager_LayoutParamsClass) set_preferred_display_mode_id(e: jni.Env, self: WindowManager_LayoutParams, value: i32): Result[void, jni.JavaError] {
+pub function (c: WindowManager_LayoutParamsClass) set_preferred_display_mode_id(e: jni.Env, self: WindowManager_LayoutParams, value: i32): Result[(), jni.JavaError] {
   jni.write_field(e, 5, self.ref, c.id_preferred_display_mode_id, value as usize);
   return jni.check(e);
 }
@@ -1775,7 +1775,7 @@ pub function (c: WindowManager_LayoutParamsClass) screen_brightness(e: jni.Env, 
   return Ok(got);
 }
 
-pub function (c: WindowManager_LayoutParamsClass) set_screen_brightness(e: jni.Env, self: WindowManager_LayoutParams, value: f32): Result[void, jni.JavaError] {
+pub function (c: WindowManager_LayoutParamsClass) set_screen_brightness(e: jni.Env, self: WindowManager_LayoutParams, value: f32): Result[(), jni.JavaError] {
   jni.set_float_field(e, self.ref, c.id_screen_brightness, value);
   return jni.check(e);
 }
@@ -1811,7 +1811,7 @@ pub function display_class(e: jni.Env): Result[DisplayClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: DisplayClass) release(e: jni.Env): void {
+pub function (c: DisplayClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -1868,7 +1868,7 @@ pub function display_mode_class(e: jni.Env): Result[Display_ModeClass, jni.JavaE
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: Display_ModeClass) release(e: jni.Env): void {
+pub function (c: Display_ModeClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -1942,7 +1942,7 @@ pub function picture_in_picture_params_builder_class(e: jni.Env): Result[Picture
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: PictureInPictureParams_BuilderClass) release(e: jni.Env): void {
+pub function (c: PictureInPictureParams_BuilderClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -2021,7 +2021,7 @@ pub function rational_class(e: jni.Env): Result[RationalClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: RationalClass) release(e: jni.Env): void {
+pub function (c: RationalClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -2064,7 +2064,7 @@ pub function input_device_class(e: jni.Env): Result[InputDeviceClass, jni.JavaEr
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: InputDeviceClass) release(e: jni.Env): void {
+pub function (c: InputDeviceClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -2101,7 +2101,7 @@ pub function system_class(e: jni.Env): Result[SystemClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: SystemClass) release(e: jni.Env): void {
+pub function (c: SystemClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -2179,7 +2179,7 @@ pub function build_version_class(e: jni.Env): Result[Build_VERSIONClass, jni.Jav
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: Build_VERSIONClass) release(e: jni.Env): void {
+pub function (c: Build_VERSIONClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -2231,7 +2231,7 @@ pub function edit_text_class(e: jni.Env): Result[EditTextClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: EditTextClass) release(e: jni.Env): void {
+pub function (c: EditTextClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -2255,7 +2255,7 @@ pub function (c: EditTextClass) get_text(e: jni.Env, self: EditText): Result[Edi
 }
 
 // android.widget.EditText.setSelection(I)V
-pub function (c: EditTextClass) set_selection(e: jni.Env, self: EditText, a0: i32): Result[void, jni.JavaError] {
+pub function (c: EditTextClass) set_selection(e: jni.Env, self: EditText, a0: i32): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
   jni.invoke(e, 9, self.ref, c.id_set_selection, args);
@@ -2309,12 +2309,12 @@ pub function text_view_class(e: jni.Env): Result[TextViewClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: TextViewClass) release(e: jni.Env): void {
+pub function (c: TextViewClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
 // android.widget.TextView.addTextChangedListener(Landroid/text/TextWatcher;)V
-pub function (c: TextViewClass) add_text_changed_listener(e: jni.Env, self: TextView, a0: TextWatcher): Result[void, jni.JavaError] {
+pub function (c: TextViewClass) add_text_changed_listener(e: jni.Env, self: TextView, a0: TextWatcher): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.invoke(e, 9, self.ref, c.id_add_text_changed_listener, args);
@@ -2333,7 +2333,7 @@ pub function (c: TextViewClass) length(e: jni.Env, self: TextView): Result[i32, 
 }
 
 // android.widget.TextView.setImeOptions(I)V
-pub function (c: TextViewClass) set_ime_options(e: jni.Env, self: TextView, a0: i32): Result[void, jni.JavaError] {
+pub function (c: TextViewClass) set_ime_options(e: jni.Env, self: TextView, a0: i32): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
   jni.invoke(e, 9, self.ref, c.id_set_ime_options, args);
@@ -2343,7 +2343,7 @@ pub function (c: TextViewClass) set_ime_options(e: jni.Env, self: TextView, a0: 
 }
 
 // android.widget.TextView.setInputType(I)V
-pub function (c: TextViewClass) set_input_type(e: jni.Env, self: TextView, a0: i32): Result[void, jni.JavaError] {
+pub function (c: TextViewClass) set_input_type(e: jni.Env, self: TextView, a0: i32): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
   jni.invoke(e, 9, self.ref, c.id_set_input_type, args);
@@ -2353,7 +2353,7 @@ pub function (c: TextViewClass) set_input_type(e: jni.Env, self: TextView, a0: i
 }
 
 // android.widget.TextView.setOnEditorActionListener(Landroid/widget/TextView$OnEditorActionListener;)V
-pub function (c: TextViewClass) set_on_editor_action_listener(e: jni.Env, self: TextView, a0: TextView_OnEditorActionListener): Result[void, jni.JavaError] {
+pub function (c: TextViewClass) set_on_editor_action_listener(e: jni.Env, self: TextView, a0: TextView_OnEditorActionListener): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.invoke(e, 9, self.ref, c.id_set_on_editor_action_listener, args);
@@ -2363,7 +2363,7 @@ pub function (c: TextViewClass) set_on_editor_action_listener(e: jni.Env, self: 
 }
 
 // android.widget.TextView.setSingleLine(Z)V
-pub function (c: TextViewClass) set_single_line(e: jni.Env, self: TextView, a0: bool): Result[void, jni.JavaError] {
+pub function (c: TextViewClass) set_single_line(e: jni.Env, self: TextView, a0: bool): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, jni.jbool(a0));
   jni.invoke(e, 9, self.ref, c.id_set_single_line, args);
@@ -2373,7 +2373,7 @@ pub function (c: TextViewClass) set_single_line(e: jni.Env, self: TextView, a0: 
 }
 
 // android.widget.TextView.setText(Ljava/lang/CharSequence;)V
-pub function (c: TextViewClass) set_text(e: jni.Env, self: TextView, a0: CharSequence): Result[void, jni.JavaError] {
+pub function (c: TextViewClass) set_text(e: jni.Env, self: TextView, a0: CharSequence): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.invoke(e, 9, self.ref, c.id_set_text, args);
@@ -2415,7 +2415,7 @@ pub function editable_class(e: jni.Env): Result[EditableClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: EditableClass) release(e: jni.Env): void {
+pub function (c: EditableClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -2457,7 +2457,7 @@ pub function text_watcher_class(e: jni.Env): Result[TextWatcherClass, jni.JavaEr
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: TextWatcherClass) release(e: jni.Env): void {
+pub function (c: TextWatcherClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -2487,7 +2487,7 @@ pub function text_view_on_editor_action_listener_class(e: jni.Env): Result[TextV
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: TextView_OnEditorActionListenerClass) release(e: jni.Env): void {
+pub function (c: TextView_OnEditorActionListenerClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -2520,7 +2520,7 @@ pub function view_group_layout_params_class(e: jni.Env): Result[ViewGroup_Layout
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ViewGroup_LayoutParamsClass) release(e: jni.Env): void {
+pub function (c: ViewGroup_LayoutParamsClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -2566,7 +2566,7 @@ pub function input_method_manager_class(e: jni.Env): Result[InputMethodManagerCl
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: InputMethodManagerClass) release(e: jni.Env): void {
+pub function (c: InputMethodManagerClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -2618,7 +2618,7 @@ pub function ibinder_class(e: jni.Env): Result[IBinderClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: IBinderClass) release(e: jni.Env): void {
+pub function (c: IBinderClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -2651,7 +2651,7 @@ pub function char_sequence_class(e: jni.Env): Result[CharSequenceClass, jni.Java
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: CharSequenceClass) release(e: jni.Env): void {
+pub function (c: CharSequenceClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -2692,7 +2692,7 @@ pub function bundle_class(e: jni.Env): Result[BundleClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: BundleClass) release(e: jni.Env): void {
+pub function (c: BundleClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -2731,7 +2731,7 @@ pub function accessibility_event_class(e: jni.Env): Result[AccessibilityEventCla
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: AccessibilityEventClass) release(e: jni.Env): void {
+pub function (c: AccessibilityEventClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -2746,7 +2746,7 @@ pub function (c: AccessibilityEventClass) obtain(e: jni.Env, a0: i32): Result[Ac
 }
 
 // android.view.accessibility.AccessibilityEvent.setPackageName(Ljava/lang/CharSequence;)V
-pub function (c: AccessibilityEventClass) set_package_name(e: jni.Env, self: AccessibilityEvent, a0: CharSequence): Result[void, jni.JavaError] {
+pub function (c: AccessibilityEventClass) set_package_name(e: jni.Env, self: AccessibilityEvent, a0: CharSequence): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.invoke(e, 9, self.ref, c.id_set_package_name, args);
@@ -2790,7 +2790,7 @@ pub function accessibility_record_class(e: jni.Env): Result[AccessibilityRecordC
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: AccessibilityRecordClass) release(e: jni.Env): void {
+pub function (c: AccessibilityRecordClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -2804,7 +2804,7 @@ pub function (c: AccessibilityRecordClass) get_text(e: jni.Env, self: Accessibil
 }
 
 // android.view.accessibility.AccessibilityRecord.setClassName(Ljava/lang/CharSequence;)V
-pub function (c: AccessibilityRecordClass) set_class_name(e: jni.Env, self: AccessibilityRecord, a0: CharSequence): Result[void, jni.JavaError] {
+pub function (c: AccessibilityRecordClass) set_class_name(e: jni.Env, self: AccessibilityRecord, a0: CharSequence): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.invoke(e, 9, self.ref, c.id_set_class_name, args);
@@ -2814,7 +2814,7 @@ pub function (c: AccessibilityRecordClass) set_class_name(e: jni.Env, self: Acce
 }
 
 // android.view.accessibility.AccessibilityRecord.setEnabled(Z)V
-pub function (c: AccessibilityRecordClass) set_enabled(e: jni.Env, self: AccessibilityRecord, a0: bool): Result[void, jni.JavaError] {
+pub function (c: AccessibilityRecordClass) set_enabled(e: jni.Env, self: AccessibilityRecord, a0: bool): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, jni.jbool(a0));
   jni.invoke(e, 9, self.ref, c.id_set_enabled, args);
@@ -2824,7 +2824,7 @@ pub function (c: AccessibilityRecordClass) set_enabled(e: jni.Env, self: Accessi
 }
 
 // android.view.accessibility.AccessibilityRecord.setSource(Landroid/view/View;I)V
-pub function (c: AccessibilityRecordClass) set_source(e: jni.Env, self: AccessibilityRecord, a0: View, a1: i32): Result[void, jni.JavaError] {
+pub function (c: AccessibilityRecordClass) set_source(e: jni.Env, self: AccessibilityRecord, a0: View, a1: i32): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.jvalue_set_int(args, 1, a1 as usize);
@@ -2863,7 +2863,7 @@ pub function view_parent_class(e: jni.Env): Result[ViewParentClass, jni.JavaErro
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ViewParentClass) release(e: jni.Env): void {
+pub function (c: ViewParentClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -2907,7 +2907,7 @@ pub function list_class(e: jni.Env): Result[ListClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ListClass) release(e: jni.Env): void {
+pub function (c: ListClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -2979,12 +2979,12 @@ pub function accessibility_node_info_class(e: jni.Env): Result[AccessibilityNode
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: AccessibilityNodeInfoClass) release(e: jni.Env): void {
+pub function (c: AccessibilityNodeInfoClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
 // android.view.accessibility.AccessibilityNodeInfo.addAction(I)V
-pub function (c: AccessibilityNodeInfoClass) add_action(e: jni.Env, self: AccessibilityNodeInfo, a0: i32): Result[void, jni.JavaError] {
+pub function (c: AccessibilityNodeInfoClass) add_action(e: jni.Env, self: AccessibilityNodeInfo, a0: i32): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
   jni.invoke(e, 9, self.ref, c.id_add_action, args);
@@ -2994,7 +2994,7 @@ pub function (c: AccessibilityNodeInfoClass) add_action(e: jni.Env, self: Access
 }
 
 // android.view.accessibility.AccessibilityNodeInfo.addChild(Landroid/view/View;I)V
-pub function (c: AccessibilityNodeInfoClass) add_child(e: jni.Env, self: AccessibilityNodeInfo, a0: View, a1: i32): Result[void, jni.JavaError] {
+pub function (c: AccessibilityNodeInfoClass) add_child(e: jni.Env, self: AccessibilityNodeInfo, a0: View, a1: i32): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.jvalue_set_int(args, 1, a1 as usize);
@@ -3026,7 +3026,7 @@ pub function (c: AccessibilityNodeInfoClass) obtain_view_int(e: jni.Env, a0: Vie
 }
 
 // android.view.accessibility.AccessibilityNodeInfo.setAccessibilityFocused(Z)V
-pub function (c: AccessibilityNodeInfoClass) set_accessibility_focused(e: jni.Env, self: AccessibilityNodeInfo, a0: bool): Result[void, jni.JavaError] {
+pub function (c: AccessibilityNodeInfoClass) set_accessibility_focused(e: jni.Env, self: AccessibilityNodeInfo, a0: bool): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, jni.jbool(a0));
   jni.invoke(e, 9, self.ref, c.id_set_accessibility_focused, args);
@@ -3036,7 +3036,7 @@ pub function (c: AccessibilityNodeInfoClass) set_accessibility_focused(e: jni.En
 }
 
 // android.view.accessibility.AccessibilityNodeInfo.setBoundsInParent(Landroid/graphics/Rect;)V
-pub function (c: AccessibilityNodeInfoClass) set_bounds_in_parent(e: jni.Env, self: AccessibilityNodeInfo, a0: Rect): Result[void, jni.JavaError] {
+pub function (c: AccessibilityNodeInfoClass) set_bounds_in_parent(e: jni.Env, self: AccessibilityNodeInfo, a0: Rect): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.invoke(e, 9, self.ref, c.id_set_bounds_in_parent, args);
@@ -3046,7 +3046,7 @@ pub function (c: AccessibilityNodeInfoClass) set_bounds_in_parent(e: jni.Env, se
 }
 
 // android.view.accessibility.AccessibilityNodeInfo.setBoundsInScreen(Landroid/graphics/Rect;)V
-pub function (c: AccessibilityNodeInfoClass) set_bounds_in_screen(e: jni.Env, self: AccessibilityNodeInfo, a0: Rect): Result[void, jni.JavaError] {
+pub function (c: AccessibilityNodeInfoClass) set_bounds_in_screen(e: jni.Env, self: AccessibilityNodeInfo, a0: Rect): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.invoke(e, 9, self.ref, c.id_set_bounds_in_screen, args);
@@ -3056,7 +3056,7 @@ pub function (c: AccessibilityNodeInfoClass) set_bounds_in_screen(e: jni.Env, se
 }
 
 // android.view.accessibility.AccessibilityNodeInfo.setClassName(Ljava/lang/CharSequence;)V
-pub function (c: AccessibilityNodeInfoClass) set_class_name(e: jni.Env, self: AccessibilityNodeInfo, a0: CharSequence): Result[void, jni.JavaError] {
+pub function (c: AccessibilityNodeInfoClass) set_class_name(e: jni.Env, self: AccessibilityNodeInfo, a0: CharSequence): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.invoke(e, 9, self.ref, c.id_set_class_name, args);
@@ -3066,7 +3066,7 @@ pub function (c: AccessibilityNodeInfoClass) set_class_name(e: jni.Env, self: Ac
 }
 
 // android.view.accessibility.AccessibilityNodeInfo.setClickable(Z)V
-pub function (c: AccessibilityNodeInfoClass) set_clickable(e: jni.Env, self: AccessibilityNodeInfo, a0: bool): Result[void, jni.JavaError] {
+pub function (c: AccessibilityNodeInfoClass) set_clickable(e: jni.Env, self: AccessibilityNodeInfo, a0: bool): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, jni.jbool(a0));
   jni.invoke(e, 9, self.ref, c.id_set_clickable, args);
@@ -3076,7 +3076,7 @@ pub function (c: AccessibilityNodeInfoClass) set_clickable(e: jni.Env, self: Acc
 }
 
 // android.view.accessibility.AccessibilityNodeInfo.setEnabled(Z)V
-pub function (c: AccessibilityNodeInfoClass) set_enabled(e: jni.Env, self: AccessibilityNodeInfo, a0: bool): Result[void, jni.JavaError] {
+pub function (c: AccessibilityNodeInfoClass) set_enabled(e: jni.Env, self: AccessibilityNodeInfo, a0: bool): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, jni.jbool(a0));
   jni.invoke(e, 9, self.ref, c.id_set_enabled, args);
@@ -3086,7 +3086,7 @@ pub function (c: AccessibilityNodeInfoClass) set_enabled(e: jni.Env, self: Acces
 }
 
 // android.view.accessibility.AccessibilityNodeInfo.setLongClickable(Z)V
-pub function (c: AccessibilityNodeInfoClass) set_long_clickable(e: jni.Env, self: AccessibilityNodeInfo, a0: bool): Result[void, jni.JavaError] {
+pub function (c: AccessibilityNodeInfoClass) set_long_clickable(e: jni.Env, self: AccessibilityNodeInfo, a0: bool): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, jni.jbool(a0));
   jni.invoke(e, 9, self.ref, c.id_set_long_clickable, args);
@@ -3096,7 +3096,7 @@ pub function (c: AccessibilityNodeInfoClass) set_long_clickable(e: jni.Env, self
 }
 
 // android.view.accessibility.AccessibilityNodeInfo.setPackageName(Ljava/lang/CharSequence;)V
-pub function (c: AccessibilityNodeInfoClass) set_package_name(e: jni.Env, self: AccessibilityNodeInfo, a0: CharSequence): Result[void, jni.JavaError] {
+pub function (c: AccessibilityNodeInfoClass) set_package_name(e: jni.Env, self: AccessibilityNodeInfo, a0: CharSequence): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.invoke(e, 9, self.ref, c.id_set_package_name, args);
@@ -3106,7 +3106,7 @@ pub function (c: AccessibilityNodeInfoClass) set_package_name(e: jni.Env, self: 
 }
 
 // android.view.accessibility.AccessibilityNodeInfo.setParent(Landroid/view/View;)V
-pub function (c: AccessibilityNodeInfoClass) set_parent(e: jni.Env, self: AccessibilityNodeInfo, a0: View): Result[void, jni.JavaError] {
+pub function (c: AccessibilityNodeInfoClass) set_parent(e: jni.Env, self: AccessibilityNodeInfo, a0: View): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.invoke(e, 9, self.ref, c.id_set_parent, args);
@@ -3116,7 +3116,7 @@ pub function (c: AccessibilityNodeInfoClass) set_parent(e: jni.Env, self: Access
 }
 
 // android.view.accessibility.AccessibilityNodeInfo.setText(Ljava/lang/CharSequence;)V
-pub function (c: AccessibilityNodeInfoClass) set_text(e: jni.Env, self: AccessibilityNodeInfo, a0: CharSequence): Result[void, jni.JavaError] {
+pub function (c: AccessibilityNodeInfoClass) set_text(e: jni.Env, self: AccessibilityNodeInfo, a0: CharSequence): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.invoke(e, 9, self.ref, c.id_set_text, args);
@@ -3131,7 +3131,7 @@ pub function (c: AccessibilityNodeInfoClass) has_set_text_entry_key(): bool {
 }
 
 // android.view.accessibility.AccessibilityNodeInfo.setTextEntryKey(Z)V
-pub function (c: AccessibilityNodeInfoClass) set_text_entry_key(e: jni.Env, self: AccessibilityNodeInfo, a0: bool): Result[void, jni.JavaError] {
+pub function (c: AccessibilityNodeInfoClass) set_text_entry_key(e: jni.Env, self: AccessibilityNodeInfo, a0: bool): Result[(), jni.JavaError] {
   let Some(id) = c.id_set_text_entry_key else {
     return Err(jni.absent("android.view.accessibility.AccessibilityNodeInfo.setTextEntryKey"));
   };
@@ -3144,7 +3144,7 @@ pub function (c: AccessibilityNodeInfoClass) set_text_entry_key(e: jni.Env, self
 }
 
 // android.view.accessibility.AccessibilityNodeInfo.setVisibleToUser(Z)V
-pub function (c: AccessibilityNodeInfoClass) set_visible_to_user(e: jni.Env, self: AccessibilityNodeInfo, a0: bool): Result[void, jni.JavaError] {
+pub function (c: AccessibilityNodeInfoClass) set_visible_to_user(e: jni.Env, self: AccessibilityNodeInfo, a0: bool): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, jni.jbool(a0));
   jni.invoke(e, 9, self.ref, c.id_set_visible_to_user, args);
@@ -3184,7 +3184,7 @@ pub function rect_class(e: jni.Env): Result[RectClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: RectClass) release(e: jni.Env): void {
+pub function (c: RectClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -3202,7 +3202,7 @@ pub function (c: RectClass) new(e: jni.Env, a0: i32, a1: i32, a2: i32, a3: i32):
 }
 
 // android.graphics.Rect.offset(II)V
-pub function (c: RectClass) offset(e: jni.Env, self: Rect, a0: i32, a1: i32): Result[void, jni.JavaError] {
+pub function (c: RectClass) offset(e: jni.Env, self: Rect, a0: i32, a1: i32): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0 as usize);
   jni.jvalue_set_int(args, 1, a1 as usize);
@@ -3330,7 +3330,7 @@ pub function classes(e: jni.Env): Result[Classes, jni.JavaError] {
 }
 
 // Deletes the reference to each class. Do not use `c` after this call.
-pub function (c: Classes) release(e: jni.Env): void {
+pub function (c: Classes) release(e: jni.Env): () {
   c.context.release(e);
   c.activity.release(e);
   c.file.release(e);

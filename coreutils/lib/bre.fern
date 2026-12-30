@@ -3573,7 +3573,7 @@ function dfa_take(re: Bre): Dfa {
   return Dfa { trans: trans, sets: sets, offs: offs, slots: slots, found: 0, epoch: 0, seen: none, gen: 0, out: none };
 }
 
-function dfa_put(re: Bre, own d: Dfa): void {
+function dfa_put(re: Bre, own d: Dfa): () {
   re.dfa.trans.set(d.trans);
   re.dfa.sets.set(d.sets);
   re.dfa.offs.set(d.offs);

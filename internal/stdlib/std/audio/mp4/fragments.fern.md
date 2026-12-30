@@ -165,7 +165,7 @@ function track_header(input: [u8], tfhd: boxes.Box, moof: Fragment, previous: i6
 }
 
 // A `tfdt` box must start the fragment where the earlier packets of its track end.
-function decode_time(input: [u8], children: [boxes.Box], position: i64): Result[void, pcm.AudioError] {
+function decode_time(input: [u8], children: [boxes.Box], position: i64): Result[(), pcm.AudioError] {
   let Some(tfdt) = boxes.one(children, "tfdt")? else {
     return Ok(());
   };

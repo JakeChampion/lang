@@ -204,7 +204,7 @@ function run_to_end(path: string, p: user_process.Process): user_process.Process
 }
 
 // Makes the kernel's own tables active again and gives back the frames of p.
-function release(b: Boot, path: string, p: user_process.Process, free: usize): void {
+function release(b: Boot, path: string, p: user_process.Process, free: usize): () {
   b.kernel.activate();
   p.release();
   print(path + " gave back its frames " + (b.f.free_count() == free).to_string());

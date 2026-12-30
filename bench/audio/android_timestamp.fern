@@ -10,10 +10,10 @@ import "std/option";
 import "std/clock";
 
 @import("libmediandk.so", "mock_mode")
-function mode(value: i32): void;
+function mode(value: i32): ();
 
 @import("libmediandk.so", "mock_jni_mode")
-function jni_mode(value: i32): void;
+function jni_mode(value: i32): ();
 
 @import("libmediandk.so", "mock_jni_env")
 function env(): jni.Env;
@@ -22,7 +22,7 @@ function env(): jni.Env;
 function live(): i32;
 
 @import("libaaudio.so", "mock_timestamp_mode")
-function audio_mode(value: i32): void;
+function audio_mode(value: i32): ();
 
 @import("libaaudio.so", "mock_timestamp_calls")
 function audio_calls(): i32;

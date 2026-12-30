@@ -44,7 +44,7 @@ function through_i64x2(a: i64x2, b: i64x2): i64x2 {
   return __i64x2_select(a, b, __i64x2_lt(a, b));
 }
 
-function run_u64x2(): void {
+function run_u64x2(): () {
   let a = __u64x2_of(9223372036854775808 as u64, 5 as u64);
   let b = __u64x2_of(1 as u64, 18446744073709551615 as u64);
   print("u64x2 add" + lanes_u64x2(a + b));
@@ -61,7 +61,7 @@ function run_u64x2(): void {
   print("u64x2 with" + text(__u64x2_with(xs, 4, a)));
 }
 
-function run_i64x2(): void {
+function run_i64x2(): () {
   let min = -9223372036854775807i64 - 1i64;
   let a = __i64x2_of(min, -2);
   let b = __i64x2_of(9223372036854775807i64, 3);

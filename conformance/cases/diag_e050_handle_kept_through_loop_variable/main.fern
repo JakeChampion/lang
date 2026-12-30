@@ -2,7 +2,7 @@
 // A loop variable borrows from the array that the loop reads, as a match
 // binder borrows from its scrutinee. A local that the body gives the
 // variable keeps the loan, so its use after the close is refused.
-function keep(path: string): Result[void, IoError] {
+function keep(path: string): Result[(), IoError] {
   let w: Writer = open_writer(path)?;
   let ws: Writer[] = [w];
   let last: Writer[] = [];

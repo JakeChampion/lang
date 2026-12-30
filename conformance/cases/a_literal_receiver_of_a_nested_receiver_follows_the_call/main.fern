@@ -19,7 +19,7 @@ function (self: Pair[T, i32]) first(): T {
   return self.a;
 }
 
-function main(): void {
+function main(): () {
   let r = Pair { a: 250, b: 1 };
   let x: u8 = r.first();
   print(x + 10);

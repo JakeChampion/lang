@@ -309,7 +309,7 @@ pub function work(opt: i32): Work {
 }
 
 // Writes `s[a:b]` with `"`, `&`, `<` and `>` escaped.
-pub function escape(out: usize, s: u8[], a: i32, b: i32, t: Tables): void {
+pub function escape(out: usize, s: u8[], a: i32, b: i32, t: Tables): () {
   if (b > a) {
     buf_push_bytes_expanded(out, s[a:b], t.esc);
   }
@@ -368,7 +368,7 @@ pub function decode(s: u8[], a: i32, b: i32, t: Tables): u8[] {
 // Writes `s[a:b]` with each byte as its record in `table`: the text of a
 // link destination, a link title or an autolink. Entity references go
 // first, then backslash escapes when `unescaped`, as in cmark.
-function push_clean(out: usize, s: u8[], a: i32, b: i32, unescaped: bool, table: u8[], t: Tables): void {
+function push_clean(out: usize, s: u8[], a: i32, b: i32, unescaped: bool, table: u8[], t: Tables): () {
   let view: [u8] = s[0:b];
   if (__memchr_bytes(view, 38, a) < 0 && (!unescaped || __memchr_bytes(view, 92, a) < 0)) {
     buf_push_bytes_expanded(out, s[a:b], table);
@@ -443,7 +443,7 @@ function reference(s: u8[], i: i32, e: i32): (i32, i32) {
 
 // Writes the characters of an entity reference, with each byte below `?` as
 // its record in `esc`.
-function push_reference(out: usize, value: i32, esc: u8[]): void {
+function push_reference(out: usize, value: i32, esc: u8[]): () {
   if (value < 0) {
     buf_push_expanded(out, entities.ENTITY_VALUES[-1 - value], esc);
   } else {
@@ -532,7 +532,7 @@ function digit_value(c: i32, base: i32): i32 {
 
 // Writes the code point `cp` as UTF-8, and an ASCII byte with its record in
 // `esc` when it has one.
-function push_char(out: usize, cp: i32, esc: u8[]): void {
+function push_char(out: usize, cp: i32, esc: u8[]): () {
   if (cp < 128) {
     if (cp * 8 + 8 <= esc.len()) {
       let n = esc[cp * 8] as i32;
@@ -815,7 +815,7 @@ function text_node(t: nodes.Tree, w: Work, s: u8[], kind: i32, start: i32, end: 
   return t.add_text(from, c.line, col(c, start), col(c, end - 1));
 }
 
-function plain_token(out: usize, w: Work, s: u8[], kind: i32, end: i32, x: i32): void {
+function plain_token(out: usize, w: Work, s: u8[], kind: i32, end: i32, x: i32): () {
   if (kind == ESCAPED || kind == CHAR) {
     buf_push_byte(out, s[end - 1] as i32);
   } else if (kind == REF) {
@@ -1601,7 +1601,7 @@ pub function dash_counts(n: i32): (i32, i32) {
 }
 
 // Writes the dashes of a run of `n` hyphens.
-function push_dashes(out: usize, n: i32): void {
+function push_dashes(out: usize, n: i32): () {
   let (em, en) = dash_counts(n);
   for _ in 0..em {
     buf_push(out, "—");
@@ -1983,7 +1983,7 @@ function link(w: Work, j: i32, end: i32, found: i32, ds: i32, de: i32, ts: i32, 
 
 // Writes the tokens of `w` and the text between them. Inside the text of an
 // image, the writer writes only text: `plain` is the depth of images.
-function write(out: usize, w: Work, s: u8[], a: i32, e: i32): void {
+function write(out: usize, w: Work, s: u8[], a: i32, e: i32): () {
   if ((w.opt & O_AUTOLINK) != 0) {
     write_autolinks(out, w, s, a, e);
     return;
@@ -2003,7 +2003,7 @@ function write(out: usize, w: Work, s: u8[], a: i32, e: i32): void {
 // Email links are recognized in decoded text, after escapes, references,
 // and emphasis have been resolved. Existing links and image labels retain
 // their previous rendering.
-function write_autolinks(out: usize, w: Work, s: u8[], a: i32, e: i32): void {
+function write_autolinks(out: usize, w: Work, s: u8[], a: i32, e: i32): () {
   let text = buf_new(e - a);
   let i = a;
   let depth = 0;
@@ -2129,7 +2129,7 @@ function email_candidate(s: u8[], floor: i32, mark: i32): (i32, i32, bool) {
   }
 }
 
-function email_text(out: usize, s: u8[], depth: i32, t: Tables): void {
+function email_text(out: usize, s: u8[], depth: i32, t: Tables): () {
   let from = 0;
   let i = 0;
   while (depth == 0 && i < s.len()) {
@@ -2147,7 +2147,7 @@ function email_text(out: usize, s: u8[], depth: i32, t: Tables): void {
   escape(out, s, from, s.len(), t);
 }
 
-function emit_email(out: usize, s: u8[], from: i32, start: i32, end: i32, automatic: bool, t: Tables): void {
+function emit_email(out: usize, s: u8[], from: i32, start: i32, end: i32, automatic: bool, t: Tables): () {
   escape(out, s, from, start, t);
   buf_push(out, "<a href=\"");
   if (automatic) {
@@ -2179,7 +2179,7 @@ function item(out: usize, w: Work, s: u8[], k: i32, plain: i32): i32 {
 
 // Writes a token that holds no other tokens: the text `s[start:end]` of the
 // kind `kind`, with the value `x`.
-function leaf(out: usize, s: u8[], kind: i32, start: i32, end: i32, x: i32, plain: bool, t: Tables, opt: i32): void {
+function leaf(out: usize, s: u8[], kind: i32, start: i32, end: i32, x: i32, plain: bool, t: Tables, opt: i32): () {
   if (kind == BREAK) {
     line_break(out, plain, x == 1, opt);
   } else if (kind == ESCAPED || kind == CHAR) {
@@ -2201,7 +2201,7 @@ function leaf(out: usize, s: u8[], kind: i32, start: i32, end: i32, x: i32, plai
   }
 }
 
-function write_url(out: usize, s: u8[], start: i32, end: i32, prefix: i32, t: Tables): void {
+function write_url(out: usize, s: u8[], start: i32, end: i32, prefix: i32, t: Tables): () {
   buf_push(out, "<a href=\"");
   if (prefix == 2) {
     buf_push(out, "http://");
@@ -2213,7 +2213,7 @@ function write_url(out: usize, s: u8[], start: i32, end: i32, prefix: i32, t: Ta
 }
 
 // Raw HTML is text in the text of an image.
-function raw_html(out: usize, s: u8[], start: i32, end: i32, plain: bool, t: Tables, opt: i32): void {
+function raw_html(out: usize, s: u8[], start: i32, end: i32, plain: bool, t: Tables, opt: i32): () {
   if (plain) {
     escape(out, s, start, end, t);
   } else if ((opt & O_UNSAFE) != 0) {
@@ -2258,7 +2258,7 @@ pub function dangerous_url(s: u8[], a: i32, b: i32): bool {
 
 // Writes a code span. A line feed is a space. When the text has a character
 // that is not a space, and both ends are spaces, one space at each end goes.
-function code(out: usize, s: u8[], p: i32, q: i32, plain: bool, t: Tables): void {
+function code(out: usize, s: u8[], p: i32, q: i32, plain: bool, t: Tables): () {
   let a = p;
   let b = q;
   if (b - a >= 2 && __scan_set_bytes(s[0:b], a, NONSPACE) < b && NONSPACE[s[a] as i32] == 0 as u8 && NONSPACE[s[b - 1] as i32] == 0 as u8) {
@@ -2276,7 +2276,7 @@ function code(out: usize, s: u8[], p: i32, q: i32, plain: bool, t: Tables): void
 
 // Writes the autolink `s[a:b]`. As in cmark, its entity references are
 // decoded, in the destination and in the text.
-function autolink(out: usize, s: u8[], a: i32, b: i32, email: bool, plain: bool, t: Tables, opt: i32): void {
+function autolink(out: usize, s: u8[], a: i32, b: i32, email: bool, plain: bool, t: Tables, opt: i32): () {
   if (!plain) {
     buf_push(out, "<a href=\"");
     if (email) {
@@ -2306,13 +2306,13 @@ function emphasis_tag(c: i32, width: i32): i32 {
 
 // Writes a run of delimiters: the tags that it closes, the delimiters that
 // no emphasis uses, and the tags that it opens.
-function run(out: usize, w: Work, d: i32, plain: bool): void {
+function run(out: usize, w: Work, d: i32, plain: bool): () {
   close_run(out, w, d, plain);
   run_text(out, w, d);
   open_run(out, w, d, plain);
 }
 
-function close_run(out: usize, w: Work, d: i32, plain: bool): void {
+function close_run(out: usize, w: Work, d: i32, plain: bool): () {
   let c = dget(w, d, D_CHAR);
   let m = dget(w, d, D_CLOSE);
   while (m >= 0 && !plain) {
@@ -2321,7 +2321,7 @@ function close_run(out: usize, w: Work, d: i32, plain: bool): void {
   }
 }
 
-function run_text(out: usize, w: Work, d: i32): void {
+function run_text(out: usize, w: Work, d: i32): () {
   let c = dget(w, d, D_CHAR);
   if (c < 42) {
     buf_push(out, quote_text(w, d));
@@ -2332,7 +2332,7 @@ function run_text(out: usize, w: Work, d: i32): void {
   }
 }
 
-function open_run(out: usize, w: Work, d: i32, plain: bool): void {
+function open_run(out: usize, w: Work, d: i32, plain: bool): () {
   let c = dget(w, d, D_CHAR);
   let m = dget(w, d, D_OPEN);
   while (m >= 0 && !plain) {
@@ -2375,7 +2375,7 @@ function close_link(out: usize, w: Work, s: u8[], l: i32, plain: i32): i32 {
 
 // Writes the destination of the link `l` with each byte as its record in
 // `table`. With `safe`, a dangerous destination is empty.
-function destination(out: usize, w: Work, s: u8[], l: i32, table: u8[], safe: bool): void {
+function destination(out: usize, w: Work, s: u8[], l: i32, table: u8[], safe: bool): () {
   let r = w.ln[l * LS + L_REF];
   if (r >= 0) {
     let dest = w.found[r].dest;
@@ -2396,7 +2396,7 @@ function destination(out: usize, w: Work, s: u8[], l: i32, table: u8[], safe: bo
 // Writes the destination `s[a:b]`, which has no `<` and `>` around it and
 // no whitespace at its ends.
 @inline
-function url(out: usize, w: Work, s: u8[], a: i32, b: i32, table: u8[], safe: bool): void {
+function url(out: usize, w: Work, s: u8[], a: i32, b: i32, table: u8[], safe: bool): () {
   if (!safe || (w.opt & O_UNSAFE) != 0 || !dangerous(s, a, b, true, w.t)) {
     push_clean(out, s, a, b, true, table, w.t);
   }
@@ -2404,7 +2404,7 @@ function url(out: usize, w: Work, s: u8[], a: i32, b: i32, table: u8[], safe: bo
 
 // Writes the title attribute of a link that has a title. The title keeps
 // its quotes or parentheses in the table.
-function title(out: usize, w: Work, s: u8[], l: i32): void {
+function title(out: usize, w: Work, s: u8[], l: i32): () {
   let r = w.ln[l * LS + L_REF];
   if (r >= 0) {
     let raw = w.found[r].title;
@@ -2414,7 +2414,7 @@ function title(out: usize, w: Work, s: u8[], l: i32): void {
   }
 }
 
-function title_text(out: usize, s: u8[], a: i32, b: i32, t: Tables): void {
+function title_text(out: usize, s: u8[], a: i32, b: i32, t: Tables): () {
   if (b - a < 2) {
     return;
   }
@@ -2424,7 +2424,7 @@ function title_text(out: usize, s: u8[], a: i32, b: i32, t: Tables): void {
 
 // In the text of an image, a line break is a space. The options can make a
 // soft break hard, or a space.
-function line_break(out: usize, plain: bool, hard: bool, opt: i32): void {
+function line_break(out: usize, plain: bool, hard: bool, opt: i32): () {
   if (plain) {
     buf_push_byte(out, 32);
   } else if (hard || (opt & O_HARDBREAKS) != 0) {

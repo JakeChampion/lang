@@ -11,7 +11,7 @@ function (o: Op[T]) or(d: T): T {
   };
 }
 
-function main(): void {
+function main(): () {
   let n: i64 = 5000000000;
   let m: u8 = 200;
   let p = Pair { a: Some(n), b: 2 };

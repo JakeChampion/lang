@@ -9,7 +9,7 @@ import "./state";
 const STARTS: i32[] = [0, 2, 4, 5, 6, 7, 0, 1];
 
 // The chip 1, MMC1. A program writes a register one bit at a time.
-function one_banks(g: block.Block): void {
+function one_banks(g: block.Block): () {
   let mode = banks.chip(g, 0);
   let ways = [banks.LOW, banks.HIGH, banks.COLUMNS, banks.ROWS];
   banks.names(g, ways[mode & 3]);
@@ -34,7 +34,7 @@ function one_banks(g: block.Block): void {
   banks.ram(g, saves, if ((banks.chip(g, 3) & 0x10) != 0) { 0 } else { 3 });
 }
 
-function one(g: block.Block, a: i32, v: i32): void {
+function one(g: block.Block, a: i32, v: i32): () {
   let now = block.get(g, state.CYCLES);
   let near = now - banks.chip(g, banks.LAST_WRITE) < 2;
   banks.set_chip(g, banks.LAST_WRITE, now);
@@ -60,7 +60,7 @@ function one(g: block.Block, a: i32, v: i32): void {
 
 // One bank of the tiles. The chip 119 has 8 KB of memory for tiles next to
 // its ROM. The chip 118 puts the names where the bit 7 of the bank tells.
-function three_chr(g: block.Block, slot: i32, bank: i32): void {
+function three_chr(g: block.Block, slot: i32, bank: i32): () {
   let kind = block.get(g, state.MAPPER);
   if (kind == 119 && (bank & 0x40) != 0) {
     block.set(g, state.CHR + slot, state.CHR_RAM + (bank & 7) * 0x400);
@@ -73,7 +73,7 @@ function three_chr(g: block.Block, slot: i32, bank: i32): void {
 }
 
 // The chip 4, MMC3, and the chips 118, 119 and 206 that are like it.
-function three_banks(g: block.Block): void {
+function three_banks(g: block.Block): () {
   let select = banks.chip(g, banks.SELECT);
   let turn = if ((select & 0x80) != 0) { 4 } else { 0 };
   for k in 0..2 {
@@ -91,7 +91,7 @@ function three_banks(g: block.Block): void {
 }
 
 // The registers of the counter of lines at C000 and E000.
-function three_counter(g: block.Block, a: i32, v: i32): void {
+function three_counter(g: block.Block, a: i32, v: i32): () {
   match (a & 0x6001) {
     0x4000 => {
       banks.set_chip(g, banks.LATCH, v);
@@ -110,7 +110,7 @@ function three_counter(g: block.Block, a: i32, v: i32): void {
   }
 }
 
-function three_more(g: block.Block, a: i32, v: i32): void {
+function three_more(g: block.Block, a: i32, v: i32): () {
   if (a >= 0xC000) {
     three_counter(g, a, v);
   } else if ((a & 1) != 0) {
@@ -120,7 +120,7 @@ function three_more(g: block.Block, a: i32, v: i32): void {
   }
 }
 
-function three(g: block.Block, a: i32, v: i32): void {
+function three(g: block.Block, a: i32, v: i32): () {
   let plain = block.get(g, state.MAPPER) == 206;
   if (a < 0xA000) {
     let word = if ((a & 1) == 0) { banks.SELECT } else { banks.chip(g, banks.SELECT) & 7 };
@@ -133,7 +133,7 @@ function three(g: block.Block, a: i32, v: i32): void {
 
 // The line A12 of the bus of the display rises: a chip like MMC3 counts a
 // line.
-pub function rise(g: block.Block): void {
+pub function rise(g: block.Block): () {
   let kind = block.get(g, state.MAPPER);
   if (kind != 4 && kind != 118 && kind != 119) {
     return;
@@ -153,13 +153,13 @@ pub function rise(g: block.Block): void {
 
 // The chips 9 and 10. Each half of the tiles has two banks, and the read
 // of the tile FD or FE chooses one.
-function latched_banks(g: block.Block): void {
+function latched_banks(g: block.Block): () {
   banks.chr(g, 0, banks.chip(g, 1 + banks.chip(g, 6)) * 4, 4);
   banks.chr(g, 4, banks.chip(g, 3 + banks.chip(g, 7)) * 4, 4);
 }
 
 // The display read the line of a tile at `a`.
-pub function passed(g: block.Block, a: i32): void {
+pub function passed(g: block.Block, a: i32): () {
   let kind = block.get(g, state.MAPPER);
   if (kind != 9 && kind != 10) {
     return;
@@ -171,7 +171,7 @@ pub function passed(g: block.Block, a: i32): void {
   }
 }
 
-function latched(g: block.Block, a: i32, v: i32): void {
+function latched(g: block.Block, a: i32, v: i32): () {
   let r = (a >> 12) - 10;
   if (r == 0) {
     if (block.get(g, state.MAPPER) == 9) {
@@ -188,7 +188,7 @@ function latched(g: block.Block, a: i32, v: i32): void {
 }
 
 // The banks of the chips at the start.
-pub function start(g: block.Block): void {
+pub function start(g: block.Block): () {
   match (block.get(g, state.MAPPER)) {
     1 => {
       banks.set_chip(g, banks.SHIFT, 0x10);
@@ -210,7 +210,7 @@ pub function start(g: block.Block): void {
 }
 
 // A write of `v` to the address `a` from 8000.
-pub function write(g: block.Block, a: i32, v: i32): void {
+pub function write(g: block.Block, a: i32, v: i32): () {
   match (block.get(g, state.MAPPER)) {
     1 => {
       one(g, a, v);

@@ -1,14 +1,14 @@
 # Fern GB
 
-Fern GB is an emulator of four game consoles for Android: the Game Boy,
-the Game Boy Color, the Game Boy Advance and the NES. It runs the program
-of a ROM file. The header of the ROM tells which machine runs it.
+Fern GB is an emulator of five game consoles for Android: the Game Boy,
+the Game Boy Color, the Game Boy Advance, the NES and the SNES. It runs the
+program of a ROM file. The header of the ROM tells which machine runs it.
 
 The first machine is the Game Boy, with the display of four shades. It is
 the colour model for a ROM that asks for it. The second machine is the
-Game Boy Advance, and the third machine is the NES. Each machine has the
-processor, the display, the sound, the timers and the buttons of its
-console. Each part is Fern code.
+Game Boy Advance, the third machine is the NES, and the fourth machine is
+the SNES. Each machine has the processor, the display, the sound, the
+timers and the buttons of its console. Each part is Fern code.
 
 The app is a NativeActivity, and its only Java method gets the file that
 the person chose. It has the dot-matrix look of the other Fern Android
@@ -109,9 +109,11 @@ hub can stop working.
 | SELECT | Space | Select |
 | L | A | L1 |
 | R | S | R1 |
+| X | D | X |
+| Y | C | Y |
 
-The second machine has the buttons L and R also. They are below the
-display.
+The second machine and the fourth machine have the buttons L and R also.
+They are below the display. The fourth machine also has X and Y.
 
 The ROM of the app shows a ball. The pad moves the ball, A makes a tone,
 and B turns the shades of the background over.
@@ -196,6 +198,32 @@ The third machine does not have these parts:
   signal of the console, so they can be different from those of other
   emulators.
 
+## What the fourth machine has
+
+| Part | What it does |
+|---|---|
+| Processor | Each instruction of the 65C816, with its two widths of a register, the decimal numbers and the interrupts. Each read and each write takes the time of its part of the address space. |
+| Display | The modes 0 to 7 with the scroll of a column, the turned background, the objects, the windows, the sums of colours and the mosaic effect. It draws one line at a time. It has the limits of 32 objects and of 34 tiles on a line. |
+| Copies | The eight channels, for a copy at once and for a copy at the end of each line. |
+| Sound | The SPC700 processor with its timers. The sound chip has eight voices with their envelopes, the noise, the voice that changes the pitch of the next one, and the echo. |
+| Cartridge | A ROM in halves of a bank or in whole banks, also one of more than 4 MB, and a memory of up to 128 KB. A copier header before the ROM is not a problem. |
+| Consoles | The console of 60 pictures a second, and the console of 50 for a ROM with that mark in its header. |
+
+The app has no copy of the small ROM of the sound processor. Fern code
+does the work of that ROM: it takes the program of a game and starts it.
+
+The fourth machine does not have these parts:
+
+- A cartridge with a processor of its own, such as the Super FX, the SA-1
+  or the DSP. The app shows the name of the chip, and the machine does not
+  start.
+- A change of a register in the middle of a line. The change shows from
+  the next line.
+- All of the 512 dots of a line in the modes 5 and 6. A pixel of the
+  display is the mean of two dots.
+- The first 7 lines and the last 8 lines of a picture of 239 lines.
+- The second pad, the mouse and the light gun.
+
 ## The settings
 
 The SETTINGS button on the list opens the page of the settings. A tap on
@@ -240,12 +268,17 @@ run of characters.
 | `advance/audio.fern` | The sound of the second machine. It uses `apu.fern` for the four channels. |
 | `advance/timer.fern`, `advance/dma.fern`, `advance/copies.fern`, `advance/devices.fern` | The timers, the copies of memory, and the step that moves the parts with the clock. |
 | `advance/save.fern`, `advance/rtc.fern` | The memory and the clock of a cartridge. |
-| `block.fern` | The block of memory of a machine, and the sound that waits in it. The third machine uses it. |
+| `block.fern` | The block of memory of a machine, and the sound that waits in it. The third machine and the fourth machine use it. |
 | `nes/nes.fern` | The third machine: it starts a ROM, runs it, takes the buttons, and gives the picture and the sound. |
 | `nes/cpu.fern`, `nes/bus.fern`, `nes/state.fern` | The processor, the address space and the block of memory of the third machine. |
 | `nes/ppu.fern`, `nes/apu.fern` | The display and the sound of the third machine. |
 | `nes/cart.fern`, `nes/banks.fern` | The header of a ROM of the third machine, and the places of its banks. |
 | `nes/plain.fern`, `nes/mmc.fern`, `nes/mmc5.fern`, `nes/counters.fern` | The chips of the cartridges of the third machine. |
+| `snes/snes.fern` | The fourth machine: it starts a ROM, runs it, takes the buttons, and gives the picture and the sound. |
+| `snes/cpu.fern`, `snes/bus.fern`, `snes/state.fern` | The processor, the address space with the copies and the clock, and the block of memory of the fourth machine. |
+| `snes/ppu.fern`, `snes/draw.fern`, `snes/layers.fern`, `snes/objects.fern`, `snes/row.fern` | The registers of the display, the line of the picture, the backgrounds, the objects and the row of dots of a layer. |
+| `snes/spc.fern`, `snes/boot.fern`, `snes/dsp.fern` | The sound processor, its start and the sound chip. |
+| `snes/cart.fern` | The header of a ROM of the fourth machine, and the places of its banks. |
 | `demo.fern` | The ROM of the app. |
 | `free.fern` | The free games and their addresses. |
 | `ui.fern` | The layout and the look of each page, the buttons below the fingers, and the launcher icon. It draws on a frame and does no other I/O. |
@@ -278,7 +311,8 @@ and it builds the APK. It requires that `icon.png` is the icon that
 
 `gb_test.fern` runs small programs on the machine and reads their
 results. It checks each part of the table above. `gba_test.fern` does the
-same for the second machine, and `nes_test.fern` for the third.
+same for the second machine, `nes_test.fern` for the third and
+`snes_test.fern` for the fourth.
 
 During the work on the machine, it also ran six public test ROMs. The
 ROMs `cpu_instrs`, `instr_timing`, `mem_timing` and `halt_bug` of Blargg
@@ -317,6 +351,29 @@ It ran 24 games and tools from the Homebrew Hub for 1500 frames, with the
 same buttons as the emulator Nestopia. Most of their pictures were the
 same in each dot. The others were a frame apart, or had numbers that the
 game takes at random. Those ROM files are not in the repository.
+
+The fourth machine ran programs of random instructions, and the registers
+after each one were compared with those of the emulator bsnes. For the
+main processor, all of 4096 results were the same. For the sound
+processor, 2006 programs ran, and only three opcodes for one bit had other
+results. The emulator Snes9x gives the same results as this machine for
+those three.
+
+Random settings of the display made pictures on this machine and on bsnes.
+Most of the pictures were the same in each dot. The differences are in
+these parts:
+
+- The mosaic effect in the modes with 512 dots.
+- The scroll of a column in the mode 6.
+- The first dot of a line in the modes with 512 dots.
+
+The other emulators do not agree with each other in the first two parts.
+
+The machine also ran 16 homebrew programs with the same buttons as Snes9x.
+A comparison by eye found no wrong picture. The sound of one program was
+compared with bsnes, one sample at a time. The samples were the same, but
+four notes started up to half a millisecond earlier. Those ROM files are
+not in the repository.
 
 The Android CI lane runs the APK on an x86-64 emulator with
 `emulator_check.py`. The check reads the log lines of the app and the

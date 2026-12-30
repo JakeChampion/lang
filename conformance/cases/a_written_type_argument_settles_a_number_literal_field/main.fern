@@ -11,7 +11,7 @@ function wrap[T](t: T): Box[T] {
   return Box[T] { v: t };
 }
 
-function main(): void {
+function main(): () {
   let f = Box[f64] { v: 2 };
   print(f.v / 4.0);
   let g = Box[f32] { v: 3 };

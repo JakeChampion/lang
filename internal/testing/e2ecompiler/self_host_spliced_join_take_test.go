@@ -54,7 +54,7 @@ function h3_respond(own c: Conns, i: i32, id: i64, resp: Resp): Conns {
   return Conns { ...c, quic: Q { ...q, conns: q.conns.with(i, respond(q.conns[i].with_date(c.date), id, resp)) } };
 }
 
-function main(): void {
+function main(): () {
   let conns: Conn[] = [];
   for i in 0..4 {
     conns = conns.append(Conn { n: i as i64, date: "", log: [] });

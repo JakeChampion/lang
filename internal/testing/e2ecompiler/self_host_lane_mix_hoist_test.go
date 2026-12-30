@@ -10,7 +10,7 @@ import (
 
 // The step of mix_row in std/android/draw. The narrow holds each half to 255
 // with a splat, two times in the step, and the loop has no call.
-const laneMixHoistProg = `@noinline function mix(to: usize, from: usize, n: i32, w: i32): void {
+const laneMixHoistProg = `@noinline function mix(to: usize, from: usize, n: i32, w: i32): () {
   let opaque = __u16x8_of(0, 0, 0, 255, 0, 0, 0, 255);
   let k = __u16x8_splat(w);
   let keep = __u16x8_splat(256 - w);

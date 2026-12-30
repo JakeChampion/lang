@@ -5,7 +5,7 @@ import "std/async";
 import "std/clock";
 import "std/time";
 
-function nap(ms: i64): void {
+function nap(ms: i64): () {
   let none: i32[] = [];
   let wake = async.wait_any(none, Some(clock.instant().add(time.duration_millis(ms))));
 }

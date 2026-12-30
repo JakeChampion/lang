@@ -33,7 +33,7 @@ function inst(k: i32, v: i32, args: i32[], imm: i32, name: string): SInst {
 function call(v: i32, a: i32, name: string): SInst {
   return inst(9, v, [a], 0, name);
 }
-@noinline function expect(f: SFunc, modes: i32[], owned: bool, status: i32, phrase: string, id: i32): void {
+@noinline function expect(f: SFunc, modes: i32[], owned: bool, status: i32, phrase: string, id: i32): () {
   let n = 0;
   for b in f.blocks {
     n += b.id + b.insts.len() + b.term.t + b.preds.len();

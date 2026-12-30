@@ -109,7 +109,7 @@ function tag(st: [u8], s: [u8]): u8[] {
 }
 
 // The state has another holder (starts in main), so the kernel copies it before it writes.
-function sweep(name: string, st: u8[], n: i32, msg: u8[]): void {
+function sweep(name: string, st: u8[], n: i32, msg: u8[]): () {
   let out: u8[] = __poly1305_blocks(st, msg, 5, n);
   print(name + " " + n.to_string() + " " + hex(out));
 }

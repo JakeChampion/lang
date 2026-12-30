@@ -25,7 +25,7 @@ struct Scan { limits: Limits, file_bytes: i64, at: i64, boxes: i32, operations: 
 
 struct Header { kind: u32, start: i64, data: i64, end: i64 }
 
-pub(package) function validate(bytes: i64, limits: Limits): Result[void, source.ReadError] {
+pub(package) function validate(bytes: i64, limits: Limits): Result[(), source.ReadError] {
   if (bytes < 8i64) {
     return Err(source.ReadAudio(pcm.Truncated));
   }

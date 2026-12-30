@@ -178,7 +178,7 @@ func TestSelfHostFreestandingTargets(t *testing.T) {
 		{"log-refused-arm64", "arm64-freestanding", "function main(): i32 {\n    print(\"x\");\n    return 0;\n}\n"},
 		{"log-refused-x86", "x86-64-freestanding", "function main(): i32 {\n    print(\"x\");\n    return 0;\n}\n"},
 		{"exit-ok", "arm64-freestanding", "function main(): i32 {\n    exit(0);\n    return 0;\n}\n"},
-		{"unreachable-log-ok", "x86-64-freestanding", "function never_called(): void {\n    print(\"x\");\n}\nfunction main(): i32 { return 7; }\n"},
+		{"unreachable-log-ok", "x86-64-freestanding", "function never_called(): () {\n    print(\"x\");\n}\nfunction main(): i32 { return 7; }\n"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			src := filepath.Join(dir, "fs_"+c.name+".fern")

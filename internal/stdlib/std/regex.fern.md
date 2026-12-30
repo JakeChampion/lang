@@ -2800,7 +2800,7 @@ function __rx_group_ref(c: Captures, name: string): i32 {
   return n;
 }
 
-function __rx_expand_into(h: usize, tmpl: string, c: Captures): void {
+function __rx_expand_into(h: usize, tmpl: string, c: Captures): () {
   let lit = 0;
   let i = 0;
   while (i < tmpl.len()) {
@@ -2904,7 +2904,7 @@ function __rx_child_size(child: RNode, overhead: i32, budget: i32): i32 {
 }
 
 // Records the first error of a parse.
-function __rx_error(cx: RCtx, kind: CompileErrorKind, offset: i32): void {
+function __rx_error(cx: RCtx, kind: CompileErrorKind, offset: i32): () {
   if let None = cx.errors.get() {
     cx.errors.set(Some(CompileError { kind: kind, offset: offset }));
   }
@@ -5164,7 +5164,7 @@ struct SxCtx {
   name_spans: Cell[i32[]],
   checks: Cell[SxCheck[]],
   deep: Cell[i32[]],
-  on_literal: Option[(i32) => void],
+  on_literal: Option[(i32) => ()],
 }
 
 // An item of a set, or a primitive: its kind, its offsets, and for a
@@ -5197,7 +5197,7 @@ pub function check(pattern: string, unicode: bool): Option[SyntaxError] {
 
 // As check, visiting each literal code point (including range endpoints)
 // in the parsed pattern. Escapes are decoded before the visit.
-pub function check_literals(pattern: string, unicode: bool, on_literal: Option[(i32) => void]): Option[SyntaxError] {
+pub function check_literals(pattern: string, unicode: bool, on_literal: Option[(i32) => ()]): Option[SyntaxError] {
   let none: string[] = [];
   let spans: i32[] = [];
   let checks: SxCheck[] = [];
@@ -5977,7 +5977,7 @@ function __sx_set_item(cx: SxCtx, j: i32, ws: bool, u: bool): SxItem {
 }
 
 // Records a literal of a set outside ASCII, which `(?-u)` does not allow.
-function __sx_set_literal(cx: SxCtx, x: SxItem, u: bool): void {
+function __sx_set_literal(cx: SxCtx, x: SxItem, u: bool): () {
   if (x.kind == SX_LITERAL) {
     __sx_literal(cx, x.cp);
   }
@@ -5986,7 +5986,7 @@ function __sx_set_literal(cx: SxCtx, x: SxItem, u: bool): void {
   }
 }
 
-function __sx_literal(cx: SxCtx, cp: i32): void {
+function __sx_literal(cx: SxCtx, cp: i32): () {
   if let Some(visit) = cx.on_literal {
     visit(cp);
   }

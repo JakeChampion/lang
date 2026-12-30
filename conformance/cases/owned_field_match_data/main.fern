@@ -14,7 +14,7 @@ struct Reply { status: i32, body: Payload }
 
 enum Tail { Empty, File(Handle), Chunk(Producer) }
 
-function inspect(reply: Reply): void {
+function inspect(reply: Reply): () {
   assert(reply.status == 200);
 }
 

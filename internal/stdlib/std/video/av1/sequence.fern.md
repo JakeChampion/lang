@@ -316,7 +316,7 @@ function color(input: [u8], at: i64, profile: i32): Result[Color, frame.VideoErr
   return sampling(input, Color { at: next2, depth: precision, mono: mono, primaries: primaries, transfer: transfer, matrix: matrix, full: false, x: 0, y: 0, position: 0 }, profile);
 }
 
-function trailing(input: [u8], at: i64): Result[void, frame.VideoError] {
+function trailing(input: [u8], at: i64): Result[(), frame.VideoError] {
   let (next0, one) = read(input, at, 1)?;
   if (one != 1u32) {
     return Err(frame.Header);

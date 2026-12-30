@@ -18,16 +18,16 @@ import "./ui";
 // the sound of `blocks`, and `quiet` closes the audio stream. `random` gives the seed of a game.
 pub struct Device {
   read: (string) => string,
-  write: (string, string) => void,
+  write: (string, string) => (),
   size: (usize) => (i32, i32),
   lock: (usize) => draw.Frame,
-  post: (draw.Frame) => void,
-  immersive: (bool) => void,
-  keep_screen_on: (bool) => void,
-  finish: () => void,
-  request_frame: () => void,
-  sound: (i32) => void,
-  quiet: () => void,
+  post: (draw.Frame) => (),
+  immersive: (bool) => (),
+  keep_screen_on: (bool) => (),
+  finish: () => (),
+  request_frame: () => (),
+  sound: (i32) => (),
+  quiet: () => (),
   random: () => i32,
 }
 
@@ -166,7 +166,7 @@ function ended(own s: App): App {
 }
 
 // The first of the sounds `sounds` plays when the sound is on.
-function heard(s: App, game: blocks.Game): void {
+function heard(s: App, game: blocks.Game): () {
   let first = sound.pick(game.sounds);
   if (s.sound && first != 0) {
     s.dev.sound(first);
@@ -237,7 +237,7 @@ function dragged(own s: App, x: f32, y: f32): App {
 }
 
 // Writes a log line when `game` has a new piece.
-function note(s: App, game: blocks.Game): void {
+function note(s: App, game: blocks.Game): () {
   if (game.count > s.game.count) {
     log.info("blocks: pieces " + game.count.to_string());
   }

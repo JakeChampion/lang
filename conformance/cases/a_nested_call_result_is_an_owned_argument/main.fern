@@ -3,7 +3,7 @@
 // result of the inner call.
 struct Handle { fd: i32 }
 
-function (own h: Handle) close(): void {}
+function (own h: Handle) close(): () {}
 
 struct Box { h: Handle }
 
@@ -27,7 +27,7 @@ function consume(own h: Handle): i32 {
   return h.fd;
 }
 
-function main(): void {
+function main(): () {
   print(consume(id(make(1))));
   print(wrap(make(2)).done());
   print(id(id(wrap(id(make(3))))).done());

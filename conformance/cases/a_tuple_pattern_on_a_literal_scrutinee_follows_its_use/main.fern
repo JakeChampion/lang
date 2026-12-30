@@ -2,7 +2,7 @@ function id[T](x: T): T {
   return x;
 }
 
-function main(): void {
+function main(): () {
   match (250, 1) {
     (a, b) => {
       let x: u8 = a;

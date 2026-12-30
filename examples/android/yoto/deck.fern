@@ -324,7 +324,7 @@ pub enum Msg {
   SaveGroup,
   DeleteGroup,
   GroupSaved(i64, Result[api.Group, api.Failure]),
-  GroupDeleted(i64, string, Result[void, api.Failure]),
+  GroupDeleted(i64, string, Result[(), api.Failure]),
   FilterGroup(string),
   ToggleSort,
   DownloadedOnly,
@@ -344,7 +344,7 @@ pub enum Msg {
   PhoneEvent(i32, usize),
   RetrySignIn,
   LibraryLoaded(Result[api.Library, api.Failure]),
-  CommandSent(i64, Result[void, api.Failure]),
+  CommandSent(i64, Result[(), api.Failure]),
   OpenTools(panel_tools.Page),
   CloseTools,
   EnableEditing,
@@ -436,7 +436,7 @@ pub enum Msg {
   ChapterSleep,
   MoveToPlayer(string),
   MoveToPhone,
-  PlaybackMoved(i64, i64, string, bool, Result[void, api.Failure]),
+  PlaybackMoved(i64, i64, string, bool, Result[(), api.Failure]),
   ResumeBookmark(listening.Bookmark),
   RemoveBookmark(string, string),
   SetSleep(i32),
@@ -542,7 +542,7 @@ pub function with_cover_pipe(m: Model, open_pipe: () => (i32, i32)): Model {
   return Model { ...m, cover_pipe: open_pipe };
 }
 
-function close_pipe(fd: i32): void {
+function close_pipe(fd: i32): () {
   if (fd >= 0) {
     unsafe {
       let closed = __fd_close(fd);
@@ -4781,8 +4781,8 @@ function library_status(m: Model, has_matches: bool): string {
   return "";
 }
 
-function menu_icon(color: i32): (draw.Frame, i32, i32, i32, i32) => void {
-  return (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): void => {
+function menu_icon(color: i32): (draw.Frame, i32, i32, i32, i32) => () {
+  return (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): () => {
     let gap = h / 7;
     for i in -1..2 {
       f.disc(x + w / 2, y + h / 2 + i * gap, (w / 23).max(1), color);

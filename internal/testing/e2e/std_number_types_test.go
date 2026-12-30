@@ -16,7 +16,7 @@ func TestStdWrongNumberIsRefused(t *testing.T) {
 	for _, tc := range []struct{ name, module, body, want string }{
 		{"a descriptor taken as a request", "fetch", "function f(sh: fetch.Shared, fd: i32): bool { return sh.take(fd).is_some(); }", "expected fetch.MailId, got i32"},
 		{"a request closed as a descriptor", "fetch", "function f(sh: fetch.Shared): i32 { return sh.close(sh.await_connection(\"a\")); }", "expected i32, got fetch.MailId"},
-		{"a request that was not sent", "fetch", "function f(sh: fetch.Shared, fd: i32, out: http.Outgoing): void { sh.abandon(sh.submit(fd, out)); }", "expected fetch.MailId, got Option[fetch.MailId]"},
+		{"a request that was not sent", "fetch", "function f(sh: fetch.Shared, fd: i32, out: http.Outgoing): () { sh.abandon(sh.submit(fd, out)); }", "expected fetch.MailId, got Option[fetch.MailId]"},
 		{"a port as a connection", "tcp", "function f(l: tcp.Listener): tcp.Listener { return l.close(80); }", "expected tcp.ConnectionId, got i32"},
 		{"a connection that lost its generation", "user_net", "import \"std/tcp\";\nfunction f(n: user_net.Net, id: tcp.ConnectionId): user_net.Net { return n.close(id); }", "expected user_net.Socket, got tcp.ConnectionId"},
 		{"a stream and an error code in the wrong order", "http/h2", "function f(c: h2.Conn, id: h2.StreamId): h2.Step { return c.reset(8, id); }", "expected h2.StreamId, got i32"},

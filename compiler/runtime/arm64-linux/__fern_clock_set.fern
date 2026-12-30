@@ -1,4 +1,4 @@
-function __fern_clock_set(sec: i64, nsec: i64): Result[void, IoError] {
+function __fern_clock_set(sec: i64, nsec: i64): Result[(), IoError] {
   let ts = __raw_scratch(16);
   __store_i64(ts, sec);
   __store_i64(ts + 8, nsec);

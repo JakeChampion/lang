@@ -1,4 +1,4 @@
-function __fern_pp_tables(base: usize, out: usize, buf: usize): void {
+function __fern_pp_tables(base: usize, out: usize, buf: usize): () {
   let count: usize = __load_i64(base) as usize;
   let last: usize = 0;
   let r: usize = 0;

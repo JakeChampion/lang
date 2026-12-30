@@ -35,12 +35,12 @@ pub function activity_class(e: jni.Env): Result[ActivityClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ActivityClass) release(e: jni.Env): void {
+pub function (c: ActivityClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
 // android.app.Activity.startActivityForResult(Landroid/content/Intent;I)V
-pub function (c: ActivityClass) start_activity_for_result(e: jni.Env, self: Activity, a0: Intent, a1: i32): Result[void, jni.JavaError] {
+pub function (c: ActivityClass) start_activity_for_result(e: jni.Env, self: Activity, a0: Intent, a1: i32): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.jvalue_set_int(args, 1, a1 as usize);
@@ -83,7 +83,7 @@ pub function content_resolver_class(e: jni.Env): Result[ContentResolverClass, jn
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ContentResolverClass) release(e: jni.Env): void {
+pub function (c: ContentResolverClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -112,7 +112,7 @@ pub function (c: ContentResolverClass) query(e: jni.Env, self: ContentResolver, 
 }
 
 // android.content.ContentResolver.releasePersistableUriPermission(Landroid/net/Uri;I)V
-pub function (c: ContentResolverClass) release_persistable_uri_permission(e: jni.Env, self: ContentResolver, a0: Uri, a1: i32): Result[void, jni.JavaError] {
+pub function (c: ContentResolverClass) release_persistable_uri_permission(e: jni.Env, self: ContentResolver, a0: Uri, a1: i32): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.jvalue_set_int(args, 1, a1 as usize);
@@ -123,7 +123,7 @@ pub function (c: ContentResolverClass) release_persistable_uri_permission(e: jni
 }
 
 // android.content.ContentResolver.takePersistableUriPermission(Landroid/net/Uri;I)V
-pub function (c: ContentResolverClass) take_persistable_uri_permission(e: jni.Env, self: ContentResolver, a0: Uri, a1: i32): Result[void, jni.JavaError] {
+pub function (c: ContentResolverClass) take_persistable_uri_permission(e: jni.Env, self: ContentResolver, a0: Uri, a1: i32): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.jvalue_set_int(args, 1, a1 as usize);
@@ -162,7 +162,7 @@ pub function context_class(e: jni.Env): Result[ContextClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ContextClass) release(e: jni.Env): void {
+pub function (c: ContextClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -208,7 +208,7 @@ pub function intent_class(e: jni.Env): Result[IntentClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: IntentClass) release(e: jni.Env): void {
+pub function (c: IntentClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -278,12 +278,12 @@ pub function cursor_class(e: jni.Env): Result[CursorClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: CursorClass) release(e: jni.Env): void {
+pub function (c: CursorClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
 // android.database.Cursor.close()V
-pub function (c: CursorClass) close(e: jni.Env, self: Cursor): Result[void, jni.JavaError] {
+pub function (c: CursorClass) close(e: jni.Env, self: Cursor): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   jni.invoke(e, 9, self.ref, c.id_close, args);
   jni.free_buffer(args);
@@ -353,7 +353,7 @@ pub function uri_class(e: jni.Env): Result[UriClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: UriClass) release(e: jni.Env): void {
+pub function (c: UriClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -413,7 +413,7 @@ pub function documents_contract_class(e: jni.Env): Result[DocumentsContractClass
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: DocumentsContractClass) release(e: jni.Env): void {
+pub function (c: DocumentsContractClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -491,7 +491,7 @@ pub function classes(e: jni.Env): Result[Classes, jni.JavaError] {
 }
 
 // Deletes the reference to each class. Do not use `c` after this call.
-pub function (c: Classes) release(e: jni.Env): void {
+pub function (c: Classes) release(e: jni.Env): () {
   c.activity.release(e);
   c.content_resolver.release(e);
   c.context.release(e);

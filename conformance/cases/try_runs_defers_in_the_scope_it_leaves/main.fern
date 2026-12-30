@@ -70,7 +70,7 @@ function in_lambda(n: i32): Result[i32, string] {
   return r;
 }
 
-function show(r: Result[i32, string]): void {
+function show(r: Result[i32, string]): () {
   match (r) {
     Ok(v) => {
       print(f"ok {v}");

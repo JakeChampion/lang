@@ -11,7 +11,7 @@ impl Container for Strs {
   function (self: Self) first(): Self::Item { return self.xs[0]; }
 }
 
-function main(): void {
+function main(): () {
   let c: dyn Container[Item = i32] = Strs { xs: ["a"] };
   let n: i32 = c.first();
   print(n.to_string());

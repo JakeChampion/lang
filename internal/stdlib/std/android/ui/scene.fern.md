@@ -62,7 +62,7 @@ pub enum Paint {
   Outline(i32, i32, i32),
   Label(string, i32, i32, i32, i32),
   Picture(string, draw.Image, i32),
-  Custom(string, i32, (draw.Frame, i32, i32, i32, i32) => void),
+  Custom(string, i32, (draw.Frame, i32, i32, i32, i32) => ()),
 }
 
 // What a tap or a long press does: a name, and a number that tells one
@@ -393,7 +393,7 @@ function radius_in(r: i32, w: i32, h: i32): i32 {
 }
 
 // A rounded line of `width` pixels along the edge of the box of `n`.
-function outline(fr: draw.Frame, n: Node, color: i32, r0: i32, width: i32): void {
+function outline(fr: draw.Frame, n: Node, color: i32, r0: i32, width: i32): () {
   let r = radius_in(r0, n.w, n.h);
   let band = width.max(r);
   for py in 0..n.h {
@@ -439,7 +439,7 @@ function mixed(over: i32, under: i32, a: i32): i32 {
 // Puts the pixels `under` back outside the rounded corners of the box of
 // `n`, with a smooth edge. `under` has the corner squares as they were
 // before the picture.
-function round_over(fr: draw.Frame, n: Node, r: i32, under: i32[]): void {
+function round_over(fr: draw.Frame, n: Node, r: i32, under: i32[]): () {
   let k = 0;
   for py in 0..n.h {
     for px in 0..n.w {
@@ -460,7 +460,7 @@ function round_over(fr: draw.Frame, n: Node, r: i32, under: i32[]): void {
 // The image scaled to cover the box of `n`, with the middle of it in the
 // box and round corners of `r0`. The pixels that were outside the corners
 // stay.
-function picture(fr: draw.Frame, n: Node, img: draw.Image, r0: i32): void {
+function picture(fr: draw.Frame, n: Node, img: draw.Image, r0: i32): () {
   if (img.width <= 0 || img.height <= 0 || n.w <= 0 || n.h <= 0) {
     return;
   }

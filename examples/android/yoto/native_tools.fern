@@ -118,7 +118,7 @@ function ndef_message(e: jni.Env, tag: usize): jni.Local {
   return jni.call_object(e, tech.ref, "getCachedNdefMessage", "()Landroid/nfc/NdefMessage;", []);
 }
 
-function publish_scan(e: jni.Env, text: string): void {
+function publish_scan(e: jni.Env, text: string): () {
   let local = jni.new_string(e, text);
   let value = jni.new_global_ref(e, local.ref);
   if (!android.tell(e, SCANNED, value.ref)) {
@@ -152,7 +152,7 @@ function tag_id(e: jni.Env, tag: usize): string {
 }
 
 @jni("dev.fern.storydeck.CardReader implements android.nfc.NfcAdapter$ReaderCallback", "void onTagDiscovered(android.nfc.Tag)")
-pub function discovered(e: jni.Env, reader: usize, tag: usize): void {
+pub function discovered(e: jni.Env, reader: usize, tag: usize): () {
   let uid = tag_id(e, tag);
   let message = ndef_message(e, tag);
   if (!healthy(e, message.ref)) {
@@ -177,7 +177,7 @@ pub function discovered(e: jni.Env, reader: usize, tag: usize): void {
   publish_scan(e, uid + "|");
 }
 
-function release(e: jni.Env, recorder: usize): void {
+function release(e: jni.Env, recorder: usize): () {
   let closed = jni.call_void(e, recorder, "release", "()V", []);
 }
 

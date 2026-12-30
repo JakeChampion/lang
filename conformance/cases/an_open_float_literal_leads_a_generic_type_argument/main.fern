@@ -6,7 +6,7 @@ function first[T](a: T, b: T): T {
   return a;
 }
 
-function main(): void {
+function main(): () {
   let q = 0.1;
   print(first(q, 1.5));
   let s: f32 = q;

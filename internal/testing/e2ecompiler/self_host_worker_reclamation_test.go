@@ -18,7 +18,7 @@ import (
 const workerRegionGrowthProg = `import "std/worker";
 import "std/string";
 
-function report(tag: string): void {
+function report(tag: string): () {
   match (read_file("/proc/self/status")) {
     Ok(text) => {
       for line in text.split("\n") {

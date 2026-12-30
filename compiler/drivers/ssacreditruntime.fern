@@ -15,13 +15,13 @@ import "../lexer";
 import "../parser";
 import "./ssacreditboxed" as boxed;
 
-function require(ok: bool, code: i32): void {
+function require(ok: bool, code: i32): () {
   if (!ok) {
     exit(code);
   }
 }
 
-function declaration(selected: physicalbody.Lowered, i: i32, arity: i32): void {
+function declaration(selected: physicalbody.Lowered, i: i32, arity: i32): () {
   require(selected.declarations[i].len() > 0, 115);
   let matches = 0;
   for c in selected.contracts {
@@ -37,11 +37,11 @@ function symbol(selected: physicalbody.Lowered, i: i32): string {
   return if (i < selected.declarations.len()) { selected.declarations[i] } else { selected.bodies[i].name };
 }
 
-function parity(src: string, selected: physicalbody.Lowered): void {
+function parity(src: string, selected: physicalbody.Lowered): () {
   parity_bodies(semlower.runtime_bodies(src), selected);
 }
 
-function parity_bodies(direct: irtables.Lowered[], selected: physicalbody.Lowered): void {
+function parity_bodies(direct: irtables.Lowered[], selected: physicalbody.Lowered): () {
   require(ircore.lowered_digest(irtables.lowered_results(direct)) == ircore.lowered_digest(irtables.lowered_results(selected.bodies)), 111);
   require(direct.len() == selected.bodies.len(), 112);
   let i = 0;
@@ -68,7 +68,7 @@ function graphs(selected: physicalbody.Lowered): ssa.SFunc[] {
   return out;
 }
 
-function wrapper(src: string, exiting: bool, state: asmcore.EmitState): void {
+function wrapper(src: string, exiting: bool, state: asmcore.EmitState): () {
   let mod = boxed.parsed(src, ["parent", "replace", "handoff"]);
   let selected = state.rt_lower(mod);
   parity_bodies(semlower.runtime_module_lowering(mod).bodies, selected);
@@ -93,7 +93,7 @@ function wrapper(src: string, exiting: bool, state: asmcore.EmitState): void {
   require(abi.check_wrapper_final(sub, fs, "handoff", "replace", "__sem_drop_Parent", "__sem_release_Parent", ["require"]).ok == !exiting, 125);
 }
 
-pub function run(src: string, exiting: bool): void {
+pub function run(src: string, exiting: bool): () {
   let application = semlower.driven(parser.parse_module(lexer.tokenize("")), "x86-64-linux");
   let state = asmcore.EmitState { ...asmcore.new_state(), rt_lower: application.sub.rt_lower };
   wrapper(src, exiting, state);
@@ -103,7 +103,7 @@ pub function run(src: string, exiting: bool): void {
   require(selected.declarations.len() == 1 && selected.declarations[0] == "__fern_str_cmp", 126);
   let empty = state.rt_lower(parser.parse_module(lexer.tokenize("")));
   require(empty.declarations.len() == 0 && empty.bodies.len() == 0, 127);
-  let finalizing = "struct Token { n: i32 }\nstruct Other { n: i64 }\ntrait Drop { function (self: Self) drop(): void; }\nimpl Drop for Token { function (self: Self) drop(): void {} }\nimpl Drop for Other { function (self: Self) drop(): void {} }\nfunction read(own x: Token): i32 { return x.n; }\nfunction read_other(own x: Other): i64 { return x.n; }\n";
+  let finalizing = "struct Token { n: i32 }\nstruct Other { n: i64 }\ntrait Drop { function (self: Self) drop(): (); }\nimpl Drop for Token { function (self: Self) drop(): () {} }\nimpl Drop for Other { function (self: Self) drop(): () {} }\nfunction read(own x: Token): i32 { return x.n; }\nfunction read_other(own x: Other): i64 { return x.n; }\n";
   let owned = state.rt_lower(parser.parse_module(lexer.tokenize(finalizing)));
   parity(finalizing, owned);
   require(owned.finalizers.len() == 2 && owned.finalizers[0].receiver == "Token" && owned.finalizers[1].receiver == "Other", 128);

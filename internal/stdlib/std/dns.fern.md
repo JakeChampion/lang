@@ -2653,7 +2653,7 @@ function settled(own race: Race): (Option[Socket], Race) {
   return (won, Race { open: keep, next: race.next, due: due, last: last });
 }
 
-function close_all(own open: Option[Socket][]): void {
+function close_all(own open: Option[Socket][]): () {
   let left = open;
   let i = 0;
   while (i < left.len()) {

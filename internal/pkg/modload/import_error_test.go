@@ -113,17 +113,17 @@ func TestQualifiedTypeRefusals(t *testing.T) {
 		main string
 		want string
 	}{
-		{"private enum", "function main(): void {\n  let a: Option[lib.Hidden] = None;\n}\n",
+		{"private enum", "function main(): () {\n  let a: Option[lib.Hidden] = None;\n}\n",
 			"main.fern:3:3: error[E087]: lib.Hidden is not exported (declare it as `pub enum Hidden …` to make it accessible from other modules)"},
-		{"private trait", "function f(x: dyn lib.Quiet): void {}\nfunction main(): void {}\n",
+		{"private trait", "function f(x: dyn lib.Quiet): () {}\nfunction main(): () {}\n",
 			"main.fern:2:1: error[E087]: lib.Quiet is not exported (declare it as `pub trait Quiet …` to make it accessible from other modules)"},
-		{"private enum as a type argument of a call", "function main(): void {\n  let n = size_of[lib.Hidden]();\n}\n",
+		{"private enum as a type argument of a call", "function main(): () {\n  let n = size_of[lib.Hidden]();\n}\n",
 			"main.fern:3:22: error[E087]: lib.Hidden is not exported (declare it as `pub enum Hidden …` to make it accessible from other modules)"},
-		{"private struct in a pattern", "function f(l: lib.Line): i32 {\n  return match (l) {\n    lib.Priv { n } => n,\n    _ => 0,\n  };\n}\nfunction main(): void {}\n",
+		{"private struct in a pattern", "function f(l: lib.Line): i32 {\n  return match (l) {\n    lib.Priv { n } => n,\n    _ => 0,\n  };\n}\nfunction main(): () {}\n",
 			"main.fern:4:5: error[E087]: lib.Priv is not exported (declare it as `pub struct Priv …` to make it accessible from other modules)"},
-		{"cast", "function main(): void {\n  let z = 1;\n  print(2 as lib.Hidden);\n}\n",
+		{"cast", "function main(): () {\n  let z = 1;\n  print(2 as lib.Hidden);\n}\n",
 			"main.fern:4:11: error[E087]: lib.Hidden is not exported (declare it as `pub enum Hidden …` to make it accessible from other modules)"},
-		{"lambda", "function main(): void {\n  let z = 1;\n  print(((x: lib.Priv) => 1)(2));\n}\n",
+		{"lambda", "function main(): () {\n  let z = 1;\n  print(((x: lib.Priv) => 1)(2));\n}\n",
 			"main.fern:4:10: error[E087]: lib.Priv is not exported (declare it as `pub struct Priv …` to make it accessible from other modules)"},
 	}
 	for _, tc := range cases {

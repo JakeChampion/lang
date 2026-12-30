@@ -59,7 +59,7 @@ function failure(): i32 {
   return 3;
 }
 
-function die(msg: string): void {
+function die(msg: string): () {
   gnu.error(msg);
   exit(invalid());
 }
@@ -175,7 +175,7 @@ function prev(s: S): string {
   return s.ops[s.i - 1];
 }
 
-function require_arg(s: S): void {
+function require_arg(s: S): () {
   if (!has(s)) {
     die("syntax error: missing argument after " + diagnostic.quote(prev(s)));
   }
@@ -428,7 +428,7 @@ function eval_or(s0: S, ev: bool): (string, S) {
   return (l, s);
 }
 
-function sole_option(argv: string[]): void {
+function sole_option(argv: string[]): () {
   if (argv.len() != 2) {
     return;
   }

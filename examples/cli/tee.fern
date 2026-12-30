@@ -8,7 +8,7 @@ function open_output(path: string, append: bool): Result[Writer, IoError] {
   return open_writer(path);
 }
 
-function write_output(path: string, append: bool, bytes: u8[]): Result[void, IoError] {
+function write_output(path: string, append: bool, bytes: u8[]): Result[(), IoError] {
   let w = open_output(path, append)?;
   let written = w.write_bytes(bytes);
   let closed = w.close();

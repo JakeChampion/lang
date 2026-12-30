@@ -90,7 +90,7 @@ pub function to_html(src: u8[], o: Options): u8[] {
 }
 
 // Writes the HTML of the CommonMark document `src` to the byte builder `out`.
-pub function render(out: usize, src: u8[], o: Options): void {
+pub function render(out: usize, src: u8[], o: Options): () {
   let d = blocks.parse_options(src, o.sourcepos, o.tables);
   let s = start(o);
   for r in 0..d.count() {
@@ -140,7 +140,7 @@ function start(o: Options): State {
 // `sourcepos` is set, in the start tag `text` of the record `r`. The
 // attribute goes before the byte `at` of the tag.
 @inline
-function tag(out: usize, d: blocks.Doc, r: i32, s: State, text: string, at: i32): void {
+function tag(out: usize, d: blocks.Doc, r: i32, s: State, text: string, at: i32): () {
   if (!s.o.sourcepos) {
     buf_push(out, text);
     return;
@@ -149,7 +149,7 @@ function tag(out: usize, d: blocks.Doc, r: i32, s: State, text: string, at: i32)
   positioned_tag(out, text, at, sl, sc, el, ec);
 }
 
-function positioned_tag(out: usize, text: string, at: i32, sl: i32, sc: i32, el: i32, ec: i32): void {
+function positioned_tag(out: usize, text: string, at: i32, sl: i32, sc: i32, el: i32, ec: i32): () {
   buf_push_range(out, text, 0, at);
   buf_push(out, " data-sourcepos=\"" + sl.to_string() + ":" + sc.to_string() + "-" + el.to_string() + ":" + ec.to_string() + "\"");
   buf_push_range(out, text, at, text.len());
@@ -216,7 +216,7 @@ function push(s: State, v: i32, open: bool): State {
 }
 
 // Starts a new line of output when the output does not end with a line feed.
-function cr(out: usize, open: bool): void {
+function cr(out: usize, open: bool): () {
   if (open) {
     buf_push_byte(out, 10);
   }
@@ -240,7 +240,7 @@ function leave(out: usize, d: blocks.Doc, r: i32, s: State): State {
   return State { ...s, open: false, depth: s.depth - 1 };
 }
 
-function list_start(out: usize, d: blocks.Doc, r: i32, s: State): void {
+function list_start(out: usize, d: blocks.Doc, r: i32, s: State): () {
   let start = d.value(r);
   if (!d.has_flag(r, blocks.F_ORDERED)) {
     tag(out, d, r, s, "<ul>\n", 3);
@@ -315,7 +315,7 @@ function paragraph(out: usize, d: blocks.Doc, r: i32, s: State): State {
   return paragraph_lines(out, d, r, s, from, to);
 }
 
-function table_tag(out: usize, d: blocks.Doc, r: i32, s: State, header: i32, to: i32, width: i32): void {
+function table_tag(out: usize, d: blocks.Doc, r: i32, s: State, header: i32, to: i32, width: i32): () {
   if (!s.o.sourcepos) {
     buf_push(out, "<table>\n");
     return;
@@ -332,7 +332,7 @@ function table_tag(out: usize, d: blocks.Doc, r: i32, s: State, header: i32, to:
 
 // Paragraph segments omit leading whitespace. A top-level HTML block
 // following a table keeps that whitespace on every line.
-function table_html(out: usize, d: blocks.Doc, from: i32, to: i32, s: State): void {
+function table_html(out: usize, d: blocks.Doc, from: i32, to: i32, s: State): () {
   if (!s.o.unsafe_html) {
     buf_push(out, inlines.OMITTED);
     buf_push_byte(out, 10);
@@ -377,7 +377,7 @@ function paragraph_lines(out: usize, d: blocks.Doc, r: i32, s: State, from: i32,
 }
 
 // The lines `from` to `to`, each with a line feed after it.
-function lines(out: usize, d: blocks.Doc, from: i32, to: i32): void {
+function lines(out: usize, d: blocks.Doc, from: i32, to: i32): () {
   for k in from..to {
     let s = d.segs[k];
     for _ in 0..blocks.seg_pad(s) {
@@ -388,7 +388,7 @@ function lines(out: usize, d: blocks.Doc, from: i32, to: i32): void {
   }
 }
 
-function code(out: usize, d: blocks.Doc, r: i32, st: State): void {
+function code(out: usize, d: blocks.Doc, r: i32, st: State): () {
   let t = st.w.t;
   let from = d.from(r);
   let to = d.to(r);

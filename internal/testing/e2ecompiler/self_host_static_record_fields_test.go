@@ -33,7 +33,7 @@ func TestSelfHostRecordOfStaticBoxesIsStatic(t *testing.T) {
 
 const staticRecordSrc = `struct Pair { names: string[], vals: i32[] }
 struct Outer { tag: i32, inner: Pair, more: Pair }
-struct Reply { code: i32, inner: Pair, later: Option[() => void], hint: Option[string] }
+struct Reply { code: i32, inner: Pair, later: Option[() => ()], hint: Option[string] }
 
 function fresh(): Pair {
   let names: string[] = [];

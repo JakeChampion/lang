@@ -13,7 +13,7 @@ function fresh(n: i32): Search {
   return Search { found: Found { places: [n, n], trailer: [n] }, waste: 10i64 };
 }
 
-function note(k: i32): void {
+function note(k: i32): () {
   print(k);
 }
 

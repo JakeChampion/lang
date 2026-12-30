@@ -4,7 +4,7 @@ function id[T](x: T): T {
   return x;
 }
 
-function main(): void {
+function main(): () {
   let p = [(4, 250)][0];
   let q: u8 = p.1;
   print(q);

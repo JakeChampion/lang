@@ -150,7 +150,7 @@ pub function allowed(ctx: usize): bool {
 }
 
 // Shows the dialog of the permission. The answer comes with the next Resume.
-pub function ask(ctx: usize): void {
+pub function ask(ctx: usize): () {
   if (!allowed(ctx)) {
     android.request_permissions(ctx, [RECORD]);
   }
@@ -210,7 +210,7 @@ function made(e: jni.Env, activity: bindings.Context): Result[Recognizer, jni.Ja
   return Ok(Recognizer { listener: kept, handler: commands });
 }
 
-function forget(e: jni.Env, r: Recognizer): void {
+function forget(e: jni.Env, r: Recognizer): () {
   r.handler.close(e);
   jni.delete_global_ref(e, r.listener);
 }
@@ -291,7 +291,7 @@ pub function cancel(ctx: usize, r: Recognizer): bool {
 
 // Destroys the SpeechRecognizer on the main thread, and deletes the
 // references of the loop thread. Call it before Destroy.
-pub function close(ctx: usize, r: Recognizer): void {
+pub function close(ctx: usize, r: Recognizer): () {
   let sent = send(ctx, r, RELEASE);
   forget(android.env(ctx), r);
 }
@@ -338,7 +338,7 @@ function handle(e: jni.Env, listener: usize, msg: usize): u8 {
   return 1u8;
 }
 
-function command(e: jni.Env, c: bindings.Classes, listener: usize, msg: usize): Result[void, jni.JavaError] {
+function command(e: jni.Env, c: bindings.Classes, listener: usize, msg: usize): Result[(), jni.JavaError] {
   let m = handler.command(e, msg)?;
   let box = bindings.AtomicReference { ref: listener };
   if (m.what == CREATE) {
@@ -366,7 +366,7 @@ function command(e: jni.Env, c: bindings.Classes, listener: usize, msg: usize): 
 }
 
 // Makes the SpeechRecognizer of the listener `box`, which holds it.
-function create(e: jni.Env, c: bindings.Classes, box: bindings.AtomicReference, activity: bindings.Context, on_device: bool): Result[void, jni.JavaError] {
+function create(e: jni.Env, c: bindings.Classes, box: bindings.AtomicReference, activity: bindings.Context, on_device: bool): Result[(), jni.JavaError] {
   let r = if (on_device) { c.speech_recognizer.create_on_device_speech_recognizer(e, activity)? } else { c.speech_recognizer.create_speech_recognizer(e, activity)? };
   if (r.is_null()) {
     return Err(jni.JavaError { text: "no speech recognizer" });
@@ -378,7 +378,7 @@ function create(e: jni.Env, c: bindings.Classes, box: bindings.AtomicReference, 
   return c.atomic_reference.set(e, box, r.object());
 }
 
-function listen(e: jni.Env, c: bindings.Classes, r: bindings.SpeechRecognizer, language: string): Result[void, jni.JavaError] {
+function listen(e: jni.Env, c: bindings.Classes, r: bindings.SpeechRecognizer, language: string): Result[(), jni.JavaError] {
   let intent = c.intent.new(e, ACTION)?;
   let modelled = c.intent.put_extra_string_string(e, intent, EXTRA_MODEL, FREE_FORM)?;
   let partial = c.intent.put_extra_string_boolean(e, intent, EXTRA_PARTIAL, true)?;
@@ -416,7 +416,7 @@ function heard(e: jni.Env, results: usize): string {
 }
 
 // Sends `text` to the loop thread as the event `kind`.
-function post(e: jni.Env, kind: i32, text: string): void {
+function post(e: jni.Env, kind: i32, text: string): () {
   let buf = android.text_buffer(text);
   if (!android.tell(e, kind, buf)) {
     let dropped = android.taken_text(buf);
@@ -436,29 +436,29 @@ pub function handle_message(env: jni.Env, thiz: usize, msg: usize): u8 {
 }
 
 @jni("dev.fern.android.Speech", "void onReadyForSpeech(android.os.Bundle)")
-pub function on_ready(env: jni.Env, thiz: usize, params: usize): void {
+pub function on_ready(env: jni.Env, thiz: usize, params: usize): () {
   let sent = android.tell(env, READY, 0 as usize);
 }
 
 @jni("dev.fern.android.Speech", "void onBeginningOfSpeech()")
-pub function on_beginning(env: jni.Env, thiz: usize): void {}
+pub function on_beginning(env: jni.Env, thiz: usize): () {}
 
 @jni("dev.fern.android.Speech", "void onRmsChanged(float)")
-pub function on_rms(env: jni.Env, thiz: usize, level: f32): void {}
+pub function on_rms(env: jni.Env, thiz: usize, level: f32): () {}
 
 @jni("dev.fern.android.Speech", "void onBufferReceived(byte[])")
-pub function on_buffer(env: jni.Env, thiz: usize, buffer: usize): void {}
+pub function on_buffer(env: jni.Env, thiz: usize, buffer: usize): () {}
 
 @jni("dev.fern.android.Speech", "void onEndOfSpeech()")
-pub function on_end(env: jni.Env, thiz: usize): void {}
+pub function on_end(env: jni.Env, thiz: usize): () {}
 
 @jni("dev.fern.android.Speech", "void onError(int)")
-pub function on_error(env: jni.Env, thiz: usize, code: i32): void {
+pub function on_error(env: jni.Env, thiz: usize, code: i32): () {
   let sent = android.tell(env, FAILED, code as usize);
 }
 
 @jni("dev.fern.android.Speech", "void onResults(android.os.Bundle)")
-pub function on_results(env: jni.Env, thiz: usize, results: usize): void {
+pub function on_results(env: jni.Env, thiz: usize, results: usize): () {
   let text = heard(env, results);
   if (text.len() == 0) {
     let sent = android.tell(env, FAILED, ERROR_NO_MATCH as usize);
@@ -468,7 +468,7 @@ pub function on_results(env: jni.Env, thiz: usize, results: usize): void {
 }
 
 @jni("dev.fern.android.Speech", "void onPartialResults(android.os.Bundle)")
-pub function on_partial(env: jni.Env, thiz: usize, results: usize): void {
+pub function on_partial(env: jni.Env, thiz: usize, results: usize): () {
   let text = heard(env, results);
   if (text.len() > 0) {
     post(env, PARTIAL, text);
@@ -476,5 +476,5 @@ pub function on_partial(env: jni.Env, thiz: usize, results: usize): void {
 }
 
 @jni("dev.fern.android.Speech", "void onEvent(int, android.os.Bundle)")
-pub function on_event(env: jni.Env, thiz: usize, kind: i32, params: usize): void {}
+pub function on_event(env: jni.Env, thiz: usize, kind: i32, params: usize): () {}
 ```

@@ -2212,12 +2212,12 @@ function entry(picture: ui.El[Msg], name: string, detail: string, color: i32): u
 }
 
 // A round button of `side` dp with the icon `paint`, which says `say`.
-function round(paint: (draw.Frame, i32, i32, i32, i32) => void, key: string, side: f64, m: Msg, say: string): ui.El[Msg] {
+function round(paint: (draw.Frame, i32, i32, i32, i32) => (), key: string, side: f64, m: Msg, say: string): ui.El[Msg] {
   return ui.canvas(key, paint).width(side).height(side).background(ui.SURFACE).rounded(side / 2.0).on_tap(m).described(say);
 }
 
 // An icon of `side` dp that does `m` and says `say`.
-function icon(paint: (draw.Frame, i32, i32, i32, i32) => void, key: string, side: f64, m: Msg, say: string): ui.El[Msg] {
+function icon(paint: (draw.Frame, i32, i32, i32, i32) => (), key: string, side: f64, m: Msg, say: string): ui.El[Msg] {
   return ui.canvas(key, paint).width(side).height(side).on_tap(m).described(say);
 }
 
@@ -2553,7 +2553,7 @@ function sleep_label(m: Model): string {
 }
 
 // A star with 5 points, filled, or the edge of a star on `bg`.
-function star_shape(f: draw.Frame, cx: f64, cy: f64, r: f64, color: i32): void {
+function star_shape(f: draw.Frame, cx: f64, cy: f64, r: f64, color: i32): () {
   let xs: f64[] = [];
   let ys: f64[] = [];
   for k in 0..10 {
@@ -2578,8 +2578,8 @@ function star_shape(f: draw.Frame, cx: f64, cy: f64, r: f64, color: i32): void {
   }
 }
 
-function star(color: i32, filled: bool, bg: i32): (draw.Frame, i32, i32, i32, i32) => void {
-  return (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): void => {
+function star(color: i32, filled: bool, bg: i32): (draw.Frame, i32, i32, i32, i32) => () {
+  return (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): () => {
     let r = w.min(h) as f64 * 0.36;
     let (cx, cy) = (x as f64 + w as f64 / 2.0, y as f64 + h as f64 / 2.0 + r * 0.06);
     star_shape(f, cx, cy, r, color);
@@ -2703,7 +2703,7 @@ function spectrum(bars: f64[], ink: i32, dim: i32, live: i32): ui.El[Msg] {
   for b in bars {
     key = key + "," + lit_dots(b).to_string();
   }
-  let paint = (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): void => {
+  let paint = (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): () => {
     let n = if (bars.len() == 0) { tune.BARS } else { bars.len() };
     let step = (w / n).min(h / LEVELS).max(2);
     let dot = (step * 2 / 5).max(1);

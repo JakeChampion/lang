@@ -5,7 +5,7 @@ function id[T](x: T): T {
   return x;
 }
 
-function show(x: string): void {
+function show(x: string): () {
   print(x);
 }
 

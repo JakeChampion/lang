@@ -61,7 +61,7 @@ function show(e: El[Msg]): string {
   return tap + " " + e.label;
 }
 
-function main(): void {
+function main(): () {
   let cover: El[Msg] = El { tap: Some(Msg.A), label: "cover" };
   print(show(column([column([text("a")]), cover])));
   print(show(column([row([row([text("b")])]), cover])));

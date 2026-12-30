@@ -429,7 +429,7 @@ function ent_stat(e: Ent): Result[FileStat, IoError] {
   }
 }
 
-function ent_chown(e: Ent, uid: i32, gid: i32, follow: bool): Result[void, IoError] {
+function ent_chown(e: Ent, uid: i32, gid: i32, follow: bool): Result[(), IoError] {
   match (e.dir) {
     Some(d) => {
       return d.chown(e.name, uid, gid, follow);

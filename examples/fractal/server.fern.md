@@ -217,17 +217,17 @@ Text requests carry an identifier and tile coordinates. Replies prefix PNG data 
 <<Handle socket requests>>=
 function session(state: Stats, session_id: string): websocket.Handlers {
   return websocket.Handlers {
-    open: (connection: websocket.Conn): void => {
+    open: (connection: websocket.Conn): () => {
       state.sockets.set(state.sockets.get() + 1);
       let sent = connection.send_text(state.view(clock.unix_millis()).to_json());
     },
-    message: (connection: websocket.Conn, message: websocket.Message): void => on_message(state, session_id, connection, message),
-    drain: (connection: websocket.Conn): void => {},
-    close: (connection: websocket.Conn, code: i32, reason: string): void => { state.sockets.set(state.sockets.get() - 1); },
+    message: (connection: websocket.Conn, message: websocket.Message): () => on_message(state, session_id, connection, message),
+    drain: (connection: websocket.Conn): () => {},
+    close: (connection: websocket.Conn, code: i32, reason: string): () => { state.sockets.set(state.sockets.get() - 1); },
   };
 }
 
-function on_message(state: Stats, session_id: string, connection: websocket.Conn, message: websocket.Message): void {
+function on_message(state: Stats, session_id: string, connection: websocket.Conn, message: websocket.Message): () {
   match (message) {
     Text(request) => {
       match (answer(state, session_id, request)) {
@@ -340,7 +340,7 @@ pub function request_key(session_id: string, id: string): Result[string, TokenEr
   return Ok(f"{session_id}:{value}");
 }
 
-function forget_cancel(state: Stats, key: Option[string]): void {
+function forget_cancel(state: Stats, key: Option[string]): () {
   if let Some(token) = key {
     state.cancelled.set(state.cancelled.get().filter((value: string): bool => value != token));
   }
@@ -445,7 +445,7 @@ function main(): i32 {
   match (source.load(".")) {
     Ok(sources) => {
       let handler = mounted_routes[platform.Host](state, "web", sources).handler();
-      return serve.exit_code(serve.run_shutdown(PORT, serve.config(), handler, (reason: string): void => eprint("server: stopped, " + reason)));
+      return serve.exit_code(serve.run_shutdown(PORT, serve.config(), handler, (reason: string): () => eprint("server: stopped, " + reason)));
     },
     Err(message) => {
       eprint("server: " + message);

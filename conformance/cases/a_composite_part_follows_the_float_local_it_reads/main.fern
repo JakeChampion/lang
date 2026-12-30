@@ -1,34 +1,34 @@
 // Each part of a composite literal local follows the float literal locals
 // that the part reads. A later f32 use of the local makes the part f32.
-function tuple_part(): void {
+function tuple_part(): () {
   let x = 0.1;
   let t = (x, 1);
   let y: f32 = x;
   print(t.0);
 }
 
-function tuple_tree(): void {
+function tuple_tree(): () {
   let x = 0.1;
   let t = (x + 0.0, 1);
   let y: f32 = x;
   print(t.0);
 }
 
-function array_part(): void {
+function array_part(): () {
   let x = 0.1;
   let a = [x, 0.2];
   let y: f32 = x;
   print(a[0] + a[1]);
 }
 
-function nested_tree(): void {
+function nested_tree(): () {
   let x = 0.1;
   let a = [(x * 2.0, 1)];
   let y: f32 = x;
   print(a[0].0);
 }
 
-function payload(): void {
+function payload(): () {
   let x = 0.1;
   let o = Some(-x);
   let y: f32 = x;
@@ -38,7 +38,7 @@ function payload(): void {
   }
 }
 
-function main(): void {
+function main(): () {
   tuple_part();
   tuple_tree();
   array_part();

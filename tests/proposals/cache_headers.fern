@@ -431,7 +431,7 @@ function test_every_combination_is_decided(): test.TestOutcome {
   return test.pass();
 }
 
-function describe(label: string, r: Request, res: Resource): void {
+function describe(label: string, r: Request, res: Resource): () {
   eprint("  " + label + " -> " + evaluate(r, res).to_string());
 }
 

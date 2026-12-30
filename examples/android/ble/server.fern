@@ -131,7 +131,7 @@ pub function command(ctx: usize, held: Cell[Option[peripheral.Server]], c: simul
 }
 
 // Closes the server, if the app has one.
-pub function shut(ctx: usize, held: Cell[Option[peripheral.Server]]): void {
+pub function shut(ctx: usize, held: Cell[Option[peripheral.Server]]): () {
   if let Some(s) = held.get() {
     peripheral.shut(ctx, s);
   }

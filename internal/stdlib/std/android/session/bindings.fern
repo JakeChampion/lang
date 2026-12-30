@@ -30,7 +30,7 @@ pub function context_class(e: jni.Env): Result[ContextClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ContextClass) release(e: jni.Env): void {
+pub function (c: ContextClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -72,7 +72,7 @@ pub function class_loader_class(e: jni.Env): Result[ClassLoaderClass, jni.JavaEr
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ClassLoaderClass) release(e: jni.Env): void {
+pub function (c: ClassLoaderClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -117,7 +117,7 @@ pub function class_class(e: jni.Env): Result[ClassClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ClassClass) release(e: jni.Env): void {
+pub function (c: ClassClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -159,7 +159,7 @@ pub function looper_class(e: jni.Env): Result[LooperClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: LooperClass) release(e: jni.Env): void {
+pub function (c: LooperClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -201,7 +201,7 @@ pub function handler_class(e: jni.Env): Result[HandlerClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: HandlerClass) release(e: jni.Env): void {
+pub function (c: HandlerClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -256,7 +256,7 @@ pub function media_session_class(e: jni.Env): Result[MediaSessionClass, jni.Java
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: MediaSessionClass) release(e: jni.Env): void {
+pub function (c: MediaSessionClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -283,7 +283,7 @@ pub function (c: MediaSessionClass) get_session_token(e: jni.Env, self: MediaSes
 }
 
 // android.media.session.MediaSession.release()V
-pub function (c: MediaSessionClass) release_(e: jni.Env, self: MediaSession): Result[void, jni.JavaError] {
+pub function (c: MediaSessionClass) release_(e: jni.Env, self: MediaSession): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   jni.invoke(e, 9, self.ref, c.id_release_, args);
   jni.free_buffer(args);
@@ -292,7 +292,7 @@ pub function (c: MediaSessionClass) release_(e: jni.Env, self: MediaSession): Re
 }
 
 // android.media.session.MediaSession.setActive(Z)V
-pub function (c: MediaSessionClass) set_active(e: jni.Env, self: MediaSession, a0: bool): Result[void, jni.JavaError] {
+pub function (c: MediaSessionClass) set_active(e: jni.Env, self: MediaSession, a0: bool): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, jni.jbool(a0));
   jni.invoke(e, 9, self.ref, c.id_set_active, args);
@@ -302,7 +302,7 @@ pub function (c: MediaSessionClass) set_active(e: jni.Env, self: MediaSession, a
 }
 
 // android.media.session.MediaSession.setCallback(Landroid/media/session/MediaSession$Callback;Landroid/os/Handler;)V
-pub function (c: MediaSessionClass) set_callback(e: jni.Env, self: MediaSession, a0: MediaSession_Callback, a1: Handler): Result[void, jni.JavaError] {
+pub function (c: MediaSessionClass) set_callback(e: jni.Env, self: MediaSession, a0: MediaSession_Callback, a1: Handler): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.jvalue_set_int(args, 1, a1.ref);
@@ -313,7 +313,7 @@ pub function (c: MediaSessionClass) set_callback(e: jni.Env, self: MediaSession,
 }
 
 // android.media.session.MediaSession.setMetadata(Landroid/media/MediaMetadata;)V
-pub function (c: MediaSessionClass) set_metadata(e: jni.Env, self: MediaSession, a0: MediaMetadata): Result[void, jni.JavaError] {
+pub function (c: MediaSessionClass) set_metadata(e: jni.Env, self: MediaSession, a0: MediaMetadata): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.invoke(e, 9, self.ref, c.id_set_metadata, args);
@@ -323,7 +323,7 @@ pub function (c: MediaSessionClass) set_metadata(e: jni.Env, self: MediaSession,
 }
 
 // android.media.session.MediaSession.setPlaybackState(Landroid/media/session/PlaybackState;)V
-pub function (c: MediaSessionClass) set_playback_state(e: jni.Env, self: MediaSession, a0: PlaybackState): Result[void, jni.JavaError] {
+pub function (c: MediaSessionClass) set_playback_state(e: jni.Env, self: MediaSession, a0: PlaybackState): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.invoke(e, 9, self.ref, c.id_set_playback_state, args);
@@ -358,7 +358,7 @@ pub function media_session_callback_class(e: jni.Env): Result[MediaSession_Callb
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: MediaSession_CallbackClass) release(e: jni.Env): void {
+pub function (c: MediaSession_CallbackClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -399,7 +399,7 @@ pub function playback_state_builder_class(e: jni.Env): Result[PlaybackState_Buil
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: PlaybackState_BuilderClass) release(e: jni.Env): void {
+pub function (c: PlaybackState_BuilderClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -496,7 +496,7 @@ pub function media_metadata_builder_class(e: jni.Env): Result[MediaMetadata_Buil
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: MediaMetadata_BuilderClass) release(e: jni.Env): void {
+pub function (c: MediaMetadata_BuilderClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -588,7 +588,7 @@ pub function bitmap_class(e: jni.Env): Result[BitmapClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: BitmapClass) release(e: jni.Env): void {
+pub function (c: BitmapClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -634,7 +634,7 @@ pub function bitmap_config_class(e: jni.Env): Result[Bitmap_ConfigClass, jni.Jav
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: Bitmap_ConfigClass) release(e: jni.Env): void {
+pub function (c: Bitmap_ConfigClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -681,7 +681,7 @@ pub function media_metadata_class(e: jni.Env): Result[MediaMetadataClass, jni.Ja
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: MediaMetadataClass) release(e: jni.Env): void {
+pub function (c: MediaMetadataClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -731,7 +731,7 @@ pub function playback_state_class(e: jni.Env): Result[PlaybackStateClass, jni.Ja
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: PlaybackStateClass) release(e: jni.Env): void {
+pub function (c: PlaybackStateClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -783,7 +783,7 @@ pub function classes(e: jni.Env): Result[Classes, jni.JavaError] {
 }
 
 // Deletes the reference to each class. Do not use `c` after this call.
-pub function (c: Classes) release(e: jni.Env): void {
+pub function (c: Classes) release(e: jni.Env): () {
   c.context.release(e);
   c.class_loader.release(e);
   c.class.release(e);

@@ -12,7 +12,7 @@ struct Pack { file: Handle, path: string }
 
 struct Bag { hs: Handle[], tag: i32 }
 
-function (own h: Handle) close(): void {
+function (own h: Handle) close(): () {
   print("closed " + h.fd.to_string());
 }
 

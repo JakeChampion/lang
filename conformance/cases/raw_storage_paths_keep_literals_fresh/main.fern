@@ -26,12 +26,12 @@ function choose(n: i32): () => u8[] {
 }
 
 @noinline
-function put(value: Cell[u8[]]): void {
+function put(value: Cell[u8[]]): () {
   value.set([0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8]);
 }
 
 @noinline
-function put_argument(value: Cell[u8[]], bytes: u8[]): void {
+function put_argument(value: Cell[u8[]], bytes: u8[]): () {
   value.set(bytes);
 }
 

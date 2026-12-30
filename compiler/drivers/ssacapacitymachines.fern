@@ -2,7 +2,7 @@ import "../ssacapacitymachine" as machine;
 import "../ssainlineuniqueisa" as registers;
 import "std/string";
 
-function require(ok: bool, group: string): void {
+function require(ok: bool, group: string): () {
   if (!ok) {
     print("capacity machine controls failed: " + group);
     exit(180);
@@ -19,15 +19,15 @@ function change(s: string, from: string, to: string): string {
   return outer[0] + "__fern_capw:\n" + parts.join(to) + "__fern_raw_free:\n" + next[1];
 }
 
-function check(s: string, ok: bool, group: string): void {
+function check(s: string, ok: bool, group: string): () {
   require(machine.check(s) == ok, group);
 }
 
-function mutation(s: string, from: string, to: string, ok: bool): void {
+function mutation(s: string, from: string, to: string, ok: bool): () {
   check(change(s, from, to), ok, from + " -> " + to);
 }
 
-function arithmetic(s: string): void {
+function arithmetic(s: string): () {
   for line in ["bsrq %rdx, %rcx", "movl $0, %ecx", "movl $8, %ecx", "movl $0, %eax\nbsrq %rax, %rcx"] {
     mutation(s, "bsrq %rax, %rcx", line, false);
   }
@@ -47,7 +47,7 @@ function arithmetic(s: string): void {
   mutation(s, "cmpq $65536, %rax", "cmpq $65537, %rax", false);
 }
 
-function memory(s: string): void {
+function memory(s: string): () {
   mutation(s, "movq 32(%rsp), %rax", "movl 32(%rsp), %eax", true);
   mutation(s, "movq %rax, 32(%rsp)", "movl %eax, 32(%rsp)", true);
   for line in ["movq 24(%rsp), %rax", "movq 28(%rsp), %rax", "movq 36(%rsp), %rax", "movq 32(%rax), %rax", "movq 33(%rsp), %rax"] {
@@ -63,7 +63,7 @@ function memory(s: string): void {
   mutation(s, load, "movl 16(%rsp), %edx\nmovl %edx, 20(%rsp)\n" + load, false);
 }
 
-function preserved(s: string): void {
+function preserved(s: string): () {
   let regs = registers.registers(false, 64);
   let words = registers.registers(false, 32);
   for i in 0..regs.len() {
@@ -82,7 +82,7 @@ function preserved(s: string): void {
   mutation(s, "pushq %rcx", "pushq %rsp\nmovq (%rsp), %rsp\npushq %rcx", true);
 }
 
-function flags(s: string): void {
+function flags(s: string): () {
   mutation(s, "cmpq $256, %rax", "cmpl $256, %eax", true);
   mutation(s, "jbe .Lcapw_ret", "jna .Lcapw_ret", true);
   for line in ["jb .Lcapw_ret", "je .Lcapw_ret", "js .Lcapw_ret", "jo .Lcapw_ret"] {
@@ -100,7 +100,7 @@ function flags(s: string): void {
   mutation(s, "cmpq $256, %rax", "cmpq $-1, %rax", false);
 }
 
-function refusals(s: string): void {
+function refusals(s: string): () {
   for line in ["ret $8\n", "retq\n", "unknown_instruction\nret\n", ".Lcapacity_cycle:\njmp .Lcapacity_cycle\n", ""] {
     mutation(s, "    ret\n", line, false);
   }
@@ -112,7 +112,7 @@ function refusals(s: string): void {
   check(s.split(".Lcapw").join(".Lrenamed_capacity"), true, "renamed labels");
 }
 
-pub function run(s: string): void {
+pub function run(s: string): () {
   check(s, true, "actual complete emission");
   arithmetic(s);
   memory(s);

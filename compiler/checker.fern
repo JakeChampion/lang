@@ -1532,7 +1532,7 @@ pub function type_debug(t: typeinfo.Type): string {
       return "handle:" + typeinfo.handle_spelling(h);
     },
     typeinfo.TypeVoid(_) => {
-      return "void";
+      return "()";
     },
     typeinfo.TypeNever(_) => {
       return "never";
@@ -2596,7 +2596,7 @@ function memo_read(s: Scope, q: MemoQuery, c: ast.ExprCall, dest: typeinfo.Type)
 
 // memo_keep puts an answer that memo_read did not have in the memo. A full
 // memo starts again with no answer, so the memo of a large module stays small.
-function memo_keep(s: Scope, q: MemoQuery, c: ast.ExprCall, dest: typeinfo.Type, t: typeinfo.Type, found: bool, held: bool): void {
+function memo_keep(s: Scope, q: MemoQuery, c: ast.ExprCall, dest: typeinfo.Type, t: typeinfo.Type, found: bool, held: bool): () {
   let size = s.unions.queries.size.get();
   let m = if (size > 0 && size < MEMO_LIMIT) { s.unions.queries.memo.get().unwrap_or(empty_query_memo()) } else { empty_query_memo() };
   if (memo_large(m, c)) {
@@ -3223,7 +3223,7 @@ function (s: Scope) held_lit_value(e: ast.Expr): Option[ast.Expr] {
     ast.ExprTuple(_) => true,
     ast.ExprArray(_) => true,
     ast.ExprStructLit(_) => true,
-    ast.ExprCall(c) => !parser.is_value_block(c),
+    ast.ExprCall(c) => !ast.is_value_block(c),
     _ => false,
   };
   if (composite && untyped_number_value(e, s)) {
@@ -4165,7 +4165,7 @@ function map_shape_msgs(s: Scope, mt: typeinfo.TypeMap): string[] {
     out = out.append(msg);
   }
   if (is_void(mt.value)) {
-    out = out.append("map value type void is not supported — a set of keys is std/pset's `PSet`");
+    out = out.append("map value type () is not supported — a set of keys is std/pset's `PSet`");
   }
   return out;
 }
@@ -6062,8 +6062,8 @@ function struct_lit_field_diags(sl: ast.ExprStructLit, to: typeinfo.Type, s: Sco
 function ctor_payload_parts(e: ast.Expr, to: typeinfo.Type): VbStore[] {
   let out: VbStore[] = [];
   if let ast.ExprCall(c) = e {
-    if (parser.is_value_block(c)) {
-      for value in mx_body_result_exprs(parser.vb_body(c)) {
+    if (ast.is_value_block(c)) {
+      for value in mx_body_result_exprs(ast.vb_body(c)) {
         out = out.append(VbStore { e: value, t: to });
       }
     }
@@ -7297,7 +7297,7 @@ function call_result_type_once(c: ast.ExprCall, dest: typeinfo.Type, s: Scope): 
             if (!is_unknown(result)) {
               return result;
             }
-            if (parser.is_value_block_origin(lm.origin)) {
+            if (ast.is_value_block_origin(lm.origin)) {
               let fold = vb_arms_fold(bts, arms, s);
               if (is_unknown(fold.acc.t)) {
                 return t_unknown("value block arms disagree");
@@ -7322,7 +7322,7 @@ function call_result_type_once(c: ast.ExprCall, dest: typeinfo.Type, s: Scope): 
         }
         // A computed scrutinee adds a temporary before the inner value expression.
         if (lm.params.len() == 0 && (lm.origin == ast.ORIGIN_BLOCK
-          || lm.origin == parser.ORIGIN_MATCH_EXPR || lm.origin == parser.ORIGIN_IF_EXPR)) {
+          || lm.origin == ast.ORIGIN_MATCH_EXPR || lm.origin == ast.ORIGIN_IF_EXPR)) {
           return value_block_tail_type(lm.body, dest, s);
         }
       },
@@ -8965,7 +8965,7 @@ function value_if_results(e: ast.Expr): ast.Expr[] {
   let none: ast.Expr[] = [];
   if let ast.ExprCall(c) = e {
     if let ast.ExprLambda(lam) = c.callee {
-      if (c.args.len() != 0 || lam.origin != parser.ORIGIN_IF_EXPR && lam.origin != parser.ORIGIN_MATCH_EXPR) {
+      if (c.args.len() != 0 || lam.origin != ast.ORIGIN_IF_EXPR && lam.origin != ast.ORIGIN_MATCH_EXPR) {
         return none;
       }
       let out: ast.Expr[] = [];
@@ -10673,7 +10673,7 @@ function check_lambda_expr(lm: ast.ExprLambda, s: Scope): typeinfo.Type {
       if (!is_unknown(inferred)) {
         rt = inferred;
       }
-    } else if (!parser.is_value_block_origin(lm.origin)) {
+    } else if (!ast.is_value_block_origin(lm.origin)) {
       rt = typeinfo.t_void();
     }
     if (is_float(rt) && !settled_number(rt) && parser.is_written_lambda_origin(lm.origin)) {
@@ -10687,7 +10687,7 @@ function check_lambda_expr(lm: ast.ExprLambda, s: Scope): typeinfo.Type {
 // error type that its first `return` leaves open. The body is visited once, so
 // nested lambdas check in linear time.
 function lambda_exit_type(lm: ast.ExprLambda, body_scope: Scope, returned: ast.Expr, at: Scope): typeinfo.Type {
-  if (!parser.is_value_block_origin(lm.origin)) {
+  if (!ast.is_value_block_origin(lm.origin)) {
     let folded = exit_result(lm.body, body_scope);
     if (!is_unknown(folded)) {
       return folded;
@@ -11038,7 +11038,7 @@ const INFERRED_RESULT: string = "inferred lambda result";
 
 function lambda_ret_type(lm: ast.ExprLambda, s: Scope): typeinfo.Type {
   if (lm.ret_type.len() == 0) {
-    if (lm.origin == parser.ORIGIN_USE && !is_unknown(s.ret_type)) {
+    if (lm.origin == ast.ORIGIN_USE && !is_unknown(s.ret_type)) {
       return s.ret_type;
     }
     return t_unknown(INFERRED_RESULT);
@@ -11553,7 +11553,7 @@ function type_from_ref_names_part_2(r: typeref.TypeRef, tn: TypeNames, name: str
   if (typeinfo.lanes_width(name) > 0) {
     return typeinfo.lanes_named(name);
   }
-  if (name == "void") {
+  if (name == "()") {
     return typeinfo.t_void();
   }
   if (parser.is_const_arg(name)) {
@@ -12406,7 +12406,7 @@ pub function type_label(t: typeinfo.Type): string {
       return typeinfo.handle_spelling(h);
     },
     typeinfo.TypeVoid(_) => {
-      return "void";
+      return "()";
     },
     typeinfo.TypeNever(_) => {
       return "never";
@@ -12589,8 +12589,8 @@ function ret_diags_in_exprs(st: ast.Stmt, cur: Scope, ret_ty: typeinfo.Type, uni
       e, out, (x: ast.Expr, own a: util.Diag[]): util.Diag[] => {
         match (x) {
           ast.ExprCall(c) => {
-            if (parser.is_value_block(c)) {
-              return util.append_diags(a, vb_ret_diags(parser.vb_body(c), cur, ret_ty, unions, is_void));
+            if (ast.is_value_block(c)) {
+              return util.append_diags(a, vb_ret_diags(ast.vb_body(c), cur, ret_ty, unions, is_void));
             }
             return a;
           },
@@ -12699,7 +12699,7 @@ function void_return_diag(r: ast.StmtReturn, cur: Scope): util.Diag[] {
   }
   let t = check_expr(r.value, cur);
   if (!is_void(t)) {
-    out = out.append(dg_at("E002", "return value: expected void, got " + type_label(t), r.line, r.col));
+    out = out.append(dg_at("E002", "return value: expected (), got " + type_label(t), r.line, r.col));
   }
   return out;
 }
@@ -14802,7 +14802,7 @@ function lambda_body_diags(lm: ast.ExprLambda, lsc: Scope, rt: typeinfo.Type, un
   if (lm.ret_type.len() > 0 && is_void(rt)) {
     return void_ret_diags(lm.body, lsc, unions);
   }
-  if (lm.ret_type.len() > 0 || lm.origin == parser.ORIGIN_USE && !is_unknown(rt)) {
+  if (lm.ret_type.len() > 0 || lm.origin == ast.ORIGIN_USE && !is_unknown(rt)) {
     let out = ret_diags(lm.body, lsc, rt, unions);
     if (lm.ret_type.len() > 0 && parser.is_written_lambda_origin(lm.origin) && !block_exits(lm.body, lsc)) {
       out = out.append(lambda_missing_return(lm, self_name, lm.ret_type));
@@ -15646,7 +15646,7 @@ function unsettled_value_block(c: ast.ExprCall, path: i32[], at: i32, lits: util
     return false;
   }
   if let ast.ExprLambda(lm) = c.callee {
-    let branches = lm.body.len() == 1 && (lm.origin == parser.ORIGIN_IF_EXPR || lm.origin == parser.ORIGIN_MATCH_EXPR);
+    let branches = lm.body.len() == 1 && (lm.origin == ast.ORIGIN_IF_EXPR || lm.origin == ast.ORIGIN_MATCH_EXPR);
     if (lm.params.len() > 0 || !branches && lm.origin != ast.ORIGIN_BLOCK) {
       return false;
     }
@@ -16238,7 +16238,7 @@ function part_reads_lit_local(e: ast.Expr, s: Scope): bool {
     return parts_read_lit_local(sl.field_values, s);
   }
   if let ast.ExprCall(c) = e {
-    if (!parser.is_value_block(c) && lit_variant_ctor(c, s)) {
+    if (!ast.is_value_block(c) && lit_variant_ctor(c, s)) {
       return parts_read_lit_local(c.args, s);
     }
   }
@@ -16324,7 +16324,7 @@ function local_float_clash(e: ast.Expr, from: typeinfo.Type, to: typeinfo.Type, 
   }
   if let ast.ExprCall(c) = e {
     if let typeinfo.TypeUnion(tu) = to {
-      if (parser.is_value_block(c) || !constructor_destination(c, to, s)) {
+      if (ast.is_value_block(c) || !constructor_destination(c, to, s)) {
         return none;
       }
       for k in 0..c.args.len() {
@@ -16438,7 +16438,7 @@ function floats_over_int_parts(have: typeinfo.Type[], want: typeinfo.Type[]): bo
 // literal, the tuple literal or the variant constructor call e.
 function part_reads_int_local(e: ast.Expr, s: Scope): bool {
   if let ast.ExprCall(c) = e {
-    if (!parser.is_value_block(c) && lit_variant_ctor(c, s)) {
+    if (!ast.is_value_block(c) && lit_variant_ctor(c, s)) {
       return c.args.any((arg: ast.Expr): bool => part_reads_int_local(arg, s));
     }
   }
@@ -16521,14 +16521,14 @@ function mx_named_fold_diags(f: MxFold, line: i32, col: i32, kind: string): util
 }
 
 function mx_if_diags(f: ast.StmtIf, types: typeinfo.Type[], exprs: ast.Expr[], unions: UnionSig[], enums: ast.EnumDecl[], origin: string, origin_line: i32, origin_col: i32): util.Diag[] {
-  let fold = mx_fold_arms(types, exprs, unions, enums, origin == parser.ORIGIN_IF_EXPR, origin == parser.ORIGIN_MATCH_EXPR);
+  let fold = mx_fold_arms(types, exprs, unions, enums, origin == ast.ORIGIN_IF_EXPR, origin == ast.ORIGIN_MATCH_EXPR);
   let kind = "if-expression branches differ: ";
-  if (origin == parser.ORIGIN_MATCH_EXPR) {
+  if (origin == ast.ORIGIN_MATCH_EXPR) {
     kind = "match arms have incompatible types: ";
   }
   let line = expr_line(f.cond);
   let col = expr_col(f.cond);
-  if (origin == parser.ORIGIN_IF_EXPR) {
+  if (origin == ast.ORIGIN_IF_EXPR) {
     line = origin_line;
     col = origin_col;
   }
@@ -16721,7 +16721,7 @@ function nested_branch_value(e: ast.Expr): Option[ast.ExprLambda] {
   let ast.ExprLambda(lm) = c.callee else {
     return None;
   };
-  if (c.args.len() > 0 || lm.params.len() > 0 || lm.body.len() != 1 || lm.origin != parser.ORIGIN_IF_EXPR && lm.origin != parser.ORIGIN_MATCH_EXPR) {
+  if (c.args.len() > 0 || lm.params.len() > 0 || lm.body.len() != 1 || lm.origin != ast.ORIGIN_IF_EXPR && lm.origin != ast.ORIGIN_MATCH_EXPR) {
     return None;
   }
   if let ast.StmtIf(_) = lm.body[0] {
@@ -16760,7 +16760,7 @@ function with_branch_types(own out: typeinfo.Type[], st: ast.Stmt, dest: typeinf
 function mx_call(c: ast.ExprCall, want: typeinfo.Type, s: Scope, unions: UnionSig[], enums: ast.EnumDecl[]): util.Diag[] {
   let out: util.Diag[] = [];
   if let ast.ExprLambda(lm) = c.callee {
-    if (parser.is_value_block(c)) {
+    if (ast.is_value_block(c)) {
       out = mx_iife_arms(c, lm, want, s, unions, enums);
       return util.append_diags(out, mx_stmts(lm.body, lambda_body_scope(lm, s).with_block_ret(want), unions, enums));
     }
@@ -16787,7 +16787,7 @@ function mx_call(c: ast.ExprCall, want: typeinfo.Type, s: Scope, unions: UnionSi
 function any_value_block(es: ast.Expr[]): bool {
   for e in es {
     if let ast.ExprCall(c) = e {
-      if (parser.is_value_block(c)) {
+      if (ast.is_value_block(c)) {
         return true;
       }
     }
@@ -16830,7 +16830,7 @@ function mx_iife_arms(c: ast.ExprCall, lm: ast.ExprLambda, want: typeinfo.Type, 
         let fts = mx_branch_types(lm.body[0], want, s);
         let settled = mx_arm_types(fts, arms, want, s);
         out = util.append_diags(out, mx_sibling_ranges(fts, settled, arms, want, s));
-        if (lm.origin == parser.ORIGIN_IF_EXPR && f.sugar.lits.len() == 0) {
+        if (lm.origin == ast.ORIGIN_IF_EXPR && f.sugar.lits.len() == 0) {
           out = util.append_diags(out, mx_if_chain_fold(f, settled, arms, 0, c.line, c.col, false, unions, enums).diags);
         } else {
           out = util.append_diags(out, mx_if_diags(f, settled, arms, unions, enums, lm.origin, c.line, c.col));
@@ -16885,7 +16885,7 @@ function mx_branch_fold(body: ast.Stmt[], types: typeinfo.Type[], exprs: ast.Exp
   if let ast.StmtReturn(r) = tail {
     if let Some(inner) = nested_branch_value(r.value) {
       if let ast.StmtIf(g) = inner.body[0] {
-        if (inner.origin == parser.ORIGIN_IF_EXPR && g.sugar.lits.len() == 0) {
+        if (inner.origin == ast.ORIGIN_IF_EXPR && g.sugar.lits.len() == 0) {
           return MxChain { ...mx_if_chain_fold(g, types, exprs, at, line, col, true, unions, enums), diags: none };
         }
       }
@@ -16956,8 +16956,8 @@ function mx_value_local_arms(body: ast.Stmt[], local: string, want: typeinfo.Typ
 function vb_nested_position(body: ast.Stmt[], local: string, want: typeinfo.Type, s: Scope, line: i32, col: i32): (bool, i32, i32) {
   for store in vb_value_stores(body, local, want, s) {
     if let ast.ExprCall(c) = store.e {
-      if (parser.is_value_block(c)) {
-        let inner = parser.vb_body(c);
+      if (ast.is_value_block(c)) {
+        let inner = ast.vb_body(c);
         if (stmts_hold_position(inner, line, col)) {
           let inner_local = vb_local_name(inner);
           if (inner_local.len() > 0) {
@@ -17667,8 +17667,8 @@ function expr_can_break(e: ast.Expr, label: string, nested: bool): bool {
 function value_block_can_break(e: ast.Expr, label: string, nested: bool): bool {
   match (e) {
     ast.ExprCall(c) => {
-      if (parser.is_value_block(c)) {
-        return loop_can_break(parser.vb_body(c), label, nested);
+      if (ast.is_value_block(c)) {
+        return loop_can_break(ast.vb_body(c), label, nested);
       }
       return false;
     },
@@ -17692,8 +17692,8 @@ function loop_diags_in_exprs(st: ast.Stmt, in_loop: bool, labels: string[]): uti
     st, no_diags(), (e: ast.Expr, own a: util.Diag[]): util.Diag[] => {
       match (e) {
         ast.ExprCall(c) => {
-          if (parser.is_value_block(c)) {
-            return util.append_diags(a, loop_diags(parser.vb_body(c), in_loop, labels));
+          if (ast.is_value_block(c)) {
+            return util.append_diags(a, loop_diags(ast.vb_body(c), in_loop, labels));
           }
           return a;
         },
@@ -17716,7 +17716,7 @@ function not_a_scope_root(e: ast.Expr): bool {
       return false;
     },
     ast.ExprCall(c) => {
-      return !parser.is_value_block(c);
+      return !ast.is_value_block(c);
     },
     _ => {
       return true;
@@ -18536,7 +18536,7 @@ function magnitude_is_zero(text: string, start: i32): bool {
 }
 
 function main_result_ty(ty: string): bool {
-  return ty == "void" || ty == "bool" || ty == "i16" || ty == "i32" || ty == "i64" || is_unsigned_int_ty(ty);
+  return ty == "()" || ty == "bool" || ty == "i16" || ty == "i32" || ty == "i64" || is_unsigned_int_ty(ty);
 }
 
 function is_unsigned_int_ty(ty: string): bool {
@@ -19049,7 +19049,7 @@ function open_literal_call_tier(e: ast.Expr, s: Scope): i32 {
   let ast.ExprCall(c) = signed_operand(e) else {
     return 0;
   };
-  if (parser.is_value_block(c)) {
+  if (ast.is_value_block(c)) {
     return 0;
   }
   let v = gcall_view(c, s);
@@ -19287,8 +19287,8 @@ function int_dest_range_diags(e: ast.Expr, want: typeinfo.Type, s: Scope): util.
     return out;
   }
   if let ast.ExprCall(c) = e {
-    if (parser.is_value_block(c)) {
-      for value in mx_body_result_exprs(parser.vb_body(c)) {
+    if (ast.is_value_block(c)) {
+      for value in mx_body_result_exprs(ast.vb_body(c)) {
         out = util.append_diags(out, int_dest_range_diags(value, want, s));
       }
       return out;
@@ -19373,8 +19373,8 @@ function settles_to(e: ast.Expr, want: typeinfo.Type, s: Scope): bool {
     return true;
   }
   if let ast.ExprCall(vc) = e {
-    if (parser.is_value_block(vc)) {
-      let body = parser.vb_body(vc);
+    if (ast.is_value_block(vc)) {
+      let body = ast.vb_body(vc);
       if (vb_numeric_recovery(body, want, s)) {
         return true;
       }
@@ -19845,7 +19845,7 @@ function vb_arms_of(e: ast.Expr, s: Scope): (ast.Expr[], Scope) {
   let ast.ExprLambda(lm) = c.callee else {
     return ([], s);
   };
-  if (!parser.is_value_block(c)) {
+  if (!ast.is_value_block(c)) {
     return ([], s);
   }
   return (mx_body_result_exprs(lm.body), lambda_body_scope(lm, s));
@@ -22953,8 +22953,8 @@ function literal_parts_take(e: ast.Expr, from: typeinfo.Type, to: typeinfo.Type,
     return struct_lit_parts_take(sl, from, to, s);
   }
   if let ast.ExprCall(vc) = e {
-    if (parser.is_value_block(vc)) {
-      return vb_parts_take(parser.vb_body(vc), from, to, s);
+    if (ast.is_value_block(vc)) {
+      return vb_parts_take(ast.vb_body(vc), from, to, s);
     }
     return ctor_parts_take(vc, from, to, s) || open_call_parts_take(e, from, to, s);
   }
@@ -23573,7 +23573,7 @@ pub function lambda_body_scope(lm: ast.ExprLambda, s: Scope): Scope {
   for param in lm.params {
     lsc = lsc.bind(param.name, s.resolve_param(param));
   }
-  if (parser.is_value_block_origin(lm.origin)) {
+  if (ast.is_value_block_origin(lm.origin)) {
     return lsc.with_block_ret(lambda_ret_type(lm, s));
   }
   return lsc.with_ret_type(lambda_ret_type(lm, s));
@@ -23585,10 +23585,10 @@ pub function lambda_body_scope(lm: ast.ExprLambda, s: Scope): Scope {
 // parser guesses from its value.
 function callee_diags(c: ast.ExprCall, s: Scope, dest: typeinfo.Type): util.Diag[] {
   if let ast.ExprLambda(lm) = c.callee {
-    if (parser.is_value_block(c) && !is_unknown(dest)) {
+    if (ast.is_value_block(c) && !is_unknown(dest)) {
       return stmts_call_diags(vb_local_typed(lm.body, dest, s), lambda_body_scope(lm, s).with_block_ret(dest));
     }
-    if (parser.is_value_block(c) && generic_call_value(ast.ExprCall(c), s) && !vb_arms_differ(ast.ExprCall(c), s)) {
+    if (ast.is_value_block(c) && generic_call_value(ast.ExprCall(c), s) && !vb_arms_differ(ast.ExprCall(c), s)) {
       return stmts_call_diags(lm.body, lambda_body_scope(lm, s).with_block_ret(check_call_expr(c, s)));
     }
   }
@@ -24577,7 +24577,7 @@ function settle_float_side(e: ast.Expr, t: typeinfo.Type, s: Scope): ast.Expr {
     return ast.ExprUnary(ast.rebuild_unary(u, settle_float_side(u.operand, t, s), u.line, u.col, tag));
   }
   if let ast.ExprCall(c) = e {
-    if (parser.is_value_block(c) && numeric_literal_kind(e) != 0) {
+    if (ast.is_value_block(c) && numeric_literal_kind(e) != 0) {
       return settle_at(e, t, s);
     }
   }
@@ -25912,7 +25912,7 @@ function tests_literal(m: ast.StmtMatch, scrut: typeinfo.Type): bool {
 }
 
 function ordinary_match_origin(origin: string): bool {
-  return origin == "" || origin == parser.ORIGIN_PATTERN_PROBE;
+  return origin == "" || origin == ast.ORIGIN_PATTERN_PROBE;
 }
 
 function literal_bound_diags(value: ast.Expr, scrut: typeinfo.Type, scope: Scope, subject: string, line: i32, col: i32): util.Diag[] {
@@ -26152,7 +26152,7 @@ function scalar_pattern_diags(m: ast.StmtMatch, mst: typeinfo.Type, cur: Scope):
           out = util.append_diags(out, scalar_literal_diags(literal, mst, cur, arm.line, arm.col));
         },
         ast.PatVariant(epv) => {
-          if (epv.type_name.len() > 0 && scalar_binding_name(epv, mst, cur).len() == 0 && m.origin == parser.ORIGIN_PATTERN_PROBE) {
+          if (epv.type_name.len() > 0 && scalar_binding_name(epv, mst, cur).len() == 0 && m.origin == ast.ORIGIN_PATTERN_PROBE) {
             let kind: string = if (cur.has_struct(epv.type_name)) { "struct" } else { "variant" };
             out = out.append(dg_at("E035", kind + " pattern names " + util.demangle(epv.type_name) + ", but the part it matches has type " + type_label(mst), arm.line, arm.col));
           } else if (epv.type_name.len() > 0 && scalar_binding_name(epv, mst, cur).len() == 0) {
@@ -26280,7 +26280,7 @@ function stmts_call_diags(stmts: ast.Stmt[], s: Scope): util.Diag[] {
               for sarm in m.arms {
                 match (sarm.pattern) {
                   ast.PatVariant(spv) => {
-                    let nested = m.origin == parser.ORIGIN_PATTERN_PROBE;
+                    let nested = m.origin == ast.ORIGIN_PATTERN_PROBE;
                     if (ast.is_record_pattern(spv) && spv.type_name != msts.name) {
                       let subject: string = if (nested) { "the part it matches has type " } else { "the scrutinee is " };
                       out = out.append(dg_at("E035", "struct pattern names " + util.demangle(spv.type_name) + ", but " + subject + util.demangle(msts.name), sarm.line, sarm.col));
@@ -26627,7 +26627,7 @@ function value_diags(e: ast.Expr, s: Scope): util.Diag[] {
   if (!is_void(check_expr(e, s)) || parser.is_unit_expr(e)) {
     return [];
   }
-  return [dg_at("E072", "a void expression is not a value here; call it as a statement, and write `()` if you meant the unit value", expr_line(e), expr_col(e))];
+  return [dg_at("E072", "an expression of type () is not a value here; call it as a statement, and write `()` if you meant the unit value", expr_line(e), expr_col(e))];
 }
 
 // A nested tuple pattern destructures one element of the subject. The shape
@@ -27297,7 +27297,7 @@ function e079_note_try(e: ast.Expr, own acc: E079Probe): E079Probe {
 
 function e079_not_lambda(e: ast.Expr): bool {
   if let ast.ExprLambda(lam) = e {
-    return parser.is_value_block_origin(lam.origin);
+    return ast.is_value_block_origin(lam.origin);
   }
   return true;
 }
@@ -27641,7 +27641,7 @@ function main_signature_diags(fd: ast.FuncDecl, out: util.Diag[]): util.Diag[] {
     out = out.append(dg_at("E084", "main takes no parameters; read the command line with args()", fd.line, fd.col));
   }
   if (fd.ret_type != "" && !main_result_ty(fd.ret_type)) {
-    out = out.append(dg_at("E084", "main returns an integer, a boolean or void, not " + fd.ret_type, fd.line, fd.col));
+    out = out.append(dg_at("E084", "main returns an integer, a bool or (), not " + fd.ret_type, fd.line, fd.col));
   }
   return out;
 }
@@ -27665,7 +27665,7 @@ function resource_diags(mod: ast.Module): util.Diag[] {
 }
 
 function missing_return_type(name: string, line: i32, col: i32): util.Diag {
-  return dg_at("E081", "missing return type on function \"" + name + "\"; declare it explicitly (use `: void` if it returns nothing)", line, col);
+  return dg_at("E081", "missing return type on function \"" + name + "\"; declare it explicitly (use `: ()` if it returns nothing)", line, col);
 }
 
 function return_type_diags(mod: ast.Module): util.Diag[] {
@@ -28483,7 +28483,7 @@ function ocl_value(value: ast.Expr, facts: OclFacts): OclCapture[] {
       return ocl_widen(ocl_value(u.operand, facts));
     },
     ast.ExprCall(c) => {
-      if (parser.is_value_block(c)) {
+      if (ast.is_value_block(c)) {
         return ocl_block(c, facts);
       }
       return ocl_call(c, facts);
@@ -29584,7 +29584,7 @@ function ocl_callback_type(spelling: string, tparams: string[]): bool {
 function ocl_callback_value(e: ast.Expr, facts: OclFacts): bool {
   if let ast.ExprLambda(lm) = e {
     // The parser wraps a value block in a lambda. Its body runs in the surrounding scope.
-    return !(parser.is_value_block_origin(lm.origin) || ow_value_if_origin(lm.origin));
+    return !(ast.is_value_block_origin(lm.origin) || ow_value_if_origin(lm.origin));
   }
   if let ast.ExprCall(c) = e {
     return ocl_callback_result(c, ocl_call_result(c.callee, facts, false), facts);
@@ -30043,7 +30043,7 @@ function ow_taker_key(name: string, ctx: OwnCtx): string {
   return "~" + name;
 }
 
-function ow_add_taker(ctx: OwnCtx, name: string, line: i32, col: i32): void {
+function ow_add_taker(ctx: OwnCtx, name: string, line: i32, col: i32): () {
   let lends = ctx.lends.get();
   if (!ow_pos_has(lends.takers, name, line, col)) {
     ctx.lends.set(OwnLends { ...lends, takers: lends.takers.append(MovedEntry { mname: name, mline: line, mcol: col }) });
@@ -30211,7 +30211,7 @@ function ow_moved_parts(value: ast.Expr, ctx: OwnCtx): ast.Expr[] {
       return stored;
     }
     if let ast.ExprLambda(lm) = c.callee {
-      if (parser.is_value_block(c)) {
+      if (ast.is_value_block(c)) {
         for st in lm.body {
           values = astwalk.fold_stmt_nodes(st, values, ocl_return_value, ocl_keep_values, not_lambda);
         }
@@ -30238,7 +30238,7 @@ function ow_taken_by_holder(takes: MovedEntry[], name: string, loans: OclCapture
 
 // take records each lender that the initializer of the local moves into it.
 // A consume in the initializer does not come after the local.
-function ow_take(name: string, init: ast.Expr, before: MovedEntry[], after: MovedEntry[], ctx: OwnCtx): void {
+function ow_take(name: string, init: ast.Expr, before: MovedEntry[], after: MovedEntry[], ctx: OwnCtx): () {
   let fresh: MovedEntry[] = [];
   for elem in after {
     if (ow_is_lent_key(elem.mname)) {
@@ -30263,7 +30263,7 @@ function ow_take(name: string, init: ast.Expr, before: MovedEntry[], after: Move
 // Each lender that value moves into the local name. An assignment records
 // these too. It does not record its consumes as an initializer does: its
 // target can keep a part of its old value.
-function ow_take_operands(name: string, value: ast.Expr, after: MovedEntry[], ctx: OwnCtx): void {
+function ow_take_operands(name: string, value: ast.Expr, after: MovedEntry[], ctx: OwnCtx): () {
   for id in ow_moved_operands(value, ctx, []) {
     if (ow_pos_has(after, id.name, id.line, id.col) || ow_pos_has(after, ow_taker_key(id.name, ctx), id.line, id.col)) {
       ow_add_taker(ctx, name, id.line, id.col);
@@ -30293,7 +30293,7 @@ function ow_retake(name: string, moved: MovedEntry[], ctx: OwnCtx): MovedEntry[]
 }
 
 // The consumes of the arguments of a call are in flight until the call starts.
-function ow_mark_in_flight(before: MovedEntry[], after: MovedEntry[], ctx: OwnCtx): void {
+function ow_mark_in_flight(before: MovedEntry[], after: MovedEntry[], ctx: OwnCtx): () {
   let lends = ctx.lends.get();
   let flight = lends.in_flight;
   let grew = false;
@@ -30315,7 +30315,7 @@ function ow_mark_in_flight(before: MovedEntry[], after: MovedEntry[], ctx: OwnCt
   }
 }
 
-function ow_end_in_flight(depth: i32, ctx: OwnCtx): void {
+function ow_end_in_flight(depth: i32, ctx: OwnCtx): () {
   let lends = ctx.lends.get();
   if (lends.in_flight.len() > depth) {
     ctx.lends.set(OwnLends { ...lends, in_flight: lends.in_flight.take(depth) });
@@ -30568,7 +30568,7 @@ function ow_is_owned(ctx: OwnCtx, name: string): bool {
 }
 
 function ow_ownable_type(type_name: string): bool {
-  let scalars: string[] = ["bool", "i32", "i64", "u8", "u16", "i16", "u32", "u64", "f64", "f32", "char", "usize", "void"];
+  let scalars: string[] = ["bool", "i32", "i64", "u8", "u16", "i16", "u32", "u64", "f64", "f32", "char", "usize", "()"];
   return !util.has_str(scalars, type_name);
 }
 
@@ -31197,7 +31197,7 @@ function ow_owned_shape(e: ast.Expr, ctx: OwnCtx): bool {
       return util.has_str(ctx.admit_fields, ow_ident_name(fa.obj) + "." + fa.field);
     },
     ast.ExprCall(c) => {
-      if (ctx.ret_own && parser.is_value_block(c)) {
+      if (ctx.ret_own && ast.is_value_block(c)) {
         return !ow_result_loan(e, ctx);
       }
       if (ow_value_cell_new(c, ctx) || ow_copyable_result(ty, ctx) || ow_call_checked_result(c, ctx.scope)) {
@@ -31756,7 +31756,7 @@ function lu_primitive_array_copy(ty: string): bool {
   while (leaf.ends_with("[]")) {
     leaf = slice_unchecked(leaf, 0, leaf.len() - 2).to_owned();
   }
-  return typeinfo.is_scalar_type_name(leaf) || leaf == "void";
+  return typeinfo.is_scalar_type_name(leaf) || leaf == "()";
 }
 
 function lu_occ_count(fx: LuFn, name: string): i32 {
@@ -32618,7 +32618,7 @@ function lu_match_value(e: ast.Expr): Option[ast.StmtMatch] {
   let ast.ExprLambda(lm) = c.callee else {
     return None;
   };
-  if (!parser.is_value_block(c) || lm.origin != parser.ORIGIN_MATCH_EXPR || lm.body.len() != 1) {
+  if (!ast.is_value_block(c) || lm.origin != ast.ORIGIN_MATCH_EXPR || lm.body.len() != 1) {
     return None;
   }
   let ast.StmtMatch(m) = lm.body[0] else {
@@ -34048,7 +34048,7 @@ struct LuCellScan { idents: LuOcc[], recv: i64[], made: ast.ExprCall[], kept: i6
 // A lambda that the parser made for a value block: its body runs one time,
 // in the frame of the function. The continuation of a `use` is a callback.
 function lu_value_block(lm: ast.ExprLambda): bool {
-  return lm.origin.len() > 0 && lm.origin != parser.ORIGIN_USE;
+  return lm.origin.len() > 0 && lm.origin != ast.ORIGIN_USE;
 }
 
 function lu_cell_scan_descend(e: ast.Expr): bool {
@@ -34941,7 +34941,7 @@ function ow_slot_in(tn: string, dx: OwnDecls, slotted: util.NameIndex, open: str
   if (part.len() == 0 || part == "fn" || typeref.top_arrow_at(part) >= 0 || part.starts_with("dyn ")) {
     return true;
   }
-  if (typeinfo.is_scalar_type_name(part) || part == "string" || part == "str" || part == "void" || typeinfo.lanes_width(part) > 0) {
+  if (typeinfo.is_scalar_type_name(part) || part == "string" || part == "str" || part == "()" || typeinfo.lanes_width(part) > 0) {
     return false;
   }
   if (part.ends_with("[]")) {
@@ -35553,7 +35553,7 @@ function lu_value_bodies(st: ast.Stmt): ast.Stmt[][] {
   function collect(e: ast.Expr, own acc: ast.Stmt[][]): ast.Stmt[][] {
     if let ast.ExprCall(c) = e {
       if let ast.ExprLambda(lm) = c.callee {
-        if (parser.is_value_block(c)) {
+        if (ast.is_value_block(c)) {
           return acc.append(lm.body);
         }
       }
@@ -35565,7 +35565,7 @@ function lu_value_bodies(st: ast.Stmt): ast.Stmt[][] {
 
 function lu_no_block(e: ast.Expr): bool {
   if let ast.ExprCall(c) = e {
-    return !parser.is_value_block(c);
+    return !ast.is_value_block(c);
   }
   return astwalk.not_lambda(e);
 }
@@ -36102,7 +36102,7 @@ function lu_mention_search(aid: ast.ExprIdent, later: bool): LuMention {
 function lu_value_if(e: ast.Expr): Option[ast.StmtIf] {
   if let ast.ExprCall(c) = e {
     if let ast.ExprLambda(lm) = c.callee {
-      if (c.args.len() == 0 && (ow_value_if_origin(lm.origin) || lm.origin == parser.ORIGIN_MATCH_EXPR) && lm.body.len() == 1) {
+      if (c.args.len() == 0 && (ow_value_if_origin(lm.origin) || lm.origin == ast.ORIGIN_MATCH_EXPR) && lm.body.len() == 1) {
         if let ast.StmtIf(branch) = lm.body[0] {
           return Some(branch);
         }
@@ -37702,7 +37702,7 @@ function lu_other_field_reads(call: ast.Expr, name: string, field: string): i32 
 // A value block runs where it stands, so a read in it is a read of the call.
 function lu_not_closure(e: ast.Expr): bool {
   if let ast.ExprLambda(lm) = e {
-    return lm.params.len() == 0 && parser.is_value_block_origin(lm.origin);
+    return lm.params.len() == 0 && ast.is_value_block_origin(lm.origin);
   }
   return true;
 }
@@ -40037,7 +40037,7 @@ function ru_parts(parts: ast.Expr[], moved: MovedEntry[], ctx: OwnCtx): OwnWalk 
 }
 
 function ow_value_block_walk(lm: ast.ExprLambda, moved: MovedEntry[], ctx: OwnCtx): OwnWalk {
-  let generated = lm.origin == ast.ORIGIN_BLOCK || ow_value_if_origin(lm.origin) || lm.origin == parser.ORIGIN_MATCH_EXPR;
+  let generated = lm.origin == ast.ORIGIN_BLOCK || ow_value_if_origin(lm.origin) || lm.origin == ast.ORIGIN_MATCH_EXPR;
   let returns = cell_new(OwnReturns { synthetic: generated, moved: [] });
   let result = ow_stmts(ow_value_block_stmts(lm), moved, OwnCtx { ...ctx, returns: returns });
   let resumed: MovedEntry[] = [];
@@ -40062,7 +40062,7 @@ function ow_value_block_stmts(lm: ast.ExprLambda): ast.Stmt[] {
   if (lm.origin == ast.ORIGIN_BLOCK) {
     return ow_branch_stmts(lm.body);
   }
-  if (lm.origin != parser.ORIGIN_IF_EXPR && lm.origin != parser.ORIGIN_MATCH_EXPR) {
+  if (lm.origin != ast.ORIGIN_IF_EXPR && lm.origin != ast.ORIGIN_MATCH_EXPR) {
     return lm.body;
   }
   let out: ast.Stmt[] = [];
@@ -40522,7 +40522,7 @@ function ow_stmt(st: ast.Stmt, moved: MovedEntry[], ctx: OwnCtx): OwnWalk {
         return ow_stmts(f.then_body, moved, ctx);
       }
       let rc = ru_expr(f.cond, moved, ctx);
-      if (f.sugar.strct.len() > 0 && f.sugar.origin != parser.ORIGIN_PATTERN_PROBE) {
+      if (f.sugar.strct.len() > 0 && f.sugar.origin != ast.ORIGIN_PATTERN_PROBE) {
         rc = OwnWalk { ...rc, diags: util.append_diags(rc.diags, ow_match_at_diags(f.sugar.scrut, [], f.sugar.strct, ctx)) };
       }
       let rt = ow_stmts(f.then_body, rc.moved, ctx);
@@ -40792,7 +40792,7 @@ function ow_stmts(stmts: ast.Stmt[], moved: MovedEntry[], ctx: OwnCtx): OwnWalk 
 }
 
 // The payloads of a consumed scrutinee go to the names that its arms bind.
-function ow_take_payloads(tag: ast.Expr, binders: string[], moved: MovedEntry[], ctx: OwnCtx): void {
+function ow_take_payloads(tag: ast.Expr, binders: string[], moved: MovedEntry[], ctx: OwnCtx): () {
   let ast.ExprIdent(id) = tag else {
     return;
   };
@@ -40929,7 +40929,7 @@ function ow_match_at_diags(scrut: ast.Expr, arms: ast.MatchArm[], strct: ast.Str
 function ow_match_stmt(m: ast.StmtMatch, moved: MovedEntry[], ctx: OwnCtx): OwnWalk {
   let scrut_owned = ow_is_owned_scrutinee(m.scrutinee, ctx);
   let rs = ru_expr(m.scrutinee, moved, ctx);
-  if (m.origin != parser.ORIGIN_PATTERN_PROBE) {
+  if (m.origin != ast.ORIGIN_PATTERN_PROBE) {
     rs = OwnWalk { ...rs, diags: util.append_diags(rs.diags, ow_match_at_diags(m.scrutinee, m.arms, [], ctx)) };
   }
   let whole = check_expr(m.scrutinee, ctx.scope);
@@ -41139,7 +41139,7 @@ function ow_scope_moves(after: MovedEntry[], before: MovedEntry[], names: string
 }
 
 // `before` is the moved set at the start of the arm.
-function ow_arm_finish_ctx(arm: OwnCtx, parent: OwnCtx, names: string[], before: MovedEntry[]): void {
+function ow_arm_finish_ctx(arm: OwnCtx, parent: OwnCtx, names: string[], before: MovedEntry[]): () {
   if (names.len() == 0) {
     return;
   }
@@ -41520,7 +41520,7 @@ function ow_type_namespaces(t: typeinfo.Type, s: Scope): string[] {
 }
 
 function ow_type_is_pointer_name(tn: string, ofuncs: OwnFuncs): bool {
-  if (tn.len() == 0 || tn == "void") {
+  if (tn.len() == 0 || tn == "()") {
     return false;
   }
   if (tn == "string" || tn == "str" || tn == "fn") {
@@ -41810,7 +41810,7 @@ function ow_value_parts(tn: string, dx: OwnDecls, proofs: OwnDataProofs): Option
   while (at < pending.len()) {
     let part = pending[at].trim();
     at += 1;
-    if (typeinfo.is_scalar_type_name(part) || part == "string" || part == "void" || typeinfo.lanes_width(part) > 0 || met.has(part)) {
+    if (typeinfo.is_scalar_type_name(part) || part == "string" || part == "()" || typeinfo.lanes_width(part) > 0 || met.has(part)) {
       continue;
     }
     let known = proofs.types.find(part);
@@ -41981,7 +41981,7 @@ function ow_no_handle_in(tn: string, dx: OwnDecls, free: string[], held: string[
   if (util.has_str(held, tn)) {
     return false;
   }
-  if (typeinfo.is_scalar_type_name(tn) || tn == "string" || tn == "str" || tn == "void" || typeinfo.lanes_width(tn) > 0 || util.has_str(free, tn)) {
+  if (typeinfo.is_scalar_type_name(tn) || tn == "string" || tn == "str" || tn == "()" || typeinfo.lanes_width(tn) > 0 || util.has_str(free, tn)) {
     return true;
   }
   let name = tn;
@@ -42537,11 +42537,11 @@ function ow_value_block_call(c: ast.ExprCall, lm: ast.ExprLambda): bool {
   if (c.args.len() > 0 || lm.params.len() > 0) {
     return false;
   }
-  return lm.origin == parser.ORIGIN_IF_EXPR || lm.origin == parser.ORIGIN_MATCH_EXPR || lm.origin == ast.ORIGIN_BLOCK;
+  return lm.origin == ast.ORIGIN_IF_EXPR || lm.origin == ast.ORIGIN_MATCH_EXPR || lm.origin == ast.ORIGIN_BLOCK;
 }
 
 function ow_value_if_origin(origin: string): bool {
-  return origin == parser.ORIGIN_IF_EXPR || origin == parser.ORIGIN_IF_DEAD_THEN || origin == parser.ORIGIN_IF_DEAD_ELSE || origin == parser.ORIGIN_IF_DEAD_BOTH;
+  return origin == ast.ORIGIN_IF_EXPR || origin == ast.ORIGIN_IF_DEAD_THEN || origin == ast.ORIGIN_IF_DEAD_ELSE || origin == ast.ORIGIN_IF_DEAD_BOTH;
 }
 
 // With `state`, the walk follows each value that is not value data, a cell and
@@ -42555,10 +42555,10 @@ function borrow_context(lenders: OwnLenders): BorrowContext {
 }
 
 function ow_value_block_borrows(lm: ast.ExprLambda, ofuncs: OwnFuncs, borrowed: string[], locals: string[], values: string[], borrows: util.NameIndex, builtins: util.NameIndex, lenders: BorrowContext, handles_only: bool): bool {
-  if (lm.origin == parser.ORIGIN_MATCH_EXPR) {
+  if (lm.origin == ast.ORIGIN_MATCH_EXPR) {
     return ow_match_block_borrows(lm.body, ofuncs, borrowed, locals, values, borrows, builtins, lenders, handles_only);
   }
-  if (lm.origin != parser.ORIGIN_IF_EXPR) {
+  if (lm.origin != ast.ORIGIN_IF_EXPR) {
     return true;
   }
   if (ow_if_let_block(lm.body)) {
@@ -42808,7 +42808,7 @@ function ow_expr_borrows(e: ast.Expr, ofuncs: OwnFuncs, borrowed: string[], loca
         children = util.append_all(m.keys, m.vals);
       },
       ast.ExprCall(c) => {
-        if (parser.is_value_block(c)) {
+        if (ast.is_value_block(c)) {
           return ow_call_borrows(c, ofuncs, borrowed, locals, values, borrows, builtins, lenders, handles_only);
         }
         if (ow_call_checked_result(c, scope)) {
@@ -43168,7 +43168,7 @@ function ow_shared_parts(tn: string, dx: OwnDecls, impls: ast.ImplInfo[], open: 
   if (tn == "string" || tn == "str" || tn == "u8[]") {
     return ow_add_kind(acc, "bytes");
   }
-  if (typeinfo.is_scalar_type_name(tn) || tn == "void" || typeinfo.lanes_width(tn) > 0) {
+  if (typeinfo.is_scalar_type_name(tn) || tn == "()" || typeinfo.lanes_width(tn) > 0) {
     return acc;
   }
   let elem = ow_elem_type_name(tn);
@@ -44648,7 +44648,7 @@ function e049_value_blocks(st: ast.Stmt): ast.ExprLambda[] {
 
 function e049_value_block_at(n: ast.Expr, own acc: ast.ExprLambda[]): ast.ExprLambda[] {
   if let ast.ExprLambda(lm) = n {
-    if (parser.is_value_block_origin(lm.origin)) {
+    if (ast.is_value_block_origin(lm.origin)) {
       return acc.append(lm);
     }
   }
@@ -44684,7 +44684,7 @@ function e049_stmt_own_lambdas(st: ast.Stmt, enclosing: NameTy[][], locals: Name
   function at_lambda(n: ast.Expr, own acc: util.Diag[]): util.Diag[] {
     match (n) {
       ast.ExprLambda(lm) => {
-        if (parser.is_value_block_origin(lm.origin)) {
+        if (ast.is_value_block_origin(lm.origin)) {
           return util.append_diags(acc, e049_check_assigns(lm.body, enclosing, locals));
         }
         return util.append_diags(acc, e049_check_assigns(lm.body, nested_encl, e049_lambda_locals_nt(lm)));
@@ -44748,7 +44748,7 @@ function e049_expr_lambdas(e: ast.Expr, enclosing: NameTy[][]): util.Diag[] {
   function at_lambda(n: ast.Expr, own acc: util.Diag[]): util.Diag[] {
     match (n) {
       ast.ExprLambda(lm) => {
-        if (parser.is_value_block_origin(lm.origin)) {
+        if (ast.is_value_block_origin(lm.origin)) {
           return util.append_diags(acc, e049_find(lm.body, enclosing));
         }
         return util.append_diags(acc, e049_check_assigns(lm.body, enclosing, e049_lambda_locals_nt(lm)));
@@ -44858,7 +44858,7 @@ function e049_body_stores(fn: ast.FuncDecl, mod: ast.Module, env: ModuleEnv): ut
 
 function e049_lambda_at(n: ast.Expr, own acc: ast.ExprLambda[]): ast.ExprLambda[] {
   if let ast.ExprLambda(lm) = n {
-    if (!parser.is_value_block_origin(lm.origin)) {
+    if (!ast.is_value_block_origin(lm.origin)) {
       return acc.append(lm);
     }
   }
@@ -44900,7 +44900,7 @@ function e049_nested_stmt_captures(st: ast.Stmt, acc: string[]): string[] {
 
 function e049_lambda_captures(n: ast.Expr, own acc: string[]): string[] {
   if let ast.ExprLambda(lm) = n {
-    if (!parser.is_value_block_origin(lm.origin)) {
+    if (!ast.is_value_block_origin(lm.origin)) {
       return astwalk.collect_lambda_idents(lm, acc);
     }
   }
@@ -44909,7 +44909,7 @@ function e049_lambda_captures(n: ast.Expr, own acc: string[]): string[] {
 
 function e049_not_into_lambda(n: ast.Expr): bool {
   if let ast.ExprLambda(lm) = n {
-    return parser.is_value_block_origin(lm.origin);
+    return ast.is_value_block_origin(lm.origin);
   }
   return true;
 }
@@ -45071,7 +45071,7 @@ function e064_unknown_bare(type_name: string, tn: TypeNames): bool {
   if (type_name.len() == 0) {
     return false;
   }
-  if (type_name == "void" || type_name == "Self") {
+  if (type_name == "()" || type_name == "Self") {
     return false;
   }
   if (type_name == "u8" || type_name == "usize" || type_name == "str" || type_name == "char") {
@@ -45951,7 +45951,7 @@ function e053_at_node(n: ast.Expr, fx: E053Ctx, cur: Scope, own out: util.Diag[]
           return out;
         },
         ast.ExprLambda(_) => {
-          if (parser.is_value_block(c)) {
+          if (ast.is_value_block(c)) {
             return out;
           }
           return out.append(dg_at("E053", "`" + fx.kw + "` function \"" + fx.fname + "\" may not make an indirect call (not proven allocation-free)", c.line, c.col));
@@ -45996,14 +45996,14 @@ function range_header_bounds(stmt: ast.Stmt): ast.Expr[] {
 
 function outside_value_block(e: ast.Expr): bool {
   if let ast.ExprCall(c) = e {
-    return !parser.is_value_block(c);
+    return !ast.is_value_block(c);
   }
   return true;
 }
 
 function value_block_at(e: ast.Expr, own acc: ast.ExprCall[]): ast.ExprCall[] {
   if let ast.ExprCall(c) = e {
-    if (parser.is_value_block(c)) {
+    if (ast.is_value_block(c)) {
       return acc.append(c);
     }
   }
@@ -46015,7 +46015,7 @@ function e053_value_blocks(stmt: ast.Stmt, fx: E053Ctx, cur: Scope): util.Diag[]
   let none: ast.ExprCall[] = [];
   let blocks = astwalk.fold_stmt_own_pruned(stmt, none, value_block_at, outside_value_block);
   for vb in blocks {
-    out = util.append_diags(out, e053_stmts(parser.vb_body(vb), fx, cur));
+    out = util.append_diags(out, e053_stmts(ast.vb_body(vb), fx, cur));
   }
   return out;
 }
@@ -46997,7 +46997,7 @@ function e021_wrong_sig(req: ast.FuncDecl, impl_fn: ast.FuncDecl, im: ast.ImplIn
 function e021_sig_text(params: string[], ret: string): string {
   let r = ret;
   if (r.len() == 0) {
-    r = "void";
+    r = "()";
   }
   return "(" + comma_list(params) + ") => " + r;
 }
@@ -48829,7 +48829,7 @@ function check_module_pass(mod: ast.Module, env: ModuleEnv, fda_diags: util.Diag
     let dsc = fsc.for_diagnostics();
     let dbody = mod.funcs[i].body;
     let function_diags: util.Diag[] = [];
-    if (mod.funcs[i].ret_type == "void") {
+    if (mod.funcs[i].ret_type == "()") {
       function_diags = util.append_diags(function_diags, void_ret_diags(dbody, dsc, unions));
     } else if (mod.funcs[i].ret_type.len() > 0) {
       let rty = fsc.ret_type;
@@ -50244,7 +50244,7 @@ function annotate_typed(e: ast.Expr, s: Scope): Typed {
         ct = joined;
       }
       let call = ast.ExprCall(ast.ExprCall { callee: annotate_callee(c, ct, s), args: nargs, line: c.line, col: c.col, type_args: stamped_type_args(c, s), ty: type_to_irtag(ct) });
-      if (parser.is_value_block(c) && generic_call_value(e, s) || open_call_receiver(c, s)) {
+      if (ast.is_value_block(c) && generic_call_value(e, s) || open_call_receiver(c, s)) {
         call = stamped_at_dest(call, ct, s);
       }
       if let typeinfo.TypeMap(wm) = joined {
@@ -50466,7 +50466,7 @@ function stamped_at_dest(e: ast.Expr, dest: typeinfo.Type, s: Scope): ast.Expr {
     return e;
   };
   if let ast.ExprLambda(lm) = c.callee {
-    if (!parser.is_value_block(c)) {
+    if (!ast.is_value_block(c)) {
       return e;
     }
     return ast.ExprCall(ast.ExprCall { ...c, callee: ast.ExprLambda(ast.ExprLambda { ...lm, body: stamped_results(lm.body, dest, lambda_body_scope(lm, s)) }) });
@@ -50552,7 +50552,7 @@ function generic_call_value(e: ast.Expr, s: Scope): bool {
     return any_generic_call_value(c.args, s);
   }
   if let ast.ExprLambda(lm) = c.callee {
-    return parser.is_value_block(c) && any_generic_call_value(mx_body_result_exprs(lm.body), s);
+    return ast.is_value_block(c) && any_generic_call_value(mx_body_result_exprs(lm.body), s);
   }
   if (open_call_receiver(c, s)) {
     return true;
@@ -50846,7 +50846,7 @@ function annotate_callee(c: ast.ExprCall, ct: typeinfo.Type, s: Scope): ast.Expr
     }
   }
   if let ast.ExprLambda(lm) = c.callee {
-    if (parser.is_value_block(c)) {
+    if (ast.is_value_block(c)) {
       return annotate_lambda_expr(lm, s, "", ct);
     }
   }
@@ -50906,7 +50906,7 @@ function annotate_lambda_expr(lm: ast.ExprLambda, s: Scope, self_name: string, b
   let rt = lambda_ret_type(lm, s);
   let around = s.inner();
   let ls = Scope { ...around, loop_depth: 0, ret_type: rt, try_ret: rt, id: s.next_id() };
-  if (parser.is_value_block_origin(lm.origin)) {
+  if (ast.is_value_block_origin(lm.origin)) {
     ls = Scope { ...around, loop_depth: 0, ret_type: rt, id: s.next_id() };
   }
   if (self_name.len() > 0) {
@@ -50916,11 +50916,11 @@ function annotate_lambda_expr(lm: ast.ExprLambda, s: Scope, self_name: string, b
     ls = ls.bind(lm.params[i].name, pts[i]);
   }
   let typed = lm;
-  if (lm.ret_type.len() == 0 || parser.is_value_block_origin(lm.origin)) {
+  if (lm.ret_type.len() == 0 || ast.is_value_block_origin(lm.origin)) {
     typed = inferred_lambda_result(lm, ls, lm.ret_type.len() > 0, block);
   }
   let body = ls;
-  if (lm.ret_type.len() == 0 || parser.is_value_block_origin(lm.origin)) {
+  if (lm.ret_type.len() == 0 || ast.is_value_block_origin(lm.origin)) {
     body = Scope { ...ls, ret_type: t_unknown(""), id: ls.next_id() };
   }
   let stmts = lm.body;
@@ -51339,7 +51339,7 @@ function settle_before_annotate(e: ast.Expr, t: typeinfo.Type, s: Scope): ast.Ex
     return e;
   }
   if let ast.ExprCall(c) = e {
-    if (parser.is_value_block(c)) {
+    if (ast.is_value_block(c)) {
       return settle_at(e, t, s);
     }
   }
@@ -51352,7 +51352,7 @@ function args_before_annotate(c: ast.ExprCall, s: Scope): ast.Expr[] {
   let blocks = false;
   for arg in c.args {
     if let ast.ExprCall(ac) = arg {
-      blocks = blocks || parser.is_value_block(ac) || mlit_is_desugared(arg);
+      blocks = blocks || ast.is_value_block(ac) || mlit_is_desugared(arg);
     }
   }
   if (!blocks) {
@@ -51815,7 +51815,7 @@ function vb_payload_elems(e: ast.Expr, owner: string, n: i32, s: Scope): ast.Exp
   let ast.ExprCall(c) = e else {
     return out;
   };
-  if (parser.is_value_block(c)) {
+  if (ast.is_value_block(c)) {
     return out;
   }
   for p in 0..c.args.len() {
@@ -51941,8 +51941,8 @@ function vb_leaf_stores(body: ast.Stmt[], name: string, dest: typeinfo.Type, s: 
   let out: VbStore[] = [];
   for store in vb_value_stores(body, name, dest, s) {
     if let ast.ExprCall(c) = store.e {
-      if (parser.is_value_block(c)) {
-        let inner = parser.vb_body(c);
+      if (ast.is_value_block(c)) {
+        let inner = ast.vb_body(c);
         let local = vb_local_name(inner);
         if (local.len() > 0) {
           for leaf in vb_leaf_stores(inner, local, dest, s) {
@@ -52138,10 +52138,10 @@ function vb_block_settles(e: ast.Expr, want: typeinfo.Type, s: Scope): bool {
   let ast.ExprCall(c) = e else {
     return false;
   };
-  if (!parser.is_value_block(c)) {
+  if (!ast.is_value_block(c)) {
     return false;
   }
-  let body = parser.vb_body(c);
+  let body = ast.vb_body(c);
   let name = vb_local_name(body);
   let dest = vb_dest_of(want, s);
   if (name.len() == 0 || dest.len() == 0) {
@@ -52269,10 +52269,10 @@ function vb_retype_at(e: ast.Expr, want: typeinfo.Type, s: Scope): ast.Expr {
 function vb_retype_dest(e: ast.Expr, s: Scope, dest: string): ast.Expr {
   match (e) {
     ast.ExprCall(c) => {
-      if (!parser.is_value_block(c)) {
+      if (!ast.is_value_block(c)) {
         return e;
       }
-      let body = parser.vb_body(c);
+      let body = ast.vb_body(c);
       let name = vb_local_name(body);
       if (name.len() == 0) {
         return vb_retype_arms(c, body, dest, s);
@@ -52356,7 +52356,7 @@ function pretype_at_expr(x: ast.Expr, s: Scope): (ast.Expr, Scope, bool) {
         }
         return (ast.ExprCall(ast.ExprCall { ...uc, callee: pretype_expr(uc.callee, s), args: nargs }), s, true);
       }
-      if (!parser.is_value_block(c)) {
+      if (!ast.is_value_block(c)) {
         if (any_value_block(c.args)) {
           return (pretype_value_block_args(c, s), s, true);
         }
@@ -52502,10 +52502,10 @@ function pretype_at(x: ast.Expr, own acc: bool): bool {
       if (use_untyped(c)) {
         return true;
       }
-      if (!parser.is_value_block(c)) {
+      if (!ast.is_value_block(c)) {
         return false;
       }
-      return vb_local_name(parser.vb_body(c)).len() > 0;
+      return vb_local_name(ast.vb_body(c)).len() > 0;
     },
     _ => {
       return false;
@@ -52662,7 +52662,7 @@ function struct_record_match(m: ast.StmtMatch, s: Scope): bool {
 }
 
 function struct_record_value_body(lm: ast.ExprLambda, s: Scope): ast.Stmt[] {
-  if (lm.origin != parser.ORIGIN_MATCH_EXPR && lm.origin != parser.ORIGIN_IF_EXPR) {
+  if (lm.origin != ast.ORIGIN_MATCH_EXPR && lm.origin != ast.ORIGIN_IF_EXPR) {
     return lm.body;
   }
   if (lm.body.len() == 1) {
@@ -52698,7 +52698,7 @@ function use_untyped(c: ast.ExprCall): bool {
     return false;
   }
   if let ast.ExprLambda(lm) = c.args[c.args.len() - 1] {
-    if (lm.origin != parser.ORIGIN_USE || lm.params.len() == 0) {
+    if (lm.origin != ast.ORIGIN_USE || lm.params.len() == 0) {
       return false;
     }
     return lm.ret_type.len() == 0 || lm.use_infer && lm.params[0].type_name.len() == 0;
@@ -53163,7 +53163,7 @@ function qualified_variant_ref(id: ast.ExprIdent, want: typeinfo.Type, s: Scope)
 
 function qualify_call(c: ast.ExprCall, want: typeinfo.Type, s: Scope, coll: util.NameIndex): ast.Expr {
   let none = t_unknown("no expected type");
-  if (parser.is_value_block(c)) {
+  if (ast.is_value_block(c)) {
     if let ast.ExprLambda(lm) = c.callee {
       let bs = lambda_body_scope(lm, s);
       let tail = if (is_unknown(want)) { bs.ret_type } else { want };
@@ -54613,7 +54613,7 @@ function lit_tree(e: ast.Expr, s: Scope, ids: i32[]): (bool, i32[]) {
       return (l && r, rids);
     },
     ast.ExprCall(c) => {
-      if (parser.is_value_block(c)) {
+      if (ast.is_value_block(c)) {
         return lit_branch_tree(e, s, ids);
       }
       let ck = lit_call_result_id(c, s);
@@ -54714,7 +54714,7 @@ function lit_call_literals(e: ast.Expr, s: Scope, st: LitInfer, k: i32): LitInfe
     return st;
   };
   if let ast.ExprLambda(vb) = c.callee {
-    if (parser.is_value_block(c)) {
+    if (ast.is_value_block(c)) {
       return lit_call_literal_tails(vb.body, lambda_body_scope(vb, s), st, k);
     }
   }
@@ -55058,7 +55058,7 @@ function lit_ref_part_types(r: typeref.TypeRef, at: typeinfo.Type, tp: string, o
 // `t2(250).0`.
 function lit_whole_part(c: ast.ExprCall, p: i32, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, bool) {
   if let ast.ExprCall(ac) = c.args[p] {
-    if (!lit_variant_ctor(ac, s) && !parser.is_value_block(ac)) {
+    if (!lit_variant_ctor(ac, s) && !ast.is_value_block(ac)) {
       return lit_call_local(ac, s, st);
     }
   }
@@ -55294,7 +55294,7 @@ function lit_literal_block(e: ast.Expr, s: Scope): bool {
   let ast.ExprLambda(vb) = c.callee else {
     return false;
   };
-  if (!parser.is_value_block(c)) {
+  if (!ast.is_value_block(c)) {
     return false;
   }
   for tail in value_tails(vb.body) {
@@ -55772,7 +55772,7 @@ function lit_literal_value(v: ast.Expr, s: Scope): bool {
     return true;
   }
   if let ast.ExprCall(c) = v {
-    if (parser.is_value_block(c)) {
+    if (ast.is_value_block(c)) {
       if (int_literal_branch(v)) {
         return true;
       }
@@ -55917,7 +55917,7 @@ function lit_tree_indices(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
 function lit_seed(e: ast.Expr, s: Scope, st: LitInfer): (bool, i32[], LitInfer) {
   if let ast.ExprCall(c) = e {
     if let ast.ExprLambda(lm) = c.callee {
-      let branches = (lm.body.len() == 1 || bound_scrutinee(lm.body) || value_local_body(lm.body)) && (lm.origin == parser.ORIGIN_IF_EXPR || lm.origin == parser.ORIGIN_MATCH_EXPR);
+      let branches = (lm.body.len() == 1 || bound_scrutinee(lm.body) || value_local_body(lm.body)) && (lm.origin == ast.ORIGIN_IF_EXPR || lm.origin == ast.ORIGIN_MATCH_EXPR);
       if (c.args.len() > 0 || lm.params.len() > 0 || !branches && lm.origin != ast.ORIGIN_BLOCK) {
         return (false, [], st);
       }
@@ -56150,7 +56150,7 @@ function lit_seed_tree(e: ast.Expr, s: Scope, ids: i32[]): (bool, i32[]) {
     return (true, ids);
   }
   if let ast.ExprCall(c) = e {
-    if (parser.is_value_block(c)) {
+    if (ast.is_value_block(c)) {
       return lit_tree(e, s, ids);
     }
     return lit_call_tree(c, s, ids);
@@ -56258,7 +56258,7 @@ function lit_walk_value(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
   let ast.ExprLambda(lm) = c.callee else {
     return st;
   };
-  if (!parser.is_value_block(c) || !lit_walkable(lm.body)) {
+  if (!ast.is_value_block(c) || !lit_walkable(lm.body)) {
     return st;
   }
   let (out, ok) = lit_walk_arms(lm.body, lambda_body_scope(lm, s), st);
@@ -56610,7 +56610,7 @@ function lit_joined_block(e: ast.Expr, s: Scope, st: LitInfer): (typeinfo.Type, 
   let none = t_unknown("not a block of literals");
   if let ast.ExprCall(c) = e {
     if let ast.ExprLambda(lm) = c.callee {
-      if (parser.is_value_block(c)) {
+      if (ast.is_value_block(c)) {
         let site = lit_arg_site(c, LIT_BLOCK_VALUE);
         for i in 0..st.pargs.len() {
           if (st.pargs[i].slot == LIT_BLOCK_VALUE && st.pargs[i].position == site.position) {
@@ -56741,7 +56741,7 @@ function lit_note_tail(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
   }
   // A generic call that struct literals of literals bind is open too.
   if let ast.ExprCall(c) = e {
-    if (!parser.is_value_block(c) && lit_whole_struct_call(c, s)) {
+    if (!ast.is_value_block(c) && lit_whole_struct_call(c, s)) {
       return LitInfer { ...st, sib_open: true };
     }
   }
@@ -56997,8 +56997,11 @@ function lit_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): L
   if (settled_type(want) && !settled_number(want) && lit_ctor_literal(e, s)) {
     return lit_ctor_dest_literals(e, want, s, st);
   }
+  if (settled_type(want)) {
+    st = lit_method_read_demand(e, want, s, st);
+  }
   if (is_integer(want) || is_float(want)) {
-    st = lit_open_leaves(e, want, s, lit_method_read_demand(e, want, s, st));
+    st = lit_open_leaves(e, want, s, st);
   }
   if (lit_call_place(e, s)) {
     let (pt, next, found) = lit_call_or_field_local(e, s, st);
@@ -57034,7 +57037,7 @@ function lit_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): L
   }
   if (lit_field_or_index(e) && settled_type(want)) {
     let (root, lifted, ok) = lit_place_root(e, want, s);
-    if (ok && (lit_holds_open_call(root, s) || !settled_number(want) && !lit_pure_place(root))) {
+    if (ok && (lit_holds_open_call(root, s) || lit_marked_method(root, s) || !settled_number(want) && !lit_pure_place(root))) {
       return lit_demand(root, lifted, s, st);
     }
   }
@@ -57069,19 +57072,22 @@ function lit_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): L
   return lit_other_demand(e, want, s, st);
 }
 
-// lit_method_read_demand gives a number type to the literal marker that a
+// lit_method_read_demand gives the type want to the literal markers that a
 // method call reads, such as the value type of `m` in `m.get(1).unwrap_or(0)`.
 function lit_method_read_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
+  return if (lit_marked_method(e, s)) { lit_type_demand(check_expr(e, s), want, st) } else { st };
+}
+
+// lit_marked_method is true for a method call whose result holds a literal
+// marker.
+function lit_marked_method(e: ast.Expr, s: Scope): bool {
   let ast.ExprCall(c) = e else {
-    return st;
+    return false;
   };
   if let ast.ExprFieldAccess(_) = c.callee {
-    let k = lit_id(check_expr(e, s));
-    if (k >= 0) {
-      return lit_fix(st, [k], want);
-    }
+    return lit_marked(check_expr(e, s));
   }
-  return st;
+  return false;
 }
 
 // lit_place_type is the type, with its literal markers, of a local or of an element or a tuple part of one.
@@ -57242,7 +57248,7 @@ function holds_number(t: typeinfo.Type): bool {
 
 function lit_call_place_root(e: ast.Expr, s: Scope): bool {
   if let ast.ExprCall(c) = e {
-    if (parser.is_value_block(c)) {
+    if (ast.is_value_block(c)) {
       return lit_literal_block(e, s);
     }
     return !lit_variant_ctor(c, s) && gcall_open(e, s);
@@ -57761,7 +57767,7 @@ function lit_joins_open(e: ast.Expr, s: Scope): bool {
   let ast.ExprLambda(vb) = c.callee else {
     return false;
   };
-  return parser.is_value_block(c) && any_reads_open(value_tails(vb.body), lambda_body_scope(vb, s));
+  return ast.is_value_block(c) && any_reads_open(value_tails(vb.body), lambda_body_scope(vb, s));
 }
 
 function all_read_open(es: ast.Expr[], s: Scope): bool {
@@ -57999,7 +58005,7 @@ function settled_number(t: typeinfo.Type): bool {
 
 function lit_other_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
   if let ast.ExprCall(c) = e {
-    if (parser.is_value_block(c)) {
+    if (ast.is_value_block(c)) {
       // With no destination, the literal parts of the branches link as
       // those of the value of a local do.
       if (is_unknown(want)) {
@@ -58255,7 +58261,7 @@ function lit_array_demand(e: ast.Expr, wa: typeinfo.TypeArray, s: Scope, st: Lit
     for el in arr.elements {
       if let typeinfo.TypeTuple(_) = wa.elem {
         if let ast.ExprCall(c) = el {
-          if (parser.is_value_block(c)) {
+          if (ast.is_value_block(c)) {
             out = lit_expr(el, s, out);
             continue;
           }
@@ -58551,7 +58557,7 @@ function gcall_of(e: ast.Expr, want: typeinfo.Type, s: Scope): (ast.Expr, typein
     return gcall_of(ix.array, t_array(want), s);
   }
   if let ast.ExprCall(c) = e {
-    if (parser.is_value_block(c)) {
+    if (ast.is_value_block(c)) {
       return (e, want, false);
     }
     let v = gcall_view(c, s);
@@ -58619,7 +58625,7 @@ function lit_holds_composite(e: ast.Expr): bool {
     return sl.field_values.any(held);
   }
   if let ast.ExprCall(c) = e {
-    if (parser.is_value_block(c)) {
+    if (ast.is_value_block(c)) {
       let (leaves, ok) = literals.branch_leaves(e, []);
       return ok && leaves.any(lit_holds_composite);
     }
@@ -58821,7 +58827,7 @@ function gcall_result_base(e: ast.Expr, s: Scope): string {
   let ast.ExprCall(c) = e else {
     return "";
   };
-  if (parser.is_value_block(c)) {
+  if (ast.is_value_block(c)) {
     return "";
   }
   let Some(sig) = gcall_view_sig(c, s) else {
@@ -59181,7 +59187,7 @@ function lit_composite_read_parts(e: ast.Expr): ast.Expr[] {
 // variant, as `None`.
 function variant_value(e: ast.Expr): bool {
   if let ast.ExprCall(c) = e {
-    return !parser.is_value_block(c) && variant_shaped_callee(c.callee);
+    return !ast.is_value_block(c) && variant_shaped_callee(c.callee);
   }
   return variant_shaped_callee(e);
 }
@@ -59274,7 +59280,7 @@ function lit_part_ids(r: typeref.TypeRef, e: ast.Expr, tp: string, s: Scope, ids
   }
   if let ast.ExprCall(block) = e {
     if let ast.ExprLambda(vb) = block.callee {
-      if (parser.is_value_block(block)) {
+      if (ast.is_value_block(block)) {
         let bs = lambda_body_scope(vb, s);
         let joined = ids;
         for tail in value_tails(vb.body) {
@@ -60190,6 +60196,51 @@ function lit_array_receiver(c: ast.ExprCall, s: Scope, st: LitInfer): LitInfer {
   return st;
 }
 
+// lit_construction is true for an array, a tuple, a struct literal, and a
+// variant with a payload. Its type holds the literal locals that are in it.
+function lit_construction(e: ast.Expr, s: Scope): bool {
+  if let ast.ExprArray(a) = e {
+    return a.elements.len() > 0;
+  }
+  if let ast.ExprCall(c) = e {
+    return c.args.len() > 0 && lit_variant_ctor(c, s);
+  }
+  if let ast.ExprTuple(_) = e {
+    return true;
+  }
+  if let ast.ExprStructLit(_) = e {
+    return true;
+  }
+  return false;
+}
+
+// literal_arg_type is the type of an argument that has the type at, when it
+// stands beside a value of the type held. A part that holes leaves open comes
+// from a literal and takes the part of held. A literal that needs 64 bits
+// keeps its type.
+function literal_arg_type(holes: typeinfo.Type, at: typeinfo.Type, held: typeinfo.Type): typeinfo.Type {
+  if (!number_change_alone(at, held) && !number_change_alone(held, at)) {
+    return at;
+  }
+  let open = unbound_enum_argument(holes);
+  if let typeinfo.TypeArray(a) = at {
+    let hole = if (open) { holes } else { typeinfo.array_elem(holes) };
+    return typeinfo.TypeArray(typeinfo.TypeArray { ...a, elem: literal_arg_type(hole, a.elem, typeinfo.array_elem(held)) });
+  }
+  if (open_shaped(at)) {
+    let ats = open_type_args(at);
+    let helds = open_type_args(held);
+    let hs = open_type_args(holes);
+    let args: typeinfo.Type[] = [];
+    for i in 0..ats.len() {
+      args = args.append(literal_arg_type(if (open) { holes } else { hs[i] }, ats[i], helds[i]));
+    }
+    return with_open_type_args(at, args);
+  }
+  let wide = type_eq(at, typeinfo.t_i64()) && type_eq(held, typeinfo.t_i32());
+  return if (open && !wide) { held } else { at };
+}
+
 // lit_typed_receiver gives a literal receiver the type that a typed argument
 // gives a type parameter of the receiver, such as `u8[]` for `xs` in
 // `xs.has(y)` with `y: u8`, or in `xs.mapped((a: u8): bool => a > 3)`.
@@ -60206,14 +60257,8 @@ function lit_typed_receiver(c: ast.ExprCall, s: Scope, st: LitInfer): LitInfer {
   let whole = struct_lit_without_base(fa.obj) && composite_literal(fa.obj);
   let holds = lit_holds_composite(fa.obj) || whole || lit_open_call_value(fa.obj, s);
   let ctor = block || read || place || holds || lit_ctor_literal(fa.obj, s);
-  let recv = if (ctor) { check_expr(fa.obj, s) } else { lit_marked_local_type(lit_marked_place_type(fa.obj, s, st), s, st) };
-  let marked = ctor || lit_marked(recv) || lit_open_name(recv).len() > 0;
-  if let typeinfo.TypeStruct(rs) = recv {
-    for arg in rs.args {
-      marked = marked || lit_marked(arg);
-    }
-  }
-  if (!marked) {
+  let recv = if (ctor || lit_construction(fa.obj, s)) { check_expr(fa.obj, s) } else { lit_marked_local_type(lit_marked_place_type(fa.obj, s, st), s, st) };
+  if (!ctor && !lit_marked(recv) && lit_open_name(recv).len() == 0) {
     return st;
   }
   let found: Option[MethodSig] = None;
@@ -60233,20 +60278,37 @@ function lit_typed_receiver(c: ast.ExprCall, s: Scope, st: LitInfer): LitInfer {
   let rref = typeref.parse_type_ref(ms.receiver_type);
   let tps = ref_type_vars(rref, ms.all_type_params, s, []);
   let ts = lit_typed_scope(s, st);
+  let (hn, ht) = gc_bind_param(rref, check_expr(fa.obj, ts), tps, s.type_names(), [], []);
   let bn: string[] = [];
   let bt: typeinfo.Type[] = [];
   for k in 0..c.args.len() {
     if (lit_open_arg(c.args[k], s)) {
       continue;
     }
-    let (n2, t2) = gc_bind_param(typeref.parse_type_ref(ms.param_type_names[k]), check_expr(c.args[k], ts), tps, s.type_names(), bn, bt);
+    let pref = typeref.parse_type_ref(ms.param_type_names[k]);
+    let at = check_expr(c.args[k], ts);
+    let held = if (hn.len() == tps.len()) { type_from_ref_subst(pref, hn, ht, s.type_names()) } else { at };
+    if (!type_eq(at, held)) {
+      let holes = if (literal_parts_take(c.args[k], at, held, ts)) { t_unbound("literal") } else { literal_holes(c.args[k], at, ts) };
+      at = literal_arg_type(holes, at, held);
+      // An argument that takes the type of the receiver decides nothing.
+      if (type_eq(at, held)) {
+        continue;
+      }
+    }
+    let (n2, t2) = gc_bind_param(pref, at, tps, s.type_names(), bn, bt);
     bn = n2;
     bt = t2;
   }
   let types: typeinfo.Type[] = [];
   for tp in tps {
     let bi = util.index_of_str(bn, tp);
-    if (bi < 0 || !settled_number(bt[bi])) {
+    if (bi < 0) {
+      return st;
+    }
+    let hi = util.index_of_str(hn, tp);
+    let parts = hi >= 0 && settled_type(bt[bi]) && number_change_alone(ht[hi], bt[bi]);
+    if (!settled_number(bt[bi]) && !parts) {
       return st;
     }
     types = types.append(bt[bi]);
@@ -60318,7 +60380,7 @@ function settled_literal_list(ts: typeinfo.Type[]): typeinfo.Type[] {
 }
 
 function lit_call(c: ast.ExprCall, s: Scope, st: LitInfer): LitInfer {
-  if (parser.is_value_block(c)) {
+  if (ast.is_value_block(c)) {
     let ast.ExprLambda(vb) = c.callee else {
       return st;
     };
@@ -60412,7 +60474,7 @@ function lit_block_arg(c: ast.ExprCall, i: i32, s: Scope, st: LitInfer): (LitInf
   let ast.ExprCall(ac) = c.args[i] else {
     return (st, false);
   };
-  if (!parser.is_value_block(ac)) {
+  if (!ast.is_value_block(ac)) {
     return (st, false);
   }
   let Some(sig) = gcall_sig(c, s) else {
@@ -60674,7 +60736,7 @@ function typed_call(e: ast.Expr): bool {
   let ast.ExprCall(c) = e else {
     return false;
   };
-  return !parser.is_value_block(c) && !lit_holds_int_literal(e) && !c.args.any(float_literal_tree);
+  return !ast.is_value_block(c) && !lit_holds_int_literal(e) && !c.args.any(float_literal_tree);
 }
 
 function gcall_typed_arg(c: ast.ExprCall, sig: FuncSig, tp: string, s: Scope, ts: Scope): typeinfo.Type {
@@ -61002,7 +61064,7 @@ function lit_stored_float_tails(body: ast.Stmt[], want: typeinfo.Type, s: Scope,
   let last = body[body.len() - 1];
   if let ast.StmtReturn(r) = last {
     if let ast.ExprCall(c) = r.value {
-      if (parser.is_value_block(c) && value_local_body(parser.vb_body(c))) {
+      if (ast.is_value_block(c) && value_local_body(ast.vb_body(c))) {
         return lit_value_block(c, want, cur, st);
       }
     }
@@ -61158,8 +61220,8 @@ function lit_float_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInf
     }
   }
   if let ast.ExprCall(c) = e {
-    if (parser.is_value_block(c)) {
-      return lit_float_body(parser.vb_body(c), want, s, st);
+    if (ast.is_value_block(c)) {
+      return lit_float_body(ast.vb_body(c), want, s, st);
     }
     let (cst, built) = lit_float_constructor(c, want, s, st);
     if (built) {
@@ -61274,7 +61336,7 @@ function lit_float_enum(e: ast.Expr, have: typeinfo.Type, want: typeinfo.Type, s
   let body = [astbuild.s_match_at(e, arms, expr_line(e), expr_col(e))];
   let no_params: ast.ParamDecl[] = [];
   let no_args: ast.Expr[] = [];
-  return Some(astbuild.e_call(astbuild.e_lambda_origin(no_params, typeinfo.spelling(want), body, parser.ORIGIN_MATCH_EXPR), no_args));
+  return Some(astbuild.e_call(astbuild.e_lambda_origin(no_params, typeinfo.spelling(want), body, ast.ORIGIN_MATCH_EXPR), no_args));
 }
 
 // lit_enum_variants gives the variant names of the enum owner and the number
@@ -61874,7 +61936,7 @@ function lit_composite_part_of(e: ast.Expr, vt: typeinfo.Type, vst: LitInfer, br
     return (check_expr(e, lit_typed_scope(s, st)), st, false);
   }
   if let ast.ExprCall(cc) = e {
-    if (!parser.is_value_block(cc) && !lit_array_rooted(e) && cc.args.len() > 0 && (literal_only(e) || lit_ctor_of_reads(e, s))) {
+    if (!ast.is_value_block(cc) && !lit_array_rooted(e) && cc.args.len() > 0 && (literal_only(e) || lit_ctor_of_reads(e, s))) {
       let (et, est) = lit_enum_local(cc, s, st);
       if let typeinfo.TypeUnion(_) = et {
         if (!lit_free(et)) {
@@ -61975,7 +62037,7 @@ function lit_part_at(e: ast.Expr, s: Scope, st: LitInfer): (bool, i32[], LitInfe
 // `id(3)` or `apply(() => 3)`.
 function lit_plain_call(e: ast.Expr): bool {
   if let ast.ExprCall(c) = e {
-    return !parser.is_value_block(c);
+    return !ast.is_value_block(c);
   }
   return false;
 }
@@ -62478,7 +62540,7 @@ function lit_value_arms_joined(e: ast.Expr, s: Scope, st: LitInfer): (typeinfo.T
   let ast.ExprLambda(lm) = c.callee else {
     return (none, st, false);
   };
-  let branches = (lm.body.len() == 1 || bound_scrutinee(lm.body) || value_local_body(lm.body)) && (lm.origin == parser.ORIGIN_IF_EXPR || lm.origin == parser.ORIGIN_MATCH_EXPR) || lm.origin == ast.ORIGIN_BLOCK;
+  let branches = (lm.body.len() == 1 || bound_scrutinee(lm.body) || value_local_body(lm.body)) && (lm.origin == ast.ORIGIN_IF_EXPR || lm.origin == ast.ORIGIN_MATCH_EXPR) || lm.origin == ast.ORIGIN_BLOCK;
   if (c.args.len() > 0 || lm.params.len() > 0 || !branches) {
     return (none, st, false);
   }
@@ -62642,7 +62704,7 @@ function struct_payload(c: ast.ExprCall, s: Scope): bool {
       return true;
     }
     if let ast.ExprCall(inner) = a {
-      if (!parser.is_value_block(inner) && struct_payload(inner, s)) {
+      if (!ast.is_value_block(inner) && struct_payload(inner, s)) {
         return true;
       }
     }
@@ -62834,7 +62896,7 @@ function lit_open_call_value(e: ast.Expr, s: Scope): bool {
   let ast.ExprCall(c) = e else {
     return false;
   };
-  if (parser.is_value_block(c) || lit_variant_ctor(c, s)) {
+  if (ast.is_value_block(c) || lit_variant_ctor(c, s)) {
     return false;
   }
   return gcall_open_result(e, s) || lit_whole_struct_call(c, s);
@@ -63349,7 +63411,7 @@ function lit_composite(e: ast.Expr): bool {
     return true;
   }
   if let ast.ExprCall(c) = e {
-    return parser.is_value_block(c) || lit_array_rooted(e) || mlit_is_desugared(e);
+    return ast.is_value_block(c) || lit_array_rooted(e) || mlit_is_desugared(e);
   }
   return false;
 }
@@ -64334,7 +64396,7 @@ function lit_stored_value(e: ast.Expr, s: Scope, st: LitInfer): (typeinfo.Type, 
     return (t, st, lit_type_ids(t, []).len() > 0);
   }
   if let ast.ExprCall(c) = e {
-    if (!lit_variant_ctor(c, s) && !parser.is_value_block(c)) {
+    if (!lit_variant_ctor(c, s) && !ast.is_value_block(c)) {
       return lit_call_local(c, s, st);
     }
   }
@@ -65028,7 +65090,7 @@ function lit_settle_part_arg(e: ast.Expr, t: typeinfo.Type): ast.Expr {
 function map_block_values(e: ast.Expr, ret: string, f: (ast.Expr) => ast.Expr): Option[ast.Expr] {
   if let ast.ExprCall(c) = e {
     if let ast.ExprLambda(lm) = c.callee {
-      if (parser.is_value_block(c)) {
+      if (ast.is_value_block(c)) {
         let ret_type = if (ret.len() > 0) { ret } else { lm.ret_type };
         return Some(ast.ExprCall(ast.ExprCall { ...c, callee: ast.ExprLambda(ast.ExprLambda { ...lm, ret_type: ret_type, body: map_value_tails(lm.body, f) }) }));
       }
@@ -65539,7 +65601,7 @@ function lit_scan_literal(v: ast.Expr, generics: string[]): bool {
 // that yields a number literal, or a composite literal that holds one.
 function literal_branch(c: ast.ExprCall): bool {
   if let ast.ExprLambda(lm) = c.callee {
-    return c.args.len() == 0 && (lm.origin == parser.ORIGIN_IF_EXPR || lm.origin == parser.ORIGIN_MATCH_EXPR || lm.origin == ast.ORIGIN_BLOCK) && body_leaf_any(lm.body, literal_leaf);
+    return c.args.len() == 0 && (lm.origin == ast.ORIGIN_IF_EXPR || lm.origin == ast.ORIGIN_MATCH_EXPR || lm.origin == ast.ORIGIN_BLOCK) && body_leaf_any(lm.body, literal_leaf);
   }
   return false;
 }
@@ -65549,7 +65611,7 @@ function literal_leaf(e: ast.Expr): bool {
     return true;
   }
   if let ast.ExprCall(c) = e {
-    return !parser.is_value_block(c) && lit_holds_any(c.args);
+    return !ast.is_value_block(c) && lit_holds_any(c.args);
   }
   if let ast.ExprStructLit(sl) = e {
     return lit_holds_any(sl.field_values);
@@ -65691,7 +65753,7 @@ function lit_any_literal_arg(args: ast.Expr[]): bool {
 // a branch.
 function literal_value_block(e: ast.Expr): bool {
   if let ast.ExprCall(c) = e {
-    return parser.is_value_block(c) && lit_holds_int_literal(e);
+    return ast.is_value_block(c) && lit_holds_int_literal(e);
   }
   return false;
 }

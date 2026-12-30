@@ -7,10 +7,10 @@ import "std/video/frame";
 import "std/option";
 
 @import("libmediandk.so", "mock_mode")
-function mode(value: i32): void;
+function mode(value: i32): ();
 
 @import("libmediandk.so", "mock_jni_mode")
-function jni_mode(value: i32): void;
+function jni_mode(value: i32): ();
 
 @import("libmediandk.so", "mock_jni_env")
 function env(): jni.Env;
@@ -25,22 +25,22 @@ function queued(): i32;
 function released(): i32;
 
 @import("libmediandk.so", "mock_expected_deadline")
-function expect_deadline(ns: i64): void;
+function expect_deadline(ns: i64): ();
 
 @import("libmediandk.so", "mock_last_deadline")
 function last_deadline(): i64;
 
 @import("libaaudio.so", "mock_timestamp_mode")
-function audio_mode(value: i32): void;
+function audio_mode(value: i32): ();
 
 @import("libaaudio.so", "mock_timestamp_value")
-function audio_value(position: i64, ns: i64): void;
+function audio_value(position: i64, ns: i64): ();
 
 @import("libaaudio.so", "mock_timestamp_calls")
 function audio_calls(): i32;
 
 @import("libaaudio.so", "mock_timestamp_slot")
-function audio_slot(slot: usize): void;
+function audio_slot(slot: usize): ();
 
 function origin(): playback_clock.AudioOrigin {
   return playback_clock.AudioOrigin { frame_position: 0i64, media_us: 0i64 };

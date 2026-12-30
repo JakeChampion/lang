@@ -7,7 +7,7 @@ function hh[M](xs: Option[M][], y: M): M {
   return v;
 }
 
-function main(): void {
+function main(): () {
   let a = hh([Some(255), Some(3)], 1 as u8);
   print(a + 1);
   let b = hh([None, Some([200])], [1 as u8]);

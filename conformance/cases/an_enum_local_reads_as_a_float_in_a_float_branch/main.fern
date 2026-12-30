@@ -6,7 +6,7 @@ enum Two[A, B] {
   Neither,
 }
 
-function main(): void {
+function main(): () {
   let n = 2;
   let o = Some(3);
   let j = if (n > 0) { o } else { Some(0.5) };

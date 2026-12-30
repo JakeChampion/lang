@@ -60,7 +60,7 @@ function msg(e: El[Msg]): string {
   };
 }
 
-function main(): void {
+function main(): () {
   let in_place = [mine(4), text("b").wide()];
   print(taps(in_place));
   let named = text("b").wide();

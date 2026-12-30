@@ -111,7 +111,7 @@ function put_name(out: io_buffered.BufWriter, name: Name): io_buffered.BufWriter
   return gnu.settle(out);
 }
 
-function error_name(name: Name): void {
+function error_name(name: Name): () {
   let b = buf_new(name.hi - name.lo + 32);
   buf_push(b, gnu.prog() + ": ");
   buf_push_bytes_range(b, name.data, name.lo, name.hi);

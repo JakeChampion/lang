@@ -46,7 +46,7 @@ import "std/platform";
 import "std/serve";
 import "std/time";
 
-function forever(plat: platform.Host): void {
+function forever(plat: platform.Host): () {
   plat.sleep(time.duration_millis(1500 as i64));
   if (plat.cancelled()) {
     plat.log("forever: cut off");
@@ -125,7 +125,7 @@ import "std/platform";
 import "std/serve";
 import "std/time";
 
-function later(plat: platform.Host, name: string, ms: i64): void {
+function later(plat: platform.Host, name: string, ms: i64): () {
   plat.sleep(time.duration_millis(ms));
   if (plat.cancelled()) {
     plat.log(name + ": cut off");

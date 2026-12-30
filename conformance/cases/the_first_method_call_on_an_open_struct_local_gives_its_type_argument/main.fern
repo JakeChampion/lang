@@ -14,7 +14,7 @@ function keep[A, B](p: Pair[A, B], d: A): A {
   };
 }
 
-function main(): void {
+function main(): () {
   let n: i64 = 5000000000;
   let m: u8 = 7;
   let p = Pair { a: None, b: 2 };

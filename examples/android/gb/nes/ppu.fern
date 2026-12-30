@@ -27,7 +27,7 @@ function get(g: block.Block, word: i32): i32 {
   return block.get(g, word);
 }
 
-function set(g: block.Block, word: i32, v: i32): void {
+function set(g: block.Block, word: i32, v: i32): () {
   block.set(g, word, v);
 }
 
@@ -86,7 +86,7 @@ function tile_line(g: block.Block, v: i32): i32 {
 }
 
 // Puts the next tile of the background in the slot `slot` of its row.
-function tile(g: block.Block, slot: i32): void {
+function tile(g: block.Block, slot: i32): () {
   let v = get(g, state.V);
   let from = tile_line(g, v);
   let low = block.byte(g, from);
@@ -101,7 +101,7 @@ function tile(g: block.Block, slot: i32): void {
 }
 
 // The address of the background goes to the next line.
-function down(g: block.Block): void {
+function down(g: block.Block): () {
   let v = get(g, state.V);
   if ((v & 0x7000) != 0x7000) {
     set(g, state.V, v + 0x1000);
@@ -127,7 +127,7 @@ function tall(g: block.Block): i32 {
 // Finds the objects of the line after `line`: 8 at most. The dot at which
 // the console finds one more goes in OVER_AT. After 8 objects, the console
 // looks at the wrong bytes, so it can miss the ninth or find a false one.
-function searched(g: block.Block, line: i32): void {
+function searched(g: block.Block, line: i32): () {
   let n = 0;
   let dot = 65;
   let part = 0;
@@ -165,7 +165,7 @@ function object_line(g: block.Block, name: i32, row: i32): i32 {
 }
 
 // Puts the object `k` in the row of the objects for the line after `line`.
-function object(g: block.Block, k: i32, line: i32): void {
+function object(g: block.Block, k: i32, line: i32): () {
   let at = state.OAM + k * 4;
   let look = block.byte(g, at + 2);
   let row = line - block.byte(g, at) & 15;
@@ -185,7 +185,7 @@ function object(g: block.Block, k: i32, line: i32): void {
 
 // Makes the row of the objects for the line after `line`. The first
 // object is in front.
-function objects(g: block.Block, line: i32): void {
+function objects(g: block.Block, line: i32): () {
   for k in 0..64 {
     set(g, state.FRONT_ROW / 4 + k, 0);
   }
@@ -226,7 +226,7 @@ function mixed(back: i32, front: i32): i32 {
 }
 
 // Draws the pixels from `from` to `to` of the line `line`.
-function pixels(g: block.Block, line: i32, from: i32, to: i32): void {
+function pixels(g: block.Block, line: i32, from: i32, to: i32): () {
   let back_x = first_x(g, 8, 2);
   let front_x = first_x(g, 16, 4);
   let row = state.BACK + line * state.LCD_W * 2;
@@ -244,7 +244,7 @@ function pixels(g: block.Block, line: i32, from: i32, to: i32): void {
 // Draws the pixels from `from` to `to` of a line while the display shows
 // no layer: the colour behind the layers, or the colour that the address
 // of the display is at.
-function blank(g: block.Block, line: i32, from: i32, to: i32): void {
+function blank(g: block.Block, line: i32, from: i32, to: i32): () {
   let v = get(g, state.V);
   let shown = color(g, block.byte(g, palette_at(if ((v & 0x3F00) == 0x3F00) { v } else { 0 })));
   for x in from..to {
@@ -274,7 +274,7 @@ function stop(dot: i32): i32 {
 // The chips that count the lines see the reads of the second half of the
 // tiles: those of the objects at the dot 260, or those of the background
 // at the dot 324.
-function counted(g: block.Block, dot: i32): void {
+function counted(g: block.Block, dot: i32): () {
   let ctrl = get(g, state.CTRL);
   let front = (ctrl & 0x28) != 0;
   if (dot == 261 && front || dot == 329 && !front && (ctrl & 0x10) != 0) {
@@ -283,7 +283,7 @@ function counted(g: block.Block, dot: i32): void {
 }
 
 // The first two tiles of the next line come at the end of a line.
-function ahead(g: block.Block, dot: i32): void {
+function ahead(g: block.Block, dot: i32): () {
   if (dot == 329 || dot == 337) {
     tile(g, (dot - 329) / 8);
   }
@@ -291,7 +291,7 @@ function ahead(g: block.Block, dot: i32): void {
 
 // The display, with a layer on, did the dots before `dot` of the line
 // `line`.
-function reached(g: block.Block, line: i32, dot: i32): void {
+function reached(g: block.Block, line: i32, dot: i32): () {
   if (dot > 1 && dot <= 257) {
     tile(g, (dot - 1) / 8 + 1);
   }
@@ -322,7 +322,7 @@ function reached(g: block.Block, line: i32, dot: i32): void {
 }
 
 // The changes of the status at the dot 1 of a line.
-function started(g: block.Block, line: i32): void {
+function started(g: block.Block, line: i32): () {
   if (line == 241) {
     if (get(g, state.HIDDEN) == 0) {
       set(g, state.STATUS, get(g, state.STATUS) | VBLANK);
@@ -341,7 +341,7 @@ function started(g: block.Block, line: i32): void {
 
 // The status has the bit of a ninth object from the dot that the display
 // found it at.
-function overflowed(g: block.Block): void {
+function overflowed(g: block.Block): () {
   let at = get(g, state.OVER_AT);
   if (at != 0 && get(g, state.DOT) > at) {
     set(g, state.STATUS, get(g, state.STATUS) | OVER);
@@ -351,7 +351,7 @@ function overflowed(g: block.Block): void {
 
 // The line ends. The picture is whole after the line 239. The line before
 // the first one is one dot shorter for each second picture with a layer.
-function ended(g: block.Block, line: i32): void {
+function ended(g: block.Block, line: i32): () {
   let next = if (line == last_line(g)) { 0 } else { line + 1 };
   set(g, state.LINE, next);
   set(g, state.DOT, 0);
@@ -372,7 +372,7 @@ function least(a: i32, b: i32): i32 {
 }
 
 // The dots from `from` to `to` of the line `line` show.
-function shown(g: block.Block, line: i32, from: i32, to: i32): void {
+function shown(g: block.Block, line: i32, from: i32, to: i32): () {
   if (on(g)) {
     pixels(g, line, from, to);
   } else {
@@ -401,7 +401,7 @@ function part(g: block.Block, n: i32): i32 {
 }
 
 // The work after the dots from `dot` to `to` of the line `line`.
-function arrived(g: block.Block, line: i32, dot: i32, to: i32, stopped: bool): void {
+function arrived(g: block.Block, line: i32, dot: i32, to: i32, stopped: bool): () {
   if (dot <= 1 && to > 1) {
     started(g, line);
   }
@@ -428,7 +428,7 @@ function until(g: block.Block): i32 {
 }
 
 // The display does the dots that it is behind.
-pub function sync(g: block.Block): void {
+pub function sync(g: block.Block): () {
   let n = get(g, state.LAG);
   while (n > 0) {
     n -= part(g, n);
@@ -456,7 +456,7 @@ function status(g: block.Block): i32 {
 
 // The address of the display goes on after an access of the program. While
 // the display draws, it goes on as the background does.
-function moved(g: block.Block): void {
+function moved(g: block.Block): () {
   let v = get(g, state.V);
   if (busy(g)) {
     set(g, state.V, if ((v & 31) == 31) { v & ~31 ^ 0x400 } else { v + 1 });
@@ -468,7 +468,7 @@ function moved(g: block.Block): void {
 
 // The address of the display is `v`. A chip can count the rises of its
 // line A12.
-function went(g: block.Block, v: i32): void {
+function went(g: block.Block, v: i32): () {
   let level = v >> 12 & 1;
   if (level == 1 && get(g, state.A12) == 0) {
     cart.rise(g);
@@ -516,7 +516,7 @@ pub function read(g: block.Block, r: i32): i32 {
   return v;
 }
 
-function store(g: block.Block, v: i32): void {
+function store(g: block.Block, v: i32): () {
   let a = get(g, state.V) & 0x3FFF;
   if (a >= 0x3F00) {
     block.set_byte(g, palette_at(a), v & 0x3F);
@@ -526,7 +526,7 @@ function store(g: block.Block, v: i32): void {
   moved(g);
 }
 
-function scroll(g: block.Block, v: i32): void {
+function scroll(g: block.Block, v: i32): () {
   let t = get(g, state.T);
   if (get(g, state.SECOND) == 0) {
     set(g, state.T, t & ~0x1F | v >> 3);
@@ -537,7 +537,7 @@ function scroll(g: block.Block, v: i32): void {
   set(g, state.SECOND, get(g, state.SECOND) ^ 1);
 }
 
-function aimed(g: block.Block, v: i32): void {
+function aimed(g: block.Block, v: i32): () {
   let t = get(g, state.T);
   if (get(g, state.SECOND) == 0) {
     set(g, state.T, t & 0xFF | (v & 0x3F) << 8);
@@ -550,7 +550,7 @@ function aimed(g: block.Block, v: i32): void {
 
 // A write of the first register. The interrupt starts at once when the
 // program lets it through in the time between two pictures.
-function controlled(g: block.Block, v: i32): void {
+function controlled(g: block.Block, v: i32): () {
   let old = get(g, state.CTRL);
   set(g, state.CTRL, v);
   set(g, state.T, get(g, state.T) & ~0xC00 | (v & 3) << 10);
@@ -565,7 +565,7 @@ function controlled(g: block.Block, v: i32): void {
 }
 
 // A write of `v` to the register `r` of the display.
-pub function write(g: block.Block, r: i32, v: i32): void {
+pub function write(g: block.Block, r: i32, v: i32): () {
   sync(g);
   set(g, state.LATCH, v);
   match (r) {
@@ -649,7 +649,7 @@ function painted(c: i32, tint: i32): i32 {
 }
 
 // The display at the start.
-pub function start(g: block.Block): void {
+pub function start(g: block.Block): () {
   for k in 0..512 {
     block.set_half(g, state.COLORS + k * 2, painted(k & 63, k >> 6));
   }

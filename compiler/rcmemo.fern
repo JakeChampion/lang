@@ -97,7 +97,7 @@ function build_stamp(dir: string): Option[string] {
 }
 
 // Keeps the newest stamps. A lost or torn line costs one hash, never a hit.
-function record_stamp(file: string, lines: string[], line: string): void {
+function record_stamp(file: string, lines: string[], line: string): () {
   let chunks: string[] = [];
   let from = 0;
   if (lines.len() >= 64) {
@@ -251,7 +251,7 @@ pub function hit(m: Memo, k: Key): bool {
   return false;
 }
 
-pub function add(m: Memo, k: Key): void {
+pub function add(m: Memo, k: Key): () {
   if (m.on) {
     buf_push_u64(m.adds, k.a as u64);
     buf_push_u64(m.adds, k.b as u64);
@@ -277,7 +277,7 @@ pub function branch_of(m: Memo): Branch {
   return Branch { adds: buf_take_bytes(m.adds), hits: buf_len(m.hits), misses: buf_len(m.misses) };
 }
 
-pub function join_branch(m: Memo, b: Branch): void {
+pub function join_branch(m: Memo, b: Branch): () {
   if (!m.on) {
     return;
   }
@@ -307,7 +307,7 @@ pub function close(m: Memo): string {
 
 // Puts each entry of `adds` first in its bucket. Two compiles that write one
 // bucket at one time can lose an entry, which costs one certification.
-function write(m: Memo, adds: [u8]): void {
+function write(m: Memo, adds: [u8]): () {
   let cut = m.path.len();
   while (cut > 0 && m.path[cut - 1] != b'/') {
     cut -= 1;

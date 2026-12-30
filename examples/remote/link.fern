@@ -131,6 +131,6 @@ pub function (own l: Link) stop(): Link {
   return Link { ...l, pending: [], lost: true };
 }
 
-pub function (own l: Link) close(): void {
+pub function (own l: Link) close(): () {
   let closed = net.close(l.sock);
 }

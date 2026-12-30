@@ -407,9 +407,9 @@ to return Map fixes the API and the semantics in one go.
 
 | Today | Target | Phase | Notes |
 |-------|--------|-------|-------|
-| `m.set(k, v): void` | `m.set(k, v): Map[K, V]` | 2 | **API SHIPPED (Phase 2c)** — value-returning, callers can write `m = m.set(k, v)`. Runtime still mutates in place underneath: aliased maps (`let m2 = m1; m2 = m2.set(k, v)`) see the mutation reflected in `m1`. The rc-check + copy path (full Map CoW) requires Phase 1e prereq (struct/handle rc layout); deferred to Phase 2d. |
+| `m.set(k, v): ()` | `m.set(k, v): Map[K, V]` | 2 | **API SHIPPED (Phase 2c)** — value-returning, callers can write `m = m.set(k, v)`. Runtime still mutates in place underneath: aliased maps (`let m2 = m1; m2 = m2.set(k, v)`) see the mutation reflected in `m1`. The rc-check + copy path (full Map CoW) requires Phase 1e prereq (struct/handle rc layout); deferred to Phase 2d. |
 | `m.delete(k): bool` | `m.delete(k): (Map[K, V], bool)` | 2 | **API SHIPPED (Phase 2c)** — returns the (possibly new) map plus the present-before flag. Same aliasing caveat as `m.set` until Phase 2d. |
-| `m.clear(): void` | `m.clear(): Map[K, V]` | 2 | **API SHIPPED (Phase 2c)** — empties and returns the map. Same aliasing caveat as `m.set` until Phase 2d. |
+| `m.clear(): ()` | `m.clear(): Map[K, V]` | 2 | **API SHIPPED (Phase 2c)** — empties and returns the map. Same aliasing caveat as `m.set` until Phase 2d. |
 
 Migration sequence:
 
@@ -727,7 +727,7 @@ maps still mutate in place under the borrow model.
 #### Phase 2d-ii: Map.delete / Map.clear CoW — SHIPPED
 
 Extends CoW to the other two mutators. They return `bool` /
-`void` at the impl level (the value-returning API is synthesised
+`()` at the impl level (the value-returning API is synthesised
 by the IR wrappers `emitMapDeleteReturningTuple` /
 `emitMapClearReturningMap`), so cow can't live inside the impls
 the way it does for `set` — the new handle had nowhere to go. The

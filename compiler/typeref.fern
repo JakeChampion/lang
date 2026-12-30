@@ -171,6 +171,9 @@ pub function parse_type_ref(sin: string): TypeRef {
   if (spelling_is_view(s)) {
     return TypeRef { base: "", args: [parse_type_ref(slice_unchecked(s, 1, s.len() - 1).to_owned())], array_depth: depth, is_tuple: false, is_fn: false, is_view: true, is_once: false };
   }
+  if (s == "()") {
+    return TypeRef { base: s, args: [], array_depth: depth, is_tuple: false, is_fn: false, is_view: false, is_once: false };
+  }
   if (s.len() >= 2 && s[0] == b'(' && s[s.len() - 1] == b')') {
     let tsegs = split_top_commas(slice_unchecked(s, 1, s.len() - 1));
     let targs: TypeRef[] = [];

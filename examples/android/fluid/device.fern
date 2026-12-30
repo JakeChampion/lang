@@ -24,7 +24,7 @@ function threw(e: jni.Env): bool {
   return true;
 }
 
-function drop_all(e: jni.Env, refs: jni.Local[]): void {
+function drop_all(e: jni.Env, refs: jni.Local[]): () {
   for r in refs {
     if (!r.is_null()) {
       let dropped: usize = jni.delete_local_ref(e, r);
@@ -65,7 +65,7 @@ pub function still(ctx: usize): bool {
 // Pins the app to the screen, or takes the pin off. Android asks the
 // person before it pins an app. While the app is pinned, the Home key and
 // the Overview key do not leave it.
-pub function pin(ctx: usize, on: bool): void {
+pub function pin(ctx: usize, on: bool): () {
   let e = android.env(ctx);
   let name = "stopLockTask";
   if (on) {

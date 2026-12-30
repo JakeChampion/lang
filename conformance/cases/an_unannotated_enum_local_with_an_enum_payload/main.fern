@@ -41,7 +41,7 @@ function (self: Op[Op[T]]) joined(): Op[T] {
   }
 }
 
-function main(): void {
+function main(): () {
   let n = Full(Some(8i64));
   print(take(n));
   let m = Full(Op.Has(9i64));

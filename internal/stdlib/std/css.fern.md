@@ -1145,7 +1145,7 @@ A name or a string can have escapes. `unescaped` gives the text that the escapes
 ```fern
 <<text>>=
 // Add the UTF-8 bytes of the character `c` to `h`.
-function push_character(h: usize, c: i32): void {
+function push_character(h: usize, c: i32): () {
   if (c < 0x80) {
     buf_push_byte(h, c);
   } else if (c < 0x800) {

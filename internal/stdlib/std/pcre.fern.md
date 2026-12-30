@@ -385,7 +385,7 @@ struct PCtx {
 struct PParse { node: PNode, pos: i32, f: i32 }
 
 // Records an error, unless an earlier one is there.
-function __pc_fail(cx: PCtx, at: i32, code: i32): void {
+function __pc_fail(cx: PCtx, at: i32, code: i32): () {
   if (cx.err.get().is_none()) {
     cx.err.set(Some(CompileError { offset: at, code: code, message: __pc_message(code) }));
   }
@@ -808,7 +808,7 @@ function __pc_char_node(cx: PCtx, cp: i32, f: i32): PNode {
 
 // Records a literal CR or LF, after which a search does not skip from a CR
 // to its LF.
-function __pc_note_crlf(cx: PCtx, cp: i32): void {
+function __pc_note_crlf(cx: PCtx, cp: i32): () {
   if (cp == 10 || cp == 13) {
     cx.crlf_lit.set(true);
   }
@@ -2367,7 +2367,7 @@ The check after the parse finds the errors that need the whole pattern: a refere
 <<compiler>>=
 // One arm for each kind of node.
 // fern-lint: allow cyclomatic-complexity
-function __pc_check(cx: PCtx, x: PNode, in_look: bool): void {
+function __pc_check(cx: PCtx, x: PNode, in_look: bool): () {
   match (x) {
     NSeq(items) => {
       for y in items {
@@ -2467,7 +2467,7 @@ function __pc_ref_group(cx: PCtx, group: i32, name: string): i32 {
 }
 
 // Each alternative of a look-behind has a fixed length.
-function __pc_check_behind(cx: PCtx, l: PLookData): void {
+function __pc_check_behind(cx: PCtx, l: PLookData): () {
   for b in __pc_branches(l.node) {
     if (__pc_length(cx, b) < 0) {
       __pc_fail(cx, l.at, 125);

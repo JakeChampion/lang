@@ -24,7 +24,7 @@ function rss(): i32 {
   return 0;
 }
 
-function report(started: i64, allocations: i64, fresh: i64, info: caf.Info, packets: i32): void {
+function report(started: i64, allocations: i64, fresh: i64, info: caf.Info, packets: i32): () {
   let elapsed = clock.monotonic_nanos() - started;
   let count = __heap_alloc_count() - allocations;
   let bytes = __heap_bump_bytes() - fresh;
@@ -121,7 +121,7 @@ function source(path: string, started: i64, allocations: i64, fresh: i64, reuse_
 }
 
 // Render interleaved S16 samples for a full-file comparison with FFmpeg.
-function render(reader: Reader, writer: Writer): Result[void, string] {
+function render(reader: Reader, writer: Writer): Result[(), string] {
   let bytes = match (reader.seek(0i64, 2)) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
   let index = source_index(reader, bytes, false)?;
   let format = index.information().format;
@@ -160,7 +160,7 @@ function render(reader: Reader, writer: Writer): Result[void, string] {
   }
 }
 
-function render_file(input: string, output: string): Result[void, string] {
+function render_file(input: string, output: string): Result[(), string] {
   let reader = match (open_reader(input)) { Ok(r) => r, Err(e) => { return Err(e.message()); } };
   defer reader.close();
   let writer = match (open_writer(output)) { Ok(w) => w, Err(e) => { return Err(e.message()); } };

@@ -18,7 +18,7 @@ import "std/clock";
 
 pub struct App { ctx: usize, playback: Option[player.Player], fd: i32, content: Option[source.Source], sound: Option[audio_path.State], audio_reader: Option[Reader], content_audio: Option[audio_content.Input], stage: i32, resume_ns: i64, started_ns: i64, done: bool, lifecycle_pause_ns: Option[i64], lifecycle_was_playing: bool }
 
-pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): void {
+pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): () {
   launch.start(activity, app_main_entry());
 }
 
@@ -250,7 +250,7 @@ function seek_sound(own s: App, target_us: i64): App {
   return start_sound(s, stream, reader, path);
 }
 
-function report_sound(sound: audio_path.State): void {
+function report_sound(sound: audio_path.State): () {
   if (sound.source.is_some()) {
     log.warn("videotest: native AV cursor peak_samples=" + sound.peak.to_string());
   }

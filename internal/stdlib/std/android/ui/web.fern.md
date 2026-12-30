@@ -196,8 +196,8 @@ function int(s: string): i32 {
 // back, so `get` gives "".
 function notes(): sim.Notes {
   return sim.Notes {
-    add: (name: string, line: string): void => eprint(name + " " + line),
-    put: (name: string, text: string): void => eprint(name + " " + text.replace("\n", "\t")),
+    add: (name: string, line: string): () => eprint(name + " " + line),
+    put: (name: string, text: string): () => eprint(name + " " + text.replace("\n", "\t")),
     get: (name: string): string => "",
     state: "",
   };

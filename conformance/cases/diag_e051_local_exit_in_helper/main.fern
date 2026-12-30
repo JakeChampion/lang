@@ -3,8 +3,8 @@
 // read again after the branch.
 struct W { d: i32[], n: i32 }
 
-function stop(code: i32): void {
-  let exit = (k: i32): void => {};
+function stop(code: i32): () {
+  let exit = (k: i32): () => {};
   exit(code);
 }
 

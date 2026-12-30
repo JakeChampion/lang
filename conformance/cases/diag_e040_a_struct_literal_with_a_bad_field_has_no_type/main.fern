@@ -19,7 +19,7 @@ function firstb[T](xs: Box[T][]): Box[T] {
   return xs[0];
 }
 
-function main(): void {
+function main(): () {
   let a = [mk(), Box { v: true + 1 }];
   let b = [mk(), Box { v: 1 + 2.5 }];
   let c = firstb([boxed(), Box { v: true + 1 }]);

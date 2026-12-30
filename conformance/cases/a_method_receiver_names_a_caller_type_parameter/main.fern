@@ -29,7 +29,7 @@ function replaced[T](x: T, y: T): T {
   return b.put((2, y)).v.1;
 }
 
-function main(): void {
+function main(): () {
   print(has_pair("a"));
   print(second(7));
   print(replaced("x", "y"));

@@ -20,6 +20,6 @@ function run(c: Option[Call]): i32 {
   }
 }
 
-function main(): void {
+function main(): () {
   print(run(None));
 }

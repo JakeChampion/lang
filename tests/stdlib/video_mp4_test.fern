@@ -5,7 +5,7 @@ import "std/hex";
 import "std/test";
 import "video_mp4_vectors";
 
-function reference(v: video_mp4_vectors.Vector): Result[void, string] {
+function reference(v: video_mp4_vectors.Vector): Result[(), string] {
   let Ok(input) = hex.decode(v.bytes) else {
     return Err("fixture hex");
   };

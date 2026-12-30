@@ -153,7 +153,7 @@ pub function dct4(input: [f64], p: Plan, own work: Scratch, scaled: bool = false
 }
 
 // Each FFT span contains 2 * n bytes. The output contains n floats or doubles.
-function execute[const PACKED: i32](p: Plan, re_address: usize, im_address: usize, address: usize): void {
+function execute[const PACKED: i32](p: Plan, re_address: usize, im_address: usize, address: usize): () {
   let packed = PACKED != 0;
   let n = p.shape.n;
   let quarter = n / 8;
@@ -246,7 +246,7 @@ function execute[const PACKED: i32](p: Plan, re_address: usize, im_address: usiz
 }
 
 @inline
-function radix4_zero(re: usize, im: usize, step: i32): void {
+function radix4_zero(re: usize, im: usize, step: i32): () {
   unsafe {
     let ar = __f32x4_load_ptr(re);
     let ai = __f32x4_load_ptr(im);
@@ -276,7 +276,7 @@ function radix4_zero(re: usize, im: usize, step: i32): void {
 }
 
 // Two FFT levels share their loads and need three complex rotations.
-function radix4(p: Plan, re_address: usize, im_address: usize, width: i32): void {
+function radix4(p: Plan, re_address: usize, im_address: usize, width: i32): () {
   unsafe {
     let cosine = p.cosine as usize + 8 as usize;
     let sine = p.sine as usize + 8 as usize;
@@ -333,7 +333,7 @@ function radix4(p: Plan, re_address: usize, im_address: usize, width: i32): void
 }
 
 // The caller owns n input floats, n output floats, and two FFT spans of 2 * n bytes.
-pub unsafe function dct4_packed(input: usize, output: usize, re_address: usize, im_address: usize, p: Plan): void {
+pub unsafe function dct4_packed(input: usize, output: usize, re_address: usize, im_address: usize, p: Plan): () {
   let n = p.shape.n;
   let half = n / 2;
   let quarter = n / 8;
@@ -385,7 +385,7 @@ pub unsafe function dct4_packed(input: usize, output: usize, re_address: usize, 
 
 // Four adjacent FFT groups become eight contiguous stores.
 @inline
-unsafe function packed_post(address: usize, re: usize, im: usize, quarter: i32, k: i32): void {
+unsafe function packed_post(address: usize, re: usize, im: usize, quarter: i32, k: i32): () {
   unsafe {
     let l0 = __f32x4_load_ptr(re + (16 * k) as usize);
     let l1 = __f32x4_load_ptr(re + (16 * (k + 1)) as usize);
@@ -427,7 +427,7 @@ unsafe function packed_post(address: usize, re: usize, im: usize, quarter: i32, 
 }
 
 @inline
-function put_post(address: usize, n: i32, j: i32, left: f32, right: f32, packed: bool): void {
+function put_post(address: usize, n: i32, j: i32, left: f32, right: f32, packed: bool): () {
   unsafe {
     if (packed) {
       __store_i32(address + (8 * j) as usize, f32_bits(left));

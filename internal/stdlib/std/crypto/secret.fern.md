@@ -108,7 +108,7 @@ impl cmp.Display for SecretError {}
 struct Block { addr: i64, size: i64 }
 
 impl mem.Drop for Block {
-  function (self: Block) drop(): void {
+  function (self: Block) drop(): () {
     if (target_os() == "linux" || target_os() == "android" || target_os() == "darwin") {
       unsafe {
         secret_unmap(self.addr, self.size);
@@ -169,7 +169,7 @@ function __in_range(p: Pages, off: i32, n: i32): bool {
 }
 
 // Copies `bytes` into the pages at `off`.
-pub function (p: Pages) write(off: i32, bytes: [u8]): Result[void, SecretError] {
+pub function (p: Pages) write(off: i32, bytes: [u8]): Result[(), SecretError] {
   if (!__in_range(p, off, bytes.len())) {
     return Err(Range);
   }
@@ -204,7 +204,7 @@ pub function (p: Pages) address(): usize {
 }
 
 // Writes zeroes over each byte of the pages.
-pub function (p: Pages) wipe(): void {
+pub function (p: Pages) wipe(): () {
   let base = p.block.addr as usize;
   unsafe {
     for i in 0..p.len() {

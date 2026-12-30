@@ -208,6 +208,125 @@ function test_smaller(): test.TestOutcome {
   ]);
 }
 
+// The level of the byte `part` of the sample (x, y) of a pattern image.
+function level(x: i32, y: i32, part: i32): i32 {
+  return ((x + 31 * part) * 7 + y * 13 + x * y % 5 * 11) % 256;
+}
+
+// A pattern image of `width` by `height` samples of `parts` bytes, with
+// the keys `more`.
+function pattern(width: i32, height: i32, parts: i32, more: string): string {
+  let digit = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "A", "B", "C", "D", "E", "F"];
+  let rows: string[] = [];
+  for y in 0..height {
+    let row = "";
+    for x in 0..width {
+      for part in 0..parts {
+        let v = level(x, y, part);
+        row += digit[v / 16] + digit[v % 16];
+      }
+    }
+    rows = rows.append(row);
+  }
+  let space = if (parts == 1) { "/DeviceGray" } else { "/DeviceRGB" };
+  return image(f"/Width {width} /Height {height} /BitsPerComponent 8 /ColorSpace {space} {more}", rows.join(""));
+}
+
+// The picture of a page of `across` by `down` pixels with the objects
+// `extra`, the first of which is an image of the whole page.
+function shrunk_page(across: i32, down: i32, extra: string[]): Option[render.Picture] {
+  return drawn(file_of(f"/MediaBox [0 0 {across} {down}]", IM1, f"q {across} 0 0 {down} 0 0 cm /Im1 Do Q", extra), read.LIMIT);
+}
+
+// The count of the bytes of colour that are not the mean of their block.
+// A pattern image of `parts` bytes has `k` columns and `k` rows of samples
+// for each pixel of a page of `across` by `down` pixels.
+function wrong(k: i32, parts: i32, across: i32, down: i32): i32 {
+  let Some(p) = shrunk_page(across, down, [pattern(k * across, k * down, parts, "")]) else {
+    return -1;
+  };
+  let bad = 0;
+  for y in 0..down {
+    for x in 0..across {
+      for c in 0..3 {
+        let sum = 0;
+        for j in 0..k {
+          for i in 0..k {
+            sum += level(k * x + i, k * y + j, if (parts == 1) { 0 } else { c });
+          }
+        }
+        if (p.rgba[4 * (y * across + x) + c] as i32 != (sum + k * k / 2) / (k * k)) {
+          bad += 1;
+        }
+      }
+    }
+  }
+  return bad;
+}
+
+// The count of the pixels that do not have the colour of an RGB image of
+// `width` by `height` samples of one colour. The image is the whole page of
+// `across` by `down` pixels.
+function off_colour(width: i32, height: i32, across: i32, down: i32): i32 {
+  let plain = image(f"/Width {width} /Height {height} /BitsPerComponent 8 /ColorSpace /DeviceRGB", "C86432".repeat(width * height));
+  let Some(p) = shrunk_page(across, down, [plain]) else {
+    return -1;
+  };
+  let bad = 0;
+  for i in 0..across * down {
+    if (p.rgba[4 * i] != 200u8 || p.rgba[4 * i + 1] != 100u8 || p.rgba[4 * i + 2] != 50u8) {
+      bad += 1;
+    }
+  }
+  return bad;
+}
+
+// A number for the bytes of the picture of a page of `across` by `down`
+// pixels with the objects `extra`.
+function number_of(across: i32, down: i32, extra: string[]): i64 {
+  let Some(p) = shrunk_page(across, down, extra) else {
+    return -1i64;
+  };
+  let hash = 7i64;
+  for b in p.rgba {
+    hash = (hash * 31i64 + b as i64) % 1000000007i64;
+  }
+  return hash;
+}
+
+// An image with many samples for each pixel has the mean of each block of
+// samples. The module adds the samples of 16 columns in one step, and it
+// has a second way for a gray image with a block that is a power of two.
+function test_blocks(): test.TestOutcome {
+  let masked = [pattern(160, 48, 3, "/SMask 6 0 R"), pattern(160, 48, 1, "")];
+  return all_of([
+    // Blocks of 2, 4, 8 and 16 samples: the sum of a block has 16 bits.
+    test.assert_eq(wrong(2, 1, 40, 12), 0),
+    test.assert_eq(wrong(4, 1, 40, 12), 0),
+    test.assert_eq(wrong(8, 1, 40, 12), 0),
+    test.assert_eq(wrong(16, 1, 40, 12), 0),
+    // A block of 32 samples has a larger sum.
+    test.assert_eq(wrong(32, 1, 20, 6), 0),
+    // Three bytes for each sample.
+    test.assert_eq(wrong(4, 3, 40, 12), 0),
+    test.assert_eq(wrong(2, 3, 21, 5), 0),
+    // A page of fewer than 16 pixels in a row, and a row of 16 pixels.
+    test.assert_eq(wrong(4, 1, 7, 3), 0),
+    test.assert_eq(wrong(4, 1, 16, 2), 0),
+    // The last block of a row and of a column has fewer samples. An
+    // image of one colour has that colour in each block.
+    test.assert_eq(off_colour(163, 47, 40, 12), 0),
+    test.assert_eq(off_colour(161, 50, 40, 12), 0),
+    test.assert_eq(off_colour(67, 45, 16, 11), 0),
+    test.assert_eq(number_of(40, 12, [pattern(163, 47, 1, "")]), 824014137i64),
+    test.assert_eq(number_of(40, 12, [pattern(161, 50, 1, "")]), 698590281i64),
+    test.assert_eq(number_of(40, 12, [pattern(163, 47, 3, "")]), 366512152i64),
+    test.assert_eq(number_of(16, 11, [pattern(67, 45, 1, "")]), 351350018i64),
+    // An image with a mask: the mask has blocks too.
+    test.assert_eq(number_of(40, 12, masked), 496663661i64),
+  ]);
+}
+
 // The content `content`, then a fill of the page. The result is true when
 // the budget `limit` permits the fill.
 function reaches(content: string, extra: string[], limit: i32): bool {
@@ -554,12 +673,108 @@ function test_changed(): test.TestOutcome {
   return test.pass();
 }
 
+// A gray image of 2 by 2 samples, and an RGB image of 2 by 2 samples.
+const GRAY4: string = "/Width 2 /Height 2 /BitsPerComponent 8 /ColorSpace /DeviceGray";
+
+const RGB4: string = "/Width 2 /Height 2 /BitsPerComponent 8 /ColorSpace /DeviceRGB";
+
+// The first page of a file of 8 by 8 units with the content `content`
+// and the images `extra`, two times: the second time with what the module
+// knows after the first time. `most` is the limit of the bytes of the
+// images that the module keeps, and `limit` is the limit of the
+// document. The result has the count of the bytes of the images after
+// each time, and whether the two pictures are equal.
+function twice(content: string, extra: string[], most: i64, limit: i32): string {
+  let names = "/XObject << /Im1 5 0 R /Im2 6 0 R >>";
+  let Ok(d) = read.open_with(file_of(BOX, names, content, extra).bytes(), read.Options { ...read.options(), limit: limit }) else {
+    return "no file";
+  };
+  let Some(p) = d.page(0) else {
+    return "no page";
+  };
+  let Ok((first, known)) = render.page_with(d, p, 1.0, render.known().with_image_limit(most)) else {
+    return "no picture";
+  };
+  let kept = known.image_bytes();
+  let Ok((second, after)) = render.page_with(d, p, 1.0, known) else {
+    return "no second picture";
+  };
+  let same = first.rgba.len() == second.rgba.len();
+  for k in 0..first.rgba.len().min(second.rgba.len()) {
+    same = same && first.rgba[k] == second.rgba[k];
+  }
+  return f"{kept} {after.image_bytes()} {same}";
+}
+
+// The count of the bytes of the images that the module keeps after a
+// page with `count` images of one sample.
+function many(count: i32): string {
+  let names = "";
+  let content = "";
+  let extra: string[] = [];
+  for k in 0..count {
+    names += f" /I{k} {5 + k} 0 R";
+    content += f"q 8 0 0 8 0 0 cm /I{k} Do Q ";
+    extra = extra.append(image("/Width 1 /Height 1 /BitsPerComponent 8 /ColorSpace /DeviceGray", "80"));
+  }
+  let Ok(d) = read.open(file_of(BOX, "/XObject <<" + names + " >>", content, extra).bytes()) else {
+    return "no file";
+  };
+  let Some(p) = d.page(0) else {
+    return "no page";
+  };
+  let Ok((_, known)) = render.page_with(d, p, 1.0, render.known()) else {
+    return "no picture";
+  };
+  let small = known.image_bytes();
+  return f"{small} {known.with_image_limit(10i64).image_bytes()}";
+}
+
+// The module keeps the samples of the images that it read, and a second
+// paint of an image does not read it again. The picture and the budget
+// are the same with an image that the module keeps.
+function test_known(): test.TestOutcome {
+  let gray = image(GRAY4, "00FF FF00");
+  let rgb = image(RGB4, "FF0000 00FF00 0000FF 808080");
+  let masked = image(GRAY4 + " /SMask 6 0 R", "00FF FF00");
+  let one = "q 8 0 0 8 0 0 cm /Im1 Do Q ";
+  let two = "q 4 0 0 4 2 2 cm /Im2 Do Q ";
+  let large = image("/Width 200 /Height 200 /BitsPerComponent 1 /ColorSpace /DeviceGray", "80".repeat(5000));
+  let all = 67108864i64;
+  return all_of([
+    // The gray image has 4 bytes, and the RGB image has 12 bytes.
+    test.assert_eq(twice(one + two, [gray, rgb], all, read.LIMIT), "16 16 true"),
+    test.assert_eq(twice(one + one + one, [gray, rgb], all, read.LIMIT), "4 4 true"),
+    // An image with a mask has one more byte for each sample. The mask
+    // is not an image of its own.
+    test.assert_eq(twice(one, [masked, gray], all, read.LIMIT), "8 8 true"),
+    // The oldest image goes first. An image with more bytes than the
+    // limit is not kept.
+    test.assert_eq(twice(one + two, [gray, rgb], 12i64, read.LIMIT), "12 12 true"),
+    test.assert_eq(twice(two + one, [gray, rgb], 12i64, read.LIMIT), "4 4 true"),
+    test.assert_eq(twice(one + two, [gray, rgb], 8i64, read.LIMIT), "4 4 true"),
+    test.assert_eq(twice(one + two, [gray, rgb], 0i64, read.LIMIT), "0 0 true"),
+    test.assert_eq(twice(one + two, [gray, rgb], -5i64, read.LIMIT), "0 0 true"),
+    // The second paint of the image uses the budget of its read, so the
+    // page stops there with the image and without it. The image has one
+    // byte for each of its 40000 samples.
+    test.assert_eq(twice(one + one + "0 0 1 rg 0 0 8 8 re f", [large, rgb], all, 100000), "40000 40000 true"),
+    test.assert_eq(reaches(WHOLE + " " + WHOLE, [large], 100000), false),
+    // The module keeps 64 images at most. A smaller limit takes the
+    // oldest images away.
+    test.assert_eq(many(70), "64 10"),
+    test.assert_eq(many(3), "3 3"),
+  ]);
+}
+
 function main(): i32 {
   let r = test.new("std/pdf/render images");
   r = r.it("the pages of the vectors", test_vectors);
   r = r.it("the sections of the pages of the vectors", test_vector_sections);
+  r = r.it("the images that the module keeps", test_known);
   r = r.it("a CMYK image", test_cmyk);
   r = r.it("an image with more samples than pixels", test_smaller);
+  r = r.it("the blocks of an image with many samples", test_blocks);
   r = r.it("the budget of an image", test_budget);
   r = r.it("an image in a space with inks", test_inks);
   r = r.it("an image in a Lab space", test_lab);

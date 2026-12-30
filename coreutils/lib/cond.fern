@@ -27,7 +27,7 @@ pub function run(bracket: bool, name: string, help: string): i32 {
   return 1;
 }
 
-function die(msg: string): void {
+function die(msg: string): () {
   gnu.error(msg);
   exit(2);
 }
@@ -46,7 +46,7 @@ function left(s: S): i32 {
   return s.argc - s.pos;
 }
 
-function beyond(s: S): void {
+function beyond(s: S): () {
   die("missing argument after " + gnu.quote(s.argv[s.argc - 1]));
 }
 

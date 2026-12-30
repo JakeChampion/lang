@@ -14,7 +14,7 @@ function mk[T](x: T): Box[T] {
   return Box { v: x };
 }
 
-function main(): void {
+function main(): () {
   let a = mk(id(250));
   let aw: Box[u8] = a;
   print(aw.v + 10);

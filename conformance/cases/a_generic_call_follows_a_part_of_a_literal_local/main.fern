@@ -12,7 +12,7 @@ function wrap[T](b: Box[T]): Box[T] {
   return b;
 }
 
-function main(): void {
+function main(): () {
   let n = 250;
   let b = Box { v: n };
   let y: u8 = get(b);

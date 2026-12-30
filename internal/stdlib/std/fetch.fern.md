@@ -72,7 +72,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<27 function __mail_answered(sh: Shared, fd: i32, events: h2.Event[], streams: i32): i32>>
 
-<<28 pub function close_idle[T: Transport](tr: T): void>>
+<<28 pub function close_idle[T: Transport](tr: T): ()>>
 
 <<29 struct __Place>>
 
@@ -535,7 +535,7 @@ function __request_target(u: url.Url): Result[string, FetchError] {
   return Ok(target);
 }
 
-function __request_ok(req: Request): Result[void, FetchError] {
+function __request_ok(req: Request): Result[(), FetchError] {
   if (!http.method_ok(req.method)) {
     return Err(InvalidRequest("the method is not a token"));
   }
@@ -594,7 +594,7 @@ function __file_changed(): FetchError {
 }
 
 // __in_time refuses more work on a request that is past its total bound.
-function __in_time[T: Transport](tr: T, req: Request, started: i64): Result[void, FetchError] {
+function __in_time[T: Transport](tr: T, req: Request, started: i64): Result[(), FetchError] {
   if (time.instant_nanos(tr.now()) - started >= req.timeouts.total.as_nanos()) {
     return Err(Timeout(Total));
   }
@@ -824,7 +824,7 @@ function __has_fd(marks: u8[], fd: i32): bool {
 }
 
 // The cell gives up the map before the write, so the write is in place.
-function __mark_fd(c: Cell[u8[]], fd: i32, mark: u8): void {
+function __mark_fd(c: Cell[u8[]], fd: i32, mark: u8): () {
   if (fd < 0 || mark == 0 && fd >= c.get().len()) {
     return;
   }
@@ -889,7 +889,7 @@ pub function (p: Idle) armed(fd: i32): bool {
   }
 }
 
-pub function (p: Idle) disarm(fd: i32): void {
+pub function (p: Idle) disarm(fd: i32): () {
   match (p.armed) {
     Some(c) => {
       __mark_fd(c, fd, 0);
@@ -956,7 +956,7 @@ pub function (sh: Shared) owns(fd: i32): bool {
   return __driven_at(sh.rows.get(), fd) >= 0;
 }
 
-pub function (sh: Shared) adopt(key: string, fd: i32, tls: client.Session, hc: h2.Conn, now: time.Instant): void {
+pub function (sh: Shared) adopt(key: string, fd: i32, tls: client.Session, hc: h2.Conn, now: time.Instant): () {
   sh.rows.set(sh.rows.get().append(Driven { key: key, fd: fd, tls: tls, h2: hc, out: [], wire: [], streams: 0, since: now, watched: false, writing: false }));
 }
 
@@ -1004,7 +1004,7 @@ pub function (sh: Shared) dialing(key: string): bool {
   return true;
 }
 
-pub function (sh: Shared) dialed(key: string): void {
+pub function (sh: Shared) dialed(key: string): () {
   let kept: string[] = [];
   for k in sh.dialing.get() {
     if (k != key) {
@@ -1046,7 +1046,7 @@ pub function (sh: Shared) take(id: MailId): Option[Result[Answer, FetchError]] {
   }
 }
 
-pub function (sh: Shared) abandon(id: MailId): void {
+pub function (sh: Shared) abandon(id: MailId): () {
   let mail = sh.mail.get();
   let at = __mail_at(mail, id);
   if (at < 0) {
@@ -1348,7 +1348,7 @@ function __mail_deliver(sh: Shared, fd: i32, stream: h2.StreamId, answer: Result
   return 0;
 }
 
-function __driven_failed(sh: Shared, fd: i32, e: FetchError): void {
+function __driven_failed(sh: Shared, fd: i32, e: FetchError): () {
   let rows = sh.rows.get();
   let at = __driven_at(rows, fd);
   if (at >= 0) {
@@ -1409,11 +1409,11 @@ function __mail_without(mail: Mail[], skip: i32): Mail[] {
 }
 ```
 
-### `28 pub function close_idle[T: Transport](tr: T): void`
+### `28 pub function close_idle[T: Transport](tr: T): ()`
 
 ```fern
-<<28 pub function close_idle[T: Transport](tr: T): void>>=
-pub function close_idle[T: Transport](tr: T): void {
+<<28 pub function close_idle[T: Transport](tr: T): ()>>=
+pub function close_idle[T: Transport](tr: T): () {
   let pool = tr.idle();
   for k in pool.kept.get() {
     __close(tr, __kept_conn(k));
@@ -1475,7 +1475,7 @@ function __take_idle[T: Transport](tr: T, place: __Place): __Conn {
   return conn;
 }
 
-function __park[T: Transport](tr: T, place: __Place, conn: __Conn): void {
+function __park[T: Transport](tr: T, place: __Place, conn: __Conn): () {
   let rows = __live_kept(tr).append(Kept { place: place, fd: conn.fd, since: tr.now(), tls: conn.tls, h2: conn.h2, h3: __h3_parked(__tickets_kept(tr.idle(), place, conn.h3)), heard: conn.heard });
   let from = 0;
   while (rows.len() - from > tr.idle().max) {
@@ -1588,13 +1588,13 @@ function __kept_from(rows: Kept[], from: i32): Kept[] {
 // offer_h3 records that the origin at `host` and `port` serves HTTP/3 on
 // UDP port `h3_port`, as an Alt-Svc field would, for as long as the pool
 // lives. A request to the origin then goes over HTTP/3 first.
-pub function (p: Idle) offer_h3(host: string, port: i32, h3_port: i32): void {
+pub function (p: Idle) offer_h3(host: string, port: i32, h3_port: i32): () {
   __offer_h3(p, host, port, h3_port, None);
 }
 
 // note_alt_svc applies an Alt-Svc field value the origin at `host` and
 // `port` sent, read at `now`.
-pub function (p: Idle) note_alt_svc(host: string, port: i32, value: string, now: time.Instant): void {
+pub function (p: Idle) note_alt_svc(host: string, port: i32, value: string, now: time.Instant): () {
   let read = alt_svc(host, value);
   if (read.clear) {
     __forget_h3(p, host, port);
@@ -1622,7 +1622,7 @@ pub function (p: Idle) h3_offered(host: string, port: i32, now: time.Instant): i
   return 0;
 }
 
-function __offer_h3(p: Idle, host: string, port: i32, h3_port: i32, until: Option[time.Instant]): void {
+function __offer_h3(p: Idle, host: string, port: i32, h3_port: i32, until: Option[time.Instant]): () {
   let answered: Option[net.IpAddr] = None;
   if let Some(a) = __alternative(p, host, port) {
     if (a.h3_port == h3_port) {
@@ -1644,7 +1644,7 @@ function __alternative(p: Idle, host: string, port: i32): Option[Alternative] {
 
 // __h3_answered_from records that the server at `addr` finished a
 // handshake for the origin at `host` and `port`.
-function __h3_answered_from(p: Idle, host: string, port: i32, addr: net.IpAddr): void {
+function __h3_answered_from(p: Idle, host: string, port: i32, addr: net.IpAddr): () {
   let rows = p.alternatives.get();
   for i in 0..rows.len() {
     if (rows[i].port == port && rows[i].host == host) {
@@ -1654,7 +1654,7 @@ function __h3_answered_from(p: Idle, host: string, port: i32, addr: net.IpAddr):
   }
 }
 
-function __forget_h3(p: Idle, host: string, port: i32): void {
+function __forget_h3(p: Idle, host: string, port: i32): () {
   let kept: Alternative[] = [];
   for a in p.alternatives.get() {
     if (a.port != port || a.host != host) {
@@ -1928,7 +1928,7 @@ function __unspecified(like: net.IpAddr): net.SocketAddr {
   return addr;
 }
 
-function __datagram_peer(sock: Socket, peer: net.SocketAddr): Result[void, net.NetError] {
+function __datagram_peer(sock: Socket, peer: net.SocketAddr): Result[(), net.NetError] {
   net.set_peer(sock, peer)?;
   return net.set_nonblocking(sock, true);
 }
@@ -2241,7 +2241,7 @@ limit applies there and `next` gives the body as one piece.
 ```fern
 <<the body of a response in pieces>>=
 // A response whose body the caller reads in pieces.
-pub struct Reply { status: i32, headers: HeaderMap, pull: () => Result[Option[u8[]], FetchError], shut: () => void }
+pub struct Reply { status: i32, headers: HeaderMap, pull: () => Result[Option[u8[]], FetchError], shut: () => () }
 
 // The next piece of the body, or None at its end. After an error the
 // connection is closed and each later call gives None.
@@ -2251,7 +2251,7 @@ pub function (r: Reply) next(): Result[Option[u8[]], FetchError] {
 }
 
 // Closes the connection of a body that the caller did not read to its end.
-pub function (r: Reply) close(): void {
+pub function (r: Reply) close(): () {
   let shut = r.shut;
   shut();
 }
@@ -2301,7 +2301,7 @@ function __open_once[T: Transport](tr: T, req: Request, started: i64, policy: Po
 // A response that the program holds whole, as a Reply of one piece.
 pub function reply_of(resp: HttpResponse): Reply {
   let left = cell_new(Some(resp.body_bytes()));
-  return Reply { status: resp.status, headers: resp.headers, pull: (): Result[Option[u8[]], FetchError] => Ok(__taken(left)), shut: (): void => { let dropped = __taken(left); } };
+  return Reply { status: resp.status, headers: resp.headers, pull: (): Result[Option[u8[]], FetchError] => Ok(__taken(left)), shut: (): () => { let dropped = __taken(left); } };
 }
 
 function __taken(left: Cell[Option[u8[]]]): Option[u8[]] {
@@ -2466,7 +2466,7 @@ function __h2_reply[T: Transport](tr: T, t: __Target, req: Request, started: i64
     fields = head.headers;
   }
   __note_alternatives(tr, t, fields);
-  return Reply { status: status, headers: http.end_to_end(fields), pull: (): Result[Option[u8[]], FetchError] => __h2_next(tr, f), shut: (): void => __h2_end(tr, f, false) };
+  return Reply { status: status, headers: http.end_to_end(fields), pull: (): Result[Option[u8[]], FetchError] => __h2_next(tr, f), shut: (): () => __h2_end(tr, f, false) };
 }
 
 function __h2_of(f: __H2Flow): h2.Conn {
@@ -2487,7 +2487,7 @@ function __h2_conn(f: __H2Flow): __Conn {
 
 // Ends the body: the connection goes to the idle set when `keep` is true
 // and it can take another stream, and closes if not.
-function __h2_end[T: Transport](tr: T, f: __H2Flow, keep: bool): void {
+function __h2_end[T: Transport](tr: T, f: __H2Flow, keep: bool): () {
   if (f.done.get()) {
     return;
   }
@@ -2628,7 +2628,7 @@ function __reply_of[T: Transport](tr: T, conn: __Conn, head: http.HttpResponseHe
   if (__no_body(head.body)) {
     __flow_end(tr, f, f.keep && alone);
   }
-  return Reply { status: head.status, headers: http.end_to_end(head.headers), pull: (): Result[Option[u8[]], FetchError] => __flow_next(tr, f), shut: (): void => __flow_end(tr, f, false) };
+  return Reply { status: head.status, headers: http.end_to_end(head.headers), pull: (): Result[Option[u8[]], FetchError] => __flow_next(tr, f), shut: (): () => __flow_end(tr, f, false) };
 }
 
 function __no_body(kind: http.ResponseBody): bool {
@@ -2647,7 +2647,7 @@ function __no_body(kind: http.ResponseBody): bool {
 
 // Ends the body: the connection goes to the idle set when `keep` is true,
 // and closes if not.
-function __flow_end[T: Transport](tr: T, f: __Flow, keep: bool): void {
+function __flow_end[T: Transport](tr: T, f: __Flow, keep: bool): () {
   if (f.done.get()) {
     return;
   }
@@ -2790,7 +2790,7 @@ function __with_jar[T: Transport](tr: T, req: Request, jar: Option[cookie.Jar]):
   }
 }
 
-function __stored[T: Transport](tr: T, jar: Option[cookie.Jar], request_url: string, h: HeaderMap): void {
+function __stored[T: Transport](tr: T, jar: Option[cookie.Jar], request_url: string, h: HeaderMap): () {
   match (jar) {
     Some(j) => {
       j.store(request_url, h, tr.wall());
@@ -2932,7 +2932,7 @@ function __send_dialled[T: Transport](tr: T, req: Request, t: __Target, started:
   }
 }
 
-function __origin_checked[T: Transport](tr: T, t: __Target, policy: Policy): Result[void, FetchError] {
+function __origin_checked[T: Transport](tr: T, t: __Target, policy: Policy): Result[(), FetchError] {
   if (!policy.public_only || t.direct) {
     return Ok(());
   }
@@ -3271,7 +3271,7 @@ function __noted[T: Transport](tr: T, t: __Target, resp: HttpResponse): HttpResp
   return resp;
 }
 
-function __note_alternatives[T: Transport](tr: T, t: __Target, h: HeaderMap): void {
+function __note_alternatives[T: Transport](tr: T, t: __Target, h: HeaderMap): () {
   if (!t.tls || !t.direct) {
     return;
   }
@@ -3810,7 +3810,7 @@ function __no_conn(): __Conn {
   return __Conn { fd: 0 - 1, tls: None, closed: false, early: [], h2: None, h3: None, heard: headers.new() };
 }
 
-function __close[T: Transport](tr: T, conn: __Conn): void {
+function __close[T: Transport](tr: T, conn: __Conn): () {
   if let Some(s) = conn.tls {
     if let Ok(step) = s.close() {
       __send_framed(tr, conn.fd, s, step.output);
@@ -3822,7 +3822,7 @@ function __close[T: Transport](tr: T, conn: __Conn): void {
   tr.close(conn.fd);
 }
 
-function __send_framed[T: Transport](tr: T, fd: i32, s: client.Session, output: u8[]): void {
+function __send_framed[T: Transport](tr: T, fd: i32, s: client.Session, output: u8[]): () {
   if (s.offloaded()) {
     if let Some(sock) = tr.socket(fd) {
       ktls.send_records(sock, output);
@@ -3974,7 +3974,7 @@ function __kernel_record(sock: Socket, s: client.Session, now: time.Timestamp): 
   }
 }
 
-function __tunnel[T: Transport](tr: T, fd: i32, t: __Target, deadline: i64): Result[void, FetchError] {
+function __tunnel[T: Transport](tr: T, fd: i32, t: __Target, deadline: i64): Result[(), FetchError] {
   let ask = "CONNECT " + t.authority + " HTTP/1.1\r\nHost: " + t.authority + "\r\n";
   if (t.proxy_auth.len() > 0) {
     ask = ask + "Proxy-Authorization: " + t.proxy_auth + "\r\n";
@@ -4038,7 +4038,7 @@ function __head_end(b: [u8]): i32 {
   return -1;
 }
 
-function __tunnel_status(head: string): Result[void, FetchError] {
+function __tunnel_status(head: string): Result[(), FetchError] {
   let line = head.split("\r\n")[0];
   let parts = line.split(" ");
   if (parts.len() < 2 || !parts[0].starts_with("HTTP/1.")) {
@@ -4164,7 +4164,7 @@ function __resolve[T: Transport](tr: T, host: string, guard: bool): Result[net.I
   }
 }
 
-function __global_only(found: Lookup): Result[void, FetchError] {
+function __global_only(found: Lookup): Result[(), FetchError] {
   for i in 0..found.named.len() {
     __global_addr(found.named[i], found.judged[i])?;
   }
@@ -4191,7 +4191,7 @@ function __outgoing_head(req: Request, t: __Target, length: i64): http.Outgoing 
   return http.Outgoing { method: req.method, scheme: scheme, authority: t.host_field, target: target, headers: __sent_fields(req, t, length), body: none, trailers: headers.new() };
 }
 
-function __global_addr(named: net.IpAddr, judged: net.IpAddr): Result[void, FetchError] {
+function __global_addr(named: net.IpAddr, judged: net.IpAddr): Result[(), FetchError] {
   if (!judged.is_global()) {
     return Err(Blocked(named.to_string() + " is not a global address"));
   }
@@ -4377,7 +4377,7 @@ function __send_all[T: Transport](tr: T, conn: __Conn, payload: u8[]): Result[__
   return Ok(conn);
 }
 
-function __write_all[T: Transport](tr: T, conn: i32, payload: u8[]): Result[void, FetchError] {
+function __write_all[T: Transport](tr: T, conn: i32, payload: u8[]): Result[(), FetchError] {
   let at = 0;
   while (at < payload.len()) {
     let rest = payload;

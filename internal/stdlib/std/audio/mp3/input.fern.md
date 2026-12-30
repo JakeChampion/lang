@@ -227,7 +227,7 @@ function declared_complete(state: Input): bool {
   return match (state.info) { Some(info) => info.declared_frames != 0u32 && state.encoded_frames == info.declared_frames as i64, None => false };
 }
 
-function check_format(h: header.Header, expected: Option[Info]): Result[void, source.ReadError] {
+function check_format(h: header.Header, expected: Option[Info]): Result[(), source.ReadError] {
   if let Some(info) = expected {
     if (h.sample_rate != info.sample_rate || h.channels != info.channels) {
       return Err(audio_error(pcm.Unsupported));

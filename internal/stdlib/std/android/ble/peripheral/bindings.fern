@@ -32,7 +32,7 @@ pub function context_class(e: jni.Env): Result[ContextClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ContextClass) release(e: jni.Env): void {
+pub function (c: ContextClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -88,7 +88,7 @@ pub function bluetooth_manager_class(e: jni.Env): Result[BluetoothManagerClass, 
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: BluetoothManagerClass) release(e: jni.Env): void {
+pub function (c: BluetoothManagerClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -143,7 +143,7 @@ pub function bluetooth_adapter_class(e: jni.Env): Result[BluetoothAdapterClass, 
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: BluetoothAdapterClass) release(e: jni.Env): void {
+pub function (c: BluetoothAdapterClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -199,12 +199,12 @@ pub function bluetooth_le_advertiser_class(e: jni.Env): Result[BluetoothLeAdvert
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: BluetoothLeAdvertiserClass) release(e: jni.Env): void {
+pub function (c: BluetoothLeAdvertiserClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
 // android.bluetooth.le.BluetoothLeAdvertiser.startAdvertising(Landroid/bluetooth/le/AdvertiseSettings;Landroid/bluetooth/le/AdvertiseData;Landroid/bluetooth/le/AdvertiseData;Landroid/bluetooth/le/AdvertiseCallback;)V
-pub function (c: BluetoothLeAdvertiserClass) start_advertising(e: jni.Env, self: BluetoothLeAdvertiser, a0: AdvertiseSettings, a1: AdvertiseData, a2: AdvertiseData, a3: AdvertiseCallback): Result[void, jni.JavaError] {
+pub function (c: BluetoothLeAdvertiserClass) start_advertising(e: jni.Env, self: BluetoothLeAdvertiser, a0: AdvertiseSettings, a1: AdvertiseData, a2: AdvertiseData, a3: AdvertiseCallback): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(4);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.jvalue_set_int(args, 1, a1.ref);
@@ -217,7 +217,7 @@ pub function (c: BluetoothLeAdvertiserClass) start_advertising(e: jni.Env, self:
 }
 
 // android.bluetooth.le.BluetoothLeAdvertiser.stopAdvertising(Landroid/bluetooth/le/AdvertiseCallback;)V
-pub function (c: BluetoothLeAdvertiserClass) stop_advertising(e: jni.Env, self: BluetoothLeAdvertiser, a0: AdvertiseCallback): Result[void, jni.JavaError] {
+pub function (c: BluetoothLeAdvertiserClass) stop_advertising(e: jni.Env, self: BluetoothLeAdvertiser, a0: AdvertiseCallback): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.invoke(e, 9, self.ref, c.id_stop_advertising, args);
@@ -252,7 +252,7 @@ pub function advertise_callback_class(e: jni.Env): Result[AdvertiseCallbackClass
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: AdvertiseCallbackClass) release(e: jni.Env): void {
+pub function (c: AdvertiseCallbackClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -282,7 +282,7 @@ pub function advertise_settings_class(e: jni.Env): Result[AdvertiseSettingsClass
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: AdvertiseSettingsClass) release(e: jni.Env): void {
+pub function (c: AdvertiseSettingsClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -325,7 +325,7 @@ pub function advertise_settings_builder_class(e: jni.Env): Result[AdvertiseSetti
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: AdvertiseSettings_BuilderClass) release(e: jni.Env): void {
+pub function (c: AdvertiseSettings_BuilderClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -413,7 +413,7 @@ pub function advertise_data_class(e: jni.Env): Result[AdvertiseDataClass, jni.Ja
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: AdvertiseDataClass) release(e: jni.Env): void {
+pub function (c: AdvertiseDataClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -452,7 +452,7 @@ pub function advertise_data_builder_class(e: jni.Env): Result[AdvertiseData_Buil
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: AdvertiseData_BuilderClass) release(e: jni.Env): void {
+pub function (c: AdvertiseData_BuilderClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -523,7 +523,7 @@ pub function parcel_uuid_class(e: jni.Env): Result[ParcelUuidClass, jni.JavaErro
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ParcelUuidClass) release(e: jni.Env): void {
+pub function (c: ParcelUuidClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -568,7 +568,7 @@ pub function bluetooth_device_class(e: jni.Env): Result[BluetoothDeviceClass, jn
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: BluetoothDeviceClass) release(e: jni.Env): void {
+pub function (c: BluetoothDeviceClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -609,7 +609,7 @@ pub function bluetooth_gatt_server_callback_class(e: jni.Env): Result[BluetoothG
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: BluetoothGattServerCallbackClass) release(e: jni.Env): void {
+pub function (c: BluetoothGattServerCallbackClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -652,7 +652,7 @@ pub function bluetooth_gatt_server_class(e: jni.Env): Result[BluetoothGattServer
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: BluetoothGattServerClass) release(e: jni.Env): void {
+pub function (c: BluetoothGattServerClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -667,7 +667,7 @@ pub function (c: BluetoothGattServerClass) add_service(e: jni.Env, self: Bluetoo
 }
 
 // android.bluetooth.BluetoothGattServer.cancelConnection(Landroid/bluetooth/BluetoothDevice;)V
-pub function (c: BluetoothGattServerClass) cancel_connection(e: jni.Env, self: BluetoothGattServer, a0: BluetoothDevice): Result[void, jni.JavaError] {
+pub function (c: BluetoothGattServerClass) cancel_connection(e: jni.Env, self: BluetoothGattServer, a0: BluetoothDevice): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.invoke(e, 9, self.ref, c.id_cancel_connection, args);
@@ -677,7 +677,7 @@ pub function (c: BluetoothGattServerClass) cancel_connection(e: jni.Env, self: B
 }
 
 // android.bluetooth.BluetoothGattServer.close()V
-pub function (c: BluetoothGattServerClass) close(e: jni.Env, self: BluetoothGattServer): Result[void, jni.JavaError] {
+pub function (c: BluetoothGattServerClass) close(e: jni.Env, self: BluetoothGattServer): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   jni.invoke(e, 9, self.ref, c.id_close, args);
   jni.free_buffer(args);
@@ -756,7 +756,7 @@ pub function bluetooth_gatt_service_class(e: jni.Env): Result[BluetoothGattServi
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: BluetoothGattServiceClass) release(e: jni.Env): void {
+pub function (c: BluetoothGattServiceClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -837,7 +837,7 @@ pub function bluetooth_gatt_characteristic_class(e: jni.Env): Result[BluetoothGa
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: BluetoothGattCharacteristicClass) release(e: jni.Env): void {
+pub function (c: BluetoothGattCharacteristicClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -924,7 +924,7 @@ pub function bluetooth_gatt_descriptor_class(e: jni.Env): Result[BluetoothGattDe
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: BluetoothGattDescriptorClass) release(e: jni.Env): void {
+pub function (c: BluetoothGattDescriptorClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -988,7 +988,7 @@ pub function uuid_class(e: jni.Env): Result[UUIDClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: UUIDClass) release(e: jni.Env): void {
+pub function (c: UUIDClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -1044,7 +1044,7 @@ pub function class_class(e: jni.Env): Result[ClassClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ClassClass) release(e: jni.Env): void {
+pub function (c: ClassClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -1086,7 +1086,7 @@ pub function class_loader_class(e: jni.Env): Result[ClassLoaderClass, jni.JavaEr
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ClassLoaderClass) release(e: jni.Env): void {
+pub function (c: ClassLoaderClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -1162,7 +1162,7 @@ pub function classes(e: jni.Env): Result[Classes, jni.JavaError] {
 }
 
 // Deletes the reference to each class. Do not use `c` after this call.
-pub function (c: Classes) release(e: jni.Env): void {
+pub function (c: Classes) release(e: jni.Env): () {
   c.context.release(e);
   c.bluetooth_manager.release(e);
   c.bluetooth_adapter.release(e);

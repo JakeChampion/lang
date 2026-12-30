@@ -21,7 +21,7 @@ function response_new(headers: own Fields): own OutgoingResponse;
 @import("wasi:http/types@0.2.0", "[method]outgoing-response.set-status-code")
 function set_status(resp: borrow OutgoingResponse, status: i32): i32;
 @import("wasi:http/types@0.2.0", "[static]response-outparam.set")
-function response_outparam_set(out: own ResponseOutparam, disc: i32, resp: own OutgoingResponse, a: i32, b: i64, c: i32, d: i32, e: i32, f: i32): void;
+function response_outparam_set(out: own ResponseOutparam, disc: i32, resp: own OutgoingResponse, a: i32, b: i64, c: i32, d: i32, e: i32, f: i32): ();
 
 // new_response builds an empty 200 response. set_response_ok hides
 // response-outparam.set's canonical result<own<outgoing-response>, error-code>
@@ -29,12 +29,12 @@ function response_outparam_set(out: own ResponseOutparam, disc: i32, resp: own O
 function new_response(): own OutgoingResponse {
 	return response_new(fields_new());
 }
-function set_response_ok(out: own ResponseOutparam, resp: own OutgoingResponse): void {
+function set_response_ok(out: own ResponseOutparam, resp: own OutgoingResponse): () {
 	response_outparam_set(out, 0, resp, 0, 0 as i64, 0, 0, 0, 0);
 }
 
 @export("wasi:http/incoming-handler@0.2.0", "handle")
-function on_request(request: own IncomingRequest, response_out: own ResponseOutparam): void {
+function on_request(request: own IncomingRequest, response_out: own ResponseOutparam): () {
 	let resp: own OutgoingResponse = new_response();
 	let ignore: i32 = set_status(resp, 404);
 	set_response_ok(response_out, resp);

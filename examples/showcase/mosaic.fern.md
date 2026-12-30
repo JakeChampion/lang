@@ -230,7 +230,7 @@ struct Ack { kind: string, seq: i64, revision: i64, server_us: i64 }
 @derive(json.Json)
 struct Failure { kind: string, seq: i64, message: string }
 
-function send_pending(room: Room, cursor: Cell[Option[i64]], connection: websocket.Conn): void {
+function send_pending(room: Room, cursor: Cell[Option[i64]], connection: websocket.Conn): () {
   loop {
     let Some(event) = changes(room, cursor.get()) else {
       return;
@@ -249,11 +249,11 @@ pub function socket(state: State, req: HttpRequest): Result[HttpResponse, dyn ht
   let subscription = live.subscribe(state.live, state.rooms.get()[room.at].name)?;
   let cursor = cell_new(None as Option[i64]);
   let handlers = websocket.Handlers {
-    open: (connection: websocket.Conn): void => {
+    open: (connection: websocket.Conn): () => {
       send_pending(room, cursor, connection);
       live.wake(subscription);
     },
-    message: (connection: websocket.Conn, message: websocket.Message): void => {
+    message: (connection: websocket.Conn, message: websocket.Message): () => {
       let started = clock.unix_nanos();
       match (message) {
         Text(text) => {
@@ -281,11 +281,11 @@ pub function socket(state: State, req: HttpRequest): Result[HttpResponse, dyn ht
         }
       }
     },
-    drain: (connection: websocket.Conn): void => {},
-    close: (connection: websocket.Conn, code: i32, reason: string): void => live.cancel(subscription),
+    drain: (connection: websocket.Conn): () => {},
+    close: (connection: websocket.Conn, code: i32, reason: string): () => live.cancel(subscription),
   };
   let options = websocket.Options { ...websocket.options(), max_message: 4096, backpressure: 32768, max_backpressure: 131072 };
-  match (websocket.accept_with_push(req, options, handlers, (connection: websocket.Conn): void => {
+  match (websocket.accept_with_push(req, options, handlers, (connection: websocket.Conn): () => {
     while (live.wait(subscription)) {
       send_pending(room, cursor, connection);
       if let Dropped = connection.flush() {

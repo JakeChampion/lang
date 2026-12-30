@@ -5,12 +5,12 @@ import "std/bench";
 import "std/clock";
 
 @import("libmediandk.so", "audio_mock_mode")
-function mode(value: i32): void;
+function mode(value: i32): ();
 
 @import("libmediandk.so", "audio_mock_live")
 function live(): i32;
 
-function measure(d: codec.Decoder, profile: i32, rounds: i32): void {
+function measure(d: codec.Decoder, profile: i32, rounds: i32): () {
   let mark = bench.alloc_count();
   let started = clock.monotonic_nanos();
   for _ in 0..rounds {

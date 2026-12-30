@@ -1,41 +1,41 @@
 // A literal pattern on an open float local takes the width that a later use
 // gives the local, so 0.1 matches an f32 0.1.
-function scalar(): void {
+function scalar(): () {
   let x = 0.1;
   let n = match (x) { 0.1 => 1, _ => 3 };
   let y: f32 = x;
   print(n);
 }
 
-function either(): void {
+function either(): () {
   let x = 0.2;
   let n = match (x) { 0.1 | 0.2 => 1, _ => 3 };
   let y: f32 = x;
   print(n);
 }
 
-function tree(): void {
+function tree(): () {
   let x = 0.1;
   let n = match (x + 0.0) { 0.1 => 1, _ => 3 };
   let y: f32 = x;
   print(n);
 }
 
-function payload(): void {
+function payload(): () {
   let o = Some(0.1);
   let n = match (o) { Some(0.1) => 1, _ => 3 };
   let y: Option[f32] = o;
   print(n);
 }
 
-function element(): void {
+function element(): () {
   let t = (0.1, 1);
   let n = match (t) { (0.1, 1) => 1, _ => 3 };
   let y: (f32, i32) = t;
   print(n);
 }
 
-function if_let(): void {
+function if_let(): () {
   let x = 0.1;
   if let 0.1 = x {
     print(1);
@@ -45,14 +45,14 @@ function if_let(): void {
   let y: f32 = x;
 }
 
-function integer_pattern(): void {
+function integer_pattern(): () {
   let x = 2.0;
   let n = match (x) { 2 => 1, _ => 3 };
   let y: f32 = x;
   print(n);
 }
 
-function main(): void {
+function main(): () {
   scalar();
   either();
   tree();

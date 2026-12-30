@@ -1,4 +1,4 @@
-function __fern_profile_pprof(base: usize, im: usize, size: usize): void {
+function __fern_profile_pprof(base: usize, im: usize, size: usize): () {
   let out: usize = base + 4325536;
   let buf: usize = out + 4112;
   let path: string = __FERN_PROFILE_PATH;

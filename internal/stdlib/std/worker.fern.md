@@ -90,7 +90,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<8 function __adopt_region[T](root: usize): Option[T]>>
 
-<<9 function __unmap_region(region: i64, size: i64, reaped: bool): void>>
+<<9 function __unmap_region(region: i64, size: i64, reaped: bool): ()>>
 
 <<10 pub trait Scheduler>>
 
@@ -525,7 +525,7 @@ pub function pool(n: i32, send handler: (u8[]) => u8[]): Pool {
   }
   for k in 0..n {
     let handler = p.handler;
-    match (__pool_spawn(p.tos, p.froms, (from: Reader, to: Writer): void => __pool_serve(from, to, handler))) {
+    match (__pool_spawn(p.tos, p.froms, (from: Reader, to: Writer): () => __pool_serve(from, to, handler))) {
       Some(slot) => {
         p = Pool { ...p, pids: p.pids.append(slot.pid), tos: p.tos.append(slot.to), froms: p.froms.append(slot.from), busy: p.busy.append(None) };
       },
@@ -541,7 +541,7 @@ struct __Slot { pid: i32, to: Writer, from: Reader }
 
 // A new worker process that runs `serve` on its two pipes. The other
 // workers of its owner read `tos` and write `froms`.
-function __pool_spawn(tos: Writer[], froms: Reader[], serve: (Reader, Writer) => void): Option[__Slot] {
+function __pool_spawn(tos: Writer[], froms: Reader[], serve: (Reader, Writer) => ()): Option[__Slot] {
   match (pipe()) {
     Ok(job) => {
       match (pipe()) {
@@ -562,7 +562,7 @@ function __pool_spawn(tos: Writer[], froms: Reader[], serve: (Reader, Writer) =>
 }
 
 // The worker reads `jr` and writes `rw`. The parent keeps `jw` and `rr`.
-function __pool_fork(own jr: Reader, own jw: Writer, own rr: Reader, own rw: Writer, tos: Writer[], froms: Reader[], serve: (Reader, Writer) => void): Option[__Slot] {
+function __pool_fork(own jr: Reader, own jw: Writer, own rr: Reader, own rw: Writer, tos: Writer[], froms: Reader[], serve: (Reader, Writer) => ()): Option[__Slot] {
   let region = 0i64;
   unsafe {
     region = __worker_region(4096i64);
@@ -609,7 +609,7 @@ function __pool_fork(own jr: Reader, own jw: Writer, own rr: Reader, own rw: Wri
 
 // The loop of a worker of a pool: an input, the handler, an output, until
 // the end of the input pipe.
-function __pool_serve(from: Reader, to: Writer, handler: (u8[]) => u8[]): void {
+function __pool_serve(from: Reader, to: Writer, handler: (u8[]) => u8[]): () {
   while (true) {
     let Some(input) = __pool_read(from) else {
       return;
@@ -701,7 +701,7 @@ pub function wait_pool(own p: Pool): (Pool, Ticket, u8[]) {
 }
 
 /// Ends the workers of the pool and waits for each of them.
-pub function close(own p: Pool): void {
+pub function close(own p: Pool): () {
   for w in p.tos {
     let _ = w.close();
   }
@@ -853,7 +853,7 @@ pub function (s: Share) take(): Option[u8[]] {
   return Some(__bytes_into(__alloc_u8(n), 0, record, 2, n));
 }
 
-function (s: Share) __stop_offers(): void {
+function (s: Share) __stop_offers(): () {
   if let Some(l) = s.parts {
     if (s.gives.get()) {
       s.gives.set(false);
@@ -1012,7 +1012,7 @@ pub function service[S](send start: () => S, send handle: (own S, u8[], Outbox) 
   let none: Option[S] = None;
   let fns = __ServiceBody { start: start, handle: handle };
   if (target_os() == "linux" || target_os() == "android" || target_os() == "darwin") {
-    let slot = __pool_spawn([], [], (from: Reader, to: Writer): void => __service_serve(from, to, fns.start, fns.handle));
+    let slot = __pool_spawn([], [], (from: Reader, to: Writer): () => __service_serve(from, to, fns.start, fns.handle));
     if (slot.is_some()) {
       return Service { slot: slot, busy: false, gone: None, state: none, handle: fns.handle, ready: [] };
     }
@@ -1022,7 +1022,7 @@ pub function service[S](send start: () => S, send handle: (own S, u8[], Outbox) 
 }
 
 // The loop of the worker of a service, until the end of the request pipe.
-function __service_serve[S](from: Reader, to: Writer, start: () => S, handle: (own S, u8[], Outbox) => S): void {
+function __service_serve[S](from: Reader, to: Writer, start: () => S, handle: (own S, u8[], Outbox) => S): () {
   let state = start();
   let end: u8[] = [0 as u8];
   while (true) {
@@ -1236,13 +1236,13 @@ function __adopt_region[T](root: usize): Option[T] {
 ```
 
 
-### `9 function __unmap_region(region: i64, size: i64, reaped: bool): void`
+### `9 function __unmap_region(region: i64, size: i64, reaped: bool): ()`
 
 Removes the region before a fallback, failure, or completed join. A completed join imports the child counters first. Only a successful removal records the reclamation of the live child allocations.
 
 ```fern
-<<9 function __unmap_region(region: i64, size: i64, reaped: bool): void>>=
-function __unmap_region(region: i64, size: i64, reaped: bool): void {
+<<9 function __unmap_region(region: i64, size: i64, reaped: bool): ()>>=
+function __unmap_region(region: i64, size: i64, reaped: bool): () {
   unsafe {
     let rc = __worker_unmap(region, size, reaped);
     if (rc != 0) {

@@ -2,7 +2,7 @@ import "../ssaboxstringmachine" as machine;
 import "../ssainlineuniqueisa" as registers;
 import "std/string";
 
-function require(ok: bool, group: string): void {
+function require(ok: bool, group: string): () {
   if (!ok) {
     print("boxed-string machine controls failed: " + group);
     exit(180);
@@ -19,11 +19,11 @@ function change(s: string, from: string, to: string): string {
   return outer[0] + "__fn___fern_str_free:\n" + parts.join(to) + "__fn___fern_str_view_free:\n" + next[1];
 }
 
-function mutation(s: string, from: string, to: string, expected: bool): void {
+function mutation(s: string, from: string, to: string, expected: bool): () {
   require(machine.check(change(s, from, to)) == expected, from + " -> " + to);
 }
 
-function writes(s: string): void {
+function writes(s: string): () {
   let zero = "movl $0, -8(%rax)";
   for line in ["", "movl $1, -8(%rax)", "movq $0, -8(%rax)", "movl $0, -4(%rax)", "movl $0, -12(%rax)", zero + "\n" + zero] {
     mutation(s, zero, line, false);
@@ -46,7 +46,7 @@ function writes(s: string): void {
   mutation(s, link, "movq 24(%r8), %rsi\n" + link, true);
 }
 
-function reads(s: string): void {
+function reads(s: string): () {
   let rc = "movl -8(%rax), %ecx";
   for line in ["movq -8(%rax), %rcx", "movl -4(%rax), %ecx", "movl -12(%rax), %ecx"] {
     mutation(s, rc, line, false);
@@ -64,7 +64,7 @@ function reads(s: string): void {
   }
 }
 
-function paths(s: string): void {
+function paths(s: string): () {
   for pair in [["jnz .Lstrfree_ret", "jz .Lstrfree_ret"], ["jb .Lstrfree_ret", "jae .Lstrfree_ret"], ["jne .Lstrfree_shared", "je .Lstrfree_shared"], ["je .Lstrfree_fused", "jne .Lstrfree_fused"], ["je .Lstrfree_box", "jne .Lstrfree_box"]] {
     mutation(s, pair[0], pair[1], false);
   }
@@ -82,7 +82,7 @@ function paths(s: string): void {
   mutation(s, "jne .Lstrfree_shared", "addq $0, %rcx\njne .Lstrfree_shared", false);
 }
 
-function identities(s: string): void {
+function identities(s: string): () {
   let regs = registers.registers(false, 64);
   let words = registers.registers(false, 32);
   for i in 0..regs.len() {
@@ -102,7 +102,7 @@ function identities(s: string): void {
   }
 }
 
-function flag_case(s: string, a: i32, b: i32, width: i32): void {
+function flag_case(s: string, a: i32, b: i32, width: i32): () {
   let difference = a as i64 - b as i64;
   let over = width == 32 && (difference < -(2147483648 as i64) || difference > 2147483647 as i64);
   let sign = if (over) { difference > 0 } else { difference < 0 };
@@ -119,7 +119,7 @@ function flag_case(s: string, a: i32, b: i32, width: i32): void {
   }
 }
 
-function flags(s: string): void {
+function flags(s: string): () {
   for width in [32, 64] {
     for a in [-2147483648, -1, 0, 1, 2147483647] {
       for b in [-2147483648, -1, 0, 1, 2147483647] {
@@ -129,7 +129,7 @@ function flags(s: string): void {
   }
 }
 
-pub function run(output: string): void {
+pub function run(output: string): () {
   require(machine.check(output), "actual complete output, both entries");
   writes(output);
   reads(output);

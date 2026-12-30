@@ -259,7 +259,7 @@ function param_type_str(p: ast.ParamDecl): string {
   }
   let out = "(" + p.fn_param_types.join(", ");
   if (p.fn_ret.len() == 0) {
-    return out + ") => void";
+    return out + ") => ()";
   }
   return out + ") => " + p.fn_ret;
 }

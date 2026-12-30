@@ -34,6 +34,6 @@ impl Named for i64x2 {
   }
 }
 
-function main(): void {
+function main(): () {
   print(u16.label() + " " + i16.label() + " " + bool.label() + " " + u8x16.label() + " " + i64x2.label());
 }

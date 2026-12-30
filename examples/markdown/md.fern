@@ -246,11 +246,11 @@ function read_input(files: string[]): Result[u8[], string] {
   return Ok(bytes);
 }
 
-function write_out(s: string): void {
+function write_out(s: string): () {
   let _ = stdout().write(s);
 }
 
-function write_err(s: string): void {
+function write_err(s: string): () {
   let _ = stderr().write(s);
 }
 

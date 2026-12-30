@@ -2,7 +2,7 @@
 
 struct Res { xs: i32[] }
 
-function (own r: Res) close(): void {}
+function (own r: Res) close(): () {}
 
 function consume(own r: Res): i32 {
   return r.xs[0];

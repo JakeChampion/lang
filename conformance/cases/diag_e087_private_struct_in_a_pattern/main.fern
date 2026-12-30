@@ -9,6 +9,6 @@ function f(s: shapes.Line): i32 {
   };
 }
 
-function main(): void {
+function main(): () {
   print(f(shapes.ln()));
 }

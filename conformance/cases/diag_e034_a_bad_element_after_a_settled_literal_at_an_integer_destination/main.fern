@@ -1,7 +1,7 @@
 // A typed value settles the integer literals before it. A bad element after
 // them has the only diagnostic. The array has no E003 at its destination.
 
-function f(x: i32, s: string, xs: i32[], t: (i32, i32)): void {
+function f(x: i32, s: string, xs: i32[], t: (i32, i32)): () {
   let a: u8[] = [5, x, s];
   let b: u64[] = [5, x, s];
   let c: u8[][] = [[5], xs, s];

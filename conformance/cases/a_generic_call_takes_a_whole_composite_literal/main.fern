@@ -12,7 +12,7 @@ function take(p: (i64, u8)): i64 {
   return p.0 + 10;
 }
 
-function main(): void {
+function main(): () {
   let c = id((2, 250));
   let d: (i64, u8) = c;
   print(d.0 + 5000000000);

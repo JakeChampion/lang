@@ -104,7 +104,7 @@ function req_headers(req: i32): i32;
 function req_consume(req: i32): Result[i32, i32];
 
 @import("wasi:http/types@0.2.0", "[resource-drop]incoming-request")
-function req_drop(req: i32): void;
+function req_drop(req: i32): ();
 
 @import("wasi:http/types@0.2.0", "[method]incoming-body.stream")
 function body_stream(body: i32): Result[i32, i32];
@@ -113,13 +113,13 @@ function body_stream(body: i32): Result[i32, i32];
 function body_finish(body: i32): i32;
 
 @import("wasi:http/types@0.2.0", "[resource-drop]future-trailers")
-function trailers_drop(trailers: i32): void;
+function trailers_drop(trailers: i32): ();
 
 @import("wasi:io/streams@0.2.0", "[method]input-stream.blocking-read")
 function stream_read(stream: i32, len: i64): Result[u8[], i32];
 
 @import("wasi:io/streams@0.2.0", "[resource-drop]input-stream")
-function input_stream_drop(stream: i32): void;
+function input_stream_drop(stream: i32): ();
 
 @import("wasi:http/types@0.2.0", "[method]fields.entries")
 function fields_entries(fields: i32): (string, string)[];
@@ -131,7 +131,7 @@ function fields_new(): i32;
 function fields_append(fields: i32, name: string, value: string): Result[i32, i32];
 
 @import("wasi:http/types@0.2.0", "[resource-drop]fields")
-function fields_drop(fields: i32): void;
+function fields_drop(fields: i32): ();
 
 @import("wasi:http/types@0.2.0", "[constructor]outgoing-response")
 function response_new(headers: i32): i32;
@@ -149,13 +149,13 @@ function body_write(body: i32): Result[i32, i32];
 function stream_write(stream: i32, bytes: u8[]): Result[i32, i32];
 
 @import("wasi:io/streams@0.2.0", "[resource-drop]output-stream")
-function output_stream_drop(stream: i32): void;
+function output_stream_drop(stream: i32): ();
 
 @import("wasi:http/types@0.2.0", "[static]outgoing-body.finish")
 function body_finish_out(body: i32, trailers: Option[i32]): Result[i32, i32];
 
 @import("wasi:http/types@0.2.0", "[static]response-outparam.set")
-function outparam_set(out: i32, disc: i32, resp: i32, a: i32, b: i64, c: i32, d: i32, e: i32, f: i32): void;
+function outparam_set(out: i32, disc: i32, resp: i32, a: i32, b: i64, c: i32, d: i32, e: i32, f: i32): ();
 ```
 
 ### `5 const WRITE_CHUNK: i32`
@@ -169,7 +169,7 @@ const WRITE_CHUNK: i32 = 4096;
 
 ```fern
 <<6 pub function serve(request: i32, response_out: i32, handle: (HttpRequest, platform.Host)>>=
-pub function serve(request: i32, response_out: i32, handle: (HttpRequest, platform.Host) => HttpResponse): void {
+pub function serve(request: i32, response_out: i32, handle: (HttpRequest, platform.Host) => HttpResponse): () {
   let method = method_name(req_method(request));
   let target = "/";
   match (req_path(request)) {
@@ -400,7 +400,7 @@ function headers_of(fields: i32): HeaderMap {
   return HeaderMap { names: names, values: values };
 }
 
-function send(response_out: i32, resp: HttpResponse): void {
+function send(response_out: i32, resp: HttpResponse): () {
   let answer = resp;
   match (resp.body) {
     BodyFile(path) => {
@@ -441,7 +441,7 @@ function fields_of(h: HeaderMap): i32 {
   return fields;
 }
 
-function write_body(body: i32, bytes: u8[]): void {
+function write_body(body: i32, bytes: u8[]): () {
   match (body_write(body)) {
     Ok(stream) => {
       write_all(stream, bytes);
@@ -452,7 +452,7 @@ function write_body(body: i32, bytes: u8[]): void {
   finish_body(body, HeaderMap { names: [], values: [] });
 }
 
-function write_response(body: i32, resp: HttpResponse): void {
+function write_response(body: i32, resp: HttpResponse): () {
   let trailers = resp.trailers;
   match (body_write(body)) {
     Ok(stream) => {
@@ -501,7 +501,7 @@ function write_payload(stream: i32, resp: HttpResponse): HeaderMap {
   return resp.trailers;
 }
 
-function finish_body(body: i32, trailers: HeaderMap): void {
+function finish_body(body: i32, trailers: HeaderMap): () {
   let fields: Option[i32] = None;
   if (trailers.names.len() > 0) {
     fields = Some(fields_of(trailers));
@@ -565,7 +565,7 @@ function request_set_path(req: i32, some: i32, path: string): i32;
 function request_body(req: i32): Result[i32, i32];
 
 @import("wasi:http/types@0.2.0", "[resource-drop]outgoing-request")
-function request_drop(req: i32): void;
+function request_drop(req: i32): ();
 
 @import("wasi:http/types@0.2.0", "[constructor]request-options")
 function options_new(): i32;
@@ -586,10 +586,10 @@ function outgoing_handle(req: i32, some: i32, opts: i32): Result[i64, i64];
 function future_subscribe(fut: i32): i32;
 
 @import("wasi:io/poll@0.2.0", "[method]pollable.block")
-function pollable_block(ready: i32): void;
+function pollable_block(ready: i32): ();
 
 @import("wasi:io/poll@0.2.0", "[resource-drop]pollable")
-function pollable_drop(ready: i32): void;
+function pollable_drop(ready: i32): ();
 ```
 
 ### `11 struct FutureGot`
@@ -607,7 +607,7 @@ struct FutureGot { w0: i32, w1: i32, w2: i32, w3: i32, w4: i32, w5: i32, w6: i32
 function future_get(fut: i32): FutureGot;
 
 @import("wasi:http/types@0.2.0", "[resource-drop]future-incoming-response")
-function future_drop(fut: i32): void;
+function future_drop(fut: i32): ();
 
 @import("wasi:http/types@0.2.0", "[method]incoming-response.status")
 function response_status(resp: i32): i32;
@@ -619,7 +619,7 @@ function response_headers(resp: i32): i32;
 function response_consume(resp: i32): Result[i32, i32];
 
 @import("wasi:http/types@0.2.0", "[resource-drop]incoming-response")
-function response_drop(resp: i32): void;
+function response_drop(resp: i32): ();
 ```
 
 ### `13 pub struct Limits`

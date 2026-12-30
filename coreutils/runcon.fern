@@ -52,7 +52,7 @@ function help_text(): string {
   return out;
 }
 
-function die(msg: string): void {
+function die(msg: string): () {
   gnu.error(msg);
   exit(canceled());
 }

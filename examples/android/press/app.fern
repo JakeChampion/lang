@@ -13,12 +13,12 @@ import "./device";
 import "./pixels";
 import "./press";
 
-pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): void {
+pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): () {
   launch.start(activity, app_main_entry());
 }
 
 @jni("dev.fern.press.MainActivity extends android.app.NativeActivity", "void onActivityResult(int, int, android.content.Intent)")
-pub function activity_result(env: jni.Env, thiz: usize, request: i32, result: i32, data: usize): void {
+pub function activity_result(env: jni.Env, thiz: usize, request: i32, result: i32, data: usize): () {
   if (request == device.REQUEST) {
     device.picked(env, result, data);
   }

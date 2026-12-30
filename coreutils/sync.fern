@@ -37,7 +37,7 @@ function help_text(): string {
   return out;
 }
 
-function flush_reader(r: Reader, mode: i32): Result[void, IoError] {
+function flush_reader(r: Reader, mode: i32): Result[(), IoError] {
   if (mode == mode_data()) {
     return r.fdatasync();
   }
@@ -47,7 +47,7 @@ function flush_reader(r: Reader, mode: i32): Result[void, IoError] {
   return r.fsync();
 }
 
-function flush_writer(w: Writer, mode: i32): Result[void, IoError] {
+function flush_writer(w: Writer, mode: i32): Result[(), IoError] {
   if (mode == mode_data()) {
     return w.fdatasync();
   }
@@ -57,7 +57,7 @@ function flush_writer(w: Writer, mode: i32): Result[void, IoError] {
   return w.fsync();
 }
 
-function report(name: string, flushed: Result[void, IoError], closed: Result[void, IoError]): bool {
+function report(name: string, flushed: Result[(), IoError], closed: Result[(), IoError]): bool {
   let ok = true;
   if let Err(e) = flushed {
     gnu.error("error syncing " + gnu.quotea(name) + ": " + gnu.io_error_text(e));

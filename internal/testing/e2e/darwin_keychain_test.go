@@ -15,7 +15,7 @@ import "std/keychain";
 const SERVICE: string = "fern.keychain.test";
 const ACCOUNT: string = "e2e";
 
-function report(step: string, r: Result[void, keychain.KeychainError]): void {
+function report(step: string, r: Result[(), keychain.KeychainError]): () {
   match (r) {
     Ok(_) => {
       print(step + ": ok");
@@ -26,7 +26,7 @@ function report(step: string, r: Result[void, keychain.KeychainError]): void {
   }
 }
 
-function show(step: string): void {
+function show(step: string): () {
   match (keychain.load(SERVICE, ACCOUNT)) {
     Ok(got) => {
       let Ok(bytes) = got.read(0, got.len()) else {
@@ -40,7 +40,7 @@ function show(step: string): void {
   }
 }
 
-function put(bytes: [u8]): Result[void, keychain.KeychainError] {
+function put(bytes: [u8]): Result[(), keychain.KeychainError] {
   let Ok(pages) = secret.new(bytes.len()) else {
     return Err(Size);
   };

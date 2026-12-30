@@ -16,7 +16,7 @@ function count(o: Opt[u8]): i32 {
   }
 }
 
-function main(): void {
+function main(): () {
   let o = Opt.None;
   let a = [o, Opt.Some(2 as u8)];
   print(count(a[0]) + count(a[1]));

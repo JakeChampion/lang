@@ -17,7 +17,7 @@ pub struct Report {
 
 // True when the device took each sample of the ring. `idle` is `queued` of
 // an empty ring. The function calls `wait` 150 times at most.
-function drained(m: audio.Buffered, idle: i32, wait: () => void): bool {
+function drained(m: audio.Buffered, idle: i32, wait: () => ()): bool {
   for _ in 0..150 {
     if (m.queued() <= idle) {
       return true;
@@ -30,7 +30,7 @@ function drained(m: audio.Buffered, idle: i32, wait: () => void): bool {
 // Plays half a second of the stereo tone, then drops two frames with a
 // flush and plays two other frames. `kept` is the frames that the ring holds
 // after the flush.
-pub function play(m: audio.Buffered, wait: () => void): Report {
+pub function play(m: audio.Buffered, wait: () => ()): Report {
   let idle = m.queued();
   let none: i32[] = [];
   if (!m.start()) {

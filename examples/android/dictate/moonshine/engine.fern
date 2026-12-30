@@ -91,7 +91,7 @@ pub function size(m: install.Manifest): i64 {
 // Copies the tokenizer to the directory `to` from the first directory of
 // `others` that has the same one, when `to` does not have it. The Moonshine
 // models have one tokenizer, so the person gets it one time.
-pub function lend_words(others: string[], to: string, m: install.Manifest): void {
+pub function lend_words(others: string[], to: string, m: install.Manifest): () {
   if (stat(to + "/" + TOKENIZER).is_ok()) {
     return;
   }
@@ -109,7 +109,7 @@ pub function lend_words(others: string[], to: string, m: install.Manifest): void
 // Writes the tokenizer `bytes` to the directory `to` when `to` does not
 // have it. Hugging Face gives the tokenizer as a page of text, so a browser
 // shows it and does not download it.
-pub function give_words(bytes: u8[], to: string, m: install.Manifest): void {
+pub function give_words(bytes: u8[], to: string, m: install.Manifest): () {
   if (stat(to + "/" + TOKENIZER).is_err()) {
     let put = m.put_bytes(to, TOKENIZER, bytes);
   }
@@ -127,7 +127,7 @@ function told(e: install.Error): string {
   };
 }
 
-function shown(r: Result[void, install.Error]): Result[void, string] {
+function shown(r: Result[(), install.Error]): Result[(), string] {
   return match (r) {
     Ok(_) => Ok(()),
     Err(e) => Err(told(e)),
@@ -351,7 +351,7 @@ pub function remove(dir: string, m: install.Manifest): bool {
 
 // Writes the two files of the model to the directory `to`, with the same
 // checks as `install`.
-pub function install_bytes(weights: u8[], tokenizer: u8[], to: string, m: install.Manifest): Result[void, string] {
+pub function install_bytes(weights: u8[], tokenizer: u8[], to: string, m: install.Manifest): Result[(), string] {
   shown(m.put_bytes(to, TOKENIZER, tokenizer))?;
   return shown(m.put_bytes(to, WEIGHTS, weights));
 }
@@ -372,7 +372,7 @@ pub function take_file(r: Reader, to: string, m: install.Manifest): Result[strin
 
 // Copies the files of the model from the directory `from` to the
 // directory `to`. A file that is not the file of `m` is not copied.
-pub function install(from: string, to: string, m: install.Manifest): Result[void, string] {
+pub function install(from: string, to: string, m: install.Manifest): Result[(), string] {
   return shown(m.copy(from, to));
 }
 

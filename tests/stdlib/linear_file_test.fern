@@ -84,7 +84,7 @@ function inspect(reader: Reader, container: i32): Result[linear.Index, source.Re
   };
 }
 
-function check_vector(reader: Reader, v: linear_audio_vectors.Vector): Result[void, string] {
+function check_vector(reader: Reader, v: linear_audio_vectors.Vector): Result[(), string] {
   let limits = pcm.default_limits();
   let index = match (inspect(reader, v.container)) { Ok(i) => i, Err(e) => { return Err(e.message()); } };
   let info = index.information();
@@ -118,7 +118,7 @@ function check_vector(reader: Reader, v: linear_audio_vectors.Vector): Result[vo
   return Ok(());
 }
 
-function reference_file(v: linear_audio_vectors.Vector, damaged: bool): Result[void, string] {
+function reference_file(v: linear_audio_vectors.Vector, damaged: bool): Result[(), string] {
   let encoded = ref.unpack(v.encoded)?;
   if (damaged) {
     // Point the first extent beyond EOF: FORM/RIFF size, AU data offset,

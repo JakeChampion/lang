@@ -30,11 +30,11 @@ The mask belongs to the process. It removes its bits from the mode of each file 
 ```fern
 <<the mode>>=
 // Gives the file the permission bits of `mode`.
-pub function set(path: string, mode: i32): Result[void, IoError] {
+pub function set(path: string, mode: i32): Result[(), IoError] {
   return chmod(path, mode);
 }
 
-pub function set_at(path: string, mode: i32, follow: bool): Result[void, IoError] {
+pub function set_at(path: string, mode: i32, follow: bool): Result[(), IoError] {
   return chmod_at(path, mode, follow);
 }
 ```
@@ -44,7 +44,7 @@ pub function set_at(path: string, mode: i32, follow: bool): Result[void, IoError
 ```fern
 <<the owner>>=
 // Gives the file to a user and a group. An id of -1 keeps the present one.
-pub function set_owner(path: string, user: i32, group: i32, follow: bool): Result[void, IoError] {
+pub function set_owner(path: string, user: i32, group: i32, follow: bool): Result[(), IoError] {
   return chown_at(path, user, group, follow);
 }
 ```
@@ -74,7 +74,7 @@ pub function mask(): i32 {
 // Asks if the process can use the file, with its effective ids. `want` is
 // the sum of 4 to read, 2 to write and 1 to execute, or 0 for a file that
 // exists.
-pub function check_access(path: string, want: i32): Result[void, IoError] {
+pub function check_access(path: string, want: i32): Result[(), IoError] {
   return access(path, want);
 }
 ```

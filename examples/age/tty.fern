@@ -37,7 +37,7 @@ function terminal(): Result[Terminal, string] {
   }
 }
 
-function close(own t: Terminal): void {
+function close(own t: Terminal): () {
   t.output.close();
   if (t.own_input) {
     t.input.close();

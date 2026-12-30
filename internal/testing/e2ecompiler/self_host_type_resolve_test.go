@@ -33,7 +33,7 @@ func TestSelfHostTypeResolve(t *testing.T) {
 		"(i32, string, bool) => tuple<i32, string, bool>\n" +
 		"(string, (i32, bool)) => tuple<string, tuple<i32, bool>>\n" +
 		"(i32) => i32\n" +
-		"() => unknown(unrecognised type name: )\n" +
+		"() => ()\n" +
 		"Map[string, i32] => map<string, i32>\n" +
 		"Map[i32, Foo] => map<i32, struct:Foo>\n" +
 		"Map[string, Map[i32, string]] => map<string, map<i32, string>>\n" +

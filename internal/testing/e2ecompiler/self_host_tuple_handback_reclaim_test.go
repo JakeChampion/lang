@@ -114,10 +114,10 @@ function render(v: i32): Option[i32] {
   }
   return Some(v % 2);
 }
-function finish(w: i32): void {
+function finish(w: i32): () {
   exit(w % 100);
 }
-function overflow(w: i32, b: Block): void {
+function overflow(w: i32, b: Block): () {
   finish(flush(w, b).0);
 }
 function emit_term(w: i32, b: Block, f: Fmt, v: i32): Block {

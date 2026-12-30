@@ -50,7 +50,7 @@ pub struct AnnexUnit { offset: i32, size: i32, next_offset: i32 }
 
 struct Units { bytes: u8[], next_offset: i32 }
 
-function length_size(n: i32): Result[void, frame.VideoError] {
+function length_size(n: i32): Result[(), frame.VideoError] {
   if (n != 1 && n != 2 && n != 4) {
     return Err(frame.Unsupported);
   }

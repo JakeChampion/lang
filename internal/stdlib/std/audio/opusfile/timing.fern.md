@@ -46,7 +46,7 @@ function first(t: Timing, granule: i64, frames: i64, eos: bool): Result[i64, pcm
   return Ok(if (granule > frames) { granule - frames } else { 0i64 });
 }
 
-function subsequent(t: Timing, granule: i64, frames: i64, eos: bool): Result[void, pcm.AudioError] {
+function subsequent(t: Timing, granule: i64, frames: i64, eos: bool): Result[(), pcm.AudioError] {
   let Some(expected) = t.last_granule +? frames else {
     return Err(pcm.Limit);
   };

@@ -11,7 +11,7 @@ struct Three[T, U] {
   c: T,
 }
 
-function main(): void {
+function main(): () {
   let y: f64 = 0.5;
   let t = Two { a: 1, b: 2.5 };
   print(t.a / 2.0);

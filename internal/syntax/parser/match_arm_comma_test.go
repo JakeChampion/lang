@@ -15,8 +15,8 @@ func TestMissingCommaBetweenMatchArms(t *testing.T) {
 		src  string
 		want string
 	}{
-		{"expression", "function main(): void {\n  let y = match (1) {\n    1 => \"one\"\n    _ => \"other\",\n  };\n  print(y);\n}\n", "4:5"},
-		{"statement", "function main(): void {\n  match (1) {\n    1 => { print(\"one\"); }\n    _ => { print(\"other\"); }\n  }\n  print(\"after\");\n}\n", "4:5"},
+		{"expression", "function main(): () {\n  let y = match (1) {\n    1 => \"one\"\n    _ => \"other\",\n  };\n  print(y);\n}\n", "4:5"},
+		{"statement", "function main(): () {\n  match (1) {\n    1 => { print(\"one\"); }\n    _ => { print(\"other\"); }\n  }\n  print(\"after\");\n}\n", "4:5"},
 		{"variant", "enum E { A(i32), B }\nfunction main(): i32 {\n  let e: E = A(3);\n  let y = match (e) {\n    A(n) => n\n    B => 0\n  };\n  return y;\n}\n", "6:5"},
 	}
 	for _, tc := range cases {

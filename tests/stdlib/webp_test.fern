@@ -261,7 +261,7 @@ function test_visit_animation(): test.TestOutcome {
     };
     let frames: webp.Frame[] = [];
     let kept = cell_new(frames);
-    let visit = (f: webp.Frame): void => { kept.set(kept.get().append(f)); };
+    let visit = (f: webp.Frame): () => { kept.set(kept.get().append(f)); };
     let Ok(info) = webp.visit_animation(bytes, visit) else {
       return test.fail("visit");
     };
@@ -285,7 +285,7 @@ function test_visit_error(): test.TestOutcome {
   // The second ANMF rectangle starts outside the four-pixel canvas.
   let file = animation_4x4().with(98, 255u8);
   let count = cell_new(0);
-  let seen = (f: webp.Frame): void => { count.set(count.get() + 1); };
+  let seen = (f: webp.Frame): () => { count.set(count.get() + 1); };
   if let Err(webp.BadHeader) = webp.visit_animation(file, seen) {
     return test.assert_eq(count.get(), 1);
   }

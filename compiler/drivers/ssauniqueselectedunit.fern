@@ -6,13 +6,13 @@ import "../physicalbody";
 import "../asmcore";
 import "std/string";
 
-function require(ok: bool): void {
+function require(ok: bool): () {
   if (!ok) {
     exit(194);
   }
 }
 
-function check(text: string, arch: string, rows: ssaprepare.Emitted[], expected: bool): void {
+function check(text: string, arch: string, rows: ssaprepare.Emitted[], expected: bool): () {
   let p = unit.check_selected_collection(text, arch, rows);
   if (p.ok != expected) {
     print(p.function_name + ": " + p.message);
@@ -41,7 +41,7 @@ function renamed(row: ssaprepare.Emitted, name: string): ssaprepare.Emitted {
   return ssaprepare.Emitted { ...row, label_name: name, assembly: text, body: ssaprepare.Body { ...row.body, formed: formed } };
 }
 
-function collection(out: ssaprepare.Output): void {
+function collection(out: ssaprepare.Output): () {
   let a = out.bodies[0];
   let b = renamed(a, "second");
   let arch = a.context.architecture;
@@ -64,7 +64,7 @@ function collection(out: ssaprepare.Output): void {
   check(both + label + ":\n", arch, [a, b], false);
 }
 
-function normalized_names(out: ssaprepare.Output): void {
+function normalized_names(out: ssaprepare.Output): () {
   let row = out.bodies[0];
   let arch = row.context.architecture;
   let parts = out.text.split(row.assembly);
@@ -85,7 +85,7 @@ function normalized_names(out: ssaprepare.Output): void {
   check(parts[0] + dotted.assembly + parts[1], arch, [swapped], false);
 }
 
-pub function dotted_output(out: ssaprepare.Output, aligned: bool): void {
+pub function dotted_output(out: ssaprepare.Output, aligned: bool): () {
   require(out.bodies.len() == 1);
   let row = out.bodies[0];
   let f = row.body.formed.f;
@@ -110,7 +110,7 @@ pub function dotted_output(out: ssaprepare.Output, aligned: bool): void {
   check(out.text, arch, [collision, row], false);
 }
 
-function many_rows(out: ssaprepare.Output): void {
+function many_rows(out: ssaprepare.Output): () {
   let row = out.bodies[0];
   let arch = row.context.architecture;
   let parts = out.text.split(row.assembly);
@@ -150,7 +150,7 @@ function many_rows(out: ssaprepare.Output): void {
   check(collision_text, arch, colliding, false);
 }
 
-pub function run(out: ssaprepare.Output): void {
+pub function run(out: ssaprepare.Output): () {
   require(out.bodies.len() == 1);
   let row = out.bodies[0];
   let arch = row.context.architecture;

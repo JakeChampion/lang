@@ -277,7 +277,7 @@ retired the op: `.chars()` is std/string's codepoint decoder, not a builtin.
 > 40-line syscall body is the thing that goes stale; one builder with flags
 > cannot.
 >
-> **`create_dir_all`** (`rt_src_create_dir_all` → `Result[void, IoError]`, #6749)
+> **`create_dir_all`** (`rt_src_create_dir_all` → `Result[(), IoError]`, #6749)
 > is the fs family's only *constructive* leaf — every other directory builtin
 > lists, deletes, or names one. It NUL-terminates the path once, then walks it:
 > at each `/` the separator is overwritten with a NUL, `mkdirat(AT_FDCWD, prefix,

@@ -12,7 +12,7 @@ function base(formats: [u8], link: i32): i32 {
   return samples;
 }
 
-pub function audio(value: vorbisfile.Audio, formats: [u8], expected: [u8], link: i32, position: i64, initial: i64): Result[void, string] {
+pub function audio(value: vorbisfile.Audio, formats: [u8], expected: [u8], link: i32, position: i64, initial: i64): Result[(), string] {
   if (value.info.index != link || value.position != position || value.granule != initial + position || value.info.audio.sample_rate != ref.word(formats, 12 * link) || value.info.audio.channels != ref.word(formats, 12 * link + 4)) {
     return Err("seek format, sample position, or timestamp");
   }
@@ -31,7 +31,7 @@ pub function audio(value: vorbisfile.Audio, formats: [u8], expected: [u8], link:
   return Ok(());
 }
 
-pub function complete(encoded: [u8], formats: [u8], expected: [u8], index: seek.Index): Result[void, string] {
+pub function complete(encoded: [u8], formats: [u8], expected: [u8], index: seek.Index): Result[(), string] {
   let state = seek.cursor(index);
   let links = index.links();
   let link = 0;
@@ -73,7 +73,7 @@ function pending_limit(links: [seek.Link], link: i32, position: i64): i32 {
   return limit;
 }
 
-pub function positions(encoded: [u8], formats: [u8], expected: [u8], index: seek.Index): Result[void, string] {
+pub function positions(encoded: [u8], formats: [u8], expected: [u8], index: seek.Index): Result[(), string] {
   let state = seek.cursor(index);
   let links = index.links();
   for link in 0..links.len() {

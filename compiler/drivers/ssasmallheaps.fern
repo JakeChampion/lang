@@ -6,7 +6,7 @@ import "../ssacapacityisa" as isa;
 import "../ssasmallarraymachine" as release;
 import "std/string";
 
-function require(ok: bool, group: string): void {
+function require(ok: bool, group: string): () {
   if (!ok) {
     print("small heap controls failed: " + group);
     exit(180);
@@ -25,7 +25,7 @@ function block(address: i64, header: i64, live: bool): heap.Block {
   return heap.Block { address: address, header: header, rc: if (live) { 1 } else { 0 }, generation: 1, live: live };
 }
 
-function bounds(c: i32): void {
+function bounds(c: i32): () {
   let h = empty();
   require(heap.valid(c, h) && heap.trace(c, h, []), "empty initialized mapping");
   for invalid in [3, 4, -1, 2147483647] {
@@ -49,7 +49,7 @@ function bounds(c: i32): void {
   require(heap.trace(c, canonical, [action(0, high, 1), action(1, high, 1)]), "upper low-canonical mapping");
 }
 
-function sequences(c: i32): void {
+function sequences(c: i32): () {
   let h = empty();
   let p = h.base;
   let q = p + 8 as i64 * ((c + 2) as i64);
@@ -68,7 +68,7 @@ function sequences(c: i32): void {
   require(!heap.trace(c, h, [action(2, p, 1)]), "unknown action");
 }
 
-function lists(c: i32): void {
+function lists(c: i32): () {
   let h = empty();
   let size = 8 as i64 * ((c + 2) as i64);
   let p = h.base;
@@ -90,7 +90,7 @@ function lists(c: i32): void {
   require(heap.valid(c, exhausted) && !heap.trace(c, exhausted, [action(0, p, -2147483648)]), "generation overflow refuses");
 }
 
-function live_blocks(c: i32): void {
+function live_blocks(c: i32): () {
   let h = empty();
   let size = 8 as i64 * ((c + 2) as i64);
   let b = block(h.base, c as i64, true);
@@ -110,7 +110,7 @@ function live_blocks(c: i32): void {
   require(!heap.valid(c, mixed), "free extent aliases live object");
 }
 
-function native_release(s: string): void {
+function native_release(s: string): () {
   require(release.check_native_record(s), "native scalar release paths");
   for from in ["movl $0, -8(%rax)", "movq %rdi, (%rdx)", "movq %rdx, (%r8,%rcx,8)"] {
     require(s.contains(from) && !release.check_native_record(s.split(from).join("unknown_instruction")), "release effect required " + from);
@@ -121,7 +121,7 @@ function native_release(s: string): void {
   require(release.check_native_record(s.split("\n").join("\r\n")), "native release CRLF");
 }
 
-pub function run(output: ssaprepare.Output): void {
+pub function run(output: ssaprepare.Output): () {
   let c = heap.capacity_of(boundary.resolve(output, "parent").words);
   bounds(c);
   sequences(c);

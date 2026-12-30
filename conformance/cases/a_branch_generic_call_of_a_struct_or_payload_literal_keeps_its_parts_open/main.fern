@@ -6,7 +6,7 @@ struct Box[T] {
   v: T,
 }
 
-function main(): void {
+function main(): () {
   let c = true;
   let b = if (c) { idt(Box { v: 2 }) } else { Box { v: 2.5 } };
   print(b.v / 4.0);

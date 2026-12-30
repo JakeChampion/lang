@@ -66,13 +66,13 @@ function prop(dir: string, name: string): string {
 }
 
 // The GPU calls of the app go to a log of their own.
-function gpu_line(dir: string, line: string): void {
+function gpu_line(dir: string, line: string): () {
   let ok = write_file(dir + "/gpu", testkit.read_text(dir + "/gpu") + line + "\n");
 }
 
 // The last items for an accessibility service, one "id text actions" line
 // for each item.
-function access_line(dir: string, items: android.AccessItem[]): void {
+function access_line(dir: string, items: android.AccessItem[]): () {
   let lines: string[] = [];
   for it in items {
     lines = lines.append(it.id.to_string() + " " + it.text + " " + it.actions.to_string());
@@ -81,11 +81,11 @@ function access_line(dir: string, items: android.AccessItem[]): void {
 }
 
 // The calls to the text field of the keyboard go to a log of their own.
-function field_line(dir: string, line: string): void {
+function field_line(dir: string, line: string): () {
   let ok = write_file(dir + "/field", testkit.read_text(dir + "/field") + line + "\n");
 }
 
-function log_line(dir: string, line: string): void {
+function log_line(dir: string, line: string): () {
   let ok = write_file(dir + "/log", testkit.read_text(dir + "/log") + line + "\n");
 }
 
@@ -116,7 +116,7 @@ function fake(dir: string, now: i64): control.Device {
     is_24h: (): bool => false,
     country: (): string => "US",
     read: (path: string): string => testkit.read_text(path),
-    write: (path: string, text: string): void => { let ok = write_file(path, text); },
+    write: (path: string, text: string): () => { let ok = write_file(path, text); },
     size: (window: usize): (i32, i32) => (W, H),
     wallpaper: (w: i32): worker.Worker[draw.Image] => worker.spawn((): draw.Image => {
       // A test holds the worker with the file "hold" in `dir`.
@@ -135,8 +135,8 @@ function fake(dir: string, now: i64): control.Device {
       log_line(dir, "open " + what + " " + arg);
       return true;
     },
-    translucent: (on: bool): void => log_line(dir, "translucent " + on.to_string()),
-    rotate: (on: bool): void => { let ok = write_file(dir + "/rotate", testkit.read_text(dir + "/rotate") + on.to_string() + " "); },
+    translucent: (on: bool): () => log_line(dir, "translucent " + on.to_string()),
+    rotate: (on: bool): () => { let ok = write_file(dir + "/rotate", testkit.read_text(dir + "/rotate") + on.to_string() + " "); },
     stop_ready: (): bool => testkit.read_text(dir + "/service").len() > 0,
     // The file "stopped" holds the packages that are stopped now.
     stoppable: (pkgs: string[]): string[] => pkgs.filter((p: string): bool => !paper.has(testkit.read_text(dir + "/stopped").split("\n"), p)),
@@ -152,15 +152,15 @@ function fake(dir: string, now: i64): control.Device {
       log_line(dir, what + " " + pkg);
       return control.PRESS_DONE;
     },
-    stop_home: (): void => log_line(dir, "home"),
-    notifications: (): void => log_line(dir, "notifications"),
-    show_field: (text: string, action: i32): void => field_line(dir, "show " + action.to_string() + " " + text),
-    set_field: (text: string): void => field_line(dir, "set " + text),
-    hide_field: (): void => field_line(dir, "hide"),
-    access: (items: android.AccessItem[]): void => access_line(dir, items),
-    bars: (): void => {},
+    stop_home: (): () => log_line(dir, "home"),
+    notifications: (): () => log_line(dir, "notifications"),
+    show_field: (text: string, action: i32): () => field_line(dir, "show " + action.to_string() + " " + text),
+    set_field: (text: string): () => field_line(dir, "set " + text),
+    hide_field: (): () => field_line(dir, "hide"),
+    access: (items: android.AccessItem[]): () => access_line(dir, items),
+    bars: (): () => {},
     has_location: (): bool => testkit.read_text(dir + "/located").len() > 0,
-    ask_location: (): void => {},
+    ask_location: (): () => {},
     location: (): Option[(f64, f64)] => Some((51.5, -0.1)),
     fetch: (url: string): worker.Worker[string] => {
       log_line(dir, "fetch");
@@ -168,8 +168,8 @@ function fake(dir: string, now: i64): control.Device {
     },
     listener_on: (): bool => false,
     default_allowed: (): string[] => ["com.android.dialer"],
-    open_held: (pkg: string, key: string): void => log_line(dir, "held " + key),
-    request_frame: (): void => { let ok = write_file(dir + "/asked", testkit.read_text(dir + "/asked") + "f"); },
+    open_held: (pkg: string, key: string): () => log_line(dir, "held " + key),
+    request_frame: (): () => { let ok = write_file(dir + "/asked", testkit.read_text(dir + "/asked") + "f"); },
     property: (name: string): string => prop(dir, name),
     attach_gpu: (p: painter.Painter, window: usize): painter.Painter => {
       gpu_line(dir, "attach");

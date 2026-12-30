@@ -36,7 +36,7 @@ pub function read(path: string): Result[u8[][], string] {
 }
 
 // Adds the key `client` to the keys in the file `path`.
-pub function add(path: string, client: [u8]): Result[void, string] {
+pub function add(path: string, client: [u8]): Result[(), string] {
   return match (write_file_bytes(path, bytes(path)?.concat(client))) {
     Ok(_) => Ok(()),
     Err(e) => Err(e.message()),

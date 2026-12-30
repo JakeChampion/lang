@@ -12,7 +12,7 @@ import "../analysis";
 import "../bitstream";
 import "../audio";
 
-function require(ok: bool, message: string): void {
+function require(ok: bool, message: string): () {
   if (!ok) {
     eprint("FAIL: " + message);
     exit(1);
@@ -50,7 +50,7 @@ function get(codes: [i32], n: i32): codec.Coefficients {
   }
 }
 
-function transform_tests(): void {
+function transform_tests(): () {
   for n in [16, 32, 256] {
     let x = transform.zeros(n);
     for i in 0..n {
@@ -92,7 +92,7 @@ function transform_tests(): void {
   }
 }
 
-function window_cache_tests(): void {
+function window_cache_tests(): () {
   let n = 128;
   let p = transform.plan(n);
   let coefs = transform.zeros(n);
@@ -123,7 +123,7 @@ function window_cache_tests(): void {
   }
 }
 
-function syntax_tests(): void {
+function syntax_tests(): () {
   let v = get([0, 2, 14, 7, 9, 15, 14, 15], 16);
   require(v.values[0] == 0.125 && v.values[1] == -0.125 && v.values[2] == 1.53125 && v.values[3] == -1.53125, "signed squares");
   require(v.values[15] == 0.0, "zero tail");
@@ -146,7 +146,7 @@ function syntax_tests(): void {
   require(codec.decoder(128, 1).is_err() && codec.decoder(512, 0).is_err() && codec.decoder(300, 1).is_err(), "validate config");
 }
 
-function containers(): void {
+function containers(): () {
   for channels in [1, 2, 3] {
     let samples = transform.zeros(777 * channels);
     for i in 0..samples.len() {
@@ -215,7 +215,7 @@ function containers(): void {
   require(audio.read_wav([]).is_err(), "reject bad WAV");
 }
 
-function planar_tests(): void {
+function planar_tests(): () {
   let negative_zero = f64_from_bits(-9223372036854775807i64 - 1i64);
   let values = [0.0, negative_zero, 0.5, -0.5, 1.0, -1.0, f64_from_bits(1i64), -f64_from_bits(1i64)];
   for n in [0, 1, 2, 5, 256] {
@@ -245,7 +245,7 @@ function planar_tests(): void {
   require(encoder.planar([], 0, 0).is_err(), "channel conversion rejects zero channels");
 }
 
-function paired_log_tests(): void {
+function paired_log_tests(): () {
   let seed = 417u32;
   for i in 0..65536 {
     seed ^= seed << 13u32;
@@ -268,7 +268,7 @@ function paired_log_tests(): void {
   }
 }
 
-function prepared_priority_tests(p: encoder.Prepared, n: i32, channels: i32): void {
+function prepared_priority_tests(p: encoder.Prepared, n: i32, channels: i32): () {
   let count = 0;
   for value in p.coefs {
     if (value.abs() >= 0.00000000023283064365386963) {
@@ -291,7 +291,7 @@ function prepared_priority_tests(p: encoder.Prepared, n: i32, channels: i32): vo
   }
 }
 
-function priority_rank_tests(): void {
+function priority_rank_tests(): () {
   let seed = 417u32;
   for n in [0, 1, 7, 256, 513] {
     for pattern in 0..3 {
@@ -325,7 +325,7 @@ function priority_rank_tests(): void {
   }
 }
 
-function rank_bit_order_tests(): void {
+function rank_bit_order_tests(): () {
   let patterns: u32[] = [0u32, 2147483648u32, 1u32, 2147483649u32, 8388607u32, 2155872255u32, 8388608u32, 2155872256u32, 2139095039u32, 4286578687u32, 2139095040u32, 4286578688u32, 2143289345u32, 4290772993u32];
   let keys: f64[] = [];
   for repeat in 0..3 {
@@ -349,7 +349,7 @@ function rank_bit_order_tests(): void {
   }
 }
 
-function encoder_features(): void {
+function encoder_features(): () {
   let order = analysis.ranks([1.0, -2.0, 8.0, 0.0]);
   require(order[2] == 0 && order[0] == 1 && order[3] == 2 && order[1] == 3, "priority radix order");
   for n in [256, 2048] {
@@ -445,7 +445,7 @@ function grid_bits_match(cosine: [f64], sine: [f64], offset: i32, count: i32, st
   return true;
 }
 
-function plan_grid_tests(): void {
+function plan_grid_tests(): () {
   let n = 16;
   while (n <= 32768) {
     let p = transform.plan(n);
@@ -493,7 +493,7 @@ function plan_grid_tests(): void {
   }
 }
 
-function deferred_plan_tests(): void {
+function deferred_plan_tests(): () {
   let Ok(lazy) = packed_decoder.decoder(256, 1, true) else {
     exit(1);
   };
@@ -527,7 +527,7 @@ function deferred_plan_tests(): void {
   }
 }
 
-function packed_output_tests(): void {
+function packed_output_tests(): () {
   for n in [16, 32, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384, 32768] {
     let input = __alloc_u8(4 * n + 8);
     let output = __alloc_u8(4 * n + 8);
@@ -583,7 +583,7 @@ function packed_output_tests(): void {
   }
 }
 
-function packed_tests(): void {
+function packed_tests(): () {
   for n in [32, 256, 2048, 32768] {
     let input = transform.zeros(n);
     for i in 0..n {
@@ -740,7 +740,7 @@ function verify_scan(template: codec.Decoder, data: u8[]): bool {
   }
 }
 
-function check_packed_coefficients(data: u8[], size: i32, seed: u32): void {
+function check_packed_coefficients(data: u8[], size: i32, seed: u32): () {
   let expected = codec.coefficients(codec.reader(data, 0, seed), size);
   let bytes = __alloc_u8(4 * size + 36);
   unsafe {
@@ -774,7 +774,7 @@ function check_packed_coefficients(data: u8[], size: i32, seed: u32): void {
   }
 }
 
-function coefficient_parser_tests(): void {
+function coefficient_parser_tests(): () {
   // Compare every four-command word with the independent double parser.
   for word in 0..65536 {
     let prefix = if ((word & 1) == 0) { [0] } else { [14, 12] };
@@ -809,7 +809,7 @@ function coefficient_parser_tests(): void {
   }
 }
 
-function parser_properties(): void {
+function parser_properties(): () {
   let Ok(template) = codec.decoder(256, 1) else {
     exit(1);
   };
@@ -856,7 +856,7 @@ function parser_properties(): void {
   require(back.samples[0] == 0.5 && back.samples[1] == -0.5 && back.samples[4] == 0.0, "unaligned float stores include the scalar tail");
 }
 
-function packed_file_tests(): void {
+function packed_file_tests(): () {
   let Ok(template) = packed_decoder.decoder(256, 1) else {
     exit(1);
   };
@@ -957,7 +957,7 @@ function packed_file_tests(): void {
   }
 }
 
-function pcm_random_tests(): void {
+function pcm_random_tests(): () {
   let seed = 1234567u32;
   for bits in [8, 16, 24] {
     let scale = (1 << bits - 1) as f64;
@@ -1007,7 +1007,7 @@ function pcm_random_tests(): void {
   }
 }
 
-function pcm_output_tests(): void {
+function pcm_output_tests(): () {
   for bits in [8, 16, 24] {
     let scale = (1 << bits - 1) as f64;
     let edges = [-2.0, -1.0, -1.0 + 0.5 / scale, -1.5 / scale, -0.5 / scale, -0.0, 0.0, 0.5 / scale, 1.5 / scale, 1.0 - 0.5 / scale, 0.000000000000000055511151231257827 / scale, 2.0, 1.0, -0.000000000000000055511151231257827 / scale];
@@ -1061,7 +1061,7 @@ function pcm_output_tests(): void {
   }
 }
 
-function paired_twiddle_tests(): void {
+function paired_twiddle_tests(): () {
   let n = 16;
   while (n <= 32768) {
     let p = packed_transform.plan(n);

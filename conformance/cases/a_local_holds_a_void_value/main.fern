@@ -4,7 +4,7 @@
 // goes, as the payload of Ok or as the argument of a generic function.
 import "std/result";
 
-function note(tag: string): void {
+function note(tag: string): () {
     print(tag);
 }
 
@@ -12,7 +12,7 @@ function same[T](x: T): T {
     return x;
 }
 
-function done(tag: string): Result[void, string] {
+function done(tag: string): Result[(), string] {
     let u = note(tag);
     return Ok(u);
 }

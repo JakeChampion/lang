@@ -1,4 +1,4 @@
-function __fern_fd_dup_onto(fd: i32, newfd: i32): Result[void, IoError] {
+function __fern_fd_dup_onto(fd: i32, newfd: i32): Result[(), IoError] {
   // One descriptor stays where it is, open across exec, as dup2 leaves a copy.
   let rc = 0;
   if (fd == newfd) {

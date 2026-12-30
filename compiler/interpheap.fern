@@ -90,7 +90,7 @@ pub struct Root { heap: Heap, reference: Ref }
 
 pub struct Stats { slots: i32, live: i32, text_bytes: i64, words: i64, edges: i64, collections: i64, scanned: i64 }
 
-function require(ok: bool): void {
+function require(ok: bool): () {
   if (!ok) {
     eprint("interpreter heap invariant failed");
     exit(1);
@@ -129,7 +129,7 @@ function raw_index(blocks: RawBlocks, addr: i64): Option[i32] {
   return None;
 }
 
-pub function raw_record(h: Heap, addr: i64, size: i32): void {
+pub function raw_record(h: Heap, addr: i64, size: i32): () {
   let blocks = h.raw.get();
   let Some(i) = raw_index(blocks, addr) else {
     h.raw.set(RawBlocks { addrs: blocks.addrs.append(addr), sizes: blocks.sizes.append(size), live: blocks.live.append(true) });
@@ -154,7 +154,7 @@ pub function raw_release(h: Heap, addr: i64): i32 {
 
 // A count transaction has no Root values. A finalizer cannot interrupt it.
 @noinline
-function change_count(counter: Cell[Counts], r: Ref, delta: i32, fresh: bool): void {
+function change_count(counter: Cell[Counts], r: Ref, delta: i32, fresh: bool): () {
   let counts = counter.get();
   counter.set(empty_counts());
   if (fresh && r.slot == counts.values.len()) {
@@ -175,7 +175,7 @@ function change_count(counter: Cell[Counts], r: Ref, delta: i32, fresh: bool): v
 
 impl mem.Drop for Root {
   @noinline
-  function (self: Self) drop(): void {
+  function (self: Self) drop(): () {
     change_count(self.heap.counts, self.reference, -1, false);
   }
 }
@@ -289,7 +289,7 @@ function allocate_payload(h: Heap, text: string, words: i64[], edges: Root[], cl
   return Root { heap: h, reference: r };
 }
 
-pub function collect(h: Heap): void {
+pub function collect(h: Heap): () {
   let s = h.state.replace(empty_state());
   h.state.set(reclaimed(s, h.counts.get()));
 }
@@ -309,7 +309,7 @@ pub function words(root: Root): i64[] {
   return s.nodes[r.slot].payload.words;
 }
 
-pub function replace(root: Root, text: string, words: i64[], edges: Root[]): void {
+pub function replace(root: Root, text: string, words: i64[], edges: Root[]): () {
   let h = root.heap;
   let r = reference(root);
   let s = h.state.replace(empty_state());

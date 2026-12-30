@@ -21,11 +21,11 @@ const DEADLINE_NS: i64 = 10000000000i64;
 
 struct Pcm { samples: i32[], format: Option[codec.Format], ended: bool }
 
-function release(decoder: codec.Decoder, buffer: shared.OutputBuffer): void {
+function release(decoder: codec.Decoder, buffer: shared.OutputBuffer): () {
   let _ = decoder.release(buffer);
 }
 
-function close(decoder: codec.Decoder): void {
+function close(decoder: codec.Decoder): () {
   let _ = decoder.close();
 }
 
@@ -105,7 +105,7 @@ function decode(decoder: codec.Decoder, input: [u8], track: mp4.Track, format: O
   return Ok(pcm);
 }
 
-function report(pass: i32, pcm: Pcm, packets: i32, fitted: pcm_fit.Fit): void {
+function report(pass: i32, pcm: Pcm, packets: i32, fitted: pcm_fit.Fit): () {
   log.warn("videotest: audio codec pass=" + pass.to_string() + " frames=" + (pcm.samples.len() / CHANNELS).to_string() + " packets=" + packets.to_string() + " lag=" + fitted.lag.to_string() + " peak=" + fitted.peak.to_string() + " rms_milli=" + fitted.rms_milli.to_string());
 }
 
@@ -144,7 +144,7 @@ function open(env: jni.Env, api: i32, track: mp4.Track): Result[codec.Selected, 
   return match (codec.open_preferred(env, api, config, codec.default_limits())) { Ok(value) => Ok(value), Err(failure) => Err(failure.error) };
 }
 
-pub function check(env: jni.Env, api: i32, path: string): Result[void, frame.VideoError] {
+pub function check(env: jni.Env, api: i32, path: string): Result[(), frame.VideoError] {
   let fixture = prepare(path)?;
   let selected = open(env, api, fixture.track)?;
   let decoder = selected.decoder;

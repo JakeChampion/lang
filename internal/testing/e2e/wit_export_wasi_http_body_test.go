@@ -29,18 +29,18 @@ function response_body(resp: borrow OutgoingResponse): Result[own OutgoingBody, 
 @import("wasi:http/types@0.2.0", "[method]outgoing-body.write")
 function body_write(body: borrow OutgoingBody): Result[own OutputStream, u32];
 @import("wasi:io/streams@0.2.0", "[resource-drop]output-stream")
-function drop_stream(s: own OutputStream): void;
+function drop_stream(s: own OutputStream): ();
 @import("wasi:http/types@0.2.0", "[static]outgoing-body.finish")
 function body_finish(body: own OutgoingBody, trailers: Option[own Trailers]): Result[i64, i64];
 @import("wasi:http/types@0.2.0", "[static]response-outparam.set")
-function response_outparam_set(out: own ResponseOutparam, disc: i32, resp: own OutgoingResponse, a: i32, b: i64, c: i32, d: i32, e: i32, f: i32): void;
+function response_outparam_set(out: own ResponseOutparam, disc: i32, resp: own OutgoingResponse, a: i32, b: i64, c: i32, d: i32, e: i32, f: i32): ();
 
-function set_response_ok(out: own ResponseOutparam, resp: own OutgoingResponse): void {
+function set_response_ok(out: own ResponseOutparam, resp: own OutgoingResponse): () {
 	response_outparam_set(out, 0, resp, 0, 0 as i64, 0, 0, 0, 0);
 }
 
 @export("wasi:http/incoming-handler@0.2.0", "handle")
-function on_request(request: own IncomingRequest, response_out: own ResponseOutparam): void {
+function on_request(request: own IncomingRequest, response_out: own ResponseOutparam): () {
 	let resp: own OutgoingResponse = response_new(fields_new());
 	match (response_body(resp)) {
 		Ok(body) => {

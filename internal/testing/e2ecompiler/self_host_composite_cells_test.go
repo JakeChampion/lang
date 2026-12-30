@@ -83,7 +83,7 @@ function size(t: Tree): i32 {
   }
 }
 
-function exercise(): void {
+function exercise(): () {
   let words: Cell[string[]] = cell_new([]);
   let i: i32 = 0;
   while (i < 24) {
@@ -97,7 +97,7 @@ function exercise(): void {
   let c: Cell[Outer] = cell_new(o);
   let h: Holder = Holder { slot: c };
   let before: Outer = c.get();
-  let replace: () => void = (): void => {
+  let replace: () => () = (): () => {
     let cur: Outer = h.slot.get();
     h.slot.set(Outer { ...cur, inner: Inner { tags: cur.inner.tags.append("b"), best: Some("b") }, grid: cur.grid.append([4]) });
   };
@@ -132,7 +132,7 @@ function main(): i32 {
 }
 
 const compositeCellCycle = `struct Handler { name: string, run: () => i32 }
-function tie(c: Cell[Handler]): void {
+function tie(c: Cell[Handler]): () {
   c.set(Handler { name: "loop", run: () => c.get().run() });
 }
 function main(): i32 {

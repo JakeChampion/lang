@@ -19,7 +19,7 @@ function produced(values: [i32], dc: header.HuffmanTable, ac: header.HuffmanTabl
   let count = if (values.len() % 64 == 0) { values.len() / 64 } else { 0 };
   let result = entropy_writer.encode_produced(
     values, count, dc, ac, restart, limit, never,
-    (source: [i32], consume: ([i32]) => Result[void, entropy_writer.EncodeError]): Result[void, entropy_writer.EncodeError] => {
+    (source: [i32], consume: ([i32]) => Result[(), entropy_writer.EncodeError]): Result[(), entropy_writer.EncodeError] => {
       for i in 0..source.len() / 64 {
         consume(source[i * 64:i * 64 + 64])?;
       }

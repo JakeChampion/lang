@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-const voidMainExitSource = `function main(): void {
+const voidMainExitSource = `function main(): () {
     let s: string = "abc";
     print(s + "d");
 }

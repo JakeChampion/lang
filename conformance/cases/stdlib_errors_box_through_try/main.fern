@@ -15,7 +15,7 @@ function boxed[E: error.Error](e: E): Result[i32, dyn error.Error] {
   return Ok(value);
 }
 
-function report[E: error.Error + cmp.Display](e: E): void {
+function report[E: error.Error + cmp.Display](e: E): () {
   let text: string = e.to_string();
   match (boxed(e)) {
     Err(value) => {

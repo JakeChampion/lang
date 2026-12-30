@@ -44,7 +44,7 @@ pub function open(ctx: usize, v: Video, uri: string): bool {
 }
 
 // Stops the player and frees it. The texture stays for the next video.
-pub function close(ctx: usize, v: Video): void {
+pub function close(ctx: usize, v: Video): () {
   let s = v.show.get();
   if let Some(media) = s.media {
     player.stop(ctx, media);
@@ -81,7 +81,7 @@ pub function seek(ctx: usize, v: Video, ms: i64): bool {
 }
 
 // Gives the video the whole window, or its place on the page.
-pub function fill(v: Video, on: bool): void {
+pub function fill(v: Video, on: bool): () {
   v.show.set(Show { ...v.show.get(), full: on });
 }
 
@@ -109,7 +109,7 @@ pub function stage(w: i32, h: i32, top: i32, bottom: i32): gl.Part {
 // drawer of the newest frame of the video. The drawer is None while no
 // video is open, and on a GPU with no external textures. `top` and
 // `bottom` are the pixels of the window that the video stays off.
-pub function under(ctx: usize, v: Video, own p: painter.Painter, top: i32, bottom: i32): (painter.Painter, Option[(gl.Canvas) => void]) {
+pub function under(ctx: usize, v: Video, own p: painter.Painter, top: i32, bottom: i32): (painter.Painter, Option[(gl.Canvas) => ()]) {
   let s = v.show.get();
   let Some(media) = s.media else {
     return (p, None);
@@ -149,6 +149,6 @@ pub function under(ctx: usize, v: Video, own p: painter.Painter, top: i32, botto
   let matrix = s.matrix;
   let off_top = if (s.full) { 0 } else { top };
   let off_bottom = if (s.full) { 0 } else { bottom };
-  let draw = (c: gl.Canvas): void => { c.draw_external(texture, matrix, gl.fit(vw, vh, stage(c.width, c.height, off_top, off_bottom))); };
+  let draw = (c: gl.Canvas): () => { c.draw_external(texture, matrix, gl.fit(vw, vh, stage(c.width, c.height, off_top, off_bottom))); };
   return (q, Some(draw));
 }

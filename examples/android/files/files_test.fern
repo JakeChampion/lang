@@ -45,7 +45,7 @@ function test_fonts(): text.Fonts {
 }
 
 // Saves a picture of the screen when FERN_FILES_PNG names a directory.
-function preview(s: sim.Sim[files.Model, files.Msg], name: string): void {
+function preview(s: sim.Sim[files.Model, files.Msg], name: string): () {
   if let Some(dir) = env("FERN_FILES_PNG") {
     let frame = sim.picture(s);
     let saved = testkit.save_png(frame, dir + "/" + name + ".png");

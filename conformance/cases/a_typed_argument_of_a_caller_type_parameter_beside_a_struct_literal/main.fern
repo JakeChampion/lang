@@ -15,7 +15,7 @@ function layout[M](root: El[M]): Built[M] {
   return place(root, 3, Built { taps: [], n: [] });
 }
 
-function main(): void {
+function main(): () {
   let b = layout(El { m: true });
   print(b.taps.len());
   print(b.taps[0]);

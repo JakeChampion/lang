@@ -26,7 +26,7 @@ func TestFloatJoinedCallPartsStayFloatInRecheck(t *testing.T) {
 		{"arithmetic in a part", "print(pr(mk(id(2) + 1), mk(2.5)).v);"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			prog, err := parser.Parse(decls + "function main(): void { " + tc.body + " }\n")
+			prog, err := parser.Parse(decls + "function main(): () { " + tc.body + " }\n")
 			if err != nil {
 				t.Fatal(err)
 			}

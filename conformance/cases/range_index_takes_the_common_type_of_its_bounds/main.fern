@@ -4,7 +4,7 @@ function take(v: i64): i64 {
   return v;
 }
 
-function main(): void {
+function main(): () {
   let low: u8 = 254;
   let high: i64 = 258;
   for i in low..high {

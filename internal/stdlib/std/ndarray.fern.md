@@ -68,7 +68,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<2 pub struct NdArray[T]>>
 
-<<3 function shape_error(): void>>
+<<3 function shape_error(): ()>>
 
 <<4 pub function from_flat[T](data: T[], shape: i32[]): NdArray[T]>>
 
@@ -76,7 +76,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<6 pub function (a: NdArray[T]) get(idx: i32[]): Option[T]>>
 
-<<7 function check_axis[T](a: NdArray[T], axis: i32): void>>
+<<7 function check_axis[T](a: NdArray[T], axis: i32): ()>>
 
 <<8 pub function (a: NdArray[T]) transpose(): NdArray[T]>>
 
@@ -130,11 +130,11 @@ import "core/cmp";
 pub struct NdArray[T] { data: T[], shape: i32[], strides: i32[], offset: i32 }
 ```
 
-### `3 function shape_error(): void`
+### `3 function shape_error(): ()`
 
 ```fern
-<<3 function shape_error(): void>>=
-function shape_error(): void {
+<<3 function shape_error(): ()>>=
+function shape_error(): () {
   exit(134);
 }
 
@@ -162,7 +162,7 @@ function count_of(shape: i32[]): i32 {
 
 // The packed outer-product lowering calls this guard before allocating its result.
 @noinline
-function check_shape(shape: i32[]): void {
+function check_shape(shape: i32[]): () {
   count_of(shape);
 }
 
@@ -281,11 +281,11 @@ pub function (a: NdArray[T]) get_unchecked(idx: i32[]): T {
 }
 ```
 
-### `7 function check_axis[T](a: NdArray[T], axis: i32): void`
+### `7 function check_axis[T](a: NdArray[T], axis: i32): ()`
 
 ```fern
-<<7 function check_axis[T](a: NdArray[T], axis: i32): void>>=
-function check_axis[T](a: NdArray[T], axis: i32): void {
+<<7 function check_axis[T](a: NdArray[T], axis: i32): ()>>=
+function check_axis[T](a: NdArray[T], axis: i32): () {
   if (axis < 0 || axis >= a.shape.len()) {
     shape_error();
   }

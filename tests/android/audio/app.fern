@@ -16,7 +16,7 @@ import "std/clock";
 
 struct App { ctx: usize, done: bool }
 
-pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): void {
+pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): () {
   launch.start(activity, app_main_entry());
 }
 
@@ -43,7 +43,7 @@ function step(s: App, e: android.Event): App {
   }
 }
 
-function check(ctx: usize): void {
+function check(ctx: usize): () {
   log.warn("audiotest: sdk " + android.sdk_version(ctx).to_string() + ", record permission " + android.has_permission(ctx, "android.permission.RECORD_AUDIO").to_string());
   let mic: audio.Stream = audio.capture(48000);
   let read = 0;
@@ -77,9 +77,9 @@ function check(ctx: usize): void {
 
 // The same tone through the ring of a Buffered stream. The audio thread of
 // the device takes the samples while this thread sleeps.
-function play_buffered(): void {
+function play_buffered(): () {
   let m = audio.buffered(44100, 2);
-  let report = ring.play(m, (): void => clock.sleep_millis(20i64));
+  let report = ring.play(m, (): () => clock.sleep_millis(20i64));
   if (report.started) {
     log_device("buffered", m.device_id());
     log_format("buffered", m.stream_format());
@@ -94,13 +94,13 @@ function play_buffered(): void {
 
 // The tone again, from QOA blocks that this thread decodes while the audio
 // thread of the device plays the ring.
-function play_decoded(): void {
+function play_decoded(): () {
   let Ok(input) = decoded.encode_tone() else {
     log.warn("audiotest: decoded encode failed");
     return;
   };
   let m = audio.buffered(44100, 2);
-  let report = decoded.play(m, input, (): void => clock.sleep_millis(1i64));
+  let report = decoded.play(m, input, (): () => clock.sleep_millis(1i64));
   if (report.started) {
     log_underruns("decoded", m.xrun_count());
     m.pause();
@@ -115,7 +115,7 @@ function play_decoded(): void {
 // A stereo stream of music: a tone on the left channel only. The stream
 // takes whole frames, stops at `pause`, and takes samples again after
 // `flush`.
-function play_music(): void {
+function play_music(): () {
   let music = audio.music(44100, 2);
   let wrote = 0;
   let again = 0;
@@ -139,11 +139,11 @@ function play_music(): void {
   log.warn("audiotest: music rate " + music.rate.to_string() + ", channels " + music.channels.to_string() + ", wrote " + wrote.to_string() + " samples, " + (wrote % 2).to_string() + " odd, " + again.to_string() + " after the flush");
 }
 
-function log_anchor(speaker: audio.Stream): void {
+function log_anchor(speaker: audio.Stream): () {
   log_timestamp("timestamp", speaker.timestamp());
 }
 
-function log_timestamp(name: string, stamp: Option[audio.Timestamp]): void {
+function log_timestamp(name: string, stamp: Option[audio.Timestamp]): () {
   match (stamp) {
     Some(value) => {
       log.warn("audiotest: " + name + " frames " + value.frame_position.to_string() + " monotonic_ns " + value.monotonic_ns.to_string());
@@ -154,28 +154,28 @@ function log_timestamp(name: string, stamp: Option[audio.Timestamp]): void {
   }
 }
 
-function log_callbacks(name: string, c: audio.Callbacks): void {
+function log_callbacks(name: string, c: audio.Callbacks): () {
   log.warn("audiotest: " + name + " callbacks " + c.calls.to_string() + " largest frames " + c.largest_frames.to_string());
   let gap = if (c.largest_gap_ns < 0i64) { "unavailable" } else { c.largest_gap_ns.to_string() };
   log.warn("audiotest: " + name + " callback gap ns " + gap);
 }
 
-function log_underruns(name: string, count: Option[i32]): void {
+function log_underruns(name: string, count: Option[i32]): () {
   let reading = match (count) { Some(n) => n.to_string(), None => "unavailable" };
   log.warn("audiotest: " + name + " underruns " + reading);
 }
 
-function log_pending(name: string, count: Option[i64]): void {
+function log_pending(name: string, count: Option[i64]): () {
   let reading = match (count) { Some(n) => n.to_string(), None => "unavailable" };
   log.warn("audiotest: " + name + " pending frames " + reading);
 }
 
-function log_device(name: string, id: Option[i32]): void {
+function log_device(name: string, id: Option[i32]): () {
   let reading = match (id) { Some(n) => n.to_string(), None => "unavailable" };
   log.warn("audiotest: " + name + " device id " + reading);
 }
 
-function log_format(name: string, format: Option[audio.StreamFormat]): void {
+function log_format(name: string, format: Option[audio.StreamFormat]): () {
   let reading = match (format) {
     Some(f) => "channels " + f.channels.to_string() + " sample_format " + f.sample_format.to_string(),
     None => "unavailable",

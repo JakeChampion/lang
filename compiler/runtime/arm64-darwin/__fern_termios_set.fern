@@ -1,4 +1,4 @@
-function __fern_termios_set(fd: i32, act: i32, words: i64[]): Result[void, IoError] {
+function __fern_termios_set(fd: i32, act: i32, words: i64[]): Result[(), IoError] {
   if (words.len() != 26 || act < 0 || act > 2) {
     return Err(__fern_io_error(22, ""));
   }

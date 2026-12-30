@@ -5,7 +5,7 @@ import "std/audio/pcm";
 import "std/bench";
 import "std/clock";
 
-function measure(m: audio.Buffered, samples: [f32], fused: bool, rounds: i32): void {
+function measure(m: audio.Buffered, samples: [f32], fused: bool, rounds: i32): () {
   let format = pcm.Format { sample_rate: 48000, channels: 2, bits_per_sample: 16 };
   let allocations = bench.alloc_count();
   let started = clock.monotonic_nanos();

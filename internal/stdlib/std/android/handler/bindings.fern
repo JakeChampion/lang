@@ -32,7 +32,7 @@ pub function looper_class(e: jni.Env): Result[LooperClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: LooperClass) release(e: jni.Env): void {
+pub function (c: LooperClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -46,7 +46,7 @@ pub function (c: LooperClass) get_main_looper(e: jni.Env): Result[Looper, jni.Ja
 }
 
 // android.os.Looper.quitSafely()V
-pub function (c: LooperClass) quit_safely(e: jni.Env, self: Looper): Result[void, jni.JavaError] {
+pub function (c: LooperClass) quit_safely(e: jni.Env, self: Looper): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   jni.invoke(e, 9, self.ref, c.id_quit_safely, args);
   jni.free_buffer(args);
@@ -83,12 +83,12 @@ pub function thread_class(e: jni.Env): Result[ThreadClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ThreadClass) release(e: jni.Env): void {
+pub function (c: ThreadClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
 // java.lang.Thread.start()V
-pub function (c: ThreadClass) start(e: jni.Env, self: Thread): Result[void, jni.JavaError] {
+pub function (c: ThreadClass) start(e: jni.Env, self: Thread): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   jni.invoke(e, 9, self.ref, c.id_start, args);
   jni.free_buffer(args);
@@ -131,7 +131,7 @@ pub function handler_thread_class(e: jni.Env): Result[HandlerThreadClass, jni.Ja
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: HandlerThreadClass) release(e: jni.Env): void {
+pub function (c: HandlerThreadClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -189,7 +189,7 @@ pub function handler_class(e: jni.Env): Result[HandlerClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: HandlerClass) release(e: jni.Env): void {
+pub function (c: HandlerClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -261,12 +261,12 @@ pub function message_class(e: jni.Env): Result[MessageClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: MessageClass) release(e: jni.Env): void {
+pub function (c: MessageClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
 // android.os.Message.sendToTarget()V
-pub function (c: MessageClass) send_to_target(e: jni.Env, self: Message): Result[void, jni.JavaError] {
+pub function (c: MessageClass) send_to_target(e: jni.Env, self: Message): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   jni.invoke(e, 9, self.ref, c.id_send_to_target, args);
   jni.free_buffer(args);
@@ -281,7 +281,7 @@ pub function (c: MessageClass) arg1(e: jni.Env, self: Message): Result[i32, jni.
   return Ok(got as i32);
 }
 
-pub function (c: MessageClass) set_arg1(e: jni.Env, self: Message, value: i32): Result[void, jni.JavaError] {
+pub function (c: MessageClass) set_arg1(e: jni.Env, self: Message, value: i32): Result[(), jni.JavaError] {
   jni.write_field(e, 5, self.ref, c.id_arg1, value as usize);
   return jni.check(e);
 }
@@ -293,7 +293,7 @@ pub function (c: MessageClass) obj(e: jni.Env, self: Message): Result[jni.Object
   return Ok(jni.Object { ref: got });
 }
 
-pub function (c: MessageClass) set_obj(e: jni.Env, self: Message, value: jni.Object): Result[void, jni.JavaError] {
+pub function (c: MessageClass) set_obj(e: jni.Env, self: Message, value: jni.Object): Result[(), jni.JavaError] {
   jni.write_field(e, 0, self.ref, c.id_obj, value.ref);
   return jni.check(e);
 }
@@ -305,7 +305,7 @@ pub function (c: MessageClass) what(e: jni.Env, self: Message): Result[i32, jni.
   return Ok(got as i32);
 }
 
-pub function (c: MessageClass) set_what(e: jni.Env, self: Message, value: i32): Result[void, jni.JavaError] {
+pub function (c: MessageClass) set_what(e: jni.Env, self: Message, value: i32): Result[(), jni.JavaError] {
   jni.write_field(e, 5, self.ref, c.id_what, value as usize);
   return jni.check(e);
 }
@@ -342,7 +342,7 @@ pub function classes(e: jni.Env): Result[Classes, jni.JavaError] {
 }
 
 // Deletes the reference to each class. Do not use `c` after this call.
-pub function (c: Classes) release(e: jni.Env): void {
+pub function (c: Classes) release(e: jni.Env): () {
   c.looper.release(e);
   c.thread.release(e);
   c.handler_thread.release(e);

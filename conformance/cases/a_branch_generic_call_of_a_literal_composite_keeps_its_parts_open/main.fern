@@ -10,7 +10,7 @@ function pair[A, B](a: A, b: B): (A, B) {
   return (a, b);
 }
 
-function main(): void {
+function main(): () {
   let c = true;
   let a = if (c) { idt([2]) } else { [2.5] };
   print(a[0] / 4.0);

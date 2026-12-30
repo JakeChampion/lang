@@ -6,7 +6,7 @@ import "../semrecords";
 import "../typeinfo";
 import "../sourcepos";
 
-function require(ok: bool, code: i32): void {
+function require(ok: bool, code: i32): () {
   if (!ok) {
     exit(code);
   }

@@ -340,7 +340,7 @@ pub function batch_names(names: string[], pattern: string): Result[string[], str
 
 // Renames each file of `from` in the directory `dir` to the name at the
 // same place of `to`. A file that has its name already stays.
-pub function rename_all(place: store.Place, dir: string, from: string[], to: string[]): Result[void, string] {
+pub function rename_all(place: store.Place, dir: string, from: string[], to: string[]): Result[(), string] {
   for i in 0..from.len() {
     if (from[i] != to[i]) {
       store.rename_to(place, store.join(dir, from[i]), store.join(dir, to[i]))?;

@@ -11,11 +11,11 @@ import (
 
 const ReadLineTextProgram = `import "std/io";
 
-function emit_length(n: i32): void {
+function emit_length(n: i32): () {
   if (n >= 10) { emit_length(n / 10); }
   putchar(48 + n % 10);
 }
-function emit(s: string): void {
+function emit(s: string): () {
   emit_length(s.len());
   putchar(10);
   write(s);

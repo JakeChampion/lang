@@ -51,7 +51,7 @@ pub function context_class(e: jni.Env): Result[ContextClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ContextClass) release(e: jni.Env): void {
+pub function (c: ContextClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -164,7 +164,7 @@ pub function class_loader_class(e: jni.Env): Result[ClassLoaderClass, jni.JavaEr
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ClassLoaderClass) release(e: jni.Env): void {
+pub function (c: ClassLoaderClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -206,7 +206,7 @@ pub function class_class(e: jni.Env): Result[ClassClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ClassClass) release(e: jni.Env): void {
+pub function (c: ClassClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -248,12 +248,12 @@ pub function service_class(e: jni.Env): Result[ServiceClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ServiceClass) release(e: jni.Env): void {
+pub function (c: ServiceClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
 // android.app.Service.startForeground(ILandroid/app/Notification;)V
-pub function (c: ServiceClass) start_foreground_int_notification(e: jni.Env, self: Service, a0: i32, a1: Notification): Result[void, jni.JavaError] {
+pub function (c: ServiceClass) start_foreground_int_notification(e: jni.Env, self: Service, a0: i32, a1: Notification): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0 as usize);
   jni.jvalue_set_int(args, 1, a1.ref);
@@ -269,7 +269,7 @@ pub function (c: ServiceClass) has_start_foreground_int_notification_int(): bool
 }
 
 // android.app.Service.startForeground(ILandroid/app/Notification;I)V
-pub function (c: ServiceClass) start_foreground_int_notification_int(e: jni.Env, self: Service, a0: i32, a1: Notification, a2: i32): Result[void, jni.JavaError] {
+pub function (c: ServiceClass) start_foreground_int_notification_int(e: jni.Env, self: Service, a0: i32, a1: Notification, a2: i32): Result[(), jni.JavaError] {
   let Some(id) = c.id_start_foreground_int_notification_int else {
     return Err(jni.absent("android.app.Service.startForeground"));
   };
@@ -284,7 +284,7 @@ pub function (c: ServiceClass) start_foreground_int_notification_int(e: jni.Env,
 }
 
 // android.app.Service.stopSelf()V
-pub function (c: ServiceClass) stop_self(e: jni.Env, self: Service): Result[void, jni.JavaError] {
+pub function (c: ServiceClass) stop_self(e: jni.Env, self: Service): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   jni.invoke(e, 9, self.ref, c.id_stop_self, args);
   jni.free_buffer(args);
@@ -320,7 +320,7 @@ pub function service_info_class(e: jni.Env): Result[ServiceInfoClass, jni.JavaEr
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ServiceInfoClass) release(e: jni.Env): void {
+pub function (c: ServiceInfoClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -359,7 +359,7 @@ pub function intent_class(e: jni.Env): Result[IntentClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: IntentClass) release(e: jni.Env): void {
+pub function (c: IntentClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -440,7 +440,7 @@ pub function package_manager_class(e: jni.Env): Result[PackageManagerClass, jni.
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: PackageManagerClass) release(e: jni.Env): void {
+pub function (c: PackageManagerClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -491,7 +491,7 @@ pub function pending_intent_class(e: jni.Env): Result[PendingIntentClass, jni.Ja
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: PendingIntentClass) release(e: jni.Env): void {
+pub function (c: PendingIntentClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -554,12 +554,12 @@ pub function notification_manager_class(e: jni.Env): Result[NotificationManagerC
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: NotificationManagerClass) release(e: jni.Env): void {
+pub function (c: NotificationManagerClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
 // android.app.NotificationManager.createNotificationChannel(Landroid/app/NotificationChannel;)V
-pub function (c: NotificationManagerClass) create_notification_channel(e: jni.Env, self: NotificationManager, a0: NotificationChannel): Result[void, jni.JavaError] {
+pub function (c: NotificationManagerClass) create_notification_channel(e: jni.Env, self: NotificationManager, a0: NotificationChannel): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.invoke(e, 9, self.ref, c.id_create_notification_channel, args);
@@ -569,7 +569,7 @@ pub function (c: NotificationManagerClass) create_notification_channel(e: jni.En
 }
 
 // android.app.NotificationManager.notify(ILandroid/app/Notification;)V
-pub function (c: NotificationManagerClass) notify(e: jni.Env, self: NotificationManager, a0: i32, a1: Notification): Result[void, jni.JavaError] {
+pub function (c: NotificationManagerClass) notify(e: jni.Env, self: NotificationManager, a0: i32, a1: Notification): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0 as usize);
   jni.jvalue_set_int(args, 1, a1.ref);
@@ -608,7 +608,7 @@ pub function notification_channel_class(e: jni.Env): Result[NotificationChannelC
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: NotificationChannelClass) release(e: jni.Env): void {
+pub function (c: NotificationChannelClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -652,7 +652,7 @@ pub function notification_class(e: jni.Env): Result[NotificationClass, jni.JavaE
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: NotificationClass) release(e: jni.Env): void {
+pub function (c: NotificationClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -703,7 +703,7 @@ pub function notification_builder_class(e: jni.Env): Result[Notification_Builder
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: Notification_BuilderClass) release(e: jni.Env): void {
+pub function (c: Notification_BuilderClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -843,7 +843,7 @@ pub function notification_action_builder_class(e: jni.Env): Result[Notification_
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: Notification_Action_BuilderClass) release(e: jni.Env): void {
+pub function (c: Notification_Action_BuilderClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -919,7 +919,7 @@ pub function notification_media_style_class(e: jni.Env): Result[Notification_Med
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: Notification_MediaStyleClass) release(e: jni.Env): void {
+pub function (c: Notification_MediaStyleClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -983,7 +983,7 @@ pub function power_manager_class(e: jni.Env): Result[PowerManagerClass, jni.Java
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: PowerManagerClass) release(e: jni.Env): void {
+pub function (c: PowerManagerClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -1031,12 +1031,12 @@ pub function power_manager_wake_lock_class(e: jni.Env): Result[PowerManager_Wake
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: PowerManager_WakeLockClass) release(e: jni.Env): void {
+pub function (c: PowerManager_WakeLockClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
 // android.os.PowerManager.WakeLock.acquire()V
-pub function (c: PowerManager_WakeLockClass) acquire(e: jni.Env, self: PowerManager_WakeLock): Result[void, jni.JavaError] {
+pub function (c: PowerManager_WakeLockClass) acquire(e: jni.Env, self: PowerManager_WakeLock): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   jni.invoke(e, 9, self.ref, c.id_acquire, args);
   jni.free_buffer(args);
@@ -1045,7 +1045,7 @@ pub function (c: PowerManager_WakeLockClass) acquire(e: jni.Env, self: PowerMana
 }
 
 // android.os.PowerManager.WakeLock.release()V
-pub function (c: PowerManager_WakeLockClass) release_(e: jni.Env, self: PowerManager_WakeLock): Result[void, jni.JavaError] {
+pub function (c: PowerManager_WakeLockClass) release_(e: jni.Env, self: PowerManager_WakeLock): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   jni.invoke(e, 9, self.ref, c.id_release_, args);
   jni.free_buffer(args);
@@ -1086,7 +1086,7 @@ pub function wifi_manager_class(e: jni.Env): Result[WifiManagerClass, jni.JavaEr
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: WifiManagerClass) release(e: jni.Env): void {
+pub function (c: WifiManagerClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -1146,12 +1146,12 @@ pub function wifi_manager_wifi_lock_class(e: jni.Env): Result[WifiManager_WifiLo
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: WifiManager_WifiLockClass) release(e: jni.Env): void {
+pub function (c: WifiManager_WifiLockClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
 // android.net.wifi.WifiManager.WifiLock.acquire()V
-pub function (c: WifiManager_WifiLockClass) acquire(e: jni.Env, self: WifiManager_WifiLock): Result[void, jni.JavaError] {
+pub function (c: WifiManager_WifiLockClass) acquire(e: jni.Env, self: WifiManager_WifiLock): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   jni.invoke(e, 9, self.ref, c.id_acquire, args);
   jni.free_buffer(args);
@@ -1160,7 +1160,7 @@ pub function (c: WifiManager_WifiLockClass) acquire(e: jni.Env, self: WifiManage
 }
 
 // android.net.wifi.WifiManager.WifiLock.release()V
-pub function (c: WifiManager_WifiLockClass) release_(e: jni.Env, self: WifiManager_WifiLock): Result[void, jni.JavaError] {
+pub function (c: WifiManager_WifiLockClass) release_(e: jni.Env, self: WifiManager_WifiLock): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   jni.invoke(e, 9, self.ref, c.id_release_, args);
   jni.free_buffer(args);
@@ -1199,12 +1199,12 @@ pub function wifi_manager_multicast_lock_class(e: jni.Env): Result[WifiManager_M
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: WifiManager_MulticastLockClass) release(e: jni.Env): void {
+pub function (c: WifiManager_MulticastLockClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
 // android.net.wifi.WifiManager.MulticastLock.acquire()V
-pub function (c: WifiManager_MulticastLockClass) acquire(e: jni.Env, self: WifiManager_MulticastLock): Result[void, jni.JavaError] {
+pub function (c: WifiManager_MulticastLockClass) acquire(e: jni.Env, self: WifiManager_MulticastLock): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   jni.invoke(e, 9, self.ref, c.id_acquire, args);
   jni.free_buffer(args);
@@ -1213,7 +1213,7 @@ pub function (c: WifiManager_MulticastLockClass) acquire(e: jni.Env, self: WifiM
 }
 
 // android.net.wifi.WifiManager.MulticastLock.release()V
-pub function (c: WifiManager_MulticastLockClass) release_(e: jni.Env, self: WifiManager_MulticastLock): Result[void, jni.JavaError] {
+pub function (c: WifiManager_MulticastLockClass) release_(e: jni.Env, self: WifiManager_MulticastLock): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   jni.invoke(e, 9, self.ref, c.id_release_, args);
   jni.free_buffer(args);
@@ -1253,7 +1253,7 @@ pub function r_drawable_class(e: jni.Env): Result[R_drawableClass, jni.JavaError
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: R_drawableClass) release(e: jni.Env): void {
+pub function (c: R_drawableClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -1319,7 +1319,7 @@ pub function classes(e: jni.Env): Result[Classes, jni.JavaError] {
 }
 
 // Deletes the reference to each class. Do not use `c` after this call.
-pub function (c: Classes) release(e: jni.Env): void {
+pub function (c: Classes) release(e: jni.Env): () {
   c.context.release(e);
   c.class_loader.release(e);
   c.class.release(e);

@@ -7,7 +7,7 @@ import (
 
 func TestVerifyAcceptsTheFormatOfAWrittenForm(t *testing.T) {
 	for _, tc := range []struct{ name, src string }{
-		{"build call", "function f(): i32[] {\n  return Array.build((b: ArrayBuilder[i32]): void => { b.append(7); if (true) { b.swap(0, 0); } });\n}\n"},
+		{"build call", "function f(): i32[] {\n  return Array.build((b: ArrayBuilder[i32]): () => { b.append(7); if (true) { b.swap(0, 0); } });\n}\n"},
 		{"parameter names of a function type", "struct Holder { cb: (x: i64, own y: string) => i64 }\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

@@ -200,7 +200,7 @@ function run_to_end(path: string, p: user_process.Process): user_process.Process
 }
 
 // Makes the kernel's own tables active again and gives back the frames of p.
-function release(b: Boot, path: string, p: user_process.Process, free: usize): void {
+function release(b: Boot, path: string, p: user_process.Process, free: usize): () {
   b.kernel.activate();
   p.release();
   print(path + " gave back its frames " + (b.f.free_count() == free).to_string());
@@ -229,7 +229,7 @@ const processSpawnSrc = `
 // Runs the program at path to its end. Then the kernel prints what the
 // program left in /out/result.txt, makes its own tables active again and gives
 // back the frames of the process.
-function spawn(b: Boot, path: string, argv: string[]): void {
+function spawn(b: Boot, path: string, argv: string[]): () {
   let free = b.f.free_count();
   let Some(started) = load(b, path, argv) else {
     return;
@@ -301,7 +301,7 @@ var etcFiles = []cpioFile{
 const processFilesSrc = `import "std/array";
 import "std/string";
 
-function show(label: string, r: Result[string, IoError]): void {
+function show(label: string, r: Result[string, IoError]): () {
   match (r) {
     Ok(s) => {
       print(label + ": " + s.trim());
@@ -401,7 +401,7 @@ function main(): i32 {
 const processWriterSrc = `import "std/array";
 import "std/filemode";
 
-function ok(label: string, r: Result[void, IoError]): void {
+function ok(label: string, r: Result[(), IoError]): () {
   match (r) {
     Ok(v) => {
       print(label + " ok");

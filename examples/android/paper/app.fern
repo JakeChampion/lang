@@ -28,7 +28,7 @@ import "./paper";
 import "./ui";
 import "std/clock";
 
-pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): void {
+pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): () {
   launch.start(activity, app_main_entry());
 }
 
@@ -45,7 +45,7 @@ function failed(e: jni.Env): bool {
   return false;
 }
 
-function drop(e: jni.Env, r: jni.Local): void {
+function drop(e: jni.Env, r: jni.Local): () {
   if (!r.is_null()) {
     let gone: usize = jni.delete_local_ref(e, r);
   }
@@ -67,7 +67,7 @@ function value_or[T](r: Result[T, jni.JavaError], d: T): T {
 }
 
 // True when the Java code of a call with no result did not throw.
-function done(r: Result[void, jni.JavaError]): bool {
+function done(r: Result[(), jni.JavaError]): bool {
   match (r) {
     Ok(_) => {
       return true;
@@ -318,7 +318,7 @@ function open(ctx: usize, what: string, arg: string): bool {
 
 // Opens the notification shade. StatusBarManager.expandNotificationsPanel
 // is not in the SDK, so some phones refuse it, and then nothing happens.
-function expand_notifications(ctx: usize): void {
+function expand_notifications(ctx: usize): () {
   let e = android.env(ctx);
   let Ok(c) = bindings.context_class(e) else {
     return;
@@ -335,7 +335,7 @@ function expand_notifications(ctx: usize): void {
 // --- the system bars
 
 // Ask the UI thread to set light icons on the system bars.
-function set_bars(ctx: usize): void {
+function set_bars(ctx: usize): () {
   let e = android.env(ctx);
   let act = android.activity_object(ctx);
   let class = jni.load_class(e, act, "dev.fern.paper.Bars");
@@ -356,7 +356,7 @@ function set_bars(ctx: usize): void {
 }
 
 @jni("dev.fern.paper.Bars implements java.lang.Runnable", "void run()")
-pub function bars_run(env: jni.Env, thiz: usize): void {
+pub function bars_run(env: jni.Env, thiz: usize): () {
   let activity = android.live_activity(env);
   if (activity == 0 as usize) {
     return;
@@ -384,7 +384,7 @@ pub function bars_run(env: jni.Env, thiz: usize): void {
 // the home key is pressed while Paper shows, and then the app goes back to
 // its home screen.
 @jni("dev.fern.paper.Home extends android.app.NativeActivity", "void onNewIntent(android.content.Intent)")
-pub function home_new_intent(env: jni.Env, thiz: usize, intent: usize): void {
+pub function home_new_intent(env: jni.Env, thiz: usize, intent: usize): () {
   let sent = android.tell(env, control.KIND_HOME, 0 as usize);
 }
 
@@ -580,7 +580,7 @@ function read_text(path: string): string {
   return "";
 }
 
-function write_text(path: string, text: string): void {
+function write_text(path: string, text: string): () {
   let written = write_file(path, text);
 }
 
@@ -621,7 +621,7 @@ const FLAG_AUTOGROUP_SUMMARY: i32 = 1024;
 
 // Takes the notification `sbn` out of the shade when the filter holds it,
 // keeps it in the held file, and tells the home screen.
-function hold(e: jni.Env, j: bindings.Classes, service: usize, sbn: bindings.StatusBarNotification): void {
+function hold(e: jni.Env, j: bindings.Classes, service: usize, sbn: bindings.StatusBarNotification): () {
   let dir = files_dir_of(e, j, service);
   let settings = paper.parse_settings(read_text(dir + "/" + control.SETTINGS_FILE));
   let pkg = value_or(j.status_bar_notification.get_package_name(e, sbn), "");
@@ -655,7 +655,7 @@ function hold(e: jni.Env, j: bindings.Classes, service: usize, sbn: bindings.Sta
 
 // Writes the notification `n` of `sbn` to the held file, and keeps its
 // intent. `h` has the package and the key of the notification.
-function keep(e: jni.Env, j: bindings.Classes, service: usize, sbn: bindings.StatusBarNotification, n: bindings.Notification, h: paper.Held, dir: string): void {
+function keep(e: jni.Env, j: bindings.Classes, service: usize, sbn: bindings.StatusBarNotification, n: bindings.Notification, h: paper.Held, dir: string): () {
   let extras = value_or(j.notification.extras(e, n), no_bundle());
   let text = extra_text(e, j, extras, "android.bigText");
   if (text.len() == 0) {
@@ -678,7 +678,7 @@ function keep(e: jni.Env, j: bindings.Classes, service: usize, sbn: bindings.Sta
 }
 
 @jni("dev.fern.paper.Filter extends android.service.notification.NotificationListenerService", "void onNotificationPosted(android.service.notification.StatusBarNotification)")
-pub function filter_posted(env: jni.Env, thiz: usize, sbn: usize): void {
+pub function filter_posted(env: jni.Env, thiz: usize, sbn: usize): () {
   if let Ok(j) = bindings.classes(env) {
     hold(env, j, thiz, bindings.StatusBarNotification { ref: sbn });
     j.release(env);
@@ -687,7 +687,7 @@ pub function filter_posted(env: jni.Env, thiz: usize, sbn: usize): void {
 }
 
 @jni("dev.fern.paper.Filter", "void onListenerConnected()")
-pub function filter_connected(env: jni.Env, thiz: usize): void {
+pub function filter_connected(env: jni.Env, thiz: usize): () {
   let Ok(j) = bindings.classes(env) else {
     return;
   };
@@ -710,7 +710,7 @@ const BACKGROUND_START_ALLOWED: i32 = 1;
 
 // Opens a held notification: its own intent while the process keeps it,
 // or else its app.
-function open_held(ctx: usize, pkg: string, key: string): void {
+function open_held(ctx: usize, pkg: string, key: string): () {
   log.info("paper: open held " + pkg);
   let e = android.env(ctx);
   let Ok(j) = bindings.classes(e) else {
@@ -769,13 +769,13 @@ function send_held(ctx: usize, e: jni.Env, j: bindings.Classes, key: string): bo
 // window when it needs to. The static field `fern` of the class holds a
 // global reference to the connected service, or 0.
 @jni("dev.fern.paper.Stopper extends android.accessibilityservice.AccessibilityService", "void onAccessibilityEvent(android.view.accessibility.AccessibilityEvent)")
-pub function stopper_event(env: jni.Env, thiz: usize, event: usize): void {}
+pub function stopper_event(env: jni.Env, thiz: usize, event: usize): () {}
 
 @jni("dev.fern.paper.Stopper", "void onInterrupt()")
-pub function stopper_interrupt(env: jni.Env, thiz: usize): void {}
+pub function stopper_interrupt(env: jni.Env, thiz: usize): () {}
 
 @jni("dev.fern.paper.Stopper", "void onServiceConnected()")
-pub function stopper_connected(env: jni.Env, thiz: usize): void {
+pub function stopper_connected(env: jni.Env, thiz: usize): () {
   log.info("paper: stopper connected");
   set_stopper(env, thiz, jni.new_global_ref(env, thiz).ref);
 }
@@ -788,7 +788,7 @@ pub function stopper_unbind(env: jni.Env, thiz: usize, intent: usize): u8 {
 
 // Keeps `service` in the field of the class of `thiz`, and frees the
 // reference that the field held.
-function set_stopper(env: jni.Env, thiz: usize, service: usize): void {
+function set_stopper(env: jni.Env, thiz: usize, service: usize): () {
   let class = jni.get_object_class(env, thiz);
   let field = jni.get_static_field_id(env, class.borrow(), "fern", "J");
   let old = jni.get_static_long_field(env, class.borrow(), field);
@@ -973,7 +973,7 @@ function stop_press(ctx: usize, pkg: string, what: string): i32 {
 }
 
 // Goes to the home screen, as the home key does.
-function stop_home(ctx: usize): void {
+function stop_home(ctx: usize): () {
   log.info("paper: stop home");
   let e = android.env(ctx);
   let service = stopper(ctx, e);
@@ -1026,33 +1026,33 @@ function device(ctx: usize, wall: u8[]): control.Device {
     is_24h: (): bool => is_24h(ctx),
     country: (): string => country(ctx),
     read: (path: string): string => read_text(path),
-    write: (path: string, text: string): void => write_text(path, text),
+    write: (path: string, text: string): () => write_text(path, text),
     size: (window: usize): (i32, i32) => window_size(window),
     wallpaper: (w: i32): worker.Worker[draw.Image] => worker.spawn((): draw.Image => ui.wallpaper(wall, w)),
     apps: (): paper.Entry[] => query_apps(ctx, true),
     app_keys: (): string[] => app_keys(ctx),
     launch: (key: string, x: i32, y: i32, w: i32, h: i32): bool => launch(ctx, key, x, y, w, h),
     open: (what: string, arg: string): bool => open(ctx, what, arg),
-    translucent: (on: bool): void => translucent(ctx, on),
-    rotate: (on: bool): void => rotate(ctx, on),
+    translucent: (on: bool): () => translucent(ctx, on),
+    rotate: (on: bool): () => rotate(ctx, on),
     stop_ready: (): bool => stopper(ctx, android.env(ctx)) != 0 as usize,
     stoppable: (pkgs: string[]): string[] => stoppable(ctx, pkgs),
     stop_press: (pkg: string, what: string): i32 => stop_press(ctx, pkg, what),
-    stop_home: (): void => stop_home(ctx),
-    notifications: (): void => expand_notifications(ctx),
-    show_field: (text: string, action: i32): void => keyboard.show(ctx, text, android.INPUT_TEXT, action),
-    set_field: (text: string): void => keyboard.set_text(ctx, text),
-    hide_field: (): void => keyboard.hide(ctx),
-    access: (items: android.AccessItem[]): void => access.publish(ctx, items),
-    bars: (): void => set_bars(ctx),
+    stop_home: (): () => stop_home(ctx),
+    notifications: (): () => expand_notifications(ctx),
+    show_field: (text: string, action: i32): () => keyboard.show(ctx, text, android.INPUT_TEXT, action),
+    set_field: (text: string): () => keyboard.set_text(ctx, text),
+    hide_field: (): () => keyboard.hide(ctx),
+    access: (items: android.AccessItem[]): () => access.publish(ctx, items),
+    bars: (): () => set_bars(ctx),
     has_location: (): bool => android.has_permission(ctx, LOCATION),
-    ask_location: (): void => android.request_permissions(ctx, [LOCATION]),
+    ask_location: (): () => android.request_permissions(ctx, [LOCATION]),
     location: (): Option[(f64, f64)] => last_location(ctx),
     fetch: (url: string): worker.Worker[string] => fetch_weather(url),
     listener_on: (): bool => listener_on(ctx),
     default_allowed: (): string[] => default_allowed(ctx),
-    open_held: (pkg: string, key: string): void => open_held(ctx, pkg, key),
-    request_frame: (): void => android.request_frame(ctx),
+    open_held: (pkg: string, key: string): () => open_held(ctx, pkg, key),
+    request_frame: (): () => android.request_frame(ctx),
     property: (name: string): string => property.get(name).unwrap_or(""),
     attach_gpu: (p: painter.Painter, window: usize): painter.Painter => attach_gpu(p, window),
     present: (own p: painter.Painter, passes: scene.Pass[], background: i32): painter.Painter => painter.present(p, passes, background),
@@ -1061,7 +1061,7 @@ function device(ctx: usize, wall: u8[]): control.Device {
   };
 }
 
-function translucent(ctx: usize, on: bool): void {
+function translucent(ctx: usize, on: bool): () {
   log.info("paper: translucent " + on.to_string());
   android.translucent(ctx, on);
 }
@@ -1070,7 +1070,7 @@ function translucent(ctx: usize, on: bool): void {
 // rotate button in the navigation bar when the phone turns.
 const UPRIGHT: i32 = 1;
 
-function rotate(ctx: usize, on: bool): void {
+function rotate(ctx: usize, on: bool): () {
   log.info("paper: rotate " + on.to_string());
   android.orientation(ctx, if (on) { android.ORIENTATION_ANY } else { UPRIGHT });
 }

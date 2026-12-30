@@ -80,7 +80,7 @@ function dyn_name(n: dyn Named): string {
     return n.name();
 }
 
-function main(): void {
+function main(): () {
     let s = Sq { side: 3 };
     print(s.area());
     print(s.twice());

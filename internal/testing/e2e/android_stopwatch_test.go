@@ -147,7 +147,7 @@ func TestJNIExportWidths(t *testing.T) {
 	cases := []struct{ sig, want string }{
 		{"(env: usize, cls: usize, n: i32): i32", ""},
 		{"(env: usize, cls: usize, on: u8, d: f64, r: usize): i64", ""},
-		{"(env: usize, cls: usize): void", ""},
+		{"(env: usize, cls: usize): ()", ""},
 		{"(env: usize): i32", "a JNI method takes the JNIEnv* and a jobject or jclass first, each as usize"},
 		{"(env: i32, cls: usize): i32", "a JNI method takes the JNIEnv* and a jobject or jclass first, each as usize"},
 		{"(env: usize, cls: usize, on: bool): i32", "parameter on is bool, which has no JNI type of its width"},
@@ -157,7 +157,7 @@ func TestJNIExportWidths(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.sig, func(t *testing.T) {
 			body := "return 0;"
-			if strings.HasSuffix(c.sig, "void") {
+			if strings.HasSuffix(c.sig, "()") {
 				body = ""
 			} else if strings.HasSuffix(c.sig, "bool") {
 				body = "return true;"

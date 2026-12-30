@@ -70,7 +70,7 @@ pub function open_memo(target: string): rcmemo.Memo {
   return rcmemo.open(target);
 }
 
-pub function close_memo(m: rcmemo.Memo): void {
+pub function close_memo(m: rcmemo.Memo): () {
   let line = rcmemo.close(m);
   if (line != "" && report_on()) {
     eprint("FERN_RC_CERTIFY: memo " + line);
@@ -78,7 +78,7 @@ pub function close_memo(m: rcmemo.Memo): void {
 }
 
 // The census lines of a gate. A unit's gate prints these and no summary.
-pub function report_census(g: Gate): void {
+pub function report_census(g: Gate): () {
   if (g.census != 0 as usize) {
     let lines = buf_take(g.census);
     buf_free(g.census);
@@ -104,7 +104,7 @@ pub function reports(g: Gate): bool {
   return g.seen != 0 as usize || g.census != 0 as usize;
 }
 
-pub function report(g: Gate): void {
+pub function report(g: Gate): () {
   report_census(g);
   if (!report_on()) {
     return;
@@ -195,12 +195,12 @@ pub function certify_or_refuse(fn_name: string, lifted: ssa.SFunc, ops: ir.Op[],
   return 0;
 }
 
-function refuse_uncertified(fn_name: string, why: string): void {
+function refuse_uncertified(fn_name: string, why: string): () {
   eprint("FERN_RC_CERTIFY: " + fn_name + " cannot be certified (#14570): " + why);
   exit(5);
 }
 
-function report_one(fn_name: string, f: ssa.SFunc, r: rccertify.Report, g: Gate): void {
+function report_one(fn_name: string, f: ssa.SFunc, r: rccertify.Report, g: Gate): () {
   for x in r.findings {
     eprint("FERN_RC_CERTIFY: finding " + rccertify.render(fn_name, x));
   }
@@ -379,7 +379,7 @@ function compared(op: i32, width: i32, a: i32, b: i32): i32 {
 // mutant is refuted when the certifier has a finding on it, weakened when it
 // leaves more values unproved or cannot decide it, and missed when it passes
 // as the function did.
-function mutants(fn_name: string, f: ssa.SFunc, ops: ir.Op[], g: Gate, r: rccertify.Report): void {
+function mutants(fn_name: string, f: ssa.SFunc, ops: ir.Op[], g: Gate, r: rccertify.Report): () {
   let outcomes: string[] = [];
   for kind in [LoseRelease, LoseRetain, DoubleRelease] {
     let m = mutant(f, g, kind);
@@ -528,7 +528,7 @@ function counting(ins: ssa.SInst, g: Gate, effect: rcsigs.Effect): bool {
   return s.known && s.arg == 0 && s.effect == effect;
 }
 
-function census_line(fn_name: string, f: ssa.SFunc, r: rccertify.Report, g: Gate): void {
+function census_line(fn_name: string, f: ssa.SFunc, r: rccertify.Report, g: Gate): () {
   if (g.census == 0 as usize) {
     return;
   }
@@ -562,7 +562,7 @@ function census_line(fn_name: string, f: ssa.SFunc, r: rccertify.Report, g: Gate
   buf_push(g.census, line + "\n");
 }
 
-function dump_if_asked(fn_name: string, f: ssa.SFunc): void {
+function dump_if_asked(fn_name: string, f: ssa.SFunc): () {
   match (util.debug_env("FERN_DEBUG_RC_CERTIFY_DUMP", "FERN_RC_CERTIFY_DUMP")) {
     Some(want) => {
       if (want == fn_name || want.ends_with("*") && fn_name.starts_with(slice_unchecked(want, 0, want.len() - 1))) {

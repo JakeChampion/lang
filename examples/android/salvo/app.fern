@@ -9,7 +9,7 @@ import "std/android/launch";
 import "std/log";
 import "./control";
 
-pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): void {
+pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): () {
   launch.start(activity, app_main_entry());
 }
 
@@ -23,7 +23,7 @@ function read_text(path: string): string {
   return "";
 }
 
-function write_text(path: string, text: string): void {
+function write_text(path: string, text: string): () {
   let written = write_file(path, text);
 }
 
@@ -94,14 +94,14 @@ function waiting(stream: Cell[audio.Buffered], floor: Cell[i32]): i32 {
   return held - floor.get();
 }
 
-function play(stream: Cell[audio.Buffered], frames: i32[]): void {
+function play(stream: Cell[audio.Buffered], frames: i32[]): () {
   let now = stream.get();
   if (now.ptr != 0 as usize) {
     let wrote = now.write(frames);
   }
 }
 
-function quiet(stream: Cell[audio.Buffered]): void {
+function quiet(stream: Cell[audio.Buffered]): () {
   stream.get().close();
   stream.set(no_stream());
 }
@@ -110,19 +110,19 @@ function device(ctx: usize, stream: Cell[audio.Buffered]): control.Device {
   let floor = cell_new(0);
   return control.Device {
     read: (path: string): string => read_text(path),
-    write: (path: string, text: string): void => write_text(path, text),
+    write: (path: string, text: string): () => write_text(path, text),
     size: (window: usize): (i32, i32) => window_size(window),
     lock: (window: usize): draw.Frame => lock(window),
-    post: (f: draw.Frame): void => android.post(f),
-    immersive: (on: bool): void => android.immersive(ctx, on),
-    keep_screen_on: (on: bool): void => android.keep_screen_on(ctx, on),
-    finish: (): void => android.finish(ctx),
-    request_frame: (): void => android.request_frame(ctx),
+    post: (f: draw.Frame): () => android.post(f),
+    immersive: (on: bool): () => android.immersive(ctx, on),
+    keep_screen_on: (on: bool): () => android.keep_screen_on(ctx, on),
+    finish: (): () => android.finish(ctx),
+    request_frame: (): () => android.request_frame(ctx),
     fingers: (action: i32): control.Finger[] => fingers(ctx, action),
     rate: (): i32 => rate(stream, floor),
     waiting: (): i32 => waiting(stream, floor),
-    sound: (frames: i32[]): void => play(stream, frames),
-    quiet: (): void => quiet(stream),
+    sound: (frames: i32[]): () => play(stream, frames),
+    quiet: (): () => quiet(stream),
   };
 }
 

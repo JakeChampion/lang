@@ -13,17 +13,17 @@ import "./ssauniqueselectedunit" as finalproof;
 import "./ssauniqueunion" as unionproof;
 import "std/string";
 
-function require(ok: bool): void {
+function require(ok: bool): () {
   if (!ok) {
     exit(192);
   }
 }
 
-pub function final_output(out: ssaprepare.Output): void {
+pub function final_output(out: ssaprepare.Output): () {
   finalproof.run(out);
 }
 
-pub function record_output(out: ssaprepare.Output): void {
+pub function record_output(out: ssaprepare.Output): () {
   let row = out.bodies[0];
   let arch = row.context.architecture;
   require(caller.check_selected(out.bodies, row.label_name, arch).ok);
@@ -35,7 +35,7 @@ pub function record_output(out: ssaprepare.Output): void {
   }
 }
 
-function check(row: ssaprepare.Emitted, expected: bool): void {
+function check(row: ssaprepare.Emitted, expected: bool): () {
   let p = caller.check_selected([row], row.label_name, row.context.architecture);
   if (p.ok != expected) {
     print(if (expected) { "expected admission" } else { "expected refusal" });
@@ -67,7 +67,7 @@ function text(row: ssaprepare.Emitted, old: string, replacement: string): ssapre
   return ssaprepare.Emitted { ...row, assembly: out };
 }
 
-function signatures(row: ssaprepare.Emitted): void {
+function signatures(row: ssaprepare.Emitted): () {
   let cs = selected.contracts(row);
   require(cs.len() == 1);
   let c = cs[0];
@@ -93,7 +93,7 @@ function signatures(row: ssaprepare.Emitted): void {
   containers(row, c);
 }
 
-function containers(row: ssaprepare.Emitted, c: ssasem.Contract): void {
+function containers(row: ssaprepare.Emitted, c: ssasem.Contract): () {
   let unknown: typeinfo.Type = typeinfo.TypeUnknown(typeinfo.TypeUnknown { reason: "unresolved container" });
   let scalar = c.result;
   let byte: typeinfo.Type = typeinfo.TypeI32(typeinfo.TypeI32 { is_char: false, width: 8, unsigned: true, polymorphic: false });
@@ -127,7 +127,7 @@ function metadata(row: ssaprepare.Emitted, m: physicalbody.Metadata): ssaprepare
   return ssaprepare.Emitted { ...row, body: ssaprepare.Body { ...row.body, selected: selected } };
 }
 
-function record_schema(row: ssaprepare.Emitted, c: ssasem.Contract, record: semrecords.Record): void {
+function record_schema(row: ssaprepare.Emitted, c: ssasem.Contract, record: semrecords.Record): () {
   let m = selected.metadata(row);
   let fields = record.fields;
   require(fields.len() > 0);
@@ -163,7 +163,7 @@ function record_schema(row: ssaprepare.Emitted, c: ssasem.Contract, record: semr
   record_producer(row, record);
 }
 
-function record_producer(row: ssaprepare.Emitted, record: semrecords.Record): void {
+function record_producer(row: ssaprepare.Emitted, record: semrecords.Record): () {
   let m = selected.metadata(row);
   let empty = physicalbody.Metadata { ...m, records: semrecords.no_records() };
   let own_selection = physicalbody.Selected { ...row.body.selected, producers: [empty, m], origin: physicalbody.Origin { producer: 0, symbol: row.body.selected.origin.symbol, helper: None } };
@@ -179,7 +179,7 @@ function record_producer(row: ssaprepare.Emitted, record: semrecords.Record): vo
   }
 }
 
-function records(row: ssaprepare.Emitted): void {
+function records(row: ssaprepare.Emitted): () {
   let cs = selected.contracts(row);
   let c = cs[0];
   if let typeinfo.TypeStruct(_) = c.params[0] {
@@ -194,7 +194,7 @@ function records(row: ssaprepare.Emitted): void {
   }
 }
 
-function boundaries(row: ssaprepare.Emitted): void {
+function boundaries(row: ssaprepare.Emitted): () {
   let name = row.label_name;
   let arch = row.context.architecture;
   require(!caller.check_selected([], name, arch).ok);
@@ -213,7 +213,7 @@ function boundaries(row: ssaprepare.Emitted): void {
   }
 }
 
-function annotations(row: ssaprepare.Emitted): void {
+function annotations(row: ssaprepare.Emitted): () {
   let f = row.body.formed.f;
   let blocks = f.blocks;
   let hits = 0;
@@ -251,7 +251,7 @@ function tag_guard(row: ssaprepare.Emitted, arm: bool): string {
   return "    testb $1, %al\n";
 }
 
-pub function run(row: ssaprepare.Emitted): void {
+pub function run(row: ssaprepare.Emitted): () {
   check(row, true);
   require(!caller.check_body(row.assembly, row.context.architecture, row.body.formed.f).ok);
   signatures(row);

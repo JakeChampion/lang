@@ -29,7 +29,7 @@ function timer_bit(g: mem.Gb): i32 {
 }
 
 // TIMA counts one. It starts again from TMA after 255, with an interrupt.
-function counted(g: mem.Gb): void {
+function counted(g: mem.Gb): () {
   let next = mem.io(g, TIMA) + 1;
   if (next > 255) {
     next = mem.io(g, TMA);
@@ -41,7 +41,7 @@ function counted(g: mem.Gb): void {
 // The processor goes on by 4 cycles of its clock. The display and the
 // sound go on by the same time, which is 2 cycles of their clock while the
 // processor of the colour model runs at two times its speed.
-pub function tick(g: mem.Gb): void {
+pub function tick(g: mem.Gb): () {
   let cycles = if (mem.get(g, mem.FAST) == 1) { 2 } else { 4 };
   mem.set(g, mem.SPENT, mem.get(g, mem.SPENT) + cycles);
   let before = timer_bit(g);
@@ -58,7 +58,7 @@ pub function tick(g: mem.Gb): void {
 }
 
 // Copies 16 bytes to the memory of the display.
-function copy_block(g: mem.Gb): void {
+function copy_block(g: mem.Gb): () {
   let from = mem.get(g, mem.COPY_FROM);
   let to = mem.get(g, mem.COPY_TO);
   for k in 0..16 {
@@ -70,7 +70,7 @@ function copy_block(g: mem.Gb): void {
 
 // The copy that goes on at the end of each line copies its next block.
 // The register 55 has the count of the blocks that stay, less 1.
-function line_copy(g: mem.Gb): void {
+function line_copy(g: mem.Gb): () {
   if (mem.get(g, mem.COPY_ON) == 0) {
     return;
   }
@@ -85,7 +85,7 @@ function line_copy(g: mem.Gb): void {
 // A write of `v` to the register 55 of the colour model. With the bit 7,
 // it starts a copy that goes on at the end of each line. With no bit 7, it
 // stops that copy, or it copies each block at once.
-function copy_write(g: mem.Gb, v: i32): void {
+function copy_write(g: mem.Gb, v: i32): () {
   if ((v & 0x80) != 0) {
     mem.set(g, mem.COPY_ON, 1);
     mem.set_io(g, 0x55, v & 0x7F);
@@ -105,7 +105,7 @@ function copy_write(g: mem.Gb, v: i32): void {
 
 // A write of `v` to a register of the copy: an address in the registers
 // from 51 to 54, or the register 55.
-function copy_address(g: mem.Gb, a: i32, v: i32): void {
+function copy_address(g: mem.Gb, a: i32, v: i32): () {
   let from = mem.get(g, mem.COPY_FROM);
   let to = mem.get(g, mem.COPY_TO);
   if (a == 0x55) {
@@ -123,7 +123,7 @@ function copy_address(g: mem.Gb, a: i32, v: i32): void {
 
 // A write of `v` to the byte of a palette that the register at FF00 + `a`
 // selects. The bit 7 of that register makes it count one.
-function palette_write(g: mem.Gb, a: i32, v: i32): void {
+function palette_write(g: mem.Gb, a: i32, v: i32): () {
   let at = mem.io(g, a);
   mem.poke(g, mem.PALETTES + (a - 0x68) * 32 + (at & 0x3F), v);
   if ((at & 0x80) != 0) {
@@ -142,7 +142,7 @@ function work_bank(n: i32): i32 {
 
 // A write of `v` to the register at FF00 + `a` that only the colour model
 // has.
-function color_write(g: mem.Gb, a: i32, v: i32): void {
+function color_write(g: mem.Gb, a: i32, v: i32): () {
   if (a == 0x4D) {
     mem.set_io(g, a, v & 1);
   } else if (a == 0x4F) {
@@ -260,7 +260,7 @@ pub function read(g: mem.Gb, a: i32): i32 {
 
 // A write to a register of the timer. A write that makes the bit of the
 // timer fall counts one.
-function timer_write(g: mem.Gb, a: i32, v: i32): void {
+function timer_write(g: mem.Gb, a: i32, v: i32): () {
   let before = timer_bit(g);
   if (a == 0x04) {
     mem.set(g, mem.DIV, 0);
@@ -274,7 +274,7 @@ function timer_write(g: mem.Gb, a: i32, v: i32): void {
 
 // A write to SC that starts a byte: the byte goes out at once, and the
 // port reads FF, for no other console is there.
-function serial(g: mem.Gb, v: i32): void {
+function serial(g: mem.Gb, v: i32): () {
   mem.set_io(g, SC, v);
   if ((v & 0x81) != 0x81) {
     return;
@@ -290,7 +290,7 @@ function serial(g: mem.Gb, v: i32): void {
 }
 
 // Copies the 160 bytes from the page `page` to the memory of the objects.
-function dma(g: mem.Gb, page: i32): void {
+function dma(g: mem.Gb, page: i32): () {
   mem.set_io(g, 0x46, page);
   for k in 0..160 {
     mem.poke(g, mem.OAM + k, read(g, (page << 8) + k));
@@ -298,7 +298,7 @@ function dma(g: mem.Gb, page: i32): void {
 }
 
 // A write of `v` to the register of the display at FF00 + `a`.
-function lcd_write(g: mem.Gb, a: i32, v: i32): void {
+function lcd_write(g: mem.Gb, a: i32, v: i32): () {
   ppu.caught_up(g);
   if (a == 0x40) {
     ppu.control(g, v);
@@ -317,7 +317,7 @@ function lcd_write(g: mem.Gb, a: i32, v: i32): void {
 }
 
 // A write of `v` to the register at FF00 + `a`.
-function io_write(g: mem.Gb, a: i32, v: i32): void {
+function io_write(g: mem.Gb, a: i32, v: i32): () {
   if (a >= 0x80) {
     mem.set_io(g, a, v);
   } else if (a >= 0x40) {
@@ -336,7 +336,7 @@ function io_write(g: mem.Gb, a: i32, v: i32): void {
 }
 
 // A write of `v` to the address `a`.
-pub function write(g: mem.Gb, a: i32, v: i32): void {
+pub function write(g: mem.Gb, a: i32, v: i32): () {
   if (a < 0x8000) {
     cart.control(g, a, v);
   } else if (a < 0xA000) {

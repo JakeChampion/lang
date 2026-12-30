@@ -58,7 +58,7 @@ A constant of a framework, such as `kSecClass`, is a data symbol. Its declaratio
 function cf_dictionary(alloc: usize, capacity: i64, key_calls: usize, value_calls: usize): usize;
 
 @import("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation", "CFDictionarySetValue")
-function cf_set(dict: usize, key: usize, value: usize): void;
+function cf_set(dict: usize, key: usize, value: usize): ();
 
 @import("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation", "CFStringCreateWithBytes")
 function cf_string(alloc: usize, data: usize, len: i64, encoding: u32, external: u8): usize;
@@ -73,7 +73,7 @@ function cf_data_len(data: usize): i64;
 function cf_data_bytes(data: usize): usize;
 
 @import("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation", "CFRelease")
-function cf_release(obj: usize): void;
+function cf_release(obj: usize): ();
 
 @import("/System/Library/Frameworks/Security.framework/Security", "SecItemAdd")
 function sec_add(attributes: usize, result: usize): i32;
@@ -191,7 +191,7 @@ function constant(address: usize): usize {
 }
 
 // Sets the key at `key` of `dict` to a new string with the text of `s`.
-function set_text(dict: usize, key: usize, s: string): void {
+function set_text(dict: usize, key: usize, s: string): () {
   let bytes = s.as_bytes();
   unsafe {
     let value = cf_string(0 as usize, __bytes_data(bytes), bytes.len() as i64, UTF8, 0u8);
@@ -218,7 +218,7 @@ function query(service: string, account: string, protected: bool): usize {
 
 // Sets the value of `dict` to a copy of the bytes of `value`. The system
 // can keep the copy after the pages of `value` are gone.
-function set_value(dict: usize, value: secret.Pages): void {
+function set_value(dict: usize, value: secret.Pages): () {
   let data = cf_data(0 as usize, value.address(), value.len() as i64);
   cf_set(dict, constant(sec_value()), data);
   cf_release(data);
@@ -248,7 +248,7 @@ function store_in(service: string, account: string, value: secret.Pages, protect
 
 // Writes `value` as the secret of the item. An item that exists gets the
 // new value.
-pub function store(service: string, account: string, value: secret.Pages): Result[void, KeychainError] {
+pub function store(service: string, account: string, value: secret.Pages): Result[(), KeychainError] {
   let status = store_in(service, account, value, true);
   if (status != 0) {
     status = store_in(service, account, value, false);
@@ -316,7 +316,7 @@ function remove_from(service: string, account: string, protected: bool): i32 {
 }
 
 // Deletes the item.
-pub function remove(service: string, account: string): Result[void, KeychainError] {
+pub function remove(service: string, account: string): Result[(), KeychainError] {
   let status = remove_from(service, account, true);
   if (status != 0) {
     status = remove_from(service, account, false);

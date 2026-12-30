@@ -542,7 +542,7 @@ function __alive(c: Cookie, at: time.Timestamp): bool {
   }
 }
 
-pub function (j: Jar) clear(): void {
+pub function (j: Jar) clear(): () {
   j.rows.set("");
 }
 ```

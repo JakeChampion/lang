@@ -103,7 +103,7 @@ func sigNamesTypeParam(sig *ast.FuncType) bool {
 
 func sigSpelling(t ast.Type) string {
 	if t == nil {
-		return "void"
+		return "()"
 	}
 	return t.String()
 }

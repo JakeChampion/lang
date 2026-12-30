@@ -266,7 +266,7 @@ function __pv_fold[T, A](node: VNode[T], init: A, f: (A, T) => A): A {
   }
 }
 
-function __pv_for_each[T](node: VNode[T], f: (T) => void): void {
+function __pv_for_each[T](node: VNode[T], f: (T) => ()): () {
   match (node) {
     Empty => {
       return;
@@ -536,7 +536,7 @@ pub function (v: PVec[T]) fold[A](init: A, f: (A, T) => A): A {
   return a;
 }
 
-pub function (v: PVec[T]) for_each(f: (T) => void): void {
+pub function (v: PVec[T]) for_each(f: (T) => ()): () {
   __pv_for_each(v.root, f);
   let i = 0;
   while (i < v.tail.len()) {

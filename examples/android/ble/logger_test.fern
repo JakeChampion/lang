@@ -105,7 +105,7 @@ function device(f: Fake): logger.Device {
     now: (): i64 => f.now.get(),
     wall: (): i64 => WALL + f.now.get(),
     allowed: (): bool => f.allowed.get(),
-    ask: (): void => { f.asks.set(f.asks.get() + 1); },
+    ask: (): () => { f.asks.set(f.asks.get() + 1); },
     scan: (on: bool): bool => {
       f.calls.set(f.calls.get().append(if (on) { "scan" } else { "stop scan" }));
       return !on || !f.no_scan.get();
@@ -118,7 +118,7 @@ function device(f: Fake): logger.Device {
       f.calls.set(f.calls.get().append(if (on) { "keep" } else { "let go" }));
       return !on || !f.no_keep.get();
     },
-    hide: (): void => { f.calls.set(f.calls.get().append("hide")); },
+    hide: (): () => { f.calls.set(f.calls.get().append("hide")); },
     save: (name: string, mime: string, bytes: u8[]): bool => took(f, "save", name, mime, bytes),
     share: (name: string, mime: string, bytes: u8[]): bool => took(f, "share", name, mime, bytes),
     offset: (at: i64): i32 => 3600000,
@@ -142,7 +142,7 @@ function started(f: Fake): sim.Sim[logger.Model, logger.Msg] {
   return sim.start(logger.start(f.now.get(), f.allowed.get()), logger.program(device(f)), test_fonts(), 1080, 2400, 2.75);
 }
 
-function saved(s: sim.Sim[logger.Model, logger.Msg], name: string): void {
+function saved(s: sim.Sim[logger.Model, logger.Msg], name: string): () {
   if let Some(out) = env("BLE_UI_PNG") {
     let fr = sim.picture(s);
     let ok = testkit.save_png(fr, out + "/" + name + ".png");

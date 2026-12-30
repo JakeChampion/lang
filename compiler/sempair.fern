@@ -647,7 +647,9 @@ function keeps_result(callee: ssasem.Func, wide: bool, built: bool, value: i32, 
 // whose box the build could reuse. Records with different types can reuse
 // the same box when they have the same number of fields. A caller that keeps
 // the result whole builds it again from the returned words, and that is the
-// one value f would have built.
+// one value f would have built. A result in an enum area can also be a
+// constant when another return builds a value: the area then saves the boxes
+// of the built payloads for the callers that take the result apart.
 function always_built(f: ssasem.Func): bool {
   let slots = field_count(f, f.result);
   for p in f.params {
@@ -656,12 +658,20 @@ function always_built(f: ssasem.Func): bool {
     }
   }
   let defs = ssa.inst_defs(f.graph);
+  let constants = false;
+  let built = false;
   for b in f.graph.blocks {
-    if (b.term.kind_tag == ssa.RetTerm && !semscalarreturn.built_value(defs, b.term.value, 0)) {
-      return false;
+    if (b.term.kind_tag == ssa.RetTerm) {
+      if (semscalarreturn.built_value(defs, b.term.value, 0)) {
+        built = true;
+      } else if (semscalarreturn.constant_value(defs, b.term.value, 0)) {
+        constants = true;
+      } else {
+        return false;
+      }
     }
   }
-  return true;
+  return !constants || built && semscalarreturn.area_enum(f, f.result);
 }
 
 // The paired function that `ins` calls: by name, or through a function value

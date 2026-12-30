@@ -188,7 +188,7 @@ function f32_at(p: usize): f32 {
 }
 
 @norc
-function set_f32(p: usize, v: f32): void {
+function set_f32(p: usize, v: f32): () {
   unsafe {
     __store_i32(p, f32_bits(v));
   }
@@ -327,7 +327,7 @@ pub function wave(kind: i32, t: f32, dt: f32): f32 {
 // Adds one chunk of a wave to the scratch buffer. The oscillator keeps its
 // place in the cycle at `phase_at`.
 @norc
-function oscillate(block: usize, phase_at: usize, kind: i32, dt: f32, level: f32): void {
+function oscillate(block: usize, phase_at: usize, kind: i32, dt: f32, level: f32): () {
   let t = f32_at(phase_at);
   let to = scratch(block);
   for n in 0..CHUNK {
@@ -373,7 +373,7 @@ function envelope(stage: i32, level: f32, attack: f32, decay: f32, sustain: f32,
 
 // Fills the scratch buffer with the oscillators of each layer of a voice.
 @norc
-function layers(block: usize, which: i32, pitch: f32): void {
+function layers(block: usize, which: i32, pitch: f32): () {
   let count = param(block, UNISON) as i32;
   let spread = param(block, DETUNE);
   let second = param(block, OSC2_LEVEL);
@@ -403,7 +403,7 @@ function low_pass(x: f32, ic1: f32, ic2: f32, a1: f32, a2: f32, a3: f32): (f32, 
 // goes from `from` to `to` in a line. `g` is the coefficient of the cutoff,
 // and `k` is the one of the resonance.
 @norc
-function filter(block: usize, v: usize, g: f32, k: f32, from: f32, to: f32): void {
+function filter(block: usize, v: usize, g: f32, k: f32, from: f32, to: f32): () {
   unsafe {
     let a1 = 1.0f32 / (1.0f32 + g * (g + k));
     let a2 = g * a1;
@@ -440,7 +440,7 @@ function cutoff(block: usize, v: usize, pitch: f32): f32 {
 
 // One chunk of a voice.
 @norc
-function voice(block: usize, which: i32): void {
+function voice(block: usize, which: i32): () {
   unsafe {
     let v = voice_at(block, which);
     let target = Voice.c_load_note(v) as f32;
@@ -529,7 +529,7 @@ function pick(block: usize, note: i32): i32 {
 // Starts each oscillator of a voice at a different place in its cycle, so
 // the layers do not make one loud step.
 @norc
-function spread_phases(block: usize, which: i32): void {
+function spread_phases(block: usize, which: i32): () {
   unsafe {
     for n in 0..LAYERS {
       let at = layer_at(block, which, n);
@@ -545,7 +545,7 @@ function part_of_cycle(t: f32): f32 {
 }
 
 @norc
-function note_on(block: usize, note: i32, velocity: f32): void {
+function note_on(block: usize, note: i32, velocity: f32): () {
   unsafe {
     let which = pick(block, note);
     let v = voice_at(block, which);
@@ -576,7 +576,7 @@ function note_on(block: usize, note: i32, velocity: f32): void {
 }
 
 @norc
-function release(v: usize): void {
+function release(v: usize): () {
   unsafe {
     Voice.c_store_state(v, RELEASED);
     Voice.c_store_amp_stage(v, RELEASE);
@@ -585,7 +585,7 @@ function release(v: usize): void {
 }
 
 @norc
-function note_off(block: usize, note: i32): void {
+function note_off(block: usize, note: i32): () {
   unsafe {
     for n in 0..VOICES {
       let v = voice_at(block, n);
@@ -603,7 +603,7 @@ function note_off(block: usize, note: i32): void {
 // Releases each voice in `state`. With `all`, releases each held voice
 // also.
 @norc
-function release_each(block: usize, all: bool): void {
+function release_each(block: usize, all: bool): () {
   unsafe {
     for n in 0..VOICES {
       let v = voice_at(block, n);
@@ -616,7 +616,7 @@ function release_each(block: usize, all: bool): void {
 }
 
 @norc
-function pedal(block: usize, down: bool): void {
+function pedal(block: usize, down: bool): () {
   unsafe {
     Header.c_store_pedal(block, if (down) { 1 } else { 0 });
     if (!down) {
@@ -627,7 +627,7 @@ function pedal(block: usize, down: bool): void {
 
 // Takes the sound of each voice away in one chunk, with no release.
 @norc
-function silence(block: usize): void {
+function silence(block: usize): () {
   unsafe {
     Header.c_store_pedal(block, 0);
     for n in 0..VOICES {
@@ -641,7 +641,7 @@ function silence(block: usize): void {
 }
 
 @norc
-function apply(block: usize, event: i64): void {
+function apply(block: usize, event: i64): () {
   unsafe {
     let kind = event & 255i64;
     let a = (event >> 8i64 & 255i64) as i32;
@@ -675,7 +675,7 @@ function apply(block: usize, event: i64): void {
 
 // Does each event that the ring holds.
 @norc
-function drain(block: usize): void {
+function drain(block: usize): () {
   unsafe {
     let read = __atomic_load_acquire(block + Header.c_offset_read());
     let write = __atomic_load_acquire(block + Header.c_offset_write());
@@ -745,7 +745,7 @@ pub function silence_event(): i64 {
 // logarithm of 440 divided by the sample rate. Each parameter is zero, and
 // thus a patch must come before a note.
 @norc
-pub function start(block: usize, tune: f32): void {
+pub function start(block: usize, tune: f32): () {
   unsafe {
     let at = 0 as usize;
     while (at < size()) {
@@ -758,7 +758,7 @@ pub function start(block: usize, tune: f32): void {
 
 // One step of the LFO.
 @norc
-function lfo(block: usize): void {
+function lfo(block: usize): () {
   unsafe {
     let t = Header.c_load_lfo_phase(block) + param(block, LFO_RATE);
     let wrapped = part_of_cycle(t);
@@ -771,7 +771,7 @@ function lfo(block: usize): void {
 // two channels at `out`. A level above 1 does not go to the device: the
 // curve is flat at 1.
 @norc
-function output(block: usize, out: usize, from: i32, frames: i32): void {
+function output(block: usize, out: usize, from: i32, frames: i32): () {
   unsafe {
     let gain = param(block, GAIN);
     for n in 0..frames {
@@ -788,7 +788,7 @@ function output(block: usize, out: usize, from: i32, frames: i32): void {
 
 // Fills the mix buffer with the next chunk.
 @norc
-function chunk(block: usize): void {
+function chunk(block: usize): () {
   drain(block);
   lfo(block);
   for n in 0..CHUNK {
@@ -805,7 +805,7 @@ function chunk(block: usize): void {
 // calls this. The engine makes its sound one chunk at a time, so the
 // frames of one call do not change the sound.
 @norc
-pub function render(block: usize, out: usize, frames: i32): void {
+pub function render(block: usize, out: usize, frames: i32): () {
   unsafe {
     let pending = Header.c_load_pending(block);
     let done = 0;

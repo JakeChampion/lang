@@ -31,29 +31,29 @@ import "./ui";
 // its file.
 pub struct Device {
   read: (string) => string,
-  write: (string, string) => void,
+  write: (string, string) => (),
   read_bytes: (string) => u8[],
-  write_bytes: (string, u8[]) => void,
-  remove: (string) => void,
+  write_bytes: (string, u8[]) => (),
+  remove: (string) => (),
   size: (usize) => (i32, i32),
   lock: (usize) => draw.Frame,
-  post: (draw.Frame) => void,
-  immersive: (bool) => void,
-  keep_screen_on: (bool) => void,
-  finish: () => void,
-  request_frame: () => void,
+  post: (draw.Frame) => (),
+  immersive: (bool) => (),
+  keep_screen_on: (bool) => (),
+  finish: () => (),
+  request_frame: () => (),
   rate: () => i32,
-  sound: (i32[]) => void,
-  quiet: () => void,
+  sound: (i32[]) => (),
+  quiet: () => (),
   touches: (i32) => f32[],
-  pick: () => void,
+  pick: () => (),
   wall: () => i64,
   zone: () => i32,
   waiting: () => i32,
   fetch: (string, string, string) => i64,
   progress: (i64) => download.Progress,
   fetched: (string) => u8[],
-  forget: (i64) => void,
+  forget: (i64) => (),
 }
 
 // `machine` is the machine with the ROM that runs, and `name` the name of
@@ -159,7 +159,7 @@ function palette_of(text: string): i32 {
 }
 
 // The settings go in their file.
-function kept(s: App): void {
+function kept(s: App): () {
   if (s.dir.len() > 0) {
     s.dev.write(s.dir + "/settings", "sound " + (if (s.sound) { "on" } else { "off" }) + "\npalette " + s.palette.to_string() + "\n");
   }
@@ -204,7 +204,7 @@ pub function file_name(document: string): string {
 }
 
 // The memory of a cartridge with a battery goes in its file.
-function stored(s: App): void {
+function stored(s: App): () {
   if let Some(m) = s.machine {
     if (console.unsaved(m) && s.name.len() > 0 && s.dir.len() > 0) {
       s.dev.write_bytes(s.dir + "/" + s.name + ".sav", console.saved(m));
@@ -818,8 +818,8 @@ function touch(own s: App, action: i32, x: f32, y: f32): App {
 // The button of the machine for the key `code` of a keyboard or of a
 // controller, or 0.
 pub function key_button(code: i32): i32 {
-  let codes = [22, 21, 19, 20, 96, 97, 109, 108, 52, 54, 62, 66, 102, 103, 29, 47];
-  let buttons = [console.RIGHT, console.LEFT, console.UP, console.DOWN, console.A, console.B, console.SELECT, console.START, console.A, console.B, console.SELECT, console.START, console.L, console.R, console.L, console.R];
+  let codes = [22, 21, 19, 20, 96, 97, 109, 108, 52, 54, 62, 66, 102, 103, 29, 47, 99, 100, 32, 31];
+  let buttons = [console.RIGHT, console.LEFT, console.UP, console.DOWN, console.A, console.B, console.SELECT, console.START, console.A, console.B, console.SELECT, console.START, console.L, console.R, console.L, console.R, console.X, console.Y, console.X, console.Y];
   for k in 0..codes.len() {
     if (codes[k] == code) {
       return buttons[k];
@@ -902,7 +902,7 @@ const FAST_SPEED: i32 = 3;
 // The machine runs fast for a frame of the display of `dt` seconds. Its
 // sound does not play. A frame that came late counts as a frame of 20 ms,
 // so a slow phone does not make each frame later than the one before.
-function sprint(m: console.Console, dt: f64): void {
+function sprint(m: console.Console, dt: f64): () {
   let part = if (dt > 0.02) { 0.02 } else { dt };
   for k in 0..FAST_SPEED {
     console.run(m, part);
@@ -912,7 +912,7 @@ function sprint(m: console.Console, dt: f64): void {
 
 // The machine runs for a frame of the display of `dt` seconds, and its
 // sound plays.
-function ran(s: App, m: console.Console, dt: f64): void {
+function ran(s: App, m: console.Console, dt: f64): () {
   if (s.fast) {
     sprint(m, dt);
     return;

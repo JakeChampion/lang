@@ -2,7 +2,7 @@ package e2ecompiler
 
 import "testing"
 
-const literalCallPartBefore = "struct Box[T] {\n  v: T,\n}\nfunction idt[T](v: T): T { return v; }\nfunction mk[T](v: T): Box[T] { return Box { v: v }; }\nfunction gr[T](b: Box[T], c: T): T { return b.v; }\nfunction gb[T](b: Box[T], c: T): Box[T] { return b; }\nfunction gg[T](b: Box[T], c: T): void { }\nfunction main(): i32 {\n  "
+const literalCallPartBefore = "struct Box[T] {\n  v: T,\n}\nfunction idt[T](v: T): T { return v; }\nfunction mk[T](v: T): Box[T] { return Box { v: v }; }\nfunction gr[T](b: Box[T], c: T): T { return b.v; }\nfunction gb[T](b: Box[T], c: T): Box[T] { return b; }\nfunction gg[T](b: Box[T], c: T): () { }\nfunction main(): i32 {\n  "
 
 const literalCallPartAfter = "\n  return 0;\n}\n"
 
@@ -63,7 +63,7 @@ function gb[T](b: Box[T], c: T): Box[T] {
   return b;
 }
 
-function gg[T](b: Box[T], c: T): void { }
+function gg[T](b: Box[T], c: T): () { }
 
 function main(): i32 {
   if (gr(mk(2), 2.5) / 4.0 != 0.5) {

@@ -43,7 +43,7 @@ pub function (m: Matcher) failed(): bool {
   return m.error.get() != "";
 }
 
-function fail(m: Matcher, e: pcre.MatchError): void {
+function fail(m: Matcher, e: pcre.MatchError): () {
   m.error.set(e.to_string());
 }
 

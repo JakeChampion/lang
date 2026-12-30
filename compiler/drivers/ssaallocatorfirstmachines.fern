@@ -3,7 +3,7 @@ import "../ssadecrementtext" as text;
 import "../ssainlineuniqueisa" as registers;
 import "std/string";
 
-function require(ok: bool, group: string): void {
+function require(ok: bool, group: string): () {
   if (!ok) {
     print("allocator first mapping controls failed: " + group);
     exit(180);
@@ -15,11 +15,11 @@ function change(s: string, from: string, to: string): string {
   return s.split(from).join(to);
 }
 
-function mutation(s: string, from: string, to: string, expected: bool): void {
+function mutation(s: string, from: string, to: string, expected: bool): () {
   require(machine.check(change(s, from, to)) == expected, from + " -> " + to);
 }
 
-function arguments(s: string): void {
+function arguments(s: string): () {
   for line in ["movl $0x10000000, %edi", "movabs $17179869184, %rsi", "movl $3, %edx", "movl $0x4022, %r10d", "movq $-1, %r8", "xorl %r9d, %r9d", "movl $9, %eax"] {
     mutation(s, line, "", false);
   }
@@ -36,7 +36,7 @@ function arguments(s: string): void {
 
 // The request for huge pages is not necessary. When the text makes it, each
 // argument must be the one that keeps the request in the arena.
-function huge_pages(s: string): void {
+function huge_pages(s: string): () {
   mutation(s, "movl $28, %eax\nsyscall", "", true);
   for line in ["leaq 4194304(%rax), %rdi", "movabs $17175674880, %rsi", "movl $14, %edx", "movl $28, %eax"] {
     mutation(s, line, "", false);
@@ -49,7 +49,7 @@ function huge_pages(s: string): void {
   mutation(s, "movl $28, %eax\nsyscall", "movl $28, %eax\nsyscall\nmovl $28, %eax\nsyscall", false);
 }
 
-function wide_values(s: string): void {
+function wide_values(s: string): () {
   for literal in ["0", "4294967296", "17179869183", "17179869185", "9223372036854775807", "-9223372036854775808", "9223372036854775808", "-9223372036854775809"] {
     mutation(s, "17179869184", literal, false);
   }
@@ -60,7 +60,7 @@ function wide_values(s: string): void {
   mutation(s, "movq %rax, __fern_heap_base(%rip)", "movl $0x10000000, %eax\nmovq %rax, __fern_heap_base(%rip)", false);
 }
 
-function globals(s: string): void {
+function globals(s: string): () {
   for symbol in ["__fern_heap_ptr", "__fern_heap_base"] {
     let line = "movq %rax, " + symbol + "(%rip)";
     mutation(s, line, "", false);
@@ -79,7 +79,7 @@ function globals(s: string): void {
   mutation(s, "movq %rcx, __fern_heap_end(%rip)", "movq %rcx, __fern_heap_end(%rip)\nmovq __fern_heap_end(%rip), %rdx\ncmpq $0, %rdx\njne .Lbad_current", false);
 }
 
-function stack_and_registers(s: string): void {
+function stack_and_registers(s: string): () {
   for reg in ["%rbp", "%rdi", "%rsi", "%rcx", "%rdx", "%r8", "%r9", "%r10", "%r11"] {
     mutation(s, "popq " + reg, "addq $8, %rsp", false);
     mutation(s, "pushq " + reg, "subq $8, %rsp", false);
@@ -100,7 +100,7 @@ function stack_and_registers(s: string): void {
   mutation(s, "syscall", ["syscall", "movq %r11, -64(%rsp)"].join("\n"), false);
 }
 
-function flow(s: string): void {
+function flow(s: string): () {
   mutation(s, "addq $7, %rdi", "movq $40, %rdi", false);
   mutation(s, "shrq $3, %rcx", "shrq $2, %rcx", false);
   mutation(s, "shrq $3, %rcx", "shrq $67, %rcx", true);
@@ -120,7 +120,7 @@ function flow(s: string): void {
   mutation(s, "cmpq $0, %rax", "cmpl $0, %eax", false);
 }
 
-function carry_guard(s: string): void {
+function carry_guard(s: string): () {
   let guard = "jc __fern_alloc_size_abort";
   mutation(s, guard, "jb __fern_alloc_size_abort", true);
   for replacement in ["jnc __fern_alloc_size_abort", "jmp __fern_alloc_size_abort", "addq $0, %rdi\n" + guard] {
@@ -129,7 +129,7 @@ function carry_guard(s: string): void {
   mutation(s, "addq %rax, %rdi", "addl %eax, %edi", false);
 }
 
-pub function run(output: string): void {
+pub function run(output: string): () {
   require(machine.check(output), "actual complete primary output");
   carry_guard(output);
   mutation(output, "movl $9, %eax", "movl $10, %eax", false);

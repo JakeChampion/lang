@@ -17,14 +17,14 @@ import (
 const (
 	xattrBuiltinCalls = `function read_file_attr(p: string, n: string): Result[string, IoError] { return getxattr(p, n); }
 function read_link_attr(p: string, n: string): Result[string, IoError] { return lgetxattr(p, n); }
-function write_file_attr(p: string, n: string, v: string): Result[void, IoError] { return setxattr(p, n, v); }
-function write_link_attr(p: string, n: string, v: string): Result[void, IoError] { return lsetxattr(p, n, v); }
+function write_file_attr(p: string, n: string, v: string): Result[(), IoError] { return setxattr(p, n, v); }
+function write_link_attr(p: string, n: string, v: string): Result[(), IoError] { return lsetxattr(p, n, v); }
 `
 	xattrStdCalls = `import "std/xattr";
 function read_file_attr(p: string, n: string): Result[string, IoError] { return xattr.get(p, n, true); }
 function read_link_attr(p: string, n: string): Result[string, IoError] { return xattr.get(p, n, false); }
-function write_file_attr(p: string, n: string, v: string): Result[void, IoError] { return xattr.set(p, n, v, true); }
-function write_link_attr(p: string, n: string, v: string): Result[void, IoError] { return xattr.set(p, n, v, false); }
+function write_file_attr(p: string, n: string, v: string): Result[(), IoError] { return xattr.set(p, n, v, true); }
+function write_link_attr(p: string, n: string, v: string): Result[(), IoError] { return xattr.set(p, n, v, false); }
 `
 )
 

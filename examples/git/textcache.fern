@@ -113,7 +113,7 @@ function insert(r: refs.Repo, s: store.Store, tree: string, key: string, blob: s
   return objects.write_loose(r.objects(), r.width, "tree", body);
 }
 
-pub function put(r: refs.Repo, name: string, command: string, oid: string, output: u8[]): void {
+pub function put(r: refs.Repo, name: string, command: string, oid: string, output: u8[]): () {
   let path = gnu.join_path(r.common, name);
   if (create_dir_all(gnu.dir_name(path)).is_err()) {
     return;

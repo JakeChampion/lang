@@ -8,7 +8,7 @@ import (
 	"github.com/jakechampion/lang/internal/syntax/parser"
 )
 
-const clayoutTrait = `trait CLayout { function c_size(): usize; unsafe function c_load(p: usize): Self; unsafe function (self: Self) c_store(p: usize): void; }
+const clayoutTrait = `trait CLayout { function c_size(): usize; unsafe function c_load(p: usize): Self; unsafe function (self: Self) c_store(p: usize): (); }
 `
 
 // The offsets follow the C rules: each field at the next multiple of its

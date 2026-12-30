@@ -24,7 +24,7 @@ trait V {
   function (self: Self) wide(x: f64, y: i64): f64;
   function (self: Self) long(x: i64): i64;
   function (self: Self) text(s: string): string;
-  function (self: Self) none(c: Cell[i32]): void;
+  function (self: Self) none(c: Cell[i32]): ();
   function (self: Self) half(x: f32): f32;
   function (self: Self) pair(k: i32): (i32, string);
   function (self: Self) option(k: i32): Option[string];
@@ -36,7 +36,7 @@ impl V for S%[1]d {
   function (self: S%[1]d) wide(x: f64, y: i64): f64 { return x * 2.0 + %[1]d.0 + (y as f64); }
   function (self: S%[1]d) long(x: i64): i64 { return x + %[1]di64 + 5000000000i64; }
   function (self: S%[1]d) text(s: string): string { return self.s + s; }
-  function (self: S%[1]d) none(c: Cell[i32]): void { c.set(c.get() + %[1]d); }
+  function (self: S%[1]d) none(c: Cell[i32]): () { c.set(c.get() + %[1]d); }
   function (self: S%[1]d) half(x: f32): f32 { return x * 0.5 + %[1]d.0; }
   function (self: S%[1]d) pair(k: i32): (i32, string) { return (k + %[1]d, self.s + "!"); }
   function (self: S%[1]d) option(k: i32): Option[string] { if (k %% 2 == 0) { return None; } return Some(self.s + "?"); }

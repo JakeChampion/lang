@@ -1,0 +1,113 @@
+// The start of the sound processor of the SNES machine. The console has a
+// small ROM that takes a program from the main processor through the four
+// ports. The app has no copy of that ROM: this module does its work.
+import "../block";
+import "./state";
+
+// The cycles of the ROM of the console for each step: the start, a look at
+// a port, a byte, and the start of a part.
+const READY_CYCLES: i32 = 2400;
+
+const LOOK_CYCLES: i32 = 7;
+
+const BYTE_CYCLES: i32 = 27;
+
+const PART_CYCLES: i32 = 40;
+
+// The steps: the start, a wait for the first signal, a wait for the count
+// 0 of a new part, and the bytes of the part.
+const FIRST: i32 = 0;
+
+const SIGNAL: i32 = 1;
+
+const COUNTED: i32 = 2;
+
+const BYTES: i32 = 3;
+
+function get(g: block.Block, word: i32): i32 {
+  return block.get(g, word);
+}
+
+function set(g: block.Block, word: i32, v: i32): void {
+  block.set(g, word, v);
+}
+
+function port(g: block.Block, k: i32): i32 {
+  return get(g, state.S_IN + k);
+}
+
+// Clears the first bytes of the memory, and tells the main processor that
+// the sound processor is ready.
+function ready(g: block.Block): void {
+  for k in 0..0xF0 {
+    block.set_byte(g, state.SOUND_RAM + k, 0);
+  }
+  set(g, state.SS, 0xEF);
+  set(g, state.S_OUT, 0xAA);
+  set(g, state.S_OUT + 1, 0xBB);
+  set(g, state.S_BOOT, SIGNAL);
+}
+
+// The main processor gives an address. The port 1 tells if a part goes
+// there, or if the program starts there.
+function part(g: block.Block): void {
+  let a = port(g, 2) | port(g, 3) << 8;
+  block.set_byte(g, state.SOUND_RAM, a);
+  block.set_byte(g, state.SOUND_RAM + 1, a >> 8);
+  set(g, state.S_OUT, port(g, 0));
+  if (port(g, 1) != 0) {
+    set(g, state.S_BOOT, COUNTED);
+    return;
+  }
+  set(g, state.SPC, a);
+  set(g, state.SA, 0);
+  set(g, state.SX, 0);
+  set(g, state.SY, 0);
+  set(g, state.SP, 0x02);
+  set(g, state.S_BOOT, FIRST);
+}
+
+// Takes the next byte when the port 0 has its count. A count that is ahead
+// ends the part. The result is the cycles that this takes.
+function byte_taken(g: block.Block): i32 {
+  let count = get(g, state.SY);
+  let ahead = port(g, 0) - (count & 0xFF) & 0xFF;
+  if (ahead == 0) {
+    let a = block.half(g, state.SOUND_RAM) + count & 0xFFFF;
+    block.set_byte(g, state.SOUND_RAM + a, port(g, 1));
+    set(g, state.S_OUT, count & 0xFF);
+    set(g, state.SY, count + 1);
+    return BYTE_CYCLES;
+  }
+  if (ahead < 0x80) {
+    part(g);
+    return PART_CYCLES;
+  }
+  return LOOK_CYCLES;
+}
+
+// One step of the start. The result is the cycles that it takes.
+pub function step(g: block.Block): i32 {
+  match (get(g, state.S_BOOT)) {
+    0 => {
+      ready(g);
+      return READY_CYCLES;
+    },
+    1 => {
+      if (port(g, 0) == 0xCC) {
+        part(g);
+        return PART_CYCLES;
+      }
+    },
+    2 => {
+      if (port(g, 0) == 0) {
+        set(g, state.SY, 0);
+        set(g, state.S_BOOT, BYTES);
+      }
+    },
+    _ => {
+      return byte_taken(g);
+    }
+  }
+  return LOOK_CYCLES;
+}

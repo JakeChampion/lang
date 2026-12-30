@@ -259,7 +259,7 @@ function test_deep_nesting(): test.TestOutcome {
   return test.pass();
 }
 
-function show(label: string, e: Expr): void {
+function show(label: string, e: Expr): () {
   let v = run(e);
   if (is_err(v)) {
     eprint("  " + label + " => error: " + err_text(v));

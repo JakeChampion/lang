@@ -1,6 +1,6 @@
 struct Handle { fd: i32 }
 
-function (own h: Handle) close(): void {}
+function (own h: Handle) close(): () {}
 
 enum State { Plain, Secured(Handle), Awaiting(Option[Handle]) }
 

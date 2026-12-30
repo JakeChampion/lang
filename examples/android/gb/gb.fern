@@ -34,7 +34,7 @@ pub const FRAME_CYCLES: i32 = 70224;
 pub struct Machine { g: mem.Gb, title: string, battery: bool }
 
 // The registers after the program of the console that starts a cartridge.
-function started(g: mem.Gb): void {
+function started(g: mem.Gb): () {
   let regs = [0x00, 0x13, 0x00, 0xD8, 0x01, 0x4D, 0xB0, 0x01];
   for k in 0..regs.len() {
     mem.set(g, k, regs[k]);
@@ -57,7 +57,7 @@ function started(g: mem.Gb): void {
 // The registers that the colour model starts a cartridge with. The value
 // 11 in A tells the program which model it runs on. Each colour of each
 // palette is white.
-function color_started(g: mem.Gb): void {
+function color_started(g: mem.Gb): () {
   let regs = [0x00, 0x00, 0xFF, 0x56, 0x00, 0x0D, 0x80, 0x11];
   for k in 0..regs.len() {
     mem.set(g, k, regs[k]);
@@ -86,13 +86,13 @@ pub function title(rom: [u8]): Result[string, string] {
 }
 
 // Gives the memory of the machine back. No call can use `m` after.
-pub function release(m: Machine): void {
+pub function release(m: Machine): () {
   mem.release(m.g);
 }
 
 // The buttons of the bits `keys` are down, and no other button. A button
 // that goes down asks for the interrupt of the buttons.
-pub function press(m: Machine, keys: i32): void {
+pub function press(m: Machine, keys: i32): () {
   if ((keys & ~mem.get(m.g, mem.KEYS)) != 0) {
     mem.interrupt(m.g, 0x10);
   }
@@ -101,7 +101,7 @@ pub function press(m: Machine, keys: i32): void {
 
 // The machine runs for `cycles` cycles of the clock, to the end of the
 // instruction that reaches the count.
-pub function run(m: Machine, cycles: i32): void {
+pub function run(m: Machine, cycles: i32): () {
   mem.set(m.g, mem.SPENT, 0);
   while (mem.get(m.g, mem.SPENT) < cycles) {
     cpu.step(m.g);
@@ -131,7 +131,7 @@ pub function color(m: Machine): bool {
 
 // Tells the machine that the time of the world is `now` seconds from 1970,
 // for a cartridge with a clock.
-pub function time(m: Machine, now: i64): void {
+pub function time(m: Machine, now: i64): () {
   cart.told(m.g, now);
 }
 

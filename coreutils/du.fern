@@ -774,7 +774,7 @@ function time_word(v: string): i32 {
   return time_mtime();
 }
 
-pub function die_time_style(spec: string, names: string[], posix: bool, status: i32, what: string): void {
+pub function die_time_style(spec: string, names: string[], posix: bool, status: i32, what: string): () {
   gnu.error(what + " argument " + diagnostic.quote(spec) + " for " + diagnostic.quote("time style"));
   eprint("Valid arguments are:");
   let prefix = "";

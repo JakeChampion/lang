@@ -201,7 +201,7 @@ function configuration(): test.TestOutcome {
   return test.pass();
 }
 
-function check_silence(audio: cursor.Audio, position: i64): Result[void, string] {
+function check_silence(audio: cursor.Audio, position: i64): Result[(), string] {
   if (audio.frames != 1024 || audio.position != position || audio.info.frames != 100000000i64) {
     return Err("long presentation metadata");
   }

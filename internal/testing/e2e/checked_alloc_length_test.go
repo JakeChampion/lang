@@ -133,7 +133,7 @@ func TestCheckedAllocationLengthNoHeap(t *testing.T) {
 
 func TestCheckedAllocationLengthDiscarded(t *testing.T) {
 	const src = `@noinline
-function checked(n: i64): void { __alloc_len(n); }
+function checked(n: i64): () { __alloc_len(n); }
 function main(): i32 { checked(4294967296i64); return 0; }
 `
 	if out, code := runInterpExitCode(t, src); code != 134 || !strings.Contains(out, "allocation size out of range") {

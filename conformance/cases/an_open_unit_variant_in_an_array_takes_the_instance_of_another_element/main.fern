@@ -1,6 +1,6 @@
 enum Op[T] { Has(T), No }
 
-function show(o: Op[i32]): void {
+function show(o: Op[i32]): () {
   match (o) {
     Op.Has(v) => {
       print(v);
@@ -15,7 +15,7 @@ function head[T](xs: T[]): T {
   return xs[0];
 }
 
-function main(): void {
+function main(): () {
   let a = [Op.No, Op.Has(1)];
   show(a[1]);
   show(a[0]);

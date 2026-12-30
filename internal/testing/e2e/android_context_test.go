@@ -18,14 +18,14 @@ pub function allowed(ctx: usize): i32 {
   let sound = if (has_permission(ctx, "android.permission.RECORD_AUDIO")) { 1 } else { 0 };
   return camera * 10 + sound;
 }
-pub function ask(ctx: usize): void { request_permissions(ctx, ["android.permission.CAMERA", "android.permission.RECORD_AUDIO"]); }
+pub function ask(ctx: usize): () { request_permissions(ctx, ["android.permission.CAMERA", "android.permission.RECORD_AUDIO"]); }
 pub function zone(ctx: usize): i32 { return utc_offset_ms(ctx, 1700000000000i64); }
 pub function tongues(ctx: usize): i32 {
   let all = languages(ctx);
   if (all.len() != 2 || all[0] != "en-GB" || all[1] != "fr") { return 0; }
   return 2;
 }
-pub function away(ctx: usize): void { to_background(ctx); }
+pub function away(ctx: usize): () { to_background(ctx); }
 pub function tool(ctx: usize): i32 { return if (program_path(ctx, "list") == "/data/app/x/lib/arm64/liblist.so") { 1 } else { 0 }; }
 `
 	const check = androidBindingsMock + `

@@ -13,7 +13,7 @@ import "./ssaallocatorinitisas" as init;
 import "./ssaallocatorfirstmachines" as first;
 import "std/string";
 
-function require(ok: bool, group: string): void {
+function require(ok: bool, group: string): () {
   if (!ok) {
     print("allocator instruction controls failed: " + group);
     exit(180);
@@ -30,7 +30,7 @@ function sample(code: string): isa.Op {
   return p.ops[0];
 }
 
-function actual(): void {
+function actual(): () {
   let m = parser.parse_module(lexer.tokenize("struct Parent { left: i32, right: i32 } @noinline function parent(left: i32, right: i32): Parent { return Parent { left: left, right: right }; } function main(): i32 { return 0; }"));
   require(!asmcore.refuse_parse_errors([m]), "parsed");
   let g = semlower.program(semlower.driven(m, "x86-64-linux"));
@@ -53,17 +53,17 @@ function actual(): void {
   }
 }
 
-function same_op(a: isa.Op, b: isa.Op): void {
+function same_op(a: isa.Op, b: isa.Op): () {
   require(a.kind == b.kind && a.width == b.width && a.source == b.source && a.destination == b.destination, "CRLF operation");
   same_address(a, b);
   require(a.immediate == b.immediate && a.condition == b.condition && a.target == b.target && a.symbol == b.symbol, "CRLF operands");
 }
 
-function same_address(a: isa.Op, b: isa.Op): void {
+function same_address(a: isa.Op, b: isa.Op): () {
   require(a.base == b.base && a.index == b.index && a.scale == b.scale && a.offset == b.offset, "CRLF address");
 }
 
-function actual_operations(p: isa.Program, body: text.Body): void {
+function actual_operations(p: isa.Program, body: text.Body): () {
   let full = false;
   let special = 0;
   let i = 0;
@@ -98,7 +98,7 @@ function actual_special(op: isa.Op, line: string): i32 {
   return 0;
 }
 
-function stack_base(reg: string, i: i32, displacement: string): void {
+function stack_base(reg: string, i: i32, displacement: string): () {
   let push = sample("pushq " + displacement + "(" + reg + ")");
   let pop = sample("popq " + displacement + "(" + reg + ")");
   require(push.kind == 32 && pop.kind == 33 && push.base == i && pop.base == i, "stack base " + reg);
@@ -106,12 +106,12 @@ function stack_base(reg: string, i: i32, displacement: string): void {
   require(push.offset == (if (displacement == "") { 0 } else { util.digits_to_i32(displacement) }), "exact signed displacement");
 }
 
-function stack_index(reg: string, i: i32): void {
+function stack_index(reg: string, i: i32): () {
   let indexed = sample("popq -8(%rsp," + reg + ",8)");
   require(if (i == 4) { indexed.kind == 0 } else { indexed.kind == 33 && indexed.base == 4 && indexed.index == i && indexed.scale == 8 && indexed.offset == -8 }, "stack index " + reg);
 }
 
-function stack(): void {
+function stack(): () {
   let i = 0;
   for reg in registers.registers(false, 64) {
     for displacement in ["", "0", "-8", "2147483647", "-2147483648"] {
@@ -126,7 +126,7 @@ function stack(): void {
   }
 }
 
-function global_operands(symbol: string, suffix: string, reg: string, w: i32, i: i32): void {
+function global_operands(symbol: string, suffix: string, reg: string, w: i32, i: i32): () {
   let load = sample("mov" + suffix + " " + symbol + "(%rip), " + reg);
   let store = sample("mov" + suffix + " " + reg + ", " + symbol + "(%rip)");
   let compare = sample("cmp" + suffix + " " + symbol + "(%rip), " + reg);
@@ -135,7 +135,7 @@ function global_operands(symbol: string, suffix: string, reg: string, w: i32, i:
   require(compare.kind == 30 && compare.width == w && compare.source == i && compare.symbol == symbol, "global compare");
 }
 
-function globals(): void {
+function globals(): () {
   for symbol in ["__fern_heap_ptr", "__fern_heap_base", "__fern_heap_end"] {
     for w in [32, 64] {
       let suffix = if (w == 64) { "q" } else { "l" };
@@ -148,13 +148,13 @@ function globals(): void {
   }
 }
 
-function unsupported(): void {
+function unsupported(): () {
   for line in ["pushl (%rax)", "popl (%rax)", "pushq (%eax)", "popq 2147483648(%rsp)", "pushq -2147483649(%rsp)", "popq (%rax,%rsp,8)", "pushq (%rax,%rcx,3)", "popq (,%rcx,8)", "pushq (%rax), %rbx", "pushq (%rax", "popq __fern_heap_ptr(%rip)", "movq __fern_heap_ptr+8(%rip), %rax", "movq %rax, __fern_heap_ptr@GOTPCREL(%rip)", "movw %ax, __fern_heap_ptr(%rip)", "movq $1, __fern_heap_ptr(%rip)", "movq __fern_unknown(%rip), %rax", "cmpq %rax, __fern_heap_ptr(%rip)", "movabs $17179869184, %rsi", "call __fern_alloc", "syscall", "unknown_instruction"] {
     require(sample(line).kind == 0, "unsupported: " + line);
   }
 }
 
-function selection(): void {
+function selection(): () {
   let base = fixture("ret");
   for suffix in [".text\n__fern_alloc:\nret\n", ".data\n__fern_alloc: .quad 0\n", ".text\n.Lcollision:\n.Lcollision:\n", ".set alias, __fern_alloc\n", ".weak __fern_alloc\n", ".intel_syntax noprefix\n"] {
     require(isa.allocator_program(base + suffix).error != "", "namespace: " + suffix);
@@ -171,7 +171,7 @@ function selection(): void {
   require(isa.allocator_program(".text\n__fern_alloc:\n").error == "", "empty body is data");
 }
 
-function isolation(): void {
+function isolation(): () {
   for line in ["pushq (%rax)", "popq (%rdi)", "movq __fern_heap_ptr(%rip), %rax", "movq %rax, __fern_heap_end(%rip)"] {
     let old = isa.array_box_program(".text\n__fern_arr_box:\n" + line + "\nret\n");
     require(old.error == "" && old.ops[0].kind == 0 == line.contains("__fern_heap"), "array-box syntax reads the stack and not the heap");
@@ -184,7 +184,7 @@ function isolation(): void {
   require(isa.array_box_program(".text\n__fern_arr_box:\njmp absent\n").error != "", "old branch refusal unchanged");
 }
 
-function terminal_boundary(): void {
+function terminal_boundary(): () {
   let suffix = ".section .rodata\n.Lmessage:\n.ascii \"failure\"\n.section .text\n.Lterminal:\nret\n";
   let p = isa.allocator_program(fixture("ja .Lterminal") + suffix);
   require(p.error == "" && p.ops.len() == 2, "section ends entry fragment");
@@ -195,7 +195,7 @@ function terminal_boundary(): void {
   }
 }
 
-pub function run(): void {
+pub function run(): () {
   actual();
   stack();
   globals();

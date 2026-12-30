@@ -88,7 +88,7 @@ function collapse(list: string): u32[] {
   return out;
 }
 
-function put_delimiter(h: usize, word: u32): void {
+function put_delimiter(h: usize, word: u32): () {
   while (word != 0u32) {
     buf_push_byte(h, (word as u8) as i32);
     word >>= 8u32;

@@ -126,7 +126,7 @@ func TestSelfHostStdF64FmaEmission(t *testing.T) {
 // factor, of the second factor and of the addend. In pick, the result of a
 // select stays in the register of its first choice. The conformance cases
 // lanes_f64x2_fma and lanes_select_in_place check the values.
-const laneTernarySrc = `function show(tag: string, v: f64x2): void {
+const laneTernarySrc = `function show(tag: string, v: f64x2): () {
   print(tag + " " + __f64x2_lane(v, 0).to_string() + " " + __f64x2_lane(v, 1).to_string());
 }
 

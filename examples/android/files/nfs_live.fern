@@ -106,7 +106,7 @@ function test_faults(): test.TestOutcome {
   ]);
 }
 
-function main(): void {
+function main(): () {
   let r = test.new("Fern Files against an NFS server");
   r = r.it("write, read, rename and remove", test_round_trip);
   r = r.it("a large file and a large folder", test_large);

@@ -1,0 +1,168 @@
+// The objects of the display of the SNES machine.
+import "../block";
+import "./ppu";
+import "./row";
+import "./state";
+
+// The number of the layer of the objects in a word of a row. An object
+// with one of the first 4 palettes takes no part in the sums of colours,
+// and it has the second number.
+pub const OBJECT: i32 = 4;
+
+pub const PLAIN_OBJECT: i32 = 6;
+
+// The numbers of the objects of a line.
+const LIST_AT: i32 = row.OBJECTS_AT + 256;
+
+// The objects and the tiles of objects that a line can have.
+const MOST_OBJECTS: i32 = 32;
+
+const MOST_TILES: i32 = 34;
+
+function get(g: block.Block, word: i32): i32 {
+  return block.get(g, word);
+}
+
+function set(g: block.Block, word: i32, v: i32): void {
+  block.set(g, word, v);
+}
+
+// The sizes of the objects: the width and the height of a small one, and
+// those of a large one.
+const SIZES: i32[][] = [
+  [8, 8, 16, 16],
+  [8, 8, 32, 32],
+  [8, 8, 64, 64],
+  [16, 16, 32, 32],
+  [16, 16, 64, 64],
+  [32, 32, 64, 64],
+  [16, 32, 32, 64],
+  [16, 32, 32, 32],
+];
+
+// The objects have two times the lines, one half in each field.
+function in_fields(g: block.Block): bool {
+  return (ppu.last(g, 0x33) & 2) != 0;
+}
+
+// The sizes of the objects now. With two fields, a small object of the last
+// two entries has 16 lines.
+function sizes_of(g: block.Block): i32[] {
+  let sizes = SIZES[ppu.last(g, 1) >> 5];
+  return if (in_fields(g) && sizes[1] > sizes[0]) { sizes.with(1, 16) } else { sizes };
+}
+
+// The bit of the size and the high bit of the place of the object `k`.
+function object_high(g: block.Block, k: i32): i32 {
+  return block.byte(g, state.OAM + 0x200 + (k >> 2)) >> (k & 3) * 2 & 3;
+}
+
+// The place of an object across, from -256 to 255.
+function object_x(g: block.Block, k: i32): i32 {
+  let x = block.byte(g, state.OAM + k * 4) | (object_high(g, k) & 1) << 8;
+  return if (x >= 256) { x - 512 } else { x };
+}
+
+// Draws the 8 dots of an object at `x`, over the objects that are there.
+function object_dots(g: block.Block, x: i32, dots: i32, turned: bool, base: i32, word: i32): void {
+  for k in 0..8 {
+    let v = dots >> (if (turned) { 7 - k } else { k }) * 4 & 15;
+    let at = x + k;
+    if (v != 0 && at >= 0 && at < 256) {
+      set(g, row.OBJECTS_AT + at, word | row.color(g, base + v));
+    }
+  }
+}
+
+// The line of the object `k` that shows on the line `line` of the display.
+// It is not less than the height if the object does not show there.
+function object_line(g: block.Block, k: i32, line: i32): i32 {
+  let y = line - 1 - block.byte(g, state.OAM + k * 4 + 1) & 0xFF;
+  return if (in_fields(g)) { y * 2 + get(g, state.FIELD) } else { y };
+}
+
+// The line of the tiles of an object for the line `y` of its square. `r`
+// has its flags. A tall object turns each of its two squares.
+function object_down(r: i32, width: i32, height: i32, y: i32): i32 {
+  if ((r & 0x80) == 0) {
+    return y;
+  }
+  return if (width == height) { height - 1 - y } else { y ^ width - 1 };
+}
+
+// Draws the line `line` of the object `k`. `count` is the count of tiles
+// that the line has, and the result is the count with those of this one.
+function object(g: block.Block, k: i32, line: i32, count: i32): i32 {
+  let sizes = sizes_of(g);
+  let large = object_high(g, k) & 2;
+  let width = sizes[large];
+  let height = sizes[large + 1];
+  let y = object_line(g, k, line);
+  let at = state.OAM + k * 4;
+  let number = block.byte(g, at + 2);
+  let r = block.byte(g, at + 3);
+  let down = object_down(r, width, height, y);
+  let bases = ppu.last(g, 1);
+  let base = (bases & 7) << 14;
+  if ((r & 1) != 0) {
+    base += (bases >> 3 & 3) + 1 << 13;
+  }
+  let palette = r >> 1 & 7;
+  let layer = if (palette < 4) { PLAIN_OBJECT } else { OBJECT };
+  let word = ((r >> 4 & 3) + 1) * 3 << 20 | layer << 16;
+  let turned = (r & 0x40) != 0;
+  let from = object_x(g, k);
+  let tiles = count;
+  for t in 0..width / 8 {
+    let x = from + t * 8;
+    if (from == -256 || x > -8 && x < 256) {
+      tiles += 1;
+      if (tiles <= MOST_TILES) {
+        let col = if (turned) { width / 8 - 1 - t } else { t };
+        let tile = number + (down >> 3 << 4) & 0xF0 | number + col & 0x0F;
+        object_dots(g, x, row.nibbles(g, base + tile * 32 + (down & 7) * 2, 4), turned, 128 + palette * 16, word);
+      }
+    }
+  }
+  return tiles;
+}
+
+function object_flag(g: block.Block, bit: i32): void {
+  set(g, state.OBJECT_FLAGS, get(g, state.OBJECT_FLAGS) | bit);
+}
+
+// Finds the first 32 objects on the line `line`. The result is their
+// count, and their numbers go in the list.
+function objects_found(g: block.Block, line: i32): i32 {
+  let first = if ((ppu.last(g, 3) & 0x80) != 0) { get(g, state.O_ADDRESS) >> 2 & 127 } else { 0 };
+  let sizes = sizes_of(g);
+  let count = 0;
+  for n in 0..128 {
+    let k = first + n & 127;
+    let large = object_high(g, k) & 2;
+    if (object_line(g, k, line) < sizes[large + 1] && (object_x(g, k) > -sizes[large] || object_x(g, k) == -256)) {
+      if (count == MOST_OBJECTS) {
+        object_flag(g, 0x40);
+        return count;
+      }
+      set(g, LIST_AT + count, k);
+      count += 1;
+    }
+  }
+  return count;
+}
+
+// The objects go in their row. The console draws the last object first,
+// so an object that is before the others loses its tiles when the line has
+// too many.
+pub function objects(g: block.Block, line: i32): void {
+  row.cleared(g, row.OBJECTS_AT, 256);
+  let count = objects_found(g, line);
+  let tiles = 0;
+  for n in 0..count {
+    tiles = object(g, get(g, LIST_AT + count - 1 - n), line, tiles);
+  }
+  if (tiles > MOST_TILES) {
+    object_flag(g, 0x80);
+  }
+}

@@ -72,7 +72,7 @@ pub function add_audio(s: State, audio: api.LocalAudio[], note: string): State {
   return State { ...s, draft: api.Playlist { ...draft, chapters: draft.chapters.concat(chapters) }, importing: false, note: note };
 }
 
-pub function clear_audio(draft: api.Playlist): void {
+pub function clear_audio(draft: api.Playlist): () {
   for chapter in draft.chapters {
     if let Some(audio) = chapter.audio {
       if (audio.temporary) {

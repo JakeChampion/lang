@@ -167,7 +167,7 @@ function __proc_run(paths: string[], program: string, args: string[], source: Re
 
 // The child: it moves its streams, and runs the program. With no `err`,
 // the child keeps the standard error of the parent. It does not return.
-function __proc_child(paths: string[], argv: string[], source: Reader, out: Writer, err: Option[Writer], status: Writer): void {
+function __proc_child(paths: string[], argv: string[], source: Reader, out: Writer, err: Option[Writer], status: Writer): () {
   let _ = source.dup_onto(0);
   let _ = out.dup_onto(1);
   if let Some(e) = err {
@@ -178,14 +178,14 @@ function __proc_child(paths: string[], argv: string[], source: Reader, out: Writ
 
 // exec_or_fail runs the program in the child. When no path starts, the
 // child sends the error. It does not return.
-pub(package) function exec_or_fail(paths: string[], argv: string[], status: Writer): void {
+pub(package) function exec_or_fail(paths: string[], argv: string[], status: Writer): () {
   fail_child(status, "exec", __proc_exec(paths, argv, environ()));
 }
 
 // exec_in_or_fail is exec_or_fail for a child with the environment `envp`
 // that starts in the directory `dir`. An empty `dir` is the directory of
 // the caller.
-pub(package) function exec_in_or_fail(paths: string[], argv: string[], envp: string[], dir: string, status: Writer): void {
+pub(package) function exec_in_or_fail(paths: string[], argv: string[], envp: string[], dir: string, status: Writer): () {
   if (dir.len() > 0) {
     if let Err(e) = chdir(dir) {
       fail_child(status, "chdir", errno.of(e));
@@ -220,7 +220,7 @@ function __proc_names(entries: string[], entry: string): bool {
 
 // fail_child sends the step that failed and its error number to the
 // parent, and exits with 127. It does not return.
-pub(package) function fail_child(status: Writer, step: string, code: i32): void {
+pub(package) function fail_child(status: Writer, step: string, code: i32): () {
   let _ = status.write_bytes([(code & 255) as u8, (code >> 8 & 255) as u8, (code >> 16 & 255) as u8, (code >> 24 & 255) as u8]);
   let _ = status.write(step);
   exit(127);
@@ -228,7 +228,7 @@ pub(package) function fail_child(status: Writer, step: string, code: i32): void 
 
 // await_start reads the pipe of the status to its end. It reaps a child
 // that sent an error, and gives that error.
-pub(package) function await_start(pid: i32, status: Reader, program: string): Result[void, IoError] {
+pub(package) function await_start(pid: i32, status: Reader, program: string): Result[(), IoError] {
   let failed = __proc_read_all(status);
   if (failed.len() < 4) {
     return Ok(());
@@ -404,7 +404,7 @@ pub function wait(c: Child): (i32, i32) {
 }
 
 // close closes the pipes of a child that `wait` gave the status of.
-pub function close(own c: Child): void {
+pub function close(own c: Child): () {
   let _ = c.stdin.close();
   let _ = c.stdout.close();
 }
@@ -428,7 +428,7 @@ pub function is_alive(pid: i32): bool {
 
 // Moves the process `pid` to the group `group`. Zero as `pid` is the
 // caller, and zero as `group` is a group with the id of the process.
-pub function set_group(pid: i32, group: i32): Result[void, IoError] {
+pub function set_group(pid: i32, group: i32): Result[(), IoError] {
   return set_process_group(pid, group);
 }
 
@@ -439,7 +439,7 @@ pub function niceness(): i32 {
 
 // A value outside the range of the kernel becomes the nearest limit. Only a
 // caller with privileges can decrease its niceness.
-pub function set_niceness(value: i32): Result[void, IoError] {
+pub function set_niceness(value: i32): Result[(), IoError] {
   return set_priority(value);
 }
 
@@ -458,7 +458,7 @@ pub function reader_on(fd: i32): Result[Reader, IoError] {
 
 // Replaces the arguments that `args()` gives from now on. A program that runs
 // the `main` of a different program in the same process uses it.
-pub function set_arguments(argv: string[]): void {
+pub function set_arguments(argv: string[]): () {
   set_args(argv);
 }
 

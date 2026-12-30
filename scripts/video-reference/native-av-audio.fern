@@ -41,7 +41,7 @@ function drain(own stream: audio_pcm.Stream, reader: Reader, whole: pcm.Block): 
   return Err(frame.Limit);
 }
 
-function seek_check(path: string, whole: pcm.Block): Result[void, frame.VideoError] {
+function seek_check(path: string, whole: pcm.Block): Result[(), frame.VideoError] {
   let (stream, reader) = audio_pcm.open(path, 100001i64)?;
   let result = drain(stream, reader, whole);
   let _ = reader.close();

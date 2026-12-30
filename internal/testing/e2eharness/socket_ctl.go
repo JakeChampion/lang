@@ -109,14 +109,14 @@ function fail(n: i32): i32 {
     return n;
 }
 
-function ok(r: Result[void, net.NetError]): bool {
+function ok(r: Result[(), net.NetError]): bool {
     match (r) {
         Ok(u) => { return true; },
         Err(e) => { return false; },
     }
 }
 
-function unsupported(r: Result[void, net.NetError]): bool {
+function unsupported(r: Result[(), net.NetError]): bool {
     match (r) {
         Ok(u) => { return false; },
         Err(e) => { return e.errno() == errno.ENOTSUP; },

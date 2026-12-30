@@ -261,9 +261,9 @@ func TestSelfHostAsmRunX86_64(t *testing.T) {
 		{
 			"method-fn-arg-boxed-not-called",
 			"struct Foo { n: i32 } " +
-				"pub function (f: Foo) call_one(fn: () => void): Foo { " +
+				"pub function (f: Foo) call_one(fn: () => ()): Foo { " +
 				"fn(); return Foo { n: f.n + 99 }; } " +
-				"function noop(): void { } " +
+				"function noop(): () { } " +
 				"function main(): i32 { let f: Foo = Foo { n: 0 }; " +
 				"f = f.call_one(noop); return f.n; }",
 			99,

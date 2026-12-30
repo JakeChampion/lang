@@ -194,7 +194,7 @@ function settled(own s: sim.Sim[press.Model, press.Msg]): sim.Sim[press.Model, p
   return t;
 }
 
-function saved(s: sim.Sim[press.Model, press.Msg], name: string): void {
+function saved(s: sim.Sim[press.Model, press.Msg], name: string): () {
   if let Some(out) = env("PRESS_UI_PNG") {
     let fr = sim.picture(s);
     let ok = testkit.save_png(fr, out + "/" + name + ".png");

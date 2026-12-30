@@ -31,7 +31,7 @@ function blocks(flag: bool, own a: Res, own b: Res): i32 {
   return n + take(t);
 }
 
-function main(): void {
+function main(): () {
   print(arms(Some(Res { v: 1 }), Some(Res { v: 20 })));
   print(blocks(true, Res { v: 2 }, Res { v: 30 }));
   print(blocks(false, Res { v: 3 }, Res { v: 40 }));

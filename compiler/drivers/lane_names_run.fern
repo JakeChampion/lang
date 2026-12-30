@@ -1,6 +1,6 @@
 import "../typeinfo";
 
-function require(ok: bool, code: i32): void {
+function require(ok: bool, code: i32): () {
   if (!ok) {
     exit(code);
   }
@@ -15,7 +15,7 @@ function spellings(): string[] {
 }
 
 // Each lane builtin name is "__", a lane spelling, "_" and a verb.
-function check_named(name: string): void {
+function check_named(name: string): () {
   let found = 0;
   for t in spellings() {
     let prefix = "__" + t + "_";
@@ -29,13 +29,13 @@ function check_named(name: string): void {
   require(found > 0, 5);
 }
 
-function check_other(name: string): void {
+function check_other(name: string): () {
   require(typeinfo.lane_builtin_width(name) == 0, 6);
   require(typeinfo.lane_builtin_verb(name) == "", 7);
   require(!typeinfo.is_lane_builtin(name), 8);
 }
 
-function main(): void {
+function main(): () {
   let names = typeinfo.lane_builtin_names();
   require(names.len() > 0, 1);
   for n in names {

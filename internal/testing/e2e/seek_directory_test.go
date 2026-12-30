@@ -20,7 +20,7 @@ import (
 const seekDirProg = `import "std/i32";
 import "std/i64";
 
-function seek(label: string, r: Reader, off: i64, whence: i32): void {
+function seek(label: string, r: Reader, off: i64, whence: i32): () {
     match (r.seek(off, whence)) {
         Ok(n) => { print(label + " " + n.to_string()); },
         Err(e) => {
@@ -32,7 +32,7 @@ function seek(label: string, r: Reader, off: i64, whence: i32): void {
     }
 }
 
-function read(label: string, r: Reader): void {
+function read(label: string, r: Reader): () {
     match (r.read_chunk(16)) {
         Ok(_) => { print(label + " read ok"); },
         Err(e) => {

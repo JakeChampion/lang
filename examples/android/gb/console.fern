@@ -1,15 +1,16 @@
 // The machines of Fern GB behind one face: the first machine, for the ROMs
 // of the Game Boy and Game Boy Color consoles, the machine for the ROMs of
-// the Game Boy Advance console, and the one for the ROMs of the NES
-// console. The header of a ROM tells which machine runs it.
+// the Game Boy Advance console, and those for the ROMs of the NES and SNES
+// consoles. The header of a ROM tells which machine runs it.
 import "./advance/gba";
 import "./advance/state";
 import "./gb";
 import "./mem";
 import "./nes/nes";
+import "./snes/snes";
 
-// The buttons, as bits for `press`. The Game Boy Advance
-// machine has L and R also.
+// The buttons, as bits for `press`. The machines of the Game Boy Advance
+// and SNES consoles have L and R also, and that of the SNES has X and Y.
 pub const RIGHT: i32 = gb.RIGHT;
 
 pub const LEFT: i32 = gb.LEFT;
@@ -30,11 +31,15 @@ pub const L: i32 = 256;
 
 pub const R: i32 = 512;
 
+pub const X: i32 = 1024;
+
+pub const Y: i32 = 2048;
+
 // A pixel with this bit has a colour of 15 bits. A pixel with no such bit
 // is a shade from 0 to 3.
 pub const COLOR_PIXEL: i32 = gb.COLOR_PIXEL;
 
-pub enum Console { Classic(gb.Machine), Advance(gba.Machine), Nes(nes.Machine) }
+pub enum Console { Classic(gb.Machine), Advance(gba.Machine), Nes(nes.Machine), Snes(snes.Machine) }
 
 // A machine that starts the ROM `rom` and makes `rate` frames of sound a
 // second, or why no machine can run the ROM.
@@ -44,6 +49,9 @@ pub function load(rom: [u8], rate: i32): Result[Console, string] {
   }
   if (gba.fits(rom)) {
     return Ok(Advance(gba.load(rom, rate)));
+  }
+  if (snes.fits(rom)) {
+    return Ok(Snes(snes.load(rom, rate)?));
   }
   return Ok(Classic(gb.load(rom, rate)?));
 }
@@ -57,11 +65,14 @@ pub function title(rom: [u8]): Result[string, string] {
   if (gba.fits(rom)) {
     return Ok(gba.title(rom));
   }
+  if (snes.fits(rom)) {
+    return snes.title(rom);
+  }
   return gb.title(rom);
 }
 
 // Gives the memory of the machine back. No call can use `c` after.
-pub function release(c: Console): void {
+pub function release(c: Console): () {
   match (c) {
     Classic(m) => {
       gb.release(m);
@@ -71,6 +82,9 @@ pub function release(c: Console): void {
     },
     Nes(m) => {
       nes.release(m);
+    },
+    Snes(m) => {
+      snes.release(m);
     }
   }
 }
@@ -81,6 +95,15 @@ pub function shoulders(c: Console): bool {
     Classic(m) => false,
     Advance(m) => true,
     Nes(m) => false,
+    Snes(m) => true,
+  };
+}
+
+// The machine has the buttons X and Y.
+pub function four_buttons(c: Console): bool {
+  return match (c) {
+    Snes(m) => true,
+    _ => false,
   };
 }
 
@@ -90,6 +113,7 @@ pub function width(c: Console): i32 {
     Classic(m) => mem.LCD_W,
     Advance(m) => gba.LCD_W,
     Nes(m) => nes.LCD_W,
+    Snes(m) => snes.LCD_W,
   };
 }
 
@@ -98,14 +122,17 @@ pub function height(c: Console): i32 {
     Classic(m) => mem.LCD_H,
     Advance(m) => gba.LCD_H,
     Nes(m) => nes.LCD_H,
+    Snes(m) => snes.LCD_H,
   };
 }
 
-// The bit of a machine for each of the ten buttons, in the order of their
+// The bit of a machine for each of the buttons, in the order of their
 // bits here.
 const ADVANCE_BITS: i32[] = [0x10, 0x20, 0x40, 0x80, 0x01, 0x02, 0x04, 0x08, 0x200, 0x100];
 
 const NES_BITS: i32[] = [0x80, 0x40, 0x10, 0x20, 0x01, 0x02, 0x04, 0x08, 0, 0];
+
+const SNES_BITS: i32[] = [0x100, 0x200, 0x800, 0x400, 0x80, 0x8000, 0x2000, 0x1000, 0x20, 0x10, 0x40, 0x4000];
 
 // The bits `bits` of a machine for the buttons `keys`.
 function moved(keys: i32, bits: [i32]): i32 {
@@ -119,7 +146,7 @@ function moved(keys: i32, bits: [i32]): i32 {
 }
 
 // The buttons of the bits `keys` are down, and no other button.
-pub function press(c: Console, keys: i32): void {
+pub function press(c: Console, keys: i32): () {
   match (c) {
     Classic(m) => {
       gb.press(m, keys & 0xFF);
@@ -129,12 +156,15 @@ pub function press(c: Console, keys: i32): void {
     },
     Nes(m) => {
       nes.press(m, moved(keys, NES_BITS));
+    },
+    Snes(m) => {
+      snes.press(m, moved(keys, SNES_BITS));
     }
   }
 }
 
 // The machine runs for `seconds` seconds of its clock.
-pub function run(c: Console, seconds: f64): void {
+pub function run(c: Console, seconds: f64): () {
   match (c) {
     Classic(m) => {
       gb.run(m, (seconds * (mem.CLOCK as f64)) as i32);
@@ -144,6 +174,9 @@ pub function run(c: Console, seconds: f64): void {
     },
     Nes(m) => {
       nes.run(m, seconds);
+    },
+    Snes(m) => {
+      snes.run(m, seconds);
     }
   }
 }
@@ -154,6 +187,7 @@ pub function frames(c: Console): i32 {
     Classic(m) => gb.frames(m),
     Advance(m) => gba.frames(m),
     Nes(m) => nes.frames(m),
+    Snes(m) => snes.frames(m),
   };
 }
 
@@ -163,6 +197,7 @@ pub function pixel(c: Console, x: i32, y: i32): i32 {
     Classic(m) => gb.pixel(m, x, y),
     Advance(m) => gba.pixel(m, x, y) | COLOR_PIXEL,
     Nes(m) => nes.pixel(m, x, y),
+    Snes(m) => snes.pixel(m, x, y),
   };
 }
 
@@ -170,7 +205,7 @@ pub function pixel(c: Console, x: i32, y: i32): i32 {
 // place of the person is `zone` seconds ahead of that time. The clock of
 // the first machine counts the seconds that pass. The clock of the Game
 // Boy Advance machine tells the date and the time of the place.
-pub function time(c: Console, now: i64, zone: i32): void {
+pub function time(c: Console, now: i64, zone: i32): () {
   match (c) {
     Classic(m) => {
       gb.time(m, now);
@@ -178,7 +213,8 @@ pub function time(c: Console, now: i64, zone: i32): void {
     Advance(m) => {
       gba.time(m, now + zone as i64);
     },
-    Nes(m) => {}
+    Nes(m) => {},
+    Snes(m) => {}
   }
 }
 
@@ -188,6 +224,7 @@ pub function sound(c: Console): i32[] {
     Classic(m) => gb.sound(m),
     Advance(m) => gba.sound(m),
     Nes(m) => nes.sound(m),
+    Snes(m) => snes.sound(m),
   };
 }
 
@@ -198,6 +235,7 @@ pub function unsaved(c: Console): bool {
     Classic(m) => gb.unsaved(m),
     Advance(m) => gba.unsaved(m),
     Nes(m) => nes.unsaved(m),
+    Snes(m) => snes.unsaved(m),
   };
 }
 
@@ -207,6 +245,7 @@ pub function saved(c: Console): u8[] {
     Classic(m) => gb.saved(m),
     Advance(m) => gba.saved(m),
     Nes(m) => nes.saved(m),
+    Snes(m) => snes.saved(m),
   };
 }
 
@@ -216,6 +255,7 @@ pub function restore(c: Console, bytes: [u8]): bool {
     Classic(m) => gb.restore(m, bytes),
     Advance(m) => gba.restore(m, bytes),
     Nes(m) => nes.restore(m, bytes),
+    Snes(m) => snes.restore(m, bytes),
   };
 }
 
@@ -225,6 +265,7 @@ pub function serial(c: Console): string {
     Classic(m) => gb.serial(m),
     Advance(m) => "",
     Nes(m) => "",
+    Snes(m) => "",
   };
 }
 
@@ -234,6 +275,7 @@ pub function snapshot(c: Console): u8[] {
     Classic(m) => gb.snapshot(m),
     Advance(m) => gba.snapshot(m),
     Nes(m) => nes.snapshot(m),
+    Snes(m) => snes.snapshot(m),
   };
 }
 
@@ -244,5 +286,6 @@ pub function resume(c: Console, bytes: [u8]): bool {
     Classic(m) => gb.resume(m, bytes),
     Advance(m) => gba.resume(m, bytes),
     Nes(m) => nes.resume(m, bytes),
+    Snes(m) => snes.resume(m, bytes),
   };
 }

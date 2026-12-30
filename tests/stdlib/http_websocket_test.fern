@@ -68,7 +68,7 @@ function hex(bs: u8[]): string {
   return out;
 }
 
-function echo(c: websocket.Conn, m: websocket.Message): void {
+function echo(c: websocket.Conn, m: websocket.Message): () {
   match (m) {
     Text(s) => {
       let r = c.send_text(s);
@@ -213,8 +213,8 @@ function test_close_frames(): test.TestOutcome {
 function test_handler_close_and_results(): test.TestOutcome {
   let seen = cell_new("");
   let h: websocket.Handlers = websocket.Handlers {
-    open: (c: websocket.Conn): void => { seen.set(seen.get() + "open " + c.path + ";"); },
-    message: (c: websocket.Conn, m: websocket.Message): void => {
+    open: (c: websocket.Conn): () => { seen.set(seen.get() + "open " + c.path + ";"); },
+    message: (c: websocket.Conn, m: websocket.Message): () => {
       let first = c.send_text("one");
       c.close(1001, "going");
       let after = c.send_text("two");
@@ -228,8 +228,8 @@ function test_handler_close_and_results(): test.TestOutcome {
       }
       return;
     },
-    drain: (c: websocket.Conn): void => {},
-    close: (c: websocket.Conn, code: i32, reason: string): void => { seen.set(seen.get() + "close " + code.to_string() + " " + reason + ";"); },
+    drain: (c: websocket.Conn): () => {},
+    close: (c: websocket.Conn, code: i32, reason: string): () => { seen.set(seen.get() + "close " + code.to_string() + " " + reason + ";"); },
   };
   let bytes = masked(true, 1, "x".bytes()).concat(masked(true, 1, "ignored".bytes())).concat(close_frame(1000, "ok"));
   let out = hex(session(bytes, 9, websocket.options(), h));
@@ -239,8 +239,8 @@ function test_handler_close_and_results(): test.TestOutcome {
 function test_backpressure(): test.TestOutcome {
   let seen = cell_new("");
   let h: websocket.Handlers = websocket.Handlers {
-    open: (c: websocket.Conn): void => {},
-    message: (c: websocket.Conn, m: websocket.Message): void => {
+    open: (c: websocket.Conn): () => {},
+    message: (c: websocket.Conn, m: websocket.Message): () => {
       let a = c.send_binary("a".repeat(60).bytes());
       let b = c.send_binary("b".repeat(60).bytes());
       let d = c.send_binary("c".repeat(60).bytes());
@@ -260,8 +260,8 @@ function test_backpressure(): test.TestOutcome {
       }
       seen.set(seen.get() + shown);
     },
-    drain: (c: websocket.Conn): void => { seen.set(seen.get() + "drained;"); },
-    close: (c: websocket.Conn, code: i32, reason: string): void => {},
+    drain: (c: websocket.Conn): () => { seen.set(seen.get() + "drained;"); },
+    close: (c: websocket.Conn, code: i32, reason: string): () => {},
   };
   let opts = websocket.Options { ...websocket.options(), backpressure: 100, max_backpressure: 150 };
   let bytes = masked(true, 1, "go".bytes()).concat(close_frame(1000, ""));
@@ -272,10 +272,10 @@ function test_backpressure(): test.TestOutcome {
 function test_ended_without_close(): test.TestOutcome {
   let seen = cell_new("");
   let h: websocket.Handlers = websocket.Handlers {
-    open: (c: websocket.Conn): void => {},
+    open: (c: websocket.Conn): () => {},
     message: echo,
-    drain: (c: websocket.Conn): void => {},
-    close: (c: websocket.Conn, code: i32, reason: string): void => { seen.set(code.to_string()); },
+    drain: (c: websocket.Conn): () => {},
+    close: (c: websocket.Conn, code: i32, reason: string): () => { seen.set(code.to_string()); },
   };
   let out = hex(session(masked(true, 1, "hi".bytes()), 2, websocket.options(), h));
   return test.assert_eq(seen.get() + " " + out, "1006 81026869");
@@ -394,7 +394,7 @@ function test_close_reason_boundary(): test.TestOutcome {
     k += 1;
   }
   let reason = utf8.from_bytes_lossy(rb);
-  let h: websocket.Handlers = websocket.handlers((c: websocket.Conn, m: websocket.Message): void => { c.close(1000, reason); });
+  let h: websocket.Handlers = websocket.handlers((c: websocket.Conn, m: websocket.Message): () => { c.close(1000, reason); });
   let bytes = masked(true, 1, "go".bytes());
   let out = hex(session(bytes, 9, websocket.options(), h));
   let body: u8[] = [(1000 >> 8) as u8, (1000 & 255) as u8].concat(array.take(rb, 122));

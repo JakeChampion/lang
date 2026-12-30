@@ -4,7 +4,7 @@
 
 enum K { A, B }
 
-function report(vk: i32): void {
+function report(vk: i32): () {
   unsafe {
     if (vk == 2) {
       return;
@@ -40,7 +40,7 @@ function first(o: Option[i32]): i32 {
   }
 }
 
-function log(o: Option[i32]): void {
+function log(o: Option[i32]): () {
   unsafe {
     let Some(x) = o else {
       return;
@@ -58,7 +58,7 @@ function next(o: Option[i32]): i32 {
   }
 }
 
-function show(r: Result[i32, string]): void {
+function show(r: Result[i32, string]): () {
   match r { Ok(v) => print(v), Err(e) => print(e) }
 }
 
@@ -66,7 +66,7 @@ function main(): i32 {
   report(2);
   report(3);
   report(4);
-  let f = (vk: i32): void => { { if (vk == 3) { print("lambda three"); } else { print("lambda other"); } } };
+  let f = (vk: i32): () => { { if (vk == 3) { print("lambda three"); } else { print("lambda other"); } } };
   f(3);
   f(5);
   show(pick(A, Some(5)));

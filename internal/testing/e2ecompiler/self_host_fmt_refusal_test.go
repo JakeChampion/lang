@@ -126,11 +126,11 @@ func TestSelfHostFmtKeepsABuildCall(t *testing.T) {
 	src := "import \"core/map\";\n" +
 		"\n" +
 		"function main(): i32 {\n" +
-		"  let xs: i32[] = Array.build((b: ArrayBuilder[i32]): void => {\n" +
+		"  let xs: i32[] = Array.build((b: ArrayBuilder[i32]): () => {\n" +
 		"    b.append(7);\n" +
 		"    b.append(8);\n" +
 		"  });\n" +
-		"  let m: Map[string, i32] = Map.build((b: MapBuilder[string, i32]): void => { b.insert(\"a\", 1); });\n" +
+		"  let m: Map[string, i32] = Map.build((b: MapBuilder[string, i32]): () => { b.insert(\"a\", 1); });\n" +
 		"  return xs[0] + m.len();\n" +
 		"}\n"
 	path := filepath.Join(t.TempDir(), "build.fern")

@@ -159,7 +159,7 @@ function pumped(own t: term.Term, data: [u8], from: i32, total: i64): (term.Term
 
 // Sends `megabytes` megabytes of `data` through one terminal. Prints the
 // rate and the allocations for each megabyte.
-function measured(name: string, data: [u8], megabytes: i32): void {
+function measured(name: string, data: [u8], megabytes: i32): () {
   // The scrollback is full after this, thus no array grows in the measurement.
   let (warm, from, _) = pumped(term.new(ROWS, COLS, LINES), data, 0, WARM);
   let allocations = bench.alloc_count();
