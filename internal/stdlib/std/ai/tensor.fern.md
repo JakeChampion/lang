@@ -178,7 +178,7 @@ pub function reads_half_fast(): bool {
 pub function half_value(bits: i32): f32 {
   let sign = (bits & 32768) << 16;
   let rest = (bits & 32767) << 13;
-  if ((bits & 31744) == 31744) {
+  if (bits & 31744) == 31744 {
     return f32_from_bits(sign | rest | 2139095040);
   }
   // The exponent of `rest` is 112 too small, also for a subnormal value.
@@ -207,25 +207,25 @@ function signed(b: u8): i32 {
 
 // The value at the index `i` of the row-major order.
 pub function (t: Tensor) at(i: i32): f32 {
-  if (t.blocks.len() > 0) {
+  if t.blocks.len() > 0 {
     let at = i / PACK * PACKED;
     return scale_at(t.blocks, at) * (signed(t.blocks[at + 2 + i % PACK]) as f32);
   }
-  if (t.nibbles.len() > 0) {
+  if t.nibbles.len() > 0 {
     let at = i / PACK * SMALL;
     let k = i % PACK;
     let both = t.nibbles[at + 2 + k % 16] as i32;
-    let four = if (k < 16) { both & 15 } else { both >> 4 };
+    let four = if k < 16 { both & 15 } else { both >> 4 };
     return scale_at(t.nibbles, at) * ((four - 8) as f32);
   }
-  if (t.half.len() > 0) {
+  if t.half.len() > 0 {
     return half_at(t.half, i);
   }
-  if (t.narrow) {
+  if t.narrow {
     let bytes = t.file.as_bytes();
     return half_value(bytes[t.start + 2 * i] as i32 | bytes[t.start + 2 * i + 1] as i32 << 8);
   }
-  if (t.file.len() > 0) {
+  if t.file.len() > 0 {
     return wide_at(t.file.as_bytes(), t.start + 4 * i);
   }
   return t.data[i];
@@ -235,14 +235,14 @@ pub function (t: Tensor) at(i: i32): f32 {
 // blocks for the `n` values of the shape, and each row is a number of
 // blocks.
 function (t: Tensor) has_blocks(n: i32): bool {
-  let last = if (t.shape.len() > 0) { t.shape[t.shape.len() - 1] } else { 1 };
+  let last = if t.shape.len() > 0 { t.shape[t.shape.len() - 1] } else { 1 };
   let alone = t.data.len() == 0 && t.half.len() == 0 && t.file.len() == 0 && t.nibbles.len() == 0;
   return alone && last % PACK == 0 && t.blocks.len() / PACKED == n / PACK && t.blocks.len() % PACKED == 0;
 }
 
 // `has_blocks` for the small blocks of `nibbles`.
 function (t: Tensor) has_nibbles(n: i32): bool {
-  let last = if (t.shape.len() > 0) { t.shape[t.shape.len() - 1] } else { 1 };
+  let last = if t.shape.len() > 0 { t.shape[t.shape.len() - 1] } else { 1 };
   let alone = t.data.len() == 0 && t.half.len() == 0 && t.file.len() == 0 && t.blocks.len() == 0;
   return alone && last % PACK == 0 && t.nibbles.len() / SMALL == n / PACK && t.nibbles.len() % SMALL == 0;
 }
@@ -250,23 +250,23 @@ function (t: Tensor) has_nibbles(n: i32): bool {
 // Whether the file is the only form of the tensor, and it has the `n`
 // values of the shape from `start`.
 function (t: Tensor) has_file(n: i32): bool {
-  return t.data.len() == 0 && t.half.len() == 0 && t.start >= 0 && t.start <= t.file.len() && n <= (t.file.len() - t.start) / (if (t.narrow) { 2 } else { 4 });
+  return t.data.len() == 0 && t.half.len() == 0 && t.start >= 0 && t.start <= t.file.len() && n <= (t.file.len() - t.start) / (if t.narrow { 2 } else { 4 });
 }
 
 // Whether the tensor has one value for each value of its shape, in one
 // form.
 function (t: Tensor) is_full(): bool {
   let n = t.count();
-  if (n < 0) {
+  if n < 0 {
     return false;
   }
-  if (t.blocks.len() > 0) {
+  if t.blocks.len() > 0 {
     return t.has_blocks(n);
   }
-  if (t.nibbles.len() > 0) {
+  if t.nibbles.len() > 0 {
     return t.has_nibbles(n);
   }
-  if (t.file.len() > 0) {
+  if t.file.len() > 0 {
     return t.has_file(n);
   }
   return t.data.len() == n && t.half.len() == 0 || t.data.len() == 0 && t.half.len() / 2 == n && t.half.len() % 2 == 0;
@@ -277,7 +277,7 @@ function (t: Tensor) is_full(): bool {
 pub function (t: Tensor) count(): i32 {
   let n = 1;
   for extent in t.shape {
-    if (extent < 0 || extent != 0 && n > 2147483647 / extent) {
+    if extent < 0 || extent != 0 && n > 2147483647 / extent {
       return -1;
     }
     n *= extent;
@@ -302,7 +302,7 @@ pub function (t: Tensor) is_vector(count: i32): bool {
 pub enum Error { BadShape(string) }
 
 pub function (e: Error) message(): string {
-  match (e) {
+  match e {
     BadShape(what) => {
       return "tensor: " + what;
     }
@@ -330,20 +330,20 @@ pub function dot(a: [f32], at_a: i32, b: [f32], at_b: i32, count: i32): f32 {
   let s2 = s0;
   let s3 = s0;
   let i = 0;
-  while (i + 16 <= count) {
+  while i + 16 <= count {
     s0 = __f32x4_mul_add(__f32x4_load_view(a, at_a + i), __f32x4_load_view(b, at_b + i), s0);
     s1 = __f32x4_mul_add(__f32x4_load_view(a, at_a + i + 4), __f32x4_load_view(b, at_b + i + 4), s1);
     s2 = __f32x4_mul_add(__f32x4_load_view(a, at_a + i + 8), __f32x4_load_view(b, at_b + i + 8), s2);
     s3 = __f32x4_mul_add(__f32x4_load_view(a, at_a + i + 12), __f32x4_load_view(b, at_b + i + 12), s3);
     i += 16;
   }
-  while (i + 4 <= count) {
+  while i + 4 <= count {
     s0 = __f32x4_mul_add(__f32x4_load_view(a, at_a + i), __f32x4_load_view(b, at_b + i), s0);
     i += 4;
   }
   let s = s0 + s1 + (s2 + s3);
   let sum = __f32x4_lane(s, 0) + __f32x4_lane(s, 1) + __f32x4_lane(s, 2) + __f32x4_lane(s, 3);
-  while (i < count) {
+  while i < count {
     sum += a[at_a + i] * b[at_b + i];
     i += 1;
   }
@@ -383,14 +383,14 @@ const TOGETHER: i32 = 64;
 // has one row of `heads * dim` values for each row of `q`.
 pub function attend(q: [f32], heads: i32, dim: i32, k: [f32], v: [f32], span: i32, count: i32, more: i32): Result[f32[], Error] {
   let wide = heads * dim;
-  if (wide <= 0 || q.len() % wide != 0) {
+  if wide <= 0 || q.len() % wide != 0 {
     return Err(BadShape("attend: the queries are not rows of the heads"));
   }
   let rows = q.len() / wide;
   let out = __alloc_f32(q.len());
   let first = 0;
-  while (first < rows) {
-    let some = if (rows - first < TOGETHER) { rows - first } else { TOGETHER };
+  while first < rows {
+    let some = if rows - first < TOGETHER { rows - first } else { TOGETHER };
     let sums = attend_some(q[first * wide:(first + some) * wide], some, heads, dim, k, v, span, count + first * more, more)?;
     out = by_row(out, first * wide, sums, some, heads, dim);
     first += some;
@@ -468,7 +468,7 @@ pub function dot4(a: [f32], at_a: i32, step: i32, b: [f32], at_b: i32, count: i3
   let at_r = at_q + step;
   let at_s = at_r + step;
   let i = 0;
-  while (i + 8 <= count) {
+  while i + 8 <= count {
     let b0 = __f32x4_load_view(b, at_b + i);
     let b1 = __f32x4_load_view(b, at_b + i + 4);
     p0 = __f32x4_mul_add(__f32x4_load_view(a, at_a + i), b0, p0);
@@ -489,7 +489,7 @@ pub function dot4(a: [f32], at_a: i32, step: i32, b: [f32], at_b: i32, count: i3
   let sq = __f32x4_lane(q, 0) + __f32x4_lane(q, 1) + __f32x4_lane(q, 2) + __f32x4_lane(q, 3);
   let sr = __f32x4_lane(r, 0) + __f32x4_lane(r, 1) + __f32x4_lane(r, 2) + __f32x4_lane(r, 3);
   let ss = __f32x4_lane(s, 0) + __f32x4_lane(s, 1) + __f32x4_lane(s, 2) + __f32x4_lane(s, 3);
-  while (i < count) {
+  while i < count {
     let v = b[at_b + i];
     sp += a[at_a + i] * v;
     sq += a[at_q + i] * v;
@@ -507,7 +507,7 @@ const BLOCK: i32 = 131072;
 // matrix `w`, which has its values in `data` or in `file`.
 function four_rows(x: [f32], row: i32, w: Tensor, o: i32): (f32, f32, f32, f32) {
   let ins = w.shape[1];
-  if (w.file.len() > 0) {
+  if w.file.len() > 0 {
     return dot4_file(x, row * ins, ins, w.file.as_bytes(), w.start + 4 * o * ins, ins);
   }
   return dot4(x, row * ins, ins, w.data, o * ins, ins);
@@ -517,7 +517,7 @@ function four_rows(x: [f32], row: i32, w: Tensor, o: i32): (f32, f32, f32, f32) 
 // row `o`.
 function four_outs(x: [f32], row: i32, w: Tensor, o: i32): (f32, f32, f32, f32) {
   let ins = w.shape[1];
-  if (w.file.len() > 0) {
+  if w.file.len() > 0 {
     return dot4_of_file(w.file.as_bytes(), w.start + 4 * o * ins, 4 * ins, x, row * ins, ins);
   }
   return dot4(w.data, o * ins, ins, x, row * ins, ins);
@@ -529,19 +529,19 @@ function linear_full(x: [f32], rows: i32, w: Tensor, bias: [f32]): f32[] {
   let outs = w.shape[0];
   let ins = w.shape[1];
   let out = __alloc_f32(rows * outs);
-  if (rows < 4 && outs >= 4) {
+  if rows < 4 && outs >= 4 {
     // 4 rows of the matrix for each pass through a row of `x`. The last
     // 4 rows of the matrix are one pass, so each sum has the same order.
     for row in 0..rows {
       let o = 0;
-      while (o < outs) {
+      while o < outs {
         let at = o.min(outs - 4);
         let (a, b, c, d) = four_outs(x, row, w, at);
         out = out.with(row * outs + at, a).with(row * outs + at + 1, b).with(row * outs + at + 2, c).with(row * outs + at + 3, d);
         o = at + 4;
       }
     }
-  } else if (rows < 4) {
+  } else if rows < 4 {
     for row in 0..rows {
       for o in 0..outs {
         out = out.with(row * outs + o, dot(x, row * ins, w.data, o * ins, ins));
@@ -555,17 +555,17 @@ function linear_full(x: [f32], rows: i32, w: Tensor, bias: [f32]): f32[] {
     let block = fit.max(4);
     // On arm64 a pass reads 2 rows of a matrix in a file: the processor
     // has 32 vector registers for the 16 sums.
-    let pass = if (outs >= 2 && w.file.len() > 0 && target_arch() == "arm64") { 2 } else { 1 };
+    let pass = if outs >= 2 && w.file.len() > 0 && target_arch() == "arm64" { 2 } else { 1 };
     let from = 0;
-    while (from < rows) {
+    while from < rows {
       let to = (from + block).min(rows);
       let o = 0;
-      while (o < outs) {
+      while o < outs {
         let first = o.min(outs - pass);
         let row = from;
-        while (row < to) {
+        while row < to {
           let at = row.min(to - 4);
-          out = if (pass == 2) { with_pair(out, x, at, w, first) } else { with_four(out, x, at, w, first) };
+          out = if pass == 2 { with_pair(out, x, at, w, first) } else { with_four(out, x, at, w, first) };
           row = at + 4;
         }
         o = first + pass;
@@ -573,7 +573,7 @@ function linear_full(x: [f32], rows: i32, w: Tensor, bias: [f32]): f32[] {
       from = to;
     }
   }
-  if (bias.len() > 0) {
+  if bias.len() > 0 {
     for row in 0..rows {
       for o in 0..outs {
         out = out.with(row * outs + o, out[row * outs + o] + bias[o]);
@@ -597,7 +597,7 @@ function dot4_file(a: [f32], at_a: i32, step: i32, b: [u8], at_b: i32, count: i3
   let at_r = at_q + step;
   let at_s = at_r + step;
   let i = 0;
-  while (i + 8 <= count) {
+  while i + 8 <= count {
     let b0 = __f32x4_from_bits(__u32x4_load_view(b, at_b + 4 * i));
     let b1 = __f32x4_from_bits(__u32x4_load_view(b, at_b + 4 * i + 16));
     p0 = __f32x4_mul_add(__f32x4_load_view(a, at_a + i), b0, p0);
@@ -618,7 +618,7 @@ function dot4_file(a: [f32], at_a: i32, step: i32, b: [u8], at_b: i32, count: i3
   let sq = __f32x4_lane(q, 0) + __f32x4_lane(q, 1) + __f32x4_lane(q, 2) + __f32x4_lane(q, 3);
   let sr = __f32x4_lane(r, 0) + __f32x4_lane(r, 1) + __f32x4_lane(r, 2) + __f32x4_lane(r, 3);
   let ss = __f32x4_lane(s, 0) + __f32x4_lane(s, 1) + __f32x4_lane(s, 2) + __f32x4_lane(s, 3);
-  while (i < count) {
+  while i < count {
     let v = wide_at(b, at_b + 4 * i);
     sp += a[at_a + i] * v;
     sq += a[at_q + i] * v;
@@ -654,7 +654,7 @@ function dot8_file(a: [f32], at_a: i32, step: i32, b: [u8], at_b: i32, wide: i32
   let a2 = at_a + 2 * step;
   let a3 = at_a + 3 * step;
   let i = 0;
-  while (i + 8 <= count) {
+  while i + 8 <= count {
     let w00 = __f32x4_from_bits(__u32x4_load_view(b, at_b + 4 * i));
     let w01 = __f32x4_from_bits(__u32x4_load_view(b, at_b + 4 * i + 16));
     let w10 = __f32x4_from_bits(__u32x4_load_view(b, at_b + wide + 4 * i));
@@ -701,7 +701,7 @@ function dot8_file(a: [f32], at_a: i32, step: i32, b: [u8], at_b: i32, wide: i32
   let t12 = __f32x4_lane(v12, 0) + __f32x4_lane(v12, 1) + __f32x4_lane(v12, 2) + __f32x4_lane(v12, 3);
   let v13 = s130 + s131;
   let t13 = __f32x4_lane(v13, 0) + __f32x4_lane(v13, 1) + __f32x4_lane(v13, 2) + __f32x4_lane(v13, 3);
-  while (i < count) {
+  while i < count {
     let u0 = wide_at(b, at_b + 4 * i);
     t00 += a[at_a + i] * u0;
     t01 += a[a1 + i] * u0;
@@ -750,7 +750,7 @@ function dot4_of_file(a: [u8], at_a: i32, step: i32, b: [f32], at_b: i32, count:
   let at_r = at_q + step;
   let at_s = at_r + step;
   let i = 0;
-  while (i + 8 <= count) {
+  while i + 8 <= count {
     let b0 = __f32x4_load_view(b, at_b + i);
     let b1 = __f32x4_load_view(b, at_b + i + 4);
     p0 = __f32x4_mul_add(__f32x4_from_bits(__u32x4_load_view(a, at_a + 4 * i)), b0, p0);
@@ -771,7 +771,7 @@ function dot4_of_file(a: [u8], at_a: i32, step: i32, b: [f32], at_b: i32, count:
   let sq = __f32x4_lane(q, 0) + __f32x4_lane(q, 1) + __f32x4_lane(q, 2) + __f32x4_lane(q, 3);
   let sr = __f32x4_lane(r, 0) + __f32x4_lane(r, 1) + __f32x4_lane(r, 2) + __f32x4_lane(r, 3);
   let ss = __f32x4_lane(s, 0) + __f32x4_lane(s, 1) + __f32x4_lane(s, 2) + __f32x4_lane(s, 3);
-  while (i < count) {
+  while i < count {
     let v = b[at_b + i];
     sp += wide_at(a, at_a + 4 * i) * v;
     sq += wide_at(a, at_q + 4 * i) * v;
@@ -786,7 +786,7 @@ function dot4_of_file(a: [u8], at_a: i32, step: i32, b: [f32], at_b: i32, count:
 function linear_half(x: [f32], rows: i32, w: Tensor, bias: [f32]): f32[] {
   let outs = w.shape[0];
   let ins = w.shape[1];
-  if (rows == 0 || outs == 0) {
+  if rows == 0 || outs == 0 {
     return [];
   }
   return plus_bias(__bf16_rows(x[0:rows * ins], w.half[0:2 * outs * ins], rows, outs), rows, outs, bias);
@@ -824,7 +824,7 @@ function most_of(x: [f32], blocks: i32): f32[] {
 function most_number(x: [f32]): f32 {
   let most = 0.0f32;
   for v in x {
-    if (v.abs() > most) {
+    if v.abs() > most {
       most = v.abs();
     }
   }
@@ -851,12 +851,12 @@ function steps_of(v: f32x4, inv: f32x4, half: f32x4, whole: f32x4): u32x4 {
 // value divided by the scale `d`, as the nearest whole number. A value
 // that is not a number gives 0.
 function with_steps(own q: u8[], to: i32, x: [f32], d: f32): u8[] {
-  let inv = if (d > 0.0f32) { 1.0f32 / d } else { 0.0f32 };
+  let inv = if d > 0.0f32 { 1.0f32 / d } else { 0.0f32 };
   for i in 0..x.len() {
     let r = x[i] * inv;
     let size = r.abs();
-    let most = if (size >= 127.0f32) { 127 } else if (size >= 0.0f32) { (size + 0.5f32) as i32 } else { 0 };
-    let n = if (r < 0.0f32) { -most } else { most };
+    let most = if size >= 127.0f32 { 127 } else if size >= 0.0f32 { (size + 0.5f32) as i32 } else { 0 };
+    let n = if r < 0.0f32 { -most } else { most };
     q = q.with(to + i, (n & 255) as u8);
   }
   return q;
@@ -887,9 +887,9 @@ pub function with_blocks(own out: u8[], to: i32, values: [f32]): u8[] {
   for b in 0..blocks {
     let most = scales[b];
     let d = most / 127.0f32;
-    if (most > 1.0e-30f32 && most < 1.0e38f32) {
+    if most > 1.0e-30f32 && most < 1.0e38f32 {
       inverse = inverse.with(b, 1.0f32 / d);
-    } else if (most != 0.0f32) {
+    } else if most != 0.0f32 {
       // The lanes are not exact for these values. The steps go one at a
       // time below.
       inverse = inverse.with(b, -1.0f32);
@@ -902,7 +902,7 @@ pub function with_blocks(own out: u8[], to: i32, values: [f32]): u8[] {
   for b in 0..blocks {
     let at = to + b * PACKED;
     out = out.with(at, halves[2 * b]).with(at + 1, halves[2 * b + 1]);
-    if (inverse[b] < 0.0f32) {
+    if inverse[b] < 0.0f32 {
       out = with_steps(out, at + 2, values[b * PACK:b * PACK + PACK], scales[b]);
     }
   }
@@ -917,7 +917,7 @@ function packed(values: [f32]): u8[] {
 // The blocks of `values`: 34 bytes for each 32 values, as `with_blocks`
 // makes them.
 pub function blocks_of(values: [f32]): Result[u8[], Error] {
-  if (values.len() % PACK != 0) {
+  if values.len() % PACK != 0 {
     return Err(BadShape("blocks_of: the number of values is not a multiple of 32"));
   }
   return Ok(packed(values));
@@ -926,16 +926,16 @@ pub function blocks_of(values: [f32]): Result[u8[], Error] {
 // `out` plus `bias` in each of its `rows` rows of `outs` values, when the
 // bias has values.
 function plus_bias(own out: f32[], rows: i32, outs: i32, bias: [f32]): f32[] {
-  if (bias.len() == 0) {
+  if bias.len() == 0 {
     return out;
   }
   for r in 0..rows {
     let i = 0;
-    while (i + 4 <= outs) {
+    while i + 4 <= outs {
       out = __f32x4_with(out, r * outs + i, __f32x4_load_view(out, r * outs + i) + __f32x4_load_view(bias, i));
       i += 4;
     }
-    while (i < outs) {
+    while i < outs {
       out = out.with(r * outs + i, out[r * outs + i] + bias[i]);
       i += 1;
     }
@@ -948,11 +948,11 @@ function plus_bias(own out: f32[], rows: i32, outs: i32, bias: [f32]): f32[] {
 function linear_blocks(x: [f32], rows: i32, w: Tensor, bias: [f32]): f32[] {
   let outs = w.shape[0];
   let ins = w.shape[1];
-  if (rows == 0 || outs == 0) {
+  if rows == 0 || outs == 0 {
     return [];
   }
   let input = packed(x[0:rows * ins]);
-  if (w.nibbles.len() > 0) {
+  if w.nibbles.len() > 0 {
     return plus_bias(__nibble_rows(input, w.nibbles, rows, outs), rows, outs, bias);
   }
   return plus_bias(__block_rows(input, w.blocks, rows, outs), rows, outs, bias);
@@ -962,7 +962,7 @@ function linear_blocks(x: [f32], rows: i32, w: Tensor, bias: [f32]): f32[] {
 function linear_narrow(x: [f32], rows: i32, w: Tensor, bias: [f32]): f32[] {
   let outs = w.shape[0];
   let ins = w.shape[1];
-  if (rows == 0 || outs == 0) {
+  if rows == 0 || outs == 0 {
     return [];
   }
   return plus_bias(__half_rows(__half_of(x[0:rows * ins]), w.file.as_bytes()[w.start:w.start + 2 * outs * ins], rows, outs), rows, outs, bias);
@@ -977,13 +977,13 @@ function has_rows(len: i32, rows: i32, width: i32): bool {
 function linear_of(x: [f32], rows: i32, w: Tensor, bias: [f32]): f32[] {
   let outs = w.shape[0];
   let ins = w.shape[1];
-  if (w.narrow) {
+  if w.narrow {
     return linear_narrow(x, rows, w, bias);
   }
-  if (w.blocks.len() > 0 || w.nibbles.len() > 0) {
+  if w.blocks.len() > 0 || w.nibbles.len() > 0 {
     return linear_blocks(x, rows, w, bias);
   }
-  if (w.file.len() > 0 && outs < 4) {
+  if w.file.len() > 0 && outs < 4 {
     // A matrix of fewer than 4 rows is small: the kernel reads a copy.
     let copy = __alloc_f32(outs * ins);
     for i in 0..outs * ins {
@@ -991,25 +991,25 @@ function linear_of(x: [f32], rows: i32, w: Tensor, bias: [f32]): f32[] {
     }
     return linear_full(x, rows, of(w.shape, copy), bias);
   }
-  return if (w.half.len() > 0) { linear_half(x, rows, w, bias) } else { linear_full(x, rows, w, bias) };
+  return if w.half.len() > 0 { linear_half(x, rows, w, bias) } else { linear_full(x, rows, w, bias) };
 }
 
 // `rows` rows of `x` through the matrix `w`, which has one row for each
 // output value, plus `bias` when it has values. The result has `rows` rows
 // of `w.shape[0]` values.
 pub function linear(x: [f32], rows: i32, w: Tensor, bias: [f32]): Result[f32[], Error] {
-  if (w.shape.len() != 2 || !w.is_matrix(w.shape[0], w.shape[1])) {
+  if w.shape.len() != 2 || !w.is_matrix(w.shape[0], w.shape[1]) {
     return Err(BadShape("linear: the weights are not a matrix"));
   }
   let outs = w.shape[0];
   let ins = w.shape[1];
-  if (!has_rows(x.len(), rows, ins)) {
+  if !has_rows(x.len(), rows, ins) {
     return Err(BadShape("linear: the input does not have the rows for the matrix"));
   }
-  if (bias.len() != 0 && bias.len() != outs) {
+  if bias.len() != 0 && bias.len() != outs {
     return Err(BadShape("linear: the bias does not have one value for each output"));
   }
-  if (rows as i64 * (outs as i64) > 2147483647i64) {
+  if rows as i64 * (outs as i64) > 2147483647i64 {
     return Err(BadShape("linear: the result has too many values"));
   }
   return Ok(linear_of(x, rows, w, bias));
@@ -1022,7 +1022,7 @@ pub function linear(x: [f32], rows: i32, w: Tensor, bias: [f32]): Result[f32[], 
 <<elementwise>>=
 // `a` with the value of `b` at the same index added to each value.
 pub function add(own a: f32[], b: [f32]): Result[f32[], Error] {
-  if (a.len() != b.len()) {
+  if a.len() != b.len() {
     return Err(BadShape("add: the two inputs do not have the same length"));
   }
   for i in 0..a.len() {
@@ -1061,25 +1061,25 @@ pub function turned(own x: f32[], rows: i32, heads: i32, dim: i32, turns: [f32])
 function moments(x: [f32], from: i32, width: i32, eps: f32): (f32, f32) {
   let sums = __f32x4_splat(0.0f32);
   let i = 0;
-  while (i + 4 <= width) {
+  while i + 4 <= width {
     sums += __f32x4_load_view(x, from + i);
     i += 4;
   }
   let mean = __f32x4_lane(sums, 0) + __f32x4_lane(sums, 1) + __f32x4_lane(sums, 2) + __f32x4_lane(sums, 3);
-  while (i < width) {
+  while i < width {
     mean += x[from + i];
     i += 1;
   }
   mean /= width as f32;
   let squares = __f32x4_splat(0.0f32);
   i = 0;
-  while (i + 4 <= width) {
+  while i + 4 <= width {
     let d = __f32x4_load_view(x, from + i) - __f32x4_splat(mean);
     squares = __f32x4_mul_add(d, d, squares);
     i += 4;
   }
   let spread = __f32x4_lane(squares, 0) + __f32x4_lane(squares, 1) + __f32x4_lane(squares, 2) + __f32x4_lane(squares, 3);
-  while (i < width) {
+  while i < width {
     let d = x[from + i] - mean;
     spread += d * d;
     i += 1;
@@ -1092,10 +1092,10 @@ function moments(x: [f32], from: i32, width: i32, eps: f32): (f32, f32) {
 // the value of `bias` is added when `bias` has values. `eps` is added to
 // the variance.
 pub function layer_norm(x: [f32], width: i32, gain: [f32], bias: [f32], eps: f32): Result[f32[], Error] {
-  if (width <= 0 || x.len() % width != 0) {
+  if width <= 0 || x.len() % width != 0 {
     return Err(BadShape("layer_norm: the input is not rows of the width"));
   }
-  if (gain.len() != width || bias.len() != 0 && bias.len() != width) {
+  if gain.len() != width || bias.len() != 0 && bias.len() != width {
     return Err(BadShape("layer_norm: the gain or the bias does not have the width"));
   }
   let out = __alloc_f32(x.len());
@@ -1103,14 +1103,14 @@ pub function layer_norm(x: [f32], width: i32, gain: [f32], bias: [f32], eps: f32
     let from = row * width;
     let (mean, scale) = moments(x, from, width, eps);
     let i = 0;
-    while (i + 4 <= width) {
+    while i + 4 <= width {
       let y = (__f32x4_load_view(x, from + i) - __f32x4_splat(mean)) * __f32x4_splat(scale) * __f32x4_load_view(gain, i);
-      out = __f32x4_with(out, from + i, if (bias.len() > 0) { y + __f32x4_load_view(bias, i) } else { y });
+      out = __f32x4_with(out, from + i, if bias.len() > 0 { y + __f32x4_load_view(bias, i) } else { y });
       i += 4;
     }
-    while (i < width) {
+    while i < width {
       let y = (x[from + i] - mean) * scale * gain[i];
-      out = out.with(from + i, if (bias.len() > 0) { y + bias[i] } else { y });
+      out = out.with(from + i, if bias.len() > 0 { y + bias[i] } else { y });
       i += 1;
     }
   }
@@ -1121,10 +1121,10 @@ pub function layer_norm(x: [f32], width: i32, gain: [f32], bias: [f32], eps: f32
 // its squares plus `eps`. Then each value is multiplied by the value of
 // `gain` at its index.
 pub function rms_norm(x: [f32], width: i32, gain: [f32], eps: f32): Result[f32[], Error] {
-  if (width <= 0 || x.len() % width != 0) {
+  if width <= 0 || x.len() % width != 0 {
     return Err(BadShape("rms_norm: the input is not rows of the width"));
   }
-  if (gain.len() != width) {
+  if gain.len() != width {
     return Err(BadShape("rms_norm: the gain does not have the width"));
   }
   let out: f32[] = [];
@@ -1165,45 +1165,45 @@ function exp_lanes(x: f32x4): f32x4 {
 // `x` with the `count` values from the index `from` changed to their
 // shares: each one is positive, and their sum is 1.
 pub function softmax(own x: f32[], from: i32, count: i32): Result[f32[], Error] {
-  if (from < 0 || count <= 0 || from > x.len() || count > x.len() - from) {
+  if from < 0 || count <= 0 || from > x.len() || count > x.len() - from {
     return Err(BadShape("softmax: the range is not inside the input"));
   }
   let to = from + count;
   let top = x[from];
   let i = from;
-  if (count >= 4) {
+  if count >= 4 {
     let tops = __f32x4_load_view(x, from);
-    while (i + 4 <= to) {
+    while i + 4 <= to {
       tops = __f32x4_max(tops, __f32x4_load_view(x, i));
       i += 4;
     }
     top = __f32x4_lane(tops, 0).max(__f32x4_lane(tops, 1)).max(__f32x4_lane(tops, 2)).max(__f32x4_lane(tops, 3));
   }
-  while (i < to) {
+  while i < to {
     top = top.max(x[i]);
     i += 1;
   }
   let sums = __f32x4_splat(0.0f32);
   i = from;
-  while (i + 4 <= to) {
+  while i + 4 <= to {
     let e = exp_lanes(__f32x4_load_view(x, i) - __f32x4_splat(top));
     x = __f32x4_with(x, i, e);
     sums += e;
     i += 4;
   }
   let total = __f32x4_lane(sums, 0) + __f32x4_lane(sums, 1) + __f32x4_lane(sums, 2) + __f32x4_lane(sums, 3);
-  while (i < to) {
+  while i < to {
     let e = __f32x4_lane(exp_lanes(__f32x4_splat(x[i] - top)), 0);
     x = x.with(i, e);
     total += e;
     i += 1;
   }
   i = from;
-  while (i + 4 <= to) {
+  while i + 4 <= to {
     x = __f32x4_with(x, i, __f32x4_load_view(x, i) / __f32x4_splat(total));
     i += 4;
   }
-  while (i < to) {
+  while i < to {
     x = x.with(i, x[i] / total);
     i += 1;
   }
@@ -1212,12 +1212,12 @@ pub function softmax(own x: f32[], from: i32, count: i32): Result[f32[], Error] 
 
 // The index of the largest value of `x`. None for no values.
 pub function argmax(x: [f32]): Option[i32] {
-  if (x.len() == 0) {
+  if x.len() == 0 {
     return None;
   }
   let at = 0;
   for i in 1..x.len() {
-    if (x[i] > x[at]) {
+    if x[i] > x[at] {
       at = i;
     }
   }
@@ -1247,11 +1247,11 @@ function gelu_tanh_lanes(x: f32x4): f32x4 {
 pub function silus(x: [f32]): f32[] {
   let out = __alloc_f32(x.len());
   let i = 0;
-  while (i + 4 <= x.len()) {
+  while i + 4 <= x.len() {
     out = __f32x4_with(out, i, silu_lanes(__f32x4_load_view(x, i)));
     i += 4;
   }
-  while (i < x.len()) {
+  while i < x.len() {
     out = out.with(i, __f32x4_lane(silu_lanes(__f32x4_splat(x[i])), 0));
     i += 1;
   }
@@ -1265,11 +1265,11 @@ pub function silus(x: [f32]): f32[] {
 pub function gelu_tanhs(x: [f32]): f32[] {
   let out = __alloc_f32(x.len());
   let i = 0;
-  while (i + 4 <= x.len()) {
+  while i + 4 <= x.len() {
     out = __f32x4_with(out, i, gelu_tanh_lanes(__f32x4_load_view(x, i)));
     i += 4;
   }
-  while (i < x.len()) {
+  while i < x.len() {
     out = out.with(i, __f32x4_lane(gelu_tanh_lanes(__f32x4_splat(x[i])), 0));
     i += 1;
   }
@@ -1283,7 +1283,7 @@ function erfc(x: f64): f64 {
   let t = 1.0 / (1.0 + 0.5 * z);
   let poly = -1.26551223 + t * (1.00002368 + t * (0.37409196 + t * (0.09678418 + t * (-0.18628806 + t * (0.27886807 + t * (-1.13520398 + t * (1.48851587 + t * (-0.82215223 + t * 0.17087277))))))));
   let got = t * (poly - z * z).exp();
-  if (x >= 0.0) {
+  if x >= 0.0 {
     return got;
   }
   return 2.0 - got;
@@ -1298,7 +1298,7 @@ const SMALLEST: f64 = 1.1754943508222875e-38;
 pub function gelu(x: f32): f32 {
   let wide = x as f64;
   let got = 0.5 * wide * erfc(-wide * 0.7071067811865476);
-  if (got.abs() < SMALLEST) {
+  if got.abs() < SMALLEST {
     return 0.0f32;
   }
   return got as f32;
@@ -1335,11 +1335,11 @@ function gelu_lanes(x: f32x4): f32x4 {
 pub function gelus(x: [f32]): f32[] {
   let out = __alloc_f32(x.len());
   let i = 0;
-  while (i + 4 <= x.len()) {
+  while i + 4 <= x.len() {
     out = __f32x4_with(out, i, gelu_lanes(__f32x4_load_view(x, i)));
     i += 4;
   }
-  while (i < x.len()) {
+  while i < x.len() {
     out = out.with(i, __f32x4_lane(gelu_lanes(__f32x4_splat(x[i])), 0));
     i += 1;
   }

@@ -12,11 +12,11 @@ function build(input: u8[]): string {
   let alpha = alphabet();
   let out = "";
   let n = input.len();
-  if (n > 64) {
+  if n > 64 {
     n = 64;
   }
   let i = 0;
-  while (i < n) {
+  while i < n {
     out += alpha[input[i] as i32 % alpha.len()];
     i += 1;
   }
@@ -24,7 +24,7 @@ function build(input: u8[]): string {
 }
 
 function ok(name: string, produced: string): string {
-  if (utf8.is_valid(produced)) {
+  if utf8.is_valid(produced) {
     return "";
   }
   return name + " produced invalid UTF-8";
@@ -33,7 +33,7 @@ function ok(name: string, produced: string): string {
 function ok_all(name: string, produced: string[]): string {
   let i = 0;
   for part in produced {
-    if (!utf8.is_valid(part)) {
+    if !utf8.is_valid(part) {
       return name + " produced an invalid UTF-8 element at index " + i.to_string();
     }
     i += 1;
@@ -43,7 +43,7 @@ function ok_all(name: string, produced: string[]): string {
 
 function first_fail(results: string[]): test.TestOutcome {
   for m in results {
-    if (m.len() > 0) {
+    if m.len() > 0 {
       return test.fail(m);
     }
   }
@@ -53,7 +53,7 @@ function first_fail(results: string[]): test.TestOutcome {
 function check_byte_counts(input: u8[]): test.TestOutcome {
   let s = build(input);
   let n = 0;
-  if (s.len() > 0) {
+  if s.len() > 0 {
     n = input.len() * 7 % (s.len() + 1);
   }
   let (head, tail) = s.split_at(n);
@@ -74,14 +74,14 @@ function check_slice_expression(input: u8[]): test.TestOutcome {
   let s = build(input);
   let lo = 0;
   let hi = 0;
-  if (s.len() > 0) {
+  if s.len() > 0 {
     lo = input.len() * 3 % (s.len() + 1);
     hi = input.len() * 5 % (s.len() + 1);
   }
-  if (lo > hi) {
+  if lo > hi {
     return test.pass();
   }
-  match (s[lo:hi]) {
+  match s[lo:hi] {
     Some(v) => {
       return first_fail([ok("s[a:b]", v + "")]);
     },

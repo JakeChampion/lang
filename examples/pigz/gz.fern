@@ -154,7 +154,7 @@ function license_text(): string {
 // A table with one arm for each long option of pigz.
 // fern-lint: allow cyclomatic-complexity
 function long_option(name: string): Option[string] {
-  return match (name) {
+  return match name {
     "LZW" | "lzw" | "bits" => Some("Z"),
     "alias" => Some("A"),
     "ascii" => Some("a"),
@@ -208,21 +208,21 @@ enum Step {
 // fern-lint: allow cyclomatic-complexity
 function option(o: Options, arg: Option[string]): Step {
   let pending = o.get != 0;
-  let missing = match (arg) {
+  let missing = match arg {
     None => true,
     Some(a) => a.starts_with("-"),
   };
-  if (pending && missing) {
+  if pending && missing {
     return Failed(Abort("missing parameter after -" + "bpSIJAC".drop(o.get - 1).take(1), o.verbosity));
   }
   let Some(text) = arg else {
     return Took(o, true);
   };
-  if (text.starts_with("-")) {
-    if (text == "-") {
+  if text.starts_with("-") {
+    if text == "-" {
       return Took(o, false);
     }
-    if (text.starts_with("--")) {
+    if text.starts_with("--") {
       let Some(short) = long_option(text.drop(2)) else {
         return Failed(Abort("invalid option: " + text, o.verbosity));
       };
@@ -230,7 +230,7 @@ function option(o: Options, arg: Option[string]): Step {
     }
     return shorts(o, text, 1);
   }
-  if (pending) {
+  if pending {
     return parameter(o, text);
   }
   return Took(o, false);
@@ -241,34 +241,34 @@ function option(o: Options, arg: Option[string]): Step {
 // It keeps the branches of option() of pigz in their order, to check against it.
 // fern-lint: allow cyclomatic-complexity
 function shorts(o: Options, letters: string, i: i32): Step {
-  while (i < letters.len()) {
-    if (o.get != 0) {
-      if (o.get == 3) {
+  while i < letters.len() {
+    if o.get != 0 {
+      if o.get == 3 {
         return Failed(Abort("invalid usage: -S must be followed by space", o.verbosity));
       }
-      if (o.get == 7) {
+      if o.get == 7 {
         return Failed(Abort("invalid usage: -C must be followed by space", o.verbosity));
       }
       return parameter(o, slice_unchecked(letters, i, letters.len()).to_owned());
     }
     let c = letters[i];
-    if (digit(c)) {
+    if digit(c) {
       let level = (c - b'0') as i64;
-      while (i + 1 < letters.len() && digit(letters[i + 1])) {
+      while i + 1 < letters.len() && digit(letters[i + 1]) {
         i += 1;
         level = level * 10 + (letters[i] - b'0') as i64;
-        if (level > 2147483647i64) {
+        if level > 2147483647i64 {
           return Failed(Abort("only levels 0..9 and 11 are allowed", o.verbosity));
         }
       }
-      if (level == 10i64 || level > 11i64) {
+      if level == 10i64 || level > 11i64 {
         return Failed(Abort("only levels 0..9 and 11 are allowed", o.verbosity));
       }
       o = Options { ...o, level: level as i32 };
       i += 1;
       continue;
     }
-    match (letter(o, c)) {
+    match letter(o, c) {
       Took(next, _) => {
         o = next;
       },
@@ -285,7 +285,7 @@ function shorts(o: Options, letters: string, i: i32): Step {
 // A table with one arm for each option letter of pigz.
 // fern-lint: allow cyclomatic-complexity
 function letter(o: Options, c: u8): Step {
-  return match (c) {
+  return match c {
     b'A' => Took(Options { ...o, get: 6 }, true),
     b'C' => Took(Options { ...o, get: 7 }, true),
     b'F' => Took(Options { ...o, splitlast: true }, true),
@@ -299,15 +299,15 @@ function letter(o: Options, c: u8): Step {
     b'O' => Took(Options { ...o, blocksplitting: false }, true),
     b'R' => Took(Options { ...o, rsync: true }, true),
     b'S' => Took(Options { ...o, get: 3 }, true),
-    b'V' => Failed(Stop(VERSION + "\n" + (if (o.verbosity > 1) { "zlib 1.3\n" } else { "" }), "")),
+    b'V' => Failed(Stop(VERSION + "\n" + (if o.verbosity > 1 { "zlib 1.3\n" } else { "" }), "")),
     b'Y' => Took(Options { ...o, sync: true }, true),
     b'Z' => Failed(Abort("invalid option: LZW output not supported: -Z", o.verbosity)),
     b'a' => Failed(Abort("invalid option: no ascii conversion: -a", o.verbosity)),
     b'b' => Took(Options { ...o, get: 1 }, true),
     b'c' => Took(Options { ...o, pipeout: true }, true),
-    b'd' => Took(Options { ...o, headis: if (o.decode == 0) { o.headis >> 2 } else { o.headis }, decode: 1 }, true),
+    b'd' => Took(Options { ...o, headis: if o.decode == 0 { o.headis >> 2 } else { o.headis }, decode: 1 }, true),
     b'f' => Took(Options { ...o, force: true }, true),
-    b'h' => if (o.verbosity == 0) { Took(o, true) } else { Failed(Stop("", help_text())) },
+    b'h' => if o.verbosity == 0 { Took(o, true) } else { Failed(Stop("", help_text())) },
     b'i' => Took(Options { ...o, setdict: false }, true),
     b'k' => Took(Options { ...o, keep: true }, true),
     b'l' => Took(Options { ...o, list: true }, true),
@@ -330,10 +330,10 @@ function digit(c: u8): bool {
 
 // num(): the decimal value of `text`, which holds only digits, in 64 bits.
 function num(text: string): Result[u64, string] {
-  if (text.len() == 0) {
+  if text.len() == 0 {
     return Err("internal error: empty parameter");
   }
-  if (digit(text[0])) {
+  if digit(text[0]) {
     if let Ok(value) = text.parse[u64]() {
       return Ok(value);
     }
@@ -346,46 +346,46 @@ function num(text: string): Result[u64, string] {
 // fern-lint: allow cyclomatic-complexity
 function parameter(o: Options, text: string): Step {
   let next = Options { ...o, get: 0 };
-  if (o.get == 3) {
-    if (text.len() == 0) {
+  if o.get == 3 {
+    if text.len() == 0 {
       return Failed(Abort("suffix cannot be empty", o.verbosity));
     }
     return Took(Options { ...next, sufx: text }, true);
   }
-  if (o.get == 6) {
+  if o.get == 6 {
     return Took(Options { ...next, alias: text }, true);
   }
-  if (o.get == 7) {
+  if o.get == 7 {
     return Took(Options { ...next, comment: Some(text) }, true);
   }
-  let n = match (num(text)) {
+  let n = match num(text) {
     Ok(v) => v,
     Err(why) => {
       return Failed(Abort(why, o.verbosity));
     },
   };
-  if (o.get == 1) {
+  if o.get == 1 {
     let block = n << 10u64;
-    if (block < DICT as u64) {
+    if block < DICT as u64 {
       return Failed(Abort("block size too small (must be >= 32K)", o.verbosity));
     }
-    if (n != block >> 10u64 || block > 536870912u64) {
+    if n != block >> 10u64 || block > 536870912u64 {
       return Failed(Abort("block size too large: " + text, o.verbosity));
     }
     return Took(Options { ...next, block: block as i32 }, true);
   }
-  if (o.get == 2) {
+  if o.get == 2 {
     let procs = ((n & 4294967295u64) as u32) as i32;
-    if (procs < 1) {
+    if procs < 1 {
       return Failed(Abort("invalid number of processes: " + text, o.verbosity));
     }
-    if (procs as u64 != n || procs > 1073741822) {
+    if procs as u64 != n || procs > 1073741822 {
       return Failed(Abort("too many processes: " + text, o.verbosity));
     }
     return Took(Options { ...next, procs: procs }, true);
   }
   let value = ((n & 4294967295u64) as u32) as i32;
-  if (o.get == 4) {
+  if o.get == 4 {
     return Took(Options { ...next, iterations: value }, true);
   }
   return Took(Options { ...next, maxsplits: value }, true);
@@ -394,21 +394,21 @@ function parameter(o: Options, text: string): Step {
 // The options in the environment variable `name`, split on spaces and tabs.
 pub function parse_env(o: Options, name: string, text: string): Parsed {
   let at = 0;
-  while (at < text.len()) {
-    while (at < text.len() && (text[at] == b' ' || text[at] == b'\t')) {
+  while at < text.len() {
+    while at < text.len() && (text[at] == b' ' || text[at] == b'\t') {
       at += 1;
     }
     let start = at;
-    while (at < text.len() && text[at] != b' ' && text[at] != b'\t') {
+    while at < text.len() && text[at] != b' ' && text[at] != b'\t' {
       at += 1;
     }
     // pigz consumes one separator here. Further trailing whitespace gives
     // one empty argument on the next iteration.
     let word = slice_unchecked(text, start, at).to_owned();
-    if (at < text.len()) {
+    if at < text.len() {
       at += 1;
     }
-    match (option(o, Some(word))) {
+    match option(o, Some(word)) {
       Took(next, true) => {
         o = next;
       },
@@ -420,7 +420,7 @@ pub function parse_env(o: Options, name: string, text: string): Parsed {
       }
     }
   }
-  match (option(o, None)) {
+  match option(o, None) {
     Failed(p) => {
       return p;
     },
@@ -438,27 +438,27 @@ pub function parse_env(o: Options, name: string, text: string): Parsed {
 pub function parse_args(o: Options, args: string[]): Parsed {
   let ended = args.len();
   for i in 0..args.len() {
-    if (args[i] == "--") {
+    if args[i] == "--" {
       ended = i;
       break;
     }
   }
   let files: Option[string][] = [];
   for i in 0..ended {
-    match (option(o, Some(args[i]))) {
+    match option(o, Some(args[i])) {
       Took(next, true) => {
         o = next;
       },
       Took(next, false) => {
         o = next;
-        files = files.append(if (args[i] == "-") { None } else { Some(args[i]) });
+        files = files.append(if args[i] == "-" { None } else { Some(args[i]) });
       },
       Failed(p) => {
         return p;
       }
     }
   }
-  match (option(o, None)) {
+  match option(o, None) {
     Failed(p) => {
       return p;
     },
@@ -476,17 +476,17 @@ pub function parse_args(o: Options, args: string[]): Parsed {
 // decompress, and a name that ends in "cat" decompresses to the standard
 // output.
 pub function by_name(o: Options, prog: string): Options {
-  if (prog == "unpigz" || prog == "gunzip") {
+  if prog == "unpigz" || prog == "gunzip" {
     o = decoding(o);
   }
-  if (prog.len() > 2 && prog.ends_with("cat")) {
+  if prog.len() > 2 && prog.ends_with("cat") {
     o = Options { ...decoding(o), pipeout: true };
   }
   return o;
 }
 
 function decoding(o: Options): Options {
-  if (o.decode == 0) {
+  if o.decode == 0 {
     return Options { ...o, headis: o.headis >> 2, decode: 1 };
   }
   return Options { ...o, decode: 1 };
@@ -501,27 +501,27 @@ pub function suffixes(): string[] {
 // compressed_suffix(): the length of the compressed suffix of `name`, or 0.
 pub function compressed_suffix(name: string): i32 {
   let n = name.len();
-  if (n < 3) {
+  if n < 3 {
     return 0;
   }
   let last = name[n - 1];
   let prev = name[n - 2];
-  if (last == b'z') {
-    if (prev == b'.' || prev == b'-' || prev == b'_') {
+  if last == b'z' {
+    if prev == b'.' || prev == b'-' || prev == b'_' {
       return 2;
     }
-    if (n > 3 && (prev == b'g' || prev == b'z')) {
+    if n > 3 && (prev == b'g' || prev == b'z') {
       let sep = name[n - 3];
-      if (sep == b'.' || sep == b'-') {
+      if sep == b'.' || sep == b'-' {
         return 3;
       }
-      if (n > 4 && prev == b'g' && sep == b't' && name[n - 4] == b'.') {
+      if n > 4 && prev == b'g' && sep == b't' && name[n - 4] == b'.' {
         return 4;
       }
     }
-  } else if (last == b'Z' && prev == b'.') {
+  } else if last == b'Z' && prev == b'.' {
     return 2;
-  } else if (n > 4 && (last == b'p' && name.ends_with(".zip") || last == b'P' && name.ends_with(".ZIP"))) {
+  } else if n > 4 && (last == b'p' && name.ends_with(".zip") || last == b'P' && name.ends_with(".ZIP")) {
     return 4;
   }
   return 0;
@@ -529,7 +529,7 @@ pub function compressed_suffix(name: string): i32 {
 
 function basename_start(path: string): i32 {
   let at = path.len();
-  while (at > 0 && path[at - 1] != b'/') {
+  while at > 0 && path[at - 1] != b'/' {
     at -= 1;
   }
   return at;
@@ -538,7 +538,7 @@ function basename_start(path: string): i32 {
 // justname(): the last component of `path`.
 pub function justname(path: string): string {
   let start = basename_start(path);
-  if (start == 0) {
+  if start == 0 {
     return path;
   }
   return slice_unchecked(path, start, path.len()).to_owned();
@@ -547,7 +547,7 @@ pub function justname(path: string): string {
 // The name that a decompression of `path` writes: the name in the header
 // for -N, else `path` without its compressed suffix, with .tar for .tgz.
 pub function decompressed_name(path: string, header_name: Option[u8[]], restore_name: bool): string {
-  if (restore_name) {
+  if restore_name {
     if let Some(name) = header_name {
       // Filesystem names retain each byte of the member basename.
       let saved = unsafe { string_from_bytes_unchecked(name) };
@@ -555,11 +555,11 @@ pub function decompressed_name(path: string, header_name: Option[u8[]], restore_
     }
   }
   let suffix = compressed_suffix(path);
-  if (suffix == 0) {
+  if suffix == 0 {
     return path;
   }
   let base = slice_unchecked(path, 0, path.len() - suffix);
-  if (suffix == 4 && path.ends_with(".tgz")) {
+  if suffix == 4 && path.ends_with(".tgz") {
     return base + ".tar";
   }
   return base.to_owned();
@@ -581,13 +581,13 @@ function put64(own out: u8[], v: i64): u8[] {
 // options keep, the level in the extra flags, and the Unix OS byte.
 pub function gzip_header(name: Option[string], mtime: i64, level: i32, comment: Option[string]): u8[] {
   let flags = 0;
-  if (name.is_some()) {
+  if name.is_some() {
     flags += 8;
   }
-  if (comment.is_some()) {
+  if comment.is_some() {
     flags += 16;
   }
-  let xfl = if (level >= 9) { 2 } else if (level == 1) { 4 } else { 0 };
+  let xfl = if level >= 9 { 2 } else if level == 1 { 4 } else { 0 };
   let out = [
     31 as u8, 139 as u8, 8 as u8, flags as u8,
     mtime as u8, (mtime >> 8) as u8, (mtime >> 16) as u8, (mtime >> 24) as u8,
@@ -611,7 +611,7 @@ pub function gzip_trailer(check: u32, ulen: i64): u8[] {
 
 // The zlib header of pigz, with its clue of the level.
 pub function zlib_header(level: i32): u8[] {
-  let clue = if (level >= 9) { 3 } else if (level == 1) { 0 } else if (level >= 6) { 1 } else { 2 };
+  let clue = if level >= 9 { 3 } else if level == 1 { 0 } else if level >= 6 { 1 } else { 2 };
   let head = 30720 + (clue << 6);
   head += 31 - head % 31;
   return [(head >> 8) as u8, (head & 255) as u8];
@@ -645,18 +645,18 @@ pub function zip_trailer(name: string, mtime: i64, dos: i64, comment: Option[str
   let out: u8[] = [];
   out = put64(put64(put32(put32(out, 134695760i64), check as i64), clen), ulen);
   let zip64 = ulen >= low32 || clen >= low32;
-  let note = match (comment) {
+  let note = match comment {
     Some(c) => c,
     None => "",
   };
   let directory = out.len();
   out = put32(out, 33639248i64).append(45 as u8).append(255 as u8);
   out = put16(put16(put16(out, 45i64), 8i64), 8i64);
-  out = put32(put32(put32(put32(out, dos), check as i64), if (zip64) { low32 } else { clen }), if (zip64) { low32 } else { ulen });
-  out = put16(put16(put16(out, name.len() as i64), if (zip64) { 29i64 } else { 9i64 }), note.len() as i64);
+  out = put32(put32(put32(put32(out, dos), check as i64), if zip64 { low32 } else { clen }), if zip64 { low32 } else { ulen });
+  out = put16(put16(put16(out, name.len() as i64), if zip64 { 29i64 } else { 9i64 }), note.len() as i64);
   out = put32(put32(put16(put16(out, 0i64), 0i64), 0i64), 0i64);
   out = out.concat(name.bytes());
-  if (zip64) {
+  if zip64 {
     out = put64(put64(put16(put16(out, 1i64), 16i64), ulen), clen);
   }
   out = put32(put16(put16(out, 21589i64), 5i64).append(1 as u8), mtime);
@@ -664,14 +664,14 @@ pub function zip_trailer(name: string, mtime: i64, dos: i64, comment: Option[str
   let at = head + clen + directory as i64;
   let size = (out.len() - directory) as i64;
   let far = at >= low32;
-  if (far) {
+  if far {
     out = put32(put32(put16(put16(put64(put32(out, 101075792i64), 44i64), 45i64), 45i64), 0i64), 0i64);
     out = put64(put64(put64(put64(out, 1i64), 1i64), size), at);
     out = put32(put64(put32(put32(out, 117853008i64), 0i64), at + size), 1i64);
   }
   out = put16(put16(put32(out, 101010256i64), 0i64), 0i64);
-  out = put16(put16(out, if (far) { 65535i64 } else { 1i64 }), if (far) { 65535i64 } else { 1i64 });
-  out = put16(put32(put32(out, if (far) { low32 } else { size }), if (far) { low32 } else { at }), 0i64);
+  out = put16(put16(out, if far { 65535i64 } else { 1i64 }), if far { 65535i64 } else { 1i64 });
+  out = put16(put32(put32(out, if far { low32 } else { size }), if far { low32 } else { at }), 0i64);
   return out;
 }
 
@@ -698,7 +698,7 @@ function local_in(zone: tz.Zone, t: i64): Civil {
 
 function floor_div(a: i64, b: i64): i64 {
   let q = a / b;
-  if (a % b != 0i64 && a < 0i64 != b < 0i64) {
+  if a % b != 0i64 && a < 0i64 != b < 0i64 {
     return q - 1i64;
   }
   return q;
@@ -714,18 +714,18 @@ function civil(s: i64): Civil {
   let doy = doe - (365i64 * yoe + yoe / 4i64 - yoe / 100i64);
   let mp = (5i64 * doy + 2i64) / 153i64;
   let day = doy - (153i64 * mp + 2i64) / 5i64 + 1i64;
-  let month = if (mp < 10i64) { mp + 3i64 } else { mp - 9i64 };
-  let year = yoe + era * 400i64 + (if (month <= 2i64) { 1i64 } else { 0i64 });
+  let month = if mp < 10i64 { mp + 3i64 } else { mp - 9i64 };
+  let year = yoe + era * 400i64 + (if month <= 2i64 { 1i64 } else { 0i64 });
   let weeks = floor_div(days + 4i64, 7i64);
   return Civil { year: year, month: month, day: day, hour: rem / 3600i64, minute: rem / 60i64 % 60i64, second: rem % 60i64, weekday: days + 4i64 - weeks * 7i64 };
 }
 
 // The days from 1970-01-01 to a civil date.
 function days_from_civil(y0: i64, m: i64, d: i64): i64 {
-  let y = if (m <= 2i64) { y0 - 1i64 } else { y0 };
+  let y = if m <= 2i64 { y0 - 1i64 } else { y0 };
   let era = floor_div(y, 400i64);
   let yoe = y - era * 400i64;
-  let mp = if (m > 2i64) { m - 3i64 } else { m + 9i64 };
+  let mp = if m > 2i64 { m - 3i64 } else { m + 9i64 };
   let doy = (153i64 * mp + 2i64) / 5i64 + d - 1i64;
   let doe = yoe * 365i64 + yoe / 4i64 - yoe / 100i64 + doy;
   return era * 146097i64 + doe - 719468i64;
@@ -734,9 +734,9 @@ function days_from_civil(y0: i64, m: i64, d: i64): i64 {
 // time2dos(): the MS-DOS date and time of `t` in local time, where 0 is
 // `now`.
 pub function time2dos(t: i64, now: i64): i64 {
-  let c = local(if (t == 0i64) { now } else { t });
+  let c = local(if t == 0i64 { now } else { t });
   let years = c.year - 1900i64;
-  if (years < 80i64 || years > 207i64) {
+  if years < 80i64 || years > 207i64 {
     return 0i64;
   }
   return years - 80i64 << 25 | c.month << 21 | c.day << 16 | c.hour << 11 | c.minute << 5 | c.second + 1i64 >> 1;
@@ -745,16 +745,16 @@ pub function time2dos(t: i64, now: i64): i64 {
 // dos2time(): the Unix time of a local MS-DOS date and time, where 0 is
 // `now`.
 pub function dos2time(dos: i64, now: i64): i64 {
-  if (dos == 0i64) {
+  if dos == 0i64 {
     return now;
   }
   // mktime() carries a month of 0 or of 13 to 15 into the year.
   let m = dos >> 21 & 15i64;
   let y = (dos >> 25 & 127i64) + 1980i64;
-  if (m == 0i64) {
+  if m == 0i64 {
     m = 12i64;
     y -= 1i64;
-  } else if (m > 12i64) {
+  } else if m > 12i64 {
     m -= 12i64;
     y += 1i64;
   }
@@ -764,20 +764,20 @@ pub function dos2time(dos: i64, now: i64): i64 {
   let guess = secs - zone.offset_at(time.timestamp_from_unix(secs)) as i64;
   let entry = zone.entry_at(time.timestamp_from_unix(guess));
   let other = secs - entry.off as i64;
-  if (other == guess) {
+  if other == guess {
     return guess;
   }
   let other_entry = zone.entry_at(time.timestamp_from_unix(other));
-  if (other + other_entry.off as i64 == secs) {
+  if other + other_entry.off as i64 == secs {
     return other;
   }
   // Neither instant has the requested clock reading. Like mktime with
   // tm_isdst=-1, choose the daylight side of a gap, including negative DST.
   // With no DST change (a date-line jump), carry the time forward.
-  if (entry.dst != other_entry.dst) {
-    return if (entry.dst) { guess } else { other };
+  if entry.dst != other_entry.dst {
+    return if entry.dst { guess } else { other };
   }
-  return if (guess > other) { guess } else { other };
+  return if guess > other { guess } else { other };
 }
 
 // ctime() without its newline, as "Thu Nov 14 13:25:01 2026".
@@ -832,7 +832,7 @@ struct In {
 }
 
 function get1(data: u8[], r: In): (i64, In) {
-  if (r.at >= data.len()) {
+  if r.at >= data.len() {
     return (0i64, In { ...r, eof: true });
   }
   return (data[r.at] as i64, In { ...r, at: r.at + 1 });
@@ -852,7 +852,7 @@ function get4(data: u8[], r: In): (i64, In) {
 
 // SKIP: false when the input ends first.
 function skip(data: u8[], r: In, n: i64): (bool, In) {
-  if (r.at as i64 + n > data.len() as i64) {
+  if r.at as i64 + n > data.len() as i64 {
     return (false, In { at: data.len(), eof: true });
   }
   return (true, In { ...r, at: r.at + n as i32 });
@@ -872,28 +872,28 @@ function no_header(form: i32, at: i32): Header {
 // of 0.
 pub function get_header(data: u8[], at: i32, save: bool, form: i32, now: i64): Header {
   let h = no_header(form, at);
-  if (at >= data.len()) {
+  if at >= data.len() {
     return h;
   }
-  if (at + 1 >= data.len()) {
+  if at + 1 >= data.len() {
     return Header { ...h, method: -2, next: at + 1 };
   }
   let magic = data[at] as i32 << 8 | data[at + 1] as i32;
-  if (magic % 31 == 0 && (magic & 36640) == 2048) {
+  if magic % 31 == 0 && (magic & 36640) == 2048 {
     return Header { ...h, method: 8, form: 1, next: at + 2 };
   }
-  if (magic == 8093) {
+  if magic == 8093 {
     return Header { ...h, method: 257, form: -1, next: at + 2 };
   }
-  if (magic == 20555) {
+  if magic == 20555 {
     return zip_header_of(data, at + 2, save, h, now);
   }
-  if (magic != 8075) {
+  if magic != 8075 {
     return Header { ...h, method: -2, next: at + 1 };
   }
   // A memory feed is already at EOF and never calls a reader.
   let f = Feed { ...memory_feed(data), at: at };
-  return match (gzip_fields(f, save, h)) { Ok((_, header)) => header, Err(_) => Header { ...h, method: -3, next: data.len() } };
+  return match gzip_fields(f, save, h) { Ok((_, header)) => header, Err(_) => Header { ...h, method: -3, next: data.len() } };
 }
 
 // It keeps the branches of get_header() of pigz in their order, to check against it.
@@ -901,26 +901,26 @@ pub function get_header(data: u8[], at: i32, save: bool, form: i32, now: i64): H
 function zip_header_of(data: u8[], at: i32, save: bool, h0: Header, now: i64): Header {
   let h = h0;
   let (sig, r) = get2(data, In { at: at, eof: false });
-  if (r.eof) {
+  if r.eof {
     return Header { ...h, method: -3, next: r.at };
   }
-  if (sig == 513i64 || sig == 2054i64) {
+  if sig == 513i64 || sig == 2054i64 {
     return Header { ...h, method: -5, next: r.at };
   }
-  if (sig != 1027i64) {
+  if sig != 1027i64 {
     return Header { ...h, method: -4, next: r.at };
   }
   let (ok, r1) = skip(data, r, 2i64);
-  if (!ok) {
+  if !ok {
     return Header { ...h, method: -3, next: r1.at };
   }
   let (flags, r2) = get2(data, r1);
-  if ((flags & 63472i64) != 0i64) {
+  if (flags & 63472i64) != 0i64 {
     return Header { ...h, method: -4, next: r2.at };
   }
   let (low, r3) = get1(data, r2);
   let (high, r4) = get1(data, r3);
-  let method = if (high != 0i64 || (flags & 1i64) != 0i64) { 256 } else { low as i32 };
+  let method = if high != 0i64 || (flags & 1i64) != 0i64 { 256 } else { low as i32 };
   let (dos, r5) = get4(data, r4);
   let (crc, r6) = get4(data, r5);
   let (clen, r7) = get4(data, r6);
@@ -928,29 +928,29 @@ function zip_header_of(data: u8[], at: i32, save: bool, h0: Header, now: i64): H
   let (fname, r9) = get2(data, r8);
   let (extra, r10) = get2(data, r9);
   h = Header { ...h, zip_crc: crc, zip_clen: clen, zip_ulen: ulen, zip64: false };
-  if (save) {
+  if save {
     h = Header { ...h, stamp: dos2time(dos, now) };
   }
   let r11 = r10;
-  if (save) {
-    if (r10.eof || r10.at as i64 + fname > data.len() as i64) {
+  if save {
+    if r10.eof || r10.at as i64 + fname > data.len() as i64 {
       return Header { ...h, method: -3, next: data.len() };
     }
     let end = r10.at + fname as i32;
     let nul = __memchr_bytes(data[r10.at:end], 0, 0);
-    let length = if (nul < 0) { fname as i32 } else { nul };
+    let length = if nul < 0 { fname as i32 } else { nul };
     h = Header { ...h, name: Some(array.slice(data, r10.at, r10.at + length)) };
     r11 = In { ...r10, at: end };
   } else {
     let (ok2, rs) = skip(data, r10, fname);
-    if (!ok2) {
+    if !ok2 {
       return Header { ...h, method: -3, next: rs.at };
     }
     r11 = rs;
   }
   let (h2, r12) = read_extra(data, r11, extra, save, h);
   let form = 2 + ((flags & 8i64) >> 3) as i32;
-  if (r12.eof) {
+  if r12.eof {
     return Header { ...h2, method: -3, form: form, next: r12.at };
   }
   return Header { ...h2, method: method, form: form, next: r12.at };
@@ -964,29 +964,29 @@ function read_extra(data: u8[], r0: In, len0: i64, save: bool, h0: Header): (Hea
   let r = r0;
   let len = len0;
   let low32 = 4294967295i64;
-  while (len >= 4i64) {
+  while len >= 4i64 {
     let (id, ra) = get2(data, r);
     let (size0, rb) = get2(data, ra);
     r = rb;
-    if (r.eof) {
+    if r.eof {
       return (h, r);
     }
     len -= 4i64;
     let size = size0;
-    if (size > len) {
+    if size > len {
       break;
     }
     len -= size;
-    if (id == 1i64) {
+    if id == 1i64 {
       h = Header { ...h, zip64: true };
-      if (h.zip_ulen == low32 && size >= 8i64) {
+      if h.zip_ulen == low32 && size >= 8i64 {
         let (v, rc) = get4(data, r);
         let (_, rd) = skip(data, rc, 4i64);
         h = Header { ...h, zip_ulen: v };
         r = rd;
         size -= 8i64;
       }
-      if (h.zip_clen == low32 && size >= 8i64) {
+      if h.zip_clen == low32 && size >= 8i64 {
         let (v, rc) = get4(data, r);
         let (_, rd) = skip(data, rc, 4i64);
         h = Header { ...h, zip_clen: v };
@@ -994,19 +994,19 @@ function read_extra(data: u8[], r0: In, len0: i64, save: bool, h0: Header): (Hea
         size -= 8i64;
       }
     }
-    if (save) {
-      if ((id == 13i64 || id == 22613i64) && size >= 8i64) {
+    if save {
+      if (id == 13i64 || id == 22613i64) && size >= 8i64 {
         let (_, rc) = skip(data, r, 4i64);
         let (v, rd) = get4(data, rc);
         h = Header { ...h, stamp: tolong(v) };
         r = rd;
         size -= 8i64;
       }
-      if (id == 21589i64 && size >= 5i64) {
+      if id == 21589i64 && size >= 5i64 {
         size -= 1i64;
         let (bits, rc) = get1(data, r);
         r = rc;
-        if ((bits & 1i64) != 0i64) {
+        if (bits & 1i64) != 0i64 {
           let (v, rd) = get4(data, r);
           h = Header { ...h, stamp: tolong(v) };
           r = rd;
@@ -1016,7 +1016,7 @@ function read_extra(data: u8[], r0: In, len0: i64, save: bool, h0: Header): (Hea
     }
     let (ok, re) = skip(data, r, size);
     r = re;
-    if (!ok) {
+    if !ok {
       return (h, r);
     }
   }
@@ -1029,22 +1029,22 @@ function gzip_prefix(data: u8[], at: i32, save: bool, h0: Header): (Header, i64,
   let h = h0;
   let (method, r1) = get1(data, In { at: at + 2, eof: false });
   let (flags, r2) = get1(data, r1);
-  if ((flags & 224i64) != 0i64) {
+  if (flags & 224i64) != 0i64 {
     return (Header { ...h, method: -4, next: r2.at }, flags, r2);
   }
   let (stamp, r3) = get4(data, r2);
-  if (save) {
+  if save {
     h = Header { ...h, stamp: tolong(stamp) };
   }
   let (ok, r4) = skip(data, r3, 2i64);
-  if (!ok) {
+  if !ok {
     return (Header { ...h, method: -3, next: r4.at }, flags, r4);
   }
   let r = r4;
-  if ((flags & 4i64) != 0i64) {
+  if (flags & 4i64) != 0i64 {
     let (n, r5) = get2(data, r);
     let (ok2, r6) = skip(data, r5, n);
-    if (!ok2) {
+    if !ok2 {
       return (Header { ...h, method: -3, next: r6.at }, flags, r6);
     }
     r = r6;
@@ -1054,19 +1054,19 @@ function gzip_prefix(data: u8[], at: i32, save: bool, h0: Header): (Header, i64,
 
 function zero_at(data: u8[], from: i32): Option[i32] {
   let at = __memchr_bytes(data, 0, from);
-  return if (at >= 0) { Some(at) } else { None };
+  return if at >= 0 { Some(at) } else { None };
 }
 
 // The message that pigz prints for a header that get_header() refused,
 // after "skipping: ".
 pub function header_refusal(method: i32, path: string): string {
-  if (method == -6) {
+  if method == -6 {
     return path + " corrupt: header crc error";
   }
-  if (method == -1) {
+  if method == -1 {
     return path + " empty";
   }
-  if (method < 0) {
+  if method < 0 {
     return path + " unrecognized format";
   }
   return path + " unknown compression method";
@@ -1077,25 +1077,25 @@ pub function header_refusal(method: i32, path: string): string {
 // shorter.
 pub function tail_of(own feed: Feed, n: i32): Result[(i64, u8[]), Fail] {
   let f = feed;
-  while (!f.ended) {
+  while !f.ended {
     let chunk = f.read(READ_SIZE)?;
-    if (chunk.len() == 0) {
+    if chunk.len() == 0 {
       break;
     }
     let start = f.start + f.buf.len() as i64;
     let next = Feed { ...f, buf: chunk, at: 0, start: start };
-    if (chunk.len() < n) {
+    if chunk.len() < n {
       // Batch short reads before preserving the part of the old trailer we need.
       next = fill(next, READ_SIZE)?;
       let keep = (n - next.buf.len()).min(f.buf.len() - f.at);
-      if (keep > 0) {
+      if keep > 0 {
         let buf = __bytes_into(__alloc_u8(keep + next.buf.len()), 0, f.buf, f.buf.len() - keep, keep);
         next = Feed { ...next, buf: __bytes_into(buf, keep, next.buf, 0, next.buf.len()), start: start - keep as i64 };
       }
     }
     f = next;
   }
-  let from = if (f.buf.len() - n > f.at) { f.buf.len() - n } else { f.at };
+  let from = if f.buf.len() - n > f.at { f.buf.len() - n } else { f.at };
   return Ok((f.start + f.buf.len() as i64, array.slice(f.buf, from, f.buf.len())));
 }
 
@@ -1138,23 +1138,23 @@ pub function memory_feed(data: u8[]): Feed {
 // The feed with at least `need` bytes after `at`, or with all of the input
 // when the input has fewer.
 pub function fill(own f: Feed, need: i32): Result[Feed, Fail] {
-  if (f.ended || f.buf.len() - f.at >= need) {
+  if f.ended || f.buf.len() - f.at >= need {
     return Ok(f);
   }
   let remaining = f.buf.len() - f.at;
   let rest: u8[] = [];
-  if (f.at == 0) {
+  if f.at == 0 {
     rest = f.buf;
-  } else if (remaining > 0) {
+  } else if remaining > 0 {
     rest = __bytes_into(__alloc_u8(remaining), 0, f.buf, f.at, remaining);
   }
   let ended = false;
-  while (!ended && rest.len() < need) {
-    let want = if (need - rest.len() > READ_SIZE) { need - rest.len() } else { READ_SIZE };
+  while !ended && rest.len() < need {
+    let want = if need - rest.len() > READ_SIZE { need - rest.len() } else { READ_SIZE };
     let chunk = f.read(want)?;
-    if (chunk.len() == 0) {
+    if chunk.len() == 0 {
       ended = true;
-    } else if (rest.len() == 0) {
+    } else if rest.len() == 0 {
       rest = chunk;
     } else {
       rest = rest.concat(chunk);
@@ -1165,7 +1165,7 @@ pub function fill(own f: Feed, need: i32): Result[Feed, Fail] {
 
 // The feed with all of the rest of the input after `at`.
 pub function fill_all(own f: Feed): Result[Feed, Fail] {
-  while (!f.ended) {
+  while !f.ended {
     let need = f.buf.len() - f.at + READ_SIZE;
     f = fill(f, need)?;
   }
@@ -1178,10 +1178,10 @@ pub function copy_rest(own f: Feed, out: (u8[]) => Result[(), Fail]): Result[i64
   let total = 0i64;
   loop {
     f = fill(f, 1)?;
-    if (f.buf.len() == f.at) {
+    if f.buf.len() == f.at {
       return Ok(total);
     }
-    let part = if (f.at == 0) {
+    let part = if f.at == 0 {
       f.buf
     } else {
       __bytes_into(__alloc_u8(f.buf.len() - f.at), 0, f.buf, f.at, f.buf.len() - f.at)
@@ -1218,7 +1218,7 @@ function failed(members: Member[], why: string): Decoded {
 // A table with one arm for each inflate message.
 // fern-lint: allow cyclomatic-complexity
 function zlib_message(what: string): string {
-  return match (what) {
+  return match what {
     "a reserved block type" => "invalid block type",
     "a stored block's length and its complement disagree" => "invalid stored block lengths",
     "too many length or distance codes" => "too many length or distance symbols",
@@ -1244,7 +1244,7 @@ pub const HEADER_NEED: i32 = 131136;
 pub function read_header(own feed: Feed, save: bool, form: i32, now: i64): Result[(Feed, Header), Fail] {
   let f = fill(feed, HEADER_NEED)?;
   let at = f.at;
-  if (f.buf.len() - at >= 2 && f.buf[at] == 31u8 && f.buf[at + 1] == 139u8) {
+  if f.buf.len() - at >= 2 && f.buf[at] == 31u8 && f.buf[at + 1] == 139u8 {
     return gzip_fields(f, save, no_header(form, at));
   }
   let h = get_header(f.buf, at, save, form, now);
@@ -1257,20 +1257,20 @@ function gzip_fields(own feed: Feed, save: bool, first: Header): Result[(Feed, H
   let f = feed;
   let at = f.at;
   let (h, flags, prefix) = gzip_prefix(f.buf, at, save, first);
-  if (h.method < 0) {
+  if h.method < 0 {
     return Ok((f, h));
   }
-  if ((flags & (2i64 | 8i64 | 16i64)) == 0i64) {
+  if (flags & (2i64 | 8i64 | 16i64)) == 0i64 {
     return Ok((f, Header { ...h, form: 0, next: prefix.at }));
   }
   let checked = (flags & 2i64) != 0i64;
   let crc = crc32.new();
-  if (checked) {
+  if checked {
     crc = crc.update(f.buf[at:prefix.at]);
   }
   f = Feed { ...f, at: prefix.at };
   for flag in [8i64, 16i64] {
-    if ((flags & flag) == 0i64) {
+    if (flags & flag) == 0i64 {
       continue;
     }
     let (next_feed, next_crc, bytes) = gzip_text(f, crc, checked, save)?;
@@ -1279,8 +1279,8 @@ function gzip_fields(own feed: Feed, save: bool, first: Header): Result[(Feed, H
     let Some(value) = bytes else {
       return Ok((f, Header { ...h, method: -3, next: f.at }));
     };
-    if (save) {
-      h = if (flag == 8i64) { Header { ...h, name: Some(value) } } else { Header { ...h, comment: Some(value) } };
+    if save {
+      h = if flag == 8i64 { Header { ...h, name: Some(value) } } else { Header { ...h, comment: Some(value) } };
     }
   }
   return finish_gzip_header(f, h, checked, crc);
@@ -1292,39 +1292,39 @@ function gzip_text(own feed: Feed, crc: crc32.Crc32, checked: bool, save: bool):
   let value: u8[] = [];
   loop {
     f = fill(f, 1)?;
-    if (f.at == f.buf.len()) {
+    if f.at == f.buf.len() {
       return Ok((f, crc, None));
     }
     let stop = zero_at(f.buf, f.at);
     let end = stop.unwrap_or(f.buf.len());
-    if (save) {
+    if save {
       for b in f.buf[f.at:end] {
         value = value.append(b);
       }
     }
-    let next = if (stop.is_some()) { end + 1 } else { end };
-    if (checked) {
+    let next = if stop.is_some() { end + 1 } else { end };
+    if checked {
       crc = crc.update(f.buf[f.at:next]);
     }
     f = Feed { ...f, at: next };
-    if (stop.is_some()) {
+    if stop.is_some() {
       return Ok((f, crc, Some(value)));
     }
   }
 }
 
 function finish_gzip_header(own feed: Feed, h: Header, checked: bool, crc: crc32.Crc32): Result[(Feed, Header), Fail] {
-  if (!checked) {
+  if !checked {
     let header = Header { ...h, form: 0, next: feed.at };
     return Ok((feed, header));
   }
   let f = fill(feed, 2)?;
   let (expected, end) = get2(f.buf, In { at: f.at, eof: false });
   f = Feed { ...f, at: end.at };
-  if (expected != (crc.finish() as i64 & 65535i64)) {
+  if expected != (crc.finish() as i64 & 65535i64) {
     return Ok((f, Header { ...h, method: -6, next: end.at }));
   }
-  if (end.eof) {
+  if end.eof {
     return Ok((f, Header { ...h, method: -3, next: end.at }));
   }
   return Ok((f, Header { ...h, form: 0, next: f.at }));
@@ -1343,7 +1343,7 @@ function new_check(adler: bool): Check {
 }
 
 function check_add(own c: Check, part: u8[]): Check {
-  if (!c.adler) {
+  if !c.adler {
     return Check { ...c, crc: c.crc.update(part), len: c.len + part.len() as i64 };
   }
   let value = zd.adler32_update(c.value, part);
@@ -1351,7 +1351,7 @@ function check_add(own c: Check, part: u8[]): Check {
 }
 
 function check_value(c: Check): u32 {
-  return if (c.adler) { c.value } else { c.crc.finish() };
+  return if c.adler { c.value } else { c.crc.finish() };
 }
 
 // The deflate data of one member at the feed, with its output to `out`.
@@ -1372,13 +1372,13 @@ function inflate_member(own feed: Feed, adler: bool, out: (u8[]) => Result[(), F
     f = fill(f, 65536)?;
     let p = deflate.inflate_part(st, f.buf, f.at, f.ended);
     st = p.stream;
-    if (p.out.len() > 0) {
+    if p.out.len() > 0 {
       out(p.out)?;
       c = check_add(c, p.out);
     }
     clen += p.used as i64;
     f = Feed { ...f, at: f.at + p.used };
-    if (p.error.is_some() || p.done) {
+    if p.error.is_some() || p.done {
       return Ok(Inflated { feed: f, check: check_value(c), clen: clen, ulen: c.len, error: p.error });
     }
   }
@@ -1409,42 +1409,42 @@ pub function inflate_stream(own feed: Feed, first: Header, path: string, o: Opti
     }
     let find = o.list && o.verbosity >= 2;
     f = fill(f, 64)?;
-    let t = if (form > 1) { zip_trailer_of(f.buf, f.at, h, got.check, got.clen, got.ulen) } else { trailer_of(f.buf, f.at, form, got.check, got.ulen) };
-    if (t.error.len() > 0) {
+    let t = if form > 1 { zip_trailer_of(f.buf, f.at, h, got.check, got.clen, got.ulen) } else { trailer_of(f.buf, f.at, form, got.check, got.ulen) };
+    if t.error.len() > 0 {
       return Ok(failed(members, path + ": " + t.error));
     }
     f = Feed { ...f, at: t.pos };
-    if (form > 1) {
+    if form > 1 {
       let entries = zip_entries(Feed { ...f, at: t.pos }, got.check, find)?;
       more = entries.0;
       comment = entries.1;
     }
-    if (collect_members) {
+    if collect_members {
       members = members.append(Member { form: form, check: got.check, clen: got.clen, ulen: got.ulen });
     }
-    if (form != 0) {
+    if form != 0 {
       break;
     }
     let (next_feed, next) = read_header(f, false, form, now)?;
     f = next_feed;
     ret = next.method;
     form = next.form;
-    if (ret != 8) {
+    if ret != 8 {
       break;
     }
     h = Header { ...next, stamp: h.stamp, name: h.name, comment: h.comment };
     f = Feed { ...f, at: next.next };
   }
   let d = Decoded { ...decoded(members), comment: comment };
-  if (form == 0 && ret == -2 && o.force && o.pipeout && o.decode != 2 && !o.list) {
+  if form == 0 && ret == -2 && o.force && o.pipeout && o.decode != 2 && !o.list {
     copy_rest(f, out)?;
     return Ok(d);
   }
-  if (more) {
+  if more {
     return Ok(Decoded { ...d, warning: "warning: " + path + ": entries after the first were ignored", keep: true });
   }
   let rest = fill(f, 1)?;
-  if (o.verbosity > 1 && form == 0 && ret != -1 || form == 1 && rest.buf.len() > rest.at) {
+  if o.verbosity > 1 && form == 0 && ret != -1 || form == 1 && rest.buf.len() > rest.at {
     return Ok(Decoded { ...d, warning: "warning: " + path + ": trailing junk was ignored" });
   }
   return Ok(d);
@@ -1467,7 +1467,7 @@ function zip_trailer_of(data: u8[], at: i32, h: Header, check: u32, clen: i64, u
   let zcrc = h.zip_crc;
   let zclen = h.zip_clen;
   let zulen = h.zip_ulen;
-  if (h.form == 3) {
+  if h.form == 3 {
     let (a, r1) = get4(data, r);
     let (b, r2) = get4(data, r1);
     let (c, r3) = get4(data, r2);
@@ -1475,28 +1475,28 @@ function zip_trailer_of(data: u8[], at: i32, h: Header, check: u32, clen: i64, u
     zcrc = a;
     zclen = b;
     zulen = c;
-    let third = if (h.zip64) { clen >> 32 } else { ulen };
-    if (zcrc == SIG && (check as i64 != SIG || zclen == SIG && ((clen & low32) != SIG || zulen == SIG && third != SIG))) {
+    let third = if h.zip64 { clen >> 32 } else { ulen };
+    if zcrc == SIG && (check as i64 != SIG || zclen == SIG && ((clen & low32) != SIG || zulen == SIG && third != SIG)) {
       let (d, r4) = get4(data, r);
       r = r4;
       zcrc = zclen;
       zclen = zulen;
       zulen = d;
     }
-    if (h.zip64) {
+    if h.zip64 {
       let (e, r5) = get4(data, r);
       let (_, r6) = get4(data, r5);
       r = r6;
       zulen = e;
     }
-    if (r.eof) {
+    if r.eof {
       return trailer_error("corrupted entry -- missing trailer");
     }
   }
-  if (zcrc != check as i64) {
+  if zcrc != check as i64 {
     return trailer_error("corrupted entry -- crc32 mismatch");
   }
-  if (zclen != (clen & low32) || zulen != (ulen & low32)) {
+  if zclen != (clen & low32) || zulen != (ulen & low32) {
     return trailer_error("corrupted entry -- length mismatch");
   }
   return Trailer { pos: r.at, error: "" };
@@ -1505,35 +1505,35 @@ function zip_trailer_of(data: u8[], at: i32, h: Header, check: u32, clen: i64, u
 // The trailer of a zlib stream (form 1) or a gzip member.
 function trailer_of(data: u8[], at: i32, form: i32, check: u32, ulen: i64): Trailer {
   let r = In { at: at, eof: false };
-  if (form == 1) {
+  if form == 1 {
     let (a, r1) = get1(data, r);
     let (b, r2) = get1(data, r1);
     let (c, r3) = get1(data, r2);
     let (d, r4) = get1(data, r3);
-    if (r4.eof) {
+    if r4.eof {
       return trailer_error("corrupted -- missing trailer");
     }
-    if ((a << 24 | b << 16 | c << 8 | d) != check as i64) {
+    if (a << 24 | b << 16 | c << 8 | d) != check as i64 {
       return trailer_error("corrupted -- adler32 mismatch");
     }
     return Trailer { pos: r4.at, error: "" };
   }
   let (c, r1) = get4(data, r);
   let (l, r2) = get4(data, r1);
-  if (r2.eof) {
+  if r2.eof {
     return trailer_error("corrupted -- missing trailer");
   }
-  if (c != check as i64) {
+  if c != check as i64 {
     return trailer_error("corrupted -- crc32 mismatch");
   }
-  if (l != (ulen & 4294967295i64)) {
+  if l != (ulen & 4294967295i64) {
     return trailer_error("corrupted -- length mismatch");
   }
   return Trailer { pos: r2.at, error: "" };
 }
 
 function inflate_refusal(e: deflate.InflateError): string {
-  match (e) {
+  match e {
     deflate.Malformed(what) => {
       return "invalid deflate data (" + zlib_message(what) + ")";
     },
@@ -1554,10 +1554,10 @@ pub function zip_entries(own f: Feed, check: u32, find: bool): Result[(bool, Opt
   f = fill(f, 4)?;
   let (sig, r) = get4(f.buf, In { at: f.at, eof: false });
   let another = !r.eof && sig == 67324752i64;
-  if (!find) {
+  if !find {
     return Ok((another, None));
   }
-  if (sig != 33639248i64) {
+  if sig != 33639248i64 {
     f = Feed { ...f, at: r.at };
   }
   return Ok((another, find_zip_comment(f, check)?));
@@ -1569,18 +1569,18 @@ function find_zip_comment(own f: Feed, check: u32): Result[Option[u8[]], Fail] {
   loop {
     f = fill(f, 4)?;
     let Some(found) = central_at(f.buf, f.at) else {
-      if (f.ended) {
+      if f.ended {
         return Ok(None);
       }
       f = Feed { ...f, at: f.buf.len() - 3 };
       continue;
     };
     f = fill(Feed { ...f, at: found }, 46)?;
-    if (f.buf.len() - f.at < 46) {
+    if f.buf.len() - f.at < 46 {
       return Ok(None);
     }
     let head = f.at + 4;
-    if (le32(f.buf, head + 12) == check as i64 && le32(f.buf, head + 38) == 0i64) {
+    if le32(f.buf, head + 12) == check as i64 && le32(f.buf, head + 38) == 0i64 {
       let len = le16(f.buf, head + 28);
       let offset = 46 + le16(f.buf, head + 24) + le16(f.buf, head + 26);
       return read_zip_comment(f, offset, len);
@@ -1590,18 +1590,18 @@ function find_zip_comment(own f: Feed, check: u32): Result[Option[u8[]], Fail] {
 }
 
 function read_zip_comment(own f: Feed, offset: i32, len: i32): Result[Option[u8[]], Fail] {
-  if (len == 0) {
+  if len == 0 {
     return Ok(None);
   }
   f = fill(f, offset + len)?;
-  if (f.buf.len() - f.at < offset + len) {
+  if f.buf.len() - f.at < offset + len {
     return Ok(None);
   }
   let bytes = __bytes_into(__alloc_u8(len), 0, f.buf, f.at + offset, len);
   let at = __memchr_bytes(bytes, 0, 0);
-  if (at >= 0) {
+  if at >= 0 {
     for i in at..len {
-      if (bytes[i] == 0u8) {
+      if bytes[i] == 0u8 {
         bytes = bytes.with(i, b' ');
       }
     }
@@ -1611,15 +1611,15 @@ function read_zip_comment(own f: Feed, offset: i32, len: i32): Result[Option[u8[
 
 function central_at(data: u8[], from: i32): Option[i32] {
   let i = from;
-  while (i <= data.len() - 4) {
-    if (data[i + 3] != 2u8) {
+  while i <= data.len() - 4 {
+    if data[i + 3] != 2u8 {
       let last = __memchr_bytes(data, 2, i + 3);
-      if (last < 0) {
+      if last < 0 {
         break;
       }
       i = last - 3;
     }
-    if (data[i] == b'P' && data[i + 1] == b'K' && data[i + 2] == 1u8) {
+    if data[i] == b'P' && data[i + 1] == b'K' && data[i + 2] == 1u8 {
       return Some(i);
     }
     // The final byte (2) cannot start or occur inside the three-byte prefix.
@@ -1647,7 +1647,7 @@ struct Lzw {
 
 // The feed with at least 64 bytes after `pos`, or all that is left.
 function lzw_fill(own z: Lzw): Result[Lzw, Fail] {
-  if (z.f.ended || z.f.buf.len() - z.pos >= 64) {
+  if z.f.ended || z.f.buf.len() - z.pos >= 64 {
     return Ok(z);
   }
   let f = fill(Feed { ...z.f, at: z.pos }, 64)?;
@@ -1656,11 +1656,11 @@ function lzw_fill(own z: Lzw): Result[Lzw, Fail] {
 
 // The end of the buffered input, or no end when more input follows.
 function lzw_end(z: Lzw): i32 {
-  return if (z.f.ended) { z.f.buf.len() } else { 2147483647 };
+  return if z.f.ended { z.f.buf.len() } else { 2147483647 };
 }
 
 function lzw_flush(own z: Lzw, out: (u8[]) => Result[(), Fail]): Result[Lzw, Fail] {
-  if (z.pend.len() > 0) {
+  if z.pend.len() > 0 {
     out(z.pend)?;
   }
   return Ok(Lzw { ...z, pend: [], total: z.total + z.pend.len() as i64 });
@@ -1684,32 +1684,32 @@ const LZW_OUT: i32 = 32768;
 pub function unlzw(own feed: Feed, path: string, out: (u8[]) => Result[(), Fail]): Result[Decoded, Fail] {
   let at = feed.at;
   let z = lzw_fill(Lzw { f: feed, pos: at, pend: [], total: 0i64 })?;
-  if (z.pos >= lzw_end(z)) {
+  if z.pos >= lzw_end(z) {
     return lzw_failed(path + ": lzw premature end");
   }
   let flags = z.f.buf[z.pos] as i32;
   z = Lzw { ...z, pos: z.pos + 1 };
-  if ((flags & 96) != 0) {
+  if (flags & 96) != 0 {
     return lzw_failed(path + ": unknown lzw flags set");
   }
   let max = flags & 31;
-  if (max < 9 || max > 16) {
+  if max < 9 || max > 16 {
     return lzw_failed(path + ": lzw bits out of range");
   }
-  if (max == 9) {
+  if max == 9 {
     max = 10;
   }
   let block = (flags & 128) != 0;
   let mark = z.f.start + z.pos as i64;
   let bits = 9;
   let mask = 511;
-  let end = if (block) { 256 } else { 255 };
-  if (z.pos >= lzw_end(z)) {
+  let end = if block { 256 } else { 255 };
+  if z.pos >= lzw_end(z) {
     return Ok(decoded([Member { form: -1, check: 0u32, clen: z.f.start + z.f.buf.len() as i64 - 3i64, ulen: 0i64 }]));
   }
   let buf = z.f.buf[z.pos] as i32;
   let pos = z.pos + 1;
-  if (pos >= lzw_end(z)) {
+  if pos >= lzw_end(z) {
     return lzw_failed(path + ": lzw premature end");
   }
   buf += z.f.buf[pos] as i32 << 8;
@@ -1718,7 +1718,7 @@ pub function unlzw(own feed: Feed, path: string, out: (u8[]) => Result[(), Fail]
   let last = prev;
   buf >>= bits;
   let left = 16 - bits;
-  if (prev > 255) {
+  if prev > 255 {
     return lzw_failed(path + ": invalid lzw code");
   }
   z = Lzw { ...z, pos: pos, pend: z.pend.append(last as u8) };
@@ -1731,14 +1731,14 @@ pub function unlzw(own feed: Feed, path: string, out: (u8[]) => Result[(), Fail]
     let end_of = lzw_end(z);
     let data = z.f.buf;
     pos = z.pos;
-    if (end >= mask && bits < max) {
+    if end >= mask && bits < max {
       let rem = ((z.f.start + pos as i64 - mark) % (bits as i64)) as i32;
-      if (rem != 0) {
+      if rem != 0 {
         rem = bits - rem;
-        if (pos >= end_of) {
+        if pos >= end_of {
           break;
         }
-        if (rem > end_of - pos) {
+        if rem > end_of - pos {
           return lzw_failed(path + ": lzw premature end");
         }
         pos += rem;
@@ -1749,14 +1749,14 @@ pub function unlzw(own feed: Feed, path: string, out: (u8[]) => Result[(), Fail]
       bits += 1;
       mask = (mask << 1) + 1;
     }
-    if (pos >= end_of) {
+    if pos >= end_of {
       break;
     }
     buf += data[pos] as i32 << left;
     pos += 1;
     left += 8;
-    if (left < bits) {
-      if (pos >= end_of) {
+    if left < bits {
+      if pos >= end_of {
         return lzw_failed(path + ": lzw premature end");
       }
       buf += data[pos] as i32 << left;
@@ -1766,11 +1766,11 @@ pub function unlzw(own feed: Feed, path: string, out: (u8[]) => Result[(), Fail]
     let code = buf & mask;
     buf >>= bits;
     left -= bits;
-    if (code == 256 && block) {
+    if code == 256 && block {
       let rem = ((z.f.start + pos as i64 - mark) % (bits as i64)) as i32;
-      if (rem != 0) {
+      if rem != 0 {
         rem = bits - rem;
-        if (rem > end_of - pos) {
+        if rem > end_of - pos {
           return lzw_failed(path + ": lzw premature end");
         }
         pos += rem;
@@ -1786,8 +1786,8 @@ pub function unlzw(own feed: Feed, path: string, out: (u8[]) => Result[(), Fail]
     }
     // A literal is already in output order. The full-buffer case goes
     // through the normal flush path, which preserves partial output on errors.
-    if (code < 256 && z.pend.len() < LZW_OUT) {
-      if (end < mask) {
+    if code < 256 && z.pend.len() < LZW_OUT {
+      if end < mask {
         end += 1;
         prefix = prefix.with(end, prev);
         suffix = suffix.with(end, code as u8);
@@ -1799,20 +1799,20 @@ pub function unlzw(own feed: Feed, path: string, out: (u8[]) => Result[(), Fail]
     }
     let temp = code;
     stack = stack.truncate(0);
-    if (code > end) {
-      if (code != end + 1 || prev > end) {
+    if code > end {
+      if code != end + 1 || prev > end {
         return lzw_failed(path + ": invalid lzw code");
       }
       stack = stack.append(last as u8);
       code = prev;
     }
-    while (code >= 256) {
+    while code >= 256 {
       stack = stack.append(suffix[code]);
       code = prefix[code];
     }
     stack = stack.append(code as u8);
     last = code;
-    if (end < mask) {
+    if end < mask {
       end += 1;
       prefix = prefix.with(end, prev);
       suffix = suffix.with(end, last as u8);
@@ -1821,15 +1821,15 @@ pub function unlzw(own feed: Feed, path: string, out: (u8[]) => Result[(), Fail]
     let pend = z.pend;
     z = Lzw { ...z, pos: pos, pend: [] };
     let k = stack.len();
-    while (k > LZW_OUT - pend.len()) {
-      while (pend.len() < LZW_OUT) {
+    while k > LZW_OUT - pend.len() {
+      while pend.len() < LZW_OUT {
         k -= 1;
         pend = pend.append(stack[k]);
       }
       z = lzw_flush(Lzw { ...z, pend: pend }, out)?;
       pend = [];
     }
-    while (k > 0) {
+    while k > 0 {
       k -= 1;
       pend = pend.append(stack[k]);
     }
@@ -1860,7 +1860,7 @@ pub function listing_time(now: i64): ListingTime {
 // the first. `name` is the name in the header, if any.
 // It keeps the branches of show_info() of pigz in their order, to check against it.
 pub function show_info(l: Listing, o: Options, path: string, name: Option[u8[]], stamp: i64, clock: ListingTime, form: i32, method: i32, check: u32, clen: i64, len: i64, cont: bool, comment: Option[u8[]]): Listing {
-  if (o.verbosity == 0) {
+  if o.verbosity == 0 {
     return Listing { ...l, first: false };
   }
   let row = buf_new(l.text.len() + 128);
@@ -1874,13 +1874,13 @@ pub function show_info(l: Listing, o: Options, path: string, name: Option[u8[]],
 // Append one visible row directly to the caller's output buffer.
 // fern-lint: allow cyclomatic-complexity
 pub function append_info(row: usize, first: bool, o: Options, path: string, name: Option[u8[]], stamp: i64, clock: ListingTime, form: i32, method: i32, check: u32, clen: i64, len: i64, cont: bool, comment: Option[u8[]]): () {
-  if (first) {
-    if (o.verbosity > 1) {
+  if first {
+    if o.verbosity > 1 {
       buf_push(row, "method    check    timestamp    ");
     }
     buf_push(row, "compressed   original reduced  name\n");
   }
-  if (o.verbosity > 1) {
+  if o.verbosity > 1 {
     append_method(row, o, form, method, check);
     buf_push(row, stamp_text(stamp, clock, cont));
     buf_push(row, "  ");
@@ -1890,7 +1890,7 @@ pub function append_info(row: usize, first: bool, o: Options, path: string, name
   let out_tot = len as u64;
   let unknown = form == 3 && o.decode == 0 || method == 8 && in_tot > out_tot + (out_tot >> 10u64) + 12u64 || method == 257 && in_tot > out_tot + (out_tot >> 1u64) + 3u64;
   append_lengths(row, clen, len);
-  if (unknown) {
+  if unknown {
     buf_push(row, "?  unk    ");
   } else {
     append_percent(row, len, clen);
@@ -1898,7 +1898,7 @@ pub function append_info(row: usize, first: bool, o: Options, path: string, name
   }
   append_tag(row, o, path, name, cont);
   buf_push(row, "\n");
-  if (o.verbosity > 1) {
+  if o.verbosity > 1 {
     if let Some(c) = comment {
       buf_push_bytes_range(row, c, 0, c.len());
       buf_push(row, "\n");
@@ -1910,7 +1910,7 @@ pub function append_info(row: usize, first: bool, o: Options, path: string, name
 function append_length(row: usize, v: u64): () {
   let padding = 9;
   let digits = v;
-  while (digits >= 10u64 && padding > 0) {
+  while digits >= 10u64 && padding > 0 {
     digits /= 10u64;
     padding -= 1;
   }
@@ -1927,13 +1927,13 @@ function append_lengths(row: usize, clen: i64, len: i64): () {
 // The name in a listing: the name in the header, or the name of the input
 // without its suffix, cut to 48 bytes, or to 16 with -v.
 function append_tag(row: usize, o: Options, path: string, name: Option[u8[]], cont: bool): () {
-  if (cont) {
+  if cont {
     buf_push(row, "<...>");
     return;
   }
-  let max = if (o.verbosity > 1) { 16 } else { 48 };
+  let max = if o.verbosity > 1 { 16 } else { 48 };
   if let Some(saved) = name {
-    if (saved.len() > max) {
+    if saved.len() > max {
       buf_push_bytes_range(row, saved, 0, max - 3);
       buf_push(row, "...");
     } else {
@@ -1944,12 +1944,12 @@ function append_tag(row: usize, o: Options, path: string, name: Option[u8[]], co
   let suffix = compressed_suffix(path);
   let n = path.len() - suffix;
   let tar = suffix == 4 && path.ends_with(".tgz");
-  if (n > max || tar && n > max - 4) {
+  if n > max || tar && n > max - 4 {
     buf_push_range(row, path, 0, max - 3);
     buf_push(row, "...");
   } else {
     buf_push_range(row, path, 0, n);
-    if (tar) {
+    if tar {
       buf_push(row, ".tar");
     }
   }
@@ -1958,10 +1958,10 @@ function append_tag(row: usize, o: Options, path: string, name: Option[u8[]], co
 // The time in a listing: the month, the day and the time, or the year for
 // another year than now.
 function stamp_text(stamp: i64, clock: ListingTime, cont: bool): string {
-  if (stamp == 0i64 || cont) {
+  if stamp == 0i64 || cont {
     return "------ -----";
   }
-  let local = match (clock.local.get()) {
+  let local = match clock.local.get() {
     Some(saved) => saved,
     None => {
       let zone = tz.local_zone();
@@ -1972,7 +1972,7 @@ function stamp_text(stamp: i64, clock: ListingTime, cont: bool): string {
   };
   let date = local_in(local.zone, stamp);
   let day = month_day(date);
-  if (date.year != local.year) {
+  if date.year != local.year {
     return day + "  " + date.year.to_string().take(4);
   }
   return day + " " + two(date.hour) + ":" + two(date.minute);
@@ -1980,16 +1980,16 @@ function stamp_text(stamp: i64, clock: ListingTime, cont: bool): string {
 
 // The method and the check in a verbose listing.
 function append_method(row: usize, o: Options, form: i32, method: i32, check: u32): () {
-  if (form < 1 && method == 257) {
+  if form < 1 && method == 257 {
     buf_push(row, "lzw     --------  ");
     return;
   }
-  buf_push(row, if (form > 1) { "zip" } else if (form == 1) { "zlib" } else { "gzip" });
-  let width = if (form > 1) { 3 } else { 2 };
+  buf_push(row, if form > 1 { "zip" } else if form == 1 { "zlib" } else { "gzip" });
+  let width = if form > 1 { 3 } else { 2 };
   let number = method.to_string();
   buf_push_range(row, "   ", 0, (width - number.len()).max(0));
   buf_push(row, number);
-  if (form == 3 && o.decode == 0) {
+  if form == 3 && o.decode == 0 {
     buf_push(row, "  --------  ");
   } else {
     buf_push(row, "  ");
@@ -2009,7 +2009,7 @@ pub function show_total(l: Listing, o: Options, check: u32, clen: i64, len: i64)
 }
 
 pub function append_total(row: usize, o: Options, check: u32, clen: i64, len: i64): () {
-  if (o.verbosity > 1) {
+  if o.verbosity > 1 {
     buf_push(row, "        ");
     append_check(row, check);
     buf_push(row, "                ");
@@ -2021,7 +2021,7 @@ pub function append_total(row: usize, o: Options, check: u32, clen: i64, len: i6
 
 function append_check(row: usize, check: u32): () {
   let shift = 28;
-  while (shift >= 0) {
+  while shift >= 0 {
     let digit = (check >> shift as u32 & 15u32) as i32;
     buf_push_byte(row, "0123456789abcdef"[digit] as i32);
     shift -= 4;
@@ -2031,8 +2031,8 @@ function append_check(row: usize, check: u32): () {
 // printf("%6.1f%%") of 100 * (len - clen) / len, with -inf% and -nan% when
 // len is 0, as glibc prints them. clen is unsigned.
 function append_percent(row: usize, len: i64, clen: i64): () {
-  if (len == 0i64) {
-    buf_push(row, if (clen == 0i64) { "   -nan%" } else { "   -inf%" });
+  if len == 0i64 {
+    buf_push(row, if clen == 0i64 { "   -nan%" } else { "   -inf%" });
     return;
   }
   let red = 100.0 * (len as f64 - (clen as u64) as f64) / (len as f64);
@@ -2049,7 +2049,7 @@ function fixed1(x: f64): string {
   let q = x * 4.0;
   let odd = q == q.floor() && (q / 2.0).floor() * 2.0 != q;
   let end = text.len() - 1;
-  if (odd && (text[end] - b'0') % 2u8 == 1u8) {
+  if odd && (text[end] - b'0') % 2u8 == 1u8 {
     // The last digit is odd, so moving one tenth toward zero needs no borrow.
     let bytes = text.bytes().with(end, text[end] - 1u8);
     return unsafe { string_from_bytes_unchecked(bytes) };
@@ -2071,14 +2071,14 @@ function multmodp(a: u32, b0: u32): u32 {
   let p = 0u32;
   let b = b0;
   loop {
-    if ((a & m) != 0u32) {
+    if (a & m) != 0u32 {
       p ^= b;
-      if ((a & m - 1u32) == 0u32) {
+      if (a & m - 1u32) == 0u32 {
         break;
       }
     }
     m >>= 1u32;
-    b = if ((b & 1u32) != 0u32) { b >> 1u32 ^ 3988292384u32 } else { b >> 1u32 };
+    b = if (b & 1u32) != 0u32 { b >> 1u32 ^ 3988292384u32 } else { b >> 1u32 };
   }
   return p;
 }
@@ -2099,12 +2099,12 @@ const X2N_TABLE: u32[] = [
 // COMB of pigz: the check of two runs of data from the check of each, and
 // the length of the second. `adler` combines Adler-32, else CRC-32.
 pub function crc_combine(check1: u32, check2: u32, len2: i64, adler: bool): u32 {
-  if (!adler) {
+  if !adler {
     // Each set bit in the byte count advances the first CRC by one
     // table factor. A power-of-two worker block needs just one multiply.
     let n = len2 as u64;
     let crc = check1;
-    while (n != 0u64) {
+    while n != 0u64 {
       let bit = n.trailing_zeros();
       crc = multmodp(X2N_TABLE[bit + 3 & 31], crc);
       n &= n - 1u64;
@@ -2119,16 +2119,16 @@ pub function crc_combine(check1: u32, check2: u32, len2: i64, adler: bool): u32 
   let sum2 = rem * sum1 % base;
   sum1 += (a2 & 65535i64) + base - 1i64;
   sum2 += (a1 >> 16 & 65535i64) + (a2 >> 16 & 65535i64) + base - rem;
-  if (sum1 >= base) {
+  if sum1 >= base {
     sum1 -= base;
   }
-  if (sum1 >= base) {
+  if sum1 >= base {
     sum1 -= base;
   }
-  if (sum2 >= base << 1) {
+  if sum2 >= base << 1 {
     sum2 -= base << 1;
   }
-  if (sum2 >= base) {
+  if sum2 >= base {
     sum2 -= base;
   }
   return (sum1 | sum2 << 16) as u32;

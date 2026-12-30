@@ -10,7 +10,7 @@ import "./ai_chat_vectors";
 import "./ai_tokenizer_vectors";
 
 function text_of(hexadecimal: string): string {
-  match (hex.decode(hexadecimal)) {
+  match hex.decode(hexadecimal) {
     Ok(raw) => {
       return utf8.from_bytes_lossy(raw);
     },
@@ -21,13 +21,13 @@ function text_of(hexadecimal: string): string {
 }
 
 function message(role: string, text: string): chat.Message {
-  if (role == "system") {
+  if role == "system" {
     return chat.system(text);
   }
-  if (role == "assistant") {
+  if role == "assistant" {
     return chat.assistant(text);
   }
-  if (role == "tool") {
+  if role == "tool" {
     return chat.tool(text);
   }
   return chat.user(text);
@@ -46,7 +46,7 @@ function test_prompts(): test.TestOutcome {
   let count = 0;
   for c in ai_chat_vectors.cases() {
     let got = hex.encode(t.prompt(talk(c), c.start_answer).as_bytes());
-    if (got != c.prompt) {
+    if got != c.prompt {
       return test.fail("the conversation " + count.to_string() + " gives the prompt " + got + ", not " + c.prompt);
     }
     count += 1;
@@ -66,7 +66,7 @@ function test_qwen_prompts(): test.TestOutcome {
       messages = messages.append(message(c.roles[i], text_of(c.texts[i])));
     }
     let got = hex.encode(chat.qwen3(c.thinks).prompt_with(all.slice(0, c.tools), messages, c.start_answer).as_bytes());
-    if (got != c.prompt) {
+    if got != c.prompt {
       return test.fail("the conversation " + count.to_string() + " gives the prompt " + text_of(got) + ", not " + text_of(c.prompt));
     }
     count += 1;
@@ -119,7 +119,7 @@ function numbers(ids: i32[]): string {
 // in the tokenizer of the checkpoint.
 function test_tokens(): test.TestOutcome {
   let file = "{\"normalizer\":null,\"pre_tokenizer\":{\"type\":\"Sequence\",\"pretokenizers\":[{\"type\":\"Digits\",\"individual_digits\":true},{\"type\":\"ByteLevel\",\"add_prefix_space\":false,\"use_regex\":true}]},\"post_processor\":null,\"decoder\":{\"type\":\"ByteLevel\"},\"added_tokens\":" + ai_tokenizer_vectors.added() + ",\"model\":" + ai_tokenizer_vectors.model() + "}";
-  let tok = match (tokenizer.parse(file)) {
+  let tok = match tokenizer.parse(file) {
     Ok(tok) => tok,
     Err(e) => {
       return test.fail(e.message());
@@ -128,7 +128,7 @@ function test_tokens(): test.TestOutcome {
   let t = chat.smollm2();
   for c in ai_chat_vectors.cases() {
     let got = numbers(tok.encode(t.prompt(talk(c), c.start_answer)));
-    if (got != numbers(c.ids)) {
+    if got != numbers(c.ids) {
       return test.fail("the prompt " + c.prompt + " gives the tokens " + got + ", not " + numbers(c.ids));
     }
   }
@@ -156,7 +156,7 @@ function test_templates(): test.TestOutcome {
 }
 
 function stop_text(text: string): string {
-  match (chat.stops(text)) {
+  match chat.stops(text) {
     Ok(ids) => {
       return numbers(ids);
     },

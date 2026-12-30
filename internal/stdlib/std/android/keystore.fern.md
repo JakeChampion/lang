@@ -55,10 +55,10 @@ function failure(reason: string): jni.JavaError {
 }
 
 function session(e: jni.Env, alias: string): Result[bindings.Classes, jni.JavaError] {
-  if (alias.len() == 0 || e.is_null()) {
+  if alias.len() == 0 || e.is_null() {
     return Err(failure("expected an alias and a JNI environment"));
   }
-  if (!jni.push_local_frame(e, 64)) {
+  if !jni.push_local_frame(e, 64) {
     return Err(failure("cannot create JNI local frame"));
   }
   let classes = bindings.classes(e);
@@ -114,8 +114,8 @@ pub function ensure_key_with_options(e: jni.Env, alias: string, options: KeyOpti
   lock(e, c)?;
   defer unlock(e, c.key_store.class.borrow());
   let existing = lookup(e, c, alias)?;
-  if (!existing.is_null()) {
-    if (options.unlocked_device_required || options.user_authentication_required || options.strongbox_required) {
+  if !existing.is_null() {
+    if options.unlocked_device_required || options.user_authentication_required || options.strongbox_required {
       return Err(failure("cannot apply key generation requirements to an existing alias"));
     }
     return Ok(());
@@ -143,13 +143,13 @@ function key_parameters(e: jni.Env, c: bindings.Classes, alias: string, options:
 
 function restricted(e: jni.Env, c: bindings.Classes, builder: bindings.KeyGenParameterSpec_Builder, options: KeyOptions): Result[jni.Object, jni.JavaError] {
   let spec = c.key_gen_parameter_spec_builder;
-  if (options.unlocked_device_required) {
+  if options.unlocked_device_required {
     spec.set_unlocked_device_required(e, builder, true)?;
   }
-  if (options.user_authentication_required) {
+  if options.user_authentication_required {
     spec.set_user_authentication_required(e, builder, true)?;
   }
-  if (options.strongbox_required) {
+  if options.strongbox_required {
     spec.set_is_strong_box_backed(e, builder, true)?;
   }
   return spec.build(e, builder);
@@ -157,7 +157,7 @@ function restricted(e: jni.Env, c: bindings.Classes, builder: bindings.KeyGenPar
 
 // MonitorEnter on the shared Java class serializes lookup with generation and deletion.
 function lock(e: jni.Env, c: bindings.Classes): Result[(), jni.JavaError] {
-  if (jni.call1(e, 217, c.key_store.class.ref) as i32 != 0) {
+  if jni.call1(e, 217, c.key_store.class.ref) as i32 != 0 {
     jni.check(e)?;
     return Err(failure("cannot lock key creation"));
   }
@@ -185,7 +185,7 @@ function java_bytes(e: jni.Env, bytes: [u8]): Result[jni.Object, jni.JavaError] 
 }
 
 function read_bytes(e: jni.Env, array: jni.Object, size: i32): Result[u8[], jni.JavaError] {
-  if (array.is_null() || jni.get_array_length(e, array.ref) != size) {
+  if array.is_null() || jni.get_array_length(e, array.ref) != size {
     return Err(failure("unexpected provider output length"));
   }
   let out = __alloc_u8(size);
@@ -201,11 +201,11 @@ function read_bytes(e: jni.Env, array: jni.Object, size: i32): Result[u8[], jni.
 }
 
 function array_bytes(e: jni.Env, array: jni.Object, limit: i32): Result[u8[], jni.JavaError] {
-  if (array.is_null()) {
+  if array.is_null() {
     return Err(failure("missing provider output"));
   }
   let size = jni.get_array_length(e, array.ref);
-  if (size < 1 || size > limit) {
+  if size < 1 || size > limit {
     return Err(failure("unexpected provider output length"));
   }
   return read_bytes(e, array, size);
@@ -218,7 +218,7 @@ function array_bytes(e: jni.Env, array: jni.Object, limit: i32): Result[u8[], jn
 <<sealed values>>=
 function key(e: jni.Env, c: bindings.Classes, alias: string): Result[jni.Object, jni.JavaError] {
   let found = lookup(e, c, alias)?;
-  if (found.is_null()) {
+  if found.is_null() {
     return Err(failure("missing key"));
   }
   return Ok(found);
@@ -230,7 +230,7 @@ function nonce(e: jni.Env, c: bindings.Classes, cipher: bindings.Cipher): Result
 }
 
 function authenticate(e: jni.Env, c: bindings.Classes, cipher: bindings.Cipher, context: [u8]): Result[(), jni.JavaError] {
-  if (context.len() > 0) {
+  if context.len() > 0 {
     let aad = java_bytes(e, context)?;
     c.cipher.update_aad(e, cipher, aad)?;
   }
@@ -242,7 +242,7 @@ pub function seal(e: jni.Env, alias: string, value: [u8]): Result[u8[], jni.Java
 }
 
 pub function seal_with_context(e: jni.Env, alias: string, value: [u8], context: [u8]): Result[u8[], jni.JavaError] {
-  if (value.len() < 1 || value.len() > MAX_VALUE) {
+  if value.len() < 1 || value.len() > MAX_VALUE {
     return Err(failure("value must have 1 to 4096 bytes"));
   }
   let c = session(e, alias)?;
@@ -269,7 +269,7 @@ pub function open(e: jni.Env, alias: string, sealed: [u8]): Result[u8[], jni.Jav
 }
 
 pub function open_with_context(e: jni.Env, alias: string, sealed: [u8], context: [u8]): Result[u8[], jni.JavaError] {
-  if (sealed.len() <= IV + TAG || sealed.len() > IV + TAG + MAX_VALUE) {
+  if sealed.len() <= IV + TAG || sealed.len() > IV + TAG + MAX_VALUE {
     return Err(failure("invalid envelope length"));
   }
   let c = session(e, alias)?;
@@ -286,7 +286,7 @@ pub function open_with_context(e: jni.Env, alias: string, sealed: [u8], context:
 }
 
 function take_plaintext(e: jni.Env, c: bindings.Classes, output: jni.Object, size: i32): Result[u8[], jni.JavaError] {
-  if (output.is_null()) {
+  if output.is_null() {
     return Err(failure("missing provider output"));
   }
   let plain = read_bytes(e, output, size);
@@ -323,18 +323,18 @@ pub struct SigningKey { public_key: u8[], chain: u8[][] }
 
 // Makes an EC P-256 signing key whose leaf certificate carries `challenge`.
 pub function make_signing_key(e: jni.Env, alias: string, challenge: [u8], options: KeyOptions): Result[SigningKey, jni.JavaError] {
-  if (challenge.len() < 1 || challenge.len() > MAX_CHALLENGE) {
+  if challenge.len() < 1 || challenge.len() > MAX_CHALLENGE {
     return Err(failure("challenge must have 1 to 128 bytes"));
   }
   let c = session(e, alias)?;
   defer close(e, c);
-  if (!c.key_gen_parameter_spec_builder.has_set_attestation_challenge()) {
+  if !c.key_gen_parameter_spec_builder.has_set_attestation_challenge() {
     return Err(failure("key attestation needs Android 7.0 or later"));
   }
   lock(e, c)?;
   defer unlock(e, c.key_store.class.borrow());
   let existing = lookup(e, c, alias)?;
-  if (!existing.is_null()) {
+  if !existing.is_null() {
     return Err(failure("alias already has a key"));
   }
   let params = signing_parameters(e, c, alias, challenge, options)?;
@@ -368,18 +368,18 @@ pub function signing_key(e: jni.Env, alias: string): Result[SigningKey, jni.Java
 function attested(e: jni.Env, c: bindings.Classes, alias: string): Result[SigningKey, jni.JavaError] {
   let store = loaded(e, c)?;
   let certs = c.key_store.get_certificate_chain(e, store, alias)?;
-  if (certs.is_null()) {
+  if certs.is_null() {
     return Err(failure("missing key"));
   }
   let n = jni.get_array_length(e, certs.ref);
-  if (n < 1 || n > MAX_CHAIN) {
+  if n < 1 || n > MAX_CHAIN {
     return Err(failure("unexpected certificate chain length"));
   }
   let chain: u8[][] = [];
   for i in 0..n {
     chain = chain.append(encoded(e, c, certs, i)?);
   }
-  return match (x509.parse(chain[0])) {
+  return match x509.parse(chain[0]) {
     Ok(leaf) => Ok(SigningKey { public_key: leaf.spki, chain: chain }),
     Err(err) => Err(failure("leaf certificate: " + err.message())),
   };
@@ -396,7 +396,7 @@ function encoded(e: jni.Env, c: bindings.Classes, certs: jni.Object, i: i32): Re
 
 // Signs `message` with SHA-256 and ECDSA. The result is a DER ECDSA-Sig-Value.
 pub function sign(e: jni.Env, alias: string, message: [u8]): Result[u8[], jni.JavaError] {
-  if (message.len() > MAX_MESSAGE) {
+  if message.len() > MAX_MESSAGE {
     return Err(failure("message must have at most 1048576 bytes"));
   }
   let c = session(e, alias)?;
@@ -404,7 +404,7 @@ pub function sign(e: jni.Env, alias: string, message: [u8]): Result[u8[], jni.Ja
   let handle = key(e, c, alias)?;
   let signer = c.signature.get_instance(e, SIGNATURE)?;
   c.signature.init_sign(e, signer, handle)?;
-  if (message.len() > 0) {
+  if message.len() > 0 {
     let input = java_bytes(e, message)?;
     c.signature.update(e, signer, input)?;
   }

@@ -125,14 +125,14 @@ pub function state(canvases: mosaic.State, games: rally.State, fractals: fractal
 
 pub function record(state: State, req: HttpRequest, response: HttpResponse, started: i64): () {
   state.requests.set(state.requests.get() + 1);
-  if (response.status >= 400 && response.status < 500) {
+  if response.status >= 400 && response.status < 500 {
     state.client_errors.set(state.client_errors.get() + 1);
   }
-  if (response.status >= 500) {
+  if response.status >= 500 {
     state.server_errors.set(state.server_errors.get() + 1);
   }
   let recent = state.recent.get().append(Request { method: req.method, path: common.path(req).take(120), status: response.status, elapsed_us: (clock.unix_nanos() - started) / 1000, at_ms: clock.unix_millis() });
-  if (recent.len() > 32) {
+  if recent.len() > 32 {
     recent = recent.drop(1);
   }
   state.recent.set(recent);
@@ -150,9 +150,9 @@ Linux exports CPU time at 100 ticks per second. Compare successive samples for C
 pub function status_number(status: string, name: string, multiplier: i64): Option[i64] {
   for line in status.split("\n") {
     let parts = line.splitn(":", 2);
-    if (parts.len() == 2 && parts[0] == name) {
+    if parts.len() == 2 && parts[0] == name {
       let value = parts[1].trim().splitn(" ", 2)[0].parse[i64]().ok()?;
-      if (value < 0 || value > 9223372036854775807 / multiplier) {
+      if value < 0 || value > 9223372036854775807 / multiplier {
         return None;
       }
       return Some(value * multiplier);
@@ -165,12 +165,12 @@ pub function status_number(status: string, name: string, multiplier: i64): Optio
 pub function cpu_ticks(stat: string): Option[i64] {
   let close = stat.last_index_of(")")?;
   let fields = stat.drop(close + 1).trim().split(" ");
-  if (fields.len() < 13) {
+  if fields.len() < 13 {
     return None;
   }
   let user = fields[11].parse[i64]().ok()?;
   let system = fields[12].parse[i64]().ok()?;
-  if (user < 0 || system < 0 || user > 9223372036854775807 - system) {
+  if user < 0 || system < 0 || user > 9223372036854775807 - system {
     return None;
   }
   return Some(user + system);
@@ -188,7 +188,7 @@ Cache OS samples for half a second so many viewers do not multiply procfs work.
 function file_number(primary: string, fallback: string): Option[i64] {
   let text = read_file(primary).unwrap_or_else((e: IoError): string => read_file(fallback).unwrap_or(""));
   let value = text.trim().parse[i64]().ok()?;
-  if (value < 0 || value > 1152921504606846976) {
+  if value < 0 || value > 1152921504606846976 {
     return None;
   }
   return Some(value);
@@ -196,7 +196,7 @@ function file_number(primary: string, fallback: string): Option[i64] {
 
 function measure(state: State): Memory {
   let now = clock.unix_nanos();
-  if (now - state.sampled.get() < 500000000) {
+  if now - state.sampled.get() < 500000000 {
     if let Some(memory) = state.memory.get() {
       return memory;
     }
@@ -206,7 +206,7 @@ function measure(state: State): Memory {
   let cpu: Option[f64] = None;
   if let Some(current) = ticks {
     if let Some(previous) = state.ticks.get() {
-      if (now > state.sampled.get() && current >= previous) {
+      if now > state.sampled.get() && current >= previous {
         cpu = Some((current - previous) as f64 * 1000000000.0 / ((now - state.sampled.get()) as f64));
       }
     }
@@ -263,10 +263,10 @@ The Prometheus endpoint exposes gauges only when measurements exist. Counters re
 <<Stream and export>>=
 pub function events(state: State): HttpResponse {
   return sse.respond_with(time.duration_seconds(15), (index: i32): Option[sse.Event] => {
-    if (index > 0) {
+    if index > 0 {
       let ready = async.wait_any([], Some(clock.instant().add(time.duration_millis(1000))));
     }
-    if (async.task_cancelled()) {
+    if async.task_cancelled() {
       return None;
     }
     let value = snapshot(state);

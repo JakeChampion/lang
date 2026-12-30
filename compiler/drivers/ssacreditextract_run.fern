@@ -10,20 +10,20 @@ import "../ssacredithelper" as helper;
 import "../ssacreditextract" as extract;
 
 function require(ok: bool, id: i32): () {
-  if (!ok) {
+  if !ok {
     exit(id);
   }
 }
 
 function lift(r: irtables.LowerResult): ssa.SFunc {
   require(r.ok, 1);
-  let out = match (ssa_lift.lift_from_ir_prod(ssa_lift.kind_table(), r.name, r.n_params, r.n_locals, r.ops, false)) { Ok(l) => l, Err(message) => { print(message); exit(2); } };
+  let out = match ssa_lift.lift_from_ir_prod(ssa_lift.kind_table(), r.name, r.n_params, r.n_locals, r.ops, false) { Ok(l) => l, Err(message) => { print(message); exit(2); } };
   return out.func;
 }
 
 function expect(f: ssa.SFunc, drop: ssa.SFunc, release: ssa.SFunc, ok: bool, id: i32): () {
   let p = extract.check(f, drop, release, helper.FlatChild { offset: 0 });
-  if (p.ok != ok || p.function_name != f.name || p.message == "") {
+  if p.ok != ok || p.function_name != f.name || p.message == "" {
     print(p.function_name + ": " + p.message);
     exit(id);
   }
@@ -34,23 +34,23 @@ function mutate(r: irtables.LowerResult, mode: i32): irtables.LowerResult {
   let hits = 0;
   let i = 0;
   for op in r.ops {
-    if (mode == 0 && freed_parent(r.ops, i)) {
+    if mode == 0 && freed_parent(r.ops, i) {
       hits += 1;
-    } else if (mode == 1 && op.kind_tag == ir.kind_id("call_direct") && op.str == "__fern_rc_inc") {
+    } else if mode == 1 && op.kind_tag == ir.kind_id("call_direct") && op.str == "__fern_rc_inc" {
       hits += 1;
-    } else if (mode == 2 && op.kind_tag == ir.kind_id("call_direct") && op.str == "__sem_release_Parent") {
+    } else if mode == 2 && op.kind_tag == ir.kind_id("call_direct") && op.str == "__sem_release_Parent" {
       ops = ops.append(ir.op_load_local(0)).append(op).append(ir.op_drop()).append(op);
       hits += 1;
-    } else if (mode == 3 && op.kind_tag == ir.kind_id("const_i32") && i + 1 < r.ops.len() && r.ops[i + 1].kind_tag == ir.kind_id("eq")) {
+    } else if mode == 3 && op.kind_tag == ir.kind_id("const_i32") && i + 1 < r.ops.len() && r.ops[i + 1].kind_tag == ir.kind_id("eq") {
       ops = ops.append(ir.op_const_i32(1));
       hits += 1;
-    } else if (mode == 4 && op.kind_tag == ir.kind_id("struct_get") && hits == 0) {
+    } else if mode == 4 && op.kind_tag == ir.kind_id("struct_get") && hits == 0 {
       ops = ops.append(ir.Op { ...op, i32_imm: 1 });
       hits += 1;
-    } else if (mode == 5 && op.kind_tag == ir.kind_id("return")) {
+    } else if mode == 5 && op.kind_tag == ir.kind_id("return") {
       ops = ops.append(ir.op_load_local(1)).append(ir.op_call_direct("__fern_rc_dec", 1)).append(ir.op_drop()).append(op);
       hits += 1;
-    } else if (mode == 6 && op.kind_tag == ir.kind_id("if") && hits == 0) {
+    } else if mode == 6 && op.kind_tag == ir.kind_id("if") && hits == 0 {
       ops = ops.append(ir.op_const_i32(0)).append(ir.Op { ...op, kind_tag: ir.kind_id("eq"), i32_imm: 0 }).append(op);
       hits += 1;
     } else {
@@ -74,15 +74,15 @@ function target_checks(target: string): () {
   let drops: irtables.LowerResult[] = [];
   let releases: irtables.LowerResult[] = [];
   for body in driven.sub.bodies {
-    if (body.name == "extract") {
+    if body.name == "extract" {
       bodies = bodies.append(body);
     }
   }
   for body in driven.sub.extra {
-    if (body.name == "__sem_drop_Parent") {
+    if body.name == "__sem_drop_Parent" {
       drops = drops.append(body);
     }
-    if (body.name == "__sem_release_Parent") {
+    if body.name == "__sem_release_Parent" {
       releases = releases.append(body);
     }
   }
@@ -99,14 +99,14 @@ function target_checks(target: string): () {
     let mutated = lift(mutate(body, mode));
     expect(mutated, d, r, false, 11 + mode);
     let rejected = extract.check(mutated, d, r, helper.FlatChild { offset: 0 });
-    if (!util.contains(rejected.message, reasons[mode])) {
+    if !util.contains(rejected.message, reasons[mode]) {
       print(rejected.message);
       exit(40 + mode);
     }
   }
   let reversed: ssa.SBlock[] = [];
   let i = f.blocks.len();
-  while (i > 0) {
+  while i > 0 {
     i -= 1;
     reversed = reversed.append(f.blocks[i]);
   }
@@ -115,7 +115,7 @@ function target_checks(target: string): () {
   for b in f.blocks {
     let ops: ssa.SInst[] = [];
     for op in b.insts {
-      if (op.kind_tag == ssa.CALL && op.str == "__fern_rc_inc") {
+      if op.kind_tag == ssa.CALL && op.str == "__fern_rc_inc" {
         ops = ops.append(ssa.SInst { ...op, args: [f.nvals] });
       } else {
         ops = ops.append(op);
@@ -130,13 +130,13 @@ function target_checks(target: string): () {
   let inserted = 0;
   let removed = 0;
   i = 0;
-  while (i < body.ops.len()) {
+  while i < body.ops.len() {
     let op = body.ops[i];
-    if (op.kind_tag == ir.kind_id("load_local") && i + 1 < body.ops.len() && body.ops[i + 1].kind_tag == ir.kind_id("call_direct") && body.ops[i + 1].str == "__fern_rc_inc") {
+    if op.kind_tag == ir.kind_id("load_local") && i + 1 < body.ops.len() && body.ops[i + 1].kind_tag == ir.kind_id("call_direct") && body.ops[i + 1].str == "__fern_rc_inc" {
       early = early.append(ir.op_load_local(0)).append(ir.op_call_direct(r.name, 1)).append(ir.op_drop());
       inserted += 1;
     }
-    if (op.kind_tag == ir.kind_id("load_local") && i + 2 < body.ops.len() && body.ops[i + 1].kind_tag == ir.kind_id("call_direct") && body.ops[i + 1].str == r.name) {
+    if op.kind_tag == ir.kind_id("load_local") && i + 2 < body.ops.len() && body.ops[i + 1].kind_tag == ir.kind_id("call_direct") && body.ops[i + 1].str == r.name {
       require(body.ops[i + 2].kind_tag == ir.kind_id("drop"), 22);
       i += 3;
       removed += 1;
@@ -166,7 +166,7 @@ function target_checks(target: string): () {
     let ops: ssa.SInst[] = [];
     for op in b.insts {
       ops = ops.append(op);
-      if (op.kind_tag == ssa.CALL && op.str == "__fern_rc_dec" && op.args.len() == 1 && op.args[0] == 0) {
+      if op.kind_tag == ssa.CALL && op.str == "__fern_rc_dec" && op.args.len() == 1 && op.args[0] == 0 {
         ops = ops.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.COPY, result: f.nvals, args: [op.result], imm: 0, str: "", counted: false });
         frees += 1;
       }
@@ -184,10 +184,10 @@ function sibling_mutated(f: ssa.SFunc, other: i32, mode: i32, release: string): 
   let constant = -1;
   for b in f.blocks {
     for op in b.insts {
-      if (op.kind_tag == ssa.LD_AT && op.imm == other) {
+      if op.kind_tag == ssa.LD_AT && op.imm == other {
         load = op.result;
       }
-      if (op.kind_tag == ssa.PHI && op.args.len() == 2 && op.args[0] == 0) {
+      if op.kind_tag == ssa.PHI && op.args.len() == 2 && op.args[0] == 0 {
         constant = op.args[1];
       }
     }
@@ -201,17 +201,17 @@ function sibling_mutated(f: ssa.SFunc, other: i32, mode: i32, release: string): 
     for op in b.insts {
       let sibling_release = op.kind_tag == ssa.CALL && op.str == "__fern_rc_dec" && op.args.len() == 1 && op.args[0] == load;
       let parent_free = op.kind_tag == ssa.CALL && op.str == "__fern_rc_dec" && op.args.len() == 1 && op.args[0] == 0;
-      if (mode == 0 && sibling_release) {
+      if mode == 0 && sibling_release {
         insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CONST_INT, result: op.result, args: [], imm: 0, str: "", counted: false });
         hits += 1;
-      } else if (mode == 1 && parent_free) {
+      } else if mode == 1 && parent_free {
         insts = insts.append(ssa.SInst { ...op, str: release });
         hits += 1;
-      } else if (mode == 2 && sibling_release) {
+      } else if mode == 2 && sibling_release {
         insts = insts.append(op).append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.LD_AT, result: nvals, args: [0], imm: other, str: "", counted: false });
         nvals += 1;
         hits += 1;
-      } else if (mode == 3 && op.result == constant) {
+      } else if mode == 3 && op.result == constant {
         insts = insts.append(ssa.SInst { ...op, imm: 1 });
         hits += 1;
       } else {
@@ -230,10 +230,10 @@ function sibling_checks(target: string): () {
   let drops: irtables.LowerResult[] = [];
   let releases: irtables.LowerResult[] = [];
   for b in sub.extra {
-    if (b.name == "__sem_drop_Parent") {
+    if b.name == "__sem_drop_Parent" {
       drops = drops.append(b);
     }
-    if (b.name == "__sem_release_Parent") {
+    if b.name == "__sem_release_Parent" {
       releases = releases.append(b);
     }
   }
@@ -243,22 +243,22 @@ function sibling_checks(target: string): () {
   let layout = helper.FlatChildren { offsets: [0, 16] };
   let checked = 0;
   for body in sub.bodies {
-    if (body.name == "left" || body.name == "right") {
+    if body.name == "left" || body.name == "right" {
       let offset = 0;
-      if (body.name == "right") {
+      if body.name == "right" {
         offset = 16;
       }
       let f = lift(body);
       let valid = extract.check_selected(f, d, r, layout, offset);
       require(valid.ok && valid.function_name == f.name, 61);
       let other = 16;
-      if (offset == 16) {
+      if offset == 16 {
         other = 0;
       }
       let sibling_reasons: string[] = ["sibling slot left in a freed parent", "sibling released twice", "load from released sibling slot", "uniqueness token joins a nonzero value"];
       for sm in 0..sibling_reasons.len() {
         let refused = extract.check_selected(sibling_mutated(f, other, sm, r.name), d, r, layout, offset);
-        if (refused.ok || refused.message != sibling_reasons[sm]) {
+        if refused.ok || refused.message != sibling_reasons[sm] {
           print(refused.message);
           exit(78 + sm);
         }
@@ -272,8 +272,8 @@ function sibling_checks(target: string): () {
       let changed: ir.Op[] = [];
       let loads = 0;
       for op in body.ops {
-        if (op.kind_tag == ir.kind_id("struct_get")) {
-          if (loads == 1) {
+        if op.kind_tag == ir.kind_id("struct_get") {
+          if loads == 1 {
             changed = changed.append(ir.Op { ...op, i32_imm: 2 - op.i32_imm });
           } else {
             changed = changed.append(op);
@@ -290,10 +290,10 @@ function sibling_checks(target: string): () {
       let slot = -1;
       let hits = 0;
       for op in drops[0].ops {
-        if (op.kind_tag == ir.kind_id("struct_get")) {
+        if op.kind_tag == ir.kind_id("struct_get") {
           slot = op.i32_imm * 8;
         }
-        if (op.kind_tag == ir.kind_id("call_direct") && op.str == "__fern_rc_dec" && slot != offset) {
+        if op.kind_tag == ir.kind_id("call_direct") && op.str == "__fern_rc_dec" && slot != offset {
           ops = ops.append(ir.op_call_direct("__fern_rc_is_unique", 1));
           hits += 1;
         } else {

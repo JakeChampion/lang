@@ -51,14 +51,14 @@ function test_states(): test.TestOutcome {
     let buttons = m.buttons(1080, 720);
     let ids: i32[] = [];
     for it in shown(m, m.offers(), keys.no_popup()) {
-      if (it.text == "" || ids.contains(it.id) || it.w <= 0 || it.h <= 0) {
+      if it.text == "" || ids.contains(it.id) || it.w <= 0 || it.h <= 0 {
         return test.fail("the state " + n.to_string() + " has the wrong item " + it.id.to_string() + " \"" + it.text + "\"");
       }
       if let reader.Button(k) = reader.part_of(it.id) {
         let Some(b) = reader.button(buttons, k) else {
           return test.fail("no button has the id " + it.id.to_string());
         };
-        if (b.rect.x != it.x || b.rect.y != it.y) {
+        if b.rect.x != it.x || b.rect.y != it.y {
           return test.fail("the item " + it.text + " is not at its key");
         }
       }
@@ -75,13 +75,13 @@ function test_words(): test.TestOutcome {
   let talk = names(after([board.Pressed(keys.Mic)]), []);
   let clips = names(after([board.Copied("a text"), board.Pressed(keys.Clips)]), []);
   let got = [menu.contains("Theme of the keyboard, dark"), menu.contains("Close the menu"), faces.contains("People, shown"), faces.contains("Flags"), locked.contains("Shift, "), talk.contains("Cancel the dictation"), talk.contains("starting"), clips.contains("a text"), clips.contains("Clipboard, shown")];
-  return test.assert_eq(got.map((b: bool): string => if (b) { "1" } else { "0" }).join(""), "111111111");
+  return test.assert_eq(got.map((b: bool): string => if b { "1" } else { "0" }).join(""), "111111111");
 }
 
 // The actions of the item with the text `text`.
 function actions_of(items: android.AccessItem[], text: string): i32 {
   for it in items {
-    if (it.text == text) {
+    if it.text == text {
       return it.actions;
     }
   }
@@ -92,7 +92,7 @@ function test_actions(): test.TestOutcome {
   let typed = shown(after([]), ["word"], keys.no_popup());
   let long = android.ACCESS_CLICK + android.ACCESS_KEY + android.ACCESS_LONG_CLICK;
   let got = [actions_of(typed, "e") == long, actions_of(typed, "Space") == android.ACCESS_CLICK + android.ACCESS_KEY, actions_of(typed, "Dictate") == android.ACCESS_CLICK, actions_of(typed, "word") == android.ACCESS_CLICK + android.ACCESS_LONG_CLICK];
-  return test.assert_eq(got.map((b: bool): string => if (b) { "1" } else { "0" }).join(""), "1111");
+  return test.assert_eq(got.map((b: bool): string => if b { "1" } else { "0" }).join(""), "1111");
 }
 
 // The cells of a long touch are the last items, over the keys.
@@ -103,7 +103,7 @@ function test_cells(): test.TestOutcome {
   let popup = keys.held(1080, buttons, e.x as f32, e.y as f32, m.language());
   let items = shown(m, [], popup);
   let last = items[items.len() - 1];
-  return match (reader.part_of(last.id)) {
+  return match reader.part_of(last.id) {
     reader.Cell(k) => test.assert_true(popup.cells.len() > 1 && k == popup.cells.len() - 1 && last.text == popup.cells[k].label),
     _ => test.fail("the last item is not a cell"),
   };
@@ -114,7 +114,7 @@ function luminance(c: i32): f64 {
   let total = 0.0;
   for (shift, part) in [(0, 0.2126), (8, 0.7152), (16, 0.0722)] {
     let v = (c >> shift & 255) as f64 / 255.0;
-    total += part * (if (v <= 0.04045) { v / 12.92 } else { ((v + 0.055) / 1.055).pow(2.4) });
+    total += part * (if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).pow(2.4) });
   }
   return total;
 }
@@ -133,8 +133,8 @@ function test_contrast(): test.TestOutcome {
     for (list, least) in [(texts, 4.5), (marks, 3.0)] {
       for (what, ink, back) in list {
         let got = contrast(ink, back);
-        if (got < least) {
-          return test.fail(what + " has a contrast of " + got.to_string() + " in the " + (if (t.light) { "light" } else { "dark" }) + " theme");
+        if got < least {
+          return test.fail(what + " has a contrast of " + got.to_string() + " in the " + (if t.light { "light" } else { "dark" }) + " theme");
         }
       }
     }

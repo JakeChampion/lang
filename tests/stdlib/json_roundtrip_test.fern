@@ -10,7 +10,7 @@ function test_get_raw_value(): test.TestOutcome {
   let Ok(obj) = json.parse(doc()) else {
     return test.fail("parse failed");
   };
-  match (json.get[json.JsonValue](obj, "meta")) {
+  match json.get[json.JsonValue](obj, "meta") {
     Some(v) => {
       return test.assert_true(json.is_null(v));
     },
@@ -27,10 +27,10 @@ function test_get_inferred(): test.TestOutcome {
   };
   let age: Option[i64] = json.get(obj, "age");
   let name: Option[i64] = json.get(obj, "name");
-  if (name.is_some()) {
+  if name.is_some() {
     return test.fail("a string member decoded as i64");
   }
-  match (age) {
+  match age {
     Some(v) => {
       return test.assert_eq(v, 3 as i64);
     },
@@ -41,7 +41,7 @@ function test_get_inferred(): test.TestOutcome {
 }
 
 function test_decode_raw_value(): test.TestOutcome {
-  match (json.decode[json.JsonValue]("[1,2]")) {
+  match json.decode[json.JsonValue]("[1,2]") {
     Ok(v) => {
       return test.assert_eq(json.encode(v), "[1,2]");
     },
@@ -52,9 +52,9 @@ function test_decode_raw_value(): test.TestOutcome {
 }
 
 function test_get_string(): test.TestOutcome {
-  match (json.parse(doc())) {
+  match json.parse(doc()) {
     Ok(obj) => {
-      match (json.get[string](obj, "name")) {
+      match json.get[string](obj, "name") {
         Some(v) => {
           return test.assert_eq(v, "fern");
         },
@@ -70,9 +70,9 @@ function test_get_string(): test.TestOutcome {
 }
 
 function test_get_i32(): test.TestOutcome {
-  match (json.parse(doc())) {
+  match json.parse(doc()) {
     Ok(obj) => {
-      match (json.get[i32](obj, "age")) {
+      match json.get[i32](obj, "age") {
         Some(v) => {
           return test.assert_eq(v, 3);
         },
@@ -88,9 +88,9 @@ function test_get_i32(): test.TestOutcome {
 }
 
 function test_get_bool(): test.TestOutcome {
-  match (json.parse(doc())) {
+  match json.parse(doc()) {
     Ok(obj) => {
-      match (json.get[bool](obj, "active")) {
+      match json.get[bool](obj, "active") {
         Some(v) => {
           return test.assert_true(v);
         },
@@ -106,9 +106,9 @@ function test_get_bool(): test.TestOutcome {
 }
 
 function test_get_missing(): test.TestOutcome {
-  match (json.parse(doc())) {
+  match json.parse(doc()) {
     Ok(obj) => {
-      match (json.get[string](obj, "nope")) {
+      match json.get[string](obj, "nope") {
         Some(v) => {
           return test.fail("expected None for missing key");
         },
@@ -125,9 +125,9 @@ function test_get_missing(): test.TestOutcome {
 
 function test_get_wrong_type(): test.TestOutcome {
   // "name" is a string → json.get[i32] must return None, not coerce.
-  match (json.parse(doc())) {
+  match json.parse(doc()) {
     Ok(obj) => {
-      match (json.get[i32](obj, "name")) {
+      match json.get[i32](obj, "name") {
         Some(v) => {
           return test.fail("expected None for non-number");
         },
@@ -143,9 +143,9 @@ function test_get_wrong_type(): test.TestOutcome {
 }
 
 function test_is_null(): test.TestOutcome {
-  match (json.parse(doc())) {
+  match json.parse(doc()) {
     Ok(obj) => {
-      match (json.get[json.JsonValue](obj, "meta")) {
+      match json.get[json.JsonValue](obj, "meta") {
         Some(v) => {
           return test.assert_true(json.is_null(v));
         },
@@ -161,9 +161,9 @@ function test_is_null(): test.TestOutcome {
 }
 
 function test_get_array(): test.TestOutcome {
-  match (json.parse(doc())) {
+  match json.parse(doc()) {
     Ok(obj) => {
-      match (json.get_array(obj, "tags")) {
+      match json.get_array(obj, "tags") {
         Some(arr) => {
           return test.assert_true(arr.len() == 2 && json.encode(arr[0]) == "\"a\"");
         },
@@ -180,7 +180,7 @@ function test_get_array(): test.TestOutcome {
 
 function test_encode_array_round_trip(): test.TestOutcome {
   // Array order is deterministic, so the round-trip is exact.
-  match (json.parse("[1,2,3]")) {
+  match json.parse("[1,2,3]") {
     Ok(v) => {
       return test.assert_eq(json.encode(v), "[1,2,3]");
     },
@@ -192,7 +192,7 @@ function test_encode_array_round_trip(): test.TestOutcome {
 
 function test_encode_scalars(): test.TestOutcome {
   let ok = true;
-  match (json.parse("true")) {
+  match json.parse("true") {
     Ok(v) => {
       ok = ok && json.encode(v) == "true";
     },
@@ -200,7 +200,7 @@ function test_encode_scalars(): test.TestOutcome {
       return test.fail("parse true failed");
     }
   }
-  match (json.parse("null")) {
+  match json.parse("null") {
     Ok(v) => {
       ok = ok && json.encode(v) == "null";
     },
@@ -208,7 +208,7 @@ function test_encode_scalars(): test.TestOutcome {
       return test.fail("parse null failed");
     }
   }
-  match (json.parse("42")) {
+  match json.parse("42") {
     Ok(v) => {
       ok = ok && json.encode(v) == "42";
     },
@@ -221,7 +221,7 @@ function test_encode_scalars(): test.TestOutcome {
 
 function test_encode_string_escape(): test.TestOutcome {
   // A quote inside the string must re-escape on encode.
-  match (json.parse("\"a\\\"b\"")) {
+  match json.parse("\"a\\\"b\"") {
     Ok(v) => {
       return test.assert_eq(json.encode(v), "\"a\\\"b\"");
     },
@@ -233,7 +233,7 @@ function test_encode_string_escape(): test.TestOutcome {
 
 function test_encode_string_escape_all(): test.TestOutcome {
   let j = "\"a\\\"b\\\\c\\nd\\re\\tf\\u0001g\"";
-  match (json.parse(j)) {
+  match json.parse(j) {
     Ok(v) => {
       return test.assert_eq(json.encode(v), j);
     },
@@ -244,7 +244,7 @@ function test_encode_string_escape_all(): test.TestOutcome {
 }
 
 function __reencode(input: string): string {
-  match (json.parse(input)) {
+  match json.parse(input) {
     Ok(v) => {
       return json.encode(v);
     },
@@ -255,12 +255,12 @@ function __reencode(input: string): string {
 }
 
 function test_parse_string_decode_paths(): test.TestOutcome {
-  if (__reencode("\"x\\u00e9y\\ud83d\\ude00z\"") != "\"xéy😀z\"") {
+  if __reencode("\"x\\u00e9y\\ud83d\\ude00z\"") != "\"xéy😀z\"" {
     return test.fail("astral/bmp decode: " + __reencode("\"x\\u00e9y\\ud83d\\ude00z\""));
   }
   let fffd = unsafe { string_from_bytes_unchecked([239 as u8, 191 as u8, 189 as u8]) };
   let lone = __reencode("\"a\\ud83db\"");
-  if (lone != "\"a" + fffd + "b\"") {
+  if lone != "\"a" + fffd + "b\"" {
     return test.fail("lone surrogate decode: " + lone);
   }
   let long_in = "\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"";
@@ -269,7 +269,7 @@ function test_parse_string_decode_paths(): test.TestOutcome {
 
 function test_encode_nested_round_trip(): test.TestOutcome {
   let j = "{\"items\":[{\"id\":1,\"tag\":\"a\\\"b\"},{\"id\":2,\"kids\":[3,4]}],\"ok\":true}";
-  match (json.parse(j)) {
+  match json.parse(j) {
     Ok(v) => {
       return test.assert_eq(json.encode(v), j);
     },
@@ -281,7 +281,7 @@ function test_encode_nested_round_trip(): test.TestOutcome {
 
 function test_parse_invalid(): test.TestOutcome {
   // Trailing garbage → None.
-  match (json.parse("{\"a\":1} trailing")) {
+  match json.parse("{\"a\":1} trailing") {
     Ok(v) => {
       return test.fail("expected None for trailing garbage");
     },
@@ -292,17 +292,17 @@ function test_parse_invalid(): test.TestOutcome {
 }
 
 function test_parse_error_byte_render(): test.TestOutcome {
-  match (json.parse("é")) {
+  match json.parse("é") {
     Ok(v) => {
       return test.fail("expected a parse error");
     },
     Err(e) => {
-      if (e.message != "unexpected byte '\\xc3'") {
+      if e.message != "unexpected byte '\\xc3'" {
         return test.fail("got: " + e.message);
       }
     }
   }
-  match (json.parse("x")) {
+  match json.parse("x") {
     Ok(v) => {
       return test.fail("expected a parse error");
     },
@@ -316,20 +316,20 @@ function test_parse_unescaped_control(): test.TestOutcome {
   let raw: string[] = ["\"a\tb\"", "[\"x\", \"c\nd\"]", "{\"k\r\": 1}", "\"a\\n\tb\""];
   let want: i32[] = [2, 8, 3, 4];
   let i = 0;
-  while (i < raw.len()) {
-    match (json.parse(raw[i])) {
+  while i < raw.len() {
+    match json.parse(raw[i]) {
       Ok(_) => {
         return test.fail("accepted a raw control byte: case " + i.to_string());
       },
       Err(e) => {
-        if (e.offset != want[i] || e.message != "unexpected control byte in input") {
+        if e.offset != want[i] || e.message != "unexpected control byte in input" {
           return test.fail("case " + i.to_string() + ": " + e.offset.to_string() + " " + e.message);
         }
       }
     }
     i += 1;
   }
-  match (json.parse("\"a\\tb\"")) {
+  match json.parse("\"a\\tb\"") {
     Ok(v) => {
       return test.assert_eq(json.encode(v), "\"a\\tb\"");
     },
@@ -342,12 +342,12 @@ function test_parse_unescaped_control(): test.TestOutcome {
 function nest(n: i32): string {
   let out = "";
   let i = 0;
-  while (i < n) {
+  while i < n {
     out += "[";
     i += 1;
   }
   i = 0;
-  while (i < n) {
+  while i < n {
     out += "]";
     i += 1;
   }
@@ -355,7 +355,7 @@ function nest(n: i32): string {
 }
 
 function test_depth_ok(): test.TestOutcome {
-  match (json.parse(nest(50))) {
+  match json.parse(nest(50)) {
     Ok(v) => {
       return test.pass();
     },
@@ -366,7 +366,7 @@ function test_depth_ok(): test.TestOutcome {
 }
 
 function test_depth_limit(): test.TestOutcome {
-  match (json.parse(nest(500))) {
+  match json.parse(nest(500)) {
     Ok(v) => {
       return test.fail("500-deep array should be rejected");
     },
@@ -377,12 +377,12 @@ function test_depth_limit(): test.TestOutcome {
 }
 
 function test_get_f64(): test.TestOutcome {
-  match (json.parse("{\"x\":3.5}")) {
+  match json.parse("{\"x\":3.5}") {
     Ok(v) => {
-      match (json.get[f64](v, "x")) {
+      match json.get[f64](v, "x") {
         Some(f) => {
           let d = f - 3.5;
-          if (d < 0.0) {
+          if d < 0.0 {
             d = 0.0 - d;
           }
           return test.assert_true(d < 0.0001);
@@ -399,12 +399,12 @@ function test_get_f64(): test.TestOutcome {
 }
 
 function test_get_f64_exp(): test.TestOutcome {
-  match (json.parse("{\"x\":1.5e3}")) {
+  match json.parse("{\"x\":1.5e3}") {
     Ok(v) => {
-      match (json.get[f64](v, "x")) {
+      match json.get[f64](v, "x") {
         Some(f) => {
           let d = f - 1500.0;
-          if (d < 0.0) {
+          if d < 0.0 {
             d = 0.0 - d;
           }
           return test.assert_true(d < 0.001);
@@ -421,9 +421,9 @@ function test_get_f64_exp(): test.TestOutcome {
 }
 
 function test_get_i32_overflow(): test.TestOutcome {
-  match (json.parse("{\"x\":2147483648}")) {
+  match json.parse("{\"x\":2147483648}") {
     Ok(v) => {
-      match (json.get[i32](v, "x")) {
+      match json.get[i32](v, "x") {
         Some(x) => {
           return test.fail("expected None on i32 overflow");
         },
@@ -439,9 +439,9 @@ function test_get_i32_overflow(): test.TestOutcome {
 }
 
 function test_get_i64_overflow(): test.TestOutcome {
-  match (json.parse("{\"x\":99999999999999999999}")) {
+  match json.parse("{\"x\":99999999999999999999}") {
     Ok(v) => {
-      match (json.get[i64](v, "x")) {
+      match json.get[i64](v, "x") {
         Some(x) => {
           return test.fail("expected None on i64 overflow");
         },
@@ -457,9 +457,9 @@ function test_get_i64_overflow(): test.TestOutcome {
 }
 
 function __i64_get(lit: string): string {
-  match (json.parse("{\"x\":" + lit + "}")) {
+  match json.parse("{\"x\":" + lit + "}") {
     Ok(v) => {
-      match (json.get[i64](v, "x")) {
+      match json.get[i64](v, "x") {
         Some(n) => {
           return n.to_string();
         },
@@ -475,7 +475,7 @@ function __i64_get(lit: string): string {
 }
 
 function __i64_decode(lit: string): string {
-  match (json.decode[i64](lit)) {
+  match json.decode[i64](lit) {
     Ok(n) => {
       return n.to_string();
     },
@@ -494,43 +494,43 @@ function test_i64_bounds(): test.TestOutcome {
     dec = dec + __i64_decode(lit) + " ";
   }
   let want = "0 0 -42 9223372036854775807 -9223372036854775808 <none> <none> <none> ";
-  if (got != want) {
+  if got != want {
     return test.assert_eq(got, want);
   }
   return test.assert_eq(dec, "0 0 -42 9223372036854775807 -9223372036854775808 <err> <err> <err> ");
 }
 
 function test_pretty_scalars_and_empties(): test.TestOutcome {
-  if (json.encode_pretty(JNumber("42"), 2) != "42") {
+  if json.encode_pretty(JNumber("42"), 2) != "42" {
     return test.fail("number");
   }
-  if (json.encode_pretty(JString("hi"), 2) != "\"hi\"") {
+  if json.encode_pretty(JString("hi"), 2) != "\"hi\"" {
     return test.fail("string");
   }
-  if (json.encode_pretty(JBool(true), 2) != "true") {
+  if json.encode_pretty(JBool(true), 2) != "true" {
     return test.fail("bool");
   }
-  if (json.encode_pretty(JNull, 2) != "null") {
+  if json.encode_pretty(JNull, 2) != "null" {
     return test.fail("null");
   }
   let empty: json.JsonValue[] = [];
-  if (json.encode_pretty(JArray(empty), 2) != "[]") {
+  if json.encode_pretty(JArray(empty), 2) != "[]" {
     return test.fail("empty array");
   }
   return test.pass();
 }
 
 function test_pretty_structure(): test.TestOutcome {
-  match (json.parse("{\"a\":1,\"b\":[10,20]}")) {
+  match json.parse("{\"a\":1,\"b\":[10,20]}") {
     Ok(v) => {
       let p = json.encode_pretty(v, 2);
-      if (!p.contains("\n")) {
+      if !p.contains("\n") {
         return test.fail("no newline");
       }
-      if (!p.contains("  \"a\": 1")) {
+      if !p.contains("  \"a\": 1") {
         return test.fail("no member indent");
       }
-      if (!p.contains("    10")) {
+      if !p.contains("    10") {
         return test.fail("no nested array indent");
       }
       return test.pass();
@@ -543,9 +543,9 @@ function test_pretty_structure(): test.TestOutcome {
 
 function test_pretty_roundtrip(): test.TestOutcome {
   let src = "{\"name\":\"fern\",\"nums\":[1,2,3],\"nested\":{\"ok\":true},\"e\":{}}";
-  match (json.parse(src)) {
+  match json.parse(src) {
     Ok(v) => {
-      match (json.parse(json.encode_pretty(v, 4))) {
+      match json.parse(json.encode_pretty(v, 4)) {
         Ok(v2) => {
           return test.assert_eq(json.encode(v2), json.encode(v));
         },
@@ -570,7 +570,7 @@ function test_escape_control_bytes(): test.TestOutcome {
 }
 
 function test_escape_passthrough(): test.TestOutcome {
-  if (json.escape("") != "") {
+  if json.escape("") != "" {
     return test.fail("empty string should escape to empty");
   }
   return test.assert_eq(json.escape("héllo wörld"), "héllo wörld");

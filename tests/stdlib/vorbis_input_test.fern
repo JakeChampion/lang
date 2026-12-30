@@ -72,21 +72,21 @@ function late_error(): test.TestOutcome {
   let calls = cell_new(0);
   let read = (_: i32): Result[u8[], IoError] => {
     calls.set(calls.get() + 1);
-    return if (calls.get() == 1) { Ok(encoded) } else { Err(IoError.Interrupted) };
+    return if calls.get() == 1 { Ok(encoded) } else { Err(IoError.Interrupted) };
   };
   let Ok(state) = input.create(vorbisfile.default_limits(), encoded.len()) else {
     return test.fail("create");
   };
   let ended = false;
   let frames = 0;
-  while (true) {
-    match (state.next_with(read)) {
+  while true {
+    match state.next_with(read) {
       Ok((next, Some(event))) => {
         state = next;
-        if (calls.get() != 1) {
+        if calls.get() != 1 {
           return test.fail("source read before pending output");
         }
-        match (event) {
+        match event {
           vorbisfile.End(_) => {
             ended = true;
           },
@@ -117,13 +117,13 @@ function truncation(): test.TestOutcome {
   let calls = cell_new(0);
   let read = (_: i32): Result[u8[], IoError] => {
     calls.set(calls.get() + 1);
-    return if (calls.get() == 1) { Ok(partial) } else { Ok([]) };
+    return if calls.get() == 1 { Ok(partial) } else { Ok([]) };
   };
   let Ok(state) = input.create(vorbisfile.default_limits(), encoded.len()) else {
     return test.fail("create");
   };
-  while (true) {
-    match (state.next_with(read)) {
+  while true {
+    match state.next_with(read) {
       Ok((next, Some(_))) => {
         state = next;
       },

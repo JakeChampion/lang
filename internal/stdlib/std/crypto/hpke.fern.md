@@ -120,7 +120,7 @@ pub function (e: HpkeError) to_string(): string {
 }
 
 pub function (e: HpkeError) message(): string {
-  return match (e) {
+  return match e {
     Length(what, n, want) => "hpke: the " + what + " is " + n.to_string() + " bytes, want " + want.to_string(),
     PublicKey => "hpke: the ML-KEM-768 encapsulation key has a coefficient not below q",
     LowOrder => "hpke: the X25519 shared secret is all zeros",
@@ -168,7 +168,7 @@ function __combine(ss_pq: [u8], ss_t: [u8], ct_t: [u8], ek_t: [u8], label: [u8])
 }
 
 pub function mlkem768x25519_key(seed: [u8]): Result[HybridKey, HpkeError] {
-  if (seed.len() != SEED_SIZE) {
+  if seed.len() != SEED_SIZE {
     return Err(Length("seed", seed.len(), SEED_SIZE));
   }
   let full = crypto.shake256_new().update(seed).reader().squeeze(96).0;
@@ -188,7 +188,7 @@ pub function mlkem768x25519_key(seed: [u8]): Result[HybridKey, HpkeError] {
 // The checks of a public key before use: its length and the modulus of its
 // ML-KEM-768 part. The X25519 part can be any 32 bytes.
 pub function mlkem768x25519_check_public_key(public_key: [u8]): Result[(), HpkeError] {
-  if (public_key.len() != PUBLIC_KEY_SIZE) {
+  if public_key.len() != PUBLIC_KEY_SIZE {
     return Err(Length("public key", public_key.len(), PUBLIC_KEY_SIZE));
   }
   if let Err(_) = mlkem768.check_encapsulation_key(public_key[0:1184]) {
@@ -200,14 +200,14 @@ pub function mlkem768x25519_check_public_key(public_key: [u8]): Result[(), HpkeE
 // Encapsulation with caller-supplied randomness: the ML-KEM-768 message in
 // the first 32 bytes, and the ephemeral X25519 scalar in the last 32 bytes.
 pub function mlkem768x25519_encap_derand(public_key: [u8], randomness: [u8]): Result[Encapsulation, HpkeError] {
-  if (public_key.len() != PUBLIC_KEY_SIZE) {
+  if public_key.len() != PUBLIC_KEY_SIZE {
     return Err(Length("public key", public_key.len(), PUBLIC_KEY_SIZE));
   }
-  if (randomness.len() != 64) {
+  if randomness.len() != 64 {
     return Err(Length("randomness", randomness.len(), 64));
   }
   let ek_t = public_key[1184:1216];
-  let pq = match (mlkem768.encaps_derand(public_key[0:1184], randomness[0:32])) {
+  let pq = match mlkem768.encaps_derand(public_key[0:1184], randomness[0:32]) {
     Ok(s) => s,
     Err(_) => {
       return Err(PublicKey);
@@ -227,7 +227,7 @@ pub function mlkem768x25519_encap_derand(public_key: [u8], randomness: [u8]): Re
 }
 
 pub function mlkem768x25519_decap(k: HybridKey, enc: [u8]): Result[u8[], HpkeError] {
-  if (enc.len() != ENC_SIZE) {
+  if enc.len() != ENC_SIZE {
     return Err(Length("encapsulated key", enc.len(), ENC_SIZE));
   }
   let ct_t = enc[1088:1120];
@@ -270,7 +270,7 @@ const MLKEM768_P256_LABEL: string = "MLKEM768-P256";
 const P256_CANDIDATES: i32 = 8;
 
 pub function mlkem768p256_key(seed: [u8]): Result[HybridP256Key, HpkeError] {
-  if (seed.len() != SEED_SIZE) {
+  if seed.len() != SEED_SIZE {
     return Err(Length("seed", seed.len(), SEED_SIZE));
   }
   let full = crypto.shake256_new().update(seed).reader().squeeze(64 + 32 * P256_CANDIDATES).0;
@@ -279,7 +279,7 @@ pub function mlkem768p256_key(seed: [u8]): Result[HybridP256Key, HpkeError] {
   };
   for i in 0..P256_CANDIDATES {
     let candidate = __bytes_into(__alloc_u8(32), 0, full, 64 + 32 * i, 32);
-    if (__p256_scalar_ok(candidate)) {
+    if __p256_scalar_ok(candidate) {
       crypto.erase(full);
       let public_key = __cat(pq.encapsulation_key, p256.base_point(candidate));
       __ct_public(public_key);
@@ -309,13 +309,13 @@ pub function mlkem768p256_derive_key_pair(ikm: [u8]): Result[HybridP256Key, Hpke
 // The checks of a public key before use: its length, the modulus of its
 // ML-KEM-768 part and the point of its P-256 part.
 pub function mlkem768p256_check_public_key(public_key: [u8]): Result[(), HpkeError] {
-  if (public_key.len() != MLKEM768_P256_PUBLIC_KEY_SIZE) {
+  if public_key.len() != MLKEM768_P256_PUBLIC_KEY_SIZE {
     return Err(Length("public key", public_key.len(), MLKEM768_P256_PUBLIC_KEY_SIZE));
   }
   if let Err(_) = mlkem768.check_encapsulation_key(public_key[0:1184]) {
     return Err(PublicKey);
   }
-  if (!p256.on_curve(public_key[1184:1249])) {
+  if !p256.on_curve(public_key[1184:1249]) {
     return Err(Point);
   }
   return Ok(());
@@ -323,15 +323,15 @@ pub function mlkem768p256_check_public_key(public_key: [u8]): Result[(), HpkeErr
 
 pub function mlkem768p256_encap_derand(public_key: [u8], randomness: [u8]): Result[Encapsulation, HpkeError] {
   mlkem768p256_check_public_key(public_key)?;
-  if (randomness.len() != 64) {
+  if randomness.len() != 64 {
     return Err(Length("randomness", randomness.len(), 64));
   }
   let eph = randomness[32:64];
-  if (!__p256_scalar_ok(eph)) {
+  if !__p256_scalar_ok(eph) {
     return Err(Scalar);
   }
   let ek_t = public_key[1184:1249];
-  let pq = match (mlkem768.encaps_derand(public_key[0:1184], randomness[0:32])) {
+  let pq = match mlkem768.encaps_derand(public_key[0:1184], randomness[0:32]) {
     Ok(s) => s,
     Err(_) => {
       return Err(PublicKey);
@@ -348,11 +348,11 @@ pub function mlkem768p256_encap_derand(public_key: [u8], randomness: [u8]): Resu
 }
 
 pub function mlkem768p256_decap(k: HybridP256Key, enc: [u8]): Result[u8[], HpkeError] {
-  if (enc.len() != MLKEM768_P256_ENC_SIZE) {
+  if enc.len() != MLKEM768_P256_ENC_SIZE {
     return Err(Length("encapsulated key", enc.len(), MLKEM768_P256_ENC_SIZE));
   }
   let ct_t = enc[1088:1153];
-  if (!p256.on_curve(ct_t)) {
+  if !p256.on_curve(ct_t) {
     return Err(Point);
   }
   let Ok(ss_pq) = mlkem768.decaps(k.decapsulation_key, enc[0:1088]) else {
@@ -389,7 +389,7 @@ pub struct P256Key {
 
 // A scalar in the range 1 to n - 1. Only the verdict is public.
 function __p256_scalar_ok(scalar: [u8]): bool {
-  if (scalar.len() != 32) {
+  if scalar.len() != 32 {
     return false;
   }
   let verdict = __alloc_u8(1).with(0, p256.in_scalar_range(scalar) as u8);
@@ -406,10 +406,10 @@ function __kem_suite(kem_id: i32): u8[] {
 }
 
 function __check_scalar(scalar: [u8]): Result[(), HpkeError] {
-  if (scalar.len() != 32) {
+  if scalar.len() != 32 {
     return Err(Length("P-256 scalar", scalar.len(), 32));
   }
-  if (!__p256_scalar_ok(scalar)) {
+  if !__p256_scalar_ok(scalar) {
     return Err(Scalar);
   }
   return Ok(());
@@ -427,7 +427,7 @@ pub function p256_derive_key_pair(ikm: [u8]): Result[P256Key, HpkeError] {
   let prk = __labeled_extract(suite, [], "dkp_prk", ikm);
   for counter in 0..256 {
     let candidate = __labeled_expand(suite, prk, "candidate", __alloc_u8(1).with(0, counter as u8), 32);
-    if (__p256_scalar_ok(candidate)) {
+    if __p256_scalar_ok(candidate) {
       crypto.erase(prk);
       return p256_key(candidate);
     }
@@ -438,10 +438,10 @@ pub function p256_derive_key_pair(ikm: [u8]): Result[P256Key, HpkeError] {
 }
 
 pub function p256_check_public_key(public_key: [u8]): Result[(), HpkeError] {
-  if (public_key.len() != P256_PUBLIC_KEY_SIZE) {
+  if public_key.len() != P256_PUBLIC_KEY_SIZE {
     return Err(Length("public key", public_key.len(), P256_PUBLIC_KEY_SIZE));
   }
-  if (!p256.on_curve(public_key)) {
+  if !p256.on_curve(public_key) {
     return Err(Point);
   }
   return Ok(());
@@ -470,7 +470,7 @@ pub function p256_encap_derand(public_key: [u8], scalar: [u8]): Result[Encapsula
 }
 
 pub function p256_decap(k: P256Key, enc: [u8]): Result[u8[], HpkeError] {
-  if (enc.len() != P256_ENC_SIZE) {
+  if enc.len() != P256_ENC_SIZE {
     return Err(Length("encapsulated key", enc.len(), P256_ENC_SIZE));
   }
   let Some(dh) = p256.scalar_mul_x(k.scalar, enc) else {
@@ -529,7 +529,7 @@ pub function psk_key_schedule(kem_id: i32, shared_secret: [u8], info: [u8], psk:
 }
 
 function __psk_schedule(kem_id: i32, shared_secret: [u8], info: [u8], mode: u8, psk: [u8], psk_id: [u8]): Result[Context, HpkeError] {
-  if (psk.len() < 32 || psk_id.len() == 0) {
+  if psk.len() < 32 || psk_id.len() == 0 {
     return Err(PskInputs);
   }
   return Ok(__schedule(kem_id, shared_secret, info, mode, psk, psk_id));
@@ -587,7 +587,7 @@ function __next(own c: Context): Context {
 }
 
 pub function (own c: Context) seal(aad: [u8], plaintext: [u8]): Result[(u8[], Context), HpkeError] {
-  if (c.seq == LAST_SEQ) {
+  if c.seq == LAST_SEQ {
     return Err(MessageLimit);
   }
   let n = plaintext.len();
@@ -602,10 +602,10 @@ pub function (own c: Context) seal(aad: [u8], plaintext: [u8]): Result[(u8[], Co
 }
 
 pub function (own c: Context) open(aad: [u8], sealed: [u8]): Result[(u8[], Context), HpkeError] {
-  if (c.seq == LAST_SEQ) {
+  if c.seq == LAST_SEQ {
     return Err(MessageLimit);
   }
-  if (sealed.len() < 16) {
+  if sealed.len() < 16 {
     return Err(Open);
   }
   let n = sealed.len() - 16;
@@ -623,7 +623,7 @@ pub function (own c: Context) open(aad: [u8], sealed: [u8]): Result[(u8[], Conte
 // The secret export interface of RFC 9180 section 5.3. The length is 1 to
 // 255 times the hash length.
 pub function (c: Context) export(exporter_context: [u8], length: i32): Result[u8[], HpkeError] {
-  if (length < 1 || length > 8160) {
+  if length < 1 || length > 8160 {
     return Err(ExportLength(length));
   }
   return Ok(__labeled_expand(c.suite, c.exporter_secret, "sec", exporter_context, length));
@@ -667,7 +667,7 @@ pub enum AuthMode {
 }
 
 function __auth_schedule(mode: AuthMode, ss: [u8], info: [u8]): Result[Context, HpkeError] {
-  return match (mode) {
+  return match mode {
     Auth => Ok(__schedule(KEM_P256, ss, info, 2 as u8, [], [])),
     AuthPSK(psk, id) => __psk_schedule(KEM_P256, ss, info, 3 as u8, psk, id),
   };
@@ -703,7 +703,7 @@ pub function p256_auth_sender_derand(sender: P256Key, recipient: [u8], scalar: [
 
 // Supply the expected sender public key from a trusted source.
 pub function p256_auth_recipient(recipient: P256Key, sender: [u8], enc: [u8], info: [u8], mode: AuthMode): Result[Context, HpkeError] {
-  if (enc.len() != P256_ENC_SIZE) {
+  if enc.len() != P256_ENC_SIZE {
     return Err(Length("encapsulated key", enc.len(), P256_ENC_SIZE));
   }
   p256_check_public_key(sender)?;

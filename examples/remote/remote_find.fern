@@ -21,20 +21,20 @@ function usage(): i32 {
 function main(): i32 {
   let argv = args();
   let millis = 1000;
-  if (argv.len() > 1) {
+  if argv.len() > 1 {
     let Ok(n) = argv[1].parse[i32]() else {
       return usage();
     };
     millis = n;
   }
   let iface = 0;
-  if (argv.len() > 2) {
+  if argv.len() > 2 {
     let Ok(n) = argv[2].parse[i32]() else {
       return usage();
     };
     iface = n;
   }
-  match (discovery.browse(millis as i64, iface)) {
+  match discovery.browse(millis as i64, iface) {
     Ok(hosts) => {
       for h in hosts {
         print("found " + h.text());

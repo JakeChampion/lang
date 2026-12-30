@@ -112,7 +112,7 @@ function same(got: draw.Frame, want: draw.Frame, name: string): bool {
 pub function check(): i32 {
   let fs = test_fonts();
   let canvas = gl.open_offscreen(W, H);
-  if (canvas.is_none() || fs.faces.len() == 0) {
+  if canvas.is_none() || fs.faces.len() == 0 {
     return 9;
   }
   let light = screen(false);
@@ -121,14 +121,14 @@ pub function check(): i32 {
   let top = nodes_of(light, 0);
   let (got, p1) = gpu_frame(p, [scene.Pass { nodes: top, dy: 0, alpha: 1.0 }], light.theme.background);
   let want = cpu(fs, top, light.theme.background);
-  if (same(got, want, "page")) {
+  if same(got, want, "page") {
     n += 1;
   }
   draw.release(got);
   let moved = nodes_of(light, 330);
   let (got2, p2) = gpu_frame(p1, [scene.Pass { nodes: moved, dy: 0, alpha: 1.0 }], light.theme.background);
   let want2 = cpu(fs, moved, light.theme.background);
-  if (same(got2, want2, "scrolled") && testkit.differ(got2, want, TOLERANCE) > 0) {
+  if same(got2, want2, "scrolled") && testkit.differ(got2, want, TOLERANCE) > 0 {
     n += 10;
   }
   draw.release(got2);
@@ -137,7 +137,7 @@ pub function check(): i32 {
   let night = nodes_of(dark, 0);
   let (got3, p3) = gpu_frame(p2, [scene.Pass { nodes: night, dy: 0, alpha: 1.0 }], dark.theme.background);
   let want3 = cpu(fs, night, dark.theme.background);
-  if (same(got3, want3, "dark") && got3.pixel(2, 2) == dark.theme.background) {
+  if same(got3, want3, "dark") && got3.pixel(2, 2) == dark.theme.background {
     n += 100;
   }
   draw.release(got3);
@@ -150,7 +150,7 @@ pub function check(): i32 {
   let (got4, p4) = gpu_frame(p3, [scene.Pass { nodes: night, dy: 0, alpha: 1.0 }, scene.Pass { nodes: sheet, dy: 40, alpha: 0.5 }], dark.theme.background);
   let over = cpu(fs, sheet, light.theme.background);
   want3.blend_frame(over, 0, 40, 128);
-  if (same(got4, want3, "faded")) {
+  if same(got4, want3, "faded") {
     n += 1000;
   }
   draw.release(got4);
@@ -168,7 +168,7 @@ pub function check(): i32 {
   let drew = painter.frames(other) == shown + 1i64;
   let back = painter.present_new(painter.present_new(other, page, light.theme.background), page, light.theme.background);
   let sized = painter.present_new(painter.with_size(back, W, H), page, light.theme.background);
-  if (kept && drew && painter.frames(back) == shown + 2i64 && painter.frames(sized) == shown + 3i64) {
+  if kept && drew && painter.frames(back) == shown + 2i64 && painter.frames(sized) == shown + 3i64 {
     n += 10000;
   }
   // A painter that gave its images and its glyphs back holds none, and it
@@ -177,7 +177,7 @@ pub function check(): i32 {
   let empty = bare.bytes == 0i64 && bare.images.len() == 0 && bare.slots.len() == 0;
   let (got5, p5) = gpu_frame(bare, page, light.theme.background);
   let want5 = cpu(fs, top, light.theme.background);
-  if (sized.bytes > 0i64 && empty && p5.bytes > 0i64 && same(got5, want5, "trimmed")) {
+  if sized.bytes > 0i64 && empty && p5.bytes > 0i64 && same(got5, want5, "trimmed") {
     n += 100000;
   }
   draw.release(got5);
@@ -189,12 +189,12 @@ pub function check(): i32 {
   let away: scene.Node[] = [];
   for i in 0..13 {
     large = large.append(scene.node(0, 0, 2048, 1024, scene.Fill(draw.rgb(i * 10, 0, 0), 8)));
-    away = away.append(scene.node(0, if (i == 0) { 0 } else { H + 100 }, 2048, 1024, scene.Fill(draw.rgb(i * 10, 0, 0), 8)));
+    away = away.append(scene.node(0, if i == 0 { 0 } else { H + 100 }, 2048, 1024, scene.Fill(draw.rgb(i * 10, 0, 0), 8)));
   }
   let full = painter.present(painter.trim(p5), [scene.Pass { nodes: large, dy: 0, alpha: 1.0 }], light.theme.background);
   let held = full.bytes;
   let less = painter.present(full, [scene.Pass { nodes: away, dy: 0, alpha: 1.0 }], light.theme.background);
-  if (held == 13i64 * 2048i64 * 1024i64 * 4i64 && less.bytes == 2048i64 * 1024i64 * 4i64) {
+  if held == 13i64 * 2048i64 * 1024i64 * 4i64 && less.bytes == 2048i64 * 1024i64 * 4i64 {
     n += 1000000;
   }
   let closed = painter.close(less);

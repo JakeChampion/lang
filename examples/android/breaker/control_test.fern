@@ -45,13 +45,13 @@ function new_log(file: string): Log {
 function fake(f: draw.Frame, l: Log): control.Device {
   return control.Device {
     read: (path: string): string => {
-      if (path == "/data/settings") {
+      if path == "/data/settings" {
         return l.prefs.get();
       }
       return l.file.get();
     },
     write: (path: string, text: string): () => {
-      if (path == "/data/settings") {
+      if path == "/data/settings" {
         l.prefs.set(text);
       } else {
         l.file.set(text);
@@ -266,13 +266,13 @@ function test_game_over(): test.TestOutcome {
     s = tap(s, W / 2, 900);
     s = at(s, android.Touch(0, 0.0, 900.0));
     for k in 0..900 {
-      if (s.page != arcade.PLAYING || s.game.state == breaker.SERVE) {
+      if s.page != arcade.PLAYING || s.game.state == breaker.SERVE {
         break;
       }
       n += 1;
       s = at(s, android.Vsync(n as i64 * FRAME_NS));
     }
-    if (s.page == arcade.PLAYING) {
+    if s.page == arcade.PLAYING {
       s = at(s, android.Touch(1, 0.0, 900.0));
     }
   }

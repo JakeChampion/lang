@@ -216,7 +216,7 @@ function is_alnum_b(c: i32): bool {
 }
 
 function fold_up(c: i32): i32 {
-  if (c >= 97 && c <= 122) {
+  if c >= 97 && c <= 122 {
     return c - 32;
   }
   return c;
@@ -235,7 +235,7 @@ function ignore_nondictionary(): i32 {
 }
 
 function ignored(kind: i32, c: i32): bool {
-  if (kind == ignore_nonprinting()) {
+  if kind == ignore_nonprinting() {
     return !is_print_b(c);
   }
   return !is_alnum_b(c) && !is_blank_b(c);
@@ -284,22 +284,22 @@ function bad_field(spec: string, msgid: string): string {
 
 function parse_count(s: string, from: i32): (u64, i32, bool) {
   let i = from;
-  while (i < s.len() && gnu.is_blank(s[i] as i32)) {
+  while i < s.len() && gnu.is_blank(s[i] as i32) {
     i += 1;
   }
-  if (i < s.len() && s[i] as i32 == 45) {
+  if i < s.len() && s[i] as i32 == 45 {
     return (0, from, false);
   }
-  if (i < s.len() && s[i] as i32 == 43) {
+  if i < s.len() && s[i] as i32 == 43 {
     i += 1;
   }
-  if (i >= s.len() || !gnu.is_digit(s[i] as i32)) {
+  if i >= s.len() || !gnu.is_digit(s[i] as i32) {
     return (0, from, false);
   }
   let v = 0 as u64;
-  while (i < s.len() && gnu.is_digit(s[i] as i32)) {
+  while i < s.len() && gnu.is_digit(s[i] as i32) {
     let digit = (s[i] as i32 - 48) as u64;
-    if (v <= (field_max() - digit) / 10) {
+    if v <= (field_max() - digit) / 10 {
       v = v * 10 + digit;
     } else {
       v = field_max();
@@ -311,7 +311,7 @@ function parse_count(s: string, from: i32): (u64, i32, bool) {
 
 function parse_field_count(spec: string, from: i32, msgid: string): Result[(u64, i32), string] {
   let r: (u64, i32, bool) = parse_count(spec, from);
-  if (!r.2) {
+  if !r.2 {
     return Err(msgid + ": invalid count at start of " + gnu.quote(slice_unchecked(spec, from, spec.len()) + ""));
   }
   return Ok((r.0, r.1));
@@ -332,36 +332,36 @@ function bl_both(): i32 {
 function set_ordering(s: string, from: i32, k: Key, blanktype: i32): (Key, i32) {
   let key = k;
   let i = from;
-  while (i < s.len()) {
+  while i < s.len() {
     let c = s[i] as i32;
-    if (c == 98) {
-      if (blanktype == bl_start() || blanktype == bl_both()) {
+    if c == 98 {
+      if blanktype == bl_start() || blanktype == bl_both() {
         key = Key { ...key, skipsblanks: true };
       }
-      if (blanktype == bl_end() || blanktype == bl_both()) {
+      if blanktype == bl_end() || blanktype == bl_both() {
         key = Key { ...key, skipeblanks: true };
       }
-    } else if (c == 100) {
+    } else if c == 100 {
       key = Key { ...key, ignore: ignore_nondictionary() };
-    } else if (c == 102) {
+    } else if c == 102 {
       key = Key { ...key, translate: true };
-    } else if (c == 103) {
+    } else if c == 103 {
       key = Key { ...key, general: true };
-    } else if (c == 104) {
+    } else if c == 104 {
       key = Key { ...key, human: true };
-    } else if (c == 105) {
-      if (key.ignore == ignore_none()) {
+    } else if c == 105 {
+      if key.ignore == ignore_none() {
         key = Key { ...key, ignore: ignore_nonprinting() };
       }
-    } else if (c == 77) {
+    } else if c == 77 {
       key = Key { ...key, month: true };
-    } else if (c == 110) {
+    } else if c == 110 {
       key = Key { ...key, numeric: true };
-    } else if (c == 82) {
+    } else if c == 82 {
       key = Key { ...key, random: true };
-    } else if (c == 114) {
+    } else if c == 114 {
       key = Key { ...key, reverse: true };
-    } else if (c == 86) {
+    } else if c == 86 {
       key = Key { ...key, version: true };
     } else {
       return (key, i);
@@ -374,33 +374,33 @@ function set_ordering(s: string, from: i32, k: Key, blanktype: i32): (Key, i32) 
 function parse_key(spec: string): Result[Key, string] {
   let k = key_new();
   let r: (u64, i32) = parse_field_count(spec, 0, "invalid number at field start")?;
-  if (r.0 == 0) {
+  if r.0 == 0 {
     return Err(bad_field(spec, "field number is zero"));
   }
   k = Key { ...k, sword: r.0 - 1 };
   let i = r.1;
-  if (i < spec.len() && spec[i] as i32 == 46) {
+  if i < spec.len() && spec[i] as i32 == 46 {
     let c: (u64, i32) = parse_field_count(spec, i + 1, "invalid number after '.'")?;
-    if (c.0 == 0) {
+    if c.0 == 0 {
       return Err(bad_field(spec, "character offset is zero"));
     }
     k = Key { ...k, schar: c.0 - 1 };
     i = c.1;
   }
-  if (k.sword == 0 && k.schar == 0) {
+  if k.sword == 0 && k.schar == 0 {
     k = Key { ...k, sword: field_max() };
   }
   let so: (Key, i32) = set_ordering(spec, i, k, bl_start());
   k = so.0;
   i = so.1;
-  if (i < spec.len() && spec[i] as i32 == 44) {
+  if i < spec.len() && spec[i] as i32 == 44 {
     let e: (u64, i32) = parse_field_count(spec, i + 1, "invalid number after ','")?;
-    if (e.0 == 0) {
+    if e.0 == 0 {
       return Err(bad_field(spec, "field number is zero"));
     }
     k = Key { ...k, eword: e.0 - 1 };
     i = e.1;
-    if (i < spec.len() && spec[i] as i32 == 46) {
+    if i < spec.len() && spec[i] as i32 == 46 {
       let ec: (u64, i32) = parse_field_count(spec, i + 1, "invalid number after '.'")?;
       k = Key { ...k, echar: ec.0 };
       i = ec.1;
@@ -411,7 +411,7 @@ function parse_key(spec: string): Result[Key, string] {
     k = eo.0;
     i = eo.1;
   }
-  if (i != spec.len()) {
+  if i != spec.len() {
     return Err(bad_field(spec, "stray character in field spec"));
   }
   return Ok(k);
@@ -420,33 +420,33 @@ function parse_key(spec: string): Result[Key, string] {
 function begfield(text: u8[], lo: i32, hi: i32, k: Key, tab: i32): i32 {
   let ptr = lo;
   let sword = k.sword;
-  if (tab != tab_default()) {
-    while (ptr < hi && sword > 0) {
-      while (ptr < hi && text[ptr] as i32 != tab) {
+  if tab != tab_default() {
+    while ptr < hi && sword > 0 {
+      while ptr < hi && text[ptr] as i32 != tab {
         ptr += 1;
       }
-      if (ptr < hi) {
+      if ptr < hi {
         ptr += 1;
       }
       sword -= 1;
     }
   } else {
-    while (ptr < hi && sword > 0) {
-      while (ptr < hi && is_blank_b(text[ptr] as i32)) {
+    while ptr < hi && sword > 0 {
+      while ptr < hi && is_blank_b(text[ptr] as i32) {
         ptr += 1;
       }
-      while (ptr < hi && !is_blank_b(text[ptr] as i32)) {
+      while ptr < hi && !is_blank_b(text[ptr] as i32) {
         ptr += 1;
       }
       sword -= 1;
     }
   }
-  if (k.skipsblanks) {
-    while (ptr < hi && is_blank_b(text[ptr] as i32)) {
+  if k.skipsblanks {
+    while ptr < hi && is_blank_b(text[ptr] as i32) {
       ptr += 1;
     }
   }
-  if (k.schar >= (hi - ptr) as u64) {
+  if k.schar >= (hi - ptr) as u64 {
     return hi;
   }
   return ptr + k.schar as i32;
@@ -456,39 +456,39 @@ function limfield(text: u8[], lo: i32, hi: i32, k: Key, tab: i32): i32 {
   let ptr = lo;
   let eword = k.eword;
   let echar = k.echar;
-  if (echar == 0) {
+  if echar == 0 {
     eword += 1;
   }
-  if (tab != tab_default()) {
-    while (ptr < hi && eword > 0) {
-      while (ptr < hi && text[ptr] as i32 != tab) {
+  if tab != tab_default() {
+    while ptr < hi && eword > 0 {
+      while ptr < hi && text[ptr] as i32 != tab {
         ptr += 1;
       }
       eword -= 1;
-      if (ptr < hi && (eword > 0 || echar != 0)) {
+      if ptr < hi && (eword > 0 || echar != 0) {
         ptr += 1;
       }
     }
   } else {
-    while (ptr < hi && eword > 0) {
-      while (ptr < hi && is_blank_b(text[ptr] as i32)) {
+    while ptr < hi && eword > 0 {
+      while ptr < hi && is_blank_b(text[ptr] as i32) {
         ptr += 1;
       }
-      while (ptr < hi && !is_blank_b(text[ptr] as i32)) {
+      while ptr < hi && !is_blank_b(text[ptr] as i32) {
         ptr += 1;
       }
       eword -= 1;
     }
   }
-  if (echar == 0) {
+  if echar == 0 {
     return ptr;
   }
-  if (k.skipeblanks) {
-    while (ptr < hi && is_blank_b(text[ptr] as i32)) {
+  if k.skipeblanks {
+    while ptr < hi && is_blank_b(text[ptr] as i32) {
       ptr += 1;
     }
   }
-  if (echar >= (hi - ptr) as u64) {
+  if echar >= (hi - ptr) as u64 {
     return hi;
   }
   return ptr + echar as i32;
@@ -496,18 +496,18 @@ function limfield(text: u8[], lo: i32, hi: i32, k: Key, tab: i32): i32 {
 
 function key_span(text: u8[], lo: i32, hi: i32, k: Key, tab: i32): i64 {
   let lim = hi;
-  if (k.eword != field_max()) {
+  if k.eword != field_max() {
     lim = limfield(text, lo, hi, k, tab);
   }
   let beg = lo;
-  if (k.sword != field_max()) {
+  if k.sword != field_max() {
     beg = begfield(text, lo, hi, k, tab);
-  } else if (k.skipsblanks) {
-    while (beg < lim && is_blank_b(text[beg] as i32)) {
+  } else if k.skipsblanks {
+    while beg < lim && is_blank_b(text[beg] as i32) {
       beg += 1;
     }
   }
-  if (lim < beg) {
+  if lim < beg {
     lim = beg;
   }
   return pack_line(beg, lim - beg);
@@ -515,14 +515,14 @@ function key_span(text: u8[], lo: i32, hi: i32, k: Key, tab: i32): i64 {
 
 function nul_end(text: u8[], lo: i32, hi: i32): i32 {
   let i = lo;
-  while (i < hi && text[i] as i32 != 0) {
+  while i < hi && text[i] as i32 != 0 {
     i += 1;
   }
   return i;
 }
 
 function byte_at(text: u8[], i: i32, end: i32): i32 {
-  if (i >= end) {
+  if i >= end {
     return 0;
   }
   return text[i] as i32;
@@ -531,31 +531,31 @@ function byte_at(text: u8[], i: i32, end: i32): i32 {
 function fraccompare(ta: u8[], ai: i32, aend: i32, tb: u8[], bi: i32, bend: i32): i32 {
   let a = ai;
   let b = bi;
-  if (byte_at(ta, a, aend) == 46 && byte_at(tb, b, bend) == 46) {
+  if byte_at(ta, a, aend) == 46 && byte_at(tb, b, bend) == 46 {
     a += 1;
     b += 1;
-    while (byte_at(ta, a, aend) == byte_at(tb, b, bend)) {
-      if (!is_digit_b(byte_at(ta, a, aend))) {
+    while byte_at(ta, a, aend) == byte_at(tb, b, bend) {
+      if !is_digit_b(byte_at(ta, a, aend)) {
         return 0;
       }
       a += 1;
       b += 1;
     }
-    if (is_digit_b(byte_at(ta, a, aend)) && is_digit_b(byte_at(tb, b, bend))) {
+    if is_digit_b(byte_at(ta, a, aend)) && is_digit_b(byte_at(tb, b, bend)) {
       return byte_at(ta, a, aend) - byte_at(tb, b, bend);
     }
-    if (is_digit_b(byte_at(ta, a, aend))) {
+    if is_digit_b(byte_at(ta, a, aend)) {
       return trailing_nonzero(ta, a, aend);
     }
-    if (is_digit_b(byte_at(tb, b, bend))) {
+    if is_digit_b(byte_at(tb, b, bend)) {
       return 0 - trailing_nonzero(tb, b, bend);
     }
     return 0;
   }
-  if (byte_at(ta, a, aend) == 46) {
+  if byte_at(ta, a, aend) == 46 {
     return trailing_nonzero(ta, a + 1, aend);
   }
-  if (byte_at(tb, b, bend) == 46) {
+  if byte_at(tb, b, bend) == 46 {
     return 0 - trailing_nonzero(tb, b + 1, bend);
   }
   return 0;
@@ -563,10 +563,10 @@ function fraccompare(ta: u8[], ai: i32, aend: i32, tb: u8[], bi: i32, bend: i32)
 
 function trailing_nonzero(text: u8[], from: i32, end: i32): i32 {
   let i = from;
-  while (byte_at(text, i, end) == 48) {
+  while byte_at(text, i, end) == 48 {
     i += 1;
   }
-  if (is_digit_b(byte_at(text, i, end))) {
+  if is_digit_b(byte_at(text, i, end)) {
     return 1;
   }
   return 0;
@@ -576,54 +576,54 @@ function magcompare(ta: u8[], ai: i32, aend: i32, tb: u8[], bi: i32, bend: i32):
   let a = ai;
   let b = bi;
   let ca = 0;
-  if (a < aend) {
+  if a < aend {
     ca = ta[a] as i32;
   }
   let cb = 0;
-  if (b < bend) {
+  if b < bend {
     cb = tb[b] as i32;
   }
-  while (ca == cb && is_digit_b(ca)) {
+  while ca == cb && is_digit_b(ca) {
     a += 1;
     b += 1;
     ca = 0;
-    if (a < aend) {
+    if a < aend {
       ca = ta[a] as i32;
     }
     cb = 0;
-    if (b < bend) {
+    if b < bend {
       cb = tb[b] as i32;
     }
   }
   let da = is_digit_b(ca);
   let db = is_digit_b(cb);
-  if (ca == 46 && !db || cb == 46 && !da) {
+  if ca == 46 && !db || cb == 46 && !da {
     return fraccompare(ta, a, aend, tb, b, bend);
   }
   let tmp = ca - cb;
   let log_a = 0;
-  while (a < aend) {
-    if (!is_digit_b(ta[a] as i32)) {
+  while a < aend {
+    if !is_digit_b(ta[a] as i32) {
       break;
     }
     log_a += 1;
     a += 1;
   }
   let log_b = 0;
-  while (b < bend) {
-    if (!is_digit_b(tb[b] as i32)) {
+  while b < bend {
+    if !is_digit_b(tb[b] as i32) {
       break;
     }
     log_b += 1;
     b += 1;
   }
-  if (log_a != log_b) {
-    if (log_a < log_b) {
+  if log_a != log_b {
+    if log_a < log_b {
       return -1;
     }
     return 1;
   }
-  if (log_a == 0) {
+  if log_a == 0 {
     return 0;
   }
   return tmp;
@@ -631,7 +631,7 @@ function magcompare(ta: u8[], ai: i32, aend: i32, tb: u8[], bi: i32, bend: i32):
 
 function skip_zeros(text: u8[], from: i32, end: i32): i32 {
   let i = from;
-  while (i < end && text[i] as i32 == 48) {
+  while i < end && text[i] as i32 == 48 {
     i += 1;
   }
   return i;
@@ -639,7 +639,7 @@ function skip_zeros(text: u8[], from: i32, end: i32): i32 {
 
 function nonzero_after(text: u8[], from: i32, end: i32): bool {
   let i = skip_zeros(text, from, end);
-  if (byte_at(text, i, end) == 46) {
+  if byte_at(text, i, end) == 46 {
     i = skip_zeros(text, i + 1, end);
   }
   return is_digit_b(byte_at(text, i, end));
@@ -648,67 +648,67 @@ function nonzero_after(text: u8[], from: i32, end: i32): bool {
 function numcompare(ta: u8[], ai: i32, aend: i32, tb: u8[], bi: i32, bend: i32): i32 {
   let a = ai;
   let b = bi;
-  while (a < aend && is_blank_b(ta[a] as i32)) {
+  while a < aend && is_blank_b(ta[a] as i32) {
     a += 1;
   }
-  while (b < bend && is_blank_b(tb[b] as i32)) {
+  while b < bend && is_blank_b(tb[b] as i32) {
     b += 1;
   }
   let nega = a < aend && ta[a] as i32 == 45;
   let negb = b < bend && tb[b] as i32 == 45;
-  if (nega && !negb) {
-    if (nonzero_after(ta, a + 1, aend)) {
+  if nega && !negb {
+    if nonzero_after(ta, a + 1, aend) {
       return -1;
     }
-    if (nonzero_after(tb, b, bend)) {
+    if nonzero_after(tb, b, bend) {
       return -1;
     }
     return 0;
   }
-  if (negb && !nega) {
-    if (nonzero_after(tb, b + 1, bend)) {
+  if negb && !nega {
+    if nonzero_after(tb, b + 1, bend) {
       return 1;
     }
-    if (nonzero_after(ta, a, aend)) {
+    if nonzero_after(ta, a, aend) {
       return 1;
     }
     return 0;
   }
-  if (nega) {
+  if nega {
     return 0 - magcompare(ta, skip_zeros(ta, a + 1, aend), aend, tb, skip_zeros(tb, b + 1, bend), bend);
   }
   return magcompare(ta, skip_zeros(ta, a, aend), aend, tb, skip_zeros(tb, b, bend), bend);
 }
 
 function unit_order(c: i32): i32 {
-  if (c == 75 || c == 107) {
+  if c == 75 || c == 107 {
     return 1;
   }
-  if (c == 77) {
+  if c == 77 {
     return 2;
   }
-  if (c == 71) {
+  if c == 71 {
     return 3;
   }
-  if (c == 84) {
+  if c == 84 {
     return 4;
   }
-  if (c == 80) {
+  if c == 80 {
     return 5;
   }
-  if (c == 69) {
+  if c == 69 {
     return 6;
   }
-  if (c == 90) {
+  if c == 90 {
     return 7;
   }
-  if (c == 89) {
+  if c == 89 {
     return 8;
   }
-  if (c == 82) {
+  if c == 82 {
     return 9;
   }
-  if (c == 81) {
+  if c == 81 {
     return 10;
   }
   return 0;
@@ -716,15 +716,15 @@ function unit_order(c: i32): i32 {
 
 function find_unit_order(text: u8[], from: i32, end: i32): i32 {
   let p = from;
-  while (is_blank_b(byte_at(text, p, end))) {
+  while is_blank_b(byte_at(text, p, end)) {
     p += 1;
   }
   let sign = 1;
-  if (byte_at(text, p, end) == 45) {
+  if byte_at(text, p, end) == 45 {
     sign = -1;
     p += 1;
   }
-  if (!nonzero_after(text, p, end)) {
+  if !nonzero_after(text, p, end) {
     return 0;
   }
   let stop = decimal_end(text, p, end);
@@ -734,51 +734,51 @@ function find_unit_order(text: u8[], from: i32, end: i32): i32 {
 function human_numcompare(ta: u8[], ai: i32, aend: i32, tb: u8[], bi: i32, bend: i32): i32 {
   let a = ai;
   let b = bi;
-  while (is_blank_b(byte_at(ta, a, aend))) {
+  while is_blank_b(byte_at(ta, a, aend)) {
     a += 1;
   }
-  while (is_blank_b(byte_at(tb, b, bend))) {
+  while is_blank_b(byte_at(tb, b, bend)) {
     b += 1;
   }
   let diff = find_unit_order(ta, a, aend) - find_unit_order(tb, b, bend);
-  if (diff != 0) {
+  if diff != 0 {
     return diff;
   }
   return numcompare(ta, a, aend, tb, b, bend);
 }
 
 function month_name(i: i32): string {
-  if (i == 0) {
+  if i == 0 {
     return "JAN";
   }
-  if (i == 1) {
+  if i == 1 {
     return "FEB";
   }
-  if (i == 2) {
+  if i == 2 {
     return "MAR";
   }
-  if (i == 3) {
+  if i == 3 {
     return "APR";
   }
-  if (i == 4) {
+  if i == 4 {
     return "MAY";
   }
-  if (i == 5) {
+  if i == 5 {
     return "JUN";
   }
-  if (i == 6) {
+  if i == 6 {
     return "JUL";
   }
-  if (i == 7) {
+  if i == 7 {
     return "AUG";
   }
-  if (i == 8) {
+  if i == 8 {
     return "SEP";
   }
-  if (i == 9) {
+  if i == 9 {
     return "OCT";
   }
-  if (i == 10) {
+  if i == 10 {
     return "NOV";
   }
   return "DEC";
@@ -786,17 +786,17 @@ function month_name(i: i32): string {
 
 function getmonth(text: u8[], from: i32, end: i32): i64 {
   let p = from;
-  while (p < end && is_blank_b(text[p] as i32)) {
+  while p < end && is_blank_b(text[p] as i32) {
     p += 1;
   }
   let m = 0;
-  while (m < 12) {
+  while m < 12 {
     let name = month_name(m);
     let k = 0;
-    while (k < name.len() && p + k < end && fold_up(text[p + k] as i32) == name[k] as i32) {
+    while k < name.len() && p + k < end && fold_up(text[p + k] as i32) == name[k] as i32 {
       k += 1;
     }
-    if (k == name.len()) {
+    if k == name.len() {
       return pack_line(m + 1, p + k);
     }
     m += 1;
@@ -808,10 +808,10 @@ function compare_random(seed: [u8], ta: u8[], a0: i32, a1: i32, tb: u8[], b0: i3
   let da = crypto.md5_new().update(seed).update(ta[a0:a1]).finish();
   let db = crypto.md5_new().update(seed).update(tb[b0:b1]).finish();
   let i = 0;
-  while (i < da.len()) {
+  while i < da.len() {
     let x = da[i] as i32;
     let y = db[i] as i32;
-    if (x != y) {
+    if x != y {
       return x - y;
     }
     i += 1;
@@ -834,27 +834,27 @@ function line_len(v: i64): i32 {
 function cmp_bytes(ta: u8[], a0: i32, a1: i32, tb: u8[], b0: i32, b1: i32): i32 {
   let la = a1 - a0;
   let lb = b1 - b0;
-  if (la == 0) {
-    if (lb == 0) {
+  if la == 0 {
+    if lb == 0 {
       return 0;
     }
     return -1;
   }
-  if (lb == 0) {
+  if lb == 0 {
     return 1;
   }
   let n = la;
-  if (lb < n) {
+  if lb < n {
     n = lb;
   }
   let i = __mismatch_bytes(ta, a0, tb, b0, n);
-  if (i < n) {
+  if i < n {
     return ta[a0 + i] as i32 - tb[b0 + i] as i32;
   }
-  if (la < lb) {
+  if la < lb {
     return -1;
   }
-  if (la > lb) {
+  if la > lb {
     return 1;
   }
   return 0;
@@ -864,30 +864,30 @@ function cmp_folded(ta: u8[], a0: i32, a1: i32, tb: u8[], b0: i32, b1: i32): i32
   let la = a1 - a0;
   let lb = b1 - b0;
   let n = la;
-  if (lb < n) {
+  if lb < n {
     n = lb;
   }
   let i = 0;
-  while (n - i >= 16) {
+  while n - i >= 16 {
     let unequal = ascii_fold.unequal_lanes(ta, a0 + i, tb, b0 + i);
-    if (unequal != 0) {
+    if unequal != 0 {
       i += unequal.trailing_zeros();
       return fold_up(ta[a0 + i] as i32) - fold_up(tb[b0 + i] as i32);
     }
     i += 16;
   }
-  while (i < n) {
+  while i < n {
     let x = fold_up(ta[a0 + i] as i32);
     let y = fold_up(tb[b0 + i] as i32);
-    if (x != y) {
+    if x != y {
       return x - y;
     }
     i += 1;
   }
-  if (la < lb) {
+  if la < lb {
     return -1;
   }
-  if (la > lb) {
+  if la > lb {
     return 1;
   }
   return 0;
@@ -896,34 +896,34 @@ function cmp_folded(ta: u8[], a0: i32, a1: i32, tb: u8[], b0: i32, b1: i32): i32
 function cmp_ignoring(k: Key, ta: u8[], a0: i32, a1: i32, tb: u8[], b0: i32, b1: i32): i32 {
   let a = a0;
   let b = b0;
-  while (true) {
-    while (a < a1 && ignored(k.ignore, ta[a] as i32)) {
+  while true {
+    while a < a1 && ignored(k.ignore, ta[a] as i32) {
       a += 1;
     }
-    while (b < b1 && ignored(k.ignore, tb[b] as i32)) {
+    while b < b1 && ignored(k.ignore, tb[b] as i32) {
       b += 1;
     }
-    if (!(a < a1 && b < b1)) {
+    if !(a < a1 && b < b1) {
       break;
     }
     let x = ta[a] as i32;
     let y = tb[b] as i32;
-    if (k.translate) {
+    if k.translate {
       x = fold_up(x);
       y = fold_up(y);
     }
-    if (x != y) {
+    if x != y {
       return x - y;
     }
     a += 1;
     b += 1;
   }
   let ra = 0;
-  if (a < a1) {
+  if a < a1 {
     ra = 1;
   }
   let rb = 0;
-  if (b < b1) {
+  if b < b1 {
     rb = 1;
   }
   return ra - rb;
@@ -933,8 +933,8 @@ function modified_key_bytes(k: Key, text: u8[], lo: i32, hi: i32): u8[] {
   let h = buf_new(hi - lo);
   for i in lo..hi {
     let ch = text[i] as i32;
-    if (k.ignore == ignore_none() || !ignored(k.ignore, ch)) {
-      if (k.translate) {
+    if k.ignore == ignore_none() || !ignored(k.ignore, ch) {
+      if k.translate {
         ch = fold_up(ch);
       }
       buf_push_byte(h, ch);
@@ -950,7 +950,7 @@ function plain_version(k: Key): bool {
 }
 
 function key_diff(c: Conf, k: Key, ta: u8[], a0: i32, a1: i32, tb: u8[], b0: i32, b1: i32): i32 {
-  if ((k.random || k.version || key_numeric(k) || k.month) && (k.ignore != ignore_none() || k.translate)) {
+  if (k.random || k.version || key_numeric(k) || k.month) && (k.ignore != ignore_none() || k.translate) {
     let a = modified_key_bytes(k, ta, a0, a1);
     let b = modified_key_bytes(k, tb, b0, b1);
     return compare_key_bytes(c, k, a, 0, a.len(), b, 0, b.len());
@@ -959,37 +959,37 @@ function key_diff(c: Conf, k: Key, ta: u8[], a0: i32, a1: i32, tb: u8[], b0: i32
 }
 
 function compare_key_bytes(c: Conf, k: Key, ta: u8[], a0: i32, a1: i32, tb: u8[], b0: i32, b1: i32): i32 {
-  if (k.random) {
+  if k.random {
     return compare_random(c.seed, ta, a0, a1, tb, b0, b1);
   }
-  if (key_numeric(k)) {
-    if (k.human) {
+  if key_numeric(k) {
+    if k.human {
       return human_numcompare(ta, a0, a1, tb, b0, b1);
     }
-    if (k.general) {
+    if k.general {
       return general_numcompare(ta, a0, nul_end(ta, a0, a1), tb, b0, nul_end(tb, b0, b1));
     }
     return numcompare(ta, a0, a1, tb, b0, b1);
   }
-  if (k.version) {
+  if k.version {
     return vercmp.compare_arrays(ta, a0, a1, tb, b0, b1);
   }
-  if (k.month) {
+  if k.month {
     return line_start(getmonth(ta, a0, nul_end(ta, a0, a1))) - line_start(getmonth(tb, b0, nul_end(tb, b0, b1)));
   }
-  if (k.ignore != ignore_none()) {
+  if k.ignore != ignore_none() {
     return cmp_ignoring(k, ta, a0, a1, tb, b0, b1);
   }
-  if (a1 - a0 == 0) {
-    if (b1 - b0 == 0) {
+  if a1 - a0 == 0 {
+    if b1 - b0 == 0 {
       return 0;
     }
     return -1;
   }
-  if (b1 - b0 == 0) {
+  if b1 - b0 == 0 {
     return 1;
   }
-  if (k.translate) {
+  if k.translate {
     return cmp_folded(ta, a0, a1, tb, b0, b1);
   }
   return cmp_bytes(ta, a0, a1, tb, b0, b1);
@@ -999,23 +999,23 @@ function general_numcompare(ta: u8[], a0: i32, a1: i32, tb: u8[], b0: i32, b1: i
   let f = ld.format();
   let pa = f.strtold_array(ta, a0, a1);
   let pb = f.strtold_array(tb, b0, b1);
-  if (pa.end == 0) {
-    if (pb.end == 0) {
+  if pa.end == 0 {
+    if pb.end == 0 {
       return 0;
     }
     return -1;
   }
-  if (pb.end == 0) {
+  if pb.end == 0 {
     return 1;
   }
   let d = pa.v.cmp(pb.v);
-  if (d != 2) {
+  if d != 2 {
     return d;
   }
-  if (pa.v.is_nan() && !pb.v.is_nan()) {
+  if pa.v.is_nan() && !pb.v.is_nan() {
     return -1;
   }
-  if (pb.v.is_nan() && !pa.v.is_nan()) {
+  if pb.v.is_nan() && !pa.v.is_nan() {
     return 1;
   }
   return 0;
@@ -1025,7 +1025,7 @@ function key_ordered(c: Conf, k: Key, ta: u8[], sa: i64, tb: u8[], sb: i64): i32
   let a0 = line_start(sa);
   let b0 = line_start(sb);
   let d = key_diff(c, k, ta, a0, a0 + line_len(sa), tb, b0, b0 + line_len(sb));
-  if (d != 0 && k.reverse) {
+  if d != 0 && k.reverse {
     return -d;
   }
   return d;
@@ -1033,10 +1033,10 @@ function key_ordered(c: Conf, k: Key, ta: u8[], sa: i64, tb: u8[], sb: i64): i32
 
 function keycompare(c: Conf, ta: u8[], alo: i32, ahi: i32, tb: u8[], blo: i32, bhi: i32): i32 {
   let i = 0;
-  while (i < c.keys.len()) {
+  while i < c.keys.len() {
     let k = c.keys[i];
     let d = key_ordered(c, k, ta, key_span(ta, alo, ahi, k, c.tab), tb, key_span(tb, blo, bhi, k, c.tab));
-    if (d != 0) {
+    if d != 0 {
       return d;
     }
     i += 1;
@@ -1046,36 +1046,36 @@ function keycompare(c: Conf, ta: u8[], alo: i32, ahi: i32, tb: u8[], blo: i32, b
 
 function numeric_key(text: u8[], a0: i32, a1: i32): i64 {
   let a = a0;
-  while (a < a1 && is_blank_b(text[a] as i32)) {
+  while a < a1 && is_blank_b(text[a] as i32) {
     a += 1;
   }
   let neg = a < a1 && text[a] as i32 == 45;
-  if (neg) {
+  if neg {
     a += 1;
   }
   a = skip_zeros(text, a, a1);
   let len = 0;
   let d: i64 = 0;
-  while (a < a1) {
+  while a < a1 {
     let x = text[a] as i32;
-    if (!is_digit_b(x)) {
+    if !is_digit_b(x) {
       break;
     }
-    if (len < 14) {
+    if len < 14 {
       d = d * (10 as i64) + (x - 48) as i64;
     }
     len += 1;
     a += 1;
   }
-  if (len == 0) {
+  if len == 0 {
     return 0 as i64;
   }
-  if (len >= 32767) {
+  if len >= 32767 {
     len = 32767;
     d = 0 as i64;
   }
   let key = len as i64 << 48 as i64 | d;
-  if (neg) {
+  if neg {
     return -key;
   }
   return key;
@@ -1088,12 +1088,12 @@ function plain_numeric(k: Key): bool {
 function numeric_keys(c: Conf, text: u8[], spans: i64[], n: i32): i64[] {
   let out: i64[] = [];
   let ki = 0;
-  while (ki < c.keys.len()) {
+  while ki < c.keys.len() {
     let plain = plain_numeric(c.keys[ki]);
     let i = 0;
-    while (i < n) {
+    while i < n {
       let key = 0 as i64;
-      if (plain) {
+      if plain {
         let sp = spans[ki * n + i];
         let lo = line_start(sp);
         key = numeric_key(text, lo, lo + line_len(sp));
@@ -1110,10 +1110,10 @@ function key_spans(c: Conf, text: u8[], lines: i64[]): i64[] {
   let n = lines.len();
   let out: i64[] = [];
   let ki = 0;
-  while (ki < c.keys.len()) {
+  while ki < c.keys.len() {
     let k = c.keys[ki];
     let i = 0;
-    while (i < n) {
+    while i < n {
       let l = lines[i];
       let lo = line_start(l);
       out = out.append(key_span(text, lo, lo + line_len(l), k, c.tab));
@@ -1129,14 +1129,14 @@ function compare(c: Conf, ta: u8[], a: i64, tb: u8[], b: i64): i32 {
   let ahi = alo + line_len(a);
   let blo = line_start(b);
   let bhi = blo + line_len(b);
-  if (c.keys.len() > 0) {
+  if c.keys.len() > 0 {
     let d = keycompare(c, ta, alo, ahi, tb, blo, bhi);
-    if (d != 0 || c.unique || c.stable) {
+    if d != 0 || c.unique || c.stable {
       return d;
     }
   }
   let r = cmp_bytes(ta, alo, ahi, tb, blo, bhi);
-  if (c.reverse) {
+  if c.reverse {
     return -r;
   }
   return r;
@@ -1144,38 +1144,38 @@ function compare(c: Conf, ta: u8[], a: i64, tb: u8[], b: i64): i32 {
 
 function compare_at(c: Conf, text: u8[], input: byte_input.Array, lines: i64[], spans: i64[], nkeys: i64[], n: i32, ia: i32, ib: i32): i32 {
   let nk = c.keys.len();
-  if (nk > 0) {
+  if nk > 0 {
     let i = 0;
-    while (i < nk) {
+    while i < nk {
       let d = 0;
       let ka = nkeys[i * n + ia];
       let kb = nkeys[i * n + ib];
-      if (ka != kb) {
+      if ka != kb {
         d = 1;
-        if (ka < kb) {
+        if ka < kb {
           d = -1;
         }
-        if (c.keys[i].reverse) {
+        if c.keys[i].reverse {
           d = -d;
         }
-      } else if (plain_version(c.keys[i])) {
+      } else if plain_version(c.keys[i]) {
         let a = spans[i * n + ia];
         let b = spans[i * n + ib];
         let alo = line_start(a);
         let blo = line_start(b);
         d = vercmp.compare_buffer(input, alo, alo + line_len(a), blo, blo + line_len(b));
-        if (c.keys[i].reverse) {
+        if c.keys[i].reverse {
           d = -d;
         }
       } else {
         d = key_ordered(c, c.keys[i], text, spans[i * n + ia], text, spans[i * n + ib]);
       }
-      if (d != 0) {
+      if d != 0 {
         return d;
       }
       i += 1;
     }
-    if (c.unique || c.stable) {
+    if c.unique || c.stable {
       return 0;
     }
   }
@@ -1186,7 +1186,7 @@ function compare_at(c: Conf, text: u8[], input: byte_input.Array, lines: i64[], 
   let blo = line_start(b);
   let bhi = blo + line_len(b);
   let r = cmp_bytes(text, alo, ahi, text, blo, bhi);
-  if (c.reverse) {
+  if c.reverse {
     return -r;
   }
   return r;
@@ -1194,8 +1194,8 @@ function compare_at(c: Conf, text: u8[], input: byte_input.Array, lines: i64[], 
 
 function in_order(c: Conf, text: u8[], lines: i64[]): bool {
   let i = 1;
-  while (i < lines.len()) {
-    if (compare(c, text, lines[i - 1], text, lines[i]) > 0) {
+  while i < lines.len() {
+    if compare(c, text, lines[i - 1], text, lines[i]) > 0 {
       return false;
     }
     i += 1;
@@ -1206,61 +1206,61 @@ function in_order(c: Conf, text: u8[], lines: i64[]): bool {
 function sort_lines(c: Conf, text: u8[], lines: i64[]): i64[] {
   let input = byte_input.Array { data: text };
   let n = lines.len();
-  if (n < 2 || in_order(c, text, lines)) {
+  if n < 2 || in_order(c, text, lines) {
     return lines;
   }
   let keyed = c.keys.len() > 0;
   let spans: i64[] = [];
   let nkeys: i64[] = [];
-  if (keyed) {
+  if keyed {
     spans = key_spans(c, text, lines);
     nkeys = numeric_keys(c, text, spans, n);
   }
   let words: i64[] = [];
-  if (n >= radix.threshold()) {
+  if n >= radix.threshold() {
     words = line_words(c, text, lines, nkeys, spans, n);
   }
   let src = index_of(n);
-  if (words.len() > 0) {
+  if words.len() > 0 {
     src = radix.by_word(src, words, n, word_signed(c), word_reversed(c));
   }
   let dst = index_of(n);
   let lo = 0;
-  while (lo < n) {
+  while lo < n {
     let hi = n;
-    if (words.len() > 0) {
+    if words.len() > 0 {
       let w = words[src[lo] as i32];
       hi = lo + 1;
-      while (hi < n && words[src[hi] as i32] == w) {
+      while hi < n && words[src[hi] as i32] == w {
         hi += 1;
       }
     }
     let passes = 0;
     let width = 1;
-    while (width < hi - lo) {
+    while width < hi - lo {
       let start = lo;
       let at = lo;
-      while (start < hi) {
+      while start < hi {
         let mid = start + width;
-        if (mid > hi) {
+        if mid > hi {
           mid = hi;
         }
         let end = mid + width;
-        if (end > hi) {
+        if end > hi {
           end = hi;
         }
         let a = start;
         let b = mid;
-        while (a < mid && b < end) {
+        while a < mid && b < end {
           let la = src[a];
           let lb = src[b];
           let d = 0;
-          if (keyed) {
+          if keyed {
             d = compare_at(c, text, input, lines, spans, nkeys, n, lb as i32, la as i32);
           } else {
             d = compare(c, text, lines[lb as i32], text, lines[la as i32]);
           }
-          if (d < 0) {
+          if d < 0 {
             dst = dst.with(at, lb);
             b += 1;
           } else {
@@ -1269,12 +1269,12 @@ function sort_lines(c: Conf, text: u8[], lines: i64[]): i64[] {
           }
           at += 1;
         }
-        while (a < mid) {
+        while a < mid {
           dst = dst.with(at, src[a]);
           a += 1;
           at += 1;
         }
-        while (b < end) {
+        while b < end {
           dst = dst.with(at, src[b]);
           b += 1;
           at += 1;
@@ -1287,12 +1287,12 @@ function sort_lines(c: Conf, text: u8[], lines: i64[]): i64[] {
       passes += 1;
       width *= 2;
     }
-    if (passes % 2 == 1) {
+    if passes % 2 == 1 {
       let swap2 = src;
       src = dst;
       dst = swap2;
       let k = lo;
-      while (k < hi) {
+      while k < hi {
         src = src.with(k, dst[k]);
         k += 1;
       }
@@ -1301,7 +1301,7 @@ function sort_lines(c: Conf, text: u8[], lines: i64[]): i64[] {
   }
   let out: i64[] = [];
   let i = 0;
-  while (i < n) {
+  while i < n {
     out = out.append(lines[src[i] as i32]);
     i += 1;
   }
@@ -1311,20 +1311,20 @@ function sort_lines(c: Conf, text: u8[], lines: i64[]): i64[] {
 function line_words(c: Conf, text: u8[], lines: i64[], nkeys: i64[], spans: i64[], n: i32): i64[] {
   let fold = false;
   let numeric = false;
-  if (c.keys.len() > 0) {
+  if c.keys.len() > 0 {
     let k = c.keys[0];
-    if (plain_numeric(k)) {
+    if plain_numeric(k) {
       numeric = true;
-    } else if (k.numeric || k.general || k.human || k.random || k.month || k.version || k.ignore != ignore_none()) {
+    } else if k.numeric || k.general || k.human || k.random || k.month || k.version || k.ignore != ignore_none() {
       return [];
     } else {
       fold = k.translate;
     }
   }
-  if (numeric) {
+  if numeric {
     let out: i64[] = [];
     let i = 0;
-    while (i < n) {
+    while i < n {
       out = out.append(nkeys[i]);
       i += 1;
     }
@@ -1332,21 +1332,21 @@ function line_words(c: Conf, text: u8[], lines: i64[], nkeys: i64[], spans: i64[
   }
   let out2: i64[] = [];
   let j = 0;
-  while (j < n) {
+  while j < n {
     let sp = lines[j];
-    if (c.keys.len() > 0) {
+    if c.keys.len() > 0 {
       sp = spans[j];
     }
     let lo = line_start(sp);
     let hi = lo + line_len(sp);
     let w = 0 as i64;
-    if (!fold) {
+    if !fold {
       w = radix.bytes_word_bytes(text, lo, hi);
     } else {
       let b = 0;
-      while (b < 8) {
+      while b < 8 {
         let x = 0;
-        if (lo + b < hi) {
+        if lo + b < hi {
           x = fold_up(text[lo + b] as i32);
         }
         w = w << 8 as i64 | x as i64;
@@ -1364,7 +1364,7 @@ function word_signed(c: Conf): bool {
 }
 
 function word_reversed(c: Conf): bool {
-  if (c.keys.len() > 0) {
+  if c.keys.len() > 0 {
     return c.keys[0].reverse;
   }
   return c.reverse;
@@ -1373,7 +1373,7 @@ function word_reversed(c: Conf): bool {
 function index_of(n: i32): i64[] {
   let out: i64[] = [];
   let i = 0;
-  while (i < n) {
+  while i < n {
     out = out.append(i as i64);
     i += 1;
   }
@@ -1386,8 +1386,8 @@ function read_size(): i32 {
 
 function read_into(h: usize, path: string, name_list: bool): Result[i32, string] {
   let r = stdin();
-  if (path != "-") {
-    match (open_reader(path)) {
+  if path != "-" {
+    match open_reader(path) {
       Ok(f) => {
         r = f;
       },
@@ -1397,7 +1397,7 @@ function read_into(h: usize, path: string, name_list: bool): Result[i32, string]
     }
   }
   let last = read_into_from(h, r, path, name_list);
-  if (path != "-") {
+  if path != "-" {
     r.close();
   }
   return last;
@@ -1405,17 +1405,17 @@ function read_into(h: usize, path: string, name_list: bool): Result[i32, string]
 
 function read_into_from(h: usize, r: Reader, path: string, name_list: bool): Result[i32, string] {
   let last = -1;
-  while (true) {
-    match (r.read_chunk_bytes(read_size())) {
+  while true {
+    match r.read_chunk_bytes(read_size()) {
       Ok(chunk) => {
-        if (chunk.len() == 0) {
+        if chunk.len() == 0 {
           break;
         }
         buf_push_bytes_range(h, chunk, 0, chunk.len());
         last = chunk[chunk.len() - 1] as i32;
       },
       Err(e) => {
-        if (name_list) {
+        if name_list {
           return Err("cannot read file names from " + gnu.quote(path));
         }
         return Err("read failed: " + gnu.quotef(path) + ": " + gnu.io_error_text(e));
@@ -1437,7 +1437,7 @@ function read_name_bytes(path: string): Result[u8[], string] {
 }
 
 function byte_range(bytes: u8[], lo: i32, hi: i32): u8[] {
-  if (lo == 0 && hi == bytes.len()) {
+  if lo == 0 && hi == bytes.len() {
     return bytes;
   }
   let h = buf_new(hi - lo);
@@ -1448,10 +1448,10 @@ function byte_range(bytes: u8[], lo: i32, hi: i32): u8[] {
 }
 
 function concat_bytes(a: u8[], b: u8[]): u8[] {
-  if (a.len() == 0) {
+  if a.len() == 0 {
     return b;
   }
-  if (b.len() == 0) {
+  if b.len() == 0 {
     return a;
   }
   let h = buf_new(a.len() + b.len());
@@ -1463,10 +1463,10 @@ function concat_bytes(a: u8[], b: u8[]): u8[] {
 }
 
 function check_input(path: string): Result[(), IoError] {
-  if (target_os() != "wasi") {
+  if target_os() != "wasi" {
     return filemode.check_access(path, 4);
   }
-  match (open_reader(path)) {
+  match open_reader(path) {
     Ok(r) => {
       r.close();
       return Ok(());
@@ -1479,9 +1479,9 @@ function check_input(path: string): Result[(), IoError] {
 
 function inputs_readable(files: string[]): bool {
   let i = 0;
-  while (i < files.len()) {
-    if (files[i] != "-") {
-      match (check_input(files[i])) {
+  while i < files.len() {
+    if files[i] != "-" {
+      match check_input(files[i]) {
         Ok(_) => {},
         Err(e) => {
           gnu.error("cannot read: " + gnu.quotef(files[i]) + ": " + gnu.io_error_text(e));
@@ -1498,20 +1498,20 @@ struct Out { w: io_buffered.BufWriter, file: string, to_stdout: bool }
 
 // Acquire the output before reading inputs, without truncating an input alias.
 function open_output(a: Args): Result[Writer, IoError] {
-  if (a.have_out) {
+  if a.have_out {
     return open_writer_with(a.outfile, 1);
   }
   return Ok(stdout());
 }
 
 function start_output(own w: Writer, a: Args): Result[Out, string] {
-  if (a.have_out) {
+  if a.have_out {
     if let Err(e) = w.truncate(0i64) {
-      let regular = match (w.stat()) {
+      let regular = match w.stat() {
         Ok(st) => st.is_file,
         Err(_) => true,
       };
-      if (regular) {
+      if regular {
         w.close();
         return Err(gnu.quotef(a.outfile) + ": error truncating: " + gnu.io_error_text(e));
       }
@@ -1521,7 +1521,7 @@ function start_output(own w: Writer, a: Args): Result[Out, string] {
 }
 
 function out_name(o: Out): string {
-  if (o.to_stdout) {
+  if o.to_stdout {
     return gnu.quotef("standard output");
   }
   return gnu.quotef(o.file);
@@ -1529,7 +1529,7 @@ function out_name(o: Out): string {
 
 function out_die(own o: Out, stage: string, e: IoError): () {
   gnu.error(stage + ": " + out_name(o) + ": " + gnu.io_error_text(e));
-  if (target_os() == "darwin" && o.to_stdout) {
+  if target_os() == "darwin" && o.to_stdout {
     if let Err(close_error) = stdout().close() {
       gnu.error("write error: " + gnu.io_error_text(close_error));
       exit(sort_failure());
@@ -1570,9 +1570,9 @@ function out_finish(own o: Out): () {
 function split_lines(text: u8[], term: i32): i64[] {
   let lines: i64[] = [];
   let start = 0;
-  while (start < text.len()) {
+  while start < text.len() {
     let end = __memchr_bytes(text, term, start);
-    if (end < 0) {
+    if end < 0 {
       lines = lines.append(pack_line(start, text.len() - start));
       break;
     }
@@ -1586,30 +1586,30 @@ function argmatch(value: string, names: string[], vals: i32[], option: string, g
   let found = -1;
   let ambiguous = false;
   let i = 0;
-  while (i < names.len()) {
-    if (names[i] == value) {
+  while i < names.len() {
+    if names[i] == value {
       return vals[i];
     }
-    if (names[i].starts_with(value)) {
-      if (found < 0) {
+    if names[i].starts_with(value) {
+      if found < 0 {
         found = i;
-      } else if (vals[i] != vals[found]) {
+      } else if vals[i] != vals[found] {
         ambiguous = true;
       }
     }
     i += 1;
   }
-  if (found >= 0 && !ambiguous) {
+  if found >= 0 && !ambiguous {
     return vals[found];
   }
   let what = "invalid";
-  if (ambiguous) {
+  if ambiguous {
     what = "ambiguous";
   }
   let msg = what + " argument " + gnu.quote(value) + " for " + gnu.quote(option) + "\n";
   msg += "Valid arguments are:\n";
   i = 0;
-  while (i < groups.len()) {
+  while i < groups.len() {
     msg = msg + "  - " + groups[i] + "\n";
     i += 1;
   }
@@ -1644,10 +1644,10 @@ function sort_groups(): string[] {
 
 function xstrtol_message(status: i32, option: string, arg: string): string {
   let quoted = gnu.quote(arg);
-  if (status == 1) {
+  if status == 1 {
     return "invalid " + option + " argument " + quoted;
   }
-  if (status == 2) {
+  if status == 2 {
     return "invalid suffix in " + option + " argument " + quoted;
   }
   return option + " argument " + quoted + " too large";
@@ -1655,30 +1655,30 @@ function xstrtol_message(status: i32, option: string, arg: string): string {
 
 function parse_sort_size(s: string): i32 {
   let i = 0;
-  while (i < s.len() && gnu.is_blank(s[i] as i32)) {
+  while i < s.len() && gnu.is_blank(s[i] as i32) {
     i += 1;
   }
-  if (i < s.len() && s[i] as i32 == 45) {
+  if i < s.len() && s[i] as i32 == 45 {
     return 1;
   }
-  if (i < s.len() && s[i] as i32 == 43) {
+  if i < s.len() && s[i] as i32 == 43 {
     i += 1;
   }
   let v = 0 as u64;
-  if (i >= s.len()) {
+  if i >= s.len() {
     return 1;
   }
-  if (!gnu.is_digit(s[i] as i32)) {
-    if (i != 0 || sort_size_power(s[i] as i32) == 0) {
+  if !gnu.is_digit(s[i] as i32) {
+    if i != 0 || sort_size_power(s[i] as i32) == 0 {
       return 1;
     }
     v = 1 as u64;
   }
   let over = false;
-  while (i < s.len() && gnu.is_digit(s[i] as i32)) {
-    match (v.checked_mul(10 as u64)) {
+  while i < s.len() && gnu.is_digit(s[i] as i32) {
+    match v.checked_mul(10 as u64) {
       Some(m) => {
-        match (m.checked_add((s[i] as i32 - 48) as u64)) {
+        match m.checked_add((s[i] as i32 - 48) as u64) {
           Some(a) => {
             v = a;
           },
@@ -1693,11 +1693,11 @@ function parse_sort_size(s: string): i32 {
     }
     i += 1;
   }
-  if (i == s.len()) {
-    if (over) {
+  if i == s.len() {
+    if over {
       return 3;
     }
-    match (v.checked_mul(1024 as u64)) {
+    match v.checked_mul(1024 as u64) {
       Some(_) => {
         return 0;
       },
@@ -1708,13 +1708,13 @@ function parse_sort_size(s: string): i32 {
   }
   let c = s[i] as i32;
   let power = sort_size_power(c);
-  if (power > 0 && i + 1 == s.len()) {
-    if (over) {
+  if power > 0 && i + 1 == s.len() {
+    if over {
       return 3;
     }
     let k = 0;
-    while (k < power) {
-      match (v.checked_mul(1024 as u64)) {
+    while k < power {
+      match v.checked_mul(1024 as u64) {
         Some(m) => {
           v = m;
         },
@@ -1726,48 +1726,48 @@ function parse_sort_size(s: string): i32 {
     }
     return 0;
   }
-  if (!over && i + 1 == s.len() && (c == 98 || c == 37)) {
+  if !over && i + 1 == s.len() && (c == 98 || c == 37) {
     return 0;
   }
   return 2;
 }
 
 function sort_size_power(c: i32): i32 {
-  if (c == 75 || c == 107) {
+  if c == 75 || c == 107 {
     return 1;
   }
-  if (c == 77 || c == 109) {
+  if c == 77 || c == 109 {
     return 2;
   }
-  if (c == 71 || c == 103) {
+  if c == 71 || c == 103 {
     return 3;
   }
-  if (c == 84 || c == 116) {
+  if c == 84 || c == 116 {
     return 4;
   }
-  if (c == 80) {
+  if c == 80 {
     return 5;
   }
-  if (c == 69) {
+  if c == 69 {
     return 6;
   }
-  if (c == 90) {
+  if c == 90 {
     return 7;
   }
-  if (c == 89) {
+  if c == 89 {
     return 8;
   }
-  if (c == 82) {
+  if c == 82 {
     return 9;
   }
-  if (c == 81) {
+  if c == 81 {
     return 10;
   }
   return 0;
 }
 
 function inherit(k: Key, g: Key): Key {
-  if (!default_key_compare(k) || k.reverse) {
+  if !default_key_compare(k) || k.reverse {
     return k;
   }
   return Key { ...k, ignore: g.ignore, translate: g.translate, skipsblanks: g.skipsblanks, skipeblanks: g.skipeblanks, month: g.month, numeric: g.numeric, general: g.general, human: g.human, version: g.version, random: g.random, reverse: g.reverse };
@@ -1775,32 +1775,32 @@ function inherit(k: Key, g: Key): Key {
 
 function check_ordering_compatibility(keys: Key[]): Result[(), string] {
   let i = 0;
-  while (i < keys.len()) {
+  while i < keys.len() {
     let k = keys[i];
     let value_orders = 0;
-    if (k.numeric) {
+    if k.numeric {
       value_orders += 1;
     }
-    if (k.general) {
+    if k.general {
       value_orders += 1;
     }
-    if (k.human) {
+    if k.human {
       value_orders += 1;
     }
-    if (k.month) {
+    if k.month {
       value_orders += 1;
     }
     let others = value_orders;
-    if (k.random) {
+    if k.random {
       others += 1;
     }
-    if (k.version) {
+    if k.version {
       others += 1;
     }
-    if (k.ignore != ignore_none()) {
+    if k.ignore != ignore_none() {
       others += 1;
     }
-    if (value_orders > 0 && others > 1) {
+    if value_orders > 0 && others > 1 {
       return Err("options '-" + key_to_opts(Key { ...k, skipsblanks: false, skipeblanks: false, reverse: false }) + "' are incompatible");
     }
     i += 1;
@@ -1809,7 +1809,7 @@ function check_ordering_compatibility(keys: Key[]): Result[(), string] {
 }
 
 function byte_width(b: i32): i32 {
-  if (b == 9 || b >= 32 && b != 127) {
+  if b == 9 || b >= 32 && b != 127 {
     return 1;
   }
   return 0;
@@ -1818,7 +1818,7 @@ function byte_width(b: i32): i32 {
 function debug_width(text: u8[], from: i32, to: i32): i32 {
   let w = 0;
   let i = from;
-  while (i < to) {
+  while i < to {
     w += byte_width(text[i] as i32);
     i += 1;
   }
@@ -1827,10 +1827,10 @@ function debug_width(text: u8[], from: i32, to: i32): i32 {
 
 function mark_key(own o: Out, offset: i32, width: i32): Out {
   let out = o;
-  if (offset > 0) {
+  if offset > 0 {
     out = out_put(out, " ".repeat(offset));
   }
-  if (width == 0) {
+  if width == 0 {
     return out_put(out, "^ no match for key\n");
   }
   return out_put(out, "_".repeat(width) + "\n");
@@ -1839,16 +1839,16 @@ function mark_key(own o: Out, offset: i32, width: i32): Out {
 // Scan digits on either side of a single optional decimal point.
 function decimal_end(text: u8[], start: i32, end: i32): i32 {
   let p = start;
-  while (is_digit_b(byte_at(text, p, end))) {
+  while is_digit_b(byte_at(text, p, end)) {
     p += 1;
   }
-  if (byte_at(text, p, end) == 46) {
+  if byte_at(text, p, end) == 46 {
     let dot = p;
     p += 1;
-    while (is_digit_b(byte_at(text, p, end))) {
+    while is_digit_b(byte_at(text, p, end)) {
       p += 1;
     }
-    if (dot == start && p == dot + 1) {
+    if dot == start && p == dot + 1 {
       return start;
     }
   }
@@ -1857,15 +1857,15 @@ function decimal_end(text: u8[], start: i32, end: i32): i32 {
 
 function raw_number_end(text: u8[], beg: i32, lim: i32, human: bool): i32 {
   let p = beg;
-  if (p < lim && text[p] as i32 == 45) {
+  if p < lim && text[p] as i32 == 45 {
     p += 1;
   }
   let digits = p;
   p = decimal_end(text, digits, lim);
-  if (p == digits) {
+  if p == digits {
     return beg;
   }
-  if (human && p < lim && unit_order(text[p] as i32) != 0) {
+  if human && p < lim && unit_order(text[p] as i32) != 0 {
     p += 1;
   }
   return p;
@@ -1874,28 +1874,28 @@ function raw_number_end(text: u8[], beg: i32, lim: i32, human: bool): i32 {
 function debug_key(own o: Out, c: Conf, text: u8[], lo: i32, hi: i32, k: Key, has_key: bool): Out {
   let beg = lo;
   let lim = hi;
-  if (has_key) {
-    if (k.sword != field_max()) {
+  if has_key {
+    if k.sword != field_max() {
       beg = begfield(text, lo, hi, k, c.tab);
     }
-    if (k.eword != field_max()) {
+    if k.eword != field_max() {
       lim = limfield(text, lo, hi, k, c.tab);
-      if (lim < beg) {
+      if lim < beg {
         lim = beg;
       }
     }
-    if (k.skipsblanks && k.sword == field_max() || k.month || key_numeric(k)) {
-      while (beg < lim && is_blank_b(text[beg] as i32)) {
+    if k.skipsblanks && k.sword == field_max() || k.month || key_numeric(k) {
+      while beg < lim && is_blank_b(text[beg] as i32) {
         beg += 1;
       }
       let tighter = beg;
-      if (k.month) {
+      if k.month {
         tighter = line_len(getmonth(text, beg, lim));
-      } else if (k.general) {
+      } else if k.general {
         let f = ld.format();
         let parsed = f.strtold_array(text, beg, lim);
         tighter = beg + parsed.end;
-      } else if (key_numeric(k)) {
+      } else if key_numeric(k) {
         tighter = raw_number_end(text, beg, lim, k.human);
       } else {
         tighter = lim;
@@ -1909,9 +1909,9 @@ function debug_key(own o: Out, c: Conf, text: u8[], lo: i32, hi: i32, k: Key, ha
 function debug_line(own o: Out, c: Conf, text: u8[], lo: i32, hi: i32): Out {
   let bs: u8[] = [];
   let i = lo;
-  while (i < hi) {
+  while i < hi {
     let b = text[i] as i32;
-    if (b == 9) {
+    if b == 9 {
       b = 62;
     }
     bs = bs.append(b as u8);
@@ -1920,11 +1920,11 @@ function debug_line(own o: Out, c: Conf, text: u8[], lo: i32, hi: i32): Out {
   bs = bs.append(10 as u8);
   let out = out_put_bytes(o, bs);
   i = 0;
-  while (i < c.keys.len()) {
+  while i < c.keys.len() {
     out = debug_key(out, c, text, lo, hi, c.keys[i], true);
     i += 1;
   }
-  if (c.keys.len() == 0 || !c.unique && !c.stable) {
+  if c.keys.len() == 0 || !c.unique && !c.stable {
     out = debug_key(out, c, text, lo, hi, key_new(), false);
   }
   return out;
@@ -1932,37 +1932,37 @@ function debug_line(own o: Out, c: Conf, text: u8[], lo: i32, hi: i32): Out {
 
 function key_to_opts(k: Key): string {
   let out = "";
-  if (k.skipsblanks || k.skipeblanks) {
+  if k.skipsblanks || k.skipeblanks {
     out += "b";
   }
-  if (k.ignore == ignore_nondictionary()) {
+  if k.ignore == ignore_nondictionary() {
     out += "d";
   }
-  if (k.translate) {
+  if k.translate {
     out += "f";
   }
-  if (k.general) {
+  if k.general {
     out += "g";
   }
-  if (k.human) {
+  if k.human {
     out += "h";
   }
-  if (k.ignore == ignore_nonprinting()) {
+  if k.ignore == ignore_nonprinting() {
     out += "i";
   }
-  if (k.month) {
+  if k.month {
     out += "M";
   }
-  if (k.numeric) {
+  if k.numeric {
     out += "n";
   }
-  if (k.random) {
+  if k.random {
     out += "R";
   }
-  if (k.reverse) {
+  if k.reverse {
     out += "r";
   }
-  if (k.version) {
+  if k.version {
     out += "V";
   }
   return out;
@@ -1970,15 +1970,15 @@ function key_to_opts(k: Key): string {
 
 function obsolete_advice(k: Key): string {
   let sword = k.sword;
-  if (sword == field_max()) {
+  if sword == field_max() {
     sword = 0;
   }
   let old = "+" + sword.to_string();
   let fresh = "-k " + (sword + 1).to_string();
-  if (k.eword != field_max()) {
+  if k.eword != field_max() {
     old = old + " -" + (k.eword + 1).to_string();
     let end_field = k.eword + 1;
-    if (k.echar == field_max()) {
+    if k.echar == field_max() {
       end_field += 1;
     }
     fresh = fresh + "," + end_field.to_string();
@@ -1988,7 +1988,7 @@ function obsolete_advice(k: Key): string {
 
 function spans_fields(k: Key): bool {
   let sfield = k.sword;
-  if (sfield == field_max()) {
+  if sfield == field_max() {
     sfield = 0;
   }
   return sfield < k.eword;
@@ -2001,25 +2001,25 @@ function key_warnings(keys: Key[], tab: i32, gkey_only: bool, gkey: Key, last_re
   let general_span = false;
   let any_numeric = false;
   let i = 0;
-  while (i < keys.len()) {
+  while i < keys.len() {
     let k = keys[i];
     let num = key_numeric(k);
-    if (num) {
+    if num {
       any_numeric = true;
     }
-    if (k.obsolete) {
+    if k.obsolete {
       gnu.error(obsolete_advice(k));
     }
     let zero_width = k.sword != field_max() && k.eword != field_max() && k.eword < k.sword;
-    if (zero_width) {
+    if zero_width {
       gnu.error("key " + (i + 1).to_string() + " has zero width and will be ignored");
     }
     let line_offset = k.eword == 0 && k.echar != 0;
     let significant = !k.skipsblanks && (!(num || k.month) || k.schar != 0) || !k.skipeblanks && k.echar != 0;
-    if (!zero_width && !gkey_only && tab == tab_default() && !line_offset && significant) {
+    if !zero_width && !gkey_only && tab == tab_default() && !line_offset && significant {
       gnu.error("leading blanks are significant in key " + (i + 1).to_string() + "; consider also specifying 'b'");
     }
-    if (!gkey_only && num && spans_fields(k)) {
+    if !gkey_only && num && spans_fields(k) {
       gnu.error("key " + (i + 1).to_string() + " is numeric and spans multiple fields");
       span = true;
       general_span = general_span || k.general;
@@ -2027,50 +2027,50 @@ function key_warnings(keys: Key[], tab: i32, gkey_only: bool, gkey: Key, last_re
     ugkey = unused_globals(ugkey, k);
     i += 1;
   }
-  if (any_numeric) {
+  if any_numeric {
     numeric_locale_warnings(tab, span, general_span);
   }
   let unused_reverse = ugkey.reverse && !gkey_only && keys.len() > 0;
-  if (!default_key_compare(ugkey) || unused_reverse && !last_resort) {
+  if !default_key_compare(ugkey) || unused_reverse && !last_resort {
     let shown = ugkey;
-    if (last_resort) {
+    if last_resort {
       shown = Key { ...shown, reverse: false };
     }
     let opts = key_to_opts(shown);
-    if (opts.len() == 1) {
+    if opts.len() == 1 {
       gnu.error("option '-" + opts + "' is ignored");
     } else {
       gnu.error("options '-" + opts + "' are ignored");
     }
   }
-  if (unused_reverse && last_resort) {
+  if unused_reverse && last_resort {
     gnu.error("option '-r' only applies to last-resort comparison");
   }
 }
 
 function unused_globals(u: Key, k: Key): Key {
   let out = u;
-  if (out.ignore != ignore_none() && out.ignore == k.ignore) {
+  if out.ignore != ignore_none() && out.ignore == k.ignore {
     out = Key { ...out, ignore: ignore_none() };
   }
-  if (out.translate && k.translate) {
+  if out.translate && k.translate {
     out = Key { ...out, translate: false };
   }
   return Key { ...out, skipsblanks: out.skipsblanks && !k.skipsblanks, skipeblanks: out.skipeblanks && !k.skipeblanks, month: out.month && !k.month, numeric: out.numeric && !k.numeric, general: out.general && !k.general, human: out.human && !k.human, random: out.random && !k.random, version: out.version && !k.version, reverse: out.reverse && !k.reverse };
 }
 
 function numeric_locale_warnings(tab: i32, span: bool, general_span: bool): () {
-  if (tab == 46) {
-    if (span) {
+  if tab == 46 {
+    if span {
       gnu.error("field separator " + gnu.quote(".") + " is treated as a decimal point in numbers");
     } else {
       gnu.error("numbers use " + gnu.quote(".") + " as a decimal point in this locale");
     }
     return;
   }
-  if (span && tab == 45) {
+  if span && tab == 45 {
     gnu.error("field separator " + gnu.quote("-") + " is treated as a minus sign in numbers");
-  } else if (general_span && tab == 43) {
+  } else if general_span && tab == 43 {
     gnu.error("field separator " + gnu.quote("+") + " is treated as a plus sign in numbers");
   }
   gnu.error("numbers use " + gnu.quote(".") + " as a decimal point in this locale");
@@ -2078,8 +2078,8 @@ function numeric_locale_warnings(tab: i32, span: bool, general_span: bool): () {
 
 function check_order(c: Conf, name: string, quiet: bool): i32 {
   let r = stdin();
-  if (name != "-") {
-    match (open_reader(name)) {
+  if name != "-" {
+    match open_reader(name) {
       Ok(f) => {
         r = f;
       },
@@ -2090,7 +2090,7 @@ function check_order(c: Conf, name: string, quiet: bool): i32 {
     }
   }
   let status = check_reader(c, r, name, quiet);
-  if (name != "-") {
+  if name != "-" {
     r.close();
   }
   return status;
@@ -2102,10 +2102,10 @@ function check_reader(c: Conf, r: Reader, name: string, quiet: bool): i32 {
   let at = 0;
   let lineno = 0;
   let eof = false;
-  while (!eof) {
-    match (r.read_chunk_bytes(read_size())) {
+  while !eof {
+    match r.read_chunk_bytes(read_size()) {
       Ok(chunk) => {
-        if (chunk.len() == 0) {
+        if chunk.len() == 0 {
           eof = true;
         } else {
           buf = concat_bytes(buf, chunk);
@@ -2116,20 +2116,20 @@ function check_reader(c: Conf, r: Reader, name: string, quiet: bool): i32 {
         return sort_failure();
       }
     }
-    while (at < buf.len()) {
+    while at < buf.len() {
       let end = __memchr_bytes(buf, c.term, at);
-      if (end < 0) {
-        if (!eof) {
+      if end < 0 {
+        if !eof {
           break;
         }
         end = buf.len();
       }
       let line = pack_line(at, end - at);
       lineno += 1;
-      if (prev >= 0 as i64) {
+      if prev >= 0 as i64 {
         let d = compare(c, buf, prev, buf, line);
-        if (d > 0 || c.unique && d == 0) {
-          if (!quiet) {
+        if d > 0 || c.unique && d == 0 {
+          if !quiet {
             let w = stderr();
             w.write(gnu.prog() + ": " + name + ":" + lineno.to_string() + ": disorder: ");
             w.write_bytes(buf[at:end]);
@@ -2141,7 +2141,7 @@ function check_reader(c: Conf, r: Reader, name: string, quiet: bool): i32 {
       prev = line;
       at = end + 1;
     }
-    if (!eof && prev >= 0 as i64) {
+    if !eof && prev >= 0 as i64 {
       let keep = line_start(prev);
       buf = byte_range(buf, keep, buf.len());
       prev = pack_line(0, line_len(prev));
@@ -2153,26 +2153,26 @@ function check_reader(c: Conf, r: Reader, name: string, quiet: bool): i32 {
 
 function read_names(file: string): Result[string[], string] {
   let text = read_name_bytes(file)?;
-  if (text.len() == 0) {
+  if text.len() == 0 {
     return Err("no input from " + gnu.quote(file));
   }
   let names: string[] = [];
   let start = 0;
   let n = 0;
-  while (start < text.len()) {
+  while start < text.len() {
     let end = __memchr_bytes(text, 0, start);
-    if (end < 0) {
+    if end < 0 {
       end = text.len();
     }
     n += 1;
     let name = unsafe { string_from_bytes_range_unchecked(text, start, end) };
-    if (gnu.unsupported_path_bytes(name)) {
+    if gnu.unsupported_path_bytes(name) {
       return Err(gnu.quotef(file) + ":" + n.to_string() + ": invalid UTF-8 file name");
     }
-    if (name.len() == 0) {
+    if name.len() == 0 {
       return Err(gnu.quotef(file) + ":" + n.to_string() + ": invalid zero-length file name");
     }
-    if (name == "-") {
+    if name == "-" {
       return Err("when reading file names from standard input, no file name of '-' allowed");
     }
     names = names.append(name);
@@ -2225,18 +2225,18 @@ function args_new(): Args {
 }
 
 function set_tab(a: Args, v: string): Result[Args, string] {
-  if (v.len() == 0) {
+  if v.len() == 0 {
     return Err("empty tab");
   }
   let newtab = v[0] as i32;
-  if (v.len() > 1) {
-    if (v == "\\0") {
+  if v.len() > 1 {
+    if v == "\\0" {
       newtab = 0;
     } else {
       return Err("multi-character tab " + gnu.quote(v));
     }
   }
-  if (a.have_tab && a.tab != newtab) {
+  if a.have_tab && a.tab != newtab {
     return Err("incompatible tabs");
   }
   return Ok(Args { ...a, tab: newtab, have_tab: true });
@@ -2253,7 +2253,7 @@ pub function main(): i32 {
   let compress_program: Option[string] = None;
   let g = gnu.getopt_new(argv, declare_options(), "sort", help_text(), sort_failure()).return_in_order();
   let posixly = false;
-  match (env("POSIXLY_CORRECT")) {
+  match env("POSIXLY_CORRECT") {
     Some(_) => {
       posixly = true;
     },
@@ -2261,9 +2261,9 @@ pub function main(): i32 {
   }
   let posix = gnu.posix2_version();
   let obsolete_usage = posix < 200112 as i64 || posix >= 200809 as i64;
-  while (true) {
-    if (posixly && a.files.len() > 0) {
-      match (g.peek()) {
+  while true {
+    if posixly && a.files.len() > 0 {
+      match g.peek() {
         Some(t) => {
           a = Args { ...a, files: a.files.append(t) };
           g = g.advance();
@@ -2276,10 +2276,10 @@ pub function main(): i32 {
     }
     let r: (Option[gnu.OptMatch], gnu.Getopt) = g.next();
     g = r.1;
-    match (r.0) {
+    match r.0 {
       Some(m) => {
-        if (m.id == gnu.operand_id()) {
-          match (operand(a, g, m.value, obsolete_usage, posixly)) {
+        if m.id == gnu.operand_id() {
+          match operand(a, g, m.value, obsolete_usage, posixly) {
             Ok(taken) => {
               a = taken.0;
               g = taken.1;
@@ -2289,15 +2289,15 @@ pub function main(): i32 {
               return sort_failure();
             }
           }
-        } else if (m.id == o_ignored() && !m.has_value) {
+        } else if m.id == o_ignored() && !m.has_value {
           // A detached -y size consumes only an empty or all-digit argument.
-          match (g.peek()) {
+          match g.peek() {
             Some(value) => {
               let i = 0;
-              while (i < value.len() && gnu.is_digit(value[i] as i32)) {
+              while i < value.len() && gnu.is_digit(value[i] as i32) {
                 i += 1;
               }
-              if (i == value.len()) {
+              if i == value.len() {
                 g = g.advance();
               }
             },
@@ -2307,29 +2307,29 @@ pub function main(): i32 {
               return sort_failure();
             }
           }
-        } else if (m.id == o_compress()) {
+        } else if m.id == o_compress() {
           if let Some(previous) = compress_program {
-            if (previous != m.value) {
+            if previous != m.value {
               gnu.error("multiple compress programs specified");
               return sort_failure();
             }
           }
           compress_program = Some(m.value);
-        } else if (m.id == o_randsource()) {
-          if (a.have_rand && a.randsource != m.value) {
+        } else if m.id == o_randsource() {
+          if a.have_rand && a.randsource != m.value {
             gnu.error("multiple random sources specified");
             return sort_failure();
           }
           a = Args { ...a, randsource: m.value, have_rand: true };
-        } else if (m.id == o_batch()) {
-          if (!valid_batch_size(m.value)) {
+        } else if m.id == o_batch() {
+          if !valid_batch_size(m.value) {
             return sort_failure();
           }
-        } else if (m.id == o_buffer()) {
+        } else if m.id == o_buffer() {
           let status = parse_sort_size(m.value);
-          if (status != 0) {
+          if status != 0 {
             let spelling = "-S";
-            if (m.long_form) {
+            if m.long_form {
               spelling = "--buffer-size";
             }
             gnu.error(xstrtol_message(status, spelling, m.value));
@@ -2337,15 +2337,15 @@ pub function main(): i32 {
           }
         } else {
           let mode = 99;
-          if (m.id == o_sort()) {
+          if m.id == o_sort() {
             mode = argmatch(m.value, sort_words(), sort_vals(), "--sort", sort_groups());
-          } else if (m.id == o_check() && m.has_value) {
+          } else if m.id == o_check() && m.has_value {
             mode = argmatch(m.value, check_words(), check_vals(), "--check", check_groups());
           }
-          if (mode == 0) {
+          if mode == 0 {
             return 1;
           }
-          match (option(a, m, mode)) {
+          match option(a, m, mode) {
             Ok(updated) => {
               a = updated;
             },
@@ -2363,7 +2363,7 @@ pub function main(): i32 {
   }
   let rest = g.operands();
   let k = 0;
-  while (k < rest.len()) {
+  while k < rest.len() {
     a = Args { ...a, files: a.files.append(rest[k]) };
     k += 1;
   }
@@ -2373,61 +2373,61 @@ pub function main(): i32 {
 function operand(a0: Args, g0: gnu.Getopt, tok: string, obsolete_usage: bool, posixly: bool): Result[(Args, gnu.Getopt), string] {
   let a = a0;
   let g = g0;
-  if (tok.len() == 0 || tok[0] as i32 != 43) {
+  if tok.len() == 0 || tok[0] as i32 != 43 {
     return Ok((Args { ...a, files: a.files.append(tok) }, g));
   }
   let next = "";
   let minus_pos = false;
-  match (g.peek()) {
+  match g.peek() {
     Some(t) => {
-      if (t.len() >= 2 && t[0] as i32 == 45 && gnu.is_digit(t[1] as i32)) {
+      if t.len() >= 2 && t[0] as i32 == 45 && gnu.is_digit(t[1] as i32) {
         minus_pos = true;
         next = t;
       }
     },
     None => {}
   }
-  if (!obsolete_usage && !(minus_pos && !posixly)) {
+  if !obsolete_usage && !(minus_pos && !posixly) {
     return Ok((Args { ...a, files: a.files.append(tok) }, g));
   }
   let k = key_new();
   let r: (u64, i32, bool) = parse_count(tok, 1);
-  if (!r.2) {
+  if !r.2 {
     return Ok((Args { ...a, files: a.files.append(tok) }, g));
   }
   k = Key { ...k, sword: r.0 };
   let i = r.1;
-  if (i < tok.len() && tok[i] as i32 == 46) {
+  if i < tok.len() && tok[i] as i32 == 46 {
     let c: (u64, i32, bool) = parse_count(tok, i + 1);
-    if (!c.2) {
+    if !c.2 {
       return Ok((Args { ...a, files: a.files.append(tok) }, g));
     }
     k = Key { ...k, schar: c.0 };
     i = c.1;
   }
-  if (k.sword == 0 && k.schar == 0) {
+  if k.sword == 0 && k.schar == 0 {
     k = Key { ...k, sword: field_max() };
   }
   let so: (Key, i32) = set_ordering(tok, i, k, bl_start());
-  if (so.1 != tok.len()) {
+  if so.1 != tok.len() {
     return Ok((Args { ...a, files: a.files.append(tok) }, g));
   }
   k = so.0;
-  if (minus_pos) {
+  if minus_pos {
     g = g.advance();
     let e: (u64, i32) = parse_field_count(next, 1, "invalid number after '-'")?;
     k = Key { ...k, eword: e.0 };
     let j = e.1;
-    if (j < next.len() && next[j] as i32 == 46) {
+    if j < next.len() && next[j] as i32 == 46 {
       let ec: (u64, i32) = parse_field_count(next, j + 1, "invalid number after '.'")?;
       k = Key { ...k, echar: ec.0 };
       j = ec.1;
     }
-    if (k.echar == 0 && k.eword != 0) {
+    if k.echar == 0 && k.eword != 0 {
       k = Key { ...k, eword: k.eword - 1 };
     }
     let eo: (Key, i32) = set_ordering(next, j, k, bl_end());
-    if (eo.1 != next.len()) {
+    if eo.1 != next.len() {
       return Err(bad_field(next, "stray character in field spec"));
     }
     k = eo.0;
@@ -2438,99 +2438,99 @@ function operand(a0: Args, g0: gnu.Getopt, tok: string, obsolete_usage: bool, po
 
 function option(a0: Args, m: gnu.OptMatch, mode: i32): Result[Args, string] {
   let a = a0;
-  if (m.id == o_blanks()) {
+  if m.id == o_blanks() {
     return Ok(global_letter(a, "b", bl_both()));
   }
-  if (m.id == o_dict()) {
+  if m.id == o_dict() {
     return Ok(global_letter(a, "d", bl_both()));
   }
-  if (m.id == o_fold()) {
+  if m.id == o_fold() {
     return Ok(global_letter(a, "f", bl_both()));
   }
-  if (m.id == o_general()) {
+  if m.id == o_general() {
     return Ok(global_letter(a, "g", bl_both()));
   }
-  if (m.id == o_human()) {
+  if m.id == o_human() {
     return Ok(global_letter(a, "h", bl_both()));
   }
-  if (m.id == o_nonprint()) {
+  if m.id == o_nonprint() {
     return Ok(global_letter(a, "i", bl_both()));
   }
-  if (m.id == o_month()) {
+  if m.id == o_month() {
     return Ok(global_letter(a, "M", bl_both()));
   }
-  if (m.id == o_numeric()) {
+  if m.id == o_numeric() {
     return Ok(global_letter(a, "n", bl_both()));
   }
-  if (m.id == o_randsort()) {
+  if m.id == o_randsort() {
     return Ok(global_letter(a, "R", bl_both()));
   }
-  if (m.id == o_reverse()) {
+  if m.id == o_reverse() {
     return Ok(global_letter(a, "r", bl_both()));
   }
-  if (m.id == o_version()) {
+  if m.id == o_version() {
     return Ok(global_letter(a, "V", bl_both()));
   }
-  if (m.id == o_sort()) {
+  if m.id == o_sort() {
     return Ok(global_letter(a, sort_letter(mode), bl_both()));
   }
-  if (m.id == o_key()) {
+  if m.id == o_key() {
     let key = parse_key(m.value)?;
     return Ok(Args { ...a, keys: a.keys.append(key) });
   }
-  if (m.id == o_check()) {
+  if m.id == o_check() {
     return check_mode(a, mode);
   }
-  if (m.id == o_quietcheck()) {
+  if m.id == o_quietcheck() {
     return check_mode(a, 67);
   }
-  if (m.id == o_merge()) {
+  if m.id == o_merge() {
     return Ok(Args { ...a, merge: true });
   }
-  if (m.id == o_unique()) {
+  if m.id == o_unique() {
     return Ok(Args { ...a, unique: true });
   }
-  if (m.id == o_stable()) {
+  if m.id == o_stable() {
     return Ok(Args { ...a, stable: true });
   }
-  if (m.id == o_zero()) {
+  if m.id == o_zero() {
     return Ok(Args { ...a, zero: true });
   }
-  if (m.id == o_debug()) {
+  if m.id == o_debug() {
     return Ok(Args { ...a, debug: true });
   }
-  if (m.id == o_tab()) {
+  if m.id == o_tab() {
     return set_tab(a, m.value);
   }
-  if (m.id == o_output()) {
-    if (a.have_out && a.outfile != m.value) {
+  if m.id == o_output() {
+    if a.have_out && a.outfile != m.value {
       return Err("multiple output files specified");
     }
     return Ok(Args { ...a, outfile: m.value, have_out: true });
   }
-  if (m.id == o_files0()) {
+  if m.id == o_files0() {
     return Ok(Args { ...a, files0: m.value, have_files0: true });
   }
-  if (m.id == o_parallel()) {
+  if m.id == o_parallel() {
     return parallel(a, m.value);
   }
   return Ok(a);
 }
 
 function sort_letter(w: i32): string {
-  if (w == 103) {
+  if w == 103 {
     return "g";
   }
-  if (w == 104) {
+  if w == 104 {
     return "h";
   }
-  if (w == 77) {
+  if w == 77 {
     return "M";
   }
-  if (w == 110) {
+  if w == 110 {
     return "n";
   }
-  if (w == 82) {
+  if w == 82 {
     return "R";
   }
   return "V";
@@ -2538,13 +2538,13 @@ function sort_letter(w: i32): string {
 
 function parallel(a: Args, v: string): Result[Args, string] {
   let r: (u64, i32, bool) = parse_count(v, 0);
-  if (!r.2) {
+  if !r.2 {
     return Err(xstrtol_message(1, "--parallel", v));
   }
-  if (r.1 != v.len()) {
+  if r.1 != v.len() {
     return Err(xstrtol_message(2, "--parallel", v));
   }
-  if (r.0 == 0) {
+  if r.0 == 0 {
     return Err("number in parallel must be nonzero");
   }
   return Ok(a);
@@ -2552,26 +2552,26 @@ function parallel(a: Args, v: string): Result[Args, string] {
 
 function valid_batch_size(v: string): bool {
   let count: (u64, i32) = gnu.parse_number(v);
-  if (count.1 == 1 || count.1 == 4) {
+  if count.1 == 1 || count.1 == 4 {
     let status = 1;
-    if (count.1 == 4) {
+    if count.1 == 4 {
       status = 2;
     }
     gnu.error(xstrtol_message(status, "--batch-size", v));
     return false;
   }
-  if (count.1 == 0 && count.0 < 2 as u64) {
+  if count.1 == 0 && count.0 < 2 as u64 {
     gnu.error("invalid --batch-size argument " + gnu.quote(v));
     gnu.error("minimum --batch-size argument is " + gnu.quote("2"));
     return false;
   }
   // GNU uses OPEN_MAX (20 when unavailable) and reserves the three standard descriptors.
   let limit = 20i64;
-  if (target_os() == "linux" || target_os() == "darwin" || target_os() == "android") {
+  if target_os() == "linux" || target_os() == "darwin" || target_os() == "android" {
     limit = process.max_open_files();
   }
   let maximum = (limit - 3) as u32;
-  if (count.1 != 0 || count.0 > maximum as u64) {
+  if count.1 != 0 || count.0 > maximum as u64 {
     gnu.error("--batch-size argument " + gnu.quote(v) + " too large");
     gnu.error("maximum --batch-size argument with current rlimit is " + maximum.to_string());
     return false;
@@ -2581,17 +2581,17 @@ function valid_batch_size(v: string): bool {
 
 function random_seed(a: Args): Result[u8[], string] {
   let src = default_random_source();
-  if (a.have_rand) {
+  if a.have_rand {
     src = a.randsource;
   }
-  match (open_reader(src)) {
+  match open_reader(src) {
     Ok(r) => {
       let got: u8[] = [];
       let failed = "";
-      while (got.len() < 16 && failed.len() == 0) {
-        match (r.read_chunk_bytes(16 - got.len())) {
+      while got.len() < 16 && failed.len() == 0 {
+        match r.read_chunk_bytes(16 - got.len()) {
           Ok(chunk) => {
-            if (chunk.len() == 0) {
+            if chunk.len() == 0 {
               failed = ": end of file";
             } else {
               got = concat_bytes(got, chunk);
@@ -2603,7 +2603,7 @@ function random_seed(a: Args): Result[u8[], string] {
         }
       }
       r.close();
-      if (failed.len() > 0) {
+      if failed.len() > 0 {
         return Err(gnu.quote(src) + failed);
       }
       return Ok(got);
@@ -2615,7 +2615,7 @@ function random_seed(a: Args): Result[u8[], string] {
 }
 
 function check_mode(a: Args, mode: i32): Result[Args, string] {
-  if (a.checkonly != 0 && a.checkonly != mode) {
+  if a.checkonly != 0 && a.checkonly != mode {
     return Err("options '-cC' are incompatible");
   }
   return Ok(Args { ...a, checkonly: mode });
@@ -2628,13 +2628,13 @@ function default_random_source(): string {
 function run(a0: Args): i32 {
   let a = a0;
   let files = a.files;
-  if (a.have_files0) {
-    if (files.len() > 0) {
+  if a.have_files0 {
+    if files.len() > 0 {
       gnu.error("extra operand " + gnu.quote(files[0]) + "\nfile operands cannot be combined with --files0-from");
       eprint(gnu.try_help_message());
       return sort_failure();
     }
-    match (read_names(a.files0)) {
+    match read_names(a.files0) {
       Ok(names) => {
         files = names;
       },
@@ -2647,12 +2647,12 @@ function run(a0: Args): i32 {
 
   let keys: Key[] = [];
   let i = 0;
-  while (i < a.keys.len()) {
+  while i < a.keys.len() {
     keys = keys.append(inherit(a.keys[i], a.gkey));
     i += 1;
   }
   let gkey_only = false;
-  if (keys.len() == 0 && !default_key_compare(a.gkey)) {
+  if keys.len() == 0 && !default_key_compare(a.gkey) {
     gkey_only = true;
     keys = keys.append(a.gkey);
   }
@@ -2661,29 +2661,29 @@ function run(a0: Args): i32 {
     return sort_failure();
   }
   let check_letter = "o";
-  if (a.checkonly == 99) {
+  if a.checkonly == 99 {
     check_letter = "c";
-  } else if (a.checkonly == 67) {
+  } else if a.checkonly == 67 {
     check_letter = "C";
   }
-  if (a.debug && (a.checkonly != 0 || a.have_out)) {
+  if a.debug && (a.checkonly != 0 || a.have_out) {
     gnu.error("options '-" + check_letter + " --debug' are incompatible");
     return sort_failure();
   }
-  if (a.debug) {
+  if a.debug {
     key_warnings(keys, a.tab, gkey_only, a.gkey, !(a.stable || a.unique));
   }
   let need_random = false;
   i = 0;
-  while (i < keys.len()) {
-    if (keys[i].random) {
+  while i < keys.len() {
+    if keys[i].random {
       need_random = true;
     }
     i += 1;
   }
   let seed: u8[] = [];
-  if (need_random) {
-    seed = match (random_seed(a)) {
+  if need_random {
+    seed = match random_seed(a) {
       Ok(bytes) => bytes,
       Err(msg) => {
         gnu.error(msg);
@@ -2691,32 +2691,32 @@ function run(a0: Args): i32 {
       },
     };
   }
-  if (a.checkonly != 0) {
-    if (files.len() > 1) {
+  if a.checkonly != 0 {
+    if files.len() > 1 {
       gnu.error("extra operand " + gnu.quote(files[1]) + " not allowed with -" + check_letter);
       return sort_failure();
     }
-    if (a.have_out) {
+    if a.have_out {
       gnu.error("options '-" + check_letter + "o' are incompatible");
       return sort_failure();
     }
   }
-  if (files.len() == 0) {
+  if files.len() == 0 {
     files = files.append("-");
   }
   let term = 10;
-  if (a.zero) {
+  if a.zero {
     term = 0;
   }
   let c = Conf { keys: keys, tab: a.tab, reverse: a.gkey.reverse, unique: a.unique, stable: a.stable, term: term, seed: seed[:], debug: a.debug, gkey_only: gkey_only };
-  if (a.checkonly != 0) {
+  if a.checkonly != 0 {
     return check_order(c, files[0], a.checkonly == 67);
   }
 
-  if (!inputs_readable(files)) {
+  if !inputs_readable(files) {
     return sort_failure();
   }
-  match (open_output(a)) {
+  match open_output(a) {
     Ok(w) => {
       return sort_to(c, a, files, w);
     },
@@ -2729,24 +2729,24 @@ function run(a0: Args): i32 {
 
 function sort_to(c: Conf, a: Args, files: string[], own w: Writer): i32 {
   let term = c.term;
-  if (a.merge) {
+  if a.merge {
     return merge_files(c, a, files, w);
   }
   let hb = buf_new(read_size());
   let i = 0;
-  while (i < files.len()) {
-    let last = match (read_into(hb, files[i], false)) {
+  while i < files.len() {
+    let last = match read_into(hb, files[i], false) {
       Ok(byte) => byte,
       Err(msg) => {
         buf_free(hb);
-        if (a.have_out) {
+        if a.have_out {
           w.close();
         }
         gnu.error(msg);
         return sort_failure();
       },
     };
-    if (last >= 0 && last != term) {
+    if last >= 0 && last != term {
       buf_push_byte(hb, term);
     }
     i += 1;
@@ -2755,7 +2755,7 @@ function sort_to(c: Conf, a: Args, files: string[], own w: Writer): i32 {
   buf_free(hb);
   let lines = sort_lines(c, all, split_lines(all, term));
 
-  let out = match (start_output(w, a)) {
+  let out = match start_output(w, a) {
     Ok(o) => o,
     Err(msg) => {
       gnu.error(msg);
@@ -2767,16 +2767,16 @@ function sort_to(c: Conf, a: Args, files: string[], own w: Writer): i32 {
   let prev = 0 as i64;
   let have_prev = false;
   i = 0;
-  while (i < lines.len()) {
+  while i < lines.len() {
     let v = lines[i];
-    if (!(a.unique && have_prev && compare(c, all, prev, all, v) == 0)) {
+    if !(a.unique && have_prev && compare(c, all, prev, all, v) == 0) {
       let at = line_start(v);
-      if (c.debug) {
+      if c.debug {
         out = debug_line(out, c, all, at, at + line_len(v));
       } else {
         buf_push_bytes_range(h, all, at, at + line_len(v));
         buf_push_byte(h, term);
-        if (buf_len(h) >= block) {
+        if buf_len(h) >= block {
           out = out_settle(out);
         }
       }
@@ -2801,8 +2801,8 @@ function merge_files(c: Conf, a: Args, files: string[], own w: Writer): i32 {
   let o_dev = 0 as i64;
   let o_ino = 0 as i64;
   let o_file = false;
-  if (a.have_out) {
-    match (w.stat()) {
+  if a.have_out {
+    match w.stat() {
       Ok(st) => {
         o_file = st.is_file;
         o_dev = st.dev;
@@ -2812,14 +2812,14 @@ function merge_files(c: Conf, a: Args, files: string[], own w: Writer): i32 {
     }
   }
   let f = 0;
-  while (f < n) {
+  while f < n {
     m = open_feed(m, files[f], o_file, o_dev, o_ino, term);
     bufs = bufs.append(m.fresh);
     at = at.append(0);
     cur = cur.append(-1i64);
     f += 1;
   }
-  match (start_output(w, a)) {
+  match start_output(w, a) {
     Ok(out) => {
       return merge_feeds(c, a.unique, m, bufs, at, cur, out);
     },
@@ -2841,49 +2841,49 @@ function merge_feeds(c: Conf, unique: bool, own m: Feeds, own bufs: u8[][], own 
   let have_prev = false;
   let primed = 0;
   let f = 0;
-  while (f >= 0) {
+  while f >= 0 {
     let from = at[f];
     let end = __memchr_bytes(bufs[f], term, from);
-    if (end < 0) {
+    if end < 0 {
       m = refill(m, f, bufs[f], from, term);
-      if (m.failed) {
+      if m.failed {
         break;
       }
       bufs = bufs.with(f, m.fresh);
       from = 0;
       end = __memchr_bytes(bufs[f], term, 0);
     }
-    if (end < 0) {
+    if end < 0 {
       cur = cur.with(f, -1i64);
     } else {
       cur = cur.with(f, pack_line(from, end - from));
       at = at.with(f, end + 1);
     }
     primed += 1;
-    if (primed < n) {
+    if primed < n {
       f = primed;
     } else {
       f = -1;
       let g = 0;
-      while (g < n) {
-        if (cur[g] >= 0 as i64) {
-          if (f < 0 || compare(c, bufs[g], cur[g], bufs[f], cur[f]) < 0) {
+      while g < n {
+        if cur[g] >= 0 as i64 {
+          if f < 0 || compare(c, bufs[g], cur[g], bufs[f], cur[f]) < 0 {
             f = g;
           }
         }
         g += 1;
       }
-      if (f >= 0) {
+      if f >= 0 {
         let text = bufs[f];
         let v = cur[f];
-        if (!(unique && have_prev && compare(c, prev_text, prev, text, v) == 0)) {
+        if !(unique && have_prev && compare(c, prev_text, prev, text, v) == 0) {
           let lo = line_start(v);
-          if (c.debug) {
+          if c.debug {
             out = debug_line(out, c, text, lo, lo + line_len(v));
           } else {
             buf_push_bytes_range(h, text, lo, lo + line_len(v));
             buf_push_byte(h, term);
-            if (buf_len(h) >= block) {
+            if buf_len(h) >= block {
               out = out_settle(out);
             }
           }
@@ -2896,8 +2896,8 @@ function merge_feeds(c: Conf, unique: bool, own m: Feeds, own bufs: u8[][], own 
   }
   let failed = m.failed;
   close_feeds(m);
-  if (failed) {
-    if (!out.to_stdout) {
+  if failed {
+    if !out.to_stdout {
       out.w.into_writer().close();
     }
     return sort_failure();
@@ -2910,7 +2910,7 @@ function merge_feeds(c: Conf, unique: bool, own m: Feeds, own bufs: u8[][], own 
 function close_feeds(own m: Feeds): () {
   let f = 0;
   for fed in m.rs {
-    if (m.names[f] != "-") {
+    if m.names[f] != "-" {
       fed.close();
     }
     f += 1;
@@ -2919,8 +2919,8 @@ function close_feeds(own m: Feeds): () {
 
 function open_feed(own m: Feeds, path: string, o_file: bool, o_dev: i64, o_ino: i64, term: i32): Feeds {
   let r = stdin();
-  if (path != "-") {
-    match (open_reader(path)) {
+  if path != "-" {
+    match open_reader(path) {
       Ok(fd) => {
         r = fd;
       },
@@ -2931,17 +2931,17 @@ function open_feed(own m: Feeds, path: string, o_file: bool, o_dev: i64, o_ino: 
   }
   let buf: u8[] = [];
   let whole = false;
-  if (o_file) {
-    match (r.stat()) {
+  if o_file {
+    match r.stat() {
       Ok(st) => {
         whole = st.is_file && st.dev == o_dev && st.ino == o_ino;
       },
       Err(_) => {}
     }
   }
-  if (whole) {
+  if whole {
     let h = buf_new(read_size());
-    let last = match (read_into_from(h, r, path, false)) {
+    let last = match read_into_from(h, r, path, false) {
       Ok(byte) => byte,
       Err(msg) => {
         buf_free(h);
@@ -2949,7 +2949,7 @@ function open_feed(own m: Feeds, path: string, o_file: bool, o_dev: i64, o_ino: 
         -1
       },
     };
-    if (last >= 0 && last != term) {
+    if last >= 0 && last != term {
       buf_push_byte(h, term);
     }
     buf = buf_take_bytes(h);
@@ -2959,19 +2959,19 @@ function open_feed(own m: Feeds, path: string, o_file: bool, o_dev: i64, o_ino: 
 }
 
 function refill(own m: Feeds, f: i32, buf: u8[], from: i32, term: i32): Feeds {
-  if (m.eof[f]) {
+  if m.eof[f] {
     return Feeds { ...m, fresh: [] };
   }
   let h = buf_new(read_size());
   buf_push_bytes_range(h, buf, from, buf.len());
   let ended = false;
   let done = false;
-  while (!done) {
-    match (m.rs[f].read_chunk_bytes(read_size())) {
+  while !done {
+    match m.rs[f].read_chunk_bytes(read_size()) {
       Ok(chunk) => {
-        if (chunk.len() == 0) {
+        if chunk.len() == 0 {
           ended = true;
-          if (buf_len(h) > 0) {
+          if buf_len(h) > 0 {
             buf_push_byte(h, term);
           }
           done = true;
@@ -2993,7 +2993,7 @@ function refill(own m: Feeds, f: i32, buf: u8[], from: i32, term: i32): Feeds {
 }
 
 function term_string(term: i32): string {
-  if (term == 0) {
+  if term == 0 {
     return unsafe { string_from_bytes_unchecked([0 as u8]) };
   }
   return "\n";

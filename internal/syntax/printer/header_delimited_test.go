@@ -18,6 +18,16 @@ func TestFormatDelimitedControlHeaders(t *testing.T) {
 		{"array stays delimited", `for p in [Point { x: 1 }] {}`, `in [Point { x: 1 }]`},
 		{"call stays delimited", `for p in one(Point { x: 1 }) {}`, `in one(Point { x: 1 })`},
 		{"field stays bare", `for p in (group).values {}`, `in group.values`},
+		{"pipe", `for p in (Point { x: 1 } |> split()) {}`, `in (Point { x: 1 } |> split)`},
+		{"if", `if (a + 1) * 2 > 3 {} else if (a == 2) {}`, `if (a + 1) * 2 > 3 {} else if a == 2 {}`},
+		{"if struct", `if (Point { x: 1 }.x == a) {}`, `if (Point { x: 1 }.x == a) {`},
+		{"if value", `let v = if (a > 1) { 1 } else { 2 };`, `let v = if a > 1 { 1 } else { 2 };`},
+		{"while", `while (a > 1) {}`, `while a > 1 {`},
+		{"while struct", `while (Point { x: 1 }.x == a) {}`, `while (Point { x: 1 }.x == a) {`},
+		{"match", `match (a) { _ => {} }`, `match a {`},
+		{"match tuple", `match (a, 1) { _ => {} }`, `match (a, 1) {`},
+		{"match struct", `match (Point { x: 1 }) { _ => {} }`, `match (Point { x: 1 }) {`},
+		{"match value", `let v = match (a) { 1 => 2, _ => 3 };`, `let v = match a { 1 => 2, _ => 3 };`},
 		{"block", `for p in ({ let value = 1; [value, 2] }) {}`, `in ({`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

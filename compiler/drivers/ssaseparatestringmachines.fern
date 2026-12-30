@@ -3,7 +3,7 @@ import "../ssainlineuniqueisa" as registers;
 import "std/string";
 
 function require(ok: bool, group: string): () {
-  if (!ok) {
+  if !ok {
     print("separate-string machine controls failed: " + group);
     exit(180);
   }

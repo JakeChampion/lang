@@ -12,9 +12,9 @@ function image(w: i32, h: i32, bpp: i32): u8[] {
   for y in 0..h {
     for x in 0..w {
       seed = seed * 1103515245 + 12345 & 2147483647;
-      let edge = if (x > w / 2) { 120 } else { 0 };
+      let edge = if x > w / 2 { 120 } else { 0 };
       px = px.append(((x * 3 + y + edge) % 256) as u8).append(((y * 5 + seed % 9) % 256) as u8).append(((x + y * 2) % 256) as u8);
-      if (bpp == 4) {
+      if bpp == 4 {
         px = px.append((255 - x % 64) as u8);
       }
     }
@@ -24,8 +24,8 @@ function image(w: i32, h: i32, bpp: i32): u8[] {
 
 function encoded(w: i32, h: i32, bpp: i32): u8[] {
   let px = image(w, h, bpp);
-  let made = if (bpp == 4) { jxl.encode_rgba8(w, h, px) } else { jxl.encode_rgb8(w, h, px) };
-  let file = match (made) {
+  let made = if bpp == 4 { jxl.encode_rgba8(w, h, px) } else { jxl.encode_rgb8(w, h, px) };
+  let file = match made {
     Ok(f) => f,
     Err(_) => [],
   };
@@ -74,7 +74,7 @@ function test_headers(): test.TestOutcome {
 }
 
 function message(w: i32, h: i32, px: u8[]): string {
-  return match (jxl.encode_rgb8(w, h, px)) {
+  return match jxl.encode_rgb8(w, h, px) {
     Ok(_) => "ok",
     Err(e) => e.message(),
   };

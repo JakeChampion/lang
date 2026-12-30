@@ -19,8 +19,8 @@ function test_drop_snaps_backward(): test.TestOutcome {
 function test_take_drop_partition(): test.TestOutcome {
   let s = hello_acc();
   let i: i32 = -1;
-  while (i <= 7) {
-    if (s.take(i).to_owned() + s.drop(i).to_owned() != s) {
+  while i <= 7 {
+    if s.take(i).to_owned() + s.drop(i).to_owned() != s {
       return test.fail("take+drop != s at " + i.to_string());
     }
     i += 1;

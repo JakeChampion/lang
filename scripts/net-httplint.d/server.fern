@@ -51,7 +51,7 @@ function fresh(req: HttpRequest, params: router.Params, plat: platform.Host): Re
 }
 
 function www(plat: platform.Host): string {
-  return match (plat.env("WWW")) { Some(dir) => dir, None => "www" };
+  return match plat.env("WWW") { Some(dir) => dir, None => "www" };
 }
 
 function port(): i32 {

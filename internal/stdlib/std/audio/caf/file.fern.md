@@ -51,7 +51,7 @@ function audio(e: pcm.AudioError): source.ReadError {
 }
 
 pub function create(bytes: i64, limits: Limits): Result[Builder, source.ReadError] {
-  if (limits.container.max_packets < 1 || limits.input.max_buffer_bytes < 72 || limits.max_file_bytes < 8i64 || bytes > limits.max_file_bytes) {
+  if limits.container.max_packets < 1 || limits.input.max_buffer_bytes < 72 || limits.max_file_bytes < 8i64 || bytes > limits.max_file_bytes {
     return Err(audio(pcm.Limit));
   }
   let scanner = chunks.create(bytes, limits.container.max_chunks, limits.input)?;
@@ -76,17 +76,17 @@ function scan(own builder: Builder, seek: (i64) => Result[i64, IoError], read: (
 }
 
 function metadata_range(file: chunks.File, phase: i32): Option[chunks.Range] {
-  return match (phase) {
+  return match phase {
     0 => Some(file.description), 1 => file.cookie, 2 => file.channels,
     _ => file.packets,
   };
 }
 
 function check_metadata_size(bytes: i64, phase: i32): Result[(), source.ReadError] {
-  if (phase == 0 && bytes != 32i64 || phase == 1 && bytes > 72i64) {
+  if phase == 0 && bytes != 32i64 || phase == 1 && bytes > 72i64 {
     return Err(audio(pcm.Header));
   }
-  if (phase == 2 && bytes != 12i64) {
+  if phase == 2 && bytes != 12i64 {
     return Err(audio(pcm.Unsupported));
   }
   return Ok(());
@@ -95,8 +95,8 @@ function check_metadata_size(bytes: i64, phase: i32): Result[(), source.ReadErro
 function metadata_size(range: chunks.Range, phase: i32): Result[i32, source.ReadError] {
   let bytes = range.end - range.start;
   check_metadata_size(bytes, phase)?;
-  let required = if (phase == 3) { 24 } else { bytes as i32 };
-  if (required < 1 || bytes < required as i64) {
+  let required = if phase == 3 { 24 } else { bytes as i32 };
+  if required < 1 || bytes < required as i64 {
     return Err(audio(pcm.Truncated));
   }
   return Ok(required);
@@ -113,7 +113,7 @@ function read_metadata(own builder: Builder, seek: (i64) => Result[i64, IoError]
   };
   let (rest, current_window) = take_window(builder);
   if let Some(current) = current_window {
-    if (!current.ready) {
+    if !current.ready {
       let next = current.step_with(seek, read)?;
       return Ok((Builder { ...rest, window: Some(next) }, BuildPending));
     }
@@ -122,7 +122,7 @@ function read_metadata(own builder: Builder, seek: (i64) => Result[i64, IoError]
   }
   let range = metadata_range(file, rest.phase);
   let Some(value) = range else {
-    if (rest.phase == 1) {
+    if rest.phase == 1 {
       return Err(audio(pcm.Header));
     }
     return Ok((Builder { ...rest, parts: rest.parts.append([]), phase: rest.phase + 1 }, BuildPending));
@@ -133,16 +133,16 @@ function read_metadata(own builder: Builder, seek: (i64) => Result[i64, IoError]
 }
 
 function read_channel_mask(input: [u8], info: config.Info): Result[u32, source.ReadError] {
-  if (input.len() == 0) {
+  if input.len() == 0 {
     return Ok(info.channel_mask);
   }
-  return match (layout.read(input, info)) { Ok(value) => Ok(value), Err(e) => Err(audio(e)) };
+  return match layout.read(input, info) { Ok(value) => Ok(value), Err(e) => Err(audio(e)) };
 }
 
 function read_configuration(parts: [u8[]], limits: pcm.Limits): Result[(metadata.Description, u8[], config.Info, u32), source.ReadError] {
-  let desc = match (metadata.description(parts[0])) { Ok(value) => value, Err(e) => { return Err(audio(e)); } };
-  let configuration = match (metadata.cookie(parts[1])) { Ok(value) => value, Err(e) => { return Err(audio(e)); } };
-  let info = match (config.read(configuration, limits)) { Ok(value) => value, Err(e) => { return Err(audio(e)); } };
+  let desc = match metadata.description(parts[0]) { Ok(value) => value, Err(e) => { return Err(audio(e)); } };
+  let configuration = match metadata.cookie(parts[1]) { Ok(value) => value, Err(e) => { return Err(audio(e)); } };
+  let info = match config.read(configuration, limits) { Ok(value) => value, Err(e) => { return Err(audio(e)); } };
   if let Err(e) = metadata.check(desc, info) {
     return Err(audio(e));
   }
@@ -155,9 +155,9 @@ function initialize(own builder: Builder): Result[(Builder, BuildEvent), source.
     return Err(audio(pcm.Header));
   };
   let (desc, configuration, info, mask) = read_configuration(builder.parts, builder.limits.container.audio)?;
-  let declared = match (file.packets) { Some(_) => true, None => false };
-  let table = match (metadata.table(builder.parts[3], declared, file.data.end - file.data.start - 4i64, desc, builder.limits.container.max_packets)) { Ok(value) => value, Err(e) => { return Err(audio(e)); } };
-  let row = match (file.packets) { Some(range) => range.start + 24i64, None => 0i64 };
+  let declared = match file.packets { Some(_) => true, None => false };
+  let table = match metadata.table(builder.parts[3], declared, file.data.end - file.data.start - 4i64, desc, builder.limits.container.max_packets) { Ok(value) => value, Err(e) => { return Err(audio(e)); } };
+  let row = match file.packets { Some(range) => range.start + 24i64, None => 0i64 };
   let start = file.data.start + 4i64;
   let index = Index { info: caf.Info { format: info.format, channel_mask: mask, frames: 0i64, priming: table.priming }, configuration: configuration, start: start, ends: [], positions: [0i64], limits: builder.limits };
   let progress = Progress { ...builder.progress, row: row, at: start };
@@ -165,36 +165,36 @@ function initialize(own builder: Builder): Result[(Builder, BuildEvent), source.
 }
 
 function table_end(file: chunks.File): i64 {
-  return match (file.packets) { Some(range) => range.end, None => 0i64 };
+  return match file.packets { Some(range) => range.end, None => 0i64 };
 }
 
 function ready_row(current: window.Window, row: i64, end: i64): bool {
-  let need = if (end - row < 10i64) { end - row } else { 10i64 };
+  let need = if end - row < 10i64 { end - row } else { 10i64 };
   return current.ready && current.offset <= row && row - current.offset + need <= current.bytes as i64;
 }
 
 function read_table(own builder: Builder, end: i64, seek: (i64) => Result[i64, IoError], read: (i32) => Result[u8[], IoError]): Result[(Builder, BuildEvent), source.ReadError] {
-  if (builder.progress.row >= end) {
+  if builder.progress.row >= end {
     return Err(audio(pcm.Truncated));
   }
   if let Some(current) = builder.table_window {
-    if (!current.ready) {
+    if !current.ready {
       let next = current.step_with(seek, read)?;
       return Ok((Builder { ...builder, table_window: Some(next) }, BuildPending));
     }
   }
-  let size = if (builder.limits.input.chunk_size > 10) { builder.limits.input.chunk_size } else { 10 };
-  size = if (size > builder.limits.input.max_buffer_bytes) { builder.limits.input.max_buffer_bytes } else { size };
-  size = if (end - builder.progress.row < size as i64) { (end - builder.progress.row) as i32 } else { size };
+  let size = if builder.limits.input.chunk_size > 10 { builder.limits.input.chunk_size } else { 10 };
+  size = if size > builder.limits.input.max_buffer_bytes { builder.limits.input.max_buffer_bytes } else { size };
+  size = if end - builder.progress.row < size as i64 { (end - builder.progress.row) as i32 } else { size };
   let next = window.create(builder.progress.row, size, builder.limits.input)?;
   return Ok((Builder { ...builder, table_window: Some(next) }, BuildPending));
 }
 
 function check_packet_size(bytes: i32, available: i64, nominal: i32, maximum: i32, limits: Limits): Result[(), source.ReadError] {
-  if (bytes < 1 || bytes as i64 > available || nominal < 1 || nominal > maximum) {
+  if bytes < 1 || bytes as i64 > available || nominal < 1 || nominal > maximum {
     return Err(audio(pcm.Header));
   }
-  if (bytes > limits.input.max_buffer_bytes || bytes > limits.container.audio.max_input_bytes) {
+  if bytes > limits.input.max_buffer_bytes || bytes > limits.container.audio.max_input_bytes {
     return Err(audio(pcm.Limit));
   }
   return Ok(());
@@ -205,20 +205,20 @@ function packet_window(own builder: Builder, bytes: i32, nominal: i32, row: i64,
   let progress = Progress { ...builder.progress, row: row, bytes: bytes, nominal: nominal };
   if let Some(current) = builder.window {
     let local = progress.at - current.offset;
-    if (current.ready && local >= 0i64 && local <= (current.bytes - bytes) as i64) {
+    if current.ready && local >= 0i64 && local <= (current.bytes - bytes) as i64 {
       return Ok((Builder { ...builder, progress: progress, phase: 6 }, BuildPending));
     }
   }
   // Adjacent packets share a bounded source read. Inspect each packet using
   // its own declared extent, even when the following packet is in the window.
   let ahead = builder.limits.input.chunk_size;
-  if (ahead > builder.limits.input.max_buffer_bytes) {
+  if ahead > builder.limits.input.max_buffer_bytes {
     ahead = builder.limits.input.max_buffer_bytes;
   }
-  if (ahead < bytes) {
+  if ahead < bytes {
     ahead = bytes;
   }
-  if (ahead as i64 > end - progress.at) {
+  if ahead as i64 > end - progress.at {
     ahead = (end - progress.at) as i32;
   }
   let current = window.create(progress.at, ahead, builder.limits.input)?;
@@ -226,11 +226,11 @@ function packet_window(own builder: Builder, bytes: i32, nominal: i32, row: i64,
 }
 
 function finish(own builder: Builder, index: Index, table: metadata.Table, file: chunks.File): Result[(Builder, BuildEvent), source.ReadError] {
-  if (builder.progress.at != file.data.end || builder.progress.row != table_end(file)) {
+  if builder.progress.at != file.data.end || builder.progress.row != table_end(file) {
     return Err(audio(pcm.Header));
   }
   let raw = index.positions[index.positions.len() - 1];
-  let frames = match (metadata.presentation(table, raw, builder.progress.capacity, builder.progress.padding)) { Ok(value) => value, Err(e) => { return Err(audio(e)); } };
+  let frames = match metadata.presentation(table, raw, builder.progress.capacity, builder.progress.padding) { Ok(value) => value, Err(e) => { return Err(audio(e)); } };
   let info = caf.Info { ...index.info, frames: frames };
   let result = Index { ...index, info: info };
   return Ok((Builder { ...builder, index: None, window: None, table_window: None, phase: 7 }, BuildReady(result)));
@@ -240,13 +240,13 @@ function packet_sizes(current: window.Window, desc: metadata.Description, row: i
   let local = (row - current.offset) as i32;
   let bytes = desc.bytes;
   let nominal = desc.frames;
-  if (bytes == 0) {
-    let (next, value) = match (metadata.variable(current.view(), local, current.bytes)) { Ok(value) => value, Err(e) => { return Err(audio(e)); } };
+  if bytes == 0 {
+    let (next, value) = match metadata.variable(current.view(), local, current.bytes) { Ok(value) => value, Err(e) => { return Err(audio(e)); } };
     local = next;
     bytes = value;
   }
-  if (nominal == 0) {
-    let (next, value) = match (metadata.variable(current.view(), local, current.bytes)) { Ok(value) => value, Err(e) => { return Err(audio(e)); } };
+  if nominal == 0 {
+    let (next, value) = match metadata.variable(current.view(), local, current.bytes) { Ok(value) => value, Err(e) => { return Err(audio(e)); } };
     local = next;
     nominal = value;
   }
@@ -270,21 +270,21 @@ function row_context(builder: Builder): Result[(chunks.File, Index, metadata.Tab
 }
 
 function cached_row(builder: Builder, at: i64, end: i64): bool {
-  return match (builder.table_window) { Some(current) => ready_row(current, at, end), None => false };
+  return match builder.table_window { Some(current) => ready_row(current, at, end), None => false };
 }
 
 function row(own builder: Builder, seek: (i64) => Result[i64, IoError], read: (i32) => Result[u8[], IoError]): Result[(Builder, BuildEvent), source.ReadError] {
   let (file, index, table, desc) = row_context(builder)?;
-  if (index.packet_count() == table.count) {
+  if index.packet_count() == table.count {
     return finish(builder, index, table, file);
   }
   let at = builder.progress.row;
   let bytes = desc.bytes;
   let nominal = desc.frames;
-  if (bytes == 0 || nominal == 0) {
+  if bytes == 0 || nominal == 0 {
     let end = table_end(file);
     let ready = cached_row(builder, at, end);
-    if (!ready) {
+    if !ready {
       return read_table(builder, end, seek, read);
     }
     let Some(current) = builder.table_window else {
@@ -313,8 +313,8 @@ function inspect_packet(own builder: Builder, current: window.Window): Result[(B
   };
   let start = (rest.progress.at - current.offset) as i32;
   let packet = current.view()[start:start + rest.progress.bytes];
-  let frames = match (alac.inspect_packet(packet, index.configuration, rest.limits.container.audio)) { Ok(value) => value, Err(e) => { return Err(audio(e)); } };
-  if (frames > rest.progress.nominal || desc.frames == 0 && frames != rest.progress.nominal) {
+  let frames = match alac.inspect_packet(packet, index.configuration, rest.limits.container.audio) { Ok(value) => value, Err(e) => { return Err(audio(e)); } };
+  if frames > rest.progress.nominal || desc.frames == 0 && frames != rest.progress.nominal {
     return Err(audio(pcm.Header));
   }
   let Some(total) = index.positions[index.positions.len() - 1] +? frames as i64 else {
@@ -336,7 +336,7 @@ function read_packet(own builder: Builder, seek: (i64) => Result[i64, IoError], 
   let Some(current) = current_window else {
     return Err(audio(pcm.Header));
   };
-  if (!current.ready) {
+  if !current.ready {
     let next = current.step_with(seek, read)?;
     return Ok((Builder { ...rest, window: Some(next) }, BuildPending));
   }
@@ -344,19 +344,19 @@ function read_packet(own builder: Builder, seek: (i64) => Result[i64, IoError], 
 }
 
 pub function (own builder: Builder) step_with(seek: (i64) => Result[i64, IoError], read: (i32) => Result[u8[], IoError]): Result[(Builder, BuildEvent), source.ReadError] {
-  if (builder.phase < 0) {
+  if builder.phase < 0 {
     return scan(builder, seek, read);
   }
-  if (builder.phase < 4) {
+  if builder.phase < 4 {
     return read_metadata(builder, seek, read);
   }
-  if (builder.phase == 4) {
+  if builder.phase == 4 {
     return initialize(builder);
   }
-  if (builder.phase == 5) {
+  if builder.phase == 5 {
     return row(builder, seek, read);
   }
-  if (builder.phase == 6) {
+  if builder.phase == 6 {
     return read_packet(builder, seek, read);
   }
   return Ok((builder, BuildFinished));
@@ -379,23 +379,23 @@ pub function (index: Index) max_packet_frames(): i32 {
 }
 
 pub function cursor(index: Index): Result[Cursor, source.ReadError] {
-  let codec = match (alac.create(index.configuration, index.limits.container.audio)) { Ok(value) => value, Err(e) => { return Err(audio(e)); } };
+  let codec = match alac.create(index.configuration, index.limits.container.audio) { Ok(value) => value, Err(e) => { return Err(audio(e)); } };
   return Ok(Cursor { index: index, codec: codec, packet: 0, target: 0i64, window: None });
 }
 
 pub function (own state: Cursor) seek(position: i64): Result[Cursor, source.ReadError] {
-  if (position < 0i64 || position > state.index.info.frames) {
+  if position < 0i64 || position > state.index.info.frames {
     return Err(audio(pcm.Header));
   }
   let target = state.index.info.priming + position;
   let lo = 0;
   let hi = state.index.packet_count();
-  if (position == state.index.info.frames) {
+  if position == state.index.info.frames {
     lo = hi;
   }
-  while (lo < hi) {
+  while lo < hi {
     let middle = lo + (hi - lo) / 2;
-    if (state.index.positions[middle + 1] <= target) {
+    if state.index.positions[middle + 1] <= target {
       lo = middle + 1;
     } else {
       hi = middle;
@@ -406,19 +406,19 @@ pub function (own state: Cursor) seek(position: i64): Result[Cursor, source.Read
 
 function decode(own state: Cursor, input: [u8], own output: i32[]): Result[(Cursor, caf.BufferEvent), source.ReadError] {
   let Cursor { index, codec, packet, target, window } = state;
-  let (next_codec, frame) = match (codec.decode_packet_into(input, output, index.limits.container.audio)) { Ok(value) => value, Err(e) => { return Err(audio(e)); } };
+  let (next_codec, frame) = match codec.decode_packet_into(input, output, index.limits.container.audio) { Ok(value) => value, Err(e) => { return Err(audio(e)); } };
   let alac.Frame { format, frames: raw, bytes_read, samples } = frame;
-  if (raw as i64 != index.positions[packet + 1] - index.positions[packet]) {
+  if raw as i64 != index.positions[packet + 1] - index.positions[packet] {
     return Err(audio(pcm.Header));
   }
-  samples = match (layout.reorder(samples, format, index.info.channel_mask, raw)) { Ok(value) => value, Err(e) => { return Err(audio(e)); } };
+  samples = match layout.reorder(samples, format, index.info.channel_mask, raw) { Ok(value) => value, Err(e) => { return Err(audio(e)); } };
   let next = Cursor { index: index, codec: next_codec, packet: packet + 1, target: target, window: None };
   let raw_start = index.positions[packet];
   let first = index.info.priming + target;
   let end = index.info.priming + index.info.frames;
-  let begin = if (first > raw_start) { first } else { raw_start };
-  let last = if (end < index.positions[packet + 1]) { end } else { index.positions[packet + 1] };
-  if (last <= begin) {
+  let begin = if first > raw_start { first } else { raw_start };
+  let last = if end < index.positions[packet + 1] { end } else { index.positions[packet + 1] };
+  if last <= begin {
     return Ok((next, caf.BufferPending(samples)));
   }
   let result = caf.Audio { format: format, channel_mask: index.info.channel_mask, frames: (last - begin) as i32, start: (begin - raw_start) as i32, position: begin - index.info.priming, packet: packet, samples: samples };
@@ -431,17 +431,17 @@ function take_cursor_window(own state: Cursor): (Cursor, Option[window.Window]) 
 }
 
 pub function (own state: Cursor) step_into_with(own output: i32[], seek: (i64) => Result[i64, IoError], read: (i32) => Result[u8[], IoError]): Result[(Cursor, caf.BufferEvent), source.ReadError] {
-  if (state.packet >= state.index.packet_count()) {
+  if state.packet >= state.index.packet_count() {
     return Ok((state, caf.BufferFinished(output)));
   }
   let (rest, current_window) = take_cursor_window(state);
   let Some(current) = current_window else {
-    let start = if (rest.packet == 0) { rest.index.start } else { rest.index.ends[rest.packet - 1] };
+    let start = if rest.packet == 0 { rest.index.start } else { rest.index.ends[rest.packet - 1] };
     let bytes = (rest.index.ends[rest.packet] - start) as i32;
     let next = window.create(start, bytes, rest.index.limits.input)?;
     return Ok((Cursor { ...rest, window: Some(next) }, caf.BufferPending(output)));
   };
-  if (!current.ready) {
+  if !current.ready {
     let next = current.step_with(seek, read)?;
     return Ok((Cursor { ...rest, window: Some(next) }, caf.BufferPending(output)));
   }

@@ -6,7 +6,7 @@ function main(): i32 {
     let e = cfold.mk_expr(8, 1i64);
     let before = cfold.eval(e);
     let after = cfold.eval(cfold.cfold(cfold.reassoc(e)));
-    if (before != after) {
+    if before != after {
       return 125;
     }
     sum = sum + before + after;

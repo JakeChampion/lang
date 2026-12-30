@@ -14,7 +14,7 @@ function made(req: HttpRequest): Result[HttpResponse, http.BodyError] {
 
 function test_payload_instantiates_the_callee(): test.TestOutcome {
   let req = http.request("POST", "/notes").with_json("{\"id\":7,\"text\":\"hi\"}");
-  match (made(req)) {
+  match made(req) {
     Ok(resp) => {
       return test.assert_eq(resp.status.to_string() + " " + resp.body_text_lossy(), "201 {\"id\":7,\"text\":\"hi\"}");
     },

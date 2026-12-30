@@ -9,11 +9,11 @@ function initial(r: value.Interval, register_entry: bool): machine.State {
   let regs: machine.Word[] = [];
   let cells: machine.Half[] = [];
   let i = 0;
-  while (i < 16) {
-    regs = regs.append(if (i == 4) { machine.identity(3, 0) } else { machine.identity(2, i) });
+  while i < 16 {
+    regs = regs.append(if i == 4 { machine.identity(3, 0) } else { machine.identity(2, i) });
     i += 1;
   }
-  if (register_entry) {
+  if register_entry {
     regs = regs.with(0, machine.identity(6, 0));
   }
   cells = cells.append(machine.numeric_half(value.add(r, value.original(r), -(3 as i64))));
@@ -22,72 +22,72 @@ function initial(r: value.Interval, register_entry: bool): machine.State {
     cells = cells.append(machine.token(5, i, 0));
   }
   cells = cells.append(machine.token(4, 0, 0)).append(machine.token(4, 0, 1));
-  let argument = if (register_entry) { machine.identity(5, 16) } else { machine.identity(6, 0) };
+  let argument = if register_entry { machine.identity(5, 16) } else { machine.identity(6, 0) };
   cells = cells.append(argument.low).append(argument.high).append(machine.token(8, 0, 0)).append(machine.token(8, 0, 1));
   return machine.initial(regs, cells, false, 0);
 }
 
 function simple_address(w: machine.Word, offset: i32, width: i32): i32 {
   let at = w.low.identity as i64 + offset as i64;
-  if (machine.pointer(w, 3) && machine.extent(at, -40, 16, width)) {
+  if machine.pointer(w, 3) && machine.extent(at, -40, 16, width) {
     return 4 + (at as i32 + 40) / 4;
   }
-  if (machine.pointer(w, 6) && machine.extent(at, -16, 0, width)) {
+  if machine.pointer(w, 6) && machine.extent(at, -16, 0, width) {
     return (at as i32 + 16) / 4;
   }
   return -1;
 }
 
 function address(s: machine.State, r: value.Interval, op: isa.Op): i32 {
-  if (op.base < 0) {
+  if op.base < 0 {
     return -1;
   }
   let w = s.regs[op.base];
-  if (op.index < 0) {
+  if op.index < 0 {
     return simple_address(w, op.offset, op.width);
   }
-  if (!machine.same_word(w, machine.identity(7, 0)) || op.scale != 8 || !machine.extent(op.offset as i64, 0, 8, op.width)) {
+  if !machine.same_word(w, machine.identity(7, 0)) || op.scale != 8 || !machine.extent(op.offset as i64, 0, 8, op.width) {
     return -1;
   }
   let index = s.regs[op.index];
-  return if (machine.same_word(index, capacityword.numeric(r, value.expected(r)))) { 18 + op.offset / 4 } else { -1 };
+  return if machine.same_word(index, capacityword.numeric(r, value.expected(r))) { 18 + op.offset / 4 } else { -1 };
 }
 
 function store(s: machine.State, r: value.Interval, at: i32, width: i32, w: machine.Word): machine.State {
-  if (at >= 4 && at + width / 32 <= 14) {
+  if at >= 4 && at + width / 32 <= 14 {
     return machine.put(s, at, width, w);
   }
   return heap_store(s, r, at, width, w);
 }
 
 function heap_store(s: machine.State, r: value.Interval, at: i32, width: i32, w: machine.Word): machine.State {
-  if (at == 2 && width == 32 && s.zeros == 0 && machine.same_half(w.low, capacityword.zero(r))) {
+  if at == 2 && width == 32 && s.zeros == 0 && machine.same_half(w.low, capacityword.zero(r)) {
     return machine.put(machine.State { ...s, zeros: 1 }, at, width, w);
   }
   return link_store(s, at, width, w);
 }
 
 function link_store(s: machine.State, at: i32, width: i32, w: machine.Word): machine.State {
-  if (at == 0 && width == 64 && s.links == 0) {
+  if at == 0 && width == 64 && s.links == 0 {
     return machine.put(machine.State { ...s, links: 1 }, at, width, w);
   }
-  if (at == 18 && width == 64 && s.slots == 0) {
+  if at == 18 && width == 64 && s.slots == 0 {
     return machine.put(machine.State { ...s, slots: 1 }, at, width, w);
   }
   return machine.State { ...s, ok: false };
 }
 
 function stack_step(s: machine.State, r: value.Interval, op: isa.Op): machine.State {
-  if (!machine.pointer(s.regs[4], 3)) {
+  if !machine.pointer(s.regs[4], 3) {
     return machine.State { ...s, ok: false };
   }
   let sp = s.regs[4].low.identity as i32;
-  if (op.kind == 6) {
+  if op.kind == 6 {
     let saved = s.regs[op.source];
     let at = simple_address(s.regs[4], -8, 64);
     return machine.write(store(s, r, at, 64, saved), 4, machine.identity(3, sp - 8));
   }
-  if (op.destination == 4) {
+  if op.destination == 4 {
     return machine.State { ...s, ok: false };
   }
   let loaded = capacityword.read(s, r, simple_address(s.regs[4], 0, 64), 64);
@@ -95,7 +95,7 @@ function stack_step(s: machine.State, r: value.Interval, op: isa.Op): machine.St
 }
 
 function movement(s: machine.State, r: value.Interval, op: isa.Op): machine.State {
-  return match (op.kind) {
+  return match op.kind {
     2 => machine.write(s, op.destination, capacityword.narrowed(r, s.regs[op.source], op.width)),
     3 => machine.write(s, op.destination, capacityword.read(s, r, address(s, r, op), op.width)),
     4 => store(s, r, address(s, r, op), op.width, s.regs[op.source]),
@@ -106,34 +106,34 @@ function movement(s: machine.State, r: value.Interval, op: isa.Op): machine.Stat
 
 function arithmetic(s: machine.State, r: value.Interval, op: isa.Op): machine.State {
   let a = capacityword.number(r, s.regs[op.destination], op.width);
-  let b = if (op.source < 0) { value.number(r, op.immediate as i64) } else { capacityword.number(r, s.regs[op.source], op.width) };
-  if (!value.valid(r, b) || b.factor != 0) {
+  let b = if op.source < 0 { value.number(r, op.immediate as i64) } else { capacityword.number(r, s.regs[op.source], op.width) };
+  if !value.valid(r, b) || b.factor != 0 {
     return machine.State { ...s, ok: false };
   }
-  let v = value.add(r, a, if (op.kind == 9) { -b.offset } else { b.offset });
-  if (!capacityword.nonnegative(r, v)) {
+  let v = value.add(r, a, if op.kind == 9 { -b.offset } else { b.offset });
+  if !capacityword.nonnegative(r, v) {
     return machine.State { ...s, ok: false };
   }
   return machine.write(machine.State { ...s, flags: condition.unknown_flags() }, op.destination, capacityword.numeric(r, v));
 }
 
 function lea(s: machine.State, r: value.Interval, op: isa.Op): machine.State {
-  if (op.base < 0 || op.index >= 0) {
+  if op.base < 0 || op.index >= 0 {
     return machine.State { ...s, ok: false };
   }
   let w = s.regs[op.base];
   let at = w.low.identity as i64 + op.offset as i64;
-  if (machine.pointer(w, 6) && at >= -(16 as i64) && at <= 0 as i64) {
+  if machine.pointer(w, 6) && at >= -(16 as i64) && at <= 0 as i64 {
     return machine.write(s, op.destination, machine.identity(6, at as i32));
   }
-  if (machine.pointer(w, 3) && at >= -(40 as i64) && at <= 8 as i64) {
+  if machine.pointer(w, 3) && at >= -(40 as i64) && at <= 8 as i64 {
     return machine.write(s, op.destination, machine.identity(3, at as i32));
   }
   return machine.State { ...s, ok: false };
 }
 
 function dependency_call(s: machine.State, r: value.Interval, pc: i32, op: isa.Op): machine.State {
-  if (op.symbol != "__fern_capw" || s.call_return >= 0 || !machine.same_word(s.regs[4], machine.identity(3, -8)) || !machine.same_word(capacityword.read(s, r, 12, 64), capacityword.numeric(r, value.original(r)))) {
+  if op.symbol != "__fern_capw" || s.call_return >= 0 || !machine.same_word(s.regs[4], machine.identity(3, -8)) || !machine.same_word(capacityword.read(s, r, 12, 64), capacityword.numeric(r, value.original(r))) {
     return machine.State { ...s, ok: false };
   }
   let next = pc + 1;
@@ -146,20 +146,20 @@ function dependency_call(s: machine.State, r: value.Interval, pc: i32, op: isa.O
 }
 
 function extended(s: machine.State, r: value.Interval, pc: i32, op: isa.Op): machine.State {
-  if (op.kind == 19 && op.symbol == "__fern_freelist" && op.width == 64) {
+  if op.kind == 19 && op.symbol == "__fern_freelist" && op.width == 64 {
     return machine.write(s, op.destination, machine.identity(7, 0));
   }
-  if (op.kind == 22) {
+  if op.kind == 22 {
     return store(s, r, address(s, r, op), op.width, capacityword.numeric(r, value.number(r, op.immediate as i64)));
   }
-  if (op.kind == 25) {
+  if op.kind == 25 {
     return dependency_call(s, r, pc, op);
   }
   return machine.State { ...s, ok: false };
 }
 
 function expected_register(r: value.Interval, reg: i32): machine.Word {
-  return match (reg) {
+  return match reg {
     0 => machine.identity(6, 0),
     1 => capacityword.numeric(r, value.expected(r)),
     2 => machine.identity(6, -16),
@@ -172,7 +172,7 @@ function expected_register(r: value.Interval, reg: i32): machine.Word {
 
 function expected_scratch(s: machine.State, r: value.Interval): machine.Half[] {
   let cells = initial(r, false).cells;
-  if (r.low > 256 && s.call_return >= 0) {
+  if r.low > 256 && s.call_return >= 0 {
     let expected = machine.State { ...s, cells: cells };
     expected = machine.put(expected, 4, 64, machine.identity(6, -16));
     expected = machine.put(expected, 6, 64, capacityword.numeric(r, value.original(r)));
@@ -185,7 +185,7 @@ function expected_scratch(s: machine.State, r: value.Interval): machine.Half[] {
 }
 
 function finished(s: machine.State, r: value.Interval, register_entry: bool): bool {
-  if (s.zeros != 1 || s.links != 1 || s.slots != 1 || r.low > 256 != s.call_return >= 0 || !machine.final_registers(s, r, expected_register)) {
+  if s.zeros != 1 || s.links != 1 || s.slots != 1 || r.low > 256 != s.call_return >= 0 || !machine.final_registers(s, r, expected_register) {
     return false;
   }
   let expected = initial(r, register_entry);
@@ -194,8 +194,8 @@ function finished(s: machine.State, r: value.Interval, register_entry: bool): bo
   expected = machine.put(expected, 18, 64, machine.identity(6, -16));
   let scratch = expected_scratch(s, r);
   for i in 0..20 {
-    let wanted = if (i >= 4 && i < 14) { scratch[i] } else { expected.cells[i] };
-    if (!machine.same_half(s.cells[i], wanted)) {
+    let wanted = if i >= 4 && i < 14 { scratch[i] } else { expected.cells[i] };
+    if !machine.same_half(s.cells[i], wanted) {
       return false;
     }
   }
@@ -209,12 +209,12 @@ function path(p: isa.ArrayProgram, r: value.Interval, register_entry: bool): boo
 
 pub function check(output: string): bool {
   let p = isa.array_program(output);
-  if (p.error != "" || p.register_entry < 0 || p.unguarded_entry < 0 || !capacity.check(output)) {
+  if p.error != "" || p.register_entry < 0 || p.unguarded_entry < 0 || !capacity.check(output) {
     return false;
   }
   for row in value.intervals() {
-    let r = value.Interval { low: if (row.low < 3) { 3 } else { row.low }, high: row.high };
-    if (!path(p, r, false) || !path(p, r, true)) {
+    let r = value.Interval { low: if row.low < 3 { 3 } else { row.low }, high: row.high };
+    if !path(p, r, false) || !path(p, r, true) {
       return false;
     }
   }
@@ -223,12 +223,12 @@ pub function check(output: string): bool {
 
 pub function check_native_record(output: string): bool {
   let p = isa.native_array_program(output);
-  if (p.error != "" || p.register_entry < 0 || p.unguarded_entry < 0) {
+  if p.error != "" || p.register_entry < 0 || p.unguarded_entry < 0 {
     return false;
   }
   for n in [3, 4] {
     let r = value.Interval { low: n as i64, high: n as i64 };
-    if (!path(p, r, false) || !path(p, r, true)) {
+    if !path(p, r, false) || !path(p, r, true) {
       return false;
     }
   }

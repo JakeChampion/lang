@@ -29,7 +29,7 @@ function test_absent_fields_are_left_out_and_a_5xx_is_an_error(): test.TestOutco
 
 function test_a_produced_body_is_not_counted(): test.TestOutcome {
   let line: string = accesslog.record(get("/events"), http.chunks(200, (i: i32): Option[u8[]] => None), plat(), time.DURATION_ZERO);
-  if (line.contains("body.size")) {
+  if line.contains("body.size") {
     return test.fail("a producer's body was counted: " + line);
   }
   return test.pass();
@@ -38,12 +38,12 @@ function test_a_produced_body_is_not_counted(): test.TestOutcome {
 function test_the_middleware_logs_and_passes_the_response_on(): test.TestOutcome {
   let m = plat();
   let resp: HttpResponse = http.respond(accesslog.logged(get("/"), m, (r: HttpRequest): Result[HttpResponse, dyn http.ToResponse] => Ok(http.ok("done"))));
-  if (resp.body_text_lossy() != "done") {
+  if resp.body_text_lossy() != "done" {
     return test.fail("the response changed: " + resp.body_text_lossy());
   }
-  match (m.find_call("log")) {
+  match m.find_call("log") {
     Some(c) => {
-      if (!c.args.starts_with("{\"timeUnixNano\":\"1700000000123000000\"") || !c.args.contains("\"body\":\"GET / 200\"")) {
+      if !c.args.starts_with("{\"timeUnixNano\":\"1700000000123000000\"") || !c.args.contains("\"body\":\"GET / 200\"") {
         return test.fail("logged " + c.args);
       }
     },
@@ -57,10 +57,10 @@ function test_the_middleware_logs_and_passes_the_response_on(): test.TestOutcome
 function test_a_failure_is_logged_as_its_answer(): test.TestOutcome {
   let m = plat();
   let resp: HttpResponse = http.respond(accesslog.logged(get("/gone"), m, (r: HttpRequest): Result[HttpResponse, dyn http.ToResponse] => Err(http.fail(404, "no such page"))));
-  if (resp.status != 404) {
+  if resp.status != 404 {
     return test.fail("answered " + resp.status.to_string());
   }
-  match (m.find_call("log")) {
+  match m.find_call("log") {
     Some(c) => {
       return test.assert_contains(c.args, "\"body\":\"GET /gone 404\"");
     },

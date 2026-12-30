@@ -67,7 +67,7 @@ function test_inverse_counts(): test.TestOutcome {
     let lr = xs.rotate_left(n).rotate_right(n);
     let rl = xs.rotate_right(n).rotate_left(n);
     for i in 0..xs.len() {
-      if (lr[i] != xs[i] || rl[i] != xs[i]) {
+      if lr[i] != xs[i] || rl[i] != xs[i] {
         return test.fail("opposite rotations must restore the input");
       }
     }
@@ -78,7 +78,7 @@ function test_inverse_counts(): test.TestOutcome {
 function test_empty_extreme(): test.TestOutcome {
   let xs: i32[] = [];
   let n = -2147483647 - 1;
-  if (xs.rotate_right(n).len() != 0 || array.rotate_right(xs, 2147483647).len() != 0) {
+  if xs.rotate_right(n).len() != 0 || array.rotate_right(xs, 2147483647).len() != 0 {
     return test.fail("an empty array must remain empty");
   }
   return test.assert_eq_array([7].rotate_right(n), [7]);
@@ -88,7 +88,7 @@ function test_string_min(): test.TestOutcome {
   let xs = ["a", "b", "c"];
   let n = -2147483647 - 1;
   let ys = xs.rotate_right(n);
-  if (xs[0] != "a" || xs[1] != "b" || xs[2] != "c") {
+  if xs[0] != "a" || xs[1] != "b" || xs[2] != "c" {
     return test.fail("rotation must preserve the source array");
   }
   return test.assert_eq_array(ys, ["c", "a", "b"]);

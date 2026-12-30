@@ -21,7 +21,7 @@ pub function pick(ctx: usize): bool {
 
 // Gives the result of the picker to the loop of the app.
 pub function result(env: jni.Env, request: i32, code: i32, data: usize): () {
-  if (request == REQUEST) {
+  if request == REQUEST {
     documents.picked(env, PICKED, code, data);
   }
 }
@@ -33,10 +33,10 @@ pub function event(ctx: usize, e: android.Event): Option[Result[u8[], string]] {
   let android.Posted(kind, uri) = e else {
     return None;
   };
-  if (kind != PICKED || uri == 0 as usize) {
+  if kind != PICKED || uri == 0 as usize {
     return None;
   }
-  return Some(match (documents.read(ctx, uri, android.data_dir(ctx) + "/photo", MOST_BYTES as i64)) {
+  return Some(match documents.read(ctx, uri, android.data_dir(ctx) + "/photo", MOST_BYTES as i64) {
     Some((_, bytes)) => Ok(bytes),
     None => Err(NOT_READ),
   });

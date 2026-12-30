@@ -24,19 +24,19 @@ function zero_stream(): u8[] {
 
 function marker_at(input: [u8], wanted: i32): Option[i32] {
   let at = 2;
-  while (at + 4 <= input.len()) {
-    if (input[at] != 255) {
+  while at + 4 <= input.len() {
+    if input[at] != 255 {
       return None;
     }
     let marker = input[at + 1] as i32;
-    if (marker == wanted) {
+    if marker == wanted {
       return Some(at);
     }
-    if (marker == 218) {
+    if marker == 218 {
       return None;
     }
     let length = input[at + 2] as i32 << 8 | input[at + 3] as i32;
-    if (length < 2) {
+    if length < 2 {
       return None;
     }
     at += length + 2;
@@ -45,7 +45,7 @@ function marker_at(input: [u8], wanted: i32): Option[i32] {
 }
 
 function failed(input: [u8], expected: grayscale.DecodeError): bool {
-  return match (grayscale.decode(input, grayscale.default_limits(), never)) { Err(e) => e == expected, Ok(_) => false };
+  return match grayscale.decode(input, grayscale.default_limits(), never) { Err(e) => e == expected, Ok(_) => false };
 }
 
 function zeros_and_plan(): test.TestOutcome {
@@ -53,23 +53,23 @@ function zeros_and_plan(): test.TestOutcome {
   let Ok(info) = entropy.inspect_blocks(input, grayscale.default_limits(), never) else {
     return test.fail("block inspection");
   };
-  if (info.plan.mcus != 6 || info.plan.decoded_blocks != 6 || info.plan.output_blocks != 6 || info.header.components.len() != 1) {
+  if info.plan.mcus != 6 || info.plan.decoded_blocks != 6 || info.plan.output_blocks != 6 || info.header.components.len() != 1 {
     return test.fail("gray block plan");
   }
   let Ok(image) = grayscale.decode(input, grayscale.default_limits(), never) else {
     return test.fail("zero stream decode");
   };
-  if (image.layout.width != 17 || image.layout.height != 9 || image.layout.stride != 51 || image.layout.bytes != 459 || image.data.len() != 459) {
+  if image.layout.width != 17 || image.layout.height != 9 || image.layout.stride != 51 || image.layout.bytes != 459 || image.data.len() != 459 {
     return test.fail("output layout");
   }
-  match (image.layout.format) {
+  match image.layout.format {
     pixels.RGB8 => {},
     _ => {
       return test.fail("output format");
     }
   }
   for b in image.data {
-    if (b != 128) {
+    if b != 128 {
       return test.fail("independent zero-block samples");
     }
   }
@@ -84,7 +84,7 @@ function zeros_and_plan(): test.TestOutcome {
     return test.fail("arbitrary component identifier");
   };
   for value in other.data {
-    if (value != 128) {
+    if value != 128 {
       return test.fail("renamed component samples");
     }
   }
@@ -96,7 +96,7 @@ function zeros_and_plan(): test.TestOutcome {
     return test.fail("quantizer destination 3");
   };
   for value in q3.data {
-    if (value != 128) {
+    if value != 128 {
       return test.fail("selected quantizer samples");
     }
   }
@@ -117,7 +117,7 @@ function real_gray_and_sampling(): test.TestOutcome {
         let Ok(p) = pixels.read_pixel(image, x, y) else {
           return test.fail("image pixel");
         };
-        if (p.r != p.g || p.g != p.b || p.a != 255) {
+        if p.r != p.g || p.g != p.b || p.a != 255 {
           return test.fail("replicated raw samples");
         }
       }
@@ -128,7 +128,7 @@ function real_gray_and_sampling(): test.TestOutcome {
 
 function unsupported(): test.TestOutcome {
   for input in [fixtures.rgb444(), fixtures.rgb422(), fixtures.rgb420(), fixtures.progressive(), fixtures.cmyk()] {
-    if (!failed(input, grayscale.DecodeUnsupported)) {
+    if !failed(input, grayscale.DecodeUnsupported) {
       return test.fail("unsupported profile");
     }
   }
@@ -147,7 +147,7 @@ function budgets(): test.TestOutcome {
     return test.fail("exact admission");
   }
   for limits in [entropy.BlockLimits { ...exact, max_mcus: 5 }, entropy.BlockLimits { ...exact, max_blocks: 5 }] {
-    match (grayscale.decode(input, limits, never)) {
+    match grayscale.decode(input, limits, never) {
       Err(grayscale.DecodeEntropy(entropy.EntropyLimit)) => {},
       _ => {
         return test.fail("block count admission");
@@ -155,7 +155,7 @@ function budgets(): test.TestOutcome {
     }
   }
   for limited in [header.HeaderLimits { ...headers, max_input_bytes: input.len() - 1 }, header.HeaderLimits { ...headers, max_header_bytes: h.entropy_offset - 1 }, header.HeaderLimits { ...headers, max_segments: h.segment_count - 1 }, header.HeaderLimits { ...headers, image: pixels.Limits { max_pixels: 152, max_bytes: 459 } }, header.HeaderLimits { ...headers, image: pixels.Limits { max_pixels: 153, max_bytes: 458 } }] {
-    match (grayscale.decode(input, entropy.BlockLimits { ...exact, headers: limited }, never)) {
+    match grayscale.decode(input, entropy.BlockLimits { ...exact, headers: limited }, never) {
       Err(grayscale.DecodeEntropy(entropy.EntropyHeader(header.Limit))) => {},
       _ => {
         return test.fail("header and output admission");
@@ -168,14 +168,14 @@ function budgets(): test.TestOutcome {
 function framing(): test.TestOutcome {
   let input = zero_stream();
   for end in 0..input.len() {
-    match (grayscale.decode(input[0:end], grayscale.default_limits(), never)) {
+    match grayscale.decode(input[0:end], grayscale.default_limits(), never) {
       Err(_) => {},
       Ok(_) => {
         return test.fail("incomplete prefix accepted");
       }
     }
   }
-  if (!failed(input.append(0), grayscale.DecodeEntropy(entropy.EntropyTrailing)) || !failed(input.with(input.len() - 1, 216), grayscale.DecodeEntropy(entropy.EntropyMarker))) {
+  if !failed(input.append(0), grayscale.DecodeEntropy(entropy.EntropyTrailing)) || !failed(input.with(input.len() - 1, 216), grayscale.DecodeEntropy(entropy.EntropyMarker)) {
     return test.fail("late framing error");
   }
   let corrupt = input.with(input.len() - 3, 14);
@@ -189,14 +189,14 @@ function late_errors(): test.TestOutcome {
   };
   let restart = -1;
   for i in h.entropy_offset..input.len() - 1 {
-    if (restart < 0 && input[i] == 255 && input[i + 1] == 208) {
+    if restart < 0 && input[i] == 255 && input[i + 1] == 208 {
       restart = i;
     }
   }
-  if (restart < 0) {
+  if restart < 0 {
     return test.fail("restart fixture");
   }
-  if (!failed(input.with(restart + 1, 209), grayscale.DecodeEntropy(entropy.EntropyRestart))) {
+  if !failed(input.with(restart + 1, 209), grayscale.DecodeEntropy(entropy.EntropyRestart)) {
     return test.fail("late restart failure");
   }
   let filled = append_bytes(append_bytes([], input[0:restart + 1]).append(255), input[restart + 1:input.len()]);
@@ -206,11 +206,11 @@ function late_errors(): test.TestOutcome {
   let Ok(b) = grayscale.decode(filled, grayscale.default_limits(), never) else {
     return test.fail("restart marker fill");
   };
-  if (a.data.len() != b.data.len()) {
+  if a.data.len() != b.data.len() {
     return test.fail("restart image length");
   }
   for i in 0..a.data.len() {
-    if (a.data[i] != b.data[i]) {
+    if a.data[i] != b.data[i] {
       return test.fail("restart image samples");
     }
   }
@@ -233,10 +233,10 @@ function ownership_windows(): test.TestOutcome {
   let input = zero_stream();
   let padded = append_bytes([9 as u8, 8 as u8, 7 as u8], input).append(6);
   let source = cell_new(padded);
-  let first = match (grayscale.decode(padded[3:3 + input.len()], grayscale.default_limits(), (): bool => {
+  let first = match grayscale.decode(padded[3:3 + input.len()], grayscale.default_limits(), (): bool => {
     source.set(source.get().with(3, 0));
     return false;
-  })) { Ok(v) => v, Err(_) => { return test.fail("borrowed input window"); } };
+  }) { Ok(v) => v, Err(_) => { return test.fail("borrowed input window"); } };
   let Ok(second) = grayscale.decode(input, grayscale.default_limits(), never) else {
     return test.fail("fresh image");
   };
@@ -249,10 +249,10 @@ function ownership_windows(): test.TestOutcome {
 function cancellation(): test.TestOutcome {
   for input in [zero_stream(), streams.restart_gray()] {
     let observed = cell_new(0);
-    match (grayscale.decode(input, grayscale.default_limits(), (): bool => {
+    match grayscale.decode(input, grayscale.default_limits(), (): bool => {
       observed.set(observed.get() + 1);
       return false;
-    })) {
+    }) {
       Ok(_) => {},
       Err(_) => {
         return test.fail("cancel baseline");
@@ -260,10 +260,10 @@ function cancellation(): test.TestOutcome {
     }
     for stop in 1..=observed.get() {
       let polls = cell_new(0);
-      match (grayscale.decode(input, grayscale.default_limits(), (): bool => {
+      match grayscale.decode(input, grayscale.default_limits(), (): bool => {
         polls.set(polls.get() + 1);
         return polls.get() == stop;
-      })) {
+      }) {
         Err(grayscale.DecodeCancelled) => {},
         _ => {
           return test.fail("cancel poll");

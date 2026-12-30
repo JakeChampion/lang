@@ -51,7 +51,7 @@ function open_tone(usage: i32): (usize, i32) {
 
 function play_tone(ptr: usize, rate: i32): () {
   let tone = audio.Stream { ptr: ptr, rate: rate };
-  if (tone.start()) {
+  if tone.start() {
     let wrote = tone.write(stopwatch.beep_samples(rate), stopwatch.BEEP_MS * 2);
     tone.stop();
   }

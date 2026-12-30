@@ -25,7 +25,7 @@ function hosts(k: kept.Kept): string {
 }
 
 function read(bytes: [u8]): string {
-  return match (kept.decode(bytes)) {
+  return match kept.decode(bytes) {
     Ok(k) => "ok " + k.key[0].to_string() + " " + hosts(k),
     Err(e) => e,
   };
@@ -83,7 +83,7 @@ function plan(k: kept.Kept, s: Result[settings.Settings, string]): string {
   let Ok(w) = s else {
     return "settings";
   };
-  return match (k.plan(w)) {
+  return match k.plan(w) {
     Ok(settings.Pair) => "pair",
     Ok(settings.Known(key)) => "known " + key[0].to_string(),
     Err(e) => e,
@@ -134,7 +134,7 @@ function test_a_found_host_at_a_new_address(): test.TestOutcome {
 }
 
 function decision(o: kept.Opened): string {
-  return match (o) {
+  return match o {
     kept.Wrong => "wrong",
     kept.Keep(k) => "keep " + hosts(k),
     kept.Same => "same",

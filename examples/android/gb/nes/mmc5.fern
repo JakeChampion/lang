@@ -24,7 +24,7 @@ function five(g: block.Block, a: i32): i32 {
 // The bank of 8 KB of the program or of the memory of the cartridge that
 // the register value `v` gives.
 function five_prg(g: block.Block, slot: i32, v: i32): () {
-  if ((v & 0x80) != 0 || slot == 3) {
+  if (v & 0x80) != 0 || slot == 3 {
     banks.prg8(g, slot, v & 0x7F);
   } else {
     block.set(g, state.PRG + slot, state.SAVE + (v & 7) * 0x2000);
@@ -36,21 +36,21 @@ function five_programs(g: block.Block): () {
   let mode = five(g, 0) & 3;
   banks.ram(g, five(g, 0x13), 3);
   let last = five(g, 0x17);
-  if (mode == 0) {
+  if mode == 0 {
     for k in 0..4 {
       banks.prg8(g, k, last & 0x7C | k);
     }
     return;
   }
   let pair = five(g, 0x15);
-  if (mode == 1) {
+  if mode == 1 {
     five_prg(g, 2, last & ~1 | 0x80);
     five_prg(g, 3, last | 1);
   } else {
     five_prg(g, 2, five(g, 0x16));
     five_prg(g, 3, last);
   }
-  if (mode == 3) {
+  if mode == 3 {
     five_prg(g, 0, five(g, 0x14));
     five_prg(g, 1, pair);
   } else {
@@ -62,9 +62,9 @@ function five_programs(g: block.Block): () {
 // The program wrote the first register of the display. The chip 5 has a
 // set of banks for the background while the objects have 16 lines.
 pub function controlled(g: block.Block): () {
-  if (block.get(g, state.MAPPER) == 5) {
+  if block.get(g, state.MAPPER) == 5 {
     let split = (block.get(g, state.CTRL) & 0x20) != 0 || banks.chip(g, LAST_SET) != 0;
-    block.set(g, state.SPLIT_CHR, if (split) { 1 } else { 0 });
+    block.set(g, state.SPLIT_CHR, if split { 1 } else { 0 });
   }
 }
 
@@ -100,13 +100,13 @@ function five_fill(g: block.Block): () {
 
 // A write to the registers 5100 to 5130.
 function five_register(g: block.Block, r: i32, v: i32): () {
-  if (r < 0x18) {
+  if r < 0x18 {
     five_low(g, r, v);
-  } else if (r >= 0x20 && r < 0x2C) {
+  } else if r >= 0x20 && r < 0x2C {
     banks.set_chip(g, r - 0x20, v | (banks.chip(g, HIGH_TILES) & 3) << 8);
-    banks.set_chip(g, LAST_SET, if (r >= 0x28) { 1 } else { 0 });
+    banks.set_chip(g, LAST_SET, if r >= 0x28 { 1 } else { 0 });
     five_tiles(g);
-  } else if (r == 0x30) {
+  } else if r == 0x30 {
     banks.set_chip(g, HIGH_TILES, v);
   }
 }
@@ -114,12 +114,12 @@ function five_register(g: block.Block, r: i32, v: i32): () {
 // A write to the registers 5100 to 5117.
 function five_low(g: block.Block, r: i32, v: i32): () {
   banks.set_chip(g, banks.FIVE + r, v);
-  match (r) {
+  match r {
     1 => {
       five_tiles(g);
     },
     4 => {
-      block.set(g, state.EXTENDED, if ((v & 3) == 1) { 1 } else { 0 });
+      block.set(g, state.EXTENDED, if (v & 3) == 1 { 1 } else { 0 });
     },
     5 => {
       five_names(g, v);
@@ -137,56 +137,56 @@ function five_low(g: block.Block, r: i32, v: i32): () {
 }
 
 pub function write(g: block.Block, a: i32, v: i32): () {
-  if (a >= 0x5C00) {
+  if a >= 0x5C00 {
     block.set_byte(g, state.CHIP_RAM + (a & 0x3FF), v);
-  } else if (a >= 0x5100 && a <= 0x5130) {
+  } else if a >= 0x5100 && a <= 0x5130 {
     five_register(g, a & 0xFF, v);
-  } else if (a == 0x5203) {
+  } else if a == 0x5203 {
     banks.set_chip(g, banks.LATCH, v);
-  } else if (a == 0x5204) {
+  } else if a == 0x5204 {
     banks.set_chip(g, banks.ALLOWED, v >> 7);
-    if ((v & 0x80) == 0) {
+    if (v & 0x80) == 0 {
       banks.calm(g);
     }
-  } else if (a == 0x5205 || a == 0x5206) {
+  } else if a == 0x5205 || a == 0x5206 {
     banks.set_chip(g, FACTORS + (a & 1), v);
   }
 }
 
 pub function read(g: block.Block, a: i32): i32 {
-  if (a >= 0x5C00) {
+  if a >= 0x5C00 {
     return block.byte(g, state.CHIP_RAM + (a & 0x3FF));
   }
-  if (a == 0x5204) {
+  if a == 0x5204 {
     let out = banks.chip(g, banks.PART) << 7 | banks.chip(g, banks.IN_PICTURE) << 6;
     banks.set_chip(g, banks.PART, 0);
     banks.calm(g);
     return out;
   }
-  if (a == 0x5015) {
+  if a == 0x5015 {
     return extra.status(g);
   }
   let product = banks.chip(g, FACTORS) * banks.chip(g, FACTORS + 1);
-  if (a == 0x5205) {
+  if a == 0x5205 {
     return product & 255;
   }
-  return if (a == 0x5206) { product >> 8 } else { block.get(g, state.BUS) };
+  return if a == 0x5206 { product >> 8 } else { block.get(g, state.BUS) };
 }
 
 // The display starts the line `line`, from 0 to 240. `on` tells that it
 // reads the tiles. The chip 5 counts the lines.
 pub function line(g: block.Block, line: i32, on: bool): () {
-  if (block.get(g, state.MAPPER) != 5) {
+  if block.get(g, state.MAPPER) != 5 {
     return;
   }
-  if (line == 240 || !on) {
+  if line == 240 || !on {
     banks.set_chip(g, banks.IN_PICTURE, 0);
     return;
   }
   banks.set_chip(g, banks.IN_PICTURE, 1);
-  if (line != 0 && line == banks.chip(g, banks.LATCH)) {
+  if line != 0 && line == banks.chip(g, banks.LATCH) {
     banks.set_chip(g, banks.PART, 1);
-    if (banks.chip(g, banks.ALLOWED) != 0) {
+    if banks.chip(g, banks.ALLOWED) != 0 {
       banks.ask(g);
     }
   }
@@ -203,7 +203,7 @@ pub function extended(g: block.Block, v: i32): i32 {
 // A write to the memory of the chip 5 through a bank of the program.
 pub function store(g: block.Block, a: i32, v: i32): () {
   let at = block.get(g, state.PRG + (a >> 13 & 3)) + (a & 0x1FFF);
-  if (at < state.ROM) {
+  if at < state.ROM {
     block.set_byte(g, at, v);
     block.set(g, state.RAM_DIRTY, 1);
   }

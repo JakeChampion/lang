@@ -1,17 +1,17 @@
 function __fern_proc_exec_as(path: string, argv: string[], envp: string[]): i32 {
-  if (__count_byte(path, 0) > 0) {
+  if __count_byte(path, 0) > 0 {
     return -22;
   }
   let nz = 0;
-  while (nz < argv.len()) {
-    if (__count_byte(argv[nz], 0) > 0) {
+  while nz < argv.len() {
+    if __count_byte(argv[nz], 0) > 0 {
       return -22;
     }
     nz += 1;
   }
   let ez = 0;
-  while (ez < envp.len()) {
-    if (__count_byte(envp[ez], 0) > 0) {
+  while ez < envp.len() {
+    if __count_byte(envp[ez], 0) > 0 {
       return -22;
     }
     ez += 1;
@@ -19,7 +19,7 @@ function __fern_proc_exec_as(path: string, argv: string[], envp: string[]): i32 
   let plen = path.len();
   let pathz = __raw_alloc(plen + 1);
   let i: i32 = 0;
-  while (i < plen) {
+  while i < plen {
     __raw_store8(pathz, i, path[i] as i32);
     i += 1;
   }
@@ -28,19 +28,19 @@ function __fern_proc_exec_as(path: string, argv: string[], envp: string[]): i32 
   let av = __raw_alloc((an + 1) * 8);
   let atotal: i32 = 1;
   let am: i32 = 0;
-  while (am < an) {
+  while am < an {
     atotal = atotal + argv[am].len() + 1;
     am += 1;
   }
   let ab = __raw_alloc(atotal);
   let aoff: i32 = 0;
   let ak: i32 = 0;
-  while (ak < an) {
+  while ak < an {
     let aa = argv[ak];
     let aal = aa.len();
     __raw_store_ptr(av, ak, ab + aoff as usize);
     let aj: i32 = 0;
-    while (aj < aal) {
+    while aj < aal {
       __raw_store8(ab, aoff + aj, aa[aj] as i32);
       aj += 1;
     }
@@ -53,19 +53,19 @@ function __fern_proc_exec_as(path: string, argv: string[], envp: string[]): i32 
   let ev = __raw_alloc((en + 1) * 8);
   let etotal: i32 = 1;
   let em: i32 = 0;
-  while (em < en) {
+  while em < en {
     etotal = etotal + envp[em].len() + 1;
     em += 1;
   }
   let eb = __raw_alloc(etotal);
   let eoff: i32 = 0;
   let ek: i32 = 0;
-  while (ek < en) {
+  while ek < en {
     let ea = envp[ek];
     let eal = ea.len();
     __raw_store_ptr(ev, ek, eb + eoff as usize);
     let ej: i32 = 0;
-    while (ej < eal) {
+    while ej < eal {
       __raw_store8(eb, eoff + ej, ea[ej] as i32);
       ej += 1;
     }

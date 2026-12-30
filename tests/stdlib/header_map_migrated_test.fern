@@ -78,7 +78,7 @@ function test_set_takes_callers_spelling(): test.TestOutcome {
   h = h.append("content-type", "text/plain");
   h = h.append("Accept", "*/*");
   h = h.set("Content-Type", "application/json");
-  if (h.len() != 2) {
+  if h.len() != 2 {
     return test.fail("set added an entry instead of replacing one");
   }
   return test.assert_eq_array(h.names, ["Content-Type", "Accept"]);
@@ -121,10 +121,10 @@ function test_unquote(): test.TestOutcome {
 
 function coding(accept: string): string {
   let h = headers.new();
-  if (accept.len() > 0) {
+  if accept.len() > 0 {
     h = h.append("Accept-Encoding", accept);
   }
-  match (h.preferred_coding(["br", "zstd", "gzip"])) {
+  match h.preferred_coding(["br", "zstd", "gzip"]) {
     Some(c) => {
       return c;
     },

@@ -23,7 +23,7 @@ pub function start(s: Sample): Trail {
 // the end of the path has the time of the end, and takes its place.
 pub function (t: Trail) add(s: Sample): Trail {
   let last = t.samples[t.samples.len() - 1];
-  if (s.ns <= last.ns) {
+  if s.ns <= last.ns {
     return Trail { samples: t.samples.truncate(t.samples.len() - 1).append(Sample { ...s, ns: last.ns }) };
   }
   return Trail { samples: t.samples.append(s) };
@@ -39,12 +39,12 @@ pub function (t: Trail) end_ns(): i64 {
 // the path it is the last place.
 pub function (t: Trail) at(ns: i64): Sample {
   let first = t.samples[0];
-  if (ns <= first.ns) {
+  if ns <= first.ns {
     return Sample { ...first, ns: ns };
   }
   for i in 1..t.samples.len() {
     let b = t.samples[i];
-    if (ns < b.ns) {
+    if ns < b.ns {
       let a = t.samples[i - 1];
       let part = (ns - a.ns) as f64 / ((b.ns - a.ns) as f64);
       return Sample { ns: ns, x: a.x + (b.x - a.x) * part, y: a.y + (b.y - a.y) * part };
@@ -70,11 +70,11 @@ function det3(a: f64, b: f64, c: f64, d: f64, e: f64, f: f64, g: f64, h: f64, i:
 // keeps its speed: the noise of the places then does not move the estimate
 // away from the finger.
 function reach(v: f64, c: f64, lead: f64): f64 {
-  if (v * c >= 0.0) {
+  if v * c >= 0.0 {
     return v * lead;
   }
   let stop = -v / (2.0 * c);
-  if (lead >= stop) {
+  if lead >= stop {
     return v * stop / 2.0;
   }
   return v * lead + c * lead * lead;
@@ -86,12 +86,12 @@ pub function (t: Trail) ahead(lead: f64): (f64, f64) {
   let n = t.samples.len();
   let last = t.samples[n - 1];
   let from = n - 1;
-  while (from > 0 && n - from < FIT_PLACES && last.ns - t.samples[from - 1].ns <= FIT_NS) {
+  while from > 0 && n - from < FIT_PLACES && last.ns - t.samples[from - 1].ns <= FIT_NS {
     from -= 1;
   }
   let count = n - from;
   let span = (last.ns - t.samples[from].ns) as f64 / 1.0e9;
-  if (count < 2 || span <= 0.0) {
+  if count < 2 || span <= 0.0 {
     return (0.0, 0.0);
   }
   // The sums of the curve that fits the places best. The times are parts
@@ -123,16 +123,16 @@ pub function (t: Trail) ahead(lead: f64): (f64, f64) {
   }
   let s0 = count as f64;
   let l = lead / span;
-  if (count < 4) {
+  if count < 4 {
     // A line through the places.
     let d = s0 * s2 - s1 * s1;
-    if (d <= 0.0) {
+    if d <= 0.0 {
       return (0.0, 0.0);
     }
     return ((s0 * x1 - s1 * x0) / d * l, (s0 * y1 - s1 * y0) / d * l);
   }
   let d = det3(s0, s1, s2, s1, s2, s3, s2, s3, s4);
-  if (d.abs() < 1.0e-12) {
+  if d.abs() < 1.0e-12 {
     return (0.0, 0.0);
   }
   let vx = det3(s0, x0, s2, s1, x1, s3, s2, x2, s4) / d;
@@ -147,11 +147,11 @@ pub function (t: Trail) ahead(lead: f64): (f64, f64) {
 pub function (t: Trail) since(ns: i64): Trail {
   let from = 0;
   for i in 1..t.samples.len() {
-    if (t.samples[i].ns <= ns - FIT_NS) {
+    if t.samples[i].ns <= ns - FIT_NS {
       from = i;
     }
   }
-  if (from == 0) {
+  if from == 0 {
     return t;
   }
   let out: Sample[] = [];

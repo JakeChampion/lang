@@ -5,8 +5,8 @@ function test_i64_asc(): test.TestOutcome {
   let arr: i64[] = [3 as i64, 1 as i64, 4 as i64, 1 as i64, 5 as i64, 9 as i64, 2 as i64, 6 as i64];
   let sorted = cmp.sort(arr);
   let i = 1;
-  while (i < sorted.len()) {
-    if (sorted[i] < sorted[i - 1]) {
+  while i < sorted.len() {
+    if sorted[i] < sorted[i - 1] {
       return test.fail("not sorted at " + i.to_string() + ": " + sorted[i - 1].to_string() + " > " + sorted[i].to_string());
     }
     i += 1;
@@ -18,8 +18,8 @@ function test_i64_desc(): test.TestOutcome {
   let arr: i64[] = [1 as i64, 5 as i64, 2 as i64, 9 as i64, 3 as i64];
   let sorted = cmp.sort_desc(arr);
   let i = 1;
-  while (i < sorted.len()) {
-    if (sorted[i] > sorted[i - 1]) {
+  while i < sorted.len() {
+    if sorted[i] > sorted[i - 1] {
       return test.fail("not descending at " + i.to_string());
     }
     i += 1;
@@ -31,8 +31,8 @@ function test_u32_asc(): test.TestOutcome {
   let arr: u32[] = [3u32, 1u32, 4u32, 1u32, 5u32];
   let sorted = cmp.sort(arr);
   let i = 1;
-  while (i < sorted.len()) {
-    if (sorted[i] < sorted[i - 1]) {
+  while i < sorted.len() {
+    if sorted[i] < sorted[i - 1] {
       return test.fail("u32 sort wrong at " + i.to_string());
     }
     i += 1;
@@ -49,17 +49,17 @@ function test_u64_asc_with_large_values(): test.TestOutcome {
 function test_i64_asc_large(): test.TestOutcome {
   let arr: i64[] = [];
   let i = 0;
-  while (i < 100) {
+  while i < 100 {
     arr = arr.append((100 - i) as i64);
     i += 1;
   }
   let sorted = cmp.sort(arr);
-  if (sorted.len() != 100) {
+  if sorted.len() != 100 {
     return test.fail("length changed: " + sorted.len().to_string());
   }
   i = 0;
-  while (i < 100) {
-    if (sorted[i] != (i + 1) as i64) {
+  while i < 100 {
+    if sorted[i] != (i + 1) as i64 {
       return test.fail("wrong value at " + i.to_string() + ": " + sorted[i].to_string());
     }
     i += 1;
@@ -70,14 +70,14 @@ function test_i64_asc_large(): test.TestOutcome {
 function test_i64_desc_large(): test.TestOutcome {
   let arr: i64[] = [];
   let i = 0;
-  while (i < 100) {
+  while i < 100 {
     arr = arr.append((i + 1) as i64);
     i += 1;
   }
   let sorted = cmp.sort_desc(arr);
   i = 0;
-  while (i < 100) {
-    if (sorted[i] != (100 - i) as i64) {
+  while i < 100 {
+    if sorted[i] != (100 - i) as i64 {
       return test.fail("desc wrong at " + i.to_string() + ": " + sorted[i].to_string());
     }
     i += 1;
@@ -88,17 +88,17 @@ function test_i64_desc_large(): test.TestOutcome {
 function test_u32_asc_large(): test.TestOutcome {
   let arr: u32[] = [];
   let i = 0;
-  while (i < 96) {
+  while i < 96 {
     arr = arr.append((i * 61 % 37) as u32);
     i += 1;
   }
   let sorted = cmp.sort(arr);
-  if (sorted.len() != 96) {
+  if sorted.len() != 96 {
     return test.fail("length changed: " + sorted.len().to_string());
   }
   i = 1;
-  while (i < 96) {
-    if (sorted[i] < sorted[i - 1]) {
+  while i < 96 {
+    if sorted[i] < sorted[i - 1] {
       return test.fail("u32 large not sorted at " + i.to_string());
     }
     i += 1;
@@ -109,26 +109,26 @@ function test_u32_asc_large(): test.TestOutcome {
 function test_u64_asc_large(): test.TestOutcome {
   let arr: u64[] = [];
   let i = 0;
-  while (i < 79) {
+  while i < 79 {
     arr = arr.append((79 - i) as u64);
     i += 1;
   }
   arr = arr.append(18446744073709551615u64);
   let sorted = cmp.sort(arr);
-  if (sorted.len() != 80) {
+  if sorted.len() != 80 {
     return test.fail("length changed: " + sorted.len().to_string());
   }
   i = 1;
-  while (i < 80) {
-    if (sorted[i] < sorted[i - 1]) {
+  while i < 80 {
+    if sorted[i] < sorted[i - 1] {
       return test.fail("u64 large not sorted at " + i.to_string());
     }
     i += 1;
   }
-  if (sorted[0] != 1u64) {
+  if sorted[0] != 1u64 {
     return test.fail("u64 smallest wrong");
   }
-  if (sorted[79] != 18446744073709551615u64) {
+  if sorted[79] != 18446744073709551615u64 {
     return test.fail("u64 max sentinel not last");
   }
   return test.pass();
@@ -137,7 +137,7 @@ function test_u64_asc_large(): test.TestOutcome {
 function test_i64_empty(): test.TestOutcome {
   let arr: i64[] = [];
   let sorted = cmp.sort(arr);
-  if (sorted.len() != 0) {
+  if sorted.len() != 0 {
     return test.fail("empty sort grew: " + sorted.len().to_string());
   }
   return test.pass();

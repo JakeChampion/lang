@@ -9,14 +9,14 @@ import "mp4_vectors";
 function specific_configs(v: mp4_vectors.Vector): Result[(), string] {
   let name = v.name;
   let limits = mp4.default_limits();
-  let index = match (mp4.inspect(ref.unpack(v.bytes)?, limits)) { Ok(value) => value, Err(e) => { return Err(name + " index: " + e.message()); } };
+  let index = match mp4.inspect(ref.unpack(v.bytes)?, limits) { Ok(value) => value, Err(e) => { return Err(name + " index: " + e.message()); } };
   for track in index.tracks {
-    if (track.specific_configs.len() != track.configurations.len()) {
+    if track.specific_configs.len() != track.configurations.len() {
       return Err(name + " AudioSpecificConfig count");
     }
     for i in 0..track.specific_configs.len() {
       if let Ok(parsed) = aac_config.inspect(track.specific_configs[i], limits.audio) {
-        if (parsed != track.configurations[i]) {
+        if parsed != track.configurations[i] {
           return Err(name + " AudioSpecificConfig bytes");
         }
       } else {
@@ -31,18 +31,18 @@ function reference(v: mp4_vectors.Vector): Result[(), string] {
   let input = ref.unpack(v.bytes)?;
   let expected = ref.unpack(v.pcm)?;
   let limits = mp4.default_limits();
-  let index = match (mp4.inspect(input, limits)) { Ok(value) => value, Err(e) => { return Err(v.name + " index: " + e.message()); } };
-  if (index.tracks[0].packets.len() != v.packets) {
+  let index = match mp4.inspect(input, limits) { Ok(value) => value, Err(e) => { return Err(v.name + " index: " + e.message()); } };
+  if index.tracks[0].packets.len() != v.packets {
     return Err(v.name + " packet count");
   }
-  let value = match (mp4.decode_track(input, index, 0, limits)) { Ok(value) => value, Err(e) => { return Err(v.name + " decode: " + e.message()); } };
-  if (value.sample_rate != v.rate || value.channels != v.channels || value.frames != v.frames as i64 || value.samples.len() != v.frames * v.channels) {
+  let value = match mp4.decode_track(input, index, 0, limits) { Ok(value) => value, Err(e) => { return Err(v.name + " decode: " + e.message()); } };
+  if value.sample_rate != v.rate || value.channels != v.channels || value.frames != v.frames as i64 || value.samples.len() != v.frames * v.channels {
     return Err(v.name + " format or frame count: " + value.frames.to_string());
   }
   for i in 0..value.samples.len() {
     let sample = f32_from_bits(ref.word(expected, 4 * i));
     let error = value.samples[i] - sample;
-    if (!value.samples[i].is_finite() || error > 0.000001f32 || error < -0.000001f32) {
+    if !value.samples[i].is_finite() || error > 0.000001f32 || error < -0.000001f32 {
       return Err(v.name + " sample " + i.to_string() + ": actual " + value.samples[i].to_string() + ", expected " + sample.to_string());
     }
   }
@@ -90,24 +90,24 @@ function mutations(): test.TestOutcome {
       indexed += 1;
       for track in index.tracks {
         for packet in track.packets {
-          if (packet.offset < 0i64 || packet.bytes < 0 || packet.offset + packet.bytes as i64 > changed.len() as i64) {
+          if packet.offset < 0i64 || packet.bytes < 0 || packet.offset + packet.bytes as i64 > changed.len() as i64 {
             return test.fail(v.name + ": a packet of the mutated index is outside the file");
           }
         }
       }
       if let Ok(value) = mp4.decode_track(changed, index, 0, limits) {
-        if (value.channels < 1 || value.samples.len() % value.channels != 0) {
+        if value.channels < 1 || value.samples.len() % value.channels != 0 {
           return test.fail(v.name + ": mutated track has a part of a frame");
         }
         for sample in value.samples {
-          if (!sample.is_finite()) {
+          if !sample.is_finite() {
             return test.fail(v.name + ": nonfinite mutated sample");
           }
         }
       }
     }
   }
-  if (indexed == 0) {
+  if indexed == 0 {
     return test.fail("no mutated file gave an index");
   }
   return test.pass();

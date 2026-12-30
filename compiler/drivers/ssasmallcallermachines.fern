@@ -6,7 +6,7 @@ import "../ssasmallheap" as heap;
 import "std/string";
 
 function require(ok: bool, group: string): () {
-  if (!ok) {
+  if !ok {
     print("small caller machine controls failed: " + group);
     exit(180);
   }
@@ -27,7 +27,7 @@ function assembled(output: ssaprepare.Output, assembly: string): ssaprepare.Outp
   let row = retained.resolve(output, "caller").rows[0];
   let rows: ssaprepare.Emitted[] = [];
   for r in output.bodies {
-    rows = rows.append(if (r.label_name == "caller") { ssaprepare.Emitted { ...r, assembly: assembly } } else { r });
+    rows = rows.append(if r.label_name == "caller" { ssaprepare.Emitted { ...r, assembly: assembly } } else { r });
   }
   return ssaprepare.Output { text: output.text.split(row.assembly).join(assembly), bodies: rows };
 }
@@ -88,7 +88,7 @@ function frames(output: ssaprepare.Output, single: bool): () {
   mutation(output, "call __fn_parent.r", "movq %rbx, -16(%rsp)\ncall __fn_parent.r\nmovq %rbx, -16(%rsp)\nmovq -16(%rsp), %rbx", true, "current scratch rewriting");
   mutation(output, "call __fn___fern_box_dec.u", "pushq %rax\ncall __fn___fern_box_dec\naddq $8, %rsp", true, "ordinary release entry");
   mutation(output, "call __fn___fern_box_dec.u", "call __fn___fern_box_dec.r", true, "guarded register release entry");
-  if (single) {
+  if single {
     let deeper = changed(changed(output, "pushq %rbx", "pushq %rbx\nsubq $16, %rsp"), "popq %rbx", "addq $16, %rsp\npopq %rbx");
     require(flow.derive(deeper, "caller", "parent").error == "" && machine.check(deeper, "caller", "parent", initial()), "alternate call frame");
     mutation(output, "call __fn_parent.r", "pushq %rax\ncall __fn_parent\naddq $8, %rsp", true, "ordinary constructor entry");
@@ -102,7 +102,7 @@ function mutation(output: ssaprepare.Output, old: string, replacement: string, e
 }
 
 pub function run(output: ssaprepare.Output, single: bool): () {
-  require(machine.check(output, "caller", "parent", initial()), if (single) { "actual one field" } else { "actual two fields" });
+  require(machine.check(output, "caller", "parent", initial()), if single { "actual one field" } else { "actual two fields" });
   mutation(output, "ret\n", "unknown_instruction\nret\n", false, "reachable unknown");
   mutation(output, "ret\n", "movq $0, %rax\nret\n", false, "wrong return");
   mutation(output, "call __fn_parent.r", "movq $0, %rax\ncall __fn_parent.r", false, "wrong constructor argument");
@@ -122,10 +122,10 @@ pub function run(output: ssaprepare.Output, single: bool): () {
   mutation(output, "cmpl $1, -8(%rax)", "cmpq $1, -8(%rax)", false, "unsupported header width");
   let corrupt = ssaprepare.Output { ...output, text: output.text.split("syscall").join("unknown_instruction") };
   require(!machine.check(corrupt, "caller", "parent", initial()), "independently corrupt allocator dependency");
-  heaps(output, heap.capacity_of(if (single) { 1 } else { 2 }));
+  heaps(output, heap.capacity_of(if single { 1 } else { 2 }));
   ghost(output);
   frames(output, single);
-  if (single) {
+  if single {
     flags(output);
   }
 }

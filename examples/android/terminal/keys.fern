@@ -25,13 +25,13 @@ const NUMPAD_EQUALS: i32 = 161;
 // The modifiers of input.fern for the META_ bits `meta`.
 pub function mods(meta: i32): i32 {
   let m = 0;
-  if ((meta & META_SHIFT) != 0) {
+  if (meta & META_SHIFT) != 0 {
     m |= input.SHIFT;
   }
-  if ((meta & META_ALT) != 0) {
+  if (meta & META_ALT) != 0 {
     m |= input.ALT;
   }
-  if ((meta & META_CTRL) != 0) {
+  if (meta & META_CTRL) != 0 {
     m |= input.CTRL;
   }
   return m;
@@ -62,11 +62,11 @@ function named_keys(): input.Key[] {
 
 // The key of input.fern for a key code that types no character.
 function named(code: i32): Option[input.Key] {
-  if (code >= 131 && code <= 142) {
+  if code >= 131 && code <= 142 {
     return Some(input.F(code - 130));
   }
   for i in 0..NAMED.len() {
-    if (NAMED[i] == code) {
+    if NAMED[i] == code {
       return Some(named_keys()[i]);
     }
   }
@@ -107,11 +107,11 @@ const NUMPAD_DOT: i32 = 158;
 // off, a key of a digit or of the point is a key such as Home, and the
 // key 5 gives no byte.
 function keypad(code: i32, meta: i32, modes: i32): u8[] {
-  if ((meta & META_NUM_LOCK) == 0 && code <= NUMPAD_DOT) {
+  if (meta & META_NUM_LOCK) == 0 && code <= NUMPAD_DOT {
     if let Some(k) = keypad_keys()[code - NUMPAD_0] {
       return input.key(k, mods(meta), modes);
     }
-    if (code <= NUMPAD_0 + 9) {
+    if code <= NUMPAD_0 + 9 {
       return [];
     }
   }
@@ -127,10 +127,10 @@ pub function down(code: i32, meta: i32, typed: i32, modes: i32): u8[] {
   if let Some(k) = named(code) {
     return input.key(k, mods(meta), modes);
   }
-  if (code >= NUMPAD_0 && code <= NUMPAD_EQUALS) {
+  if code >= NUMPAD_0 && code <= NUMPAD_EQUALS {
     return keypad(code, meta, modes);
   }
-  if (typed <= 0) {
+  if typed <= 0 {
     return [];
   }
   return input.character(typed, mods(meta));
@@ -144,7 +144,7 @@ pub function edit(before: string, after: string, modes: i32): u8[] {
   let old = before.chars();
   let new = after.chars();
   let keep = 0;
-  while (keep < old.len() && keep < new.len() && old[keep] == new[keep]) {
+  while keep < old.len() && keep < new.len() && old[keep] == new[keep] {
     keep += 1;
   }
   let out: u8[] = [];
@@ -152,7 +152,7 @@ pub function edit(before: string, after: string, modes: i32): u8[] {
     out = out.concat(input.key(input.Backspace, 0, modes));
   }
   for i in keep..new.len() {
-    let typed = if (new[i] == '\n') { input.key(input.Enter, 0, modes) } else { input.character(new[i] as i32, 0) };
+    let typed = if new[i] == '\n' { input.key(input.Enter, 0, modes) } else { input.character(new[i] as i32, 0) };
     out = out.concat(typed);
   }
   return out;

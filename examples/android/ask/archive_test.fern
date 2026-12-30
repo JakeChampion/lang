@@ -60,7 +60,7 @@ function test_search(): test.TestOutcome {
 function test_found(): test.TestOutcome {
   let d = dir("found");
   let x = index(d);
-  let got = ["What is the code of my boiler?", "When does the train to Leeds go?", "What is the weather in Leeds?", "What is the capital of France?", "Write a long story about a man who takes a train to a hotel by the sea."].map((q: string): string => match (archive.found(d, q)) {
+  let got = ["What is the code of my boiler?", "When does the train to Leeds go?", "What is the weather in Leeds?", "What is the capital of France?", "Write a long story about a man who takes a train to a hotel by the sea."].map((q: string): string => match archive.found(d, q) {
     Some((name, text)) => name,
     None => "none",
   });

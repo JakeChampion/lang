@@ -127,7 +127,7 @@ cell, so swapping a captured callback on a flag stays legal:
 
 ```
 let g = (): (string, i32) => { return ("abcd", 4); };
-if (flip) { g = (): (string, i32) => { return ("z", 1); }; }   // OK
+if flip { g = (): (string, i32) => { return ("z", 1); }; }   // OK
 let h = () => g().1 + 38;
 ```
 

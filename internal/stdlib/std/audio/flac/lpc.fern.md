@@ -16,7 +16,7 @@ Analysis retains at most one float per source sample and bounded predictor array
 pub struct Model { coefficients: i32[], shift: i32 }
 
 function absolute(value: f64): f64 {
-  return if (value < 0.0) { -value } else { value };
+  return if value < 0.0 { -value } else { value };
 }
 
 function window(values: [i64]): f64[] {
@@ -44,16 +44,16 @@ function correlations(values: [f64], maximum: i32): f64[] {
 function quantize(coefficients: [f64]): Option[Model] {
   let maximum = 0.0;
   for value in coefficients {
-    if (absolute(value) > maximum) {
+    if absolute(value) > maximum {
       maximum = absolute(value);
     }
   }
-  if (maximum > 16383.0) {
+  if maximum > 16383.0 {
     return None;
   }
   let scale = 32768.0;
   let shift = 15;
-  while (maximum * scale > 16383.0 && shift > 0) {
+  while maximum * scale > 16383.0 && shift > 0 {
     scale *= 0.5;
     shift -= 1;
   }
@@ -61,8 +61,8 @@ function quantize(coefficients: [f64]): Option[Model] {
   let error = 0.0;
   for value in coefficients {
     let target = value * scale + error;
-    let rounded = (if (target >= 0.0) { target + 0.5 } else { target - 0.5 }) as i32;
-    if (rounded < -16384 || rounded > 16383) {
+    let rounded = (if target >= 0.0 { target + 0.5 } else { target - 0.5 }) as i32;
+    if rounded < -16384 || rounded > 16383 {
       return None;
     }
     output = output.append(rounded);
@@ -89,20 +89,20 @@ function extend(coefficients: [f64], reflection: f64): f64[] {
 }
 
 pub function models(values: [i64], maximum: i32): Model[] {
-  if (values.len() < 2 || maximum < 1 || maximum > 32) {
+  if values.len() < 2 || maximum < 1 || maximum > 32 {
     return [];
   }
-  let order = if (maximum < values.len()) { maximum } else { values.len() - 1 };
+  let order = if maximum < values.len() { maximum } else { values.len() - 1 };
   let correlation = correlations(window(values), order);
   let error = correlation[0];
   let coefficients: f64[] = [];
   let output: Model[] = [];
   for _ in 0..order {
-    if (error <= correlation[0] * 0.000000000001 || error == 0.0) {
+    if error <= correlation[0] * 0.000000000001 || error == 0.0 {
       break;
     }
     let value = reflection(correlation, coefficients, error);
-    if (absolute(value) >= 1.0) {
+    if absolute(value) >= 1.0 {
       break;
     }
     coefficients = extend(coefficients, value);

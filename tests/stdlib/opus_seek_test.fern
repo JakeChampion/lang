@@ -13,7 +13,7 @@ function references(): test.TestOutcome {
     let Ok(ref) = opus_file_check.reference(opus_file_vectors.CASES[i]) else {
       return test.fail("reference bytes");
     };
-    match (opus_seek_check.check_case(ref, opus_seek_vectors.CASES[i])) {
+    match opus_seek_check.check_case(ref, opus_seek_vectors.CASES[i]) {
       Ok(_) => {},
       Err(e) => {
         return test.fail("seek case " + i.to_string() + ": " + e.message());
@@ -28,7 +28,7 @@ function extraction(): test.TestOutcome {
     let Ok(ref) = opus_file_check.reference(opus_file_vectors.CASES[i]) else {
       return test.fail("reference bytes");
     };
-    match (opus_seek_check.extraction(ref)) {
+    match opus_seek_check.extraction(ref) {
       Ok(_) => {},
       Err(e) => {
         return test.fail("packet case " + i.to_string() + ": " + e.message());
@@ -43,7 +43,7 @@ function exact_references(): test.TestOutcome {
     let Ok(ref) = opus_file_check.reference(opus_file_vectors.CASES[i]) else {
       return test.fail("reference bytes");
     };
-    match (opus_seek_check.exact_case(ref)) {
+    match opus_seek_check.exact_case(ref) {
       Ok(_) => {},
       Err(e) => {
         return test.fail("exact seek case " + i.to_string() + ": " + e.message());
@@ -60,7 +60,7 @@ function limits(): test.TestOutcome {
   let base = opusfile.default_seek_limits();
   let cases = [opusfile.SeekLimits { ...base, max_input_bytes: 1 }, opusfile.SeekLimits { ...base, max_packets: 0 }, opusfile.SeekLimits { ...base, preroll: 3839 }, opusfile.SeekLimits { ...base, preroll: 480001 }];
   for limit in cases {
-    match (opusfile.inspect_seek(ref.bytes, limit)) {
+    match opusfile.inspect_seek(ref.bytes, limit) {
       Err(pcm.Limit) => {},
       _ => {
         return test.fail("index or preroll budget");
@@ -79,7 +79,7 @@ function packet_limits(): test.TestOutcome {
   let small_file = opusfile.Limits { ...base.file, audio: small_audio };
   let cases = [opusfile.SeekLimits { ...base, max_packets: 1 }, opusfile.SeekLimits { ...base, file: small_file }];
   for limit in cases {
-    match (opusfile.inspect_seek(ref.bytes, limit)) {
+    match opusfile.inspect_seek(ref.bytes, limit) {
       Err(pcm.Limit) => {},
       _ => {
         return test.fail("packet or raw output budget");
@@ -100,7 +100,7 @@ function positions(): test.TestOutcome {
     let Ok(index) = opusfile.inspect_seek(ref.bytes, opusfile.default_seek_limits()) else {
       return test.fail("index");
     };
-    match (opusfile.seek_reader(index).seek(point.link, point.position)) {
+    match opusfile.seek_reader(index).seek(point.link, point.position) {
       Err(pcm.Header) => {},
       _ => {
         return test.fail("invalid seek position");
@@ -109,7 +109,7 @@ function positions(): test.TestOutcome {
     let Ok(exact_index) = opusfile.inspect_seek(ref.bytes, opusfile.default_seek_limits()) else {
       return test.fail("index");
     };
-    match (opusfile.seek_reader(exact_index).seek_exact(point.link, point.position)) {
+    match opusfile.seek_reader(exact_index).seek_exact(point.link, point.position) {
       Err(pcm.Header) => {},
       _ => {
         return test.fail("invalid exact seek position");
@@ -125,13 +125,13 @@ function invalid_input(): test.TestOutcome {
   };
   let limits = opusfile.default_seek_limits();
   let damaged = ref.bytes.with(ref.bytes.len() - 1, ref.bytes[ref.bytes.len() - 1] ^ 1u8);
-  match (opusfile.inspect_seek(damaged, limits)) {
+  match opusfile.inspect_seek(damaged, limits) {
     Err(pcm.Checksum) => {},
     _ => {
       return test.fail("index must check Ogg checksums");
     }
   }
-  match (opusfile.inspect_seek(ref.bytes[:ref.bytes.len() - 1], limits)) {
+  match opusfile.inspect_seek(ref.bytes[:ref.bytes.len() - 1], limits) {
     Err(pcm.Truncated) => {},
     _ => {
       return test.fail("index must reject truncated pages");
@@ -140,7 +140,7 @@ function invalid_input(): test.TestOutcome {
   let Ok(index) = opusfile.inspect_seek(ref.bytes, limits) else {
     return test.fail("index");
   };
-  match (opusfile.seek_reader(index).next(ref.bytes[1:])) {
+  match opusfile.seek_reader(index).next(ref.bytes[1:]) {
     Err(pcm.Header) => {},
     _ => {
       return test.fail("reader must check indexed input length");
@@ -150,7 +150,7 @@ function invalid_input(): test.TestOutcome {
 }
 
 function step_once(own cursor: opusfile.SeekCursor, view: bool, part: [u8], from: i64, encoded: [u8]): Result[(opusfile.SeekCursor, opusfile.SeekEvent), pcm.AudioError] {
-  if (view) {
+  if view {
     return cursor.step_view(part, from);
   }
   return cursor.step(encoded);
@@ -172,11 +172,11 @@ function short_reads(bytes: u8[]): (i64, i32) => Result[u8[], IoError] {
 // that `want` gives, from a copy of them. A cursor on the whole file has
 // an index of the whole file, and reads the file.
 function played(encoded: u8[], position: i64, view: bool): Result[f32[], string] {
-  let made = if (view) { opusfile.inspect_seek_with(encoded.len() as i64, short_reads(encoded), opusfile.default_seek_limits()) } else {
-    match (opusfile.inspect_seek(encoded, opusfile.default_seek_limits())) { Ok(v) => Ok(v), Err(e) => Err(source.ReadAudio(e)) }
+  let made = if view { opusfile.inspect_seek_with(encoded.len() as i64, short_reads(encoded), opusfile.default_seek_limits()) } else {
+    match opusfile.inspect_seek(encoded, opusfile.default_seek_limits()) { Ok(v) => Ok(v), Err(e) => Err(source.ReadAudio(e)) }
   };
-  let index = match (made) { Ok(v) => v, Err(e) => { return Err("index: " + e.message()); } };
-  let cursor = match (opusfile.seek_reader(index).seek(0, position)) { Ok(v) => v, Err(e) => { return Err("seek: " + e.message()); } };
+  let index = match made { Ok(v) => v, Err(e) => { return Err("index: " + e.message()); } };
+  let cursor = match opusfile.seek_reader(index).seek(0, position) { Ok(v) => v, Err(e) => { return Err("seek: " + e.message()); } };
   let out: f32[] = [];
   for steps in 0..1000000 {
     let (from, count) = cursor.want();
@@ -184,9 +184,9 @@ function played(encoded: u8[], position: i64, view: bool): Result[f32[], string]
     for i in from as i32..from as i32 + count {
       part = part.append(encoded[i]);
     }
-    let (next, event) = match (step_once(cursor, view, part, from, encoded)) { Ok(v) => v, Err(e) => { return Err("step: " + e.message()); } };
+    let (next, event) = match step_once(cursor, view, part, from, encoded) { Ok(v) => v, Err(e) => { return Err("step: " + e.message()); } };
     cursor = next;
-    match (event) {
+    match event {
       opusfile.SeekSamples(audio) => {
         out = out.concat(audio.samples);
       },
@@ -211,13 +211,13 @@ function sources(): test.TestOutcome {
     let (Ok(whole), Ok(index)) = (opusfile.inspect_seek(encoded, opusfile.default_seek_limits()), opusfile.inspect_seek_with(encoded.len() as i64, short_reads(encoded), opusfile.default_seek_limits())) else {
       return test.fail("case " + i.to_string() + ": index");
     };
-    if (index.positions != whole.positions || index.locations != whole.locations || index.tracks.len() != whole.tracks.len()) {
+    if index.positions != whole.positions || index.locations != whole.locations || index.tracks.len() != whole.tracks.len() {
       return test.fail("case " + i.to_string() + ": the source index differs");
     }
     for position in [0i64, whole.tracks[0].frames / 2i64] {
-      let expected = match (played(encoded, position, false)) { Ok(v) => v, Err(e) => { return test.fail("case " + i.to_string() + " whole " + e); } };
-      let got = match (played(encoded, position, true)) { Ok(v) => v, Err(e) => { return test.fail("case " + i.to_string() + " view " + e); } };
-      if (got != expected) {
+      let expected = match played(encoded, position, false) { Ok(v) => v, Err(e) => { return test.fail("case " + i.to_string() + " whole " + e); } };
+      let got = match played(encoded, position, true) { Ok(v) => v, Err(e) => { return test.fail("case " + i.to_string() + " view " + e); } };
+      if got != expected {
         return test.fail("case " + i.to_string() + ": the samples from a view differ at " + position.to_string());
       }
       heard += got.len();
@@ -234,7 +234,7 @@ function read_bounds(): test.TestOutcome {
     }
   }
   let prefix = (offset: i64, count: i32): Result[u8[], IoError] => {
-    if (offset == 0i64 && count == 4) {
+    if offset == 0i64 && count == 4 {
       return Ok([79u8, 103u8, 103u8, 83u8]);
     }
     return Err(IoError.Interrupted);

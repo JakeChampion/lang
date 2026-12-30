@@ -10,7 +10,7 @@ import "../semtypes";
 import "../typeinfo";
 
 function require(ok: bool, code: i32): () {
-  if (!ok) {
+  if !ok {
     exit(code);
   }
 }
@@ -22,7 +22,7 @@ function i32_type(): typeinfo.Type {
 function count(rows: semrecords.Enum[], name: string): i32 {
   let found = 0;
   for e in rows {
-    if (typeinfo.union_name(e.ty) == name) {
+    if typeinfo.union_name(e.ty) == name {
       found += 1;
     }
   }

@@ -18,7 +18,7 @@ function tone(hz: f64, frames: i32): i32[] {
 function rises(samples: [i32]): i32 {
   let n = 0;
   for i in 1..samples.len() {
-    if (samples[i - 1] < 0 && samples[i] >= 0) {
+    if samples[i - 1] < 0 && samples[i] >= 0 {
       n += 1;
     }
   }
@@ -31,7 +31,7 @@ function played(sound: i32[], channels: i32, speed: f64, chunk: i32): i32[] {
   let t = tempo.new(RATE, channels).at(speed);
   let out: i32[] = [];
   let at = 0;
-  while (at < sound.len()) {
+  while at < sound.len() {
     let end = (at + chunk).min(sound.len());
     let (next, part) = t.push(sound[at:end]);
     t = next;
@@ -48,11 +48,11 @@ function played(sound: i32[], channels: i32, speed: f64, chunk: i32): i32[] {
 }
 
 function same(a: i32[], b: i32[]): bool {
-  if (a.len() != b.len()) {
+  if a.len() != b.len() {
     return false;
   }
   for i in 0..a.len() {
-    if (a[i] != b[i]) {
+    if a[i] != b[i] {
       return false;
     }
   }
@@ -116,7 +116,7 @@ function test_each_channel_stays_in_its_place(): test.TestOutcome {
   let quiet = true;
   let loud = 0;
   for i in 0..out.len() / 2 {
-    if (out[i * 2 + 1] != 0) {
+    if out[i * 2 + 1] != 0 {
       quiet = false;
     }
     loud = loud.max(out[i * 2].abs());
@@ -128,7 +128,7 @@ function read(sound: i32[], step: f64, chunk: i32): i32[] {
   let r = tempo.resampler(1);
   let out: i32[] = [];
   let at = 0;
-  while (at < sound.len()) {
+  while at < sound.len() {
     let end = (at + chunk).min(sound.len());
     let (next, part) = r.push(sound[at:end], step);
     r = next;
@@ -148,7 +148,7 @@ function test_a_step_changes_the_pitch(): test.TestOutcome {
   // The step 1 gives the input, less the two frames that it waits for.
   let kept = true;
   for i in 0..whole.len() {
-    if (whole[i] != sound[i]) {
+    if whole[i] != sound[i] {
       kept = false;
     }
   }

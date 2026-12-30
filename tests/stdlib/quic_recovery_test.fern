@@ -13,7 +13,7 @@ function at_ns(ns: i64): time.Instant {
 }
 
 function due_ns(r: recovery.Recovery): i64 {
-  match (r.timer()) {
+  match r.timer() {
     Some(at) => {
       return at.since(START).as_nanos();
     },
@@ -42,7 +42,7 @@ function pns(ps: recovery.Sent[]): string {
 function sending(r: recovery.Recovery, from: i64, to: i64, at: i64): recovery.Recovery {
   let cur = r;
   let pn = from;
-  while (pn <= to) {
+  while pn <= to {
     cur = cur.on_sent(recovery.ApplicationSpace, sent(pn, at));
     pn += 1;
   }
@@ -74,7 +74,7 @@ function test_thresholds(): test.TestOutcome {
 }
 
 function space_name(s: Option[recovery.PacketSpace]): string {
-  return match (s) { Some(space) => space.name(), None => "none" };
+  return match s { Some(space) => space.name(), None => "none" };
 }
 
 // The probe is for the space whose timer fires first, and the timer of the

@@ -3,13 +3,13 @@ import "std/string";
 
 pub function read(maximum: i32): Option[i32] {
   let argv = args();
-  if (argv.len() != 2) {
+  if argv.len() != 2 {
     return None;
   }
   let Ok(n) = argv[1].parse[i32]() else {
     return None;
   };
-  if (n < 0 || n > maximum) {
+  if n < 0 || n > maximum {
     return None;
   }
   return Some(n);

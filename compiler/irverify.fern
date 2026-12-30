@@ -10,7 +10,7 @@ pub struct Problem {
 }
 
 pub function problem_str(p: Problem): string {
-  if (p.op < 0) {
+  if p.op < 0 {
     return p.fn_name + ": " + p.msg;
   }
   return p.fn_name + ": op " + util.i32_to_string(p.op) + " (" + p.kind + "): " + p.msg;
@@ -19,7 +19,7 @@ pub function problem_str(p: Problem): string {
 pub function format_problems(ps: Problem[], max: i32): string {
   let out = "";
   for i in 0..ps.len() {
-    if (i == max) {
+    if i == max {
       return out + "\n    ... and " + util.i32_to_string(ps.len() - max) + " more";
     }
     out = out + "\n    " + problem_str(ps[i]);
@@ -36,23 +36,23 @@ function width_letter(c: u8): bool {
 // whose words all have the pointer width.
 function indirect_signature_problem(op: ir.Op): string {
   let tag = op.str;
-  if (tag.len() == 0) {
+  if tag.len() == 0 {
     return "";
   }
-  if (op.i64_imm == 0) {
+  if op.i64_imm == 0 {
     return "signature tag " + tag + " with no signature word";
   }
   let shape = "signature tag " + tag + " is not width letters, `_` and a result letter";
   let n = tag.len() - 2;
-  if (n < 1 || tag[0] != b'w' || tag[n] != b'_' || !width_letter(tag[n + 1])) {
+  if n < 1 || tag[0] != b'w' || tag[n] != b'_' || !width_letter(tag[n + 1]) {
     return shape;
   }
   for i in 0..n {
-    if (!width_letter(tag[i])) {
+    if !width_letter(tag[i]) {
       return shape;
     }
   }
-  if (n != op.i32_imm) {
+  if n != op.i32_imm {
     return "signature tag " + tag + " names " + util.i32_to_string(n)
       + " operands, but the call passes " + util.i32_to_string(op.i32_imm);
   }
@@ -81,7 +81,7 @@ function chain_names(names: string[], params: i32[], tags: string[]): NameIndex 
   let head = util.minus_ones(nb);
   let next = util.minus_ones(names.len());
   let k = names.len() - 1;
-  while (k >= 0) {
+  while k >= 0 {
     let bk = util.hash_bucket(names[k], nb);
     next = next.with(k, head[bk]);
     head = head.with(bk, k);
@@ -92,8 +92,8 @@ function chain_names(names: string[], params: i32[], tags: string[]): NameIndex 
 
 pub function index_row(ix: NameIndex, name: string): Option[i32] {
   let i = ix.head[util.hash_bucket(name, ix.head.len())];
-  while (i >= 0) {
-    if (ix.names[i] == name) {
+  while i >= 0 {
+    if ix.names[i] == name {
       return Some(i);
     }
     i = ix.next[i];
@@ -130,7 +130,7 @@ pub function index_has(ix: NameIndex, name: string): bool {
 // None for a name that is absent, and for a name that name_index holds without a count.
 pub function index_params(ix: NameIndex, name: string): Option[i32] {
   if let Some(r) = index_row(ix, name) {
-    if (ix.params[r] >= 0) {
+    if ix.params[r] >= 0 {
       return Some(ix.params[r]);
     }
   }
@@ -141,7 +141,7 @@ pub function index_params(ix: NameIndex, name: string): Option[i32] {
 // have a letter for each parameter.
 pub function index_tag(ix: NameIndex, name: string): Option[string] {
   if let Some(r) = index_row(ix, name) {
-    if (ix.tags[r] != "" && ix.tags[r].len() == ix.params[r] + 2) {
+    if ix.tags[r] != "" && ix.tags[r].len() == ix.params[r] + 2 {
       return Some(ix.tags[r]);
     }
   }
@@ -156,7 +156,7 @@ function elem_width_kind(kt: i32): bool {
 // The element widths that the backends read. Each other width is read as a word.
 // An alloc_u8 also gives 0 for the default and 1 for a boolean, both words.
 pub function elem_width_ok(kt: i32, w: i32): bool {
-  if (w == 8 || w == 16 || w == 32 || w == 64 || w == ir.width_ptr()) {
+  if w == 8 || w == 16 || w == 32 || w == 64 || w == ir.width_ptr() {
     return true;
   }
   return kt == ir.K_ALLOC_U8 && (w == 0 || w == 1);
@@ -168,17 +168,17 @@ pub function elem_width_ok(kt: i32, w: i32): bool {
 // the pointer width as the pointer type. Each other conversion has no width.
 function conv_width_refusal(kt: i32, w: i32): string {
   let p = ir.width_ptr();
-  if (kt == ir.K_INT_EXTEND) {
-    return if (w == 64 || w == p) { "" } else { "64 or the pointer width" };
+  if kt == ir.K_INT_EXTEND {
+    return if w == 64 || w == p { "" } else { "64 or the pointer width" };
   }
-  if (kt == ir.K_INT_WRAP || kt == ir.K_F64_TO_I64) {
-    return if (w == 0 || w == p) { "" } else { "0 or the pointer width" };
+  if kt == ir.K_INT_WRAP || kt == ir.K_F64_TO_I64 {
+    return if w == 0 || w == p { "" } else { "0 or the pointer width" };
   }
-  if (kt == ir.K_I32_TO_F64 || kt == ir.K_INT_TO_F32) {
-    return if (w == 0 || w == 32 || w == 64 || w == p) { "" } else { "0, 32, 64 or the pointer width" };
+  if kt == ir.K_I32_TO_F64 || kt == ir.K_INT_TO_F32 {
+    return if w == 0 || w == 32 || w == 64 || w == p { "" } else { "0, 32, 64 or the pointer width" };
   }
-  if (kt == ir.K_F64_TO_I32 || kt == ir.K_INT_CAST || kt == ir.K_U32_WRAP) {
-    return if (w == 0) { "" } else { "0" };
+  if kt == ir.K_F64_TO_I32 || kt == ir.K_INT_CAST || kt == ir.K_U32_WRAP {
+    return if w == 0 { "" } else { "0" };
   }
   return "";
 }
@@ -188,14 +188,14 @@ function conv_width_refusal(kt: i32, w: i32): string {
 // 8, 16 or 32 as 64 bits, and wasm reads it as 32 bits. Each load or store of
 // a fixed size has no width.
 function mem_width_refusal(kt: i32, w: i32): string {
-  if (kt == ir.K_LOAD) {
-    return if (w == 16) { "" } else { "16" };
+  if kt == ir.K_LOAD {
+    return if w == 16 { "" } else { "16" };
   }
-  if (kt == ir.K_MMIO_LOAD || kt == ir.K_MMIO_STORE) {
-    return if (w == 8 || w == 16 || w == 32 || w == 64) { "" } else { "8, 16, 32 or 64" };
+  if kt == ir.K_MMIO_LOAD || kt == ir.K_MMIO_STORE {
+    return if w == 8 || w == 16 || w == 32 || w == 64 { "" } else { "8, 16, 32 or 64" };
   }
-  if (kt >= ir.K_LOAD_I32 && kt <= ir.K_STORE_PTR || kt == ir.K_STORE_I64 || kt >= ir.K_RAW_STORE8 && kt <= ir.K_RAW_LOAD_PTR) {
-    return if (w == 0) { "" } else { "0" };
+  if kt >= ir.K_LOAD_I32 && kt <= ir.K_STORE_PTR || kt == ir.K_STORE_I64 || kt >= ir.K_RAW_STORE8 && kt <= ir.K_RAW_LOAD_PTR {
+    return if w == 0 { "" } else { "0" };
   }
   return "";
 }
@@ -208,28 +208,28 @@ function mem_width_refusal(kt: i32, w: i32): string {
 // and 32. Lanes of 64 bits have no saturating op, average, minimum, maximum,
 // absolute value or multiply.
 function lane_widths(kt: i32, packed: bool): i32[] {
-  if (kt == ir.K_VPACK || kt == ir.K_VFROMINT || kt == ir.K_VTOINT) {
+  if kt == ir.K_VPACK || kt == ir.K_VFROMINT || kt == ir.K_VTOINT {
     return [32];
   }
-  if (kt == ir.K_VLOAD_F32) {
+  if kt == ir.K_VLOAD_F32 {
     return [64];
   }
-  if (kt >= ir.K_VAND && kt <= ir.K_VSELECT || kt == ir.K_VLOAD || kt == ir.K_VSTORE || (kt == ir.K_VGET || kt == ir.K_VSET) && packed) {
+  if kt >= ir.K_VAND && kt <= ir.K_VSELECT || kt == ir.K_VLOAD || kt == ir.K_VSTORE || (kt == ir.K_VGET || kt == ir.K_VSET) && packed {
     return [8, 16, 32, 64];
   }
-  if (kt >= ir.K_VIADDS && kt <= ir.K_VIAVG || kt == ir.K_VIABS || kt == ir.K_VIMUL) {
+  if kt >= ir.K_VIADDS && kt <= ir.K_VIAVG || kt == ir.K_VIABS || kt == ir.K_VIMUL {
     return [8, 16, 32];
   }
-  if (ir.is_lane_int_kind(kt)) {
+  if ir.is_lane_int_kind(kt) {
     return [8, 16, 32, 64];
   }
-  if (kt >= ir.K_VIWIDENLOS && kt <= ir.K_VIWIDENHIU) {
+  if kt >= ir.K_VIWIDENLOS && kt <= ir.K_VIWIDENHIU {
     return [8, 16];
   }
-  if (kt == ir.K_VINARROWS || kt == ir.K_VINARROWU) {
+  if kt == ir.K_VINARROWS || kt == ir.K_VINARROWU {
     return [16, 32];
   }
-  if (kt == ir.K_VISWIZZLE) {
+  if kt == ir.K_VISWIZZLE {
     return [8];
   }
   return [32, 64];
@@ -239,10 +239,10 @@ function lane_width_refusal(kt: i32, w: i32, packed: bool): string {
   let ws = lane_widths(kt, packed);
   let text = "";
   for i in 0..ws.len() {
-    if (ws[i] == w) {
+    if ws[i] == w {
       return "";
     }
-    let sep = if (i == 0) { "" } else if (i == ws.len() - 1) { " or " } else { ", " };
+    let sep = if i == 0 { "" } else if i == ws.len() - 1 { " or " } else { ", " };
     text = text + sep + util.i32_to_string(ws[i]);
   }
   return text;
@@ -251,12 +251,12 @@ function lane_width_refusal(kt: i32, w: i32, packed: bool): string {
 // A lane op that names a lane must name one of the 128 / width lanes. A
 // permute mode of 4 to 7 moves 32-bit lanes.
 function lane_index_refusal(kt: i32, w: i32, imm: i32): string {
-  if (kt == ir.K_VPERMUTE) {
-    let top = if (w == 32) { 8 } else { 4 };
-    return if (imm >= 0 && imm < top) { "" } else { "permute mode " + util.i32_to_string(imm) + " is not 0 to " + util.i32_to_string(top - 1) };
+  if kt == ir.K_VPERMUTE {
+    let top = if w == 32 { 8 } else { 4 };
+    return if imm >= 0 && imm < top { "" } else { "permute mode " + util.i32_to_string(imm) + " is not 0 to " + util.i32_to_string(top - 1) };
   }
   let names = kt == ir.K_VEXTRACT || kt == ir.K_VREPLACE || kt == ir.K_VEXTRACT_BITS || kt == ir.K_VIEXTRACTS || kt == ir.K_VIEXTRACTU || kt == ir.K_VIREPLACE;
-  if (!names || w <= 0 || imm >= 0 && imm < 128 / w) {
+  if !names || w <= 0 || imm >= 0 && imm < 128 / w {
     return "";
   }
   return "lane " + util.i32_to_string(imm) + " is outside the " + util.i32_to_string(128 / w) + " lanes of width " + util.i32_to_string(w);
@@ -267,18 +267,18 @@ function lane_index_refusal(kt: i32, w: i32, imm: i32): string {
 // The backends have a bit-count op only for 32 and 64 bits.
 // The result is the widths that the op can have, or "" when `w` is one of them.
 function width_refusal(kt: i32, w: i32): string {
-  if (kt >= ir.K_INT_EXTEND && kt <= ir.K_F64_TO_I64) {
+  if kt >= ir.K_INT_EXTEND && kt <= ir.K_F64_TO_I64 {
     return conv_width_refusal(kt, w);
   }
   let mem = mem_width_refusal(kt, w);
-  if (mem != "") {
+  if mem != "" {
     return mem;
   }
-  if (ir.is_bit_count_or_swap(kt)) {
-    return if (w == 32 || w == 64) { "" } else { "32 or 64" };
+  if ir.is_bit_count_or_swap(kt) {
+    return if w == 32 || w == 64 { "" } else { "32 or 64" };
   }
-  if (kt >= ir.K_ADD && kt <= ir.K_GE_U || kt == ir.K_MULHI_U || kt == ir.K_MULHI_S) {
-    return if (w == 0 || w == 32 || w == 64 || w == ir.width_ptr()) { "" } else { "0, 32, 64 or the pointer width" };
+  if kt >= ir.K_ADD && kt <= ir.K_GE_U || kt == ir.K_MULHI_U || kt == ir.K_MULHI_S {
+    return if w == 0 || w == 32 || w == 64 || w == ir.width_ptr() { "" } else { "0, 32, 64 or the pointer width" };
   }
   return "";
 }
@@ -287,20 +287,20 @@ function width_refusal(kt: i32, w: i32): string {
 // stores of the result words can come between the call and the call_word.
 function capture_start(ops: ir.Op[], at: i32): i32 {
   let j = at - 1;
-  while (j >= 0 && (ops[j].kind_tag == ir.K_CALL_WORD || ops[j].kind_tag == ir.K_STORE_LOCAL || ops[j].kind_tag == ir.K_TEE_LOCAL || ops[j].kind_tag == ir.K_DROP)) {
+  while j >= 0 && (ops[j].kind_tag == ir.K_CALL_WORD || ops[j].kind_tag == ir.K_STORE_LOCAL || ops[j].kind_tag == ir.K_TEE_LOCAL || ops[j].kind_tag == ir.K_DROP) {
     j -= 1;
   }
   return j;
 }
 
 function word_source(ops: ir.Op[], at: i32): bool {
-  let k = if (at >= 0) { ops[at].kind_tag } else { -1 };
+  let k = if at >= 0 { ops[at].kind_tag } else { -1 };
   return k == ir.K_CALL_DIRECT || k == ir.K_CALL_INDIRECT || k == ir.K_CALL_CLOSURE_DIRECT;
 }
 
 pub function verify_fn(fn_name: string, ops: ir.Op[], n_params: i32, n_locals: i32, sigs: NameIndex): Problem[] {
   let out: Problem[] = [];
-  if (n_params < 0 || n_params > n_locals) {
+  if n_params < 0 || n_params > n_locals {
     out = out.append(Problem {
       fn_name: fn_name, op: -1, kind: "",
       msg: "frame of " + util.i32_to_string(n_locals) + " slots cannot hold "
@@ -331,7 +331,7 @@ pub function verify_fn(fn_name: string, ops: ir.Op[], n_params: i32, n_locals: i
     let op = ops[i];
     let kt = op.kind_tag;
 
-    if (elem_width_kind(kt) && !elem_width_ok(kt, op.width)) {
+    if elem_width_kind(kt) && !elem_width_ok(kt, op.width) {
       out = out.append(Problem {
         fn_name: fn_name, op: i, kind: ir.kind_name(kt),
         msg: "element width " + util.i32_to_string(op.width)
@@ -339,25 +339,25 @@ pub function verify_fn(fn_name: string, ops: ir.Op[], n_params: i32, n_locals: i
       });
     }
     let widths = width_refusal(kt, op.width);
-    if (widths != "") {
+    if widths != "" {
       out = out.append(Problem {
         fn_name: fn_name, op: i, kind: ir.kind_name(kt),
         msg: "width " + util.i32_to_string(op.width) + " is not " + widths,
       });
     }
-    if (ir.is_lane_kind(kt)) {
+    if ir.is_lane_kind(kt) {
       let lw = lane_width_refusal(kt, op.width, op.unsigned);
-      let li = if (lw == "") { lane_index_refusal(kt, op.width, op.i32_imm) } else { "" };
-      if (lw != "" || li != "") {
+      let li = if lw == "" { lane_index_refusal(kt, op.width, op.i32_imm) } else { "" };
+      if lw != "" || li != "" {
         out = out.append(Problem {
           fn_name: fn_name, op: i, kind: ir.kind_name(kt),
-          msg: if (lw != "") { "width " + util.i32_to_string(op.width) + " is not " + lw } else { li },
+          msg: if lw != "" { "width " + util.i32_to_string(op.width) + " is not " + lw } else { li },
         });
       }
     }
 
-    if (kt == k_load || kt == k_store || kt == k_tee) {
-      if (op.i32_imm < 0 || op.i32_imm >= n_locals) {
+    if kt == k_load || kt == k_store || kt == k_tee {
+      if op.i32_imm < 0 || op.i32_imm >= n_locals {
         out = out.append(Problem {
           fn_name: fn_name, op: i, kind: ir.kind_name(kt),
           msg: "local index " + util.i32_to_string(op.i32_imm)
@@ -366,8 +366,8 @@ pub function verify_fn(fn_name: string, ops: ir.Op[], n_params: i32, n_locals: i
             + " locals = " + util.i32_to_string(n_locals) + " slots)",
         });
       }
-    } else if (kt == k_block || kt == k_loop || kt == k_if) {
-      if (depth < st_kind.len()) {
+    } else if kt == k_block || kt == k_loop || kt == k_if {
+      if depth < st_kind.len() {
         st_kind = st_kind.with(depth, kt);
         st_at = st_at.with(depth, i);
         st_else = st_else.with(depth, -1);
@@ -377,16 +377,16 @@ pub function verify_fn(fn_name: string, ops: ir.Op[], n_params: i32, n_locals: i
         st_else = st_else.append(-1);
       }
       depth += 1;
-    } else if (kt == k_else) {
-      if (depth == 0) {
+    } else if kt == k_else {
+      if depth == 0 {
         out = out.append(Problem { fn_name: fn_name, op: i, kind: "else", msg: "else with no open scope" });
-      } else if (st_kind[depth - 1] != k_if) {
+      } else if st_kind[depth - 1] != k_if {
         out = out.append(Problem {
           fn_name: fn_name, op: i, kind: "else",
           msg: "else closes a " + ir.kind_name(st_kind[depth - 1])
             + " opened at op " + util.i32_to_string(st_at[depth - 1]) + ", not an if",
         });
-      } else if (st_else[depth - 1] >= 0) {
+      } else if st_else[depth - 1] >= 0 {
         out = out.append(Problem {
           fn_name: fn_name, op: i, kind: "else",
           msg: "second else for the if opened at op " + util.i32_to_string(st_at[depth - 1])
@@ -395,31 +395,31 @@ pub function verify_fn(fn_name: string, ops: ir.Op[], n_params: i32, n_locals: i
       } else {
         st_else = st_else.with(depth - 1, i);
       }
-    } else if (kt == k_end) {
-      if (depth == 0) {
+    } else if kt == k_end {
+      if depth == 0 {
         out = out.append(Problem { fn_name: fn_name, op: i, kind: "end", msg: "end with no open scope" });
       } else {
         depth -= 1;
       }
-    } else if (kt == k_br || kt == k_brif || kt == ir.K_BR_TABLE) {
-      if (op.i32_imm < 0 || ir.branch_reach(op) > depth) {
+    } else if kt == k_br || kt == k_brif || kt == ir.K_BR_TABLE {
+      if op.i32_imm < 0 || ir.branch_reach(op) > depth {
         out = out.append(Problem {
           fn_name: fn_name, op: i, kind: ir.kind_name(kt),
           msg: "branch depth " + util.i32_to_string(op.i32_imm)
             + " has no target - only " + util.i32_to_string(depth) + " scopes are open",
         });
       }
-    } else if (kt == k_calld) {
-      if (op.i32_imm < 0) {
+    } else if kt == k_calld {
+      if op.i32_imm < 0 {
         out = out.append(Problem {
           fn_name: fn_name, op: i, kind: "call_direct",
           msg: "negative argument count " + util.i32_to_string(op.i32_imm),
         });
-      } else if (op.str.len() == 0) {
+      } else if op.str.len() == 0 {
         out = out.append(Problem { fn_name: fn_name, op: i, kind: "call_direct", msg: "call with no callee name" });
       } else {
         if let Some(np) = index_params(sigs, op.str) {
-          if (op.i32_imm != np) {
+          if op.i32_imm != np {
             out = out.append(Problem {
               fn_name: fn_name, op: i, kind: "call_direct",
               msg: "calls " + op.str + " with " + util.i32_to_string(op.i32_imm)
@@ -428,20 +428,20 @@ pub function verify_fn(fn_name: string, ops: ir.Op[], n_params: i32, n_locals: i
           }
         }
       }
-    } else if (kt == ir.K_CALL_WORD) {
+    } else if kt == ir.K_CALL_WORD {
       let before = capture_start(ops, i);
-      if (!word_source(ops, before)) {
-        out = out.append(Problem { fn_name: fn_name, op: i, kind: "call_word", msg: "the op before the stores of the result words is " + (if (before >= 0) { ir.kind_name(ops[before].kind_tag) } else { "the start of the function" }) + ", not a call" });
+      if !word_source(ops, before) {
+        out = out.append(Problem { fn_name: fn_name, op: i, kind: "call_word", msg: "the op before the stores of the result words is " + (if before >= 0 { ir.kind_name(ops[before].kind_tag) } else { "the start of the function" }) + ", not a call" });
       }
-    } else if (kt == k_calli || kt == k_callc) {
-      if (op.i32_imm < 0) {
+    } else if kt == k_calli || kt == k_callc {
+      if op.i32_imm < 0 {
         out = out.append(Problem {
           fn_name: fn_name, op: i, kind: ir.kind_name(kt),
           msg: "negative argument count " + util.i32_to_string(op.i32_imm),
         });
-      } else if (kt == k_calli) {
+      } else if kt == k_calli {
         let msg = indirect_signature_problem(op);
-        if (msg.len() > 0) {
+        if msg.len() > 0 {
           out = out.append(Problem { fn_name: fn_name, op: i, kind: "call_indirect", msg: msg });
         }
       }

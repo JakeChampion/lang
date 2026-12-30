@@ -66,8 +66,8 @@ pub function version_cmp(a: pkgversion.Version, b: pkgversion.Version): i32 {
 }
 
 function ver_cmp_s(a: string, b: string): Result[i32, string] {
-  let av = match (parse_version(a)) { Ok(value) => value, Err(message) => { return Err(message); } };
-  let bv = match (parse_version(b)) { Ok(value) => value, Err(message) => { return Err(message); } };
+  let av = match parse_version(a) { Ok(value) => value, Err(message) => { return Err(message); } };
+  let bv = match parse_version(b) { Ok(value) => value, Err(message) => { return Err(message); } };
   return Ok(version_cmp(av, bv));
 }
 
@@ -78,44 +78,44 @@ pub function parse_index(src: string): Result[Index, string] {
   let lines = split_char(src, b'\n');
   let positions: Map[string, i32] = map_new(lines.len());
   let ln = 0;
-  while (ln < lines.len()) {
+  while ln < lines.len() {
     let line = fern_toml.line_content(lines[ln]);
     ln += 1;
-    if (line.len() == 0) {
+    if line.len() == 0 {
       continue;
     }
-    if (line[0] == b'[') {
-      if (line[line.len() - 1] != b']') {
+    if line[0] == b'[' {
+      if line[line.len() - 1] != b']' {
         return Err("line " + util.i32_to_string(ln) + ": malformed section header " + docsummary.quote(line));
       }
       pkg = slice_unchecked(line, 1, line.len() - 1).to_owned().trim();
-      if (pkg.len() == 0) {
+      if pkg.len() == 0 {
         return Err("line " + util.i32_to_string(ln) + ": empty package name");
       }
       continue;
     }
-    if (pkg.len() == 0) {
-      serial = match (index_top_level(line, serial)) { Ok(value) => value, Err(message) => { return Err("line " + util.i32_to_string(ln) + ": " + message); } };
+    if pkg.len() == 0 {
+      serial = match index_top_level(line, serial) { Ok(value) => value, Err(message) => { return Err("line " + util.i32_to_string(ln) + ": " + message); } };
       continue;
     }
     let eq: i32 = util.index_of_byte(line, b'=', 0);
-    if (eq < 0) {
+    if eq < 0 {
       return Err("line " + util.i32_to_string(ln) + ": expected `\"VERSION\" = { … }`");
     }
     let key: string = slice_unchecked(line, 0, eq).to_owned().trim();
-    let ver: string = match (fern_toml.parse_quoted(key)) { Ok(value) => value, Err(message) => { return Err("line " + util.i32_to_string(ln) + ": version key: " + message); } };
-    match (parse_version(ver)) {
+    let ver: string = match fern_toml.parse_quoted(key) { Ok(value) => value, Err(message) => { return Err("line " + util.i32_to_string(ln) + ": version key: " + message); } };
+    match parse_version(ver) {
       Ok(_) => {},
       Err(message) => {
         return Err("line " + util.i32_to_string(ln) + ": " + message);
       }
     }
     let val: string = slice_unchecked(line, eq + 1, line.len()).to_owned().trim();
-    match (parse_source(val)) {
+    match parse_source(val) {
       Ok(src) => {
         let entry = Entry { pkg: pkg, ver: ver, src: src };
         let key: string = pkg + "\n" + ver;
-        match (positions.get(key)) {
+        match positions.get(key) {
           Some(at) => {
             entries = entries.with(at, entry);
           },
@@ -136,10 +136,10 @@ pub function parse_index(src: string): Result[Index, string] {
 // A line above the first section: only `serial = N`.
 function index_top_level(line: string, serial: string): Result[string, string] {
   let eq = util.index_of_byte(line, b'=', 0);
-  if (eq < 0 || slice_unchecked(line, 0, eq).to_owned().trim() != "serial") {
+  if eq < 0 || slice_unchecked(line, 0, eq).to_owned().trim() != "serial" {
     return Err("version entry outside a [package] section");
   }
-  if (serial.len() > 0) {
+  if serial.len() > 0 {
     return Err("serial given twice");
   }
   let v = slice_unchecked(line, eq + 1, line.len()).to_owned().trim();
@@ -150,7 +150,7 @@ function index_top_level(line: string, serial: string): Result[string, string] {
 }
 
 function parse_source(val: string): Result[Source, string] {
-  if (val.len() < 2 || val[0] != b'{' || val[val.len() - 1] != b'}') {
+  if val.len() < 2 || val[0] != b'{' || val[val.len() - 1] != b'}' {
     return Err("expected an inline table { path = … } or { url = …, hash = … }");
   }
   let path = "";
@@ -158,24 +158,24 @@ function parse_source(val: string): Result[Source, string] {
   let hash = "";
   let parts = split_char(slice_unchecked(val, 1, val.len() - 1).to_owned().trim(), b',');
   let i = 0;
-  while (i < parts.len()) {
+  while i < parts.len() {
     let part = parts[i].trim();
     i += 1;
-    if (part.len() == 0) {
+    if part.len() == 0 {
       continue;
     }
     let eq = util.index_of_byte(part, b'=', 0);
-    if (eq < 0) {
+    if eq < 0 {
       return Err("expected `key = value`, got " + docsummary.quote(part));
     }
     let k = slice_unchecked(part, 0, eq).to_owned().trim();
     let raw = slice_unchecked(part, eq + 1, part.len()).to_owned().trim();
-    let v: string = match (fern_toml.parse_quoted(raw)) { Ok(value) => value, Err(message) => { return Err(k + ": " + message); } };
-    if (k == "path") {
+    let v: string = match fern_toml.parse_quoted(raw) { Ok(value) => value, Err(message) => { return Err(k + ": " + message); } };
+    if k == "path" {
       path = v;
-    } else if (k == "url") {
+    } else if k == "url" {
       url = v;
-    } else if (k == "hash") {
+    } else if k == "hash" {
       if let Err(message) = fern_toml.validate_hash(v) {
         return Err(k + " " + message);
       }
@@ -184,13 +184,13 @@ function parse_source(val: string): Result[Source, string] {
       return Err("unknown key " + docsummary.quote(k) + " (supported: path, url, hash)");
     }
   }
-  if (path.len() > 0 && (url.len() > 0 || hash.len() > 0)) {
+  if path.len() > 0 && (url.len() > 0 || hash.len() > 0) {
     return Err("a version is either `path` or `url`+`hash`");
   }
-  if (path.len() > 0) {
+  if path.len() > 0 {
     return Ok(Source { path: path, url: "", hash: "" });
   }
-  if (url.len() > 0 && hash.len() > 0) {
+  if url.len() > 0 && hash.len() > 0 {
     return Ok(Source { path: "", url: url, hash: hash });
   }
   return Err("a version needs `path` or `url`+`hash`");
@@ -203,8 +203,8 @@ pub function with_dir(ix: Index, dir: string): Index {
 pub function index_versions(ix: Index, pkg: string): string[] {
   let versions: pkgversion.Version[] = [];
   for entry in ix.entries {
-    if (entry.pkg == pkg) {
-      match (parse_version(entry.ver)) {
+    if entry.pkg == pkg {
+      match parse_version(entry.ver) {
         Ok(value) => {
           versions = versions.append(value);
         },
@@ -220,7 +220,7 @@ pub function index_versions(ix: Index, pkg: string): string[] {
   for k in 0..versions.len() {
     let best = -1;
     for j in 0..versions.len() {
-      if (taken[j] == 0 && (best < 0 || version_cmp(versions[j], versions[best]) < 0)) {
+      if taken[j] == 0 && (best < 0 || version_cmp(versions[j], versions[best]) < 0) {
         best = j;
       }
     }
@@ -232,7 +232,7 @@ pub function index_versions(ix: Index, pkg: string): string[] {
 
 pub function index_has(ix: Index, pkg: string, ver: string): bool {
   for i in 0..ix.entries.len() {
-    if (ix.entries[i].pkg == pkg && ix.entries[i].ver == ver) {
+    if ix.entries[i].pkg == pkg && ix.entries[i].ver == ver {
       return true;
     }
   }
@@ -241,9 +241,9 @@ pub function index_has(ix: Index, pkg: string, ver: string): bool {
 
 pub function index_source(ix: Index, pkg: string, ver: string): Option[Source] {
   for i in 0..ix.entries.len() {
-    if (ix.entries[i].pkg == pkg && ix.entries[i].ver == ver) {
+    if ix.entries[i].pkg == pkg && ix.entries[i].ver == ver {
       let s = ix.entries[i].src;
-      if (s.path.len() > 0 && !is_abs(s.path)) {
+      if s.path.len() > 0 && !is_abs(s.path) {
         return Some(Source { path: join_path(ix.dir, s.path), url: s.url, hash: s.hash });
       }
       return Some(Source { path: s.path + "", url: s.url + "", hash: s.hash + "" });
@@ -253,12 +253,12 @@ pub function index_source(ix: Index, pkg: string, ver: string): Option[Source] {
 }
 
 function vers_list(vs: string[]): string {
-  if (vs.len() == 0) {
+  if vs.len() == 0 {
     return "none";
   }
   let s = "";
   for i in 0..vs.len() {
-    if (i > 0) {
+    if i > 0 {
       s += ", ";
     }
     s += vs[i];
@@ -275,7 +275,7 @@ pub function begin(roots: Req[], bans: Ban[], ix: Index): State {
   let sorted = sort_reqs(roots);
   for i in 0..sorted.len() {
     st = raise(st, sorted[i].pkg, sorted[i].min, "");
-    if (st.err.len() > 0) {
+    if st.err.len() > 0 {
       return st;
     }
   }
@@ -283,7 +283,7 @@ pub function begin(roots: Req[], bans: Ban[], ix: Index): State {
 }
 
 pub function supply(st: State, deps: Req[]): State {
-  if (st.err.len() > 0 || st.need_pkg.len() == 0) {
+  if st.err.len() > 0 || st.need_pkg.len() == 0 {
     return st;
   }
   let pkg = st.need_pkg;
@@ -291,13 +291,13 @@ pub function supply(st: State, deps: Req[]): State {
   let via = "via " + pkg + "@" + ver + ": ";
   let sorted = sort_reqs(deps);
   let i = 0;
-  while (i < sorted.len()) {
-    if (selected_version(st, pkg) != ver) {
+  while i < sorted.len() {
+    if selected_version(st, pkg) != ver {
       i = sorted.len();
       continue;
     }
     st = raise(st, sorted[i].pkg, sorted[i].min, via);
-    if (st.err.len() > 0) {
+    if st.err.len() > 0 {
       return st;
     }
     i += 1;
@@ -314,13 +314,13 @@ pub function done(st: State): bool {
 }
 
 pub function selected(st: State): Result[Sel[], string] {
-  if (st.err.len() > 0) {
+  if st.err.len() > 0 {
     return Err(st.err);
   }
-  if (st.names.len() != st.vers.len()) {
+  if st.names.len() != st.vers.len() {
     return Err("resolution has unequal package and version counts");
   }
-  if (!done(st)) {
+  if !done(st) {
     return Err("resolution needs dependencies of " + st.need_pkg + "@" + st.need_ver);
   }
   let taken: i32[] = [];
@@ -331,8 +331,8 @@ pub function selected(st: State): Result[Sel[], string] {
   for n in 0..st.names.len() {
     let best: i32 = -1;
     for j in 0..st.names.len() {
-      if (taken[j] == 0) {
-        if (best < 0 || util.str_less(st.names[j], st.names[best])) {
+      if taken[j] == 0 {
+        if best < 0 || util.str_less(st.names[j], st.names[best]) {
           best = j;
         }
       }
@@ -343,7 +343,7 @@ pub function selected(st: State): Result[Sel[], string] {
   let out: Sel[] = [];
   for k in 0..names.len() {
     let v = selected_version(st, names[k]);
-    match (index_source(st.ix, names[k], v)) {
+    match index_source(st.ix, names[k], v) {
       Some(src) => {
         out = out.append(Sel { name: names[k], ver: v, src: src });
       },
@@ -356,42 +356,42 @@ pub function selected(st: State): Result[Sel[], string] {
 }
 
 function raise(st: State, pkg: string, min: string, via: string): State {
-  let v = match (parse_version(min)) { Ok(value) => value, Err(message) => { return with_err(st, via + "dependency " + util.quoted(pkg) + ": " + message); } };
+  let v = match parse_version(min) { Ok(value) => value, Err(message) => { return with_err(st, via + "dependency " + util.quoted(pkg) + ": " + message); } };
   let ver = version_string(v);
-  if (banned(st, pkg, ver)) {
+  if banned(st, pkg, ver) {
     let avail = index_versions(st.ix, pkg);
     let up = "";
     let i = 0;
-    while (i < avail.len()) {
-      let order = match (ver_cmp_s(avail[i], ver)) { Ok(value) => value, Err(message) => { return with_err(st, message); } };
-      if (order > 0 && !banned(st, pkg, avail[i])) {
+    while i < avail.len() {
+      let order = match ver_cmp_s(avail[i], ver) { Ok(value) => value, Err(message) => { return with_err(st, message); } };
+      if order > 0 && !banned(st, pkg, avail[i]) {
         up = avail[i];
         i = avail.len();
       } else {
         i += 1;
       }
     }
-    if (up.len() == 0) {
+    if up.len() == 0 {
       return with_err(st, via + "dependency " + util.quoted(pkg) + ": version " + ver
         + " is excluded by the top-level manifest and the index has no higher non-excluded version (available: "
         + vers_list(avail) + ")");
     }
     ver = up;
   }
-  if (!index_has(st.ix, pkg, ver)) {
+  if !index_has(st.ix, pkg, ver) {
     return with_err(st, via + "dependency " + util.quoted(pkg) + " has no version " + ver
       + " in the index (available: " + vers_list(index_versions(st.ix, pkg)) + ")");
   }
   let cur = selected_version(st, pkg);
-  if (cur.len() > 0) {
-    let order = match (ver_cmp_s(ver, cur)) { Ok(value) => value, Err(message) => { return with_err(st, message); } };
-    if (order <= 0) {
+  if cur.len() > 0 {
+    let order = match ver_cmp_s(ver, cur) { Ok(value) => value, Err(message) => { return with_err(st, message); } };
+    if order <= 0 {
       return st;
     }
   }
   let names = st.names;
   let vers = st.vers;
-  if (cur.len() == 0) {
+  if cur.len() == 0 {
     names = names.append(pkg + "");
     vers = vers.append(ver + "");
   } else {
@@ -408,11 +408,11 @@ function raise(st: State, pkg: string, min: string, via: string): State {
 
 function advance(st: State): State {
   let head = st.qhead;
-  while (head < st.qpkg.len()) {
+  while head < st.qpkg.len() {
     let pkg = st.qpkg[head];
     let ver = st.qver[head];
     head += 1;
-    if (selected_version(st, pkg) == ver) {
+    if selected_version(st, pkg) == ver {
       return State {
         ix: st.ix, bans: st.bans, names: st.names, vers: st.vers,
         qpkg: st.qpkg, qver: st.qver, qhead: head,
@@ -437,7 +437,7 @@ function with_err(st: State, msg: string): State {
 
 function selected_version(st: State, pkg: string): string {
   let i = util.index_of_str(st.names, pkg);
-  if (i < 0) {
+  if i < 0 {
     return "";
   }
   return st.vers[i] + "";
@@ -445,10 +445,10 @@ function selected_version(st: State, pkg: string): string {
 
 function banned(st: State, pkg: string, ver: string): bool {
   for i in 0..st.bans.len() {
-    if (st.bans[i].pkg == pkg) {
-      match (parse_version(st.bans[i].ver)) {
+    if st.bans[i].pkg == pkg {
+      match parse_version(st.bans[i].ver) {
         Ok(value) => {
-          if (version_string(value) == ver) {
+          if version_string(value) == ver {
             return true;
           }
         },
@@ -468,8 +468,8 @@ function sort_reqs(rs: Req[]): Req[] {
   for k in 0..rs.len() {
     let best: i32 = -1;
     for j in 0..rs.len() {
-      if (taken[j] == 0) {
-        if (best < 0 || util.str_less(rs[j].pkg, rs[best].pkg)) {
+      if taken[j] == 0 {
+        if best < 0 || util.str_less(rs[j].pkg, rs[best].pkg) {
           best = j;
         }
       }
@@ -482,14 +482,14 @@ function sort_reqs(rs: Req[]): Req[] {
 
 pub function lock_text(serial: string, sel: Sel[]): string {
   let out = "# generated by `fern -resolve`; do not edit by hand\n";
-  if (serial.len() > 0) {
+  if serial.len() > 0 {
     out = out + "index_serial = " + serial + "\n";
   }
   for i in 0..sel.len() {
     out += "\n[[package]]\n";
     out = out + "name = " + util.quoted(sel[i].name) + "\n";
     out = out + "version = " + util.quoted(sel[i].ver) + "\n";
-    if (sel[i].src.path.len() > 0) {
+    if sel[i].src.path.len() > 0 {
       out = out + "path = " + util.quoted(sel[i].src.path) + "\n";
     } else {
       out = out + "url = " + util.quoted(sel[i].src.url) + "\n";
@@ -512,18 +512,18 @@ pub function join_path(dir: string, rel: string): string {
   let segs: string[] = [];
   let parts = split_char(dir + "/" + rel, b'/');
   let i = 0;
-  while (i < parts.len()) {
+  while i < parts.len() {
     let p = parts[i];
     i += 1;
-    if (p.len() == 0 || p == ".") {
+    if p.len() == 0 || p == "." {
       continue;
     }
-    if (p == "..") {
-      if (segs.len() > 0 && segs[segs.len() - 1] != "..") {
+    if p == ".." {
+      if segs.len() > 0 && segs[segs.len() - 1] != ".." {
         segs = drop_last(segs);
         continue;
       }
-      if (abs) {
+      if abs {
         continue;
       }
     }
@@ -531,15 +531,15 @@ pub function join_path(dir: string, rel: string): string {
   }
   let out = "";
   for k in 0..segs.len() {
-    if (k > 0) {
+    if k > 0 {
       out += "/";
     }
     out += segs[k];
   }
-  if (abs) {
+  if abs {
     return "/" + out;
   }
-  if (out.len() == 0) {
+  if out.len() == 0 {
     return ".";
   }
   return out;
@@ -548,7 +548,7 @@ pub function join_path(dir: string, rel: string): string {
 function drop_last(xs: string[]): string[] {
   let out: string[] = [];
   let i = 0;
-  while (i + 1 < xs.len()) {
+  while i + 1 < xs.len() {
     out = out.append(xs[i] + "");
     i += 1;
   }

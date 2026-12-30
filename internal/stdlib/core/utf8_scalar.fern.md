@@ -35,13 +35,13 @@ The root chunk preserves declaration order.
 // Shared Unicode scalar encoding.
 
 pub(package) function encoded_len(c: i32): i32 {
-  if (c < 128) {
+  if c < 128 {
     return 1;
   }
-  if (c < 2048) {
+  if c < 2048 {
     return 2;
   }
-  if (c < 65536) {
+  if c < 65536 {
     return 3;
   }
   return 4;
@@ -57,7 +57,7 @@ pub(package) function encoded_len(c: i32): i32 {
 ```fern
 <<2 pub(package) function sanitise(c: i32): i32>>=
 pub(package) function sanitise(c: i32): i32 {
-  if (c < 0 || c > 1114111 || c >= 55296 && c <= 57343) {
+  if c < 0 || c > 1114111 || c >= 55296 && c <= 57343 {
     return 65533;
   }
   return c;
@@ -74,12 +74,12 @@ pub(package) function sanitise(c: i32): i32 {
 <<3 pub(package) function put(buf_in: u8[], pos: i32, c: i32): u8[]>>=
 pub(package) function put(buf_in: u8[], pos: i32, c: i32): u8[] {
   let buf = buf_in;
-  if (c < 128) {
+  if c < 128 {
     buf = buf.with(pos, c as u8);
-  } else if (c < 2048) {
+  } else if c < 2048 {
     buf = buf.with(pos, (192 | c >> 6) as u8);
     buf = buf.with(pos + 1, (128 | c & 63) as u8);
-  } else if (c < 65536) {
+  } else if c < 65536 {
     buf = buf.with(pos, (224 | c >> 12) as u8);
     buf = buf.with(pos + 1, (128 | c >> 6 & 63) as u8);
     buf = buf.with(pos + 2, (128 | c & 63) as u8);
@@ -103,22 +103,22 @@ pub(package) function put(buf_in: u8[], pos: i32, c: i32): u8[] {
 <<4 pub(package) function from_codepoint(ch: char): string>>=
 pub(package) function from_codepoint(ch: char): string {
   let c = ch as i32;
-  if (c < 0 || c > 1114111 || c >= 55296 && c <= 57343) {  // U+FFFD
+  if c < 0 || c > 1114111 || c >= 55296 && c <= 57343 {  // U+FFFD
     c = 65533;
   }
-  if (c < 128) {
+  if c < 128 {
     let one: u8[] = [c as u8];
     unsafe {
       return string_from_bytes_unchecked(one);
     }
   }
-  if (c < 2048) {
+  if c < 2048 {
     let two: u8[] = [(192 + (c >> 6)) as u8, (128 + (c & 63)) as u8];
     unsafe {
       return string_from_bytes_unchecked(two);
     }
   }
-  if (c < 65536) {
+  if c < 65536 {
     let three: u8[] = [(224 + (c >> 12)) as u8, (128 + (c >> 6 & 63)) as u8, (128 + (c & 63)) as u8];
     unsafe {
       return string_from_bytes_unchecked(three);
@@ -135,14 +135,14 @@ pub(package) function from_codepoints(cps: char[]): string {
   let m = cps.len();
   let total = 0;
   let i = 0;
-  while (i < m) {
+  while i < m {
     total += encoded_len(sanitise(cps[i] as i32));
     i += 1;
   }
   let buf = __alloc_u8(total);
   let pos = 0;
   i = 0;
-  while (i < m) {
+  while i < m {
     let c = sanitise(cps[i] as i32);
     buf = put(buf, pos, c);
     pos += encoded_len(c);
@@ -159,39 +159,39 @@ pub(package) function is_cont(b: i32): bool {
 }
 
 pub(package) function expect(b0: i32): i32 {
-  if (b0 < 128) {
+  if b0 < 128 {
     return 1;
   }
-  if (b0 < 194) {
+  if b0 < 194 {
     return 0;
   }
-  if (b0 < 224) {
+  if b0 < 224 {
     return 2;
   }
-  if (b0 < 240) {
+  if b0 < 240 {
     return 3;
   }
-  if (b0 < 245) {
+  if b0 < 245 {
     return 4;
   }
   return 0;
 }
 
 pub(package) function cont_lo(b0: i32): i32 {
-  if (b0 == 224) {
+  if b0 == 224 {
     return 160;
   }
-  if (b0 == 240) {
+  if b0 == 240 {
     return 144;
   }
   return 128;
 }
 
 pub(package) function cont_hi(b0: i32): i32 {
-  if (b0 == 237) {
+  if b0 == 237 {
     return 159;
   }
-  if (b0 == 244) {
+  if b0 == 244 {
     return 143;
   }
   return 191;
@@ -200,22 +200,22 @@ pub(package) function cont_hi(b0: i32): i32 {
 pub(package) function step(s: string, i: i32, n: i32): i32 {
   let b0 = s[i] as i32;
   let want = expect(b0);
-  if (want <= 1) {
+  if want <= 1 {
     return 1;
   }
-  if (i + 1 >= n) {
+  if i + 1 >= n {
     return 1;
   }
   let c1 = s[i + 1] as i32;
-  if (c1 < cont_lo(b0) || c1 > cont_hi(b0)) {
+  if c1 < cont_lo(b0) || c1 > cont_hi(b0) {
     return 1;
   }
   let k = 2;
-  while (k < want) {
-    if (i + k >= n) {
+  while k < want {
+    if i + k >= n {
       return k;
     }
-    if (!is_cont(s[i + k] as i32)) {
+    if !is_cont(s[i + k] as i32) {
       return k;
     }
     k += 1;
@@ -225,10 +225,10 @@ pub(package) function step(s: string, i: i32, n: i32): i32 {
 
 pub(package) function prev_unit(s: string, end: i32): i32 {
   let start = end - 1;
-  while (start > 0 && end - start < 4 && is_cont(s[start] as i32)) {
+  while start > 0 && end - start < 4 && is_cont(s[start] as i32) {
     start -= 1;
   }
-  if (start + step(s, start, end) == end) {
+  if start + step(s, start, end) == end {
     return start;
   }
   return end - 1;
@@ -236,16 +236,16 @@ pub(package) function prev_unit(s: string, end: i32): i32 {
 
 pub(package) function decode_at(s: string, i: i32, step: i32): i32 {
   let b0 = s[i] as i32;
-  if (b0 < 128) {
+  if b0 < 128 {
     return b0;
   }
-  if (step != expect(b0)) {
+  if step != expect(b0) {
     return 65533;
   }
-  if (step == 2) {
+  if step == 2 {
     return (b0 & 31) << 6 | s[i + 1] as i32 & 63;
   }
-  if (step == 3) {
+  if step == 3 {
     return (b0 & 15) << 12 | (s[i + 1] as i32 & 63) << 6 | s[i + 2] as i32 & 63;
   }
   return (b0 & 7) << 18 | (s[i + 1] as i32 & 63) << 12 | (s[i + 2] as i32 & 63) << 6 | s[i + 3] as i32 & 63;

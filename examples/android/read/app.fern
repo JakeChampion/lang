@@ -95,7 +95,7 @@ function bytes_of(fd: i32): u8[] {
   };
   let bytes = io.read_up_to(r, MOST).unwrap_or([]);
   let closed = r.close();
-  return if (bytes.len() == MOST) { [] } else { bytes };
+  return if bytes.len() == MOST { [] } else { bytes };
 }
 
 // The bytes of the book of the intent of the activity, one time for each
@@ -104,7 +104,7 @@ function given(ctx: usize): Option[u8[]] {
   let i = intents.take(ctx)?;
   let uri = intents.data(ctx, i);
   intents.release(ctx, i);
-  if (uri == "") {
+  if uri == "" {
     return None;
   }
   let Some(fd) = intents.open(ctx, uri) else {
@@ -123,7 +123,7 @@ function kept(ctx: usize, bytes: u8[]): () {
 }
 
 function browse(ctx: usize, uri: string): () {
-  if (!intents.browse(ctx, uri)) {
+  if !intents.browse(ctx, uri) {
     log.warn("read: no app shows the link");
   }
 }
@@ -153,7 +153,7 @@ function hush(ctx: usize, mouth: Option[voice.Voice]): () {
 }
 
 function copied(ctx: usize, words: string): () {
-  if (!clipboard.set_text(ctx, "Fern Read", words)) {
+  if !clipboard.set_text(ctx, "Fern Read", words) {
     log.info("read: the clipboard did not take the text");
   }
 }
@@ -187,7 +187,7 @@ function device(ctx: usize, mouth: Option[voice.Voice]): control.Device {
 // The log gets each change of what the app shows, of the size of the
 // text, and of the places that a check touches.
 function heard(c: voice.Change): control.Voice {
-  return match (c) {
+  return match c {
     voice.Ready => control.CanSpeak,
     voice.Done => control.Spoke,
     voice.Failed(code) => {
@@ -203,13 +203,13 @@ function stepped(own a: control.App, e: android.Event): control.App {
   let places = control.targets(a);
   a = if let Some(c) = voice.event(e) { control.voiced(a, heard(c)) } else { control.step(a, e) };
   let after = control.shows(a);
-  if (after != before) {
+  if after != before {
     log.info("read: " + after);
   }
-  if (control.zoom(a) != size) {
+  if control.zoom(a) != size {
     log.info(f"read: text at {control.zoom(a)} percent");
   }
-  if (control.targets(a) != places) {
+  if control.targets(a) != places {
     log.info("read: touch " + control.targets(a));
   }
   return a;

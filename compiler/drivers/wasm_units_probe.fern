@@ -43,13 +43,13 @@ function with_funcs(m: ast.Module, fs: ast.FuncDecl[]): ast.Module {
 
 function main(): i32 {
   let mod = rundriver.parse_stdin("wasm_units_probe");
-  if (asmcore.refuse_parse_errors([mod])) {
+  if asmcore.refuse_parse_errors([mod]) {
     return 1;
   }
 
   let arity_errs = asmcore.check_call_arity(defaultargs.fill_module(mod));
   arity_errs = util.append_diags(arity_errs, asmcore.check_call_arity(mod));
-  if (arity_errs.len() > 0) {
+  if arity_errs.len() > 0 {
     eprint(util.format_diags(arity_errs));
     return 1;
   }
@@ -58,7 +58,7 @@ function main(): i32 {
   let im = ircore.with_records(returninfer.infer_ret_types_module(wasm_ir.route_normalized(d.full)), d.sub);
 
   let n = im.funcs.len();
-  if (n < 2) {
+  if n < 2 {
     eprint("wasm_units_probe: need at least 2 functions to split");
     return 1;
   }
@@ -67,7 +67,7 @@ function main(): i32 {
   let mod_b = with_funcs(im, slice_funcs(im.funcs, half, n));
 
   let stab = irtables.struct_tab(im.structs, im.enums);
-  let g = match (ircore.gate(im, d.sub)) { Some(g) => g, None => { ircore.eprint_ir_ineligible(); return 1; } };
+  let g = match ircore.gate(im, d.sub) { Some(g) => g, None => { ircore.eprint_ir_ineligible(); return 1; } };
   let whole = g.cache;
   let cache_a = slice_cache(whole, 0, half);
   let cache_b = slice_cache(whole, half, whole.len());

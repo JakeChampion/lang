@@ -3,7 +3,7 @@ import "std/test";
 import "std/string";
 
 function check_no_x(input: u8[]): test.TestOutcome {
-  if (input.len() < 0) {
+  if input.len() < 0 {
     return test.fail("len negative");
   }
   return test.pass();
@@ -11,35 +11,35 @@ function check_no_x(input: u8[]): test.TestOutcome {
 
 function test_corpus_loads_and_runs(r: test.TestRunner): test.TestRunner {
   let (dir, rr) = test.must_temp_dir(r, "corpus-loads");
-  if (dir == "") {
+  if dir == "" {
     return rr;
   }
-  match (write_file(dir + "/01.bin", "hello")) {
+  match write_file(dir + "/01.bin", "hello") {
     Ok(_) => {},
     Err(_) => {
       return rr.it("write 01", () => test.fail("io"));
     }
   }
-  match (write_file(dir + "/02.bin", "world")) {
+  match write_file(dir + "/02.bin", "world") {
     Ok(_) => {},
     Err(_) => {
       return rr.it("write 02", () => test.fail("io"));
     }
   }
-  match (write_file(dir + "/03.bin", "anything")) {
+  match write_file(dir + "/03.bin", "anything") {
     Ok(_) => {},
     Err(_) => {
       return rr.it("write 03", () => test.fail("io"));
     }
   }
-  match (write_file(dir + "/_skipme", "meta")) {
+  match write_file(dir + "/_skipme", "meta") {
     Ok(_) => {},
     Err(_) => {
       return rr.it("write meta", () => test.fail("io"));
     }
   }
 
-  match (fuzz.corpus_from_dir(dir)) {
+  match fuzz.corpus_from_dir(dir) {
     Ok(seeds) => {
       rr = rr.it(
         "loads three seeds (skips _-prefixed)",
@@ -71,7 +71,7 @@ function test_corpus_dir_missing_uses_fallback(): test.TestOutcome {
 
 function test_corpus_dir_empty_uses_fallback(r: test.TestRunner): test.TestRunner {
   let (dir, rr) = test.must_temp_dir(r, "corpus-empty");
-  if (dir == "") {
+  if dir == "" {
     return rr;
   }
   let seeds = fuzz.corpus_from_dir_or(dir, ["fallback".bytes()]);

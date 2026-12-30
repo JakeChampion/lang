@@ -177,7 +177,7 @@ impl cmp.Display for CookieError {}
 ```fern
 <<8 pub function (e: CookieError) message(): string>>=
 pub function (e: CookieError) message(): string {
-  match (e) {
+  match e {
     BadName(name) => {
       return "a cookie name must be a non-empty token: " + name;
     },
@@ -220,10 +220,10 @@ pub function (c: SetCookie) serialize(): Result[string, CookieError] {
   __attributes_ok(c)?;
   __prefix_ok(c)?;
   let out = c.name + "=" + c.value;
-  if (c.path.len() > 0) {
+  if c.path.len() > 0 {
     out = out + "; Path=" + c.path;
   }
-  if (c.domain.len() > 0) {
+  if c.domain.len() > 0 {
     out = out + "; Domain=" + c.domain;
   }
   if let Some(at) = c.expires {
@@ -242,24 +242,24 @@ pub function (c: SetCookie) serialize(): Result[string, CookieError] {
 <<11 function __flags(c: SetCookie): string>>=
 function __flags(c: SetCookie): string {
   let out = "";
-  if (c.secure) {
+  if c.secure {
     out += "; Secure";
   }
-  if (c.http_only) {
+  if c.http_only {
     out += "; HttpOnly";
   }
   let site = __same_site(c.same_site);
-  if (site.len() > 0) {
+  if site.len() > 0 {
     out = out + "; SameSite=" + site;
   }
-  if (c.partitioned) {
+  if c.partitioned {
     out += "; Partitioned";
   }
   return out;
 }
 
 function __same_site(s: SameSite): string {
-  match (s) {
+  match s {
     Unset => {
       return "";
     },
@@ -276,44 +276,44 @@ function __same_site(s: SameSite): string {
 }
 
 function __pair_ok(c: SetCookie): Result[bool, CookieError] {
-  if (c.name.len() == 0 || !__is_token(c.name)) {
+  if c.name.len() == 0 || !__is_token(c.name) {
     return Err(BadName(c.name));
   }
-  if (!__is_cookie_value(c.value)) {
+  if !__is_cookie_value(c.value) {
     return Err(BadValueByte(c.name));
   }
-  if (c.name.len() + c.value.len() > PAIR_CAP) {
+  if c.name.len() + c.value.len() > PAIR_CAP {
     return Err(TooLong(PAIR_CAP));
   }
   return Ok(true);
 }
 
 function __attributes_ok(c: SetCookie): Result[bool, CookieError] {
-  if (!__is_attribute_value(c.path)) {
+  if !__is_attribute_value(c.path) {
     return Err(BadAttribute("Path"));
   }
-  if (!__is_attribute_value(c.domain)) {
+  if !__is_attribute_value(c.domain) {
     return Err(BadAttribute("Domain"));
   }
   if let Some(age) = c.max_age {
-    if (age.cmp(MAX_AGE_CAP) > 0) {
+    if age.cmp(MAX_AGE_CAP) > 0 {
       return Err(Lifetime(MAX_AGE_CAP));
     }
   }
-  if (c.partitioned && !c.secure) {
+  if c.partitioned && !c.secure {
     return Err(BadAttribute("Partitioned"));
   }
-  if (__same_site(c.same_site) == "None" && !c.secure) {
+  if __same_site(c.same_site) == "None" && !c.secure {
     return Err(BadAttribute("SameSite"));
   }
   return Ok(true);
 }
 
 function __prefix_ok(c: SetCookie): Result[bool, CookieError] {
-  if (c.name.starts_with("__Host-") && (!c.secure || c.path != "/" || c.domain.len() > 0)) {
+  if c.name.starts_with("__Host-") && (!c.secure || c.path != "/" || c.domain.len() > 0) {
     return Err(Prefix(c.name));
   }
-  if (c.name.starts_with("__Secure-") && !c.secure) {
+  if c.name.starts_with("__Secure-") && !c.secure {
     return Err(Prefix(c.name));
   }
   return Ok(true);
@@ -321,8 +321,8 @@ function __prefix_ok(c: SetCookie): Result[bool, CookieError] {
 
 function __is_token(s: string): bool {
   let i = 0;
-  while (i < s.len()) {
-    if (!__is_tchar(s[i] as i32)) {
+  while i < s.len() {
+    if !__is_tchar(s[i] as i32) {
       return false;
     }
     i += 1;
@@ -331,7 +331,7 @@ function __is_token(s: string): bool {
 }
 
 function __is_tchar(b: i32): bool {
-  if (b < 33 || b > 126) {
+  if b < 33 || b > 126 {
     return false;
   }
   unsafe {
@@ -341,12 +341,12 @@ function __is_tchar(b: i32): bool {
 
 function __is_cookie_value(v: string): bool {
   let s = v;
-  if (s.len() >= 2 && s.starts_with("\"") && s.ends_with("\"")) {
+  if s.len() >= 2 && s.starts_with("\"") && s.ends_with("\"") {
     s = s.slice_snap(1, s.len() - 1);
   }
   let i = 0;
-  while (i < s.len()) {
-    if (!__is_cookie_octet(s[i] as i32)) {
+  while i < s.len() {
+    if !__is_cookie_octet(s[i] as i32) {
       return false;
     }
     i += 1;
@@ -359,13 +359,13 @@ function __is_cookie_octet(b: i32): bool {
 }
 
 function __is_attribute_value(v: string): bool {
-  if (v.len() > ATTRIBUTE_CAP) {
+  if v.len() > ATTRIBUTE_CAP {
     return false;
   }
   let i = 0;
-  while (i < v.len()) {
+  while i < v.len() {
     let b = v[i] as i32;
-    if (b < 32 || b >= 127 || b == 59) {
+    if b < 32 || b >= 127 || b == 59 {
       return false;
     }
     i += 1;
@@ -388,7 +388,7 @@ pub function (r: HttpRequest) cookie(name: string): Option[string] {
     for pair in h.split(";") {
       let p = pair.trim();
       if let Some(eq) = p.index_of("=") {
-        if (eq > 0 && p.slice_snap(0, eq) == name) {
+        if eq > 0 && p.slice_snap(0, eq) == name {
           return Some(p.slice_snap(eq + 1, p.len()));
         }
       }
@@ -413,7 +413,7 @@ pub enum Ignored { NotACookie, ForeignDomain, PublicSuffixDomain, InsecureOrigin
 ```fern
 <<14 pub function (i: Ignored) message(): string>>=
 pub function (i: Ignored) message(): string {
-  match (i) {
+  match i {
     NotACookie => {
       return "not a cookie";
     },
@@ -461,7 +461,7 @@ pub function jar_with(suffix: (string) => bool, per_domain: i32, total: i32): Ja
 pub function (j: Jar) store(request_url: string, h: HeaderMap, now: time.Timestamp): i32 {
   let n = 0;
   for v in h.get_all("set-cookie") {
-    match (j.set(request_url, v, now)) {
+    match j.set(request_url, v, now) {
       Ok(_) => {
         n += 1;
       },
@@ -475,11 +475,11 @@ pub function (j: Jar) set(request_url: string, set_cookie: string, now: time.Tim
   let u = __url(request_url)?;
   let parsed = __parse(set_cookie, now.unix_millis())?;
   let c = __place(j, u, parsed, now)?;
-  if (u.scheme.to_lower() != "https") {
-    if (c.secure) {
+  if u.scheme.to_lower() != "https" {
+    if c.secure {
       return Err(InsecureOrigin);
     }
-    if (__secure_shadowed(j.all(now), c)) {
+    if __secure_shadowed(j.all(now), c) {
       return Err(SecureKept);
     }
   }
@@ -490,7 +490,7 @@ pub function (j: Jar) set(request_url: string, set_cookie: string, now: time.Tim
 
 pub function (j: Jar) header(request_url: string, now: time.Timestamp): Option[string] {
   let u = url.Url { scheme: "", host: "", port: 0, path: "", query: "", fragment: "" };
-  match (url.parse(request_url)) {
+  match url.parse(request_url) {
     Ok(p) => {
       u = p;
     },
@@ -504,14 +504,14 @@ pub function (j: Jar) header(request_url: string, now: time.Timestamp): Option[s
   let all = j.all(now);
   let picked: Cookie[] = [];
   let i = 0;
-  while (i < all.len()) {
-    if (__reaches(all[i], host, path, secure)) {
+  while i < all.len() {
+    if __reaches(all[i], host, path, secure) {
       picked = __ordered(picked, all[i]);
       all = all.with(i, Cookie { ...all[i], accessed: now });
     }
     i += 1;
   }
-  if (picked.len() == 0) {
+  if picked.len() == 0 {
     return None;
   }
   j.rows.set(__joined(all));
@@ -521,9 +521,9 @@ pub function (j: Jar) header(request_url: string, now: time.Timestamp): Option[s
 pub function (j: Jar) all(now: time.Timestamp): Cookie[] {
   let out: Cookie[] = [];
   for line in j.rows.get().split("\n") {
-    if (line.len() > 0) {
+    if line.len() > 0 {
       let c = __restored(line);
-      if (__alive(c, now)) {
+      if __alive(c, now) {
         out = out.append(c);
       }
     }
@@ -532,7 +532,7 @@ pub function (j: Jar) all(now: time.Timestamp): Cookie[] {
 }
 
 function __alive(c: Cookie, at: time.Timestamp): bool {
-  match (c.expires) {
+  match c.expires {
     Some(e) => {
       return e.cmp(at) > 0;
     },
@@ -559,9 +559,9 @@ struct __Parsed { name: string, value: string, domain: string, path: string, has
 ```fern
 <<18 function __url(request_url: string): Result[url.Url, Ignored]>>=
 function __url(request_url: string): Result[url.Url, Ignored] {
-  match (url.parse(request_url)) {
+  match url.parse(request_url) {
     Ok(u) => {
-      if (u.host.len() == 0) {
+      if u.host.len() == 0 {
         return Err(NotACookie);
       }
       return Ok(u);
@@ -573,7 +573,7 @@ function __url(request_url: string): Result[url.Url, Ignored] {
 }
 
 function __parse(s: string, now: i64): Result[__Parsed, Ignored] {
-  if (__has_ctl(s)) {
+  if __has_ctl(s) {
     return Err(NotACookie);
   }
   let parts = s.split(";");
@@ -584,12 +584,12 @@ function __parse(s: string, now: i64): Result[__Parsed, Ignored] {
     name = pair.slice_snap(0, eq).trim();
     value = pair.slice_snap(eq + 1, pair.len()).trim();
   }
-  if (name.len() + value.len() == 0 || name.len() + value.len() > PAIR_CAP) {
+  if name.len() + value.len() == 0 || name.len() + value.len() > PAIR_CAP {
     return Err(NotACookie);
   }
   let p = __Parsed { name: name, value: value, domain: "", path: "", has_path: false, secure: false, http_only: false, partitioned: false, expires: 0 - 1 as i64, max_age_set: false };
   let i = 1;
-  while (i < parts.len()) {
+  while i < parts.len() {
     p = __attribute(p, parts[i], now);
     i += 1;
   }
@@ -598,9 +598,9 @@ function __parse(s: string, now: i64): Result[__Parsed, Ignored] {
 
 function __has_ctl(s: string): bool {
   let i = 0;
-  while (i < s.len()) {
+  while i < s.len() {
     let b = s[i] as i32;
-    if (b < 32 && b != 9 || b == 127) {
+    if b < 32 && b != 9 || b == 127 {
       return true;
     }
     i += 1;
@@ -615,30 +615,30 @@ function __attribute(p: __Parsed, raw: string, now: i64): __Parsed {
     name = raw.slice_snap(0, eq).trim();
     value = raw.slice_snap(eq + 1, raw.len()).trim();
   }
-  if (value.len() > ATTRIBUTE_CAP) {
+  if value.len() > ATTRIBUTE_CAP {
     return p;
   }
   let key = name.to_lower();
-  if (key == "expires" || key == "max-age") {
+  if key == "expires" || key == "max-age" {
     return __lifetime(p, key, value, now);
   }
-  if (key == "domain" && value.len() > 0) {
+  if key == "domain" && value.len() > 0 {
     return __Parsed { ...p, domain: value.trim_start_chars(".").to_lower() };
   }
-  if (key == "path") {
+  if key == "path" {
     return __Parsed { ...p, path: value, has_path: value.starts_with("/") };
   }
   return __flag(p, key);
 }
 
 function __flag(p: __Parsed, key: string): __Parsed {
-  if (key == "secure") {
+  if key == "secure" {
     return __Parsed { ...p, secure: true };
   }
-  if (key == "httponly") {
+  if key == "httponly" {
     return __Parsed { ...p, http_only: true };
   }
-  if (key == "partitioned") {
+  if key == "partitioned" {
     return __Parsed { ...p, partitioned: true };
   }
   return p;
@@ -646,11 +646,11 @@ function __flag(p: __Parsed, key: string): __Parsed {
 
 function __lifetime(p: __Parsed, key: string, value: string, now: i64): __Parsed {
   let cap = now + MAX_AGE_CAP.as_millis();
-  if (key == "max-age") {
-    match (__max_age(value)) {
+  if key == "max-age" {
+    match __max_age(value) {
       Some(n) => {
         let at = now + n as i64 * (1000 as i64);
-        if (n <= 0) {
+        if n <= 0 {
           at = 0 as i64;
         }
         return __Parsed { ...p, expires: __min(at, cap), max_age_set: true };
@@ -660,10 +660,10 @@ function __lifetime(p: __Parsed, key: string, value: string, now: i64): __Parsed
       }
     }
   }
-  if (p.max_age_set) {
+  if p.max_age_set {
     return p;
   }
-  match (__parse_date(value)) {
+  match __parse_date(value) {
     Some(at) => {
       return __Parsed { ...p, expires: __min(at.unix_millis(), cap) };
     },
@@ -679,22 +679,22 @@ function __lifetime(p: __Parsed, key: string, value: string, now: i64): __Parsed
 ```fern
 <<19 function __max_age(v: string): Option[i32]>>=
 function __max_age(v: string): Option[i32] {
-  if (v.len() == 0) {
+  if v.len() == 0 {
     return None;
   }
   let digits = v;
-  if (v.starts_with("-")) {
+  if v.starts_with("-") {
     digits = v.slice_snap(1, v.len());
   }
-  if (!digits.is_ascii_digits()) {
+  if !digits.is_ascii_digits() {
     return None;
   }
-  match (i32.from_text(v)) {
+  match i32.from_text(v) {
     Ok(n) => {
       return Some(n);
     },
     Err(_) => {
-      if (v.starts_with("-")) {
+      if v.starts_with("-") {
         return Some(0 - 1);
       }
       return Some(MAX_AGE_CAP.as_seconds() as i32);
@@ -703,7 +703,7 @@ function __max_age(v: string): Option[i32] {
 }
 
 function __min(a: i64, b: i64): i64 {
-  if (a < b) {
+  if a < b {
     return a;
   }
   return b;
@@ -715,7 +715,7 @@ function __min(a: i64, b: i64): i64 {
 ```fern
 <<20 pub function parse_date(s: string): Result[time.Timestamp, headers.HeaderValueError]>>=
 pub function parse_date(s: string): Result[time.Timestamp, headers.HeaderValueError] {
-  match (__parse_date(s)) {
+  match __parse_date(s) {
     Some(v) => {
       return Ok(v);
     },
@@ -731,11 +731,11 @@ function __parse_date(s: string): Option[time.Timestamp] {
     found = __date_token(found, token);
   }
   let year = __year_of(found[5]);
-  if (!__date_in_range(found, year)) {
+  if !__date_in_range(found, year) {
     return None;
   }
   let d = time.date_of(year, found[4], found[3]);
-  if (!d.is_valid()) {
+  if !d.is_valid() {
     return None;
   }
   let days = d.days_since(time.date_of(1970, 1, 1));
@@ -748,17 +748,17 @@ function __parse_date(s: string): Option[time.Timestamp] {
 ```fern
 <<21 function __year_of(year: i32): i32>>=
 function __year_of(year: i32): i32 {
-  if (year >= 70 && year <= 99) {
+  if year >= 70 && year <= 99 {
     return year + 1900;
   }
-  if (year >= 0 && year <= 69) {
+  if year >= 0 && year <= 69 {
     return year + 2000;
   }
   return year;
 }
 
 function __date_in_range(found: i32[], year: i32): bool {
-  if (found[0] < 0 || found[3] < 0 || found[4] < 0 || found[5] < 0 || year < 1601) {
+  if found[0] < 0 || found[3] < 0 || found[4] < 0 || found[5] < 0 || year < 1601 {
     return false;
   }
   return found[3] <= 31 && found[0] <= 23 && found[1] <= 59 && found[2] <= 59;
@@ -768,9 +768,9 @@ function __date_tokens(s: string): string[] {
   let out: string[] = [];
   let cur = "";
   let i = 0;
-  while (i < s.len()) {
-    if (__is_date_delimiter(s[i] as i32)) {
-      if (cur.len() > 0) {
+  while i < s.len() {
+    if __is_date_delimiter(s[i] as i32) {
+      if cur.len() > 0 {
         out = out.append(cur);
       }
       cur = "";
@@ -779,7 +779,7 @@ function __date_tokens(s: string): string[] {
     }
     i += 1;
   }
-  if (cur.len() > 0) {
+  if cur.len() > 0 {
     out = out.append(cur);
   }
   return out;
@@ -790,8 +790,8 @@ function __is_date_delimiter(b: i32): bool {
 }
 
 function __date_token(found: i32[], token: string): i32[] {
-  if (found[0] < 0) {
-    match (__time_of(token)) {
+  if found[0] < 0 {
+    match __time_of(token) {
       Some(hms) => {
         return [hms.0, hms.1, hms.2, found[3], found[4], found[5]];
       },
@@ -803,13 +803,13 @@ function __date_token(found: i32[], token: string): i32[] {
 
 function __date_number(found: i32[], token: string): i32[] {
   let digits = __leading_digits(token);
-  if (found[3] < 0 && digits >= 1 && digits <= 2) {
+  if found[3] < 0 && digits >= 1 && digits <= 2 {
     return [found[0], found[1], found[2], __digits_value(token, digits), found[4], found[5]];
   }
-  if (found[4] < 0 && __month_of(token) > 0) {
+  if found[4] < 0 && __month_of(token) > 0 {
     return [found[0], found[1], found[2], found[3], __month_of(token), found[5]];
   }
-  if (found[5] < 0 && digits >= 2 && digits <= 4) {
+  if found[5] < 0 && digits >= 2 && digits <= 4 {
     return [found[0], found[1], found[2], found[3], found[4], __digits_value(token, digits)];
   }
   return found;
@@ -817,13 +817,13 @@ function __date_number(found: i32[], token: string): i32[] {
 
 function __time_of(token: string): Option[(i32, i32, i32)] {
   let parts = token.split(":");
-  if (parts.len() < 3) {
+  if parts.len() < 3 {
     return None;
   }
   let h = __two_digits(parts[0], true);
   let m = __two_digits(parts[1], true);
   let s = __two_digits(parts[2], false);
-  if (h < 0 || m < 0 || s < 0) {
+  if h < 0 || m < 0 || s < 0 {
     return None;
   }
   return Some((h, m, s));
@@ -831,7 +831,7 @@ function __time_of(token: string): Option[(i32, i32, i32)] {
 
 function __two_digits(s: string, whole: bool): i32 {
   let n = __leading_digits(s);
-  if (n < 1 || n > 2 || whole && n != s.len()) {
+  if n < 1 || n > 2 || whole && n != s.len() {
     return -1;
   }
   return __digits_value(s, n);
@@ -839,7 +839,7 @@ function __two_digits(s: string, whole: bool): i32 {
 
 function __leading_digits(token: string): i32 {
   let n = 0;
-  while (n < token.len() && token[n] >= 48 && token[n] <= 57) {
+  while n < token.len() && token[n] >= 48 && token[n] <= 57 {
     n += 1;
   }
   return n;
@@ -848,7 +848,7 @@ function __leading_digits(token: string): i32 {
 function __digits_value(token: string, n: i32): i32 {
   let v = 0;
   let i = 0;
-  while (i < n) {
+  while i < n {
     v = v * 10 + (token[i] as i32 - 48);
     i += 1;
   }
@@ -856,14 +856,14 @@ function __digits_value(token: string, n: i32): i32 {
 }
 
 function __month_of(token: string): i32 {
-  if (token.len() < 3) {
+  if token.len() < 3 {
     return 0;
   }
   let months = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
   let head = token.slice_snap(0, 3).to_lower();
   let i = 0;
-  while (i < 12) {
-    if (months[i] == head) {
+  while i < 12 {
+    if months[i] == head {
       return i + 1;
     }
     i += 1;
@@ -880,18 +880,18 @@ function __place(j: Jar, u: url.Url, p: __Parsed, now: time.Timestamp): Result[C
   let host = u.host.to_lower();
   let domain = host;
   let host_only = true;
-  if (p.domain.len() > 0 && j.suffix(p.domain) && p.domain != host) {
+  if p.domain.len() > 0 && j.suffix(p.domain) && p.domain != host {
     return Err(PublicSuffixDomain);
   }
-  if (p.domain.len() > 0 && !j.suffix(p.domain)) {
-    if (!domain_matches(host, p.domain)) {
+  if p.domain.len() > 0 && !j.suffix(p.domain) {
+    if !domain_matches(host, p.domain) {
       return Err(ForeignDomain);
     }
     domain = p.domain;
     host_only = false;
   }
   let path = p.path;
-  if (!p.has_path) {
+  if !p.has_path {
     path = __default_path(u);
   }
   return Ok(Cookie { name: p.name, value: p.value, domain: domain, path: path, host_only: host_only, secure: p.secure, http_only: p.http_only, expires: __expiry(p.expires), created: now, accessed: now, partitioned: p.partitioned });
@@ -899,7 +899,7 @@ function __place(j: Jar, u: url.Url, p: __Parsed, now: time.Timestamp): Result[C
 
 // The parser's expiry in milliseconds, where -1 marks a session cookie.
 function __expiry(ms: i64): Option[time.Timestamp] {
-  if (ms < 0) {
+  if ms < 0 {
     return None;
   }
   return Some(time.timestamp_from_unix_millis(ms));
@@ -907,7 +907,7 @@ function __expiry(ms: i64): Option[time.Timestamp] {
 
 function __secure_shadowed(all: Cookie[], c: Cookie): bool {
   for old in all {
-    if (old.secure && old.name == c.name && (domain_matches(c.domain, old.domain) || domain_matches(old.domain, c.domain)) && path_matches(c.path, old.path)) {
+    if old.secure && old.name == c.name && (domain_matches(c.domain, old.domain) || domain_matches(old.domain, c.domain)) && path_matches(c.path, old.path) {
       return true;
     }
   }
@@ -916,13 +916,13 @@ function __secure_shadowed(all: Cookie[], c: Cookie): bool {
 
 function __prefixes_ok(c: Cookie, has_path: bool): Result[bool, Ignored] {
   let name = c.name.to_lower();
-  if (name.starts_with("__secure-") && !c.secure) {
+  if name.starts_with("__secure-") && !c.secure {
     return Err(PrefixBroken);
   }
-  if (name.starts_with("__host-") && (!c.secure || !c.host_only || !has_path || c.path != "/")) {
+  if name.starts_with("__host-") && (!c.secure || !c.host_only || !has_path || c.path != "/") {
     return Err(PrefixBroken);
   }
-  if (c.partitioned && !c.secure) {
+  if c.partitioned && !c.secure {
     return Err(UnsecuredPartition);
   }
   return Ok(true);
@@ -932,13 +932,13 @@ function __replaced(all: Cookie[], c: Cookie): Cookie[] {
   let out: Cookie[] = [];
   let fresh = c;
   for old in all {
-    if (old.name == c.name && old.domain == c.domain && old.path == c.path) {
+    if old.name == c.name && old.domain == c.domain && old.path == c.path {
       fresh = Cookie { ...c, created: old.created };
     } else {
       out = out.append(old);
     }
   }
-  if (__alive(c, c.created)) {
+  if __alive(c, c.created) {
     out = out.append(fresh);
   }
   return out;
@@ -946,10 +946,10 @@ function __replaced(all: Cookie[], c: Cookie): Cookie[] {
 
 function __evicted(all: Cookie[], j: Jar, domain: string): Cookie[] {
   let out = all;
-  while (__count_of(out, domain) > j.per_domain) {
+  while __count_of(out, domain) > j.per_domain {
     out = __without_oldest(out, domain);
   }
-  while (out.len() > j.total) {
+  while out.len() > j.total {
     out = __without_oldest(out, "");
   }
   return out;
@@ -958,7 +958,7 @@ function __evicted(all: Cookie[], j: Jar, domain: string): Cookie[] {
 function __count_of(all: Cookie[], domain: string): i32 {
   let n = 0;
   for c in all {
-    if (c.domain == domain) {
+    if c.domain == domain {
       n += 1;
     }
   }
@@ -968,23 +968,23 @@ function __count_of(all: Cookie[], domain: string): i32 {
 function __without_oldest(all: Cookie[], domain: string): Cookie[] {
   let pick = -1;
   let i = 0;
-  while (i < all.len()) {
-    if ((domain.len() == 0 || all[i].domain == domain) && (pick < 0 || all[i].accessed.cmp(all[pick].accessed) < 0)) {
+  while i < all.len() {
+    if (domain.len() == 0 || all[i].domain == domain) && (pick < 0 || all[i].accessed.cmp(all[pick].accessed) < 0) {
       pick = i;
     }
     i += 1;
   }
-  if (pick < 0) {
+  if pick < 0 {
     return all;
   }
   return all.slice(0, pick).concat(all.slice(pick + 1, all.len()));
 }
 
 function __reaches(c: Cookie, host: string, path: string, secure: bool): bool {
-  if (c.host_only && host != c.domain) {
+  if c.host_only && host != c.domain {
     return false;
   }
-  if (!c.host_only && !domain_matches(host, c.domain)) {
+  if !c.host_only && !domain_matches(host, c.domain) {
     return false;
   }
   return path_matches(path, c.path) && (secure || !c.secure);
@@ -992,7 +992,7 @@ function __reaches(c: Cookie, host: string, path: string, secure: bool): bool {
 
 function __ordered(picked: Cookie[], c: Cookie): Cookie[] {
   let k = 0;
-  while (k < picked.len() && (picked[k].path.len() > c.path.len() || picked[k].path.len() == c.path.len() && picked[k].created.cmp(c.created) <= 0)) {
+  while k < picked.len() && (picked[k].path.len() > c.path.len() || picked[k].path.len() == c.path.len() && picked[k].created.cmp(c.created) <= 0) {
     k += 1;
   }
   return picked.slice(0, k).append(c).concat(picked.slice(k, picked.len()));
@@ -1001,10 +1001,10 @@ function __ordered(picked: Cookie[], c: Cookie): Cookie[] {
 function __pairs(picked: Cookie[]): string {
   let out = "";
   for c in picked {
-    if (out.len() > 0) {
+    if out.len() > 0 {
       out += "; ";
     }
-    if (c.name.len() > 0) {
+    if c.name.len() > 0 {
       out = out + c.name + "=";
     }
     out += c.value;
@@ -1020,17 +1020,17 @@ function __pairs(picked: Cookie[]): string {
 pub function domain_matches(host: string, domain: string): bool {
   let h = host.to_lower();
   let d = domain.to_lower();
-  if (h == d) {
+  if h == d {
     return true;
   }
   return h.ends_with("." + d) && !__is_ip(h);
 }
 
 pub function path_matches(request_path: string, cookie_path: string): bool {
-  if (request_path == cookie_path) {
+  if request_path == cookie_path {
     return true;
   }
-  if (!request_path.starts_with(cookie_path)) {
+  if !request_path.starts_with(cookie_path) {
     return false;
   }
   return cookie_path.ends_with("/") || request_path[cookie_path.len()] == 47;
@@ -1042,7 +1042,7 @@ pub function path_matches(request_path: string, cookie_path: string): bool {
 ```fern
 <<24 function __is_ip(host: string): bool>>=
 function __is_ip(host: string): bool {
-  if (host.contains(":")) {
+  if host.contains(":") {
     return true;
   }
   let labels = host.split(".");
@@ -1051,20 +1051,20 @@ function __is_ip(host: string): bool {
 
 function __default_path(u: url.Url): string {
   let p = u.path;
-  if (!p.starts_with("/")) {
+  if !p.starts_with("/") {
     return "/";
   }
   let Some(last) = p.last_index_of("/") else {
     return "/";
   };
-  if (last == 0) {
+  if last == 0 {
     return "/";
   }
   return p.slice_snap(0, last);
 }
 
 function __request_path(u: url.Url): string {
-  if (!u.path.starts_with("/")) {
+  if !u.path.starts_with("/") {
     return "/";
   }
   return u.path;
@@ -1086,16 +1086,16 @@ function __joined(all: Cookie[]): string {
 
 function __row(c: Cookie): string {
   let flags = "";
-  if (c.host_only) {
+  if c.host_only {
     flags += "h";
   }
-  if (c.secure) {
+  if c.secure {
     flags += "s";
   }
-  if (c.http_only) {
+  if c.http_only {
     flags += "o";
   }
-  if (c.partitioned) {
+  if c.partitioned {
     flags += "p";
   }
   let fields: string[] = [c.name, c.value, c.domain, c.path, flags, __i64_string(__expiry_ms(c.expires)), __i64_string(c.created.unix_millis()), __i64_string(c.accessed.unix_millis())];
@@ -1108,7 +1108,7 @@ function __restored(row: string): Cookie {
 }
 
 function __expiry_ms(expires: Option[time.Timestamp]): i64 {
-  match (expires) {
+  match expires {
     Some(e) => {
       return e.unix_millis();
     },
@@ -1119,14 +1119,14 @@ function __expiry_ms(expires: Option[time.Timestamp]): i64 {
 }
 
 function __i64_string(n: i64): string {
-  if (n < 0 as i64) {
+  if n < 0 as i64 {
     return "-" + __i64_digits(0 as i64 - n);
   }
   return __i64_digits(n);
 }
 
 function __i64_digits(n: i64): string {
-  if (n < 10 as i64) {
+  if n < 10 as i64 {
     unsafe {
       return string_from_bytes_unchecked([(48 as i64 + n) as u8]);
     }
@@ -1140,14 +1140,14 @@ function __i64_of(s: string): i64 {
   let v = 0 as i64;
   let neg = s.starts_with("-");
   let i = 0;
-  if (neg) {
+  if neg {
     i = 1;
   }
-  while (i < s.len()) {
+  while i < s.len() {
     v = v * (10 as i64) + (s[i] as i64 - 48 as i64);
     i += 1;
   }
-  if (neg) {
+  if neg {
     return 0 as i64 - v;
   }
   return v;

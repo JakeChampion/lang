@@ -9,18 +9,18 @@ function check_always_ok(input: u8[]): test.TestOutcome {
 }
 
 function check_len_nonneg(input: u8[]): test.TestOutcome {
-  if (input.len() >= 0) {
+  if input.len() >= 0 {
     return test.pass();
   }
   return test.fail("len returned negative for input of " + input.len().to_string() + " bytes");
 }
 
 function check_to_upper_idempotent(input: u8[]): test.TestOutcome {
-  match (utf8.from_bytes(input)) {
+  match utf8.from_bytes(input) {
     Ok(s) => {
       let once = s.to_upper();
       let twice = once.to_upper();
-      if (once == twice) {
+      if once == twice {
         return test.pass();
       }
       return test.fail("to_upper is not idempotent: \"" + once + "\" vs \"" + twice + "\"");
@@ -36,13 +36,13 @@ function check_trim_strips_spaces(input: u8[]): test.TestOutcome {
     return test.pass();
   };
   let trimmed: str = s.trim();
-  if (trimmed.len() == 0) {
+  if trimmed.len() == 0 {
     return test.pass();
   }
-  if (trimmed[0] == 32) {
+  if trimmed[0] == 32 {
     return test.fail("trim left a leading space: \"" + trimmed + "\"");
   }
-  if (trimmed[trimmed.len() - 1] == 32) {
+  if trimmed[trimmed.len() - 1] == 32 {
     return test.fail("trim left a trailing space: \"" + trimmed + "\"");
   }
   return test.pass();

@@ -59,15 +59,15 @@ const GROUP: i32 = 16;
 
 // The Wi-Fi Direct event in the event `e` of the loop, or None.
 pub function event(e: android.Event): Option[Event] {
-  match (e) {
+  match e {
     android.Posted(kind, arg) => {
-      if (kind == STATE) {
+      if kind == STATE {
         return Some(Enabled(arg != 0 as usize));
       }
-      if (kind == PEERS) {
+      if kind == PEERS {
         return Some(Peers(peers_of(android.taken_text(arg))));
       }
-      if (kind == GROUP) {
+      if kind == GROUP {
         return Some(Group(group_of(android.taken_text(arg))));
       }
       return None;
@@ -130,7 +130,7 @@ function new_receiver(e: jni.Env, c: bindings.Classes, activity: bindings.Contex
 // A global reference to `ref`, or None when the VM refuses it.
 function global(e: jni.Env, ref: usize): Option[jni.Global] {
   let kept = jni.new_global_ref(e, ref);
-  if (kept.is_null()) {
+  if kept.is_null() {
     jni.exception_clear(e);
     return None;
   }
@@ -164,13 +164,13 @@ function release(e: jni.Env, p: Manager): () {
 // registration may return a null sticky intent.
 function registered(e: jni.Env, c: bindings.Classes, activity: bindings.Context, class: string): Result[Option[Manager], jni.JavaError] {
   let service = c.context.get_system_service(e, activity, "wifip2p")?;
-  if (service.is_null()) {
+  if service.is_null() {
     return Ok(None);
   }
   let manager = bindings.WifiP2pManager { ref: service.ref };
   let looper = c.context.get_main_looper(e, activity)?;
   let channel = c.wifi_p2p_manager.initialize(e, manager, activity, looper, bindings.WifiP2pManager_ChannelListener { ref: 0 as usize })?;
-  if (channel.is_null()) {
+  if channel.is_null() {
     return Ok(None);
   }
   let receiver = new_receiver(e, c, activity, class)?;
@@ -190,7 +190,7 @@ function registered(e: jni.Env, c: bindings.Classes, activity: bindings.Context,
 // has no Wi-Fi Direct. Call it on the loop thread.
 pub function start(ctx: usize, class: string): Option[Manager] {
   let e = android.env(ctx);
-  if (!jni.push_local_frame(e, 32)) {
+  if !jni.push_local_frame(e, 32) {
     return None;
   }
   defer jni.pop_local_frame(e, 0 as usize);
@@ -229,7 +229,7 @@ function invite(e: jni.Env, p: Manager, address: string): Result[(), jni.JavaErr
 // follows when the other user accepts.
 pub function connect(ctx: usize, p: Manager, address: string): bool {
   let e = android.env(ctx);
-  if (!jni.push_local_frame(e, 8)) {
+  if !jni.push_local_frame(e, 8) {
     return false;
   }
   defer jni.pop_local_frame(e, 0 as usize);
@@ -265,10 +265,10 @@ pub function stop(ctx: usize, p: Manager): () {
 // its arguments. It sends the state, the peers or the group to the loop
 // thread.
 pub function received(e: jni.Env, receiver: usize, intent: usize): () {
-  if (android.live_loop(e) == 0 as usize || intent == 0 as usize) {
+  if android.live_loop(e) == 0 as usize || intent == 0 as usize {
     return;
   }
-  if (!jni.push_local_frame(e, 32)) {
+  if !jni.push_local_frame(e, 32) {
     return;
   }
   defer jni.pop_local_frame(e, 0 as usize);
@@ -281,13 +281,13 @@ pub function received(e: jni.Env, receiver: usize, intent: usize): () {
 
 function broadcast(e: jni.Env, c: bindings.Classes, intent: bindings.Intent): Result[(), jni.JavaError] {
   let action = c.intent.get_action(e, intent)?;
-  if (action == ACTIONS[0]) {
+  if action == ACTIONS[0] {
     let sent = android.tell(e, STATE, enabled(e, c, intent)?);
-  } else if (action == ACTIONS[1]) {
+  } else if action == ACTIONS[1] {
     let list = c.intent.get_parcelable_extra(e, intent, "wifiP2pDeviceList")?;
     let text = peers_text(e, c, bindings.WifiP2pDeviceList { ref: list.ref })?;
     let sent = android.tell(e, PEERS, android.text_buffer(text));
-  } else if (action == ACTIONS[2]) {
+  } else if action == ACTIONS[2] {
     let info = c.intent.get_parcelable_extra(e, intent, "wifiP2pInfo")?;
     let text = group_text(e, c, bindings.WifiP2pInfo { ref: info.ref })?;
     let sent = android.tell(e, GROUP, android.text_buffer(text));
@@ -297,14 +297,14 @@ function broadcast(e: jni.Env, c: bindings.Classes, intent: bindings.Intent): Re
 
 // 1 when the state broadcast `intent` tells that Wi-Fi Direct is on, else 0.
 function enabled(e: jni.Env, c: bindings.Classes, intent: bindings.Intent): Result[usize, jni.JavaError] {
-  if (c.intent.get_int_extra(e, intent, "wifi_p2p_state", 0)? == ENABLED) {
+  if c.intent.get_int_extra(e, intent, "wifi_p2p_state", 0)? == ENABLED {
     return Ok(1 as usize);
   }
   return Ok(0 as usize);
 }
 
 function flag(on: bool): string {
-  if (on) {
+  if on {
     return "1";
   }
   return "0";
@@ -325,7 +325,7 @@ function device_line(e: jni.Env, c: bindings.Classes, d: bindings.WifiP2pDevice)
 
 // One line for each device of the WifiP2pDeviceList `list`.
 function peers_text(e: jni.Env, c: bindings.Classes, list: bindings.WifiP2pDeviceList): Result[string, jni.JavaError] {
-  if (list.is_null()) {
+  if list.is_null() {
     return Ok("");
   }
   let devices = c.collection.to_array(e, c.wifi_p2p_device_list.get_device_list(e, list)?)?;
@@ -345,12 +345,12 @@ pub function group_line(g: Group): string {
 }
 
 function group_text(e: jni.Env, c: bindings.Classes, info: bindings.WifiP2pInfo): Result[string, jni.JavaError] {
-  if (info.is_null()) {
+  if info.is_null() {
     return Ok(group_line(Group { formed: false, owner: false, owner_address: "" }));
   }
   let address = c.wifi_p2p_info.group_owner_address(e, info)?;
   let host = "";
-  if (!address.is_null()) {
+  if !address.is_null() {
     host = c.inet_address.get_host_address(e, address)?;
   }
   let formed = c.wifi_p2p_info.group_formed(e, info)?;
@@ -359,7 +359,7 @@ function group_text(e: jni.Env, c: bindings.Classes, info: bindings.WifiP2pInfo)
 }
 
 function digit_of(s: string): i32 {
-  if (s.len() == 1 && s[0] >= b'0' && s[0] <= b'9') {
+  if s.len() == 1 && s[0] >= b'0' && s[0] <= b'9' {
     return (s[0] - b'0') as i32;
   }
   return 4;
@@ -371,7 +371,7 @@ pub function peers_of(text: string): Peer[] {
   let out: Peer[] = [];
   for line in text.split("\n") {
     let f: string[] = line.split("\t");
-    if (f.len() >= 3) {
+    if f.len() >= 3 {
       out = out.append(Peer { status: digit_of(f[0]), address: f[1], name: url.decode(f[2]) });
     }
   }
@@ -381,7 +381,7 @@ pub function peers_of(text: string): Peer[] {
 // The group in the text of `group_line`, or no group.
 pub function group_of(text: string): Group {
   let f: string[] = text.split("\t");
-  if (f.len() < 3) {
+  if f.len() < 3 {
     return Group { formed: false, owner: false, owner_address: "" };
   }
   return Group { formed: f[0] == "1", owner: f[1] == "1", owner_address: f[2] };

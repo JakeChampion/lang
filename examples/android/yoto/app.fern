@@ -64,7 +64,7 @@ pub function new_intent(env: jni.Env, thiz: usize, intent: usize): () {
 
 @jni("dev.fern.storydeck.MainActivity", "void onActivityResult(int, int, android.content.Intent)")
 pub function activity_result(env: jni.Env, thiz: usize, request: i32, result: i32, data: usize): () {
-  if (request == audio_picker.REQUEST) {
+  if request == audio_picker.REQUEST {
     audio_picker.selected(env, result, data);
   }
 }
@@ -104,7 +104,7 @@ pub function media_rewind(env: jni.Env, thiz: usize): () {
 
 @jni("dev.fern.storydeck.MediaControls", "void onCustomAction(java.lang.String, android.os.Bundle)")
 pub function media_custom(env: jni.Env, thiz: usize, action: usize, extras: usize): () {
-  if (jni.string_of(env, action) == MEDIA_REWIND_ACTION) {
+  if jni.string_of(env, action) == MEDIA_REWIND_ACTION {
     media_rewind(env, thiz);
   }
 }
@@ -122,7 +122,7 @@ pub function media_play_from(env: jni.Env, thiz: usize, id: usize, extras: usize
 @jni("dev.fern.storydeck.CarBrowse extends android.service.media.MediaBrowserService", "android.service.media.MediaBrowserService$BrowserRoot onGetRoot(java.lang.String, int, android.os.Bundle)")
 pub function car_root(env: jni.Env, thiz: usize, client: usize, uid: i32, hints: usize): usize {
   let name = jni.string_of(env, client);
-  if (name == "com.google.android.projection.gearhead" || name == "com.android.car.media" || name == "com.google.android.car.media" || name == "dev.fern.storydeck") {
+  if name == "com.google.android.projection.gearhead" || name == "com.android.car.media" || name == "com.google.android.car.media" || name == "dev.fern.storydeck" {
     return browse.root(env, thiz, app_main_entry());
   }
   return 0 as usize;
@@ -148,7 +148,7 @@ function media_notice(title: string, text: string): service.Notice {
 }
 
 function media_buttons(playing: bool): service.MediaButton[] {
-  let toggle = if (playing) {
+  let toggle = if playing {
     service.MediaButton { label: "Pause", action: MEDIA_PAUSE_ACTION, icon: 17301539 }
   } else {
     service.MediaButton { label: "Play", action: MEDIA_PLAY_ACTION, icon: 17301540 }
@@ -162,27 +162,27 @@ function media_buttons(playing: bool): service.MediaButton[] {
 
 @jni("dev.fern.storydeck.Playing", "int onStartCommand(android.content.Intent, int, int)")
 pub function playing_command(env: jni.Env, thiz: usize, intent: usize, flags: i32, id: i32): i32 {
-  if (intent != 0 as usize) {
+  if intent != 0 as usize {
     let action = android.intent_action(env, intent);
-    if (action == MEDIA_PLAY_ACTION) {
+    if action == MEDIA_PLAY_ACTION {
       media_session.play(env);
       return 2;
     }
-    if (action == MEDIA_PAUSE_ACTION) {
+    if action == MEDIA_PAUSE_ACTION {
       media_session.pause(env);
       return 2;
     }
-    if (action == MEDIA_NEXT_ACTION) {
+    if action == MEDIA_NEXT_ACTION {
       media_session.next(env);
       return 2;
     }
-    if (action == MEDIA_REWIND_ACTION) {
+    if action == MEDIA_REWIND_ACTION {
       let sent = android.tell(env, MEDIA_REWIND, 0 as usize);
       return 2;
     }
   }
   let result = service.command_media(env, thiz, intent, media_notice("Story Deck", "Playback"), media_buttons(true));
-  if (intent != 0 as usize) {
+  if intent != 0 as usize {
     let sent = android.tell(env, MEDIA_READY, 0 as usize);
   }
   return result;
@@ -222,7 +222,7 @@ function open_stream(ctx: usize, address: string): Option[player.Player] {
   let Some(media) = player.new(ctx, LISTENER) else {
     return None;
   };
-  if (!player.open(ctx, media, address)) {
+  if !player.open(ctx, media, address) {
     player.close(ctx, media);
     return None;
   }
@@ -239,7 +239,7 @@ function open_browser(ctx: usize, address: string): bool {
   jni.free_buffer(args);
   let text_ref = jni.delete_local_ref(e, text);
   let uri_ref = jni.delete_local_class(e, uri_class);
-  if (jni.check(e).is_err() || uri.is_null()) {
+  if jni.check(e).is_err() || uri.is_null() {
     return false;
   }
   let intent_class = jni.find_class(e, "android/content/Intent");
@@ -251,7 +251,7 @@ function open_browser(ctx: usize, address: string): bool {
   let action_ref = jni.delete_local_ref(e, action);
   let data_ref = jni.delete_local_ref(e, uri);
   let class_ref = jni.delete_local_class(e, intent_class);
-  if (jni.check(e).is_err() || intent.is_null()) {
+  if jni.check(e).is_err() || intent.is_null() {
     return false;
   }
   let ok = jni.call_void(e, android.activity_object(ctx), "startActivity", "(Landroid/content/Intent;)V", [intent.ref]);
@@ -264,7 +264,7 @@ function car_event(ctx: usize, event: android.Event, catalog: offline.Catalog, m
     return Some(deck.PhoneControl(api.Pause));
   }
   if let Some(command) = media_session.event(event) {
-    match (command) {
+    match command {
       media_session.Play => {
         return Some(deck.PhoneResume);
       },
@@ -286,16 +286,16 @@ function car_event(ctx: usize, event: android.Event, catalog: offline.Catalog, m
     }
   }
   if let Some(request) = browse.event(event) {
-    match (request) {
+    match request {
       browse.Connected(link) => {
         let connected = browse.connect(ctx, link, media.token);
       },
       browse.Asked(query) => {
         let parent = browse.parent(ctx, query);
         let items: browse.Item[] = [];
-        if (parent == browse.ROOT) {
+        if parent == browse.ROOT {
           for entry in catalog.entries {
-            if (entry.ready) {
+            if entry.ready {
               items = items.append(browse.Item { id: entry.id, title: entry.title, subtitle: entry.creator, playable: true });
             }
           }
@@ -304,8 +304,8 @@ function car_event(ctx: usize, event: android.Event, catalog: offline.Catalog, m
       },
       browse.PlayFrom(item) => {
         let id = browse.media_id(ctx, item);
-        if (catalog.entries.any((entry: offline.Entry): bool => entry.ready && entry.id == id)) {
-          if (android.detached(ctx) && !media.token.is_null()) {
+        if catalog.entries.any((entry: offline.Entry): bool => entry.ready && entry.id == id) {
+          if android.detached(ctx) && !media.token.is_null() {
             let foreground = service.start_media(ctx, PLAYING, media.token);
           }
           return Some(deck.ResumeCard(id));
@@ -328,7 +328,7 @@ function release_audio(ctx: usize, media: Media): () {
 
 function release_media(ctx: usize, media: Media): () {
   release_audio(ctx, media);
-  if (media.showing.get()) {
+  if media.showing.get() {
     service.stop(ctx, PLAYING);
     media.showing.set(false);
   }
@@ -336,7 +336,7 @@ function release_media(ctx: usize, media: Media): () {
 
 function start_audio(ctx: usize, audio: player.Player, media: Media): bool {
   if let Some(held) = media.focus {
-    if (!focus.request(ctx, held)) {
+    if !focus.request(ctx, held) {
       return false;
     }
   }
@@ -348,7 +348,7 @@ function publish_media(ctx: usize, model: deck.Model, media: Media): () {
     return;
   };
   let current = model.phone;
-  let phase = match (current.phase) {
+  let phase = match current.phase {
     phone.Playing => 3,
     phone.Paused => 2,
     phone.Idle => 1,
@@ -361,47 +361,47 @@ function publish_media(ctx: usize, model: deck.Model, media: Media): () {
   let position = current.elapsed;
   let length = current.duration;
   let title = current.title;
-  if (current.at < current.queue.len()) {
+  if current.at < current.queue.len() {
     title = current.queue[current.at].title;
   }
   if let Some(audio) = current.media {
-    if (phase == 2 || phase == 3) {
+    if phase == 2 || phase == 3 {
       position = player.position_ms(ctx, audio);
       length = player.duration_ms(ctx, audio);
     }
   }
   let (art_key, cover) = deck.media_artwork(model);
   let metadata = current.card + ":" + title + ":" + length.to_string() + ":" + art_key;
-  if (active && metadata != media.metadata.get()) {
+  if active && metadata != media.metadata.get() {
     media_session.set_track(ctx, session, title, "", current.title, length, cover);
     media.metadata.set(metadata);
   }
-  if (!changed) {
+  if !changed {
     return;
   }
   media.last.set(key);
   android.keep_alive(ctx, active);
-  if (!active) {
+  if !active {
     media_session.set_transport(ctx, session, 1, 0i64, 0.0f32, 0i64);
     media.metadata.set("");
     release_media(ctx, media);
     return;
   }
-  let actions = if (current.at + 1 < current.queue.len() || model.playback_tools.saved.queue.len() > 0) { 1855i64 } else { 1823i64 };
-  let rate = if (playing) { current.rate as f32 / 100.0f32 } else { 0.0f32 };
+  let actions = if current.at + 1 < current.queue.len() || model.playback_tools.saved.queue.len() > 0 { 1855i64 } else { 1823i64 };
+  let rate = if playing { current.rate as f32 / 100.0f32 } else { 0.0f32 };
   let rewind = media_session.TransportAction { id: MEDIA_REWIND_ACTION, label: "Back 15 seconds", icon: 17301542 };
   media_session.set_transport_actions(ctx, session, phase, position, rate, actions, [rewind]);
-  if (playing) {
-    if (media.awake.get().is_none()) {
+  if playing {
+    if media.awake.get().is_none() {
       media.awake.set(Some(service.stay_awake(ctx, "fern:story-deck")));
     }
-    if (!media.showing.get()) {
+    if !media.showing.get() {
       media.showing.set(service.start_media(ctx, PLAYING, media.token));
     }
-  } else if (phase == 2) {
+  } else if phase == 2 {
     release_audio(ctx, media);
   }
-  if (media.showing.get()) {
+  if media.showing.get() {
     service.publish_media(ctx, PLAYING, media_notice(title, current.title), media.token, media_buttons(phase != 2));
   }
 }
@@ -411,17 +411,17 @@ function native_action(ctx: usize, model: deck.Model, recorder: Cell[Option[nati
     return model;
   };
   let state = panel_tools.State { ...model.tools_page, action: None };
-  match (action) {
+  match action {
     panel_tools.ScanStart => {
       let started = native_tools.scan(ctx, true);
-      return deck.tools_update(model, panel_tools.State { ...state, scanning: started, note: if (started) { "" } else { "Turn on NFC and try again on a compatible phone." } });
+      return deck.tools_update(model, panel_tools.State { ...state, scanning: started, note: if started { "" } else { "Turn on NFC and try again on a compatible phone." } });
     },
     panel_tools.ScanStop => {
       let disabled = native_tools.scan(ctx, false);
     },
     panel_tools.RecordStart => {
-      if (recorder.get().is_none()) {
-        match (native_tools.record(ctx)) {
+      if recorder.get().is_none() {
+        match native_tools.record(ctx) {
           Ok(active) => {
             recorder.set(Some(active));
             return deck.tools_update(model, panel_tools.State { ...state, recording: true, note: "Recording…" });
@@ -435,32 +435,32 @@ function native_action(ctx: usize, model: deck.Model, recorder: Cell[Option[nati
     panel_tools.RecordStop | panel_tools.RecordDiscard => {
       if let Some(active) = recorder.get() {
         recorder.set(None);
-        let keep = match (action) { panel_tools.RecordStop => true, _ => false };
+        let keep = match action { panel_tools.RecordStop => true, _ => false };
         let finished = panel_tools.State { ...state, recording: false, note: "" };
-        match (native_tools.stop(ctx, active, keep)) {
+        match native_tools.stop(ctx, active, keep) {
           Ok(audio) => {
             return deck.tools_update(model, panel_tools.audio_added(finished, audio));
           },
           Err(error) => {
-            return deck.tools_update(model, panel_tools.State { ...finished, note: if (keep) { error } else { "" } });
+            return deck.tools_update(model, panel_tools.State { ...finished, note: if keep { error } else { "" } });
           }
         }
       }
     },
     panel_tools.PickAudio => {
-      if (picker.get().is_none() && audio_picker.open(ctx)) {
+      if picker.get().is_none() && audio_picker.open(ctx) {
         picker.set(Some((state.import_id, api.MAX_PLAYLIST_CHAPTERS - state.draft.chapters.len())));
       } else {
         return deck.tools_update(model, panel_tools.State { ...state, importing: false, note: "Could not open Android Files. Try again." });
       }
     },
     panel_tools.LaunchOfficial => {
-      if (!native_tools.official_app(ctx)) {
+      if !native_tools.official_app(ctx) {
         let launched = open_browser(ctx, "https://play.google.com/store/apps/details?id=com.yotoplay.yoto");
       }
     },
     panel_tools.LaunchLink(address) => {
-      if (!open_browser(ctx, address)) {
+      if !open_browser(ctx, address) {
         return deck.tools_update(model, panel_tools.State { ...state, note: "Could not open this page." });
       }
     }
@@ -470,24 +470,24 @@ function native_action(ctx: usize, model: deck.Model, recorder: Cell[Option[nati
 
 function pin_shortcut(ctx: usize, m: deck.Model): deck.Model {
   let action = m.shortcut;
-  if (action.len() == 0) {
+  if action.len() == 0 {
     return m;
   }
   let label = "Resume Story Deck";
   let card_prefix = "dev.fern.storydeck.CARD.";
   let trip_prefix = "dev.fern.storydeck.TRIP.";
-  if (action.starts_with(card_prefix)) {
+  if action.starts_with(card_prefix) {
     let id = action.drop(card_prefix.len());
     for card in m.cards {
-      if (card.id == id) {
+      if card.id == id {
         label = card.title;
         break;
       }
     }
-  } else if (action.starts_with(trip_prefix)) {
+  } else if action.starts_with(trip_prefix) {
     let id = action.drop(trip_prefix.len());
     for line in m.playback_tools.saved.lineups {
-      if (line.id == id) {
+      if line.id == id {
         label = line.name;
         break;
       }
@@ -541,39 +541,39 @@ function app_main(ctx: usize): usize {
   );
   let p = initial.with_system((event: android.Event): Option[deck.Msg] => {
     if let android.Pause = event {
-      if (recorder.get().is_some()) {
+      if recorder.get().is_some() {
         return Some(deck.SetRecorder);
       }
     }
     if let android.Posted(kind, ref) = event {
-      if (kind == MEDIA_REWIND) {
+      if kind == MEDIA_REWIND {
         return Some(deck.PhoneRewind);
       }
-      if (kind == MEDIA_READY) {
+      if kind == MEDIA_READY {
         media.last.set("");
         media.showing.set(true);
         return Some(deck.MediaReady);
       }
-      if (intents.event(event)) {
+      if intents.event(event) {
         let action = intents.take_action(ctx);
-        if (action.starts_with("dev.fern.storydeck.")) {
+        if action.starts_with("dev.fern.storydeck.") {
           return Some(deck.ShortcutAction(action));
         }
       }
-      if (kind == native_tools.SCANNED) {
+      if kind == native_tools.SCANNED {
         let e = android.env(ctx);
         let address = jni.string_of(e, ref);
         jni.delete_global_ref(e, jni.Global { ref: ref });
         return Some(deck.ReadPhysicalTag(address));
       }
-      if (kind == audio_picker.SELECTED) {
+      if kind == audio_picker.SELECTED {
         let request = picker.get();
         picker.set(None);
         if let Some((id, limit)) = request {
-          if (ref == 0 as usize) {
+          if ref == 0 as usize {
             return Some(deck.AudioImported(id, [], ""));
           }
-          if (audio_picker.copy_later(ctx, ref, id, limit, cache)) {
+          if audio_picker.copy_later(ctx, ref, id, limit, cache) {
             return Some(deck.AudioImportStarted(id));
           }
           return Some(deck.AudioImported(id, [], "Could not start the audio import. Try again."));
@@ -581,24 +581,24 @@ function app_main(ctx: usize): usize {
         jni.delete_global_ref(android.env(ctx), jni.Global { ref: ref });
         return None;
       }
-      if (kind == audio_picker.COPIED) {
+      if kind == audio_picker.COPIED {
         let (id, files, note) = audio_picker.read_result(android.env(ctx), ref);
         return Some(deck.AudioImported(id, files, note));
       }
     }
     if let android.Resume = event {
       let action = intents.take_action(ctx);
-      if (action.starts_with("dev.fern.storydeck.")) {
+      if action.starts_with("dev.fern.storydeck.") {
         return Some(deck.ShortcutAction(action));
       }
     }
     let command = car_event(ctx, event, visible.get(), media);
-    return if (command.is_some()) { command } else { initial.system(event) };
+    return if command.is_some() { command } else { initial.system(event) };
   }).with_effects((own m: deck.Model): own deck.Model => {
     wifi_only.set(m.playback_tools.saved.wifi_only);
     let next = pin_shortcut(ctx, native_action(ctx, initial.effects(m), recorder, picker));
     let now = clock.monotonic_nanos();
-    if (now >= wifi_check.get()) {
+    if now >= wifi_check.get() {
       wifi_check.set(now + 1000000000i64);
       next = deck.with_wifi(next, native_tools.on_wifi(ctx));
     }
@@ -607,7 +607,7 @@ function app_main(ctx: usize): usize {
     return next;
   }).with_close((own m: deck.Model): own deck.Model => {
     release_media(ctx, media);
-    if (m.tools_page.scanning) {
+    if m.tools_page.scanning {
       let disabled = native_tools.scan(ctx, false);
     }
     if let Some(active) = recorder.get() {
@@ -623,7 +623,7 @@ function app_main(ctx: usize): usize {
     return initial.close(m);
   });
   let opened = deck.with_listening(deck.with_downloads(deck.restored(saved), catalog), stored_listening);
-  let cards = if (opened.refresh.len() > 0) { library_cache.load(dir) } else { [] };
+  let cards = if opened.refresh.len() > 0 { library_cache.load(dir) } else { [] };
   let indexed = deck.with_cover_pipe(deck.with_index(opened, dir, cards), cover.request_pipe);
   let ready = deck.shortcut_received(deck.with_art(indexed, cache), intents.take_action(ctx));
   let closed = app.run(ctx, ready, p);

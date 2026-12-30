@@ -138,7 +138,7 @@ pub enum Error {
 // One arm for each case.
 // fern-lint: allow cyclomatic-complexity
 pub function (e: Error) message(): string {
-  match (e) {
+  match e {
     NotJson => {
       return "picture: the configuration is not a JSON object";
     },
@@ -182,7 +182,7 @@ impl cmp.Display for Error {}
 
 // `r` with the error of a kernel as an error of this module.
 pub function checked[T](r: Result[T, tensor.Error]): Result[T, Error] {
-  match (r) {
+  match r {
     Ok(v) => {
       return Ok(v);
     },
@@ -225,7 +225,7 @@ pub function whole(o: json.JsonObject, name: string): Result[i32, Error] {
   let Ok(n) = text.parse[i32]() else {
     return Err(BadField(name));
   };
-  if (n <= 0) {
+  if n <= 0 {
     return Err(BadField(name));
   }
   return Ok(n);
@@ -233,9 +233,9 @@ pub function whole(o: json.JsonObject, name: string): Result[i32, Error] {
 
 // The field `name` must be the string `want`.
 pub function text_is(o: json.JsonObject, name: string, want: string): Result[(), Error] {
-  match (o.get(name)) {
+  match o.get(name) {
     Some(json.JString(got)) => {
-      if (got == want) {
+      if got == want {
         return Ok(());
       }
       return Err(Unsupported(name, got));
@@ -261,7 +261,7 @@ function eps_of(o: json.JsonObject): Result[f32, Error] {
   let Ok(x) = text.parse[f64]() else {
     return Err(BadField("layer_norm_eps"));
   };
-  if (!(x > 0.0)) {
+  if !(x > 0.0) {
     return Err(BadField("layer_norm_eps"));
   }
   return Ok(x as f32);
@@ -270,13 +270,13 @@ function eps_of(o: json.JsonObject): Result[f32, Error] {
 // The sizes must agree: the heads divide the width, the squares cover the
 // picture, and the groups of the connector cover the squares.
 function checked_sizes(c: Config): Result[Config, Error] {
-  if (c.hidden % c.heads != 0) {
+  if c.hidden % c.heads != 0 {
     return Err(BadField("num_attention_heads"));
   }
-  if (c.image % c.patch != 0) {
+  if c.image % c.patch != 0 {
     return Err(BadField("image_size or patch_size"));
   }
-  if (c.side() % c.shrink != 0) {
+  if c.side() % c.shrink != 0 {
     return Err(BadField("scale_factor"));
   }
   return Ok(c);
@@ -291,7 +291,7 @@ pub function config(text: string): Result[Config, Error] {
   text_is(o, "model_type", "idefics3")?;
   let v = part(o, "vision_config")?;
   text_is(v, "hidden_act", "gelu_pytorch_tanh")?;
-  if (whole(v, "num_channels")? != 3) {
+  if whole(v, "num_channels")? != 3 {
     return Err(Unsupported("num_channels", "that is not 3"));
   }
   return checked_sizes(Config { hidden: whole(v, "hidden_size")?, layers: whole(v, "num_hidden_layers")?, heads: whole(v, "num_attention_heads")?, mlp: whole(v, "intermediate_size")?, image: whole(v, "image_size")?, patch: whole(v, "patch_size")?, eps: eps_of(v)?, shrink: whole(o, "scale_factor")?, out: whole(part(o, "text_config")?, "hidden_size")?, mark: whole(o, "image_token_id")? });
@@ -303,7 +303,7 @@ pub function words_config(text: string): Result[decoder.Config, Error] {
   let Ok(json.JObject(o)) = json.parse(text) else {
     return Err(NotJson);
   };
-  match (decoder.config_of(part(o, "text_config")?)) {
+  match decoder.config_of(part(o, "text_config")?) {
     Ok(c) => {
       return Ok(c);
     },
@@ -335,7 +335,7 @@ pub function matrix(all: safetensors.Tensors, name: string, rows: i32, cols: i32
   let Some(found) = all.find(name) else {
     return Err(MissingTensor(name));
   };
-  if (!found.is_matrix(rows, cols)) {
+  if !found.is_matrix(rows, cols) {
     return Err(WrongShape(name));
   }
   return Ok(found);
@@ -346,7 +346,7 @@ pub function vector(all: safetensors.Tensors, name: string, count: i32): Result[
   let Some(found) = all.find(name) else {
     return Err(MissingTensor(name));
   };
-  if (!found.is_vector(count)) {
+  if !found.is_vector(count) {
     return Err(WrongShape(name));
   }
   return Ok(found.data);
@@ -378,7 +378,7 @@ function patch_of(c: Config, all: safetensors.Tensors): Result[Dense, Error] {
     return Err(MissingTensor(name));
   };
   let s = found.shape;
-  if (s.len() != 4 || s[0] != c.hidden || s[1] != 3 || s[2] != c.patch || s[3] != c.patch || found.data.len() != found.count()) {
+  if s.len() != 4 || s[0] != c.hidden || s[1] != 3 || s[2] != c.patch || s[3] != c.patch || found.data.len() != found.count() {
     return Err(WrongShape(name));
   }
   return Ok(Dense { w: tensor.of([c.hidden, 3 * c.patch * c.patch], found.data), bias: vector(all, "model.vision_model.embeddings.patch_embedding.bias", c.hidden)? });
@@ -422,7 +422,7 @@ struct Taps { first: i32[], width: i32, weights: f32[] }
 pub enum Filter { Lanczos, Cubic }
 
 function (f: Filter) reach(): f64 {
-  return match (f) {
+  return match f {
     Lanczos => 3.0,
     Cubic => 2.0,
   };
@@ -430,17 +430,17 @@ function (f: Filter) reach(): f64 {
 
 // The weight of a pixel at the distance `x`.
 function (f: Filter) weight(x: f64): f64 {
-  return match (f) {
+  return match f {
     Lanczos => lanczos(x),
     Cubic => cubic(x.abs()),
   };
 }
 
 function cubic(d: f64): f64 {
-  if (d < 1.0) {
+  if d < 1.0 {
     return (1.5 * d - 2.5) * d * d + 1.0;
   }
-  if (d < 2.0) {
+  if d < 2.0 {
     return ((-0.5 * d + 2.5) * d - 4.0) * d + 2.0;
   }
   return 0.0;
@@ -449,10 +449,10 @@ function cubic(d: f64): f64 {
 // The Lanczos filter with 3 lobes at the distance `x`.
 function lanczos(x: f64): f64 {
   let d = x.abs();
-  if (d < 0.0000001) {
+  if d < 0.0000001 {
     return 1.0;
   }
-  if (d >= 3.0) {
+  if d >= 3.0 {
     return 0.0;
   }
   let a = d * 3.141592653589793;
@@ -485,10 +485,10 @@ function taps(from: i32, to: i32, f: Filter): Taps {
 }
 
 function byte_of(x: f32): u8 {
-  if (x <= 0.0f32) {
+  if x <= 0.0f32 {
     return 0u8;
   }
-  if (x >= 255.0f32) {
+  if x >= 255.0f32 {
     return 255u8;
   }
   return ((x + 0.5f32) as i32) as u8;
@@ -542,11 +542,11 @@ function down(rgb: [u8], width: i32, height: i32, to: i32, f: Filter): u8[] {
 // The picture `rgb` of `width` by `height` pixels with `wide` by `high`
 // pixels, through the filter `f`. `rgb` has three bytes for each pixel.
 pub function resized(width: i32, height: i32, rgb: [u8], wide: i32, high: i32, f: Filter): Result[u8[], Error] {
-  if (width <= 0 || height <= 0 || wide <= 0 || high <= 0 || rgb.len() / 3 / width != height || rgb.len() != width * height * 3) {
+  if width <= 0 || height <= 0 || wide <= 0 || high <= 0 || rgb.len() / 3 / width != height || rgb.len() != width * height * 3 {
     return Err(BadPicture);
   }
-  let narrow = if (width == wide) { across_none(rgb) } else { across(rgb, width, height, wide, f) };
-  if (height == high) {
+  let narrow = if width == wide { across_none(rgb) } else { across(rgb, width, height, wide, f) };
+  if height == high {
     return Ok(narrow);
   }
   return Ok(down(narrow, wide, height, high, f));
@@ -588,7 +588,7 @@ function opaque(rgba: [u8], count: i32): u8[] {
 // `right` is the largest column of the picture, and `low` is its largest
 // row.
 function origin(o: i32, x: i32, y: i32, right: i32, low: i32): (i32, i32) {
-  return match (o) {
+  return match o {
     2 => (right - x, y),
     3 => (right - x, low - y),
     4 => (x, low - y),
@@ -605,13 +605,13 @@ function origin(o: i32, x: i32, y: i32, right: i32, low: i32): (i32, i32) {
 // has `height` by `width` pixels. A different number gives the same
 // pixels.
 pub function upright(rgb: [u8], width: i32, height: i32, o: i32): Result[u8[], Error] {
-  if (width <= 0 || height <= 0 || rgb.len() / 3 / width != height || rgb.len() != width * height * 3) {
+  if width <= 0 || height <= 0 || rgb.len() / 3 / width != height || rgb.len() != width * height * 3 {
     return Err(BadPicture);
   }
   let out = __alloc_u8(rgb.len());
   let turns = o >= 5 && o <= 8;
-  let wide = if (turns) { height } else { width };
-  let high = if (turns) { width } else { height };
+  let wide = if turns { height } else { width };
+  let high = if turns { width } else { height };
   for y in 0..high {
     for x in 0..wide {
       let (col, row) = origin(o, x, y, width - 1, height - 1);
@@ -627,8 +627,8 @@ pub function upright(rgb: [u8], width: i32, height: i32, o: i32): Result[u8[], E
 struct Pixels { width: i32, height: i32, rgb: u8[], orientation: i32 }
 
 function pixels_of(data: [u8]): Result[Pixels, Error] {
-  if (data.len() > 0 && data[0] == 137u8) {
-    match (png.decode_rgba8(data, MOST_PIXELS)) {
+  if data.len() > 0 && data[0] == 137u8 {
+    match png.decode_rgba8(data, MOST_PIXELS) {
       Ok(image) => {
         return Ok(Pixels { width: image.width, height: image.height, rgb: opaque(image.rgba, image.width * image.height), orientation: 1 });
       },
@@ -637,7 +637,7 @@ function pixels_of(data: [u8]): Result[Pixels, Error] {
       }
     }
   }
-  match (jpeg.decode_image_limit(data, MOST_PIXELS as i64)) {
+  match jpeg.decode_image_limit(data, MOST_PIXELS as i64) {
     Ok(image) => {
       return Ok(Pixels { width: image.width, height: image.height, rgb: opaque(image.pixels, image.width * image.height), orientation: jpeg.orientation(data) });
     },
@@ -657,8 +657,8 @@ pub struct Shaped { width: i32, height: i32, rgb: u8[] }
 pub function shaped(data: [u8], size: (i32, i32) => (i32, i32), f: Filter): Result[Shaped, Error] {
   let p = pixels_of(data)?;
   let turns = p.orientation >= 5 && p.orientation <= 8;
-  let (wide, high) = if (turns) { size(p.height, p.width) } else { size(p.width, p.height) };
-  let (w, h) = if (turns) { (high, wide) } else { (wide, high) };
+  let (wide, high) = if turns { size(p.height, p.width) } else { size(p.width, p.height) };
+  let (w, h) = if turns { (high, wide) } else { (wide, high) };
   return Ok(Shaped { width: wide, height: high, rgb: upright(resized(p.width, p.height, p.rgb, w, h, f)?, w, h, p.orientation)? });
 }
 
@@ -687,7 +687,7 @@ pub function preview(data: [u8], side: i32): Result[Preview, Error] {
 // `side` times `part` divided by `all`, and 1 at least.
 function part_of(side: i32, part: i32, all: i32): i32 {
   let n = (side as i64 * (part as i64) / (all as i64)) as i32;
-  return if (n < 1) { 1 } else { n };
+  return if n < 1 { 1 } else { n };
 }
 ```
 
@@ -724,7 +724,7 @@ function (c: Config) squares(rgb: [u8]): f32[] {
 // The rows of the squares of the picture `rgb`, before the first block.
 function (m: Model) placed(rgb: [u8]): Result[f32[], Error] {
   let c = m.config;
-  if (rgb.len() != c.image * c.image * 3) {
+  if rgb.len() != c.image * c.image * 3 {
     return Err(BadPicture);
   }
   let rows = c.side() * c.side();
@@ -794,7 +794,7 @@ pub function (m: Model) joined(x: [f32]): Result[f32[], Error] {
   let s = c.shrink;
   let small = side / s;
   let h = c.hidden;
-  if (x.len() != side * side * h) {
+  if x.len() != side * side * h {
     return Err(Kernel(tensor.BadShape("joined: the values are not the rows of the encoder")));
   }
   let groups = __alloc_f32(x.len());
@@ -845,9 +845,9 @@ pub function plain(text: string): string {
 pub function asked(earlier: [Turn], question: string): string {
   let out = "<|im_start|>";
   for i in 0..earlier.len() {
-    out += "User:" + (if (i == 0) { PLACE } else { " " }) + plain(earlier[i].question) + "<end_of_utterance>\nAssistant: " + plain(earlier[i].answer) + "<end_of_utterance>\n";
+    out += "User:" + (if i == 0 { PLACE } else { " " }) + plain(earlier[i].question) + "<end_of_utterance>\nAssistant: " + plain(earlier[i].answer) + "<end_of_utterance>\n";
   }
-  return out + "User:" + (if (earlier.len() == 0) { PLACE } else { " " }) + plain(question) + "<end_of_utterance>\nAssistant:";
+  return out + "User:" + (if earlier.len() == 0 { PLACE } else { " " }) + plain(question) + "<end_of_utterance>\nAssistant:";
 }
 
 // The text `text` of `asked` for a picture of `count` rows: one mark for
@@ -870,7 +870,7 @@ pub function prompt(question: string, count: i32): string {
 // `picture` in the place of the tokens that are `mark`, in sequence.
 pub function mixed(words: decoder.Model, tokens: [i32], mark: i32, picture: [f32]): Result[f32[], Error] {
   let h = words.config.hidden;
-  let x = match (words.embedded(tokens)) {
+  let x = match words.embedded(tokens) {
     Ok(rows) => rows,
     Err(e) => {
       return Err(Words(e));
@@ -878,8 +878,8 @@ pub function mixed(words: decoder.Model, tokens: [i32], mark: i32, picture: [f32
   };
   let used = 0;
   for n in 0..tokens.len() {
-    if (tokens[n] == mark) {
-      if (used + h > picture.len()) {
+    if tokens[n] == mark {
+      if used + h > picture.len() {
         return Err(BadMarks);
       }
       for i in 0..h {
@@ -888,7 +888,7 @@ pub function mixed(words: decoder.Model, tokens: [i32], mark: i32, picture: [f32
       used += h;
     }
   }
-  if (used != picture.len()) {
+  if used != picture.len() {
     return Err(BadMarks);
   }
   return Ok(x);

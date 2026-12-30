@@ -22,10 +22,10 @@ pub struct Clock { media_us: i64, monotonic_ns: i64, paused_ns: i64, paused: boo
 pub struct AudioOrigin { frame_position: i64, media_us: i64 }
 
 function audio_elapsed(origin: i64, position: i64, rate: i32): Result[i64, frame.VideoError] {
-  if (origin < 0i64 || position < origin || rate <= 0) {
+  if origin < 0i64 || position < origin || rate <= 0 {
     return Err(frame.Header);
   }
-  return match (sample_time.rescale(position - origin, 1000000u32, rate as u32)) {
+  return match sample_time.rescale(position - origin, 1000000u32, rate as u32) {
     Ok(value) => Ok(value),
     Err(pcm.Limit) => Err(frame.Limit),
     _ => Err(frame.Header),
@@ -33,7 +33,7 @@ function audio_elapsed(origin: i64, position: i64, rate: i32): Result[i64, frame
 }
 
 pub function from_audio(origin: AudioOrigin, frame_position: i64, sample_rate: i32, monotonic_ns: i64): Result[Clock, frame.VideoError] {
-  if (origin.media_us < 0i64 || monotonic_ns < 0i64) {
+  if origin.media_us < 0i64 || monotonic_ns < 0i64 {
     return Err(frame.Header);
   }
   let elapsed = audio_elapsed(origin.frame_position, frame_position, sample_rate)?;
@@ -44,14 +44,14 @@ pub function from_audio(origin: AudioOrigin, frame_position: i64, sample_rate: i
 }
 
 pub function start(media_us: i64, monotonic_ns: i64): Result[Clock, frame.VideoError] {
-  if (media_us < 0i64 || monotonic_ns < 0i64) {
+  if media_us < 0i64 || monotonic_ns < 0i64 {
     return Err(frame.Header);
   }
   return Ok(Clock { media_us: media_us, monotonic_ns: monotonic_ns, paused_ns: 0i64, paused: false });
 }
 
 pub function (clock: Clock) deadline(media_us: i64): Result[i64, frame.VideoError] {
-  if (media_us < 0i64) {
+  if media_us < 0i64 {
     return Err(frame.Header);
   }
   let Some(delta) = media_us -? clock.media_us else {
@@ -63,15 +63,15 @@ pub function (clock: Clock) deadline(media_us: i64): Result[i64, frame.VideoErro
   let Some(result) = clock.monotonic_ns +? ns else {
     return Err(frame.Limit);
   };
-  if (result < 0i64) {
+  if result < 0i64 {
     return Err(frame.Limit);
   }
   return Ok(result);
 }
 
 pub function (clock: Clock) position(now_ns: i64): Result[i64, frame.VideoError] {
-  let instant = if (clock.paused) { clock.paused_ns } else { now_ns };
-  if (instant < clock.monotonic_ns) {
+  let instant = if clock.paused { clock.paused_ns } else { now_ns };
+  if instant < clock.monotonic_ns {
     return Err(frame.Header);
   }
   let delta = (instant - clock.monotonic_ns) / 1000i64;
@@ -82,20 +82,20 @@ pub function (clock: Clock) position(now_ns: i64): Result[i64, frame.VideoError]
 }
 
 pub function (clock: Clock) pause(now_ns: i64): Result[Clock, frame.VideoError] {
-  if (clock.paused) {
+  if clock.paused {
     return Ok(clock);
   }
-  if (now_ns < clock.monotonic_ns) {
+  if now_ns < clock.monotonic_ns {
     return Err(frame.Header);
   }
   return Ok(Clock { ...clock, paused: true, paused_ns: now_ns });
 }
 
 pub function (clock: Clock) resume(now_ns: i64): Result[Clock, frame.VideoError] {
-  if (!clock.paused) {
+  if !clock.paused {
     return Ok(clock);
   }
-  if (now_ns < clock.paused_ns) {
+  if now_ns < clock.paused_ns {
     return Err(frame.Header);
   }
   let Some(anchor) = clock.monotonic_ns +? (now_ns - clock.paused_ns) else {

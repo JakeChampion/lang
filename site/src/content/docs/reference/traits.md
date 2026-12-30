@@ -287,7 +287,7 @@ import "core/cmp";
 
 // Works for any T that is both orderable and printable.
 function max[T: cmp.Ord + cmp.Display](a: T, b: T): T {
-    if (a.cmp(b) >= 0) { return a; }
+    if a.cmp(b) >= 0 { return a; }
     return b;
 }
 
@@ -589,7 +589,7 @@ impl Shape for Rect { function (self: Self) area(): f64 { return self.w * self.h
 function main(): i32 {
     let shapes: dyn Shape[] = [Circle { r: 1.0 }, Rect { w: 2.0, h: 3.0 }];
     for s in shapes {
-        match (s as? Rect) {
+        match s as? Rect {
             Some(r) => { print(r.w.to_string()); },   // 2, for the Rect
             None    => { print(s.area().to_string()); },  // 3, for the Circle
         }

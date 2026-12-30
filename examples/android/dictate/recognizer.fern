@@ -18,10 +18,10 @@ const SYSTEM_PERMISSIONS: i32 = 9;
 // The line for the person after the recognizer of the system failed with
 // the code `code`, or None when it only heard no more speech.
 pub function system_failure(code: i32): Option[string] {
-  if (code == SYSTEM_SPEECH_TIMEOUT || code == SYSTEM_NO_MATCH) {
+  if code == SYSTEM_SPEECH_TIMEOUT || code == SYSTEM_NO_MATCH {
     return None;
   }
-  if (code == SYSTEM_PERMISSIONS) {
+  if code == SYSTEM_PERMISSIONS {
     return Some("ALLOW THE MICROPHONE IN THE APP");
   }
   return Some("THE RECOGNIZER FAILED " + code.to_string());
@@ -57,11 +57,11 @@ function word_count(): i32 {
 // The results of the stub at the time `now_ms`: one more word, and a final
 // result after the last word.
 pub function (s: Stub) step(now_ms: i64): (Stub, Heard[]) {
-  if (!s.on || now_ms < s.next_ms) {
+  if !s.on || now_ms < s.next_ms {
     return (s, []);
   }
   let said = s.said + 1;
-  if (said >= word_count()) {
+  if said >= word_count() {
     return (stub(), [Final(first_words(word_count()) + ".")]);
   }
   return (Stub { on: true, said: said, next_ms: now_ms + STUB_STEP_MS }, [Partial(first_words(said))]);
@@ -69,7 +69,7 @@ pub function (s: Stub) step(now_ms: i64): (Stub, Heard[]) {
 
 // The person stops the stub: the words so far are final.
 pub function (s: Stub) stop(): (Stub, Heard[]) {
-  if (!s.on) {
+  if !s.on {
     return (s, []);
   }
   return (stub(), [Final(first_words(s.said))]);
@@ -83,7 +83,7 @@ pub function (s: Stub) cancel(): Stub {
 // The milliseconds from `now_ms` to the next step, or -1 while the stub
 // does not listen.
 pub function (s: Stub) wait_ms(now_ms: i64): i32 {
-  if (!s.on) {
+  if !s.on {
     return -1;
   }
   return (s.next_ms - now_ms).max(0i64) as i32;

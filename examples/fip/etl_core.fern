@@ -31,7 +31,7 @@ pub function new_state(capacity: i32): State {
 
 pub fip function reset(own s: State): State {
   let i = 0;
-  while (i < 16) {
+  while i < 16 {
     s = State { ...s, histogram: s.histogram.with(i, 0i64) };
     i += 1;
   }
@@ -48,7 +48,7 @@ pub fip function read16(data: u8[], at: i32): i32 {
 
 pub fip function reading(data: u8[], at: i32): i32 {
   let value = read16(data, at + 2);
-  if (value >= 32768) {
+  if value >= 32768 {
     return value - 65536;
   }
   return value;
@@ -60,7 +60,7 @@ pub fip function valid(sensor: i32, quality: i32, value: i32): bool {
 
 pub fip function bucket(value: i32): i32 {
   let bin = value / 1024;
-  if (bin > 15) {
+  if bin > 15 {
     return 15;
   }
   return bin;
@@ -76,7 +76,7 @@ pub fip function write32(own out: u8[], at: i32, value: i32): u8[] {
 pub fip function encode(own out: u8[], pos: i32, normalized: i32, data: u8[], at: i32): u8[] {
   out = write32(out, pos, normalized);
   let i = 0;
-  while (i < 4) {
+  while i < 4 {
     out = out.with(pos + 4 + i, data[at + 4 + i]);
     i += 1;
   }
@@ -86,8 +86,8 @@ pub fip function encode(own out: u8[], pos: i32, normalized: i32, data: u8[], at
 pub function dataset(records: i32): u8[] {
   let data = __alloc_u8(records * 8);
   for i in 0..records {
-    let sensor = if (i % 19 == 0) { 255 } else { i % 16 };
-    let quality = if (i % 23 == 0) { 7 } else { i % 4 };
+    let sensor = if i % 19 == 0 { 255 } else { i % 16 };
+    let quality = if i % 23 == 0 { 7 } else { i % 4 };
     let value = (i as i64 * 173i64 % 20000i64) as i32 - 5000;
     let at = i * 8;
     data = data.with(at, sensor as u8);
@@ -100,7 +100,7 @@ pub function dataset(records: i32): u8[] {
 }
 
 pub fip function fits(s: State, data: u8[], offset: i32, count: i32): bool {
-  if (count < 0 || count > s.capacity || offset < 0 || offset > data.len()) {
+  if count < 0 || count > s.capacity || offset < 0 || offset > data.len() {
     return false;
   }
   return count <= (data.len() - offset) / 8;
@@ -112,20 +112,20 @@ pub fip function refuse(own s: State): State {
 
 pub fip function apply(own s: State, data: u8[], at: i32, sensor: i32, quality: i32, value: i32): State {
   s = State { ...s, seen: s.seen + 1i64 };
-  if (!valid(sensor, quality, value)) {
+  if !valid(sensor, quality, value) {
     return State { ...s, invalid: s.invalid + 1i64 };
   }
-  if (quality < 2) {
+  if quality < 2 {
     return State { ...s, filtered: s.filtered + 1i64 };
   }
   let normalized = value + 4000;
   let bin = bucket(normalized);
   let low = s.low;
   let high = s.high;
-  if (normalized < low) {
+  if normalized < low {
     low = normalized;
   }
-  if (normalized > high) {
+  if normalized > high {
     high = normalized;
   }
   let hits = s.histogram[bin] + 1i64;
@@ -143,12 +143,12 @@ pub fip function record(own s: State, data: u8[], at: i32): State {
 }
 
 pub fip function process(own s: State, data: u8[], offset: i32, count: i32): State {
-  if (!fits(s, data, offset, count)) {
+  if !fits(s, data, offset, count) {
     return refuse(s);
   }
   s = State { ...s, output_count: 0 };
   let i = 0;
-  while (i < count) {
+  while i < count {
     s = record(s, data, offset + i * 8);
     i += 1;
   }

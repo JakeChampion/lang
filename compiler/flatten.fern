@@ -1,6 +1,8 @@
 import "./ast";
 import "./util";
 import "./parser";
+import "./consttable";
+import "./traitparams";
 import "./reserved";
 import "./dyntraits";
 import "./variantfields";
@@ -22,7 +24,7 @@ pub struct RewriteCtx { modnames: string[], modprefixes: string[], prefix: strin
 
 function imported_enum_prefix(name: string, ctx: RewriteCtx): string {
   for en in ctx.imported_enums {
-    if (en.name == name) {
+    if en.name == name {
       return en.prefix;
     }
   }
@@ -40,20 +42,20 @@ function imported_enums(imports: LoadedModule[], pfxs: string[]): ImportedEnum[]
 }
 
 pub function is_runtime_helper_name(name: string): bool {
-  if (name.starts_with("__primitive_")) {
+  if name.starts_with("__primitive_") {
     return true;
   }
-  if (name == "map_new_impl") {
+  if name == "map_new_impl" {
     return true;
   }
-  if (name.len() >= 6 && name.starts_with("__map_")) {
+  if name.len() >= 6 && name.starts_with("__map_") {
     return true;
   }
   return false;
 }
 
 pub function mangled_name(prefix: string, name: string): string {
-  if (is_runtime_helper_name(name)) {
+  if is_runtime_helper_name(name) {
     return name;
   }
   return util.mangled(prefix, name);
@@ -69,8 +71,8 @@ function build_mangled_names(prefix: string, names: string[]): string[] {
 
 function resolve_prefix(qualifier: string, ctx: RewriteCtx): string {
   for i in 0..ctx.modnames.len() {
-    if (ctx.modnames[i] == qualifier) {
-      if (i < ctx.modprefixes.len()) {
+    if ctx.modnames[i] == qualifier {
+      if i < ctx.modprefixes.len() {
         return ctx.modprefixes[i];
       }
       return qualifier;
@@ -86,7 +88,7 @@ function lookup_reexport(mangled: string, ctx: RewriteCtx): string {
 // The name that a value `module.name` has in the bundle. A name that reaches
 // two variants keeps the name of that module, and the checker selects the enum.
 function lookup_value(key: string, ctx: RewriteCtx): string {
-  if (!util.has_str(ctx.reexport_keys, key) || reaches_two_variants(key, ctx)) {
+  if !util.has_str(ctx.reexport_keys, key) || reaches_two_variants(key, ctx) {
     return key;
   }
   return lookup_reexport(key, ctx);
@@ -97,8 +99,8 @@ function lookup_value(key: string, ctx: RewriteCtx): string {
 function reaches_two_variants(key: string, ctx: RewriteCtx): bool {
   let first = "";
   for i in 0..ctx.reexport_keys.len() {
-    if (ctx.reexport_keys[i] == key && ctx.reexport_targets[i] != first) {
-      if (first.len() > 0) {
+    if ctx.reexport_keys[i] == key && ctx.reexport_targets[i] != first {
+      if first.len() > 0 {
         return util.has_str(ctx.ivars.mangled, first);
       }
       first = ctx.reexport_targets[i];
@@ -112,14 +114,14 @@ function reaches_two_variants(key: string, ctx: RewriteCtx): bool {
 // as a bare variant reference does, and the checker selects the enum.
 function rewrite_literal_name(tn: string, ctx: RewriteCtx): string {
   let dot = util.index_of_byte(tn, b'.', 0);
-  if (dot < 0 && typeref.first_bracket(tn) < 0 && match_ivar(tn, ctx).ambiguous) {
+  if dot < 0 && typeref.first_bracket(tn) < 0 && match_ivar(tn, ctx).ambiguous {
     return mangle_bare_value(tn, ctx);
   }
-  if (dot > 0 && util.index_of_byte(tn, b'.', dot + 1) < 0 && typeref.first_bracket(tn) < 0) {
+  if dot > 0 && util.index_of_byte(tn, b'.', dot + 1) < 0 && typeref.first_bracket(tn) < 0 {
     let qual = slice_unchecked(tn, 0, dot);
-    if (is_in(qual, ctx.modnames)) {
+    if is_in(qual, ctx.modnames) {
       let key = util.mangled(resolve_prefix(qual, ctx), slice_unchecked(tn, dot + 1, tn.len()));
-      if (reaches_two_variants(key, ctx)) {
+      if reaches_two_variants(key, ctx) {
         return key;
       }
     }
@@ -141,7 +143,7 @@ function enum_variants(imports: LoadedModule[], pfxs: string[]): ImportedVariant
   let mangled: string[] = [];
   for iv in 0..imports.len() {
     for sd in imports[iv].mod.structs {
-      if (sd.enum_owner.len() > 0) {
+      if sd.enum_owner.len() > 0 {
         names = names.append(sd.name);
         mangled = mangled.append(util.mangled(pfxs[iv], sd.name));
       }
@@ -153,9 +155,9 @@ function enum_variants(imports: LoadedModule[], pfxs: string[]): ImportedVariant
 function match_ivar(name: string, ctx: RewriteCtx): IvarMatch {
   let first = "";
   let i = ctx.ivars.names.chain(name);
-  while (i >= 0) {
-    if (ctx.ivars.names.names[i] == name && ivar_visible(ctx.ivars.mangled[i], name, ctx)) {
-      if (first.len() > 0) {
+  while i >= 0 {
+    if ctx.ivars.names.names[i] == name && ivar_visible(ctx.ivars.mangled[i], name, ctx) {
+      if first.len() > 0 {
         return IvarMatch { mangled: first, ambiguous: true };
       }
       first = ctx.ivars.mangled[i];
@@ -190,17 +192,17 @@ function importers_of(target: i32, imports: LoadedModule[], g: ImportGraph, pfxs
   for k in 0..imports.len() {
     let direct = false;
     let e = g.starts[k];
-    while (e < g.starts[k + 1]) {
-      if (g.edges[e] == target) {
+    while e < g.starts[k + 1] {
+      if g.edges[e] == target {
         direct = true;
       }
       e += 1;
     }
-    if (k != target && (direct || std && is_stdlib_ident(imports[k].ident))) {
+    if k != target && (direct || std && is_stdlib_ident(imports[k].ident)) {
       out = out.append(pfxs[k]);
     }
   }
-  if (util.index_of_str(import_prefixes(entry, module_ids(imports), pfxs), pfxs[target]) >= 0) {
+  if util.index_of_str(import_prefixes(entry, module_ids(imports), pfxs), pfxs[target]) >= 0 {
     out = out.append("");
   }
   return out;
@@ -215,14 +217,14 @@ pub function import_cycle(entry: ast.Module, entry_ident: string, imports: Loade
   let pfxs = assign_prefixes(imports);
   let w = CycleWalk { g: import_graph(imports, ids, pfxs), ids: ids, entry: entry_ident, root: root };
   let state: i32[] = [];
-  while (state.len() < imports.len()) {
+  while state.len() < imports.len() {
     state = state.append(0);
   }
   for p in import_prefixes(entry, ids, pfxs) {
     let t = util.index_of_str(pfxs, p);
-    if (t >= 0 && state[t] == 0) {
+    if t >= 0 && state[t] == 0 {
       let (k, e, st) = cycle_from(t, w, state);
-      if (k >= 0) {
+      if k >= 0 {
         return Some(imports[k].mod.imports[e - w.g.starts[k]]);
       }
       state = st;
@@ -236,14 +238,14 @@ struct CycleWalk { g: ImportGraph, ids: string[], entry: string, root: string }
 function cycle_from(k: i32, w: CycleWalk, state: i32[]): (i32, i32, i32[]) {
   let st = state.with(k, 1);
   let e = w.g.starts[k];
-  while (e < w.g.starts[k + 1]) {
+  while e < w.g.starts[k + 1] {
     let t = w.g.edges[e];
-    if (t >= 0 && (st[t] == 1 || w.ids[t] == w.entry) && !under_root(w.ids[t], w.root)) {
+    if t >= 0 && (st[t] == 1 || w.ids[t] == w.entry) && !under_root(w.ids[t], w.root) {
       return (k, e, st);
     }
-    if (t >= 0 && st[t] == 0) {
+    if t >= 0 && st[t] == 0 {
       let (fk, fe, st2) = cycle_from(t, w, st);
-      if (fk >= 0) {
+      if fk >= 0 {
         return (fk, fe, st2);
       }
       st = st2;
@@ -271,23 +273,23 @@ function prefixes_at(ks: i32[], pfxs: string[]): string[] {
 
 function import_closure(mod: ast.Module, g: ImportGraph, ids: string[], pfxs: string[]): i32[] {
   let seen: bool[] = [];
-  while (seen.len() < pfxs.len()) {
+  while seen.len() < pfxs.len() {
     seen = seen.append(false);
   }
   let queue: i32[] = [];
   for p in import_prefixes(mod, ids, pfxs) {
     let d = util.index_of_str(pfxs, p);
-    if (d >= 0 && !seen[d]) {
+    if d >= 0 && !seen[d] {
       seen = seen.with(d, true);
       queue = queue.append(d);
     }
   }
   let qi = 0;
-  while (qi < queue.len()) {
+  while qi < queue.len() {
     let e = g.starts[queue[qi]];
-    while (e < g.starts[queue[qi] + 1]) {
+    while e < g.starts[queue[qi] + 1] {
       let t = g.edges[e];
-      if (t >= 0 && !seen[t]) {
+      if t >= 0 && !seen[t] {
         seen = seen.with(t, true);
         queue = queue.append(t);
       }
@@ -301,12 +303,12 @@ function import_closure(mod: ast.Module, g: ImportGraph, ids: string[], pfxs: st
 function enum_viewers(closures: i32[][], entry_closure: i32[], pfxs: string[]): string[][] {
   let none: string[] = [];
   let out: string[][] = [];
-  while (out.len() < pfxs.len()) {
+  while out.len() < pfxs.len() {
     out = out.append(none);
   }
   for k in 0..closures.len() {
     for t in closures[k] {
-      if (t != k) {
+      if t != k {
         out = out.with(t, out[t].append(pfxs[k]));
       }
     }
@@ -337,7 +339,7 @@ function with_enum_viewers(mod: ast.Module, viewers: string[]): ast.Module {
 // `ix` with each of `names`.
 function is_in(name: string, list: string[]): bool {
   for i in 0..list.len() {
-    if (list[i] == name) {
+    if list[i] == name {
       return true;
     }
   }
@@ -350,7 +352,7 @@ function rewrite_imports(mod: ast.Module, ids: string[], pfxs: string[]): (strin
   let names = mod_names(mod);
   let prefixes = import_prefixes(mod, ids, pfxs);
   for i in 0..mod.imports.len() {
-    if (mod.imports[i].path == parser.RANGE_MODULE) {
+    if mod.imports[i].path == parser.RANGE_MODULE {
       return (names.append(parser.RANGE_MODULE), prefixes.append(prefixes[i]));
     }
   }
@@ -360,7 +362,7 @@ function rewrite_imports(mod: ast.Module, ids: string[], pfxs: string[]): (strin
 pub function mod_names(mod: ast.Module): string[] {
   let out: string[] = [];
   for i in 0..mod.imports.len() {
-    if (mod.imports[i].alias.len() > 0) {
+    if mod.imports[i].alias.len() > 0 {
       out = out.append(mod.imports[i].alias);
     } else {
       out = out.append(util.import_qualifier(mod.imports[i].path));
@@ -370,8 +372,8 @@ pub function mod_names(mod: ast.Module): string[] {
 }
 
 pub function module_ident(mpath: string): string {
-  if (mpath.len() > 5) {
-    if (mpath.ends_with(".fern")) {
+  if mpath.len() > 5 {
+    if mpath.ends_with(".fern") {
       return slice_unchecked(mpath, 0, mpath.len() - 5).to_owned();
     }
   }
@@ -379,26 +381,26 @@ pub function module_ident(mpath: string): string {
 }
 
 pub function handler_serve_diags(entry: ast.Module, target: string): util.Diag[] {
-  if (top_fn_index(entry, "main").is_some() || platforms.for_target(target).environment == "wasi-http") {
+  if top_fn_index(entry, "main").is_some() || platforms.for_target(target).environment == "wasi-http" {
     return [];
   }
   let Some(hi) = top_fn_index(entry, "handle") else {
     return [];
   };
-  if (parser.std_qualifier(entry, "serve").len() > 0 || top_fn_index(entry, "serve__config").is_some()) {
+  if parser.std_qualifier(entry, "serve").len() > 0 || top_fn_index(entry, "serve__config").is_some() {
     return [];
   }
   return [util.Diag { code: "E001", message: "a top-level `handle` requires `std/serve`: add `import \"std/serve\";`", line: entry.funcs[hi].line, col: entry.funcs[hi].col, length: 0, related: [], fix: None }];
 }
 
 pub function with_handler_main(entry: ast.Module, target: string): ast.Module {
-  if (handler_serve_diags(entry, target).len() > 0) {
+  if handler_serve_diags(entry, target).len() > 0 {
     return entry;
   }
-  if (top_fn_index(entry, "main").is_some()) {
+  if top_fn_index(entry, "main").is_some() {
     return entry;
   }
-  if (platforms.for_target(target).environment == "wasi-http") {
+  if platforms.for_target(target).environment == "wasi-http" {
     return entry;
   }
   let Some(hi) = top_fn_index(entry, "handle") else {
@@ -410,11 +412,11 @@ pub function with_handler_main(entry: ast.Module, target: string): ast.Module {
   let qual = parser.std_qualifier(entry, "serve");
   if let Some(ii) = init_index {
     init_kind = parser.init_return_kind(entry.funcs[ii].ret_type, qual);
-    if (entry.funcs[ii].params.len() > 1) {
+    if entry.funcs[ii].params.len() > 1 {
       return entry;
     }
-    if (entry.funcs[ii].params.len() == 1) {
-      if (!parser.is_platform_param(entry.funcs[ii], 0, parser.std_qualifier(entry, "platform"))) {
+    if entry.funcs[ii].params.len() == 1 {
+      if !parser.is_platform_param(entry.funcs[ii], 0, parser.std_qualifier(entry, "platform")) {
         return entry;
       }
       let plat: ast.Expr = ast.ExprCall(ast.ExprCall { callee: serve_ref(qual, "__init_platform"), args: [], line: 0, col: 0, type_args: [], ty: "" });
@@ -423,12 +425,12 @@ pub function with_handler_main(entry: ast.Module, target: string): ast.Module {
   }
   let returns_state = init_kind == 1 || init_kind == 3;
   let takes_state = entry.funcs[hi].params.len() == 3;
-  if (returns_state != takes_state) {
+  if returns_state != takes_state {
     return entry;
   }
   let shutdown_index = top_fn_index(entry, "shutdown");
   if let Some(si) = shutdown_index {
-    if (entry.funcs[si].params.len() != 1 + util.bool_i32(takes_state)) {
+    if entry.funcs[si].params.len() != 1 + util.bool_i32(takes_state) {
       return entry;
     }
   }
@@ -439,26 +441,26 @@ pub function with_handler_main(entry: ast.Module, target: string): ast.Module {
   let body: ast.Stmt[] = [];
   let opts: ast.Expr = ast.ExprCall(ast.ExprCall { callee: serve_ref(qual, "config"), args: [], line: 0, col: 0, type_args: [], ty: "" });
   let state: ast.Expr = init_call;
-  if (init_kind == 3) {
+  if init_kind == 3 {
     body = body.append(ast.StmtVar(ast.StmtVar { decl_id: 0, name: "", type_name: "", init: init_call, line: 0, col: 0, fn_ret: "", fn_param_types: [], destr: ast.tuple_destr(["__fern_opts", "__fern_state"]), header: false, lit_until: [] }));
     opts = ast.ExprIdent(ast.ExprIdent { name: "__fern_opts", line: 0, col: 0, ty: "", builtin: false, slot: 0 });
     state = ast.ExprIdent(ast.ExprIdent { name: "__fern_state", line: 0, col: 0, ty: "", builtin: false, slot: 0 });
-  } else if (init_kind == 2) {
+  } else if init_kind == 2 {
     opts = init_call;
-  } else if (init_index.is_some() && init_kind == 0) {
+  } else if init_index.is_some() && init_kind == 0 {
     body = body.append(ast.StmtExpr(ast.StmtExpr { value: init_call, line: 0, op: "" }));
   }
   let supervised = target.len() == 0 || platforms.has_capability(target, "proc");
   let entry_name = "run";
-  if (supervised) {
+  if supervised {
     entry_name = "supervise";
   }
   let args: ast.Expr[] = [port, opts, handle];
-  if (takes_state) {
+  if takes_state {
     entry_name += "_with";
     args = [port, opts, state, handle];
   }
-  if (shutdown_index.is_some()) {
+  if shutdown_index.is_some() {
     entry_name += "_shutdown";
     args = args.append(hook);
   }
@@ -479,7 +481,7 @@ pub function with_handler_main(entry: ast.Module, target: string): ast.Module {
 
 function top_fn_index(mod: ast.Module, name: string): Option[i32] {
   for i in 0..mod.funcs.len() {
-    if (mod.funcs[i].name == name && mod.funcs[i].receiver_type.len() == 0) {
+    if mod.funcs[i].name == name && mod.funcs[i].receiver_type.len() == 0 {
       return Some(i);
     }
   }
@@ -494,18 +496,18 @@ pub function with_result_handler(entry: ast.Module, error_pfx: string, http_pfx:
   let ret = "";
   let with_state = "";
   let result = "";
-  if (handle.params.len() == 2 && result_of_response(handle.ret_type)) {
+  if handle.params.len() == 2 && result_of_response(handle.ret_type) {
     ret = "HttpResponse";
     result = handle.ret_type;
-  } else if (handle.params.len() == 3) {
+  } else if handle.params.len() == 3 {
     let (state, second) = tuple_halves(handle.ret_type);
-    if (state.len() > 0 && result_of_response(second)) {
+    if state.len() > 0 && result_of_response(second) {
       ret = "(" + state + ", HttpResponse)";
       with_state = "_with";
       result = second;
     }
   }
-  if (ret.len() == 0) {
+  if ret.len() == 0 {
     return entry;
   }
   let args: ast.Expr[] = [];
@@ -515,18 +517,18 @@ pub function with_result_handler(entry: ast.Module, error_pfx: string, http_pfx:
   let inner: ast.Expr = ast.ExprCall(ast.ExprCall { callee: ast.ExprIdent(ast.ExprIdent { name: "__fern_handle_result", line: 0, col: 0, ty: "", builtin: false, slot: 0 }), args: args, line: 0, col: 0, type_args: [], ty: "" });
   let adapter = "respond" + with_state;
   let adapter_args: ast.Expr[] = [inner];
-  if (result_err_is_dyn_error(error_pfx, result)) {
+  if result_err_is_dyn_error(error_pfx, result) {
     adapter = "respond_error" + with_state;
     adapter_args = adapter_args.append(ast.ExprIdent(ast.ExprIdent { name: handle.params[handle.params.len() - 1].name, line: 0, col: 0, ty: "", builtin: false, slot: 0 }));
   }
-  if (http_pfx.len() > 0) {
+  if http_pfx.len() > 0 {
     adapter = mangled_name(http_pfx, adapter);
   }
   let call: ast.Expr = ast.ExprCall(ast.ExprCall { callee: ast.ExprIdent(ast.ExprIdent { name: adapter, line: 0, col: 0, ty: "", builtin: false, slot: 0 }), args: adapter_args, line: 0, col: 0, type_args: [], ty: "" });
   let wrapper = ast.FuncDecl { ...handle, name: "handle", ret_type: ret, body: [ast.StmtReturn(ast.StmtReturn { value: call, line: 0, col: 0 })], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, ret_fn_ret: "", ret_fn_param_types: [] };
   let funcs: ast.FuncDecl[] = [];
   for i in 0..entry.funcs.len() {
-    if (i == hi) {
+    if i == hi {
       funcs = funcs.append(ast.FuncDecl { ...handle, name: "__fern_handle_result" });
     } else {
       funcs = funcs.append(entry.funcs[i]);
@@ -536,7 +538,7 @@ pub function with_result_handler(entry: ast.Module, error_pfx: string, http_pfx:
 }
 
 function result_err_is_dyn_error(error_pfx: string, result: string): bool {
-  if (error_pfx.len() == 0) {
+  if error_pfx.len() == 0 {
     return false;
   }
   return typeref.strip_type_spaces(result) == "Result[HttpResponse,dyn" + error_pfx + ".Error]";
@@ -545,10 +547,10 @@ function result_err_is_dyn_error(error_pfx: string, result: string): bool {
 function loaded_prefix(imports: LoadedModule[], pfxs: string[], path: string): string {
   for i in 0..imports.len() {
     let hit = imports[i].name == util.module_name(path);
-    if (imports[i].ident.len() > 0) {
+    if imports[i].ident.len() > 0 {
       hit = path_is(imports[i].ident, path);
     }
-    if (hit) {
+    if hit {
       return pfxs[i];
     }
   }
@@ -566,19 +568,19 @@ function result_of_response(t: string): bool {
 
 function tuple_halves(t: string): (string, string) {
   let s = typeref.strip_type_spaces(t);
-  if (s.len() < 4 || s[0] != b'(' || s[s.len() - 1] != b')') {
+  if s.len() < 4 || s[0] != b'(' || s[s.len() - 1] != b')' {
     return ("", "");
   }
   let depth = 0;
   for i in 1..s.len() - 1 {
     let ch = s[i];
-    if (ch == b'[' || ch == b'(') {
+    if ch == b'[' || ch == b'(' {
       depth += 1;
     }
-    if (ch == b']' || ch == b')') {
+    if ch == b']' || ch == b')' {
       depth -= 1;
     }
-    if (ch == b',' && depth == 0) {
+    if ch == b',' && depth == 0 {
       return (slice_unchecked(s, 1, i).to_owned(), slice_unchecked(s, i + 1, s.len() - 1).to_owned());
     }
   }
@@ -586,7 +588,7 @@ function tuple_halves(t: string): (string, string) {
 }
 
 function serve_ref(qual: string, name: string): ast.Expr {
-  if (qual.len() == 0) {
+  if qual.len() == 0 {
     return ast.ExprIdent(ast.ExprIdent { name: name, line: 0, col: 0, ty: "", builtin: false, slot: 0 });
   }
   return ast.ExprFieldAccess(ast.ExprFieldAccess { obj: ast.ExprIdent(ast.ExprIdent { name: qual, line: 0, col: 0, ty: "", builtin: false, slot: 0 }), field: name, line: 0, col: 0, ty: "", const_read: false, display: false });
@@ -596,10 +598,10 @@ function import_prefixes(mod: ast.Module, ids: string[], pfxs: string[]): string
   let out: string[] = [];
   for i in 0..mod.imports.len() {
     let k: i32 = -1;
-    if (mod.imports[i].resolved.len() > 0) {
+    if mod.imports[i].resolved.len() > 0 {
       k = util.index_of_str(ids, mod.imports[i].resolved);
     }
-    if (k >= 0) {
+    if k >= 0 {
       out = out.append(pfxs[k]);
     } else {
       out = out.append(util.mangle_prefix(util.path_base(mod.imports[i].path)));
@@ -615,7 +617,7 @@ pub function assign_prefixes(imports: LoadedModule[]): string[] {
     pfxs = pfxs.append("");
     order = order.append(i);
     let j = order.len() - 1;
-    while (j > 0 && prefix_before(imports[order[j]], imports[order[j - 1]])) {
+    while j > 0 && prefix_before(imports[order[j]], imports[order[j - 1]]) {
       let prev = order[j - 1];
       order = order.with(j - 1, order[j]).with(j, prev);
       j -= 1;
@@ -624,7 +626,7 @@ pub function assign_prefixes(imports: LoadedModule[]): string[] {
   let used: string[] = [];
   for k in order {
     let base = imports[k].name;
-    if (imports[k].ident.len() > 0) {
+    if imports[k].ident.len() > 0 {
       base = util.path_base(imports[k].ident);
     }
     let pf = unique_prefix(util.mangle_prefix(base), used);
@@ -637,15 +639,15 @@ pub function assign_prefixes(imports: LoadedModule[]): string[] {
 function prefix_before(a: LoadedModule, b: LoadedModule): bool {
   let ak = a.ident;
   let bk = b.ident;
-  if (ak.len() == 0) {
+  if ak.len() == 0 {
     ak = a.name;
   }
-  if (bk.len() == 0) {
+  if bk.len() == 0 {
     bk = b.name;
   }
   let a_std = is_stdlib_ident(ak);
   let b_std = is_stdlib_ident(bk);
-  if (a_std != b_std) {
+  if a_std != b_std {
     return a_std;
   }
   return util.str_less(ak, bk);
@@ -662,7 +664,7 @@ function module_ids(imports: LoadedModule[]): string[] {
 // A callback names a function of its own module, so the target is mangled
 // with the declaration.
 function callback_target(fd: ast.FuncDecl, ctx: RewriteCtx): string {
-  if (fd.import_iface == parser.CALLBACK_IFACE) {
+  if fd.import_iface == parser.CALLBACK_IFACE {
     return mangle_bare(fd.import_wit, ctx);
   }
   return fd.import_wit;
@@ -677,42 +679,42 @@ function mangle_bare_value(name: string, ctx: RewriteCtx): string {
 }
 
 function resolve_bare(name: string, ctx: RewriteCtx, as_value: bool): string {
-  if (util.has_str(ctx.type_params, name)) {
+  if util.has_str(ctx.type_params, name) {
     return name;
   }
   let di = ctx.declnames.find(name);
-  if (di >= 0 && di < ctx.declnames_mangled.len()) {
+  if di >= 0 && di < ctx.declnames_mangled.len() {
     return ctx.declnames_mangled[di];
   }
   let iv = match_ivar(name, ctx);
-  if (as_value && iv.ambiguous) {
-    if (ctx.prefix.len() == 0) {
+  if as_value && iv.ambiguous {
+    if ctx.prefix.len() == 0 {
       return name;
     }
     return mangled_name(ctx.prefix, name);
   }
-  if (iv.mangled.len() > 0) {
+  if iv.mangled.len() > 0 {
     return iv.mangled;
   }
   return name;
 }
 
 function rewrite_written(w: string, ctx: RewriteCtx): string {
-  if (w.len() == 0) {
+  if w.len() == 0 {
     return w;
   }
   return rewrite_type_name(w, ctx);
 }
 
 function with_type_params(ctx: RewriteCtx, names: string[]): RewriteCtx {
-  if (names.len() == 0) {
+  if names.len() == 0 {
     return ctx;
   }
   return RewriteCtx { ...ctx, type_params: util.append_all(ctx.type_params, names) };
 }
 
 pub function rewrite_type_name(tn: string, ctx: RewriteCtx): string {
-  if (typeref.spelling_is_own(tn)) {
+  if typeref.spelling_is_own(tn) {
     return "own " + rewrite_type_spelling(typeref.spelling_without_own(tn), ctx);
   }
   return rewrite_type_spelling(tn, ctx);
@@ -727,20 +729,20 @@ function rewrite_type_spelling(tn: string, ctx: RewriteCtx): string {
 // depth at each level.
 function rewrite_type_arg(arg: typeref.TypeRef, ctx: RewriteCtx): string {
   let spelling = typeref.render_type_ref(arg);
-  if (typeref.spelling_is_own(spelling)) {
+  if typeref.spelling_is_own(spelling) {
     return rewrite_type_name(spelling, ctx);
   }
   return rewrite_type_parsed(spelling, arg, ctx);
 }
 
 function rewrite_type_parsed(tn: string, tref: typeref.TypeRef, ctx: RewriteCtx): string {
-  if (util.has_str(ctx.type_params, tref.base)) {
+  if util.has_str(ctx.type_params, tref.base) {
     return tn;
   }
-  if (tref.is_tuple) {
+  if tref.is_tuple {
     let out = "(";
     for ti in 0..tref.args.len() {
-      if (ti > 0) {
+      if ti > 0 {
         out += ", ";
       }
       out += rewrite_type_arg(tref.args[ti], ctx);
@@ -751,18 +753,18 @@ function rewrite_type_parsed(tn: string, tref: typeref.TypeRef, ctx: RewriteCtx)
     }
     return out;
   }
-  if (tref.is_fn) {
+  if tref.is_fn {
     let fout = "(";
     let fi = 0;
-    while (fi + 1 < tref.args.len()) {
-      if (fi > 0) {
+    while fi + 1 < tref.args.len() {
+      if fi > 0 {
         fout += ", ";
       }
       fout += rewrite_type_arg(tref.args[fi], ctx);
       fi += 1;
     }
     fout = fout + ") => " + rewrite_type_arg(tref.args[tref.args.len() - 1], ctx);
-    if (tref.is_once) {
+    if tref.is_once {
       fout = "once " + fout;
     }
     for fd in 0..tref.array_depth {
@@ -770,17 +772,17 @@ function rewrite_type_parsed(tn: string, tref: typeref.TypeRef, ctx: RewriteCtx)
     }
     return fout;
   }
-  if (!tref.is_tuple && !tref.is_fn && tref.args.len() == 0 && parser.dyn_trait_set(tref.base).len() > 0) {
+  if !tref.is_tuple && !tref.is_fn && tref.args.len() == 0 && parser.dyn_trait_set(tref.base).len() > 0 {
     let dout = canon_dyn(tref.base, ctx);
     for dd in 0..tref.array_depth {
       dout += "[]";
     }
     return dout;
   }
-  if (!tref.is_tuple && tref.args.len() > 0) {
+  if !tref.is_tuple && tref.args.len() > 0 {
     let gout = rewrite_type_name(tref.base, ctx) + "[";
     for gi in 0..tref.args.len() {
-      if (gi > 0) {
+      if gi > 0 {
         gout += ", ";
       }
       gout += rewrite_type_arg(tref.args[gi], ctx);
@@ -792,37 +794,37 @@ function rewrite_type_parsed(tn: string, tref: typeref.TypeRef, ctx: RewriteCtx)
     return gout;
   }
   let dot = util.index_of_byte(tn, b'.', 0);
-  if (dot >= 0) {
+  if dot >= 0 {
     let qual = slice_unchecked(tn, 0, dot);
-    if (is_in(qual, ctx.modnames)) {
+    if is_in(qual, ctx.modnames) {
       let prefix = resolve_prefix(qual, ctx);
       let rest = slice_unchecked(tn, dot + 1, tn.len());
       let member_dot = util.index_of_byte(rest, b'.', 0);
-      if (member_dot >= 0) {
+      if member_dot >= 0 {
         let en = lookup_reexport(prefix + util.NAME_SEP + slice_unchecked(rest, 0, member_dot), ctx);
         let owner = imported_enum_prefix(en, ctx);
-        if (owner.len() > 0) {
+        if owner.len() > 0 {
           return en + "." + mangled_name(owner, slice_unchecked(rest, member_dot + 1, rest.len()).to_owned());
         }
       }
       let rb = typeref.first_bracket(rest);
-      if (rb < 0) {
+      if rb < 0 {
         return lookup_reexport(util.mangled(prefix, rest), ctx);
       }
       let rbase = slice_unchecked(rest, 0, rb);
       return lookup_reexport(util.mangled(prefix, rbase), ctx) + slice_unchecked(rest, rb, rest.len());
     }
-    if (is_in(qual, ctx.enumnames)) {
+    if is_in(qual, ctx.enumnames) {
       return mangle_bare(qual.to_owned(), ctx) + "." + mangle_bare(slice_unchecked(tn, dot + 1, tn.len()).to_owned(), ctx);
     }
     return tn;
   }
   let br = typeref.first_bracket(tn);
-  if (br < 0) {
+  if br < 0 {
     return bare_type(tn, ctx);
   }
   let base = slice_unchecked(tn, 0, br);
-  if (ctx.declnames.has(base.to_owned())) {
+  if ctx.declnames.has(base.to_owned()) {
     return util.mangled(ctx.prefix, base) + slice_unchecked(tn, br, tn.len());
   }
   return tn;
@@ -831,14 +833,14 @@ function rewrite_type_parsed(tn: string, tref: typeref.TypeRef, ctx: RewriteCtx)
 // A variant under a built-in type's name does not take that name in a type.
 function bare_type(tn: string, ctx: RewriteCtx): string {
   let builtin = reserved.is_reserved_struct_name(tn) || reserved.is_reserved_enum_name(tn);
-  if (builtin && (util.has_str(ctx.own_variants, tn) || !ctx.declnames.has(tn))) {
+  if builtin && (util.has_str(ctx.own_variants, tn) || !ctx.declnames.has(tn)) {
     return tn;
   }
   return mangle_bare(tn, ctx);
 }
 
 function rewrite_variant_name(tn: string, ctx: RewriteCtx): string {
-  if (util.index_of_byte(tn, b'.', 0) < 0 && typeref.first_bracket(tn) < 0) {
+  if util.index_of_byte(tn, b'.', 0) < 0 && typeref.first_bracket(tn) < 0 {
     return mangle_bare(tn, ctx);
   }
   return rewrite_type_name(tn, ctx);
@@ -848,7 +850,7 @@ function rewrite_variant_name(tn: string, ctx: RewriteCtx): string {
 // imported module m. The parser cannot tell such a name from a variant.
 function names_imported_const(pv: ast.PatVariant, ctx: RewriteCtx): bool {
   let dot = util.index_of_byte(pv.type_name, b'.', 0);
-  if (dot <= 0 || !parser.is_name_pattern(pv)) {
+  if dot <= 0 || !parser.is_name_pattern(pv) {
     return false;
   }
   let qualifier = slice_unchecked(pv.type_name, 0, dot).to_owned();
@@ -856,9 +858,9 @@ function names_imported_const(pv: ast.PatVariant, ctx: RewriteCtx): bool {
 }
 
 function rewrite_pattern(p: ast.Pattern, line: i32, col: i32, ctx: RewriteCtx): ast.Pattern {
-  match (p) {
+  match p {
     ast.PatVariant(pv) => {
-      if (names_imported_const(pv, ctx)) {
+      if names_imported_const(pv, ctx) {
         return ast.PatLiteral(ast.PatLiteral { scalar_cells: [], lit: astbuild.e_ident_at(rewrite_variant_name(pv.type_name, ctx), line, col), range_hi: astbuild.e_bool(true), has_range: false, range_inclusive: false, at_binding: pv.at_binding });
       }
       let nested: ast.Pattern[] = [];
@@ -870,7 +872,7 @@ function rewrite_pattern(p: ast.Pattern, line: i32, col: i32, ctx: RewriteCtx): 
         tuple_patterns = tuple_patterns.append(rewrite_pattern(pat, line, col, ctx));
       }
       let cond = pv.lit_cond;
-      if (pv.has_lit_cond) {
+      if pv.has_lit_cond {
         cond = rewrite_expr(cond, ctx);
       }
       return ast.PatVariant(ast.PatVariant { ...pv, type_name: rewrite_variant_name(pv.type_name, ctx), nested: nested, tup_pats: tuple_patterns, lit_cond: cond });
@@ -892,10 +894,10 @@ function method_path_call(c: ast.ExprCall, ctx: RewriteCtx): Option[ast.Expr] {
   let ast.ExprIdent(id) = fa.obj else {
     return None;
   };
-  if (c.args.len() == 0 || parser.is_named_marker(c.args[0]) || ctx.locals.has(id.name) || !is_in(id.name, ctx.modnames)) {
+  if c.args.len() == 0 || parser.is_named_marker(c.args[0]) || ctx.locals.has(id.name) || !is_in(id.name, ctx.modnames) {
     return None;
   }
-  if (!ctx.method_paths.has(util.mangled(resolve_prefix(id.name, ctx), fa.field))) {
+  if !ctx.method_paths.has(util.mangled(resolve_prefix(id.name, ctx), fa.field)) {
     return None;
   }
   let rest: ast.Expr[] = [];
@@ -907,27 +909,27 @@ function method_path_call(c: ast.ExprCall, ctx: RewriteCtx): Option[ast.Expr] {
 }
 
 pub function rewrite_expr(e: ast.Expr, ctx: RewriteCtx): ast.Expr {
-  match (e) {
+  match e {
     ast.ExprIdent(id) => {
-      if (id.builtin || ctx.locals.has(id.name)) {
+      if id.builtin || ctx.locals.has(id.name) {
         return ast.ExprIdent(ast.ExprIdent { ...id });
       }
       return ast.ExprIdent(ast.ExprIdent { ...id, name: mangle_bare_value(id.name, ctx) });
     },
     ast.ExprFieldAccess(fa) => {
-      match (fa.obj) {
+      match fa.obj {
         ast.ExprIdent(id) => {
-          if (is_in(id.name, ctx.modnames) && !ctx.locals.has(id.name)) {
+          if is_in(id.name, ctx.modnames) && !ctx.locals.has(id.name) {
             let mangled = lookup_value(util.mangled(resolve_prefix(id.name, ctx), fa.field), ctx);
             // Primitive display bodies share the compiler's canonical ABI.
-            if (fa.field.starts_with("__primitive_")) {
+            if fa.field.starts_with("__primitive_") {
               mangled = fa.field;
             }
             // `ty: ""` and not `id.ty`: the result names a module-qualified
             // FUNCTION, so the module ident's own tag says nothing about it.
             return ast.ExprIdent(ast.ExprIdent { ...id, name: mangled, ty: "" });
           }
-          if (!ctx.locals.has(id.name) && is_in(id.name, ctx.enumnames)) {
+          if !ctx.locals.has(id.name) && is_in(id.name, ctx.enumnames) {
             return ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: ast.ExprIdent(ast.ExprIdent { ...id, name: mangle_bare(id.name, ctx) }), field: mangle_bare(fa.field, ctx) });
           }
         },
@@ -937,7 +939,7 @@ pub function rewrite_expr(e: ast.Expr, ctx: RewriteCtx): ast.Expr {
       if let ast.ExprFieldAccess(_) = fa.obj {
         if let ast.ExprIdent(id) = obj {
           let owner = imported_enum_prefix(id.name, ctx);
-          if (owner.len() > 0 && !ctx.locals.has(id.name)) {
+          if owner.len() > 0 && !ctx.locals.has(id.name) {
             return ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: obj, field: mangled_name(owner, fa.field) });
           }
         }
@@ -950,7 +952,7 @@ pub function rewrite_expr(e: ast.Expr, ctx: RewriteCtx): ast.Expr {
       }
       let args: ast.Expr[] = [];
       let i = 0;
-      while (i < c.args.len()) {
+      while i < c.args.len() {
         args = args.append(rewrite_expr(c.args[i], ctx));
         i += 1;
       }
@@ -965,7 +967,7 @@ pub function rewrite_expr(e: ast.Expr, ctx: RewriteCtx): ast.Expr {
     },
     ast.ExprUnary(u) => {
       let cast = u.cast;
-      if (cast.len() > 0) {
+      if cast.len() > 0 {
         cast = rewrite_type_name(cast, ctx);
       }
       return ast.ExprUnary(ast.with_cast(ast.rebuild_unary(u, rewrite_expr(u.operand, ctx), u.line, u.col, u.ty), cast));
@@ -989,7 +991,7 @@ pub function rewrite_expr(e: ast.Expr, ctx: RewriteCtx): ast.Expr {
     ast.ExprTuple(t) => {
       let elems: ast.Expr[] = [];
       let i = 0;
-      while (i < t.elements.len()) {
+      while i < t.elements.len() {
         elems = elems.append(rewrite_expr(t.elements[i], ctx));
         i += 1;
       }
@@ -998,7 +1000,7 @@ pub function rewrite_expr(e: ast.Expr, ctx: RewriteCtx): ast.Expr {
     ast.ExprArray(a) => {
       let elems: ast.Expr[] = [];
       let i = 0;
-      while (i < a.elements.len()) {
+      while i < a.elements.len() {
         elems = elems.append(rewrite_expr(a.elements[i], ctx));
         i += 1;
       }
@@ -1010,11 +1012,11 @@ pub function rewrite_expr(e: ast.Expr, ctx: RewriteCtx): ast.Expr {
         fvs = fvs.append(rewrite_expr(slit.field_values[i], ctx));
       }
       let new_base = slit.base;
-      if (slit.has_base) {
+      if slit.has_base {
         new_base = rewrite_expr(slit.base, ctx);
       }
       let owner = slit.enum_owner;
-      if (owner.len() > 0) {
+      if owner.len() > 0 {
         owner = mangle_bare(owner, ctx);
       }
       return ast.ExprStructLit(ast.ExprStructLit { ...slit, type_name: rewrite_literal_name(slit.type_name, ctx), enum_owner: owner, field_values: fvs, base: new_base, written: rewrite_written(slit.written, ctx) });
@@ -1045,7 +1047,7 @@ pub function rewrite_block(stmts: ast.Stmt[], ctx: RewriteCtx): ast.Stmt[] {
   let scope = ctx;
   for st in stmts {
     out = out.append(rewrite_stmt(st, scope));
-    match (st) {
+    match st {
       ast.StmtVar(v) => {
         scope = RewriteCtx { ...scope, locals: util.layers_grown(scope.locals, ast.append_var_names([], v)) };
       },
@@ -1057,14 +1059,14 @@ pub function rewrite_block(stmts: ast.Stmt[], ctx: RewriteCtx): ast.Stmt[] {
 
 // The struct name of a record pattern is a type name.
 function rewrite_destr(d: ast.Destr, ctx: RewriteCtx): ast.Destr {
-  if (d.record.len() == 0) {
+  if d.record.len() == 0 {
     return d;
   }
   return ast.Destr { ...d, record: rewrite_type_name(d.record, ctx) };
 }
 
 function rewrite_stmt(st: ast.Stmt, ctx: RewriteCtx): ast.Stmt {
-  match (st) {
+  match st {
     ast.StmtVar(v) => {
       return ast.StmtVar(ast.StmtVar {
         decl_id: v.decl_id,
@@ -1155,7 +1157,7 @@ function rewrite_tuple_arm(arm: ast.TupArm, ctx: RewriteCtx): ast.TupArm {
 }
 
 function rewrite_match_sugar(sg: ast.MatchSugar, ctx: RewriteCtx): ast.MatchSugar {
-  if (sg.arms.len() == 0 && sg.tup.len() == 0) {
+  if sg.arms.len() == 0 && sg.tup.len() == 0 {
     return sg;
   }
   let tuples: ast.TupArm[] = [];
@@ -1188,17 +1190,17 @@ function rewrite_type_name_list(list: string[], ctx: RewriteCtx): string[] {
 
 function canon_trait(d: string, ctx: RewriteCtx): string {
   let dot = d.len() - 1;
-  while (dot >= 0 && d[dot] != b'.') {
+  while dot >= 0 && d[dot] != b'.' {
     dot -= 1;
   }
-  if (dot < 0) {
-    if (ctx.prefix.len() == 0) {
+  if dot < 0 {
+    if ctx.prefix.len() == 0 {
       return d;
     }
     return ctx.prefix + "." + d;
   }
   let k = util.index_of_str(ctx.modnames, slice_unchecked(d, 0, dot).to_owned());
-  if (k < 0) {
+  if k < 0 {
     return d;
   }
   let name = slice_unchecked(d, dot + 1, d.len()).to_owned();
@@ -1212,7 +1214,7 @@ pub function canonical_imported_trait(prefix: string, name: string, keys: string
 function canon_derives(mod: ast.Module, derives: string[], ctx: RewriteCtx): string[] {
   let out: string[] = [];
   for d in derives {
-    if (parser.derive_qualifier_imported(mod, d)) {
+    if parser.derive_qualifier_imported(mod, d) {
       out = out.append(canon_trait(d, ctx));
     } else {
       out = out.append(parser.UNSEEN_DERIVE + d);
@@ -1223,15 +1225,15 @@ function canon_derives(mod: ast.Module, derives: string[], ctx: RewriteCtx): str
 
 function trait_module_of(im: ast.ImplInfo, ctx: RewriteCtx): string {
   let spelling = im.trait_spelling;
-  if (spelling.len() == 0) {
+  if spelling.len() == 0 {
     spelling = im.trait_name;
   }
   let canon = canon_trait(util.base_type_name(spelling), ctx);
   let dot = canon.len() - 1;
-  while (dot >= 0 && canon[dot] != b'.') {
+  while dot >= 0 && canon[dot] != b'.' {
     dot -= 1;
   }
-  if (dot < 0) {
+  if dot < 0 {
     return "";
   }
   return slice_unchecked(canon, 0, dot).to_owned();
@@ -1241,7 +1243,7 @@ function canon_dyn(set: string, ctx: RewriteCtx): string {
   let out = "dyn ";
   let first = true;
   for tr in parser.dyn_trait_set(set) {
-    if (!first) {
+    if !first {
       out += " + ";
     }
     let head = util.base_type_name(tr);
@@ -1266,7 +1268,7 @@ function rewrite_struct_fields(fields: ast.StructFieldDecl[], ctx: RewriteCtx): 
 
 function param_names(fd: ast.FuncDecl): string[] {
   let out: string[] = [];
-  if (fd.receiver_name.len() > 0) {
+  if fd.receiver_name.len() > 0 {
     out = out.append(fd.receiver_name);
   }
   for i in 0..fd.params.len() {
@@ -1281,13 +1283,13 @@ function rewrite_module_bodies(mod: ast.Module, ctx: RewriteCtx): ast.Module {
     let fd = mod.funcs[i];
     let tctx = with_type_params(ctx, fd.all_type_params);
     let new_name = fd.name;
-    if (fd.receiver_type == "") {
+    if fd.receiver_type == "" {
       new_name = mangle_bare(fd.name, ctx);
     }
     let bctx = RewriteCtx { ...tctx, locals: util.name_layers(param_names(fd)) };
     let bound_modules: string[] = [];
     for module in fd.bound_modules {
-      if (module.len() == 0) {
+      if module.len() == 0 {
         bound_modules = bound_modules.append(ctx.prefix);
       } else {
         bound_modules = bound_modules.append(module);
@@ -1420,7 +1422,7 @@ pub function flatten_qualified(mod: ast.Module, ids: string[], pfxs: string[], s
   let ivn: string[] = [];
   let ivm: string[] = [];
   for i in 0..ivars.mangled.len() {
-    if (!util.has_str(own, ivars.names.names[i])) {
+    if !util.has_str(own, ivars.names.names[i]) {
       ivn = ivn.append(ivars.names.names[i]);
       ivm = ivm.append(ivars.mangled[i]);
     }
@@ -1448,7 +1450,7 @@ function entry_shadow_names(names: string[]): string[] {
 function builtin_shadows(mod: ast.Module): string[] {
   let out: string[] = [];
   for fd in mod.funcs {
-    if (fd.receiver_type.len() == 0 && !fd.is_const && !fd.name.starts_with("__method_") && (builtinsigs.is_builtin(fd.name) || caps.is_builtin(fd.name)) && !util.has_str(out, fd.name)) {
+    if fd.receiver_type.len() == 0 && !fd.is_const && !fd.name.starts_with("__method_") && (builtinsigs.is_builtin(fd.name) || caps.is_builtin(fd.name)) && !util.has_str(out, fd.name) {
       out = out.append(fd.name);
     }
   }
@@ -1459,7 +1461,7 @@ function builtin_shadows(mod: ast.Module): string[] {
 // without qualifying names from imports that the driver has not loaded.
 pub function qualify_entry_builtins(mod: ast.Module): ast.Module {
   let shadows = builtin_shadows(mod);
-  if (shadows.len() == 0) {
+  if shadows.len() == 0 {
     return mod;
   }
   let empty: string[] = [];
@@ -1470,7 +1472,7 @@ pub function qualify_entry_builtins(mod: ast.Module): ast.Module {
 pub function collect_decl_names(mod: ast.Module): string[] {
   let names: string[] = [];
   for i in 0..mod.funcs.len() {
-    if (mod.funcs[i].receiver_type == "") {
+    if mod.funcs[i].receiver_type == "" {
       names = names.append(mod.funcs[i].name);
     }
   }
@@ -1494,7 +1496,7 @@ pub function collect_enum_names(mod: ast.Module): string[] {
 function unique_prefix(base: string, used: string[]): string {
   let cand = base;
   let k = 1;
-  while (is_in(cand, used)) {
+  while is_in(cand, used) {
     cand = base + "_" + util.i32_to_string(k);
     k += 1;
   }
@@ -1530,7 +1532,7 @@ function module_ctx(mod: ast.Module, prefix: string, ids: string[], pfxs: string
 function variant_names(mod: ast.Module): string[] {
   let names: string[] = [];
   for sd in mod.structs {
-    if (sd.enum_owner.len() > 0) {
+    if sd.enum_owner.len() > 0 {
       names = names.append(sd.name);
     }
   }
@@ -1542,7 +1544,7 @@ struct TraitDefaultIn { key: string, params: string[], consts: string[], method:
 function module_trait_defaults(mod: ast.Module, ctx: RewriteCtx, acc: TraitDefaultIn[]): TraitDefaultIn[] {
   for td in mod.trait_decls {
     for m in td.methods {
-      if (m.body.len() > 0) {
+      if m.body.len() > 0 {
         let tctx = with_type_params(with_type_params(ctx, td.type_params), m.all_type_params);
         let bctx = RewriteCtx { ...tctx, locals: util.name_layers(param_names(m)) };
         let rm = ast.FuncDecl { ...m, params: rewrite_params(m.params, bctx), ret_type: rewrite_type_name(m.ret_type, tctx), ret_fn_ret: rewrite_type_name(m.ret_fn_ret, tctx), ret_fn_param_types: rewrite_type_name_list(m.ret_fn_param_types, tctx), body: rewrite_block(m.body, bctx), module: ctx.prefix };
@@ -1556,10 +1558,10 @@ function module_trait_defaults(mod: ast.Module, ctx: RewriteCtx, acc: TraitDefau
 function inherit_trait_defaults(mod: ast.Module, own: string, defaults: TraitDefaultIn[]): ast.Module {
   let funcs = mod.funcs;
   for im in mod.impls {
-    if (im.trait_name.len() > 0 && im.trait_module != own) {
+    if im.trait_name.len() > 0 && im.trait_module != own {
       let key = parser.impl_trait_key(im);
       for d in defaults {
-        if (d.key == key && util.index_of_str(im.method_names, d.method.name) < 0) {
+        if d.key == key && util.index_of_str(im.method_names, d.method.name) < 0 {
           funcs = funcs.append(ast.FuncDecl { ...parser.inherit_default(d.method, d.params, d.consts, im), module: d.method.module, impl_trait: im.trait_name });
         }
       }
@@ -1606,20 +1608,20 @@ function disambiguate_methods(mod: ast.Module, ns: string, claimed: util.NameInd
   let out: ast.FuncDecl[] = [];
   let added = util.name_index([]);
   let i = 0;
-  while (i < mod.funcs.len()) {
+  while i < mod.funcs.len() {
     let fd = mod.funcs[i];
-    if (fd.receiver_type.len() == 0) {
+    if fd.receiver_type.len() == 0 {
       out = out.append(fd);
       i += 1;
       continue;
     }
     let base = util.base_type_name(fd.receiver_type);
-    if (fd.impl_trait.len() == 0) {
+    if fd.impl_trait.len() == 0 {
       base = parser.receiver_namespace(fd.receiver_type);
     }
     let key = base + "." + fd.name;
-    if (!claimed.has(key)) {
-      if (!added.has(key)) {
+    if !claimed.has(key) {
+      if !added.has(key) {
         added = util.grown(added, key);
       }
       out = out.append(fd);
@@ -1628,7 +1630,7 @@ function disambiguate_methods(mod: ast.Module, ns: string, claimed: util.NameInd
     }
     let renamed = ns + "." + fd.name;
     let rkey = base + "." + renamed;
-    if (claimed.has(rkey) || added.has(rkey)) {
+    if claimed.has(rkey) || added.has(rkey) {
       out = out.append(fd);
       i += 1;
       continue;
@@ -1648,14 +1650,14 @@ function disambiguate_methods(mod: ast.Module, ns: string, claimed: util.NameInd
 struct TraitModules { ids: util.NameIndex, names: util.NameIndex }
 
 function (index: TraitModules) lookup(im: ast.Import): Option[i32] {
-  if (im.resolved.len() > 0) {
+  if im.resolved.len() > 0 {
     let i = index.ids.find(im.resolved);
-    if (i >= 0) {
+    if i >= 0 {
       return Some(i);
     }
   }
   let k = index.names.find(util.path_base(im.path));
-  if (k < 0) {
+  if k < 0 {
     return None;
   }
   return Some(k);
@@ -1684,9 +1686,9 @@ function desugar_imported_trait_params(entry: ast.Module, imports: LoadedModule[
   let index = TraitModules { ids: util.name_index(ids), names: util.name_index(names) };
   let out: LoadedModule[] = [];
   for lm in imports {
-    out = out.append(LoadedModule { ...lm, mod: parser.desugar_trait_params(lm.mod, imported_trait_spellings(lm.mod, imports, index), true) });
+    out = out.append(LoadedModule { ...lm, mod: traitparams.desugar_trait_params(lm.mod, imported_trait_spellings(lm.mod, imports, index), true) });
   }
-  return (parser.desugar_trait_params(entry, imported_trait_spellings(entry, imports, index), true), out);
+  return (traitparams.desugar_trait_params(entry, imported_trait_spellings(entry, imports, index), true), out);
 }
 
 pub struct Qualifiers { aliases: string[], prefixes: string[], own: string, reexport_keys: string[], reexport_targets: string[] }
@@ -1705,7 +1707,7 @@ pub function bundle_qualifiers(entry: ast.Module, imports: LoadedModule[]): Qual
 
 pub function qualified_name(q: Qualifiers, alias: string, name: string): string {
   let i = util.index_of_str(q.aliases, alias);
-  if (i < 0) {
+  if i < 0 {
     return "";
   }
   return decltypes.follow_reexports(util.mangled(q.prefixes[i], name), q.reexport_keys, q.reexport_targets);
@@ -1784,15 +1786,15 @@ pub function bundle_with_prefixes(entry0: ast.Module, imports0: LoadedModule[], 
   let closure: ast.Import[] = [];
   let closure_paths: string[] = [];
   for ci in 0..entry.imports.len() {
-    if (util.index_of_str(closure_paths, entry.imports[ci].path) < 0) {
+    if util.index_of_str(closure_paths, entry.imports[ci].path) < 0 {
       closure_paths = closure_paths.append(entry.imports[ci].path);
       closure = closure.append(entry.imports[ci]);
     }
   }
   for cm in 0..imports.len() {
     let cmi = 0;
-    while (cmi < imports[cm].mod.imports.len()) {
-      if (util.index_of_str(closure_paths, imports[cm].mod.imports[cmi].path) < 0) {
+    while cmi < imports[cm].mod.imports.len() {
+      if util.index_of_str(closure_paths, imports[cm].mod.imports[cmi].path) < 0 {
         closure_paths = closure_paths.append(imports[cm].mod.imports[cmi].path);
         closure = closure.append(imports[cm].mod.imports[cmi]);
       }
@@ -1815,7 +1817,7 @@ pub function bundle_with_prefixes(entry0: ast.Module, imports0: LoadedModule[], 
     todo_sites: e.todo_sites,
     sights: module_sights(entry, imports, graph, ids, pfxs, rx),
   };
-  let read = parser.rewrite_assoc_const_reads(parser.substitute_const_refs(merged, merged_const_table(funcs, inferred)));
+  let read = consttable.rewrite_assoc_const_reads(consttable.substitute_const_refs(merged, merged_const_table(funcs, inferred)));
   let settled = ast.Module { ...read, funcs: settle.settle_funcs(read.funcs, read.structs) };
   return streamsig.lower_stream_signatures(parser.route_inherited_defaults(dyntraits.resolve_dyn_traits(settled)));
 }
@@ -1830,9 +1832,9 @@ function mangled_substituted_consts(imports: LoadedModule[], pfxs: string[], ent
   return util.append_all(out, entry.substituted_consts);
 }
 
-function merged_const_table(funcs: ast.FuncDecl[], inferred: string[]): parser.ConstTable {
+function merged_const_table(funcs: ast.FuncDecl[], inferred: string[]): consttable.ConstTable {
   let nothing: string[] = [];
-  return parser.inferred_const_table(funcs, inferred, parser.ConstTable { names: nothing, values: [] });
+  return consttable.inferred_const_table(funcs, inferred, consttable.ConstTable { names: nothing, values: [] });
 }
 
 pub struct ReexportTable { keys: string[], targets: string[] }
@@ -1842,28 +1844,28 @@ pub struct ReexportTable { keys: string[], targets: string[] }
 pub function is_method_path(mod: ast.Module, name: string): bool {
   let method = false;
   for fd in mod.funcs {
-    if (fd.name == name) {
-      if (fd.receiver_name.len() == 0) {
+    if fd.name == name {
+      if fd.receiver_name.len() == 0 {
         return false;
       }
       method = method || fd.is_pub;
     }
   }
-  if (!method) {
+  if !method {
     return false;
   }
   for sd in mod.structs {
-    if (sd.name == name) {
+    if sd.name == name {
       return false;
     }
   }
   for en in mod.enums {
-    if (en.name == name) {
+    if en.name == name {
       return false;
     }
   }
   for im in mod.imports {
-    if (im.is_reexport && util.has_str(im.reexport_names, name)) {
+    if im.is_reexport && util.has_str(im.reexport_names, name) {
       return false;
     }
   }
@@ -1876,7 +1878,7 @@ function imported_consts(imports: LoadedModule[], pfxs: string[]): util.NameInde
   let names: string[] = [];
   for i in 0..imports.len() {
     for fd in imports[i].mod.funcs {
-      if (fd.is_const && fd.receiver_type.len() == 0) {
+      if fd.is_const && fd.receiver_type.len() == 0 {
         names = names.append(util.mangled(pfxs[i], fd.name));
       }
     }
@@ -1888,11 +1890,11 @@ function method_paths(imports: LoadedModule[], pfxs: string[]): util.NameIndex {
   let keys = util.name_index([]);
   for i in 0..imports.len() {
     for fd in imports[i].mod.funcs {
-      if (fd.receiver_name.len() == 0) {
+      if fd.receiver_name.len() == 0 {
         continue;
       }
       let key = util.mangled(pfxs[i], fd.name);
-      if (!keys.has(key) && is_method_path(imports[i].mod, fd.name)) {
+      if !keys.has(key) && is_method_path(imports[i].mod, fd.name) {
         keys = util.grown(keys, key);
       }
     }
@@ -1907,13 +1909,13 @@ pub function build_reexports(imports: LoadedModule[], ids: string[], pfxs: strin
     let ns = pfxs[i];
     let imps = imports[i].mod.imports;
     for j in 0..imps.len() {
-      if (imps[j].is_reexport) {
+      if imps[j].is_reexport {
         let ok: i32 = -1;
-        if (imps[j].resolved.len() > 0) {
+        if imps[j].resolved.len() > 0 {
           ok = util.index_of_str(ids, imps[j].resolved);
         }
         let origin = util.mangle_prefix(util.path_base(imps[j].path));
-        if (ok >= 0) {
+        if ok >= 0 {
           origin = pfxs[ok];
         }
         let names = imps[j].reexport_names;
@@ -1937,7 +1939,7 @@ function with_reexported_variants(rx: ReexportTable, imports: LoadedModule[], pf
     let ns = slice_unchecked(rx.keys[k], 0, rx.keys[k].len() - mangled_tail(rx.targets[k]).len() + 2).to_owned();
     for i in 0..imports.len() {
       for sd in imports[i].mod.structs {
-        if (sd.enum_owner.len() > 0 && util.mangled(pfxs[i], sd.enum_owner) == enum_name) {
+        if sd.enum_owner.len() > 0 && util.mangled(pfxs[i], sd.enum_owner) == enum_name {
           keys = keys.append(ns + sd.name);
           targets = targets.append(util.mangled(pfxs[i], sd.name));
         }
@@ -1950,7 +1952,7 @@ function with_reexported_variants(rx: ReexportTable, imports: LoadedModule[], pf
 // The name after the last separator of a mangled name, with that separator.
 function mangled_tail(mangled: string): string {
   let at = mangled.len() - util.NAME_SEP.len();
-  while (at > 0 && !util.str_eq_at(mangled, at, util.NAME_SEP)) {
+  while at > 0 && !util.str_eq_at(mangled, at, util.NAME_SEP) {
     at -= 1;
   }
   return slice_unchecked(mangled, at, mangled.len()).to_owned();
@@ -1985,8 +1987,8 @@ pub function bundle_per_module(entry0: ast.Module, imports0: LoadedModule[], tar
   let table = merged_const_table(all_funcs, inferred);
   let out: PerModule[] = [];
   for j in 0..imports.len() {
-    out = out.append(PerModule { ns: pfxs[j], ident: imports[j].ident, mod: streamsig.lower_stream_signatures(parser.rewrite_assoc_const_reads(parser.substitute_const_refs(mods[j], table))), is_entry: false });
+    out = out.append(PerModule { ns: pfxs[j], ident: imports[j].ident, mod: streamsig.lower_stream_signatures(consttable.rewrite_assoc_const_reads(consttable.substitute_const_refs(mods[j], table))), is_entry: false });
   }
-  out = out.append(PerModule { ns: "__entry", ident: "", mod: streamsig.lower_stream_signatures(parser.rewrite_assoc_const_reads(parser.substitute_const_refs(e, table))), is_entry: true });
+  out = out.append(PerModule { ns: "__entry", ident: "", mod: streamsig.lower_stream_signatures(consttable.rewrite_assoc_const_reads(consttable.substitute_const_refs(e, table))), is_entry: true });
   return out;
 }

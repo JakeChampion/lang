@@ -4,7 +4,7 @@ import "../ssainlineuniqueisa" as registers;
 import "std/string";
 
 function require(ok: bool): () {
-  if (!ok) {
+  if !ok {
     print("capacity instruction program controls failed");
     exit(167);
   }
@@ -28,14 +28,14 @@ function arithmetic_pairs(width: i32, suffix: string, regs: string[], i: i32, j:
   for mnemonic in ["sub", "add", "and", "bsr"] {
     let a = sample(mnemonic + suffix + " " + regs[i] + ", " + regs[j]);
     require(a.kind == kind && a.width == width && a.source == i && a.destination == j);
-    kind = if (kind == 11) { 8 } else { kind + 1 };
+    kind = if kind == 11 { 8 } else { kind + 1 };
   }
 }
 
 function shifts(width: i32, suffix: string, reg: string, i: i32): () {
   for mnemonic in ["shl", "shr"] {
     let shift = sample(mnemonic + suffix + " %cl, " + reg);
-    require(shift.kind == (if (mnemonic == "shl") { 13 } else { 14 }) && shift.width == width && shift.source == 1 && shift.destination == i);
+    require(shift.kind == (if mnemonic == "shl" { 13 } else { 14 }) && shift.width == width && shift.source == 1 && shift.destination == i);
   }
 }
 
@@ -43,7 +43,7 @@ function unary_moves(width: i32, suffix: string, reg: string, i: i32): () {
   let neg = sample("neg" + suffix + " " + reg);
   require(neg.kind == 12 && neg.width == width && neg.source == i && neg.destination == i);
   shifts(width, suffix, reg, i);
-  if (width == 64) {
+  if width == 64 {
     let push = sample("pushq " + reg);
     let pop = sample("popq " + reg);
     require(push.kind == 6 && push.width == 64 && push.source == i);
@@ -54,7 +54,7 @@ function unary_moves(width: i32, suffix: string, reg: string, i: i32): () {
 function moves(): () {
   for width in [32, 64] {
     let regs = registers.registers(false, width);
-    let suffix = if (width == 32) { "l" } else { "q" };
+    let suffix = if width == 32 { "l" } else { "q" };
     for i in 0..regs.len() {
       let j = (i + 1) % regs.len();
       move_pair(width, suffix, regs, i, j);
@@ -85,8 +85,8 @@ function indexed_address(): () {
 function immediates(): () {
   for n in [-2147483648, -1, 0, 1, 256, 65535, 65536, 2147483647] {
     for suffix in ["q", "l"] {
-      let reg = if (suffix == "q") { "%rcx" } else { "%ecx" };
-      let w = if (suffix == "q") { 64 } else { 32 };
+      let reg = if suffix == "q" { "%rcx" } else { "%ecx" };
+      let w = if suffix == "q" { 64 } else { 32 };
       immediate_pair(suffix, reg, w, n);
     }
   }
@@ -129,7 +129,7 @@ pub function run(output: string): () {
   let at = 0;
   for op in p.ops {
     require(op.kind == kinds[at]);
-    if (op.kind == 17) {
+    if op.kind == 17 {
       require(op.target >= 0 && op.target < p.ops.len() && p.ops[op.target].kind == 1);
       require(body.lines[at].ends_with(body.lines[op.target].split(":")[0]));
     }

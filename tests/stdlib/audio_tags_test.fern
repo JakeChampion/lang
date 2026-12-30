@@ -82,7 +82,7 @@ function test_id3v22(): test.TestOutcome {
 function test_id3v1(): test.TestOutcome {
   let field = (s: string, width: i32): u8[] => {
     let out = bytes_of(s);
-    while (out.len() < width) {
+    while out.len() < width {
       out = out.append(0u8);
     }
     return out;
@@ -95,7 +95,7 @@ function test_id3v1(): test.TestOutcome {
 function test_genres(): test.TestOutcome {
   let tcon = (text: string): string => tags.read(id3(3u8, 0u8, frame3("TCON", 0u8, bytes_of(text)))).genre;
   let v1 = bytes_of("TAG");
-  while (v1.len() < 127) {
+  while v1.len() < 127 {
     v1 = v1.append(0u8);
   }
   v1 = v1.append(8u8);
@@ -185,7 +185,7 @@ function test_flac(): test.TestOutcome {
 
 function chunk(id: string, body: u8[]): u8[] {
   let out = joined([bytes_of(id), wire.put_le([], body.len() as u64, 4), body]);
-  if (body.len() % 2 == 1) {
+  if body.len() % 2 == 1 {
     out = out.append(0u8);
   }
   return out;
@@ -377,7 +377,7 @@ function test_comment_length_bounds(): test.TestOutcome {
     let body = joined([wire.put_le([], 0u64, 4), wire.put_le([], 3u64, 4), comment("TITLE=kept"), wire.put_le([], n, 4)]);
     let flac = flac_block(4u8, body);
     let ogg = opus_comments(body);
-    if (tags.flac(flac).title != "kept" || tags.ogg(ogg).title != "kept" || tags.picture(ogg).len() != 0) {
+    if tags.flac(flac).title != "kept" || tags.ogg(ogg).title != "kept" || tags.picture(ogg).len() != 0 {
       return test.fail("a comment length loses a prior field");
     }
   }
@@ -389,7 +389,7 @@ function test_vendor_length_bounds(): test.TestOutcome {
     let body = joined([wire.put_le([], n, 4), wire.put_le([], 2u64, 4)]);
     let flac = flac_block(4u8, body);
     let ogg = opus_comments(body);
-    if (!tags.flac(flac).empty() || !tags.ogg(ogg).empty() || tags.picture(ogg).len() != 0) {
+    if !tags.flac(flac).empty() || !tags.ogg(ogg).empty() || tags.picture(ogg).len() != 0 {
       return test.fail("a vendor length reads outside its block");
     }
   }
@@ -400,10 +400,10 @@ function test_id3_frame_length_bounds(): test.TestOutcome {
   for n in bound_lengths() {
     let bad = joined([bytes_of("TPE1"), wire.put_be([], n, 4), [0u8, 0u8]]);
     let file = id3(3u8, 0u8, joined([frame3("TIT2", 0u8, bytes_of("kept")), bad]));
-    if (tags.read(file).title != "kept" || tags.picture(file).len() != 0) {
+    if tags.read(file).title != "kept" || tags.picture(file).len() != 0 {
       return test.fail("an ID3 frame length loses a prior field");
     }
-    if (!tags.read(id3(3u8, 64u8, wire.put_be([], n, 4))).empty()) {
+    if !tags.read(id3(3u8, 64u8, wire.put_be([], n, 4))).empty() {
       return test.fail("an ID3 extension length reads outside its tag");
     }
   }
@@ -415,7 +415,7 @@ function test_id3_picture_length_bounds(): test.TestOutcome {
   let art = joined([[0u8], bytes_of("image/jpeg"), [0u8, 3u8, 0u8], image()]);
   for n in bound_lengths() {
     let frame = joined([bytes_of("APIC"), wire.put_be([], n, 4), [0u8, 0u8], art]);
-    if (shown(tags.picture(id3(3u8, 0u8, frame))) != shown(image())) {
+    if shown(tags.picture(id3(3u8, 0u8, frame))) != shown(image()) {
       return test.fail("an ID3 picture length loses its available bytes");
     }
   }
@@ -428,11 +428,11 @@ function test_flac_picture_length_bounds(): test.TestOutcome {
   for n in bound_lengths() {
     let mime = joined([wire.put_be([], 3u64, 4), wire.put_be([], n, 4)]);
     let description = joined([wire.put_be([], 3u64, 4), wire.put_be([], 0u64, 4), wire.put_be([], n, 4)]);
-    if (tags.picture(flac_block(6u8, mime)).len() != 0 || tags.picture(flac_block(6u8, description)).len() != 0) {
+    if tags.picture(flac_block(6u8, mime)).len() != 0 || tags.picture(flac_block(6u8, description)).len() != 0 {
       return test.fail("a FLAC picture header reads outside its block");
     }
     let block = joined([wire.put_be([], 3u64, 4), wire.put_be([], 0u64, 4), wire.put_be([], 0u64, 4), wire.put_be([], 1u64, 4), wire.put_be([], 1u64, 4), wire.put_be([], 24u64, 4), wire.put_be([], 0u64, 4), wire.put_be([], n, 4), image()]);
-    if (shown(tags.picture(flac_block(6u8, block))) != shown(image())) {
+    if shown(tags.picture(flac_block(6u8, block))) != shown(image()) {
       return test.fail("a FLAC picture length loses its available bytes");
     }
   }
@@ -443,13 +443,13 @@ function test_riff_length_bounds(): test.TestOutcome {
   for n in [0u64, 1u64].concat(bound_lengths()) {
     let unknown = riff(joined([bytes_of("JUNK"), wire.put_le([], n, 4)]));
     let info = joined([bytes_of("INFO"), chunk("INAM", bytes_of("kept\x00")), bytes_of("IART"), wire.put_le([], n, 4)]);
-    if (!tags.wav(unknown).empty() || tags.wav(riff(chunk("LIST", info))).title != "kept") {
+    if !tags.wav(unknown).empty() || tags.wav(riff(chunk("LIST", info))).title != "kept" {
       return test.fail("a RIFF length loses a prior field");
     }
   }
   for n in bound_lengths() {
     let list = joined([bytes_of("LIST"), wire.put_le([], n, 4), bytes_of("INFO"), chunk("INAM", bytes_of("kept\x00"))]);
-    if (tags.wav(riff(list)).title != "kept") {
+    if tags.wav(riff(list)).title != "kept" {
       return test.fail("a clipped RIFF list loses its available fields");
     }
   }
@@ -467,11 +467,11 @@ function test_mp4_length_bounds(): test.TestOutcome {
     let moov = sized_box(bytes_of("moov"), n, udta);
     let file = joined([box(bytes_of("ftyp"), bytes_of("M4A ")), moov]);
     let cover = metadata(sized_box(bytes_of("covr"), n, sized_box(bytes_of("data"), n, joined([[0u8, 0u8, 0u8, 13u8, 0u8, 0u8, 0u8, 0u8], image()]))));
-    if (tags.read(file).title != "kept" || tags.mp4(moov).title != "kept" || shown(tags.picture(cover)) != shown(image())) {
+    if tags.read(file).title != "kept" || tags.mp4(moov).title != "kept" || shown(tags.picture(cover)) != shown(image()) {
       return test.fail("a clipped MP4 box loses its available fields");
     }
     let skip = joined([sized_box(bytes_of("free"), n, []), moov]);
-    if (!tags.mp4(skip).empty()) {
+    if !tags.mp4(skip).empty() {
       return test.fail("an MP4 skip reads outside its box");
     }
   }
@@ -487,7 +487,7 @@ function test_tag_prefix_bounds(): test.TestOutcome {
       // Both readers must return for every incomplete prefix.
       let text = tags.read(prefix);
       let picture = tags.picture(prefix);
-      if (text.title.len() > 4 || picture.len() != 0) {
+      if text.title.len() > 4 || picture.len() != 0 {
         return test.fail("a truncated tag invents bytes");
       }
       prefix = prefix.append(b);
@@ -519,7 +519,7 @@ function mutation_fixtures(): u8[][] {
 function bounded(t: tags.Tags, n: i32): bool {
   let limit = 3 * n + 32;
   for text in [t.title, t.artist, t.album, t.album_artist, t.genre, t.lyrics] {
-    if (text.len() > limit) {
+    if text.len() > limit {
       return false;
     }
   }
@@ -533,21 +533,21 @@ function test_tag_mutations(): test.TestOutcome {
   let fresh = tags.Tags { ...tags.none(), title: "new" };
   let seed = 9029u32;
   for file in mutation_fixtures() {
-    if (tags.read(file).empty() || tags.picture(file).len() == 0 && !wire.tag(file, 0, "RIFF")) {
+    if tags.read(file).empty() || tags.picture(file).len() == 0 && !wire.tag(file, 0, "RIFF") {
       return test.fail("a mutation fixture gives no tags");
     }
     for _ in 0..96 {
       seed = seed * 1664525u32 + 1013904223u32;
       let at = (seed >> 8) as i32 % file.len();
       let changed = file.with(at, file[at] ^ 1u8 << (seed & 7u32) as u8);
-      if (!bounded(tags.read(changed), changed.len())) {
+      if !bounded(tags.read(changed), changed.len()) {
         return test.fail("a mutated tag gives a field that is not bounded at byte " + at.to_string());
       }
-      if (tags.picture(changed).len() > changed.len()) {
+      if tags.picture(changed).len() > changed.len() {
         return test.fail("a mutated tag gives a picture larger than its input at byte " + at.to_string());
       }
       if let Some(out) = tags.retagged(changed, fresh) {
-        if (tags.read(out).title != "new") {
+        if tags.read(out).title != "new" {
           return test.fail("a mutated tag loses the new title at byte " + at.to_string());
         }
       }
@@ -570,7 +570,7 @@ function test_retagged_length_bounds(): test.TestOutcome {
         return test.fail("a malformed field prevents the tag update");
       };
       let t = tags.read(out);
-      if (t.title != "new" || t.lyrics != "kept") {
+      if t.title != "new" || t.lyrics != "kept" {
         return test.fail("a malformed field loses a prior retained field");
       }
     }
@@ -578,7 +578,7 @@ function test_retagged_length_bounds(): test.TestOutcome {
     let Some(out) = tags.retagged(bad_vendor, fresh) else {
       return test.fail("a malformed vendor prevents the tag update");
     };
-    if (tags.read(out).title != "new") {
+    if tags.read(out).title != "new" {
       return test.fail("a malformed vendor loses the new title");
     }
   }
@@ -588,15 +588,15 @@ function test_retagged_length_bounds(): test.TestOutcome {
 // The packets of the Ogg file `file`. The reader checks the checksum and
 // the sequence number of each page.
 function ogg_packets(file: [u8]): Result[u8[][], string] {
-  let d = match (ogg.decoder(ogg.default_limits())) { Ok(value) => value, Err(_) => { return Err("no reader"); } };
+  let d = match ogg.decoder(ogg.default_limits()) { Ok(value) => value, Err(_) => { return Err("no reader"); } };
   let out: u8[][] = [];
   let at = 0;
   let more = true;
-  while (more) {
-    let (next, used, page) = match (d.feed(file[at:])) { Ok(value) => value, Err(_) => { return Err("a bad page at " + at.to_string()); } };
+  while more {
+    let (next, used, page) = match d.feed(file[at:]) { Ok(value) => value, Err(_) => { return Err("a bad page at " + at.to_string()); } };
     d = next;
     at += used;
-    match (page) {
+    match page {
       Some(p) => {
         for k in p.packets {
           out = out.append(k.bytes);
@@ -607,18 +607,18 @@ function ogg_packets(file: [u8]): Result[u8[][], string] {
       }
     }
   }
-  if (at != file.len() || d.finish().is_err()) {
+  if at != file.len() || d.finish().is_err() {
     return Err("an incomplete page at the end");
   }
   return Ok(out);
 }
 
 function same_bytes(a: [u8], b: [u8]): bool {
-  if (a.len() != b.len()) {
+  if a.len() != b.len() {
     return false;
   }
   for i in 0..a.len() {
-    if (a[i] != b[i]) {
+    if a[i] != b[i] {
       return false;
     }
   }
@@ -627,11 +627,11 @@ function same_bytes(a: [u8], b: [u8]): bool {
 
 // Each packet of `after` is that of `before`, but for the comment packet.
 function same_but_comments(before: u8[][], after: u8[][]): bool {
-  if (before.len() != after.len()) {
+  if before.len() != after.len() {
     return false;
   }
   for i in 0..before.len() {
-    if (i != 1 && !same_bytes(before[i], after[i])) {
+    if i != 1 && !same_bytes(before[i], after[i]) {
       return false;
     }
   }
@@ -642,13 +642,13 @@ function ogg_file_retag(file: [u8], t: tags.Tags): string {
   let Some(out) = tags.retagged(file, t) else {
     return "no file";
   };
-  let before = match (ogg_packets(file)) { Ok(value) => value, Err(e) => { return "the old file: " + e; } };
-  let after = match (ogg_packets(out)) { Ok(value) => value, Err(e) => { return "the new file: " + e; } };
-  if (!same_but_comments(before, after)) {
+  let before = match ogg_packets(file) { Ok(value) => value, Err(e) => { return "the old file: " + e; } };
+  let after = match ogg_packets(out) { Ok(value) => value, Err(e) => { return "the new file: " + e; } };
+  if !same_but_comments(before, after) {
     return "the packets changed";
   }
   let got = tags.read(out);
-  if (got.title != t.title || got.artist != t.artist || got.album != t.album || got.track != t.track || got.year != t.year) {
+  if got.title != t.title || got.artist != t.artist || got.album != t.album || got.track != t.track || got.year != t.year {
     return "the tags are " + show(got);
   }
   return "";
@@ -669,7 +669,7 @@ function test_writing_ogg_files(): test.TestOutcome {
   for (name, file) in [("Vorbis", vorbis), ("Opus", opus.bytes)] {
     for t in [fresh, long] {
       let wrong = ogg_file_retag(file, t);
-      if (wrong.len() > 0) {
+      if wrong.len() > 0 {
         return test.fail(name + " with an album of " + t.album.len().to_string() + " bytes: " + wrong);
       }
     }

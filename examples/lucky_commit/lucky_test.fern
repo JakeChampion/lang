@@ -102,7 +102,7 @@ function foo_message(): string {
 function test_nonce_header_replaced(): test.TestOutcome {
   let first = lucky.process_header(unsigned_commit("", "")).with_padding(0x5a5a);
   let again = lucky.process_header(first);
-  if (again.commit.len() != first.len()) {
+  if again.commit.len() != first.len() {
     return test.fail("a second run changed the length of the commit");
   }
   return check_layout(again, nonced_commit(spaces(41), tabs(), foo_message()));
@@ -117,10 +117,10 @@ function test_nonce_header_signed(): test.TestOutcome {
 function test_search_with_nonce_header(): test.TestOutcome {
   let p = lucky.process_header(unsigned_commit("", ""));
   let job = lucky.job(lucky.Algo.Sha1, p, spec_of(lucky.Algo.Sha1, "000"));
-  match (lucky.search(job, 0, 1 as i64 << 20, 2, 1 as i64 << 16)) {
+  match lucky.search(job, 0, 1 as i64 << 20, 2, 1 as i64 << 16) {
     Some(found) => {
       let commit = p.with_padding(found);
-      if (!commit.ends_with("\n\n" + foo_message())) {
+      if !commit.ends_with("\n\n" + foo_message()) {
         return test.assert_eq(commit, nonced_commit("", "", foo_message()));
       }
       return test.assert_true(lucky.object_hex(lucky.Algo.Sha1, commit).starts_with("000"));
@@ -144,17 +144,17 @@ function check_processed(input: string, expected: string): test.TestOutcome {
 }
 
 function check_layout(p: lucky.Processed, expected: string): test.TestOutcome {
-  if (p.with_padding(0xffffffffffff) != p.commit) {
+  if p.with_padding(0xffffffffffff) != p.commit {
     return test.fail("the all-tabs specifier does not give the processed commit");
   }
-  if ((p.header_len + p.padding_at) % 64 != 0) {
+  if (p.header_len + p.padding_at) % 64 != 0 {
     return test.fail("the dynamic padding is not 64-byte aligned");
   }
   return test.assert_eq(p.commit, expected);
 }
 
 function spec_of(algo: lucky.Algo, s: string): lucky.Spec {
-  return match (lucky.parse_spec(algo, s)) {
+  return match lucky.parse_spec(algo, s) {
     Ok(spec) => spec,
     Err(e) => {
       eprint("bad spec " + s + ": " + e.message());
@@ -168,10 +168,10 @@ function spec_of(algo: lucky.Algo, s: string): lucky.Spec {
 function check_search(algo: lucky.Algo, input: string, prefix: string, start: i64, count: i64, expected: string, hash: u32[]): test.TestOutcome {
   let p = lucky.process(input);
   let job = lucky.job(algo, p, spec_of(algo, prefix));
-  match (lucky.search(job, start, count, 2, 37)) {
+  match lucky.search(job, start, count, 2, 37) {
     Some(found) => {
       let commit = p.with_padding(found);
-      if (commit != expected) {
+      if commit != expected {
         return test.assert_eq(commit, expected);
       }
       return test.assert_eq_array(lucky.object_hash(algo, commit), hash);
@@ -216,7 +216,7 @@ function test_sha256_lane_ranges(): test.TestOutcome {
     let n = 16i64 + lane as i64;
     let hash = lucky.object_hex(lucky.Algo.Sha256, p.with_padding(n));
     let j = lucky.job(lucky.Algo.Sha256, p, spec_of(lucky.Algo.Sha256, hash));
-    if (lucky.search_range(j, 9, 18) != Some(n) || lucky.search_range(j, n + 1, 1) != None || lucky.search_range(j, n - 1, 1) != None) {
+    if lucky.search_range(j, 9, 18) != Some(n) || lucky.search_range(j, n + 1, 1) != None || lucky.search_range(j, n - 1, 1) != None {
       return test.fail("SHA-256 lane range");
     }
   }
@@ -248,11 +248,11 @@ function test_search_after_many_iterations(): test.TestOutcome {
   let hash: u32[] = [0x000000a2 as u32, 0x56d137b6 as u32, 0xcf22aa10 as u32, 0xf59b0c5f as u32, 0xecb860b6 as u32];
   let p = lucky.process(unsigned_commit("", ""));
   let job = lucky.job(lucky.Algo.Sha1, p, spec_of(lucky.Algo.Sha1, "000000"));
-  match (lucky.search(job, 0, 1 as i64 << 24, 4, 1 as i64 << 20)) {
+  match lucky.search(job, 0, 1 as i64 << 24, 4, 1 as i64 << 20) {
     Some(found) => {
       let commit = p.with_padding(found);
       let expected = unsigned_commit(spaces(61), "\t\t\t\t\t\t \t \t\t\t    \t \t \t\t\t\t                        ");
-      if (commit != expected) {
+      if commit != expected {
         return test.assert_eq(commit, expected);
       }
       return test.assert_eq_array(lucky.object_hash(lucky.Algo.Sha1, commit), hash);
@@ -291,9 +291,9 @@ function test_static_padding_lengths(): test.TestOutcome {
 }
 
 function check_spec(algo: lucky.Algo, s: string, data: u32[], mask: u32[]): test.TestOutcome {
-  match (lucky.parse_spec(algo, s)) {
+  match lucky.parse_spec(algo, s) {
     Ok(spec) => {
-      if (spec.mask != mask) {
+      if spec.mask != mask {
         return test.assert_eq_array(spec.mask, mask);
       }
       return test.assert_eq_array(spec.data, data);
@@ -305,7 +305,7 @@ function check_spec(algo: lucky.Algo, s: string, data: u32[], mask: u32[]): test
 }
 
 function check_spec_error(algo: lucky.Algo, s: string, expected: string): test.TestOutcome {
-  match (lucky.parse_spec(algo, s)) {
+  match lucky.parse_spec(algo, s) {
     Ok(_) => {
       return test.fail(s + " parsed");
     },

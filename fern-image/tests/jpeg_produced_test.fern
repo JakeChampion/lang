@@ -13,13 +13,13 @@ function never(): bool {
 function table(ac: bool): header.HuffmanTable {
   let symbols: u8[] = [];
   for value in 0..256 {
-    if (!ac && value <= 11 || ac && ((value & 15) >= 1 && (value & 15) <= 10 || value == 0 || value == 240)) {
+    if !ac && value <= 11 || ac && ((value & 15) >= 1 && (value & 15) <= 10 || value == 0 || value == 240) {
       symbols = symbols.append(value as u8);
     }
   }
   let counts: u8[] = [];
   for i in 0..16 {
-    counts = counts.append(if (i == 7) { symbols.len() as u8 } else { 0 });
+    counts = counts.append(if i == 7 { symbols.len() as u8 } else { 0 });
   }
   return header.HuffmanTable { counts: counts, symbols: symbols };
 }
@@ -35,7 +35,7 @@ function quantizers(): u8[] {
 function values(count: i32): i32[] {
   let output: i32[] = [];
   for i in 0..count * 64 {
-    output = output.append(if (i % 64 == 0) { i / 64 * 37 % 2048 - 1024 } else if (i % 7 == 0) { i % 63 - 31 } else { 0 });
+    output = output.append(if i % 64 == 0 { i / 64 * 37 % 2048 - 1024 } else if i % 7 == 0 { i % 63 - 31 } else { 0 });
   }
   return output;
 }
@@ -53,11 +53,11 @@ function produced(input: [i32], restart: i32, limit: i32, cancelled: () => bool)
 }
 
 function equal(a: [u8], b: [u8]): bool {
-  if (a.len() != b.len()) {
+  if a.len() != b.len() {
     return false;
   }
   for i in 0..a.len() {
-    if (a[i] != b[i]) {
+    if a[i] != b[i] {
       return false;
     }
   }
@@ -74,13 +74,13 @@ function parity(): test.TestOutcome {
       let Ok(output) = produced(input, restart, 65536, never) else {
         return test.fail("produced entropy output");
       };
-      if (!equal(old, output)) {
+      if !equal(old, output) {
         return test.fail("complete produced entropy bytes");
       }
-      if (!match (produced(input, restart, output.len() - 1, never)) { Err(writer.ProducerEncode(writer.Limit)) => true, _ => false }) {
+      if !match produced(input, restart, output.len() - 1, never) { Err(writer.ProducerEncode(writer.Limit)) => true, _ => false } {
         return test.fail("produced byte limit below exact output");
       }
-      if (!match (produced(input, restart, output.len(), never)) { Ok(v) => equal(v, output), _ => false }) {
+      if !match produced(input, restart, output.len(), never) { Ok(v) => equal(v, output), _ => false } {
         return test.fail("produced exact byte limit");
       }
     }
@@ -100,7 +100,7 @@ function counts(): test.TestOutcome {
         return Ok(());
       },
     );
-    if (!match (result) { Ok(_) => declared == 2, Err(writer.ProducerEncode(writer.Shape)) => declared != 2, _ => false }) {
+    if !match result { Ok(_) => declared == 2, Err(writer.ProducerEncode(writer.Shape)) => declared != 2, _ => false } {
       return test.fail("exact producer block count");
     }
   }
@@ -114,7 +114,7 @@ function counts(): test.TestOutcome {
         return Ok(());
       },
     );
-    if (!match (result) { Err(writer.ProducerEncode(writer.Shape)) => true, _ => false }) {
+    if !match result { Err(writer.ProducerEncode(writer.Shape)) => true, _ => false } {
       return test.fail("ignored shape failure poisons producer");
     }
   }
@@ -131,7 +131,7 @@ function failures(): test.TestOutcome {
         return Err("producer failure");
       },
     );
-    if (!match (result) { Err(writer.ProducerEncode(writer.Limit)) => limit < 8192, Err(writer.ProducerSource(e)) => limit == 8192 && e == "producer failure", _ => false }) {
+    if !match result { Err(writer.ProducerEncode(writer.Limit)) => limit < 8192, Err(writer.ProducerSource(e)) => limit == 8192 && e == "producer failure", _ => false } {
       return test.fail("first codec error precedes producer error");
     }
   }
@@ -144,7 +144,7 @@ function failures(): test.TestOutcome {
       return Ok(());
     },
   );
-  return test.assert_true(match (result) { Err(writer.ProducerEncode(writer.Coefficient)) => true, _ => false });
+  return test.assert_true(match result { Err(writer.ProducerEncode(writer.Coefficient)) => true, _ => false });
 }
 
 function cancellation(): test.TestOutcome {
@@ -163,7 +163,7 @@ function cancellation(): test.TestOutcome {
       calls.set(calls.get() + 1);
       return calls.get() == stop;
     };
-    if (!match (produced(input, 1, 8192, cancel)) { Err(writer.ProducerEncode(writer.Cancelled)) => true, _ => false }) {
+    if !match produced(input, 1, 8192, cancel) { Err(writer.ProducerEncode(writer.Cancelled)) => true, _ => false } {
       return test.fail("every producer cancellation checkpoint");
     }
   }
@@ -184,7 +184,7 @@ function admission(): test.TestOutcome {
         return Ok(());
       },
     );
-    if (!match (result) { Err(writer.ProducerEncode(writer.Shape)) => true, _ => false }) {
+    if !match result { Err(writer.ProducerEncode(writer.Shape)) => true, _ => false } {
       return test.fail("producer count before callbacks");
     }
   }
@@ -203,7 +203,7 @@ function lifetime(): test.TestOutcome {
   let Err(writer.ProducerSource(late)) = result else {
     return test.fail("consumer retained as producer error");
   };
-  if (!match (late(input)) { Err(writer.Shape) => true, _ => false }) {
+  if !match late(input) { Err(writer.Shape) => true, _ => false } {
     return test.fail("consumer closes after producer return");
   }
   let Ok(output) = produced(input, 0, 8192, never) else {
@@ -229,7 +229,7 @@ function ignored_cancel(): test.TestOutcome {
       return Ok(());
     },
   );
-  return test.assert_true(match (result) { Err(writer.ProducerEncode(writer.Cancelled)) => true, _ => false });
+  return test.assert_true(match result { Err(writer.ProducerEncode(writer.Cancelled)) => true, _ => false });
 }
 
 function produced_frame(input: [i32], tables: frame.Tables, options: frame.Options, cancelled: () => bool): Result[u8[], frame.ProducedError[writer.EncodeError]] {
@@ -257,14 +257,14 @@ function frames(): test.TestOutcome {
       let Ok(output) = produced_frame(input, tables, options, never) else {
         return test.fail("produced frame output");
       };
-      if (!equal(output, wanted)) {
+      if !equal(output, wanted) {
         return test.fail("complete produced frame bytes");
       }
       let exact = frame.Options { ...options, max_output_bytes: output.len() };
-      if (!match (produced_frame(input, tables, exact, never)) { Ok(v) => equal(v, wanted), _ => false }) {
+      if !match produced_frame(input, tables, exact, never) { Ok(v) => equal(v, wanted), _ => false } {
         return test.fail("exact produced frame limit");
       }
-      if (!match (produced_frame(input, tables, frame.Options { ...exact, max_output_bytes: output.len() - 1 }, never)) { Err(frame.FrameEncode(frame.Limit)) => true, _ => false }) {
+      if !match produced_frame(input, tables, frame.Options { ...exact, max_output_bytes: output.len() - 1 }, never) { Err(frame.FrameEncode(frame.Limit)) => true, _ => false } {
         return test.fail("produced frame limit below exact bytes");
       }
     }
@@ -277,7 +277,7 @@ function planes(): test.TestOutcome {
   let input: u8[] = [99];
   for y in 0..9 {
     for x in 0..12 {
-      input = input.append(if (x < 9) { (x * 37 + y * 17 + 11) as u8 } else { 77 });
+      input = input.append(if x < 9 { (x * 37 + y * 17 + 11) as u8 } else { 77 });
     }
   }
   input = input.append(88);
@@ -305,25 +305,25 @@ function planes(): test.TestOutcome {
       let Ok(wanted) = frame.encode_blocks(collected.value, tables, wanted_config, never) else {
         return test.fail("plane frame baseline");
       };
-      if (!equal(output, wanted)) {
+      if !equal(output, wanted) {
         return test.fail("plane output matches complete coefficients");
       }
       let shared = cell_new(output);
       let changed = output.with(0, 0);
-      if (changed[0] != 0 || shared.get()[0] != 255) {
+      if changed[0] != 0 || shared.get()[0] != 255 {
         return test.fail("plane output aliases");
       }
       let exact = plane.Options { ...config, max_output_bytes: output.len() };
-      if (!match (plane.encode(input[1:106], layout, edge, tables, exact, never)) { Ok(v) => equal(v, wanted), _ => false }) {
+      if !match plane.encode(input[1:106], layout, edge, tables, exact, never) { Ok(v) => equal(v, wanted), _ => false } {
         return test.fail("exact direct plane byte limit");
       }
-      if (!match (plane.encode(input[1:106], layout, edge, tables, plane.Options { ...exact, max_output_bytes: output.len() - 1 }, never)) { Err(plane.PlaneFrame(frame.Limit)) => true, _ => false }) {
+      if !match plane.encode(input[1:106], layout, edge, tables, plane.Options { ...exact, max_output_bytes: output.len() - 1 }, never) { Err(plane.PlaneFrame(frame.Limit)) => true, _ => false } {
         return test.fail("direct plane limit below exact bytes");
       }
     }
   }
   for i in 0..input.len() {
-    if (input[i] != retained.get()[i]) {
+    if input[i] != retained.get()[i] {
       return test.fail("direct plane input aliases");
     }
   }
@@ -349,11 +349,11 @@ function plane_controls(): test.TestOutcome {
       calls.set(calls.get() + 1);
       return calls.get() == stop;
     };
-    if (!match (plane.encode(input, layout, blocks.Constant(255), tables, options, cancel)) {
+    if !match plane.encode(input, layout, blocks.Constant(255), tables, options, cancel) {
       Err(plane.PlaneFrame(frame.Cancelled)) => true,
       Err(plane.PlanePrepare(plane_coefficients.Cancelled)) => true,
       _ => false,
-    }) {
+    } {
       return test.fail("every direct plane cancellation checkpoint");
     }
   }
@@ -362,10 +362,10 @@ function plane_controls(): test.TestOutcome {
     calls.set(calls.get() + 1);
     return true;
   };
-  if (!match (plane.encode([], layout, blocks.Replicate, tables, options, cancel)) { Err(plane.PlanePrepare(plane_coefficients.Block(blocks.Storage))) => true, _ => false }) {
+  if !match plane.encode([], layout, blocks.Replicate, tables, options, cancel) { Err(plane.PlanePrepare(plane_coefficients.Block(blocks.Storage))) => true, _ => false } {
     return test.fail("plane storage precedes callbacks");
   }
-  if (!match (plane.encode(input, layout, blocks.Replicate, tables, plane.Options { ...options, max_blocks: 0 }, cancel)) { Err(plane.PlanePrepare(plane_coefficients.Limit)) => true, _ => false }) {
+  if !match plane.encode(input, layout, blocks.Replicate, tables, plane.Options { ...options, max_blocks: 0 }, cancel) { Err(plane.PlanePrepare(plane_coefficients.Limit)) => true, _ => false } {
     return test.fail("plane block limit precedes callbacks");
   }
   return test.assert_true(calls.get() == 0);

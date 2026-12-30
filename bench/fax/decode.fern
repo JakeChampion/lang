@@ -10,7 +10,7 @@ import "std/option";
 function number_of(digits: string): i32 {
   let n = 0;
   for b in digits.as_bytes() {
-    if (b < 48u8 || b > 57u8) {
+    if b < 48u8 || b > 57u8 {
       return 1;
     }
     n = n * 10 + (b - 48u8) as i32;
@@ -30,7 +30,7 @@ function black(rows: [u8]): i64 {
 
 function main(): i32 {
   let a = args();
-  if (a.len() != 5) {
+  if a.len() != 5 {
     eprint("usage: decode RUNS SCHEME COLUMNS FILE");
     return 2;
   }
@@ -38,7 +38,7 @@ function main(): i32 {
     eprint("decode: cannot read " + a[4]);
     return 1;
   };
-  let scheme = if (a[2] == "g4") { fax.TwoD } else if (a[2] == "g3") { fax.OneD } else { fax.Mixed };
+  let scheme = if a[2] == "g4" { fax.TwoD } else if a[2] == "g3" { fax.OneD } else { fax.Mixed };
   let o = fax.options(scheme, number_of(a[3]));
   let least = 0i64;
   let rows = 0;
@@ -47,8 +47,8 @@ function main(): i32 {
     let start = clock.monotonic_nanos();
     let d = fax.decode(data, o);
     let spent = clock.monotonic_nanos() - start;
-    least = if (run == 0) { spent } else { least.min(spent) };
-    if (d.error.is_some()) {
+    least = if run == 0 { spent } else { least.min(spent) };
+    if d.error.is_some() {
       eprint("decode: the data have an error");
       return 1;
     }

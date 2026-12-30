@@ -27,10 +27,10 @@ function test_zlib_compress_large(): test.TestOutcome {
   let sums: u32[] = [3194363883u32, 2462813959u32, 2462813959u32, 3424483598u32, 3342601976u32, 3676517670u32, 2839550783u32, 2839550783u32, 2839550783u32];
   for k in 0..9 {
     let z = deflate.zlib_compress(big, levels[k]);
-    if (z.len() != sizes[k] || crc32.new().update(z).finish() != sums[k]) {
+    if z.len() != sizes[k] || crc32.new().update(z).finish() != sums[k] {
       return test.fail("zlib_compress of a large input at level " + levels[k].to_string());
     }
-    if (deflate.zlib_decode(z, 1000000).unwrap_or([]) != big) {
+    if deflate.zlib_decode(z, 1000000).unwrap_or([]) != big {
       return test.fail("the stream of level " + levels[k].to_string() + " reads back");
     }
   }
@@ -47,7 +47,7 @@ function test_zlib_compress_bytes(): test.TestOutcome {
     }
   }
   let want_all = "6360646266616563e7e0e4e2e6e1e5e3171014121611151397909492969195935750545256515553d7d0d4d2d6d1d5d33730343236313533b7b0b4b2b6b1b5b37770747276717573f7f0f4f2f6f1f5f30f080c0a0e090d0b8f888c8a8e898d8b4f484c4a4e494d4bcfc8cccacec9cdcb2f282c2a2e292d2bafa8acaaaea9adab6f686c6a6e696d6befe8eceaeee9edeb9f3071d2e42953a74d9f3173d6ec3973e7cd5fb070d1e2254b972d5fb172d5ea356bd7addfb071d3e62d5bb76ddfb173d7ee3d7bf7ed3f70f0d0e123478f1d3f71f2d4e93367cf9dbf70f1d2e52b57af5dbf71f3d6ed3b77efdd7ff0f0d1e3274f9f3d7ff1f2d5eb376fdfbdfff0f1d3e72f5fbf7dfff1f3d7ef3f7ffffd6718f5ff88";
-  if (hex.encode(deflate.zlib_compress(all, 1)) != "7801" + want_all + "8e7f00a0627e90" || hex.encode(deflate.zlib_compress(all, 6)) != "789c" + want_all + "f63f00a0627e90") {
+  if hex.encode(deflate.zlib_compress(all, 1)) != "7801" + want_all + "8e7f00a0627e90" || hex.encode(deflate.zlib_compress(all, 6)) != "789c" + want_all + "f63f00a0627e90" {
     return test.fail("zlib_compress of each byte value");
   }
   return test.pass();
@@ -79,7 +79,7 @@ function test_zlib_compress_rooms(): test.TestOutcome {
     sum = sum.update(z);
     total += z.len();
   }
-  if (sum.finish() != 2204823324u32 || total != 6709376) {
+  if sum.finish() != 2204823324u32 || total != 6709376 {
     return test.fail("the stored streams of " + rooms.len().to_string() + " spaces are not those of zlib");
   }
   return test.pass();
@@ -96,12 +96,12 @@ function test_zlib_dictionary(): test.TestOutcome {
   for k in 0..3 {
     let z = zd.set_dictionary(zd.start(zd.zlib(zd.new()), levels[k], zd.DEFAULT_STRATEGY), dict, 0, dict.len());
     z = zd.input(z, data, 0, data.len());
-    while (!zd.done(z)) {
+    while !zd.done(z) {
       z = zd.deflate(zd.Z { ...z, avail: 7 }, zd.FINISH);
     }
     let (_, out) = zd.take(z);
     let got = hex.encode(out);
-    if (got != want[k]) {
+    if got != want[k] {
       return test.fail("the stream after a dictionary at level " + levels[k].to_string() + ": " + got);
     }
   }
@@ -116,10 +116,10 @@ function test_zlib_compress_stored(): test.TestOutcome {
   let streams = [deflate.zlib_compress_in(big, 0, 4096), deflate.zlib_compress_in(big, 0, 100), deflate.zlib_compress(big, 0)];
   let sums: u32[] = [2017006377u32, 2017006377u32, 218202111u32];
   for k in 0..3 {
-    if (streams[k].len() != 78016 || crc32.new().update(streams[k]).finish() != sums[k]) {
+    if streams[k].len() != 78016 || crc32.new().update(streams[k]).finish() != sums[k] {
       return test.fail("the stored stream " + k.to_string() + " is not that of zlib");
     }
-    if (deflate.zlib_decode(streams[k], 1000000).unwrap_or([]) != big) {
+    if deflate.zlib_decode(streams[k], 1000000).unwrap_or([]) != big {
       return test.fail("the stored stream " + k.to_string() + " reads back");
     }
   }

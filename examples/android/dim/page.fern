@@ -79,14 +79,14 @@ pub function start(phone: Phone): Model {
   let now = phone.minute();
   let again = k.int("boots", -1i64) == boot as i64;
   let on = k.flag("on", false) && (again || set.boot);
-  let seen = if (again || set.boot) { k.int("seen", now).min(now) } else { now };
+  let seen = if again || set.boot { k.int("seen", now).min(now) } else { now };
   let m = Model { set: set, on: on, ready: false, stopped: k.flag("stopped", true), page: Home, light: dim.Light { raw: 0.0, level: 0.0 }, bright: false, seen: seen, boot: boot, shown: Shown { color: 0, note: "", tile: UNKNOWN, sensor: false, store: "" } };
   return clocked(m, now);
 }
 
 // The state at the minute `now`, after the schedule.
 function clocked(own m: Model, now: i64): own Model {
-  match (dim.scheduled(m.set, m.seen, now)) {
+  match dim.scheduled(m.set, m.seen, now) {
     Some(on) => {
       return Model { ...m, on: on, seen: now };
     },
@@ -106,14 +106,14 @@ function percent(part: f64, most: i32): i32 {
 
 // The settings after a move of a time slider on the page of a time.
 function timed(m: Model, hour: Option[i32], minute: Option[i32]): dim.Settings {
-  let old = if (m.page == OnTime) { m.set.on_at } else { m.set.off_at };
+  let old = if m.page == OnTime { m.set.on_at } else { m.set.off_at };
   let at = hour.unwrap_or(old / 60) * 60 + minute.unwrap_or(old % 60);
-  return if (m.page == OnTime) { dim.Settings { ...m.set, on_at: at } } else { dim.Settings { ...m.set, off_at: at } };
+  return if m.page == OnTime { dim.Settings { ...m.set, on_at: at } } else { dim.Settings { ...m.set, off_at: at } };
 }
 
 pub function update(own m: Model, msg: Msg): own Model {
   let set = m.set;
-  match (msg) {
+  match msg {
     // The shortcut button of Android turns the accessibility service off and
     // on, so a service that comes back turns the darker screen on.
     Overlay(ready) => {
@@ -170,7 +170,7 @@ pub function update(own m: Model, msg: Msg): own Model {
       return with(m, dim.Settings { ...set, smooth: !set.smooth });
     },
     Lux(raw) => {
-      let level = if (set.smooth) { m.light.level } else { raw };
+      let level = if set.smooth { m.light.level } else { raw };
       return Model { ...m, light: dim.Light { raw: raw, level: level } };
     },
     Tick => {
@@ -191,7 +191,7 @@ pub function update(own m: Model, msg: Msg): own Model {
 }
 
 function before(p: Page): Page {
-  return if (p == OnTime || p == OffTime) { More } else { Home };
+  return if p == OnTime || p == OffTime { More } else { Home };
 }
 
 // Whether the overlay darkens the screen now.
@@ -205,15 +205,15 @@ function store_of(m: Model): kv.Store {
 
 // What the phone shows for the state `m`.
 function wanted_note(m: Model): Option[Note] {
-  if (!m.on || !m.ready || m.set.notice == dim.Hidden) {
+  if !m.on || !m.ready || m.set.notice == dim.Hidden {
     return None;
   }
-  let text = if (m.bright) { "Paused: the room is bright" } else { "Screen darker by " + m.set.dark.to_string() + "%" };
+  let text = if m.bright { "Paused: the room is bright" } else { "Screen darker by " + m.set.dark.to_string() + "%" };
   return Some(Note { text: text, quiet: m.set.notice == dim.Quiet, buttons: m.set.buttons });
 }
 
 function note_key(n: Option[Note]): string {
-  return match (n) {
+  return match n {
     Some(it) => it.text + "|" + it.quiet.to_string() + it.buttons.to_string(),
     None => "",
   };
@@ -226,27 +226,27 @@ pub function effects(own m: Model, phone: Phone): own Model {
   let out = clocked(m, now);
   let old = out.shown;
   let sensor = out.set.light && out.on && out.ready;
-  if (sensor != old.sensor) {
+  if sensor != old.sensor {
     sensor = phone.sensor(sensor);
   }
   let bright = sensor && dim.bright(out.set, out.light, out.bright);
   out = Model { ...out, bright: bright };
-  let color = if (dims(out)) { dim.color(out.set) } else { 0 };
-  if (color != old.color) {
+  let color = if dims(out) { dim.color(out.set) } else { 0 };
+  if color != old.color {
     phone.paint(color);
   }
   let note = wanted_note(out);
   let key = note_key(note);
-  if (key != old.note) {
+  if key != old.note {
     phone.note(note);
   }
-  let state = if (!out.ready) { "Open the app first" } else if (out.on) { out.set.dark.to_string() + "%" } else { "Off" };
-  if (state != old.tile) {
+  let state = if !out.ready { "Open the app first" } else if out.on { out.set.dark.to_string() + "%" } else { "Off" };
+  if state != old.tile {
     phone.tile(out.ready, out.on, state);
   }
   let k = store_of(out);
   let text = k.encode();
-  if (text != old.store) {
+  if text != old.store {
     phone.save(k.set_int("seen", now));
   }
   return Model { ...out, shown: Shown { color: color, note: key, tile: state, sensor: sensor, store: text } };
@@ -255,10 +255,10 @@ pub function effects(own m: Model, phone: Phone): own Model {
 // The milliseconds to the next Tick, or -1 for none. The schedule looks at
 // the clock each half minute.
 pub function wait(m: Model): i32 {
-  if (m.shown.sensor && m.light.level != m.light.raw) {
+  if m.shown.sensor && m.light.level != m.light.raw {
     return dim.STEP_MS;
   }
-  return if (m.set.auto_on || m.set.auto_off) { 30000 } else { -1 };
+  return if m.set.auto_on || m.set.auto_off { 30000 } else { -1 };
 }
 
 function section(label: string): ui.El[Msg] {
@@ -271,7 +271,7 @@ function words(title: string, about: string): ui.El[Msg] {
 
 // A row with a switch. A tap on any part of it gives the message `m`.
 function switch_row(title: string, about: string, on: bool, m: Msg): ui.El[Msg] {
-  let state = if (on) { "on" } else { "off" };
+  let state = if on { "on" } else { "off" };
   return ui.row([words(title, about), ui.toggle(on, title, m)]).aligned(ui.CENTER).spaced(16.0).padding_xy(0.0, 12.0).wide().on_tap(m).described(title + ", " + state);
 }
 
@@ -280,7 +280,7 @@ function time_row(title: string, at: i32, page: Page): ui.El[Msg] {
 }
 
 function choice(title: string, on: bool, m: Msg): ui.El[Msg] {
-  let state = if (on) { "selected" } else { "not selected" };
+  let state = if on { "selected" } else { "not selected" };
   return ui.row([ui.radio(on, title, m), ui.text(title).wide()]).aligned(ui.CENTER).wide().on_tap(m).described(title + ", " + state);
 }
 
@@ -301,13 +301,13 @@ function setup(): ui.El[Msg] {
 function swatch(i: i32, m: Model): ui.El[Msg] {
   let t = dim.tints()[i];
   let picked = i == m.set.tint;
-  let fill = if (i == 0) { draw.rgb(0, 0, 0) } else { draw.rgb(t.color >> 16 & 255, t.color >> 8 & 255, t.color & 255) };
+  let fill = if i == 0 { draw.rgb(0, 0, 0) } else { draw.rgb(t.color >> 16 & 255, t.color >> 8 & 255, t.color & 255) };
   let dot: ui.El[Msg] = ui.box().width(30.0).height(30.0).rounded(15.0).background(fill).border(ui.OUTLINE, 1.0);
   let ring: ui.El[Msg] = ui.row([dot]).centered().width(40.0).height(40.0).rounded(20.0);
-  if (picked) {
+  if picked {
     ring = ring.border(ui.PRIMARY, 3.0);
   }
-  let state = if (picked) { "selected" } else { "not selected" };
+  let state = if picked { "selected" } else { "not selected" };
   return ui.column([ring, ui.text(t.name).sized(12.0).colored(ui.MUTED).fitted()]).aligned(ui.CENTER).spaced(4.0).grow(1.0).on_tap(Tint(i)).described(t.name + " tint, " + state);
 }
 
@@ -317,10 +317,10 @@ function amount(title: string, value: i32): ui.El[Msg] {
 
 function home(m: Model): ui.El[Msg][] {
   let kids: ui.El[Msg][] = [];
-  if (!m.ready) {
+  if !m.ready {
     kids = kids.append(setup());
   }
-  let about = if (m.on && m.bright) { "Paused: the room is bright" } else if (m.on) { "On" } else { "Off" };
+  let about = if m.on && m.bright { "Paused: the room is bright" } else if m.on { "On" } else { "Off" };
   kids = kids.append(ui.card([switch_row("Darker screen", about, m.on, Turn)]).wide());
   kids = kids.append(ui.card([amount("Darkness", m.set.dark), ui.slider(m.set.dark as f64 / (dim.DARKEST as f64), (part: f64): Msg => Dark(part)).described("Darkness")]).wide());
   let swatches: ui.El[Msg][] = [];
@@ -328,7 +328,7 @@ function home(m: Model): ui.El[Msg][] {
     swatches = swatches.append(swatch(i, m));
   }
   let tint: ui.El[Msg][] = [ui.text("Colour"), ui.row(swatches).wide()];
-  if (m.set.tint > 0) {
+  if m.set.tint > 0 {
     tint = tint.append(amount("Strength of the colour", m.set.strength)).append(ui.slider(m.set.strength as f64 / (dim.STRONGEST as f64), (part: f64): Msg => Strength(part)).described("Strength of the colour"));
   }
   kids = kids.append(ui.card(tint).spaced(12.0).wide());
@@ -336,7 +336,7 @@ function home(m: Model): ui.El[Msg][] {
 }
 
 function limit_text(lux: i32): string {
-  return match (lux) {
+  return match lux {
     3 => "A dark room",
     10 => "A small lamp",
     30 => "A dim room",
@@ -357,7 +357,7 @@ function lux_text(raw: f64): string {
 function limit_at(lux: i32): i32 {
   let all = dim.limits();
   for i in 0..all.len() {
-    if (all[i] >= lux) {
+    if all[i] >= lux {
       return i;
     }
   }
@@ -387,10 +387,10 @@ function more(m: Model): ui.El[Msg][] {
     section("Auto pause"),
     switch_row("Pause in bright places", "Uses the light sensor while the darker screen is on", set.light, Light),
   ];
-  if (set.light) {
+  if set.light {
     kids = kids.append(ui.row([ui.text("Pause above").wide(), ui.text(limit_text(set.lux) + ", " + set.lux.to_string() + " lux").weighted(500)]).wide().spaced(12.0));
     kids = kids.append(ui.slider(at as f64 / (top as f64), (part: f64): Msg => Limit(dim.limits()[percent(part, dim.limits().len() - 1)])).described("Pause above"));
-    let now = if (m.shown.sensor) { "The sensor reads " + lux_text(m.light.raw) + " lux now." } else { "Turn the darker screen on to see what the sensor reads." };
+    let now = if m.shown.sensor { "The sensor reads " + lux_text(m.light.raw) + " lux now." } else { "Turn the darker screen on to see what the sensor reads." };
     kids = kids.append(ui.text(now).sized(14.0).colored(ui.MUTED));
     kids = kids.append(switch_row("Ignore short changes", "A shadow or a passing light does not change the screen", set.smooth, Smooth));
   }
@@ -416,7 +416,7 @@ function gear_on(background: i32): (i32) => (draw.Frame, i32, i32, i32, i32) => 
 }
 
 pub function view(m: Model, s: ui.Screen): ui.El[Msg] {
-  return match (m.page) {
+  return match m.page {
     Home => {
       let gear: ui.El[Msg] = ui.tinted("gear", ui.INK, gear_on(s.theme.background));
       framed("Fern Dim", None, [gear.width(48.0).height(48.0).on_tap(Open(More)).described("Settings")], "home", home(m))
@@ -429,7 +429,7 @@ pub function view(m: Model, s: ui.Screen): ui.El[Msg] {
 
 pub function program(phone: Phone): ui.Program[Model, Msg] {
   return ui.program(view, (own m: Model, msg: Msg): own Model => {
-    match (msg) {
+    match msg {
       Settings => {
         phone.open_settings();
       },
@@ -437,12 +437,12 @@ pub function program(phone: Phone): ui.Program[Model, Msg] {
         phone.open_info();
       },
       Turn => {
-        if (!m.on && m.set.notice != dim.Hidden) {
+        if !m.on && m.set.notice != dim.Hidden {
           phone.ask();
         }
       },
       _ => {}
     }
     return update(m, msg);
-  }).with_effects((own m: Model): own Model => effects(m, phone)).with_tick(wait, Tick).with_back((m: Model): Option[Msg] => if (m.page == Home) { None } else { Some(Back) }).with_theme((dark: bool): ui.Theme => ui.seeded(draw.rgb(196, 116, 36), true));
+  }).with_effects((own m: Model): own Model => effects(m, phone)).with_tick(wait, Tick).with_back((m: Model): Option[Msg] => if m.page == Home { None } else { Some(Back) }).with_theme((dark: bool): ui.Theme => ui.seeded(draw.rgb(196, 116, 36), true));
 }

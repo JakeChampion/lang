@@ -7,8 +7,8 @@ import "video_vp9_check" as check;
 
 function fixture(name: string): Result[u8[], string] {
   for v in video_vp9_vectors.vectors() {
-    if (v.name == name) {
-      return match (hex.decode(v.bytes)) { Ok(value) => Ok(value), Err(_) => Err("hex") };
+    if v.name == name {
+      return match hex.decode(v.bytes) { Ok(value) => Ok(value), Err(_) => Err("hex") };
     }
   }
   return Err("fixture");
@@ -22,7 +22,7 @@ function reference(): test.TestOutcome {
     let Ok(header) = vp9.inspect_keyframe(bytes, frame.default_limits()) else {
       return test.fail(v.name);
     };
-    if (check.values(header) != v.fields) {
+    if check.values(header) != v.fields {
       return test.fail("independent fields " + v.name);
     }
   }
@@ -32,14 +32,14 @@ function reference(): test.TestOutcome {
 function prefix_case(bytes: [u8], fields: i64[]): bool {
   let extent = fields[20] as i32;
   for cut in 0..extent + 1 {
-    match (vp9.inspect_keyframe(bytes[:cut], frame.default_limits())) {
+    match vp9.inspect_keyframe(bytes[:cut], frame.default_limits()) {
       Err(frame.Truncated) => {
-        if (cut >= extent) {
+        if cut >= extent {
           return false;
         }
       },
       Ok(header) => {
-        if (cut < extent || check.values(header) != fields) {
+        if cut < extent || check.values(header) != fields {
           return false;
         }
       },
@@ -56,7 +56,7 @@ function prefixes(): test.TestOutcome {
     let Ok(bytes) = hex.decode(v.bytes) else {
       return test.fail("hex");
     };
-    if (!prefix_case(bytes, v.fields)) {
+    if !prefix_case(bytes, v.fields) {
       return test.fail("header and declared-range prefixes " + v.name);
     }
   }
@@ -96,7 +96,7 @@ function unsupported(): test.TestOutcome {
 function budget_case(bytes: [u8], fields: [i64]): bool {
   let coded = fields[1] * fields[2];
   let render = fields[3] * fields[4];
-  let pixels = (if (coded > render) { coded } else { render }) as i32;
+  let pixels = (if coded > render { coded } else { render }) as i32;
   let exact = frame.Limits { max_pixels: pixels, max_packet_bytes: bytes.len() };
   if let Ok(_) = vp9.inspect_keyframe(bytes, exact) {} else {
     return false;
@@ -114,7 +114,7 @@ function budgets(): test.TestOutcome {
     let Ok(bytes) = hex.decode(v.bytes) else {
       return test.fail("hex");
     };
-    if (!budget_case(bytes, v.fields)) {
+    if !budget_case(bytes, v.fields) {
       return test.fail("exact or exceeded packet/coded/render budget " + v.name);
     }
   }
@@ -126,7 +126,7 @@ function overwrite(bytes: u8[], at: i32, width: i32, value: u32): u8[] {
     let bit = at + i;
     let mask = (1u32 << (7 - bit % 8) as u32) as u8;
     let set = (value >> (width - 1 - i) as u32 & 1u32) != 0u32;
-    bytes = bytes.with(bit / 8, if (set) { bytes[bit / 8] | mask } else { bytes[bit / 8] & (255u8 ^ mask) });
+    bytes = bytes.with(bit / 8, if set { bytes[bit / 8] | mask } else { bytes[bit / 8] & (255u8 ^ mask) });
   }
   return bytes;
 }
@@ -140,7 +140,7 @@ function alignment_and_ranges(): test.TestOutcome {
     if let Err(frame.Truncated) = vp9.inspect_keyframe(bad, frame.default_limits()) {} else {
       return test.fail("declared compressed-header extent");
     }
-    if ((v.size_bit + 16) % 8 != 0) {
+    if (v.size_bit + 16) % 8 != 0 {
       let last = v.fields[18] as i32 - 1;
       let padding = bytes.with(last, bytes[last] | 1u8);
       if let Err(frame.Header) = vp9.inspect_keyframe(padding, frame.default_limits()) {} else {

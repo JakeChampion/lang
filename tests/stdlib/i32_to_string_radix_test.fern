@@ -27,7 +27,7 @@ function test_zero(): test.TestOutcome {
 }
 
 function test_bad_base(): test.TestOutcome {
-  if (5.to_string_radix(1) != "") {
+  if 5.to_string_radix(1) != "" {
     return test.fail("base 1");
   }
   return test.assert_true(5.to_string_radix(37) == "");
@@ -35,7 +35,7 @@ function test_bad_base(): test.TestOutcome {
 
 function test_round_trip(): test.TestOutcome {
   let s = 1234567.to_string_radix(36);
-  match (s.parse_radix[i32](36)) {
+  match s.parse_radix[i32](36) {
     Ok(v) => {
       return test.assert_true(v == 1234567);
     },

@@ -34,7 +34,7 @@ pub function names(artist: string): string[] {
   let out: string[] = [];
   for part in text.split("\n") {
     let name = part.trim().to_owned();
-    if (name.len() > 0 && !out.contains(name)) {
+    if name.len() > 0 && !out.contains(name) {
       out = out.append(name);
     }
   }
@@ -108,10 +108,10 @@ pub function tone_bands(tone: i32[]): eq.Band[] {
   let last = TONE_HZ.len() - 1;
   let out: eq.Band[] = [];
   for i in 0..TONE_HZ.len() {
-    let db = if (i < tone.len()) { tone[i] as f64 } else { 0.0 };
-    if (i == 0) {
+    let db = if i < tone.len() { tone[i] as f64 } else { 0.0 };
+    if i == 0 {
       out = out.append(eq.Band { shape: eq.LowShelf, hz: TONE_HZ[i], db: db, q: 0.707 });
-    } else if (i == last) {
+    } else if i == last {
       out = out.append(eq.Band { shape: eq.HighShelf, hz: TONE_HZ[i], db: db, q: 0.707 });
     } else {
       out = out.append(eq.Band { shape: eq.Peak, hz: TONE_HZ[i], db: db, q: 1.0 });
@@ -129,7 +129,7 @@ pub function presets(): (string, i32[])[] {
 pub function tone_name(tone: i32[]): string {
   for p in presets() {
     let (name, gains) = p;
-    if (gains == tone) {
+    if gains == tone {
       return name;
     }
   }
@@ -147,10 +147,10 @@ pub function no_gain(): Gain {
 // The gain that the loudness of `m` gives to a track with the gains `g`. A
 // file with no album gain plays at the gain of its track.
 pub function leveled(m: Model, g: Gain): f64 {
-  if (m.level == LEVEL_OFF) {
+  if m.level == LEVEL_OFF {
     return 0.0;
   }
-  if (m.level == LEVEL_ALBUM && g.album != 0.0) {
+  if m.level == LEVEL_ALBUM && g.album != 0.0 {
     return g.album;
   }
   return g.track;
@@ -383,7 +383,7 @@ pub function theme(m: Model, dark: bool): ui.Theme {
 // is the grey of the button of the sound and of the bar of the tools.
 pub function plain_theme(dark: bool): ui.Theme {
   let white = draw.rgb(255, 255, 255);
-  if (dark) {
+  if dark {
     return ui.Theme { background: draw.rgb(0, 0, 0), surface: draw.rgb(28, 28, 28), primary: look.red(), on_primary: white, action: look.red(), ink: white, muted: draw.rgb(160, 160, 160), outline: draw.rgb(70, 70, 70), track: draw.rgb(48, 48, 48), pressed: draw.rgba(255, 255, 255, 31), error: draw.rgb(242, 184, 181) };
   }
   return ui.Theme { background: draw.rgb(242, 242, 242), surface: white, primary: look.red(), on_primary: white, action: look.red(), ink: draw.rgb(0, 0, 0), muted: draw.rgb(110, 110, 110), outline: draw.rgb(200, 200, 200), track: draw.rgb(222, 222, 222), pressed: draw.rgba(0, 0, 0, 31), error: draw.rgb(179, 38, 30) };
@@ -392,13 +392,13 @@ pub function plain_theme(dark: bool): ui.Theme {
 // The key color of the cover of the track that plays, when the player
 // takes its colors from it.
 pub function tint_color(m: Model): Option[i32] {
-  if (!m.tint || m.current < 0) {
+  if !m.tint || m.current < 0 {
     return None;
   }
   let t = m.tracks[m.current];
   let key = album_key(t.by, t.album);
   for c in m.covers {
-    if (c.key == key) {
+    if c.key == key {
       return c.color;
     }
   }
@@ -414,7 +414,7 @@ pub struct Draft { title: string, artist: string, album: string, by: string, num
 pub const DRAFT_FIELDS: string[] = ["Title", "Artist", "Album", "Album artist", "Number", "Year", "Genre"];
 
 pub function draft_of(t: Track): Draft {
-  return Draft { title: t.title, artist: t.artist, album: t.album, by: t.by, number: if (t.number > 0) { t.number.to_string() } else { "" }, year: if (t.year > 0) { t.year.to_string() } else { "" }, genre: t.genre };
+  return Draft { title: t.title, artist: t.artist, album: t.album, by: t.by, number: if t.number > 0 { t.number.to_string() } else { "" }, year: if t.year > 0 { t.year.to_string() } else { "" }, genre: t.genre };
 }
 
 // The texts of the draft `d`, in the order of `DRAFT_FIELDS`.
@@ -424,7 +424,7 @@ function drafted(d: Draft): string[] {
 
 // The draft `d` with the field `k` of `DRAFT_FIELDS` at `text`.
 function with_draft(d: Draft, k: i32, text: string): Draft {
-  return match (k) {
+  return match k {
     0 => Draft { ...d, title: text },
     1 => Draft { ...d, artist: text },
     2 => Draft { ...d, album: text },
@@ -439,7 +439,7 @@ function with_draft(d: Draft, k: i32, text: string): Draft {
 pub function draft_number(text: string): i32 {
   let n = 0;
   for i in 0..text.len() {
-    if (text[i] < b'0' || text[i] > b'9' || n > 100000) {
+    if text[i] < b'0' || text[i] > b'9' || n > 100000 {
       return 0;
     }
     n = n * 10 + (text[i] - b'0') as i32;
@@ -450,8 +450,8 @@ pub function draft_number(text: string): i32 {
 // The track `t` with the tags of the draft `d`. A field with no text takes
 // the text of the track, as the scan does.
 pub function retitled(t: Track, d: Draft): Track {
-  let artist = if (d.artist.len() > 0) { d.artist } else { t.artist };
-  return Track { ...t, title: if (d.title.len() > 0) { d.title } else { t.title }, artist: artist, album: if (d.album.len() > 0) { d.album } else { t.album }, by: if (d.by.len() > 0) { d.by } else { artist }, number: draft_number(d.number), year: draft_number(d.year), genre: d.genre, artists: names(artist) };
+  let artist = if d.artist.len() > 0 { d.artist } else { t.artist };
+  return Track { ...t, title: if d.title.len() > 0 { d.title } else { t.title }, artist: artist, album: if d.album.len() > 0 { d.album } else { t.album }, by: if d.by.len() > 0 { d.by } else { artist }, number: draft_number(d.number), year: draft_number(d.year), genre: d.genre, artists: names(artist) };
 }
 
 // Where the player was: the paths of its queue, the place of the track in
@@ -471,12 +471,12 @@ pub function place(m: Model): Place {
 // the place is not there, the queue starts at its first track.
 function restored(m: Model, p: Place): Model {
   let queue = songs_at(m, p.paths);
-  if (m.current >= 0 || queue.len() == 0) {
+  if m.current >= 0 || queue.len() == 0 {
     return m;
   }
   let spot = 0;
   let at = 0i64;
-  if (p.spot >= 0 && p.spot < p.paths.len()) {
+  if p.spot >= 0 && p.spot < p.paths.len() {
     let found = queue.index_of(songs_at(m, [p.paths[p.spot]]).first().unwrap_or(-1));
     if let Some(k) = found {
       spot = k;
@@ -485,7 +485,7 @@ function restored(m: Model, p: Place): Model {
   }
   let i = queue[spot];
   let length = m.tracks[i].ms;
-  let part = if (length > 0i64) { (at as f64 / (length as f64)).min(1.0) } else { 0.0 };
+  let part = if length > 0i64 { (at as f64 / (length as f64)).min(1.0) } else { 0.0 };
   return Model { ...m, queue: queue, spot: spot, current: i, playing: false, at_ms: at, length_ms: length, shuffle: p.shuffle, repeat: p.repeat.max(0) % 3, wants: m.wants.append(Load(i)).append(Hold).append(Seek(part)) };
 }
 
@@ -497,7 +497,7 @@ pub function start_with(home: string, folder: string, tracks: Track[], playlists
   for t in tracks {
     have = have.insert(t.path, true);
     let key = album_key(t.by, t.album);
-    if (key != last) {
+    if key != last {
       wanted = wanted.append(t.path);
       last = key;
     }
@@ -576,7 +576,7 @@ pub function album_key(by: string, album: string): string {
 // The picture of the album of the key `key`, or None.
 pub function cover_of(m: Model, key: string): Option[draw.Image] {
   for c in m.covers {
-    if (c.key == key) {
+    if c.key == key {
       return Some(c.image);
     }
   }
@@ -601,7 +601,7 @@ pub function with_cover(m: Model, key: string, image: Option[draw.Image]): Model
 // The playlist of the name `name`, or None.
 pub function playlist(m: Model, name: string): Option[Playlist] {
   for p in m.playlists {
-    if (p.name == name) {
+    if p.name == name {
       return Some(p);
     }
   }
@@ -640,10 +640,10 @@ function listed_in(lists: Playlist[], name: string, paths: string[]): Playlist[]
   let out: Playlist[] = [];
   let found = false;
   for p in lists {
-    if (p.name == name) {
+    if p.name == name {
       let all = p.paths;
       for path in paths {
-        if (!all.contains(path)) {
+        if !all.contains(path) {
           all = all.append(path);
         }
       }
@@ -653,7 +653,7 @@ function listed_in(lists: Playlist[], name: string, paths: string[]): Playlist[]
       out = out.append(p);
     }
   }
-  if (!found) {
+  if !found {
     return out.append(Playlist { name: name, paths: paths });
   }
   return out;
@@ -663,10 +663,10 @@ function listed_in(lists: Playlist[], name: string, paths: string[]): Playlist[]
 function unlisted(lists: Playlist[], name: string, path: string): Playlist[] {
   let out: Playlist[] = [];
   for p in lists {
-    if (p.name == name) {
+    if p.name == name {
       let kept: string[] = [];
       for q in p.paths {
-        if (q != path) {
+        if q != path {
           kept = kept.append(q);
         }
       }
@@ -680,7 +680,7 @@ function unlisted(lists: Playlist[], name: string, path: string): Playlist[] {
 
 // True when the track that plays is in the favorites.
 pub function favorite(m: Model): bool {
-  if (m.current < 0) {
+  if m.current < 0 {
     return false;
   }
   if let Some(p) = playlist(m, FAVORITES) {
@@ -698,7 +698,7 @@ function with_lists(m: Model, lists: Playlist[]): Model {
 pub function clock(ms: i64): string {
   let s = (ms / 1000i64) as i32;
   let rest = (s % 60).to_string();
-  if (rest.len() < 2) {
+  if rest.len() < 2 {
     rest = "0" + rest;
   }
   return (s / 60).to_string() + ":" + rest;
@@ -729,7 +729,7 @@ function by(t: Track, name: string): bool {
 }
 
 pub function genre_of(t: Track): string {
-  if (t.genre.len() == 0) {
+  if t.genre.len() == 0 {
     return UNKNOWN_GENRE;
   }
   return t.genre;
@@ -738,20 +738,20 @@ pub function genre_of(t: Track): string {
 // The track is on the album, of the genre, in the directory or by the
 // artist that shows.
 function in_view(m: Model, t: Track): bool {
-  if (m.album.len() > 0) {
+  if m.album.len() > 0 {
     return t.album == m.album && t.by == m.album_by;
   }
-  if (m.genre.len() > 0) {
+  if m.genre.len() > 0 {
     return genre_of(t) == m.genre;
   }
-  if (m.place.len() > 0) {
+  if m.place.len() > 0 {
     return dir_of(t.path) == m.place;
   }
   return m.artist.len() == 0 || by(t, m.artist);
 }
 
 function low(c: u8): i32 {
-  if (c >= b'A' && c <= b'Z') {
+  if c >= b'A' && c <= b'Z' {
     return c as i32 + 32;
   }
   return c as i32;
@@ -762,7 +762,7 @@ function low(c: u8): i32 {
 function order(a: string, b: string): i32 {
   for i in 0..a.len().min(b.len()) {
     let d = low(a[i]) - low(b[i]);
-    if (d != 0) {
+    if d != 0 {
       return d;
     }
   }
@@ -773,13 +773,13 @@ function order(a: string, b: string): i32 {
 // one that `shown` has.
 function sorted(m: Model, shown: i32[]): i32[] {
   let tracks = m.tracks;
-  if (m.sort == BY_NAME) {
+  if m.sort == BY_NAME {
     return cmp.sort_by(shown, (a: i32, b: i32): i32 => order(tracks[a].title, tracks[b].title));
   }
-  if (m.sort == BY_YEAR) {
+  if m.sort == BY_YEAR {
     return cmp.sort_by(shown, (a: i32, b: i32): i32 => tracks[b].year - tracks[a].year);
   }
-  if (m.sort == BY_LENGTH) {
+  if m.sort == BY_LENGTH {
     return cmp.sort_by(shown, (a: i32, b: i32): i32 => (tracks[b].ms - tracks[a].ms) as i32);
   }
   return shown;
@@ -788,18 +788,18 @@ function sorted(m: Model, shown: i32[]): i32[] {
 // The numbers of the tracks that show: those of the album or of the artist
 // that shows, whose title, artist or album has the text of the search.
 pub function songs(m: Model): i32[] {
-  if (m.list.len() > 0) {
+  if m.list.len() > 0 {
     return listed_songs(m, m.list);
   }
   let want = wanted(m);
   let out: i32[] = [];
   for i in 0..m.tracks.len() {
     let t = m.tracks[i];
-    if (in_view(m, t) && (has(t.title, want) || has(t.artist, want) || has(t.album, want))) {
+    if in_view(m, t) && (has(t.title, want) || has(t.artist, want) || has(t.album, want)) {
       out = out.append(i);
     }
   }
-  if (m.album.len() > 0) {
+  if m.album.len() > 0 {
     return out;
   }
   return sorted(m, out);
@@ -820,7 +820,7 @@ function tallied(own tally: Tally, name: string, t: Track): Tally {
   };
   let g = groups[i];
   let albums = g.albums;
-  if (g.by != key) {
+  if g.by != key {
     albums += 1;
   }
   return Tally { groups: groups.with(i, Group { ...g, by: key, songs: g.songs + 1, albums: albums, year: g.year.max(t.year) }), at: at };
@@ -837,11 +837,11 @@ pub function artists(m: Model): Group[] {
   let want = wanted(m);
   let out = Tally { groups: [], at: map_new(64) };
   for t in m.tracks {
-    if (has(t.by, want)) {
+    if has(t.by, want) {
       out = tallied(out, t.by, t);
     }
     for name in t.artists {
-      if (name != t.by && has(name, want)) {
+      if name != t.by && has(name, want) {
         out = tallied(out, name, t);
       }
     }
@@ -855,7 +855,7 @@ pub function genres(m: Model): Group[] {
   let out = Tally { groups: [], at: map_new(64) };
   for t in m.tracks {
     let name = genre_of(t);
-    if (has(name, want)) {
+    if has(name, want) {
       out = tallied(out, name, t);
     }
   }
@@ -868,7 +868,7 @@ pub function folders(m: Model): Group[] {
   let out = Tally { groups: [], at: map_new(64) };
   for t in m.tracks {
     let name = dir_of(t.path);
-    if (has(name, want)) {
+    if has(name, want) {
       out = tallied(out, name, t);
     }
   }
@@ -878,13 +878,13 @@ pub function folders(m: Model): Group[] {
 // The albums `groups` in the order `sort`. The order of the library is the
 // one that `groups` has.
 function ordered(groups: Group[], sort: i32): Group[] {
-  if (sort == BY_NAME) {
+  if sort == BY_NAME {
     return by_name(groups);
   }
-  if (sort == BY_YEAR) {
+  if sort == BY_YEAR {
     return cmp.sort_by(groups, (a: Group, b: Group): i32 => b.year - a.year);
   }
-  if (sort == BY_LENGTH) {
+  if sort == BY_LENGTH {
     return cmp.sort_by(groups, (a: Group, b: Group): i32 => b.songs - a.songs);
   }
   return groups;
@@ -897,10 +897,10 @@ pub function albums(m: Model): Group[] {
   let out: Group[] = [];
   for t in m.tracks {
     let n = out.len();
-    if (m.artist.len() > 0 && !by(t, m.artist) || !has(t.album, want)) {
+    if m.artist.len() > 0 && !by(t, m.artist) || !has(t.album, want) {
       continue;
     }
-    if (n > 0 && out[n - 1].name == t.album && out[n - 1].by == t.by) {
+    if n > 0 && out[n - 1].name == t.album && out[n - 1].by == t.by {
       let g = out[n - 1];
       out = out.with(n - 1, Group { ...g, songs: g.songs + 1, year: g.year.max(t.year) });
     } else {
@@ -914,14 +914,14 @@ pub function albums(m: Model): Group[] {
 // the number, then the title.
 function before(a: Track, b: Track): bool {
   let artist = order(a.by, b.by);
-  if (artist != 0) {
+  if artist != 0 {
     return artist < 0;
   }
   let album = order(a.album, b.album);
-  if (album != 0) {
+  if album != 0 {
     return album < 0;
   }
-  if (a.number != b.number) {
+  if a.number != b.number {
     return a.number < b.number;
   }
   return order(a.title, b.title) < 0;
@@ -931,7 +931,7 @@ function before(a: Track, b: Track): bool {
 // the library has already adds nothing.
 // The number of a track after a new track took the number `at`.
 function moved(i: i32, at: i32): i32 {
-  if (i >= at) {
+  if i >= at {
     return i + 1;
   }
   return i;
@@ -940,25 +940,25 @@ function moved(i: i32, at: i32): i32 {
 function with_track(m: Model, t: Track): Model {
   let at = m.tracks.len();
   for i in 0..m.tracks.len() {
-    if (m.tracks[i].path == t.path) {
+    if m.tracks[i].path == t.path {
       return m;
     }
-    if (at == m.tracks.len() && before(t, m.tracks[i])) {
+    if at == m.tracks.len() && before(t, m.tracks[i]) {
       at = i;
     }
   }
   let all: Track[] = [];
   for i in 0..m.tracks.len() {
-    if (i == at) {
+    if i == at {
       all = all.append(t);
     }
     all = all.append(m.tracks[i]);
   }
-  if (at == m.tracks.len()) {
+  if at == m.tracks.len() {
     all = all.append(t);
   }
   let wanted = m.wanted;
-  if (!knows_cover(m, album_key(t.by, t.album))) {
+  if !knows_cover(m, album_key(t.by, t.album)) {
     wanted = wanted.append(t.path);
   }
   return Model { ...m, tracks: all, current: moved(m.current, at), chosen: m.chosen.map((i: i32): i32 => moved(i, at)), queue: m.queue.map((i: i32): i32 => moved(i, at)), have: m.have.insert(t.path, true), dirty: true, wanted: wanted };
@@ -970,9 +970,9 @@ function with_files(m: Model, files: string[]): Model {
   let scan = m.scan;
   let seen = m.seen;
   for f in files {
-    if (seen.get(f).is_none() && !hides(m, f)) {
+    if seen.get(f).is_none() && !hides(m, f) {
       seen = seen.insert(f, true);
-      if (m.have.get(f).is_none()) {
+      if m.have.get(f).is_none() {
         scan = scan.append(f);
       }
     }
@@ -984,7 +984,7 @@ function with_files(m: Model, files: string[]): Model {
 pub function dir_of(path: string): string {
   let cut = path.len();
   for i in 0..path.len() {
-    if (path[i] == b'/') {
+    if path[i] == b'/' {
       cut = i;
     }
   }
@@ -994,7 +994,7 @@ pub function dir_of(path: string): string {
 // The place that the number `i` of a track has after the tracks changed:
 // `to` has the new number of each old number, or -1.
 function placed(i: i32, to: i32[]): i32 {
-  if (i < 0 || i >= to.len()) {
+  if i < 0 || i >= to.len() {
     return -1;
   }
   return to[i];
@@ -1007,7 +1007,7 @@ function without(m: Model, gone: (Track) => bool): Model {
   let to: i32[] = [];
   let have: Map[string, bool] = map_new(64);
   for t in m.tracks {
-    if (gone(t)) {
+    if gone(t) {
       to = to.append(-1);
     } else {
       to = to.append(kept.len());
@@ -1015,15 +1015,15 @@ function without(m: Model, gone: (Track) => bool): Model {
       have = have.insert(t.path, true);
     }
   }
-  if (kept.len() == m.tracks.len()) {
+  if kept.len() == m.tracks.len() {
     return m;
   }
   let queue: i32[] = [];
   let spot = -1;
   for i in 0..m.queue.len() {
     let n = placed(m.queue[i], to);
-    if (n >= 0) {
-      if (i == m.spot) {
+    if n >= 0 {
+      if i == m.spot {
         spot = queue.len();
       }
       queue = queue.append(n);
@@ -1031,7 +1031,7 @@ function without(m: Model, gone: (Track) => bool): Model {
   }
   let current = placed(m.current, to);
   let next = Model { ...m, tracks: kept, have: have, dirty: true, queue: queue, spot: spot, current: current, chosen: [] };
-  if (m.current >= 0 && current < 0) {
+  if m.current >= 0 && current < 0 {
     return Model { ...next, queue: [], spot: -1, playing: false, open: false, at_ms: 0i64, wants: next.wants.append(Hold) };
   }
   return next;
@@ -1052,7 +1052,7 @@ function below(path: string, dir: string): bool {
 // The path is in a directory that the person hides.
 function hides(m: Model, path: string): bool {
   for dir in m.hidden {
-    if (below(path, dir)) {
+    if below(path, dir) {
       return true;
     }
   }
@@ -1061,7 +1061,7 @@ function hides(m: Model, path: string): bool {
 
 // The part of the track that played, from 0 to 1.
 pub function part(m: Model): f64 {
-  if (m.length_ms <= 0i64) {
+  if m.length_ms <= 0i64 {
     return 0.0;
   }
   return (m.at_ms as f64 / (m.length_ms as f64)).max(0.0).min(1.0);
@@ -1069,7 +1069,7 @@ pub function part(m: Model): f64 {
 
 // The track that plays and its artist, or the name of the app.
 pub function now_title(m: Model): string {
-  if (m.current < 0 || m.current >= m.tracks.len()) {
+  if m.current < 0 || m.current >= m.tracks.len() {
     return "Fern Tune";
   }
   let t = m.tracks[m.current];
@@ -1077,14 +1077,14 @@ pub function now_title(m: Model): string {
 }
 
 function title(m: Model): string {
-  if (m.current < 0 || m.current >= m.tracks.len()) {
+  if m.current < 0 || m.current >= m.tracks.len() {
     return "";
   }
   return m.tracks[m.current].title;
 }
 
 function play_label(m: Model): string {
-  if (m.playing) {
+  if m.playing {
     return "Pause";
   }
   return "Play";
@@ -1132,27 +1132,27 @@ function more_button(i: i32): ui.El[Msg] {
 function track_row(m: Model, i: i32): ui.El[Msg] {
   let t = m.tracks[i];
   let color = ui.INK;
-  if (i == m.current) {
+  if i == m.current {
     color = ui.PRIMARY;
   }
   let name = t.title;
   let detail = t.artist + " · " + t.album;
-  if (m.album.len() > 0) {
+  if m.album.len() > 0 {
     // On the screen of an album, a track has its number and its length.
     detail = clock(t.ms) + " · " + t.format;
-    if (t.number > 0) {
+    if t.number > 0 {
       name = t.number.to_string() + ". " + t.title;
     }
   }
   let row = ui.row([entry(thumb(m, album_key(t.by, t.album), t.album, 48.0), name, detail, color).padding_xy(0.0, 0.0), more_button(i)]).aligned(ui.CENTER).padding_xy(16.0, 0.0).on_tap(Pick(i)).on_long(Menu(i));
-  if (m.chosen.contains(i)) {
+  if m.chosen.contains(i) {
     return row.background(ui.SURFACE);
   }
   return row;
 }
 
 function count(n: i32, one: string): string {
-  if (n == 1) {
+  if n == 1 {
     return "1 " + one;
   }
   return n.to_string() + " " + one + "s";
@@ -1173,7 +1173,7 @@ function folder_row(g: Group): ui.El[Msg] {
 // An album of the grid: its cover at `side` dp, its name and its detail.
 function album_cell(m: Model, g: Group, side: f64): ui.El[Msg] {
   let detail = g.by + " · " + count(g.songs, "song");
-  if (g.year > 0) {
+  if g.year > 0 {
     detail = detail + " · " + g.year.to_string();
   }
   return ui.column([thumb(m, album_key(g.by, g.name), g.name, side), ui.text(g.name).sized(15.0).clamped(1), ui.text(detail).sized(13.0).colored(ui.MUTED).clamped(1)]).spaced(4.0).width(side).on_tap(Album(g.by, g.name));
@@ -1185,14 +1185,14 @@ const GAP: f64 = 16.0;
 // A row of the grid: the albums `2 * row` and `2 * row + 1`.
 function album_pair(m: Model, groups: Group[], row: i32, side: f64): ui.El[Msg] {
   let cells: ui.El[Msg][] = [album_cell(m, groups[2 * row], side)];
-  if (2 * row + 1 < groups.len()) {
+  if 2 * row + 1 < groups.len() {
     cells = cells.append(album_cell(m, groups[2 * row + 1], side));
   }
   return ui.row(cells).spaced(GAP).padding_xy(GAP, 0.0);
 }
 
 function tab(m: Model, name: string, which: i32): ui.El[Msg] {
-  let color = if (m.tab == which) { ui.PRIMARY } else { ui.INK };
+  let color = if m.tab == which { ui.PRIMARY } else { ui.INK };
   return ui.text(name).sized(15.0).colored(color).padding_xy(10.0, 16.0).on_tap(Tab(which));
 }
 
@@ -1200,31 +1200,31 @@ function tab(m: Model, name: string, which: i32): ui.El[Msg] {
 // button that goes up from it.
 function heading(m: Model, summary: string, theme: ui.Theme): ui.El[Msg] {
   let name = "Tune";
-  if (m.list.len() > 0) {
+  if m.list.len() > 0 {
     name = m.list;
-  } else if (m.album.len() > 0) {
+  } else if m.album.len() > 0 {
     name = m.album;
-  } else if (m.artist.len() > 0) {
+  } else if m.artist.len() > 0 {
     name = m.artist;
-  } else if (m.genre.len() > 0) {
+  } else if m.genre.len() > 0 {
     name = m.genre;
-  } else if (m.place.len() > 0) {
+  } else if m.place.len() > 0 {
     name = leaf(m.place);
   }
   let top: ui.El[Msg][] = [ui.text(name).sized(34.0).weighted(500).clamped(1), ui.text(summary).colored(ui.MUTED).clamped(1)];
-  if (m.list.len() > 0) {
+  if m.list.len() > 0 {
     let acts = ui.row([ui.text_button("Export", Export), ui.text_button("Delete", DeleteList), ui.space(), ui.text_button("Up", Up)]).spaced(8.0);
     return ui.column([ui.column(top).spaced(4.0), acts]).spaced(4.0).padding_xy(16.0, 0.0);
   }
   let row: ui.El[Msg][] = [];
-  if (!rooted(m)) {
+  if !rooted(m) {
     row = row.append(round(icons.chevron(grey(), true), "back", 48.0, Up, "Up"));
   }
   row = row.append(ui.column(top).spaced(4.0).wide());
-  if (m.place.len() > 0) {
+  if m.place.len() > 0 {
     row = row.append(ui.text_button("Hide", Hide));
   }
-  if (rooted(m)) {
+  if rooted(m) {
     row = row.append(round(icons.gear(theme.ink, theme.surface), "gear:" + theme.surface.to_string(), 48.0, Settings(true), "Settings"));
   }
   return ui.row(row).spaced(8.0).aligned(ui.CENTER).padding_xy(16.0, 0.0);
@@ -1241,7 +1241,7 @@ function leaf(path: string): string {
 function chooser(m: Model): ui.El[Msg] {
   let top: ui.El[Msg][] = [ui.text("Choose a folder").sized(28.0).weighted(700).clamped(1), ui.text(m.dir).colored(ui.MUTED).clamped(2)];
   let head: ui.El[Msg][] = [ui.column(top).spaced(4.0).wide()];
-  if (m.dir != m.home) {
+  if m.dir != m.home {
     head = head.append(ui.text_button("Up", Out));
   }
   let dirs = m.dirs;
@@ -1252,15 +1252,15 @@ function chooser(m: Model): ui.El[Msg] {
 
 // The list of the playlists, the genres, the directories or the artists.
 function groups_list(m: Model): (ui.El[Msg], string) {
-  if (m.tab == PLAYLISTS) {
+  if m.tab == PLAYLISTS {
     let lists = m.playlists;
     return (ui.list("playlists", lists.len(), 72.0, (row: i32): ui.El[Msg] => entry(tile(lists[row].name, 48.0), lists[row].name, count(lists[row].paths.len(), "song"), ui.INK).on_tap(OpenList(lists[row].name))), count(lists.len(), "playlist"));
   }
-  if (m.tab == GENRES) {
+  if m.tab == GENRES {
     let groups = genres(m);
     return (ui.list("genres", groups.len(), 72.0, (row: i32): ui.El[Msg] => genre_row(groups[row])), count(groups.len(), "genre"));
   }
-  if (m.tab == FOLDERS) {
+  if m.tab == FOLDERS {
     let groups = folders(m);
     return (ui.list("folders", groups.len(), 72.0, (row: i32): ui.El[Msg] => folder_row(groups[row])), count(groups.len(), "folder"));
   }
@@ -1271,7 +1271,7 @@ function groups_list(m: Model): (ui.El[Msg], string) {
 // The order `sort` changes the list that shows: songs that are not those
 // of an album or of a playlist, or albums.
 function sorts(m: Model): bool {
-  if (rooted(m)) {
+  if rooted(m) {
     return m.tab == SONGS || m.tab == ALBUMS;
   }
   return m.album.len() == 0 && m.list.len() == 0;
@@ -1281,15 +1281,15 @@ function sorts(m: Model): bool {
 // an album that shows has its songs. The albums are a grid of two columns
 // on a screen `width` dp wide.
 function listing(m: Model, width: f64): (ui.El[Msg], string) {
-  if (m.list.len() > 0) {
+  if m.list.len() > 0 {
     let shown = songs(m);
     let rows = ui.list("playlist", shown.len(), 72.0, (row: i32): ui.El[Msg] => track_row(m, shown[row])).on_move((from: i32, to: i32): Msg => Relist(from, to)).on_swipe((row: i32): Msg => Unlist(row));
     return (rows, count(shown.len(), "song") + MOVE_HINT);
   }
-  if (rooted(m) && m.tab != SONGS && m.tab != ALBUMS) {
+  if rooted(m) && m.tab != SONGS && m.tab != ALBUMS {
     return groups_list(m);
   }
-  if (m.album.len() == 0 && (m.tab == ALBUMS && rooted(m) || m.artist.len() > 0)) {
+  if m.album.len() == 0 && (m.tab == ALBUMS && rooted(m) || m.artist.len() > 0) {
     let groups = albums(m);
     let side = ((width - 3.0 * GAP) / 2.0).max(80.0);
     return (ui.list("albums", (groups.len() + 1) / 2, side + 64.0, (row: i32): ui.El[Msg] => album_pair(m, groups, row, side)), count(groups.len(), "album"));
@@ -1305,7 +1305,7 @@ function round(paint: (draw.Frame, i32, i32, i32, i32) => (), key: string, side:
 
 // The artist of the track that plays.
 function artist_of(m: Model): string {
-  if (m.current < 0 || m.current >= m.tracks.len()) {
+  if m.current < 0 || m.current >= m.tracks.len() {
     return "";
   }
   return m.tracks[m.current].artist;
@@ -1317,7 +1317,7 @@ function artist_of(m: Model): string {
 function mini(m: Model, theme: ui.Theme): ui.El[Msg] {
   let t = m.tracks[m.current];
   let cover: ui.El[Msg] = ui.canvas("mini:" + album_key(t.by, t.album) + ":" + theme.surface.to_string(), art.round_cover(m.art, t.album, tile_grey(), grey(), theme.surface)).width(48.0).height(48.0);
-  let sound = if (m.playing) { icons.pause(theme.primary) } else { icons.play(theme.primary) };
+  let sound = if m.playing { icons.pause(theme.primary) } else { icons.play(theme.primary) };
   let button: ui.El[Msg] = ui.canvas("sound:" + m.playing.to_string(), sound).width(48.0).height(48.0).on_tap(Toggle).described(play_label(m));
   let line: ui.El[Msg] = ui.column([ui.progress(part(m))]).padding_xy(36.0, 0.0);
   let card = ui.row([cover, ui.column([ui.text(title(m)).sized(15.0).weighted(500).clamped(1), ui.text(artist_of(m)).sized(13.0).colored(ui.MUTED).clamped(1)]).spaced(2.0).wide(), button]).spaced(12.0).aligned(ui.CENTER).padding_xy(8.0, 8.0);
@@ -1329,7 +1329,7 @@ function mini(m: Model, theme: ui.Theme): ui.El[Msg] {
 function tab_bar(m: Model): ui.El[Msg] {
   let tabs: ui.El[Msg][] = [tab(m, "Songs", SONGS)];
   for which in TABS {
-    if (!m.off.contains(which)) {
+    if !m.off.contains(which) {
       tabs = tabs.append(tab(m, tab_name(which), which));
     }
   }
@@ -1361,12 +1361,12 @@ function setting(name: string, detail: string, button: string, m: Msg): ui.El[Ms
 // tabs, and the directories that the person hides. Its screen of the
 // equalizer shows in its place.
 function settings(m: Model, theme: ui.Theme): ui.El[Msg] {
-  if (m.tuning) {
+  if m.tuning {
     return tuner(m, theme);
   }
   let head = ui.row([round(icons.chevron(grey(), true), "back", 48.0, Up, "Up"), ui.text("Settings").sized(34.0).weighted(500).wide()]).spaced(8.0).aligned(ui.CENTER).padding_xy(16.0, 0.0);
   let folder = m.folder;
-  if (folder.len() == 0) {
+  if folder.len() == 0 {
     folder = "The music of the phone";
   }
   let tabs: ui.El[Msg][] = [];
@@ -1386,26 +1386,26 @@ function sort_label(sort: i32): string {
 
 function library(m: Model, s: ui.Screen): ui.El[Msg] {
   let (list, summary) = listing(m, s.width());
-  if (m.error.len() > 0) {
+  if m.error.len() > 0 {
     summary = m.error;
-  } else if (m.scan.len() > 0) {
+  } else if m.scan.len() > 0 {
     summary = summary + " · reading " + count(m.scan.len(), "file");
   }
   let search: ui.El[Msg][] = [ui.field("search", m.query, "Search the library").on_edit((text: string): Msg => Search(text)).rounded(24.0)];
-  if (sorts(m)) {
+  if sorts(m) {
     search = search.append(ui.text_button(sort_label(m.sort), Sort));
   }
   let kids: ui.El[Msg][] = [heading(m, summary, s.theme), ui.row(search).spaced(8.0).aligned(ui.CENTER).padding_xy(16.0, 0.0), list];
   let foot: ui.El[Msg][] = [];
-  if (m.chosen.len() > 0) {
+  if m.chosen.len() > 0 {
     kids = kids.append(menu(m));
-  } else if (m.current >= 0 && m.current < m.tracks.len()) {
+  } else if m.current >= 0 && m.current < m.tracks.len() {
     foot = foot.append(mini(m, s.theme));
   }
-  if (rooted(m) && m.chosen.len() == 0) {
+  if rooted(m) && m.chosen.len() == 0 {
     foot = foot.append(tab_bar(m));
   }
-  if (foot.len() > 0) {
+  if foot.len() > 0 {
     kids = kids.append(ui.column(foot).spaced(8.0).padding_xy(12.0, 0.0));
   }
   return ui.column(kids).spaced(12.0).padding_xy(0.0, 16.0).aligned(ui.STRETCH);
@@ -1421,24 +1421,24 @@ function next_fade(s: i32): i32 {
 
 // A time of the crossfade that the settings can hold, or 0.
 function faded_to(s: i32): i32 {
-  if (FADES.contains(s)) {
+  if FADES.contains(s) {
     return s;
   }
   return 0;
 }
 
 function fade_label(s: i32): string {
-  if (s == 0) {
+  if s == 0 {
     return "Off";
   }
   return s.to_string() + " s";
 }
 
 function level_label(level: i32): string {
-  if (level == LEVEL_TRACK) {
+  if level == LEVEL_TRACK {
     return "Track";
   }
-  if (level == LEVEL_ALBUM) {
+  if level == LEVEL_ALBUM {
     return "Album";
   }
   return "Off";
@@ -1448,7 +1448,7 @@ function level_label(level: i32): string {
 function toned(tone: i32[]): i32[] {
   let out: i32[] = [];
   for i in 0..TONE_HZ.len() {
-    out = out.append(if (i < tone.len()) { tone[i].max(-TONE_DB).min(TONE_DB) } else { 0 });
+    out = out.append(if i < tone.len() { tone[i].max(-TONE_DB).min(TONE_DB) } else { 0 });
   }
   return out;
 }
@@ -1456,7 +1456,7 @@ function toned(tone: i32[]): i32[] {
 // The player with the gain of the band `band` at the part `part` of its
 // slider, in steps of 1 dB.
 function boosted(m: Model, band: i32, part: f64): Model {
-  if (band < 0 || band >= m.tone.len()) {
+  if band < 0 || band >= m.tone.len() {
     return m;
   }
   let db = ((part.max(0.0).min(1.0) * 2.0 - 1.0) * (TONE_DB as f64)).round() as i32;
@@ -1464,9 +1464,9 @@ function boosted(m: Model, band: i32, part: f64): Model {
 }
 
 function hz_label(hz: f64): string {
-  if (hz >= 1000.0) {
+  if hz >= 1000.0 {
     let tenths = (hz / 100.0).round() as i32;
-    if (tenths % 10 == 0) {
+    if tenths % 10 == 0 {
       return (tenths / 10).to_string() + " kHz";
     }
     return (tenths / 10).to_string() + "." + (tenths % 10).to_string() + " kHz";
@@ -1475,7 +1475,7 @@ function hz_label(hz: f64): string {
 }
 
 function db_label(db: i32): string {
-  if (db > 0) {
+  if db > 0 {
     return "+" + db.to_string() + " dB";
   }
   return db.to_string() + " dB";
@@ -1484,10 +1484,10 @@ function db_label(db: i32): string {
 // The player after the file of the track `i` got the tags of the draft, or
 // after the player could not write them.
 function retagged(m: Model, i: i32, ok: bool): Model {
-  if (i < 0 || i >= m.tracks.len()) {
+  if i < 0 || i >= m.tracks.len() {
     return m;
   }
-  if (!ok) {
+  if !ok {
     return Model { ...m, error: "Tune cannot change the tags of " + leaf(m.tracks[i].path) };
   }
   return Model { ...m, tracks: m.tracks.with(i, retitled(m.tracks[i], m.draft)), editing: -1, error: "", dirty: true };
@@ -1502,7 +1502,7 @@ function editor(m: Model): ui.El[Msg] {
   for k in 0..DRAFT_FIELDS.len() {
     rows = rows.append(ui.column([ui.text(DRAFT_FIELDS[k]).sized(12.0).colored(ui.MUTED), ui.field("tag-" + k.to_string(), texts[k], DRAFT_FIELDS[k]).on_edit((text: string): Msg => Typed(k, text))]).spaced(2.0).padding_xy(16.0, 0.0));
   }
-  if (m.error.len() > 0) {
+  if m.error.len() > 0 {
     rows = rows.append(ui.text(m.error).colored(ui.PRIMARY).padding_xy(16.0, 0.0));
   }
   rows = rows.append(ui.row([ui.space(), ui.button("Save", SaveTags)]).padding_xy(16.0, 0.0));
@@ -1514,7 +1514,7 @@ function tuner(m: Model, theme: ui.Theme): ui.El[Msg] {
   let head = ui.row([ui.text("Equalizer").sized(28.0).weighted(700).wide(), ui.text_button("Up", Up)]).spaced(8.0).aligned(ui.CENTER).padding_xy(16.0, 0.0);
   let rows: ui.El[Msg][] = [head, spectrum(m.bars, theme.ink, theme.track, theme.primary).padding_xy(16.0, 0.0)];
   for i in 0..TONE_HZ.len() {
-    let db = if (i < m.tone.len()) { m.tone[i] } else { 0 };
+    let db = if i < m.tone.len() { m.tone[i] } else { 0 };
     let part = (db + TONE_DB) as f64 / ((2 * TONE_DB) as f64);
     let name = hz_label(TONE_HZ[i]);
     rows = rows.append(ui.column([ui.row([ui.text(name).weighted(500), ui.space(), ui.text(db_label(db)).colored(ui.MUTED)]), ui.slider(part, (at: f64): Msg => Boost(i, at)).described("Gain of " + name)]).spaced(2.0).padding_xy(16.0, 0.0));
@@ -1523,7 +1523,7 @@ function tuner(m: Model, theme: ui.Theme): ui.El[Msg] {
   let all = presets();
   for k in 0..all.len() {
     let (name, gains) = all[k];
-    if (gains == m.tone) {
+    if gains == m.tone {
       chips = chips.append(ui.button(name, Preset(k)));
     } else {
       chips = chips.append(ui.outlined_button(name, Preset(k)));
@@ -1545,14 +1545,14 @@ function spectrum(bars: f64[], ink: i32, dim: i32, live: i32): ui.El[Msg] {
     key = key + "," + lit_dots(b).to_string();
   }
   let paint = (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): () => {
-    let n = if (bars.len() == 0) { BARS } else { bars.len() };
+    let n = if bars.len() == 0 { BARS } else { bars.len() };
     let step = (w / n).min(h / LEVELS).max(2);
     let dot = (step * 2 / 5).max(1);
     let left = x + (w - step * n) / 2;
     for i in 0..n {
-      let lit = if (i < bars.len()) { lit_dots(bars[i]) } else { 0 };
+      let lit = if i < bars.len() { lit_dots(bars[i]) } else { 0 };
       for row in 0..LEVELS {
-        let color = if (row >= lit) { dim } else if (row == lit - 1) { live } else { ink };
+        let color = if row >= lit { dim } else if row == lit - 1 { live } else { ink };
         f.disc(left + i * step + step / 2, y + h - row * step - step / 2, dot, color);
       }
     }
@@ -1570,24 +1570,24 @@ function lit_dots(level: f64): i32 {
 pub function fallen(old: f64[], now: f64[]): f64[] {
   let out: f64[] = [];
   for i in 0..now.len() {
-    let before = if (i < old.len()) { old[i] } else { 0.0 };
+    let before = if i < old.len() { old[i] } else { 0.0 };
     out = out.append(now[i].max(before - 0.08));
   }
   return out;
 }
 
 function toggle_label(name: string, on: bool): string {
-  if (on) {
+  if on {
     return name + " on";
   }
   return name + " off";
 }
 
 function repeat_label(repeat: i32): string {
-  if (repeat == REPEAT_ALL) {
+  if repeat == REPEAT_ALL {
     return "Repeat all";
   }
-  if (repeat == REPEAT_ONE) {
+  if repeat == REPEAT_ONE {
     return "Repeat one";
   }
   return "Repeat off";
@@ -1596,10 +1596,10 @@ function repeat_label(repeat: i32): string {
 // The details of a track, a line for each.
 function details(t: Track): ui.El[Msg] {
   let album = t.album;
-  if (t.number > 0) {
+  if t.number > 0 {
     album = album + " · number " + t.number.to_string();
   }
-  if (t.year > 0) {
+  if t.year > 0 {
     album = album + " · " + t.year.to_string();
   }
   let lines = [t.artists.join(", "), album, genre_of(t) + " · " + t.format + " · " + clock(t.ms), t.path];
@@ -1612,11 +1612,11 @@ function menu(m: Model): ui.El[Msg] {
   let name = count(m.chosen.len(), "song") + " · tap a song to add it";
   let more: ui.El[Msg][] = [ui.text_button("Add to playlist", AddTo)];
   let kids: ui.El[Msg][] = [];
-  if (m.chosen.len() == 1) {
+  if m.chosen.len() == 1 {
     let t = m.tracks[m.chosen[0]];
     name = t.title;
     more = more.append(ui.text_button("Album", ToAlbum)).append(ui.text_button("Artist", ToArtist)).append(ui.text_button("Details", Details));
-    if (m.detail) {
+    if m.detail {
       kids = [details(t), ui.row([ui.text_button("Edit tags", EditTags)])];
     }
   }
@@ -1631,7 +1631,7 @@ function menu(m: Model): ui.El[Msg] {
 function picker(m: Model): ui.El[Msg] {
   let top: ui.El[Msg][] = [ui.text("Add to playlist").sized(28.0).weighted(700).clamped(1), ui.text(count(m.adding.len(), "song")).colored(ui.MUTED)];
   let head = ui.row([ui.column(top).spaced(4.0).wide(), ui.text_button("Cancel", Up)]).spaced(8.0).aligned(ui.CENTER).padding_xy(16.0, 0.0);
-  if (m.naming) {
+  if m.naming {
     let typed = ui.row([ui.field("playlist", m.name, "Playlist name").on_edit((text: string): Msg => Named(text)).on_submit(Create)]).padding_xy(16.0, 0.0);
     let make = ui.row([ui.space(), ui.button("Create", Create)]).padding_xy(16.0, 0.0);
     return ui.column([head, typed, make, ui.space()]).spaced(12.0).padding_xy(0.0, 16.0).aligned(ui.STRETCH);
@@ -1652,7 +1652,7 @@ function line(m: Model): ui.El[Msg] {
   let rows = ui.list("queue", queue.len(), 64.0, (row: i32): ui.El[Msg] => {
     let t = m.tracks[queue[row]];
     let color = ui.INK;
-    if (row == m.spot) {
+    if row == m.spot {
       color = ui.PRIMARY;
     }
     return entry(thumb(m, album_key(t.by, t.album), t.album, 44.0), t.title, t.artist + " · " + t.album, color).on_tap(Jump(row));
@@ -1665,7 +1665,7 @@ function line(m: Model): ui.El[Msg] {
 pub function line_at(lines: Line[], at_ms: i64): i32 {
   let now = -1;
   for i in 0..lines.len() {
-    if (lines[i].ms >= 0i64 && lines[i].ms <= at_ms) {
+    if lines[i].ms >= 0i64 && lines[i].ms <= at_ms {
       now = i;
     }
   }
@@ -1677,13 +1677,13 @@ pub function line_at(lines: Line[], at_ms: i64): i32 {
 // are a list that scrolls.
 function words(m: Model): ui.El[Msg] {
   let lines = m.lyrics;
-  if (lines[lines.len() - 1].ms < 0i64) {
+  if lines[lines.len() - 1].ms < 0i64 {
     return ui.list("lyrics", lines.len(), 30.0, (row: i32): ui.El[Msg] => ui.text(lines[row].text).clamped(1)).tall();
   }
   let now = line_at(lines, m.at_ms);
   let shown: ui.El[Msg][] = [];
   for i in (now - 3).max(0)..(now + 4).min(lines.len()) {
-    if (i == now) {
+    if i == now {
       shown = shown.append(ui.text(lines[i].text).sized(20.0).weighted(700).colored(ui.PRIMARY).clamped(2));
     } else {
       shown = shown.append(ui.text(lines[i].text).colored(ui.MUTED).clamped(1));
@@ -1699,7 +1699,7 @@ function icon(paint: (draw.Frame, i32, i32, i32, i32) => (), key: string, side: 
 
 // The color of a button that is on, or of one that is off.
 function lit(theme: ui.Theme, on: bool): i32 {
-  return if (on) { theme.primary } else { theme.ink };
+  return if on { theme.primary } else { theme.ink };
 }
 
 // The screen of the track that plays: its cover on a record, or its
@@ -1711,7 +1711,7 @@ function now_playing(m: Model, s: ui.Screen): ui.El[Msg] {
   let name = title(m);
   let artist = "";
   let album = "";
-  if (m.current >= 0) {
+  if m.current >= 0 {
     let t = m.tracks[m.current];
     artist = t.artist;
     album = t.album;
@@ -1722,13 +1722,13 @@ function now_playing(m: Model, s: ui.Screen): ui.El[Msg] {
   // The record or the lyrics take the height that the rest of the screen
   // leaves.
   let big: ui.El[Msg] = ui.canvas("record:" + artist + "/" + album + ":" + shade, art.record(m.art, draw.rgb(30, 30, 30), draw.rgb(52, 52, 52), draw.rgb(72, 72, 72), draw.rgb(232, 232, 232))).width(340.0).tall().square();
-  if (m.sung) {
+  if m.sung {
     big = words(m);
   }
   let favored = favorite(m);
   let about = ui.row([ui.column([ui.text(name).sized(26.0).clamped(2), ui.text(artist).sized(16.0).colored(ui.PRIMARY).clamped(1), ui.text(album).sized(15.0).colored(ui.MUTED).clamped(1)]).spaced(2.0).wide(), icon(icons.heart(ink, favored, theme.background), "heart:" + favored.to_string() + shade, 48.0, Favorite, toggle_label("Favorite", favored))]).spaced(8.0).aligned(ui.CENTER);
   let time = ui.column([ui.slider(part(m), (at: f64): Msg => Sought((at * 1000.0 + 0.5) as i32)).described("Position"), ui.row([ui.text(clock(m.at_ms)).sized(13.0), ui.space(), ui.text(clock(m.length_ms)).sized(13.0)])]);
-  let sound = if (m.playing) { icons.pause(ink) } else { icons.play(ink) };
+  let sound = if m.playing { icons.pause(ink) } else { icons.play(ink) };
   let keys = ui.row(
     [
       icon(icons.shuffle(lit(theme, m.shuffle)), "shuffle:" + m.shuffle.to_string() + shade, 48.0, Shuffled, toggle_label("Shuffle", m.shuffle)),
@@ -1743,7 +1743,7 @@ function now_playing(m: Model, s: ui.Screen): ui.El[Msg] {
     ],
   ).aligned(ui.CENTER);
   let tools: ui.El[Msg][] = [icon(icons.timer(lit(theme, m.sleep_min > 0)), "timer:" + (m.sleep_min > 0).to_string() + shade, 48.0, Sleep, sleep_label(m))];
-  if (m.lyrics.len() > 0) {
+  if m.lyrics.len() > 0 {
     tools = tools.append(icon(icons.lyrics(lit(theme, m.sung)), "lyrics:" + m.sung.to_string() + shade, 48.0, Lyrics, toggle_label("Lyrics", m.sung)));
   }
   tools = tools.append(icon(icons.queue(ink, theme.track), "queue" + shade, 48.0, Lined(true), "Queue")).append(icon(icons.dots(lit(theme, m.more), false), "dots:" + m.more.to_string() + shade, 48.0, More, "More"));
@@ -1755,7 +1755,7 @@ function now_playing(m: Model, s: ui.Screen): ui.El[Msg] {
     time,
     keys,
   ];
-  if (m.more) {
+  if m.more {
     kids = kids.append(ui.row([ui.text_button(speed_label(m.speed), Speed), ui.text_button(pitch_label(m.pitch), Pitch)]).spaced(8.0).justified(ui.CENTER));
   }
   return ui.column(kids.append(ui.row(foot).aligned(ui.CENTER))).spaced(16.0).padding(16.0).aligned(ui.STRETCH);
@@ -1765,11 +1765,11 @@ function now_playing(m: Model, s: ui.Screen): ui.El[Msg] {
 // one. The songs show when the tab that shows goes away.
 function tab_shown(m: Model, which: i32): Model {
   let wants = m.wants.append(KeepPrefs);
-  if (m.off.contains(which)) {
+  if m.off.contains(which) {
     return Model { ...m, off: m.off.filter((t: i32): bool => t != which), wants: wants };
   }
   let tab = m.tab;
-  if (tab == which) {
+  if tab == which {
     tab = SONGS;
   }
   return Model { ...m, off: m.off.append(which), tab: tab, wants: wants };
@@ -1778,7 +1778,7 @@ function tab_shown(m: Model, which: i32): Model {
 // The player with the directory that shows out of its library.
 function hid(m: Model): Model {
   let dir = m.place;
-  if (dir.len() == 0 || m.hidden.contains(dir)) {
+  if dir.len() == 0 || m.hidden.contains(dir) {
     return m;
   }
   let next = without(m, (t: Track): bool => below(t.path, dir));
@@ -1788,7 +1788,7 @@ function hid(m: Model): Model {
 // The value after `now` in `values`, or the first one.
 function after(values: i32[], now: i32): i32 {
   for i in 0..values.len() - 1 {
-    if (values[i] == now) {
+    if values[i] == now {
       return values[i + 1];
     }
   }
@@ -1801,43 +1801,43 @@ function speed_label(speed: i32): string {
 
 // The minutes that are left of the sleep timer, or "Sleep off".
 function sleep_label(m: Model): string {
-  if (m.sleep_us <= 0i64) {
+  if m.sleep_us <= 0i64 {
     return "Sleep off";
   }
   return "Sleep " + ((m.sleep_us + 59999999i64) / 60000000i64).to_string() + " min";
 }
 
 function pitch_label(pitch: i32): string {
-  if (pitch > 0) {
+  if pitch > 0 {
     return "Pitch +" + pitch.to_string();
   }
   return "Pitch " + pitch.to_string();
 }
 
 pub function view(m: Model, s: ui.Screen): ui.El[Msg] {
-  if (m.choosing) {
+  if m.choosing {
     return chooser(m);
   }
-  if (m.editing >= 0 && m.editing < m.tracks.len()) {
+  if m.editing >= 0 && m.editing < m.tracks.len() {
     return editor(m);
   }
-  if (m.settings) {
+  if m.settings {
     return settings(m, s.theme);
   }
-  if (m.adding.len() > 0) {
+  if m.adding.len() > 0 {
     return picker(m);
   }
-  if (m.lined) {
+  if m.lined {
     return line(m);
   }
-  if (m.open && m.current >= 0) {
+  if m.open && m.current >= 0 {
     return now_playing(m, s);
   }
   return library(m, s);
 }
 
 function picked(m: Model, i: i32): Model {
-  if (i < 0 || i >= m.tracks.len()) {
+  if i < 0 || i >= m.tracks.len() {
     return m;
   }
   return Model { ...m, current: i, playing: true, at_ms: 0i64, length_ms: m.tracks[i].ms, error: "", wants: m.wants.append(Load(i)) };
@@ -1850,14 +1850,14 @@ function mixed(order: i32[], keep: i32, salt: i32): i32[] {
   let out: i32[] = [];
   let rest: i32[] = [];
   for i in 0..order.len() {
-    if (i <= keep) {
+    if i <= keep {
       out = out.append(order[i]);
     } else {
       rest = rest.append(order[i]);
     }
   }
   let seed = (7 + order.len() * 31 + keep * 17) as i64 + salt as i64;
-  while (rest.len() > 0) {
+  while rest.len() > 0 {
     // The high bits of this generator change most from one number to the
     // next.
     seed = seed * 1103515245i64 + 12345i64 & 2147483647i64;
@@ -1865,7 +1865,7 @@ function mixed(order: i32[], keep: i32, salt: i32): i32[] {
     out = out.append(rest[pick]);
     let left: i32[] = [];
     for i in 0..rest.len() {
-      if (i != pick) {
+      if i != pick {
         left = left.append(rest[i]);
       }
     }
@@ -1876,7 +1876,7 @@ function mixed(order: i32[], keep: i32, salt: i32): i32[] {
 
 // The player with the track at the place `spot` of the queue.
 function played_at(m: Model, spot: i32): Model {
-  if (spot < 0 || spot >= m.queue.len()) {
+  if spot < 0 || spot >= m.queue.len() {
     return m;
   }
   return Model { ...picked(m, m.queue[spot]), spot: spot };
@@ -1889,10 +1889,10 @@ function started_from(m: Model, i: i32): Model {
   let Some(spot) = queue.index_of(i) else {
     return played_at(Model { ...m, queue: [i], chosen: [] }, 0);
   };
-  if (m.shuffle) {
+  if m.shuffle {
     let first: i32[] = [i];
     for n in queue {
-      if (n != i) {
+      if n != i {
         first = first.append(n);
       }
     }
@@ -1904,7 +1904,7 @@ function started_from(m: Model, i: i32): Model {
 // The player with shuffle on or off. On: the tracks after the one that
 // plays are in a new order. Off: the queue is in the order of the library.
 function shuffled(m: Model, on: bool): Model {
-  if (on) {
+  if on {
     return Model { ...m, shuffle: true, queue: mixed(m.queue, m.spot, m.salt) };
   }
   let queue = cmp.sort(m.queue);
@@ -1918,10 +1918,10 @@ function shuffled(m: Model, on: bool): Model {
 // The player with the tracks of the menu at the place `at` of the queue. A
 // player with no queue plays the first of them.
 function queued(m: Model, at: i32): Model {
-  if (m.chosen.len() == 0) {
+  if m.chosen.len() == 0 {
     return m;
   }
-  if (m.queue.len() == 0 || m.current < 0) {
+  if m.queue.len() == 0 || m.current < 0 {
     return played_at(Model { ...m, queue: m.chosen, chosen: [], detail: false }, 0);
   }
   let place = at.min(m.queue.len());
@@ -1931,7 +1931,7 @@ function queued(m: Model, at: i32): Model {
 // The player with the track `i` in the tracks of the menu, or out of them
 // when it is there.
 function chose_also(m: Model, i: i32): Model {
-  if (m.chosen.contains(i)) {
+  if m.chosen.contains(i) {
     return Model { ...m, chosen: m.chosen.filter((c: i32): bool => c != i), detail: false };
   }
   return Model { ...m, chosen: m.chosen.append(i), detail: false };
@@ -1939,12 +1939,12 @@ function chose_also(m: Model, i: i32): Model {
 
 // The player on the album or on the artist of the one track of the menu.
 function went_to(m: Model, album: bool): Model {
-  if (m.chosen.len() != 1) {
+  if m.chosen.len() != 1 {
     return m;
   }
   let t = m.tracks[m.chosen[0]];
   let next = Model { ...at_top(m), chosen: [], detail: false, query: "" };
-  if (album) {
+  if album {
     return Model { ...next, album_by: t.by, album: t.album };
   }
   return Model { ...next, artist: t.by };
@@ -1953,17 +1953,17 @@ function went_to(m: Model, album: bool): Model {
 // The player with no track at the place `spot` of the queue. The track
 // that plays stays in the queue.
 function dropped(m: Model, spot: i32): Model {
-  if (spot < 0 || spot >= m.queue.len() || spot == m.spot) {
+  if spot < 0 || spot >= m.queue.len() || spot == m.spot {
     return m;
   }
   let queue: i32[] = [];
   for i in 0..m.queue.len() {
-    if (i != spot) {
+    if i != spot {
       queue = queue.append(m.queue[i]);
     }
   }
   let now = m.spot;
-  if (spot < now) {
+  if spot < now {
     now -= 1;
   }
   return Model { ...m, queue: queue, spot: now };
@@ -1973,15 +1973,15 @@ function dropped(m: Model, spot: i32): Model {
 // The track that plays keeps playing.
 function shifted(m: Model, from: i32, to: i32): Model {
   let n = m.queue.len();
-  if (from < 0 || from >= n || to < 0 || to >= n) {
+  if from < 0 || from >= n || to < 0 || to >= n {
     return m;
   }
   let now = m.spot;
-  if (now == from) {
+  if now == from {
     now = to;
-  } else if (from < now && now <= to) {
+  } else if from < now && now <= to {
     now -= 1;
-  } else if (to <= now && now < from) {
+  } else if to <= now && now < from {
     now += 1;
   }
   return Model { ...m, queue: m.queue.moved(from, to), spot: now };
@@ -1996,23 +1996,23 @@ function stopped(m: Model): Model {
 // The next track of the queue. At the end of the queue, the queue starts
 // again when `again` is set or the player repeats the queue.
 function went_on(m: Model, again: bool): Model {
-  if (m.queue.len() == 0) {
+  if m.queue.len() == 0 {
     return m;
   }
-  if (m.spot + 1 < m.queue.len()) {
+  if m.spot + 1 < m.queue.len() {
     return played_at(m, m.spot + 1);
   }
-  if (again || m.repeat == REPEAT_ALL) {
+  if again || m.repeat == REPEAT_ALL {
     return played_at(m, 0);
   }
   return stopped(m);
 }
 
 function toggled(m: Model): Model {
-  if (m.current < 0) {
+  if m.current < 0 {
     return started_from(m, 0);
   }
-  if (m.playing) {
+  if m.playing {
     return Model { ...m, playing: false, lost: false, wants: m.wants.append(Hold).append(KeepPlace) };
   }
   return Model { ...m, playing: true, lost: false, wants: m.wants.append(Resume) };
@@ -2021,10 +2021,10 @@ function toggled(m: Model): Model {
 // The start of the track again, or the track before it in the first 3
 // seconds.
 function went_back(m: Model): Model {
-  if (m.current < 0) {
+  if m.current < 0 {
     return m;
   }
-  if (m.at_ms > 3000i64 || m.queue.len() == 0) {
+  if m.at_ms > 3000i64 || m.queue.len() == 0 {
     return Model { ...m, at_ms: 0i64, wants: m.wants.append(Seek(0.0)) };
   }
   return played_at(m, (m.spot + m.queue.len() - 1) % m.queue.len());
@@ -2036,16 +2036,16 @@ function went_back(m: Model): Model {
 // The number of the track that plays when the track that plays ends, or
 // -1 when the player stops there.
 pub function following(m: Model): i32 {
-  if (m.spot < 0 || m.spot >= m.queue.len()) {
+  if m.spot < 0 || m.spot >= m.queue.len() {
     return -1;
   }
-  if (m.repeat == REPEAT_ONE) {
+  if m.repeat == REPEAT_ONE {
     return m.queue[m.spot];
   }
-  if (m.spot + 1 < m.queue.len()) {
+  if m.spot + 1 < m.queue.len() {
     return m.queue[m.spot + 1];
   }
-  if (m.repeat == REPEAT_ALL) {
+  if m.repeat == REPEAT_ALL {
     return m.queue[0];
   }
   return -1;
@@ -2053,37 +2053,37 @@ pub function following(m: Model): i32 {
 
 function finished(m: Model): Model {
   let next = went_on(m, false);
-  if (m.repeat == REPEAT_ONE) {
+  if m.repeat == REPEAT_ONE {
     next = played_at(m, m.spot);
   }
-  return Model { ...next, wants: next.wants.map((w: Want): Want => match (w) { Load(i) => Follow(i), _ => w }) };
+  return Model { ...next, wants: next.wants.map((w: Want): Want => match w { Load(i) => Follow(i), _ => w }) };
 }
 
 // The list above the album or the artist that shows: an album of the
 // Albums tab goes to that tab, and each other album goes to its artist.
 function went_up(m: Model): Model {
-  if (m.choosing) {
+  if m.choosing {
     return Model { ...m, choosing: false };
   }
-  if (m.editing >= 0) {
+  if m.editing >= 0 {
     return Model { ...m, editing: -1, error: "" };
   }
-  if (m.tuning) {
+  if m.tuning {
     return Model { ...m, tuning: false };
   }
-  if (m.settings) {
+  if m.settings {
     return Model { ...m, settings: false };
   }
-  if (m.naming) {
+  if m.naming {
     return Model { ...m, naming: false, name: "" };
   }
-  if (m.adding.len() > 0) {
+  if m.adding.len() > 0 {
     return Model { ...m, adding: [] };
   }
-  if (m.list.len() > 0) {
+  if m.list.len() > 0 {
     return Model { ...m, list: "" };
   }
-  if (m.album.len() > 0) {
+  if m.album.len() > 0 {
     return Model { ...m, album: "", album_by: "" };
   }
   return at_top(m);
@@ -2097,7 +2097,7 @@ function shown_dir(m: Model, dir: string): Model {
 
 function chose(m: Model): Model {
   let dir = m.home;
-  if (m.folder.len() > 0) {
+  if m.folder.len() > 0 {
     dir = m.folder;
   }
   return shown_dir(Model { ...m, asked: true, wants: m.wants.append(Grant) }, dir);
@@ -2105,7 +2105,7 @@ function chose(m: Model): Model {
 
 // The directory above the one that shows, down to `home`.
 function went_out(m: Model): Model {
-  if (m.dir == m.home || !m.dir.starts_with(m.home)) {
+  if m.dir == m.home || !m.dir.starts_with(m.home) {
     return shown_dir(m, m.home);
   }
   let cut = m.dir.len() - leaf(m.dir).len() - 1;
@@ -2116,22 +2116,22 @@ function went_out(m: Model): Model {
 // it has no track, and it reads the files of that folder.
 function used(m: Model): Model {
   let wants = m.wants;
-  if (m.playing) {
+  if m.playing {
     wants = wants.append(Hold);
   }
   return Model { ...m, choosing: false, folder: m.dir, tracks: [], scan: [], covers: [], bare: [], pictures: [], art: None, have: map_new(64), seen: map_new(64), listed: map_new(64), walking: false, dirty: true, wanted: [], current: -1, queue: [], spot: -1, chosen: [], lined: false, playing: false, open: false, settings: false, artist: "", album: "", album_by: "", genre: "", place: "", query: "", error: "", fresh: false, wants: wants.append(Keep(m.dir)).append(Scan) };
 }
 
 function returned(m: Model): Model {
-  if (m.asking >= 0 && m.editing == m.asking) {
+  if m.asking >= 0 && m.editing == m.asking {
     return Model { ...m, wants: m.wants.append(WriteTags(m.asking)) };
   }
   // The person can give the permission while the app is away: the player
   // looks again one time after it asked.
-  if (m.fresh || !m.asked) {
+  if m.fresh || !m.asked {
     return m;
   }
-  if (m.choosing) {
+  if m.choosing {
     return shown_dir(Model { ...m, asked: false }, m.dir);
   }
   return Model { ...m, asked: false, wants: m.wants.append(Scan) };
@@ -2141,7 +2141,7 @@ function returned(m: Model): Model {
 // the paths of `adding`. A name with no letter makes no playlist.
 function created(m: Model): Model {
   let name = m.name.trim().to_owned();
-  if (name.len() == 0) {
+  if name.len() == 0 {
     return m;
   }
   return with_lists(Model { ...m, adding: [], naming: false, name: "" }, listed_in(m.playlists, name, m.adding));
@@ -2150,7 +2150,7 @@ function created(m: Model): Model {
 // The player with no song at the row `row` of the playlist that shows.
 function unlisted_row(m: Model, row: i32): Model {
   let shown = songs(m);
-  if (m.list.len() == 0 || row < 0 || row >= shown.len()) {
+  if m.list.len() == 0 || row < 0 || row >= shown.len() {
     return m;
   }
   return with_lists(m, unlisted(m.playlists, m.list, m.tracks[shown[row]].path));
@@ -2163,12 +2163,12 @@ function relisted_row(m: Model, from: i32, to: i32): Model {
   let Some(p) = playlist(m, m.list) else {
     return m;
   };
-  if (from < 0 || from >= shown.len() || to < 0 || to >= shown.len()) {
+  if from < 0 || from >= shown.len() || to < 0 || to >= shown.len() {
     return m;
   }
   if let (Some(a), Some(b)) = (p.paths.index_of(m.tracks[shown[from]].path), p.paths.index_of(m.tracks[shown[to]].path)) {
     let lists = m.playlists.map((q: Playlist): Playlist => {
-      if (q.name == p.name) {
+      if q.name == p.name {
         return Playlist { name: q.name, paths: q.paths.moved(a, b) };
       }
       return q;
@@ -2180,11 +2180,11 @@ function relisted_row(m: Model, from: i32, to: i32): Model {
 
 // The player with the track that plays in the favorites, or out of them.
 function liked(m: Model): Model {
-  if (m.current < 0) {
+  if m.current < 0 {
     return m;
   }
   let path = m.tracks[m.current].path;
-  if (favorite(m)) {
+  if favorite(m) {
     return with_lists(m, unlisted(m.playlists, FAVORITES, path));
   }
   return with_lists(m, listed_in(m.playlists, FAVORITES, [path]));
@@ -2193,12 +2193,12 @@ function liked(m: Model): Model {
 // fern-lint: allow cyclomatic-complexity
 // One arm for each message.
 pub function update(own m: Model, msg: Msg): Model {
-  match (msg) {
+  match msg {
     Search(text) => {
       return Model { ...m, query: text };
     },
     Pick(i) => {
-      if (m.chosen.len() > 0) {
+      if m.chosen.len() > 0 {
         return chose_also(m, i);
       }
       return started_from(m, i);
@@ -2229,7 +2229,7 @@ pub function update(own m: Model, msg: Msg): Model {
       return Model { ...m, repeat: (m.repeat + 1) % 3 };
     },
     Beat => {
-      if (m.fresh) {
+      if m.fresh {
         return Model { ...m, fresh: false, wants: m.wants.append(Scan) };
       }
       return m;
@@ -2274,7 +2274,7 @@ pub function update(own m: Model, msg: Msg): Model {
       return went_out(m);
     },
     Dirs(dir, names) => {
-      if (dir != m.dir) {
+      if dir != m.dir {
         return m;
       }
       return Model { ...m, dirs: names };
@@ -2322,7 +2322,7 @@ pub function update(own m: Model, msg: Msg): Model {
       return restored(m, p);
     },
     EditTags => {
-      if (m.chosen.len() != 1) {
+      if m.chosen.len() != 1 {
         return m;
       }
       let i = m.chosen[0];
@@ -2332,7 +2332,7 @@ pub function update(own m: Model, msg: Msg): Model {
       return Model { ...m, draft: with_draft(m.draft, k, text) };
     },
     SaveTags => {
-      if (m.editing < 0) {
+      if m.editing < 0 {
         return m;
       }
       return Model { ...m, wants: m.wants.append(WriteTags(m.editing)) };
@@ -2350,7 +2350,7 @@ pub function update(own m: Model, msg: Msg): Model {
       return Model { ...m, wants: m.wants.append(KeepPlace) };
     },
     ShuffleAll(salt) => {
-      if (m.tracks.len() == 0) {
+      if m.tracks.len() == 0 {
         return m;
       }
       let all: i32[] = [];
@@ -2361,7 +2361,7 @@ pub function update(own m: Model, msg: Msg): Model {
     },
     PlayList(name) => {
       let songs = listed_songs(m, name);
-      if (songs.len() == 0) {
+      if songs.len() == 0 {
         return m;
       }
       return played_at(Model { ...m, queue: songs, chosen: [] }, 0);
@@ -2460,11 +2460,11 @@ pub function update(own m: Model, msg: Msg): Model {
       return Model { ...m, sleep_min: minutes, sleep_us: minutes as i64 * 60000000i64 };
     },
     Slept(us) => {
-      if (m.sleep_us > us) {
+      if m.sleep_us > us {
         return Model { ...m, sleep_us: m.sleep_us - us };
       }
       let woke = Model { ...m, sleep_min: 0, sleep_us: 0i64 };
-      if (m.playing) {
+      if m.playing {
         return toggled(woke);
       }
       return woke;
@@ -2476,7 +2476,7 @@ pub function update(own m: Model, msg: Msg): Model {
       return Model { ...m, error: told };
     },
     Imported(name, paths) => {
-      if (playlist(m, name).is_some() || paths.len() == 0) {
+      if playlist(m, name).is_some() || paths.len() == 0 {
         return m;
       }
       return with_lists(m, m.playlists.append(Playlist { name: name, paths: paths }));
@@ -2488,19 +2488,19 @@ pub function update(own m: Model, msg: Msg): Model {
       return with_files(Model { ...m, listed: m.listed.insert(dir, true) }, entries);
     },
     Play(on) => {
-      if (on == m.playing) {
+      if on == m.playing {
         return Model { ...m, lost: false };
       }
       return toggled(m);
     },
     Focus(have) => {
-      if (have == m.playing || have && !m.lost) {
+      if have == m.playing || have && !m.lost {
         return m;
       }
       return Model { ...toggled(m), lost: !have };
     },
     SeekMs(ms) => {
-      if (m.length_ms <= 0i64) {
+      if m.length_ms <= 0i64 {
         return m;
       }
       let to = (ms as f64 / (m.length_ms as f64)).min(1.0);
@@ -2512,13 +2512,13 @@ pub function update(own m: Model, msg: Msg): Model {
 // The milliseconds to the next Beat: the player reads paths of the library
 // or gets pictures of albums at each one, and gives the sound its samples.
 pub function beat(m: Model): i32 {
-  if (m.scan.len() > 0 || m.wanted.len() > 0) {
+  if m.scan.len() > 0 || m.wanted.len() > 0 {
     return 1;
   }
-  if (m.fresh) {
+  if m.fresh {
     return 300;
   }
-  if (m.playing) {
+  if m.playing {
     return playing_beat(m.settings && m.tuning);
   }
   return -1;
@@ -2529,30 +2529,30 @@ pub function beat(m: Model): i32 {
 // each tenth of a second keeps it full. The bars of the tuning page move
 // at each Beat, so `bars` asks for the short one.
 pub function playing_beat(bars: bool): i32 {
-  if (bars) {
+  if bars {
     return 20;
   }
   return 100;
 }
 
 pub function back(m: Model): Option[Msg] {
-  if (m.editing >= 0 || m.adding.len() > 0) {
+  if m.editing >= 0 || m.adding.len() > 0 {
     return Some(Up);
   }
-  if (m.lined) {
+  if m.lined {
     return Some(Lined(false));
   }
-  if (m.chosen.len() > 0) {
+  if m.chosen.len() > 0 {
     return Some(MenuClosed);
   }
-  if (m.open) {
+  if m.open {
     return Some(Closed);
   }
-  if (m.choosing || m.settings || !rooted(m)) {
+  if m.choosing || m.settings || !rooted(m) {
     return Some(Up);
   }
   // The back key does not stop a track that plays.
-  if (m.playing) {
+  if m.playing {
     return Some(Background);
   }
   return None;

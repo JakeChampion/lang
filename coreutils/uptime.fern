@@ -23,27 +23,27 @@ function help_text(): string {
 }
 
 function two(v: i32): string {
-  if (v < 10) {
+  if v < 10 {
     return "0" + v.to_string();
   }
   return v.to_string();
 }
 
 function pad2(v: i32): string {
-  if (v < 10) {
+  if v < 10 {
     return " " + v.to_string();
   }
   return v.to_string();
 }
 
 function load_averages(): Option[string] {
-  if (target_os() == "darwin") {
+  if target_os() == "darwin" {
     return darwin_load_averages();
   }
-  match (read_file("/proc/loadavg")) {
+  match read_file("/proc/loadavg") {
     Ok(text) => {
       let f = text.fields();
-      if (f.len() < 3) {
+      if f.len() < 3 {
         return None;
       }
       let out = ",  load average: " + two_places(f[0]);
@@ -58,13 +58,13 @@ function load_averages(): Option[string] {
 }
 
 function darwin_load_averages(): Option[string] {
-  match (system.kernel_variable([2, 2])) {
+  match system.kernel_variable([2, 2]) {
     Ok(bs) => {
-      if (bs.len() < 24) {
+      if bs.len() < 24 {
         return None;
       }
       let scale = le_bytes(bs, 16, 8);
-      if (scale <= 0 as i64) {
+      if scale <= 0 as i64 {
         return None;
       }
       let out = ",  load average: " + hundredths(le_bytes(bs, 0, 4), scale);
@@ -81,7 +81,7 @@ function darwin_load_averages(): Option[string] {
 function hundredths(num: i64, den: i64): string {
   let q = num * (100 as i64) / den;
   let r = num * (100 as i64) % den;
-  if (r * (2 as i64) > den || r * (2 as i64) == den && q % (2 as i64) == 1 as i64) {
+  if r * (2 as i64) > den || r * (2 as i64) == den && q % (2 as i64) == 1 as i64 {
     q = q + 1 as i64;
   }
   return (q / (100 as i64)).to_string() + "." + two((q % (100 as i64)) as i32);
@@ -90,7 +90,7 @@ function hundredths(num: i64, den: i64): string {
 function le_bytes(bs: u8[], at: i32, width: i32): i64 {
   let v = 0 as i64;
   let i = width - 1;
-  while (i >= 0) {
+  while i >= 0 {
     v = v * (256 as i64) + bs[at + i] as i64;
     i -= 1;
   }
@@ -98,9 +98,9 @@ function le_bytes(bs: u8[], at: i32, width: i32): i64 {
 }
 
 function darwin_boot_time(): i64 {
-  match (system.kernel_variable([1, 21])) {
+  match system.kernel_variable([1, 21]) {
     Ok(bs) => {
-      if (bs.len() < 8) {
+      if bs.len() < 8 {
         return 0 as i64;
       }
       return le_bytes(bs, 0, 8);
@@ -116,21 +116,21 @@ function two_places(s: string): string {
   let frac = "";
   let seen_dot = false;
   let i = 0;
-  while (i < s.len()) {
+  while i < s.len() {
     let c = s[i] as i32;
-    if (c == 46 && !seen_dot) {
+    if c == 46 && !seen_dot {
       seen_dot = true;
-    } else if (seen_dot) {
+    } else if seen_dot {
       frac += slice_unchecked(s, i, i + 1);
     } else {
       whole += slice_unchecked(s, i, i + 1);
     }
     i += 1;
   }
-  if (whole.len() == 0) {
+  if whole.len() == 0 {
     whole = "0";
   }
-  while (frac.len() < 2) {
+  while frac.len() < 2 {
     frac += "0";
   }
   return whole + "." + slice_unchecked(frac, 0, 2);
@@ -139,7 +139,7 @@ function two_places(s: string): string {
 function report(read: Result[utmp.Entry[], IoError], now: i64, fallback_boot: i64): (string, i32) {
   let entries: utmp.Entry[] = [];
   let why = "";
-  match (read) {
+  match read {
     Ok(v) => {
       entries = v;
     },
@@ -151,35 +151,35 @@ function report(read: Result[utmp.Entry[], IoError], now: i64, fallback_boot: i6
   let boot = 0 as i64;
   let sessions = 0;
   let i = 0;
-  while (i < entries.len()) {
-    if (entries[i].is_login()) {
+  while i < entries.len() {
+    if entries[i].is_login() {
       sessions += 1;
     }
-    if (entries[i].kind == utmp.boot_time()) {
+    if entries[i].kind == utmp.boot_time() {
       boot = entries[i].sec;
     }
     i += 1;
   }
-  if (boot == 0 as i64) {
+  if boot == 0 as i64 {
     boot = fallback_boot;
   }
   let out = "";
-  if (boot == 0 as i64) {
+  if boot == 0 as i64 {
     gnu.error("couldn't get boot time" + why);
     status = 1;
   }
   out += timefmt.strftime(" %H:%M:%S  ", tz.local_zone(), now, 0 as i64);
   let elapsed = now - boot;
-  if (boot == 0 as i64 || elapsed < 0 as i64) {
+  if boot == 0 as i64 || elapsed < 0 as i64 {
     out += "up ???? days ??:??,  ";
     status = 1;
   } else {
     let days = elapsed / (86400 as i64);
     let hours = (elapsed % (86400 as i64) / (3600 as i64)) as i32;
     let mins = (elapsed % (3600 as i64) / (60 as i64)) as i32;
-    if (days > 0 as i64) {
+    if days > 0 as i64 {
       let unit = " days ";
-      if (days == 1 as i64) {
+      if days == 1 as i64 {
         unit = " day ";
       }
       out = out + "up " + days.to_string() + unit + pad2(hours) + ":" + two(mins) + ",  ";
@@ -188,10 +188,10 @@ function report(read: Result[utmp.Entry[], IoError], now: i64, fallback_boot: i6
     }
   }
   out = out + sessions.to_string() + " user";
-  if (sessions != 1) {
+  if sessions != 1 {
     out += "s";
   }
-  match (load_averages()) {
+  match load_averages() {
     Some(l) => {
       out += l;
     },
@@ -202,20 +202,20 @@ function report(read: Result[utmp.Entry[], IoError], now: i64, fallback_boot: i6
 
 pub function main(): i32 {
   let operands = gnu.parse_standard_options_only(args(), "uptime", help_text(), 1);
-  if (target_os() != "linux" && target_os() != "android" && target_os() != "darwin") {
+  if target_os() != "linux" && target_os() != "android" && target_os() != "darwin" {
     gnu.error("the load averages are read from /proc/loadavg, which " + target_os() + " does not have");
     return 1;
   }
-  if (operands.len() > 1) {
+  if operands.len() > 1 {
     gnu.die_usage("extra operand " + gnu.quote(operands[1]), 1);
   }
   let path = utmp.default_path();
-  if (operands.len() == 1) {
+  if operands.len() == 1 {
     path = operands[0];
   }
   let fallback_boot = 0 as i64;
-  if (target_os() == "darwin") {
-    if (path == utmp.default_path()) {
+  if target_os() == "darwin" {
+    if path == utmp.default_path() {
       fallback_boot = darwin_boot_time();
     }
   }

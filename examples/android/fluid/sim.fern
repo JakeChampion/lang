@@ -166,10 +166,10 @@ function free_pair(p: Pair): () {
 function program_of(vertex: i32, fragment_source: string): Option[Program] {
   let fragment = gles.shader(gles.FRAGMENT_SHADER, fragment_source);
   let id = gles.program(vertex, fragment, "aPosition");
-  if (fragment != 0) {
+  if fragment != 0 {
     gles.delete_shader(fragment);
   }
-  if (id == 0) {
+  if id == 0 {
     return None;
   }
   let at: i32[] = [];
@@ -224,7 +224,7 @@ function programs(base: i32, blur_vertex: i32): Option[Programs] {
     pressure: pressure,
     gradient_subtract: gradient_subtract,
   };
-  if (!ok) {
+  if !ok {
     free_programs(all);
     return None;
   }
@@ -237,7 +237,7 @@ function (p: Programs) list(): Program[] {
 
 function free_programs(p: Programs): () {
   for one in p.list() {
-    if (one.id != 0) {
+    if one.id != 0 {
       gles.delete_program(one.id);
     }
   }
@@ -248,7 +248,7 @@ function free_programs(p: Programs): () {
 function target(width: i32, height: i32, inner: i32, format: i32, kind: i32, filter: i32): (Target, bool) {
   let texture = gles.texture(width, height, inner, format, kind, filter, gles.CLAMP_TO_EDGE, 0 as usize);
   let (fbo, complete) = gles.framebuffer(texture);
-  if (complete) {
+  if complete {
     gles.viewport(0, 0, width, height);
     gles.clear(gles.COLOR_BUFFER_BIT);
   }
@@ -276,16 +276,16 @@ function renders(inner: i32, format: i32): bool {
 // half-float texture of four channels. A format of fewer channels that the
 // GPU cannot draw into takes the next wider one.
 function formats(): Option[Formats] {
-  if (!renders(gles.RGBA16F, gles.RGBA)) {
+  if !renders(gles.RGBA16F, gles.RGBA) {
     return None;
   }
   let rgba = Format { inner: gles.RGBA16F, format: gles.RGBA };
   let rg = rgba;
-  if (renders(gles.RG16F, gles.RG)) {
+  if renders(gles.RG16F, gles.RG) {
     rg = Format { inner: gles.RG16F, format: gles.RG };
   }
   let r = rg;
-  if (renders(gles.R16F, gles.RED)) {
+  if renders(gles.R16F, gles.RED) {
     r = Format { inner: gles.R16F, format: gles.RED };
   }
   return Some(Formats { rgba: rgba, rg: rg, r: r });
@@ -330,11 +330,11 @@ pub function open(cfg: config.Config, width: i32, height: i32, ratio: f64, rng: 
   let base = gles.shader(gles.VERTEX_SHADER, shaders.base_vertex());
   let blur_vertex = gles.shader(gles.VERTEX_SHADER, shaders.blur_vertex());
   let ps = programs(base, blur_vertex);
-  if (blur_vertex != 0) {
+  if blur_vertex != 0 {
     gles.delete_shader(blur_vertex);
   }
   let Some(all) = ps else {
-    if (base != 0) {
+    if base != 0 {
       gles.delete_shader(base);
     }
     return None;
@@ -357,7 +357,7 @@ pub function close(f: Fluid): () {
   gles.delete_texture(f.dither.texture);
   free_programs(f.programs);
   for d in f.displays {
-    if (d.id != 0) {
+    if d.id != 0 {
       gles.delete_program(d.id);
     }
   }
@@ -435,10 +435,10 @@ function texel(p: Program, t: Target): () {
 // The pair at `width` by `height`. A pair of another size gives its state
 // to the new textures, so a new window size does not clear the fluid.
 function (f: Fluid) pair_sized(p: Pair, width: i32, height: i32, format: Format, filter: i32): Pair {
-  if (p.read.texture == 0) {
+  if p.read.texture == 0 {
     return float_pair(width, height, format, filter);
   }
-  if (p.read.width == width && p.read.height == height) {
+  if p.read.width == width && p.read.height == height {
     return p;
   }
   let read = float_target(width, height, format, filter);
@@ -454,13 +454,13 @@ function (f: Fluid) pair_sized(p: Pair, width: i32, height: i32, format: Format,
 // when the fluid draws each pixel of the window.
 function view_for(cfg: config.Config, width: i32, height: i32, ratio: f64): Target {
   let part = cfg.max_pixel_ratio / ratio;
-  if (part >= 1.0) {
+  if part >= 1.0 {
     return no_target();
   }
   let w = ((width as f64 * part).round() as i32).max(1);
   let h = ((height as f64 * part).round() as i32).max(1);
   let (t, complete) = target(w, h, gles.RGBA8, gles.RGBA, gles.UNSIGNED_BYTE, gles.LINEAR);
-  if (!complete) {
+  if !complete {
     free_target(t);
     return no_target();
   }
@@ -484,7 +484,7 @@ pub function (f: Fluid) resized(cfg: config.Config, width: i32, height: i32, rat
   for i in 0..cfg.bloom_iterations {
     let w = bloom_w >> i + 1;
     let h = bloom_h >> i + 1;
-    if (w < 2 || h < 2) {
+    if w < 2 || h < 2 {
       break;
     }
     blooms = blooms.append(float_target(w, h, fs.rgba, gles.LINEAR));
@@ -511,19 +511,19 @@ pub function (f: Fluid) resized(cfg: config.Config, width: i32, height: i32, rat
 pub function (f: Fluid) with_keywords(cfg: config.Config): Fluid {
   let index = 0;
   let defines = "";
-  if (cfg.shading) {
+  if cfg.shading {
     index += 1;
     defines += "#define SHADING\n";
   }
-  if (cfg.bloom) {
+  if cfg.bloom {
     index += 2;
     defines += "#define BLOOM\n";
   }
-  if (cfg.sunrays) {
+  if cfg.sunrays {
     index += 4;
     defines += "#define SUNRAYS\n";
   }
-  if (f.displays[index].id != 0) {
+  if f.displays[index].id != 0 {
     return Fluid { ...f, display: index };
   }
   let Some(p) = program_of(f.base_vertex, defines + shaders.display()) else {
@@ -531,7 +531,7 @@ pub function (f: Fluid) with_keywords(cfg: config.Config): Fluid {
   };
   let displays: Program[] = [];
   for i in 0..f.displays.len() {
-    if (i == index) {
+    if i == index {
       displays = displays.append(p);
     } else {
       displays = displays.append(f.displays[i]);
@@ -622,10 +622,10 @@ pub function (f: Fluid) step(cfg: config.Config, dt: f64): Fluid {
 pub function (f: Fluid) render(cfg: config.Config, to: Target, effects: bool): () {
   f.begin();
   let t = f.targets;
-  if (effects && cfg.bloom) {
+  if effects && cfg.bloom {
     f.bloom(cfg, t.dye.read, t.bloom);
   }
-  if (effects && cfg.sunrays) {
+  if effects && cfg.sunrays {
     f.sunrays(cfg, t.dye.read, t.mask, t.sunrays);
     f.blur(t.sunrays, t.sunrays_temp);
   }
@@ -640,16 +640,16 @@ pub function (f: Fluid) render(cfg: config.Config, to: Target, effects: bool): (
 
   let d = f.displays[f.display];
   f.with_program(d);
-  if (cfg.shading) {
+  if cfg.shading {
     texel(d, to);
   }
   gles.uniform1i(d.at[TEXTURE], attach(t.dye.read, 0));
-  if (cfg.bloom) {
+  if cfg.bloom {
     gles.uniform1i(d.at[BLOOM], attach(t.bloom, 1));
     gles.uniform1i(d.at[DITHERING], attach(f.dither, 2));
     gles.uniform2f(d.at[DITHER_SCALE], (to.width as f64 / (f.dither.width as f64)) as f32, (to.height as f64 / (f.dither.height as f64)) as f32);
   }
-  if (cfg.sunrays) {
+  if cfg.sunrays {
     gles.uniform1i(d.at[SUNRAYS], attach(t.sunrays, 3));
   }
   f.blit(to);
@@ -667,7 +667,7 @@ pub function (f: Fluid) show(cfg: config.Config, effects: bool): () {
 // fluid. Thus one fluid shows on each window of an app, of each size.
 // `effects` is as for `render`.
 pub function (f: Fluid) show_on(cfg: config.Config, to: Target, effects: bool): () {
-  if (f.view.texture == 0) {
+  if f.view.texture == 0 {
     f.render(cfg, to, effects);
     return;
   }
@@ -689,7 +689,7 @@ pub function part(x: i32, y: i32, width: i32, height: i32): Target {
 // smaller and larger again through the targets of `blooms`.
 function (f: Fluid) bloom(cfg: config.Config, source: Target, to: Target): () {
   let chain = f.targets.blooms;
-  if (chain.len() < 2) {
+  if chain.len() < 2 {
     return;
   }
   let ps = f.programs;
@@ -713,7 +713,7 @@ function (f: Fluid) bloom(cfg: config.Config, source: Target, to: Target): () {
   gles.blend_func(gles.ONE, gles.ONE);
   gles.enable(gles.BLEND);
   let i = chain.len() - 2;
-  while (i >= 0) {
+  while i >= 0 {
     let base = chain[i];
     texel(ps.bloom_blur, last);
     gles.uniform1i(ps.bloom_blur.at[TEXTURE], attach(last, 0));
@@ -767,7 +767,7 @@ pub function (f: Fluid) splat(cfg: config.Config, x: f64, y: f64, dx: f64, dy: f
   let t = f.targets;
   let aspect = f.width as f64 / (f.height as f64);
   let radius = cfg.splat_radius / 100.0;
-  if (aspect > 1.0) {
+  if aspect > 1.0 {
     radius *= aspect;
   }
   f.with_program(p);
@@ -811,7 +811,7 @@ pub function (f: Fluid) capture(cfg: config.Config): Picture {
   f.begin();
   let (w, h) = config.resolution(f.width, f.height, cfg.capture_resolution);
   let (to, complete) = target(w, h, gles.RGBA8, gles.RGBA, gles.UNSIGNED_BYTE, gles.NEAREST);
-  if (!complete) {
+  if !complete {
     free_target(to);
     return Picture { width: 0, height: 0, pixels: [] };
   }

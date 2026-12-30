@@ -30,7 +30,7 @@ function lighted(spine: i32, block: i32, from: i32, last: i32, to: i32, label: s
 function lights(ls: shelf.Light[]): string {
   let out = "";
   for l in ls {
-    out += f"{l.spine}.{l.range.from.block}.{l.range.from.at}-{l.range.to.block}.{l.range.to.at} {l.label}" + (if (l.note == "") { "" } else { " (" + l.note + ")" }) + "|";
+    out += f"{l.spine}.{l.range.from.block}.{l.range.from.at}-{l.range.to.block}.{l.range.to.at} {l.label}" + (if l.note == "" { "" } else { " (" + l.note + ")" }) + "|";
   }
   return out;
 }

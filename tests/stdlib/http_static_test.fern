@@ -20,7 +20,7 @@ function site(): mock_platform.MockPlatform {
 function req(method: string, path: string, fields: string[]): HttpRequest {
   let r = http.request(method, path);
   let i = 0;
-  while (i + 1 < fields.len()) {
+  while i + 1 < fields.len() {
     r = HttpRequest { ...r, headers: r.headers.append(fields[i], fields[i + 1]) };
     i += 2;
   }
@@ -37,7 +37,7 @@ function fetch(method: string, path: string, fields: string[]): HttpResponse {
 }
 
 function field(r: HttpResponse, name: string): string {
-  match (r.headers.get(name)) {
+  match r.headers.get(name) {
     Some(v) => {
       return v;
     },
@@ -169,14 +169,14 @@ function test_serve_path(): test.TestOutcome {
 }
 
 function range_shown(r: static.Range): string {
-  match (r) {
+  match r {
     Part(start, len) => {
       return start.to_string() + "+" + len.to_string();
     },
     Parts(spans) => {
       let out = "";
       let i = 0;
-      while (i + 1 < spans.len()) {
+      while i + 1 < spans.len() {
         out = out + spans[i].to_string() + "+" + spans[i + 1].to_string() + ",";
         i += 2;
       }

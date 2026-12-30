@@ -30,17 +30,17 @@ import "std/video/frame";
 import "std/audio/wire";
 
 function bytes_per_pixel(depth: i32): Result[i32, frame.VideoError] {
-  if (depth == 24) {
+  if depth == 24 {
     return Ok(3);
   }
-  if (depth == 32) {
+  if depth == 32 {
     return Ok(4);
   }
   return Err(frame.Unsupported);
 }
 
 function pixel(input: [u8], at: i32, bpp: i32): u32 {
-  if (bpp == 4) {
+  if bpp == 4 {
     return wire.be(input, at, 4) as u32;
   }
   return 4278190080u32 | wire.be(input, at, 3) as u32;
@@ -52,14 +52,14 @@ struct Row { pixels: u32[], at: i32, finished: bool }
 
 // The size word: the packet's own length, with the two flag bits clear.
 function decode_size(input: [u8]): Result[(), frame.VideoError] {
-  if (input.len() < 4) {
+  if input.len() < 4 {
     return Err(frame.Truncated);
   }
   let size = wire.be(input, 0, 4) as u32;
-  if ((size & 3221225472u32) != 0u32) {
+  if (size & 3221225472u32) != 0u32 {
     return Err(frame.Unsupported);
   }
-  if (size != input.len() as u32) {
+  if size != input.len() as u32 {
     return Err(frame.Header);
   }
   return Ok(());
@@ -69,22 +69,22 @@ function decode_size(input: [u8]): Result[(), frame.VideoError] {
 // it covers. A packet of the size word alone changes no row.
 function decode_span(input: [u8], format: frame.Format): Result[Span, frame.VideoError] {
   decode_size(input)?;
-  if (input.len() < 8) {
+  if input.len() < 8 {
     return Ok(Span { at: input.len(), row: 0, end: 0 });
   }
   let header = wire.be(input, 4, 2);
-  if (header != 0u64 && header != 8u64) {
+  if header != 0u64 && header != 8u64 {
     return Err(frame.Unsupported);
   }
-  if (header == 0u64) {
+  if header == 0u64 {
     return Ok(Span { at: 6, row: 0, end: format.height });
   }
-  if (input.len() < 14) {
+  if input.len() < 14 {
     return Err(frame.Truncated);
   }
   let row = wire.be(input, 6, 2) as i32;
   let lines = wire.be(input, 10, 2) as i32;
-  if (row > format.height || lines > format.height - row) {
+  if row > format.height || lines > format.height - row {
     return Err(frame.Header);
   }
   return Ok(Span { at: 14, row: row, end: row + lines });
@@ -92,7 +92,7 @@ function decode_span(input: [u8], format: frame.Format): Result[Span, frame.Vide
 
 // A literal run of n pixels from the input, or one input pixel repeated n times.
 function write_run(own pixels: u32[], dst: i32, n: i32, input: [u8], at: i32, bpp: i32, literal: bool): u32[] {
-  if (literal) {
+  if literal {
     for i in 0..n {
       pixels = pixels.with(dst + i, pixel(input, at + i * bpp, bpp));
     }
@@ -108,72 +108,72 @@ function write_run(own pixels: u32[], dst: i32, n: i32, input: [u8], at: i32, bp
 // Validate one code before a pixel write. A positive result is its byte count.
 // -1 means truncated input, and -2 means an invalid row extent.
 function code_bytes(input: [u8], at: i32, code: i32, remaining: i32, bpp: i32): i32 {
-  if (code == 0) {
-    if (at == input.len()) {
+  if code == 0 {
+    if at == input.len() {
       return -1;
     }
     let n = input[at] as i32 - 1;
-    if (n < 0 || n > remaining) {
+    if n < 0 || n > remaining {
       return -2;
     }
     return 1;
   }
-  let n = if (code < 128) { code } else { 256 - code };
-  let bytes = if (code < 128) { n * bpp } else { bpp };
-  if (n > remaining) {
+  let n = if code < 128 { code } else { 256 - code };
+  let bytes = if code < 128 { n * bpp } else { bpp };
+  if n > remaining {
     return -2;
   }
-  if (bytes > input.len() - at) {
+  if bytes > input.len() - at {
     return -1;
   }
   return bytes;
 }
 
 function code_pixels(input: [u8], at: i32, code: i32): i32 {
-  if (code == 0) {
+  if code == 0 {
     return input[at] as i32 - 1;
   }
-  return if (code < 128) { code } else { 256 - code };
+  return if code < 128 { code } else { 256 - code };
 }
 
 function code_error(bytes: i32): frame.VideoError {
-  return if (bytes == -1) { frame.Truncated } else { frame.Header };
+  return if bytes == -1 { frame.Truncated } else { frame.Header };
 }
 
 // One row, from its skip byte to its 255 terminator. A skip byte of zero
 // ends the packet instead, and the row is finished.
 function decode_row(input: [u8], at0: i32, row: i32, format: frame.Format, bpp: i32, own pixels: u32[]): Result[Row, frame.VideoError] {
   let at = at0;
-  if (at == input.len()) {
+  if at == input.len() {
     return Err(frame.Truncated);
   }
   let skip = input[at] as i32;
   at += 1;
-  if (skip == 0) {
-    if (at != input.len()) {
+  if skip == 0 {
+    if at != input.len() {
       return Err(frame.Header);
     }
     return Ok(Row { pixels: pixels, at: at, finished: true });
   }
   let x = skip - 1;
-  if (x > format.width) {
+  if x > format.width {
     return Err(frame.Header);
   }
   loop {
-    if (at == input.len()) {
+    if at == input.len() {
       return Err(frame.Truncated);
     }
     let code = input[at] as i32;
     at += 1;
-    if (code == 255) {
+    if code == 255 {
       return Ok(Row { pixels: pixels, at: at, finished: false });
     }
     let bytes = code_bytes(input, at, code, format.width - x, bpp);
-    if (bytes < 0) {
+    if bytes < 0 {
       return Err(code_error(bytes));
     }
     let n = code_pixels(input, at, code);
-    if (code != 0) {
+    if code != 0 {
       pixels = write_run(pixels, row * format.width + x, n, input, at, bpp, code < 128);
     }
     at += bytes;
@@ -184,10 +184,10 @@ function decode_row(input: [u8], at0: i32, row: i32, format: frame.Format, bpp: 
 // After the last row: a frame terminator some encoders omit, then the end.
 function decode_end(input: [u8], at0: i32): Result[(), frame.VideoError] {
   let at = at0;
-  if (at < input.len() && input[at] == 0) {
+  if at < input.len() && input[at] == 0 {
     at += 1;
   }
-  if (at != input.len()) {
+  if at != input.len() {
     return Err(frame.Header);
   }
   return Ok(());
@@ -197,17 +197,17 @@ pub function decode_into(input: [u8], format: frame.Format, depth: i32, own pixe
   frame.check_packet(input, limits)?;
   let count = frame.pixel_count(format, limits)?;
   let bpp = bytes_per_pixel(depth)?;
-  if (pixels.len() != count) {
+  if pixels.len() != count {
     return Err(frame.Buffer);
   }
   let span = decode_span(input, format)?;
   let at = span.at;
   let row = span.row;
-  while (row < span.end) {
+  while row < span.end {
     let r = decode_row(input, at, row, format, bpp, pixels)?;
     pixels = r.pixels;
     at = r.at;
-    if (r.finished) {
+    if r.finished {
       return Ok(frame.Frame { format: format, pixels: pixels });
     }
     row += 1;
@@ -222,7 +222,7 @@ function put_pixel(own out: u8[], p: u32, bpp: i32): u8[] {
 
 function repeat_count(pixels: [u32], at: i32, end: i32): i32 {
   let n = 1;
-  while (n < 128 && n < end - at && pixels[at + n] == pixels[at]) {
+  while n < 128 && n < end - at && pixels[at + n] == pixels[at] {
     n += 1;
   }
   return n;
@@ -230,7 +230,7 @@ function repeat_count(pixels: [u32], at: i32, end: i32): i32 {
 
 function row_equal(a: [u32], b: [u32], row: i32, width: i32): bool {
   for x in 0..width {
-    if (a[row * width + x] != b[row * width + x]) {
+    if a[row * width + x] != b[row * width + x] {
       return false;
     }
   }
@@ -240,7 +240,7 @@ function row_equal(a: [u32], b: [u32], row: i32, width: i32): bool {
 // How many pixels from `at` the previous frame already holds, at most 254.
 function skip_len(pixels: [u32], previous: [u32], at: i32, end: i32): i32 {
   let n = 1;
-  while (n < 254 && n < end - at && previous[at + n] == pixels[at + n]) {
+  while n < 254 && n < end - at && previous[at + n] == pixels[at + n] {
     n += 1;
   }
   return n;
@@ -250,8 +250,8 @@ function skip_len(pixels: [u32], previous: [u32], at: i32, end: i32): i32 {
 // would pay, at most 127.
 function literal_len(pixels: [u32], previous: [u32], at: i32, end: i32): i32 {
   let n = 1;
-  while (n < 127 && n < end - at) {
-    if (previous.len() != 0 && previous[at + n] == pixels[at + n] || repeat_count(pixels, at + n, end) >= 2) {
+  while n < 127 && n < end - at {
+    if previous.len() != 0 && previous[at + n] == pixels[at + n] || repeat_count(pixels, at + n, end) >= 2 {
       break;
     }
     n += 1;
@@ -263,10 +263,10 @@ function encode_row(own out: u8[], pixels: [u32], previous: [u32], row: i32, wid
   let at = row * width;
   let end = at + width;
   out = out.append(1);
-  while (at < end) {
-    if (previous.len() != 0 && previous[at] == pixels[at]) {
+  while at < end {
+    if previous.len() != 0 && previous[at] == pixels[at] {
       let n = skip_len(pixels, previous, at, end);
-      if (budget - out.len() < 2) {
+      if budget - out.len() < 2 {
         return Err(frame.Limit);
       }
       out = out.append(0).append((n + 1) as u8);
@@ -274,8 +274,8 @@ function encode_row(own out: u8[], pixels: [u32], previous: [u32], row: i32, wid
       continue;
     }
     let n = repeat_count(pixels, at, end);
-    if (n >= 2) {
-      if (budget - out.len() < 1 + bpp) {
+    if n >= 2 {
+      if budget - out.len() < 1 + bpp {
         return Err(frame.Limit);
       }
       out = out.append((256 - n) as u8);
@@ -284,7 +284,7 @@ function encode_row(own out: u8[], pixels: [u32], previous: [u32], row: i32, wid
       continue;
     }
     n = literal_len(pixels, previous, at, end);
-    if (budget - out.len() < 1 + n * bpp) {
+    if budget - out.len() < 1 + n * bpp {
       return Err(frame.Limit);
     }
     out = out.append(n as u8);
@@ -293,7 +293,7 @@ function encode_row(own out: u8[], pixels: [u32], previous: [u32], row: i32, wid
     }
     at += n;
   }
-  if (out.len() >= budget) {
+  if out.len() >= budget {
     return Err(frame.Limit);
   }
   return Ok(out.append(255));
@@ -301,7 +301,7 @@ function encode_row(own out: u8[], pixels: [u32], previous: [u32], row: i32, wid
 
 // The frame buffer and, when a delta is asked, the previous one, each whole.
 function buffers_ok(pixels: [u32], previous: [u32], count: i32): Result[(), frame.VideoError] {
-  if (pixels.len() != count || previous.len() != 0 && previous.len() != count) {
+  if pixels.len() != count || previous.len() != 0 && previous.len() != count {
     return Err(frame.Buffer);
   }
   return Ok(());
@@ -309,11 +309,11 @@ function buffers_ok(pixels: [u32], previous: [u32], count: i32): Result[(), fram
 
 // RGB24 input must be opaque: the depth has no room for alpha.
 function opaque(pixels: [u32], depth: i32): Result[(), frame.VideoError] {
-  if (depth != 24) {
+  if depth != 24 {
     return Ok(());
   }
   for p in pixels {
-    if (p >> 24 != 255u32) {
+    if p >> 24 != 255u32 {
       return Err(frame.Header);
     }
   }
@@ -324,13 +324,13 @@ function opaque(pixels: [u32], depth: i32): Result[(), frame.VideoError] {
 function changed_rows(pixels: [u32], previous: [u32], format: frame.Format): (i32, i32) {
   let first = 0;
   let end = format.height;
-  if (previous.len() == 0) {
+  if previous.len() == 0 {
     return (first, end);
   }
-  while (first < end && row_equal(pixels, previous, first, format.width)) {
+  while first < end && row_equal(pixels, previous, first, format.width) {
     first += 1;
   }
-  while (end > first && row_equal(pixels, previous, end - 1, format.width)) {
+  while end > first && row_equal(pixels, previous, end - 1, format.width) {
     end -= 1;
   }
   return (first, end);
@@ -341,13 +341,13 @@ function changed_rows(pixels: [u32], previous: [u32], format: frame.Format): (i3
 function header(first: i32, end: i32, format: frame.Format, limits: frame.Limits): Result[u8[], frame.VideoError] {
   let out: u8[] = [0, 0, 0, 0, 0, 0];
   let partial = first < end && (first != 0 || end != format.height);
-  if (!partial) {
+  if !partial {
     return Ok(out);
   }
-  if (first > 65535 || end - first > 65535) {
+  if first > 65535 || end - first > 65535 {
     return Err(frame.Unsupported);
   }
-  if (limits.max_packet_bytes < 15) {
+  if limits.max_packet_bytes < 15 {
     return Err(frame.Limit);
   }
   out = out.with(5, 8);
@@ -359,12 +359,12 @@ function header(first: i32, end: i32, format: frame.Format, limits: frame.Limits
 
 // The frame terminator, then the size word written over the first four bytes.
 function sized(own out: u8[], limits: frame.Limits): Result[u8[], frame.VideoError] {
-  if (out.len() >= limits.max_packet_bytes) {
+  if out.len() >= limits.max_packet_bytes {
     return Err(frame.Limit);
   }
   out = out.append(0);
   let size = out.len() as u32;
-  if (size > 1073741823u32) {
+  if size > 1073741823u32 {
     return Err(frame.Limit);
   }
   for i in 0..4 {
@@ -377,14 +377,14 @@ pub function encode(pixels: [u32], previous: [u32], format: frame.Format, depth:
   let count = frame.pixel_count(format, limits)?;
   let bpp = bytes_per_pixel(depth)?;
   buffers_ok(pixels, previous, count)?;
-  if (limits.max_packet_bytes < 7) {
+  if limits.max_packet_bytes < 7 {
     return Err(frame.Limit);
   }
   opaque(pixels, depth)?;
   let (first, end) = changed_rows(pixels, previous, format);
   let out = header(first, end, format, limits)?;
   for row in first..end {
-    if (limits.max_packet_bytes - out.len() < 3) {
+    if limits.max_packet_bytes - out.len() < 3 {
       return Err(frame.Limit);
     }
     out = encode_row(out, pixels, previous, row, format.width, bpp, limits.max_packet_bytes - 1)?;

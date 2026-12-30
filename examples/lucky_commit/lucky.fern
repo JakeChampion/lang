@@ -29,7 +29,7 @@ pub enum Algo { Sha1, Sha256 }
 
 // The number of 32-bit words in a digest.
 pub function (a: Algo) words(): i32 {
-  return match (a) { Sha1 => 5, Sha256 => 8 };
+  return match a { Sha1 => 5, Sha256 => 8 };
 }
 
 // A desired hash. A bit of the hash must equal its bit in `data` where its
@@ -39,7 +39,7 @@ pub struct Spec { data: u32[], mask: u32[] }
 pub enum SpecError { TooLong, InvalidCharacter(string) }
 
 pub function (e: SpecError) message(): string {
-  return match (e) {
+  return match e {
     TooLong => "hash spec can't be longer than an actual hash",
     InvalidCharacter(c) => "hash spec contains invalid character '" + c + "' (only hex characters and underscores are allowed)",
   };
@@ -52,7 +52,7 @@ function is_continuation(b: u8): bool {
 function char_count(s: string): i32 {
   let n = 0;
   for i in 0..s.len() {
-    if (!is_continuation(s[i])) {
+    if !is_continuation(s[i]) {
       n += 1;
     }
   }
@@ -60,13 +60,13 @@ function char_count(s: string): i32 {
 }
 
 function hex_value(b: u8): i32 {
-  if (b >= b'0' && b <= b'9') {
+  if b >= b'0' && b <= b'9' {
     return (b - b'0') as i32;
   }
-  if (b >= b'a' && b <= b'f') {
+  if b >= b'a' && b <= b'f' {
     return (b - b'a') as i32 + 10;
   }
-  if (b >= b'A' && b <= b'F') {
+  if b >= b'A' && b <= b'F' {
     return (b - b'A') as i32 + 10;
   }
   return -1;
@@ -76,7 +76,7 @@ function hex_value(b: u8): i32 {
 // position after the end of `s`, matches any digit.
 pub function parse_spec(algo: Algo, s: string): Result[Spec, SpecError] {
   let words = algo.words();
-  if (char_count(s) > words * 8) {
+  if char_count(s) > words * 8 {
     return Err(TooLong);
   }
   let data: u32[] = [];
@@ -86,16 +86,16 @@ pub function parse_spec(algo: Algo, s: string): Result[Spec, SpecError] {
     mask = mask.append(0 as u32);
   }
   let i = 0;
-  while (i < s.len()) {
+  while i < s.len() {
     let v = hex_value(s[i]);
-    if (v >= 0) {
+    if v >= 0 {
       let word = i / 8;
       let shift = (28 - 4 * (i % 8)) as u32;
       data = data.with(word, data[word] | v as u32 << shift);
       mask = mask.with(word, mask[word] | 0xf as u32 << shift);
-    } else if (s[i] != b'_') {
+    } else if s[i] != b'_' {
       let end = i + 1;
-      while (end < s.len() && is_continuation(s[end])) {
+      while end < s.len() && is_continuation(s[end]) {
         end += 1;
       }
       return Err(InvalidCharacter(slice_unchecked(s, i, end).to_owned()));
@@ -107,7 +107,7 @@ pub function parse_spec(algo: Algo, s: string): Result[Spec, SpecError] {
 
 // default_spec is the spec `0000000`.
 pub function default_spec(algo: Algo): Spec {
-  return match (parse_spec(algo, "0000000")) {
+  return match parse_spec(algo, "0000000") {
     Ok(spec) => spec,
     Err(_) => Spec { data: [], mask: [] },
   };
@@ -115,7 +115,7 @@ pub function default_spec(algo: Algo): Spec {
 
 pub function (spec: Spec) matches(hash: u32[]): bool {
   for i in 0..spec.data.len() {
-    if ((hash[i] & spec.mask[i]) != spec.data[i]) {
+    if (hash[i] & spec.mask[i]) != spec.data[i] {
       return false;
     }
   }
@@ -124,15 +124,15 @@ pub function (spec: Spec) matches(hash: u32[]): bool {
 
 // A git SHA-256 repository has a 64-digit tree hash on the first line.
 pub function looks_like_sha256(commit: string): bool {
-  return match (commit.index_of("\n")) { Some(i) => i == 5 + 64, None => false };
+  return match commit.index_of("\n") { Some(i) => i == 5 + 64, None => false };
 }
 
 function at(s: string, i: i32, needle: string): bool {
-  if (i + needle.len() > s.len()) {
+  if i + needle.len() > s.len() {
     return false;
   }
   for k in 0..needle.len() {
-    if (s[i + k] != needle[k]) {
+    if s[i + k] != needle[k] {
       return false;
     }
   }
@@ -149,7 +149,7 @@ function is_blank(b: u8): bool {
 // message. The point is moved back over trailing whitespace.
 pub function padding_insertion_point(commit: string): i32 {
   let end = signature_end(commit);
-  while (end > 0 && (is_blank(commit[end - 1]) || commit[end - 1] == b'\n')) {
+  while end > 0 && (is_blank(commit[end - 1]) || commit[end - 1] == b'\n') {
     end -= 1;
   }
   return end;
@@ -160,10 +160,10 @@ pub function padding_insertion_point(commit: string): i32 {
 function signature_end(commit: string): i32 {
   let n = commit.len();
   let i = 0;
-  while (i < n && !at(commit, i, "\n\n")) {
-    if (at(commit, i, "\ngpgsig ") || at(commit, i, "\ngpgsig-sha256 ")) {
+  while i < n && !at(commit, i, "\n\n") {
+    if at(commit, i, "\ngpgsig ") || at(commit, i, "\ngpgsig-sha256 ") {
       let j = i + 1;
-      while (j < n && !(commit[j] == b'\n' && !at(commit, j, "\n "))) {
+      while j < n && !(commit[j] == b'\n' && !at(commit, j, "\n ")) {
         j += 1;
       }
       return j;
@@ -182,10 +182,10 @@ function header(length: i32): string {
 // the header too, so in rare cases it is more than 63.
 pub function static_padding_length(before: i32, without_static: i32): i32 {
   let guess = (64 - (header(without_static).len() + before) % 64) % 64;
-  if (alignment(before, without_static, guess) == 0) {
+  if alignment(before, without_static, guess) == 0 {
     return guess;
   }
-  if (guess > 0 && alignment(before, without_static, guess - 1) == 0) {
+  if guess > 0 && alignment(before, without_static, guess - 1) == 0 {
     return guess - 1;
   }
   return guess + 63;
@@ -220,7 +220,7 @@ function layout(src: string, at: i32, resume: i32, lead: string, trail: string):
 pub function process(original: string): Processed {
   let at_point = padding_insertion_point(original);
   let old_padding = 0;
-  while (at_point + old_padding < original.len() && is_blank(original[at_point + old_padding])) {
+  while at_point + old_padding < original.len() && is_blank(original[at_point + old_padding]) {
     old_padding += 1;
   }
   return layout(original, at_point, at_point + old_padding, "", "");
@@ -235,11 +235,11 @@ pub const NONCE_HEADER: string = "nonce ";
 // is already there. A signed commit gets the padding of `process`, because a
 // new header breaks the signature.
 pub function process_header(original: string): Processed {
-  if (signature_end(original) < original.len()) {
+  if signature_end(original) < original.len() {
     return process(original);
   }
   let commit = without_nonce(original);
-  let end = match (commit.index_of("\n\n")) { Some(i) => i + 1, None => commit.len() };
+  let end = match commit.index_of("\n\n") { Some(i) => i + 1, None => commit.len() };
   return layout(commit, end, end, NONCE_HEADER, "\n");
 }
 
@@ -247,13 +247,13 @@ pub function process_header(original: string): Processed {
 function without_nonce(commit: string): string {
   let n = commit.len();
   let i = 0;
-  while (i < n && commit[i] != b'\n') {
+  while i < n && commit[i] != b'\n' {
     let j = i;
-    while (j < n && commit[j] != b'\n') {
+    while j < n && commit[j] != b'\n' {
       j += 1;
     }
-    if (at(commit, i, NONCE_HEADER)) {
-      let next = if (j < n) { j + 1 } else { n };
+    if at(commit, i, NONCE_HEADER) {
+      let next = if j < n { j + 1 } else { n };
       return slice_unchecked(commit, 0, i) + slice_unchecked(commit, next, n);
     }
     i = j + 1;
@@ -269,7 +269,7 @@ function padding_byte(bit: i32): i32 {
 }
 
 function padding_char(spec: i64, bit: i32): u8 {
-  if ((spec >> bit as i64 & 1) == 1) {
+  if (spec >> bit as i64 & 1) == 1 {
     return b'\t';
   }
   return b' ';
@@ -279,7 +279,7 @@ function padding_char(spec: i64, bit: i32): u8 {
 pub function padding(spec: i64): string {
   let out = "";
   for i in 0..DYNAMIC_PADDING {
-    out += if (padding_char(spec, padding_byte(i)) == b'\t') { "\t" } else { " " };
+    out += if padding_char(spec, padding_byte(i)) == b'\t' { "\t" } else { " " };
   }
   return out;
 }
@@ -307,7 +307,7 @@ pub function job(algo: Algo, p: Processed, spec: Spec): Job {
     dynamic = dynamic.append(data[i]);
   }
   dynamic = dynamic.append(0x80 as u8);
-  while (dynamic.len() % 64 != 56) {
+  while dynamic.len() % 64 != 56 {
     dynamic = dynamic.append(0 as u8);
   }
   let bits = total as u64 * (8 as u64);
@@ -330,8 +330,8 @@ function scatter(blocks: u8[], at: i32, spec: i64): u8[] {
 function advance_lanes(group: u8[], from: i64, to: i64): u8[] {
   let changed = from ^ to;
   let bit = 0;
-  while (changed != 0 && bit < DYNAMIC_PADDING) {
-    if ((changed & 1) == 1) {
+  while changed != 0 && bit < DYNAMIC_PADDING {
+    if (changed & 1) == 1 {
       let at = padding_byte(bit);
       let ch = padding_char(to, bit);
       for k in 0..8 {
@@ -360,7 +360,7 @@ function lanes(dynamic: u8[]): u8[] {
 
 function lane_matches(h: crypto.Sha1x8, k: i32, spec: Spec): bool {
   for w in 0..5 {
-    if ((h.word(w, k) & spec.mask[w]) != spec.data[w]) {
+    if (h.word(w, k) & spec.mask[w]) != spec.data[w] {
       return false;
     }
   }
@@ -370,7 +370,7 @@ function lane_matches(h: crypto.Sha1x8, k: i32, spec: Spec): bool {
 // search_range tries the specifiers from `start` for `count` attempts, and
 // gives the first that matches.
 pub function search_range(j: Job, start: i64, count: i64): Option[i64] {
-  return match (j.algo) {
+  return match j.algo {
     Sha1 => search_sha1(j, start, start + count),
     Sha256 => search_sha256(j, start, start + count),
   };
@@ -388,11 +388,11 @@ function search_sha1(j: Job, start: i64, end: i64): Option[i64] {
   }
   let d0 = j.spec.data[0];
   let m0 = j.spec.mask[0];
-  while (s < end) {
+  while s < end {
     let h = base.blocks(group);
     for k in 0..8 {
       let spec = s + k as i64;
-      if ((h.word(0, k) & m0) == d0 && spec >= start && spec < end && lane_matches(h, k, j.spec)) {
+      if (h.word(0, k) & m0) == d0 && spec >= start && spec < end && lane_matches(h, k, j.spec) {
         return Some(spec);
       }
     }
@@ -404,7 +404,7 @@ function search_sha1(j: Job, start: i64, end: i64): Option[i64] {
 
 function lane_matches_sha256(h: crypto.Sha256x8, k: i32, spec: Spec): bool {
   for w in 0..8 {
-    if ((h.word(w, k) & spec.mask[w]) != spec.data[w]) {
+    if (h.word(w, k) & spec.mask[w]) != spec.data[w] {
       return false;
     }
   }
@@ -421,11 +421,11 @@ function search_sha256(j: Job, start: i64, end: i64): Option[i64] {
   }
   let d0 = j.spec.data[0];
   let m0 = j.spec.mask[0];
-  while (s < end) {
+  while s < end {
     let h = base.blocks(group);
     for k in 0..8 {
       let spec = s + k as i64;
-      if ((h.word(0, k) & m0) == d0 && spec >= start && spec < end && lane_matches_sha256(h, k, j.spec)) {
+      if (h.word(0, k) & m0) == d0 && spec >= start && spec < end && lane_matches_sha256(h, k, j.spec) {
         return Some(spec);
       }
     }
@@ -445,7 +445,7 @@ pub const SEARCH_SPACE: i64 = 0x1000000000000;
 pub function search(j: Job, start: i64, count: i64, workers: i32, chunk: i64): Option[i64] {
   let end = start + count;
   let base = start;
-  while (base < end) {
+  while base < end {
     let found = round(j, base, end, chunk, workers);
     if let Some(_) = found {
       return found;
@@ -459,10 +459,10 @@ pub function search(j: Job, start: i64, count: i64, workers: i32, chunk: i64): O
 // Each worker covers a lower range than the workers after it, so the first
 // match in worker order is the lowest.
 function round(j: Job, from: i64, end: i64, chunk: i64, left: i32): Option[i64] {
-  if (left == 0 || from >= end) {
+  if left == 0 || from >= end {
     return None;
   }
-  let count = if (end - from < chunk) { end - from } else { chunk };
+  let count = if end - from < chunk { end - from } else { chunk };
   let w = worker.spawn((): Option[i64] => search_range(j, from, count));
   let rest = round(j, from + count, end, chunk, left - 1);
   let mine = w.join();
@@ -475,7 +475,7 @@ function round(j: Job, from: i64, end: i64, chunk: i64, left: i32): Option[i64] 
 // object_hash gives the digest words of a git commit object.
 pub function object_hash(algo: Algo, commit: string): u32[] {
   let data = (header(commit.len()) + commit).as_bytes();
-  let digest = match (algo) { Sha1 => crypto.sha1(data), Sha256 => crypto.sha256(data) };
+  let digest = match algo { Sha1 => crypto.sha1(data), Sha256 => crypto.sha256(data) };
   let out: u32[] = [];
   for w in 0..digest.len() / 4 {
     let v = 0 as u32;
@@ -489,5 +489,5 @@ pub function object_hash(algo: Algo, commit: string): u32[] {
 
 pub function object_hex(algo: Algo, commit: string): string {
   let data = (header(commit.len()) + commit).as_bytes();
-  return match (algo) { Sha1 => hex.encode(crypto.sha1(data)), Sha256 => hex.encode(crypto.sha256(data)) };
+  return match algo { Sha1 => hex.encode(crypto.sha1(data)), Sha256 => hex.encode(crypto.sha256(data)) };
 }

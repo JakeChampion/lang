@@ -11,24 +11,24 @@ function refused(f: ssa.SFunc, why: string): origin.Origin {
 struct Value { kind: i32, identity: i32, words: i32 }
 
 pub function caller(f: ssa.SFunc, producers: ssa.SFunc[], shape: string): origin.Origin {
-  if (producers.len() == 0) {
+  if producers.len() == 0 {
     return refused(f, "caller origin producer binding");
   }
   let names: string[] = [];
   for p in producers {
     for name in names {
-      if (name == p.name) {
+      if name == p.name {
         return refused(f, "caller origin producer binding");
       }
     }
     names = names.append(p.name);
     let checked = origin.producer(p, shape, [true, true]);
-    if (!checked.proof.ok || checked.words != 2) {
+    if !checked.proof.ok || checked.words != 2 {
       return refused(f, "unproved caller allocation producer");
     }
   }
   let checked = flow_graph.check(f, producers, 3);
-  if (checked.error != "") {
+  if checked.error != "" {
     return refused(f, checked.error);
   }
   let empty: Value[] = [];
@@ -55,8 +55,8 @@ pub function caller(f: ssa.SFunc, producers: ssa.SFunc[], shape: string): origin
       let active = b.id == f.entry;
       for p in b.preds {
         let pi = ssa.block_with_id(f, p);
-        if (destinations[pi] == b.id) {
-          if (active) {
+        if destinations[pi] == b.id {
+          if active {
             return refused(f, "ambiguous caller origin flow");
           }
           active = true;
@@ -65,32 +65,32 @@ pub function caller(f: ssa.SFunc, producers: ssa.SFunc[], shape: string): origin
           balance = balances[pi];
         }
       }
-      if (active) {
+      if active {
         for op in b.insts {
           let value = Value { kind: 0, identity: 0, words: 0 };
-          if (op.kind_tag == ssa.PHI) {
+          if op.kind_tag == ssa.PHI {
             let pos = util.index_of_i32(b.preds, f.blocks[previous].id);
             value = rows[previous][util.index_of_i32(checked.values, op.args[pos])];
-          } else if (op.kind_tag == ssa.PARAM) {
-            if (op.imm == 0) {
+          } else if op.kind_tag == ssa.PARAM {
+            if op.imm == 0 {
               value = Value { ...value, identity: input };
             } else {
               value = Value { kind: 1, identity: op.imm - 1, words: 0 };
             }
-          } else if (op.kind_tag == ssa.CONST_INT) {
+          } else if op.kind_tag == ssa.CONST_INT {
             value = Value { ...value, identity: op.imm };
-          } else if (op.kind_tag == ssa.COPY) {
+          } else if op.kind_tag == ssa.COPY {
             value = row[util.index_of_i32(checked.values, op.args[0])];
-          } else if (op.kind_tag == ssa.CALL) {
+          } else if op.kind_tag == ssa.CALL {
             for arg in op.args {
               let child = row[util.index_of_i32(checked.values, arg)];
-              if (child.kind != 1 || child.identity < 0 || child.identity > 1 || child.words != 0 || balance[child.identity] != 1) {
+              if child.kind != 1 || child.identity < 0 || child.identity > 1 || child.words != 0 || balance[child.identity] != 1 {
                 return refused(f, "invalid caller origin credit transfer");
               }
               balance = balance.with(child.identity, 0);
             }
             let root = util.index_of_i32(checked.values, op.result) + 2;
-            if (balance[root] != 0) {
+            if balance[root] != 0 {
               return refused(f, "duplicate caller allocation credit");
             }
             balance = balance.with(root, 1);
@@ -98,32 +98,32 @@ pub function caller(f: ssa.SFunc, producers: ssa.SFunc[], shape: string): origin
           }
           row = row.with(util.index_of_i32(checked.values, op.result), value);
         }
-        if (b.term.kind_tag == ssa.RetTerm) {
+        if b.term.kind_tag == ssa.RetTerm {
           let result = row[util.index_of_i32(checked.values, b.term.value)];
-          if (result.kind != 1 || result.identity < 2 || result.words != 2 || balance[result.identity] != 1) {
+          if result.kind != 1 || result.identity < 2 || result.words != 2 || balance[result.identity] != 1 {
             return refused(f, "owned caller allocation return required");
           }
           balance = balance.with(result.identity, 0);
           for credit in balance {
-            if (credit != 0) {
+            if credit != 0 {
               return refused(f, "leftover caller origin credits");
             }
           }
           returned = true;
-        } else if (b.term.kind_tag == ssa.BrTerm) {
+        } else if b.term.kind_tag == ssa.BrTerm {
           destinations = destinations.with(index, b.term.target);
         } else {
           let condition = row[util.index_of_i32(checked.values, b.term.cond)];
-          if (condition.kind != 0 || condition.identity < 0 || condition.identity > 1) {
+          if condition.kind != 0 || condition.identity < 0 || condition.identity > 1 {
             return refused(f, "exact caller Boolean required");
           }
-          destinations = destinations.with(index, if (condition.identity == 1) { b.term.t } else { b.term.f });
+          destinations = destinations.with(index, if condition.identity == 1 { b.term.t } else { b.term.f });
         }
         rows = rows.with(index, row);
         balances = balances.with(index, balance);
       }
     }
-    if (!returned) {
+    if !returned {
       return refused(f, "caller allocation return missing");
     }
   }

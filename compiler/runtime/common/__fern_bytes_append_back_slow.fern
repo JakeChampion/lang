@@ -1,27 +1,27 @@
 @noinline
 function __fern_bytes_append_back_slow(own a: i32[], dist: i32, n: i32): i32[] {
-  if (n <= 0) {
+  if n <= 0 {
     return a;
   }
   let len = a.len();
-  if (dist < 1 || dist > len) {
+  if dist < 1 || dist > len {
     __fern_oob_abort();
   }
   let total64 = len as i64 + n as i64;
-  if (total64 > 2147483647i64) {
+  if total64 > 2147483647i64 {
     return __raw_array(__raw_arr_box(-1));
   }
   let cap = __load_i64(__raw_arr_ptr(a) - 16);
   let reuse = __FERN_RUNTIME_REUSE && __load_i32(__raw_arr_ptr(a) - 8) == 1 && total64 + 8i64 <= cap * 8i64;
   let out = a;
-  if (!reuse) {
+  if !reuse {
     let words = cap;
-    if (words < 4i64) {
+    if words < 4i64 {
       words = 4i64;
     }
-    if (words * 8i64 < total64 + 8i64) {
+    if words * 8i64 < total64 + 8i64 {
       words *= 2i64;
-      if (words * 8i64 < total64 + 8i64) {
+      if words * 8i64 < total64 + 8i64 {
         words = (total64 + 15i64) / 8i64;
       }
     }
@@ -31,20 +31,20 @@ function __fern_bytes_append_back_slow(own a: i32[], dist: i32, n: i32): i32[] {
   let at = len;
   let total = total64 as i32;
   let step = dist;
-  if (dist < 8) {
-    while (step < 8) {
+  if dist < 8 {
+    while step < 8 {
       step += dist;
     }
     let stop = len + step;
-    if (stop > total) {
+    if stop > total {
       stop = total;
     }
-    while (at < stop) {
+    while at < stop {
       __store_u8(base + at as usize, __load_u8(base + at as usize - dist as usize));
       at += 1;
     }
   }
-  while (at < total) {
+  while at < total {
     __store_i64(base + at as usize, __load_i64(base + at as usize - step as usize));
     at += 8;
   }

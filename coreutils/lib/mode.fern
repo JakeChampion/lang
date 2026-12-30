@@ -68,13 +68,13 @@ function is_op(b: i32): bool {
 }
 
 function who_mask(b: i32): i32 {
-  if (b == 117) {
+  if b == 117 {
     return 448 + s_isuid();
   }
-  if (b == 103) {
+  if b == 103 {
     return 56 + s_isgid();
   }
-  if (b == 111) {
+  if b == 111 {
     return 7 + s_isvtx();
   }
   return all_bits();
@@ -85,32 +85,32 @@ function is_who(b: i32): bool {
 }
 
 function copy_index(b: i32): i32 {
-  if (b == 117) {
+  if b == 117 {
     return 0;
   }
-  if (b == 103) {
+  if b == 103 {
     return 1;
   }
-  if (b == 111) {
+  if b == 111 {
     return 2;
   }
   return -1;
 }
 
 function perm_bits(b: i32): i32 {
-  if (b == 114) {
+  if b == 114 {
     return 292;
   }
-  if (b == 119) {
+  if b == 119 {
     return 146;
   }
-  if (b == 120) {
+  if b == 120 {
     return s_ixugo();
   }
-  if (b == 115) {
+  if b == 115 {
     return setid_bits();
   }
-  if (b == 116) {
+  if b == 116 {
     return s_isvtx();
   }
   return 0;
@@ -121,13 +121,13 @@ function is_perm(b: i32): bool {
 }
 
 pub function compile(spec: string): Option[Changes] {
-  if (spec.len() == 0) {
+  if spec.len() == 0 {
     return None;
   }
   let whole: (i32, i32) = scan_octal(spec, 0);
-  if (whole.0 >= 0 && whole.1 == spec.len()) {
+  if whole.0 >= 0 && whole.1 == spec.len() {
     let kind = kind_octal();
-    if (spec.len() >= 5) {
+    if spec.len() >= 5 {
       kind = kind_num();
     }
     let one: Change[] = [];
@@ -136,17 +136,17 @@ pub function compile(spec: string): Option[Changes] {
   }
   let list: Change[] = [];
   let i = 0;
-  while (i < spec.len()) {
+  while i < spec.len() {
     let step: (Change[], i32) = parse_clause(spec, i, list);
-    if (step.1 < 0) {
+    if step.1 < 0 {
       return None;
     }
     list = step.0;
     i = step.1;
-    if (i >= spec.len()) {
+    if i >= spec.len() {
       return Some(Changes { list: list });
     }
-    if (spec[i] as i32 != 44 || i + 1 >= spec.len()) {
+    if spec[i] as i32 != 44 || i + 1 >= spec.len() {
       return None;
     }
     i += 1;
@@ -159,25 +159,25 @@ function parse_clause(spec: string, at: i32, list0: Change[]): (Change[], i32) {
   let i = at;
   let who = 0;
   let explicit = false;
-  while (i < spec.len() && is_who(spec[i] as i32)) {
+  while i < spec.len() && is_who(spec[i] as i32) {
     who = who | who_mask(spec[i] as i32);
     explicit = true;
     i += 1;
   }
   let acts = 0;
-  while (i < spec.len() && is_op(spec[i] as i32)) {
+  while i < spec.len() && is_op(spec[i] as i32) {
     let step: (Change, i32) = parse_action(spec, i, who, explicit);
-    if (step.1 < 0) {
+    if step.1 < 0 {
       return (list, -1);
     }
     list = list.append(step.0);
     i = step.1;
     acts += 1;
-    if (step.0.kind == kind_num()) {
+    if step.0.kind == kind_num() {
       break;
     }
   }
-  if (acts == 0) {
+  if acts == 0 {
     return (list, -1);
   }
   return (list, i);
@@ -189,27 +189,27 @@ function parse_action(spec: string, at: i32, who: i32, explicit: bool): (Change,
   let i = at + 1;
   let refused = Change { who: who, explicit: explicit, op: op, kind: kind_perm(), bits: 0, x_if: false };
   let src = -1;
-  if (i < n) {
+  if i < n {
     src = copy_index(spec[i] as i32);
   }
-  if (src >= 0 && (i + 1 >= n || is_op(spec[i + 1] as i32) || spec[i + 1] as i32 == 44)) {
+  if src >= 0 && (i + 1 >= n || is_op(spec[i + 1] as i32) || spec[i + 1] as i32 == 44) {
     return (Change { who: who, explicit: explicit, op: op, kind: kind_copy(), bits: src, x_if: false }, i + 1);
   }
-  if (i < n && is_octal_digit(spec[i] as i32)) {
-    if (explicit) {
+  if i < n && is_octal_digit(spec[i] as i32) {
+    if explicit {
       return (refused, -1);
     }
     let num: (i32, i32) = scan_octal(spec, i);
-    if (num.0 < 0) {
+    if num.0 < 0 {
       return (refused, -1);
     }
     return (Change { who: who, explicit: explicit, op: op, kind: kind_num(), bits: num.0, x_if: false }, num.1);
   }
   let bits = 0;
   let xif = false;
-  while (i < n && is_perm(spec[i] as i32)) {
+  while i < n && is_perm(spec[i] as i32) {
     let b = spec[i] as i32;
-    if (b == 88) {
+    if b == 88 {
       xif = true;
     } else {
       bits = bits | perm_bits(b);
@@ -222,9 +222,9 @@ function parse_action(spec: string, at: i32, who: i32, explicit: bool): (Change,
 function scan_octal(spec: string, at: i32): (i32, i32) {
   let v = 0;
   let i = at;
-  while (i < spec.len() && is_octal_digit(spec[i] as i32)) {
+  while i < spec.len() && is_octal_digit(spec[i] as i32) {
     v = v * 8 + (spec[i] as i32 - 48);
-    if (v > all_bits()) {
+    if v > all_bits() {
       return (-1, i);
     }
     i += 1;
@@ -237,34 +237,34 @@ pub function (c: Changes) adjust(oldmode: i32, is_dir: bool, mask: i32): Adjuste
   let mentioned = 0;
   let touches = false;
   let i = 0;
-  while (i < c.list.len()) {
+  while i < c.list.len() {
     let ch = c.list[i];
     i += 1;
-    if (ch.kind == kind_octal()) {
+    if ch.kind == kind_octal() {
       mode = whole_mode(ch.bits, mode, is_dir);
       mentioned = mentioned | ch.bits;
       continue;
     }
     let affected = all_bits();
-    if (ch.explicit) {
+    if ch.explicit {
       affected = ch.who;
     }
     let value = change_value(ch, mode, is_dir, affected, mask);
-    if (ch.op == 43) {
+    if ch.op == 43 {
       mode = mode | value;
       mentioned = mentioned | value;
-    } else if (ch.op == 45) {
+    } else if ch.op == 45 {
       mode = mode & complement(value);
       mentioned = mentioned | value;
     } else {
       let keep = 0;
-      if (is_dir && ch.kind != kind_num()) {
+      if is_dir && ch.kind != kind_num() {
         keep = mode & setid_bits();
       }
       mode = mode & complement(affected) | value | keep;
       mentioned = mentioned | affected;
     }
-    if (ch.op != 61 && (value & setid_bits()) != 0) {
+    if ch.op != 61 && (value & setid_bits()) != 0 {
       touches = true;
     }
   }
@@ -272,24 +272,24 @@ pub function (c: Changes) adjust(oldmode: i32, is_dir: bool, mask: i32): Adjuste
 }
 
 function whole_mode(bits: i32, mode: i32, is_dir: bool): i32 {
-  if (!is_dir) {
+  if !is_dir {
     return bits;
   }
   return bits | mode & setid_bits() & complement(bits);
 }
 
 function change_value(ch: Change, mode: i32, is_dir: bool, affected: i32, mask: i32): i32 {
-  if (ch.kind == kind_num()) {
+  if ch.kind == kind_num() {
     return ch.bits & affected;
   }
   let bits = ch.bits;
-  if (ch.kind == kind_copy()) {
+  if ch.kind == kind_copy() {
     bits = copy_triple(mode, ch.bits);
-  } else if (ch.x_if && (is_dir || (mode & s_ixugo()) != 0)) {
+  } else if ch.x_if && (is_dir || (mode & s_ixugo()) != 0) {
     bits = bits | s_ixugo();
   }
   let value = bits & affected;
-  if (ch.explicit) {
+  if ch.explicit {
     return value;
   }
   return value & complement(mask & all_bits());
@@ -297,9 +297,9 @@ function change_value(ch: Change, mode: i32, is_dir: bool, affected: i32, mask: 
 
 function copy_triple(mode: i32, src: i32): i32 {
   let trip = mode & 7;
-  if (src == 0) {
+  if src == 0 {
     trip = mode >> 6 & 7;
-  } else if (src == 1) {
+  } else if src == 1 {
     trip = mode >> 3 & 7;
   }
   return trip << 6 | trip << 3 | trip;
@@ -316,23 +316,23 @@ pub function octal4(m: i32): string {
 
 function triple(v: i32, shift: i32, sp: i32, lo: string, hi: string): string {
   let out = "-";
-  if ((v & 4 << shift) != 0) {
+  if (v & 4 << shift) != 0 {
     out = "r";
   }
-  if ((v & 2 << shift) != 0) {
+  if (v & 2 << shift) != 0 {
     out += "w";
   } else {
     out += "-";
   }
   let has_x: bool = (v & 1 << shift) != 0;
   let has_sp: bool = (v & sp) != 0;
-  if (has_sp && has_x) {
+  if has_sp && has_x {
     return out + lo;
   }
-  if (has_sp) {
+  if has_sp {
     return out + hi;
   }
-  if (has_x) {
+  if has_x {
     return out + "x";
   }
   return out + "-";

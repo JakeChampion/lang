@@ -33,7 +33,7 @@ pub function made(names: [string], read: (string) => u8[]): u8[] {
   for name in names {
     for end in ends() {
       let bytes = read(name + end);
-      if (bytes.len() > 0) {
+      if bytes.len() > 0 {
         files = files.append(zip.File { name: name + end, data: bytes });
       }
     }
@@ -42,10 +42,10 @@ pub function made(names: [string], read: (string) => u8[]): u8[] {
 }
 
 pub function is_backup(bytes: [u8]): bool {
-  if (!archive.is_archive(bytes)) {
+  if !archive.is_archive(bytes) {
     return false;
   }
-  return match (zip.parse(bytes)) {
+  return match zip.parse(bytes) {
     Ok(a) => a.find(MARK).is_some(),
     Err(_) => false,
   };
@@ -56,7 +56,7 @@ pub function is_backup(bytes: [u8]): bool {
 // the app.
 function known(name: string): bool {
   for end in ends() {
-    if (name.ends_with(end) && name.len() > end.len() && plain(name.take(name.len() - end.len()))) {
+    if name.ends_with(end) && name.len() > end.len() && plain(name.take(name.len() - end.len())) {
       return true;
     }
   }
@@ -65,7 +65,7 @@ function known(name: string): bool {
 
 function plain(name: string): bool {
   for c in name.as_bytes() {
-    if (!(c >= 65u8 && c <= 90u8 || c >= 48u8 && c <= 57u8 || c == 45u8)) {
+    if !(c >= 65u8 && c <= 90u8 || c >= 48u8 && c <= 57u8 || c == 45u8) {
       return false;
     }
   }
@@ -79,8 +79,8 @@ pub function files(bytes: [u8]): zip.File[] {
   };
   let out: zip.File[] = [];
   for e in a.entries {
-    if (known(e.name)) {
-      if (e.size > MOST_BYTES) {
+    if known(e.name) {
+      if e.size > MOST_BYTES {
         return [];
       }
       let Ok(data) = zip.read(bytes, e) else {

@@ -46,7 +46,7 @@ function open_nohup_out(path: string): Result[Writer, IoError] {
 }
 
 function redirect(own w: Writer, fd: i32, what: string): () {
-  match (w.dup_onto(fd)) {
+  match w.dup_onto(fd) {
     Ok(_) => {},
     Err(e) => {
       gnu.error("failed to redirect standard " + what + ": " + gnu.io_error_text(e));
@@ -57,7 +57,7 @@ function redirect(own w: Writer, fd: i32, what: string): () {
 }
 
 function ignore_input(): () {
-  match (open_writer("/dev/null")) {
+  match open_writer("/dev/null") {
     Ok(w) => {
       redirect(w, 0, "input");
     },
@@ -72,13 +72,13 @@ struct Appended { name: string, writer: Writer }
 
 function append_output(): Appended {
   let here = open_nohup_out("nohup.out");
-  match (here) {
+  match here {
     Ok(w) => {
       return Appended { name: "nohup.out", writer: w };
     },
     Err(e) => {
       let first = "failed to open " + gnu.quotea("nohup.out") + ": " + gnu.io_error_text(e);
-      match (env("HOME")) {
+      match env("HOME") {
         None => {
           gnu.error(first);
           exit(internal_failure());
@@ -86,7 +86,7 @@ function append_output(): Appended {
         Some(home) => {
           let path = gnu.join_path(home, "nohup.out");
           let home_out = open_nohup_out(path);
-          match (home_out) {
+          match home_out {
             Ok(w2) => {
               return Appended { name: path, writer: w2 };
             },
@@ -111,12 +111,12 @@ function redirect_error(): () {
 }
 
 function announce(clauses: string[]): () {
-  if (clauses.len() == 0) {
+  if clauses.len() == 0 {
     return;
   }
   let msg = clauses[0];
   let i = 1;
-  while (i < clauses.len()) {
+  while i < clauses.len() {
     msg = msg + " and " + clauses[i];
     i += 1;
   }
@@ -127,7 +127,7 @@ function announce(clauses: string[]): () {
 
 function fail_exec(cmd: string, en: i32): () {
   gnu.error("failed to run command " + gnu.quotea(cmd) + ": " + errno.text(en));
-  if (en == 2) {
+  if en == 2 {
     exit(127);
   }
   exit(126);
@@ -136,10 +136,10 @@ function fail_exec(cmd: string, en: i32): () {
 pub function main(): i32 {
   let none: gnu.Opt[] = [];
   let g = gnu.getopt_new(args(), none, "nohup", help_text(), internal_failure()).in_order();
-  while (true) {
+  while true {
     let r: (Option[gnu.OptMatch], gnu.Getopt) = g.next();
     g = r.1;
-    match (r.0) {
+    match r.0 {
       Some(_) => {},
       None => {
         break;
@@ -147,7 +147,7 @@ pub function main(): i32 {
     }
   }
   let rest = g.operands();
-  if (rest.len() == 0) {
+  if rest.len() == 0 {
     gnu.die_usage("missing operand", internal_failure());
   }
 
@@ -156,39 +156,39 @@ pub function main(): i32 {
   let tty_err = terminal.is_terminal(2);
 
   let ri = signal.ignore(sig_hup());
-  if (ri < 0) {
+  if ri < 0 {
     gnu.error("failed to set signal action for signal " + sig_hup().to_string() + ": " + errno.text(-ri));
     exit(internal_failure());
   }
 
   let clauses: string[] = [];
-  if (tty_in) {
+  if tty_in {
     ignore_input();
     clauses = clauses.append("ignoring input");
   }
   let err_notice = "redirecting standard error to standard output";
   let closed_out = false;
-  if (tty_err && !tty_out) {
+  if tty_err && !tty_out {
     if let Err(e) = stdout().stat() {
       closed_out = errno.of(e) == errno.EBADF;
     }
   }
-  if (tty_out || closed_out) {
+  if tty_out || closed_out {
     let a = append_output();
     announce(clauses.append("appending output to " + gnu.quotea(a.name)));
-    if (closed_out) {
+    if closed_out {
       announce(clauses.append(err_notice));
       redirect(a.writer, 2, "error");
     } else {
       redirect(a.writer, 1, "output");
     }
   } else {
-    if (tty_err) {
+    if tty_err {
       clauses = clauses.append(err_notice);
     }
     announce(clauses);
   }
-  if (tty_err && !closed_out) {
+  if tty_err && !closed_out {
     redirect_error();
   }
 

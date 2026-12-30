@@ -9,7 +9,7 @@ import "std/clock";
 
 @noinline
 function pipeline(xs: i64[], filtered: bool): i64[] {
-  if (filtered) {
+  if filtered {
     return xs.filter((x: i64): bool => x % 3i64 == 0i64).map((x: i64): i64 => x * 5i64 + 7i64).scan(0i64, (a: i64, x: i64): i64 => a + x);
   }
   return xs.map((x: i64): i64 => x * 5i64 + 7i64).scan(0i64, (a: i64, x: i64): i64 => a + x);
@@ -20,17 +20,17 @@ function hand_loop(xs: i64[], filtered: bool): i64[] {
   let out: i64[] = [];
   let acc = 0i64;
   let i = 0;
-  if (filtered) {
-    while (i < xs.len()) {
+  if filtered {
+    while i < xs.len() {
       let x = xs[i];
-      if (x % 3i64 == 0i64) {
+      if x % 3i64 == 0i64 {
         acc = acc + x * 5i64 + 7i64;
         out = out.append(acc);
       }
       i += 1;
     }
   } else {
-    while (i < xs.len()) {
+    while i < xs.len() {
       acc = acc + xs[i] * 5i64 + 7i64;
       out = out.append(acc);
       i += 1;
@@ -43,9 +43,9 @@ function correct(xs: i64[], out: i64[], filtered: bool): bool {
   let acc = 0i64;
   let at = 0;
   for x in xs {
-    if (!filtered || x % 3i64 == 0i64) {
+    if !filtered || x % 3i64 == 0i64 {
       acc += x * 5i64 + 7i64;
-      if (at >= out.len() || out[at] != acc) {
+      if at >= out.len() || out[at] != acc {
         return false;
       }
       at += 1;
@@ -56,11 +56,11 @@ function correct(xs: i64[], out: i64[], filtered: bool): bool {
 
 function main(): i32 {
   let argv = args();
-  let n = if (argv.len() > 1) { argv[1].parse[i32]().unwrap_or(2000) } else { 2000 };
-  let rounds = if (argv.len() > 2) { argv[2].parse[i32]().unwrap_or(2) } else { 2 };
+  let n = if argv.len() > 1 { argv[1].parse[i32]().unwrap_or(2000) } else { 2000 };
+  let rounds = if argv.len() > 2 { argv[2].parse[i32]().unwrap_or(2) } else { 2 };
   let filtered = argv.len() > 3 && argv[3] == "1";
-  let variant = if (argv.len() > 4) { argv[4] } else { "pipeline" };
-  if (n < 0 || n > 1000000 || rounds < 1 || variant != "pipeline" && variant != "loop") {
+  let variant = if argv.len() > 4 { argv[4] } else { "pipeline" };
+  if n < 0 || n > 1000000 || rounds < 1 || variant != "pipeline" && variant != "loop" {
     return 1;
   }
   let use_loop = variant == "loop";
@@ -76,14 +76,14 @@ function main(): i32 {
     let a0 = __heap_alloc_count();
     let b0 = __heap_bump_bytes();
     let t0 = clock.monotonic_nanos();
-    let out = if (use_loop) { hand_loop(xs, filtered) } else { pipeline(xs, filtered) };
+    let out = if use_loop { hand_loop(xs, filtered) } else { pipeline(xs, filtered) };
     elapsed += clock.monotonic_nanos() - t0;
     calls += __heap_alloc_count() - a0;
     fresh += __heap_bump_bytes() - b0;
-    if (!correct(xs, out, filtered)) {
+    if !correct(xs, out, filtered) {
       return 2;
     }
-    if (out.len() > 0) {
+    if out.len() > 0 {
       checksum += out[out.len() - 1];
     }
   }

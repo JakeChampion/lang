@@ -14,7 +14,7 @@ function today(): time.Date {
 }
 
 function days(text: string): string {
-  return match (agenda.days_of(text, today())) {
+  return match agenda.days_of(text, today()) {
     Some(d) => d.from.format_iso() + " " + d.count.to_string(),
     None => "none",
   };
@@ -80,7 +80,7 @@ function test_replies(): test.TestOutcome {
 function test_call(): test.TestOutcome {
   let used = (arguments: string): string => {
     let calls = chat.calls("<tool_call>\n{\"name\": \"" + agenda.READ + "\", \"arguments\": {" + arguments + "}}\n</tool_call>");
-    return match (tools.use_of(calls[0])) {
+    return match tools.use_of(calls[0]) {
       Some(u) => u.name + " " + u.text + ", " + tools.label(u) + ", " + (tools.run(u).text == agenda.FAILED).to_string(),
       None => "no use",
     };

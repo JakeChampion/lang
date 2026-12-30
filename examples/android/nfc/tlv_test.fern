@@ -17,7 +17,7 @@ function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
 }
 
 function bytes(digits: string): u8[] {
-  return match (hex.decode(digits)) {
+  return match hex.decode(digits) {
     Ok(b) => b,
     Err(_) => [],
   };
@@ -32,10 +32,10 @@ function shown(nodes: tlv.Node[]): string {
   let out = "";
   for k in 0..nodes.len() {
     let node = nodes[k];
-    if (k > 0) {
+    if k > 0 {
       out += " ";
     }
-    if (tlv.is_constructed(node.tag)) {
+    if tlv.is_constructed(node.tag) {
       out += tag_text(node.tag) + "(" + shown(node.children) + ")";
     } else {
       out += tag_text(node.tag) + "=" + hex.encode(node.value);
@@ -45,14 +45,14 @@ function shown(nodes: tlv.Node[]): string {
 }
 
 function parsed(digits: string): string {
-  return match (tlv.parse(bytes(digits))) {
+  return match tlv.parse(bytes(digits)) {
     Ok(nodes) => shown(nodes),
     Err(e) => "error: " + e.to_string(),
   };
 }
 
 function value_of(found: Option[tlv.Node]): string {
-  return match (found) {
+  return match found {
     Some(node) => tag_text(node.tag) + "=" + hex.encode(node.value),
     None => "none",
   };
@@ -83,7 +83,7 @@ function test_sizes(): test.TestOutcome {
     value = value.append((k % 251) as u8);
   }
   let long = tlv.encode([tlv.primitive(0x5au32, value)]);
-  let back = match (tlv.parse(long)) {
+  let back = match tlv.parse(long) {
     Ok(nodes) => nodes.len() == 1 && nodes[0].value == value,
     Err(_) => false,
   };
@@ -142,11 +142,11 @@ function test_round_trip(): test.TestOutcome {
     tlv.primitive(0xdf8101u32, bytes("00")),
   ];
   let digits = hex.encode(tlv.encode(tree));
-  let same = match (tlv.parse(bytes(digits))) {
+  let same = match tlv.parse(bytes(digits)) {
     Ok(nodes) => nodes == tree,
     Err(_) => false,
   };
-  let directory_again = match (tlv.parse(bytes(DIRECTORY))) {
+  let directory_again = match tlv.parse(bytes(DIRECTORY)) {
     Ok(nodes) => hex.encode(tlv.encode(nodes)),
     Err(e) => e.to_string(),
   };
@@ -163,7 +163,7 @@ function test_round_trip(): test.TestOutcome {
 }
 
 function test_find(): test.TestOutcome {
-  let nodes = match (tlv.parse(bytes(DIRECTORY + "4f01aa"))) {
+  let nodes = match tlv.parse(bytes(DIRECTORY + "4f01aa")) {
     Ok(nodes) => nodes,
     Err(_) => [],
   };
@@ -195,7 +195,7 @@ function random_objects(state: i64, levels: i32): (i64, tlv.Node[]) {
   let now = s1;
   for _ in 0..count {
     let (s2, kind) = rand.rng_below(now, 3);
-    if (kind == 0 && levels > 1) {
+    if kind == 0 && levels > 1 {
       let (s3, pick) = rand.rng_below(s2, CONSTRUCTED_TAGS.len());
       let (s4, children) = random_objects(s3, levels - 1);
       now = s4;
@@ -203,7 +203,7 @@ function random_objects(state: i64, levels: i32): (i64, tlv.Node[]) {
     } else {
       let (s3, pick) = rand.rng_below(s2, PRIMITIVE_TAGS.len());
       let (s4, large) = rand.rng_below(s3, 12);
-      let (s5, size) = rand.rng_below(s4, if (large == 0) { 400 } else { 20 });
+      let (s5, size) = rand.rng_below(s4, if large == 0 { 400 } else { 20 });
       let (s6, value) = rand.rng_bytes(s5, size);
       now = s6;
       nodes = nodes.append(tlv.primitive(PRIMITIVE_TAGS[pick], value));
@@ -220,19 +220,19 @@ function test_random_objects(): test.TestOutcome {
   for _ in 0..12000 {
     let (s1, nodes) = random_objects(state, 5);
     let data = tlv.encode(nodes);
-    if (tlv.parse(data) != Ok(nodes)) {
+    if tlv.parse(data) != Ok(nodes) {
       return test.fail(hex.encode(data) + " does not give its objects");
     }
     let (s2, at) = rand.rng_below(s1, data.len() + 1);
     let (s3, value) = rand.rng_below(s2, 256);
     state = s3;
-    if (at == data.len()) {
+    if at == data.len() {
       continue;
     }
     let changed = data.with(at, value as u8);
     if let Ok(found) = tlv.parse(changed) {
       accepted += 1;
-      if (tlv.parse(tlv.encode(found)) != Ok(found)) {
+      if tlv.parse(tlv.encode(found)) != Ok(found) {
         return test.fail(hex.encode(changed) + " gives objects that do not come back");
       }
     }

@@ -14,14 +14,14 @@ function factory(bytes: u8[]): Factory {
   let open = (): Result[ProbeReader, ProbeFault] => {
     let state = cell_new(Cursor { next: 0, bytes: bytes });
     let read = (y: i32, cancelled: () => bool): Result[u8[], ProbeFault] => {
-      if (cancelled()) {
+      if cancelled() {
         return Err(ProbeFault.Cancelled);
       }
       let current = state.get();
-      if (y < 0 || y >= current.bytes.len()) {
+      if y < 0 || y >= current.bytes.len() {
         return Err(ProbeFault.Bounds);
       }
-      if (y != current.next) {
+      if y != current.next {
         return Err(ProbeFault.Order);
       }
       let row = [current.bytes[y]];
@@ -54,8 +54,8 @@ function capability(): i32 {
   let Ok(independent) = second.read(0, never) else {
     return 5;
   };
-  let order = match (first.read(0, never)) { Err(ProbeFault.Order) => true, _ => false };
-  let cancel = match (second.read(1, (): bool => true)) { Err(ProbeFault.Cancelled) => true, _ => false };
+  let order = match first.read(0, never) { Err(ProbeFault.Order) => true, _ => false };
+  let cancel = match second.read(1, (): bool => true) { Err(ProbeFault.Cancelled) => true, _ => false };
   let Ok(after) = second.read(1, never) else {
     return 6;
   };
@@ -79,16 +79,16 @@ function capability(): i32 {
     return 11;
   };
   ledger = Ledger { ...ledger, hits: ledger.hits + 1 };
-  if (!order || !cancel || row[0] != 17 || changed[0] != 200 || original[0] != 17
+  if !order || !cancel || row[0] != 17 || changed[0] != 200 || original[0] != 17
     || independent[0] != 17 || next[0] != 23 || after[0] != 23 || input[0] != 240
-    || stored[0] != 17 || ledger.hits != 1) {
+    || stored[0] != 17 || ledger.hits != 1 {
     return 9;
   }
   return 42;
 }
 
 function main(): i32 {
-  if (capability() != 42) {
+  if capability() != 42 {
     return 1;
   }
 

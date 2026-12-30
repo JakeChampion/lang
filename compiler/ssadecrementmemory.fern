@@ -15,25 +15,25 @@ function poison(m: Memory): Memory {
 }
 
 pub function load(m: Memory, offset: i32, width: i32): count.Value {
-  if (!valid(m) || offset != -8 || width != 4) {
+  if !valid(m) || offset != -8 || width != 4 {
     return count.unknown();
   }
   return m.stored;
 }
 
 pub function store(m: Memory, offset: i32, width: i32, value: count.Value): Memory {
-  if (!valid(m) || offset != -8 || width != 4 || !m.shared) {
+  if !valid(m) || offset != -8 || width != 4 || !m.shared {
     return poison(m);
   }
-  if (!count.is_original(m.stored) || !count.is_decremented(value)) {
+  if !count.is_original(m.stored) || !count.is_decremented(value) {
     return poison(m);
   }
   return Memory { ...m, stored: value };
 }
 
 pub function finished(m: Memory): bool {
-  if (!valid(m)) {
+  if !valid(m) {
     return false;
   }
-  return if (m.shared) { count.is_decremented(m.stored) } else { count.is_original(m.stored) };
+  return if m.shared { count.is_decremented(m.stored) } else { count.is_original(m.stored) };
 }

@@ -189,7 +189,7 @@ changes.
 ```fern test name=greeting-says-hi
 <<greeting>>
 function main(): i32 {
-    if (greeting() != "hello") { return 1; }
+    if greeting() != "hello" { return 1; }
     return 0;
 }
 ```

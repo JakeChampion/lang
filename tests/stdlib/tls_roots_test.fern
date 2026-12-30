@@ -24,7 +24,7 @@ function rsa_root(): u8[] {
 }
 
 function outcome(r: Result[x509.Certificate, verify.VerifyError]): string {
-  match (r) {
+  match r {
     Ok(c) => {
       return "ok " + c.subject.common_name;
     },
@@ -38,15 +38,15 @@ function outcome(r: Result[x509.Certificate, verify.VerifyError]): string {
 function test_bundle_file(dir: string): test.TestOutcome {
   let path = dir + "/bundle.pem";
   let text = "# test roots\n" + pem.encode("CERTIFICATE", rsa_root()) + pem.encode("CERTIFICATE", ec_root());
-  match (write_file(path, text)) {
+  match write_file(path, text) {
     Ok(_) => {},
     Err(_) => {
       return test.fail("write_file failed");
     }
   }
-  match (verify.roots_from_file(path)) {
+  match verify.roots_from_file(path) {
     Ok(r) => {
-      if (r.certs.len() != 2) {
+      if r.certs.len() != 2 {
         return test.fail("two roots");
       }
       return test.assert_eq(outcome(verify.server([ec_leaf(), ec_int()], r, "example.com", time.timestamp_from_unix(1780000000))), "ok example.com");
@@ -60,23 +60,23 @@ function test_bundle_file(dir: string): test.TestOutcome {
 
 function test_unreadable(dir: string): test.TestOutcome {
   let empty = dir + "/empty.pem";
-  match (write_file(empty, "no certificates here\n")) {
+  match write_file(empty, "no certificates here\n") {
     Ok(_) => {},
     Err(_) => {
       return test.fail("write_file failed");
     }
   }
-  match (verify.roots_from_file(empty)) {
+  match verify.roots_from_file(empty) {
     Ok(r) => {
       return test.fail("a bundle with no certificates accepted");
     },
     Err(e) => {
-      if (e.message() != "tls verify: no certificates could be read from " + empty) {
+      if e.message() != "tls verify: no certificates could be read from " + empty {
         return test.fail(e.message());
       }
     }
   }
-  match (verify.roots_from_file(dir + "/missing.pem")) {
+  match verify.roots_from_file(dir + "/missing.pem") {
     Ok(r) => {
       return test.fail("a missing file accepted");
     },
@@ -91,7 +91,7 @@ function test_unreadable(dir: string): test.TestOutcome {
 // has the text form of its certificate after the PEM block.
 function test_roots_dir(dir: string): test.TestOutcome {
   let sub = dir + "/cacerts";
-  match (create_dir_all(sub)) {
+  match create_dir_all(sub) {
     Ok(_) => {},
     Err(_) => {
       return test.fail("mkdir failed");
@@ -100,9 +100,9 @@ function test_roots_dir(dir: string): test.TestOutcome {
   let a = write_file(sub + "/3c58f906.0", pem.encode("CERTIFICATE", rsa_root()) + "Certificate:\n    Data:\n        Version: 3 (0x2)\n");
   let b = write_file(sub + "/5ed36f99.0", pem.encode("CERTIFICATE", ec_root()));
   let c = write_file(sub + "/README", "no certificate here\n");
-  match (verify.roots_from_dir(sub)) {
+  match verify.roots_from_dir(sub) {
     Ok(r) => {
-      if (r.certs.len() != 2) {
+      if r.certs.len() != 2 {
         return test.fail("two roots, got " + r.certs.len().to_string());
       }
       return test.assert_eq(outcome(verify.server([ec_leaf(), ec_int()], r, "example.com", time.timestamp_from_unix(1780000000))), "ok example.com");
@@ -126,7 +126,7 @@ function test_disabled_roots(dir: string): test.TestOutcome {
   let Ok(all) = verify.roots_from_dir_excluding(system, removed) else {
     return test.fail("missing removal directory");
   };
-  if (all.certs.len() != 2) {
+  if all.certs.len() != 2 {
     return test.fail("lost system roots");
   }
   let Ok(_) = create_dir_all(removed) else {
@@ -138,10 +138,10 @@ function test_disabled_roots(dir: string): test.TestOutcome {
   let Ok(one) = verify.roots_from_dir_excluding(system, removed) else {
     return test.fail("load filtered roots");
   };
-  if (one.certs.len() != 1 || one.distrust_after.len() != 1) {
+  if one.certs.len() != 1 || one.distrust_after.len() != 1 {
     return test.fail("expected one retained root");
   }
-  if (outcome(verify.server([ec_leaf(), ec_int()], one, "example.com", time.timestamp_from_unix(1780000000))) != "ok example.com") {
+  if outcome(verify.server([ec_leaf(), ec_int()], one, "example.com", time.timestamp_from_unix(1780000000))) != "ok example.com" {
     return test.fail("lost the enabled EC root");
   }
   let Ok(_) = write_file(removed + "/second", pem.encode("CERTIFICATE", ec_root())) else {
@@ -154,7 +154,7 @@ function test_disabled_roots(dir: string): test.TestOutcome {
 }
 
 function removal_refusal(system: string, removed: string): string {
-  return match (verify.roots_from_dir_excluding(system, removed)) {
+  return match verify.roots_from_dir_excluding(system, removed) {
     Ok(r) => "kept " + r.certs.len().to_string(),
     Err(e) => e.message(),
   };
@@ -201,7 +201,7 @@ function test_disabled_roots_fail_closed(dir: string): test.TestOutcome {
 }
 
 function test_roots_dir_empty(dir: string): test.TestOutcome {
-  match (verify.roots_from_dir(dir + "/no-such-dir")) {
+  match verify.roots_from_dir(dir + "/no-such-dir") {
     Ok(_) => {
       return test.fail("a missing directory accepted");
     },
@@ -213,7 +213,7 @@ function test_roots_dir_empty(dir: string): test.TestOutcome {
 }
 
 function test_system_roots(): test.TestOutcome {
-  match (verify.system_roots()) {
+  match verify.system_roots() {
     Some(r) => {
       return test.assert_eq(r.certs.len() > 0, true);
     },
@@ -227,7 +227,7 @@ function test_system_roots(): test.TestOutcome {
 function main(): i32 {
   let r = test.new("std/tls/verify roots");
   let (dir, rr) = test.must_temp_dir(r, "tls-roots");
-  if (dir == "") {
+  if dir == "" {
     return rr.finish();
   }
   rr = rr.it("roots from a bundle file", () => test_bundle_file(dir));
@@ -241,7 +241,7 @@ function main(): i32 {
 }
 
 function __codec_bytes(value: Result[u8[], codec.DecodeError]): u8[] {
-  match (value) {
+  match value {
     Ok(bytes) => {
       return bytes;
     },

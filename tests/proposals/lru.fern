@@ -32,14 +32,14 @@ import "std/string";
 
 function str_gt(a: string, b: string): bool {
   let n = a.len();
-  if (b.len() < n) {
+  if b.len() < n {
     n = b.len();
   }
   let i = 0;
-  while (i < n) {
+  while i < n {
     let x = a[i] as i32;
     let y = b[i] as i32;
-    if (x != y) {
+    if x != y {
       return x > y;
     }
     i += 1;
@@ -57,8 +57,8 @@ function cache_new(cap: i32): Cache {
 
 function index_of_key(c: Cache, k: string): i32 {
   let i = 0;
-  while (i < c.entries.len()) {
-    if (c.entries[i].key == k) {
+  while i < c.entries.len() {
+    if c.entries[i].key == k {
       return i;
     }
     i += 1;
@@ -69,8 +69,8 @@ function index_of_key(c: Cache, k: string): i32 {
 function promote(es: Entry[], at: i32): Entry[] {
   let out: Entry[] = [es[at]];
   let i = 0;
-  while (i < es.len()) {
-    if (i != at) {
+  while i < es.len() {
+    if i != at {
       out = out.append(es[i]);
     }
     i += 1;
@@ -80,7 +80,7 @@ function promote(es: Entry[], at: i32): Entry[] {
 
 function get(c: Cache, k: string): (Cache, Option[i32]) {
   let at = index_of_key(c, k);
-  if (at < 0) {
+  if at < 0 {
     return (Cache {
       entries: c.entries, cap: c.cap, hits: c.hits,
       misses: c.misses + 1,
@@ -94,15 +94,15 @@ function get(c: Cache, k: string): (Cache, Option[i32]) {
 }
 
 function put(c: Cache, k: string, v: i32): Cache {
-  if (c.cap <= 0) {
+  if c.cap <= 0 {
     return c;
   }
   let at = index_of_key(c, k);
   let kept: Entry[] = [];
-  if (at >= 0) {
+  if at >= 0 {
     let i = 0;
-    while (i < c.entries.len()) {
-      if (i != at) {
+    while i < c.entries.len() {
+      if i != at {
         kept = kept.append(c.entries[i]);
       }
       i += 1;
@@ -111,14 +111,14 @@ function put(c: Cache, k: string, v: i32): Cache {
     let n = c.entries.len();
     let drop_from = c.cap - 1;
     let j = 0;
-    while (j < n && j < drop_from) {
+    while j < n && j < drop_from {
       kept = kept.append(c.entries[j]);
       j += 1;
     }
   }
   let next: Entry[] = [Entry { key: k, val: v }];
   let m = 0;
-  while (m < kept.len()) {
+  while m < kept.len() {
     next = next.append(kept[m]);
     m += 1;
   }
@@ -132,8 +132,8 @@ function contains(c: Cache, k: string): bool {
 function order(c: Cache): string {
   let out = "";
   let i = 0;
-  while (i < c.entries.len()) {
-    if (i > 0) {
+  while i < c.entries.len() {
+    if i > 0 {
       out += ",";
     }
     out = out + c.entries[i].key + "=" + c.entries[i].val.to_string();
@@ -144,7 +144,7 @@ function order(c: Cache): string {
 
 function hit_rate_milli(c: Cache): i32 {
   let total = c.hits + c.misses;
-  if (total == 0) {
+  if total == 0 {
     return 0;
   }
   return c.hits * 1000 / total;
@@ -166,8 +166,8 @@ function model_new(cap: i32): Model {
 
 function model_find(m: Model, k: string): i32 {
   let i = 0;
-  while (i < m.keys.len()) {
-    if (m.keys[i] == k) {
+  while i < m.keys.len() {
+    if m.keys[i] == k {
       return i;
     }
     i += 1;
@@ -177,7 +177,7 @@ function model_find(m: Model, k: string): i32 {
 
 function model_get(m: Model, k: string): (Model, Option[i32]) {
   let at = model_find(m, k);
-  if (at < 0) {
+  if at < 0 {
     return (Model {
       keys: m.keys, vals: m.vals, used: m.used, cap: m.cap,
       clock: m.clock, hits: m.hits, misses: m.misses + 1,
@@ -190,11 +190,11 @@ function model_get(m: Model, k: string): (Model, Option[i32]) {
 }
 
 function model_put(m: Model, k: string, v: i32): Model {
-  if (m.cap <= 0) {
+  if m.cap <= 0 {
     return m;
   }
   let at = model_find(m, k);
-  if (at >= 0) {
+  if at >= 0 {
     return Model {
       keys: m.keys, vals: m.vals.with(at, v), used: m.used.with(at, m.clock + 1),
       cap: m.cap, clock: m.clock + 1, hits: m.hits, misses: m.misses,
@@ -203,11 +203,11 @@ function model_put(m: Model, k: string, v: i32): Model {
   let keys = m.keys;
   let vals = m.vals;
   let used = m.used;
-  if (keys.len() >= m.cap) {
+  if keys.len() >= m.cap {
     let lo = 0;
     let i = 1;
-    while (i < used.len()) {
-      if (used[i] < used[lo]) {
+    while i < used.len() {
+      if used[i] < used[lo] {
         lo = i;
       }
       i += 1;
@@ -216,8 +216,8 @@ function model_put(m: Model, k: string, v: i32): Model {
     let nv: i32[] = [];
     let nu: i32[] = [];
     let j = 0;
-    while (j < keys.len()) {
-      if (j != lo) {
+    while j < keys.len() {
+      if j != lo {
         nk = nk.append(keys[j]);
         nv = nv.append(vals[j]);
         nu = nu.append(used[j]);
@@ -237,20 +237,20 @@ function model_put(m: Model, k: string, v: i32): Model {
 function model_keys_sorted(m: Model): string {
   let ks: string[] = [];
   let i = 0;
-  while (i < m.keys.len()) {
+  while i < m.keys.len() {
     let w = m.keys[i];
     let next: string[] = [];
     let placed = false;
     let j = 0;
-    while (j < ks.len()) {
-      if (!placed && str_gt(ks[j], w)) {
+    while j < ks.len() {
+      if !placed && str_gt(ks[j], w) {
         next = next.append(w);
         placed = true;
       }
       next = next.append(ks[j]);
       j += 1;
     }
-    if (!placed) {
+    if !placed {
       next = next.append(w);
     }
     ks = next;
@@ -258,8 +258,8 @@ function model_keys_sorted(m: Model): string {
   }
   let out = "";
   let k = 0;
-  while (k < ks.len()) {
-    if (k > 0) {
+  while k < ks.len() {
+    if k > 0 {
       out += ",";
     }
     out += ks[k];
@@ -271,7 +271,7 @@ function model_keys_sorted(m: Model): string {
 function cache_keys_sorted(c: Cache): string {
   let m = model_new(c.cap);
   let i = 0;
-  while (i < c.entries.len()) {
+  while i < c.entries.len() {
     m = Model {
       keys: m.keys.append(c.entries[i].key), vals: m.vals, used: m.used,
       cap: m.cap, clock: m.clock, hits: m.hits, misses: m.misses,
@@ -288,9 +288,9 @@ function test_a_read_promotes(): test.TestOutcome {
   c = put(c, "c", 3);
   let (c2, got) = get(c, "a");
   c = c2;
-  match (got) {
+  match got {
     Some(v) => {
-      if (v != 1) {
+      if v != 1 {
         return test.fail("a read back as " + v.to_string());
       }
     },
@@ -299,13 +299,13 @@ function test_a_read_promotes(): test.TestOutcome {
     }
   }
   c = put(c, "d", 4);
-  if (!contains(c, "a")) {
+  if !contains(c, "a") {
     return test.fail("the promoted key was evicted — this is FIFO, not LRU");
   }
-  if (contains(c, "b")) {
+  if contains(c, "b") {
     return test.fail("b survived, but it was the least recently used");
   }
-  if (order(c) != "d=4,a=1,c=3") {
+  if order(c) != "d=4,a=1,c=3" {
     return test.fail("recency order is \"" + order(c) + "\", want \"d=4,a=1,c=3\"");
   }
   return test.pass();
@@ -314,25 +314,25 @@ function test_a_read_promotes(): test.TestOutcome {
 function test_matches_the_timestamp_model(): test.TestOutcome {
   let caps: i32[] = [1, 2, 3, 5, 8];
   let ci = 0;
-  while (ci < caps.len()) {
+  while ci < caps.len() {
     let c = cache_new(caps[ci]);
     let m = model_new(caps[ci]);
     let seed = 12345 + caps[ci];
     let step = 0;
-    while (step < 400) {
+    while step < 400 {
       seed = (seed * 1103515245 + 12345) % 2147483647;
-      if (seed < 0) {
+      if seed < 0 {
         seed = 0 - seed;
       }
       let k = "k" + (seed % 12).to_string();
-      if (seed % 3 == 0) {
+      if seed % 3 == 0 {
         let (c2, gv) = get(c, k);
         let (m2, mv) = model_get(m, k);
         c = c2;
         m = m2;
-        let gs: string = match (gv) { Some(v) => v.to_string(), None => "-" };
-        let ms: string = match (mv) { Some(v) => v.to_string(), None => "-" };
-        if (gs != ms) {
+        let gs: string = match gv { Some(v) => v.to_string(), None => "-" };
+        let ms: string = match mv { Some(v) => v.to_string(), None => "-" };
+        if gs != ms {
           return test.fail("cap=" + caps[ci].to_string() + " step=" + step.to_string()
             + " get(" + k + ") gave " + gs + ", model says " + ms);
         }
@@ -340,16 +340,16 @@ function test_matches_the_timestamp_model(): test.TestOutcome {
         c = put(c, k, seed % 1000);
         m = model_put(m, k, seed % 1000);
       }
-      if (c.entries.len() > caps[ci]) {
+      if c.entries.len() > caps[ci] {
         return test.fail("cap=" + caps[ci].to_string() + " exceeded at step "
           + step.to_string() + ": " + c.entries.len().to_string() + " entries");
       }
-      if (cache_keys_sorted(c) != model_keys_sorted(m)) {
+      if cache_keys_sorted(c) != model_keys_sorted(m) {
         return test.fail("cap=" + caps[ci].to_string() + " step=" + step.to_string()
           + " residency diverged:\n  cache [" + cache_keys_sorted(c)
           + "]\n  model [" + model_keys_sorted(m) + "]");
       }
-      if (c.hits != m.hits || c.misses != m.misses) {
+      if c.hits != m.hits || c.misses != m.misses {
         return test.fail("cap=" + caps[ci].to_string() + " counters diverged: cache "
           + c.hits.to_string() + "/" + c.misses.to_string() + ", model "
           + m.hits.to_string() + "/" + m.misses.to_string());
@@ -367,7 +367,7 @@ function test_counters_account_for_every_read(): test.TestOutcome {
   c = put(c, "a", 1);
   c = put(c, "b", 2);
   let i = 0;
-  while (i < 20) {
+  while i < 20 {
     let (c2, _) = get(c, "k" + (i % 4).to_string());
     c = c2;
     reads += 1;
@@ -377,17 +377,17 @@ function test_counters_account_for_every_read(): test.TestOutcome {
   let (c3, _) = get(c, "a");
   c = c3;
   reads += 1;
-  if (c.hits + c.misses != reads) {
+  if c.hits + c.misses != reads {
     return test.fail("hits+misses = " + (c.hits + c.misses).to_string()
       + " but there were " + reads.to_string() + " reads");
   }
-  if (c.hits < 0 || c.misses < 0) {
+  if c.hits < 0 || c.misses < 0 {
     return test.fail("a counter went negative");
   }
-  if (hit_rate_milli(c) > 1000) {
+  if hit_rate_milli(c) > 1000 {
     return test.fail("hit rate " + hit_rate_milli(c).to_string() + " exceeds 1000");
   }
-  if (hit_rate_milli(cache_new(4)) != 0) {
+  if hit_rate_milli(cache_new(4)) != 0 {
     return test.fail("an unread cache reported a non-zero hit rate");
   }
   return test.pass();
@@ -399,17 +399,17 @@ function test_put_of_an_existing_key_updates_and_promotes(): test.TestOutcome {
   c = put(c, "b", 2);
   c = put(c, "c", 3);
   c = put(c, "a", 99);
-  if (c.entries.len() != 3) {
+  if c.entries.len() != 3 {
     return test.fail("re-put grew the cache to " + c.entries.len().to_string());
   }
-  if (order(c) != "a=99,c=3,b=2") {
+  if order(c) != "a=99,c=3,b=2" {
     return test.fail("order after re-put is \"" + order(c) + "\", want \"a=99,c=3,b=2\"");
   }
   let before = c.hits + c.misses;
   let (c2, got) = get(c, "a");
-  match (got) {
+  match got {
     Some(v) => {
-      if (v != 99) {
+      if v != 99 {
         return test.fail("stale value " + v.to_string());
       }
     },
@@ -417,10 +417,10 @@ function test_put_of_an_existing_key_updates_and_promotes(): test.TestOutcome {
       return test.fail("a vanished after re-put");
     }
   }
-  if (before != 0) {
+  if before != 0 {
     return test.fail("puts were counted as reads: " + before.to_string());
   }
-  if (c2.hits != 1) {
+  if c2.hits != 1 {
     return test.fail("the read did not count as a hit");
   }
   return test.pass();
@@ -430,27 +430,27 @@ function test_capacity_edges(): test.TestOutcome {
   let one = cache_new(1);
   one = put(one, "a", 1);
   one = put(one, "b", 2);
-  if (one.entries.len() != 1 || !contains(one, "b") || contains(one, "a")) {
+  if one.entries.len() != 1 || !contains(one, "b") || contains(one, "a") {
     return test.fail("cap 1 holds \"" + order(one) + "\"");
   }
   let zero = cache_new(0);
   zero = put(zero, "a", 1);
   zero = put(zero, "b", 2);
-  if (zero.entries.len() != 0) {
+  if zero.entries.len() != 0 {
     return test.fail("cap 0 stored " + zero.entries.len().to_string() + " entries");
   }
   let (z2, got) = get(zero, "a");
-  match (got) {
+  match got {
     Some(_) => {
       return test.fail("cap 0 returned a value");
     },
     None => {}
   }
-  if (z2.misses != 1) {
+  if z2.misses != 1 {
     return test.fail("cap 0 did not count the read as a miss");
   }
   let neg = put(cache_new(-3), "a", 1);
-  if (neg.entries.len() != 0) {
+  if neg.entries.len() != 0 {
     return test.fail("negative cap stored entries");
   }
   return test.pass();
@@ -460,9 +460,9 @@ function test_the_same_sequence_gives_the_same_state(): test.TestOutcome {
   let a = cache_new(4);
   let b = cache_new(4);
   let i = 0;
-  while (i < 60) {
+  while i < 60 {
     let k = "k" + (i * 7 % 9).to_string();
-    if (i % 4 == 0) {
+    if i % 4 == 0 {
       let (a2, _) = get(a, k);
       let (b2, _) = get(b, k);
       a = a2;
@@ -473,10 +473,10 @@ function test_the_same_sequence_gives_the_same_state(): test.TestOutcome {
     }
     i += 1;
   }
-  if (order(a) != order(b)) {
+  if order(a) != order(b) {
     return test.fail("diverged: \"" + order(a) + "\" vs \"" + order(b) + "\"");
   }
-  if (a.hits != b.hits || a.misses != b.misses) {
+  if a.hits != b.hits || a.misses != b.misses {
     return test.fail("counters diverged");
   }
   return test.pass();
@@ -488,16 +488,16 @@ function main(): i32 {
   let c = cache_new(3);
   let script: string[] = ["p:a:1", "p:b:2", "p:c:3", "g:a", "p:d:4", "g:b", "g:c", "g:a", "p:e:5"];
   let i = 0;
-  while (i < script.len()) {
+  while i < script.len() {
     let f = script[i].split(":");
-    if (f[0] == "p") {
+    if f[0] == "p" {
       c = put(c, f[1], f[2].parse[i32]().unwrap_or(0));
       eprint("put " + f[1] + "=" + f[2] + "  -> [" + order(c) + "]");
     } else {
       let (c2, got) = get(c, f[1]);
       c = c2;
       eprint("get " + f[1] + "     -> "
-        + match (got) { Some(v) => "hit " + v.to_string(), None => "miss   " }
+        + match got { Some(v) => "hit " + v.to_string(), None => "miss   " }
         + "  [" + order(c) + "]");
     }
     i += 1;

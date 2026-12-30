@@ -72,7 +72,7 @@ pub function new[T](): OrdSet[T] {
 pub function of[T: cmp.Ord](xs: T[]): OrdSet[T] {
   let s = new();
   let i = 0;
-  while (i < xs.len()) {
+  while i < xs.len() {
     s = s.insert(xs[i]);
     i += 1;
   }
@@ -136,7 +136,7 @@ pub function (s: OrdSet[T: cmp.Ord]) difference(other: OrdSet[T]): OrdSet[T] {
 }
 
 pub function (s: OrdSet[T: cmp.Ord]) is_subset(other: OrdSet[T]): bool {
-  if (s.len() > other.len()) {
+  if s.len() > other.len() {
     return false;
   }
   return s.root.difference(other.root).is_empty();
@@ -154,9 +154,9 @@ impl[T: cmp.Ord] cmp.Ord for OrdSet[T] {
     let xs = self.to_array();
     let ys = other.to_array();
     let i = 0;
-    while (i < xs.len() && i < ys.len()) {
+    while i < xs.len() && i < ys.len() {
       let c = xs[i].cmp(ys[i]);
-      if (c != 0) {
+      if c != 0 {
         return c;
       }
       i += 1;
@@ -176,8 +176,8 @@ impl[T: cmp.Display] cmp.Display for OrdSet[T] {
     let out = "{";
     let xs = self.to_array();
     let i = 0;
-    while (i < xs.len()) {
-      if (i > 0) {
+    while i < xs.len() {
+      if i > 0 {
         out += ", ";
       }
       out += xs[i].to_string();

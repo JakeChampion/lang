@@ -8,16 +8,16 @@ pub struct Site { owner: string, stage: string, plan: string, reason: string, st
 pub enum Sink { Off, Stderr, Stdout }
 
 pub function from_env(): Sink {
-  if (util.debug_flag("FERN_DEBUG_ARRAY_REPORT", "FERN_ARRAY_REPORT")) {
+  if util.debug_flag("FERN_DEBUG_ARRAY_REPORT", "FERN_ARRAY_REPORT") {
     return Stderr;
   }
   return Off;
 }
 
 pub function write(sink: Sink, text: string): () {
-  if (sink == Stdout) {
+  if sink == Stdout {
     print(text);
-  } else if (sink == Stderr) {
+  } else if sink == Stderr {
     eprint(text);
   }
 }
@@ -44,7 +44,7 @@ pub function fusion_reasons(): Fusion[] {
 }
 
 pub function fusion_tag(reason: Fusion): string {
-  return match (reason) {
+  return match reason {
     Fusion.Fused => "fused",
     Fusion.NoProducer => "no-producer",
     Fusion.IntermediateShared => "intermediate-shared",
@@ -81,7 +81,7 @@ pub function map_storage_reasons(): MapStorage[] {
 }
 
 pub function map_storage_tag(reason: MapStorage): string {
-  return match (reason) {
+  return match reason {
     MapStorage.GuardedReuse => "guarded-reuse",
     MapStorage.ReuseDisabled => "reuse-disabled",
     MapStorage.ShapeUnsupported => "shape-unsupported",
@@ -121,7 +121,7 @@ pub function kernel_reasons(): Kernel[] {
 }
 
 pub function kernel_tag(reason: Kernel): string {
-  return match (reason) {
+  return match reason {
     Kernel.ScaleKernel => "scale-kernel",
     Kernel.Disabled => "disabled",
     Kernel.LayoutUnknown => "layout-unknown",
@@ -158,7 +158,7 @@ pub function scale_storage_reasons(): ScaleStorage[] {
 }
 
 pub function scale_storage_tag(reason: ScaleStorage): string {
-  return match (reason) {
+  return match reason {
     ScaleStorage.GuardedReuse => "guarded-reuse",
     ScaleStorage.ReuseDisabled => "reuse-disabled",
     ScaleStorage.ReceiverBorrowed => "receiver-borrowed",
@@ -186,7 +186,7 @@ pub function update_reasons(): Update[] {
 }
 
 pub function update_tag(reason: Update): string {
-  return match (reason) {
+  return match reason {
     Update.SoleOwner => "sole-owner",
     Update.Guarded => "guarded",
     Update.ReceiverStillLive => "receiver-still-live",
@@ -211,7 +211,7 @@ pub function constructor_reasons(): Constructor[] {
 }
 
 pub function constructor_tag(reason: Constructor): string {
-  return match (reason) {
+  return match reason {
     Constructor.Reuse => "reuse",
     Constructor.Static => "static",
     Constructor.NoDonor => "no-donor",
@@ -221,7 +221,7 @@ pub function constructor_tag(reason: Constructor): string {
 }
 
 function update_storage(reason: Update, guarded: string): string {
-  return match (reason) {
+  return match reason {
     Update.SoleOwner => "in-place",
     Update.ReceiverStillLive => "copy",
     Update.ReceiverRetained => "copy",
@@ -241,7 +241,7 @@ pub function with_storage(reason: Update): string {
 }
 
 pub function constructor_storage(reason: Constructor): string {
-  return match (reason) {
+  return match reason {
     Constructor.Reuse => "unique-in-place/shared-fresh",
     Constructor.Static => "static",
     Constructor.NoDonor => "fresh",
@@ -260,7 +260,7 @@ pub function render[R](kind: string, reasons: R[], tag: (R) => string, sites: Si
     let name = tag(reason);
     let count = 0;
     for site in sites {
-      if (site.reason == name) {
+      if site.reason == name {
         count += 1;
       }
     }

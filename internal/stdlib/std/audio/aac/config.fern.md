@@ -55,7 +55,7 @@ const THRESHOLDS: i32[] = [92017, 75132, 55426, 46009, 37566, 27713, 23004, 1878
 
 pub function rate_index(rate: i32): i32 {
   for i in 0..THRESHOLDS.len() {
-    if (rate >= THRESHOLDS[i]) {
+    if rate >= THRESHOLDS[i] {
       return i;
     }
   }
@@ -63,7 +63,7 @@ pub function rate_index(rate: i32): i32 {
 }
 
 function supported(object_type: i32, rate: i32): Result[(), pcm.AudioError] {
-  if (object_type != 2 || rate < 7350 || rate > 96000) {
+  if object_type != 2 || rate < 7350 || rate > 96000 {
     return Err(pcm.Unsupported);
   }
   return Ok(());
@@ -71,10 +71,10 @@ function supported(object_type: i32, rate: i32): Result[(), pcm.AudioError] {
 
 pub function create(object_type: i32, rate: i32, channel_config: i32): Result[Config, pcm.AudioError] {
   supported(object_type, rate)?;
-  if (channel_config < 0 || channel_config >= CHANNELS.len()) {
+  if channel_config < 0 || channel_config >= CHANNELS.len() {
     return Err(pcm.Header);
   }
-  if (channel_config == 0) {
+  if channel_config == 0 {
     return Err(pcm.Unsupported);
   }
   return Ok(Config { object_type: object_type, sample_rate: rate, rate_index: rate_index(rate), channel_config: channel_config, channels: CHANNELS[channel_config], frame_size: 1024, layout: [], sbr: false, stereo: false });
@@ -87,24 +87,24 @@ pub function speakers(layout: [i32]): Result[i32[], pcm.AudioError] {
   let places: i32[] = [];
   for i in 0..layout.len() {
     let group = layout[i] >> 4;
-    if (group < 0 || group >= PLACES.len()) {
+    if group < 0 || group >= PLACES.len() {
       return Err(pcm.Header);
     }
     for j in 0..i {
-      if ((layout[j] & 63) == (layout[i] & 63)) {
+      if (layout[j] & 63) == (layout[i] & 63) {
         return Err(pcm.Header);
       }
     }
     let place = PLACES[group];
-    if (place == 0 && (used & 3) != 0) {
+    if place == 0 && (used & 3) != 0 {
       place = 6;
     }
-    if (place < 0) {
+    if place < 0 {
       return Err(pcm.Unsupported);
     }
-    let width = if ((group & 3) == 1) { 2 } else { 1 };
+    let width = if (group & 3) == 1 { 2 } else { 1 };
     let mask = (1 << width) - 1 << place;
-    if ((used & mask) != 0) {
+    if (used & mask) != 0 {
       return Err(pcm.Unsupported);
     }
     used |= mask;
@@ -112,10 +112,10 @@ pub function speakers(layout: [i32]): Result[i32[], pcm.AudioError] {
       places = places.append(place + k);
     }
   }
-  if (places.len() == 0) {
+  if places.len() == 0 {
     return Err(pcm.Header);
   }
-  if (places.len() > CHANNELS[CHANNELS.len() - 1]) {
+  if places.len() > CHANNELS[CHANNELS.len() - 1] {
     return Err(pcm.Unsupported);
   }
   let order: i32[] = [];
@@ -143,37 +143,37 @@ function unplaced(object_type: i32, rate: i32): Result[Config, pcm.AudioError] {
 
 // Check that each field of a configuration agrees with its channel configuration or its layout.
 pub function canonical(c: Config): Result[Config, pcm.AudioError] {
-  if (c.frame_size != 1024 && c.frame_size != 960) {
+  if c.frame_size != 1024 && c.frame_size != 960 {
     return Err(pcm.Header);
   }
-  if (c.sbr && c.frame_size == 960) {
+  if c.sbr && c.frame_size == 960 {
     return Err(pcm.Unsupported);
   }
-  if (c.stereo) {
+  if c.stereo {
     with_stereo(c)?;
   }
-  if (c.channel_config == 0) {
+  if c.channel_config == 0 {
     return Ok(Config { ...programmed(c.object_type, c.sample_rate, c.layout)?, frame_size: c.frame_size, sbr: c.sbr, stereo: c.stereo });
   }
   return Ok(Config { ...create(c.object_type, c.sample_rate, c.channel_config)?, frame_size: c.frame_size, sbr: c.sbr, stereo: c.stereo });
 }
 
 pub function (c: Config) output_rate(): i32 {
-  return if (c.sbr) { 2 * c.sample_rate } else { c.sample_rate };
+  return if c.sbr { 2 * c.sample_rate } else { c.sample_rate };
 }
 
 pub function (c: Config) output_channels(): i32 {
-  return if (c.stereo) { 2 } else { c.channels };
+  return if c.stereo { 2 } else { c.channels };
 }
 
 // The samples of each output channel for one raw data block.
 pub function (c: Config) output_frames(): i32 {
-  return if (c.sbr) { 2 * c.frame_size } else { c.frame_size };
+  return if c.sbr { 2 * c.frame_size } else { c.frame_size };
 }
 
 // An ADTS frame of configuration 0 with no program configuration continues the current layout.
 pub function follows(next: Config, current: Config): Config {
-  if (next.channel_config == 0 && next.layout.len() == 0 && current.channel_config == 0 && next.object_type == current.object_type && next.sample_rate == current.sample_rate) {
+  if next.channel_config == 0 && next.layout.len() == 0 && current.channel_config == 0 && next.object_type == current.object_type && next.sample_rate == current.sample_rate {
     return current;
   }
   return next;
@@ -181,11 +181,11 @@ pub function follows(next: Config, current: Config): Config {
 
 // Read the channel elements of one program configuration section as `(section * 4 + kind) * 16 + tag`.
 function placements(input: [u8], reader: bits.Reader, count: i32, section: i32, own found: i32[]): Result[(bits.Reader, i32[]), pcm.AudioError] {
-  let width = if (section < 3) { 5 } else { 4 };
+  let width = if section < 3 { 5 } else { 4 };
   for _ in 0..count {
     let (next, placement) = bits.read(input, reader, width)?;
     reader = next;
-    let kind = if (section < 3) { (placement >> 4u32) as i32 } else { 3 };
+    let kind = if section < 3 { (placement >> 4u32) as i32 } else { 3 };
     found = found.append((section * 4 + kind) * 16 + (placement & 15u32) as i32);
   }
   return Ok((reader, found));
@@ -201,7 +201,7 @@ function program_counts(input: [u8], at: bits.Reader): Result[(bits.Reader, i32[
   ];
   for width in [4, 4, 3] {
     let (next, present) = bits.read(input, reader, 1)?;
-    reader = if (present != 0u32) { bits.skip(input, next, width)? } else { next };
+    reader = if present != 0u32 { bits.skip(input, next, width)? } else { next };
   }
   return Ok((reader, counts));
 }
@@ -227,11 +227,11 @@ pub function grid(c: Config): tables.Grid {
 
 function frequency(input: [u8], reader: bits.Reader): Result[(bits.Reader, i32), pcm.AudioError] {
   let (next, index) = bits.read(input, reader, 4)?;
-  if (index == 15u32) {
+  if index == 15u32 {
     let (end, rate) = bits.read(input, next, 24)?;
     return Ok((end, rate as i32));
   }
-  if (index >= SAMPLE_RATES.len() as u32) {
+  if index >= SAMPLE_RATES.len() as u32 {
     return Err(pcm.Header);
   }
   return Ok((next, SAMPLE_RATES[index as i32]));
@@ -239,7 +239,7 @@ function frequency(input: [u8], reader: bits.Reader): Result[(bits.Reader, i32),
 
 function object_type(input: [u8], reader: bits.Reader): Result[(bits.Reader, i32), pcm.AudioError] {
   let (next, value) = bits.read(input, reader, 5)?;
-  if (value != 31u32) {
+  if value != 31u32 {
     return Ok((next, value as i32));
   }
   let (end, extension) = bits.read(input, next, 6)?;
@@ -247,11 +247,11 @@ function object_type(input: [u8], reader: bits.Reader): Result[(bits.Reader, i32
 }
 
 function padding(input: [u8], reader: bits.Reader, config: Config): Result[Config, pcm.AudioError] {
-  while (bits.left(input, reader) > 0i64) {
+  while bits.left(input, reader) > 0i64 {
     let left = bits.left(input, reader);
-    let (next, value) = bits.read(input, reader, if (left > 32i64) { 32 } else { left as i32 })?;
+    let (next, value) = bits.read(input, reader, if left > 32i64 { 32 } else { left as i32 })?;
     reader = next;
-    if (value != 0u32) {
+    if value != 0u32 {
       return Err(pcm.Unsupported);
     }
   }
@@ -260,7 +260,7 @@ function padding(input: [u8], reader: bits.Reader, config: Config): Result[Confi
 
 // Parametric stereo needs SBR over a core of one channel.
 function with_stereo(config: Config): Result[Config, pcm.AudioError] {
-  if (!config.sbr || config.channels != 1) {
+  if !config.sbr || config.channels != 1 {
     return Err(pcm.Header);
   }
   return Ok(Config { ...config, stereo: true });
@@ -268,7 +268,7 @@ function with_stereo(config: Config): Result[Config, pcm.AudioError] {
 
 // The decoder upsamples by two, so the SBR rate must be twice the core rate.
 function sbr_rate(config: Config, rate: i32): Result[(), pcm.AudioError] {
-  if (config.frame_size != 1024 || rate != 2 * config.sample_rate) {
+  if config.frame_size != 1024 || rate != 2 * config.sample_rate {
     return Err(pcm.Unsupported);
   }
   return Ok(());
@@ -277,40 +277,40 @@ function sbr_rate(config: Config, rate: i32): Result[(), pcm.AudioError] {
 // Check the ordered SBR and PS extension fields before accepting AAC-LC.
 // fern-lint: allow cyclomatic-complexity
 function sync_extension(input: [u8], reader: bits.Reader, config: Config): Result[Config, pcm.AudioError] {
-  if (bits.left(input, reader) < 11i64) {
+  if bits.left(input, reader) < 11i64 {
     return padding(input, reader, config);
   }
   let (b1, sync) = bits.read(input, reader, 11)?;
-  if (sync == 0u32) {
+  if sync == 0u32 {
     return padding(input, b1, config);
   }
-  if (sync != 695u32) {
+  if sync != 695u32 {
     return Err(pcm.Unsupported);
   }
   let (b2, profile) = object_type(input, b1)?;
-  if (profile != 5) {
+  if profile != 5 {
     return Err(pcm.Unsupported);
   }
   let (b3, sbr) = bits.read(input, b2, 1)?;
   let reader = b3;
-  if (sbr != 0u32) {
+  if sbr != 0u32 {
     let (next, rate) = frequency(input, b3)?;
     config = Config { ...config, sbr: true };
     sbr_rate(config, rate)?;
     reader = next;
   }
-  if (bits.left(input, reader) < 12i64) {
+  if bits.left(input, reader) < 12i64 {
     return padding(input, reader, config);
   }
   let (b4, ps_sync) = bits.read(input, reader, 11)?;
-  if (ps_sync == 0u32) {
+  if ps_sync == 0u32 {
     return padding(input, b4, config);
   }
-  if (ps_sync != 1352u32) {
+  if ps_sync != 1352u32 {
     return Err(pcm.Unsupported);
   }
   let (b5, ps) = bits.read(input, b4, 1)?;
-  if (ps != 0u32) {
+  if ps != 0u32 {
     config = with_stereo(config)?;
   }
   return padding(input, b5, config);
@@ -320,7 +320,7 @@ function sync_extension(input: [u8], reader: bits.Reader, config: Config): Resul
 // fern-lint: allow cyclomatic-complexity
 pub function inspect(input: [u8], limits: pcm.Limits): Result[Config, pcm.AudioError] {
   pcm.check_input(input, limits)?;
-  if (input.len() > 64) {
+  if input.len() > 64 {
     return Err(pcm.Limit);
   }
   let (b1, outer) = object_type(input, bits.create())?;
@@ -329,7 +329,7 @@ pub function inspect(input: [u8], limits: pcm.Limits): Result[Config, pcm.AudioE
   let explicit = outer == 5 || outer == 29;
   let profile = outer;
   let sbr_output = 0;
-  if (explicit) {
+  if explicit {
     let (b4, extension_rate) = frequency(input, b3)?;
     let (b5, core) = object_type(input, b4)?;
     b3 = b5;
@@ -337,23 +337,23 @@ pub function inspect(input: [u8], limits: pcm.Limits): Result[Config, pcm.AudioE
     sbr_output = extension_rate;
   }
   supported(profile, rate)?;
-  let config = if (channels == 0u32) { None } else { Some(create(profile, rate, channels as i32)?) };
+  let config = if channels == 0u32 { None } else { Some(create(profile, rate, channels as i32)?) };
   let (b4, short) = bits.read(input, b3, 1)?;
   let (b5, core) = bits.read(input, b4, 1)?;
   let (b6, extension) = bits.read(input, b5, 1)?;
-  if (core != 0u32 || extension != 0u32) {
+  if core != 0u32 || extension != 0u32 {
     return Err(pcm.Unsupported);
   }
-  let frame = if (short != 0u32) { 960 } else { 1024 };
+  let frame = if short != 0u32 { 960 } else { 1024 };
   let found = if let Some(fixed) = config { (b6, Config { ...fixed, frame_size: frame }) } else {
     let (b7, layout) = program(input, b6)?;
     (b7, Config { ...programmed(profile, rate, layout)?, frame_size: frame })
   };
   let (end, value) = found;
-  if (explicit) {
+  if explicit {
     sbr_rate(value, sbr_output)?;
     let replicated = Config { ...value, sbr: true };
-    return padding(input, end, if (outer == 29) { with_stereo(replicated)? } else { replicated });
+    return padding(input, end, if outer == 29 { with_stereo(replicated)? } else { replicated });
   }
   return sync_extension(input, end, value);
 }
@@ -362,31 +362,31 @@ pub function inspect(input: [u8], limits: pcm.Limits): Result[Config, pcm.AudioE
 // fern-lint: allow cyclomatic-complexity
 pub function adts(input: [u8], at: i32, limits: pcm.Limits): Result[Adts, pcm.AudioError] {
   pcm.check_input(input, limits)?;
-  if (at < 0 || at > input.len()) {
+  if at < 0 || at > input.len() {
     return Err(pcm.Header);
   }
-  if (input.len() - at < 7) {
+  if input.len() - at < 7 {
     return Err(pcm.Truncated);
   }
-  if (input[at] != 255u8 || (input[at + 1] & 246u8) != 240u8) {
+  if input[at] != 255u8 || (input[at + 1] & 246u8) != 240u8 {
     return Err(pcm.Header);
   }
   let protected = (input[at + 1] & 1u8) == 0u8;
   let rate = input[at + 2] as i32 >> 2 & 15;
-  if (rate >= SAMPLE_RATES.len()) {
+  if rate >= SAMPLE_RATES.len() {
     return Err(pcm.Header);
   }
   let channels = (input[at + 2] as i32 & 1) << 2 | input[at + 3] as i32 >> 6;
   let profile = (input[at + 2] as i32 >> 6) + 1;
-  let config = if (channels == 0) { unplaced(profile, SAMPLE_RATES[rate])? } else { create(profile, SAMPLE_RATES[rate], channels)? };
+  let config = if channels == 0 { unplaced(profile, SAMPLE_RATES[rate])? } else { create(profile, SAMPLE_RATES[rate], channels)? };
   let blocks = (input[at + 6] as i32 & 3) + 1;
-  let header_bytes = 7 + (if (protected) { 2 * blocks } else { 0 });
+  let header_bytes = 7 + (if protected { 2 * blocks } else { 0 });
   let bytes = (input[at + 3] as i32 & 3) << 11 | input[at + 4] as i32 << 3 | input[at + 5] as i32 >> 5;
-  if (bytes < header_bytes) {
+  if bytes < header_bytes {
     return Err(pcm.Header);
   }
-  if (channels == 0 && bytes > header_bytes && input.len() - at > header_bytes && input[at + header_bytes] >> 5 == 5u8) {
-    let frame = input[at:at + (if (bytes < input.len() - at) { bytes } else { input.len() - at })];
+  if channels == 0 && bytes > header_bytes && input.len() - at > header_bytes && input[at + header_bytes] >> 5 == 5u8 {
+    let frame = input[at:at + (if bytes < input.len() - at { bytes } else { input.len() - at })];
     let (_, layout) = program(frame, bits.Reader { at: header_bytes, bit: 3 })?;
     config = programmed(profile, SAMPLE_RATES[rate], layout)?;
   }

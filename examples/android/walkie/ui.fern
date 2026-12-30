@@ -21,13 +21,13 @@ pub function direct_search_status(state: DirectDiscovery, grouped: bool, peers: 
   if let Disabled = state {
     return "Wi-Fi Direct is off";
   }
-  if (grouped) {
+  if grouped {
     return "looking for the other phone in the group";
   }
-  if (peers > 0) {
+  if peers > 0 {
     return "tap the other phone to invite it";
   }
-  return match (state) {
+  return match state {
     PermissionNeeded => "allow nearby discovery in app settings",
     Unavailable => "could not start Wi-Fi Direct",
     RequestFailed => "could not search for nearby phones",
@@ -37,7 +37,7 @@ pub function direct_search_status(state: DirectDiscovery, grouped: bool, peers: 
 
 // A successful connect call submits the request. The group event confirms the connection.
 pub function invitation_notice(name: string, requested: bool): string {
-  if (requested) {
+  if requested {
     return "inviting " + name + ": accept on the other phone";
   }
   return "could not invite " + name + ": tap to try again";
@@ -76,13 +76,13 @@ pub struct View {
 // The colour of the state that the talk button shows: red while it talks or
 // failed, white while it listens or is ready, and grey while it waits.
 pub function accent(label: string): i32 {
-  if (label == "TALKING" || label == "TAP TO SEARCH AGAIN") {
+  if label == "TALKING" || label == "TAP TO SEARCH AGAIN" {
     return look.red();
   }
-  if (label == "LISTENING" || label == "HOLD TO TALK") {
+  if label == "LISTENING" || label == "HOLD TO TALK" {
     return look.ink();
   }
-  if (label == "WAIT" || label == "WAITING") {
+  if label == "WAIT" || label == "WAITING" {
     return look.muted();
   }
   return look.outline();
@@ -90,7 +90,7 @@ pub function accent(label: string): i32 {
 
 // The scale of the smaller text: the status, the notice and the help lines.
 function small_scale(sc: i32): i32 {
-  if (sc * 3 / 4 < 1) {
+  if sc * 3 / 4 < 1 {
     return 1;
   }
   return sc * 3 / 4;
@@ -99,7 +99,7 @@ function small_scale(sc: i32): i32 {
 // The largest scale up to `cap` at which `text` fits in `w` pixels.
 pub function fit_scale(text: string, w: i32, cap: i32): i32 {
   let sc = cap;
-  while (sc > 1 && draw.text_width(text, sc) > w) {
+  while sc > 1 && draw.text_width(text, sc) > w {
     sc -= 1;
   }
   return sc;
@@ -121,16 +121,16 @@ pub function render(f: draw.Frame, v: View): () {
     keypad(f, typed);
     return;
   }
-  if (v.mode_label.len() > 0) {
+  if v.mode_label.len() > 0 {
     look.outlined(f, screen.mode_button(f.width, f.height), v.mode_label, look.muted());
   }
-  if (v.code.len() > 0) {
+  if v.code.len() > 0 {
     compare(f, v.code);
-  } else if (v.searching) {
+  } else if v.searching {
     peers(f, v.peers, v.more_peers, sc);
   }
   talk(f, v.label);
-  if (v.room_buttons) {
+  if v.room_buttons {
     look.outlined(f, screen.room_button(f.width, f.height), "NEW ROOM", look.ink());
     look.outlined(f, screen.join_button(f.width, f.height), "JOIN ROOM", look.ink());
   }
@@ -141,7 +141,7 @@ pub function render(f: draw.Frame, v: View): () {
 function header(f: draw.Frame, v: View, sc: i32): () {
   let left: i32 = f.width / 14;
   let room: i32 = f.width - left * 2;
-  if (v.mode_label.len() > 0 && v.menu.is_none() && v.editing.is_none()) {
+  if v.mode_label.len() > 0 && v.menu.is_none() && v.editing.is_none() {
     room = screen.mode_button(f.width, f.height).x - left * 2;
   }
   let p: i32 = matrix.fit_pitch(v.title, room, f.width / 90);
@@ -166,7 +166,7 @@ function header(f: draw.Frame, v: View, sc: i32): () {
 // buttons.
 function compare(f: draw.Frame, code: string): () {
   let shown: string = code;
-  if (code.len() == 6) {
+  if code.len() == 6 {
     shown = code.take(3) + " " + code.drop(3);
   }
   let p: i32 = matrix.fit_pitch(shown, f.width * 8 / 10, f.width / 45);
@@ -178,7 +178,7 @@ function compare(f: draw.Frame, code: string): () {
 // Leave a visible truncation mark without splitting a device name's UTF-8 characters.
 function peer_label(name: string, width: i32): string {
   let cells = width.max(0) / draw.text_width(".", 1);
-  if (draw.text_cells(name) <= cells) {
+  if draw.text_cells(name) <= cells {
     return name;
   }
   let dots = cells.min(3);
@@ -191,22 +191,22 @@ function peer_label(name: string, width: i32): string {
 
 // The Wi-Fi Direct peers, one card each.
 function peers(f: draw.Frame, list: Peer[], more: bool, sc: i32): () {
-  let rows = if (more) { screen.PEER_ROWS - 1 } else { screen.PEER_ROWS };
+  let rows = if more { screen.PEER_ROWS - 1 } else { screen.PEER_ROWS };
   for k in 0..list.len().min(rows) {
     let row: screen.Rect = screen.peer_row(f.width, f.height, k);
     look.card(f, row, look.surface());
     let inset = row.h / 3;
     let tag = "INVITED";
     let tp = look.label_pitch(row) * 3 / 4 + 1;
-    let width = row.w - 2 * inset - (if (list[k].invited) { matrix.width(tag, tp) + inset } else { 0 });
+    let width = row.w - 2 * inset - (if list[k].invited { matrix.width(tag, tp) + inset } else { 0 });
     let shown = peer_label(list[k].name, width);
     let ts = fit_scale(shown, width, small_scale(sc));
     f.text(row.x + inset, row.y + row.h / 2 - draw.text_height(ts) / 2, shown, ts, look.ink());
-    if (list[k].invited) {
+    if list[k].invited {
       matrix.text(f, row.x + row.w - row.h / 3 - matrix.width(tag, tp), row.y + (row.h - matrix.height(tp)) / 2, tag, tp, look.red());
     }
   }
-  if (more) {
+  if more {
     look.outlined(f, screen.peer_row(f.width, f.height, screen.PEER_ROWS - 1), "MORE PHONES", look.ink());
   }
 }
@@ -219,9 +219,9 @@ function talk(f: draw.Frame, label: string): () {
   let cy: i32 = r.y + r.h / 2;
   let rad: i32 = r.w / 2;
   let text: i32 = look.ink();
-  if (label == "TALKING") {
+  if label == "TALKING" {
     f.disc(cx, cy, rad, look.red());
-  } else if (label == "LISTENING") {
+  } else if label == "LISTENING" {
     f.disc(cx, cy, rad, look.ink());
     text = look.bg();
   } else {
@@ -242,12 +242,12 @@ function keypad(f: draw.Frame, typed: string): () {
   for k in 0..n {
     let bx = f.width / 10 + k * (bw + gap);
     let edge = look.outline();
-    if (k == typed.len()) {
+    if k == typed.len() {
       edge = look.ink();
     }
     let box: screen.Rect = screen.Rect { x: bx, y: y, w: bw, h: bh };
     look.card(f, box, edge);
-    if (k < typed.len()) {
+    if k < typed.len() {
       look.dots_in(f, box, typed.drop(k).take(1), bh / 12, look.ink());
     }
   }
@@ -256,7 +256,7 @@ function keypad(f: draw.Frame, typed: string): () {
     key_cap(f, key, screen.key_label(k), k == screen.DELETE_KEY);
   }
   look.outlined(f, screen.room_button(f.width, f.height), "CANCEL", look.muted());
-  if (typed.len() == n) {
+  if typed.len() == n {
     look.pill(f, screen.join_button(f.width, f.height), "JOIN", look.ink(), look.bg());
   } else {
     look.pill(f, screen.join_button(f.width, f.height), "JOIN", look.surface(), look.muted());
@@ -266,7 +266,7 @@ function keypad(f: draw.Frame, typed: string): () {
 // One key: a dark cap with its label in dots, red for a key that removes.
 function key_cap(f: draw.Frame, key: screen.Rect, label: string, removes: bool): () {
   let color: i32 = look.ink();
-  if (removes) {
+  if removes {
     color = look.red();
   }
   f.round_rect(key.x, key.y, key.w, key.h, key.w / 5, look.surface());
@@ -288,7 +288,7 @@ function settings(f: draw.Frame, chosen: i32, available: [bool], server: string,
     let row: screen.Rect = screen.mode_row(f.width, f.height, k);
     let open: bool = k < available.len() && available[k];
     let edge: i32 = look.surface();
-    if (k == chosen) {
+    if k == chosen {
       edge = look.ink();
     }
     look.card(f, row, edge);
@@ -297,7 +297,7 @@ function settings(f: draw.Frame, chosen: i32, available: [bool], server: string,
   server_card(f, server, help_scale);
   look.outlined(f, screen.back_button(f.width, f.height), "BACK", look.muted());
   let forget: i32 = look.muted();
-  if (known) {
+  if known {
     forget = look.red();
   }
   look.outlined(f, screen.forget_button(f.width, f.height), "FORGET PHONES", forget);
@@ -306,7 +306,7 @@ function settings(f: draw.Frame, chosen: i32, available: [bool], server: string,
 const NO_SERVER: string = "needs a server";
 
 function imin(a: i32, b: i32): i32 {
-  if (a < b) {
+  if a < b {
     return a;
   }
   return b;
@@ -317,7 +317,7 @@ function imin(a: i32, b: i32): i32 {
 function mode_card(f: draw.Frame, row: screen.Rect, m: modes.Mode, chosen: bool, open: bool, small: i32): () {
   let color: i32 = look.ink();
   let help: string = modes.help(m);
-  if (!open) {
+  if !open {
     color = look.muted();
     help = NO_SERVER;
   }
@@ -325,7 +325,7 @@ function mode_card(f: draw.Frame, row: screen.Rect, m: modes.Mode, chosen: bool,
   let p: i32 = matrix.fit_pitch(modes.name(m), row.w * 7 / 10, row.h / 22 + 1);
   matrix.text(f, left, row.y + row.h / 5, modes.name(m), p, color);
   f.text(left, row.y + row.h * 64 / 100, help, small, look.muted());
-  if (chosen) {
+  if chosen {
     f.disc(row.x + row.w - row.h / 4, row.y + row.h / 2, row.h / 12 + 1, look.red());
   }
 }
@@ -339,7 +339,7 @@ function server_card(f: draw.Frame, server: string, small: i32): () {
   let width = (row.w - 2 * (left - row.x)).max(0);
   let cells = width / draw.text_width(".", 1);
   let shown = server;
-  if (server.len() > cells) {
+  if server.len() > cells {
     // Keep both the first host label and the domain visible when space permits.
     let dots = cells.min(3);
     let head = (cells - dots + 1) / 2;
@@ -353,7 +353,7 @@ function server_card(f: draw.Frame, server: string, small: i32): () {
 // Host names are ASCII. Keep the caret and the most recently typed characters in view.
 pub function host_field_text(name: string, width: i32): string {
   let cells = width / draw.text_width("_", 1);
-  if (cells <= 0) {
+  if cells <= 0 {
     return "";
   }
   let start = (name.len() - cells + 1).max(0);

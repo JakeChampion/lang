@@ -39,35 +39,35 @@ function be16(input: [u8], at: i32): i32 {
 }
 
 function extent(input: [u8], end: i32, limits: HeaderLimits): Result[(), JpegError] {
-  if (end > limits.max_header_bytes || end > 1048576) {
+  if end > limits.max_header_bytes || end > 1048576 {
     return Err(JpegError.Limit);
   }
-  if (end > input.len()) {
+  if end > input.len() {
     return Err(JpegError.Truncated);
   }
   return Ok(());
 }
 
 function frame(input: [u8], at: i32, end: i32, limits: HeaderLimits): Result[FrameInfo, JpegError] {
-  if (end - at < 6) {
+  if end - at < 6 {
     return Err(JpegError.Frame);
   }
-  if (input[at] != 8) {
+  if input[at] != 8 {
     return Err(JpegError.Unsupported);
   }
   let height = be16(input, at + 1);
   let width = be16(input, at + 3);
   let count = input[at + 5] as i32;
-  if (height == 0) {
+  if height == 0 {
     return Err(JpegError.Unsupported);
   }
-  if (width == 0) {
+  if width == 0 {
     return Err(JpegError.Frame);
   }
-  if (count != 1 && count != 3) {
+  if count != 1 && count != 3 {
     return Err(JpegError.Unsupported);
   }
-  if (end - at != 6 + 3 * count) {
+  if end - at != 6 + 3 * count {
     return Err(JpegError.Frame);
   }
   let stride = width * 3;
@@ -82,44 +82,44 @@ function frame(input: [u8], at: i32, end: i32, limits: HeaderLimits): Result[Fra
     let horizontal = input[offset + 1] as i32 >> 4;
     let vertical = input[offset + 1] as i32 & 15;
     let table = input[offset + 2] as i32;
-    if (horizontal < 1 || horizontal > 4 || vertical < 1 || vertical > 4 || table > 3) {
+    if horizontal < 1 || horizontal > 4 || vertical < 1 || vertical > 4 || table > 3 {
       return Err(JpegError.Frame);
     }
     for component in components {
-      if (component.id == id) {
+      if component.id == id {
         return Err(JpegError.Frame);
       }
     }
     blocks += horizontal * vertical;
     components = components.append(FrameComponent { id: id, horizontal: horizontal, vertical: vertical, quant_table: table });
   }
-  if (count > 1 && blocks > 10) {
+  if count > 1 && blocks > 10 {
     return Err(JpegError.Unsupported);
   }
   return Ok(FrameInfo { layout: layout, components: components });
 }
 
 function quantization(input: [u8], start: i32, end: i32, tables: Option[QuantTable][], cancelled: () => bool): Result[Option[QuantTable][], JpegError] {
-  if (start == end) {
+  if start == end {
     return Err(JpegError.Table);
   }
   let at = start;
-  while (at < end) {
-    if (cancelled()) {
+  while at < end {
+    if cancelled() {
       return Err(JpegError.Cancelled);
     }
     let precision = input[at] as i32 >> 4;
     let id = input[at] as i32 & 15;
-    if (precision != 0) {
+    if precision != 0 {
       return Err(JpegError.Unsupported);
     }
-    if (id > 3 || end - at < 65) {
+    if id > 3 || end - at < 65 {
       return Err(JpegError.Table);
     }
     let values: u8[] = [];
     for i in 0..64 {
       let value = input[at + 1 + i];
-      if (value == 0) {
+      if value == 0 {
         return Err(JpegError.Table);
       }
       values = values.append(value);
@@ -131,23 +131,23 @@ function quantization(input: [u8], start: i32, end: i32, tables: Option[QuantTab
 }
 
 function huffman(input: [u8], start: i32, end: i32, tables: Option[HuffmanTable][], cancelled: () => bool): Result[Option[HuffmanTable][], JpegError] {
-  if (start == end) {
+  if start == end {
     return Err(JpegError.Table);
   }
   let at = start;
-  while (at < end) {
-    if (cancelled()) {
+  while at < end {
+    if cancelled() {
       return Err(JpegError.Cancelled);
     }
-    if (end - at < 17) {
+    if end - at < 17 {
       return Err(JpegError.Table);
     }
     let kind = input[at] as i32 >> 4;
     let id = input[at] as i32 & 15;
-    if (kind > 1) {
+    if kind > 1 {
       return Err(JpegError.Table);
     }
-    if (id > 1) {
+    if id > 1 {
       return Err(JpegError.Unsupported);
     }
     let counts: u8[] = [];
@@ -158,25 +158,25 @@ function huffman(input: [u8], start: i32, end: i32, tables: Option[HuffmanTable]
       total += count;
       left = left * 2 - count;
       // JPEG reserves the all-ones code at every length.
-      if (left <= 0 || total > 256) {
+      if left <= 0 || total > 256 {
         return Err(JpegError.Table);
       }
       counts = counts.append(count as u8);
     }
     at += 17;
-    if (total == 0 || total > end - at) {
+    if total == 0 || total > end - at {
       return Err(JpegError.Table);
     }
     let symbols: u8[] = [];
     for i in 0..total {
-      if (cancelled()) {
+      if cancelled() {
         return Err(JpegError.Cancelled);
       }
       let value = input[at + i] as i32;
-      if (kind == 0 && value > 11) {
+      if kind == 0 && value > 11 {
         return Err(JpegError.Table);
       }
-      if (kind == 1 && ((value & 15) > 10 || (value & 15) == 0 && value != 0 && value != 240)) {
+      if kind == 1 && ((value & 15) > 10 || (value & 15) == 0 && value != 0 && value != 240) {
         return Err(JpegError.Table);
       }
       symbols = symbols.append(value as u8);
@@ -188,20 +188,20 @@ function huffman(input: [u8], start: i32, end: i32, tables: Option[HuffmanTable]
 }
 
 function scan(input: [u8], at: i32, end: i32, info: FrameInfo, quant: Option[QuantTable][], codes: Option[HuffmanTable][]): Result[ScanComponent[], JpegError] {
-  if (end - at < 4) {
+  if end - at < 4 {
     return Err(JpegError.Scan);
   }
   let count = input[at] as i32;
-  if (count == 0 || count > 4) {
+  if count == 0 || count > 4 {
     return Err(JpegError.Scan);
   }
-  if (count != info.components.len()) {
+  if count != info.components.len() {
     return Err(JpegError.Unsupported);
   }
-  if (end - at != 4 + count * 2) {
+  if end - at != 4 + count * 2 {
     return Err(JpegError.Scan);
   }
-  if (input[end - 3] != 0 || input[end - 2] != 63 || input[end - 1] != 0) {
+  if input[end - 3] != 0 || input[end - 2] != 63 || input[end - 1] != 0 {
     return Err(JpegError.Unsupported);
   }
   let output: ScanComponent[] = [];
@@ -209,10 +209,10 @@ function scan(input: [u8], at: i32, end: i32, info: FrameInfo, quant: Option[Qua
     let id = input[at + 1 + 2 * i] as i32;
     let dc = input[at + 2 + 2 * i] as i32 >> 4;
     let ac = input[at + 2 + 2 * i] as i32 & 15;
-    if (dc > 1 || ac > 1) {
+    if dc > 1 || ac > 1 {
       return Err(JpegError.Unsupported);
     }
-    if (id != info.components[i].id) {
+    if id != info.components[i].id {
       return Err(JpegError.Scan);
     }
     if let None = quant[info.components[i].quant_table] {
@@ -231,16 +231,16 @@ function scan(input: [u8], at: i32, end: i32, info: FrameInfo, quant: Option[Qua
 
 // Parse the first baseline scan header. Entropy data and EOI remain unvalidated.
 pub function parse(input: [u8], limits: HeaderLimits, cancelled: () => bool): Result[JpegHeader, JpegError] {
-  if (limits.max_input_bytes <= 0 || limits.max_header_bytes <= 0 || limits.max_segments <= 0
+  if limits.max_input_bytes <= 0 || limits.max_header_bytes <= 0 || limits.max_segments <= 0
     || limits.image.max_pixels <= 0 || limits.image.max_bytes <= 0
-    || input.len() > limits.max_input_bytes || input.len() > 16777216) {
+    || input.len() > limits.max_input_bytes || input.len() > 16777216 {
     return Err(JpegError.Limit);
   }
-  if (cancelled()) {
+  if cancelled() {
     return Err(JpegError.Cancelled);
   }
   extent(input, 2, limits)?;
-  if (input[0] != 255 || input[1] != 216) {
+  if input[0] != 255 || input[1] != 216 {
     return Err(JpegError.Signature);
   }
   let info: Option[FrameInfo] = None;
@@ -251,15 +251,15 @@ pub function parse(input: [u8], limits: HeaderLimits, cancelled: () => bool): Re
   let segments = 0;
   let at = 2;
   loop {
-    if (cancelled()) {
+    if cancelled() {
       return Err(JpegError.Cancelled);
     }
     extent(input, at + 1, limits)?;
-    if (input[at] != 255) {
+    if input[at] != 255 {
       return Err(JpegError.Marker);
     }
-    while (input[at] == 255) {
-      if (cancelled()) {
+    while input[at] == 255 {
+      if cancelled() {
         return Err(JpegError.Cancelled);
       }
       at += 1;
@@ -268,22 +268,22 @@ pub function parse(input: [u8], limits: HeaderLimits, cancelled: () => bool): Re
     let marker = input[at] as i32;
     at += 1;
     segments += 1;
-    if (segments > limits.max_segments || segments > 4096) {
+    if segments > limits.max_segments || segments > 4096 {
       return Err(JpegError.Limit);
     }
-    if (marker == 216 || marker == 217) {
+    if marker == 216 || marker == 217 {
       return Err(JpegError.Order);
     }
-    if (marker == 0 || marker >= 208 && marker <= 215) {
+    if marker == 0 || marker >= 208 && marker <= 215 {
       return Err(JpegError.Marker);
     }
-    if (marker != 192 && marker != 196 && marker != 219 && marker != 221 && marker != 218
-      && marker != 254 && (marker < 224 || marker > 239)) {
+    if marker != 192 && marker != 196 && marker != 219 && marker != 221 && marker != 218
+      && marker != 254 && (marker < 224 || marker > 239) {
       return Err(JpegError.Unsupported);
     }
     extent(input, at + 2, limits)?;
     let length = be16(input, at);
-    if (length < 2) {
+    if length < 2 {
       return Err(JpegError.Length);
     }
     let Some(end) = at +? length else {
@@ -291,7 +291,7 @@ pub function parse(input: [u8], limits: HeaderLimits, cancelled: () => bool): Re
     };
     extent(input, end, limits)?;
     let start = at + 2;
-    match (marker) {
+    match marker {
       192 => {
         if let Some(_) = info {
           return Err(JpegError.Order);
@@ -305,7 +305,7 @@ pub function parse(input: [u8], limits: HeaderLimits, cancelled: () => bool): Re
         codes = huffman(input, start, end, codes, cancelled)?;
       },
       221 => {
-        if (end - start != 2) {
+        if end - start != 2 {
           return Err(JpegError.Length);
         }
         interval = be16(input, start);
@@ -315,7 +315,7 @@ pub function parse(input: [u8], limits: HeaderLimits, cancelled: () => bool): Re
           return Err(JpegError.Order);
         };
         let components = scan(input, start, end, frame_info, quant, codes)?;
-        if (cancelled()) {
+        if cancelled() {
           return Err(JpegError.Cancelled);
         }
         return Ok(JpegHeader {

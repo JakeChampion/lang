@@ -65,7 +65,8 @@ function main(): i32 {
 
 const hardenWant = "15 14 17 6"
 
-const hardenFramesSrc = `import "std/string";
+const hardenFramesSrc = `import "std/process";
+import "std/string";
 import "std/crypto";
 import "std/hash/cksum";
 import "std/hash/crc32";
@@ -144,7 +145,7 @@ function main(): i32 {
   buf_push(b, " ");
   buf_push_bytes_range(b, "framed bytes".bytes(), 0, 6);
   if (args().len() > 9) {
-    let r: ProcessResult = subprocess("/bin/true", [], "");
+    let r: ProcessResult = process.run_text("/bin/true", [], "");
     buf_push_decimal(b, r.exit_code as u64);
   }
   print(buf_take(b));

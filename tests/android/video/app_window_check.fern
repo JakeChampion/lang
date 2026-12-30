@@ -26,15 +26,15 @@ function count(what: i32): i32;
 function mode(value: i32): ();
 
 function open(own s: app.App, reads: Cell[i32]): Result[app.App, i32] {
-  let src = match (source.open(env(), context(), "content://mock/native-aac", 2097152i64)) { Ok(value) => value, Err(_) => { return Err(91); } };
+  let src = match source.open(env(), context(), "content://mock/native-aac", 2097152i64) { Ok(value) => value, Err(_) => { return Err(91); } };
   let read = (offset: i64, count: i32): Result[u8[], frame.VideoError] => {
     reads.set(reads.get() + 1);
     return src.read_at(offset, count);
   };
-  let (stream, io) = match (audio_content.open_with(src.length, read, 0i64)) {
+  let (stream, io) = match audio_content.open_with(src.length, read, 0i64) {
     Ok(value) => value, Err(_) => { let _ = src.close(); return Err(92); },
   };
-  let sound = match (audio_path.create_with(stream, io.seek, io.read, "")) {
+  let sound = match audio_path.create_with(stream, io.seek, io.read, "") {
     Ok(value) => value, Err(_) => { let _ = src.close(); return Err(93); },
   };
   return Ok(app.App { ...s, content: Some(src), sound: Some(sound), content_audio: Some(io) });
@@ -65,21 +65,21 @@ function failed(own s: app.App, code: i32): Result[app.App, i32] {
 }
 
 function destroy(own s: app.App, reads: Cell[i32], background: bool): Result[app.App, i32] {
-  if (!pending(s)) {
+  if !pending(s) {
     return failed(s, 105);
   }
-  if (background) {
+  if background {
     s = app.step_at(s, android.Pause, 1200000000i64);
   }
   let before = reads.get();
   let writes = count(2);
   s = app.step_at(s, android.WindowDestroyed(android.Window { ptr: 0 as usize }), 2000000000i64);
-  if (!reset_stage(s)) {
+  if !reset_stage(s) {
     return failed(s, 94);
   }
   s = app.step_at(s, android.WindowDestroyed(android.Window { ptr: 0 as usize }), 2100000000i64);
   s = app.step_at(s, android.Tick, 31000000000i64);
-  if (!cleared(s) || count(3) != 1 || reads.get() != before || count(2) != writes) {
+  if !cleared(s) || count(3) != 1 || reads.get() != before || count(2) != writes {
     return failed(s, 95);
   }
   return Ok(s);
@@ -87,7 +87,7 @@ function destroy(own s: app.App, reads: Cell[i32], background: bool): Result[app
 
 function restarted(own s: app.App, reads: Cell[i32], background: bool): Result[app.App, i32] {
   s = app.window_started_at(s, 32000000000i64);
-  if (!fresh_header(s, background) || !pending(s)) {
+  if !fresh_header(s, background) || !pending(s) {
     return failed(s, 98);
   }
   let waited = wait_background(s, reads, background)?;
@@ -104,10 +104,10 @@ function fresh_header(s: app.App, background: bool): bool {
 function wait_background(own s: app.App, reads: Cell[i32], background: bool): Result[app.App, i32] {
   let before = reads.get();
   let writes = count(2);
-  if (background) {
+  if background {
     s = app.step_at(s, android.Tick, 62000000000i64);
     s = app.pump_sound(s);
-    if (reads.get() != before || count(2) != writes || s.lifecycle_pause_ns != Some(32000000000i64)) {
+    if reads.get() != before || count(2) != writes || s.lifecycle_pause_ns != Some(32000000000i64) {
       return failed(s, 99);
     }
   }
@@ -116,8 +116,8 @@ function wait_background(own s: app.App, reads: Cell[i32], background: bool): Re
 
 function resume_fresh(own s: app.App, background: bool): Result[app.App, i32] {
   s = app.step_at(s, android.Resume, 62000000000i64);
-  let expected = if (background) { 62000000000i64 } else { 32000000000i64 };
-  if (s.started_ns == expected && s.lifecycle_pause_ns.is_none() && !s.done) {
+  let expected = if background { 62000000000i64 } else { 32000000000i64 };
+  if s.started_ns == expected && s.lifecycle_pause_ns.is_none() && !s.done {
     return Ok(s);
   }
   return failed(s, 100);
@@ -128,8 +128,8 @@ function drain(own s: app.App): Result[app.App, i32] {
     let Some(sound) = s.sound else {
       return failed(s, 101);
     };
-    if (sound.at == sound.total) {
-      if (!sound.failed && sound.paused_ns.is_none()) {
+    if sound.at == sound.total {
+      if !sound.failed && sound.paused_ns.is_none() {
         return Ok(s);
       }
       return failed(s, 102);
@@ -144,21 +144,21 @@ function round(stage: i32, background: bool): i32 {
   mode(1);
   let before = descriptors();
   let reads = cell_new(0);
-  let started = match (open(empty(stage), reads)) { Ok(value) => value, Err(code) => { return code; } };
-  let stopped = match (destroy(started, reads, background)) { Ok(value) => value, Err(code) => { return code; } };
-  if (!cleared(stopped) || descriptors() != before) {
+  let started = match open(empty(stage), reads) { Ok(value) => value, Err(code) => { return code; } };
+  let stopped = match destroy(started, reads, background) { Ok(value) => value, Err(code) => { return code; } };
+  if !cleared(stopped) || descriptors() != before {
     return 96;
   }
   return reopen(stopped, reads, background, before);
 }
 
 function reopen(own s: app.App, reads: Cell[i32], background: bool, before: i32): i32 {
-  let fresh = match (open(s, reads)) { Ok(value) => value, Err(code) => { return code; } };
-  let resumed = match (restarted(fresh, reads, background)) { Ok(value) => value, Err(code) => { return code; } };
+  let fresh = match open(s, reads) { Ok(value) => value, Err(code) => { return code; } };
+  let resumed = match restarted(fresh, reads, background) { Ok(value) => value, Err(code) => { return code; } };
   mode(0);
-  let finished = match (drain(resumed)) { Ok(value) => value, Err(code) => { return code; } };
+  let finished = match drain(resumed) { Ok(value) => value, Err(code) => { return code; } };
   let closed = app.step_at(finished, android.WindowDestroyed(android.Window { ptr: 0 as usize }), 63000000000i64);
-  return if (cleared(closed) && count(3) == 2 && descriptors() == before) { 0 } else { 104 };
+  return if cleared(closed) && count(3) == 2 && descriptors() == before { 0 } else { 104 };
 }
 
 function completed(): bool {
@@ -172,10 +172,10 @@ pub function run(): i32 {
   for stage in 0..4 {
     for background in [false, true] {
       let code = round(stage, background);
-      if (code != 0) {
+      if code != 0 {
         return code;
       }
     }
   }
-  return if (completed()) { 0 } else { 106 };
+  return if completed() { 0 } else { 106 };
 }

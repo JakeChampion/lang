@@ -82,12 +82,12 @@ pub function offered(memory: i64): Viewer[] {
 // The model that the app offers first to a phone with `memory` kilobytes.
 pub function advised(memory: i64): Viewer {
   let v = large();
-  return if (memory >= v.needs) { v } else { small() };
+  return if memory >= v.needs { v } else { small() };
 }
 
 // The model with the name `name`, or the small model.
 pub function named(name: string): Viewer {
-  return if (name == large().name) { large() } else { small() };
+  return if name == large().name { large() } else { small() };
 }
 
 // True for the name of a model that reads pictures.
@@ -97,10 +97,10 @@ pub function is_one(name: string): bool {
 
 // The address of the file `name` of the model.
 pub function (v: Viewer) address(name: string): string {
-  if (name == "model.gguf") {
+  if name == "model.gguf" {
     return "https://huggingface.co/" + v.weights + "Qwen3VL-2B-Instruct-Q8_0.gguf";
   }
-  if (name == "eyes.gguf") {
+  if name == "eyes.gguf" {
     return "https://huggingface.co/" + v.weights + "mmproj-Qwen3VL-2B-Instruct-Q8_0.gguf";
   }
   return "https://huggingface.co/" + v.files.model + "/resolve/" + v.files.revision + "/" + name;
@@ -109,7 +109,7 @@ pub function (v: Viewer) address(name: string): string {
 // The directory of the files of the model. `dir` is the directory of the
 // small model, or "" for a phone with no private directory.
 pub function (v: Viewer) home(dir: string): string {
-  return if (dir == "") { "" } else { dir + v.place };
+  return if dir == "" { "" } else { dir + v.place };
 }
 
 function selection(dir: string): string {
@@ -126,13 +126,13 @@ pub function select(dir: string, name: string): bool {
 // person, or the strongest one. "" when `have` is empty.
 pub function current(dir: string, have: string[]): string {
   let mine = read_file(selection(dir)).unwrap_or("");
-  return if (have.contains(mine)) { mine } else if (have.len() == 0) { "" } else { have[have.len() - 1] };
+  return if have.contains(mine) { mine } else if have.len() == 0 { "" } else { have[have.len() - 1] };
 }
 
 // The checkpoint with random weights that the tests use in the place of
 // the model `v`: tiny-viewer or tiny-scene of examples/ai/testdata.
 pub function fixture(v: Viewer): install.Manifest {
-  if (v.name == large().name) {
+  if v.name == large().name {
     return install.Manifest {
       model: "examples/ai/testdata/tiny-scene",
       revision: "",

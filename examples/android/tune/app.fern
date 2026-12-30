@@ -104,7 +104,7 @@ const WIDGET_PREVIOUS: string = "dev.fern.tune.widget.PREVIOUS";
 // and opens the app, and the items 1 to 3 are the buttons. The middle
 // button plays or stops.
 function widget_look(title: string, playing: bool): widget.Look {
-  if (playing) {
+  if playing {
     return widget.Look { texts: [(0, title), (2, "Pause")], actions: [(1, WIDGET_PREVIOUS), (2, WIDGET_PAUSE), (3, WIDGET_NEXT)], opens: [0], starts: [] };
   }
   return widget.Look { texts: [(0, title), (2, "Play")], actions: [(1, WIDGET_PREVIOUS), (2, WIDGET_PLAY), (3, WIDGET_NEXT)], opens: [0], starts: [] };
@@ -123,15 +123,15 @@ function closed_look(title: string): widget.Look {
 @jni("dev.fern.tune.Widget extends android.appwidget.AppWidgetProvider", "void onReceive(android.content.Context, android.content.Intent)")
 pub function widget_receive(env: jni.Env, thiz: usize, context: usize, intent: usize): () {
   let action = widget.action(env, intent);
-  if (android.live_loop(env) == 0 as usize) {
+  if android.live_loop(env) == 0 as usize {
     let shown = widget.show(env, context, WIDGET, closed_look("Fern Tune"));
-  } else if (action == WIDGET_PLAY) {
+  } else if action == WIDGET_PLAY {
     session.play(env);
-  } else if (action == WIDGET_PAUSE) {
+  } else if action == WIDGET_PAUSE {
     session.pause(env);
-  } else if (action == WIDGET_NEXT) {
+  } else if action == WIDGET_NEXT {
     session.next(env);
-  } else if (action == WIDGET_PREVIOUS) {
+  } else if action == WIDGET_PREVIOUS {
     session.previous(env);
   }
 }
@@ -146,7 +146,7 @@ struct Media { session: Option[session.Session], token: jni.Global, focus: Optio
 // of the app alive after the Destroy of its activity.
 function show(ctx: usize, media: Media, now: tune.Now): () {
   android.keep_alive(ctx, now.playing);
-  if (now.playing) {
+  if now.playing {
     if let Some(f) = media.focus {
       let granted = focus.request(ctx, f);
     }
@@ -157,7 +157,7 @@ function show(ctx: usize, media: Media, now: tune.Now): () {
   };
   session.set_track(ctx, s, now.title, now.artist, now.album, now.length_ms, now.art);
   session.set_state(ctx, s, now.playing, now.at_ms);
-  if (now.playing && !service.start_media(ctx, SERVICE, media.token)) {
+  if now.playing && !service.start_media(ctx, SERVICE, media.token) {
     log.info("tune: Android gave no foreground service");
   }
 }
@@ -191,7 +191,7 @@ function read(path: string): u8[] {
 }
 
 function size(path: string): i64 {
-  match (stat(path)) {
+  match stat(path) {
     Ok(s) => {
       return s.size as i64;
     },
@@ -208,11 +208,11 @@ function part(path: string, at: i64, n: i32): u8[] {
   };
   let out: u8[] = [];
   if let Ok(_) = reader.seek(at, 0) {
-    while (out.len() < n) {
+    while out.len() < n {
       let Ok(chunk) = reader.read_chunk_bytes(n - out.len()) else {
         break;
       };
-      if (chunk.len() == 0) {
+      if chunk.len() == 0 {
         break;
       }
       for b in chunk {
@@ -230,7 +230,7 @@ function stream(s: tune.Sound): audio.Buffered {
 
 function open(rate: i32, channels: i32): tune.Sound {
   let m = audio.buffered(rate, channels);
-  if (m.ptr != 0 as usize && m.rate != rate) {
+  if m.ptr != 0 as usize && m.rate != rate {
     // The engine gives samples at the rate of the file only.
     m.close();
     return tune.no_sound();
@@ -242,11 +242,11 @@ function open(rate: i32, channels: i32): tune.Sound {
 // stream keeps the ring, so it plays the samples that the old one did not.
 function rerouted(s: tune.Sound): tune.Sound {
   let m = stream(s);
-  if (s.ring == 0 as usize || s.ptr != 0 as usize && !m.disconnected()) {
+  if s.ring == 0 as usize || s.ptr != 0 as usize && !m.disconnected() {
     return s;
   }
   let next = m.reopen();
-  if (next.ptr != 0 as usize && next.rate != s.rate) {
+  if next.ptr != 0 as usize && next.rate != s.rate {
     // The engine gives samples at the rate of the file only.
     next.close();
     return tune.no_sound();
@@ -259,7 +259,7 @@ function names(dir: string): string[] {
 }
 
 function is_dir(path: string): bool {
-  match (stat(path)) {
+  match stat(path) {
     Ok(s) => {
       return s.is_dir;
     },
@@ -313,7 +313,7 @@ function device(ctx: usize, dir: string, roots: string[], media: Media): player.
 // Asks the person for the permission to read the music of the phone, when
 // the app does not have it.
 function grant(ctx: usize): () {
-  if (!android.has_permission(ctx, "android.permission.READ_MEDIA_AUDIO") && !android.has_permission(ctx, "android.permission.READ_EXTERNAL_STORAGE")) {
+  if !android.has_permission(ctx, "android.permission.READ_MEDIA_AUDIO") && !android.has_permission(ctx, "android.permission.READ_EXTERNAL_STORAGE") {
     log.info("tune: asks for the permission to read the music");
     android.request_permissions(ctx, ["android.permission.READ_MEDIA_AUDIO", "android.permission.READ_EXTERNAL_STORAGE"]);
   }
@@ -324,7 +324,7 @@ function grant(ctx: usize): () {
 function dirs(at: string): string[] {
   let out: string[] = [];
   for name in cmp.sort(names(at)) {
-    if (!name.starts_with(".") && is_dir(at + "/" + name)) {
+    if !name.starts_with(".") && is_dir(at + "/" + name) {
       out = out.append(name);
     }
   }
@@ -349,7 +349,7 @@ function demo(dir: string): string[] {
 
 // The message of a media button of Android.
 function of_command(c: session.Command): tune.Msg {
-  match (c) {
+  match c {
     session.Play => {
       return tune.Play(true);
     },
@@ -375,11 +375,11 @@ function system(e: android.Event): Option[tune.Msg] {
   if let Some(command) = session.event(e) {
     return Some(of_command(command));
   }
-  if (noisy.event(e)) {
+  if noisy.event(e) {
     return Some(tune.Play(false));
   }
   if let Some(change) = focus.event(e) {
-    match (change) {
+    match change {
       focus.Gain => {
         return Some(tune.Focus(true));
       },
@@ -391,7 +391,7 @@ function system(e: android.Event): Option[tune.Msg] {
       }
     }
   }
-  match (e) {
+  match e {
     android.Resume => {
       return Some(tune.Returned);
     },
@@ -424,15 +424,15 @@ const FAVORITES: string = "dev.fern.tune.FAVORITES";
 // a shortcut, or a button of the widget while the app did not run. `now`
 // is the time in ns, which gives the order of a shuffle.
 function of_action(action: string, now: i64): tune.Msg[] {
-  if (action == SHUFFLE) {
+  if action == SHUFFLE {
     return [tune.ShuffleAll((now / 1000000i64 % 60000i64) as i32)];
-  } else if (action == FAVORITES) {
+  } else if action == FAVORITES {
     return [tune.PlayList(tune.FAVORITES)];
-  } else if (action == WIDGET_PLAY) {
+  } else if action == WIDGET_PLAY {
     return [tune.Play(true)];
-  } else if (action == WIDGET_NEXT) {
+  } else if action == WIDGET_NEXT {
     return [tune.Next];
-  } else if (action == WIDGET_PREVIOUS) {
+  } else if action == WIDGET_PREVIOUS {
     return [tune.Previous, tune.Play(true)];
   }
   return [];
@@ -455,7 +455,7 @@ function app_main(ctx: usize): usize {
   // the permission only when the person taps Scan.
   let folder = read_file(android.data_dir(ctx) + "/folder.txt").unwrap_or("");
   let first = tune.start_with("/storage/emulated/0", folder, library.from_text(read_file(android.data_dir(ctx) + "/library.tsv").unwrap_or("")), library.lists_from(read_file(android.data_dir(ctx) + "/playlists.txt").unwrap_or("")), library.prefs_from(read_file(android.data_dir(ctx) + "/settings.txt").unwrap_or("")));
-  if (!shortcuts.set(ctx, [shortcuts.Shortcut { id: "shuffle", label: "Shuffle all", action: SHUFFLE }, shortcuts.Shortcut { id: "favorites", label: "Favorites", action: FAVORITES }])) {
+  if !shortcuts.set(ctx, [shortcuts.Shortcut { id: "shuffle", label: "Shuffle all", action: SHUFFLE }, shortcuts.Shortcut { id: "favorites", label: "Favorites", action: FAVORITES }]) {
     log.info("tune: the launcher took no shortcuts");
   }
   first = tune.update(first, tune.Restore(library.place_from(read_file(android.data_dir(ctx) + "/place.txt").unwrap_or(""))));

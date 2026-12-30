@@ -25,19 +25,19 @@ function line(kind: string, message: [u8]): string {
 // One line for each symbol of `kind` in `g`.
 function read(kind: string, g: vision.Gray): string[] {
   let out: string[] = [];
-  if (kind == "qr") {
+  if kind == "qr" {
     for s in qr_scan.symbols(g) {
       out = out.append(line(kind, s.reading.message.bytes()));
     }
-  } else if (kind == "datamatrix") {
+  } else if kind == "datamatrix" {
     for s in dm_scan.symbols(g) {
       out = out.append(line(kind, s.reading.bytes()));
     }
-  } else if (kind == "aztec") {
+  } else if kind == "aztec" {
     for s in az_scan.symbols(g) {
       out = out.append(line(kind, s.reading.bytes()));
     }
-  } else if (kind == "pdf417") {
+  } else if kind == "pdf417" {
     for s in pdf_scan.symbols(g) {
       out = out.append(line(kind, s.reading.bytes()));
     }
@@ -52,7 +52,7 @@ function read(kind: string, g: vision.Gray): string[] {
 
 function main(): i32 {
   let argv = args();
-  if (argv.len() < 4) {
+  if argv.len() < 4 {
     print("usage: read qr|datamatrix|aztec|pdf417|barcode RUNS FILE...");
     return 2;
   }
@@ -66,7 +66,7 @@ function main(): i32 {
           let start = clock.monotonic_nanos();
           found = read(argv[1], g);
           let took = clock.monotonic_nanos() - start;
-          best = if (run == 0 || took < best) { took } else { best };
+          best = if run == 0 || took < best { took } else { best };
         }
         for l in found {
           print(l);

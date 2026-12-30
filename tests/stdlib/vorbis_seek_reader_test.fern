@@ -10,14 +10,14 @@ import "vorbis_file_vectors";
 import "vorbis_seek_vectors";
 
 function playback(reader: Reader, formats: [u8], expected: [u8], bytes: i32): Result[(), string] {
-  let index = match (file.inspect(reader, seek.default_limits())) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
+  let index = match file.inspect(reader, seek.default_limits()) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
   let links = index.links();
-  if (links.len() * 12 != formats.len()) {
+  if links.len() * 12 != formats.len() {
     return Err("indexed link count");
   }
   let probe = seek.cursor(index);
   let (_, first_bytes) = probe.want();
-  if (first_bytes > 1) {
+  if first_bytes > 1 {
     if let Err(source.ReadSize) = file.step(reader, probe, source.Limits { chunk_size: 1, max_buffer_bytes: 1 }) {} else {
       return Err("exceeded retained window budget");
     }
@@ -25,17 +25,17 @@ function playback(reader: Reader, formats: [u8], expected: [u8], bytes: i32): Re
   let state = seek.cursor(index);
   let limits = source.Limits { chunk_size: 997, max_buffer_bytes: bytes };
   for i in 0..links.len() {
-    if (links[i].frames != ref.word(formats, 12 * i + 8) as i64) {
+    if links[i].frames != ref.word(formats, 12 * i + 8) as i64 {
       return Err("indexed frame count");
     }
     for start in [links[i].frames / 2i64, 0i64] {
-      state = match (state.seek(i, start)) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
+      state = match state.seek(i, start) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
       let position = start;
       let pending = 0;
-      while (position < links[i].frames) {
-        let (next, event) = match (file.step(reader, state, limits)) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
+      while position < links[i].frames {
+        let (next, event) = match file.step(reader, state, limits) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
         state = next;
-        match (event) {
+        match event {
           seek.Samples(value) => {
             vorbis_seek_check.audio(value, formats, expected, i, position, links[i].initial_granule)?;
             position += value.frames as i64;
@@ -43,7 +43,7 @@ function playback(reader: Reader, formats: [u8], expected: [u8], bytes: i32): Re
           },
           seek.Pending => {
             pending += 1;
-            if (pending > 8) {
+            if pending > 8 {
               return Err("no seek progress");
             }
           },
@@ -55,9 +55,9 @@ function playback(reader: Reader, formats: [u8], expected: [u8], bytes: i32): Re
     }
   }
   let last = links.len() - 1;
-  state = match (state.seek(last, links[last].frames)) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
+  state = match state.seek(last, links[last].frames) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
   for _ in 0..2 {
-    let (next, event) = match (file.step(reader, state, limits)) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
+    let (next, event) = match file.step(reader, state, limits) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
     state = next;
     if let seek.Finished = event {
       return Ok(());
@@ -77,7 +77,7 @@ function fixture(encoded: string, layout: string, golden: string): Result[(), st
   defer { remove_file(path); }
   let wrote = writer.write_bytes(bytes);
   let closed = writer.close();
-  if (wrote.is_err() || closed.is_err()) {
+  if wrote.is_err() || closed.is_err() {
     return Err("write fixture");
   }
   let Ok(reader) = open_reader(path) else {

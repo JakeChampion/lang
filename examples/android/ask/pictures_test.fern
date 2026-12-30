@@ -75,7 +75,7 @@ function show(own s: sim.Sim[page.Page, page.Msg], bytes: u8[]): sim.Sim[page.Pa
 // The simulator after `done` is true, or after 20 seconds.
 function until(own s: sim.Sim[page.Page, page.Msg], done: (pictures.State) => bool): sim.Sim[page.Page, page.Msg] {
   let steps = 0;
-  while (!done(s.shell.app.look) && steps < 2000) {
+  while !done(s.shell.app.look) && steps < 2000 {
     clock.sleep_millis(10i64);
     s = sim.after(s, 30i64);
     steps += 1;
@@ -147,9 +147,9 @@ function test_back(): test.TestOutcome {
 function downloads(shared: string, asked: Cell[string], gone: Cell[i32]): fetch.Fetch {
   return fetch.Fetch {
     start: (address: string, name: string, wifi: bool): i64 => {
-      asked.set(asked.get() + name + (if (wifi) { " " } else { "* " }));
+      asked.set(asked.get() + name + (if wifi { " " } else { "* " }));
       let file = name.drop(8);
-      let from = if (address.contains("/Qwen")) { args()[3] } else { args()[1] };
+      let from = if address.contains("/Qwen") { args()[3] } else { args()[1] };
       let put = write_file_bytes(shared + "/" + name, read_file_bytes(from + "/" + file).unwrap_or([]));
       return asked.get().len() as i64;
     },

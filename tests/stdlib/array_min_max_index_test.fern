@@ -2,7 +2,7 @@ import "std/test";
 import "std/array";
 
 function idx(o: Option[i32]): i32 {
-  match (o) {
+  match o {
     Some(v) => {
       return v;
     },
@@ -25,7 +25,7 @@ function test_free_fn(): test.TestOutcome {
 }
 
 function test_single(): test.TestOutcome {
-  if (idx([42].max_index()) != 0) {
+  if idx([42].max_index()) != 0 {
     return test.fail("single max");
   }
   return test.assert_true(idx([42].min_index()) == 0);
@@ -33,7 +33,7 @@ function test_single(): test.TestOutcome {
 
 function test_empty(): test.TestOutcome {
   let e: i32[] = [];
-  match (e.max_index()) {
+  match e.max_index() {
     Some(v) => {
       return test.fail("expected None for empty");
     },

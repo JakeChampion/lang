@@ -26,7 +26,7 @@ pub function none(): Format {
 pub function (f: Format) text(): string {
   let out = "";
   for p in f.parts {
-    out += if (p.starts_with("=")) { p.drop(1).replace("{", "{{").replace("}", "}}") } else { p };
+    out += if p.starts_with("=") { p.drop(1).replace("{", "{{").replace("}", "}}") } else { p };
   }
   return out;
 }
@@ -38,7 +38,7 @@ pub function (f: Format) is_empty(): bool {
 // Whether the link of a line holds its line number.
 pub function (f: Format) by_line(): bool {
   for p in f.parts {
-    if (p == "{line}") {
+    if p == "{line}" {
       return true;
     }
   }
@@ -47,8 +47,8 @@ pub function (f: Format) by_line(): bool {
 
 function alias(name: string): string {
   let i = 0;
-  while (i < ALIASES.len()) {
-    if (ALIASES[i] == name) {
+  while i < ALIASES.len() {
+    if ALIASES[i] == name {
       return ALIASES[i + 1];
     }
     i += 2;
@@ -59,7 +59,7 @@ function alias(name: string): string {
 function alias_names(): string {
   let names: string[] = [];
   let i = 0;
-  while (i < ALIASES.len()) {
+  while i < ALIASES.len() {
     names = names.append(ALIASES[i]);
     i += 2;
   }
@@ -72,9 +72,9 @@ pub function parse(text: string): Result[Format, string] {
   let input = alias(text);
   let parts: string[] = [];
   let i = 0;
-  while (i < input.len()) {
+  while i < input.len() {
     let variable = input[i] == b'{' && (i + 1 == input.len() || input[i + 1] != b'{');
-    let (piece, next) = if (variable) { variable_at(input, i)? } else { literal_at(input, i)? };
+    let (piece, next) = if variable { variable_at(input, i)? } else { literal_at(input, i)? };
     parts = parts.append(piece);
     i = next;
   }
@@ -86,31 +86,31 @@ pub function parse(text: string): Result[Format, string] {
 function literal_at(input: string, start: i32): Result[(string, i32), string] {
   let i = start;
   let escaped = false;
-  while (i < input.len()) {
+  while i < input.len() {
     let c = input[i];
-    if (c != b'{' && c != b'}') {
+    if c != b'{' && c != b'}' {
       i += 1;
-    } else if (i + 1 < input.len() && input[i + 1] == c) {
+    } else if i + 1 < input.len() && input[i + 1] == c {
       escaped = true;
       i += 2;
-    } else if (c == b'{') {
+    } else if c == b'{' {
       break;
     } else {
       return Err("unopened variable: found '}' without a corresponding '{' preceding it");
     }
   }
   let span = slice_unchecked(input, start, i).to_owned();
-  let value = if (escaped) { span.replace("{{", "{").replace("}}", "}") } else { span };
+  let value = if escaped { span.replace("{{", "{").replace("}}", "}") } else { span };
   return Ok(("=" + value, i));
 }
 
 function variable_at(input: string, i: i32): Result[(string, i32), string] {
   let close = __memchr(input, 125, i + 1);
-  if (close < 0) {
+  if close < 0 {
     return Err("unclosed variable: found '{' without a corresponding '}' following it");
   }
   let name = slice_unchecked(input, i + 1, close).to_owned();
-  if (!has(["host", "wslprefix", "path", "line", "column"], name)) {
+  if !has(["host", "wslprefix", "path", "line", "column"], name) {
     return Err(f"invalid hyperlink format variable: '{name}', choose from: path, line, column, host, wslprefix");
   }
   return Ok(("{" + name + "}", close + 1));
@@ -118,7 +118,7 @@ function variable_at(input: string, i: i32): Result[(string, i32), string] {
 
 function has(parts: string[], v: string): bool {
   for p in parts {
-    if (p == v) {
+    if p == v {
       return true;
     }
   }
@@ -127,25 +127,25 @@ function has(parts: string[], v: string): bool {
 
 function checked(parts: string[]): Result[Format, string] {
   let f = Format { parts: parts, host: "", wsl: "" };
-  if (parts.len() == 0) {
+  if parts.len() == 0 {
     return Ok(f);
   }
   let vars = 0;
   for p in parts {
-    if (is_var(p)) {
+    if is_var(p) {
       vars += 1;
     }
   }
-  if (vars == 0) {
+  if vars == 0 {
     return Err("at least a {path} variable is required in a hyperlink format, or otherwise use a valid alias: " + alias_names());
   }
-  if (!has(parts, "{path}")) {
+  if !has(parts, "{path}") {
     return Err("the {path} variable is required in a hyperlink format");
   }
-  if (has(parts, "{column}") && !has(parts, "{line}")) {
+  if has(parts, "{column}") && !has(parts, "{line}") {
     return Err("the hyperlink format contains a {column} variable, but no {line} variable is present");
   }
-  if (!valid_scheme(parts[0])) {
+  if !valid_scheme(parts[0]) {
     return Err("the hyperlink format must start with a valid URL scheme, i.e., [0-9A-Za-z+-.]+:");
   }
   return Ok(f);
@@ -156,15 +156,15 @@ function is_var(p: string): bool {
 }
 
 function valid_scheme(first: string): bool {
-  if (is_var(first)) {
+  if is_var(first) {
     return false;
   }
   let colon = __memchr(first, 58, 1);
-  if (colon <= 1) {
+  if colon <= 1 {
     return false;
   }
   for i in 1..colon {
-    if (!is_alnum(first[i]) && __memchr("+-.", first[i] as i32, 0) < 0) {
+    if !is_alnum(first[i]) && __memchr("+-.", first[i] as i32, 0) < 0 {
       return false;
     }
   }
@@ -184,15 +184,15 @@ function safe_path_byte(c: u8): bool {
 // Copy each safe span and percent-encode the remaining bytes.
 pub function encode(path: string): string {
   let i = 0;
-  while (i < path.len() && safe_path_byte(path[i])) {
+  while i < path.len() && safe_path_byte(path[i]) {
     i += 1;
   }
-  if (i == path.len()) {
+  if i == path.len() {
     return path;
   }
   let h = buf_new(path.len());
   let start = 0;
-  while (i < path.len()) {
+  while i < path.len() {
     buf_push_range(h, path, start, i);
     let c = path[i] as i32;
     buf_push_byte(h, 37);
@@ -200,7 +200,7 @@ pub function encode(path: string): string {
     buf_push_byte(h, HEX[c & 15] as i32);
     i += 1;
     start = i;
-    while (i < path.len() && safe_path_byte(path[i])) {
+    while i < path.len() && safe_path_byte(path[i]) {
       i += 1;
     }
   }
@@ -215,7 +215,7 @@ pub function encode(path: string): string {
 pub function push_open(h: usize, f: Format, path: string, ln: i32, col: i32): () {
   buf_push(h, "\x1b]8;;");
   for p in f.parts {
-    match (p) {
+    match p {
       "{host}" => {
         buf_push(h, f.host);
       },
@@ -243,8 +243,8 @@ pub const CLOSE: string = "\x1b]8;;\x1b\\";
 
 // Install the host selected during option setup and the WSL prefix.
 pub function with_host(f: Format, host: string): Format {
-  let wsl = match (env("WSL_DISTRO_NAME")) {
-    Some(d) => if (utf8.is_valid(d)) { "wsl$/" + d } else { "" },
+  let wsl = match env("WSL_DISTRO_NAME") {
+    Some(d) => if utf8.is_valid(d) { "wsl$/" + d } else { "" },
     None => "",
   };
   return Format { ...f, host: host, wsl: wsl };

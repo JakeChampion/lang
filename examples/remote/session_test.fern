@@ -27,7 +27,7 @@ function records(stream: [u8]): u8[][] {
 }
 
 function why[T](r: Result[T, session.SessionError]): string {
-  return match (r) {
+  return match r {
     Ok(_) => "accepted",
     Err(e) => e.message(),
   };
@@ -38,13 +38,13 @@ function why[T](r: Result[T, session.SessionError]): string {
 function shake(own client: session.Opening, own host: session.Opening): Result[(session.Channel, session.Channel), string] {
   let c = client;
   let h = host;
-  while (!c.finished() || !h.finished()) {
-    if (c.writes_next()) {
+  while !c.finished() || !h.finished() {
+    if c.writes_next() {
       let Ok((next, bytes)) = c.write() else {
         return Err("client write");
       };
       c = next;
-      match (h.read(records(bytes)[0])) {
+      match h.read(records(bytes)[0]) {
         Ok(read) => {
           h = read;
         },
@@ -52,12 +52,12 @@ function shake(own client: session.Opening, own host: session.Opening): Result[(
           return Err("host: " + e.message());
         }
       }
-    } else if (h.writes_next()) {
+    } else if h.writes_next() {
       let Ok((next, bytes)) = h.write() else {
         return Err("host write");
       };
       h = next;
-      match (c.read(records(bytes)[0])) {
+      match c.read(records(bytes)[0]) {
         Ok(read) => {
           c = read;
         },
@@ -99,7 +99,7 @@ function known(client: i32, host_key: [u8], pins: [u8[]]): Result[(session.Chann
 }
 
 function refusal(r: Result[(session.Channel, session.Channel), string]): string {
-  return match (r) {
+  return match r {
     Ok(_) => "accepted",
     Err(e) => e,
   };

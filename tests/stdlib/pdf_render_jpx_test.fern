@@ -4,6 +4,7 @@
 import "std/base64";
 import "std/hex";
 import "std/i32";
+import "std/icc";
 import "std/jpeg2000";
 import "std/option";
 import "std/pdf/read";
@@ -23,7 +24,7 @@ const SIZE: string = "/Width 36 /Height 28";
 // The JP2 file `name` of the vectors.
 function file_named(name: string): u8[] {
   for c in jpeg2000_vectors.files() {
-    if (c.name == name) {
+    if c.name == name {
       return base64.decode(c.data).unwrap_or([]);
     }
   }
@@ -33,7 +34,7 @@ function file_named(name: string): u8[] {
 // The codestream `name` of the vectors.
 function stream_named(name: string): u8[] {
   for c in jpeg2000_vectors.cases() {
-    if (c.name == name) {
+    if c.name == name {
       return base64.decode(c.data).unwrap_or([]);
     }
   }
@@ -88,12 +89,12 @@ function painted(keys: string, data: [u8], more: string[], want: [u8], parts: i3
   let Some(p) = drawn(file_of(WHOLE, [jpx_image(keys, data)].concat(more)), read.LIMIT) else {
     return "no picture";
   };
-  if (p.width != WIDTH || p.height != HEIGHT || want.len() != COUNT * parts) {
+  if p.width != WIDTH || p.height != HEIGHT || want.len() != COUNT * parts {
     return "size";
   }
   for i in 0..COUNT {
     for c in 0..3 {
-      if ((p.rgba[4 * i + c] as i32 - want[parts * i + c % parts] as i32).abs() > near) {
+      if (p.rgba[4 * i + c] as i32 - want[parts * i + c % parts] as i32).abs() > near {
         return f"pixel {i} of {keys}";
       }
     }
@@ -172,6 +173,12 @@ function test_spaces(): test.TestOutcome {
     dark = dark.append(255u8 - levels[i]);
   }
   let tint = "<< /FunctionType 2 /Domain [0 1] /C0 [1] /C1 [0] /N 1 >>";
+  // A calibrated space with the primaries of sRGB and a gamma of 2.2.
+  let matrix = [0.4124, 0.2126, 0.0193, 0.3576, 0.7152, 0.1192, 0.1805, 0.0722, 0.9505];
+  let Some(profile) = icc.calibrated([0.9505, 1.0, 1.089], [2.2, 2.2, 2.2], matrix) else {
+    return test.fail("the calibrated space");
+  };
+  let cal = "[/CalRGB << /WhitePoint [0.9505 1 1.089] /Gamma [2.2 2.2 2.2] /Matrix [0.4124 0.2126 0.0193 0.3576 0.7152 0.1192 0.1805 0.0722 0.9505] >>]";
   let got = [
     painted(SIZE + " /BitsPerComponent 8 /ColorSpace /DeviceRGB", colours, [], pixels_of(colours).bytes, 3, 0),
     painted(SIZE + " /ColorSpace /DeviceGray", colours, [], each(pixels_of(colours).bytes, 0, 3), 1, 0),
@@ -179,8 +186,10 @@ function test_spaces(): test.TestOutcome {
     painted(SIZE + " /ColorSpace [/Separation /Spot /DeviceGray " + tint + "]", gray, [], dark, 1, 0),
     // The samples of the file are the entries of the table.
     painted(SIZE + " /ColorSpace [/Indexed /DeviceRGB 3 <FF0000 00FF00 0000FF 808080>]", small, [], entries, 3, 0),
+    // The levels of the file are colours of the profile of the space.
+    painted(SIZE + " /ColorSpace " + cal, colours, [], profile.table().rgb(pixels_of(colours).bytes, COUNT), 3, 0),
   ];
-  return test.assert_eq(got.join("|"), "||||");
+  return test.assert_eq(got.join("|"), "|||||");
 }
 
 // The file gives the size of the image, and the `Decode` array does not
@@ -211,7 +220,7 @@ function on_white(colours: [u8], alpha: [u8], parts: i32, factor: bool): u8[] {
     let a = alpha[i] as i32;
     for k in 0..parts {
       let c = colours[parts * i + k] as i32;
-      let level = if (factor && a > 0) { (c * 255 / a).min(255) } else { c };
+      let level = if factor && a > 0 { (c * 255 / a).min(255) } else { c };
       out = out.append(((level * a + 255 * (255 - a) + 127) / 255) as u8);
     }
   }
@@ -254,7 +263,7 @@ function reaches(keys: string, data: [u8], limit: i32): bool {
 // The offset in `data` of the first marker `marker`, or -1.
 function marker_at(data: [u8], marker: i32): i32 {
   for k in 0..data.len() - 1 {
-    if (data[k] == 0xffu8 && data[k + 1] as i32 == marker) {
+    if data[k] == 0xffu8 && data[k + 1] as i32 == marker {
       return k;
     }
   }

@@ -36,10 +36,10 @@ function fail(kind: i32): Parsed {
 }
 
 pub function (p: Parsed) reason(): string {
-  if (p.kind == err_user()) {
+  if p.kind == err_user() {
     return "invalid user";
   }
-  if (p.kind == err_group()) {
+  if p.kind == err_group() {
     return "invalid group";
   }
   return "invalid spec";
@@ -55,24 +55,24 @@ function is_space(c: i32): bool {
 
 pub function parse_number(s: string): Option[i64] {
   let i = 0;
-  while (i < s.len() && is_space(s[i] as i32)) {
+  while i < s.len() && is_space(s[i] as i32) {
     i += 1;
   }
   let v: i64 = 0;
   let digits = 0;
-  while (i < s.len()) {
+  while i < s.len() {
     let c = s[i] as i32;
-    if (c < 48 || c > 57) {
+    if c < 48 || c > 57 {
       return None;
     }
     v = v * (10 as i64) + (c - 48) as i64;
-    if (v > 4294967294 as i64) {
+    if v > 4294967294 as i64 {
       return None;
     }
     i += 1;
     digits += 1;
   }
-  if (digits == 0) {
+  if digits == 0 {
     return None;
   }
   return Some(v);
@@ -87,8 +87,8 @@ function after_plus(tok: string): string {
 }
 
 function resolve_user(db: Db, tok: string, into: Spec): Option[Spec] {
-  if (forced_numeric(tok)) {
-    match (parse_number(after_plus(tok))) {
+  if forced_numeric(tok) {
+    match parse_number(after_plus(tok)) {
       Some(n) => {
         return Some(Spec { ...into, uid: n, uname: "", has_uname: false });
       },
@@ -97,13 +97,13 @@ function resolve_user(db: Db, tok: string, into: Spec): Option[Spec] {
       }
     }
   }
-  match (pwdb.user_by_name_in(db.pw, tok)) {
+  match pwdb.user_by_name_in(db.pw, tok) {
     Some(u) => {
       return Some(Spec { ...into, uid: u.uid, uname: tok, has_uname: true });
     },
     None => {}
   }
-  match (parse_number(tok)) {
+  match parse_number(tok) {
     Some(n) => {
       return Some(Spec { ...into, uid: n, uname: "", has_uname: false });
     },
@@ -114,8 +114,8 @@ function resolve_user(db: Db, tok: string, into: Spec): Option[Spec] {
 }
 
 function resolve_group(db: Db, tok: string, into: Spec): Option[Spec] {
-  if (forced_numeric(tok)) {
-    match (parse_number(after_plus(tok))) {
+  if forced_numeric(tok) {
+    match parse_number(after_plus(tok)) {
       Some(n) => {
         return Some(Spec { ...into, gid: n, gname: "", has_gname: false });
       },
@@ -124,13 +124,13 @@ function resolve_group(db: Db, tok: string, into: Spec): Option[Spec] {
       }
     }
   }
-  match (pwdb.group_by_name_in(db.gr, tok)) {
+  match pwdb.group_by_name_in(db.gr, tok) {
     Some(g) => {
       return Some(Spec { ...into, gid: g.gid, gname: tok, has_gname: true });
     },
     None => {}
   }
-  match (parse_number(tok)) {
+  match parse_number(tok) {
     Some(n) => {
       return Some(Spec { ...into, gid: n, gname: "", has_gname: false });
     },
@@ -141,12 +141,12 @@ function resolve_group(db: Db, tok: string, into: Spec): Option[Spec] {
 }
 
 function login_group(db: Db, sp: Spec): Option[Spec] {
-  if (!sp.has_uname) {
+  if !sp.has_uname {
     return None;
   }
-  match (pwdb.user_by_name_in(db.pw, sp.uname)) {
+  match pwdb.user_by_name_in(db.pw, sp.uname) {
     Some(u) => {
-      match (pwdb.group_name_in(db.gr, u.gid)) {
+      match pwdb.group_name_in(db.gr, u.gid) {
         Some(n) => {
           return Some(Spec { ...sp, gid: u.gid, gname: n, has_gname: true });
         },
@@ -163,8 +163,8 @@ function login_group(db: Db, sp: Spec): Option[Spec] {
 
 function split_first(s: string, sep: i32): Option[(string, string)] {
   let i = 0;
-  while (i < s.len()) {
-    if (s[i] as i32 == sep) {
+  while i < s.len() {
+    if s[i] as i32 == sep {
       return Some((slice_unchecked(s, 0, i) + "", slice_unchecked(s, i + 1, s.len()) + ""));
     }
     i += 1;
@@ -175,24 +175,24 @@ function split_first(s: string, sep: i32): Option[(string, string)] {
 function parse_split(db: Db, user_tok: string, group_tok: string): Parsed {
   let sp = spec_none();
   let trailing = group_tok.len() == 0 && user_tok.len() > 0;
-  if (user_tok.len() > 0) {
-    match (resolve_user(db, user_tok, sp)) {
+  if user_tok.len() > 0 {
+    match resolve_user(db, user_tok, sp) {
       Some(next) => {
         sp = next;
       },
       None => {
-        if (trailing) {
+        if trailing {
           return fail(err_spec());
         }
         return fail(err_user());
       }
     }
   }
-  if (group_tok.len() == 0) {
-    if (user_tok.len() == 0) {
+  if group_tok.len() == 0 {
+    if user_tok.len() == 0 {
       return Parsed { ok: true, spec: sp, kind: err_none(), warn_dot: false };
     }
-    match (login_group(db, sp)) {
+    match login_group(db, sp) {
       Some(next) => {
         return Parsed { ok: true, spec: next, kind: err_none(), warn_dot: false };
       },
@@ -201,7 +201,7 @@ function parse_split(db: Db, user_tok: string, group_tok: string): Parsed {
       }
     }
   }
-  match (resolve_group(db, group_tok, sp)) {
+  match resolve_group(db, group_tok, sp) {
     Some(next) => {
       return Parsed { ok: true, spec: next, kind: err_none(), warn_dot: false };
     },
@@ -213,10 +213,10 @@ function parse_split(db: Db, user_tok: string, group_tok: string): Parsed {
 
 function parse_user_only(db: Db, spec: string): Parsed {
   let sp = spec_none();
-  if (spec.len() == 0) {
+  if spec.len() == 0 {
     return Parsed { ok: true, spec: sp, kind: err_none(), warn_dot: false };
   }
-  match (resolve_user(db, spec, sp)) {
+  match resolve_user(db, spec, sp) {
     Some(next) => {
       return Parsed { ok: true, spec: next, kind: err_none(), warn_dot: false };
     },
@@ -227,20 +227,20 @@ function parse_user_only(db: Db, spec: string): Parsed {
 }
 
 pub function parse(db: Db, spec: string): Parsed {
-  match (split_first(spec, 58)) {
+  match split_first(spec, 58) {
     Some(parts) => {
       return parse_split(db, parts.0, parts.1);
     },
     None => {}
   }
-  match (split_first(spec, 46)) {
+  match split_first(spec, 46) {
     Some(parts) => {
       let dotted = parse_split(db, parts.0, parts.1);
-      if (dotted.ok) {
+      if dotted.ok {
         return Parsed { ...dotted, warn_dot: true };
       }
       let whole = parse_user_only(db, spec);
-      if (whole.ok) {
+      if whole.ok {
         return whole;
       }
       return fail(err_user());
@@ -252,10 +252,10 @@ pub function parse(db: Db, spec: string): Parsed {
 
 pub function parse_group_only(db: Db, spec: string): Parsed {
   let sp = spec_none();
-  if (spec.len() == 0) {
+  if spec.len() == 0 {
     return Parsed { ok: true, spec: sp, kind: err_none(), warn_dot: false };
   }
-  match (resolve_group(db, spec, sp)) {
+  match resolve_group(db, spec, sp) {
     Some(next) => {
       return Parsed { ok: true, spec: next, kind: err_none(), warn_dot: false };
     },
@@ -274,42 +274,42 @@ pub function dot_warning(spec: string): string {
 }
 
 pub function (sp: Spec) group_verb(chgrp_mode: bool): bool {
-  if (sp.uid < 0 as i64 && sp.gid < 0 as i64) {
+  if sp.uid < 0 as i64 && sp.gid < 0 as i64 {
     return false;
   }
-  if (sp.has_gname) {
+  if sp.has_gname {
     return chgrp_mode;
   }
-  if (sp.gid >= 0 as i64) {
+  if sp.gid >= 0 as i64 {
     return !sp.has_uname && sp.uid < 0 as i64;
   }
   return false;
 }
 
 pub function (sp: Spec) render(chgrp_mode: bool): string {
-  if (sp.uid < 0 as i64 && sp.gid < 0 as i64) {
+  if sp.uid < 0 as i64 && sp.gid < 0 as i64 {
     return "";
   }
-  if (sp.has_gname) {
-    if (chgrp_mode) {
+  if sp.has_gname {
+    if chgrp_mode {
       return sp.gname;
     }
     let u = "";
-    if (sp.has_uname) {
+    if sp.has_uname {
       u = sp.uname;
     }
     return u + ":" + sp.gname;
   }
-  if (sp.gid >= 0 as i64) {
-    if (sp.has_uname) {
+  if sp.gid >= 0 as i64 {
+    if sp.has_uname {
       return sp.uname + ":" + sp.gid.to_string();
     }
-    if (sp.uid >= 0 as i64) {
+    if sp.uid >= 0 as i64 {
       return sp.uid.to_string() + ":" + sp.gid.to_string();
     }
     return sp.gid.to_string();
   }
-  if (sp.has_uname) {
+  if sp.has_uname {
     return sp.uname;
   }
   return sp.uid.to_string();
@@ -320,7 +320,7 @@ pub function (sp: Spec) names_group(): bool {
 }
 
 pub function user_label(db: Db, uid: i64): string {
-  match (pwdb.user_name_in(db.pw, uid)) {
+  match pwdb.user_name_in(db.pw, uid) {
     Some(name) => {
       return name;
     },
@@ -331,7 +331,7 @@ pub function user_label(db: Db, uid: i64): string {
 }
 
 pub function group_label(db: Db, gid: i64): string {
-  match (pwdb.group_name_in(db.gr, gid)) {
+  match pwdb.group_name_in(db.gr, gid) {
     Some(n) => {
       return n;
     },
@@ -342,10 +342,10 @@ pub function group_label(db: Db, gid: i64): string {
 }
 
 pub function current_label(db: Db, uid: i64, gid: i64, with_group: bool, group_verb: bool): string {
-  if (group_verb) {
+  if group_verb {
     return group_label(db, gid);
   }
-  if (with_group) {
+  if with_group {
     return user_label(db, uid) + ":" + group_label(db, gid);
   }
   return user_label(db, uid);

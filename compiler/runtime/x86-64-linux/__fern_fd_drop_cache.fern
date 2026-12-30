@@ -1,6 +1,6 @@
 function __fern_fd_drop_cache(fd: i32, off: i64, n: i64): Result[(), IoError] {
   let rc = __syscall5(221, fd as i64, off, n, 4, 0) as i32;
-  if (rc < 0) {
+  if rc < 0 {
     return Err(__fern_io_error(-rc, ""));
   }
   return Ok(());

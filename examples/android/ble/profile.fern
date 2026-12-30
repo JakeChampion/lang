@@ -26,7 +26,7 @@ pub enum Error {
 }
 
 pub function (e: Error) to_string(): string {
-  return match (e) {
+  return match e {
     Truncated => "the value ends before the end of a field",
     Excess(n) => f"the value has {n} bytes after its last field",
     Prohibited { field, value } => f"{value} is not a permitted {field}",
@@ -40,7 +40,7 @@ impl convert.From[binary.DecodeError] for Error {
 }
 
 function byte(b: [u8], at: i32): Result[u8, Error] {
-  if (at >= b.len()) {
+  if at >= b.len() {
     return Err(Truncated);
   }
   return Ok(b[at]);
@@ -48,7 +48,7 @@ function byte(b: [u8], at: i32): Result[u8, Error] {
 
 // An error when `b` has bytes after its first `used` bytes.
 function ended(b: [u8], used: i32): Result[(), Error] {
-  if (b.len() > used) {
+  if b.len() > used {
     return Err(Excess(b.len() - used));
   }
   return Ok(());
@@ -80,17 +80,17 @@ const HR_ENERGY: u8 = 0x08;
 const HR_RR: u8 = 0x10;
 
 function contact(flags: u8): Contact {
-  if ((flags & HR_CONTACT_SUPPORTED) == 0) {
+  if (flags & HR_CONTACT_SUPPORTED) == 0 {
     return NotSupported;
   }
-  return if ((flags & HR_CONTACT_DETECTED) != 0) { Detected } else { NotDetected };
+  return if (flags & HR_CONTACT_DETECTED) != 0 { Detected } else { NotDetected };
 }
 
 pub function heart_rate(b: [u8]): Result[HeartRate, Error] {
   let flags = byte(b, 0)?;
   let at = 1;
   let bpm: u16 = 0;
-  if ((flags & HR_WIDE) != 0) {
+  if (flags & HR_WIDE) != 0 {
     bpm = binary.read_u16_le(b, at)?;
     at += 2;
   } else {
@@ -98,16 +98,16 @@ pub function heart_rate(b: [u8]): Result[HeartRate, Error] {
     at += 1;
   }
   let energy: Option[u16] = None;
-  if ((flags & HR_ENERGY) != 0) {
+  if (flags & HR_ENERGY) != 0 {
     energy = Some(binary.read_u16_le(b, at)?);
     at += 2;
   }
   let rr: u16[] = [];
-  if ((flags & HR_RR) != 0) {
+  if (flags & HR_RR) != 0 {
     // The flag tells that the value has one interval or more.
     rr = rr.append(binary.read_u16_le(b, at)?);
     at += 2;
-    while (at < b.len()) {
+    while at < b.len() {
       rr = rr.append(binary.read_u16_le(b, at)?);
       at += 2;
     }
@@ -118,19 +118,19 @@ pub function heart_rate(b: [u8]): Result[HeartRate, Error] {
 
 // The bytes of the measurement. The heart rate has one byte when it fits.
 pub function (m: HeartRate) encode(): u8[] {
-  let flags = match (m.contact) {
+  let flags = match m.contact {
     NotSupported => 0u8,
     NotDetected => HR_CONTACT_SUPPORTED,
     Detected => HR_CONTACT_SUPPORTED | HR_CONTACT_DETECTED,
   };
-  if (m.energy.is_some()) {
+  if m.energy.is_some() {
     flags |= HR_ENERGY;
   }
-  if (m.rr.len() > 0) {
+  if m.rr.len() > 0 {
     flags |= HR_RR;
   }
   let out: u8[] = [];
-  if (m.bpm > 255) {
+  if m.bpm > 255 {
     out = binary.append_u16_le([flags | HR_WIDE], m.bpm);
   } else {
     out = [flags, m.bpm as u8];
@@ -157,7 +157,7 @@ pub enum Location { Other, Chest, Wrist, Finger, Hand, EarLobe, Foot }
 pub function body_sensor_location(b: [u8]): Result[Location, Error] {
   let v = byte(b, 0)?;
   ended(b, 1)?;
-  return match (v as i32) {
+  return match v as i32 {
     0 => Ok(Other),
     1 => Ok(Chest),
     2 => Ok(Wrist),
@@ -170,7 +170,7 @@ pub function body_sensor_location(b: [u8]): Result[Location, Error] {
 }
 
 pub function (l: Location) encode(): u8[] {
-  return match (l) {
+  return match l {
     Other => [0u8],
     Chest => [1u8],
     Wrist => [2u8],
@@ -202,12 +202,12 @@ pub function csc(b: [u8]): Result[Csc, Error] {
   let flags = byte(b, 0)?;
   let at = 1;
   let wheel: Option[Wheel] = None;
-  if ((flags & CSC_WHEEL) != 0) {
+  if (flags & CSC_WHEEL) != 0 {
     wheel = Some(Wheel { revolutions: binary.read_u32_le(b, at)?, time: binary.read_u16_le(b, at + 4)? });
     at += 6;
   }
   let crank: Option[Crank] = None;
-  if ((flags & CSC_CRANK) != 0) {
+  if (flags & CSC_CRANK) != 0 {
     crank = Some(Crank { revolutions: binary.read_u16_le(b, at)?, time: binary.read_u16_le(b, at + 2)? });
     at += 4;
   }
@@ -237,7 +237,7 @@ pub struct Turn { revolutions: i32, ticks: i32 }
 
 function turn(revolutions: i32, before: u16, after: u16): Option[Turn] {
   let ticks: i32 = after - before;
-  if (ticks == 0) {
+  if ticks == 0 {
     return None;
   }
   return Some(Turn { revolutions: revolutions, ticks: ticks });
@@ -260,7 +260,7 @@ pub function crank_turn(before: Crank, after: Crank): Option[Turn] {
 // `n / d` to the nearest number, with a half away from zero. `d` is
 // positive.
 function rounded(n: i64, d: i64): i64 {
-  if (n < 0) {
+  if n < 0 {
     return -((d / 2 - n) / d);
   }
   return (n + d / 2) / d;
@@ -294,13 +294,13 @@ pub function csc_feature(b: [u8]): Result[CscFeature, Error] {
 
 pub function (f: CscFeature) encode(): u8[] {
   let bits: u16 = 0;
-  if (f.wheel) {
+  if f.wheel {
     bits |= 1;
   }
-  if (f.crank) {
+  if f.crank {
     bits |= 2;
   }
-  if (f.locations) {
+  if f.locations {
     bits |= 4;
   }
   return binary.append_u16_le([], bits);
@@ -324,12 +324,12 @@ pub function rsc(b: [u8]): Result[Rsc, Error] {
   let cadence = byte(b, 3)?;
   let at = 4;
   let stride: Option[u16] = None;
-  if ((flags & RSC_STRIDE) != 0) {
+  if (flags & RSC_STRIDE) != 0 {
     stride = Some(binary.read_u16_le(b, at)?);
     at += 2;
   }
   let distance: Option[u32] = None;
-  if ((flags & RSC_DISTANCE) != 0) {
+  if (flags & RSC_DISTANCE) != 0 {
     distance = Some(binary.read_u32_le(b, at)?);
     at += 4;
   }
@@ -338,7 +338,7 @@ pub function rsc(b: [u8]): Result[Rsc, Error] {
 }
 
 pub function (m: Rsc) encode(): u8[] {
-  let flags = if (m.running) { RSC_RUNNING } else { 0u8 };
+  let flags = if m.running { RSC_RUNNING } else { 0u8 };
   let out = binary.append_u16_le([flags], m.speed).append(m.cadence);
   if let Some(stride) = m.stride {
     out = binary.append_u16_le(out.with(0, out[0] | RSC_STRIDE), stride);
@@ -365,10 +365,10 @@ const TEMPERATURE_MIN: i16 = -27315;
 pub function temperature(b: [u8]): Result[Option[i16], Error] {
   let v = binary.read_u16_le(b, 0)? as i16;
   ended(b, 2)?;
-  if (v == TEMPERATURE_UNKNOWN) {
+  if v == TEMPERATURE_UNKNOWN {
     return Ok(None);
   }
-  if (v < TEMPERATURE_MIN) {
+  if v < TEMPERATURE_MIN {
     return Err(Prohibited { field: "temperature", value: v });
   }
   return Ok(Some(v));
@@ -376,7 +376,7 @@ pub function temperature(b: [u8]): Result[Option[i16], Error] {
 
 pub function encode_temperature(t: Option[i16]): Result[u8[], Error] {
   let v = t.unwrap_or(TEMPERATURE_UNKNOWN);
-  if (t.is_some() && v < TEMPERATURE_MIN) {
+  if t.is_some() && v < TEMPERATURE_MIN {
     return Err(Prohibited { field: "temperature", value: v });
   }
   return Ok(binary.append_u16_le([], v as u16));
@@ -393,10 +393,10 @@ const HUMIDITY_MAX: u16 = 10000;
 pub function humidity(b: [u8]): Result[Option[u16], Error] {
   let v = binary.read_u16_le(b, 0)?;
   ended(b, 2)?;
-  if (v == HUMIDITY_UNKNOWN) {
+  if v == HUMIDITY_UNKNOWN {
     return Ok(None);
   }
-  if (v > HUMIDITY_MAX) {
+  if v > HUMIDITY_MAX {
     return Err(Prohibited { field: "humidity", value: v });
   }
   return Ok(Some(v));
@@ -404,7 +404,7 @@ pub function humidity(b: [u8]): Result[Option[u16], Error] {
 
 pub function encode_humidity(h: Option[u16]): Result[u8[], Error] {
   let v = h.unwrap_or(HUMIDITY_UNKNOWN);
-  if (h.is_some() && v > HUMIDITY_MAX) {
+  if h.is_some() && v > HUMIDITY_MAX {
     return Err(Prohibited { field: "humidity", value: v });
   }
   return Ok(binary.append_u16_le([], v));
@@ -425,14 +425,14 @@ pub function encode_pressure(p: u32): u8[] {
 pub function battery_level(b: [u8]): Result[u8, Error] {
   let v = byte(b, 0)?;
   ended(b, 1)?;
-  if (v > 100) {
+  if v > 100 {
     return Err(Prohibited { field: "battery level", value: v });
   }
   return Ok(v);
 }
 
 pub function encode_battery_level(percent: u8): Result[u8[], Error] {
-  if (percent > 100) {
+  if percent > 100 {
     return Err(Prohibited { field: "battery level", value: percent });
   }
   return Ok([percent]);

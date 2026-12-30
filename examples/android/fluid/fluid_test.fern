@@ -15,7 +15,7 @@ function set(c: config.Config, key: string, raw: string): config.Config {
 }
 
 function message(key: string, raw: string): string {
-  match (config.set(config.defaults(), key, raw)) {
+  match config.set(config.defaults(), key, raw) {
     Ok(_) => {
       return "";
     },
@@ -209,7 +209,7 @@ function test_a_frame_takes_the_place_of_the_finger_at_its_time(): test.TestOutc
   // path, and the frame after it has no move.
   let (c, third) = b.frame(SECOND + 43i64 * MS);
   let (d, fourth) = c.frame(SECOND + 60i64 * MS);
-  if (first.splats.len() != 1 || second.splats.len() != 1 || third.splats.len() != 1) {
+  if first.splats.len() != 1 || second.splats.len() != 1 || third.splats.len() != 1 {
     return test.fail("a frame after a move does not have one splat");
   }
   // 30 pixels of the 2000 of the height, then 160 pixels to the place at
@@ -224,7 +224,7 @@ function test_a_finger_that_goes_up_gives_the_rest_of_its_path(): test.TestOutco
   let m = started(false).touched(0, 500.0, 1000.0, SECOND).touched(2, 600.0, 1000.0, SECOND + 10i64 * MS).touched(1, 600.0, 1000.0, SECOND + 12i64 * MS);
   let (a, first) = m.frame(SECOND + 13i64 * MS);
   let (b, second) = a.frame(SECOND + 30i64 * MS);
-  if (first.splats.len() != 1) {
+  if first.splats.len() != 1 {
     return test.fail("the frame after the finger went up does not have one splat");
   }
   let sp = first.splats[0];
@@ -245,7 +245,7 @@ function test_the_dye_goes_where_the_finger_is_at_the_time_of_the_display(): tes
   }
   let (a, ahead) = m.frame(SECOND + 50i64 * MS);
   let (b, behind) = plain.frame(SECOND + 50i64 * MS);
-  if (ahead.splats.len() != 1 || behind.splats.len() != 1) {
+  if ahead.splats.len() != 1 || behind.splats.len() != 1 {
     return test.fail("the frame after a move does not have one splat");
   }
   // At 83 ms the finger is 83 pixels up from 1800 of the 2000. The frame
@@ -268,7 +268,7 @@ function test_two_fingers_push_the_fluid_at_the_same_time(): test.TestOutcome {
   let two = one.touch_event(5, 1, [contact(4, 200.0, 1000.0, SECOND + 8i64 * MS), contact(7, 800.0, 400.0, SECOND + 8i64 * MS)]);
   let moved = two.touch_event(2, 0, [contact(4, 200.0, 900.0, SECOND + 16i64 * MS), contact(7, 700.0, 400.0, SECOND + 16i64 * MS)]);
   let (a, both) = moved.frame(SECOND + 24i64 * MS);
-  if (both.splats.len() != 2) {
+  if both.splats.len() != 2 {
     return test.fail("a frame after two fingers moved has " + both.splats.len().to_string() + " splats");
   }
   let up = both.splats[0];
@@ -293,7 +293,7 @@ function test_an_event_gives_each_place_of_each_finger(): test.TestOutcome {
   let down = exact().touch_event(0, 0, [contact(0, 500.0, 1000.0, SECOND)]);
   let path = fluid.Contact { id: 0, tool: 1, places: [trail.Sample { ns: SECOND + 4i64 * MS, x: 500.0, y: 960.0 }, trail.Sample { ns: SECOND + 8i64 * MS, x: 500.0, y: 920.0 }, trail.Sample { ns: SECOND + 12i64 * MS, x: 500.0, y: 880.0 }] };
   let (a, fr) = down.touch_event(2, 0, [path]).frame(SECOND + 13i64 * MS);
-  if (fr.splats.len() != 1) {
+  if fr.splats.len() != 1 {
     return test.fail("the frame after a move does not have one splat");
   }
   // The frame takes the place at 6 ms, between two places of the event.
@@ -376,37 +376,37 @@ function drag(hz: i32, how: i32, seed: i64): (f64[], f64) {
   let late = false;
   let lifted = false;
   let k = start / period + 1i64;
-  while (k * period < end + SECOND / 5i64) {
+  while k * period < end + SECOND / 5i64 {
     let now = k * period;
     // The places that come before this frame.
-    if (how == BATCHED) {
+    if how == BATCHED {
       let (r1, coin) = rand.rng_below(rng, 2);
       rng = r1;
       let before = coin == 0;
       // The event of the frame before this one, when it came after that
       // frame, and then the event of this frame, when it comes before it.
       let from = k;
-      if (late) {
+      if late {
         from = k - 1i64;
       }
       let to = k - 1i64;
-      if (before) {
+      if before {
         to = k;
       }
       late = !before;
       let j = from;
-      while (j <= to) {
+      while j <= to {
         let at = j * period - 5i64 * MS;
-        if (at > start && at <= end) {
+        if at > start && at <= end {
           m = m.touched(2, 500.0, 1800.0 - 1200.0 * ((at - start) as f64 / 1.0e9), at);
         }
         j += 1i64;
       }
     } else {
       let step = SECOND / 240i64;
-      while (sent + step <= end) {
+      while sent + step <= end {
         let (r2, lag) = rand.rng_between(rng, 1, 4);
-        if (sent + step + lag as i64 * MS > now) {
+        if sent + step + lag as i64 * MS > now {
           break;
         }
         rng = r2;
@@ -414,7 +414,7 @@ function drag(hz: i32, how: i32, seed: i64): (f64[], f64) {
         m = m.pointer_moved(0, 500.0, 1800.0 - 1200.0 * ((sent - start) as f64 / 1.0e9), sent);
       }
     }
-    if (now > end + 30i64 * MS && !lifted) {
+    if now > end + 30i64 * MS && !lifted {
       m = m.touched(2, 500.0, 1200.0, end).touched(1, 500.0, 1200.0, end);
       lifted = true;
     }
@@ -458,7 +458,7 @@ function test_a_steady_drag_pushes_the_same_in_each_frame(): test.TestOutcome {
     }
   }
   // The times are whole nanoseconds, which gives a few parts in a million.
-  if (worst > 0.0001) {
+  if worst > 0.0001 {
     return test.fail("a frame of a steady drag differs from the others by the part " + worst.to_string());
   }
   return test.assert_true(lost < 0.001);
@@ -516,7 +516,7 @@ function test_a_drag_scrolls_the_list_and_does_no_action(): test.TestOutcome {
 function wanted(m: fluid.Model): string {
   let out = "";
   for w in m.wants {
-    match (w) {
+    match w {
       fluid.Want.Save => {
         out += "save ";
       },

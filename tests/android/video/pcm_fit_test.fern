@@ -26,7 +26,7 @@ function single(start: i32, frames: i32): presentation.Plan {
 function decoded(reference: [i32], lead: i32, error: i32, tail: i32): i32[] {
   let out = noise(2 * lead, 7i64);
   for i in 0..reference.len() {
-    out = out.append(reference[i] + (if (i % 2 == 0) { error } else { -error }));
+    out = out.append(reference[i] + (if i % 2 == 0 { error } else { -error }));
   }
   for value in noise(2 * tail, 11i64) {
     out = out.append(value);
@@ -48,7 +48,7 @@ function shifted(): test.TestOutcome {
     let Ok(value) = pcm_fit.fit(decoded(reference, lead, 0, 0), reference, single(PRIMING, FRAMES), 2) else {
       return test.fail("shifted fit");
     };
-    if (value.lag != lead - PRIMING || value.peak != 0) {
+    if value.lag != lead - PRIMING || value.peak != 0 {
       return test.fail("lag " + (lead - PRIMING).to_string());
     }
   }

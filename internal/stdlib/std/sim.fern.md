@@ -123,7 +123,7 @@ function __ms_of(at: time.Instant): i32 {
 function __sim_rows(table: string): string[][] {
   let rows: string[][] = [];
   for entry in table.split(";") {
-    if (entry.len() > 0) {
+    if entry.len() > 0 {
       rows = rows.append(entry.split(":"));
     }
   }
@@ -131,7 +131,7 @@ function __sim_rows(table: string): string[][] {
 }
 
 function __sim_field(row: string[], i: i32): i32 {
-  match (row[i].parse_radix[i32](10)) {
+  match row[i].parse_radix[i32](10) {
     Ok(v) => {
       return v;
     },
@@ -143,7 +143,7 @@ function __sim_field(row: string[], i: i32): i32 {
 
 function __sim_interest(s: Sim, fd: i32): i32 {
   for row in __sim_rows(s.watched.get()) {
-    if (__sim_field(row, 0) == fd) {
+    if __sim_field(row, 0) == fd {
       return __sim_field(row, 1);
     }
   }
@@ -153,7 +153,7 @@ function __sim_interest(s: Sim, fd: i32): i32 {
 function __sim_rewatch(s: Sim, fd: i32, row: string): i32 {
   let out = "";
   for r in __sim_rows(s.watched.get()) {
-    if (__sim_field(r, 0) != fd) {
+    if __sim_field(r, 0) != fd {
       out = out + r[0] + ":" + r[1] + ";";
     }
   }
@@ -184,8 +184,8 @@ pub function (s: Sim) rng_state(): i64 {
 
 pub function sweep_seeds(n: i64, prop: (i64) => bool): i64 {
   let s: i64 = 1;
-  while (s <= n) {
-    if (!prop(s)) {
+  while s <= n {
+    if !prop(s) {
       return s;
     }
     s += 1;
@@ -211,7 +211,7 @@ impl async.Driver for Sim {
     __sim_rewatch(self, fd, "");
     let kept = "";
     for r in __sim_rows(self.readiness.get()) {
-      if (__sim_field(r, 0) != fd) {
+      if __sim_field(r, 0) != fd {
         kept = kept + r[0] + ":" + r[1] + ":" + r[2] + ";";
       }
     }
@@ -221,27 +221,27 @@ impl async.Driver for Sim {
   function (self: Sim) wait_into(own events: i32[], timeout: Option[time.Duration]): i32[] {
     let timeout_ms = time.timeout_millis(timeout);
     let room = events.len() / 2;
-    if (room <= 0) {
+    if room <= 0 {
       return async.end_pairs(events, 0);
     }
     let now_ms = (self.clock_ns.get() / 1000000) as i32;
     let best = -1;
     for r in __sim_rows(self.readiness.get()) {
-      if ((__sim_field(r, 2) & __sim_interest(self, __sim_field(r, 0))) != 0) {
+      if (__sim_field(r, 2) & __sim_interest(self, __sim_field(r, 0))) != 0 {
         let at = __sim_field(r, 1);
-        if (at < now_ms) {
+        if at < now_ms {
           at = now_ms;
         }
-        if (best < 0 || at < best) {
+        if best < 0 || at < best {
           best = at;
         }
       }
     }
-    if (timeout_ms >= 0 && (best < 0 || now_ms + timeout_ms < best)) {
+    if timeout_ms >= 0 && (best < 0 || now_ms + timeout_ms < best) {
       self.clock_ns.set(self.clock_ns.get() + timeout_ms as i64 * 1000000);
       return async.end_pairs(events, 0);
     }
-    if (best < 0) {
+    if best < 0 {
       return async.end_pairs(events, 0);
     }
     self.clock_ns.set(best as i64 * 1000000);
@@ -251,10 +251,10 @@ impl async.Driver for Sim {
       let fd = __sim_field(r, 0);
       let at = __sim_field(r, 1);
       let bits = __sim_field(r, 2);
-      if (at < now_ms) {
+      if at < now_ms {
         at = now_ms;
       }
-      if (at == best && (bits & __sim_interest(self, fd)) != 0 && n < room) {
+      if at == best && (bits & __sim_interest(self, fd)) != 0 && n < room {
         events = events.with(n * 2, fd).with(n * 2 + 1, bits);
         n += 1;
       } else {
@@ -290,14 +290,14 @@ under the simulation: a task waits only for a deadline or a cancellation.
 <<8 pub function (s: Sim) advance_to(to: time.Instant): bool>>=
 // False when the calling task is cancelled before `to`.
 pub function (s: Sim) advance_to(to: time.Instant): bool {
-  if (async.in_task()) {
+  if async.in_task() {
     let none: i32[] = [];
     if let async.Wake.Cancelled = async.wait_any(none, Some(to)) {
       return false;
     }
   }
   let to_ns = time.instant_nanos(to);
-  if (to_ns > s.clock_ns.get()) {
+  if to_ns > s.clock_ns.get() {
     s.clock_ns.set(to_ns);
   }
   return true;
@@ -313,7 +313,7 @@ pub function run_tasks[T](drv: Sim, entries: (() => T)[], cancel_at: Option[time
     out = out.append(async.task_start(t));
   }
   let next = __next_due(drv, out, cancel_at);
-  while (next >= 0) {
+  while next >= 0 {
     out = out.with(next, __run_due(drv, tasks[next], out[next], __cancel_at(cancel_at, next)));
     next = __next_due(drv, out, cancel_at);
   }
@@ -324,8 +324,8 @@ pub function run_tasks[T](drv: Sim, entries: (() => T)[], cancel_at: Option[time
 // or waits with no deadline.
 pub function block_on[T](drv: Sim, own f: async.Future[T]): Option[T] {
   let cur = f;
-  while (true) {
-    match (cur) {
+  while true {
+    match cur {
       Ready(v) => {
         return Some(v);
       },
@@ -334,7 +334,7 @@ pub function block_on[T](drv: Sim, own f: async.Future[T]): Option[T] {
       },
       Pending(w, k) => {
         let Some(at) = w.until else {
-          match (k(async.Wake.Cancelled)) {
+          match k(async.Wake.Cancelled) {
             _ => {}
           }
           return None;
@@ -352,7 +352,7 @@ pub function block_on[T](drv: Sim, own f: async.Future[T]): Option[T] {
 ```fern
 <<9 function __next_due[T](drv: Sim, out: async.TaskStatus[T][], cancel_at: Option[time.Instant][]): i32>>=
 function __cancel_at(cancel_at: Option[time.Instant][], i: i32): Option[time.Instant] {
-  if (i < cancel_at.len()) {
+  if i < cancel_at.len() {
     return cancel_at[i];
   }
   return None;
@@ -365,12 +365,12 @@ function __wait_due(w: async.Wait, now_ns: i64, cancel: Option[time.Instant]): i
   for at in [w.until, cancel] {
     if let Some(i) = at {
       let ns = time.instant_nanos(i);
-      if (due < 0 || ns < due) {
+      if due < 0 || ns < due {
         due = ns;
       }
     }
   }
-  if (due >= 0 && due < now_ns) {
+  if due >= 0 && due < now_ns {
     return now_ns;
   }
   return due;
@@ -383,20 +383,20 @@ function __next_due[T](drv: Sim, out: async.TaskStatus[T][], cancel_at: Option[t
   for i in 0..out.len() {
     if let Suspended(w) = out[i] {
       let due = __wait_due(w, now_ns, __cancel_at(cancel_at, i));
-      if (due >= 0) {
-        if (ties.len() == 0 || due < best) {
+      if due >= 0 {
+        if ties.len() == 0 || due < best {
           best = due;
           ties = [i];
-        } else if (due == best) {
+        } else if due == best {
           ties = ties.append(i);
         }
       }
     }
   }
-  if (ties.len() == 0) {
+  if ties.len() == 0 {
     return -1;
   }
-  if (ties.len() == 1) {
+  if ties.len() == 1 {
     return ties[0];
   }
   return ties[__roll(drv, ties.len())];
@@ -410,7 +410,7 @@ function __run_due[T](drv: Sim, t: async.Task[T], st: async.TaskStatus[T], cance
   let due = __wait_due(w, drv.clock_ns.get(), cancel);
   drv.clock_ns.set(due);
   if let Some(c) = cancel {
-    if (time.instant_nanos(c) <= due) {
+    if time.instant_nanos(c) <= due {
       return async.task_resume(t, async.Wake.Cancelled);
     }
   }
@@ -478,7 +478,7 @@ function __slot_set(s: Sim, index: i32, slot: WorkerSlot): () {
 // The slot of a task after a turn: the root of its result when it is done,
 // or its wait and the root of its thunk while it is parked.
 function __turned(t: async.Task[usize], st: async.TaskStatus[usize]): WorkerSlot {
-  match (st) {
+  match st {
     Done(root) => {
       return WorkerSlot { id: async.task_id(t), root: root as i64, set: [], until: None, done: true };
     },
@@ -503,17 +503,17 @@ function __adopt_thunk(root: usize): () => usize {
 // on until that worker is done. Otherwise each turn is the seed's call, and
 // the spawner goes on when the seed says so.
 function __worker_turns(s: Sim, until: i32): () {
-  while (true) {
-    if (until >= 0) {
-      if (s.workers.get()[until].done) {
+  while true {
+    if until >= 0 {
+      if s.workers.get()[until].done {
         return;
       }
-    } else if (__roll(s, 2) == 0) {
+    } else if __roll(s, 2) == 0 {
       return;
     }
     let next = __next_slot(s);
-    if (next < 0) {
-      if (until < 0) {
+    if next < 0 {
+      if until < 0 {
         return;
       }
       eprint("sim: worker " + until.to_string() + " waits for an event the simulation never gives");
@@ -530,22 +530,22 @@ function __next_slot(s: Sim): i32 {
   let ties: i32[] = [];
   let slots: WorkerSlot[] = s.workers.get();
   for i in 0..slots.len() {
-    if (!slots[i].done && slots[i].root != 0i64) {
+    if !slots[i].done && slots[i].root != 0i64 {
       let due: i64 = __wait_due(async.Wait { set: slots[i].set, until: slots[i].until }, now_ns, None);
-      if (due >= 0) {
-        if (ties.len() == 0 || due < best) {
+      if due >= 0 {
+        if ties.len() == 0 || due < best {
           best = due;
           ties = [i];
-        } else if (due == best) {
+        } else if due == best {
           ties = ties.append(i);
         }
       }
     }
   }
-  if (ties.len() == 0) {
+  if ties.len() == 0 {
     return 0 - 1;
   }
-  if (ties.len() == 1) {
+  if ties.len() == 1 {
     return ties[0];
   }
   return ties[__roll(s, ties.len())];

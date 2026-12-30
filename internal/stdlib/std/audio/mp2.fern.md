@@ -80,7 +80,7 @@ function failed(own d: Decoder, h: header.Header): Decoder {
 
 function prepared(own d: Decoder, h: header.Header): Decoder {
   let Decoder { qmf, sample_rate, channels, free_bytes } = d;
-  if (sample_rate != h.sample_rate || channels != h.channels) {
+  if sample_rate != h.sample_rate || channels != h.channels {
     qmf = clear(qmf);
   }
   return Decoder { qmf: qmf, sample_rate: h.sample_rate, channels: h.channels, free_bytes: header.extent(h, free_bytes) };
@@ -93,7 +93,7 @@ pub function inspect(input: [u8], at: i32, limits: pcm.Limits): Result[header.He
 function located(input: [u8], at: i32, free_bytes: i32, limits: pcm.Limits): Result[header.Header, pcm.AudioError] {
   pcm.check_input(input, limits)?;
   let h = header.resolve(input, at, header.parse(input, at)?, free_bytes, limits.max_input_bytes)?;
-  if (h.bytes > input.len() - at) {
+  if h.bytes > input.len() - at {
     return Err(pcm.Truncated);
   }
   let _ = pcm.sample_count(1152, h.channels, limits)?;
@@ -106,7 +106,7 @@ function reconstruct(own d: Decoder, input: [u8], b: bits.Bits, h: header.Header
   lines = synthesis.frame_lines_into(lines, qmf);
   for part in 0..3 {
     let decoded = layer.granule_into(input, b, scale, part, scratch);
-    let (next_bits, samples) = match (decoded) {
+    let (next_bits, samples) = match decoded {
       Ok(value) => value,
       Err(e) => { return (Decoder { qmf: clear(qmf), sample_rate: 0, channels: 0, free_bytes: free_bytes }, workspace(), Err(e)); },
     };
@@ -128,7 +128,7 @@ function reconstruct_frame(own d: Decoder, input: [u8], b: bits.Bits, scale: lay
   let transform = spectral.zeros(128);
   for part in 0..3 {
     let decoded = layer.granule_into(input, b, scale, part, scratch);
-    let (next_bits, samples) = match (decoded) {
+    let (next_bits, samples) = match decoded {
       Ok(value) => value,
       Err(e) => { return (Decoder { qmf: clear(qmf), sample_rate: 0, channels: 0, free_bytes: free_bytes }, Err(e)); },
     };
@@ -144,39 +144,39 @@ function reconstruct_frame(own d: Decoder, input: [u8], b: bits.Bits, scale: lay
 }
 
 pub function (own d: Decoder) decode_frame_into(input: [u8], at: i32, own output: f32[], limits: pcm.Limits): (Decoder, Result[Frame, pcm.AudioError]) {
-  let h = match (located(input, at, d.free_bytes, limits)) { Ok(value) => value, Err(e) => { return (d, Err(e)); } };
+  let h = match located(input, at, d.free_bytes, limits) { Ok(value) => value, Err(e) => { return (d, Err(e)); } };
   return decode_located_frame(d, input, at, h, output);
 }
 
 function decode_located_frame(own d: Decoder, input: [u8], at: i32, h: header.Header, own output: f32[]): (Decoder, Result[Frame, pcm.AudioError]) {
-  if (output.len() < 1152 * h.channels) {
+  if output.len() < 1152 * h.channels {
     return (d, Err(pcm.Buffer));
   }
-  let start = at + 4 + (if (h.crc) { 2 } else { 0 });
+  let start = at + 4 + (if h.crc { 2 } else { 0 });
   let payload = input[start:at + h.bytes];
-  let (b, scale) = match (layer.read(payload, h)) { Ok(value) => value, Err(e) => { return (failed(d, h), Err(e)); } };
-  if (h.crc && layer.checksum(input[at + 2:at + 4], payload, scale.protected_bits()) != wire.be(input, at + 4, 2) as i32) {
+  let (b, scale) = match layer.read(payload, h) { Ok(value) => value, Err(e) => { return (failed(d, h), Err(e)); } };
+  if h.crc && layer.checksum(input[at + 2:at + 4], payload, scale.protected_bits()) != wire.be(input, at + 4, 2) as i32 {
     return (failed(d, h), Err(pcm.Checksum));
   }
   return reconstruct_frame(prepared(d, h), payload, b, scale, h, output);
 }
 
 pub function (own d: Decoder) decode_frame_with(input: [u8], at: i32, own output: f32[], own work: Workspace, limits: pcm.Limits): (Decoder, Workspace, Result[Frame, pcm.AudioError]) {
-  let h = match (located(input, at, d.free_bytes, limits)) { Ok(value) => value, Err(e) => { return (d, work, Err(e)); } };
+  let h = match located(input, at, d.free_bytes, limits) { Ok(value) => value, Err(e) => { return (d, work, Err(e)); } };
   return decode_located_with(d, input, at, h, output, work);
 }
 
 function decode_located_with(own d: Decoder, input: [u8], at: i32, h: header.Header, own output: f32[], own work: Workspace): (Decoder, Workspace, Result[Frame, pcm.AudioError]) {
-  if (output.len() < 1152 * h.channels) {
+  if output.len() < 1152 * h.channels {
     return (d, work, Err(pcm.Buffer));
   }
-  let start = at + 4 + (if (h.crc) { 2 } else { 0 });
+  let start = at + 4 + (if h.crc { 2 } else { 0 });
   let payload = input[start:at + h.bytes];
   let Workspace { scratch, lines, transform, scale } = work;
   let (scales, read) = layer.read_into(payload, h, scale);
   let work = Workspace { scratch: scratch, lines: lines, transform: transform, scale: scales };
-  let b = match (read) { Ok(value) => value, Err(e) => { return (failed(d, h), work, Err(e)); } };
-  if (h.crc && layer.checksum(input[at + 2:at + 4], payload, work.scale.protected_bits()) != wire.be(input, at + 4, 2) as i32) {
+  let b = match read { Ok(value) => value, Err(e) => { return (failed(d, h), work, Err(e)); } };
+  if h.crc && layer.checksum(input[at + 2:at + 4], payload, work.scale.protected_bits()) != wire.be(input, at + 4, 2) as i32 {
     return (failed(d, h), work, Err(pcm.Checksum));
   }
   return reconstruct(prepared(d, h), payload, b, h, output, work);
@@ -184,10 +184,10 @@ function decode_located_with(own d: Decoder, input: [u8], at: i32, h: header.Hea
 
 // Decode one delimited packet with the same scratch workspace as decode_frame_with.
 pub function (own d: Decoder) decode_packet_with(packet: [u8], own output: f32[], own work: Workspace, limits: pcm.Limits): (Decoder, Workspace, Result[Frame, pcm.AudioError]) {
-  let h = match (header.parse(packet, 0)) { Ok(value) => value, Err(e) => { return (d, work, Err(e)); } };
-  let free = if (h.bitrate == 0 && d.free_bytes == 0) { packet.len() - h.padding } else { d.free_bytes };
-  let sized = match (header.resolve(packet, 0, h, free, limits.max_input_bytes)) { Ok(value) => value, Err(e) => { return (d, work, Err(e)); } };
-  if (sized.bytes != packet.len()) {
+  let h = match header.parse(packet, 0) { Ok(value) => value, Err(e) => { return (d, work, Err(e)); } };
+  let free = if h.bitrate == 0 && d.free_bytes == 0 { packet.len() - h.padding } else { d.free_bytes };
+  let sized = match header.resolve(packet, 0, h, free, limits.max_input_bytes) { Ok(value) => value, Err(e) => { return (d, work, Err(e)); } };
+  if sized.bytes != packet.len() {
     return (d, work, Err(pcm.Header));
   }
   if let Err(e) = pcm.check_input(packet, limits) {
@@ -205,7 +205,7 @@ pub function (own d: Decoder) decode_packet_with(packet: [u8], own output: f32[]
 }
 
 pub function (own d: Decoder) decode_frame(input: [u8], at: i32, limits: pcm.Limits): (Decoder, Result[Frame, pcm.AudioError]) {
-  let h = match (located(input, at, d.free_bytes, limits)) { Ok(value) => value, Err(e) => { return (d, Err(e)); } };
+  let h = match located(input, at, d.free_bytes, limits) { Ok(value) => value, Err(e) => { return (d, Err(e)); } };
   return decode_located_frame(d, input, at, h, spectral.zeros(1152 * h.channels));
 }
 
@@ -221,9 +221,9 @@ pub function decode_raw(input: [u8], limits: pcm.Limits): Result[Decoded, pcm.Au
   let buffer = spectral.zeros(1152 * h.channels);
   let output: f32[] = [];
   let at = 0;
-  while (at < input.len()) {
-    let current = if (at == 0) { h } else { located(input, at, state.free_bytes, limits)? };
-    if (current.sample_rate != h.sample_rate || current.channels != h.channels) {
+  while at < input.len() {
+    let current = if at == 0 { h } else { located(input, at, state.free_bytes, limits)? };
+    if current.sample_rate != h.sample_rate || current.channels != h.channels {
       return Err(pcm.Header);
     }
     let (next, scratch, result) = decode_located_with(state, input, at, current, buffer, work);
@@ -231,10 +231,10 @@ pub function decode_raw(input: [u8], limits: pcm.Limits): Result[Decoded, pcm.Au
     work = scratch;
     let frame = result?;
     let count = frame.frames * frame.channels;
-    if (count > limits.max_samples - output.len()) {
+    if count > limits.max_samples - output.len() {
       return Err(pcm.Limit);
     }
-    if (h.bytes == input.len()) {
+    if h.bytes == input.len() {
       return Ok(Decoded { sample_rate: h.sample_rate, channels: h.channels, samples: frame.samples });
     }
     for i in 0..count {
@@ -264,7 +264,7 @@ pub function (value: SeekIndex) frames(): i64 {
 pub function (value: SeekIndex) read_into(input: [u8], position: i64, frames: i32, own output: f32[]): Result[f32[], pcm.AudioError] {
   let index = value.index;
   let range = index.range(input.len(), position, frames, output.len())?;
-  if (range.count == 0) {
+  if range.count == 0 {
     return Ok(output);
   }
   let state = Decoder { ...decoder(), free_bytes: index.free };
@@ -277,7 +277,7 @@ pub function (value: SeekIndex) read_into(input: [u8], position: i64, frames: i3
     let (next, reused, result) = state.decode_frame_with(input[start:end], 0, scratch, work, index.limits);
     work = reused;
     let decoded = result?;
-    if (decoded.bytes_read != end - start || decoded.channels != index.channels || decoded.sample_rate != index.rate) {
+    if decoded.bytes_read != end - start || decoded.channels != index.channels || decoded.sample_rate != index.rate {
       return Err(pcm.Header);
     }
     state = next;

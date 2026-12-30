@@ -50,7 +50,7 @@ function comments(): test.TestOutcome {
   let Ok(tags) = headers.comments(bytes, limits) else {
     return test.fail("byte metadata");
   };
-  if (tags.vendor != [255u8] || tags.comments.len() != 3 || headers.values(tags, "a") != [[128u8], [120u8]] || headers.values(tags, "B") != [[121u8]]) {
+  if tags.vendor != [255u8] || tags.comments.len() != 3 || headers.values(tags, "a") != [[128u8], [120u8]] || headers.values(tags, "B") != [[121u8]] {
     return test.fail("exact metadata and case-insensitive names");
   }
   for cut in 0..bytes.len() - 1 {
@@ -131,7 +131,7 @@ function reusable(): test.TestOutcome {
   for round in 0..2 {
     let at = 0;
     let rendered = 0;
-    while (at < packets.len()) {
+    while at < packets.len() {
       let size = ref.word(packets, at);
       at += 4;
       let Ok(count) = codec.packet_frames(packets[at:at + size], limits.audio) else {
@@ -142,11 +142,11 @@ function reusable(): test.TestOutcome {
       };
       codec = next;
       at += size;
-      if (frame.frames != count || !ref.compare(frame.samples, count, expected, rendered * 4)) {
+      if frame.frames != count || !ref.compare(frame.samples, count, expected, rendered * 4) {
         return test.fail("reused or reset PCM");
       }
       for i in 32..40 {
-        if (frame.samples[i] != 123.0f32) {
+        if frame.samples[i] != 123.0f32 {
           return test.fail("storage tail");
         }
       }
@@ -169,13 +169,13 @@ function coupling(): test.TestOutcome {
   let Ok(values) = packet.uncouple([10.0f32, 4.0f32, 1.0f32], pairs, 3, 1, 1) else {
     return test.fail("shared channel coupling");
   };
-  if (values != [10.0f32, 6.0f32, 3.0f32]) {
+  if values != [10.0f32, 6.0f32, 3.0f32] {
     return test.fail("coupling steps must run in reverse");
   }
   let Ok(quadrants) = packet.uncouple([10.0f32, 10.0f32, -10.0f32, -10.0f32, 4.0f32, -4.0f32, 4.0f32, -4.0f32], pairs[:1], 2, 4, 4) else {
     return test.fail("quadrant coupling");
   };
-  if (quadrants != [10.0f32, 6.0f32, -10.0f32, -6.0f32, 6.0f32, 10.0f32, -6.0f32, -10.0f32]) {
+  if quadrants != [10.0f32, 6.0f32, -10.0f32, -6.0f32, 6.0f32, 10.0f32, -6.0f32, -10.0f32] {
     return test.fail("coupling sign quadrants");
   }
   return test.pass();
@@ -193,20 +193,20 @@ function floor_bounds(): test.TestOutcome {
   let Ok((values, kept)) = floor1.synth(floor1.Data { used: true, points: 2, y: [85, 85], active: [] }, config, 32, output) else {
     return test.fail("floor extent beyond spectral block");
   };
-  if (values[0] != 1.0f32 || values[31] != 1.0f32) {
+  if values[0] != 1.0f32 || values[31] != 1.0f32 {
     return test.fail("constant maximum floor");
   }
   let Ok((reused, _)) = floor1.synth(floor1.Data { ...kept, y: [85, 85, 3, 7], active: [0, 0, 1, 1] }, config, 32, dsp.zeros(32)) else {
     return test.fail("floor with stale points after the count");
   };
-  if (reused[0] != 1.0f32 || reused[31] != 1.0f32) {
+  if reused[0] != 1.0f32 || reused[31] != 1.0f32 {
     return test.fail("stale points after the count change the floor");
   }
   let bytes: u8[] = [255u8, 255u8, 255u8, 255u8, 255u8, 255u8, 255u8, 127u8];
   let Ok((end, amplitude)) = bits.wide(bytes, bits.create(), 63) else {
     return test.fail("63-bit floor amplitude");
   };
-  if (amplitude != 9223372036854775807u64 || end.at != 7 || end.bit != 7) {
+  if amplitude != 9223372036854775807u64 || end.at != 7 || end.bit != 7 {
     return test.fail("full-width amplitude");
   }
   if let Err(pcm.Truncated) = bits.wide(bytes[:7], bits.create(), 63) {} else {
@@ -225,14 +225,14 @@ function floor_bounds(): test.TestOutcome {
   let Ok(parsed) = setup.read(header, info, types.default_limits()) else {
     return test.fail("wide config");
   };
-  let base = match (parsed.floors[0]) { setup.Zero(value) => value, _ => { return test.fail("type-zero floor fixture"); } };
+  let base = match parsed.floors[0] { setup.Zero(value) => value, _ => { return test.fail("type-zero floor fixture"); } };
   let Ok(narrow) = floor0.synth(floor0.Data { amplitude: 255u64, count: 1, coefficients: [1.0806046f32] }, base, 6, dsp.zeros(32)) else {
     return test.fail("narrow amplitude scale");
   };
   let Ok(wide) = floor0.synth(floor0.Data { amplitude: 9223372036854775807u64, count: 1, coefficients: [1.0806046f32] }, floor0.Setup { ...base, amplitude_bits: 63 }, 6, dsp.zeros(32)) else {
     return test.fail("wide amplitude scale");
   };
-  if (narrow != wide) {
+  if narrow != wide {
     return test.fail("amplitude ratio must not overflow an integer product");
   }
   return test.pass();
@@ -259,12 +259,12 @@ function residue_end(): test.TestOutcome {
     let Ok(work) = residue.read([0u8], bits.create(), current, config.books, [0], [1], 32, 32, dsp.zeros(32), residue.lists()) else {
       return test.fail("legal residue packet end");
     };
-    if (!work.eof || work.reader.at != 1 || work.reader.bit != 0) {
+    if !work.eof || work.reader.at != 1 || work.reader.bit != 0 {
       return test.fail("residue end cursor");
     }
     for i in 0..32 {
-      let expected = if (i < 7) { config.books[2].vectors[0] } else { 0.0f32 };
-      if (work.output[i] != expected) {
+      let expected = if i < 7 { config.books[2].vectors[0] } else { 0.0f32 };
+      if work.output[i] != expected {
         return test.fail("preserved residue prefix and zero remainder");
       }
     }

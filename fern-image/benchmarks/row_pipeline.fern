@@ -11,25 +11,25 @@ function main(): i32 {
   let Ok(graph) = pipeline.solid(1000, 10000, pixels.RGBA8, pixel, limits) else {
     return 1;
   };
-  graph = match (pipeline.nearest(graph, 500, 20000, limits)) { Ok(v) => v, Err(_) => { return 2; } };
+  graph = match pipeline.nearest(graph, 500, 20000, limits) { Ok(v) => v, Err(_) => { return 2; } };
   let rows = [0, 5000, 10000, 15000, 19999];
   let total = 0;
   for y in rows {
     let Ok(row) = pipeline.render_row(graph, y, limits, never_cancel) else {
       return 3;
     };
-    if (row.data.len() != 2000 || row.layout.height != 1) {
+    if row.data.len() != 2000 || row.layout.height != 1 {
       return 4;
     }
     let Ok(value) = pixels.read_pixel(row, 499, 0) else {
       return 5;
     };
-    if (value.a != 17) {
+    if value.a != 17 {
       return 6;
     }
     total += value.r as i32;
   }
-  if (total != 55) {
+  if total != 55 {
     return 7;
   }
   print("Five sparse row requests passed");

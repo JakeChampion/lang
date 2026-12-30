@@ -85,7 +85,7 @@ pub function (e: SecretError) to_string(): string {
 }
 
 pub function (e: SecretError) message(): string {
-  match (e) {
+  match e {
     Size => {
       return "secret: the size is below 1 or above MAX_BYTES";
     },
@@ -109,7 +109,7 @@ struct Block { addr: i64, size: i64 }
 
 impl mem.Drop for Block {
   function (self: Block) drop(): () {
-    if (target_os() == "linux" || target_os() == "android" || target_os() == "darwin") {
+    if target_os() == "linux" || target_os() == "android" || target_os() == "darwin" {
       unsafe {
         secret_unmap(self.addr, self.size);
       }
@@ -125,11 +125,11 @@ pub function supported(): bool {
 }
 
 pub function new(len: i32): Result[Pages, SecretError] {
-  if (len < 1 || len > MAX_BYTES) {
+  if len < 1 || len > MAX_BYTES {
     return Err(Size);
   }
   let out: Result[Pages, SecretError] = Err(Unsupported);
-  if (target_os() == "linux" || target_os() == "android" || target_os() == "darwin") {
+  if target_os() == "linux" || target_os() == "android" || target_os() == "darwin" {
     out = __map(len as i64);
   }
   return out;
@@ -138,12 +138,12 @@ pub function new(len: i32): Result[Pages, SecretError] {
 function __map(size: i64): Result[Pages, SecretError] {
   unsafe {
     let addr = secret_map(size);
-    if (addr < 0i64) {
+    if addr < 0i64 {
       return Err(Refused((0i64 - addr) as i32));
     }
     let locked = secret_lock(addr, size);
     let errno = 0;
-    if (locked < 0i64) {
+    if locked < 0i64 {
       errno = (0i64 - locked) as i32;
     }
     return Ok(Pages { block: Block { addr: addr, size: size }, lock_errno: errno });
@@ -170,7 +170,7 @@ function __in_range(p: Pages, off: i32, n: i32): bool {
 
 // Copies `bytes` into the pages at `off`.
 pub function (p: Pages) write(off: i32, bytes: [u8]): Result[(), SecretError] {
-  if (!__in_range(p, off, bytes.len())) {
+  if !__in_range(p, off, bytes.len()) {
     return Err(Range);
   }
   let base = (p.block.addr + off as i64) as usize;
@@ -184,7 +184,7 @@ pub function (p: Pages) write(off: i32, bytes: [u8]): Result[(), SecretError] {
 
 // A heap copy of `n` bytes of the pages at `off`.
 pub function (p: Pages) read(off: i32, n: i32): Result[u8[], SecretError] {
-  if (!__in_range(p, off, n)) {
+  if !__in_range(p, off, n) {
     return Err(Range);
   }
   let base = (p.block.addr + off as i64) as usize;

@@ -67,10 +67,10 @@ const SHAPES: i32[][] = [
 // The height of the ground at `h` in the column `k`: a height that is not 0
 // has small steps.
 function rough(h: i32, k: i32, stage: i32): i32 {
-  if (h <= 0) {
+  if h <= 0 {
     return 0;
   }
-  if (stage == 2 || stage == 4) {
+  if stage == 2 || stage == 4 {
     return h;
   }
   return h / 4 * 4 + (k / 2 * 7919 >> 3 & 1) * 4;
@@ -99,7 +99,7 @@ pub function ground(stage: i32): Ground {
 
 function height(rows: [i32], x: f64): f64 {
   let k = (x / COL).floor() as i32;
-  if (k < 0 || k >= rows.len()) {
+  if k < 0 || k >= rows.len() {
     return 0.0;
   }
   return rows[k] as f64;
@@ -284,16 +284,16 @@ function fifth(): Wave[] {
 
 // The foes of the stage `stage`.
 pub function waves(stage: i32): Wave[] {
-  if (stage == 0) {
+  if stage == 0 {
     return first();
   }
-  if (stage == 1) {
+  if stage == 1 {
     return second();
   }
-  if (stage == 2) {
+  if stage == 2 {
     return third();
   }
-  if (stage == 3) {
+  if stage == 3 {
     return fourth();
   }
   return fifth();
@@ -314,7 +314,7 @@ const CHECKPOINTS: f64[] = [0.0, 940.0, 1840.0, 2500.0];
 pub function checkpoint(cam: f64): f64 {
   let at = 0.0;
   for c in CHECKPOINTS {
-    if (c <= cam) {
+    if c <= cam {
       at = c;
     }
   }

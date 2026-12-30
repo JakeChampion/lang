@@ -36,7 +36,7 @@ function runs(g: state.Gba, n: i32): bool {
 function counted(g: state.Gba, n: i32, ticks: i32): i32 {
   let w = words(n);
   let count = state.get(g, w + COUNT) + ticks;
-  if (count < 0x10000) {
+  if count < 0x10000 {
     state.set(g, w + COUNT, count);
     return 0;
   }
@@ -44,10 +44,10 @@ function counted(g: state.Gba, n: i32, ticks: i32): i32 {
   let over = count - 0x10000;
   state.set(g, w + COUNT, reload + over % (0x10000 - reload));
   let times = 1 + over / (0x10000 - reload);
-  if ((control(g, n) & 0x40) != 0) {
+  if (control(g, n) & 0x40) != 0 {
     state.interrupt(g, 8 << n);
   }
-  if (n < 2) {
+  if n < 2 {
     audio.timed(g, n, times);
   }
   return times;
@@ -58,15 +58,15 @@ pub function tick(g: state.Gba, cycles: i32): () {
   let passed = 0;
   for n in 0..4 {
     let ticks = 0;
-    if (runs(g, n)) {
+    if runs(g, n) {
       let shift = SHIFTS[control(g, n) & 3];
       let rest = state.get(g, words(n) + REST) + cycles;
       ticks = rest >> shift;
       state.set(g, words(n) + REST, rest & (1 << shift) - 1);
-    } else if ((control(g, n) & 0x80) != 0) {
+    } else if (control(g, n) & 0x80) != 0 {
       ticks = passed;
     }
-    passed = if (ticks > 0) { counted(g, n, ticks) } else { 0 };
+    passed = if ticks > 0 { counted(g, n, ticks) } else { 0 };
   }
 }
 
@@ -74,10 +74,10 @@ pub function tick(g: state.Gba, cycles: i32): () {
 pub function until(g: state.Gba): i32 {
   let least = 1 << 20;
   for n in 0..4 {
-    if (runs(g, n)) {
+    if runs(g, n) {
       let w = words(n);
       let left = (0x10000 - state.get(g, w + COUNT) << SHIFTS[control(g, n) & 3]) - state.get(g, w + REST);
-      if (left < least) {
+      if left < least {
         least = left;
       }
     }
@@ -94,13 +94,13 @@ pub function read(g: state.Gba, n: i32): i32 {
 // starts from its first count.
 pub function write(g: state.Gba, a: i32, v: i32): () {
   let n = (a - 0x100) / 4;
-  if ((a & 2) == 0) {
+  if (a & 2) == 0 {
     state.set(g, words(n) + RELOAD, v);
     return;
   }
   let old = control(g, n);
   state.set_io(g, a, v);
-  if ((old & 0x80) == 0 && (v & 0x80) != 0) {
+  if (old & 0x80) == 0 && (v & 0x80) != 0 {
     state.set(g, words(n) + COUNT, state.get(g, words(n) + RELOAD));
     state.set(g, words(n) + REST, 0);
   }

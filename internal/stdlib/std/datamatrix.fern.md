@@ -135,7 +135,7 @@ impl error.Error for DataMatrixError {}
 impl cmp.Display for DataMatrixError {}
 
 pub function (e: DataMatrixError) message(): string {
-  return match (e) {
+  return match e {
     TooLong(n) => "no symbol holds " + n.to_string() + " bytes",
     BadSize => "not the size of a Data Matrix symbol",
     Damaged => "too many errors",
@@ -159,7 +159,7 @@ pub function (r: Reading) bytes(): u8[] {
 }
 
 pub function (c: Code) dark(x: i32, y: i32): bool {
-  if (x < 0 || y < 0 || x >= c.cols || y >= c.rows) {
+  if x < 0 || y < 0 || x >= c.cols || y >= c.rows {
     return false;
   }
   return c.modules[y * c.cols + x];
@@ -203,7 +203,7 @@ const FIELD: i32 = 301;
 // The entry of the symbol of `rows` by `cols` modules, or -1.
 function size_of(rows: i32, cols: i32): i32 {
   for k in 0..ROWS.len() {
-    if (ROWS[k] == rows && COLS[k] == cols) {
+    if ROWS[k] == rows && COLS[k] == cols {
       return k;
     }
   }
@@ -272,16 +272,16 @@ function utah(own a: i32[], nrow: i32, ncol: i32, row: i32, col: i32, chr: i32):
   for bit in 0..8 {
     let r = row + UTAH[2 * bit];
     let c = col + UTAH[2 * bit + 1];
-    if (r < 0) {
+    if r < 0 {
       r += nrow;
       c += 4 - (nrow + 4) % 8;
     }
-    if (c < 0) {
+    if c < 0 {
       c += ncol;
       r += 4 - (ncol + 4) % 8;
     }
     // Only some rectangles of ISO/IEC 21471 go below the last row here.
-    if (r >= nrow) {
+    if r >= nrow {
       r -= nrow;
     }
     a = a.with(r * ncol + c, chr * 8 + bit);
@@ -294,8 +294,8 @@ function corner(own a: i32[], nrow: i32, ncol: i32, which: i32, chr: i32): i32[]
   for bit in 0..8 {
     let r = CORNERS[which * 16 + 2 * bit];
     let c = CORNERS[which * 16 + 2 * bit + 1];
-    let row = if (r < 0) { nrow + r } else { r };
-    let col = if (c < 0) { ncol + c } else { c };
+    let row = if r < 0 { nrow + r } else { r };
+    let col = if c < 0 { ncol + c } else { c };
     a = a.with(row * ncol + col, chr * 8 + bit);
   }
   return a;
@@ -303,24 +303,24 @@ function corner(own a: i32[], nrow: i32, ncol: i32, which: i32, chr: i32): i32[]
 
 // The corner shape that starts at row `row` of the first column, or -1.
 function left_corner(nrow: i32, ncol: i32, row: i32): i32 {
-  if (row == nrow) {
+  if row == nrow {
     return 0;
   }
-  if (row != nrow - 2) {
+  if row != nrow - 2 {
     return -1;
   }
-  if (ncol % 4 != 0) {
+  if ncol % 4 != 0 {
     return 1;
   }
-  return if (ncol % 8 == 4) { 2 } else { -1 };
+  return if ncol % 8 == 4 { 2 } else { -1 };
 }
 
 // The corner shape that starts at (`row`, `col`), or -1.
 function corner_at(nrow: i32, ncol: i32, row: i32, col: i32): i32 {
-  if (col == 0) {
+  if col == 0 {
     return left_corner(nrow, ncol, row);
   }
-  return if (row == nrow + 4 && col == 2 && ncol % 8 == 0) { 3 } else { -1 };
+  return if row == nrow + 4 && col == 2 && ncol % 8 == 0 { 3 } else { -1 };
 }
 
 // The array of the places, the next codeword, and the place of the next
@@ -330,7 +330,7 @@ struct Walk { a: i32[], chr: i32, row: i32, col: i32 }
 // The walk with the usual shape at its place, when the place is in the
 // rectangle and is free.
 function (own w: Walk) shape(nrow: i32, ncol: i32): Walk {
-  if (w.row < 0 || w.row >= nrow || w.col < 0 || w.col >= ncol || w.a[w.row * ncol + w.col] != 0) {
+  if w.row < 0 || w.row >= nrow || w.col < 0 || w.col >= ncol || w.a[w.row * ncol + w.col] != 0 {
     return w;
   }
   return Walk { a: utah(w.a, nrow, ncol, w.row, w.col, w.chr), chr: w.chr + 1, row: w.row, col: w.col };
@@ -341,10 +341,10 @@ function (own w: Walk) shape(nrow: i32, ncol: i32): Walk {
 // be outside the rectangle.
 function (own w: Walk) diagonal(nrow: i32, ncol: i32, step: i32): Walk {
   let inside = true;
-  while (inside) {
+  while inside {
     w = w.shape(nrow, ncol);
     w = Walk { ...w, row: w.row + 2 * step, col: w.col - 2 * step };
-    inside = if (step < 0) { w.row >= 0 && w.col < ncol } else { w.row < nrow && w.col >= 0 };
+    inside = if step < 0 { w.row >= 0 && w.col < ncol } else { w.row < nrow && w.col >= 0 };
   }
   return w;
 }
@@ -355,9 +355,9 @@ function (own w: Walk) diagonal(nrow: i32, ncol: i32, step: i32): Walk {
 // light module.
 function places(nrow: i32, ncol: i32): i32[] {
   let w = Walk { a: __alloc_i32(nrow * ncol), chr: 1, row: 4, col: 0 };
-  while (w.row < nrow || w.col < ncol) {
+  while w.row < nrow || w.col < ncol {
     let which = corner_at(nrow, ncol, w.row, w.col);
-    if (which >= 0) {
+    if which >= 0 {
       w = Walk { ...w, a: corner(w.a, nrow, ncol, which, w.chr), chr: w.chr + 1 };
     }
     w = w.diagonal(nrow, ncol, -1);
@@ -366,7 +366,7 @@ function places(nrow: i32, ncol: i32): i32[] {
     w = Walk { ...w, row: w.row + 3, col: w.col + 1 };
   }
   let a = w.a;
-  if (a[nrow * ncol - 1] == 0) {
+  if a[nrow * ncol - 1] == 0 {
     a = a.with(nrow * ncol - 1, FIXED);
     a = a.with(nrow * ncol - ncol - 2, FIXED);
   }
@@ -387,7 +387,7 @@ function finder_lines(k: i32): bool[] {
       let solid = x % w == 0 || y % h == h - 1;
       let top = y % h == 0 && x % 2 == 0;
       let right = x % w == w - 1 && y % 2 == 1;
-      if (solid || top || right) {
+      if solid || top || right {
         m = m.with(y * cols + x, true);
       }
     }
@@ -420,7 +420,7 @@ function codewords(k: i32, m: [bool]): i32[] {
   for row in 0..nrow {
     for col in 0..ncol {
       let v = a[row * ncol + col];
-      if (v >= 8 && m[symbol_at(k, col, row)]) {
+      if v >= 8 && m[symbol_at(k, col, row)] {
         words = words.with(v / 8 - 1, words[v / 8 - 1] | 128 >> v % 8);
       }
     }
@@ -440,7 +440,7 @@ Some encoders give the first check symbol of that symbol to block 0. The reader 
 // The data codewords of block `b` of entry `k`.
 function block_len(k: i32, b: i32): i32 {
   let blocks = BLOCKS[k];
-  return DATA[k] / blocks + (if (b < DATA[k] % blocks) { 1 } else { 0 });
+  return DATA[k] / blocks + (if b < DATA[k] % blocks { 1 } else { 0 });
 }
 
 // The block that has check symbol `i` of the check symbols of entry `k`.
@@ -448,7 +448,7 @@ function block_len(k: i32, b: i32): i32 {
 // check symbol to the first block.
 function check_block(k: i32, i: i32, standard: bool): i32 {
   let blocks = BLOCKS[k];
-  let ahead = if (standard) { DATA[k] % blocks } else { 0 };
+  let ahead = if standard { DATA[k] % blocks } else { 0 };
   return (i % blocks + ahead) % blocks;
 }
 
@@ -469,7 +469,7 @@ function interleave(k: i32, data: u8[]): u8[] {
     }
     let r = code.checks(block);
     for i in 0..blocks * checks {
-      if (check_block(k, i, true) == b) {
+      if check_block(k, i, true) == b {
         out = out.with(DATA[k] + i, r[i / blocks] as u8);
       }
     }
@@ -493,7 +493,7 @@ function correct(k: i32, words: i32[], standard: bool): Result[(u8[], i32), Data
       block = block.with(i, words[i * blocks + b]);
     }
     for i in 0..blocks * checks {
-      if (check_block(k, i, standard) == b) {
+      if check_block(k, i, standard) == b {
         block = block.with(len + i / blocks, words[DATA[k] + i]);
       }
     }
@@ -562,13 +562,13 @@ function disguise(position: i32, states: i32): i32 {
 function ascii_words(data: [u8]): u8[] {
   let out: u8[] = [];
   let i = 0;
-  while (i < data.len()) {
+  while i < data.len() {
     let b = data[i];
-    if (i + 1 < data.len() && digit(b) && digit(data[i + 1])) {
+    if i + 1 < data.len() && digit(b) && digit(data[i + 1]) {
       out = out.append((130 + (b as i32 - 48) * 10 + (data[i + 1] as i32 - 48)) as u8);
       i += 2;
     } else {
-      if (b >= 128u8) {
+      if b >= 128u8 {
         out = out.append(UPPER_SHIFT as u8);
         out = out.append((b as i32 - 127) as u8);
       } else {
@@ -589,7 +589,7 @@ function base256_word(own out: u8[], v: i32): u8[] {
 function base256_words(data: [u8]): u8[] {
   let out: u8[] = [LATCH_BASE256 as u8];
   let n = data.len();
-  if (n >= 250) {
+  if n >= 250 {
     out = base256_word(out, n / 250 + 249);
     out = base256_word(out, n % 250);
   } else {
@@ -603,12 +603,12 @@ function base256_words(data: [u8]): u8[] {
 
 // `words` with the pad codewords that fill `total` codewords.
 function padded(own words: u8[], total: i32): u8[] {
-  if (words.len() < total) {
+  if words.len() < total {
     words = words.append(PAD as u8);
   }
-  while (words.len() < total) {
+  while words.len() < total {
     let v = PAD + disguise(words.len() + 1, 253);
-    words = words.append((if (v > 254) { v - 254 } else { v }) as u8);
+    words = words.append((if v > 254 { v - 254 } else { v }) as u8);
   }
   return words;
 }
@@ -621,7 +621,7 @@ function padded(own words: u8[], total: i32): u8[] {
 // The entry of the symbol of the shape that holds `n` data codewords in
 // the fewest data codewords, or -1. The first of two such entries wins.
 function smallest(n: i32, shape: Shape): i32 {
-  let (from, to) = match (shape) {
+  let (from, to) = match shape {
     Square => (0, FIRST_RECTANGLE),
     Rectangle => (FIRST_RECTANGLE, FIRST_EXTENDED),
     Any => (0, FIRST_EXTENDED),
@@ -629,7 +629,7 @@ function smallest(n: i32, shape: Shape): i32 {
   };
   let best = -1;
   for k in from..to {
-    if (DATA[k] >= n && (best < 0 || DATA[k] < DATA[best])) {
+    if DATA[k] >= n && (best < 0 || DATA[k] < DATA[best]) {
       best = k;
     }
   }
@@ -646,10 +646,10 @@ pub function encode_with(data: [u8], shape: Shape): Result[Code, DataMatrixError
   let ascii = ascii_words(data);
   // The length of base 256 data has at most the value 1555 in its two
   // codewords.
-  let base256 = data.len() + (if (data.len() < 250) { 2 } else { 3 });
-  let words = if (data.len() <= 1555 && base256 < ascii.len()) { base256_words(data) } else { ascii };
+  let base256 = data.len() + (if data.len() < 250 { 2 } else { 3 });
+  let words = if data.len() <= 1555 && base256 < ascii.len() { base256_words(data) } else { ascii };
   let made = encode_codewords(words, shape);
-  return if (made.is_err()) { Err(TooLong(data.len())) } else { made };
+  return if made.is_err() { Err(TooLong(data.len())) } else { made };
 }
 
 // The smallest symbol of the shape `shape` with the data codewords `words`,
@@ -657,7 +657,7 @@ pub function encode_with(data: [u8], shape: Shape): Result[Code, DataMatrixError
 // the pad codewords. The length in `TooLong` is the number of codewords.
 pub function encode_codewords(words: [u8], shape: Shape): Result[Code, DataMatrixError] {
   let k = smallest(words.len(), shape);
-  if (k < 0) {
+  if k < 0 {
     return Err(TooLong(words.len()));
   }
   let all = __alloc_u8(words.len());
@@ -698,7 +698,7 @@ struct Stream {
 }
 
 function (own s: Stream) put(v: i32): Stream {
-  let b = if (s.upper) { v + 128 } else { v };
+  let b = if s.upper { v + 128 } else { v };
   return Stream { ...s, bytes: s.bytes.append(b as u8), upper: false };
 }
 
@@ -711,29 +711,29 @@ function (own s: Stream) put_text(text: string): Stream {
 
 // The parts with the bytes that the stream has now.
 function (s: Stream) flushed(): Part[] {
-  return if (s.bytes.len() > 0) { s.parts.append(Part { eci: s.eci, bytes: s.bytes }) } else { s.parts };
+  return if s.bytes.len() > 0 { s.parts.append(Part { eci: s.eci, bytes: s.bytes }) } else { s.parts };
 }
 
 // The codeword at `s.at + i`, or -1 after the last codeword.
 function (s: Stream) peek(i: i32): i32 {
-  return if (s.at + i < s.words.len()) { s.words[s.at + i] as i32 } else { -1 };
+  return if s.at + i < s.words.len() { s.words[s.at + i] as i32 } else { -1 };
 }
 
 // The stream after an FNC1 character. In the first position it sets the
 // GS1 mode, and in the second position it sets the mode with an
 // application indicator. In another position it is the byte 0x1D.
 function fnc1(own s: Stream): Stream {
-  if (s.at - 1 == s.first) {
+  if s.at - 1 == s.first {
     return Stream { ...s, fnc1: Gs1 };
   }
-  if (s.at - 1 == s.first + 1) {
+  if s.at - 1 == s.first + 1 {
     return Stream { ...s, fnc1: Application };
   }
   return s.put(29);
 }
 
 function structured_append(own s: Stream): Result[Stream, DataMatrixError] {
-  if (s.at != 1 || s.peek(2) < 0) {
+  if s.at != 1 || s.peek(2) < 0 {
     return Err(BadData);
   }
   let place = s.peek(0);
@@ -745,14 +745,14 @@ function structured_append(own s: Stream): Result[Stream, DataMatrixError] {
 // assignment that the next 1 to 3 codewords give.
 function eci(own s: Stream): Result[Stream, DataMatrixError] {
   let a = s.peek(0);
-  let (value, used) = if (a < 128) {
+  let (value, used) = if a < 128 {
     (a - 1, 1)
-  } else if (a < 192) {
+  } else if a < 192 {
     ((a - 128) * 254 + 127 + s.peek(1) - 1, 2)
   } else {
     ((a - 192) * 64516 + 16383 + (s.peek(1) - 1) * 254 + s.peek(2) - 1, 3)
   };
-  if (a < 1 || s.peek(used - 1) < 1 || value > 999999) {
+  if a < 1 || s.peek(used - 1) < 1 || value > 999999 {
     return Err(BadData);
   }
   return Ok(Stream { ...s, at: s.at + used, parts: s.flushed(), bytes: [], eci: value });
@@ -769,45 +769,45 @@ const SHIFT_2: string = "!\"#$%&'()*+,-./:;<=>?@[\\]^_";
 
 // The stream after the value `v` of the second shifted set.
 function shifted_2(own s: Stream, v: i32): Result[Stream, DataMatrixError] {
-  if (v < SHIFT_2.len()) {
+  if v < SHIFT_2.len() {
     return Ok(s.put(SHIFT_2.as_bytes()[v] as i32));
   }
-  if (v == 27) {
+  if v == 27 {
     return Ok(fnc1(s));
   }
-  return if (v == 30) { Ok(Stream { ...s, upper: true }) } else { Err(BadData) };
+  return if v == 30 { Ok(Stream { ...s, upper: true }) } else { Err(BadData) };
 }
 
 // The stream after a value of a shifted set. `text` selects the Text
 // encodation.
 function shifted(own s: Stream, set: i32, v: i32, text: bool): Result[Stream, DataMatrixError] {
-  if (set == 2) {
+  if set == 2 {
     return shifted_2(s, v);
   }
-  if (v >= 32) {
+  if v >= 32 {
     return Err(BadData);
   }
-  if (set == 1) {
+  if set == 1 {
     return Ok(s.put(v));
   }
   // The third set of the Text encodation has the capital letters in the
   // place of the small letters.
-  return Ok(s.put(if (text && v >= 1 && v <= 26) { v + 64 } else { v + 96 }));
+  return Ok(s.put(if text && v >= 1 && v <= 26 { v + 64 } else { v + 96 }));
 }
 
 // The stream after a value of the basic set, and the set that a shift
 // selects for the next value.
 function basic(own s: Stream, v: i32, text: bool): (Stream, i32) {
-  if (v < 3) {
+  if v < 3 {
     return (s, v + 1);
   }
-  if (v == 3) {
+  if v == 3 {
     return (s.put(32), 0);
   }
-  if (v < 14) {
+  if v < 14 {
     return (s.put(v + 44), 0);
   }
-  return (s.put(v + (if (text) { 83 } else { 51 })), 0);
+  return (s.put(v + (if text { 83 } else { 51 })), 0);
 }
 
 // The three values of the two codewords `a` and `b`.
@@ -820,18 +820,18 @@ function triple(a: i32, b: i32): i32[] {
 // encodation.
 function c40(own s: Stream, text: bool): Result[Stream, DataMatrixError] {
   let set = 0;
-  while (s.peek(1) >= 0) {
+  while s.peek(1) >= 0 {
     let a = s.peek(0);
-    if (a == UNLATCH) {
+    if a == UNLATCH {
       return Ok(Stream { ...s, at: s.at + 1 });
     }
     let values = triple(a, s.peek(1));
     s = Stream { ...s, at: s.at + 2 };
     for v in values {
-      if (v >= 40) {
+      if v >= 40 {
         return Err(BadData);
       }
-      if (set == 0) {
+      if set == 0 {
         let (next, shift) = basic(s, v, text);
         s = next;
         set = shift;
@@ -848,33 +848,33 @@ function c40(own s: Stream, text: bool): Result[Stream, DataMatrixError] {
 const X12_FIRST: string = "\r*> ";
 
 function x12(own s: Stream): Result[Stream, DataMatrixError] {
-  while (s.peek(1) >= 0) {
+  while s.peek(1) >= 0 {
     let a = s.peek(0);
-    if (a == UNLATCH) {
+    if a == UNLATCH {
       return Ok(Stream { ...s, at: s.at + 1 });
     }
     let values = triple(a, s.peek(1));
     s = Stream { ...s, at: s.at + 2 };
     for v in values {
-      if (v >= 40) {
+      if v >= 40 {
         return Err(BadData);
       }
-      s = s.put(if (v < 4) { X12_FIRST.as_bytes()[v] as i32 } else if (v < 14) { v + 44 } else { v + 51 });
+      s = s.put(if v < 4 { X12_FIRST.as_bytes()[v] as i32 } else if v < 14 { v + 44 } else { v + 51 });
     }
   }
   return Ok(s);
 }
 
 function edifact(own s: Stream): Stream {
-  while (s.peek(2) >= 0) {
+  while s.peek(2) >= 0 {
     let bits = s.peek(0) << 16 | s.peek(1) << 8 | s.peek(2);
     for i in 0..4 {
       let v = bits >> 18 - 6 * i & 63;
-      if (v == 31) {
+      if v == 31 {
         // The ASCII encodation starts at the codeword after this value.
         return Stream { ...s, at: s.at + (6 * i + 13) / 8 };
       }
-      s = s.put(if ((v & 32) == 0) { v | 64 } else { v });
+      s = s.put(if (v & 32) == 0 { v | 64 } else { v });
     }
     s = Stream { ...s, at: s.at + 3 };
   }
@@ -888,22 +888,22 @@ function (s: Stream) plain(): i32 {
 }
 
 function base256(own s: Stream): Result[Stream, DataMatrixError] {
-  if (s.peek(0) < 0) {
+  if s.peek(0) < 0 {
     return Err(BadData);
   }
   let count = s.plain();
   s = Stream { ...s, at: s.at + 1 };
-  if (count == 0) {
+  if count == 0 {
     // The data fills the symbol.
     count = s.words.len() - s.at;
-  } else if (count >= 250) {
-    if (s.peek(0) < 0) {
+  } else if count >= 250 {
+    if s.peek(0) < 0 {
       return Err(BadData);
     }
     count = 250 * (count - 249) + s.plain();
     s = Stream { ...s, at: s.at + 1 };
   }
-  if (s.at + count > s.words.len()) {
+  if s.at + count > s.words.len() {
     return Err(BadData);
   }
   let bytes = s.bytes;
@@ -916,20 +916,20 @@ function base256(own s: Stream): Result[Stream, DataMatrixError] {
 
 // The stream after the codeword `w`, which starts a different encodation.
 function latch(own s: Stream, w: i32): Result[Stream, DataMatrixError] {
-  return match (w) {
+  return match w {
     LATCH_C40 => c40(s, false),
     LATCH_BASE256 => base256(s),
     LATCH_X12 => x12(s),
     LATCH_TEXT => c40(s, true),
     LATCH_EDIFACT => Ok(edifact(s)),
     // Some encoders end the data with the codeword 254.
-    _ => if (w == UNLATCH && s.at == s.words.len()) { Ok(s) } else { Err(BadData) },
+    _ => if w == UNLATCH && s.at == s.words.len() { Ok(s) } else { Err(BadData) },
   };
 }
 
 // The stream after the control codeword `w` of the ASCII encodation.
 function control(own s: Stream, w: i32): Result[Stream, DataMatrixError] {
-  return match (w) {
+  return match w {
     PAD => Ok(Stream { ...s, done: true }),
     FNC1_WORD => Ok(fnc1(s)),
     APPEND_WORD => structured_append(s),
@@ -945,21 +945,21 @@ function control(own s: Stream, w: i32): Result[Stream, DataMatrixError] {
 // What the data codewords `words` hold.
 function parse(words: u8[]): Result[Stream, DataMatrixError] {
   let s = Stream { words: words, at: 0, done: false, parts: [], eci: -1, bytes: [], upper: false, fnc1: Off, append: None, programming: false, first: 0, trailer: false };
-  while (!s.done && s.at < s.words.len()) {
+  while !s.done && s.at < s.words.len() {
     let w = s.peek(0);
     s = Stream { ...s, at: s.at + 1 };
-    if (w == 0) {
+    if w == 0 {
       return Err(BadData);
     }
-    if (w <= 128) {
+    if w <= 128 {
       s = s.put(w - 1);
-    } else if (w >= 130 && w <= 229) {
+    } else if w >= 130 && w <= 229 {
       s = s.put(48 + (w - 130) / 10).put(48 + (w - 130) % 10);
     } else {
       s = control(s, w)?;
     }
   }
-  if (s.trailer) {
+  if s.trailer {
     s = s.put_text("\x1e\x04");
   }
   return Ok(s);
@@ -974,13 +974,13 @@ function parse(words: u8[]): Result[Stream, DataMatrixError] {
 // modules row by row, and true is a dark module.
 pub function decode(rows: i32, cols: i32, modules: [bool]): Result[Reading, DataMatrixError] {
   let k = size_of(rows, cols);
-  if (k < 0 || modules.len() != rows * cols) {
+  if k < 0 || modules.len() != rows * cols {
     return Err(BadSize);
   }
   let words = codewords(k, modules);
   let fixed = correct(k, words, true);
   // Only the symbol of 144 by 144 modules has a second sequence.
-  let (data, corrected) = (if (fixed.is_err() && DATA[k] % BLOCKS[k] != 0) { correct(k, words, false) } else { fixed })?;
+  let (data, corrected) = (if fixed.is_err() && DATA[k] % BLOCKS[k] != 0 { correct(k, words, false) } else { fixed })?;
   let s = parse(data)?;
   return Ok(Reading { rows: rows, cols: cols, parts: s.flushed(), fnc1: s.fnc1, append: s.append, programming: s.programming, corrected: corrected });
 }

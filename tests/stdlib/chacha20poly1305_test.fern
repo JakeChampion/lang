@@ -20,7 +20,7 @@ function xor_bytes(key: [u8], nonce: [u8], counter: u32, data: [u8]): Result[u8[
 }
 
 function shown(r: Result[u8[], aead.AeadError]): string {
-  match (r) {
+  match r {
     Ok(b) => {
       return hex.encode(b);
     },
@@ -34,7 +34,7 @@ function shown(r: Result[u8[], aead.AeadError]): string {
 function key_seq(from: i32): u8[] {
   let k: u8[] = [];
   let i = 0;
-  while (i < 32) {
+  while i < 32 {
     k = k.append((from + i) as u8);
     i += 1;
   }
@@ -110,7 +110,7 @@ function test_seal_empty(): test.TestOutcome {
 function long_plaintext(): u8[] {
   let pt: u8[] = [];
   let i = 0;
-  while (i < 200) {
+  while i < 200 {
     pt = pt.append((i * 7 & 255) as u8);
     i += 1;
   }
@@ -120,7 +120,7 @@ function long_plaintext(): u8[] {
 function long_aad(): u8[] {
   let a: u8[] = [];
   let i = 0;
-  while (i < 17) {
+  while i < 17 {
     a = a.append(i as u8);
     i += 1;
   }
@@ -140,9 +140,9 @@ function test_open_long(): test.TestOutcome {
 }
 
 function forged(r: Result[u8[], aead.AeadError]): bool {
-  match (r) {
+  match r {
     Err(e) => {
-      match (e) {
+      match e {
         aead.Forged => {
           return true;
         },
@@ -161,16 +161,16 @@ function forged(r: Result[u8[], aead.AeadError]): bool {
 function test_open_refuses(): test.TestOutcome {
   let sealed = __codec_bytes(hex.decode(rfc_sealed()));
   let last = sealed.len() - 1;
-  if (!forged(open_bytes(key_seq(128), aead_nonce(), sealed.with(last, sealed[last] ^ 1 as u8), aead_aad()))) {
+  if !forged(open_bytes(key_seq(128), aead_nonce(), sealed.with(last, sealed[last] ^ 1 as u8), aead_aad())) {
     return test.fail("a flipped tag bit opened");
   }
-  if (!forged(open_bytes(key_seq(128), aead_nonce(), sealed.with(0, sealed[0] ^ 128 as u8), aead_aad()))) {
+  if !forged(open_bytes(key_seq(128), aead_nonce(), sealed.with(0, sealed[0] ^ 128 as u8), aead_aad())) {
     return test.fail("a flipped ciphertext bit opened");
   }
-  if (!forged(open_bytes(key_seq(128), aead_nonce(), sealed, "other".bytes()))) {
+  if !forged(open_bytes(key_seq(128), aead_nonce(), sealed, "other".bytes())) {
     return test.fail("other additional data opened");
   }
-  if (!forged(open_bytes(key_seq(128), aead_nonce(), __codec_bytes(hex.decode("00112233")), aead_aad()))) {
+  if !forged(open_bytes(key_seq(128), aead_nonce(), __codec_bytes(hex.decode("00112233")), aead_aad())) {
     return test.fail("a message shorter than a tag opened");
   }
   return test.pass();
@@ -178,10 +178,10 @@ function test_open_refuses(): test.TestOutcome {
 
 function test_lengths(): test.TestOutcome {
   let none: u8[] = [];
-  if (shown(seal_bytes(__codec_bytes(hex.decode("0011")), aead_nonce(), none, none)) != "aead: the key is 2 bytes, the wrong length for this cipher") {
+  if shown(seal_bytes(__codec_bytes(hex.decode("0011")), aead_nonce(), none, none)) != "aead: the key is 2 bytes, the wrong length for this cipher" {
     return test.fail("a short key was not refused by its length");
   }
-  if (shown(open_bytes(key_seq(0), __codec_bytes(hex.decode("00")), none, none)) != "aead: the nonce is 1 bytes, want 12") {
+  if shown(open_bytes(key_seq(0), __codec_bytes(hex.decode("00")), none, none)) != "aead: the nonce is 1 bytes, want 12" {
     return test.fail("a short message with a 1-byte nonce was not refused by the nonce");
   }
   return test.assert_eq(shown(seal_bytes(key_seq(0), __codec_bytes(hex.decode("00")), none, none)), "aead: the nonce is 1 bytes, want 12");
@@ -191,20 +191,20 @@ function test_key_built_once(): test.TestOutcome {
   let Ok(k) = chacha20poly1305.key(key_seq(128)) else {
     return test.fail("a 32-byte key was refused");
   };
-  if (shown(k.seal(aead_nonce(), sunscreen(), aead_aad())) != rfc_sealed()) {
+  if shown(k.seal(aead_nonce(), sunscreen(), aead_aad())) != rfc_sealed() {
     return test.fail("the key sealed differently");
   }
-  if (shown(k.open(aead_nonce(), __codec_bytes(hex.decode(rfc_sealed())), aead_aad())) != hex.encode(sunscreen())) {
+  if shown(k.open(aead_nonce(), __codec_bytes(hex.decode(rfc_sealed())), aead_aad())) != hex.encode(sunscreen()) {
     return test.fail("the key opened differently");
   }
   let none: u8[] = [];
-  if (shown(k.seal(aead_nonce(), none, none)) != "a0784d7a4716f3feb4f64e7f4b39bf04") {
+  if shown(k.seal(aead_nonce(), none, none)) != "a0784d7a4716f3feb4f64e7f4b39bf04" {
     return test.fail("the key sealed a second message differently");
   }
-  if (shown(k.seal(__codec_bytes(hex.decode("00")), none, none)) != "aead: the nonce is 1 bytes, want 12") {
+  if shown(k.seal(__codec_bytes(hex.decode("00")), none, none)) != "aead: the nonce is 1 bytes, want 12" {
     return test.fail("the key took a 1-byte nonce");
   }
-  match (chacha20poly1305.key(key_seq(0)[0:31])) {
+  match chacha20poly1305.key(key_seq(0)[0:31]) {
     Ok(_) => {
       return test.fail("a 31-byte key was built");
     },
@@ -249,7 +249,7 @@ function sealed_in_place(seq: u64): Result[u8[], aead.AeadError] {
 function round_trip(seal_seq: u64, flip: i32, open_seq: u64): Result[u8[], aead.AeadError] {
   let n = sunscreen().len();
   let sealed = sealed_in_place(seal_seq)?;
-  if (flip >= 0) {
+  if flip >= 0 {
     sealed = sealed.with(flip, sealed[flip] ^ 1 as u8);
   }
   return chacha20poly1305.key(key_seq(128))?.open_in_place(rfc_iv(), open_seq, sealed, n + 16, 12, 0, n);
@@ -258,12 +258,12 @@ function round_trip(seal_seq: u64, flip: i32, open_seq: u64): Result[u8[], aead.
 function test_in_place_refuses_an_overlap(): test.TestOutcome {
   let n = sunscreen().len();
   let overlap = "aead: the additional data overlaps the text or its tag";
-  match (chacha20poly1305.key(key_seq(128))) {
+  match chacha20poly1305.key(key_seq(128)) {
     Ok(k) => {
-      if (shown(k.seal_in_place(rfc_iv(), rfc_seq(), laid(), n - 4, 12, 0, n)) != overlap) {
+      if shown(k.seal_in_place(rfc_iv(), rfc_seq(), laid(), n - 4, 12, 0, n)) != overlap {
         return test.fail("seal: the additional data starts in the text");
       }
-      if (shown(k.seal_in_place(rfc_iv(), rfc_seq(), laid(), n + 8, 12, 0, n)) != overlap) {
+      if shown(k.seal_in_place(rfc_iv(), rfc_seq(), laid(), n + 8, 12, 0, n)) != overlap {
         return test.fail("seal: the additional data starts in the tag");
       }
       return test.assert_eq(shown(k.open_in_place(rfc_iv(), rfc_seq(), laid(), 0, 12, 4, n - 4)), overlap);
@@ -276,7 +276,7 @@ function test_in_place_refuses_an_overlap(): test.TestOutcome {
 }
 
 function opened(r: Result[u8[], aead.AeadError]): string {
-  match (r) {
+  match r {
     Ok(b) => {
       return hex.encode(b[0:sunscreen().len()]);
     },
@@ -289,17 +289,17 @@ function opened(r: Result[u8[], aead.AeadError]): string {
 
 function test_in_place(): test.TestOutcome {
   let n = sunscreen().len();
-  if (shown(sealed_in_place(rfc_seq())) != rfc_sealed() + hex.encode(aead_aad())) {
+  if shown(sealed_in_place(rfc_seq())) != rfc_sealed() + hex.encode(aead_aad()) {
     return test.fail("seal_in_place");
   }
   let forged = "aead: the message does not verify";
-  if (opened(round_trip(rfc_seq(), -1, rfc_seq() + 1 as u64)) != forged) {
+  if opened(round_trip(rfc_seq(), -1, rfc_seq() + 1 as u64)) != forged {
     return test.fail("the next sequence number");
   }
-  if (opened(round_trip(rfc_seq(), n + 3, rfc_seq())) != forged) {
+  if opened(round_trip(rfc_seq(), n + 3, rfc_seq())) != forged {
     return test.fail("a changed tag");
   }
-  if (opened(round_trip(rfc_seq(), n + 16 + 2, rfc_seq())) != forged) {
+  if opened(round_trip(rfc_seq(), n + 16 + 2, rfc_seq())) != forged {
     return test.fail("changed aad");
   }
   return test.assert_eq(opened(round_trip(rfc_seq(), -1, rfc_seq())), hex.encode(sunscreen()));
@@ -319,7 +319,7 @@ function test_counter_range(): test.TestOutcome {
   let last = shown(xor_bytes(key, nonce, 4294967295, filled(64, 0 as u8)));
   let past = shown(xor_bytes(key, nonce, 4294967295, filled(65, 0 as u8)));
   let far = shown(xor_bytes(key, nonce, 4294967294, filled(150, 0 as u8)));
-  if (last.len() != 128) {
+  if last.len() != 128 {
     return test.fail("the last block is in range: " + last);
   }
   return test.assert_eq(past + "|" + far, "aead: the data needs more blocks than the 32-bit block counter has left|aead: the data needs more blocks than the 32-bit block counter has left");
@@ -372,7 +372,7 @@ function ref_xor(key: [u8], nonce: [u8], counter: u32, data: [u8]): u8[] {
   let out = __alloc_u8(data.len());
   let ks: u32[] = [];
   for i in 0..data.len() {
-    if (i % 64 == 0) {
+    if i % 64 == 0 {
       ks = ref_block(st);
       st = st.with(12, st[12] + 1);
     }
@@ -402,11 +402,11 @@ function lengths(): i32[] {
 }
 
 function same(a: [u8], b: [u8]): bool {
-  if (a.len() != b.len()) {
+  if a.len() != b.len() {
     return false;
   }
   for i in 0..a.len() {
-    if (a[i] != b[i]) {
+    if a[i] != b[i] {
       return false;
     }
   }
@@ -424,7 +424,7 @@ function test_xor_lengths(): test.TestOutcome {
     let Ok(got) = k.chacha20_xor(nonce, 7, data) else {
       return test.fail("length " + n.to_string() + " was refused");
     };
-    if (!same(got, ref_xor(key, nonce, 7, data))) {
+    if !same(got, ref_xor(key, nonce, 7, data)) {
       return test.fail("length " + n.to_string() + " differs from the scalar reference");
     }
   }
@@ -465,13 +465,13 @@ function test_seal_lengths(): test.TestOutcome {
     let Ok(tag) = chacha20poly1305.poly1305(ref_xor(key, nonce, 0, __alloc_u8(32)), mac_data(aad, ct)) else {
       return test.fail("poly1305 refused its key");
     };
-    if (!same(sealed[0:n], ct) || !same(sealed[n:n + 16], tag)) {
+    if !same(sealed[0:n], ct) || !same(sealed[n:n + 16], tag) {
       return test.fail("length " + n.to_string() + " sealed differently from the scalar reference");
     }
     let Ok(opened) = k.open(nonce, sealed, aad) else {
       return test.fail("length " + n.to_string() + " did not open");
     };
-    if (!same(opened, data)) {
+    if !same(opened, data) {
       return test.fail("length " + n.to_string() + " opened differently");
     }
   }
@@ -488,10 +488,10 @@ function ref_poly1305(key: [u8], msg: [u8]): u8[] {
   let r: u64[] = [(t0 & 0x3ffffff) as u64, ((t0 >> 26 | t1 << 6) & 0x3ffff03) as u64, ((t1 >> 20 | t2 << 12) & 0x3ffc0ff) as u64, ((t2 >> 14 | t3 << 18) & 0x3f03fff) as u64, (t3 >> 8 & 0x00fffff) as u64];
   let h: u64[] = [0, 0, 0, 0, 0];
   let at = 0;
-  while (at < msg.len()) {
+  while at < msg.len() {
     let block = __alloc_u8(17);
     let n = msg.len() - at;
-    if (n > 16) {
+    if n > 16 {
       n = 16;
     }
     block = __bytes_into(block, 0, msg, at, n).with(n, 1 as u8);
@@ -508,7 +508,7 @@ function ref_poly1305(key: [u8], msg: [u8]): u8[] {
       for j in 0..5 {
         let k = (i + j) % 5;
         let rj = r[j];
-        if (i + j >= 5) {
+        if i + j >= 5 {
           rj = rj * 5;
         }
         d = d.with(k, d[k] + h[i] * rj);
@@ -527,7 +527,7 @@ function ref_poly1305(key: [u8], msg: [u8]): u8[] {
   let c: u64 = 0;
   for i in 1..6 {
     let v = h[i % 5] + c;
-    if (i == 5) {
+    if i == 5 {
       v = h[0] + c * 5;
     }
     h = h.with(i % 5, v & 0x3ffffff);
@@ -542,7 +542,7 @@ function ref_poly1305(key: [u8], msg: [u8]): u8[] {
     c = v >> 26;
   }
   let take_g = c == 1 as u64;
-  if (take_g) {
+  if take_g {
     h = g;
   }
   let lo = h[0] | h[1] << 26 | h[2] << 52;
@@ -551,7 +551,7 @@ function ref_poly1305(key: [u8], msg: [u8]): u8[] {
   let s1 = le32(key, 24) as u64 | le32(key, 28) as u64 << 32;
   let w0 = lo + s0;
   let w1 = hi + s1;
-  if (w0 < lo) {
+  if w0 < lo {
     w1 = w1 + 1;
   }
   let tag = __alloc_u8(16);
@@ -589,14 +589,14 @@ function ref64_poly1305(key: [u8], msg: [u8]): u8[] {
   let h1: u64 = 0;
   let h2: u64 = 0;
   let at = 0;
-  while (at < msg.len()) {
+  while at < msg.len() {
     let n = msg.len() - at;
     let hibit: u64 = 1;
-    if (n > 16) {
+    if n > 16 {
       n = 16;
     }
     let block = __bytes_into(__alloc_u8(16), 0, msg, at, n);
-    if (n < 16) {
+    if n < 16 {
       block = block.with(n, 1 as u8);
       hibit = 0;
     }
@@ -668,7 +668,7 @@ function test_poly1305_lengths(): test.TestOutcome {
       let Ok(got) = chacha20poly1305.poly1305(keys[k], msg) else {
         return test.fail("a 32-byte key was refused");
       };
-      if (!same(got, ref64_poly1305(keys[k], msg))) {
+      if !same(got, ref64_poly1305(keys[k], msg)) {
         return test.fail("length " + n.to_string() + " differs from the 64-bit reference under key " + hex.encode(keys[k]));
       }
     }
@@ -679,7 +679,7 @@ function test_poly1305_lengths(): test.TestOutcome {
         let Ok(got) = chacha20poly1305.poly1305(key, msg) else {
           return test.fail("a 32-byte key was refused");
         };
-        if (!same(got, ref_poly1305(key, msg))) {
+        if !same(got, ref_poly1305(key, msg)) {
           return test.fail("length " + n.to_string() + " differs from the 26-bit reference under key " + hex.encode(key));
         }
       }
@@ -698,16 +698,16 @@ function test_xchacha(): test.TestOutcome {
   let Ok(sealed) = k.seal_xchacha(nonce, sunscreen(), aead_aad()) else {
     return test.fail("seal");
   };
-  if (hex.encode(sealed) != expected) {
+  if hex.encode(sealed) != expected {
     return test.fail("ciphertext and tag");
   }
-  if (k.open_xchacha(nonce, sealed, []).is_ok()) {
+  if k.open_xchacha(nonce, sealed, []).is_ok() {
     return test.fail("wrong additional data");
   }
-  if (k.seal_xchacha(nonce[0:23], [], []).is_ok() || k.open_xchacha([], sealed, []).is_ok()) {
+  if k.seal_xchacha(nonce[0:23], [], []).is_ok() || k.open_xchacha([], sealed, []).is_ok() {
     return test.fail("wrong nonce length");
   }
-  if (shown(k.open_prefixed(nonce.concat(sealed), aead_aad())) != hex.encode(sunscreen())) {
+  if shown(k.open_prefixed(nonce.concat(sealed), aead_aad())) != hex.encode(sunscreen()) {
     return test.fail("draft vector with the nonce prefix");
   }
   return test.assert_eq(shown(k.open_xchacha(nonce, sealed, aead_aad())), hex.encode(sunscreen()));
@@ -723,10 +723,10 @@ function test_random_nonce(): test.TestOutcome {
   let Ok(second) = k.seal_random([], []) else {
     return test.fail("seal again");
   };
-  if (first.len() != 40 || second.len() != 40 || hex.encode(first[0:24]) == hex.encode(second[0:24])) {
+  if first.len() != 40 || second.len() != 40 || hex.encode(first[0:24]) == hex.encode(second[0:24]) {
     return test.fail("fresh nonce prefix");
   }
-  if (k.open_prefixed(first[0:39], []).is_ok() || k.open_prefixed(first.with(0, first[0] ^ 1u8), []).is_ok()) {
+  if k.open_prefixed(first[0:39], []).is_ok() || k.open_prefixed(first.with(0, first[0] ^ 1u8), []).is_ok() {
     return test.fail("damaged envelope");
   }
   return test.assert_eq(shown(k.open_prefixed(first, [])), "");
@@ -759,7 +759,7 @@ function main(): i32 {
 }
 
 function __codec_bytes(value: Result[u8[], codec.DecodeError]): u8[] {
-  match (value) {
+  match value {
     Ok(bytes) => {
       return bytes;
     },

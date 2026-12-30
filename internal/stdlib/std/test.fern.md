@@ -179,12 +179,12 @@ pub function new_filtered(suite: string, filter: string): TestRunner {
 
 pub function parse_filter_from_args(argv: string[]): string {
   let i = 0;
-  while (i < argv.len()) {
+  while i < argv.len() {
     let a = argv[i];
-    if (a == "--filter" && i + 1 < argv.len()) {
+    if a == "--filter" && i + 1 < argv.len() {
       return argv[i + 1];
     }
-    if (a.starts_with("--filter=")) {
+    if a.starts_with("--filter=") {
       return slice_unchecked(a, 9, a.len()).to_owned();
     }
     i += 1;
@@ -203,8 +203,8 @@ pub function (r: TestRunner) with_fail_fast(): TestRunner {
 
 pub function parse_fail_fast_from_args(argv: string[]): bool {
   let i = 0;
-  while (i < argv.len()) {
-    if (argv[i] == "--fail-fast") {
+  while i < argv.len() {
+    if argv[i] == "--fail-fast" {
       return true;
     }
     i += 1;
@@ -223,8 +223,8 @@ pub function (r: TestRunner) with_quiet(): TestRunner {
 
 pub function parse_quiet_from_args(argv: string[]): bool {
   let i = 0;
-  while (i < argv.len()) {
-    if (argv[i] == "--quiet") {
+  while i < argv.len() {
+    if argv[i] == "--quiet" {
       return true;
     }
     i += 1;
@@ -239,17 +239,17 @@ pub function new_verbose(suite: string): TestRunner {
 
 pub function (r: TestRunner) it(name: string, body: () => TestOutcome): TestRunner {
   let display = r.prefix + name;
-  if (r.filter.len() > 0 && !display.contains(r.filter)) {
+  if r.filter.len() > 0 && !display.contains(r.filter) {
     return r.skip(name, "filtered out (--filter=" + r.filter + ")");
   }
-  if (r.fail_fast && r.failed > 0) {
+  if r.fail_fast && r.failed > 0 {
     return r.skip(name, "fail-fast: prior case failed");
   }
   let idx = r.emitted.get() + 1;
   r.emitted.set(idx);
-  match (body()) {
+  match body() {
     Pass => {
-      if (!r.quiet) {
+      if !r.quiet {
         print("ok " + idx.to_string() + " - " + display);
       }
       return TestRunner { ...r, passed: r.passed + 1 };
@@ -270,7 +270,7 @@ pub function (r: TestRunner) skip(name: string, reason: string): TestRunner {
   let idx = r.emitted.get() + 1;
   r.emitted.set(idx);
   let display = r.prefix + name;
-  if (!r.quiet) {
+  if !r.quiet {
     print("ok " + idx.to_string() + " - " + display + " # SKIP " + reason);
   }
   let sr = r.skip_reasons.append(display + ": " + reason);
@@ -278,7 +278,7 @@ pub function (r: TestRunner) skip(name: string, reason: string): TestRunner {
 }
 
 pub function (r: TestRunner) skip_if(cond: bool, name: string, reason: string, body: () => TestOutcome): TestRunner {
-  if (cond) {
+  if cond {
     return r.skip(name, reason);
   }
   return r.it(name, body);
@@ -310,7 +310,7 @@ pub function (r: TestRunner) subsuite(name: string): TestRunner {
 function __append_all(dst: string[], src: string[]): string[] {
   let out = dst;
   let i = 0;
-  while (i < src.len()) {
+  while i < src.len() {
     out = out.append(src[i]);
     i += 1;
   }
@@ -355,11 +355,11 @@ pub function (r: TestRunner) log_kv[T: cmp.Display](key: string, value: T): Test
 pub function (r: TestRunner) finish(): i32 {
   let accounted = r.passed + r.failed + r.skipped;
   let total = r.emitted.get();
-  if (accounted > total) {
+  if accounted > total {
     total = accounted;
   }
   let failed = r.failed;
-  if (r.emitted_failed.get() > failed) {
+  if r.emitted_failed.get() > failed {
     failed = r.emitted_failed.get();
   }
   let dropped = total - accounted;
@@ -367,25 +367,25 @@ pub function (r: TestRunner) finish(): i32 {
   print("# tests " + total.to_string());
   print("# pass " + (total - failed - r.skipped).to_string());
   print("# fail " + failed.to_string());
-  if (dropped > 0) {
+  if dropped > 0 {
     print("# WARNING: " + dropped.to_string() + " result(s) were discarded — a TestRunner returned by it() / skip() / merge() was not assigned back to the runner variable");
   }
-  if (r.skipped > 0) {
+  if r.skipped > 0 {
     print("# skip " + r.skipped.to_string());
   }
-  if (r.skipped > 0) {
+  if r.skipped > 0 {
     print("# skipped:");
     let j = 0;
-    while (j < r.skip_reasons.len()) {
+    while j < r.skip_reasons.len() {
       print("#   " + r.skip_reasons[j]);
       j += 1;
     }
   }
   let k = 0;
   let cleanup_errored = false;
-  while (k < r.cleanup_paths.len()) {
+  while k < r.cleanup_paths.len() {
     let p = r.cleanup_paths[k];
-    match (remove_dir_all(p)) {
+    match remove_dir_all(p) {
       Ok(_) => {},
       Err(_) => {
         print("# cleanup failed for " + p);
@@ -394,19 +394,19 @@ pub function (r: TestRunner) finish(): i32 {
     }
     k += 1;
   }
-  if (failed > 0) {
+  if failed > 0 {
     print("# failures:");
     let i = 0;
-    while (i < r.failures.len()) {
+    while i < r.failures.len() {
       print("#   " + r.failures[i]);
       i += 1;
     }
     return 1;
   }
-  if (dropped > 0) {
+  if dropped > 0 {
     return 1;
   }
-  if (cleanup_errored) {
+  if cleanup_errored {
     return 2;
   }
   return 0;
@@ -425,14 +425,14 @@ pub function unreachable(label: string): TestOutcome {
 }
 
 pub function assert_true(cond: bool): TestOutcome {
-  if (cond) {
+  if cond {
     return Pass;
   }
   return Fail("assert_true: condition was false");
 }
 
 pub function assert_false(cond: bool): TestOutcome {
-  if (!cond) {
+  if !cond {
     return Pass;
   }
   return Fail("assert_false: condition was true");
@@ -453,7 +453,7 @@ function __quoted(s: string): string {
 ```fern
 <<9 pub function assert_eq[T: cmp.Eq + cmp.Display](actual: T, expected: T): TestOutcome>>=
 pub function assert_eq[T: cmp.Eq + cmp.Display](actual: T, expected: T): TestOutcome {
-  if (actual.eq(expected)) {
+  if actual.eq(expected) {
     return Pass;
   }
   return Fail("assert_eq: expected " + __quoted(expected.to_string())
@@ -461,7 +461,7 @@ pub function assert_eq[T: cmp.Eq + cmp.Display](actual: T, expected: T): TestOut
 }
 
 pub function assert_neq[T: cmp.Eq + cmp.Display](actual: T, expected: T): TestOutcome {
-  if (!actual.eq(expected)) {
+  if !actual.eq(expected) {
     return Pass;
   }
   return Fail("assert_neq: expected != " + __quoted(expected.to_string())
@@ -469,7 +469,7 @@ pub function assert_neq[T: cmp.Eq + cmp.Display](actual: T, expected: T): TestOu
 }
 
 pub function assert_lt[T: cmp.Ord + cmp.Display](a: T, b: T): TestOutcome {
-  if (a.cmp(b) < 0) {
+  if a.cmp(b) < 0 {
     return Pass;
   }
   return Fail("assert_lt: expected " + __quoted(a.to_string())
@@ -477,7 +477,7 @@ pub function assert_lt[T: cmp.Ord + cmp.Display](a: T, b: T): TestOutcome {
 }
 
 pub function assert_le[T: cmp.Ord + cmp.Display](a: T, b: T): TestOutcome {
-  if (a.cmp(b) <= 0) {
+  if a.cmp(b) <= 0 {
     return Pass;
   }
   return Fail("assert_le: expected " + __quoted(a.to_string())
@@ -485,7 +485,7 @@ pub function assert_le[T: cmp.Ord + cmp.Display](a: T, b: T): TestOutcome {
 }
 
 pub function assert_gt[T: cmp.Ord + cmp.Display](a: T, b: T): TestOutcome {
-  if (a.cmp(b) > 0) {
+  if a.cmp(b) > 0 {
     return Pass;
   }
   return Fail("assert_gt: expected " + __quoted(a.to_string())
@@ -493,7 +493,7 @@ pub function assert_gt[T: cmp.Ord + cmp.Display](a: T, b: T): TestOutcome {
 }
 
 pub function assert_ge[T: cmp.Ord + cmp.Display](a: T, b: T): TestOutcome {
-  if (a.cmp(b) >= 0) {
+  if a.cmp(b) >= 0 {
     return Pass;
   }
   return Fail("assert_ge: expected " + __quoted(a.to_string())
@@ -501,20 +501,20 @@ pub function assert_ge[T: cmp.Ord + cmp.Display](a: T, b: T): TestOutcome {
 }
 
 pub function assert_eq_f64_near(actual: f64, expected: f64, epsilon: f64): TestOutcome {
-  if (actual != actual) {
+  if actual != actual {
     return Fail("assert_eq_f64_near: actual is NaN");
   }
-  if (expected != expected) {
+  if expected != expected {
     return Fail("assert_eq_f64_near: expected is NaN");
   }
-  if (actual == expected) {
+  if actual == expected {
     return Pass;
   }
   let diff = actual - expected;
-  if (diff < 0.0) {
+  if diff < 0.0 {
     diff = 0.0 - diff;
   }
-  if (diff <= epsilon) {
+  if diff <= epsilon {
     return Pass;
   }
   return Fail("assert_eq_f64_near: |" + actual.to_string()
@@ -527,25 +527,25 @@ pub function assert_eq_f32_near(actual: f32, expected: f32, epsilon: f32): TestO
 }
 
 pub function assert_eq_f64_rel(actual: f64, expected: f64, rel_tol: f64): TestOutcome {
-  if (actual != actual) {
+  if actual != actual {
     return Fail("assert_eq_f64_rel: actual is NaN");
   }
-  if (expected != expected) {
+  if expected != expected {
     return Fail("assert_eq_f64_rel: expected is NaN");
   }
-  if (actual == expected) {
+  if actual == expected {
     return Pass;
   }
   let diff = actual - expected;
-  if (diff < 0.0) {
+  if diff < 0.0 {
     diff = 0.0 - diff;
   }
   let denom = expected;
-  if (denom < 0.0) {
+  if denom < 0.0 {
     denom = 0.0 - denom;
   }
-  if (denom == 0.0) {
-    if (diff <= rel_tol) {
+  if denom == 0.0 {
+    if diff <= rel_tol {
       return Pass;
     }
     return Fail("assert_eq_f64_rel: |" + actual.to_string()
@@ -553,7 +553,7 @@ pub function assert_eq_f64_rel(actual: f64, expected: f64, rel_tol: f64): TestOu
       + " > rel_tol " + rel_tol.to_string());
   }
   let ratio = diff / denom;
-  if (ratio <= rel_tol) {
+  if ratio <= rel_tol {
     return Pass;
   }
   return Fail("assert_eq_f64_rel: |" + actual.to_string()
@@ -567,10 +567,10 @@ pub function assert_eq_f32_rel(actual: f32, expected: f32, rel_tol: f32): TestOu
 }
 
 pub function assert_eq_f64_exact(actual: f64, expected: f64): TestOutcome {
-  if (actual == expected) {
+  if actual == expected {
     return Pass;
   }
-  if (actual != actual || expected != expected) {
+  if actual != actual || expected != expected {
     return Fail("assert_eq_f64_exact: NaN involved (actual="
       + actual.to_string() + ", expected=" + expected.to_string() + ")");
   }
@@ -579,7 +579,7 @@ pub function assert_eq_f64_exact(actual: f64, expected: f64): TestOutcome {
 }
 
 pub function assert_is_nan_f64(v: f64): TestOutcome {
-  if (v != v) {
+  if v != v {
     return Pass;
   }
   return Fail("assert_is_nan_f64: expected NaN, got " + v.to_string());
@@ -591,42 +591,42 @@ pub function assert_is_nan_f64(v: f64): TestOutcome {
 ```fern
 <<10 pub function assert_is_nan_f32(v: f32): TestOutcome>>=
 pub function assert_is_nan_f32(v: f32): TestOutcome {
-  if (v != v) {
+  if v != v {
     return Pass;
   }
   return Fail("assert_is_nan_f32: expected NaN, got " + v.to_string());
 }
 
 pub function assert_contains(haystack: string, needle: string): TestOutcome {
-  if (haystack.contains(needle)) {
+  if haystack.contains(needle) {
     return Pass;
   }
   return Fail("assert_contains: \"" + haystack + "\" does not contain \"" + needle + "\"");
 }
 
 pub function assert_not_contains(haystack: string, needle: string): TestOutcome {
-  if (!haystack.contains(needle)) {
+  if !haystack.contains(needle) {
     return Pass;
   }
   return Fail("assert_not_contains: \"" + haystack + "\" contains \"" + needle + "\"");
 }
 
 pub function assert_starts_with(s: string, prefix: string): TestOutcome {
-  if (s.starts_with(prefix)) {
+  if s.starts_with(prefix) {
     return Pass;
   }
   return Fail("assert_starts_with: \"" + s + "\" does not start with \"" + prefix + "\"");
 }
 
 pub function assert_ends_with(s: string, suffix: string): TestOutcome {
-  if (s.ends_with(suffix)) {
+  if s.ends_with(suffix) {
     return Pass;
   }
   return Fail("assert_ends_with: \"" + s + "\" does not end with \"" + suffix + "\"");
 }
 
 pub function assert_eq_string_ci(actual: string, expected: string): TestOutcome {
-  if (actual.eq_ignore_ascii_case(expected)) {
+  if actual.eq_ignore_ascii_case(expected) {
     return Pass;
   }
   return Fail("assert_eq_string_ci: expected \"" + expected
@@ -634,7 +634,7 @@ pub function assert_eq_string_ci(actual: string, expected: string): TestOutcome 
 }
 
 pub function assert_neq_string_ci(actual: string, expected: string): TestOutcome {
-  if (!actual.eq_ignore_ascii_case(expected)) {
+  if !actual.eq_ignore_ascii_case(expected) {
     return Pass;
   }
   return Fail("assert_neq_string_ci: \"" + actual
@@ -642,7 +642,7 @@ pub function assert_neq_string_ci(actual: string, expected: string): TestOutcome
 }
 
 pub function assert_contains_ci(haystack: string, needle: string): TestOutcome {
-  if (haystack.contains_ci(needle)) {
+  if haystack.contains_ci(needle) {
     return Pass;
   }
   return Fail("assert_contains_ci: \"" + haystack
@@ -650,7 +650,7 @@ pub function assert_contains_ci(haystack: string, needle: string): TestOutcome {
 }
 
 pub function assert_starts_with_ci(s: string, prefix: string): TestOutcome {
-  if (s.starts_with_ci(prefix)) {
+  if s.starts_with_ci(prefix) {
     return Pass;
   }
   return Fail("assert_starts_with_ci: \"" + s
@@ -658,7 +658,7 @@ pub function assert_starts_with_ci(s: string, prefix: string): TestOutcome {
 }
 
 pub function assert_ends_with_ci(s: string, suffix: string): TestOutcome {
-  if (s.ends_with_ci(suffix)) {
+  if s.ends_with_ci(suffix) {
     return Pass;
   }
   return Fail("assert_ends_with_ci: \"" + s
@@ -666,14 +666,14 @@ pub function assert_ends_with_ci(s: string, suffix: string): TestOutcome {
 }
 
 pub function assert_empty_string(s: string): TestOutcome {
-  if (s.len() == 0) {
+  if s.len() == 0 {
     return Pass;
   }
   return Fail("assert_empty_string: expected \"\", got \"" + s + "\"");
 }
 
 pub function assert_non_empty_string(s: string): TestOutcome {
-  if (s.len() > 0) {
+  if s.len() > 0 {
     return Pass;
   }
   return Fail("assert_non_empty_string: string was empty");
@@ -681,7 +681,7 @@ pub function assert_non_empty_string(s: string): TestOutcome {
 
 pub function assert_string_count(haystack: string, needle: string, n: i32): TestOutcome {
   let got = haystack.count(needle);
-  if (got == n) {
+  if got == n {
     return Pass;
   }
   return Fail("assert_string_count: \"" + needle
@@ -691,8 +691,8 @@ pub function assert_string_count(haystack: string, needle: string, n: i32): Test
 
 pub function assert_sorted_asc[T: cmp.Ord + cmp.Display](arr: T[]): TestOutcome {
   let i = 1;
-  while (i < arr.len()) {
-    if (arr[i - 1].cmp(arr[i]) > 0) {
+  while i < arr.len() {
+    if arr[i - 1].cmp(arr[i]) > 0 {
       return Fail("assert_sorted_asc: inversion at index " + i.to_string()
         + ": " + arr[i - 1].to_string() + " > " + arr[i].to_string());
     }
@@ -703,8 +703,8 @@ pub function assert_sorted_asc[T: cmp.Ord + cmp.Display](arr: T[]): TestOutcome 
 
 pub function assert_sorted_desc[T: cmp.Ord + cmp.Display](arr: T[]): TestOutcome {
   let i = 1;
-  while (i < arr.len()) {
-    if (arr[i - 1].cmp(arr[i]) < 0) {
+  while i < arr.len() {
+    if arr[i - 1].cmp(arr[i]) < 0 {
       return Fail("assert_sorted_desc: inversion at index " + i.to_string()
         + ": " + arr[i - 1].to_string() + " < " + arr[i].to_string());
     }
@@ -715,8 +715,8 @@ pub function assert_sorted_desc[T: cmp.Ord + cmp.Display](arr: T[]): TestOutcome
 
 pub function assert_strictly_sorted_asc[T: cmp.Ord + cmp.Display](arr: T[]): TestOutcome {
   let i = 1;
-  while (i < arr.len()) {
-    if (arr[i - 1].cmp(arr[i]) >= 0) {
+  while i < arr.len() {
+    if arr[i - 1].cmp(arr[i]) >= 0 {
       return Fail("assert_strictly_sorted_asc: not strict at index " + i.to_string()
         + ": " + arr[i - 1].to_string() + " >= " + arr[i].to_string());
     }
@@ -732,10 +732,10 @@ pub function assert_strictly_sorted_asc[T: cmp.Ord + cmp.Display](arr: T[]): Tes
 <<11 pub function assert_unique[T: cmp.Eq + cmp.Display](arr: T[]): TestOutcome>>=
 pub function assert_unique[T: cmp.Eq + cmp.Display](arr: T[]): TestOutcome {
   let i = 0;
-  while (i < arr.len()) {
+  while i < arr.len() {
     let j = i + 1;
-    while (j < arr.len()) {
-      if (arr[i].eq(arr[j])) {
+    while j < arr.len() {
+      if arr[i].eq(arr[j]) {
         return Fail("assert_unique: duplicate value " + arr[i].to_string());
       }
       j += 1;
@@ -749,23 +749,23 @@ pub function assert_subset[T: cmp.Eq + cmp.Display](superset: T[], subset: T[]):
   let used: bool[] = [];
   let sn = superset.len();
   let i = 0;
-  while (i < sn) {
+  while i < sn {
     used = used.append(false);
     i += 1;
   }
   let j = 0;
-  while (j < subset.len()) {
+  while j < subset.len() {
     let want = subset[j];
     let matched = false;
     let k = 0;
-    while (k < sn && !matched) {
-      if (!used[k] && superset[k].eq(want)) {
+    while k < sn && !matched {
+      if !used[k] && superset[k].eq(want) {
         used = used.with(k, true);
         matched = true;
       }
       k += 1;
     }
-    if (!matched) {
+    if !matched {
       return Fail("assert_subset: " + want.to_string() + " not in superset (with required multiplicity)");
     }
     j += 1;
@@ -776,29 +776,29 @@ pub function assert_subset[T: cmp.Eq + cmp.Display](superset: T[], subset: T[]):
 pub function assert_set_eq[T: cmp.Eq + cmp.Display](actual: T[], expected: T[]): TestOutcome {
   let an = actual.len();
   let en = expected.len();
-  if (an != en) {
+  if an != en {
     return Fail("assert_set_eq: length differs - expected "
       + en.to_string() + ", got " + an.to_string());
   }
   let used: bool[] = [];
   let i = 0;
-  while (i < en) {
+  while i < en {
     used = used.append(false);
     i += 1;
   }
   let j = 0;
-  while (j < an) {
+  while j < an {
     let want = actual[j];
     let matched = false;
     let k = 0;
-    while (k < en && !matched) {
-      if (!used[k] && expected[k].eq(want)) {
+    while k < en && !matched {
+      if !used[k] && expected[k].eq(want) {
         used = used.with(k, true);
         matched = true;
       }
       k += 1;
     }
-    if (!matched) {
+    if !matched {
       return Fail("assert_set_eq: multiset differs - extra " + want.to_string());
     }
     j += 1;
@@ -808,7 +808,7 @@ pub function assert_set_eq[T: cmp.Eq + cmp.Display](actual: T[], expected: T[]):
 
 pub function assert_len[T](arr: T[], n: i32): TestOutcome {
   let got = arr.len();
-  if (got == n) {
+  if got == n {
     return Pass;
   }
   return Fail("assert_len: expected length " + n.to_string()
@@ -818,13 +818,13 @@ pub function assert_len[T](arr: T[], n: i32): TestOutcome {
 pub function assert_eq_array[T: cmp.Eq + cmp.Display](actual: T[], expected: T[]): TestOutcome {
   let an = actual.len();
   let en = expected.len();
-  if (an != en) {
+  if an != en {
     return Fail("assert_eq_array: length differs - expected "
       + en.to_string() + ", got " + an.to_string());
   }
   let i = 0;
-  while (i < an) {
-    if (!actual[i].eq(expected[i])) {
+  while i < an {
+    if !actual[i].eq(expected[i]) {
       return Fail("assert_eq_array: at index " + i.to_string()
         + " expected " + expected[i].to_string()
         + ", got " + actual[i].to_string());
@@ -836,11 +836,11 @@ pub function assert_eq_array[T: cmp.Eq + cmp.Display](actual: T[], expected: T[]
 
 pub function assert_at[T: cmp.Eq + cmp.Display](arr: T[], idx: i32, expected: T): TestOutcome {
   let n = arr.len();
-  if (idx < 0 || idx >= n) {
+  if idx < 0 || idx >= n {
     return Fail("assert_at: index " + idx.to_string()
       + " out of bounds (length " + n.to_string() + ")");
   }
-  if (arr[idx].eq(expected)) {
+  if arr[idx].eq(expected) {
     return Pass;
   }
   return Fail("assert_at: at index " + idx.to_string()
@@ -855,8 +855,8 @@ pub function assert_at[T: cmp.Eq + cmp.Display](arr: T[], idx: i32, expected: T)
 <<12 pub function assert_array_contains[T: cmp.Eq + cmp.Display](arr: T[], needle: T): TestOutcome>>=
 pub function assert_array_contains[T: cmp.Eq + cmp.Display](arr: T[], needle: T): TestOutcome {
   let i = 0;
-  while (i < arr.len()) {
-    if (arr[i].eq(needle)) {
+  while i < arr.len() {
+    if arr[i].eq(needle) {
       return Pass;
     }
     i += 1;
@@ -868,8 +868,8 @@ pub function assert_array_contains[T: cmp.Eq + cmp.Display](arr: T[], needle: T)
 
 pub function assert_array_not_contains[T: cmp.Eq + cmp.Display](arr: T[], needle: T): TestOutcome {
   let i = 0;
-  while (i < arr.len()) {
-    if (arr[i].eq(needle)) {
+  while i < arr.len() {
+    if arr[i].eq(needle) {
       return Fail("assert_array_not_contains: "
         + needle.to_string()
         + " unexpectedly present at index " + i.to_string());
@@ -881,27 +881,27 @@ pub function assert_array_not_contains[T: cmp.Eq + cmp.Display](arr: T[], needle
 
 pub function assert_at_f64(arr: f64[], idx: i32, expected: f64, epsilon: f64): TestOutcome {
   let n = arr.len();
-  if (idx < 0 || idx >= n) {
+  if idx < 0 || idx >= n {
     return Fail("assert_at_f64: index " + idx.to_string()
       + " out of bounds (length " + n.to_string() + ")");
   }
   let a = arr[idx];
-  if (a != a) {
+  if a != a {
     return Fail("assert_at_f64: at index " + idx.to_string()
       + " actual is NaN");
   }
-  if (expected != expected) {
+  if expected != expected {
     return Fail("assert_at_f64: at index " + idx.to_string()
       + " expected is NaN");
   }
-  if (a == expected) {
+  if a == expected {
     return Pass;
   }
   let diff = a - expected;
-  if (diff < 0.0) {
+  if diff < 0.0 {
     diff = 0.0 - diff;
   }
-  if (diff <= epsilon) {
+  if diff <= epsilon {
     return Pass;
   }
   return Fail("assert_at_f64: at index " + idx.to_string()
@@ -912,27 +912,27 @@ pub function assert_at_f64(arr: f64[], idx: i32, expected: f64, epsilon: f64): T
 
 pub function assert_at_f32(arr: f32[], idx: i32, expected: f32, epsilon: f32): TestOutcome {
   let n = arr.len();
-  if (idx < 0 || idx >= n) {
+  if idx < 0 || idx >= n {
     return Fail("assert_at_f32: index " + idx.to_string()
       + " out of bounds (length " + n.to_string() + ")");
   }
   let a = arr[idx];
-  if (a != a) {
+  if a != a {
     return Fail("assert_at_f32: at index " + idx.to_string()
       + " actual is NaN");
   }
-  if (expected != expected) {
+  if expected != expected {
     return Fail("assert_at_f32: at index " + idx.to_string()
       + " expected is NaN");
   }
-  if (a == expected) {
+  if a == expected {
     return Pass;
   }
   let diff = a as f64 - expected as f64;
-  if (diff < 0.0) {
+  if diff < 0.0 {
     diff = 0.0 - diff;
   }
-  if (diff <= epsilon as f64) {
+  if diff <= epsilon as f64 {
     return Pass;
   }
   return Fail("assert_at_f32: at index " + idx.to_string()
@@ -943,24 +943,24 @@ pub function assert_at_f32(arr: f32[], idx: i32, expected: f32, epsilon: f32): T
 pub function assert_eq_f64_array_near(actual: f64[], expected: f64[], epsilon: f64): TestOutcome {
   let an = actual.len();
   let en = expected.len();
-  if (an != en) {
+  if an != en {
     return Fail("assert_eq_f64_array_near: length differs - expected "
       + en.to_string() + ", got " + an.to_string());
   }
   let i = 0;
-  while (i < an) {
+  while i < an {
     let a = actual[i];
     let e = expected[i];
-    if (a != a || e != e) {
+    if a != a || e != e {
       return Fail("assert_eq_f64_array_near: NaN at index "
         + i.to_string());
     }
-    if (a != e) {
+    if a != e {
       let diff = a - e;
-      if (diff < 0.0) {
+      if diff < 0.0 {
         diff = 0.0 - diff;
       }
-      if (diff > epsilon) {
+      if diff > epsilon {
         return Fail("assert_eq_f64_array_near: at index "
           + i.to_string() + " |" + a.to_string()
           + " - " + e.to_string() + "| = " + diff.to_string()
@@ -980,24 +980,24 @@ pub function assert_eq_f64_array_near(actual: f64[], expected: f64[], epsilon: f
 pub function assert_eq_f32_array_near(actual: f32[], expected: f32[], epsilon: f32): TestOutcome {
   let an = actual.len();
   let en = expected.len();
-  if (an != en) {
+  if an != en {
     return Fail("assert_eq_f32_array_near: length differs - expected "
       + en.to_string() + ", got " + an.to_string());
   }
   let i = 0;
-  while (i < an) {
+  while i < an {
     let a = actual[i];
     let e = expected[i];
-    if (a != a || e != e) {
+    if a != a || e != e {
       return Fail("assert_eq_f32_array_near: NaN at index "
         + i.to_string());
     }
-    if (a != e) {
+    if a != e {
       let diff = a as f64 - e as f64;
-      if (diff < 0.0) {
+      if diff < 0.0 {
         diff = 0.0 - diff;
       }
-      if (diff > epsilon as f64) {
+      if diff > epsilon as f64 {
         return Fail("assert_eq_f32_array_near: at index "
           + i.to_string() + " |" + a.to_string()
           + " - " + e.to_string() + "| > epsilon "
@@ -1010,14 +1010,14 @@ pub function assert_eq_f32_array_near(actual: f32[], expected: f32[], epsilon: f
 }
 
 pub function assert_exit(actual: ProcessResult, expected: i32): TestOutcome {
-  if (actual.exit_code == expected) {
+  if actual.exit_code == expected {
     return Pass;
   }
   let tail = "";
-  if (actual.stdout.len() > 0) {
+  if actual.stdout.len() > 0 {
     tail = tail + "\n  stdout: " + actual.stdout;
   }
-  if (actual.stderr.len() > 0) {
+  if actual.stderr.len() > 0 {
     tail = tail + "\n  stderr: " + actual.stderr;
   }
   return Fail("assert_exit: expected " + expected.to_string()
@@ -1025,7 +1025,7 @@ pub function assert_exit(actual: ProcessResult, expected: i32): TestOutcome {
 }
 
 pub function assert_stdout_eq(actual: ProcessResult, expected: string): TestOutcome {
-  if (actual.stdout == expected) {
+  if actual.stdout == expected {
     return Pass;
   }
   return Fail("assert_stdout_eq: expected \"" + expected
@@ -1033,7 +1033,7 @@ pub function assert_stdout_eq(actual: ProcessResult, expected: string): TestOutc
 }
 
 pub function assert_stderr_eq(actual: ProcessResult, expected: string): TestOutcome {
-  if (actual.stderr == expected) {
+  if actual.stderr == expected {
     return Pass;
   }
   return Fail("assert_stderr_eq: expected \"" + expected
@@ -1041,7 +1041,7 @@ pub function assert_stderr_eq(actual: ProcessResult, expected: string): TestOutc
 }
 
 pub function assert_stdout_contains(actual: ProcessResult, needle: string): TestOutcome {
-  if (actual.stdout.contains(needle)) {
+  if actual.stdout.contains(needle) {
     return Pass;
   }
   return Fail("assert_stdout_contains: stdout does not contain \""
@@ -1049,7 +1049,7 @@ pub function assert_stdout_contains(actual: ProcessResult, needle: string): Test
 }
 
 pub function assert_stderr_contains(actual: ProcessResult, needle: string): TestOutcome {
-  if (actual.stderr.contains(needle)) {
+  if actual.stderr.contains(needle) {
     return Pass;
   }
   return Fail("assert_stderr_contains: stderr does not contain \""
@@ -1057,10 +1057,10 @@ pub function assert_stderr_contains(actual: ProcessResult, needle: string): Test
 }
 
 pub function assert_process(actual: ProcessResult, expected_exit: i32, stdout_substr: string): TestOutcome {
-  if (actual.exit_code != expected_exit) {
+  if actual.exit_code != expected_exit {
     return assert_exit(actual, expected_exit);
   }
-  if (stdout_substr.len() > 0 && !actual.stdout.contains(stdout_substr)) {
+  if stdout_substr.len() > 0 && !actual.stdout.contains(stdout_substr) {
     return Fail("assert_process: exit " + expected_exit.to_string()
       + " ok, but stdout missing \"" + stdout_substr
       + "\"\n  stdout: " + actual.stdout);
@@ -1073,7 +1073,7 @@ pub function assert_exit_zero(actual: ProcessResult): TestOutcome {
 }
 
 pub function assert_exit_nonzero(actual: ProcessResult): TestOutcome {
-  if (actual.exit_code != 0) {
+  if actual.exit_code != 0 {
     return Pass;
   }
   return Fail("assert_exit_nonzero: process exited 0, expected non-zero");
@@ -1089,7 +1089,7 @@ pub function assert_stderr_lines(actual: ProcessResult, expected_lines: string[]
 
 pub function assert_stdout_line_count(actual: ProcessResult, n: i32): TestOutcome {
   let got = actual.stdout.lines().len();
-  if (got == n) {
+  if got == n {
     return Pass;
   }
   return Fail("assert_stdout_line_count: got " + got.to_string()
@@ -1098,7 +1098,7 @@ pub function assert_stdout_line_count(actual: ProcessResult, n: i32): TestOutcom
 
 pub function assert_stderr_line_count(actual: ProcessResult, n: i32): TestOutcome {
   let got = actual.stderr.lines().len();
-  if (got == n) {
+  if got == n {
     return Pass;
   }
   return Fail("assert_stderr_line_count: got " + got.to_string()
@@ -1112,8 +1112,8 @@ pub function assert_stderr_line_count(actual: ProcessResult, n: i32): TestOutcom
 <<14 pub function assert_contains_all(haystack: string, needles: string[]): TestOutcome>>=
 pub function assert_contains_all(haystack: string, needles: string[]): TestOutcome {
   let i = 0;
-  while (i < needles.len()) {
-    if (!haystack.contains(needles[i])) {
+  while i < needles.len() {
+    if !haystack.contains(needles[i]) {
       return Fail("assert_contains_all: missing \"" + needles[i]
         + "\" in:\n  " + haystack);
     }
@@ -1123,12 +1123,12 @@ pub function assert_contains_all(haystack: string, needles: string[]): TestOutco
 }
 
 pub function assert_contains_any(haystack: string, needles: string[]): TestOutcome {
-  if (needles.len() == 0) {
+  if needles.len() == 0 {
     return Fail("assert_contains_any: empty needles list");
   }
   let i = 0;
-  while (i < needles.len()) {
-    if (haystack.contains(needles[i])) {
+  while i < needles.len() {
+    if haystack.contains(needles[i]) {
       return Pass;
     }
     i += 1;
@@ -1140,7 +1140,7 @@ pub function assert_contains_any(haystack: string, needles: string[]): TestOutco
 pub function assert_contains_in_order(haystack: string, needles: string[]): TestOutcome {
   let cursor = 0;
   let i = 0;
-  while (i < needles.len()) {
+  while i < needles.len() {
     let rest = slice_unchecked(haystack, cursor, haystack.len());
     let Some(idx) = rest.index_of(needles[i]) else {
       return Fail("assert_contains_in_order: \"" + needles[i]
@@ -1162,17 +1162,17 @@ function __diff_lines(a: string, b: string): i32 {
   let a_lines = a.lines();
   let b_lines = b.lines();
   let n = a_lines.len();
-  if (b_lines.len() < n) {
+  if b_lines.len() < n {
     n = b_lines.len();
   }
   let i = 0;
-  while (i < n) {
-    if (a_lines[i] != b_lines[i]) {
+  while i < n {
+    if a_lines[i] != b_lines[i] {
       return i + 1;
     }
     i += 1;
   }
-  if (a_lines.len() != b_lines.len()) {
+  if a_lines.len() != b_lines.len() {
     return n + 1;
   }
   return 0;
@@ -1184,7 +1184,7 @@ function __diff_lines(a: string, b: string): i32 {
 ```fern
 <<16 pub function assert_eq_string_diff(actual: string, expected: string): TestOutcome>>=
 pub function assert_eq_string_diff(actual: string, expected: string): TestOutcome {
-  if (actual == expected) {
+  if actual == expected {
     return Pass;
   }
   let line_no = __diff_lines(expected, actual);
@@ -1193,10 +1193,10 @@ pub function assert_eq_string_diff(actual: string, expected: string): TestOutcom
   let actual_line = "<past end>";
   let expected_line = "<past end>";
   let ix = line_no - 1;
-  if (ix >= 0 && ix < a_lines.len()) {
+  if ix >= 0 && ix < a_lines.len() {
     actual_line = a_lines[ix];
   }
-  if (ix >= 0 && ix < e_lines.len()) {
+  if ix >= 0 && ix < e_lines.len() {
     expected_line = e_lines[ix];
   }
   return Fail("assert_eq_string_diff: differ at line " + line_no.to_string()
@@ -1208,13 +1208,13 @@ pub function assert_lines_eq(actual: string, expected_lines: string[]): TestOutc
   let a_lines = actual.lines();
   let an = a_lines.len();
   let en = expected_lines.len();
-  if (an != en) {
+  if an != en {
     return Fail("assert_lines_eq: line count differs - expected "
       + en.to_string() + ", got " + an.to_string());
   }
   let i = 0;
-  while (i < an) {
-    if (a_lines[i] != expected_lines[i]) {
+  while i < an {
+    if a_lines[i] != expected_lines[i] {
       return Fail("assert_lines_eq: differ at line " + (i + 1).to_string()
         + "\n  expected: " + expected_lines[i]
         + "\n  actual:   " + a_lines[i]);
@@ -1225,15 +1225,15 @@ pub function assert_lines_eq(actual: string, expected_lines: string[]): TestOutc
 }
 
 pub function assert_in_range[T: cmp.Ord + cmp.Display](v: T, lo: T, hi: T): TestOutcome {
-  if (lo.cmp(hi) > 0) {
+  if lo.cmp(hi) > 0 {
     return Fail("assert_in_range: inverted range - lower bound "
       + __quoted(lo.to_string()) + " > upper bound " + __quoted(hi.to_string()));
   }
-  if (v.cmp(lo) < 0) {
+  if v.cmp(lo) < 0 {
     return Fail("assert_in_range: " + __quoted(v.to_string())
       + " < lower bound " + __quoted(lo.to_string()));
   }
-  if (v.cmp(hi) > 0) {
+  if v.cmp(hi) > 0 {
     return Fail("assert_in_range: " + __quoted(v.to_string())
       + " > upper bound " + __quoted(hi.to_string()));
   }
@@ -1241,7 +1241,7 @@ pub function assert_in_range[T: cmp.Ord + cmp.Display](v: T, lo: T, hi: T): Test
 }
 
 pub function assert_file_exists(path: string): TestOutcome {
-  match (read_file(path)) {
+  match read_file(path) {
     Ok(_) => {
       return Pass;
     },
@@ -1257,7 +1257,7 @@ pub function assert_file_exists(path: string): TestOutcome {
 ```fern
 <<17 pub function assert_file_not_exists(path: string): TestOutcome>>=
 pub function assert_file_not_exists(path: string): TestOutcome {
-  match (read_file(path)) {
+  match read_file(path) {
     Ok(_) => {
       return Fail("assert_file_not_exists: \"" + path + "\" still exists");
     },
@@ -1268,7 +1268,7 @@ pub function assert_file_not_exists(path: string): TestOutcome {
 }
 
 pub function assert_file_contents(path: string, expected: string): TestOutcome {
-  match (read_file(path)) {
+  match read_file(path) {
     Ok(actual) => {
       return assert_eq_string_diff(actual, expected);
     },
@@ -1279,7 +1279,7 @@ pub function assert_file_contents(path: string, expected: string): TestOutcome {
 }
 
 pub function assert_file_lines(path: string, expected_lines: string[]): TestOutcome {
-  match (read_file(path)) {
+  match read_file(path) {
     Ok(actual) => {
       return assert_lines_eq(actual, expected_lines);
     },
@@ -1290,10 +1290,10 @@ pub function assert_file_lines(path: string, expected_lines: string[]): TestOutc
 }
 
 pub function assert_file_line_count(path: string, n: i32): TestOutcome {
-  match (read_file(path)) {
+  match read_file(path) {
     Ok(actual) => {
       let got = actual.lines().len();
-      if (got == n) {
+      if got == n {
         return Pass;
       }
       return Fail("assert_file_line_count: \"" + path
@@ -1308,12 +1308,12 @@ pub function assert_file_line_count(path: string, n: i32): TestOutcome {
 }
 
 pub function assert_is_file(path: string): TestOutcome {
-  match (stat(path)) {
+  match stat(path) {
     Ok(s) => {
-      if (s.is_file) {
+      if s.is_file {
         return Pass;
       }
-      if (s.is_dir) {
+      if s.is_dir {
         return Fail("assert_is_file: \"" + path + "\" is a directory");
       }
       return Fail("assert_is_file: \"" + path + "\" is not a regular file");
@@ -1325,12 +1325,12 @@ pub function assert_is_file(path: string): TestOutcome {
 }
 
 pub function assert_is_dir(path: string): TestOutcome {
-  match (stat(path)) {
+  match stat(path) {
     Ok(s) => {
-      if (s.is_dir) {
+      if s.is_dir {
         return Pass;
       }
-      if (s.is_file) {
+      if s.is_file {
         return Fail("assert_is_dir: \"" + path + "\" is a regular file");
       }
       return Fail("assert_is_dir: \"" + path + "\" is not a directory");
@@ -1342,9 +1342,9 @@ pub function assert_is_dir(path: string): TestOutcome {
 }
 
 pub function assert_file_size(path: string, expected: i64): TestOutcome {
-  match (stat(path)) {
+  match stat(path) {
     Ok(s) => {
-      if (s.size == expected) {
+      if s.size == expected {
         return Pass;
       }
       return Fail("assert_file_size: \"" + path + "\" is "
@@ -1357,7 +1357,7 @@ pub function assert_file_size(path: string, expected: i64): TestOutcome {
 }
 
 pub function assert_eq_dir_listing(dir: string, expected_names: string[]): TestOutcome {
-  match (read_dir(dir)) {
+  match read_dir(dir) {
     Ok(names) => {
       let actual_sorted = cmp.sort(names);
       let expected_sorted = cmp.sort(expected_names);
@@ -1376,9 +1376,9 @@ pub function assert_eq_dir_listing(dir: string, expected_names: string[]): TestO
 ```fern
 <<18 pub function assert_file_contains(path: string, needle: string): TestOutcome>>=
 pub function assert_file_contains(path: string, needle: string): TestOutcome {
-  match (read_file(path)) {
+  match read_file(path) {
     Ok(actual) => {
-      if (actual.contains(needle)) {
+      if actual.contains(needle) {
         return Pass;
       }
       return Fail("assert_file_contains: \"" + path
@@ -1392,7 +1392,7 @@ pub function assert_file_contains(path: string, needle: string): TestOutcome {
 }
 
 pub function must_temp_dir(r: TestRunner, prefix: string): (string, TestRunner) {
-  match (temp_dir(prefix)) {
+  match temp_dir(prefix) {
     Ok(dir) => {
       let cleaned = r.defer_cleanup(dir);
       return (dir, cleaned);
@@ -1412,18 +1412,18 @@ function __bench_sort_us(samples: i64[]): i64[] {
   let n = samples.len();
   let taken: bool[] = [];
   let i = 0;
-  while (i < n) {
+  while i < n {
     taken = taken.append(false);
     i += 1;
   }
   let out: i64[] = [];
   i = 0;
-  while (i < n) {
+  while i < n {
     let best = -1;
     let j = 0;
-    while (j < n) {
-      if (!taken[j]) {
-        if (best < 0 || samples[j] < samples[best]) {
+    while j < n {
+      if !taken[j] {
+        if best < 0 || samples[j] < samples[best] {
           best = j;
         }
       }
@@ -1433,8 +1433,8 @@ function __bench_sort_us(samples: i64[]): i64[] {
     taken = taken.append(true);
     let t2: bool[] = [];
     let k = 0;
-    while (k < n) {
-      if (k == best) {
+    while k < n {
+      if k == best {
         t2 = t2.append(true);
       } else {
         t2 = t2.append(taken[k]);
@@ -1453,12 +1453,12 @@ function __bench_sort_us(samples: i64[]): i64[] {
 ```fern
 <<20 pub function (r: TestRunner) bench(name: string, iterations: i32, fn: ()>>=
 pub function (r: TestRunner) bench(name: string, iterations: i32, fn: () => ()): TestRunner {
-  if (iterations <= 0) {
+  if iterations <= 0 {
     return r.it(name, () => fail("bench: iterations must be > 0"));
   }
   let samples: i64[] = [];
   let i = 0;
-  while (i < iterations) {
+  while i < iterations {
     let start_ns = monotonic_ns();
     fn();
     let elapsed_ns = monotonic_ns() - start_ns;
@@ -1471,7 +1471,7 @@ pub function (r: TestRunner) bench(name: string, iterations: i32, fn: () => ()):
   let median_us = sorted[iterations / 2];
   let sum_us = 0 as i64;
   let k = 0;
-  while (k < iterations) {
+  while k < iterations {
     sum_us += sorted[k];
     k += 1;
   }
@@ -1487,12 +1487,12 @@ pub function (r: TestRunner) bench(name: string, iterations: i32, fn: () => ()):
 // Fails when the median iteration takes longer than `budget`.
 pub function (r: TestRunner) bench_max(name: string, iterations: i32, fn: () => (), budget: time.Duration): TestRunner {
   let max_us = budget.as_micros();
-  if (iterations <= 0) {
+  if iterations <= 0 {
     return r.it(name, () => fail("bench: iterations must be > 0"));
   }
   let samples: i64[] = [];
   let i = 0;
-  while (i < iterations) {
+  while i < iterations {
     let start_ns = monotonic_ns();
     fn();
     let elapsed_ns = monotonic_ns() - start_ns;
@@ -1506,7 +1506,7 @@ pub function (r: TestRunner) bench_max(name: string, iterations: i32, fn: () => 
     + "median=" + median_us.to_string() + "us "
     + "max=" + max_us_observed.to_string() + "us "
     + "budget=" + max_us.to_string() + "us");
-  if (median_us > max_us) {
+  if median_us > max_us {
     let over_us: string = "bench_max: median " + median_us.to_string()
       + "us > budget " + max_us.to_string() + "us";
     return r.it(name, () => Fail(over_us));
@@ -1516,7 +1516,7 @@ pub function (r: TestRunner) bench_max(name: string, iterations: i32, fn: () => 
 
 pub function assert_elapsed_lt(start: time.Instant, limit: time.Duration): TestOutcome {
   let elapsed = clock.elapsed(start);
-  if (elapsed.cmp(limit) < 0) {
+  if elapsed.cmp(limit) < 0 {
     return Pass;
   }
   return Fail("assert_elapsed_lt: " + elapsed.as_micros().to_string()
@@ -1526,10 +1526,10 @@ pub function assert_elapsed_lt(start: time.Instant, limit: time.Duration): TestO
 pub function assert_close_to_now(actual: time.Timestamp, max_skew: time.Duration): TestOutcome {
   let skew = clock.now().since(actual);
   let magnitude = skew;
-  if (skew.is_negative()) {
+  if skew.is_negative() {
     magnitude = time.DURATION_ZERO.sub(skew);
   }
-  if (magnitude.cmp(max_skew) <= 0) {
+  if magnitude.cmp(max_skew) <= 0 {
     return Pass;
   }
   return Fail("assert_close_to_now: skew " + skew.as_millis().to_string()
@@ -1542,9 +1542,9 @@ pub function assert_close_to_now(actual: time.Timestamp, max_skew: time.Duration
 ```fern
 <<21 function __json_value_eq(a: json.JsonValue, b: json.JsonValue): bool>>=
 function __json_value_eq(a: json.JsonValue, b: json.JsonValue): bool {
-  match (a) {
+  match a {
     JNull => {
-      match (b) {
+      match b {
         JNull => {
           return true;
         },
@@ -1554,7 +1554,7 @@ function __json_value_eq(a: json.JsonValue, b: json.JsonValue): bool {
       }
     },
     JBool(av) => {
-      match (b) {
+      match b {
         JBool(bv) => {
           return av == bv;
         },
@@ -1564,7 +1564,7 @@ function __json_value_eq(a: json.JsonValue, b: json.JsonValue): bool {
       }
     },
     JNumber(av) => {
-      match (b) {
+      match b {
         JNumber(bv) => {
           return av == bv;
         },
@@ -1574,7 +1574,7 @@ function __json_value_eq(a: json.JsonValue, b: json.JsonValue): bool {
       }
     },
     JString(av) => {
-      match (b) {
+      match b {
         JString(bv) => {
           return av == bv;
         },
@@ -1584,14 +1584,14 @@ function __json_value_eq(a: json.JsonValue, b: json.JsonValue): bool {
       }
     },
     JArray(av) => {
-      match (b) {
+      match b {
         JArray(bv) => {
-          if (av.len() != bv.len()) {
+          if av.len() != bv.len() {
             return false;
           }
           let i = 0;
-          while (i < av.len()) {
-            if (!__json_value_eq(av[i], bv[i])) {
+          while i < av.len() {
+            if !__json_value_eq(av[i], bv[i]) {
               return false;
             }
             i += 1;
@@ -1604,26 +1604,26 @@ function __json_value_eq(a: json.JsonValue, b: json.JsonValue): bool {
       }
     },
     JObject(am) => {
-      match (b) {
+      match b {
         JObject(bm) => {
-          if (am.len() != bm.len()) {
+          if am.len() != bm.len() {
             return false;
           }
           let keys = am.keys();
           let i = 0;
-          while (i < keys.len()) {
+          while i < keys.len() {
             let k = keys[i];
-            match (am.get(k)) {
+            match am.get(k) {
               None => {
                 return false;
               },
               Some(av) => {
-                match (bm.get(k)) {
+                match bm.get(k) {
                   None => {
                     return false;
                   },
                   Some(bv) => {
-                    if (!__json_value_eq(av, bv)) {
+                    if !__json_value_eq(av, bv) {
                       return false;
                     }
                   }
@@ -1648,12 +1648,12 @@ function __json_value_eq(a: json.JsonValue, b: json.JsonValue): bool {
 ```fern
 <<22 pub function assert_matches_golden(path: string, actual: string): TestOutcome>>=
 pub function assert_matches_golden(path: string, actual: string): TestOutcome {
-  match (read_file(path)) {
+  match read_file(path) {
     Ok(expected) => {
       return assert_eq_string_diff(actual, expected);
     },
     Err(_) => {
-      match (write_file(path, actual)) {
+      match write_file(path, actual) {
         Ok(_) => {
           print("# golden file bootstrapped at " + path);
           return Pass;
@@ -1667,7 +1667,7 @@ pub function assert_matches_golden(path: string, actual: string): TestOutcome {
 }
 
 pub function assert_matches_golden_strict(path: string, actual: string): TestOutcome {
-  match (read_file(path)) {
+  match read_file(path) {
     Ok(expected) => {
       return assert_eq_string_diff(actual, expected);
     },
@@ -1678,7 +1678,7 @@ pub function assert_matches_golden_strict(path: string, actual: string): TestOut
 }
 
 pub function assert_env_set(name: string): TestOutcome {
-  match (env(name)) {
+  match env(name) {
     Some(_) => {
       return Pass;
     },
@@ -1689,7 +1689,7 @@ pub function assert_env_set(name: string): TestOutcome {
 }
 
 pub function assert_env_unset(name: string): TestOutcome {
-  match (env(name)) {
+  match env(name) {
     Some(v) => {
       return Fail("assert_env_unset: $" + name + " is set to \"" + v + "\"");
     },
@@ -1700,9 +1700,9 @@ pub function assert_env_unset(name: string): TestOutcome {
 }
 
 pub function assert_env_eq(name: string, expected: string): TestOutcome {
-  match (env(name)) {
+  match env(name) {
     Some(v) => {
-      if (v == expected) {
+      if v == expected {
         return Pass;
       }
       return Fail("assert_env_eq: $" + name + " = \"" + v
@@ -1716,7 +1716,7 @@ pub function assert_env_eq(name: string, expected: string): TestOutcome {
 
 pub function assert_map_len[K: cmp.Eq + cmp.Display, V: cmp.Eq + cmp.Display](m: Map[K, V], n: i32): TestOutcome {
   let got = m.len();
-  if (got == n) {
+  if got == n {
     return Pass;
   }
   return Fail("assert_map_len: expected " + n.to_string()
@@ -1724,9 +1724,9 @@ pub function assert_map_len[K: cmp.Eq + cmp.Display, V: cmp.Eq + cmp.Display](m:
 }
 
 pub function assert_map_has[K: cmp.Eq + cmp.Display, V: cmp.Eq + cmp.Display](m: Map[K, V], k: K, v: V): TestOutcome {
-  match (m.get(k)) {
+  match m.get(k) {
     Some(got) => {
-      if (got.eq(v)) {
+      if got.eq(v) {
         return Pass;
       }
       return Fail("assert_map_has: key " + k.to_string()
@@ -1739,7 +1739,7 @@ pub function assert_map_has[K: cmp.Eq + cmp.Display, V: cmp.Eq + cmp.Display](m:
 }
 
 pub function assert_map_lacks[K: cmp.Eq + cmp.Display, V: cmp.Eq + cmp.Display](m: Map[K, V], k: K): TestOutcome {
-  if (m.contains(k)) {
+  if m.contains(k) {
     return Fail("assert_map_lacks: key " + k.to_string() + " unexpectedly present");
   }
   return Pass;
@@ -1753,23 +1753,23 @@ pub function assert_map_lacks[K: cmp.Eq + cmp.Display, V: cmp.Eq + cmp.Display](
 pub function assert_eq_map[K: cmp.Eq + cmp.Display, V: cmp.Eq + cmp.Display](actual: Map[K, V], expected: Map[K, V]): TestOutcome {
   let an = actual.len();
   let en = expected.len();
-  if (an != en) {
+  if an != en {
     return Fail("assert_eq_map: length differs - expected "
       + en.to_string() + ", got " + an.to_string());
   }
   let ks = actual.keys();
   let i = 0;
-  while (i < ks.len()) {
+  while i < ks.len() {
     let k = ks[i];
-    match (expected.get(k)) {
+    match expected.get(k) {
       None => {
         return Fail("assert_eq_map: key " + k.to_string()
           + " missing from expected");
       },
       Some(ev) => {
-        match (actual.get(k)) {
+        match actual.get(k) {
           Some(av) => {
-            if (!av.eq(ev)) {
+            if !av.eq(ev) {
               return Fail("assert_eq_map: at key " + k.to_string()
                 + " expected " + ev.to_string()
                 + ", got " + av.to_string());
@@ -1786,7 +1786,7 @@ pub function assert_eq_map[K: cmp.Eq + cmp.Display, V: cmp.Eq + cmp.Display](act
 
 pub function assert_all[T: cmp.Display](arr: T[], pred: (T) => bool): TestOutcome {
   for i in 0..arr.len() {
-    if (!pred(arr[i])) {
+    if !pred(arr[i]) {
       return Fail("assert_all: predicate failed at index "
         + i.to_string() + ": value " + __quoted(arr[i].to_string()));
     }
@@ -1796,7 +1796,7 @@ pub function assert_all[T: cmp.Display](arr: T[], pred: (T) => bool): TestOutcom
 
 pub function assert_any[T](arr: T[], pred: (T) => bool): TestOutcome {
   for x in arr {
-    if (pred(x)) {
+    if pred(x) {
       return Pass;
     }
   }
@@ -1807,11 +1807,11 @@ pub function assert_any[T](arr: T[], pred: (T) => bool): TestOutcome {
 pub function assert_count[T](arr: T[], pred: (T) => bool, expected_count: i32): TestOutcome {
   let hits = 0;
   for x in arr {
-    if (pred(x)) {
+    if pred(x) {
       hits += 1;
     }
   }
-  if (hits == expected_count) {
+  if hits == expected_count {
     return Pass;
   }
   return Fail("assert_count: expected "
@@ -1825,12 +1825,12 @@ pub function assert_count[T](arr: T[], pred: (T) => bool, expected_count: i32): 
 ```fern
 <<24 pub function assert_one_of[T: cmp.Eq + cmp.Display](actual: T, allowed: T[]): TestOutcome>>=
 pub function assert_one_of[T: cmp.Eq + cmp.Display](actual: T, allowed: T[]): TestOutcome {
-  if (cmp.contains(allowed, actual)) {
+  if cmp.contains(allowed, actual) {
     return Pass;
   }
   let rendered = "[";
   for i in 0..allowed.len() {
-    if (i > 0) {
+    if i > 0 {
       rendered += ", ";
     }
     rendered += __quoted(allowed[i].to_string());
@@ -1840,7 +1840,7 @@ pub function assert_one_of[T: cmp.Eq + cmp.Display](actual: T, allowed: T[]): Te
 }
 
 pub function assert_none_of[T: cmp.Eq + cmp.Display](actual: T, forbidden: T[]): TestOutcome {
-  if (cmp.contains(forbidden, actual)) {
+  if cmp.contains(forbidden, actual) {
     return Fail("assert_none_of: " + __quoted(actual.to_string())
       + " matched forbidden value");
   }
@@ -1848,7 +1848,7 @@ pub function assert_none_of[T: cmp.Eq + cmp.Display](actual: T, forbidden: T[]):
 }
 
 pub function assert_is_some[T](opt: Option[T]): TestOutcome {
-  if (opt.is_some()) {
+  if opt.is_some() {
     return Pass;
   }
   return Fail("assert_is_some: got None");
@@ -1862,9 +1862,9 @@ pub function assert_is_none[T: cmp.Display](opt: Option[T]): TestOutcome {
 }
 
 pub function assert_is_some_eq[T: cmp.Eq + cmp.Display](opt: Option[T], expected: T): TestOutcome {
-  match (opt) {
+  match opt {
     Some(v) => {
-      if (v.eq(expected)) {
+      if v.eq(expected) {
         return Pass;
       }
       return Fail("assert_is_some_eq: got Some("
@@ -1884,23 +1884,23 @@ pub function assert_is_some_eq[T: cmp.Eq + cmp.Display](opt: Option[T], expected
 ```fern
 <<25 pub function assert_is_ok[T, E](res: Result[T, E]): TestOutcome>>=
 pub function assert_is_ok[T, E](res: Result[T, E]): TestOutcome {
-  if (res.is_ok()) {
+  if res.is_ok() {
     return Pass;
   }
   return Fail("assert_is_ok: got Err");
 }
 
 pub function assert_is_err[T, E](res: Result[T, E]): TestOutcome {
-  if (res.is_err()) {
+  if res.is_err() {
     return Pass;
   }
   return Fail("assert_is_err: got Ok");
 }
 
 pub function assert_is_ok_eq[T: cmp.Eq + cmp.Display, E](res: Result[T, E], expected: T): TestOutcome {
-  match (res) {
+  match res {
     Ok(v) => {
-      if (v.eq(expected)) {
+      if v.eq(expected) {
         return Pass;
       }
       return Fail("assert_is_ok_eq: got Ok("
@@ -1916,10 +1916,10 @@ pub function assert_is_ok_eq[T: cmp.Eq + cmp.Display, E](res: Result[T, E], expe
 
 pub function assert_array_intersects[T: cmp.Eq + cmp.Display](a: T[], b: T[]): TestOutcome {
   let i = 0;
-  while (i < a.len()) {
+  while i < a.len() {
     let j = 0;
-    while (j < b.len()) {
-      if (a[i].eq(b[j])) {
+    while j < b.len() {
+      if a[i].eq(b[j]) {
         return Pass;
       }
       j += 1;
@@ -1937,10 +1937,10 @@ pub function assert_array_intersects[T: cmp.Eq + cmp.Display](a: T[], b: T[]): T
 <<26 pub function assert_array_disjoint[T: cmp.Eq + cmp.Display](a: T[], b: T[]): TestOutcome>>=
 pub function assert_array_disjoint[T: cmp.Eq + cmp.Display](a: T[], b: T[]): TestOutcome {
   let i = 0;
-  while (i < a.len()) {
+  while i < a.len() {
     let j = 0;
-    while (j < b.len()) {
-      if (a[i].eq(b[j])) {
+    while j < b.len() {
+      if a[i].eq(b[j]) {
         return Fail("assert_array_disjoint: shared element "
           + __quoted(a[i].to_string()));
       }
@@ -1953,14 +1953,14 @@ pub function assert_array_disjoint[T: cmp.Eq + cmp.Display](a: T[], b: T[]): Tes
 
 pub function assert_array_starts_with[T: cmp.Eq + cmp.Display](arr: T[], prefix: T[]): TestOutcome {
   let pn = prefix.len();
-  if (pn > arr.len()) {
+  if pn > arr.len() {
     return Fail("assert_array_starts_with: array length "
       + arr.len().to_string() + " < prefix length "
       + pn.to_string());
   }
   let i = 0;
-  while (i < pn) {
-    if (!arr[i].eq(prefix[i])) {
+  while i < pn {
+    if !arr[i].eq(prefix[i]) {
       return Fail("assert_array_starts_with: at index "
         + i.to_string() + " expected "
         + __quoted(prefix[i].to_string()) + ", got "
@@ -1974,15 +1974,15 @@ pub function assert_array_starts_with[T: cmp.Eq + cmp.Display](arr: T[], prefix:
 pub function assert_array_ends_with[T: cmp.Eq + cmp.Display](arr: T[], suffix: T[]): TestOutcome {
   let sn = suffix.len();
   let an = arr.len();
-  if (sn > an) {
+  if sn > an {
     return Fail("assert_array_ends_with: array length "
       + an.to_string() + " < suffix length "
       + sn.to_string());
   }
   let off = an - sn;
   let i = 0;
-  while (i < sn) {
-    if (!arr[off + i].eq(suffix[i])) {
+  while i < sn {
+    if !arr[off + i].eq(suffix[i]) {
       return Fail("assert_array_ends_with: at index "
         + (off + i).to_string() + " expected "
         + __quoted(suffix[i].to_string()) + ", got "
@@ -2000,26 +2000,26 @@ pub function assert_array_ends_with[T: cmp.Eq + cmp.Display](arr: T[], suffix: T
 <<27 function __match_subseq[T: cmp.Eq](arr: T[], needle: T[]): bool>>=
 function __match_subseq[T: cmp.Eq](arr: T[], needle: T[]): bool {
   let nn = needle.len();
-  if (nn == 0) {
+  if nn == 0 {
     return true;
   }
   let an = arr.len();
-  if (nn > an) {
+  if nn > an {
     return false;
   }
   let start = 0;
-  while (start <= an - nn) {
+  while start <= an - nn {
     let matched = true;
     let i = 0;
-    while (i < nn) {
-      if (!arr[start + i].eq(needle[i])) {
+    while i < nn {
+      if !arr[start + i].eq(needle[i]) {
         matched = false;
         i = nn;
       } else {
         i += 1;
       }
     }
-    if (matched) {
+    if matched {
       return true;
     }
     start += 1;
@@ -2033,7 +2033,7 @@ function __match_subseq[T: cmp.Eq](arr: T[], needle: T[]): bool {
 ```fern
 <<28 pub function assert_array_contains_subseq[T: cmp.Eq + cmp.Display](arr: T[], needle: T[]): TestOutcome>>=
 pub function assert_array_contains_subseq[T: cmp.Eq + cmp.Display](arr: T[], needle: T[]): TestOutcome {
-  if (__match_subseq(arr, needle)) {
+  if __match_subseq(arr, needle) {
     return Pass;
   }
   return Fail("assert_array_contains_subseq: needle of length "
@@ -2049,8 +2049,8 @@ pub function assert_array_contains_subseq[T: cmp.Eq + cmp.Display](arr: T[], nee
 <<30 pub function assert_all_starts_with(arr: string[], prefix: string): TestOutcome>>=
 pub function assert_all_starts_with(arr: string[], prefix: string): TestOutcome {
   let i = 0;
-  while (i < arr.len()) {
-    if (!arr[i].starts_with(prefix)) {
+  while i < arr.len() {
+    if !arr[i].starts_with(prefix) {
       return Fail("assert_all_starts_with: at index "
         + i.to_string() + " value \"" + arr[i]
         + "\" does not start with \"" + prefix + "\"");
@@ -2062,8 +2062,8 @@ pub function assert_all_starts_with(arr: string[], prefix: string): TestOutcome 
 
 pub function assert_all_ends_with(arr: string[], suffix: string): TestOutcome {
   let i = 0;
-  while (i < arr.len()) {
-    if (!arr[i].ends_with(suffix)) {
+  while i < arr.len() {
+    if !arr[i].ends_with(suffix) {
       return Fail("assert_all_ends_with: at index "
         + i.to_string() + " value \"" + arr[i]
         + "\" does not end with \"" + suffix + "\"");
@@ -2075,8 +2075,8 @@ pub function assert_all_ends_with(arr: string[], suffix: string): TestOutcome {
 
 pub function assert_all_contain(arr: string[], needle: string): TestOutcome {
   let i = 0;
-  while (i < arr.len()) {
-    if (!arr[i].contains(needle)) {
+  while i < arr.len() {
+    if !arr[i].contains(needle) {
       return Fail("assert_all_contain: at index "
         + i.to_string() + " value \"" + arr[i]
         + "\" does not contain \"" + needle + "\"");
@@ -2088,8 +2088,8 @@ pub function assert_all_contain(arr: string[], needle: string): TestOutcome {
 
 pub function assert_starts_with_any(s: string, prefixes: string[]): TestOutcome {
   let i = 0;
-  while (i < prefixes.len()) {
-    if (s.starts_with(prefixes[i])) {
+  while i < prefixes.len() {
+    if s.starts_with(prefixes[i]) {
       return Pass;
     }
     i += 1;
@@ -2101,8 +2101,8 @@ pub function assert_starts_with_any(s: string, prefixes: string[]): TestOutcome 
 
 pub function assert_ends_with_any(s: string, suffixes: string[]): TestOutcome {
   let i = 0;
-  while (i < suffixes.len()) {
-    if (s.ends_with(suffixes[i])) {
+  while i < suffixes.len() {
+    if s.ends_with(suffixes[i]) {
       return Pass;
     }
     i += 1;
@@ -2115,17 +2115,17 @@ pub function assert_ends_with_any(s: string, suffixes: string[]): TestOutcome {
 pub function assert_json_eq(actual: string, expected: string): TestOutcome {
   let av = json.parse(actual);
   let ev = json.parse(expected);
-  match (av) {
+  match av {
     Err(_) => {
       return Fail("assert_json_eq: actual is not valid JSON: " + actual);
     },
     Ok(a) => {
-      match (ev) {
+      match ev {
         Err(_) => {
           return Fail("assert_json_eq: expected is not valid JSON: " + expected);
         },
         Ok(e) => {
-          if (__json_value_eq(a, e)) {
+          if __json_value_eq(a, e) {
             return Pass;
           }
           return Fail("assert_json_eq: documents differ\n"
@@ -2143,14 +2143,14 @@ pub function assert_json_eq(actual: string, expected: string): TestOutcome {
 ```fern
 <<31 pub function assert_json_has_key(json_text: string, key: string): TestOutcome>>=
 pub function assert_json_has_key(json_text: string, key: string): TestOutcome {
-  match (json.parse(json_text)) {
+  match json.parse(json_text) {
     Err(_) => {
       return Fail("assert_json_has_key: not valid JSON: " + json_text);
     },
     Ok(v) => {
-      match (v) {
+      match v {
         JObject(m) => {
-          if (m.contains(key)) {
+          if m.contains(key) {
             return Pass;
           }
           return Fail("assert_json_has_key: key \"" + key
@@ -2178,14 +2178,14 @@ pub function assert_json_has_key(json_text: string, key: string): TestOutcome {
 }
 
 pub function assert_json_lacks_key(json_text: string, key: string): TestOutcome {
-  match (json.parse(json_text)) {
+  match json.parse(json_text) {
     Err(_) => {
       return Fail("assert_json_lacks_key: not valid JSON: " + json_text);
     },
     Ok(v) => {
-      match (v) {
+      match v {
         JObject(m) => {
-          if (!m.contains(key)) {
+          if !m.contains(key) {
             return Pass;
           }
           return Fail("assert_json_lacks_key: key \"" + key
@@ -2212,15 +2212,15 @@ pub function assert_json_lacks_key(json_text: string, key: string): TestOutcome 
 }
 
 pub function assert_json_array_len(json_text: string, n: i32): TestOutcome {
-  match (json.parse(json_text)) {
+  match json.parse(json_text) {
     Err(_) => {
       return Fail("assert_json_array_len: not valid JSON: " + json_text);
     },
     Ok(v) => {
-      match (v) {
+      match v {
         JArray(arr) => {
           let got = arr.len();
-          if (got == n) {
+          if got == n {
             return Pass;
           }
           return Fail("assert_json_array_len: expected length "
@@ -2252,15 +2252,15 @@ pub function assert_json_array_len(json_text: string, n: i32): TestOutcome {
 ```fern
 <<32 pub function assert_json_object_size(json_text: string, n: i32): TestOutcome>>=
 pub function assert_json_object_size(json_text: string, n: i32): TestOutcome {
-  match (json.parse(json_text)) {
+  match json.parse(json_text) {
     Err(_) => {
       return Fail("assert_json_object_size: not valid JSON: " + json_text);
     },
     Ok(v) => {
-      match (v) {
+      match v {
         JObject(m) => {
           let got = m.len();
-          if (got == n) {
+          if got == n {
             return Pass;
           }
           return Fail("assert_json_object_size: expected "
@@ -2287,26 +2287,26 @@ pub function assert_json_object_size(json_text: string, n: i32): TestOutcome {
 }
 
 pub function assert_json_eq_field[T: json.FromJson + cmp.Eq + cmp.Display](json_text: string, key: string, expected: T): TestOutcome {
-  match (json.parse(json_text)) {
+  match json.parse(json_text) {
     Err(_) => {
       return Fail("assert_json_eq_field: not valid JSON: " + json_text);
     },
     Ok(root) => {
-      match (root) {
+      match root {
         JObject(m) => {
-          match (m.get(key)) {
+          match m.get(key) {
             None => {
               return Fail("assert_json_eq_field: key \"" + key
                 + "\" not present");
             },
             Some(v) => {
-              match (T.from_json_value(v)) {
+              match T.from_json_value(v) {
                 Err(e) => {
                   return Fail("assert_json_eq_field: at \"" + key
                     + "\" " + e.message());
                 },
                 Ok(got) => {
-                  if (got.eq(expected)) {
+                  if got.eq(expected) {
                     return Pass;
                   }
                   return Fail("assert_json_eq_field: at \"" + key

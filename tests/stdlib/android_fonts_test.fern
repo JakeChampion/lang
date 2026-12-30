@@ -77,7 +77,7 @@ function test_find_in(): test.TestOutcome {
   let Ok(dir) = temp_dir("fern-fonts") else {
     return test.fail("no temporary directory");
   };
-  if (!written(dir, android8())) {
+  if !written(dir, android8()) {
     return test.fail("cannot write the font files");
   }
   // A family that the directory does not have takes Roboto.
@@ -90,7 +90,7 @@ function test_find_in_other_default(): test.TestOutcome {
   let Ok(dir) = temp_dir("fern-fonts") else {
     return test.fail("no temporary directory");
   };
-  if (!written(dir, ["NotoSans-Bold.ttf", "NotoSans-Regular.ttf", "Other.ttf"])) {
+  if !written(dir, ["NotoSans-Bold.ttf", "NotoSans-Regular.ttf", "Other.ttf"]) {
     return test.fail("cannot write the font files");
   }
   let got = found(dir, "Roboto", 700);
@@ -141,7 +141,7 @@ function test_find_italic_in(): test.TestOutcome {
   let (Ok(dir), Ok(plain)) = (temp_dir("fern-fonts"), temp_dir("fern-fonts")) else {
     return test.fail("no temporary directory");
   };
-  if (!written(dir, android8()) || !written(plain, ["Roboto-Regular.ttf", "Roboto-Bold.ttf"])) {
+  if !written(dir, android8()) || !written(plain, ["Roboto-Regular.ttf", "Roboto-Bold.ttf"]) {
     return test.fail("cannot write the font files");
   }
   let got = found_italic(dir, "Roboto", 700) + ", " + found_italic(dir, "Helvetica", 400) + ", " + found_italic(plain, "Roboto", 700) + ", " + found_italic(dir + "/absent", "Roboto", 400);

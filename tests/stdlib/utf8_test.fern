@@ -11,7 +11,7 @@ function mixed(): string {
 }
 
 function decode_cp(s: string, i: i32): i32 {
-  match (utf8.decode_at(s, i)) {
+  match utf8.decode_at(s, i) {
     Some(p) => {
       return p.0;
     },
@@ -22,7 +22,7 @@ function decode_cp(s: string, i: i32): i32 {
 }
 
 function decode_len(s: string, i: i32): i32 {
-  match (utf8.decode_at(s, i)) {
+  match utf8.decode_at(s, i) {
     Some(p) => {
       return p.1;
     },
@@ -103,12 +103,12 @@ function test_encode_invalid_is_replacement(): test.TestOutcome {
 }
 
 function test_char_from_i32(): test.TestOutcome {
-  let ok_ascii: bool = match (utf8.char_from_i32(65)) { Some(c) => c as i32 == 65, None => false };
-  let ok_max: bool = match (utf8.char_from_i32(1114111)) { Some(c) => c as i32 == 1114111, None => false };
-  let no_big: bool = match (utf8.char_from_i32(1114112)) { Some(_) => false, None => true };
-  let no_lo: bool = match (utf8.char_from_i32(55296)) { Some(_) => false, None => true };
-  let no_hi: bool = match (utf8.char_from_i32(57343)) { Some(_) => false, None => true };
-  let no_neg: bool = match (utf8.char_from_i32(-1)) { Some(_) => false, None => true };
+  let ok_ascii: bool = match utf8.char_from_i32(65) { Some(c) => c as i32 == 65, None => false };
+  let ok_max: bool = match utf8.char_from_i32(1114111) { Some(c) => c as i32 == 1114111, None => false };
+  let no_big: bool = match utf8.char_from_i32(1114112) { Some(_) => false, None => true };
+  let no_lo: bool = match utf8.char_from_i32(55296) { Some(_) => false, None => true };
+  let no_hi: bool = match utf8.char_from_i32(57343) { Some(_) => false, None => true };
+  let no_neg: bool = match utf8.char_from_i32(-1) { Some(_) => false, None => true };
   return test.assert_true(ok_ascii && ok_max && no_big && no_lo && no_hi && no_neg);
 }
 
@@ -118,7 +118,7 @@ function test_codepoint_count(): test.TestOutcome {
 
 function test_codepoints_array(): test.TestOutcome {
   let cps = mixed().chars();
-  if (cps.len() != 4) {
+  if cps.len() != 4 {
     return test.fail("codepoint count");
   }
   return test.assert_true(cps[0] as i32 == 65 && cps[1] as i32 == 233
@@ -147,7 +147,7 @@ function emoji(): string {
 }
 
 function cp_or(s: string, i: i32): i32 {
-  match (utf8.codepoint_at(s, i)) {
+  match utf8.codepoint_at(s, i) {
     Some(c) => {
       return c as i32;
     },
@@ -158,7 +158,7 @@ function cp_or(s: string, i: i32): i32 {
 }
 
 function char_or(s: string, i: i32): string {
-  match (utf8.char_at(s, i)) {
+  match utf8.char_at(s, i) {
     Some(c) => {
       return c;
     },
@@ -177,13 +177,13 @@ function test_codepoint_at(): test.TestOutcome {
 }
 
 function test_char_at(): test.TestOutcome {
-  if (char_or(mixed(), 0) != "A") {
+  if char_or(mixed(), 0) != "A" {
     return test.fail("char 0");
   }
-  if (char_or(mixed(), 1) != e_acute()) {
+  if char_or(mixed(), 1) != e_acute() {
     return test.fail("char 1 (é)");
   }
-  if (char_or(mixed(), 2) != euro()) {
+  if char_or(mixed(), 2) != euro() {
     return test.fail("char 2 (€)");
   }
   return test.assert_eq(char_or(mixed(), 3), emoji());
@@ -194,16 +194,16 @@ function test_char_at_bounds(): test.TestOutcome {
 }
 
 function test_substring(): test.TestOutcome {
-  if (utf8.substring(mixed(), 1, 3) != e_acute() + euro()) {
+  if utf8.substring(mixed(), 1, 3) != e_acute() + euro() {
     return test.fail("[1,3)");
   }
-  if (utf8.substring(mixed(), 0, 4) != mixed()) {
+  if utf8.substring(mixed(), 0, 4) != mixed() {
     return test.fail("full range");
   }
-  if (utf8.substring(mixed(), 2, 100) != euro() + emoji()) {
+  if utf8.substring(mixed(), 2, 100) != euro() + emoji() {
     return test.fail("clamped end");
   }
-  if (utf8.substring(mixed(), 3, 1) != "") {
+  if utf8.substring(mixed(), 3, 1) != "" {
     return test.fail("end <= start");
   }
   return test.assert_eq(utf8.substring(mixed(), 10, 12).to_owned(), "");
@@ -211,25 +211,25 @@ function test_substring(): test.TestOutcome {
 
 function test_is_char_boundary(): test.TestOutcome {
   let s = mixed();
-  if (!utf8.is_char_boundary(s, 0)) {
+  if !utf8.is_char_boundary(s, 0) {
     return test.fail("0 is a boundary");
   }
-  if (!utf8.is_char_boundary(s, 1)) {
+  if !utf8.is_char_boundary(s, 1) {
     return test.fail("1 is a boundary");
   }
-  if (!utf8.is_char_boundary(s, 3)) {
+  if !utf8.is_char_boundary(s, 3) {
     return test.fail("3 is a boundary");
   }
-  if (!utf8.is_char_boundary(s, 6)) {
+  if !utf8.is_char_boundary(s, 6) {
     return test.fail("6 is a boundary");
   }
-  if (!utf8.is_char_boundary(s, 10)) {
+  if !utf8.is_char_boundary(s, 10) {
     return test.fail("len is a boundary");
   }
   let i = 0;
-  while (i < 10) {
+  while i < 10 {
     let inside = i == 2 || i >= 4 && i <= 5 || i >= 7 && i <= 9;
-    if (inside && utf8.is_char_boundary(s, i)) {
+    if inside && utf8.is_char_boundary(s, i) {
       return test.fail("interior byte reported as a boundary");
     }
     i += 1;
@@ -238,16 +238,16 @@ function test_is_char_boundary(): test.TestOutcome {
 }
 
 function test_is_char_boundary_edges(): test.TestOutcome {
-  if (utf8.is_char_boundary(mixed(), -1)) {
+  if utf8.is_char_boundary(mixed(), -1) {
     return test.fail("negative");
   }
-  if (utf8.is_char_boundary(mixed(), 11)) {
+  if utf8.is_char_boundary(mixed(), 11) {
     return test.fail("past the end");
   }
-  if (!utf8.is_char_boundary("", 0)) {
+  if !utf8.is_char_boundary("", 0) {
     return test.fail("empty string at 0");
   }
-  if (utf8.is_char_boundary("", 1)) {
+  if utf8.is_char_boundary("", 1) {
     return test.fail("empty string past the end");
   }
   return test.assert_true(utf8.is_char_boundary("abc", 0) && utf8.is_char_boundary("abc", 1)
@@ -256,19 +256,19 @@ function test_is_char_boundary_edges(): test.TestOutcome {
 
 function test_floor_char_boundary(): test.TestOutcome {
   let s = mixed();
-  if (utf8.floor_char_boundary(s, 6) != 6) {
+  if utf8.floor_char_boundary(s, 6) != 6 {
     return test.fail("boundary is its own floor");
   }
-  if (utf8.floor_char_boundary(s, 2) != 1) {
+  if utf8.floor_char_boundary(s, 2) != 1 {
     return test.fail("inside é");
   }
-  if (utf8.floor_char_boundary(s, 5) != 3) {
+  if utf8.floor_char_boundary(s, 5) != 3 {
     return test.fail("inside €");
   }
-  if (utf8.floor_char_boundary(s, 9) != 6) {
+  if utf8.floor_char_boundary(s, 9) != 6 {
     return test.fail("inside 😀");
   }
-  if (utf8.floor_char_boundary(s, -4) != 0) {
+  if utf8.floor_char_boundary(s, -4) != 0 {
     return test.fail("negative clamps to 0");
   }
   return test.assert_eq(utf8.floor_char_boundary(s, 99), 10);
@@ -276,19 +276,19 @@ function test_floor_char_boundary(): test.TestOutcome {
 
 function test_ceil_char_boundary(): test.TestOutcome {
   let s = mixed();
-  if (utf8.ceil_char_boundary(s, 6) != 6) {
+  if utf8.ceil_char_boundary(s, 6) != 6 {
     return test.fail("boundary is its own ceil");
   }
-  if (utf8.ceil_char_boundary(s, 2) != 3) {
+  if utf8.ceil_char_boundary(s, 2) != 3 {
     return test.fail("inside é");
   }
-  if (utf8.ceil_char_boundary(s, 4) != 6) {
+  if utf8.ceil_char_boundary(s, 4) != 6 {
     return test.fail("inside €");
   }
-  if (utf8.ceil_char_boundary(s, 7) != 10) {
+  if utf8.ceil_char_boundary(s, 7) != 10 {
     return test.fail("inside 😀");
   }
-  if (utf8.ceil_char_boundary(s, -4) != 0) {
+  if utf8.ceil_char_boundary(s, -4) != 0 {
     return test.fail("negative clamps to 0");
   }
   return test.assert_eq(utf8.ceil_char_boundary(s, 99), 10);
@@ -297,76 +297,76 @@ function test_ceil_char_boundary(): test.TestOutcome {
 function test_boundary_snap_is_valid(): test.TestOutcome {
   let s = mixed();
   let a = 0;
-  while (a <= 10) {
+  while a <= 10 {
     let lo = utf8.floor_char_boundary(s, a);
     let hi = utf8.ceil_char_boundary(s, a);
-    if (!utf8.is_char_boundary(s, lo)) {
+    if !utf8.is_char_boundary(s, lo) {
       return test.fail("floor is not a boundary");
     }
-    if (!utf8.is_char_boundary(s, hi)) {
+    if !utf8.is_char_boundary(s, hi) {
       return test.fail("ceil is not a boundary");
     }
-    if (lo > a) {
+    if lo > a {
       return test.fail("floor grew the index");
     }
-    if (hi < a) {
+    if hi < a {
       return test.fail("ceil shrank the index");
     }
     let b = a;
-    while (b <= 10) {
+    while b <= 10 {
       let cut = slice_unchecked(s, utf8.floor_char_boundary(s, a), utf8.ceil_char_boundary(s, b));
-      if (!utf8.is_valid(cut.to_owned())) {
+      if !utf8.is_valid(cut.to_owned()) {
         return test.fail("snapped slice is not valid UTF-8");
       }
       b += 1;
     }
     a += 1;
   }
-  return test.assert_true(match (s[0:2]) { Some(_) => false, None => true });
+  return test.assert_true(match s[0:2] { Some(_) => false, None => true });
 }
 
 function __lossy_len(b: u8[]): i32 {
   let s = unsafe { string_from_bytes_unchecked(b) };
   let a = s.codepoint_count();
-  if (s.chars().len() != a) {
+  if s.chars().len() != a {
     return -1;
   }
-  if (s.codepoint_count() != a) {
+  if s.codepoint_count() != a {
     return -1;
   }
-  if (s.chars().len() != a) {
+  if s.chars().len() != a {
     return -1;
   }
   return a;
 }
 
 function test_lossy_maximal_subpart(): test.TestOutcome {
-  if (__lossy_len([237 as u8, 160 as u8, 128 as u8]) != 3) {
+  if __lossy_len([237 as u8, 160 as u8, 128 as u8]) != 3 {
     return test.fail("ED A0 80");
   }
-  if (__lossy_len([192 as u8, 128 as u8]) != 2) {
+  if __lossy_len([192 as u8, 128 as u8]) != 2 {
     return test.fail("C0 80");
   }
-  if (__lossy_len([224 as u8, 128 as u8, 128 as u8]) != 3) {
+  if __lossy_len([224 as u8, 128 as u8, 128 as u8]) != 3 {
     return test.fail("E0 80 80");
   }
-  if (__lossy_len([244 as u8, 144 as u8, 128 as u8, 128 as u8]) != 4) {
+  if __lossy_len([244 as u8, 144 as u8, 128 as u8, 128 as u8]) != 4 {
     return test.fail("F4 90 80 80");
   }
-  if (__lossy_len([240 as u8, 159 as u8, 152 as u8]) != 1) {
+  if __lossy_len([240 as u8, 159 as u8, 152 as u8]) != 1 {
     return test.fail("F0 9F 98");
   }
   return test.assert_eq(__lossy_len([97 as u8, 241 as u8, 128 as u8, 98 as u8]), 3);
 }
 
 function test_lossy_valid_neighbours(): test.TestOutcome {
-  if (__lossy_len([240 as u8, 159 as u8, 152 as u8, 128 as u8]) != 1) {
+  if __lossy_len([240 as u8, 159 as u8, 152 as u8, 128 as u8]) != 1 {
     return test.fail("emoji");
   }
-  if (__lossy_len([237 as u8, 159 as u8, 191 as u8]) != 1) {
+  if __lossy_len([237 as u8, 159 as u8, 191 as u8]) != 1 {
     return test.fail("U+D7FF");
   }
-  if (__lossy_len([244 as u8, 143 as u8, 191 as u8, 191 as u8]) != 1) {
+  if __lossy_len([244 as u8, 143 as u8, 191 as u8, 191 as u8]) != 1 {
     return test.fail("U+10FFFF");
   }
   return test.assert_eq(__lossy_len([65 as u8, 195 as u8, 169 as u8]), 2);
@@ -375,9 +375,9 @@ function test_lossy_valid_neighbours(): test.TestOutcome {
 function test_lossy_indexing(): test.TestOutcome {
   let s = unsafe { string_from_bytes_unchecked([97 as u8, 241 as u8, 128 as u8, 98 as u8]) };
   let fffd = utf8.encode(65533 as char);
-  match (utf8.char_at(s, 1)) {
+  match utf8.char_at(s, 1) {
     Some(c) => {
-      if (c != fffd) {
+      if c != fffd {
         return test.fail("char_at(1) is not U+FFFD");
       }
     },
@@ -385,9 +385,9 @@ function test_lossy_indexing(): test.TestOutcome {
       return test.fail("char_at(1) expected Some");
     }
   }
-  match (utf8.char_at(s, 2)) {
+  match utf8.char_at(s, 2) {
     Some(c) => {
-      if (c != "b") {
+      if c != "b" {
         return test.fail("char_at(2)");
       }
     },
@@ -401,26 +401,26 @@ function test_lossy_indexing(): test.TestOutcome {
 function test_from_bytes_lossy(): test.TestOutcome {
   let fffd = utf8.encode(65533 as char);
   let m = mixed();
-  if (utf8.from_bytes_lossy(m.bytes()) != m) {
+  if utf8.from_bytes_lossy(m.bytes()) != m {
     return test.fail("well-formed input changed");
   }
-  if (utf8.from_bytes_lossy([]).len() != 0) {
+  if utf8.from_bytes_lossy([]).len() != 0 {
     return test.fail("empty");
   }
-  if (utf8.from_bytes_lossy([226 as u8, 130 as u8, 65 as u8]) != fffd + "A") {
+  if utf8.from_bytes_lossy([226 as u8, 130 as u8, 65 as u8]) != fffd + "A" {
     return test.fail("truncated 3-byte");
   }
-  if (utf8.from_bytes_lossy([240 as u8, 128 as u8]) != fffd + fffd) {
+  if utf8.from_bytes_lossy([240 as u8, 128 as u8]) != fffd + fffd {
     return test.fail("F0 80");
   }
-  if (utf8.from_bytes_lossy([65 as u8, 255 as u8, 66 as u8]) != "A" + fffd + "B") {
+  if utf8.from_bytes_lossy([65 as u8, 255 as u8, 66 as u8]) != "A" + fffd + "B" {
     return test.fail("one bad byte");
   }
   return test.assert_true(utf8.is_valid(utf8.from_bytes_lossy([237 as u8, 160 as u8, 128 as u8])));
 }
 
 function refused_at(b: u8[]): string {
-  match (utf8.from_bytes(b)) {
+  match utf8.from_bytes(b) {
     Ok(_) => {
       return "accepted";
     },

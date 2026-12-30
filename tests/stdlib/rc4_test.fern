@@ -3,7 +3,7 @@ import "std/hex";
 import "std/crypto/legacy/rc4";
 
 function b(s: string): u8[] {
-  match (hex.decode(s)) {
+  match hex.decode(s) {
     Ok(bytes) => {
       return bytes;
     },
@@ -16,7 +16,7 @@ function b(s: string): u8[] {
 }
 
 function text_of(r: Result[u8[], rc4.Rc4Error]): string {
-  return match (r) {
+  return match r {
     Ok(x) => hex.encode(x),
     Err(e) => e.message(),
   };
@@ -24,7 +24,7 @@ function text_of(r: Result[u8[], rc4.Rc4Error]): string {
 
 // The key stream of the key `key` from the offset `from`, 16 bytes.
 function stream(key: string, from: i32): string {
-  return match (rc4.apply(b(key), __alloc_u8(from + 16))) {
+  return match rc4.apply(b(key), __alloc_u8(from + 16)) {
     Ok(x) => hex.encode(x[from:from + 16]),
     Err(e) => e.message(),
   };

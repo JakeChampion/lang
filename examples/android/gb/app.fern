@@ -45,9 +45,9 @@ const MOST_BYTES: i32 = 33554432;
 
 @jni("dev.fern.gb.MainActivity extends android.app.NativeActivity", "void onActivityResult(int, int, android.content.Intent)")
 pub function activity_result(env: jni.Env, thiz: usize, request: i32, result: i32, data: usize): () {
-  if (request == REQUEST) {
+  if request == REQUEST {
     document.picked(env, PICKED, result, data);
-  } else if (request == CREATE) {
+  } else if request == CREATE {
     document.picked(env, CREATED, result, data);
   }
 }
@@ -95,14 +95,14 @@ function lock(window: usize): draw.Frame {
 // one went up, and not the finger that an action 6 tells went up.
 function fingers(ctx: usize, action: i32): f32[] {
   let out: f32[] = [];
-  if (action == 1 || action == 3) {
+  if action == 1 || action == 3 {
     return out;
   }
   let pointers = android.touch_pointers(ctx);
   let gone = android.touch_index(ctx);
   for k in 0..pointers.len() {
     let n = pointers[k].samples.len();
-    if (n > 0 && !(action == 6 && k == gone)) {
+    if n > 0 && !(action == 6 && k == gone) {
       out = out.append(pointers[k].samples[n - 1].x).append(pointers[k].samples[n - 1].y);
     }
   }
@@ -118,7 +118,7 @@ function axes(ctx: usize): f32[] {
   }
   let left = now_at(ctx, android.AXIS_LTRIGGER);
   let right = now_at(ctx, android.AXIS_RTRIGGER);
-  return out.append(if (left > 0.0f32) { left } else { now_at(ctx, AXIS_BRAKE) }).append(if (right > 0.0f32) { right } else { now_at(ctx, AXIS_GAS) });
+  return out.append(if left > 0.0f32 { left } else { now_at(ctx, AXIS_BRAKE) }).append(if right > 0.0f32 { right } else { now_at(ctx, AXIS_GAS) });
 }
 
 // MotionEvent.AXIS_GAS and AXIS_BRAKE.
@@ -129,7 +129,7 @@ const AXIS_BRAKE: i32 = 23;
 // The value of the axis `axis` in the event of this step.
 function now_at(ctx: usize, axis: i32): f32 {
   let values = android.motion_axis(ctx, 0, axis);
-  return if (values.len() > 0) { values[values.len() - 1] } else { 0.0f32 };
+  return if values.len() > 0 { values[values.len() - 1] } else { 0.0f32 };
 }
 
 // The frames a second of the audio stream, which opens when it is not
@@ -137,12 +137,12 @@ function now_at(ctx: usize, axis: i32): f32 {
 // with no sound.
 function rate(stream: Cell[audio.Buffered], floor: Cell[i32]): i32 {
   let now = stream.get();
-  if (now.ptr == 0 as usize || now.disconnected()) {
+  if now.ptr == 0 as usize || now.disconnected() {
     now.close();
     now = audio.buffered(48000, 2);
     stream.set(now);
     floor.set(now.queued());
-    if (now.ptr == 0 as usize || !now.start()) {
+    if now.ptr == 0 as usize || !now.start() {
       return 48000;
     }
   }
@@ -155,11 +155,11 @@ function rate(stream: Cell[audio.Buffered], floor: Cell[i32]): i32 {
 // that the stream gave: the count with no frame of the app.
 function waiting(stream: Cell[audio.Buffered], floor: Cell[i32]): i32 {
   let now = stream.get();
-  if (now.ptr == 0 as usize) {
+  if now.ptr == 0 as usize {
     return 0;
   }
   let held = now.queued();
-  if (held < floor.get()) {
+  if held < floor.get() {
     floor.set(held);
   }
   return held - floor.get();
@@ -169,7 +169,7 @@ function waiting(stream: Cell[audio.Buffered], floor: Cell[i32]): i32 {
 // holds more than a fifth of a second, so the sound stays with the picture.
 function play(stream: Cell[audio.Buffered], floor: Cell[i32], frames: i32[]): () {
   let now = stream.get();
-  if (now.ptr == 0 as usize || waiting(stream, floor) > now.rate / 5) {
+  if now.ptr == 0 as usize || waiting(stream, floor) > now.rate / 5 {
     return;
   }
   let wrote = now.write(frames);
@@ -238,7 +238,7 @@ function bytes_of(fd: i32): u8[] {
   };
   let bytes = io.read_up_to(r, MOST_BYTES + 1).unwrap_or([]);
   let closed = r.close();
-  return if (bytes.len() > MOST_BYTES) { [] } else { bytes };
+  return if bytes.len() > MOST_BYTES { [] } else { bytes };
 }
 
 // The app after another app gave it a file, with "open with" or with
@@ -248,16 +248,16 @@ function given(ctx: usize, own s: control.App): control.App {
     return s;
   };
   let uri = intents.extra_uri(ctx, i, STREAM);
-  if (uri.len() == 0) {
+  if uri.len() == 0 {
     uri = intents.data(ctx, i);
   }
   intents.release(ctx, i);
-  if (uri.len() == 0) {
+  if uri.len() == 0 {
     return s;
   }
   let bytes = if let Some(fd) = intents.open(ctx, uri) { bytes_of(fd) } else { [] };
   log.info("gb: a file of " + bytes.len().to_string() + " bytes from another app");
-  if (bytes.len() == 0) {
+  if bytes.len() == 0 {
     return control.refused(s, UNREAD);
   }
   return control.imported(s, intents.named(ctx, uri).0, bytes);
@@ -266,7 +266,7 @@ function given(ctx: usize, own s: control.App): control.App {
 // The app after the person chose the document `uri` in the picker, or
 // nothing when `uri` is 0.
 function chosen(ctx: usize, own s: control.App, uri: usize): control.App {
-  if (uri == 0 as usize) {
+  if uri == 0 as usize {
     log.info("gb: no file chosen");
     return s;
   }
@@ -279,28 +279,28 @@ function chosen(ctx: usize, own s: control.App, uri: usize): control.App {
 // The app after the person chose the place `uri` of the file with the saves,
 // or nothing when `uri` is 0.
 function placed(ctx: usize, own s: control.App, uri: usize): control.App {
-  if (uri == 0 as usize) {
+  if uri == 0 as usize {
     return s;
   }
   let wrote = document.write(ctx, uri, control.saves(s));
-  return control.told(s, if (wrote) { "Your saves are in the file." } else { "Android did not write the file." });
+  return control.told(s, if wrote { "Your saves are in the file." } else { "Android did not write the file." });
 }
 
 function step(ctx: usize, own s: control.App, e: android.Event): control.App {
   if let android.Posted(kind, uri) = e {
-    if (kind == PICKED) {
+    if kind == PICKED {
       return control.step(chosen(ctx, s, uri), android.Tick);
     }
-    if (kind == CREATED) {
+    if kind == CREATED {
       return control.step(placed(ctx, s, uri), android.Tick);
     }
   }
-  let back = match (e) {
+  let back = match e {
     android.Resume => true,
     _ => intents.event(e),
   };
   let t = control.step(s, e);
-  if (back) {
+  if back {
     return control.step(given(ctx, t), android.Tick);
   }
   return t;
@@ -323,7 +323,7 @@ function app_step(ctx: usize, own s: Shell, e: android.Event): Shell {
 }
 
 function mailed(own s: Shell): Shell {
-  if (!s.net.open) {
+  if !s.net.open {
     return s;
   }
   let (net, mail) = wire.took(s.net);
@@ -342,7 +342,7 @@ function app_main(ctx: usize): usize {
   android.joystick_events(ctx, true);
   let stream = cell_new(audio.Buffered { ptr: 0 as usize, rate: 0, channels: 0, ring: 0 as usize });
   let first = Shell { app: control.new(device(ctx, stream), android.data_dir(ctx)), net: wire.new(wire.PORT, wire.PORT) };
-  let last = android.run(ctx, first, (own s: Shell, e: android.Event): Shell => shell_step(ctx, s, e), (s: Shell): i32 => -1);
+  let last = android.run(ctx, first, (own s: Shell, e: android.Event): Shell => shell_step(ctx, s, e), (s: Shell): i32 => control.timeout(s.app));
   quiet(stream);
   log.info("gb: destroyed");
   return 0 as usize;

@@ -32,7 +32,7 @@ function ec_tee(): u8[][] {
 }
 
 function shown(r: Result[attestation.Attestation, attestation.AttestationError]): string {
-  match (r) {
+  match r {
     Ok(a) => {
       return "ok " + attestation.level_name(a.level);
     },
@@ -44,7 +44,7 @@ function shown(r: Result[attestation.Attestation, attestation.AttestationError])
 }
 
 function parse_error(s: string): string {
-  match (attestation.parse(h(s))) {
+  match attestation.parse(h(s)) {
     Ok(_) => {
       return "accepted";
     },
@@ -56,7 +56,7 @@ function parse_error(s: string): string {
 }
 
 function leaf_description(raw: u8[]): Result[attestation.KeyDescription, attestation.AttestationError] {
-  match (x509.parse(raw)) {
+  match x509.parse(raw) {
     Ok(c) => {
       return attestation.description(c);
     },
@@ -68,7 +68,7 @@ function leaf_description(raw: u8[]): Result[attestation.KeyDescription, attesta
 }
 
 function ints(v: Option[i64[]]): string {
-  match (v) {
+  match v {
     Some(xs) => {
       let out = "";
       for x in xs {
@@ -84,7 +84,7 @@ function ints(v: Option[i64[]]): string {
 }
 
 function int(v: Option[i64]): string {
-  match (v) {
+  match v {
     Some(x) => {
       return x.to_string();
     },
@@ -96,28 +96,28 @@ function int(v: Option[i64]): string {
 }
 
 function test_description(): test.TestOutcome {
-  match (leaf_description(ec_tee0())) {
+  match leaf_description(ec_tee0()) {
     Ok(d) => {
-      if (d.attestation_version != 3 || d.keymint_version != 4) {
+      if d.attestation_version != 3 || d.keymint_version != 4 {
         return test.fail("versions " + d.attestation_version.to_string() + " " + d.keymint_version.to_string());
       }
-      if (attestation.level_name(d.attestation_level) != "trusted environment" || attestation.level_name(d.keymint_level) != "trusted environment") {
+      if attestation.level_name(d.attestation_level) != "trusted environment" || attestation.level_name(d.keymint_level) != "trusted environment" {
         return test.fail("security levels");
       }
-      if (hex.encode(d.challenge) != "616263" || d.unique_id.len() != 0) {
+      if hex.encode(d.challenge) != "616263" || d.unique_id.len() != 0 {
         return test.fail("challenge or unique ID");
       }
       let hw = d.hardware;
       let got = ints(hw.integers(attestation.TAG_PURPOSE)) + "|" + int(hw.integer(attestation.TAG_ALGORITHM)) + "|" + int(hw.integer(attestation.TAG_KEY_SIZE)) + "|" + ints(hw.integers(attestation.TAG_DIGEST)) + "|" + int(hw.integer(attestation.TAG_EC_CURVE)) + "|" + int(hw.integer(attestation.TAG_ORIGIN)) + "|" + int(hw.integer(attestation.TAG_OS_PATCH_LEVEL)) + "|" + int(hw.integer(attestation.TAG_BOOT_PATCH_LEVEL));
-      if (got != " 2 3|3|256| 4|1|0|201907|201907") {
+      if got != " 2 3|3|256| 4|1|0|201907|201907" {
         return test.fail("hardware list " + got);
       }
-      if (!hw.has(attestation.TAG_NO_AUTH_REQUIRED) || hw.has(attestation.TAG_PADDING) || int(hw.integer(attestation.TAG_PURPOSE)) != "none") {
+      if !hw.has(attestation.TAG_NO_AUTH_REQUIRED) || hw.has(attestation.TAG_PADDING) || int(hw.integer(attestation.TAG_PURPOSE)) != "none" {
         return test.fail("tags without a value");
       }
-      match (hw.root_of_trust) {
+      match hw.root_of_trust {
         Some(rot) => {
-          if (rot.locked || attestation.boot_state_name(rot.state) != "unverified" || hex.encode(rot.boot_key) != "0000000000000000000000000000000000000000000000000000000000000000" || hex.encode(rot.boot_hash) != "728db1274f1f1cf1571de4380b048a554ac4a380e76f5355083529084a937801") {
+          if rot.locked || attestation.boot_state_name(rot.state) != "unverified" || hex.encode(rot.boot_key) != "0000000000000000000000000000000000000000000000000000000000000000" || hex.encode(rot.boot_hash) != "728db1274f1f1cf1571de4380b048a554ac4a380e76f5355083529084a937801" {
             return test.fail("root of trust");
           }
         },
@@ -126,10 +126,10 @@ function test_description(): test.TestOutcome {
         }
       }
       let sw = d.software;
-      if (int(sw.integer(attestation.TAG_CREATION_DATE_TIME)) != "1531381425477") {
+      if int(sw.integer(attestation.TAG_CREATION_DATE_TIME)) != "1531381425477" {
         return test.fail("creation time " + int(sw.integer(attestation.TAG_CREATION_DATE_TIME)));
       }
-      match (sw.octets(attestation.TAG_ATTESTATION_APPLICATION_ID)) {
+      match sw.octets(attestation.TAG_ATTESTATION_APPLICATION_ID) {
         Some(id) => {
           return test.assert_eq(id.len(), 439);
         },
@@ -146,7 +146,7 @@ function test_description(): test.TestOutcome {
 }
 
 function test_strongbox_description(): test.TestOutcome {
-  match (leaf_description(rsa_sb0())) {
+  match leaf_description(rsa_sb0()) {
     Ok(d) => {
       let got = attestation.level_name(d.attestation_level) + "|" + int(d.hardware.integer(attestation.TAG_RSA_PUBLIC_EXPONENT)) + "|" + ints(d.hardware.integers(attestation.TAG_PADDING)) + "|" + int(d.hardware.integer(attestation.TAG_VENDOR_PATCH_LEVEL));
       return test.assert_eq(got, "StrongBox|65537| 3 5|20190705");
@@ -159,10 +159,10 @@ function test_strongbox_description(): test.TestOutcome {
 }
 
 function test_google_chains(): test.TestOutcome {
-  match (attestation.verify(ec_tee(), abc(), now())) {
+  match attestation.verify(ec_tee(), abc(), now()) {
     Ok(a) => {
       if let x509.EcKey(_, _) = a.key {
-        if (a.description.attestation_version != 3) {
+        if a.description.attestation_version != 3 {
           return test.fail("EC description");
         }
       } else {
@@ -173,7 +173,7 @@ function test_google_chains(): test.TestOutcome {
       return test.fail("EC chain: " + e.message());
     }
   }
-  match (attestation.verify([rsa_tee0(), rsa_tee1(), rsa_tee2(), ec_tee3()], abc(), now())) {
+  match attestation.verify([rsa_tee0(), rsa_tee1(), rsa_tee2(), ec_tee3()], abc(), now()) {
     Ok(a) => {
       if let x509.RsaKey(_, _) = a.key {
         return test.assert_eq(attestation.level_name(a.level), "trusted environment");
@@ -189,10 +189,10 @@ function test_google_chains(): test.TestOutcome {
 
 function test_roots(): test.TestOutcome {
   let sb = [rsa_sb0(), rsa_sb1(), rsa_sb2(), rsa_sb3()];
-  if (shown(attestation.verify(sb, abc(), now())) != "attestation: the root key is not trusted") {
+  if shown(attestation.verify(sb, abc(), now())) != "attestation: the root key is not trusted" {
     return test.fail("test root trusted: " + shown(attestation.verify(sb, abc(), now())));
   }
-  if (shown(attestation.verify_with(ec_tee(), [STRONGBOX_TEST_ROOT], abc(), now())) != "attestation: the root key is not trusted") {
+  if shown(attestation.verify_with(ec_tee(), [STRONGBOX_TEST_ROOT], abc(), now())) != "attestation: the root key is not trusted" {
     return test.fail("Google root trusted without its key");
   }
   return test.assert_eq(shown(attestation.verify_with(sb, [STRONGBOX_TEST_ROOT], abc(), now())), "ok StrongBox");
@@ -218,8 +218,8 @@ function test_refusals(): test.TestOutcome {
     "attestation: certificate 1: x509: malformed Certificate",
   ];
   let i = 0;
-  while (i < cases.len()) {
-    if (cases[i] != want[i]) {
+  while i < cases.len() {
+    if cases[i] != want[i] {
       return test.fail(want[i] + " -> " + cases[i]);
     }
     i += 1;
@@ -230,7 +230,7 @@ function test_refusals(): test.TestOutcome {
 function test_tampered_leaf(): test.TestOutcome {
   let raw = hex.encode(ec_tee0());
   let changed = raw.replace("0403616263", "0403616264");
-  if (changed == raw) {
+  if changed == raw {
     return test.fail("no challenge in the leaf");
   }
   return test.assert_eq(shown(attestation.verify([h(changed), ec_tee1(), ec_tee2(), ec_tee3()], h("616264"), now())), "attestation: certificate 0 is not signed by the next certificate");
@@ -238,22 +238,22 @@ function test_tampered_leaf(): test.TestOutcome {
 
 function test_malformed(): test.TestOutcome {
   let head = "020103" + "0a0101" + "020104" + "0a0101" + "0403616263" + "0400" + "3000";
-  if (parse_error("3025" + head + "300e" + "bf853e03020100" + "bf853e03020100") != "attestation: malformed repeated authorization 702") {
+  if parse_error("3025" + head + "300e" + "bf853e03020100" + "bf853e03020100") != "attestation: malformed repeated authorization 702" {
     return test.fail("repeated tag: " + parse_error("3025" + head + "300e" + "bf853e03020100" + "bf853e03020100"));
   }
-  if (parse_error("3017" + "020103" + "0a0103" + "020104" + "0a0101" + "0403616263" + "0400" + "3000" + "3000") != "attestation: malformed security level 3") {
+  if parse_error("3017" + "020103" + "0a0103" + "020104" + "0a0101" + "0403616263" + "0400" + "3000" + "3000") != "attestation: malformed security level 3" {
     return test.fail("security level 3");
   }
-  if (parse_error("301b" + head + "3004" + "9f853e00") != "attestation: malformed authorization tag 179871") {
+  if parse_error("301b" + head + "3004" + "9f853e00") != "attestation: malformed authorization tag 179871" {
     return test.fail("primitive entry: " + parse_error("301b" + head + "3004" + "9f853e00"));
   }
-  if (parse_error("301f" + head + "3008" + "bf853e0402010000") != "attestation: malformed authorization 702") {
+  if parse_error("301f" + head + "3008" + "bf853e0402010000") != "attestation: malformed authorization 702" {
     return test.fail("trailing bytes in an entry: " + parse_error("301f" + head + "3008" + "bf853e0402010000"));
   }
-  if (parse_error("3015" + head) != "attestation: malformed key description") {
+  if parse_error("3015" + head) != "attestation: malformed key description" {
     return test.fail("seven fields");
   }
-  match (attestation.parse(h("301e" + head + "3007" + "bf853e03020100"))) {
+  match attestation.parse(h("301e" + head + "3007" + "bf853e03020100")) {
     Ok(d) => {
       return test.assert_eq(int(d.hardware.integer(attestation.TAG_ORIGIN)), "0");
     },
@@ -277,7 +277,7 @@ function main(): i32 {
 }
 
 function __codec_bytes(value: Result[u8[], codec.DecodeError]): u8[] {
-  match (value) {
+  match value {
     Ok(bytes) => {
       return bytes;
     },

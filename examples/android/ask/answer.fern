@@ -18,10 +18,10 @@ pub struct Told { answer: string, uses: tools.Use[] }
 function written(own s: session.Session, prompt: string, limit: i32, o: sample.Options, shown: (string) => ()): (session.Session, Result[string, string]) {
   s = s.ask(prompt, limit, o);
   let raw = "";
-  while (true) {
+  while true {
     let (after, event) = s.wait();
     s = after;
-    match (event) {
+    match event {
       session.Token(_, text) => {
         shown(text);
         raw += text;
@@ -47,7 +47,7 @@ function written(own s: session.Session, prompt: string, limit: i32, o: sample.O
 pub function nexts(own s: session.Session, f: talk.Form, past: talk.Turn[]): (session.Session, Result[string[], string]) {
   let form = f.thinking(false);
   let (after, got) = written(s, talk.prompt(form, past, talk.NEXT_ASK, []), talk.NEXT_LIMIT, form.options(0, 0), (text: string): () => {});
-  return (after, match (got) {
+  return (after, match got {
     Ok(raw) => Ok(talk.nexts(raw)),
     Err(why) => Err(why),
   });
@@ -61,21 +61,21 @@ pub function to(own s: session.Session, f: talk.Form, past: talk.Turn[], questio
   let uses: tools.Use[] = [];
   // The text that the model continues, after it stopped in its thoughts.
   let start = "";
-  while (true) {
-    let g = if (uses.len() == 0) { f } else { f.after(uses[uses.len() - 1].name) };
+  while true {
+    let g = if uses.len() == 0 { f } else { f.after(uses[uses.len() - 1].name) };
     let (after, got) = written(s, talk.prompt(g, past, question, steps) + start, LIMIT, g.options(past.len(), steps.len()), shown);
     s = after;
-    let raw = match (got) {
+    let raw = match got {
       Ok(raw) => start + raw,
       Err(why) => {
-        if (past.len() == 0 || !session.too_long(why)) {
+        if past.len() == 0 || !session.too_long(why) {
           return (s, Err(why));
         }
         past = talk.fewer(past);
         continue;
       },
     };
-    match (talk.next(g, raw, uses.len())) {
+    match talk.next(g, raw, uses.len()) {
       talk.Use(u) => {
         let text = result(u);
         shown("use: " + u.name + " " + u.text + "\n" + text + "\n");

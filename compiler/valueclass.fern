@@ -8,7 +8,7 @@ pub enum Class { Unknown, Word, Wide, Float, Lane }
 
 // The letter of a class in a signature tag.
 pub function letter(c: Class): string {
-  return match (c) {
+  return match c {
     Unknown => "x",
     Word => "w",
     Wide => "l",
@@ -19,12 +19,12 @@ pub function letter(c: Class): string {
 
 // The class of a letter of a signature tag.
 pub function of_letter(c: u8): Class {
-  return if (c == b'w') { Word } else if (c == b'l') { Wide } else if (c == b'd') { Float } else if (c == b'v') { Lane } else { Unknown };
+  return if c == b'w' { Word } else if c == b'l' { Wide } else if c == b'd' { Float } else if c == b'v' { Lane } else { Unknown };
 }
 
 // The digit of a class in the digest of a lowered body.
 pub function digit(c: Class): i32 {
-  return match (c) {
+  return match c {
     Unknown => 0,
     Word => 1,
     Wide => 2,

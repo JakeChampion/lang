@@ -32,10 +32,10 @@ function app_main(ctx: usize): usize {
 }
 
 function step(ctx: usize, s: App, e: android.Event): App {
-  match (e) {
+  match e {
     android.Resume => {
-      if (!s.done) {
-        match (check(android.env(ctx), bindings.Activity { ref: android.activity_object(ctx) })) {
+      if !s.done {
+        match check(android.env(ctx), bindings.Activity { ref: android.activity_object(ctx) }) {
           Ok(n) => {
             log.warn("jnibind: done " + n.to_string());
           },
@@ -91,7 +91,7 @@ function intent_part(e: jni.Env, act: bindings.Activity): Result[(), jni.JavaErr
   let unicode_intent = intents.new(e, unicode_action)?;
   defer jni.delete_local_ref(e, unicode_intent.local());
   let returned = intents.get_action(e, unicode_intent)?;
-  if (returned != unicode_action) {
+  if returned != unicode_action {
     return Err(jni.JavaError { text: "Intent.getAction changed the Unicode string" });
   }
   let intent = intents.new(e, bindings.INTENT_ACTION_MAIN)?;
@@ -174,7 +174,7 @@ function marks_part(e: jni.Env): Result[(), jni.JavaError] {
 // An exception of the Java code is an error, and the next call works.
 function thrown_part(e: jni.Env): Result[(), jni.JavaError] {
   let integers = bindings.integer_class(e)?;
-  let thrown = match (integers.parse_int(e, "fern")) {
+  let thrown = match integers.parse_int(e, "fern") {
     Ok(n) => "no error",
     Err(err) => err.message(),
   };
@@ -206,7 +206,7 @@ function caused(e: jni.Env): string {
   let middle = throwable(e, "java/lang/IllegalStateException", "java.lang.IllegalArgumentException: fern inner", inner.ref);
   let outer = throwable(e, "java/lang/RuntimeException", "fern outer", middle.ref);
   jni.throw(e, outer.ref);
-  let text = match (jni.check(e)) {
+  let text = match jni.check(e) {
     Ok(_) => "no error",
     Err(err) => err.message(),
   };
@@ -221,15 +221,15 @@ function keystore_part(e: jni.Env): Result[(), jni.JavaError] {
   let alias = "fern.jnibind.test";
   let data: u8[] = [0u8, 255u8, 37u8];
   keystore.ensure_key(e, alias)?;
-  if (!keystore.has_key(e, alias)? || keystore.has_key(e, alias + ".unprovisioned")?) {
+  if !keystore.has_key(e, alias)? || keystore.has_key(e, alias + ".unprovisioned")? {
     return Err(jni.JavaError { text: "unexpected key alias status" });
   }
   let locked = keystore.KeyOptions { ...keystore.key_options(), unlocked_device_required: true };
   let locked_alias = alias + ".unlocked";
-  if (!keystore.has_key(e, locked_alias)?) {
+  if !keystore.has_key(e, locked_alias)? {
     keystore.ensure_key_with_options(e, locked_alias, locked)?;
   }
-  if (keystore.ensure_key_with_options(e, alias, locked).is_ok()) {
+  if keystore.ensure_key_with_options(e, alias, locked).is_ok() {
     return Err(jni.JavaError { text: "keystore accepted new restrictions for an existing alias" });
   }
   let sealed = keystore.seal(e, alias, data)?;
@@ -240,16 +240,16 @@ function keystore_part(e: jni.Env): Result[(), jni.JavaError] {
   let peer_context: u8[] = [2u8];
   let scoped = keystore.seal_with_context(e, alias, data, seed_context)?;
   let same = keystore.open_with_context(e, alias, scoped, seed_context)?;
-  if (!crypto.consteq(same, data) || keystore.open_with_context(e, alias, scoped, peer_context).is_ok()) {
+  if !crypto.consteq(same, data) || keystore.open_with_context(e, alias, scoped, peer_context).is_ok() {
     return Err(jni.JavaError { text: "keystore context authentication failed" });
   }
-  if (keystore.open(e, alias, scoped).is_ok() || keystore.open_with_context(e, alias, sealed, seed_context).is_ok()) {
+  if keystore.open(e, alias, scoped).is_ok() || keystore.open_with_context(e, alias, sealed, seed_context).is_ok() {
     return Err(jni.JavaError { text: "keystore accepted an unexpected empty context" });
   }
   let distinct = !crypto.consteq(sealed[:12], again[:12]);
   let last = sealed.len() - 1;
   let changed = sealed.with(last, sealed[last] ^ 1u8);
-  let refused = match (keystore.open(e, alias, changed)) { Ok(_) => false, Err(_) => true };
+  let refused = match keystore.open(e, alias, changed) { Ok(_) => false, Err(_) => true };
   log.warn("jnibind: keystore roundtrip " + crypto.consteq(plain, data).to_string() + " fresh iv " + distinct.to_string() + " refused " + refused.to_string());
   return Ok(());
 }

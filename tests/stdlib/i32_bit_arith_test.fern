@@ -38,7 +38,7 @@ function test_count_zeros_seven(): test.TestOutcome {
 }
 
 function test_ones_plus_zeros(): test.TestOutcome {
-  if (305419896.count_ones() + 305419896.count_zeros() != 32) {
+  if 305419896.count_ones() + 305419896.count_zeros() != 32 {
     return test.fail("count_ones + count_zeros should be 32");
   }
   return test.pass();

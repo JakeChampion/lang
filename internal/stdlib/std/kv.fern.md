@@ -73,7 +73,7 @@ impl error.Error for KvError {}
 impl cmp.Display for KvError {}
 
 pub function (e: KvError) message(): string {
-  return match (e) {
+  return match e {
     Io(io) => io.message(),
     Corrupt(line) => "the key-value file is not valid at line " + line.to_string(),
   };
@@ -107,14 +107,14 @@ pub function (s: Store) int(key: string, fallback: i64): i64 {
   let Some(v) = s.values.get(key) else {
     return fallback;
   };
-  return match (v.parse[i64]()) {
+  return match v.parse[i64]() {
     Ok(n) => n,
     Err(_) => fallback,
   };
 }
 
 pub function (s: Store) flag(key: string, fallback: bool): bool {
-  return match (s.values.get(key)) {
+  return match s.values.get(key) {
     Some("true") => true,
     Some("false") => false,
     _ => fallback,
@@ -139,7 +139,7 @@ pub function (s: Store) set_int(key: string, value: i64): Store {
 }
 
 pub function (s: Store) set_flag(key: string, value: bool): Store {
-  return s.set(key, if (value) { "true" } else { "false" });
+  return s.set(key, if value { "true" } else { "false" });
 }
 
 pub function (s: Store) remove(key: string): Store {
@@ -155,13 +155,13 @@ const HEADER: string = "fern-kv 1";
 
 function escaped(out: u8[], s: string): u8[] {
   for c in s.as_bytes() {
-    if (c == 92u8) {
+    if c == 92u8 {
       out = out.append(92u8).append(92u8);
-    } else if (c == 9u8) {
+    } else if c == 9u8 {
       out = out.append(92u8).append(116u8);
-    } else if (c == 10u8) {
+    } else if c == 10u8 {
       out = out.append(92u8).append(110u8);
-    } else if (c == 13u8) {
+    } else if c == 13u8 {
       out = out.append(92u8).append(114u8);
     } else {
       out = out.append(c);
@@ -185,24 +185,24 @@ pub function (s: Store) encode(): string {
 function unescaped(bytes: [u8], from: i32, to: i32): Option[string] {
   let out: u8[] = [];
   let i = from;
-  while (i < to) {
+  while i < to {
     let c = bytes[i];
-    if (c != 92u8) {
+    if c != 92u8 {
       out = out.append(c);
       i += 1;
       continue;
     }
-    if (i + 1 >= to) {
+    if i + 1 >= to {
       return None;
     }
     let n = bytes[i + 1];
-    if (n == 92u8) {
+    if n == 92u8 {
       out = out.append(92u8);
-    } else if (n == 116u8) {
+    } else if n == 116u8 {
       out = out.append(9u8);
-    } else if (n == 110u8) {
+    } else if n == 110u8 {
       out = out.append(10u8);
-    } else if (n == 114u8) {
+    } else if n == 114u8 {
       out = out.append(13u8);
     } else {
       return None;
@@ -220,18 +220,18 @@ pub function decode(path: string, text: string): Result[Store, KvError] {
   let start = 0;
   let tab = -1;
   for i in 0..bytes.len() {
-    if (bytes[i] == 9u8 && tab < 0) {
+    if bytes[i] == 9u8 && tab < 0 {
       tab = i;
     }
-    if (bytes[i] != 10u8) {
+    if bytes[i] != 10u8 {
       continue;
     }
-    if (line == 1) {
-      if (unescaped(bytes, start, i) != Some(HEADER)) {
+    if line == 1 {
+      if unescaped(bytes, start, i) != Some(HEADER) {
         return Err(Corrupt(1));
       }
     } else {
-      if (tab < 0) {
+      if tab < 0 {
         return Err(Corrupt(line));
       }
       let (Some(k), Some(v)) = (unescaped(bytes, start, tab), unescaped(bytes, tab + 1, i)) else {
@@ -243,7 +243,7 @@ pub function decode(path: string, text: string): Result[Store, KvError] {
     start = i + 1;
     tab = -1;
   }
-  if (start != bytes.len() || line == 1) {
+  if start != bytes.len() || line == 1 {
     return Err(Corrupt(line));
   }
   return Ok(s);
@@ -257,7 +257,7 @@ pub function decode(path: string, text: string): Result[Store, KvError] {
 // The store of the file at `path`, or an empty store when there is no
 // file.
 pub function open(path: string): Result[Store, KvError] {
-  return match (read_file(path)) {
+  return match read_file(path) {
     Ok(text) => decode(path, text),
     Err(NotFound(_)) => Ok(empty(path)),
     Err(e) => Err(Io(e)),
@@ -266,14 +266,14 @@ pub function open(path: string): Result[Store, KvError] {
 
 function write_synced(path: string, text: string): Result[(), IoError] {
   let w = open_writer(path)?;
-  match (w.write(text)) {
+  match w.write(text) {
     Ok(_) => {},
     Err(e) => {
       w.close();
       return Err(e);
     }
   }
-  match (w.fsync()) {
+  match w.fsync() {
     Ok(_) => {},
     Err(e) => {
       w.close();
@@ -287,14 +287,14 @@ function write_synced(path: string, text: string): Result[(), IoError] {
 // contents at each time.
 pub function (s: Store) save(): Result[(), KvError] {
   let tmp = s.path + ".tmp";
-  match (write_synced(tmp, s.encode())) {
+  match write_synced(tmp, s.encode()) {
     Ok(_) => {},
     Err(e) => {
       remove_file(tmp);
       return Err(Io(e));
     }
   }
-  return match (rename(tmp, s.path)) {
+  return match rename(tmp, s.path) {
     Ok(_) => Ok(()),
     Err(e) => Err(Io(e)),
   };

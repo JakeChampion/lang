@@ -53,7 +53,7 @@ const SMALL: i32 = 4;
 // The size of the memory in bytes.
 pub function bytes(g: state.Gba): i32 {
   let sizes = [0, 0x8000, 0x10000, 0x20000, 0x2000];
-  if (state.get(g, WIDTH) == 6) {
+  if state.get(g, WIDTH) == 6 {
     return 0x200;
   }
   return sizes[state.get(g, KIND)];
@@ -62,8 +62,8 @@ pub function bytes(g: state.Gba): i32 {
 // A file of `n` bytes is a file of this memory. The size of the file of
 // a small memory tells the width of its addresses.
 pub function takes(g: state.Gba, n: i32): bool {
-  if (state.get(g, KIND) == SMALL && (n == 0x200 || n == 0x2000)) {
-    state.set(g, WIDTH, if (n == 0x200) { 6 } else { 14 });
+  if state.get(g, KIND) == SMALL && (n == 0x200 || n == 0x2000) {
+    state.set(g, WIDTH, if n == 0x200 { 6 } else { 14 });
   }
   return n == bytes(g);
 }
@@ -73,19 +73,19 @@ pub function takes(g: state.Gba, n: i32): bool {
 function kind_at(g: state.Gba, at: i32): i32 {
   let first = state.word(g, state.ROM + at);
   let next = state.word(g, state.ROM + at + 4);
-  if (first == 0x52504545 && next == 0x565F4D4F) {
+  if first == 0x52504545 && next == 0x565F4D4F {
     return SMALL;
   }
-  if (first == 0x4D415253 && (next & 0xFFFF) == 0x565F) {
+  if first == 0x4D415253 && (next & 0xFFFF) == 0x565F {
     return PLAIN;
   }
-  if (first != 0x53414C46) {
+  if first != 0x53414C46 {
     return 0;
   }
-  if (next == 0x5F4D3148) {
+  if next == 0x5F4D3148 {
     return FLASH_128;
   }
-  return if ((next & 0xFFFFFF) == 0x565F48 || next == 0x32313548) { FLASH_64 } else { 0 };
+  return if (next & 0xFFFFFF) == 0x565F48 || next == 0x32313548 { FLASH_64 } else { 0 };
 }
 
 // Finds the kind of the memory. A ROM with no text gets a plain memory.
@@ -93,11 +93,11 @@ function kind_at(g: state.Gba, at: i32): i32 {
 pub function start(g: state.Gba): () {
   let kind = 0;
   let at = 0;
-  while (kind == 0 && at + 8 <= state.get(g, state.ROM_BYTES)) {
+  while kind == 0 && at + 8 <= state.get(g, state.ROM_BYTES) {
     kind = kind_at(g, at);
     at += 4;
   }
-  state.set(g, KIND, if (kind == 0) { PLAIN } else { kind });
+  state.set(g, KIND, if kind == 0 { PLAIN } else { kind });
   fill(g, 0, bytes(g));
   state.set(g, DIRTY, 0);
 }
@@ -112,7 +112,7 @@ function fill(g: state.Gba, at: i32, n: i32): () {
 
 // The offset in the block of the byte of the memory at the address `a`.
 function place(g: state.Gba, a: i32): i32 {
-  if (state.get(g, KIND) == PLAIN) {
+  if state.get(g, KIND) == PLAIN {
     return state.SAVE + (a & 0x7FFF);
   }
   return state.SAVE + state.get(g, HALF) * 0x10000 + (a & 0xFFFF);
@@ -120,10 +120,10 @@ function place(g: state.Gba, a: i32): i32 {
 
 pub function read(g: state.Gba, a: i32): i32 {
   let kind = state.get(g, KIND);
-  if (kind == 0 || kind == SMALL) {
+  if kind == 0 || kind == SMALL {
     return 0xFF;
   }
-  if (state.get(g, NAMED) != 0 && (a & 0xFFFE) == 0) {
+  if state.get(g, NAMED) != 0 && (a & 0xFFFE) == 0 {
     let names = [0x32, 0x1B, 0x62, 0x13];
     return names[(kind - FLASH_64) * 2 + (a & 1)];
   }
@@ -132,7 +132,7 @@ pub function read(g: state.Gba, a: i32): i32 {
 
 // Clears the whole memory, or the part of 4 KB that has the address `a`.
 function cleared(g: state.Gba, a: i32, whole: bool): () {
-  if (whole) {
+  if whole {
     fill(g, 0, bytes(g));
   } else {
     fill(g, place(g, a & 0xF000) - state.SAVE, 0x1000);
@@ -143,15 +143,15 @@ function cleared(g: state.Gba, a: i32, whole: bool): () {
 function command(g: state.Gba, a: i32, v: i32): () {
   let clears = state.get(g, CLEARS) != 0;
   state.set(g, CLEARS, 0);
-  if (clears && (v == 0x30 || v == 0x10)) {
+  if clears && (v == 0x30 || v == 0x10) {
     cleared(g, a, v == 0x10);
-  } else if (v == 0x90 || v == 0xF0) {
-    state.set(g, NAMED, if (v == 0x90) { 1 } else { 0 });
-  } else if (v == 0x80) {
+  } else if v == 0x90 || v == 0xF0 {
+    state.set(g, NAMED, if v == 0x90 { 1 } else { 0 });
+  } else if v == 0x80 {
     state.set(g, CLEARS, 1);
-  } else if (v == 0xA0) {
+  } else if v == 0xA0 {
     state.set(g, STORES, 1);
-  } else if (v == 0xB0) {
+  } else if v == 0xB0 {
     state.set(g, CHOOSES, 1);
   }
 }
@@ -159,14 +159,14 @@ function command(g: state.Gba, a: i32, v: i32): () {
 // A write that an earlier command waits for: a byte to store, or the
 // half of the memory. The result is false when no command waits.
 function awaited(g: state.Gba, a: i32, v: i32): bool {
-  if (state.get(g, STORES) != 0) {
+  if state.get(g, STORES) != 0 {
     state.set_byte(g, place(g, a), v);
     state.set(g, STORES, 0);
     state.set(g, DIRTY, 1);
     return true;
   }
-  if (state.get(g, CHOOSES) != 0) {
-    state.set(g, HALF, if (state.get(g, KIND) == FLASH_128) { v & 1 } else { 0 });
+  if state.get(g, CHOOSES) != 0 {
+    state.set(g, HALF, if state.get(g, KIND) == FLASH_128 { v & 1 } else { 0 });
     state.set(g, CHOOSES, 0);
     return true;
   }
@@ -175,17 +175,17 @@ function awaited(g: state.Gba, a: i32, v: i32): bool {
 
 // A write of `v` to the flash memory at `a`.
 function flash(g: state.Gba, a: i32, v: i32): () {
-  if (awaited(g, a, v)) {
+  if awaited(g, a, v) {
     return;
   }
   let step = state.get(g, STEP);
-  if (step == 0 && a == 0x5555 && v == 0xAA) {
+  if step == 0 && a == 0x5555 && v == 0xAA {
     state.set(g, STEP, 1);
-  } else if (step == 1 && a == 0x2AAA && v == 0x55) {
+  } else if step == 1 && a == 0x2AAA && v == 0x55 {
     state.set(g, STEP, 2);
   } else {
     state.set(g, STEP, 0);
-    if (step == 2) {
+    if step == 2 {
       command(g, a, v);
     }
   }
@@ -193,10 +193,10 @@ function flash(g: state.Gba, a: i32, v: i32): () {
 
 pub function write(g: state.Gba, a: i32, v: i32): () {
   let kind = state.get(g, KIND);
-  if (kind == PLAIN) {
+  if kind == PLAIN {
     state.set_byte(g, place(g, a), v);
     state.set(g, DIRTY, 1);
-  } else if (kind == FLASH_64 || kind == FLASH_128) {
+  } else if kind == FLASH_64 || kind == FLASH_128 {
     flash(g, a & 0xFFFF, v);
   }
 }
@@ -209,12 +209,12 @@ pub function small(g: state.Gba): bool {
 // A copy of `count` units goes to the small memory. The length of the
 // first request tells the width of the addresses.
 pub function sized(g: state.Gba, count: i32): () {
-  if (state.get(g, WIDTH) != 0) {
+  if state.get(g, WIDTH) != 0 {
     return;
   }
-  if (count == 9 || count == 73) {
+  if count == 9 || count == 73 {
     state.set(g, WIDTH, 6);
-  } else if (count == 17 || count == 81) {
+  } else if count == 17 || count == 81 {
     state.set(g, WIDTH, 14);
   }
 }
@@ -230,11 +230,11 @@ function unit_byte(g: state.Gba, k: i32): i32 {
 // no request sends 1, which tells that it is ready.
 pub function bit_out(g: state.Gba): i32 {
   let left = state.get(g, LEFT);
-  if (left == 0) {
+  if left == 0 {
     return 1;
   }
   state.set(g, LEFT, left - 1);
-  if (left > 64) {
+  if left > 64 {
     return 0;
   }
   let k = 64 - left;
@@ -245,17 +245,17 @@ pub function bit_out(g: state.Gba): i32 {
 function stored(g: state.Gba, k: i32, bit: i32): () {
   let at = unit_byte(g, k);
   let mask = 0x80 >> (k & 7);
-  state.set_byte(g, at, state.byte(g, at) & ~mask | (if (bit != 0) { mask } else { 0 }));
+  state.set_byte(g, at, state.byte(g, at) & ~mask | (if bit != 0 { mask } else { 0 }));
   state.set(g, DIRTY, 1);
 }
 
 // The bit `bit` came after the address of a request. A request to read
 // ends there. A request to write has 64 bits of data and then its end.
 function after_address(g: state.Gba, k: i32, bit: i32): () {
-  if ((state.get(g, UNIT) & READS) != 0) {
+  if (state.get(g, UNIT) & READS) != 0 {
     state.set(g, LEFT, 68);
     state.set(g, RECEIVED, 0);
-  } else if (k < 64) {
+  } else if k < 64 {
     stored(g, k, bit);
   } else {
     state.set(g, RECEIVED, 0);
@@ -266,17 +266,17 @@ function after_address(g: state.Gba, k: i32, bit: i32): () {
 // request to read or a 0 for a request to write, and the address.
 pub function bit_in(g: state.Gba, bit: i32): () {
   let n = state.get(g, RECEIVED);
-  let width = if (state.get(g, WIDTH) == 6) { 6 } else { 14 };
-  if (n == 0 && bit == 0) {
+  let width = if state.get(g, WIDTH) == 6 { 6 } else { 14 };
+  if n == 0 && bit == 0 {
     return;
   }
   state.set(g, RECEIVED, n + 1);
-  if (n == 1) {
-    state.set(g, UNIT, if (bit != 0) { READS } else { 0 });
-  } else if (n >= 2 && n < 2 + width) {
+  if n == 1 {
+    state.set(g, UNIT, if bit != 0 { READS } else { 0 });
+  } else if n >= 2 && n < 2 + width {
     let unit = state.get(g, UNIT);
     state.set(g, UNIT, unit & READS | (unit & 0x7FFF) << 1 | bit);
-  } else if (n >= 2 + width) {
+  } else if n >= 2 + width {
     after_address(g, n - 2 - width, bit);
   }
 }

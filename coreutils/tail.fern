@@ -185,22 +185,22 @@ function header_always(): i32 {
 function count_of(value: string, lines: bool, s: Settings): Settings {
   let body = value;
   let from_start = s.from_start;
-  if (value.len() > 0 && value[0] as i32 == 43) {
+  if value.len() > 0 && value[0] as i32 == 43 {
     from_start = true;
-  } else if (value.len() > 0 && value[0] as i32 == 45) {
+  } else if value.len() > 0 && value[0] as i32 == 45 {
     body = slice_unchecked(value, 1, value.len()) + "";
   }
   let noun = "bytes";
-  if (lines) {
+  if lines {
     noun = "lines";
   }
   let r: (u64, i32) = gnu.parse_units_m(body);
-  if (gnu.count_malformed(r.1)) {
+  if gnu.count_malformed(r.1) {
     gnu.error("invalid number of " + noun + ": " + gnu.quote(body));
     exit(1);
   }
   let count = r.0;
-  if (r.1 != 0 || count > count_max()) {
+  if r.1 != 0 || count > count_max() {
     count = count_max();
   }
   return Settings { ...s, count: count, lines: lines, from_start: from_start };
@@ -212,11 +212,11 @@ function count_max(): u64 {
 
 function plain_of(value: string, what: string, max: u64): u64 {
   let r: (u64, i32) = gnu.parse_number(value);
-  if (gnu.count_malformed(r.1)) {
+  if gnu.count_malformed(r.1) {
     gnu.error(what + ": " + gnu.quote(value));
     exit(1);
   }
-  if (r.1 != 0 || r.0 > max) {
+  if r.1 != 0 || r.0 > max {
     gnu.error(what + ": " + gnu.quote(value) + ": " + gnu.eoverflow_text());
     exit(1);
   }
@@ -224,16 +224,16 @@ function plain_of(value: string, what: string, max: u64): u64 {
 }
 
 function quiet_max_of(value: string, what: string): u64 {
-  if (value.len() > 0 && value[0] as i32 == 45) {
+  if value.len() > 0 && value[0] as i32 == 45 {
     gnu.error(what + ": " + gnu.quote(value) + ": " + gnu.eoverflow_text());
     exit(1);
   }
   let r: (u64, i32) = gnu.parse_number(value);
-  if (gnu.count_malformed(r.1)) {
+  if gnu.count_malformed(r.1) {
     gnu.error(what + ": " + gnu.quote(value));
     exit(1);
   }
-  if (r.1 != 0 || r.0 > count_max()) {
+  if r.1 != 0 || r.0 > count_max() {
     return count_max();
   }
   return r.0;
@@ -249,18 +249,18 @@ function follow_by_name(value: string): bool {
 
 function seconds_of(text: string): i64 {
   let secs: f64 = 0.0 - 1.0;
-  match (parse_seconds(text)) {
+  match parse_seconds(text) {
     Some(v) => {
       secs = v;
     },
     None => {}
   }
-  if (secs < 0.0) {
+  if secs < 0.0 {
     gnu.error("invalid number of seconds: " + gnu.quote(text));
     exit(1);
   }
   let ms = secs * 1000.0;
-  if (ms > 1000000000000.0) {
+  if ms > 1000000000000.0 {
     ms = 1000000000000.0;
   }
   return ms as i64;
@@ -268,24 +268,24 @@ function seconds_of(text: string): i64 {
 
 function parse_seconds(text: string): Option[f64] {
   let i = 0;
-  while (i < text.len() && gnu.is_blank(text[i] as i32)) {
+  while i < text.len() && gnu.is_blank(text[i] as i32) {
     i += 1;
   }
   let neg = false;
-  if (i < text.len() && (text[i] as i32 == 43 || text[i] as i32 == 45)) {
+  if i < text.len() && (text[i] as i32 == 43 || text[i] as i32 == 45) {
     neg = text[i] as i32 == 45;
     i += 1;
   }
   let rest = slice_unchecked(text, i, text.len()) + "";
-  if (rest.len() == 0) {
+  if rest.len() == 0 {
     return None;
   }
   let lower = rest.to_ascii_lower();
   let v: f64 = 0.0;
-  if (lower == "inf" || lower == "infinity") {
+  if lower == "inf" || lower == "infinity" {
     v = 1.0e300;
-  } else if (lower.starts_with("0x")) {
-    match (parse_hex_float(slice_unchecked(lower, 2, lower.len()) + "")) {
+  } else if lower.starts_with("0x") {
+    match parse_hex_float(slice_unchecked(lower, 2, lower.len()) + "") {
       Some(h) => {
         v = h;
       },
@@ -294,10 +294,10 @@ function parse_seconds(text: string): Option[f64] {
       }
     }
   } else {
-    if (!decimal_float_syntax(rest)) {
+    if !decimal_float_syntax(rest) {
       return None;
     }
-    match (rest.parse[f64]()) {
+    match rest.parse[f64]() {
       Ok(d) => {
         v = d;
       },
@@ -306,7 +306,7 @@ function parse_seconds(text: string): Option[f64] {
       }
     }
   }
-  if (neg) {
+  if neg {
     return Some(0.0 - v);
   }
   return Some(v);
@@ -315,31 +315,31 @@ function parse_seconds(text: string): Option[f64] {
 function decimal_float_syntax(s: string): bool {
   let i = 0;
   let digits = 0;
-  while (i < s.len() && gnu.is_digit(s[i] as i32)) {
+  while i < s.len() && gnu.is_digit(s[i] as i32) {
     i += 1;
     digits += 1;
   }
-  if (i < s.len() && s[i] as i32 == 46) {
+  if i < s.len() && s[i] as i32 == 46 {
     i += 1;
-    while (i < s.len() && gnu.is_digit(s[i] as i32)) {
+    while i < s.len() && gnu.is_digit(s[i] as i32) {
       i += 1;
       digits += 1;
     }
   }
-  if (digits == 0) {
+  if digits == 0 {
     return false;
   }
-  if (i < s.len() && (s[i] as i32 == 101 || s[i] as i32 == 69)) {
+  if i < s.len() && (s[i] as i32 == 101 || s[i] as i32 == 69) {
     i += 1;
-    if (i < s.len() && (s[i] as i32 == 43 || s[i] as i32 == 45)) {
+    if i < s.len() && (s[i] as i32 == 43 || s[i] as i32 == 45) {
       i += 1;
     }
     let exp_digits = 0;
-    while (i < s.len() && gnu.is_digit(s[i] as i32)) {
+    while i < s.len() && gnu.is_digit(s[i] as i32) {
       i += 1;
       exp_digits += 1;
     }
-    if (exp_digits == 0) {
+    if exp_digits == 0 {
       return false;
     }
   }
@@ -347,10 +347,10 @@ function decimal_float_syntax(s: string): bool {
 }
 
 function hex_digit(c: i32): i32 {
-  if (c >= 48 && c <= 57) {
+  if c >= 48 && c <= 57 {
     return c - 48;
   }
-  if (c >= 97 && c <= 102) {
+  if c >= 97 && c <= 102 {
     return c - 87;
   }
   return -1;
@@ -361,44 +361,44 @@ function parse_hex_float(s: string): Option[f64] {
   let v: f64 = 0.0;
   let digits = 0;
   let scale: f64 = 1.0;
-  while (i < s.len() && hex_digit(s[i] as i32) >= 0) {
+  while i < s.len() && hex_digit(s[i] as i32) >= 0 {
     v = v * 16.0 + hex_digit(s[i] as i32) as f64;
     i += 1;
     digits += 1;
   }
-  if (i < s.len() && s[i] as i32 == 46) {
+  if i < s.len() && s[i] as i32 == 46 {
     i += 1;
-    while (i < s.len() && hex_digit(s[i] as i32) >= 0) {
+    while i < s.len() && hex_digit(s[i] as i32) >= 0 {
       scale /= 16.0;
       v = v + hex_digit(s[i] as i32) as f64 * scale;
       i += 1;
       digits += 1;
     }
   }
-  if (digits == 0) {
+  if digits == 0 {
     return None;
   }
-  if (i < s.len() && s[i] as i32 == 112) {
+  if i < s.len() && s[i] as i32 == 112 {
     i += 1;
     let eneg = false;
-    if (i < s.len() && (s[i] as i32 == 43 || s[i] as i32 == 45)) {
+    if i < s.len() && (s[i] as i32 == 43 || s[i] as i32 == 45) {
       eneg = s[i] as i32 == 45;
       i += 1;
     }
     let e = 0;
     let exp_digits = 0;
-    while (i < s.len() && gnu.is_digit(s[i] as i32)) {
-      if (e < 100000) {
+    while i < s.len() && gnu.is_digit(s[i] as i32) {
+      if e < 100000 {
         e = e * 10 + (s[i] as i32 - 48);
       }
       i += 1;
       exp_digits += 1;
     }
-    if (exp_digits == 0) {
+    if exp_digits == 0 {
       return None;
     }
-    while (e > 0) {
-      if (eneg) {
+    while e > 0 {
+      if eneg {
         v /= 2.0;
       } else {
         v *= 2.0;
@@ -406,7 +406,7 @@ function parse_hex_float(s: string): Option[f64] {
       e -= 1;
     }
   }
-  if (i != s.len()) {
+  if i != s.len() {
     return None;
   }
   return Some(v);
@@ -415,37 +415,37 @@ function parse_hex_float(s: string): Option[f64] {
 function obsolete(argv: string[], s: Settings): (bool, Settings) {
   let argc = argv.len();
   let shape = argc == 2;
-  if (argc == 3) {
+  if argc == 3 {
     let a2 = argv[2];
     shape = !(a2.len() > 1 && a2[0] as i32 == 45);
   }
-  if (argc >= 3 && argc <= 4 && argv[2] == "--") {
+  if argc >= 3 && argc <= 4 && argv[2] == "--" {
     shape = true;
   }
-  if (!shape) {
+  if !shape {
     return (false, s);
   }
   let posix = gnu.posix2_version();
   let obsolete_usage = posix < 200112 as i64;
   let traditional = obsolete_usage || posix >= 200809 as i64;
   let p = argv[1];
-  if (p.len() == 0) {
+  if p.len() == 0 {
     return (false, s);
   }
   let from_start = false;
   let c = p[0] as i32;
-  if (c == 43) {
-    if (!traditional) {
+  if c == 43 {
+    if !traditional {
       return (false, s);
     }
     from_start = true;
-  } else if (c == 45) {
-    if (!obsolete_usage) {
+  } else if c == 45 {
+    if !obsolete_usage {
       let need = 2;
-      if (p.len() > 1 && p[1] as i32 == 99) {
+      if p.len() > 1 && p[1] as i32 == 99 {
         need = 3;
       }
-      if (p.len() < need) {
+      if p.len() < need {
         return (false, s);
       }
     }
@@ -453,37 +453,37 @@ function obsolete(argv: string[], s: Settings): (bool, Settings) {
     return (false, s);
   }
   let i = 1;
-  while (i < p.len() && gnu.is_digit(p[i] as i32)) {
+  while i < p.len() && gnu.is_digit(p[i] as i32) {
     i += 1;
   }
   let digits = slice_unchecked(p, 1, i) + "";
   let lines = true;
   let default_count = 10 as u64;
   let mult = "";
-  if (i < p.len() && p[i] as i32 == 98) {
+  if i < p.len() && p[i] as i32 == 98 {
     default_count = 5120 as u64;
     mult = "b";
     lines = false;
     i += 1;
-  } else if (i < p.len() && p[i] as i32 == 99) {
+  } else if i < p.len() && p[i] as i32 == 99 {
     lines = false;
     i += 1;
-  } else if (i < p.len() && p[i] as i32 == 108) {
+  } else if i < p.len() && p[i] as i32 == 108 {
     i += 1;
   }
   let forever = s.forever;
-  if (i < p.len() && p[i] as i32 == 102) {
+  if i < p.len() && p[i] as i32 == 102 {
     forever = true;
     i += 1;
   }
-  if (i != p.len()) {
+  if i != p.len() {
     return (false, s);
   }
   let count = default_count;
-  if (digits.len() > 0) {
+  if digits.len() > 0 {
     let r: (u64, i32) = gnu.parse_units_m(digits + mult);
     count = r.0;
-    if (r.1 != 0 || count > count_max()) {
+    if r.1 != 0 || count > count_max() {
       count = count_max();
     }
   }
@@ -518,25 +518,25 @@ function dump_rest(own c: Copy, r: Reader, pretty: string, one: bool, fatal: boo
 function dump_bytes(own c: Copy, r: Reader, pretty: string, one: bool, fatal: bool, limit: u64): Copy {
   let out = c;
   let remaining = limit;
-  while (remaining > 0u64) {
+  while remaining > 0u64 {
     let want = read_size();
-    if (remaining < want as u64) {
+    if remaining < want as u64 {
       want = remaining as i32;
     }
-    match (r.read_chunk_bytes(want)) {
+    match r.read_chunk_bytes(want) {
       Ok(chunk) => {
-        if (chunk.len() == 0) {
+        if chunk.len() == 0 {
           return out;
         }
         out = Copy { ...out, o: gnu.stream_put_bytes(out.o, chunk), pos: out.pos + chunk.len() as i64 };
         remaining -= chunk.len() as u64;
-        if (one) {
+        if one {
           return out;
         }
       },
       Err(e) => {
         let o = gnu.stream_fail(out.o, "error reading " + gnu.quotea(pretty) + ": " + gnu.io_error_text(e));
-        if (fatal) {
+        if fatal {
           gnu.stream_finish(o);
           exit(1);
         }
@@ -548,7 +548,7 @@ function dump_bytes(own c: Copy, r: Reader, pretty: string, one: bool, fatal: bo
 }
 
 function tell(r: Reader): i64 {
-  match (r.seek(0 as i64, 1)) {
+  match r.seek(0 as i64, 1) {
     Ok(p) => {
       return p;
     },
@@ -559,19 +559,19 @@ function tell(r: Reader): i64 {
 }
 
 function seek_to(r: Reader, pos: i64): () {
-  match (r.seek(pos, 0)) {
+  match r.seek(pos, 0) {
     Ok(_) => {},
     Err(_) => {}
   }
 }
 
 function size_of(r: Reader, s: Settings): i64 {
-  if (s.presume_pipe) {
+  if s.presume_pipe {
     return 0 as i64 - 1 as i64;
   }
-  match (r.stat()) {
+  match r.stat() {
     Ok(st) => {
-      if (is_regular(st.mode)) {
+      if is_regular(st.mode) {
         return st.size;
       }
     },
@@ -583,24 +583,24 @@ function size_of(r: Reader, s: Settings): i64 {
 function copy_from_start(own c: Copy, r: Reader, pretty: string, s: Settings): Copy {
   let out = c;
   let skip = s.count;
-  if (skip > 0 as u64 && skip < count_max()) {
+  if skip > 0 as u64 && skip < count_max() {
     skip = skip - 1 as u64;
   }
-  if (!s.lines && !s.presume_pipe) {
+  if !s.lines && !s.presume_pipe {
     if let Ok(pos) = r.seek(skip as i64, 1) {
       out = Copy { ...out, pos: pos };
       return dump_rest(out, r, pretty, false, true);
     }
   }
-  while (skip > 0 as u64) {
-    match (r.read_chunk_bytes(read_size())) {
+  while skip > 0 as u64 {
+    match r.read_chunk_bytes(read_size()) {
       Ok(chunk) => {
-        if (chunk.len() == 0) {
+        if chunk.len() == 0 {
           return out;
         }
         out = Copy { ...out, pos: out.pos + chunk.len() as i64 };
-        if (!s.lines) {
-          if (chunk.len() as u64 > skip) {
+        if !s.lines {
+          if chunk.len() as u64 > skip {
             out = Copy { ...out, o: gnu.stream_put_bytes_range(out.o, chunk, skip as i32, chunk.len()) };
             skip = 0 as u64;
           } else {
@@ -608,7 +608,7 @@ function copy_from_start(own c: Copy, r: Reader, pretty: string, s: Settings): C
           }
         } else {
           let here = __count_byte_bytes(chunk, s.term) as u64;
-          if (here < skip) {
+          if here < skip {
             skip -= here;
           } else {
             let i = lines.after_delimiters(chunk, s.term, skip, here);
@@ -629,11 +629,11 @@ function copy_from_start(own c: Copy, r: Reader, pretty: string, s: Settings): C
 // Position a seekable input at the first byte of its suffix. Return -1
 // when its end is unknown and the suffix must be buffered through EOF.
 function byte_suffix_start(r: Reader, s: Settings): i64 {
-  if (s.presume_pipe) {
+  if s.presume_pipe {
     return -1i64;
   }
   let initial = tell(r);
-  if (initial < 0i64) {
+  if initial < 0i64 {
     return -1i64;
   }
   let Ok(st) = r.stat() else {
@@ -642,15 +642,15 @@ function byte_suffix_start(r: Reader, s: Settings): i64 {
   let current = initial;
   let end = st.size;
   let count = s.count as i64;
-  if (is_regular(st.mode)) {
+  if is_regular(st.mode) {
     // Small regular pseudo-files may advertise a notional size.
-    if (end <= st.blksize) {
+    if end <= st.blksize {
       return -1i64;
     }
   } else {
     // Devices and directories can support SEEK_END without a stat size.
     if let Ok(pos) = r.seek(0i64 - count, 2) {
-      if (pos >= initial) {
+      if pos >= initial {
         return pos;
       }
       seek_to(r, initial);
@@ -663,10 +663,10 @@ function byte_suffix_start(r: Reader, s: Settings): i64 {
     end = pos;
   }
   let start = initial;
-  if (end > initial && end - initial > count) {
+  if end > initial && end - initial > count {
     start = end - count;
   }
-  if (current != start) {
+  if current != start {
     seek_to(r, start);
   }
   return start;
@@ -675,22 +675,22 @@ function byte_suffix_start(r: Reader, s: Settings): i64 {
 function copy_last_bytes(own c: Copy, r: Reader, pretty: string, s: Settings): Copy {
   let out = c;
   let start = byte_suffix_start(r, s);
-  if (start >= 0i64) {
+  if start >= 0i64 {
     return dump_bytes(Copy { ...out, pos: start }, r, pretty, false, true, s.count);
   }
   let hold = lines.hold_empty();
-  while (true) {
-    match (r.read_chunk_bytes(read_size())) {
+  while true {
+    match r.read_chunk_bytes(read_size()) {
       Ok(chunk) => {
-        if (chunk.len() == 0) {
+        if chunk.len() == 0 {
           return Copy { ...out, o: lines.hold_write(hold, out.o, hold.n) };
         }
         out = Copy { ...out, pos: out.pos + chunk.len() as i64 };
-        if (chunk.len() as u64 >= s.count) {
+        if chunk.len() as u64 >= s.count {
           hold = lines.hold_from(chunk, chunk.len() - s.count as i32);
         } else {
           hold = lines.hold_push(hold, chunk);
-          if (hold.n > s.count) {
+          if hold.n > s.count {
             let cut = hold.n - s.count;
             hold = lines.hold_drop(hold, cut);
           }
@@ -706,9 +706,9 @@ function copy_last_bytes(own c: Copy, r: Reader, pretty: string, s: Settings): C
 
 function copy_last_lines(own c: Copy, r: Reader, pretty: string, s: Settings): Copy {
   let end = size_of(r, s);
-  if (end >= 0 as i64) {
+  if end >= 0 as i64 {
     let start = tell(r);
-    if (start >= 0 as i64 && start < end) {
+    if start >= 0 as i64 && start < end {
       return file_lines(c, r, pretty, s, start, end);
     }
   }
@@ -718,20 +718,20 @@ function copy_last_lines(own c: Copy, r: Reader, pretty: string, s: Settings): C
 function file_lines(own c: Copy, r: Reader, pretty: string, s: Settings, start: i64, end: i64): Copy {
   let out = Copy { ...c, pos: end };
   let left = s.count;
-  if (left == 0 as u64) {
+  if left == 0 as u64 {
     seek_to(r, end);
     return out;
   }
   let bufsize = read_size() as i64;
   let pos = end;
   let want = (pos - start) % bufsize;
-  if (want == 0 as i64) {
+  if want == 0 as i64 {
     want = bufsize;
   }
   pos -= want;
   seek_to(r, pos);
   let chunk: u8[] = [];
-  match (r.read_chunk_bytes(want as i32)) {
+  match r.read_chunk_bytes(want as i32) {
     Ok(ch) => {
       chunk = ch;
     },
@@ -739,25 +739,25 @@ function file_lines(own c: Copy, r: Reader, pretty: string, s: Settings, start: 
       return Copy { ...out, o: gnu.stream_fail(out.o, "error reading " + gnu.quotea(pretty) + ": " + gnu.io_error_text(e)), ok: false };
     }
   }
-  if (chunk.len() > 0 && chunk[chunk.len() - 1] as i32 != s.term) {
+  if chunk.len() > 0 && chunk[chunk.len() - 1] as i32 != s.term {
     left = left - 1 as u64;
   }
-  while (true) {
+  while true {
     let found = __count_byte_bytes(chunk, s.term) as u64;
-    if (found <= left) {
+    if found <= left {
       left -= found;
     } else {
       let end = lines.after_delimiters(chunk, s.term, found - left, found);
       out = Copy { ...out, o: gnu.stream_put_bytes_range(out.o, chunk, end, chunk.len()), pos: pos + chunk.len() as i64 };
       return dump_rest(out, r, pretty, false, false);
     }
-    if (pos == start) {
+    if pos == start {
       seek_to(r, start);
       return dump_rest(Copy { ...out, pos: start }, r, pretty, false, false);
     }
     pos -= bufsize;
     seek_to(r, pos);
-    match (r.read_chunk_bytes(bufsize as i32)) {
+    match r.read_chunk_bytes(bufsize as i32) {
       Ok(ch) => {
         chunk = ch;
       },
@@ -765,7 +765,7 @@ function file_lines(own c: Copy, r: Reader, pretty: string, s: Settings, start: 
         return Copy { ...out, o: gnu.stream_fail(out.o, "error reading " + gnu.quotea(pretty) + ": " + gnu.io_error_text(e)), ok: false };
       }
     }
-    if (chunk.len() == 0) {
+    if chunk.len() == 0 {
       return out;
     }
   }
@@ -775,15 +775,15 @@ function pipe_lines(own c: Copy, r: Reader, pretty: string, s: Settings): Copy {
   let out = c;
   let hold = lines.hold_empty();
   let pending = 0 as u64;
-  while (true) {
-    match (r.read_chunk_bytes(read_size())) {
+  while true {
+    match r.read_chunk_bytes(read_size()) {
       Ok(chunk) => {
-        if (chunk.len() == 0) {
+        if chunk.len() == 0 {
           let total = pending;
-          if (hold.n > 0 as u64 && hold.last as i32 != s.term) {
+          if hold.n > 0 as u64 && hold.last as i32 != s.term {
             total = total + 1 as u64;
           }
-          if (total > s.count) {
+          if total > s.count {
             let cut = lines.hold_cut(hold, total - s.count, s.term);
             hold = lines.hold_drop(hold, cut);
           }
@@ -792,16 +792,16 @@ function pipe_lines(own c: Copy, r: Reader, pretty: string, s: Settings): Copy {
         out = Copy { ...out, pos: out.pos + chunk.len() as i64 };
         let here = __count_byte_bytes(chunk, s.term) as u64;
         let start = -1;
-        if (here > s.count) {
+        if here > s.count {
           start = lines.after_delimiters(chunk, s.term, here - s.count, here);
         }
-        if (start >= 0) {
+        if start >= 0 {
           hold = lines.hold_from(chunk, start);
           pending = s.count;
         } else {
           hold = lines.hold_push(hold, chunk);
           pending += here;
-          if (pending > s.count) {
+          if pending > s.count {
             let cut = lines.hold_cut(hold, pending - s.count, s.term);
             hold = lines.hold_drop(hold, cut);
             pending = s.count;
@@ -817,10 +817,10 @@ function pipe_lines(own c: Copy, r: Reader, pretty: string, s: Settings): Copy {
 }
 
 function copy_tail(own c: Copy, r: Reader, pretty: string, s: Settings): Copy {
-  if (s.from_start) {
+  if s.from_start {
     return copy_from_start(c, r, pretty, s);
   }
-  if (s.lines) {
+  if s.lines {
     return copy_last_lines(c, r, pretty, s);
   }
   return copy_last_bytes(c, r, pretty, s);
@@ -828,7 +828,7 @@ function copy_tail(own c: Copy, r: Reader, pretty: string, s: Settings): Copy {
 
 function file_new(path: string): File {
   let pretty = path;
-  if (path == "-") {
+  if path == "-" {
     pretty = "standard input";
   }
   return File { name: path, pretty: pretty, r: stdin(), has_fd: false, is_stdin: path == "-", size: 0 as i64, mtime: 0 as i64, mtime_nsec: 0 as i64, mode: 0 as u32, dev: 0 as i64, ino: 0 as i64, errnum: 0, err_text: "", ignore: false, tailable: true, unchanged: 0 as u64 };
@@ -840,7 +840,7 @@ function record(f: File, r: Reader, pos: i64, st: FileStat): File {
 
 function close_file(own f: File): File {
   let closed = File { ...f, r: stdin(), has_fd: false };
-  if (f.has_fd && !f.is_stdin) {
+  if f.has_fd && !f.is_stdin {
     f.r.close();
   }
   return closed;
@@ -849,8 +849,8 @@ function close_file(own f: File): File {
 function tail_file(f: File, own o: gnu.Stream, s: Settings, show: bool): (File, gnu.Stream) {
   let spec = f;
   let r = stdin();
-  if (!spec.is_stdin) {
-    match (open_reader(spec.name)) {
+  if !spec.is_stdin {
+    match open_reader(spec.name) {
       Ok(fd) => {
         r = fd;
       },
@@ -862,38 +862,38 @@ function tail_file(f: File, own o: gnu.Stream, s: Settings, show: bool): (File, 
     }
   }
   let out = o;
-  if (show) {
+  if show {
     out = gnu.stream_header(out, spec.pretty);
   }
   let c = copy_tail(Copy { o: out, pos: 0 as i64, ok: true }, r, spec.pretty, s);
   out = c.o;
   let ok = c.ok;
-  if (!ok) {
+  if !ok {
     out = gnu.Stream { ...out, ok: false };
   }
-  if (!s.forever) {
-    if (!spec.is_stdin) {
+  if !s.forever {
+    if !spec.is_stdin {
       r.close();
     }
     return (spec, out);
   }
   spec = File { ...spec, errnum: 0 };
-  if (!ok) {
+  if !ok {
     spec = File { ...spec, errnum: 0 - 1 };
   }
-  match (r.stat()) {
+  match r.stat() {
     Ok(st) => {
-      if (!is_tailable(st.mode)) {
+      if !is_tailable(st.mode) {
         ok = false;
         let giving_up: bool = !(s.retry && s.by_name);
         let suffix = "";
-        if (giving_up) {
+        if giving_up {
           suffix = "; giving up on this name";
         }
         spec = File { ...spec, errnum: 0 - 1, tailable: false, ignore: giving_up };
         out = gnu.stream_fail(out, spec.pretty + ": cannot follow end of this type of file" + suffix);
       }
-      if (ok) {
+      if ok {
         spec = record(spec, r, c.pos, st);
         return (spec, out);
       }
@@ -905,7 +905,7 @@ function tail_file(f: File, own o: gnu.Stream, s: Settings, show: bool): (File, 
     }
   }
   spec = File { ...spec, ignore: !(s.retry && s.by_name) };
-  if (!spec.is_stdin) {
+  if !spec.is_stdin {
     r.close();
   }
   return (spec, out);
@@ -920,8 +920,8 @@ function recheck(own f: File, s: Settings): File {
   let prev_errnum = spec.errnum;
   let opened = true;
   let nr = stdin();
-  if (!spec.is_stdin) {
-    match (open_reader(spec.name)) {
+  if !spec.is_stdin {
+    match open_reader(spec.name) {
       Ok(fd) => {
         nr = fd;
       },
@@ -934,8 +934,8 @@ function recheck(own f: File, s: Settings): File {
   let ok = true;
   let st = FileStat { is_file: false, is_dir: false, size: 0 as i64, mode: 0 as u32, nlink: 0 as u32, uid: 0 as u32, gid: 0 as u32, dev: 0 as i64, rdev: 0 as i64, ino: 0 as i64, blksize: 0 as i64, blocks: 0 as i64, atime: 0 as i64, atime_nsec: 0 as i64, mtime: 0 as i64, mtime_nsec: 0 as i64, ctime: 0 as i64, ctime_nsec: 0 as i64, btime: 0 as i64, btime_nsec: 0 as i64 };
   let stat_failed = !opened;
-  if (opened) {
-    match (nr.stat()) {
+  if opened {
+    match nr.stat() {
       Ok(got) => {
         st = got;
       },
@@ -945,23 +945,23 @@ function recheck(own f: File, s: Settings): File {
       }
     }
   }
-  if (stat_failed) {
+  if stat_failed {
     ok = false;
-    if (!opened) {
-      if (spec.tailable) {
+    if !opened {
+      if spec.tailable {
         gnu.error(gnu.quotea(spec.pretty) + " has become inaccessible: " + spec.err_text);
       }
-    } else if (prev_errnum != spec.errnum) {
+    } else if prev_errnum != spec.errnum {
       gnu.error(gnu.quotef(spec.pretty) + ": " + spec.err_text);
     }
-  } else if (!is_tailable(st.mode)) {
+  } else if !is_tailable(st.mode) {
     ok = false;
     let giving_up: bool = !(s.retry && s.by_name);
     let suffix = "";
-    if (giving_up) {
+    if giving_up {
       suffix = "; giving up on this name";
     }
-    if (spec.tailable || !(prev_errnum < 0 || prev_errnum == errno.EISDIR)) {
+    if spec.tailable || !(prev_errnum < 0 || prev_errnum == errno.EISDIR) {
       gnu.error(gnu.quotea(spec.pretty) + " has been replaced with an untailable file" + suffix);
     }
     spec = File { ...spec, errnum: 0 - 1, ignore: giving_up };
@@ -970,33 +970,33 @@ function recheck(own f: File, s: Settings): File {
   }
   spec = File { ...spec, tailable: ok };
   let new_file = false;
-  if (!ok) {
-    if (opened && !spec.is_stdin) {
+  if !ok {
+    if opened && !spec.is_stdin {
       nr.close();
       nr = stdin();
     }
     spec = close_file(spec);
-  } else if (prev_errnum != 0 && prev_errnum != errno.ENOENT) {
+  } else if prev_errnum != 0 && prev_errnum != errno.ENOENT {
     new_file = true;
     gnu.error(gnu.quotea(spec.pretty) + " has become accessible");
-  } else if (!spec.has_fd) {
+  } else if !spec.has_fd {
     new_file = true;
-    if (prev_errnum == errno.ENOENT) {
+    if prev_errnum == errno.ENOENT {
       gnu.error(gnu.quotea(spec.pretty) + " has appeared;  following new file");
     } else {
       gnu.error(gnu.quotea(spec.pretty) + " has become accessible");
     }
-  } else if (spec.ino != st.ino || spec.dev != st.dev) {
+  } else if spec.ino != st.ino || spec.dev != st.dev {
     spec = close_file(spec);
     new_file = true;
     gnu.error(gnu.quotea(spec.pretty) + " has been replaced;  following new file");
   } else {
-    if (!spec.is_stdin) {
+    if !spec.is_stdin {
       nr.close();
       nr = stdin();
     }
   }
-  if (new_file) {
+  if new_file {
     spec = record(spec, nr, 0 as i64, st);
     seek_to(nr, 0 as i64);
   }
@@ -1004,15 +1004,15 @@ function recheck(own f: File, s: Settings): File {
 }
 
 function any_live(files: File[], s: Settings): bool {
-  if (s.retry && s.by_name) {
+  if s.retry && s.by_name {
     return true;
   }
   let i = 0;
-  while (i < files.len()) {
-    if (files[i].has_fd) {
+  while i < files.len() {
+    if files[i].has_fd {
       return true;
     }
-    if (!files[i].ignore && s.retry) {
+    if !files[i].ignore && s.retry {
       return true;
     }
     i += 1;
@@ -1021,10 +1021,10 @@ function any_live(files: File[], s: Settings): bool {
 }
 
 function changed(f: File, st: FileStat): bool {
-  if (f.mode != st.mode) {
+  if f.mode != st.mode {
     return true;
   }
-  if (is_regular(st.mode) && f.size != st.size) {
+  if is_regular(st.mode) && f.size != st.size {
     return true;
   }
   return f.mtime != st.mtime || f.mtime_nsec != st.mtime_nsec;
@@ -1034,43 +1034,43 @@ function tail_forever(own fs: File[], own o: gnu.Stream, s: Settings, show: bool
   let out = o;
   let last = fs.len() - 1;
   let blocking = s.pids.len() == 0 && !s.by_name && fs.len() == 1 && fs[0].has_fd && !is_regular(fs[0].mode);
-  if (s.debug) {
-    if (blocking) {
+  if s.debug {
+    if blocking {
       gnu.error("using blocking mode");
     } else {
       gnu.error("using polling mode");
     }
   }
-  while (true) {
+  while true {
     let any_input = false;
     let i = 0;
-    while (i < fs.len()) {
-      if (fs[i].ignore) {
+    while i < fs.len() {
+      if fs[i].ignore {
         i += 1;
         continue;
       }
       let seen = fs[i];
       let (f, others) = fs.swap_at(i, File { ...seen, r: stdin(), has_fd: false });
       fs = others;
-      if (!f.has_fd) {
+      if !f.has_fd {
         fs = fs.with(i, recheck(f, s));
         i += 1;
         continue;
       }
       let read_it = true;
-      if (!blocking) {
-        match (f.r.stat()) {
+      if !blocking {
+        match f.r.stat() {
           Ok(st) => {
-            if (!changed(f, st)) {
+            if !changed(f, st) {
               read_it = false;
               f = File { ...f, unchanged: f.unchanged + 1 as u64 };
-              if (s.max_unchanged < f.unchanged && s.by_name) {
+              if s.max_unchanged < f.unchanged && s.by_name {
                 f = recheck(f, s);
                 f = File { ...f, unchanged: 0 as u64 };
               }
             } else {
               f = File { ...f, mtime: st.mtime, mtime_nsec: st.mtime_nsec, mode: st.mode, unchanged: 0 as u64 };
-              if (is_regular(st.mode) && st.size < f.size) {
+              if is_regular(st.mode) && st.size < f.size {
                 out = note(out, gnu.quotef(f.pretty) + ": file truncated");
                 seek_to(f.r, 0 as i64);
                 f = File { ...f, size: 0 as i64 };
@@ -1085,16 +1085,16 @@ function tail_forever(own fs: File[], own o: gnu.Stream, s: Settings, show: bool
           }
         }
       }
-      if (read_it) {
-        if (i != last) {
-          if (show) {
+      if read_it {
+        if i != last {
+          if show {
             out = gnu.stream_header(out, f.pretty);
           }
           last = i;
         }
         let c = dump_rest(Copy { o: out, pos: f.size, ok: true }, f.r, f.pretty, blocking, false);
         out = c.o;
-        if (c.pos != f.size) {
+        if c.pos != f.size {
           any_input = true;
         }
         f = File { ...f, size: c.pos };
@@ -1102,14 +1102,14 @@ function tail_forever(own fs: File[], own o: gnu.Stream, s: Settings, show: bool
       fs = fs.with(i, f);
       i += 1;
     }
-    if (!any_live(fs, s)) {
+    if !any_live(fs, s) {
       out = note(out, "no files remaining");
       gnu.stream_finish_with(out, 1);
     }
-    if (!any_input || blocking) {
+    if !any_input || blocking {
       out = gnu.stream_flush(out);
     }
-    if (!any_input) {
+    if !any_input {
       clock.sleep_millis(s.sleep_ms);
     }
   }
@@ -1119,9 +1119,9 @@ function drop_piped_stdin(files: File[]): (File[], i32) {
   let fs = files;
   let viable = 0;
   let i = 0;
-  while (i < fs.len()) {
+  while i < fs.len() {
     let f = fs[i];
-    if (f.is_stdin && !f.ignore && f.has_fd && is_fifo(f.mode)) {
+    if f.is_stdin && !f.ignore && f.has_fd && is_fifo(f.mode) {
       fs = fs.with(i, File { ...f, has_fd: false, ignore: true });
     } else {
       viable += 1;
@@ -1134,7 +1134,7 @@ function drop_piped_stdin(files: File[]): (File[], i32) {
 pub function main(): i32 {
   let argv = args();
   let stdout_err = "";
-  match (stdout().stat()) {
+  match stdout().stat() {
     Ok(_) => {},
     Err(e) => {
       stdout_err = gnu.io_error_text(e);
@@ -1157,7 +1157,7 @@ pub function main(): i32 {
   opts = opts.append(gnu.flag("z", "zero-terminated", opt_zero()));
   opts = opts.append(gnu.flag("F", "", opt_big_f()));
   let d = 0;
-  while (d < 10) {
+  while d < 10 {
     opts = opts.append(gnu.flag(slice_unchecked("0123456789", d, d + 1) + "", "", opt_digit()));
     d += 1;
   }
@@ -1166,54 +1166,54 @@ pub function main(): i32 {
 
   let scan = argv;
   let ob: (bool, Settings) = obsolete(argv, s);
-  if (ob.0) {
+  if ob.0 {
     s = ob.1;
     scan = [];
     scan = scan.append(argv[0]);
     let k = 2;
-    while (k < argv.len()) {
+    while k < argv.len() {
       scan = scan.append(argv[k]);
       k += 1;
     }
   }
 
   let g = gnu.getopt_new(scan, opts, "tail", help_text(), 1);
-  while (true) {
+  while true {
     let r: (Option[gnu.OptMatch], gnu.Getopt) = g.next();
     g = r.1;
-    match (r.0) {
+    match r.0 {
       Some(m) => {
-        if (m.id == opt_bytes()) {
+        if m.id == opt_bytes() {
           s = count_of(m.value, false, s);
-        } else if (m.id == opt_lines()) {
+        } else if m.id == opt_lines() {
           s = count_of(m.value, true, s);
-        } else if (m.id == opt_follow()) {
+        } else if m.id == opt_follow() {
           let by_name = false;
-          if (m.has_value || m.value.len() > 0) {
+          if m.has_value || m.value.len() > 0 {
             by_name = follow_by_name(m.value);
           }
           s = Settings { ...s, forever: true, by_name: by_name };
-        } else if (m.id == opt_big_f()) {
+        } else if m.id == opt_big_f() {
           s = Settings { ...s, forever: true, by_name: true, retry: true };
-        } else if (m.id == opt_retry()) {
+        } else if m.id == opt_retry() {
           s = Settings { ...s, retry: true };
-        } else if (m.id == opt_max_unchanged()) {
+        } else if m.id == opt_max_unchanged() {
           s = Settings { ...s, max_unchanged: quiet_max_of(m.value, "invalid maximum number of unchanged stats between opens") };
-        } else if (m.id == opt_debug()) {
+        } else if m.id == opt_debug() {
           s = Settings { ...s, debug: true };
-        } else if (m.id == opt_pid()) {
+        } else if m.id == opt_pid() {
           s = Settings { ...s, pids: s.pids.append(plain_of(m.value, "invalid PID", pid_max())) };
-        } else if (m.id == opt_presume()) {
+        } else if m.id == opt_presume() {
           s = Settings { ...s, presume_pipe: true };
-        } else if (m.id == opt_quiet()) {
+        } else if m.id == opt_quiet() {
           s = Settings { ...s, header: header_never() };
-        } else if (m.id == opt_verbose()) {
+        } else if m.id == opt_verbose() {
           s = Settings { ...s, header: header_always() };
-        } else if (m.id == opt_zero()) {
+        } else if m.id == opt_zero() {
           s = Settings { ...s, term: 0 };
-        } else if (m.id == opt_sleep()) {
+        } else if m.id == opt_sleep() {
           s = Settings { ...s, sleep_ms: seconds_of(m.value) };
-        } else if (m.id == opt_digit()) {
+        } else if m.id == opt_digit() {
           gnu.error("option used in invalid context -- " + gnu.digit_option(scan));
           exit(1);
         }
@@ -1224,36 +1224,36 @@ pub function main(): i32 {
     }
   }
 
-  if (s.retry) {
-    if (!s.forever) {
+  if s.retry {
+    if !s.forever {
       s = Settings { ...s, retry: false };
       gnu.error("warning: --retry ignored; --retry is useful only when following");
-    } else if (!s.by_name) {
+    } else if !s.by_name {
       gnu.error("warning: --retry only effective for the initial open");
     }
   }
-  if (s.pids.len() > 0 && !s.forever) {
+  if s.pids.len() > 0 && !s.forever {
     gnu.error("warning: PID ignored; --pid=PID is useful only when following");
-  } else if (s.pids.len() > 0) {
+  } else if s.pids.len() > 0 {
     gnu.error("warning: --pid=PID is not supported on this system");
     s = Settings { ...s, pids: [] };
   }
 
   let names = g.operands();
-  if (names.len() == 0) {
+  if names.len() == 0 {
     names = names.append("-");
   }
-  if (s.forever && s.by_name) {
+  if s.forever && s.by_name {
     let k2 = 0;
-    while (k2 < names.len()) {
-      if (names[k2] == "-") {
+    while k2 < names.len() {
+      if names[k2] == "-" {
         gnu.error("cannot follow " + gnu.quotea("-") + " by name");
         exit(1);
       }
       k2 += 1;
     }
   }
-  if (!s.forever && (if (s.from_start) { s.count == count_max() } else { s.count == 0 })) {
+  if !s.forever && (if s.from_start { s.count == count_max() } else { s.count == 0 }) {
     return 0;
   }
   let show = s.header == header_always() || s.header == header_auto() && names.len() > 1;
@@ -1261,18 +1261,18 @@ pub function main(): i32 {
   let out = gnu.stream_new();
   let files: File[] = [];
   let i = 0;
-  while (i < names.len()) {
+  while i < names.len() {
     let t: (File, gnu.Stream) = tail_file(file_new(names[i]), out, s, show);
     files = files.append(t.0);
     out = t.1;
     i += 1;
   }
 
-  if (s.forever) {
+  if s.forever {
     let dp: (File[], i32) = drop_piped_stdin(files);
     files = dp.0;
-    if (dp.1 > 0) {
-      if (stdout_err.len() > 0) {
+    if dp.1 > 0 {
+      if stdout_err.len() > 0 {
         gnu.error("standard output: " + stdout_err);
         gnu.stream_finish(out);
         exit(1);
@@ -1282,7 +1282,7 @@ pub function main(): i32 {
   }
   let ok = out.ok;
   gnu.stream_finish(out);
-  if (!ok) {
+  if !ok {
     return 1;
   }
   return 0;

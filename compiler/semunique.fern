@@ -24,24 +24,24 @@ pub function hoisted(f: ssasem.Func, modes: passing.Mode[]): Hoisted {
   let changed = false;
   let dom = ssadeps.no_dom();
   for h in f.graph.blocks {
-    if (h.preds.len() < 2 || !carries_array(f, h)) {
+    if h.preds.len() < 2 || !carries_array(f, h) {
       continue;
     }
-    if (dom.pre.len() == 0) {
+    if dom.pre.len() == 0 {
       dom = ssadeps.dominates_at(f.graph, at);
     }
     let hi = at[h.id];
     let entry = entry_pred(at, h, dom);
-    if (entry < 0 || !jumps_only_to(f.graph.blocks[at[h.preds[entry]]], h.id)) {
+    if entry < 0 || !jumps_only_to(f.graph.blocks[at[h.preds[entry]]], h.id) {
       continue;
     }
     for k in 0..h.insts.len() {
-      if (h.insts[k].kind_tag != ssa.PHI) {
+      if h.insts[k].kind_tag != ssa.PHI {
         break;
       }
       let phi = blocks[hi].insts[k];
       let e = phi.args[entry];
-      if (wanted(f, phi, e, dom, hi) && owned_entry(f, modes, e) && !used_after(f.graph, at, h.preds[entry], e, phi.result)) {
+      if wanted(f, phi, e, dom, hi) && owned_entry(f, modes, e) && !used_after(f.graph, at, h.preds[entry], e, phi.result) {
         let v = values.len();
         let t = f.values[e];
         values = values.append(t);
@@ -56,7 +56,7 @@ pub function hoisted(f: ssasem.Func, modes: passing.Mode[]): Hoisted {
       }
     }
   }
-  if (!changed) {
+  if !changed {
     return Hoisted { func: f, changed: false };
   }
   let graph = ssa.SFunc { ...f.graph, blocks: blocks, nvals: values.len() };
@@ -65,10 +65,10 @@ pub function hoisted(f: ssasem.Func, modes: passing.Mode[]): Hoisted {
 
 function carries_array(f: ssasem.Func, h: ssa.SBlock): bool {
   for ins in h.insts {
-    if (ins.kind_tag != ssa.PHI) {
+    if ins.kind_tag != ssa.PHI {
       return false;
     }
-    if (typeinfo.is_owned_array(f.values[ins.result])) {
+    if typeinfo.is_owned_array(f.values[ins.result]) {
       return true;
     }
   }
@@ -81,8 +81,8 @@ function entry_pred(at: i32[], h: ssa.SBlock, dom: ssadeps.Dom): i32 {
   let entry: i32 = -1;
   let back = false;
   for k in 0..h.preds.len() {
-    if (!ssadeps.dom_holds(dom, at[h.preds[k]], at[h.id])) {
-      if (entry >= 0) {
+    if !ssadeps.dom_holds(dom, at[h.preds[k]], at[h.id]) {
+      if entry >= 0 {
         return -1;
       }
       entry = k;
@@ -90,7 +90,7 @@ function entry_pred(at: i32[], h: ssa.SBlock, dom: ssadeps.Dom): i32 {
       back = true;
     }
   }
-  if (!back) {
+  if !back {
     return -1;
   }
   return entry;
@@ -118,35 +118,35 @@ function wanted(f: ssasem.Func, phi: ssa.SInst, e: i32, dom: ssadeps.Dom, hi: i3
 function owned_entry(f: ssasem.Func, modes: passing.Mode[], e: i32): bool {
   let seen = __alloc_bool(f.values.len());
   let frontier: i32[] = [e];
-  while (frontier.len() > 0) {
+  while frontier.len() > 0 {
     let next: i32[] = [];
     for v in frontier {
-      if (seen[v]) {
+      if seen[v] {
         continue;
       }
       seen = seen.with(v, true);
       let d = def_of(f, v);
-      if ((d.kind_tag == ssasem.record_get() || keeps_receiver(d)) && d.args.len() > 0) {
+      if (d.kind_tag == ssasem.record_get() || keeps_receiver(d)) && d.args.len() > 0 {
         next = next.append(d.args[0]);
         continue;
       }
-      if (d.kind_tag == ssa.PHI) {
+      if d.kind_tag == ssa.PHI {
         next = util.append_all(next, d.args);
         continue;
       }
-      if (d.kind_tag == ssasem.zero()) {
+      if d.kind_tag == ssasem.zero() {
         return false;
       }
-      if (d.kind_tag == ssasem.param()) {
-        if (!(d.imm >= 0 && d.imm < modes.len() && modes[d.imm] == passing.Counted)) {
+      if d.kind_tag == ssasem.param() {
+        if !(d.imm >= 0 && d.imm < modes.len() && modes[d.imm] == passing.Counted) {
           return false;
         }
         continue;
       }
-      if (d.kind_tag == ssasem.call()) {
+      if d.kind_tag == ssasem.call() {
         next = lent_arrays(f, d, next);
       }
-      if (!(d.result >= 0 && d.kind_tag != ssa.PHI && d.kind_tag != ssasem.variant_get() && d.kind_tag != ssasem.tuple_get() && d.kind_tag != ssasem.array_get())) {
+      if !(d.result >= 0 && d.kind_tag != ssa.PHI && d.kind_tag != ssasem.variant_get() && d.kind_tag != ssasem.tuple_get() && d.kind_tag != ssasem.array_get()) {
         return false;
       }
     }
@@ -158,12 +158,12 @@ function owned_entry(f: ssasem.Func, modes: passing.Mode[], e: i32): bool {
 // The array arguments call lends in borrow mode, appended to acc.
 function lent_arrays(f: ssasem.Func, call: ssa.SInst, own acc: i32[]): i32[] {
   let c = f.calls.find(call.str);
-  if (c < 0) {
+  if c < 0 {
     return acc;
   }
   for i in 0..call.args.len() {
     let a = call.args[i];
-    if (i < f.calls.list[c].modes.len() && f.calls.list[c].modes[i] == passing.Borrow && typeinfo.is_array(f.values[a])) {
+    if i < f.calls.list[c].modes.len() && f.calls.list[c].modes[i] == passing.Borrow && typeinfo.is_array(f.values[a]) {
       acc = acc.append(a);
     }
   }
@@ -177,7 +177,7 @@ function keeps_receiver(ins: ssa.SInst): bool {
 function def_of(f: ssasem.Func, v: i32): ssa.SInst {
   for b in f.graph.blocks {
     for ins in b.insts {
-      if (ins.result == v) {
+      if ins.result == v {
         return ins;
       }
     }
@@ -188,7 +188,7 @@ function def_of(f: ssasem.Func, v: i32): ssa.SInst {
 function fresh(f: ssasem.Func, v: i32): bool {
   for b in f.graph.blocks {
     for ins in b.insts {
-      if (ins.result == v) {
+      if ins.result == v {
         return ins.kind_tag == ssasem.bytes_new() || ins.kind_tag == ssasem.array_new() || ins.kind_tag == ssasem.array_reserve() || ins.kind_tag == ssasem.array_zero()
           || ins.kind_tag == ssasem.call() && (ssasem.sized_alloc(ins.str) || ssasem.fresh_result_builtin(ins.str));
       }
@@ -207,15 +207,15 @@ function used_after(g: ssa.SFunc, at: i32[], from: i32, v: i32, phi: i32): bool 
   let def = defining_block(g, v);
   let work: i32[] = [at[g.blocks[at[from]].term.target]];
   let next = 0;
-  while (next < work.len()) {
+  while next < work.len() {
     let bi = work[next];
     next += 1;
-    if (!seen[bi] && bi != def) {
+    if !seen[bi] && bi != def {
       seen = seen.with(bi, true);
       let table = ssa.edge_table(g.blocks[bi].term);
       for which in 0..ssa.edge_count(g.blocks[bi].term) {
         let t = ssa.distinct_successor(g.blocks[bi].term, table, which);
-        if (t < 0) {
+        if t < 0 {
           continue;
         }
         work = work.append(at[t]);
@@ -224,7 +224,7 @@ function used_after(g: ssa.SFunc, at: i32[], from: i32, v: i32, phi: i32): bool 
   }
   let reached = seen.with(at[from], true);
   for bi in 0..g.blocks.len() {
-    if (seen[bi] && reads(g.blocks[bi], at, reached, v, phi)) {
+    if seen[bi] && reads(g.blocks[bi], at, reached, v, phi) {
       return true;
     }
   }
@@ -234,7 +234,7 @@ function used_after(g: ssa.SFunc, at: i32[], from: i32, v: i32, phi: i32): bool 
 function defining_block(g: ssa.SFunc, v: i32): i32 {
   for bi in 0..g.blocks.len() {
     for ins in g.blocks[bi].insts {
-      if (ins.result == v) {
+      if ins.result == v {
         return bi;
       }
     }
@@ -244,17 +244,17 @@ function defining_block(g: ssa.SFunc, v: i32): i32 {
 
 function reads(b: ssa.SBlock, at: i32[], reached: bool[], v: i32, phi: i32): bool {
   for ins in b.insts {
-    if (ins.result == phi) {
+    if ins.result == phi {
       continue;
     }
-    if (ins.kind_tag != ssa.PHI) {
-      if (util.has_i32(ins.args, v)) {
+    if ins.kind_tag != ssa.PHI {
+      if util.has_i32(ins.args, v) {
         return true;
       }
       continue;
     }
     for k in 0..ins.args.len() {
-      if (ins.args[k] == v && (k >= b.preds.len() || reached[at[b.preds[k]]])) {
+      if ins.args[k] == v && (k >= b.preds.len() || reached[at[b.preds[k]]]) {
         return true;
       }
     }
@@ -269,18 +269,18 @@ function reads(b: ssa.SBlock, at: i32[], reached: bool[], v: i32, phi: i32): boo
 function grown_in_loop(g: ssa.SFunc, phi: i32, dom: ssadeps.Dom, hi: i32): bool {
   let held: i32[] = [phi];
   let seen = 0;
-  while (seen < held.len()) {
+  while seen < held.len() {
     seen = held.len();
     for i in 0..g.blocks.len() {
-      if (!ssadeps.dom_holds(dom, i, hi)) {
+      if !ssadeps.dom_holds(dom, i, hi) {
         continue;
       }
       for ins in g.blocks[i].insts {
-        if (ins.kind_tag == ssa.PHI) {
-          if (ins.args.any((v: i32): bool => util.has_i32(held, v)) && !util.has_i32(held, ins.result)) {
+        if ins.kind_tag == ssa.PHI {
+          if ins.args.any((v: i32): bool => util.has_i32(held, v)) && !util.has_i32(held, ins.result) {
             held = held.append(ins.result);
           }
-        } else if (ins.args.len() > 0 && grows(ins) && util.has_i32(held, ins.args[0])) {
+        } else if ins.args.len() > 0 && grows(ins) && util.has_i32(held, ins.args[0]) {
           return true;
         }
       }

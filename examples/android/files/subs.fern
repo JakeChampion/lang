@@ -17,7 +17,7 @@ pub const MOST: i32 = 4194304;
 // The ms of a time such as 01:02:03,450 or 02:03.450, or None.
 pub function time(text: string): Option[i64] {
   let parts = text.trim().replace(",", ".").split(":");
-  if (parts.len() < 2 || parts.len() > 3) {
+  if parts.len() < 2 || parts.len() > 3 {
     return None;
   }
   let (whole, part) = parts[parts.len() - 1].split_once(".").unwrap_or((parts[parts.len() - 1], "0"));
@@ -36,11 +36,11 @@ function bare(line: string): string {
   let out: u8[] = [];
   let depth = 0;
   for b in line.bytes() {
-    if (b == 60u8 || b == 123u8) {
+    if b == 60u8 || b == 123u8 {
       depth += 1;
-    } else if (b == 62u8 || b == 125u8) {
+    } else if b == 62u8 || b == 125u8 {
       depth = (depth - 1).max(0);
-    } else if (depth == 0) {
+    } else if depth == 0 {
       out = out.append(b);
     }
   }
@@ -53,16 +53,16 @@ pub function parse(text: string): Cue[] {
   let out: Cue[] = [];
   let lines = text.trim_start_matches("\u{FEFF}").replace("\r\n", "\n").replace("\r", "\n").split("\n");
   let at = 0;
-  while (at < lines.len()) {
+  while at < lines.len() {
     let Some((left, right)) = lines[at].split_once("-->") else {
       at += 1;
       continue;
     };
     at += 1;
     let words: string[] = [];
-    while (at < lines.len() && lines[at].trim().len() > 0) {
+    while at < lines.len() && lines[at].trim().len() > 0 {
       let line = bare(lines[at]);
-      if (line.len() > 0) {
+      if line.len() > 0 {
         words = words.append(line);
       }
       at += 1;
@@ -71,22 +71,22 @@ pub function parse(text: string): Cue[] {
     let end = right.trim().split(" ")[0];
     if let Some(from) = time(left) {
       if let Some(to) = time(end) {
-        if (to > from && words.len() > 0) {
+        if to > from && words.len() > 0 {
           out = out.append(Cue { from: from, to: to, text: words.join("\n") });
         }
       }
     }
   }
-  return cmp.sort_by(out, (a: Cue, b: Cue): i32 => if (a.from < b.from) { -1 } else if (a.from > b.from) { 1 } else { 0 });
+  return cmp.sort_by(out, (a: Cue, b: Cue): i32 => if a.from < b.from { -1 } else if a.from > b.from { 1 } else { 0 });
 }
 
 // The words that show at `ms`, or "".
 pub function at(cues: Cue[], ms: i64): string {
   for cue in cues {
-    if (cue.from > ms) {
+    if cue.from > ms {
       return "";
     }
-    if (ms < cue.to) {
+    if ms < cue.to {
       return cue.text;
     }
   }
@@ -103,7 +103,7 @@ pub function beside(names: string[], video: string): Option[string] {
       let low = unicode.to_lower(name);
       return low.starts_with(stem) && (low.ends_with(".srt") || low.ends_with(".vtt")) && low.drop(stem.len()).split(".").len() <= 2;
     }),
-    (a: string, b: string): i32 => if (a.len() != b.len()) { a.len() - b.len() } else if (a < b) { -1 } else if (a > b) { 1 } else { 0 },
+    (a: string, b: string): i32 => if a.len() != b.len() { a.len() - b.len() } else if a < b { -1 } else if a > b { 1 } else { 0 },
   );
   return fits.first();
 }

@@ -66,10 +66,10 @@ function test_sin_cos_pythagoras(): test.TestOutcome {
 function test_is_nan(): test.TestOutcome {
   let z: f64 = 0.0;
   let nan = z / z;
-  if (!nan.is_nan()) {
+  if !nan.is_nan() {
     return test.fail("is_nan didn't recognise NaN");
   }
-  if ((3.14 as f64).is_nan()) {
+  if (3.14 as f64).is_nan() {
     return test.fail("is_nan flagged a finite value");
   }
   return test.pass();
@@ -78,10 +78,10 @@ function test_is_nan(): test.TestOutcome {
 function test_is_finite(): test.TestOutcome {
   let x: f64 = 1.5;
   let inf: f64 = 1.0 / 0.0;
-  if (!x.is_finite()) {
+  if !x.is_finite() {
     return test.fail("is_finite missed a finite value");
   }
-  if (inf.is_finite()) {
+  if inf.is_finite() {
     return test.fail("is_finite accepted Inf");
   }
   return test.pass();
@@ -90,13 +90,13 @@ function test_is_finite(): test.TestOutcome {
 function test_is_inf(): test.TestOutcome {
   let inf: f64 = 1.0 / 0.0;
   let ninf: f64 = (0.0 - 1.0) / 0.0;
-  if (!inf.is_inf()) {
+  if !inf.is_inf() {
     return test.fail("is_inf missed +Inf");
   }
-  if (!ninf.is_inf()) {
+  if !ninf.is_inf() {
     return test.fail("is_inf missed -Inf");
   }
-  if ((0.0 as f64).is_inf()) {
+  if (0.0 as f64).is_inf() {
     return test.fail("is_inf flagged 0.0");
   }
   return test.pass();
@@ -105,10 +105,10 @@ function test_is_inf(): test.TestOutcome {
 function test_min_max(): test.TestOutcome {
   let a: f64 = 3.0;
   let b: f64 = 7.0;
-  if (a.min(b) != 3.0) {
+  if a.min(b) != 3.0 {
     return test.fail("min wrong");
   }
-  if (a.max(b) != 7.0) {
+  if a.max(b) != 7.0 {
     return test.fail("max wrong");
   }
   return test.pass();
@@ -118,13 +118,13 @@ function test_clamp(): test.TestOutcome {
   let x_below: f64 = 0.0 - 1.0;
   let x_in: f64 = 5.0;
   let x_above: f64 = 99.0;
-  if (x_below.clamp(0.0, 10.0) != 0.0) {
+  if x_below.clamp(0.0, 10.0) != 0.0 {
     return test.fail("clamp below");
   }
-  if (x_in.clamp(0.0, 10.0) != 5.0) {
+  if x_in.clamp(0.0, 10.0) != 5.0 {
     return test.fail("clamp inside");
   }
-  if (x_above.clamp(0.0, 10.0) != 10.0) {
+  if x_above.clamp(0.0, 10.0) != 10.0 {
     return test.fail("clamp above");
   }
   return test.pass();

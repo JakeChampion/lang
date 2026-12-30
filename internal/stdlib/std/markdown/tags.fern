@@ -14,17 +14,17 @@ const BLOCK_NAMES: string[] = [
 const RAW_NAMES: string[] = ["pre", "script", "style", "textarea"];
 
 function at(s: u8[], i: i32, lim: i32): i32 {
-  if (i < lim) {
+  if i < lim {
     return s[i] as i32;
   }
-  if (i == lim) {
+  if i == lim {
     return 10;
   }
   return 0;
 }
 
 function lower(c: i32): i32 {
-  if (c >= 65 && c <= 90) {
+  if c >= 65 && c <= 90 {
     return c + 32;
   }
   return c;
@@ -47,7 +47,7 @@ function is_tag_space(c: i32): bool {
 // True when `word` is at `i`, with ASCII letters in any case.
 function word_at(s: u8[], i: i32, lim: i32, word: string): bool {
   for k in 0..word.len() {
-    if (lower(at(s, i + k, lim)) != word[k] as i32) {
+    if lower(at(s, i + k, lim)) != word[k] as i32 {
       return false;
     }
   }
@@ -57,7 +57,7 @@ function word_at(s: u8[], i: i32, lim: i32, word: string): bool {
 // The end of the run of ASCII letters and digits at `i`.
 function name_end(s: u8[], i: i32, lim: i32): i32 {
   let j = i;
-  while (is_letter(at(s, j, lim)) || is_digit(at(s, j, lim))) {
+  while is_letter(at(s, j, lim)) || is_digit(at(s, j, lim)) {
     j += 1;
   }
   return j;
@@ -65,7 +65,7 @@ function name_end(s: u8[], i: i32, lim: i32): i32 {
 
 function name_in(s: u8[], i: i32, j: i32, lim: i32, names: string[]): bool {
   for name in names {
-    if (name.len() == j - i && word_at(s, i, lim, name)) {
+    if name.len() == j - i && word_at(s, i, lim, name) {
       return true;
     }
   }
@@ -74,7 +74,7 @@ function name_in(s: u8[], i: i32, j: i32, lim: i32, names: string[]): bool {
 
 function skip_tag_space(s: u8[], i: i32, lim: i32): i32 {
   let j = i;
-  while (is_tag_space(at(s, j, lim))) {
+  while is_tag_space(at(s, j, lim)) {
     j += 1;
   }
   return j;
@@ -82,12 +82,12 @@ function skip_tag_space(s: u8[], i: i32, lim: i32): i32 {
 
 // The end of a tag name at `i`: a letter, then letters, digits and hyphens.
 function tag_name_end(s: u8[], i: i32, lim: i32): i32 {
-  if (!is_letter(at(s, i, lim))) {
+  if !is_letter(at(s, i, lim)) {
     return -1;
   }
   let j = i + 1;
   let c = at(s, j, lim);
-  while (is_letter(c) || is_digit(c) || c == 45) {
+  while is_letter(c) || is_digit(c) || c == 45 {
     j += 1;
     c = at(s, j, lim);
   }
@@ -105,10 +105,10 @@ function is_attr_name_char(c: i32): bool {
 // The end of an attribute value at `i`, or -1.
 function attr_value_end(s: u8[], i: i32, lim: i32): i32 {
   let q = at(s, i, lim);
-  if (q == 34 || q == 39) {
+  if q == 34 || q == 39 {
     let j = i + 1;
-    while (at(s, j, lim) != q) {
-      if (at(s, j, lim) == 0) {
+    while at(s, j, lim) != q {
+      if at(s, j, lim) == 0 {
         return -1;
       }
       j += 1;
@@ -116,10 +116,10 @@ function attr_value_end(s: u8[], i: i32, lim: i32): i32 {
     return j + 1;
   }
   let j = i;
-  while (is_unquoted_char(at(s, j, lim))) {
+  while is_unquoted_char(at(s, j, lim)) {
     j += 1;
   }
-  if (j == i) {
+  if j == i {
     return -1;
   }
   return j;
@@ -128,7 +128,7 @@ function attr_value_end(s: u8[], i: i32, lim: i32): i32 {
 // A byte of an attribute value without quotes: not whitespace, NUL, `"`,
 // `'`, `=`, `<`, `>` or a backtick.
 function is_unquoted_char(c: i32): bool {
-  if (c == 0 || is_tag_space(c)) {
+  if c == 0 || is_tag_space(c) {
     return false;
   }
   return c != 34 && c != 39 && c != 61 && c != 60 && c != 62 && c != 96;
@@ -138,19 +138,19 @@ function is_unquoted_char(c: i32): bool {
 // specification. Gives -1 when there is no attribute at `i`.
 function attr_end(s: u8[], i: i32, lim: i32): i32 {
   let j = skip_tag_space(s, i, lim);
-  if (j == i || !is_attr_name_start(at(s, j, lim))) {
+  if j == i || !is_attr_name_start(at(s, j, lim)) {
     return -1;
   }
   j += 1;
-  while (is_attr_name_char(at(s, j, lim))) {
+  while is_attr_name_char(at(s, j, lim)) {
     j += 1;
   }
   let k = skip_tag_space(s, j, lim);
-  if (at(s, k, lim) != 61) {
+  if at(s, k, lim) != 61 {
     return j;
   }
   let v = attr_value_end(s, skip_tag_space(s, k + 1, lim), lim);
-  if (v < 0) {
+  if v < 0 {
     return j;
   }
   return v;
@@ -159,19 +159,19 @@ function attr_end(s: u8[], i: i32, lim: i32): i32 {
 // The end of an open tag whose `<` is at `i`, or -1.
 pub function open_tag_end(s: u8[], i: i32, lim: i32): i32 {
   let j = tag_name_end(s, i + 1, lim);
-  if (j < 0) {
+  if j < 0 {
     return -1;
   }
   let a = attr_end(s, j, lim);
-  while (a >= 0) {
+  while a >= 0 {
     j = a;
     a = attr_end(s, j, lim);
   }
   j = skip_tag_space(s, j, lim);
-  if (at(s, j, lim) == 47) {
+  if at(s, j, lim) == 47 {
     j += 1;
   }
-  if (at(s, j, lim) == 62) {
+  if at(s, j, lim) == 62 {
     return j + 1;
   }
   return -1;
@@ -179,15 +179,15 @@ pub function open_tag_end(s: u8[], i: i32, lim: i32): i32 {
 
 // The end of a closing tag whose `<` is at `i`, or -1.
 pub function closing_tag_end(s: u8[], i: i32, lim: i32): i32 {
-  if (at(s, i + 1, lim) != 47) {
+  if at(s, i + 1, lim) != 47 {
     return -1;
   }
   let j = tag_name_end(s, i + 2, lim);
-  if (j < 0) {
+  if j < 0 {
     return -1;
   }
   j = skip_tag_space(s, j, lim);
-  if (at(s, j, lim) == 62) {
+  if at(s, j, lim) == 62 {
     return j + 1;
   }
   return -1;
@@ -198,14 +198,14 @@ pub function closing_tag_end(s: u8[], i: i32, lim: i32): i32 {
 // cannot start on a line that can be a lazy continuation line.
 pub function block_start(s: u8[], i: i32, le: i32, in_paragraph: bool): i32 {
   let c = at(s, i + 1, le);
-  if (c == 33) {
+  if c == 33 {
     return bang_start(s, i, le);
   }
-  if (c == 63) {
+  if c == 63 {
     return 3;
   }
   let named = named_start(s, i, le, c == 47);
-  if (named > 0 || in_paragraph) {
+  if named > 0 || in_paragraph {
     return named;
   }
   return seventh_start(s, i, le, c == 47);
@@ -215,16 +215,16 @@ pub function block_start(s: u8[], i: i32, le: i32, in_paragraph: bool): i32 {
 // block element, or 0.
 function named_start(s: u8[], i: i32, le: i32, close: bool): i32 {
   let ns = i + 1;
-  if (close) {
+  if close {
     ns += 1;
   }
   let ne = name_end(s, ns, le);
   let after = at(s, ne, le);
   let ends = is_tag_space(after) || after == 62;
-  if (!close && ends && name_in(s, ns, ne, le, RAW_NAMES)) {
+  if !close && ends && name_in(s, ns, ne, le, RAW_NAMES) {
     return 1;
   }
-  if ((ends || after == 47 && at(s, ne + 1, le) == 62) && name_in(s, ns, ne, le, BLOCK_NAMES)) {
+  if (ends || after == 47 && at(s, ne + 1, le) == 62) && name_in(s, ns, ne, le, BLOCK_NAMES) {
     return 6;
   }
   return 0;
@@ -233,13 +233,13 @@ function named_start(s: u8[], i: i32, le: i32, close: bool): i32 {
 // `<!--`, `<![CDATA[` or `<!` and a letter. As in cmark, the letters of
 // `CDATA` can be in any case.
 function bang_start(s: u8[], i: i32, le: i32): i32 {
-  if (at(s, i + 2, le) == 45 && at(s, i + 3, le) == 45) {
+  if at(s, i + 2, le) == 45 && at(s, i + 3, le) == 45 {
     return 2;
   }
-  if (word_at(s, i + 2, le, "[cdata[")) {
+  if word_at(s, i + 2, le, "[cdata[") {
     return 5;
   }
-  if (is_letter(at(s, i + 2, le))) {
+  if is_letter(at(s, i + 2, le)) {
     return 4;
   }
   return 0;
@@ -250,20 +250,20 @@ function bang_start(s: u8[], i: i32, le: i32): i32 {
 // block of kind 7.
 function seventh_start(s: u8[], i: i32, le: i32, close: bool): i32 {
   let end = -1;
-  if (close) {
+  if close {
     end = closing_tag_end(s, i, le);
   } else {
     end = open_tag_end(s, i, le);
   }
-  if (end < 0) {
+  if end < 0 {
     return 0;
   }
   let c = at(s, end, le);
-  while (c == 32 || c == 9 || c == 12) {
+  while c == 32 || c == 9 || c == 12 {
     end += 1;
     c = at(s, end, le);
   }
-  if (end == le) {
+  if end == le {
     return 7;
   }
   return 0;
@@ -272,19 +272,19 @@ function seventh_start(s: u8[], i: i32, le: i32, close: bool): i32 {
 // True when the text from `from` to the end of the line `le` holds the end
 // condition of an HTML block of `kind` 1 to 5.
 pub function block_end(kind: i32, s: u8[], from: i32, le: i32): bool {
-  if (kind == 1) {
+  if kind == 1 {
     return contains_ci(s, from, le, "</script>") || contains_ci(s, from, le, "</pre>") || contains_ci(s, from, le, "</style>") || contains_ci(s, from, le, "</textarea>");
   }
-  if (kind == 2) {
+  if kind == 2 {
     return contains_ci(s, from, le, "-->");
   }
-  if (kind == 3) {
+  if kind == 3 {
     return contains_ci(s, from, le, "?>");
   }
-  if (kind == 4) {
+  if kind == 4 {
     return contains_ci(s, from, le, ">");
   }
-  if (kind == 5) {
+  if kind == 5 {
     return contains_ci(s, from, le, "]]>");
   }
   return false;
@@ -295,12 +295,12 @@ pub function block_end(kind: i32, s: u8[], from: i32, le: i32): bool {
 function contains_ci(s: u8[], from: i32, le: i32, word: string): bool {
   let first = word[0] as i32;
   let i = from;
-  while (i + word.len() <= le) {
+  while i + word.len() <= le {
     let j = __memchr_bytes(s[0:le], first, i);
-    if (j < 0 || j + word.len() > le) {
+    if j < 0 || j + word.len() > le {
       return false;
     }
-    if (word_at(s, j, le, word)) {
+    if word_at(s, j, le, word) {
       return true;
     }
     i = j + 1;

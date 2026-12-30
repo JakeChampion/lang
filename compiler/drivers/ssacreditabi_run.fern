@@ -18,7 +18,7 @@ function partial_sibling_controls(sub: ircore.Sub): () {
   let viewed: semrecords.Record[] = [];
   let found = 0;
   for record in sub.physical_records.list {
-    if (semrecords.name_of(record.ty) == "Other") {
+    if semrecords.name_of(record.ty) == "Other" {
       viewed = viewed.append(semrecords.Record { ...record, views: true });
       found += 1;
     } else {
@@ -50,7 +50,7 @@ function widened_records(sub: ircore.Sub): semrecords.Record[] {
 function partial_metadata_controls(sub: ircore.Sub): () {
   let contracts: ssasem.Contract[] = [];
   for c in sub.physical_contracts {
-    if (c.name == "partial_left") {
+    if c.name == "partial_left" {
       contracts = contracts.append(c);
     }
   }
@@ -73,11 +73,11 @@ function partial_metadata_controls(sub: ircore.Sub): () {
   let changed: irtables.LowerResult[] = [];
   let hits = 0;
   for body in sub.bodies {
-    if (body.name == "partial_left") {
+    if body.name == "partial_left" {
       found = found.append(body);
       let ops: ir.Op[] = [];
       for op in body.ops {
-        if (op.kind_tag == ir.kind_id("call_direct") && op.str == "__fern_rc_inc") {
+        if op.kind_tag == ir.kind_id("call_direct") && op.str == "__fern_rc_inc" {
           hits += 1;
         } else {
           ops = ops.append(op);
@@ -100,7 +100,7 @@ function selected_schema_controls(sub: ircore.Sub): () {
   let viewed: semrecords.Record[] = [];
   let found = 0;
   for record in sub.physical_records.list {
-    if (semrecords.name_of(record.ty) == "Other") {
+    if semrecords.name_of(record.ty) == "Other" {
       viewed = viewed.append(semrecords.Record { ...record, views: true });
       found += 1;
     } else {
@@ -117,12 +117,12 @@ function selected_sibling_release_control(sub: ircore.Sub): () {
   let extra: irtables.LowerResult[] = [];
   let releases = 0;
   for b in sub.extra {
-    if (b.name == "__sem_drop_Parent") {
+    if b.name == "__sem_drop_Parent" {
       let ops: ir.Op[] = [];
       for op in b.ops {
-        if (op.kind_tag == ir.kind_id("call_direct") && op.str == "__fern_rc_dec") {
+        if op.kind_tag == ir.kind_id("call_direct") && op.str == "__fern_rc_dec" {
           releases += 1;
-          if (releases == 2) {
+          if releases == 2 {
             ops = ops.append(ir.op_call_direct("__fern_rc_is_unique", 1));
           } else {
             ops = ops.append(op);
@@ -146,18 +146,18 @@ function selected_body_controls(sub: ircore.Sub): () {
     let bodies: irtables.LowerResult[] = [];
     let hits = 0;
     for b in sub.bodies {
-      if (b.name == "extract_left") {
+      if b.name == "extract_left" {
         let ops: ir.Op[] = [];
         let i = 0;
         for op in b.ops {
-          if (mutation == 0 && i > 0 && op.kind_tag == ir.kind_id("call_direct") && op.str == "__fern_rc_dec" && b.ops[i - 1].kind_tag == ir.kind_id("load_local") && b.ops[i - 1].i32_imm == 0) {
+          if mutation == 0 && i > 0 && op.kind_tag == ir.kind_id("call_direct") && op.str == "__fern_rc_dec" && b.ops[i - 1].kind_tag == ir.kind_id("load_local") && b.ops[i - 1].i32_imm == 0 {
             hits += 1;
-          } else if (mutation == 1 && op.kind_tag == ir.kind_id("call_direct") && op.str == "__fern_rc_inc") {
+          } else if mutation == 1 && op.kind_tag == ir.kind_id("call_direct") && op.str == "__fern_rc_inc" {
             hits += 1;
-          } else if (mutation == 2 && op.kind_tag == ir.kind_id("call_direct") && op.str == "__sem_release_Parent") {
+          } else if mutation == 2 && op.kind_tag == ir.kind_id("call_direct") && op.str == "__sem_release_Parent" {
             ops = ops.append(ir.op_load_local(0)).append(op).append(ir.op_drop()).append(op);
             hits += 1;
-          } else if (mutation == 3 && op.kind_tag == ir.kind_id("struct_get") && hits == 0) {
+          } else if mutation == 3 && op.kind_tag == ir.kind_id("struct_get") && hits == 0 {
             ops = ops.append(ir.Op { ...op, i32_imm: 1 });
             hits += 1;
           } else {
@@ -172,10 +172,10 @@ function selected_body_controls(sub: ircore.Sub): () {
     }
     require(hits == 1, 142);
     let reason = "return without child credit";
-    if (mutation == 2) {
+    if mutation == 2 {
       reason = "parent used after release";
     }
-    if (mutation == 3) {
+    if mutation == 3 {
       reason = "unsupported containment operation";
     }
     selected_expect(ircore.Sub { ...sub, bodies: bodies }, "extract_left", 0, false, reason, 143 + mutation);
@@ -186,10 +186,10 @@ function caller_mutated_bodies(sub: ircore.Sub, name: string, mode: i32): irtabl
   let rows: irtables.LowerResult[] = [];
   let hits = 0;
   for body in sub.bodies {
-    if (body.name == name) {
+    if body.name == name {
       let ops: ir.Op[] = [];
       for op in body.ops {
-        if (op.kind_tag == ir.kind_id("return")) {
+        if op.kind_tag == ir.kind_id("return") {
           hits += 1;
           ops = caller_condition(ops, body, op, mode);
           ops = caller_invocation(ops, mode);
@@ -197,17 +197,17 @@ function caller_mutated_bodies(sub: ircore.Sub, name: string, mode: i32): irtabl
         ops = ops.append(op);
       }
       rows = rows.append(irtables.LowerResult { ...body, ops: ops, n_locals: body.n_locals + 1 });
-    } else if (body.name == "assertion" && mode == 12) {
+    } else if body.name == "assertion" && mode == 12 {
       let ops: ir.Op[] = [];
       for op in body.ops {
-        if (op.kind_tag == ir.kind_id("load_local") && op.i32_imm == 0) {
+        if op.kind_tag == ir.kind_id("load_local") && op.i32_imm == 0 {
           ops = ops.append(ir.op_const_i32(0));
         } else {
           ops = ops.append(op);
         }
       }
       rows = rows.append(irtables.LowerResult { ...body, ops: ops });
-    } else if (body.name == "assertion" && mode == 13) {
+    } else if body.name == "assertion" && mode == 13 {
       rows = rows.append(irtables.LowerResult { ...body, name: "renamed_scalar" });
     } else {
       rows = rows.append(body);
@@ -218,46 +218,46 @@ function caller_mutated_bodies(sub: ircore.Sub, name: string, mode: i32): irtabl
 }
 
 function caller_invocation(ops: ir.Op[], mode: i32): ir.Op[] {
-  if (mode == 4) {
+  if mode == 4 {
     ops = ops.append(ir.op_load_local(1));
   } else {
     ops = ops.append(ir.op_const_i32(-2147483648));
   }
   let arity = 2;
-  if (mode == 10) {
+  if mode == 10 {
     ops = ops.append(ir.op_const_i32(7));
     arity = 3;
-  } else if (mode == 11) {
+  } else if mode == 11 {
     ops = ops.append(ir.op_const_i32(1)).append(ir.op_bin("add", 0, false));
   }
   let callee = "assertion";
-  if (mode == 13) {
+  if mode == 13 {
     callee = "renamed_scalar";
   }
   ops = ops.append(ir.op_call_direct(callee, arity)).append(ir.op_drop());
-  if (mode == 6 || mode == 7) {
+  if mode == 6 || mode == 7 {
     ops = ops.append(ir.op_end());
   }
   return ops;
 }
 
 function caller_condition(ops: ir.Op[], body: irtables.LowerResult, op: ir.Op, mode: i32): ir.Op[] {
-  if (mode >= 5 && mode <= 7) {
+  if mode >= 5 && mode <= 7 {
     ops = ops.append(ir.op_load_local(1)).append(ir.Op { ...op, kind_tag: ir.kind_id("struct_get"), i32_imm: 0 }).append(ir.op_const_i32(0)).append(ir.op_bin("gt_s", 0, false)).append(ir.op_store_local(body.n_locals));
-    if (mode >= 6) {
+    if mode >= 6 {
       ops = ops.append(ir.op_load_local(body.n_locals)).append(ir.op_if(0));
     }
     ops = ops.append(ir.op_load_local(body.n_locals));
-    if (mode == 7) {
+    if mode == 7 {
       ops = ops.append(ir.op_const_i32(0)).append(ir.op_bin("eq", 0, false));
     }
-  } else if (mode == 3) {
+  } else if mode == 3 {
     ops = ops.append(ir.op_load_local(1));
   } else {
     let value = 1;
-    if (mode == 1) {
+    if mode == 1 {
       value = 0;
-    } else if (mode == 2) {
+    } else if mode == 2 {
       value = 17;
     }
     ops = ops.append(ir.op_const_i32(value));
@@ -266,31 +266,31 @@ function caller_condition(ops: ir.Op[], body: irtables.LowerResult, op: ir.Op, m
 }
 
 function origin_producer_contract(contracts: ssasem.Contract[], c: ssasem.Contract, mode: i32): ssasem.Contract[] {
-  if (mode == 5) {} else if (mode == 6) {
+  if mode == 5 {} else if mode == 6 {
     contracts = contracts.append(c).append(c);
-  } else if (mode == 7) {
+  } else if mode == 7 {
     contracts = contracts.append(ssasem.Contract { ...c, modes: [passing.Counted, passing.Borrow] });
-  } else if (mode == 8) {
+  } else if mode == 8 {
     contracts = contracts.append(ssasem.Contract { ...c, result: c.params[0] });
-  } else if (mode == 9) {
+  } else if mode == 9 {
     contracts = contracts.append(ssasem.Contract { ...c, params: [c.result, c.params[1]] });
   } else {
-    contracts = contracts.append(ssasem.Contract { ...c, name: if (mode == 21) { "renamed_constructor" } else { c.name } });
+    contracts = contracts.append(ssasem.Contract { ...c, name: if mode == 21 { "renamed_constructor" } else { c.name } });
   }
   return contracts;
 }
 
 function origin_wrapper_contract(contracts: ssasem.Contract[], c: ssasem.Contract, mode: i32): ssasem.Contract[] {
-  if (mode == 0) {} else if (mode == 1) {
+  if mode == 0 {} else if mode == 1 {
     contracts = contracts.append(c).append(c);
-  } else if (mode == 2) {
+  } else if mode == 2 {
     contracts = contracts.append(ssasem.Contract { ...c, modes: [passing.Value, passing.Borrow, passing.Counted] });
-  } else if (mode == 3) {
+  } else if mode == 3 {
     contracts = contracts.append(ssasem.Contract { ...c, params: [c.params[1], c.params[1], c.params[2]] });
-  } else if (mode == 4) {
+  } else if mode == 4 {
     contracts = contracts.append(ssasem.Contract { ...c, params: [c.params[0], c.result, c.params[2]] });
   } else {
-    contracts = contracts.append(ssasem.Contract { ...c, name: if (mode == 21) { "renamed_wrapper" } else { c.name } });
+    contracts = contracts.append(ssasem.Contract { ...c, name: if mode == 21 { "renamed_wrapper" } else { c.name } });
   }
   return contracts;
 }
@@ -302,18 +302,18 @@ function origin_schema_controls(sub: ircore.Sub): () {
   for boundary in [0, 1, 2, 3] {
     let changed: semrecords.Record[] = [];
     for r in sub.physical_records.list {
-      if (semrecords.name_of(r.ty) == "Parent") {
+      if semrecords.name_of(r.ty) == "Parent" {
         changed = changed.append(r);
-      } else if (boundary == 0) {} else if (boundary == 1) {
+      } else if boundary == 0 {} else if boundary == 1 {
         changed = changed.append(semrecords.Record { ...r, nests_func: true });
-      } else if (boundary == 2) {
+      } else if boundary == 2 {
         changed = changed.append(semrecords.Record { ...r, fields: [semrecords.Field { ...r.fields[0], ty: r.ty }] });
       } else {
         changed = changed.append(semrecords.Record { ...r, views: true });
       }
     }
-    let why = ((): string => if (boundary == 0) { return "missing origin caller schema"; } else {
-      if (boundary == 2) {
+    let why = ((): string => if boundary == 0 { return "missing origin caller schema"; } else {
+      if boundary == 2 {
         return "origin caller child is not flat";
       } else {
         return "unsupported origin caller layout";
@@ -326,27 +326,27 @@ function origin_schema_controls(sub: ircore.Sub): () {
 function origin_mutated_bodies(sub: ircore.Sub, mode: i32): irtables.LowerResult[] {
   let rows: irtables.LowerResult[] = [];
   for b in util.append_all(sub.bodies, sub.extra) {
-    if (mode == 13 && b.name == "select_parent" || mode == 16 && b.name == "parent") {} else {
+    if mode == 13 && b.name == "select_parent" || mode == 16 && b.name == "parent" {} else {
       let ops: ir.Op[] = [];
       for op in b.ops {
-        if (b.name == "parent" && mode == 20 && op.kind_tag == ir.kind_id("return")) {
+        if b.name == "parent" && mode == 20 && op.kind_tag == ir.kind_id("return") {
           ops = ops.append(ir.op_call_direct("unknown", 0)).append(ir.op_drop());
         }
-        if (b.name == "select_parent" && op.kind_tag == ir.kind_id("call_direct") && op.str == "parent" && (mode == 19 || mode == 21)) {
-          ops = ops.append(ir.Op { ...op, str: if (mode == 19) { "unbound" } else { "renamed_constructor" } });
+        if b.name == "select_parent" && op.kind_tag == ir.kind_id("call_direct") && op.str == "parent" && (mode == 19 || mode == 21) {
+          ops = ops.append(ir.Op { ...op, str: if mode == 19 { "unbound" } else { "renamed_constructor" } });
         } else {
           ops = ops.append(op);
         }
       }
       let name = b.name;
-      if (mode == 21 && name == "select_parent") {
+      if mode == 21 && name == "select_parent" {
         name = "renamed_wrapper";
       }
-      if (mode == 21 && name == "parent") {
+      if mode == 21 && name == "parent" {
         name = "renamed_constructor";
       }
       rows = rows.append(irtables.LowerResult { ...b, name: name, ops: ops, ok: b.ok && !(mode == 15 && b.name == "select_parent" || mode == 18 && b.name == "parent") });
-      if (mode == 14 && b.name == "select_parent" || mode == 17 && b.name == "parent") {
+      if mode == 14 && b.name == "select_parent" || mode == 17 && b.name == "parent" {
         rows = rows.append(b);
       }
     }
@@ -357,9 +357,9 @@ function origin_mutated_bodies(sub: ircore.Sub, mode: i32): irtables.LowerResult
 function origin_mutated_records(sub: ircore.Sub, mode: i32): semrecords.Record[] {
   let records: semrecords.Record[] = [];
   for r in sub.physical_records.list {
-    if (mode == 10) {} else if (mode == 11) {
+    if mode == 10 {} else if mode == 11 {
       records = records.append(semrecords.Record { ...r, views: true });
-    } else if (mode == 12 && semrecords.name_of(r.ty) == "Parent") {
+    } else if mode == 12 && semrecords.name_of(r.ty) == "Parent" {
       records = records.append(semrecords.Record { ...r, fields: [r.fields[0], semrecords.Field { ...r.fields[1], ty: r.ty }] });
     } else {
       records = records.append(r);
@@ -371,9 +371,9 @@ function origin_mutated_records(sub: ircore.Sub, mode: i32): semrecords.Record[]
 function origin_mutated_contracts(sub: ircore.Sub, mode: i32): ssasem.Contract[] {
   let contracts: ssasem.Contract[] = [];
   for c in sub.physical_contracts {
-    if (c.name == "select_parent") {
+    if c.name == "select_parent" {
       contracts = origin_wrapper_contract(contracts, c, mode);
-    } else if (c.name == "parent") {
+    } else if c.name == "parent" {
       contracts = origin_producer_contract(contracts, c, mode);
     } else {
       contracts = contracts.append(c);
@@ -383,29 +383,29 @@ function origin_mutated_contracts(sub: ircore.Sub, mode: i32): ssasem.Contract[]
 }
 
 function require(ok: bool, id: i32): () {
-  if (!ok) {
+  if !ok {
     exit(id);
   }
 }
 
 function expect(sub: ircore.Sub, ok: bool, reason: string, id: i32): () {
   let p = abi.check(sub, "extract", "__sem_drop_Parent", "__sem_release_Parent");
-  if (p.ok != ok || p.function_name != "extract" || !util.contains(p.message, reason)) {
+  if p.ok != ok || p.function_name != "extract" || !util.contains(p.message, reason) {
     print(p.function_name + ": " + p.message);
     exit(id);
   }
 }
 
 function source(mode: i32): string {
-  if (mode >= 6) {
+  if mode >= 6 {
     let finalizer = "";
-    if (mode == 7 || mode == 9) {
+    if mode == 7 || mode == 9 {
       finalizer = "trait Drop { function (self: Self) drop(): (); }\nimpl[T] Drop for Leaf[T] { function (self: Self) drop(): () {} }\n";
     }
-    if (mode == 9) {
+    if mode == 9 {
       finalizer = "trait Other { function (self: Self) drop(): (); }\nimpl[T] Other for Leaf[T] { function (self: Self) drop(): () {} }\n" + finalizer;
     }
-    if (mode == 8) {
+    if mode == 8 {
       finalizer = "function (self: Leaf[T]) drop(): () {}\n";
     }
     return "struct Leaf[T] { n: T, a:T, b:T, c:T, d:T }\nstruct Parent { child: Leaf[i32] }\n" + finalizer
@@ -418,23 +418,23 @@ function source(mode: i32): string {
   let init = "Parent { child: l }";
   let result = "extract(p).n";
   let finalizer = "";
-  if (mode == 1) {
+  if mode == 1 {
     parent = "struct Parent { tag: i32, child: Leaf }\n";
     init = "Parent { tag: 99, child: l }";
   }
-  if (mode == 2 || mode == 3) {
+  if mode == 2 || mode == 3 {
     let name = "Leaf";
-    if (mode == 3) {
+    if mode == 3 {
       name = "Parent";
     }
     finalizer = "trait Drop { function (self: Self) drop(): (); }\nimpl Drop for " + name + " { function (self: Self) drop(): () {} }\n";
   }
-  if (mode == 4) {
+  if mode == 4 {
     leaf = "struct Leaf { n: string }\n";
     value = "Leaf { n: \"seven\" }";
     result = "extract(p).n.len()";
   }
-  if (mode == 5) {
+  if mode == 5 {
     parent = "struct Parent { child: Leaf, other: Leaf }\n";
     init = "Parent { child: l, other: l }";
   }
@@ -448,27 +448,27 @@ function target_checks(target: string): () {
   for mode in 0..10 {
     let driven = semlower.driven(boxed.parsed(source(mode), ["extract"]), target);
     expect(driven.sub, mode < 2 || mode == 6 || mode == 8, reasons[mode], 10 + mode);
-    if (mode >= 6) {
+    if mode >= 6 {
       require(ssasem.finalizer_named(driven.sub.physical_finalizers, "Leaf__i32") != "" == (mode == 7 || mode == 9), 31);
-      if (mode == 9) {
+      if mode == 9 {
         require(ssasem.finalizer_named(driven.sub.physical_finalizers, "Leaf__i32") == "Leaf__i32.Drop.drop", 32);
       }
     }
-    if (mode == 2 || mode == 3) {
+    if mode == 2 || mode == 3 {
       let name = "Leaf";
-      if (mode == 3) {
+      if mode == 3 {
         name = "Parent";
       }
       require(ssasem.finalizer_named(driven.sub.physical_finalizers, name) != "", 20);
     }
-    if (mode == 0) {
+    if mode == 0 {
       let sub = driven.sub;
       expect(ircore.Sub { ...sub, physical_records: semrecords.no_records() }, false, "missing resolved", 21);
       expect(ircore.Sub { ...sub, physical_contracts: [] }, false, "selected ABI", 22);
       let changed: ssasem.Contract[] = [];
       let selected: ssasem.Contract[] = [];
       for c in sub.physical_contracts {
-        if (c.name == "extract") {
+        if c.name == "extract" {
           selected = selected.append(c);
           changed = changed.append(ssasem.Contract { ...c, modes: [passing.Borrow] });
         } else {
@@ -480,7 +480,7 @@ function target_checks(target: string): () {
       expect(ircore.Sub { ...sub, physical_contracts: sub.physical_contracts.append(selected[0]) }, false, "ambiguous selected ABI", 25);
       let found: irtables.LowerResult[] = [];
       for b in sub.bodies {
-        if (b.name == "extract") {
+        if b.name == "extract" {
           found = found.append(b);
         }
       }
@@ -495,7 +495,7 @@ function target_checks(target: string): () {
 
 function expect_replace(sub: ircore.Sub, ok: bool, reason: string, id: i32): () {
   let p = abi.check_replace(sub, "replace", "__sem_drop_Parent", "__sem_release_Parent");
-  if (p.ok != ok || p.function_name != "replace" || !util.contains(p.message, reason)) {
+  if p.ok != ok || p.function_name != "replace" || !util.contains(p.message, reason) {
     print(p.function_name + ": " + p.message);
     exit(id);
   }
@@ -509,23 +509,23 @@ function replacement_source(mode: i32): string {
   let init = "Parent { child: l }";
   let result = "replace(p, l).child.n";
   let finalizer = "";
-  if (mode == 1 || mode == 2) {
+  if mode == 1 || mode == 2 {
     let name = "Parent";
-    if (mode == 2) {
+    if mode == 2 {
       name = "Leaf";
     }
     finalizer = "trait Drop { function (self: Self) drop(): (); }\nimpl Drop for " + name + " { function (self: Self) drop(): () {} }\n";
   }
-  if (mode == 3) {
+  if mode == 3 {
     leaf = "struct Leaf { n: string }\n";
     value = "Leaf { n: \"seven\" }";
     result = "replace(p, l).child.n.len()";
   }
-  if (mode == 4) {
+  if mode == 4 {
     parent = "struct Parent { tag: i32, child: Leaf }\n";
     init = "Parent { tag: 9, child: l }";
   }
-  if (mode == 5) {
+  if mode == 5 {
     leaf = "struct Leaf[T] { n: T, a: i32, b: i32, c: i32, d: i32 }\n";
     child_type = "Leaf[i32]";
     parent = "struct Parent { child: Leaf[i32] }\n";
@@ -540,10 +540,10 @@ function replacement_checks(target: string): () {
   for mode in 0..6 {
     let sub = semlower.driven(boxed.parsed(replacement_source(mode), ["replace"]), target).sub;
     expect_replace(sub, mode == 0 || mode == 5, reasons[mode], 100 + mode);
-    if (mode == 0) {
+    if mode == 0 {
       let contracts: ssasem.Contract[] = [];
       for c in sub.physical_contracts {
-        if (c.name == "replace") {
+        if c.name == "replace" {
           contracts = contracts.append(c);
         }
       }
@@ -560,12 +560,12 @@ function replacement_checks(target: string): () {
       let bodies: irtables.LowerResult[] = [];
       let changed: irtables.LowerResult[] = [];
       for b in sub.bodies {
-        if (b.name == "replace") {
+        if b.name == "replace" {
           bodies = bodies.append(b);
           let ops: ir.Op[] = [];
           let removed = 0;
           for op in b.ops {
-            if (op.kind_tag == ir.kind_id("call_direct") && op.str == "__sem_release_Parent") {
+            if op.kind_tag == ir.kind_id("call_direct") && op.str == "__sem_release_Parent" {
               removed += 1;
             } else {
               ops = ops.append(op);
@@ -587,7 +587,7 @@ function replacement_checks(target: string): () {
 
 function selected_expect(sub: ircore.Sub, name: string, field: i32, ok: bool, reason: string, id: i32): () {
   let p = abi.check_selected(sub, name, "__sem_drop_Parent", "__sem_release_Parent", field);
-  if (p.ok != ok || p.function_name != name || !util.contains(p.message, reason)) {
+  if p.ok != ok || p.function_name != name || !util.contains(p.message, reason) {
     print(p.function_name + ": " + p.message);
     exit(id);
   }
@@ -597,15 +597,15 @@ function selected_source(mode: i32): string {
   let other = "Leaf";
   let declarations = "";
   let value = "l";
-  if (mode > 0) {
+  if mode > 0 {
     other = "Other";
     declarations = "struct Other { n: i32, a:i32, b:i32, c:i32, d:i32 }\n";
     value = "Other { n: 8, a:8, b:8, c:8, d:8 }";
   }
-  if (mode == 2) {
+  if mode == 2 {
     declarations += "trait Drop { function (self: Self) drop(): (); }\nimpl Drop for Other { function (self: Self) drop(): () {} }\n";
   }
-  if (mode == 3) {
+  if mode == 3 {
     declarations = "struct Other { n: string }\n";
     value = "Other { n: \"eight\" }";
   }
@@ -621,17 +621,17 @@ function selected_checks(target: string): () {
     let sub = semlower.driven(boxed.parsed(selected_source(mode), ["extract_left", "extract_right"]), target).sub;
     let left_reason = "";
     let right_reason = "";
-    if (mode == 2) {
+    if mode == 2 {
       left_reason = "sibling type or user finalizer";
       right_reason = "nominal type or user finalizer";
     }
-    if (mode == 3) {
+    if mode == 3 {
       left_reason = "sibling is not a flat";
       right_reason = "child is not a flat";
     }
     selected_expect(sub, "extract_left", 0, mode < 2, left_reason, 130 + mode);
     selected_expect(sub, "extract_right", 2, mode < 2, right_reason, 134 + mode);
-    if (mode == 0) {
+    if mode == 0 {
       selected_expect(sub, "extract_left", -1, false, "invalid selected", 138);
       selected_expect(sub, "extract_left", 1, false, "missing or unrepresentable", 139);
       selected_expect(sub, "extract_left", 2147483647, false, "missing or unrepresentable", 140);
@@ -640,7 +640,7 @@ function selected_checks(target: string): () {
       selected_sibling_release_control(sub);
       selected_expect(sub, "extract_left", 0, true, "proved guarded", 149);
     }
-    if (mode == 1) {
+    if mode == 1 {
       selected_schema_controls(sub);
     }
   }
@@ -692,7 +692,7 @@ function runtime_checks(): () {
 
 function partial_expect(sub: ircore.Sub, name: string, field: i32, ok: bool, reason: string, id: i32): () {
   let p = abi.check_partial(sub, name, "__sem_drop_Parent", "__sem_release_Parent", field);
-  if (p.ok != ok || p.function_name != name || !util.contains(p.message, reason)) {
+  if p.ok != ok || p.function_name != name || !util.contains(p.message, reason) {
     print(p.function_name + ": " + p.message);
     exit(id);
   }
@@ -706,31 +706,31 @@ function partial_source(mode: i32): string {
   let value = "l";
   let marker = "";
   let marker_value = "";
-  if (mode == 1) {
+  if mode == 1 {
     leaf = "struct Leaf[T] { n: T, a: i32, b: i32, c: i32, d: i32 }\n";
     child = "Leaf[i32]";
     other = child;
   }
-  if (mode >= 2 && mode <= 4) {
+  if mode >= 2 && mode <= 4 {
     other = "Other";
     declarations = "struct Other { n: i32, a: i32, b: i32, c: i32, d: i32 }\n";
     value = "Other { n: 8, a: 0, b: 0, c: 0, d: 0 }";
   }
-  if (mode == 3) {
+  if mode == 3 {
     declarations += "trait Drop { function (self: Self) drop(): (); }\nimpl Drop for Other { function (self: Self) drop(): () {} }\n";
   }
-  if (mode == 4) {
+  if mode == 4 {
     declarations = "struct Other { n: string }\n";
     value = "Other { n: \"eight\" }";
   }
-  if (mode == 5 || mode == 6) {
+  if mode == 5 || mode == 6 {
     let name = "Parent";
-    if (mode == 6) {
+    if mode == 6 {
       name = "Leaf";
     }
     declarations = "trait Drop { function (self: Self) drop(): (); }\nimpl Drop for " + name + " { function (self: Self) drop(): () {} }\n";
   }
-  if (mode == 7) {
+  if mode == 7 {
     marker = ", marker: i32";
     marker_value = ", marker: 9";
   }
@@ -745,22 +745,22 @@ function partial_read(sub: ircore.Sub, name: string, field: i32, mode: i32): irc
   let bodies: irtables.LowerResult[] = [];
   let hits = 0;
   for body in sub.bodies {
-    if (body.name == name) {
+    if body.name == name {
       let ops: ir.Op[] = [];
       for op in body.ops {
-        if (op.kind_tag == ir.kind_id("call_direct") && op.str == "__fern_rc_dec") {
+        if op.kind_tag == ir.kind_id("call_direct") && op.str == "__fern_rc_dec" {
           hits += 1;
           ops = ops.append(ir.op_store_local(body.n_locals));
           ops = ops.append(ir.op_load_local(0)).append(ir.op_const_i32(0)).append(ir.op_struct_set(field, 0));
-          if (mode == 1) {
+          if mode == 1 {
             ops = ops.append(ir.op_load_local(body.n_locals)).append(op).append(ir.op_drop());
           }
           let index = 0;
-          if (mode == 2) {
+          if mode == 2 {
             index = 5;
           }
           ops = ops.append(ir.op_load_local(body.n_locals)).append(ir.op_struct_get(index, 0)).append(ir.op_drop());
-          if (mode == 1) {
+          if mode == 1 {
             ops = ops.append(ir.op_const_i32(0));
           } else {
             ops = ops.append(ir.op_load_local(body.n_locals)).append(op);
@@ -783,7 +783,7 @@ function partial_checks(target: string): () {
   for mode in 0..8 {
     let sub = semlower.driven(boxed.parsed(partial_source(mode), ["partial_left", "partial_right"]), target).sub;
     partial_expect(sub, "partial_left", 0, mode < 3, reasons[mode], 170 + mode);
-    if (mode < 3) {
+    if mode < 3 {
       partial_expect(sub, "partial_right", 1, true, "proved guarded", 180 + mode);
       let field = 0;
       for name in ["partial_left", "partial_right"] {
@@ -793,10 +793,10 @@ function partial_checks(target: string): () {
         field += 1;
       }
     }
-    if (mode == 0) {
+    if mode == 0 {
       partial_metadata_controls(sub);
     }
-    if (mode == 2) {
+    if mode == 2 {
       partial_sibling_controls(sub);
     }
   }
@@ -804,7 +804,7 @@ function partial_checks(target: string): () {
 
 function assertion_expect(sub: ircore.Sub, name: string, ok: bool, reason: string, id: i32): () {
   let p = abi.check_assertion(sub, name);
-  if (p.ok != ok || p.function_name != name || !util.contains(p.message, reason)) {
+  if p.ok != ok || p.function_name != name || !util.contains(p.message, reason) {
     print(p.function_name + ": " + p.message);
     exit(id);
   }
@@ -817,12 +817,12 @@ function assertion_checks(target: string): () {
   let contracts: ssasem.Contract[] = [];
   let bodies: irtables.LowerResult[] = [];
   for c in sub.physical_contracts {
-    if (c.name == "assertion") {
+    if c.name == "assertion" {
       contracts = contracts.append(c);
     }
   }
   for b in sub.bodies {
-    if (b.name == "assertion") {
+    if b.name == "assertion" {
       bodies = bodies.append(b);
     }
   }
@@ -851,7 +851,7 @@ function assertion_checks(target: string): () {
   let ops: ir.Op[] = [];
   let hits = 0;
   for op in b.ops {
-    if (op.kind_tag == ir.kind_id("exit")) {
+    if op.kind_tag == ir.kind_id("exit") {
       ops = ops.append(ir.Op { ...op, kind_tag: ir.kind_id("call_direct"), str: "unknown_effect", i32_imm: 1 });
       hits += 1;
     } else {
@@ -869,30 +869,30 @@ function caller_controls(target: string): () {
   let sub = semlower.driven(boxed.parsed(text, ["partial_left", "partial_right"]), target).sub;
   for field in [0, 1] {
     let name = "partial_left";
-    if (field == 1) {
+    if field == 1 {
       name = "partial_right";
     }
     let reasons = ["proved guarded two-child partial replacement", "scalar call may exit with unproved caller obligations", "scalar call requires Boolean operand", "scalar call requires Boolean and narrowed i32 operands", "scalar call requires Boolean and narrowed i32 operands", "scalar call may exit with unproved caller obligations", "proved guarded two-child partial replacement", "scalar call may exit with unproved caller obligations", "ambiguous scalar call binding", "unsupported reuse operation", "invalid scalar call arguments or flags", "scalar call requires Boolean and narrowed i32 operands", "scalar call may exit with unproved caller obligations", "proved guarded two-child partial replacement"];
     for mode in 0..reasons.len() {
       let rows = caller_mutated_bodies(sub, name, mode);
       let names = ["assertion"];
-      if (mode == 8) {
+      if mode == 8 {
         names = ["assertion", "assertion"];
-      } else if (mode == 9) {
+      } else if mode == 9 {
         names = [];
-      } else if (mode == 13) {
+      } else if mode == 13 {
         names = ["renamed_scalar"];
       }
       let contracts: ssasem.Contract[] = [];
       for c in sub.physical_contracts {
-        if (mode == 13 && c.name == "assertion") {
+        if mode == 13 && c.name == "assertion" {
           contracts = contracts.append(ssasem.Contract { ...c, name: "renamed_scalar" });
         } else {
           contracts = contracts.append(c);
         }
       }
       let p = abi.check_partial_calls(ircore.Sub { ...sub, bodies: rows, physical_contracts: contracts }, name, "__sem_drop_Parent", "__sem_release_Parent", field, names);
-      if (p.ok != (mode == 0 || mode == 6 || mode == 13) || p.function_name != name || p.message != reasons[mode]) {
+      if p.ok != (mode == 0 || mode == 6 || mode == 13) || p.function_name != name || p.message != reasons[mode] {
         print(p.function_name + ": " + p.message);
         exit(191 + mode);
       }
@@ -904,7 +904,7 @@ function caller_controls(target: string): () {
 
 function producer_expect(sub: ircore.Sub, name: string, words: i32, why: string, id: i32): () {
   let p = abi.check_producer(sub, name);
-  if (p.proof.ok != words > 0 || p.words != words || p.proof.function_name != name || p.proof.message != (if (words > 0) { "proved initialized allocation origin" } else { why })) {
+  if p.proof.ok != words > 0 || p.words != words || p.proof.function_name != name || p.proof.message != (if words > 0 { "proved initialized allocation origin" } else { why }) {
     print(p.proof.function_name + ": " + p.proof.message);
     exit(id);
   }
@@ -915,11 +915,11 @@ function producer_source(mode: i32): string {
   let child = "Leaf";
   let number = "i32";
   let value = "1";
-  if (mode == 1) {
+  if mode == 1 {
     leaf = "struct Leaf[T] { n: T }\n";
     child = "Leaf[i32]";
   }
-  if (mode == 5) {
+  if mode == 5 {
     leaf = "struct Leaf { n: string }\n";
     number = "string";
     value = "\"one\"";
@@ -927,20 +927,20 @@ function producer_source(mode: i32): string {
   let right = child;
   let right_param = "own right: " + child;
   let right_value = "leaf(" + value + ")";
-  if (mode == 2) {
+  if mode == 2 {
     right = "i32";
     right_param = "right: i32";
     right_value = "2";
   }
   let extra = "";
   let init_extra = "";
-  if (mode == 6) {
+  if mode == 6 {
     extra = ", tag: i32";
     init_extra = ", tag: 7";
   }
   let finalizer = "";
-  if (mode == 3 || mode == 4) {
-    let subject = if (mode == 3) { "Parent" } else { "Leaf" };
+  if mode == 3 || mode == 4 {
+    let subject = if mode == 3 { "Parent" } else { "Leaf" };
     finalizer = "trait Drop { function (self: Self) drop(): (); }\nimpl Drop for " + subject + " { function (self: Self) drop(): () {} }\n";
   }
   return "import \"core/map\";\n" + leaf + "struct Parent { left: " + child + ", right: " + right + extra + " }\n" + finalizer
@@ -954,20 +954,20 @@ function producer_checks(target: string): () {
   let mode = 0;
   for why in reasons {
     let sub = semlower.driven(boxed.parsed(producer_source(mode), ["leaf", "parent"]), target).sub;
-    producer_expect(sub, "parent", if (mode < 3) { 2 } else { 0 }, why, 210 + mode);
-    if (mode < 3) {
+    producer_expect(sub, "parent", if mode < 3 { 2 } else { 0 }, why, 210 + mode);
+    if mode < 3 {
       producer_expect(sub, "leaf", 1, "", 218);
     }
-    if (mode == 0) {
+    if mode == 0 {
       let selected: ssasem.Contract[] = [];
       let found: irtables.LowerResult[] = [];
       for c in sub.physical_contracts {
-        if (c.name == "parent") {
+        if c.name == "parent" {
           selected = selected.append(c);
         }
       }
       for b in sub.bodies {
-        if (b.name == "parent") {
+        if b.name == "parent" {
           found = found.append(b);
         }
       }
@@ -985,7 +985,7 @@ function producer_checks(target: string): () {
       let kept: semrecords.Record[] = [];
       let viewed: semrecords.Record[] = [];
       for record in sub.physical_records.list {
-        if (semrecords.name_of(record.ty) != "Leaf") {
+        if semrecords.name_of(record.ty) != "Leaf" {
           kept = kept.append(record);
         }
         viewed = viewed.append(semrecords.Record { ...record, views: true });
@@ -997,7 +997,7 @@ function producer_checks(target: string): () {
       producer_expect(ircore.Sub { ...sub, bodies: [irtables.LowerResult { ...body, ok: false }], extra: [] }, "parent", 0, "unproduced producer body", 230);
       let ops: ir.Op[] = [];
       for op in body.ops {
-        if (op.kind_tag == ir.kind_id("return")) {
+        if op.kind_tag == ir.kind_id("return") {
           ops = ops.append(ir.op_call_direct("unknown", 0)).append(ir.op_drop());
         }
         ops = ops.append(op);
@@ -1013,7 +1013,7 @@ function producer_checks(target: string): () {
 function origin_caller_expect(sub: ircore.Sub, name: string, why: string): () {
   let p = abi.check_origin_caller(sub, name);
   let ok = why == "";
-  if (p.proof.ok != ok || p.words != (if (ok) { 2 } else { 0 }) || p.proof.function_name != name || p.proof.message != (if (ok) { "proved caller allocation origin" } else { why })) {
+  if p.proof.ok != ok || p.words != (if ok { 2 } else { 0 }) || p.proof.function_name != name || p.proof.message != (if ok { "proved caller allocation origin" } else { why }) {
     print(p.proof.function_name + ": " + p.proof.message);
     exit(234);
   }
@@ -1021,8 +1021,8 @@ function origin_caller_expect(sub: ircore.Sub, name: string, why: string): () {
 
 function origin_caller_checks(target: string): () {
   for generic in [false, true] {
-    let leaf = if (generic) { "struct Leaf[T] { n: T, a: i32, b: i32, c: i32, d: i32 }\n" } else { "struct Leaf { n: i32, a: i32, b: i32, c: i32, d: i32 }\n" };
-    let child = if (generic) { "Leaf[i32]" } else { "Leaf" };
+    let leaf = if generic { "struct Leaf[T] { n: T, a: i32, b: i32, c: i32, d: i32 }\n" } else { "struct Leaf { n: i32, a: i32, b: i32, c: i32, d: i32 }\n" };
+    let child = if generic { "Leaf[i32]" } else { "Leaf" };
     let source = leaf + "struct Parent { left: " + child + ", right: " + child + " }\n"
       + "@noinline\nfunction parent(a: " + child + ", b: " + child + "): Parent { return Parent { left: a, right: b }; }\n"
       + "@noinline\nfunction select_parent(flag: bool, a: " + child + ", b: " + child + "): Parent { let p = if (flag) { parent(a,b) } else { parent(b,a) }; return p; }\n"
@@ -1037,7 +1037,7 @@ function origin_caller_checks(target: string): () {
       let contracts = origin_mutated_contracts(sub, mode);
       let records = origin_mutated_records(sub, mode);
       let rows = origin_mutated_bodies(sub, mode);
-      origin_caller_expect(ircore.Sub { ...sub, physical_contracts: contracts, physical_records: semrecords.records_of(records), bodies: rows, extra: [] }, if (mode == 21) { "renamed_wrapper" } else { "select_parent" }, why);
+      origin_caller_expect(ircore.Sub { ...sub, physical_contracts: contracts, physical_records: semrecords.records_of(records), bodies: rows, extra: [] }, if mode == 21 { "renamed_wrapper" } else { "select_parent" }, why);
       mode += 1;
     }
     origin_caller_expect(sub, "select_parent", "");

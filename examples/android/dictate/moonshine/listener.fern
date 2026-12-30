@@ -26,10 +26,10 @@ pub struct Done { ok: bool, text: string, parts: i32[] }
 pub struct Listener { service: worker.Service[Held], answer: Option[Done] }
 
 function held(dir: string, kind: engine.Kind, nice: i32): Held {
-  if (nice > 0) {
+  if nice > 0 {
     let set = process.set_niceness(nice);
   }
-  return match (engine.load(dir, kind)) {
+  return match engine.load(dir, kind) {
     Ok(l) => {
       let p = l.workers();
       Ready(l, engine.hearing(), p)
@@ -58,7 +58,7 @@ function request_of(samples: [i32], rate: i32): u8[] {
 }
 
 function rate_of(request: [u8]): i32 {
-  if (request.len() < 4) {
+  if request.len() < 4 {
     return 0;
   }
   return request[0] as i32 | request[1] as i32 << 8 | request[2] as i32 << 16 | request[3] as i32 << 24;
@@ -69,7 +69,7 @@ function samples_of(request: [u8]): i32[] {
   let out = __alloc_i32(count);
   for i in 0..count {
     let v = request[4 + 2 * i] as i32 | request[5 + 2 * i] as i32 << 8;
-    out = out.with(i, if (v >= 32768) { v - 65536 } else { v });
+    out = out.with(i, if v >= 32768 { v - 65536 } else { v });
   }
   return out;
 }
@@ -80,9 +80,9 @@ const PARTS: i32 = 4;
 // An answer: 1 and the text, or 0 and the cause. PARTS times in
 // milliseconds are between them, each in 4 bytes with the low byte first.
 function answer_of(ok: bool, text: string, parts: i32[]): u8[] {
-  let out: u8[] = [if (ok) { 1 as u8 } else { 0 as u8 }];
+  let out: u8[] = [if ok { 1 as u8 } else { 0 as u8 }];
   for k in 0..PARTS {
-    let ms = if (k < parts.len()) { parts[k] } else { 0 };
+    let ms = if k < parts.len() { parts[k] } else { 0 };
     out = out.append(ms as u8).append((ms >> 8) as u8).append((ms >> 16) as u8).append((ms >> 24) as u8);
   }
   for b in text.as_bytes() {
@@ -95,14 +95,14 @@ function answer_of(ok: bool, text: string, parts: i32[]): u8[] {
 // before it is more sound of the same part, and the encoder reads only the
 // new sound.
 function serve(own h: Held, request: u8[], out: worker.Outbox): Held {
-  match (h) {
+  match h {
     Broken(why) => {
       let _ = out.emit(answer_of(false, why, []));
       return Broken(why);
     },
     Ready(l, before, p) => {
       let (kept, made) = l.text_after(before, engine.sound(samples_of(request), rate_of(request)), p);
-      match (made) {
+      match made {
         Ok((after, text)) => {
           let _ = out.emit(answer_of(true, text, after.parts));
           return Ready(l, after, kept);
@@ -117,7 +117,7 @@ function serve(own h: Held, request: u8[], out: worker.Outbox): Held {
 }
 
 function done_of(part: [u8]): Done {
-  if (part.len() < 1 + 4 * PARTS) {
+  if part.len() < 1 + 4 * PARTS {
     return Done { ok: false, text: STOPPED, parts: [] };
   }
   let parts: i32[] = [];
@@ -147,12 +147,12 @@ pub function (own l: Listener) ask(samples: [i32], rate: i32): Listener {
 }
 
 function settle(own l: Listener, e: worker.Event): (Listener, Option[Done], bool) {
-  match (e) {
+  match e {
     worker.Part(part) => {
       return (Listener { service: l.service, answer: Some(done_of(part)) }, None, true);
     },
     worker.End => {
-      let got = match (l.answer) {
+      let got = match l.answer {
         Some(d) => d,
         None => Done { ok: false, text: STOPPED, parts: [] },
       };
@@ -171,7 +171,7 @@ function settle(own l: Listener, e: worker.Event): (Listener, Option[Done], bool
 pub function (own l: Listener) poll(): (Listener, Option[Done]) {
   let more = true;
   let got: Option[Done] = None;
-  while (more) {
+  while more {
     let (service, e) = l.service.poll();
     let (after, done, again) = settle(Listener { service: service, answer: l.answer }, e);
     l = after;
@@ -183,11 +183,11 @@ pub function (own l: Listener) poll(): (Listener, Option[Done]) {
 
 // The answer, after a wait for it.
 pub function (own l: Listener) wait(): (Listener, Done) {
-  while (true) {
+  while true {
     let (service, e) = l.service.wait();
     let (after, done, _) = settle(Listener { service: service, answer: l.answer }, e);
     l = after;
-    match (done) {
+    match done {
       Some(d) => {
         return (l, d);
       },

@@ -14,28 +14,28 @@ pub function owned_joins(f: ssasem.Func): ssasem.Func {
   let at: i32[] = [];
   for bi in 0..f.graph.blocks.len() {
     for ins in f.graph.blocks[bi].insts {
-      if (ins.kind_tag != ssa.PHI) {
+      if ins.kind_tag != ssa.PHI {
         break;
       }
-      if (typeinfo.is_array_view(f.values[ins.result])) {
+      if typeinfo.is_array_view(f.values[ins.result]) {
         phis = phis.append(ins);
         at = at.append(bi);
       }
     }
   }
-  if (phis.len() == 0) {
+  if phis.len() == 0 {
     return f;
   }
   let defs = ssa.inst_defs(f.graph);
   let joined = cut_joins(f, defs, phis, at);
-  if (joined.len() == 0) {
+  if joined.len() == 0 {
     return f;
   }
   let whole = true;
   for phi in joined {
     for arg in phi.args {
       let k = defs[arg].kind_tag;
-      if (!mergeable(f, defs, arg)) {
+      if !mergeable(f, defs, arg) {
         return f;
       }
       whole = whole && (k == ssa.PHI || k == ssasem.array_lend() || k == ssasem.zero());
@@ -47,7 +47,7 @@ pub function owned_joins(f: ssasem.Func): ssasem.Func {
 // The view that the view v is a part of, or -1.
 function outer_view(f: ssasem.Func, defs: ssa.SInst[], v: i32): i32 {
   let d = defs[v];
-  if (d.kind_tag == ssa.COPY || d.kind_tag == ssasem.arr_slice() && typeinfo.is_array_view(f.values[d.args[0]])) {
+  if d.kind_tag == ssa.COPY || d.kind_tag == ssasem.arr_slice() && typeinfo.is_array_view(f.values[d.args[0]]) {
     return d.args[0];
   }
   return -1;
@@ -56,7 +56,7 @@ function outer_view(f: ssasem.Func, defs: ssa.SInst[], v: i32): i32 {
 // The phi or the first view that v is a part of.
 function source_view(f: ssasem.Func, defs: ssa.SInst[], v: i32): i32 {
   let next = outer_view(f, defs, v);
-  while (next >= 0) {
+  while next >= 0 {
     v = next;
     next = outer_view(f, defs, v);
   }
@@ -72,7 +72,7 @@ function names_owner(d: ssa.SInst): bool {
 function mergeable(f: ssasem.Func, defs: ssa.SInst[], v: i32): bool {
   let source = source_view(f, defs, v);
   let k = defs[source].kind_tag;
-  if (k == ssa.PHI || k == ssasem.zero() || names_owner(defs[source])) {
+  if k == ssa.PHI || k == ssasem.zero() || names_owner(defs[source]) {
     return true;
   }
   if let typeinfo.TypeArray(a) = f.values[source] {
@@ -85,12 +85,12 @@ function mergeable(f: ssasem.Func, defs: ssa.SInst[], v: i32): bool {
 // of each of its arguments.
 function read_by(f: ssasem.Func, defs: ssa.SInst[], v: i32): i32[] {
   let d = defs[v];
-  if (names_owner(d)) {
+  if names_owner(d) {
     return [d.args[0]];
   }
   let out: i32[] = [];
   for arg in d.args {
-    if (ssasem.reference(f.values[arg])) {
+    if ssasem.reference(f.values[arg]) {
       out = out.append(arg);
     }
   }
@@ -111,21 +111,21 @@ function cut_joins(f: ssasem.Func, defs: ssa.SInst[], phis: ssa.SInst[], at: i32
   for i in 0..phis.len() {
     let seen = __alloc_bool(phis.len()).with(i, true);
     let work: i32[] = [i];
-    while (work.len() > 0) {
+    while work.len() > 0 {
       let found: i32[] = [];
       for p in work {
         for arg in phis[p].args {
           let v = source_view(f, defs, arg);
           let k = row[v];
-          if (k >= 0) {
-            if (!seen[k]) {
+          if k >= 0 {
+            if !seen[k] {
               seen = seen.with(k, true);
               found = found.append(k);
             }
-          } else if (defs[v].kind_tag != ssasem.zero()) {
+          } else if defs[v].kind_tag != ssasem.zero() {
             for owner in read_by(f, defs, v) {
               let b = block[owner];
-              if (b == at[i] && defs[owner].kind_tag != ssa.PHI || !ssadeps.dom_holds(dom, at[i], b)) {
+              if b == at[i] && defs[owner].kind_tag != ssa.PHI || !ssadeps.dom_holds(dom, at[i], b) {
                 cut = cut.with(i, true);
                 any = true;
               }
@@ -136,16 +136,16 @@ function cut_joins(f: ssasem.Func, defs: ssa.SInst[], phis: ssa.SInst[], at: i32
       work = found;
     }
   }
-  if (!any) {
+  if !any {
     return [];
   }
   let more = true;
-  while (more) {
+  while more {
     more = false;
     for i in 0..phis.len() {
       for arg in phis[i].args {
         let k = row[source_view(f, defs, arg)];
-        if (k >= 0 && cut[i] != cut[k]) {
+        if k >= 0 && cut[i] != cut[k] {
           cut = cut.with(i, true).with(k, true);
           more = true;
         }
@@ -154,7 +154,7 @@ function cut_joins(f: ssasem.Func, defs: ssa.SInst[], phis: ssa.SInst[], at: i32
   }
   let out: ssa.SInst[] = [];
   for i in 0..phis.len() {
-    if (cut[i]) {
+    if cut[i] {
       out = out.append(phis[i]);
     }
   }
@@ -190,19 +190,19 @@ function owned_type(view: typeinfo.Type): typeinfo.Type {
 }
 
 function with_span(f: ssasem.Func, defs: ssa.SInst[], j: Joins, v: i32): Joins {
-  if (j.spans[v].owner >= 0) {
+  if j.spans[v].owner >= 0 {
     return j;
   }
   let d = defs[v];
-  if (d.kind_tag == ssa.COPY) {
+  if d.kind_tag == ssa.COPY {
     j = with_span(f, defs, j, d.args[0]);
     return Joins { ...j, spans: j.spans.with(v, j.spans[d.args[0]]) };
   }
   let i32_type = typeinfo.t_i32();
   let span = no_span();
-  if (d.kind_tag == ssasem.arr_slice()) {
+  if d.kind_tag == ssasem.arr_slice() {
     span = Span { owner: d.args[0], from: d.args[1], to: d.args[2] };
-    if (typeinfo.is_array_view(f.values[d.args[0]])) {
+    if typeinfo.is_array_view(f.values[d.args[0]]) {
       j = with_span(f, defs, j, d.args[0]);
       let outer = j.spans[d.args[0]];
       let (jf, from) = defined(j, v, i32_type, ssa.semantic_binary(0, [outer.from, d.args[1]], 0, ast.AddOp));
@@ -212,11 +212,11 @@ function with_span(f: ssasem.Func, defs: ssa.SInst[], j: Joins, v: i32): Joins {
     }
   } else {
     let (jf, from) = defined(j, v, i32_type, inst(ssa.CONST_INT, 0, []));
-    if (d.kind_tag == ssasem.array_lend()) {
+    if d.kind_tag == ssasem.array_lend() {
       let (jt, to) = defined(jf, v, i32_type, inst(ssasem.length(), 0, d.args));
       j = jt;
       span = Span { owner: d.args[0], from: from, to: to };
-    } else if (d.kind_tag == ssasem.zero()) {
+    } else if d.kind_tag == ssasem.zero() {
       let (jo, owner) = defined(jf, v, owned_type(f.values[v]), inst(ssasem.zero(), 0, []));
       j = jo;
       span = Span { owner: owner, from: from, to: from };
@@ -244,7 +244,7 @@ function rebuilt(f: ssasem.Func, defs: ssa.SInst[], joined: ssa.SInst[], whole: 
   for phi in joined {
     let id = j.values.len();
     let values = j.values.append(owned_type(f.values[phi.result]));
-    if (!whole) {
+    if !whole {
       values = values.append(typeinfo.t_i32()).append(typeinfo.t_i32());
     }
     gone = gone.with(phi.result, true);
@@ -252,10 +252,10 @@ function rebuilt(f: ssasem.Func, defs: ssa.SInst[], joined: ssa.SInst[], whole: 
   }
   for phi in joined {
     for arg in phi.args {
-      if (!whole) {
+      if !whole {
         j = with_span(f, defs, j, arg);
-      } else if (j.spans[arg].owner < 0) {
-        if (defs[arg].kind_tag == ssasem.zero()) {
+      } else if j.spans[arg].owner < 0 {
+        if defs[arg].kind_tag == ssasem.zero() {
           let (jo, owner) = defined(j, arg, owned_type(f.values[arg]), inst(ssasem.zero(), 0, []));
           j = Joins { ...jo, spans: jo.spans.with(arg, Span { owner: owner, from: -1, to: -1 }) };
         } else {
@@ -276,24 +276,24 @@ function rebuilt(f: ssasem.Func, defs: ssa.SInst[], joined: ssa.SInst[], whole: 
     let made: i32[] = [];
     for bi in 0..b.insts.len() + 1 {
       let last = bi == b.insts.len();
-      let reads = if (last) { [ssa.term_operand(b.term)] } else { b.insts[bi].args };
-      if (last || b.insts[bi].kind_tag != ssa.PHI) {
+      let reads = if last { [ssa.term_operand(b.term)] } else { b.insts[bi].args };
+      if last || b.insts[bi].kind_tag != ssa.PHI {
         insts = util.append_all(insts, late);
         late = [];
         for v in reads {
-          if (v >= 0 && gone[v] && map[v] == v) {
+          if v >= 0 && gone[v] && map[v] == v {
             let sp = j.spans[v];
-            let args = if (whole) { [sp.owner] } else { [sp.owner, sp.from, sp.to] };
+            let args = if whole { [sp.owner] } else { [sp.owner, sp.from, sp.to] };
             map = map.with(v, values.len());
             made = made.append(v);
-            insts = insts.append(inst(if (whole) { ssasem.array_lend() } else { ssasem.arr_slice() }, values.len(), args));
+            insts = insts.append(inst(if whole { ssasem.array_lend() } else { ssasem.arr_slice() }, values.len(), args));
             values = values.append(f.values[v]);
           }
         }
       }
-      if (!last) {
+      if !last {
         let ins = b.insts[bi];
-        if (ins.kind_tag == ssa.PHI && gone[ins.result]) {
+        if ins.kind_tag == ssa.PHI && gone[ins.result] {
           let sp = j.spans[ins.result];
           let owners: i32[] = [];
           let froms: i32[] = [];
@@ -304,13 +304,13 @@ function rebuilt(f: ssasem.Func, defs: ssa.SInst[], joined: ssa.SInst[], whole: 
             tos = tos.append(j.spans[arg].to);
           }
           insts = insts.append(inst(ssa.PHI, sp.owner, owners));
-          if (!whole) {
+          if !whole {
             insts = insts.append(inst(ssa.PHI, sp.from, froms)).append(inst(ssa.PHI, sp.to, tos));
           }
         } else {
           insts = insts.append(ssasem.mapped_inst(map, ins));
-          if (ins.result >= 0) {
-            if (ins.kind_tag == ssa.PHI) {
+          if ins.result >= 0 {
+            if ins.kind_tag == ssa.PHI {
               late = util.append_all(late, j.added[ins.result]);
             } else {
               insts = util.append_all(insts, j.added[ins.result]);

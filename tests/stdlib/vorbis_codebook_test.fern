@@ -10,24 +10,24 @@ function packed(text: string): u8[] {
   let value = 0u8;
   let width = 0;
   for byte in text.as_bytes() {
-    if (byte == 49u8) {
+    if byte == 49u8 {
       value |= 1u8 << width as u8;
     }
     width += 1;
-    if (width == 8) {
+    if width == 8 {
       output = output.append(value);
       value = 0u8;
       width = 0;
     }
   }
-  if (width != 0) {
+  if width != 0 {
     output = output.append(value);
   }
   return output;
 }
 
 function book(value: string): Result[codebook.Book, pcm.AudioError] {
-  let bytes = match (hex.decode(value)) { Ok(value) => value, Err(_) => { return Err(pcm.Header); } };
+  let bytes = match hex.decode(value) { Ok(value) => value, Err(_) => { return Err(pcm.Header); } };
   let (_, decoded, _) = codebook.read(bytes, bits.create(), types.budget(), types.default_limits())?;
   return Ok(decoded);
 }
@@ -43,7 +43,7 @@ function canonical(): test.TestOutcome {
     let Ok((end, actual)) = codebook.scalar(bytes, bits.create(), value) else {
       return test.fail("canonical symbol " + symbol.to_string());
     };
-    if (actual != symbol || end.at * 8 + end.bit != words[symbol].len()) {
+    if actual != symbol || end.at * 8 + end.bit != words[symbol].len() {
       return test.fail("canonical value or width");
     }
   }
@@ -63,7 +63,7 @@ function sparse_and_single(): test.TestOutcome {
   let Ok((b3, c)) = codebook.scalar(packed("01011"), b2, sparse) else {
     return test.fail("third sparse word");
   };
-  if (a != 1 || b != 3 || c != 4 || b3.bit != 5) {
+  if a != 1 || b != 3 || c != 4 || b3.bit != 5 {
     return test.fail("unused sparse entries received a codeword");
   }
   let Ok(single) = book("42435601000400001200") else {
@@ -73,7 +73,7 @@ function sparse_and_single(): test.TestOutcome {
     let Ok((end, symbol)) = codebook.scalar([bit], bits.create(), single) else {
       return test.fail("single-entry bit value");
     };
-    if (symbol != 2 || end.bit != 1) {
+    if symbol != 2 || end.bit != 1 {
       return test.fail("single-entry erratum consumes one bit");
     }
   }
@@ -85,11 +85,11 @@ function ordered_and_invalid(): test.TestOutcome {
     return test.fail("ordered book with an empty first length run");
   };
   for symbol in 0..4 {
-    let bytes = packed(if (symbol == 0) { "00" } else if (symbol == 1) { "01" } else if (symbol == 2) { "10" } else { "11" });
+    let bytes = packed(if symbol == 0 { "00" } else if symbol == 1 { "01" } else if symbol == 2 { "10" } else { "11" });
     let Ok((end, value)) = codebook.scalar(bytes, bits.create(), ordered) else {
       return test.fail("ordered symbol");
     };
-    if (value != symbol || end.bit != 2) {
+    if value != symbol || end.bit != 2 {
       return test.fail("ordered codeword");
     }
   }
@@ -107,17 +107,17 @@ function longest(): test.TestOutcome {
   };
   for symbol in 0..33 {
     let text = "";
-    for _ in 0..if (symbol == 32) { 32 } else { symbol } {
+    for _ in 0..if symbol == 32 { 32 } else { symbol } {
       text += "1";
     }
-    if (symbol != 32) {
+    if symbol != 32 {
       text += "0";
     }
     let bytes = packed(text);
     let Ok((end, actual)) = codebook.scalar(bytes, bits.create(), value) else {
       return test.fail("long codeword " + symbol.to_string());
     };
-    if (actual != symbol || end.at * 8 + end.bit != text.len()) {
+    if actual != symbol || end.at * 8 + end.bit != text.len() {
       return test.fail("long codeword value or width");
     }
     for cut in 0..bytes.len() {
@@ -138,13 +138,13 @@ function vectors(): test.TestOutcome {
   };
   let expected1: f32[] = [-0.25f32, -0.25f32, 0.25f32, -0.25f32, -0.25f32, 0.25f32, 0.25f32, 0.25f32];
   let expected2: f32[] = [-0.25f32, -0.25f32, 0.25f32, 0.75f32, 0.75f32, 1.75f32, 1.25f32, 2.75f32];
-  if (first.dimensions != 2 || first.entries != 4 || first.lookup != 1 || first.vectors != expected1 || second.lookup != 2 || second.vectors != expected2) {
+  if first.dimensions != 2 || first.entries != 4 || first.lookup != 1 || first.vectors != expected1 || second.lookup != 2 || second.vectors != expected2 {
     return test.fail("VQ values, sequence accumulation, or lookup ordering");
   }
   for input in [(4, 2, 2), (8, 3, 2), (15, 2, 3), (16, 2, 4), (16777215, 65535, 1)] {
     let (entries, dimensions, expected) = input;
     if let Ok(actual) = codebook.lookup_count(entries, dimensions) {
-      if (actual != expected) {
+      if actual != expected {
         return test.fail("integer lookup-one root");
       }
     } else {
@@ -159,13 +159,13 @@ function bit_input(): test.TestOutcome {
   let Ok((end, actual)) = bits.read(bytes, bits.create(), 32) else {
     return test.fail("full-width LSB read");
   };
-  if (actual != 305419896u32 || end.at != 4 || end.bit != 0) {
+  if actual != 305419896u32 || end.at != 4 || end.bit != 0 {
     return test.fail("LSB field value");
   }
   let Ok((same, zero)) = bits.read(bytes, end, 0) else {
     return test.fail("zero-width read");
   };
-  if (same.at != 4 || same.bit != 0 || zero != 0u32) {
+  if same.at != 4 || same.bit != 0 || zero != 0u32 {
     return test.fail("zero-width cursor");
   }
   if let Err(pcm.Truncated) = bits.read(bytes, end, 9) {} else {

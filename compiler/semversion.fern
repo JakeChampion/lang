@@ -68,11 +68,11 @@ pub function version(f: ssasem.Func): Versioned {
   for b in f.graph.blocks {
     let s = shape(out, ix, ix.at[b.id]);
     let sites: Site[] = [];
-    let cost = if (s.ok) { size(out.graph, ix.at, s.blocks) } else { 0 };
-    if (s.ok && cost <= budget) {
+    let cost = if s.ok { size(out.graph, ix.at, s.blocks) } else { 0 };
+    if s.ok && cost <= budget {
       sites = covered(out, ix, s);
     }
-    if (sites.len() > 0) {
+    if sites.len() > 0 {
       if let Some(v) = versioned(out, ix, s, sites) {
         out = v;
         done = done.append(b.id);
@@ -93,7 +93,7 @@ function lifted_bounds(f: ssasem.Func): Lifted {
   let out = Lifted { f: f, ix: index_of(f) };
   for b in f.graph.blocks {
     let s = shape(out.f, out.ix, out.ix.at[b.id]);
-    if (s.ok) {
+    if s.ok {
       out = lifted_from_head(out.f, out.ix, s);
     }
   }
@@ -111,21 +111,21 @@ function lifted_from_head(f: ssasem.Func, ix: Index, s: Shape): Lifted {
   let moved: ssa.SInst[] = [];
   let done: i32[] = [];
   for ins in h.insts {
-    if (liftable(f, ix, s, ins, done)) {
+    if liftable(f, ix, s, ins, done) {
       moved = moved.append(ins);
       done = done.append(ins.result);
     } else {
       kept = kept.append(ins);
     }
   }
-  if (moved.len() == 0) {
+  if moved.len() == 0 {
     return Lifted { f: f, ix: ix };
   }
   let e = g.blocks[ix.at[s.entry]];
   let blocks = g.blocks.with(ix.at[s.head], ssa.SBlock { ...h, insts: kept }).with(ix.at[s.entry], ssa.SBlock { ...e, insts: e.insts.concat(moved) });
   let homes = ix.homes;
   for v in done {
-    if (v < homes.len()) {
+    if v < homes.len() {
       homes = homes.with(v, s.entry);
     }
   }
@@ -133,17 +133,17 @@ function lifted_from_head(f: ssasem.Func, ix: Index, s: Shape): Lifted {
 }
 
 function liftable(f: ssasem.Func, ix: Index, s: Shape, ins: ssa.SInst, done: i32[]): bool {
-  if (ins.result < 0 || ins.result >= f.values.len() || !ssasem.is_i32(f.values[ins.result])) {
+  if ins.result < 0 || ins.result >= f.values.len() || !ssasem.is_i32(f.values[ins.result]) {
     return false;
   }
-  if (ins.kind_tag == ssa.CONST_INT) {
+  if ins.kind_tag == ssa.CONST_INT {
     return ins.str == "" && ins.args.len() == 0;
   }
-  if (ins.kind_tag != ssa.BINARY || ins.args.len() != 2 || !ast.is_total(ins.op)) {
+  if ins.kind_tag != ssa.BINARY || ins.args.len() != 2 || !ast.is_total(ins.op) {
     return false;
   }
   for a in ins.args {
-    if (home_in(ix, a, s.blocks) && util.index_of_i32(done, a) < 0) {
+    if home_in(ix, a, s.blocks) && util.index_of_i32(done, a) < 0 {
       return false;
     }
   }
@@ -158,7 +158,7 @@ function index_of(f: ssasem.Func): Index {
   let homes = util.minus_ones(f.graph.nvals);
   for b in f.graph.blocks {
     for ins in b.insts {
-      if (ins.result >= 0 && ins.result < homes.len()) {
+      if ins.result >= 0 && ins.result < homes.len() {
         homes = homes.with(ins.result, b.id);
       }
     }
@@ -179,12 +179,12 @@ function order_numbers(g: ssa.SFunc, at: i32[]): i32[] {
 // The latch of a loop comes after its header in reverse postorder, so a
 // header has a predecessor that does not come before it.
 function maybe_header(ix: Index, h: ssa.SBlock, hp: i32): bool {
-  if (ix.order[hp] < 0) {
+  if ix.order[hp] < 0 {
     return true;
   }
   for p in h.preds {
     let q = ssa.position_of(ix.at, p);
-    if (q < 0 || ix.order[q] < 0 || ix.order[q] >= ix.order[hp]) {
+    if q < 0 || ix.order[q] < 0 || ix.order[q] >= ix.order[hp] {
       return true;
     }
   }
@@ -198,7 +198,7 @@ function maybe_header(ix: Index, h: ssa.SBlock, hp: i32): bool {
 function shape(f: ssasem.Func, ix: Index, hp: i32): Shape {
   let g = f.graph;
   let h = g.blocks[hp];
-  if (h.preds.len() != 2 || !maybe_header(ix, h, hp)) {
+  if h.preds.len() != 2 || !maybe_header(ix, h, hp) {
     return no_shape();
   }
   let at = ix.at;
@@ -206,23 +206,23 @@ function shape(f: ssasem.Func, ix: Index, hp: i32): Shape {
   let body: i32[] = [];
   for k in 0..2 {
     let latch = h.preds[k];
-    if (back < 0 && latch != h.id && h.preds[1 - k] != h.id) {
+    if back < 0 && latch != h.id && h.preds[1 - k] != h.id {
       let held = holds(g, at, latch, h.id);
-      if (held.len() > 0 && util.index_of_i32(held, h.preds[1 - k]) < 0) {
+      if held.len() > 0 && util.index_of_i32(held, h.preds[1 - k]) < 0 {
         back = k;
         body = held;
       }
     }
   }
-  if (back < 0) {
+  if back < 0 {
     return no_shape();
   }
   let all = body.append(h.id);
-  if (walk(g, at, all, h.id, -1).len() != all.len()) {
+  if walk(g, at, all, h.id, -1).len() != all.len() {
     return no_shape();
   }
   let exits = exits_of(g, at, all);
-  if (exits.len() == 0 || util.index_of_i32(exits, h.preds[1 - back]) >= 0 || size(g, at, all) > MAX_INSTS || !captures_inside(g, ix, all)) {
+  if exits.len() == 0 || util.index_of_i32(exits, h.preds[1 - back]) >= 0 || size(g, at, all) > MAX_INSTS || !captures_inside(g, ix, all) {
     return no_shape();
   }
   let s = Shape { ok: true, head: h.id, entry: h.preds[1 - back], latch: h.preds[back], exits: exits, counters: [], blocks: in_order(g, at, all) };
@@ -235,13 +235,13 @@ function holds(g: ssa.SFunc, at: i32[], latch: i32, head: i32): i32[] {
   let first = g.blocks[0].id;
   let seen: i32[] = [];
   let todo = util.stack_push(util.stack(), latch);
-  while (util.stack_len(todo) > 0) {
+  while util.stack_len(todo) > 0 {
     let id = util.stack_at(todo, 0);
     todo = util.stack_pop(todo, 1);
-    if (id == head || util.index_of_i32(seen, id) >= 0) {
+    if id == head || util.index_of_i32(seen, id) >= 0 {
       continue;
     }
-    if (id == first || seen.len() == MAX_BLOCKS) {
+    if id == first || seen.len() == MAX_BLOCKS {
       return [];
     }
     seen = seen.append(id);
@@ -256,17 +256,17 @@ function holds(g: ssa.SFunc, at: i32[], latch: i32, head: i32): i32[] {
 function walk(g: ssa.SFunc, at: i32[], all: i32[], start: i32, avoid: i32): i32[] {
   let seen: i32[] = [];
   let todo = util.stack_push(util.stack(), start);
-  while (util.stack_len(todo) > 0) {
+  while util.stack_len(todo) > 0 {
     let id = util.stack_at(todo, 0);
     todo = util.stack_pop(todo, 1);
-    if (id == avoid || util.index_of_i32(seen, id) >= 0 || util.index_of_i32(all, id) < 0) {
+    if id == avoid || util.index_of_i32(seen, id) >= 0 || util.index_of_i32(all, id) < 0 {
       continue;
     }
     seen = seen.append(id);
     let term = g.blocks[at[id]].term;
     for which in 0..ssa.edge_count(term) {
       let next = ssa.successor_id(term, which);
-      if (next >= 0) {
+      if next >= 0 {
         todo = util.stack_push(todo, next);
       }
     }
@@ -280,19 +280,19 @@ function exits_of(g: ssa.SFunc, at: i32[], all: i32[]): i32[] {
   let exits: i32[] = [];
   for id in all {
     let term = g.blocks[at[id]].term;
-    if (term.kind_tag != ssa.BrTerm && term.kind_tag != ssa.BrIfTerm) {
+    if term.kind_tag != ssa.BrTerm && term.kind_tag != ssa.BrIfTerm {
       return [];
     }
     for which in 0..ssa.edge_count(term) {
       let t = ssa.successor_id(term, which);
-      if (t >= 0 && util.index_of_i32(all, t) < 0 && util.index_of_i32(exits, t) < 0) {
+      if t >= 0 && util.index_of_i32(all, t) < 0 && util.index_of_i32(exits, t) < 0 {
         exits = exits.append(t);
       }
     }
   }
   for x in exits {
     for p in g.blocks[at[x]].preds {
-      if (util.index_of_i32(all, p) < 0) {
+      if util.index_of_i32(all, p) < 0 {
         return [];
       }
     }
@@ -306,11 +306,11 @@ function counters_of(f: ssasem.Func, ix: Index, s: Shape, back: i32): Counter[] 
   let d = ix.defs;
   let out: Counter[] = [];
   for ins in f.graph.blocks[ix.at[s.head]].insts {
-    if (ins.kind_tag == ssa.PHI && ins.args.len() == 2 && ssasem.is_i32(f.values[ins.result]) && !home_in(ix, ins.args[1 - back], s.blocks)) {
+    if ins.kind_tag == ssa.PHI && ins.args.len() == 2 && ssasem.is_i32(f.values[ins.result]) && !home_in(ix, ins.args[1 - back], s.blocks) {
       let step = step_of(d, ins.result, ins.args[back]);
-      if (step != 0) {
+      if step != 0 {
         let c = bounded(f, ix, s, Counter { phi: ins.result, init: ins.args[1 - back], step: step, bound: -1, inclusive: false, lead: 0, inside: -1, outside: [] });
-        if (c.inside >= 0) {
+        if c.inside >= 0 {
           out = out.append(c);
         }
       }
@@ -322,17 +322,17 @@ function counters_of(f: ssasem.Func, ix: Index, s: Shape, back: i32): Counter[] 
 // `n` when `next` is `phi + n` or `phi - -n` for a constant `n`, or 0.
 function step_of(d: ssa.SInst[], phi: i32, next: i32): i32 {
   let a = d[ssa.copy_root(d, next)];
-  if (a.kind_tag != ssa.BINARY || a.args.len() != 2 || a.op != ast.AddOp && a.op != ast.SubOp) {
+  if a.kind_tag != ssa.BINARY || a.args.len() != 2 || a.op != ast.AddOp && a.op != ast.SubOp {
     return 0;
   }
   for k in 0..2 {
     let c = a.args[1 - k];
-    if (ssa.copy_root(d, a.args[k]) == phi && (k == 0 || a.op == ast.AddOp) && int_const(d, c)) {
+    if ssa.copy_root(d, a.args[k]) == phi && (k == 0 || a.op == ast.AddOp) && int_const(d, c) {
       let n = d[ssa.copy_root(d, c)].imm;
-      if (n == 0 || n > MAX_CONST || n < -MAX_CONST) {
+      if n == 0 || n > MAX_CONST || n < -MAX_CONST {
         return 0;
       }
-      return if (a.op == ast.AddOp) { n } else { -n };
+      return if a.op == ast.AddOp { n } else { -n };
     }
   }
   return 0;
@@ -346,11 +346,11 @@ function bounded(f: ssasem.Func, ix: Index, s: Shape, c: Counter): Counter {
   for id in s.blocks {
     let b = g.blocks[ix.at[id]];
     let t = b.term.t;
-    if (b.term.kind_tag == ssa.BrIfTerm && t != b.term.f && t != s.head && util.index_of_i32(s.blocks, t) >= 0 && g.blocks[ix.at[t]].preds.len() == 1) {
+    if b.term.kind_tag == ssa.BrIfTerm && t != b.term.f && t != s.head && util.index_of_i32(s.blocks, t) >= 0 && g.blocks[ix.at[t]].preds.len() == 1 {
       let held = bound_of(d, ix, s, b.term.cond, c);
-      if (held.bound >= 0) {
+      if held.bound >= 0 {
         let outside = walk(g, ix.at, s.blocks, s.head, t);
-        if (util.index_of_i32(outside, s.latch) < 0) {
+        if util.index_of_i32(outside, s.latch) < 0 {
           return Counter { ...held, inside: t, outside: outside };
         }
       }
@@ -365,15 +365,15 @@ function bounded(f: ssasem.Func, ix: Index, s: Shape, c: Counter): Counter {
 function bound_of(d: ssa.SInst[], ix: Index, s: Shape, cond: i32, c: Counter): Counter {
   let cmp = d[cond];
   let less = cmp.op == ast.LtOp || cmp.op == ast.LeOp;
-  if (cmp.kind_tag != ssa.BINARY || cmp.args.len() != 2 || !less && cmp.op != ast.GtOp && cmp.op != ast.GeOp) {
+  if cmp.kind_tag != ssa.BINARY || cmp.args.len() != 2 || !less && cmp.op != ast.GtOp && cmp.op != ast.GeOp {
     return c;
   }
-  let below = if (less) { 0 } else { 1 };
+  let below = if less { 0 } else { 1 };
   for k in 0..2 {
     let other = cmp.args[1 - k];
     let up = k == below;
     let lead = lead_of(d, c, cmp.args[k]);
-    if (lead >= 0 && up == c.step > 0 && !home_in(ix, other, s.blocks)) {
+    if lead >= 0 && up == c.step > 0 && !home_in(ix, other, s.blocks) {
       return Counter { ...c, bound: other, inclusive: cmp.op == ast.LeOp || cmp.op == ast.GeOp, lead: lead };
     }
   }
@@ -384,18 +384,18 @@ function bound_of(d: ssa.SInst[], ix: Index, s: Shape, cond: i32, c: Counter): C
 // a constant `n` above 0. -1 for each other value.
 function lead_of(d: ssa.SInst[], c: Counter, v: i32): i32 {
   let r = ssa.copy_root(d, v);
-  if (r == c.phi) {
+  if r == c.phi {
     return 0;
   }
   let a = d[r];
-  if (c.step < 0 || a.kind_tag != ssa.BINARY || a.args.len() != 2 || a.op != ast.AddOp) {
+  if c.step < 0 || a.kind_tag != ssa.BINARY || a.args.len() != 2 || a.op != ast.AddOp {
     return -1;
   }
   for k in 0..2 {
     let n = a.args[1 - k];
-    if (ssa.copy_root(d, a.args[k]) == c.phi && int_const(d, n)) {
+    if ssa.copy_root(d, a.args[k]) == c.phi && int_const(d, n) {
       let lead = d[ssa.copy_root(d, n)].imm;
-      return if (lead > 0 && lead <= MAX_CONST) { lead } else { -1 };
+      return if lead > 0 && lead <= MAX_CONST { lead } else { -1 };
     }
   }
   return -1;
@@ -406,8 +406,8 @@ function lead_of(d: ssa.SInst[], c: Counter, v: i32): i32 {
 struct Range { low_base: i32, low: i32, end_base: i32, end: i32 }
 
 function range_of(c: Counter): Range {
-  let open = if (c.inclusive) { 0 } else { 1 };
-  if (c.step > 0) {
+  let open = if c.inclusive { 0 } else { 1 };
+  if c.step > 0 {
     return Range { low_base: c.init, low: 0, end_base: c.bound, end: 1 - open - c.lead };
   }
   return Range { low_base: c.bound, low: open, end_base: c.init, end: 1 };
@@ -419,7 +419,7 @@ function in_order(g: ssa.SFunc, at: i32[], ids: i32[]): i32[] {
   for id in ids {
     let k = out.len();
     out = out.append(id);
-    while (k > 0 && at[out[k - 1]] > at[id]) {
+    while k > 0 && at[out[k - 1]] > at[id] {
       out = out.with(k, out[k - 1]).with(k - 1, id);
       k -= 1;
     }
@@ -431,10 +431,10 @@ function in_order(g: ssa.SFunc, at: i32[], ids: i32[]): i32[] {
 // of the values that take the other words. Those values follow the call, so
 // the copy gives them new values in the same order.
 function capture_range(ins: ssa.SInst): (i32, i32) {
-  if (ins.kind_tag != ssasem.call() && ins.kind_tag != ssasem.call_value() || ins.imm == 0) {
+  if ins.kind_tag != ssasem.call() && ins.kind_tag != ssasem.call_value() || ins.imm == 0 {
     return (-1, 0);
   }
-  if (ins.imm > 0) {
+  if ins.imm > 0 {
     let count = ssasem.pair_capture_count(ins.imm) + ssasem.pair_capture_lanes(ssasem.pair_capture_wide(ins.imm));
     return (ssasem.pair_capture_base(ins.imm), count);
   }
@@ -446,7 +446,7 @@ function captures_inside(g: ssa.SFunc, ix: Index, ids: i32[]): bool {
     for ins in g.blocks[ix.at[id]].insts {
       let (base, count) = capture_range(ins);
       for k in 0..count {
-        if (!home_in(ix, base + k, ids)) {
+        if !home_in(ix, base + k, ids) {
           return false;
         }
       }
@@ -458,14 +458,14 @@ function captures_inside(g: ssa.SFunc, ix: Index, ids: i32[]): bool {
 function cloned(ins: ssa.SInst, vmap: i32[]): ssa.SInst {
   let c = ssa.SInst { ...ins, result: mapped(vmap, ins.result), args: mapped_all(vmap, ins.args) };
   let base = ssasem.update_base(ins);
-  if (base >= 0) {
+  if base >= 0 {
     return ssa.SInst { ...c, imm: mapped(vmap, base) + 1 };
   }
   let (first, count) = capture_range(ins);
-  if (count > 0 && ins.imm > 0) {
+  if count > 0 && ins.imm > 0 {
     return ssa.SInst { ...c, imm: ssasem.pair_capture_imm(mapped(vmap, first), ssasem.pair_capture_count(ins.imm), ssasem.pair_capture_wide(ins.imm)) };
   }
-  if (count > 0) {
+  if count > 0 {
     return ssa.SInst { ...c, imm: semscalarreturn.capture_imm(mapped(vmap, first), count) };
   }
   return c;
@@ -501,12 +501,12 @@ function covered(f: ssasem.Func, ix: Index, s: Shape): Site[] {
   for id in s.blocks {
     for ins in g.blocks[ix.at[id]].insts {
       let probe = group_probe(ins);
-      let (low, extra) = if (probe) { probe_low(ix.defs, ins.args[1]) } else if (checked_access(ins)) { (ins.args[1], 0) } else { (-1, 0) };
-      if (low >= 0) {
+      let (low, extra) = if probe { probe_low(ix.defs, ins.args[1]) } else if checked_access(ins) { (ins.args[1], 0) } else { (-1, 0) };
+      if low >= 0 {
         let site = index_site(f, ix, s, low);
         let array = fixed_length(f, ix, s, ins.args[0]);
-        if (site.counter >= 0 && util.index_of_i32(s.counters[site.counter].outside, id) < 0 && array >= 0) {
-          out = out.append(Site { ...site, result: ins.result, array: array, span: if (probe) { extra + 1 } else { ssasem.span_of(f.values, ins) }, probe: probe });
+        if site.counter >= 0 && util.index_of_i32(s.counters[site.counter].outside, id) < 0 && array >= 0 {
+          out = out.append(Site { ...site, result: ins.result, array: array, span: if probe { extra + 1 } else { ssasem.span_of(f.values, ins) }, probe: probe });
         }
       }
     }
@@ -516,7 +516,7 @@ function covered(f: ssasem.Func, ix: Index, s: Shape): Site[] {
 
 function checked_access(ins: ssa.SInst): bool {
   // A read with a known upper bound still needs its lower bound checked.
-  if (ins.imm != 0 && ins.imm != ssasem.below_proven()) {
+  if ins.imm != 0 && ins.imm != ssasem.below_proven() {
     return false;
   }
   return ins.kind_tag == ssasem.array_get() && ins.args.len() == 2 && (ins.str == "" || ins.str == "lane_bytes") || ins.kind_tag == ssasem.with() && ins.args.len() == 3;
@@ -531,20 +531,20 @@ function group_probe(ins: ssa.SInst): bool {
 // its index `(lo + c) | (lo >> 31)`, or a value of -1.
 function probe_low(d: ssa.SInst[], v: i32): (i32, i32) {
   let or = d[ssa.copy_root(d, v)];
-  if (or.kind_tag != ssa.BINARY || or.op != ast.BitOrOp || or.args.len() != 2) {
+  if or.kind_tag != ssa.BINARY || or.op != ast.BitOrOp || or.args.len() != 2 {
     return (-1, 0);
   }
   let sum = d[ssa.copy_root(d, or.args[0])];
   let sign = d[ssa.copy_root(d, or.args[1])];
-  if (sum.kind_tag != ssa.BINARY || sum.op != ast.AddOp || sum.args.len() != 2 || !int_const(d, sum.args[1])) {
+  if sum.kind_tag != ssa.BINARY || sum.op != ast.AddOp || sum.args.len() != 2 || !int_const(d, sum.args[1]) {
     return (-1, 0);
   }
-  if (sign.kind_tag != ssa.BINARY || sign.op != ast.ShrOp || sign.args.len() != 2 || !int_const(d, sign.args[1]) || d[ssa.copy_root(d, sign.args[1])].imm != 31) {
+  if sign.kind_tag != ssa.BINARY || sign.op != ast.ShrOp || sign.args.len() != 2 || !int_const(d, sign.args[1]) || d[ssa.copy_root(d, sign.args[1])].imm != 31 {
     return (-1, 0);
   }
   let lo = ssa.copy_root(d, sum.args[0]);
   let c = d[ssa.copy_root(d, sum.args[1])].imm;
-  if (lo != ssa.copy_root(d, sign.args[0]) || c < 1 || c > MAX_CONST) {
+  if lo != ssa.copy_root(d, sign.args[0]) || c < 1 || c > MAX_CONST {
     return (-1, 0);
   }
   return (lo, c);
@@ -555,7 +555,7 @@ function probe_low(d: ssa.SInst[], v: i32): (i32, i32) {
 function index_site(f: ssasem.Func, ix: Index, s: Shape, v: i32): Site {
   let none = Site { result: -1, array: -1, counter: -1, scale: 1, span: 1, delta: 0, terms: [], factors: [], minus: [], probe: false };
   let out = sum_of(f, ix, s, v, false, none, 0);
-  if (out.delta > MAX_CONST || out.delta < -MAX_CONST) {
+  if out.delta > MAX_CONST || out.delta < -MAX_CONST {
     return none;
   }
   return out;
@@ -567,34 +567,34 @@ function index_site(f: ssasem.Func, ix: Index, s: Shape, v: i32): Site {
 function sum_of(f: ssasem.Func, ix: Index, s: Shape, v: i32, negative: bool, acc: Site, depth: i32): Site {
   let d = ix.defs;
   let none = Site { ...acc, counter: -2 };
-  if (acc.counter < -1 || depth > 4 || !ssasem.is_i32(f.values[v])) {
+  if acc.counter < -1 || depth > 4 || !ssasem.is_i32(f.values[v]) {
     return none;
   }
   let x = ssa.copy_root(d, v);
   let k = counter_at(s, x);
-  if (k >= 0) {
-    return if (acc.counter >= 0) { none } else { Site { ...acc, counter: k, scale: if (negative) { -1 } else { 1 } } };
+  if k >= 0 {
+    return if acc.counter >= 0 { none } else { Site { ...acc, counter: k, scale: if negative { -1 } else { 1 } } };
   }
-  if (int_const(d, x)) {
+  if int_const(d, x) {
     let n = d[x].imm;
-    if (n > MAX_CONST || n < -MAX_CONST) {
+    if n > MAX_CONST || n < -MAX_CONST {
       return none;
     }
-    return Site { ...acc, delta: acc.delta + (if (negative) { -n } else { n }) };
+    return Site { ...acc, delta: acc.delta + (if negative { -n } else { n }) };
   }
-  if (!home_in(ix, x, s.blocks)) {
+  if !home_in(ix, x, s.blocks) {
     return Site { ...acc, terms: acc.terms.append(x), factors: acc.factors.append(1), minus: acc.minus.append(negative) };
   }
   let a = d[x];
-  if (a.kind_tag == ssa.BINARY && a.args.len() == 2 && (a.op == ast.MulOp || a.op == ast.ShlOp)) {
+  if a.kind_tag == ssa.BINARY && a.args.len() == 2 && (a.op == ast.MulOp || a.op == ast.ShlOp) {
     let (k, n) = scaled(d, s, a);
-    if (k >= 0) {
-      return if (acc.counter >= 0) { none } else { Site { ...acc, counter: k, scale: if (negative) { -n } else { n } } };
+    if k >= 0 {
+      return if acc.counter >= 0 { none } else { Site { ...acc, counter: k, scale: if negative { -n } else { n } } };
     }
     let (t, m) = fixed_product(f, ix, s, a);
-    return if (t < 0) { none } else { Site { ...acc, terms: acc.terms.append(t), factors: acc.factors.append(m), minus: acc.minus.append(negative) } };
+    return if t < 0 { none } else { Site { ...acc, terms: acc.terms.append(t), factors: acc.factors.append(m), minus: acc.minus.append(negative) } };
   }
-  if (a.kind_tag != ssa.BINARY || a.args.len() != 2 || a.op != ast.AddOp && a.op != ast.SubOp) {
+  if a.kind_tag != ssa.BINARY || a.args.len() != 2 || a.op != ast.AddOp && a.op != ast.SubOp {
     return none;
   }
   let left = sum_of(f, ix, s, a.args[0], negative, acc, depth + 1);
@@ -605,17 +605,17 @@ function sum_of(f: ssasem.Func, ix: Index, s: Shape, v: i32, negative: bool, acc
 // counter of -1. For a product the counter can be either operand. A shift
 // has the counter on its left.
 function scaled(d: ssa.SInst[], s: Shape, a: ssa.SInst): (i32, i32) {
-  let at = if (a.op == ast.MulOp && counter_at(s, ssa.copy_root(d, a.args[0])) < 0) { 1 } else { 0 };
+  let at = if a.op == ast.MulOp && counter_at(s, ssa.copy_root(d, a.args[0])) < 0 { 1 } else { 0 };
   let k = counter_at(s, ssa.copy_root(d, a.args[at]));
   let c = ssa.copy_root(d, a.args[1 - at]);
-  if (k < 0 || !int_const(d, c)) {
+  if k < 0 || !int_const(d, c) {
     return (-1, 0);
   }
   let m = d[c].imm;
-  if (a.op == ast.ShlOp) {
-    return if (m >= 0 && m <= 16) { (k, 1 << m) } else { (-1, 0) };
+  if a.op == ast.ShlOp {
+    return if m >= 0 && m <= 16 { (k, 1 << m) } else { (-1, 0) };
   }
-  return if (m >= 1 && m <= MAX_SCALE) { (k, m) } else { (-1, 0) };
+  return if m >= 1 && m <= MAX_SCALE { (k, m) } else { (-1, 0) };
 }
 
 // The value from before the loop that `a` multiplies by a constant, and the
@@ -623,22 +623,22 @@ function scaled(d: ssa.SInst[], s: Shape, a: ssa.SInst): (i32, i32) {
 // again from the value.
 function fixed_product(f: ssasem.Func, ix: Index, s: Shape, a: ssa.SInst): (i32, i32) {
   let d = ix.defs;
-  let at = if (a.op == ast.MulOp && int_const(d, a.args[0])) { 1 } else { 0 };
+  let at = if a.op == ast.MulOp && int_const(d, a.args[0]) { 1 } else { 0 };
   let v = ssa.copy_root(d, a.args[at]);
   let c = ssa.copy_root(d, a.args[1 - at]);
-  if (home_in(ix, v, s.blocks) || int_const(d, v) || !int_const(d, c) || !ssasem.is_i32(f.values[v])) {
+  if home_in(ix, v, s.blocks) || int_const(d, v) || !int_const(d, c) || !ssasem.is_i32(f.values[v]) {
     return (-1, 0);
   }
   let m = d[c].imm;
-  if (a.op == ast.ShlOp) {
-    return if (m >= 0 && m <= 16) { (v, 1 << m) } else { (-1, 0) };
+  if a.op == ast.ShlOp {
+    return if m >= 0 && m <= 16 { (v, 1 << m) } else { (-1, 0) };
   }
-  return if (m >= 1 && m <= MAX_SCALE) { (v, m) } else { (-1, 0) };
+  return if m >= 1 && m <= MAX_SCALE { (v, m) } else { (-1, 0) };
 }
 
 function counter_at(s: Shape, v: i32): i32 {
   for k in 0..s.counters.len() {
-    if (s.counters[k].phi == v) {
+    if s.counters[k].phi == v {
       return k;
     }
   }
@@ -651,19 +651,19 @@ function counter_at(s: Shape, v: i32): i32 {
 function fixed_length(f: ssasem.Func, ix: Index, s: Shape, v: i32): i32 {
   let d = ix.defs;
   let r = root(d, v);
-  if (!typeinfo.is_array(f.values[r])) {
+  if !typeinfo.is_array(f.values[r]) {
     return -1;
   }
-  if (!home_in(ix, r, s.blocks)) {
-    return if (handed_on(f, ix, s, r)) { -1 } else { r };
+  if !home_in(ix, r, s.blocks) {
+    return if handed_on(f, ix, s, r) { -1 } else { r };
   }
   let p = d[r];
-  if (p.kind_tag != ssa.PHI || p.args.len() != 2 || !home_in(ix, r, [s.head])) {
+  if p.kind_tag != ssa.PHI || p.args.len() != 2 || !home_in(ix, r, [s.head]) {
     return -1;
   }
   let h = f.graph.blocks[ix.at[s.head]];
   let entry = util.index_of_i32(h.preds, s.entry);
-  if (entry < 0 || root(d, p.args[1 - entry]) != r || home_in(ix, p.args[entry], s.blocks)) {
+  if entry < 0 || root(d, p.args[1 - entry]) != r || home_in(ix, p.args[entry], s.blocks) {
     return -1;
   }
   return p.args[entry];
@@ -673,7 +673,7 @@ function root(d: ssa.SInst[], v: i32): i32 {
   let r = ssa.copy_root(d, v);
   for steps in 0..64 {
     let w = d[r];
-    if (w.kind_tag != ssasem.with() || w.args.len() != 3) {
+    if w.kind_tag != ssasem.with() || w.args.len() != 3 {
       return r;
     }
     r = ssa.copy_root(d, w.args[0]);
@@ -686,7 +686,7 @@ function handed_on(f: ssasem.Func, ix: Index, s: Shape, a: i32): bool {
   for id in s.blocks {
     for ins in f.graph.blocks[ix.at[id]].insts {
       let k = ins.kind_tag;
-      if ((k == ssasem.call() || k == ssasem.with() || k == ssasem.append() || k == ssasem.truncate() || k == ssasem.arr_swap()) && util.index_of_i32(ins.args, a) >= 0) {
+      if (k == ssasem.call() || k == ssasem.with() || k == ssasem.append() || k == ssasem.truncate() || k == ssasem.arr_swap()) && util.index_of_i32(ins.args, a) >= 0 {
         return true;
       }
     }
@@ -711,7 +711,7 @@ function last(b: Built): i32 {
 
 function wide(own b: Built, v: i32, d: ssa.SInst[]): Built {
   let c = d[ssa.copy_root(d, v)];
-  if (c.kind_tag == ssa.CONST_INT && c.str == "") {
+  if c.kind_tag == ssa.CONST_INT && c.str == "" {
     return add(b, ssa.CONST_INT, [], 0, util.i32_to_string(c.imm), typeinfo.t_i64());
   }
   return add(b, ssasem.cast(), [v], 0, "", typeinfo.t_i64());
@@ -732,16 +732,16 @@ function guard(f: ssasem.Func, ix: Index, s: Shape, sites: Site[]): Built {
     let k = site.counter;
     let c = s.counters[k];
     let r = range_of(c);
-    if (lows[k] < 0) {
+    if lows[k] < 0 {
       b = wide(b, r.low_base, d);
       lows = lows.with(k, last(b));
       b = wide(b, r.end_base, d);
       ends = ends.with(k, last(b));
-      if (c.inclusive || c.step > 1 || c.step < -1 || c.lead > 0) {
+      if c.inclusive || c.step > 1 || c.step < -1 || c.lead > 0 {
         b = wrap_room(b, c, r, lows[k], ends[k]);
         parts = parts.append(last(b));
       }
-      if (c.lead > 0) {
+      if c.lead > 0 {
         b = lead_room(b, c, lows[k]);
         parts = parts.append(last(b));
       }
@@ -753,13 +753,13 @@ function guard(f: ssasem.Func, ix: Index, s: Shape, sites: Site[]): Built {
     // A negative scale takes its lowest index from the highest value of the
     // counter, and its highest index from the lowest value.
     let up = site.scale > 0;
-    let (b0, lowest) = times(b, if (up) { lows[k] } else { ends[k] }, site.scale);
-    let (b1, low) = shifted(b0, lowest, (if (up) { site.scale * r.low } else { site.scale * r.end - site.scale }) + site.delta);
+    let (b0, lowest) = times(b, if up { lows[k] } else { ends[k] }, site.scale);
+    let (b1, low) = shifted(b0, lowest, (if up { site.scale * r.low } else { site.scale * r.end - site.scale }) + site.delta);
     let (b2, first) = terms_into(b1, low, site, d, false);
-    let (b5, top) = times(b2, if (up) { ends[k] } else { lows[k] }, site.scale);
+    let (b5, top) = times(b2, if up { ends[k] } else { lows[k] }, site.scale);
     b = add_binary(b5, [len, top], 0, ast.SubOp, typeinfo.t_i64());
     let spare = last(b);
-    let (b3, high) = shifted(b, spare, -((if (up) { site.scale * r.end - site.scale } else { site.scale * r.low }) + site.delta + site.span));
+    let (b3, high) = shifted(b, spare, -((if up { site.scale * r.end - site.scale } else { site.scale * r.low }) + site.delta + site.span));
     let (b4, room) = terms_into(b3, high, site, d, true);
     b = add_binary(b4, [first, room], 0, ast.BitOrOp, typeinfo.t_i64());
     parts = parts.append(last(b));
@@ -778,7 +778,7 @@ function guard(f: ssasem.Func, ix: Index, s: Shape, sites: Site[]): Built {
 // that steps up reaches its highest value plus its step, and one that steps
 // down its lowest value plus its step.
 function wrap_room(own b: Built, c: Counter, r: Range, low: i32, end: i32): Built {
-  if (c.step > 0) {
+  if c.step > 0 {
     // The test adds `lead` to the counter after its last step.
     let top = 2147483647i64 - (r.end + c.lead - 1 + c.step) as i64;
     b = add(b, ssa.CONST_INT, [], 0, util.i64_to_string(top), typeinfo.t_i64());
@@ -808,7 +808,7 @@ function terms_into(own b: Built, v: i32, site: Site, d: ssa.SInst[], negate: bo
     let value = last(b);
     let (b1, w) = times(b, value, site.factors[t]);
     b = b1;
-    let op = if (site.minus[t] != negate) { ast.SubOp } else { ast.AddOp };
+    let op = if site.minus[t] != negate { ast.SubOp } else { ast.AddOp };
     b = add_binary(b, [sum, w], 0, op, typeinfo.t_i64());
     sum = last(b);
   }
@@ -817,7 +817,7 @@ function terms_into(own b: Built, v: i32, site: Site, d: ssa.SInst[], negate: bo
 
 // `v * n` in 64 bits, and `v` itself when `n` is 1.
 function times(own b: Built, v: i32, n: i32): (Built, i32) {
-  if (n == 1) {
+  if n == 1 {
     return (b, v);
   }
   b = add(b, ssa.CONST_INT, [], 0, util.i32_to_string(n), typeinfo.t_i64());
@@ -829,19 +829,19 @@ function times(own b: Built, v: i32, n: i32): (Built, i32) {
 
 // `v + delta` in 64 bits, and `v` itself when `delta` is 0.
 function shifted(own b: Built, v: i32, delta: i32): (Built, i32) {
-  if (delta == 0) {
+  if delta == 0 {
     return (b, v);
   }
-  let n = if (delta > 0) { delta } else { -delta };
+  let n = if delta > 0 { delta } else { -delta };
   b = add(b, ssa.CONST_INT, [], 0, util.i32_to_string(n), typeinfo.t_i64());
   let k = last(b);
-  b = add_binary(b, [v, k], 0, if (delta > 0) { ast.AddOp } else { ast.SubOp }, typeinfo.t_i64());
+  b = add_binary(b, [v, k], 0, if delta > 0 { ast.AddOp } else { ast.SubOp }, typeinfo.t_i64());
   let sum = last(b);
   return (b, sum);
 }
 
 function mapped(map: i32[], v: i32): i32 {
-  if (v >= 0 && v < map.len() && map[v] >= 0) {
+  if v >= 0 && v < map.len() && map[v] >= 0 {
     return map[v];
   }
   return v;
@@ -862,7 +862,7 @@ function mapped_term(t: ssa.STerm, values: i32[], blocks: i32[]): ssa.STerm {
 function top_id(g: ssa.SFunc): i32 {
   let top = 0;
   for b in g.blocks {
-    if (b.id > top) {
+    if b.id > top {
       top = b.id;
     }
   }
@@ -902,7 +902,7 @@ function versioned(f: ssasem.Func, ix: Index, s: Shape, sites: Site[]): Option[s
   }
   for id in s.blocks {
     for ins in g.blocks[at[id]].insts {
-      if (ins.result >= 0 && vmap[ins.result] < 0) {
+      if ins.result >= 0 && vmap[ins.result] < 0 {
         vmap = vmap.with(ins.result, values.len());
         source = sourcepos.copied_value(source, ins.result, values.len());
         values = values.append(f.values[ins.result]);
@@ -910,7 +910,7 @@ function versioned(f: ssasem.Func, ix: Index, s: Shape, sites: Site[]): Option[s
     }
   }
   let joined = live_out(f, ix, s, vmap, values);
-  if (!joined.ok) {
+  if !joined.ok {
     return None;
   }
   values = joined.values;
@@ -924,7 +924,7 @@ function versioned(f: ssasem.Func, ix: Index, s: Shape, sites: Site[]): Option[s
   let marks: i32[] = [];
   for site in sites {
     fast = fast.append(vmap[site.result]);
-    marks = marks.append(if (site.probe) { -1 } else if (site.span > 1) { ssasem.lane_span_proven() } else { 1 });
+    marks = marks.append(if site.probe { -1 } else if site.span > 1 { ssasem.lane_span_proven() } else { 1 });
   }
   let copies: ssa.SBlock[] = [ssa.SBlock { id: fast_in, insts: [], term: ssa.t_br(bmap[s.head]), preds: [gid] }];
   let wanted = boundsdump.wanted();
@@ -937,22 +937,22 @@ function versioned(f: ssasem.Func, ix: Index, s: Shape, sites: Site[]): Option[s
     for ins in b.insts {
       let c = cloned(ins, vmap);
       let site = util.index_of_i32(fast, c.result);
-      if (site >= 0 && marks[site] < 0) {
-        if (wanted) {
+      if site >= 0 && marks[site] < 0 {
+        if wanted {
           whole = whole.append(ssa.SInst { ...c, imm: 1 });
         }
         continue;
       }
-      if (site >= 0) {
+      if site >= 0 {
         c = ssa.SInst { ...c, imm: marks[site] };
       }
-      if (wanted) {
+      if wanted {
         whole = whole.append(c);
       }
       insts = insts.append(c);
     }
     let preds = mapped_all(bmap, b.preds);
-    if (id == s.head) {
+    if id == s.head {
       preds = preds.with(util.index_of_i32(b.preds, s.entry), fast_in);
     }
     let term = mapped_term(b.term, vmap, bmap);
@@ -960,7 +960,7 @@ function versioned(f: ssasem.Func, ix: Index, s: Shape, sites: Site[]): Option[s
       term = retarget(term, s.exits[k], out_block(gid, k, true));
     }
     copies = copies.append(ssa.SBlock { id: bmap[id], insts: insts, term: term, preds: preds });
-    if (wanted) {
+    if wanted {
       shown = shown.append(ssa.SBlock { id: bmap[id], insts: whole, term: term, preds: preds });
     }
     source = sourcepos.continued(source, id, bmap[id]);
@@ -983,27 +983,27 @@ function versioned(f: ssasem.Func, ix: Index, s: Shape, sites: Site[]): Option[s
   for pos in 0..g.blocks.len() {
     let b = g.blocks[pos];
     let x = util.index_of_i32(s.exits, b.id);
-    if (util.index_of_i32(s.blocks, b.id) >= 0) {
-      if (b.id == s.head) {
+    if util.index_of_i32(s.blocks, b.id) >= 0 {
+      if b.id == s.head {
         blocks = blocks.append(gate).append(ssa.SBlock { id: slow_in, insts: [], term: ssa.t_br(s.head), preds: [gid] });
         b = ssa.SBlock { ...b, preds: b.preds.with(util.index_of_i32(b.preds, s.entry), slow_in) };
       }
       for k in 0..nx {
         b = ssa.SBlock { ...b, term: retarget(b.term, s.exits[k], out_block(gid, k, false)) };
       }
-    } else if (x >= 0) {
+    } else if x >= 0 {
       blocks = blocks.append(ssa.SBlock { id: out_block(gid, x, false), insts: exits[x].slow, term: ssa.t_br(b.id), preds: b.preds });
       let rest = renamed_uses(ssa.SBlock { ...b, insts: b.insts.drop(exits[x].joins.len()) }, joined, pos, at);
       b = ssa.SBlock { ...rest, insts: util.append_all(util.append_all(joined.phis[x], exits[x].joins), rest.insts), preds: [out_block(gid, x, false), out_block(gid, x, true)] };
     } else {
-      if (b.id == s.entry) {
+      if b.id == s.entry {
         b = ssa.SBlock { ...b, term: retarget(b.term, s.head, gid) };
       }
       b = renamed_uses(b, joined, pos, at);
     }
     blocks = blocks.append(b);
   }
-  if (wanted) {
+  if wanted {
     boundsdump.dump("version", ssasem.Func { ...f, values: values, graph: ssa.SFunc { ...g, nvals: values.len(), blocks: util.append_all(blocks, shown) } }, fast, "");
   }
   blocks = util.append_all(blocks, copies);
@@ -1013,18 +1013,18 @@ function versioned(f: ssasem.Func, ix: Index, s: Shape, sites: Site[]): Option[s
 
 // The block that one version leaves to exit `k` through.
 function out_block(gid: i32, k: i32, copy: bool): i32 {
-  return gid + 3 + 2 * k + (if (copy) { 1 } else { 0 });
+  return gid + 3 + 2 * k + (if copy { 1 } else { 0 });
 }
 
 function retarget(t: ssa.STerm, from: i32, to: i32): ssa.STerm {
   let out = t;
-  if (out.kind_tag == ssa.BrTerm && out.target == from) {
+  if out.kind_tag == ssa.BrTerm && out.target == from {
     out = ssa.STerm { ...out, target: to };
   }
-  if (out.kind_tag == ssa.BrIfTerm && out.t == from) {
+  if out.kind_tag == ssa.BrIfTerm && out.t == from {
     out = ssa.STerm { ...out, t: to };
   }
-  if (out.kind_tag == ssa.BrIfTerm && out.f == from) {
+  if out.kind_tag == ssa.BrIfTerm && out.f == from {
     out = ssa.STerm { ...out, f: to };
   }
   return out;
@@ -1041,12 +1041,12 @@ function split_exit(x: ssa.SBlock, vmap: i32[], own values: typeinfo.Type[]): Ex
   let fast: ssa.SInst[] = [];
   let joins: ssa.SInst[] = [];
   for ins in x.insts {
-    if (ins.kind_tag != ssa.PHI) {
+    if ins.kind_tag != ssa.PHI {
       break;
     }
     let one = ins.args[0];
     let other = mapped(vmap, one);
-    if (x.preds.len() > 1) {
+    if x.preds.len() > 1 {
       one = values.len();
       other = one + 1;
       values = values.append(values[ins.result]).append(values[ins.result]);
@@ -1071,7 +1071,7 @@ function live_out(f: ssasem.Func, ix: Index, s: Shape, vmap: i32[], own values: 
   let below = util.minus_ones(g.blocks.len());
   for pos in 0..g.blocks.len() {
     for k in 0..s.exits.len() {
-      if (ssadeps.dom_holds(dom, pos, ix.at[s.exits[k]])) {
+      if ssadeps.dom_holds(dom, pos, ix.at[s.exits[k]]) {
         below = below.with(pos, k);
       }
     }
@@ -1084,14 +1084,14 @@ function live_out(f: ssasem.Func, ix: Index, s: Shape, vmap: i32[], own values: 
   }
   for pos in 0..g.blocks.len() {
     let b = g.blocks[pos];
-    if (util.index_of_i32(s.blocks, b.id) >= 0) {
+    if util.index_of_i32(s.blocks, b.id) >= 0 {
       continue;
     }
     let exit = util.index_of_i32(s.exits, b.id) >= 0;
     let uses: i32[] = [];
     let wheres: i32[] = [];
     for ins in b.insts {
-      if (!(exit && ins.kind_tag == ssa.PHI)) {
+      if !(exit && ins.kind_tag == ssa.PHI) {
         for k in 0..ins.args.len() {
           uses = uses.append(ins.args[k]);
           wheres = wheres.append(use_exit(b, ins, k, below, ix.at, pos));
@@ -1103,11 +1103,11 @@ function live_out(f: ssasem.Func, ix: Index, s: Shape, vmap: i32[], own values: 
     for u in 0..uses.len() {
       let v = uses[u];
       let k = wheres[u];
-      if (v >= 0 && v < vmap.len() && vmap[v] >= 0) {
-        if (k < 0) {
+      if v >= 0 && v < vmap.len() && vmap[v] >= 0 {
+        if k < 0 {
           return Joined { phis: [], values: values, renamed: [], below: [], ok: false };
         }
-        if (renamed[k][v] < 0) {
+        if renamed[k][v] < 0 {
           let m = values.len();
           values = values.append(f.values[v]);
           renamed = renamed.with(k, renamed[k].with(v, m));
@@ -1122,7 +1122,7 @@ function live_out(f: ssasem.Func, ix: Index, s: Shape, vmap: i32[], own values: 
 // The exit over the use `k` of `ins` in `b`: a phi reads its operand at the
 // end of the predecessor of that operand.
 function use_exit(b: ssa.SBlock, ins: ssa.SInst, k: i32, below: i32[], at: i32[], pos: i32): i32 {
-  if (ins.kind_tag == ssa.PHI && k < b.preds.len()) {
+  if ins.kind_tag == ssa.PHI && k < b.preds.len() {
     return below[at[b.preds[k]]];
   }
   return below[pos];
@@ -1136,12 +1136,12 @@ function renamed_uses(b: ssa.SBlock, j: Joined, pos: i32, at: i32[]): ssa.SBlock
     let args: i32[] = [];
     for k in 0..ins.args.len() {
       let e = use_exit(b, ins, k, j.below, at, pos);
-      args = args.append(if (e >= 0) { mapped(j.renamed[e], ins.args[k]) } else { ins.args[k] });
+      args = args.append(if e >= 0 { mapped(j.renamed[e], ins.args[k]) } else { ins.args[k] });
     }
     insts = insts.append(ssa.SInst { ...ins, args: args });
   }
   let here = j.below[pos];
-  if (here < 0) {
+  if here < 0 {
     return ssa.SBlock { ...b, insts: insts };
   }
   return ssa.SBlock { ...b, insts: insts, term: ssa.STerm { ...b.term, cond: mapped(j.renamed[here], b.term.cond), value: mapped(j.renamed[here], b.term.value) } };

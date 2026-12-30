@@ -9,7 +9,7 @@ function never(): bool {
 function coefficients(dc: i32): i32[] {
   let out: i32[] = [];
   for i in 0..64 {
-    out = out.append(if (i == 0) { dc } else { 0 });
+    out = out.append(if i == 0 { dc } else { 0 });
   }
   return out;
 }
@@ -38,13 +38,13 @@ function sample_transitions(): test.TestOutcome {
   for lower in 0..255 {
     let tie = (lower - 128) as f64 + 0.5;
     let bits = f64_bits(tie);
-    let below = f64_from_bits(if (tie < 0.0) { bits + 1 } else { bits - 1 });
-    let above = f64_from_bits(if (tie < 0.0) { bits - 1 } else { bits + 1 });
+    let below = f64_from_bits(if tie < 0.0 { bits + 1 } else { bits - 1 });
+    let above = f64_from_bits(if tie < 0.0 { bits - 1 } else { bits + 1 });
     let values = uniform(tie).with(0, below).with(2, above);
     let Ok(samples) = idct.samples(values, never) else {
       return test.fail("finite byte transition");
     };
-    if (samples[0] as i32 != lower || samples[1] as i32 != lower + 1 || samples[2] as i32 != lower + 1) {
+    if samples[0] as i32 != lower || samples[1] as i32 != lower + 1 || samples[2] as i32 != lower + 1 {
       return test.fail("rounding at adjacent binary64 values");
     }
   }
@@ -58,11 +58,11 @@ function dc_and_rounding(): test.TestOutcome {
     let Ok(output) = idct.reconstruct(coefficients(dc[i]), quantizers(1), never) else {
       return test.fail("DC transform");
     };
-    if (output.len() != 64) {
+    if output.len() != 64 {
       return test.fail("output shape");
     }
     for value in output {
-      if (value != expected[i]) {
+      if value != expected[i] {
         return test.fail("DC level shift and rounding");
       }
     }
@@ -71,7 +71,7 @@ function dc_and_rounding(): test.TestOutcome {
     return test.fail("exact DC dequantization");
   };
   for value in exact_dc {
-    if (value != 1) {
+    if value != 1 {
       return test.fail("exact DC dequantization rounding");
     }
   }
@@ -92,7 +92,7 @@ function dc_and_rounding(): test.TestOutcome {
     return test.fail("smallest finite sample");
   };
   for i in 0..64 {
-    if (high[i] != 255 || low[i] != 0) {
+    if high[i] != 255 || low[i] != 0 {
       return test.fail("finite clipping before conversion");
     }
   }
@@ -105,7 +105,7 @@ function natural_and_zigzag(): test.TestOutcome {
     return test.fail("quantized DC");
   };
   for value in dc {
-    if (!close(value, 1.0)) {
+    if !close(value, 1.0) {
       return test.fail("DC quantizer");
     }
   }
@@ -115,12 +115,12 @@ function natural_and_zigzag(): test.TestOutcome {
   let Ok(v) = idct.inverse(coefficients(0).with(8, 8), q, never) else {
     return test.fail("vertical AC");
   };
-  if (!close(h[0] / 7.0, 1.3870398453221477)) {
+  if !close(h[0] / 7.0, 1.3870398453221477) {
     return test.fail("independent signed basis value");
   }
   for y in 0..8 {
     for x in 0..8 {
-      if (!close(h[y * 8 + x] / 7.0, v[x * 8 + y] / 11.0) || !close(h[y * 8 + x], h[x])) {
+      if !close(h[y * 8 + x] / 7.0, v[x * 8 + y] / 11.0) || !close(h[y * 8 + x], h[x]) {
         return test.fail("coefficient and quantizer order");
       }
     }
@@ -129,7 +129,7 @@ function natural_and_zigzag(): test.TestOutcome {
     return test.fail("negative basis");
   };
   for i in 0..64 {
-    if (!close(negative[i], -h[i])) {
+    if !close(negative[i], -h[i]) {
       return test.fail("signed coefficient");
     }
   }
@@ -146,13 +146,13 @@ function invalid_inputs(): test.TestOutcome {
       bad = bad.append(0);
       bad_q = bad_q.append(1);
     }
-    match (idct.inverse(bad, q, never)) {
+    match idct.inverse(bad, q, never) {
       Err(idct.Shape) => {},
       _ => {
         return test.fail("coefficient shape");
       }
     }
-    match (idct.inverse(c, bad_q, never)) {
+    match idct.inverse(c, bad_q, never) {
       Err(idct.Shape) => {},
       _ => {
         return test.fail("quantizer shape");
@@ -160,14 +160,14 @@ function invalid_inputs(): test.TestOutcome {
     }
   }
   for i in 0..64 {
-    match (idct.inverse(c, q.with(i, 0), never)) {
+    match idct.inverse(c, q.with(i, 0), never) {
       Err(idct.Quantizer) => {},
       _ => {
         return test.fail("zero quantizer");
       }
     }
     for value in [32768, -32769] {
-      match (idct.inverse(c.with(i, value), q, never)) {
+      match idct.inverse(c.with(i, value), q, never) {
         Err(idct.Coefficient) => {},
         _ => {
           return test.fail("coefficient domain");
@@ -175,14 +175,14 @@ function invalid_inputs(): test.TestOutcome {
       }
     }
   }
-  match (idct.samples([0.0], never)) {
+  match idct.samples([0.0], never) {
     Err(idct.Shape) => {},
     _ => {
       return test.fail("sample shape");
     }
   }
   for value in [f64_from_bits(0x7ff8000000000000), f64_from_bits(0x7ff0000000000000), -f64_from_bits(0x7ff0000000000000)] {
-    match (idct.samples(uniform(0.0).with(63, value), never)) {
+    match idct.samples(uniform(0.0).with(63, value), never) {
       Err(idct.NonFinite) => {},
       _ => {
         return test.fail("nonfinite sample");
@@ -213,7 +213,7 @@ function ownership_windows(): test.TestOutcome {
   };
   let changed = first.with(0, 9.0);
   let changed_c = c.with(0, 16);
-  if (changed[0] != 9.0 || !close(first[0], 1.0) || !close(second[0], 1.0) || c[0] != 8 || changed_c[0] != 16) {
+  if changed[0] != 9.0 || !close(first[0], 1.0) || !close(second[0], 1.0) || c[0] != 8 || changed_c[0] != 16 {
     return test.fail("owned transform state");
   }
   let Ok(pixels) = idct.samples(first, never) else {
@@ -227,25 +227,25 @@ function cancellation(): test.TestOutcome {
   let q = quantizers(255);
   for c in [coefficients(8), coefficients(8).with(7, 5), coefficients(8).with(63, 5)] {
     let count = cell_new(0);
-    match (idct.reconstruct(c, q, (): bool => {
+    match idct.reconstruct(c, q, (): bool => {
       count.set(count.get() + 1);
       return false;
-    })) {
+    }) {
       Ok(_) => {},
       Err(_) => {
         return test.fail("cancellation baseline");
       }
     }
-    let expected = if (c[7] == 0 && c[63] == 0) { 26 } else { 34 };
-    if (count.get() != expected) {
+    let expected = if c[7] == 0 && c[63] == 0 { 26 } else { 34 };
+    if count.get() != expected {
       return test.fail("cancellation count");
     }
     for stop in 1..=count.get() {
       let polls = cell_new(0);
-      match (idct.reconstruct(c, q, (): bool => {
+      match idct.reconstruct(c, q, (): bool => {
         polls.set(polls.get() + 1);
         return polls.get() == stop;
-      })) {
+      }) {
         Err(idct.Cancelled) => {},
         _ => {
           return test.fail("cancellation poll");

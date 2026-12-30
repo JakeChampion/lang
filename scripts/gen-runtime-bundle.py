@@ -60,7 +60,7 @@ def generate(files, targets):
     parts.append("pub function indices(target: string): i32[] {")
     for target in targets:
         values = ", ".join(str(choices[target].get(name, -1)) for name in names)
-        parts.append(f"  if (target == {literal(target)}) {{\n    return [{values}];\n  }}\n")
+        parts.append(f"  if target == {literal(target)} {{\n    return [{values}];\n  }}\n")
     parts.append("  return [];\n}\n")
     return "\n".join(parts)
 

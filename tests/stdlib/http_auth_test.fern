@@ -9,7 +9,7 @@ function header(resp: HttpResponse, name: string): string {
 }
 
 function by_token(token: string): Option[string] {
-  if (auth.token_eq(token, "s3cret")) {
+  if auth.token_eq(token, "s3cret") {
     return Some("alice");
   }
   return None;
@@ -40,7 +40,7 @@ function test_bearer_missing_refused_and_malformed(): test.TestOutcome {
 }
 
 function by_password(user: string, password: string): Option[string] {
-  if (user == "bob" && auth.token_eq(password, "pa:ss")) {
+  if user == "bob" && auth.token_eq(password, "pa:ss") {
     return Some("bob");
   }
   return None;

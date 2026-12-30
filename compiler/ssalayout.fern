@@ -15,7 +15,7 @@ function successor_table(f: ssa.SFunc, at: i32[]): i32[][] {
     let table = ssa.edge_table(b.term);
     for which in 0..ssa.edge_count(b.term) {
       let id = ssa.distinct_successor(b.term, table, which);
-      if (id < 0) {
+      if id < 0 {
         continue;
       }
       row = row.append(ssa.position_of(at, id));
@@ -32,17 +32,17 @@ function loop_of(f: ssa.SFunc, at: i32[], h: i32, tails: i32[], reachable: bool[
   mark = mark.with(h, h + 1);
   let work = tails;
   let sp = work.len();
-  while (sp > 0) {
+  while sp > 0 {
     sp -= 1;
     let x = work[sp];
-    if (mark[x] == h + 1) {
+    if mark[x] == h + 1 {
       continue;
     }
     mark = mark.with(x, h + 1);
     found = found.append(x);
     for pred in f.blocks[x].preds {
       let pi = ssa.position_of(at, pred);
-      if (reachable[pi]) {
+      if reachable[pi] {
         work = ssadeps.push_at(work, sp, pi);
         sp += 1;
       }
@@ -61,9 +61,9 @@ function find_loops(f: ssa.SFunc, reachable: bool[], dom: ssadeps.Dom): Loops {
     tails = tails.append([]);
   }
   for u in 0..n {
-    if (reachable[u]) {
+    if reachable[u] {
       for h in succ[u] {
-        if (ssadeps.dom_holds(dom, u, h)) {
+        if ssadeps.dom_holds(dom, u, h) {
           header = header.with(h, true);
           tails = tails.with(h, tails[h].append(u));
         }
@@ -73,7 +73,7 @@ function find_loops(f: ssa.SFunc, reachable: bool[], dom: ssadeps.Dom): Loops {
   let members: i32[][] = [];
   let mark = __alloc_i32(n);
   for h in 0..n {
-    if (header[h]) {
+    if header[h] {
       let (found, marked_now) = loop_of(f, at, h, tails[h], reachable, mark);
       members = members.append(found);
       mark = marked_now;
@@ -119,9 +119,9 @@ function claimed(own w: Work, list: i32[], root: i32): Work {
 function represented(l: Loops, list: i32[], root: i32, own w: Work): Work {
   let inner = w.inner;
   for h in list {
-    if (h != root && l.header[h]) {
+    if h != root && l.header[h] {
       for y in l.members[h] {
-        if (y != h) {
+        if y != h {
           inner = inner.with(y, true);
         }
       }
@@ -129,9 +129,9 @@ function represented(l: Loops, list: i32[], root: i32, own w: Work): Work {
   }
   let rep = w.rep;
   for h in list {
-    if (h != root && l.header[h] && !inner[h]) {
+    if h != root && l.header[h] && !inner[h] {
       for y in l.members[h] {
-        if (w.owner[y] == root && rep[y] == y) {
+        if w.owner[y] == root && rep[y] == y {
           rep = rep.with(y, h);
         }
       }
@@ -149,7 +149,7 @@ function with_pending(l: Loops, list: i32[], root: i32, own w: Work): Work {
   let pending = w.pending;
   for x in list {
     for y in l.succ[x] {
-      if (w.owner[y] == root && y != root && w.rep[x] != w.rep[y]) {
+      if w.owner[y] == root && y != root && w.rep[x] != w.rep[y] {
         pending = pending.with(w.rep[y], pending[w.rep[y]] + 1);
       }
     }
@@ -162,7 +162,7 @@ function with_pending(l: Loops, list: i32[], root: i32, own w: Work): Work {
 function ready_positions(list: i32[], w: Work): i32[] {
   let heap: i32[] = [];
   for i in 0..list.len() {
-    if (w.rep[list[i]] == list[i] && w.pending[list[i]] == 0) {
+    if w.rep[list[i]] == list[i] && w.pending[list[i]] == 0 {
       heap = heap.append(i);
     }
   }
@@ -172,7 +172,7 @@ function ready_positions(list: i32[], w: Work): i32[] {
 function heap_pushed(own heap: i32[], v: i32): i32[] {
   let i = heap.len();
   heap = heap.append(v);
-  while (i > 0 && heap[(i - 1) / 2] > v) {
+  while i > 0 && heap[(i - 1) / 2] > v {
     heap = heap.with(i, heap[(i - 1) / 2]);
     i = (i - 1) / 2;
   }
@@ -183,14 +183,14 @@ function heap_popped(own heap: i32[]): i32[] {
   let n = heap.len() - 1;
   let v = heap[n];
   heap = heap.truncate(n);
-  if (n == 0) {
+  if n == 0 {
     return heap;
   }
   let i = 0;
-  while (2 * i + 1 < n) {
+  while 2 * i + 1 < n {
     let l = 2 * i + 1;
-    let c = if (l + 1 < n && heap[l + 1] < heap[l]) { l + 1 } else { l };
-    if (heap[c] >= v) {
+    let c = if l + 1 < n && heap[l + 1] < heap[l] { l + 1 } else { l };
+    if heap[c] >= v {
       break;
     }
     heap = heap.with(i, heap[c]);
@@ -204,12 +204,12 @@ function heap_popped(own heap: i32[]): i32[] {
 function released(l: Loops, root: i32, chosen: i32, own heap: i32[], own w: Work): (Work, i32[]) {
   let pending = w.pending;
   let x = w.first[chosen];
-  while (x >= 0) {
+  while x >= 0 {
     for y in l.succ[x] {
-      if (w.owner[y] == root && y != root && w.rep[y] != chosen) {
+      if w.owner[y] == root && y != root && w.rep[y] != chosen {
         let r = w.rep[y];
         pending = pending.with(r, pending[r] - 1);
-        if (pending[r] == 0) {
+        if pending[r] == 0 {
           heap = heap_pushed(heap, w.index[r]);
         }
       }
@@ -222,14 +222,14 @@ function released(l: Loops, root: i32, chosen: i32, own heap: i32[], own w: Work
 // A block that `previous` jumps to stays in the heap when it is taken first.
 function next_ready(l: Loops, list: i32[], root: i32, w: Work, own heap: i32[], previous: i32): (i32, i32[]) {
   for y in l.succ[previous] {
-    if (w.owner[y] == root && !w.done[w.rep[y]] && w.pending[w.rep[y]] == 0) {
+    if w.owner[y] == root && !w.done[w.rep[y]] && w.pending[w.rep[y]] == 0 {
       return (w.rep[y], heap);
     }
   }
-  while (heap.len() > 0) {
+  while heap.len() > 0 {
     let x = list[heap[0]];
     heap = heap_popped(heap);
-    if (!w.done[x]) {
+    if !w.done[x] {
       return (x, heap);
     }
   }
@@ -238,7 +238,7 @@ function next_ready(l: Loops, list: i32[], root: i32, w: Work, own heap: i32[], 
 
 function complete(list: i32[], w: Work): bool {
   for x in list {
-    if (!w.done[w.rep[x]]) {
+    if !w.done[w.rep[x]] {
       return false;
     }
   }
@@ -252,7 +252,7 @@ function parts_of(l: Loops, list: i32[], root: i32, own w: Work): (i32[], Work) 
   let parts: i32[] = [];
   let heap = ready_positions(list, w);
   let chosen = root;
-  while (chosen >= 0) {
+  while chosen >= 0 {
     w = Work { ...w, done: w.done.with(chosen, true) };
     parts = parts.append(chosen);
     let (freed, grown) = released(l, root, chosen, heap, w);
@@ -261,7 +261,7 @@ function parts_of(l: Loops, list: i32[], root: i32, own w: Work): (i32[], Work) 
     chosen = next;
     heap = left;
   }
-  if (!complete(list, w)) {
+  if !complete(list, w) {
     return ([], w);
   }
   return (parts, w);
@@ -271,22 +271,22 @@ function region_order(l: Loops, list: i32[], root: i32, own out: Layout, own w: 
   let start = out.order.len();
   let (parts, after) = parts_of(l, list, root, w);
   w = after;
-  if (parts.len() == 0) {
+  if parts.len() == 0 {
     return (irreducible(), w);
   }
   for x in parts {
-    if (x != root && l.header[x]) {
+    if x != root && l.header[x] {
       let (inside, left) = region_order(l, l.members[x], x, out, w);
       out = inside;
       w = left;
-      if (!out.ok) {
+      if !out.ok {
         return (out, w);
       }
     } else {
       out = Layout { ok: true, order: out.order.append(x), loop_end: out.loop_end.append(-1) };
     }
   }
-  if (l.header[root]) {
+  if l.header[root] {
     out = Layout { ...out, loop_end: out.loop_end.with(start, out.order.len() - 1) };
   }
   return (out, w);
@@ -306,7 +306,7 @@ pub function compute(f: ssa.SFunc, dom: ssadeps.Dom): Layout {
 function marked(region: bool[]): i32[] {
   let out: i32[] = [];
   for i in 0..region.len() {
-    if (region[i]) {
+    if region[i] {
       out = out.append(i);
     }
   }

@@ -12,7 +12,7 @@ function source_image(width: i32, height: i32, format: pixels.Format): Result[pi
   let image = pixels.create(width, height, pixels.channels(format) * width + 2, format, pixels.default_limits())?;
   for y in 0..height {
     for x in 0..width {
-      let alpha = if (pixels.channels(format) == 4) { (x * 80 + y * 10) as u8 } else { 255 };
+      let alpha = if pixels.channels(format) == 4 { (x * 80 + y * 10) as u8 } else { 255 };
       image = pixels.write_pixel(image, x, y, color.rgba((x * 70) as u8, (y * 60) as u8, ((x + y) * 30) as u8, alpha))?;
     }
   }
@@ -27,14 +27,14 @@ function agrees(width: i32, height: i32, format: pixels.Format): bool {
   let Ok(graph) = pipeline.from_image(source, limits) else {
     return false;
   };
-  graph = match (pipeline.bilinear(graph, 5, 7, limits)) { Ok(v) => v, Err(_) => { return false; } };
-  graph = match (pipeline.nearest(graph, 2, 3, limits)) { Ok(v) => v, Err(_) => { return false; } };
-  graph = match (pipeline.bilinear(graph, 4, 5, limits)) { Ok(v) => v, Err(_) => { return false; } };
+  graph = match pipeline.bilinear(graph, 5, 7, limits) { Ok(v) => v, Err(_) => { return false; } };
+  graph = match pipeline.nearest(graph, 2, 3, limits) { Ok(v) => v, Err(_) => { return false; } };
+  graph = match pipeline.bilinear(graph, 4, 5, limits) { Ok(v) => v, Err(_) => { return false; } };
   let Ok(eager) = resize.resize(source, 5, 7, resize.Bilinear, pixels.default_limits()) else {
     return false;
   };
-  eager = match (resize.resize(eager, 2, 3, resize.Nearest, pixels.default_limits())) { Ok(v) => v, Err(_) => { return false; } };
-  eager = match (resize.resize(eager, 4, 5, resize.Bilinear, pixels.default_limits())) { Ok(v) => v, Err(_) => { return false; } };
+  eager = match resize.resize(eager, 2, 3, resize.Nearest, pixels.default_limits()) { Ok(v) => v, Err(_) => { return false; } };
+  eager = match resize.resize(eager, 4, 5, resize.Bilinear, pixels.default_limits()) { Ok(v) => v, Err(_) => { return false; } };
   for y in 0..5 {
     let Ok(row) = pipeline.render_row(graph, y, limits, never_cancel) else {
       return false;
@@ -46,7 +46,7 @@ function agrees(width: i32, height: i32, format: pixels.Format): bool {
       let Ok(b) = pixels.read_pixel(eager, x, y) else {
         return false;
       };
-      if (a.r != b.r || a.g != b.g || a.b != b.b || a.a != b.a) {
+      if a.r != b.r || a.g != b.g || a.b != b.b || a.a != b.a {
         return false;
       }
     }
@@ -76,7 +76,7 @@ function mixed_alpha(): test.TestOutcome {
   let Ok(graph) = pipeline.from_image(image, limits) else {
     return test.fail("source");
   };
-  graph = match (pipeline.bilinear(graph, 1, 1, limits)) { Ok(v) => v, Err(_) => { return test.fail("bilinear"); } };
+  graph = match pipeline.bilinear(graph, 1, 1, limits) { Ok(v) => v, Err(_) => { return test.fail("bilinear"); } };
   let Ok(row) = pipeline.render_row(graph, 0, limits, never_cancel) else {
     return test.fail("row");
   };
@@ -85,7 +85,7 @@ function mixed_alpha(): test.TestOutcome {
 }
 
 function rejected(graph: pipeline.Graph, limits: pipeline.Limits, error: pipeline.PipelineError): bool {
-  return match (pipeline.render_row(graph, 0, limits, never_cancel)) { Ok(_) => false, Err(e) => e == error };
+  return match pipeline.render_row(graph, 0, limits, never_cancel) { Ok(_) => false, Err(e) => e == error };
 }
 
 function budgets(): test.TestOutcome {
@@ -93,11 +93,11 @@ function budgets(): test.TestOutcome {
   let Ok(graph) = pipeline.solid(4, 4, pixels.RGBA8, color.rgb(1, 2, 3), limits) else {
     return test.fail("source");
   };
-  graph = match (pipeline.bilinear(graph, 2, 2, limits)) { Ok(v) => v, Err(_) => { return test.fail("first node"); } };
-  graph = match (pipeline.bilinear(graph, 3, 3, limits)) { Ok(v) => v, Err(_) => { return test.fail("second node"); } };
-  let scratch = match (pipeline.required_scratch(graph, limits)) { Ok(v) => v == 96, Err(_) => false };
+  graph = match pipeline.bilinear(graph, 2, 2, limits) { Ok(v) => v, Err(_) => { return test.fail("first node"); } };
+  graph = match pipeline.bilinear(graph, 3, 3, limits) { Ok(v) => v, Err(_) => { return test.fail("second node"); } };
+  let scratch = match pipeline.required_scratch(graph, limits) { Ok(v) => v == 96, Err(_) => false };
   let exact = pipeline.Limits { ...limits, max_scratch_bytes: 96, max_samples: 23 };
-  let row = match (pipeline.render_row(graph, 1, exact, never_cancel)) { Ok(v) => v.data.len() == 12, Err(_) => false };
+  let row = match pipeline.render_row(graph, 1, exact, never_cancel) { Ok(v) => v.data.len() == 12, Err(_) => false };
   let work = rejected(graph, pipeline.Limits { ...exact, max_samples: 22 }, pipeline.Budget);
   let memory = rejected(graph, pipeline.Limits { ...exact, max_scratch_bytes: 95 }, pipeline.Budget);
   let deep_limits = pipeline.Limits { ...limits, max_nodes: 64, max_samples: 2147483647 };
@@ -105,9 +105,9 @@ function budgets(): test.TestOutcome {
     return test.fail("deep source");
   };
   for _ in 1..31 {
-    deep = match (pipeline.bilinear(deep, 1, 1, deep_limits)) { Ok(v) => v, Err(_) => { return test.fail("deep graph"); } };
+    deep = match pipeline.bilinear(deep, 1, 1, deep_limits) { Ok(v) => v, Err(_) => { return test.fail("deep graph"); } };
   }
-  let overflow = match (pipeline.bilinear(deep, 1, 1, deep_limits)) { Err(e) => e == pipeline.Budget, Ok(_) => false };
+  let overflow = match pipeline.bilinear(deep, 1, 1, deep_limits) { Err(e) => e == pipeline.Budget, Ok(_) => false };
   return test.assert_true(scratch && row && work && memory && overflow);
 }
 
@@ -116,7 +116,7 @@ function cancellation(): test.TestOutcome {
   let Ok(graph) = pipeline.solid(256, 2, pixels.RGBA8, color.rgb(1, 2, 3), limits) else {
     return test.fail("source");
   };
-  graph = match (pipeline.bilinear(graph, 128, 1, limits)) { Ok(v) => v, Err(_) => { return test.fail("bilinear"); } };
+  graph = match pipeline.bilinear(graph, 128, 1, limits) { Ok(v) => v, Err(_) => { return test.fail("bilinear"); } };
   let good = true;
   for stop in [8, 14] {
     let calls = cell_new(0);
@@ -124,23 +124,23 @@ function cancellation(): test.TestOutcome {
       calls.set(calls.get() + 1);
       return calls.get() >= stop;
     };
-    let during = match (pipeline.render_row(graph, 0, limits, cancelled)) { Err(pipeline.Cancelled) => true, _ => false };
+    let during = match pipeline.render_row(graph, 0, limits, cancelled) { Err(pipeline.Cancelled) => true, _ => false };
     good = good && during && calls.get() == stop;
   }
-  let after = match (pipeline.render_row(graph, 0, limits, never_cancel)) { Ok(v) => v.data.len() == 512, Err(_) => false };
+  let after = match pipeline.render_row(graph, 0, limits, never_cancel) { Ok(v) => v.data.len() == 512, Err(_) => false };
   return test.assert_true(good && after);
 }
 
 function validation(): test.TestOutcome {
-  let same = match (resize.bilinear_axis(2147483646, 2147483647, 2147483647)) { Ok(v) => v.first == 2147483646 && v.second == 2147483646 && v.weight == 0.0, Err(_) => false };
-  let middle = match (resize.bilinear_axis(0, 2147483647, 1)) { Ok(v) => v.first == 1073741823 && v.second == 1073741824 && v.weight == 0.0, Err(_) => false };
-  let low = match (resize.bilinear_axis(0, 1, 9)) { Ok(v) => v.first == 0 && v.second == 0 && v.weight == 0.0, Err(_) => false };
-  let bounds = match (resize.bilinear_axis(1, 1, 1)) { Err(e) => e == pixels.Bounds, Ok(_) => false };
-  let dimensions = match (resize.bilinear_axis(0, 0, 1)) { Err(e) => e == pixels.Dimensions, Ok(_) => false };
+  let same = match resize.bilinear_axis(2147483646, 2147483647, 2147483647) { Ok(v) => v.first == 2147483646 && v.second == 2147483646 && v.weight == 0.0, Err(_) => false };
+  let middle = match resize.bilinear_axis(0, 2147483647, 1) { Ok(v) => v.first == 1073741823 && v.second == 1073741824 && v.weight == 0.0, Err(_) => false };
+  let low = match resize.bilinear_axis(0, 1, 9) { Ok(v) => v.first == 0 && v.second == 0 && v.weight == 0.0, Err(_) => false };
+  let bounds = match resize.bilinear_axis(1, 1, 1) { Err(e) => e == pixels.Bounds, Ok(_) => false };
+  let dimensions = match resize.bilinear_axis(0, 0, 1) { Err(e) => e == pixels.Dimensions, Ok(_) => false };
   let p = color.rgb(0, 0, 0);
-  let weights = match (resize.interpolate(p, p, p, p, 1.1, 0.0)) { Err(e) => e == pixels.Bounds, Ok(_) => false };
+  let weights = match resize.interpolate(p, p, p, p, 1.1, 0.0) { Err(e) => e == pixels.Bounds, Ok(_) => false };
   let nan = 0.0 / 0.0;
-  let invalid_weight = match (resize.interpolate(p, p, p, p, 0.0, nan)) { Err(e) => e == pixels.Bounds, Ok(_) => false };
+  let invalid_weight = match resize.interpolate(p, p, p, p, 0.0, nan) { Err(e) => e == pixels.Bounds, Ok(_) => false };
   let node = pipeline.Node { width: 1, height: 1, format: pixels.RGBA8, operation: pipeline.BilinearSource(0) };
   let cycle = rejected(pipeline.Graph { nodes: [node] }, pipeline.default_limits(), pipeline.InvalidGraph);
   let source = pipeline.Node { ...node, operation: pipeline.SolidSource(p) };

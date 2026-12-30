@@ -14,7 +14,7 @@ import "./store";
 
 function unpinned(): ftp.Server {
   let parts = env("FILES_FTP_SERVER").unwrap_or("").split(" ");
-  if (parts.len() != 4) {
+  if parts.len() != 4 {
     return ftp.Server { host: "", port: 0, user: "", password: "", root: "", secure: false, pin: "" };
   }
   return ftp.Server { host: parts[0], port: parts[1].parse[i32]().unwrap_or(21), user: parts[2], password: parts[3], root: "", secure: secure(), pin: "" };
@@ -35,7 +35,7 @@ function server(): ftp.Server {
 // client that asks for TLS gets its note.
 function test_tls(): test.TestOutcome {
   let s = unpinned();
-  if (!secure()) {
+  if !secure() {
     let asked = ftp.list(ftp.Server { ...s, secure: true }, "").err().unwrap_or("");
     return test.assert_eq(asked + " | " + ftp.fingerprint(s), "The server has no TLS. Turn the encryption off to use it as it is. | ");
   }
@@ -47,7 +47,7 @@ function test_tls(): test.TestOutcome {
 
 function test_wrong_password(): test.TestOutcome {
   let s = server();
-  match (ftp.list(ftp.Server { ...s, password: s.password + "x" }, "")) {
+  match ftp.list(ftp.Server { ...s, password: s.password + "x" }, "") {
     Ok(_) => {
       return test.fail("the server took a wrong password");
     },
@@ -61,10 +61,10 @@ function test_wrong_password(): test.TestOutcome {
 function copied(src: store.Place, from: string, dst: store.Place, to: string): Result[i64, string] {
   let step = store.Step { from: from, to: to, size: 0i64, dir: false };
   let offset = 0i64;
-  while (true) {
+  while true {
     let n = store.advance(src, dst, step, offset)?;
     offset += n;
-    if (n < store.STEP as i64) {
+    if n < store.STEP as i64 {
       return Ok(offset);
     }
   }
@@ -81,7 +81,7 @@ function test_round_trip(): test.TestOutcome {
   for i in 0..65536 {
     data = data.append((i * 7 % 251) as u8);
   }
-  while (data.len() < size) {
+  while data.len() < size {
     data = data.concat(data);
   }
   let sent = data.take(size);
@@ -92,7 +92,7 @@ function test_round_trip(): test.TestOutcome {
   let back = read_file_bytes(dir + "/down.bin").unwrap_or([]);
   let part = store.read(remote, "live/Ünï up.bin", 70001i64, 5).map((p: smb.Part): bool => p.data == sent.drop(70001).take(5) && p.size == size as i64).unwrap_or(false);
   let removed = remove_dir_all(dir);
-  if (up.is_err() || down.is_err()) {
+  if up.is_err() || down.is_err() {
     return test.fail("the copy failed: " + up.err().unwrap_or("") + down.err().unwrap_or(""));
   }
   let sized = listed.len() == 1 && listed[0].name == "Ünï up.bin" && listed[0].size == size as i64 && !listed[0].dir && listed[0].modified > 1700000000i64;
@@ -111,7 +111,7 @@ function test_folders(): test.TestOutcome {
 }
 
 function main(): i32 {
-  if (server().host.len() == 0) {
+  if server().host.len() == 0 {
     print("set FILES_FTP_SERVER to: host port user password");
     return 2;
   }

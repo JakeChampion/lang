@@ -56,43 +56,43 @@ pub struct State {
 }
 
 function output_index(rate: i32): i32 {
-  if (rate == 8) {
+  if rate == 8 {
     return 0;
   }
-  if (rate == 12) {
+  if rate == 12 {
     return 1;
   }
-  if (rate == 16) {
+  if rate == 16 {
     return 2;
   }
-  if (rate == 24) {
+  if rate == 24 {
     return 3;
   }
-  if (rate == 48) {
+  if rate == 48 {
     return 4;
   }
   return -1;
 }
 
 function down_configuration(input_rate: i32, output_rate: i32): (i32, i32, i32[]) {
-  if (input_rate == 48) {
-    return (36, 1, if (output_rate == 8) { DOWN16 } else if (output_rate == 12) { DOWN14 } else { DOWN13 });
+  if input_rate == 48 {
+    return (36, 1, if output_rate == 8 { DOWN16 } else if output_rate == 12 { DOWN14 } else { DOWN13 });
   }
-  if (input_rate == 12) {
+  if input_rate == 12 {
     return (18, 2, DOWN23);
   }
-  if (output_rate == 12) {
+  if output_rate == 12 {
     return (18, 3, DOWN34);
   }
   return (24, 1, DOWN12);
 }
 
 pub function resampler(input_rate: i32, output_rate: i32): Result[State, pcm.AudioError] {
-  if (input_rate != 8 && input_rate != 12 && input_rate != 16) {
+  if input_rate != 8 && input_rate != 12 && input_rate != 16 {
     return Err(pcm.Header);
   }
   let out_index = output_index(output_rate);
-  if (out_index < 0) {
+  if out_index < 0 {
     return Err(pcm.Header);
   }
   let input_index = input_rate / 4 - 2;
@@ -101,10 +101,10 @@ pub function resampler(input_rate: i32, output_rate: i32): Result[State, pcm.Aud
   let order = 0;
   let fractions = 0;
   let coefficients: i32[] = [];
-  if (output_rate > input_rate) {
-    method = if (output_rate == input_rate * 2) { 1 } else { 2 };
-    up_factor = if (method == 2) { 1 } else { 0 };
-  } else if (output_rate < input_rate) {
+  if output_rate > input_rate {
+    method = if output_rate == input_rate * 2 { 1 } else { 2 };
+    up_factor = if method == 2 { 1 } else { 0 };
+  } else if output_rate < input_rate {
     method = 3;
     let (filter_order, filter_fractions, filter_coefficients) = down_configuration(input_rate, output_rate);
     order = filter_order;
@@ -112,7 +112,7 @@ pub function resampler(input_rate: i32, output_rate: i32): Result[State, pcm.Aud
     coefficients = filter_coefficients;
   }
   let ratio = (input_rate << 14 + up_factor) / output_rate << 2;
-  while (math.smulww(ratio, output_rate) < input_rate << up_factor) {
+  while math.smulww(ratio, output_rate) < input_rate << up_factor {
     ratio += 1;
   }
   return Ok(State {
@@ -125,13 +125,13 @@ pub function resampler(input_rate: i32, output_rate: i32): Result[State, pcm.Aud
 
 // The resampler of the encoder, from 48 kHz to the internal rate.
 pub function input_resampler(output_rate: i32): Result[State, pcm.AudioError] {
-  if (output_rate != 8 && output_rate != 12 && output_rate != 16) {
+  if output_rate != 8 && output_rate != 12 && output_rate != 16 {
     return Err(pcm.Header);
   }
   let (order, fractions, coefficients) = down_configuration(48, output_rate);
   return Ok(State {
     input_rate: 48, output_rate: output_rate, method: 3, ratio_q16: (48 << 16) / output_rate,
-    delay: if (output_rate == 8) { 18 } else if (output_rate == 12) { 10 } else { 12 }, order: order,
+    delay: if output_rate == 8 { 18 } else if output_rate == 12 { 10 } else { 12 }, order: order,
     fractions: fractions, coefficients: coefficients, iir: pcm.zeros(6), fir: pcm.zeros(36),
     hq_history: pcm.zeros(8), delay_buffer: pcm.zeros(48), up_buffer: pcm.zeros(328), down_buffer: pcm.zeros(516),
   });
@@ -140,7 +140,7 @@ pub function input_resampler(output_rate: i32): Result[State, pcm.AudioError] {
 function allpass(input: i32, state: i32, coefficient: i32, high: bool): (i32, i32) {
   let difference = input - state;
   let delta = math.smulwb(difference, coefficient);
-  if (high) {
+  if high {
     delta += difference;
   }
   return (input + delta, state + delta);
@@ -175,7 +175,7 @@ function up2(own state: i32[], own output: i32[], at: i32, input: [i32]): (i32[]
 
 function interpolate_up(own output: i32[], own at: i32, buffer: [i32], count: i32, ratio: i32): (i32[], i32) {
   let index = 0;
-  while (index < count << 17) {
+  while index < count << 17 {
     let row = math.smulwb(index & 65535, 12);
     let base = index >> 16;
     let value = 0;
@@ -200,9 +200,9 @@ function iir_fir(own previous: State, input: [i32], own output: i32[], own at: i
     buffer = buffer.with(i, history[i]);
   }
   let offset = 0;
-  while (offset < input.len()) {
+  while offset < input.len() {
     let count = input.len() - offset;
-    if (count > previous.input_rate * 10) {
+    if count > previous.input_rate * 10 {
       count = previous.input_rate * 10;
     }
     let (next_iir, next_buffer) = up2(iir, buffer, 8, input[offset:offset + count]);
@@ -237,7 +237,7 @@ function ar2(own state: i32[], own buffer: i32[], at: i32, input: [i32], coeffic
 function down_sample(buffer: [i32], coefficients: [i32], index: i32, order: i32, fractions: i32): i32 {
   let base = index >> 16;
   let value = 0;
-  if (order == 18) {
+  if order == 18 {
     let row = math.smulwb(index & 65535, fractions);
     for tap in 0..9 {
       value = math.smlawb(value, buffer[base + tap], coefficients[2 + row * 9 + tap]);
@@ -262,16 +262,16 @@ function down_fir(own previous: State, input: [i32], own output: i32[], own at: 
     buffer = buffer.with(i, history[i]);
   }
   let offset = 0;
-  while (offset < input.len()) {
+  while offset < input.len() {
     let count = input.len() - offset;
-    if (count > previous.input_rate * 10) {
+    if count > previous.input_rate * 10 {
       count = previous.input_rate * 10;
     }
     let (next_iir, next_buffer) = ar2(iir, buffer, order, input[offset:offset + count], previous.coefficients);
     iir = next_iir;
     buffer = next_buffer;
     let index = 0;
-    while (index < count << 16) {
+    while index < count << 16 {
       output = output.with(at, down_sample(buffer, previous.coefficients, index, order, previous.fractions));
       index += previous.ratio_q16;
       at += 1;
@@ -288,15 +288,15 @@ function down_fir(own previous: State, input: [i32], own output: i32[], own at: 
 }
 
 function run(own previous: State, input: [i32], own output: i32[], at: i32): (State, i32[]) {
-  if (previous.method == 1) {
+  if previous.method == 1 {
     let filter = previous.iir;
     let (iir, samples) = up2(filter, output, at, input);
     return (State { ...previous, iir: iir }, samples);
   }
-  if (previous.method == 2) {
+  if previous.method == 2 {
     return iir_fir(previous, input, output, at);
   }
-  if (previous.method == 3) {
+  if previous.method == 3 {
     return down_fir(previous, input, output, at);
   }
   for i in 0..input.len() {
@@ -306,8 +306,8 @@ function run(own previous: State, input: [i32], own output: i32[], at: i32): (St
 }
 
 function valid_storage(previous: State): bool {
-  let order = if (previous.input_rate == 48) { 36 } else { 24 };
-  let batch = if (previous.input_rate == 48) { 480 } else { 160 };
+  let order = if previous.input_rate == 48 { 36 } else { 24 };
+  let batch = if previous.input_rate == 48 { 480 } else { 160 };
   return previous.iir.len() == 6 && previous.fir.len() == order && previous.hq_history.len() == 8
     && previous.delay_buffer.len() == 48 && previous.up_buffer.len() == 328 && previous.down_buffer.len() == batch + order;
 }
@@ -316,25 +316,25 @@ function valid_storage(previous: State): bool {
 function valid_configuration(previous: State): bool {
   let input = previous.input_rate;
   let output = previous.output_rate;
-  if (input != 8 && input != 12 && input != 16 && input != 48) {
+  if input != 8 && input != 12 && input != 16 && input != 48 {
     return false;
   }
-  if (output_index(output) < 0 || input == 48 && output > 16) {
+  if output_index(output) < 0 || input == 48 && output > 16 {
     return false;
   }
-  let expected_method = if (input == output) { 0 } else if (output == 2 * input) { 1 } else if (output > input) { 2 } else { 3 };
-  if (previous.method != expected_method) {
+  let expected_method = if input == output { 0 } else if output == 2 * input { 1 } else if output > input { 2 } else { 3 };
+  if previous.method != expected_method {
     return false;
   }
-  let up = if (expected_method == 2) { 1 } else { 0 };
+  let up = if expected_method == 2 { 1 } else { 0 };
   return previous.ratio_q16 == ((input << 16 + up) + output - 1) / output;
 }
 
 function valid_filter(previous: State): bool {
-  if (previous.delay < 0 || previous.delay >= previous.input_rate) {
+  if previous.delay < 0 || previous.delay >= previous.input_rate {
     return false;
   }
-  if (previous.method != 3) {
+  if previous.method != 3 {
     return true;
   }
   let (order, fractions, coefficients) = down_configuration(previous.input_rate, previous.output_rate);
@@ -343,7 +343,7 @@ function valid_filter(previous: State): bool {
 
 function valid_input(input: [i32]): bool {
   for sample in input {
-    if (sample < -32768 || sample > 32767) {
+    if sample < -32768 || sample > 32767 {
       return false;
     }
   }
@@ -355,21 +355,21 @@ function valid_state(previous: State): bool {
 }
 
 pub function process_into(own previous: State, input: [i32], own output: i32[]): Result[(State, i32[]), pcm.AudioError] {
-  if (!valid_state(previous)) {
+  if !valid_state(previous) {
     return Err(pcm.Header);
   }
-  if (input.len() < previous.input_rate || input.len() > previous.input_rate * 60) {
+  if input.len() < previous.input_rate || input.len() > previous.input_rate * 60 {
     return Err(pcm.Limit);
   }
   let numerator = input.len() * previous.output_rate;
-  if (numerator % previous.input_rate != 0) {
+  if numerator % previous.input_rate != 0 {
     return Err(pcm.Header);
   }
   let count = numerator / previous.input_rate;
-  if (output.len() < count) {
+  if output.len() < count {
     return Err(pcm.Buffer);
   }
-  if (!valid_input(input)) {
+  if !valid_input(input) {
     return Err(pcm.Sample);
   }
   let input_rate = previous.input_rate;

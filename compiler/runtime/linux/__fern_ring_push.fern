@@ -5,19 +5,19 @@ function __fern_ring_push(blk: usize, op: i32, fd: i32, events: i32, ud: i64, ta
   let mask = __load_i32(blk + 40) as i64;
   let n = __load_i32(blk + 64) as i64;
   let tail = __load_i32(tailp) as i64 & 4294967295 as i64;
-  if ((tail - (__load_i32(headp) as i64 & 4294967295 as i64) & 4294967295 as i64) >= n) {
+  if (tail - (__load_i32(headp) as i64 & 4294967295 as i64) & 4294967295 as i64) >= n {
     let flushed = __fern_ring_flush(blk);
-    if (flushed < 0) {
+    if flushed < 0 {
       return flushed;
     }
-    if ((tail - (__load_i32(headp) as i64 & 4294967295 as i64) & 4294967295 as i64) >= n) {
+    if (tail - (__load_i32(headp) as i64 & 4294967295 as i64) & 4294967295 as i64) >= n {
       return -16;
     }
   }
   let idx = tail & mask;
   let e = __load_i64(blk + 24) as usize + idx as usize * 64;
   let z = 0;
-  while (z < 8) {
+  while z < 8 {
     __store_i64(e + z as usize * 8, 0);
     z += 1;
   }

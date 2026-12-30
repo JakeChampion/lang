@@ -4,7 +4,7 @@ import "std/codec";
 import "std/crypto/x25519";
 
 function shown(r: Result[u8[], x25519.X25519Error]): string {
-  match (r) {
+  match r {
     Ok(b) => {
       return hex.encode(b);
     },
@@ -43,7 +43,7 @@ function test_iterated_once(): test.TestOutcome {
 }
 
 function test_public_keys(): test.TestOutcome {
-  if (shown(x25519.public_key(alice())) != "8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a") {
+  if shown(x25519.public_key(alice())) != "8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a" {
     return test.fail("alice's public key");
   }
   return test.assert_eq(shown(x25519.public_key(bob())), "de9edb7d7b7dc1b4d35b61c2ece435373f8343c85b78674dadfc7e146f882b4f");
@@ -51,7 +51,7 @@ function test_public_keys(): test.TestOutcome {
 
 function test_exchange(): test.TestOutcome {
   let shared = "4a5d9d5ba4ce2de1728e3bf480350f25e07e21c947d19e3376f09b3c1e161742";
-  if (shown(x25519.x25519(alice(), __codec_bytes(hex.decode("de9edb7d7b7dc1b4d35b61c2ece435373f8343c85b78674dadfc7e146f882b4f")))) != shared) {
+  if shown(x25519.x25519(alice(), __codec_bytes(hex.decode("de9edb7d7b7dc1b4d35b61c2ece435373f8343c85b78674dadfc7e146f882b4f")))) != shared {
     return test.fail("alice's side");
   }
   return test.assert_eq(shown(x25519.x25519(bob(), __codec_bytes(hex.decode("8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a")))), shared);
@@ -66,14 +66,14 @@ function test_non_canonical(): test.TestOutcome {
 
 function test_low_order(): test.TestOutcome {
   let refused = "x25519: the peer key is of low order";
-  if (shown(x25519.x25519(alice(), __codec_bytes(hex.decode("0000000000000000000000000000000000000000000000000000000000000000")))) != refused) {
+  if shown(x25519.x25519(alice(), __codec_bytes(hex.decode("0000000000000000000000000000000000000000000000000000000000000000")))) != refused {
     return test.fail("u = 0 was not refused");
   }
   return test.assert_eq(shown(x25519.x25519(alice(), __codec_bytes(hex.decode("0100000000000000000000000000000000000000000000000000000000000000")))), refused);
 }
 
 function test_lengths(): test.TestOutcome {
-  if (shown(x25519.x25519(__codec_bytes(hex.decode("00")), alice())) != "x25519: the scalar is 1 bytes, want 32") {
+  if shown(x25519.x25519(__codec_bytes(hex.decode("00")), alice())) != "x25519: the scalar is 1 bytes, want 32" {
     return test.fail("a short scalar");
   }
   return test.assert_eq(shown(x25519.x25519(alice(), __codec_bytes(hex.decode("0001")))), "x25519: the point is 2 bytes, want 32");
@@ -90,11 +90,11 @@ function test_public_key_matches_ladder(): test.TestOutcome {
   ];
   for h in scalars {
     let k = __codec_bytes(hex.decode(h));
-    match (x25519.public_key(k)) {
+    match x25519.public_key(k) {
       Ok(pk) => {
-        match (x25519.x25519(k, nine)) {
+        match x25519.x25519(k, nine) {
           Ok(lad) => {
-            if (hex.encode(pk) != hex.encode(lad)) {
+            if hex.encode(pk) != hex.encode(lad) {
               return test.fail("public_key(" + h + ") is " + hex.encode(pk) + ", the ladder's " + hex.encode(lad));
             }
           },
@@ -126,7 +126,7 @@ function main(): i32 {
 }
 
 function __codec_bytes(value: Result[u8[], codec.DecodeError]): u8[] {
-  match (value) {
+  match value {
     Ok(bytes) => {
       return bytes;
     },

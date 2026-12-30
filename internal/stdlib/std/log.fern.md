@@ -91,7 +91,7 @@ pub enum Level { Trace, Debug, Info, Warn, Error }
 ```fern
 <<4 pub function level_name(level: Level): string>>=
 pub function level_name(level: Level): string {
-  return match (level) {
+  return match level {
     Trace => "TRACE",
     Debug => "DEBUG",
     Info => "INFO",
@@ -194,7 +194,7 @@ pub function (e: LogEntry) int(key: string, val: i32): LogEntry {
 
 pub function (e: LogEntry) bool(key: string, val: bool): LogEntry {
   let vs = "false";
-  if (val) {
+  if val {
     vs = "true";
   }
   let t = e.text + " " + __text_key(key) + "=" + vs;
@@ -203,14 +203,14 @@ pub function (e: LogEntry) bool(key: string, val: bool): LogEntry {
 }
 
 pub function (e: LogEntry) render(msg: string): string {
-  if (e.level < e.min_level) {
+  if e.level < e.min_level {
     return "";
   }
   return __line(e, msg) + "\n";
 }
 
 pub function (e: LogEntry) emit(msg: string): () {
-  if (e.level < e.min_level) {
+  if e.level < e.min_level {
     return;
   }
   let sink = e.sink;
@@ -223,7 +223,7 @@ pub function (e: LogEntry) emit(msg: string): () {
 ```fern
 <<10 function __line(e: LogEntry, msg: string): string>>=
 function __line(e: LogEntry, msg: string): string {
-  if (e.is_json) {
+  if e.is_json {
     return "{\"level\":\"" + level_name(e.level) + "\",\"msg\":\"" + json.escape(msg) + "\"" + e.json + "}";
   }
   return "[" + level_name(e.level) + "] " + __text_escaped(msg, false) + e.text;
@@ -245,24 +245,24 @@ function __text_special(b: i32, quoted: bool): bool {
 function __text_escaped(s: string, quoted: bool): string {
   let n = s.len();
   let i = 0;
-  while (i < n && !__text_special(s[i] as i32, quoted)) {
+  while i < n && !__text_special(s[i] as i32, quoted) {
     i += 1;
   }
-  if (i == n) {
+  if i == n {
     return s;
   }
   let out: u8[] = [];
   for at in 0..n {
     let b = s[at] as i32;
-    if (!__text_special(b, quoted)) {
+    if !__text_special(b, quoted) {
       out = out.append(b as u8);
-    } else if (b == 10) {
+    } else if b == 10 {
       out = out.append(b'\\').append(b'n');
-    } else if (b == 13) {
+    } else if b == 13 {
       out = out.append(b'\\').append(b'r');
-    } else if (b == 9) {
+    } else if b == 9 {
       out = out.append(b'\\').append(b't');
-    } else if (b == 34 || b == 92) {
+    } else if b == 34 || b == 92 {
       out = out.append(b'\\').append(b as u8);
     } else {
       out = out.append(b'\\').append(b'x').append(LOG_HEX[b >> 4] as u8).append(LOG_HEX[b & 15] as u8);
@@ -276,12 +276,12 @@ function __text_value(val: string): string {
   let n = val.len();
   let plain = n > 0;
   let i = 0;
-  while (plain && i < n) {
+  while plain && i < n {
     let b = val[i] as i32;
     plain = b > 32 && b != 127 && b != 34 && b != 92 && b != 61;
     i += 1;
   }
-  if (plain) {
+  if plain {
     return val;
   }
   return "\"" + __text_escaped(val, true) + "\"";

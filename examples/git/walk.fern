@@ -34,14 +34,14 @@ pub function node(g: Graph, hash: string): (Graph, Node) {
     return (g, n);
   }
   let pos = commitgraph.position(g.cg, hash);
-  if (pos >= 0) {
+  if pos >= 0 {
     let e = commitgraph.entry(g.cg, pos);
     let n = Node { parents: e.parents, tree: e.tree, time: e.time, ok: true, commit: log.commit_of(hash, []), pos: pos, generation: e.generation, loaded: false };
     return (Graph { ...g, nodes: g.nodes.insert(hash, n) }, n);
   }
   let got = store.read(g.store, hash);
-  let n = match (got.object) {
-    Ok(o) => if (o.kind == "commit") { node_of(got.store, hash, o.body) } else { missing(hash) },
+  let n = match got.object {
+    Ok(o) => if o.kind == "commit" { node_of(got.store, hash, o.body) } else { missing(hash) },
     Err(_) => missing(hash),
   };
   return (Graph { ...g, store: got.store, nodes: g.nodes.insert(hash, n) }, n);
@@ -50,11 +50,11 @@ pub function node(g: Graph, hash: string): (Graph, Node) {
 // The commit `hash` with its content, for its text.
 pub function commit(g_in: Graph, hash: string): (Graph, log.Commit) {
   let (g, n) = node(g_in, hash);
-  if (n.loaded || !n.ok) {
+  if n.loaded || !n.ok {
     return (g, n.commit);
   }
   let got = store.read(g.store, hash);
-  let body: u8[] = match (got.object) {
+  let body: u8[] = match got.object {
     Ok(o) => o.body,
     Err(_) => [],
   };
@@ -65,7 +65,7 @@ pub function commit(g_in: Graph, hash: string): (Graph, log.Commit) {
 // The node of the commit `hash` with the content `body`.
 pub function node_of(s: store.Store, hash: string, body: u8[]): Node {
   let c = log.commit_of(hash, body);
-  let parents = if (store.at_edge(s, hash)) { [] } else { c.parents };
+  let parents = if store.at_edge(s, hash) { [] } else { c.parents };
   return Node { parents: parents, tree: c.tree, time: c.committer.time, ok: true, commit: c, pos: -1, generation: commitgraph.INFINITY, loaded: true };
 }
 
@@ -90,9 +90,9 @@ const RESULT: i32 = 8;
 function put(q: Queued[], c: Queued): Queued[] {
   let lo = 0;
   let hi = q.len();
-  while (lo < hi) {
+  while lo < hi {
     let mid = lo + (hi - lo) / 2;
-    if (q[mid].time > c.time || q[mid].time == c.time && q[mid].order < c.order) {
+    if q[mid].time > c.time || q[mid].time == c.time && q[mid].order < c.order {
       lo = mid + 1;
     } else {
       hi = mid;
@@ -126,12 +126,12 @@ function paint(g_in: Graph, one: string, twos: string[]): (Graph, string[], Map[
     counter += 1;
   }
   let found: Queued[] = [];
-  while (q.any((c: Queued): bool => (flag(flags, c.hash) & STALE) == 0)) {
+  while q.any((c: Queued): bool => (flag(flags, c.hash) & STALE) == 0) {
     let c = q[0];
     q = array.slice(q, 1, q.len());
     let f = flag(flags, c.hash) & (PARENT1 | PARENT2 | STALE);
-    if (f == (PARENT1 | PARENT2)) {
-      if ((flag(flags, c.hash) & RESULT) == 0) {
+    if f == (PARENT1 | PARENT2) {
+      if (flag(flags, c.hash) & RESULT) == 0 {
         flags = flags.insert(c.hash, flag(flags, c.hash) | RESULT);
         found = put(found, c);
       }
@@ -140,10 +140,10 @@ function paint(g_in: Graph, one: string, twos: string[]): (Graph, string[], Map[
     let (g3, n) = node(g, c.hash);
     g = g3;
     for p in n.parents {
-      if ((flag(flags, p) & f) != f) {
+      if (flag(flags, p) & f) != f {
         let (g4, pn) = node(g, p);
         g = g4;
-        if (pn.ok) {
+        if pn.ok {
           flags = flags.insert(p, flag(flags, p) | f);
           q = put(q, Queued { hash: p, time: pn.time, order: counter });
           counter += 1;
@@ -160,7 +160,7 @@ function paint(g_in: Graph, one: string, twos: string[]): (Graph, string[], Map[
 
 // True if `a` reaches `b`.
 pub function reaches(g_in: Graph, a: string, b: string): (Graph, bool) {
-  if (a == b) {
+  if a == b {
     return (g_in, true);
   }
   let g = g_in;
@@ -168,24 +168,24 @@ pub function reaches(g_in: Graph, a: string, b: string): (Graph, bool) {
   let todo: string[] = [a];
   let (gb, nb) = node(g, b);
   g = gb;
-  while (todo.len() > 0) {
+  while todo.len() > 0 {
     let h = todo[todo.len() - 1];
     todo = array.slice(todo, 0, todo.len() - 1);
     let (g2, n) = node(g, h);
     g = g2;
     for p in n.parents {
-      if (p == b) {
+      if p == b {
         return (g, true);
       }
-      if (!seen.contains(p)) {
+      if !seen.contains(p) {
         seen = seen.insert(p, true);
         let (g3, pn) = node(g, p);
         g = g3;
         // A commit with a lower generation number than `b` cannot reach it.
-        if (pn.generation < nb.generation && nb.generation != commitgraph.INFINITY) {
+        if pn.generation < nb.generation && nb.generation != commitgraph.INFINITY {
           continue;
         }
-        if (pn.time >= nb.time - 86400) {
+        if pn.time >= nb.time - 86400 {
           todo = todo.append(p);
         } else {
           todo = [p].concat(todo);
@@ -201,7 +201,7 @@ pub function reaches(g_in: Graph, a: string, b: string): (Graph, bool) {
 pub function merge_bases(g_in: Graph, one: string, twos: string[]): (Graph, string[]) {
   let g = g_in;
   for t in twos {
-    if (t == one) {
+    if t == one {
       return (g, [one]);
     }
   }
@@ -209,13 +209,13 @@ pub function merge_bases(g_in: Graph, one: string, twos: string[]): (Graph, stri
   g = g1;
   let result: Queued[] = [];
   for h in painted {
-    if ((flag(flags, h) & STALE) == 0) {
+    if (flag(flags, h) & STALE) == 0 {
       let (g2, n) = node(g, h);
       g = g2;
       result = put(result, Queued { hash: h, time: n.time, order: result.len() });
     }
   }
-  if (result.len() <= 1) {
+  if result.len() <= 1 {
     return (g, result.map((c: Queued): string => c.hash));
   }
   // A base that another base reaches is not a merge base.
@@ -223,13 +223,13 @@ pub function merge_bases(g_in: Graph, one: string, twos: string[]): (Graph, stri
   for i in 0..result.len() {
     let redundant = false;
     for j in 0..result.len() {
-      if (i != j && !redundant) {
+      if i != j && !redundant {
         let (g3, r) = reaches(g, result[j].hash, result[i].hash);
         g = g3;
         redundant = r;
       }
     }
-    if (!redundant) {
+    if !redundant {
       kept = put(kept, result[i]);
     }
   }

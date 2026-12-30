@@ -45,11 +45,11 @@ pub struct Passage { text: string, x: i32, y: i32, width: i32, height: i32 }
 // True for the bytes of a PDF file: `%PDF` is in the first 1024 bytes,
 // and the bytes do not start as a ZIP archive does.
 function is_pdf(bytes: [u8]): bool {
-  if (bytes.len() >= 2 && bytes[0] == b'P' && bytes[1] == b'K') {
+  if bytes.len() >= 2 && bytes[0] == b'P' && bytes[1] == b'K' {
     return false;
   }
   for at in 0..(bytes.len() - 3).min(1024) {
-    if (bytes[at] == b'%' && bytes[at + 1] == b'P' && bytes[at + 2] == b'D' && bytes[at + 3] == b'F') {
+    if bytes[at] == b'%' && bytes[at + 1] == b'P' && bytes[at + 2] == b'D' && bytes[at + 3] == b'F' {
       return true;
     }
   }
@@ -63,7 +63,7 @@ function spares_of(fonts: page.Fonts): pdfbook.Spare[] {
   let out: pdfbook.Spare[] = [];
   for k in 0..fonts.fonts.len() {
     let name = fonts.families[k];
-    let family = if (name == "serif") { font.Serif } else if (name == "monospace") { font.Mono } else { font.Sans };
+    let family = if name == "serif" { font.Serif } else if name == "monospace" { font.Mono } else { font.Sans };
     out = out.append(pdfbook.Spare { family: family, bold: fonts.weights[k] >= 600, italic: fonts.italics[k], program: fonts.fonts[k] });
   }
   return out;
@@ -82,8 +82,8 @@ pub enum Refused {
 // a PDF file, and the document waits `wait` milliseconds for it.
 // `password` is the password of an encrypted PDF file.
 pub function open(bytes: u8[], fonts: page.Fonts, m: Room, wait: i32, password: string): Result[Reading, Refused] {
-  if (is_pdf(bytes)) {
-    return match (pdfbook.open_with(bytes, spares_of(fonts), m.pixels(), wait, password)) {
+  if is_pdf(bytes) {
+    return match pdfbook.open_with(bytes, spares_of(fonts), m.pixels(), wait, password) {
       Ok(r) => Ok(Pdf(r)),
       Err(pdfbook.Locked) => Err(Locked),
       Err(pdfbook.Broken(why)) => Err(Broken(why)),
@@ -93,7 +93,7 @@ pub function open(bytes: u8[], fonts: page.Fonts, m: Room, wait: i32, password: 
 }
 
 pub function (d: Reading) title(): string {
-  return match (d) {
+  return match d {
     Epub(r) => r.book.metadata.title,
     Pdf(r) => r.title,
   };
@@ -101,7 +101,7 @@ pub function (d: Reading) title(): string {
 
 // The text that identifies the document for the saved place.
 pub function (d: Reading) id(): string {
-  return match (d) {
+  return match d {
     Epub(r) => r.book.metadata.identifier.replace("\n", " "),
     Pdf(r) => r.id,
   };
@@ -109,7 +109,7 @@ pub function (d: Reading) id(): string {
 
 // True for a document whose pages go from right to left.
 pub function (d: Reading) turns_left(): bool {
-  return match (d) {
+  return match d {
     Epub(r) => r.book.direction == "rtl",
     Pdf(_) => false,
   };
@@ -118,7 +118,7 @@ pub function (d: Reading) turns_left(): bool {
 // The part of the document that is open: the document of the spine of a
 // book. A PDF file is one part.
 pub function (d: Reading) part(): i32 {
-  return match (d) {
+  return match d {
     Epub(r) => r.chapter.spine,
     Pdf(_) => 0,
   };
@@ -126,7 +126,7 @@ pub function (d: Reading) part(): i32 {
 
 // The index of the open page in its part.
 pub function (d: Reading) page(): i32 {
-  return match (d) {
+  return match d {
     Epub(r) => r.page,
     Pdf(r) => r.page,
   };
@@ -134,7 +134,7 @@ pub function (d: Reading) page(): i32 {
 
 // The count of the pages of the open part.
 pub function (d: Reading) count(): i32 {
-  return match (d) {
+  return match d {
     Epub(r) => r.count(),
     Pdf(r) => r.count(),
   };
@@ -142,7 +142,7 @@ pub function (d: Reading) count(): i32 {
 
 // The count of the entries of the table of contents.
 pub function (d: Reading) entry_count(): i32 {
-  return match (d) {
+  return match d {
     Epub(r) => r.book.toc.len(),
     Pdf(r) => r.outline.len(),
   };
@@ -150,7 +150,7 @@ pub function (d: Reading) entry_count(): i32 {
 
 // The entry `k` of the table of contents.
 pub function (d: Reading) entry_at(k: i32): Entry {
-  return match (d) {
+  return match d {
     Epub(r) => Entry { title: r.book.toc[k].title, depth: r.book.toc[k].depth },
     Pdf(r) => Entry { title: r.outline[k].title, depth: r.outline[k].depth },
   };
@@ -158,7 +158,7 @@ pub function (d: Reading) entry_at(k: i32): Entry {
 
 // The entry of the table of contents that the open page is in, or -1.
 pub function (d: Reading) entry(): i32 {
-  return match (d) {
+  return match d {
     Epub(r) => r.entry(),
     Pdf(r) => r.entry(),
   };
@@ -169,12 +169,12 @@ pub function (d: Reading) entry(): i32 {
 // document.
 pub function (d: Reading) part_title(): string {
   let k = d.entry();
-  return if (k >= 0) { d.entry_at(k).title } else { d.title() };
+  return if k >= 0 { d.entry_at(k).title } else { d.title() };
 }
 
 // The document at the entry `k` of the table of contents.
 pub function (own d: Reading) at_entry(k: i32): Reading {
-  return match (d) {
+  return match d {
     Epub(r) => Epub(r.at_entry(k)),
     Pdf(r) => Pdf(r.at_entry(k)),
   };
@@ -182,7 +182,7 @@ pub function (own d: Reading) at_entry(k: i32): Reading {
 
 // The document at the next page. The last page stays.
 pub function (own d: Reading) next(): Reading {
-  return match (d) {
+  return match d {
     Epub(r) => Epub(r.next()),
     Pdf(r) => Pdf(r.next()),
   };
@@ -190,7 +190,7 @@ pub function (own d: Reading) next(): Reading {
 
 // The document at the page before. The first page stays.
 pub function (own d: Reading) previous(): Reading {
-  return match (d) {
+  return match d {
     Epub(r) => Epub(r.previous()),
     Pdf(r) => Pdf(r.previous()),
   };
@@ -200,7 +200,7 @@ pub function (own d: Reading) previous(): Reading {
 // stays, with false, at its end. A PDF file goes to its next page that
 // has text.
 pub function (own d: Reading) spoken_next(): (Reading, bool) {
-  match (d) {
+  match d {
     Epub(r) => {
       let to = r.next();
       let moved = to.chapter.spine != r.chapter.spine || to.page != r.page;
@@ -217,7 +217,7 @@ pub function (own d: Reading) spoken_next(): (Reading, bool) {
 // the picture of the open page of a PDF file, or a search looks in the
 // other documents of a book.
 pub function (d: Reading) busy(): bool {
-  return match (d) {
+  return match d {
     Epub(r) => r.seeks(),
     Pdf(r) => r.busy(),
   };
@@ -228,7 +228,7 @@ pub function (d: Reading) busy(): bool {
 // milliseconds for the worker at most. The search of a book reads one
 // more document.
 pub function (own d: Reading) settled(ms: i32): Reading {
-  return match (d) {
+  return match d {
     Epub(r) => Epub(r.sought()),
     Pdf(r) => Pdf(r.settled(ms)),
   };
@@ -236,7 +236,7 @@ pub function (own d: Reading) settled(ms: i32): Reading {
 
 // Stops the worker of the document.
 pub function (own d: Reading) closed(): () {
-  match (d) {
+  match d {
     Epub(_) => {},
     Pdf(r) => {
       r.closed();
@@ -246,7 +246,7 @@ pub function (own d: Reading) closed(): () {
 
 // The document for the column `m`, at the place that it has.
 pub function (own d: Reading) resized(m: Room): Reading {
-  return match (d) {
+  return match d {
     Epub(r) => Epub(r.resized(m.view())),
     Pdf(r) => Pdf(r.resized(m.pixels())),
   };
@@ -255,7 +255,7 @@ pub function (own d: Reading) resized(m: Room): Reading {
 // The place of the document. For a PDF file, the document of the spine
 // is the index of the page.
 pub function (d: Reading) mark(): book.Mark {
-  return match (d) {
+  return match d {
     Epub(r) => r.mark(),
     Pdf(r) => book.Mark { spine: r.page, place: page.Place { block: 0, at: 0 } },
   };
@@ -264,7 +264,7 @@ pub function (d: Reading) mark(): book.Mark {
 // The document at the place `m`. A place that the document does not
 // have changes nothing.
 pub function (own d: Reading) at_mark(m: book.Mark): Reading {
-  return match (d) {
+  return match d {
     Epub(r) => Epub(r.at_mark(m)),
     Pdf(r) => Pdf(r.at(m.spine)),
   };
@@ -272,7 +272,7 @@ pub function (own d: Reading) at_mark(m: book.Mark): Reading {
 
 // True when the place `m` is on the open page.
 pub function (d: Reading) holds(m: book.Mark): bool {
-  return match (d) {
+  return match d {
     Epub(r) => m.spine == r.chapter.spine && r.chapter.shaped.page_at(r.chapter.pages, m.place) == r.page,
     Pdf(r) => m.spine == r.page,
   };
@@ -285,7 +285,7 @@ const LABEL: i32 = 60;
 pub function brief(words: string): string {
   let line = words.replace("\n", " ").trim().to_owned();
   let cs = line.chars();
-  return if (cs.len() > LABEL) { utf8.encode_all(cs.take(LABEL)).trim_end() + "..." } else { line };
+  return if cs.len() > LABEL { utf8.encode_all(cs.take(LABEL)).trim_end() + "..." } else { line };
 }
 
 // A name for the open page, for a bookmark: the first words of the page.
@@ -294,15 +294,15 @@ pub function brief(words: string): string {
 pub function (d: Reading) label(m: Room): string {
   let cut = "";
   for p in d.passages(m) {
-    if (cut == "") {
+    if cut == "" {
       cut = brief(p.text);
     }
   }
   let number = "Page " + (d.page() + 1).to_string();
-  if (cut == "") {
+  if cut == "" {
     return number;
   }
-  return match (d) {
+  return match d {
     Epub(_) => cut,
     Pdf(_) => number + ": " + cut,
   };
@@ -310,7 +310,7 @@ pub function (d: Reading) label(m: Room): string {
 
 // The target of the link at the pixel (x, y) of the column, or "".
 pub function (d: Reading) link_at(x: i32, y: i32, m: Room): string {
-  return match (d) {
+  return match d {
     Epub(r) => r.link_at(x as f64 / m.scale(), y as f64 / m.scale()),
     Pdf(r) => r.link_at(x, y),
   };
@@ -319,7 +319,7 @@ pub function (d: Reading) link_at(x: i32, y: i32, m: Room): string {
 // The document at the target of the link `href`, and true. The document
 // stays, with false, for a target that is not in it.
 pub function (own d: Reading) followed(href: string): (Reading, bool) {
-  match (d) {
+  match d {
     Epub(r) => {
       if let Some(to) = r.followed(href) {
         return (Epub(to), true);
@@ -328,7 +328,7 @@ pub function (own d: Reading) followed(href: string): (Reading, bool) {
     },
     Pdf(r) => {
       let k = pdfbook.page_of(href);
-      if (k < 0 || k >= r.count()) {
+      if k < 0 || k >= r.count() {
         return (Pdf(r), false);
       }
       return (Pdf(r.at(k)), true);
@@ -340,7 +340,7 @@ pub function (own d: Reading) followed(href: string): (Reading, bool) {
 // (0, 0) for a page of a PDF file that is larger than the column, after
 // the person moved it.
 pub function (d: Reading) corner(): (i32, i32) {
-  return match (d) {
+  return match d {
     Epub(_) => (0, 0),
     Pdf(r) => (r.left, r.top),
   };
@@ -349,7 +349,7 @@ pub function (d: Reading) corner(): (i32, i32) {
 // The document with the pixel (left, top) of its page at the top left
 // corner of the column, or with the nearest pixel that the page has.
 pub function (own d: Reading) moved(left: i32, top: i32): Reading {
-  return match (d) {
+  return match d {
     Epub(r) => Epub(r),
     Pdf(r) => Pdf(r.moved(left, top)),
   };
@@ -361,7 +361,7 @@ pub function (own d: Reading) moved(left: i32, top: i32): Reading {
 // start. Each page then shows the places of the query. A query of
 // spaces is no query. `seeks` is true while the search is not complete.
 pub function (own d: Reading) searched(query: string, step: i32): Reading {
-  return match (d) {
+  return match d {
     Epub(r) => Epub(r.searched(query, step)),
     Pdf(r) => Pdf(r.searched(query, step)),
   };
@@ -369,7 +369,7 @@ pub function (own d: Reading) searched(query: string, step: i32): Reading {
 
 // True when the last search found no page.
 pub function (d: Reading) missed(): bool {
-  return match (d) {
+  return match d {
     Epub(r) => r.missed,
     Pdf(r) => r.missed,
   };
@@ -377,7 +377,7 @@ pub function (d: Reading) missed(): bool {
 
 // True while a search looks for a page.
 pub function (d: Reading) seeks(): bool {
-  return match (d) {
+  return match d {
     Epub(r) => r.seeks(),
     Pdf(r) => r.seek != 0,
   };
@@ -385,7 +385,7 @@ pub function (d: Reading) seeks(): bool {
 
 // True for a page that is wider than the column.
 pub function (d: Reading) wide(): bool {
-  return match (d) {
+  return match d {
     Epub(_) => false,
     Pdf(r) => r.wide(),
   };
@@ -396,7 +396,7 @@ pub function (d: Reading) wide(): bool {
 // page when no line of the passage shows.
 pub function (d: Reading) passages(m: Room): Passage[] {
   let out: Passage[] = [];
-  match (d) {
+  match d {
     Epub(r) => {
       let s = m.scale();
       for p in r.passages() {
@@ -415,7 +415,7 @@ pub function (d: Reading) passages(m: Room): Passage[] {
 // True for a document whose text a person can select: a book, and a
 // page of a PDF file that has the places of its words.
 pub function (d: Reading) selects(): bool {
-  return match (d) {
+  return match d {
     Epub(_) => true,
     Pdf(r) => r.words.len() > 0,
   };
@@ -431,7 +431,7 @@ function page_range(at: (i32, i32)): book.Range {
 // no row of text. A range of a PDF file is a range of the text of the
 // open page.
 pub function (d: Reading) word_at(m: Room, x: i32, y: i32): Option[book.Range] {
-  return match (d) {
+  return match d {
     Epub(r) => r.word_at(x as f64 / m.scale(), y as f64 / m.scale()),
     Pdf(r) => r.word_at(x, y).map((at: (i32, i32)): book.Range => page_range(at)),
   };
@@ -439,7 +439,7 @@ pub function (d: Reading) word_at(m: Room, x: i32, y: i32): Option[book.Range] {
 
 // The text of the range `g` of the open document.
 pub function (d: Reading) text_of(g: book.Range): string {
-  return match (d) {
+  return match d {
     Epub(r) => r.text_of(g),
     Pdf(r) => r.text_of(g.from.at, g.to.at),
   };
@@ -458,7 +458,7 @@ function rects_of(boxes: book.Box[], s: f64): Rect[] {
 
 // The rectangles of the range `g` on the open page.
 pub function (d: Reading) rects(m: Room, g: book.Range): Rect[] {
-  return match (d) {
+  return match d {
     Epub(r) => rects_of(r.boxes_of(g), m.scale()),
     Pdf(r) => r.rects_of(g.from.at, g.to.at).map((l: pdfbook.Line): Rect => Rect { x: l.x, y: l.y, width: l.width, height: l.height }),
   };
@@ -472,7 +472,7 @@ pub struct Saying { text: string, rects: Rect[], language: string }
 // The text of the open page in the parts that a voice reads.
 pub function (d: Reading) sayings(m: Room): Saying[] {
   let out: Saying[] = [];
-  match (d) {
+  match d {
     Epub(r) => {
       for s in r.sayings() {
         out = out.append(Saying { text: s.text, rects: rects_of(r.said(s), m.scale()), language: s.language });
@@ -490,8 +490,8 @@ pub function (d: Reading) sayings(m: Room): Saying[] {
 // The rectangles of the part `k` of the open page for a voice. No part
 // has the number -1.
 function (d: Reading) said(m: Room, k: i32): Rect[] {
-  let all = if (k >= 0) { d.sayings(m) } else { [] };
-  return if (k >= 0 && k < all.len()) { all[k].rects } else { [] };
+  let all = if k >= 0 { d.sayings(m) } else { [] };
+  return if k >= 0 && k < all.len() { all[k].rects } else { [] };
 }
 
 // The parts of the text of the open document that have a colour behind
@@ -547,7 +547,7 @@ const OVER: i32 = 112;
 // it. A page of a PDF file has the colours of the day of `tints` over
 // it.
 pub function (d: Reading) draw(f: draw.Frame, own painter: paint.Painter, x: i32, y: i32, m: Room, mark: Mark, tints: Tints): paint.Painter {
-  match (d) {
+  match d {
     Epub(r) => {
       d.lit(f, x, y, m, tints);
       for q in d.said(m, mark.said) {

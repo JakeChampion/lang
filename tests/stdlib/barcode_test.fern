@@ -7,7 +7,7 @@ import "std/utf8";
 // The widths of the symbol of `text` with one digit for each width, or the
 // message of the error.
 function widths(kind: barcode.Kind, text: string): string {
-  return match (barcode.encode(kind, text)) {
+  return match barcode.encode(kind, text) {
     Ok(w) => w.map((x: u8): string => (x as i32).to_string()).join(""),
     Err(e) => e.to_string(),
   };
@@ -21,7 +21,7 @@ function line_of(w: string, scale: f64, quiet: f64, spread: f64): f64[] {
   let b = w.as_bytes();
   for i in 0..b.len() {
     let width = (b[i] as i32 - 48) as f64;
-    runs = runs.append((if (i % 2 == 0) { width + spread } else { width - spread }) * scale);
+    runs = runs.append((if i % 2 == 0 { width + spread } else { width - spread }) * scale);
   }
   return runs.append(quiet * scale);
 }
@@ -44,7 +44,7 @@ function backwards(runs: [f64]): f64[] {
 function shown(found: [barcode.Span]): string {
   let out: string[] = [];
   for s in found {
-    out = out.append(f"{s.reading.kind.name()} [{s.reading.text}] {s.first}+{s.count}{if (s.reversed) { " <" } else { "" }}");
+    out = out.append(f"{s.reading.kind.name()} [{s.reading.text}] {s.first}+{s.count}{if s.reversed { " <" } else { "" }}");
   }
   return out.join(" | ");
 }
@@ -68,7 +68,7 @@ function test_ean_widths(): test.TestOutcome {
     (barcode.Kind.UpcA, "72527273070", "11113122122123121221312212211111131214113211131232111114111"),
   ];
   for (kind, text, want) in cases {
-    if (widths(kind, text) != want) {
+    if widths(kind, text) != want {
       return test.fail(f"{kind.name()} {text}: got {widths(kind, text)}");
     }
   }
@@ -90,7 +90,7 @@ function test_ean13_first_digit(): test.TestOutcome {
     ("901234567890", "11132111222221214112311123111111111413121213311232111114111"),
   ];
   for (text, want) in cases {
-    if (widths(barcode.Kind.Ean13, text) != want) {
+    if widths(barcode.Kind.Ean13, text) != want {
       return test.fail(f"{text}: got {widths(barcode.Kind.Ean13, text)}");
     }
   }
@@ -107,7 +107,7 @@ function test_upc_e_widths(): test.TestOutcome {
     ("0123453", "111122222121411231112311411111111"),
   ];
   for (text, want) in cases {
-    if (widths(barcode.Kind.UpcE, text) != want) {
+    if widths(barcode.Kind.UpcE, text) != want {
       return test.fail(f"{text}: got {widths(barcode.Kind.UpcE, text)}");
     }
   }
@@ -129,7 +129,7 @@ function test_upc_e_to_upc_a(): test.TestOutcome {
   ];
   for (text, want) in cases {
     let got = barcode.upc_e_to_upc_a(text);
-    if (got != Some(want)) {
+    if got != Some(want) {
       return test.fail(f"{text}: got {got.unwrap_or("none")}");
     }
   }
@@ -152,7 +152,7 @@ function test_code128_widths(): test.TestOutcome {
     ("1234567", "2112321122321311233311211141313121311321312331112"),
   ];
   for (text, want) in cases {
-    if (widths(barcode.Kind.Code128, text) != want) {
+    if widths(barcode.Kind.Code128, text) != want {
       return test.fail(f"{text}: got {widths(barcode.Kind.Code128, text)}");
     }
   }
@@ -165,7 +165,7 @@ function test_code39_widths(): test.TestOutcome {
     ("A1 $/+%.", "131131311131111311313113111131133111311113131311111313111311131113131111131313113311113111131131311"),
   ];
   for (text, want) in cases {
-    if (widths(barcode.Kind.Code39, text) != want) {
+    if widths(barcode.Kind.Code39, text) != want {
       return test.fail(f"{text}: got {widths(barcode.Kind.Code39, text)}");
     }
   }
@@ -188,10 +188,10 @@ function test_text_with_check_digit(): test.TestOutcome {
     (barcode.Kind.UpcA, "03600029145", "036000291452", "036000291453"),
   ];
   for (kind, short, full, wrong) in cases {
-    if (widths(kind, full) != widths(kind, short)) {
+    if widths(kind, full) != widths(kind, short) {
       return test.fail(f"{kind.name()}: {full} and {short} have different widths");
     }
-    if (widths(kind, wrong) != "barcode: the last digit is not the check digit") {
+    if widths(kind, wrong) != "barcode: the last digit is not the check digit" {
       return test.fail(f"{kind.name()} {wrong}: got {widths(kind, wrong)}");
     }
   }
@@ -223,7 +223,7 @@ function test_errors(): test.TestOutcome {
     (barcode.Kind.Code39, "*A", "barcode: the symbology does not permit the byte at index 0"),
   ];
   for (kind, text, want) in cases {
-    if (widths(kind, text) != want) {
+    if widths(kind, text) != want {
       return test.fail(f"{kind.name()} [{text}]: got {widths(kind, text)}");
     }
   }
@@ -231,15 +231,15 @@ function test_errors(): test.TestOutcome {
 }
 
 function test_error_values(): test.TestOutcome {
-  let got = match (barcode.encode(barcode.Kind.Ean8, "12")) {
+  let got = match barcode.encode(barcode.Kind.Ean8, "12") {
     Err(Length(n)) => f"length {n}",
     _ => "other",
   };
-  let bad = match (barcode.encode(barcode.Kind.Code39, "AB_")) {
+  let bad = match barcode.encode(barcode.Kind.Code39, "AB_") {
     Err(Character(i)) => f"character {i}",
     _ => "other",
   };
-  let check = match (barcode.encode(barcode.Kind.Ean8, "96385070")) {
+  let check = match barcode.encode(barcode.Kind.Ean8, "96385070") {
     Err(Check()) => "check",
     _ => "other",
   };
@@ -247,7 +247,7 @@ function test_error_values(): test.TestOutcome {
 }
 
 function test_modules(): test.TestOutcome {
-  let small = barcode.modules([1u8, 2u8, 3u8, 1u8]).map((b: bool): string => if (b) { "#" } else { "." }).join("");
+  let small = barcode.modules([1u8, 2u8, 3u8, 1u8]).map((b: bool): string => if b { "#" } else { "." }).join("");
   let Ok(ean13) = barcode.encode(barcode.Kind.Ean13, "590123412345") else {
     return test.fail("EAN-13");
   };
@@ -293,7 +293,7 @@ function test_module_widths(): test.TestOutcome {
     let w = widths(kind, text);
     for scale in [1.0, 1.5, 2.0, 2.37, 3.0, 7.5, 0.25] {
       let got = shown(barcode.line(line_of(w, scale, 10.0, 0.0)));
-      if (got != f"{kind.name()} [{want}] 1+{w.len()}") {
+      if got != f"{kind.name()} [{want}] 1+{w.len()}" {
         return test.fail(f"{kind.name()} {text} with {scale} pixels for each module: got {got}");
       }
     }
@@ -305,7 +305,7 @@ function test_backwards(): test.TestOutcome {
   for (kind, text, want) in samples() {
     let w = widths(kind, text);
     let got = shown(barcode.line(backwards(line_of(w, 2.0, 10.0, 0.0))));
-    if (got != f"{kind.name()} [{want}] 1+{w.len()} <") {
+    if got != f"{kind.name()} [{want}] 1+{w.len()} <" {
       return test.fail(f"{kind.name()} {text}: got {got}");
     }
   }
@@ -320,7 +320,7 @@ function test_spread(): test.TestOutcome {
     for spread in [0.4, -0.4, 0.2, 0.7, -0.7] {
       for runs in [line_of(w, 3.0, 10.0, spread), backwards(line_of(w, 3.0, 10.0, spread))] {
         let got = barcode.line(runs);
-        if (got.len() != 1 || got[0].reading.text != want || got[0].reading.kind.name() != kind.name()) {
+        if got.len() != 1 || got[0].reading.text != want || got[0].reading.kind.name() != kind.name() {
           return test.fail(f"{kind.name()} {text} with a spread of {spread}: got {shown(got)}");
         }
       }
@@ -366,7 +366,7 @@ function test_code128_values(): test.TestOutcome {
     let w = widths(barcode.Kind.Code128, text);
     for runs in [line_of(w, 2.0, 10.0, 0.0), backwards(line_of(w, 2.0, 10.0, 0.0))] {
       let got = barcode.line(runs);
-      if (got.len() != 1 || got[0].reading.text != text) {
+      if got.len() != 1 || got[0].reading.text != text {
         return test.fail(f"a text of {text.len()} bytes from the byte {text.as_bytes()[0]}: got {shown(got)}");
       }
     }
@@ -406,7 +406,7 @@ function test_code128_functions(): test.TestOutcome {
     ("the sets C and A", "2112321122321311233111411211241113232121412331112", "1234\x01A"),
   ];
   for (what, w, want) in cases {
-    if (reads(w) != f"Code 128 [{want}] 1+{w.len()}") {
+    if reads(w) != f"Code 128 [{want}] 1+{w.len()}" {
       return test.fail(f"{what}: got {reads(w)}");
     }
   }
@@ -426,7 +426,7 @@ function test_code39_characters(): test.TestOutcome {
     let w = widths(barcode.Kind.Code39, text);
     for runs in [line_of(w, 2.0, 10.0, 0.0), backwards(line_of(w, 2.0, 10.0, 0.0))] {
       let got = barcode.line(runs);
-      if (got.len() != 1 || got[0].reading.text != text) {
+      if got.len() != 1 || got[0].reading.text != text {
         return test.fail(f"[{text}]: got {shown(got)}");
       }
     }
@@ -449,7 +449,7 @@ function test_code39_full_ascii_pairs(): test.TestOutcome {
   ];
   for (code, ascii) in cases {
     let got = barcode.code39_to_ascii(code);
-    if (got != Some(ascii)) {
+    if got != Some(ascii) {
       return test.fail(f"{code}: got {got.unwrap_or("none")}");
     }
   }
@@ -473,13 +473,13 @@ function test_code39_full_ascii_round_trip(): test.TestOutcome {
     return test.fail("no Code 39 text for the 128 characters");
   };
   // The digits, the capital letters, `-`, `.` and the space are themselves.
-  if (code.len() != 39 + 2 * 89) {
+  if code.len() != 39 + 2 * 89 {
     return test.fail(f"the Code 39 text has {code.len()} characters");
   }
-  if (barcode.code39_to_ascii(code) != Some(text)) {
+  if barcode.code39_to_ascii(code) != Some(text) {
     return test.fail(f"the 128 characters do not come back from {code}");
   }
-  if (barcode.code39_from_ascii("$%/+-. ") != Some("/D/E/O/K-. ")) {
+  if barcode.code39_from_ascii("$%/+-. ") != Some("/D/E/O/K-. ") {
     return test.fail("the shift characters are not the pairs /D, /E, /O and /K");
   }
   if let Some(code) = barcode.code39_from_ascii("café") {
@@ -495,16 +495,16 @@ function test_code39_full_ascii_reading(): test.TestOutcome {
     return test.fail("no Code 39 text");
   };
   let found = barcode.line(line_of(widths(barcode.Kind.Code39, code), 2.0, 10.0, 0.0));
-  if (found.len() != 1 || found[0].reading.text != "F+E+R+N 39/A") {
+  if found.len() != 1 || found[0].reading.text != "F+E+R+N 39/A" {
     return test.fail(f"the reader gives {shown(found)}");
   }
-  if (found[0].reading.full_ascii() != Some("Fern 39!")) {
+  if found[0].reading.full_ascii() != Some("Fern 39!") {
     return test.fail("the reading does not give Fern 39!");
   }
   let plain = barcode.Reading { kind: barcode.Kind.Code39, text: "FERN-39" };
   let other = barcode.Reading { kind: barcode.Kind.Code128, text: "+A" };
   let broken = barcode.Reading { kind: barcode.Kind.Code39, text: "A+" };
-  if (plain.full_ascii() != None || other.full_ascii() != None || broken.full_ascii() != None) {
+  if plain.full_ascii() != None || other.full_ascii() != None || broken.full_ascii() != None {
     return test.fail("a reading that is not in the full ASCII form gives a text");
   }
   return test.pass();
@@ -515,10 +515,10 @@ function test_code39_ratio(): test.TestOutcome {
   for wide in [2.0, 2.5, 3.0, 3.5] {
     let runs: f64[] = [30.0];
     for c in w.as_bytes() {
-      runs = runs.append(if (c == 51u8) { wide * 2.0 } else { 2.0 });
+      runs = runs.append(if c == 51u8 { wide * 2.0 } else { 2.0 });
     }
     let got = shown(barcode.line(runs.append(30.0)));
-    if (got != f"Code 39 [FERN-39] 1+{w.len()}") {
+    if got != f"Code 39 [FERN-39] 1+{w.len()}" {
       return test.fail(f"a ratio of {wide}: got {got}");
     }
   }
@@ -628,7 +628,7 @@ function test_two_symbols(): test.TestOutcome {
 }
 
 function kind_at(runs: [f64], at: i32): string {
-  return match (barcode.read(runs, at)) {
+  return match barcode.read(runs, at) {
     Some(s) => f"{s.reading.text} {s.first}+{s.count}",
     None => "none",
   };
@@ -715,7 +715,7 @@ function test_damage(): test.TestOutcome {
     let cut = reads(part(w, 0, w.len() - 8));
     let wide = reads(part(w, 0, 20) + "7" + part(w, 21, w.len()));
     let less = reads(part(w, 0, 20) + part(w, 22, w.len()));
-    if (cut != "" || wide != "" || less != "") {
+    if cut != "" || wide != "" || less != "" {
       return test.fail(f"{kind.name()} {want}: got [{cut}] [{wide}] [{less}]");
     }
   }
@@ -725,7 +725,7 @@ function test_damage(): test.TestOutcome {
 function test_upc_a_is_ean13(): test.TestOutcome {
   let upc = widths(barcode.Kind.UpcA, "03600029145");
   let ean = widths(barcode.Kind.Ean13, "003600029145");
-  if (upc != ean) {
+  if upc != ean {
     return test.fail("the widths are different");
   }
   return test.assert_eq(f"{reads(ean)}, {reads(widths(barcode.Kind.Ean13, "103600029145"))}", f"UPC-A [036000291452] 1+59, EAN-13 [1036000291451] 1+59");
@@ -749,7 +749,7 @@ function test_no_symbol(): test.TestOutcome {
       state = next(state);
       // Most runs are 1 to 4 modules, and some are a quiet zone.
       let r = (state % 64i64) as i32;
-      runs = runs.append(if (r == 0) { 30.0 } else { (1 + r % 4) as f64 * 2.0 });
+      runs = runs.append(if r == 0 { 30.0 } else { (1 + r % 4) as f64 * 2.0 });
     }
     found += barcode.line(runs).len();
   }

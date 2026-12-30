@@ -46,12 +46,12 @@ function main(): i32 {
 ```fern
 <<decimal palindromes>>=
 pub function (n: u64) is_palindrome(): bool {
-  if (n != 0u64 && n % 10u64 == 0u64) {
+  if n != 0u64 && n % 10u64 == 0u64 {
     return false;
   }
   let leading = n;
   let trailing = 0u64;
-  while (leading > trailing) {
+  while leading > trailing {
     trailing = trailing * 10u64 + leading % 10u64;
     leading /= 10u64;
   }

@@ -65,13 +65,13 @@ pub function pack_rgb(r: i32, g: i32, b: i32): i32 {
 ```fern
 <<3 function __hex_digit(b: i32): i32>>=
 function __hex_digit(b: i32): i32 {
-  if (b >= 48 && b <= 57) {
+  if b >= 48 && b <= 57 {
     return b - 48;
   }
-  if (b >= 97 && b <= 102) {
+  if b >= 97 && b <= 102 {
     return b - 97 + 10;
   }
-  if (b >= 65 && b <= 70) {
+  if b >= 65 && b <= 70 {
     return b - 65 + 10;
   }
   return -1;
@@ -99,16 +99,16 @@ pub function (e: RgbParseError) to_string(): string {
 
 pub function parse_rgb_hex(s: string): Result[i32, RgbParseError] {
   let start = 0;
-  if (s.len() > 0 && s[0] == 35) {
+  if s.len() > 0 && s[0] == 35 {
     start = 1;
   }
   let body = s.len() - start;
-  if (body == 6) {
+  if body == 6 {
     let v = 0;
     let i = 0;
-    while (i < 6) {
+    while i < 6 {
       let d = __hex_digit(s[start + i] as i32);
-      if (d < 0) {
+      if d < 0 {
         return Err(RgbParseError { text: s });
       }
       v = v << 4 | d;
@@ -116,11 +116,11 @@ pub function parse_rgb_hex(s: string): Result[i32, RgbParseError] {
     }
     return Ok(v);
   }
-  if (body == 3) {
+  if body == 3 {
     let r = __hex_digit(s[start] as i32);
     let g = __hex_digit(s[start + 1] as i32);
     let b = __hex_digit(s[start + 2] as i32);
-    if (r < 0 || g < 0 || b < 0) {
+    if r < 0 || g < 0 || b < 0 {
       return Err(RgbParseError { text: s });
     }
     return Ok((r << 4 | r) << 16 | (g << 4 | g) << 8 | (b << 4 | b));

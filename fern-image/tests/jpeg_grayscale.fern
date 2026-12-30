@@ -7,22 +7,22 @@ function never(): bool {
 }
 
 function error_class(error: grayscale.DecodeError): string {
-  return match (error) { grayscale.DecodeEntropy(_) => "entropy", grayscale.DecodeTransform(_) => "transform", grayscale.DecodeStorage(_) => "storage", grayscale.DecodeUnsupported => "unsupported", grayscale.DecodeCancelled => "cancelled" };
+  return match error { grayscale.DecodeEntropy(_) => "entropy", grayscale.DecodeTransform(_) => "transform", grayscale.DecodeStorage(_) => "storage", grayscale.DecodeUnsupported => "unsupported", grayscale.DecodeCancelled => "cancelled" };
 }
 
 function emit_case(path: string): i32 {
   let Ok(input) = read_file_bytes(path) else {
     return 2;
   };
-  match (grayscale.decode(input, grayscale.default_limits(), never)) {
+  match grayscale.decode(input, grayscale.default_limits(), never) {
     Ok(image) => {
-      match (image.layout.format) {
+      match image.layout.format {
         pixels.RGB8 => {},
         _ => {
           return 3;
         }
       }
-      if (image.data.len() != image.layout.bytes || image.layout.stride != image.layout.width * 3) {
+      if image.data.len() != image.layout.bytes || image.layout.stride != image.layout.width * 3 {
         return 4;
       }
       if let Err(_) = write_file_bytes(path + ".rgb.raw", image.data) {
@@ -42,12 +42,12 @@ function emit_case(path: string): i32 {
 
 function main(): i32 {
   let paths = args();
-  if (paths.len() < 2) {
+  if paths.len() < 2 {
     return 1;
   }
   for i in 1..paths.len() {
     let code = emit_case(paths[i]);
-    if (code != 0) {
+    if code != 0 {
       return code;
     }
   }

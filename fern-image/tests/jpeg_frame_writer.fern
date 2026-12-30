@@ -9,7 +9,7 @@ function never(): bool {
 }
 
 function name(error: entropy_writer.EncodeError): string {
-  return match (error) {
+  return match error {
     entropy_writer.Shape => "Shape", entropy_writer.Table => "Table",
     entropy_writer.MissingSymbol => "MissingSymbol", entropy_writer.Coefficient => "Coefficient",
     entropy_writer.Limit => "Limit", entropy_writer.Cancelled => "Cancelled",
@@ -26,26 +26,26 @@ function produced(values: [i32], tables: frame_writer.Tables, options: frame_wri
       return Ok(());
     },
   );
-  return match (result) {
+  return match result {
     Ok(v) => Ok(v), Err(frame_writer.FrameEncode(e)) => Err(e),
     Err(frame_writer.FrameSource(e)) => Err(frame_writer.Entropy(e)),
   };
 }
 
 function equal(left: Result[u8[], frame_writer.FrameError], right: Result[u8[], frame_writer.FrameError]): bool {
-  match (left) {
+  match left {
     Err(a) => {
-      return match (right) { Err(b) => a == b, _ => false };
+      return match right { Err(b) => a == b, _ => false };
     },
     Ok(a) => {
       let Ok(b) = right else {
         return false;
       };
-      if (a.len() != b.len()) {
+      if a.len() != b.len() {
         return false;
       }
       for i in 0..a.len() {
-        if (a[i] != b[i]) {
+        if a[i] != b[i] {
           return false;
         }
       }
@@ -58,13 +58,13 @@ function emit_case(path: string): i32 {
   let Ok(data) = read_file_bytes(path) else {
     return 2;
   };
-  if (data.len() < 116) {
+  if data.len() < 116 {
     return 3;
   }
-  let width = match (binary.read_u32_be(data, 0)) { Ok(v) => v as i32, Err(_) => { return 3; } };
-  let height = match (binary.read_u32_be(data, 4)) { Ok(v) => v as i32, Err(_) => { return 3; } };
-  let restart = match (binary.read_u32_be(data, 8)) { Ok(v) => v as i32, Err(_) => { return 3; } };
-  let limit = match (binary.read_u32_be(data, 12)) { Ok(v) => v as i32, Err(_) => { return 3; } };
+  let width = match binary.read_u32_be(data, 0) { Ok(v) => v as i32, Err(_) => { return 3; } };
+  let height = match binary.read_u32_be(data, 4) { Ok(v) => v as i32, Err(_) => { return 3; } };
+  let restart = match binary.read_u32_be(data, 8) { Ok(v) => v as i32, Err(_) => { return 3; } };
+  let limit = match binary.read_u32_be(data, 12) { Ok(v) => v as i32, Err(_) => { return 3; } };
   let quantizers: u8[] = [];
   for i in 16..80 {
     quantizers = quantizers.append(data[i]);
@@ -72,7 +72,7 @@ function emit_case(path: string): i32 {
   let tables: header.HuffmanTable[] = [];
   let at = 80;
   for table_index in 0..2 {
-    if (data.len() - at < 18) {
+    if data.len() - at < 18 {
       return 3;
     }
     let counts: u8[] = [];
@@ -81,7 +81,7 @@ function emit_case(path: string): i32 {
     }
     let count = data[at + 16] as i32 * 256 + data[at + 17] as i32;
     at += 18;
-    if (count > data.len() - at) {
+    if count > data.len() - at {
       return 3;
     }
     let symbols: u8[] = [];
@@ -91,11 +91,11 @@ function emit_case(path: string): i32 {
     at += count;
     tables = tables.append(header.HuffmanTable { counts: counts, symbols: symbols });
   }
-  if ((data.len() - at) % 4 != 0) {
+  if (data.len() - at) % 4 != 0 {
     return 3;
   }
   let values: i32[] = [];
-  while (at < data.len()) {
+  while at < data.len() {
     let Ok(value) = binary.read_u32_be(data, at) else {
       return 3;
     };
@@ -106,15 +106,15 @@ function emit_case(path: string): i32 {
   let options = frame_writer.Options { width: width, height: height, restart_interval: restart, max_output_bytes: limit };
   let legacy = frame_writer.encode_blocks(values, table_data, options, never);
   let result = produced(values, table_data, options);
-  if (!equal(legacy, result)) {
+  if !equal(legacy, result) {
     return 6;
   }
-  match (result) {
+  match result {
     Ok(output) => {
       print(path + " ok " + hex.encode(output));
     },
     Err(error) => {
-      print(path + " error " + match (error) { frame_writer.Entropy(e) => name(e), _ => "Frame" });
+      print(path + " error " + match error { frame_writer.Entropy(e) => name(e), _ => "Frame" });
     }
   }
   return 0;
@@ -122,12 +122,12 @@ function emit_case(path: string): i32 {
 
 function main(): i32 {
   let paths = args();
-  if (paths.len() < 2) {
+  if paths.len() < 2 {
     return 1;
   }
   for i in 1..paths.len() {
     let code = emit_case(paths[i]);
-    if (code != 0) {
+    if code != 0 {
       return code;
     }
   }

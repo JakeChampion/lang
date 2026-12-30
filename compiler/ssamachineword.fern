@@ -6,7 +6,7 @@ pub use "./ssaaffinehalf".{Half};
 pub use "./ssareleasestate".{Word, State, from_halves};
 
 pub function half(kind: i32, identity: i64, high: bool): halves.Half {
-  return halves.Half { kind: kind, identity: identity, part: if (high) { 1 } else { 0 }, number: affine.unknown() };
+  return halves.Half { kind: kind, identity: identity, part: if high { 1 } else { 0 }, number: affine.unknown() };
 }
 
 pub function token(kind: i32, identity: i64): shared.Word {
@@ -15,7 +15,7 @@ pub function token(kind: i32, identity: i64): shared.Word {
 
 pub function number(n: i64): shared.Word {
   let low = n % 4294967296;
-  return shared.from_halves(half(0, if (low < 0) { low + 4294967296 } else { low }, false), half(0, if (n < 0) { 4294967295 } else { n / 4294967296 }, false));
+  return shared.from_halves(half(0, if low < 0 { low + 4294967296 } else { low }, false), half(0, if n < 0 { 4294967295 } else { n / 4294967296 }, false));
 }
 
 pub function same(a: halves.Half, b: halves.Half): bool {
@@ -27,7 +27,7 @@ pub function equal(a: shared.Word, b: shared.Word): bool {
 }
 
 pub function narrowed(w: shared.Word, width: i32): shared.Word {
-  return if (width == 32) { shared.Word { ...w, high: number(0).high } } else { w };
+  return if width == 32 { shared.Word { ...w, high: number(0).high } } else { w };
 }
 
 pub function unsigned(w: shared.Word): bool {
@@ -47,5 +47,5 @@ pub function write(s: shared.State, reg: i32, value: shared.Word): shared.State 
 }
 
 pub function load(s: shared.State, at: i32, width: i32): shared.Word {
-  return shared.from_halves(s.cells[at], if (width == 64) { s.cells[at + 1] } else { number(0).high });
+  return shared.from_halves(s.cells[at], if width == 64 { s.cells[at + 1] } else { number(0).high });
 }

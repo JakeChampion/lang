@@ -26,40 +26,40 @@ pub function default_limits(): PlaneLimits {
 }
 
 function entropy_error(error: entropy.EntropyError): PlaneError {
-  return match (error) { entropy.EntropyCancelled => PlaneCancelled, _ => PlaneEntropy(error) };
+  return match error { entropy.EntropyCancelled => PlaneCancelled, _ => PlaneEntropy(error) };
 }
 
 function transform_error(error: idct.IdctError): PlaneError {
-  return match (error) { idct.Cancelled => PlaneCancelled, _ => PlaneTransform(error) };
+  return match error { idct.Cancelled => PlaneCancelled, _ => PlaneTransform(error) };
 }
 
 function prepare(input: [u8], limits: PlaneLimits, cancelled: () => bool): Result[Preparation, PlaneError] {
-  if (limits.max_plane_bytes <= 0) {
+  if limits.max_plane_bytes <= 0 {
     return Err(PlaneLimit);
   }
-  let inspection = match (entropy.inspect_blocks(input, limits.blocks, cancelled)) { Ok(v) => v, Err(e) => { return Err(entropy_error(e)); } };
+  let inspection = match entropy.inspect_blocks(input, limits.blocks, cancelled) { Ok(v) => v, Err(e) => { return Err(entropy_error(e)); } };
   let h = inspection.header;
   let max_h = 1;
   let max_v = 1;
   for component in h.components {
-    if (component.horizontal > max_h) {
+    if component.horizontal > max_h {
       max_h = component.horizontal;
     }
-    if (component.vertical > max_v) {
+    if component.vertical > max_v {
       max_v = component.vertical;
     }
   }
   let layouts: PlaneLayout[] = [];
   let total = 0i64;
   for component in h.components {
-    if (cancelled()) {
+    if cancelled() {
       return Err(PlaneCancelled);
     }
     let width = (h.output_layout.width as i64 * (component.horizontal as i64) + max_h as i64 - 1i64) / (max_h as i64);
     let height = (h.output_layout.height as i64 * (component.vertical as i64) + max_v as i64 - 1i64) / (max_v as i64);
     let bytes = width * height;
     total += bytes;
-    if (width <= 0i64 || height <= 0i64 || total > limits.max_plane_bytes as i64 || total > 67108864i64) {
+    if width <= 0i64 || height <= 0i64 || total > limits.max_plane_bytes as i64 || total > 67108864i64 {
       return Err(PlaneLimit);
     }
     layouts = layouts.append(PlaneLayout { component: component.id, horizontal: component.horizontal, vertical: component.vertical, width: width as i32, height: height as i32, stride: width as i32, bytes: bytes as i32 });
@@ -73,7 +73,7 @@ pub function inspect(input: [u8], limits: PlaneLimits, cancelled: () => bool): R
 }
 
 function write_block(own plane: SamplePlane, block: entropy.CoefficientBlock, values: u8[], cancelled: () => bool): Result[SamplePlane, PlaneError] {
-  if (values.len() != 64 || block.x < 0 || block.y < 0) {
+  if values.len() != 64 || block.x < 0 || block.y < 0 {
     return Err(PlaneStorage);
   }
   let Some(left) = block.x *? 8 else {
@@ -82,17 +82,17 @@ function write_block(own plane: SamplePlane, block: entropy.CoefficientBlock, va
   let Some(top) = block.y *? 8 else {
     return Err(PlaneStorage);
   };
-  if (left >= plane.layout.width || top >= plane.layout.height) {
+  if left >= plane.layout.width || top >= plane.layout.height {
     return Err(PlaneStorage);
   }
   let width = (plane.layout.width - left).min(8);
   let data = plane.data;
   for by in 0..8 {
-    if (cancelled()) {
+    if cancelled() {
       return Err(PlaneCancelled);
     }
     let y = top + by;
-    if (y < plane.layout.height) {
+    if y < plane.layout.height {
       data = __bytes_into(data, y * plane.layout.stride + left, values, by * 8, width);
     }
   }
@@ -104,7 +104,7 @@ pub function decode(input: [u8], limits: PlaneLimits, cancelled: () => bool): Re
   let prepared = prepare(input, limits, cancelled)?;
   let slots: PlaneSlot[] = [];
   for i in 0..prepared.plan.planes.len() {
-    if (cancelled()) {
+    if cancelled() {
       return Err(PlaneCancelled);
     }
     let layout = prepared.plan.planes[i];
@@ -113,17 +113,17 @@ pub function decode(input: [u8], limits: PlaneLimits, cancelled: () => bool): Re
       return Err(PlaneStorage);
     };
     let data = __alloc_u8(layout.bytes);
-    if (cancelled()) {
+    if cancelled() {
       return Err(PlaneCancelled);
     }
     slots = slots.append(PlaneSlot { layout: layout, quantizers: quantization.values, value: cell_new(Some(SamplePlane { layout: layout, data: data })) });
   }
   let folded = entropy.fold_blocks(input, limits.blocks, cancelled, 0, (count: i32, block: entropy.CoefficientBlock): Result[i32, PlaneError] => {
     let at = 0;
-    while (at < slots.len() && slots[at].layout.component != block.component) {
+    while at < slots.len() && slots[at].layout.component != block.component {
       at += 1;
     }
-    if (at == slots.len()) {
+    if at == slots.len() {
       return Err(PlaneStorage);
     }
     let slot = slots[at];
@@ -131,14 +131,14 @@ pub function decode(input: [u8], limits: PlaneLimits, cancelled: () => bool): Re
       return Err(PlaneStorage);
     };
     slot.value.set(None);
-    let values = match (idct.reconstruct(block.values, slot.quantizers, cancelled)) { Ok(v) => v, Err(e) => { return Err(transform_error(e)); } };
+    let values = match idct.reconstruct(block.values, slot.quantizers, cancelled) { Ok(v) => v, Err(e) => { return Err(transform_error(e)); } };
     let next = write_block(SamplePlane { layout: plane.layout, data: plane.data }, block, values, cancelled)?;
     slot.value.set(Some(next));
     return Ok(count + 1);
   });
-  match (folded) {
+  match folded {
     Ok(done) => {
-      if (done.value != prepared.plan.blocks.output_blocks) {
+      if done.value != prepared.plan.blocks.output_blocks {
         return Err(PlaneStorage);
       }
     },
@@ -151,7 +151,7 @@ pub function decode(input: [u8], limits: PlaneLimits, cancelled: () => bool): Re
   }
   let planes: SamplePlane[] = [];
   for slot in slots {
-    if (cancelled()) {
+    if cancelled() {
       return Err(PlaneCancelled);
     }
     let Some(plane) = slot.value.get() else {
@@ -159,7 +159,7 @@ pub function decode(input: [u8], limits: PlaneLimits, cancelled: () => bool): Re
     };
     planes = planes.append(SamplePlane { layout: plane.layout, data: plane.data });
   }
-  if (cancelled()) {
+  if cancelled() {
     return Err(PlaneCancelled);
   }
   return Ok(PlaneImage { plan: prepared.plan, planes: planes });

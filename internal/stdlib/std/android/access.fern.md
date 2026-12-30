@@ -69,7 +69,7 @@ pub function focus(env: jni.Env, thiz: usize, kind: i32): usize {
 
 @jni("dev.fern.android.AccessTree", "boolean performAction(int, int, android.os.Bundle)")
 pub function action(env: jni.Env, thiz: usize, id: i32, action: i32, args: usize): u8 {
-  if (android.access_action(env, thiz, id, action, args)) {
+  if android.access_action(env, thiz, id, action, args) {
     return 1u8;
   }
   return 0u8;

@@ -10,7 +10,7 @@ import "std/clock";
 
 function hash(samples: [f32], count: i32, previous: u32, decode_only: bool): u32 {
   let value = previous;
-  let end = if (decode_only) { 1 } else { count };
+  let end = if decode_only { 1 } else { count };
   for i in 0..end {
     let bits = f32_bits(samples[i]) as u32;
     for byte in 0..4 {
@@ -26,11 +26,11 @@ function frames(input: [u8], previous: u32, decode_only: bool): Result[(u32, i64
   let at = 0;
   let value = previous;
   let samples = 0i64;
-  while (at < input.len()) {
+  while at < input.len() {
     let (next, result) = codec.decode_frame_into(input, at, buffer, pcm.default_limits());
     codec = next;
     let frame = result?;
-    if (frame.bytes_read < 1) {
+    if frame.bytes_read < 1 {
       return Err(pcm.Header);
     }
     let count = frame.frames * frame.channels;
@@ -43,7 +43,7 @@ function frames(input: [u8], previous: u32, decode_only: bool): Result[(u32, i64
 }
 
 function decode(input: [u8], mode: string, previous: u32, decode_only: bool): Result[(u32, i64), pcm.AudioError] {
-  if (mode == "frames") {
+  if mode == "frames" {
     return frames(input, previous, decode_only);
   }
   let audio = mp2.decode_raw(input, pcm.default_limits())?;
@@ -55,10 +55,10 @@ function peak_rss(): i32 {
     return 0;
   };
   for line in status.split("\n") {
-    if (line.starts_with("VmHWM:")) {
+    if line.starts_with("VmHWM:") {
       for part in line.replace("\t", " ").split(" ") {
         let value = part.parse_radix[i32](10).unwrap_or(0);
-        if (value > 0) {
+        if value > 0 {
           return value;
         }
       }
@@ -81,19 +81,19 @@ function decoder_state(count: i32): i32 {
   print("fresh_bytes=" + bytes.to_string());
   print("native_peak_rss_kb=" + peak.to_string());
   print("decoders=" + states.len().to_string());
-  return if (states.len() == count) { 0 } else { 2 };
+  return if states.len() == count { 0 } else { 2 };
 }
 
 function main(): i32 {
   let argv = args();
-  if (argv.len() == 3 && argv[1] == "state") {
+  if argv.len() == 3 && argv[1] == "state" {
     let count = argv[2].parse_radix[i32](10).unwrap_or(0);
-    if (count < 1) {
+    if count < 1 {
       return 1;
     }
     return decoder_state(count);
   }
-  if (argv.len() != 5 && argv.len() != 6 || argv[2] != "whole" && argv[2] != "frames") {
+  if argv.len() != 5 && argv.len() != 6 || argv[2] != "whole" && argv[2] != "frames" {
     return 1;
   }
   let decode_only = argv.len() == 6 && argv[5] == "decode";
@@ -101,7 +101,7 @@ function main(): i32 {
     return 2;
   };
   let rounds = argv[3].parse_radix[i32](10).unwrap_or(0);
-  if (rounds < 1) {
+  if rounds < 1 {
     return 3;
   }
   for _ in 0..2 {
@@ -137,5 +137,5 @@ function main(): i32 {
   for sample in audio.samples {
     bytes = wire.put_le(bytes, f32_bits(sample) as u64, 4);
   }
-  return match (write_file_bytes(argv[4], bytes)) { Ok(_) => 0, Err(_) => 7 };
+  return match write_file_bytes(argv[4], bytes) { Ok(_) => 0, Err(_) => 7 };
 }

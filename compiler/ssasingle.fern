@@ -48,22 +48,22 @@ struct Ends { list: EndWiden[], next: i32 }
 struct Local { values: i32[], ids: i32[], insts: ssa.SInst[], next: i32 }
 
 pub function singles(f: ssa.SFunc): ssa.SFunc {
-  if (!has_f32_values(f)) {
+  if !has_f32_values(f) {
     return f;
   }
   f = without_rounds(f, exact_values(f));
   let defs = ssa.inst_defs(f);
   let plan = plan_of(f, defs);
-  if (!util.any_true(plan.single)) {
+  if !util.any_true(plan.single) {
     return f;
   }
   let next = f.nvals;
   let narrow = plan.narrow;
   for v in 0..f.nvals {
     let constant = exact_const(defs[v]);
-    if (plan.single[v] && (constant || f32_param(defs[v]) || !plan.exact[v] && !plan.direct[v])) {
+    if plan.single[v] && (constant || f32_param(defs[v]) || !plan.exact[v] && !plan.direct[v]) {
       // A constant has two values: its f32 bits and the f32 from them.
-      next += if (constant) { 2 } else { 1 };
+      next += if constant { 2 } else { 1 };
       narrow = narrow.with(v, next - 1);
     }
   }
@@ -76,7 +76,7 @@ pub function singles(f: ssa.SFunc): ssa.SFunc {
   for blk in f.blocks {
     let row: ssa.SInst[] = [];
     for ins in blk.insts {
-      if (ins.kind_tag == ssa.PHI) {
+      if ins.kind_tag == ssa.PHI {
         let (edited, more) = phi_of(ins, blk, at, plan, ends);
         ends = more;
         row = row.append(edited);
@@ -87,7 +87,7 @@ pub function singles(f: ssa.SFunc): ssa.SFunc {
   let terms: ssa.STerm[] = [];
   for bi in 0..f.blocks.len() {
     let t = f.blocks[bi].term;
-    if (t.kind_tag == ssa.RetTerm && holds_single(plan, t.value)) {
+    if t.kind_tag == ssa.RetTerm && holds_single(plan, t.value) {
       let (id, more) = wide_at_end(plan, ends, bi, t.value);
       ends = more;
       t = ssa.STerm { ...t, value: id };
@@ -101,7 +101,7 @@ pub function singles(f: ssa.SFunc): ssa.SFunc {
     let loc = placed(blk, phis[bi], defs, plan, next);
     let insts = loc.insts;
     for e in ends.list {
-      if (e.block == bi) {
+      if e.block == bi {
         insts = insts.append(unary(ir.K_FS_WIDEN, e.id, e.value));
       }
     }
@@ -121,10 +121,10 @@ function placed(blk: ssa.SBlock, phis: ssa.SInst[], defs: ssa.SInst[], plan: Pla
   // parameters are in their registers until then.
   let params: ssa.SInst[] = [];
   for ins in blk.insts {
-    if (ins.kind_tag == ssa.PARAM) {
+    if ins.kind_tag == ssa.PARAM {
       params = params.append(ins);
       loc = Local { ...loc, insts: loc.insts.append(ins) };
-    } else if (ins.kind_tag != ssa.PHI) {
+    } else if ins.kind_tag != ssa.PHI {
       loc = place(after_params(loc, params, plan), ins, defs, plan);
       params = [];
     }
@@ -143,7 +143,7 @@ function after_params(loc: Local, params: ssa.SInst[], plan: Plan): Local {
 // The value that the readers of `v` read: `same` holds, plus 1, the value
 // that a dropped f32_round gave again.
 function root(same: i32[], v: i32): i32 {
-  while (in_range(v, same.len()) && same[v] > 0) {
+  while in_range(v, same.len()) && same[v] > 0 {
     v = same[v] - 1;
   }
   return v;
@@ -163,20 +163,20 @@ function without_rounds(f: ssa.SFunc, exact: bool[]): ssa.SFunc {
   let found = false;
   for blk in f.blocks {
     for ins in blk.insts {
-      if (ins.kind_tag == ssa.UNARY && ins.ir_kind == ir.K_F32_ROUND && ins.args.len() == 1 && in_range(ins.result, f.nvals) && in_range(ins.args[0], f.nvals) && exact[ins.args[0]]) {
+      if ins.kind_tag == ssa.UNARY && ins.ir_kind == ir.K_F32_ROUND && ins.args.len() == 1 && in_range(ins.result, f.nvals) && in_range(ins.args[0], f.nvals) && exact[ins.args[0]] {
         same = same.with(ins.result, ins.args[0] + 1);
         found = true;
       }
     }
   }
-  if (!found) {
+  if !found {
     return f;
   }
   let blocks: ssa.SBlock[] = [];
   for blk in f.blocks {
     let insts: ssa.SInst[] = [];
     for ins in blk.insts {
-      if (!in_range(ins.result, f.nvals) || same[ins.result] == 0) {
+      if !in_range(ins.result, f.nvals) || same[ins.result] == 0 {
         insts = insts.append(ssa.SInst { ...ins, args: roots(same, ins.args) });
       }
     }
@@ -189,7 +189,7 @@ function without_rounds(f: ssa.SFunc, exact: bool[]): ssa.SFunc {
 function has_f32_values(f: ssa.SFunc): bool {
   for blk in f.blocks {
     for ins in blk.insts {
-      if (gives_f32(ins) && ins.kind_tag != ssa.CONST_FLOAT || ins.kind_tag == ssa.UNARY && ins.ir_kind == ir.K_F32_BITS) {
+      if gives_f32(ins) && ins.kind_tag != ssa.CONST_FLOAT || ins.kind_tag == ssa.UNARY && ins.ir_kind == ir.K_F32_BITS {
         return true;
       }
     }
@@ -200,7 +200,7 @@ function has_f32_values(f: ssa.SFunc): bool {
 // An add, sub, mul, div or square root: with f32 operands, the f32 operation
 // gives the result of the f64 operation and a round to f32.
 function rounds_once(a: ssa.SInst): bool {
-  if (a.kind_tag == ssa.BINARY) {
+  if a.kind_tag == ssa.BINARY {
     return ssa.float_arith(a.ir_kind) && a.args.len() == 2;
   }
   return a.kind_tag == ssa.UNARY && a.ir_kind == ir.K_FSQRT && a.args.len() == 1;
@@ -208,7 +208,7 @@ function rounds_once(a: ssa.SInst): bool {
 
 function all_exact(exact: bool[], args: i32[]): bool {
   for a in args {
-    if (!in_range(a, exact.len()) || !exact[a]) {
+    if !in_range(a, exact.len()) || !exact[a] {
       return false;
     }
   }
@@ -217,7 +217,7 @@ function all_exact(exact: bool[], args: i32[]): bool {
 
 function all_in_range(args: i32[], n: i32): bool {
   for a in args {
-    if (!in_range(a, n)) {
+    if !in_range(a, n) {
       return false;
     }
   }
@@ -237,7 +237,7 @@ struct Draft { fused_round: bool[], fused_arith: bool[], direct: bool[], compare
 // One of `args` is a parameter that has no single copy.
 function has_fresh_param(defs: ssa.SInst[], single: bool[], args: i32[]): bool {
   for a in args {
-    if (f32_param(defs[a]) && !single[a]) {
+    if f32_param(defs[a]) && !single[a] {
       return true;
     }
   }
@@ -248,7 +248,7 @@ function has_fresh_param(defs: ssa.SInst[], single: bool[], args: i32[]): bool {
 // and not a constant.
 function has_held(defs: ssa.SInst[], args: i32[]): bool {
   for a in args {
-    if (!f32_param(defs[a]) && !exact_const(defs[a])) {
+    if !f32_param(defs[a]) && !exact_const(defs[a]) {
       return true;
     }
   }
@@ -265,10 +265,10 @@ function pays(defs: ssa.SInst[], single: bool[], args: i32[], hot: bool): bool {
 
 function plan_compare(d: Draft, ins: ssa.SInst, defs: ssa.SInst[], exact: bool[]): Draft {
   let r = ins.result;
-  if (d.compare[r] || ins.kind_tag != ssa.BINARY || !ssa.float_cmp(ins.ir_kind) || ins.args.len() != 2 || !all_exact(exact, ins.args)) {
+  if d.compare[r] || ins.kind_tag != ssa.BINARY || !ssa.float_cmp(ins.ir_kind) || ins.args.len() != 2 || !all_exact(exact, ins.args) {
     return d;
   }
-  if (!pays(defs, d.single, ins.args, false)) {
+  if !pays(defs, d.single, ins.args, false) {
     return d;
   }
   return Draft { ...d, compare: d.compare.with(r, true), single: with_each(d.single, ins.args), changed: true };
@@ -279,22 +279,22 @@ function plan_compare(d: Draft, ins: ssa.SInst, defs: ssa.SInst[], exact: bool[]
 function plan_round(d: Draft, ins: ssa.SInst, defs: ssa.SInst[], exact: bool[], uses: i32[], hot: bool): Draft {
   let r = ins.result;
   let x = ins.args[0];
-  if (ins.ir_kind != ir.K_F32_ROUND && ins.ir_kind != ir.K_F32_BITS || d.fused_round[r] || d.direct[x]) {
+  if ins.ir_kind != ir.K_F32_ROUND && ins.ir_kind != ir.K_F32_BITS || d.fused_round[r] || d.direct[x] {
     return d;
   }
   let a = defs[x];
-  if (!rounds_once(a) || uses[x] != 1 || !all_exact(exact, a.args) || !pays(defs, d.single, a.args, hot)) {
+  if !rounds_once(a) || uses[x] != 1 || !all_exact(exact, a.args) || !pays(defs, d.single, a.args, hot) {
     return d;
   }
   let single = with_each(d.single, a.args);
-  if (ins.ir_kind == ir.K_F32_ROUND) {
+  if ins.ir_kind == ir.K_F32_ROUND {
     return Draft { ...d, fused_round: d.fused_round.with(r, true), fused_arith: d.fused_arith.with(x, true), single: single.with(r, true), changed: true };
   }
   return Draft { ...d, direct: d.direct.with(x, true), single: single.with(x, true), changed: true };
 }
 
 function plan_fma(d: Draft, ins: ssa.SInst): Draft {
-  if (ins.kind_tag != ssa.TERNARY || ins.ir_kind != ir.K_FFMA32 || ins.args.len() != 3 || d.single[ins.result] || !all_in_range(ins.args, d.single.len())) {
+  if ins.kind_tag != ssa.TERNARY || ins.ir_kind != ir.K_FFMA32 || ins.args.len() != 3 || d.single[ins.result] || !all_in_range(ins.args, d.single.len()) {
     return d;
   }
   return Draft { ...d, single: with_each(d.single.with(ins.result, true), ins.args), changed: true };
@@ -302,15 +302,15 @@ function plan_fma(d: Draft, ins: ssa.SInst): Draft {
 
 function plan_inst(d: Draft, ins: ssa.SInst, defs: ssa.SInst[], exact: bool[], uses: i32[], hot: bool): Draft {
   let n = exact.len();
-  if (!in_range(ins.result, n)) {
+  if !in_range(ins.result, n) {
     return d;
   }
   d = plan_fma(plan_compare(d, ins, defs, exact), ins);
-  if (ins.kind_tag != ssa.UNARY || ins.args.len() != 1 || !in_range(ins.args[0], n)) {
+  if ins.kind_tag != ssa.UNARY || ins.args.len() != 1 || !in_range(ins.args[0], n) {
     return d;
   }
   let x = ins.args[0];
-  if (ins.ir_kind == ir.K_F32_BITS && exact[x] && !d.single[x]) {
+  if ins.ir_kind == ir.K_F32_BITS && exact[x] && !d.single[x] {
     d = Draft { ...d, single: d.single.with(x, true), changed: true };
   }
   return plan_round(d, ins, defs, exact, uses, hot);
@@ -321,13 +321,13 @@ function plan_inst(d: Draft, ins: ssa.SInst, defs: ssa.SInst[], exact: bool[], u
 // single.
 function plan_passed(d: Draft, ins: ssa.SInst, exact: bool[]): Draft {
   let from = passed(ins);
-  if (from.len() == 0 || !in_range(ins.result, exact.len()) || !exact[ins.result]) {
+  if from.len() == 0 || !in_range(ins.result, exact.len()) || !exact[ins.result] {
     return d;
   }
-  if (!d.single[ins.result] && all_single(d.single, from)) {
+  if !d.single[ins.result] && all_single(d.single, from) {
     d = Draft { ...d, single: d.single.with(ins.result, true), changed: true };
   }
-  if (d.single[ins.result] && !all_single(d.single, from)) {
+  if d.single[ins.result] && !all_single(d.single, from) {
     d = Draft { ...d, single: with_each(d.single, from), changed: true };
   }
   return d;
@@ -338,7 +338,7 @@ function plan_of(f: ssa.SFunc, defs: ssa.SInst[]): Plan {
   let uses = ssa.use_counts(f);
   let weights = ssa.block_loop_weights(f);
   let d = Draft { fused_round: __alloc_bool(f.nvals), fused_arith: __alloc_bool(f.nvals), direct: __alloc_bool(f.nvals), compare: __alloc_bool(f.nvals), single: __alloc_bool(f.nvals), changed: true };
-  while (d.changed) {
+  while d.changed {
     d = Draft { ...d, changed: false };
     for bi in 0..f.blocks.len() {
       let hot = weights[bi] > weights[0];
@@ -352,7 +352,7 @@ function plan_of(f: ssa.SFunc, defs: ssa.SInst[]): Plan {
 
 function all_single(single: bool[], args: i32[]): bool {
   for a in args {
-    if (!single[a]) {
+    if !single[a] {
       return false;
     }
   }
@@ -366,13 +366,13 @@ function in_range(v: i32, n: i32): bool {
 // The float inputs of an instruction that gives one of them, with another
 // sign at most: a phi, a select, a pick, a negate and an absolute value.
 function passed(ins: ssa.SInst): i32[] {
-  if (ins.kind_tag == ssa.PHI || ins.kind_tag == ssa.BINARY && ssa.float_pick(ins.ir_kind)) {
+  if ins.kind_tag == ssa.PHI || ins.kind_tag == ssa.BINARY && ssa.float_pick(ins.ir_kind) {
     return ins.args;
   }
-  if (ins.kind_tag == ssa.SELECT && ins.args.len() == 3) {
+  if ins.kind_tag == ssa.SELECT && ins.args.len() == 3 {
     return [ins.args[1], ins.args[2]];
   }
-  if (ins.kind_tag == ssa.UNARY && ins.args.len() == 1 && (ins.ir_kind == ir.K_FNEG || ins.ir_kind == ir.K_FABS)) {
+  if ins.kind_tag == ssa.UNARY && ins.args.len() == 1 && (ins.ir_kind == ir.K_FNEG || ins.ir_kind == ir.K_FABS) {
     return ins.args;
   }
   return [];
@@ -383,18 +383,18 @@ function exact_values(f: ssa.SFunc): bool[] {
   let exact = __alloc_bool(f.nvals);
   for blk in f.blocks {
     for ins in blk.insts {
-      if (in_range(ins.result, f.nvals) && (gives_f32(ins) || passed(ins).len() > 0)) {
+      if in_range(ins.result, f.nvals) && (gives_f32(ins) || passed(ins).len() > 0) {
         exact = exact.with(ins.result, true);
       }
     }
   }
   let changed = true;
-  while (changed) {
+  while changed {
     changed = false;
     for blk in f.blocks {
       for ins in blk.insts {
         let from = passed(ins);
-        if (from.len() > 0 && in_range(ins.result, f.nvals) && exact[ins.result] && !all_exact(exact, from)) {
+        if from.len() > 0 && in_range(ins.result, f.nvals) && exact[ins.result] && !all_exact(exact, from) {
           exact = exact.with(ins.result, false);
           changed = true;
         }
@@ -405,10 +405,10 @@ function exact_values(f: ssa.SFunc): bool[] {
 }
 
 function gives_f32(ins: ssa.SInst): bool {
-  if (f32_param(ins)) {
+  if f32_param(ins) {
     return true;
   }
-  if (ins.kind_tag == ssa.UNARY) {
+  if ins.kind_tag == ssa.UNARY {
     return ins.ir_kind == ir.K_F32_ROUND || ins.ir_kind == ir.K_F32_FROM_BITS || ins.ir_kind == ir.K_INT_TO_F32 && ssa.op_width(ins) != 0;
   }
   return exact_const(ins) || ins.kind_tag == ssa.TERNARY && ins.ir_kind == ir.K_FFMA32;
@@ -420,7 +420,7 @@ function f32_param(ins: ssa.SInst): bool {
 
 // A constant that an f32 holds with no change.
 function exact_const(ins: ssa.SInst): bool {
-  if (ins.kind_tag != ssa.CONST_FLOAT || ins.str.len() == 0) {
+  if ins.kind_tag != ssa.CONST_FLOAT || ins.str.len() == 0 {
     return false;
   }
   let d = f64_from_bits(util.lit_to_i64(ins.str));
@@ -434,7 +434,7 @@ function holds_single(plan: Plan, v: i32): bool {
 
 // The single form of the single value `v`.
 function single_of(plan: Plan, v: i32): i32 {
-  return if (plan.narrow[v] > 0) { plan.narrow[v] } else { v };
+  return if plan.narrow[v] > 0 { plan.narrow[v] } else { v };
 }
 
 function unary(kind: i32, result: i32, arg: i32): ssa.SInst {
@@ -443,7 +443,7 @@ function unary(kind: i32, result: i32, arg: i32): ssa.SInst {
 
 function end_widen(ends: Ends, block: i32, value: i32): (i32, Ends) {
   for e in ends.list {
-    if (e.block == block && e.value == value) {
+    if e.block == block && e.value == value {
       return (e.id, ends);
     }
   }
@@ -452,7 +452,7 @@ function end_widen(ends: Ends, block: i32, value: i32): (i32, Ends) {
 
 // The f64 of the single value `value` for a read at the end of block `block`.
 function wide_at_end(plan: Plan, ends: Ends, block: i32, value: i32): (i32, Ends) {
-  if (plan.wide[value] > 0) {
+  if plan.wide[value] > 0 {
     return (plan.wide[value], ends);
   }
   return end_widen(ends, block, value);
@@ -465,9 +465,9 @@ function phi_of(ins: ssa.SInst, blk: ssa.SBlock, at: i32[], plan: Plan, ends: En
   let args = ins.args;
   for k in 0..args.len() {
     let a = args[k];
-    if (own) {
+    if own {
       args = args.with(k, single_of(plan, a));
-    } else if (holds_single(plan, a) && k < blk.preds.len()) {
+    } else if holds_single(plan, a) && k < blk.preds.len() {
       let (id, more) = wide_at_end(plan, ends, ssa.block_index(at, blk.preds[k]), a);
       ends = more;
       args = args.with(k, id);
@@ -479,23 +479,23 @@ function phi_of(ins: ssa.SInst, blk: ssa.SBlock, at: i32[], plan: Plan, ends: En
 // The single kind of an operation that rounds once, of a negate and of an
 // absolute value.
 function single_kind(kind: i32): i32 {
-  if (ssa.float_arith(kind)) {
+  if ssa.float_arith(kind) {
     return kind - ir.K_FADD + ir.K_FS_ADD;
   }
-  if (kind == ir.K_FSQRT) {
+  if kind == ir.K_FSQRT {
     return ir.K_FS_SQRT;
   }
-  return if (kind == ir.K_FNEG) { ir.K_FS_NEG } else { ir.K_FS_ABS };
+  return if kind == ir.K_FNEG { ir.K_FS_NEG } else { ir.K_FS_ABS };
 }
 
 // The instruction with another kind. The name of a unary or ternary
 // instruction keeps the width that follows its colon.
 function retag(ins: ssa.SInst, kind: i32): ssa.SInst {
-  if (ins.kind_tag == ssa.BINARY) {
+  if ins.kind_tag == ssa.BINARY {
     return ssa.SInst { ...ins, ir_kind: kind };
   }
   let name = ir.kind_name(kind);
-  if (ssa.op_width(ins) != 0) {
+  if ssa.op_width(ins) != 0 {
     name = name + ":" + util.i32_to_string(ssa.op_width(ins));
   }
   return ssa.SInst { ...ins, ir_kind: kind, str: name };
@@ -504,50 +504,50 @@ function retag(ins: ssa.SInst, kind: i32): ssa.SInst {
 function form_of(ins: ssa.SInst, defs: ssa.SInst[], plan: Plan): Form {
   let r = ins.result;
   let keep = Form { inst: ins, single: false, first: 0, dropped: false };
-  if (ins.kind_tag == ssa.UNARY && ins.args.len() == 1 && ins.ir_kind == ir.K_F32_BITS && in_range(ins.args[0], plan.single.len()) && plan.single[ins.args[0]]) {
+  if ins.kind_tag == ssa.UNARY && ins.args.len() == 1 && ins.ir_kind == ir.K_F32_BITS && in_range(ins.args[0], plan.single.len()) && plan.single[ins.args[0]] {
     return Form { ...keep, inst: retag(ins, ir.K_FS_BITS), single: true };
   }
-  if (!in_range(r, plan.single.len())) {
+  if !in_range(r, plan.single.len()) {
     return keep;
   }
-  if (plan.fused_arith[r]) {
+  if plan.fused_arith[r] {
     return Form { ...keep, dropped: true };
   }
-  if (plan.direct[r]) {
+  if plan.direct[r] {
     return Form { ...keep, inst: retag(ins, single_kind(ins.ir_kind)), single: true };
   }
-  if (plan.compare[r]) {
+  if plan.compare[r] {
     return Form { ...keep, inst: retag(ins, ssa.cmp_like(ins.ir_kind, ir.K_FS_EQ)), single: true };
   }
-  if (!holds_single(plan, r)) {
+  if !holds_single(plan, r) {
     return keep;
   }
-  if (ins.kind_tag == ssa.SELECT) {
+  if ins.kind_tag == ssa.SELECT {
     return Form { ...keep, single: true, first: 1 };
   }
-  if (ins.kind_tag == ssa.BINARY && ssa.float_pick(ins.ir_kind)) {
+  if ins.kind_tag == ssa.BINARY && ssa.float_pick(ins.ir_kind) {
     return Form { ...keep, inst: retag(ins, ins.ir_kind - ir.K_FGT_PICK + ir.K_FS_GT_PICK), single: true };
   }
-  if (ins.kind_tag == ssa.TERNARY && ins.ir_kind == ir.K_FFMA32) {
+  if ins.kind_tag == ssa.TERNARY && ins.ir_kind == ir.K_FFMA32 {
     return Form { ...keep, inst: retag(ins, ir.K_FS_FMA), single: true };
   }
-  if (ins.kind_tag != ssa.UNARY || ins.args.len() != 1) {
+  if ins.kind_tag != ssa.UNARY || ins.args.len() != 1 {
     return keep;
   }
-  if (ins.ir_kind == ir.K_F32_ROUND && plan.fused_round[r]) {
+  if ins.ir_kind == ir.K_F32_ROUND && plan.fused_round[r] {
     let a = defs[ins.args[0]];
     return Form { ...keep, inst: ssa.SInst { ...retag(a, single_kind(a.ir_kind)), result: r }, single: true };
   }
-  if (ins.ir_kind == ir.K_F32_ROUND) {
+  if ins.ir_kind == ir.K_F32_ROUND {
     return Form { ...keep, inst: retag(ins, ir.K_FS_NARROW) };
   }
-  if (ins.ir_kind == ir.K_F32_FROM_BITS) {
+  if ins.ir_kind == ir.K_F32_FROM_BITS {
     return Form { ...keep, inst: retag(ins, ir.K_FS_FROM_BITS) };
   }
-  if (ins.ir_kind == ir.K_INT_TO_F32) {
+  if ins.ir_kind == ir.K_INT_TO_F32 {
     return Form { ...keep, inst: retag(ins, ir.K_FS_FROM_INT) };
   }
-  if (ins.ir_kind == ir.K_FNEG || ins.ir_kind == ir.K_FABS) {
+  if ins.ir_kind == ir.K_FNEG || ins.ir_kind == ir.K_FABS {
     return Form { ...keep, inst: retag(ins, single_kind(ins.ir_kind)), single: true };
   }
   return keep;
@@ -560,17 +560,17 @@ function reads_single(form: Form, k: i32): bool {
 
 function place(loc: Local, ins: ssa.SInst, defs: ssa.SInst[], plan: Plan): Local {
   let form = form_of(ins, defs, plan);
-  if (form.dropped) {
+  if form.dropped {
     return loc;
   }
   let args = form.inst.args;
   for k in 0..args.len() {
     let a = args[k];
-    if (reads_single(form, k)) {
+    if reads_single(form, k) {
       args = args.with(k, single_of(plan, a));
-    } else if (holds_single(plan, a) && plan.wide[a] > 0) {
+    } else if holds_single(plan, a) && plan.wide[a] > 0 {
       args = args.with(k, plan.wide[a]);
-    } else if (holds_single(plan, a)) {
+    } else if holds_single(plan, a) {
       let (id, more) = widened(loc, a);
       loc = more;
       args = args.with(k, id);
@@ -582,17 +582,17 @@ function place(loc: Local, ins: ssa.SInst, defs: ssa.SInst[], plan: Plan): Local
 // The single copy and the f64 copy that follow the definition `ins`.
 function with_copies(insts: ssa.SInst[], ins: ssa.SInst, plan: Plan): ssa.SInst[] {
   let r = ins.result;
-  if (!in_range(r, plan.narrow.len())) {
+  if !in_range(r, plan.narrow.len()) {
     return insts;
   }
-  if (plan.narrow[r] > 0 && exact_const(ins)) {
+  if plan.narrow[r] > 0 && exact_const(ins) {
     let word = f32_bits(f64_from_bits(util.lit_to_i64(ins.str)) as f32);
     insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CONST_INT, result: plan.narrow[r] - 1, args: [], imm: word, str: "", counted: false });
     insts = insts.append(unary(ir.K_FS_FROM_BITS, plan.narrow[r], plan.narrow[r] - 1));
-  } else if (plan.narrow[r] > 0) {
+  } else if plan.narrow[r] > 0 {
     insts = insts.append(unary(ir.K_FS_NARROW, plan.narrow[r], r));
   }
-  if (plan.wide[r] > 0) {
+  if plan.wide[r] > 0 {
     insts = insts.append(unary(ir.K_FS_WIDEN, plan.wide[r], r));
   }
   return insts;
@@ -602,7 +602,7 @@ function with_copies(insts: ssa.SInst[], ins: ssa.SInst, plan: Plan): ssa.SInst[
 // reads an f64.
 function widened(loc: Local, v: i32): (i32, Local) {
   for k in 0..loc.values.len() {
-    if (loc.values[k] == v) {
+    if loc.values[k] == v {
       return (loc.ids[k], loc);
     }
   }
@@ -615,7 +615,7 @@ function def_blocks(f: ssa.SFunc): i32[] {
   let home = __alloc_i32(f.nvals);
   for bi in 0..f.blocks.len() {
     for ins in f.blocks[bi].insts {
-      if (in_range(ins.result, f.nvals)) {
+      if in_range(ins.result, f.nvals) {
         home = home.with(ins.result, bi);
       }
     }
@@ -630,29 +630,29 @@ function wide_reads(f: ssa.SFunc, defs: ssa.SInst[], plan: Plan, at: i32[]): i32
   for blk in f.blocks {
     let row: i32[] = [];
     for ins in blk.insts {
-      if (ins.kind_tag == ssa.PHI) {
+      if ins.kind_tag == ssa.PHI {
         continue;
       }
       let form = form_of(ins, defs, plan);
       for k in 0..form.inst.args.len() {
-        if (!form.dropped && !reads_single(form, k) && holds_single(plan, form.inst.args[k])) {
+        if !form.dropped && !reads_single(form, k) && holds_single(plan, form.inst.args[k]) {
           row = row.append(form.inst.args[k]);
         }
       }
     }
-    if (blk.term.kind_tag == ssa.RetTerm && holds_single(plan, blk.term.value)) {
+    if blk.term.kind_tag == ssa.RetTerm && holds_single(plan, blk.term.value) {
       row = row.append(blk.term.value);
     }
     reads = reads.append(row);
   }
   for blk in f.blocks {
     for ins in blk.insts {
-      if (ins.kind_tag != ssa.PHI || holds_single(plan, ins.result)) {
+      if ins.kind_tag != ssa.PHI || holds_single(plan, ins.result) {
         continue;
       }
       for k in 0..ins.args.len() {
-        let from = if (k < blk.preds.len()) { ssa.block_index(at, blk.preds[k]) } else { -1 };
-        if (from >= 0 && holds_single(plan, ins.args[k])) {
+        let from = if k < blk.preds.len() { ssa.block_index(at, blk.preds[k]) } else { -1 };
+        if from >= 0 && holds_single(plan, ins.args[k]) {
           reads = reads.with(from, reads[from].append(ins.args[k]));
         }
       }
@@ -675,22 +675,22 @@ function wide_copies(f: ssa.SFunc, defs: ssa.SInst[], plan: Plan, at: i32[], fir
   let shallower = __alloc_bool(f.nvals);
   for bi in 0..reads.len() {
     for v in reads[bi] {
-      if (seen[v] == bi + 1) {
+      if seen[v] == bi + 1 {
         continue;
       }
       seen = seen.with(v, bi + 1);
       blocks = blocks.with(v, blocks[v] + 1);
-      if (weights[bi] > weights[home[v]]) {
+      if weights[bi] > weights[home[v]] {
         deeper = deeper.with(v, true);
       }
-      if (weights[bi] < weights[home[v]]) {
+      if weights[bi] < weights[home[v]] {
         shallower = shallower.with(v, true);
       }
     }
   }
   let copied: i32[] = [];
   for v in 0..f.nvals {
-    if (deeper[v] || blocks[v] >= 2 && !shallower[v]) {
+    if deeper[v] || blocks[v] >= 2 && !shallower[v] {
       copied = copied.append(v);
     }
   }

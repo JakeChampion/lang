@@ -75,12 +75,12 @@ import "std/utf8";
 ```fern
 <<3 pub function bearer[U](req: HttpRequest, verify: (string)>>=
 pub function bearer[U](req: HttpRequest, verify: (string) => Option[U], next: (U) => Result[HttpResponse, dyn http.ToResponse]): Result[HttpResponse, dyn http.ToResponse] {
-  match (credential(req, "Bearer")) {
+  match credential(req, "Bearer") {
     Some(token) => {
-      if (!__token68(token)) {
+      if !__token68(token) {
         return Ok(__challenge(400, "the bearer token is malformed", "Bearer error=\"invalid_request\""));
       }
-      match (verify(token)) {
+      match verify(token) {
         Some(user) => {
           return next(user);
         },
@@ -97,11 +97,11 @@ pub function bearer[U](req: HttpRequest, verify: (string) => Option[U], next: (U
 
 pub function basic[U](req: HttpRequest, realm: string, verify: (string, string) => Option[U], next: (U) => Result[HttpResponse, dyn http.ToResponse]): Result[HttpResponse, dyn http.ToResponse] {
   let challenge = "Basic realm=\"" + __quoted(realm) + "\", charset=\"UTF-8\"";
-  match (credential(req, "Basic")) {
+  match credential(req, "Basic") {
     Some(encoded) => {
-      match (__user_pass(encoded)) {
+      match __user_pass(encoded) {
         Some(pair) => {
-          match (verify(pair.0, pair.1)) {
+          match verify(pair.0, pair.1) {
             Some(user) => {
               return next(user);
             },
@@ -122,14 +122,14 @@ pub function basic[U](req: HttpRequest, realm: string, verify: (string, string) 
 }
 
 pub function credential(req: HttpRequest, scheme: string): Option[string] {
-  match (req.headers.get("authorization")) {
+  match req.headers.get("authorization") {
     Some(v) => {
       let value = v.trim();
-      if (value.len() <= scheme.len() + 1 || !value.starts_with_ci(scheme) || value[scheme.len()] != b' ') {
+      if value.len() <= scheme.len() + 1 || !value.starts_with_ci(scheme) || value[scheme.len()] != b' ' {
         return None;
       }
       let rest = value.slice_snap(scheme.len() + 1, value.len()).trim();
-      if (rest.len() == 0) {
+      if rest.len() == 0 {
         return None;
       }
       return Some(rest);
@@ -141,12 +141,12 @@ pub function credential(req: HttpRequest, scheme: string): Option[string] {
 }
 
 pub function token_eq(a: string, b: string): bool {
-  if (a.len() != b.len()) {
+  if a.len() != b.len() {
     return false;
   }
   let diff = 0;
   let i = 0;
-  while (i < a.len()) {
+  while i < a.len() {
     let x = a[i] as i32;
     let y = b[i] as i32;
     diff |= x ^ y;
@@ -162,7 +162,7 @@ pub function token_eq(a: string, b: string): bool {
 <<4 function __has_control(bytes: u8[]): bool>>=
 function __has_control(bytes: u8[]): bool {
   for b in bytes {
-    if (b < 32 || b == 127) {
+    if b < 32 || b == 127 {
       return true;
     }
   }
@@ -174,14 +174,14 @@ function __challenge(status: i32, detail: string, challenge: string): HttpRespon
 }
 
 function __user_pass(encoded: string): Option[(string, string)] {
-  match (base64.decode(encoded)) {
+  match base64.decode(encoded) {
     Ok(bytes) => {
-      match (utf8.from_bytes(bytes)) {
+      match utf8.from_bytes(bytes) {
         Ok(text) => {
           let Some(colon) = text.index_of(":") else {
             return None;
           };
-          if (__has_control(bytes)) {
+          if __has_control(bytes) {
             return None;
           }
           return Some((text.slice_snap(0, colon), text.slice_snap(colon + 1, text.len())));
@@ -199,14 +199,14 @@ function __user_pass(encoded: string): Option[(string, string)] {
 
 function __token68(s: string): bool {
   let i = 0;
-  while (i < s.len() && __token68_byte(s[i] as i32)) {
+  while i < s.len() && __token68_byte(s[i] as i32) {
     i += 1;
   }
-  if (i == 0) {
+  if i == 0 {
     return false;
   }
-  while (i < s.len()) {
-    if (s[i] != b'=') {
+  while i < s.len() {
+    if s[i] != b'=' {
       return false;
     }
     i += 1;
@@ -225,7 +225,7 @@ function __alnum(c: i32): bool {
 function __quoted(s: string): string {
   let out: u8[] = [];
   for b in s.bytes() {
-    if (b == b'"' || b == b'\\') {
+    if b == b'"' || b == b'\\' {
       out = out.append(b'\\');
     }
     out = out.append(b);

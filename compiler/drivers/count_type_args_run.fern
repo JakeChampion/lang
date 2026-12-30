@@ -12,7 +12,7 @@ function main(): i32 {
   for i in 0..corpus.len() {
     let t = corpus[i];
     let label = t;
-    if (label.len() == 0) {
+    if label.len() == 0 {
       label = "<empty>";
     }
     out = out + label + " -> " + util.i32_to_string(checker.count_type_args(t)) + "\n";

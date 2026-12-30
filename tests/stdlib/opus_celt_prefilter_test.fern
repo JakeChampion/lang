@@ -32,7 +32,7 @@ function hash(xs: [f32]): u32 {
 }
 
 function flag(b: bool): string {
-  if (b) {
+  if b {
     return "1";
   }
   return "0";
@@ -46,7 +46,7 @@ function channel(own g: Gen, n: i32): Channel {
   let (g1, pr) = rnd(g);
   let period = 8 + pr % 1000;
   let (g2, short) = rnd(g1);
-  if (short % 2 == 1) {
+  if short % 2 == 1 {
     period = 8 + period % 60;
   }
   let (g3, noise) = frand(g2, 0.0f32, 2.0f32);
@@ -63,7 +63,7 @@ function channel(own g: Gen, n: i32): Channel {
     let (g5, v) = frand(g, -100.0f32, 100.0f32);
     g = g5;
     let s = pat[i % period] + noise * v;
-    if (i < 1024) {
+    if i < 1024 {
       mem = mem.append(s);
     } else {
       frame = frame.append(s);
@@ -92,17 +92,17 @@ function last_state(own g: Gen): (Gen, celt_encoder.PrefilterState) {
   let (g2, q0) = rnd(g1);
   let q = q0 % 9;
   let gain: f32 = 0.0f32;
-  if (q == 8) {
+  if q == 8 {
     let (g3, v) = frand(g2, 0.0f32, 0.75f32);
     g2 = g3;
     gain = v;
-  } else if (q > 0) {
+  } else if q > 0 {
     gain = 0.09375f32 * (q as f32);
   }
   let (g4, tapset) = rnd(g2);
   let (g5, lossy) = rnd(g4);
   let loss = 0;
-  if (lossy % 4 == 0) {
+  if lossy % 4 == 0 {
     let (g6, l) = rnd(g5);
     g5 = g6;
     loss = l % 12;

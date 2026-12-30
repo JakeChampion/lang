@@ -39,10 +39,10 @@ function pos_key(line: i32, col: i32): i32 {
 }
 
 function bind_stmt(st: ast.Stmt, own w: Walk): Walk {
-  match (st) {
+  match st {
     ast.StmtVar(v) => {
       let s = w.s;
-      match (v.init) {
+      match v.init {
         ast.ExprLambda(_) => {
           s = Scan { ...s, lambda_locals: s.lambda_locals.append(v.name) };
         },
@@ -68,7 +68,7 @@ function bind_stmt(st: ast.Stmt, own w: Walk): Walk {
 }
 
 function bind_expr(e: ast.Expr, own w: Walk): Walk {
-  match (e) {
+  match e {
     ast.ExprLambda(lm) => {
       let locals = w.s.locals;
       for p in lm.params {
@@ -86,32 +86,32 @@ function no_stmt(st: ast.Stmt, own w: Walk): Walk {
 }
 
 function add_edge(s: Scan, callee: i32): Scan {
-  if (util.has_i32(s.edges, callee)) {
+  if util.has_i32(s.edges, callee) {
     return s;
   }
   return Scan { ...s, edges: s.edges.append(callee) };
 }
 
 function call_expr(e: ast.Expr, own w: Walk): Walk {
-  match (e) {
+  match e {
     ast.ExprCall(c) => {
-      match (c.callee) {
+      match c.callee {
         ast.ExprIdent(id) => {
           let s = Scan { ...w.s, callee_pos: w.s.callee_pos.append(pos_key(id.line, id.col)) };
           let k = w.ctx.names.find(id.name);
-          if (util.has_str(s.locals, id.name)) {
-            if (!util.has_str(s.lambda_locals, id.name)) {
+          if util.has_str(s.locals, id.name) {
+            if !util.has_str(s.lambda_locals, id.name) {
               s = Scan { ...s, indirect: true };
             }
-          } else if (k >= 0) {
+          } else if k >= 0 {
             s = add_edge(s, k);
-          } else if (w.ctx.tagged.has(id.name) && !util.has_str(s.builtins, id.name)) {
+          } else if w.ctx.tagged.has(id.name) && !util.has_str(s.builtins, id.name) {
             s = Scan { ...s, builtins: s.builtins.append(id.name) };
           }
           return Walk { ...w, s: s };
         },
         ast.ExprFieldAccess(fa) => {
-          if (w.ctx.fn_fields.has(fa.field)) {
+          if w.ctx.fn_fields.has(fa.field) {
             return Walk { ...w, s: Scan { ...w.s, indirect: true } };
           }
           return w;
@@ -130,10 +130,10 @@ function call_expr(e: ast.Expr, own w: Walk): Walk {
 }
 
 function ident_expr(e: ast.Expr, own w: Walk): Walk {
-  match (e) {
+  match e {
     ast.ExprIdent(id) => {
       let k = w.ctx.names.find(id.name);
-      if (k >= 0 && !util.has_i32(w.s.callee_pos, pos_key(id.line, id.col)) && !util.has_str(w.s.locals, id.name)) {
+      if k >= 0 && !util.has_i32(w.s.callee_pos, pos_key(id.line, id.col)) && !util.has_str(w.s.locals, id.name) {
         return Walk { ...w, s: Scan { ...add_edge(w.s, k), escaping: w.s.escaping.append(k) } };
       }
     },
@@ -143,9 +143,9 @@ function ident_expr(e: ast.Expr, own w: Walk): Walk {
 }
 
 function lambda_expr(e: ast.Expr, own w: Walk): Walk {
-  match (e) {
+  match e {
     ast.ExprLambda(lm) => {
-      if (!util.has_i32(w.s.applied_pos, pos_key(lm.line, lm.col))) {
+      if !util.has_i32(w.s.applied_pos, pos_key(lm.line, lm.col)) {
         let inner = Walk { ...w, s: Scan { ...fresh_scan(), locals: w.s.locals, lambda_locals: w.s.lambda_locals } };
         for st in lm.body {
           inner = astwalk.fold_stmt_nodes(st, inner, no_stmt, call_expr, astwalk.descend_all);
@@ -191,7 +191,7 @@ function scan(ctx: Ctx, funcs: ast.FuncDecl[], fd: ast.FuncDecl): Scan {
   }
   let s = w.s;
   for k in treeshake.referenced(ctx.refs, treeshake.body_refs(fd)) {
-    if (funcs[k].receiver_type.len() > 0) {
+    if funcs[k].receiver_type.len() > 0 {
       s = add_edge(s, k);
     }
   }
@@ -201,7 +201,7 @@ function scan(ctx: Ctx, funcs: ast.FuncDecl[], fd: ast.FuncDecl): Scan {
 function context(mod: ast.Module, tagged: string[]): Ctx {
   let names: string[] = [];
   for fd in mod.funcs {
-    if (fd.receiver_type.len() > 0) {
+    if fd.receiver_type.len() > 0 {
       names = names.append("");
     } else {
       names = names.append(fd.name);
@@ -210,7 +210,7 @@ function context(mod: ast.Module, tagged: string[]): Ctx {
   let fn_fields: string[] = [];
   for sd in mod.structs {
     for f in sd.fields {
-      if (f.fn_ret.len() > 0 || util.index_of_sub(f.type_name, "=>") >= 0) {
+      if f.fn_ret.len() > 0 || util.index_of_sub(f.type_name, "=>") >= 0 {
         fn_fields = fn_fields.append(f.name);
       }
     }
@@ -221,7 +221,7 @@ function context(mod: ast.Module, tagged: string[]): Ctx {
 function add_scan(g: Graph, k: i32, s: Scan): Graph {
   let edges = g.edges;
   for e in s.edges {
-    if (e != k) {
+    if e != k {
       edges = edges.append(e);
     }
   }
@@ -231,7 +231,7 @@ function add_scan(g: Graph, k: i32, s: Scan): Graph {
   }
   let esc_b = g.esc_builtins;
   for b in s.esc_builtins {
-    if (!util.has_str(esc_b, b)) {
+    if !util.has_str(esc_b, b) {
       esc_b = esc_b.append(b);
     }
   }
@@ -263,13 +263,13 @@ function sorted(xs: string[]): string[] {
     let placed = false;
     let next: string[] = [];
     for y in out {
-      if (!placed && util.str_less(x, y)) {
+      if !placed && util.str_less(x, y) {
         next = next.append(x);
         placed = true;
       }
       next = next.append(y);
     }
-    if (!placed) {
+    if !placed {
       next = next.append(x);
     }
     out = next;
@@ -281,7 +281,7 @@ struct Vocab { labels: string[], builtins: string[], of: string[] }
 
 function bit_of(v: Vocab, builtin: string): i64 {
   let k = util.index_of_str(v.builtins, builtin);
-  if (k < 0) {
+  if k < 0 {
     return 0i64;
   }
   let l = util.index_of_str(v.labels, v.of[k]);
@@ -291,7 +291,7 @@ function bit_of(v: Vocab, builtin: string): i64 {
 function label_names(v: Vocab, row: i64): string[] {
   let out: string[] = [];
   for i in 0..v.labels.len() {
-    if ((row & 1i64 << i as i64) != 0i64) {
+    if (row & 1i64 << i as i64) != 0i64 {
       out = out.append(v.labels[i]);
     }
   }
@@ -304,7 +304,7 @@ function solve(g: Graph, v: Vocab, use_indirect: bool): (i64[], i64) {
   for k in 0..n {
     let row = 0i64;
     let b = g.builtin_at[k];
-    while (b < g.builtin_at[k + 1]) {
+    while b < g.builtin_at[k + 1] {
       row |= bit_of(v, g.builtins[b]);
       b += 1;
     }
@@ -317,29 +317,29 @@ function solve(g: Graph, v: Vocab, use_indirect: bool): (i64[], i64) {
   let rows = direct;
   let indirect = 0i64;
   let changed = true;
-  while (changed) {
+  while changed {
     changed = false;
     let ind = seed;
     for e in 0..n {
-      if (g.escaping[e]) {
+      if g.escaping[e] {
         ind |= rows[e];
       }
     }
-    if (ind != indirect) {
+    if ind != indirect {
       indirect = ind;
       changed = true;
     }
     for f in 0..n {
       let row = direct[f];
-      if (use_indirect && g.indirect[f]) {
+      if use_indirect && g.indirect[f] {
         row |= indirect;
       }
       let c = g.edge_at[f];
-      while (c < g.edge_at[f + 1]) {
+      while c < g.edge_at[f + 1] {
         row |= rows[g.edges[c]];
         c += 1;
       }
-      if (row != rows[f]) {
+      if row != rows[f] {
         rows = rows.with(f, row);
         changed = true;
       }
@@ -354,15 +354,15 @@ function witness(g: Graph, v: Vocab, fn: i32, want: i64): string[] {
   let order: i32[] = [fn];
   let parent: i32[] = [-1];
   let qi = 0;
-  while (qi < order.len()) {
+  while qi < order.len() {
     let at = order[qi];
     for b in builtins_of(g, at) {
-      if ((bit_of(v, b) & want) != 0i64 && first_label(v, bit_of(v, b)) == first_label(v, want)) {
+      if (bit_of(v, b) & want) != 0i64 && first_label(v, bit_of(v, b)) == first_label(v, want) {
         return chain(g, order, parent, qi).append(b);
       }
     }
     for callee in edges_of(g, at) {
-      if (seen[callee] == 0) {
+      if seen[callee] == 0 {
         seen = seen.with(callee, 1);
         order = order.append(callee);
         parent = parent.append(qi);
@@ -375,19 +375,19 @@ function witness(g: Graph, v: Vocab, fn: i32, want: i64): string[] {
 
 function first_label(v: Vocab, row: i64): string {
   let names = label_names(v, row);
-  if (names.len() == 0) {
+  if names.len() == 0 {
     return "";
   }
   return names[0];
 }
 
 function builtins_of(g: Graph, at: i32): string[] {
-  if (at == g.funcs.len()) {
+  if at == g.funcs.len() {
     return g.esc_builtins;
   }
   let out: string[] = [];
   let b = g.builtin_at[at];
-  while (b < g.builtin_at[at + 1]) {
+  while b < g.builtin_at[at + 1] {
     out = out.append(g.builtins[b]);
     b += 1;
   }
@@ -396,20 +396,20 @@ function builtins_of(g: Graph, at: i32): string[] {
 
 function edges_of(g: Graph, at: i32): i32[] {
   let out: i32[] = [];
-  if (at == g.funcs.len()) {
+  if at == g.funcs.len() {
     for k in 0..g.funcs.len() {
-      if (g.escaping[k]) {
+      if g.escaping[k] {
         out = out.append(k);
       }
     }
     return out;
   }
   let c = g.edge_at[at];
-  while (c < g.edge_at[at + 1]) {
+  while c < g.edge_at[at + 1] {
     out = out.append(g.edges[c]);
     c += 1;
   }
-  if (g.indirect[at]) {
+  if g.indirect[at] {
     out = out.append(g.funcs.len());
   }
   return out;
@@ -418,8 +418,8 @@ function edges_of(g: Graph, at: i32): i32[] {
 function chain(g: Graph, order: i32[], parent: i32[], at: i32): string[] {
   let rev: string[] = [];
   let p = at;
-  while (p >= 0) {
-    if (order[p] == g.funcs.len()) {
+  while p >= 0 {
+    if order[p] == g.funcs.len() {
       rev = rev.append(INDIRECT);
     } else {
       rev = rev.append(display(g.funcs[order[p]]));
@@ -428,7 +428,7 @@ function chain(g: Graph, order: i32[], parent: i32[], at: i32): string[] {
   }
   let out: string[] = [];
   let i = rev.len() - 1;
-  while (i >= 0) {
+  while i >= 0 {
     out = out.append(rev[i]);
     i -= 1;
   }
@@ -438,7 +438,7 @@ function chain(g: Graph, order: i32[], parent: i32[], at: i32): string[] {
 function vocab(builtins: string[], labels: string[]): Vocab {
   let ls: string[] = [];
   for l in labels {
-    if (l.len() > 0 && !util.has_str(ls, l)) {
+    if l.len() > 0 && !util.has_str(ls, l) {
       ls = ls.append(l);
     }
   }
@@ -480,32 +480,32 @@ function section(g: Graph, title: string, v: Vocab): string {
     let reached = label_names(v, rows[k]);
     let via = label_names(v, (rows[k] | direct[k]) ^ direct[k]);
     let at = util.index_of_i32(sizes, reached.len());
-    if (at < 0) {
+    if at < 0 {
       sizes = sizes.append(reached.len());
       counts = counts.append(1);
     } else {
       counts = counts.with(at, counts[at] + 1);
     }
-    if (via.len() > 0) {
+    if via.len() > 0 {
       through_value += 1;
     }
-    if (direct_origin(g, v, k)) {
+    if direct_origin(g, v, k) {
       origins += 1;
     }
-    if (g.funcs[k].is_pub) {
+    if g.funcs[k].is_pub {
       pubs += 1;
     }
-    if (reached.len() > 0) {
+    if reached.len() > 0 {
       effectful += 1;
-      if (g.funcs[k].is_pub) {
+      if g.funcs[k].is_pub {
         pub_effectful += 1;
       }
       out = out + display(g.funcs[k]) + "  " + reached.join(",");
-      if (via.len() > 0) {
+      if via.len() > 0 {
         out = out + "  (via a function value: " + via.join(",") + ")";
       }
       let w = witness(g, v, k, rows[k]);
-      if (w.len() > 0) {
+      if w.len() > 0 {
         out = out + "  (example: " + w.join(" → ") + ")";
       }
       out += "\n";
@@ -518,9 +518,9 @@ function section(g: Graph, title: string, v: Vocab): string {
   out = out + util.i32_to_string(through_value) + " reach an effect only through a function value\n";
   let size = 0;
   let shown = 0;
-  while (shown < sizes.len()) {
+  while shown < sizes.len() {
     let at = util.index_of_i32(sizes, size);
-    if (at >= 0) {
+    if at >= 0 {
       out = out + "  row size " + util.i32_to_string(size) + ": " + util.i32_to_string(counts[at]) + " functions\n";
       shown += 1;
     }
@@ -530,7 +530,7 @@ function section(g: Graph, title: string, v: Vocab): string {
 }
 
 function display(fd: ast.FuncDecl): string {
-  if (fd.receiver_type.len() > 0) {
+  if fd.receiver_type.len() > 0 {
     return fd.receiver_type + "." + fd.name;
   }
   return fd.name;
@@ -538,8 +538,8 @@ function display(fd: ast.FuncDecl): string {
 
 function direct_origin(g: Graph, v: Vocab, k: i32): bool {
   let b = g.builtin_at[k];
-  while (b < g.builtin_at[k + 1]) {
-    if (bit_of(v, g.builtins[b]) != 0i64) {
+  while b < g.builtin_at[k + 1] {
+    if bit_of(v, g.builtins[b]) != 0i64 {
       return true;
     }
     b += 1;
@@ -552,7 +552,7 @@ pub function report(mod: ast.Module): string {
   let h = host();
   let tagged = a.builtins;
   for b in h.builtins {
-    if (!util.has_str(tagged, b)) {
+    if !util.has_str(tagged, b) {
       tagged = tagged.append(b);
     }
   }

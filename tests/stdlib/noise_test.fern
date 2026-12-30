@@ -19,7 +19,7 @@ struct Vector {
 }
 
 function b(s: string): u8[] {
-  match (hex.decode(s)) {
+  match hex.decode(s) {
     Ok(bytes) => {
       return bytes;
     },
@@ -33,7 +33,7 @@ function b(s: string): u8[] {
 }
 
 function refusal[T](r: Result[T, noise.NoiseError]): string {
-  return match (r) {
+  return match r {
     Ok(_) => "accepted",
     Err(e) => e.message(),
   };
@@ -41,14 +41,14 @@ function refusal[T](r: Result[T, noise.NoiseError]): string {
 
 // The handshake of one peer of a vector.
 function start(v: Vector, initiator: bool): Result[noise.Handshake, noise.NoiseError] {
-  let s = if (initiator) { v.init_static } else { v.resp_static };
-  let rs = if (initiator) { v.init_remote_static } else { v.resp_remote_static };
-  let e = if (initiator) { v.init_ephemeral } else { v.resp_ephemeral };
+  let s = if initiator { v.init_static } else { v.resp_static };
+  let rs = if initiator { v.init_remote_static } else { v.resp_remote_static };
+  let e = if initiator { v.init_ephemeral } else { v.resp_ephemeral };
   let c = noise.setup(v.name, initiator)?.with_prologue(b(v.prologue)).with_ephemeral(b(e))?;
-  if (s.len() > 0) {
+  if s.len() > 0 {
     c = c.with_static_key(b(s))?;
   }
-  if (rs.len() > 0) {
+  if rs.len() > 0 {
     c = c.with_remote_static(b(rs))?;
   }
   for psk in v.psks {
@@ -67,20 +67,20 @@ function run(v: Vector): string {
     return v.name + ": responder setup";
   };
   let m = 0;
-  while (!i.finished()) {
+  while !i.finished() {
     let what = v.name + ": message " + m.to_string();
     let p = b(v.payloads[m]);
-    if (m % 2 == 0) {
+    if m % 2 == 0 {
       let Ok((ct, ni)) = i.write_message(p) else {
         return what + " write";
       };
-      if (hex.encode(ct) != v.ciphertexts[m]) {
+      if hex.encode(ct) != v.ciphertexts[m] {
         return what + " ciphertext";
       }
       let Ok((pt, nr)) = r.read_message(ct) else {
         return what + " read";
       };
-      if (hex.encode(pt) != v.payloads[m]) {
+      if hex.encode(pt) != v.payloads[m] {
         return what + " payload";
       }
       i = ni;
@@ -89,13 +89,13 @@ function run(v: Vector): string {
       let Ok((ct, nr)) = r.write_message(p) else {
         return what + " write";
       };
-      if (hex.encode(ct) != v.ciphertexts[m]) {
+      if hex.encode(ct) != v.ciphertexts[m] {
         return what + " ciphertext";
       }
       let Ok((pt, ni)) = i.read_message(ct) else {
         return what + " read";
       };
-      if (hex.encode(pt) != v.payloads[m]) {
+      if hex.encode(pt) != v.payloads[m] {
         return what + " payload";
       }
       i = ni;
@@ -103,10 +103,10 @@ function run(v: Vector): string {
     }
     m += 1;
   }
-  if (!r.finished()) {
+  if !r.finished() {
     return v.name + ": the responder is not finished";
   }
-  if (hex.encode(i.handshake_hash()) != v.handshake_hash || hex.encode(r.handshake_hash()) != v.handshake_hash) {
+  if hex.encode(i.handshake_hash()) != v.handshake_hash || hex.encode(r.handshake_hash()) != v.handshake_hash {
     return v.name + ": handshake hash";
   }
   let Ok(ti) = i.split() else {
@@ -115,20 +115,20 @@ function run(v: Vector): string {
   let Ok(tr) = r.split() else {
     return v.name + ": responder split";
   };
-  while (m < v.payloads.len()) {
+  while m < v.payloads.len() {
     let what = v.name + ": message " + m.to_string();
     let p = b(v.payloads[m]);
-    if (m % 2 == 0) {
+    if m % 2 == 0 {
       let Ok((ct, ni)) = ti.write_message(p) else {
         return what + " write";
       };
-      if (hex.encode(ct) != v.ciphertexts[m]) {
+      if hex.encode(ct) != v.ciphertexts[m] {
         return what + " ciphertext";
       }
       let Ok((pt, nr)) = tr.read_message(ct) else {
         return what + " read";
       };
-      if (hex.encode(pt) != v.payloads[m]) {
+      if hex.encode(pt) != v.payloads[m] {
         return what + " payload";
       }
       ti = ni;
@@ -137,13 +137,13 @@ function run(v: Vector): string {
       let Ok((ct, nr)) = tr.write_message(p) else {
         return what + " write";
       };
-      if (hex.encode(ct) != v.ciphertexts[m]) {
+      if hex.encode(ct) != v.ciphertexts[m] {
         return what + " ciphertext";
       }
       let Ok((pt, ni)) = ti.read_message(ct) else {
         return what + " read";
       };
-      if (hex.encode(pt) != v.payloads[m]) {
+      if hex.encode(pt) != v.payloads[m] {
         return what + " payload";
       }
       ti = ni;
@@ -159,12 +159,12 @@ function test_vectors(): test.TestOutcome {
   let count = 0;
   for v in vectors() {
     let problem = run(v);
-    if (problem.len() > 0) {
+    if problem.len() > 0 {
       failed = failed.append(problem);
     }
     count += 1;
   }
-  if (count != 26) {
+  if count != 26 {
     return test.fail("the suite has " + count.to_string() + " vectors, want 26");
   }
   return test.assert_eq_array(failed, []);
@@ -201,20 +201,20 @@ function start_of(name: string, initiator: bool, s: string, rs: string, psks: i3
   let Ok(c) = noise.setup(name, initiator) else {
     return "setup";
   };
-  if (s.len() > 0) {
+  if s.len() > 0 {
     let Ok(next) = c.with_static_key(b(s)) else {
       return "static key";
     };
     c = next;
   }
-  if (rs.len() > 0) {
+  if rs.len() > 0 {
     let Ok(next) = c.with_remote_static(b(rs)) else {
       return "remote static";
     };
     c = next;
   }
   let n = 0;
-  while (n < psks) {
+  while n < psks {
     let Ok(next) = c.with_psk(b(KEY)) else {
       return "psk";
     };
@@ -629,7 +629,7 @@ function vectors(): Vector[] {
 }
 
 function nn_setup(): noise.Setup {
-  match (noise.setup(NN, true)) {
+  match noise.setup(NN, true) {
     Ok(c) => {
       return c;
     },
@@ -642,13 +642,13 @@ function nn_setup(): noise.Setup {
 }
 
 function nn(initiator: bool): noise.Handshake {
-  let c = if (initiator) { nn_setup() } else {
-    match (noise.setup(NN, false)) {
+  let c = if initiator { nn_setup() } else {
+    match noise.setup(NN, false) {
       Ok(c) => c,
       Err(_) => nn_setup(),
     }
   };
-  match (c.start()) {
+  match c.start() {
     Ok(hs) => {
       return hs;
     },
@@ -673,7 +673,7 @@ function test_random_ephemeral(): test.TestOutcome {
   let Ok((ti, tr)) = pair() else {
     return test.fail("handshake");
   };
-  if (hex.encode(ti.handshake_hash()) != hex.encode(tr.handshake_hash())) {
+  if hex.encode(ti.handshake_hash()) != hex.encode(tr.handshake_hash()) {
     return test.fail("the handshake hashes differ");
   }
   let Ok((sealed, ti)) = ti.write_message("ping".as_bytes()) else {
@@ -804,7 +804,7 @@ function test_cipher_states(): test.TestOutcome {
 // XX gives each peer the static key of the other in the handshake.
 function test_remote_static(): test.TestOutcome {
   let v = vectors()[9];
-  if (v.name != "Noise_XX_25519_ChaChaPoly_SHA256") {
+  if v.name != "Noise_XX_25519_ChaChaPoly_SHA256" {
     return test.fail(v.name);
   }
   let Ok(i) = start(v, true) else {

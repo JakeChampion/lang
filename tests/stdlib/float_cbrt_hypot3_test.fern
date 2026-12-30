@@ -3,7 +3,7 @@ import "std/test";
 import "std/f64";
 
 function test_cbrt_perfect(): test.TestOutcome {
-  if (!float_near(27.0.cbrt(), 3.0)) {
+  if !float_near(27.0.cbrt(), 3.0) {
     return test.fail("cbrt 27");
   }
   return test.assert_eq_f64_near(8.0.cbrt(), 2.0, 0.001);
@@ -15,16 +15,16 @@ function test_cbrt_glibc(): test.TestOutcome {
   let inputs = [27.0, 8.0, -8.0, 0.125, 1e300, 1e-300, 0.001, 1.7976931348623157e308, 5e-324, 2.0, -2.0, 1000.0, 343.0, 1e-310];
   let want = [3.0000000000000004, 2.0, -2.0, 0.49999999999999994, 1e100, 1e-100, 0.1, 5.643803094122362e102, 1.7031839360032601e-108, 1.2599210498948734, -1.2599210498948734, 10.0, 7.0, 4.641588833612775e-104];
   for i in 0..inputs.len() {
-    if (inputs[i].cbrt() != want[i]) {
+    if inputs[i].cbrt() != want[i] {
       return test.fail("cbrt " + inputs[i].to_string() + " is " + inputs[i].cbrt().to_string() + ", want " + want[i].to_string());
     }
   }
   let inf = 1.0 / 0.0;
-  if (inf.cbrt() != inf || (0.0 - inf).cbrt() != 0.0 - inf) {
+  if inf.cbrt() != inf || (0.0 - inf).cbrt() != 0.0 - inf {
     return test.fail("cbrt of an infinity");
   }
   let z = (-0.0).cbrt();
-  if (z != 0.0 || 1.0 / z > 0.0 || (0.0 / 0.0).cbrt() == (0.0 / 0.0).cbrt()) {
+  if z != 0.0 || 1.0 / z > 0.0 || (0.0 / 0.0).cbrt() == (0.0 / 0.0).cbrt() {
     return test.fail("cbrt of -0 or NaN");
   }
   return test.pass();
@@ -39,21 +39,21 @@ function test_cbrt_fractional(): test.TestOutcome {
 }
 
 function test_hypot3_pythagorean(): test.TestOutcome {
-  if (!float_near(2.0.hypot3(3.0, 6.0), 7.0)) {
+  if !float_near(2.0.hypot3(3.0, 6.0), 7.0) {
     return test.fail("2,3,6 -> 7");
   }
   return test.assert_eq_f64_near(1.0.hypot3(2.0, 2.0), 3.0, 0.0001);
 }
 
 function test_hypot3_zero_and_2d(): test.TestOutcome {
-  if (!float_near(0.0.hypot3(0.0, 0.0), 0.0)) {
+  if !float_near(0.0.hypot3(0.0, 0.0), 0.0) {
     return test.fail("origin");
   }
   return test.assert_eq_f64_near(3.0.hypot3(4.0, 0.0), 5.0, 0.0001);
 }
 
 function test_f32(): test.TestOutcome {
-  if (!float_near((27.0 as f32).cbrt() as f64, 3.0)) {
+  if !float_near((27.0 as f32).cbrt() as f64, 3.0) {
     return test.fail("cbrt f32");
   }
   return test.assert_eq_f64_near((2.0 as f32).hypot3(3.0 as f32, 6.0 as f32) as f64, 7.0, 0.001);
@@ -61,7 +61,7 @@ function test_f32(): test.TestOutcome {
 
 function float_near(a: f64, b: f64): bool {
   let d = a - b;
-  if (d < 0.0) {
+  if d < 0.0 {
     d = 0.0 - d;
   }
   return d < 0.001;

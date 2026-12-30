@@ -66,9 +66,9 @@ function busy(): blocks.Game {
   }
   for row in rows {
     for b in row.as_bytes() {
-      if (b == 35u8) {
+      if b == 35u8 {
         well = well.append(blocks.BLOCK);
-      } else if (b == 42u8) {
+      } else if b == 42u8 {
         well = well.append(blocks.BOMB);
       } else {
         well = well.append(blocks.EMPTY);
@@ -100,7 +100,7 @@ function test_rows_fill_the_window(): test.TestOutcome {
     let rows = ui.rows_for(size[0], size[1], 0);
     let l = ui.layout(size[0], size[1], 0, rows);
     let left = size[1] - l.y0 - l.cell * rows;
-    if (l.x0 * 2 + l.cell * blocks.COLS != size[0] || left < 0 || left > l.cell + arcade.dp(size[0], size[1], 10) && rows < ui.MAX_ROWS) {
+    if l.x0 * 2 + l.cell * blocks.COLS != size[0] || left < 0 || left > l.cell + arcade.dp(size[0], size[1], 10) && rows < ui.MAX_ROWS {
       bad += " " + size[1].to_string();
     }
   }
@@ -158,7 +158,7 @@ function test_small_and_wide_windows(): test.TestOutcome {
   for size in [[320, 480], [2400, 1080], [720, 3000]] {
     for page in [arcade.TITLE, arcade.PLAYING, arcade.PAUSED, arcade.ENDED, arcade.SETTINGS] {
       let c = colours_at("size-" + size[0].to_string() + "-" + page.to_string(), size[0], size[1], view(page, busy()), [[0, 0]]);
-      if (c[0] == look.bg()) {
+      if c[0] == look.bg() {
         n += 1;
       }
     }

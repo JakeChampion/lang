@@ -26,7 +26,7 @@ function far(px: f64, py: f64, x0: f64, y0: f64, x1: f64, y1: f64): f64 {
   let dx = x1 - x0;
   let dy = y1 - y0;
   let len = dx * dx + dy * dy;
-  let t = if (len == 0.0) { 0.0 } else { (((px - x0) * dx + (py - y0) * dy) / len).max(0.0).min(1.0) };
+  let t = if len == 0.0 { 0.0 } else { (((px - x0) * dx + (py - y0) * dy) / len).max(0.0).min(1.0) };
   let ex = px - x0 - t * dx;
   let ey = py - y0 - t * dy;
   return ex * ex + ey * ey;
@@ -39,7 +39,7 @@ function inside(px: f64, py: f64, ps: f64[]): bool {
   let j = n - 1;
   for i in 0..n {
     let (xi, yi, xj, yj) = (ps[2 * i], ps[2 * i + 1], ps[2 * j], ps[2 * j + 1]);
-    if (yi > py != yj > py && px < (xj - xi) * (py - yi) / (yj - yi) + xi) {
+    if yi > py != yj > py && px < (xj - xi) * (py - yi) / (yj - yi) + xi {
       odd = !odd;
     }
     j = i;
@@ -53,7 +53,7 @@ function inside(px: f64, py: f64, ps: f64[]): bool {
 function lines(f: draw.Frame, p: Place, grid: f64[], width: f64, filled: bool, color: i32): () {
   let ps: f64[] = [];
   for k in 0..grid.len() {
-    ps = ps.append((if (k % 2 == 0) { p.x } else { p.y }) + grid[k] * p.step);
+    ps = ps.append((if k % 2 == 0 { p.x } else { p.y }) + grid[k] * p.step);
   }
   let r = (width * p.step / 2.0).max(0.8);
   let (x0, x1, y0, y1) = (ps[0], ps[0], ps[1], ps[1]);
@@ -67,7 +67,7 @@ function lines(f: draw.Frame, p: Place, grid: f64[], width: f64, filled: bool, c
   let top = (y0 - r - 1.0).max(0.0) as i32;
   let w = ((x1 + r + 2.0) as i32).min(f.width) - left;
   let h = ((y1 + r + 2.0) as i32).min(f.height) - top;
-  if (w <= 0 || h <= 0) {
+  if w <= 0 || h <= 0 {
     return;
   }
   let outer = (r + 0.5) * (r + 0.5);
@@ -81,7 +81,7 @@ function lines(f: draw.Frame, p: Place, grid: f64[], width: f64, filled: bool, c
       for k in 1..ps.len() / 2 {
         d = d.min(far(px, py, ps[2 * k - 2], ps[2 * k - 1], ps[2 * k], ps[2 * k + 1]));
       }
-      let a = if (d <= inner || filled && inside(px, py, ps)) { 255 } else if (d >= outer) { 0 } else { ((r + 0.5 - d.sqrt()) * 255.0) as i32 };
+      let a = if d <= inner || filled && inside(px, py, ps) { 255 } else if d >= outer { 0 } else { ((r + 0.5 - d.sqrt()) * 255.0) as i32 };
       cov = cov.append(a as u8);
     }
   }
@@ -114,7 +114,7 @@ function turn(f: draw.Frame, p: Place, mirror: bool, color: i32): () {
   let side = (ps: f64[]): f64[] => {
     let out: f64[] = [];
     for k in 0..ps.len() {
-      out = out.append(if (mirror && k % 2 == 0) { GRID - ps[k] } else { ps[k] });
+      out = out.append(if mirror && k % 2 == 0 { GRID - ps[k] } else { ps[k] });
     }
     return out;
   };
@@ -125,7 +125,7 @@ function turn(f: draw.Frame, p: Place, mirror: bool, color: i32): () {
 // Draws the icon `icon` in the middle of `r`.
 pub function paint(f: draw.Frame, r: look.Rect, icon: Icon, color: i32): () {
   let p = place(r);
-  match (icon) {
+  match icon {
     Menu => {
       for at in [[6.5, 6.5], [17.5, 6.5], [6.5, 17.5], [17.5, 17.5]] {
         let (x, y) = (at[0], at[1]);

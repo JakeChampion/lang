@@ -15,25 +15,25 @@ function __fern_sp_collect(pid: i32, in_w: i32, out_r: i32, err_r: i32, input: s
   let elen = 0;
   let ebuf = __raw_alloc(ecap);
   let ipos: i32 = 0;
-  while (__load_i32(st) >= 0 || __load_i32(st + 8) >= 0 || __load_i32(st + 16) >= 0) {
+  while __load_i32(st) >= 0 || __load_i32(st + 8) >= 0 || __load_i32(st + 16) >= 0 {
     let rc = __syscall3(230, st as i64, 3, -(1 as i64)) as i32;
-    if (rc >= 0) {
+    if rc >= 0 {
       ipos = __fern_sp_send(st, input, ipos);
-      if (olen == ocap) {
+      if olen == ocap {
         let wider = __fern_sp_widen(obuf, olen, ocap);
         let old_own = __raw_string(obuf, ocap);
         obuf = wider;
         ocap = ocap * 2;
       }
       olen += __fern_sp_fill(st, 1, obuf + olen as usize, ocap - olen);
-      if (elen == ecap) {
+      if elen == ecap {
         let wider = __fern_sp_widen(ebuf, elen, ecap);
         let old_own = __raw_string(ebuf, ecap);
         ebuf = wider;
         ecap = ecap * 2;
       }
       elen += __fern_sp_fill(st, 2, ebuf + elen as usize, ecap - elen);
-    } else if (rc != -4) {
+    } else if rc != -4 {
       __fern_sp_shut(st, 0);
       __fern_sp_shut(st, 1);
       __fern_sp_shut(st, 2);
@@ -53,7 +53,7 @@ function __fern_sp_collect(pid: i32, in_w: i32, out_r: i32, err_r: i32, input: s
 function __fern_sp_begin(st: usize, in_w: i32, out_r: i32, err_r: i32, ilen: i32): () {
   __store_i32(st + 24, 0);
   let fd = in_w;
-  if (ilen == 0) {
+  if ilen == 0 {
     __syscall3(6, fd as i64, 0, 0);
     fd = -1;
   } else {
@@ -72,18 +72,18 @@ function __fern_sp_begin(st: usize, in_w: i32, out_r: i32, err_r: i32, ilen: i32
 // position. The write end closes after the last byte or a refused write.
 function __fern_sp_send(st: usize, input: string, ipos: i32): i32 {
   let fd = __load_i32(st);
-  if (fd < 0 || __load_i32(st + 4) >> 16 == 0) {
+  if fd < 0 || __load_i32(st + 4) >> 16 == 0 {
     return ipos;
   }
   let ilen = input.len();
   let n = __syscall3(4, fd as i64, (__raw_data(input) + ipos as usize) as i64, (ilen - ipos) as i64) as i32;
   let at = ipos;
-  if (n > 0) {
+  if n > 0 {
     at += n;
-  } else if (n != -35 && n != -4) {
+  } else if n != -35 && n != -4 {
     at = ilen;
   }
-  if (at >= ilen) {
+  if at >= ilen {
     __fern_sp_shut(st, 0);
   }
   return at;
@@ -93,14 +93,14 @@ function __fern_sp_send(st: usize, input: string, ipos: i32): i32 {
 // count. The pipe closes at its end.
 function __fern_sp_fill(st: usize, k: i32, dst: usize, room: i32): i32 {
   let fd = __load_i32(st + (k * 8) as usize);
-  if (fd < 0 || __load_i32(st + (k * 8 + 4) as usize) >> 16 == 0) {
+  if fd < 0 || __load_i32(st + (k * 8 + 4) as usize) >> 16 == 0 {
     return 0;
   }
   let n = __syscall3(3, fd as i64, dst as i64, room as i64) as i32;
-  if (n > 0) {
+  if n > 0 {
     return n;
   }
-  if (n != -4) {
+  if n != -4 {
     __fern_sp_shut(st, k);
   }
   return 0;
@@ -109,7 +109,7 @@ function __fern_sp_fill(st: usize, k: i32, dst: usize, room: i32): i32 {
 // Closes the pipe of pollfd `k`, and makes poll skip it.
 function __fern_sp_shut(st: usize, k: i32): () {
   let fd = __load_i32(st + (k * 8) as usize);
-  if (fd >= 0) {
+  if fd >= 0 {
     __syscall3(6, fd as i64, 0, 0);
     __store_i32(st + (k * 8) as usize, -1);
   }
@@ -119,11 +119,11 @@ function __fern_sp_shut(st: usize, k: i32): () {
 // that stopped it.
 function __fern_sp_reap(st: usize, pid: i32): i32 {
   let waited = -4;
-  while (waited == -4) {
+  while waited == -4 {
     waited = __syscall4(7, pid as i64, (st + 24) as i64, 0, 0) as i32;
   }
   let w = __load_i32(st + 24);
-  if ((w & 127) != 0) {
+  if (w & 127) != 0 {
     return (w & 127) + 128;
   }
   return w >> 8 & 255;
@@ -139,7 +139,7 @@ function __fern_sp_widen(buf: usize, len: i32, cap: i32): usize {
 
 // A string of the `len` bytes of a `subprocess` output buffer.
 function __fern_sp_copy(buf: usize, len: i32): string {
-  if (len == 0) {
+  if len == 0 {
     return "";
   }
   let b = __raw_alloc(len);

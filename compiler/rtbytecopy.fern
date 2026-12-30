@@ -2,7 +2,7 @@ import "./util";
 
 // Each helper name starts with "__fern_", so most names fail the first test.
 pub function is_helper(name: string): bool {
-  if (!name.starts_with("__fern_")) {
+  if !name.starts_with("__fern_") {
     return false;
   }
   return name == "__fern_bytes_append_range" || name == "__fern_bytes_write_range" || name == "__fern_bytes_append_back" || util.has_str(KERNEL_NAMES, name);
@@ -38,18 +38,18 @@ pub function write_name(shift: i32): string {
 }
 
 function width_suffix(shift: i32): string {
-  if (shift == 0) {
+  if shift == 0 {
     return "_u8";
   }
-  if (shift == 1) {
+  if shift == 1 {
     return "_u16";
   }
-  return if (shift == 2) { "_u32" } else { "_u64" };
+  return if shift == 2 { "_u32" } else { "_u64" };
 }
 
 function kernel_shift(name: string): i32 {
   for shift in 0..3 {
-    if (name.ends_with(width_suffix(shift))) {
+    if name.ends_with(width_suffix(shift)) {
       return shift;
     }
   }
@@ -62,21 +62,21 @@ function kernel_shift(name: string): i32 {
 pub function wasm_source(append: bool, write: bool, back: bool, kernels: string[], src_view: string): string {
   let out = "  (func $__fern_bytes_copy_bounds (param $a i32) (param $from i32) (param $n i32)\n"
     + "    (if (i32.or (i32.gt_u (local.get $from) (i32.load (local.get $a))) (i32.gt_s (local.get $n) (i32.sub (i32.load (local.get $a)) (local.get $from)))) (then (call $__fern_abort_arr) (unreachable))))\n";
-  if (kernels.len() > 0) {
+  if kernels.len() > 0 {
     out += wasm_sole();
   }
   let fill = false;
   let move = false;
   let wide = false;
   for name in kernels {
-    if (name == REF_FILL_NAME) {
+    if name == REF_FILL_NAME {
       out += wasm_fill_ref();
-    } else if (name.starts_with("__fern_arr_fill")) {
+    } else if name.starts_with("__fern_arr_fill") {
       out += wasm_fill(name);
       fill = true;
-    } else if (name == SLIDE_NAME) {
+    } else if name == SLIDE_NAME {
       out += wasm_slide();
-    } else if (is_write(name)) {
+    } else if is_write(name) {
       out += "  (func $" + name + " (param $n i32) (param $from i32) (param $src i32) (param $at i32) (param $a i32) (result i32)\n"
         + "    (call $__fern_arr_write (local.get $a) (local.get $at) (local.get $src) (local.get $from) (local.get $n) (i32.const " + util.i32_to_string(1 << kernel_shift(name)) + ")))\n";
       wide = true;
@@ -86,19 +86,19 @@ pub function wasm_source(append: bool, write: bool, back: bool, kernels: string[
       move = true;
     }
   }
-  if (move) {
+  if move {
     out += wasm_move();
   }
-  if (append) {
+  if append {
     out += wasm_append();
   }
-  if (write) {
+  if write {
     out += wasm_write(src_view);
   }
-  if (wide) {
+  if wide {
     out += wasm_write_wide(src_view);
   }
-  if (back) {
+  if back {
     out += wasm_back();
   }
   return out;
@@ -148,18 +148,18 @@ function wasm_sole(): string {
 function wasm_fill(name: string): string {
   let shift = kernel_shift(name);
   let size = util.i32_to_string(1 << shift);
-  let vty = if (shift == 3) { "i64" } else { "i32" };
+  let vty = if shift == 3 { "i64" } else { "i32" };
   let out = "  (func $" + name + " (param $v " + vty + ") (param $n i32) (param $at i32) (param $a i32) (result i32)\n"
     + "    (local $r i32) (local $p i32) (local $end i32)\n"
     + "    (if (i32.le_s (local.get $n) (i32.const 0)) (then (return (local.get $a))))\n"
     + "    (call $__fern_bytes_copy_bounds (local.get $a) (local.get $at) (local.get $n))\n"
     + "    (local.set $r (call $__fern_arr_sole (local.get $a) (i32.const " + size + ")))\n"
     + "    (local.set $p (i32.add (i32.add (local.get $r) (i32.const 8)) (i32.mul (local.get $at) (i32.const " + size + "))))\n";
-  if (shift == 0) {
+  if shift == 0 {
     return out + "    (memory.fill (local.get $p) (local.get $v) (local.get $n))\n    (local.get $r))\n";
   }
-  let zero = if (shift == 3) { "(i64.eqz (local.get $v))" } else { "(i32.eqz (local.get $v))" };
-  let store = if (shift == 1) { "i32.store16" } else { vty + ".store" };
+  let zero = if shift == 3 { "(i64.eqz (local.get $v))" } else { "(i32.eqz (local.get $v))" };
+  let store = if shift == 1 { "i32.store16" } else { vty + ".store" };
   return out + "    (local.set $end (i32.add (local.get $p) (i32.mul (local.get $n) (i32.const " + size + "))))\n"
     + "    (if " + zero + " (then (memory.fill (local.get $p) (i32.const 0) (i32.sub (local.get $end) (local.get $p))) (return (local.get $r))))\n"
     + "    (block $done (loop $store (br_if $done (i32.ge_u (local.get $p) (local.get $end)))\n"

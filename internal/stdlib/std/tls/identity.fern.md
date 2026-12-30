@@ -132,7 +132,7 @@ impl cmp.Display for KeyError {}
 <<6 pub function (e: KeyError) message(): string>>=
 // fern-lint: allow cyclomatic-complexity
 pub function (e: KeyError) message(): string {
-  match (e) {
+  match e {
     Pem(p) => {
       return p.message();
     },
@@ -178,7 +178,7 @@ pub function (e: KeyError) message(): string {
 ```fern
 <<7 function __d[T](own r: Result[T, der.DerError]): Result[T, KeyError]>>=
 function __d[T](own r: Result[T, der.DerError]): Result[T, KeyError] {
-  match (r) {
+  match r {
     Ok(v) => {
       return Ok(v);
     },
@@ -203,17 +203,17 @@ const P384_OID: string = "1.3.132.0.34";
 ```fern
 <<9 function __curve(oid: string): Result[ecdsa.Curve, KeyError]>>=
 function __curve(oid: string): Result[ecdsa.Curve, KeyError] {
-  if (oid == P256_OID) {
+  if oid == P256_OID {
     return Ok(ecdsa.P256);
   }
-  if (oid == P384_OID) {
+  if oid == P384_OID {
     return Ok(ecdsa.P384);
   }
   return Err(UnsupportedKey("curve " + oid));
 }
 
 function __scalar_size(c: ecdsa.Curve): i32 {
-  match (c) {
+  match c {
     ecdsa.P256 => {
       return 32;
     },
@@ -234,7 +234,7 @@ function __same_curve(a: ecdsa.Curve, b: ecdsa.Curve): bool {
 <<10 pub function private_key_from_pem(text: string): Result[PrivateKey, KeyError]>>=
 pub function private_key_from_pem(text: string): Result[PrivateKey, KeyError] {
   let blocks: pem.Block[] = [];
-  match (pem.decode(text)) {
+  match pem.decode(text) {
     Ok(b) => {
       blocks = b;
     },
@@ -243,13 +243,13 @@ pub function private_key_from_pem(text: string): Result[PrivateKey, KeyError] {
     }
   }
   for b in blocks {
-    if (b.label == "PRIVATE KEY") {
+    if b.label == "PRIVATE KEY" {
       return pkcs8(b.bytes);
     }
-    if (b.label == "EC PRIVATE KEY") {
+    if b.label == "EC PRIVATE KEY" {
       return sec1(b.bytes);
     }
-    if (b.label == "RSA PRIVATE KEY") {
+    if b.label == "RSA PRIVATE KEY" {
       return Err(UnsupportedKey("RSA"));
     }
   }
@@ -259,19 +259,19 @@ pub function private_key_from_pem(text: string): Result[PrivateKey, KeyError] {
 pub function pkcs8(b: [u8]): Result[PrivateKey, KeyError] {
   let parts = __pkcs8_parts(b)?;
   let alg = __d(der.children(b, parts[1]))?;
-  if (alg.len() == 0) {
+  if alg.len() == 0 {
     return Err(BadKey("privateKeyAlgorithm"));
   }
   let oid = __d(der.oid(b, alg[0]))?;
   let key = der.bytes(b, parts[2]);
-  if (oid == "1.2.840.10045.2.1") {
+  if oid == "1.2.840.10045.2.1" {
     return __pkcs8_ec(b, alg, key);
   }
-  if (oid == "1.3.101.112") {
+  if oid == "1.3.101.112" {
     let inner = __d(der.only(key, der.OCTET_STRING))?;
     return __ed25519_seed(der.bytes(key, inner));
   }
-  if (oid == RSA_OID) {
+  if oid == RSA_OID {
     return Err(UnsupportedKey("RSA"));
   }
   return Err(UnsupportedKey("algorithm " + oid));
@@ -283,7 +283,7 @@ pub function pkcs8(b: [u8]): Result[PrivateKey, KeyError] {
 ```fern
 <<11 function __pkcs8_ec(b: [u8], alg: der.Element[], key: u8[]): Result[PrivateKey, KeyError]>>=
 function __pkcs8_ec(b: [u8], alg: der.Element[], key: u8[]): Result[PrivateKey, KeyError] {
-  if (alg.len() < 2) {
+  if alg.len() < 2 {
     return Err(BadKey("EC parameters"));
   }
   return __ec_private_key(key, Some(__curve(__d(der.oid(b, alg[1]))?)?));
@@ -292,11 +292,11 @@ function __pkcs8_ec(b: [u8], alg: der.Element[], key: u8[]): Result[PrivateKey, 
 function __pkcs8_parts(b: [u8]): Result[der.Element[], KeyError] {
   let seq = __d(der.only(b, der.SEQUENCE))?;
   let parts = __d(der.children(b, seq))?;
-  if (parts.len() < 3 || parts[1].tag != der.SEQUENCE || parts[2].tag != der.OCTET_STRING) {
+  if parts.len() < 3 || parts[1].tag != der.SEQUENCE || parts[2].tag != der.OCTET_STRING {
     return Err(BadKey("PrivateKeyInfo"));
   }
   let version = __d(der.small(b, parts[0]))?;
-  if (version != 0 && version != 1) {
+  if version != 0 && version != 1 {
     return Err(BadKey("PrivateKeyInfo version"));
   }
   return Ok(parts);
@@ -319,14 +319,14 @@ pub function sec1(b: [u8]): Result[PrivateKey, KeyError] {
 function __ec_private_key(b: [u8], known: Option[ecdsa.Curve]): Result[PrivateKey, KeyError] {
   let seq = __d(der.only(b, der.SEQUENCE))?;
   let parts = __d(der.children(b, seq))?;
-  if (parts.len() < 2 || parts[1].tag != der.OCTET_STRING) {
+  if parts.len() < 2 || parts[1].tag != der.OCTET_STRING {
     return Err(BadKey("ECPrivateKey"));
   }
-  if (__d(der.small(b, parts[0]))? != 1) {
+  if __d(der.small(b, parts[0]))? != 1 {
     return Err(BadKey("ECPrivateKey version"));
   }
   let curve = __ec_curve(b, parts, known)?;
-  match (ecdsa.private_key(curve, __padded(der.bytes(b, parts[1]), __scalar_size(curve)))) {
+  match ecdsa.private_key(curve, __padded(der.bytes(b, parts[1]), __scalar_size(curve))) {
     Ok(k) => {
       return Ok(EcdsaKey(k.signing_key()));
     },
@@ -338,7 +338,7 @@ function __ec_private_key(b: [u8], known: Option[ecdsa.Curve]): Result[PrivateKe
 
 function __padded(d: u8[], size: i32): u8[] {
   let out: u8[] = [];
-  while (out.len() + d.len() < size) {
+  while out.len() + d.len() < size {
     out = out.append(0 as u8);
   }
   return out.concat(d);
@@ -346,11 +346,11 @@ function __padded(d: u8[], size: i32): u8[] {
 
 function __ec_curve(b: [u8], parts: der.Element[], known: Option[ecdsa.Curve]): Result[ecdsa.Curve, KeyError] {
   let named = __ec_params(b, parts)?;
-  match (known) {
+  match known {
     Some(k) => {
-      match (named) {
+      match named {
         Some(n) => {
-          if (!__same_curve(k, n)) {
+          if !__same_curve(k, n) {
             return Err(BadKey("ECPrivateKey parameters"));
           }
         },
@@ -359,7 +359,7 @@ function __ec_curve(b: [u8], parts: der.Element[], known: Option[ecdsa.Curve]): 
       return Ok(k);
     },
     None => {
-      match (named) {
+      match named {
         Some(n) => {
           return Ok(n);
         },
@@ -373,10 +373,10 @@ function __ec_curve(b: [u8], parts: der.Element[], known: Option[ecdsa.Curve]): 
 
 function __ec_params(b: [u8], parts: der.Element[]): Result[Option[ecdsa.Curve], KeyError] {
   let i = 2;
-  while (i < parts.len()) {
-    if (parts[i].tag == der.context(0, true)) {
+  while i < parts.len() {
+    if parts[i].tag == der.context(0, true) {
       let inner = __d(der.children(b, parts[i]))?;
-      if (inner.len() != 1) {
+      if inner.len() != 1 {
         return Err(BadKey("ECPrivateKey parameters"));
       }
       return Ok(Some(__curve(__d(der.oid(b, inner[0]))?)?));
@@ -387,7 +387,7 @@ function __ec_params(b: [u8], parts: der.Element[]): Result[Option[ecdsa.Curve],
 }
 
 function __ed25519_seed(seed: u8[]): Result[PrivateKey, KeyError] {
-  match (ed25519.private_key(seed)) {
+  match ed25519.private_key(seed) {
     Ok(_) => {
       return Ok(Ed25519Seed(seed));
     },
@@ -403,12 +403,12 @@ function __ed25519_seed(seed: u8[]): Result[PrivateKey, KeyError] {
 ```fern
 <<14 pub function pair(chain: u8[][], key: PrivateKey): Result[Identity, KeyError]>>=
 pub function pair(chain: u8[][], key: PrivateKey): Result[Identity, KeyError] {
-  if (chain.len() == 0) {
+  if chain.len() == 0 {
     return Err(NoCertificate);
   }
-  match (x509.parse(chain[0])) {
+  match x509.parse(chain[0]) {
     Ok(leaf) => {
-      if (!__key_matches(leaf.key, key)) {
+      if !__key_matches(leaf.key, key) {
         return Err(Mismatch);
       }
     },
@@ -421,7 +421,7 @@ pub function pair(chain: u8[][], key: PrivateKey): Result[Identity, KeyError] {
 
 pub function from_pem(chain_text: string, key_text: string): Result[Identity, KeyError] {
   let key = private_key_from_pem(key_text)?;
-  match (pem.certificates(chain_text)) {
+  match pem.certificates(chain_text) {
     Ok(chain) => {
       return pair(chain, key);
     },
@@ -437,9 +437,9 @@ pub function from_pem(chain_text: string, key_text: string): Result[Identity, Ke
 ```fern
 <<15 function __key_matches(public: x509.PublicKey, key: PrivateKey): bool>>=
 function __key_matches(public: x509.PublicKey, key: PrivateKey): bool {
-  match (key) {
+  match key {
     EcdsaKey(k) => {
-      match (public) {
+      match public {
         x509.EcKey(curve, point) => {
           return __same_curve(curve, k.key.curve) && __same(point, k.public_point());
         },
@@ -449,9 +449,9 @@ function __key_matches(public: x509.PublicKey, key: PrivateKey): bool {
       }
     },
     Ed25519Seed(seed) => {
-      match (public) {
+      match public {
         x509.Ed25519Key(p) => {
-          match (ed25519.private_key(seed)) {
+          match ed25519.private_key(seed) {
             Ok(q) => {
               return __same(p, q.public_point());
             },
@@ -474,9 +474,9 @@ function __key_matches(public: x509.PublicKey, key: PrivateKey): bool {
 ```fern
 <<16 pub function (key: PrivateKey) scheme(): i32>>=
 pub function (key: PrivateKey) scheme(): i32 {
-  match (key) {
+  match key {
     EcdsaKey(k) => {
-      match (k.key.curve) {
+      match k.key.curve {
         ecdsa.P256 => {
           return 0x0403;
         },
@@ -492,16 +492,16 @@ pub function (key: PrivateKey) scheme(): i32 {
 }
 
 pub function (key: PrivateKey) sign(scheme: i32, content: [u8]): Result[u8[], KeyError] {
-  if (scheme != key.scheme()) {
+  if scheme != key.scheme() {
     return Err(CannotSign(scheme));
   }
-  match (key) {
+  match key {
     EcdsaKey(k) => {
       let h = sha2.Sha256;
-      if (scheme == 0x0503) {
+      if scheme == 0x0503 {
         h = sha2.Sha384;
       }
-      match (k.sign(h, content)) {
+      match k.sign(h, content) {
         Ok(sig) => {
           return Ok(sig);
         },
@@ -511,7 +511,7 @@ pub function (key: PrivateKey) sign(scheme: i32, content: [u8]): Result[u8[], Ke
       }
     },
     Ed25519Seed(seed) => {
-      match (ed25519.private_key(seed)) {
+      match ed25519.private_key(seed) {
         Ok(k) => {
           return Ok(k.sign(content));
         },
@@ -529,12 +529,12 @@ pub function (key: PrivateKey) sign(scheme: i32, content: [u8]): Result[u8[], Ke
 ```fern
 <<17 function __same(a: [u8], b: [u8]): bool>>=
 function __same(a: [u8], b: [u8]): bool {
-  if (a.len() != b.len()) {
+  if a.len() != b.len() {
     return false;
   }
   let i = 0;
-  while (i < a.len()) {
-    if (a[i] != b[i]) {
+  while i < a.len() {
+    if a[i] != b[i] {
       return false;
     }
     i += 1;
@@ -554,7 +554,7 @@ const RSA_OID: string = "1.2.840.113549.1.1.1";
 // The RSA private key of the first key block of a PEM file.
 pub function rsa_private_key_from_pem(text: string): Result[rsa.PrivateKey, KeyError] {
   let blocks: pem.Block[] = [];
-  match (pem.decode(text)) {
+  match pem.decode(text) {
     Ok(b) => {
       blocks = b;
     },
@@ -563,10 +563,10 @@ pub function rsa_private_key_from_pem(text: string): Result[rsa.PrivateKey, KeyE
     }
   }
   for b in blocks {
-    if (b.label == "RSA PRIVATE KEY") {
+    if b.label == "RSA PRIVATE KEY" {
       return rsa_pkcs1(b.bytes);
     }
-    if (b.label == "PRIVATE KEY") {
+    if b.label == "PRIVATE KEY" {
       return rsa_pkcs8(b.bytes);
     }
   }
@@ -577,10 +577,10 @@ pub function rsa_private_key_from_pem(text: string): Result[rsa.PrivateKey, KeyE
 pub function rsa_pkcs1(b: [u8]): Result[rsa.PrivateKey, KeyError] {
   let seq = __d(der.only(b, der.SEQUENCE))?;
   let parts = __d(der.children(b, seq))?;
-  if (parts.len() < 9) {
+  if parts.len() < 9 {
     return Err(BadKey("RSAPrivateKey"));
   }
-  if (__d(der.small(b, parts[0]))? != 0) {
+  if __d(der.small(b, parts[0]))? != 0 {
     return Err(UnsupportedKey("RSA with more than two primes"));
   }
   let n = __d(der.unsigned(b, parts[1]))?;
@@ -589,7 +589,7 @@ pub function rsa_pkcs1(b: [u8]): Result[rsa.PrivateKey, KeyError] {
   let p = __d(der.unsigned(b, parts[4]))?;
   let q = __d(der.unsigned(b, parts[5]))?;
   let qinv = __d(der.unsigned(b, parts[8]))?;
-  match (rsa.private_key(n, e, d, p, q, qinv)) {
+  match rsa.private_key(n, e, d, p, q, qinv) {
     Ok(k) => {
       return Ok(k);
     },
@@ -603,11 +603,11 @@ pub function rsa_pkcs1(b: [u8]): Result[rsa.PrivateKey, KeyError] {
 pub function rsa_pkcs8(b: [u8]): Result[rsa.PrivateKey, KeyError] {
   let parts = __pkcs8_parts(b)?;
   let alg = __d(der.children(b, parts[1]))?;
-  if (alg.len() == 0) {
+  if alg.len() == 0 {
     return Err(BadKey("privateKeyAlgorithm"));
   }
   let oid = __d(der.oid(b, alg[0]))?;
-  if (oid != RSA_OID) {
+  if oid != RSA_OID {
     return Err(UnsupportedKey("algorithm " + oid + " as an RSA key"));
   }
   return rsa_pkcs1(der.bytes(b, parts[2]));

@@ -21,14 +21,14 @@ pub function capacity_of(words: i32): i32 {
 
 pub function construct(capacity: i32, h: Heap): Transition {
   let bad = Transition { heap: h, address: 0, generation: 0, ok: false };
-  if (!valid(capacity, h)) {
+  if !valid(capacity, h) {
     return bad;
   }
-  let address = if (h.head == 0) { h.cursor } else { h.head };
+  let address = if h.head == 0 { h.cursor } else { h.head };
   let generation = 1;
-  if (h.head != 0) {
+  if h.head != 0 {
     let i = find(h.blocks, h.head);
-    if (i < 0 || h.blocks[i].generation == 2147483647) {
+    if i < 0 || h.blocks[i].generation == 2147483647 {
       return bad;
     }
     generation = h.blocks[i].generation + 1;
@@ -38,7 +38,7 @@ pub function construct(capacity: i32, h: Heap): Transition {
 }
 
 pub function consume(capacity: i32, h: Heap, address: i64, generation: i32): Transition {
-  if (!valid(capacity, h)) {
+  if !valid(capacity, h) {
     return Transition { heap: h, address: address, generation: generation, ok: false };
   }
   let n = step(capacity, h, Action { kind: 1, address: address, generation: generation });
@@ -47,7 +47,7 @@ pub function consume(capacity: i32, h: Heap, address: i64, generation: i32): Tra
 
 function find(blocks: Block[], address: i64): i32 {
   for i in 0..blocks.len() {
-    if (blocks[i].address == address) {
+    if blocks[i].address == address {
       return i;
     }
   }
@@ -55,10 +55,10 @@ function find(blocks: Block[], address: i64): i32 {
 }
 
 function bounds(capacity: i32, h: Heap): bool {
-  if (capacity < 0 || capacity > 2 || h.base < 65536 || h.base % 8 != 0) {
+  if capacity < 0 || capacity > 2 || h.base < 65536 || h.base % 8 != 0 {
     return false;
   }
-  if (h.end <= h.base || h.end >= 140737488355328 as i64) {
+  if h.end <= h.base || h.end >= 140737488355328 as i64 {
     return false;
   }
   return h.end - h.base == 17179869184 as i64 && h.cursor >= h.base && h.cursor <= h.end && h.cursor % 8 == 0;
@@ -66,22 +66,22 @@ function bounds(capacity: i32, h: Heap): bool {
 
 function block_valid(b: Block, capacity: i32, h: Heap): bool {
   let size = 8 as i64 * ((capacity + 2) as i64);
-  if (b.address < h.base || b.address > h.cursor - size || b.address % 8 != 0 || b.generation <= 0) {
+  if b.address < h.base || b.address > h.cursor - size || b.address % 8 != 0 || b.generation <= 0 {
     return false;
   }
-  return if (b.live) { b.header == capacity as i64 && b.rc == 1 } else { b.rc == 0 };
+  return if b.live { b.header == capacity as i64 && b.rc == 1 } else { b.rc == 0 };
 }
 
 function separated(capacity: i32, h: Heap): bool {
   let size = 8 as i64 * ((capacity + 2) as i64);
   for i in 0..h.blocks.len() {
     let b = h.blocks[i];
-    if (!block_valid(b, capacity, h)) {
+    if !block_valid(b, capacity, h) {
       return false;
     }
     for j in 0..i {
       let other = h.blocks[j];
-      if (b.address < other.address + size && other.address < b.address + size) {
+      if b.address < other.address + size && other.address < b.address + size {
         return false;
       }
     }
@@ -95,16 +95,16 @@ function members(h: Heap): bool {
     seen = seen.append(false);
   }
   let next = h.head;
-  while (next != 0) {
+  while next != 0 {
     let i = find(h.blocks, next);
-    if (i < 0 || seen[i] || h.blocks[i].live) {
+    if i < 0 || seen[i] || h.blocks[i].live {
       return false;
     }
     seen = seen.with(i, true);
     next = h.blocks[i].header;
   }
   for i in 0..h.blocks.len() {
-    if (seen[i] == h.blocks[i].live) {
+    if seen[i] == h.blocks[i].live {
       return false;
     }
   }
@@ -117,11 +117,11 @@ pub function valid(capacity: i32, heap: Heap): bool {
 
 function pop(capacity: i32, h: Heap, a: Action): Next {
   let i = find(h.blocks, h.head);
-  if (i < 0 || a.address != h.head) {
+  if i < 0 || a.address != h.head {
     return Next { heap: h, ok: false };
   }
   let b = h.blocks[i];
-  if (b.generation == 2147483647 || a.generation != b.generation + 1) {
+  if b.generation == 2147483647 || a.generation != b.generation + 1 {
     return Next { heap: h, ok: false };
   }
   let live = Block { ...b, header: capacity as i64, rc: 1, generation: a.generation, live: true };
@@ -130,7 +130,7 @@ function pop(capacity: i32, h: Heap, a: Action): Next {
 
 function bump(capacity: i32, h: Heap, a: Action): Next {
   let size = 8 as i64 * ((capacity + 2) as i64);
-  if (a.address != h.cursor || a.generation != 1 || h.cursor > h.end - size) {
+  if a.address != h.cursor || a.generation != 1 || h.cursor > h.end - size {
     return Next { heap: h, ok: false };
   }
   let b = Block { address: h.cursor, header: capacity as i64, rc: 1, generation: 1, live: true };
@@ -141,20 +141,20 @@ function bump(capacity: i32, h: Heap, a: Action): Next {
 // a 64 KiB line, the pointer moves forward by 64 bytes times the low four
 // bits of the number of the line, unless that passes the end of the heap.
 function coloured(h: Heap, next: i64): i64 {
-  if (next % 65536 >= h.cursor % 65536) {
+  if next % 65536 >= h.cursor % 65536 {
     return next;
   }
   let moved = next + next / 65536 % 16 * 64;
-  return if (moved > h.end) { next } else { moved };
+  return if moved > h.end { next } else { moved };
 }
 
 function push(h: Heap, a: Action): Next {
   let i = find(h.blocks, a.address);
-  if (i < 0) {
+  if i < 0 {
     return Next { heap: h, ok: false };
   }
   let b = h.blocks[i];
-  if (!b.live || a.generation != b.generation) {
+  if !b.live || a.generation != b.generation {
     return Next { heap: h, ok: false };
   }
   let free = Block { ...b, header: h.head, rc: 0, live: false };
@@ -162,23 +162,23 @@ function push(h: Heap, a: Action): Next {
 }
 
 function step(capacity: i32, h: Heap, a: Action): Next {
-  if (a.kind == 0) {
-    return if (h.head == 0) { bump(capacity, h, a) } else { pop(capacity, h, a) };
+  if a.kind == 0 {
+    return if h.head == 0 { bump(capacity, h, a) } else { pop(capacity, h, a) };
   }
-  if (a.kind == 1) {
+  if a.kind == 1 {
     return push(h, a);
   }
   return Next { heap: h, ok: false };
 }
 
 pub function trace(capacity: i32, initial: Heap, actions: Action[]): bool {
-  if (!valid(capacity, initial)) {
+  if !valid(capacity, initial) {
     return false;
   }
   let h = initial;
   for a in actions {
     let next = step(capacity, h, a);
-    if (!next.ok || !valid(capacity, next.heap)) {
+    if !next.ok || !valid(capacity, next.heap) {
       return false;
     }
     h = next.heap;

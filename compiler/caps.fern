@@ -257,7 +257,7 @@ pub function direct_privileged(): string[] {
 pub function capability_of(name: string): string {
   let bs = builtin_caps();
   for i in 0..bs.len() {
-    if (bs[i].builtin == name) {
+    if bs[i].builtin == name {
       return bs[i].capability;
     }
   }
@@ -270,10 +270,10 @@ pub function is_builtin(name: string): bool {
 }
 
 pub function classified(name: string): bool {
-  if (name.len() >= 2 && name[0] == b'_' && name[1] == b'_') {
+  if name.len() >= 2 && name[0] == b'_' && name[1] == b'_' {
     return true;
   }
-  if (capability_of(name).len() > 0) {
+  if capability_of(name).len() > 0 {
     return true;
   }
   return util.has_str(ungated(), name);
@@ -290,7 +290,7 @@ pub struct Pkg {
 
 pub function pkg_of(pkgs: Pkg[], module: string): string {
   for i in 0..pkgs.len() {
-    if (pkgs[i].module == module) {
+    if pkgs[i].module == module {
       return pkgs[i].dir;
     }
   }
@@ -299,7 +299,7 @@ pub function pkg_of(pkgs: Pkg[], module: string): string {
 
 function pkg_index(pkgs: Pkg[], dir: string): Option[i32] {
   for i in 0..pkgs.len() {
-    if (pkgs[i].dir == dir) {
+    if pkgs[i].dir == dir {
       return Some(i);
     }
   }
@@ -310,12 +310,12 @@ function pkg_index(pkgs: Pkg[], dir: string): Option[i32] {
 // `pkg_index` finds for the directory that `pkg_of` gives.
 function pkg_head(pkgs: Pkg[], module: string): Option[i32] {
   for i in 0..pkgs.len() {
-    if (pkgs[i].module == module) {
-      if (pkgs[i].dir.len() == 0) {
+    if pkgs[i].module == module {
+      if pkgs[i].dir.len() == 0 {
         return None;
       }
       for j in 0..i {
-        if (pkgs[j].dir == pkgs[i].dir) {
+        if pkgs[j].dir == pkgs[i].dir {
           return Some(j);
         }
       }
@@ -328,16 +328,16 @@ function pkg_head(pkgs: Pkg[], module: string): Option[i32] {
 pub function enforceable(mod: ast.Module, pkgs: Pkg[]): bool {
   let non_root = false;
   for p in pkgs {
-    if (!p.root) {
+    if !p.root {
       non_root = true;
     }
   }
-  if (!non_root) {
+  if !non_root {
     return false;
   }
   for f in mod.funcs {
     if let Some(k) = pkg_head(pkgs, f.module) {
-      if (!pkgs[k].root) {
+      if !pkgs[k].root {
         return true;
       }
     }
@@ -351,7 +351,7 @@ pub struct Row { key: string, pkg: string, uses: Use[] }
 
 function has_i32(xs: i32[], v: i32): bool {
   for i in 0..xs.len() {
-    if (xs[i] == v) {
+    if xs[i] == v {
       return true;
     }
   }
@@ -360,7 +360,7 @@ function has_i32(xs: i32[], v: i32): bool {
 
 pub function func_index(mod: ast.Module, name: string): Option[i32] {
   for i in 0..mod.funcs.len() {
-    if (mod.funcs[i].name == name) {
+    if mod.funcs[i].name == name {
       return Some(i);
     }
   }
@@ -381,13 +381,13 @@ function analysis_want(): string[] {
 function chain_of(mod: ast.Module, order: i32[], parent: i32[], at: i32, builtin: string): string[] {
   let rev: string[] = [];
   let p = at;
-  while (p >= 0) {
+  while p >= 0 {
     rev = rev.append(mod.funcs[order[p]].name);
     p = parent[p];
   }
   let out: string[] = [];
   let i = rev.len() - 1;
-  while (i >= 0) {
+  while i >= 0 {
     out = out.append(rev[i]);
     i -= 1;
   }
@@ -398,7 +398,7 @@ function walk(mod: ast.Module, pkgs: Pkg[], roots: i32[], want: util.NameIndex):
   let order: i32[] = [];
   let parent: i32[] = [];
   for ri in 0..roots.len() {
-    if (!has_i32(order, roots[ri])) {
+    if !has_i32(order, roots[ri]) {
       order = order.append(roots[ri]);
       parent = parent.append(-1);
     }
@@ -411,7 +411,7 @@ function walk(mod: ast.Module, pkgs: Pkg[], roots: i32[], want: util.NameIndex):
   let found_builtin: string[] = [];
 
   let qi = 0;
-  while (qi < order.len()) {
+  while qi < order.len() {
     let fd = mod.funcs[order[qi]];
 
     let calls: astwalk.CallSite[] = [];
@@ -420,23 +420,23 @@ function walk(mod: ast.Module, pkgs: Pkg[], roots: i32[], want: util.NameIndex):
     }
     for ci in 0..calls.len() {
       let cap = capability_of(calls[ci].name);
-      if (cap.len() == 0 && util.has_str(direct, calls[ci].name) && pkg_of(pkgs, fd.module).len() > 0) {
+      if cap.len() == 0 && util.has_str(direct, calls[ci].name) && pkg_of(pkgs, fd.module).len() > 0 {
         cap = "privileged";
       }
-      if (!calls[ci].method && cap.len() > 0 && !util.has_str(found_cap, cap)) {
+      if !calls[ci].method && cap.len() > 0 && !util.has_str(found_cap, cap) {
         found_cap = found_cap.append(cap);
         found_at = found_at.append(qi);
         found_builtin = found_builtin.append(calls[ci].name);
       }
     }
-    if (parser.is_c_library(fd.import_iface) && pkg_of(pkgs, fd.module).len() > 0 && !util.has_str(found_cap, "privileged")) {
+    if parser.is_c_library(fd.import_iface) && pkg_of(pkgs, fd.module).len() > 0 && !util.has_str(found_cap, "privileged") {
       found_cap = found_cap.append("privileged");
       found_at = found_at.append(qi);
       found_builtin = found_builtin.append(fd.import_wit);
     }
 
     for fi in treeshake.referenced(refs, treeshake.body_refs(fd)) {
-      if (!has_i32(order, fi)) {
+      if !has_i32(order, fi) {
         order = order.append(fi);
         parent = parent.append(qi);
       }
@@ -448,7 +448,7 @@ function walk(mod: ast.Module, pkgs: Pkg[], roots: i32[], want: util.NameIndex):
   let vocab = capabilities();
   for vi in 0..vocab.len() {
     let k = util.index_of_str(found_cap, vocab[vi]);
-    if (k >= 0) {
+    if k >= 0 {
       uses = uses.append(Use { capability: vocab[vi], chain: chain_of(mod, order, parent, found_at[k], found_builtin[k]) });
     }
   }
@@ -461,8 +461,8 @@ function sort_rows(rows: Row[]): Row[] {
   for k in 0..rows.len() {
     let best: i32 = -1;
     for j in 0..rows.len() {
-      if (taken[j] == 0) {
-        if (best < 0 || util.str_less(rows[j].pkg, rows[best].pkg)) {
+      if taken[j] == 0 {
+        if best < 0 || util.str_less(rows[j].pkg, rows[best].pkg) {
           best = j;
         }
       }
@@ -478,7 +478,7 @@ pub function analyze(mod: ast.Module, pkgs: Pkg[]): Row[] {
   let heads: i32[] = [];
   for f in mod.funcs {
     if let Some(k) = pkg_head(pkgs, f.module) {
-      if (!has_i32(heads, k)) {
+      if !has_i32(heads, k) {
         heads = heads.append(k);
       }
     }
@@ -489,18 +489,18 @@ pub function analyze(mod: ast.Module, pkgs: Pkg[]): Row[] {
     let dir = pkgs[k].dir;
     let roots: i32[] = [];
     for fj in 0..mod.funcs.len() {
-      if (pkg_of(pkgs, mod.funcs[fj].module) == dir) {
+      if pkg_of(pkgs, mod.funcs[fj].module) == dir {
         roots = roots.append(fj);
       }
     }
     let label = pkgs[k].name;
     let duplicate = false;
     for other in heads {
-      if (other != k && pkgs[other].name == label) {
+      if other != k && pkgs[other].name == label {
         duplicate = true;
       }
     }
-    if (duplicate) {
+    if duplicate {
       label = label + " (" + dir + ")";
     }
     rows = rows.append(Row { key: dir, pkg: label, uses: walk(mod, pkgs, roots, want) });
@@ -511,7 +511,7 @@ pub function analyze(mod: ast.Module, pkgs: Pkg[]): Row[] {
 function join_chain(chain: string[]): string {
   let out = "";
   for i in 0..chain.len() {
-    if (i > 0) {
+    if i > 0 {
       out += " → ";
     }
     out += chain[i];
@@ -522,13 +522,13 @@ function join_chain(chain: string[]): string {
 pub function format_rows(rows: Row[]): string {
   let out = "";
   for i in 0..rows.len() {
-    if (rows[i].uses.len() == 0) {
+    if rows[i].uses.len() == 0 {
       out = out + rows[i].pkg + "  -\n";
     } else {
       let names = "";
       let u = 0;
-      while (u < rows[i].uses.len()) {
-        if (u > 0) {
+      while u < rows[i].uses.len() {
+        if u > 0 {
           names += ",";
         }
         names += rows[i].uses[u].capability;
@@ -559,9 +559,9 @@ pub function enforce(rows: Row[], pkgs: Pkg[]): Violation[] {
       governed = pkgs[k].governed;
       grants = pkgs[k].grants;
     }
-    if (!is_root) {
+    if !is_root {
       for u in rows[ri].uses {
-        if (!(governed && util.has_str(grants, u.capability))) {
+        if !(governed && util.has_str(grants, u.capability)) {
           out = out.append(Violation {
             pkg: rows[ri].pkg,
             capability: u.capability,
@@ -589,11 +589,11 @@ pub function source_chain(mod: ast.Module, chain: string[]): string[] {
 
 pub function violation_message(v: Violation): string {
   let builtin = "";
-  if (v.chain.len() > 0) {
+  if v.chain.len() > 0 {
     builtin = v.chain[v.chain.len() - 1];
   }
   let head = "package \"" + v.pkg + "\" reaches '" + v.capability + "' (" + builtin + ")";
-  if (v.governed) {
+  if v.governed {
     return head + " without a capability grant: " + join_chain(v.chain)
       + "; add \"" + v.capability + "\" to its capabilities in fern.toml or remove the call";
   }

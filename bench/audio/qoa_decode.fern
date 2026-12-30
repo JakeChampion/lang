@@ -21,12 +21,12 @@ function pass(own state: Pass, input: [u8], hashed: bool): Result[Pass, pcm.Audi
   let Pass { output, frames, observed, checksum } = state;
   let limits = pcm.default_limits();
   let at = 8;
-  while (at < input.len()) {
+  while at < input.len() {
     let frame = qoa.decode_frame_into(input, at, output, limits)?;
     output = frame.samples;
     frames += frame.frames as i64;
     observed ^= output[0];
-    if (hashed) {
+    if hashed {
       checksum = hash(output, frame.frames * frame.format.channels, checksum);
     }
     at += frame.bytes_read;
@@ -47,12 +47,12 @@ function time_frames(own state: Pass, input: [u8], rounds: i32, count: i32): Res
   let index = 0;
   for _ in 0..rounds {
     let at = 8;
-    while (at < input.len()) {
+    while at < input.len() {
       let started = clock.monotonic_nanos();
       let frame = qoa.decode_frame_into(input, at, output, limits)?;
       let elapsed = clock.monotonic_nanos() - started;
       output = frame.samples;
-      if (index >= count) {
+      if index >= count {
         return Err(pcm.AudioError.Buffer);
       }
       times = times.with(index, elapsed);
@@ -62,7 +62,7 @@ function time_frames(own state: Pass, input: [u8], rounds: i32, count: i32): Res
       at += frame.bytes_read;
     }
   }
-  if (index != count) {
+  if index != count {
     return Err(pcm.AudioError.Buffer);
   }
   return Ok(Timed { state: Pass { output: output, frames: frames, observed: observed, checksum: checksum }, times: times });
@@ -80,10 +80,10 @@ function peak_rss(): i32 {
     return 0;
   };
   for line in status.split("\n") {
-    if (line.starts_with("VmHWM:")) {
+    if line.starts_with("VmHWM:") {
       for part in line.split(" ") {
         let value = part.parse_radix[i32](10).unwrap_or(0);
-        if (value > 0) {
+        if value > 0 {
           return value;
         }
       }
@@ -94,11 +94,11 @@ function peak_rss(): i32 {
 
 function main(): i32 {
   let argv = args();
-  if (argv.len() != 3) {
+  if argv.len() != 3 {
     return 1;
   }
   let rounds = argv[2].parse_radix[i32](10).unwrap_or(0);
-  if (rounds < 1 || rounds > 100000) {
+  if rounds < 1 || rounds > 100000 {
     return 1;
   }
   let Ok(input) = io.read_input_bytes(argv[1]) else {
@@ -110,7 +110,7 @@ function main(): i32 {
   let channels = header.format.channels;
   let expected = header.frames as i64;
   let observations = (expected + 5119i64) / 5120i64 * (rounds as i64);
-  if (observations > 2147483647i64) {
+  if observations > 2147483647i64 {
     return 5;
   }
   let count = observations as i32;
@@ -121,7 +121,7 @@ function main(): i32 {
     };
     state = next;
   }
-  if (state.frames != expected * 4i64) {
+  if state.frames != expected * 4i64 {
     return 5;
   }
   state = Pass { ...state, frames: 0i64 };
@@ -138,7 +138,7 @@ function main(): i32 {
   let allocated = bench.allocs_after(allocs);
   let bytes = bench.fresh_bytes_after(fresh);
   let decode_peak = peak_rss();
-  if (state.frames != expected * (rounds as i64)) {
+  if state.frames != expected * (rounds as i64) {
     return 5;
   }
   let samples = state.frames * (channels as i64);

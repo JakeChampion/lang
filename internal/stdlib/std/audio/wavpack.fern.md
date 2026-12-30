@@ -61,7 +61,7 @@ pub function default_limits(): Limits {
 }
 
 function close_group(groups: Group[], first: i32, blocks: i32, frame: i64, frames: i32, channels: i32, expected: i32, limits: Limits): Result[Group[], pcm.AudioError] {
-  if (channels != expected) {
+  if channels != expected {
     return Err(pcm.Header);
   }
   let _ = pcm.sample_count(frames, channels, limits.audio)?;
@@ -69,22 +69,22 @@ function close_group(groups: Group[], first: i32, blocks: i32, frame: i64, frame
 }
 
 function compatible(input: [u8], value: block.Block, first: pcm.Format, floating: bool, norm: i32): Result[(), pcm.AudioError] {
-  if (value.frames == 0) {
+  if value.frames == 0 {
     return packet.validate_metadata(value);
   }
   let rate = config.rate(input, value, first.sample_rate)?;
   let format = config.format(value, rate)?;
-  if (format.bits_per_sample != first.bits_per_sample || (value.flags & 128u32) != 0u32 != floating || config.norm(input, value)? != norm) {
+  if format.bits_per_sample != first.bits_per_sample || (value.flags & 128u32) != 0u32 != floating || config.norm(input, value)? != norm {
     return Err(pcm.Unsupported);
   }
   return packet.validate_metadata(value);
 }
 
 function merge_total(previous: i64, current: i64): Result[i64, pcm.AudioError] {
-  if (current < 0i64) {
+  if current < 0i64 {
     return Ok(previous);
   }
-  if (previous >= 0i64 && previous != current) {
+  if previous >= 0i64 && previous != current {
     return Err(pcm.Header);
   }
   return Ok(current);
@@ -92,8 +92,8 @@ function merge_total(previous: i64, current: i64): Result[i64, pcm.AudioError] {
 
 function finish_group(own state: Scan, limits: Limits): Result[Scan, pcm.AudioError] {
   let channels = state.channels;
-  if (channels == 0) {
-    channels = if (state.layout.declared) { state.layout.channels } else { state.group_channels };
+  if channels == 0 {
+    channels = if state.layout.declared { state.layout.channels } else { state.group_channels };
   }
   let groups = close_group(state.groups, state.group_first, state.blocks.len(), state.frame, state.group_frames, state.group_channels, channels, limits)?;
   return Ok(Scan { ...state, groups: groups, channels: channels, frame: state.frame + state.group_frames as i64, group_first: -1 });
@@ -102,21 +102,21 @@ function finish_group(own state: Scan, limits: Limits): Result[Scan, pcm.AudioEr
 function push_audio(own state: Scan, value: block.Block, limits: Limits): Result[Scan, pcm.AudioError] {
   let initial = (value.flags & 2048u32) != 0u32;
   let final = (value.flags & 4096u32) != 0u32;
-  if (initial != state.group_first < 0 || value.index != state.frame) {
+  if initial != state.group_first < 0 || value.index != state.frame {
     return Err(pcm.Header);
   }
-  if (initial) {
+  if initial {
     state = Scan { ...state, group_first: state.blocks.len(), group_frames: value.frames, group_channels: 0 };
   }
-  if (value.frames != state.group_frames) {
+  if value.frames != state.group_frames {
     return Err(pcm.Header);
   }
   let group_channels = state.group_channels + packet.channels(value);
-  if (group_channels > 8) {
+  if group_channels > 8 {
     return Err(pcm.Unsupported);
   }
   state = Scan { ...state, blocks: state.blocks.append(value), group_channels: group_channels };
-  if (final) {
+  if final {
     return finish_group(state, limits);
   }
   return Ok(state);
@@ -125,36 +125,36 @@ function push_audio(own state: Scan, value: block.Block, limits: Limits): Result
 function push_block(input: [u8], own state: Scan, value: block.Block, format: pcm.Format, floating: bool, norm: i32, limits: Limits): Result[Scan, pcm.AudioError] {
   compatible(input, value, format, floating, norm)?;
   let layout = config.layout(input, value, state.layout)?;
-  let total = if (value.frames == 0) { state.declared_total } else { merge_total(state.declared_total, value.total)? };
+  let total = if value.frames == 0 { state.declared_total } else { merge_total(state.declared_total, value.total)? };
   state = Scan { ...state, layout: layout, declared_total: total };
-  if (value.frames != 0) {
+  if value.frames != 0 {
     return push_audio(state, value, limits);
   }
-  if (state.group_first >= 0) {
+  if state.group_first >= 0 {
     return Err(pcm.Header);
   }
   return Ok(Scan { ...state, blocks: state.blocks.append(value) });
 }
 
 function speaker_mask(layout: config.Layout, channels: i32): u32 {
-  if (layout.declared) {
+  if layout.declared {
     return layout.mask;
   }
-  if (channels == 1) {
+  if channels == 1 {
     return 4u32;
   }
-  return if (channels == 2) { 3u32 } else { 0u32 };
+  return if channels == 2 { 3u32 } else { 0u32 };
 }
 
 function finish_scan(state: Scan, input_bytes: i32, format: pcm.Format, floating: bool, norm: i32, limits: Limits): Result[Index, pcm.AudioError] {
-  if (state.group_first >= 0 || state.declared_total >= 0i64 && state.frame != state.declared_total) {
+  if state.group_first >= 0 || state.declared_total >= 0i64 && state.frame != state.declared_total {
     return Err(pcm.Truncated);
   }
   let channels = state.channels;
-  if (channels == 0) {
-    channels = if (state.layout.declared) { state.layout.channels } else { format.channels };
+  if channels == 0 {
+    channels = if state.layout.declared { state.layout.channels } else { format.channels };
   }
-  if (state.layout.declared && channels != state.layout.channels) {
+  if state.layout.declared && channels != state.layout.channels {
     return Err(pcm.Unsupported);
   }
   let info = Info { format: pcm.Format { ...format, channels: channels }, floating: floating, norm_exp: norm, channel_mask: speaker_mask(state.layout, channels), channel_identities: state.layout.identities, total_frames: state.frame };
@@ -163,7 +163,7 @@ function finish_scan(state: Scan, input_bytes: i32, format: pcm.Format, floating
 
 function check_limits(input: [u8], limits: Limits): Result[(), pcm.AudioError] {
   pcm.check_input(input, limits.audio)?;
-  if (limits.max_blocks < 1 || limits.max_metadata < 0) {
+  if limits.max_blocks < 1 || limits.max_metadata < 0 {
     return Err(pcm.Limit);
   }
   return Ok(());
@@ -175,8 +175,8 @@ function read_format(input: [u8], first: block.Block): Result[(pcm.Format, i32),
 }
 
 function indexed_block(input: [u8], at: i32, first: block.Block, end: i32, limits: Limits): Result[block.Block, pcm.AudioError] {
-  let value = if (at == first.at) { first } else { block.read(input, at, limits.max_metadata, limits.audio)? };
-  if (value.end > end) {
+  let value = if at == first.at { first } else { block.read(input, at, limits.max_metadata, limits.audio)? };
+  if value.end > end {
     return Err(pcm.Truncated);
   }
   return Ok(value);
@@ -185,15 +185,15 @@ function indexed_block(input: [u8], at: i32, first: block.Block, end: i32, limit
 function audio_header(input: [u8], end: i32, limits: Limits): Result[block.Block, pcm.AudioError] {
   let at = 0;
   let count = 0;
-  while (at < end) {
-    if (count >= limits.max_blocks) {
+  while at < end {
+    if count >= limits.max_blocks {
       return Err(pcm.Limit);
     }
     let value = block.read(input, at, limits.max_metadata, limits.audio)?;
-    if (value.end > end) {
+    if value.end > end {
       return Err(pcm.Truncated);
     }
-    if (value.frames > 0) {
+    if value.frames > 0 {
       return Ok(value);
     }
     at = value.end;
@@ -211,8 +211,8 @@ pub function inspect(input: [u8], limits: Limits): Result[Index, pcm.AudioError]
   let layout = config.Layout { channels: format.channels, mask: 0u32, identities: [], declared: false };
   let state = Scan { layout: layout, blocks: [], groups: [], group_first: -1, group_frames: 0, group_channels: 0, channels: 0, frame: 0i64, declared_total: -1i64 };
   let at = 0;
-  while (at < end) {
-    if (state.blocks.len() >= limits.max_blocks) {
+  while at < end {
+    if state.blocks.len() >= limits.max_blocks {
       return Err(pcm.Limit);
     }
     let value = indexed_block(input, at, first, end, limits)?;
@@ -231,7 +231,7 @@ pub function (value: Index) group_count(): i32 {
 }
 
 function group_layout(previous: Option[Info]): config.Layout {
-  return match (previous) {
+  return match previous {
     Some(info) => config.Layout { channels: info.format.channels, mask: info.channel_mask, identities: info.channel_identities, declared: true },
     None => config.Layout { channels: 0, mask: 0u32, identities: [], declared: false },
   };
@@ -239,16 +239,16 @@ function group_layout(previous: Option[Info]): config.Layout {
 
 pub function group_builder(previous: Option[Info], position: i64, limits: Limits): Result[GroupBuilder, pcm.AudioError] {
   check_limits([], limits)?;
-  if (position < 0i64) {
+  if position < 0i64 {
     return Err(pcm.Sample);
   }
   let layout = group_layout(previous);
   let total = -1i64;
   if let Some(info) = previous {
-    if (!pcm.valid(info.format) || info.total_frames < -1i64) {
+    if !pcm.valid(info.format) || info.total_frames < -1i64 {
       return Err(pcm.Header);
     }
-    if (info.total_frames >= 0i64 && position > info.total_frames) {
+    if info.total_frames >= 0i64 && position > info.total_frames {
       return Err(pcm.Sample);
     }
     total = info.total_frames;
@@ -261,7 +261,7 @@ function group_profile(input: [u8], value: block.Block, previous: Option[Info]):
   if let Some(info) = previous {
     return Ok(Some(info));
   }
-  if (value.frames == 0) {
+  if value.frames == 0 {
     return Ok(None);
   }
   let (format, norm) = read_format(input, value)?;
@@ -275,10 +275,10 @@ function untyped_metadata(input: [u8], own state: Scan, value: block.Block): Res
 }
 
 function make_group_index(own state: Scan, profile: Info, bytes: i32, limits: Limits): Result[GroupIndex, pcm.AudioError] {
-  if (state.groups.len() != 1 || state.group_first >= 0) {
+  if state.groups.len() != 1 || state.group_first >= 0 {
     return Err(pcm.Header);
   }
-  if (state.declared_total >= 0i64 && state.frame > state.declared_total) {
+  if state.declared_total >= 0i64 && state.frame > state.declared_total {
     return Err(pcm.Header);
   }
   let info = Info { ...profile, format: pcm.Format { ...profile.format, channels: state.channels }, total_frames: state.declared_total, channel_mask: speaker_mask(state.layout, state.channels), channel_identities: state.layout.identities };
@@ -287,11 +287,11 @@ function make_group_index(own state: Scan, profile: Info, bytes: i32, limits: Li
 
 function check_group_block(input: [u8], state: Scan, value: block.Block, limits: Limits): Result[(), pcm.AudioError] {
   pcm.check_input(input, limits.audio)?;
-  if (state.blocks.len() >= limits.max_blocks) {
+  if state.blocks.len() >= limits.max_blocks {
     return Err(pcm.Limit);
   }
-  let at = if (state.blocks.len() == 0) { 0 } else { state.blocks[state.blocks.len() - 1].end };
-  if (value.at != at || value.end > input.len()) {
+  let at = if state.blocks.len() == 0 { 0 } else { state.blocks[state.blocks.len() - 1].end };
+  if value.at != at || value.end > input.len() {
     return Err(pcm.Header);
   }
   return Ok(());
@@ -301,14 +301,14 @@ pub function (own builder: GroupBuilder) push(input: [u8], value: block.Block): 
   let GroupBuilder { state, profile: previous, limits } = builder;
   check_group_block(input, state, value, limits)?;
   let profile = group_profile(input, value, previous)?;
-  match (profile) {
+  match profile {
     None => {
       let state = untyped_metadata(input, state, value)?;
       return Ok(GroupPending(GroupBuilder { state: state, profile: profile, limits: limits }));
     },
     Some(info) => {
       let state = push_block(input, state, value, info.format, info.floating, info.norm_exp, limits)?;
-      if (state.groups.len() == 0) {
+      if state.groups.len() == 0 {
         return Ok(GroupPending(GroupBuilder { state: state, profile: profile, limits: limits }));
       }
       return Ok(GroupReady(make_group_index(state, info, value.end, limits)?));
@@ -317,7 +317,7 @@ pub function (own builder: GroupBuilder) push(input: [u8], value: block.Block): 
 }
 
 pub function (own builder: GroupBuilder) discard_metadata(): Result[GroupBuilder, pcm.AudioError] {
-  if (builder.state.group_first >= 0 || builder.state.groups.len() != 0) {
+  if builder.state.group_first >= 0 || builder.state.groups.len() != 0 {
     return Err(pcm.Header);
   }
   return Ok(GroupBuilder { ...builder, state: Scan { ...builder.state, blocks: [] } });
@@ -350,18 +350,18 @@ pub function (value: FileReader) information(): Info {
 }
 
 pub function (own value: FileReader) seek(frame: i64): Result[FileReader, pcm.AudioError] {
-  if (frame < 0i64 || frame > value.index.info.total_frames) {
+  if frame < 0i64 || frame > value.index.info.total_frames {
     return Err(pcm.Sample);
   }
-  if (frame == value.index.info.total_frames) {
+  if frame == value.index.info.total_frames {
     return Ok(FileReader { ...value, group: value.index.groups.len(), skip: 0 });
   }
   let low = 0;
   let high = value.index.groups.len();
-  while (low < high) {
+  while low < high {
     let mid = low + (high - low) / 2;
     let group = value.index.groups[mid];
-    if (group.frame + group.frames as i64 <= frame) {
+    if group.frame + group.frames as i64 <= frame {
       low = mid + 1;
     } else {
       high = mid;
@@ -372,7 +372,7 @@ pub function (own value: FileReader) seek(frame: i64): Result[FileReader, pcm.Au
 }
 
 function stored_padding(value: block.Block): i32 {
-  return if ((value.flags & 128u32) != 0u32) { 0 } else { (value.flags >> 13u32 & 31u32) as i32 };
+  return if (value.flags & 128u32) != 0u32 { 0 } else { (value.flags >> 13u32 & 31u32) as i32 };
 }
 
 function copy_packet(own output: i32[], scratch: [i32], value: block.Block, channels: i32, to: i32, channel: i32, skip: i32): i32[] {
@@ -387,7 +387,7 @@ function copy_packet(own output: i32[], scratch: [i32], value: block.Block, chan
 }
 
 function remove_padding(own output: i32[], count: i32, padding: i32): i32[] {
-  if (padding != 0) {
+  if padding != 0 {
     for i in 0..count {
       output = output.with(i, output[i] >> padding);
     }
@@ -409,21 +409,21 @@ function single_output(group: Group, skip: i32, to: i32): bool {
 }
 
 function decode_group(input: [u8], index: Index, group: Group, skip: i32, to: i32, own scratch: i32[], own output: i32[]): Result[(i32[], i32[]), pcm.AudioError] {
-  if (input.len() != index.input_bytes) {
+  if input.len() != index.input_bytes {
     return Err(pcm.Header);
   }
   let channels = index.info.format.channels;
   let count = pcm.sample_count(group.frames - skip, channels, index.limits.audio)?;
-  if (to < 0 || to as i64 + count as i64 > 2147483647i64) {
+  if to < 0 || to as i64 + count as i64 > 2147483647i64 {
     return Err(pcm.Limit);
   }
-  if (single_output(group, skip, to)) {
+  if single_output(group, skip, to) {
     let value = index.blocks[group.first];
     output = packet.decode(input, value, index.limits.audio, output)?;
     output = remove_padding(output, count, stored_padding(value));
     return Ok((scratch, output));
   }
-  if (output.len() < to + count) {
+  if output.len() < to + count {
     output = grow_group(output, to, count);
   }
   let channel = 0;
@@ -451,7 +451,7 @@ pub function (value: SampleReader) information(): Info {
 pub function (value: SampleReader) position(): i64 {
   let at = value.cursor.group;
   let index = value.cursor.index;
-  return if (at == index.groups.len()) { index.info.total_frames } else { index.groups[at].frame + value.cursor.skip as i64 };
+  return if at == index.groups.len() { index.info.total_frames } else { index.groups[at].frame + value.cursor.skip as i64 };
 }
 
 pub function (own value: SampleReader) seek(frame: i64): Result[SampleReader, pcm.AudioError] {
@@ -463,12 +463,12 @@ function read_group_part(own state: SampleReader, group: Group, take: i32, writt
   let SampleReader { input, cursor, cached_group, pcm: cached } = state;
   let FileReader { index, group: at, skip, scratch } = cursor;
   let channels = index.info.format.channels;
-  if (at != cached_group && take == group.frames) {
+  if at != cached_group && take == group.frames {
     let (work, samples) = decode_group(input, index, group, 0, written * channels, scratch, output)?;
     scratch = work;
     output = samples;
   } else {
-    if (at != cached_group) {
+    if at != cached_group {
       let (work, samples) = decode_group(input, index, group, 0, 0, scratch, cached)?;
       scratch = work;
       cached = samples;
@@ -479,23 +479,23 @@ function read_group_part(own state: SampleReader, group: Group, take: i32, writt
     }
   }
   let done = skip + take == group.frames;
-  let next = FileReader { index: index, group: if (done) { at + 1 } else { at }, skip: if (done) { 0 } else { skip + take }, scratch: scratch };
+  let next = FileReader { index: index, group: if done { at + 1 } else { at }, skip: if done { 0 } else { skip + take }, scratch: scratch };
   return Ok((SampleReader { input: input, cursor: next, cached_group: cached_group, pcm: cached }, output));
 }
 
 pub function (own state: SampleReader) read_into(frames: i32, own output: i32[]): Result[(SampleReader, Frame), pcm.AudioError] {
-  if (frames < 0) {
+  if frames < 0 {
     return Err(pcm.Sample);
   }
   let first = state.position();
   let info = state.information();
   let count = (info.total_frames - first).min(frames as i64) as i32;
   let samples = pcm.sample_count(count, info.format.channels, state.cursor.index.limits.audio)?;
-  if (samples > output.len()) {
+  if samples > output.len() {
     return Err(pcm.Buffer);
   }
   let written = 0;
-  while (written < count) {
+  while written < count {
     let group = state.cursor.index.groups[state.cursor.group];
     let take = (group.frames - state.cursor.skip).min(count - written);
     let (next, buffer) = read_group_part(state, group, take, written, output)?;
@@ -508,10 +508,10 @@ pub function (own state: SampleReader) read_into(frames: i32, own output: i32[])
 
 pub function (own value: FileReader) read(input: [u8], own output: i32[]): Result[(FileReader, Frame), pcm.AudioError] {
   let FileReader { index, group: at, skip, scratch } = value;
-  if (input.len() != index.input_bytes) {
+  if input.len() != index.input_bytes {
     return Err(pcm.Header);
   }
-  if (at == index.groups.len()) {
+  if at == index.groups.len() {
     return Ok((FileReader { index: index, group: at, skip: 0, scratch: scratch }, Frame { info: index.info, first_frame: index.info.total_frames, frames: 0, samples: output }));
   }
   let group = index.groups[at];
@@ -521,7 +521,7 @@ pub function (own value: FileReader) read(input: [u8], own output: i32[]): Resul
 
 function decode_all(input: [u8], index: Index): Result[Decoded, pcm.AudioError] {
   let channels = index.info.format.channels;
-  if (index.info.total_frames > index.limits.audio.max_samples as i64 / (channels as i64)) {
+  if index.info.total_frames > index.limits.audio.max_samples as i64 / (channels as i64) {
     return Err(pcm.Limit);
   }
   let output = __alloc_i32(index.info.total_frames as i32 * channels);
@@ -536,7 +536,7 @@ function decode_all(input: [u8], index: Index): Result[Decoded, pcm.AudioError] 
 
 pub function decode(input: [u8], limits: Limits): Result[Decoded, pcm.AudioError] {
   let index = inspect(input, limits)?;
-  if (index.info.floating) {
+  if index.info.floating {
     return Err(pcm.Unsupported);
   }
   return decode_all(input, index);
@@ -548,7 +548,7 @@ pub function decode_bits(input: [u8], limits: Limits): Result[Decoded, pcm.Audio
 
 pub function decode_float(input: [u8], limits: Limits): Result[FloatDecoded, pcm.AudioError] {
   let index = inspect(input, limits)?;
-  if (!index.info.floating) {
+  if !index.info.floating {
     return Err(pcm.Unsupported);
   }
   let decoded = decode_all(input, index)?;

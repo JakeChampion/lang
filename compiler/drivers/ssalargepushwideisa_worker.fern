@@ -15,12 +15,12 @@ function word(input: [u8], at: i32): i64 {
 }
 
 function encoded(value: string): string {
-  return if (value == "") { "-" } else { hex.encode(value.bytes()) };
+  return if value == "" { "-" } else { hex.encode(value.bytes()) };
 }
 
 function emit(id: i32, source: string): () {
   let p = wide.large_program(source);
-  if (p.error != "") {
+  if p.error != "" {
     print("wid " + id.to_string() + " error " + p.ops.len().to_string() + " " + encoded(p.error));
   } else {
     print("wid " + id.to_string() + " ok " + p.ops.len().to_string());
@@ -34,12 +34,12 @@ function emit(id: i32, source: string): () {
 }
 
 function frame(input: [u8], at: i32): i32 {
-  if (input.len() - at < 12 || input[at] != b'F' || input[at + 1] != b'W' || input[at + 2] != b'I' || input[at + 3] != b'1') {
+  if input.len() - at < 12 || input[at] != b'F' || input[at + 1] != b'W' || input[at + 2] != b'I' || input[at + 3] != b'1' {
     return -1;
   }
   let id = word(input, at + 4);
   let length = word(input, at + 8);
-  if (id > 2147483647 as i64 || length > (input.len() - at - 12) as i64) {
+  if id > 2147483647 as i64 || length > (input.len() - at - 12) as i64 {
     return -1;
   }
   let end = at + 12 + length as i32;
@@ -55,14 +55,14 @@ function frame(input: [u8], at: i32): i32 {
 }
 
 pub function main(): i32 {
-  let input = match (io.read_all_stdin_bytes()) { Ok(value) => value, Err(_) => { return 2; } };
-  if (input.len() == 0) {
+  let input = match io.read_all_stdin_bytes() { Ok(value) => value, Err(_) => { return 2; } };
+  if input.len() == 0 {
     return 2;
   }
   let at = 0;
-  while (at < input.len()) {
+  while at < input.len() {
     let next = frame(input, at);
-    if (next < 0) {
+    if next < 0 {
       return 2;
     }
     at = next;

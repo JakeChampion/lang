@@ -43,15 +43,15 @@ function lock(window: usize): draw.Frame {
 // write does not wait: a sound that the buffer of the stream has no room
 // for is cut.
 function play(stream: Cell[audio.Stream], s: i32, m: i32): () {
-  if (s == 0) {
+  if s == 0 {
     return;
   }
   let now = stream.get();
-  if (now.ptr == 0 as usize || now.disconnected()) {
+  if now.ptr == 0 as usize || now.disconnected() {
     now.close();
     now = audio.playback(48000);
     stream.set(now);
-    if (now.ptr == 0 as usize || !now.start()) {
+    if now.ptr == 0 as usize || !now.start() {
       return;
     }
   }

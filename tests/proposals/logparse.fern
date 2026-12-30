@@ -14,41 +14,41 @@ struct Entry {
 
 function token_at(s: string, at: i32): Option[(string, i32)] {
   let i = at;
-  while (i < s.len() && s[i] as i32 == 32) {
+  while i < s.len() && s[i] as i32 == 32 {
     i += 1;
   }
-  if (i >= s.len()) {
+  if i >= s.len() {
     return None;
   }
   let open = s[i] as i32;
-  if (open == 91 || open == 34) {
+  if open == 91 || open == 34 {
     let close = 93;
-    if (open == 34) {
+    if open == 34 {
       close = 34;
     }
     let j = i + 1;
-    while (j < s.len() && s[j] as i32 != close) {
+    while j < s.len() && s[j] as i32 != close {
       j += 1;
     }
-    if (j >= s.len()) {
+    if j >= s.len() {
       return None;
     }
     return Some(("" + slice_unchecked(s, i + 1, j), j + 1));
   }
   let j = i;
-  while (j < s.len() && s[j] as i32 != 32) {
+  while j < s.len() && s[j] as i32 != 32 {
     j += 1;
   }
   return Some(("" + slice_unchecked(s, i, j), j));
 }
 
 function all_digits(s: string): bool {
-  if (s.len() == 0) {
+  if s.len() == 0 {
     return false;
   }
   for i in 0..s.len() {
     let b = s[i] as i32;
-    if (b < 48 || b > 57) {
+    if b < 48 || b > 57 {
       return false;
     }
   }
@@ -67,7 +67,7 @@ function parse_line(line: string): Option[Entry] {
   let fields: string[] = [];
   let at = 0;
   for k in 0..7 {
-    match (token_at(line, at)) {
+    match token_at(line, at) {
       None => {
         return None;
       },
@@ -77,18 +77,18 @@ function parse_line(line: string): Option[Entry] {
       }
     }
   }
-  match (token_at(line, at)) {
+  match token_at(line, at) {
     Some(extra) => {
       return None;
     },
     None => {}
   }
-  if (!all_digits(fields[5])) {
+  if !all_digits(fields[5]) {
     return None;
   }
   let size = -1;
-  if (fields[6] != "-") {
-    if (!all_digits(fields[6])) {
+  if fields[6] != "-" {
+    if !all_digits(fields[6]) {
       return None;
     }
     size = to_int(fields[6]);
@@ -102,7 +102,7 @@ function parse_line(line: string): Option[Entry] {
 
 function format_line(e: Entry): string {
   let size = "-";
-  if (e.bytes >= 0) {
+  if e.bytes >= 0 {
     size = e.bytes.to_string();
   }
   return e.host + " " + e.ident + " " + e.user + " [" + e.stamp + "] \""
@@ -127,7 +127,7 @@ function tally(lines: string[]): Report {
     bytes: 0,
   };
   for i in 0..lines.len() {
-    match (parse_line(lines[i])) {
+    match parse_line(lines[i]) {
       None => {
         r = Report {
           ...r, total: r.total + 1,
@@ -140,19 +140,19 @@ function tally(lines: string[]): Report {
         let red = r.redirect;
         let ce = r.client_err;
         let se = r.server_err;
-        if (e.status >= 500) {
+        if e.status >= 500 {
           se += 1;
-        } else if (e.status >= 400) {
+        } else if e.status >= 400 {
           ce += 1;
-        } else if (e.status >= 300) {
+        } else if e.status >= 300 {
           red += 1;
-        } else if (e.status >= 200) {
+        } else if e.status >= 200 {
           ok += 1;
         } else {
           inf += 1;
         }
         let b = r.bytes;
-        if (e.bytes > 0) {
+        if e.bytes > 0 {
           b += e.bytes;
         }
         r = Report {
@@ -167,7 +167,7 @@ function tally(lines: string[]): Report {
 }
 
 function error_rate_bp(r: Report): i32 {
-  if (r.total == 0) {
+  if r.total == 0 {
     return 0;
   }
   let errs = r.client_err + r.server_err + r.malformed;
@@ -178,7 +178,7 @@ function pct(bp: i32): string {
   let whole = bp / 100;
   let frac = bp % 100;
   let pad = "";
-  if (frac < 10) {
+  if frac < 10 {
     pad = "0";
   }
   return whole.to_string() + "." + pad + frac.to_string() + "%";
@@ -212,13 +212,13 @@ function bad_lines(): string[] {
 function test_parsing_then_formatting_returns_the_line(): test.TestOutcome {
   let ls = good_lines();
   for i in 0..ls.len() {
-    match (parse_line(ls[i])) {
+    match parse_line(ls[i]) {
       None => {
         return test.fail("rejected a well-formed line: " + ls[i]);
       },
       Some(e) => {
         let back = format_line(e);
-        if (back != ls[i]) {
+        if back != ls[i] {
           return test.fail("round trip changed the line:\n    in:  "
             + ls[i] + "\n    out: " + back);
         }
@@ -230,23 +230,23 @@ function test_parsing_then_formatting_returns_the_line(): test.TestOutcome {
 
 function test_grouped_fields_keep_their_spaces(): test.TestOutcome {
   let line = good_lines()[0];
-  match (parse_line(line)) {
+  match parse_line(line) {
     None => {
       return test.fail("the reference line did not parse");
     },
     Some(e) => {
-      if (e.stamp != "10/Oct/2000:13:55:36 -0700") {
+      if e.stamp != "10/Oct/2000:13:55:36 -0700" {
         return test.fail("stamp = \"" + e.stamp + "\"");
       }
-      if (e.request != "GET /apache_pb.gif HTTP/1.0") {
+      if e.request != "GET /apache_pb.gif HTTP/1.0" {
         return test.fail("request = \"" + e.request + "\"");
       }
-      if (e.status != 200 || e.bytes != 2326) {
+      if e.status != 200 || e.bytes != 2326 {
         return test.fail("status/bytes = " + e.status.to_string() + "/"
           + e.bytes.to_string() + " — a whitespace split reads the"
           + " HTTP version as the status");
       }
-      if (e.host != "127.0.0.1" || e.ident != "-" || e.user != "frank") {
+      if e.host != "127.0.0.1" || e.ident != "-" || e.user != "frank" {
         return test.fail("host/ident/user = " + e.host + "/" + e.ident
           + "/" + e.user);
       }
@@ -258,7 +258,7 @@ function test_grouped_fields_keep_their_spaces(): test.TestOutcome {
 function test_a_malformed_line_is_rejected_outright(): test.TestOutcome {
   let ls = bad_lines();
   for i in 0..ls.len() {
-    match (parse_line(ls[i])) {
+    match parse_line(ls[i]) {
       Some(e) => {
         return test.fail("accepted a malformed line as host=" + e.host
           + " status=" + e.status.to_string() + ": " + ls[i]);
@@ -274,10 +274,10 @@ function test_every_prefix_either_fails_or_round_trips(): test.TestOutcome {
   for i in 0..ls.len() {
     for k in 0..ls[i].len() + 1 {
       let prefix = "" + slice_unchecked(ls[i], 0, k);
-      match (parse_line(prefix)) {
+      match parse_line(prefix) {
         None => {},
         Some(e) => {
-          if (format_line(e) != prefix) {
+          if format_line(e) != prefix {
             return test.fail("line " + i.to_string() + ", a "
               + k.to_string() + "-byte prefix parsed to a record"
               + " that reformats differently:\n    in:  " + prefix
@@ -290,13 +290,13 @@ function test_every_prefix_either_fails_or_round_trips(): test.TestOutcome {
   let line = good_lines()[0];
   let mid_bracket = "" + slice_unchecked(line, 0, 30);
   let mid_quote = "" + slice_unchecked(line, 0, 60);
-  match (parse_line(mid_bracket)) {
+  match parse_line(mid_bracket) {
     Some(e) => {
       return test.fail("a prefix cut inside the timestamp parsed");
     },
     None => {}
   }
-  match (parse_line(mid_quote)) {
+  match parse_line(mid_quote) {
     Some(e) => {
       return test.fail("a prefix cut inside the request parsed");
     },
@@ -308,28 +308,28 @@ function test_every_prefix_either_fails_or_round_trips(): test.TestOutcome {
 function test_an_absent_size_is_not_zero(): test.TestOutcome {
   let absent = "1.2.3.4 - - [x] \"GET / HTTP/1.1\" 304 -";
   let zero = "1.2.3.4 - - [x] \"GET / HTTP/1.1\" 200 0";
-  match (parse_line(absent)) {
+  match parse_line(absent) {
     None => {
       return test.fail("a `-` size was rejected");
     },
     Some(e) => {
-      if (e.bytes != -1) {
+      if e.bytes != -1 {
         return test.fail("a `-` size parsed as " + e.bytes.to_string());
       }
     }
   }
-  match (parse_line(zero)) {
+  match parse_line(zero) {
     None => {
       return test.fail("a 0 size was rejected");
     },
     Some(e) => {
-      if (e.bytes != 0) {
+      if e.bytes != 0 {
         return test.fail("a 0 size parsed as " + e.bytes.to_string());
       }
     }
   }
   let r = tally([absent, zero]);
-  if (r.bytes != 0) {
+  if r.bytes != 0 {
     return test.fail("two zero-byte responses summed to "
       + r.bytes.to_string());
   }
@@ -342,23 +342,23 @@ function test_every_line_is_counted_exactly_once(): test.TestOutcome {
     ls = ls.append(bad_lines()[i]);
   }
   let r = tally(ls);
-  if (r.total != ls.len()) {
+  if r.total != ls.len() {
     return test.fail("tallied " + r.total.to_string() + " of "
       + ls.len().to_string() + " lines");
   }
   let sum: i32 = r.info + r.ok + r.redirect + r.client_err + r.server_err
     + r.malformed;
-  if (sum != r.total) {
+  if sum != r.total {
     return test.fail("the classes sum to " + sum.to_string()
       + " but the total is " + r.total.to_string()
       + " — a status fell between the bands");
   }
   let info = tally(["1.2.3.4 - - [x] \"GET / HTTP/1.1\" 100 0"]);
-  if (info.info + info.ok + info.redirect + info.client_err + info.server_err
-    + info.malformed != info.total) {
+  if info.info + info.ok + info.redirect + info.client_err + info.server_err
+    + info.malformed != info.total {
     return test.fail("a 1xx status is counted in no band");
   }
-  if (info.info != 1) {
+  if info.info != 1 {
     return test.fail("a 100 Continue landed in a band other than 1xx");
   }
   return test.pass();
@@ -371,12 +371,12 @@ function test_the_error_rate_matches_an_independent_count(): test.TestOutcome {
   }
   let errs = 0;
   for i in 0..ls.len() {
-    match (parse_line(ls[i])) {
+    match parse_line(ls[i]) {
       None => {
         errs += 1;
       },
       Some(e) => {
-        if (e.status >= 400) {
+        if e.status >= 400 {
           errs += 1;
         }
       }
@@ -384,18 +384,18 @@ function test_the_error_rate_matches_an_independent_count(): test.TestOutcome {
   }
   let r = tally(ls);
   let want = errs * 10000 / ls.len();
-  if (error_rate_bp(r) != want) {
+  if error_rate_bp(r) != want {
     return test.fail("rate " + pct(error_rate_bp(r)) + ", counted "
       + errs.to_string() + " of " + ls.len().to_string() + " = "
       + pct(want));
   }
-  if (error_rate_bp(tally([])) != 0) {
+  if error_rate_bp(tally([])) != 0 {
     return test.fail("an empty log has a non-zero error rate");
   }
-  if (error_rate_bp(tally(["1.2.3.4 - - [x] \"GET / HTTP/1.1\" 200 1"])) != 0) {
+  if error_rate_bp(tally(["1.2.3.4 - - [x] \"GET / HTTP/1.1\" 200 1"])) != 0 {
     return test.fail("a single success reported a non-zero rate");
   }
-  if (error_rate_bp(tally(["1.2.3.4 - - [x] \"GET / HTTP/1.1\" 500 1"])) != 10000) {
+  if error_rate_bp(tally(["1.2.3.4 - - [x] \"GET / HTTP/1.1\" 500 1"])) != 10000 {
     return test.fail("a single failure did not report 100%");
   }
   return test.pass();
@@ -414,16 +414,16 @@ function test_awkward_requests_survive(): test.TestOutcome {
     "GET / HTTP/1.1", "",
   ];
   for i in 0..awkward.len() {
-    match (parse_line(awkward[i])) {
+    match parse_line(awkward[i]) {
       None => {
         return test.fail("rejected: " + awkward[i]);
       },
       Some(e) => {
-        if (e.request != wantReq[i]) {
+        if e.request != wantReq[i] {
           return test.fail("request = \"" + e.request
             + "\", wanted \"" + wantReq[i] + "\"");
         }
-        if (format_line(e) != awkward[i]) {
+        if format_line(e) != awkward[i] {
           return test.fail("round trip changed: " + awkward[i]);
         }
       }
@@ -447,7 +447,7 @@ function main(): i32 {
     + r.server_err.to_string());
   eprint("  " + r.bytes.to_string() + " bytes served");
   eprint("  error rate " + pct(error_rate_bp(r)) + " (4xx + 5xx + unparseable)");
-  match (parse_line(good_lines()[0])) {
+  match parse_line(good_lines()[0]) {
     None => {},
     Some(e) => {
       eprint("  first line: host=" + e.host + " user=" + e.user);

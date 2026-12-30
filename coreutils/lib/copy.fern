@@ -30,17 +30,17 @@ pub function attr_names(): string[] {
 }
 
 pub function attrs_set(a: Attrs, which: i32, on: bool): Attrs {
-  if (which == 0) {
+  if which == 0 {
     return Attrs { ...a, mode: on, mode_declined: !on };
-  } else if (which == 1) {
+  } else if which == 1 {
     return Attrs { ...a, timestamps: on };
-  } else if (which == 2) {
+  } else if which == 2 {
     return Attrs { ...a, ownership: on };
-  } else if (which == 3) {
+  } else if which == 3 {
     return Attrs { ...a, links: on };
-  } else if (which == 4) {
+  } else if which == 4 {
     return Attrs { ...a, context: on };
-  } else if (which == 5) {
+  } else if which == 5 {
     return Attrs { ...a, xattr: on };
   }
   return Attrs { mode: on, timestamps: on, ownership: on, links: on, context: on, xattr: on, mode_declined: !on };
@@ -164,8 +164,8 @@ pub function entries_add(e: Entries, dev: i64, ino: i64, name: string): Entries 
 
 pub function entries_hold(e: Entries, dev: i64, ino: i64, name: string): bool {
   let i = 0;
-  while (i < e.dev.len()) {
-    if (e.ino[i] == ino && e.dev[i] == dev && same_entry(e.name[i], name)) {
+  while i < e.dev.len() {
+    if e.ino[i] == ino && e.dev[i] == dev && same_entry(e.name[i], name) {
       return true;
     }
     i += 1;
@@ -175,7 +175,7 @@ pub function entries_hold(e: Entries, dev: i64, ino: i64, name: string): bool {
 
 // Two names are one directory entry when their last components are equal and their directories are one directory.
 pub function same_entry(a: string, b: string): bool {
-  if (gnu.base_name(a) != gnu.base_name(b)) {
+  if gnu.base_name(a) != gnu.base_name(b) {
     return false;
   }
   let ad = stat_of(gnu.dir_name(a));
@@ -185,7 +185,7 @@ pub function same_entry(a: string, b: string): bool {
 
 // A numbered backup keeps the file that a run made, so then the run can replace it.
 pub function just_created(created: Entries, backups: bool, control: i32, dev: i64, ino: i64, dest: string): bool {
-  if (backups && control == gnu.backup_numbered()) {
+  if backups && control == gnu.backup_numbered() {
     return false;
   }
   return entries_hold(created, dev, ino, dest);
@@ -234,7 +234,7 @@ function info_of(st: FileStat, linkish: bool): Info {
 }
 
 function stat_of(path: string): Info {
-  match (stat(path)) {
+  match stat(path) {
     Ok(st) => {
       return info_of(st, false);
     },
@@ -245,7 +245,7 @@ function stat_of(path: string): Info {
 }
 
 function lstat_of(path: string): Info {
-  match (lstat(path)) {
+  match lstat(path) {
     Ok(st) => {
       return info_of(st, true);
     },
@@ -256,10 +256,10 @@ function lstat_of(path: string): Info {
 }
 
 function source_info(cfg: Cfg, path: string, top: bool): Info {
-  if (cfg.deref == deref_always()) {
+  if cfg.deref == deref_always() {
     return stat_of(path);
   }
-  if (cfg.deref == deref_cmdline() && top) {
+  if cfg.deref == deref_cmdline() && top {
     return stat_of(path);
   }
   return lstat_of(path);
@@ -270,15 +270,15 @@ function perm_bits(mode: u32): i32 {
 }
 
 function create_mode(cfg: Cfg, src: Info): i32 {
-  if (cfg.forced_mode >= 0) {
+  if cfg.forced_mode >= 0 {
     return cfg.forced_mode;
   }
-  if (cfg.attrs.mode) {
+  if cfg.attrs.mode {
     return perm_bits(src.mode);
   }
-  if (cfg.attrs.mode_declined) {
+  if cfg.attrs.mode_declined {
     let deflt = 438;
-    if (src.is_dir) {
+    if src.is_dir {
       deflt = 511;
     }
     return deflt & mode.complement(current_umask());
@@ -308,7 +308,7 @@ function vacated(): i32 {
 }
 
 function newer(src: Info, dst: Info): bool {
-  if (src.mtime != dst.mtime) {
+  if src.mtime != dst.mtime {
     return src.mtime > dst.mtime;
   }
   return src.mtime_nsec > dst.mtime_nsec;
@@ -318,33 +318,33 @@ pub struct Replace { verdict: i32, backup: string, out: io_buffered.BufWriter, s
 
 function decide(cfg: Cfg, s: State, src_path: string, src: Info, dst: Info, dest: string): Replace {
   let w = s.out;
-  if (update_skips(cfg.update)) {
-    if (cfg.update == update_none_fail()) {
+  if update_skips(cfg.update) {
+    if cfg.update == update_none_fail() {
       return Replace { verdict: skip(), backup: "", out: gnu.error_out(w, "not replacing " + gnu.quotea(dest)), status: 1 };
     }
-    if (cfg.debug) {
+    if cfg.debug {
       w = gnu.put(w, "skipped " + gnu.quotea(dest) + "\n");
     }
     return Replace { verdict: skip(), backup: "", out: w, status: 0 };
   }
-  if (cfg.update == update_older() && !newer(src, dst)) {
+  if cfg.update == update_older() && !newer(src, dst) {
     return Replace { verdict: skip(), backup: "", out: w, status: 0 };
   }
-  if (cfg.ask == ask_prompt()) {
+  if cfg.ask == ask_prompt() {
     w = gnu.flush(w);
-    if (!gnu.prompt("overwrite " + gnu.quotea(dest) + "? ")) {
+    if !gnu.prompt("overwrite " + gnu.quotea(dest) + "? ") {
       return Replace { verdict: stop(), backup: "", out: w, status: 1 };
     }
   }
-  if (just_created(s.created, cfg.backups, cfg.control, dst.dev, dst.ino, dest)) {
+  if just_created(s.created, cfg.backups, cfg.control, dst.dev, dst.ino, dest) {
     w = gnu.error_out(w, just_created_text(dest, src_path));
     return Replace { verdict: stop(), backup: "", out: w, status: 1 };
   }
-  if (cfg.backups) {
-    let name = match (gnu.move_to_backup(dest, dest, cfg.control, cfg.suffix)) {
+  if cfg.backups {
+    let name = match gnu.move_to_backup(dest, dest, cfg.control, cfg.suffix) {
       Ok(path) => path,
       Err(e) => {
-        if (errno.of(e) == errno.ENOENT) {
+        if errno.of(e) == errno.ENOENT {
           return Replace { verdict: vacated(), backup: "", out: w, status: 0 };
         }
         w = gnu.error_out(w, "cannot backup " + gnu.quotea(dest) + ": " + gnu.io_error_text(e));
@@ -353,10 +353,10 @@ function decide(cfg: Cfg, s: State, src_path: string, src: Info, dst: Info, dest
     };
     return Replace { verdict: go(), backup: name, out: w, status: 0 };
   }
-  if (cfg.remove_destination) {
-    match (remove_file(dest)) {
+  if cfg.remove_destination {
+    match remove_file(dest) {
       Ok(_) => {
-        if (cfg.verbose) {
+        if cfg.verbose {
           w = gnu.put(w, "removed " + gnu.quotea(dest) + "\n");
         }
       },
@@ -378,22 +378,22 @@ pub function vstyle_move(): i32 {
 }
 
 function verbose_line(cfg: Cfg, s: State, src: string, dest: string, backup: string): State {
-  if (!cfg.verbose) {
+  if !cfg.verbose {
     return s;
   }
   let line = gnu.quotea(src) + " -> " + gnu.quotea(dest);
-  if (cfg.verbose_style == vstyle_move()) {
+  if cfg.verbose_style == vstyle_move() {
     line = "copied " + line;
   }
-  if (backup.len() > 0) {
+  if backup.len() > 0 {
     line = line + " (backup: " + gnu.quotea(backup) + ")";
   }
   return State { ...s, out: gnu.put(s.out, line + "\n") };
 }
 
 function verbose_dir_line(cfg: Cfg, s: State, src: string, dest: string): State {
-  if (cfg.verbose_style == vstyle_move()) {
-    if (!cfg.verbose) {
+  if cfg.verbose_style == vstyle_move() {
+    if !cfg.verbose {
       return s;
     }
     return State { ...s, out: gnu.put(s.out, "created directory " + gnu.quotea(dest) + "\n") };
@@ -402,11 +402,11 @@ function verbose_dir_line(cfg: Cfg, s: State, src: string, dest: string): State 
 }
 
 function debug_line(cfg: Cfg, s: State, b: Bytes): State {
-  if (!cfg.debug) {
+  if !cfg.debug {
     return s;
   }
   let offload = "no";
-  if (b.offloaded) {
+  if b.offloaded {
     offload = "yes";
   }
   return State { ...s, out: gnu.put(s.out, "copy offload: " + offload + ", reflink: unsupported, sparse detection: " + b.how + "\n") };
@@ -421,7 +421,7 @@ function offload_size(): i32 {
 }
 
 function scans_extents(cfg: Cfg, src: Info): bool {
-  if (cfg.sparse == sparse_always()) {
+  if cfg.sparse == sparse_always() {
     return true;
   }
   return src.blocks * 512 < src.size;
@@ -429,7 +429,7 @@ function scans_extents(cfg: Cfg, src: Info): bool {
 
 function hole_block(src: Info): i32 {
   let bs = src.blksize as i32;
-  if (bs < 512 || bs > 1048576) {
+  if bs < 512 || bs > 1048576 {
     return 4096;
   }
   return bs;
@@ -440,14 +440,14 @@ struct Run { to: i32, zero: bool }
 function next_run(data: u8[], from: i32, bs: i32, zeros: u8[]): Run {
   let zero = run_is_zero(data, from, bs, zeros);
   let at = from + piece_len(data, from, bs);
-  while (at < data.len() && run_is_zero(data, at, bs, zeros) == zero) {
+  while at < data.len() && run_is_zero(data, at, bs, zeros) == zero {
     at += piece_len(data, at, bs);
   }
   return Run { to: at, zero: zero };
 }
 
 function piece_len(data: u8[], from: i32, bs: i32): i32 {
-  if (data.len() - from < bs) {
+  if data.len() - from < bs {
     return data.len() - from;
   }
   return bs;
@@ -460,7 +460,7 @@ function run_is_zero(data: u8[], from: i32, bs: i32, zeros: u8[]): bool {
 
 function write_all(w: Writer, data: u8[], from: i32, to: i32): string {
   let piece = data;
-  if (from != 0 || to != data.len()) {
+  if from != 0 || to != data.len() {
     let h = buf_new(to - from);
     buf_push_bytes_range(h, data, from, to);
     piece = buf_take_bytes(h);
@@ -484,18 +484,18 @@ function flow_fail(f: Flow, err: string): Flow {
 
 function put_chunk(w: Writer, data: u8[], punch: bool, bs: i32, zeros: u8[], f0: Flow): Flow {
   let f = f0;
-  if (!punch) {
+  if !punch {
     let werr = write_all(w, data, 0, data.len());
-    if (werr.len() > 0) {
+    if werr.len() > 0 {
       return flow_fail(f, werr);
     }
     return Flow { ...f, ended_in_hole: false };
   }
   let at = 0;
-  while (at < data.len()) {
+  while at < data.len() {
     let run = next_run(data, at, bs, zeros);
-    if (run.zero) {
-      match (w.seek((run.to - at) as i64, 1)) {
+    if run.zero {
+      match w.seek((run.to - at) as i64, 1) {
         Err(e) => {
           return flow_fail(f, gnu.io_error_text(e));
         },
@@ -505,7 +505,7 @@ function put_chunk(w: Writer, data: u8[], punch: bool, bs: i32, zeros: u8[], f0:
       }
     } else {
       let werr2 = write_all(w, data, at, run.to);
-      if (werr2.len() > 0) {
+      if werr2.len() > 0 {
         return flow_fail(f, werr2);
       }
       f = Flow { ...f, ended_in_hole: false };
@@ -518,26 +518,26 @@ function put_chunk(w: Writer, data: u8[], punch: bool, bs: i32, zeros: u8[], f0:
 function put_stream(r: Reader, w: Writer, punch: bool, bs: i32, zeros: u8[], limit: i64, f0: Flow): Flow {
   let f = f0;
   let left = limit;
-  while (limit < 0 as i64 || left > 0 as i64) {
-    if (!punch && f.offload) {
+  while limit < 0 as i64 || left > 0 as i64 {
+    if !punch && f.offload {
       let ask = offload_size();
-      if (limit >= 0 as i64 && left < ask as i64) {
+      if limit >= 0 as i64 && left < ask as i64 {
         ask = left as i32;
       }
-      match (r.copy_range_to(w, ask)) {
+      match r.copy_range_to(w, ask) {
         Ok(n) => {
-          if (n > 0 as i64) {
+          if n > 0 as i64 {
             left -= n;
             f = Flow { ...f, offloaded: true, ended_in_hole: false };
             continue;
           }
-          if (left != limit) {
+          if left != limit {
             return f;
           }
           f = Flow { ...f, offload: false };
         },
         Err(e) => {
-          match (e) {
+          match e {
             Unsupported => {
               f = Flow { ...f, offload: false };
             },
@@ -549,20 +549,20 @@ function put_stream(r: Reader, w: Writer, punch: bool, bs: i32, zeros: u8[], lim
       }
     }
     let want = chunk_size();
-    if (limit >= 0 as i64 && left < want as i64) {
+    if limit >= 0 as i64 && left < want as i64 {
       want = left as i32;
     }
-    match (r.read_chunk_bytes(want)) {
+    match r.read_chunk_bytes(want) {
       Err(e) => {
         return flow_fail(f, gnu.io_error_text(e));
       },
       Ok(data) => {
-        if (data.len() == 0) {
+        if data.len() == 0 {
           return f;
         }
         left = left - data.len() as i64;
         f = put_chunk(w, data, punch, bs, zeros, f);
-        if (!f.ok) {
+        if !f.ok {
           return f;
         }
       }
@@ -573,13 +573,13 @@ function put_stream(r: Reader, w: Writer, punch: bool, bs: i32, zeros: u8[], lim
 
 function put_zeros(w: Writer, n: i64, zeros: u8[]): string {
   let left = n;
-  while (left > 0 as i64) {
+  while left > 0 as i64 {
     let k = zeros.len();
-    if (left < k as i64) {
+    if left < k as i64 {
       k = left as i32;
     }
     let err = write_all(w, zeros, 0, k);
-    if (err.len() > 0) {
+    if err.len() > 0 {
       return err;
     }
     left = left - k as i64;
@@ -592,26 +592,26 @@ function put_extents(r: Reader, w: Writer, f0: Flow, fill: bool, punch: bool, to
   let seek_hole = 4;
   let f = f0;
   let pos = 0 as i64;
-  while (pos < total) {
+  while pos < total {
     let data = total;
-    match (r.seek(pos, seek_data)) {
+    match r.seek(pos, seek_data) {
       Ok(d) => {
         data = d;
       },
       Err(e) => {
-        if (errno.of(e) != errno.ENXIO) {
-          if (pos == 0 as i64) {
+        if errno.of(e) != errno.ENXIO {
+          if pos == 0 as i64 {
             return None;
           }
           return Some(flow_fail(f, gnu.io_error_text(e)));
         }
       }
     }
-    if (data >= total) {
+    if data >= total {
       break;
     }
     let hole = total;
-    match (r.seek(data, seek_hole)) {
+    match r.seek(data, seek_hole) {
       Ok(h) => {
         hole = h;
       },
@@ -619,22 +619,22 @@ function put_extents(r: Reader, w: Writer, f0: Flow, fill: bool, punch: bool, to
         return Some(flow_fail(f, gnu.io_error_text(e2)));
       }
     }
-    if (hole > total) {
+    if hole > total {
       hole = total;
     }
-    match (r.seek(data, 0)) {
+    match r.seek(data, 0) {
       Err(e3) => {
         return Some(flow_fail(f, gnu.io_error_text(e3)));
       },
       Ok(_) => {}
     }
-    if (fill) {
+    if fill {
       let zerr = put_zeros(w, data - pos, zeros);
-      if (zerr.len() > 0) {
+      if zerr.len() > 0 {
         return Some(flow_fail(f, zerr));
       }
     } else {
-      match (w.seek(data, 0)) {
+      match w.seek(data, 0) {
         Err(e4) => {
           return Some(flow_fail(f, gnu.io_error_text(e4)));
         },
@@ -642,15 +642,15 @@ function put_extents(r: Reader, w: Writer, f0: Flow, fill: bool, punch: bool, to
       }
     }
     f = put_stream(r, w, punch, bs, zeros, hole - data, Flow { ...f, ended_in_hole: false });
-    if (!f.ok) {
+    if !f.ok {
       return Some(f);
     }
     pos = hole;
   }
-  if (pos < total) {
-    if (fill) {
+  if pos < total {
+    if fill {
       let terr = put_zeros(w, total - pos, zeros);
-      if (terr.len() > 0) {
+      if terr.len() > 0 {
         return Some(flow_fail(f, terr));
       }
     } else {
@@ -664,11 +664,11 @@ struct Bytes { ok: bool, err: string, how: string, offloaded: bool }
 
 function write_data(r: Reader, w: Writer, scan: bool, fill: bool, punch: bool, total: i64, bs: i32): Bytes {
   let zeros: u8[] = [];
-  if (fill) {
+  if fill {
     zeros = __alloc_u8(chunk_size());
-  } else if (scan) {
+  } else if scan {
     let n = bs;
-    if (n > chunk_size()) {
+    if n > chunk_size() {
       n = chunk_size();
     }
     zeros = __alloc_u8(n);
@@ -676,8 +676,8 @@ function write_data(r: Reader, w: Writer, scan: bool, fill: bool, punch: bool, t
   let f = flow_new(!fill);
   let how = "no";
   let done = false;
-  if (scan) {
-    match (put_extents(r, w, f, fill, punch, total, bs, zeros)) {
+  if scan {
+    match put_extents(r, w, f, fill, punch, total, bs, zeros) {
       Some(g) => {
         f = g;
         how = "SEEK_HOLE";
@@ -686,17 +686,17 @@ function write_data(r: Reader, w: Writer, scan: bool, fill: bool, punch: bool, t
       None => {}
     }
   }
-  if (!done) {
+  if !done {
     let zero_runs = scan && !fill;
-    if (zero_runs) {
+    if zero_runs {
       how = "zero blocks";
     }
     f = put_stream(r, w, zero_runs, bs, zeros, 0 as i64 - 1 as i64, f);
   }
-  if (!f.ok) {
+  if !f.ok {
     return Bytes { ok: false, err: f.err, how: how, offloaded: f.offloaded };
   }
-  if (f.ended_in_hole) {
+  if f.ended_in_hole {
     if let Err(e) = w.truncate(total) {
       return Bytes { ok: false, err: gnu.io_error_text(e), how: how, offloaded: f.offloaded };
     }
@@ -705,7 +705,7 @@ function write_data(r: Reader, w: Writer, scan: bool, fill: bool, punch: bool, t
 }
 
 function existing_mode(cfg: Cfg, src: Info): i32 {
-  if (cfg.attrs.mode) {
+  if cfg.attrs.mode {
     return perm_bits(src.mode);
   }
   return -1;
@@ -713,24 +713,24 @@ function existing_mode(cfg: Cfg, src: Info): i32 {
 
 function apply_attrs(cfg: Cfg, s: State, src: Info, dest: string, want_mode: i32): State {
   let st = s;
-  if (cfg.attrs.ownership) {
-    match (filemode.set_owner(dest, src.uid as i32, src.gid as i32, false)) {
+  if cfg.attrs.ownership {
+    match filemode.set_owner(dest, src.uid as i32, src.gid as i32, false) {
       Ok(_) => {},
       Err(e) => {
         st = fail(st, "failed to preserve ownership for " + gnu.quotea(dest) + ": " + gnu.io_error_text(e));
       }
     }
   }
-  if (want_mode >= 0) {
-    match (filemode.set(dest, want_mode)) {
+  if want_mode >= 0 {
+    match filemode.set(dest, want_mode) {
       Ok(_) => {},
       Err(e2) => {
         st = fail(st, "cannot change permissions of " + gnu.quotea(dest) + ": " + gnu.io_error_text(e2));
       }
     }
   }
-  if (cfg.attrs.timestamps) {
-    match (filetime.set_with(dest, src.atime, src.atime_nsec, src.mtime, src.mtime_nsec, 0)) {
+  if cfg.attrs.timestamps {
+    match filetime.set_with(dest, src.atime, src.atime_nsec, src.mtime, src.mtime_nsec, 0) {
       Ok(_) => {},
       Err(e3) => {
         st = fail(st, "preserving times for " + gnu.quotea(dest) + ": " + gnu.io_error_text(e3));
@@ -742,8 +742,8 @@ function apply_attrs(cfg: Cfg, s: State, src: Info, dest: string, want_mode: i32
 
 function link_lookup(s: State, src: Info): string {
   let i = 0;
-  while (i < s.link_ino.len()) {
-    if (s.link_ino[i] == src.ino && s.link_dev[i] == src.dev) {
+  while i < s.link_ino.len() {
+    if s.link_ino[i] == src.ino && s.link_dev[i] == src.dev {
       return s.link_dest[i];
     }
     i += 1;
@@ -758,13 +758,13 @@ function link_record(s: State, src: Info, dest: string): State {
 function copy_file(cfg: Cfg, s: State, src_path: string, dest: string, src: Info, existed: bool): State {
   let st = s;
   let want_mode = create_mode(cfg, src);
-  if (existed && !cfg.attrs.mode) {
+  if existed && !cfg.attrs.mode {
     want_mode = -1;
   }
-  if (cfg.attributes_only) {
-    if (!existed) {
+  if cfg.attributes_only {
+    if !existed {
       let made = create_new(dest);
-      match (made) {
+      match made {
         Err(e) => {
           return fail(st, "cannot create regular file " + gnu.quotea(dest) + ": " + create_error_text(dest, e));
         },
@@ -774,33 +774,33 @@ function copy_file(cfg: Cfg, s: State, src_path: string, dest: string, src: Info
       }
       return apply_attrs(cfg, st, src, dest, create_mode(cfg, src));
     }
-    if (cfg.attrs.mode || cfg.attrs.ownership || cfg.attrs.timestamps) {
+    if cfg.attrs.mode || cfg.attrs.ownership || cfg.attrs.timestamps {
       return apply_attrs(cfg, st, src, dest, existing_mode(cfg, src));
     }
     return st;
   }
-  if (existed && dangling_symlink(dest)) {
+  if existed && dangling_symlink(dest) {
     return fail(st, "not writing through dangling symlink " + gnu.quotea(dest));
   }
   let cl = try_clone(cfg, st, src_path, dest, src, existed, want_mode);
-  if (cl.done) {
+  if cl.done {
     return cl.st;
   }
   st = cl.st;
-  match (open_reader(src_path)) {
+  match open_reader(src_path) {
     Err(e2) => {
       return fail(st, "cannot open " + gnu.quotea(src_path) + " for reading: " + gnu.io_error_text(e2));
     },
     Ok(r) => {
       let opened = open_dest(cfg, dest, existed);
-      match (opened.err) {
+      match opened.err {
         Some(e3) => {
           r.close();
           return fail(st, e3);
         },
         None => {}
       }
-      match (opened.w) {
+      match opened.w {
         None => {
           r.close();
           return fail(st, "cannot create regular file " + gnu.quotea(dest));
@@ -809,18 +809,18 @@ function copy_file(cfg: Cfg, s: State, src_path: string, dest: string, src: Info
           let b = write_data(r, w, scans_extents(cfg, src), cfg.sparse == sparse_never(), cfg.sparse == sparse_always(), src.size, hole_block(src));
           r.close();
           if let Err(ce) = w.close() {
-            if (b.ok) {
+            if b.ok {
               b = Bytes { ...b, ok: false, err: gnu.io_error_text(ce) };
             }
           }
           st = debug_line(cfg, st, b);
-          if (!b.ok) {
+          if !b.ok {
             return fail(st, "error writing " + gnu.quotea(dest) + ": " + b.err);
           }
-          if (want_mode >= 0) {
+          if want_mode >= 0 {
             return apply_attrs(cfg, st, src, dest, want_mode);
           }
-          if (cfg.attrs.ownership || cfg.attrs.timestamps) {
+          if cfg.attrs.ownership || cfg.attrs.timestamps {
             return apply_attrs(cfg, st, src, dest, -1);
           }
           return st;
@@ -833,37 +833,37 @@ function copy_file(cfg: Cfg, s: State, src_path: string, dest: string, src: Info
 struct Cloned { done: bool, st: State }
 
 function try_clone(cfg: Cfg, s: State, src_path: string, dest: string, src: Info, existed: bool, want_mode: i32): Cloned {
-  if (cfg.reflink == reflink_never()) {
+  if cfg.reflink == reflink_never() {
     return Cloned { done: false, st: s };
   }
-  if (cfg.reflink == reflink_auto() && has_dev(s.unclonable, src.dev)) {
+  if cfg.reflink == reflink_auto() && has_dev(s.unclonable, src.dev) {
     return Cloned { done: false, st: s };
   }
-  if (target_os() == "darwin") {
+  if target_os() == "darwin" {
     let cloned = src.mode as i32 & 1023;
-    if (existed || (cloned & mode.complement(create_mode(cfg, src))) != 0) {
+    if existed || (cloned & mode.complement(create_mode(cfg, src))) != 0 {
       return clone_refused(cfg, s, src_path, dest, "Operation not supported");
     }
   }
-  match (filesystem.clone(src_path, dest)) {
+  match filesystem.clone(src_path, dest) {
     Err(e) => {
       return clone_refused(cfg, State { ...s, unclonable: s.unclonable.append(src.dev) }, src_path, dest, gnu.io_error_text(e));
     },
     Ok(_) => {}
   }
   let st = s;
-  if (target_os() == "darwin" && !cfg.attrs.timestamps) {
-    match (filetime.set_with(dest, 0, 0, 0, 0, filetime.NOW_ACCESSED | filetime.NOW_MODIFIED | filetime.NO_FOLLOW)) {
+  if target_os() == "darwin" && !cfg.attrs.timestamps {
+    match filetime.set_with(dest, 0, 0, 0, 0, filetime.NOW_ACCESSED | filetime.NOW_MODIFIED | filetime.NO_FOLLOW) {
       Ok(_) => {},
       Err(e2) => {
         return Cloned { done: true, st: fail(st, "updating times for " + gnu.quotea(dest) + ": " + gnu.io_error_text(e2)) };
       }
     }
   }
-  if (cfg.debug) {
+  if cfg.debug {
     st = State { ...st, out: gnu.put(st.out, "copy offload: no, reflink: yes, sparse detection: no\n") };
   }
-  if (want_mode >= 0 || cfg.attrs.ownership || cfg.attrs.timestamps) {
+  if want_mode >= 0 || cfg.attrs.ownership || cfg.attrs.timestamps {
     st = apply_attrs(cfg, st, src, dest, want_mode);
   }
   return Cloned { done: true, st: st };
@@ -871,7 +871,7 @@ function try_clone(cfg: Cfg, s: State, src_path: string, dest: string, src: Info
 
 function has_dev(devs: i64[], dev: i64): bool {
   for d in devs {
-    if (d == dev) {
+    if d == dev {
       return true;
     }
   }
@@ -879,7 +879,7 @@ function has_dev(devs: i64[], dev: i64): bool {
 }
 
 function clone_refused(cfg: Cfg, s: State, src_path: string, dest: string, why: string): Cloned {
-  if (cfg.reflink != reflink_always()) {
+  if cfg.reflink != reflink_always() {
     return Cloned { done: false, st: s };
   }
   return Cloned { done: true, st: fail(s, "failed to clone " + gnu.quotea(dest) + " from " + gnu.quotea(src_path) + ": " + why) };
@@ -887,7 +887,7 @@ function clone_refused(cfg: Cfg, s: State, src_path: string, dest: string, why: 
 
 function dangling_symlink(path: string): bool {
   let l = lstat_of(path);
-  if (!l.ok || !l.is_link) {
+  if !l.ok || !l.is_link {
     return false;
   }
   return !stat_of(path).ok;
@@ -900,7 +900,7 @@ function create_new(dest: string): Result[Writer, IoError] {
 }
 
 function open_existing_or_new(dest: string, existed: bool): Result[Writer, IoError] {
-  if (existed) {
+  if existed {
     return open_writer(dest);
   }
   return create_new(dest);
@@ -908,28 +908,28 @@ function open_existing_or_new(dest: string, existed: bool): Result[Writer, IoErr
 
 // As GNU, a name with a final slash that open() refuses as a directory is not a directory.
 function create_error_text(dest: string, e: IoError): string {
-  if (errno.of(e) == errno.EISDIR && dest.ends_with("/")) {
+  if errno.of(e) == errno.EISDIR && dest.ends_with("/") {
     return errno.text(errno.ENOTDIR);
   }
   return gnu.io_error_text(e);
 }
 
 function open_dest(cfg: Cfg, dest: string, existed: bool): DestOpen {
-  match (open_existing_or_new(dest, existed)) {
+  match open_existing_or_new(dest, existed) {
     Ok(w) => {
       return DestOpen { w: Some(w), err: None };
     },
     Err(e) => {
-      if (!cfg.force || !existed) {
+      if !cfg.force || !existed {
         return DestOpen { w: None, err: Some("cannot create regular file " + gnu.quotea(dest) + ": " + create_error_text(dest, e)) };
       }
-      match (remove_file(dest)) {
+      match remove_file(dest) {
         Err(re) => {
           return DestOpen { w: None, err: Some("cannot remove " + gnu.quotea(dest) + ": " + gnu.io_error_text(re)) };
         },
         Ok(_) => {}
       }
-      match (open_writer(dest)) {
+      match open_writer(dest) {
         Ok(w2) => {
           return DestOpen { w: Some(w2), err: None };
         },
@@ -943,31 +943,31 @@ function open_dest(cfg: Cfg, dest: string, existed: bool): DestOpen {
 
 function copy_link(cfg: Cfg, s: State, src_path: string, dest: string, src: Info, existed: bool): State {
   let st = s;
-  match (canon.byte_link_target(src_path)) {
+  match canon.byte_link_target(src_path) {
     Err(e) => {
       return fail(st, "cannot read symbolic link " + gnu.quotea(src_path) + ": " + gnu.io_error_text(e));
     },
     Ok(target) => {
-      if (existed) {
-        match (remove_file(dest)) {
+      if existed {
+        match remove_file(dest) {
           Ok(_) => {},
           Err(_) => {}
         }
       }
-      match (filesystem.symlink(target, dest)) {
+      match filesystem.symlink(target, dest) {
         Ok(_) => {},
         Err(e2) => {
           return fail(st, "cannot create symbolic link " + gnu.quotea(dest) + ": " + gnu.io_error_text(e2));
         }
       }
-      if (cfg.attrs.ownership) {
-        match (filemode.set_owner(dest, src.uid as i32, src.gid as i32, true)) {
+      if cfg.attrs.ownership {
+        match filemode.set_owner(dest, src.uid as i32, src.gid as i32, true) {
           Ok(_) => {},
           Err(_) => {}
         }
       }
-      if (cfg.attrs.timestamps) {
-        match (filetime.set_with(dest, src.atime, src.atime_nsec, src.mtime, src.mtime_nsec, filetime.NO_FOLLOW)) {
+      if cfg.attrs.timestamps {
+        match filetime.set_with(dest, src.atime, src.atime_nsec, src.mtime, src.mtime_nsec, filetime.NO_FOLLOW) {
           Ok(_) => {},
           Err(_) => {}
         }
@@ -979,15 +979,15 @@ function copy_link(cfg: Cfg, s: State, src_path: string, dest: string, src: Info
 
 function copy_special(cfg: Cfg, s: State, dest: string, src: Info, existed: bool): State {
   let st = s;
-  if (existed) {
-    match (remove_file(dest)) {
+  if existed {
+    match remove_file(dest) {
       Ok(_) => {},
       Err(_) => {}
     }
   }
   let major = listing.dev_major(src.rdev as u64) as i32;
   let minor = listing.dev_minor(src.rdev as u64) as i32;
-  match (filesystem.make_node(dest, src.mode as i32, major, minor)) {
+  match filesystem.make_node(dest, src.mode as i32, major, minor) {
     Ok(_) => {},
     Err(e) => {
       return fail(st, "cannot create special file " + gnu.quotea(dest) + ": " + gnu.io_error_text(e));
@@ -997,10 +997,10 @@ function copy_special(cfg: Cfg, s: State, dest: string, src: Info, existed: bool
 }
 
 function dirent_cmp(a: DirEntry, b: DirEntry): i32 {
-  if (a.ino < b.ino) {
+  if a.ino < b.ino {
     return -1;
   }
-  if (a.ino > b.ino) {
+  if a.ino > b.ino {
     return 1;
   }
   return 0;
@@ -1010,7 +1010,7 @@ function walk_order(dir: string, entries: DirEntryBytes[]): DirEntry[] {
   let es: DirEntry[] = [];
   for e in entries {
     let name = unsafe { string_from_bytes_unchecked(e.name) };
-    let ino = if (e.ino == 0) { lstat_of(gnu.join_path(dir, name)).ino } else { e.ino };
+    let ino = if e.ino == 0 { lstat_of(gnu.join_path(dir, name)).ino } else { e.ino };
     es = es.append(DirEntry { name: name, ino: ino, kind: e.kind });
   }
   return cmp.sort_by(es, dirent_cmp);
@@ -1018,8 +1018,8 @@ function walk_order(dir: string, entries: DirEntryBytes[]): DirEntry[] {
 
 function made(st: State, dev: i64, ino: i64): bool {
   let i = 0;
-  while (i < st.made_ino.len()) {
-    if (st.made_ino[i] == ino && st.made_dev[i] == dev) {
+  while i < st.made_ino.len() {
+    if st.made_ino[i] == ino && st.made_dev[i] == dev {
       return true;
     }
     i += 1;
@@ -1029,11 +1029,11 @@ function made(st: State, dev: i64, ino: i64): bool {
 
 function copy_dir(cfg: Cfg, s: State, src_path: string, dest: string, src: Info, existed: bool, top: bool): State {
   let st = s;
-  if (top) {
+  if top {
     st = State { ...st, made_dev: [], made_ino: [], top_src: src_path, top_dest: dest, aborted: false, unclonable: [] };
   }
-  if (!existed) {
-    match (create_dir(dest, (perm_bits(src.mode) | 448) & mode.complement(current_umask() & 511))) {
+  if !existed {
+    match create_dir(dest, (perm_bits(src.mode) | 448) & mode.complement(current_umask() & 511)) {
       Ok(_) => {},
       Err(e) => {
         return fail(st, "cannot create directory " + gnu.quotea(dest) + ": " + gnu.io_error_text(e));
@@ -1045,7 +1045,7 @@ function copy_dir(cfg: Cfg, s: State, src_path: string, dest: string, src: Info,
   }
   let entries: DirEntryBytes[] = [];
   let readable = true;
-  match (read_dir_ino_bytes(src_path)) {
+  match read_dir_ino_bytes(src_path) {
     Err(e2) => {
       st = fail(st, "cannot read directory " + gnu.quotea(src_path) + ": " + gnu.io_error_text(e2));
       readable = false;
@@ -1054,17 +1054,17 @@ function copy_dir(cfg: Cfg, s: State, src_path: string, dest: string, src: Info,
       entries = es;
     }
   }
-  if (readable) {
+  if readable {
     for e in walk_order(src_path, entries) {
-      if (st.aborted) {
+      if st.aborted {
         break;
       }
       st = copy_one(cfg, st, gnu.join_path(src_path, e.name), gnu.join_path(dest, e.name), false);
     }
   }
   let want = create_mode(cfg, src);
-  if (existed && !cfg.attrs.mode) {
-    if (cfg.attrs.ownership || cfg.attrs.timestamps) {
+  if existed && !cfg.attrs.mode {
+    if cfg.attrs.ownership || cfg.attrs.timestamps {
       return apply_attrs(cfg, st, src, dest, -1);
     }
     return st;
@@ -1075,85 +1075,85 @@ function copy_dir(cfg: Cfg, s: State, src_path: string, dest: string, src: Info,
 pub function copy_one(cfg: Cfg, s: State, src_path: string, dest: string, top: bool): State {
   let st = s;
   let src = source_info(cfg, src_path, top);
-  if (!src.ok) {
+  if !src.ok {
     return fail(st, "cannot stat " + gnu.quotea(src_path) + ": " + src.err);
   }
-  if (top) {
-    if (!src.is_dir && !cfg.backups && entries_hold(st.sources, src.dev, src.ino, src_path)) {
+  if top {
+    if !src.is_dir && !cfg.backups && entries_hold(st.sources, src.dev, src.ino, src_path) {
       return State { ...st, out: gnu.error_out(st.out, "warning: source file " + gnu.quotea(src_path) + " specified more than once") };
     }
     st = State { ...st, sources: entries_add(st.sources, src.dev, src.ino, src_path) };
   }
-  if (top && cfg.one_fs) {
+  if top && cfg.one_fs {
     st = State { ...st, root_dev: src.dev };
-  } else if (cfg.one_fs && src.dev != st.root_dev) {
+  } else if cfg.one_fs && src.dev != st.root_dev {
     return st;
   }
   let dst = lstat_of(dest);
-  if (!dst.ok && !dst.absent) {
+  if !dst.ok && !dst.absent {
     return fail(st, "cannot stat " + gnu.quotea(dest) + ": " + dst.err);
   }
   let existed = dst.ok;
-  if (existed && dst.dev == src.dev && dst.ino == src.ino) {
+  if existed && dst.dev == src.dev && dst.ino == src.ino {
     return fail(st, gnu.quotea(src_path) + " and " + gnu.quotea(dest) + " are the same file");
   }
-  if (src.is_dir) {
-    if (!cfg.recursive) {
+  if src.is_dir {
+    if !cfg.recursive {
       return fail(st, "-r not specified; omitting directory " + gnu.quotea(src_path));
     }
-    if (existed && !dst.is_dir) {
+    if existed && !dst.is_dir {
       return fail(st, "cannot overwrite non-directory " + gnu.quotea(dest) + " with directory " + gnu.quotea(src_path));
     }
-    if (!top && made(st, src.dev, src.ino)) {
+    if !top && made(st, src.dev, src.ino) {
       st = fail(st, "cannot copy a directory, " + gnu.quotea(st.top_src) + ", into itself, " + gnu.quotea(st.top_dest));
       return State { ...st, aborted: true };
     }
-    if (top) {
-      if (entries_hold(st.dirs, src.dev, src.ino, dest)) {
+    if top {
+      if entries_hold(st.dirs, src.dev, src.ino, dest) {
         return State { ...st, out: gnu.error_out(st.out, "warning: source directory " + gnu.quotea(src_path) + " specified more than once") };
       }
       st = State { ...st, dirs: entries_add(st.dirs, src.dev, src.ino, dest) };
     }
     return copy_dir(cfg, st, src_path, dest, src, existed, top);
   }
-  if (existed && dst.is_dir) {
+  if existed && dst.is_dir {
     return fail(st, "cannot overwrite directory " + gnu.quotea(dest) + " with non-directory " + gnu.quotea(src_path));
   }
   let backup = "";
-  if (existed) {
+  if existed {
     let r = decide(cfg, st, src_path, src, dst, dest);
     st = State { ...st, out: r.out };
-    if (r.verdict == skip()) {
-      if (r.status != 0) {
+    if r.verdict == skip() {
+      if r.status != 0 {
         return State { ...st, status: r.status };
       }
       return st;
     }
-    if (r.verdict == stop()) {
+    if r.verdict == stop() {
       return State { ...st, status: r.status };
     }
     backup = r.backup;
-    if (backup.len() > 0 || cfg.remove_destination || r.verdict == vacated()) {
+    if backup.len() > 0 || cfg.remove_destination || r.verdict == vacated() {
       existed = false;
     }
   }
-  if (backup.len() == 0 && top) {
+  if backup.len() == 0 && top {
     backup = cfg.announced_backup;
   }
   let follower = "";
-  if (!cfg.sym_link && !(cfg.hard_link && !src.is_link) && cfg.attrs.links && src.nlink > 1) {
+  if !cfg.sym_link && !(cfg.hard_link && !src.is_link) && cfg.attrs.links && src.nlink > 1 {
     follower = link_lookup(st, src);
   }
-  if (follower.len() == 0 || cfg.verbose_style != vstyle_move()) {
+  if follower.len() == 0 || cfg.verbose_style != vstyle_move() {
     st = verbose_line(cfg, st, src_path, dest, backup);
   }
   let prior = st.status;
   let placed = place(cfg, State { ...st, status: 0 }, src_path, dest, src, existed, follower);
-  if (top && placed.status == 0) {
+  if top && placed.status == 0 {
     let di = lstat_of(dest);
     placed = State { ...placed, created: entries_add(placed.created, di.dev, di.ino, dest) };
   }
-  if (prior != 0) {
+  if prior != 0 {
     return State { ...placed, status: prior };
   }
   return placed;
@@ -1161,23 +1161,23 @@ pub function copy_one(cfg: Cfg, s: State, src_path: string, dest: string, top: b
 
 function place(cfg: Cfg, s: State, src_path: string, dest: string, src: Info, existed: bool, follower: string): State {
   let st = s;
-  if (cfg.sym_link) {
+  if cfg.sym_link {
     return make_symlink(st, src_path, dest, existed);
   }
-  if (cfg.hard_link && !src.is_link) {
+  if cfg.hard_link && !src.is_link {
     return make_hardlink(st, src_path, dest, existed, cfg.deref == deref_always());
   }
-  if (cfg.attrs.links && src.nlink > 1) {
-    if (follower.len() > 0) {
+  if cfg.attrs.links && src.nlink > 1 {
+    if follower.len() > 0 {
       return make_hardlink(st, follower, dest, existed, cfg.deref == deref_always());
     }
     st = link_record(st, src, dest);
   }
-  if (src.is_link) {
+  if src.is_link {
     return copy_link(cfg, st, src_path, dest, src, existed);
   }
-  if (!src.is_file) {
-    if (cfg.copy_contents) {
+  if !src.is_file {
+    if cfg.copy_contents {
       return copy_file(cfg, st, src_path, dest, src, existed);
     }
     return copy_special(cfg, st, dest, src, existed);
@@ -1186,7 +1186,7 @@ function place(cfg: Cfg, s: State, src_path: string, dest: string, src: Info, ex
 }
 
 function relative_link_ok(target: string, dest: string): bool {
-  if (target.len() > 0 && target[0] as i32 == 47) {
+  if target.len() > 0 && target[0] as i32 == 47 {
     return true;
   }
   return gnu.dir_name(dest) == ".";
@@ -1194,16 +1194,16 @@ function relative_link_ok(target: string, dest: string): bool {
 
 function make_symlink(s: State, target: string, dest: string, existed: bool): State {
   let st = s;
-  if (!relative_link_ok(target, dest)) {
+  if !relative_link_ok(target, dest) {
     return fail(st, dest + ": can make relative symbolic links only in current directory");
   }
-  if (existed) {
-    match (remove_file(dest)) {
+  if existed {
+    match remove_file(dest) {
       Ok(_) => {},
       Err(_) => {}
     }
   }
-  match (filesystem.symlink(target, dest)) {
+  match filesystem.symlink(target, dest) {
     Ok(_) => {
       return st;
     },
@@ -1215,8 +1215,8 @@ function make_symlink(s: State, target: string, dest: string, existed: bool): St
 
 function make_hardlink(s: State, target: string, dest: string, existed: bool, follow: bool): State {
   let st = s;
-  if (existed) {
-    match (remove_file(dest)) {
+  if existed {
+    match remove_file(dest) {
       Ok(_) => {},
       Err(_) => {}
     }
@@ -1224,7 +1224,7 @@ function make_hardlink(s: State, target: string, dest: string, existed: bool, fo
   if let Some(e) = gnu.link_slash_refusal(target, dest, follow) {
     return fail(st, "cannot create hard link " + gnu.quotea(dest) + " to " + gnu.quotea(target) + ": " + gnu.io_error_text(e));
   }
-  match (filesystem.hard_link(target, dest)) {
+  match filesystem.hard_link(target, dest) {
     Ok(_) => {
       return st;
     },

@@ -118,7 +118,7 @@ pub function (e: NoiseError) to_string(): string {
 
 // fern-lint: allow cyclomatic-complexity
 pub function (e: NoiseError) message(): string {
-  return match (e) {
+  return match e {
     Name(name) => "noise: the protocol name " + name + " is not supported",
     KeyLength(what, n) => "noise: the " + what + " is " + n.to_string() + " bytes, want 32",
     MissingKey(what) => "noise: the pattern needs the " + what,
@@ -155,7 +155,7 @@ const MAX_MESSAGE: i32 = 65535;
 struct Pattern { tokens: __Token[], pre_i: bool, pre_r: bool }
 
 function __pattern(name: string): Option[Pattern] {
-  return match (name) {
+  return match name {
     "NN" => Some(Pattern { tokens: [Ephemeral, MessageEnd, Ephemeral, Agree(EE), MessageEnd], pre_i: false, pre_r: false }),
     "NK" => Some(Pattern { tokens: [Ephemeral, Agree(ES), MessageEnd, Ephemeral, Agree(EE), MessageEnd], pre_i: false, pre_r: true }),
     "XX" => Some(Pattern { tokens: [Ephemeral, MessageEnd, Ephemeral, Agree(EE), Static, Agree(ES), MessageEnd, Static, Agree(SE), MessageEnd], pre_i: false, pre_r: false }),
@@ -168,7 +168,7 @@ function __pattern(name: string): Option[Pattern] {
 // Puts a psk token first in the tokens when `at` is 0, else last in message `at`.
 function __insert_psk(tokens: __Token[], at: i32): Option[__Token[]] {
   let out: __Token[] = [];
-  if (at == 0) {
+  if at == 0 {
     out = out.append(PreShared);
   }
   let ends = 0;
@@ -176,14 +176,14 @@ function __insert_psk(tokens: __Token[], at: i32): Option[__Token[]] {
   for t in tokens {
     if let MessageEnd = t {
       ends += 1;
-      if (ends == at) {
+      if ends == at {
         out = out.append(PreShared);
         done = true;
       }
     }
     out = out.append(t);
   }
-  if (!done) {
+  if !done {
     return None;
   }
   return Some(out);
@@ -191,12 +191,12 @@ function __insert_psk(tokens: __Token[], at: i32): Option[__Token[]] {
 
 // The tokens of a pattern with the modifiers that follow its name, such as `psk0+psk2`.
 function __with_modifiers(tokens: __Token[], mods: string): Option[__Token[]] {
-  if (mods.len() == 0) {
+  if mods.len() == 0 {
     return Some(tokens);
   }
   let out = tokens;
   for m in mods.split("+") {
-    if (m.len() != 4 || !m.starts_with("psk") || !__is_digit(m[3])) {
+    if m.len() != 4 || !m.starts_with("psk") || !__is_digit(m[3]) {
       return None;
     }
     out = __insert_psk(out, (m[3] - b'0') as i32)?;
@@ -210,7 +210,7 @@ function __is_digit(c: u8): bool {
 
 // Whether the parts of a name other than the pattern are the supported ones.
 function __supported(parts: string[]): bool {
-  if (parts.len() != 5) {
+  if parts.len() != 5 {
     return false;
   }
   let cipher = parts[3] == "AESGCM" || parts[3] == "ChaChaPoly";
@@ -220,7 +220,7 @@ function __supported(parts: string[]): bool {
 // The pattern of a name, with its modifiers, and whether the cipher is AESGCM.
 function __protocol(name: string): Result[(Pattern, bool), NoiseError] {
   let parts = name.split("_");
-  if (!__supported(parts)) {
+  if !__supported(parts) {
     return Err(Name(name));
   }
   let Some(p) = __pattern(parts[1].take(2)) else {
@@ -262,14 +262,14 @@ pub function (own c: Setup) with_prologue(prologue: [u8]): Setup {
 }
 
 pub function (own c: Setup) with_static_key(private_key: [u8]): Result[Setup, NoiseError] {
-  if (private_key.len() != 32) {
+  if private_key.len() != 32 {
     return Err(KeyLength("static private key", private_key.len()));
   }
   return Ok(Setup { ...c, s: __copy(private_key) });
 }
 
 pub function (own c: Setup) with_remote_static(public_key: [u8]): Result[Setup, NoiseError] {
-  if (public_key.len() != 32) {
+  if public_key.len() != 32 {
     return Err(KeyLength("remote static public key", public_key.len()));
   }
   return Ok(Setup { ...c, rs: __copy(public_key) });
@@ -277,7 +277,7 @@ pub function (own c: Setup) with_remote_static(public_key: [u8]): Result[Setup, 
 
 // Adds the next PSK. The PSKs go to the psk tokens in the order of the tokens.
 pub function (own c: Setup) with_psk(psk: [u8]): Result[Setup, NoiseError] {
-  if (psk.len() != 32) {
+  if psk.len() != 32 {
     return Err(KeyLength("PSK", psk.len()));
   }
   return Ok(Setup { ...c, psks: __cat(c.psks, psk) });
@@ -285,7 +285,7 @@ pub function (own c: Setup) with_psk(psk: [u8]): Result[Setup, NoiseError] {
 
 // Sets the ephemeral private key in place of random bytes. Only a test does this.
 pub function (own c: Setup) with_ephemeral(private_key: [u8]): Result[Setup, NoiseError] {
-  if (private_key.len() != 32) {
+  if private_key.len() != 32 {
     return Err(KeyLength("ephemeral private key", private_key.len()));
   }
   return Ok(Setup { ...c, e: __copy(private_key) });
@@ -300,12 +300,12 @@ function __writer(msg: i32): bool {
 function __writes_s(tokens: [__Token], initiator: bool): bool {
   let msg = 0;
   for t in tokens {
-    match (t) {
+    match t {
       MessageEnd => {
         msg += 1;
       },
       Static => {
-        if (__writer(msg) == initiator) {
+        if __writer(msg) == initiator {
           return true;
         }
       },
@@ -317,10 +317,10 @@ function __writes_s(tokens: [__Token], initiator: bool): bool {
 
 // Refuses a key that the pattern needs and the setup does not have, or the reverse.
 function __key_use(needed: bool, key: [u8], what: string): Result[(), NoiseError] {
-  if (needed && key.len() == 0) {
+  if needed && key.len() == 0 {
     return Err(MissingKey(what));
   }
-  if (!needed && key.len() > 0) {
+  if !needed && key.len() > 0 {
     return Err(UnusedKey(what));
   }
   return Ok(());
@@ -338,7 +338,7 @@ function __psk_tokens(tokens: [__Token]): i32 {
 
 // The public key of a static private key, or an empty array for no key.
 function __public(private_key: [u8]): Result[u8[], NoiseError] {
-  if (private_key.len() == 0) {
+  if private_key.len() == 0 {
     return Ok([]);
   }
   let Ok(k) = x25519.public_key(private_key) else {
@@ -349,7 +349,7 @@ function __public(private_key: [u8]): Result[u8[], NoiseError] {
 
 // The first chaining key and hash: the name, padded to 32 bytes or hashed.
 function __initial_hash(name: [u8]): u8[] {
-  if (name.len() <= 32) {
+  if name.len() <= 32 {
     return __bytes_into(__alloc_u8(32), 0, name, 0, name.len());
   }
   return crypto.sha256(name);
@@ -357,12 +357,12 @@ function __initial_hash(name: [u8]): u8[] {
 
 pub function (own c: Setup) start(): Result[Handshake, NoiseError] {
   let p = c.pattern;
-  let own_pre = if (c.initiator) { p.pre_i } else { p.pre_r };
-  let remote_pre = if (c.initiator) { p.pre_r } else { p.pre_i };
+  let own_pre = if c.initiator { p.pre_i } else { p.pre_r };
+  let remote_pre = if c.initiator { p.pre_r } else { p.pre_i };
   __key_use(own_pre || __writes_s(p.tokens, c.initiator), c.s, "static private key")?;
   __key_use(remote_pre, c.rs, "remote static public key")?;
   let want = __psk_tokens(p.tokens);
-  if (c.psks.len() / 32 != want) {
+  if c.psks.len() / 32 != want {
     return Err(PskCount(c.psks.len() / 32, want));
   }
   let s_pub = __public(c.s)?;
@@ -392,12 +392,12 @@ pub function (own c: Setup) start(): Result[Handshake, NoiseError] {
 
 // Hashes the static keys of the pre-messages: the key of the initiator first.
 function __mix_pre_messages(own hs: Handshake, p: Pattern, s_pub: [u8], rs: [u8]): Handshake {
-  let first = if (hs.initiator) { s_pub } else { rs };
-  let second = if (hs.initiator) { rs } else { s_pub };
-  if (p.pre_i) {
+  let first = if hs.initiator { s_pub } else { rs };
+  let second = if hs.initiator { rs } else { s_pub };
+  if p.pre_i {
     hs = __mix_hash(hs, first);
   }
-  if (p.pre_r) {
+  if p.pre_r {
     hs = __mix_hash(hs, second);
   }
   return hs;
@@ -436,7 +436,7 @@ function __mix_key_and_hash(own hs: Handshake, ikm: [u8]): Handshake {
 
 function __encrypt_and_hash(own hs: Handshake, plaintext: [u8]): Result[(u8[], Handshake), NoiseError] {
   let ct = __copy(plaintext);
-  if (hs.k.len() > 0) {
+  if hs.k.len() > 0 {
     ct = __seal(hs.aes, hs.k, hs.n, hs.h, plaintext)?;
     hs = Handshake { ...hs, n: hs.n + 1 as u64 };
   }
@@ -445,7 +445,7 @@ function __encrypt_and_hash(own hs: Handshake, plaintext: [u8]): Result[(u8[], H
 
 function __decrypt_and_hash(own hs: Handshake, ciphertext: [u8]): Result[(u8[], Handshake), NoiseError] {
   let pt = __copy(ciphertext);
-  if (hs.k.len() > 0) {
+  if hs.k.len() > 0 {
     pt = __open(hs.aes, hs.k, hs.n, hs.h, ciphertext)?;
     hs = Handshake { ...hs, n: hs.n + 1 as u64 };
   }
@@ -496,11 +496,11 @@ pub function (hs: Handshake) remote_static(): u8[] {
 }
 
 function __dh(hs: Handshake, step: __Dh): Result[u8[], NoiseError] {
-  let pair = match (step) {
+  let pair = match step {
     EE => (hs.e, hs.re),
     SS => (hs.s, hs.rs),
-    ES => if (hs.initiator) { (hs.e, hs.rs) } else { (hs.s, hs.re) },
-    SE => if (hs.initiator) { (hs.s, hs.re) } else { (hs.e, hs.rs) },
+    ES => if hs.initiator { (hs.e, hs.rs) } else { (hs.s, hs.re) },
+    SE => if hs.initiator { (hs.s, hs.re) } else { (hs.e, hs.rs) },
   };
   let Ok(out) = x25519.x25519(pair.0, pair.1) else {
     return Err(LowOrder);
@@ -528,7 +528,7 @@ function __my_turn(hs: Handshake): bool {
 // An `e` token hashes the ephemeral public key, and in a PSK handshake also mixes it into the key.
 function __mix_ephemeral(own hs: Handshake, e_pub: [u8]): Handshake {
   hs = __mix_hash(hs, e_pub);
-  if (hs.psk_mode) {
+  if hs.psk_mode {
     hs = __mix_key(hs, e_pub);
   }
   return hs;
@@ -536,9 +536,9 @@ function __mix_ephemeral(own hs: Handshake, e_pub: [u8]): Handshake {
 
 // The bytes that a token adds to a message that this peer writes.
 function __write_token(own hs: Handshake, t: __Token): Result[(u8[], Handshake), NoiseError] {
-  match (t) {
+  match t {
     Ephemeral => {
-      let e = if (hs.e.len() == 32) { hs.e } else { rand.bytes(32) };
+      let e = if hs.e.len() == 32 { hs.e } else { rand.bytes(32) };
       let Ok(e_pub) = x25519.public_key(e) else {
         return Err(KeyLength("ephemeral private key", e.len()));
       };
@@ -562,7 +562,7 @@ function __write_token(own hs: Handshake, t: __Token): Result[(u8[], Handshake),
 
 // The `n` bytes of `message` at `at`.
 function __field(message: [u8], at: i32, n: i32): Result[[u8], NoiseError] {
-  if (message.len() - at < n) {
+  if message.len() - at < n {
     return Err(Short);
   }
   return Ok(message[at:at + n]);
@@ -570,13 +570,13 @@ function __field(message: [u8], at: i32, n: i32): Result[[u8], NoiseError] {
 
 // Reads the bytes of a token from `message` at `at`, and gives the index after them.
 function __read_token(own hs: Handshake, t: __Token, message: [u8], at: i32): Result[(i32, Handshake), NoiseError] {
-  match (t) {
+  match t {
     Ephemeral => {
       let re = __copy(__field(message, at, 32)?);
       return Ok((at + 32, __mix_ephemeral(Handshake { ...hs, re: re }, re)));
     },
     Static => {
-      let n = if (hs.k.len() > 0) { 48 } else { 32 };
+      let n = if hs.k.len() > 0 { 48 } else { 32 };
       let (rs, next) = __decrypt_and_hash(hs, __field(message, at, n)?)?;
       return Ok((at + n, Handshake { ...next, rs: rs }));
     },
@@ -593,16 +593,16 @@ function __read_token(own hs: Handshake, t: __Token, message: [u8], at: i32): Re
 }
 
 function __ends(t: __Token): bool {
-  return match (t) { MessageEnd => true, _ => false };
+  return match t { MessageEnd => true, _ => false };
 }
 
 pub function (own hs: Handshake) write_message(payload: [u8]): Result[(u8[], Handshake), NoiseError] {
-  if (hs.finished() || !__my_turn(hs)) {
+  if hs.finished() || !__my_turn(hs) {
     return Err(Turn);
   }
   let out: u8[] = [];
   let i = hs.at;
-  while (!__ends(hs.tokens[i])) {
+  while !__ends(hs.tokens[i]) {
     let t = hs.tokens[i];
     let (bytes, next) = __write_token(hs, t)?;
     out = __cat(out, bytes);
@@ -611,29 +611,29 @@ pub function (own hs: Handshake) write_message(payload: [u8]): Result[(u8[], Han
   }
   let (ct, next) = __encrypt_and_hash(hs, payload)?;
   out = __cat(out, ct);
-  if (out.len() > MAX_MESSAGE) {
+  if out.len() > MAX_MESSAGE {
     return Err(MessageLength(out.len()));
   }
   return Ok((out, Handshake { ...next, at: i + 1, msg: next.msg + 1 }));
 }
 
 pub function (own hs: Handshake) read_message(message: [u8]): Result[(u8[], Handshake), NoiseError] {
-  if (message.len() > MAX_MESSAGE) {
+  if message.len() > MAX_MESSAGE {
     return Err(MessageLength(message.len()));
   }
-  if (hs.finished() || __my_turn(hs)) {
+  if hs.finished() || __my_turn(hs) {
     return Err(Turn);
   }
   let at = 0;
   let i = hs.at;
-  while (!__ends(hs.tokens[i])) {
+  while !__ends(hs.tokens[i]) {
     let t = hs.tokens[i];
     let (next_at, next) = __read_token(hs, t, message, at)?;
     at = next_at;
     hs = next;
     i += 1;
   }
-  if (hs.k.len() > 0 && message.len() - at < 16) {
+  if hs.k.len() > 0 && message.len() - at < 16 {
     return Err(Short);
   }
   let (payload, next) = __decrypt_and_hash(hs, message[at:message.len()])?;
@@ -642,13 +642,13 @@ pub function (own hs: Handshake) read_message(message: [u8]): Result[(u8[], Hand
 
 // The transport of a finished handshake. The initiator sends with the first key of Split.
 pub function (own hs: Handshake) split(): Result[Transport, NoiseError] {
-  if (!hs.finished()) {
+  if !hs.finished() {
     return Err(Unfinished);
   }
   let (k1, k2, _) = __hkdf(hs.ck, []);
   let c1 = CipherState { aes: hs.aes, k: k1, n: 0 as u64 };
   let c2 = CipherState { aes: hs.aes, k: k2, n: 0 as u64 };
-  if (hs.initiator) {
+  if hs.initiator {
     return Ok(Transport { send: c1, recv: c2, h: hs.h });
   }
   return Ok(Transport { send: c2, recv: c1, h: hs.h });
@@ -696,8 +696,8 @@ function __nonce(aes: bool, n: u64): u8[] {
   let out = __alloc_u8(12);
   let v = n;
   let i = 0;
-  while (i < 8) {
-    let at = if (aes) { 11 - i } else { 4 + i };
+  while i < 8 {
+    let at = if aes { 11 - i } else { 4 + i };
     out = out.with(at, (v % (256 as u64)) as u8);
     v = v / (256 as u64);
     i += 1;
@@ -708,7 +708,7 @@ function __nonce(aes: bool, n: u64): u8[] {
 // The AEAD of the cipher, without the check of the reserved nonce.
 function __aead_seal(aes: bool, k: [u8], n: u64, ad: [u8], plaintext: [u8]): Result[u8[], NoiseError] {
   let nonce = __nonce(aes, n);
-  if (aes) {
+  if aes {
     let Ok(key) = aes_gcm.key(k) else {
       return Err(KeyLength("cipher key", k.len()));
     };
@@ -727,18 +727,18 @@ function __aead_seal(aes: bool, k: [u8], n: u64, ad: [u8], plaintext: [u8]): Res
 }
 
 function __seal(aes: bool, k: [u8], n: u64, ad: [u8], plaintext: [u8]): Result[u8[], NoiseError] {
-  if (n == LAST_NONCE) {
+  if n == LAST_NONCE {
     return Err(NonceLimit);
   }
   return __aead_seal(aes, k, n, ad, plaintext);
 }
 
 function __open(aes: bool, k: [u8], n: u64, ad: [u8], ciphertext: [u8]): Result[u8[], NoiseError] {
-  if (n == LAST_NONCE) {
+  if n == LAST_NONCE {
     return Err(NonceLimit);
   }
   let nonce = __nonce(aes, n);
-  if (aes) {
+  if aes {
     let Ok(key) = aes_gcm.key(k) else {
       return Err(Decrypt);
     };
@@ -757,7 +757,7 @@ function __open(aes: bool, k: [u8], n: u64, ad: [u8], ciphertext: [u8]): Result[
 }
 
 pub function (own c: CipherState) encrypt_with_ad(ad: [u8], plaintext: [u8]): Result[(u8[], CipherState), NoiseError] {
-  if (plaintext.len() > MAX_MESSAGE - 16) {
+  if plaintext.len() > MAX_MESSAGE - 16 {
     return Err(MessageLength(plaintext.len() + 16));
   }
   let ct = __seal(c.aes, c.k, c.n, ad, plaintext)?;
@@ -765,7 +765,7 @@ pub function (own c: CipherState) encrypt_with_ad(ad: [u8], plaintext: [u8]): Re
 }
 
 pub function (own c: CipherState) decrypt_with_ad(ad: [u8], ciphertext: [u8]): Result[(u8[], CipherState), NoiseError] {
-  if (ciphertext.len() > MAX_MESSAGE) {
+  if ciphertext.len() > MAX_MESSAGE {
     return Err(MessageLength(ciphertext.len()));
   }
   let pt = __open(c.aes, c.k, c.n, ad, ciphertext)?;

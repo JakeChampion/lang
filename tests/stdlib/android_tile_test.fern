@@ -3,7 +3,7 @@ import "std/android/tile";
 import "std/test";
 
 function name_of(e: android.Event): string {
-  return match (tile.event(e)) {
+  return match tile.event(e) {
     Some(tile.Added) => "added",
     Some(tile.Removed) => "removed",
     Some(tile.Listening(t)) => "listening " + (t.held.ref as u64).to_string(),
@@ -23,7 +23,7 @@ function the_kinds(): test.TestOutcome {
 
 function other_events(): test.TestOutcome {
   for e in [android.Posted(53, 1 as usize), android.Posted(59, 1 as usize), android.Posted(100, 56 as usize), android.Resume] {
-    if (name_of(e) != "none") {
+    if name_of(e) != "none" {
       return test.fail("an event of another kind is an event of the tile");
     }
   }

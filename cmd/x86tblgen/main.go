@@ -56,7 +56,7 @@ type row struct {
 
 func lookup(b *strings.Builder, fn, param string, rows []row) {
 	allowLongTable(b, len(rows))
-	fmt.Fprintf(b, "function %s(%s: string): i32 {\n    match (%s) {\n", fn, param, param)
+	fmt.Fprintf(b, "function %s(%s: string): i32 {\n    match %s {\n", fn, param, param)
 	for _, r := range rows {
 		fmt.Fprintf(b, "        %q => { return %s; },\n", r.key, r.value)
 	}
@@ -66,7 +66,7 @@ func lookup(b *strings.Builder, fn, param string, rows []row) {
 // lookupOption writes a table that returns None for an unknown key.
 func lookupOption(b *strings.Builder, fn string, rows []row) {
 	allowLongTable(b, len(rows))
-	fmt.Fprintf(b, "function %s(mnem: string): Option[i32] {\n    match (mnem) {\n", fn)
+	fmt.Fprintf(b, "function %s(mnem: string): Option[i32] {\n    match mnem {\n", fn)
 	for _, r := range rows {
 		fmt.Fprintf(b, "        %q => { return Some(%s); },\n", r.key, r.value)
 	}
@@ -143,7 +143,7 @@ func genGPRTables() string {
 	}
 	b.WriteString(`    ];
     for name in names {
-        if (name == mnem) { return true; }
+        if name == mnem { return true; }
     }
     return false;
 }
@@ -179,7 +179,7 @@ function x86_gas_rep_ok(mnem: string): bool {
 		for _, s := range f.Spellings {
 			terms = append(terms, fmt.Sprintf("mnem == %q", s))
 		}
-		fmt.Fprintf(&b, "    if (%s) { return true; }\n", strings.Join(terms, " || "))
+		fmt.Fprintf(&b, "    if %s { return true; }\n", strings.Join(terms, " || "))
 	}
 	b.WriteString("    return false;\n}\n")
 	return b.String()

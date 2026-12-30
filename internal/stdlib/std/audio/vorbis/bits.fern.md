@@ -29,10 +29,10 @@ pub function valid(input: [u8], reader: Reader): bool {
 }
 
 pub function skip(input: [u8], reader: Reader, count: i32): Result[Reader, pcm.AudioError] {
-  if (!valid(input, reader) || count < 0) {
+  if !valid(input, reader) || count < 0 {
     return Err(pcm.Header);
   }
-  if (left(input, reader) < count as i64) {
+  if left(input, reader) < count as i64 {
     return Err(pcm.Truncated);
   }
   let tail = reader.bit + count % 8;
@@ -40,16 +40,16 @@ pub function skip(input: [u8], reader: Reader, count: i32): Result[Reader, pcm.A
 }
 
 pub function read(input: [u8], reader: Reader, count: i32): Result[(Reader, u32), pcm.AudioError] {
-  if (!valid(input, reader) || count < 0 || count > 32) {
+  if !valid(input, reader) || count < 0 || count > 32 {
     return Err(pcm.Header);
   }
-  if (left(input, reader) < count as i64) {
+  if left(input, reader) < count as i64 {
     return Err(pcm.Truncated);
   }
   let value = 0u32;
   let used = 0;
-  while (used < count) {
-    let width = if (count - used < 8 - reader.bit) { count - used } else { 8 - reader.bit };
+  while used < count {
+    let width = if count - used < 8 - reader.bit { count - used } else { 8 - reader.bit };
     let chunk = input[reader.at] as u32 >> reader.bit as u32 & (1u32 << width as u32) - 1u32;
     value |= chunk << used as u32;
     reader = Reader { at: reader.at + (reader.bit + width) / 8, bit: (reader.bit + width) % 8 };
@@ -59,12 +59,12 @@ pub function read(input: [u8], reader: Reader, count: i32): Result[(Reader, u32)
 }
 
 pub function wide(input: [u8], reader: Reader, count: i32): Result[(Reader, u64), pcm.AudioError] {
-  if (count < 0 || count > 64) {
+  if count < 0 || count > 64 {
     return Err(pcm.Header);
   }
-  let low_bits = if (count < 32) { count } else { 32 };
+  let low_bits = if count < 32 { count } else { 32 };
   let (next, low) = read(input, reader, low_bits)?;
-  if (count <= 32) {
+  if count <= 32 {
     return Ok((next, low as u64));
   }
   let (end, high) = read(input, next, count - 32)?;

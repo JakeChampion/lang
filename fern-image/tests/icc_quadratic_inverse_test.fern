@@ -12,17 +12,17 @@ function evaluate(kind: i32, values: i32[], input: f64): Result[f64, quadratic_i
 }
 
 function exact(result: Result[f64, quadratic_inverse.InvertError], expected: f64): bool {
-  return match (result) { Ok(value) => f64_bits(value) == f64_bits(expected), _ => false };
+  return match result { Ok(value) => f64_bits(value) == f64_bits(expected), _ => false };
 }
 
 function close(result: Result[f64, quadratic_inverse.InvertError], expected: f64): bool {
-  return match (result) { Ok(value) => (value - expected).abs() <= 1e-12, _ => false };
+  return match result { Ok(value) => (value - expected).abs() <= 1e-12, _ => false };
 }
 
 function identities(): test.TestOutcome {
   for input in [-0.0, 0.0, f64_from_bits(1), 0.25, 0.5, f64_from_bits(0x3fefffffffffffff), 1.0] {
-    if (!exact(evaluate(3, [131072, 262144, -196608, 65536, 65536], input), input)
-      || !exact(evaluate(4, [131072, 262144, -196608, 65536, 65536, 0, 0], input), input)) {
+    if !exact(evaluate(3, [131072, 262144, -196608, 65536, 65536], input), input)
+      || !exact(evaluate(4, [131072, 262144, -196608, 65536, 65536, 0, 0], input), input) {
       return test.fail("selected lower identity bits");
     }
   }
@@ -39,7 +39,7 @@ function arithmetic(): test.TestOutcome {
     (4, [131072, 65536, -32768, 32768, 32768, 16384, 0], 0.3125, 0.75),
     (4, [131072, 65536, -32768, 32768, 32768, 16384, 0], 0.25, 0.5),
   ] {
-    if (!exact(evaluate(kind, values, input), expected)) {
+    if !exact(evaluate(kind, values, input), expected) {
       return test.fail("both branches and exact join");
     }
   }
@@ -83,12 +83,12 @@ function admission(): test.TestOutcome {
       polls.set(polls.get() + 1);
       return true;
     });
-    if (polls.get() != 0 || match (result) { Err(actual) => actual != error, _ => true }) {
+    if polls.get() != 0 || match result { Err(actual) => actual != error, _ => true } {
       return test.fail("full admission before callbacks");
     }
   }
   for input in [-0.01, 1.01, f64_from_bits(0x7ff0000000000000), -f64_from_bits(0x7ff0000000000000), f64_from_bits(0x7ff8000000000000)] {
-    if (match (evaluate(-1, [], input)) { Err(quadratic_inverse.InvertError.Input) => false, _ => true }) {
+    if match evaluate(-1, [], input) { Err(quadratic_inverse.InvertError.Input) => false, _ => true } {
       return test.fail("input admission priority");
     }
   }
@@ -103,11 +103,11 @@ function cancellation(): test.TestOutcome {
         polls.set(polls.get() + 1);
         return polls.get() == stop;
       });
-      if (stop < 3) {
-        if (polls.get() != stop || match (result) { Err(quadratic_inverse.InvertError.Cancelled) => false, _ => true }) {
+      if stop < 3 {
+        if polls.get() != stop || match result { Err(quadratic_inverse.InvertError.Cancelled) => false, _ => true } {
           return test.fail("both cancellation polls");
         }
-      } else if (polls.get() != 2 || match (result) { Ok(_) => false, _ => true }) {
+      } else if polls.get() != 2 || match result { Ok(_) => false, _ => true } {
         return test.fail("two success polls");
       }
     }
@@ -123,7 +123,7 @@ function ownership(): test.TestOutcome {
     return false;
   });
   return test.assert_true(exact(result, 0.5) && values[0] == 131072 && shared.get()[0] == 65536 && exact(evaluate(3, values, 0.25), 0.5)
-    && match (evaluate(3, shared.get(), 0.25)) { Err(quadratic_inverse.InvertError.Unsupported) => true, _ => false });
+    && match evaluate(3, shared.get(), 0.25) { Err(quadratic_inverse.InvertError.Unsupported) => true, _ => false });
 }
 
 function joins(): test.TestOutcome {
@@ -132,13 +132,13 @@ function joins(): test.TestOutcome {
   let above = f64_from_bits(0x3fb0000000000001);
   return test.assert_true(exact(evaluate(3, values, below), below * 4.0) && exact(evaluate(3, values, 0.0625), 0.25)
     && close(evaluate(3, values, above), above.sqrt())
-    && match (evaluate(3, [131072, 65536, 0, 16385, 16384], 0.0625)) { Err(quadratic_inverse.InvertError.Unsupported) => true, _ => false });
+    && match evaluate(3, [131072, 65536, 0, 16385, 16384], 0.0625) { Err(quadratic_inverse.InvertError.Unsupported) => true, _ => false });
 }
 
 function boundaries(): test.TestOutcome {
   for values in [[131072, 16384, 0, 16384, 0], [131072, 262144, -196608, 65536, 65536], [131072, 65536, 0, 262144, 0]] {
     for input in [-0.0, f64_from_bits(1), 0.25, 0.5, f64_from_bits(0x3fefffffffffffff), 1.0] {
-      if (match (evaluate(3, values, input)) { Ok(value) => !value.is_finite() || value < 0.0 || value > 1.0, _ => true }) {
+      if match evaluate(3, values, input) { Ok(value) => !value.is_finite() || value < 0.0 || value > 1.0, _ => true } {
         return test.fail("admitted IEEE and coefficient boundaries");
       }
     }

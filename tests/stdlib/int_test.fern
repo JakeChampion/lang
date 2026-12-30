@@ -3,11 +3,11 @@ import "std/test";
 
 function test_to_string_zero(): test.TestOutcome {
   let i = 0;
-  while (i < 120) {
+  while i < 120 {
     let s = i.to_string();
-    match (s.parse_radix[i32](10)) {
+    match s.parse_radix[i32](10) {
       Ok(n) => {
-        if (n != i || s[s.len() - 1] != (48 + i % 10) as u8) {
+        if n != i || s[s.len() - 1] != (48 + i % 10) as u8 {
           return test.fail("to_string " + s);
         }
       },
@@ -37,7 +37,7 @@ function test_to_string_min(): test.TestOutcome {
 }
 
 function parsed(s: string, base: i32): string {
-  match (s.parse_radix[i32](base)) {
+  match s.parse_radix[i32](base) {
     Ok(v) => {
       return v.to_string();
     },
@@ -54,7 +54,7 @@ function test_parse_overflow_none(): test.TestOutcome {
 }
 
 function test_parse_hex(): test.TestOutcome {
-  match ("ff".parse_radix[i32](16)) {
+  match "ff".parse_radix[i32](16) {
     Ok(v) => {
       return test.assert_eq(v, 255);
     },
@@ -65,7 +65,7 @@ function test_parse_hex(): test.TestOutcome {
 }
 
 function test_parse_binary(): test.TestOutcome {
-  match ("1010".parse_radix[i32](2)) {
+  match "1010".parse_radix[i32](2) {
     Ok(v) => {
       return test.assert_eq(v, 10);
     },
@@ -76,7 +76,7 @@ function test_parse_binary(): test.TestOutcome {
 }
 
 function test_parse_neg_base36(): test.TestOutcome {
-  match ("-z".parse_radix[i32](36)) {
+  match "-z".parse_radix[i32](36) {
     Ok(v) => {
       return test.assert_eq(v, -35);
     },
@@ -87,7 +87,7 @@ function test_parse_neg_base36(): test.TestOutcome {
 }
 
 function test_parse_plus_sign(): test.TestOutcome {
-  match ("+42".parse_radix[i32](10)) {
+  match "+42".parse_radix[i32](10) {
     Ok(v) => {
       return test.assert_eq(v, 42);
     },
@@ -98,7 +98,7 @@ function test_parse_plus_sign(): test.TestOutcome {
 }
 
 function test_parse_empty_none(): test.TestOutcome {
-  match ("".parse_radix[i32](10)) {
+  match "".parse_radix[i32](10) {
     Ok(v) => {
       return test.fail("expected None for empty");
     },
@@ -109,7 +109,7 @@ function test_parse_empty_none(): test.TestOutcome {
 }
 
 function test_parse_bad_base_none(): test.TestOutcome {
-  match ("12".parse_radix[i32](1)) {
+  match "12".parse_radix[i32](1) {
     Ok(v) => {
       return test.fail("expected None for base 1");
     },
@@ -121,7 +121,7 @@ function test_parse_bad_base_none(): test.TestOutcome {
 
 function test_parse_digit_ge_base_none(): test.TestOutcome {
   // '8' is not a valid base-8 digit.
-  match ("8".parse_radix[i32](8)) {
+  match "8".parse_radix[i32](8) {
     Ok(v) => {
       return test.fail("expected None for digit >= base");
     },
@@ -132,7 +132,7 @@ function test_parse_digit_ge_base_none(): test.TestOutcome {
 }
 
 function test_parse_sign_only_none(): test.TestOutcome {
-  match ("-".parse_radix[i32](10)) {
+  match "-".parse_radix[i32](10) {
     Ok(v) => {
       return test.fail("expected None for sign-only");
     },
@@ -163,7 +163,7 @@ function test_radix_min(): test.TestOutcome {
 }
 
 function test_roundtrip(): test.TestOutcome {
-  match (48879.to_string_radix(16).parse_radix[i32](16)) {
+  match 48879.to_string_radix(16).parse_radix[i32](16) {
     Ok(v) => {  // 0xBEEF
       return test.assert_eq(v, 48879);
     },

@@ -3,7 +3,7 @@ import "../ssainlineuniqueisa" as registers;
 import "std/string";
 
 function require(ok: bool, group: string): () {
-  if (!ok) {
+  if !ok {
     print("boxed-string machine controls failed: " + group);
     exit(180);
   }
@@ -105,14 +105,14 @@ function identities(s: string): () {
 function flag_case(s: string, a: i32, b: i32, width: i32): () {
   let difference = a as i64 - b as i64;
   let over = width == 32 && (difference < -(2147483648 as i64) || difference > 2147483647 as i64);
-  let sign = if (over) { difference > 0 } else { difference < 0 };
-  let ua = if (a < 0) { a as i64 + 4294967296 as i64 } else { a as i64 };
-  let ub = if (b < 0) { b as i64 + 4294967296 as i64 } else { b as i64 };
+  let sign = if over { difference > 0 } else { difference < 0 };
+  let ua = if a < 0 { a as i64 + 4294967296 as i64 } else { a as i64 };
+  let ub = if b < 0 { b as i64 + 4294967296 as i64 } else { b as i64 };
   let conditions = [a == b, a != b, ua < ub, ua >= ub, a < b, a >= b, a <= b, a > b, sign, !sign, over, !over];
   let names = ["je", "jne", "jb", "jae", "jl", "jge", "jle", "jg", "js", "jns", "jo", "jno"];
-  let ax = if (width == 32) { "%ecx" } else { "%rcx" };
-  let bx = if (width == 32) { "%edx" } else { "%rdx" };
-  let suffix = if (width == 32) { "l" } else { "q" };
+  let ax = if width == 32 { "%ecx" } else { "%rcx" };
+  let bx = if width == 32 { "%edx" } else { "%rdx" };
+  let suffix = if width == 32 { "l" } else { "q" };
   let prefix = "mov" + suffix + " $" + a.to_string() + ", " + ax + "\nmov" + suffix + " $" + b.to_string() + ", " + bx + "\ncmp" + suffix + " " + bx + ", " + ax + "\n";
   for i in 0..names.len() {
     mutation(s, "movl -8(%rax), %ecx", prefix + names[i] + " .Lstrfree_ret\nmovl -8(%rax), %ecx", !conditions[i]);

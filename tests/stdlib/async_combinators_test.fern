@@ -12,7 +12,7 @@ function ms(n: i64): time.Duration {
 // the cancellation in `seen` and answers -v.
 function nap(n: i64, v: i32, seen: Cell[i32]): i32 {
   let none: i32[] = [];
-  match (async.wait_any(none, Some(clock.instant().add(ms(n))))) {
+  match async.wait_any(none, Some(clock.instant().add(ms(n)))) {
     Cancelled => {
       seen.set(seen.get() + 1);
       return 0 - v;
@@ -34,7 +34,7 @@ function failing(at: time.Instant): async.Future[i32] {
 
 function test_gather_ready(): test.TestOutcome {
   let fs: async.Future[i32][] = [Ready(5), Ready(7), Ready(30)];
-  match (async.block_on(async.gather(fs))) {
+  match async.block_on(async.gather(fs)) {
     Some(got) => {
       return test.assert_eq(got[0] + got[1] + got[2], 42);
     },
@@ -47,7 +47,7 @@ function test_gather_ready(): test.TestOutcome {
 
 function test_gather_empty(): test.TestOutcome {
   let fs: async.Future[string][] = [];
-  match (async.block_on(async.gather(fs))) {
+  match async.block_on(async.gather(fs)) {
     Some(got) => {
       return test.assert_eq(got.len(), 0);
     },
@@ -61,9 +61,9 @@ function test_gather_empty(): test.TestOutcome {
 function test_gather_waits_for_all_in_order(): test.TestOutcome {
   let seen = cell_new(0);
   let fs: async.Future[i32][] = [napper(30, 1, seen), napper(10, 2, seen), napper(20, 3, seen)];
-  match (async.block_on(async.gather(fs))) {
+  match async.block_on(async.gather(fs)) {
     Some(got) => {
-      if (seen.get() != 0) {
+      if seen.get() != 0 {
         return test.fail("gather cancelled an input");
       }
       return test.assert_eq(got[0] * 100 + got[1] * 10 + got[2], 123);
@@ -78,13 +78,13 @@ function test_gather_waits_for_all_in_order(): test.TestOutcome {
 function test_gather_fails_when_an_input_fails(): test.TestOutcome {
   let seen = cell_new(0);
   let fs: async.Future[i32][] = [napper(400, 1, seen), failing(clock.instant().add(ms(10)))];
-  match (async.block_on(async.gather(fs))) {
+  match async.block_on(async.gather(fs)) {
     Some(got) => {
       return test.fail("gather answered with a failed input");
     },
     None => {}
   }
-  if (async.parks()) {
+  if async.parks() {
     return test.assert_eq(seen.get(), 1);
   }
   return test.pass();
@@ -92,9 +92,9 @@ function test_gather_fails_when_an_input_fails(): test.TestOutcome {
 
 function test_race_first_ready(): test.TestOutcome {
   let fs: async.Future[i32][] = [Ready(9), Ready(8)];
-  match (async.block_on(async.race(fs))) {
+  match async.block_on(async.race(fs)) {
     Some(won) => {
-      if (won.0 != 0) {
+      if won.0 != 0 {
         return test.fail("a tie went to index " + won.0.to_string());
       }
       return test.assert_eq(won.1, 9);
@@ -109,12 +109,12 @@ function test_race_first_ready(): test.TestOutcome {
 function test_race_cancels_the_losers(): test.TestOutcome {
   let seen = cell_new(0);
   let fs: async.Future[i32][] = [napper(400, 1, seen), napper(10, 2, seen)];
-  match (async.block_on(async.race(fs))) {
+  match async.block_on(async.race(fs)) {
     Some(won) => {
-      if (!async.parks()) {
+      if !async.parks() {
         return test.assert_eq(won.0, 0);
       }
-      if (won.0 != 1 || won.1 != 2) {
+      if won.0 != 1 || won.1 != 2 {
         return test.fail("race answered " + won.0.to_string() + " " + won.1.to_string());
       }
       return test.assert_eq(seen.get(), 1);
@@ -128,14 +128,14 @@ function test_race_cancels_the_losers(): test.TestOutcome {
 
 function test_race_of_nothing_is_cancelled(): test.TestOutcome {
   let fs: async.Future[i32][] = [];
-  match (async.block_on(async.race(fs))) {
+  match async.block_on(async.race(fs)) {
     Some(won) => {
       return test.fail("race of nothing has a winner");
     },
     None => {}
   }
   let failed: async.Future[i32][] = [failing(clock.instant())];
-  match (async.block_on(async.race(failed))) {
+  match async.block_on(async.race(failed)) {
     Some(won) => {
       return test.fail("race of failed inputs has a winner");
     },
@@ -147,15 +147,15 @@ function test_race_of_nothing_is_cancelled(): test.TestOutcome {
 function test_deadline_some_and_none(): test.TestOutcome {
   let seen = cell_new(0);
   let fs: async.Future[i32][] = [napper(10, 7, seen), napper(500, 8, seen)];
-  match (async.block_on(async.with_deadline(clock.instant().add(ms(100)), fs))) {
+  match async.block_on(async.with_deadline(clock.instant().add(ms(100)), fs)) {
     Some(slots) => {
-      if (slots[0] != Some(7)) {
+      if slots[0] != Some(7) {
         return test.fail("the early input missed the deadline");
       }
-      if (!async.parks()) {
+      if !async.parks() {
         return test.pass();
       }
-      if (slots[1].is_some()) {
+      if slots[1].is_some() {
         return test.fail("the late input beat the deadline");
       }
       return test.assert_eq(seen.get(), 1);
@@ -170,13 +170,13 @@ function test_deadline_some_and_none(): test.TestOutcome {
 // A deadline 2^32 seconds ahead is not a deadline that passed.
 function test_far_deadline_does_not_fire(): test.TestOutcome {
   // An engine with no task to park runs the body at the spawn, and waits there.
-  if (!async.parks()) {
+  if !async.parks() {
     return test.pass();
   }
   let seen = cell_new(0);
   let far: async.Future[i32] = async.spawn((): i32 => {
     let none: i32[] = [];
-    match (async.wait_any(none, Some(clock.instant().add(time.duration_seconds(4294967296))))) {
+    match async.wait_any(none, Some(clock.instant().add(time.duration_seconds(4294967296)))) {
       Cancelled => {
         seen.set(seen.get() + 1);
         return 0;
@@ -185,9 +185,9 @@ function test_far_deadline_does_not_fire(): test.TestOutcome {
     }
     return 9;
   });
-  match (async.block_on(async.with_deadline(clock.instant().add(ms(50)), [far]))) {
+  match async.block_on(async.with_deadline(clock.instant().add(ms(50)), [far])) {
     Some(slots) => {
-      if (slots[0].is_some()) {
+      if slots[0].is_some() {
         return test.fail("the far deadline fired");
       }
       return test.assert_eq(seen.get(), 1);
@@ -202,14 +202,14 @@ function test_far_deadline_does_not_fire(): test.TestOutcome {
 function test_wait_without_a_scheduler(): test.TestOutcome {
   let seen = cell_new(0);
   let ready = async.wait(Ready(3));
-  if (ready != Some(3)) {
+  if ready != Some(3) {
     return test.fail("wait of a ready future did not answer it");
   }
   let pending = async.wait(napper(10, 1, seen));
-  if (!async.parks()) {
+  if !async.parks() {
     return test.assert_eq(pending.unwrap_or(0), 1);
   }
-  if (pending.is_some()) {
+  if pending.is_some() {
     return test.fail("wait answered with no task to park");
   }
   return test.assert_eq(seen.get(), 1);
@@ -220,7 +220,7 @@ function test_wait_inside_a_task(): test.TestOutcome {
   let seen = cell_new(0);
   let outer: async.Future[i32] = async.spawn((): i32 => {
     let fs: async.Future[i32][] = [napper(20, 4, seen), napper(10, 5, seen)];
-    match (async.wait(async.gather(fs))) {
+    match async.wait(async.gather(fs)) {
       Some(got) => {
         return got[0] * 10 + got[1];
       },
@@ -238,7 +238,7 @@ function test_cancel_reaches_the_children(): test.TestOutcome {
   let seen = cell_new(0);
   let inner: async.Future[i32] = async.spawn((): i32 => {
     let fs: async.Future[i32][] = [napper(400, 1, seen), napper(400, 2, seen)];
-    match (async.wait(async.gather(fs))) {
+    match async.wait(async.gather(fs)) {
       Some(got) => {
         return 1;
       },
@@ -248,12 +248,12 @@ function test_cancel_reaches_the_children(): test.TestOutcome {
     }
     return 0;
   });
-  match (async.block_on(async.race([inner, napper(10, 9, seen)]))) {
+  match async.block_on(async.race([inner, napper(10, 9, seen)])) {
     Some(won) => {
-      if (!async.parks()) {
+      if !async.parks() {
         return test.pass();
       }
-      if (won.0 != 1) {
+      if won.0 != 1 {
         return test.fail("the slow task won");
       }
       return test.assert_eq(seen.get(), 2);
@@ -268,9 +268,9 @@ function test_cancel_reaches_the_children(): test.TestOutcome {
 function test_sim_deadline_is_exact(): test.TestOutcome {
   let d = sim.new(7);
   let fs: async.Future[string][] = [sim.future_at(sim.at(ms(40)), "late"), sim.future_at(sim.at(ms(10)), "early")];
-  match (sim.block_on(d, async.with_deadline(sim.at(ms(25)), fs))) {
+  match sim.block_on(d, async.with_deadline(sim.at(ms(25)), fs)) {
     Some(slots) => {
-      if (slots[0].is_some() || slots[1] != Some("early")) {
+      if slots[0].is_some() || slots[1] != Some("early") {
         return test.fail("wrong slots under a 25ms deadline");
       }
     },
@@ -317,7 +317,7 @@ function woken(own f: async.Future[i32[]], at: i32): async.Future[i32[]] {
 function test_only_the_hole_pair_is_a_hole(): test.TestOutcome {
   let set: i32[] = [-3, 4, async.HOLE, 0, async.HOLE, 1, 7, 2];
   let c = async.compact(set);
-  if (!async.has_hole(set) || async.has_hole(c.set)) {
+  if !async.has_hole(set) || async.has_hole(c.set) {
     return test.fail("has_hole does not find the one hole");
   }
   return test.assert_eq(c.set.len() * 100 + c.at[0] * 10 + c.at[1] + c.at[2] * 1000, 3602);
@@ -330,20 +330,20 @@ function test_wake_reaches_the_owner_of_its_pair(): test.TestOutcome {
   let fs: async.Future[i32][] = [watcher(1, 1, a), Ready(9), watcher(3, 2, b), watcher(2, 3, c)];
   let first = async.gather(fs);
   let set = waits_on(first);
-  if (set.len() != 12 || set[0] != 100 || set[2] != 200 || set[6] != 202 || set[8] != 300) {
+  if set.len() != 12 || set[0] != 100 || set[2] != 200 || set[6] != 202 || set[8] != 300 {
     return test.fail("the wait is not the pairs of the inputs in input order");
   }
   let second = woken(first, 3);
-  if (a.get() != 0 || b.get() != 3 || c.get() != 0) {
+  if a.get() != 0 || b.get() != 3 || c.get() != 0 {
     async.cancel(second);
     return test.fail("pair 3 did not wake the third pair of the second watcher");
   }
   set = waits_on(second);
-  if (set.len() != 12 || set[0] != 100 || set[2] != async.HOLE || set[4] != async.HOLE || set[6] != async.HOLE || set[8] != 300) {
+  if set.len() != 12 || set[0] != 100 || set[2] != async.HOLE || set[4] != async.HOLE || set[6] != async.HOLE || set[8] != 300 {
     return test.fail("a ready input did not leave holes in its slots");
   }
   let third = woken(woken(woken(second, 9), 1), 5);
-  if (a.get() != 0 || c.get() != 2) {
+  if a.get() != 0 || c.get() != 2 {
     async.cancel(third);
     return test.fail("pair 5 did not wake the second pair of the last watcher");
   }
@@ -366,13 +366,13 @@ function test_gather_of_many_keeps_input_order(): test.TestOutcome {
       return v;
     }));
   }
-  match (async.block_on(async.gather(fs))) {
+  match async.block_on(async.gather(fs)) {
     Some(got) => {
-      if (got.len() != n) {
+      if got.len() != n {
         return test.fail("gather lost an input");
       }
       for i in 0..n {
-        if (got[i] != i) {
+        if got[i] != i {
           return test.fail("results not in input order");
         }
       }
@@ -388,7 +388,7 @@ function test_race_of_many_answers_the_lowest_ready_index(): test.TestOutcome {
   let woke = cell_new(0);
   let fs: async.Future[i32][] = [];
   for i in 0..5000 {
-    if (i == 4321 || i == 4700) {
+    if i == 4321 || i == 4700 {
       fs = fs.append(Ready(i));
     } else {
       fs = fs.append(watcher(1, i, woke));
@@ -403,9 +403,9 @@ function test_race_of_many_answers_the_lowest_ready_index(): test.TestOutcome {
 function test_sim_gather_and_race(): test.TestOutcome {
   let d = sim.new(1);
   let fs: async.Future[i32][] = [sim.future_at(sim.at(ms(30)), 10), sim.future_chain(sim.at(ms(10)), ms(5), 3, 20)];
-  match (sim.block_on(d, async.gather(fs))) {
+  match sim.block_on(d, async.gather(fs)) {
     Some(got) => {
-      if (got[0] != 10 || got[1] != 20) {
+      if got[0] != 10 || got[1] != 20 {
         return test.fail("results not in input order");
       }
     },
@@ -413,13 +413,13 @@ function test_sim_gather_and_race(): test.TestOutcome {
       return test.fail("gather ended cancelled");
     }
   }
-  if (d.elapsed().as_nanos() != 30000000 as i64) {
+  if d.elapsed().as_nanos() != 30000000 as i64 {
     return test.fail("gather finished at the wrong virtual time");
   }
   let rs: async.Future[i32][] = [sim.future_at(sim.at(ms(50)), 1), sim.future_at(sim.at(ms(40)), 2)];
-  match (sim.block_on(d, async.race(rs))) {
+  match sim.block_on(d, async.race(rs)) {
     Some(won) => {
-      if (won.0 != 1 || won.1 != 2) {
+      if won.0 != 1 || won.1 != 2 {
         return test.fail("the later input won");
       }
     },
@@ -437,7 +437,7 @@ function test_parks_agrees(): test.TestOutcome {
     return 1;
   });
   let parked = false;
-  match (async.task_start(t)) {
+  match async.task_start(t) {
     Suspended(w) => {
       parked = true;
       async.task_cancel(t);

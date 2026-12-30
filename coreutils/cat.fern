@@ -84,26 +84,26 @@ function is_squeeze_only(f: Fmt): bool {
 }
 
 function spelling(b: i32, f: Fmt): u8[] {
-  if (b == 9) {
-    if (f.tabs) {
+  if b == 9 {
+    if f.tabs {
       return [b'^', b'I'];
     }
     return [];
   }
-  if (!f.np || b >= 32 && b < 127 || b == 10) {
+  if !f.np || b >= 32 && b < 127 || b == 10 {
     return [];
   }
-  if (b >= 128) {
+  if b >= 128 {
     let c = b - 128;
-    if (c < 32) {
+    if c < 32 {
       return [b'M', b'-', b'^', (c + 64) as u8];
     }
-    if (c == 127) {
+    if c == 127 {
       return [b'M', b'-', b'^', b'?'];
     }
     return [b'M', b'-', c as u8];
   }
-  if (b < 32) {
+  if b < 32 {
     return [b'^', (b + 64) as u8];
   }
   return [b'^', b'?'];
@@ -114,22 +114,22 @@ function spell_table(f: Fmt): Fmt {
   let stop = __alloc_u8(256);
   let expand = __alloc_u8(2048);
   let b = 0;
-  while (b < 256) {
+  while b < 256 {
     let s = spelling(b, f);
     tab = tab.append(s);
     stop = stop.with(b, s.len() as u8);
     let out = s;
-    if (b == 10) {
+    if b == 10 {
       out = [b'\n'];
-      if (f.ends) {
+      if f.ends {
         out = [b'$', b'\n'];
       }
-    } else if (s.len() == 0) {
+    } else if s.len() == 0 {
       out = [b as u8];
     }
     expand = expand.with(b * 8, out.len() as u8);
     let k = 0;
-    while (k < out.len()) {
+    while k < out.len() {
       expand = expand.with(b * 8 + 1 + k, out[k]);
       k += 1;
     }
@@ -160,10 +160,10 @@ function state_new(): State {
 function number_tails(): string {
   let out = __alloc_u8(600);
   let i = 0;
-  while (i < 200) {
+  while i < 200 {
     let n = i % 100;
     let tens = 48 + n / 10;
-    if (i >= 100 && n < 10) {
+    if i >= 100 && n < 10 {
       tens = 32;
     }
     out = out.with(i * 3, tens as u8);
@@ -177,17 +177,17 @@ function number_tails(): string {
 function head_for(q: u64): string {
   let digits = (q as i64).to_string();
   let pad = 4 - digits.len();
-  if (pad <= 0) {
+  if pad <= 0 {
     return digits;
   }
   let out = __alloc_u8(4);
   let i = 0;
-  while (i < pad) {
+  while i < pad {
     out = out.with(i, 32 as u8);
     i += 1;
   }
   let j = 0;
-  while (j < digits.len()) {
+  while j < digits.len() {
     out = out.with(pad + j, digits[j]);
     j += 1;
   }
@@ -207,7 +207,7 @@ function format_chunk(st: State, chunk: u8[], f: Fmt): State {
   let base = s.base;
   let tails = f.tails;
   let toff = 0;
-  if (base == 0 as u64) {
+  if base == 0 as u64 {
     toff = 300;
   }
   let at_start = s.at_start;
@@ -221,29 +221,29 @@ function format_chunk(st: State, chunk: u8[], f: Fmt): State {
   let number = f.number;
   let ends = f.ends;
   let cr_mark = ends && !f.np;
-  if (s.pending_cr) {
-    if (chunk[0] as i32 == 10) {
+  if s.pending_cr {
+    if chunk[0] as i32 == 10 {
       buf_push(h, "^M");
     } else {
       buf_push_byte(h, 13);
     }
   }
   let pending_cr = false;
-  while (pos < len) {
+  while pos < len {
     let nl = __memchr_bytes(chunk, 10, pos);
     let end = nl;
-    if (nl < 0) {
+    if nl < 0 {
       end = len;
     }
-    if (at_start) {
+    if at_start {
       let blank = nl == pos;
-      if (blank && squeeze && prev_blank) {
+      if blank && squeeze && prev_blank {
         pos = nl + 1;
         continue;
       }
-      if (nonblank && !blank || !nonblank && number) {
+      if nonblank && !blank || !nonblank && number {
         num = num + 1 as u64;
-        if (num - base >= 100 as u64) {
+        if num - base >= 100 as u64 {
           base = num / (100 as u64) * (100 as u64);
           head = head_for(base / (100 as u64));
           toff = 0;
@@ -255,9 +255,9 @@ function format_chunk(st: State, chunk: u8[], f: Fmt): State {
       at_start = false;
       prev_blank = blank;
     }
-    if (spell) {
+    if spell {
       let i = __scan_set_bytes(chunk, pos, stop);
-      while (i < end) {
+      while i < end {
         buf_push_bytes_range(h, chunk, pos, i);
         let spelled = f.spell[chunk[i] as i32];
         buf_push_bytes_range(h, spelled, 0, spelled.len());
@@ -265,8 +265,8 @@ function format_chunk(st: State, chunk: u8[], f: Fmt): State {
         i = __scan_set_bytes(chunk, pos, stop);
       }
     }
-    if (nl < 0) {
-      if (cr_mark && chunk[len - 1] as i32 == 13) {
+    if nl < 0 {
+      if cr_mark && chunk[len - 1] as i32 == 13 {
         buf_push_bytes_range(h, chunk, pos, len - 1);
         pending_cr = true;
       } else {
@@ -274,10 +274,10 @@ function format_chunk(st: State, chunk: u8[], f: Fmt): State {
       }
       pos = len;
     } else {
-      if (cr_mark && nl > pos && chunk[nl - 1] as i32 == 13) {
+      if cr_mark && nl > pos && chunk[nl - 1] as i32 == 13 {
         buf_push_bytes_range(h, chunk, pos, nl - 1);
         buf_push(h, "^M$\n");
-      } else if (ends) {
+      } else if ends {
         buf_push_bytes_range(h, chunk, pos, nl);
         buf_push(h, "$\n");
       } else {
@@ -291,7 +291,7 @@ function format_chunk(st: State, chunk: u8[], f: Fmt): State {
 }
 
 function spell_chunk(st: State, chunk: u8[], f: Fmt): State {
-  if (f.ends && !f.np && (st.pending_cr || __memchr_bytes(chunk, 13, 0) >= 0)) {
+  if f.ends && !f.np && (st.pending_cr || __memchr_bytes(chunk, 13, 0) >= 0) {
     return format_chunk(st, chunk, f);
   }
   return State { ...st, w: gnu.check(st.w.write_bytes_expanded(chunk, f.expand)), at_start: chunk[chunk.len() - 1] as i32 == 10 };
@@ -300,24 +300,24 @@ function spell_chunk(st: State, chunk: u8[], f: Fmt): State {
 function blank_pair(chunk: u8[], from: i32): i32 {
   let i = from;
   let len = chunk.len();
-  while (i <= len - 8) {
+  while i <= len - 8 {
     let word = chunk[i] as u64 | chunk[i + 1] as u64 << 8 as u64
       | chunk[i + 2] as u64 << 16 as u64 | chunk[i + 3] as u64 << 24 as u64
       | chunk[i + 4] as u64 << 32 as u64 | chunk[i + 5] as u64 << 40 as u64
       | chunk[i + 6] as u64 << 48 as u64 | chunk[i + 7] as u64 << 56 as u64;
     let x = word ^ 0x0a0a0a0a0a0a0a0a as u64;
     let matches = x - 0x0101010101010101 as u64 & (x ^ 0xffffffffffffffff as u64) & 0x8080808080808080 as u64;
-    if ((matches & matches >> 8 as u64) != 0 as u64) {
+    if (matches & matches >> 8 as u64) != 0 as u64 {
       for j in 0..7 {
-        if (chunk[i + j] as i32 == 10 && chunk[i + j + 1] as i32 == 10) {
+        if chunk[i + j] as i32 == 10 && chunk[i + j + 1] as i32 == 10 {
           return i + j;
         }
       }
     }
     i += 7;
   }
-  while (i + 1 < len) {
-    if (chunk[i] as i32 == 10 && chunk[i + 1] as i32 == 10) {
+  while i + 1 < len {
+    if chunk[i] as i32 == 10 && chunk[i + 1] as i32 == 10 {
       return i;
     }
     i += 1;
@@ -333,9 +333,9 @@ function squeeze_chunk(st: State, chunk: u8[]): State {
   let prev_blank = s.prev_blank;
   let pos = 0;
   let len = chunk.len();
-  while (pos < len) {
-    if (at_start && chunk[pos] as i32 == 10) {
-      if (!prev_blank) {
+  while pos < len {
+    if at_start && chunk[pos] as i32 == 10 {
+      if !prev_blank {
         buf_push_byte(h, 10);
         prev_blank = true;
       }
@@ -345,7 +345,7 @@ function squeeze_chunk(st: State, chunk: u8[]): State {
     let q = blank_pair(chunk, pos);
     let end = len;
     at_start = chunk[len - 1] as i32 == 10;
-    if (q >= 0) {
+    if q >= 0 {
       end = q + 1;
       at_start = true;
     }
@@ -364,9 +364,9 @@ function fail(st: State, msg: string): State {
 
 function splice_all(r: Reader): Result[bool, IoError] {
   let out = stdout();
-  match (copy_all(r, out)) {
+  match copy_all(r, out) {
     Ok(done) => {
-      if (done) {
+      if done {
         return Ok(true);
       }
     },
@@ -374,15 +374,15 @@ function splice_all(r: Reader): Result[bool, IoError] {
       return Err(e);
     }
   }
-  while (true) {
-    match (r.splice_to(out, splice_size())) {
+  while true {
+    match r.splice_to(out, splice_size()) {
       Ok(n) => {
-        if (n == 0 as i64) {
+        if n == 0 as i64 {
           return Ok(true);
         }
       },
       Err(e) => {
-        match (e) {
+        match e {
           Unsupported => {
             return Ok(false);
           },
@@ -398,16 +398,16 @@ function splice_all(r: Reader): Result[bool, IoError] {
 
 function copy_all(r: Reader, out: Writer): Result[bool, IoError] {
   let copied = false;
-  while (true) {
-    match (r.copy_range_to(out, splice_size())) {
+  while true {
+    match r.copy_range_to(out, splice_size()) {
       Ok(n) => {
-        if (n == 0 as i64) {
+        if n == 0 as i64 {
           return Ok(copied);
         }
         copied = true;
       },
       Err(e) => {
-        match (e) {
+        match e {
           Unsupported => {
             return Ok(false);
           },
@@ -428,8 +428,8 @@ function cat_file(path: string, st: State, f: Fmt, out_stat: FileStat): State {
   let s = st;
   let stdin_input = path == "-";
   let r = stdin();
-  if (!stdin_input) {
-    match (open_reader(path)) {
+  if !stdin_input {
+    match open_reader(path) {
       Ok(fd) => {
         r = fd;
       },
@@ -439,14 +439,14 @@ function cat_file(path: string, st: State, f: Fmt, out_stat: FileStat): State {
     }
   }
   let small = false;
-  match (r.stat()) {
+  match r.stat() {
     Ok(in_stat) => {
       small = in_stat.is_file && in_stat.size <= splice_floor();
-      if (out_stat.is_file && in_stat.dev == out_stat.dev && in_stat.ino == out_stat.ino) {
-        match (r.seek(0 as i64, 1)) {
+      if out_stat.is_file && in_stat.dev == out_stat.dev && in_stat.ino == out_stat.ino {
+        match r.seek(0 as i64, 1) {
           Ok(pos) => {
-            if (pos < in_stat.size) {
-              if (!stdin_input) {
+            if pos < in_stat.size {
+              if !stdin_input {
                 r.close();
               }
               return fail(s, gnu.quotef(path) + ": input file is output file");
@@ -457,7 +457,7 @@ function cat_file(path: string, st: State, f: Fmt, out_stat: FileStat): State {
       }
     },
     Err(e) => {
-      if (!stdin_input) {
+      if !stdin_input {
         r.close();
       }
       return fail(s, gnu.quotef(path) + ": " + gnu.io_error_text(e));
@@ -467,9 +467,9 @@ function cat_file(path: string, st: State, f: Fmt, out_stat: FileStat): State {
   let squeeze_only = is_squeeze_only(f);
   let spell_only = is_spell_only(f);
   let done = false;
-  if (plain && !small) {
+  if plain && !small {
     s = drain(s);
-    match (splice_all(r)) {
+    match splice_all(r) {
       Ok(d) => {
         done = d;
       },
@@ -479,17 +479,17 @@ function cat_file(path: string, st: State, f: Fmt, out_stat: FileStat): State {
       }
     }
   }
-  while (!done) {
-    match (r.read_chunk_bytes(read_size())) {
+  while !done {
+    match r.read_chunk_bytes(read_size()) {
       Ok(chunk) => {
-        if (chunk.len() == 0) {
+        if chunk.len() == 0 {
           break;
         }
-        if (plain) {
+        if plain {
           s = State { ...s, w: gnu.check(s.w.write_bytes(chunk)) };
-        } else if (squeeze_only) {
+        } else if squeeze_only {
           s = squeeze_chunk(s, chunk);
-        } else if (spell_only) {
+        } else if spell_only {
           s = spell_chunk(s, chunk, f);
         } else {
           s = format_chunk(s, chunk, f);
@@ -501,7 +501,7 @@ function cat_file(path: string, st: State, f: Fmt, out_stat: FileStat): State {
       }
     }
   }
-  if (!stdin_input) {
+  if !stdin_input {
     r.close();
   }
   s = drain(s);
@@ -524,28 +524,28 @@ pub function main(): i32 {
 
   let f = Fmt { number: false, nonblank: false, squeeze: false, ends: false, tabs: false, np: false, spell: [], stop: [], expand: [], tails: "" };
   let g = gnu.getopt_new(argv, opts, "cat", help_text(), 1);
-  while (true) {
+  while true {
     let r: (Option[gnu.OptMatch], gnu.Getopt) = g.next();
     g = r.1;
-    match (r.0) {
+    match r.0 {
       Some(m) => {
-        if (m.id == opt_number_nonblank()) {
+        if m.id == opt_number_nonblank() {
           f = Fmt { ...f, nonblank: true };
-        } else if (m.id == opt_e()) {
+        } else if m.id == opt_e() {
           f = Fmt { ...f, np: true, ends: true };
-        } else if (m.id == opt_show_ends()) {
+        } else if m.id == opt_show_ends() {
           f = Fmt { ...f, ends: true };
-        } else if (m.id == opt_number()) {
+        } else if m.id == opt_number() {
           f = Fmt { ...f, number: true };
-        } else if (m.id == opt_squeeze()) {
+        } else if m.id == opt_squeeze() {
           f = Fmt { ...f, squeeze: true };
-        } else if (m.id == opt_t()) {
+        } else if m.id == opt_t() {
           f = Fmt { ...f, np: true, tabs: true };
-        } else if (m.id == opt_show_tabs()) {
+        } else if m.id == opt_show_tabs() {
           f = Fmt { ...f, tabs: true };
-        } else if (m.id == opt_show_nonprinting()) {
+        } else if m.id == opt_show_nonprinting() {
           f = Fmt { ...f, np: true };
-        } else if (m.id == opt_show_all()) {
+        } else if m.id == opt_show_all() {
           f = Fmt { ...f, np: true, ends: true, tabs: true };
         }
       },
@@ -556,12 +556,12 @@ pub function main(): i32 {
   }
 
   f = spell_table(f);
-  if (f.number || f.nonblank) {
+  if f.number || f.nonblank {
     f = Fmt { ...f, tails: number_tails() };
   }
 
   let out_stat = FileStat { is_file: false, is_dir: false, size: 0 as i64, mode: 0 as u32, nlink: 0 as u32, uid: 0 as u32, gid: 0 as u32, dev: 0 as i64, rdev: 0 as i64, ino: 0 as i64, blksize: 0 as i64, blocks: 0 as i64, atime: 0 as i64, atime_nsec: 0 as i64, mtime: 0 as i64, mtime_nsec: 0 as i64, ctime: 0 as i64, ctime_nsec: 0 as i64, btime: 0 as i64, btime_nsec: 0 as i64 };
-  match (stdout().stat()) {
+  match stdout().stat() {
     Ok(o) => {
       out_stat = o;
     },
@@ -572,20 +572,20 @@ pub function main(): i32 {
   }
 
   let files = g.operands();
-  if (files.len() == 0) {
+  if files.len() == 0 {
     files = files.append("-");
   }
   let st = state_new();
   let i = 0;
-  while (i < files.len()) {
+  while i < files.len() {
     st = cat_file(files[i], st, f, out_stat);
     i += 1;
   }
-  if (st.pending_cr) {
+  if st.pending_cr {
     st = put_text(st, "\r");
   }
   gnu.finish(st.w);
-  if (!st.ok) {
+  if !st.ok {
     return 1;
   }
   return 0;

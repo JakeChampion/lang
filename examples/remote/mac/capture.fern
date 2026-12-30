@@ -80,7 +80,7 @@ pub enum CaptureError {
 }
 
 pub function (e: CaptureError) message(): string {
-  return match (e) {
+  return match e {
     Framework => "no ScreenCaptureKit",
     Refused(why) => "no list of displays: " + why,
     NoDisplay => "no display",
@@ -123,10 +123,10 @@ pub struct Capture {
 // object that it sends: the thread of the program releases it.
 @norc
 function answer(object: usize, error: usize): i64 {
-  if (error != 0 as usize) {
+  if error != 0 as usize {
     return c_objc_retain(error) as i64 | ERROR_BIT;
   }
-  if (object != 0 as usize) {
+  if object != 0 as usize {
     return c_objc_retain(object) as i64;
   }
   return DONE;
@@ -149,13 +149,13 @@ function started(block: usize, error: usize): () {
 // When the ring is full, the picture is lost.
 @norc
 function sample_ready(output: usize, sel: usize, stream: usize, sample: usize, kind: i64): () {
-  if (kind != SCREEN) {
+  if kind != SCREEN {
     return;
   }
   unsafe {
     let ring = __load_ptr(c_indexed_ivars(output));
     let kept = cf_retain(sample);
-    if (!handover.send(ring, kept as i64)) {
+    if !handover.send(ring, kept as i64) {
       cf_release(kept);
     }
   }
@@ -169,7 +169,7 @@ function wait(c: Capture, millis: i32): bool {
     __store_i32(fds, c.wake.r.fd);
     __store_i32(fds + 4 as usize, POLLIN);
     let ready = c_poll(fds, 1u32, millis);
-    if (ready > 0) {
+    if ready > 0 {
       let n = c_read(c.wake.r.fd, fds, 1 as usize);
     }
     __free(fds, 8);
@@ -179,12 +179,12 @@ function wait(c: Capture, millis: i32): bool {
 
 // The next word of `ring`, or None when no word comes in `millis`.
 function take(c: Capture, ring: usize, millis: i32): Option[i64] {
-  while (true) {
+  while true {
     let word = handover.pop(ring);
-    if (word.is_some()) {
+    if word.is_some() {
       return word;
     }
-    if (handover.park(ring) && !wait(c, millis)) {
+    if handover.park(ring) && !wait(c, millis) {
       return None;
     }
   }
@@ -193,7 +193,7 @@ function take(c: Capture, ring: usize, millis: i32): Option[i64] {
 // The class of the output object. Its method runs on the dispatch queue.
 function output_class(): usize {
   let found = objc.class_named(OUTPUT_CLASS);
-  if (found != 0 as usize) {
+  if found != 0 as usize {
     return found;
   }
   let cls = objc.subclass(OUTPUT_CLASS, objc.class_named("NSObject"));
@@ -213,18 +213,18 @@ function reason(word: i64): string {
 
 // Stops the stream of `c` and gives its objects and its memory back.
 pub function close(c: Capture): () {
-  if (c.stream != 0 as usize) {
+  if c.stream != 0 as usize {
     let stopped = objc.send1(c.stream, objc.selector("stopCaptureWithCompletionHandler:"), 0 as usize);
     objc.release(c.stream);
   }
-  if (c.output != 0 as usize) {
+  if c.output != 0 as usize {
     objc.release(c.output);
   }
-  if (c.queue != 0 as usize) {
+  if c.queue != 0 as usize {
     c_dispatch_release(c.queue);
   }
-  while (true) {
-    match (handover.pop(c.samples)) {
+  while true {
+    match handover.pop(c.samples) {
       Some(sample) => {
         cf_release(sample as usize);
       },
@@ -277,7 +277,7 @@ function start(c: Capture, display: usize, millis: i32): Result[Capture, Capture
     content_block: c.content_block,
     started_block: c.started_block,
   };
-  if (added == 0 as usize) {
+  if added == 0 as usize {
     close(made);
     return Err(Stream(why));
   }
@@ -286,7 +286,7 @@ function start(c: Capture, display: usize, millis: i32): Result[Capture, Capture
     close(made);
     return Err(Timeout);
   };
-  if ((word & ERROR_BIT) != 0i64) {
+  if (word & ERROR_BIT) != 0i64 {
     close(made);
     return Err(Stream(reason(word)));
   }
@@ -297,7 +297,7 @@ function start(c: Capture, display: usize, millis: i32): Result[Capture, Capture
 // most `millis` long. The first call makes the system ask the user for the
 // Screen Recording permission.
 pub function open(millis: i32): Result[Capture, CaptureError] {
-  if (!objc.load("/System/Library/Frameworks/Foundation.framework/Foundation") || !objc.load("/System/Library/Frameworks/ScreenCaptureKit.framework/ScreenCaptureKit")) {
+  if !objc.load("/System/Library/Frameworks/Foundation.framework/Foundation") || !objc.load("/System/Library/Frameworks/ScreenCaptureKit.framework/ScreenCaptureKit") {
     return Err(Framework);
   }
   let Ok(wake) = process.new_pipe() else {
@@ -321,13 +321,13 @@ pub function open(millis: i32): Result[Capture, CaptureError] {
     close(c);
     return Err(Timeout);
   };
-  if ((word & ERROR_BIT) != 0i64) {
+  if (word & ERROR_BIT) != 0i64 {
     close(c);
     return Err(Refused(reason(word)));
   }
   let content = word as usize;
   let displays = objc.send0(content, objc.selector("displays"));
-  if (word == DONE || objc.send0(displays, objc.selector("count")) == 0 as usize) {
+  if word == DONE || objc.send0(displays, objc.selector("count")) == 0 as usize {
     close(c);
     return Err(NoDisplay);
   }
@@ -364,13 +364,13 @@ function pixels(image: usize): frame.Frame {
 // The next picture of the display. The system sends a picture when the
 // display changes, so a display that does not change gives Timeout.
 pub function next(c: Capture, millis: i32): Result[frame.Frame, CaptureError] {
-  while (true) {
+  while true {
     let Some(word) = take(c, c.samples, millis) else {
       return Err(Timeout);
     };
     let sample = word as usize;
     let image = cm_image(sample);
-    if (image != 0 as usize) {
+    if image != 0 as usize {
       let picture = pixels(image);
       cf_release(sample);
       return Ok(picture);
@@ -384,11 +384,11 @@ pub function next(c: Capture, millis: i32): Result[frame.Frame, CaptureError] {
 // stream is not a result.
 pub function newest(c: Capture): Option[u32[]] {
   let found: Option[u32[]] = None;
-  while (true) {
+  while true {
     let Ok(picture) = next(c, 0) else {
       return found;
     };
-    if (picture.format.width == c.format.width && picture.format.height == c.format.height) {
+    if picture.format.width == c.format.width && picture.format.height == c.format.height {
       found = Some(picture.pixels);
     }
   }

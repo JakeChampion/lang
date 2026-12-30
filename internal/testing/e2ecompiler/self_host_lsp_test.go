@@ -487,7 +487,7 @@ func TestSelfHostLSPFormattingX86_64(t *testing.T) {
 		{"blank-lines", "function a(): i32 { return 1; }\n\n\n\nfunction main(): i32 {   return a(); }\n",
 			[]lspEdit{{span(0, 0, 5, 0), "function a(): i32 {\n  return 1;\n}\n\nfunction main(): i32 {\n  return a();\n}\n"}}},
 		{"struct-and-match", "enum E { A, B(i32) }\nstruct P { x: i32 }\nfunction main(): i32 {\nlet p: P = P{x:1};\nlet e: E = B(2);\nmatch (e) { A => { return p.x; }, B(n) => { return n; } }\n}\n",
-			[]lspEdit{{span(0, 0, 7, 0), "enum E { A, B(i32) }\n\nstruct P { x: i32 }\n\nfunction main(): i32 {\n  let p: P = P { x: 1 };\n  let e: E = B(2);\n  match (e) {\n    A => {\n      return p.x;\n    },\n    B(n) => {\n      return n;\n    }\n  }\n}\n"}}},
+			[]lspEdit{{span(0, 0, 7, 0), "enum E { A, B(i32) }\n\nstruct P { x: i32 }\n\nfunction main(): i32 {\n  let p: P = P { x: 1 };\n  let e: E = B(2);\n  match e {\n    A => {\n      return p.x;\n    },\n    B(n) => {\n      return n;\n    }\n  }\n}\n"}}},
 		{"non-ascii-last-line", "function main(): i32 {\n  return 0;\n}\n// café", []lspEdit{{span(0, 0, 3, 7), "function main(): i32 {\n  return 0;\n}\n// café\n"}}},
 		{"formatted", "function main(): i32 {\n  return 0;\n}\n", []lspEdit{}},
 		{"does-not-parse", "function main(): i32 { return", []lspEdit{}},

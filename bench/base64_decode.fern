@@ -16,7 +16,7 @@ function main(): i32 {
   let text = digits();
   let acc = 0;
   for r in 0..256 {
-    match (base64.decode(text)) {
+    match base64.decode(text) {
       Ok(bs) => {
         acc += bs[r * 200] as i32 + bs[bs.len() - 1 - r] as i32;
       },

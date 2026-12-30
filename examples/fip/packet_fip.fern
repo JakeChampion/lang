@@ -76,7 +76,7 @@ fip function checksum(bytes: u8[], from: i32, n: i32): i32 {
   let a = 0;
   let b = 0;
   let i = 0;
-  while (i < n) {
+  while i < n {
     a = (a + bytes[from + i] as i32) % 255;
     b = (b + a) % 255;
     i += 1;
@@ -102,7 +102,7 @@ fip function known_type(t: i32): bool {
 fip function pow256(k: i32): i64 {
   let p = 1i64;
   let i = 0;
-  while (i < k) {
+  while i < k {
     p *= 256i64;
     i += 1;
   }
@@ -112,7 +112,7 @@ fip function pow256(k: i32): i64 {
 fip function rev_inplace(own b: u8[], at: i32, n: i32): u8[] {
   let i = 0;
   let j = n - 1;
-  while (i < j) {
+  while i < j {
     let lo = b[at + i];
     let hi = b[at + j];
     b = b.with(at + i, hi);
@@ -125,9 +125,9 @@ fip function rev_inplace(own b: u8[], at: i32, n: i32): u8[] {
 
 fip function upper_inplace(own b: u8[], at: i32, n: i32): u8[] {
   let i = 0;
-  while (i < n) {
+  while i < n {
     let ch = b[at + i] as i32;
-    if (ch >= 97 && ch <= 122) {
+    if ch >= 97 && ch <= 122 {
       b = b.with(at + i, (ch - 32) as u8);
     }
     i += 1;
@@ -138,12 +138,12 @@ fip function upper_inplace(own b: u8[], at: i32, n: i32): u8[] {
 fip function sum_inplace(own b: u8[], at: i32, n: i32): u8[] {
   let total = 0i64;
   let s = 0;
-  while (s < n) {
+  while s < n {
     total += b[at + s] as i64;
     s += 1;
   }
   let k = 0;
-  while (k < 8) {
+  while k < 8 {
     b = b.with(at + k, (total / pow256(k) % 256i64) as u8);
     k += 1;
   }
@@ -153,12 +153,12 @@ fip function sum_inplace(own b: u8[], at: i32, n: i32): u8[] {
 fip function sum_into(own dst: u8[], src: u8[], at: i32, n: i32, to: i32): u8[] {
   let total = 0i64;
   let s = 0;
-  while (s < n) {
+  while s < n {
     total += src[at + s] as i64;
     s += 1;
   }
   let b = 0;
-  while (b < 8) {
+  while b < 8 {
     dst = dst.with(to + b, (total / pow256(b) % 256i64) as u8);
     b += 1;
   }
@@ -167,7 +167,7 @@ fip function sum_into(own dst: u8[], src: u8[], at: i32, n: i32, to: i32): u8[] 
 
 fip function copy_into(own dst: u8[], src: u8[], at: i32, n: i32, to: i32): u8[] {
   let i = 0;
-  while (i < n) {
+  while i < n {
     dst = dst.with(to + i, src[at + i]);
     i += 1;
   }
@@ -176,7 +176,7 @@ fip function copy_into(own dst: u8[], src: u8[], at: i32, n: i32, to: i32): u8[]
 
 fip function rev_into(own dst: u8[], src: u8[], at: i32, n: i32, to: i32): u8[] {
   let i = 0;
-  while (i < n) {
+  while i < n {
     dst = dst.with(to + i, src[at + n - 1 - i]);
     i += 1;
   }
@@ -185,9 +185,9 @@ fip function rev_into(own dst: u8[], src: u8[], at: i32, n: i32, to: i32): u8[] 
 
 fip function upper_into(own dst: u8[], src: u8[], at: i32, n: i32, to: i32): u8[] {
   let i = 0;
-  while (i < n) {
+  while i < n {
     let ch = src[at + i] as i32;
-    if (ch >= 97 && ch <= 122) {
+    if ch >= 97 && ch <= 122 {
       ch -= 32;
     }
     dst = dst.with(to + i, ch as u8);
@@ -197,26 +197,26 @@ fip function upper_into(own dst: u8[], src: u8[], at: i32, n: i32, to: i32): u8[
 }
 
 fip function validate(wire: u8[], wire_len: i32): i32 {
-  if (wire_len < header_len()) {
+  if wire_len < header_len() {
     return st_truncated();
   }
-  if (wire[0] as i32 != magic0() || wire[1] as i32 != magic1()) {
+  if wire[0] as i32 != magic0() || wire[1] as i32 != magic1() {
     return st_bad_magic();
   }
-  if (wire[2] as i32 != version()) {
+  if wire[2] as i32 != version() {
     return st_bad_version();
   }
   let n = read_u16(wire, 10);
-  if (n > max_payload()) {
+  if n > max_payload() {
     return st_oversize();
   }
-  if (wire_len < header_len() + n) {
+  if wire_len < header_len() + n {
     return st_truncated();
   }
-  if (checksum(wire, header_len(), n) != read_u16(wire, 12)) {
+  if checksum(wire, header_len(), n) != read_u16(wire, 12) {
     return st_bad_checksum();
   }
-  if (!known_type(wire[3] as i32)) {
+  if !known_type(wire[3] as i32) {
     return st_bad_type();
   }
   return st_ok();
@@ -231,7 +231,7 @@ fip function frame(own out: u8[], mtype: i32, status: i32, rid: i64, plen: i32):
   out = out.with(4, status as u8);
   out = out.with(5, 0 as u8);
   let idb = 0;
-  while (idb < 4) {
+  while idb < 4 {
     out = out.with(6 + idb, (rid / pow256(idb) % 256i64) as u8);
     idb += 1;
   }
@@ -248,20 +248,20 @@ fip function serve_inplace(own buf: u8[], wire_len: i32): u8[] {
   let mtype = 0;
   let rid = 0i64;
   let plen = 0;
-  if (status != st_bad_magic() && status != st_bad_version() && wire_len >= header_len()) {
+  if status != st_bad_magic() && status != st_bad_version() && wire_len >= header_len() {
     mtype = buf[3] as i32;
     rid = read_u32(buf, 6);
   }
-  if (status == st_ok()) {
+  if status == st_ok() {
     let n = read_u16(buf, 10);
     plen = n;
-    if (mtype == msg_reverse()) {
+    if mtype == msg_reverse() {
       buf = rev_inplace(buf, header_len(), n);
     }
-    if (mtype == msg_upper()) {
+    if mtype == msg_upper() {
       buf = upper_inplace(buf, header_len(), n);
     }
-    if (mtype == msg_sum()) {
+    if mtype == msg_sum() {
       buf = sum_inplace(buf, header_len(), n);
       plen = 8;
     }
@@ -274,23 +274,23 @@ fip function serve_separate(own out: u8[], wire: u8[], wire_len: i32): u8[] {
   let mtype = 0;
   let rid = 0i64;
   let plen = 0;
-  if (status != st_bad_magic() && status != st_bad_version() && wire_len >= header_len()) {
+  if status != st_bad_magic() && status != st_bad_version() && wire_len >= header_len() {
     mtype = wire[3] as i32;
     rid = read_u32(wire, 6);
   }
-  if (status == st_ok()) {
+  if status == st_ok() {
     let n = read_u16(wire, 10);
     plen = n;
-    if (mtype == msg_echo()) {
+    if mtype == msg_echo() {
       out = copy_into(out, wire, header_len(), n, header_len());
     }
-    if (mtype == msg_reverse()) {
+    if mtype == msg_reverse() {
       out = rev_into(out, wire, header_len(), n, header_len());
     }
-    if (mtype == msg_upper()) {
+    if mtype == msg_upper() {
       out = upper_into(out, wire, header_len(), n, header_len());
     }
-    if (mtype == msg_sum()) {
+    if mtype == msg_sum() {
       out = sum_into(out, wire, header_len(), n, header_len());
       plen = 8;
     }
@@ -299,13 +299,13 @@ fip function serve_separate(own out: u8[], wire: u8[], wire_len: i32): u8[] {
 }
 
 fip function moved(mtype: i32, status: i32, plen: i32, inplace: bool): i64 {
-  if (status != st_ok()) {
+  if status != st_ok() {
     return header_len() as i64;
   }
-  if (mtype == msg_sum()) {
+  if mtype == msg_sum() {
     return (header_len() + 8) as i64;
   }
-  if (inplace && mtype == msg_echo()) {
+  if inplace && mtype == msg_echo() {
     return header_len() as i64;
   }
   return (header_len() + plen) as i64;
@@ -320,7 +320,7 @@ fip function gen_byte(n: i64, j: i32): u8 {
 }
 
 fip function corruption(n: i64): i32 {
-  if (n % 17i64 != 0i64) {
+  if n % 17i64 != 0i64 {
     return -1;
   }
   return (n / 17i64 % 6i64) as i32;
@@ -331,7 +331,7 @@ fip function build_request(own wire: u8[], n: i64): u8[] {
   let plen = gen_payload_len(n);
   let corrupt = corruption(n);
   let i = 0;
-  while (i < plen) {
+  while i < plen {
     wire = wire.with(header_len() + i, gen_byte(n, i));
     i += 1;
   }
@@ -339,19 +339,19 @@ fip function build_request(own wire: u8[], n: i64): u8[] {
   let m0 = magic0();
   let ver = version();
   let wire_plen = plen;
-  if (corrupt == 0) {
+  if corrupt == 0 {
     m0 = 1;
   }
-  if (corrupt == 1) {
+  if corrupt == 1 {
     ver = 9;
   }
-  if (corrupt == 2) {
+  if corrupt == 2 {
     t = 77;
   }
-  if (corrupt == 3) {
+  if corrupt == 3 {
     wire_plen = max_payload() + 8;
   }
-  if (corrupt == 5) {
+  if corrupt == 5 {
     ck ^= 1;
   }
   wire = wire.with(0, m0 as u8);
@@ -361,7 +361,7 @@ fip function build_request(own wire: u8[], n: i64): u8[] {
   wire = wire.with(4, 0 as u8);
   wire = wire.with(5, 0 as u8);
   let idb = 0;
-  while (idb < 4) {
+  while idb < 4 {
     wire = wire.with(6 + idb, (n / pow256(idb) % 256i64) as u8);
     idb += 1;
   }
@@ -375,7 +375,7 @@ fip function build_request(own wire: u8[], n: i64): u8[] {
 
 fip function wire_len_for(n: i64): i32 {
   let plen = gen_payload_len(n);
-  if (corruption(n) == 4) {
+  if corruption(n) == 4 {
     return header_len() + plen - 1;
   }
   return header_len() + plen;
@@ -385,7 +385,7 @@ fip function mix(d: i64, b: i32): i64 {
   let x = d ^ b as i64;
   x *= 1099511628211i64;
   x ^= x >> 29i64;
-  if (x < 0i64) {
+  if x < 0i64 {
     x = -x;
   }
   return x % 1000000007i64;
@@ -402,7 +402,7 @@ function zeros_u8(n: i32): u8[] {
 function main(): i32 {
   let argv = args();
   let inplace = !(argv.len() > 1 && argv[1] == "separate");
-  let name = if (inplace) { "fip" } else { "fip-separate" };
+  let name = if inplace { "fip" } else { "fip-separate" };
 
   let batch = 64;
   let rounds = 4000;
@@ -426,7 +426,7 @@ function main(): i32 {
 
   for w in 0..batch {
     wire = build_request(wire, w as i64);
-    if (inplace) {
+    if inplace {
       wire = serve_inplace(wire, wire_len_for(w as i64));
     } else {
       out = serve_separate(out, wire, wire_len_for(w as i64));
@@ -442,7 +442,7 @@ function main(): i32 {
       let n = r as i64 * (batch as i64) + k as i64;
       wire = build_request(wire, n);
       let wl = wire_len_for(n);
-      if (inplace) {
+      if inplace {
         wire = serve_inplace(wire, wl);
         let st1 = wire[4] as i32;
         let pl1 = read_u16(wire, 10);
@@ -451,25 +451,25 @@ function main(): i32 {
           digest = mix(digest, wire[i] as i32);
         }
         copied += moved(mt1, st1, pl1, true);
-        if (st1 == st_ok()) {
+        if st1 == st_ok() {
           ok += 1i64;
         }
-        if (st1 == st_bad_magic()) {
+        if st1 == st_bad_magic() {
           bad_magic += 1i64;
         }
-        if (st1 == st_bad_version()) {
+        if st1 == st_bad_version() {
           bad_version += 1i64;
         }
-        if (st1 == st_bad_type()) {
+        if st1 == st_bad_type() {
           bad_type += 1i64;
         }
-        if (st1 == st_oversize()) {
+        if st1 == st_oversize() {
           oversize += 1i64;
         }
-        if (st1 == st_truncated()) {
+        if st1 == st_truncated() {
           truncated += 1i64;
         }
-        if (st1 == st_bad_checksum()) {
+        if st1 == st_bad_checksum() {
           bad_checksum += 1i64;
         }
       } else {
@@ -481,25 +481,25 @@ function main(): i32 {
           digest = mix(digest, out[i] as i32);
         }
         copied += moved(mt2, st2, pl2, false);
-        if (st2 == st_ok()) {
+        if st2 == st_ok() {
           ok += 1i64;
         }
-        if (st2 == st_bad_magic()) {
+        if st2 == st_bad_magic() {
           bad_magic += 1i64;
         }
-        if (st2 == st_bad_version()) {
+        if st2 == st_bad_version() {
           bad_version += 1i64;
         }
-        if (st2 == st_bad_type()) {
+        if st2 == st_bad_type() {
           bad_type += 1i64;
         }
-        if (st2 == st_oversize()) {
+        if st2 == st_oversize() {
           oversize += 1i64;
         }
-        if (st2 == st_truncated()) {
+        if st2 == st_truncated() {
           truncated += 1i64;
         }
-        if (st2 == st_bad_checksum()) {
+        if st2 == st_bad_checksum() {
           bad_checksum += 1i64;
         }
       }

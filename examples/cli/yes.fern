@@ -8,9 +8,9 @@ function main(): i32 {
   let words: string[] = [];
 
   let i = 1;
-  while (i < argv.len()) {
+  while i < argv.len() {
     let a = argv[i];
-    if (a == "-n" && i + 1 < argv.len()) {
+    if a == "-n" && i + 1 < argv.len() {
       if let Ok(n) = argv[i + 1].parse[i32]() {
         limit = n;
       }
@@ -21,10 +21,10 @@ function main(): i32 {
     i += 1;
   }
 
-  let line = if (words.len() > 0) { words.join(" ") } else { "y" };
+  let line = if words.len() > 0 { words.join(" ") } else { "y" };
 
   let count = 0;
-  while (limit < 0 || count < limit) {
+  while limit < 0 || count < limit {
     print(line);
     count += 1;
   }

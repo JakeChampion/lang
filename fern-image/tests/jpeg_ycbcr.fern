@@ -9,7 +9,7 @@ function emit(path: string): i32 {
   let Ok(bytes) = read_file_bytes(path) else {
     return 2;
   };
-  if (bytes.len() <= 0 || bytes.len() % 3 != 0) {
+  if bytes.len() <= 0 || bytes.len() % 3 != 0 {
     return 3;
   }
   let y: u8[] = [];
@@ -24,12 +24,12 @@ function emit(path: string): i32 {
   let Ok(rgb) = ycbcr.convert_row(y, cb, cr, bytes.len(), never) else {
     return 4;
   };
-  if (rgb.len() != bytes.len()) {
+  if rgb.len() != bytes.len() {
     return 5;
   }
   for i in 0..count {
     let pixel = ycbcr.convert(y[i], cb[i], cr[i]);
-    if (rgb[i * 3] != pixel.r || rgb[i * 3 + 1] != pixel.g || rgb[i * 3 + 2] != pixel.b || pixel.a != 255) {
+    if rgb[i * 3] != pixel.r || rgb[i * 3 + 1] != pixel.g || rgb[i * 3 + 2] != pixel.b || pixel.a != 255 {
       return 6;
     }
   }
@@ -42,12 +42,12 @@ function emit(path: string): i32 {
 
 function main(): i32 {
   let paths = args();
-  if (paths.len() < 2) {
+  if paths.len() < 2 {
     return 1;
   }
   for i in 1..paths.len() {
     let code = emit(paths[i]);
-    if (code != 0) {
+    if code != 0 {
       return code;
     }
   }

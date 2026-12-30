@@ -6,19 +6,19 @@ import "../platforms";
 
 function main(): i32 {
   let a = args();
-  if (a.len() < 2) {
+  if a.len() < 2 {
     eprint("usage: platforms_reach_run <entry.fern>");
     return 2;
   }
   let entry_path = a[1];
-  match (read_file(entry_path)) {
+  match read_file(entry_path) {
     Ok(src) => {
       let entry = parser.parse_module(lexer.tokenize(src));
       let g = modloader.load_graph(modloader.no_overlay(), entry_path, entry, "");
       entry = g.entry;
       let loaded = g.loaded;
       let missing = g.missing;
-      if (modloader.report_unresolved(missing, "platforms_reach_run")) {
+      if modloader.report_unresolved(missing, "platforms_reach_run") {
         return 1;
       }
       let merged = modloader.bundle(modloader.no_overlay(), entry_path, entry, loaded, "", "");

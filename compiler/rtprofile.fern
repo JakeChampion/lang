@@ -4,14 +4,14 @@ import "std/envflag";
 const MODE_NAMES: string[] = ["off", "cpu", "alloc", "cpu-pprof", "alloc-pprof"];
 
 pub function mode(): i32 {
-  match (env("FERN_PROFILE")) {
+  match env("FERN_PROFILE") {
     Some(v) => {
       for i in 1..MODE_NAMES.len() {
-        if (v == MODE_NAMES[i]) {
+        if v == MODE_NAMES[i] {
           return i;
         }
       }
-      if (envflag.value_on(v)) {
+      if envflag.value_on(v) {
         return -1;
       }
     },
@@ -22,7 +22,7 @@ pub function mode(): i32 {
 
 // The FERN_PROFILE value of a mode that mode() accepts.
 pub function name(mode: i32): string {
-  if (mode < 0 || mode >= MODE_NAMES.len()) {
+  if mode < 0 || mode >= MODE_NAMES.len() {
     return "off";
   }
   return MODE_NAMES[mode];
@@ -33,7 +33,7 @@ pub function allocation(mode: i32): bool {
 }
 
 pub function output(): string {
-  match (env("FERN_PROFILE_FILE")) {
+  match env("FERN_PROFILE_FILE") {
     Some(p) => {
       return p;
     },
@@ -44,21 +44,21 @@ pub function output(): string {
 }
 
 function file_error(mode: i32): string {
-  if (mode <= 2) {
+  if mode <= 2 {
     return "";
   }
   let p = output();
-  if (p.len() == 0 || p.len() >= 4096 || p.contains("\x00")) {
+  if p.len() == 0 || p.len() >= 4096 || p.contains("\x00") {
     return "fern: pprof profiling requires FERN_PROFILE_FILE with a nonempty path shorter than 4096 bytes and no NUL";
   }
   return "";
 }
 
 pub function error(mode: i32, target: string, shared: bool): string {
-  if (mode < 0) {
+  if mode < 0 {
     return "fern: FERN_PROFILE must be cpu, alloc, cpu-pprof, alloc-pprof, or an off value (empty, 0, false, off, no)";
   }
-  if (mode > 0 && (!native_target(target) || shared)) {
+  if mode > 0 && (!native_target(target) || shared) {
     return "fern: profiling requires a native Linux executable or an ARM64 Darwin executable";
   }
   return file_error(mode);

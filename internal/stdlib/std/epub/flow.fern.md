@@ -400,7 +400,7 @@ function keys(names: string[]): i32[] {
   for name in names {
     let k = NAMES.index_of(name).unwrap_or(-1);
     let other = OTHER_NAMES.index_of(name).unwrap_or(-1);
-    out = out.append(if (other >= 0) { OTHER_KEYS[other] } else { k });
+    out = out.append(if other >= 0 { OTHER_KEYS[other] } else { k });
   }
   return out;
 }
@@ -594,7 +594,7 @@ const ABSENT: i32 = -2;
 
 // `w` with the colour of the value `id`, when it is one.
 function (own w: Walk) hued(id: i32): Walk {
-  if (id < 0 || w.colored[id] != 0u8) {
+  if id < 0 || w.colored[id] != 0u8 {
     return w;
   }
   let Some(c) = css.color(w.texts[id]) else {
@@ -609,7 +609,7 @@ function (own w: Walk) read(st: css.Styles, k: i32): Walk {
   let none: i32[] = [];
   let vals = w.vals;
   let touched = w.touched;
-  w = Walk { ...w, vals: none, touched: none, at: if (k < 0) { w.at } else { k } };
+  w = Walk { ...w, vals: none, touched: none, at: if k < 0 { w.at } else { k } };
   for p in touched {
     vals = vals.with(p, ABSENT);
   }
@@ -617,7 +617,7 @@ function (own w: Walk) read(st: css.Styles, k: i32): Walk {
   let (from, to) = st.entries(k);
   for i in from..to {
     let p = w.keys[st.entry_name(i)];
-    if (p >= 0) {
+    if p >= 0 {
       vals = vals.with(p, st.entry_text(i));
       touched = touched.append(p);
     }
@@ -635,7 +635,7 @@ function (w: Walk) has(p: i32): bool {
 // The value of the property `p` of the element in work. "" for no entry,
 // and for an entry that gives the initial value.
 function (w: Walk) given(p: i32): string {
-  return if (w.vals[p] < 0) { "" } else { w.texts[w.vals[p]] };
+  return if w.vals[p] < 0 { "" } else { w.texts[w.vals[p]] };
 }
 ```
 
@@ -676,8 +676,8 @@ const B_AVOID: i32 = 1;
 // word of the list. It is 0 for an entry that gives the initial value.
 function (w: Walk) pick(p: i32, words: string[], kept: i32): i32 {
   let id = w.vals[p];
-  if (id < 0) {
-    return if (id == ABSENT) { kept } else { 0 };
+  if id < 0 {
+    return if id == ABSENT { kept } else { 0 };
   }
   return words.index_of(w.texts[id]).unwrap_or(kept);
 }
@@ -688,10 +688,10 @@ const LONGEST: f64 = 16777216.0;
 
 // The number `v` as a length that is not longer than `LONGEST`.
 function bound(v: f64): f64 {
-  if (v > LONGEST) {
+  if v > LONGEST {
     return LONGEST;
   }
-  return if (v >= -LONGEST) { v } else if (v < -LONGEST) { -LONGEST } else { 0.0 };
+  return if v >= -LONGEST { v } else if v < -LONGEST { -LONGEST } else { 0.0 };
 }
 
 // The CSS pixels of the length `l`. `em` is the font size, and `whole`
@@ -704,7 +704,7 @@ function (w: Walk) pixels(l: css.Length, em: f64, whole: f64): f64 {
 // length for it.
 function (w: Walk) size(p: i32, em: f64, whole: f64, none: f64): f64 {
   let id = w.vals[p];
-  if (id < 0 || !w.lengths[id]) {
+  if id < 0 || !w.lengths[id] {
     return none;
   }
   return w.pixels(w.lens[id], em, whole);
@@ -713,15 +713,15 @@ function (w: Walk) size(p: i32, em: f64, whole: f64, none: f64): f64 {
 // The number of the value `id` when it is a number with no unit from 1
 // to 1000, or 0.
 function (w: Walk) plain(id: i32): f64 {
-  if (id < 0 || !w.lengths[id]) {
+  if id < 0 || !w.lengths[id] {
     return 0.0;
   }
   let l = w.lens[id];
-  let n = match (l.unit) {
+  let n = match l.unit {
     css.Unitless => l.number,
     _ => 0.0,
   };
-  return if (n >= 1.0 && n <= 1000.0) { n } else { 0.0 };
+  return if n >= 1.0 && n <= 1000.0 { n } else { 0.0 };
 }
 
 // The count of the property `p`: `kept` for no entry and for a value
@@ -729,33 +729,33 @@ function (w: Walk) plain(id: i32): f64 {
 // initial value.
 function (w: Walk) count(p: i32, kept: i32, initial: i32): i32 {
   let id = w.vals[p];
-  if (id < 0) {
-    return if (id == ABSENT) { kept } else { initial };
+  if id < 0 {
+    return if id == ABSENT { kept } else { initial };
   }
   let n = w.plain(id);
-  return if (n >= 1.0 && n.floor() == n) { n as i32 } else { kept };
+  return if n >= 1.0 && n.floor() == n { n as i32 } else { kept };
 }
 
 // The weight of the value of `font-weight`, for an element whose parent
 // has the weight `up`.
 function (w: Walk) weight(up: i32): i32 {
   let word = w.pick(P_WEIGHT, WEIGHTS, -1);
-  if (word == 0 || word == 1) {
+  if word == 0 || word == 1 {
     return 400 + 300 * word;
   }
-  if (word == 2) {
-    return if (up < 350) { 400 } else if (up < 550) { 700 } else { 900 };
+  if word == 2 {
+    return if up < 350 { 400 } else if up < 550 { 700 } else { 900 };
   }
-  if (word == 3) {
-    return if (up < 550) { 100 } else if (up < 750) { 400 } else { 700 };
+  if word == 3 {
+    return if up < 550 { 100 } else if up < 750 { 400 } else { 700 };
   }
   let n = w.plain(w.vals[P_WEIGHT]);
-  return if (n >= 1.0) { n as i32 } else { up };
+  return if n >= 1.0 { n as i32 } else { up };
 }
 
 // Does the value `text` have the word `word` among its parts?
 function has_word(text: string, word: string): bool {
-  if (text.len() <= word.len()) {
+  if text.len() <= word.len() {
     return text == word;
   }
   return text.contains(word) && css.parts(text).index_of(word).is_some();
@@ -773,34 +773,34 @@ function has_word(text: string, word: string): bool {
 // `f` with the font of the element in work. `up` is the weight of the
 // parent.
 function (w: Walk) fonts(own f: Frame, up: i32): Frame {
-  let family = if (w.has(P_FAMILY)) { w.given(P_FAMILY) } else { f.family };
-  let weight = if (w.has(P_WEIGHT)) { w.weight(up) } else { f.weight };
+  let family = if w.has(P_FAMILY) { w.given(P_FAMILY) } else { f.family };
+  let weight = if w.has(P_WEIGHT) { w.weight(up) } else { f.weight };
   let slant = w.given(P_SLANT);
-  let italic = if (w.has(P_SLANT)) { slant == "italic" || slant.starts_with("oblique") } else { f.italic };
-  let caps = if (w.has(P_VARIANT)) { has_word(w.given(P_VARIANT), "small-caps") } else { f.caps };
+  let italic = if w.has(P_SLANT) { slant == "italic" || slant.starts_with("oblique") } else { f.italic };
+  let caps = if w.has(P_VARIANT) { has_word(w.given(P_VARIANT), "small-caps") } else { f.caps };
   return Frame { ...f, family: family, weight: weight, italic: italic, caps: caps };
 }
 
 // `f` with the colour and the lines of the element in work.
 function (w: Walk) paints(own f: Frame): Frame {
   let id = w.vals[P_COLOR];
-  let color = if (id == INITIAL) { css.Color { r: 0u8, g: 0u8, b: 0u8, a: 255u8 } } else if (id >= 0 && w.colored[id] == 2u8) { w.colors[id] } else { f.color };
+  let color = if id == INITIAL { css.Color { r: 0u8, g: 0u8, b: 0u8, a: 255u8 } } else if id >= 0 && w.colored[id] == 2u8 { w.colors[id] } else { f.color };
   let lines = w.given(P_DECORATION);
   let shift = w.given(P_SHIFT);
-  let moved = if (shift == "super") { 1 } else if (shift == "sub") { -1 } else { 0 };
+  let moved = if shift == "super" { 1 } else if shift == "sub" { -1 } else { 0 };
   return Frame { ...f, color: color, underline: f.underline || has_word(lines, "underline"), strike: f.strike || has_word(lines, "line-through"), shift: f.shift + moved };
 }
 
 // `f` with the values of the element in work for the text of a line.
 function (w: Walk) texts(own f: Frame): Frame {
-  let spacing = if (w.has(P_SPACING)) { w.size(P_SPACING, f.size, 0.0, 0.0) } else { f.spacing };
+  let spacing = if w.has(P_SPACING) { w.size(P_SPACING, f.size, 0.0, 0.0) } else { f.spacing };
   return Frame {
     ...f,
     spacing: spacing,
     white: w.pick(P_WHITE, WHITES, f.white),
     transform: w.pick(P_TRANSFORM, TRANSFORMS, f.transform),
     hyphens: w.pick(P_HYPHENS, HYPHENS, f.hyphens),
-    list: w.pick(P_LIST, LISTS, if (w.has(P_LIST)) { 4 } else { f.list }),
+    list: w.pick(P_LIST, LISTS, if w.has(P_LIST) { 4 } else { f.list }),
     widows: w.count(P_WIDOWS, f.widows, 2),
     orphans: w.count(P_ORPHANS, f.orphans, 2),
   };
@@ -808,37 +808,37 @@ function (w: Walk) texts(own f: Frame): Frame {
 
 // The value `text` of `text-align` without the prefix of a browser.
 function plain_align(text: string): string {
-  return if (text.starts_with("-webkit-")) { slice_unchecked(text, 8, text.len()).to_owned() } else if (text.starts_with("-moz-")) { slice_unchecked(text, 5, text.len()).to_owned() } else { text };
+  return if text.starts_with("-webkit-") { slice_unchecked(text, 8, text.len()).to_owned() } else if text.starts_with("-moz-") { slice_unchecked(text, 5, text.len()).to_owned() } else { text };
 }
 
 // The length of the value `id` of `text-indent`: the first part of it.
 function (w: Walk) indent(id: i32): Option[css.Length] {
-  if (id < 0) {
+  if id < 0 {
     return None;
   }
-  if (w.lengths[id]) {
+  if w.lengths[id] {
     return Some(w.lens[id]);
   }
   let parts = css.parts(w.texts[id]);
-  return if (parts.len() > 1) { css.length(parts[0]) } else { None };
+  return if parts.len() > 1 { css.length(parts[0]) } else { None };
 }
 
 // `f` with the values of the element in work for a paragraph.
 function (w: Walk) paragraphs(own f: Frame): Frame {
-  let align = if (w.has(P_ALIGN)) { ALIGNS.index_of(plain_align(w.given(P_ALIGN))).unwrap_or(if (w.given(P_ALIGN) == "") { 0 } else { f.align }) } else { f.align };
-  let rtl = if (w.has(P_DIRECTION)) { w.given(P_DIRECTION) == "rtl" } else { f.rtl };
+  let align = if w.has(P_ALIGN) { ALIGNS.index_of(plain_align(w.given(P_ALIGN))).unwrap_or(if w.given(P_ALIGN) == "" { 0 } else { f.align }) } else { f.align };
+  let rtl = if w.has(P_DIRECTION) { w.given(P_DIRECTION) == "rtl" } else { f.rtl };
   let id = w.vals[P_INDENT];
-  if (id == ABSENT) {
+  if id == ABSENT {
     return Frame { ...f, align: align, rtl: rtl };
   }
   let Some(l) = w.indent(id) else {
-    return Frame { ...f, align: align, rtl: rtl, indent: if (id == INITIAL) { 0.0 } else { f.indent }, indent_part: id != INITIAL && f.indent_part };
+    return Frame { ...f, align: align, rtl: rtl, indent: if id == INITIAL { 0.0 } else { f.indent }, indent_part: id != INITIAL && f.indent_part };
   };
-  let part = match (l.unit) {
+  let part = match l.unit {
     css.Percent => true,
     _ => false,
   };
-  return Frame { ...f, align: align, rtl: rtl, indent: if (part) { bound(l.number) } else { w.pixels(l, f.size, 0.0) }, indent_part: part };
+  return Frame { ...f, align: align, rtl: rtl, indent: if part { bound(l.number) } else { w.pixels(l, f.size, 0.0) }, indent_part: part };
 }
 
 // `f` with the distance between the baselines of the element in work. A
@@ -846,21 +846,21 @@ function (w: Walk) paragraphs(own f: Frame): Frame {
 // elements below take the length.
 function (w: Walk) leads(own f: Frame): Frame {
   let id = w.vals[P_LEADING];
-  if (id == ABSENT) {
+  if id == ABSENT {
     return f;
   }
-  if (id < 0 || !w.lengths[id]) {
+  if id < 0 || !w.lengths[id] {
     return Frame { ...f, lead: 0, lead_by: 0.0 };
   }
   let l = w.lens[id];
-  let times = match (l.unit) {
+  let times = match l.unit {
     css.Unitless => true,
     _ => false,
   };
-  if (l.number < 0.0) {
+  if l.number < 0.0 {
     return f;
   }
-  return Frame { ...f, lead: if (times) { 1 } else { 2 }, lead_by: if (times) { bound(l.number) } else { w.pixels(l, f.size, f.size) } };
+  return Frame { ...f, lead: if times { 1 } else { 2 }, lead_by: if times { bound(l.number) } else { w.pixels(l, f.size, f.size) } };
 }
 
 // The frame of the element `n` with the font size `size`, in the element
@@ -869,7 +869,7 @@ function (w: Walk) inherited(up: Frame, n: i32, size: f64): Frame {
   let f = Frame {
     ...up,
     node: n,
-    style: if (w.touched.len() == 0 && size == up.size) { up.style } else { -1 },
+    style: if w.touched.len() == 0 && size == up.size { up.style } else { -1 },
     size: size,
     block: false,
     item: false,
@@ -883,7 +883,7 @@ function (w: Walk) inherited(up: Frame, n: i32, size: f64): Frame {
     counter: 1,
     counted: false,
   };
-  if (w.touched.len() == 0) {
+  if w.touched.len() == 0 {
     return f;
   }
   return w.leads(w.paragraphs(w.texts(w.paints(w.fonts(f, up.weight)))));
@@ -925,7 +925,7 @@ function key_of(s: Inline): u32 {
   for k in 0..s.lang.len() {
     h = (h ^ s.lang[k] as u32) * PRIME;
   }
-  let flags = (if (s.italic) { 1 } else { 0 }) | (if (s.caps) { 2 } else { 0 }) | (if (s.underline) { 4 } else { 0 }) | (if (s.strike) { 8 } else { 0 }) | (if (s.wrap) { 16 } else { 0 });
+  let flags = (if s.italic { 1 } else { 0 }) | (if s.caps { 2 } else { 0 }) | (if s.underline { 4 } else { 0 }) | (if s.strike { 8 } else { 0 }) | (if s.wrap { 16 } else { 0 });
   let color = s.color.r as u32 << 24 | s.color.g as u32 << 16 | s.color.b as u32 << 8 | s.color.a as u32;
   h = (h ^ (s.weight << 8 | flags) as u32) * PRIME;
   h = (h ^ color) * PRIME;
@@ -938,7 +938,7 @@ function key_of(s: Inline): u32 {
 function slot_for(slots: i32[], list: Inline[], s: Inline, key: u32): i32 {
   let last = slots.len() - 1;
   let at = (key & last as u32) as i32;
-  while (slots[at] >= 0 && !(same_font(list[slots[at]], s) && same_paint(list[slots[at]], s))) {
+  while slots[at] >= 0 && !(same_font(list[slots[at]], s) && same_paint(list[slots[at]], s)) {
     at = at + 1 & last;
   }
   return at;
@@ -948,7 +948,7 @@ function slot_for(slots: i32[], list: Inline[], s: Inline, key: u32): i32 {
 // styles of `list`.
 function table_for(list: Inline[], count: i32): i32[] {
   let size = 16;
-  while (size < count * 2) {
+  while size < count * 2 {
     size *= 2;
   }
   let slots: i32[] = [];
@@ -970,7 +970,7 @@ function (own w: Walk) styled(): Walk {
 // `w` in which the open element `at` has its place in the styles.
 function (own w: Walk) styled_at(at: i32): Walk {
   let f = w.stack[at];
-  if (f.style >= 0) {
+  if f.style >= 0 {
     return w;
   }
   let s = Inline {
@@ -988,12 +988,12 @@ function (own w: Walk) styled_at(at: i32): Walk {
     lang: f.lang,
   };
   let key = key_of(s);
-  if (w.inlines.len() * 2 >= w.slots.len()) {
+  if w.inlines.len() * 2 >= w.slots.len() {
     w = Walk { ...w, slots: table_for(w.inlines, w.inlines.len() + 1) };
   }
   let slot = slot_for(w.slots, w.inlines, s, key);
   let k = w.slots[slot];
-  if (k >= 0) {
+  if k >= 0 {
     return Walk { ...w, stack: w.stack.with(at, Frame { ...f, style: k }) };
   }
   let new = w.inlines.len();
@@ -1018,10 +1018,10 @@ struct Sides { top: f64, right: f64, bottom: f64, left: f64 }
 // when it has a value. `old` gives the side only when `physical` has no
 // value.
 function (w: Walk) side(physical: i32, logical: i32, old: i32): i32 {
-  if (w.has(logical)) {
+  if w.has(logical) {
     return logical;
   }
-  return if (!w.has(physical) && w.has(old)) { old } else { physical };
+  return if !w.has(physical) && w.has(old) { old } else { physical };
 }
 
 // The sides of the four properties from `first`. `auto` counts as 0.
@@ -1030,26 +1030,26 @@ function (w: Walk) side(physical: i32, logical: i32, old: i32): i32 {
 // `-webkit-` properties of the start and of the end. `rtl` is the
 // direction of the element.
 function (w: Walk) sides(first: i32, group: i32, rtl: bool, em: f64, whole: f64): Sides {
-  let from = if (rtl) { first + 1 } else { first + 3 };
-  let to = if (rtl) { first + 3 } else { first + 1 };
+  let from = if rtl { first + 1 } else { first + 3 };
+  let to = if rtl { first + 3 } else { first + 1 };
   let start = w.size(w.side(from, group, group + 2), em, whole, 0.0);
   let end = w.size(w.side(to, group + 1, group + 3), em, whole, 0.0);
-  let right = if (rtl) { start } else { end };
-  let left = if (rtl) { end } else { start };
+  let right = if rtl { start } else { end };
+  let left = if rtl { end } else { start };
   return Sides { top: w.size(first, em, whole, 0.0), right: right, bottom: w.size(first + 2, em, whole, 0.0), left: left };
 }
 
 // The width of the border of the side `k`: 0 with no border style.
 function (w: Walk) border(k: i32, em: f64): f64 {
   let style = w.given(P_BORDER_STYLE + k);
-  if (style == "" || style == "none" || style == "hidden") {
+  if style == "" || style == "none" || style == "hidden" {
     return 0.0;
   }
   let text = w.given(P_BORDER + k);
-  if (text == "thin") {
+  if text == "thin" {
     return 1.0;
   }
-  return if (text == "thick") { 5.0 } else { w.size(P_BORDER + k, em, 0.0, 3.0).max(0.0) };
+  return if text == "thick" { 5.0 } else { w.size(P_BORDER + k, em, 0.0, 3.0).max(0.0) };
 }
 
 // `w` with the margin `m` among the margins that touch.
@@ -1061,11 +1061,11 @@ function (own w: Walk) margin(m: f64): Walk {
 // edge of a box whose margins do not touch the margins in it. The
 // content of each open block with no `base` starts there.
 function (own w: Walk) settled(space: f64, barrier: bool): Walk {
-  if (space <= 0.0 && !barrier) {
+  if space <= 0.0 && !barrier {
     return w;
   }
   let at = w.solid + w.pos + w.neg;
-  while (w.based < w.stack.len()) {
+  while w.based < w.stack.len() {
     let k = w.based;
     let f = w.stack[k];
     w = Walk { ...w, stack: w.stack.with(k, Frame { ...f, edged: true, base: at }), based: k + 1 };
@@ -1079,7 +1079,7 @@ function (own w: Walk) settled(space: f64, barrier: bool): Walk {
 function (w: Walk) wide(em: f64, whole: f64, fill: f64): f64 {
   let given = w.size(P_WIDTH, em, whole, -1.0);
   let most = w.size(P_MAX_WIDTH, em, whole, -1.0);
-  if (most >= 0.0 && most < (if (given < 0.0) { fill } else { given })) {
+  if most >= 0.0 && most < (if given < 0.0 { fill } else { given }) {
     return most;
   }
   return given;
@@ -1090,13 +1090,13 @@ function (w: Walk) wide(em: f64, whole: f64, fill: f64): f64 {
 function (w: Walk) placed(own f: Frame, up: Frame, m: Sides, inner: Sides): Frame {
   let fill = up.width - m.left - m.right - inner.left - inner.right;
   let given = w.wide(f.size, up.width, fill);
-  if (given < 0.0 || given >= fill) {
+  if given < 0.0 || given >= fill {
     return Frame { ...f, left: up.left + m.left + inner.left, right: up.right + m.right + inner.right, width: fill.max(0.0) };
   }
   let free = fill - given;
   let left_auto = w.given(P_MARGIN + 3) == "auto";
   let right_auto = w.given(P_MARGIN + 1) == "auto";
-  let before = if (left_auto && right_auto) { free / 2.0 } else if (left_auto) { free } else { 0.0 };
+  let before = if left_auto && right_auto { free / 2.0 } else if left_auto { free } else { 0.0 };
   return Frame { ...f, left: up.left + m.left + inner.left + before, right: up.right + m.right + inner.right + free - before, width: given };
 }
 
@@ -1119,7 +1119,7 @@ const DISPLAY_KINDS: i32[] = [0, 1, 2, 3, 4, 5, 4, 4, 0, 0];
 // The kind of box of the element in work.
 function (w: Walk) display(): i32 {
   let text = w.given(P_DISPLAY);
-  if (text == "" || text.starts_with("inline") || text.starts_with("ruby")) {
+  if text == "" || text.starts_with("inline") || text.starts_with("ruby") {
     return D_INLINE;
   }
   let Some(k) = DISPLAYS.index_of(text) else {
@@ -1130,7 +1130,7 @@ function (w: Walk) display(): i32 {
 
 // The stronger of two breaks: a new page, then `avoid`, then none.
 function stronger(a: i32, b: i32): i32 {
-  return if (a >= b) { a } else { b };
+  return if a >= b { a } else { b };
 }
 
 // `w` at the top edge of the block `f` of the kind `kind`, and the frame
@@ -1154,7 +1154,7 @@ function (own w: Walk) block_top(own f: Frame, kind: i32): (Walk, Frame) {
       after: BREAK_KINDS[w.pick(P_AFTER, BREAKS, 0)],
       height: w.size(P_HEIGHT, f.size, 0.0, 0.0),
       first: w.blocks.len(),
-      whole: if (f.whole < 0 && avoid) { w.blocks.len() } else { f.whole },
+      whole: if f.whole < 0 && avoid { w.blocks.len() } else { f.whole },
     },
     up, m, inner,
   );
@@ -1168,23 +1168,23 @@ function (own w: Walk) block_top(own f: Frame, kind: i32): (Walk, Frame) {
 // margins give no negative height. `closed` tells that the last margins
 // do not touch the bottom margin of the element.
 function (own w: Walk) floored(base: f64, closed: bool): Walk {
-  if (closed) {
-    return if (w.solid + w.pos + w.neg < base) { Walk { ...w, solid: base, pos: 0.0, neg: 0.0 } } else { w };
+  if closed {
+    return if w.solid + w.pos + w.neg < base { Walk { ...w, solid: base, pos: 0.0, neg: 0.0 } } else { w };
   }
-  return if (w.solid < base) { Walk { ...w, solid: base } } else { w };
+  return if w.solid < base { Walk { ...w, solid: base } } else { w };
 }
 
 // `w` at the bottom edge of the block of the frame `f`.
 function (own w: Walk) block_bottom(f: Frame): Walk {
-  if (w.blocks.len() > f.first) {
+  if w.blocks.len() > f.first {
     let after = w.settled(f.solid, f.barrier).margin(f.bottom);
     return Walk { ...after, brk: stronger(after.brk, f.after) };
   }
-  let fit = if (f.height > 0.0 && f.edged) {
+  let fit = if f.height > 0.0 && f.edged {
     Walk { ...w, solid: f.base + f.height, pos: 0.0, neg: 0.0 }
-  } else if (f.height > 0.0) {
+  } else if f.height > 0.0 {
     w.settled(f.height, false)
-  } else if (f.edged) {
+  } else if f.edged {
     w.floored(f.base, f.solid > 0.0 || f.barrier)
   } else {
     w
@@ -1199,15 +1199,15 @@ function (own w: Walk) block_bottom(f: Frame): Walk {
 ```fern
 <<blocks>>=
 function break_of(k: i32): Break {
-  return if (k == 1) { Avoid } else if (k == 2) { Page } else if (k == 3) { LeftPage } else if (k == 4) { RightPage } else { Anywhere };
+  return if k == 1 { Avoid } else if k == 2 { Page } else if k == 3 { LeftPage } else if k == 4 { RightPage } else { Anywhere };
 }
 
 function align_of(k: i32): Align {
-  return if (k == 1) { End } else if (k == 2) { Left } else if (k == 3) { Right } else if (k == 4) { Center } else if (k == 5) { Justify } else { Start };
+  return if k == 1 { End } else if k == 2 { Left } else if k == 3 { Right } else if k == 4 { Center } else if k == 5 { Justify } else { Start };
 }
 
 function leading_of(f: Frame): Leading {
-  return if (f.lead == 1) { Times(f.lead_by) } else if (f.lead == 2) { Pixels(f.lead_by) } else { Normal };
+  return if f.lead == 1 { Times(f.lead_by) } else if f.lead == 2 { Pixels(f.lead_by) } else { Normal };
 }
 
 // `w` with a block of the kind `kind` for the runs from `from`. The
@@ -1225,15 +1225,15 @@ function (own w: Walk) emitted(kind: Kind, node: i32, from: i32, picture: i32): 
     above: w.solid + w.pos + w.neg,
     left: c.left,
     right: c.right,
-    indent: if (c.indent_part) { bound(c.indent * c.width / 100.0) } else { c.indent },
+    indent: if c.indent_part { bound(c.indent * c.width / 100.0) } else { c.indent },
     align: align_of(c.align),
     leading: leading_of(c),
-    before: break_of(if (inside) { stronger(w.brk, B_AVOID) } else { w.brk }),
+    before: break_of(if inside { stronger(w.brk, B_AVOID) } else { w.brk }),
     whole: c.whole >= 0,
     widows: c.widows,
     orphans: c.orphans,
     rtl: c.rtl,
-    hyphens: if (c.hyphens == 1) { Automatic } else if (c.hyphens == 2) { Never } else { Manual },
+    hyphens: if c.hyphens == 1 { Automatic } else if c.hyphens == 2 { Never } else { Manual },
     marker: w.marker,
     picture: picture,
     style: c.style,
@@ -1244,12 +1244,12 @@ function (own w: Walk) emitted(kind: Kind, node: i32, from: i32, picture: i32): 
 // `w` with no open block of text. An open block with a run becomes a
 // block. A space at its end goes.
 function (own w: Walk) closed(): Walk {
-  if (!w.open) {
+  if !w.open {
     return w;
   }
   let from = w.first;
   let at = Walk { ...w, open: false, space: S_START, word: false };
-  if (from == at.runs.len()) {
+  if from == at.runs.len() {
     return at;
   }
   let node = at.stack[at.top().cont].node;
@@ -1258,7 +1258,7 @@ function (own w: Walk) closed(): Walk {
 
 // `w` with an open block of text.
 function (own w: Walk) opened(): Walk {
-  if (w.open) {
+  if w.open {
     return w;
   }
   return Walk { ...w, open: true, first: w.runs.len(), space: S_START, word: false };
@@ -1282,7 +1282,7 @@ function is_space(c: u8): bool {
 function word_end(s: string, i: i32): i32 {
   let j = i;
   let n = s.len();
-  while (j < n && !is_space(s[j])) {
+  while j < n && !is_space(s[j]) {
     j += 1;
   }
   return j;
@@ -1294,14 +1294,14 @@ function capitals(s: string, word: bool): string {
   let h = buf_new(s.len());
   let inside = word;
   let i = 0;
-  while (i < s.len()) {
+  while i < s.len() {
     let Some(pair) = utf8.decode_at(s, i) else {
       buf_push_range(h, s, i, s.len());
       break;
     };
     let c = pair.0 as char;
     let letter = c.is_alphanumeric() || pair.0 == 39;
-    if (letter && !inside) {
+    if letter && !inside {
       buf_push(h, utf8.encode(c.to_upper()));
     } else {
       buf_push_range(h, s, i, i + pair.1);
@@ -1316,18 +1316,18 @@ function capitals(s: string, word: bool): string {
 
 // The text `s` with the letters that `text-transform` asks for.
 function shaped(s: string, transform: i32, word: bool): string {
-  if (transform == 1) {
+  if transform == 1 {
     return s.to_upper();
   }
-  if (transform == 2) {
+  if transform == 2 {
     return s.to_lower();
   }
-  return if (transform == 3) { capitals(s, word) } else { s };
+  return if transform == 3 { capitals(s, word) } else { s };
 }
 
 // Does `s` end in a letter or a digit?
 function ends_word(s: string, before: bool): bool {
-  if (s.len() == 0) {
+  if s.len() == 0 {
     return before;
   }
   let c = s[s.len() - 1];
@@ -1338,7 +1338,7 @@ function ends_word(s: string, before: bool): bool {
 // some.
 function (own w: Walk) run(start: i32, node: i32, picture: i32): Walk {
   let end = buf_len(w.h);
-  if (end == start) {
+  if end == start {
     return w;
   }
   let at = w.stack.len() - 1;
@@ -1352,7 +1352,7 @@ function (own w: Walk) joined(): Walk {
   let at = buf_len(w.h);
   buf_push_byte(w.h, 32);
   let last = w.runs.len() - 1;
-  if (last >= w.first && w.runs[last].picture < 0 && w.runs[last].style == w.gap_style && w.runs[last].link == w.gap_link) {
+  if last >= w.first && w.runs[last].picture < 0 && w.runs[last].style == w.gap_style && w.runs[last].link == w.gap_link {
     let r = w.runs[last];
     return Walk { ...w, runs: w.runs.with(last, Run { ...r, to: at + 1 }) };
   }
@@ -1361,7 +1361,7 @@ function (own w: Walk) joined(): Walk {
 
 // `w` with the space that waits.
 function (own w: Walk) spaced(): Walk {
-  if (w.space != S_SPACE) {
+  if w.space != S_SPACE {
     return w;
   }
   let at = w.joined();
@@ -1376,17 +1376,17 @@ function (own w: Walk) collapsed(s: string, from: i32, to: i32, node: i32): Walk
   let i = from;
   let start = -1;
   let space = w.space;
-  while (i < to) {
-    if (is_space(s[i])) {
-      space = if (space == S_TEXT) { S_MINE } else { space };
+  while i < to {
+    if is_space(s[i]) {
+      space = if space == S_TEXT { S_MINE } else { space };
       i += 1;
       continue;
     }
-    if (space == S_SPACE) {
+    if space == S_SPACE {
       w = w.joined();
     }
-    start = if (start < 0) { buf_len(h) } else { start };
-    if (space == S_MINE) {
+    start = if start < 0 { buf_len(h) } else { start };
+    if space == S_MINE {
       buf_push_byte(h, 32);
     }
     let j = word_end(s, i).min(to);
@@ -1395,12 +1395,12 @@ function (own w: Walk) collapsed(s: string, from: i32, to: i32, node: i32): Walk
     i = j;
   }
   let top = w.stack.len() - 1;
-  if (space == S_MINE) {
+  if space == S_MINE {
     w = Walk { ...w, space: S_SPACE, gap_style: w.stack[top].style, gap_link: w.stack[top].link, gap_node: node };
   } else {
     w = Walk { ...w, space: space };
   }
-  if (start < 0) {
+  if start < 0 {
     return w;
   }
   return w.run(start, node, -1);
@@ -1411,7 +1411,7 @@ function (own w: Walk) collapsed(s: string, from: i32, to: i32, node: i32): Walk
 function (own w: Walk) lined(s: string, node: i32): Walk {
   let from = 0;
   for i in 0..s.len() {
-    if (s[i] == 10u8) {
+    if s[i] == 10u8 {
       w = w.collapsed(s, from, i, node).line_break(node);
       from = i + 1;
     }
@@ -1421,13 +1421,13 @@ function (own w: Walk) lined(s: string, node: i32): Walk {
 
 // `w` with the text `s` of the node `node` as it is.
 function (own w: Walk) kept(s: string, node: i32): Walk {
-  if (s.len() == 0) {
+  if s.len() == 0 {
     return w;
   }
   let at = w.spaced();
   let start = buf_len(at.h);
   buf_push(at.h, s);
-  let next = Walk { ...at, space: if (s[s.len() - 1] == 10u8) { S_START } else { S_TEXT } };
+  let next = Walk { ...at, space: if s[s.len() - 1] == 10u8 { S_START } else { S_TEXT } };
   return next.run(start, node, -1);
 }
 
@@ -1445,13 +1445,13 @@ function (own w: Walk) line_break(n: i32): Walk {
 function (own w: Walk) text(d: xml.Document, n: i32): Walk {
   let f = w.top();
   let keeps = f.white == WHITE_PRE || f.white == 3 || f.white == 5;
-  if (!keeps && !w.open && d.is_blank(n)) {
+  if !keeps && !w.open && d.is_blank(n) {
     return w;
   }
   let s = shaped(d.value(n), f.transform, w.word);
   let word = ends_word(s, w.word);
   let at = w.opened().styled();
-  let next = if (keeps) { at.kept(s, n) } else if (f.white == WHITE_PRE_LINE) { at.lined(s, n) } else { at.collapsed(s, 0, s.len(), n) };
+  let next = if keeps { at.kept(s, n) } else if f.white == WHITE_PRE_LINE { at.lined(s, n) } else { at.collapsed(s, 0, s.len(), n) };
   return Walk { ...next, word: word };
 }
 ```
@@ -1471,7 +1471,7 @@ function roman(n: i32): string {
   let out = "";
   let left = n;
   for k in 0..ROMANS.len() {
-    while (left >= ROMAN_VALUES[k]) {
+    while left >= ROMAN_VALUES[k] {
       out += ROMANS[k];
       left -= ROMAN_VALUES[k];
     }
@@ -1489,7 +1489,7 @@ function letters(n: i32, alphabet: string, size: i32): string {
   let out = "";
   let left = n;
   let count = alphabet.len() / size;
-  while (left > 0) {
+  while left > 0 {
     let k = (left - 1) % count;
     out = slice_unchecked(alphabet, k * size, k * size + size).to_owned() + out;
     left = (left - 1) / count;
@@ -1500,33 +1500,33 @@ function letters(n: i32, alphabet: string, size: i32): string {
 // The text of the number `n` from 1 in the list style `list` of letters
 // or of Roman numerals.
 function spelled(list: i32, n: i32): string {
-  if (list == 12) {
+  if list == 12 {
     return letters(n, GREEK, 2);
   }
-  if (list >= 10 && n > 3999) {
+  if list >= 10 && n > 3999 {
     return n.to_string();
   }
-  let low = if (list >= 10) { roman(n) } else { letters(n, LATIN, 1) };
-  return if (list == 6 || list == 8 || list == 10) { low } else { low.to_ascii_upper() };
+  let low = if list >= 10 { roman(n) } else { letters(n, LATIN, 1) };
+  return if list == 6 || list == 8 || list == 10 { low } else { low.to_ascii_upper() };
 }
 
 // The text of the number `n` in the list style `list`, without its dot.
 // A number that the style cannot write is a decimal number.
 function numbered(list: i32, n: i32): string {
-  if (list == 5 && n >= 0 && n < 10) {
+  if list == 5 && n >= 0 && n < 10 {
     return "0" + n.to_string();
   }
-  return if (list >= 6 && n >= 1) { spelled(list, n) } else { n.to_string() };
+  return if list >= 6 && n >= 1 { spelled(list, n) } else { n.to_string() };
 }
 
 const BULLETS: string[] = ["•", "◦", "▪"];
 
 // The marker of the item `n` of a list with the style `list`.
 function marker_of(list: i32, n: i32): string {
-  if (list == 3) {
+  if list == 3 {
     return "";
   }
-  if (list < 3) {
+  if list < 3 {
     return BULLETS[list];
   }
   return numbered(list, n) + ".";
@@ -1540,13 +1540,13 @@ function number_of(d: xml.Document, n: i32, name: string): Option[i32] {
   let Some(l) = css.length(text.trim()) else {
     return None;
   };
-  return if (l.number > -1000000000.0 && l.number < 1000000000.0) { Some(l.number as i32) } else { None };
+  return if l.number > -1000000000.0 && l.number < 1000000000.0 { Some(l.number as i32) } else { None };
 }
 
 // `w` with a block with no text for a list item that has a marker and
 // no block.
 function (own w: Walk) bare(): Walk {
-  if (w.marker == "") {
+  if w.marker == "" {
     return Walk { ...w, marked: -1 };
   }
   let from = w.runs.len();
@@ -1559,16 +1559,16 @@ function (own w: Walk) bare(): Walk {
 // the stack.
 function (own w: Walk) item(d: xml.Document, n: i32, style: i32, list: i32): Walk {
   let f = w.stack[list];
-  let next = if (f.counted) { f.counter } else { number_of(d, f.node, "start").unwrap_or(1) };
+  let next = if f.counted { f.counter } else { number_of(d, f.node, "start").unwrap_or(1) };
   let number = number_of(d, n, "value").unwrap_or(next);
-  let at = if (w.marked >= 0) { w.bare() } else { w };
+  let at = if w.marked >= 0 { w.bare() } else { w };
   return Walk { ...at, stack: at.stack.with(list, Frame { ...f, counter: number + 1, counted: true }), marker: marker_of(style, number), marked: n };
 }
 
 // The length of the attribute or of the property of a picture.
 function (w: Walk) measure(d: xml.Document, n: i32, name: string, p: i32, em: f64, whole: f64): f64 {
   let styled = w.size(p, em, whole, -1.0);
-  if (styled >= 0.0) {
+  if styled >= 0.0 {
     return styled;
   }
   let Some(text) = d.attribute(n, name) else {
@@ -1587,12 +1587,12 @@ function (own w: Walk) boxed(m: Sides, rule: bool): Walk {
   let at = w.stack.len() - 1;
   let f = w.stack[at];
   let c = w.stack[f.cont];
-  if (rule) {
+  if rule {
     let box = w.placed(Frame { ...f, cont: at }, c, m, Sides { top: 0.0, right: 0.0, bottom: 0.0, left: 0.0 });
     return Walk { ...w, stack: w.stack.with(at, box) };
   }
   let left_auto = w.given(P_MARGIN + 3) == "auto";
-  let align = if (!left_auto) { 2 } else if (w.given(P_MARGIN + 1) == "auto") { 4 } else { 3 };
+  let align = if !left_auto { 2 } else if w.given(P_MARGIN + 1) == "auto" { 4 } else { 3 };
   return Walk { ...w, stack: w.stack.with(at, Frame { ...f, cont: at, left: c.left + m.left, right: c.right + m.right, align: align }) };
 }
 
@@ -1604,12 +1604,12 @@ const OBJECT: string = "￼";
 function (own w: Walk) picture(d: xml.Document, n: i32, up: Frame, kind: i32): Walk {
   let c = w.stack[up.cont];
   let svg = d.has_local(n, "svg");
-  let source = if (svg) { "" } else { d.attribute(n, "src").unwrap_or("") };
+  let source = if svg { "" } else { d.attribute(n, "src").unwrap_or("") };
   let p = Picture { node: n, source: source, alt: d.attribute(n, "alt").unwrap_or(""), width: w.measure(d, n, "width", P_WIDTH, up.size, c.width), height: w.measure(d, n, "height", P_HEIGHT, up.size, 0.0) };
   let k = w.pictures.len();
   let m = w.sides(P_MARGIN, P_MARGIN_START, up.rtl, up.size, c.width);
   let with = Walk { ...w, pictures: w.pictures.append(p) };
-  if (kind != D_INLINE) {
+  if kind != D_INLINE {
     let at = with.closed().margin(m.top).boxed(m, false);
     let from = at.runs.len();
     return at.emitted(Picture, n, from, k).margin(m.bottom);
@@ -1635,18 +1635,18 @@ const XML_SPACE: string = "http://www.w3.org/XML/1998/namespace";
 // `w` and the frame `f` of the element `n` with what its attributes
 // give: the language, the link and the id.
 function (own w: Walk) attributed(d: xml.Document, n: i32, own f: Frame): (Walk, Frame) {
-  if (d.attribute_count(n) == 0) {
+  if d.attribute_count(n) == 0 {
     return (w, f);
   }
   let lang = d.attribute_in(n, XML_SPACE, "lang").unwrap_or(d.attribute(n, "lang").unwrap_or(f.lang));
-  if (lang != f.lang) {
+  if lang != f.lang {
     f = Frame { ...f, lang: lang, style: -1 };
   }
   let at = w;
   if let Some(id) = d.attribute(n, "id") {
     at = Walk { ...at, ids: at.ids.append(id), places: at.places.append(at.blocks.len()) };
   }
-  if (!d.has_local(n, "a")) {
+  if !d.has_local(n, "a") {
     return (at, f);
   }
   let Some(href) = d.attribute(n, "href") else {
@@ -1660,22 +1660,22 @@ function (own w: Walk) attributed(d: xml.Document, n: i32, own f: Frame): (Walk,
 // that the module gives no children of. 0 for each other element.
 function replaced(d: xml.Document, n: i32): i32 {
   let name = d.local(n);
-  if (name.len() != 2 && name.len() != 3) {
+  if name.len() != 2 && name.len() != 3 {
     return 0;
   }
-  if (name == "br") {
+  if name == "br" {
     return 1;
   }
-  return if (name == "img" || name == "svg") { 2 } else if (name == "hr") { 3 } else { 0 };
+  return if name == "img" || name == "svg" { 2 } else if name == "hr" { 3 } else { 0 };
 }
 
 // `w` with the box of the element `n` that has no children in the flow:
 // a line break, a picture or a rule.
 function (own w: Walk) atom(d: xml.Document, n: i32, what: i32, f: Frame, kind: i32): Walk {
-  if (what == 1) {
+  if what == 1 {
     return w.line_break(n);
   }
-  if (what == 2) {
+  if what == 2 {
     return w.picture(d, n, f, kind);
   }
   return w.rule(n, f);
@@ -1687,39 +1687,39 @@ function (own w: Walk) entered(d: xml.Document, st: css.Styles, n: i32): (Walk, 
   let k = st.place_after(n, w.at);
   let read = w.read(st, k);
   let kind = read.display();
-  if (kind == D_NONE) {
+  if kind == D_NONE {
     return (read, false);
   }
   let level = kind != D_INLINE && kind != D_CONTENTS;
-  let ready = if (level) { read.closed() } else { read };
+  let ready = if level { read.closed() } else { read };
   let up = ready.top();
   let own_frame = ready.inherited(up, n, bound(st.size_at(k)));
   let (at, f) = ready.attributed(d, n, own_frame);
   let what = replaced(d, n);
-  if (what != 0) {
+  if what != 0 {
     let with = Walk { ...at, stack: at.stack.append(f) };
     let pushed = with.atom(d, n, what, f, kind);
     let depth = pushed.stack.len() - 1;
     return (Walk { ...pushed, stack: pushed.stack.truncate(depth), based: pushed.based.min(depth) }, false);
   }
-  if (!level) {
+  if !level {
     return (Walk { ...at, stack: at.stack.append(f) }, true);
   }
   let style = f.list;
   let (edged, boxed) = at.block_top(f, kind);
-  let listed = if (kind == D_ITEM) { edged.item(d, n, style, up.cont) } else { edged };
-  let based = listed.based + (if (boxed.edged) { 1 } else { 0 });
+  let listed = if kind == D_ITEM { edged.item(d, n, style, up.cont) } else { edged };
+  let based = listed.based + (if boxed.edged { 1 } else { 0 });
   return (Walk { ...listed, stack: listed.stack.append(boxed), based: based }, true);
 }
 
 // `w` at the end of the element of the top frame.
 function (own w: Walk) left(): Walk {
   let depth = w.stack.len() - 1;
-  if (!w.stack[depth].block) {
+  if !w.stack[depth].block {
     return Walk { ...w, stack: w.stack.truncate(depth), based: w.based.min(depth) };
   }
   let done = w.closed();
-  let bare = if (done.stack[depth].item && done.marked == done.stack[depth].node) { done.bare() } else { done };
+  let bare = if done.stack[depth].item && done.marked == done.stack[depth].node { done.bare() } else { done };
   let f = bare.stack[depth];
   let popped = Walk { ...bare, stack: bare.stack.truncate(depth), based: bare.based.min(depth) };
   return popped.block_bottom(f);
@@ -1734,7 +1734,7 @@ The walk does not call itself. `path` has the open elements, and the walk goes t
 <<the flow>>=
 // `w` at the node `n`, and true when the walk goes to its children.
 function (own w: Walk) visited(d: xml.Document, st: css.Styles, n: i32): (Walk, bool) {
-  return match (d.kind(n)) {
+  return match d.kind(n) {
     xml.Element => w.entered(d, st, n),
     xml.Text => (w.text(d, n), false),
     xml.CData => (w.text(d, n), false),
@@ -1746,11 +1746,11 @@ function (own w: Walk) visited(d: xml.Document, st: css.Styles, n: i32): (Walk, 
 function (own w: Walk) walked(d: xml.Document, st: css.Styles, root: i32): Walk {
   let path: i32[] = [root];
   let here = d.first(root);
-  while (path.len() > 0) {
+  while path.len() > 0 {
     let parent = path[path.len() - 1];
     let Some(n) = here else {
       path = path.truncate(path.len() - 1);
-      if (path.len() > 0) {
+      if path.len() > 0 {
         w = w.left();
         here = d.next(path[path.len() - 1], parent);
       }
@@ -1758,7 +1758,7 @@ function (own w: Walk) walked(d: xml.Document, st: css.Styles, root: i32): Walk 
     };
     let (next, down) = w.visited(d, st, n);
     w = next;
-    if (down) {
+    if down {
       path = path.append(n);
       here = d.first(n);
     } else {
@@ -1805,7 +1805,7 @@ pub function flow(d: xml.Document, styles: css.Styles, o: Options): Flow {
     root: styles.root,
     media: css.screen(styles.media.width, styles.media.height),
     slots: none,
-    stack: [root_frame(if (o.width > 0.0) { bound(o.width) } else { 0.0 }, o.language)],
+    stack: [root_frame(if o.width > 0.0 { bound(o.width) } else { 0.0 }, o.language)],
     h: buf_new(d.text.len()),
     blocks: blocks,
     runs: runs,

@@ -94,7 +94,7 @@ pub const EXCEPTIONS: string = "%s";
 // The patterns of American English. A break has 2 characters at the least
 // before it, and 3 after it.
 pub function patterns(): hyphen.Patterns {
-  return match (hyphen.compile(PATTERNS, EXCEPTIONS)) { Ok(p) => p, Err(_) => hyphen.none() };
+  return match hyphen.compile(PATTERNS, EXCEPTIONS) { Ok(p) => p, Err(_) => hyphen.none() };
 }
 `, len(patterns), len(exceptions), digest, strings.Join(patterns, " "), strings.Join(exceptions, " ")), nil
 }

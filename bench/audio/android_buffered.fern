@@ -12,7 +12,7 @@ function measure(m: audio.Buffered, samples: [f32], fused: bool, rounds: i32): (
   let accepted = 0;
   for _ in 0..rounds {
     m.flush();
-    if (fused) {
+    if fused {
       accepted += m.write_f32(samples).unwrap_or(-1000000);
     } else {
       let Ok(block) = pcm.quantize(samples, format, pcm.default_limits()) else {
@@ -23,15 +23,15 @@ function measure(m: audio.Buffered, samples: [f32], fused: bool, rounds: i32): (
   }
   let elapsed = clock.monotonic_nanos() - started;
   let count = bench.allocs_after(allocations);
-  if (accepted != rounds * samples.len()) {
+  if accepted != rounds * samples.len() {
     exit(3);
   }
-  print("{\"fused\":" + (if (fused) { "true" } else { "false" }) + ",\"wall_ns\":" + elapsed.to_string() + ",\"allocations\":" + count.to_string() + ",\"samples\":" + accepted.to_string() + "}");
+  print("{\"fused\":" + (if fused { "true" } else { "false" }) + ",\"wall_ns\":" + elapsed.to_string() + ",\"allocations\":" + count.to_string() + ",\"samples\":" + accepted.to_string() + "}");
 }
 
 pub function main(): i32 {
   let m = audio.buffered(48000, 2);
-  if (m.ring == 0 as usize) {
+  if m.ring == 0 as usize {
     return 1;
   }
   let samples: f32[] = [];

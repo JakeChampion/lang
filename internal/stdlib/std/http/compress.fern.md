@@ -93,11 +93,11 @@ pub function compressed_with(req: HttpRequest, o: Options, next: (HttpRequest) =
 }
 
 pub function response(req: HttpRequest, resp: HttpResponse, o: Options): HttpResponse {
-  if (!__eligible(resp, o)) {
+  if !__eligible(resp, o) {
     return resp;
   }
   let varied = resp.with_vary("Accept-Encoding");
-  match (req.headers.preferred_coding(__written(o.codings))) {
+  match req.headers.preferred_coding(__written(o.codings)) {
     Some(c) => {
       return __coded(varied, c, resp.body_bytes());
     },
@@ -108,13 +108,13 @@ pub function response(req: HttpRequest, resp: HttpResponse, o: Options): HttpRes
 }
 
 pub function encode(coding: string, body: u8[]): Option[u8[]] {
-  if (coding == "br") {
+  if coding == "br" {
     return Some(brotli.compress(body));
   }
-  if (coding == "gzip") {
+  if coding == "gzip" {
     return Some(deflate.gzip(body));
   }
-  if (coding == "zstd") {
+  if coding == "zstd" {
     return Some(zstd.compress(body));
   }
   return None;
@@ -128,7 +128,7 @@ pub function encode(coding: string, body: u8[]): Option[u8[]] {
 function __written(codings: string[]): string[] {
   let out: string[] = [];
   for c in codings {
-    if (c == "br" || c == "gzip" || c == "zstd") {
+    if c == "br" || c == "gzip" || c == "zstd" {
       out = out.append(c);
     }
   }
@@ -142,12 +142,12 @@ function __written(codings: string[]): string[] {
 <<6 pub function compressible(content_type: string): bool>>=
 pub function compressible(content_type: string): bool {
   let t = __media_type(content_type);
-  if (t.starts_with("text/") || t.ends_with("+json") || t.ends_with("+xml")) {
+  if t.starts_with("text/") || t.ends_with("+json") || t.ends_with("+xml") {
     return true;
   }
   let listed = ["application/json", "application/javascript", "application/ecmascript", "application/xml", "application/wasm", "application/x-ndjson", "application/graphql-response+json", "image/x-icon", "image/vnd.microsoft.icon", "font/ttf", "font/otf", "application/vnd.ms-fontobject"];
   for l in listed {
-    if (t == l) {
+    if t == l {
       return true;
     }
   }
@@ -167,16 +167,16 @@ function __media_type(content_type: string): string {
 }
 
 function __eligible(resp: HttpResponse, o: Options): bool {
-  if (!__whole(resp.body)) {
+  if !__whole(resp.body) {
     return false;
   }
-  if (resp.status == 206 || http.bodiless(resp.status) || resp.headers.has("Content-Encoding")) {
+  if resp.status == 206 || http.bodiless(resp.status) || resp.headers.has("Content-Encoding") {
     return false;
   }
-  if (cache.parse_cache_control(resp.headers).no_transform || resp.body_len() < o.min_size) {
+  if cache.parse_cache_control(resp.headers).no_transform || resp.body_len() < o.min_size {
     return false;
   }
-  match (resp.headers.get("Content-Type")) {
+  match resp.headers.get("Content-Type") {
     Some(ct) => {
       return compressible(ct);
     },
@@ -187,7 +187,7 @@ function __eligible(resp: HttpResponse, o: Options): bool {
 }
 
 function __whole(b: Body): bool {
-  match (b) {
+  match b {
     BodyText(_) => {
       return true;
     },
@@ -201,9 +201,9 @@ function __whole(b: Body): bool {
 }
 
 function __coded(r: HttpResponse, coding: string, body: u8[]): HttpResponse {
-  match (encode(coding, body)) {
+  match encode(coding, body) {
     Some(z) => {
-      if (z.len() >= body.len()) {
+      if z.len() >= body.len() {
         return r;
       }
       let h = r.headers.set("Content-Encoding", coding).remove("Accept-Ranges");
@@ -216,9 +216,9 @@ function __coded(r: HttpResponse, coding: string, body: u8[]): HttpResponse {
 }
 
 function __weak_etag(h: HeaderMap): HeaderMap {
-  match (h.get("ETag")) {
+  match h.get("ETag") {
     Some(e) => {
-      if (e.starts_with("\"")) {
+      if e.starts_with("\"") {
         return h.set("ETag", "W/" + e);
       }
       return h;

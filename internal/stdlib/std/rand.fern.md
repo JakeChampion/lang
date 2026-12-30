@@ -83,7 +83,7 @@ pub function bytes(n: i32): u8[] {
 ```fern
 <<2 pub function between(lo: i32, hi: i32): i32>>=
 pub function between(lo: i32, hi: i32): i32 {
-  if (hi <= lo) {
+  if hi <= lo {
     return lo;
   }
   let range = (hi - lo) as u32;
@@ -103,9 +103,9 @@ function __random_below(range: u32): u32 {
   let mask = (1 as u64 << 32 as u64) - 1 as u64;
   let product = __random_u32() as u64 * wide;
   let low = product & mask;
-  if (low < wide) {
+  if low < wide {
     let threshold = ((1 as u64 << 32 as u64) - wide) % wide;
-    while (low < threshold) {
+    while low < threshold {
       product = __random_u32() as u64 * wide;
       low = product & mask;
     }
@@ -121,12 +121,12 @@ function __random_below(range: u32): u32 {
 pub function shuffle[T](xs: T[]): T[] {
   let out: T[] = [];
   let i = 0;
-  while (i < xs.len()) {
+  while i < xs.len() {
     out = out.append(xs[i]);
     i += 1;
   }
   let j = out.len() - 1;
-  while (j > 0) {
+  while j > 0 {
     let k = between(0, j + 1);
     let tmp = out[j];
     out = out.with(j, out[k]);
@@ -137,7 +137,7 @@ pub function shuffle[T](xs: T[]): T[] {
 }
 
 pub function choice[T](xs: T[]): Option[T] {
-  if (xs.len() == 0) {
+  if xs.len() == 0 {
     return None;
   }
   return Some(xs[between(0, xs.len())]);
@@ -145,12 +145,12 @@ pub function choice[T](xs: T[]): Option[T] {
 
 pub function sample[T](xs: T[], k: i32): T[] {
   let shuffled = shuffle(xs);
-  if (k >= shuffled.len()) {
+  if k >= shuffled.len() {
     return shuffled;
   }
   let out: T[] = [];
   let i = 0;
-  while (i < k) {
+  while i < k {
     out = out.append(shuffled[i]);
     i += 1;
   }
@@ -165,13 +165,13 @@ pub function sample[T](xs: T[], k: i32): T[] {
 pub function shuffle_seeded[T](xs: T[], seed: i64): T[] {
   let out: T[] = [];
   let i = 0;
-  while (i < xs.len()) {
+  while i < xs.len() {
     out = out.append(xs[i]);
     i += 1;
   }
   let st = pcg.rng_seed(seed);
   let j = out.len() - 1;
-  while (j > 0) {
+  while j > 0 {
     let pick = pcg.rng_below(st, j + 1);
     st = pick.0;
     let k = pick.1;
@@ -184,7 +184,7 @@ pub function shuffle_seeded[T](xs: T[], seed: i64): T[] {
 }
 
 pub function choice_seeded[T](xs: T[], seed: i64): Option[T] {
-  if (xs.len() == 0) {
+  if xs.len() == 0 {
     return None;
   }
   let pick = pcg.rng_below(pcg.rng_seed(seed), xs.len());
@@ -196,7 +196,7 @@ pub function rng_fill(state: i64, h: usize, n: i32): i64 {
   let inc = pcg.inc();
   let st = state as u64;
   let left = n;
-  while (left >= 8) {
+  while left >= 8 {
     let lo = st;
     st = lo * mult + inc;
     let hi = st;
@@ -206,13 +206,13 @@ pub function rng_fill(state: i64, h: usize, n: i32): i64 {
     buf_push_u64(h, a as u64 | b as u64 << 32 as u64);
     left -= 8;
   }
-  if (left <= 0) {
+  if left <= 0 {
     return st as i64;
   }
   let tail = __rng_word(st as i64);
   let v = tail.1;
   let k = 0;
-  while (k < left) {
+  while k < left {
     buf_push_byte(h, (v & 255 as u64) as i32);
     v = v >> 8 as u64;
     k += 1;
@@ -237,7 +237,7 @@ function __rng_word(state: i64): (i64, u64) {
 ```fern
 <<9 pub function rng_bytes(state: i64, n: i32): (i64, u8[])>>=
 pub function rng_bytes(state: i64, n: i32): (i64, u8[]) {
-  if (n <= 0) {
+  if n <= 0 {
     return (state, []);
   }
   let h = buf_new(n);
@@ -251,7 +251,7 @@ pub function rng_seed_from_os(): i64 {
   let bs = random_bytes(8);
   let seed = 0 as u64;
   let i = 0;
-  while (i < bs.len()) {
+  while i < bs.len() {
     seed = seed << 8 as u64 | bs[i] as u64;
     i += 1;
   }
@@ -260,16 +260,16 @@ pub function rng_seed_from_os(): i64 {
 
 pub function sample_seeded[T](xs: T[], k: i32, seed: i64): T[] {
   let out: T[] = [];
-  if (k <= 0) {
+  if k <= 0 {
     return out;
   }
   let pool = shuffle_seeded(xs, seed);
   let take = k;
-  if (take > pool.len()) {
+  if take > pool.len() {
     take = pool.len();
   }
   let i = 0;
-  while (i < take) {
+  while i < take {
     out = out.append(pool[i]);
     i += 1;
   }

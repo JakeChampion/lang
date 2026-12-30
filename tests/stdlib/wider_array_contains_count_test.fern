@@ -9,12 +9,12 @@ function test_eq_i64_array_pass(): test.TestOutcome {
 function test_eq_i64_array_length_mismatch(): test.TestOutcome {
   let actual: i64[] = [1 as i64, 2 as i64];
   let expected: i64[] = [1 as i64, 2 as i64, 3 as i64];
-  match (test.assert_eq_array(actual, expected)) {
+  match test.assert_eq_array(actual, expected) {
     Pass => {
       return test.fail("expected length-mismatch");
     },
     Fail(msg) => {
-      if (!msg.contains("length differs")) {
+      if !msg.contains("length differs") {
         return test.fail("expected 'length differs': " + msg);
       }
       return test.pass();
@@ -25,12 +25,12 @@ function test_eq_i64_array_length_mismatch(): test.TestOutcome {
 function test_eq_i64_array_mismatch_reports_index(): test.TestOutcome {
   let actual: i64[] = [10 as i64, 20 as i64, 30 as i64];
   let expected: i64[] = [10 as i64, 99 as i64, 30 as i64];
-  match (test.assert_eq_array(actual, expected)) {
+  match test.assert_eq_array(actual, expected) {
     Pass => {
       return test.fail("expected value-mismatch");
     },
     Fail(msg) => {
-      if (!msg.contains("at index 1")) {
+      if !msg.contains("at index 1") {
         return test.fail("expected 'at index 1': " + msg);
       }
       return test.pass();
@@ -63,12 +63,12 @@ function test_array_contains_i32_last(): test.TestOutcome {
 }
 
 function test_array_contains_i32_missing(): test.TestOutcome {
-  match (test.assert_array_contains([1, 2, 3], 99)) {
+  match test.assert_array_contains([1, 2, 3], 99) {
     Pass => {
       return test.fail("expected missing-element fail");
     },
     Fail(msg) => {
-      if (!msg.contains("99")) {
+      if !msg.contains("99") {
         return test.fail("expected '99' in failure: " + msg);
       }
       return test.pass();
@@ -78,7 +78,7 @@ function test_array_contains_i32_missing(): test.TestOutcome {
 
 function test_array_contains_i32_empty_fails(): test.TestOutcome {
   let empty: i32[] = [];
-  match (test.assert_array_contains(empty, 1)) {
+  match test.assert_array_contains(empty, 1) {
     Pass => {
       return test.fail("empty array should fail contains");
     },
@@ -97,12 +97,12 @@ function test_array_not_contains_i32_pass(): test.TestOutcome {
 }
 
 function test_array_not_contains_i32_fail(): test.TestOutcome {
-  match (test.assert_array_not_contains([1, 2, 3], 2)) {
+  match test.assert_array_not_contains([1, 2, 3], 2) {
     Pass => {
       return test.fail("expected found-element fail");
     },
     Fail(msg) => {
-      if (!msg.contains("index 1")) {
+      if !msg.contains("index 1") {
         return test.fail("expected 'index 1' in failure: " + msg);
       }
       return test.pass();
@@ -136,12 +136,12 @@ function test_count_i32_all(): test.TestOutcome {
 }
 
 function test_count_i32_wrong_count_reports(): test.TestOutcome {
-  match (test.assert_count([1, 2, 3, 4], is_even, 99)) {
+  match test.assert_count([1, 2, 3, 4], is_even, 99) {
     Pass => {
       return test.fail("expected count-mismatch");
     },
     Fail(msg) => {
-      if (!msg.contains("expected 99 matches") || !msg.contains("got 2")) {
+      if !msg.contains("expected 99 matches") || !msg.contains("got 2") {
         return test.fail("expected '99 matches' + 'got 2': " + msg);
       }
       return test.pass();

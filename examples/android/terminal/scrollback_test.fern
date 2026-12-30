@@ -27,11 +27,11 @@ function line(id: i32, n: i32): i32[] {
 }
 
 function same(a: [i32], b: [i32]): bool {
-  if (a.len() != b.len()) {
+  if a.len() != b.len() {
     return false;
   }
   for i in 0..a.len() {
-    if (a[i] != b[i]) {
+    if a[i] != b[i] {
       return false;
     }
   }
@@ -41,18 +41,18 @@ function same(a: [i32], b: [i32]): bool {
 // The scrollback holds the lines of `want`, in order. A line with an odd
 // id continues on the next line.
 function holds(s: scrollback.Scrollback, want: [i32[]]): Option[string] {
-  if (s.count != want.len()) {
+  if s.count != want.len() {
     return Some(f"{s.count} lines, want {want.len()}");
   }
   for i in 0..want.len() {
     let n = want[i].len() / cell.WORDS;
-    if (s.len(i) != n) {
+    if s.len(i) != n {
       return Some(f"line {i} has {s.len(i)} cells, want {n}");
     }
-    if (!same(s.cells[s.at(i):s.at(i) + n * cell.WORDS], want[i])) {
+    if !same(s.cells[s.at(i):s.at(i) + n * cell.WORDS], want[i]) {
       return Some(f"line {i} does not have its cells");
     }
-    if (n > 0 && s.wrapped(i) != (want[i][0] / 1000 % 2 == 1)) {
+    if n > 0 && s.wrapped(i) != (want[i][0] / 1000 % 2 == 1) {
       return Some(f"line {i} has the flag of another line");
     }
   }
@@ -133,19 +133,19 @@ function test_a_model_gives_the_same_lines(): test.TestOutcome {
     for id in 1..2000 {
       let (next, pick) = rand.rng_below(state, 100);
       state = next;
-      if (pick < 6 && model.len() > 0) {
+      if pick < 6 && model.len() > 0 {
         s = s.drop_newest();
         model = model.truncate(model.len() - 1);
-      } else if (pick == 6) {
+      } else if pick == 6 {
         s = s.cleared();
         model = [];
       } else {
         // Most lines are short, and some are long, so the ring of the cells
         // wraps at many places and grows more than one time.
-        let n = if (pick < 90) { pick % 9 } else { pick * 3 };
+        let n = if pick < 90 { pick % 9 } else { pick * 3 };
         s = pushed(s, id, n);
         model = model.append(line(id, n));
-        if (model.len() > limit) {
+        if model.len() > limit {
           let kept: i32[][] = [];
           for k in 1..model.len() {
             kept = kept.append(model[k]);

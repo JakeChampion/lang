@@ -153,7 +153,7 @@ function test_layout(): test.TestOutcome {
   let bottom = 0;
   for k in 0..stopwatch.settings().len() {
     let c = ui.setting_card(W, H, k);
-    if (c.y < bottom) {
+    if c.y < bottom {
       ok = false;
     }
     bottom = c.y + c.h;

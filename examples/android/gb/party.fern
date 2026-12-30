@@ -117,7 +117,7 @@ pub function search(name: string, now: i64): Party {
 
 // The game or the search ends. The other phone gets the news.
 pub function close(own p: Party): Party {
-  return if (p.phase == OFF) { p } else { Party { ...off(), orders: bye(p) } };
+  return if p.phase == OFF { p } else { Party { ...off(), orders: bye(p) } };
 }
 
 // The search starts again after a game that ended because of `why`.
@@ -129,7 +129,7 @@ pub function ended(own p: Party, why: string, now: i64): Party {
 
 // The stream closes, after the news for the other phone.
 function bye(own p: Party): Orders {
-  let q = if (p.phase > GREET) { sealed(p, [BYE as u8]) } else { p };
+  let q = if p.phase > GREET { sealed(p, [BYE as u8]) } else { p };
   return Orders { ...q.orders, hang: true };
 }
 
@@ -140,12 +140,12 @@ pub function sent(own p: Party): Party {
 
 // The person chose the phone `k` of the list.
 pub function choose(own p: Party, k: i32, now: i64): Party {
-  if (p.phase != SEARCH || k < 0 || k >= p.peers.len()) {
+  if p.phase != SEARCH || k < 0 || k >= p.peers.len() {
     return p;
   }
   let peer = p.peers[k];
   let q = Party { ...p, wants: peer.id, phase: CALL, since: now, sent: 0i64, why: "" };
-  return if (p.id < peer.id) { called(q, peer.address, now) } else { q };
+  return if p.id < peer.id { called(q, peer.address, now) } else { q };
 }
 
 function called(own p: Party, address: string, now: i64): Party {
@@ -178,8 +178,8 @@ function bytes_of(s: string): u8[] {
 function plain(bytes: [u8], most: i32): string {
   let out: u8[] = [];
   for b in bytes {
-    if (out.len() < most) {
-      out = out.append(if (b < 32u8 || b > 126u8) { 32u8 } else { b });
+    if out.len() < most {
+      out = out.append(if b < 32u8 || b > 126u8 { 32u8 } else { b });
     }
   }
   return unsafe { string_from_bytes_unchecked(out) }.to_ascii_upper();
@@ -192,7 +192,7 @@ function looked(own p: Party, said: Said[], now: i64): Party {
   for s in said {
     q = met(q, s, now);
   }
-  if (now - q.sent >= BEAT) {
+  if now - q.sent >= BEAT {
     let out = [Said { address: "", bytes: beacon(q) }];
     for peer in q.peers {
       out = out.append(Said { address: peer.address, bytes: beacon(q) });
@@ -202,7 +202,7 @@ function looked(own p: Party, said: Said[], now: i64): Party {
   }
   let near: Peer[] = [];
   for peer in q.peers {
-    if (now - peer.seen < GONE) {
+    if now - peer.seen < GONE {
       near = near.append(peer);
     }
   }
@@ -214,31 +214,31 @@ const MOST_PEERS: i32 = 6;
 
 function with_peer(peers: Peer[], peer: Peer): Peer[] {
   for k in 0..peers.len() {
-    if (peers[k].id == peer.id) {
+    if peers[k].id == peer.id {
       return peers.with(k, peer);
     }
   }
-  return if (peers.len() < MOST_PEERS) { peers.append(peer) } else { peers };
+  return if peers.len() < MOST_PEERS { peers.append(peer) } else { peers };
 }
 
 // The datagram `s` came. A phone with a higher number asks this one to call.
 function met(own p: Party, s: Said, now: i64): Party {
   let words = plain(s.bytes, 120).split("|");
-  if (words.len() != 4 || words[0] != APP || words[1].len() != 24 || words[1] == p.id) {
+  if words.len() != 4 || words[0] != APP || words[1].len() != 24 || words[1] == p.id {
     return p;
   }
   let peer = Peer { id: words[1], name: words[3].take(40), address: s.address, seen: now };
   let wanted = words[2] == p.id && p.id < peer.id && p.phase == SEARCH;
   let peers = with_peer(p.peers, peer);
   let q = Party { ...p, peers: peers };
-  return if (wanted) { called(q, s.address, now) } else { q };
+  return if wanted { called(q, s.address, now) } else { q };
 }
 
 // The first message of the keys, or the wait for it.
 function greeted(own p: Party, now: i64): Party {
   let leads = p.leads;
   let h = secure.start(leads, rand.bytes(32), rand.bytes(16), rand.bytes(secure.KEM_RANDOM));
-  let first: u8[][] = if (leads) { [secure.first(h)] } else { [] };
+  let first: u8[][] = if leads { [secure.first(h)] } else { [] };
   let orders = Orders { ...p.orders, frames: first };
   return Party { ...p, phase: GREET, hand: Some(h), orders: orders, since: now, sent: now };
 }
@@ -246,15 +246,15 @@ function greeted(own p: Party, now: i64): Party {
 // The work of one frame of the display at `now`, in nanoseconds, with what the
 // network gave.
 pub function step(own p: Party, mail: Mail, now: i64): Party {
-  if (p.phase == OFF) {
+  if p.phase == OFF {
     return p;
   }
-  let q = if (p.phase <= CALL) { looked(p, mail.said, now) } else { pinged(p, now) };
-  if (q.phase <= CALL && mail.up) {
+  let q = if p.phase <= CALL { looked(p, mail.said, now) } else { pinged(p, now) };
+  if q.phase <= CALL && mail.up {
     q = greeted(q, now);
   }
   for f in mail.frames {
-    if (q.phase >= GREET) {
+    if q.phase >= GREET {
       q = heard(q, f, now);
     }
   }
@@ -264,17 +264,17 @@ pub function step(own p: Party, mail: Mail, now: i64): Party {
 // The game ends when the stream closed, or when the other phone does not
 // answer.
 function left(own p: Party, lost: bool, now: i64): Party {
-  if (lost && p.phase >= CALL) {
-    let why = if (p.phase == CALL) { NO_ANSWER } else { LEFT };
+  if lost && p.phase >= CALL {
+    let why = if p.phase == CALL { NO_ANSWER } else { LEFT };
     return ended(p, why, now);
   }
   let calls = p.phase == CALL || p.phase == GREET;
-  return if (calls && now - p.since > PATIENCE) { ended(p, NO_ANSWER, now) } else { p };
+  return if calls && now - p.since > PATIENCE { ended(p, NO_ANSWER, now) } else { p };
 }
 
 // The message `frame` of the stream.
 function heard(own p: Party, frame: u8[], now: i64): Party {
-  if (p.phase == GREET) {
+  if p.phase == GREET {
     return keyed(p, frame, now);
   }
   let Some(c) = p.channel else {
@@ -285,10 +285,10 @@ function heard(own p: Party, frame: u8[], now: i64): Party {
     return ended(p, "THE NETWORK CHANGED A MESSAGE", now);
   };
   let q = Party { ...p, channel: Some(d) };
-  if (m.len() == 0) {
+  if m.len() == 0 {
     return q;
   }
-  return if (m[0] as i32 == BYE) { ended(q, LEFT, now) } else { read(q, m, now) };
+  return if m[0] as i32 == BYE { ended(q, LEFT, now) } else { read(q, m, now) };
 }
 
 // A message of the keys. The code shows when the keys are ready.
@@ -298,10 +298,10 @@ function keyed(own p: Party, frame: u8[], now: i64): Party {
   };
   let (g, reply) = secure.receive(h, frame);
   let orders = p.orders;
-  if (reply.len() > 0) {
+  if reply.len() > 0 {
     orders = queued(orders, reply);
   }
-  if (!g.done) {
+  if !g.done {
     return Party { ...p, hand: Some(g), orders: orders };
   }
   let Some(k) = secure.keys(g) else {
@@ -337,7 +337,7 @@ function long(v: i64): u8[] {
 
 // The number of `n` bytes of `m` from `at`, or 0 if they are not there.
 function number(m: [u8], at: i32, n: i32): i64 {
-  if (m.len() < at + n) {
+  if m.len() < at + n {
     return 0i64;
   }
   let v = 0i64;
@@ -353,7 +353,7 @@ function message(kind: i32, body: [u8]): u8[] {
 
 // The phone that leads measures the time to the other phone and back.
 function pinged(own p: Party, now: i64): Party {
-  if (!p.leads || p.phase < ASK || p.phase > MEET || now - p.sent < SECOND / 10i64) {
+  if !p.leads || p.phase < ASK || p.phase > MEET || now - p.sent < SECOND / 10i64 {
     return p;
   }
   return sealed(Party { ...p, sent: now }, message(PING, long(now)));
@@ -362,7 +362,7 @@ function pinged(own p: Party, now: i64): Party {
 // The persons see the same code. `kind`, `sum` and `name` are the game of
 // this phone.
 pub function accept(own p: Party, kind: i32, sum: u32, name: string): Party {
-  if (p.phase != ASK || p.said_yes) {
+  if p.phase != ASK || p.said_yes {
     return p;
   }
   let q = sealed(p, message(HELLO, [kind as u8].concat(long(sum as i64)).concat(bytes_of(name))));
@@ -370,25 +370,25 @@ pub function accept(own p: Party, kind: i32, sum: u32, name: string): Party {
 }
 
 function both(own p: Party): Party {
-  return if (p.phase == ASK && p.said_yes && p.hello.is_some()) { Party { ...p, phase: MEET } } else { p };
+  return if p.phase == ASK && p.said_yes && p.hello.is_some() { Party { ...p, phase: MEET } } else { p };
 }
 
 // The other phone gets the state `state` of the console of this phone. The
 // phone that leads sends the delay and the time also. `waits` tells that a
 // state comes from the other phone, or came already.
 pub function give(own p: Party, state: [u8], waits: bool, clock: i64, zone: i32): Party {
-  let q = Party { ...p, phase: LOAD, size: if (waits) { p.size } else { 0 } };
-  if (q.leads) {
+  let q = Party { ...p, phase: LOAD, size: if waits { p.size } else { 0 } };
+  if q.leads {
     let delay = steps_for(q.trip);
     q = begun(q, delay, clock, zone);
     q = sealed(q, message(START, [delay as u8].concat(long(clock)).concat(long(zone as i64))));
   }
-  if (state.len() == 0) {
+  if state.len() == 0 {
     return loaded(q);
   }
   let at = 0;
-  while (at < state.len()) {
-    let to = if (at + CHUNK < state.len()) { at + CHUNK } else { state.len() };
+  while at < state.len() {
+    let to = if at + CHUNK < state.len() { at + CHUNK } else { state.len() };
     q = sealed(q, message(PART, long(state.len() as i64)).concat(state[at:to]));
     at = to;
   }
@@ -405,7 +405,7 @@ const MOST_STATE: i32 = 4000000;
 // and back. The buttons must be there when the step comes.
 function steps_for(trip: i64): i32 {
   let n = (trip / 2i64 / (SECOND / 60i64)) as i32 + 2;
-  return if (n > MOST_DELAY) { MOST_DELAY } else { n };
+  return if n > MOST_DELAY { MOST_DELAY } else { n };
 }
 
 const MOST_DELAY: i32 = 12;
@@ -423,12 +423,12 @@ function begun(own p: Party, delay: i32, clock: i64, zone: i32): Party {
 // came.
 function loaded(own p: Party): Party {
   let whole = p.size >= 0 && p.state.len() == p.size;
-  return if (p.phase == LOAD && p.delay > 0 && whole) { Party { ...p, phase: READY } } else { p };
+  return if p.phase == LOAD && p.delay > 0 && whole { Party { ...p, phase: READY } } else { p };
 }
 
 // The bytes of the other phone in the message `m`, which is not a BYE.
 function read(own p: Party, m: u8[], now: i64): Party {
-  return match (m[0] as i32) {
+  return match m[0] as i32 {
     HELLO => both(Party { ...p, hello: Some(Hello { kind: number(m, 1, 1) as i32, sum: number(m, 2, 4) as u32, name: plain(m.drop(10), 40) }) }),
     PING => sealed(p, message(PONG, m.drop(1))),
     PONG => timed(p, now - number(m, 1, 8)),
@@ -444,22 +444,22 @@ function read(own p: Party, m: u8[], now: i64): Party {
 }
 
 function timed(own p: Party, trip: i64): Party {
-  return if (trip > p.trip) { Party { ...p, trip: trip } } else { p };
+  return if trip > p.trip { Party { ...p, trip: trip } } else { p };
 }
 
 // The delay and the time of the phone that leads.
 function told(own p: Party, m: [u8]): Party {
-  return if (p.leads || p.delay > 0) { p } else { loaded(begun(p, bounded(m), number(m, 2, 8), number(m, 10, 8) as i32)) };
+  return if p.leads || p.delay > 0 { p } else { loaded(begun(p, bounded(m), number(m, 2, 8), number(m, 10, 8) as i32)) };
 }
 
 function bounded(m: [u8]): i32 {
   let n = number(m, 1, 1) as i32;
-  return if (n < 1) { 1 } else if (n > MOST_DELAY) { MOST_DELAY } else { n };
+  return if n < 1 { 1 } else if n > MOST_DELAY { MOST_DELAY } else { n };
 }
 
 function part(own p: Party, m: u8[], now: i64): Party {
   let size = number(m, 1, 8) as i32;
-  if (size <= 0 || size > MOST_STATE || p.state.len() + m.len() - 9 > size) {
+  if size <= 0 || size > MOST_STATE || p.state.len() + m.len() - 9 > size {
     return ended(p, LEFT, now);
   }
   let state = p.state.concat(m.drop(9));
@@ -488,7 +488,7 @@ pub function next(own p: Party, now: i32): (Party, i32, i32) {
   let my_rest = q.mine.drop(1).append(now & 0xFFFF);
   let their_rest = q.theirs.drop(1);
   let r = Party { ...q, mine: my_rest, theirs: their_rest, steps: q.steps + 1 };
-  return if (leads) { (r, mine, theirs) } else { (r, theirs, mine) };
+  return if leads { (r, mine, theirs) } else { (r, theirs, mine) };
 }
 
 // The steps between two checksums.
@@ -509,5 +509,5 @@ pub function marked(own p: Party, sum: u32, now: i64): Party {
 function agreed(own p: Party, now: i64): Party {
   let (at, sum) = p.my_mark;
   let (there, other) = p.their_mark;
-  return if (at == there && sum != other) { ended(p, "THE TWO PHONES DO NOT AGREE", now) } else { p };
+  return if at == there && sum != other { ended(p, "THE TWO PHONES DO NOT AGREE", now) } else { p };
 }

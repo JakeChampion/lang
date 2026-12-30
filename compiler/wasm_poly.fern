@@ -32,9 +32,9 @@ function split_add(p: string, lo: string, hi: string, top: string): string {
 function product(j: i32): string {
   let sum = "";
   for i in 0..5 {
-    let k = if (i <= j) { "r" + limb(j - i) } else { "s" + limb(5 + j - i) };
+    let k = if i <= j { "r" + limb(j - i) } else { "s" + limb(5 + j - i) };
     let term = "(i64.mul " + g("h" + limb(i)) + " " + g(k) + ")";
-    sum = if (i == 0) { term } else { "(i64.add " + sum + " " + term + ")" };
+    sum = if i == 0 { term } else { "(i64.add " + sum + " " + term + ")" };
   }
   return set("d" + limb(j), sum);
 }
@@ -42,7 +42,7 @@ function product(j: i32): string {
 // Moves the bits above 26 of limb a to limb b, times `times`.
 function carry(from: string, to: string, times: i32): string {
   let c = "(i64.shr_u " + g(from) + " (i64.const 26))";
-  if (times == 5) {
+  if times == 5 {
     c = "(i64.mul " + c + " (i64.const 5))";
   }
   return set(to, "(i64.add " + g(to) + " " + c + ")") + set(from, "(i64.and " + g(from) + " " + MASK + ")");

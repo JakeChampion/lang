@@ -37,22 +37,22 @@ import "std/json";
 
 @export("fern:showcase/foundry", "output")
 pub fip function output(kind: i32, index: i32, width: i32, size: i32): i32 {
-  if (width < 1 || index < 0 || index >= size) {
+  if width < 1 || index < 0 || index >= size {
     return index;
   }
-  if (kind == 9 && index % width + 4 < width && index + 4 < size) {
+  if kind == 9 && index % width + 4 < width && index + 4 < size {
     return index + 4;
   }
-  if ((kind == 1 || kind == 2 || kind == 7 || kind == 11) && index % width < width - 1) {
+  if (kind == 1 || kind == 2 || kind == 7 || kind == 11) && index % width < width - 1 {
     return index + 1;
   }
-  if (kind == 3 && index + width < size) {
+  if kind == 3 && index + width < size {
     return index + width;
   }
-  if (kind == 4 && index % width > 0) {
+  if kind == 4 && index % width > 0 {
     return index - 1;
   }
-  if (kind == 5 && index >= width) {
+  if kind == 5 && index >= width {
     return index - width;
   }
   return index;
@@ -107,10 +107,10 @@ pub fip function units(state: i32): i32 {
 
 @export("fern:showcase/foundry", "material")
 pub fip function material(kind: i32, state: i32): i32 {
-  if ((state >> 4 & 15) > 0) {
+  if (state >> 4 & 15) > 0 {
     return 16;
   }
-  if (kind != 7 && (state & 15) > 0) {
+  if kind != 7 && (state & 15) > 0 {
     return 1;
   }
   return 0;
@@ -118,7 +118,7 @@ pub fip function material(kind: i32, state: i32): i32 {
 
 @export("fern:showcase/foundry", "accepts")
 pub fip function accepts(kind: i32, material: i32): bool {
-  if (kind == 7) {
+  if kind == 7 {
     return material == 1;
   }
   return kind >= 2 && kind <= 6 || kind == 9 || kind == 11;
@@ -131,18 +131,18 @@ pub fip function rail_path(a: i32, b: i32, c: i32, d: i32): bool {
 
 @export("fern:showcase/foundry", "state")
 pub function machine_state(kind: i32, state: i32, incoming: i32, outgoing: i32, tick: i32, powered: i32): i32 {
-  if (kind == 0 || kind == 6 || kind == 8 || kind == 10) {
+  if kind == 0 || kind == 6 || kind == 8 || kind == 10 {
     return 0;
   }
   let ore = (state & 15) - (outgoing & 15) + (incoming & 15);
   let ingots = (state >> 4 & 15) - (outgoing >> 4 & 15) + (incoming >> 4 & 15);
   let progress = 0;
-  if (kind == 1 && tick % 8 == 0 && ore < 15) {
+  if kind == 1 && tick % 8 == 0 && ore < 15 {
     ore += 1;
   }
-  if (kind == 7 && powered > 0 && ore >= 2 && ingots + ore <= 15) {
+  if kind == 7 && powered > 0 && ore >= 2 && ingots + ore <= 15 {
     progress = (state >> 8 & 15) + 1;
-    if (progress >= 8) {
+    if progress >= 8 {
       ore -= 2;
       ingots += 1;
       progress = 0;
@@ -166,18 +166,18 @@ pub function power(layout: i32[], width: i32): i32[] {
   let head = 0;
   let tail = 0;
   for at in 0..layout.len() {
-    if (layout[at] == 8) {
+    if layout[at] == 8 {
       powered = powered.with(at, 1);
       queue = queue.with(tail, at);
       tail += 1;
     }
   }
-  while (head < tail) {
+  while head < tail {
     let source = queue[head];
     head += 1;
     for direction in [-1, 1, -width, width] {
       let target = source + direction;
-      if (target >= 0 && target < layout.len() && (direction != 1 && direction != -1 || source / width == target / width) && powered[target] == 0 && conducts(layout[target])) {
+      if target >= 0 && target < layout.len() && (direction != 1 && direction != -1 || source / width == target / width) && powered[target] == 0 && conducts(layout[target]) {
         powered = powered.with(target, 1);
         queue = queue.with(tail, target);
         tail += 1;
@@ -211,10 +211,10 @@ pub function step(layout: i32[], before: Factory, width: i32): Factory {
   for i in 0..size {
     let kind = layout[i];
     let item = material(kind, before.cargo[i]);
-    if (item > 0 && kind != 6 && kind != 0 && (kind != 7 || before.powered[i] > 0)) {
+    if item > 0 && kind != 6 && kind != 0 && (kind != 7 || before.powered[i] > 0) {
       let target = output(kind, i, width, size);
       let connected = kind != 9 || before.tick % 4 == 0 && i % width + 4 < width && i + 4 < size && rail_path(layout[i + 1], layout[i + 2], layout[i + 3], layout[i + 4]);
-      if (target != i && connected && accepts(layout[target], item) && capacity[target] > 0) {
+      if target != i && connected && accepts(layout[target], item) && capacity[target] > 0 {
         outgoing = outgoing.with(i, item);
         incoming = incoming.with(target, incoming[target] + item);
         capacity = capacity.with(target, capacity[target] - 1);
@@ -227,14 +227,14 @@ pub function step(layout: i32[], before: Factory, width: i32): Factory {
   let refined = before.refined;
   for i in 0..size {
     let kind = layout[i];
-    if (kind == 6) {
+    if kind == 6 {
       consumed += units(incoming[i]) as i64;
     }
-    if (kind == 1 && before.tick % 8 == 0 && (before.cargo[i] & 15) - (outgoing[i] & 15) < 15) {
+    if kind == 1 && before.tick % 8 == 0 && (before.cargo[i] & 15) - (outgoing[i] & 15) < 15 {
       produced += 1;
     }
     let next = machine_state(kind, before.cargo[i], incoming[i], outgoing[i], (before.tick % 8) as i32, before.powered[i]);
-    if (kind == 7 && (next >> 4 & 15) > (before.cargo[i] >> 4 & 15) + (incoming[i] >> 4 & 15) - (outgoing[i] >> 4 & 15)) {
+    if kind == 7 && (next >> 4 & 15) > (before.cargo[i] >> 4 & 15) + (incoming[i] >> 4 & 15) - (outgoing[i] >> 4 & 15) {
       refined += 1;
     }
     cargo = cargo.with(i, next);

@@ -60,10 +60,10 @@ pub function empty(): Shelf {
 
 // True when the place `a` is before the place `b` in a document.
 function before(a: book.Mark, b: book.Mark): bool {
-  if (a.spine != b.spine) {
+  if a.spine != b.spine {
     return a.spine < b.spine;
   }
-  if (a.place.block != b.place.block) {
+  if a.place.block != b.place.block {
     return a.place.block < b.place.block;
   }
   return a.place.at < b.place.at;
@@ -72,11 +72,11 @@ function before(a: book.Mark, b: book.Mark): bool {
 // `marks` with the bookmark `b`, in the order of the pages. A list with
 // `MOST_MARKS` bookmarks stays as it is.
 pub function added(marks: Bookmark[], b: Bookmark): Bookmark[] {
-  if (marks.len() >= MOST_MARKS) {
+  if marks.len() >= MOST_MARKS {
     return marks;
   }
   let at = 0;
-  while (at < marks.len() && !before(b.mark, marks[at].mark)) {
+  while at < marks.len() && !before(b.mark, marks[at].mark) {
     at += 1;
   }
   let label = b.label.replace("\n", " ").trim().to_owned();
@@ -86,12 +86,12 @@ pub function added(marks: Bookmark[], b: Bookmark): Bookmark[] {
 // `lights` with the highlight `l`, in the order of the pages. A list
 // with `MOST_LIGHTS` highlights stays as it is.
 pub function lit(lights: Light[], l: Light): Light[] {
-  if (lights.len() >= MOST_LIGHTS) {
+  if lights.len() >= MOST_LIGHTS {
     return lights;
   }
   let here = book.Mark { spine: l.spine, place: l.range.from };
   let at = 0;
-  while (at < lights.len() && !before(here, book.Mark { spine: lights[at].spine, place: lights[at].range.from })) {
+  while at < lights.len() && !before(here, book.Mark { spine: lights[at].spine, place: lights[at].range.from }) {
     at += 1;
   }
   let label = l.label.replace("\n", " ").trim().to_owned();
@@ -109,7 +109,7 @@ function same(a: Light, b: Light): bool {
 // `lights` with the note `note` for the highlight with the range of
 // `of`. A list with no such highlight stays as it is.
 pub function noted(lights: Light[], of: Light, note: string): Light[] {
-  return lights.map((l: Light): Light => if (same(l, of)) { Light { ...l, note: one_line(note) } } else { l });
+  return lights.map((l: Light): Light => if same(l, of) { Light { ...l, note: one_line(note) } } else { l });
 }
 
 // The place of the three numbers at the start of `words`, and the text
@@ -140,10 +140,10 @@ function (v: Volume) with_light(kind: string, from: book.Mark, rest: string): Vo
   let Some(l) = light_of(from, rest) else {
     return v;
   };
-  if (kind == "light") {
+  if kind == "light" {
     return Volume { ...v, lights: lit(v.lights, l) };
   }
-  return if (kind == "note") { Volume { ...v, lights: noted(v.lights, l, l.label) } } else { v };
+  return if kind == "note" { Volume { ...v, lights: noted(v.lights, l, l.label) } } else { v };
 }
 
 // `v` with the record of one line: a place, a bookmark, a highlight or
@@ -152,10 +152,10 @@ function (v: Volume) with_line(kind: string, rest: string): Volume {
   let Some((mark, label)) = place_of(rest) else {
     return v;
   };
-  if (kind == "at") {
+  if kind == "at" {
     return Volume { ...v, place: mark };
   }
-  if (kind == "mark") {
+  if kind == "mark" {
     return Volume { ...v, marks: added(v.marks, Bookmark { mark: mark, label: label }) };
   }
   return v.with_light(kind, mark, label);
@@ -166,17 +166,17 @@ function (v: Volume) with_line(kind: string, rest: string): Volume {
 pub function parse(text: string): Shelf {
   let lines = text.split("\n");
   let out = empty();
-  if (lines.len() == 0 || lines[0] != HEAD) {
+  if lines.len() == 0 || lines[0] != HEAD {
     return out;
   }
   for k in 1..lines.len() {
     let (kind, rest) = lines[k].split_once(" ").unwrap_or((lines[k], ""));
     let n = out.volumes.len();
-    if (kind == "zoom") {
+    if kind == "zoom" {
       out = Shelf { ...out, zoom: rest.parse[i32]().unwrap_or(out.zoom) };
-    } else if (kind == "book" && rest != "" && n < MOST_VOLUMES) {
+    } else if kind == "book" && rest != "" && n < MOST_VOLUMES {
       out = Shelf { ...out, volumes: out.volumes.append(Volume { id: rest.to_owned(), place: start(), marks: [], lights: [] }) };
-    } else if (n > 0) {
+    } else if n > 0 {
       out = Shelf { ...out, volumes: out.volumes.take(n - 1).append(out.volumes[n - 1].with_line(kind, rest)) };
     }
   }
@@ -198,7 +198,7 @@ pub function (s: Shelf) text(): string {
     for l in v.lights {
       let range = f"{l.spine} {l.range.from.block} {l.range.from.at} {l.range.to.block} {l.range.to.at}";
       out += "light " + range + " " + l.label + "\n";
-      if (l.note != "") {
+      if l.note != "" {
         out += "note " + range + " " + l.note + "\n";
       }
     }
@@ -209,7 +209,7 @@ pub function (s: Shelf) text(): string {
 // What the shelf has for the document `id`.
 pub function (s: Shelf) volume(id: string): Option[Volume] {
   for v in s.volumes {
-    if (v.id == id) {
+    if v.id == id {
       return Some(v);
     }
   }
@@ -222,7 +222,7 @@ pub function (s: Shelf) volume(id: string): Option[Volume] {
 // person read last.
 pub function (s: Shelf) with(v: Volume): Shelf {
   let id = v.id.replace("\n", " ").trim().to_owned();
-  if (id == "") {
+  if id == "" {
     return s;
   }
   let rest = s.volumes.filter((old: Volume): bool => old.id != id).take(MOST_VOLUMES - 1);

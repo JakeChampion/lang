@@ -10,14 +10,14 @@ function emit_case(path: string): i32 {
   let Ok(data) = read_file_bytes(path) else {
     return 2;
   };
-  if (data.len() != 192) {
+  if data.len() != 192 {
     return 3;
   }
   let coefficients: i32[] = [];
   let quantizers: u8[] = [];
   for i in 0..64 {
     let value = data[i * 2] as i32 | data[i * 2 + 1] as i32 << 8;
-    if (value >= 32768) {
+    if value >= 32768 {
       value -= 65536;
     }
     coefficients = coefficients.append(value);
@@ -43,12 +43,12 @@ function emit_case(path: string): i32 {
 
 function main(): i32 {
   let paths = args();
-  if (paths.len() < 2) {
+  if paths.len() < 2 {
     return 1;
   }
   for i in 1..paths.len() {
     let code = emit_case(paths[i]);
-    if (code != 0) {
+    if code != 0 {
       return code;
     }
   }

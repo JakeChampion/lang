@@ -33,7 +33,7 @@ pub function magic(): string {
 }
 
 pub function is_current(s: string): bool {
-  if (s.len() < magic().len()) {
+  if s.len() < magic().len() {
     return false;
   }
   return s.starts_with(magic());
@@ -52,8 +52,8 @@ pub function encode(u: UnitObj): string {
 function scan_int(s: string, pos: i32): IntsAt {
   let p = pos;
   let v = 0;
-  while (p < s.len() && s[p] != b'\n') {
-    if (s[p] as i32 >= 48 && s[p] as i32 <= 57) {
+  while p < s.len() && s[p] != b'\n' {
+    if s[p] as i32 >= 48 && s[p] as i32 <= 57 {
       v = v * 10 + (s[p] as i32 - 48);
     }
     p += 1;

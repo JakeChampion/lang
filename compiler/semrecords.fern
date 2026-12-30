@@ -30,13 +30,13 @@ pub function checked_together(records: Records, enums: Enums): bool {
 // The place of the first entry that a pass must read, when it has read the
 // starts with the ids of `read`.
 pub function unread_from(read: i32[], start: Start): i32 {
-  return if (start.id > 0 && util.has_i32(read, start.id)) { start.len } else { 0 };
+  return if start.id > 0 && util.has_i32(read, start.id) { start.len } else { 0 };
 }
 
 // `read` with the starts of `records` and of `enums`.
 pub function with_read(own read: i32[], records: Records, enums: Enums): i32[] {
   for id in [records.start.id, enums.start.id] {
-    if (id > 0 && !util.has_i32(read, id)) {
+    if id > 0 && !util.has_i32(read, id) {
       read = read.append(id);
     }
   }
@@ -74,7 +74,7 @@ pub function lends_text(from: typeinfo.Type, to: typeinfo.Type, variants: (typei
 // seen holds the pairs of enums that the walk compares, so a recursive enum
 // ends the walk.
 function parts_lend(a: typeinfo.Type, b: typeinfo.Type, variants: (typeinfo.Type) => Variant[], seen: string[]): bool {
-  if (semtypes.equal(a, b)) {
+  if semtypes.equal(a, b) {
     return true;
   }
   if let typeinfo.TypeString(x) = a {
@@ -95,22 +95,22 @@ function parts_lend(a: typeinfo.Type, b: typeinfo.Type, variants: (typeinfo.Type
     }
     return false;
   }
-  if (typeinfo.union_name(a) == "" || typeinfo.union_name(b) == "") {
+  if typeinfo.union_name(a) == "" || typeinfo.union_name(b) == "" {
     return false;
   }
   let pair = typeinfo.spelling(a) + " " + typeinfo.spelling(b);
-  if (util.index_of_str(seen, pair) >= 0) {
+  if util.index_of_str(seen, pair) >= 0 {
     return true;
   }
   return variants_lend(variants(a), variants(b), variants, seen.append(pair));
 }
 
 function all_parts_lend(a: typeinfo.Type[], b: typeinfo.Type[], variants: (typeinfo.Type) => Variant[], seen: string[]): bool {
-  if (a.len() != b.len()) {
+  if a.len() != b.len() {
     return false;
   }
   for i in 0..a.len() {
-    if (!parts_lend(a[i], b[i], variants, seen)) {
+    if !parts_lend(a[i], b[i], variants, seen) {
       return false;
     }
   }
@@ -118,11 +118,11 @@ function all_parts_lend(a: typeinfo.Type[], b: typeinfo.Type[], variants: (typei
 }
 
 function variants_lend(a: Variant[], b: Variant[], variants: (typeinfo.Type) => Variant[], seen: string[]): bool {
-  if (a.len() == 0 || a.len() != b.len()) {
+  if a.len() == 0 || a.len() != b.len() {
     return false;
   }
   for i in 0..a.len() {
-    if (a[i].name != b[i].name || !all_parts_lend(field_types_of(a[i]), field_types_of(b[i]), variants, seen)) {
+    if a[i].name != b[i].name || !all_parts_lend(field_types_of(a[i]), field_types_of(b[i]), variants, seen) {
       return false;
     }
   }
@@ -202,8 +202,8 @@ pub function find_enum(enums: Enums, ty: typeinfo.Type): i32 {
 function find_struct(records: Records, name: string, ty: typeinfo.Type): i32 {
   if let typeinfo.TypeStruct(s) = ty {
     let i = records.names.chain(name);
-    while (i >= 0) {
-      if (records.names.names[i] == name && semtypes.equal_struct(records.list[i].ty, s)) {
+    while i >= 0 {
+      if records.names.names[i] == name && semtypes.equal_struct(records.list[i].ty, s) {
         return i;
       }
       i = records.names.next[i];
@@ -211,8 +211,8 @@ function find_struct(records: Records, name: string, ty: typeinfo.Type): i32 {
     return -1;
   }
   let i = records.names.chain(name);
-  while (i >= 0) {
-    if (records.names.names[i] == name && semtypes.equal(records.list[i].ty, ty)) {
+  while i >= 0 {
+    if records.names.names[i] == name && semtypes.equal(records.list[i].ty, ty) {
       return i;
     }
     i = records.names.next[i];
@@ -221,11 +221,11 @@ function find_struct(records: Records, name: string, ty: typeinfo.Type): i32 {
 }
 
 pub function find_variant(e: Enum, name: string): i32 {
-  if (indexed(e)) {
+  if indexed(e) {
     return e.names.find(name);
   }
   for i in 0..e.variants.len() {
-    if (e.variants[i].name == name) {
+    if e.variants[i].name == name {
       return i;
     }
   }
@@ -234,7 +234,7 @@ pub function find_variant(e: Enum, name: string): i32 {
 
 function resolved_all(types: typeinfo.Type[], records: Records, enums: Enums): bool {
   for ty in types {
-    if (!resolved(ty, records, enums)) {
+    if !resolved(ty, records, enums) {
       return false;
     }
   }
@@ -242,7 +242,7 @@ function resolved_all(types: typeinfo.Type[], records: Records, enums: Enums): b
 }
 
 function resolved(ty: typeinfo.Type, records: Records, enums: Enums): bool {
-  if (typeinfo.is_cell(ty)) {
+  if typeinfo.is_cell(ty) {
     return resolved(typeinfo.cell_elem(ty), records, enums);
   }
   if let typeinfo.TypeStruct(s) = ty {
@@ -276,14 +276,14 @@ function resolved_structural(ty: typeinfo.Type, records: Records, enums: Enums):
 function own_fields_error(fields: Field[], variant: bool): string {
   for i in 0..fields.len() {
     let field = fields[i];
-    if (field.name == "") {
+    if field.name == "" {
       return "empty record field name";
     }
-    if (!semtypes.concrete(field.ty, false) && !(variant && semtypes.is_never(field.ty))) {
+    if !semtypes.concrete(field.ty, false) && !(variant && semtypes.is_never(field.ty)) {
       return "unresolved record field type";
     }
     for j in 0..i {
-      if (fields[j].name == field.name) {
+      if fields[j].name == field.name {
         return "duplicate record field name";
       }
     }
@@ -293,7 +293,7 @@ function own_fields_error(fields: Field[], variant: bool): string {
 
 function nested_error(fields: Field[], records: Records, enums: Enums): string {
   for field in fields {
-    if (!resolved(field.ty, records, enums)) {
+    if !resolved(field.ty, records, enums) {
       return "missing nested record schema";
     }
   }
@@ -301,10 +301,10 @@ function nested_error(fields: Field[], records: Records, enums: Enums): string {
 }
 
 function identity_error(r: Record): string {
-  if (!semtypes.concrete(r.ty, false)) {
+  if !semtypes.concrete(r.ty, false) {
     return "unresolved record identity";
   }
-  if (!typeinfo.has_fields(r.ty)) {
+  if !typeinfo.has_fields(r.ty) {
     return "non-nominal record identity";
   }
   return "";
@@ -313,7 +313,7 @@ function identity_error(r: Record): string {
 // The checks of a record that do not depend on the table that holds it.
 pub function own_error(r: Record): string {
   let why = identity_error(r);
-  if (why != "") {
+  if why != "" {
     return why;
   }
   return own_fields_error(r.fields, false);
@@ -324,17 +324,17 @@ pub function own_checked(r: Record): Record {
 }
 
 function instance_error(a: Record, b: Record): string {
-  if (semtypes.equal(a.ty, b.ty)) {
+  if semtypes.equal(a.ty, b.ty) {
     return "duplicate record schema";
   }
-  if (name_of(a.ty) != name_of(b.ty)) {
+  if name_of(a.ty) != name_of(b.ty) {
     return "";
   }
-  if (typeinfo.children(a.ty).len() != typeinfo.children(b.ty).len() || a.fields.len() != b.fields.len()) {
+  if typeinfo.children(a.ty).len() != typeinfo.children(b.ty).len() || a.fields.len() != b.fields.len() {
     return "inconsistent record instance schema";
   }
   for i in 0..a.fields.len() {
-    if (a.fields[i].name != b.fields[i].name) {
+    if a.fields[i].name != b.fields[i].name {
       return "inconsistent record instance schema";
     }
   }
@@ -348,31 +348,31 @@ pub function record_name(r: Record): string {
 function records_error(records: Records, enums: Enums, first: i32): string {
   for i in first..records.list.len() {
     let record = records.list[i];
-    if (!record.checked) {
+    if !record.checked {
       let why = identity_error(record);
-      if (why != "") {
+      if why != "" {
         return why;
       }
     }
     let name = record_name(record);
     let j = records.names.chain(name);
-    while (j >= 0 && j < i) {
-      if (records.names.names[j] == name) {
+    while j >= 0 && j < i {
+      if records.names.names[j] == name {
         let clash = instance_error(record, records.list[j]);
-        if (clash != "") {
+        if clash != "" {
           return clash;
         }
       }
       j = records.names.next[j];
     }
-    if (!record.checked) {
+    if !record.checked {
       let why = own_fields_error(record.fields, false);
-      if (why != "") {
+      if why != "" {
         return why;
       }
     }
     let why = nested_error(record.fields, records, enums);
-    if (why != "") {
+    if why != "" {
       return why;
     }
   }
@@ -381,7 +381,7 @@ function records_error(records: Records, enums: Enums, first: i32): string {
 
 pub function inhabited(v: Variant): bool {
   for field in v.fields {
-    if (semtypes.is_never(field.ty)) {
+    if semtypes.is_never(field.ty) {
       return false;
     }
   }
@@ -398,14 +398,14 @@ function variant_names(variants: Variant[]): util.NameIndex {
 
 function own_variants_error(variants: Variant[], names: util.NameIndex): string {
   for i in 0..variants.len() {
-    if (variants[i].name == "") {
+    if variants[i].name == "" {
       return "empty variant name";
     }
-    if (names.find(variants[i].name) != i) {
+    if names.find(variants[i].name) != i {
       return "duplicate variant name";
     }
     let why = own_fields_error(variants[i].fields, true);
-    if (why != "") {
+    if why != "" {
       return why;
     }
   }
@@ -413,7 +413,7 @@ function own_variants_error(variants: Variant[], names: util.NameIndex): string 
 }
 
 function enum_identity_error(e: Enum): string {
-  if (!semtypes.concrete(e.ty, false)) {
+  if !semtypes.concrete(e.ty, false) {
     return "unresolved enum identity";
   }
   if let typeinfo.TypeUnion(_) = e.ty {} else {
@@ -425,7 +425,7 @@ function enum_identity_error(e: Enum): string {
 // The checks of an enum that do not depend on the table that holds it.
 function own_enum_error(e: Enum, names: util.NameIndex): string {
   let why = enum_identity_error(e);
-  if (why != "") {
+  if why != "" {
     return why;
   }
   return own_variants_error(e.variants, names);
@@ -433,11 +433,11 @@ function own_enum_error(e: Enum, names: util.NameIndex): string {
 
 pub function own_checked_enum(e: Enum): Enum {
   let names = variant_names(e.variants);
-  return Enum { ...e, names: if (own_enum_error(e, names) == "") { names } else { no_names() } };
+  return Enum { ...e, names: if own_enum_error(e, names) == "" { names } else { no_names() } };
 }
 
 function layout_error(e: Enum, records: Records): string {
-  return match (e.layout) {
+  return match e.layout {
     NoLayout => "unknown enum layout",
     OwnVariants => "",
     MemberStructs => members_layout_error(e, records),
@@ -448,10 +448,10 @@ function layout_error(e: Enum, records: Records): string {
 function members_layout_error(e: Enum, records: Records): string {
   for v in e.variants {
     let at = records.names.find(v.name);
-    if (at < 0) {
+    if at < 0 {
       return "missing union member record";
     }
-    if (!same_fields(records.list[at].fields, v.fields)) {
+    if !same_fields(records.list[at].fields, v.fields) {
       return "inconsistent union member record";
     }
   }
@@ -459,19 +459,19 @@ function members_layout_error(e: Enum, records: Records): string {
 }
 
 function option_layout_error(e: Enum): string {
-  if (e.variants.len() != 2) {
+  if e.variants.len() != 2 {
     return "builtin union arity";
   }
   let first = e.variants[0].name;
   let second = e.variants[1].name;
-  if (first != "Some" && first != "Ok") {
+  if first != "Some" && first != "Ok" {
     return "builtin union variant order";
   }
-  if (second != "None" && second != "Err") {
+  if second != "None" && second != "Err" {
     return "builtin union variant order";
   }
   for v in e.variants {
-    if (v.fields.len() > 1) {
+    if v.fields.len() > 1 {
       return "builtin union payload arity";
     }
   }
@@ -479,11 +479,11 @@ function option_layout_error(e: Enum): string {
 }
 
 function same_fields(a: Field[], b: Field[]): bool {
-  if (a.len() != b.len()) {
+  if a.len() != b.len() {
     return false;
   }
   for i in 0..a.len() {
-    if (a[i].name != b[i].name || !semtypes.equal(a[i].ty, b[i].ty)) {
+    if a[i].name != b[i].name || !semtypes.equal(a[i].ty, b[i].ty) {
       return false;
     }
   }
@@ -493,30 +493,30 @@ function same_fields(a: Field[], b: Field[]): bool {
 function enums_error(records: Records, enums: Enums, first: i32): string {
   for i in first..enums.list.len() {
     let e = enums.list[i];
-    if (!indexed(e)) {
+    if !indexed(e) {
       let why = enum_identity_error(e);
-      if (why != "") {
+      if why != "" {
         return why;
       }
     }
     let same = enums.types.find(e.ty);
-    if (same >= 0 && same != i) {
+    if same >= 0 && same != i {
       return "duplicate enum schema";
     }
-    if (!indexed(e)) {
+    if !indexed(e) {
       let why = own_variants_error(e.variants, variant_names(e.variants));
-      if (why != "") {
+      if why != "" {
         return why;
       }
     }
     for v in e.variants {
       let why = nested_error(v.fields, records, enums);
-      if (why != "") {
+      if why != "" {
         return why;
       }
     }
     let why = layout_error(e, records);
-    if (why != "") {
+    if why != "" {
       return why;
     }
   }
@@ -525,9 +525,9 @@ function enums_error(records: Records, enums: Enums, first: i32): string {
 
 pub function verify(records: Records, enums: Enums): string {
   let both = checked_together(records, enums);
-  let why = records_error(records, enums, if (both) { records.start.len } else { 0 });
-  if (why != "") {
+  let why = records_error(records, enums, if both { records.start.len } else { 0 });
+  if why != "" {
     return why;
   }
-  return enums_error(records, enums, if (both) { enums.start.len } else { 0 });
+  return enums_error(records, enums, if both { enums.start.len } else { 0 });
 }

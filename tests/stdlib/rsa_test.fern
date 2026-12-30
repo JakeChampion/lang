@@ -58,7 +58,7 @@ function message(): u8[] {
 }
 
 function pkcs1(n: string, h: sha2.Hash, msg: u8[], sig: string): bool {
-  match (rsa.public_key(__codec_bytes(hex.decode(n)), __codec_bytes(hex.decode("010001")))) {
+  match rsa.public_key(__codec_bytes(hex.decode(n)), __codec_bytes(hex.decode("010001"))) {
     Ok(k) => {
       return k.verify_pkcs1v15(h, msg, __codec_bytes(hex.decode(sig)));
     },
@@ -70,7 +70,7 @@ function pkcs1(n: string, h: sha2.Hash, msg: u8[], sig: string): bool {
 }
 
 function pss(n: string, h: sha2.Hash, msg: u8[], sig: string): bool {
-  match (rsa.public_key(__codec_bytes(hex.decode(n)), __codec_bytes(hex.decode("010001")))) {
+  match rsa.public_key(__codec_bytes(hex.decode(n)), __codec_bytes(hex.decode("010001"))) {
     Ok(k) => {
       return k.verify_pss(h, msg, __codec_bytes(hex.decode(sig)));
     },
@@ -123,28 +123,28 @@ function test_pss_2049_sha512(): test.TestOutcome {
 
 function test_refusals(): test.TestOutcome {
   let other = "fern rsa verification!".bytes();
-  if (pkcs1(k2048_n(), sha2.Sha256, other, k2048_pkcs1_sha256()) || pss(k2048_n(), sha2.Sha256, other, k2048_pss_sha256())) {
+  if pkcs1(k2048_n(), sha2.Sha256, other, k2048_pkcs1_sha256()) || pss(k2048_n(), sha2.Sha256, other, k2048_pss_sha256()) {
     return test.fail("a signature over another message verified");
   }
   let flipped = __codec_bytes(hex.decode(k2048_pss_sha256()));
   flipped = flipped.with(100, flipped[100] ^ 1 as u8);
-  if (pss(k2048_n(), sha2.Sha256, message(), hex.encode(flipped))) {
+  if pss(k2048_n(), sha2.Sha256, message(), hex.encode(flipped)) {
     return test.fail("a flipped bit verified");
   }
-  if (pss(k2048_n(), sha2.Sha256, message(), k2048_pkcs1_sha256()) || pkcs1(k2048_n(), sha2.Sha256, message(), k2048_pss_sha256())) {
+  if pss(k2048_n(), sha2.Sha256, message(), k2048_pkcs1_sha256()) || pkcs1(k2048_n(), sha2.Sha256, message(), k2048_pss_sha256()) {
     return test.fail("a signature verified under the other scheme");
   }
-  if (pkcs1(k2048_n(), sha2.Sha384, message(), k2048_pkcs1_sha256()) || pss(k2048_n(), sha2.Sha512, message(), k2048_pss_sha256())) {
+  if pkcs1(k2048_n(), sha2.Sha384, message(), k2048_pkcs1_sha256()) || pss(k2048_n(), sha2.Sha512, message(), k2048_pss_sha256()) {
     return test.fail("a signature verified under the other digest");
   }
-  if (pkcs1(k2048_n(), sha2.Sha256, message(), "00" + k2048_pkcs1_sha256()) || pkcs1(k2049_n(), sha2.Sha256, message(), k2048_pkcs1_sha256())) {
+  if pkcs1(k2048_n(), sha2.Sha256, message(), "00" + k2048_pkcs1_sha256()) || pkcs1(k2049_n(), sha2.Sha256, message(), k2048_pkcs1_sha256()) {
     return test.fail("a signature of the wrong length verified");
   }
   return test.pass();
 }
 
 function key_refusal(n: string, e: string): string {
-  match (rsa.public_key(__codec_bytes(hex.decode(n)), __codec_bytes(hex.decode(e)))) {
+  match rsa.public_key(__codec_bytes(hex.decode(n)), __codec_bytes(hex.decode(e))) {
     Ok(k) => {
       return "accepted";
     },
@@ -156,12 +156,12 @@ function key_refusal(n: string, e: string): string {
 }
 
 function test_bad_keys(): test.TestOutcome {
-  match (rsa.public_key(__codec_bytes(hex.decode("c3")), __codec_bytes(hex.decode("010001")))) {
+  match rsa.public_key(__codec_bytes(hex.decode("c3")), __codec_bytes(hex.decode("010001"))) {
     Ok(k) => {
       return test.fail("an 8-bit modulus was accepted");
     },
     Err(e) => {
-      if (e.message() != "rsa: the modulus is 8 bits, want at least 1024") {
+      if e.message() != "rsa: the modulus is 8 bits, want at least 1024" {
         return test.fail(e.message());
       }
     }
@@ -170,25 +170,25 @@ function test_bad_keys(): test.TestOutcome {
   for i in 0..255 {
     even = even + "00";
   }
-  if (key_refusal(even, "010001") != "rsa: the modulus is even") {
+  if key_refusal(even, "010001") != "rsa: the modulus is even" {
     return test.fail("an even modulus was accepted");
   }
   let bad_exponent = "rsa: the exponent must be odd, at least 3 and at most 31 bits";
-  if (key_refusal(k2048_n(), "010000") != bad_exponent) {
+  if key_refusal(k2048_n(), "010000") != bad_exponent {
     return test.fail("an even exponent was accepted");
   }
-  if (key_refusal(k2048_n(), "01") != bad_exponent) {
+  if key_refusal(k2048_n(), "01") != bad_exponent {
     return test.fail("an exponent of 1 was accepted");
   }
-  if (key_refusal(k2048_n(), "80000001") != bad_exponent) {
+  if key_refusal(k2048_n(), "80000001") != bad_exponent {
     return test.fail("a 32-bit exponent was accepted");
   }
-  if (key_refusal(k2048_n(), "7fffffff") != "accepted") {
+  if key_refusal(k2048_n(), "7fffffff") != "accepted" {
     return test.fail("a 31-bit exponent was refused");
   }
   let huge = "c3";
   let i = 0;
-  while (i < 2049) {
+  while i < 2049 {
     huge += "00";
     i += 1;
   }
@@ -236,13 +236,13 @@ function oaep_key_with(d: string, p: string, q: string, qinv: string): Result[rs
 function test_crt_coefficient(): test.TestOutcome {
   let got: string[] = [];
   for qinv in [OAEP_QINV, "", "01", OAEP_P, "00" + OAEP_QINV] {
-    let k = match (oaep_key_with(OAEP_D, OAEP_P, OAEP_Q, qinv)) {
+    let k = match oaep_key_with(OAEP_D, OAEP_P, OAEP_Q, qinv) {
       Ok(k) => k,
       Err(e) => {
         return test.fail(e.message());
       },
     };
-    let m = match (k.decrypt_oaep(sha2.Hash.Sha256, __codec_bytes(hex.decode(OAEP_C)), OAEP_LABEL.as_bytes())) {
+    let m = match k.decrypt_oaep(sha2.Hash.Sha256, __codec_bytes(hex.decode(OAEP_C)), OAEP_LABEL.as_bytes()) {
       Ok(m) => hex.encode(m),
       Err(e) => e.message(),
     };
@@ -252,27 +252,27 @@ function test_crt_coefficient(): test.TestOutcome {
 }
 
 function decrypted(c: string, label: string): string {
-  let k = match (oaep_key(OAEP_D, OAEP_P, OAEP_Q)) {
+  let k = match oaep_key(OAEP_D, OAEP_P, OAEP_Q) {
     Ok(k) => k,
     Err(e) => {
       return e.message();
     },
   };
-  return match (k.decrypt_oaep(sha2.Hash.Sha256, __codec_bytes(hex.decode(c)), label.as_bytes())) {
+  return match k.decrypt_oaep(sha2.Hash.Sha256, __codec_bytes(hex.decode(c)), label.as_bytes()) {
     Ok(m) => hex.encode(m),
     Err(e) => e.message(),
   };
 }
 
 function test_oaep_decrypt(): test.TestOutcome {
-  if (decrypted(OAEP_C, OAEP_LABEL) != OAEP_MSG) {
+  if decrypted(OAEP_C, OAEP_LABEL) != OAEP_MSG {
     return test.fail("the ciphertext of the cryptography package");
   }
   return test.assert_eq(decrypted(OAEP_C_SEEDED, OAEP_LABEL), OAEP_MSG);
 }
 
 function seeded(msg: [u8]): string {
-  let k = match (oaep_key(OAEP_D, OAEP_P, OAEP_Q)) {
+  let k = match oaep_key(OAEP_D, OAEP_P, OAEP_Q) {
     Ok(k) => k,
     Err(e) => {
       return e.message();
@@ -280,18 +280,18 @@ function seeded(msg: [u8]): string {
   };
   let seed = __alloc_u8(32);
   let i = 0;
-  while (i < 32) {
+  while i < 32 {
     seed = seed.with(i, 0xa5 as u8);
     i += 1;
   }
-  return match (k.public_key().encrypt_oaep(sha2.Hash.Sha256, seed, msg, OAEP_LABEL.as_bytes())) {
+  return match k.public_key().encrypt_oaep(sha2.Hash.Sha256, seed, msg, OAEP_LABEL.as_bytes()) {
     Ok(c) => hex.encode(c),
     Err(e) => e.message(),
   };
 }
 
 function test_oaep_encrypt(): test.TestOutcome {
-  if (seeded(__codec_bytes(hex.decode(OAEP_MSG))) != OAEP_C_SEEDED) {
+  if seeded(__codec_bytes(hex.decode(OAEP_MSG))) != OAEP_C_SEEDED {
     return test.fail("the seeded ciphertext");
   }
   return test.assert_eq(seeded(__alloc_u8(63)), "rsa: the message is too long for the key");
@@ -315,7 +315,7 @@ function test_oaep_refusals(): test.TestOutcome {
 }
 
 function key_error(d: string, p: string, q: string): string {
-  return match (oaep_key(d, p, q)) {
+  return match oaep_key(d, p, q) {
     Ok(_) => "ok",
     Err(e) => e.message(),
   };
@@ -342,13 +342,13 @@ function test_private_key_refusals(): test.TestOutcome {
 function test_private_key_forms(): test.TestOutcome {
   let got: string[] = [];
   for (d, p, q) in [("0000" + OAEP_D, "00" + OAEP_P, "000000" + OAEP_Q), (OAEP_D, OAEP_Q, OAEP_P)] {
-    let k = match (oaep_key(d, p, q)) {
+    let k = match oaep_key(d, p, q) {
       Ok(k) => k,
       Err(e) => {
         return test.fail(e.message());
       },
     };
-    got = got.append(match (k.decrypt_oaep(sha2.Hash.Sha256, __codec_bytes(hex.decode(OAEP_C)), OAEP_LABEL.as_bytes())) {
+    got = got.append(match k.decrypt_oaep(sha2.Hash.Sha256, __codec_bytes(hex.decode(OAEP_C)), OAEP_LABEL.as_bytes()) {
       Ok(m) => hex.encode(m),
       Err(e) => e.message(),
     });
@@ -380,7 +380,7 @@ function main(): i32 {
 }
 
 function __codec_bytes(value: Result[u8[], codec.DecodeError]): u8[] {
-  match (value) {
+  match value {
     Ok(bytes) => {
       return bytes;
     },

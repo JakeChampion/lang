@@ -109,11 +109,11 @@ function opened(dev: Device, m: tune.Model, i: i32): Option[Opened] {
     return None;
   };
   let picture = tags.picture(deck.bytes);
-  if (picture.len() == 0) {
+  if picture.len() == 0 {
     picture = folder_picture(dev, m, path);
   }
   let art: Option[draw.Image] = None;
-  if (picture.len() > 0) {
+  if picture.len() > 0 {
     art = dev.decode(picture, ART, ART);
   }
   let told = tags.read(deck.bytes);
@@ -124,7 +124,7 @@ function opened(dev: Device, m: tune.Model, i: i32): Option[Opened] {
 // is false for a format that the player does not write, and for a file
 // that the phone does not let the app write.
 function wrote_tags(dev: Device, m: tune.Model, i: i32): bool {
-  if (i < 0 || i >= m.tracks.len()) {
+  if i < 0 || i >= m.tracks.len() {
     return false;
   }
   let t = tune.retitled(m.tracks[i], m.draft);
@@ -140,12 +140,12 @@ function wrote_tags(dev: Device, m: tune.Model, i: i32): bool {
 function lyrics(dev: Device, path: string, words: string): tune.Line[] {
   let cut = path.len();
   for k in 0..path.len() {
-    if (path[k] == b'.') {
+    if path[k] == b'.' {
       cut = k;
     }
   }
   if let Ok(text) = utf8.from_bytes(dev.read(path.take(cut).to_owned() + ".lrc")) {
-    if (text.len() > 0) {
+    if text.len() > 0 {
       return library.lrc(text);
     }
   }
@@ -165,10 +165,10 @@ function loaded(dev: Device, own m: tune.Model, i: i32, follow: bool): Player {
   };
   let Opened { deck, art, lyrics: words, gain } = o;
   let sound = m.sound;
-  if (!follow || sound.ptr == 0 as usize || sound.rate != deck.rate || sound.channels != deck.channels) {
+  if !follow || sound.ptr == 0 as usize || sound.rate != deck.rate || sound.channels != deck.channels {
     dev.close(m.sound);
     sound = dev.open(deck.rate, deck.channels);
-    if (sound.ptr == 0 as usize) {
+    if sound.ptr == 0 as usize {
       return wrap(tune.update(tune.Model { ...m, sound: sound, pending: [] }, tune.Failed("The phone gave no sound")));
     }
     dev.start(sound);
@@ -188,7 +188,7 @@ function followed(dev: Device, own m: tune.Model, own incoming: Option[Incoming]
   let Some(v) = voice else {
     return loaded(dev, m, i, true);
   };
-  if (track != i) {
+  if track != i {
     return loaded(dev, m, i, true);
   }
   let at = v.deck.position_ms();
@@ -201,7 +201,7 @@ function sought(dev: Device, own m: tune.Model, own deck: Option[engine.Voice], 
   };
   dev.pause(m.sound);
   dev.flush(m.sound);
-  if (m.playing) {
+  if m.playing {
     dev.start(m.sound);
   }
   let moved = d.seek(part);
@@ -214,7 +214,7 @@ function sought(dev: Device, own m: tune.Model, own deck: Option[engine.Voice], 
 // The player after the device did `want`.
 function done(dev: Device, own p: Player, want: tune.Want): Player {
   let Player { model: m, deck, incoming } = p;
-  match (want) {
+  match want {
     tune.Load(i) => {
       return loaded(dev, m, i, false);
     },
@@ -233,7 +233,7 @@ function done(dev: Device, own p: Player, want: tune.Want): Player {
       return sought(dev, m, deck, part);
     },
     tune.Scan => {
-      if (m.folder.len() > 0) {
+      if m.folder.len() > 0 {
         let folder = [m.folder];
         return Player { model: tune.update(m, tune.Walk(folder)), deck: deck, incoming: incoming };
       }
@@ -252,7 +252,7 @@ function done(dev: Device, own p: Player, want: tune.Want): Player {
     },
     tune.WriteTags(i) => {
       let ok = wrote_tags(dev, m, i);
-      if (!ok && m.asking != i && i >= 0 && i < m.tracks.len() && dev.ask_write(m.tracks[i].path)) {
+      if !ok && m.asking != i && i >= 0 && i < m.tracks.len() && dev.ask_write(m.tracks[i].path) {
         return Player { model: tune.update(m, tune.Asking(i)), deck: deck, incoming: incoming };
       }
       return Player { model: tune.update(m, tune.Retagged(i, ok)), deck: deck, incoming: incoming };
@@ -290,7 +290,7 @@ const ART: i32 = 720;
 function folder_picture(dev: Device, m: tune.Model, path: string): u8[] {
   let dir = tune.dir_of(path);
   for p in m.pictures {
-    if (tune.dir_of(p) == dir) {
+    if tune.dir_of(p) == dir {
       return dev.read(p);
     }
   }
@@ -335,15 +335,15 @@ function sized(w: i32, h: i32): bool {
 // The picture of bytes of `cover_bytes`: None for bytes that are not one,
 // and Some(None) for an album that has no picture.
 function cover_image(bytes: u8[]): Option[Option[draw.Image]] {
-  if (bytes.len() < 8) {
+  if bytes.len() < 8 {
     return None;
   }
   let w = wire.le(bytes, 0, 4) as i32;
   let h = wire.le(bytes, 4, 4) as i32;
-  if (w == 0 && h == 0 && bytes.len() == 8) {
+  if w == 0 && h == 0 && bytes.len() == 8 {
     return Some(None);
   }
-  if (!sized(w, h) || bytes.len() != 8 + w * h * 4) {
+  if !sized(w, h) || bytes.len() != 8 + w * h * 4 {
     return None;
   }
   let pixels: u8[] = [];
@@ -357,10 +357,10 @@ function cover_image(bytes: u8[]): Option[Option[draw.Image]] {
 // image file of its directory, at the size of a row.
 function cover_from(dev: Device, m: tune.Model, path: string): Option[draw.Image] {
   let bytes = library.picture(dev.size(path), (at: i64, n: i32): u8[] => dev.part(path, at, n));
-  if (bytes.len() == 0) {
+  if bytes.len() == 0 {
     bytes = folder_picture(dev, m, path);
   }
-  if (bytes.len() == 0) {
+  if bytes.len() == 0 {
     return None;
   }
   return dev.decode(bytes, THUMB, THUMB);
@@ -378,11 +378,11 @@ function covered(dev: Device, own m: tune.Model): tune.Model {
   let next = tune.Model { ...m, wanted: left };
   let key = "";
   for t in next.tracks {
-    if (t.path == path) {
+    if t.path == path {
       key = tune.album_key(t.by, t.album);
     }
   }
-  if (key.len() == 0 || tune.knows_cover(next, key)) {
+  if key.len() == 0 || tune.knows_cover(next, key) {
     return next;
   }
   let name = cover_name(key);
@@ -404,17 +404,17 @@ function scanned(dev: Device, own m: tune.Model): tune.Model {
     left = left.append(m.scan[i]);
   }
   let roots = dev.roots;
-  if (m.folder.len() > 0) {
+  if m.folder.len() > 0 {
     roots = [m.folder];
   }
   let next = tune.Model { ...m, scan: left };
-  if (library.format_of(path).len() > 0) {
+  if library.format_of(path).len() > 0 {
     if let Some(t) = library.track(roots, path, dev.size(path), (at: i64, n: i32): u8[] => dev.part(path, at, n)) {
       return tune.update(next, tune.Found(t));
     }
     return next;
   }
-  if (library.other_file(path) || path.len() > 1024 || !dev.is_dir(path)) {
+  if library.other_file(path) || path.len() > 1024 || !dev.is_dir(path) {
     return next;
   }
   return listed(dev, next, path);
@@ -428,12 +428,12 @@ function exported(dev: Device, m: tune.Model, name: string): string {
     return "";
   };
   let dirs = dev.roots.drop(1).concat(dev.roots.take(1));
-  if (m.folder.len() > 0) {
+  if m.folder.len() > 0 {
     dirs = [m.folder];
   }
   for dir in dirs {
     let path = dir + "/" + name.replace("/", "-") + ".m3u";
-    if (dev.write_text(path, library.m3u_text(dir, list.paths))) {
+    if dev.write_text(path, library.m3u_text(dir, list.paths)) {
       return "Tune wrote " + path;
     }
   }
@@ -444,8 +444,8 @@ function exported(dev: Device, m: tune.Model, name: string): string {
 // `dir`, under the name of the file. A playlist that the player has stays
 // as it is.
 function imported(dev: Device, own m: tune.Model, dir: string, name: string): tune.Model {
-  let stem = name.take(name.len() - (if (name.to_lower().ends_with(".m3u8")) { 5 } else { 4 })).to_owned();
-  if (tune.playlist(m, stem).is_some()) {
+  let stem = name.take(name.len() - (if name.to_lower().ends_with(".m3u8") { 5 } else { 4 })).to_owned();
+  if tune.playlist(m, stem).is_some() {
     return m;
   }
   let Ok(text) = utf8.from_bytes(dev.read(dir + "/" + name)) else {
@@ -463,11 +463,11 @@ function listed(dev: Device, own m: tune.Model, path: string): tune.Model {
   let pictures = m.pictures;
   let lists: string[] = [];
   for name in cmp.sort(dev.names(path)) {
-    if (library.picture_name(name)) {
+    if library.picture_name(name) {
       pictures = pictures.append(path + "/" + name);
-    } else if (library.playlist_name(name)) {
+    } else if library.playlist_name(name) {
       lists = lists.append(name);
-    } else if (!name.starts_with(".")) {
+    } else if !name.starts_with(".") {
       below = below.append(path + "/" + name);
     }
   }
@@ -485,23 +485,23 @@ const SCAN_MS: i64 = 8i64;
 // A library with no file of sound gets the tunes of the player one time.
 function scanned_until(dev: Device, own m: tune.Model, until: i64): tune.Model {
   let state = scanned(dev, m);
-  while (state.scan.len() > 0 && dev.now() < until) {
+  while state.scan.len() > 0 && dev.now() < until {
     state = scanned(dev, state);
   }
-  if (state.scan.len() > 0) {
+  if state.scan.len() > 0 {
     return state;
   }
-  if (state.tracks.len() == 0 && state.folder.len() == 0 && !state.made) {
+  if state.tracks.len() == 0 && state.folder.len() == 0 && !state.made {
     let made = dev.demo();
     return tune.update(tune.Model { ...state, made: true }, tune.Files(made));
   }
   // The walk is at its end: the library loses the tracks whose files are
   // not there, and the device keeps the library when it is new.
   let whole = state;
-  if (whole.walking) {
+  if whole.walking {
     whole = tune.pruned(whole);
   }
-  if (whole.dirty) {
+  if whole.dirty {
     dev.save(library.to_text(whole.tracks));
     return tune.Model { ...whole, dirty: false };
   }
@@ -511,7 +511,7 @@ function scanned_until(dev: Device, own m: tune.Model, until: i64): tune.Model {
 // Gets the pictures of albums until the time `until`, in ns: one or more.
 function covered_until(dev: Device, own m: tune.Model, until: i64): tune.Model {
   let state = covered(dev, m);
-  while (state.wanted.len() > 0 && dev.now() < until) {
+  while state.wanted.len() > 0 && dev.now() < until {
     state = covered(dev, state);
   }
   return state;
@@ -519,7 +519,7 @@ function covered_until(dev: Device, own m: tune.Model, until: i64): tune.Model {
 
 // The samples of `all` from the sample `from`.
 pub function rest(all: i32[], from: i32): i32[] {
-  if (from <= 0) {
+  if from <= 0 {
     return all;
   }
   let out: i32[] = [];
@@ -536,11 +536,11 @@ pub function filled(own deck: engine.Voice, ready: i32[], enough: i32, speed: f6
   let out = ready;
   // The factor of a gain in dB: 2 for each 6.02 dB.
   let factor = (gain / 6.020599913279624).exp2();
-  while (out.len() < enough && !d.deck.done) {
+  while out.len() < enough && !d.deck.done {
     let (next, part) = d.pull(speed, pitch);
     d = next;
     for v in part {
-      if (gain == 0.0) {
+      if gain == 0.0 {
         out = out.append(v);
       } else {
         out = out.append(((v as f64 * factor) as i32).max(-32768).min(32767));
@@ -563,7 +563,7 @@ pub function crossed(a: [i32], b: [i32], t0: f64, t1: f64, channels: i32): i32[]
     let t = (t0 + (t1 - t0) * ((k / c) as f64 / (frames as f64))).max(0.0).min(1.0);
     let angle = t * 1.5707963267948966;
     let mine = a[k] as f64 * angle.cos();
-    let theirs = if (k < b.len()) { b[k] as f64 * angle.sin() } else { 0.0 };
+    let theirs = if k < b.len() { b[k] as f64 * angle.sin() } else { 0.0 };
     out = out.append(((mine + theirs).round() as i32).max(-32768).min(32767));
   }
   return out;
@@ -572,7 +572,7 @@ pub function crossed(a: [i32], b: [i32], t0: f64, t1: f64, channels: i32): i32[]
 // The part of the fade at `left_ms` before the end of a track, for a fade
 // of `fade_ms`.
 pub function fade_part(left_ms: i64, fade_ms: i64): f64 {
-  if (fade_ms <= 0i64) {
+  if fade_ms <= 0i64 {
     return 0.0;
   }
   return (1.0 - left_ms as f64 / (fade_ms as f64)).max(0.0).min(1.0);
@@ -581,11 +581,11 @@ pub function fade_part(left_ms: i64, fade_ms: i64): f64 {
 // The next track opened to fade in, when the track that plays is in its
 // last `fade_ms` and the next one plays at the rate of the sound.
 function fading_in(dev: Device, m: tune.Model, left_ms: i64, fade_ms: i64, own incoming: Option[Incoming]): Option[Incoming] {
-  if (incoming.is_some() || fade_ms <= 0i64 || left_ms > fade_ms) {
+  if incoming.is_some() || fade_ms <= 0i64 || left_ms > fade_ms {
     return incoming;
   }
   let next = tune.following(m);
-  if (next < 0) {
+  if next < 0 {
     return None;
   }
   let none: Option[engine.Voice] = None;
@@ -594,7 +594,7 @@ function fading_in(dev: Device, m: tune.Model, left_ms: i64, fade_ms: i64, own i
   };
   let Opened { deck, art, lyrics: words, gain } = o;
   let length = deck.duration_ms();
-  if (deck.rate != m.sound.rate || deck.channels != m.sound.channels) {
+  if deck.rate != m.sound.rate || deck.channels != m.sound.channels {
     return Some(Incoming { track: next, voice: none, pending: [], gain: gain, art: art, lyrics: words, length_ms: length });
   }
   return Some(Incoming { track: next, voice: Some(engine.voice(deck)), pending: [], gain: gain, art: art, lyrics: words, length_ms: length });
@@ -622,7 +622,7 @@ function faded(own incoming: Option[Incoming], ready: i32[], fresh: i32, t0: f64
   let Some(inc) = incoming else {
     return (None, ready);
   };
-  if (ready.len() <= fresh) {
+  if ready.len() <= fresh {
     return (Some(inc), ready);
   }
   let (next, out) = mixed(inc, ready, fresh, t0, t1, m);
@@ -633,7 +633,7 @@ function faded(own incoming: Option[Incoming], ready: i32[], fresh: i32, t0: f64
 // new rate or a new number of channels gives a new equalizer.
 pub function tuned(filters: eq.Equalizer, sound: tune.Sound, tone: i32[]): eq.Equalizer {
   let bands = tune.tone_bands(tone);
-  if (filters.rate() != sound.rate || filters.channels() != sound.channels.max(1)) {
+  if filters.rate() != sound.rate || filters.channels() != sound.channels.max(1) {
     return eq.new(sound.rate, sound.channels, bands);
   }
   let old = filters.bands();
@@ -641,7 +641,7 @@ pub function tuned(filters: eq.Equalizer, sound: tune.Sound, tone: i32[]): eq.Eq
   for i in 0..bands.len().min(old.len()) {
     same = same && old[i].db == bands[i].db;
   }
-  if (same) {
+  if same {
     return filters;
   }
   return filters.retuned(bands);
@@ -649,7 +649,7 @@ pub function tuned(filters: eq.Equalizer, sound: tune.Sound, tone: i32[]): eq.Eq
 
 // The samples `ready` with those from `from` on through the equalizer.
 pub function equalized(filters: eq.Equalizer, own ready: i32[], from: i32): (eq.Equalizer, i32[]) {
-  if (filters.flat() || from >= ready.len()) {
+  if filters.flat() || from >= ready.len() {
     return (filters, ready);
   }
   let (after, done) = filters.run(array.slice(ready, from, ready.len()));
@@ -660,14 +660,14 @@ pub function equalized(filters: eq.Equalizer, own ready: i32[], from: i32): (eq.
 // ready, gives the sound what it takes, and tells the time of the track.
 // In the last seconds of a crossfade, the next track fades in over it.
 function pumped(dev: Device, own m: tune.Model, own deck: Option[engine.Voice], own incoming: Option[Incoming]): Player {
-  if (!m.playing) {
+  if !m.playing {
     return Player { model: m, deck: deck, incoming: incoming };
   }
   let Some(first) = deck else {
     return wrap(m);
   };
   let sound = dev.rerouted(m.sound);
-  if (sound.ptr != m.sound.ptr) {
+  if sound.ptr != m.sound.ptr {
     dev.start(sound);
     m = tune.Model { ...m, sound: sound };
   }
@@ -683,17 +683,17 @@ function pumped(dev: Device, own m: tune.Model, own deck: Option[engine.Voice], 
   let kept = rest(ready, wrote);
   // The bars and the time are those of the sound that plays now, which the
   // stream holds a part of a second after the decoder gave it.
-  let bars = if (m.settings && m.tuning) { tune.fallen(m.bars, spectrum.levels(dev.recent(sound, spectrum.SIZE * sound.channels), sound.channels, sound.rate, tune.BARS)) } else { m.bars };
+  let bars = if m.settings && m.tuning { tune.fallen(m.bars, spectrum.levels(dev.recent(sound, spectrum.SIZE * sound.channels), sound.channels, sound.rate, tune.BARS)) } else { m.bars };
   let each = (sound.rate * sound.channels).max(1) as i64;
   let waiting = (kept.len() as i64 + dev.queued(sound) as i64 * (sound.channels as i64)) * (m.speed as i64) * 10i64 / each;
   let at = (d.deck.position_ms() - waiting).max(0i64);
   let length = d.deck.duration_ms();
   let ended = d.deck.done && kept.len() == 0;
   let after = tune.Model { ...m, pending: kept, at_ms: at, length_ms: length, filters: filters, bars: bars };
-  if (after.sleep_us > 0i64) {
+  if after.sleep_us > 0i64 {
     after = tune.update(after, tune.Slept(wrote as i64 * 1000000i64 / each));
   }
-  if (ended) {
+  if ended {
     return Player { model: tune.update(after, tune.Finished), deck: Some(d), incoming: inc };
   }
   return Player { model: after, deck: Some(d), incoming: inc };
@@ -704,9 +704,9 @@ function pumped(dev: Device, own m: tune.Model, own deck: Option[engine.Voice], 
 function settled(dev: Device, own p: Player, until: i64): Player {
   let Player { model, deck, incoming } = p;
   let m = model;
-  if (m.scan.len() > 0) {
+  if m.scan.len() > 0 {
     m = scanned_until(dev, m, until);
-  } else if (m.wanted.len() > 0) {
+  } else if m.wanted.len() > 0 {
     m = covered_until(dev, m, until);
   }
   return pumped(dev, m, deck, incoming);
@@ -717,7 +717,7 @@ function settled(dev: Device, own p: Player, until: i64): Player {
 // Destroy that ends its loop. A track that plays keeps the loop alive.
 pub function closed(dev: Device, own m: tune.Model): tune.Model {
   dev.close(m.sound);
-  if (!m.awake.wake.is_null()) {
+  if !m.awake.wake.is_null() {
     dev.sleep(m.awake);
   }
   dev.quit(tune.now_title(m));
@@ -741,7 +741,7 @@ function run(dev: Device, own p: Player): Player {
   let until = dev.now() + SCAN_MS * 1000000i64;
   let state = turn(dev, p, until);
   let turns = 1;
-  while (turns < 4 && state.model.wants.len() > 0) {
+  while turns < 4 && state.model.wants.len() > 0 {
     state = turn(dev, state, until);
     turns += 1;
   }
@@ -752,15 +752,15 @@ function run(dev: Device, own p: Player): Player {
 // new, and keeps the phone awake while a track plays.
 function shown(dev: Device, own m: tune.Model): tune.Model {
   let key = m.current.to_string() + "|" + m.playing.to_string();
-  if (key == m.told || m.current < 0) {
+  if key == m.told || m.current < 0 {
     return m;
   }
   let t = m.tracks[m.current];
   dev.show(tune.Now { title: t.title, artist: t.artist, album: t.album, length_ms: m.length_ms, at_ms: m.at_ms, playing: m.playing, art: m.art });
   let awake = m.awake;
-  if (m.playing && awake.wake.is_null()) {
+  if m.playing && awake.wake.is_null() {
     awake = dev.wake();
-  } else if (!m.playing && !awake.wake.is_null()) {
+  } else if !m.playing && !awake.wake.is_null() {
     dev.sleep(awake);
     awake = tune.Awake { wake: jni.Global { ref: 0 as usize }, wifi: jni.Global { ref: 0 as usize } };
   }
@@ -778,12 +778,12 @@ function stepped(dev: Device, own p: Player, msg: tune.Msg): own Player {
 // The player after `msg`. At a Resume, the activity can have a new intent,
 // and the player does its action after it.
 function step(dev: Device, own p: Player, msg: tune.Msg): own Player {
-  let returned = match (msg) {
+  let returned = match msg {
     tune.Returned => true,
     _ => false,
   };
   let out = stepped(dev, p, msg);
-  if (returned) {
+  if returned {
     for m in dev.asked() {
       out = stepped(dev, out, m);
     }

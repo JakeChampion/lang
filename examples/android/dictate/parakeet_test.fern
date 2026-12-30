@@ -39,18 +39,18 @@ function golden(name: string): Result[f32[], string] {
 }
 
 function gap(got: f32[], want: f32[], near: f32): string {
-  if (got.len() != want.len()) {
+  if got.len() != want.len() {
     return got.len().to_string() + " values, not " + want.len().to_string();
   }
   let worst = 0.0f32;
   for i in 0..got.len() {
     worst = worst.max((got[i] - want[i]).abs());
   }
-  return if (worst < near) { "near" } else { "a difference of " + worst.to_string() };
+  return if worst < near { "near" } else { "a difference of " + worst.to_string() };
 }
 
 function told(r: Result[string, string]): string {
-  return match (r) {
+  return match r {
     Ok(text) => text,
     Err(text) => text,
   };

@@ -17,13 +17,13 @@ function text_of(b: u8[]): string {
 
 function tangle_summary(src: string): string {
   let program = 0;
-  if (literate.is_program(src)) {
+  if literate.is_program(src) {
     program = 1;
   }
   let code = 0;
   let refused = 0;
   let d = literate.parse(src);
-  match (literate.tangle(d)) {
+  match literate.tangle(d) {
     Ok(o) => {
       code = o.code.len();
     },
@@ -33,7 +33,7 @@ function tangle_summary(src: string): string {
   }
   let files = 0;
   let files_refused = 0;
-  match (literate.tangle_files(d)) {
+  match literate.tangle_files(d) {
     Ok(fs) => {
       files = fs.len();
     },
@@ -47,12 +47,12 @@ function tangle_summary(src: string): string {
 
 function main(): i32 {
   let av = args();
-  if (av.len() < 3) {
+  if av.len() < 3 {
     eprint("usage: literate_fuzz_run tangle|weave FILE");
     return 2;
   }
   let raw: u8[] = [];
-  match (read_file_bytes(av[2])) {
+  match read_file_bytes(av[2]) {
     Ok(b) => {
       raw = b;
     },
@@ -62,11 +62,11 @@ function main(): i32 {
     }
   }
   let src = text_of(raw);
-  if (av[1] == "tangle") {
+  if av[1] == "tangle" {
     print(tangle_summary(src));
     return 0;
   }
-  if (av[1] == "weave") {
+  if av[1] == "weave" {
     let text = weave.weave(src).len();
     let html = weave.weave_html(src).len();
     print("weave text " + util.i32_to_string(text) + " html " + util.i32_to_string(html));

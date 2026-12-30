@@ -83,7 +83,7 @@ pub const SHUTDOWN: i32 = 6;
 // level.
 pub function name(level: i32): string {
   let names = ["none", "light", "moderate", "severe", "critical", "emergency", "shutdown"];
-  return if (level >= 0 && level < names.len()) { names[level] } else { "unknown" };
+  return if level >= 0 && level < names.len() { names[level] } else { "unknown" };
 }
 ```
 
@@ -94,15 +94,15 @@ pub function name(level: i32): string {
 // The thermal status of the device, from NONE to SHUTDOWN. `ctx` is the
 // context of the app.
 pub function status(ctx: usize): i32 {
-  if (android.sdk_version(ctx) < 30) {
+  if android.sdk_version(ctx) < 30 {
     return NONE;
   }
   let manager = c_acquire();
-  if (manager == 0 as usize) {
+  if manager == 0 as usize {
     return NONE;
   }
   let got = c_status(manager);
   c_release(manager);
-  return if (got >= NONE && got <= SHUTDOWN) { got } else { NONE };
+  return if got >= NONE && got <= SHUTDOWN { got } else { NONE };
 }
 ```

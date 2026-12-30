@@ -6,7 +6,7 @@ enum Shape {
 }
 
 function area(s: Shape): i32 {
-  match (s) {
+  match s {
     Circle(r) => {
       return 3 * r * r;
     },

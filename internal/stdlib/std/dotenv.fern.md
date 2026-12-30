@@ -73,14 +73,14 @@ function __de_is_space(c: i32): bool {
 // The index of the "\n" that ends the line of `i`, or the length of `s`.
 function __de_line_end(s: string, i: i32): i32 {
   let n = s.len();
-  while (i < n && s[i] != 10) {
+  while i < n && s[i] != 10 {
     i += 1;
   }
   return i;
 }
 
 function __de_skip_space(s: string, a: i32, b: i32): i32 {
-  while (a < b && __de_is_space(s[a] as i32)) {
+  while a < b && __de_is_space(s[a] as i32) {
     a += 1;
   }
   return a;
@@ -88,7 +88,7 @@ function __de_skip_space(s: string, a: i32, b: i32): i32 {
 
 function __de_trimmed(s: string, a: i32, b: i32): string {
   a = __de_skip_space(s, a, b);
-  while (b > a && __de_is_space(s[b - 1] as i32)) {
+  while b > a && __de_is_space(s[b - 1] as i32) {
     b -= 1;
   }
   return slice_unchecked(s, a, b) + "";
@@ -98,11 +98,11 @@ function __de_trimmed(s: string, a: i32, b: i32): string {
 // double-quoted value makes the next byte a literal.
 function __de_close(s: string, i: i32, quote: u8): i32 {
   let n = s.len();
-  while (i < n) {
-    if (s[i] == quote) {
+  while i < n {
+    if s[i] == quote {
       return i;
     }
-    if (quote == 34 && s[i] == 92) {
+    if quote == 34 && s[i] == 92 {
       i += 1;
     }
     i += 1;
@@ -114,8 +114,8 @@ function __de_close(s: string, i: i32, quote: u8): i32 {
 // starts a comment only at the start of the value or after white space.
 function __de_comment(s: string, a: i32, b: i32): i32 {
   let i = a;
-  while (i < b) {
-    if (s[i] == 35 && (i == a || __de_is_space(s[i - 1] as i32))) {
+  while i < b {
+    if s[i] == 35 && (i == a || __de_is_space(s[i - 1] as i32)) {
       return i;
     }
     i += 1;
@@ -126,20 +126,20 @@ function __de_comment(s: string, a: i32, b: i32): i32 {
 function __de_unescape(s: string): string {
   let out: u8[] = [];
   let i = 0;
-  while (i < s.len()) {
-    if (s[i] == 92 && i + 1 < s.len()) {
+  while i < s.len() {
+    if s[i] == 92 && i + 1 < s.len() {
       let n = s[i + 1] as i32;
-      if (n == 110) {
+      if n == 110 {
         out = out.append(10 as u8);
-      } else if (n == 116) {
+      } else if n == 116 {
         out = out.append(9 as u8);
-      } else if (n == 114) {
+      } else if n == 114 {
         out = out.append(13 as u8);
-      } else if (n == 92) {
+      } else if n == 92 {
         out = out.append(92 as u8);
-      } else if (n == 34) {
+      } else if n == 34 {
         out = out.append(34 as u8);
-      } else if (n == 39) {
+      } else if n == 39 {
         out = out.append(39 as u8);
       } else {
         out = out.append(92 as u8);
@@ -158,14 +158,14 @@ function __de_unescape(s: string): string {
 // is the end of the line of `a`.
 function __de_value(s: string, a: i32, eol: i32): (string, i32) {
   a = __de_skip_space(s, a, eol);
-  if (a < eol && (s[a] == 34 || s[a] == 39)) {
+  if a < eol && (s[a] == 34 || s[a] == 39) {
     let close = __de_close(s, a + 1, s[a]);
-    if (close >= 0) {
+    if close >= 0 {
       let end = __de_line_end(s, close);
       let rest = __de_skip_space(s, close + 1, end);
-      if (rest == end || s[rest] == 35) {
+      if rest == end || s[rest] == 35 {
         let body = slice_unchecked(s, a + 1, close) + "";
-        if (s[a] == 34) {
+        if s[a] == 34 {
           return (__de_unescape(body), end + 1);
         }
         return (body, end + 1);
@@ -184,25 +184,25 @@ pub function parse(s: string): Map[string, string] {
   let m: Map[string, string] = map_new(8);
   let n = s.len();
   let i = 0;
-  while (i < n) {
+  while i < n {
     let eol = __de_line_end(s, i);
     let a = __de_skip_space(s, i, eol);
     i = eol + 1;
-    if (a == eol || s[a] == 35) {
+    if a == eol || s[a] == 35 {
       continue;
     }
-    if (slice_unchecked(s, a, eol).starts_with("export ")) {
+    if slice_unchecked(s, a, eol).starts_with("export ") {
       a = __de_skip_space(s, a + 7, eol);
     }
     let eq = a;
-    while (eq < eol && s[eq] != 61) {
+    while eq < eol && s[eq] != 61 {
       eq += 1;
     }
-    if (eq == eol) {
+    if eq == eol {
       continue;
     }
     let key = __de_trimmed(s, a, eq);
-    if (key.len() == 0) {
+    if key.len() == 0 {
       continue;
     }
     let (val, next) = __de_value(s, eq + 1, eol);

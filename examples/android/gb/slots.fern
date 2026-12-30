@@ -16,7 +16,7 @@ pub function empty(): Slot {
 
 // The end of the name of the file of the state `k`, and of its picture.
 pub function state_end(k: i32): string {
-  return if (k == 0) { ".state" } else { ".state" + (k + 1).to_string() };
+  return if k == 0 { ".state" } else { ".state" + (k + 1).to_string() };
 }
 
 pub function picture_end(k: i32): string {
@@ -53,7 +53,7 @@ pub function picture(m: console.Console, now: i64, step: i32): u8[] {
 // The slot of the file `bytes` of a picture. A file that is not whole gives
 // a slot with no picture.
 pub function slot(bytes: u8[]): Slot {
-  if (bytes.len() < HEAD) {
+  if bytes.len() < HEAD {
     return empty();
   }
   let w = bytes[0] as i32 | bytes[1] as i32 << 8;
@@ -62,7 +62,7 @@ pub function slot(bytes: u8[]): Slot {
   for k in 0..8 {
     at |= bytes[4 + k] as i64 << (k * 8) as i64;
   }
-  if (bytes.len() != HEAD + w * h * 2) {
+  if bytes.len() != HEAD + w * h * 2 {
     return Slot { ...empty(), full: true, at: at };
   }
   return Slot { full: true, w: w, h: h, at: at, pixels: bytes };
@@ -77,18 +77,18 @@ pub function pixel(s: Slot, x: i32, y: i32): i32 {
 // How long ago `at` is at `now`.
 pub function age(at: i64, now: i64): string {
   let minutes = (now - at) / 60i64;
-  if (at == 0i64) {
+  if at == 0i64 {
     return "KEPT";
   }
-  if (minutes < 1i64) {
+  if minutes < 1i64 {
     return "NOW";
   }
-  if (minutes < 60i64) {
+  if minutes < 60i64 {
     return minutes.to_string() + " MIN AGO";
   }
-  if (minutes < 1440i64) {
+  if minutes < 1440i64 {
     return (minutes / 60i64).to_string() + " H AGO";
   }
   let days = minutes / 1440i64;
-  return days.to_string() + (if (days == 1i64) { " DAY AGO" } else { " DAYS AGO" });
+  return days.to_string() + (if days == 1i64 { " DAY AGO" } else { " DAYS AGO" });
 }

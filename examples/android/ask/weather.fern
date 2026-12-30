@@ -26,7 +26,7 @@ pub function address(p: Place): string {
 }
 
 function text_at(doc: json.JsonValue, path: string): string {
-  return match (json.pointer(doc, path)) {
+  return match json.pointer(doc, path) {
     Some(json.JString(text)) => text,
     Some(json.JNumber(n)) => n,
     _ => "",
@@ -38,13 +38,13 @@ pub function place_of(body: string): Option[Place] {
   let doc = json.parse(body).ok()?;
   let latitude = text_at(doc, "/results/0/latitude");
   let longitude = text_at(doc, "/results/0/longitude");
-  if (latitude == "" || longitude == "") {
+  if latitude == "" || longitude == "" {
     return None;
   }
   let parts: string[] = [];
   for key in ["name", "admin1", "country"] {
     let part = text_at(doc, "/results/0/" + key);
-    if (part != "" && !parts.contains(part)) {
+    if part != "" && !parts.contains(part) {
       parts = parts.append(part);
     }
   }
@@ -55,11 +55,11 @@ pub function place_of(body: string): Option[Place] {
 pub function sky(code: string): string {
   let n = code.parse[f64]().unwrap_or(-1.0) as i32;
   let groups = [(0, "clear sky"), (2, "partly cloudy"), (3, "overcast"), (48, "fog"), (57, "drizzle"), (67, "rain"), (77, "snow"), (82, "rain showers"), (86, "snow showers"), (99, "thunderstorm")];
-  if (n < 0) {
+  if n < 0 {
     return "unknown";
   }
   for (most, words) in groups {
-    if (n <= most) {
+    if n <= most {
       return words;
     }
   }
@@ -77,7 +77,7 @@ function whole(n: string): string {
 // The date `iso` of the service with its day, such as Friday 2026-12-25.
 // A model that gets no day can write a wrong one.
 function with_day(iso: string): string {
-  return match (time.date_parse_iso(iso)) {
+  return match time.date_parse_iso(iso) {
     Ok(d) => d.weekday_name() + " " + iso,
     Err(_) => iso,
   };
@@ -88,7 +88,7 @@ function with_day(iso: string): string {
 pub function told(name: string, body: string): Option[string] {
   let doc = json.parse(body).ok()?;
   let now = text_at(doc, "/current/temperature_2m");
-  if (now == "") {
+  if now == "" {
     return None;
   }
   let lines = ["Weather in " + name + " now: " + sky(text_at(doc, "/current/weather_code")) + ", " + whole(now) + " C, feels like " + whole(text_at(doc, "/current/apparent_temperature")) + " C, wind " + whole(text_at(doc, "/current/wind_speed_10m")) + " km/h, humidity " + whole(text_at(doc, "/current/relative_humidity_2m")) + "%."];
@@ -96,7 +96,7 @@ pub function told(name: string, body: string): Option[string] {
   for i in 0..3 {
     let at = "/" + i.to_string();
     let high = text_at(doc, "/daily/temperature_2m_max" + at);
-    if (high != "") {
+    if high != "" {
       lines = lines.append(labels[i] + " (" + with_day(text_at(doc, "/daily/time" + at)) + "): " + sky(text_at(doc, "/daily/weather_code" + at)) + ", high " + whole(high) + " C, low " + whole(text_at(doc, "/daily/temperature_2m_min" + at)) + " C, chance of rain or snow " + whole(text_at(doc, "/daily/precipitation_probability_max" + at)) + "%.");
     }
   }

@@ -22,11 +22,11 @@ function goldens(): test.TestOutcome {
     let Ok(bytes) = hex.decode(v.bytes) else {
       return test.fail("fixture");
     };
-    let result = if (v.gapless) { mp3.decode(bytes, pcm.default_limits()) } else { mp3.decode_raw(bytes, pcm.default_limits()) };
+    let result = if v.gapless { mp3.decode(bytes, pcm.default_limits()) } else { mp3.decode_raw(bytes, pcm.default_limits()) };
     let Ok(decoded) = result else {
       return test.fail("decode " + v.name);
     };
-    if (decoded.sample_rate != v.rate || decoded.channels != v.channels || decoded.samples.len() != v.samples || sum(decoded.samples) != v.crc) {
+    if decoded.sample_rate != v.rate || decoded.channels != v.channels || decoded.samples.len() != v.samples || sum(decoded.samples) != v.crc {
       return test.fail("reference PCM " + v.name);
     }
   }
@@ -44,13 +44,13 @@ function streaming(): test.TestOutcome {
     let buffer = spectral.zeros(2305).with(2304, 123.0f32);
     let output: f32[] = [];
     let at = 0;
-    while (at < bytes.len()) {
+    while at < bytes.len() {
       let (next, result) = state.decode_frame_into(bytes, at, buffer, pcm.default_limits());
       state = next;
       let Ok(frame) = result else {
         return test.fail("stream frame");
       };
-      if (frame.needs_history || frame.frames == 0 || frame.samples[2304] != 123.0f32 || state.reservoir.len() > 511) {
+      if frame.needs_history || frame.frames == 0 || frame.samples[2304] != 123.0f32 || state.reservoir.len() > 511 {
         return test.fail("stream state or tail");
       }
       let mp3.Frame { samples, frames, channels, bytes_read, sample_rate: _, needs_history: _ } = frame;
@@ -60,7 +60,7 @@ function streaming(): test.TestOutcome {
       buffer = samples;
       at += bytes_read;
     }
-    if (output.len() != v.samples || sum(output) != v.crc) {
+    if output.len() != v.samples || sum(output) != v.crc {
       return test.fail("stream output " + v.name);
     }
   }
@@ -86,19 +86,19 @@ function metadata(): test.TestOutcome {
     let Ok(decoded) = mp3.decode_raw(data, pcm.default_limits()) else {
       return test.fail("metadata skip");
     };
-    if (sum(decoded.samples) != v.crc) {
+    if sum(decoded.samples) != v.crc {
       return test.fail("metadata PCM");
     }
   }
   let bad = id3.with(13, 0).concat(bytes);
-  match (mp3.decode_raw(bad, pcm.default_limits())) {
+  match mp3.decode_raw(bad, pcm.default_limits()) {
     Err(pcm.Header) => {},
     _ => {
       return test.fail("invalid ID3 footer");
     }
   }
   let oversized = id3.with(6, 127).concat(bytes);
-  match (mp3.decode_raw(oversized, pcm.default_limits())) {
+  match mp3.decode_raw(oversized, pcm.default_limits()) {
     Err(pcm.Truncated) => {},
     _ => {
       return test.fail("ID3 bounds");
@@ -112,10 +112,10 @@ function metadata(): test.TestOutcome {
     let Ok(track) = mp3.inspect_track(data, pcm.default_limits()) else {
       return test.fail("gapless metadata");
     };
-    if (track.skip_frames < 529 || track.padding_frames < 0 || track.declared_frames == 0u32 || track.data_offset == 0) {
+    if track.skip_frames < 529 || track.padding_frames < 0 || track.declared_frames == 0u32 || track.data_offset == 0 {
       return test.fail("gapless boundaries");
     }
-    if (index == 14 && (track.skip_frames != 529 || track.padding_frames != 0)) {
+    if index == 14 && (track.skip_frames != 529 || track.padding_frames != 0) {
       return test.fail("zero-padding metadata");
     }
     let Ok(gapless) = mp3.decode(data, pcm.default_limits()) else {
@@ -126,7 +126,7 @@ function metadata(): test.TestOutcome {
     };
     let begin = track.skip_frames * track.channels;
     let end = raw.samples.len() - track.padding_frames * track.channels;
-    if (sum(raw.samples[begin:end]) != sum(gapless.samples)) {
+    if sum(raw.samples[begin:end]) != sum(gapless.samples) {
       return test.fail("gapless PCM bounds");
     }
   }
@@ -139,11 +139,11 @@ function private_bits(): test.TestOutcome {
     return test.fail("fixture");
   };
   let at = 0;
-  while (at < bytes.len()) {
+  while at < bytes.len() {
     let Ok(h) = mp3.inspect(bytes, at, pcm.default_limits()) else {
       return test.fail("header");
     };
-    if (h.version != 1 || h.channels != 2 || h.crc) {
+    if h.version != 1 || h.channels != 2 || h.crc {
       return test.fail("private bit fixture");
     }
     bytes = bytes.with(at + 5, bytes[at + 5] | 112u8);
@@ -168,18 +168,18 @@ function priming(): test.TestOutcome {
   let Ok(frame) = result else {
     return test.fail("priming frame");
   };
-  if (!frame.needs_history || frame.frames != 0 || state.reservoir.len() == 0) {
+  if !frame.needs_history || frame.frames != 0 || state.reservoir.len() == 0 {
     return test.fail("missing bit reservoir");
   }
   at += frame.bytes_read;
   let ready = false;
-  while (at < bytes.len()) {
+  while at < bytes.len() {
     let (next, value) = state.decode_frame(bytes, at, pcm.default_limits());
     state = next;
     let Ok(f) = value else {
       return test.fail("reservoir refill");
     };
-    if (!f.needs_history) {
+    if !f.needs_history {
       ready = true;
       break;
     }
@@ -198,7 +198,7 @@ function rejects(): test.TestOutcome {
   };
   for count in 0..h.bytes {
     let (_, result) = mp3.decoder().decode_frame(bytes[:count], 0, pcm.default_limits());
-    match (result) {
+    match result {
       Err(_) => {},
       _ => {
         return test.fail("truncated frame");
@@ -206,39 +206,39 @@ function rejects(): test.TestOutcome {
     }
   }
   let (_, crc) = mp3.decoder().decode_frame(bytes.with(4, bytes[4] ^ 1u8), 0, pcm.default_limits());
-  match (crc) {
+  match crc {
     Err(pcm.Checksum) => {},
     _ => {
       return test.fail("CRC check");
     }
   }
   let (_, buffer) = mp3.decoder().decode_frame_into(bytes, 0, [], pcm.default_limits());
-  match (buffer) {
+  match buffer {
     Err(pcm.Buffer) => {},
     _ => {
       return test.fail("buffer limit");
     }
   }
   let (_, limit) = mp3.decoder().decode_frame(bytes, 0, pcm.Limits { max_input_bytes: 1000, max_samples: 1 });
-  match (limit) {
+  match limit {
     Err(pcm.Limit) => {},
     _ => {
       return test.fail("sample limit");
     }
   }
-  match (mp3.inspect(bytes.with(2, bytes[2] & 15u8), 0, pcm.default_limits())) {
+  match mp3.inspect(bytes.with(2, bytes[2] & 15u8), 0, pcm.default_limits()) {
     Err(pcm.Truncated) => {},
     _ => {
       return test.fail("free-format needs adjacent frame context");
     }
   }
-  match (mp3.inspect(bytes.with(1, bytes[1] & 249u8 | 4u8), 0, pcm.default_limits())) {
+  match mp3.inspect(bytes.with(1, bytes[1] & 249u8 | 4u8), 0, pcm.default_limits()) {
     Err(pcm.Unsupported) => {},
     _ => {
       return test.fail("Layer II scope");
     }
   }
-  match (mp3.decode(bytes, pcm.Limits { max_input_bytes: -1, max_samples: -1 })) {
+  match mp3.decode(bytes, pcm.Limits { max_input_bytes: -1, max_samples: -1 }) {
     Err(pcm.Limit) => {},
     _ => {
       return test.fail("negative limits");
@@ -260,14 +260,14 @@ function payload_mutations(): test.TestOutcome {
     let at = 4 + (seed >> 8) as i32 % (h.bytes - 4);
     let changed = bytes.with(at, bytes[at] ^ 1u8 << (seed & 7u32) as u8);
     let (state, result) = mp3.decoder().decode_frame(changed, 0, pcm.default_limits());
-    match (result) {
+    match result {
       Err(_) => {
-        if (state.reservoir.len() != 0) {
+        if state.reservoir.len() != 0 {
           return test.fail("error reset");
         }
       },
       Ok(frame) => {
-        if (frame.frames > 1152 || frame.samples.len() > 2304 || state.reservoir.len() > 511) {
+        if frame.frames > 1152 || frame.samples.len() > 2304 || state.reservoir.len() > 511 {
           return test.fail("mutation bounds");
         }
       }
@@ -287,13 +287,13 @@ function mixed_8khz(): test.TestOutcome {
   let Ok(audio) = mp3.decode_raw(bytes, pcm.default_limits()) else {
     return test.fail("8 kHz mixed blocks");
   };
-  if (audio.sample_rate != 8000 || audio.channels != 2 || audio.samples.len() * 4 != expected.len()) {
+  if audio.sample_rate != 8000 || audio.channels != 2 || audio.samples.len() * 4 != expected.len() {
     return test.fail("8 kHz format");
   }
   for i in 0..audio.samples.len() {
     let reference = f32_from_bits(wire.le(expected, i * 4, 4) as i32);
     let error = (audio.samples[i] - reference).abs();
-    if (!error.is_finite() || error > 0.000001f32) {
+    if !error.is_finite() || error > 0.000001f32 {
       return test.fail("8 kHz mixed PCM");
     }
   }
@@ -334,12 +334,12 @@ function synthesis_history(): test.TestOutcome {
     actual = synthesis.frame_history(actual, lines, channels, 2);
     kept = lines;
     for i in 0..960 {
-      if (f32_bits(expected[i]) != f32_bits(actual[i])) {
+      if f32_bits(expected[i]) != f32_bits(actual[i]) {
         return test.fail("retained synthesis history");
       }
     }
     for i in 0..output.len() {
-      if (f32_bits(reference[i]) != f32_bits(output[i])) {
+      if f32_bits(reference[i]) != f32_bits(output[i]) {
         return test.fail("channel-mode transition PCM");
       }
     }
@@ -353,13 +353,13 @@ function stream_allocations(bytes: [u8], drop_scratch: bool): (i64, i32) {
   let before = 0i64;
   let decoded = 0;
   for pass in 0..3 {
-    if (pass == 1) {
+    if pass == 1 {
       before = __heap_alloc_count();
       decoded = 0;
     }
     let at = 0;
-    while (at < bytes.len()) {
-      if (drop_scratch) {
+    while at < bytes.len() {
+      if drop_scratch {
         state = mp3.Decoder { ...state, main: [], lines: [], spectrum: [], transform: [] };
       }
       let (next, result) = state.decode_frame_into(bytes, at, buffer, pcm.default_limits());
@@ -367,7 +367,7 @@ function stream_allocations(bytes: [u8], drop_scratch: bool): (i64, i32) {
       let Ok(frame) = result else {
         return (-1i64, 0);
       };
-      if (!frame.needs_history) {
+      if !frame.needs_history {
         decoded += 1;
       }
       buffer = frame.samples;
@@ -387,16 +387,16 @@ function steady_state(): test.TestOutcome {
   let Ok(_) = result else {
     return test.fail("first frame");
   };
-  if (state.lines.len() != synthesis.FRAME_LINES || state.spectrum.len() != 1152 || state.transform.len() != 128) {
+  if state.lines.len() != synthesis.FRAME_LINES || state.spectrum.len() != 1152 || state.transform.len() != 128 {
     return test.fail("scratch arrays are not in the decoder");
   }
   let (kept, decoded) = stream_allocations(bytes, false);
   let (dropped, _) = stream_allocations(bytes, true);
-  if (kept < 0i64 || dropped < 0i64 || decoded == 0) {
+  if kept < 0i64 || dropped < 0i64 || decoded == 0 {
     return test.fail("stream frame");
   }
   // Interpreters return zero for the allocator counters.
-  if (dropped != 0i64 && dropped - kept < 4i64 * (decoded as i64)) {
+  if dropped != 0i64 && dropped - kept < 4i64 * (decoded as i64) {
     return test.fail("kept " + kept.to_string() + " and dropped " + dropped.to_string() + " allocations");
   }
   return test.pass();

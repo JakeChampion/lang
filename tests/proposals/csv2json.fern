@@ -48,9 +48,9 @@ struct Parsed { ok: bool, table: Table, err: string }
 
 function needs_quoting(cell: string): bool {
   let i = 0;
-  while (i < cell.len()) {
+  while i < cell.len() {
     let c = cell[i];
-    if (c == 44 || c == 34 || c == 10 || c == 13) {
+    if c == 44 || c == 34 || c == 10 || c == 13 {
       return true;
     }
     i += 1;
@@ -61,8 +61,8 @@ function needs_quoting(cell: string): bool {
 function quote_cell(cell: string): string {
   let buf: u8[] = [34];
   let i = 0;
-  while (i < cell.len()) {
-    if (cell[i] == 34) {
+  while i < cell.len() {
+    if cell[i] == 34 {
       buf = buf.append(34);
     }
     buf = buf.append(cell[i]);
@@ -75,17 +75,17 @@ function quote_cell(cell: string): string {
 function to_csv(t: Table): string {
   let out = "";
   let r = 0;
-  while (r < t.rows.len()) {
-    if (r > 0) {
+  while r < t.rows.len() {
+    if r > 0 {
       out += "\n";
     }
     let c = 0;
-    while (c < t.rows[r].len()) {
-      if (c > 0) {
+    while c < t.rows[r].len() {
+      if c > 0 {
         out += ",";
       }
       let cell = t.rows[r][c];
-      if (needs_quoting(cell)) {
+      if needs_quoting(cell) {
         out += quote_cell(cell);
       } else {
         out += cell;
@@ -109,11 +109,11 @@ function from_csv(text: string): Parsed {
   let in_quotes = false;
   let any = false;
   let i = 0;
-  while (i < text.len()) {
+  while i < text.len() {
     let c = text[i];
-    if (in_quotes) {
-      if (c == 34) {
-        if (i + 1 < text.len() && text[i + 1] == 34) {
+    if in_quotes {
+      if c == 34 {
+        if i + 1 < text.len() && text[i + 1] == 34 {
           buf = buf.append(34);
           i += 1;
         } else {
@@ -123,21 +123,21 @@ function from_csv(text: string): Parsed {
         buf = buf.append(c);
       }
     } else {
-      if (c == 34) {
+      if c == 34 {
         in_quotes = true;
         any = true;
-      } else if (c == 44) {
+      } else if c == 44 {
         row = row.append(unsafe { string_from_bytes_unchecked(buf) });
         buf = [];
         any = true;
-      } else if (c == 10) {
+      } else if c == 10 {
         row = row.append(unsafe { string_from_bytes_unchecked(buf) });
         buf = [];
         rows = rows.append(row);
         row = [];
         any = false;
-      } else if (c == 13) {
-        if (!(i + 1 < text.len() && text[i + 1] == 10)) {
+      } else if c == 13 {
+        if !(i + 1 < text.len() && text[i + 1] == 10) {
           buf = buf.append(c);
         }
       } else {
@@ -147,10 +147,10 @@ function from_csv(text: string): Parsed {
     }
     i += 1;
   }
-  if (in_quotes) {
+  if in_quotes {
     return fail_parse("unterminated quoted field");
   }
-  if (any || buf.len() > 0 || row.len() > 0) {
+  if any || buf.len() > 0 || row.len() > 0 {
     row = row.append(unsafe { string_from_bytes_unchecked(buf) });
     rows = rows.append(row);
   }
@@ -160,21 +160,21 @@ function from_csv(text: string): Parsed {
 function json_escape(s: string): string {
   let buf: u8[] = [];
   let i = 0;
-  while (i < s.len()) {
+  while i < s.len() {
     let c = s[i];
-    if (c == 34) {
+    if c == 34 {
       buf = buf.append(92);
       buf = buf.append(34);
-    } else if (c == 92) {
+    } else if c == 92 {
       buf = buf.append(92);
       buf = buf.append(92);
-    } else if (c == 10) {
+    } else if c == 10 {
       buf = buf.append(92);
       buf = buf.append(110);
-    } else if (c == 13) {
+    } else if c == 13 {
       buf = buf.append(92);
       buf = buf.append(114);
-    } else if (c == 9) {
+    } else if c == 9 {
       buf = buf.append(92);
       buf = buf.append(116);
     } else {
@@ -186,24 +186,24 @@ function json_escape(s: string): string {
 }
 
 function to_json(t: Table): string {
-  if (t.rows.len() == 0) {
+  if t.rows.len() == 0 {
     return "[]";
   }
   let head = t.rows[0];
   let out = "[";
   let r = 1;
-  while (r < t.rows.len()) {
-    if (r > 1) {
+  while r < t.rows.len() {
+    if r > 1 {
       out += ",";
     }
     out += "{";
     let c = 0;
-    while (c < head.len()) {
-      if (c > 0) {
+    while c < head.len() {
+      if c > 0 {
         out += ",";
       }
       let v = "";
-      if (c < t.rows[r].len()) {
+      if c < t.rows[r].len() {
         v = t.rows[r][c];
       }
       out = out + "\"" + json_escape(head[c]) + "\":\"" + json_escape(v) + "\"";
@@ -219,31 +219,31 @@ struct JsonRead { ok: bool, values: string[], err: string }
 
 function json_string_at(s: string, at: i32): JsonRead {
   let none: string[] = [];
-  if (at >= s.len() || s[at] != 34) {
+  if at >= s.len() || s[at] != 34 {
     return JsonRead { ok: false, values: none, err: "expected a string" };
   }
   let buf: u8[] = [];
   let i = at + 1;
-  while (i < s.len()) {
+  while i < s.len() {
     let c = s[i];
-    if (c == 34) {
+    if c == 34 {
       let one: string[] = [unsafe { string_from_bytes_unchecked(buf) }, (i + 1).to_string()];
       return JsonRead { ok: true, values: one, err: "" };
     }
-    if (c == 92) {
-      if (i + 1 >= s.len()) {
+    if c == 92 {
+      if i + 1 >= s.len() {
         return JsonRead { ok: false, values: none, err: "escape at end" };
       }
       let e = s[i + 1];
-      if (e == 34) {
+      if e == 34 {
         buf = buf.append(34);
-      } else if (e == 92) {
+      } else if e == 92 {
         buf = buf.append(92);
-      } else if (e == 110) {
+      } else if e == 110 {
         buf = buf.append(10);
-      } else if (e == 114) {
+      } else if e == 114 {
         buf = buf.append(13);
-      } else if (e == 116) {
+      } else if e == 116 {
         buf = buf.append(9);
       } else {
         return JsonRead { ok: false, values: none, err: "bad escape" };
@@ -261,61 +261,61 @@ function json_flatten(s: string): JsonRead {
   let none: string[] = [];
   let out: string[] = [];
   let i = 0;
-  if (i >= s.len() || s[i] != 91) {
+  if i >= s.len() || s[i] != 91 {
     return JsonRead { ok: false, values: none, err: "expected [" };
   }
   i += 1;
-  if (i < s.len() && s[i] == 93) {
+  if i < s.len() && s[i] == 93 {
     return JsonRead { ok: true, values: out, err: "" };
   }
   let going = true;
-  while (going) {
-    if (i >= s.len() || s[i] != 123) {
+  while going {
+    if i >= s.len() || s[i] != 123 {
       return JsonRead { ok: false, values: none, err: "expected {" };
     }
     out = out.append("{");
     i += 1;
-    if (i < s.len() && s[i] == 125) {
+    if i < s.len() && s[i] == 125 {
       out = out.append("}");
       i += 1;
     } else {
       let fields = true;
-      while (fields) {
+      while fields {
         let k = json_string_at(s, i);
-        if (!k.ok) {
+        if !k.ok {
           return k;
         }
         out = out.append(k.values[0]);
         i = k.values[1].parse[i32]().unwrap_or(-1);
-        if (i < 0 || i >= s.len() || s[i] != 58) {
+        if i < 0 || i >= s.len() || s[i] != 58 {
           return JsonRead { ok: false, values: none, err: "expected :" };
         }
         i += 1;
         let v = json_string_at(s, i);
-        if (!v.ok) {
+        if !v.ok {
           return v;
         }
         out = out.append(v.values[0]);
         i = v.values[1].parse[i32]().unwrap_or(-1);
-        if (i >= 0 && i < s.len() && s[i] == 44) {
+        if i >= 0 && i < s.len() && s[i] == 44 {
           i += 1;
         } else {
           fields = false;
         }
       }
-      if (i >= s.len() || s[i] != 125) {
+      if i >= s.len() || s[i] != 125 {
         return JsonRead { ok: false, values: none, err: "expected }" };
       }
       out = out.append("}");
       i += 1;
     }
-    if (i < s.len() && s[i] == 44) {
+    if i < s.len() && s[i] == 44 {
       i += 1;
     } else {
       going = false;
     }
   }
-  if (i >= s.len() || s[i] != 93) {
+  if i >= s.len() || s[i] != 93 {
     return JsonRead { ok: false, values: none, err: "expected ]" };
   }
   return JsonRead { ok: true, values: out, err: "" };
@@ -329,17 +329,17 @@ function nasty_cells(): string[] {
 }
 
 function tables_equal(a: Table, b: Table): bool {
-  if (a.rows.len() != b.rows.len()) {
+  if a.rows.len() != b.rows.len() {
     return false;
   }
   let r = 0;
-  while (r < a.rows.len()) {
-    if (a.rows[r].len() != b.rows[r].len()) {
+  while r < a.rows.len() {
+    if a.rows[r].len() != b.rows[r].len() {
       return false;
     }
     let c = 0;
-    while (c < a.rows[r].len()) {
-      if (a.rows[r][c] != b.rows[r][c]) {
+    while c < a.rows[r].len() {
+      if a.rows[r][c] != b.rows[r][c] {
         return false;
       }
       c += 1;
@@ -352,13 +352,13 @@ function tables_equal(a: Table, b: Table): bool {
 function show_table(t: Table): string {
   let out = "";
   let r = 0;
-  while (r < t.rows.len()) {
-    if (r > 0) {
+  while r < t.rows.len() {
+    if r > 0 {
       out += " | ";
     }
     let c = 0;
-    while (c < t.rows[r].len()) {
-      if (c > 0) {
+    while c < t.rows[r].len() {
+      if c > 0 {
         out += " / ";
       }
       out = out + "<" + t.rows[r][c] + ">";
@@ -373,15 +373,15 @@ function generated_tables(): Table[] {
   let cells = nasty_cells();
   let out: Table[] = [];
   let pos = 0;
-  while (pos < 4) {
+  while pos < 4 {
     let a = 0;
-    while (a < cells.len()) {
+    while a < cells.len() {
       let b = 0;
-      while (b < cells.len()) {
+      while b < cells.len() {
         let v: string[] = ["h1", "h2", "v1", "v2"];
         v = v.with(pos, cells[a]);
         let other = pos + 1;
-        if (other > 3) {
+        if other > 3 {
           other = 0;
         }
         v = v.with(other, cells[b]);
@@ -400,21 +400,21 @@ function test_every_table_round_trips(): test.TestOutcome {
   let ts = generated_tables();
   let checked = 0;
   let i = 0;
-  while (i < ts.len()) {
+  while i < ts.len() {
     let csv = to_csv(ts[i]);
     let p = from_csv(csv);
-    if (!p.ok) {
+    if !p.ok {
       return test.fail("table " + i.to_string() + " failed to parse its own CSV ("
         + p.err + "):\n  " + show_table(ts[i]));
     }
-    if (!tables_equal(p.table, ts[i])) {
+    if !tables_equal(p.table, ts[i]) {
       return test.fail("table " + i.to_string() + " did not round-trip:\n  in  "
         + show_table(ts[i]) + "\n  out " + show_table(p.table));
     }
     checked += 1;
     i += 1;
   }
-  if (checked < 400) {
+  if checked < 400 {
     return test.fail("the sweep only covered " + checked.to_string() + " tables");
   }
   return test.pass();
@@ -427,24 +427,24 @@ function test_the_sweep_covers_the_nasty_shapes(): test.TestOutcome {
   let saw_newline = false;
   let saw_empty = false;
   let i = 0;
-  while (i < ts.len()) {
+  while i < ts.len() {
     let r = 0;
-    while (r < ts[i].rows.len()) {
+    while r < ts[i].rows.len() {
       let c = 0;
-      while (c < ts[i].rows[r].len()) {
+      while c < ts[i].rows[r].len() {
         let cell = ts[i].rows[r][c];
-        if (cell.len() == 0) {
+        if cell.len() == 0 {
           saw_empty = true;
         }
         let k = 0;
-        while (k < cell.len()) {
-          if (cell[k] == 44) {
+        while k < cell.len() {
+          if cell[k] == 44 {
             saw_comma = true;
           }
-          if (cell[k] == 34) {
+          if cell[k] == 34 {
             saw_quote = true;
           }
-          if (cell[k] == 10) {
+          if cell[k] == 10 {
             saw_newline = true;
           }
           k += 1;
@@ -455,16 +455,16 @@ function test_the_sweep_covers_the_nasty_shapes(): test.TestOutcome {
     }
     i += 1;
   }
-  if (!saw_comma) {
+  if !saw_comma {
     return test.fail("no generated cell contained a comma");
   }
-  if (!saw_quote) {
+  if !saw_quote {
     return test.fail("no generated cell contained a quote");
   }
-  if (!saw_newline) {
+  if !saw_newline {
     return test.fail("no generated cell contained a newline");
   }
-  if (!saw_empty) {
+  if !saw_empty {
     return test.fail("no generated cell was empty");
   }
   return test.pass();
@@ -473,20 +473,20 @@ function test_the_sweep_covers_the_nasty_shapes(): test.TestOutcome {
 function test_the_parsed_shape_matches(): test.TestOutcome {
   let ts = generated_tables();
   let i = 0;
-  while (i < ts.len()) {
+  while i < ts.len() {
     let p = from_csv(to_csv(ts[i]));
-    if (!p.ok) {
+    if !p.ok {
       return test.fail("table " + i.to_string() + ": " + p.err);
     }
-    if (p.table.rows.len() != ts[i].rows.len()) {
+    if p.table.rows.len() != ts[i].rows.len() {
       return test.fail("table " + i.to_string() + ": parsed "
         + p.table.rows.len().to_string() + " rows, want "
         + ts[i].rows.len().to_string());
     }
     let width = p.table.rows[0].len();
     let r = 0;
-    while (r < p.table.rows.len()) {
-      if (p.table.rows[r].len() != width) {
+    while r < p.table.rows.len() {
+      if p.table.rows[r].len() != width {
         return test.fail("table " + i.to_string() + ": row " + r.to_string()
           + " has " + p.table.rows[r].len().to_string() + " cells, header has "
           + width.to_string());
@@ -501,23 +501,23 @@ function test_the_parsed_shape_matches(): test.TestOutcome {
 function test_the_json_parses_and_matches(): test.TestOutcome {
   let ts = generated_tables();
   let i = 0;
-  while (i < ts.len()) {
+  while i < ts.len() {
     let j = to_json(ts[i]);
     let read = json_flatten(j);
-    if (!read.ok) {
+    if !read.ok {
       return test.fail("table " + i.to_string() + " produced JSON that does not "
         + "parse (" + read.err + "): " + j);
     }
     let head = ts[i].rows[0];
     let want: string[] = [];
     let r = 1;
-    while (r < ts[i].rows.len()) {
+    while r < ts[i].rows.len() {
       want = want.append("{");
       let c = 0;
-      while (c < head.len()) {
+      while c < head.len() {
         want = want.append(head[c]);
         let v = "";
-        if (c < ts[i].rows[r].len()) {
+        if c < ts[i].rows[r].len() {
           v = ts[i].rows[r][c];
         }
         want = want.append(v);
@@ -526,13 +526,13 @@ function test_the_json_parses_and_matches(): test.TestOutcome {
       want = want.append("}");
       r += 1;
     }
-    if (read.values.len() != want.len()) {
+    if read.values.len() != want.len() {
       return test.fail("table " + i.to_string() + ": JSON has "
         + read.values.len().to_string() + " items, want " + want.len().to_string());
     }
     let k = 0;
-    while (k < want.len()) {
-      if (read.values[k] != want[k]) {
+    while k < want.len() {
+      if read.values[k] != want[k] {
         return test.fail("table " + i.to_string() + ": JSON item " + k.to_string()
           + " is <" + read.values[k] + ">, want <" + want[k] + ">");
       }
@@ -545,19 +545,19 @@ function test_the_json_parses_and_matches(): test.TestOutcome {
 
 function test_quoting_is_applied_exactly_when_needed(): test.TestOutcome {
   let plain = Table { rows: [["a", "b"]] };
-  if (to_csv(plain) != "a,b") {
+  if to_csv(plain) != "a,b" {
     return test.fail("plain cells were quoted: " + to_csv(plain));
   }
   let comma = Table { rows: [["a,b", "c"]] };
-  if (to_csv(comma) != "\"a,b\",c") {
+  if to_csv(comma) != "\"a,b\",c" {
     return test.fail("a comma cell serialised as " + to_csv(comma));
   }
   let quote = Table { rows: [["say \"hi\"", "c"]] };
-  if (to_csv(quote) != "\"say \"\"hi\"\"\",c") {
+  if to_csv(quote) != "\"say \"\"hi\"\"\",c" {
     return test.fail("a quote cell serialised as " + to_csv(quote));
   }
   let nl = Table { rows: [["a\nb", "c"]] };
-  if (to_csv(nl) != "\"a\nb\",c") {
+  if to_csv(nl) != "\"a\nb\",c" {
     return test.fail("a newline cell serialised as " + to_csv(nl));
   }
   return test.pass();
@@ -565,19 +565,19 @@ function test_quoting_is_applied_exactly_when_needed(): test.TestOutcome {
 
 function test_hand_written_csv_parses_correctly(): test.TestOutcome {
   let p = from_csv("name,note\n\"Smith, John\",\"he said \"\"hi\"\"\"\n\"two\nlines\",plain");
-  if (!p.ok) {
+  if !p.ok {
     return test.fail("parse failed: " + p.err);
   }
-  if (p.table.rows.len() != 3) {
+  if p.table.rows.len() != 3 {
     return test.fail("parsed " + p.table.rows.len().to_string() + " rows, want 3");
   }
-  if (p.table.rows[1][0] != "Smith, John") {
+  if p.table.rows[1][0] != "Smith, John" {
     return test.fail("embedded comma read as <" + p.table.rows[1][0] + ">");
   }
-  if (p.table.rows[1][1] != "he said \"hi\"") {
+  if p.table.rows[1][1] != "he said \"hi\"" {
     return test.fail("embedded quotes read as <" + p.table.rows[1][1] + ">");
   }
-  if (p.table.rows[2][0] != "two\nlines") {
+  if p.table.rows[2][0] != "two\nlines" {
     return test.fail("embedded newline read as <" + p.table.rows[2][0] + ">");
   }
   return test.pass();
@@ -586,19 +586,19 @@ function test_hand_written_csv_parses_correctly(): test.TestOutcome {
 function test_trailing_newline_and_unterminated_quotes(): test.TestOutcome {
   let without = from_csv("a,b\nc,d");
   let with_nl = from_csv("a,b\nc,d\n");
-  if (!without.ok || !with_nl.ok) {
+  if !without.ok || !with_nl.ok {
     return test.fail("a well-formed file failed to parse");
   }
-  if (!tables_equal(without.table, with_nl.table)) {
+  if !tables_equal(without.table, with_nl.table) {
     return test.fail("a trailing newline changed the table: "
       + show_table(without.table) + " vs " + show_table(with_nl.table));
   }
-  if (with_nl.table.rows.len() != 2) {
+  if with_nl.table.rows.len() != 2 {
     return test.fail("a trailing newline produced " + with_nl.table.rows.len().to_string()
       + " rows, want 2");
   }
   let bad = from_csv("a,\"unterminated");
-  if (bad.ok) {
+  if bad.ok {
     return test.fail("an unterminated quoted field was accepted");
   }
   return test.pass();
@@ -615,14 +615,14 @@ function main(): i32 {
   let csv = to_csv(t);
   let lines = csv.split("\n");
   let i = 0;
-  while (i < lines.len()) {
+  while i < lines.len() {
     eprint("    " + lines[i]);
     i += 1;
   }
   eprint("  json: " + to_json(t));
   let back = from_csv(csv);
   let verdict = "no";
-  if (back.ok && tables_equal(back.table, t)) {
+  if back.ok && tables_equal(back.table, t) {
     verdict = "yes";
   }
   eprint("  round-trips: " + verdict);

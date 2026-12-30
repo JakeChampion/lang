@@ -16,7 +16,7 @@ function test_flat_map_empty(): test.TestOutcome {
 
 function test_reduce_sum(): test.TestOutcome {
   let xs: i32[] = [1, 2, 3, 4];
-  match (xs.reduce((a: i32, b: i32): i32 => a + b)) {
+  match xs.reduce((a: i32, b: i32): i32 => a + b) {
     Some(v) => {
       return test.assert_eq(v, 10);
     },
@@ -28,7 +28,7 @@ function test_reduce_sum(): test.TestOutcome {
 
 function test_reduce_single(): test.TestOutcome {
   let xs: i32[] = [5];
-  match (xs.reduce((a: i32, b: i32): i32 => a + b)) {
+  match xs.reduce((a: i32, b: i32): i32 => a + b) {
     Some(v) => {
       return test.assert_eq(v, 5);
     },
@@ -40,7 +40,7 @@ function test_reduce_single(): test.TestOutcome {
 
 function test_reduce_empty(): test.TestOutcome {
   let xs: i32[] = [];
-  match (xs.reduce((a: i32, b: i32): i32 => a + b)) {
+  match xs.reduce((a: i32, b: i32): i32 => a + b) {
     Some(v) => {
       return test.fail("reduce of empty expected None");
     },
@@ -52,12 +52,12 @@ function test_reduce_empty(): test.TestOutcome {
 
 function test_reduce_max(): test.TestOutcome {
   let xs: i32[] = [3, 7, 2, 9, 4];
-  match (xs.reduce((a: i32, b: i32): i32 => {
-    if (a > b) {
+  match xs.reduce((a: i32, b: i32): i32 => {
+    if a > b {
       return a;
     }
     return b;
-  })) {
+  }) {
     Some(v) => {
       return test.assert_eq(v, 9);
     },
@@ -118,7 +118,7 @@ function test_flatten_empty(): test.TestOutcome {
 
 function test_partition(): test.TestOutcome {
   let pr: (i32[], i32[]) = array.partition([1, 2, 3, 4, 5], flatten_is_even);
-  if (pr.1.len() != 3) {
+  if pr.1.len() != 3 {
     return test.fail("rejected len");
   }
   return test.assert_eq_array(pr.0, [2, 4]);

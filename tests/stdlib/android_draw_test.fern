@@ -21,7 +21,7 @@ function count(f: draw.Frame, color: i32): i32 {
   let n = 0;
   for y in 0..f.height {
     for x in 0..f.width {
-      if (f.pixel(x, y) == color) {
+      if f.pixel(x, y) == color {
         n += 1;
       }
     }
@@ -153,8 +153,8 @@ function test_text_draws_inside_its_cells(): test.TestOutcome {
   let outside = 0;
   for y in 0..f.height {
     for x in 0..f.width {
-      if (f.pixel(x, y) != draw.rgb(0, 0, 0)) {
-        if (x >= 2 && x < 2 + draw.text_width("Hi", 1) && y >= 3 && y < 3 + draw.text_height(1)) {
+      if f.pixel(x, y) != draw.rgb(0, 0, 0) {
+        if x >= 2 && x < 2 + draw.text_width("Hi", 1) && y >= 3 && y < 3 + draw.text_height(1) {
           inside += 1;
         } else {
           outside += 1;
@@ -196,7 +196,7 @@ function test_scaled_text_preserves_coverage(): test.TestOutcome {
   big.text(-3, -7, "8", 4, ink);
   for y in 0..big.height {
     for x in 0..big.width {
-      if (big.pixel(x, y) != small.pixel((x + 3) / 4, (y + 7) / 4)) {
+      if big.pixel(x, y) != small.pixel((x + 3) / 4, (y + 7) / 4) {
         return test.assert_eq(false, true);
       }
     }
@@ -214,7 +214,7 @@ function test_text_outside_is_clipped(): test.TestOutcome {
   let black = draw.rgb(0, 0, 0);
   // The second cell starts beyond i32, and cannot return to this frame.
   f.text(16, -2147483640, " W", 214748364, draw.rgb(255, 255, 255));
-  if (count(f, black) != f.width * f.height) {
+  if count(f, black) != f.width * f.height {
     return test.fail("scaled text wrapped back into the frame");
   }
   f.text(-200, -200, "W", 3, draw.rgb(255, 255, 255));
@@ -237,11 +237,11 @@ function drawn(s: string): i32[] {
 }
 
 function same(a: i32[], b: i32[]): bool {
-  if (a.len() != b.len()) {
+  if a.len() != b.len() {
     return false;
   }
   for i in 0..a.len() {
-    if (a[i] != b[i]) {
+    if a[i] != b[i] {
       return false;
     }
   }
@@ -253,11 +253,11 @@ function same(a: i32[], b: i32[]): bool {
 function test_latin_letters_have_glyphs(): test.TestOutcome {
   let unknown = drawn("?");
   for s in ["é", "Ü", "ñ", "ø", "Œ", "ł", "–", "—", "’", "…", "·"] {
-    if (same(drawn(s), unknown)) {
+    if same(drawn(s), unknown) {
       return test.fail(s + " draws as ?");
     }
   }
-  if (same(drawn("é"), drawn("e"))) {
+  if same(drawn("é"), drawn("e")) {
     return test.fail("é draws as e");
   }
   return test.assert_eq(draw.text_width("Amélie – 2001", 1).to_string(), (13 * draw.text_width("a", 1)).to_string());
@@ -266,14 +266,14 @@ function test_latin_letters_have_glyphs(): test.TestOutcome {
 // A code point outside the font, and a byte that does not start a UTF-8
 // sequence, each take one cell and draw as "?".
 function test_unknown_code_points_draw_as_question_marks(): test.TestOutcome {
-  if (!same(drawn("漢"), drawn("?"))) {
+  if !same(drawn("漢"), drawn("?")) {
     return test.fail("a CJK character");
   }
   let stray = "";
   unsafe {
     stray = string_from_bytes_unchecked([97u8, 128u8, 98u8]);
   }
-  if (!same(drawn(stray), drawn("a?b"))) {
+  if !same(drawn(stray), drawn("a?b")) {
     return test.fail("a stray continuation byte");
   }
   return test.assert_eq(draw.text_cells(stray).to_string() + " " + draw.text_cells("漢字").to_string(), "3 2");
@@ -303,15 +303,15 @@ function test_image_copies_the_middle(): test.TestOutcome {
   let f = frame(40, 30);
   defer free_frame(f);
   f.image(5, 4, 10, 6, ramp(20, 10));
-  if (f.pixel(5, 4) != draw.rgb(5, 2, 7) || f.pixel(14, 9) != draw.rgb(14, 7, 7) || f.pixel(15, 4) != draw.rgb(0, 0, 0) || f.pixel(4, 4) != draw.rgb(0, 0, 0)) {
+  if f.pixel(5, 4) != draw.rgb(5, 2, 7) || f.pixel(14, 9) != draw.rgb(14, 7, 7) || f.pixel(15, 4) != draw.rgb(0, 0, 0) || f.pixel(4, 4) != draw.rgb(0, 0, 0) {
     return test.fail("the middle of a larger image");
   }
   f.image(20, 10, 10, 10, ramp(4, 2));
-  if (f.pixel(23, 14) != draw.rgb(0, 0, 7) || f.pixel(26, 15) != draw.rgb(3, 1, 7) || f.pixel(22, 14) != draw.rgb(0, 0, 0)) {
+  if f.pixel(23, 14) != draw.rgb(0, 0, 7) || f.pixel(26, 15) != draw.rgb(3, 1, 7) || f.pixel(22, 14) != draw.rgb(0, 0, 0) {
     return test.fail("a smaller image in the middle of its box");
   }
   f.image(-3, 28, 6, 4, ramp(6, 4));
-  if (ramp(6, 4).pixel(3, 1) != draw.rgb(3, 1, 7) || ramp(6, 4).pixel(6, 0) != 0) {
+  if ramp(6, 4).pixel(3, 1) != draw.rgb(3, 1, 7) || ramp(6, 4).pixel(6, 0) != 0 {
     return test.fail("Image.pixel");
   }
   return test.assert_eq(f.pixel(0, 29).to_string(), draw.rgb(3, 1, 7).to_string());
@@ -338,10 +338,10 @@ function test_image_every_pixel(): test.TestOutcome {
   for y in 0..30 {
     for x in 0..40 {
       let want = noise(1700 + y * 40 + x);
-      if (y >= 3 && y < 15 && x < 16) {
+      if y >= 3 && y < 15 && x < 16 {
         want = img.pixel(x + 4 + 1, y - 3 + 2);
       }
-      if (f.pixel(x, y) != want) {
+      if f.pixel(x, y) != want {
         bad = bad.append(x.to_string() + "," + y.to_string());
       }
     }
@@ -360,8 +360,8 @@ function test_image_full_width(): test.TestOutcome {
     f.image(0, offset, 8, 5, img);
     for y in 0..6 {
       for x in 0..8 {
-        let want = if (y >= offset && y < offset + 5) { img.pixel(x, y - offset + 3) } else { background };
-        if (f.pixel(x, y) != want) {
+        let want = if y >= offset && y < offset + 5 { img.pixel(x, y - offset + 3) } else { background };
+        if f.pixel(x, y) != want {
           return test.fail("full-width image crop or clip");
         }
       }
@@ -376,7 +376,7 @@ function test_clip_corners(): test.TestOutcome {
   let white = draw.rgb(255, 255, 255);
   f.fill(0, 0, 30, 30, white);
   f.clip_corners(0, 0, 30, 30, 8, draw.rgb(0, 0, 0));
-  if (f.pixel(0, 0) != draw.rgb(0, 0, 0) || f.pixel(29, 29) != draw.rgb(0, 0, 0) || f.pixel(15, 15) != white || f.pixel(15, 0) != white || f.pixel(8, 8) != white) {
+  if f.pixel(0, 0) != draw.rgb(0, 0, 0) || f.pixel(29, 29) != draw.rgb(0, 0, 0) || f.pixel(15, 15) != white || f.pixel(15, 0) != white || f.pixel(8, 8) != white {
     return test.fail("corners");
   }
   // Four corners of 8 - pi * 64 / 4 pixels go, and the edges blend.
@@ -445,7 +445,7 @@ function noise(s: i32): i32 {
 // One channel at `shift` of the opaque `src` over `dst` with the weight w
 // from 0 to 256.
 function channel(src: i32, dst: i32, shift: i32, w: i32): i32 {
-  let s = if (shift == 24) { 255 } else { src >> shift & 255 };
+  let s = if shift == 24 { 255 } else { src >> shift & 255 };
   return s * w + (dst >> shift & 255) * (256 - w) >> 8 << shift;
 }
 
@@ -474,11 +474,11 @@ function test_blend_frame_wide(): test.TestOutcome {
         for x in 0..19 {
           let under = noise(100 + y * 19 + x);
           let want = under;
-          if (y >= 1 && x >= left && x < left + 13) {
+          if y >= 1 && x >= left && x < left + 13 {
             let src = layer.pixel(x - left, y - 1);
             want = channel(src, under, 0, w) | channel(src, under, 8, w) | channel(src, under, 16, w) | channel(src, under, 24, w);
           }
-          if (f.pixel(x, y) != want) {
+          if f.pixel(x, y) != want {
             bad = bad.append("alpha " + alpha.to_string() + " at " + left.to_string() + ": " + x.to_string() + "," + y.to_string());
           }
         }
@@ -493,7 +493,7 @@ function test_blend_frame_wide(): test.TestOutcome {
 // One channel at `shift` of `color` over `under` with the weight w from 0
 // to 255.
 function covered(color: i32, under: i32, shift: i32, w: i32): i32 {
-  let s = if (shift == 24) { 255 } else { color >> shift & 255 };
+  let s = if shift == 24 { 255 } else { color >> shift & 255 };
   return (s * w + (under >> shift & 255) * (255 - w)) / 255 << shift;
 }
 
@@ -516,10 +516,10 @@ function test_fill_wide(): test.TestOutcome {
         for x in 0..19 {
           let under = noise(300 + y * 19 + x);
           let want = under;
-          if (y >= 1 && x >= left && x < left + 14) {
+          if y >= 1 && x >= left && x < left + 14 {
             want = covered(color, under, 0, alpha) | covered(color, under, 8, alpha) | covered(color, under, 16, alpha) | covered(color, under, 24, alpha);
           }
-          if (f.pixel(x, y) != want) {
+          if f.pixel(x, y) != want {
             bad = bad.append("alpha " + alpha.to_string() + " at " + left.to_string() + ": " + x.to_string() + "," + y.to_string());
           }
         }
@@ -534,7 +534,7 @@ function test_fill_wide(): test.TestOutcome {
 // `shift` of `under`.
 function over_channel(v: i32, a: i32, under: i32, shift: i32): i32 {
   let c = v + ((under >> shift & 255) * (255 - a) + 127) / 255;
-  return (if (c > 255) { 255 } else { c }) << shift;
+  return (if c > 255 { 255 } else { c }) << shift;
 }
 
 // Wide premultiplied pixels blend over each pixel they cover as each channel
@@ -544,7 +544,7 @@ function test_blend_wide(): test.TestOutcome {
   let rgba: u8[] = [];
   for k in 0..14 * 2 {
     let p = noise(500 + k);
-    let a = if (k % 5 == 2) { 0 } else { p >> 24 & 255 };
+    let a = if k % 5 == 2 { 0 } else { p >> 24 & 255 };
     rgba = rgba.append((p & 255) as u8).append((p >> 8 & 255) as u8).append((p >> 16 & 255) as u8).append(a as u8);
   }
   let bad: string[] = [];
@@ -560,14 +560,14 @@ function test_blend_wide(): test.TestOutcome {
       for x in 0..19 {
         let under = noise(700 + y * 19 + x);
         let want = under;
-        if (y >= 1 && x >= left && x < left + 14) {
+        if y >= 1 && x >= left && x < left + 14 {
           let k = 4 * ((y - 1) * 14 + x - left);
           let a = rgba[k + 3] as i32;
-          if (a != 0) {
+          if a != 0 {
             want = over_channel(rgba[k] as i32, a, under, 0) | over_channel(rgba[k + 1] as i32, a, under, 8) | over_channel(rgba[k + 2] as i32, a, under, 16) | over_channel(a, a, under, 24);
           }
         }
-        if (f.pixel(x, y) != want) {
+        if f.pixel(x, y) != want {
           bad = bad.append("at " + left.to_string() + ": " + x.to_string() + "," + y.to_string());
         }
       }
@@ -583,7 +583,7 @@ function test_blend_wide(): test.TestOutcome {
 function test_mask_wide(): test.TestOutcome {
   let cov: u8[] = [];
   for k in 0..37 * 2 {
-    let c = if (k % 7 == 3) { 0 } else if (k % 7 == 5) { 255 } else { noise(900 + k) >> 5 & 255 };
+    let c = if k % 7 == 3 { 0 } else if k % 7 == 5 { 255 } else { noise(900 + k) >> 5 & 255 };
     cov = cov.append(c as u8);
   }
   let bad: string[] = [];
@@ -600,12 +600,12 @@ function test_mask_wide(): test.TestOutcome {
         for x in 0..40 {
           let under = noise(1100 + y * 40 + x);
           let want = under;
-          if (y >= 1 && x >= left && x < left + 37) {
+          if y >= 1 && x >= left && x < left + 37 {
             let k = cov[(y - 1) * 37 + x - left] as i32 * (color >> 24 & 255) * 257 + 32768 >> 16;
             let w = k + (k >> 7);
             want = channel(color, under, 0, w) | channel(color, under, 8, w) | channel(color, under, 16, w) | channel(color, under, 24, w);
           }
-          if (f.pixel(x, y) != want) {
+          if f.pixel(x, y) != want {
             bad = bad.append("at " + left.to_string() + ": " + x.to_string() + "," + y.to_string());
           }
         }
@@ -717,9 +717,9 @@ function test_color_of_fits_a_wide_color(): test.TestOutcome {
 function test_key_color(): test.TestOutcome {
   let px: u8[] = [];
   for i in 0..100 {
-    if (i < 30) {
+    if i < 30 {
       px = px.append(200u8).append(30u8).append(40u8).append(255u8);
-    } else if (i < 40) {
+    } else if i < 40 {
       px = px.append(30u8).append(60u8).append(200u8).append(0u8);
     } else {
       px = px.append(120u8).append(120u8).append(120u8).append(255u8);
@@ -737,24 +737,24 @@ function test_key_color(): test.TestOutcome {
 // gives the weight that the module gives a coverage `a` from 0 to 15.
 function ref_cover(d: f64, r: f64): i32 {
   let c = r - d + 0.5;
-  if (c <= 0.0) {
+  if c <= 0.0 {
     return 0;
   }
-  if (c >= 1.0) {
+  if c >= 1.0 {
     return 15;
   }
   return (c * 15.0) as i32;
 }
 
 function ref_ring(f: draw.Frame, cx: i32, cy: i32, r: i32, width: i32, color: i32): () {
-  if (r <= 0 || width <= 0 || (color >> 24 & 255) == 0) {
+  if r <= 0 || width <= 0 || (color >> 24 & 255) == 0 {
     return;
   }
   let outer = r as f64;
   let inner = outer - width as f64;
   let full = (outer - 0.5) * (outer - 0.5);
-  let hole = if (inner < 0.5) { -1.0 } else { (inner - 0.5) * (inner - 0.5) };
-  let band = if (inner < 0.0) { -1.0 } else { (inner + 0.5) * (inner + 0.5) };
+  let hole = if inner < 0.5 { -1.0 } else { (inner - 0.5) * (inner - 0.5) };
+  let band = if inner < 0.0 { -1.0 } else { (inner + 0.5) * (inner + 0.5) };
   let edge = (outer + 0.5) * (outer + 0.5);
   let x0 = (cx as i64 - r as i64).clamp(0i64, f.width as i64) as i32;
   let x1 = (cx as i64 + r as i64).clamp(0i64, f.width as i64) as i32;
@@ -766,18 +766,18 @@ function ref_ring(f: draw.Frame, cx: i32, cy: i32, r: i32, width: i32, color: i3
     for x in x0..x1 {
       let dx = x as f64 + 0.5 - cx as f64;
       let squared = dx * dx + dy * dy;
-      if (squared < band || squared > full) {
-        if (x > start) {
+      if squared < band || squared > full {
+        if x > start {
           f.fill(start, y, x - start, 1, color);
         }
-        if (squared > hole && squared < edge) {
+        if squared > hole && squared < edge {
           let d = squared.sqrt();
           f.cover(x, y, color, (ref_cover(d, outer) - ref_cover(d, inner)) * 17);
         }
         start = x + 1;
       }
     }
-    if (x1 > start) {
+    if x1 > start {
       f.fill(start, y, x1 - start, 1, color);
     }
   }
@@ -787,7 +787,7 @@ function ref_corner(f: draw.Frame, cx: i32, cy: i32, x0: i32, y0: i32, r: i32, c
   let x1 = (x0 as i64 + r as i64).clamp(0i64, f.width as i64) as i32;
   let y1 = (y0 as i64 + r as i64).clamp(0i64, f.height as i64) as i32;
   let left = x0.clamp(0, f.width);
-  if (left >= x1) {
+  if left >= x1 {
     return;
   }
   let radius = r as f64;
@@ -799,33 +799,33 @@ function ref_corner(f: draw.Frame, cx: i32, cy: i32, x0: i32, y0: i32, r: i32, c
     for x in left..x1 {
       let dx = x as f64 + 0.5 - cx as f64;
       let squared = dx * dx + dy * dy;
-      let solid = if (outside) { squared >= outer } else { squared <= inner };
-      if (!solid) {
-        if (start < x) {
+      let solid = if outside { squared >= outer } else { squared <= inner };
+      if !solid {
+        if start < x {
           f.fill(start, y, x - start, 1, color);
         }
-        if (squared > inner && squared < outer) {
+        if squared > inner && squared < outer {
           let a = ref_cover(squared.sqrt(), radius);
-          f.cover(x, y, color, (if (outside) { 15 - a } else { a }) * 17);
+          f.cover(x, y, color, (if outside { 15 - a } else { a }) * 17);
         }
         start = x + 1;
       }
     }
-    if (start < x1) {
+    if start < x1 {
       f.fill(start, y, x1 - start, 1, color);
     }
   }
 }
 
 function ref_round_rect(f: draw.Frame, x: i32, y: i32, w: i32, h: i32, r0: i32, color: i32): () {
-  if ((color >> 24 & 255) == 0) {
+  if (color >> 24 & 255) == 0 {
     return;
   }
   let r = r0;
-  if (r > w / 2) {
+  if r > w / 2 {
     r = w / 2;
   }
-  if (r > h / 2) {
+  if r > h / 2 {
     r = h / 2;
   }
   f.fill(x + r, y, w - 2 * r, h, color);
@@ -838,7 +838,7 @@ function ref_round_rect(f: draw.Frame, x: i32, y: i32, w: i32, h: i32, r0: i32, 
 }
 
 function ref_clip_corners(f: draw.Frame, x: i32, y: i32, w: i32, h: i32, r: i32, bg: i32): () {
-  if ((bg >> 24 & 255) == 0) {
+  if (bg >> 24 & 255) == 0 {
     return;
   }
   ref_corner(f, x + r, y + r, x, y, r, bg, true);
@@ -852,7 +852,7 @@ function differences(a: draw.Frame, b: draw.Frame): i32 {
   let n = 0;
   for y in 0..a.height {
     for x in 0..a.width {
-      if (a.pixel(x, y) != b.pixel(x, y)) {
+      if a.pixel(x, y) != b.pixel(x, y) {
         n += 1;
       }
     }
@@ -883,15 +883,15 @@ function test_shapes_every_pixel(): test.TestOutcome {
       s = s * 1103515245 + 12345 & 2147483647;
       let width = s % 12 + 1;
       s = s * 1103515245 + 12345 & 2147483647;
-      let color = draw.rgba(s % 256, s / 256 % 256, s / 65536 % 256, if (k == 0) { 255 } else { s / 7 % 256 });
+      let color = draw.rgba(s % 256, s / 256 % 256, s / 65536 % 256, if k == 0 { 255 } else { s / 7 % 256 });
       let kind = (round + k) % 4;
-      if (kind == 0) {
+      if kind == 0 {
         got.disc(cx, cy, r, color);
         ref_ring(want, cx, cy, r, r, color);
-      } else if (kind == 1) {
+      } else if kind == 1 {
         got.ring(cx, cy, r, width, color);
         ref_ring(want, cx, cy, r, width, color);
-      } else if (kind == 2) {
+      } else if kind == 2 {
         got.round_rect(cx - r, cy - r / 2, r * 2 + width, r + width, width * 2, color);
         ref_round_rect(want, cx - r, cy - r / 2, r * 2 + width, r + width, width * 2, color);
       } else {

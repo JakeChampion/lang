@@ -13,9 +13,9 @@ function main(): i32 {
       let cy = s / 600 % 300 - 22;
       let r = 8 + s / 7 % 90;
       let color = draw.rgba(s % 256, s / 256 % 256, 128, 96 + k * 13);
-      if (k % 3 == 0) {
+      if k % 3 == 0 {
         f.disc(cx, cy, r, color);
-      } else if (k % 3 == 1) {
+      } else if k % 3 == 1 {
         f.ring(cx, cy, r, 2 + k, color);
       } else {
         f.round_rect(cx - r, cy - r / 2, 2 * r, r, r / 3, color);

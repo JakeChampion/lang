@@ -56,7 +56,7 @@ pub function pad_cutoff(x: f64): f64 {
 }
 
 function within(x: f64): f64 {
-  return if (x < 0.0) { 0.0 } else if (x > 1.0) { 1.0 } else { x };
+  return if x < 0.0 { 0.0 } else if x > 1.0 { 1.0 } else { x };
 }
 
 // The events of the filter for the place `p` on the pad. The top of the
@@ -69,7 +69,7 @@ function pad_events(p: Point): i64[] {
 function notes_of(touches: [Touch]): i32[] {
   let out: i32[] = [];
   for t in touches {
-    if (t.note >= 0 && !has(out, t.note)) {
+    if t.note >= 0 && !has(out, t.note) {
       out = out.append(t.note);
     }
   }
@@ -78,7 +78,7 @@ function notes_of(touches: [Touch]): i32[] {
 
 function has(notes: [i32], note: i32): bool {
   for n in notes {
-    if (n == note) {
+    if n == note {
       return true;
     }
   }
@@ -93,13 +93,13 @@ function key_events(was: [Touch], now: [Touch]): i64[] {
   let after = notes_of(now);
   let out: i64[] = [];
   for n in before {
-    if (!has(after, n)) {
+    if !has(after, n) {
       out = out.append(engine.note_off_event(n));
     }
   }
   let down: i32[] = [];
   for t in now {
-    if (t.note >= 0 && !has(before, t.note) && !has(down, t.note)) {
+    if t.note >= 0 && !has(before, t.note) && !has(down, t.note) {
       down = down.append(t.note);
       out = out.append(engine.note_on_event(t.note, t.velocity as f32));
     }
@@ -118,7 +118,7 @@ function with_events(own m: Model, events: [i64]): own Model {
 // The app left the screen or came back. A stream that plays to nobody
 // uses the battery, so it stops, and each note stops with it.
 function shown(own m: Model, on: bool): own Model {
-  if (on) {
+  if on {
     return Model { ...m, shown: true, play: Some(true) };
   }
   return with_events(Model { ...m, shown: false, play: Some(false), touches: [], hold: false }, [engine.silence_event()]);
@@ -127,7 +127,7 @@ function shown(own m: Model, on: bool): own Model {
 // The first finger on the filter pad sets the filter. The filter stays
 // when the finger lifts.
 function on_pad(own m: Model, fingers: [ui.Finger]): own Model {
-  if (fingers.len() == 0) {
+  if fingers.len() == 0 {
     return m;
   }
   let p = Point { x: within(fingers[0].x), y: within(fingers[0].y) };
@@ -136,14 +136,14 @@ function on_pad(own m: Model, fingers: [ui.Finger]): own Model {
 
 // The sound `i` has its own filter, so the place on the pad goes.
 function with_sound(own m: Model, i: i32): own Model {
-  if (i < 0 || i >= patch.presets().len()) {
+  if i < 0 || i >= patch.presets().len() {
     return m;
   }
   return Model { ...m, preset: i, point: None, load: true };
 }
 
 pub function update(own m: Model, msg: Msg): own Model {
-  match (msg) {
+  match msg {
     Keys(now) => {
       let events = key_events(m.touches, now);
       return with_events(Model { ...m, touches: now }, events);
@@ -178,7 +178,7 @@ function whole(m: Model, rate: f64): i64[] {
       events = events.append(e);
     }
   }
-  if (m.hold) {
+  if m.hold {
     events = events.append(engine.pedal_event(true));
   }
   return events;
@@ -191,12 +191,12 @@ pub function effects(own m: Model, d: Device): own Model {
     d.play(on);
   }
   let load = m.load;
-  if (m.check && m.shown && d.renewed()) {
+  if m.check && m.shown && d.renewed() {
     // A new stream has an engine with no sound in it.
     load = true;
   }
   let events: i64[] = [];
-  if (load) {
+  if load {
     events = whole(m, d.rate());
   }
   for e in m.out {
@@ -204,7 +204,7 @@ pub function effects(own m: Model, d: Device): own Model {
   }
   let lost = m.lost;
   for e in events {
-    if (!d.send(e)) {
+    if !d.send(e) {
       lost += 1;
     }
   }
@@ -238,8 +238,8 @@ function paint_keys(b: keys.Board, down: i32[], accent: i32): (draw.Frame, i32, 
     for k in keys.keys(b) {
       let x0 = x + (k.x0 * (w as f64)).round() as i32;
       let x1 = x + (k.x1 * (w as f64)).round() as i32;
-      let color = if (has(down, k.note)) { accent } else if (k.black) { EBONY } else { IVORY };
-      if (k.black) {
+      let color = if has(down, k.note) { accent } else if k.black { EBONY } else { IVORY };
+      if k.black {
         f.fill(x0, y, x1 - x0, (keys.BLACK_HEIGHT * (h as f64)) as i32, color);
       } else {
         f.fill(x0 + 1, y, x1 - x0 - 2, h - 1, color);
@@ -261,7 +261,7 @@ function keyboard(m: Model, s: ui.Screen): ui.El[Msg] {
   let b = board(m, s.width());
   let down = notes_of(m.touches);
   let high = keys.white_note(b, b.whites - 1);
-  let height = if (s.height() < 480.0) { 150.0 } else { 220.0 };
+  let height = if s.height() < 480.0 { 150.0 } else { 220.0 };
   let picture: ui.El[Msg] = ui.tinted(keys_name(b, down), ui.PRIMARY, (accent: i32) => paint_keys(b, down, accent));
   return picture.wide().height(height).on_fingers("keys", (fingers: ui.Finger[]): Msg => Keys(played(b, fingers))).described("Keyboard from " + keys.name(b.low) + " to " + keys.name(high));
 }
@@ -329,7 +329,7 @@ pub function view(m: Model, s: ui.Screen): ui.El[Msg] {
 const CHECK_MS: i32 = 1000;
 
 function system(e: android.Event): Option[Msg] {
-  match (e) {
+  match e {
     android.Resume => {
       return Some(Shown(true));
     },
@@ -343,5 +343,5 @@ function system(e: android.Event): Option[Msg] {
 }
 
 pub function program(d: Device): ui.Program[Model, Msg] {
-  return ui.program(view, update).with_effects((own m: Model): own Model => effects(m, d)).with_tick((m: Model): i32 => if (m.shown) { CHECK_MS } else { -1 }, Msg.Tick).with_system(system);
+  return ui.program(view, update).with_effects((own m: Model): own Model => effects(m, d)).with_tick((m: Model): i32 => if m.shown { CHECK_MS } else { -1 }, Msg.Tick).with_system(system);
 }

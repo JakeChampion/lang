@@ -34,7 +34,7 @@ function snapshot_fip(w: simulation_fip.World): simulation_fip.World {
 }
 
 function report(r: Measurement, variant: string, count: i32, ticks: i32, layout: string, sharing: string, export_samples: bool): i32 {
-  if (export_samples) {
+  if export_samples {
     for i in 0..ticks {
       print(f"sample,{i},{r.samples[i]}");
     }
@@ -55,7 +55,7 @@ function report(r: Measurement, variant: string, count: i32, ticks: i32, layout:
     + f",\"tick_p50_ns\":{stats.p50_ns()},\"tick_p95_ns\":{stats.p95_ns()}"
     + f",\"tick_p99_ns\":{stats.p99_ns()},\"tick_p999_ns\":{stats.p999_ns()}"
     + f",\"tick_max_ns\":{stats.max_ns()}}}");
-  if (r.tick != ticks + 1 || sharing == "unique" && variant != "persistent" && r.allocs != 0i64) {
+  if r.tick != ticks + 1 || sharing == "unique" && variant != "persistent" && r.allocs != 0i64 {
     return 1;
   }
   return 0;
@@ -82,7 +82,7 @@ function run_persistent(count: i32, ticks: i32, layout: string, sharing: string,
     let expected = w.checksum;
     let observed = 0i64;
     let t0 = clock.monotonic_nanos();
-    if (sharing == "shared") {
+    if sharing == "shared" {
       let saved = snapshot_persistent(w);
       w = simulation_persistent.step(w);
       observed = simulation_persistent.checksum(saved);
@@ -91,8 +91,8 @@ function run_persistent(count: i32, ticks: i32, layout: string, sharing: string,
       w = simulation_persistent.step(w);
     }
     samples = samples.with(i, clock.monotonic_nanos() - t0);
-    if (observed != expected || w.refused != 0
-      || w.candidates < count as i64 || w.candidates > count as i64 * (count as i64)) {
+    if observed != expected || w.refused != 0
+      || w.candidates < count as i64 || w.candidates > count as i64 * (count as i64) {
       return 1;
     }
     checks = (checks + observed) % 1000000007i64;
@@ -132,7 +132,7 @@ function run_fbip(count: i32, ticks: i32, layout: string, sharing: string, expor
     let expected = w.checksum;
     let observed = 0i64;
     let t0 = clock.monotonic_nanos();
-    if (sharing == "shared") {
+    if sharing == "shared" {
       let saved = snapshot_fbip(w);
       w = simulation_fbip.step(w);
       observed = simulation_fbip.checksum(saved);
@@ -141,8 +141,8 @@ function run_fbip(count: i32, ticks: i32, layout: string, sharing: string, expor
       w = simulation_fbip.step(w);
     }
     samples = samples.with(i, clock.monotonic_nanos() - t0);
-    if (observed != expected || w.refused != 0
-      || w.candidates < count as i64 || w.candidates > count as i64 * (count as i64)) {
+    if observed != expected || w.refused != 0
+      || w.candidates < count as i64 || w.candidates > count as i64 * (count as i64) {
       return 1;
     }
     checks = (checks + observed) % 1000000007i64;
@@ -182,7 +182,7 @@ function run_fip(count: i32, ticks: i32, layout: string, sharing: string, export
     let expected = w.checksum;
     let observed = 0i64;
     let t0 = clock.monotonic_nanos();
-    if (sharing == "shared") {
+    if sharing == "shared" {
       let saved = snapshot_fip(w);
       w = simulation_fip.step(w);
       observed = simulation_fip.checksum(saved);
@@ -191,8 +191,8 @@ function run_fip(count: i32, ticks: i32, layout: string, sharing: string, export
       w = simulation_fip.step(w);
     }
     samples = samples.with(i, clock.monotonic_nanos() - t0);
-    if (observed != expected || w.refused != 0
-      || w.candidates < count as i64 || w.candidates > count as i64 * (count as i64)) {
+    if observed != expected || w.refused != 0
+      || w.candidates < count as i64 || w.candidates > count as i64 * (count as i64) {
       return 1;
     }
     checks = (checks + observed) % 1000000007i64;
@@ -213,10 +213,10 @@ function run_fip(count: i32, ticks: i32, layout: string, sharing: string, export
 
 function main(): i32 {
   let argv = args();
-  if (argv.len() < 6 || argv.len() > 7) {
+  if argv.len() < 6 || argv.len() > 7 {
     return 2;
   }
-  if (argv[1] != "fip" && argv[1] != "fbip" && argv[1] != "persistent") {
+  if argv[1] != "fip" && argv[1] != "fbip" && argv[1] != "persistent" {
     return 2;
   }
   let Ok(count) = argv[2].parse[i32]() else {
@@ -225,20 +225,20 @@ function main(): i32 {
   let Ok(ticks) = argv[3].parse[i32]() else {
     return 2;
   };
-  if (count < 0 || count > 4096 || ticks <= 0 || ticks > 999999) {
+  if count < 0 || count > 4096 || ticks <= 0 || ticks > 999999 {
     return 2;
   }
-  if (argv[4] != "spread" && argv[4] != "cluster") {
+  if argv[4] != "spread" && argv[4] != "cluster" {
     return 2;
   }
-  if (argv[5] != "unique" && argv[5] != "shared") {
+  if argv[5] != "unique" && argv[5] != "shared" {
     return 2;
   }
   let export_samples = argv.len() == 7;
-  if (export_samples && argv[6] != "samples") {
+  if export_samples && argv[6] != "samples" {
     return 2;
   }
-  match (argv[1]) {
+  match argv[1] {
     "persistent" => {
       return run_persistent(count, ticks, argv[4], argv[5], export_samples);
     },

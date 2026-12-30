@@ -24,7 +24,7 @@ function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
 
 // The outcome of a test that stops at a document that does not open.
 function settled(outcome: Result[test.TestOutcome, test.TestOutcome]): test.TestOutcome {
-  match (outcome) {
+  match outcome {
     Ok(o) => {
       return o;
     },
@@ -49,7 +49,7 @@ function (own m: Made) text(text: string): Made {
 // `m` with the offset of the object `number` at the end of its bytes.
 function (own m: Made) marked(number: i32): Made {
   let offsets = m.offsets;
-  while (offsets.len() <= number) {
+  while offsets.len() <= number {
     offsets = offsets.append(0);
   }
   return Made { bytes: m.bytes, offsets: offsets.with(number, m.bytes.len()) };
@@ -73,7 +73,7 @@ function (m: Made) table(keys: string): u8[] {
   let at = m.bytes.len();
   let out = "xref\n0 " + m.offsets.len().to_string() + "\n0000000000 65535 f \n";
   for n in 1..m.offsets.len() {
-    out += if (m.offsets[n] == 0) { "0000000000 00000 f \n" } else { m.offsets[n].to_string_padded(10) + " 00000 n \n" };
+    out += if m.offsets[n] == 0 { "0000000000 00000 f \n" } else { m.offsets[n].to_string_padded(10) + " 00000 n \n" };
   }
   out += "trailer\n<< /Size " + m.offsets.len().to_string() + " " + keys + " >>\nstartxref\n" + at.to_string() + "\n%%EOF\n";
   return m.bytes.concat(out.as_bytes());
@@ -101,7 +101,7 @@ function shown(o: pdf.Object): string {
 
 // The document of `bytes`, or a failure.
 function opened(bytes: u8[]): Result[read.Document, test.TestOutcome] {
-  match (read.open(bytes)) {
+  match read.open(bytes) {
     Ok(d) => {
       return Ok(d);
     },
@@ -129,9 +129,9 @@ function pages_of(d: read.Document): string {
 
 // The bytes of the stream `number` as a text, or the error.
 function stream_text(d: read.Document, number: i32): string {
-  match (d.stream(number)) {
+  match d.stream(number) {
     Ok(got) => {
-      return utf8.from_bytes_lossy(got.bytes) + (if (got.codec != "") { " codec " + got.codec } else { "" }) + (if (got.damaged) { " damaged" } else { "" });
+      return utf8.from_bytes_lossy(got.bytes) + (if got.codec != "" { " codec " + got.codec } else { "" }) + (if got.damaged { " damaged" } else { "" });
     },
     Err(e) => {
       return e.message();
@@ -224,7 +224,7 @@ function up_rows(data: [u8], row: i32): u8[] {
   for y in 0..data.len() / row {
     out = out.append(2u8);
     for x in 0..row {
-      let above = if (y > 0) { data[(y - 1) * row + x] as i32 } else { 0 };
+      let above = if y > 0 { data[(y - 1) * row + x] as i32 } else { 0 };
       out = out.append((data[y * row + x] as i32 - above & 255) as u8);
     }
   }
@@ -303,7 +303,7 @@ function test_cost_limits(): Result[test.TestOutcome, test.TestOutcome] {
   let Some(p) = d.page(0) else {
     return Err(test.fail("the page does not read"));
   };
-  let between = (cost: i64, low: i64, high: i64): string => if (cost >= low && cost <= high) { "in" } else { cost.to_string() };
+  let between = (cost: i64, low: i64, high: i64): string => if cost >= low && cost <= high { "in" } else { cost.to_string() };
   let after = (number: i32) => between(d.object_with_cost(number).1, 5000i64, 5100i64);
   let (_, filters) = d.stream_with_cost(11, 20000);
   let (_, parms) = d.stream_with_cost(12, 20000);
@@ -346,7 +346,7 @@ function packed_file_with(predictor: bool, indexes: [i32]): u8[] {
   let at = m.bytes.len();
   let table = rows([(0, 0, 255), (2, 5, indexes[0]), (2, 5, indexes[1]), (2, 5, indexes[2]), (1, m.offsets[4], 0), (1, m.offsets[5], 0), (1, at, 0)]);
   let keys = "/Type /XRef /Size 7 /W [1 2 1] /Root 1 0 R /Filter /FlateDecode";
-  if (predictor) {
+  if predictor {
     table = up_rows(table, 4);
     keys += " /DecodeParms << /Predictor 12 /Columns 4 >>";
   }
@@ -396,14 +396,14 @@ function test_updates(): Result[test.TestOutcome, test.TestOutcome] {
 function find_last(b: [u8], word: string): i32 {
   let w = word.as_bytes();
   let i = b.len() - w.len();
-  while (i >= 0) {
+  while i >= 0 {
     let same = true;
     for k in 0..w.len() {
-      if (b[i + k] != w[k]) {
+      if b[i + k] != w[k] {
         same = false;
       }
     }
-    if (same) {
+    if same {
       return i;
     }
     i -= 1;
@@ -414,11 +414,11 @@ function find_last(b: [u8], word: string): i32 {
 // The integer after the white space at `at`.
 function number_after(b: [u8], at: i32): i32 {
   let i = at;
-  while (i < b.len() && (b[i] == 10u8 || b[i] == 32u8)) {
+  while i < b.len() && (b[i] == 10u8 || b[i] == 32u8) {
     i += 1;
   }
   let n = 0;
-  while (i < b.len() && b[i] >= 48u8 && b[i] <= 57u8) {
+  while i < b.len() && b[i] >= 48u8 && b[i] <= 57u8 {
     n = n * 10 + (b[i] - 48u8) as i32;
     i += 1;
   }
@@ -505,7 +505,7 @@ function test_filters(): Result[test.TestOutcome, test.TestOutcome] {
 
 // The offset that an error of the stream 5 names.
 function unknown_offset(d: read.Document): i32 {
-  match (d.stream(5)) {
+  match d.stream(5) {
     Ok(_) => {
       return -1;
     },
@@ -536,7 +536,7 @@ function lzw_plain(data: [u8]): u8[] {
   for b in data {
     codes = codes.append(b as i32);
     count += 1;
-    if (count % 200 == 0) {
+    if count % 200 == 0 {
       codes = codes.append(256);
     }
   }
@@ -544,13 +544,13 @@ function lzw_plain(data: [u8]): u8[] {
   for code in codes {
     bits = bits << 9 | code;
     held += 9;
-    while (held >= 8) {
+    while held >= 8 {
       out = out.append((bits >> held - 8 & 255) as u8);
       held -= 8;
     }
     bits = bits & 255;
   }
-  if (held > 0) {
+  if held > 0 {
     out = out.append((bits << 8 - held & 255) as u8);
   }
   return out;
@@ -711,7 +711,7 @@ function units_of(values: string[]): Result[string, test.TestOutcome] {
   let kids = "";
   for k in 0..values.len() {
     kids += f" {3 + k} 0 R";
-    m = m.object(3 + k, "<< /Type /Page /Parent 2 0 R" + (if (values[k] == "") { "" } else { " /UserUnit " + values[k] }) + " >>");
+    m = m.object(3 + k, "<< /Type /Page /Parent 2 0 R" + (if values[k] == "" { "" } else { " /UserUnit " + values[k] }) + " >>");
   }
   m = m.object(2, "<< /Type /Pages /Kids [" + kids + "] /Count " + values.len().to_string() + " /UserUnit 7 >>");
   let d = opened(m.table("/Root 1 0 R"))?;
@@ -848,7 +848,7 @@ function test_named_destinations(): Result[test.TestOutcome, test.TestOutcome] {
 // Each item is below the item before it for `nested`, or after it.
 function chained(count: i32, nested: bool, title: string): Made {
   let m = three_pages("/Outlines 6 0 R").object(6, "<< /First 7 0 R >>");
-  let link = if (nested) { "/First " } else { "/Next " };
+  let link = if nested { "/First " } else { "/Next " };
   for k in 0..count {
     m = m.object(7 + k, "<< /Title (" + title + ") " + link + (8 + k).to_string() + " 0 R /Dest [3 0 R /Fit] >>");
   }
@@ -969,7 +969,7 @@ function links_of(d: read.Document, index: i32): string {
   };
   let out: string[] = [];
   for l in d.links(p) {
-    let to = match (l.target) {
+    let to = match l.target {
       read.ToPage(k) => f"page {k}",
       read.ToAddress(a) => a,
     };
@@ -1056,7 +1056,7 @@ function shown_of(d: read.Document, numbers: [i32]): string {
   let l = d.layers();
   let out = "";
   for n in numbers {
-    out += if (d.shows(l, pdf.Ref(n))) { "1" } else { "0" };
+    out += if d.shows(l, pdf.Ref(n)) { "1" } else { "0" };
   }
   return out;
 }
@@ -1160,7 +1160,7 @@ function test_refusals(): test.TestOutcome {
   let no_catalog = made().object(1, "(a string)").table("/Root 1 0 R");
   let reasons: string[] = [];
   for bytes in [encrypted, no_catalog, [], "not a PDF file".bytes(), "%PDF-1.4\nstartxref\n0\n%%EOF".bytes()] {
-    match (read.open(bytes)) {
+    match read.open(bytes) {
       Ok(_) => {
         reasons = reasons.append("opened");
       },
@@ -1178,11 +1178,11 @@ function test_limits(): Result[test.TestOutcome, test.TestOutcome] {
   let fine = "";
   for k in 0..300 {
     deep += "[";
-    fine += if (k < 50) { "[" } else { "" };
+    fine += if k < 50 { "[" } else { "" };
   }
   for k in 0..300 {
     deep += "]";
-    fine += if (k < 50) { "]" } else { "" };
+    fine += if k < 50 { "]" } else { "" };
   }
   let m = one_page().object(5, deep).object(6, fine).object(7, "(unclosed").object(8, "<< /A [1 2 >>");
   let d = opened(m.table("/Root 1 0 R"))?;
@@ -1299,7 +1299,7 @@ function inline_image(content: string, limit: i32): string {
     return "no bytes";
   };
   let (data, cost) = d.image_data(dict, bytes, limit);
-  match (data) {
+  match data {
     Ok(got) => {
       return shown(dict) + " " + utf8.from_bytes_lossy(got.bytes) + " [" + got.codec + "] " + cost.to_string();
     },
@@ -1331,7 +1331,7 @@ function marks_of(d: read.Document): i32 {
   let total = 0;
   let l = d.layers();
   for n in 0..d.object_count().min(40) {
-    total += if (d.shows(l, pdf.Ref(n))) { 1 } else { 0 };
+    total += if d.shows(l, pdf.Ref(n)) { 1 } else { 0 };
   }
   for k in 0..d.page_count().min(40) {
     if let Some(p) = d.page(k) {
@@ -1356,7 +1356,7 @@ function check_open(bytes: u8[]): test.TestOutcome {
       }
     }
     total += d.info().title.len();
-    if (total < 0) {
+    if total < 0 {
       return test.fail("a negative total");
     }
   }
@@ -1378,9 +1378,9 @@ function test_each_prefix(): test.TestOutcome {
 // The length of the stream `number` with `limit` bytes at most, and
 // whether it is damaged, or the error.
 function stream_size(d: read.Document, number: i32, limit: i32): string {
-  match (d.stream_with_limit(number, limit)) {
+  match d.stream_with_limit(number, limit) {
     Ok(got) => {
-      return got.bytes.len().to_string() + (if (got.damaged) { " damaged" } else { "" });
+      return got.bytes.len().to_string() + (if got.damaged { " damaged" } else { "" });
     },
     Err(e) => {
       return e.message();
@@ -1419,9 +1419,9 @@ function test_fax(): Result[test.TestOutcome, test.TestOutcome] {
 
 // The bytes of the stream `number` as hexadecimal digits, or the error.
 function stream_hex(d: read.Document, number: i32): string {
-  match (d.stream(number)) {
+  match d.stream(number) {
     Ok(got) => {
-      return hex_text(got.bytes).replace(">", "") + (if (got.codec != "") { " codec " + got.codec } else { "" }) + (if (got.damaged) { " damaged" } else { "" });
+      return hex_text(got.bytes).replace(">", "") + (if got.codec != "" { " codec " + got.codec } else { "" }) + (if got.damaged { " damaged" } else { "" });
     },
     Err(e) => {
       return e.message();
@@ -1432,7 +1432,7 @@ function stream_hex(d: read.Document, number: i32): string {
 // The data of the case `name` of the JBIG2 vectors.
 function jbig2_case(name: string): u8[] {
   for c in jbig2_vectors.cases() {
-    if (c.name == name) {
+    if c.name == name {
       return base64.decode(c.data).unwrap_or([]);
     }
   }
@@ -1442,7 +1442,7 @@ function jbig2_case(name: string): u8[] {
 // The count of the bytes of the stream `number` and the CRC-32 of the
 // opposite bits, which are the rows of the JBIG2 page. Or the error.
 function page_sum(d: read.Document, number: i32): string {
-  match (d.stream(number)) {
+  match d.stream(number) {
     Ok(got) => {
       let out: u8[] = [];
       for b in got.bytes {

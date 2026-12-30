@@ -3,7 +3,7 @@ import "std/array" as array;
 
 function near(a: f64, b: f64): bool {
   let d = a - b;
-  if (d < 0.0) {
+  if d < 0.0 {
     d = 0.0 - d;
   }
   return d < 0.0001;
@@ -11,7 +11,7 @@ function near(a: f64, b: f64): bool {
 
 function test_scale(): test.TestOutcome {
   let s = [1.0, 2.0, 3.0].scale(2.5);
-  if (!near(s[0], 2.5)) {
+  if !near(s[0], 2.5) {
     return test.fail("first");
   }
   return test.assert_eq_f64_near(s[2], 7.5, 0.0001);
@@ -19,7 +19,7 @@ function test_scale(): test.TestOutcome {
 
 function test_scale_zero_negate(): test.TestOutcome {
   let xs: f64[] = [1.0, 2.0, 3.0];
-  if (!near(xs.scale(0.0)[1], 0.0)) {
+  if !near(xs.scale(0.0)[1], 0.0) {
     return test.fail("scale 0");
   }
   return test.assert_eq_f64_near(xs.scale(0.0 - 1.0)[2], 0.0 - 3.0, 0.0001);
@@ -27,7 +27,7 @@ function test_scale_zero_negate(): test.TestOutcome {
 
 function test_add(): test.TestOutcome {
   let sum: f64[] = [1.0, 2.0, 3.0].add([10.0, 20.0, 30.0]);
-  if (!near(sum[0], 11.0)) {
+  if !near(sum[0], 11.0) {
     return test.fail("first");
   }
   return test.assert_eq_f64_near(sum[2], 33.0, 0.0001);
@@ -35,7 +35,7 @@ function test_add(): test.TestOutcome {
 
 function test_add_mismatch(): test.TestOutcome {
   let r: f64[] = [1.0, 2.0, 3.0].add([100.0]);
-  if (r.len() != 1) {
+  if r.len() != 1 {
     return test.fail("length");
   }
   return test.assert_eq_f64_near(r[0], 101.0, 0.0001);
@@ -45,14 +45,14 @@ function test_saxpy(): test.TestOutcome {
   let xs: f64[] = [1.0, 2.0, 3.0];
   let b: f64[] = [10.0, 20.0, 30.0];
   let saxpy = xs.scale(2.0).add(b);
-  if (!near(saxpy[0], 12.0)) {
+  if !near(saxpy[0], 12.0) {
     return test.fail("saxpy 0");
   }
   return test.assert_eq_f64_near(saxpy[2], 36.0, 0.0001);
 }
 
 function test_empty(): test.TestOutcome {
-  if (([] as f64[]).scale(5.0).len() != 0) {
+  if ([] as f64[]).scale(5.0).len() != 0 {
     return test.fail("scale empty");
   }
   let none: f64[] = [];

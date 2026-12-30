@@ -18,7 +18,7 @@ pub(package) function update_pcm(hash: crypto.Md5, samples: [i32], bits: i32): c
   let capacity = samples.len().min(4096);
   let bytes = __alloc_u8(capacity * width);
   let first = 0;
-  while (first < samples.len()) {
+  while first < samples.len() {
     let count = (samples.len() - first).min(capacity);
     let at = 0;
     for i in first..first + count {
@@ -40,7 +40,7 @@ const CRC16: i32[] = [0, 32773, 32783, 10, 32795, 30, 20, 32785, 32819, 54, 60, 
 
 pub function crc(input: [u8], wide: bool): i32 {
   let c = 0;
-  if (wide) {
+  if wide {
     for b in input {
       c = c << 8 & 65535 ^ CRC16[c >> 8 ^ b as i32];
     }

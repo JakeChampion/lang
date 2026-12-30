@@ -9,21 +9,21 @@ pub enum PMap {
 }
 
 function compare(a: Key, b: Key): i32 {
-  if (a.hi != b.hi) {
-    return if (a.hi < b.hi) { -1 } else { 1 };
+  if a.hi != b.hi {
+    return if a.hi < b.hi { -1 } else { 1 };
   }
-  if (a.lo != b.lo) {
-    return if (a.lo < b.lo) { -1 } else { 1 };
+  if a.lo != b.lo {
+    return if a.lo < b.lo { -1 } else { 1 };
   }
   return 0;
 }
 
 function is_red(t: PMap): bool {
-  return match (t) { Node(Red(), _, _, _, _) => true, _ => false };
+  return match t { Node(Red(), _, _, _, _) => true, _ => false };
 }
 
 function balance_left(l: PMap, k: Key, v: i64, r: PMap): PMap {
-  match (l) {
+  match l {
     Node(_, Node(Red(), lx, kx, vx, rx), ky, vy, ry) => {
       return Node(Red, Node(Black, lx, kx, vx, rx), ky, vy, Node(Black, ry, k, v, r));
     },
@@ -40,7 +40,7 @@ function balance_left(l: PMap, k: Key, v: i64, r: PMap): PMap {
 }
 
 function balance_right(l: PMap, k: Key, v: i64, r: PMap): PMap {
-  match (r) {
+  match r {
     Node(_, Node(Red(), lx, kx, vx, rx), ky, vy, ry) => {
       return Node(Red, Node(Black, l, k, v, lx), kx, vx, Node(Black, rx, ky, vy, ry));
     },
@@ -57,27 +57,27 @@ function balance_right(l: PMap, k: Key, v: i64, r: PMap): PMap {
 }
 
 function ins(t: PMap, k: Key, v: i64): PMap {
-  match (t) {
+  match t {
     Node(Red(), l, kx, vx, r) => {
       let c = compare(k, kx);
-      if (c < 0) {
+      if c < 0 {
         return Node(Red, ins(l, k, v), kx, vx, r);
       }
-      if (c > 0) {
+      if c > 0 {
         return Node(Red, l, kx, vx, ins(r, k, v));
       }
       return Node(Red, l, k, v, r);
     },
     Node(Black(), l, kx, vx, r) => {
       let c = compare(k, kx);
-      if (c < 0) {
-        if (is_red(l)) {
+      if c < 0 {
+        if is_red(l) {
           return balance_left(ins(l, k, v), kx, vx, r);
         }
         return Node(Black, ins(l, k, v), kx, vx, r);
       }
-      if (c > 0) {
-        if (is_red(r)) {
+      if c > 0 {
+        if is_red(r) {
           return balance_right(l, kx, vx, ins(r, k, v));
         }
         return Node(Black, l, kx, vx, ins(r, k, v));
@@ -91,7 +91,7 @@ function ins(t: PMap, k: Key, v: i64): PMap {
 }
 
 function set_black(t: PMap): PMap {
-  return match (t) { Node(_, l, k, v, r) => Node(Black, l, k, v, r), _ => t };
+  return match t { Node(_, l, k, v, r) => Node(Black, l, k, v, r), _ => t };
 }
 
 pub function insert(t: PMap, k: Key, v: i64): PMap {
@@ -100,10 +100,10 @@ pub function insert(t: PMap, k: Key, v: i64): PMap {
 
 // The value at `k`, or -1.
 pub function find(t: PMap, k: Key): i64 {
-  return match (t) {
+  return match t {
     Node(_, l, kx, vx, r) => {
       let c = compare(k, kx);
-      if (c < 0) { find(l, k) } else if (c > 0) { find(r, k) } else { vx }
+      if c < 0 { find(l, k) } else if c > 0 { find(r, k) } else { vx }
     },
     Leaf => -1i64,
   };

@@ -38,10 +38,10 @@ function is_weak(tag: string): bool {
 
 function opaque_of(tag: string): string {
   let t = tag;
-  if (is_weak(t)) {
+  if is_weak(t) {
     t = t.drop(2).to_owned();
   }
-  if (t.len() >= 2 && t.starts_with("\"") && t.ends_with("\"")) {
+  if t.len() >= 2 && t.starts_with("\"") && t.ends_with("\"") {
     return t.drop(1).take(t.len() - 2).to_owned();
   }
   return t;
@@ -52,7 +52,7 @@ function weak_eq(a: string, b: string): bool {
 }
 
 function strong_eq(a: string, b: string): bool {
-  if (is_weak(a) || is_weak(b)) {
+  if is_weak(a) || is_weak(b) {
     return false;
   }
   return opaque_of(a) == opaque_of(b);
@@ -63,7 +63,7 @@ function parse_tag_list(h: string): string[] {
   let parts = h.split(",");
   for i in 0..parts.len() {
     let t = parts[i].trim().to_owned();
-    if (t.len() > 0) {
+    if t.len() > 0 {
       out = out.append(t);
     }
   }
@@ -71,17 +71,17 @@ function parse_tag_list(h: string): string[] {
 }
 
 function list_matches(h: string, etag: string, strong: bool): bool {
-  if (h.trim() == "*") {
+  if h.trim() == "*" {
     return true;
   }
   let tags = parse_tag_list(h);
   for i in 0..tags.len() {
-    if (strong) {
-      if (strong_eq(tags[i], etag)) {
+    if strong {
+      if strong_eq(tags[i], etag) {
         return true;
       }
     } else {
-      if (weak_eq(tags[i], etag)) {
+      if weak_eq(tags[i], etag) {
         return true;
       }
     }
@@ -94,23 +94,23 @@ function is_safe(method: string): bool {
 }
 
 function evaluate(req: Request, res: Resource): i32 {
-  if (!res.exists) {
+  if !res.exists {
     return status_not_found();
   }
 
-  if (req.if_match.len() > 0) {
-    if (!list_matches(req.if_match, res.etag, true)) {
+  if req.if_match.len() > 0 {
+    if !list_matches(req.if_match, res.etag, true) {
       return status_precondition_failed();
     }
-  } else if (req.if_unmodified_since >= 0) {
-    if (res.last_modified > req.if_unmodified_since) {
+  } else if req.if_unmodified_since >= 0 {
+    if res.last_modified > req.if_unmodified_since {
       return status_precondition_failed();
     }
   }
 
-  if (req.if_none_match.len() > 0) {
-    if (list_matches(req.if_none_match, res.etag, false)) {
-      if (is_safe(req.method)) {
+  if req.if_none_match.len() > 0 {
+    if list_matches(req.if_none_match, res.etag, false) {
+      if is_safe(req.method) {
         return status_not_modified();
       }
       return status_precondition_failed();
@@ -118,8 +118,8 @@ function evaluate(req: Request, res: Resource): i32 {
     return status_ok();
   }
 
-  if (req.if_modified_since >= 0 && is_safe(req.method)) {
-    if (res.last_modified <= req.if_modified_since) {
+  if req.if_modified_since >= 0 && is_safe(req.method) {
+    if res.last_modified <= req.if_modified_since {
       return status_not_modified();
     }
   }
@@ -138,15 +138,15 @@ function cc_none(): CacheControl {
 }
 
 function freshness_lifetime(cc: CacheControl, expires: i32, date: i32, shared: bool): i32 {
-  if (shared && cc.s_maxage >= 0) {
+  if shared && cc.s_maxage >= 0 {
     return cc.s_maxage;
   }
-  if (cc.max_age >= 0) {
+  if cc.max_age >= 0 {
     return cc.max_age;
   }
-  if (expires >= 0 && date >= 0) {
+  if expires >= 0 && date >= 0 {
     let d = expires - date;
-    if (d < 0) {
+    if d < 0 {
       return 0;
     }
     return d;
@@ -155,7 +155,7 @@ function freshness_lifetime(cc: CacheControl, expires: i32, date: i32, shared: b
 }
 
 function is_fresh(cc: CacheControl, expires: i32, date: i32, age: i32, shared: bool): bool {
-  if (cc.no_store || cc.no_cache) {
+  if cc.no_store || cc.no_cache {
     return false;
   }
   return age < freshness_lifetime(cc, expires, date, shared);
@@ -179,7 +179,7 @@ function test_if_none_match_shadows_if_modified_since(): test.TestOutcome {
     ...req_get(), if_none_match: "\"v1\"",
     if_modified_since: 2000,
   };
-  if (evaluate(a, res) != status_ok()) {
+  if evaluate(a, res) != status_ok() {
     return test.fail("a non-matching tag with a satisfied date gave "
       + evaluate(a, res).to_string() + ", wanted 200 — the date was consulted");
   }
@@ -188,17 +188,17 @@ function test_if_none_match_shadows_if_modified_since(): test.TestOutcome {
     ...req_get(), if_none_match: "\"v2\"",
     if_modified_since: 500,
   };
-  if (evaluate(b, res) != status_not_modified()) {
+  if evaluate(b, res) != status_not_modified() {
     return test.fail("a matching tag with an unsatisfied date gave "
       + evaluate(b, res).to_string() + ", wanted 304");
   }
 
   let c = Request { ...req_get(), if_modified_since: 2000 };
-  if (evaluate(c, res) != status_not_modified()) {
+  if evaluate(c, res) != status_not_modified() {
     return test.fail("the date alone should give 304");
   }
   let d = Request { ...req_get(), if_modified_since: 500 };
-  if (evaluate(d, res) != status_ok()) {
+  if evaluate(d, res) != status_ok() {
     return test.fail("the date alone should give 200");
   }
   return test.pass();
@@ -212,7 +212,7 @@ function test_the_two_comparisons_differ_on_weak_tags(): test.TestOutcome {
   let pairs_r: Resource[] = [strong_res, strong_res, weak_res, weak_res];
   for i in 0..pairs_h.len() {
     let r = Request { ...req_get(), if_none_match: pairs_h[i] };
-    if (evaluate(r, pairs_r[i]) != status_not_modified()) {
+    if evaluate(r, pairs_r[i]) != status_not_modified() {
       return test.fail("If-None-Match " + pairs_h[i] + " vs "
         + pairs_r[i].etag + " gave "
         + evaluate(r, pairs_r[i]).to_string() + ", wanted 304");
@@ -221,16 +221,16 @@ function test_the_two_comparisons_differ_on_weak_tags(): test.TestOutcome {
 
   let put = Request { ...req_get(), method: "PUT" };
   let m1 = Request { ...put, if_match: "\"abc\"" };
-  if (evaluate(m1, strong_res) != status_ok()) {
+  if evaluate(m1, strong_res) != status_ok() {
     return test.fail("If-Match strong vs strong should pass");
   }
   let m2 = Request { ...put, if_match: "W/\"abc\"" };
-  if (evaluate(m2, strong_res) != status_precondition_failed()) {
+  if evaluate(m2, strong_res) != status_precondition_failed() {
     return test.fail("If-Match with a WEAK tag must fail the strong "
       + "comparison, got " + evaluate(m2, strong_res).to_string());
   }
   let m3 = Request { ...put, if_match: "\"abc\"" };
-  if (evaluate(m3, weak_res) != status_precondition_failed()) {
+  if evaluate(m3, weak_res) != status_precondition_failed() {
     return test.fail("If-Match against a WEAK stored tag must fail, got "
       + evaluate(m3, weak_res).to_string());
   }
@@ -246,7 +246,7 @@ function test_the_method_decides_304_versus_412(): test.TestOutcome {
       ...req_get(), method: safe[i],
       if_none_match: "\"v\"",
     };
-    if (evaluate(r, res) != status_not_modified()) {
+    if evaluate(r, res) != status_not_modified() {
       return test.fail(safe[i] + " with a matching If-None-Match gave "
         + evaluate(r, res).to_string() + ", wanted 304");
     }
@@ -256,7 +256,7 @@ function test_the_method_decides_304_versus_412(): test.TestOutcome {
       ...req_get(), method: unsafe[i],
       if_none_match: "\"v\"",
     };
-    if (evaluate(r2, res) != status_precondition_failed()) {
+    if evaluate(r2, res) != status_precondition_failed() {
       return test.fail(unsafe[i] + " with a matching If-None-Match gave "
         + evaluate(r2, res).to_string() + ", wanted 412");
     }
@@ -266,7 +266,7 @@ function test_the_method_decides_304_versus_412(): test.TestOutcome {
       ...req_get(), method: safe[i],
       if_match: "\"other\"",
     };
-    if (evaluate(r3, res) != status_precondition_failed()) {
+    if evaluate(r3, res) != status_precondition_failed() {
       return test.fail(safe[i] + " with a failing If-Match gave "
         + evaluate(r3, res).to_string() + ", wanted 412");
     }
@@ -279,19 +279,19 @@ function test_the_wildcard_is_about_existence(): test.TestOutcome {
   for i in 0..tags.len() {
     let res = res_at(tags[i], 1000);
     let a = Request { ...req_get(), if_none_match: "*" };
-    if (evaluate(a, res) != status_not_modified()) {
+    if evaluate(a, res) != status_not_modified() {
       return test.fail("If-None-Match: * against " + tags[i] + " gave "
         + evaluate(a, res).to_string() + ", wanted 304");
     }
     let b = Request { ...req_get(), method: "PUT", if_match: "*" };
-    if (evaluate(b, res) != status_ok()) {
+    if evaluate(b, res) != status_ok() {
       return test.fail("If-Match: * against an existing resource gave "
         + evaluate(b, res).to_string() + ", wanted 200");
     }
   }
   let gone = Resource { etag: "", last_modified: 0, exists: false };
   let c = Request { ...req_get(), method: "PUT", if_match: "*" };
-  if (evaluate(c, gone) != status_not_found()) {
+  if evaluate(c, gone) != status_not_found() {
     return test.fail("If-Match: * against a missing resource gave "
       + evaluate(c, gone).to_string() + ", wanted 404");
   }
@@ -308,14 +308,14 @@ function test_a_tag_list_matches_any_member(): test.TestOutcome {
   ];
   for i in 0..headers.len() {
     let r = Request { ...req_get(), if_none_match: headers[i] };
-    if (evaluate(r, res) != status_not_modified()) {
+    if evaluate(r, res) != status_not_modified() {
       return test.fail("list [" + headers[i] + "] did not match \"c\"");
     }
   }
   let misses: string[] = ["\"a\", \"b\"", "\"cc\"", "\"\"", "W/\"d\""];
   for i in 0..misses.len() {
     let r2 = Request { ...req_get(), if_none_match: misses[i] };
-    if (evaluate(r2, res) != status_ok()) {
+    if evaluate(r2, res) != status_ok() {
       return test.fail("list [" + misses[i] + "] wrongly matched \"c\"");
     }
   }
@@ -327,20 +327,20 @@ function test_if_match_shadows_if_unmodified_since(): test.TestOutcome {
   let put = Request { ...req_get(), method: "PUT" };
 
   let a = Request { ...put, if_match: "\"v\"", if_unmodified_since: 500 };
-  if (evaluate(a, res) != status_ok()) {
+  if evaluate(a, res) != status_ok() {
     return test.fail("a satisfied If-Match with a failing date gave "
       + evaluate(a, res).to_string() + ", wanted 200");
   }
   let b = Request { ...put, if_unmodified_since: 500 };
-  if (evaluate(b, res) != status_precondition_failed()) {
+  if evaluate(b, res) != status_precondition_failed() {
     return test.fail("If-Unmodified-Since alone should give 412");
   }
   let c = Request { ...put, if_unmodified_since: 1000 };
-  if (evaluate(c, res) != status_ok()) {
+  if evaluate(c, res) != status_ok() {
     return test.fail("an equal timestamp should satisfy If-Unmodified-Since");
   }
   let d = Request { ...req_get(), if_modified_since: 1000 };
-  if (evaluate(d, res) != status_not_modified()) {
+  if evaluate(d, res) != status_not_modified() {
     return test.fail("an equal timestamp should give 304");
   }
   return test.pass();
@@ -351,37 +351,37 @@ function test_freshness_directives_have_a_fixed_order(): test.TestOutcome {
     no_store: false, no_cache: false,
     max_age: 60, s_maxage: 120,
   };
-  if (freshness_lifetime(all, 1000, 0, true) != 120) {
+  if freshness_lifetime(all, 1000, 0, true) != 120 {
     return test.fail("a shared cache should take s-maxage");
   }
-  if (freshness_lifetime(all, 1000, 0, false) != 60) {
+  if freshness_lifetime(all, 1000, 0, false) != 60 {
     return test.fail("a private cache should ignore s-maxage");
   }
   let only_max = CacheControl { ...cc_none(), max_age: 30 };
-  if (freshness_lifetime(only_max, 1000, 0, true) != 30) {
+  if freshness_lifetime(only_max, 1000, 0, true) != 30 {
     return test.fail("max-age should beat Expires");
   }
-  if (freshness_lifetime(cc_none(), 1000, 400, true) != 600) {
+  if freshness_lifetime(cc_none(), 1000, 400, true) != 600 {
     return test.fail("Expires - Date should be the lifetime");
   }
-  if (freshness_lifetime(cc_none(), 100, 400, true) != 0) {
+  if freshness_lifetime(cc_none(), 100, 400, true) != 0 {
     return test.fail("a past Expires should give a lifetime of 0");
   }
-  if (freshness_lifetime(cc_none(), -1, -1, true) != 0) {
+  if freshness_lifetime(cc_none(), -1, -1, true) != 0 {
     return test.fail("no directives at all should give 0");
   }
   let ns = CacheControl { ...all, no_store: true };
-  if (is_fresh(ns, 1000, 0, 0, true)) {
+  if is_fresh(ns, 1000, 0, 0, true) {
     return test.fail("no-store is never fresh");
   }
   let nc = CacheControl { ...all, no_cache: true };
-  if (is_fresh(nc, 1000, 0, 0, true)) {
+  if is_fresh(nc, 1000, 0, 0, true) {
     return test.fail("no-cache is never fresh");
   }
-  if (is_fresh(only_max, -1, -1, 30, false)) {
+  if is_fresh(only_max, -1, -1, 30, false) {
     return test.fail("age == lifetime should be stale");
   }
-  if (!is_fresh(only_max, -1, -1, 29, false)) {
+  if !is_fresh(only_max, -1, -1, 29, false) {
     return test.fail("age just under the lifetime should be fresh");
   }
   return test.pass();
@@ -408,16 +408,16 @@ function test_every_combination_is_decided(): test.TestOutcome {
               if_unmodified_since: ius[d],
             };
             let s = evaluate(r, res);
-            if (s == status_ok()) {
+            if s == status_ok() {
               seen_ok = true;
-            } else if (s == status_not_modified()) {
+            } else if s == status_not_modified() {
               seen_304 = true;
-            } else if (s == status_precondition_failed()) {
+            } else if s == status_precondition_failed() {
               seen_412 = true;
             } else {
               return test.fail("unexpected status " + s.to_string());
             }
-            if (evaluate(r, res) != s) {
+            if evaluate(r, res) != s {
               return test.fail("evaluate is not deterministic");
             }
           }
@@ -425,7 +425,7 @@ function test_every_combination_is_decided(): test.TestOutcome {
       }
     }
   }
-  if (!seen_ok || !seen_304 || !seen_412) {
+  if !seen_ok || !seen_304 || !seen_412 {
     return test.fail("the sweep never reached one of the three statuses");
   }
   return test.pass();

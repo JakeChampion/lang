@@ -49,13 +49,13 @@ function c_read_at(fd: i32, output: usize, bytes: usize, offset: i64): i64;
 const MAX_READ_BYTES: i32 = 1048576;
 
 function range_header(offset: i64, declared_length: i64, file_length: i64, maximum_bytes: i64): Result[(), frame.VideoError] {
-  if (offset < 0i64 || declared_length < -1i64 || file_length < 0i64) {
+  if offset < 0i64 || declared_length < -1i64 || file_length < 0i64 {
     return Err(frame.Header);
   }
-  if (maximum_bytes <= 0i64) {
+  if maximum_bytes <= 0i64 {
     return Err(frame.Limit);
   }
-  if (offset > file_length) {
+  if offset > file_length {
     return Err(frame.Truncated);
   }
   return Ok(());
@@ -64,42 +64,42 @@ function range_header(offset: i64, declared_length: i64, file_length: i64, maxim
 // Validate an asset range against a known file size. A declared length of -1 means unknown.
 pub function checked_range(offset: i64, declared_length: i64, file_length: i64, maximum_bytes: i64): Result[Range, frame.VideoError] {
   range_header(offset, declared_length, file_length, maximum_bytes)?;
-  let length = if (declared_length == -1i64) { file_length - offset } else { declared_length };
+  let length = if declared_length == -1i64 { file_length - offset } else { declared_length };
   let Some(end) = offset +? length else {
     return Err(frame.Limit);
   };
-  if (end > file_length) {
+  if end > file_length {
     return Err(frame.Truncated);
   }
-  if (length == 0i64) {
+  if length == 0i64 {
     return Err(frame.Header);
   }
-  if (length > maximum_bytes) {
+  if length > maximum_bytes {
     return Err(frame.Limit);
   }
   return Ok(Range { offset: offset, length: length });
 }
 
 pub function (source: Source) close(): Result[(), frame.VideoError] {
-  if (c_close(source.fd) != 0) {
+  if c_close(source.fd) != 0 {
     return Err(frame.Platform);
   }
   return Ok(());
 }
 
 function read_plan(source: Source, offset: i64, count: i32): Result[(i64, i32), frame.VideoError] {
-  if (source.fd < 0 || source.length < 0i64 || offset < 0i64 || count < 0) {
+  if source.fd < 0 || source.length < 0i64 || offset < 0i64 || count < 0 {
     return Err(frame.Header);
   }
   let range = checked_range(source.offset, source.length, 9223372036854775807i64, 9223372036854775807i64)?;
-  if (count > MAX_READ_BYTES) {
+  if count > MAX_READ_BYTES {
     return Err(frame.Limit);
   }
-  if (offset > range.length) {
+  if offset > range.length {
     return Err(frame.Truncated);
   }
   let remaining = range.length - offset;
-  let bytes = if (remaining < count as i64) { remaining as i32 } else { count };
+  let bytes = if remaining < count as i64 { remaining as i32 } else { count };
   return Ok((range.offset + offset, bytes));
 }
 
@@ -107,7 +107,7 @@ function read_bytes(fd: i32, offset: i64, count: i32): Result[u8[], frame.VideoE
   unsafe {
     let data = __alloc(count);
     let received = c_read_at(fd, data, count as usize, offset);
-    if (received < 0i64 || received > count as i64) {
+    if received < 0i64 || received > count as i64 {
       __free(data, count);
       return Err(frame.Platform);
     }
@@ -123,22 +123,22 @@ function read_bytes(fd: i32, offset: i64, count: i32): Result[u8[], frame.VideoE
 // Read at a relative asset offset without changing the descriptor position.
 pub function (source: Source) read_at(offset: i64, count: i32): Result[u8[], frame.VideoError] {
   let (position, bytes) = read_plan(source, offset, count)?;
-  if (bytes == 0) {
+  if bytes == 0 {
     return Ok([]);
   }
   return read_bytes(source.fd, position, bytes);
 }
 
 function begin(e: jni.Env): bool {
-  if (e.is_null()) {
+  if e.is_null() {
     return false;
   }
   let pending = jni.exception_occurred(e);
-  if (!pending.is_null()) {
+  if !pending.is_null() {
     let _ = jni.delete_local_ref(e, pending);
     return false;
   }
-  if (!jni.push_local_frame(e, 32)) {
+  if !jni.push_local_frame(e, 32) {
     return false;
   }
   return true;
@@ -151,21 +151,21 @@ function end(e: jni.Env): () {
 function duplicate(fd: i32, offset: i64, length: i64, maximum: i64): Result[Source, frame.VideoError] {
   // F_DUPFD_CLOEXEC is 1030 on both supported Android ABIs.
   let owned = c_duplicate(fd, 1030, 0);
-  if (owned < 0) {
+  if owned < 0 {
     return Err(frame.Platform);
   }
   let position = c_seek(owned, 0i64, 1);
-  if (position < 0i64) {
+  if position < 0i64 {
     let _ = c_close(owned);
     return Err(frame.Unsupported);
   }
   let size = c_seek(owned, 0i64, 2);
   let restored = c_seek(owned, position, 0);
-  if (size < 0i64 || restored != position) {
+  if size < 0i64 || restored != position {
     let _ = c_close(owned);
     return Err(frame.Unsupported);
   }
-  match (checked_range(offset, length, size, maximum)) {
+  match checked_range(offset, length, size, maximum) {
     Ok(range) => {
       return Ok(Source { fd: owned, offset: range.offset, length: range.length });
     },
@@ -186,7 +186,7 @@ function from_asset(e: jni.Env, c: bindings.Classes, asset: bindings.AssetFileDe
   let Ok(parcel) = c.asset_file_descriptor.get_parcel_file_descriptor(e, asset) else {
     return Err(frame.Platform);
   };
-  if (parcel.is_null()) {
+  if parcel.is_null() {
     return Err(frame.Platform);
   }
   let Ok(fd) = c.parcel_file_descriptor.get_fd(e, parcel) else {
@@ -196,11 +196,11 @@ function from_asset(e: jni.Env, c: bindings.Classes, asset: bindings.AssetFileDe
 }
 
 function valid_uri(uri: string): bool {
-  if (!uri.starts_with("content://") || uri.len() <= 10 || uri.len() > 8192) {
+  if !uri.starts_with("content://") || uri.len() <= 10 || uri.len() > 8192 {
     return false;
   }
   for byte in uri.as_bytes() {
-    if (byte == 0u8) {
+    if byte == 0u8 {
       return false;
     }
   }
@@ -208,13 +208,13 @@ function valid_uri(uri: string): bool {
 }
 
 pub function open(env: jni.Env, context: usize, uri: string, maximum_bytes: i64): Result[Source, frame.VideoError] {
-  if (!valid_uri(uri)) {
+  if !valid_uri(uri) {
     return Err(frame.Header);
   }
-  if (maximum_bytes <= 0i64) {
+  if maximum_bytes <= 0i64 {
     return Err(frame.Limit);
   }
-  if (context == 0 as usize || !begin(env)) {
+  if context == 0 as usize || !begin(env) {
     return Err(frame.Platform);
   }
   defer end(env);
@@ -229,24 +229,24 @@ function open_asset(env: jni.Env, c: bindings.Classes, context: bindings.Context
   let Ok(parsed) = c.uri.parse(env, uri) else {
     return Err(frame.Platform);
   };
-  if (parsed.is_null()) {
+  if parsed.is_null() {
     return Err(frame.Platform);
   }
   let Ok(resolver) = c.context.get_content_resolver(env, context) else {
     return Err(frame.Platform);
   };
-  if (resolver.is_null()) {
+  if resolver.is_null() {
     return Err(frame.Platform);
   }
   let Ok(asset) = c.content_resolver.open_asset_file_descriptor(env, resolver, parsed, "r") else {
     return Err(frame.Platform);
   };
-  if (asset.is_null()) {
+  if asset.is_null() {
     return Err(frame.Platform);
   }
   let result = from_asset(env, c, asset, maximum);
   if let Err(_) = c.asset_file_descriptor.close(env, asset) {
-    match (result) {
+    match result {
       Ok(source) => {
         let _ = source.close();
       },

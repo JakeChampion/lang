@@ -24,17 +24,17 @@ function sampling(components: [frame.Component]): order.Sampling[] {
 function plane_shape(plane: Plane, component: frame.Component, options: Options, plan: order.Plan): Result[(), WriteError] {
   let width = (options.frame.width * component.horizontal + plan.max_horizontal - 1) / plan.max_horizontal;
   let height = (options.frame.height * component.vertical + plan.max_vertical - 1) / plan.max_vertical;
-  if (plane.layout.width != width || plane.layout.height != height) {
+  if plane.layout.width != width || plane.layout.height != height {
     return Err(WriteError.Shape);
   }
-  return match (blocks.validate(plane.samples, plane.layout)) { Ok(_) => Ok(()), Err(e) => Err(WriteError.Block(e)) };
+  return match blocks.validate(plane.samples, plane.layout) { Ok(_) => Ok(()), Err(e) => Err(WriteError.Block(e)) };
 }
 
 pub function inspect(planes: [Plane], components: [frame.Component], options: Options): Result[order.Plan, WriteError] {
-  if (components.len() < 1 || components.len() > 4 || planes.len() != components.len()) {
+  if components.len() < 1 || components.len() > 4 || planes.len() != components.len() {
     return Err(WriteError.Shape);
   }
-  let plan = match (order.inspect(options.frame.width, options.frame.height, sampling(components), options.max_blocks)) {
+  let plan = match order.inspect(options.frame.width, options.frame.height, sampling(components), options.max_blocks) {
     Ok(v) => v, Err(e) => { return Err(WriteError.Order(e)); },
   };
   for i in 0..planes.len() {
@@ -44,33 +44,33 @@ pub function inspect(planes: [Plane], components: [frame.Component], options: Op
 }
 
 function prepare(plane: Plane, address: order.Address, extent: blocks.BlockExtent, quantizers: [u8], cancelled: () => bool): Result[i32[], WriteError] {
-  let samples = match (blocks.block_padded(plane.samples, plane.layout, extent, address.x, address.y, plane.edge, cancelled)) {
+  let samples = match blocks.block_padded(plane.samples, plane.layout, extent, address.x, address.y, plane.edge, cancelled) {
     Ok(v) => v, Err(blocks.Cancelled) => { return Err(WriteError.Cancelled); },
     Err(e) => { return Err(WriteError.Block(e)); },
   };
-  let values = match (dct.forward(samples, cancelled)) {
+  let values = match dct.forward(samples, cancelled) {
     Ok(v) => v, Err(dct.Cancelled) => { return Err(WriteError.Cancelled); },
     Err(e) => { return Err(WriteError.Transform(e)); },
   };
-  return match (quantization.quantize(values, quantizers, cancelled)) {
+  return match quantization.quantize(values, quantizers, cancelled) {
     Ok(v) => Ok(v), Err(quantization.Cancelled) => Err(WriteError.Cancelled), Err(e) => Err(WriteError.Quantization(e)),
   };
 }
 
 function frame_error(error: frame.FrameError): WriteError {
-  return match (error) { frame.Cancelled => WriteError.Cancelled, _ => WriteError.Frame(error) };
+  return match error { frame.Cancelled => WriteError.Cancelled, _ => WriteError.Frame(error) };
 }
 
 function entropy_error(error: entropy.EncodeError): WriteError {
-  return match (error) { entropy.Cancelled => WriteError.Cancelled, entropy.Limit => WriteError.Frame(frame.Limit), _ => WriteError.Frame(frame.Entropy(error)) };
+  return match error { entropy.Cancelled => WriteError.Cancelled, entropy.Limit => WriteError.Frame(frame.Limit), _ => WriteError.Frame(frame.Entropy(error)) };
 }
 
 function extent(component: frame.Component, plan: order.Plan, interleaved: bool): blocks.BlockExtent {
-  return blocks.BlockExtent { columns: plan.columns * (if (interleaved) { component.horizontal } else { 1 }), rows: plan.rows * (if (interleaved) { component.vertical } else { 1 }) };
+  return blocks.BlockExtent { columns: plan.columns * (if interleaved { component.horizontal } else { 1 }), rows: plan.rows * (if interleaved { component.vertical } else { 1 }) };
 }
 
 function fold_result(result: Result[order.Fold[i32], order.FoldError[WriteError]]): Result[(), WriteError] {
-  return match (result) {
+  return match result {
     Ok(_) => Ok(()), Err(order.Order(order.Cancelled)) => Err(WriteError.Cancelled),
     Err(order.Order(e)) => Err(WriteError.Order(e)), Err(order.Consumer(e)) => Err(e),
   };
@@ -97,5 +97,5 @@ pub function encode(planes: [Plane], components: frame.Component[], tables: fram
       return fold_result(folded);
     },
   );
-  return match (result) { Ok(v) => Ok(v), Err(frame.FrameEncode(e)) => Err(frame_error(e)), Err(frame.FrameSource(e)) => Err(e) };
+  return match result { Ok(v) => Ok(v), Err(frame.FrameEncode(e)) => Err(frame_error(e)), Err(frame.FrameSource(e)) => Err(e) };
 }

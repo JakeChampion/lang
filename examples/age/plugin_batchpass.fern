@@ -26,43 +26,43 @@ const MAX_PASSPHRASE: i32 = 1048576;
 
 // Go's strconv.Atoi, with its message.
 function atoi(s: string): Result[i32, string] {
-  let digits = if (s.len() > 0 && (s[0] == b'+' || s[0] == b'-')) { 1 } else { 0 };
-  if (digits == s.len()) {
+  let digits = if s.len() > 0 && (s[0] == b'+' || s[0] == b'-') { 1 } else { 0 };
+  if digits == s.len() {
     return Err(f"strconv.Atoi: parsing {q(s)}: invalid syntax");
   }
   let v = 0i64;
   for i in digits..s.len() {
-    if (s[i] < b'0' || s[i] > b'9') {
+    if s[i] < b'0' || s[i] > b'9' {
       return Err(f"strconv.Atoi: parsing {q(s)}: invalid syntax");
     }
     v = v * 10i64 + (s[i] - b'0') as i64;
-    if (v > 9223372036854775807i64 / 10i64) {
+    if v > 9223372036854775807i64 / 10i64 {
       return Err(f"strconv.Atoi: parsing {q(s)}: value out of range");
     }
   }
-  let n = if (s[0] == b'-') { 0i64 - v } else { v };
-  if (n > 2147483647i64 || n < -2147483648i64) {
-    return Ok(if (n > 0i64) { 2147483647 } else { -2147483648 });
+  let n = if s[0] == b'-' { 0i64 - v } else { v };
+  if n > 2147483647i64 || n < -2147483648i64 {
+    return Ok(if n > 0i64 { 2147483647 } else { -2147483648 });
   }
   return Ok(n as i32);
 }
 
 // The passphrase in a file descriptor, with the new lines at its end cut.
 function passphrase_from_fd(fd: i32): Result[u8[], string] {
-  if (fd < 0) {
+  if fd < 0 {
     return Err(f"failed to open file descriptor {fd}");
   }
-  let r = match (process.reader_on(fd)) {
+  let r = match process.reader_on(fd) {
     Ok(r) => r,
     Err(e) => {
       return Err(f"failed to read passphrase from fd {fd}: read AGE_PASSPHRASE_FD: {text.errno_text(e)}");
     },
   };
   let out: u8[] = [];
-  while (out.len() <= MAX_PASSPHRASE) {
-    match (r.read_chunk_bytes(MAX_PASSPHRASE + 1 - out.len())) {
+  while out.len() <= MAX_PASSPHRASE {
+    match r.read_chunk_bytes(MAX_PASSPHRASE + 1 - out.len()) {
       Ok(b) => {
-        if (b.len() == 0) {
+        if b.len() == 0 {
           break;
         }
         out = out.concat(b);
@@ -73,11 +73,11 @@ function passphrase_from_fd(fd: i32): Result[u8[], string] {
     }
   }
   r.close();
-  if (out.len() > MAX_PASSPHRASE) {
+  if out.len() > MAX_PASSPHRASE {
     return Err(f"passphrase from fd {fd} is too long");
   }
   let end = out.len();
-  while (end > 0 && (out[end - 1] == b'\n' || out[end - 1] == b'\r')) {
+  while end > 0 && (out[end - 1] == b'\n' || out[end - 1] == b'\r') {
     end -= 1;
   }
   return Ok(array.slice(out, 0, end));
@@ -88,16 +88,16 @@ function passphrase_from_fd(fd: i32): Result[u8[], string] {
 function passphrase(): Result[u8[], string] {
   let value = env("AGE_PASSPHRASE").unwrap_or("");
   let fd = env("AGE_PASSPHRASE_FD").unwrap_or("");
-  if (value.len() > 0 && fd.len() > 0) {
+  if value.len() > 0 && fd.len() > 0 {
     return Err("AGE_PASSPHRASE and AGE_PASSPHRASE_FD are mutually exclusive");
   }
-  if (value.len() == 0 && fd.len() == 0) {
+  if value.len() == 0 && fd.len() == 0 {
     return Err("either AGE_PASSPHRASE or AGE_PASSPHRASE_FD must be set");
   }
-  if (value.len() > 0) {
+  if value.len() > 0 {
     return Ok(value.bytes());
   }
-  let n = match (atoi(fd)) {
+  let n = match atoi(fd) {
     Ok(n) => n,
     Err(why) => {
       return Err("invalid AGE_PASSPHRASE_FD: " + why);
@@ -109,27 +109,27 @@ function passphrase(): Result[u8[], string] {
 // A work factor from the environment: the default when it is not set.
 function work_factor(name: string, default: i32): Result[i32, string] {
   let v = env(name).unwrap_or("");
-  if (v.len() == 0) {
+  if v.len() == 0 {
     return Ok(default);
   }
-  let n = match (atoi(v)) {
+  let n = match atoi(v) {
     Ok(n) => n,
     Err(why) => {
       return Err(f"invalid {name}: {why}");
     },
   };
-  if (n > 30 || n < 1) {
+  if n > 30 || n < 1 {
     return Err(f"{name} must be between 1 and 30");
   }
   return Ok(n);
 }
 
 function identity_as_recipient(data: u8[]): Result[Pass, string] {
-  if (data.len() != 0) {
+  if data.len() != 0 {
     return Err("batchpass identity does not take any payload");
   }
   let pass = passphrase()?;
-  if (pass.len() == 0) {
+  if pass.len() == 0 {
     return Err("failed to create scrypt recipient: passphrase can't be empty");
   }
   let n = work_factor("AGE_PASSPHRASE_WORK_FACTOR", format.SCRYPT_WORK_FACTOR)?;
@@ -137,7 +137,7 @@ function identity_as_recipient(data: u8[]): Result[Pass, string] {
 }
 
 function identity(data: u8[]): Result[Pass, string] {
-  if (data.len() != 0) {
+  if data.len() != 0 {
     return Err("batchpass identity does not take any payload");
   }
   let pass = passphrase()?;
@@ -148,7 +148,7 @@ function identity(data: u8[]): Result[Pass, string] {
 // age's ScryptRecipient.WrapWithLabels: the scrypt stanza and a random label,
 // so that no other recipient can join it.
 function wrap(own s: pluginserver.Session, p: Pass, file_key: u8[]): (pluginserver.Session, Result[pluginserver.Wrapped, string]) {
-  return match (format.wrap_scrypt(file_key, p.passphrase, rand.bytes(16), p.work_factor)) {
+  return match format.wrap_scrypt(file_key, p.passphrase, rand.bytes(16), p.work_factor) {
     Ok(st) => (s, Ok(pluginserver.Wrapped { stanzas: [st], labels: [hex.encode(rand.bytes(16))] })),
     Err(why) => (s, Err(why)),
   };
@@ -158,18 +158,18 @@ function wrap(own s: pluginserver.Session, p: Pass, file_key: u8[]): (pluginserv
 // wrong passphrase is an error.
 function unwrap(own s: pluginserver.Session, p: Pass, stanzas: format.Stanza[]): (pluginserver.Session, format.Unwrapped) {
   for st in stanzas {
-    if (st.kind == "scrypt" && stanzas.len() != 1) {
+    if st.kind == "scrypt" && stanzas.len() != 1 {
       return (s, format.Invalid("an scrypt recipient must be the only one"));
     }
   }
-  if (stanzas.len() != 1 || stanzas[0].kind != "scrypt") {
+  if stanzas.len() != 1 || stanzas[0].kind != "scrypt" {
     return (s, format.Invalid("file is not passphrase-encrypted"));
   }
-  if (p.passphrase.len() == 0) {
+  if p.passphrase.len() == 0 {
     return (s, format.Invalid("passphrase can't be empty"));
   }
   let got = format.unwrap_scrypt_max(stanzas[0], p.passphrase, p.work_factor);
-  return match (got) {
+  return match got {
     format.Incorrect => (s, format.Invalid("incorrect passphrase")),
     _ => (s, got),
   };
@@ -177,14 +177,14 @@ function unwrap(own s: pluginserver.Session, p: Pass, stanzas: format.Stanza[]):
 
 function main(): i32 {
   let argv = args();
-  let flags = match (pluginserver.flags(goflag.Names { bools: [], values: [] }, USAGE, array.slice(argv, 1, argv.len()))) {
+  let flags = match pluginserver.flags(goflag.Names { bools: [], values: [] }, USAGE, array.slice(argv, 1, argv.len())) {
     Ok(f) => f,
     Err(code) => {
       return code;
     },
   };
   let (machine, version) = pluginserver.machine_of(flags);
-  if (version) {
+  if version {
     print(pluginserver.VERSION);
     return 0;
   }

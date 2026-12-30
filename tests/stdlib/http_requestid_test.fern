@@ -29,7 +29,7 @@ function test_an_inbound_id_is_kept(): test.TestOutcome {
 
 function test_a_bad_inbound_id_is_replaced(): test.TestOutcome {
   let long = "";
-  while (long.len() < 129) {
+  while long.len() < 129 {
     long += "x";
   }
   let spaced = http.respond(echo(http.request("GET", "/").with_header("X-Request-Id", "a b"), plat()));

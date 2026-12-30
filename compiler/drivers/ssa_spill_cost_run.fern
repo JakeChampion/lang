@@ -15,8 +15,8 @@ function probe(reads: i32): ssa.Alloc {
 function probe_func(reads: i32, rhs: bool): ssa.SFunc {
   let ops: ssa.SInst[] = [inst(ssa.CONST_INT, 0, []), inst(ssa.CONST_INT, 1, []), inst(ssa.CONST_INT, 2, []), inst(ssa.CONST_INT, 3, []), inst(ssa.UNARY, 4, [1])];
   for i in 5..100 {
-    if (i < 5 + reads) {
-      if (rhs) {
+    if i < 5 + reads {
+      if rhs {
         ops = ops.append(ssa.binary_inst(i, [2, 0], 0, ir.K_ADD));
       } else {
         ops = ops.append(inst(ssa.UNARY, i, [0]));
@@ -35,7 +35,7 @@ function probe_costs(reads: i32, folded: bool, rhs: bool, spilled: bool[]): ssa.
   for i in 2..100 {
     no_home = no_home.append(true);
   }
-  if (folded) {
+  if folded {
     return ssa.regalloc_linear_fixed_costs(f, 1, 0, -1, false, no_home, [], [], 0, 0, ssafixed.none(), [], [], [], [], ssa.SpillCosts { fold_alu_rhs: true, two_address: false, spilled: spilled, stack_params: -1 });
   }
   return ssa.regalloc_linear(f, 1, 0, -1, false, no_home, [], [], 0, 0);
@@ -83,37 +83,37 @@ function stack_probe(stack_params: i32): ssa.Alloc {
 function main(): i32 {
   let failures = 0;
   let hot = probe(9);
-  if (hot.reg_of[0] < 0 || hot.reg_of[1] >= 0) {
+  if hot.reg_of[0] < 0 || hot.reg_of[1] >= 0 {
     failures += 1;
   }
   let cold = probe(1);
-  if (cold.reg_of[0] >= 0 || cold.reg_of[1] < 0) {
+  if cold.reg_of[0] >= 0 || cold.reg_of[1] < 0 {
     failures += 1;
   }
   let folded_hot = probe_costs(9, true, false, []);
-  if (folded_hot.reg_of[0] < 0 || folded_hot.reg_of[1] >= 0) {
+  if folded_hot.reg_of[0] < 0 || folded_hot.reg_of[1] >= 0 {
     failures += 1;
   }
   let folded_cold = probe_costs(1, true, false, []);
-  if (folded_cold.reg_of[0] >= 0 || folded_cold.reg_of[1] < 0) {
+  if folded_cold.reg_of[0] >= 0 || folded_cold.reg_of[1] < 0 {
     failures += 1;
   }
   let plain_rhs = probe_costs(9, false, true, []);
-  if (plain_rhs.reg_of[0] < 0 || plain_rhs.reg_of[1] >= 0) {
+  if plain_rhs.reg_of[0] < 0 || plain_rhs.reg_of[1] >= 0 {
     failures += 1;
   }
   let folded_rhs = probe_costs(9, true, true, []);
-  if (folded_rhs.reg_of[0] >= 0 || folded_rhs.reg_of[1] < 0) {
+  if folded_rhs.reg_of[0] >= 0 || folded_rhs.reg_of[1] < 0 {
     failures += 1;
   }
   // A folded read beside a left operand in a frame slot costs a load, so the
   // right operand of those reads keeps its register.
   let lhs_slot = __alloc_bool(100).with(2, true);
   let unfolded = probe_costs(9, true, true, lhs_slot);
-  if (unfolded.reg_of[0] < 0 || unfolded.reg_of[1] >= 0) {
+  if unfolded.reg_of[0] < 0 || unfolded.reg_of[1] >= 0 {
     failures += 1;
   }
-  if (ssa.unfolded_reads(probe_func(9, true), lhs_slot.with(0, true)) != 9 || ssa.unfolded_reads(probe_func(9, true), lhs_slot) != 0) {
+  if ssa.unfolded_reads(probe_func(9, true), lhs_slot.with(0, true)) != 9 || ssa.unfolded_reads(probe_func(9, true), lhs_slot) != 0 {
     failures += 1;
   }
   // A factor of a product costs nothing in a slot, and a stack parameter
@@ -121,7 +121,7 @@ function main(): i32 {
   let factor_slot = factor_probe(true).reg_of[0] < 0 && factor_probe(true).reg_of[1] >= 0 && factor_probe(false).reg_of[0] >= 0;
   let on_stack = stack_probe(1);
   let stack_slot = on_stack.reg_of[0] >= 0 && on_stack.reg_of[1] == -1 - ssa.spill_count(on_stack.reg_of) && stack_probe(-1).reg_of[1] >= 0;
-  if (compare_cost([-2, 0, -1]) != 0 || compare_cost([0, -2, -1]) != 0 || compare_cost([-2, -3, -1]) != 1 || !factor_slot || !stack_slot) {
+  if compare_cost([-2, 0, -1]) != 0 || compare_cost([0, -2, -1]) != 0 || compare_cost([-2, -3, -1]) != 1 || !factor_slot || !stack_slot {
     failures += 1;
   }
   print("failures=" + util.i32_to_string(failures));

@@ -8,13 +8,13 @@ const RATE: i32 = 16000;
 function tone(ms: i32, amp: i32): i32[] {
   let out: i32[] = [];
   for k in 0..RATE / 1000 * ms {
-    out = out.append(if (k / 40 % 2 == 0) { amp } else { -amp });
+    out = out.append(if k / 40 % 2 == 0 { amp } else { -amp });
   }
   return out;
 }
 
 function name_of(e: endpoint.Event): string {
-  return match (e) {
+  return match e {
     endpoint.Started => "started",
     endpoint.Ended => "ended",
     endpoint.Silent => "silent",
@@ -30,13 +30,13 @@ function run(parts: i32[][], block: i32, timed: bool): string {
   for part in parts {
     let samples = tone(part[0], part[1]);
     let from = 0;
-    while (from < samples.len()) {
+    while from < samples.len() {
       let to = (from + block).min(samples.len());
       let (next, events) = e.feed(samples.slice(from, to));
       e = next;
       fed += to - from;
       for ev in events {
-        out += name_of(ev) + (if (timed) { "@" + (fed * 1000 / RATE).to_string() } else { "" }) + " ";
+        out += name_of(ev) + (if timed { "@" + (fed * 1000 / RATE).to_string() } else { "" }) + " ";
       }
       from = to;
     }

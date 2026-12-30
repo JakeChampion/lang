@@ -38,7 +38,7 @@ function photo(w: i32, h: i32): draw.Image {
   for y in 0..h {
     for x in 0..w {
       seed = seed * 1103515245 + 12345 & 2147483647;
-      let grain = if (y > h / 3 && y < h / 2) { seed % 61 - 30 } else { 0 };
+      let grain = if y > h / 3 && y < h / 2 { seed % 61 - 30 } else { 0 };
       let r = (60 + x * 150 / w + grain).max(0).min(255);
       let g = (200 - y * 140 / h + grain).max(0).min(255);
       px = px.append(r as u8).append(g as u8).append(((x + y) * 90 / (w + h) + 40) as u8).append(255u8);
@@ -69,7 +69,7 @@ function device(f: Fake, webp_works: bool): press.Device {
       return Some(pixels.resized(draw.Image { width: img.width, height: img.height, pixels: img.pixels }, w, h));
     },
     webp: (img: draw.Image, quality: i32, lossless: bool): Option[u8[]] => {
-      if (!webp_works) {
+      if !webp_works {
         return None;
       }
       // A stand-in for the WebP encoder of the phone: a JPEG file in the
@@ -102,14 +102,14 @@ function riff(data: u8[]): u8[] {
   for b in data {
     out = out.append(b);
   }
-  return if (pad == 1) { out.append(0u8) } else { out };
+  return if pad == 1 { out.append(0u8) } else { out };
 }
 
 // The bytes hold the four bytes of `tag`.
 function holds(bytes: [u8], tag: string): bool {
   let t = tag.as_bytes();
   for i in 0..bytes.len() - 3 {
-    if (bytes[i] == t[0] && bytes[i + 1] == t[1] && bytes[i + 2] == t[2] && bytes[i + 3] == t[3]) {
+    if bytes[i] == t[0] && bytes[i + 1] == t[1] && bytes[i + 2] == t[2] && bytes[i + 3] == t[3] {
       return true;
     }
   }
@@ -124,7 +124,7 @@ function spinner(): press.Picked {
     for y in 0..48 {
       for x in 0..64 {
         let on = (x / 8 + k) % 3 == 0;
-        px = px.append(if (on) { 230u8 } else { 20u8 }).append((y * 5) as u8).append((k * 90) as u8).append(255u8);
+        px = px.append(if on { 230u8 } else { 20u8 }).append((y * 5) as u8).append((k * 90) as u8).append(255u8);
       }
     }
     frames = frames.append(draw.Image { width: 64, height: 48, pixels: px });
@@ -205,7 +205,7 @@ function saved(s: sim.Sim[press.Model, press.Msg], name: string): () {
 // A line of the screen starts with `prefix`: a long text wraps.
 function shows_start(s: sim.Sim[press.Model, press.Msg], prefix: string): bool {
   for t in sim.texts(s) {
-    if (t.starts_with(prefix)) {
+    if t.starts_with(prefix) {
       return true;
     }
   }
@@ -213,7 +213,7 @@ function shows_start(s: sim.Sim[press.Model, press.Msg], prefix: string): bool {
 }
 
 function output_size(s: sim.Sim[press.Model, press.Msg]): i32 {
-  return match (s.shell.app.output) {
+  return match s.shell.app.output {
     Some(out) => out.bytes.len(),
     None => -1,
   };

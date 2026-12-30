@@ -35,7 +35,7 @@ function old(): u8[] {
 
 // The size and the checksum of the new ROM, or the error.
 function result(patched: [u8], rom: [u8]): string {
-  return match (patch.applied(patched, rom)) {
+  return match patch.applied(patched, rom) {
     Ok(made) => made.len().to_string() + " " + crc32.of(made).to_string(),
     Err(why) => why,
   };
@@ -74,7 +74,7 @@ function test_damage(): test.TestOutcome {
     for at in 4..good.len() - 12 {
       for v in [0u8, 0x7Fu8, 0x80u8, 0xFFu8] {
         let r = result(sealed(good.with(at, v)), rom);
-        if (r != result(good, rom) && r != "This patch is damaged." && r != "This patch is for a different ROM.") {
+        if r != result(good, rom) && r != "This patch is damaged." && r != "This patch is for a different ROM." {
           wrong += 1;
         }
       }
@@ -84,7 +84,7 @@ function test_damage(): test.TestOutcome {
   // The patch is whole with no size after its end.
   for at in 0..ips.len() - 3 {
     let r = result(ips.take(at), rom);
-    if (r != "This patch is damaged.") {
+    if r != "This patch is damaged." {
       wrong += 1;
     }
   }
@@ -99,7 +99,7 @@ function picked(names: string[]): string {
   let Ok(b) = zip.write(files) else {
     return "no archive";
   };
-  return match (archive.taken(b, 20)) {
+  return match archive.taken(b, 20) {
     Ok((name, data)) => name + " " + data.len().to_string(),
     Err(why) => why,
   };

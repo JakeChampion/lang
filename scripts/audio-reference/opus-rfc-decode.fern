@@ -7,7 +7,7 @@ import "std/opus";
 
 function main(): i32 {
   let argv = args();
-  if (argv.len() != 5) {
+  if argv.len() != 5 {
     eprint("usage: opus-rfc-decode INPUT.bit OUTPUT.s16le RATE CHANNELS");
     return 1;
   }
@@ -29,15 +29,15 @@ function main(): i32 {
   };
   let at = 0;
   let packet = 0;
-  while (at < data.len()) {
-    if (data.len() - at < 8) {
+  while at < data.len() {
+    if data.len() - at < 8 {
       eprint("incomplete header at packet " + packet.to_string());
       return 4;
     }
     let size = wire.be(data, at, 4);
     let expected_range = wire.be(data, at + 4, 4) as u32;
     at += 8;
-    if (size > (data.len() - at) as u64) {
+    if size > (data.len() - at) as u64 {
       eprint("incomplete payload at packet " + packet.to_string());
       return 4;
     }
@@ -48,7 +48,7 @@ function main(): i32 {
       eprint("decode failed at packet " + packet.to_string());
       return 5;
     };
-    if (decoder.final_range() != expected_range) {
+    if decoder.final_range() != expected_range {
       eprint("entropy range mismatch at packet " + packet.to_string());
       return 6;
     }

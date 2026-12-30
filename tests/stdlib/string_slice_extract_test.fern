@@ -38,7 +38,7 @@ function test_before_after_empty_separator(): test.TestOutcome {
 }
 
 function test_between(): test.TestOutcome {
-  match ("f(x)".between("(", ")")) {
+  match "f(x)".between("(", ")") {
     Some(v) => {
       return test.assert_eq(v, "x");
     },
@@ -49,7 +49,7 @@ function test_between(): test.TestOutcome {
 }
 
 function test_between_missing(): test.TestOutcome {
-  match ("noparen".between("(", ")")) {
+  match "noparen".between("(", ")") {
     Some(v) => {
       return test.fail("expected None");
     },
@@ -60,7 +60,7 @@ function test_between_missing(): test.TestOutcome {
 }
 
 function test_split_once(): test.TestOutcome {
-  match ("a=b=c".split_once("=")) {
+  match "a=b=c".split_once("=") {
     Some(p) => {
       return test.assert_true(p.0 == "a" && p.1 == "b=c");
     },
@@ -71,7 +71,7 @@ function test_split_once(): test.TestOutcome {
 }
 
 function test_split_once_missing(): test.TestOutcome {
-  match ("noeq".split_once("=")) {
+  match "noeq".split_once("=") {
     Some(p) => {
       return test.fail("expected None");
     },
@@ -94,7 +94,7 @@ function test_remove_suffix(): test.TestOutcome {
 }
 
 function test_strip_quotes(): test.TestOutcome {
-  match ("\"hi\"".strip_quotes()) {
+  match "\"hi\"".strip_quotes() {
     Some(v) => {
       return test.assert_eq(v, "hi");
     },
@@ -105,7 +105,7 @@ function test_strip_quotes(): test.TestOutcome {
 }
 
 function test_strip_quotes_none(): test.TestOutcome {
-  match ("noquote".strip_quotes()) {
+  match "noquote".strip_quotes() {
     Some(v) => {
       return test.fail("expected None");
     },
@@ -152,14 +152,14 @@ function test_indent_consecutive_newlines(): test.TestOutcome {
 }
 
 function test_dedent(): test.TestOutcome {
-  if ("    hello\n      world".dedent() != "hello\n  world") {
+  if "    hello\n      world".dedent() != "hello\n  world" {
     return test.fail("common prefix");
   }
   return test.assert_eq("    a\n  \n    b".dedent(), "a\n\nb");
 }
 
 function test_dedent_edges(): test.TestOutcome {
-  if ("a\n    b".dedent() != "a\n    b") {
+  if "a\n    b".dedent() != "a\n    b" {
     return test.fail("no prefix");
   }
   return test.assert_eq("x\ny".indent("    ").dedent(), "x\ny");

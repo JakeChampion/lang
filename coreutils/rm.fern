@@ -139,11 +139,11 @@ function help_text(): string {
 
 function base_name(p: string): string {
   let end = p.len();
-  while (end > 0 && p[end - 1] as i32 == 47) {
+  while end > 0 && p[end - 1] as i32 == 47 {
     end -= 1;
   }
   let start = end;
-  while (start > 0 && p[start - 1] as i32 != 47) {
+  while start > 0 && p[start - 1] as i32 != 47 {
     start -= 1;
   }
   return slice_unchecked(p, start, end) + "";
@@ -151,16 +151,16 @@ function base_name(p: string): string {
 
 function parent_name(p: string): string {
   let end = p.len();
-  while (end > 0 && p[end - 1] as i32 == 47) {
+  while end > 0 && p[end - 1] as i32 == 47 {
     end -= 1;
   }
-  while (end > 0 && p[end - 1] as i32 != 47) {
+  while end > 0 && p[end - 1] as i32 != 47 {
     end -= 1;
   }
-  while (end > 1 && p[end - 1] as i32 == 47) {
+  while end > 1 && p[end - 1] as i32 == 47 {
     end -= 1;
   }
-  if (end == 0) {
+  if end == 0 {
     return ".";
   }
   return slice_unchecked(p, 0, end) + "";
@@ -182,7 +182,7 @@ function operand(path: string): Ent {
 }
 
 function ent_lstat(e: Ent): Result[FileStat, IoError] {
-  match (e.dir) {
+  match e.dir {
     Some(d) => {
       return d.lstat(e.name);
     },
@@ -193,7 +193,7 @@ function ent_lstat(e: Ent): Result[FileStat, IoError] {
 }
 
 function ent_access(e: Ent, mode: i32): Result[(), IoError] {
-  match (e.dir) {
+  match e.dir {
     Some(d) => {
       return d.access(e.name, mode);
     },
@@ -204,7 +204,7 @@ function ent_access(e: Ent, mode: i32): Result[(), IoError] {
 }
 
 function ent_remove_file(e: Ent): Result[(), IoError] {
-  match (e.dir) {
+  match e.dir {
     Some(d) => {
       return d.remove_file(e.name);
     },
@@ -215,7 +215,7 @@ function ent_remove_file(e: Ent): Result[(), IoError] {
 }
 
 function ent_remove_dir(e: Ent): Result[(), IoError] {
-  match (e.dir) {
+  match e.dir {
     Some(d) => {
       return d.remove_dir(e.name);
     },
@@ -226,7 +226,7 @@ function ent_remove_dir(e: Ent): Result[(), IoError] {
 }
 
 function ent_open(e: Ent): Result[Dir, IoError] {
-  match (e.dir) {
+  match e.dir {
     Some(d) => {
       return d.open_dir(e.name);
     },
@@ -241,10 +241,10 @@ function cannot_remove(st: St, path: string, e: IoError): St {
 }
 
 function write_protected(e: Ent, mode: u32): bool {
-  if (filetype.is_link(mode)) {
+  if filetype.is_link(mode) {
     return false;
   }
-  match (ent_access(e, 2)) {
+  match ent_access(e, 2) {
     Ok(_) => {
       return false;
     },
@@ -255,35 +255,35 @@ function write_protected(e: Ent, mode: u32): bool {
 }
 
 function prompt_stats(s: Settings, top: bool): bool {
-  if (s.interactive == rmi_always()) {
+  if s.interactive == rmi_always() {
     return true;
   }
   return s.interactive == rmi_sometimes() && s.tty && !top;
 }
 
 function confirm(s: Settings, e: Ent, mode: u32, verb: string, what: string): bool {
-  if (s.interactive == rmi_never()) {
+  if s.interactive == rmi_never() {
     return true;
   }
   let wp = write_protected(e, mode);
-  if (s.interactive != rmi_always()) {
-    if (!wp || !s.tty) {
+  if s.interactive != rmi_always() {
+    if !wp || !s.tty {
       return true;
     }
   }
   let prefix = "";
-  if (wp) {
+  if wp {
     prefix = "write-protected ";
   }
   return gnu.prompt(verb + " " + prefix + what + " " + gnu.quotea(e.path) + "? ");
 }
 
 function verbose(st: St, s: Settings, path: string, is_dir: bool): St {
-  if (!s.verbose) {
+  if !s.verbose {
     return st;
   }
   let what = "removed ";
-  if (is_dir) {
+  if is_dir {
     what = "removed directory ";
   }
   return St { ...st, out: st.out.fwrite(what + gnu.quotea(path) + "\n") };
@@ -292,17 +292,17 @@ function verbose(st: St, s: Settings, path: string, is_dir: bool): St {
 function rm_entry(st0: St, s: Settings, ent: Ent, top: bool, cl_dev: i64): (St, i32) {
   let st = st0;
   let path = ent.path;
-  match (ent_lstat(ent)) {
+  match ent_lstat(ent) {
     Err(why) => {
-      if (prompt_stats(s, top)) {
+      if prompt_stats(s, top) {
         return (cannot_remove(st, path, why), res_keep());
       }
-      match (ent_remove_file(ent)) {
+      match ent_remove_file(ent) {
         Ok(_) => {
           return (verbose(st, s, path, false), res_ok());
         },
         Err(e) => {
-          if (s.ignore_missing && nonexistent_errno(e)) {
+          if s.ignore_missing && nonexistent_errno(e) {
             return (st, res_ok());
           }
           return (cannot_remove(st, path, e), res_mark());
@@ -310,18 +310,18 @@ function rm_entry(st0: St, s: Settings, ent: Ent, top: bool, cl_dev: i64): (St, 
       }
     },
     Ok(info) => {
-      if (filetype.is_dir(info.mode)) {
+      if filetype.is_dir(info.mode) {
         return rm_dir(st, s, ent, top, cl_dev, info);
       }
-      if (!confirm(s, ent, info.mode, "remove", filetype.type_name(info.mode, info.size))) {
+      if !confirm(s, ent, info.mode, "remove", filetype.type_name(info.mode, info.size)) {
         return (st, res_keep());
       }
-      match (ent_remove_file(ent)) {
+      match ent_remove_file(ent) {
         Ok(_) => {
           return (verbose(st, s, path, false), res_ok());
         },
         Err(e) => {
-          if (s.ignore_missing && nonexistent_errno(e)) {
+          if s.ignore_missing && nonexistent_errno(e) {
             return (st, res_ok());
           }
           return (cannot_remove(st, path, e), res_mark());
@@ -332,37 +332,37 @@ function rm_entry(st0: St, s: Settings, ent: Ent, top: bool, cl_dev: i64): (St, 
 }
 
 function refuse_dir(st: St, s: Settings, path: string, top: bool, cl_dev: i64, info: FileStat): Option[St] {
-  if (!s.recursive) {
-    if (!s.dir) {
+  if !s.recursive {
+    if !s.dir {
       return Some(fail(st, "cannot remove " + gnu.quotea(path) + ": Is a directory"));
     }
     return None;
   }
-  if (top) {
+  if top {
     let base = base_name(path);
-    if (base == "." || base == "..") {
+    if base == "." || base == ".." {
       return Some(fail(st, "refusing to remove '.' or '..' directory: skipping " + gnu.quotea(path)));
     }
-    if (s.preserve_root && is_root_dir(info)) {
+    if s.preserve_root && is_root_dir(info) {
       let same = "";
-      if (path != "/") {
+      if path != "/" {
         same = " (same as '/')";
       }
       let next = fail(st, "it is dangerous to operate recursively on " + gnu.quotea(path) + same);
       return Some(fail(next, "use --no-preserve-root to override this failsafe"));
     }
-    if (s.preserve_all && crosses_device(path, info)) {
+    if s.preserve_all && crosses_device(path, info) {
       let first = fail(st, "skipping " + gnu.quotea(path) + ", since it's on a different device");
       return Some(fail(first, "and --preserve-root=all is in effect"));
     }
-  } else if (s.one_file_system && info.dev != cl_dev) {
+  } else if s.one_file_system && info.dev != cl_dev {
     return Some(fail(st, "skipping " + gnu.quotea(path) + ", since it's on a different device"));
   }
   return None;
 }
 
 function is_root_dir(info: FileStat): bool {
-  match (lstat("/")) {
+  match lstat("/") {
     Ok(root) => {
       return info.dev == root.dev && info.ino == root.ino;
     },
@@ -373,7 +373,7 @@ function is_root_dir(info: FileStat): bool {
 }
 
 function crosses_device(path: string, info: FileStat): bool {
-  match (lstat(parent_name(path))) {
+  match lstat(parent_name(path)) {
     Ok(parent) => {
       return info.dev != parent.dev;
     },
@@ -387,13 +387,13 @@ function crosses_device(path: string, info: FileStat): bool {
 // unread.
 function rm_open(s: Settings, ent: Ent): (Option[Dir], string[], Option[IoError]) {
   let none: string[] = [];
-  if (!(s.recursive || s.dir)) {
+  if !(s.recursive || s.dir) {
     return (None, none, None);
   }
   let opened = ent_open(ent);
-  match (opened) {
+  match opened {
     Ok(d) => {
-      match (d.entries()) {
+      match d.entries() {
         Ok(es) => {
           return (Some(d), es, None);
         },
@@ -413,14 +413,14 @@ function rm_dir(st0: St, s: Settings, ent: Ent, top: bool, cl_dev: i64, info: Fi
   let path = ent.path;
   let (held, names, unread) = rm_open(s, ent);
   let empty = names.len() == 0;
-  match (refuse_dir(st, s, path, top, cl_dev, info)) {
+  match refuse_dir(st, s, path, top, cl_dev, info) {
     Some(next) => {
       release(held);
       return (next, res_mark());
     },
     None => {}
   }
-  match (unread) {
+  match unread {
     Some(e) => {
       release(held);
       return rm_unreadable_dir(st, s, ent, info, e);
@@ -428,35 +428,35 @@ function rm_dir(st0: St, s: Settings, ent: Ent, top: bool, cl_dev: i64, info: Fi
     None => {}
   }
   let descended = s.recursive && !empty;
-  if (descended) {
-    if (!confirm(s, ent, info.mode, "descend into", "directory")) {
+  if descended {
+    if !confirm(s, ent, info.mode, "descend into", "directory") {
       release(held);
       return (st, res_mark());
     }
     let dev = cl_dev;
-    if (top) {
+    if top {
       dev = info.dev;
     }
     let below: (St, bool) = rm_children(st, s, path, held, names, dev);
     st = below.0;
-    if (below.1) {
+    if below.1 {
       release(held);
       return (st, res_mark());
     }
   }
   release(held);
-  if (!confirm(s, ent, info.mode, "remove", "directory")) {
-    if (descended) {
+  if !confirm(s, ent, info.mode, "remove", "directory") {
+    if descended {
       return (st, res_keep());
     }
     return (st, res_mark());
   }
-  match (ent_remove_dir(ent)) {
+  match ent_remove_dir(ent) {
     Ok(_) => {
       return (verbose(st, s, path, true), res_ok());
     },
     Err(e) => {
-      if (s.ignore_missing && nonexistent_errno(e)) {
+      if s.ignore_missing && nonexistent_errno(e) {
         return (st, res_ok());
       }
       return (cannot_remove(st, path, e), res_mark());
@@ -465,7 +465,7 @@ function rm_dir(st0: St, s: Settings, ent: Ent, top: bool, cl_dev: i64, info: Fi
 }
 
 function release(own held: Option[Dir]): () {
-  match (held) {
+  match held {
     Some(d) => {
       d.close();
     },
@@ -477,11 +477,11 @@ function rm_children(st0: St, s: Settings, path: string, held: Option[Dir], name
   let st = st0;
   let marked = false;
   let i = 0;
-  while (i < names.len()) {
+  while i < names.len() {
     let child = Ent { path: fts.child_path(path, names[i]), dir: held, name: names[i] };
     let r: (St, i32) = rm_entry(st, s, child, false, dev);
     st = r.0;
-    if (r.1 == res_mark()) {
+    if r.1 == res_mark() {
       marked = true;
     }
     i += 1;
@@ -492,11 +492,11 @@ function rm_children(st0: St, s: Settings, path: string, held: Option[Dir], name
 function rm_unreadable_dir(st: St, s: Settings, ent: Ent, info: FileStat, why: IoError): (St, i32) {
   let path = ent.path;
   let asks = s.interactive == rmi_always();
-  if (s.interactive == rmi_sometimes()) {
+  if s.interactive == rmi_sometimes() {
     asks = s.tty && write_protected(ent, info.mode);
   }
-  if (!asks) {
-    match (ent_remove_dir(ent)) {
+  if !asks {
+    match ent_remove_dir(ent) {
       Ok(_) => {
         return (verbose(st, s, path, true), res_ok());
       },
@@ -508,10 +508,10 @@ function rm_unreadable_dir(st: St, s: Settings, ent: Ent, info: FileStat, why: I
 
 function removable_operand_hint(argv: string[]): string {
   let i = 1;
-  while (i < argv.len()) {
+  while i < argv.len() {
     let a = argv[i];
-    if (a.len() > 1 && a[0] as i32 == 45) {
-      match (lstat(a)) {
+    if a.len() > 1 && a[0] as i32 == 45 {
+      match lstat(a) {
         Ok(_) => {
           return "Try '" + gnu.prog() + " ./" + gnu.quotef(a) + "' to remove the file " + gnu.quotea(a) + ".";
         },
@@ -545,48 +545,48 @@ function parse(argv: string[]): (Settings, gnu.Getopt) {
   let presume = false;
   let g = gnu.getopt_new(argv, option_table(), "rm", help_text(), 1);
   g = g.fault_hint(removable_operand_hint(argv));
-  while (true) {
+  while true {
     let r: (Option[gnu.OptMatch], gnu.Getopt) = g.next();
     g = r.1;
-    match (r.0) {
+    match r.0 {
       Some(m) => {
-        if (m.id == opt_force()) {
+        if m.id == opt_force() {
           s = Settings { ...s, interactive: rmi_never(), ignore_missing: true };
-        } else if (m.id == opt_interactive_always()) {
+        } else if m.id == opt_interactive_always() {
           s = Settings { ...s, interactive: rmi_always(), ignore_missing: false };
-        } else if (m.id == opt_interactive_once()) {
+        } else if m.id == opt_interactive_once() {
           s = Settings { ...s, interactive: rmi_once(), ignore_missing: false };
-        } else if (m.id == opt_interactive()) {
+        } else if m.id == opt_interactive() {
           let mode = rmi_always();
-          if (m.has_value) {
+          if m.has_value {
             mode = gnu.argmatch_valued(m.value, when_names(), when_values(), "--interactive");
           }
           s = Settings { ...s, interactive: mode };
-        } else if (m.id == opt_one_file_system()) {
+        } else if m.id == opt_one_file_system() {
           s = Settings { ...s, one_file_system: true };
-        } else if (m.id == opt_no_preserve_root()) {
-          if (argv[g.index() - 1] != "--no-preserve-root") {
+        } else if m.id == opt_no_preserve_root() {
+          if argv[g.index() - 1] != "--no-preserve-root" {
             gnu.error("you may not abbreviate the --no-preserve-root option");
             exit(1);
           }
           s = Settings { ...s, preserve_root: false };
-        } else if (m.id == opt_preserve_root()) {
+        } else if m.id == opt_preserve_root() {
           let all = s.preserve_all;
-          if (m.has_value) {
-            if (m.value != "all") {
+          if m.has_value {
+            if m.value != "all" {
               gnu.error("unrecognized --preserve-root argument: " + gnu.quote(m.value));
               exit(1);
             }
             all = true;
           }
           s = Settings { ...s, preserve_root: true, preserve_all: all };
-        } else if (m.id == opt_presume_tty()) {
+        } else if m.id == opt_presume_tty() {
           presume = true;
-        } else if (m.id == opt_recursive()) {
+        } else if m.id == opt_recursive() {
           s = Settings { ...s, recursive: true };
-        } else if (m.id == opt_dir()) {
+        } else if m.id == opt_dir() {
           s = Settings { ...s, dir: true };
-        } else if (m.id == opt_verbose()) {
+        } else if m.id == opt_verbose() {
           s = Settings { ...s, verbose: true };
         }
       },
@@ -599,15 +599,15 @@ function parse(argv: string[]): (Settings, gnu.Getopt) {
 }
 
 function prompt_once(s: Settings, n: i32): bool {
-  if (s.interactive != rmi_once() || !(s.recursive || n > 3)) {
+  if s.interactive != rmi_once() || !(s.recursive || n > 3) {
     return true;
   }
   let noun = " arguments";
-  if (n == 1) {
+  if n == 1 {
     noun = " argument";
   }
   let how = "";
-  if (s.recursive) {
+  if s.recursive {
     how = " recursively";
   }
   return gnu.prompt("remove " + n.to_string() + noun + how + "? ");
@@ -617,21 +617,21 @@ pub function main(): i32 {
   let parsed: (Settings, gnu.Getopt) = parse(args());
   let s = parsed.0;
   let files = parsed.1.operands();
-  if (files.len() == 0) {
-    if (s.ignore_missing) {
+  if files.len() == 0 {
+    if s.ignore_missing {
       return 0;
     }
     gnu.die_usage("missing operand", 1);
   }
-  if (!prompt_once(s, files.len())) {
+  if !prompt_once(s, files.len()) {
     return 0;
   }
-  if (s.interactive == rmi_once()) {
+  if s.interactive == rmi_once() {
     s = Settings { ...s, interactive: rmi_sometimes() };
   }
   let st = St { out: gnu.stdio_new(), status: 0 };
   let i = 0;
-  while (i < files.len()) {
+  while i < files.len() {
     let path = fts.trim(files[i]);
     let r: (St, i32) = rm_entry(st, s, operand(path), true, 0 as i64);
     st = r.0;

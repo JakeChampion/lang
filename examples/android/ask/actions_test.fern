@@ -11,7 +11,7 @@ import "./agenda";
 import "./tools";
 
 function extra(e: intents.Extra): string {
-  return match (e) {
+  return match e {
     intents.Text(name, value) => name + "=" + value,
     intents.Whole(name, value) => name + "=" + value.to_string(),
     intents.Long(name, value) => name + "=" + value.to_string(),
@@ -21,7 +21,7 @@ function extra(e: intents.Extra): string {
 
 // The intent of the function `name` with the argument `text` on one line.
 function intent(name: string, text: string): string {
-  return match (actions.of(name, text)) {
+  return match actions.of(name, text) {
     Some(a) => a.action.replace("android.intent.action.", "") + " [" + a.uri + "] " + a.extras.map(extra).join(" ").replace("android.intent.extra.alarm.", ""),
     None => "none",
   };
@@ -31,7 +31,7 @@ function intent(name: string, text: string): string {
 // its line.
 function used(name: string, arguments: string): string {
   let calls = chat.calls("<tool_call>\n{\"name\": \"" + name + "\", \"arguments\": {" + arguments + "}}\n</tool_call>");
-  return match (tools.use_of(calls[0])) {
+  return match tools.use_of(calls[0]) {
     Some(u) => u.text.replace("\n", "/") + " -> " + tools.label(u),
     None => "no use",
   };

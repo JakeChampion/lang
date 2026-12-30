@@ -16,7 +16,7 @@ function rgb(r: f64, g: f64, b: f64): matrix_trc_eval.DeviceRGB {
 }
 
 function frozen(): Result[matrix_model.ForwardData, matrix_model.ModelError] {
-  let input = match (read_file_bytes("tests/fixtures/icc-feasibility-srgb.icc")) { Ok(value) => value, Err(_) => [] };
+  let input = match read_file_bytes("tests/fixtures/icc-feasibility-srgb.icc") { Ok(value) => value, Err(_) => [] };
   return matrix_model.read(input[:], envelope.Intent.Relative, matrix_model.default_limits(), never);
 }
 
@@ -39,14 +39,14 @@ function projections(): test.TestOutcome {
   };
   let data = identity(original);
   for value in [-0.0, 0.0, f64_from_bits(1), f64_from_bits(0x0010000000000000), 0.25, f64_from_bits(0x3fefffffffffffff), 1.0] {
-    if (match (eval(data, rgb(value, value, value))) { Ok(out) => !exact(out, value, value, value, value, value, value), _ => true }) {
+    if match eval(data, rgb(value, value, value)) { Ok(out) => !exact(out, value, value, value, value, value, value), _ => true } {
       return test.fail("identity trace and projection bits");
     }
   }
   for (kind, values) in [(0, [65536]), (1, [65536, 65536, 0]), (2, [65536, 65536, 0, 0]), (3, [65536, 65536, 0, 65536, 32768]), (4, [65536, 65536, 0, 65536, 32768, 0, 0])] {
     let curve = tag_data.Parametric(tag_data.ParametricData { function_type: kind, coefficients: values });
     let model = matrix_model.ForwardData { ...data, red: curve, green: curve, blue: curve };
-    if (match (eval(model, rgb(-0.0, 0.25, 0.75))) { Ok(out) => !exact(out, -0.0, 0.25, 0.75, -0.0, 0.25, 0.75), _ => true }) {
+    if match eval(model, rgb(-0.0, 0.25, 0.75)) { Ok(out) => !exact(out, -0.0, 0.25, 0.75, -0.0, 0.25, 0.75), _ => true } {
       return test.fail("every parametric identity branch");
     }
   }
@@ -58,7 +58,7 @@ function mixed(): test.TestOutcome {
     return test.fail("frozen profile fixture");
   };
   let data = matrix_model.ForwardData { ...identity(original), matrix: [131072, 0, 0, 0, -65536, 0, 0, 0, 196608], red: tag_data.Gamma(512), green: tag_data.Samples([65535, 0]), blue: tag_data.Parametric(tag_data.ParametricData { function_type: 4, coefficients: [65536, 65536, 0, 65536, 32768, 0, 0] }) };
-  return test.assert_true(match (eval(data, rgb(0.25, 0.5, 0.75))) { Ok(out) => exact(out, 0.0625, 0.5, 0.75, 0.125, -0.5, 2.25), _ => false });
+  return test.assert_true(match eval(data, rgb(0.25, 0.5, 0.75)) { Ok(out) => exact(out, 0.0625, 0.5, 0.75, 0.125, -0.5, 2.25), _ => false });
 }
 
 function admission(): test.TestOutcome {
@@ -78,7 +78,7 @@ function admission(): test.TestOutcome {
       polls.set(polls.get() + 1);
       return false;
     });
-    if (polls.get() != 0 || match (result) { Err(actual) => actual != error, _ => true }) {
+    if polls.get() != 0 || match result { Err(actual) => actual != error, _ => true } {
       return test.fail("cheap admission before callbacks");
     }
   }
@@ -89,7 +89,7 @@ function admission(): test.TestOutcome {
         polls.set(polls.get() + 1);
         return false;
       });
-      if (polls.get() != 0 || match (result) { Err(matrix_trc_eval.EvalError.Input) => false, _ => true }) {
+      if polls.get() != 0 || match result { Err(matrix_trc_eval.EvalError.Input) => false, _ => true } {
         return test.fail("finite normalized RGB before callbacks");
       }
     }
@@ -101,7 +101,7 @@ function admission(): test.TestOutcome {
     (tag_data.Parametric(tag_data.ParametricData { function_type: 5, coefficients: [] }), matrix_trc_eval.EvalError.Parametric(parametric_eval.EvalError.Function)),
     (tag_data.Parametric(tag_data.ParametricData { function_type: 1, coefficients: [32768, 65536, 0] }), matrix_trc_eval.EvalError.Parametric(parametric_eval.EvalError.Unsupported)),
   ] {
-    if (match (eval(matrix_model.ForwardData { ...data, green: curve }, rgb(0.25, 0.5, 0.75))) { Err(actual) => actual != error, _ => true }) {
+    if match eval(matrix_model.ForwardData { ...data, green: curve }, rgb(0.25, 0.5, 0.75)) { Err(actual) => actual != error, _ => true } {
       return test.fail("public curve values receive fresh domain checks");
     }
   }
@@ -123,7 +123,7 @@ function cancellation(): test.TestOutcome {
       return false;
     });
     let total = polls.get();
-    if (total < 10 || match (result) { Ok(_) => false, _ => true }) {
+    if total < 10 || match result { Ok(_) => false, _ => true } {
       return test.fail("nonvacuous layered poll count");
     }
     for stop in 1..=total {
@@ -132,7 +132,7 @@ function cancellation(): test.TestOutcome {
         count.set(count.get() + 1);
         return count.get() == stop;
       });
-      if (count.get() != stop || match (result) { Err(matrix_trc_eval.EvalError.Cancelled) => false, _ => true }) {
+      if count.get() != stop || match result { Err(matrix_trc_eval.EvalError.Cancelled) => false, _ => true } {
         return test.fail("every layered cancellation point");
       }
     }
@@ -154,11 +154,11 @@ function ownership(): test.TestOutcome {
     samples.set(samples.get().with(0, 65535));
     return false;
   });
-  if (coefficients[0] != 65536 || values[0] != 0 || match (result) { Ok(out) => !exact(out, 0.25, 0.5, 0.75, 0.25, 0.5, 0.75), _ => true }) {
+  if coefficients[0] != 65536 || values[0] != 0 || match result { Ok(out) => !exact(out, 0.25, 0.5, 0.75, 0.25, 0.5, 0.75), _ => true } {
     return test.fail("matrix and curve COW during callbacks");
   }
   let next = matrix_model.ForwardData { ...data, matrix: matrices.get(), red: tag_data.Samples(samples.get()) };
-  return test.assert_true(match (eval(next, rgb(0.25, 0.5, 0.75))) { Ok(out) => exact(out, 1.0, 0.5, 0.75, -1.0, 0.5, 0.75), _ => false });
+  return test.assert_true(match eval(next, rgb(0.25, 0.5, 0.75)) { Ok(out) => exact(out, 1.0, 0.5, 0.75, -1.0, 0.5, 0.75), _ => false });
 }
 
 function preferences(): test.TestOutcome {
@@ -170,7 +170,7 @@ function preferences(): test.TestOutcome {
   };
   for intent in [envelope.Intent.Perceptual, envelope.Intent.Absolute, envelope.Intent.Saturation] {
     let next = matrix_model.ForwardData { ...data, info: envelope.ProfileInfo { ...data.info, preferred_intent: intent }, media_white: tag_data.XyzNumerators { x: -65536, y: 131072, z: 32768 } };
-    if (match (eval(next, rgb(0.25, 0.5, 0.75))) { Ok(out) => !exact(out, baseline.linear.r, baseline.linear.g, baseline.linear.b, baseline.xyz.x, baseline.xyz.y, baseline.xyz.z), _ => true }) {
+    if match eval(next, rgb(0.25, 0.5, 0.75)) { Ok(out) => !exact(out, baseline.linear.r, baseline.linear.g, baseline.linear.b, baseline.xyz.x, baseline.xyz.y, baseline.xyz.z), _ => true } {
       return test.fail("explicit relative request does not repeat adaptation or white scaling");
     }
   }

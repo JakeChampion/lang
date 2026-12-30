@@ -25,9 +25,9 @@ function test_u64_gt(): test.TestOutcome {
 }
 
 function test_i64_lt_failure_message(): test.TestOutcome {
-  match (test.assert_lt(10 as i64, 5 as i64)) {
+  match test.assert_lt(10 as i64, 5 as i64) {
     Fail(msg) => {
-      if (!msg.contains("expected \"10\"")) {
+      if !msg.contains("expected \"10\"") {
         return test.fail("missing actual value: " + msg);
       }
       return test.pass();
@@ -54,12 +54,12 @@ function test_f64_from_bits_round_trips(): test.TestOutcome {
 
 function test_stat_workflow(r: test.TestRunner): test.TestRunner {
   let (dir, rr) = test.must_temp_dir(r, "batch7-stat");
-  if (dir == "") {
+  if dir == "" {
     return rr;
   }
 
   let path = dir + "/payload.dat";
-  match (write_file(path, "0123456789")) {
+  match write_file(path, "0123456789") {
     Ok(_) => {},
     Err(_) => {
       return rr.it("write fixture", () => test.fail("write_file failed"));
@@ -77,7 +77,7 @@ function test_stat_workflow(r: test.TestRunner): test.TestRunner {
 }
 
 function match_invert_to_pass(result: test.TestOutcome): test.TestOutcome {
-  match (result) {
+  match result {
     Fail(_) => {
       return test.pass();
     },

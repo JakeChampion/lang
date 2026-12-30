@@ -22,18 +22,18 @@ import "std/audio/pcm";
 pub struct Mask { kind: i32, bands: i32[] }
 
 pub function read(input: [u8], reader: bits.Reader, info: ics.Info, grid: tables.Grid): Result[(bits.Reader, Mask), pcm.AudioError] {
-  if (!ics.valid_info(info, grid)) {
+  if !ics.valid_info(info, grid) {
     return Err(pcm.Header);
   }
   let (b1, kind) = bits.read(input, reader, 2)?;
   reader = b1;
-  if (kind == 3u32) {
+  if kind == 3u32 {
     return Err(pcm.Header);
   }
   let bands: i32[] = [];
   for _ in 0..(info.groups.len() - 1) * info.max_sfb {
-    let used = if (kind == 2u32) { 1 } else { 0 };
-    if (kind == 1u32) {
+    let used = if kind == 2u32 { 1 } else { 0 };
+    if kind == 1u32 {
       let (next, value) = bits.read(input, reader, 1)?;
       reader = next;
       used = value as i32;
@@ -44,8 +44,8 @@ pub function read(input: [u8], reader: bits.Reader, info: ics.Info, grid: tables
 }
 
 function intensity(scale: f32, book: i32, kind: i32, used: i32): f32 {
-  let direction = if (book == 15) { 1.0f32 } else { -1.0f32 };
-  return direction * (if (kind == 1 && used != 0) { -1.0f32 } else { 1.0f32 }) * scale;
+  let direction = if book == 15 { 1.0f32 } else { -1.0f32 };
+  return direction * (if kind == 1 && used != 0 { -1.0f32 } else { 1.0f32 }) * scale;
 }
 
 // Apply stereo tools in one pass over the checked grouped spectral bands.
@@ -53,14 +53,14 @@ function intensity(scale: f32, book: i32, kind: i32, used: i32): f32 {
 pub function apply(own left: ics.Channel, own right: ics.Channel, mask: Mask, grid: tables.Grid): Result[(ics.Channel, ics.Channel), pcm.AudioError] {
   let ics.Channel { info: li, books: lb, scales: ls, coefficients: lc, filters: lt } = left;
   let ics.Channel { info: ri, books: rb, scales: rs, coefficients: rc, filters: rt } = right;
-  if (!ics.valid_info(li, grid) || !ics.valid_info(ri, grid) || mask.kind < 0 || mask.kind > 2) {
+  if !ics.valid_info(li, grid) || !ics.valid_info(ri, grid) || mask.kind < 0 || mask.kind > 2 {
     return Err(pcm.Header);
   }
-  if (li.sequence != ri.sequence || li.shape != ri.shape || li.max_sfb != ri.max_sfb || li.groups != ri.groups) {
+  if li.sequence != ri.sequence || li.shape != ri.shape || li.max_sfb != ri.max_sfb || li.groups != ri.groups {
     return Err(pcm.Header);
   }
   let count = (li.groups.len() - 1) * li.max_sfb;
-  if (lb.len() != count || rb.len() != count || ls.len() != count || rs.len() != count || mask.bands.len() != count || lc.len() < 1024 || rc.len() < 1024) {
+  if lb.len() != count || rb.len() != count || ls.len() != count || rs.len() != count || mask.bands.len() != count || lc.len() < 1024 || rc.len() < 1024 {
     return Err(pcm.Header);
   }
   let bands = tables.bands(grid, li.sequence == 2);
@@ -71,12 +71,12 @@ pub function apply(own left: ics.Channel, own right: ics.Channel, mask: Mask, gr
       for window in li.groups[group]..li.groups[group + 1] {
         let start = window * width + tables.BANDS[bands.start + sfb];
         let end = window * width + tables.BANDS[bands.start + sfb + 1];
-        if (rb[band] == 14 || rb[band] == 15) {
+        if rb[band] == 14 || rb[band] == 15 {
           let factor = intensity(rs[band], rb[band], mask.kind, mask.bands[band]);
           for at in start..end {
             rc = rc.with(at, lc[at] * factor);
           }
-        } else if (lb[band] != 13 && rb[band] != 13 && mask.bands[band] != 0) {
+        } else if lb[band] != 13 && rb[band] != 13 && mask.bands[band] != 0 {
           for at in start..end {
             let mid = lc[at];
             let side = rc[at];

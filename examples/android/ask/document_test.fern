@@ -15,7 +15,7 @@ function pdf(content: string): u8[] {
 }
 
 function shown(r: Result[string, string]): string {
-  return match (r) {
+  return match r {
     Ok(text) => "ok " + text,
     Err(why) => "err " + why,
   };

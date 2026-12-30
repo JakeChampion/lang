@@ -108,7 +108,7 @@ function tell_frac_of(nbits_total: i32, rng: u32): i32 {
   let l = ilog(rng);
   let r = (rng >> (l - 16) as u32) as i32;
   let b: i32 = (r >> 12) - 8;
-  if (r > FRAC_CORRECTION[b]) {
+  if r > FRAC_CORRECTION[b] {
     b += 1;
   }
   return (nbits_total << 3) - (l << 3) - b;
@@ -146,7 +146,7 @@ pub function (e: Encoder) bytes(): u8[] {
 }
 
 function put(own e: Encoder, v: u32): Encoder {
-  if (e.offs + e.end_offs >= e.storage) {
+  if e.offs + e.end_offs >= e.storage {
     return Encoder { ...e, error: true };
   }
   let at = e.offs;
@@ -154,7 +154,7 @@ function put(own e: Encoder, v: u32): Encoder {
 }
 
 function put_at_end(own e: Encoder, v: u32): Encoder {
-  if (e.offs + e.end_offs >= e.storage) {
+  if e.offs + e.end_offs >= e.storage {
     return Encoder { ...e, error: true };
   }
   let n = e.end_offs + 1;
@@ -162,12 +162,12 @@ function put_at_end(own e: Encoder, v: u32): Encoder {
 }
 
 function carry_out(own e: Encoder, c: u32): Encoder {
-  if (c == SYM_MAX) {
+  if c == SYM_MAX {
     return Encoder { ...e, ext: e.ext + 1 };
   }
   let carry = c >> 8u32;
   let rem = e.rem;
-  if (rem >= 0) {
+  if rem >= 0 {
     e = put(e, rem as u32 + carry);
   }
   let sym = SYM_MAX + carry & SYM_MAX;
@@ -178,7 +178,7 @@ function carry_out(own e: Encoder, c: u32): Encoder {
 }
 
 function normalize(own e: Encoder): Encoder {
-  while (e.rng <= CODE_BOT) {
+  while e.rng <= CODE_BOT {
     let top = e.val >> CODE_SHIFT as u32;
     e = carry_out(e, top);
     e = Encoder { ...e, val: e.val << 8u32 & CODE_TOP - 1u32, rng: e.rng << 8u32, nbits_total: e.nbits_total + 8 };
@@ -189,7 +189,7 @@ function normalize(own e: Encoder): Encoder {
 // Codes the symbol from `fl` up to `fh` out of a total of `ft`.
 pub function (own e: Encoder) encode(fl: i32, fh: i32, ft: i32): Encoder {
   let r = e.rng / (ft as u32);
-  if (fl > 0) {
+  if fl > 0 {
     e = Encoder { ...e, val: e.val + (e.rng - r * ((ft - fl) as u32)), rng: r * ((fh - fl) as u32) };
   } else {
     e = Encoder { ...e, rng: e.rng - r * ((ft - fh) as u32) };
@@ -201,7 +201,7 @@ pub function (own e: Encoder) encode(fl: i32, fh: i32, ft: i32): Encoder {
 pub function (own e: Encoder) encode_bin(fl: i32, fh: i32, bits: i32): Encoder {
   let r = e.rng >> bits as u32;
   let ft = 1 << bits;
-  if (fl > 0) {
+  if fl > 0 {
     e = Encoder { ...e, val: e.val + (e.rng - r * ((ft - fl) as u32)), rng: r * ((fh - fl) as u32) };
   } else {
     e = Encoder { ...e, rng: e.rng - r * ((ft - fh) as u32) };
@@ -213,7 +213,7 @@ pub function (own e: Encoder) encode_bin(fl: i32, fh: i32, bits: i32): Encoder {
 pub function (own e: Encoder) bit_logp(v: bool, logp: i32): Encoder {
   let s = e.rng >> logp as u32;
   let r = e.rng - s;
-  if (v) {
+  if v {
     e = Encoder { ...e, val: e.val + r, rng: s };
   } else {
     e = Encoder { ...e, rng: r };
@@ -226,7 +226,7 @@ pub function (own e: Encoder) bit_logp(v: bool, logp: i32): Encoder {
 pub function (own e: Encoder) icdf(s: i32, table: [u8], ftb: i32): Encoder {
   let r = e.rng >> ftb as u32;
   let hi = table[s] as u32;
-  if (s > 0) {
+  if s > 0 {
     let lo = table[s - 1] as u32;
     e = Encoder { ...e, val: e.val + (e.rng - r * lo), rng: r * (lo - hi) };
   } else {
@@ -239,7 +239,7 @@ pub function (own e: Encoder) icdf(s: i32, table: [u8], ftb: i32): Encoder {
 pub function (own e: Encoder) uint(fl: u32, ft: u32): Encoder {
   let top = ft - 1u32;
   let ftb = ilog(top);
-  if (ftb <= UINT_BITS) {
+  if ftb <= UINT_BITS {
     return e.encode(fl as i32, fl as i32 + 1, top as i32 + 1);
   }
   let low = ftb - UINT_BITS;
@@ -252,8 +252,8 @@ pub function (own e: Encoder) uint(fl: u32, ft: u32): Encoder {
 pub function (own e: Encoder) bits(v: u32, n: i32): Encoder {
   let window = e.end_window;
   let used = e.nend_bits;
-  if (used + n > WINDOW_SIZE) {
-    while (used >= 8) {
+  if used + n > WINDOW_SIZE {
+    while used >= 8 {
       e = put_at_end(e, window);
       window = window >> 8u32;
       used -= 8;
@@ -266,14 +266,14 @@ pub function (own e: Encoder) bits(v: u32, n: i32): Encoder {
 pub function (own e: Encoder) patch_initial_bits(v: u32, n: i32): Encoder {
   let shift = 8 - n;
   let mask = (1u32 << n as u32) - 1u32 << shift as u32;
-  if (e.offs > 0) {
+  if e.offs > 0 {
     let first = e.buf[0] as u32 & (mask ^ ALL) | v << shift as u32;
     return Encoder { ...e, buf: e.buf.with(0, first as u8) };
   }
-  if (e.rem >= 0) {
+  if e.rem >= 0 {
     return Encoder { ...e, rem: (e.rem as u32 & (mask ^ ALL) | v << shift as u32) as i32 };
   }
-  if (e.rng <= CODE_TOP >> n as u32) {
+  if e.rng <= CODE_TOP >> n as u32 {
     let at = (CODE_SHIFT + shift) as u32;
     return Encoder { ...e, val: e.val & (mask << CODE_SHIFT as u32 ^ ALL) | v << at };
   }
@@ -296,12 +296,12 @@ pub function (own e: Encoder) done(): Encoder {
   e = e1;
   let window = e.end_window;
   let used = e.nend_bits;
-  while (used >= 8) {
+  while used >= 8 {
     e = put_at_end(e, window);
     window = window >> 8u32;
     used -= 8;
   }
-  if (e.error) {
+  if e.error {
     return e;
   }
   let buf = e.buf;
@@ -317,17 +317,17 @@ function flush_range(own e: Encoder): (Encoder, i32) {
   let l = 32 - ilog(e.rng);
   let msk = CODE_TOP - 1u32 >> l as u32;
   let end = e.val + msk & (msk ^ ALL);
-  if ((end | msk) >= e.val + e.rng) {
+  if (end | msk) >= e.val + e.rng {
     l += 1;
     msk = msk >> 1u32;
     end = e.val + msk & (msk ^ ALL);
   }
-  while (l > 0) {
+  while l > 0 {
     e = carry_out(e, end >> CODE_SHIFT as u32);
     end = end << 8u32 & CODE_TOP - 1u32;
     l -= 8;
   }
-  if (e.rem >= 0 || e.ext > 0) {
+  if e.rem >= 0 || e.ext > 0 {
     e = carry_out(e, 0u32);
   }
   return (e, l);
@@ -337,14 +337,14 @@ function flush_range(own e: Encoder): (Encoder, i32) {
 // packet. When the packet is full, only the `room` free bits of that byte take
 // raw bits, so that the range data stays whole.
 function last_bits(own e: Encoder, window0: u32, used: i32, room: i32): Encoder {
-  if (used <= 0) {
+  if used <= 0 {
     return e;
   }
-  if (e.end_offs >= e.storage) {
+  if e.end_offs >= e.storage {
     return Encoder { ...e, error: true };
   }
   let window = window0;
-  if (e.offs + e.end_offs >= e.storage && room < used) {
+  if e.offs + e.end_offs >= e.storage && room < used {
     window = window & (1u32 << room as u32) - 1u32;
     e = Encoder { ...e, error: true };
   }
@@ -363,14 +363,14 @@ pub struct Decoder { buf: u8[], storage: i32, offs: i32, end_offs: i32, end_wind
 
 // The next byte of the range data, or 0 past the end of the packet.
 function read(d: Decoder): (i32, i32) {
-  if (d.offs < d.storage) {
+  if d.offs < d.storage {
     return (d.buf[d.offs] as i32, d.offs + 1);
   }
   return (0, d.offs);
 }
 
 function renormalize(own d: Decoder): Decoder {
-  while (d.rng <= CODE_BOT) {
+  while d.rng <= CODE_BOT {
     let (byte, offs) = read(d);
     let sym = ((d.rem << 8 | byte) >> 8 - CODE_EXTRA) as u32;
     d = Decoder { ...d, nbits_total: d.nbits_total + 8, rng: d.rng << 8u32, rem: byte, offs: offs, val: (d.val << 8u32) + (sym & SYM_MAX ^ SYM_MAX) & CODE_TOP - 1u32 };
@@ -404,7 +404,7 @@ pub function (own d: Decoder) decode(ft: i32): (Decoder, i32) {
   let ext = d.rng / (ft as u32);
   let s = d.val / ext + 1u32;
   let f = ft;
-  if (s < ft as u32) {
+  if s < ft as u32 {
     f = s as i32;
   }
   return (Decoder { ...d, ext: ext }, ft - f);
@@ -416,7 +416,7 @@ pub function (own d: Decoder) decode_bin(bits: i32): (Decoder, i32) {
   let s = d.val / ext + 1u32;
   let ft = 1 << bits;
   let f = ft;
-  if (s < ft as u32) {
+  if s < ft as u32 {
     f = s as i32;
   }
   return (Decoder { ...d, ext: ext }, ft - f);
@@ -426,7 +426,7 @@ pub function (own d: Decoder) decode_bin(bits: i32): (Decoder, i32) {
 pub function (own d: Decoder) update(fl: i32, fh: i32, ft: i32): Decoder {
   let s = d.ext * ((ft - fh) as u32);
   let rng = d.rng - s;
-  if (fl > 0) {
+  if fl > 0 {
     rng = d.ext * ((fh - fl) as u32);
   }
   return renormalize(Decoder { ...d, val: d.val - s, rng: rng });
@@ -435,7 +435,7 @@ pub function (own d: Decoder) update(fl: i32, fh: i32, ft: i32): Decoder {
 // Decodes a bit that is true with the probability 1 / 2 to the power `logp`.
 pub function (own d: Decoder) bit_logp(logp: i32): (Decoder, bool) {
   let s = d.rng >> logp as u32;
-  if (d.val < s) {
+  if d.val < s {
     return (renormalize(Decoder { ...d, rng: s }), true);
   }
   return (renormalize(Decoder { ...d, val: d.val - s, rng: d.rng - s }), false);
@@ -448,7 +448,7 @@ pub function (own d: Decoder) icdf(table: [u8], ftb: i32): (Decoder, i32) {
   let t = d.rng;
   let s = r * (table[0] as u32);
   let k = 0;
-  while (d.val < s) {
+  while d.val < s {
     k += 1;
     t = s;
     s = r * (table[k] as u32);
@@ -460,7 +460,7 @@ pub function (own d: Decoder) icdf(table: [u8], ftb: i32): (Decoder, i32) {
 pub function (own d: Decoder) uint(ft: u32): (Decoder, u32) {
   let top = ft - 1u32;
   let ftb = ilog(top);
-  if (ftb <= UINT_BITS) {
+  if ftb <= UINT_BITS {
     let (d1, s) = d.decode(ft as i32);
     return (d1.update(s, s + 1, ft as i32), s as u32);
   }
@@ -469,7 +469,7 @@ pub function (own d: Decoder) uint(ft: u32): (Decoder, u32) {
   let (d2, s) = d.decode(f);
   let (d3, rest) = d2.update(s, s + 1, f).raw(low);
   let t = s as u32 << low as u32 | rest;
-  if (t <= top) {
+  if t <= top {
     return (d3, t);
   }
   return (Decoder { ...d3, error: true }, top);
@@ -480,10 +480,10 @@ pub function (own d: Decoder) raw(n: i32): (Decoder, u32) {
   let window = d.end_window;
   let available = d.nend_bits;
   let end_offs = d.end_offs;
-  if (available < n) {
-    while (available <= WINDOW_SIZE - 8) {
+  if available < n {
+    while available <= WINDOW_SIZE - 8 {
       let byte: u32 = 0u32;
-      if (end_offs < d.storage) {
+      if end_offs < d.storage {
         end_offs += 1;
         byte = d.buf[d.storage - end_offs] as u32;
       }
@@ -508,7 +508,7 @@ pub enum Coder {
 }
 
 pub function (c: Coder) encoding(): bool {
-  match (c) {
+  match c {
     Encoding(_) => {
       return true;
     },
@@ -521,7 +521,7 @@ pub function (c: Coder) encoding(): bool {
 // A second coder in the same state. The two share the buffer until one of
 // them writes to it.
 pub function (c: Coder) copy(): Coder {
-  match (c) {
+  match c {
     Encoding(e) => {
       return Encoding(Encoder { ...e });
     },
@@ -532,7 +532,7 @@ pub function (c: Coder) copy(): Coder {
 }
 
 pub function (c: Coder) tell(): i32 {
-  match (c) {
+  match c {
     Encoding(e) => {
       return e.tell();
     },
@@ -543,7 +543,7 @@ pub function (c: Coder) tell(): i32 {
 }
 
 pub function (c: Coder) tell_frac(): i32 {
-  match (c) {
+  match c {
     Encoding(e) => {
       return e.tell_frac();
     },
@@ -555,7 +555,7 @@ pub function (c: Coder) tell_frac(): i32 {
 
 // A bit that is true with the probability 1 / 2 to the power `logp`.
 pub function (own c: Coder) bit(v: bool, logp: i32): (Coder, bool) {
-  match (c) {
+  match c {
     Encoding(e) => {
       return (Encoding(e.bit_logp(v, logp)), v);
     },
@@ -568,7 +568,7 @@ pub function (own c: Coder) bit(v: bool, logp: i32): (Coder, bool) {
 
 // A value less than `ft`, with an equal probability for each value.
 pub function (own c: Coder) uint_of(v: u32, ft: u32): (Coder, u32) {
-  match (c) {
+  match c {
     Encoding(e) => {
       return (Encoding(e.uint(v, ft)), v);
     },

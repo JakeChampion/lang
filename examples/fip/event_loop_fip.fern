@@ -118,7 +118,7 @@ function new_state(): i64[] {
 
 fip function enqueue(own s: i64[], kind: i64, id: i64, value: i64): i64[] {
   let count = s[idx_q_count()] as i32;
-  if (count >= queue_cap()) {
+  if count >= queue_cap() {
     return s.with(idx_m_dropped(), s[idx_m_dropped()] + 1i64);
   }
   let head = s[idx_q_head()] as i32;
@@ -132,7 +132,7 @@ fip function enqueue(own s: i64[], kind: i64, id: i64, value: i64): i64[] {
 
 fip function respond(own s: i64[], code: i64): i64[] {
   let n = s[idx_out_count()] as i32;
-  if (n >= out_cap()) {
+  if n >= out_cap() {
     return s.with(idx_m_dropped(), s[idx_m_dropped()] + 1i64);
   }
   s = s.with(out_base() + n, code);
@@ -141,8 +141,8 @@ fip function respond(own s: i64[], code: i64): i64[] {
 
 fip function find_slot(s: i64[], id: i64): i32 {
   let i = 0;
-  while (i < max_entries()) {
-    if (s[used_base() + i] != 0i64 && s[key_base() + i] == id) {
+  while i < max_entries() {
+    if s[used_base() + i] != 0i64 && s[key_base() + i] == id {
       return i;
     }
     i += 1;
@@ -152,8 +152,8 @@ fip function find_slot(s: i64[], id: i64): i32 {
 
 fip function free_slot(s: i64[]): i32 {
   let i = 0;
-  while (i < max_entries()) {
-    if (s[used_base() + i] == 0i64) {
+  while i < max_entries() {
+    if s[used_base() + i] == 0i64 {
       return i;
     }
     i += 1;
@@ -163,13 +163,13 @@ fip function free_slot(s: i64[]): i32 {
 
 fip function apply_create(own s: i64[], id: i64, value: i64): i64[] {
   let at = find_slot(s, id);
-  if (at >= 0) {
+  if at >= 0 {
     s = s.with(val_base() + at, value);
     s = s.with(idx_m_ok(), s[idx_m_ok()] + 1i64);
     return respond(s, rsp_ok());
   }
   let slot = free_slot(s);
-  if (slot < 0) {
+  if slot < 0 {
     s = s.with(idx_m_full(), s[idx_m_full()] + 1i64);
     return respond(s, rsp_full());
   }
@@ -183,7 +183,7 @@ fip function apply_create(own s: i64[], id: i64, value: i64): i64[] {
 
 fip function apply_update(own s: i64[], id: i64, delta: i64): i64[] {
   let at = find_slot(s, id);
-  if (at < 0) {
+  if at < 0 {
     s = s.with(idx_m_miss(), s[idx_m_miss()] + 1i64);
     return respond(s, rsp_missing());
   }
@@ -194,7 +194,7 @@ fip function apply_update(own s: i64[], id: i64, delta: i64): i64[] {
 
 fip function apply_read(own s: i64[], id: i64): i64[] {
   let at = find_slot(s, id);
-  if (at < 0) {
+  if at < 0 {
     s = s.with(idx_m_miss(), s[idx_m_miss()] + 1i64);
     return respond(s, rsp_missing());
   }
@@ -204,7 +204,7 @@ fip function apply_read(own s: i64[], id: i64): i64[] {
 
 fip function apply_delete(own s: i64[], id: i64): i64[] {
   let at = find_slot(s, id);
-  if (at < 0) {
+  if at < 0 {
     s = s.with(idx_m_miss(), s[idx_m_miss()] + 1i64);
     return respond(s, rsp_missing());
   }
@@ -216,7 +216,7 @@ fip function apply_delete(own s: i64[], id: i64): i64[] {
 
 fip function iteration(own s: i64[]): i64[] {
   let count = s[idx_q_count()] as i32;
-  if (count == 0) {
+  if count == 0 {
     return s;
   }
   let head = s[idx_q_head()] as i32;
@@ -226,16 +226,16 @@ fip function iteration(own s: i64[]): i64[] {
   let value = s[at + 2];
   s = s.with(idx_q_head(), ((head + 1) % queue_cap()) as i64);
   s = s.with(idx_q_count(), (count - 1) as i64);
-  if (kind == ev_create()) {
+  if kind == ev_create() {
     return apply_create(s, id, value);
   }
-  if (kind == ev_update()) {
+  if kind == ev_update() {
     return apply_update(s, id, value);
   }
-  if (kind == ev_read()) {
+  if kind == ev_read() {
     return apply_read(s, id);
   }
-  if (kind == ev_delete()) {
+  if kind == ev_delete() {
     return apply_delete(s, id);
   }
   return s;
@@ -250,7 +250,7 @@ fip function event_id(n: i64): i64 {
   x ^= x >> 15i64;
   x *= 2246822519i64;
   x ^= x >> 13i64;
-  if (x < 0i64) {
+  if x < 0i64 {
     x = -x;
   }
   return x % (max_entries() as i64);
@@ -258,13 +258,13 @@ fip function event_id(n: i64): i64 {
 
 fip function event_kind(n: i64): i64 {
   let bucket = n % 10i64;
-  if (bucket == 0i64) {
+  if bucket == 0i64 {
     return ev_create();
   }
-  if (bucket == 1i64) {
+  if bucket == 1i64 {
     return ev_delete();
   }
-  if (bucket < 4i64) {
+  if bucket < 4i64 {
     return ev_update();
   }
   return ev_read();
@@ -272,7 +272,7 @@ fip function event_kind(n: i64): i64 {
 
 fip function prefill(own s: i64[]): i64[] {
   let id = 0;
-  while (id < max_entries()) {
+  while id < max_entries() {
     s = apply_create(s, id as i64, id as i64 * 10i64);
     id += 1;
   }
@@ -288,13 +288,13 @@ fip function reset_metrics(own s: i64[]): i64[] {
 
 fip function round(own s: i64[], seed: i64, batch: i32): i64[] {
   let i = 0;
-  while (i < batch) {
+  while i < batch {
     let n = seed + i as i64;
     s = enqueue(s, event_kind(n), event_id(n), n);
     i += 1;
   }
   let worked = 0;
-  while (worked < batch) {
+  while worked < batch {
     s = iteration(s);
     worked += 1;
   }

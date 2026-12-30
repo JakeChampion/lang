@@ -22,7 +22,7 @@ impl error.Error for VideoError {}
 impl cmp.Display for VideoError {}
 
 pub function (e: VideoError) message(): string {
-  return match (e) {
+  return match e {
     Header => "invalid video header or packet",
     Truncated => "incomplete video packet",
     Unsupported => "unsupported video format",
@@ -49,24 +49,24 @@ pub function default_limits(): Limits {
 }
 
 pub function pixel_count(format: Format, limits: Limits): Result[i32, VideoError] {
-  if (format.width <= 0 || format.height <= 0) {
+  if format.width <= 0 || format.height <= 0 {
     return Err(Header);
   }
-  if (limits.max_pixels < 0 || limits.max_packet_bytes < 0) {
+  if limits.max_pixels < 0 || limits.max_packet_bytes < 0 {
     return Err(Limit);
   }
   let Some(count) = format.width *? format.height else {
     return Err(Limit);
   };
   // Native scalar array slots use eight bytes, including u32 values.
-  if (count > limits.max_pixels || count > 268435455) {
+  if count > limits.max_pixels || count > 268435455 {
     return Err(Limit);
   }
   return Ok(count);
 }
 
 pub function check_packet(input: [u8], limits: Limits): Result[(), VideoError] {
-  if (limits.max_pixels < 0 || limits.max_packet_bytes < 0 || input.len() > limits.max_packet_bytes) {
+  if limits.max_pixels < 0 || limits.max_packet_bytes < 0 || input.len() > limits.max_packet_bytes {
     return Err(Limit);
   }
   return Ok(());

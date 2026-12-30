@@ -77,21 +77,21 @@ function cmp_lines(a: u8[], alo: i32, ahi: i32, b: u8[], blo: i32, bhi: i32): i3
   let la = ahi - alo;
   let lb = bhi - blo;
   let n = la;
-  if (lb < n) {
+  if lb < n {
     n = lb;
   }
   n -= 1;
   let i = __mismatch_bytes(a, alo, b, blo, n);
-  if (i < n) {
-    if (a[alo + i] as i32 < b[blo + i] as i32) {
+  if i < n {
+    if a[alo + i] as i32 < b[blo + i] as i32 {
       return -1;
     }
     return 1;
   }
-  if (la > lb) {
+  if la > lb {
     return 1;
   }
-  if (la < lb) {
+  if la < lb {
     return -1;
   }
   return 0;
@@ -123,13 +123,13 @@ function next_line_slow(r: Reader, chunk0: u8[], pos0: i32, eof0: bool, term: i3
   let pos = pos0;
   let eof = eof0;
   let carry = buf_new(chunk.len() - pos);
-  while (true) {
-    if (pos < chunk.len()) {
+  while true {
+    if pos < chunk.len() {
       buf_push_bytes_range(carry, chunk, pos, chunk.len());
       pos = chunk.len();
     }
-    if (eof) {
-      if (buf_len(carry) > 0) {
+    if eof {
+      if buf_len(carry) > 0 {
         buf_push_byte(carry, term);
         let line = buf_take_bytes(carry);
         buf_free(carry);
@@ -138,15 +138,15 @@ function next_line_slow(r: Reader, chunk0: u8[], pos0: i32, eof0: bool, term: i3
       buf_free(carry);
       return ([], chunk, pos, eof, status_eof(), "");
     }
-    match (r.read_chunk_bytes(read_size())) {
+    match r.read_chunk_bytes(read_size()) {
       Ok(c) => {
-        if (c.len() == 0) {
+        if c.len() == 0 {
           eof = true;
         } else {
           chunk = c;
           pos = 0;
           let j = __memchr_bytes(chunk, term, 0);
-          if (j >= 0) {
+          if j >= 0 {
             buf_push_bytes_range(carry, chunk, 0, j + 1);
             let line = buf_take_bytes(carry);
             buf_free(carry);
@@ -181,35 +181,35 @@ pub function main(): i32 {
   let delim_given = "";
 
   let g = gnu.getopt_new(argv, opts, "comm", help_text(), 1);
-  while (true) {
+  while true {
     let r: (Option[gnu.OptMatch], gnu.Getopt) = g.next();
     g = r.1;
     let done = false;
-    match (r.0) {
+    match r.0 {
       Some(m) => {
-        if (m.id == opt_only1()) {
+        if m.id == opt_only1() {
           cfg = Cfg { ...cfg, only1: false };
-        } else if (m.id == opt_only2()) {
+        } else if m.id == opt_only2() {
           cfg = Cfg { ...cfg, only2: false };
-        } else if (m.id == opt_both()) {
+        } else if m.id == opt_both() {
           cfg = Cfg { ...cfg, both: false };
-        } else if (m.id == opt_check()) {
+        } else if m.id == opt_check() {
           cfg = Cfg { ...cfg, check: order_enabled() };
-        } else if (m.id == opt_nocheck()) {
+        } else if m.id == opt_nocheck() {
           cfg = Cfg { ...cfg, check: order_disabled() };
-        } else if (m.id == opt_total()) {
+        } else if m.id == opt_total() {
           cfg = Cfg { ...cfg, total: true };
-        } else if (m.id == opt_zero()) {
+        } else if m.id == opt_zero() {
           cfg = Cfg { ...cfg, term: 0 };
         } else {
-          if (delim_specified && delim_given != m.value) {
+          if delim_specified && delim_given != m.value {
             gnu.error("multiple output delimiters specified");
             exit(1);
           }
           delim_given = m.value;
           delim_specified = true;
           let sep = m.value;
-          if (sep.len() == 0) {
+          if sep.len() == 0 {
             sep = unsafe { string_from_bytes_unchecked([0 as u8]) };
           }
           cfg = Cfg { ...cfg, sep: sep };
@@ -219,21 +219,21 @@ pub function main(): i32 {
         done = true;
       }
     }
-    if (done) {
+    if done {
       break;
     }
   }
 
   let operands = g.operands();
-  if (operands.len() < 1) {
+  if operands.len() < 1 {
     gnu.error("missing operand");
     gnu.try_help(1);
   }
-  if (operands.len() < 2) {
+  if operands.len() < 2 {
     gnu.error("missing operand after " + gnu.quote(operands[0]));
     gnu.try_help(1);
   }
-  if (operands.len() > 2) {
+  if operands.len() > 2 {
     gnu.error("extra operand " + gnu.quote(operands[2]));
     gnu.try_help(1);
   }
@@ -241,10 +241,10 @@ pub function main(): i32 {
 }
 
 function open_input(name: string): Reader {
-  if (name == "-") {
+  if name == "-" {
     return stdin();
   }
-  match (open_reader(name)) {
+  match open_reader(name) {
     Ok(f) => {
       return f;
     },
@@ -259,7 +259,7 @@ function merge(name1: string, name2: string, cfg: Cfg): i32 {
   let r1 = open_input(name1);
   let term = cfg.term;
   let first = next_line_slow(r1, [], 0, false, term);
-  if (first.4 == status_error()) {
+  if first.4 == status_error() {
     gnu.error(gnu.quotef(name1) + ": " + first.5);
     return 1;
   }
@@ -272,8 +272,8 @@ function merge(name1: string, name2: string, cfg: Cfg): i32 {
   let chunk1 = first.1;
   let pos1 = first.2;
   let eof1 = first.3;
-  let chunk2: u8[] = if (shared) { chunk1 } else { [] };
-  let pos2 = if (shared) { pos1 } else { 0 };
+  let chunk2: u8[] = if shared { chunk1 } else { [] };
+  let pos2 = if shared { pos1 } else { 0 };
   let eof2 = shared && eof1;
 
   let cur1 = first.0;
@@ -290,21 +290,21 @@ function merge(name1: string, name2: string, cfg: Cfg): i32 {
   let prev2: u8[] = [];
   let prev_lo2 = 0;
   let prev_hi2 = 0;
-  let read1 = if (have1) { 1 } else { 0 };
+  let read1 = if have1 { 1 } else { 0 };
   let read2 = 0;
 
   let show1 = cfg.only1;
   let show2 = cfg.only2;
   let show3 = cfg.both;
   let pre2 = "";
-  if (cfg.only1) {
+  if cfg.only1 {
     pre2 = cfg.sep;
   }
   let pre3 = "";
-  if (cfg.only1) {
+  if cfg.only1 {
     pre3 += cfg.sep;
   }
-  if (cfg.only2) {
+  if cfg.only2 {
     pre3 += cfg.sep;
   }
 
@@ -317,15 +317,15 @@ function merge(name1: string, name2: string, cfg: Cfg): i32 {
 
   let need1 = false;
   let need2 = true;
-  while (true) {
-    if (need1) {
+  while true {
+    if need1 {
       need1 = false;
       let line: u8[] = [];
       let llo = 0;
       let lhi = 0;
       let st = status_line();
       let j = __memchr_bytes(chunk1, term, pos1);
-      if (j >= 0) {
+      if j >= 0 {
         line = chunk1;
         llo = pos1;
         lhi = j + 1;
@@ -338,11 +338,11 @@ function merge(name1: string, name2: string, cfg: Cfg): i32 {
         pos1 = u.2;
         eof1 = u.3;
         st = u.4;
-        if (st == status_error()) {
+        if st == status_error() {
           gnu.die(out, gnu.quotef(name1) + ": " + u.5, 1);
         }
       }
-      if (st == status_line()) {
+      if st == status_line() {
         prev1 = cur1;
         prev_lo1 = lo1;
         prev_hi1 = hi1;
@@ -352,26 +352,26 @@ function merge(name1: string, name2: string, cfg: Cfg): i32 {
         read1 += 1;
       }
       have1 = st == status_line();
-      if (read1 >= 2 && should_check(cfg, seen_unpairable, issued1)) {
-        if (cmp_lines(prev1, prev_lo1, prev_hi1, cur1, lo1, hi1) > 0) {
+      if read1 >= 2 && should_check(cfg, seen_unpairable, issued1) {
+        if cmp_lines(prev1, prev_lo1, prev_hi1, cur1, lo1, hi1) > 0 {
           out = disorder(out, cfg, 1);
           issued1 = true;
         }
       }
-      if (shared) {
+      if shared {
         chunk2 = chunk1;
         pos2 = pos1;
         eof2 = eof1;
       }
     }
-    if (need2) {
+    if need2 {
       need2 = false;
       let line: u8[] = [];
       let llo = 0;
       let lhi = 0;
       let st = status_line();
       let j = __memchr_bytes(chunk2, term, pos2);
-      if (j >= 0) {
+      if j >= 0 {
         line = chunk2;
         llo = pos2;
         lhi = j + 1;
@@ -384,11 +384,11 @@ function merge(name1: string, name2: string, cfg: Cfg): i32 {
         pos2 = u.2;
         eof2 = u.3;
         st = u.4;
-        if (st == status_error()) {
+        if st == status_error() {
           gnu.die(out, gnu.quotef(name2) + ": " + u.5, 1);
         }
       }
-      if (st == status_line()) {
+      if st == status_line() {
         prev2 = cur2;
         prev_lo2 = lo2;
         prev_hi2 = hi2;
@@ -398,73 +398,73 @@ function merge(name1: string, name2: string, cfg: Cfg): i32 {
         read2 += 1;
       }
       have2 = st == status_line();
-      if (read2 >= 2 && should_check(cfg, seen_unpairable, issued2)) {
-        if (cmp_lines(prev2, prev_lo2, prev_hi2, cur2, lo2, hi2) > 0) {
+      if read2 >= 2 && should_check(cfg, seen_unpairable, issued2) {
+        if cmp_lines(prev2, prev_lo2, prev_hi2, cur2, lo2, hi2) > 0 {
           out = disorder(out, cfg, 2);
           issued2 = true;
         }
       }
-      if (shared) {
+      if shared {
         chunk1 = chunk2;
         pos1 = pos2;
         eof1 = eof2;
       }
     }
-    if (!have1 && !have2) {
+    if !have1 && !have2 {
       break;
     }
 
     let order = 0;
-    if (!have1) {
+    if !have1 {
       order = 1;
-    } else if (!have2) {
+    } else if !have2 {
       order = -1;
     } else {
       order = cmp_lines(cur1, lo1, hi1, cur2, lo2, hi2);
     }
     let class = 3;
-    if (order < 0) {
+    if order < 0 {
       class = 1;
-    } else if (order > 0) {
+    } else if order > 0 {
       class = 2;
     }
-    if (order == 0) {
+    if order == 0 {
       t2 = t2 + 1 as u64;
     } else {
       seen_unpairable = true;
-      if (order < 0) {
+      if order < 0 {
         t0 = t0 + 1 as u64;
       } else {
         t1 = t1 + 1 as u64;
       }
     }
     let wrote = false;
-    if (class == 1) {
-      if (show1) {
+    if class == 1 {
+      if show1 {
         buf_push_bytes_range(h, cur1, lo1, hi1);
         wrote = true;
       }
-    } else if (class == 2) {
-      if (show2) {
+    } else if class == 2 {
+      if show2 {
         buf_push(h, pre2);
         buf_push_bytes_range(h, cur2, lo2, hi2);
         wrote = true;
       }
-    } else if (show3) {
+    } else if show3 {
       buf_push(h, pre3);
       buf_push_bytes_range(h, cur2, lo2, hi2);
       wrote = true;
     }
-    if (wrote) {
+    if wrote {
       out = gnu.check_kept(out);
     }
-    if (buf_len(h) >= block) {
+    if buf_len(h) >= block {
       out = gnu.settle(out);
     }
-    if (order <= 0) {
+    if order <= 0 {
       need1 = true;
     }
-    if (order >= 0) {
+    if order >= 0 {
       need2 = true;
     }
   }
@@ -472,12 +472,12 @@ function merge(name1: string, name2: string, cfg: Cfg): i32 {
   if let Err(e) = r1.close() {
     gnu.die(out, gnu.quotef(name1) + ": " + gnu.io_error_text(e), 1);
   }
-  if (!shared) {
+  if !shared {
     if let Err(e) = r2.close() {
       gnu.die(out, gnu.quotef(name2) + ": " + gnu.io_error_text(e), 1);
     }
   }
-  if (cfg.total) {
+  if cfg.total {
     buf_push_decimal(h, t0);
     buf_push(h, cfg.sep);
     buf_push_decimal(h, t1);
@@ -487,12 +487,12 @@ function merge(name1: string, name2: string, cfg: Cfg): i32 {
     buf_push(h, "total");
     buf_push_byte(h, term);
   }
-  if (issued1 || issued2) {
+  if issued1 || issued2 {
     out = gnu.error_out(out, "input is not in sorted order");
     gnu.close_stdout(out, false);
     return 1;
   }
-  if (out.buffered() > 0) {
+  if out.buffered() > 0 {
     out = gnu.check(out.flush());
   }
   gnu.close_stdout(out, false);
@@ -500,7 +500,7 @@ function merge(name1: string, name2: string, cfg: Cfg): i32 {
 }
 
 function should_check(cfg: Cfg, seen_unpairable: bool, issued: bool): bool {
-  if (cfg.check == order_disabled() || issued) {
+  if cfg.check == order_disabled() || issued {
     return false;
   }
   return cfg.check == order_enabled() || seen_unpairable;
@@ -508,7 +508,7 @@ function should_check(cfg: Cfg, seen_unpairable: bool, issued: bool): bool {
 
 function disorder(o: io_buffered.BufWriter, cfg: Cfg, which: i32): io_buffered.BufWriter {
   let msg = "file " + which.to_string() + " is not in sorted order";
-  if (cfg.check == order_enabled()) {
+  if cfg.check == order_enabled() {
     gnu.die(o, msg, 1);
   }
   return gnu.error_out(o, msg);

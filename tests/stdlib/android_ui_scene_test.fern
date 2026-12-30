@@ -120,7 +120,7 @@ function count(f: draw.Frame, color: i32): i32 {
   let n = 0;
   for y in 0..f.height {
     for x in 0..f.width {
-      if (f.pixel(x, y) == color) {
+      if f.pixel(x, y) == color {
         n += 1;
       }
     }

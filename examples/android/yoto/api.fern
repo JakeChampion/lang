@@ -90,19 +90,19 @@ function response(req: fetch.Request, limit: i64): Result[HttpResponse, Failure]
 
 function send(req: fetch.Request): Result[json.JsonValue, Failure] {
   let resp = response(req, 10i64)?;
-  if (resp.status == 401) {
+  if resp.status == 401 {
     return Err(Failure { message: "Your Yoto session expired. Connect again.", expired: true, pause_index: true });
   }
-  if (resp.status == 403) {
+  if resp.status == 403 {
     return Err(failure("Yoto denied access. Check the permissions for this client."));
   }
-  if (resp.status == 429) {
+  if resp.status == 429 {
     return Err(Failure { ...failure("Yoto is limiting requests. Refresh the library later to retry."), pause_index: true });
   }
-  if (resp.status == 204) {
+  if resp.status == 204 {
     return Ok(json.JNull);
   }
-  if (resp.status != 200 && resp.status != 201) {
+  if resp.status != 200 && resp.status != 201 {
     return Err(Failure { ...failure("Yoto returned HTTP " + resp.status.to_string() + "."), pause_index: resp.status >= 500 });
   }
   let Ok(value) = json.parse(resp.body_text_lossy()) else {
@@ -112,14 +112,14 @@ function send(req: fetch.Request): Result[json.JsonValue, Failure] {
 }
 
 pub function token_reply(status: i32, value: json.JsonValue): Result[Tokens, Failure] {
-  if (status != 200) {
-    if ((status == 400 || status == 401 || status == 403) && json.get[string](value, "error").unwrap_or("") == "invalid_grant") {
+  if status != 200 {
+    if (status == 400 || status == 401 || status == 403) && json.get[string](value, "error").unwrap_or("") == "invalid_grant" {
       return Err(Failure { ...failure("Your Yoto sign-in expired. Connect again."), expired: true });
     }
     return Err(failure("Yoto could not complete sign-in (HTTP " + status.to_string() + "). Try again."));
   }
   let access = json.get[string](value, "access_token").unwrap_or("");
-  if (access.len() == 0) {
+  if access.len() == 0 {
     return Err(failure("Yoto did not return a session token."));
   }
   return Ok(Tokens { access: access, refresh: json.get[string](value, "refresh_token").unwrap_or("") });
@@ -160,7 +160,7 @@ pub function parse_players(value: json.JsonValue): Result[Player[], Failure] {
   let out: Player[] = [];
   for item in items {
     let id = json.get[string](item, "deviceId").unwrap_or("");
-    if (id.len() > 0) {
+    if id.len() > 0 {
       let name = json.get[string](item, "name").unwrap_or("Yoto player");
       let online = json.get[bool](item, "online").unwrap_or(false);
       out = out.append(Player { id: id, name: name, online: online });
@@ -190,7 +190,7 @@ pub function parse_config(value: json.JsonValue, player: Player): Result[PlayerC
   let Some(config) = json.get_object(device, "config") else {
     return Err(failure("Yoto did not return settings for this player."));
   };
-  if (json.get[string](device, "deviceId").unwrap_or(player.id) != player.id) {
+  if json.get[string](device, "deviceId").unwrap_or(player.id) != player.id {
     return Err(failure("Yoto returned settings for a different player."));
   }
   return Ok(PlayerConfig { name: json.get[string](device, "name").unwrap_or(player.name), values: config, timezone: field(device, "geoTimezone"), version: field(device, "releaseChannelVersion") });
@@ -210,7 +210,7 @@ pub function merge_config(config: PlayerConfig, edits: (string, json.JsonValue)[
   }
   let name = config.name;
   for edit in edits {
-    if (edit.0 == "name") {
+    if edit.0 == "name" {
       if let json.JString(changed) = edit.1 {
         name = changed;
       }
@@ -224,8 +224,8 @@ pub function merge_config(config: PlayerConfig, edits: (string, json.JsonValue)[
 pub function save_config(token: string, player: Player, original: PlayerConfig, edits: (string, json.JsonValue)[]): Result[PlayerConfig, Failure] {
   let current = player_config(token, player)?;
   for edit in edits {
-    if (edit.0 == "alarms" && json.encode(json.get[json.JsonValue](current.values, "alarms").unwrap_or(json.JNull))
-      != json.encode(json.get[json.JsonValue](original.values, "alarms").unwrap_or(json.JNull))) {
+    if edit.0 == "alarms" && json.encode(json.get[json.JsonValue](current.values, "alarms").unwrap_or(json.JNull))
+      != json.encode(json.get[json.JsonValue](original.values, "alarms").unwrap_or(json.JNull)) {
       return Err(failure("Alarms changed on another device. Reload the player settings."));
     }
   }
@@ -238,25 +238,25 @@ pub function save_config(token: string, player: Player, original: PlayerConfig, 
 pub function write_config(token: string, player: Player, current: PlayerConfig, edits: (string, json.JsonValue)[]): Result[PlayerConfig, Failure] {
   let next = merge_config(current, edits);
   let fields = [("config", next.values)];
-  if (edits.any((edit: (string, json.JsonValue)): bool => edit.0 == "name")) {
+  if edits.any((edit: (string, json.JsonValue)): bool => edit.0 == "name") {
     fields = fields.append(("name", json.JString(next.name)));
   }
   let body = json.JObject(json.from(fields));
   let reply = send(request(token, "PUT", config_path(player.id)).with_header("Content-Type", "application/json").with_text(json.encode(body)))?;
-  if (field(reply, "status") != "ok") {
+  if field(reply, "status") != "ok" {
     return Err(failure("Yoto did not save the player settings."));
   }
   return Ok(next);
 }
 
 function kind(category: string, feed: string, myo: bool): Kind {
-  if (category == "radio" || category == "radio-station") {
+  if category == "radio" || category == "radio-station" {
     return Radio;
   }
-  if (category.starts_with("podcast") || feed.len() > 0) {
+  if category.starts_with("podcast") || feed.len() > 0 {
     return Podcast;
   }
-  if (myo) {
+  if myo {
     return Myo;
   }
   return Standard;
@@ -267,7 +267,7 @@ function cover(card: json.JsonValue, metadata: json.JsonValue, content: json.Jso
     let image = object(value, "cover");
     for key in sizes {
       let link = field(image, key);
-      if (link.starts_with("https://")) {
+      if link.starts_with("https://") {
         return link;
       }
     }
@@ -276,12 +276,12 @@ function cover(card: json.JsonValue, metadata: json.JsonValue, content: json.Jso
 }
 
 function icon_url(value: string): string {
-  if (value.starts_with("https://")) {
+  if value.starts_with("https://") {
     return value;
   }
-  if (value.starts_with("yoto:#") && value.len() == 49) {
+  if value.starts_with("yoto:#") && value.len() == 49 {
     let id = value.drop(6);
-    if (id.bytes().all((c: u8): bool => c.is_ascii_alphanumeric() || c == 45u8 || c == 95u8)) {
+    if id.bytes().all((c: u8): bool => c.is_ascii_alphanumeric() || c == 45u8 || c == 95u8) {
       return "https://card-content.yotoplay.com/yoto/" + id;
     }
   }
@@ -292,7 +292,7 @@ function artwork(item: json.JsonValue, fallback: string): string {
   let display = object(item, "display");
   for key in ["iconUrl16x16", "icon16x16"] {
     let address = icon_url(field(display, key));
-    if (address.len() > 0) {
+    if address.len() > 0 {
       return address;
     }
   }
@@ -301,7 +301,7 @@ function artwork(item: json.JsonValue, fallback: string): string {
 
 function default_track_art(chapter: json.JsonValue): string {
   let address = icon_url(field(chapter, "defaultTrackDisplay"));
-  return if (address.len() > 0) { address } else { artwork(chapter, "") };
+  return if address.len() > 0 { address } else { artwork(chapter, "") };
 }
 
 function tracks(chapters: json.JsonValue[]): Track[] {
@@ -312,7 +312,7 @@ function tracks(chapters: json.JsonValue[]): Track[] {
     let items = entries(c, "tracks");
     let chapter_art = artwork(c, "");
     let fallback = default_track_art(c);
-    if (items.len() == 0 && name.len() > 0) {
+    if items.len() == 0 && name.len() > 0 {
       out = out.append(Track { title: name, chapter: "", chapter_key: chapter_key, track_key: "", search: name.to_lower(), art: chapter_art, chapter_art: chapter_art, seconds: json.get[f64](c, "duration").unwrap_or(0.0).max(0.0).round() as i64 });
     }
     for t in items {
@@ -323,7 +323,7 @@ function tracks(chapters: json.JsonValue[]): Track[] {
         field(t, "narrator"), field(meta, "description"), field(meta, "artist"), field(meta, "author"),
       ].join(" ").to_lower();
       let key = field(t, "key");
-      let start = if (items.len() > 1 && key.len() == 0) { "" } else { chapter_key };
+      let start = if items.len() > 1 && key.len() == 0 { "" } else { chapter_key };
       out = out.append(Track { title: title, chapter: name, chapter_key: start, track_key: key, search: search, art: artwork(t, fallback), chapter_art: chapter_art, seconds: json.get[f64](t, "duration").unwrap_or(0.0).max(0.0).round() as i64 });
     }
   }
@@ -344,7 +344,7 @@ function club_card(value: json.JsonValue, entry: json.JsonValue): bool {
 
 function preview_address(meta: json.JsonValue): string {
   let address = field(meta, "audioPreviewUrl");
-  return if (address.starts_with("https://")) { address } else { "" };
+  return if address.starts_with("https://") { address } else { "" };
 }
 
 function card(value: json.JsonValue, entry: json.JsonValue, myo: bool): Card {
@@ -363,12 +363,12 @@ function card(value: json.JsonValue, entry: json.JsonValue, myo: bool): Card {
     id: id, title: title, creator: creator, cover: cover(value, meta, content, ["imageL", "imageM", "imageS"]), thumb: cover(value, meta, content, ["imageM", "imageS"]), preview: preview_address(meta), kind: kind(category, field(meta, "feedUrl"), myo), myo: myo,
     club: club_card(value, entry), sleep_sounds: sleep_sound(value, meta, category), last_played: played,
     seconds: json.get[f64](media, "duration").unwrap_or(0.0).max(0.0).round() as i64, bytes: json.get[i64](media, "fileSize").unwrap_or(0i64),
-    sort_title: (if (sort.len() > 0) { sort } else { title }).to_lower(), search: search, tracks: tracks(chapters.unwrap_or([])), indexed: chapters.is_some(),
+    sort_title: (if sort.len() > 0 { sort } else { title }).to_lower(), search: search, tracks: tracks(chapters.unwrap_or([])), indexed: chapters.is_some(),
   };
 }
 
 pub function cached_card(c: Card): json.JsonValue {
-  let category = match (c.kind) {
+  let category = match c.kind {
     Podcast => "podcast",
     Radio => "radio",
     _ => "",
@@ -387,7 +387,7 @@ pub function cached_card(c: Card): json.JsonValue {
 
 pub function restore_card(value: json.JsonValue): Option[Card] {
   let id = field(value, "id");
-  if (id.len() == 0) {
+  if id.len() == 0 {
     return None;
   }
   let myo = json.get[bool](value, "myo").unwrap_or(false);
@@ -410,12 +410,12 @@ pub function parse_cards(value: json.JsonValue, mine: bool): Result[Card[], Fail
   let out: Card[] = [];
   for entry in items {
     let value = json.get_object(entry, "card").unwrap_or(entry);
-    if (json.get[bool](value, "deleted").unwrap_or(false) || !json.get[bool](entry, "inFamilyLibrary").unwrap_or(true)) {
+    if json.get[bool](value, "deleted").unwrap_or(false) || !json.get[bool](entry, "inFamilyLibrary").unwrap_or(true) {
       continue;
     }
     let myo = mine || field(entry, "reason") == "myo-content-add" || field(entry, "shareType") == "myo";
     let item = card(value, entry, myo);
-    if (item.id.len() > 0) {
+    if item.id.len() > 0 {
       out = out.append(Card { ...item, indexed: item.tracks.len() > 0 });
     }
   }
@@ -426,7 +426,7 @@ pub function merge_cards(family: Card[], mine: Card[]): Card[] {
   let found: Map[string, bool] = map_new(64);
   let out: Card[] = [];
   for c in family.concat(mine) {
-    if (found.get(c.id).is_none()) {
+    if found.get(c.id).is_none() {
       found = found.insert(c.id, true);
       out = out.append(c);
     }
@@ -446,14 +446,14 @@ pub function parse_groups(value: json.JsonValue): Result[Group[], Failure] {
   for item in items {
     let id = field(item, "id");
     let name = field(item, "name");
-    if (id.len() == 0 || name.len() == 0) {
+    if id.len() == 0 || name.len() == 0 {
       continue;
     }
     let cards: Map[string, bool] = map_new(16);
     let members: string[] = [];
     for row in entries(item, "items") {
       let card = field(row, "contentId");
-      if (card.len() > 0 && !cards.contains(card)) {
+      if card.len() > 0 && !cards.contains(card) {
         cards = cards.insert(card, true);
         members = members.append(card);
       }
@@ -467,13 +467,13 @@ pub function save_group(token: string, id: string, name: string, members: string
   let entries = members.map((card: string): json.JsonValue => json.JObject(json.from([("contentId", json.JString(card))])));
   let fields = [
     ("name", json.JString(name)), ("items", json.JArray(entries)),
-    ("imageId", json.JString(if (image.len() > 0) { image } else { "fp-cards" })),
+    ("imageId", json.JString(if image.len() > 0 { image } else { "fp-cards" })),
   ];
   let base = "/card/family/library/groups";
-  let req = if (id.len() > 0) { request(token, "PUT", base + "/" + url.encode(id)) } else { request(token, "POST", base) };
+  let req = if id.len() > 0 { request(token, "PUT", base + "/" + url.encode(id)) } else { request(token, "POST", base) };
   let reply = send(req.with_header("Content-Type", "application/json").with_text(json.encode(json.JObject(json.from(fields)))))?;
   let groups = parse_groups(json.JArray([json.get_object(reply, "group").unwrap_or(reply)]))?;
-  if (groups.len() == 0) {
+  if groups.len() == 0 {
     return Err(failure("Yoto did not return the saved group. Refresh the library."));
   }
   return Ok(groups[0]);
@@ -492,7 +492,7 @@ pub function library(token: string): Result[Library, Failure] {
   let players = parse_players(send(request(token, "GET", "/device-v2/devices/mine"))?)?;
   let family = load_cards(token, "/card/family/library", false);
   if let Err(err) = family {
-    if (err.expired || err.pause_index) {
+    if err.expired || err.pause_index {
       return Err(err);
     }
   }
@@ -500,7 +500,7 @@ pub function library(token: string): Result[Library, Failure] {
   let note = "";
   for result in [family, mine] {
     if let Err(err) = result {
-      if (err.expired || err.pause_index) {
+      if err.expired || err.pause_index {
         return Err(err);
       }
       note = "Some cards are unavailable. " + err.message;
@@ -510,7 +510,7 @@ pub function library(token: string): Result[Library, Failure] {
 }
 
 function request_card(token: string, summary: Card, query: string): Result[json.JsonValue, Failure] {
-  let path = if (summary.myo) { "/content/" } else { "/card/" };
+  let path = if summary.myo { "/content/" } else { "/card/" };
   return send(request(token, "GET", path + url.encode(summary.id) + query));
 }
 
@@ -525,12 +525,12 @@ function card_reply(token: string, summary: Card, query: string): Result[json.Js
 pub function details(token: string, summary: Card): Result[Card, Failure] {
   let value = card_reply(token, summary, "")?;
   let item = card(value, json.JNull, summary.myo);
-  if (!item.indexed) {
+  if !item.indexed {
     return Err(failure("Yoto did not return track information."));
   }
-  let art = if (summary.cover.len() > 0) { summary.cover } else { item.cover };
-  let thumb = if (summary.thumb.len() > 0) { summary.thumb } else { item.thumb };
-  let category = match (item.kind) {
+  let art = if summary.cover.len() > 0 { summary.cover } else { item.cover };
+  let thumb = if summary.thumb.len() > 0 { summary.thumb } else { item.thumb };
+  let category = match item.kind {
     Podcast => Podcast,
     Radio => Radio,
     _ => summary.kind,
@@ -545,17 +545,17 @@ pub function parse_streams(value: json.JsonValue, chapter_key: string, track_key
     let key = field(chapter, "key");
     let fallback = default_track_art(chapter);
     for track in entries(chapter, "tracks") {
-      if (!found && key == chapter_key && (track_key.len() == 0 || field(track, "key") == track_key)) {
+      if !found && key == chapter_key && (track_key.len() == 0 || field(track, "key") == track_key) {
         found = true;
       }
-      if (found) {
+      if found {
         let address = field(track, "trackUrl");
-        let link = if (address.starts_with("https://")) { address } else { "" };
+        let link = if address.starts_with("https://") { address } else { "" };
         out = out.append(Stream { title: json.get[string](track, "title").unwrap_or(field(chapter, "title")), url: link, chapter: key, key: field(track, "key"), art: artwork(track, fallback) });
       }
     }
   }
-  if (out.len() == 0 || out[0].url.len() == 0) {
+  if out.len() == 0 || out[0].url.len() == 0 {
     return Err(failure("Yoto did not provide playable audio for this selection."));
   }
   return Ok(out);
@@ -571,10 +571,10 @@ pub function chapter_download_id(id: string, chapter: string): string {
 }
 
 pub function download_selection(id: string): (string, string) {
-  if (id.starts_with("chapter:")) {
+  if id.starts_with("chapter:") {
     if let Ok(bytes) = base64.decode_url(id.drop(8)) {
       let parts = utf8.from_bytes_lossy(bytes).split("\t");
-      if (parts.len() == 2 && parts[0].len() > 0 && parts[1].len() > 0) {
+      if parts.len() == 2 && parts[0].len() > 0 && parts[1].len() > 0 {
         return (parts[0], parts[1]);
       }
     }
@@ -597,44 +597,44 @@ pub function parse_download(reply: json.JsonValue, summary: Card): Result[Downlo
     return Err(failure("Yoto did not return downloadable card details."));
   };
   let (origin, section) = download_selection(summary.id);
-  if (json.get[string](value, "cardId").unwrap_or(origin) != origin) {
+  if json.get[string](value, "cardId").unwrap_or(origin) != origin {
     return Err(failure("Yoto returned audio for a different card."));
   }
   let access = object(reply, "ownership");
-  if (!json.get[bool](access, "canAccess").unwrap_or(true) || json.get[bool](access, "previewAccessOnly").unwrap_or(false)
-    || json.get[bool](access, "isAccessibleUsingSubscription").unwrap_or(false)) {
+  if !json.get[bool](access, "canAccess").unwrap_or(true) || json.get[bool](access, "previewAccessOnly").unwrap_or(false)
+    || json.get[bool](access, "isAccessibleUsingSubscription").unwrap_or(false) {
     return Err(failure("Yoto did not give offline access to the full card."));
   }
   let content = object(value, "content");
   let config = object(content, "config");
   let meta = object(value, "metadata");
-  if (json.get[bool](config, "onlineOnly").unwrap_or(false)
-    || json.get[bool](content, "restricted").unwrap_or(false) || json.get[bool](object(meta, "media"), "hasStreams").unwrap_or(false)) {
+  if json.get[bool](config, "onlineOnly").unwrap_or(false)
+    || json.get[bool](content, "restricted").unwrap_or(false) || json.get[bool](object(meta, "media"), "hasStreams").unwrap_or(false) {
     return Err(failure("This title is unavailable for offline download."));
   }
   let out: DownloadTrack[] = [];
   for chapter in entries(content, "chapters") {
-    if (section.len() > 0 && field(chapter, "key") != section) {
+    if section.len() > 0 && field(chapter, "key") != section {
       continue;
     }
     let fallback = default_track_art(chapter);
     for track in entries(chapter, "tracks") {
       let address = field(track, "trackUrl");
-      if (field(track, "type") != "audio" || !address.starts_with("https://")) {
+      if field(track, "type") != "audio" || !address.starts_with("https://") {
         return Err(failure("Yoto did not provide downloadable audio for every track."));
       }
       out = out.append(DownloadTrack { title: json.get[string](track, "title").unwrap_or(field(chapter, "title")), chapter: field(chapter, "key"), key: field(track, "key"), url: address, art: artwork(track, fallback) });
     }
   }
-  if (out.len() == 0) {
+  if out.len() == 0 {
     return Err(failure("Yoto did not provide downloadable audio for this title."));
   }
   let info = card(value, json.JNull, summary.myo);
   let metadata = Card {
-    ...summary, indexed: true, tracks: if (section.len() == 0) {
+    ...summary, indexed: true, tracks: if section.len() == 0 {
       info.tracks
     } else { info.tracks.filter((track: Track): bool => track.chapter_key == section) },
-    seconds: if (section.len() == 0) { info.seconds.max(summary.seconds) } else { summary.seconds }, bytes: if (section.len() == 0) { info.bytes.max(summary.bytes) } else { 0i64 }, cover: if (summary.cover.len() > 0) { summary.cover } else { info.cover },
+    seconds: if section.len() == 0 { info.seconds.max(summary.seconds) } else { summary.seconds }, bytes: if section.len() == 0 { info.bytes.max(summary.bytes) } else { 0i64 }, cover: if summary.cover.len() > 0 { summary.cover } else { info.cover },
   };
   return Ok(DownloadPlan { id: summary.id, title: summary.title, creator: summary.creator, tracks: out, card: Some(metadata) });
 }
@@ -650,16 +650,16 @@ pub function cover_bytes(address: string): u8[] {
 }
 
 pub function cover_bytes_until(address: string, cancel: i32): u8[] {
-  if (!address.starts_with("https://")) {
+  if !address.starts_with("https://") {
     return [];
   }
   let seconds = time.duration_seconds(6i64);
   let opts = fetch.Timeouts { connect: seconds, inactivity: seconds, total: seconds };
   let cap = http.HttpLimits { ...http.limits(), body: 2000000 };
   let req = fetch.get(address).with_limits(cap).with_timeouts(opts).with_redirects(2);
-  let response = if (cancel >= 0) { fetch.send_public_until(req, cancel) } else { fetch.send_public(req) };
+  let response = if cancel >= 0 { fetch.send_public_until(req, cancel) } else { fetch.send_public(req) };
   if let Ok(resp) = response {
-    if (resp.status == 200) {
+    if resp.status == 200 {
       return resp.body_bytes();
     }
   }
@@ -667,7 +667,7 @@ pub function cover_bytes_until(address: string, cancel: i32): u8[] {
 }
 
 pub function command_name(c: Command): string {
-  match (c) {
+  match c {
     Play(_) | PlayTrack(_, _, _) | PlayAt(_, _, _, _) => {
       return "card/start";
     },
@@ -708,7 +708,7 @@ pub function command_body(c: Command): string {
   }
   if let PlayTrack(id, chapter, track) = c {
     let fields = [("uri", json.JString("https://yoto.io/" + url.encode(id))), ("chapterKey", json.JString(chapter))];
-    if (track.len() > 0) {
+    if track.len() > 0 {
       fields = fields.append(("trackKey", json.JString(track)));
     }
     return json.encode(json.JObject(json.from(fields)));
@@ -720,7 +720,7 @@ pub function send_command(token: string, player: string, c: Command): Result[(),
   let path = "/device-v2/" + url.encode(player) + "/command/" + command_name(c);
   let req = request(token, "POST", path).with_header("Content-Type", "application/json").with_text(command_body(c));
   let response = send(req)?;
-  if (json.get[string](response, "status").unwrap_or("") != "ok") {
+  if json.get[string](response, "status").unwrap_or("") != "ok" {
     return Err(failure("Yoto did not accept the playback request."));
   }
   return Ok(());
@@ -757,13 +757,13 @@ function myo_transcode(token: string, upload: string): Result[json.JsonValue, Fa
   let path = "/media/upload/" + url.encode(upload) + "/transcoded?loudnorm=false";
   for i in 0..75 {
     let response = response(request(token, "GET", path), 10i64)?;
-    if (response.status == 401 || response.status == 403) {
+    if response.status == 401 || response.status == 403 {
       return Err(failure("Yoto did not give access to upload audio. Check the content permission."));
     }
-    if (response.status == 200) {
+    if response.status == 200 {
       let value = json.parse(response.body_text_lossy()).unwrap_or(json.JNull);
       let media = object(value, "transcode");
-      if (field(media, "transcodedSha256").len() > 0) {
+      if field(media, "transcodedSha256").len() > 0 {
         return Ok(media);
       }
     }
@@ -776,7 +776,7 @@ function uploaded_audio(token: string, audio: LocalAudio): Result[json.JsonValue
   let Ok(info) = stat(audio.path) else {
     return Err(failure("Could not read " + audio.title + "."));
   };
-  if (info.size <= 0i64 || info.size > MAX_CHAPTER_BYTES) {
+  if info.size <= 0i64 || info.size > MAX_CHAPTER_BYTES {
     return Err(failure("Each audio track must be between 1 byte and 100 MB."));
   }
   let Ok(data) = read_file_bytes(audio.path) else {
@@ -786,7 +786,7 @@ function uploaded_audio(token: string, audio: LocalAudio): Result[json.JsonValue
   let upload = object(reply, "upload");
   let address = field(upload, "uploadUrl");
   let id = field(upload, "uploadId");
-  if (!address.starts_with("https://") || id.len() == 0) {
+  if !address.starts_with("https://") || id.len() == 0 {
     return Err(failure("Yoto did not provide an upload address."));
   }
   let limit = time.duration_seconds(180i64);
@@ -795,7 +795,7 @@ function uploaded_audio(token: string, audio: LocalAudio): Result[json.JsonValue
   let Ok(sent) = fetch.send_public(req) else {
     return Err(failure("Could not upload " + audio.title + "."));
   };
-  if (sent.status < 200 || sent.status >= 300) {
+  if sent.status < 200 || sent.status >= 300 {
     return Err(failure("Yoto could not accept " + audio.title + "."));
   }
   return myo_transcode(token, id);
@@ -840,26 +840,26 @@ pub function save_playlist(token: string, draft: Playlist): Result[string, Failu
   let previous = object(draft.prior, "content");
   let content = replace_fields(previous, [("chapters", json.JArray(chapters))]);
   let metadata = replace_fields(object(draft.prior, "metadata"), []);
-  if (draft.cover.starts_with("https://")) {
+  if draft.cover.starts_with("https://") {
     let picture = json.JObject(json.from([("imageL", json.JString(draft.cover))]));
     metadata = replace_fields(metadata, [("cover", picture)]);
   }
   let fields = [("title", json.JString(draft.title)), ("content", content), ("metadata", metadata)];
-  if (draft.id.len() > 0) {
+  if draft.id.len() > 0 {
     fields = fields.append(("cardId", json.JString(draft.id)));
   }
   let reply = send(request(token, "POST", "/content").with_header("Content-Type", "application/json").with_text(json.encode(json.JObject(json.from(fields)))))?;
   let saved = field(object(reply, "card"), "cardId");
-  let id = if (saved.len() > 0) { saved } else { field(reply, "cardId") };
+  let id = if saved.len() > 0 { saved } else { field(reply, "cardId") };
   return Ok(id);
 }
 
 pub function scan_code(address: string): string {
   let clean = address.trim();
   let domain = "https://yoto.io/";
-  let suffix = if (clean.starts_with(domain)) { clean.drop(domain.len()).split("?")[0].split("#")[0] } else { clean.to_owned() };
-  let code = if (suffix.starts_with("c/")) { suffix.drop(2) } else { suffix };
-  if (code.len() < 5 || code.len() > 48 || !code.contains_only("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_-")) {
+  let suffix = if clean.starts_with(domain) { clean.drop(domain.len()).split("?")[0].split("#")[0] } else { clean.to_owned() };
+  let code = if suffix.starts_with("c/") { suffix.drop(2) } else { suffix };
+  if code.len() < 5 || code.len() > 48 || !code.contains_only("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_-") {
     return "";
   }
   return code;
@@ -871,7 +871,7 @@ pub function lookup_card(token: string, id: string): Result[Card, Failure] {
     return Err(failure("Yoto did not return a card for this code."));
   };
   let result = card(value, reply, false);
-  if (result.id.len() == 0) {
+  if result.id.len() == 0 {
     return Err(failure("Yoto did not return a card ID."));
   }
   return Ok(result);
@@ -885,8 +885,8 @@ pub function parse_shop_titles(value: json.JsonValue): ShopTitle[] {
     let category = field(item, "product_type");
     let handle = field(item, "handle");
     let title = field(item, "title");
-    if ((category == "single-card" || category == "content-bundle") && title.len() > 0 && handle.len() > 0
-      && handle.contains_only("abcdefghijklmnopqrstuvwxyz0123456789-")) {
+    if (category == "single-card" || category == "content-bundle") && title.len() > 0 && handle.len() > 0
+      && handle.contains_only("abcdefghijklmnopqrstuvwxyz0123456789-") {
       cards = cards.append(ShopTitle { title: title, address: "https://uk.yotoplay.com/products/" + handle });
     }
   }
@@ -901,7 +901,7 @@ pub function shop_titles(): Result[ShopTitle[], Failure] {
   let Ok(reply) = fetch.send_public(req.with_limits(limits).with_timeouts(opts).with_redirects(1)) else {
     return Err(failure("Could not reach the Yoto card shop."));
   };
-  if (reply.status != 200) {
+  if reply.status != 200 {
     return Err(failure("The Yoto card shop is unavailable."));
   }
   let Ok(value) = json.parse(reply.body_text_lossy()) else {

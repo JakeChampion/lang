@@ -119,13 +119,13 @@ function scale_of(p: read.Page, room: Room): f64 {
   let turned = p.rotate % 180 != 0;
   let w = (p.crop.right - p.crop.left) * p.unit;
   let h = (p.crop.top - p.crop.bottom) * p.unit;
-  let (across, up) = if (turned) { (h, w) } else { (w, h) };
-  if (!(across > 0.0) || !(up > 0.0)) {
+  let (across, up) = if turned { (h, w) } else { (w, h) };
+  if !(across > 0.0) || !(up > 0.0) {
     return 0.0;
   }
   let wide = room.width as f64 / across;
   let whole = wide.min(room.height as f64 / up);
-  let fit = if (whole >= wide * WHOLE) { whole } else { wide };
+  let fit = if whole >= wide * WHOLE { whole } else { wide };
   let most = render.MAX_PIXELS as f64 * 0.99 / across.max(up);
   return (fit * (room.zoom as f64) / 100.0).min(most);
 }
@@ -142,7 +142,7 @@ function window_of(p: read.Page, room: Room, left: i32, top: i32): render.Sectio
   let Some((w, h)) = render.extent_of(p, scale) else {
     return render.Section { left: 0, top: 0, width: 0, height: 0 };
   };
-  if (render.size_of(p, scale).is_some()) {
+  if render.size_of(p, scale).is_some() {
     return render.Section { left: 0, top: 0, width: w, height: h };
   }
   let across = room.width.max(1).min(w);
@@ -179,26 +179,26 @@ function passages_of(words: string): Passage[] {
   let from = 0;
   let at = 0;
   for word in words.replace("\n", " ").split(" ") {
-    if (word != "") {
-      from = if (now == "") { at } else { from };
-      now = if (now == "") { word } else { now + " " + word };
-      if (is_full(now, word)) {
+    if word != "" {
+      from = if now == "" { at } else { from };
+      now = if now == "" { word } else { now + " " + word };
+      if is_full(now, word) {
         out = out.append(Passage { words: now, from: from, to: at + word.len() });
         now = "";
       }
     }
     at += word.len() + 1;
   }
-  return if (now == "") { out } else { out.append(Passage { words: now, from: from, to: words.len() }) };
+  return if now == "" { out } else { out.append(Passage { words: now, from: from, to: words.len() }) };
 }
 
 // The pixel of the place `x` on a picture of `most` pixels: from 0 to
 // `most`.
 function pixel_of(x: f64, most: i32): i32 {
-  if (!(x > 0.0)) {
+  if !(x > 0.0) {
     return 0;
   }
-  return if (x < most as f64) { x as i32 } else { most };
+  return if x < most as f64 { x as i32 } else { most };
 }
 
 // The rectangle that has the cell `c` of a page, in a picture of `w` by
@@ -228,7 +228,7 @@ function lines_in(p: read.Page, room: Room, placed: text.Placed, passages: [Pass
   for k in 0..passages.len() {
     for c in placed.cells_of(passages[k].from, passages[k].to) {
       let line = line_of(k, c, m, w, h);
-      if (line.width > 0 && line.height > 0) {
+      if line.width > 0 && line.height > 0 {
         out = out.append(line);
       }
     }
@@ -251,11 +251,11 @@ function words_in(p: read.Page, room: Room, placed: text.Placed): Word[] {
   let out: Word[] = [];
   let n = placed.text.len();
   let at = 0;
-  while (at < n && out.len() < MOST_WORDS) {
+  while at < n && out.len() < MOST_WORDS {
     let (from, to) = book.word_in(placed.text, 0, n, at);
     for c in placed.cells_of(from, to) {
       let l = line_of(0, c, m, w, h);
-      if (l.width > 0 && l.height > 0 && placed.text[from] > 0x20u8) {
+      if l.width > 0 && l.height > 0 && placed.text[from] > 0x20u8 {
         out = out.append(Word { from: from, to: to, x: l.x, y: l.y, width: l.width, height: l.height });
       }
     }
@@ -277,12 +277,12 @@ function packed_words(text: string, words: [Word]): u8[] {
 // The text and the words of the bytes that `packed_words` gave.
 function unpacked_words(bytes: [u8]): (string, Word[]) {
   let words: Word[] = [];
-  let n = if (bytes.len() < 4) { -1 } else { word_at(bytes, 0) };
-  if (n < 0 || n > bytes.len() - 4) {
+  let n = if bytes.len() < 4 { -1 } else { word_at(bytes, 0) };
+  if n < 0 || n > bytes.len() - 4 {
     return ("", words);
   }
   let at = 4 + n;
-  while (at + 24 <= bytes.len()) {
+  while at + 24 <= bytes.len() {
     words = words.append(Word { from: word_at(bytes, at), to: word_at(bytes, at + 4), x: word_at(bytes, at + 8), y: word_at(bytes, at + 12), width: word_at(bytes, at + 16), height: word_at(bytes, at + 20) });
     at += 24;
   }
@@ -297,7 +297,7 @@ const MOST_HITS: i32 = 512;
 // is equal to a space. A query of spaces has no place.
 function places_of(words: string, query: string): i32[] {
   let wanted = query.to_ascii_lower();
-  if (wanted.trim() == "") {
+  if wanted.trim() == "" {
     return [];
   }
   return words.replace("\n", " ").to_ascii_lower().find_all(wanted);
@@ -307,7 +307,7 @@ function places_of(words: string, query: string): i32[] {
 function spans_of(words: string, query: string): Passage[] {
   let out: Passage[] = [];
   for at in places_of(words, query) {
-    if (out.len() < MOST_HITS) {
+    if out.len() < MOST_HITS {
       out = out.append(Passage { words: "", from: at, to: at + query.len() });
     }
   }
@@ -319,7 +319,7 @@ function spans_of(words: string, query: string): Passage[] {
 // of the places of `query`, and its text with its words. Also the fonts
 // `known` with the fonts of that page.
 function words_at(file: read.Document, p: read.Page, room: Room, query: string, own known: text.Fonts): (u8[][], text.Fonts) {
-  match (text.placed_with(file, p, text.Fonts { ...known })) {
+  match text.placed_with(file, p, text.Fonts { ...known }) {
     Ok((placed, after)) => {
       let passages = passages_of(placed.text);
       let hits = lines_in(p, room, placed, spans_of(placed.text, query));
@@ -337,10 +337,10 @@ function words_at(file: read.Document, p: read.Page, room: Room, query: string, 
 // fonts `known` with the fonts of the pages that the search read.
 function page_with(file: read.Document, from: i32, step: i32, query: string, own known: text.Fonts): (i32, text.Fonts) {
   let k = from;
-  while (k >= 0 && k < file.page_count()) {
+  while k >= 0 && k < file.page_count() {
     if let Some(p) = file.page(k) {
       if let Ok((words, after)) = text.page_with(file, p, text.Fonts { ...known }) {
-        if (places_of(words, query).len() > 0) {
+        if places_of(words, query).len() > 0 {
           return (k, after);
         }
         known = after;
@@ -370,20 +370,20 @@ function packed(passages: [Passage], lines: [Line]): u8[] {
 function unpacked(bytes: [u8]): (string[], Line[]) {
   let passages: string[] = [];
   let lines: Line[] = [];
-  if (bytes.len() < 4) {
+  if bytes.len() < 4 {
     return (passages, lines);
   }
   let count = word_at(bytes, 0);
   let at = 4;
-  while (passages.len() < count && at + 4 <= bytes.len()) {
+  while passages.len() < count && at + 4 <= bytes.len() {
     let n = word_at(bytes, at);
-    if (n < 0 || n > bytes.len() - at - 4) {
+    if n < 0 || n > bytes.len() - at - 4 {
       return (passages, lines);
     }
     passages = passages.append(utf8.from_bytes_lossy(bytes[at + 4:at + 4 + n]));
     at += 4 + n;
   }
-  while (at + 20 <= bytes.len()) {
+  while at + 20 <= bytes.len() {
     lines = lines.append(Line { passage: word_at(bytes, at), x: word_at(bytes, at + 4), y: word_at(bytes, at + 8), width: word_at(bytes, at + 12), height: word_at(bytes, at + 16) });
     at += 20;
   }
@@ -402,7 +402,7 @@ function word_at(bytes: [u8], at: i32): i32 {
 // `file` for `room`, and the fonts for the next page. A page that the
 // worker cannot draw has no pixel.
 function painted(file: read.Document, p: read.Page, room: Room, at: render.Section, own fonts: render.Known, spares: Spare[]): (u8[], render.Known) {
-  match (render.section_with(file, p, scale_of(p, room), at, fonts)) {
+  match render.section_with(file, p, scale_of(p, room), at, fonts) {
     Ok((picture, after)) => {
       return (picture.rgba, after);
     },
@@ -437,7 +437,7 @@ function shown_page(own h: Held, at: Place, room: Room, query: string, only: boo
     return Held { file: file, fonts: fonts, words: words, spares: spares };
   };
   let (rgba, after) = painted(file, p, room, window_of(p, room, at.left, at.top), fonts, spares);
-  if (!out.emit(rgba) || only) {
+  if !out.emit(rgba) || only {
     return Held { file: file, fonts: after, words: words, spares: spares };
   }
   let (parts, known) = words_at(file, p, room, query, words);
@@ -454,16 +454,16 @@ function served(own h: Held, request: u8[], out: worker.Outbox): Held {
   let room = Room { width: word_at(request, 12), height: word_at(request, 16), zoom: word_at(request, 20) };
   let kind = word_at(request, 24);
   let query = utf8.from_bytes_lossy(request[32:]);
-  if (kind == 0 || kind == PICTURE) {
+  if kind == 0 || kind == PICTURE {
     return shown_page(h, home, room, query, kind == PICTURE, out);
   }
   let Held { file, fonts, words, spares } = h;
   let (found, known) = page_with(file, word_at(request, 28), kind, query, words);
   let after = Held { file: file, fonts: fonts, words: known, spares: spares };
-  if (!out.emit(word(found))) {
+  if !out.emit(word(found)) {
     return after;
   }
-  return shown_page(after, if (found < 0) { home } else { Place { page: found, left: 0, top: 0 } }, room, query, false, out);
+  return shown_page(after, if found < 0 { home } else { Place { page: found, left: 0, top: 0 } }, room, query, false, out);
 }
 
 // A worker that gives the pictures and the text of the pages of `file`.
@@ -479,7 +479,7 @@ pub function (r: Reading) busy(): bool {
 // The size of the picture of the page `k` for the room of `r`, or
 // (0, 0) for a page that the app cannot draw.
 function (r: Reading) size_at(k: i32): (i32, i32) {
-  let size = match (r.file.page(k)) {
+  let size = match r.file.page(k) {
     Some(p) => render.extent_of(p, scale_of(p, r.room)),
     None => None,
   };
@@ -489,7 +489,7 @@ function (r: Reading) size_at(k: i32): (i32, i32) {
 // The rectangle of the picture of the page of the place `at` that the
 // reader keeps for that place.
 function (r: Reading) window_at(at: Place): render.Section {
-  return match (r.file.page(at.page)) {
+  return match r.file.page(at.page) {
     Some(p) => window_of(p, r.room, at.left, at.top),
     None => render.Section { left: 0, top: 0, width: 0, height: 0 },
   };
@@ -514,7 +514,7 @@ function (r: Reading) covered(): bool {
 function (own r: Reading) refreshed(): Reading {
   let want = r.window_at(r.place());
   let same = want.left == r.window.left && want.top == r.window.top && want.width == r.window.width && want.height == r.window.height;
-  if (r.covered() || same || r.busy()) {
+  if r.covered() || same || r.busy() {
     return r;
   }
   let request = asked(r.place(), r.room, PICTURE, 0, "");
@@ -527,8 +527,8 @@ function (own r: Reading) refreshed(): Reading {
 // found. The reader goes to that page. A search that found no page
 // keeps the page, and `missed` tells it.
 function (own r: Reading) arrived(bytes: u8[]): Reading {
-  let k = if (bytes.len() == 4) { word_at(bytes, 0) } else { -1 };
-  if (k < 0 || k >= r.count()) {
+  let k = if bytes.len() == 4 { word_at(bytes, 0) } else { -1 };
+  if k < 0 || k >= r.count() {
     return Reading { ...r, seek: 0, missed: true, stage: 0 };
   }
   let (w, h) = r.size_at(k);
@@ -543,14 +543,14 @@ function (own r: Reading) struck(hits: Line[], stage: i32): Reading {
   let aim = r.aim && hits.len() > 0;
   let (left, top) = (r.left, r.top);
   let to = Reading { ...r, hits: hits, aim: false, stage: stage };
-  if (!aim) {
+  if !aim {
     return to;
   }
   let first = hits[0];
   let across = first.x >= left && first.x + first.width <= left + to.room.width;
   let down = first.y >= top && first.y + first.height <= top + to.room.height;
-  let x = if (across) { left } else { first.x - to.room.width / 3 };
-  let y = if (down) { top } else { first.y - to.room.height / 3 };
+  let x = if across { left } else { first.x - to.room.width / 3 };
+  let y = if down { top } else { first.y - to.room.height / 3 };
   return to.moved(x, y);
 }
 
@@ -559,22 +559,22 @@ function (own r: Reading) struck(hits: Line[], stage: i32): Reading {
 // the query, and then its text with its words. The page of a search
 // comes before these parts.
 function (own r: Reading) given(bytes: u8[]): Reading {
-  if (r.seek != 0) {
+  if r.seek != 0 {
     return r.arrived(bytes);
   }
-  if (r.only) {
+  if r.only {
     return Reading { ...r.framed(bytes), only: false };
   }
   let stage = r.stage + 1;
-  if (stage > 3) {
+  if stage > 3 {
     let (text, words) = unpacked_words(bytes);
     return Reading { ...r, text: text, words: words, stage: stage };
   }
-  if (stage > 2) {
+  if stage > 2 {
     let (_, hits) = unpacked(bytes);
     return r.struck(hits, stage);
   }
-  if (stage > 1) {
+  if stage > 1 {
     let (passages, lines) = unpacked(bytes);
     return Reading { ...r, passages: passages, lines: lines, stage: stage };
   }
@@ -585,7 +585,7 @@ function (own r: Reading) given(bytes: u8[]): Reading {
 // of its page. Bytes that are not those pixels give no picture.
 function (own r: Reading) framed(bytes: u8[]): Reading {
   let at = r.sought;
-  if (at.width == 0 || bytes.len() != 4 * at.width * at.height) {
+  if at.width == 0 || bytes.len() != 4 * at.width * at.height {
     return Reading { ...r, picture: render.Picture { width: 0, height: 0, rgba: [] }, window: at };
   }
   return Reading { ...r, picture: render.Picture { width: at.width, height: at.height, rgba: bytes }, window: at };
@@ -596,7 +596,7 @@ function (own r: Reading) framed(bytes: u8[]): Reading {
 // text, and a new worker is there for the next page. A search of a
 // worker that ended found no page.
 pub function (own r: Reading) heard(e: worker.Event): (Reading, bool) {
-  match (e) {
+  match e {
     worker.Part(bytes) => {
       return (r.given(bytes), true);
     },
@@ -621,9 +621,9 @@ pub function (own r: Reading) heard(e: worker.Event): (Reading, bool) {
 pub function (own r: Reading) settled(ms: i32): Reading {
   let end = clock.monotonic_nanos() + ms as i64 * 1000000i64;
   let more = r.busy();
-  while (more) {
-    let time = if (ms < 0) { -1 } else { ((end - clock.monotonic_nanos()) / 1000000i64).max(0i64) as i32 };
-    let (service, e) = if (time < 0) { r.painter.wait() } else { r.painter.wait_for(time) };
+  while more {
+    let time = if ms < 0 { -1 } else { ((end - clock.monotonic_nanos()) / 1000000i64).max(0i64) as i32 };
+    let (service, e) = if time < 0 { r.painter.wait() } else { r.painter.wait_for(time) };
     let (after, again) = Reading { ...r, painter: service }.heard(e);
     r = after;
     more = again;
@@ -649,7 +649,7 @@ function (own r: Reading) pictured(): Reading {
 // `r` with a worker that has no work. A worker that is at work on a
 // page before is stopped.
 function (own r: Reading) free(): Reading {
-  if (!r.painter.busy()) {
+  if !r.painter.busy() {
     return r;
   }
   let _ = r.painter.stop();
@@ -666,11 +666,11 @@ function (own r: Reading) free(): Reading {
 // page keeps the open page, and `missed` tells it. A query of spaces is
 // no query.
 pub function (own r: Reading) searched(query: string, step: i32): Reading {
-  if (query.trim() == "") {
+  if query.trim() == "" {
     return Reading { ...r, query: "", hits: [], missed: false, aim: false };
   }
   r = r.free();
-  let way = if (step < 0) { -1 } else { 1 };
+  let way = if step < 0 { -1 } else { 1 };
   let want = r.window_at(r.place());
   let request = asked(r.place(), r.room, way, r.page + step, query);
   let at_work = r.painter.request(request);
@@ -686,10 +686,10 @@ pub function (own r: Reading) closed(): () {
 // The reader at the top of the page `k`. A `k` that is no page of the
 // file changes nothing.
 pub function (own r: Reading) at(k: i32): Reading {
-  if (k < 0 || k >= r.count()) {
+  if k < 0 || k >= r.count() {
     return r;
   }
-  if (k == r.page) {
+  if k == r.page {
     let left = r.left;
     return r.moved(left, 0);
   }
@@ -718,7 +718,7 @@ function (own r: Reading) turned(k: i32, left: i32, top: i32): Reading {
 // the time in milliseconds that the reader waits for the picture of a
 // new page, and a time below 0 has no limit.
 pub function open(bytes: u8[], spares: Spare[], room: Room, wait: i32): Result[Reading, string] {
-  return open_with(bytes, spares, room, wait, "").map_err((r: Refused): string => match (r) {
+  return open_with(bytes, spares, room, wait, "").map_err((r: Refused): string => match r {
     Locked => "the file needs a password",
     Broken(why) => why,
   });
@@ -735,8 +735,8 @@ pub enum Refused {
 // password or the owner password of the file.
 pub function open_with(bytes: u8[], spares: Spare[], room: Room, wait: i32, password: string): Result[Reading, Refused] {
   let id = "pdf " + bytes.len().to_string() + " " + crc32.of(bytes).to_string();
-  let file = read.open_with(bytes, read.Options { ...read.options(), password: password }).map_err((e: read.ReadError): Refused => if (e.password) { Locked } else { Broken(e.message()) })?;
-  if (file.page_count() == 0) {
+  let file = read.open_with(bytes, read.Options { ...read.options(), password: password }).map_err((e: read.ReadError): Refused => if e.password { Locked } else { Broken(e.message()) })?;
+  if file.page_count() == 0 {
     return Err(Broken("the file has no page"));
   }
   let title = file.info().title;
@@ -782,7 +782,7 @@ function (r: Reading) step(): i32 {
 pub function (own r: Reading) next(): Reading {
   let left = r.left;
   let k = r.page + 1;
-  if (r.top < r.most().1 || k >= r.count()) {
+  if r.top < r.most().1 || k >= r.count() {
     let down = r.top + r.step();
     return r.moved(left, down);
   }
@@ -794,7 +794,7 @@ pub function (own r: Reading) next(): Reading {
 pub function (own r: Reading) previous(): Reading {
   let left = r.left;
   let k = r.page - 1;
-  if (r.top > 0 || k < 0) {
+  if r.top > 0 || k < 0 {
     let up = r.top - r.step();
     return r.moved(left, up);
   }
@@ -805,13 +805,13 @@ pub function (own r: Reading) previous(): Reading {
 // with false, at the end of the file.
 pub function (own r: Reading) spoken_next(): (Reading, bool) {
   let k = r.page + 1;
-  return if (k < r.count()) { (r.at(k), true) } else { (r, false) };
+  return if k < r.count() { (r.at(k), true) } else { (r, false) };
 }
 
 // The reader in the room `room`, with the same part of the page at the
 // top left corner of the column.
 pub function (own r: Reading) resized(room: Room): Reading {
-  if (room.width == r.room.width && room.height == r.room.height && room.zoom == r.room.zoom) {
+  if room.width == r.room.width && room.height == r.room.height && room.zoom == r.room.zoom {
     return r;
   }
   let (w, h) = (r.width.max(1) as i64, r.height.max(1) as i64);
@@ -826,7 +826,7 @@ pub function (own r: Reading) resized(room: Room): Reading {
 // The target of a link as the app has it: an address, or `#page=` and
 // the number of a page of the file, from 1.
 function href_of(t: read.Target): string {
-  return match (t) {
+  return match t {
     read.ToPage(k) => f"#page={k + 1}",
     read.ToAddress(address) => address,
   };
@@ -844,7 +844,7 @@ function has_place(m: vector.Matrix, b: read.Box, x: f64, y: f64): bool {
 // last link of the page that has the pixel is the link on top.
 pub function (r: Reading) link_at(x: i32, y: i32): string {
   let (left, top, w, h) = r.bounds();
-  if (x < left || y < top || x >= left + w || y >= top + h) {
+  if x < left || y < top || x >= left + w || y >= top + h {
     return "";
   }
   let Some(p) = r.file.page(r.page) else {
@@ -857,7 +857,7 @@ pub function (r: Reading) link_at(x: i32, y: i32): string {
   let links = r.file.links(p);
   for k in 0..links.len() {
     let link = links[links.len() - 1 - k];
-    if (has_place(m, link.box, px, py)) {
+    if has_place(m, link.box, px, py) {
       return href_of(link.target);
     }
   }
@@ -867,7 +867,7 @@ pub function (r: Reading) link_at(x: i32, y: i32): string {
 // The index of the page of the target `href` of a link, or -1 for a
 // target that is not a page of a file.
 pub function page_of(href: string): i32 {
-  if (!href.starts_with("#page=")) {
+  if !href.starts_with("#page=") {
     return -1;
   }
   let Ok(number) = href.drop(6).parse[i32]() else {
@@ -901,7 +901,7 @@ function (r: Reading) showing(lines: [Line]): Line[] {
   let out: Line[] = [];
   for l in lines {
     let part = r.shown(l);
-    if (part.width > 0 && part.height > 0) {
+    if part.width > 0 && part.height > 0 {
       out = out.append(part);
     }
   }
@@ -917,7 +917,7 @@ pub function (r: Reading) found(): Line[] {
 // How far the pixel (x, y) of the picture is from the word `w` along
 // its line. It is -1 for a pixel that is not in the rows of the word.
 function gap(w: Word, x: i32, y: i32): i32 {
-  if (y < w.y || y >= w.y + w.height) {
+  if y < w.y || y >= w.y + w.height {
     return -1;
   }
   return (w.x - x).max(x - w.x - w.width + 1).max(0);
@@ -933,7 +933,7 @@ pub function (r: Reading) word_at(x: i32, y: i32): Option[(i32, i32)] {
   let least = 0;
   for w in r.words {
     let far = gap(w, x - left + r.left, y - top + r.top);
-    if (far >= 0 && far <= w.height && (best.is_none() || far < least)) {
+    if far >= 0 && far <= w.height && (best.is_none() || far < least) {
       best = Some((w.from, w.to));
       least = far;
     }
@@ -951,10 +951,10 @@ function one_row(a: Line, b: Line): bool {
 pub function (r: Reading) rects_of(from: i32, to: i32): Line[] {
   let rows: Line[] = [];
   for w in r.words {
-    if (w.from < to && w.to > from) {
+    if w.from < to && w.to > from {
       let l = Line { passage: 0, x: w.x, y: w.y, width: w.width, height: w.height };
       let last = rows.len() - 1;
-      rows = if (last >= 0 && one_row(rows[last], l)) { rows.with(last, united(rows[last], l)) } else { rows.append(l) };
+      rows = if last >= 0 && one_row(rows[last], l) { rows.with(last, united(rows[last], l)) } else { rows.append(l) };
     }
   }
   return r.showing(rows);
@@ -981,7 +981,7 @@ pub function (r: Reading) sayings(): Saying[] {
 
 // `a` with the rectangle `b` in it. A rectangle with no width is empty.
 function united(a: Line, b: Line): Line {
-  if (a.width <= 0) {
+  if a.width <= 0 {
     return b;
   }
   let x = a.x.min(b.x);
@@ -999,11 +999,11 @@ pub function (r: Reading) frames(): Line[] {
   }
   for l in r.lines {
     let part = r.shown(l);
-    if (l.passage >= 0 && l.passage < out.len() && part.width > 0 && part.height > 0) {
+    if l.passage >= 0 && l.passage < out.len() && part.width > 0 && part.height > 0 {
       out = out.with(l.passage, united(out[l.passage], part));
     }
   }
-  return out.map((l: Line): Line => if (l.width > 0) { l } else { Line { passage: l.passage, x: left, y: top, width: w, height: h } });
+  return out.map((l: Line): Line => if l.width > 0 { l } else { Line { passage: l.passage, x: left, y: top, width: w, height: h } });
 }
 
 // Draws the part of the page that shows. (x, y) is the top left corner
@@ -1014,10 +1014,10 @@ pub function (r: Reading) draw(f: draw.Frame, x: i32, y: i32): () {
   let (x0, y0) = (r.left.max(at.left), r.top.max(at.top));
   let (x1, y1) = ((r.left + w).min(at.left + at.width), (r.top + h).min(at.top + at.height));
   let none = r.picture.width == 0 || x1 <= x0 || y1 <= y0;
-  if (none || x1 - x0 < w || y1 - y0 < h) {
+  if none || x1 - x0 < w || y1 - y0 < h {
     f.store(x + left, y + top, w, h, draw.rgb(255, 255, 255));
   }
-  if (!none) {
+  if !none {
     f.blend_part(x + left + x0 - r.left, y + top + y0 - r.top, x1 - x0, y1 - y0, r.picture.rgba, r.picture.width, x0 - at.left, y0 - at.top);
   }
 }
@@ -1029,7 +1029,7 @@ pub function (r: Reading) entry(): i32 {
   let nearest = 0;
   for k in 0..r.outline.len() {
     let at = r.outline[k].page;
-    if (at >= nearest && at <= r.page) {
+    if at >= nearest && at <= r.page {
       found = k;
       nearest = at;
     }
@@ -1040,7 +1040,7 @@ pub function (r: Reading) entry(): i32 {
 // The reader at the page of the item `k` of the outline. An item with no
 // page changes nothing.
 pub function (own r: Reading) at_entry(k: i32): Reading {
-  if (k < 0 || k >= r.outline.len()) {
+  if k < 0 || k >= r.outline.len() {
     return r;
   }
   let to = r.outline[k].page;

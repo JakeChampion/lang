@@ -8,7 +8,7 @@ import "video_av1_sequence_vectors" as vectors;
 import "video_av1_sequence_fields" as fields;
 
 function wrap(payload: [u8], extension: bool): u8[] {
-  let out: u8[] = if (extension) { [14, 0] } else { [10] };
+  let out: u8[] = if extension { [14, 0] } else { [10] };
   out = leb128.uleb_u32(out, payload.len() as u32);
   for byte in payload {
     out = out.append(byte);
@@ -22,13 +22,13 @@ function field(bytes: u8[], at: i32, width: i32, value: u32): u8[] {
     let mask = (128u32 >> (pos % 8) as u32) as u8;
     let one = (value >> (width - 1 - i) as u32 & 1u32) != 0u32;
     let old = bytes[pos / 8];
-    bytes = bytes.with(pos / 8, if (one) { old | mask } else { old & (255u8 ^ mask) });
+    bytes = bytes.with(pos / 8, if one { old | mask } else { old & (255u8 ^ mask) });
   }
   return bytes;
 }
 
 function header_error(bytes: [u8]): bool {
-  return match (sequence.inspect(bytes, frame.default_limits())) { Err(frame.Header) => true, _ => false };
+  return match sequence.inspect(bytes, frame.default_limits()) { Err(frame.Header) => true, _ => false };
 }
 
 function reference(): test.TestOutcome {
@@ -39,7 +39,7 @@ function reference(): test.TestOutcome {
     let Ok(value) = sequence.inspect(bytes, frame.default_limits()) else {
       return test.fail(v.name);
     };
-    if (fields.values(value) != v.values) {
+    if fields.values(value) != v.values {
       return test.fail("independent sequence metadata " + v.name);
     }
   }
@@ -56,7 +56,7 @@ function prefixes(): test.TestOutcome {
     };
     for cut in 0..unit.size {
       let result = sequence.inspect(wrap(bytes[unit.offset:unit.offset + cut], false), frame.default_limits());
-      if (result.is_ok() != cut >= v.minimum) {
+      if result.is_ok() != cut >= v.minimum {
         return test.fail("CBS syntax extent " + v.name);
       }
     }
@@ -70,7 +70,7 @@ function exact_limits(): test.TestOutcome {
       return test.fail("fixture hex");
     };
     let exact = frame.Limits { max_pixels: v.values[1] * v.values[2], max_packet_bytes: bytes.len() };
-    if (sequence.inspect(bytes, exact).is_err()) {
+    if sequence.inspect(bytes, exact).is_err() {
       return test.fail("exact limits");
     }
     for bad in [frame.Limits { ...exact, max_pixels: exact.max_pixels - 1 }, frame.Limits { ...exact, max_packet_bytes: exact.max_packet_bytes - 1 }] {
@@ -89,7 +89,7 @@ function envelope(): test.TestOutcome {
   let Ok(Some(unit)) = av1.next_obu(bytes, 0, frame.default_limits()) else {
     return test.fail("fixture envelope");
   };
-  if (!header_error(wrap(bytes[unit.offset:], true)) || !header_error(bytes.append(18u8).append(0u8))) {
+  if !header_error(wrap(bytes[unit.offset:], true)) || !header_error(bytes.append(18u8).append(0u8)) {
     return test.fail("single non-layer-specific sequence OBU");
   }
   if let Err(frame.Unsupported) = sequence.inspect(bytes.with(0, 42u8), frame.default_limits()) {} else {
@@ -111,14 +111,14 @@ function syntax_fields(): test.TestOutcome {
     let Ok(bytes) = hex.decode(v.bytes) else {
       return test.fail("fixture hex");
     };
-    if (!header_error(field(bytes, v.trailing_bit, 1, 0u32))) {
+    if !header_error(field(bytes, v.trailing_bit, 1, 0u32)) {
       return test.fail("trailing one bit");
     }
-    if (v.sample_bit >= 0 && !header_error(field(bytes, v.sample_bit, 2, 3u32))) {
+    if v.sample_bit >= 0 && !header_error(field(bytes, v.sample_bit, 2, 3u32)) {
       return test.fail("reserved chroma position");
     }
     for at in [v.tick_bit, v.scale_bit, v.decoder_tick_bit] {
-      if (at >= 0 && !header_error(field(bytes, at, 32, 0u32))) {
+      if at >= 0 && !header_error(field(bytes, at, 32, 0u32)) {
         return test.fail("nonzero clock denominators");
       }
     }
@@ -131,19 +131,19 @@ function timing_and_still(): test.TestOutcome {
     let Ok(bytes) = hex.decode(text) else {
       return test.fail("fixture hex");
     };
-    if (!header_error(bytes)) {
+    if !header_error(bytes) {
       return test.fail("timing bounds and frame-ID widths");
     }
   }
   for v in vectors.vectors() {
-    if (v.values[13] == 1) {
+    if v.values[13] == 1 {
       let Ok(bytes) = hex.decode(v.bytes) else {
         return test.fail("fixture hex");
       };
       let Ok(Some(unit)) = av1.next_obu(bytes, 0, frame.default_limits()) else {
         return test.fail("fixture envelope");
       };
-      if (!header_error(field(bytes, unit.offset * 8 + 3, 1, 0u32))) {
+      if !header_error(field(bytes, unit.offset * 8 + 3, 1, 0u32)) {
         return test.fail("reduced header requires still picture");
       }
     }
@@ -162,16 +162,16 @@ function ceiling(): test.TestOutcome {
   for byte in bytes[unit.offset:] {
     padding = padding.append(byte);
   }
-  while (padding.len() < sequence.MAX_SEQUENCE_BYTES) {
+  while padding.len() < sequence.MAX_SEQUENCE_BYTES {
     padding = padding.append(0u8);
   }
   let Ok(value) = sequence.inspect(wrap(padding, false), frame.default_limits()) else {
     return test.fail("exact header ceiling and zero padding");
   };
-  if (fields.values(value) != vectors.vectors()[0].values) {
+  if fields.values(value) != vectors.vectors()[0].values {
     return test.fail("padded metadata");
   }
-  if (!header_error(wrap(padding.with(padding.len() - 1, 1u8), false))) {
+  if !header_error(wrap(padding.with(padding.len() - 1, 1u8), false)) {
     return test.fail("nonzero trailing data");
   }
   if let Err(frame.Limit) = sequence.inspect(wrap(padding.append(0u8), false), frame.default_limits()) {} else {

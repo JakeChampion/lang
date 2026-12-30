@@ -104,7 +104,7 @@ function failed(why: string): x509.Certificate {
 }
 
 function parsed(b: u8[]): x509.Certificate {
-  match (x509.parse(b)) {
+  match x509.parse(b) {
     Ok(c) => {
       return c;
     },
@@ -116,7 +116,7 @@ function parsed(b: u8[]): x509.Certificate {
 }
 
 function refusal(b: u8[]): string {
-  match (x509.parse(b)) {
+  match x509.parse(b) {
     Ok(c) => {
       return "accepted";
     },
@@ -128,12 +128,12 @@ function refusal(b: u8[]): string {
 }
 
 function key_shape(k: x509.PublicKey): string {
-  match (k) {
+  match k {
     x509.RsaKey(n, e) => {
       return "rsa " + n.len().to_string() + " " + hex.encode(e);
     },
     x509.EcKey(curve, p) => {
-      match (curve) {
+      match curve {
         ecdsa.P256 => {
           return "p256 " + p.len().to_string() + " " + hex.encode(p.take(1));
         },
@@ -166,13 +166,13 @@ function summary(c: x509.Certificate): string {
 
 function test_leaf(): test.TestOutcome {
   let c = parsed(ec_leaf());
-  if (summary(c) != "v3 #03 ecdsa_sha256 Fern Test Intermediate > example.com 1767225600..1798761600 p256 65 04") {
+  if summary(c) != "v3 #03 ecdsa_sha256 Fern Test Intermediate > example.com 1767225600..1798761600 p256 65 04" {
     return test.fail(summary(c));
   }
-  if (c.ca || c.path_len != -1 || c.key_usage != x509.KU_DIGITAL_SIGNATURE || joined(c.ext_key_usage) != " 1.3.6.1.5.5.7.3.1" || !c.has_ext_key_usage) {
+  if c.ca || c.path_len != -1 || c.key_usage != x509.KU_DIGITAL_SIGNATURE || joined(c.ext_key_usage) != " 1.3.6.1.5.5.7.3.1" || !c.has_ext_key_usage {
     return test.fail("constraints and usages");
   }
-  if (joined(c.dns_names) != " example.com *.example.org" || c.ip_addresses.len() != 1 || hex.encode(c.ip_addresses[0]) != "c0000201") {
+  if joined(c.dns_names) != " example.com *.example.org" || c.ip_addresses.len() != 1 || hex.encode(c.ip_addresses[0]) != "c0000201" {
     return test.fail("subject alternative names");
   }
   return test.assert_eq(c.unknown_critical.len(), 0);
@@ -180,24 +180,24 @@ function test_leaf(): test.TestOutcome {
 
 function test_authorities(): test.TestOutcome {
   let i = parsed(ec_int());
-  if (!i.ca || i.path_len != 0 || i.key_usage != 96 || i.has_ext_key_usage) {
+  if !i.ca || i.path_len != 0 || i.key_usage != 96 || i.has_ext_key_usage {
     return test.fail("intermediate");
   }
   let r = parsed(ec_root());
-  if (!r.ca || r.path_len != -1 || hex.encode(r.subject.raw) != hex.encode(r.issuer.raw)) {
+  if !r.ca || r.path_len != -1 || hex.encode(r.subject.raw) != hex.encode(r.issuer.raw) {
     return test.fail("root");
   }
   return test.assert_eq(hex.encode(i.issuer.raw), hex.encode(r.subject.raw));
 }
 
 function test_other_keys(): test.TestOutcome {
-  if (summary(parsed(rsa_leaf())) != "v3 #0c rsa_pkcs1_sha256 Fern RSA Root > rsa.example 1767225600..1798761600 rsa 256 010001") {
+  if summary(parsed(rsa_leaf())) != "v3 #0c rsa_pkcs1_sha256 Fern RSA Root > rsa.example 1767225600..1798761600 rsa 256 010001" {
     return test.fail(summary(parsed(rsa_leaf())));
   }
-  if (summary(parsed(ed_leaf())) != "v3 #0e ed25519 Fern Ed25519 Root > ed.example 1767225600..1798761600 ed25519 32") {
+  if summary(parsed(ed_leaf())) != "v3 #0e ed25519 Fern Ed25519 Root > ed.example 1767225600..1798761600 ed25519 32" {
     return test.fail(summary(parsed(ed_leaf())));
   }
-  if (x509.algorithm_name(parsed(ec_leaf_sha384()).algorithm) != "ecdsa_sha384") {
+  if x509.algorithm_name(parsed(ec_leaf_sha384()).algorithm) != "ecdsa_sha384" {
     return test.fail("SHA-384");
   }
   return test.assert_eq(joined(parsed(ec_leaf_critical()).unknown_critical), " 1.3.6.1.4.1.99999.1");
@@ -205,7 +205,7 @@ function test_other_keys(): test.TestOutcome {
 
 function test_name_constraints(): test.TestOutcome {
   let c = parsed(nc_int());
-  if (joined(c.permitted_dns) != " example.com" || joined(c.excluded_dns) != " bad.example.com" || c.permitted_ip.len() != 1 || hex.encode(c.permitted_ip[0]) != "c0000200ffffff00" || c.unknown_critical.len() != 0) {
+  if joined(c.permitted_dns) != " example.com" || joined(c.excluded_dns) != " bad.example.com" || c.permitted_ip.len() != 1 || hex.encode(c.permitted_ip[0]) != "c0000200ffffff00" || c.unknown_critical.len() != 0 {
     return test.fail("DNS and IP subtrees");
   }
   return test.assert_eq(joined(parsed(dn_int()).unknown_critical), " 2.5.29.30");
@@ -213,10 +213,10 @@ function test_name_constraints(): test.TestOutcome {
 
 function test_rfc8448(): test.TestOutcome {
   let c = parsed(rfc8448_certificate());
-  if (summary(c) != "v3 #02 rsa_pkcs1_sha256 rsa > rsa 1469841839..1785374639 rsa 128 010001") {
+  if summary(c) != "v3 #02 rsa_pkcs1_sha256 rsa > rsa 1469841839..1785374639 rsa 128 010001" {
     return test.fail(summary(c));
   }
-  match (c.key) {
+  match c.key {
     x509.RsaKey(n, e) => {
       return test.assert_eq(hex.encode(n.take(8)), "b4bb498f8279303d");
     },
@@ -230,12 +230,12 @@ function test_rfc8448(): test.TestOutcome {
 function last(b: u8[], pat: string): i32 {
   let p = __codec_bytes(hex.decode(pat));
   let at = b.len() - p.len();
-  while (at >= 0) {
+  while at >= 0 {
     let i = 0;
-    while (i < p.len() && b[at + i] == p[i]) {
+    while i < p.len() && b[at + i] == p[i] {
       i += 1;
     }
-    if (i == p.len()) {
+    if i == p.len() {
       return at;
     }
     at -= 1;
@@ -245,14 +245,14 @@ function last(b: u8[], pat: string): i32 {
 
 function test_refusals(): test.TestOutcome {
   let b = ec_leaf();
-  if (refusal(b.take(b.len() - 1)) != "x509: der: truncated") {
+  if refusal(b.take(b.len() - 1)) != "x509: der: truncated" {
     return test.fail("truncated");
   }
-  if (refusal(b.append(0 as u8)) != "x509: der: malformed trailing bytes") {
+  if refusal(b.append(0 as u8)) != "x509: der: malformed trailing bytes" {
     return test.fail("trailing byte");
   }
   let outer = last(b, "06082a8648ce3d040302");
-  if (refusal(b.with(outer + 9, 3 as u8)) != "x509: malformed signature algorithm: the two identifiers differ") {
+  if refusal(b.with(outer + 9, 3 as u8)) != "x509: malformed signature algorithm: the two identifiers differ" {
     return test.fail("disagreeing algorithms");
   }
   let san = last(b, "0603551d11");
@@ -262,13 +262,13 @@ function test_refusals(): test.TestOutcome {
 function test_pem(): test.TestOutcome {
   let text = pem.encode("CERTIFICATE", ec_leaf());
   let lines = text.lines();
-  if (lines.len() != 11 || lines[1].len() != 64 || lines[0] != "-----BEGIN CERTIFICATE-----") {
+  if lines.len() != 11 || lines[1].len() != 64 || lines[0] != "-----BEGIN CERTIFICATE-----" {
     return test.fail("encode");
   }
   let bundle = "# a comment\n" + text + "\nstray text\n" + pem.encode("PRIVATE KEY", [1 as u8]) + pem.encode("CERTIFICATE", ec_root());
-  match (pem.certificates(bundle)) {
+  match pem.certificates(bundle) {
     Ok(certs) => {
-      if (certs.len() != 2 || hex.encode(certs[0]) != hex.encode(ec_leaf()) || hex.encode(certs[1]) != hex.encode(ec_root())) {
+      if certs.len() != 2 || hex.encode(certs[0]) != hex.encode(ec_leaf()) || hex.encode(certs[1]) != hex.encode(ec_root()) {
         return test.fail("bundle");
       }
     },
@@ -280,7 +280,7 @@ function test_pem(): test.TestOutcome {
 }
 
 function pem_refusal(text: string): string {
-  match (pem.decode(text)) {
+  match pem.decode(text) {
     Ok(b) => {
       return "accepted";
     },
@@ -292,17 +292,17 @@ function pem_refusal(text: string): string {
 }
 
 function pem_refusals(): test.TestOutcome {
-  if (pem_refusal("-----BEGIN CERTIFICATE-----\nAAAA\n") != "pem: the CERTIFICATE block has no END line") {
+  if pem_refusal("-----BEGIN CERTIFICATE-----\nAAAA\n") != "pem: the CERTIFICATE block has no END line" {
     return test.fail("unterminated");
   }
-  if (pem_refusal("-----BEGIN CERTIFICATE-----\nAAAA\n-----END X509 CRL-----\n") != "pem: the CERTIFICATE block ends with another label") {
+  if pem_refusal("-----BEGIN CERTIFICATE-----\nAAAA\n-----END X509 CRL-----\n") != "pem: the CERTIFICATE block ends with another label" {
     return test.fail("mismatched END");
   }
   return test.assert_eq(pem_refusal("-----BEGIN CERTIFICATE-----\nA*AA\n-----END CERTIFICATE-----\n"), "pem: the CERTIFICATE block is not base64");
 }
 
 function shown_extension(e: Option[x509.Extension]): string {
-  match (e) {
+  match e {
     Some(x) => {
       return x.critical.to_string() + " " + hex.encode(x.value);
     },
@@ -315,13 +315,13 @@ function shown_extension(e: Option[x509.Extension]): string {
 
 function test_extension_lookup(): test.TestOutcome {
   let c = parsed(ec_leaf_critical());
-  if (shown_extension(x509.extension(c, "1.3.6.1.4.1.99999.1")) != "true 0500") {
+  if shown_extension(x509.extension(c, "1.3.6.1.4.1.99999.1")) != "true 0500" {
     return test.fail("unknown critical: " + shown_extension(x509.extension(c, "1.3.6.1.4.1.99999.1")));
   }
-  if (shown_extension(x509.extension(c, "2.5.29.37")) != "false 300a06082b06010505070301") {
+  if shown_extension(x509.extension(c, "2.5.29.37")) != "false 300a06082b06010505070301" {
     return test.fail("extended key usage: " + shown_extension(x509.extension(c, "2.5.29.37")));
   }
-  if (shown_extension(x509.extension(parsed(ec_root()), "2.5.29.15")) != "true 03020106") {
+  if shown_extension(x509.extension(parsed(ec_root()), "2.5.29.15")) != "true 03020106" {
     return test.fail("key usage of the root");
   }
   return test.assert_eq(shown_extension(x509.extension(c, "1.3.6.1.4.1.11129.2.1.17")), "none");
@@ -341,7 +341,7 @@ function main(): i32 {
 }
 
 function __codec_bytes(value: Result[u8[], codec.DecodeError]): u8[] {
-  match (value) {
+  match value {
     Ok(bytes) => {
       return bytes;
     },

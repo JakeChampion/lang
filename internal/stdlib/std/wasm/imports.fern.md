@@ -67,7 +67,7 @@ pub function import_desc_global(vt: u8, is_mut: u8): u8[] {
 
 pub function import_desc_memory(min_pages: u32, max_pages: i32): u8[] {
   let out: u8[] = [];
-  if (max_pages < 0) {
+  if max_pages < 0 {
     out = out.append(0u8);
     out = leb128.uleb_u32(out, min_pages);
   } else {
@@ -85,7 +85,7 @@ pub const REFTYPE_EXTERNREF: u8 = 111u8;
 pub function import_desc_table(reftype: u8, min: u32, max: i32): u8[] {
   let out: u8[] = [];
   out = out.append(reftype);
-  if (max < 0) {
+  if max < 0 {
     out = out.append(0u8);
     out = leb128.uleb_u32(out, min);
   } else {
@@ -100,7 +100,7 @@ pub function encode_import_section(buf: u8[], modules: string[], names: string[]
   let n: i32 = modules.len();
   let body: u8[] = leb128.uleb_u32([], n as u32);
   let i = 0;
-  while (i < n) {
+  while i < n {
     body = encode.put_name(body, modules[i]);
     body = encode.put_name(body, names[i]);
     body = body.append(kinds[i]);
@@ -114,7 +114,7 @@ pub function encode_global_section(buf: u8[], valtypes: u8[], muts: u8[], init_e
   let n: i32 = valtypes.len();
   let body: u8[] = leb128.uleb_u32([], n as u32);
   let i = 0;
-  while (i < n) {
+  while i < n {
     body = body.append(valtypes[i]);
     body = body.append(muts[i]);
     body = encode.put_bytes(body, init_exprs[i]);

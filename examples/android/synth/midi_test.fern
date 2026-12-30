@@ -4,7 +4,7 @@ import "std/test";
 import "./midi";
 
 function check(ok: bool, what: string): test.TestOutcome {
-  return if (ok) { test.pass() } else { test.fail(what) };
+  return if ok { test.pass() } else { test.fail(what) };
 }
 
 // The messages of `bytes` from a new stream.
@@ -89,7 +89,7 @@ function (r: Random) next(): (Random, i32) {
 }
 
 function channel_message(kind: i32, channel: i32, x: i32, y: i32): midi.Message {
-  return match (kind) {
+  return match kind {
     0 => midi.NoteOff(channel, x, y),
     1 => midi.NoteOn(channel, x, y % 127 + 1),
     2 => midi.KeyPressure(channel, x, y),
@@ -101,7 +101,7 @@ function channel_message(kind: i32, channel: i32, x: i32, y: i32): midi.Message 
 }
 
 function system_message(kind: i32, x: i32, y: i32): midi.Message {
-  return match (kind) {
+  return match kind {
     0 => midi.Exclusive([x as u8, y as u8, (x ^ y) as u8]),
     1 => midi.TimeCode(x & 7, y & 15),
     2 => midi.SongPosition(x << 7 | y),
@@ -118,7 +118,7 @@ function random_message(r: Random): (Random, midi.Message) {
   let (r3, b) = r2.next();
   let x = a >> 4 & 127;
   let y = b & 127;
-  let m = if (kind % 14 < 7) { channel_message(kind % 14, a & 15, x, y) } else { system_message(kind % 14 - 7, x, y) };
+  let m = if kind % 14 < 7 { channel_message(kind % 14, a & 15, x, y) } else { system_message(kind % 14 - 7, x, y) };
   return (r3, m);
 }
 
@@ -135,11 +135,11 @@ function test_the_bytes_of_a_message_give_the_message(): test.TestOutcome {
     }
   }
   let got = read(bytes);
-  if (got.len() != sent.len()) {
+  if got.len() != sent.len() {
     return test.fail("20000 messages gave " + got.len().to_string());
   }
   for k in 0..sent.len() {
-    if (got[k] != sent[k]) {
+    if got[k] != sent[k] {
       return test.fail("message " + k.to_string() + " is different");
     }
   }
@@ -153,16 +153,16 @@ function test_the_parts_of_a_stream_give_the_same_messages(): test.TestOutcome {
     let (next, v) = r.next();
     r = next;
     // One byte in three is a status byte.
-    bytes = bytes.append((if (v % 3 == 0) { v >> 8 & 0x7f | 0x80 } else { v >> 8 & 0x7f }) as u8);
+    bytes = bytes.append((if v % 3 == 0 { v >> 8 & 0x7f | 0x80 } else { v >> 8 & 0x7f }) as u8);
   }
   let whole = read(bytes);
   let s = midi.stream();
   let parts: midi.Message[] = [];
   let at = 0;
-  while (at < bytes.len()) {
+  while at < bytes.len() {
     let (next, v) = r.next();
     r = next;
-    let end = if (at + v % 7 + 1 > bytes.len()) { bytes.len() } else { at + v % 7 + 1 };
+    let end = if at + v % 7 + 1 > bytes.len() { bytes.len() } else { at + v % 7 + 1 };
     let (after, out) = s.feed(array.slice(bytes, at, end));
     s = after;
     for m in out {
@@ -170,7 +170,7 @@ function test_the_parts_of_a_stream_give_the_same_messages(): test.TestOutcome {
     }
     at = end;
   }
-  if (whole.len() < 10000) {
+  if whole.len() < 10000 {
     return test.fail("the random bytes gave only " + whole.len().to_string() + " messages");
   }
   return check(parts == whole, "the parts gave " + parts.len().to_string() + " messages, and the whole gave " + whole.len().to_string());

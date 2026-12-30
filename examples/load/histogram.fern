@@ -14,14 +14,14 @@ pub function new(): Histogram {
 }
 
 pub function (h: Histogram) record(v: i64): Histogram {
-  let min = if (h.total == 0 || v < h.min) { v } else { h.min };
-  let max = if (h.total == 0 || v > h.max) { v } else { h.max };
+  let min = if h.total == 0 || v < h.min { v } else { h.min };
+  let max = if h.total == 0 || v > h.max { v } else { h.max };
   let sorted = h.sorted && (h.total == 0 || v >= h.max);
   return Histogram { values: h.values.append(v), total: h.total + 1, min: min, max: max, sum: h.sum + v, sorted: sorted };
 }
 
 pub function (h: Histogram) mean(): i64 {
-  if (h.total == 0) {
+  if h.total == 0 {
     return 0;
   }
   return h.sum / h.total;
@@ -39,10 +39,10 @@ pub function (h: Histogram) at(hundredths: i64): i64 {
 // only the values in those buckets are sorted.
 pub function (h: Histogram) percentiles(hundredths: i64[]): i64[] {
   let out: i64[] = [];
-  if (h.sorted) {
+  if h.sorted {
     for p in hundredths {
       let i = index_at(p, h.total);
-      out = out.append(if (i < h.total) { h.values[i as i32] } else { -1 });
+      out = out.append(if i < h.total { h.values[i as i32] } else { -1 });
     }
     return out;
   }
@@ -62,32 +62,32 @@ pub function (h: Histogram) percentiles(hundredths: i64[]): i64[] {
     let i = index_at(p, h.total);
     let b = 0;
     let before: i64 = 0;
-    while (i < h.total && before + counts[b] <= i) {
+    while i < h.total && before + counts[b] <= i {
       before += counts[b];
       b += 1;
     }
-    buckets = buckets.append(if (i < h.total) { b } else { -1 });
+    buckets = buckets.append(if i < h.total { b } else { -1 });
     offsets = offsets.append(i - before);
-    if (i < h.total) {
+    if i < h.total {
       marked = marked.with(b, true);
     }
   }
   let picked: i64[] = [];
   for v in h.values {
-    if (marked[bucket_of(v)]) {
+    if marked[bucket_of(v)] {
       picked = picked.append(v);
     }
   }
   picked = cmp.sort(picked);
   for k in 0..buckets.len() {
     let b = buckets[k];
-    if (b < 0) {
+    if b < 0 {
       out = out.append(-1);
       continue;
     }
     let before: i64 = 0;
     for j in 0..b {
-      if (marked[j]) {
+      if marked[j] {
         before += counts[j];
       }
     }
@@ -110,12 +110,12 @@ const TOP_BITS: i32 = 47;
 const BUCKETS: i32 = SUB + (TOP_BITS - SUB_BITS) * HALF;
 
 function bucket_of(v: i64): i32 {
-  if (v < SUB as i64) {
-    return if (v < 0) { 0 } else { v as i32 };
+  if v < SUB as i64 {
+    return if v < 0 { 0 } else { v as i32 };
   }
   let shift = 64 - v.leading_zeros() - SUB_BITS;
   let index = SUB + (shift - 1) * HALF + (v >> shift as i64) as i32 - HALF;
-  return if (index >= BUCKETS) { BUCKETS - 1 } else { index };
+  return if index >= BUCKETS { BUCKETS - 1 } else { index };
 }
 
 // The index of the value at `hundredths` of a percent of `n` values in
@@ -126,14 +126,14 @@ pub function index_at(hundredths: i64, n: i64): i64 {
 
 // The histogram of the values of both `h` and `o`.
 pub function (h: Histogram) merge(o: Histogram): Histogram {
-  if (o.total == 0) {
+  if o.total == 0 {
     return h;
   }
-  if (h.total == 0) {
+  if h.total == 0 {
     return o;
   }
-  let min = if (o.min < h.min) { o.min } else { h.min };
-  let max = if (o.max > h.max) { o.max } else { h.max };
+  let min = if o.min < h.min { o.min } else { h.min };
+  let max = if o.max > h.max { o.max } else { h.max };
   return Histogram { values: h.values.concat(o.values), total: h.total + o.total, min: min, max: max, sum: h.sum + o.sum, sorted: false };
 }
 
@@ -151,14 +151,14 @@ pub function (h: Histogram) bins(bins: i32): i64[] {
   for _ in 0..bins {
     out = out.append(0);
   }
-  if (h.total == 0) {
+  if h.total == 0 {
     return out;
   }
   let min = secs_f64(h.min);
   let step = (secs_f64(h.max) - min) / ((bins - 1) as f64);
   for v in h.values {
     let at = ((secs_f64(v) - min) / step).ceil();
-    let k = if (at.is_nan() || at < 0.0) { 0 } else if (at >= (bins - 1) as f64) { bins - 1 } else { at as i32 };
+    let k = if at.is_nan() || at < 0.0 { 0 } else if at >= (bins - 1) as f64 { bins - 1 } else { at as i32 };
     out = out.with(k, out[k] + 1);
   }
   return out;

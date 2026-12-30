@@ -61,7 +61,7 @@ pub function record[P: platform.Platform](req: HttpRequest, resp: HttpResponse, 
   let now = plat.now();
   let at = time.Duration { sec: now.sec, nsec: now.nsec }.as_nanos();
   let out = "{\"timeUnixNano\":\"" + at.to_string() + "\"," + __severity(resp.status) + ",\"body\":" + __quoted(req.method + " " + req.path + " " + resp.status.to_string());
-  match (plat.trace()) {
+  match plat.trace() {
     Some(span) => {
       out = out + ",\"traceId\":\"" + span.trace_id + "\",\"spanId\":\"" + span.span_id + "\"";
     },
@@ -76,7 +76,7 @@ pub function record[P: platform.Platform](req: HttpRequest, resp: HttpResponse, 
 ```fern
 <<4 function __severity(status: i32): string>>=
 function __severity(status: i32): string {
-  if (status >= 500) {
+  if status >= 500 {
     return "\"severityNumber\":17,\"severityText\":\"ERROR\"";
   }
   return "\"severityNumber\":9,\"severityText\":\"INFO\"";
@@ -84,27 +84,27 @@ function __severity(status: i32): string {
 
 function __attributes[P: platform.Platform](req: HttpRequest, resp: HttpResponse, plat: P, took_ns: i64): string {
   let out = "\"http.request.method\":" + __quoted(req.method) + ",\"url.path\":" + __quoted(req.path) + ",\"http.response.status_code\":" + resp.status.to_string() + ",\"http.server.request.duration\":" + __seconds(took_ns);
-  match (plat.peer()) {
+  match plat.peer() {
     Some(addr) => {
       out = out + ",\"client.address\":" + __quoted(addr.ip.to_string());
     },
     None => {}
   }
-  match (req.headers.get("user-agent")) {
+  match req.headers.get("user-agent") {
     Some(ua) => {
       out = out + ",\"user_agent.original\":" + __quoted(ua);
     },
     None => {}
   }
   let size = __body_size(resp.body);
-  if (size >= 0 as i64) {
+  if size >= 0 as i64 {
     out = out + ",\"http.response.body.size\":" + size.to_string();
   }
   return out;
 }
 
 function __body_size(body: Body): i64 {
-  match (body) {
+  match body {
     BodyText(s) => {
       return s.len() as i64;
     },
@@ -123,7 +123,7 @@ function __body_size(body: Body): i64 {
 function __seconds(ns: i64): string {
   let us = ns / (1000 as i64);
   let frac = (us % (1000000 as i64)).to_string();
-  while (frac.len() < 6) {
+  while frac.len() < 6 {
     frac = "0" + frac;
   }
   return (us / (1000000 as i64)).to_string() + "." + frac;

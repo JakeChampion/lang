@@ -16,28 +16,28 @@ enum Entry { OtherEntry, DirEntry, FileEntry }
 
 pub function load(dir: string): Result[Assets, string] {
   let root_dir = false;
-  match (stat(dir)) {
+  match stat(dir) {
     Ok(st) => {
       root_dir = st.is_dir;
     },
     Err(e) => {}
   }
-  if (!root_dir) {
+  if !root_dir {
     return Err("-embed " + dir + ": not a directory");
   }
   let names: string[] = [];
   let contents: u8[][] = [];
   let rels: string[] = [""];
   let ri = 0;
-  while (ri < rels.len()) {
+  while ri < rels.len() {
     let rel = rels[ri];
     ri += 1;
     let sdir = dir;
-    if (rel.len() > 0) {
+    if rel.len() > 0 {
       sdir = dir + "/" + rel;
     }
     let entries: string[] = [];
-    match (read_dir(sdir)) {
+    match read_dir(sdir) {
       Ok(ns) => {
         entries = ns;
       },
@@ -50,35 +50,35 @@ pub function load(dir: string): Result[Assets, string] {
       }
     }
     let i = 0;
-    while (i < entries.len()) {
+    while i < entries.len() {
       let name = entries[i];
       i += 1;
       let child_rel = name + "";
-      if (rel.len() > 0) {
+      if rel.len() > 0 {
         child_rel = rel + "/" + name;
       }
       let child = dir + "/" + child_rel;
       let kind = classify(child);
-      if (kind == DirEntry) {
+      if kind == DirEntry {
         rels = rels.append(child_rel + "");
         continue;
       }
-      if (kind != FileEntry) {
+      if kind != FileEntry {
         continue;
       }
-      if (!utf8.is_valid(child_rel)) {
+      if !utf8.is_valid(child_rel) {
         return Err("-embed " + dir + ": file name \"" + utf8.from_bytes_lossy(child_rel.bytes()) + "\" is not valid UTF-8");
       }
       let body: u8[] = [];
       let read_ok = false;
-      match (read_file_bytes(child)) {
+      match read_file_bytes(child) {
         Ok(bs) => {
           body = bs;
           read_ok = true;
         },
         Err(e) => {}
       }
-      if (!read_ok) {
+      if !read_ok {
         return Err("-embed " + dir + ": cannot read " + child_rel);
       }
       names = names.append(child_rel + "");
@@ -90,12 +90,12 @@ pub function load(dir: string): Result[Assets, string] {
 }
 
 function classify(path: string): Entry {
-  match (lstat(path)) {
+  match lstat(path) {
     Ok(st) => {
-      if (st.is_dir) {
+      if st.is_dir {
         return DirEntry;
       }
-      if (st.is_file) {
+      if st.is_file {
         return FileEntry;
       }
       return OtherEntry;
@@ -111,20 +111,20 @@ function sort_pairs(names: string[], contents: u8[][]): (string[], u8[][]) {
   let oc: u8[][] = [];
   for i in 0..names.len() {
     let pos = 0;
-    while (pos < on.len() && util.str_less(on[pos], names[i])) {
+    while pos < on.len() && util.str_less(on[pos], names[i]) {
       pos += 1;
     }
     let nn: string[] = [];
     let nc: u8[][] = [];
     let j = 0;
-    while (j < pos) {
+    while j < pos {
       nn = nn.append(on[j]);
       nc = nc.append(oc[j]);
       j += 1;
     }
     nn = nn.append(names[i]);
     nc = nc.append(contents[i]);
-    while (j < on.len()) {
+    while j < on.len() {
       nn = nn.append(on[j]);
       nc = nc.append(oc[j]);
       j += 1;
@@ -141,18 +141,18 @@ pub function lookup(a: Assets, name: string): i32 {
 
 function common_affix(a: string, b: string): i32 {
   let n = a.len();
-  if (b.len() < n) {
+  if b.len() < n {
     n = b.len();
   }
   let pre = 0;
-  while (pre < n && a[pre] == b[pre]) {
+  while pre < n && a[pre] == b[pre] {
     pre += 1;
   }
   let suf = 0;
-  while (suf < n && a[a.len() - 1 - suf] == b[b.len() - 1 - suf]) {
+  while suf < n && a[a.len() - 1 - suf] == b[b.len() - 1 - suf] {
     suf += 1;
   }
-  if (suf > pre) {
+  if suf > pre {
     return suf;
   }
   return pre;
@@ -163,33 +163,33 @@ pub function suggest(a: Assets, want: string): string {
   let best_score = 0;
   for i in 0..a.names.len() {
     let score = common_affix(a.names[i], want);
-    if (score > best_score) {
+    if score > best_score {
       best_score = score;
       best = a.names[i];
     }
   }
-  if (best_score * 3 < want.len()) {
+  if best_score * 3 < want.len() {
     return "";
   }
   return best;
 }
 
 pub function format_available(a: Assets): string {
-  if (a.names.len() == 0) {
+  if a.names.len() == 0 {
     return "no assets were embedded";
   }
   let shown = a.names.len();
-  if (shown > 10) {
+  if shown > 10 {
     shown = 10;
   }
   let out = "embedded assets: ";
   for i in 0..shown {
-    if (i > 0) {
+    if i > 0 {
       out += ", ";
     }
     out += a.names[i];
   }
-  if (a.names.len() > shown) {
+  if a.names.len() > shown {
     out = out + " (and " + util.i32_to_string(a.names.len() - shown) + " more)";
   }
   return out;
@@ -212,7 +212,7 @@ pub function fold_assets(mod: ast.Module, assets: Assets): Folded {
   let named = util.name_index([ASSET_ALL, ASSET_ALL_BYTES, ASSET_ONE, ASSET_ONE_BYTES]);
   let funcs: ast.FuncDecl[] = [];
   for fd in mod.funcs {
-    if (!astwalk.names_any(fd.body, named)) {
+    if !astwalk.names_any(fd.body, named) {
       funcs = funcs.append(fd);
       continue;
     }
@@ -229,13 +229,13 @@ function fa_keep_stmt(s: ast.Stmt, a: FoldAcc): (ast.Stmt, FoldAcc, bool) {
 
 // Only a call can name an asset.
 function fa_expr(e: ast.Expr, a: FoldAcc): (ast.Expr, FoldAcc, bool) {
-  match (e) {
+  match e {
     ast.ExprCall(c) => {
       let name = callee_ident(c.callee);
-      if (name == ASSET_ALL || name == ASSET_ALL_BYTES) {
+      if name == ASSET_ALL || name == ASSET_ALL_BYTES {
         return resolve_all(c, a, name);
       }
-      if (name == ASSET_ONE || name == ASSET_ONE_BYTES) {
+      if name == ASSET_ONE || name == ASSET_ONE_BYTES {
         return resolve_one(c, a, name);
       }
       return (e, a, false);
@@ -247,7 +247,7 @@ function fa_expr(e: ast.Expr, a: FoldAcc): (ast.Expr, FoldAcc, bool) {
 }
 
 function callee_ident(callee: ast.Expr): string {
-  match (callee) {
+  match callee {
     ast.ExprIdent(id) => {
       return id.name;
     },
@@ -270,10 +270,10 @@ struct Content { lit: ast.Expr, err: string }
 
 function content(c: ast.ExprCall, a: Assets, idx: i32, name: string): Content {
   let bs = a.contents[idx];
-  if (is_bytes_form(name)) {
+  if is_bytes_form(name) {
     return Content { lit: bytes_literal(bs, c.line, c.col), err: "" };
   }
-  match (utf8.from_bytes(bs)) {
+  match utf8.from_bytes(bs) {
     Ok(text) => {
       return Content { lit: ast.ExprString(ast.ExprString { value: text, line: c.line, col: c.col }), err: "" };
     },
@@ -288,51 +288,51 @@ function bytes_literal(bs: u8[], line: i32, col: i32): ast.Expr {
 }
 
 function resolve_one(c: ast.ExprCall, a: FoldAcc, name: string): (ast.Expr, FoldAcc, bool) {
-  if (c.args.len() != 1) {
+  if c.args.len() != 1 {
     return fail(c, a, name + " takes exactly one argument, got " + util.i32_to_string(c.args.len()));
   }
   let lit = "";
   let is_lit = false;
-  match (c.args[0]) {
+  match c.args[0] {
     ast.ExprString(s) => {
       lit = s.value;
       is_lit = true;
     },
     _ => {}
   }
-  if (!is_lit) {
+  if !is_lit {
     return fail(c, a, name + " needs a string literal — assets are resolved at compile time, so the name cannot be computed");
   }
-  if (!a.assets.present) {
+  if !a.assets.present {
     return fail(c, a, name + "(\"" + lit + "\") but no assets were embedded — pass -embed DIR to the compiler");
   }
   let idx = lookup(a.assets, lit);
-  if (idx < 0) {
+  if idx < 0 {
     let msg = "no embedded asset \"" + lit + "\" under " + a.assets.root;
     let did = suggest(a.assets, lit);
-    if (did.len() > 0) {
+    if did.len() > 0 {
       return fail(c, a, msg + "; did you mean \"" + did + "\"?");
     }
     return fail(c, a, msg + " (" + format_available(a.assets) + ")");
   }
   let got = content(c, a.assets, idx, name);
-  if (got.err.len() > 0) {
+  if got.err.len() > 0 {
     return fail(c, a, got.err);
   }
   return (got.lit, a, true);
 }
 
 function resolve_all(c: ast.ExprCall, a: FoldAcc, name: string): (ast.Expr, FoldAcc, bool) {
-  if (c.args.len() != 0) {
+  if c.args.len() != 0 {
     return fail(c, a, name + " takes no arguments, got " + util.i32_to_string(c.args.len()));
   }
-  if (!a.assets.present) {
+  if !a.assets.present {
     return fail(c, a, name + "() but no assets were embedded — pass -embed DIR to the compiler");
   }
   let elems: ast.Expr[] = [];
   for i in 0..a.assets.names.len() {
     let got = content(c, a.assets, i, name);
-    if (got.err.len() > 0) {
+    if got.err.len() > 0 {
       return fail(c, a, got.err);
     }
     let pair: ast.Expr[] = [];
@@ -341,7 +341,7 @@ function resolve_all(c: ast.ExprCall, a: FoldAcc, name: string): (ast.Expr, Fold
     elems = elems.append(ast.ExprTuple(ast.ExprTuple { elements: pair, line: c.line, col: c.col }));
   }
   let elem_ty = "(string, string)";
-  if (is_bytes_form(name)) {
+  if is_bytes_form(name) {
     elem_ty = "(string, u8[])";
   }
   return (ast.ExprArray(ast.ExprArray { elements: elems, elem_ty: elem_ty, line: c.line, col: c.col, lit_reads: [] }), a, true);

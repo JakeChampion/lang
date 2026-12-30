@@ -4,7 +4,7 @@ import "../typeinfo";
 function joined(ts: typeinfo.Type[]): string {
   let out = "";
   for i in 0..ts.len() {
-    if (i > 0) {
+    if i > 0 {
       out += ",";
     }
     out += shape(ts[i]);
@@ -13,16 +13,16 @@ function joined(ts: typeinfo.Type[]): string {
 }
 
 function nominal(name: string, args: typeinfo.Type[]): string {
-  if (args.len() == 0) {
+  if args.len() == 0 {
     return name;
   }
   return name + "[" + joined(args) + "]";
 }
 
 function shape(t: typeinfo.Type): string {
-  match (t) {
+  match t {
     typeinfo.TypeFunc(f) => {
-      if (!f.params_known) {
+      if !f.params_known {
         return "opaque->" + shape(f.ret_type);
       }
       return "fn(" + joined(f.param_types) + ")->" + shape(f.ret_type);

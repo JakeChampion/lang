@@ -104,7 +104,7 @@ impl cmp.Display for TlsError {}
 ```fern
 <<6 pub function (e: TlsError) message(): string>>=
 pub function (e: TlsError) message(): string {
-  match (e) {
+  match e {
     InvalidTicketKey => {
       return "session tickets require a key derived from at least 32 bytes of secret material";
     },
@@ -141,7 +141,7 @@ pub function (e: TlsError) message(): string {
 ```fern
 <<7 function __later_message(e: TlsError): string>>=
 function __later_message(e: TlsError): string {
-  match (e) {
+  match e {
     NoRoots => {
       return "no root certificates: none at SSL_CERT_FILE or the system's bundle paths";
     },
@@ -170,7 +170,7 @@ function __later_message(e: TlsError): string {
 }
 
 function __kernel_message(e: TlsError): string {
-  match (e) {
+  match e {
     OffloadRefused(n) => {
       return "the kernel's TLS record layer refused the transmit keys (errno " + n.to_string() + ")";
     },

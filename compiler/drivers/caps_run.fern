@@ -23,17 +23,17 @@ function app_pkgs(governed: bool, grants: string[]): caps.Pkg[] {
 
 function row_caps(rows: caps.Row[], pkg: string): string {
   for i in 0..rows.len() {
-    if (rows[i].pkg == pkg) {
+    if rows[i].pkg == pkg {
       let out = "";
       let u = 0;
-      while (u < rows[i].uses.len()) {
-        if (u > 0) {
+      while u < rows[i].uses.len() {
+        if u > 0 {
           out += ",";
         }
         out += rows[i].uses[u].capability;
         u += 1;
       }
-      if (out.len() == 0) {
+      if out.len() == 0 {
         return "-";
       }
       return out;
@@ -46,24 +46,24 @@ function main(): i32 {
   let bs = caps.builtin_caps();
   let vocab = caps.capabilities();
   for i in 0..bs.len() {
-    if (!util.has_str(vocab, bs[i].capability)) {
+    if !util.has_str(vocab, bs[i].capability) {
       return 1;
     }
   }
   for v in 1..vocab.len() {
-    if (!util.str_less(vocab[v - 1], vocab[v])) {
+    if !util.str_less(vocab[v - 1], vocab[v]) {
       return 2;
     }
   }
   let ung = caps.ungated();
   for u2 in 0..ung.len() {
-    if (caps.capability_of(ung[u2]).len() > 0) {
+    if caps.capability_of(ung[u2]).len() > 0 {
       return 3;
     }
   }
   for d1 in 0..bs.len() {
     for d2 in d1 + 1..bs.len() {
-      if (bs[d1].builtin == bs[d2].builtin) {
+      if bs[d1].builtin == bs[d2].builtin {
         return 6;
       }
     }
@@ -71,7 +71,7 @@ function main(): i32 {
 
   let reg = parser.builtin_function_names();
   for r in 0..reg.len() {
-    if (!caps.classified(reg[r])) {
+    if !caps.classified(reg[r]) {
       eprint("caps: unclassified builtin: " + reg[r]);
       return 7;
     }
@@ -80,26 +80,26 @@ function main(): i32 {
   let two: ast.Module = parse("function main(): i32 { helper__save(\"x\"); return 0; }\n"
     + "function helper__save(s: string): () { write_file(\"/tmp/x\", s); }\n");
   let granted = caps.analyze(two, app_pkgs(true, ["fs"]));
-  if (granted.len() != 2) {
+  if granted.len() != 2 {
     return 10;
   }
-  if (row_caps(granted, "app") != "fs") {
+  if row_caps(granted, "app") != "fs" {
     return 11;
   }
-  if (row_caps(granted, "helper") != "fs") {
+  if row_caps(granted, "helper") != "fs" {
     return 12;
   }
-  if (caps.format_rows(granted) != "app  fs  (example: main → helper__save → write_file)\n"
-    + "helper  fs  (example: helper__save → write_file)\n") {
+  if caps.format_rows(granted) != "app  fs  (example: main → helper__save → write_file)\n"
+    + "helper  fs  (example: helper__save → write_file)\n" {
     return 13;
   }
 
   let dead: ast.Module = parse("function main(): i32 { return 0; }\n"
     + "function helper__unused(): () { tcp_close(0); }\n");
-  if (row_caps(caps.analyze(dead, app_pkgs(true, ["net"])), "helper") != "net") {
+  if row_caps(caps.analyze(dead, app_pkgs(true, ["net"])), "helper") != "net" {
     return 14;
   }
-  if (row_caps(caps.analyze(dead, app_pkgs(true, ["net"])), "app") != "-") {
+  if row_caps(caps.analyze(dead, app_pkgs(true, ["net"])), "app") != "-" {
     return 15;
   }
 
@@ -107,13 +107,13 @@ function main(): i32 {
     + "function helper__get(): () { fetch__send(); }\n"
     + "function fetch__send(): () { tcp_close(0); }\n");
   let trows = caps.analyze(thru, app_pkgs(true, ["net"]));
-  if (trows.len() != 2) {
+  if trows.len() != 2 {
     return 16;
   }
-  if (row_caps(trows, "helper") != "net") {
+  if row_caps(trows, "helper") != "net" {
     return 17;
   }
-  if (row_caps(trows, "fetch") != "") {
+  if row_caps(trows, "fetch") != "" {
     return 18;
   }
 
@@ -121,14 +121,14 @@ function main(): i32 {
     + "function main(): i32 { let c: Client = Client { id: 1 }; helper__use(c); return 0; }\n"
     + "function helper__use(c: Client): () { c.save(); }\n"
     + "function (c: Client) save(): () { write_file(\"/tmp/x\", \"y\"); }\n");
-  if (row_caps(caps.analyze(meth, app_pkgs(true, ["fs"])), "helper") != "fs") {
+  if row_caps(caps.analyze(meth, app_pkgs(true, ["fs"])), "helper") != "fs" {
     return 19;
   }
   let shadow: ast.Module = parse("struct Sb { n: i32 }\n"
     + "function main(): i32 { return 0; }\n"
     + "function helper__probe(s: Sb): () { s.stat(); }\n"
     + "function (s: Sb) stat(): () { }\n");
-  if (row_caps(caps.analyze(shadow, app_pkgs(true, ["fs"])), "helper") != "-") {
+  if row_caps(caps.analyze(shadow, app_pkgs(true, ["fs"])), "helper") != "-" {
     return 20;
   }
   let other: ast.Module = parse("struct Pad { n: i32 }\n"
@@ -137,54 +137,54 @@ function main(): i32 {
     + "function helper__probe(p: Pad): () { p.save(); }\n"
     + "function (p: Pad) save(): () { }\n"
     + "function (d: Disk) save(): () { write_file(\"/tmp/x\", \"y\"); }\n");
-  if (row_caps(caps.analyze(other, app_pkgs(true, ["fs"])), "helper") != "-") {
+  if row_caps(caps.analyze(other, app_pkgs(true, ["fs"])), "helper") != "-" {
     return 21;
   }
 
-  if (caps.enforce(granted, app_pkgs(true, ["fs"])).len() != 0) {
+  if caps.enforce(granted, app_pkgs(true, ["fs"])).len() != 0 {
     return 30;
   }
 
   let over = caps.analyze(two, app_pkgs(true, ["net"]));
   let errs = caps.enforce(over, app_pkgs(true, ["net"]));
-  if (errs.len() != 1) {
+  if errs.len() != 1 {
     return 31;
   }
-  if (!errs[0].governed) {
+  if !errs[0].governed {
     return 32;
   }
-  if (errs[0].pkg != "helper" || errs[0].capability != "fs") {
+  if errs[0].pkg != "helper" || errs[0].capability != "fs" {
     return 33;
   }
-  if (caps.violation_message(errs[0]) != "package \"helper\" reaches 'fs' (write_file) without a capability grant: helper__save → write_file; add \"fs\" to its capabilities in fern.toml or remove the call") {
+  if caps.violation_message(errs[0]) != "package \"helper\" reaches 'fs' (write_file) without a capability grant: helper__save → write_file; add \"fs\" to its capabilities in fern.toml or remove the call" {
     return 34;
   }
 
   let warns = caps.enforce(caps.analyze(two, app_pkgs(false, [])), app_pkgs(false, []));
-  if (warns.len() != 1) {
+  if warns.len() != 1 {
     return 35;
   }
-  if (warns[0].governed) {
+  if warns[0].governed {
     return 36;
   }
-  if (caps.violation_message(warns[0]) != "package \"helper\" reaches 'fs' (write_file) but no capabilities key governs it: helper__save → write_file; add capabilities = [...] to its dependency entry in fern.toml (ungoverned packages will become errors once default-deny lands)") {
+  if caps.violation_message(warns[0]) != "package \"helper\" reaches 'fs' (write_file) but no capabilities key governs it: helper__save → write_file; add capabilities = [...] to its dependency entry in fern.toml (ungoverned packages will become errors once default-deny lands)" {
     return 37;
   }
 
   let denied = caps.enforce(caps.analyze(two, app_pkgs(true, [])), app_pkgs(true, []));
-  if (denied.len() != 1 || !denied[0].governed) {
+  if denied.len() != 1 || !denied[0].governed {
     return 38;
   }
 
   let rootonly = parse("function main(): i32 { write_file(\"/tmp/x\", \"y\"); tcp_close(0); return 0; }\n");
   let rp = app_pkgs(true, []);
-  if (caps.enforce(caps.analyze(rootonly, rp), rp).len() != 0) {
+  if caps.enforce(caps.analyze(rootonly, rp), rp).len() != 0 {
     return 39;
   }
-  if (caps.enforceable(rootonly, rp)) {
+  if caps.enforceable(rootonly, rp) {
     return 40;
   }
-  if (!caps.enforceable(two, rp)) {
+  if !caps.enforceable(two, rp) {
     return 41;
   }
 

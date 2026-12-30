@@ -70,7 +70,7 @@ pub function release(g: state.Gba): () {
 function push(g: state.Gba, f: i32, v: i32): () {
   let w = words(f);
   let fill = state.get(g, w + FILL);
-  if (fill < 32) {
+  if fill < 32 {
     state.set_byte(g, state.FIFO + f * 32 + (state.get(g, w + HEAD) + fill & 31), v);
     state.set(g, w + FILL, fill + 1);
   }
@@ -82,15 +82,15 @@ pub function timed(g: state.Gba, n: i32, times: i32): () {
   for f in 0..2 {
     let w = words(f);
     let fill = state.get(g, w + FILL);
-    if ((state.io(g, QUEUES) >> 10 + f * 4 & 1) == n) {
-      let taken = if (times < fill) { times } else { fill };
-      if (taken > 0) {
+    if (state.io(g, QUEUES) >> 10 + f * 4 & 1) == n {
+      let taken = if times < fill { times } else { fill };
+      if taken > 0 {
         let head = state.get(g, w + HEAD) + taken;
         state.set(g, w + LEVEL, state.byte(g, state.FIFO + f * 32 + (head - 1 & 31)) << 24 >> 24);
         state.set(g, w + HEAD, head & 31);
         state.set(g, w + FILL, fill - taken);
       }
-      if (fill - taken <= 16) {
+      if fill - taken <= 16 {
         state.set(g, state.COPY_REQUESTS, state.get(g, state.COPY_REQUESTS) | 4 << f);
       }
     }
@@ -103,8 +103,8 @@ function level(g: state.Gba, side: i32): i32 {
   let c = state.io(g, QUEUES);
   let sum = 0;
   for f in 0..2 {
-    if ((c >> 8 + f * 4 + side & 1) != 0) {
-      sum += state.get(g, words(f) + LEVEL) << (if ((c >> 2 + f & 1) != 0) { 6 } else { 5 });
+    if (c >> 8 + f * 4 + side & 1) != 0 {
+      sum += state.get(g, words(f) + LEVEL) << (if (c >> 2 + f & 1) != 0 { 6 } else { 5 });
     }
   }
   return sum;
@@ -117,7 +117,7 @@ function level(g: state.Gba, side: i32): i32 {
 // that a step of the filter takes.
 function frame_level(g: state.Gba, side: i32, part: i32): i32 {
   let cycles = state.get(g, COUNT);
-  let mean = if (cycles > 0) { state.get(g, SUM + side) / cycles } else { level(g, side) };
+  let mean = if cycles > 0 { state.get(g, SUM + side) / cycles } else { level(g, side) };
   state.set(g, SUM + side, 0);
   let low = state.get(g, LOW + side);
   low += (mean * 256 - low) * part >> 8;
@@ -142,11 +142,11 @@ pub function tick(g: state.Gba, cycles: i32): () {
   state.set(g, SUM, state.get(g, SUM) + right * cycles);
   state.set(g, SUM + 1, state.get(g, SUM + 1) + left * cycles);
   state.set(g, COUNT, state.get(g, COUNT) + cycles);
-  while (rest >= 256) {
+  while rest >= 256 {
     rest -= 256;
     let n = mem.get(block, apu.WAITING);
     apu.tick(block, 64);
-    if (mem.get(block, apu.WAITING) > n) {
+    if mem.get(block, apu.WAITING) > n {
       state.set_word(g, state.SOUND + n * 8, frame_level(g, 1, part));
       state.set_word(g, state.SOUND + n * 8 + 4, frame_level(g, 0, part));
       state.set(g, COUNT, 0);
@@ -165,7 +165,7 @@ pub function drain(g: state.Gba): i32[] {
   let out: i32[] = [];
   for k in 0..frames.len() {
     let v = frames[k] * part / 4 + state.word(g, state.SOUND + k * 4) * 2;
-    out = out.append(if (v > 32767) { 32767 } else if (v < -32768) { -32768 } else { v });
+    out = out.append(if v > 32767 { 32767 } else if v < -32768 { -32768 } else { v });
   }
   return out;
 }
@@ -173,20 +173,20 @@ pub function drain(g: state.Gba): i32[] {
 // A write of the byte `v` to the register of the sound at `a`, from 60
 // to A7.
 pub function write8(g: state.Gba, a: i32, v: i32): () {
-  if (a >= 0xA0) {
+  if a >= 0xA0 {
     push(g, (a - 0xA0) / 4, v);
     return;
   }
   state.set_byte(g, state.IO + a, v);
-  if (a >= 0x90) {
+  if a >= 0x90 {
     apu.write(channels(g), 0x30 + a - 0x90, v);
-  } else if (a == QUEUES + 1) {
+  } else if a == QUEUES + 1 {
     for f in 0..2 {
-      if ((v >> 3 + f * 4 & 1) != 0) {
+      if (v >> 3 + f * 4 & 1) != 0 {
         state.set(g, words(f) + FILL, 0);
       }
     }
-  } else if (a < 0x86 && SAME[a - 0x60] >= 0) {
+  } else if a < 0x86 && SAME[a - 0x60] >= 0 {
     apu.write(channels(g), SAME[a - 0x60], v);
   }
 }

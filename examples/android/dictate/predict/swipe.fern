@@ -29,12 +29,12 @@ struct Found { keys: string[], forms: string[], costs: f32[] }
 // `most` words, and no word two times.
 function placed(own found: Found, key: string, form: string, value: f32, most: i32): Found {
   for k in 0..found.keys.len() {
-    if (found.keys[k] == key || found.forms[k] == form) {
+    if found.keys[k] == key || found.forms[k] == form {
       return found;
     }
   }
   let at = 0;
-  while (at < found.keys.len() && found.costs[at] <= value) {
+  while at < found.keys.len() && found.costs[at] <= value {
     at += 1;
   }
   let n = found.keys.len().min(most - 1).max(at);
@@ -90,7 +90,7 @@ pub function (b: Board) moved(l: language.Language, p: finger.Point): finger.Poi
   let x = p.x - from + to * b.key_w;
   let row = (at + 0.5f32) as i32;
   let long = l.row(row).len() > language.of(0).row(row).len();
-  return finger.Point { ...p, x: if (long) { x.min(LAST[row] * b.key_w) } else { x } };
+  return finger.Point { ...p, x: if long { x.min(LAST[row] * b.key_w) } else { x } };
 }
 
 // What the network read of a path: how probable each key is, the keys near its
@@ -102,24 +102,24 @@ struct Reading { path: f32[], starts: bool[], ends: bool[], own: finger.Slots, p
 // a letter with an accent, or to that of the plain letter.
 function tried(own found: Found, model: learned.Model, r: Reading, key: string, index: i32, form: string, most: i32): Found {
   let signs = r.own.signs(key);
-  if (signs.len() == 0) {
+  if signs.len() == 0 {
     return found;
   }
   let bits = finger.NEVER;
-  if (r.starts[signs[0]] && r.ends[signs[signs.len() - 1]]) {
+  if r.starts[signs[0]] && r.ends[signs[signs.len() - 1]] {
     bits = finger.bits(r.path, signs);
   }
-  if (!key.is_ascii_only()) {
+  if !key.is_ascii_only() {
     let plain = r.plain.signs(key);
-    if (r.starts[plain[0]] && r.ends[plain[plain.len() - 1]]) {
+    if r.starts[plain[0]] && r.ends[plain[plain.len() - 1]] {
       bits = bits.min(finger.bits(r.path, plain) + PLAIN);
     }
   }
-  if (bits >= finger.NEVER || found.keys.len() == most && bits >= found.costs[most - 1]) {
+  if bits >= finger.NEVER || found.keys.len() == most && bits >= found.costs[most - 1] {
     return found;
   }
   let cost = bits + EXPECTED * model.bits(key, index);
-  if (found.keys.len() == most && cost >= found.costs[most - 1]) {
+  if found.keys.len() == most && cost >= found.costs[most - 1] {
     return found;
   }
   return placed(found, key, form, cost, most);
@@ -131,7 +131,7 @@ function tried(own found: Found, model: learned.Model, r: Reading, key: string, 
 // contacts. `before` has the words
 // before the cursor, in the form of lexicon.context.
 pub function decode(l: language.Language, net: finger.Net, words: lexicon.Lexicon, mine: learned.Learned, before: string, board: Board, points: finger.Point[], most: i32): string[] {
-  if (points.len() == 0 || board.left.len() != 3 || board.y.len() != 3 || board.key_w <= 0.0f32 || board.y[1] <= board.y[0]) {
+  if points.len() == 0 || board.left.len() != 3 || board.y.len() != 3 || board.key_w <= 0.0f32 || board.y[1] <= board.y[0] {
     return [];
   }
   let at: finger.Point[] = [];
@@ -149,7 +149,7 @@ pub function decode(l: language.Language, net: finger.Net, words: lexicon.Lexico
     found = tried(found, model, r, key, words.find(key), forms[k], most);
   }
   for c in l.letters() {
-    if (!r.starts[r.own.signs(c)[0]] && !r.starts[r.plain.signs(c)[0]]) {
+    if !r.starts[r.own.signs(c)[0]] && !r.starts[r.plain.signs(c)[0]] {
       continue;
     }
     let (from, to) = words.starting(c);

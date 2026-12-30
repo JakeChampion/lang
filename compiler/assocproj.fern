@@ -3,23 +3,23 @@ import "./typeref";
 import "./util";
 
 function subst_impl_params(im: ast.ImplInfo, base: string, bound: string): string {
-  if (im.all_type_params.len() == 0) {
+  if im.all_type_params.len() == 0 {
     return bound;
   }
   let pats = typeref.type_args_of(im.impl_type);
   let args = typeref.type_args_of(base);
-  if (pats.len() == 0 || pats.len() != args.len()) {
+  if pats.len() == 0 || pats.len() != args.len() {
     return bound;
   }
   let ps: string[] = [];
   let cs: string[] = [];
   for k in 0..pats.len() {
-    if (typeref.tp_index(pats[k], im.all_type_params) >= 0) {
+    if typeref.tp_index(pats[k], im.all_type_params) >= 0 {
       ps = ps.append(pats[k]);
       cs = cs.append(args[k]);
     }
   }
-  if (ps.len() == 0) {
+  if ps.len() == 0 {
     return bound;
   }
   return typeref.subst_ty(bound, ps, cs);
@@ -28,9 +28,9 @@ function subst_impl_params(im: ast.ImplInfo, base: string, bound: string): strin
 pub function assoc_binding_for(impls: ast.ImplInfo[], base: string, name: string): string {
   let bare = util.base_type_name(base);
   for im in impls {
-    if (util.base_type_name(im.impl_type) == bare) {
+    if util.base_type_name(im.impl_type) == bare {
       for i in 0..im.assoc_names.len() {
-        if (im.assoc_names[i] == name && i < im.assoc_values.len()) {
+        if im.assoc_names[i] == name && i < im.assoc_values.len() {
           return subst_impl_params(im, base, im.assoc_values[i]);
         }
       }
@@ -40,46 +40,46 @@ pub function assoc_binding_for(impls: ast.ImplInfo[], base: string, name: string
 }
 
 pub function resolve_proj_in_type(t: string, impls: ast.ImplInfo[]): string {
-  if (!util.contains(t, "::")) {
+  if !util.contains(t, "::") {
     return t;
   }
   let out = "";
   let run = 0;
   let i = 0;
-  while (i < t.len()) {
-    if (i + 1 < t.len() && t[i] == b':' && t[i + 1] == b':') {
+  while i < t.len() {
+    if i + 1 < t.len() && t[i] == b':' && t[i + 1] == b':' {
       out += slice_unchecked(t, run, i);
       run = i;
       let bs = out.len();
-      if (bs > 0 && out[bs - 1] == b']') {
+      if bs > 0 && out[bs - 1] == b']' {
         let depth = 0;
         let j = bs;
-        while (j > 0) {
+        while j > 0 {
           j -= 1;
-          if (out[j] == b']') {
+          if out[j] == b']' {
             depth += 1;
           }
-          if (out[j] == b'[') {
+          if out[j] == b'[' {
             depth -= 1;
-            if (depth == 0) {
+            if depth == 0 {
               bs = j;
               j = 0;
             }
           }
         }
       }
-      while (bs > 0 && typeref.ident_byte(out[bs - 1] as i32)) {
+      while bs > 0 && typeref.ident_byte(out[bs - 1] as i32) {
         bs -= 1;
       }
       let base = slice_unchecked(out, bs, out.len()).to_owned();
       let ns = i + 2;
       let ne = ns;
-      while (ne < t.len() && typeref.ident_byte(t[ne] as i32)) {
+      while ne < t.len() && typeref.ident_byte(t[ne] as i32) {
         ne += 1;
       }
       let nm = slice_unchecked(t, ns, ne).to_owned();
       let bound = assoc_binding_for(impls, base, nm);
-      if (base.len() > 0 && nm.len() > 0 && bound.len() > 0) {
+      if base.len() > 0 && nm.len() > 0 && bound.len() > 0 {
         out = slice_unchecked(out, 0, bs) + bound;
         i = ne;
         run = i;
@@ -94,11 +94,11 @@ pub function resolve_proj_in_type(t: string, impls: ast.ImplInfo[]): string {
 pub function resolve_assoc_projections(mod: ast.Module): ast.Module {
   let any = false;
   for im in mod.impls {
-    if (im.assoc_names.len() > 0) {
+    if im.assoc_names.len() > 0 {
       any = true;
     }
   }
-  if (!any) {
+  if !any {
     return mod;
   }
   let fs: ast.FuncDecl[] = [];

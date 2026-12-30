@@ -6,7 +6,7 @@ import "std/string";
 function __pseudo(): u8[] {
   let b = __alloc_u8(10003);
   let i = 0;
-  while (i < 10003) {
+  while i < 10003 {
     b = b.with(i, (i * 7 + 3 & 255) as u8);
     i += 1;
   }
@@ -16,7 +16,7 @@ function __pseudo(): u8[] {
 function __thousand_a(): string {
   let b = __alloc_u8(1000);
   let i = 0;
-  while (i < 1000) {
+  while i < 1000 {
     b = b.with(i, 97 as u8);
     i += 1;
   }
@@ -46,7 +46,7 @@ function test_million_a_chunked(): test.TestOutcome {
   let h = crypto.sha512_new();
   let chunk = __thousand_a();
   let i = 0;
-  while (i < 1000) {
+  while i < 1000 {
     h = h.update(chunk.as_bytes());
     i += 1;
   }
@@ -57,14 +57,14 @@ function test_seven_byte_updates(): test.TestOutcome {
   let msg = __pseudo();
   let h = crypto.sha512_new();
   let i = 0;
-  while (i + 7 <= 10003) {
+  while i + 7 <= 10003 {
     h = h.update(msg[i:i + 7]);
     i += 7;
   }
   h = h.update(msg[i:10003]);
   let chunked = hex.encode(h.finish());
   let whole = hex.encode(crypto.sha512_new().update(msg).finish());
-  if (chunked != "436cf1f167ed2199d3b6b342af4b1a8c727741672ba32805c492d67fa5eb6a13f9c06cf79b29c167ea5df115f296a84d824c5db2fcb4a8e815893b12566e6d36") {
+  if chunked != "436cf1f167ed2199d3b6b342af4b1a8c727741672ba32805c492d67fa5eb6a13f9c06cf79b29c167ea5df115f296a84d824c5db2fcb4a8e815893b12566e6d36" {
     return test.fail("chunked: " + chunked);
   }
   return test.assert_eq(chunked, whole);
@@ -72,7 +72,7 @@ function test_seven_byte_updates(): test.TestOutcome {
 
 function test_update_bytes_and_oneshot(): test.TestOutcome {
   let via_bytes = hex.encode(crypto.sha512_new().update("abc".bytes()).finish());
-  if (via_bytes != hex.encode(crypto.sha512("abc".as_bytes()))) {
+  if via_bytes != hex.encode(crypto.sha512("abc".as_bytes())) {
     return test.fail("one-shot differs: " + via_bytes);
   }
   return test.assert_eq(via_bytes, "ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f");

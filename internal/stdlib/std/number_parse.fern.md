@@ -43,20 +43,20 @@ import "core/cmp";
 pub(package) const SUCCESS: i32 = -4;
 
 pub(package) function _error(code: i32, radix: i32): ParseNumberError {
-  if (code >= 0) {
+  if code >= 0 {
     return InvalidDigit(code);
   }
-  if (code == -1) {
+  if code == -1 {
     return EmptyInput;
   }
-  if (code == -2) {
+  if code == -2 {
     return OutOfRange;
   }
   return InvalidRadix(radix);
 }
 
 function _error_code(error: ParseNumberError): i32 {
-  match (error) {
+  match error {
     EmptyInput => {
       return -1;
     },
@@ -80,7 +80,7 @@ pub enum ParseNumberError {
 }
 
 pub function (e: ParseNumberError) message(): string {
-  match (e) {
+  match e {
     EmptyInput => {
       return "number input is empty";
     },
@@ -107,54 +107,54 @@ impl cmp.Display for ParseNumberError {}
 // Return the integer bits after a range check before each multiply.
 // Signed callers cast these bits to their own result type.
 pub(package) function _integer(s: str, radix: i32, signed: bool, positive_limit: u64, negative_limit: u64): (u64, i32) {
-  if (radix < 2 || radix > 36) {
+  if radix < 2 || radix > 36 {
     return (0 as u64, -3);
   }
   let n = s.len();
-  if (n == 0) {
+  if n == 0 {
     return (0 as u64, -1);
   }
   let i = 0;
   let negative = false;
-  if (s[0] == 45) {
-    if (!signed) {
+  if s[0] == 45 {
+    if !signed {
       return (0 as u64, 0);
     }
     negative = true;
     i = 1;
-  } else if (s[0] == 43) {
+  } else if s[0] == 43 {
     i = 1;
   }
-  if (i == n) {
+  if i == n {
     return (0 as u64, i);
   }
   let limit = positive_limit;
-  if (negative) {
+  if negative {
     limit = negative_limit;
   }
-  if (limit <= 4294967295 as u64) {
+  if limit <= 4294967295 as u64 {
     return _small_integer_value(s, i, radix, limit, negative);
   }
   let base = radix as u64;
   let cutoff = limit / base;
   let last_digit = limit % base;
   let value = 0 as u64;
-  while (i < n) {
+  while i < n {
     let digit = s[i] as i32 - 48;
-    if (radix != 10) {
+    if radix != 10 {
       digit = int.__radix_digit(s[i] as i32);
     }
-    if (digit < 0 || digit >= radix) {
+    if digit < 0 || digit >= radix {
       return (0 as u64, i);
     }
     let d = digit as u64;
-    if (value > cutoff || value == cutoff && d > last_digit) {
+    if value > cutoff || value == cutoff && d > last_digit {
       return (0 as u64, -2);
     }
     value = value * base + d;
     i += 1;
   }
-  if (negative) {
+  if negative {
     return (0 as u64 - value, SUCCESS);
   }
   return (value, SUCCESS);
@@ -164,21 +164,21 @@ pub(package) function _integer(s: str, radix: i32, signed: bool, positive_limit:
 function _small_integer_value(s: str, from: i32, radix: i32, limit: u64, negative: bool): (u64, i32) {
   let value = 0 as u64;
   let i = from;
-  while (i < s.len()) {
+  while i < s.len() {
     let digit = s[i] as i32 - 48;
-    if (radix != 10) {
+    if radix != 10 {
       digit = int.__radix_digit(s[i] as i32);
     }
-    if (digit < 0 || digit >= radix) {
+    if digit < 0 || digit >= radix {
       return (0 as u64, i);
     }
     value = value * (radix as u64) + digit as u64;
-    if (value > limit) {
+    if value > limit {
       return (0 as u64, -2);
     }
     i += 1;
   }
-  if (negative) {
+  if negative {
     return (0 as u64 - value, SUCCESS);
   }
   return (value, SUCCESS);
@@ -217,7 +217,7 @@ pub function (s: str) parse_radix[T: Integer](radix: i32): Result[T, ParseNumber
 impl Integer for i16 {
   function from_radix(s: str, radix: i32): Result[Self, ParseNumberError] {
     let (bits, code) = _integer(s, radix, true, 32767 as u64, 32768 as u64);
-    if (code != SUCCESS) {
+    if code != SUCCESS {
       return Err(_error(code, radix));
     }
     return Ok(bits as i16);
@@ -233,7 +233,7 @@ impl Number for i16 {
 impl Integer for i32 {
   function from_radix(s: str, radix: i32): Result[Self, ParseNumberError] {
     let (bits, code) = _integer(s, radix, true, 2147483647 as u64, 2147483648 as u64);
-    if (code != SUCCESS) {
+    if code != SUCCESS {
       return Err(_error(code, radix));
     }
     return Ok(bits as i32);
@@ -249,7 +249,7 @@ impl Number for i32 {
 impl Integer for i64 {
   function from_radix(s: str, radix: i32): Result[Self, ParseNumberError] {
     let (bits, code) = _integer(s, radix, true, 9223372036854775807 as u64, 9223372036854775808 as u64);
-    if (code != SUCCESS) {
+    if code != SUCCESS {
       return Err(_error(code, radix));
     }
     return Ok(bits as i64);
@@ -265,7 +265,7 @@ impl Number for i64 {
 impl Integer for u8 {
   function from_radix(s: str, radix: i32): Result[Self, ParseNumberError] {
     let (bits, code) = _integer(s, radix, false, 255 as u64, 0 as u64);
-    if (code != SUCCESS) {
+    if code != SUCCESS {
       return Err(_error(code, radix));
     }
     return Ok(bits as u8);
@@ -281,7 +281,7 @@ impl Number for u8 {
 impl Integer for u16 {
   function from_radix(s: str, radix: i32): Result[Self, ParseNumberError] {
     let (bits, code) = _integer(s, radix, false, 65535 as u64, 0 as u64);
-    if (code != SUCCESS) {
+    if code != SUCCESS {
       return Err(_error(code, radix));
     }
     return Ok(bits as u16);
@@ -297,7 +297,7 @@ impl Number for u16 {
 impl Integer for u32 {
   function from_radix(s: str, radix: i32): Result[Self, ParseNumberError] {
     let (bits, code) = _integer(s, radix, false, 4294967295 as u64, 0 as u64);
-    if (code != SUCCESS) {
+    if code != SUCCESS {
       return Err(_error(code, radix));
     }
     return Ok(bits as u32);
@@ -313,7 +313,7 @@ impl Number for u32 {
 impl Integer for u64 {
   function from_radix(s: str, radix: i32): Result[Self, ParseNumberError] {
     let (bits, code) = _integer(s, radix, false, 0 as u64 - 1 as u64, 0 as u64);
-    if (code != SUCCESS) {
+    if code != SUCCESS {
       return Err(_error(code, radix));
     }
     return Ok(bits as u64);
@@ -329,7 +329,7 @@ impl Number for u64 {
 impl Integer for usize {
   function from_radix(s: str, radix: i32): Result[Self, ParseNumberError] {
     let (bits, code) = _integer(s, radix, false, (0 as usize - 1 as usize) as u64, 0 as u64);
-    if (code != SUCCESS) {
+    if code != SUCCESS {
       return Err(_error(code, radix));
     }
     return Ok(bits as usize);
@@ -345,7 +345,7 @@ impl Number for usize {
 impl Number for f32 {
   function from_text(s: str): Result[Self, ParseNumberError] {
     let (value, code) = _float32(s);
-    if (code != SUCCESS) {
+    if code != SUCCESS {
       return Err(_error(code, 10));
     }
     return Ok(value);
@@ -355,7 +355,7 @@ impl Number for f32 {
 impl Number for f64 {
   function from_text(s: str): Result[Self, ParseNumberError] {
     let (value, code) = _float64(s);
-    if (code != SUCCESS) {
+    if code != SUCCESS {
       return Err(_error(code, 10));
     }
     return Ok(value);
@@ -371,7 +371,7 @@ struct DecimalParts { digits: string, exponent: i32, negative: bool }
 
 function _signed64(value: f64, negative: bool): f64 {
   let bits = f64_bits(value);
-  if (negative) {
+  if negative {
     bits |= 1 as i64 << 63;
   }
   return f64_from_bits(bits);
@@ -379,23 +379,23 @@ function _signed64(value: f64, negative: bool): f64 {
 
 function _signed32(bits_in: i32, negative: bool): f32 {
   let bits = bits_in;
-  if (negative) {
+  if negative {
     bits |= 1 << 31;
   }
   return f32_from_bits(bits);
 }
 
 function _word_is(s: str, from: i32, word: string): bool {
-  if (s.len() - from != word.len()) {
+  if s.len() - from != word.len() {
     return false;
   }
   let i = 0;
-  while (i < word.len()) {
+  while i < word.len() {
     let c = s[from + i] as i32;
-    if (c >= 65 && c <= 90) {
+    if c >= 65 && c <= 90 {
       c += 32;
     }
-    if (c != word[i] as i32) {
+    if c != word[i] as i32 {
       return false;
     }
     i += 1;
@@ -404,30 +404,30 @@ function _word_is(s: str, from: i32, word: string): bool {
 }
 
 function _special_value(s: str, from: i32): i32 {
-  if (from == s.len()) {
+  if from == s.len() {
     return 0;
   }
   let first = s[from] as i32 | 32;
-  if (first == 110 && _word_is(s, from, "nan")) {
+  if first == 110 && _word_is(s, from, "nan") {
     return 1;
   }
-  if (first == 105 && (_word_is(s, from, "inf") || _word_is(s, from, "infinity"))) {
+  if first == 105 && (_word_is(s, from, "inf") || _word_is(s, from, "infinity")) {
     return 2;
   }
   return 0;
 }
 
 function _float_exact(s: str): (f64, i32) {
-  match (_decimal_parts(s)) {
+  match _decimal_parts(s) {
     Ok(parts) => {
       let bits = _el_parse(parts.digits, parts.exponent);
       let value: f64 = 0.0;
-      if (bits >= 0) {
+      if bits >= 0 {
         value = f64_from_bits(bits);
       } else {
         value = __decimal_to_f64(parts.digits, parts.exponent);
       }
-      if (f64_bits(value) >= 9218868437227405312) {
+      if f64_bits(value) >= 9218868437227405312 {
         return (0.0, -2);
       }
       return (_signed64(value, parts.negative), SUCCESS);
@@ -444,7 +444,7 @@ function _f32_boundary_value(bits: i32): f64 {
   let exponent = bits >> 23;
   let significand = bits & 8388607;
   let power = -149;
-  if (exponent != 0) {
+  if exponent != 0 {
     significand += 8388608;
     power = exponent - 150;
   }
@@ -453,33 +453,33 @@ function _f32_boundary_value(bits: i32): f64 {
 
 pub(package) function _float32(s: str): (f32, i32) {
   let (value, code) = _float64(s);
-  if (code != SUCCESS) {
+  if code != SUCCESS {
     return (0.0 as f32, code);
   }
   let raw = f64_bits(value);
   let negative = raw < 0 as i64;
   let absolute_bits = raw & 9223372036854775807;
-  if (absolute_bits > 9218868437227405312) {
+  if absolute_bits > 9218868437227405312 {
     return (_signed32(2143289344, negative), SUCCESS);
   }
-  if (absolute_bits == 9218868437227405312) {
+  if absolute_bits == 9218868437227405312 {
     return (_signed32(2139095040, negative), SUCCESS);
   }
   let absolute = f64_from_bits(absolute_bits);
   let candidate = f32_bits(absolute as f32);
   let represented = _f32_boundary_value(candidate);
-  if (candidate < 2139095040 && absolute == represented) {
+  if candidate < 2139095040 && absolute == represented {
     return (_signed32(candidate, negative), SUCCESS);
   }
   let lower = candidate;
   let upper = candidate + 1;
-  if (candidate == 2139095040 || absolute < represented) {
+  if candidate == 2139095040 || absolute < represented {
     lower = candidate - 1;
     upper = candidate;
   }
   let midpoint: f64 = (_f32_boundary_value(lower) + _f32_boundary_value(upper)) * 0.5;
-  if (absolute != midpoint) {
-    if (candidate == 2139095040) {
+  if absolute != midpoint {
+    if candidate == 2139095040 {
       return (0.0 as f32, -2);
     }
     return (_signed32(candidate, negative), SUCCESS);
@@ -489,15 +489,15 @@ pub(package) function _float32(s: str): (f32, i32) {
 
 // Compare the full decimal input when its binary64 estimate equals a binary32 midpoint.
 function _float32_midpoint(s: str, midpoint: f64, lower: i32, upper: i32, negative: bool): (f32, i32) {
-  match (_decimal_parts(s)) {
+  match _decimal_parts(s) {
     Ok(parts) => {
       let mid_bits = f64_bits(midpoint);
       let relation = __cmp_big(__bn_of_digits(parts.digits), parts.exponent, __f64_sig(mid_bits), __f64_bexp(mid_bits));
       let chosen = lower;
-      if (relation > 0 || relation == 0 && (lower & 1) != 0) {
+      if relation > 0 || relation == 0 && (lower & 1) != 0 {
         chosen = upper;
       }
-      if (chosen == 2139095040) {
+      if chosen == 2139095040 {
         return (0.0 as f32, -2);
       }
       return (_signed32(chosen, negative), SUCCESS);
@@ -518,7 +518,7 @@ function __bn_of_digits(s: string): bigint.BigInt {
   // and the empty string is handled before any caller reaches here — so
   // the Err arm is unreachable. It returns zero rather than trapping to
   // keep the documented `"" is 0` behaviour total.
-  match (bigint.parse(s)) {
+  match bigint.parse(s) {
     Ok(v) => {
       return v;
     },
@@ -533,16 +533,16 @@ function __bn_of_digits(s: string): bigint.BigInt {
 function __cmp_big(Ldig: bigint.BigInt, p: i32, V: i64, b: i32): i32 {
   let L = Ldig;
   let R = bigint.from_i64(V);
-  if (p > 0) {
+  if p > 0 {
     L = L.mul_pow10(p);
   }
-  if (p < 0) {
+  if p < 0 {
     R = R.mul_pow10(-p);
   }
-  if (b > 0) {
+  if b > 0 {
     R = R.shl(b);
   }
-  if (b < 0) {
+  if b < 0 {
     L = L.shl(-b);
   }
   return L.cmp(R);
@@ -553,7 +553,7 @@ function __cmp_big(Ldig: bigint.BigInt, p: i32, V: i64, b: i32): i32 {
 function __f64_sig(bits: i64): i64 {
   let e11 = bits >> 52 & 2047;
   let frac = bits & 4503599627370495;
-  if (e11 == 0) {
+  if e11 == 0 {
     return frac;
   }
   return frac | 4503599627370496;
@@ -561,7 +561,7 @@ function __f64_sig(bits: i64): i64 {
 
 function __f64_bexp(bits: i64): i32 {
   let e11 = bits >> 52 & 2047;
-  if (e11 == 0) {
+  if e11 == 0 {
     return 0 - 1074;
   }
   return (e11 - 1075) as i32;
@@ -577,44 +577,44 @@ function __f64_bexp(bits: i64): i32 {
 // automatically (IEEE bit patterns are monotone in magnitude).
 function __decimal_to_f64(dig: string, k: i32): f64 {
   let dl = dig.len();
-  if (dl == 0) {
+  if dl == 0 {
     return 0.0;
   }
   let mag = dl + k;  // ~ floor(log10(value)) + 1
-  if (mag > 310) {  // clearly overflows → +Inf
+  if mag > 310 {  // clearly overflows → +Inf
     return 1.0 / 0.0;
   }
-  if (mag < 0 - 330) {  // clearly underflows → 0
+  if mag < 0 - 330 {  // clearly underflows → 0
     return 0.0;
   }
   // Seed: m0 = first <=15 digits (exact, < 2^53); Clinger's exact path
   // (single mul/div by an exact 10^e) when |e0| <= 22, else a drifting
   // estimate the refinement below corrects.
   let take = dl;
-  if (take > 15) {
+  if take > 15 {
     take = 15;
   }
   let m0: i64 = 0;
   let di = 0;
-  while (di < take) {
+  while di < take {
     m0 = m0 * 10 + (dig[di] as i64 - 48);
     di += 1;
   }
   let e0 = k + (dl - take);
   let v: f64 = 0.0;
-  if (e0 >= 0 && e0 <= 22) {
+  if e0 >= 0 && e0 <= 22 {
     let p: f64 = 1.0;
     let t = 0;
-    while (t < e0) {
+    while t < e0 {
       p *= 10.0;
       t += 1;
     }
     v = m0 as f64 * p;
-  } else if (e0 < 0 && e0 >= 0 - 22) {
+  } else if e0 < 0 && e0 >= 0 - 22 {
     let p2: f64 = 1.0;
     let t2 = 0;
     let ne: i32 = 0 - e0;
-    while (t2 < ne) {
+    while t2 < ne {
       p2 *= 10.0;
       t2 += 1;
     }
@@ -622,28 +622,28 @@ function __decimal_to_f64(dig: string, k: i32): f64 {
   } else {
     v = m0 as f64;
     let ee = e0;
-    while (ee > 0) {
+    while ee > 0 {
       v *= 10.0;
       ee -= 1;
     }
-    while (ee < 0) {
+    while ee < 0 {
       v /= 10.0;
       ee += 1;
     }
   }
   let INF: i64 = 9218868437227405312;  // 0x7FF0000000000000
   let bits = f64_bits(v);
-  if (bits < 1) {  // estimate underflowed → smallest subnormal
+  if bits < 1 {  // estimate underflowed → smallest subnormal
     bits = 1;
   }
-  if (bits >= INF) {  // estimate overflowed → max finite
+  if bits >= INF {  // estimate overflowed → max finite
     bits = INF - 1;
   }
   // Ld = 2 * mantissa: the midpoint tests compare 2*value against the
   // (integer) sum of two adjacent f64s.
   let Ld = __bn_of_digits(dig).shl(1);
   let guard = 0;
-  while (guard < 4000) {
+  while guard < 4000 {
     guard += 1;
     let s = __f64_sig(bits);
     let e = __f64_bexp(bits);
@@ -651,36 +651,36 @@ function __decimal_to_f64(dig: string, k: i32): f64 {
     let su = __f64_sig(up);
     let eu = __f64_bexp(up);
     let emin = e;
-    if (eu < emin) {
+    if eu < emin {
       emin = eu;
     }
     let msum_up: i64 = (s << e - emin) + (su << eu - emin);
     let cu = __cmp_big(Ld, k, msum_up, emin);  // sign of (2*value - (v + v_up))
-    if (cu > 0) {
-      if (up >= INF) {  // rounds up past max finite → +Inf
+    if cu > 0 {
+      if up >= INF {  // rounds up past max finite → +Inf
         return f64_from_bits(INF);
       }
       bits = up;
-    } else if (bits == 0) {
+    } else if bits == 0 {
       return f64_from_bits(bits);
     } else {
       let dn = bits - 1;
       let sd = __f64_sig(dn);
       let ed = __f64_bexp(dn);
       let emin2 = e;
-      if (ed < emin2) {
+      if ed < emin2 {
         emin2 = ed;
       }
       let msum_dn: i64 = (s << e - emin2) + (sd << ed - emin2);
       let cd = __cmp_big(Ld, k, msum_dn, emin2);
-      if (cd < 0) {
+      if cd < 0 {
         bits = dn;
       } else {
         // mid_dn <= value <= mid_up: `bits` is nearest. Exact ties
         // (value on a midpoint) round to the even significand.
-        if (cu == 0 && (s & 1) == 1) {
+        if cu == 0 && (s & 1) == 1 {
           bits = up;
-        } else if (cd == 0 && (s & 1) == 1) {
+        } else if cd == 0 && (s & 1) == 1 {
           bits = dn;
         }
         return f64_from_bits(bits);
@@ -1375,10 +1375,10 @@ function _el_log2_pow10(q: i32): i32 {
 // _el_compute returns the binary64 bits of w * 10^q: the 11-bit exponent field
 // above the 52-bit stored mantissa.
 function _el_compute(w: u64, q: i32): u64 {
-  if (w == 0 as u64 || q < 0 - 342) {  // zero
+  if w == 0 as u64 || q < 0 - 342 {  // zero
     return 0 as u64;
   }
-  if (q > 308) {  // +Inf
+  if q > 308 {  // +Inf
     return 9218868437227405312 as u64;
   }
 
@@ -1390,10 +1390,10 @@ function _el_compute(w: u64, q: i32): u64 {
   let at = (q + 342) * 2;
   let hi = __mulhi_u64(x, EL_POW5[at]);
   let lo = x * EL_POW5[at];
-  if ((hi & 511 as u64) == 511 as u64) {
+  if (hi & 511 as u64) == 511 as u64 {
     let carry = __mulhi_u64(x, EL_POW5[at + 1]);
     lo += carry;
-    if (carry > lo) {
+    if carry > lo {
       hi += 1 as u64;
     }
   }
@@ -1402,9 +1402,9 @@ function _el_compute(w: u64, q: i32): u64 {
   let mant = hi >> shift as u64;
   let pow2 = _el_log2_pow10(q) + upperbit - lz + 1023;
 
-  if (pow2 <= 0) {
+  if pow2 <= 0 {
     // Subnormal, or below the smallest one.
-    if (1 - pow2 >= 64) {
+    if 1 - pow2 >= 64 {
       return 0 as u64;
     }
     mant >>= (1 - pow2) as u64;
@@ -1417,18 +1417,18 @@ function _el_compute(w: u64, q: i32): u64 {
   // A tie can only occur where 5^q fits in one 64-bit word; there `lo <= 1`
   // means the bits dropped by the shift were all zero, so the value sits
   // exactly on a midpoint and round-half-to-even applies.
-  if (lo <= 1 as u64 && q >= -4 && q <= 23 && (mant & 3 as u64) == 1 as u64) {
-    if (mant << shift as u64 == hi) {
+  if lo <= 1 as u64 && q >= -4 && q <= 23 && (mant & 3 as u64) == 1 as u64 {
+    if mant << shift as u64 == hi {
       mant -= mant & 1 as u64;
     }
   }
   mant += mant & 1 as u64;
   mant >>= 1 as u64;
-  if (mant >= 9007199254740992 as u64) {  // carried out of 53 bits
+  if mant >= 9007199254740992 as u64 {  // carried out of 53 bits
     mant = 4503599627370496 as u64;
     pow2 += 1;
   }
-  if (pow2 >= 2047) {  // overflowed to +Inf
+  if pow2 >= 2047 {  // overflowed to +Inf
     return 9218868437227405312 as u64;
   }
   return pow2 as u64 << 52 as u64 | mant & 4503599627370495 as u64;
@@ -1439,16 +1439,16 @@ function _el_compute(w: u64, q: i32): u64 {
 // exact, or -1 when the caller must use __decimal_to_f64.
 function _el_parse(dig: string, k: i32): i64 {
   let nd = dig.len();
-  if (nd == 0) {  // value is zero
+  if nd == 0 {  // value is zero
     return 0;
   }
   let take = nd;
-  if (take > 19) {
+  if take > 19 {
     take = 19;
   }
   let w = 0 as u64;
   let i = 0;
-  while (i < take) {
+  while i < take {
     w = w * (10 as u64) + (dig[i] as i32 - 48) as u64;
     i += 1;
   }
@@ -1457,7 +1457,7 @@ function _el_parse(dig: string, k: i32): i64 {
   let r = _el_compute(w, q);
   // Truncated: the true significand lies in (w, w+1). If both ends give the
   // same double, every value between them does too.
-  if (nd > take && _el_compute(w + 1 as u64, q) != r) {
+  if nd > take && _el_compute(w + 1 as u64, q) != r {
     return 0 - 1;
   }
   return r as i64;
@@ -1474,20 +1474,20 @@ function _el_parse(dig: string, k: i32): i64 {
 // nonzero digit past the 19th takes `_float_exact`.
 pub(package) function _float64(s: str): (f64, i32) {
   let n = s.len();
-  if (n == 0) {
+  if n == 0 {
     return (0.0, -1);
   }
   let i = 0;
   let neg = false;
-  if (s[0] == 45 || s[0] == 43) {
+  if s[0] == 45 || s[0] == 43 {
     neg = s[0] == 45;
     i = 1;
   }
   let special = _special_value(s, i);
-  if (special == 1) {
+  if special == 1 {
     return (_signed64(f64_from_bits(9221120237041090560), neg), SUCCESS);
   }
-  if (special == 2) {
+  if special == 2 {
     return (_signed64(f64_from_bits(9218868437227405312), neg), SUCCESS);
   }
   // w holds the significant digits read so far, kept of them; a digit past
@@ -1500,22 +1500,22 @@ pub(package) function _float64(s: str): (f64, i32) {
   let fraclen = 0;
   let b = 0;
   let in_frac = false;
-  while (i < n) {
+  while i < n {
     b = s[i] as i32;
-    if (b == 46 && !in_frac) {  // '.'
+    if b == 46 && !in_frac {  // '.'
       in_frac = true;
       i += 1;
       continue;
     }
-    if (b < 48 || b > 57) {
+    if b < 48 || b > 57 {
       break;
     }
     digits += 1;
-    if (in_frac) {
+    if in_frac {
       fraclen += 1;
     }
-    if (kept < 19) {
-      if (kept > 0 || b != 48) {
+    if kept < 19 {
+      if kept > 0 || b != 48 {
         w = w * (10 as u64) + (b - 48) as u64;
         kept += 1;
       }
@@ -1525,53 +1525,53 @@ pub(package) function _float64(s: str): (f64, i32) {
     }
     i += 1;
   }
-  if (digits == 0) {
+  if digits == 0 {
     return (0.0, i);
   }
   let eexp = 0;
-  if (i < n && (s[i] == 101 || s[i] == 69)) {  // 'e' / 'E'
+  if i < n && (s[i] == 101 || s[i] == 69) {  // 'e' / 'E'
     i += 1;
     let exp_neg = false;
-    if (i < n && (s[i] == 43 || s[i] == 45)) {
+    if i < n && (s[i] == 43 || s[i] == 45) {
       exp_neg = s[i] == 45;
       i += 1;
     }
     let exp_start = i;
-    while (i < n) {
+    while i < n {
       b = s[i] as i32;
-      if (b < 48 || b > 57) {
+      if b < 48 || b > 57 {
         break;
       }
-      if (eexp < 1000000) {
+      if eexp < 1000000 {
         eexp = eexp * 10 + (b - 48);
       }
       i += 1;
     }
-    if (i == exp_start) {
+    if i == exp_start {
       return (0.0, i);
     }
-    if (exp_neg) {
+    if exp_neg {
       eexp = 0 - eexp;
     }
   }
-  if (i < n) {  // trailing garbage
+  if i < n {  // trailing garbage
     return (0.0, i);
   }
-  if (lost) {
+  if lost {
     return _float_exact(s);
   }
   let v: f64 = 0.0;
-  if (kept > 0) {
+  if kept > 0 {
     // Trailing zeros go to the exponent, giving Eisel-Lemire the same
     // (w, q) as the exact path's stripped digits.
     let q = eexp - fraclen + shift;
-    while (w % (10 as u64) == 0 as u64) {
+    while w % (10 as u64) == 0 as u64 {
       w /= 10 as u64;
       q += 1;
     }
     v = f64_from_bits(_el_compute(w, q) as i64);
   }
-  if (f64_bits(v) >= 9218868437227405312) {
+  if f64_bits(v) >= 9218868437227405312 {
     return (0.0, -2);
   }
   return (_signed64(v, neg), SUCCESS);
@@ -1581,17 +1581,17 @@ pub(package) function _float64(s: str): (f64, i32) {
 
 function _decimal_parts(s: str): Result[DecimalParts, ParseNumberError] {
   let n = s.len();
-  if (n == 0) {
+  if n == 0 {
     return Err(EmptyInput);
   }
 
   let i = 0;
   let neg = false;
-  if (s[0] == 45 || s[0] == 43) {
+  if s[0] == 45 || s[0] == 43 {
     neg = s[0] == 45;
     i = 1;
   }
-  if (i == n) {
+  if i == n {
     return Err(InvalidDigit(i));
   }
 
@@ -1606,9 +1606,9 @@ function _decimal_parts(s: str): Result[DecimalParts, ParseNumberError] {
   // duplicate-local collision in the wasm emitter.
   let b = 0;
 
-  while (i < n) {
+  while i < n {
     b = s[i] as i32;
-    if (b < 48 || b > 57) {
+    if b < 48 || b > 57 {
       break;
     }
     db = db.append(b as u8);
@@ -1616,11 +1616,11 @@ function _decimal_parts(s: str): Result[DecimalParts, ParseNumberError] {
     i += 1;
   }
 
-  if (i < n && s[i] == 46) {  // '.'
+  if i < n && s[i] == 46 {  // '.'
     i += 1;
-    while (i < n) {
+    while i < n {
       b = s[i] as i32;
-      if (b < 48 || b > 57) {
+      if b < 48 || b > 57 {
         break;
       }
       db = db.append(b as u8);
@@ -1630,44 +1630,44 @@ function _decimal_parts(s: str): Result[DecimalParts, ParseNumberError] {
     }
   }
 
-  if (!saw_int && !saw_frac) {
+  if !saw_int && !saw_frac {
     return Err(InvalidDigit(i));
   }
 
   let eexp = 0;
-  if (i < n && (s[i] == 101 || s[i] == 69)) {  // 'e' / 'E'
+  if i < n && (s[i] == 101 || s[i] == 69) {  // 'e' / 'E'
     i += 1;
     let exp_neg = false;
-    if (i < n && s[i] == 43) {  // '+'
+    if i < n && s[i] == 43 {  // '+'
       i += 1;
-    } else if (i < n && s[i] == 45) {  // '-'
+    } else if i < n && s[i] == 45 {  // '-'
       exp_neg = true;
       i += 1;
     }
     let exp = 0;
     let saw_exp = false;
-    while (i < n) {
+    while i < n {
       b = s[i] as i32;
-      if (b < 48 || b > 57) {
+      if b < 48 || b > 57 {
         break;
       }
-      if (exp < 1000000) {
+      if exp < 1000000 {
         exp = exp * 10 + (b - 48);
       }
       saw_exp = true;
       i += 1;
     }
-    if (!saw_exp) {
+    if !saw_exp {
       return Err(InvalidDigit(i));
     }
-    if (exp_neg) {
+    if exp_neg {
       eexp = 0 - exp;
     } else {
       eexp = exp;
     }
   }
 
-  if (i < n) {  // trailing garbage
+  if i < n {  // trailing garbage
     return Err(InvalidDigit(i));
   }
 
@@ -1676,19 +1676,19 @@ function _decimal_parts(s: str): Result[DecimalParts, ParseNumberError] {
   // the bignum stays small and `dig` is canonical.
   let m = db.len();
   let lo = 0;
-  while (lo < m && db[lo] == 48) {
+  while lo < m && db[lo] == 48 {
     lo += 1;
   }
   let hi = m - 1;
-  while (hi >= lo && db[hi] == 48) {
+  while hi >= lo && db[hi] == 48 {
     hi -= 1;
   }
   let k = eexp - fraclen + (m - 1 - hi);
   let dig = "";
-  if (hi >= lo) {
+  if hi >= lo {
     let out: u8[] = [];
     let j = lo;
-    while (j <= hi) {
+    while j <= hi {
       out = out.append(db[j]);
       j += 1;
     }

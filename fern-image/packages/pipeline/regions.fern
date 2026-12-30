@@ -14,20 +14,20 @@ struct TileState { image: pixels.Image, row: i32 }
 
 pub function dependency_rows(graph: pipeline.Graph, at: i32, y: i32, limits: pipeline.Limits): Result[Option[InputRows], pipeline.PipelineError] {
   pipeline.metadata(graph, limits)?;
-  if (at < 0 || at >= graph.nodes.len()) {
+  if at < 0 || at >= graph.nodes.len() {
     return Err(pipeline.PipelineError.Bounds);
   }
   let node = graph.nodes[at];
-  if (y < 0 || y >= node.height) {
+  if y < 0 || y >= node.height {
     return Err(pipeline.PipelineError.Bounds);
   }
-  match (node.operation) {
+  match node.operation {
     pipeline.NearestSource(parent) => {
-      let row = match (resize.nearest_index(y, graph.nodes[parent].height, node.height)) { Ok(v) => v, Err(e) => { return Err(pipeline.Pixel(e)); } };
+      let row = match resize.nearest_index(y, graph.nodes[parent].height, node.height) { Ok(v) => v, Err(e) => { return Err(pipeline.Pixel(e)); } };
       return Ok(Some(InputRows { node: parent, first: row, last: row }));
     },
     pipeline.BilinearSource(parent) => {
-      let axis = match (resize.bilinear_axis(y, graph.nodes[parent].height, node.height)) { Ok(v) => v, Err(e) => { return Err(pipeline.Pixel(e)); } };
+      let axis = match resize.bilinear_axis(y, graph.nodes[parent].height, node.height) { Ok(v) => v, Err(e) => { return Err(pipeline.Pixel(e)); } };
       return Ok(Some(InputRows { node: parent, first: axis.first, last: axis.last_sample() }));
     },
     _ => {
@@ -47,26 +47,26 @@ pub function cached_plan(graph: pipeline.Graph, region: Region, limits: pipeline
 function region_plan(graph: pipeline.Graph, region: Region, limits: pipeline.Limits, cache_bytes: i32, setup_count: i32): Result[Plan, pipeline.PipelineError] {
   let requirements = pipeline.requirements(graph, limits)?;
   let metadata = requirements.output;
-  if (cache_bytes < 0 || cache_bytes < requirements.min_cache) {
+  if cache_bytes < 0 || cache_bytes < requirements.min_cache {
     return Err(pipeline.Budget);
   }
-  if (region.width <= 0 || region.height <= 0) {
+  if region.width <= 0 || region.height <= 0 {
     return Err(pipeline.PipelineError.Dimensions);
   }
-  if (region.x < 0 || region.y < 0
+  if region.x < 0 || region.y < 0
     || region.x as i64 + region.width as i64 > metadata.width as i64
-    || region.y as i64 + region.height as i64 > metadata.height as i64) {
+    || region.y as i64 + region.height as i64 > metadata.height as i64 {
     return Err(pipeline.PipelineError.Bounds);
   }
   let Some(stride) = region.width *? pixels.channels(metadata.format) else {
     return Err(pipeline.Pixel(pixels.Overflow));
   };
   let output_limits = pixels.Limits { max_pixels: limits.max_pixels, max_bytes: limits.max_scratch_bytes };
-  let layout = match (pixels.checked_layout(region.width, region.height, stride, metadata.format, output_limits)) { Ok(v) => v, Err(pixels.Limit) => { return Err(pipeline.Budget); }, Err(e) => { return Err(pipeline.Pixel(e)); } };
+  let layout = match pixels.checked_layout(region.width, region.height, stride, metadata.format, output_limits) { Ok(v) => v, Err(pixels.Limit) => { return Err(pipeline.Budget); }, Err(e) => { return Err(pipeline.Pixel(e)); } };
   let scratch = requirements.row_scratch as i64 + layout.bytes as i64 * 2 + cache_bytes as i64;
   let samples = requirements.setup_samples as i64 * (setup_count as i64)
     + (requirements.row_samples as i64 + region.width as i64) * (region.height as i64);
-  if (scratch > limits.max_scratch_bytes as i64 || samples > limits.max_samples as i64) {
+  if scratch > limits.max_scratch_bytes as i64 || samples > limits.max_samples as i64 {
     return Err(pipeline.Budget);
   }
   return Ok(Plan { layout: layout, scratch_bytes: scratch as i32, samples: samples as i32 });
@@ -77,12 +77,12 @@ function copy_tile_row(tile: pixels.Image, y: i32, row: pixels.Image, region: Re
   let channels = pixels.channels(tile.layout.format);
   let data = tile.data;
   let x = 0;
-  while (x < region.width) {
-    if (cancelled()) {
+  while x < region.width {
+    if cancelled() {
       return Err(pipeline.Cancelled);
     }
     let remaining = region.width - x;
-    let count = if (remaining < 64) { remaining } else { 64 };
+    let count = if remaining < 64 { remaining } else { 64 };
     data = __bytes_into(data, y * tile.layout.stride + x * channels, row.data, (region.x + x) * channels, count * channels);
     x = x + count;
   }
@@ -95,11 +95,11 @@ function allocate_tile(request: Plan): pixels.Image {
 }
 
 pub function render_tile(graph: pipeline.Graph, region: Region, limits: pipeline.Limits, cancelled: () => bool): Result[pixels.Image, pipeline.PipelineError] {
-  if (cancelled()) {
+  if cancelled() {
     return Err(pipeline.Cancelled);
   }
   let request = plan(graph, region, limits)?;
-  if (cancelled()) {
+  if cancelled() {
     return Err(pipeline.Cancelled);
   }
   let tile = allocate_tile(request);
@@ -119,11 +119,11 @@ pub function render_cached_tile_fused(graph: pipeline.Graph, region: Region, lim
 }
 
 function render_cached_tile_mode(graph: pipeline.Graph, region: Region, limits: pipeline.Limits, cache_bytes: i32, fused: bool, cancelled: () => bool): Result[CachedTile, pipeline.PipelineError] {
-  if (cancelled()) {
+  if cancelled() {
     return Err(pipeline.Cancelled);
   }
   let request = cached_plan(graph, region, limits, cache_bytes)?;
-  if (cancelled()) {
+  if cancelled() {
     return Err(pipeline.Cancelled);
   }
   let tile = allocate_tile(request);
@@ -132,7 +132,7 @@ function render_cached_tile_mode(graph: pipeline.Graph, region: Region, limits: 
     return Ok(TileState { image: tile, row: state.row + 1 });
   };
   let state = TileState { image: tile, row: 0 };
-  let folded = if (fused) { pipeline.fold_rows_fused(graph, region.y, region.height, limits, cache_bytes, cancelled, state, consume) } else { pipeline.fold_rows(graph, region.y, region.height, limits, cache_bytes, cancelled, state, consume) };
-  let result = match (folded) { Ok(v) => v, Err(pipeline.GraphFailure(e)) | Err(pipeline.ConsumerFailure(e)) => { return Err(e); } };
+  let folded = if fused { pipeline.fold_rows_fused(graph, region.y, region.height, limits, cache_bytes, cancelled, state, consume) } else { pipeline.fold_rows(graph, region.y, region.height, limits, cache_bytes, cancelled, state, consume) };
+  let result = match folded { Ok(v) => v, Err(pipeline.GraphFailure(e)) | Err(pipeline.ConsumerFailure(e)) => { return Err(e); } };
   return Ok(CachedTile { image: result.value.image, stats: result.stats });
 }

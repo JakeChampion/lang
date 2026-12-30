@@ -21,16 +21,16 @@ function names(infos: [capabilities.CodecInfo]): string[] {
 
 function preference(): test.TestOutcome {
   let infos = [info("software", capabilities.Software), info("unknown", capabilities.Unknown), info("hardware", capabilities.Hardware), info("hardware2", capabilities.Hardware)];
-  if (names(capabilities.ordered(infos, request(), capabilities.PreferHardware)) != ["hardware", "hardware2", "software", "unknown"]) {
+  if names(capabilities.ordered(infos, request(), capabilities.PreferHardware)) != ["hardware", "hardware2", "software", "unknown"] {
     return test.fail("hardware-first candidate order");
   }
-  if (names(capabilities.ordered(infos, request(), capabilities.PlatformOrder)) != ["software", "unknown", "hardware", "hardware2"]) {
+  if names(capabilities.ordered(infos, request(), capabilities.PlatformOrder)) != ["software", "unknown", "hardware", "hardware2"] {
     return test.fail("platform order");
   }
-  if (names(capabilities.ordered(infos, request(), capabilities.HardwareOnly)) != ["hardware", "hardware2"]) {
+  if names(capabilities.ordered(infos, request(), capabilities.HardwareOnly)) != ["hardware", "hardware2"] {
     return test.fail("strict hardware excludes unknown implementations");
   }
-  if (names(capabilities.ordered(infos, request(), capabilities.SoftwareOnly)) != ["software"]) {
+  if names(capabilities.ordered(infos, request(), capabilities.SoftwareOnly)) != ["software"] {
     return test.fail("strict software selection");
   }
   return test.assert_true(true);
@@ -40,11 +40,11 @@ function low_latency(): test.TestOutcome {
   let fast = capabilities.CodecInfo { ...info("fast hardware", capabilities.Hardware), low_latency: true };
   let fast_software = capabilities.CodecInfo { ...info("fast software", capabilities.Software), low_latency: true };
   let infos = [info("software", capabilities.Software), info("hardware", capabilities.Hardware), fast_software, fast];
-  if (names(capabilities.prefer_low_latency(infos)) != ["fast software", "fast hardware", "software", "hardware"]) {
+  if names(capabilities.prefer_low_latency(infos)) != ["fast software", "fast hardware", "software", "hardware"] {
     return test.fail("low-latency codecs first, each group in its order");
   }
   let ranked = capabilities.ordered(capabilities.prefer_low_latency(infos), request(), capabilities.PreferHardware);
-  if (names(ranked) != ["fast hardware", "hardware", "fast software", "software"]) {
+  if names(ranked) != ["fast hardware", "hardware", "fast software", "software"] {
     return test.fail("the policy rank stays ahead of low latency");
   }
   return test.assert_eq(names(capabilities.prefer_low_latency([])).len(), 0);
@@ -60,12 +60,12 @@ function admission(): test.TestOutcome {
 }
 
 function requests(): test.TestOutcome {
-  if (!capabilities.valid(request())) {
+  if !capabilities.valid(request()) {
     return test.fail("valid request");
   }
   let invalid = [capabilities.Request { ...request(), width: 0 }, capabilities.Request { ...request(), height: -1 }, capabilities.Request { ...request(), mime: "audio/aac" }, capabilities.Request { ...request(), frame_rate: -1 }, capabilities.Request { ...request(), bitrate: -1 }, capabilities.Request { ...request(), profile: -1 }, capabilities.Request { ...request(), level: -1 }, capabilities.Request { ...request(), color_format: -1 }];
   for r in invalid {
-    if (capabilities.valid(r)) {
+    if capabilities.valid(r) {
       return test.fail("invalid request admitted");
     }
   }
@@ -79,7 +79,7 @@ function presentation_clock(): test.TestOutcome {
   let Ok(deadline) = clock.deadline(1033333i64) else {
     return test.fail("frame deadline");
   };
-  if (deadline != 5033333000i64) {
+  if deadline != 5033333000i64 {
     return test.fail("microseconds to monotonic nanoseconds");
   }
   let Ok(paused) = clock.pause(5100000000i64) else {
@@ -88,7 +88,7 @@ function presentation_clock(): test.TestOutcome {
   let Ok(position) = paused.position(6000000000i64) else {
     return test.fail("paused position");
   };
-  if (position != 1100000i64) {
+  if position != 1100000i64 {
     return test.fail("pause preserves media position");
   }
   let Ok(resumed) = paused.resume(6100000000i64) else {
@@ -97,16 +97,16 @@ function presentation_clock(): test.TestOutcome {
   let Ok(after) = resumed.deadline(1133333i64) else {
     return test.fail("resumed deadline");
   };
-  if (after != 6133333000i64) {
+  if after != 6133333000i64 {
     return test.fail("pause shifts the presentation timeline");
   }
-  match (clock.deadline(9223372036854775807i64)) {
+  match clock.deadline(9223372036854775807i64) {
     Err(frame.Limit) => {},
     _ => {
       return test.fail("deadline overflow");
     }
   }
-  match (paused.resume(1i64)) {
+  match paused.resume(1i64) {
     Err(frame.Header) => {},
     _ => {
       return test.fail("monotonic resume");

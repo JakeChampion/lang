@@ -15,12 +15,12 @@ function elided(src: string): ast.Module {
 }
 
 function shape(e: ast.Expr): string {
-  match (e) {
+  match e {
     ast.ExprNumber(n) => {
       return "number " + n.text + n.suffix;
     },
     ast.ExprBool(b) => {
-      if (b.value) {
+      if b.value {
         return "true";
       }
       return "false";
@@ -77,7 +77,7 @@ function test_initialisers(): test.TestOutcome {
   ];
   for c in cases {
     let got = shape(main_init(fold_source(in_main(c.src)), c.at));
-    if (got != c.want) {
+    if got != c.want {
       return test.fail("statement " + c.at.to_string() + " of \"" + c.src + "\" folds to \"" + got + "\", want \"" + c.want + "\"");
     }
   }
@@ -86,7 +86,7 @@ function test_initialisers(): test.TestOutcome {
 
 function test_function_bodies(): test.TestOutcome {
   let mod = fold_source("function add(): i32 { return 1 + 2; } function main(): i32 { return add(); }");
-  if (mod.funcs.len() != 2) {
+  if mod.funcs.len() != 2 {
     return test.fail("the module has " + mod.funcs.len().to_string() + " functions, want 2");
   }
   if let ast.StmtReturn(r) = mod.funcs[0].body[0] {
@@ -98,7 +98,7 @@ function test_function_bodies(): test.TestOutcome {
 function test_trait_bounds(): test.TestOutcome {
   let mod = fold_source("function pick[T: Ord](a: T, b: T): T { if (a < b) { return a; } return b; }");
   let bounds = mod.funcs[0].bound_traits;
-  if (bounds.len() != 1) {
+  if bounds.len() != 1 {
     return test.fail("pick has " + bounds.len().to_string() + " trait bounds, want 1");
   }
   return test.assert_eq(bounds[0], "Ord");
@@ -107,14 +107,14 @@ function test_trait_bounds(): test.TestOutcome {
 function test_positions(): test.TestOutcome {
   let mod = fold_source(in_main("let a = 1 + x; let b = !y; return 0;"));
   if let ast.ExprBinary(b) = main_init(mod, 0) {
-    if (b.line != 2 || b.col != 11) {
+    if b.line != 2 || b.col != 11 {
       return test.fail("the binary is at " + b.line.to_string() + ":" + b.col.to_string() + ", want 2:11");
     }
   } else {
     return test.fail("the first initialiser is not a binary");
   }
   if let ast.ExprUnary(u) = main_init(mod, 1) {
-    if (u.line != 2 || u.col != 24) {
+    if u.line != 2 || u.col != 24 {
       return test.fail("the unary is at " + u.line.to_string() + ":" + u.col.to_string() + ", want 2:24");
     }
     return test.pass();
@@ -124,7 +124,7 @@ function test_positions(): test.TestOutcome {
 
 function test_elide_top_level_assert(): test.TestOutcome {
   let body = elided("function main(): i32 { assert(1 > 2); return 0; }").funcs[0].body;
-  if (body.len() != 1) {
+  if body.len() != 1 {
     return test.fail("main keeps " + body.len().to_string() + " statements, want 1");
   }
   if let ast.StmtReturn(_) = body[0] {
@@ -165,7 +165,7 @@ function test_elide_in_nested_lambda(): test.TestOutcome {
     "function main(): i32 { let f = (): i32 => { let g = (): i32 => { assert(1 > 2); return 1; }; return 2; }; return 0; }",
   ).funcs[0].body;
   let outer = lambda_body(body[0]);
-  if (outer.len() != 2) {
+  if outer.len() != 2 {
     return test.fail("the outer lambda keeps " + outer.len().to_string() + " statements, want 2");
   }
   return test.assert_eq(lambda_body(outer[0]).len(), 1);

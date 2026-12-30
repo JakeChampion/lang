@@ -66,7 +66,7 @@ pub function sample(seed: i32, width: i32, height: i32): u8[] {
       for d in discs {
         let dx = x - d.x;
         let dy = y - d.y;
-        if (dx * dx + dy * dy <= d.r2) {
+        if dx * dx + dy * dy <= d.r2 {
           r = (d.color & 255) as i32;
           g = (d.color >> 8 & 255) as i32;
           b = (d.color >> 16 & 255) as i32;
@@ -92,7 +92,7 @@ Tone 0 keeps the colors. Tone 1 converts to grayscale with linear-light luminanc
 <<Stages>>=
 function image(rgba: u8[], width: i32, height: i32): Result[pixels.Image, pixels.ImageError] {
   let layout = pixels.checked_layout(width, height, width * 4, pixels.RGBA8, pixels.default_limits())?;
-  if (rgba.len() != layout.bytes) {
+  if rgba.len() != layout.bytes {
     return Err(pixels.Storage);
   }
   return Ok(pixels.Image { layout: layout, data: rgba });
@@ -111,7 +111,7 @@ pub function scale(rgba: u8[], width: i32, height: i32, target: i32, filter: i32
   let Ok(source) = image(rgba, width, height) else {
     return [];
   };
-  let mode = if (filter == 1) { resize.Nearest } else { resize.Bilinear };
+  let mode = if filter == 1 { resize.Nearest } else { resize.Bilinear };
   let Ok(output) = resize.resize(source, target, fit(width, height, target), mode, pixels.default_limits()) else {
     return [];
   };
@@ -123,7 +123,7 @@ pub function tone(rgba: u8[], width: i32, height: i32, effect: i32): u8[] {
   let Ok(source) = image(rgba, width, height) else {
     return [];
   };
-  if (effect == 0) {
+  if effect == 0 {
     return source.data;
   }
   let output = source;

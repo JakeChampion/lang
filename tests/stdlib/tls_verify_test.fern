@@ -151,7 +151,7 @@ function ec_roots(): verify.Roots {
 }
 
 function outcome(r: Result[x509.Certificate, verify.VerifyError]): string {
-  match (r) {
+  match r {
     Ok(c) => {
       return "ok " + c.subject.common_name;
     },
@@ -167,43 +167,43 @@ function ec_chain(name: string): string {
 }
 
 function test_valid_chains(): test.TestOutcome {
-  if (ec_chain("example.com") != "ok example.com") {
+  if ec_chain("example.com") != "ok example.com" {
     return test.fail("P-256 chain: " + ec_chain("example.com"));
   }
-  if (outcome(verify.server([rsa_leaf()], verify.roots([rsa_root()]), "rsa.example", now())) != "ok rsa.example") {
+  if outcome(verify.server([rsa_leaf()], verify.roots([rsa_root()]), "rsa.example", now())) != "ok rsa.example" {
     return test.fail("RSA");
   }
-  if (outcome(verify.server([ed_leaf()], verify.roots([ed_root()]), "ed.example", now())) != "ok ed.example") {
+  if outcome(verify.server([ed_leaf()], verify.roots([ed_root()]), "ed.example", now())) != "ok ed.example" {
     return test.fail("Ed25519");
   }
-  if (outcome(verify.server([ec_leaf_sha384(), ec_int()], ec_roots(), "example.com", now())) != "ok example.com") {
+  if outcome(verify.server([ec_leaf_sha384(), ec_int()], ec_roots(), "example.com", now())) != "ok example.com" {
     return test.fail("SHA-384");
   }
-  if (outcome(verify.server([ec_leaf(), rsa_root(), ec_int()], ec_roots(), "example.com", now())) != "ok example.com") {
+  if outcome(verify.server([ec_leaf(), rsa_root(), ec_int()], ec_roots(), "example.com", now())) != "ok example.com" {
     return test.fail("order");
   }
   return test.assert_eq(outcome(verify.server([ec_leaf_no_eku(), ec_int()], ec_roots(), "example.com", now())), "ok example.com");
 }
 
 function test_names(): test.TestOutcome {
-  if (ec_chain("www.example.com") != "tls verify: the certificate is not valid for www.example.com") {
+  if ec_chain("www.example.com") != "tls verify: the certificate is not valid for www.example.com" {
     return test.fail("a name the chain does not cover");
   }
-  match (x509.parse(ec_leaf())) {
+  match x509.parse(ec_leaf()) {
     Ok(leaf) => {
       let empty_names = x509.Certificate { ...leaf, dns_names: ["", "."] };
-      if (verify.matches_name(empty_names, "") || verify.matches_name(empty_names, ".")) {
+      if verify.matches_name(empty_names, "") || verify.matches_name(empty_names, ".") {
         return test.fail("an empty reference name matched a DNS alternative name");
       }
       let good: string[] = ["example.com", "EXAMPLE.com.", "a.example.org", "192.0.2.1"];
       for n in good {
-        if (!verify.matches_name(leaf, n)) {
+        if !verify.matches_name(leaf, n) {
           return test.fail(n);
         }
       }
       let bad: string[] = ["example.org", "a.b.example.org", "www.example.com", "192.0.2.2", ".example.org", "*.example.org"];
       for n in bad {
-        if (verify.matches_name(leaf, n)) {
+        if verify.matches_name(leaf, n) {
           return test.fail(n + " accepted");
         }
       }
@@ -217,7 +217,7 @@ function test_names(): test.TestOutcome {
 }
 
 function test_time(): test.TestOutcome {
-  if (outcome(verify.server([ec_leaf_expired(), ec_int()], ec_roots(), "example.com", now())) != "tls verify: certificate 0 has expired") {
+  if outcome(verify.server([ec_leaf_expired(), ec_int()], ec_roots(), "example.com", now())) != "tls verify: certificate 0 has expired" {
     return test.fail("expired");
   }
   return test.assert_eq(outcome(verify.server([ec_leaf(), ec_int()], ec_roots(), "example.com", time.timestamp_from_unix(1700000000))), "tls verify: certificate 0 is not yet valid");
@@ -225,7 +225,7 @@ function test_time(): test.TestOutcome {
 
 function test_distrust_after(): test.TestOutcome {
   let issued = 0 as i64;
-  match (x509.parse(ec_leaf())) {
+  match x509.parse(ec_leaf()) {
     Ok(c) => {
       issued = c.not_before;
     },
@@ -234,10 +234,10 @@ function test_distrust_after(): test.TestOutcome {
     }
   }
   let before = ec_roots().distrusting(0, time.timestamp_from_unix(issued - 1 as i64));
-  if (outcome(verify.server([ec_leaf(), ec_int()], before, "example.com", now())) != "tls verify: the leaf was issued after the date root 2 is distrusted from") {
+  if outcome(verify.server([ec_leaf(), ec_int()], before, "example.com", now())) != "tls verify: the leaf was issued after the date root 2 is distrusted from" {
     return test.fail("a leaf issued after the date: " + outcome(verify.server([ec_leaf(), ec_int()], before, "example.com", now())));
   }
-  if (outcome(verify.server([ec_leaf(), ec_int()], ec_roots().distrusting(0, time.timestamp_from_unix(issued)), "example.com", now())) != "ok example.com") {
+  if outcome(verify.server([ec_leaf(), ec_int()], ec_roots().distrusting(0, time.timestamp_from_unix(issued)), "example.com", now())) != "ok example.com" {
     return test.fail("a leaf issued on the date");
   }
   return test.assert_eq(outcome(verify.client([ec_leaf_client(), ec_int()], before, now())).starts_with("ok "), true);
@@ -245,10 +245,10 @@ function test_distrust_after(): test.TestOutcome {
 
 function test_denied_keys(): test.TestOutcome {
   let at_leaf = "tls verify: certificate 0's key is known to be compromised";
-  if (outcome(verify.client([emudhra_g3b()], verify.no_roots(), now())) != at_leaf) {
+  if outcome(verify.client([emudhra_g3b()], verify.no_roots(), now())) != at_leaf {
     return test.fail("the intermediate as a leaf: " + outcome(verify.client([emudhra_g3b()], verify.no_roots(), now())));
   }
-  if (outcome(verify.client([emudhra_g3b_sectigo()], verify.no_roots(), now())) != at_leaf) {
+  if outcome(verify.client([emudhra_g3b_sectigo()], verify.no_roots(), now())) != at_leaf {
     return test.fail("its Sectigo cross-sign as a leaf: " + outcome(verify.client([emudhra_g3b_sectigo()], verify.no_roots(), now())));
   }
   let trusted = verify.roots([emudhra_g3b()]);
@@ -256,25 +256,25 @@ function test_denied_keys(): test.TestOutcome {
 }
 
 function test_refusals(): test.TestOutcome {
-  if (outcome(verify.server([ec_leaf(), ec_int()], verify.roots([rsa_root()]), "example.com", now())) != "tls verify: no path from the certificate reaches a trusted root") {
+  if outcome(verify.server([ec_leaf(), ec_int()], verify.roots([rsa_root()]), "example.com", now())) != "tls verify: no path from the certificate reaches a trusted root" {
     return test.fail("unknown root");
   }
-  if (outcome(verify.server([ec_leaf()], ec_roots(), "example.com", now())) != "tls verify: no path from the certificate reaches a trusted root") {
+  if outcome(verify.server([ec_leaf()], ec_roots(), "example.com", now())) != "tls verify: no path from the certificate reaches a trusted root" {
     return test.fail("missing intermediate");
   }
-  if (outcome(verify.server([ec_leaf_client(), ec_int()], ec_roots(), "example.com", now())) != "tls verify: the certificate is not for TLS servers") {
+  if outcome(verify.server([ec_leaf_client(), ec_int()], ec_roots(), "example.com", now())) != "tls verify: the certificate is not for TLS servers" {
     return test.fail("client authentication only");
   }
-  if (outcome(verify.server([ec_leaf_critical(), ec_int()], ec_roots(), "example.com", now())) != "tls verify: certificate 0 has an unknown critical extension 1.3.6.1.4.1.99999.1") {
+  if outcome(verify.server([ec_leaf_critical(), ec_int()], ec_roots(), "example.com", now())) != "tls verify: certificate 0 has an unknown critical extension 1.3.6.1.4.1.99999.1" {
     return test.fail("unknown critical extension");
   }
-  if (outcome(verify.server([ec_leaf(), ec_int_not_ca()], ec_roots(), "example.com", now())) != "tls verify: certificate 1 issues certificates but is not a CA") {
+  if outcome(verify.server([ec_leaf(), ec_int_not_ca()], ec_roots(), "example.com", now())) != "tls verify: certificate 1 issues certificates but is not a CA" {
     return test.fail("not a CA");
   }
-  if (outcome(verify.server([ec_leaf_under_int2(), ec_int2(), ec_int()], ec_roots(), "example.com", now())) != "tls verify: certificate 2 allows a shorter path") {
+  if outcome(verify.server([ec_leaf_under_int2(), ec_int2(), ec_int()], ec_roots(), "example.com", now())) != "tls verify: certificate 2 allows a shorter path" {
     return test.fail("path length");
   }
-  if (outcome(verify.server([], ec_roots(), "example.com", now())) != "tls verify: the chain is empty") {
+  if outcome(verify.server([], ec_roots(), "example.com", now())) != "tls verify: the chain is empty" {
     return test.fail("empty");
   }
   return test.assert_eq(outcome(verify.server([[1 as u8, 2 as u8]], ec_roots(), "example.com", now())), "tls verify: certificate 0: x509: der: truncated");
@@ -285,17 +285,17 @@ function nc_chain(leaf: u8[], name: string): string {
 }
 
 function test_name_constraints(): test.TestOutcome {
-  if (nc_chain(nc_leaf_ok(), "www.example.com") != "ok constrained") {
+  if nc_chain(nc_leaf_ok(), "www.example.com") != "ok constrained" {
     return test.fail("permitted: " + nc_chain(nc_leaf_ok(), "www.example.com"));
   }
   let refused = "tls verify: certificate 1's name constraints exclude a name below it";
-  if (nc_chain(nc_leaf_out(), "www.example.com") != refused) {
+  if nc_chain(nc_leaf_out(), "www.example.com") != refused {
     return test.fail("a name outside the permitted subtree");
   }
-  if (nc_chain(nc_leaf_excluded(), "bad.example.com") != refused) {
+  if nc_chain(nc_leaf_excluded(), "bad.example.com") != refused {
     return test.fail("an excluded name");
   }
-  if (nc_chain(nc_leaf_ip(), "example.com") != refused) {
+  if nc_chain(nc_leaf_ip(), "example.com") != refused {
     return test.fail("an address outside the permitted subtree");
   }
   return test.assert_eq(outcome(verify.server([dn_leaf(), dn_int()], ec_roots(), "example.com", now())), "tls verify: certificate 1 has an unknown critical extension 2.5.29.30");
@@ -313,7 +313,7 @@ function wild_leaf(): u8[] {
 
 function test_a_wildcard_reaches_an_excluded_name(): test.TestOutcome {
   let refused = "tls verify: certificate 1's name constraints exclude a name below it";
-  if (outcome(verify.server([wild_leaf()], verify.roots([wild_root()]), "foo.example.com", now())) != refused) {
+  if outcome(verify.server([wild_leaf()], verify.roots([wild_root()]), "foo.example.com", now())) != refused {
     return test.fail("the excluded name");
   }
   return test.assert_eq(outcome(verify.server([wild_leaf()], verify.roots([wild_root()]), "bar.example.com", now())), refused);
@@ -336,7 +336,7 @@ function test_a_short_rsa_key_is_refused(): test.TestOutcome {
 function test_bad_signature(): test.TestOutcome {
   let b = ec_leaf();
   let serial = 0;
-  while (serial + 2 < b.len() && !(b[serial] == 0x02 && b[serial + 1] == 0x01 && b[serial + 2] == 0x03)) {
+  while serial + 2 < b.len() && !(b[serial] == 0x02 && b[serial + 1] == 0x01 && b[serial + 2] == 0x03) {
     serial += 1;
   }
   return test.assert_eq(outcome(verify.server([b.with(serial + 2, 0x07 as u8), ec_int()], ec_roots(), "example.com", now())), "tls verify: certificate 0's signature does not verify");
@@ -347,7 +347,7 @@ function test_bad_signature(): test.TestOutcome {
 function test_an_algorithm_with_another_tag(): test.TestOutcome {
   let b = ec_leaf();
   let at = 8 + (b[6] as i32 << 8 | b[7] as i32);
-  if (b[at] != 0x30 as u8) {
+  if b[at] != 0x30 as u8 {
     return test.fail("the fixture moved");
   }
   return test.assert_eq(outcome(verify.server([b.with(at, 0x31 as u8), ec_int()], ec_roots(), "example.com", now())), "tls verify: certificate 0: x509: malformed AlgorithmIdentifier");
@@ -355,9 +355,9 @@ function test_an_algorithm_with_another_tag(): test.TestOutcome {
 
 function test_roots_from_pem(): test.TestOutcome {
   let bundle = pem.encode("CERTIFICATE", rsa_root()) + pem.encode("CERTIFICATE", ec_root());
-  match (verify.roots_from_pem(bundle)) {
+  match verify.roots_from_pem(bundle) {
     Ok(r) => {
-      if (r.certs.len() != 2) {
+      if r.certs.len() != 2 {
         return test.fail("two roots");
       }
       return test.assert_eq(outcome(verify.server([ec_leaf(), ec_int()], r, "example.com", now())), "ok example.com");
@@ -372,7 +372,7 @@ function test_roots_from_pem(): test.TestOutcome {
 function trace_signed(): u8[] {
   let out: u8[] = [];
   let i = 0;
-  while (i < 64) {
+  while i < 64 {
     out = out.append(0x20 as u8);
     i += 1;
   }
@@ -393,13 +393,13 @@ const P384_LEAF: string = "308201ac30820131a003020102020120300a06082a8648ce3d040
 const P384_SIG: string = "3066023100bedbfc1be2135b143bd92b18c8f31a405b28e75e23b51ecc1129b74003d26862966f593eae1781a54d0de2f2428d535a0231009ab84380f4d902fddc090ebafa0a3f8909e34d6137b2501822a9d002c9bdff9dd7e4b965ade902dd79f46792749ca069";
 
 function test_p384(): test.TestOutcome {
-  if (outcome(verify.server([__codec_bytes(hex.decode(P384_LEAF))], verify.roots([__codec_bytes(hex.decode(P384_ROOT))]), "p384.example", now())) != "ok p384.example") {
+  if outcome(verify.server([__codec_bytes(hex.decode(P384_LEAF))], verify.roots([__codec_bytes(hex.decode(P384_ROOT))]), "p384.example", now())) != "ok p384.example" {
     return test.fail("a P-384 chain");
   }
-  match (x509.parse(__codec_bytes(hex.decode(P384_LEAF)))) {
+  match x509.parse(__codec_bytes(hex.decode(P384_LEAF))) {
     Ok(c) => {
       let signed = "fern p384 certificate verify".bytes();
-      if (!verify.signed(c, 0x0503, signed, __codec_bytes(hex.decode(P384_SIG)))) {
+      if !verify.signed(c, 0x0503, signed, __codec_bytes(hex.decode(P384_SIG))) {
         return test.fail("ecdsa_secp384r1_sha384");
       }
       return test.assert_true(!verify.signed(c, 0x0403, signed, __codec_bytes(hex.decode(P384_SIG))));
@@ -412,16 +412,16 @@ function test_p384(): test.TestOutcome {
 }
 
 function test_certificate_verify(): test.TestOutcome {
-  match (x509.parse(rfc8448_certificate())) {
+  match x509.parse(rfc8448_certificate()) {
     Ok(c) => {
       let sig = trace_signature();
-      if (!verify.signed(c, 0x0804, trace_signed(), sig)) {
+      if !verify.signed(c, 0x0804, trace_signed(), sig) {
         return test.fail("the trace's signature");
       }
-      if (verify.signed(c, 0x0403, trace_signed(), sig) || verify.signed(c, 0x0804, trace_signed().with(70, 0 as u8), sig)) {
+      if verify.signed(c, 0x0403, trace_signed(), sig) || verify.signed(c, 0x0804, trace_signed().with(70, 0 as u8), sig) {
         return test.fail("a wrong scheme or content accepted");
       }
-      match (verify.signature_ok(c.key, c.algorithm, c.tbs, c.signature)) {
+      match verify.signature_ok(c.key, c.algorithm, c.tbs, c.signature) {
         Ok(ok) => {
           return test.assert_eq(ok, true);
         },
@@ -459,19 +459,19 @@ function test_pinned(): test.TestOutcome {
   let pinned = verify.pinned([fingerprint]);
   let ok = outcome(verify.server([ec_leaf()], pinned, "nas.local", now()));
   let chain = outcome(verify.server([ec_leaf(), ec_int()], pinned, "other.example", now()));
-  let other = match (verify.server([rsa_leaf()], pinned, "rsa.example", now())) {
+  let other = match verify.server([rsa_leaf()], pinned, "rsa.example", now()) {
     Err(verify.NotPinned(seen)) => seen == hex.encode(crypto.sha256(rsa_leaf())),
     _ => false,
   };
-  let empty = match (verify.server([], pinned, "nas.local", now())) {
+  let empty = match verify.server([], pinned, "nas.local", now()) {
     Err(verify.EmptyChain) => true,
     _ => false,
   };
   let unpinned = outcome(verify.server([ec_leaf(), ec_int()], ec_roots(), "example.com", now()));
-  if (ok != "ok example.com" || chain != "ok example.com") {
+  if ok != "ok example.com" || chain != "ok example.com" {
     return test.fail("a pinned leaf must be trusted: " + ok + " / " + chain);
   }
-  if (!other || !empty) {
+  if !other || !empty {
     return test.fail("a leaf that is not pinned, or no leaf, must be refused");
   }
   return test.assert_eq(unpinned, "ok example.com");
@@ -480,14 +480,14 @@ function test_pinned(): test.TestOutcome {
 function test_pinned_roles(): test.TestOutcome {
   let chain = [ec_leaf(), ec_int()];
   let roots = verify.Roots { ...ec_roots(), mode: verify.PinnedServers([]) };
-  match (verify.server(chain, roots, "example.com", now())) {
+  match verify.server(chain, roots, "example.com", now()) {
     Err(verify.NotPinned(_)) => {},
     _ => {
       return test.fail("empty server pins must refuse the certificate");
     }
   }
   let pinned = verify.pinned([crypto.sha256(ec_leaf())]);
-  match (verify.client(chain, pinned, now())) {
+  match verify.client(chain, pinned, now()) {
     Err(verify.ClientPinningUnsupported) => {
       return test.pass();
     },
@@ -521,7 +521,7 @@ function main(): i32 {
 }
 
 function __codec_bytes(value: Result[u8[], codec.DecodeError]): u8[] {
-  match (value) {
+  match value {
     Ok(bytes) => {
       return bytes;
     },

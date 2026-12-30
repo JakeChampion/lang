@@ -12,7 +12,7 @@ function seek_ranges(encoded: [u8], index: alac.Index, expected: [u8], frames: i
   let Ok(cursor) = alac.seek_index(encoded, index, 0, limits) else {
     return false;
   };
-  if (cursor.frames() != frames) {
+  if cursor.frames() != frames {
     return false;
   }
   for start in [frames, frames / 2, 0, 4095.min(frames), (frames - 1).max(0)] {
@@ -25,11 +25,11 @@ function seek_ranges(encoded: [u8], index: alac.Index, expected: [u8], frames: i
       return false;
     };
     cursor = next;
-    if (samples[count * channels] != -123) {
+    if samples[count * channels] != -123 {
       return false;
     }
     for i in 0..count * channels {
-      if (samples[i] != ref.word(expected, 4 * (start * channels + i))) {
+      if samples[i] != ref.word(expected, 4 * (start * channels + i)) {
         return false;
       }
     }
@@ -48,28 +48,28 @@ function references(): test.TestOutcome {
     let Ok(expected) = ref.unpack(vector.pcm) else {
       return test.fail("PCM reference");
     };
-    let index = match (alac.inspect(encoded, alac.default_limits())) { Ok(value) => value, Err(e) => { return test.fail(vector.name + ": inspect: " + e.message()); } };
+    let index = match alac.inspect(encoded, alac.default_limits()) { Ok(value) => value, Err(e) => { return test.fail(vector.name + ": inspect: " + e.message()); } };
     let Ok(info) = index.information(0) else {
       return test.fail("track information");
     };
-    if (index.track_count() != 1 || info.packets != vector.packets || info.format.bits_per_sample != vector.depth || info.format.channels != vector.channels || info.format.sample_rate != vector.rate) {
+    if index.track_count() != 1 || info.packets != vector.packets || info.format.bits_per_sample != vector.depth || info.format.channels != vector.channels || info.format.sample_rate != vector.rate {
       return test.fail(vector.name + ": metadata");
     }
-    let audio = match (alac.decode_track(encoded, index, 0, alac.default_limits())) { Ok(value) => value, Err(e) => { return test.fail(vector.name + ": decode: " + e.message()); } };
-    if (audio.frames != vector.frames as i64 || audio.samples.len() * 4 != expected.len()) {
+    let audio = match alac.decode_track(encoded, index, 0, alac.default_limits()) { Ok(value) => value, Err(e) => { return test.fail(vector.name + ": decode: " + e.message()); } };
+    if audio.frames != vector.frames as i64 || audio.samples.len() * 4 != expected.len() {
       return test.fail(vector.name + ": extent");
     }
-    if (!seek_ranges(encoded, index, expected, vector.frames, vector.channels)) {
+    if !seek_ranges(encoded, index, expected, vector.frames, vector.channels) {
       return test.fail(vector.name + ": seek range");
     }
     for i in 0..audio.samples.len() {
-      if (audio.samples[i] != ref.word(expected, i * 4)) {
+      if audio.samples[i] != ref.word(expected, i * 4) {
         return test.fail(vector.name + ": sample " + i.to_string());
       }
     }
     count += 1;
   }
-  if (count != 44) {
+  if count != 44 {
     return test.fail("incomplete M4A ALAC corpus");
   }
   return test.pass();
@@ -85,24 +85,24 @@ function streams(): test.TestOutcome {
     let Ok(encoded) = ref.unpack(vector.encoded) else {
       return test.fail("encoded reference");
     };
-    let index = match (alac.inspect(encoded, alac.default_limits())) { Ok(value) => value, Err(e) => { return test.fail(vector.name + ": inspect: " + e.message()); } };
-    let audio = match (alac.decode_track(encoded, index, 0, alac.default_limits())) { Ok(value) => value, Err(e) => { return test.fail(vector.name + ": decode: " + e.message()); } };
-    let s = match (index.stream(0, alac.default_limits().audio)) { Ok(value) => value, Err(e) => { return test.fail(vector.name + ": stream: " + e.message()); } };
+    let index = match alac.inspect(encoded, alac.default_limits()) { Ok(value) => value, Err(e) => { return test.fail(vector.name + ": inspect: " + e.message()); } };
+    let audio = match alac.decode_track(encoded, index, 0, alac.default_limits()) { Ok(value) => value, Err(e) => { return test.fail(vector.name + ": decode: " + e.message()); } };
+    let s = match index.stream(0, alac.default_limits().audio) { Ok(value) => value, Err(e) => { return test.fail(vector.name + ": stream: " + e.message()); } };
     let info = s.information();
-    if (info.packets != vector.packets || info.format.channels != vector.channels) {
+    if info.packets != vector.packets || info.format.channels != vector.channels {
       return test.fail(vector.name + ": stream metadata");
     }
     let all: i32[] = [];
     for n in 0..info.packets {
-      let (next, samples) = match (s.decode_packet(encoded, n, alac.default_limits().audio)) { Ok(value) => value, Err(e) => { return test.fail(vector.name + ": packet " + n.to_string() + ": " + e.message()); } };
+      let (next, samples) = match s.decode_packet(encoded, n, alac.default_limits().audio) { Ok(value) => value, Err(e) => { return test.fail(vector.name + ": packet " + n.to_string() + ": " + e.message()); } };
       s = next;
       for v in samples {
         all = all.append(v);
       }
     }
-    if (all == audio.samples) {
+    if all == audio.samples {
       whole += 1;
-    } else if (all.len() < audio.samples.len()) {
+    } else if all.len() < audio.samples.len() {
       return test.fail(vector.name + ": the packets are shorter than the track");
     }
   }
@@ -140,12 +140,12 @@ function sources(): test.TestOutcome {
       return test.fail("encoded reference");
     };
     let (seek, read) = reader(encoded);
-    let index = match (file.inspect_alac_with(encoded.len() as i64, seek, read, file.default_limits())) { Ok(value) => value, Err(e) => { return test.fail(vector.name + ": inspect: " + e.message()); } };
-    let whole = match (alac.inspect(encoded, alac.default_limits())) { Ok(value) => value, Err(e) => { return test.fail(vector.name + ": inspect whole: " + e.message()); } };
+    let index = match file.inspect_alac_with(encoded.len() as i64, seek, read, file.default_limits()) { Ok(value) => value, Err(e) => { return test.fail(vector.name + ": inspect: " + e.message()); } };
+    let whole = match alac.inspect(encoded, alac.default_limits()) { Ok(value) => value, Err(e) => { return test.fail(vector.name + ": inspect whole: " + e.message()); } };
     let (Ok(a), Ok(b)) = (index.information(0), whole.information(0)) else {
       return test.fail(vector.name + ": track information");
     };
-    if (index.track_count() != whole.track_count() || a.packets != b.packets || a.format.channels != b.format.channels || a.format.bits_per_sample != b.format.bits_per_sample || a.channel_mask != b.channel_mask) {
+    if index.track_count() != whole.track_count() || a.packets != b.packets || a.format.channels != b.format.channels || a.format.bits_per_sample != b.format.bits_per_sample || a.channel_mask != b.channel_mask {
       return test.fail(vector.name + ": metadata");
     }
     let limits = alac.default_limits().audio;
@@ -153,15 +153,15 @@ function sources(): test.TestOutcome {
       return test.fail(vector.name + ": stream");
     };
     for n in 0..a.packets {
-      let packet = match (s.packet(n)) { Ok(value) => value, Err(e) => { return test.fail(vector.name + ": place " + n.to_string() + ": " + e.message()); } };
+      let packet = match s.packet(n) { Ok(value) => value, Err(e) => { return test.fail(vector.name + ": place " + n.to_string() + ": " + e.message()); } };
       let at = packet.offset as i32;
       let own_bytes: u8[] = [];
       for i in at..at + packet.bytes {
         own_bytes = own_bytes.append(encoded[i]);
       }
-      let (next, samples) = match (s.decode_bytes(own_bytes, limits)) { Ok(value) => value, Err(e) => { return test.fail(vector.name + ": packet " + n.to_string() + ": " + e.message()); } };
-      let (after, expected) = match (t.decode_packet(encoded, n, limits)) { Ok(value) => value, Err(e) => { return test.fail(vector.name + ": whole packet " + n.to_string() + ": " + e.message()); } };
-      if (samples != expected) {
+      let (next, samples) = match s.decode_bytes(own_bytes, limits) { Ok(value) => value, Err(e) => { return test.fail(vector.name + ": packet " + n.to_string() + ": " + e.message()); } };
+      let (after, expected) = match t.decode_packet(encoded, n, limits) { Ok(value) => value, Err(e) => { return test.fail(vector.name + ": whole packet " + n.to_string() + ": " + e.message()); } };
+      if samples != expected {
         return test.fail(vector.name + ": samples of packet " + n.to_string());
       }
       s = next;
@@ -169,7 +169,7 @@ function sources(): test.TestOutcome {
     }
     count += 1;
   }
-  if (!other_places_refused()) {
+  if !other_places_refused() {
     return test.fail("a packet number out of range has a place");
   }
   return test.assert_eq(count.to_string(), "44");

@@ -12,92 +12,92 @@ function took(cs: lexer.Comment[], cursor: i32, decl_line: i32): string {
 
 function self_checks(): i32 {
   let one: lexer.Comment[] = [c(4, " doc")];
-  if (took(one, 0, 5) != "doc") {
+  if took(one, 0, 5) != "doc" {
     return 10;
   }
-  if (took(one, 0, 6) != "") {
+  if took(one, 0, 6) != "" {
     return 11;
   }
-  if (took(one, 0, 3) != "") {
+  if took(one, 0, 3) != "" {
     return 12;
   }
-  if (took(one, 0, 4) != "") {
+  if took(one, 0, 4) != "" {
     return 13;
   }
 
   let run: lexer.Comment[] = [c(3, " first"), c(4, " second")];
-  if (took(run, 0, 5) != "first\nsecond") {
+  if took(run, 0, 5) != "first\nsecond" {
     return 20;
   }
   let split: lexer.Comment[] = [c(2, " far"), c(4, " near")];
-  if (took(split, 0, 5) != "near") {
+  if took(split, 0, 5) != "near" {
     return 21;
   }
-  if (ferndoc.take_doc(split, 0, 5).cursor != 2) {
+  if ferndoc.take_doc(split, 0, 5).cursor != 2 {
     return 22;
   }
-  if (took(split, 2, 9) != "") {
+  if took(split, 2, 9) != "" {
     return 23;
   }
 
   let two: lexer.Comment[] = [c(1, " a"), c(4, " b")];
   let t1 = ferndoc.take_doc(two, 0, 2);
-  if (t1.doc != "a" || t1.cursor != 1) {
+  if t1.doc != "a" || t1.cursor != 1 {
     return 30;
   }
   let t2 = ferndoc.take_doc(two, t1.cursor, 5);
-  if (t2.doc != "b" || t2.cursor != 2) {
+  if t2.doc != "b" || t2.cursor != 2 {
     return 31;
   }
-  if (took(two, 2, 9) != "") {
+  if took(two, 2, 9) != "" {
     return 32;
   }
-  if (took([], 0, 1) != "") {
+  if took([], 0, 1) != "" {
     return 33;
   }
 
-  if (took([c(1, " x")], 0, 1) != "") {
+  if took([c(1, " x")], 0, 1) != "" {
     return 34;
   }
 
   let hdr: lexer.Comment[] = [c(1, " Package foo."), c(2, " Second line.")];
-  if (ferndoc.module_intro(hdr, 5) != "Package foo.\nSecond line.") {
+  if ferndoc.module_intro(hdr, 5) != "Package foo.\nSecond line." {
     return 40;
   }
-  if (ferndoc.module_intro(hdr, 3) != "") {
+  if ferndoc.module_intro(hdr, 3) != "" {
     return 41;
   }
-  if (ferndoc.module_intro([c(2, " later")], 9) != "") {
+  if ferndoc.module_intro([c(2, " later")], 9) != "" {
     return 42;
   }
-  if (ferndoc.module_intro([], 9) != "") {
+  if ferndoc.module_intro([], 9) != "" {
     return 43;
   }
-  if (ferndoc.module_intro(hdr, 0) != "Package foo.\nSecond line.") {
+  if ferndoc.module_intro(hdr, 0) != "Package foo.\nSecond line." {
     return 44;
   }
-  if (ferndoc.module_summary("std/csv — CSV escape / join (RFC 4180).\n\nMore.") != "CSV escape / join (RFC 4180).") {
+  if ferndoc.module_summary("std/csv — CSV escape / join (RFC 4180).\n\nMore.") != "CSV escape / join (RFC 4180)." {
     return 45;
   }
-  if (ferndoc.module_summary("std/tz — the local time zone: a TZif file\n(RFC 8536). Second sentence.") != "The local time zone: a TZif file (RFC 8536).") {
+  if ferndoc.module_summary("std/tz — the local time zone: a TZif file\n(RFC 8536). Second sentence.") != "The local time zone: a TZif file (RFC 8536)." {
     return 46;
   }
-  if (ferndoc.module_summary("Arbitrary-precision integers.") != "Arbitrary-precision integers.") {
+  if ferndoc.module_summary("Arbitrary-precision integers.") != "Arbitrary-precision integers." {
     return 47;
   }
-  if (ferndoc.module_summary("std/f64 — f32 / f64 to-string formatting.") != "f32 / f64 to-string formatting.") {
+  if ferndoc.module_summary("std/f64 — f32 / f64 to-string formatting.") != "f32 / f64 to-string formatting." {
     return 48;
   }
-  if (ferndoc.module_summary("") != "") {
+  if ferndoc.module_summary("") != "" {
     return 49;
   }
-  if (ferndoc.module_summary("Wrapped\nfirst line\n\nSecond paragraph.") != "Wrapped first line") {
+  if ferndoc.module_summary("Wrapped\nfirst line\n\nSecond paragraph.") != "Wrapped first line" {
     return 90;
   }
-  if (ferndoc.module_summary("std/x — iOS-style toggles. Etc.") != "iOS-style toggles.") {
+  if ferndoc.module_summary("std/x — iOS-style toggles. Etc.") != "iOS-style toggles." {
     return 91;
   }
-  if (ferndoc.module_summary("x64 helpers.") != "x64 helpers.") {
+  if ferndoc.module_summary("x64 helpers.") != "x64 helpers." {
     return 92;
   }
 
@@ -113,19 +113,19 @@ function self_checks(): i32 {
     + "\n"
     + "pub function bare(): i32 { return 1; }\n";
   let dm = ferndoc.docs_of(src);
-  if (dm.intro != "Header line.") {
+  if dm.intro != "Header line." {
     return 50;
   }
-  if (dm.decls.len() != 2) {
+  if dm.decls.len() != 2 {
     return 51;
   }
-  if (dm.decls[0].name != "add" || dm.decls[0].doc != "Adds.") {
+  if dm.decls[0].name != "add" || dm.decls[0].doc != "Adds." {
     return 52;
   }
-  if (dm.decls[1].name != "bare" || dm.decls[1].doc != "") {
+  if dm.decls[1].name != "bare" || dm.decls[1].doc != "" {
     return 53;
   }
-  if (dm.decls[0].kind != "function") {
+  if dm.decls[0].kind != "function" {
     return 54;
   }
 
@@ -138,28 +138,28 @@ function self_checks(): i32 {
     + "// Maker.\n"
     + "pub function make(): i32 { return 0; }\n";
   let dm2 = ferndoc.docs_of(src2);
-  if (dm2.intro != "") {
+  if dm2.intro != "" {
     return 60;
   }
-  if (dm2.decls.len() != 3) {
+  if dm2.decls.len() != 3 {
     return 61;
   }
-  if (dm2.decls[0].kind != "struct" || dm2.decls[0].name != "P") {
+  if dm2.decls[0].kind != "struct" || dm2.decls[0].name != "P" {
     return 62;
   }
-  if (dm2.decls[0].doc != "Point.") {
+  if dm2.decls[0].doc != "Point." {
     return 63;
   }
-  if (dm2.decls[1].kind != "enum" || dm2.decls[1].name != "C") {
+  if dm2.decls[1].kind != "enum" || dm2.decls[1].name != "C" {
     return 64;
   }
-  if (dm2.decls[1].doc != "Colour.") {
+  if dm2.decls[1].doc != "Colour." {
     return 65;
   }
-  if (dm2.decls[2].kind != "function" || dm2.decls[2].name != "make") {
+  if dm2.decls[2].kind != "function" || dm2.decls[2].name != "make" {
     return 66;
   }
-  if (dm2.decls[2].doc != "Maker.") {
+  if dm2.decls[2].doc != "Maker." {
     return 67;
   }
 
@@ -170,10 +170,10 @@ function self_checks(): i32 {
     + "// Shown.\n"
     + "pub function shown(): i32 { return 0; }\n";
   let dm3 = ferndoc.docs_of(src3);
-  if (dm3.decls.len() != 1) {
+  if dm3.decls.len() != 1 {
     return 70;
   }
-  if (dm3.decls[0].name != "shown" || dm3.decls[0].doc != "Shown.") {
+  if dm3.decls[0].name != "shown" || dm3.decls[0].doc != "Shown." {
     return 71;
   }
 
@@ -184,29 +184,29 @@ function self_checks(): i32 {
     + "// Private, and skipped.\n"
     + "const HIDDEN: i32 = 1;\n";
   let dm4 = ferndoc.docs_of(src4);
-  if (dm4.decls.len() != 2) {
+  if dm4.decls.len() != 2 {
     return 80;
   }
-  if (dm4.decls[0].kind != "const" || dm4.decls[0].name != "MAX") {
+  if dm4.decls[0].kind != "const" || dm4.decls[0].name != "MAX" {
     return 81;
   }
-  if (dm4.decls[0].doc != "Limit.") {
+  if dm4.decls[0].doc != "Limit." {
     return 82;
   }
-  if (dm4.decls[1].kind != "function" || dm4.decls[1].name != "zero") {
+  if dm4.decls[1].kind != "function" || dm4.decls[1].name != "zero" {
     return 83;
   }
-  if (dm4.decls[1].doc != "Zero.") {
+  if dm4.decls[1].doc != "Zero." {
     return 84;
   }
 
   let src5: string = "// Kept.\n"
     + "pub const __RAW: i32 = 2;\n";
   let dm5 = ferndoc.docs_of(src5);
-  if (dm5.decls.len() != 1) {
+  if dm5.decls.len() != 1 {
     return 85;
   }
-  if (dm5.decls[0].kind != "const" || dm5.decls[0].name != "__RAW") {
+  if dm5.decls[0].kind != "const" || dm5.decls[0].name != "__RAW" {
     return 86;
   }
 
@@ -220,25 +220,25 @@ function self_checks(): i32 {
   let dm6 = ferndoc.docs_of(src6);
   let pair_doc = "";
   for d in dm6.decls {
-    if (d.name == "get") {
+    if d.name == "get" {
       return 90;
     }
-    if (d.name == "Pair") {
+    if d.name == "Pair" {
       pair_doc = d.doc;
     }
   }
-  if (pair_doc != "A pair.") {
+  if pair_doc != "A pair." {
     return 91;
   }
 
   let page = ferndoc.render_page("pub const A: i32 = 1;\npub const B = 2;\n", "std/x", ferndoc.no_source_links());
-  if (!util.contains(page, "## `const A`\n\n```fern\npub const A: i32\n```\n")) {
+  if !util.contains(page, "## `const A`\n\n```fern\npub const A: i32\n```\n") {
     return 87;
   }
-  if (!util.contains(page, "## `const B`\n\n```fern\npub const B\n```\n")) {
+  if !util.contains(page, "## `const B`\n\n```fern\npub const B\n```\n") {
     return 88;
   }
-  if (util.contains(page, "= 1")) {
+  if util.contains(page, "= 1") {
     return 89;
   }
 
@@ -247,7 +247,7 @@ function self_checks(): i32 {
 
 function main(): i32 {
   let rc = self_checks();
-  if (rc != 0) {
+  if rc != 0 {
     return rc;
   }
   print("ferndoc: association agrees");

@@ -1,19 +1,19 @@
 function __fern_string_from_bytes_range_u8(a: i32[], from: i32, end: i32): string {
   let n = a.len();
   let bad = 0;
-  if (end < 0) {
+  if end < 0 {
     bad = 1;
   }
-  if (end > n) {
+  if end > n {
     bad = 1;
   }
-  if (from < 0) {
+  if from < 0 {
     bad = 1;
   }
-  if (from > end) {
+  if from > end {
     bad = 1;
   }
-  if (bad == 1) {
+  if bad == 1 {
     __fern_slice_abort();
   }
   let m = end - from;

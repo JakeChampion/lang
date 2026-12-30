@@ -36,11 +36,11 @@ pub function (s: Session) fd(): i32 {
 // program that closed its terminal gets no reply.
 pub function (own s: Session) read(max: i32): Session {
   let chunk = pty.read(s.child, max);
-  if (chunk.len() == 0) {
+  if chunk.len() == 0 {
     return Session { ...s, term: s.term.finish(), ended: true };
   }
   s = Session { ...s, term: s.term.feed(chunk) };
-  if (s.term.screen.out.len() == 0) {
+  if s.term.screen.out.len() == 0 {
     return s;
   }
   let _ = s.child.input.write_bytes(s.term.screen.out);
@@ -91,7 +91,7 @@ pub function (own s: Session) finish(): i32 {
     pty.close(s.child);
     return status;
   }
-  if (!s.ended) {
+  if !s.ended {
     let (status, _) = pty.finish(s.child);
     return status;
   }

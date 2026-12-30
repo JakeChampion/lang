@@ -10,10 +10,10 @@ pub struct Binding { rows: ssaprepare.Emitted[], error: string }
 
 pub function resolve(rows: ssaprepare.Emitted[], name: string, architecture: string): Binding {
   let result = binding(rows, name, architecture);
-  if (result.error != "") {
+  if result.error != "" {
     return result;
   }
-  if (result.rows[0].release_entry.counted) {
+  if result.rows[0].release_entry.counted {
     return Binding { rows: [], error: "unproved native release entry effects" };
   }
   return result;
@@ -23,15 +23,15 @@ function binding(rows: ssaprepare.Emitted[], name: string, architecture: string)
   let found: ssaprepare.Emitted[] = [];
   let label = asmcore.sanitize_label(name);
   for row in rows {
-    if (asmcore.sanitize_label(row.label_name) == label) {
+    if asmcore.sanitize_label(row.label_name) == label {
       found = found.append(row);
     }
   }
-  if (name == "" || found.len() != 1) {
+  if name == "" || found.len() != 1 {
     return Binding { rows: [], error: "missing or ambiguous emitted body" };
   }
   let error = boundary_error(found[0]);
-  if (error != "") {
+  if error != "" {
     return Binding { rows: [], error: error };
   }
   return target_binding(found, name, architecture);
@@ -39,15 +39,15 @@ function binding(rows: ssaprepare.Emitted[], name: string, architecture: string)
 
 function target_binding(found: ssaprepare.Emitted[], name: string, architecture: string): Binding {
   let row = found[0];
-  if (row.label_name != name || row.body.formed.f.name != name) {
+  if row.label_name != name || row.body.formed.f.name != name {
     return Binding { rows: [], error: "mismatched emitted label" };
   }
-  if (architecture != "arm64" && architecture != "x86-64" || row.context.architecture != architecture) {
+  if architecture != "arm64" && architecture != "x86-64" || row.context.architecture != architecture {
     return Binding { rows: [], error: "mismatched native architecture" };
   }
   let c = row.context;
   let expected = ircore.release_entry(row.body.lowered, c.architecture, c.rc_free_debug, c.reg_entries);
-  if (row.release_entry.counted != expected.counted || row.release_entry.unique_drop != expected.unique_drop) {
+  if row.release_entry.counted != expected.counted || row.release_entry.unique_drop != expected.unique_drop {
     return Binding { rows: [], error: "mismatched native release entry selection" };
   }
   return Binding { rows: found, error: "" };
@@ -62,15 +62,15 @@ pub function release(rows: ssaprepare.Emitted[], name: string, drop: string, arc
 pub function release_selected(rows: ssaprepare.Emitted[], name: string, drop: string, architecture: string): Binding {
   let r = binding(rows, name, architecture);
   let d = resolve(rows, drop, architecture);
-  if (r.error != "") {
+  if r.error != "" {
     return r;
   }
-  if (d.error != "") {
+  if d.error != "" {
     return d;
   }
   if let Some(release_type) = r.rows[0].body.selected.origin.helper {
     if let Some(drop_type) = d.rows[0].body.selected.origin.helper {
-      if (!release_type.children_only && drop_type.children_only && semtypes.equal(release_type.ty, drop_type.ty)) {
+      if !release_type.children_only && drop_type.children_only && semtypes.equal(release_type.ty, drop_type.ty) {
         return release_pair(r, d, release_type.ty);
       }
     }
@@ -79,21 +79,21 @@ pub function release_selected(rows: ssaprepare.Emitted[], name: string, drop: st
 }
 
 function release_pair(r: Binding, d: Binding, parent: typeinfo.Type): Binding {
-  if (r.error != "") {
+  if r.error != "" {
     return r;
   }
-  if (d.error != "") {
+  if d.error != "" {
     return d;
   }
   let row = r.rows[0];
   let dependency = d.rows[0];
   let m = selection.metadata(row);
-  if (!selection.compatible(m, selection.metadata(dependency), parent, 1)) {
+  if !selection.compatible(m, selection.metadata(dependency), parent, 1) {
     return Binding { rows: [], error: "incompatible retained release layout" };
   }
   let layout = helper.FlatChildren { offsets: selection.child_offsets(m, parent) };
   let proof = helper.release_body_many(row.body.formed.f, dependency.body.formed.f, layout);
-  if (!proof.ok) {
+  if !proof.ok {
     return Binding { rows: [], error: proof.function_name + ": " + proof.message };
   }
   return release_entry(row, dependency);
@@ -101,7 +101,7 @@ function release_pair(r: Binding, d: Binding, parent: typeinfo.Type): Binding {
 
 function release_entry(row: ssaprepare.Emitted, drop: ssaprepare.Emitted): Binding {
   let entry = row.release_entry;
-  if (entry.unique_drop != "" && entry.unique_drop != drop.label_name) {
+  if entry.unique_drop != "" && entry.unique_drop != drop.label_name {
     return Binding { rows: [], error: "mismatched proved release entry Drop" };
   }
   return Binding { rows: [row, drop], error: "" };
@@ -109,10 +109,10 @@ function release_entry(row: ssaprepare.Emitted, drop: ssaprepare.Emitted): Bindi
 
 function boundary_error(row: ssaprepare.Emitted): string {
   let selected = row.body.selected;
-  if (selected.origin.producer < 0 || selected.origin.producer >= selected.producers.len() || selected.origin.symbol == "") {
+  if selected.origin.producer < 0 || selected.origin.producer >= selected.producers.len() || selected.origin.symbol == "" {
     return "missing selected producer metadata";
   }
-  if (row.body.lowered.n_params != row.body.formed.f.nparams || row.body.formed.f.takes_env) {
+  if row.body.lowered.n_params != row.body.formed.f.nparams || row.body.formed.f.takes_env {
     return "mismatched emitted body boundary";
   }
   return "";

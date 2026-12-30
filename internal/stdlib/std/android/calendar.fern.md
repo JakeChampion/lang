@@ -75,7 +75,7 @@ pub function ask(ctx: usize): () {
 
 function rows(e: jni.Env, c: bindings.Classes, cursor: bindings.Cursor): Result[Event[], jni.JavaError] {
   let out: Event[] = [];
-  while (out.len() < MOST && c.cursor.move_to_next(e, cursor)?) {
+  while out.len() < MOST && c.cursor.move_to_next(e, cursor)? {
     out = out.append(Event { title: c.cursor.get_string(e, cursor, 0)?, place: c.cursor.get_string(e, cursor, 1)?, begin: c.cursor.get_long(e, cursor, 2)?, end: c.cursor.get_long(e, cursor, 3)?, all_day: c.cursor.get_long(e, cursor, 4)? != 0i64 });
   }
   return Ok(out);
@@ -83,14 +83,14 @@ function rows(e: jni.Env, c: bindings.Classes, cursor: bindings.Cursor): Result[
 
 function read(e: jni.Env, c: bindings.Classes, ctx: usize, from: i64, to: i64): Result[Option[Event[]], jni.JavaError] {
   let resolver = c.context.get_content_resolver(e, bindings.Context { ref: android.activity_object(ctx) })?;
-  if (resolver.is_null()) {
+  if resolver.is_null() {
     return Ok(None);
   }
   let base = c.uri.parse(e, INSTANCES + from.to_string() + "/" + to.to_string())?;
   let columns = jni.Object { ref: jni.string_array(e, COLUMNS).ref };
   jni.check(e)?;
   let cursor = c.content_resolver.query(e, resolver, base, columns, Some("visible=1"), jni.Object { ref: 0 as usize }, Some("begin ASC"))?;
-  if (cursor.is_null()) {
+  if cursor.is_null() {
     return Ok(None);
   }
   let found = rows(e, c, cursor);
@@ -100,11 +100,11 @@ function read(e: jni.Env, c: bindings.Classes, ctx: usize, from: i64, to: i64): 
 
 // The events that occur between the times `from` and `to`.
 pub function events(ctx: usize, from: i64, to: i64): Option[Event[]] {
-  if (!allowed(ctx)) {
+  if !allowed(ctx) {
     return None;
   }
   let e = android.env(ctx);
-  if (!jni.push_local_frame(e, 32)) {
+  if !jni.push_local_frame(e, 32) {
     return None;
   }
   defer jni.pop_local_frame(e, 0 as usize);

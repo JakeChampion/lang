@@ -5,43 +5,43 @@ import "mp3_seek_smoke_vectors";
 import "mp3_input_check";
 
 function event(own state: input.Input, reader: Reader, cooperative: bool): Result[(input.Input, input.ReadEvent), source.ReadError] {
-  if (cooperative) {
+  if cooperative {
     return state.step(reader);
   }
   let (next, value) = state.next(reader)?;
-  return Ok((next, match (value) { Some(value) => input.Output(value), None => input.Finished }));
+  return Ok((next, match value { Some(value) => input.Output(value), None => input.Finished }));
 }
 
 function decode(reader: Reader, ref: mp3_input_check.Reference, bytes: i32, cooperative: bool): Result[(), string] {
-  let state = match (input.create(input.default_limits())) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
+  let state = match input.create(input.default_limits()) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
   let progress = mp3_input_check.Progress { stage: 0, frames: 0i64, matched: 0 };
-  while (true) {
-    let (next, value) = match (event(state, reader, cooperative)) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
+  while true {
+    let (next, value) = match event(state, reader, cooperative) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
     state = next;
-    let finished = match (value) { input.Finished => true, _ => false };
+    let finished = match value { input.Finished => true, _ => false };
     progress = mp3_input_check.event(value, ref, progress, bytes)?;
-    if (finished) {
+    if finished {
       break;
     }
   }
-  let offset = match (reader.seek(0i64, 1)) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
-  if (progress.stage != 2 || offset != bytes as i64) {
+  let offset = match reader.seek(0i64, 1) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
+  if progress.stage != 2 || offset != bytes as i64 {
     return Err("file position or complete reference PCM");
   }
   return Ok(());
 }
 
 function read_file(path: string, ref: mp3_input_check.Reference, bytes: i32, cooperative: bool): Result[(), string] {
-  let reader = match (open_reader(path)) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
+  let reader = match open_reader(path) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
   let result = decode(reader, ref, bytes, cooperative);
   let closed = reader.close();
   result?;
-  return match (closed) { Ok(_) => Ok(()), Err(e) => Err(e.message()) };
+  return match closed { Ok(_) => Ok(()), Err(e) => Err(e.message()) };
 }
 
 function main(): i32 {
   let argv = args();
-  if (argv.len() != 2) {
+  if argv.len() != 2 {
     return 2;
   }
   let Ok(bytes) = hex.decode(mp3_seek_smoke_vectors.INPUT) else {

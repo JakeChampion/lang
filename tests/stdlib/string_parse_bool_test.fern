@@ -12,9 +12,9 @@ function describe[E: error.Error](e: E): string {
 }
 
 function parsed(s: string): string {
-  match (s.parse_bool()) {
+  match s.parse_bool() {
     Ok(b) => {
-      if (b) {
+      if b {
         return "true";
       }
       return "false";
@@ -40,7 +40,7 @@ function test_invalid_text(): test.TestOutcome {
 }
 
 function test_error_display(): test.TestOutcome {
-  match ("2".parse_bool()) {
+  match "2".parse_bool() {
     Ok(_) => {
       return test.fail("2 parsed as a boolean");
     },

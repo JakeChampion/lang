@@ -32,14 +32,14 @@ function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
     let total: i32 = 0;
     let lines: i32 = 0;
     let going: bool = true;
-    while (going) {
+    while going {
         let got: (u8[], ByteStream) = s.read_n(64 * 1024);
         s = got.1;
-        if (got.0.len() == 0) {
+        if got.0.len() == 0 {
             going = false;
         }
         for b in got.0 {
-            if (b == 10) {
+            if b == 10 {
                 lines = lines + 1;
             }
         }
@@ -85,14 +85,14 @@ function handle(req: HttpRequest, plat: platform.Platform): Result[HttpResponse,
     let r: multipart.Reader = multipart.open(req, multipart.limits())?;
     let out: string = "";
     let going: bool = true;
-    while (going) {
-        match (r.next()?) {
+    while going {
+        match r.next()? {
             NextPart(part, rest) => {
-                if (part.filename.len() > 0) {
+                if part.filename.len() > 0 {
                     let size: i32 = 0;
                     let cur: multipart.Reader = rest;
                     let done: bool = false;
-                    while (!done) {
+                    while !done {
                         let piece: (u8[], bool, multipart.Reader) = cur.read(16 * 1024)?;
                         size = size + piece.0.len();   // write piece.0 somewhere here
                         done = piece.1;
@@ -141,7 +141,7 @@ import "std/platform";
 
 function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
     let rows: (i32) => Option[u8[]] = (i: i32): Option[u8[]] => {
-        if (i >= 5) {
+        if i >= 5 {
             return None;
         }
         plat.sleep(time.duration_millis(200 as i64));
@@ -171,7 +171,7 @@ import "std/platform";
 function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
     let sent: Cell[i32] = cell_new(0);
     let next: (i32) => Option[u8[]] = (i: i32): Option[u8[]] => {
-        if (i >= 3) {
+        if i >= 3 {
             return None;
         }
         let chunk: u8[] = ("part " + i.to_string() + "\n").bytes();
@@ -228,14 +228,14 @@ import "std/option";
 import "std/platform";
 
 function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
-    if (req.path != "/events") {
+    if req.path != "/events" {
         return http.html("<script>new EventSource('/events').onmessage = e => document.body.append(e.data + ' ')</script>");
     }
     // A reconnecting browser says where it got to.
     let from: i32 = sse.last_event_id(req).unwrap_or("-1").parse[i32]().unwrap_or(0 - 1) + 1;
     let ticks: (i32) => Option[sse.Event] = (i: i32): Option[sse.Event] => {
         let n: i32 = from + i;
-        if (n >= 100) {
+        if n >= 100 {
             return None;
         }
         plat.sleep(time.duration_seconds(1 as i64));
@@ -264,9 +264,9 @@ import "std/http/websocket";
 import "std/platform";
 
 function on_message(c: websocket.Conn, m: websocket.Message): () {
-    match (m) {
+    match m {
         Text(s) => {
-            if (s == "bye") {
+            if s == "bye" {
                 c.close(1000, "see you");
                 return;
             }
@@ -279,7 +279,7 @@ function on_message(c: websocket.Conn, m: websocket.Message): () {
 }
 
 function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
-    if (req.path == "/ws") {
+    if req.path == "/ws" {
         let opts: websocket.Options = websocket.Options { ...websocket.options(), compression: true };
         let h: websocket.Handlers = websocket.Handlers {
             ...websocket.handlers(on_message),

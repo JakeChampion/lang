@@ -32,15 +32,15 @@ function summary(d: fax.Decoded): string {
 // The first difference between the decode `d` and the `rows` rows `want`
 // of `columns` pixels, or "".
 function difference(d: fax.Decoded, want: [u8], columns: i32, rows: i32): string {
-  if (d.error.is_some() || d.rows != rows) {
+  if d.error.is_some() || d.rows != rows {
     return "got " + summary(d) + ", want " + rows.to_string() + " rows";
   }
   let width = (columns + 7) / 8;
-  if (d.out.len() != want.len() || want.len() != rows * width) {
+  if d.out.len() != want.len() || want.len() != rows * width {
     return "got " + d.out.len().to_string() + " bytes, want " + want.len().to_string();
   }
   for i in 0..want.len() {
-    if (d.out[i] != want[i]) {
+    if d.out[i] != want[i] {
       return "row " + (i / width).to_string() + " is different at the byte " + (i % width).to_string();
     }
   }
@@ -60,7 +60,7 @@ function test_vectors(): test.TestOutcome {
     let data = bytes(c.data);
     for rows in [0, p.rows] {
       let wrong = difference(fax.decode(data, options_of(c, p, rows)), want, p.columns, p.rows);
-      if (wrong != "") {
+      if wrong != "" {
         return test.fail(p.name + " " + c.form + " with " + rows.to_string() + " rows: " + wrong);
       }
     }
@@ -76,7 +76,7 @@ function test_some_rows(): test.TestOutcome {
     let rows = p.rows / 2;
     let want = rows_of(p)[0:rows * ((p.columns + 7) / 8)];
     let wrong = difference(fax.decode(bytes(c.data), options_of(c, p, rows)), want, p.columns, rows);
-    if (wrong != "") {
+    if wrong != "" {
       return test.fail(p.name + " " + c.form + ": " + wrong);
     }
   }
@@ -102,18 +102,18 @@ function test_end_codes(): test.TestOutcome {
   let six = [0x00u8, 0x10u8, 0x01u8, 0x00u8, 0x10u8, 0x01u8, 0x00u8, 0x10u8, 0x01u8];
   let tagged = [0x00u8, 0x18u8, 0x00u8, 0xc0u8, 0x06u8, 0x00u8, 0x30u8, 0x01u8, 0x80u8, 0x0cu8];
   for c in fax_vectors.cases() {
-    if (c.aligned) {
+    if c.aligned {
       continue;
     }
     let p = pictures[c.picture];
-    let end: u8[] = match (c.scheme) {
+    let end: u8[] = match c.scheme {
       fax.TwoD => [],
       fax.OneD => six,
       fax.Mixed => tagged,
     };
     let data = with_bytes(with_bytes(bytes(c.data), end), junk);
     let wrong = difference(fax.decode(data, options_of(c, p, 0)), rows_of(p), p.columns, p.rows);
-    if (wrong != "") {
+    if wrong != "" {
       return test.fail(p.name + " " + c.form + ": " + wrong);
     }
   }
@@ -131,7 +131,7 @@ function test_black_one(): test.TestOutcome {
     }
     let o = fax.Options { ...options_of(c, p, 0), black_one: true };
     let wrong = difference(fax.decode(bytes(c.data), o), want, p.columns, p.rows);
-    if (wrong != "") {
+    if wrong != "" {
       return test.fail(p.name + " " + c.form + ": " + wrong);
     }
   }
@@ -288,11 +288,11 @@ function test_damaged(): test.TestOutcome {
     let width = (p.columns + 7) / 8;
     let step = 1 + data.len() / 6;
     let at = 0;
-    while (at < data.len()) {
+    while at < data.len() {
       let cut = fax.decode(data[0:at], options_of(c, p, p.rows));
       let changed = fax.decode(data.with(at, data[at] ^ 1u8 << (at % 8) as u8), options_of(c, p, p.rows));
       for d in [cut, changed] {
-        if (d.rows > p.rows || d.out.len() != d.rows * width) {
+        if d.rows > p.rows || d.out.len() != d.rows * width {
           return test.fail(p.name + " " + c.form + " at the byte " + at.to_string() + ": " + summary(d));
         }
       }
@@ -306,11 +306,11 @@ function test_damaged(): test.TestOutcome {
 // The first difference between the bytes `got` and `want`, or the empty
 // string.
 function unequal(got: [u8], want: [u8]): string {
-  if (got.len() != want.len()) {
+  if got.len() != want.len() {
     return got.len().to_string() + " bytes, not " + want.len().to_string();
   }
   for i in 0..want.len() {
-    if (got[i] != want[i]) {
+    if got[i] != want[i] {
       return "the byte " + i.to_string() + " is " + got[i].to_string() + ", not " + want[i].to_string();
     }
   }
@@ -323,7 +323,7 @@ function test_encode(): test.TestOutcome {
   let pictures = fax_vectors.pictures();
   let done = 0;
   for c in fax_vectors.cases() {
-    if (c.form != "g4") {
+    if c.form != "g4" {
       continue;
     }
     let p = pictures[c.picture];
@@ -331,7 +331,7 @@ function test_encode(): test.TestOutcome {
       return test.fail(p.name + ": the encoder gave an error");
     };
     let wrong = unequal(data, bytes(c.data));
-    if (wrong != "") {
+    if wrong != "" {
       return test.fail(p.name + ": " + wrong);
     }
     done += 1;
@@ -407,7 +407,7 @@ function test_encode_sizes(): test.TestOutcome {
 
 // The data of the encoder for `rows` in hexadecimal digits, or its error.
 function encoded(rows: [u8], columns: i32): string {
-  match (fax.encode_group4(rows, columns)) {
+  match fax.encode_group4(rows, columns) {
     Ok(data) => {
       return hex.encode(data);
     },

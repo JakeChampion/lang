@@ -24,19 +24,19 @@ function error(message: string): WideProgram {
 }
 
 function literal(operand: string): Option[i64] {
-  if (!operand.starts_with("$")) {
+  if !operand.starts_with("$") {
     return None;
   }
   let spelling = slice_unchecked(operand, 1, operand.len()).to_owned();
   if let Ok(value) = i64.from_text(spelling) {
-    return if (value.to_string() == spelling) { Some(value) } else { None };
+    return if value.to_string() == spelling { Some(value) } else { None };
   }
   return None;
 }
 
 function separator(line: string): Option[i32] {
   for at in 0..line.len() {
-    if (line[at] == b' ' || line[at] == b'\t') {
+    if line[at] == b' ' || line[at] == b'\t' {
       return Some(at);
     }
   }
@@ -44,22 +44,22 @@ function separator(line: string): Option[i32] {
 }
 
 function operands(name: string, source: string, destination: string): WideOp {
-  if (name == "movabs") {
+  if name == "movabs" {
     let dst = registers.reg(destination, false, 64);
     if let Some(value) = literal(source) {
-      if (dst >= 0) {
+      if dst >= 0 {
         return scalar(41, 64, -1, dst, value);
       }
     }
     return unknown();
   }
-  let width = if (name == "cmpq") { 64 } else { if (name == "cmpl") { 32 } else { 0 } };
-  if (width == 0) {
+  let width = if name == "cmpq" { 64 } else { if name == "cmpl" { 32 } else { 0 } };
+  if width == 0 {
     return unknown();
   }
   let src = registers.reg(source, false, width);
   let dst = registers.reg(destination, false, width);
-  return if (src >= 0 && dst >= 0) { scalar(28, width, src, dst, 0 as i64) } else { unknown() };
+  return if src >= 0 && dst >= 0 { scalar(28, width, src, dst, 0 as i64) } else { unknown() };
 }
 
 function extra(line: string): WideOp {
@@ -68,16 +68,16 @@ function extra(line: string): WideOp {
   };
   let name = slice_unchecked(line, 0, at).to_owned();
   let parts = slice_unchecked(line, at + 1, line.len()).to_owned().trim().split(",");
-  return if (parts.len() == 2) { operands(name, parts[0].trim(), parts[1].trim()) } else { unknown() };
+  return if parts.len() == 2 { operands(name, parts[0].trim(), parts[1].trim()) } else { unknown() };
 }
 
 function label(line: string): string {
-  return if (line.ends_with(":")) { slice_unchecked(line, 0, line.len() - 1).to_owned() } else { "" };
+  return if line.ends_with(":") { slice_unchecked(line, 0, line.len() - 1).to_owned() } else { "" };
 }
 
 pub function large_program(output: string): WideProgram {
   let body = text.dependency(output, "__fern_large_push");
-  if (body.error != "") {
+  if body.error != "" {
     return error(body.error);
   }
   let definitions: string[] = [];
@@ -85,17 +85,17 @@ pub function large_program(output: string): WideProgram {
     definitions = definitions.append(label(line));
   }
   let labels = names.index(definitions);
-  if (labels.duplicate >= 0) {
+  if labels.duplicate >= 0 {
     return error("duplicate wide large-push label");
   }
   let ops: WideOp[] = [];
   for line in body.lines {
     let ordinary = isa.large_op(line, labels);
-    let op = if (ordinary.kind == 0) { extra(line) } else { WideOp { instruction: ordinary, immediate: ordinary.immediate as i64 } };
-    if (op.instruction.kind == 0) {
+    let op = if ordinary.kind == 0 { extra(line) } else { WideOp { instruction: ordinary, immediate: ordinary.immediate as i64 } };
+    if op.instruction.kind == 0 {
       return error("unsupported wide large-push instruction");
     }
-    if (op.instruction.kind == 17 && op.instruction.target < 0) {
+    if op.instruction.kind == 17 && op.instruction.target < 0 {
       return error("wide large-push branch target outside selected body");
     }
     ops = ops.append(op);

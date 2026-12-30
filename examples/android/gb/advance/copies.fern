@@ -21,9 +21,9 @@ pub function control(g: state.Gba, n: i32): i32 {
 // The count of the units of the copy `n` in its register. 0 is the
 // largest count.
 pub function length(g: state.Gba, n: i32): i32 {
-  let most = if (n == 3) { 0x10000 } else { 0x4000 };
+  let most = if n == 3 { 0x10000 } else { 0x4000 };
   let c = state.io(g, 0xB8 + n * 12) & most - 1;
-  return if (c == 0) { most } else { c };
+  return if c == 0 { most } else { c };
 }
 
 // The copy `n` goes on.

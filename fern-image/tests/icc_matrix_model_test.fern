@@ -26,13 +26,13 @@ function number(output: u8[], value: i64, bytes: i32): u8[] {
 }
 
 function frozen(): u8[] {
-  return match (read_file_bytes("tests/fixtures/icc-feasibility-srgb.icc")) { Ok(value) => value, Err(_) => [] };
+  return match read_file_bytes("tests/fixtures/icc-feasibility-srgb.icc") { Ok(value) => value, Err(_) => [] };
 }
 
 function entry(input: [u8], signature: i64): i32 {
   for index in 0..get32(input, 128) as i32 {
     let at = 132 + index * 12;
-    if (get32(input, at) == signature) {
+    if get32(input, at) == signature {
       return at;
     }
   }
@@ -48,7 +48,7 @@ function read(input: [u8]): Result[matrix_model.ForwardData, matrix_model.ModelE
 }
 
 function rejects(input: [u8], error: matrix_model.ModelError): bool {
-  return match (read(input)) { Err(actual) => actual == error, _ => false };
+  return match read(input) { Err(actual) => actual == error, _ => false };
 }
 
 // Rebuild disjoint extents from construction data without profile parsing semantics.
@@ -61,7 +61,7 @@ function replace(input: [u8], signature: i64, data: u8[]): u8[] {
   for index in 0..get32(input, 128) as i32 {
     let at = 132 + index * 12;
     let bytes: u8[] = [];
-    if (get32(input, at) == signature) {
+    if get32(input, at) == signature {
       bytes = data;
     } else {
       let from = get32(input, at + 4) as i32;
@@ -73,7 +73,7 @@ function replace(input: [u8], signature: i64, data: u8[]): u8[] {
     for b in bytes {
       output = output.append(b);
     }
-    while (output.len() % 4 != 0) {
+    while output.len() % 4 != 0 {
       output = output.append(0);
     }
   }
@@ -97,11 +97,11 @@ function para(kind: i32, values: [i32]): u8[] {
 }
 
 function same(a: [i32], b: [i32]): bool {
-  if (a.len() != b.len()) {
+  if a.len() != b.len() {
     return false;
   }
   for index in 0..a.len() {
-    if (a[index] != b[index]) {
+    if a[index] != b[index] {
       return false;
     }
   }
@@ -113,11 +113,11 @@ function profiles(): test.TestOutcome {
     return test.fail("frozen profile selection");
   };
   let expected = [28576, 25239, 9375, 14581, 46983, 3972, 912, 6361, 46787];
-  if (!same(data.matrix[:], expected[:]) || data.info.device_class != envelope.DeviceClass.Display || data.info.preferred_intent != envelope.Intent.Perceptual || data.requested_intent != envelope.Intent.Relative || data.info.unique_elements != 9) {
+  if !same(data.matrix[:], expected[:]) || data.info.device_class != envelope.DeviceClass.Display || data.info.preferred_intent != envelope.Intent.Perceptual || data.requested_intent != envelope.Intent.Relative || data.info.unique_elements != 9 {
     return test.fail("exact columns and explicit request independent of header preference");
   }
   for curve in [data.red, data.green, data.blue] {
-    if (match (curve) { tag_data.Parametric(p) => p.function_type != 3 || !same(p.coefficients[:], [157286, 62119, 3417, 5072, 2651]), _ => true }) {
+    if match curve { tag_data.Parametric(p) => p.function_type != 3 || !same(p.coefficients[:], [157286, 62119, 3417, 5072, 2651]), _ => true } {
       return test.fail("shared wire tag produces exact owned channel curves");
     }
   }
@@ -131,12 +131,12 @@ function admission(): test.TestOutcome {
       polls.set(polls.get() + 1);
       return false;
     });
-    if (polls.get() != 0 || match (result) { Err(matrix_model.ModelError.Intent) => false, _ => true }) {
+    if polls.get() != 0 || match result { Err(matrix_model.ModelError.Intent) => false, _ => true } {
       return test.fail("explicit relative request precedes callbacks");
     }
   }
   let limits = matrix_model.ModelLimits { profile: envelope.default_limits(), curve: tag_data.CurveLimits { max_bytes: 0, max_samples: 4096 } };
-  if (match (matrix_model.read(frozen(), envelope.Intent.Relative, limits, never)) { Err(matrix_model.ModelError.Limit) => false, _ => true }) {
+  if match matrix_model.read(frozen(), envelope.Intent.Relative, limits, never) { Err(matrix_model.ModelError.Limit) => false, _ => true } {
     return test.fail("caller curve limit admission");
   }
   return test.assert_true(rejects([], matrix_model.ModelError.Envelope(envelope.IccError.Truncated)) && rejects(put32(frozen(), 36, 0i64), matrix_model.ModelError.Envelope(envelope.IccError.Signature)));
@@ -145,12 +145,12 @@ function admission(): test.TestOutcome {
 function precedence(): test.TestOutcome {
   let input = frozen();
   for signature in [0x41324230i64, 0x41324231i64, 0x41324232i64, 0x44324230i64, 0x44324231i64, 0x44324232i64, 0x44324233i64] {
-    if (!rejects(put32(input, entry(input, 0x63686164i64), signature), matrix_model.ModelError.UnsupportedTag)) {
+    if !rejects(put32(input, entry(input, 0x63686164i64), signature), matrix_model.ModelError.UnsupportedTag) {
       return test.fail("no forward LUT fallback for any intent slot");
     }
   }
   for signature in [0x42324130i64, 0x42324131i64, 0x42324430i64, 0x42324433i64] {
-    if (match (read(put32(input, entry(input, 0x63686164i64), signature))) { Ok(_) => false, _ => true }) {
+    if match read(put32(input, entry(input, 0x63686164i64), signature)) { Ok(_) => false, _ => true } {
       return test.fail("reverse metadata does not select the forward path");
     }
   }
@@ -160,7 +160,7 @@ function precedence(): test.TestOutcome {
 function required_tags(): test.TestOutcome {
   let input = frozen();
   for signature in [0x64657363i64, 0x63707274i64, 0x77747074i64, 0x7258595ai64, 0x6758595ai64, 0x6258595ai64, 0x72545243i64, 0x67545243i64, 0x62545243i64] {
-    if (!rejects(put32(input, entry(input, signature), 0x7a7a7a7ai64), matrix_model.ModelError.MissingTag)) {
+    if !rejects(put32(input, entry(input, signature), 0x7a7a7a7ai64), matrix_model.ModelError.MissingTag) {
       return test.fail("every required tag without guessed defaults");
     }
   }
@@ -174,15 +174,15 @@ function curves(): test.TestOutcome {
     let Ok(result) = read(replace(input, 0x72545243i64, curv(values[:]))) else {
       return test.fail("all qualified curv forms");
     };
-    if (values.len() == 0 && match (result.red) { tag_data.Identity => false, _ => true }) {
+    if values.len() == 0 && match result.red { tag_data.Identity => false, _ => true } {
       return test.fail("identity wire data");
     }
-    if (values.len() > 1 && match (result.red) { tag_data.Samples(actual) => !same(actual[:], values[:]), _ => true }) {
+    if values.len() > 1 && match result.red { tag_data.Samples(actual) => !same(actual[:], values[:]), _ => true } {
       return test.fail("sample values without invented monotonicity");
     }
   }
   for (kind, values) in [(0, [32768]), (1, [65536, 65536, 0]), (2, [65536, 65536, 0, 0]), (3, [65536, 65536, 0, 65536, 32768]), (4, [65536, 65536, 0, 65536, 32768, 0, 0])] {
-    if (match (read(replace(input, 0x72545243i64, para(kind, values[:])))) { Ok(value) => match (value.red) { tag_data.Parametric(p) => p.function_type != kind || !same(p.coefficients[:], values[:]), _ => true }, _ => true }) {
+    if match read(replace(input, 0x72545243i64, para(kind, values[:]))) { Ok(value) => match value.red { tag_data.Parametric(p) => p.function_type != kind || !same(p.coefficients[:], values[:]), _ => true }, _ => true } {
       return test.fail("all five already-qualified parametric subsets");
     }
   }
@@ -194,14 +194,14 @@ function curves(): test.TestOutcome {
 function every_cancel(): test.TestOutcome {
   let input = frozen();
   let polls = cell_new(0);
-  if (match (matrix_model.read(input[:], envelope.Intent.Relative, matrix_model.default_limits(), (): bool => {
+  if match matrix_model.read(input[:], envelope.Intent.Relative, matrix_model.default_limits(), (): bool => {
     polls.set(polls.get() + 1);
     return false;
-  })) { Ok(_) => false, _ => true }) {
+  }) { Ok(_) => false, _ => true } {
     return test.fail("baseline poll campaign");
   }
   let total = polls.get();
-  if (total < 30) {
+  if total < 30 {
     return test.fail("nonvacuous layered cancellation coverage");
   }
   for stop in 1..=total {
@@ -210,7 +210,7 @@ function every_cancel(): test.TestOutcome {
       count.set(count.get() + 1);
       return count.get() == stop;
     });
-    if (count.get() != stop || match (result) { Err(matrix_model.ModelError.Cancelled) => false, _ => true }) {
+    if count.get() != stop || match result { Err(matrix_model.ModelError.Cancelled) => false, _ => true } {
       return test.fail("every layered cancellation point and partial result cleanup");
     }
   }
@@ -220,17 +220,17 @@ function every_cancel(): test.TestOutcome {
 function ownership(): test.TestOutcome {
   let input = frozen();
   let shared = cell_new(input);
-  let data = match (matrix_model.read(input[:], envelope.Intent.Relative, matrix_model.default_limits(), (): bool => {
+  let data = match matrix_model.read(input[:], envelope.Intent.Relative, matrix_model.default_limits(), (): bool => {
     shared.set(shared.get().with(36, 0));
     return false;
-  })) { Ok(value) => value, _ => { return test.fail("input alias COW during callbacks"); } };
+  }) { Ok(value) => value, _ => { return test.fail("input alias COW during callbacks"); } };
   let alias = data.matrix.with(0, -1);
-  let red = match (data.red) { tag_data.Parametric(p) => p.coefficients, _ => [] };
+  let red = match data.red { tag_data.Parametric(p) => p.coefficients, _ => [] };
   let changed = red.with(0, 65536);
-  if (input[36] != 97 || shared.get()[36] != 0 || data.matrix[0] != 28576 || alias[0] != -1 || red[0] != 157286 || changed[0] != 65536) {
+  if input[36] != 97 || shared.get()[36] != 0 || data.matrix[0] != 28576 || alias[0] != -1 || red[0] != 157286 || changed[0] != 65536 {
     return test.fail("owned coefficient and matrix snapshots");
   }
-  return test.assert_true(rejects(shared.get()[:], matrix_model.ModelError.Envelope(envelope.IccError.Signature)) && match (read(input[:])) { Ok(value) => same(value.matrix[:], data.matrix[:]), _ => false });
+  return test.assert_true(rejects(shared.get()[:], matrix_model.ModelError.Envelope(envelope.IccError.Signature)) && match read(input[:]) { Ok(value) => same(value.matrix[:], data.matrix[:]), _ => false });
 }
 
 function order_and_sign(): test.TestOutcome {
@@ -245,7 +245,7 @@ function order_and_sign(): test.TestOutcome {
     let Ok(value) = read(put32(put32(signed, 12, 1935896178i64), 64, intent as i64)) else {
       return test.fail("unordered entries and all header preferences");
     };
-    if (value.matrix[0] != -2147483648 || value.matrix[3] != 2147483647 || value.matrix[6] != -1 || value.requested_intent != envelope.Intent.Relative || value.info.device_class != envelope.DeviceClass.Input) {
+    if value.matrix[0] != -2147483648 || value.matrix[3] != 2147483647 || value.matrix[6] != -1 || value.requested_intent != envelope.Intent.Relative || value.info.device_class != envelope.DeviceClass.Input {
       return test.fail("signed raw columns without adaptation or clipping");
     }
   }

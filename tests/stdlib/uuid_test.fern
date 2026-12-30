@@ -40,20 +40,20 @@ function test_v7_version(): test.TestOutcome {
 }
 
 function test_nil(): test.TestOutcome {
-  if (uuid.NIL != "00000000-0000-0000-0000-000000000000") {
+  if uuid.NIL != "00000000-0000-0000-0000-000000000000" {
     return test.fail("nil value");
   }
-  if (!uuid.is_nil(uuid.NIL)) {
+  if !uuid.is_nil(uuid.NIL) {
     return test.fail("is_nil on nil");
   }
   return test.assert_false(uuid.is_nil(uuid.v4()));
 }
 
 function test_version_extract(): test.TestOutcome {
-  if (!has_version(uuid.v4(), 4)) {
+  if !has_version(uuid.v4(), 4) {
     return test.fail("v4");
   }
-  if (!has_version(uuid.v7(), 7)) {
+  if !has_version(uuid.v7(), 7) {
     return test.fail("v7");
   }
   return test.assert_true(has_version(uuid.NIL, 0));

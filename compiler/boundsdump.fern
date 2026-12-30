@@ -10,7 +10,7 @@ import "./util";
 
 // Whether the build writes the graphs.
 pub function wanted(): bool {
-  return match (util.debug_env("FERN_DEBUG_TV_DUMP", "FERN_TV_DUMP")) { Some(want) => want == "bounds", None => false };
+  return match util.debug_env("FERN_DEBUG_TV_DUMP", "FERN_TV_DUMP") { Some(want) => want == "bounds", None => false };
 }
 
 // The accesses that have less of a check in `after` than in `before`.
@@ -18,7 +18,7 @@ pub function weakened(before: ssasem.Func, after: ssasem.Func): i32[] {
   let imm = util.minus_ones(after.values.len());
   for blk in before.graph.blocks {
     for ins in blk.insts {
-      if (element_access(ins)) {
+      if element_access(ins) {
         imm = imm.with(ins.result, ins.imm);
       }
     }
@@ -26,7 +26,7 @@ pub function weakened(before: ssasem.Func, after: ssasem.Func): i32[] {
   let out: i32[] = [];
   for blk in after.graph.blocks {
     for ins in blk.insts {
-      if (element_access(ins) && ins.imm != 0 && ins.imm != ssasem.check_only() && imm[ins.result] != ins.imm) {
+      if element_access(ins) && ins.imm != 0 && ins.imm != ssasem.check_only() && imm[ins.result] != ins.imm {
         out = out.append(ins.result);
       }
     }
@@ -38,7 +38,7 @@ pub function weakened(before: ssasem.Func, after: ssasem.Func): i32[] {
 // nothing when there is no claim. `facts` has the lines of the facts that
 // `pass` takes from other functions.
 pub function dump(pass: string, f: ssasem.Func, claims: i32[], facts: string): () {
-  if (claims.len() > 0) {
+  if claims.len() > 0 {
     let claimed = __alloc_bool(f.values.len());
     for v in claims {
       claimed = claimed.with(v, true);
@@ -56,11 +56,11 @@ function graph_text(f: ssasem.Func, claimed: bool[], facts: string): string {
   for blk in f.graph.blocks {
     out = out.append("block " + n(blk.id) + " " + list(blk.preds) + "\n");
     for ins in blk.insts {
-      let ty = if (ins.result >= 0 && ins.result < f.values.len()) { type_code(f.values[ins.result]) } else { "-" };
-      let mark = if (element_access(ins) && claimed[ins.result]) { "!" } else { "." };
+      let ty = if ins.result >= 0 && ins.result < f.values.len() { type_code(f.values[ins.result]) } else { "-" };
+      let mark = if element_access(ins) && claimed[ins.result] { "!" } else { "." };
       let named = ins.kind_tag == ssa.CONST_INT || ins.kind_tag == ssa.CONST_I64 || ins.kind_tag == ssasem.call() || element_access(ins);
-      let text = if (named && ins.str != "") { ins.str } else { "-" };
-      out = out.append(mark + " " + n(ins.kind_tag) + " " + n(ins.result) + " " + ty + " " + (if (ins.op == ast.NoOp) { "none" } else { ast.binary_text(ins.op) }) + " " + n(ins.imm) + " " + list(ins.args) + " " + text + "\n");
+      let text = if named && ins.str != "" { ins.str } else { "-" };
+      out = out.append(mark + " " + n(ins.kind_tag) + " " + n(ins.result) + " " + ty + " " + (if ins.op == ast.NoOp { "none" } else { ast.binary_text(ins.op) }) + " " + n(ins.imm) + " " + list(ins.args) + " " + text + "\n");
     }
     let t = blk.term;
     out = out.append("term " + ssa.term_name(t.kind_tag) + " " + n(t.cond) + " " + n(t.target) + " " + n(t.t) + " " + n(t.f) + " " + n(t.value) + " " + list(t.targets) + "\n");
@@ -74,7 +74,7 @@ function n(x: i32): string {
 
 // `xs` with a comma after each number, or `-`.
 function list(xs: i32[]): string {
-  return if (xs.len() == 0) { "-" } else { xs.map(n).join(",") };
+  return if xs.len() == 0 { "-" } else { xs.map(n).join(",") };
 }
 
 // The type of a value as the prover reads it: an integer type by its name,
@@ -82,7 +82,7 @@ function list(xs: i32[]): string {
 // and `o` for each other type.
 function type_code(t: typeinfo.Type): string {
   if let TypeI32(i) = t {
-    return if (i.is_char) { "char" } else { (if (i.unsigned) { "u" } else { "i" }) + n(i.width) };
+    return if i.is_char { "char" } else { (if i.unsigned { "u" } else { "i" }) + n(i.width) };
   }
   if let TypeBool(_) = t {
     return "b";

@@ -3,7 +3,7 @@ enum Tok { Ident(string), Eof }
 function build(n: i32): i32 {
   let xs: Tok[] = [];
   let i = 0;
-  while (i < n) {
+  while i < n {
     let t = "tok" + slice_unchecked("abcdefghij", 0, i % 10 + 1);
     xs = xs.append(Ident(t));
     i += 1;
@@ -14,7 +14,7 @@ function build(n: i32): i32 {
 function main(): i32 {
   let acc = 0;
   let r = 0;
-  while (r < 2) {
+  while r < 2 {
     acc += build(5000);
     r += 1;
   }

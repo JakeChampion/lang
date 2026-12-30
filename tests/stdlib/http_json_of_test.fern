@@ -6,7 +6,7 @@ import "std/json";
 struct User { id: i32, name: string, admin: bool }
 
 function header(resp: HttpResponse, name: string): string {
-  match (resp.headers.get(name)) {
+  match resp.headers.get(name) {
     Some(v) => {
       return v;
     },

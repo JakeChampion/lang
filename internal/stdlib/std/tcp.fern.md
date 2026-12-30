@@ -67,7 +67,7 @@ pub function listen(iface: ip.Interface, port: i32, iss: u32): Listener {
 pub function (l: Listener) active(): i32 {
   let n = 0;
   for c in l.connections {
-    if (!c.is_closed()) {
+    if !c.is_closed() {
       n += 1;
     }
   }
@@ -97,14 +97,14 @@ pub enum Event { Accepted(ConnectionId), Data(ConnectionId, u8[]), Finished(Conn
 <<receiving>>=
 pub function (l: Listener) poll(now: i64): (Listener, Event[]) {
   let events: Event[] = [];
-  while (true) {
+  while true {
     let Some(p) = l.iface.poll() else {
       break;
     };
     let Tcp(s) = p else {
       continue;
     };
-    if (s.port != l.port) {
+    if s.port != l.port {
       continue;
     }
     let (delivered, found) = l.deliver(s, now);
@@ -124,14 +124,14 @@ pub function (l: Listener) deliver(s: conn.Segment, now: i64): (Listener, Event[
   let events: Event[] = [];
   for id in 0..CONNECTIONS {
     let before = l.connections[id];
-    if (!before.is_closed() && before.matches(s)) {
+    if !before.is_closed() && before.matches(s) {
       let (after, out) = before.receive(s, now);
       l.send_all(out);
       return l.replace(ConnectionId { slot: id }, before, after);
     }
   }
   for id in 0..CONNECTIONS {
-    if (l.connections[id].is_closed()) {
+    if l.connections[id].is_closed() {
       let Some(accepted) = conn.accept(s, l.iss, now) else {
         break;
       };
@@ -140,7 +140,7 @@ pub function (l: Listener) deliver(s: conn.Segment, now: i64): (Listener, Event[
       return (Listener { ...l, connections: l.connections.with(id, c), iss: l.iss + 64000 as u32 }, events);
     }
   }
-  match (conn.reset(s)) {
+  match conn.reset(s) {
     Some(r) => {
       let sent = l.iface.send_tcp(r);
     },
@@ -153,19 +153,19 @@ pub function (l: Listener) deliver(s: conn.Segment, now: i64): (Listener, Event[
 function (l: Listener) replace(id: ConnectionId, before: conn.Connection, after: conn.Connection): (Listener, Event[]) {
   let events: Event[] = [];
   let known = !before.state.eq(SynReceived);
-  if (before.state.eq(SynReceived) && after.state.eq(Established)) {
+  if before.state.eq(SynReceived) && after.state.eq(Established) {
     events = events.append(Accepted(id));
     known = true;
   }
-  if (after.received.len() > 0) {
+  if after.received.len() > 0 {
     let (read, data) = after.read();
     after = read;
     events = events.append(Data(id, data));
   }
-  if (known && !before.finished() && after.finished()) {
+  if known && !before.finished() && after.finished() {
     events = events.append(Finished(id));
   }
-  if (known && !before.is_closed() && after.is_closed()) {
+  if known && !before.is_closed() && after.is_closed() {
     events = events.append(Closed(id));
   }
   return (Listener { ...l, connections: l.connections.with(id.slot, after) }, events);
@@ -190,7 +190,7 @@ function (l: Listener) flush(now: i64): (Listener, Event[]) {
   let events: Event[] = [];
   for id in 0..CONNECTIONS {
     let before = l.connections[id];
-    if (before.is_closed()) {
+    if before.is_closed() {
       continue;
     }
     let (after, out) = before.transmit(now);

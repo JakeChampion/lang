@@ -13,22 +13,22 @@ function evaluate(numerator: i32, input: f64): Result[f64, parametric_eval.EvalE
 }
 
 function exact(result: Result[f64, parametric_eval.EvalError], expected: f64): bool {
-  return match (result) { Ok(value) => f64_bits(value) == f64_bits(expected), _ => false };
+  return match result { Ok(value) => f64_bits(value) == f64_bits(expected), _ => false };
 }
 
 function close(result: Result[f64, parametric_eval.EvalError], expected: f64): bool {
-  return match (result) { Ok(value) => (value - expected).abs() <= 1e-12, _ => false };
+  return match result { Ok(value) => (value - expected).abs() <= 1e-12, _ => false };
 }
 
 function identities(): test.TestOutcome {
   for input in [-0.0, 0.0, f64_from_bits(1), f64_from_bits(0x0010000000000000), 0.25, 0.5, f64_from_bits(0x3fefffffffffffff), 1.0] {
-    if (!exact(evaluate(65536, input), input)) {
+    if !exact(evaluate(65536, input), input) {
       return test.fail("power inverse identity bits");
     }
   }
   for numerator in [1, 2, 65535, 65536, 65537, 131072, 2147483647] {
     for endpoint in [-0.0, 0.0, 1.0] {
-      if (!exact(evaluate(numerator, endpoint), endpoint)) {
+      if !exact(evaluate(numerator, endpoint), endpoint) {
         return test.fail("power inverse endpoint bits");
       }
     }
@@ -44,7 +44,7 @@ function exponent_domain(): test.TestOutcome {
   let smallest = f64_from_bits(1);
   for numerator in [1, 2, 3, 65535, 65536, 65537, 2147483646, 2147483647] {
     for input in [smallest, f64_from_bits(0x0010000000000000), 0.5, f64_from_bits(0x3fefffffffffffff)] {
-      if (match (evaluate(numerator, input)) { Ok(value) => !value.is_finite() || value < 0.0 || value > 1.0, _ => true }) {
+      if match evaluate(numerator, input) { Ok(value) => !value.is_finite() || value < 0.0 || value > 1.0, _ => true } {
         return test.fail("full positive raw exponent domain");
       }
     }
@@ -71,12 +71,12 @@ function admission(): test.TestOutcome {
       polls.set(polls.get() + 1);
       return true;
     });
-    if (polls.get() != 0 || match (result) { Err(actual) => actual != error, _ => true }) {
+    if polls.get() != 0 || match result { Err(actual) => actual != error, _ => true } {
       return test.fail("power inverse admission before callbacks");
     }
   }
   for input in [-0.1, 1.1, f64_from_bits(0x7ff0000000000000), -f64_from_bits(0x7ff0000000000000), f64_from_bits(0x7ff8000000000000)] {
-    if (match (evaluate(65536, input)) { Err(parametric_eval.EvalError.Input) => false, _ => true }) {
+    if match evaluate(65536, input) { Err(parametric_eval.EvalError.Input) => false, _ => true } {
       return test.fail("power inverse finite input");
     }
   }
@@ -90,11 +90,11 @@ function cancellation(): test.TestOutcome {
       polls.set(polls.get() + 1);
       return polls.get() == stop;
     });
-    if (stop < 3) {
-      if (polls.get() != stop || match (result) { Err(parametric_eval.EvalError.Cancelled) => false, _ => true }) {
+    if stop < 3 {
+      if polls.get() != stop || match result { Err(parametric_eval.EvalError.Cancelled) => false, _ => true } {
         return test.fail("power inverse every cancellation poll");
       }
-    } else if (polls.get() != 2 || !exact(result, 0.5)) {
+    } else if polls.get() != 2 || !exact(result, 0.5) {
       return test.fail("power inverse final poll");
     }
   }

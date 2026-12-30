@@ -148,9 +148,9 @@ constructs):
   and registers the helper FuncSigs. For `for x in body()` with `Stream[u8]`:
   ```
   let __h: i32 = body$open();              // per-import: raw lower → readable handle
-  while (true) {
+  while true {
       let __v: i32 = __stream_next_u8(__h); // read 1 + await; element (0..255) or -1 at EOF
-      if (__v < 0) { break; }
+      if __v < 0 { break; }
       let x: u8 = __v as u8;
       BODY                                  // real loop ⇒ break/continue/return work
   }

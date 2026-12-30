@@ -77,10 +77,10 @@ struct Opts { version: bool, pq: bool, convert: bool, output: string }
 function options(flags: goflag.Flag[]): Opts {
   let o = Opts { version: false, pq: false, convert: false, output: "" };
   for f in flags {
-    o = match (f) {
-      goflag.BoolFlag(name, v) => if (name == "y") {
+    o = match f {
+      goflag.BoolFlag(name, v) => if name == "y" {
         Opts { ...o, convert: v }
-      } else if (name == "pq") {
+      } else if name == "pq" {
         Opts { ...o, pq: v }
       } else {
         Opts { ...o, version: v }
@@ -93,13 +93,13 @@ function options(flags: goflag.Flag[]): Opts {
 
 // age-keygen -y: the recipient of each key of the identity file.
 function convert(input: Reader, name: string): Result[string, string] {
-  let content = match (keys.read_all(input, name)) {
+  let content = match keys.read_all(input, name) {
     Ok(b) => b,
     Err(why) => {
       return Err("failed to parse input: failed to read identities file: " + why);
     },
   };
-  let found = match (keys.parse_identities(content)) {
+  let found = match keys.parse_identities(content) {
     Ok(ks) => ks,
     Err(why) => {
       return Err("failed to parse input: " + why);
@@ -120,15 +120,15 @@ function created(): string {
 
 // The recipient and the secret key line of a new key pair.
 function new_key(pq: bool): Result[(string, string), string] {
-  if (pq) {
+  if pq {
     let seed = rand.bytes(32);
     __ct_secret(seed);
-    return match (hpke.mlkem768x25519_key(seed)) {
+    return match hpke.mlkem768x25519_key(seed) {
       Ok(k) => Ok((keys.hybrid_recipient_text(k.public_key), keys.hybrid_secret_text(seed))),
       Err(e) => Err("internal error: " + e.message()),
     };
   }
-  return match (keys.key_of(rand.bytes(32))) {
+  return match keys.key_of(rand.bytes(32)) {
     Ok(k) => Ok((keys.recipient_text(k.public), keys.secret_text(k.scalar))),
     Err(why) => Err("internal error: " + why),
   };
@@ -142,19 +142,19 @@ function write_error(out_name: string, e: IoError): string {
 // A new key pair. The public key goes to the standard error too when out is
 // not a terminal.
 function generate(out: Writer, out_name: string, pq: bool): Option[string] {
-  match (out.stat()) {
+  match out.stat() {
     Ok(st) => {
-      if (st.is_file && (st.mode & 4u32) != 0u32) {
+      if st.is_file && (st.mode & 4u32) != 0u32 {
         eprint("age-keygen: warning: writing secret key to a world-readable file");
       }
     },
     Err(_) => {}
   }
-  let (recipient, secret) = match (new_key(pq)) {
+  let (recipient, secret) = match new_key(pq) {
     Ok(k) => k,
     Err(why) => { return Some(why); },
   };
-  if (!out.isatty()) {
+  if !out.isatty() {
     eprint("Public key: " + recipient);
   }
   let text_out = f"# created: {created()}\n# public key: {recipient}\n{secret}\n";
@@ -166,10 +166,10 @@ function generate(out: Writer, out_name: string, pq: bool): Option[string] {
 
 // The input: the standard input for "" and "-".
 function open_input(name: string): Result[Reader, string] {
-  if (name == "" || name == "-") {
+  if name == "" || name == "-" {
     return Ok(stdin());
   }
-  return match (open_reader(name)) {
+  return match open_reader(name) {
     Ok(r) => Ok(r),
     Err(e) => Err(f"failed to open input file {q(name)}: open {name}: {text.errno_text(e)}"),
   };
@@ -177,7 +177,7 @@ function open_input(name: string): Result[Reader, string] {
 
 // The output: the standard output, or a new file.
 function output(path: string): Result[Writer, string] {
-  if (path == "") {
+  if path == "" {
     return Ok(stdout());
   }
   return keys.create(path);
@@ -185,15 +185,15 @@ function output(path: string): Result[Writer, string] {
 
 // The recipients of -y, read before the output opens, as age-keygen does.
 function converted(inputs: string[]): Result[string, string] {
-  let name = if (inputs.len() > 0) { inputs[0] } else { "" };
-  let shown = if (name == "" || name == "-") { "/dev/stdin" } else { name };
+  let name = if inputs.len() > 0 { inputs[0] } else { "" };
+  let shown = if name == "" || name == "-" { "/dev/stdin" } else { name };
   return convert(open_input(name)?, shown);
 }
 
 // The work of age-keygen after the flags, or its message.
 // The text of -y, or "" for a new key pair.
 function recipients_text(o: Opts, inputs: string[]): Result[string, string] {
-  if (!o.convert) {
+  if !o.convert {
     return Ok("");
   }
   return converted(inputs);
@@ -201,51 +201,51 @@ function recipients_text(o: Opts, inputs: string[]): Result[string, string] {
 
 // Writes the recipients of -y, or a new key pair.
 function write_out(o: Opts, out: Writer, recipients: string): Option[string] {
-  let out_name = if (o.output == "") { "/dev/stdout" } else { o.output };
-  if (!o.convert) {
+  let out_name = if o.output == "" { "/dev/stdout" } else { o.output };
+  if !o.convert {
     return generate(out, out_name, o.pq);
   }
-  return match (out.write(recipients)) {
+  return match out.write(recipients) {
     Ok(_) => None,
     Err(e) => Some(write_error(out_name, e)),
   };
 }
 
 function work(o: Opts, inputs: string[]): Option[string] {
-  let recipients = match (recipients_text(o, inputs)) {
+  let recipients = match recipients_text(o, inputs) {
     Ok(s) => s,
     Err(why) => {
       return Some(why);
     },
   };
-  let out = match (output(o.output)) {
+  let out = match output(o.output) {
     Ok(w) => w,
     Err(why) => {
       return Some(why);
     },
   };
   let failed = write_out(o, out, recipients);
-  if (failed.is_some() || o.output == "") {
+  if failed.is_some() || o.output == "" {
     return failed;
   }
-  return match (out.close()) {
+  return match out.close() {
     Ok(_) => None,
     Err(e) => Some(f"failed to close output file {q(o.output)}: {text.errno_text(e)}"),
   };
 }
 
 function run(o: Opts, inputs: string[]): i32 {
-  if (o.version) {
+  if o.version {
     print("v1.3.2");
     return 0;
   }
-  if (inputs.len() != 0 && !o.convert || inputs.len() > 1 && o.convert) {
+  if inputs.len() != 0 && !o.convert || inputs.len() > 1 && o.convert {
     return fail("too many arguments");
   }
-  if (o.pq && o.convert) {
+  if o.pq && o.convert {
     return fail("-pq cannot be used with -y");
   }
-  return match (work(o, inputs)) {
+  return match work(o, inputs) {
     Some(why) => fail(why),
     None => 0,
   };
@@ -253,7 +253,7 @@ function run(o: Opts, inputs: string[]): i32 {
 
 function main(): i32 {
   let argv = args();
-  match (goflag.parse(NAMES, array.slice(argv, 1, argv.len()))) {
+  match goflag.parse(NAMES, array.slice(argv, 1, argv.len())) {
     goflag.Help => {
       eprint(USAGE.join("\n"));
       return 0;

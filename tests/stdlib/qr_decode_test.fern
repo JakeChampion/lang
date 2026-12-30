@@ -202,7 +202,7 @@ function modules_of(rows: string[]): bool[] {
 }
 
 function mode_name(m: qr.Mode): string {
-  return match (m) {
+  return match m {
     qr.Numeric => "N",
     qr.Alphanumeric => "A",
     qr.Byte => "B",
@@ -211,7 +211,7 @@ function mode_name(m: qr.Mode): string {
 }
 
 function level_name(e: qr.Ecc): string {
-  return match (e) {
+  return match e {
     qr.Low => "L",
     qr.Medium => "M",
     qr.Quartile => "Q",
@@ -220,7 +220,7 @@ function level_name(e: qr.Ecc): string {
 }
 
 function fnc1_name(f: qr.Fnc1): string {
-  return match (f) {
+  return match f {
     qr.Off => "",
     qr.Gs1 => " gs1",
     qr.Application(n) => f" application {n}",
@@ -234,7 +234,7 @@ function message_text(m: qr.Message): string {
   for s in m.segments {
     parts = parts.append(mode_name(s.mode) + f":{s.eci}:" + hex.encode(s.bytes));
   }
-  let append = match (m.append) {
+  let append = match m.append {
     Some(a) => f" append {a.index}/{a.total}/{a.parity}",
     None => "",
   };
@@ -244,7 +244,7 @@ function message_text(m: qr.Message): string {
 // The version, the level, the mask and the message of a reading, or the
 // text of the error.
 function reading_text(r: Result[qr.Reading, qr.QrError]): string {
-  return match (r) {
+  return match r {
     Ok(got) => f"{got.version}" + level_name(got.ecc) + f" mask {got.mask} fixed {got.corrected} mirrored {got.mirrored}: " + message_text(got.message),
     Err(e) => e.message(),
   };
@@ -258,7 +258,7 @@ function body(reading: string): string {
 function read_rows(rows: string[]): string {
   let modules = modules_of(rows);
   let size = 21;
-  while (size * size < modules.len()) {
+  while size * size < modules.len() {
     size += 4;
   }
   return reading_text(qr.decode(size, modules));
@@ -289,7 +289,7 @@ function test_bad_streams(): test.TestOutcome {
   for entry in BAD_STREAMS {
     let name = entry.before(":").unwrap_or("");
     let got = read_rows([entry.after(":").unwrap_or("")]);
-    if (got != "qr: the data of the symbol is not valid") {
+    if got != "qr: the data of the symbol is not valid" {
       return test.fail(name + ": " + got);
     }
   }
@@ -308,7 +308,7 @@ function sample(seed: i32, n: i32): u8[] {
 }
 
 function level(k: i32): qr.Ecc {
-  return match (k) {
+  return match k {
     0 => qr.Low,
     1 => qr.Medium,
     2 => qr.Quartile,
@@ -327,7 +327,7 @@ function test_each_version(): test.TestOutcome {
     };
     let want = f"{v}" + level_name(ecc) + f" mask {v % 8} fixed 0 mirrored false: B:-1:" + hex.encode(data);
     let got = reading_text(c.read());
-    if (got != want) {
+    if got != want {
       return test.fail(f"version {v}: " + got.before(": ").unwrap_or(got));
     }
   }
@@ -409,7 +409,7 @@ function version_for(mode: qr.Mode, unit: u8[], n: i32): i32 {
   let Ok(got) = c.read() else {
     return -1;
   };
-  return if (hex.encode(got.message.bytes()) == hex.encode(bytes)) { c.version } else { -1 };
+  return if hex.encode(got.message.bytes()) == hex.encode(bytes) { c.version } else { -1 };
 }
 
 // The capacities of table 7 of ISO/IEC 18004 for versions 1 and 40 at
@@ -510,7 +510,7 @@ function test_heavy_damage(): test.TestOutcome {
       spots = spots.append((9 + (x >> 8) % 12, 9 + (x >> 16) % 12));
     }
     let got = reading_text(qr.decode(c.size, flipped(c, spots)));
-    if (got != "qr: the symbol has more errors than its level corrects") {
+    if got != "qr: the symbol has more errors than its level corrects" {
       return test.fail(f"round {round}: " + got);
     }
   }
@@ -596,7 +596,7 @@ function test_bad_size(): test.TestOutcome {
 }
 
 function encode_error(m: qr.Message): string {
-  return match (qr.encode_message(m, qr.Low, 1, 40, -1)) {
+  return match qr.encode_message(m, qr.Low, 1, 40, -1) {
     Ok(_) => "a symbol",
     Err(e) => e.message(),
   };
@@ -637,12 +637,12 @@ function test_messages_that_do_not_encode(): test.TestOutcome {
   let gs_gs = qr.Message { segments: [qr.segment(qr.Byte, []), qr.segment(qr.Alphanumeric, [29u8, 29u8])], fnc1: qr.Application(1), append: None };
   segments = segments.append(encode_error(gs_percent)).append(encode_error(gs_gs));
   for s in segments {
-    if (s != bad) {
+    if s != bad {
       return test.assert_eq(s, bad);
     }
   }
   for h in headers {
-    if (h != header) {
+    if h != header {
       return test.assert_eq(h, header);
     }
   }

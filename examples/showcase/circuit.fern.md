@@ -34,9 +34,9 @@ The other gates implement their truth tables directly. The fip annotation requir
 pub fip function gate(kind: i32, a: i32, b: i32, previous: i32): i32 {
   let x = a & 1;
   let y = b & 1;
-  match (kind) {
+  match kind {
     0 => {
-      if (y == 1) {
+      if y == 1 {
         return x;
       }
       return previous & 1;
@@ -91,11 +91,11 @@ pub function alu(operation: i32, a: i32, b: i32): i32 {
     let y = b >> bit & 1;
     let xor = gate(5, x, y, 0);
     let next_carry = gate(4, gate(3, x, y, 0), gate(3, xor, carry, 0), 0);
-    let value = match (operation) { 3 => xor, 4 => gate(3, x, y, 0), _ => gate(5, xor, carry, 0) };
+    let value = match operation { 3 => xor, 4 => gate(3, x, y, 0), _ => gate(5, xor, carry, 0) };
     result |= value << bit;
     carry = next_carry;
   }
-  if (operation != 2) {
+  if operation != 2 {
     carry = 0;
   }
   return result | carry << 4;
@@ -117,7 +117,7 @@ pub function cpu(instruction: i32, accumulator: i32, pc: i32): i32 {
   let value = accumulator & 15;
   let next = pc + 1 & 15;
   let flags = 0;
-  match (operation) {
+  match operation {
     1 => {
       value = operand;
     },
@@ -127,7 +127,7 @@ pub function cpu(instruction: i32, accumulator: i32, pc: i32): i32 {
       flags = (output >> 4 & 1) << 10;
     },
     5 => {
-      if (value == 0) {
+      if value == 0 {
         next = operand;
       }
     },

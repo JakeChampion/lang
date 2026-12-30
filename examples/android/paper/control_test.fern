@@ -27,7 +27,7 @@ const EPOCH: i64 = 1755810360000;
 function installed(dir: string): paper.Entry[] {
   let out = base_apps();
   for line in testkit.read_text(dir + "/extra").split("\n") {
-    if (line.len() > 0) {
+    if line.len() > 0 {
       out = out.append(paper.entry("test." + line.to_lower(), "Main", line.to_owned(), ""));
     }
   }
@@ -58,7 +58,7 @@ function keys(dir: string): string[] {
 // holds a line "name=value" for each property.
 function prop(dir: string, name: string): string {
   for line in testkit.read_text(dir + "/props").split("\n") {
-    if (line.starts_with(name + "=")) {
+    if line.starts_with(name + "=") {
       return line.drop(name.len() + 1).to_owned();
     }
   }
@@ -93,16 +93,16 @@ function log_line(dir: string, line: string): () {
 // number of passes, and how much of the top pass shows.
 function frame_line(passes: scene.Pass[]): string {
   let top = passes[passes.len() - 1];
-  if (passes.len() == 1) {
+  if passes.len() == 1 {
     return "1";
   }
-  if (top.alpha <= 0.0) {
+  if top.alpha <= 0.0 {
     return "2 none";
   }
-  if (top.alpha >= 1.0) {
+  if top.alpha >= 1.0 {
     return "2 full";
   }
-  if (top.dy > 0) {
+  if top.dy > 0 {
     return "2 mid";
   }
   return "2 mid, not moved";
@@ -120,7 +120,7 @@ function fake(dir: string, now: i64): control.Device {
     size: (window: usize): (i32, i32) => (W, H),
     wallpaper: (w: i32): worker.Worker[draw.Image] => worker.spawn((): draw.Image => {
       // A test holds the worker with the file "hold" in `dir`.
-      while (testkit.read_text(dir + "/hold").len() > 0) {
+      while testkit.read_text(dir + "/hold").len() > 0 {
         clock.sleep_millis(1i64);
       }
       return ui_test.wallpaper(w);
@@ -146,9 +146,9 @@ function fake(dir: string, now: i64): control.Device {
     // of the result, then one letter for each number up to the request.
     stop_ask: (pkg: string, what: string, seq: i32): () => {
       let r = control.PRESS_DONE;
-      if (paper.has(testkit.read_text(dir + "/absent").split("\n"), pkg)) {
+      if paper.has(testkit.read_text(dir + "/absent").split("\n"), pkg) {
         r = control.PRESS_NONE;
-      } else if (paper.has(testkit.read_text(dir + "/off").split("\n"), pkg)) {
+      } else if paper.has(testkit.read_text(dir + "/off").split("\n"), pkg) {
         r = control.PRESS_OFF;
       } else {
         log_line(dir, what + " " + pkg);
@@ -245,7 +245,7 @@ function opened(dir: string): Run {
 
 function find(r: Run, act: string): scene.Node {
   for n in r.s.nodes {
-    if (n.tap.name == act || n.long.name == act) {
+    if n.tap.name == act || n.long.name == act {
       return n;
     }
   }
@@ -348,7 +348,7 @@ function test_letter_index_jumps(): test.TestOutcome {
 // The place in `apps` of the first app of `letter`.
 function first_of(apps: paper.Entry[], letter: string): i32 {
   for i in 0..apps.len() {
-    if (ui.letter_of(apps[i].label) == letter) {
+    if ui.letter_of(apps[i].label) == letter {
       return i;
     }
   }
@@ -386,18 +386,18 @@ function test_search_hidden_apps_setting(): test.TestOutcome {
   let r = swipe(shown("hidden-search"), 2000, 900);
   r = tap(long(r, "menu:" + key), "hide");
   r = settings_from_drawer(r);
-  if (find(r, "search-hidden").say != "Search hidden apps: on") {
+  if find(r, "search-hidden").say != "Search hidden apps: on" {
     return test.fail("the setting must show that search includes hidden apps");
   }
   r = tap(r, "search-hidden");
   let saved = paper.parse_settings(testkit.read_text(r.dir + "/" + control.SETTINGS_FILE));
   r = at(swipe(r, 2000, 900), 20, android.Text("spot"));
-  if (saved.search_hidden || find(r, "open:" + key).y != -100 || logged(r) != "") {
+  if saved.search_hidden || find(r, "open:" + key).y != -100 || logged(r) != "" {
     return test.fail("a hidden app must stay out of search results when the setting is off");
   }
   r = at(r, 20, android.TextAction(android.ACTION_GO));
   r = settings_from_drawer(r);
-  if (find(r, "search-hidden").say != "Search hidden apps: off") {
+  if find(r, "search-hidden").say != "Search hidden apps: off" {
     return test.fail("the setting must show that search excludes hidden apps");
   }
   r = tap(r, "search-hidden");
@@ -425,7 +425,7 @@ function test_unlimited_home_apps(): test.TestOutcome {
   }
   let shown_all = true;
   for k in keys(r.dir) {
-    if (find(r, "open:" + k).y == -100) {
+    if find(r, "open:" + k).y == -100 {
       shown_all = false;
     }
   }
@@ -473,7 +473,7 @@ function int_of(s: string): i32 {
 function access_item(r: Run, text: string): (i32, i32) {
   for line in testkit.read_text(r.dir + "/access").split("\n") {
     let parts = line.split(" ");
-    if (parts.len() >= 3 && line.drop(parts[0].len() + 1).starts_with(text)) {
+    if parts.len() >= 3 && line.drop(parts[0].len() + 1).starts_with(text) {
       return (int_of(parts[0]), int_of(parts[parts.len() - 1]));
     }
   }
@@ -585,7 +585,7 @@ function test_frame_overlay(): test.TestOutcome {
   let plain = slide_at_60hz(shown("no-overlay"));
   let sixty = 0;
   for t in r.s.frames.times {
-    if (t == 16000000i64) {
+    if t == 16000000i64 {
       sixty += 1;
     }
   }
@@ -636,7 +636,7 @@ function test_wallpaper_from_worker(): test.TestOutcome {
   let first = r.s.wall.width.to_string() + " " + r.s.wall_job.is_some().to_string() + " " + (control.timeout(r.s, r.now) <= 20).to_string();
   let released = write_file(dir + "/hold", "");
   let steps = 0;
-  while (r.s.wall_job.is_some() && steps < 3000) {
+  while r.s.wall_job.is_some() && steps < 3000 {
     clock.sleep_millis(10i64);
     r = at(r, 10, android.Tick);
     steps += 1;
@@ -743,7 +743,7 @@ function test_rotate_setting(): test.TestOutcome {
 function walled(own r: Run): Run {
   let t = r;
   let steps = 0;
-  while (t.s.wall_job.is_some() && steps < 3000) {
+  while t.s.wall_job.is_some() && steps < 3000 {
     clock.sleep_millis(10i64);
     t = at(t, 10, android.Tick);
     steps += 1;
@@ -775,12 +775,12 @@ function test_hidden_app_sleeps(): test.TestOutcome {
 function ticks(own r: Run, ms: i64): Run {
   let t = r;
   let left = ms;
-  while (left > 0i64) {
+  while left > 0i64 {
     t = at(t, 120, android.Tick);
     let answer = testkit.read_text(t.dir + "/answer");
-    if (answer.len() > 0) {
+    if answer.len() > 0 {
       let cleared = write_file(t.dir + "/answer", "");
-      let r = if (answer.starts_with("1")) { control.PRESS_DONE } else if (answer.starts_with("2")) { control.PRESS_OFF } else { control.PRESS_NONE };
+      let r = if answer.starts_with("1") { control.PRESS_DONE } else if answer.starts_with("2") { control.PRESS_OFF } else { control.PRESS_NONE };
       t = at(t, 0, android.Posted(control.KIND_PRESS, (answer.len() - 1 << 8 | r) as usize));
     }
     left -= 120i64;

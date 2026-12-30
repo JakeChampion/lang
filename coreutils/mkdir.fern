@@ -56,7 +56,7 @@ function plan_mode(c: mode.Changes, mask: i32): Plan {
   let a = c.adjust(mode.s_irwxugo(), true, mask);
   let bits = a.mentioned | a.mode & mode.setid_bits();
   let special = mode.setid_bits() + mode.s_isvtx();
-  if ((a.mode & special) == 0 && !a.touches_setid) {
+  if (a.mode & special) == 0 && !a.touches_setid {
     return Plan { create: a.mode, finish: a.mode, bits: bits };
   }
   let held = a.mode & mode.complement(mode.w_group_other());
@@ -64,7 +64,7 @@ function plan_mode(c: mode.Changes, mask: i32): Plan {
 }
 
 function finish_mode(p: Plan, got: i32): Option[i32] {
-  if (((got ^ p.finish) & p.bits) == 0) {
+  if ((got ^ p.finish) & p.bits) == 0 {
     return None;
   }
   return Some(p.finish | got & mode.all_bits() & mode.complement(p.bits));
@@ -77,7 +77,7 @@ function ancestor_mode(mask: i32): i32 {
 struct Out { s: gnu.Stdio, ok: bool }
 
 function announce(o: Out, verbose: bool, dir: string): Out {
-  if (!verbose) {
+  if !verbose {
     return o;
   }
   return Out { ...o, s: o.s.fwrite(gnu.prog() + ": created directory " + gnu.quotea(dir) + "\n") };
@@ -94,7 +94,7 @@ function cannot_create(o: Out, dir: string, text: string): Out {
 struct Cfg { plan: Plan, ancestor: i32, parents: bool, verbose: bool }
 
 function enterable(dir: string): Option[IoError] {
-  match (stat(dir + "/.")) {
+  match stat(dir + "/.") {
     Ok(_) => {
       return None;
     },
@@ -106,22 +106,22 @@ function enterable(dir: string): Option[IoError] {
 
 function make_ancestor(o0: Out, cfg: Cfg, prefix: string): (Out, bool) {
   let o = o0;
-  match (create_dir(prefix, cfg.ancestor)) {
+  match create_dir(prefix, cfg.ancestor) {
     Ok(_) => {
       return (announce(o, cfg.verbose, prefix), true);
     },
     Err(e) => {
       let text = gnu.io_error_text(e);
-      if (errno.of(e) != errno.EEXIST) {
+      if errno.of(e) != errno.EEXIST {
         return (cannot_create(o, prefix, text), false);
       }
-      match (enterable(prefix)) {
+      match enterable(prefix) {
         None => {
           return (o, true);
         },
         Some(e2) => {
           let t2 = gnu.io_error_text(e2);
-          if (errno.of(e2) == errno.ENOENT) {
+          if errno.of(e2) == errno.ENOENT {
             t2 = text;
           }
           return (cannot_create(o, prefix, t2), false);
@@ -133,17 +133,17 @@ function make_ancestor(o0: Out, cfg: Cfg, prefix: string): (Out, bool) {
 
 function make_final(o0: Out, cfg: Cfg, dir: string): Out {
   let o = o0;
-  match (create_dir(dir, cfg.plan.create)) {
+  match create_dir(dir, cfg.plan.create) {
     Ok(_) => {
       o = announce(o, cfg.verbose, dir);
-      if (cfg.plan.bits == 0) {
+      if cfg.plan.bits == 0 {
         return o;
       }
-      match (stat(dir)) {
+      match stat(dir) {
         Ok(st) => {
-          match (finish_mode(cfg.plan, st.mode as i32)) {
+          match finish_mode(cfg.plan, st.mode as i32) {
             Some(m) => {
-              match (filemode.set(dir, m)) {
+              match filemode.set(dir, m) {
                 Ok(_) => {},
                 Err(e) => {
                   return report(o, "cannot change permissions of " + gnu.quote(dir) + ": " + gnu.io_error_text(e));
@@ -161,7 +161,7 @@ function make_final(o0: Out, cfg: Cfg, dir: string): Out {
     },
     Err(e) => {
       let text = gnu.io_error_text(e);
-      if (!cfg.parents || errno.of(e) != errno.EEXIST) {
+      if !cfg.parents || errno.of(e) != errno.EEXIST {
         return cannot_create(o, dir, text);
       }
       return existing_final(o, dir, text);
@@ -170,16 +170,16 @@ function make_final(o0: Out, cfg: Cfg, dir: string): Out {
 }
 
 function existing_final(o: Out, dir: string, text: string): Out {
-  match (stat(dir)) {
+  match stat(dir) {
     Ok(st) => {
-      if (st.is_dir) {
+      if st.is_dir {
         return o;
       }
       return cannot_create(o, dir, text);
     },
     Err(e) => {
       let n = errno.of(e);
-      if (n == errno.ENOENT || n == errno.ENOTDIR) {
+      if n == errno.ENOENT || n == errno.ENOTDIR {
         return cannot_create(o, dir, text);
       }
       return report(o, "cannot stat " + gnu.quote(dir) + ": " + gnu.io_error_text(e));
@@ -189,16 +189,16 @@ function existing_final(o: Out, dir: string, text: string): Out {
 
 function make(o0: Out, cfg: Cfg, dir: string): Out {
   let o = o0;
-  if (cfg.parents) {
+  if cfg.parents {
     let last = fts.last_component_end(dir);
     let start = 0;
     let i = 0;
-    while (i < last) {
-      if (fts.is_slash(dir, i)) {
-        if (!fts.is_traversed(dir, start, i)) {
+    while i < last {
+      if fts.is_slash(dir, i) {
+        if !fts.is_traversed(dir, start, i) {
           let step: (Out, bool) = make_ancestor(o, cfg, slice_unchecked(dir, 0, i) + "");
           o = step.0;
-          if (!step.1) {
+          if !step.1 {
             return o;
           }
         }
@@ -222,16 +222,16 @@ function scan_options(): (Scan, string[]) {
 
   let s = Scan { mode_text: "", mode_given: false, parents: false, verbose: false };
   let g = gnu.getopt_new(args(), opts, "mkdir", help_text(), 1);
-  while (true) {
+  while true {
     let res: (Option[gnu.OptMatch], gnu.Getopt) = g.next();
     g = res.1;
-    match (res.0) {
+    match res.0 {
       Some(m) => {
-        if (m.id == opt_mode()) {
+        if m.id == opt_mode() {
           s = Scan { ...s, mode_text: m.value, mode_given: true };
-        } else if (m.id == opt_parents()) {
+        } else if m.id == opt_parents() {
           s = Scan { ...s, parents: true };
-        } else if (m.id == opt_verbose()) {
+        } else if m.id == opt_verbose() {
           s = Scan { ...s, verbose: true };
         } else {
           security_context(m.has_value);
@@ -246,11 +246,11 @@ function scan_options(): (Scan, string[]) {
 }
 
 function security_context(named: bool): () {
-  if (selinux.enabled()) {
+  if selinux.enabled() {
     gnu.error("setting a security context is not supported on this system");
     exit(1);
   }
-  if (named) {
+  if named {
     gnu.error("warning: ignoring --context; it requires an SELinux/SMACK-enabled kernel");
   }
 }
@@ -259,15 +259,15 @@ pub function main(): i32 {
   let scanned: (Scan, string[]) = scan_options();
   let s = scanned.0;
   let operands = scanned.1;
-  if (operands.len() == 0) {
+  if operands.len() == 0 {
     gnu.die_usage("missing operand", 1);
   }
 
   let mask = filemode.set_mask(0);
 
   let plan = plan_default(mask);
-  if (s.mode_given) {
-    match (mode.compile(s.mode_text)) {
+  if s.mode_given {
+    match mode.compile(s.mode_text) {
       Some(c) => {
         plan = plan_mode(c, mask);
       },
@@ -281,12 +281,12 @@ pub function main(): i32 {
   let cfg = Cfg { plan: plan, ancestor: ancestor_mode(mask), parents: s.parents, verbose: s.verbose };
   let o = Out { s: gnu.stdio_new(), ok: true };
   let i = 0;
-  while (i < operands.len()) {
+  while i < operands.len() {
     o = make(o, cfg, operands[i]);
     i += 1;
   }
   o.s.close_stdout();
-  if (o.ok) {
+  if o.ok {
     return 0;
   }
   return 1;

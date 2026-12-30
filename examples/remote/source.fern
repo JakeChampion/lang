@@ -10,7 +10,7 @@ pub function picture(format: frame.Format, n: i32): u32[] {
   for y in 0..format.height {
     for x in 0..format.width {
       let grey = (y * 255 / format.height) as u32;
-      let colour = if (x == bar) { 0xFFFFFF as u32 } else { grey << 16u32 | grey << 8u32 | grey };
+      let colour = if x == bar { 0xFFFFFF as u32 } else { grey << 16u32 | grey << 8u32 | grey };
       out = out.append(0xFF000000 as u32 | colour);
     }
   }

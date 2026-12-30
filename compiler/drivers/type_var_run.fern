@@ -2,7 +2,7 @@ import "../checker";
 import "../typeinfo";
 
 function flag(b: bool): string {
-  if (b) {
+  if b {
     return "yes";
   }
   return "no";

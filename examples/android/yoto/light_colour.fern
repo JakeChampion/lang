@@ -6,7 +6,7 @@ import "std/string";
 pub struct Hsv { hue: f64, saturation: f64, brightness: f64 }
 
 pub function parse(value: string): Option[Hsv] {
-  if (value.len() != 7 || !value.starts_with("#") || !value.drop(1).is_hex_string()) {
+  if value.len() != 7 || !value.starts_with("#") || !value.drop(1).is_hex_string() {
     return None;
   }
   let code = value.drop(1).parse_radix[i32](16).unwrap_or(0);
@@ -16,19 +16,19 @@ pub function parse(value: string): Option[Hsv] {
   let top = r.max(g).max(b);
   let delta = top - r.min(g).min(b);
   let hue = 0.0;
-  if (delta > 0.0) {
-    if (top == r) {
+  if delta > 0.0 {
+    if top == r {
       hue = (g - b) / delta;
-    } else if (top == g) {
+    } else if top == g {
       hue = (b - r) / delta + 2.0;
     } else {
       hue = (r - g) / delta + 4.0;
     }
-    if (hue < 0.0) {
+    if hue < 0.0 {
       hue += 6.0;
     }
   }
-  return Some(Hsv { hue: hue / 6.0, saturation: if (top > 0.0) { delta / top } else { 0.0 }, brightness: top / 255.0 });
+  return Some(Hsv { hue: hue / 6.0, saturation: if top > 0.0 { delta / top } else { 0.0 }, brightness: top / 255.0 });
 }
 
 function channels(c: Hsv): (i32, i32, i32) {
@@ -81,8 +81,8 @@ pub function controls[M](c: Hsv, select: (Hsv) => M, density: f64): ui.El[M][] {
     swatch[M](c).wide().height(100.0).described("Colour preview"),
     ui.text[M]("Hue").weighted(600),
     gradient("Hue", c.hue, (p: f64): i32 => pixel(Hsv { hue: p, saturation: 1.0, brightness: 1.0 }), (p: f64): M => {
-      let saturation = if (c.saturation == 0.0) { 1.0 } else { c.saturation };
-      let brightness = if (c.brightness == 0.0) { 1.0 } else { c.brightness };
+      let saturation = if c.saturation == 0.0 { 1.0 } else { c.saturation };
+      let brightness = if c.brightness == 0.0 { 1.0 } else { c.brightness };
       return select(Hsv { hue: p, saturation: saturation, brightness: brightness });
     }, density),
     ui.text[M]("Saturation").weighted(600),

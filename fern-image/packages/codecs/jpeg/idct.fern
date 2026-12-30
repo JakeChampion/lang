@@ -8,65 +8,65 @@ pub enum IdctError { Shape, Quantizer, Coefficient, NonFinite, Cancelled }
 
 // Coefficients use natural order. Quantizers use transmitted zig-zag order.
 pub function inverse(coefficients: [i32], quantizers: [u8], cancelled: () => bool): Result[f64[], IdctError] {
-  if (coefficients.len() != 64 || quantizers.len() != 64) {
+  if coefficients.len() != 64 || quantizers.len() != 64 {
     return Err(IdctError.Shape);
   }
   let values = __alloc_f64(64);
   let highest = 0;
   for i in 0..64 {
-    if (i % 8 == 0 && cancelled()) {
+    if i % 8 == 0 && cancelled() {
       return Err(IdctError.Cancelled);
     }
     let n = coefficient_order.ZIGZAG[i];
     let coefficient = coefficients[n];
-    if (coefficient < -32768 || coefficient > 32767) {
+    if coefficient < -32768 || coefficient > 32767 {
       return Err(IdctError.Coefficient);
     }
     let step = quantizers[i];
-    if (step == 0) {
+    if step == 0 {
       return Err(IdctError.Quantizer);
     }
-    if (coefficient == 0) {
+    if coefficient == 0 {
       continue;
     }
-    if (n > highest) {
+    if n > highest {
       highest = n;
     }
     let dequantized = coefficient * (step as i32);
     values = values.with(n, dequantized as f64);
   }
-  if (highest == 0) {
+  if highest == 0 {
     // The exact DC form preserves half-sample ties after dequantization.
     let value = values[0] / 8.0;
     let output = __alloc_f64(64);
     for y in 0..8 {
-      if (cancelled()) {
+      if cancelled() {
         return Err(IdctError.Cancelled);
       }
       for x in 0..8 {
         output = output.with(y * 8 + x, value);
       }
     }
-    if (cancelled()) {
+    if cancelled() {
       return Err(IdctError.Cancelled);
     }
     return Ok(output);
   }
   let horizontal_only = highest < 8;
-  let rows = __alloc_f64(if (horizontal_only) { 8 } else { 64 });
+  let rows = __alloc_f64(if horizontal_only { 8 } else { 64 });
   for v in 0..8 {
-    if (cancelled()) {
+    if cancelled() {
       return Err(IdctError.Cancelled);
     }
-    if (horizontal_only && v > 0) {
+    if horizontal_only && v > 0 {
       continue;
     }
     let last = 7;
-    while (last > 0 && values[v * 8 + last] == 0.0) {
+    while last > 0 && values[v * 8 + last] == 0.0 {
       last -= 1;
     }
     // The horizontal DC basis is the same at every output column.
-    if (last == 0) {
+    if last == 0 {
       let dc = values[v * 8] * transform_basis.BASIS[0];
       for x in 0..8 {
         rows = rows.with(v * 8 + x, dc);
@@ -83,10 +83,10 @@ pub function inverse(coefficients: [i32], quantizers: [u8], cancelled: () => boo
   }
   let output = __alloc_f64(64);
   for y in 0..8 {
-    if (cancelled()) {
+    if cancelled() {
       return Err(IdctError.Cancelled);
     }
-    if (horizontal_only) {
+    if horizontal_only {
       // The vertical DC basis is constant. Every output row is identical.
       for x in 0..8 {
         output = output.with(y * 8 + x, rows[x] * transform_basis.BASIS[0]);
@@ -101,7 +101,7 @@ pub function inverse(coefficients: [i32], quantizers: [u8], cancelled: () => boo
       output = output.with(y * 8 + x, sum);
     }
   }
-  if (cancelled()) {
+  if cancelled() {
     return Err(IdctError.Cancelled);
   }
   return Ok(output);
@@ -109,26 +109,26 @@ pub function inverse(coefficients: [i32], quantizers: [u8], cancelled: () => boo
 
 // Inverse level shift, nearest integer with ties upward, and sample clipping.
 pub function samples(values: [f64], cancelled: () => bool): Result[u8[], IdctError] {
-  if (values.len() != 64) {
+  if values.len() != 64 {
     return Err(IdctError.Shape);
   }
   let output = __alloc_u8(64);
   for i in 0..64 {
-    if (i % 8 == 0 && cancelled()) {
+    if i % 8 == 0 && cancelled() {
       return Err(IdctError.Cancelled);
     }
     let value = values[i];
-    if (!value.is_finite()) {
+    if !value.is_finite() {
       return Err(IdctError.NonFinite);
     }
     // Compare before the level shift, which can round a neighbor onto the tie.
-    let sample = if (value < -127.5) { 0 } else if (value >= 126.5) { 255 } else {
+    let sample = if value < -127.5 { 0 } else if value >= 126.5 { 255 } else {
       let lower = value.floor();
-      lower as i32 + (if (value < lower + 0.5) { 128 } else { 129 })
+      lower as i32 + (if value < lower + 0.5 { 128 } else { 129 })
     };
     output = output.with(i, sample as u8);
   }
-  if (cancelled()) {
+  if cancelled() {
     return Err(IdctError.Cancelled);
   }
   return Ok(output);

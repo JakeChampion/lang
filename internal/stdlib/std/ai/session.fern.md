@@ -121,7 +121,7 @@ pub enum Cause {
 }
 
 pub function (c: Cause) name(): string {
-  match (c) {
+  match c {
     Stopped(why) => {
       return why.name();
     },
@@ -194,7 +194,7 @@ function head_of(limit: i32, o: sample.Options, file: i32, keep: i32): u8[] {
 // `request`, which is the number of its bytes when it has no file.
 function file_at(request: [u8]): i32 {
   let size = number_at(request, 28);
-  return if (size < 0 || size > request.len() - HEAD) { request.len() } else { request.len() - size };
+  return if size < 0 || size > request.len() - HEAD { request.len() } else { request.len() - size };
 }
 
 function options_at(bytes: [u8], at: i32): sample.Options {
@@ -234,7 +234,7 @@ function read_part(done: i32, count: i32): u8[] {
 // The kind and the value of a cause: 0 is a stop token and its number, 1
 // is the token limit, 2 is a full cache, and 3 is a cancel.
 function cause_code(c: Cause): (i32, i32) {
-  match (c) {
+  match c {
     Stopped(generate.StopToken(id)) => {
       return (0, id);
     },
@@ -251,13 +251,13 @@ function cause_code(c: Cause): (i32, i32) {
 }
 
 function cause_of(kind: i32, value: i32): Cause {
-  if (kind == 0) {
+  if kind == 0 {
     return Stopped(generate.StopToken(value));
   }
-  if (kind == 1) {
+  if kind == 1 {
     return Stopped(generate.TokenLimit);
   }
-  if (kind == 2) {
+  if kind == 2 {
     return Stopped(generate.ContextFull);
   }
   return Cancelled;
@@ -270,7 +270,7 @@ function peak_now(): i32 {
     return 0;
   };
   for line in status.split("\n") {
-    if (line.starts_with("VmHWM:") && line.ends_with(" kB")) {
+    if line.starts_with("VmHWM:") && line.ends_with(" kB") {
       return line.drop(6).remove_suffix(" kB").trim().parse[i32]().unwrap_or(0);
     }
   }
@@ -297,10 +297,10 @@ function loaded_part(): u8[] {
 
 // The memory of the worker that the part `part` tells, or -1.
 function peak_in(part: [u8]): i32 {
-  if (part.len() >= ENDED_HEAD && part[0] == ENDED) {
+  if part.len() >= ENDED_HEAD && part[0] == ENDED {
     return number_at(part, 6);
   }
-  if (part.len() == 5 && part[0] == LOADED) {
+  if part.len() == 5 && part[0] == LOADED {
     return number_at(part, 1);
   }
   return -1;
@@ -308,7 +308,7 @@ function peak_in(part: [u8]): i32 {
 
 // The number of tokens of the context that the part `part` tells, or -1.
 function tokens_in(part: [u8]): i32 {
-  if (part.len() >= ENDED_HEAD && part[0] == ENDED) {
+  if part.len() >= ENDED_HEAD && part[0] == ENDED {
     return number_at(part, 10);
   }
   return -1;
@@ -321,19 +321,19 @@ function failed_part(why: string): u8[] {
 
 // The event of the part `part`.
 pub function event_of(part: [u8]): Event {
-  if (part.len() >= 5 && part[0] == TOKEN) {
+  if part.len() >= 5 && part[0] == TOKEN {
     return Token(number_at(part, 1), text_from(part, 5));
   }
-  if (part.len() == 9 && part[0] == READ) {
+  if part.len() == 9 && part[0] == READ {
     return Read(number_at(part, 1), number_at(part, 5));
   }
-  if (part.len() >= ENDED_HEAD && part[0] == ENDED) {
+  if part.len() >= ENDED_HEAD && part[0] == ENDED {
     return Ended(cause_of(part[1] as i32, number_at(part, 2)), text_from(part, ENDED_HEAD));
   }
-  if (part.len() >= 1 && part[0] == FAILED) {
+  if part.len() >= 1 && part[0] == FAILED {
     return Failed(text_from(part, 1));
   }
-  if (part.len() == 5 && part[0] == LOADED) {
+  if part.len() == 5 && part[0] == LOADED {
     return Event.Loaded;
   }
   return Failed("session: the worker sent a part of no known kind");
@@ -354,7 +354,7 @@ pub enum Loaded {
 
 // Loads the checkpoint in the directory `dir`.
 pub function load(dir: string): Loaded {
-  match (files.open(dir)) {
+  match files.open(dir) {
     Ok(checkpoint) => {
       return Ready(checkpoint);
     },
@@ -388,7 +388,7 @@ pub function held(dir: string): Held {
 // Loads the checkpoint of a model that reads pictures in the directory
 // `dir`, with no cache.
 pub function held_viewer(dir: string): Held {
-  match (files.open_viewer(dir)) {
+  match files.open_viewer(dir) {
     Ok(v) => {
       return Held { dir: dir, model: Ready(v.words), cache: None, tokens: [], read: 0, eyes: Some(v.eyes), seen: unseen(), shows: "" };
     },
@@ -415,7 +415,7 @@ pub const KEPT: i32 = 4096;
 // The number of tokens that `had` and `ids` have in common from the start.
 pub function shared(had: [i32], ids: [i32]): i32 {
   let n = 0;
-  while (n < had.len() && n < ids.len() && had[n] == ids[n]) {
+  while n < had.len() && n < ids.len() && had[n] == ids[n] {
     n += 1;
   }
   return n;
@@ -429,7 +429,7 @@ function room_of(m: decoder.Model, room: i32): i32 {
 // The tokens of the prompt of the request `request` for a model with the
 // words of `l`, or none for a request with no prompt.
 function ids_of(l: files.Checkpoint, request: [u8]): i32[] {
-  return if (request.len() <= HEAD || number_at(request, 0) == 0) { [] } else { l.words.encode(text_from(request, HEAD)) };
+  return if request.len() <= HEAD || number_at(request, 0) == 0 { [] } else { l.words.encode(text_from(request, HEAD)) };
 }
 
 // The cache and its tokens for the request `request`: the cache of the file
@@ -442,17 +442,17 @@ function with_start(dir: string, l: Loaded, own cache: Option[decoder.Cache], to
   let m = checkpoint.model;
   let had = shared(tokens, ids);
   // The model reads a short prompt in less time than the file.
-  if (ids.len() - had < LONG) {
+  if ids.len() - had < LONG {
     return (cache, tokens);
   }
   let Some(saved) = files.saved_start(dir, m) else {
     return (cache, tokens);
   };
   let same = shared(saved.tokens, ids);
-  if (same < had + LONG) {
+  if same < had + LONG {
     return (cache, tokens);
   }
-  return match (saved.cache(m, room_of(m, ids.len() + number_at(request, 0).abs()), same)) {
+  return match saved.cache(m, room_of(m, ids.len() + number_at(request, 0).abs()), same) {
     Ok(c) => (Some(c), ids.slice(0, same)),
     Err(_) => (cache, tokens),
   };
@@ -462,18 +462,18 @@ function with_start(dir: string, l: Loaded, own cache: Option[decoder.Cache], to
 // for it, the cache has all the tokens of that text, and the file does not
 // have them.
 function save_start(dir: string, l: Loaded, cache: Option[decoder.Cache], tokens: i32[], request: [u8]): () {
-  let keep = if (request.len() <= HEAD) { 0 } else { number_at(request, 32) };
-  if (keep <= 0) {
+  let keep = if request.len() <= HEAD { 0 } else { number_at(request, 32) };
+  if keep <= 0 {
     return;
   }
   if let Ready(checkpoint) = l {
     if let Some(c) = cache {
       let ids = checkpoint.words.encode(text_between(request, HEAD, (HEAD + keep).min(request.len())));
-      let saved = match (files.saved_start(dir, checkpoint.model)) {
+      let saved = match files.saved_start(dir, checkpoint.model) {
         Some(s) => shared(s.tokens, ids),
         None => 0,
       };
-      if (ids.len() > saved && shared(tokens, ids) == ids.len()) {
+      if ids.len() > saved && shared(tokens, ids) == ids.len() {
         let _ = files.save_start(dir, checkpoint.model, c, ids);
       }
     }
@@ -481,10 +481,10 @@ function save_start(dir: string, l: Loaded, cache: Option[decoder.Cache], tokens
 }
 
 function room_for(m: decoder.Model, own kept: Option[decoder.Cache], room: i32, same: i32): Result[decoder.Cache, decoder.Error] {
-  match (kept) {
+  match kept {
     Some(c) => {
       let has = c.len() + c.room();
-      return m.kept(c, if (has >= room) { has } else { room_of(m, room) }, same);
+      return m.kept(c, if has >= room { has } else { room_of(m, room) }, same);
     },
     None => {
       return m.cache(room_of(m, room));
@@ -506,11 +506,11 @@ struct Left { cause: Cause, rest: string, cache: decoder.Cache, tokens: i32[], r
 function prompt_read(m: decoder.Model, own c: decoder.Cache, count: i32, rows: (i32, i32) => Result[f32[], decoder.Error], emit: (u8[]) => bool, go: () => bool): Result[(decoder.Cache, Option[f32[]]), decoder.Error] {
   let row: f32[] = [];
   let at = 0;
-  while (at < count) {
-    if (!go() || at > 0 && !emit(read_part(at, count))) {
+  while at < count {
+    if !go() || at > 0 && !emit(read_part(at, count)) {
       return Ok((c, None));
     }
-    let end = if (at + PART < count) { at + PART } else { count };
+    let end = if at + PART < count { at + PART } else { count };
     let (next, x) = m.advance_rows(c, rows(at, end)?)?;
     c = next;
     row = x;
@@ -521,10 +521,10 @@ function prompt_read(m: decoder.Model, own c: decoder.Cache, count: i32, rows: (
 }
 
 function cause_of_end(stop: Option[generate.Stop], cancelled: bool): Cause {
-  if (cancelled) {
+  if cancelled {
     return Cancelled;
   }
-  return match (stop) {
+  return match stop {
     Some(why) => Stopped(why),
     None => Cancelled,
   };
@@ -536,7 +536,7 @@ function written(l: files.Checkpoint, own r: generate.Run, ids: i32[], read: i32
   let s = tokenizer.stream(true);
   let all = ids.slice(0, ids.len());
   let cancelled = false;
-  while (!cancelled) {
+  while !cancelled {
     let (after, token) = generate.next(l.model, r)?;
     r = after;
     let Some(id) = token else {
@@ -561,7 +561,7 @@ function written(l: files.Checkpoint, own r: generate.Run, ids: i32[], read: i32
 // it.
 function run(l: files.Checkpoint, own kept: Option[decoder.Cache], had: [i32], prompt: string, limit: i32, o: sample.Options, emit: (u8[]) => bool, go: () => bool): Result[Left, decoder.Error] {
   let ids = l.words.encode(prompt);
-  if (ids.len() == 0) {
+  if ids.len() == 0 {
     return Err(decoder.NoTokens);
   }
   let same = shared(had, ids).min(ids.len() - 1);
@@ -581,7 +581,7 @@ function read_on(l: files.Checkpoint, own kept: Option[decoder.Cache], shows: de
     let tokens = ids.slice(0, filled.len());
     return Ok(Left { cause: Cancelled, rest: "", cache: filled, tokens: tokens, read: read });
   };
-  if (limit < 0) {
+  if limit < 0 {
     return Ok(Left { cause: Stopped(generate.TokenLimit), rest: "", cache: filled, tokens: ids, read: read });
   }
   return written(l, generate.after(filled, first, l.stops, limit).sampled(o, ids), ids, read, emit);
@@ -591,12 +591,12 @@ function read_on(l: files.Checkpoint, own kept: Option[decoder.Cache], shows: de
 // `eyes`.
 function run_seen(l: files.Checkpoint, eyes: files.Eyes, view: scene.View, own kept: Option[decoder.Cache], had: [i32], prompt: string, limit: i32, o: sample.Options, emit: (u8[]) => bool, go: () => bool): Result[Left, decoder.Error] {
   let ids = l.words.encode(eyes.shown(prompt, view));
-  if (ids.len() == 0) {
+  if ids.len() == 0 {
     return Err(decoder.NoTokens);
   }
   let same = shared(had, ids).min(ids.len() - 1);
   let h = l.model.config.hidden;
-  let x = match (picture.mixed(l.model, ids, eyes.mark(), view.rows)) {
+  let x = match picture.mixed(l.model, ids, eyes.mark(), view.rows) {
     Ok(x) => x,
     Err(picture.Words(e)) => {
       return Err(e);
@@ -611,21 +611,21 @@ function run_seen(l: files.Checkpoint, eyes: files.Eyes, view: scene.View, own k
 // The work of one request with the model `l`: the cache and its tokens
 // for the next request, and the number of tokens that the model read.
 function turn(l: Loaded, own cache: Option[decoder.Cache], tokens: i32[], request: [u8], emit: (u8[]) => bool, go: () => bool): (Option[decoder.Cache], i32[], i32) {
-  match (l) {
+  match l {
     NotReady(why) => {
       let _ = emit(failed_part(why));
       return (None, [], 0);
     },
     Ready(checkpoint) => {
-      if (request.len() == 0) {
+      if request.len() == 0 {
         let _ = emit(loaded_part());
         return (cache, tokens, 0);
       }
-      if (request.len() < HEAD || number_at(request, 0) == 0) {
+      if request.len() < HEAD || number_at(request, 0) == 0 {
         let _ = emit(failed_part("session: the limit of an answer must be 1 or more"));
         return (cache, tokens, 0);
       }
-      if (file_at(request) < request.len()) {
+      if file_at(request) < request.len() {
         let _ = emit(failed_part("session: this model does not read pictures"));
         return (cache, tokens, 0);
       }
@@ -637,13 +637,13 @@ function turn(l: Loaded, own cache: Option[decoder.Cache], tokens: i32[], reques
 // Sends the end of the answer `r`, and gives the cache and its tokens for
 // the next request, and the number of tokens that the model read.
 function kept_after(r: Result[Left, decoder.Error], emit: (u8[]) => bool): (Option[decoder.Cache], i32[], i32) {
-  match (r) {
+  match r {
     Ok(left) => {
       let _ = emit(ended_part(left.cause, left.rest, left.tokens.len()));
       let read = left.read;
       let had = left.tokens;
       let after = left.cache;
-      if (after.len() + after.room() > KEPT) {
+      if after.len() + after.room() > KEPT {
         return (None, [], read);
       }
       return (Some(after), had, read);
@@ -658,7 +658,7 @@ function kept_after(r: Result[Left, decoder.Error], emit: (u8[]) => bool): (Opti
 // The view of the picture of the file `file` with the mark `mark`. The
 // encoder does not run for the picture of `had`.
 function view_of(eyes: files.Eyes, had: Seen, mark: string, file: [u8]): Result[Seen, picture.Error] {
-  if (mark == had.mark) {
+  if mark == had.mark {
     return Ok(had);
   }
   return Ok(Seen { mark: mark, view: eyes.view(file)? });
@@ -682,7 +682,7 @@ pub function answer(own h: Held, request: [u8], emit: (u8[]) => bool, go: () => 
 // The language model, the encoder and the view of the picture of `file`
 // for the worker `h`, or the message of a failure.
 function looked(h: Held, limit: i32, mark: string, file: [u8]): Result[(files.Checkpoint, files.Eyes, Seen), string] {
-  let l = match (h.model) {
+  let l = match h.model {
     Ready(l) => l,
     NotReady(why) => {
       return Err(why);
@@ -691,10 +691,10 @@ function looked(h: Held, limit: i32, mark: string, file: [u8]): Result[(files.Ch
   let Some(eyes) = h.eyes else {
     return Err("session: this model does not read pictures");
   };
-  if (limit < 1) {
+  if limit < 1 {
     return Err("session: the limit of an answer must be 1 or more");
   }
-  match (view_of(eyes, h.seen, mark, file)) {
+  match view_of(eyes, h.seen, mark, file) {
     Ok(seen) => {
       return Ok((l, eyes, seen));
     },
@@ -707,14 +707,14 @@ function looked(h: Held, limit: i32, mark: string, file: [u8]): Result[(files.Ch
 // `answer` for a worker that reads pictures. A request with the file of
 // a picture is a prompt about that picture.
 pub function answer_seen(own h: Held, request: [u8], emit: (u8[]) => bool, go: () => bool): Held {
-  let at = if (request.len() < HEAD) { request.len() } else { file_at(request) };
-  if (at == request.len()) {
+  let at = if request.len() < HEAD { request.len() } else { file_at(request) };
+  if at == request.len() {
     // The cache of a picture is not for a prompt with no picture.
-    return answer(if (h.shows == "") { h } else { Held { ...h, cache: None, tokens: [] } }, request, emit, go);
+    return answer(if h.shows == "" { h } else { Held { ...h, cache: None, tokens: [] } }, request, emit, go);
   }
   let file = request[at:request.len()];
   let mark = hex.encode(crypto.sha256(file));
-  let (l, eyes, seen) = match (looked(h, number_at(request, 0), mark, file)) {
+  let (l, eyes, seen) = match looked(h, number_at(request, 0), mark, file) {
     Ok(all) => all,
     Err(why) => {
       let _ = emit(failed_part(why));
@@ -726,10 +726,10 @@ pub function answer_seen(own h: Held, request: [u8], emit: (u8[]) => bool, go: (
   let same = h.shows == mark;
   let dir = h.dir;
   let model = h.model;
-  let tokens = if (same) { h.tokens } else { [] };
-  let cache = if (same) { h.cache } else { None };
+  let tokens = if same { h.tokens } else { [] };
+  let cache = if same { h.cache } else { None };
   let (kept, had, read) = kept_after(run_seen(l, eyes, seen.view, cache, tokens, text_between(request, HEAD, at), number_at(request, 0), options_at(request, 4), emit, go), emit);
-  let shows = if (kept.is_some()) { mark } else { "" };
+  let shows = if kept.is_some() { mark } else { "" };
   return Held { dir: dir, model: model, cache: kept, tokens: had, read: read, eyes: Some(eyes), seen: seen, shows: shows };
 }
 
@@ -761,7 +761,7 @@ pub function look_request(file: [u8], prompt: string, limit: i32, o: sample.Opti
 
 // The prompt of the request `request`. A check has no prompt.
 pub function prompt_in(request: [u8]): Option[string] {
-  if (request.len() < HEAD) {
+  if request.len() < HEAD {
     return None;
   }
   return Some(text_between(request, HEAD, file_at(request)));
@@ -772,8 +772,8 @@ pub function prompt_in(request: [u8]): Option[string] {
 function said(text: string, before: i32, emit: (u8[]) => bool): () {
   let words = text.split(" ");
   for i in 0..words.len() {
-    let word = if (i == 0) { words[i] } else { " " + words[i] };
-    if (!emit(token_part(0, word))) {
+    let word = if i == 0 { words[i] } else { " " + words[i] };
+    if !emit(token_part(0, word)) {
       let _ = emit(ended_part(Cancelled, "", before + i));
       return;
     }
@@ -812,7 +812,7 @@ pub struct Line { has: string, text: string }
 // The text of the first line of `lines` for the prompt `prompt`.
 function line_for(lines: Line[], prompt: string): string {
   for l in lines {
-    if (prompt.contains(l.has)) {
+    if prompt.contains(l.has) {
       return l.text;
     }
   }
@@ -822,9 +822,9 @@ function line_for(lines: Line[], prompt: string): string {
 // The work of one request of a scripted session.
 function scripted_turn(lines: Line[], own h: Held, request: [u8], out: worker.Outbox): Held {
   let emit = (part: u8[]): bool => out.emit(part) && !out.cancelled();
-  match (prompt_in(request)) {
+  match prompt_in(request) {
     Some(prompt) => {
-      if (number_at(request, 0) < 0) {
+      if number_at(request, 0) < 0 {
         let _ = emit(ended_part(Stopped(generate.TokenLimit), "", prompt.split(" ").len()));
         return h;
       }
@@ -908,10 +908,10 @@ pub function (own s: Session) cancel(): Session {
 }
 
 function turned(own service: worker.Service[Held], peak: i32, context: i32, event: worker.Event): (Session, Event) {
-  match (event) {
+  match event {
     worker.Part(part) => {
       let out = event_of(part);
-      match (out) {
+      match out {
         Token(_, _) | Read(_, _) => {
           return (Session { service: service, peak: peak, context: context }, out);
         },
@@ -920,7 +920,7 @@ function turned(own service: worker.Service[Held], peak: i32, context: i32, even
           let told = peak_in(part);
           let tokens = tokens_in(part);
           let (after, _) = service.wait();
-          return (Session { service: after, peak: if (told >= 0) { told } else { peak }, context: if (tokens >= 0) { tokens } else { context } }, out);
+          return (Session { service: after, peak: if told >= 0 { told } else { peak }, context: if tokens >= 0 { tokens } else { context } }, out);
         }
       }
     },

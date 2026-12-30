@@ -27,15 +27,15 @@ function opt_physical(): i32 {
 
 function has_dot_component(wd: string): bool {
   let i = 0;
-  while (i + 1 < wd.len()) {
-    if (wd[i] as i32 == 47 && wd[i + 1] as i32 == 46) {
+  while i + 1 < wd.len() {
+    if wd[i] as i32 == 47 && wd[i + 1] as i32 == 46 {
       let after = i + 2;
-      if (after >= wd.len() || wd[after] as i32 == 47) {
+      if after >= wd.len() || wd[after] as i32 == 47 {
         return true;
       }
-      if (wd[after] as i32 == 46) {
+      if wd[after] as i32 == 46 {
         let after2 = after + 1;
-        if (after2 >= wd.len() || wd[after2] as i32 == 47) {
+        if after2 >= wd.len() || wd[after2] as i32 == 47 {
           return true;
         }
       }
@@ -47,7 +47,7 @@ function has_dot_component(wd: string): bool {
 
 function logical_cwd(): Option[string] {
   let wd = "";
-  match (env("PWD")) {
+  match env("PWD") {
     Some(v) => {
       wd = v;
     },
@@ -55,17 +55,17 @@ function logical_cwd(): Option[string] {
       return None;
     }
   }
-  if (wd.len() == 0 || wd[0] as i32 != 47) {
+  if wd.len() == 0 || wd[0] as i32 != 47 {
     return None;
   }
-  if (has_dot_component(wd)) {
+  if has_dot_component(wd) {
     return None;
   }
-  match (stat(wd)) {
+  match stat(wd) {
     Ok(named) => {
-      match (stat(".")) {
+      match stat(".") {
         Ok(here) => {
-          if (named.dev == here.dev && named.ino == here.ino) {
+          if named.dev == here.dev && named.ino == here.ino {
             return Some(wd);
           }
         },
@@ -79,16 +79,16 @@ function logical_cwd(): Option[string] {
 
 function walk_message(e: canon.CwdError): string {
   let suffix = ": " + gnu.io_error_text(e.cause);
-  return match (e.op) {
+  return match e.op {
     CwdRead => "cannot open directory " + gnu.quote(e.path) + suffix,
     CwdLookup => "couldn't find directory entry in " + gnu.quote(e.path) + " with matching i-node",
-    CwdStat => if (e.path == "/") { "failed to get attributes of " + gnu.quotea("/") + suffix } else if (e.path == ".") { "failed to stat " + gnu.quotea(".") + suffix } else { "failed to stat " + gnu.quote(e.path) + suffix },
+    CwdStat => if e.path == "/" { "failed to get attributes of " + gnu.quotea("/") + suffix } else if e.path == "." { "failed to stat " + gnu.quotea(".") + suffix } else { "failed to stat " + gnu.quote(e.path) + suffix },
   };
 }
 
 function print_directory(wd: string): () {
   let out = gnu.stdio_new().fwrite(wd);
-  if (out.err.is_none()) {
+  if out.err.is_none() {
     out = out.fwrite("\n");
   }
   out.close_stdout();
@@ -100,7 +100,7 @@ pub function main(): i32 {
   opts = opts.append(gnu.flag("P", "physical", opt_physical()));
 
   let logical = false;
-  match (env("POSIXLY_CORRECT")) {
+  match env("POSIXLY_CORRECT") {
     Some(_) => {
       logical = true;
     },
@@ -108,10 +108,10 @@ pub function main(): i32 {
   }
 
   let g = gnu.getopt_new(args(), opts, "pwd", help_text(), 1);
-  while (true) {
+  while true {
     let res: (Option[gnu.OptMatch], gnu.Getopt) = g.next();
     g = res.1;
-    match (res.0) {
+    match res.0 {
       Some(m) => {
         logical = m.id == opt_logical();
       },
@@ -120,12 +120,12 @@ pub function main(): i32 {
       }
     }
   }
-  if (g.operands().len() > 0) {
+  if g.operands().len() > 0 {
     gnu.error("ignoring non-option arguments");
   }
 
-  if (logical) {
-    match (logical_cwd()) {
+  if logical {
+    match logical_cwd() {
       Some(wd) => {
         print_directory(wd);
         return 0;
@@ -133,12 +133,12 @@ pub function main(): i32 {
       None => {}
     }
   }
-  match (workdir.current()) {
+  match workdir.current() {
     Ok(wd) => {
       print_directory(wd);
     },
     Err(_) => {
-      match (canon.walked_cwd()) {
+      match canon.walked_cwd() {
         Ok(wd) => {
           print_directory(wd);
         },

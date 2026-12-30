@@ -38,18 +38,18 @@ pub function graph_new(colored: bool): Graph {
 // The character `ch` of a column with the color `c`.
 function paint(c: i32, ch: string): string {
   let code = color.column(c);
-  return if (code.len() > 0) { code + ch + color.RESET } else { ch };
+  return if code.len() > 0 { code + ch + color.RESET } else { ch };
 }
 
 // The color that a new column for `commit` takes: that of its column in
 // the last line, or the current color (`graph_find_commit_color`).
 function commit_color(g: Graph, commit: string): i32 {
   for i in 0..g.columns.len() {
-    if (g.columns[i] == commit) {
+    if g.columns[i] == commit {
       return g.colors[i];
     }
   }
-  return if (g.colored) { g.color } else { color.column_count() };
+  return if g.colored { g.color } else { color.column_count() };
 }
 
 function update_state(g: Graph, s: i32): Graph {
@@ -62,7 +62,7 @@ function num_parents(g: Graph): i32 {
 
 function find_new_column(g: Graph, commit: string): i32 {
   for i in 0..g.new_columns.len() {
-    if (g.new_columns[i] == commit) {
+    if g.new_columns[i] == commit {
       return i;
     }
   }
@@ -71,40 +71,40 @@ function find_new_column(g: Graph, commit: string): i32 {
 
 function set_mapping(m: i32[], at: i32, v: i32): i32[] {
   let out = m;
-  while (out.len() <= at) {
+  while out.len() <= at {
     out = out.append(-1);
   }
   return out.with(at, v);
 }
 
 function mapping_at(m: i32[], at: i32): i32 {
-  return if (at >= 0 && at < m.len()) { m[at] } else { -1 };
+  return if at >= 0 && at < m.len() { m[at] } else { -1 };
 }
 
 function insert_into_new_columns(g_in: Graph, commit: string, idx: i32): Graph {
   let g = g_in;
   let initial_layout = g.merge_layout;
   let i = find_new_column(g, commit);
-  if (i < 0) {
+  if i < 0 {
     i = g.new_columns.len();
     g = Graph { ...g, new_columns: g.new_columns.append(commit), new_colors: g.new_colors.append(commit_color(g, commit)), new_merge_parents: g.new_merge_parents.append(false) };
   }
   let mapping_idx = 0;
-  if (num_parents(g) > 1 && idx > -1 && g.merge_layout == -1) {
+  if num_parents(g) > 1 && idx > -1 && g.merge_layout == -1 {
     let dist = idx - i;
-    let shift = if (dist > 1) { 2 * dist - 3 } else { 1 };
-    let layout = if (dist > 0) { 0 } else { 1 };
+    let shift = if dist > 1 { 2 * dist - 3 } else { 1 };
+    let layout = if dist > 0 { 0 } else { 1 };
     g = Graph { ...g, merge_layout: layout, edges_added: num_parents(g) + layout - 2 };
     mapping_idx = g.width + (layout - 1) * shift;
     g = Graph { ...g, width: g.width + 2 * layout };
-  } else if (g.edges_added > 0 && i == mapping_at(g.mapping, g.width - 2)) {
+  } else if g.edges_added > 0 && i == mapping_at(g.mapping, g.width - 2) {
     mapping_idx = g.width - 2;
     g = Graph { ...g, edges_added: -1 };
   } else {
     mapping_idx = g.width;
     g = Graph { ...g, width: g.width + 2 };
   }
-  let merge_parents = if (num_parents(g) > 1 && initial_layout >= 0 && idx >= 0) { g.new_merge_parents.with(i, true) } else { g.new_merge_parents };
+  let merge_parents = if num_parents(g) > 1 && initial_layout >= 0 && idx >= 0 { g.new_merge_parents.with(i, true) } else { g.new_merge_parents };
   return Graph { ...g, mapping: set_mapping(g.mapping, mapping_idx, i), new_merge_parents: merge_parents };
 }
 
@@ -116,10 +116,10 @@ function update_columns(g_in: Graph): Graph {
   let seen_this = false;
   let n = g.columns.len();
   let i = 0;
-  while (i <= n) {
+  while i <= n {
     let col = "";
-    if (i == n) {
-      if (seen_this) {
+    if i == n {
+      if seen_this {
         break;
       }
       g = Graph { ...g, commit_in_columns: false };
@@ -127,29 +127,29 @@ function update_columns(g_in: Graph): Graph {
     } else {
       col = g.columns[i];
     }
-    if (col == g.commit) {
+    if col == g.commit {
       seen_this = true;
       g = Graph { ...g, commit_index: i, merge_layout: -1 };
       for p in g.parents {
         // A merge, or the start of a new column, takes the next color.
-        if (num_parents(g) > 1 || i == n) {
+        if num_parents(g) > 1 || i == n {
           g = Graph { ...g, color: (g.color + 1) % color.column_count() };
         }
         g = insert_into_new_columns(g, p, i);
       }
-      if (num_parents(g) == 0) {
+      if num_parents(g) == 0 {
         g = Graph { ...g, width: g.width + 2 };
       }
     } else {
       g = insert_into_new_columns(g, col, -1);
-      if (g.merge_parents[i]) {
+      if g.merge_parents[i] {
         g = Graph { ...g, new_merge_parents: g.new_merge_parents.with(find_new_column(g, col), true) };
       }
     }
     i += 1;
   }
   let m = g.mapping_size;
-  while (m > 1 && mapping_at(g.mapping, m - 1) < 0) {
+  while m > 1 && mapping_at(g.mapping, m - 1) < 0 {
     m -= 1;
   }
   return Graph { ...g, mapping_size: m };
@@ -173,21 +173,21 @@ pub function update(g_in: Graph, commit: string, parents: string[], next: string
   let g = Graph { ...g_in, commit: commit, parents: parents, prev_commit_index: g_in.commit_index };
   g = update_columns(g);
   let root = parents.len() == 0 && !(g.commit_in_columns && g.merge_parents[g.commit_index]) && next.len() > 0 && (find_new_column(g, next) < 0 || g.root_depth > 0);
-  if (root) {
-    let cascade = if (g.root_depth == 0 && next_root) { true } else if (!next_root && g.root_depth > 0 && g.root_depth % 4 == 0) { false } else { g.root_cascade };
+  if root {
+    let cascade = if g.root_depth == 0 && next_root { true } else if !next_root && g.root_depth > 0 && g.root_depth % 4 == 0 { false } else { g.root_cascade };
     g = Graph { ...g, visual_root: true, root_depth: g.root_depth + 1, root_cascade: cascade };
   } else {
     g = Graph { ...g, visual_root: false, root_depth: 0, root_cascade: false };
   }
   g = Graph { ...g, expansion_row: 0 };
-  let s = if (g.state != PADDING) { SKIP } else if (g.commit_in_columns && root && g.columns.len() > 0 && !g.root_cascade) { PRE_ROOT } else if (needs_pre_commit_line(g)) { PRE_COMMIT } else { COMMIT };
+  let s = if g.state != PADDING { SKIP } else if g.commit_in_columns && root && g.columns.len() > 0 && !g.root_cascade { PRE_ROOT } else if needs_pre_commit_line(g) { PRE_COMMIT } else { COMMIT };
   return Graph { ...g, state: s };
 }
 
 function mapping_correct(g: Graph): bool {
   for i in 0..g.mapping_size {
     let target = mapping_at(g.mapping, i);
-    if (target >= 0 && target != i / 2) {
+    if target >= 0 && target != i / 2 {
       return false;
     }
   }
@@ -198,9 +198,9 @@ function mapping_correct(g: Graph): bool {
 function visible_len(line: string): i32 {
   let n = 0;
   let i = 0;
-  while (i < line.len()) {
-    if (line[i] == 0x1b) {
-      while (i < line.len() && line[i] != b'm') {
+  while i < line.len() {
+    if line[i] == 0x1b {
+      while i < line.len() && line[i] != b'm' {
         i += 1;
       }
     } else {
@@ -213,7 +213,7 @@ function visible_len(line: string): i32 {
 
 function pad(g: Graph, line: string): string {
   let n = visible_len(line);
-  return if (n < g.width) { line + " ".repeat(g.width - n) } else { line };
+  return if n < g.width { line + " ".repeat(g.width - n) } else { line };
 }
 
 function padding_columns(g: Graph): string {
@@ -231,12 +231,12 @@ function pre_commit_line(g_in: Graph): (Graph, string) {
   for i in 0..g.columns.len() {
     let col = g.columns[i];
     let c = g.colors[i];
-    if (col == g.commit) {
+    if col == g.commit {
       seen_this = true;
       out += paint(c, "|") + " ".repeat(g.expansion_row);
-    } else if (seen_this && g.expansion_row == 0) {
-      out += paint(c, if (g.prev_state == POST_MERGE && g.prev_commit_index < i) { "\\" } else { "|" });
-    } else if (seen_this && g.expansion_row > 0) {
+    } else if seen_this && g.expansion_row == 0 {
+      out += paint(c, if g.prev_state == POST_MERGE && g.prev_commit_index < i { "\\" } else { "|" });
+    } else if seen_this && g.expansion_row > 0 {
       out += paint(c, "\\");
     } else {
       out += paint(c, "|");
@@ -244,7 +244,7 @@ function pre_commit_line(g_in: Graph): (Graph, string) {
     out += " ";
   }
   g = Graph { ...g, expansion_row: g.expansion_row + 1 };
-  if (!needs_pre_commit_line(g)) {
+  if !needs_pre_commit_line(g) {
     g = update_state(g, COMMIT);
   }
   return (g, out);
@@ -255,7 +255,7 @@ function octopus(g: Graph): string {
   let dashed = dashed_parents(g);
   for i in 0..dashed {
     let c = g.new_colors[mapping_at(g.mapping, (g.commit_index + i + 2) * 2)];
-    out += paint(c, "-") + paint(c, if (i == dashed - 1) { "." } else { "-" });
+    out += paint(c, "-") + paint(c, if i == dashed - 1 { "." } else { "-" });
   }
   return out;
 }
@@ -266,32 +266,32 @@ function commit_line(g_in: Graph): (Graph, string) {
   let seen_this = false;
   let n = g.columns.len();
   let i = 0;
-  while (i <= n) {
+  while i <= n {
     let col = "";
-    if (i == n) {
-      if (seen_this) {
+    if i == n {
+      if seen_this {
         break;
       }
       col = g.commit;
     } else {
       col = g.columns[i];
     }
-    if (col == g.commit) {
+    if col == g.commit {
       seen_this = true;
-      if (g.visual_root) {
-        let spaces = (g.root_depth - (if (g.root_cascade) { 1 } else { 0 })) % 4 * 2;
+      if g.visual_root {
+        let spaces = (g.root_depth - (if g.root_cascade { 1 } else { 0 })) % 4 * 2;
         out += " ".repeat(spaces);
         g = Graph { ...g, width: g.width + spaces };
       }
       out += g.mark;
-      if (num_parents(g) > 2) {
+      if num_parents(g) > 2 {
         out += octopus(g);
       }
-    } else if (seen_this && g.edges_added > 1) {
+    } else if seen_this && g.edges_added > 1 {
       out += paint(g.colors[i], "\\");
-    } else if (seen_this && g.edges_added == 1) {
-      out += paint(g.colors[i], if (g.prev_state == POST_MERGE && g.prev_edges_added > 0 && g.prev_commit_index < i) { "\\" } else { "|" });
-    } else if (g.prev_state == COLLAPSING && mapping_at(g.old_mapping, 2 * i + 1) == i && mapping_at(g.mapping, 2 * i) < i) {
+    } else if seen_this && g.edges_added == 1 {
+      out += paint(g.colors[i], if g.prev_state == POST_MERGE && g.prev_edges_added > 0 && g.prev_commit_index < i { "\\" } else { "|" });
+    } else if g.prev_state == COLLAPSING && mapping_at(g.old_mapping, 2 * i + 1) == i && mapping_at(g.mapping, 2 * i) < i {
       out += paint(g.colors[i], "/");
     } else {
       out += paint(g.colors[i], "|");
@@ -299,9 +299,9 @@ function commit_line(g_in: Graph): (Graph, string) {
     out += " ";
     i += 1;
   }
-  if (num_parents(g) > 1) {
+  if num_parents(g) > 1 {
     g = update_state(g, POST_MERGE);
-  } else if (mapping_correct(g)) {
+  } else if mapping_correct(g) {
     g = update_state(g, PADDING);
   } else {
     g = update_state(g, COLLAPSING);
@@ -315,50 +315,50 @@ function post_merge_line(g_in: Graph): (Graph, string) {
   let out = "";
   let seen_this = false;
   let parent_col = -1;
-  let first_parent = if (g.parents.len() > 0) { g.parents[0] } else { "" };
+  let first_parent = if g.parents.len() > 0 { g.parents[0] } else { "" };
   let n = g.columns.len();
   let i = 0;
-  while (i <= n) {
+  while i <= n {
     let col = "";
-    if (i == n) {
-      if (seen_this) {
+    if i == n {
+      if seen_this {
         break;
       }
       col = g.commit;
     } else {
       col = g.columns[i];
     }
-    if (col == g.commit) {
+    if col == g.commit {
       let idx = g.merge_layout;
       seen_this = true;
       for j in 0..num_parents(g) {
         out += paint(g.new_colors[find_new_column(g, g.parents[j])], merge_chars[idx]);
-        if (idx == 2) {
-          if (g.edges_added > 0 || j < num_parents(g) - 1) {
+        if idx == 2 {
+          if g.edges_added > 0 || j < num_parents(g) - 1 {
             out += " ";
           }
         } else {
           idx += 1;
         }
       }
-      if (g.edges_added == 0) {
+      if g.edges_added == 0 {
         out += " ";
       }
-    } else if (seen_this) {
-      out += paint(g.colors[i], if (g.edges_added > 0) { "\\" } else { "|" });
+    } else if seen_this {
+      out += paint(g.colors[i], if g.edges_added > 0 { "\\" } else { "|" });
       out += " ";
     } else {
       out += paint(g.colors[i], "|");
-      if (g.merge_layout != 0 || i != g.commit_index - 1) {
-        out += if (parent_col >= 0) { paint(parent_col, "_") } else { " " };
+      if g.merge_layout != 0 || i != g.commit_index - 1 {
+        out += if parent_col >= 0 { paint(parent_col, "_") } else { " " };
       }
     }
-    if (col == first_parent && i < n) {
+    if col == first_parent && i < n {
       parent_col = g.colors[i];
     }
     i += 1;
   }
-  g = if (mapping_correct(g)) { update_state(g, PADDING) } else { update_state(g, COLLAPSING) };
+  g = if mapping_correct(g) { update_state(g, PADDING) } else { update_state(g, COLLAPSING) };
   return (g, out);
 }
 
@@ -371,27 +371,27 @@ function collapsing_line(g_in: Graph): (Graph, string) {
   let horizontal_edge_target = -1;
   for i in 0..size {
     let target = mapping_at(old, i);
-    if (target >= 0) {
-      if (target * 2 == i) {
+    if target >= 0 {
+      if target * 2 == i {
         m = m.with(i, target);
-      } else if (mapping_at(m, i - 1) < 0) {
+      } else if mapping_at(m, i - 1) < 0 {
         m = m.with(i - 1, target);
-        if (horizontal_edge == -1) {
+        if horizontal_edge == -1 {
           horizontal_edge = i;
           horizontal_edge_target = target;
           let j = target * 2 + 3;
-          while (j < i - 2) {
+          while j < i - 2 {
             m = m.with(j, target);
             j += 2;
           }
         }
-      } else if (mapping_at(m, i - 1) == target) {} else {
+      } else if mapping_at(m, i - 1) == target {} else {
         m = m.with(i - 2, target);
-        if (horizontal_edge == -1) {
+        if horizontal_edge == -1 {
           horizontal_edge_target = target;
           horizontal_edge = i - 1;
           let j = target * 2 + 3;
-          while (j < i - 2) {
+          while j < i - 2 {
             m = m.with(j, target);
             j += 2;
           }
@@ -400,32 +400,32 @@ function collapsing_line(g_in: Graph): (Graph, string) {
     }
   }
   let new_old = m;
-  if (mapping_at(m, size - 1) < 0) {
+  if mapping_at(m, size - 1) < 0 {
     size -= 1;
   }
   let used_horizontal = false;
   let out = "";
   for i in 0..size {
     let target = mapping_at(m, i);
-    if (target < 0) {
+    if target < 0 {
       out += " ";
-    } else if (target * 2 == i) {
+    } else if target * 2 == i {
       out += paint(g.new_colors[target], "|");
-    } else if (target == horizontal_edge_target && i != horizontal_edge - 1) {
-      if (i != target * 2 + 3) {
+    } else if target == horizontal_edge_target && i != horizontal_edge - 1 {
+      if i != target * 2 + 3 {
         m = m.with(i, -1);
       }
       used_horizontal = true;
       out += paint(g.new_colors[target], "_");
     } else {
-      if (used_horizontal && i < horizontal_edge) {
+      if used_horizontal && i < horizontal_edge {
         m = m.with(i, -1);
       }
       out += paint(g.new_colors[target], "/");
     }
   }
   g = Graph { ...g, mapping: m, old_mapping: new_old, mapping_size: size };
-  if (mapping_correct(g)) {
+  if mapping_correct(g) {
     g = update_state(g, PADDING);
   }
   return (g, out);
@@ -435,31 +435,31 @@ function collapsing_line(g_in: Graph): (Graph, string) {
 // `graph_next_line` of git.
 pub function next_line(g_in: Graph): (Graph, string, bool) {
   let g = g_in;
-  if (g.commit.len() == 0) {
+  if g.commit.len() == 0 {
     return (g, "", false);
   }
   let shown = false;
   let line = "";
-  if (g.state == PADDING) {
+  if g.state == PADDING {
     line = padding_columns(g);
-  } else if (g.state == SKIP) {
+  } else if g.state == SKIP {
     line = "...";
-    g = update_state(g, if (needs_pre_commit_line(g)) { PRE_COMMIT } else { COMMIT });
-  } else if (g.state == PRE_COMMIT) {
+    g = update_state(g, if needs_pre_commit_line(g) { PRE_COMMIT } else { COMMIT });
+  } else if g.state == PRE_COMMIT {
     let (g1, l) = pre_commit_line(g);
     g = g1;
     line = l;
-  } else if (g.state == PRE_ROOT) {
+  } else if g.state == PRE_ROOT {
     for i in 0..g.columns.len() {
-      line += (if (g.columns[i] == g.commit) { " " + paint(g.colors[i], "\\") } else { paint(g.colors[i], "|") }) + " ";
+      line += (if g.columns[i] == g.commit { " " + paint(g.colors[i], "\\") } else { paint(g.colors[i], "|") }) + " ";
     }
     g = update_state(g, COMMIT);
-  } else if (g.state == COMMIT) {
+  } else if g.state == COMMIT {
     let (g1, l) = commit_line(g);
     g = g1;
     line = l;
     shown = true;
-  } else if (g.state == POST_MERGE) {
+  } else if g.state == POST_MERGE {
     let (g1, l) = post_merge_line(g);
     g = g1;
     line = l;
@@ -473,7 +473,7 @@ pub function next_line(g_in: Graph): (Graph, string, bool) {
 
 // The padding line before a text: `graph_padding_line` of git.
 pub function padding_line(g: Graph): (Graph, string) {
-  if (g.state != COMMIT) {
+  if g.state != COMMIT {
     let (g1, line, _) = next_line(g);
     return (g1, line);
   }
@@ -481,7 +481,7 @@ pub function padding_line(g: Graph): (Graph, string) {
   for i in 0..g.columns.len() {
     let c = g.columns[i];
     out += paint(g.colors[i], "|");
-    if (c == g.commit && num_parents(g) > 2) {
+    if c == g.commit && num_parents(g) > 2 {
       out += " ".repeat((num_parents(g) - 2) * 2);
     } else {
       out += " ";
@@ -498,17 +498,17 @@ pub function finished(g: Graph): bool {
 // after it: `graph_show_commit` of git.
 pub function show_commit(g_in: Graph): (Graph, string) {
   let g = g_in;
-  if (finished(g)) {
+  if finished(g) {
     return padding_line(g);
   }
   let out = "";
   let shown = false;
-  while (!shown && !finished(g)) {
+  while !shown && !finished(g) {
     let (g1, line, s) = next_line(g);
     g = g1;
     shown = s;
     out += line;
-    if (!shown) {
+    if !shown {
       out += "\n";
     }
   }
@@ -519,15 +519,15 @@ pub function show_commit(g_in: Graph): (Graph, string) {
 // between two: `graph_show_remainder` of git.
 pub function show_remainder(g_in: Graph): (Graph, string) {
   let g = g_in;
-  if (finished(g)) {
+  if finished(g) {
     return (g, "");
   }
   let out = "";
-  while (true) {
+  while true {
     let (g1, line, _) = next_line(g);
     g = g1;
     out += line;
-    if (finished(g)) {
+    if finished(g) {
       break;
     }
     out += "\n";
@@ -541,14 +541,14 @@ pub function show_msg(g_in: Graph, msg: string): (Graph, string) {
   let g = g_in;
   let out = "";
   let at = 0;
-  while (at < msg.len()) {
+  while at < msg.len() {
     let end = at;
-    while (end < msg.len() && msg[end] != b'\n') {
+    while end < msg.len() && msg[end] != b'\n' {
       end += 1;
     }
-    let next = if (end < msg.len()) { end + 1 } else { end };
+    let next = if end < msg.len() { end + 1 } else { end };
     out += objects_part(msg, at, next);
-    if (next < msg.len() && end < msg.len()) {
+    if next < msg.len() && end < msg.len() {
       let (g1, line, _) = next_line(g);
       g = g1;
       out += line;
@@ -556,14 +556,14 @@ pub function show_msg(g_in: Graph, msg: string): (Graph, string) {
     at = next;
   }
   let terminated = msg.len() > 0 && msg[msg.len() - 1] == b'\n';
-  if (!finished(g)) {
-    if (!terminated) {
+  if !finished(g) {
+    if !terminated {
       out += "\n";
     }
     let (g2, rest) = show_remainder(g);
     g = g2;
     out += rest;
-    if (terminated) {
+    if terminated {
       out += "\n";
     }
   }

@@ -6,10 +6,10 @@ function unescape(s: string): string {
   let n = s.len();
   let out = "";
   let i = 0;
-  while (i < n) {
-    if (s[i] == b'\\' && i + 1 < n) {
+  while i < n {
+    if s[i] == b'\\' && i + 1 < n {
       let end = i + 2;
-      match (s[i + 1]) {
+      match s[i + 1] {
         b'n' => {
           out += "\n";
         },
@@ -48,11 +48,11 @@ function main(): i32 {
 
   let still_flags = true;
   for a in array.drop(argv, 1) {
-    if (still_flags && a == "-n") {
+    if still_flags && a == "-n" {
       newline = false;
-    } else if (still_flags && a == "-e") {
+    } else if still_flags && a == "-e" {
       escapes = true;
-    } else if (still_flags && (a == "-ne" || a == "-en")) {
+    } else if still_flags && (a == "-ne" || a == "-en") {
       newline = false;
       escapes = true;
     } else {
@@ -62,8 +62,8 @@ function main(): i32 {
   }
 
   let joined = words.join(" ");
-  let line = if (escapes) { unescape(joined) } else { joined };
-  if (newline) {
+  let line = if escapes { unescape(joined) } else { joined };
+  if newline {
     print(line);
   } else {
     write(line);

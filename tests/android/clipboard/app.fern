@@ -24,7 +24,7 @@ function app_main(ctx: usize): usize {
 
 function draw(w: android.Window): () {
   let f: android.Frame = w.lock();
-  if (f.width == 0) {
+  if f.width == 0 {
     return;
   }
   f.fill(0, 0, f.width, f.height, android.rgb(40, 20, 80));
@@ -33,7 +33,7 @@ function draw(w: android.Window): () {
 
 function read(ctx: usize): () {
   log.warn("clipboard: has " + clipboard.has_text(ctx).to_string());
-  match (clipboard.text(ctx)) {
+  match clipboard.text(ctx) {
     Some(t) => {
       log.warn("clipboard: text [" + t + "]");
     },
@@ -54,7 +54,7 @@ function exercise(ctx: usize): () {
 }
 
 function step(own s: App, e: android.Event): App {
-  match (e) {
+  match e {
     android.WindowCreated(w) => {
       draw(w);
     },
@@ -65,13 +65,13 @@ function step(own s: App, e: android.Event): App {
       draw(w);
     },
     android.Focus(on) => {
-      if (on && !s.done) {
+      if on && !s.done {
         exercise(s.ctx);
         return App { ...s, done: true };
       }
     },
     android.Key(code, action) => {
-      if (code == 4 && action == 1) {
+      if code == 4 && action == 1 {
         android.finish(s.ctx);
       }
     },

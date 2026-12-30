@@ -34,9 +34,9 @@ function new_log(file: string): Log {
 
 function fake(f: draw.Frame, l: Log): control.Device {
   return control.Device {
-    read: (path: string): string => if (path == "/data/settings") { l.prefs.get() } else { l.file.get() },
+    read: (path: string): string => if path == "/data/settings" { l.prefs.get() } else { l.file.get() },
     write: (path: string, text: string): () => {
-      if (path == "/data/settings") {
+      if path == "/data/settings" {
         l.prefs.set(text);
       } else {
         l.file.set(text);
@@ -199,7 +199,7 @@ function test_two_fingers(): test.TestOutcome {
   let on = touch(shot, l, 2, [finger(1, 320, 300)]);
   let beams = 0;
   for v in shot.game.shots {
-    if (v.kind == salvo.BEAM) {
+    if v.kind == salvo.BEAM {
       beams += 1;
     }
   }
@@ -288,7 +288,7 @@ function test_pause_ends_a_charge(): test.TestOutcome {
   let on = frames(tap(t, W / 2, H / 2), 100, 2);
   let beams = 0;
   for v in on.game.shots {
-    if (v.kind == salvo.BEAM) {
+    if v.kind == salvo.BEAM {
       beams += 1;
     }
   }

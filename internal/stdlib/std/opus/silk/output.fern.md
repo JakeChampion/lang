@@ -35,11 +35,11 @@ pub struct State {
 }
 
 pub function decoder(output_rate: i32, channels: i32): Result[State, pcm.AudioError] {
-  if (channels < 1 || channels > 2) {
+  if channels < 1 || channels > 2 {
     return Err(pcm.Header);
   }
   let filter = resample.resampler(8, output_rate / 1000)?;
-  if (output_rate != filter.output_rate * 1000) {
+  if output_rate != filter.output_rate * 1000 {
     return Err(pcm.Header);
   }
   return Ok(State {
@@ -50,29 +50,29 @@ pub function decoder(output_rate: i32, channels: i32): Result[State, pcm.AudioEr
 }
 
 function filter_count(previous: State, rate: i32, stream_channels: i32): i32 {
-  if (previous.output_channels != 2) {
+  if previous.output_channels != 2 {
     return 1;
   }
-  if (stream_channels == 2) {
+  if stream_channels == 2 {
     return 2;
   }
-  if (rate == previous.input_rate && previous.stream_channels == 2) {
+  if rate == previous.input_rate && previous.stream_channels == 2 {
     return 2;
   }
   return 1;
 }
 
 pub function begin_packet(own previous: State, rate: i32, stream_channels: i32): Result[State, pcm.AudioError] {
-  if (!entropy.valid_frame(rate, 20) || stream_channels < 1 || stream_channels > 2) {
+  if !entropy.valid_frame(rate, 20) || stream_channels < 1 || stream_channels > 2 {
     return Err(pcm.Header);
   }
   let filters = previous.filters;
   let filter_channels = filter_count(previous, rate, stream_channels);
-  if (rate != previous.input_rate) {
+  if rate != previous.input_rate {
     let filter = resample.resampler(rate, previous.output_rate / 1000)?;
     filters = [filter, filter];
   } else {
-    if (filter_channels == 2 && previous.filter_channels == 1) {
+    if filter_channels == 2 && previous.filter_channels == 1 {
       filters = filters.with(1, filters[0]);
     }
   }
@@ -97,13 +97,13 @@ function convert(own previous: State, input: [i32], duration: i32, decoded_chann
   let output_buffer = previous.output_buffer;
   let filters = previous.filters;
   let count = output_frames * previous.output_channels;
-  if (output.len() == 0) {
+  if output.len() == 0 {
     output = zeros(count);
-  } else if (output.len() != count) {
+  } else if output.len() != count {
     return Err(pcm.Buffer);
   }
   for channel in 0..previous.filter_channels {
-    let source = if (decoded_channels == 1) { 0 } else { channel };
+    let source = if decoded_channels == 1 { 0 } else { channel };
     for i in 0..frames {
       input_buffer = input_buffer.with(i, input[i * decoded_channels + source]);
     }
@@ -114,7 +114,7 @@ function convert(own previous: State, input: [i32], duration: i32, decoded_chann
     for i in 0..output_frames {
       let value = output_buffer[i] as f32 / 32768.0f32;
       output = output.with(i * previous.output_channels + channel, value);
-      if (previous.filter_channels == 1 && previous.output_channels == 2) {
+      if previous.filter_channels == 1 && previous.output_channels == 2 {
         output = output.with(i * 2 + 1, value);
       }
     }
@@ -123,7 +123,7 @@ function convert(own previous: State, input: [i32], duration: i32, decoded_chann
 }
 
 function packet_samples(own decoder: silk.Decoder, own range: range.Decoder, rate: i32, duration: i32, stream: i32, channels: i32, fec: bool): Result[(silk.Decoder, range.Decoder, i32[]), pcm.AudioError] {
-  if (fec) {
+  if fec {
     return silk.decode_fec(decoder, range, rate, duration, stream, channels);
   }
   return silk.decode_range(decoder, range, rate, duration, stream, channels);
@@ -131,7 +131,7 @@ function packet_samples(own decoder: silk.Decoder, own range: range.Decoder, rat
 
 function decode_packet(own previous: State, own range: range.Decoder, duration: i32, fec: bool, own output: f32[]): Result[(State, range.Decoder, f32[]), pcm.AudioError] {
   let State { decoder, filters, input_rate, output_rate, output_channels, stream_channels, filter_channels, input_buffer, output_buffer } = previous;
-  let decoded_channels = if (stream_channels == 2 && output_channels == 2) { 2 } else { 1 };
+  let decoded_channels = if stream_channels == 2 && output_channels == 2 { 2 } else { 1 };
   let (next, last, samples) = packet_samples(decoder, range, input_rate, duration, stream_channels, decoded_channels, fec)?;
   let current = State {
     decoder: next, filters: filters, input_rate: input_rate, output_rate: output_rate,
@@ -167,7 +167,7 @@ pub function decode_lost_into(own previous: State, duration: i32, own output: f3
   let channels = previous.stream_channels;
   previous = begin_packet(previous, rate, channels)?;
   let State { decoder, filters, input_rate, output_rate, output_channels, stream_channels, filter_channels, input_buffer, output_buffer } = previous;
-  let decoded_channels = if (stream_channels == 2 && output_channels == 2) { 2 } else { 1 };
+  let decoded_channels = if stream_channels == 2 && output_channels == 2 { 2 } else { 1 };
   let (next, samples) = silk.decode_lost(decoder, input_rate, duration, stream_channels, decoded_channels)?;
   let current = State {
     decoder: next, filters: filters, input_rate: input_rate, output_rate: output_rate,

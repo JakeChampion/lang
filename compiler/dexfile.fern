@@ -69,7 +69,7 @@ function put32(out: u8[], v: i32): u8[] {
 function uleb(out0: u8[], v: i32): u8[] {
   let out = out0;
   let x = v;
-  while (x >= 128) {
+  while x >= 128 {
     out = util.put_u8(out, x & 127 | 128);
     x >>= 7;
   }
@@ -79,10 +79,10 @@ function uleb(out0: u8[], v: i32): u8[] {
 function sleb(out0: u8[], v: i32): u8[] {
   let out = out0;
   let x = v;
-  while (true) {
+  while true {
     let b = x & 127;
     x >>= 7;
-    if (x == 0 && (b & 64) == 0 || x == -1 && (b & 64) != 0) {
+    if x == 0 && (b & 64) == 0 || x == -1 && (b & 64) != 0 {
       return util.put_u8(out, b);
     }
     out = util.put_u8(out, b | 128);
@@ -91,7 +91,7 @@ function sleb(out0: u8[], v: i32): u8[] {
 
 function pad4(out0: u8[]): u8[] {
   let out = out0;
-  while (out.len() % 4 != 0) {
+  while out.len() % 4 != 0 {
     out = out.append(0 as u8);
   }
   return out;
@@ -106,7 +106,7 @@ function utf16(s: string): i32[] {
   let out: i32[] = [];
   for c in s.chars() {
     let n = c as i32;
-    if (n >= 0x10000) {
+    if n >= 0x10000 {
       out = out.append(0xD800 + (n - 0x10000 >> 10)).append(0xDC00 + (n - 0x10000 & 0x3FF));
     } else {
       out = out.append(n);
@@ -118,7 +118,7 @@ function utf16(s: string): i32[] {
 function units_after(a: i32[], b: i32[]): bool {
   let n = a.len().min(b.len());
   for k in 0..n {
-    if (a[k] != b[k]) {
+    if a[k] != b[k] {
       return a[k] > b[k];
     }
   }
@@ -131,9 +131,9 @@ function units_after(a: i32[], b: i32[]): bool {
 function string_data(out0: u8[], s: string): u8[] {
   let out = uleb(out0, utf16(s).len());
   for u in utf16(s) {
-    if (u >= 1 && u < 0x80) {
+    if u >= 1 && u < 0x80 {
       out = util.put_u8(out, u);
-    } else if (u < 0x800) {
+    } else if u < 0x800 {
       out = util.put_u8(util.put_u8(out, 0xC0 | u >> 6), 0x80 | u & 0x3F);
     } else {
       out = util.put_u8(util.put_u8(util.put_u8(out, 0xE0 | u >> 12), 0x80 | u >> 6 & 0x3F), 0x80 | u & 0x3F);
@@ -153,7 +153,7 @@ function shorty(ret: string, params: string[]): string {
 }
 
 function shorty_char(d: string): string {
-  return if (d[0] == b'L' || d[0] == b'[') { "L" } else { slice_unchecked(d, 0, 1).to_owned() };
+  return if d[0] == b'L' || d[0] == b'[' { "L" } else { slice_unchecked(d, 0, 1).to_owned() };
 }
 
 function proto_key(ret: string, params: string[]): string {
@@ -173,12 +173,12 @@ struct Ids { strings: string[], string_idx: util.NameIndex, types: string[], typ
 // The index of `key` in `ix`, or `other`.
 function index_or(ix: util.NameIndex, key: string, other: i32): i32 {
   let k = ix.find(key);
-  return if (k < 0) { other } else { k };
+  return if k < 0 { other } else { k };
 }
 
 // `ix` with `key`, one time.
 function with_key(ix: util.NameIndex, key: string): util.NameIndex {
-  return if (ix.has(key)) { ix } else { ix.added(key) };
+  return if ix.has(key) { ix } else { ix.added(key) };
 }
 
 function field_key(class: string, name: string, desc: string): string {
@@ -194,7 +194,7 @@ function method_key(class: string, name: string, proto: string): string {
 struct Wanted { strings: util.NameIndex, types: util.NameIndex, proto_keys: util.NameIndex, protos: Proto[], field_keys: util.NameIndex, fields: FieldId[], method_keys: util.NameIndex, methods: MethodId[] }
 
 function want_type(w: Wanted, t: string): Wanted {
-  if (t == "" || w.types.has(t)) {
+  if t == "" || w.types.has(t) {
     return w;
   }
   return Wanted { ...w, types: w.types.added(t), strings: with_key(w.strings, t) };
@@ -202,7 +202,7 @@ function want_type(w: Wanted, t: string): Wanted {
 
 function want_proto(w0: Wanted, ret: string, params: string[]): Wanted {
   let key = proto_key(ret, params);
-  if (w0.proto_keys.has(key)) {
+  if w0.proto_keys.has(key) {
     return w0;
   }
   let w = want_type(w0, ret);
@@ -215,7 +215,7 @@ function want_proto(w0: Wanted, ret: string, params: string[]): Wanted {
 function want_field(w0: Wanted, class: string, name: string, desc: string): Wanted {
   let w = want_type(want_type(w0, class), desc);
   let key = field_key(class, name, desc);
-  if (w.field_keys.has(key)) {
+  if w.field_keys.has(key) {
     return w;
   }
   return Wanted { ...w, strings: with_key(w.strings, name), field_keys: util.grown(w.field_keys, key), fields: w.fields.append(FieldId { class: class, name: name, desc: desc }) };
@@ -225,14 +225,14 @@ function want_method(w0: Wanted, class: string, name: string, ret: string, param
   let w = want_proto(want_type(w0, class), ret, params);
   let proto = proto_key(ret, params);
   let key = method_key(class, name, proto);
-  if (w.method_keys.has(key)) {
+  if w.method_keys.has(key) {
     return w;
   }
   return Wanted { ...w, strings: with_key(w.strings, name), method_keys: util.grown(w.method_keys, key), methods: w.methods.append(MethodId { class: class, name: name, proto: proto }) };
 }
 
 function want_fixup(w: Wanted, f: Fixup): Wanted {
-  return match (f.kind) {
+  return match f.kind {
     StringIndex => Wanted { ...w, strings: with_key(w.strings, f.text) },
     TypeIndex => want_type(w, f.text),
     FieldIndex => want_field(w, f.text, f.name, f.ret),
@@ -258,7 +258,7 @@ function want_class(w0: Wanted, c: Class): Wanted {
   for i in c.interfaces {
     w = want_type(w, i);
   }
-  if (c.source != "") {
+  if c.source != "" {
     w = Wanted { ...w, strings: with_key(w.strings, c.source) };
   }
   for f in c.fields {
@@ -303,12 +303,12 @@ function ids_of(w: Wanted): Ids {
 // Protos sort by their result, then by their parameters.
 function proto_after(type_idx: util.NameIndex, a: Proto, b: Proto): bool {
   let (ra, rb) = (index_or(type_idx, a.ret, 0), index_or(type_idx, b.ret, 0));
-  if (ra != rb) {
+  if ra != rb {
     return ra > rb;
   }
   for k in 0..a.params.len().min(b.params.len()) {
     let (pa, pb) = (index_or(type_idx, a.params[k], 0), index_or(type_idx, b.params[k], 0));
-    if (pa != pb) {
+    if pa != pb {
       return pa > pb;
     }
   }
@@ -318,21 +318,21 @@ function proto_after(type_idx: util.NameIndex, a: Proto, b: Proto): bool {
 // Fields sort by their class, their name and their type.
 function field_after(string_idx: util.NameIndex, type_idx: util.NameIndex, a: FieldId, b: FieldId): bool {
   let (ca, cb) = (index_or(type_idx, a.class, 0), index_or(type_idx, b.class, 0));
-  if (ca != cb) {
+  if ca != cb {
     return ca > cb;
   }
   let (na, nb) = (index_or(string_idx, a.name, 0), index_or(string_idx, b.name, 0));
-  return if (na != nb) { na > nb } else { index_or(type_idx, a.desc, 0) > index_or(type_idx, b.desc, 0) };
+  return if na != nb { na > nb } else { index_or(type_idx, a.desc, 0) > index_or(type_idx, b.desc, 0) };
 }
 
 // Methods sort by their class, their name and their proto.
 function method_after(string_idx: util.NameIndex, type_idx: util.NameIndex, proto_idx: util.NameIndex, a: MethodId, b: MethodId): bool {
   let (ca, cb) = (index_or(type_idx, a.class, 0), index_or(type_idx, b.class, 0));
-  if (ca != cb) {
+  if ca != cb {
     return ca > cb;
   }
   let (na, nb) = (index_or(string_idx, a.name, 0), index_or(string_idx, b.name, 0));
-  return if (na != nb) { na > nb } else { index_or(proto_idx, a.proto, 0) > index_or(proto_idx, b.proto, 0) };
+  return if na != nb { na > nb } else { index_or(proto_idx, a.proto, 0) > index_or(proto_idx, b.proto, 0) };
 }
 
 // The classes in an order where a superclass or an interface that the file
@@ -351,13 +351,13 @@ function class_order(classes: Class[]): Class[] {
 }
 
 function placed(classes: Class[], by_type: util.NameIndex, c: Class, out0: Class[], done0: util.NameIndex, depth: i32): (Class[], util.NameIndex) {
-  if (done0.has(c.desc) || depth > classes.len()) {
+  if done0.has(c.desc) || depth > classes.len() {
     return (out0, done0);
   }
   let (out, done) = (out0, done0.added(c.desc));
   for t in [c.superclass].concat(c.interfaces) {
     let k = by_type.find(t);
-    if (k >= 0) {
+    if k >= 0 {
       let (o, d) = placed(classes, by_type, classes[k], out, done, depth + 1);
       out = o;
       done = d;
@@ -368,7 +368,7 @@ function placed(classes: Class[], by_type: util.NameIndex, c: Class, out0: Class
 
 // The index of the fixup `f` in `ids`.
 function fixup_index(ids: Ids, f: Fixup): i32 {
-  return match (f.kind) {
+  return match f.kind {
     StringIndex => index_or(ids.string_idx, f.text, NO_INDEX),
     TypeIndex => index_or(ids.type_idx, f.text, NO_INDEX),
     FieldIndex => index_or(ids.field_idx, field_key(f.text, f.name, f.ret), NO_INDEX),
@@ -382,7 +382,7 @@ function patched(ids: Ids, code: Code): Result[i32[], string] {
   let units = code.units;
   for f in code.fixups {
     let idx = fixup_index(ids, f);
-    if (idx < 0 || idx > 0xFFFF) {
+    if idx < 0 || idx > 0xFFFF {
       return Err("dexfile: the index of " + f.text + " " + f.name + " does not fit in 16 bits; the classes need more than one DEX file");
     }
     units = units.with(f.at, idx);
@@ -404,11 +404,11 @@ function handlers(ids: Ids, code: Code): (u8[], i32[]) {
   let offsets: i32[] = [];
   for c in code.catches {
     offsets = offsets.append(out.len());
-    out = sleb(out, if (c.all >= 0) { -c.types.len() } else { c.types.len() });
+    out = sleb(out, if c.all >= 0 { -c.types.len() } else { c.types.len() });
     for k in 0..c.types.len() {
       out = uleb(uleb(out, index_or(ids.type_idx, c.types[k], 0)), c.addrs[k]);
     }
-    out = if (c.all >= 0) { uleb(out, c.all) } else { out };
+    out = if c.all >= 0 { uleb(out, c.all) } else { out };
   }
   return (out, offsets);
 }
@@ -421,10 +421,10 @@ function code_item(out0: u8[], ids: Ids, code: Code): Result[u8[], string] {
   for u in units {
     out = put16(out, u);
   }
-  if (code.tries.len() == 0) {
+  if code.tries.len() == 0 {
     return Ok(out);
   }
-  out = if (units.len() % 2 == 1) { put16(out, 0) } else { out };
+  out = if units.len() % 2 == 1 { put16(out, 0) } else { out };
   let (list, offsets) = handlers(ids, code);
   for t in code.tries {
     out = put16(put16(put32(out, t.start), t.count), offsets[t.catch]);
@@ -455,7 +455,7 @@ function lay_code(l0: Layout, ids: Ids, classes: Class[]): Result[Layout, string
 // list.
 function lay_list(l: Layout, ids: Ids, ds: string[]): Layout {
   let key = ds.join(",");
-  if (ds.len() == 0 || l.list_keys.has(key)) {
+  if ds.len() == 0 || l.list_keys.has(key) {
     return l;
   }
   let at = here(pad_layout(l));
@@ -471,7 +471,7 @@ function pad_layout(l: Layout): Layout {
 }
 
 function list_off(l: Layout, ds: string[]): i32 {
-  return if (ds.len() == 0) { 0 } else { value_of(l.list_keys, l.list_offs, ds.join(",")) };
+  return if ds.len() == 0 { 0 } else { value_of(l.list_keys, l.list_offs, ds.join(",")) };
 }
 
 function lay_lists(l0: Layout, ids: Ids, classes: Class[]): Layout {
@@ -511,14 +511,14 @@ function members_of(ids: Ids, c: Class): Members {
   let virtual: i32[] = [];
   for k in 0..c.fields.len() {
     let f = c.fields[k];
-    if ((f.access & ACC_STATIC) != 0) {
+    if (f.access & ACC_STATIC) != 0 {
       statics = statics.append(k);
     } else {
       instance = instance.append(k);
     }
   }
   for k in 0..c.methods.len() {
-    if (is_direct(c.methods[k])) {
+    if is_direct(c.methods[k]) {
       direct = direct.append(k);
     } else {
       virtual = virtual.append(k);
@@ -576,7 +576,7 @@ function value_bytes(out0: u8[], v: i64, size: i32): u8[] {
 // The fewest bytes that hold the signed value `v`.
 function signed_size(v: i64): i32 {
   for n in 1..8 {
-    if (v >= -(1 as i64 << (8 * n - 1) as i64) && v < 1 as i64 << (8 * n - 1) as i64) {
+    if v >= -(1 as i64 << (8 * n - 1) as i64) && v < 1 as i64 << (8 * n - 1) as i64 {
       return n;
     }
   }
@@ -587,7 +587,7 @@ function signed_size(v: i64): i32 {
 // least one.
 function unsigned_size(v: i64): i32 {
   for n in 1..8 {
-    if (v >> (8 * n) as i64 == 0 as i64) {
+    if v >> (8 * n) as i64 == 0 as i64 {
       return n;
     }
   }
@@ -598,7 +598,7 @@ function unsigned_size(v: i64): i32 {
 // left out, as a float and a double are written.
 function high_bytes(out0: u8[], bits: i64, size: i32, kind: i32): u8[] {
   let n = size;
-  while (n > 1 && (bits >> (8 * (size - n)) as i64 & 255 as i64) == 0 as i64) {
+  while n > 1 && (bits >> (8 * (size - n)) as i64 & 255 as i64) == 0 as i64 {
     n -= 1;
   }
   let skip = size - n;
@@ -610,8 +610,8 @@ function high_bytes(out0: u8[], bits: i64, size: i32, kind: i32): u8[] {
 }
 
 function encoded_value(out: u8[], ids: Ids, v: Value): u8[] {
-  return match (v) {
-    Boolean(b) => util.put_u8(out, (if (b) { 1 } else { 0 }) << 5 | 0x1F),
+  return match v {
+    Boolean(b) => util.put_u8(out, (if b { 1 } else { 0 }) << 5 | 0x1F),
     Byte(x) => value_bytes(util.put_u8(out, 0x00), x as i64, 1),
     Short(x) => signed_value(out, x as i64, 0x02),
     Char(x) => value_bytes(util.put_u8(out, unsigned_size(x as i64) - 1 << 5 | 0x03), x as i64, unsigned_size(x as i64)),
@@ -637,7 +637,7 @@ function unsigned_value(out: u8[], v: i64, kind: i32): u8[] {
 // The value `n` of a static field of the type `t`, which is an int, a
 // boolean, a byte, a short or a char.
 pub function int_value(t: string, n: i32): Value {
-  return match (t) {
+  return match t {
     "Z" => Boolean(n != 0),
     "B" => Byte(n),
     "S" => Short(n),
@@ -648,16 +648,16 @@ pub function int_value(t: string, n: i32): Value {
 
 // The default value of a static field of the type `t`.
 function default_value(t: string): Value {
-  if (t[0] == b'L' || t[0] == b'[') {
+  if t[0] == b'L' || t[0] == b'[' {
     return Null;
   }
-  if (t == "J") {
+  if t == "J" {
     return Long(0);
   }
-  if (t == "F") {
+  if t == "F" {
     return Float(0.0);
   }
-  return if (t == "D") { Double(0.0) } else { int_value(t, 0) };
+  return if t == "D" { Double(0.0) } else { int_value(t, 0) };
 }
 
 // The values of the static fields of `c` up to the last field with a
@@ -668,7 +668,7 @@ function static_values(ids: Ids, c: Class): Value[] {
   for k in members_of(ids, c).statics {
     let f = c.fields[k];
     out = out.append(f.value.unwrap_or(default_value(f.desc)));
-    kept = if (f.value.is_some()) { out.len() } else { kept };
+    kept = if f.value.is_some() { out.len() } else { kept };
   }
   return out.take(kept);
 }
@@ -680,7 +680,7 @@ function lay_values(l0: Layout, ids: Ids, classes: Class[]): Layout {
   let data = l.data;
   for c in classes {
     let vs = static_values(ids, c);
-    if (vs.len() == 0) {
+    if vs.len() == 0 {
       offs = offs.append(0);
       continue;
     }
@@ -736,13 +736,13 @@ function lay_map(l0: Layout, ids: Ids, nc: i32): Layout {
 }
 
 function index_or_none(ix: util.NameIndex, key: string): i32 {
-  return if (key == "") { NO_INDEX } else { index_or(ix, key, NO_INDEX) };
+  return if key == "" { NO_INDEX } else { index_or(ix, key, NO_INDEX) };
 }
 
 // The value beside `key` of `keys`, or 0.
 function value_of(keys: util.NameIndex, values: i32[], key: string): i32 {
   let k = keys.find(key);
-  return if (k < 0) { 0 } else { values[k] };
+  return if k < 0 { 0 } else { values[k] };
 }
 
 function id_bytes(l: Layout, ids: Ids, classes: Class[]): u8[] {

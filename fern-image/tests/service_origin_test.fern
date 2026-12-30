@@ -28,7 +28,7 @@ const PUBLIC: string = "93.184.216.34";
 const HOST: string = "tls.example";
 
 function bytes_of(r: Result[u8[], codec.DecodeError]): u8[] {
-  return match (r) { Ok(b) => b, Err(_) => [] };
+  return match r { Ok(b) => b, Err(_) => [] };
 }
 
 function server_identity(): Result[identity.Identity, string] {
@@ -46,7 +46,7 @@ function with_location(status: i32, location: string): HttpResponse {
 }
 
 function handle(req: HttpRequest): HttpResponse {
-  return match (req.path) {
+  return match req.path {
     "/img/cat.png" => http.ok("pixels"),
     "/img/hop" => with_location(302, "cat.png"),
     "/img/plain" => with_location(301, "http://tls.example/img/cat.png"),
@@ -104,7 +104,7 @@ function outcome_within(names: string[], addrs: string[], path: string, b: origi
   let Ok(o) = bounded("https://tls.example/img/", b) else {
     return "origin refused";
   };
-  return match (origin.fetch_source(n, o, source(path))) {
+  return match origin.fetch_source(n, o, source(path)) {
     Ok(resp) => utf8.from_bytes_lossy(resp.body_bytes()),
     Err(e) => e.message(),
   };
@@ -121,8 +121,8 @@ function private_addresses(): test.TestOutcome {
   let Ok(o) = test_origin("https://tls.example/img/") else {
     return test.fail("origin refused");
   };
-  let got = match (origin.fetch_source(n, o, source("cat.png"))) { Ok(_) => "fetched", Err(e) => e.message() };
-  if (n.h3_connections() != 0 || n.connects() != 0) {
+  let got = match origin.fetch_source(n, o, source("cat.png")) { Ok(_) => "fetched", Err(e) => e.message() };
+  if n.h3_connections() != 0 || n.connects() != 0 {
     return test.fail("a refused origin was reached");
   }
   return test.assert_true(got == "blocked: 10.0.0.7 is not a global address"
@@ -171,7 +171,7 @@ function input_bytes(): test.TestOutcome {
 function total_time(): test.TestOutcome {
   let direct = fetch_nanos("cat.png");
   let chain = fetch_nanos("r3");
-  if (direct <= 0i64 || chain <= direct) {
+  if direct <= 0i64 || chain <= direct {
     return test.fail("direct " + direct.to_string() + " ns, chain " + chain.to_string() + " ns");
   }
   let d = origin.default_bounds();
@@ -183,15 +183,15 @@ function total_time(): test.TestOutcome {
 }
 
 function refused_base(base: string): bool {
-  return match (origin.origin(base, [HOST], origin.default_bounds())) { Ok(_) => false, Err(e) => e.message() == origin.OriginError.Base.message() };
+  return match origin.origin(base, [HOST], origin.default_bounds()) { Ok(_) => false, Err(e) => e.message() == origin.OriginError.Base.message() };
 }
 
 function bases(): test.TestOutcome {
-  let good = match (origin.origin("https://tls.example:8443/img/", [HOST], origin.default_bounds())) {
+  let good = match origin.origin("https://tls.example:8443/img/", [HOST], origin.default_bounds()) {
     Ok(o) => o.url_of(source("a/b.png")) == "https://tls.example:8443/img/a/b.png",
     Err(_) => false,
   };
-  let hosts = match (origin.origin("https://tls.example/", ["a b"], origin.default_bounds())) { Ok(_) => false, Err(e) => e.message() == origin.OriginError.Hosts.message() };
+  let hosts = match origin.origin("https://tls.example/", ["a b"], origin.default_bounds()) { Ok(_) => false, Err(e) => e.message() == origin.OriginError.Hosts.message() };
   return test.assert_true(good && hosts && refused_base("http://tls.example/img/") && refused_base("https://tls.example/img")
     && refused_base("https://u@tls.example/img/") && refused_base("https://tls.example/img/?a=1")
     && refused_base("https://tls.example/img/#x") && refused_base("https://tls.example/a/../img/")

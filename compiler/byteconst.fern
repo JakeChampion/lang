@@ -5,32 +5,32 @@ pub function words(bs: u8[]): string {
   for b in bs {
     let n = b as i32;
     size += 1i64;
-    if (n >= 10) {
+    if n >= 10 {
       size += 1i64;
     }
-    if (n >= 100) {
+    if n >= 100 {
       size += 1i64;
     }
   }
-  if (bs.len() > 0) {
+  if bs.len() > 0 {
     size += (bs.len() - 1) as i64;
   }
-  if (size > 2147483647i64) {
+  if size > 2147483647i64 {
     return "";
   }
   let out = __alloc_u8(size as i32);
   let at = 0;
   for i in 0..bs.len() {
-    if (i > 0) {
+    if i > 0 {
       out = out.with(at, 44 as u8);
       at += 1;
     }
     let n = bs[i] as i32;
-    if (n >= 100) {
+    if n >= 100 {
       out = out.with(at, (48 + n / 100) as u8);
       at += 1;
     }
-    if (n >= 10) {
+    if n >= 10 {
       out = out.with(at, (48 + n / 10 % 10) as u8);
       at += 1;
     }
@@ -43,25 +43,25 @@ pub function words(bs: u8[]): string {
 }
 
 pub function valid(text: string, count: i32): bool {
-  if (count < 0) {
+  if count < 0 {
     return false;
   }
-  if (count == 0) {
+  if count == 0 {
     return text.len() == 0;
   }
   let words = 0;
   let digits = 0;
   let value = 0;
   for b in text.as_bytes() {
-    if (b == 44 as u8) {
-      if (digits == 0 || value > 255) {
+    if b == 44 as u8 {
+      if digits == 0 || value > 255 {
         return false;
       }
       words += 1;
       digits = 0;
       value = 0;
     } else {
-      if (invalid_digit(b, digits, value)) {
+      if invalid_digit(b, digits, value) {
         return false;
       }
       value = value * 10 + (b as i32 - 48);
@@ -76,16 +76,16 @@ function invalid_digit(b: u8, digits: i32, value: i32): bool {
 }
 
 pub function count_words(text: string): i32 {
-  if (text.len() == 0) {
+  if text.len() == 0 {
     return 0;
   }
   let count = 0;
   for b in text.as_bytes() {
-    if (b == 44 as u8) {
+    if b == 44 as u8 {
       count += 1;
     }
   }
-  if (text[text.len() - 1] != 44 as u8) {
+  if text[text.len() - 1] != 44 as u8 {
     count += 1;
   }
   return count;
@@ -94,7 +94,7 @@ pub function count_words(text: string): i32 {
 pub function spaced_words(text: string): string {
   let commas = 0;
   for b in text.as_bytes() {
-    if (b == 44 as u8) {
+    if b == 44 as u8 {
       commas += 1;
     }
   }
@@ -103,7 +103,7 @@ pub function spaced_words(text: string): string {
   for b in text.as_bytes() {
     out = out.with(at, b);
     at += 1;
-    if (b == 44 as u8) {
+    if b == 44 as u8 {
       out = out.with(at, 32 as u8);
       at += 1;
     }
@@ -118,15 +118,15 @@ pub function values(text: string): u8[] {
   let start = 0;
   let end = 0;
   let at = 0;
-  while (end < text.len()) {
-    if (text[end] == 44 as u8) {
+  while end < text.len() {
+    if text[end] == 44 as u8 {
       out = out.with(at, byte_value(slice_unchecked(text, start, end)));
       at += 1;
       start = end + 1;
     }
     end += 1;
   }
-  if (start < text.len()) {
+  if start < text.len() {
     out = out.with(at, byte_value(slice_unchecked(text, start, text.len())));
   }
   return out;
@@ -135,7 +135,7 @@ pub function values(text: string): u8[] {
 function byte_value(word: str): u8 {
   let value = 0;
   for b in word.as_bytes() {
-    if (b < 48 as u8 || b > 57 as u8) {
+    if b < 48 as u8 || b > 57 as u8 {
       return util.lit_to_i32(word + "") as u8;
     }
     value = value * 10 + b as i32 - 48;

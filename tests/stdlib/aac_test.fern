@@ -4,7 +4,7 @@ import "aac_vectors";
 
 function mono(): test.TestOutcome {
   for v in aac_vectors.vectors() {
-    if (v.channels == 1) {
+    if v.channels == 1 {
       if let Err(message) = aac_check.reference(v) {
         return test.fail(message);
       }
@@ -15,7 +15,7 @@ function mono(): test.TestOutcome {
 
 function layouts(): test.TestOutcome {
   for v in aac_vectors.vectors() {
-    if (v.name.starts_with("layout-")) {
+    if v.name.starts_with("layout-") {
       if let Err(message) = aac_check.reference(v) {
         return test.fail(message);
       }
@@ -26,7 +26,7 @@ function layouts(): test.TestOutcome {
 
 function tools(): test.TestOutcome {
   for v in aac_vectors.vectors() {
-    if (v.channels == 2 && !v.name.starts_with("layout-")) {
+    if v.channels == 2 && !v.name.starts_with("layout-") {
       if let Err(message) = aac_check.reference(v) {
         return test.fail(message);
       }

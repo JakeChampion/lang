@@ -17,7 +17,7 @@ function boundaries(): test.TestOutcome {
   let key = __alloc_u8(32);
   for n in [0, 1, 65536, 65537] {
     let data = __alloc_u8(n);
-    if (n > 0) {
+    if n > 0 {
       data = data.with(n - 1, 9u8);
     }
     let Ok(sealed) = stream.seal_all(key, data) else {
@@ -26,7 +26,7 @@ function boundaries(): test.TestOutcome {
     let Ok(opened) = stream.open_all(key, sealed) else {
       return test.fail("open");
     };
-    if (opened != data) {
+    if opened != data {
       return test.fail("plaintext");
     }
   }
@@ -34,7 +34,7 @@ function boundaries(): test.TestOutcome {
 }
 
 function refused(key: [u8], data: [u8]): bool {
-  return match (stream.open_all(key, data)) { Ok(_) => false, Err(_) => true };
+  return match stream.open_all(key, data) { Ok(_) => false, Err(_) => true };
 }
 
 function damaged(): test.TestOutcome {
@@ -57,19 +57,19 @@ function damaged(): test.TestOutcome {
   }
   let start = prefix.concat(a);
   let body = start.concat(b);
-  if (!refused(key, body) || !refused(key, body.concat([1u8]))) {
+  if !refused(key, body) || !refused(key, body.concat([1u8])) {
     return test.fail("truncation");
   }
-  if (!refused(key, prefix.concat(b).concat(a).concat(last))) {
+  if !refused(key, prefix.concat(b).concat(a).concat(last)) {
     return test.fail("reorder");
   }
-  if (!refused(key, start.concat(a).concat(last))) {
+  if !refused(key, start.concat(a).concat(last)) {
     return test.fail("duplicate");
   }
-  if (!refused(key, body.concat(last).concat([0u8]))) {
+  if !refused(key, body.concat(last).concat([0u8])) {
     return test.fail("trailing byte");
   }
-  if (!refused(key, body.concat(last.with(0, 0u8)))) {
+  if !refused(key, body.concat(last.with(0, 0u8))) {
     return test.fail("flag");
   }
   let Ok(r) = stream.reader(key, prefix) else {
@@ -88,7 +88,7 @@ function wrap(key: [u8]): Result[u8[], stream.StreamError] {
 }
 
 function unwrap(bytes: [u8]): Result[u8[], stream.StreamError] {
-  if (bytes.len() != 33) {
+  if bytes.len() != 33 {
     return Err(stream.Wrap);
   }
   return Ok(__bytes_owned(bytes[1:]));

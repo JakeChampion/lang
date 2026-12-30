@@ -44,14 +44,14 @@ function lock(window: usize): draw.Frame {
 // the finger that an action 6 tells went up.
 function fingers(ctx: usize, action: i32): f32[] {
   let out: f32[] = [];
-  if (action == 1 || action == 3) {
+  if action == 1 || action == 3 {
     return out;
   }
   let pointers = android.touch_pointers(ctx);
   let gone = android.touch_index(ctx);
   for k in 0..pointers.len() {
     let n = pointers[k].samples.len();
-    if (n > 0 && !(action == 6 && k == gone)) {
+    if n > 0 && !(action == 6 && k == gone) {
       out = out.append(pointers[k].samples[n - 1].x);
     }
   }
@@ -62,15 +62,15 @@ function fingers(ctx: usize, action: i32): f32[] {
 // write does not wait: a sound that the buffer of the stream has no room
 // for is cut.
 function play(stream: Cell[audio.Stream], s: i32): () {
-  if (s == 0) {
+  if s == 0 {
     return;
   }
   let now = stream.get();
-  if (now.ptr == 0 as usize || now.disconnected()) {
+  if now.ptr == 0 as usize || now.disconnected() {
     now.close();
     now = audio.playback(48000);
     stream.set(now);
-    if (now.ptr == 0 as usize || !now.start()) {
+    if now.ptr == 0 as usize || !now.start() {
       return;
     }
   }

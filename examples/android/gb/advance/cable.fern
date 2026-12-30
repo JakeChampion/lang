@@ -28,21 +28,21 @@ const MANY_TIMES: i32[] = [63427, 16241, 10998, 5755];
 
 // The mode of the port, or -1 when the program uses its pins one by one.
 function mode(g: state.Gba): i32 {
-  return if ((state.io(g, RCNT) & 0x8000) != 0) { -1 } else { state.io(g, CONTROL) >> 12 & 3 };
+  return if (state.io(g, RCNT) & 0x8000) != 0 { -1 } else { state.io(g, CONTROL) >> 12 & 3 };
 }
 
 // This port gives the clock of a transfer with the control `v`. With many
 // machines, that is the first one.
 function leads(g: state.Gba, m: i32, v: i32): bool {
-  return if (m == MANY) { state.get(g, state.CABLE) != 2 } else { (m == BITS_8 || m == BITS_32) && (v & 1) != 0 };
+  return if m == MANY { state.get(g, state.CABLE) != 2 } else { (m == BITS_8 || m == BITS_32) && (v & 1) != 0 };
 }
 
 function time(m: i32, v: i32): i32 {
-  if (m == MANY) {
+  if m == MANY {
     return MANY_TIMES[v & 3];
   }
-  let bit = if ((v & 2) != 0) { 8 } else { 64 };
-  return bit * (if (m == BITS_32) { 32 } else { 8 });
+  let bit = if (v & 2) != 0 { 8 } else { 64 };
+  return bit * (if m == BITS_32 { 32 } else { 8 });
 }
 
 // A write of `v` to the control of the port. A transfer with no cable ends
@@ -51,16 +51,16 @@ pub function control(g: state.Gba, v: i32): () {
   let old = state.io(g, CONTROL);
   state.set_io(g, CONTROL, v);
   let m = mode(g);
-  let fixed = if (m == MANY) { if (leads(g, m, v)) { 0x7C } else { 0xFC } } else { 4 };
+  let fixed = if m == MANY { if leads(g, m, v) { 0x7C } else { 0xFC } } else { 4 };
   state.set_io(g, CONTROL, v & ~fixed | old & fixed);
-  if ((v & ~old & 0x80) == 0 || !leads(g, m, v)) {
+  if (v & ~old & 0x80) == 0 || !leads(g, m, v) {
     return;
   }
-  if (state.get(g, state.CABLE) != 0) {
+  if state.get(g, state.CABLE) != 0 {
     state.set(g, state.SEND_LEFT, -time(m, v));
     return;
   }
-  if (m == MANY) {
+  if m == MANY {
     state.set(g, state.SENT, state.io(g, SEND) | 0xFFFF << 16);
     many(g, g, 0);
   } else {
@@ -72,32 +72,32 @@ pub function control(g: state.Gba, v: i32): () {
 // `other` ends when it had its time.
 pub function passed(g: state.Gba, other: state.Gba, cycles: i32): () {
   let left = state.get(g, state.SEND_LEFT);
-  if (left == 0) {
+  if left == 0 {
     return;
   }
   let m = mode(g);
-  if (left < 0) {
+  if left < 0 {
     left = -left;
-    if (m == MANY) {
+    if m == MANY {
       begun(g, other);
     }
   }
-  if (left > cycles) {
+  if left > cycles {
     state.set(g, state.SEND_LEFT, left - cycles);
     return;
   }
   state.set(g, state.SEND_LEFT, 0);
-  if (m == MANY) {
+  if m == MANY {
     many(g, g, 0);
-    if (mode(other) == MANY) {
+    if mode(other) == MANY {
       many(other, g, 1);
     }
     return;
   }
   let same = mode(other) == m && (state.io(other, CONTROL) & 1) == 0;
   let bits = held(g, m);
-  one(g, m, if (same) { held(other, m) } else { -1 });
-  if (same && (state.io(other, CONTROL) & 0x80) != 0) {
+  one(g, m, if same { held(other, m) } else { -1 });
+  if same && (state.io(other, CONTROL) & 0x80) != 0 {
     one(other, m, bits);
   }
 }
@@ -105,8 +105,8 @@ pub function passed(g: state.Gba, other: state.Gba, cycles: i32): () {
 // The 16 bits of each machine are fixed when the transfer starts.
 function begun(g: state.Gba, other: state.Gba): () {
   let there = mode(other) == MANY;
-  state.set(g, state.SENT, state.io(g, SEND) | (if (there) { state.io(other, SEND) } else { 0xFFFF }) << 16);
-  if (there) {
+  state.set(g, state.SENT, state.io(g, SEND) | (if there { state.io(other, SEND) } else { 0xFFFF }) << 16);
+  if there {
     state.set_io(other, CONTROL, state.io(other, CONTROL) | 0x80);
   }
 }
@@ -120,12 +120,12 @@ function many(g: state.Gba, first: state.Gba, id: i32): () {
 }
 
 function held(g: state.Gba, m: i32): i32 {
-  return if (m == BITS_32) { state.word(g, state.IO + DATA) } else { state.io(g, SEND) & 0xFF };
+  return if m == BITS_32 { state.word(g, state.IO + DATA) } else { state.io(g, SEND) & 0xFF };
 }
 
 // The port gets the 8 or 32 bits `bits`.
 function one(g: state.Gba, m: i32, bits: i32): () {
-  if (m == BITS_32) {
+  if m == BITS_32 {
     state.set_word(g, state.IO + DATA, bits);
   } else {
     state.set_io(g, SEND, bits & 0xFF);
@@ -137,7 +137,7 @@ function one(g: state.Gba, m: i32, bits: i32): () {
 function done(g: state.Gba): () {
   let v = state.io(g, CONTROL);
   state.set_io(g, CONTROL, v & ~0x80);
-  if ((v & 0x4000) != 0) {
+  if (v & 0x4000) != 0 {
     state.interrupt(g, 0x80);
   }
 }
@@ -146,18 +146,18 @@ function done(g: state.Gba): () {
 // `other` is in the same mode.
 pub function pins(g: state.Gba, other: state.Gba): () {
   let m = mode(g);
-  if (m < 0 || m > MANY) {
+  if m < 0 || m > MANY {
     return;
   }
   let v = state.io(g, CONTROL);
   let same = mode(other) == m;
-  if (m == MANY) {
+  if m == MANY {
     let second = state.get(g, state.CABLE) == 2;
-    let bits = (if (second) { 4 } else { 0 }) | (if (same) { 8 } else { 0 });
+    let bits = (if second { 4 } else { 0 }) | (if same { 8 } else { 0 });
     state.set_io(g, CONTROL, v & ~0xC | bits);
     state.set_io(g, RCNT, state.io(g, RCNT) & ~0xF | 1 | bits | bits >> 2 & 2);
   } else {
     let high = !same || (state.io(other, CONTROL) & 8) != 0;
-    state.set_io(g, CONTROL, v & ~4 | (if (high) { 4 } else { 0 }));
+    state.set_io(g, CONTROL, v & ~4 | (if high { 4 } else { 0 }));
   }
 }

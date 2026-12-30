@@ -2,7 +2,7 @@ import "../packages/pixels/pixels";
 import "std/test";
 
 function rejected(w: i32, h: i32, s: i32, f: pixels.Format, limits: pixels.Limits, expected: pixels.ImageError): bool {
-  return match (pixels.create(w, h, s, f, limits)) { Ok(_) => false, Err(e) => e == expected };
+  return match pixels.create(w, h, s, f, limits) { Ok(_) => false, Err(e) => e == expected };
 }
 
 function dimensions(): test.TestOutcome {
@@ -33,7 +33,7 @@ function roundtrip(format: pixels.Format): bool {
   let Ok(image) = pixels.create(3, 2, c * 3 + 2, format, pixels.default_limits()) else {
     return false;
   };
-  let alpha: u8 = if (c == 4) { 17 } else { 255 };
+  let alpha: u8 = if c == 4 { 17 } else { 255 };
   let p = pixels.Pixel { r: 11, g: 22, b: 33, a: alpha };
   let Ok(next) = pixels.write_pixel(image, 2, 1, p) else {
     return false;
@@ -67,7 +67,7 @@ function alpha_only_update(): test.TestOutcome {
 }
 
 function read_error(image: pixels.Image, x: i32, y: i32, expected: pixels.ImageError): bool {
-  return match (pixels.read_pixel(image, x, y)) { Ok(_) => false, Err(e) => e == expected };
+  return match pixels.read_pixel(image, x, y) { Ok(_) => false, Err(e) => e == expected };
 }
 
 function bounds(): test.TestOutcome {
@@ -75,7 +75,7 @@ function bounds(): test.TestOutcome {
     return test.fail("create");
   };
   let p = pixels.Pixel { r: 1, g: 2, b: 3, a: 0 };
-  let write_bad = match (pixels.write_pixel(image, 1, 0, p)) { Ok(_) => false, Err(e) => e == pixels.Bounds };
+  let write_bad = match pixels.write_pixel(image, 1, 0, p) { Ok(_) => false, Err(e) => e == pixels.Bounds };
   return test.assert_true(read_error(image, -1, 0, pixels.Bounds)
     && read_error(image, 0, -1, pixels.Bounds) && read_error(image, 1, 0, pixels.Bounds)
     && read_error(image, 0, 1, pixels.Bounds) && read_error(image, 2147483647, 2147483647, pixels.Bounds) && write_bad);
@@ -87,7 +87,7 @@ function invalid_storage(): test.TestOutcome {
   let bad = pixels.Image { layout: pixels.Layout { ...l, bytes: 2 }, data: [0 as u8, 0 as u8, 0 as u8] };
   let negative = pixels.Image { layout: pixels.Layout { ...l, width: -1 }, data: [] };
   let p = pixels.Pixel { r: 1, g: 2, b: 3, a: 255 };
-  let write_bad = match (pixels.write_pixel(short, 0, 0, p)) { Ok(_) => false, Err(e) => e == pixels.Storage };
+  let write_bad = match pixels.write_pixel(short, 0, 0, p) { Ok(_) => false, Err(e) => e == pixels.Storage };
   return test.assert_true(read_error(short, 0, 0, pixels.Storage) && read_error(bad, 0, 0, pixels.Storage)
     && read_error(negative, 0, 0, pixels.Dimensions) && write_bad);
 }
@@ -97,7 +97,7 @@ function alpha(): test.TestOutcome {
     return test.fail("create");
   };
   let p = pixels.Pixel { r: 255, g: 0, b: 0, a: 0 };
-  return test.assert_true(match (pixels.write_pixel(image, 0, 0, p)) { Ok(_) => false, Err(e) => e == pixels.Alpha });
+  return test.assert_true(match pixels.write_pixel(image, 0, 0, p) { Ok(_) => false, Err(e) => e == pixels.Alpha });
 }
 
 function packed(): test.TestOutcome {

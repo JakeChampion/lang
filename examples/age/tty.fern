@@ -18,16 +18,16 @@ struct Terminal { input: Reader, output: Writer, own_input: bool }
 
 // age's withTerminal: /dev/tty, or the standard input when it is a terminal.
 function terminal(): Result[Terminal, string] {
-  match (open_reader("/dev/tty")) {
+  match open_reader("/dev/tty") {
     Ok(r) => {
-      return match (open_writer("/dev/tty")) {
+      return match open_writer("/dev/tty") {
         Ok(w) => Ok(Terminal { input: r, output: w, own_input: true }),
         Err(e) => Err("open /dev/tty: " + text.errno_text(e)),
       };
     },
     Err(e) => {
-      if (stdin().isatty()) {
-        return match (open_writer("/dev/stdin")) {
+      if stdin().isatty() {
+        return match open_writer("/dev/stdin") {
           Ok(w) => Ok(Terminal { input: stdin(), output: w, own_input: false }),
           Err(f) => Err("open /dev/stdin: " + text.errno_text(f)),
         };
@@ -39,7 +39,7 @@ function terminal(): Result[Terminal, string] {
 
 function close(own t: Terminal): () {
   t.output.close();
-  if (t.own_input) {
+  if t.own_input {
     t.input.close();
   }
 }
@@ -49,7 +49,7 @@ function close(own t: Terminal): () {
 function password_line(r: Reader): Result[u8[], string] {
   let out: u8[] = [];
   loop {
-    let b = match (r.read_chunk_bytes(1)) {
+    let b = match r.read_chunk_bytes(1) {
       Ok(b) => b,
       Err(e) => {
         return Err(text.errno_text(e));
@@ -57,18 +57,18 @@ function password_line(r: Reader): Result[u8[], string] {
     };
     // x/term reads with read(2), which gives no error at the end of a
     // line that the user ends with Ctrl-D: it reads again.
-    if (b.len() == 0) {
+    if b.len() == 0 {
       continue;
     }
     let c = b[0];
-    if (c == b'\n') {
+    if c == b'\n' {
       return Ok(out);
     }
-    if (c == 8u8) {
-      if (out.len() > 0) {
+    if c == 8u8 {
+      if out.len() > 0 {
         out = array.slice(out, 0, out.len() - 1);
       }
-    } else if (c != b'\r') {
+    } else if c != b'\r' {
       out = out.append(c);
     }
   }
@@ -76,7 +76,7 @@ function password_line(r: Reader): Result[u8[], string] {
 
 // x/term's ReadPassword: the terminal echoes nothing while the user types.
 function read_password(r: Reader): Result[u8[], string] {
-  let saved = match (r.termios_get()) {
+  let saved = match r.termios_get() {
     Ok(t) => t,
     Err(e) => {
       return Err(text.errno_text(e));
@@ -128,7 +128,7 @@ const VMIN_AT: i32 = 11;
 // x/term's MakeRaw: no echo, no line discipline, no signals and 8-bit
 // bytes, one byte at a time.
 function make_raw(r: Reader): Result[i64[], string] {
-  let saved = match (r.termios_get()) {
+  let saved = match r.termios_get() {
     Ok(t) => t,
     Err(e) => {
       return Err(text.errno_text(e));
@@ -146,13 +146,13 @@ function make_raw(r: Reader): Result[i64[], string] {
 // byte.
 function read_byte(r: Reader): Result[u8, string] {
   loop {
-    let b = match (r.read_chunk_bytes(1)) {
+    let b = match r.read_chunk_bytes(1) {
       Ok(b) => b,
       Err(e) => {
         return Err(text.errno_text(e));
       },
     };
-    if (b.len() == 1) {
+    if b.len() == 1 {
       return Ok(b[0]);
     }
     return Err("EOF");
@@ -218,14 +218,14 @@ const KEY_PASTE_END: i32 = 0xd816;
 // The UTF-8 bytes of a rune, as Go's string conversion gives them: a
 // surrogate is U+FFFD.
 function rune_bytes(own out: u8[], rune: i32): u8[] {
-  let r = if (rune >= 0xd800 && rune <= 0xdfff || rune > 0x10ffff) { 0xfffd } else { rune };
-  if (r < 0x80) {
+  let r = if rune >= 0xd800 && rune <= 0xdfff || rune > 0x10ffff { 0xfffd } else { rune };
+  if r < 0x80 {
     return out.append(r as u8);
   }
-  if (r < 0x800) {
+  if r < 0x800 {
     return out.append((0xc0 | r >> 6) as u8).append((0x80 | r & 0x3f) as u8);
   }
-  if (r < 0x10000) {
+  if r < 0x10000 {
     return out.append((0xe0 | r >> 12) as u8).append((0x80 | r >> 6 & 0x3f) as u8).append((0x80 | r & 0x3f) as u8);
   }
   return out.append((0xf0 | r >> 18) as u8).append((0x80 | r >> 12 & 0x3f) as u8).append((0x80 | r >> 6 & 0x3f) as u8).append((0x80 | r & 0x3f) as u8);
@@ -239,20 +239,20 @@ function queue_text(own e: Edit, s: string): Edit {
 function full_rune(b: [u8], i: i32): bool {
   let n = b.len() - i;
   let c = b[i];
-  let size = if (c < 0x80u8 || c < 0xc2u8 || c > 0xf4u8) { 1 } else if (c < 0xe0u8) { 2 } else if (c < 0xf0u8) { 3 } else { 4 };
-  if (n >= size) {
+  let size = if c < 0x80u8 || c < 0xc2u8 || c > 0xf4u8 { 1 } else if c < 0xe0u8 { 2 } else if c < 0xf0u8 { 3 } else { 4 };
+  if n >= size {
     return true;
   }
-  let lo = if (c == 0xe0u8) { 0xa0u8 } else if (c == 0xf0u8) { 0x90u8 } else { 0x80u8 };
-  let hi = if (c == 0xedu8) { 0x9fu8 } else if (c == 0xf4u8) { 0x8fu8 } else { 0xbfu8 };
-  if (n > 1 && (b[i + 1] < lo || b[i + 1] > hi)) {
+  let lo = if c == 0xe0u8 { 0xa0u8 } else if c == 0xf0u8 { 0x90u8 } else { 0x80u8 };
+  let hi = if c == 0xedu8 { 0x9fu8 } else if c == 0xf4u8 { 0x8fu8 } else { 0xbfu8 };
+  if n > 1 && (b[i + 1] < lo || b[i + 1] > hi) {
     return true;
   }
   return n > 2 && (b[i + 2] < 0x80u8 || b[i + 2] > 0xbfu8);
 }
 
 function control_key(c: u8): i32 {
-  return match (c) {
+  return match c {
     1u8 => KEY_HOME,
     2u8 => KEY_LEFT,
     5u8 => KEY_END,
@@ -269,11 +269,11 @@ function control_key(c: u8): i32 {
 }
 
 function has_at(b: [u8], i: i32, s: string): bool {
-  if (b.len() - i < s.len()) {
+  if b.len() - i < s.len() {
     return false;
   }
   for k in 0..s.len() {
-    if (b[i + k] != s[k]) {
+    if b[i + k] != s[k] {
       return false;
     }
   }
@@ -284,24 +284,24 @@ function has_at(b: [u8], i: i32, s: string): bool {
 // at the same index asks for more bytes.
 // fern-lint: allow cyclomatic-complexity
 function bytes_to_key(b: [u8], i: i32, paste: bool): (i32, i32) {
-  if (i >= b.len()) {
+  if i >= b.len() {
     return (RUNE_ERROR, i);
   }
-  if (!paste) {
+  if !paste {
     let k = control_key(b[i]);
-    if (k >= 0) {
+    if k >= 0 {
       return (k, i + 1);
     }
   }
-  if (b[i] != 27u8) {
-    if (!full_rune(b, i)) {
+  if b[i] != 27u8 {
+    if !full_rune(b, i) {
       return (RUNE_ERROR, i);
     }
     let (r, n) = text.rune_at(b, i);
     return (r, i + n);
   }
-  if (!paste && b.len() - i >= 3 && b[i + 1] == b'[') {
-    let k = match (b[i + 2]) {
+  if !paste && b.len() - i >= 3 && b[i + 1] == b'[' {
+    let k = match b[i + 2] {
       b'A' => KEY_UP,
       b'B' => KEY_DOWN,
       b'C' => KEY_RIGHT,
@@ -310,30 +310,30 @@ function bytes_to_key(b: [u8], i: i32, paste: bool): (i32, i32) {
       b'F' => KEY_END,
       _ => -1,
     };
-    if (k >= 0) {
+    if k >= 0 {
       return (k, i + 3);
     }
   }
-  if (!paste && has_at(b, i, "\x1b[3~")) {
+  if !paste && has_at(b, i, "\x1b[3~") {
     return (KEY_DELETE, i + 4);
   }
-  if (!paste && b.len() - i >= 6 && has_at(b, i, "\x1b[1;3")) {
-    if (b[i + 5] == b'C') {
+  if !paste && b.len() - i >= 6 && has_at(b, i, "\x1b[1;3") {
+    if b[i + 5] == b'C' {
       return (KEY_ALT_RIGHT, i + 6);
     }
-    if (b[i + 5] == b'D') {
+    if b[i + 5] == b'D' {
       return (KEY_ALT_LEFT, i + 6);
     }
   }
-  if (!paste && has_at(b, i, "\x1b[200~")) {
+  if !paste && has_at(b, i, "\x1b[200~") {
     return (KEY_PASTE_START, i + 6);
   }
-  if (paste && has_at(b, i, "\x1b[201~")) {
+  if paste && has_at(b, i, "\x1b[201~") {
     return (KEY_PASTE_END, i + 6);
   }
   for j in i..b.len() {
     let c = b[j];
-    if (c >= b'a' && c <= b'z' || c >= b'A' && c <= b'Z' || c == b'~') {
+    if c >= b'a' && c <= b'z' || c >= b'A' && c <= b'Z' || c == b'~' {
       return (KEY_UNKNOWN, j + 1);
     }
   }
@@ -342,10 +342,10 @@ function bytes_to_key(b: [u8], i: i32, paste: bool): (i32, i32) {
 
 // The escape sequence that moves the cursor n places in the direction d.
 function moves(n: i32, d: string): string {
-  if (n == 1) {
+  if n == 1 {
     return "\x1b[" + d;
   }
-  if (n > 1) {
+  if n > 1 {
     return "\x1b[" + n.to_string() + d;
   }
   return "";
@@ -354,10 +354,10 @@ function moves(n: i32, d: string): string {
 function move_cursor(own e: Edit, pos: i32): Edit {
   let y = pos / WIDTH;
   let x = pos % WIDTH;
-  let up = if (y < e.cy) { e.cy - y } else { 0 };
-  let down = if (y > e.cy) { y - e.cy } else { 0 };
-  let left = if (x < e.cx) { e.cx - x } else { 0 };
-  let right = if (x > e.cx) { x - e.cx } else { 0 };
+  let up = if y < e.cy { e.cy - y } else { 0 };
+  let down = if y > e.cy { y - e.cy } else { 0 };
+  let left = if x < e.cx { e.cx - x } else { 0 };
+  let right = if x > e.cx { x - e.cx } else { 0 };
   let m = moves(up, "A") + moves(down, "B") + moves(right, "C") + moves(left, "D");
   return queue_text(Edit { ...e, cx: x, cy: y }, m);
 }
@@ -365,9 +365,9 @@ function move_cursor(own e: Edit, pos: i32): Edit {
 function advance(own e: Edit, places: i32): Edit {
   let x = e.cx + places;
   let y = e.cy + x / WIDTH;
-  let top = if (y > e.max_line) { y } else { e.max_line };
+  let top = if y > e.max_line { y } else { e.max_line };
   let r = Edit { ...e, cx: x % WIDTH, cy: y, max_line: top };
-  if (places > 0 && r.cx == 0) {
+  if places > 0 && r.cx == 0 {
     return queue_text(r, "\r\n");
   }
   return r;
@@ -376,9 +376,9 @@ function advance(own e: Edit, places: i32): Edit {
 // x/term's writeLine: the runes from `from` to `to`, wrapped at the width.
 function write_runes(own e: Edit, runes: i32[], from: i32, to: i32): Edit {
   let at = from;
-  while (at < to) {
+  while at < to {
     let todo = to - at;
-    if (todo > WIDTH - e.cx) {
+    if todo > WIDTH - e.cx {
       todo = WIDTH - e.cx;
     }
     let out = e.out;
@@ -392,10 +392,10 @@ function write_runes(own e: Edit, runes: i32[], from: i32, to: i32): Edit {
 }
 
 function erase_previous(own e: Edit, count: i32): Edit {
-  if (count == 0) {
+  if count == 0 {
     return e;
   }
-  let n = if (e.pos < count) { e.pos } else { count };
+  let n = if e.pos < count { e.pos } else { count };
   let pos = e.pos - n;
   e = move_cursor(Edit { ...e, pos: pos }, pos);
   let line = array.slice(e.line, 0, pos).concat(array.slice(e.line, pos + n, e.line.len()));
@@ -407,15 +407,15 @@ function erase_previous(own e: Edit, count: i32): Edit {
 }
 
 function left_word(e: Edit): i32 {
-  if (e.pos == 0) {
+  if e.pos == 0 {
     return 0;
   }
   let p = e.pos - 1;
-  while (p > 0 && e.line[p] == 32) {
+  while p > 0 && e.line[p] == 32 {
     p -= 1;
   }
-  while (p > 0) {
-    if (e.line[p] == 32) {
+  while p > 0 {
+    if e.line[p] == 32 {
       p += 1;
       break;
     }
@@ -426,10 +426,10 @@ function left_word(e: Edit): i32 {
 
 function right_word(e: Edit): i32 {
   let p = e.pos;
-  while (p < e.line.len() && e.line[p] != 32) {
+  while p < e.line.len() && e.line[p] != 32 {
     p += 1;
   }
-  while (p < e.line.len() && e.line[p] == 32) {
+  while p < e.line.len() && e.line[p] == 32 {
     p += 1;
   }
   return p - e.pos;
@@ -452,38 +452,38 @@ function printable(key: i32): bool {
 // x/term's handleKey. The line is Some at the end of a line.
 // fern-lint: allow cyclomatic-complexity
 function handle_key(own e: Edit, key: i32): (Edit, Option[u8[]]) {
-  if (e.paste && key != KEY_ENTER && key != KEY_LF) {
+  if e.paste && key != KEY_ENTER && key != KEY_LF {
     return (add_key(e, key), None);
   }
   let n = e.line.len();
   let pos = e.pos;
-  if (key == KEY_BACKSPACE) {
-    return (if (e.pos == 0) { e } else { erase_previous(e, 1) }, None);
+  if key == KEY_BACKSPACE {
+    return (if e.pos == 0 { e } else { erase_previous(e, 1) }, None);
   }
-  if (key == KEY_ALT_LEFT) {
+  if key == KEY_ALT_LEFT {
     let k = left_word(e);
     return (to_pos(e, pos - k), None);
   }
-  if (key == KEY_ALT_RIGHT) {
+  if key == KEY_ALT_RIGHT {
     let k = right_word(e);
     return (to_pos(e, pos + k), None);
   }
-  if (key == KEY_LEFT) {
-    return (if (pos == 0) { e } else { to_pos(e, pos - 1) }, None);
+  if key == KEY_LEFT {
+    return (if pos == 0 { e } else { to_pos(e, pos - 1) }, None);
   }
-  if (key == KEY_RIGHT) {
-    return (if (pos == n) { e } else { to_pos(e, pos + 1) }, None);
+  if key == KEY_RIGHT {
+    return (if pos == n { e } else { to_pos(e, pos + 1) }, None);
   }
-  if (key == KEY_HOME) {
-    return (if (pos == 0) { e } else { to_pos(e, 0) }, None);
+  if key == KEY_HOME {
+    return (if pos == 0 { e } else { to_pos(e, 0) }, None);
   }
-  if (key == KEY_END) {
-    return (if (pos == n) { e } else { to_pos(e, n) }, None);
+  if key == KEY_END {
+    return (if pos == n { e } else { to_pos(e, n) }, None);
   }
-  if (key == KEY_UP || key == KEY_DOWN) {
+  if key == KEY_UP || key == KEY_DOWN {
     return (e, None);
   }
-  if (key == KEY_ENTER || key == KEY_LF) {
+  if key == KEY_ENTER || key == KEY_LF {
     e = queue_text(move_cursor(e, n), "\r\n");
     let bytes: u8[] = [];
     for r in e.line {
@@ -491,40 +491,40 @@ function handle_key(own e: Edit, key: i32): (Edit, Option[u8[]]) {
     }
     return (Edit { ...e, line: [], pos: 0, cx: 0, cy: 0, max_line: 0 }, Some(bytes));
   }
-  if (key == KEY_DELETE_WORD) {
+  if key == KEY_DELETE_WORD {
     let k = left_word(e);
     return (erase_previous(e, k), None);
   }
-  if (key == KEY_DELETE_LINE) {
+  if key == KEY_DELETE_LINE {
     for i in e.pos..n {
       e = advance(queue_text(e, " "), 1);
     }
     return (move_cursor(Edit { ...e, line: array.slice(e.line, 0, e.pos) }, e.pos), None);
   }
-  if (key == KEY_CTRL_D || key == KEY_DELETE) {
-    return (if (e.pos < n) { erase_previous(Edit { ...e, pos: e.pos + 1 }, 1) } else { e }, None);
+  if key == KEY_CTRL_D || key == KEY_DELETE {
+    return (if e.pos < n { erase_previous(Edit { ...e, pos: e.pos + 1 }, 1) } else { e }, None);
   }
-  if (key == KEY_CTRL_U) {
+  if key == KEY_CTRL_U {
     return (erase_previous(e, pos), None);
   }
-  if (key == KEY_TRANSPOSE) {
-    if (n < 2 || e.pos < 1) {
+  if key == KEY_TRANSPOSE {
+    if n < 2 || e.pos < 1 {
       return (e, None);
     }
-    let swap = if (e.pos == n) { e.pos - 1 } else { e.pos };
+    let swap = if e.pos == n { e.pos - 1 } else { e.pos };
     let line = e.line.with(swap - 1, e.line[swap]).with(swap, e.line[swap - 1]);
-    let pos = if (e.pos < n) { e.pos + 1 } else { e.pos };
+    let pos = if e.pos < n { e.pos + 1 } else { e.pos };
     e = move_cursor(Edit { ...e, line: line, pos: pos }, swap - 1);
     e = write_runes(e, line, swap - 1, n);
     return (move_cursor(e, pos), None);
   }
-  if (key == KEY_CLEAR_SCREEN) {
+  if key == KEY_CLEAR_SCREEN {
     e = advance(queue_text(Edit { ...e, cx: 0, cy: 0 }, "\x1b[2J\x1b[H"), 0);
     let line = e.line;
     e = write_runes(move_cursor(e, 0), line, 0, n);
     return (move_cursor(e, pos), None);
   }
-  if (!printable(key) || n == MAX_LINE) {
+  if !printable(key) || n == MAX_LINE {
     return (e, None);
   }
   return (add_key(e, key), None);
@@ -542,31 +542,31 @@ function edit_line(r: Reader, w: Writer): Result[u8[], string] {
   loop {
     let i = 0;
     let done: Option[u8[]] = None;
-    while (done.is_none()) {
+    while done.is_none() {
       let (key, next) = bytes_to_key(rest, i, e.paste);
       i = next;
-      if (key == RUNE_ERROR) {
+      if key == RUNE_ERROR {
         break;
       }
-      if (!e.paste) {
-        if (key == KEY_CTRL_D && e.line.len() == 0 || key == KEY_CTRL_C) {
+      if !e.paste {
+        if key == KEY_CTRL_D && e.line.len() == 0 || key == KEY_CTRL_C {
           return Err("EOF");
         }
-        if (key == KEY_PASTE_START) {
+        if key == KEY_PASTE_START {
           e = Edit { ...e, paste: true };
-          if (e.line.len() == 0) {
+          if e.line.len() == 0 {
             pasted = true;
           }
           continue;
         }
-      } else if (key == KEY_PASTE_END) {
+      } else if key == KEY_PASTE_END {
         e = Edit { ...e, paste: false };
         continue;
       }
-      if (!e.paste) {
+      if !e.paste {
         pasted = false;
       }
-      if (key == KEY_ENTER && i < rest.len() && rest[i] == 10u8) {
+      if key == KEY_ENTER && i < rest.len() && rest[i] == 10u8 {
         i += 1;
       }
       let (e2, got) = handle_key(e, key);
@@ -574,23 +574,23 @@ function edit_line(r: Reader, w: Writer): Result[u8[], string] {
       done = got;
     }
     rest = array.slice(rest, i, rest.len());
-    if (e.out.len() > 0) {
+    if e.out.len() > 0 {
       w.write_bytes(e.out);
       e = Edit { ...e, out: [] };
     }
     if let Some(line) = done {
-      if (pasted) {
+      if pasted {
         return Err("terminal: ErrPasteIndicator not correctly handled");
       }
       return Ok(line);
     }
-    let b = match (r.read_chunk_bytes(256 - rest.len())) {
+    let b = match r.read_chunk_bytes(256 - rest.len()) {
       Ok(b) => b,
       Err(err) => {
         return Err(text.errno_text(err));
       },
     };
-    if (b.len() == 0) {
+    if b.len() == 0 {
       return Err("EOF");
     }
     rest = rest.concat(b);
@@ -601,7 +601,7 @@ function edit_line(r: Reader, w: Writer): Result[u8[], string] {
 pub function read_public(prompt: string): Result[u8[], string] {
   let t = terminal()?;
   t.output.write(prompt_text(prompt));
-  let line = match (make_raw(t.input)) {
+  let line = match make_raw(t.input) {
     Ok(saved) => {
       let l = edit_line(t.input, t.output);
       t.input.termios_set(0, saved);
@@ -618,7 +618,7 @@ pub function read_public(prompt: string): Result[u8[], string] {
 pub function read_character(prompt: string): Result[u8, string] {
   let t = terminal()?;
   t.output.write(prompt_text(prompt));
-  let c = match (make_raw(t.input)) {
+  let c = match make_raw(t.input) {
     Ok(saved) => {
       let b = read_byte(t.input);
       t.input.termios_set(0, saved);
@@ -633,7 +633,7 @@ pub function read_character(prompt: string): Result[u8, string] {
 
 // age's printfToTerminal.
 pub function tell(msg: string): Option[string] {
-  let t = match (terminal()) {
+  let t = match terminal() {
     Ok(t) => t,
     Err(why) => {
       return Some(why);
@@ -641,7 +641,7 @@ pub function tell(msg: string): Option[string] {
   };
   let wrote = t.output.write("age: " + msg + "\n");
   close(t);
-  return match (wrote) {
+  return match wrote {
     Ok(_) => None,
     Err(e) => Some("write /dev/tty: " + text.errno_text(e)),
   };

@@ -30,7 +30,7 @@ pub function (o: Offline) close(): () {
 // Sends each event. The result is false when the ring took only a part.
 pub function (o: Offline) send(events: [i64]): bool {
   for e in events {
-    if (!engine.send(o.block, e)) {
+    if !engine.send(o.block, e) {
       return false;
     }
   }
@@ -47,8 +47,8 @@ pub function (o: Offline) load(p: patch.Patch): bool {
 pub function (o: Offline) play_by(frames: i32, call: i32): f32[] {
   let out: f32[] = [];
   let done = 0;
-  while (done < frames) {
-    let n = if (frames - done < call) { frames - done } else { call };
+  while done < frames {
+    let n = if frames - done < call { frames - done } else { call };
     engine.render(o.block, o.out, n);
     for k in 0..n {
       unsafe {
@@ -74,8 +74,8 @@ pub function quantized(samples: [f32]): i32[] {
   let out: i32[] = [];
   for x in samples {
     let scaled = x as f64 * 32767.0;
-    let top = if (scaled > 32767.0) { 32767.0 } else { scaled };
-    out = out.append((if (top < -32768.0) { -32768.0 } else { top }).round() as i32);
+    let top = if scaled > 32767.0 { 32767.0 } else { scaled };
+    out = out.append((if top < -32768.0 { -32768.0 } else { top }).round() as i32);
   }
   return out;
 }

@@ -62,7 +62,7 @@ pub const DEFAULT_ITERATIONS: i32 = 200;
 <<3 function __fuzz_pick_seed(seeds: u8[][], iter: i32): u8[]>>=
 function __fuzz_pick_seed(seeds: u8[][], iter: i32): u8[] {
   let n = seeds.len();
-  if (n == 0) {
+  if n == 0 {
     let empty: u8[] = [];
     return empty;
   }
@@ -72,7 +72,7 @@ function __fuzz_pick_seed(seeds: u8[][], iter: i32): u8[] {
 function __fuzz_bytes_slice(xs: u8[], lo: i32, hi: i32): u8[] {
   let out: u8[] = [];
   let i = lo;
-  while (i < hi) {
+  while i < hi {
     out = out.append(xs[i]);
     i += 1;
   }
@@ -82,8 +82,8 @@ function __fuzz_bytes_slice(xs: u8[], lo: i32, hi: i32): u8[] {
 function __fuzz_bytes_replace(xs: u8[], at: i32, b: u8): u8[] {
   let out: u8[] = [];
   let i = 0;
-  while (i < xs.len()) {
-    if (i == at) {
+  while i < xs.len() {
+    if i == at {
       out = out.append(b);
     } else {
       out = out.append(xs[i]);
@@ -96,8 +96,8 @@ function __fuzz_bytes_replace(xs: u8[], at: i32, b: u8): u8[] {
 function __fuzz_bytes_drop(xs: u8[], at: i32): u8[] {
   let out: u8[] = [];
   let i = 0;
-  while (i < xs.len()) {
-    if (i != at) {
+  while i < xs.len() {
+    if i != at {
       out = out.append(xs[i]);
     }
     i += 1;
@@ -108,14 +108,14 @@ function __fuzz_bytes_drop(xs: u8[], at: i32): u8[] {
 function __fuzz_bytes_insert(xs: u8[], at: i32, b: u8): u8[] {
   let out: u8[] = [];
   let i = 0;
-  while (i < xs.len()) {
-    if (i == at) {
+  while i < xs.len() {
+    if i == at {
       out = out.append(b);
     }
     out = out.append(xs[i]);
     i += 1;
   }
-  if (at >= xs.len()) {
+  if at >= xs.len() {
     out = out.append(b);
   }
   return out;
@@ -123,38 +123,38 @@ function __fuzz_bytes_insert(xs: u8[], at: i32, b: u8): u8[] {
 
 function __fuzz_mutate(seed: u8[], mode: i32, state: i64): (i64, u8[]) {
   let n = seed.len();
-  if (n == 0 && mode != 2) {
+  if n == 0 && mode != 2 {
     return (state, seed);
   }
-  if (mode == 0) {
+  if mode == 0 {
     let pi = rand.rng_below(state, n);
     let pb = rand.rng_below(pi.0, 256);
     return (pb.0, __fuzz_bytes_replace(seed, pi.1, pb.1 as u8));
   }
-  if (mode == 1) {
+  if mode == 1 {
     let p1 = rand.rng_below(state, n);
     return (p1.0, __fuzz_bytes_drop(seed, p1.1));
   }
-  if (mode == 2) {
+  if mode == 2 {
     let p2 = rand.rng_below(state, n + 1);
     let b2 = rand.rng_below(p2.0, 256);
     return (b2.0, __fuzz_bytes_insert(seed, p2.1, b2.1 as u8));
   }
-  if (mode == 3) {
+  if mode == 3 {
     let p3 = rand.rng_below(state, n);
     let bit = rand.rng_below(p3.0, 8);
     let flipped = seed[p3.1] as i32 ^ 1 << bit.1;
     return (bit.0, __fuzz_bytes_replace(seed, p3.1, flipped as u8));
   }
-  if (mode == 4) {
+  if mode == 4 {
     let p4 = rand.rng_below(state, n);
     return (p4.0, __fuzz_bytes_insert(seed, p4.1, seed[p4.1]));
   }
-  if (mode == 5) {
+  if mode == 5 {
     let p5 = rand.rng_below(state, n);
     return (p5.0, __fuzz_bytes_replace(seed, p5.1, 0 as u8));
   }
-  if (mode == 6) {
+  if mode == 6 {
     let p6 = rand.rng_below(state, n);
     return (p6.0, __fuzz_bytes_replace(seed, p6.1, 255 as u8));
   }
@@ -174,32 +174,32 @@ function __fuzz_escape(bs: u8[]): string {
   let n = bs.len();
   let cap = 200;
   let trimmed = false;
-  if (n > cap) {
+  if n > cap {
     n = cap;
     trimmed = true;
   }
   let out = "";
   let i = 0;
-  while (i < n) {
+  while i < n {
     let b = bs[i] as i32;
-    if (b == 92) {
+    if b == 92 {
       out += "\\\\";
-    } else if (b == 34) {
+    } else if b == 34 {
       out += "\\\"";
-    } else if (b == 10) {
+    } else if b == 10 {
       out += "\\n";
-    } else if (b == 13) {
+    } else if b == 13 {
       out += "\\r";
-    } else if (b == 9) {
+    } else if b == 9 {
       out += "\\t";
-    } else if (b >= 32 && b < 127) {
+    } else if b >= 32 && b < 127 {
       out += (b as u8).to_ascii_string();
     } else {
       out = out + "\\x" + b.to_hex().pad_start(2, '0');
     }
     i += 1;
   }
-  if (trimmed) {
+  if trimmed {
     out += " ...";
   }
   return out;
@@ -215,15 +215,15 @@ pub function run(seeds: u8[][], iterations: i32, target: (u8[]) => test.TestOutc
 }
 
 pub function run_seeded(seeds: u8[][], iterations: i32, rng_seed: i64, target: (u8[]) => test.TestOutcome): test.TestOutcome {
-  if (iterations <= 0) {
+  if iterations <= 0 {
     return test.fail("run: iterations must be > 0, got " + iterations.to_string());
   }
-  if (seeds.len() == 0) {
+  if seeds.len() == 0 {
     return test.fail("run: at least one seed required");
   }
   let i = 0;
-  while (i < seeds.len()) {
-    match (target(seeds[i])) {
+  while i < seeds.len() {
+    match target(seeds[i]) {
       Fail(msg) => {
         return test.fail("seed[" + i.to_string() + "] = \""
           + __fuzz_escape(seeds[i]) + "\": " + msg);
@@ -234,7 +234,7 @@ pub function run_seeded(seeds: u8[][], iterations: i32, rng_seed: i64, target: (
   }
   let st = rand.rng_seed(rng_seed);
   let iter = 0;
-  while (iter < iterations) {
+  while iter < iterations {
     let seed = __fuzz_pick_seed(seeds, iter);
     let mpick = rand.rng_below(st, __fuzz_mutator_count());
     st = mpick.0;
@@ -242,7 +242,7 @@ pub function run_seeded(seeds: u8[][], iterations: i32, rng_seed: i64, target: (
     let mutated = __fuzz_mutate(seed, mode, st);
     st = mutated.0;
     let input = mutated.1;
-    match (target(input)) {
+    match target(input) {
       Fail(msg) => {
         return test.fail("iter " + iter.to_string()
           + " mode " + mode.to_string()
@@ -274,12 +274,12 @@ function __fuzz_shrink_once(seed: u8[], target: (u8[]) => test.TestOutcome, budg
   let best = seed;
   let best_len = n;
   let i = 0;
-  while (i < n && budget > 0) {
+  while i < n && budget > 0 {
     let candidate = __fuzz_bytes_drop(seed, i);
     budget -= 1;
-    match (target(candidate)) {
+    match target(candidate) {
       Fail(_) => {
-        if (candidate.len() < best_len) {
+        if candidate.len() < best_len {
           best = candidate;
           best_len = candidate.len();
         }
@@ -293,24 +293,24 @@ function __fuzz_shrink_once(seed: u8[], target: (u8[]) => test.TestOutcome, budg
 
 function __fuzz_shrink_halve(seed: u8[], target: (u8[]) => test.TestOutcome, budget: i32): (u8[], i32) {
   let n = seed.len();
-  if (n < 2 || budget <= 0) {
+  if n < 2 || budget <= 0 {
     return (seed, budget);
   }
   let mid = n / 2;
   let left = __fuzz_bytes_slice(seed, 0, mid);
   let right = __fuzz_bytes_slice(seed, mid, n);
   budget -= 1;
-  match (target(left)) {
+  match target(left) {
     Fail(_) => {
       return __fuzz_shrink_halve(left, target, budget);
     },
     Pass => {}
   }
-  if (budget <= 0) {
+  if budget <= 0 {
     return (seed, budget);
   }
   budget -= 1;
-  match (target(right)) {
+  match target(right) {
     Fail(_) => {
       return __fuzz_shrink_halve(right, target, budget);
     },
@@ -326,9 +326,9 @@ function __fuzz_shrink(seed: u8[], target: (u8[]) => test.TestOutcome): u8[] {
   current = h;
   budget = b;
   let stable = false;
-  while (!stable && budget > 0) {
+  while !stable && budget > 0 {
     let (s, b2) = __fuzz_shrink_once(current, target, budget);
-    if (s.len() < current.len()) {
+    if s.len() < current.len() {
       current = s;
       budget = b2;
     } else {
@@ -344,15 +344,15 @@ function __fuzz_shrink(seed: u8[], target: (u8[]) => test.TestOutcome): u8[] {
 ```fern
 <<7 pub function run_shrink(seeds: u8[][], iterations: i32, target: (u8[])>>=
 pub function run_shrink(seeds: u8[][], iterations: i32, target: (u8[]) => test.TestOutcome): test.TestOutcome {
-  if (iterations <= 0) {
+  if iterations <= 0 {
     return test.fail("run_shrink: iterations must be > 0, got " + iterations.to_string());
   }
-  if (seeds.len() == 0) {
+  if seeds.len() == 0 {
     return test.fail("run_shrink: at least one seed required");
   }
   let i = 0;
-  while (i < seeds.len()) {
-    match (target(seeds[i])) {
+  while i < seeds.len() {
+    match target(seeds[i]) {
       Fail(msg) => {
         let min = __fuzz_shrink(seeds[i], target);
         return test.fail(__fuzz_format_failure(
@@ -366,7 +366,7 @@ pub function run_shrink(seeds: u8[][], iterations: i32, target: (u8[]) => test.T
   let rng_seed: i64 = rand.between(0 - 2000000000, 2000000000) as i64;
   let st = rand.rng_seed(rng_seed);
   let iter = 0;
-  while (iter < iterations) {
+  while iter < iterations {
     let seed = __fuzz_pick_seed(seeds, iter);
     let mpick = rand.rng_below(st, __fuzz_mutator_count());
     st = mpick.0;
@@ -374,7 +374,7 @@ pub function run_shrink(seeds: u8[][], iterations: i32, target: (u8[]) => test.T
     let mutated = __fuzz_mutate(seed, mode, st);
     st = mutated.0;
     let input = mutated.1;
-    match (target(input)) {
+    match target(input) {
       Fail(msg) => {
         let min = __fuzz_shrink(input, target);
         return test.fail(__fuzz_format_failure(
@@ -396,7 +396,7 @@ pub function run_shrink(seeds: u8[][], iterations: i32, target: (u8[]) => test.T
 ```fern
 <<8 function __fuzz_format_failure(origin: string, raw: u8[], minimised: u8[], msg: string): string>>=
 function __fuzz_format_failure(origin: string, raw: u8[], minimised: u8[], msg: string): string {
-  if (raw == minimised) {
+  if raw == minimised {
     return origin + " input \"" + __fuzz_escape(raw) + "\" ("
       + raw.len().to_string() + " bytes): " + msg;
   }
@@ -417,7 +417,7 @@ pub function (r: test.TestRunner) fuzz_shrink(name: string, seeds: u8[][], itera
 }
 
 pub function corpus_from_dir(path: string): Result[u8[][], IoError] {
-  match (read_dir(path)) {
+  match read_dir(path) {
     Err(e) => {
       return Err(e);
     },
@@ -425,14 +425,14 @@ pub function corpus_from_dir(path: string): Result[u8[][], IoError] {
       let sorted = cmp.sort(names);
       let seeds: u8[][] = [];
       let i = 0;
-      while (i < sorted.len()) {
+      while i < sorted.len() {
         let name = sorted[i];
-        if (name.len() > 0 && name[0] != 46 && name[0] != 95) {
+        if name.len() > 0 && name[0] != 46 && name[0] != 95 {
           let full = path + "/" + name;
-          match (stat(full)) {
+          match stat(full) {
             Ok(s) => {
-              if (s.is_file) {
-                match (read_file_bytes(full)) {
+              if s.is_file {
+                match read_file_bytes(full) {
                   Ok(content) => {
                     seeds = seeds.append(content);
                   },
@@ -451,14 +451,14 @@ pub function corpus_from_dir(path: string): Result[u8[][], IoError] {
 }
 
 pub function corpus_from_dir_or(path: string, fallback: u8[][]): u8[][] {
-  match (corpus_from_dir(path)) {
+  match corpus_from_dir(path) {
     Ok(loaded) => {
-      if (loaded.len() == 0) {
+      if loaded.len() == 0 {
         return fallback;
       }
       let out = fallback;
       let i = 0;
-      while (i < loaded.len()) {
+      while i < loaded.len() {
         out = out.append(loaded[i]);
         i += 1;
       }

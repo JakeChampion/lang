@@ -17,7 +17,7 @@ function next(x: u32): u32 {
 function reach(a: i32, b: i32): bool {
   let mn = a;
   let mx = b;
-  if (b < a) {
+  if b < a {
     mn = b;
     mx = a;
   }
@@ -26,7 +26,7 @@ function reach(a: i32, b: i32): bool {
 
 // U(n, k) + U(n, k + 1) < 2^32, worked out in i64.
 function fits(n: i32, k: i32): bool {
-  if (!reach(n, k) || !reach(n, k + 1)) {
+  if !reach(n, k) || !reach(n, k + 1) {
     return false;
   }
   return pvq.u(n, k) as i64 + pvq.u(n, k + 1) as i64 < 4294967296i64;
@@ -42,7 +42,7 @@ function script(seed: u32, cases: i32): Script {
   for c in 0..cases {
     x = next(x);
     let n = 0;
-    if ((x >> 8u32) % 2u32 == 1u32) {
+    if (x >> 8u32) % 2u32 == 1u32 {
       x = next(x);
       n = 2 + ((x >> 8u32) % 15u32) as i32;
     } else {
@@ -51,7 +51,7 @@ function script(seed: u32, cases: i32): Script {
     }
     x = next(x);
     let k = 1 + ((x >> 8u32) % 128u32) as i32;
-    while (!fits(n, k)) {
+    while !fits(n, k) {
       x = next(x);
       k = 1 + ((x >> 8u32) % 128u32) as i32;
     }
@@ -65,9 +65,9 @@ function script(seed: u32, cases: i32): Script {
       y = y.with(at, y[at] + 1);
     }
     for j in 0..n {
-      if (y[j] != 0) {
+      if y[j] != 0 {
         x = next(x);
-        if ((x >> 8u32) % 2u32 == 1u32) {
+        if (x >> 8u32) % 2u32 == 1u32 {
           y = y.with(j, 0 - y[j]);
         }
       }
@@ -94,7 +94,7 @@ function trace(seed: u32, cases: i32): u32 {
   }
   e = e.done();
   let err = "0";
-  if (e.error) {
+  if e.error {
     err = "1";
   }
   c = line(c, "err " + err);
@@ -137,19 +137,19 @@ function test_every_small_index(): test.TestOutcome {
     for k in 1..7 {
       let total = pvq.v(n, k);
       let i: u32 = 0u32;
-      while (i < total) {
+      while i < total {
         let (y, yy) = pvq.codeword(n, k, i);
         let pulses = 0;
         let squares = 0;
         for v in y {
-          if (v < 0) {
+          if v < 0 {
             pulses -= v;
           } else {
             pulses += v;
           }
           squares = squares + v * v;
         }
-        if (y.len() != n || pulses != k || squares != yy || pvq.index(y) != i) {
+        if y.len() != n || pulses != k || squares != yy || pvq.index(y) != i {
           return test.fail("n " + n.to_string() + ", k " + k.to_string() + ", index " + i.to_string());
         }
         i += 1u32;

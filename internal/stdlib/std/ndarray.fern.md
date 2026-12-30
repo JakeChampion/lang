@@ -141,9 +141,9 @@ function shape_error(): () {
 function shape_count(shape: i32[]): i32 {
   let n = 1;
   let k = 0;
-  while (k < shape.len()) {
+  while k < shape.len() {
     let extent = shape[k];
-    if (extent < 0 || extent != 0 && n > 2147483647 / extent) {
+    if extent < 0 || extent != 0 && n > 2147483647 / extent {
       return -1;
     }
     n *= extent;
@@ -154,7 +154,7 @@ function shape_count(shape: i32[]): i32 {
 
 function count_of(shape: i32[]): i32 {
   let n = shape_count(shape);
-  if (n < 0) {
+  if n < 0 {
     shape_error();
   }
   return n;
@@ -169,13 +169,13 @@ function check_shape(shape: i32[]): () {
 function row_major(shape: i32[]): i32[] {
   let out: i32[] = [];
   let k = 0;
-  while (k < shape.len()) {
+  while k < shape.len() {
     out = out.append(0);
     k += 1;
   }
   let s = 1;
   k = shape.len() - 1;
-  while (k >= 0) {
+  while k >= 0 {
     out = out.with(k, s);
     s *= shape[k];
     k -= 1;
@@ -193,14 +193,14 @@ function flat_array[T](data: T[], shape: i32[]): NdArray[T] {
 }
 
 pub function try_from_flat[T](data: T[], shape: i32[]): Option[NdArray[T]] {
-  if (shape_count(shape) != data.len()) {
+  if shape_count(shape) != data.len() {
     return None;
   }
   return Some(flat_array(data, shape));
 }
 
 pub function from_flat[T](data: T[], shape: i32[]): NdArray[T] {
-  if (shape_count(shape) != data.len()) {
+  if shape_count(shape) != data.len() {
     shape_error();
   }
   return flat_array(data, shape);
@@ -225,8 +225,8 @@ pub function (a: NdArray[T]) len(): i32 {
 pub function (a: NdArray[T]) is_row_major(): bool {
   let rm = row_major(a.shape);
   let k = 0;
-  while (k < a.shape.len()) {
-    if (a.shape[k] != 1 && a.strides[k] != rm[k]) {
+  while k < a.shape.len() {
+    if a.shape[k] != 1 && a.strides[k] != rm[k] {
       return false;
     }
     k += 1;
@@ -244,13 +244,13 @@ pub function (a: NdArray[T]) is_packed(): bool {
 ```fern
 <<5 function addr[T](a: NdArray[T], idx: i32[]): i32>>=
 function addr[T](a: NdArray[T], idx: i32[]): i32 {
-  if (idx.len() != a.shape.len()) {
+  if idx.len() != a.shape.len() {
     return -1;
   }
   let at = a.offset;
   let k = 0;
-  while (k < idx.len()) {
-    if (idx[k] < 0 || idx[k] >= a.shape[k]) {
+  while k < idx.len() {
+    if idx[k] < 0 || idx[k] >= a.shape[k] {
       return -1;
     }
     at += idx[k] * a.strides[k];
@@ -266,7 +266,7 @@ function addr[T](a: NdArray[T], idx: i32[]): i32 {
 <<6 pub function (a: NdArray[T]) get(idx: i32[]): Option[T]>>=
 pub function (a: NdArray[T]) get(idx: i32[]): Option[T] {
   let at = addr(a, idx);
-  if (at < 0) {
+  if at < 0 {
     return None;
   }
   return Some(a.data[at]);
@@ -274,7 +274,7 @@ pub function (a: NdArray[T]) get(idx: i32[]): Option[T] {
 
 pub function (a: NdArray[T]) get_unchecked(idx: i32[]): T {
   let at = addr(a, idx);
-  if (at < 0) {
+  if at < 0 {
     shape_error();
   }
   return a.data[at];
@@ -286,7 +286,7 @@ pub function (a: NdArray[T]) get_unchecked(idx: i32[]): T {
 ```fern
 <<7 function check_axis[T](a: NdArray[T], axis: i32): ()>>=
 function check_axis[T](a: NdArray[T], axis: i32): () {
-  if (axis < 0 || axis >= a.shape.len()) {
+  if axis < 0 || axis >= a.shape.len() {
     shape_error();
   }
 }
@@ -307,7 +307,7 @@ pub function (a: NdArray[T]) transpose(): NdArray[T] {
 pub function (a: NdArray[T]) try_transpose(): Option[NdArray[T]] {
   let axes: i32[] = [];
   let k = a.shape.len() - 1;
-  while (k >= 0) {
+  while k >= 0 {
     axes = axes.append(k);
     k -= 1;
   }
@@ -315,7 +315,7 @@ pub function (a: NdArray[T]) try_transpose(): Option[NdArray[T]] {
 }
 
 pub function (a: NdArray[T]) permute(axes: i32[]): NdArray[T] {
-  match (a.try_permute(axes)) {
+  match a.try_permute(axes) {
     Some(view) => {
       return view;
     },
@@ -327,20 +327,20 @@ pub function (a: NdArray[T]) permute(axes: i32[]): NdArray[T] {
 }
 
 pub function (a: NdArray[T]) try_permute(axes: i32[]): Option[NdArray[T]] {
-  if (axes.len() != a.shape.len()) {
+  if axes.len() != a.shape.len() {
     return None;
   }
   let seen: bool[] = [];
   let shape: i32[] = [];
   let strides: i32[] = [];
   let k = 0;
-  while (k < axes.len()) {
+  while k < axes.len() {
     seen = seen.append(false);
     k += 1;
   }
   k = 0;
-  while (k < axes.len()) {
-    if (axes[k] < 0 || axes[k] >= axes.len() || seen[axes[k]]) {
+  while k < axes.len() {
+    if axes[k] < 0 || axes[k] >= axes.len() || seen[axes[k]] {
       return None;
     }
     seen = seen.with(axes[k], true);
@@ -348,14 +348,14 @@ pub function (a: NdArray[T]) try_permute(axes: i32[]): Option[NdArray[T]] {
     strides = strides.append(a.strides[axes[k]]);
     k += 1;
   }
-  if (shape_count(shape) < 0) {
+  if shape_count(shape) < 0 {
     return None;
   }
   return Some(NdArray { data: a.data, shape: shape, strides: strides, offset: a.offset });
 }
 
 pub function (a: NdArray[T]) reverse(axis: i32): NdArray[T] {
-  match (a.try_reverse(axis)) {
+  match a.try_reverse(axis) {
     Some(view) => {
       return view;
     },
@@ -367,20 +367,20 @@ pub function (a: NdArray[T]) reverse(axis: i32): NdArray[T] {
 }
 
 pub function (a: NdArray[T]) try_reverse(axis: i32): Option[NdArray[T]] {
-  if (axis < 0 || axis >= a.rank()) {
+  if axis < 0 || axis >= a.rank() {
     return None;
   }
   let n = a.shape[axis];
   let s = a.strides[axis];
   let offset = a.offset;
-  if (n > 0) {
+  if n > 0 {
     offset += (n - 1) * s;
   }
   return Some(NdArray { data: a.data, shape: a.shape, strides: a.strides.with(axis, 0 - s), offset: offset });
 }
 
 pub function (a: NdArray[T]) slice(axis: i32, lo: i32, hi: i32): NdArray[T] {
-  match (a.try_slice(axis, lo, hi)) {
+  match a.try_slice(axis, lo, hi) {
     Some(view) => {
       return view;
     },
@@ -392,10 +392,10 @@ pub function (a: NdArray[T]) slice(axis: i32, lo: i32, hi: i32): NdArray[T] {
 }
 
 pub function (a: NdArray[T]) try_slice(axis: i32, lo: i32, hi: i32): Option[NdArray[T]] {
-  if (axis < 0 || axis >= a.rank()) {
+  if axis < 0 || axis >= a.rank() {
     return None;
   }
-  if (lo < 0 || lo > hi || hi > a.shape[axis]) {
+  if lo < 0 || lo > hi || hi > a.shape[axis] {
     return None;
   }
   let offset = a.offset + lo * a.strides[axis];
@@ -403,7 +403,7 @@ pub function (a: NdArray[T]) try_slice(axis: i32, lo: i32, hi: i32): Option[NdAr
 }
 
 pub function (a: NdArray[T]) select(axis: i32, i: i32): NdArray[T] {
-  match (a.try_select(axis, i)) {
+  match a.try_select(axis, i) {
     Some(view) => {
       return view;
     },
@@ -415,17 +415,17 @@ pub function (a: NdArray[T]) select(axis: i32, i: i32): NdArray[T] {
 }
 
 pub function (a: NdArray[T]) try_select(axis: i32, i: i32): Option[NdArray[T]] {
-  if (axis < 0 || axis >= a.rank()) {
+  if axis < 0 || axis >= a.rank() {
     return None;
   }
-  if (i < 0 || i >= a.shape[axis]) {
+  if i < 0 || i >= a.shape[axis] {
     return None;
   }
   let shape: i32[] = [];
   let strides: i32[] = [];
   let k = 0;
-  while (k < a.shape.len()) {
-    if (k != axis) {
+  while k < a.shape.len() {
+    if k != axis {
       shape = shape.append(a.shape[k]);
       strides = strides.append(a.strides[k]);
     }
@@ -435,35 +435,35 @@ pub function (a: NdArray[T]) try_select(axis: i32, i: i32): Option[NdArray[T]] {
 }
 
 pub function (a: NdArray[T]) reshape(shape: i32[]): NdArray[T] {
-  if (shape_count(shape) != a.len()) {
+  if shape_count(shape) != a.len() {
     shape_error();
   }
   return reshaped(a, shape);
 }
 
 pub function (a: NdArray[T]) try_reshape(shape: i32[]): Option[NdArray[T]] {
-  if (shape_count(shape) != a.len()) {
+  if shape_count(shape) != a.len() {
     return None;
   }
   return Some(reshaped(a, shape));
 }
 
 function reshaped[T](a: NdArray[T], shape: i32[]): NdArray[T] {
-  if (a.is_row_major()) {
+  if a.is_row_major() {
     return NdArray { data: a.data, shape: shape, strides: row_major(shape), offset: a.offset };
   }
   return flat_array(copy_flat(a), shape);
 }
 
 pub function (a: NdArray[T]) packed(): NdArray[T] {
-  if (a.is_packed()) {
+  if a.is_packed() {
     return a;
   }
   return from_flat(copy_flat(a), a.shape);
 }
 
 pub function (a: NdArray[T]) to_flat(): T[] {
-  if (a.is_packed()) {
+  if a.is_packed() {
     return a.data;
   }
   return copy_flat(a);
@@ -477,7 +477,7 @@ pub function (a: NdArray[T]) to_flat(): T[] {
 function addr_of[T](a: NdArray[T], idx: i32[]): i32 {
   let at = a.offset;
   let k = 0;
-  while (k < idx.len()) {
+  while k < idx.len() {
     at += idx[k] * a.strides[k];
     k += 1;
   }
@@ -487,7 +487,7 @@ function addr_of[T](a: NdArray[T], idx: i32[]): i32 {
 function zeros(rank: i32): i32[] {
   let idx: i32[] = [];
   let k = 0;
-  while (k < rank) {
+  while k < rank {
     idx = idx.append(0);
     k += 1;
   }
@@ -500,14 +500,14 @@ function zeros(rank: i32): i32[] {
 ```fern
 <<10 pub function (a: NdArray[T]) map[U](f: (T)>>=
 pub function (a: NdArray[T]) map[U](f: (T) => U): NdArray[U] {
-  if (a.is_packed()) {
+  if a.is_packed() {
     return from_flat(packed_map(a.data, f), a.shape);
   }
   let out: U[] = [];
   let n = a.len();
   let idx = zeros(a.shape.len());
   let i = 0;
-  while (i < n) {
+  while i < n {
     out = out.append(f(a.data[addr_of(a, idx)]));
     idx = bump(idx, a.shape);
     i += 1;
@@ -524,7 +524,7 @@ function packed_map[T, U](data: T[], f: (T) => U): U[] {
   let out: U[] = [];
   let n = data.len();
   let i = 0;
-  while (i < n) {
+  while i < n {
     out = out.append(f(data[i]));
     i += 1;
   }
@@ -532,12 +532,12 @@ function packed_map[T, U](data: T[], f: (T) => U): U[] {
 }
 
 function same_shape(x: i32[], y: i32[]): bool {
-  if (x.len() != y.len()) {
+  if x.len() != y.len() {
     return false;
   }
   let k = 0;
-  while (k < x.len()) {
-    if (x[k] != y[k]) {
+  while k < x.len() {
+    if x[k] != y[k] {
       return false;
     }
     k += 1;
@@ -551,7 +551,7 @@ function same_shape(x: i32[], y: i32[]): bool {
 ```fern
 <<12 pub function broadcast_shape(x: i32[], y: i32[]): i32[]>>=
 pub function broadcast_shape(x: i32[], y: i32[]): i32[] {
-  match (try_broadcast_shape(x, y)) {
+  match try_broadcast_shape(x, y) {
     Some(shape) => {
       return shape;
     },
@@ -563,34 +563,34 @@ pub function broadcast_shape(x: i32[], y: i32[]): i32[] {
 }
 
 pub function try_broadcast_shape(x: i32[], y: i32[]): Option[i32[]] {
-  if (shape_count(x) < 0 || shape_count(y) < 0) {
+  if shape_count(x) < 0 || shape_count(y) < 0 {
     return None;
   }
   let rank = x.len();
-  if (y.len() > rank) {
+  if y.len() > rank {
     rank = y.len();
   }
   let out = zeros(rank);
   let k = 0;
-  while (k < rank) {
+  while k < rank {
     let ex = 1;
     let ey = 1;
-    if (k >= rank - x.len()) {
+    if k >= rank - x.len() {
       ex = x[k - (rank - x.len())];
     }
-    if (k >= rank - y.len()) {
+    if k >= rank - y.len() {
       ey = y[k - (rank - y.len())];
     }
-    if (ex == ey || ey == 1) {
+    if ex == ey || ey == 1 {
       out = out.with(k, ex);
-    } else if (ex == 1) {
+    } else if ex == 1 {
       out = out.with(k, ey);
     } else {
       return None;
     }
     k += 1;
   }
-  if (shape_count(out) < 0) {
+  if shape_count(out) < 0 {
     return None;
   }
   return Some(out);
@@ -598,15 +598,15 @@ pub function try_broadcast_shape(x: i32[], y: i32[]): Option[i32[]] {
 
 pub function (a: NdArray[T]) try_broadcast_to(shape: i32[]): Option[NdArray[T]] {
   let pad = shape.len() - a.shape.len();
-  if (pad < 0 || shape_count(shape) < 0) {
+  if pad < 0 || shape_count(shape) < 0 {
     return None;
   }
   let strides = zeros(shape.len());
   let k = 0;
-  while (k < a.shape.len()) {
-    if (a.shape[k] == shape[pad + k]) {
+  while k < a.shape.len() {
+    if a.shape[k] == shape[pad + k] {
       strides = strides.with(pad + k, a.strides[k]);
-    } else if (a.shape[k] != 1) {
+    } else if a.shape[k] != 1 {
       return None;
     }
     k += 1;
@@ -615,7 +615,7 @@ pub function (a: NdArray[T]) try_broadcast_to(shape: i32[]): Option[NdArray[T]] 
 }
 
 pub function (a: NdArray[T]) broadcast_to(shape: i32[]): NdArray[T] {
-  match (a.try_broadcast_to(shape)) {
+  match a.try_broadcast_to(shape) {
     Some(view) => {
       return view;
     },
@@ -631,7 +631,7 @@ pub function (a: NdArray[T]) zip_with[U, V](b: NdArray[U], f: (T, U) => V): NdAr
 }
 
 pub function (a: NdArray[T]) try_zip_with[U, V](b: NdArray[U], f: (T, U) => V): Option[NdArray[V]] {
-  match (try_broadcast_shape(a.shape, b.shape)) {
+  match try_broadcast_shape(a.shape, b.shape) {
     Some(shape) => {
       return Some(zip_to_shape(a, b, shape, f));
     },
@@ -644,20 +644,20 @@ pub function (a: NdArray[T]) try_zip_with[U, V](b: NdArray[U], f: (T, U) => V): 
 function zip_to_shape[T, U, V](a: NdArray[T], b: NdArray[U], shape: i32[], f: (T, U) => V): NdArray[V] {
   let x = a;
   let y = b;
-  if (!same_shape(a.shape, shape)) {
+  if !same_shape(a.shape, shape) {
     x = a.broadcast_to(shape);
   }
-  if (!same_shape(b.shape, shape)) {
+  if !same_shape(b.shape, shape) {
     y = b.broadcast_to(shape);
   }
-  if (x.is_packed() && y.is_packed()) {
+  if x.is_packed() && y.is_packed() {
     return from_flat(packed_zip(x.data, y.data, f), shape);
   }
   let out: V[] = [];
   let n = count_of(shape);
   let idx = zeros(shape.len());
   let i = 0;
-  while (i < n) {
+  while i < n {
     out = out.append(f(x.data[addr_of(x, idx)], y.data[addr_of(y, idx)]));
     idx = bump(idx, shape);
     i += 1;
@@ -674,7 +674,7 @@ function packed_zip[T, U, V](x: T[], y: U[], f: (T, U) => V): V[] {
   let out: V[] = [];
   let n = x.len();
   let i = 0;
-  while (i < n) {
+  while i < n {
     out = out.append(f(x[i], y[i]));
     i += 1;
   }
@@ -694,18 +694,18 @@ pub function (a: NdArray[T]) outer[U, V](b: NdArray[U], f: (T, U) => V): NdArray
 
 pub function (a: NdArray[T]) try_outer[U, V](b: NdArray[U], f: (T, U) => V): Option[NdArray[V]] {
   let shape = join(a.shape, b.shape);
-  if (shape_count(shape) < 0) {
+  if shape_count(shape) < 0 {
     return None;
   }
   return Some(outer_to_shape(a, b, shape, f));
 }
 
 function outer_to_shape[T, U, V](a: NdArray[T], b: NdArray[U], shape: i32[], f: (T, U) => V): NdArray[V] {
-  if (a.len() == 0 || b.len() == 0) {
+  if a.len() == 0 || b.len() == 0 {
     let empty: V[] = [];
     return flat_array(empty, shape);
   }
-  if (a.is_packed() && b.is_packed()) {
+  if a.is_packed() && b.is_packed() {
     return packed_outer(a.data, b.data, shape, f);
   }
   let ra = a.shape.len();
@@ -722,13 +722,13 @@ function outer_to_shape[T, U, V](a: NdArray[T], b: NdArray[U], shape: i32[], f: 
 <<15 function packed_outer[T, U, V](a: T[], b: U[], shape: i32[], f: (T, U)>>=
 function packed_outer[T, U, V](a: T[], b: U[], shape: i32[], f: (T, U) => V): NdArray[V] {
   let out: V[] = [];
-  if (b.len() == 0) {
+  if b.len() == 0 {
     return from_flat(out, shape);
   }
   let i = 0;
-  while (i < a.len()) {
+  while i < a.len() {
     let j = 0;
-    while (j < b.len()) {
+    while j < b.len() {
       out = out.append(f(a[i], b[j]));
       j += 1;
     }
@@ -740,12 +740,12 @@ function packed_outer[T, U, V](a: T[], b: U[], shape: i32[], f: (T, U) => V): Nd
 function join(x: i32[], y: i32[]): i32[] {
   let out: i32[] = [];
   let k = 0;
-  while (k < x.len()) {
+  while k < x.len() {
     out = out.append(x[k]);
     k += 1;
   }
   k = 0;
-  while (k < y.len()) {
+  while k < y.len() {
     out = out.append(y[k]);
     k += 1;
   }
@@ -755,7 +755,7 @@ function join(x: i32[], y: i32[]): i32[] {
 function ones(rank: i32): i32[] {
   let out: i32[] = [];
   let k = 0;
-  while (k < rank) {
+  while k < rank {
     out = out.append(1);
     k += 1;
   }
@@ -765,7 +765,7 @@ function ones(rank: i32): i32[] {
 function base_of[T](a: NdArray[T], idx: i32[], idx_from: i32, axis_from: i32, count: i32): i32 {
   let at = a.offset;
   let k = 0;
-  while (k < count) {
+  while k < count {
     at += idx[idx_from + k] * a.strides[axis_from + k];
     k += 1;
   }
@@ -783,12 +783,12 @@ pub function (a: NdArray[T]) inner[A](b: NdArray[T], init: A, mul: (T, T) => A, 
 }
 
 pub function (a: NdArray[T]) try_inner[A](b: NdArray[T], init: A, mul: (T, T) => A, add: (A, A) => A): Option[NdArray[A]] {
-  if (!can_contract(a.shape, b.shape)) {
+  if !can_contract(a.shape, b.shape) {
     return None;
   }
   let shape = join(drop_axis(a.shape, a.rank() - 1), drop_axis(b.shape, 0));
   let total = shape_count(shape);
-  if (total < 0) {
+  if total < 0 {
     return None;
   }
   return Some(inner_to_shape(a, b, shape, total, init, mul, add));
@@ -801,20 +801,20 @@ function inner_to_shape[T, A](a: NdArray[T], b: NdArray[T], shape: i32[], total:
   let sa = a.strides[ra - 1];
   let sb = b.strides[0];
   let out: A[] = [];
-  if (total == 0) {
+  if total == 0 {
     return from_flat(out, shape);
   }
-  if (a.is_packed() && b.is_packed()) {
+  if a.is_packed() && b.is_packed() {
     return from_flat(packed_inner(a.data, b.data, extent_before(a.shape, ra - 1), n, extent_after(b.shape, 0), init, mul, add), shape);
   }
   let idx = zeros(shape.len());
   let i = 0;
-  while (i < total) {
+  while i < total {
     let pa = base_of(a, idx, 0, 0, ra - 1);
     let pb = base_of(b, idx, ra - 1, 1, rb - 1);
     let acc = init;
     let k = 0;
-    while (k < n) {
+    while k < n {
       acc = add(acc, mul(a.data[pa + k * sa], b.data[pb + k * sb]));
       k += 1;
     }
@@ -835,7 +835,7 @@ function can_contract(a: i32[], b: i32[]): bool {
 }
 
 function inner_shape(a: i32[], b: i32[]): i32[] {
-  if (!can_contract(a, b)) {
+  if !can_contract(a, b) {
     shape_error();
   }
   return join(drop_axis(a, a.len() - 1), drop_axis(b, 0));
@@ -844,7 +844,7 @@ function inner_shape(a: i32[], b: i32[]): i32[] {
 function inner_kernel(a: NdArray[f64], b: NdArray[f64], init: f64): NdArray[f64] {
   let shape = inner_shape(a.shape, b.shape);
   let total = count_of(shape);
-  if (total == 0) {
+  if total == 0 {
     return from_flat([], shape);
   }
   let last = a.shape.len() - 1;
@@ -855,12 +855,12 @@ function inner_kernel(a: NdArray[f64], b: NdArray[f64], init: f64): NdArray[f64]
 function packed_inner[T, A](xs: T[], ys: T[], rows: i32, extent: i32, columns: i32, init: A, mul: (T, T) => A, add: (A, A) => A): A[] {
   let out: A[] = [];
   let i = 0;
-  while (i < rows) {
+  while i < rows {
     let j = 0;
-    while (j < columns) {
+    while j < columns {
       let acc: A = init;
       let k = 0;
-      while (k < extent) {
+      while k < extent {
         acc = add(acc, mul(xs[i * extent + k], ys[k * columns + j]));
         k += 1;
       }
@@ -878,14 +878,14 @@ function packed_inner[T, A](xs: T[], ys: T[], rows: i32, extent: i32, columns: i
 ```fern
 <<18 pub function (a: NdArray[T]) fold_all[A](init: A, f: (A, T)>>=
 pub function (a: NdArray[T]) fold_all[A](init: A, f: (A, T) => A): A {
-  if (a.is_packed()) {
+  if a.is_packed() {
     return packed_fold(a.data, init, f);
   }
   let acc = init;
   let n = a.len();
   let idx = zeros(a.shape.len());
   let i = 0;
-  while (i < n) {
+  while i < n {
     acc = f(acc, a.data[addr_of(a, idx)]);
     idx = bump(idx, a.shape);
     i += 1;
@@ -902,7 +902,7 @@ function packed_fold[T, A](data: T[], init: A, f: (A, T) => A): A {
   let acc: A = init;
   let n = data.len();
   let i = 0;
-  while (i < n) {
+  while i < n {
     acc = f(acc, data[i]);
     i += 1;
   }
@@ -912,8 +912,8 @@ function packed_fold[T, A](data: T[], init: A, f: (A, T) => A): A {
 function drop_axis(shape: i32[], axis: i32): i32[] {
   let out: i32[] = [];
   let k = 0;
-  while (k < shape.len()) {
-    if (k != axis) {
+  while k < shape.len() {
+    if k != axis {
       out = out.append(shape[k]);
     }
     k += 1;
@@ -925,8 +925,8 @@ function lane_of(idx: i32[], axis: i32, lane_strides: i32[]): i32 {
   let lane = 0;
   let k = 0;
   let j = 0;
-  while (k < idx.len()) {
-    if (k != axis) {
+  while k < idx.len() {
+    if k != axis {
       lane = lane + idx[k] * lane_strides[j];
       j += 1;
     }
@@ -938,7 +938,7 @@ function lane_of(idx: i32[], axis: i32, lane_strides: i32[]): i32 {
 function lanes[A](count: i32, init: A): A[] {
   let accs: A[] = [];
   let i = 0;
-  while (i < count) {
+  while i < count {
     accs = accs.append(init);
     i += 1;
   }
@@ -948,7 +948,7 @@ function lanes[A](count: i32, init: A): A[] {
 function extent_after(shape: i32[], axis: i32): i32 {
   let s = 1;
   let k = axis + 1;
-  while (k < shape.len()) {
+  while k < shape.len() {
     s *= shape[k];
     k += 1;
   }
@@ -958,7 +958,7 @@ function extent_after(shape: i32[], axis: i32): i32 {
 function extent_before(shape: i32[], axis: i32): i32 {
   let s = 1;
   let k = 0;
-  while (k < axis) {
+  while k < axis {
     s *= shape[k];
     k += 1;
   }
@@ -969,12 +969,12 @@ function packed_reduce[T, A](data: T[], outer: i32, extent: i32, inner: i32, ini
   let accs = lanes(outer * inner, init);
   let i = 0;
   let h = 0;
-  while (h < outer) {
+  while h < outer {
     let base = h * inner;
     let t = 0;
-    while (t < extent) {
+    while t < extent {
       let l = 0;
-      while (l < inner) {
+      while l < inner {
         let lane = base + l;
         accs = accs.with(lane, f(accs[lane], data[i]));
         i += 1;
@@ -992,12 +992,12 @@ function packed_scan[T, A](data: T[], outer: i32, extent: i32, inner: i32, init:
   let out: A[] = [];
   let i = 0;
   let h = 0;
-  while (h < outer) {
+  while h < outer {
     let base = h * inner;
     let t = 0;
-    while (t < extent) {
+    while t < extent {
       let l = 0;
-      while (l < inner) {
+      while l < inner {
         let lane = base + l;
         let acc = f(accs[lane], data[i]);
         accs = accs.with(lane, acc);
@@ -1024,12 +1024,12 @@ pub function (a: NdArray[T]) reduce_axis[A](axis: i32, init: A, f: (A, T) => A):
 }
 
 pub function (a: NdArray[T]) try_reduce_axis[A](axis: i32, init: A, f: (A, T) => A): Option[NdArray[A]] {
-  if (axis < 0 || axis >= a.rank()) {
+  if axis < 0 || axis >= a.rank() {
     return None;
   }
   let rshape = drop_axis(a.shape, axis);
   let count = shape_count(rshape);
-  if (count < 0) {
+  if count < 0 {
     return None;
   }
   return Some(reduce_to_shape(a, axis, rshape, count, init, f));
@@ -1037,10 +1037,10 @@ pub function (a: NdArray[T]) try_reduce_axis[A](axis: i32, init: A, f: (A, T) =>
 
 function reduce_to_shape[T, A](a: NdArray[T], axis: i32, rshape: i32[], count: i32, init: A, f: (A, T) => A): NdArray[A] {
   let n = a.len();
-  if (n == 0) {
+  if n == 0 {
     return from_flat(lanes(count, init), rshape);
   }
-  if (a.is_packed()) {
+  if a.is_packed() {
     return from_flat(
       packed_reduce(
         a.data, extent_before(a.shape, axis), a.shape[axis],
@@ -1053,7 +1053,7 @@ function reduce_to_shape[T, A](a: NdArray[T], axis: i32, rshape: i32[], count: i
   let accs = lanes(count, init);
   let idx = zeros(a.shape.len());
   let i = 0;
-  while (i < n) {
+  while i < n {
     let lane = lane_of(idx, axis, lane_strides);
     accs = accs.with(lane, f(accs[lane], a.data[addr_of(a, idx)]));
     idx = bump(idx, a.shape);
@@ -1068,7 +1068,7 @@ pub function (a: NdArray[T]) scan_axis[A](axis: i32, init: A, f: (A, T) => A): N
 }
 
 pub function (a: NdArray[T]) try_scan_axis[A](axis: i32, init: A, f: (A, T) => A): Option[NdArray[A]] {
-  if (axis < 0 || axis >= a.rank()) {
+  if axis < 0 || axis >= a.rank() {
     return None;
   }
   return Some(scan_valid_axis(a, axis, init, f));
@@ -1076,12 +1076,12 @@ pub function (a: NdArray[T]) try_scan_axis[A](axis: i32, init: A, f: (A, T) => A
 
 function scan_valid_axis[T, A](a: NdArray[T], axis: i32, init: A, f: (A, T) => A): NdArray[A] {
   let n = a.len();
-  if (n == 0) {
+  if n == 0 {
     let empty: A[] = [];
     return from_flat(empty, a.shape);
   }
   let rshape = drop_axis(a.shape, axis);
-  if (a.is_packed()) {
+  if a.is_packed() {
     return from_flat(
       packed_scan(
         a.data, extent_before(a.shape, axis), a.shape[axis],
@@ -1095,7 +1095,7 @@ function scan_valid_axis[T, A](a: NdArray[T], axis: i32, init: A, f: (A, T) => A
   let out: A[] = [];
   let idx = zeros(a.shape.len());
   let i = 0;
-  while (i < n) {
+  while i < n {
     let lane = lane_of(idx, axis, lane_strides);
     let acc = f(accs[lane], a.data[addr_of(a, idx)]);
     accs = accs.with(lane, acc);
@@ -1107,7 +1107,7 @@ function scan_valid_axis[T, A](a: NdArray[T], axis: i32, init: A, f: (A, T) => A
 }
 
 pub function (a: NdArray[T]) map_rank[U](k: i32, f: (NdArray[T]) => NdArray[U]): NdArray[U] {
-  match (a.try_map_rank(k, f)) {
+  match a.try_map_rank(k, f) {
     Some(result) => {
       return result;
     },
@@ -1120,19 +1120,19 @@ pub function (a: NdArray[T]) map_rank[U](k: i32, f: (NdArray[T]) => NdArray[U]):
 }
 
 pub function (a: NdArray[T]) try_map_rank[U](k: i32, f: (NdArray[T]) => NdArray[U]): Option[NdArray[U]] {
-  if (k < 0 || k > a.shape.len()) {
+  if k < 0 || k > a.shape.len() {
     return None;
   }
   let fr = a.shape.len() - k;
   let frame: i32[] = [];
   let j = 0;
-  while (j < fr) {
+  while j < fr {
     frame = frame.append(a.shape[j]);
     j += 1;
   }
   let cells = count_of(frame);
   let out: U[] = [];
-  if (cells == 0) {
+  if cells == 0 {
     return Some(flat_array(out, frame));
   }
   let cshape: i32[] = [];
@@ -1142,40 +1142,40 @@ pub function (a: NdArray[T]) try_map_rank[U](k: i32, f: (NdArray[T]) => NdArray[
   let cshape_in: i32[] = [];
   let cstrides: i32[] = [];
   let q = fr;
-  while (q < a.shape.len()) {
+  while q < a.shape.len() {
     cshape_in = cshape_in.append(a.shape[q]);
     cstrides = cstrides.append(a.strides[q]);
     q += 1;
   }
   let csize = count_of(cshape_in);
   let i = 0;
-  while (i < cells) {
+  while i < cells {
     let cell = a;
-    if (packed) {
+    if packed {
       cell = NdArray { data: a.data, shape: cshape_in, strides: cstrides, offset: i * csize };
     } else {
       let d = 0;
-      while (d < fr) {
+      while d < fr {
         cell = cell.select(0, idx[d]);
         d += 1;
       }
       idx = bump(idx, frame);
     }
     let r = f(cell);
-    if (i == 0) {
+    if i == 0 {
       cshape = r.shape();
       shape = join(frame, cshape);
-      if (shape_count(shape) < 0) {
+      if shape_count(shape) < 0 {
         return None;
       }
     } else {
-      if (!same_shape(r.shape(), cshape)) {
+      if !same_shape(r.shape(), cshape) {
         return None;
       }
     }
     let flat = r.to_flat();
     let m = 0;
-    while (m < flat.len()) {
+    while m < flat.len() {
       out = out.append(flat[m]);
       m += 1;
     }
@@ -1194,7 +1194,7 @@ function copy_flat[T](a: NdArray[T]): T[] {
   let n = a.len();
   let idx = zeros(a.shape.len());
   let i = 0;
-  while (i < n) {
+  while i < n {
     out = out.append(a.data[addr_of(a, idx)]);
     idx = bump(idx, a.shape);
     i += 1;
@@ -1204,8 +1204,8 @@ function copy_flat[T](a: NdArray[T]): T[] {
 
 function bump(own idx: i32[], shape: i32[]): i32[] {
   let k = shape.len() - 1;
-  while (k >= 0) {
-    if (idx[k] + 1 < shape[k]) {
+  while k >= 0 {
+    if idx[k] + 1 < shape[k] {
       return idx.with(k, idx[k] + 1);
     }
     idx = idx.with(k, 0);
@@ -1231,7 +1231,7 @@ impl[T: cmp.Hash] cmp.Hash for NdArray[T] {
   function (self: NdArray[T]) hash(): i32 {
     let h = 17;
     let k = 0;
-    while (k < self.shape.len()) {
+    while k < self.shape.len() {
       h = h * 31 + self.shape[k];
       k += 1;
     }
@@ -1247,19 +1247,19 @@ impl[T: cmp.Display] cmp.Display for NdArray[T] {
 }
 
 function display_axis[T: cmp.Display](xs: T[], shape: i32[], axis: i32, at: i32): string {
-  if (axis == shape.len()) {
+  if axis == shape.len() {
     return xs[at].to_string();
   }
   let step = 1;
   let k = axis + 1;
-  while (k < shape.len()) {
+  while k < shape.len() {
     step *= shape[k];
     k += 1;
   }
   let out = "[";
   let i = 0;
-  while (i < shape[axis]) {
-    if (i > 0) {
+  while i < shape[axis] {
+    if i > 0 {
       out += ", ";
     }
     out += display_axis(xs, shape, axis + 1, at + i * step);

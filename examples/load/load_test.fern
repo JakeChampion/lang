@@ -19,9 +19,9 @@ import "./tui";
 import "./urls";
 
 function shown(args: string[]): string {
-  match (options.parse(args)) {
+  match options.parse(args) {
     options.Run(o) => {
-      let z = match (o.duration) {
+      let z = match o.duration {
         Some(d) => d.as_millis().to_string() + "ms",
         None => "none",
       };
@@ -47,7 +47,7 @@ function shown(args: string[]): string {
 }
 
 function text(b: u8[]): string {
-  match (utf8.from_bytes(b)) {
+  match utf8.from_bytes(b) {
     Ok(t) => {
       return t;
     },
@@ -174,9 +174,9 @@ function test_refusals(): test.TestOutcome {
 // The options of slice 3: HTTPS, the reactors, the timeouts, redirects and
 // the output.
 function more_shown(args: string[]): string {
-  match (options.parse(args)) {
+  match options.parse(args) {
     options.Run(o) => {
-      let t = match (o.timeout) {
+      let t = match o.timeout {
         Some(d) => d.as_millis().to_string() + "ms",
         None => "none",
       };
@@ -184,7 +184,7 @@ function more_shown(args: string[]): string {
       for c in o.connect_to {
         entries = entries.append(f"{c.from_host}:{c.from_port}>{c.to_host}:{c.to_port}");
       }
-      let to = if (entries.len() == 0) { "none" } else { entries.join(",") };
+      let to = if entries.len() == 0 { "none" } else { entries.join(",") };
       let place = o.address(o.origin(), 1);
       return f"tls={o.tls} port={o.port} j={o.threads} t={t} ct={o.connect_timeout.as_millis()}ms keep={o.keep_alive} r={o.redirects} insecure={o.insecure} cacert={o.cacert} family={o.family} to={to} at={place.0}:{place.1} gzip={o.compression} correct={o.correct} format={o.format} out={o.output} u={o.unit} D={o.body_file} pre={o.pre_lookup}";
     },
@@ -232,7 +232,7 @@ function test_redirect_locations(): test.TestOutcome {
   let base = options.Origin { scheme: "http", tls: false, host: "h", port: 8080, target: "/a/b?q=1" };
   let got: string[] = [];
   for raw in ["/next", "next", "http://other/x?y", "https://h:8443", "//cdn:81/p", "ftp://x/", "http://", "HTTP://Other/a/../b c#frag", "/q?x=\"y\""] {
-    match (options.origin(raw, base)) {
+    match options.origin(raw, base) {
       Ok(o) => {
         got = got.append(f"{o.tls} {o.host}:{o.port}{o.target}");
       },
@@ -255,9 +255,9 @@ function test_redirect_locations(): test.TestOutcome {
 }
 
 function rate_shown(args: string[]): string {
-  match (options.parse(args)) {
+  match options.parse(args) {
     options.Run(o) => {
-      let q = match (o.rate) {
+      let q = match o.rate {
         Some(r) => r.to_string(),
         None => "none",
       };
@@ -321,7 +321,7 @@ function test_schedule(): test.TestOutcome {
   let done: i64[] = [4000000, 4100000, 4200000, 4300000, 5100000];
   let latencies: i64[] = [];
   for k in 0..free.len() {
-    match (s.starts(k as i64, free[k])) {
+    match s.starts(k as i64, free[k]) {
       Some(start) => {
         latencies = latencies.append(done[k] - start);
       },
@@ -330,7 +330,7 @@ function test_schedule(): test.TestOutcome {
       }
     }
   }
-  if (s.starts(4, 4300000).is_some() || s.starts(4, 4999999).is_some()) {
+  if s.starts(4, 4300000).is_some() || s.starts(4, 4999999).is_some() {
     return test.fail("request 4 starts before it is due at 5000000");
   }
   let third = schedule.fixed(0, 3.0);
@@ -365,16 +365,16 @@ function test_schedule_parts(): test.TestOutcome {
     got = got.append(b2.due(k as i64));
   }
   let flags = [s.timed(), b.timed(), schedule.closed(0).timed()];
-  if (flags[0] != true || flags[1] != true || flags[2] != false) {
+  if flags[0] != true || flags[1] != true || flags[2] != false {
     return test.fail("timed() is wrong");
   }
   return test.assert_eq_array(got, [0, 3, 6, 1, 4, 7, 2, 5, 8, 5, 5, 10000005, 10000005, 20000005, 5, 5, 10000005]);
 }
 
 function request_of(args: string[]): string {
-  match (options.parse(args)) {
+  match options.parse(args) {
     options.Run(o) => {
-      match (utf8.from_bytes(options.request(o, o.origin()))) {
+      match utf8.from_bytes(options.request(o, o.origin())) {
         Ok(text) => {
           return text;
         },
@@ -435,7 +435,7 @@ function test_redirect_request(): test.TestOutcome {
 }
 
 function run_options(args: string[]): Result[options.Options, string] {
-  match (options.parse(args)) {
+  match options.parse(args) {
     options.Run(o) => {
       return Ok(o);
     },
@@ -463,7 +463,7 @@ function test_percentiles(): test.TestOutcome {
   let mixed = histogram.new();
   let raw: i64[] = [];
   for k in 1..20001 {
-    let v = k as i64 * 7919 % 20011 * 977 + (if (k % 3 == 0) { 5000000000 } else { 0 });
+    let v = k as i64 * 7919 % 20011 * 977 + (if k % 3 == 0 { 5000000000 } else { 0 });
     mixed = mixed.record(v);
     raw = raw.append(v);
   }
@@ -473,7 +473,7 @@ function test_percentiles(): test.TestOutcome {
   for p in percents {
     want = want.append(ordered[histogram.index_at(p, 20000) as i32]);
   }
-  if (mixed.percentiles(percents) != want) {
+  if mixed.percentiles(percents) != want {
     return test.fail("the percentiles of values out of order are not those of the sorted values");
   }
   return test.assert_eq_array(got.concat([h.min, h.max, h.mean(), small.at(5000), small.at(10000), small.min, small.mean(), none.at(5000), merged.at(2500), merged.at(9000)]), [
@@ -482,7 +482,7 @@ function test_percentiles(): test.TestOutcome {
 }
 
 function framed(raw: string, method: string, eof: bool): string {
-  match (report.frame(raw.bytes(), method, eof)) {
+  match report.frame(raw.bytes(), method, eof) {
     report.Done(r) => {
       return f"done {r.status} {r.len} {r.keep_alive}";
     },
@@ -537,7 +537,7 @@ function test_framing(): test.TestOutcome {
 // A response with `latency`, whose first byte came 100 us after the start of
 // the request, with a body of 5 bytes, that ended `ended` ns into the run.
 function reply(status: i32, latency: i64, dialup: i64, ended: i64): report.Response {
-  return report.Response { status: status, latency: latency, first_byte: latency - 100000, bytes: 5, dialup: dialup, lookup: if (dialup >= 0) { dialup / 4 } else { -1 }, sent: ended - latency, due: -1, ended: ended, url: "" };
+  return report.Response { status: status, latency: latency, first_byte: latency - 100000, bytes: 5, dialup: dialup, lookup: if dialup >= 0 { dialup / 4 } else { -1 }, sent: ended - latency, due: -1, ended: ended, url: "" };
 }
 
 function three(): report.Tally {
@@ -571,7 +571,7 @@ function test_json_without_responses(): test.TestOutcome {
 function test_numbers(): test.TestOutcome {
   let got: string[] = [];
   for x in [1.0, 0.0, 0.25, 1234.5, 1e-7, 123456789012.0] {
-    match (report.number(x)) {
+    match report.number(x) {
       json.JNumber(text) => {
         got = got.append(text);
       },
@@ -655,7 +655,7 @@ function test_rates(): test.TestOutcome {
   }
   let rates = t.rates();
   let none = report.tally().rates();
-  if (none.len() != 0) {
+  if none.len() != 0 {
     return test.fail("a run with no response has rates");
   }
   let j = json.encode(report.rps_json(rates));
@@ -699,7 +699,7 @@ function test_sigv4(): test.TestOutcome {
 function test_bodies(): test.TestOutcome {
   let parts: body.Part[] = [];
   for raw in ["a=b", "up=data;filename=x.txt;type=text/plain", "k=v;other=1"] {
-    match (body.part(raw)) {
+    match body.part(raw) {
       Ok(p) => {
         parts = parts.append(p);
       },
@@ -796,7 +796,7 @@ function test_debug_text(): test.TestOutcome {
 function test_values(): test.TestOutcome {
   let got: string[] = [];
   for v in ["10s", "1m 30s", "2min", "500ms", "3us", "7ns", "1h1m", "1week", "1day", "1M", "0s"] {
-    match (options.duration("-z", v)) {
+    match options.duration("-z", v) {
       Ok(d) => {
         got = got.append(d.as_nanos().to_string());
       },
@@ -844,7 +844,7 @@ function test_live_display(): test.TestOutcome {
   }
   let data = frame_rows(busy.frame(1500000000i64, 24, 80, [(3i64, "200")], none_codes, "14 / 20000"));
   let colored = tui.Live { ...busy, color: true }.frame(1500000000i64, 24, 80, [(3i64, "200")], none_codes, "14 / 20000");
-  if (!colored.contains("\x1b[38;5;6m\x1b[49m████") || !colored.contains("\x1b[39m\x1b[48;5;6m3 / 4") || !colored.contains("\x1b[38;5;2m┌Requests")) {
+  if !colored.contains("\x1b[38;5;6m\x1b[49m████") || !colored.contains("\x1b[39m\x1b[48;5;6m3 / 4") || !colored.contains("\x1b[38;5;2m┌Requests") {
     return test.fail("the colors are not those of crossterm");
   }
   return test.assert_eq_array(idle.concat(data), [

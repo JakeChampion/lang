@@ -101,18 +101,18 @@ pub struct Xcorr { xcorr: f32[], max: f32 }
 pub function pitch_xcorr(x: [f32], xa: i32, y: [f32], ya: i32, len: i32, max_pitch: i32): Xcorr {
   let xcorr: f32[] = [];
   let i = 0;
-  while (i + 4 <= max_pitch) {
+  while i + 4 <= max_pitch {
     let s = inner_prod4(x, xa, y, ya + i, len);
     xcorr = xcorr.append(__f32x4_lane(s, 0)).append(__f32x4_lane(s, 1)).append(__f32x4_lane(s, 2)).append(__f32x4_lane(s, 3));
     i += 4;
   }
-  while (i < max_pitch) {
+  while i < max_pitch {
     xcorr = xcorr.append(inner_prod(x, xa, y, ya + i, len));
     i += 1;
   }
   let max = 1.0f32;
   for s in xcorr {
-    if (s > max) {
+    if s > max {
       max = s;
     }
   }
@@ -126,7 +126,7 @@ pub function autocorr(x: [f32], at: i32, windowed: bool, lag: i32, n: i32): f32[
   for i in 0..n {
     xx = xx.append(x[at + i]);
   }
-  if (windowed) {
+  if windowed {
     for i in 0..modes.OVERLAP {
       xx = xx.with(i, x[at + i] * modes.WINDOW[i]);
       xx = xx.with(n - i - 1, x[at + n - i - 1] * modes.WINDOW[i]);
@@ -166,7 +166,7 @@ function zeros(n: i32): f32[] {
 // The `p` coefficients of the prediction from the autocorrelation `ac`.
 pub function lpc(ac: [f32], p: i32): f32[] {
   let a = zeros(p);
-  if (!(ac[0] > TINY)) {
+  if !(ac[0] > TINY) {
     return a;
   }
   let error = ac[0];
@@ -186,7 +186,7 @@ pub function lpc(ac: [f32], p: i32): f32[] {
       a = a.with(i - 1 - j, t2 + r * t1);
     }
     error -= r * r * error;
-    if (error <= THIRTY_DB * ac[0]) {
+    if error <= THIRTY_DB * ac[0] {
       break;
     }
   }
@@ -249,7 +249,7 @@ pub function iir(x: [f32], at: i32, den: [f32], n: i32, ord: i32, mem: [f32]): I
   }
   let out: f32[] = [];
   let i = 0;
-  while (i < n - 3) {
+  while i < n - 3 {
     let Block { y: y1, out: o1 } = iir_block(x, at, den, y, out, i, ord);
     y = y1;
     out = o1;
@@ -313,7 +313,7 @@ function fir5(own x: f32[], num: [f32], n: i32): f32[] {
 pub function pitch_downsample(x0: [f32], a0: i32, x1: [f32], a1: i32, len: i32, channels: i32): f32[] {
   let n = len >> 1;
   let lp = half_rate(x0, a0, n);
-  if (channels == 2) {
+  if channels == 2 {
     let lp1 = half_rate(x1, a1, n);
     for i in 0..n {
       lp = lp.with(i, lp[i] + lp1[i]);
@@ -345,11 +345,11 @@ function find_best_pitch(xcorr: [f32], y: [f32], len: i32, max_pitch: i32): Best
   }
   let b = Best { num0: -1.0f32, den0: 0.0f32, p0: 0, num1: -1.0f32, den1: 0.0f32, p1: 1 };
   for i in 0..max_pitch {
-    if (xcorr[i] > 0.0f32) {
+    if xcorr[i] > 0.0f32 {
       let x16 = xcorr[i] * XCORR_SCALE;
       let num = x16 * x16;
-      if (num * b.den1 > b.num1 * syy) {
-        if (num * b.den0 > b.num0 * syy) {
+      if num * b.den1 > b.num1 * syy {
+        if num * b.den0 > b.num0 * syy {
           b = Best { num0: num, den0: syy, p0: i, num1: b.num0, den1: b.den0, p1: b.p0 };
         } else {
           b = Best { ...b, num1: num, den1: syy, p1: i };
@@ -357,7 +357,7 @@ function find_best_pitch(xcorr: [f32], y: [f32], len: i32, max_pitch: i32): Best
       }
     }
     syy += y[i + len] * y[i + len] - y[i] * y[i];
-    if (1.0f32 > syy) {
+    if 1.0f32 > syy {
       syy = 1.0f32;
     }
   }
@@ -365,7 +365,7 @@ function find_best_pitch(xcorr: [f32], y: [f32], len: i32, max_pitch: i32): Best
 }
 
 function abs(v: i32): i32 {
-  if (v < 0) {
+  if v < 0 {
     return -v;
   }
   return v;
@@ -390,9 +390,9 @@ pub function pitch_search(x: [f32], xa: i32, y: [f32], len: i32, max_pitch: i32)
   let half = max_pitch >> 1;
   let xcorr = zeros(half);
   for i in 0..half {
-    if (abs(i - 2 * b.p0) <= 2 || abs(i - 2 * b.p1) <= 2) {
+    if abs(i - 2 * b.p0) <= 2 || abs(i - 2 * b.p1) <= 2 {
       let s = inner_prod(x, xa, y, i, len >> 1);
-      if (-1.0f32 > s) {
+      if -1.0f32 > s {
         s = -1.0f32;
       }
       xcorr = xcorr.with(i, s);
@@ -401,13 +401,13 @@ pub function pitch_search(x: [f32], xa: i32, y: [f32], len: i32, max_pitch: i32)
   let fine = find_best_pitch(xcorr, y, len >> 1, half);
   let offset = 0;
   let p = fine.p0;
-  if (p > 0 && p < half - 1) {
+  if p > 0 && p < half - 1 {
     let a = xcorr[p - 1];
     let m = xcorr[p];
     let c = xcorr[p + 1];
-    if (c - a > INTERPOLATE * (m - a)) {
+    if c - a > INTERPOLATE * (m - a) {
       offset = 1;
-    } else if (a - c > INTERPOLATE * (m - c)) {
+    } else if a - c > INTERPOLATE * (m - c) {
       offset = -1;
     }
   }
@@ -445,7 +445,7 @@ function yy_lookup(x: [f32], b: i32, n: i32, max: i32, xx: f32): f32[] {
   let yy = xx;
   for i in 1..max + 1 {
     yy = yy + x[b - i] * x[b - i] - x[b + n - i] * x[b + n - i];
-    if (0.0f32 > yy) {
+    if 0.0f32 > yy {
       out = out.append(0.0f32);
     } else {
       out = out.append(yy);
@@ -456,10 +456,10 @@ function yy_lookup(x: [f32], b: i32, n: i32, max: i32, xx: f32): f32[] {
 
 // The second period that the search averages with `t1`.
 function second_period(t0: i32, t1: i32, k: i32, max: i32): i32 {
-  if (k > 2) {
+  if k > 2 {
     return (2 * SECOND_CHECK[k] * t0 + k) / (2 * k);
   }
-  if (t1 + t0 > max) {
+  if t1 + t0 > max {
     return t0;
   }
   return t0 + t1;
@@ -468,10 +468,10 @@ function second_period(t0: i32, t1: i32, k: i32, max: i32): i32 {
 // The part of the gain of the last frame that `t1` keeps.
 function continuity(t1: i32, k: i32, t0: i32, prev_period: i32, prev_gain: f32): f32 {
   let d = abs(t1 - prev_period);
-  if (d <= 1) {
+  if d <= 1 {
     return prev_gain;
   }
-  if (d <= 2 && 5 * k * k < t0) {
+  if d <= 2 && 5 * k * k < t0 {
     return 0.5f32 * prev_gain;
   }
   return 0.0f32;
@@ -480,11 +480,11 @@ function continuity(t1: i32, k: i32, t0: i32, prev_period: i32, prev_gain: f32):
 function threshold(t1: i32, minperiod: i32, g0: f32, cont: f32): f32 {
   let floor = LOW_FLOOR;
   let t = INTERPOLATE * g0 - cont;
-  if (t1 < 3 * minperiod) {
+  if t1 < 3 * minperiod {
     floor = HIGH_FLOOR;
     t = HIGH_SCALE * g0 - cont;
   }
-  if (floor > t) {
+  if floor > t {
     return floor;
   }
   return t;
@@ -493,14 +493,14 @@ function threshold(t1: i32, minperiod: i32, g0: f32, cont: f32): f32 {
 // The gain of the chosen period, which is at most its normalised gain.
 function doubling_gain(c: Candidate): f32 {
   let xy = c.xy;
-  if (0.0f32 > xy) {
+  if 0.0f32 > xy {
     xy = 0.0f32;
   }
   let pg: f32 = 1.0f32;
-  if (!(c.yy <= xy)) {
+  if !(c.yy <= xy) {
     pg = xy / (c.yy + 1.0f32);
   }
-  if (pg > c.g) {
+  if pg > c.g {
     return c.g;
   }
   return pg;
@@ -513,13 +513,13 @@ function doubling_period(x: [f32], b: i32, n: i32, t: i32, minperiod: i32): i32 
   let c1 = inner_prod(x, b, x, b - t, n);
   let c2 = inner_prod(x, b, x, b - (t + 1), n);
   let offset = 0;
-  if (c2 - c0 > INTERPOLATE * (c1 - c0)) {
+  if c2 - c0 > INTERPOLATE * (c1 - c0) {
     offset = 1;
-  } else if (c0 - c2 > INTERPOLATE * (c1 - c2)) {
+  } else if c0 - c2 > INTERPOLATE * (c1 - c2) {
     offset = -1;
   }
   let p = 2 * t + offset;
-  if (p < minperiod) {
+  if p < minperiod {
     return minperiod;
   }
   return p;
@@ -533,7 +533,7 @@ pub function remove_doubling(x: [f32], maxperiod: i32, minperiod: i32, n: i32, t
   let half = n / 2;
   let prev = prev_period / 2;
   let t = t0 / 2;
-  if (t >= max) {
+  if t >= max {
     t = max - 1;
   }
   let xx = inner_prod(x, max, x, max, half);
@@ -543,14 +543,14 @@ pub function remove_doubling(x: [f32], maxperiod: i32, minperiod: i32, n: i32, t
   let best = Candidate { t: t, xy: xy0, yy: yy[t], g: g0 };
   for k in 2..16 {
     let t1 = (2 * t + k) / (2 * k);
-    if (t1 < min) {
+    if t1 < min {
       break;
     }
     let t1b = second_period(t, t1, k, max);
     let xy = 0.5f32 * (inner_prod(x, max, x, max - t1, half) + inner_prod(x, max, x, max - t1b, half));
     let yy1 = 0.5f32 * (yy[t1] + yy[t1b]);
     let g1 = pitch_gain(xy, xx, yy1);
-    if (g1 > threshold(t1, min, g0, continuity(t1, k, t, prev, prev_gain))) {
+    if g1 > threshold(t1, min, g0, continuity(t1, k, t, prev, prev_gain)) {
       best = Candidate { t: t1, xy: xy, yy: yy1, g: g1 };
     }
   }

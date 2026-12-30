@@ -61,7 +61,7 @@ function same(a: i32, b: i32): string {
 
 // The machine of the ROM of the app after 10 pictures.
 function running(): console.Console {
-  match (console.load(demo.rom(), 48000)) {
+  match console.load(demo.rom(), 48000) {
     Ok(m) => {
       console.run(m, 10.0 * 70224.0 / 4194304.0);
       return m;
@@ -123,11 +123,11 @@ function crowded(all: look.Rect[], w: i32, h: i32): string {
   let out = "";
   for i in 0..all.len() {
     let r = all[i];
-    if (r.x < 0 || r.y < 0 || r.x + r.w > w || r.y + r.h > h) {
+    if r.x < 0 || r.y < 0 || r.x + r.w > w || r.y + r.h > h {
       out += i.to_string() + " is out ";
     }
     for j in 0..i {
-      if (!apart(r, all[j])) {
+      if !apart(r, all[j]) {
         out += j.to_string() + " touches " + i.to_string() + " ";
       }
     }
@@ -147,12 +147,12 @@ function test_all_layouts(): test.TestOutcome {
       let all = [l.lcd, l.menu, l.rewind, l.fast, l.save, l.load];
       for group in 0..panel.GROUPS {
         let r = panel.group_rect(l, group);
-        if (r.w > 0) {
+        if r.w > 0 {
           all = all.append(r);
         }
       }
       let why = crowded(all, w, h);
-      if (why.len() > 0) {
+      if why.len() > 0 {
         bad += w.to_string() + "x" + h.to_string() + " face " + k.to_string() + ": " + why;
       }
     }
@@ -279,7 +279,7 @@ function test_free(): test.TestOutcome {
   for game in free.GAMES {
     rows = rows.append(game.title);
     details = details.append(free.detail(game));
-    if (matrix.width(free.detail(game), 1) > ui.row_rect(320, 640, 0, 0, 0).w - 2 * arcade.dp(320, 640, 20)) {
+    if matrix.width(free.detail(game), 1) > ui.row_rect(320, 640, 0, 0, 0).w - 2 * arcade.dp(320, 640, 20) {
       long += game.title + " ";
     }
   }
@@ -309,7 +309,7 @@ function test_cross(): test.TestOutcome {
     let dots = 0;
     for y in c.y + 8..c.y + c.h - 8 {
       for x in c.x + 4..c.x + c.w - 8 {
-        dots += if (f.pixel(x, y) == look.muted()) { 1 } else { 0 };
+        dots += if f.pixel(x, y) == look.muted() { 1 } else { 0 };
       }
     }
     got += (dots > 0).to_string() + " ";
@@ -367,7 +367,7 @@ function test_find(): test.TestOutcome {
     let last = typing.row(w, h, line, n - 1);
     for k in 0..typing.COUNT {
       let r = typing.key_rect(w, h, end, k);
-      if (touch(r, last) || r.x < 0 || r.x + r.w > w || r.y + r.h > end || n < 2) {
+      if touch(r, last) || r.x < 0 || r.x + r.w > w || r.y + r.h > end || n < 2 {
         bad += w.to_string() + "x" + h.to_string() + " " + k.to_string() + " ";
       }
     }
@@ -388,8 +388,8 @@ function test_slots(): test.TestOutcome {
     let box = ui.list_box(w, h, 0);
     for k in 0..slots.COUNT {
       let r = ui.slot_rect(w, h, 0, k);
-      bad += if (r.x < 0 || r.x + r.w > w || r.y < box.y || r.y + r.h > box.end) { 1 } else { 0 };
-      bad += if (ui.slot_at(w, h, 0, (r.x + r.w - 1) as f32, (r.y + r.h - 1) as f32) == k) { 0 } else { 1 };
+      bad += if r.x < 0 || r.x + r.w > w || r.y < box.y || r.y + r.h > box.end { 1 } else { 0 };
+      bad += if ui.slot_at(w, h, 0, (r.x + r.w - 1) as f32, (r.y + r.h - 1) as f32) == k { 0 } else { 1 };
     }
   }
   let m = running();

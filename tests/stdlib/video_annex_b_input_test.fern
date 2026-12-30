@@ -18,12 +18,12 @@ function framing(): test.TestOutcome {
       let Ok(result) = check.run(fixture(), short, input.Limits { ...limits, input: source.Limits { ...limits.input, chunk_size: chunk } }) else {
         return test.fail("short-read framing");
       };
-      if (result.units.len() != 2 || result.offset != 21i64 || result.largest > chunk) {
+      if result.units.len() != 2 || result.offset != 21i64 || result.largest > chunk {
         return test.fail("unit count, final offset, or read bound");
       }
       let a = result.units[0];
       let b = result.units[1];
-      if (a.offset != 5i64 || a.bytes != [103u8, 0, 0, 3, 1, 128] || b.offset != 17i64 || b.bytes != [104u8, 128]) {
+      if a.offset != 5i64 || a.bytes != [103u8, 0, 0, 3, 1, 128] || b.offset != 17i64 || b.bytes != [104u8, 128] {
         return test.fail("ranges, padding, emulation prevention, or retained ownership");
       }
     }
@@ -34,7 +34,7 @@ function framing(): test.TestOutcome {
 function complete(bytes: [u8]): Result[i32, frame.VideoError] {
   let at = 0;
   let units = 0;
-  while (at < bytes.len()) {
+  while at < bytes.len() {
     let Some(unit) = nal.next_annex_b(bytes, at, frame.default_limits())? else {
       return Err(frame.State);
     };
@@ -47,9 +47,9 @@ function complete(bytes: [u8]): Result[i32, frame.VideoError] {
 function same_admission(bytes: u8[], short: i32): bool {
   let expected = complete(bytes);
   let actual = check.run(bytes, short, check.limits());
-  return match (expected) {
-    Ok(count) => match (actual) { Ok(result) => result.units.len() == count, _ => false },
-    Err(error) => match (actual) { Err(input.ReadVideo(value)) => error == value, _ => false },
+  return match expected {
+    Ok(count) => match actual { Ok(result) => result.units.len() == count, _ => false },
+    Err(error) => match actual { Err(input.ReadVideo(value)) => error == value, _ => false },
   };
 }
 
@@ -61,7 +61,7 @@ function prefixes(): test.TestOutcome {
       prefix = prefix.append(byte);
     }
     for short in [1, 3, 0] {
-      if (!same_admission(prefix, short)) {
+      if !same_admission(prefix, short) {
         return test.fail("complete-NAL admission at a source prefix");
       }
     }
@@ -72,7 +72,7 @@ function prefixes(): test.TestOutcome {
 function malformed(): test.TestOutcome {
   for bytes in [[0u8], [0u8, 0], [0u8, 0, 1], [0u8, 0, 0, 1], [9u8, 0, 0, 1, 103], [0u8, 1, 103], [0u8, 0, 2, 103], [0u8, 0, 1, 0, 0, 1, 103], [0u8, 0, 1, 0], [0u8, 0, 1, 103, 0, 0, 1]] {
     for short in [1, 2, 0] {
-      if (!same_admission(bytes, short)) {
+      if !same_admission(bytes, short) {
         return test.fail("malformed or incomplete input category");
       }
     }
@@ -90,11 +90,11 @@ function long_source(): test.TestOutcome {
   let Ok(result) = check.run(bytes, 1, check.limits()) else {
     return test.fail("source larger than the retained window");
   };
-  if (result.units.len() != 128 || result.offset != 512i64) {
+  if result.units.len() != 128 || result.offset != 512i64 {
     return test.fail("bounded stream totals");
   }
   for i in 0..128 {
-    if (result.units[i].offset != i as i64 * 4i64 + 3i64 || result.units[i].bytes != [103u8]) {
+    if result.units[i].offset != i as i64 * 4i64 + 3i64 || result.units[i].bytes != [103u8] {
       return test.fail("owned unit offsets after buffer compaction");
     }
   }
@@ -104,7 +104,7 @@ function long_source(): test.TestOutcome {
 function annex_bytes(units: [input.Unit]): Result[u8[], string] {
   let canonical: u8[] = [];
   for unit in units {
-    if (unit.offset != canonical.len() as i64 + 4i64) {
+    if unit.offset != canonical.len() as i64 + 4i64 {
       return Err("reference payload offset");
     }
     for byte in [0u8, 0, 0, 1] {
@@ -132,7 +132,7 @@ function reference(): test.TestOutcome {
       let Ok(canonical) = annex_bytes(result.units) else {
         return test.fail("reference payload offset");
       };
-      if (canonical != bytes) {
+      if canonical != bytes {
         return test.fail("independent AVC/HEVC packet bytes changed");
       }
     }

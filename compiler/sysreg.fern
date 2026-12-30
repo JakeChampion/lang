@@ -75,17 +75,17 @@ function arm64_pack(r: Arm64Reg): i32 {
 // `access`, or -1. A name of the form s3_0_c12_c0_0 gives the fields directly.
 pub function arm64_encoding(name: string, access: Access): i32 {
   for r in arm64_regs() {
-    if (r.name == name) {
-      return if (permitted(r.permits, access)) { arm64_pack(r) } else { -1 };
+    if r.name == name {
+      return if permitted(r.permits, access) { arm64_pack(r) } else { -1 };
     }
   }
   return arm64_generic(name);
 }
 
 function permitted(p: Permits, access: Access): bool {
-  return match (p) {
-    ReadOnly => match (access) { Read => true, Write => false },
-    WriteOnly => match (access) { Read => false, Write => true },
+  return match p {
+    ReadOnly => match access { Read => true, Write => false },
+    WriteOnly => match access { Read => false, Write => true },
     ReadWrite => true,
   };
 }
@@ -97,7 +97,7 @@ pub function arm64_register(name: string): bool {
 
 function arm64_generic(name: string): i32 {
   let parts = util.split_char(name, b'_');
-  if (parts.len() != 5 || !field(parts[0], "s", 2, 3) || !field(parts[1], "", 0, 7) || !field(parts[2], "c", 0, 15) || !field(parts[3], "c", 0, 15) || !field(parts[4], "", 0, 7)) {
+  if parts.len() != 5 || !field(parts[0], "s", 2, 3) || !field(parts[1], "", 0, 7) || !field(parts[2], "c", 0, 15) || !field(parts[3], "c", 0, 15) || !field(parts[4], "", 0, 7) {
     return -1;
   }
   return arm64_pack(Arm64Reg { name: name, op0: number(parts[0], 1), op1: number(parts[1], 0), crn: number(parts[2], 1), crm: number(parts[3], 1), op2: number(parts[4], 0), permits: ReadWrite });
@@ -105,11 +105,11 @@ function arm64_generic(name: string): i32 {
 
 // Whether `part` is `prefix` and then a decimal number from lo to hi.
 function field(part: string, prefix: string, lo: i32, hi: i32): bool {
-  if (!part.starts_with(prefix) || part.len() == prefix.len() || part.len() > prefix.len() + 2) {
+  if !part.starts_with(prefix) || part.len() == prefix.len() || part.len() > prefix.len() + 2 {
     return false;
   }
   for i in prefix.len()..part.len() {
-    if (part[i] < b'0' || part[i] > b'9') {
+    if part[i] < b'0' || part[i] > b'9' {
       return false;
     }
   }
@@ -144,7 +144,7 @@ function x86_msrs(): X86Msr[] {
 
 // The number of an x86-64 control register, such as 3 for cr3, or -1.
 pub function x86_control(name: string): i32 {
-  if (util.has_str(["cr0", "cr2", "cr3", "cr4", "cr8"], name)) {
+  if util.has_str(["cr0", "cr2", "cr3", "cr4", "cr8"], name) {
     return number(name, 2);
   }
   return -1;
@@ -154,17 +154,17 @@ pub function x86_control(name: string): i32 {
 // msr_c0000080 gives the index in hexadecimal.
 pub function x86_msr(name: string): i64 {
   for m in x86_msrs() {
-    if (m.name == name) {
+    if m.name == name {
       return m.index;
     }
   }
-  if (!name.starts_with("msr_") || name.len() == 4 || name.len() > 12) {
+  if !name.starts_with("msr_") || name.len() == 4 || name.len() > 12 {
     return -1i64;
   }
   let index = 0i64;
   for i in 4..name.len() {
     let d = hex_digit(name[i]);
-    if (d < 0) {
+    if d < 0 {
       return -1i64;
     }
     index = index * 16i64 + d as i64;
@@ -173,10 +173,10 @@ pub function x86_msr(name: string): i64 {
 }
 
 function hex_digit(b: u8): i32 {
-  if (b >= b'0' && b <= b'9') {
+  if b >= b'0' && b <= b'9' {
     return (b - b'0') as i32;
   }
-  if (b >= b'a' && b <= b'f') {
+  if b >= b'a' && b <= b'f' {
     return (b - b'a') as i32 + 10;
   }
   return -1;

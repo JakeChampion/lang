@@ -41,11 +41,11 @@ function check(name: string, data: string): test.TestOutcome {
   };
   let count = 0;
   for c in truetype_origin_vectors.cases() {
-    if (c.font == name) {
-      let placed = if (c.weight == 0) { f } else { f.at_axis("wght", c.weight as f64) };
+    if c.font == name {
+      let placed = if c.weight == 0 { f } else { f.at_axis("wght", c.weight as f64) };
       let got = measured(placed, c.glyph);
       let want = numbers(c.box) + numbers(c.extents);
-      if (got != want) {
+      if got != want {
         return test.fail("glyph " + c.glyph.to_string() + " at " + c.weight.to_string() + ": got " + got + "want " + want);
       }
       count += 1;
@@ -70,7 +70,7 @@ function test_bitmap(): test.TestOutcome {
     return test.fail("the font does not parse");
   };
   let b = f.render(1, 20.0, 0.0);
-  if (b.width < 11 || b.height < 6) {
+  if b.width < 11 || b.height < 6 {
     return test.fail("the bitmap is too small");
   }
   let row = 5 * b.width;

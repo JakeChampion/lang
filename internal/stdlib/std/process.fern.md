@@ -57,24 +57,24 @@ pub struct Output { stdout: u8[], stderr: u8[], status: i32 }
 // Keep PATH order. An existing file may fail to execute, for example
 // when its interpreter is missing. The child then tries the next entry.
 pub(package) function program_paths(name: string): Result[string[], IoError] {
-  if (name == "") {
+  if name == "" {
     return Err(NotFound(name));
   }
-  if (__memchr(name, 47, 0) >= 0) {
+  if __memchr(name, 47, 0) >= 0 {
     return Ok([name]);
   }
-  let path = match (env("PATH")) { Some(p) => p, None => "/usr/bin:/bin" };
+  let path = match env("PATH") { Some(p) => p, None => "/usr/bin:/bin" };
   let paths: string[] = [];
   for dir in path.split(":") {
-    let candidate = (if (dir == "") { "." } else { dir }) + "/" + name;
-    if (paths.len() == 0) {
+    let candidate = (if dir == "" { "." } else { dir }) + "/" + name;
+    if paths.len() == 0 {
       if let Err(NotFound(_)) = stat(candidate) {
         continue;
       }
     }
     paths = paths.append(candidate);
   }
-  if (paths.len() == 0) {
+  if paths.len() == 0 {
     return Err(NotFound(name));
   }
   return Ok(paths);
@@ -82,10 +82,10 @@ pub(package) function program_paths(name: string): Result[string[], IoError] {
 
 // The error of the step `step` that the child sends with the error number `code`.
 function __proc_error(step: string, code: i32, path: string): IoError {
-  if (step == "exec" && code == errno.ENOENT) {
+  if step == "exec" && code == errno.ENOENT {
     return NotFound(path);
   }
-  if (step == "exec" && code == errno.EACCES) {
+  if step == "exec" && code == errno.EACCES {
     return PermissionDenied(path);
   }
   return Other(step, path, code);
@@ -108,7 +108,7 @@ pub function run(program: string, args: string[], input: string): Result[Output,
 
 pub function run_with_signal(program: string, args: string[], input: string): Result[(Output, i32), IoError] {
   let paths = program_paths(program)?;
-  let source = open_reader(if (input == "") { "/dev/null" } else { input })?;
+  let source = open_reader(if input == "" { "/dev/null" } else { input })?;
   defer source.close();
   return __proc_run(paths, program, args, source);
 }
@@ -121,14 +121,14 @@ pub function run_with_reader(program: string, args: string[], source: Reader): R
 // Set up all three pipes, releasing any already opened if the next fails.
 function __proc_pipes(): Result[(Pipe, Pipe, Pipe), IoError] {
   let out = pipe()?;
-  match (pipe()) {
+  match pipe() {
     Err(e) => {
       out.r.close();
       out.w.close();
       return Err(e);
     },
     Ok(err) => {
-      match (pipe()) {
+      match pipe() {
         Ok(status) => {
           return Ok((out, err, status));
         },
@@ -150,13 +150,13 @@ function __proc_run(paths: string[], program: string, args: string[], source: Re
   defer err.r.close();
   defer status.r.close();
   let pid = proc_fork();
-  if (pid == 0) {
+  if pid == 0 {
     __proc_child(paths, [program].concat(args), source, out.w, Some(err.w), status.w);
   }
   let _ = out.w.close();
   let _ = err.w.close();
   let _ = status.w.close();
-  if (pid < 0) {
+  if pid < 0 {
     return Err(Other("fork", program, -pid));
   }
   await_start(pid, status.r, program)?;
@@ -186,7 +186,7 @@ pub(package) function exec_or_fail(paths: string[], argv: string[], status: Writ
 // that starts in the directory `dir`. An empty `dir` is the directory of
 // the caller.
 pub(package) function exec_in_or_fail(paths: string[], argv: string[], envp: string[], dir: string, status: Writer): () {
-  if (dir.len() > 0) {
+  if dir.len() > 0 {
     if let Err(e) = chdir(dir) {
       fail_child(status, "chdir", errno.of(e));
     }
@@ -200,7 +200,7 @@ pub(package) function exec_in_or_fail(paths: string[], argv: string[], envp: str
 pub(package) function environment_with(more: string[]): string[] {
   let out: string[] = [];
   for entry in environ() {
-    if (!__proc_names(more, entry)) {
+    if !__proc_names(more, entry) {
       out = out.append(entry);
     }
   }
@@ -211,7 +211,7 @@ pub(package) function environment_with(more: string[]): string[] {
 function __proc_names(entries: string[], entry: string): bool {
   let name = entry.split("=")[0] + "=";
   for e in entries {
-    if (e.starts_with(name)) {
+    if e.starts_with(name) {
       return true;
     }
   }
@@ -230,7 +230,7 @@ pub(package) function fail_child(status: Writer, step: string, code: i32): () {
 // that sent an error, and gives that error.
 pub(package) function await_start(pid: i32, status: Reader, program: string): Result[(), IoError] {
   let failed = __proc_read_all(status);
-  if (failed.len() < 4) {
+  if failed.len() < 4 {
     return Ok(());
   }
   wait_pid(pid);
@@ -247,23 +247,23 @@ function __proc_exec(paths: string[], argv: string[], envp: string[]): i32 {
   let rc = errno.ENOENT;
   for path in paths {
     rc = -proc_exec_as(path, argv, envp);
-    if (rc == errno.EACCES) {
+    if rc == errno.EACCES {
       denied = true;
-    } else if (rc != errno.ENOENT && rc != errno.ENOTDIR) {
+    } else if rc != errno.ENOENT && rc != errno.ENOTDIR {
       return rc;
     }
   }
-  return if (denied) { errno.EACCES } else { rc };
+  return if denied { errno.EACCES } else { rc };
 }
 
 // The bytes of a pipe up to its end.
 function __proc_read_all(r: Reader): u8[] {
   let parts: u8[][] = [];
-  while (true) {
+  while true {
     let Ok(chunk) = r.read_chunk_bytes(65536) else {
       break;
     };
-    if (chunk.len() == 0) {
+    if chunk.len() == 0 {
       break;
     }
     parts = parts.append(chunk);
@@ -292,12 +292,12 @@ function __proc_drain(out: Reader, err: Reader): (u8[], u8[]) {
   let outs: u8[][] = [];
   let errs: u8[][] = [];
   let open = [true, true];
-  while (open[0] || open[1]) {
+  while open[0] || open[1] {
     let k = __proc_ready(out.fd, err.fd, open);
-    let chunk = if (k == 0) { __proc_chunk(out) } else { __proc_chunk(err) };
-    if (chunk.len() == 0) {
+    let chunk = if k == 0 { __proc_chunk(out) } else { __proc_chunk(err) };
+    if chunk.len() == 0 {
       open = open.with(k, false);
-    } else if (k == 0) {
+    } else if k == 0 {
       outs = outs.append(chunk);
     } else {
       errs = errs.append(chunk);
@@ -309,16 +309,16 @@ function __proc_drain(out: Reader, err: Reader): (u8[], u8[]) {
 // The pipe to read next: 0 for the standard output and 1 for the standard
 // error. `open` says which pipes have not ended.
 function __proc_ready(out: i32, err: i32, open: bool[]): i32 {
-  if (!open[0] || !open[1]) {
-    return if (open[0]) { 0 } else { 1 };
+  if !open[0] || !open[1] {
+    return if open[0] { 0 } else { 1 };
   }
   let hit = poll([out, err], -1);
-  return if (hit == 1) { 1 } else { 0 };
+  return if hit == 1 { 1 } else { 0 };
 }
 
 // The next bytes of a pipe, or none at its end or after an error.
 function __proc_chunk(r: Reader): u8[] {
-  return match (r.read_chunk_bytes(65536)) {
+  return match r.read_chunk_bytes(65536) {
     Ok(c) => c,
     Err(_) => [],
   };
@@ -328,14 +328,14 @@ function __proc_chunk(r: Reader): u8[] {
 // the number of the signal that stopped the child, and that number or zero.
 pub(package) function wait_pid(pid: i32): (i32, i32) {
   let w = proc_waitpid_status(pid);
-  while (w == -4) {
+  while w == -4 {
     w = proc_waitpid_status(pid);
   }
-  if (w < 0) {
+  if w < 0 {
     return (127, 0);
   }
   let signal = w & 127;
-  return if (signal == 0) { (w >> 8 & 255, 0) } else { (128 + signal, signal) };
+  return if signal == 0 { (w >> 8 & 255, 0) } else { (128 + signal, signal) };
 }
 
 // try_wait_pid gives the exit status of the child `pid` when it stopped,
@@ -343,10 +343,10 @@ pub(package) function wait_pid(pid: i32): (i32, i32) {
 // number of the signal that stopped the child.
 pub(package) function try_wait_pid(pid: i32): Option[i32] {
   let status = proc_waitpid_nohang(pid);
-  if (status == -1) {
+  if status == -1 {
     return None;
   }
-  return Some(if (status < 0) { 127 } else { status });
+  return Some(if status < 0 { 127 } else { status });
 }
 ```
 
@@ -367,13 +367,13 @@ pub function spawn(program: string, args: string[]): Result[Child, IoError] {
   let paths = program_paths(program)?;
   let (input, output, status) = __proc_pipes()?;
   let pid = proc_fork();
-  if (pid == 0) {
+  if pid == 0 {
     __proc_child(paths, [program].concat(args), input.r, output.w, None, status.w);
   }
   let _ = input.r.close();
   let _ = output.w.close();
   let _ = status.w.close();
-  if (pid < 0) {
+  if pid < 0 {
     let _ = input.w.close();
     let _ = output.r.close();
     let _ = status.r.close();
@@ -502,6 +502,14 @@ pub function wait_any(): i64 {
 // The same as `wait_any`, but it gives 0 at once when each child runs.
 pub function wait_any_now(): i64 {
   return proc_wait_any_nohang();
+}
+
+// Runs `program` with the arguments `args`, writes the text `input` to its
+// standard input, and waits for it. The result has its output and its exit
+// code as text and a number. The exit code is 127 when the program does not
+// start.
+pub function run_text(program: string, args: string[], input: string): ProcessResult {
+  return subprocess(program, args, input);
 }
 
 // A new pipe: its reader gives the bytes that its writer takes. The two ends

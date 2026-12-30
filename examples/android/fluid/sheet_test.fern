@@ -86,7 +86,7 @@ function inked(f: draw.Frame, r: sheet.Layout, row: i32, color: i32): i32 {
   for y in at.y..at.y + at.h {
     for x in at.x..at.x + at.w {
       let p = f.pixel(x, y);
-      if ((p >> 24 & 255) > 127 && (p & 16777215) == (color & 16777215)) {
+      if (p >> 24 & 255) > 127 && (p & 16777215) == (color & 16777215) {
         n += 1;
       }
     }

@@ -76,7 +76,7 @@ pub function new(e: jni.Env, callback: usize): Result[Handler, jni.JavaError] {
 // Sends the command `what` with the number `arg` and the object `obj` to
 // the thread of `h`. It is false when the command did not go.
 pub function (h: Handler) send(e: jni.Env, what: i32, arg: i32, obj: usize): bool {
-  if (!h.live()) {
+  if !h.live() {
     return false;
   }
   let Ok(handlers) = bindings.handler_class(e) else {
@@ -96,7 +96,7 @@ pub function (h: Handler) send(e: jni.Env, what: i32, arg: i32, obj: usize): boo
 
 // Deletes the reference of the loop thread. Do not use `h` after this call.
 pub function (h: Handler) close(e: jni.Env): () {
-  if (h.live()) {
+  if h.live() {
     jni.delete_global_ref(e, h.held);
   }
 }
@@ -109,7 +109,7 @@ function kept(e: jni.Env, looper: bindings.Looper, callback: usize): Result[Hand
   let made = handlers.new(e, looper, jni.Object { ref: callback })?;
   defer jni.delete_local_ref(e, made.local());
   let held = jni.new_global_ref(e, made.ref);
-  if (held.is_null()) {
+  if held.is_null() {
     jni.check(e)?;
     return Err(jni.JavaError { text: "handler reference is null" });
   }
@@ -147,7 +147,7 @@ function quit(e: jni.Env, h: Handler): Result[(), jni.JavaError] {
 // that wait on it, and deletes the reference of the loop thread. Do not
 // use `h` after this call.
 pub function (h: Handler) end_thread(e: jni.Env): () {
-  if (!h.live()) {
+  if !h.live() {
     return;
   }
   let ended = quit(e, h).is_ok();

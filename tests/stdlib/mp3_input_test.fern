@@ -36,7 +36,7 @@ function tag_case(index: i32): Result[(), string] {
   let ref = mp3_input_check.Reference { sample_rate: full.sample_rate, channels: full.channels, frames: (full.samples.len() / full.channels) as i64, start: 0i64, samples: full.samples };
   for footer in [false, true] {
     for header in [false, true] {
-      let prefix = mp3_input_data.id3(if (footer) { 1048579 } else { 259 }, footer);
+      let prefix = mp3_input_data.id3(if footer { 1048579 } else { 259 }, footer);
       let ape = mp3_input_data.ape(mp3_input_data.pattern(65537), header);
       let tagged = mp3_input_data.concat(mp3_input_data.concat(mp3_input_data.concat(prefix, bytes), ape), mp3_input_data.id3v1());
       mp3_input_check.run(tagged, ref, 4096, true)?;
@@ -70,14 +70,14 @@ function ambiguous_ape(): test.TestOutcome {
   let trailer = mp3_input_data.ape(bytes[track.data_offset:track.data_offset + header.bytes], false);
   let tagged = mp3_input_data.concat(bytes, trailer);
   let ref = mp3_input_check.Reference { sample_rate: full.sample_rate, channels: full.channels, frames: (full.samples.len() / full.channels) as i64, start: 0i64, samples: full.samples };
-  return match (mp3_input_check.run(tagged, ref, 17, true)) { Ok(_) => test.pass(), Err(message) => test.fail(message) };
+  return match mp3_input_check.run(tagged, ref, 17, true) { Ok(_) => test.pass(), Err(message) => test.fail(message) };
 }
 
 function rejected(bytes: u8[], limits: input.Limits, expected: pcm.AudioError): bool {
-  let state = match (input.create(limits)) { Ok(value) => value, Err(source.ReadAudio(e)) => { return e == expected; }, Err(_) => { return false; } };
+  let state = match input.create(limits) { Ok(value) => value, Err(source.ReadAudio(e)) => { return e == expected; }, Err(_) => { return false; } };
   let read = mp3_input_check.bytes_reader(bytes, cell_new(0), cell_new(0), true);
-  while (true) {
-    match (state.next_with(read)) {
+  while true {
+    match state.next_with(read) {
       Ok((next, Some(_))) => {
         state = next;
       },
@@ -104,25 +104,25 @@ function bad_input(): test.TestOutcome {
     if let Err(pcm.Header) = mp3.decode(invalid, limits.audio) {} else {
       return test.fail("invalid APE footer in whole track");
     }
-    if (!rejected(invalid, limits, pcm.Header)) {
+    if !rejected(invalid, limits, pcm.Header) {
       return test.fail("invalid APE footer in stream");
     }
   }
   let small = input.Limits { ...limits, audio: pcm.Limits { ...limits.audio, max_samples: 1 } };
-  if (!rejected(bytes, small, pcm.Limit) || !rejected(bytes.with(4, bytes[4] ^ 1u8), limits, pcm.Checksum)) {
+  if !rejected(bytes, small, pcm.Limit) || !rejected(bytes.with(4, bytes[4] ^ 1u8), limits, pcm.Checksum) {
     return test.fail("sample budget or frame checksum");
   }
   let short: u8[] = [];
   for i in 0..bytes.len() - 1 {
     short = short.append(bytes[i]);
   }
-  if (!rejected(short, limits, pcm.Truncated)) {
+  if !rejected(short, limits, pcm.Truncated) {
     return test.fail("incomplete final frame");
   }
   let prefix = mp3_input_data.id3(259, true);
   let tagged = mp3_input_data.concat(prefix, bytes);
   let bounded = input.Limits { ...limits, max_metadata_bytes: 278i64 };
-  if (!rejected(tagged, bounded, pcm.Limit) || !rejected(tagged.with(prefix.len() - 1, 1u8), limits, pcm.Header)) {
+  if !rejected(tagged, bounded, pcm.Limit) || !rejected(tagged.with(prefix.len() - 1, 1u8), limits, pcm.Header) {
     return test.fail("metadata budget or footer validation");
   }
   return test.pass();
@@ -138,11 +138,11 @@ function late_io_error(): test.TestOutcome {
   let calls = cell_new(0);
   let read = (_: i32): Result[u8[], IoError] => {
     calls.set(calls.get() + 1);
-    return if (calls.get() == 1) { Ok(bytes) } else { Err(IoError.Interrupted) };
+    return if calls.get() == 1 { Ok(bytes) } else { Err(IoError.Interrupted) };
   };
   let events = 0;
-  while (true) {
-    match (state.next_with(read)) {
+  while true {
+    match state.next_with(read) {
       Ok((next, Some(_))) => {
         state = next;
         events += 1;

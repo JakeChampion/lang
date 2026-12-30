@@ -823,14 +823,14 @@ impl Shr for usize {
 impl Num for usize {}
 
 function __abs_i32(x: i32): i32 {
-  if (x < 0) {
+  if x < 0 {
     return 0 - x;
   }
   return x;
 }
 
 function __abs_i64(x: i64): i64 {
-  if (x < 0 as i64) {
+  if x < 0 as i64 {
     return 0 as i64 - x;
   }
   return x;
@@ -840,7 +840,7 @@ impl Gcd for i32 {
   function (self: i32) gcd(other: i32): i32 {
     let a = __abs_i32(self);
     let b = __abs_i32(other);
-    while (b != 0) {
+    while b != 0 {
       let t = b;
       b = a % b;
       a = t;
@@ -849,7 +849,7 @@ impl Gcd for i32 {
   }
 
   function (self: i32) lcm(other: i32): i32 {
-    if (self == 0 || other == 0) {
+    if self == 0 || other == 0 {
       return 0;
     }
     let g = self.gcd(other);
@@ -861,7 +861,7 @@ impl Gcd for i64 {
   function (self: i64) gcd(other: i64): i64 {
     let a = __abs_i64(self);
     let b = __abs_i64(other);
-    while (b != 0 as i64) {
+    while b != 0 as i64 {
       let t = b;
       b = a % b;
       a = t;
@@ -870,7 +870,7 @@ impl Gcd for i64 {
   }
 
   function (self: i64) lcm(other: i64): i64 {
-    if (self == 0 as i64 || other == 0 as i64) {
+    if self == 0 as i64 || other == 0 as i64 {
       return 0 as i64;
     }
     let g = self.gcd(other);
@@ -882,7 +882,7 @@ impl Gcd for u32 {
   function (self: u32) gcd(other: u32): u32 {
     let a = self;
     let b = other;
-    while (b != 0 as u32) {
+    while b != 0 as u32 {
       let t = b;
       b = a % b;
       a = t;
@@ -891,7 +891,7 @@ impl Gcd for u32 {
   }
 
   function (self: u32) lcm(other: u32): u32 {
-    if (self == 0 as u32 || other == 0 as u32) {
+    if self == 0 as u32 || other == 0 as u32 {
       return 0 as u32;
     }
     return self / self.gcd(other) * other;
@@ -902,7 +902,7 @@ impl Gcd for u64 {
   function (self: u64) gcd(other: u64): u64 {
     let a = self;
     let b = other;
-    while (b != 0 as u64) {
+    while b != 0 as u64 {
       let t = b;
       b = a % b;
       a = t;
@@ -911,7 +911,7 @@ impl Gcd for u64 {
   }
 
   function (self: u64) lcm(other: u64): u64 {
-    if (self == 0 as u64 || other == 0 as u64) {
+    if self == 0 as u64 || other == 0 as u64 {
       return 0 as u64;
     }
     return self / self.gcd(other) * other;
