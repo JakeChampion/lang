@@ -55,7 +55,7 @@ def main():
                 rows.append((data, expected, width, depth))
     lines = ['import "std/hex";', '', 'pub struct Case { encoded: u8[], expected: u8[], width: i32, depth: i32 }', '',
              'pub function count(): i32 {', f'  return {len(rows)};', '}', '', 'pub function get(index: i32): Case {',
-             '  let (data, pixels, width, depth) = match (index) {']
+             '  let (data, pixels, width, depth) = match index {']
     for index, (data, expected, width, depth) in enumerate(rows):
         lines.append(f'    {index} => ("{data.hex()}", "{expected.hex()}", {width}, {depth}),')
     lines.extend(['    _ => ("", "", 0, 0),', '  };',

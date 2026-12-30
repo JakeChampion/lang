@@ -75,9 +75,9 @@ def main():
         raise ValueError("expected malformed PNG rejection")
     parts.append(f'pub function bad_filter_and_checksum(): u8[] {{\n  let Ok(bytes) = hex.decode("{broken.hex()}") else {{ return []; }};\n  return bytes;\n}}\n')
     parts.append('''pub function expected(y: i32, at: i32): u8 {
-  if (y == 0) {
-    if (at < 256) { return 255 as u8; }
-    if (at == 256) { return 240 as u8; }
+  if y == 0 {
+    if at < 256 { return 255 as u8; }
+    if at == 256 { return 240 as u8; }
     return 0 as u8;
   }
   return ((at * 37 + y * 11 + at / 251) % 256) as u8;
