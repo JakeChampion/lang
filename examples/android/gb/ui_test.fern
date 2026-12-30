@@ -36,7 +36,7 @@ function free_frame(own f: draw.Frame): () {
 }
 
 function view(page: i32): ui.View {
-  return ui.View { covers: [], query: "", cursor: -1, look: 0, soft: false, page: page, top: 0, rows: ["DEMO"], details: [], values: [], crossed: 1000, doomed: -1, scroll: 0, note: "", palette: 0, keys: 0, fast: false, rewound: false, lit: 0, slots: [], ages: [], tweaks: panel.plain(), group: -1, machine: None };
+  return ui.View { covers: [], query: "", cursor: -1, look: 0, soft: false, page: page, top: 0, rows: ["DEMO"], details: [], values: [], crossed: 1000, doomed: -1, scroll: 0, note: "", palette: 0, keys: 0, fast: false, rewound: false, lit: 0, slots: [], ages: [], tweaks: panel.plain(), group: -1, times: "", machine: None };
 }
 
 // Draws `v` on a window of `w` by `h`, writes it as `name`.png when

@@ -213,6 +213,7 @@ function device(ctx: usize, stream: Cell[audio.Buffered]): control.Device {
     wall: (): i64 => clock.unix_millis() / 1000i64,
     zone: (): i32 => android.utc_offset_ms(ctx, clock.unix_millis()) / 1000,
     waiting: (): i32 => waiting(stream, floor),
+    now: (): i64 => clock.monotonic_nanos(),
     fetch: (url: string, name: string, title: string): i64 => fetch(ctx, url, name, title),
     progress: (id: i64): download.Progress => download.progress(ctx, id),
     fetched: (name: string): u8[] => read_file_bytes(download.dir(ctx) + "/" + name).unwrap_or([]),
