@@ -14300,18 +14300,21 @@ function emit_ssa_allocated_x86(prepared: ssaprepare.Body, label_name: string, e
     alloc = ssa_allocate(f, imm, floats, prepared.lowered.ops, s);
   }
   let tried = ssa.split_spilled(f, alloc.reg_of, floats);
+  let entered = ssa.entry_homes(f, alloc, ssa_saved_regs(alloc.reg_of), floats);
   if (tried.cost > 0) {
     let imm2 = ssa_imms(tried.f, s);
     let s2 = asmcore.EmitState { ...s, ssa_boxed: ssadeps.boxed_values(tried.f), ssa_even: ssadeps.even_values(tried.f) };
-    let again = ssa_allocate(tried.f, imm2, ssa.float_values(tried.f, []), prepared.lowered.ops, s2);
-    if ((ssa.spill_cost(tried.f, again.reg_of, ssa_spill_costs([])) + tried.cost) * 10 < ssa.spill_cost(f, alloc.reg_of, ssa_spill_costs([])) * 9) {
+    let floats2 = ssa.float_values(tried.f, []);
+    let again = ssa_allocate(tried.f, imm2, floats2, prepared.lowered.ops, s2);
+    let split = ssa.entry_homes(tried.f, again, ssa_saved_regs(again.reg_of), floats2);
+    if ((ssa.spill_cost(split.f, split.alloc.reg_of, ssa_spill_costs([])) + tried.cost) * 10 < ssa.spill_cost(entered.f, entered.alloc.reg_of, ssa_spill_costs([])) * 9) {
       f = tried.f;
       imm = imm2;
       alloc = again;
       s = s2;
+      entered = split;
     }
   }
-  let entered = ssa.entry_homes(f, alloc, ssa_saved_regs(alloc.reg_of), floats);
   if (entered.f.nvals != f.nvals) {
     f = entered.f;
     alloc = entered.alloc;

@@ -5,6 +5,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"testing"
 )
 
@@ -165,5 +166,28 @@ func TestSelfHostRegisterGapLeavesLoopHomes(t *testing.T) {
 	}
 	if copies := regexp.MustCompile(`(?m)^ +v\d+ = copy v\d+$`).FindAll(dump, -1); len(copies) < 4 {
 		t.Errorf("color_row has %d loop copies, want 4 at least: %q", len(copies), copies)
+	}
+}
+
+// The loop variable of the sort with the most weight finds no free register.
+// It takes one from values that weigh less together.
+func TestSelfHostValueTakesRegisterFromLighterValues(t *testing.T) {
+	h := selfHostCLIForHost(t)
+	src := filepath.Join("..", "..", "..", "bench", "sort_ints.fern")
+	cmd := exec.Command(h.cli, "-target", "x86-64-linux", "-emit", "asm", "-o", filepath.Join(t.TempDir(), "sort.s"), src, h.stdlib)
+	cmd.Env = append(os.Environ(), "FERN_SSA_ALLOC=main")
+	dump, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("%v\n%s", err, dump)
+	}
+	slots := regexp.MustCompile(`(?m)^  v\d+ \[.* w=(\d+) slot \d+$`).FindAllSubmatch(dump, -1)
+	if len(slots) == 0 {
+		t.Fatalf("no frame slot in the dump:\n%s", dump)
+	}
+	for _, m := range slots {
+		// The weight of the loop variable is 11400, and that of the next value 5632.
+		if w, _ := strconv.Atoi(string(m[1])); w > 8000 {
+			t.Errorf("a value of weight %d is in a frame slot: %s", w, m[0])
+		}
 	}
 }

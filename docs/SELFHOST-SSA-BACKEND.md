@@ -761,13 +761,19 @@ the entry split below). A value that is live in that loop does not take the
 register when the copy has the larger gain (`ssa.kept_for_loops`). The two
 gains come from the static weights of the blocks.
 
+A value with no gap can take a register from the values that hold it
+(`ssa.take_registers`). The gain of the value must be larger than the weight
+of those values together. Each of them then looks for a gap in another
+register. A value with a gain below `TAKE_LEAST` takes no register.
+
 A value in a frame slot has one home for its whole interval. Two splits
 give it a register in a part of the function.
 
 - When a loop reads the value and an inner loop of it does not, a frame cell
   holds the value across the inner loop (`ssa.split_spilled`, #16369). The
   emitter allocates again after this split. The split stays only when it
-  saves a tenth of the spill cost.
+  saves a tenth of the spill cost. The two costs include the entry split
+  below, because the function with no loop split can also have it.
 - When one loop reads the value and other code reads it too, a copy at the
   end of the block before the loop loads it. The reads in the loop read the
   copy (`ssa.entry_homes`, #16418). This split does not allocate again.
