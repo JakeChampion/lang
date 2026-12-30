@@ -142,7 +142,7 @@ if (facts.checked) {
 }
 let err = checked.why;
 if (checked.ok != (err == "")) { return 3; }
-if (!checked.ok && (checked.live_in.len() != 0 || checked.live_out.len() != 0)) { return 4; }
+if (!checked.ok && checked.slot.len() != 0) { return 4; }
 if (ssa.print_func(f) != before) { return 2; }
 print(err);
 return 0;

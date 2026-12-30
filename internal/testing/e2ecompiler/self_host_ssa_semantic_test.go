@@ -279,7 +279,7 @@ let before = ssa.print_func(graph);
 let checked = ssasem.analyze(ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: anchors, dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: graph, values: types, params: params, result: result, records: semrecords.records_of(records), enums: semrecords.enums_of(enums), calls: ssasem.calls_of(calls) });
 if (checked.ok != (checked.why == "") || checked.flow.ok != checked.ok) { return 2; }
 if (before != ssa.print_func(graph)) { return 3; }
-if (!checked.ok && (checked.dependencies.len() != 0 || checked.flow.live_in.len() != 0 || checked.flow.live_out.len() != 0)) { return 4; }
+if (!checked.ok && (checked.dependencies.len() != 0 || checked.flow.slot.len() != 0)) { return 4; }
 `)
 		if i == 0 {
 			source.WriteString(`
