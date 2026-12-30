@@ -79,14 +79,14 @@ This module paints paths, text, images, shadings and patterns. It paints the tex
 - Content that does not show changes the graphics state and the text state. Its clip applies to the content after it, and its text moves the text after it. Its text also goes into the clip in a text render mode that clips.
 - A sequence ends at its `EMC`, or at the end of its content stream. The read of a group or of a membership dictionary uses the cost that `std/pdf/read` gives for it.
 - The module paints the text of a font with a `FontFile2` stream, a `FontFile3` stream or a `FontFile` stream. The first stream is a font program with TrueType outlines. The second stream is a CFF font program, or a font with tables and CFF outlines. The third stream is a Type 1 font program, which `std/type1` reads. It also paints the text of a Type 3 font. The hints of a font program have no effect.
-- A simple font with no font program that the module reads has the glyphs of a substitute font. The module uses the substitute font with the family of the font. Of those, it uses one that is bold as the font is, and then one that is italic as the font is. With no substitute font of that family, a substitute font of a different family shows the text. `std/pdf/font` tells the family of a font, and whether it is bold or italic.
-- A code of such a font has the glyph of the character that the encoding of the font gives to it. A code with no character there has the glyph of its text, when that text is one character. A character that the substitute font does not have paints nothing.
+- A font with no font program that the module reads has the glyphs of a substitute font. That is not a Type 3 font. The module uses the substitute font with the family of the font. Of those, it uses one that is bold as the font is, and then one that is italic as the font is. With no substitute font of that family, a substitute font of a different family shows the text. `std/pdf/font` tells the family of a font, and whether it is bold or italic.
+- A code of such a simple font has the glyph of the character that the encoding of the font gives to it. A code with no character there has the glyph of its text, when that text is one character. A code of such a composite font has the glyph of its text, when `std/pdf/font` gives one character for it. A character that the substitute font does not have paints nothing.
 - A glyph of a substitute font that is wider than the width that the font gives to its code becomes narrower, to that width. For an italic font, the glyphs of a substitute font that is not italic slant.
-- Text of each other font paints nothing, and the widths of that font still move the text after it. That is a simple font when the caller gave no substitute font, and a composite font with no font program.
+- When the caller gave no substitute font, the text of such a font paints nothing. The widths of that font still move the text after it.
 - A simple font with TrueType outlines and the `Nonsymbolic` flag finds a glyph from the character of a code. So does one with the encoding `WinAnsiEncoding` or `MacRomanEncoding`. It uses the Unicode map of its program, or the Macintosh map of a program with no Unicode map. A code with no glyph in that map has the glyph that the `post` table of the program names for it.
 - Each other simple font with TrueType outlines finds a glyph from the code. It uses the symbol map of its program first, then the Macintosh map, then the Unicode map. A program with no map has the code as the number of the glyph.
 - A simple font with CFF outlines finds a glyph from the name that its `Differences` array gives to a code. So does a simple font with a Type 1 program. A name with no glyph has the glyph of a name with the same code point. A code with no name has the glyph of its character when the font names a base encoding: `WinAnsiEncoding`, `MacRomanEncoding` or `StandardEncoding`. In each other font, such a code has the glyph that the encoding of the program gives to it.
-- A composite font paints text only when its encoding is `Identity-H` or `Identity-V`. The glyph of a code is the entry of the code in the `CIDToGIDMap` stream. A font with no such stream has the code as the number of the glyph. A CID-keyed CFF program has the character identifier of each glyph, and the module does not read a `CIDToGIDMap` stream for it. A composite font with a `FontFile` stream paints nothing.
+- A composite font with a font program paints text only when its encoding is `Identity-H` or `Identity-V`. The glyph of a code is the entry of the code in the `CIDToGIDMap` stream. A font with no such stream has the code as the number of the glyph. A CID-keyed CFF program has the character identifier of each glyph, and the module does not read a `CIDToGIDMap` stream for it. The module does not read the `FontFile` stream of a composite font.
 - A code with no glyph paints nothing, and the glyph 0 paints nothing.
 - A glyph of a Type 3 font has the name that the encoding of the font gives to its code. The `CharProcs` entry of that name is the content stream of the glyph: its *procedure*. The `FontMatrix` takes the units of a glyph to the units of the text. A font with no `FontMatrix` of six numbers has 1000 units of a glyph in one unit of the text.
 - A procedure that starts with `d1` has the colour of the text, and its colour operators do nothing. Such a procedure also does not paint an image that is not a stencil. A procedure that starts with `d0` has its own colours. In each procedure, a stroke starts with the colour of a fill. The module does not read the numbers of `d0` and `d1`: the `Widths` array of the font gives the width of a glyph.
@@ -1155,11 +1155,10 @@ struct Procedures {
 // for. It shows the text of a font with no font program.
 struct Substitute { look: font.Look, font: truetype.Font }
 
-// A substitute font as the program of one font. The glyph `k + 1` is
-// the glyph of the code `k`: the glyph `glyphs[k]` of the substitute
-// font, with `across[k]` of its width. A point of a glyph moves across
-// by `slant` of its height.
-struct Borrowed { font: truetype.Font, glyphs: i32[], across: f64[], slant: f64 }
+// A substitute font as the program of the font `of`. The glyph
+// `(n - 1) * 65536 + k + 1` is the glyph of the code `k` of `n` bytes. A
+// point of a glyph moves across by `slant` of its height.
+struct Borrowed { font: truetype.Font, of: font.Font, slant: f64 }
 
 // The font program of a font: no program, a program that `std/truetype`
 // reads, a Type 1 program, the glyph procedures of a Type 3 font, or a
@@ -1168,11 +1167,18 @@ enum Program { Absent, Tables(truetype.Font), Type1(type1.Font), Drawn(Procedure
 
 // The outline of the glyph `g` of `b`, in the units of the substitute
 // font.
+// A glyph that is wider than the width of its code in `of` becomes
+// narrower, to that width.
 function (b: Borrowed) path(g: i32): vector.Path {
-  if (g < 1 || g > b.glyphs.len()) {
+  if (g < 1) {
     return vector.path();
   }
-  return b.font.path(b.glyphs[g - 1]).transformed(vector.Matrix { a: b.across[g - 1], b: 0.0, c: b.slant, d: 1.0, e: 0.0, f: 0.0 });
+  let code = (g - 1) % 65536;
+  let glyph = b.font.glyph(character_of(b.of, 1 + (g - 1) / 65536, code));
+  let natural = b.font.advance(glyph) as f64 / (b.font.units_per_em as f64);
+  let w = if (b.of.composite) { b.of.wide(code as i64) } else { b.of.width(code) };
+  let across = if (w > 0.0 && natural > w) { w / natural } else { 1.0 };
+  return b.font.path(glyph).transformed(vector.Matrix { a: across, b: 0.0, c: b.slant, d: 1.0, e: 0.0, f: 0.0 });
 }
 
 // The count of the units of `p` in one em, or 0 for no program. The
@@ -1274,10 +1280,14 @@ function substitute_for(all: [Substitute], l: font.Look): i32 {
   return best;
 }
 
-// The character of the code `code` of the simple font `f` for a glyph
-// of a substitute font, or 0. The encoding gives it, or else the text
-// of the code when that text is one character.
-function character_of(f: font.Font, code: i32): i32 {
+// The character of the code `code` of `n` bytes of `f` for a glyph of a
+// substitute font, or 0. The encoding of a simple font gives it, or
+// else the text of the code when that text is one character.
+function character_of(f: font.Font, n: i32, code: i32): i32 {
+  if (f.composite) {
+    let (value, before) = f.value(n, code as i64);
+    return if (before == "" && value > 0 && value != font.UNKNOWN) { value } else { 0 };
+  }
   let point = f.encoded[code];
   if (point > 0 && point != font.UNKNOWN) {
     return point;
@@ -1290,33 +1300,28 @@ function character_of(f: font.Font, code: i32): i32 {
 // substitute font that is not italic shows an italic font.
 const SLANT: f64 = 0.2;
 
-// The simple font `f` with the glyphs of the substitute font `s`.
-function borrowed_face(own f: font.Font, s: Substitute): Face {
-  let upem = s.font.units_per_em as f64;
-  let glyphs: i32[] = [];
-  let across: f64[] = [];
+// The font `f` with the glyphs of the substitute font `s`.
+function borrowed_face(f: font.Font, s: Substitute): Face {
   let codes: i32[] = [];
-  for code in 0..256 {
-    let g = s.font.glyph(character_of(f, code));
-    let natural = s.font.advance(g) as f64 / upem;
-    let w = f.width(code);
-    glyphs = glyphs.append(g);
-    across = across.append(if (w > 0.0 && natural > w) { w / natural } else { 1.0 });
-    codes = codes.append(if (g > 0) { code + 1 } else { 0 });
+  if (!f.composite) {
+    for code in 0..256 {
+      codes = codes.append(if (s.font.glyph(character_of(f, 1, code)) > 0) { code + 1 } else { 0 });
+    }
   }
   let slant = if (f.look.italic && !s.look.italic) { SLANT } else { 0.0 };
-  return Face { font: f, program: Lent(Borrowed { font: s.font, glyphs: glyphs, across: across, slant: slant }), glyphs: codes, map: [] };
+  return Face { font: f, program: Lent(Borrowed { font: s.font, of: f, slant: slant }), glyphs: codes, map: [] };
 }
 
-// The simple font `f`, which has no font program, with the glyphs of
-// one of the substitute fonts `all`. Also the cost of the search for its
-// glyphs.
+// The font `f`, which has no font program, with the glyphs of one of
+// the substitute fonts `all`. Also the cost of the search for the glyphs
+// of a simple font.
 function substituted(own f: font.Font, all: [Substitute]): (Face, i64) {
   let k = substitute_for(all, f.look);
   if (k < 0) {
     return (no_program(f), 0i64);
   }
-  return (borrowed_face(f, all[k]), GLYPHS);
+  let cost = if (f.composite) { 0i64 } else { GLYPHS };
+  return (borrowed_face(f, all[k]), cost);
 }
 
 // The object number of the stream of the font program of `descriptor`,
@@ -1567,12 +1572,13 @@ function map_of(d: read.Document, below: pdf.Object): (u8[], i64) {
 
 // The composite font `f` of the dictionary `dict` with its program, and
 // `budget` less the cost of the read.
-function composite_face(d: read.Document, dict: pdf.Object, own f: font.Font, budget: i64): (Face, i64) {
+function composite_face(d: read.Document, dict: pdf.Object, own f: font.Font, all: [Substitute], budget: i64): (Face, i64) {
   let (below, first) = font.below_of(d, dict);
   let (descriptor, second) = d.get_with_cost(below, "FontDescriptor");
   let (program, third) = program_of(d, descriptor);
   let Tables(p) = program else {
-    return (no_program(f), budget - first - second - third);
+    let (face, fourth) = substituted(f, all);
+    return (face, budget - first - second - third - fourth);
   };
   if (p.cff_is_cid()) {
     return (Face { font: f, program: program, glyphs: [], map: cid_map(p) }, budget - first - second - third);
@@ -1611,14 +1617,14 @@ function drawn_face(d: read.Document, dict: pdf.Object, own f: font.Font, budget
 
 // The font of the dictionary `dict`, and `budget` less the cost of the
 // read. A font that the budget does not have has no program. `all` has
-// the substitute fonts for a simple font with no font program.
+// the substitute fonts for a font with no font program.
 function face_of(d: read.Document, dict: pdf.Object, all: [Substitute], budget: i64): (Face, i64) {
   let (f, left) = font.font_of(d, dict, budget);
   if (left < 0i64) {
     return (no_program(f), left);
   }
   if (f.composite) {
-    return composite_face(d, dict, f, left);
+    return composite_face(d, dict, f, all, left);
   }
   if (read.name_of(read.get(dict, "Subtype")) == "Type3") {
     return drawn_face(d, dict, f, left);
@@ -1642,14 +1648,18 @@ function face_of(d: read.Document, dict: pdf.Object, all: [Substitute], budget: 
   return (Face { font: f, program: program, glyphs: glyphs, map: [] }, left - first - second - third - GLYPHS);
 }
 
-// The glyph of the code `code` in `c`, or 0 for a code with no glyph.
-function (c: Face) glyph(code: i64): i32 {
+// The glyph of the code `code` of `n` bytes in `c`, or 0 for a code with
+// no glyph.
+function (c: Face) glyph(n: i32, code: i64): i32 {
   if (code < 0i64 || code > 65535i64) {
     return 0;
   }
   let k = code as i32;
   if (!c.font.composite) {
     return if (k < c.glyphs.len()) { c.glyphs[k] } else { 0 };
+  }
+  if let Lent(b) = c.program {
+    return if (b.font.glyph(character_of(c.font, n, k)) > 0) { (n - 1) * 65536 + k + 1 } else { 0 };
   }
   if (!c.font.identity) {
     return 0;
@@ -2571,7 +2581,7 @@ function (own s: Shown) with_stamp(p: Program, g: i32, m: vector.Matrix, ink: In
 function (own s: Shown) with_code(c: Face, t: Style, ink: Ink, n: i32, code: i64, most: i64): Shown {
   let w = if (c.font.composite) { c.font.wide(code) } else { c.font.width(code as i32) };
   let v = if (c.font.vertical) { c.font.tall(code) } else { FLAT };
-  let g = c.glyph(code);
+  let g = c.glyph(n, code);
   let upem = c.program.units();
   if (upem > 0 && g > 0 && t.mode != 3) {
     let shape = shape_of(t, upem, v).then(s.text);
@@ -5953,7 +5963,7 @@ function unread(c: Face, p: Procedures, items: [pdf.Object]): i32[] {
   for item in items {
     if let pdf.Text(b) = item {
       for code in b {
-        let g = c.glyph(code as i64);
+        let g = c.glyph(1, code as i64);
         if (g > 0 && p.kinds[g] == UNREAD && !out.contains(g)) {
           out = out.append(g);
         }
@@ -6042,7 +6052,7 @@ function (own r: Run) glyphed(d: read.Document, number: i32, m: vector.Matrix, s
 function (own r: Run) content_glyph(d: read.Document, c: Face, p: Procedures, scope: Scope, t: Style, code: i32): Run {
   if (t.mode != 3 && r.budget >= 0i64) {
     let m = p.matrix.then(shape_of(t, 1, FLAT)).then(r.text).then(r.g.matrix);
-    r = r.glyphed(d, p.procs[c.glyph(code as i64)], m, scope);
+    r = r.glyphed(d, p.procs[c.glyph(1, code as i64)], m, scope);
   }
   let word = if (code == 32) { t.word } else { 0.0 };
   return Run { ...r, text: advance_of(c, t, c.font.width(code), FLAT, word).then(r.text), budget: r.budget - 1i64 };
@@ -6059,7 +6069,7 @@ function part_of(b: [u8], from: i32, to: i32): pdf.Object {
 function (own r: Run) mixed(d: read.Document, c: Face, p: Procedures, scope: Scope, t: Style, b: [u8]): Run {
   let from = 0;
   for k in 0..b.len() {
-    let g = c.glyph(b[k] as i64);
+    let g = c.glyph(1, b[k] as i64);
     if (g > 0 && p.kinds[g] == CONTENT) {
       r = r.styled([part_of(b, from, k)], t);
       r = r.content_glyph(d, c, p, scope, t, b[k] as i32);

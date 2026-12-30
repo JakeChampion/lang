@@ -274,8 +274,8 @@ It paints a pattern of tiles, with its own colours or with the colour of the pai
 It paints the appearance stream of each annotation of the page, after the content.
 
 `page_with` keeps the fonts and the masks of their glyphs for the next page.
-`fonts().with_substitute(family, bold, italic, program)` gives a substitute font for the simple fonts of a file that have no font program.
-It does not paint the text of a composite font with no font program.
+`fonts().with_substitute(family, bold, italic, program)` gives a substitute font for the fonts of a file that have no font program.
+A composite font gets the glyphs of a substitute font only for the codes that have one character as their text.
 
 `std/xml.parse(text)` reads an XML 1.0 document into a tree, and `xml.parse_bytes(bytes)` finds the encoding of the bytes first.
 A node of the `Document` is a number.
