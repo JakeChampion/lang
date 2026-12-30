@@ -78,6 +78,7 @@ a_local_function_value_hides_a_function_of_the_entry_module 0
 a_local_function_value_hides_a_generic_function_of_its_name 0
 a_local_callee_keeps_its_integer_arguments           0
 a_match_on_a_branch_of_literals_joins_the_branches 0
+a_method_call_keeps_the_type_arguments_that_it_settles 0
 a_method_on_an_element_of_literals_takes_the_argument_type 0
 a_nested_read_or_branch_passes_its_type_to_its_literals 0
 a_read_of_a_branch_keeps_a_declared_type 0
@@ -1860,6 +1861,8 @@ tcp_recv_waits_for_data                              0
 tcp_send_nonblocking_partial                         0
 text_api_owners                                      0
 the_first_method_call_on_an_open_struct_local_gives_its_type_argument 0
+the_literal_arguments_of_a_method_give_the_wider_type 0
+the_literal_returns_of_a_lambda_join_with_the_others 0
 three_arms_bind_p                                    0
 time_leap                                            0
 tls_closed_connection_rejects_operations             0

@@ -6446,7 +6446,7 @@ function ret_typevar_arg_type(sig: FuncSig, c: ast.ExprCall, s: Scope, walk: Arg
             has_empty = true;
           }
         } else if (bound) {
-          rt = joined_return_argument(rt, kt);
+          rt = if (tier == INT_LITERAL_TIER) { wider_literal(rt, kt) } else { joined_return_argument(rt, kt) };
         } else {
           rt = kt;
           bound = true;
@@ -7869,7 +7869,9 @@ function bind_tier_args(sig: FuncSig, c: ast.ExprCall, s: Scope, tier: i32, name
   let i = 0;
   while (i < sig.param_type_names.len() && i < c.args.len()) {
     if (literal_tier(c.args[i], s) == tier && !binds_nothing(c.args[i], s)) {
-      let (bn2, bt2) = gc_bind_param(sig_param_ref(sig, i), open_call_at(c.args[i], sig.param_types[i], s), sig.type_params, s.type_names(), bn, bt);
+      let r = sig_param_ref(sig, i);
+      let at = open_call_at(c.args[i], sig.param_types[i], s);
+      let (bn2, bt2) = gc_bind_param(r, at, sig.type_params, s.type_names(), bn, bt);
       bn = bn2;
       bt = bt2;
     }
@@ -8016,6 +8018,9 @@ function bind_whole_arg(r: typeref.TypeRef, at: typeinfo.Type, tier: i32, tparam
     }
   }
   let (ns, ts) = gc_bind_param(r, at, tparams, tn, w.names, open);
+  if (tier == INT_LITERAL_TIER) {
+    ts = widen_literal_bindings(r, at, tparams, tn, w, ts);
+  }
   let tiers = w.tiers;
   let kept = false;
   for k in 0..ns.len() {
@@ -8036,6 +8041,57 @@ function bind_whole_arg(r: typeref.TypeRef, at: typeinfo.Type, tier: i32, tparam
     }
   }
   return (ArgWalk { ...w, names: ns, types: ts, tiers: tiers }, kept);
+}
+
+// widen_literal_bindings gives each type parameter that an earlier integer
+// literal bound the wider type of the two literals.
+function widen_literal_bindings(r: typeref.TypeRef, at: typeinfo.Type, tparams: string[], tn: TypeNames, w: ArgWalk, types: typeinfo.Type[]): typeinfo.Type[] {
+  if (!w.tiers.any((t: i32) => t == INT_LITERAL_TIER)) {
+    return types;
+  }
+  let (ns, ts) = gc_bind_param(r, at, tparams, tn, [], []);
+  for j in 0..ns.len() {
+    let k = util.index_of_str(w.names, ns[j]);
+    if (k >= 0 && w.tiers[k] == INT_LITERAL_TIER) {
+      types = types.with(k, wider_literal(types[k], ts[j]));
+    }
+  }
+  return types;
+}
+
+// wider_literal joins the types of two literals part by part. It is a where
+// the shapes differ.
+function wider_literal(a: typeinfo.Type, b: typeinfo.Type): typeinfo.Type {
+  if (is_integer(a) && is_integer(b)) {
+    return wider_int(a, b);
+  }
+  if let typeinfo.TypeArray(aa) = a {
+    if let typeinfo.TypeArray(ba) = b {
+      return typeinfo.TypeArray(typeinfo.TypeArray { ...aa, elem: wider_literal(aa.elem, ba.elem) });
+    }
+  }
+  if let typeinfo.TypeTuple(ta) = a {
+    if let typeinfo.TypeTuple(tb) = b {
+      if (ta.elements.len() == tb.elements.len()) {
+        let parts: typeinfo.Type[] = [];
+        for i in 0..ta.elements.len() {
+          parts = parts.append(wider_literal(ta.elements[i], tb.elements[i]));
+        }
+        return t_tuple(parts);
+      }
+    }
+  }
+  if (same_nominal(a, b)) {
+    let args = nominal_args(a);
+    let others = nominal_args(b);
+    for i in 0..args.len() {
+      if (i < others.len()) {
+        args = args.with(i, wider_literal(args[i], others[i]));
+      }
+    }
+    return with_nominal_args(a, args);
+  }
+  return a;
 }
 
 // bind_matching_parts binds from the parts of an argument in order, and it
@@ -11101,21 +11157,18 @@ function method_binding(c: ast.ExprCall, msig: MethodSig, recv: typeinfo.Type, s
   if (full.len() == 0) {
     return rb;
   }
-  let n2 = rb.names;
-  let t2 = rb.types;
+  let w = ArgWalk { names: rb.names, types: rb.types, tiers: rb.names.map((_: string) => 0), labels: [] };
   let mi = 0;
   while (mi < c.args.len() && mi < msig.param_type_names.len()) {
     if (!binds_nothing(c.args[mi], s)) {
       let ref = typeref.parse_type_ref(msig.param_type_names[mi]);
-      let dest = type_from_ref_subst(ref, n2, t2, s.type_names());
+      let dest = type_from_ref_subst(ref, w.names, w.types, s.type_names());
       let actual = type_at(c.args[mi], dest, s);
-      let (n3, t3) = gc_bind_param(ref, actual, full, s.type_names(), n2, t2);
-      n2 = n3;
-      t2 = t3;
+      w = bind_whole_arg(ref, actual, literal_tier(c.args[mi], s), full, s.type_names(), w).0;
     }
     mi += 1;
   }
-  return MethodBinding { names: n2, types: t2, full: full };
+  return MethodBinding { names: w.names, types: w.types, full: full };
 }
 
 // receiver_binding binds the type variables of msig from the written type
@@ -14671,26 +14724,35 @@ struct ExitFold { ty: typeinfo.Type, have: bool, clash_with: typeinfo.Type[], cl
 function fold_exits(types: typeinfo.Type[]): ExitFold {
   let out = ExitFold { ty: t_unknown("no value exit"), have: false, clash_with: [], clash: [] };
   for t in types {
-    if (!exit_type_known(t)) {
+    if (!literal_number(t) && !is_void(t) && !exit_type_known(t)) {
       continue;
     }
     if (!out.have) {
       out = ExitFold { ...out, ty: t, have: true };
-    } else if (!exits_unify(out.ty, t)) {
+      continue;
+    }
+    let joined = join_exits(out.ty, t);
+    if (is_unknown(joined)) {
       out = ExitFold { ...out, clash_with: out.clash_with.append(out.ty), clash: out.clash.append(t) };
     } else {
-      if let typeinfo.TypeUnion(u) = out.ty {
-        if let typeinfo.TypeUnion(v) = t {
-          out = ExitFold { ...out, ty: join_enum_arguments(u, v) };
-        }
-      }
+      out = ExitFold { ...out, ty: joined };
     }
   }
   return out;
 }
 
-pub function exit_result(body: ast.Stmt[], scope: Scope): typeinfo.Type {
+// joined_exits is the one type of the exits of body. It is open when each exit
+// is a number literal.
+function joined_exits(body: ast.Stmt[], scope: Scope): typeinfo.Type {
   return fold_exits(lambda_exits(body, scope, LambdaExits { types: [], bare: false }).types).ty;
+}
+
+pub function exit_result(body: ast.Stmt[], scope: Scope): typeinfo.Type {
+  let ty = joined_exits(body, scope);
+  if (is_open_i64(ty)) {
+    return typeinfo.t_i64();
+  }
+  return if (literal_number(ty)) { t_unknown("a literal result") } else { ty };
 }
 
 function lambda_exit_diags(lm: ast.ExprLambda, lsc: Scope): util.Diag[] {
@@ -14700,7 +14762,7 @@ function lambda_exit_diags(lm: ast.ExprLambda, lsc: Scope): util.Diag[] {
   for i in 0..fold.clash.len() {
     out = out.append(dg_at("E002", "cannot infer return type for \"\": conflicting return types " + type_label(fold.clash_with[i]) + " and " + type_label(fold.clash[i]) + "; add an explicit return type", lm.line, lm.col));
   }
-  if (fold.have && exits.bare) {
+  if (fold.have && !is_void(fold.ty) && exits.bare) {
     out = out.append(dg_at("E012", "function \"\" returns a value on some paths but not others; add an explicit return type", lm.line, lm.col));
   }
   return out;
@@ -14744,7 +14806,8 @@ function lambda_return_exit(r: ast.StmtReturn, cur: Scope, own acc: LambdaExits)
     return LambdaExits { ...acc, bare: true };
   }
   if (int_literal_tree(r.value)) {
-    return acc;
+    let width = if (wide_int_tree(r.value)) { 64 } else { 32 };
+    return LambdaExits { ...acc, types: acc.types.append(typeinfo.TypeI32(typeinfo.TypeI32 { width: width, unsigned: false, is_char: false, polymorphic: true })) };
   }
   return LambdaExits { ...acc, types: acc.types.append(check_expr(r.value, cur)) };
 }
@@ -14795,13 +14858,32 @@ function exit_type_known(t: typeinfo.Type): bool {
   }
 }
 
-function exits_unify(a: typeinfo.Type, b: typeinfo.Type): bool {
+// is_open_i64 is true for the type of an integer literal that i32 cannot hold.
+function is_open_i64(t: typeinfo.Type): bool {
+  if let typeinfo.TypeI32(i) = t {
+    return is_poly_int(t) && i.width == 64;
+  }
+  return false;
+}
+
+// join_exits is the one type of two exits, or an unknown type when they have
+// none. An open number takes the type of the other exit.
+function join_exits(a: typeinfo.Type, b: typeinfo.Type): typeinfo.Type {
+  if (is_poly_int(a) && is_poly_int(b)) {
+    return if (is_open_i64(a)) { a } else { b };
+  }
+  if (is_poly_int(a) && is_integer(b) || is_poly_float(a) && is_float(b)) {
+    return b;
+  }
+  if (is_poly_int(b) && is_integer(a) || is_poly_float(b) && is_float(a)) {
+    return a;
+  }
   if let typeinfo.TypeUnion(ua) = a {
     if let typeinfo.TypeUnion(ub) = b {
-      return !is_unknown(join_enum_arguments(ua, ub));
+      return join_enum_arguments(ua, ub);
     }
   }
-  return type_eq(a, b);
+  return if (type_eq(a, b)) { a } else { t_unknown("no one type") };
 }
 
 function lambda_body_diags(lm: ast.ExprLambda, lsc: Scope, rt: typeinfo.Type, unions: UnionSig[], self_name: string): util.Diag[] {
@@ -14822,7 +14904,7 @@ function lambda_body_diags(lm: ast.ExprLambda, lsc: Scope, rt: typeinfo.Type, un
   if (out.len() > 0 || !parser.is_written_lambda_origin(lm.origin)) {
     return out;
   }
-  let inferred = exit_result(lm.body, lsc.with_ret_type(lambda_ret_type(lm, lsc)));
+  let inferred = joined_exits(lm.body, lsc.with_ret_type(lambda_ret_type(lm, lsc)));
   if (is_unknown(inferred) || is_void(inferred)) {
     return out;
   }
@@ -19101,6 +19183,8 @@ function float_literal_tree(e: ast.Expr): bool {
 // argument, then a float literal, then an integer literal or a composite
 // literal of number literals. A read of a composite literal, such as
 // `[5, 3][1]`, takes the tier of the parts that it can yield.
+const INT_LITERAL_TIER: i32 = 2;
+
 function literal_tier(e: ast.Expr, s: Scope): i32 {
   let parts = lit_read_parts(e);
   if (number_composite_literal(e) && holds_float_part(e) && number_arrays_only(e)) {
@@ -50641,6 +50725,9 @@ function stamped_type_args(c: ast.ExprCall, s: Scope): string[] {
 // type_args_with are the type arguments of the call c after fix settles the
 // literal widths in its bindings.
 function type_args_with(c: ast.ExprCall, s: Scope, fix: (FuncSig, string[], typeinfo.Type[]) => typeinfo.Type[]): string[] {
+  if let ast.ExprFieldAccess(fa) = c.callee {
+    return if (c.type_args.len() > 0) { c.type_args } else { method_type_args_with(c, fa, s, fix) };
+  }
   let Some(sig) = free_generic_sig(c, s) else {
     return c.type_args;
   };
@@ -50653,6 +50740,26 @@ function type_args_with(c: ast.ExprCall, s: Scope, fix: (FuncSig, string[], type
     return c.type_args;
   }
   return spelled;
+}
+
+// method_type_args_with is type_args_with for the method call c. It gives only
+// the type parameters that the method declares. The receiver gives the others.
+function method_type_args_with(c: ast.ExprCall, fa: ast.ExprFieldAccess, s: Scope, fix: (FuncSig, string[], typeinfo.Type[]) => typeinfo.Type[]): string[] {
+  let recv = check_expr(fa.obj, s);
+  let Some(msig) = called_method(fa.field, recv, s) else {
+    return [];
+  };
+  if (msig.all_type_params.len() == 0 || c.args.len() != msig.param_types.len()) {
+    return [];
+  }
+  let sig = method_view_sig(msig, s);
+  let owned = ref_type_vars(typeref.parse_type_ref(msig.receiver_type), msig.all_type_params, s, []).len();
+  if (sig.all_type_params.len() == owned) {
+    return [];
+  }
+  let mb = method_binding(c, msig, recv, s);
+  let spelled = spelled_type_args(sig, mb.names, fix(sig, mb.names, mb.types));
+  return if (spelled.len() == 0) { [] } else { spelled.slice(owned, spelled.len()) };
 }
 
 // unreturned_widths_fixed gives each literal width in the bindings bt its
@@ -51270,11 +51377,16 @@ pub function union_arity(s: Scope, name: string): i32 {
 
 function inferred_lambda_result(lm: ast.ExprLambda, body_scope: Scope, need_whole: bool, block: typeinfo.Type): ast.ExprLambda {
   let (returned, at) = first_returned(lm.body, body_scope);
-  if (parser.bare_return(returned) || int_literal_tree(returned)) {
+  if (parser.bare_return(returned)) {
     return lm;
   }
   let t = block;
-  if (is_unknown(t)) {
+  if (int_literal_tree(returned)) {
+    if (ast.is_value_block_origin(lm.origin)) {
+      return lm;
+    }
+    t = exit_result(lm.body, body_scope);
+  } else if (is_unknown(t)) {
     t = lambda_exit_type(lm, body_scope, returned, at);
   }
   if (need_whole && !names_whole_type(t, at)) {
@@ -55167,6 +55279,12 @@ function lit_call_local_bound(c: ast.ExprCall, s: Scope, st: LitInfer): (typeinf
           } else {
             out = lit_operand_literals(c, p, s, out, k);
           }
+        } else if (lit_func_param(sig, p, tp)) {
+          let g = lit_func_group(c.args[p], s);
+          if (g >= 0) {
+            ids = ids.append(g);
+            float = float || lit_float_group(out, [g]);
+          }
         } else {
           let g = lit_part_group(sig, p, tp, c.args[p], s);
           let (lids, next) = lit_part_literal_ids(c, sig, p, tp, s, out);
@@ -56046,41 +56164,36 @@ function lit_lambda_site(lm: ast.ExprLambda): LitBindingSite {
 }
 
 // lit_lambda_literal_result gives a group of its own to the result of the
-// lambda argument lm when each of its returns is a literal tree. The result
-// then follows the type the call settles, and the rewrite writes it as the
-// result type of lm.
+// lambda argument lm when each of its returns is a literal tree, and all are
+// integers or all are floats. The result then follows the type the call
+// settles, and the rewrite writes it as the result type of lm.
 function lit_lambda_literal_result(lm: ast.ExprLambda, s: Scope, st: LitInfer): LitInfer {
-  if (lm.ret_type.len() > 0 || lit_lambda_ids(lm, s, st.keys).len() > 0 || !lit_literal_returns_in(lm.body, s)) {
+  if (lm.ret_type.len() > 0 || lit_not_wide(lit_lambda_ids(lm, s, st.keys)).len() > 0 || !lit_literal_returns_in(lm.body, s)) {
     return st;
+  }
+  let values = lit_returned_values(lm.body, []);
+  let float = value_leaf_any(values[0], (x: ast.Expr) => lit_float_leaf(x, s));
+  for v in values {
+    if (value_leaf_any(v, (x: ast.Expr) => lit_float_leaf(x, s)) != float) {
+      return st;
+    }
   }
   let k = st.parent.len();
   st = lit_new(st, lit_lambda_site(lm));
-  let float = false;
-  for v in lit_returned_values(lm.body, []) {
-    float = float || value_leaf_any(v, (x: ast.Expr) => lit_float_leaf(x, s));
+  for v in values {
     st = lit_call_literals(v, s, st, k);
   }
   if (float) {
     st = LitInfer { ...st, width: st.width.with(k, LIT_FLOAT_LITERAL_WIDTH) };
+  } else if (values.any((v: ast.Expr) => value_leaf_any(v, wide_int_tree))) {
+    st = LitInfer { ...st, wides: st.wides.append(k) };
   }
   return st;
 }
 
-// lit_literal_returns is true when stmts return a value and each value they
-// return is an integer or a float literal tree that is not wide, or a value
-// block of integer literal trees.
-function lit_literal_returns(stmts: ast.Stmt[]): bool {
-  let values = lit_returned_values(stmts, []);
-  for v in values {
-    if (!lit_arg_literal(v) && !float_literal_tree(v) || wide_int_tree(v)) {
-      return false;
-    }
-  }
-  return values.len() > 0;
-}
-
-// lit_literal_returns_in is lit_literal_returns that also takes a generic
-// call of literals, such as `id(3)`, as a literal tree.
+// lit_literal_returns_in is true when stmts return a value and each value they
+// return is a literal tree, a value block of literal trees or a generic call
+// of literals, such as `id(3)`.
 function lit_literal_returns_in(stmts: ast.Stmt[], s: Scope): bool {
   let values = lit_returned_values(stmts, []);
   for v in values {
@@ -56092,9 +56205,6 @@ function lit_literal_returns_in(stmts: ast.Stmt[], s: Scope): bool {
 }
 
 function lit_literal_value(v: ast.Expr, s: Scope): bool {
-  if (wide_int_tree(v)) {
-    return false;
-  }
   if (int_literal_tree(v) || float_literal_tree(v)) {
     return true;
   }
@@ -56143,7 +56253,7 @@ function lit_returned_values(stmts: ast.Stmt[], own out: ast.Expr[]): ast.Expr[]
 // returns read, or the group of its literal result.
 function lit_lambda_ids(lm: ast.ExprLambda, s: Scope, keys: LitBindingSite[]): i32[] {
   let ids = lit_return_ids(lm.body, lambda_body_scope(lm, s), keys, []);
-  if (ids.len() > 0) {
+  if (lit_not_wide(ids).len() > 0) {
     return ids;
   }
   let site = lit_lambda_site(lm);
@@ -66026,12 +66136,12 @@ function lit_any_literal_lambda(args: ast.Expr[], generics: string[]): bool {
   return false;
 }
 
-// lit_scan_returns is lit_literal_returns that also takes a call of one of
+// lit_scan_returns is lit_literal_returns_in with a call of one of
 // generics with literal arguments, such as `id(2.5)`.
 function lit_scan_returns(stmts: ast.Stmt[], generics: string[]): bool {
   let values = lit_returned_values(stmts, []);
   for v in values {
-    if (!lit_scan_literal(v, generics) || wide_int_tree(v)) {
+    if (!lit_scan_literal(v, generics)) {
       return false;
     }
   }
