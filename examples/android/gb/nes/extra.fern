@@ -1,0 +1,409 @@
+// The sound that four families of cartridges add on the NES machine: the
+// chips VRC6 (24 and 26), MMC5 (5), Namco 163 (19) and Sunsoft 5B (69).
+// Each part adds its level times its cycles to SUM, and the sound of the
+// console takes the mean.
+import "../block";
+import "./state";
+
+// The words of the chip. KIND is the mapper of a chip with sound, or 0.
+pub const KIND: i32 = 768;
+
+const SUM: i32 = KIND + 1;
+
+const SELECT: i32 = KIND + 2;
+
+const CLOCK: i32 = KIND + 3;
+
+// The registers that the program wrote, at most 32.
+const REGS: i32 = KIND + 8;
+
+// The words of the part `n`: the cycles to its next step, its place, and
+// what it holds.
+const PARTS: i32 = KIND + 40;
+
+const TIMER: i32 = 0;
+
+const POS: i32 = 1;
+
+const HOLDS: i32 = 2;
+
+const LENGTH: i32 = 3;
+
+const FADE: i32 = 4;
+
+const FADE_TIME: i32 = 5;
+
+const START: i32 = 6;
+
+function get(g: block.Block, word: i32): i32 {
+  return block.get(g, word);
+}
+
+function set(g: block.Block, word: i32, v: i32): () {
+  block.set(g, word, v);
+}
+
+function reg(g: block.Block, n: i32): i32 {
+  return get(g, REGS + n);
+}
+
+function part(n: i32): i32 {
+  return PARTS + n * 8;
+}
+
+// The chip with the number `mapper` starts.
+pub function start(g: block.Block, mapper: i32): () {
+  let sounds = mapper == 5 || mapper == 19 || mapper == 24 || mapper == 26 || mapper == 69;
+  set(g, KIND, if (sounds) { mapper } else { 0 });
+  for n in 0..5 {
+    set(g, part(n) + TIMER, 1);
+  }
+  set(g, part(3) + HOLDS, 1);
+}
+
+// The level times the cycles, in steps of a volume of the console, since
+// the last call.
+pub function taken(g: block.Block): f64 {
+  let sum = get(g, SUM);
+  set(g, SUM, 0);
+  let scale = match (get(g, KIND)) {
+    5 => 0.0106,
+    19 => 0.0027,
+    69 => 0.000038,
+    _ => 0.0106,
+  };
+  return sum as f64 * scale;
+}
+
+function heard(g: block.Block, level: i32, cycles: i32): () {
+  set(g, SUM, get(g, SUM) + level * cycles);
+}
+
+// A square of the chip VRC6 with its registers from `r`: 16 steps, of which
+// the first ones sound.
+function six_square(g: block.Block, w: i32, r: i32, cycles: i32): () {
+  let mode = reg(g, r);
+  if ((reg(g, r + 2) & 0x80) == 0) {
+    return;
+  }
+  let period = (reg(g, r + 1) | (reg(g, r + 2) & 15) << 8) + 1;
+  let t = get(g, w + TIMER);
+  let pos = get(g, w + POS);
+  let left = cycles;
+  let on = 0;
+  while (left > 0) {
+    let n = if (t < left) { t } else { left };
+    if (mode >= 0x80 || pos <= (mode >> 4 & 7)) {
+      on += n;
+    }
+    left -= n;
+    t -= n;
+    if (t == 0) {
+      t = period;
+      pos = pos + 1 & 15;
+    }
+  }
+  set(g, w + TIMER, t);
+  set(g, w + POS, pos);
+  heard(g, mode & 15, on);
+}
+
+// The third part of the chip VRC6 adds its rate 6 times and starts again.
+function six_ramp(g: block.Block, cycles: i32): () {
+  let w = part(2);
+  if ((reg(g, 10) & 0x80) == 0) {
+    return;
+  }
+  let period = (reg(g, 9) | (reg(g, 10) & 15) << 8) + 1;
+  for _ in 0..cycles {
+    heard(g, get(g, w + HOLDS) >> 3, 1);
+    let t = get(g, w + TIMER) - 1;
+    set(g, w + TIMER, t);
+    if (t <= 0) {
+      set(g, w + TIMER, period);
+      let pos = get(g, w + POS) + 1;
+      set(g, w + POS, if (pos == 14) { 0 } else { pos });
+      if (pos == 14) {
+        set(g, w + HOLDS, 0);
+      } else if ((pos & 1) == 0) {
+        set(g, w + HOLDS, get(g, w + HOLDS) + (reg(g, 8) & 63) & 0xFF);
+      }
+    }
+  }
+}
+
+// The steps of each of the 4 forms of a square, from the bit 0.
+const FORMS: i32[] = [0x02, 0x06, 0x1E, 0xF9];
+
+const LENGTHS: i32[] = [10, 254, 20, 2, 40, 4, 80, 6, 160, 8, 60, 10, 14, 12, 26, 14, 12, 16, 24, 18, 48, 20, 96, 22, 192, 24, 72, 26, 16, 28, 32, 30];
+
+// A square of the chip MMC5: one of the console with no change of pitch.
+function five_square(g: block.Block, n: i32, cycles: i32): () {
+  let w = part(n);
+  let mode = reg(g, n * 4);
+  let period = ((reg(g, n * 4 + 2) | (reg(g, n * 4 + 3) & 7) << 8) + 1) * 2;
+  let t = get(g, w + TIMER);
+  let pos = get(g, w + POS);
+  let left = cycles;
+  let on = 0;
+  while (left > 0) {
+    let n = if (t < left) { t } else { left };
+    on += n * (FORMS[mode >> 6] >> pos & 1);
+    left -= n;
+    t -= n;
+    if (t == 0) {
+      t = period;
+      pos = pos + 1 & 7;
+    }
+  }
+  set(g, w + TIMER, t);
+  set(g, w + POS, pos);
+  if (get(g, w + LENGTH) > 0) {
+    heard(g, if ((mode & 0x10) != 0) { mode & 15 } else { get(g, w + FADE) }, on);
+  }
+}
+
+// The volumes and the lengths of the chip MMC5 step 240 times a second.
+function five_step(g: block.Block, n: i32): () {
+  let w = part(n);
+  let mode = reg(g, n * 4);
+  if ((mode & 0x20) == 0 && get(g, w + LENGTH) > 0) {
+    set(g, w + LENGTH, get(g, w + LENGTH) - 1);
+  }
+  let level = get(g, w + FADE);
+  if (get(g, w + START) != 0) {
+    set(g, w + START, 0);
+    set(g, w + FADE, 15);
+    set(g, w + FADE_TIME, mode & 15);
+  } else if (get(g, w + FADE_TIME) > 0) {
+    set(g, w + FADE_TIME, get(g, w + FADE_TIME) - 1);
+  } else {
+    set(g, w + FADE_TIME, mode & 15);
+    set(g, w + FADE, if (level > 0) { level - 1 } else { (mode >> 5 & 1) * 15 });
+  }
+}
+
+function five(g: block.Block, cycles: i32): () {
+  for n in 0..2 {
+    five_square(g, n, cycles);
+  }
+  // The level of 8 bits, on the scale of the squares.
+  heard(g, reg(g, 0x11) / 5, cycles);
+  let clock = get(g, CLOCK) + cycles;
+  if (clock >= 7457) {
+    clock -= 7457;
+    five_step(g, 0);
+    five_step(g, 1);
+  }
+  set(g, CLOCK, clock);
+}
+
+function five_write(g: block.Block, r: i32, v: i32): () {
+  set(g, REGS + r, v);
+  if (r == 0x15) {
+    for n in 0..2 {
+      if ((v >> n & 1) == 0) {
+        set(g, part(n) + LENGTH, 0);
+      }
+    }
+  } else if (r == 3 || r == 7) {
+    let w = part(r >> 2);
+    set(g, w + START, 1);
+    set(g, w + POS, 0);
+    if ((reg(g, 0x15) >> (r >> 2) & 1) != 0) {
+      set(g, w + LENGTH, LENGTHS[v >> 3]);
+    }
+  }
+}
+
+// The voices of the chip of Namco have their registers and their waves in
+// its memory. One voice after the other does a step, each in 15 cycles, and
+// only that voice sounds.
+function namco(g: block.Block, cycles: i32): () {
+  if ((reg(g, 0) & 0x40) != 0) {
+    return;
+  }
+  let w = part(0);
+  let left = cycles;
+  while (left > 0) {
+    let t = get(g, w + TIMER);
+    let n = if (t < left) { t } else { left };
+    heard(g, get(g, w + HOLDS), n);
+    left -= n;
+    set(g, w + TIMER, t - n);
+    if (t == n) {
+      set(g, w + TIMER, 15);
+      namco_step(g, w);
+    }
+  }
+}
+
+function wave(g: block.Block, at: i32): i32 {
+  return block.byte(g, state.CHIP_RAM + (at & 0x7F));
+}
+
+function namco_step(g: block.Block, w: i32): () {
+  let voices = (wave(g, 0x7F) >> 4 & 7) + 1;
+  let n = get(g, w + POS) + 1;
+  n = if (n >= voices) { 0 } else { n };
+  set(g, w + POS, n);
+  let r = 0x78 - n * 8;
+  let form = wave(g, r + 4);
+  let step = wave(g, r) | wave(g, r + 2) << 8 | (form & 3) << 16;
+  let phase = wave(g, r + 1) | wave(g, r + 3) << 8 | wave(g, r + 5) << 16;
+  phase = (phase + step) % (256 - (form & 0xFC) << 16);
+  for k in 0..3 {
+    block.set_byte(g, state.CHIP_RAM + r + 1 + k * 2, phase >> k * 8 & 0xFF);
+  }
+  let at = (phase >> 16) + wave(g, r + 6) & 0xFF;
+  let v = wave(g, at >> 1) >> (at & 1) * 4 & 15;
+  set(g, w + HOLDS, (v - 8) * (wave(g, r + 7) & 15));
+}
+
+// The 16 volumes of the chip of Sunsoft: a step of 3 dB.
+const VOLUMES: i32[] = [0, 79, 111, 157, 222, 313, 443, 625, 883, 1247, 1762, 2489, 3515, 4966, 7014, 9908];
+
+// The volume of the envelope: it goes down or up in 16 steps, and the bits
+// of the register 13 tell what comes after.
+function shape(g: block.Block): i32 {
+  let mode = reg(g, 13);
+  let pos = get(g, part(4) + POS);
+  let up = (mode & 4) != 0;
+  if (pos >= 16) {
+    if ((mode & 8) == 0) {
+      return 0;
+    }
+    if ((mode & 1) != 0) {
+      return if ((mode & 2) != 0 != up) { 15 } else { 0 };
+    }
+    up = up != ((mode & 2) != 0 && (pos & 16) != 0);
+  }
+  return if (up) { pos & 15 } else { 15 - (pos & 15) };
+}
+
+// The three tones, the noise and the envelope of the chip of Sunsoft step
+// each 16 cycles.
+function sun_step(g: block.Block): () {
+  for n in 0..3 {
+    counted(g, n, reg(g, n * 2) | (reg(g, n * 2 + 1) & 15) << 8);
+  }
+  if (counted(g, 3, (reg(g, 6) & 31) * 2)) {
+    let bits = get(g, part(3) + HOLDS);
+    set(g, part(3) + HOLDS, bits >> 1 | ((bits ^ bits >> 3) & 1) << 16);
+  }
+  if (counted(g, 4, (reg(g, 11) | reg(g, 12) << 8) * 2) && get(g, part(4) + POS) >= 48) {
+    set(g, part(4) + POS, 16);
+  }
+}
+
+// One step of the part `n`. The result is true at the end of its period.
+function counted(g: block.Block, n: i32, period: i32): bool {
+  let w = part(n);
+  let t = get(g, w + TIMER) - 1;
+  if (t > 0) {
+    set(g, w + TIMER, t);
+    return false;
+  }
+  set(g, w + TIMER, if (period == 0) { 1 } else { period });
+  set(g, w + POS, get(g, w + POS) + 1);
+  return true;
+}
+
+function sun_level(g: block.Block): i32 {
+  let out = 0;
+  let mixer = reg(g, 7);
+  let noise = get(g, part(3) + HOLDS) & 1;
+  for n in 0..3 {
+    let tone = get(g, part(n) + POS) & 1 | mixer >> n & 1;
+    if ((tone & (noise | mixer >> n + 3 & 1)) != 0) {
+      let v = reg(g, 8 + n);
+      out += VOLUMES[if ((v & 16) != 0) { shape(g) } else { v & 15 }];
+    }
+  }
+  return out;
+}
+
+function sun(g: block.Block, cycles: i32): () {
+  let left = cycles;
+  while (left > 0) {
+    let t = 16 - get(g, CLOCK);
+    let n = if (t < left) { t } else { left };
+    heard(g, sun_level(g), n);
+    left -= n;
+    set(g, CLOCK, if (t == n) { 0 } else { get(g, CLOCK) + n });
+    if (t == n) {
+      sun_step(g);
+    }
+  }
+}
+
+// The sound of the chip goes on by `cycles`.
+pub function advance(g: block.Block, cycles: i32): () {
+  match (get(g, KIND)) {
+    5 => {
+      five(g, cycles);
+    },
+    19 => {
+      namco(g, cycles);
+    },
+    69 => {
+      sun(g, cycles);
+    },
+    _ => {
+      if ((reg(g, 3) & 1) == 0) {
+        six_square(g, part(0), 0, cycles);
+        six_square(g, part(1), 4, cycles);
+        six_ramp(g, cycles);
+      }
+    }
+  }
+}
+
+// The register of the chip VRC6 at the address `a`. The chip 26 has two
+// lines the other way around.
+function six_write(g: block.Block, a: i32, v: i32): () {
+  let page = (a >> 12) - 9;
+  if (page >= 0 && page < 3) {
+    let low = if (get(g, KIND) == 26) { (a & 1) << 1 | a >> 1 & 1 } else { a & 3 };
+    set(g, REGS + page * 4 + low, v);
+  }
+}
+
+// The register of the chip of Sunsoft that the program chose at C000.
+function sun_write(g: block.Block, a: i32, v: i32): () {
+  if (a >= 0xC000 && a < 0xE000) {
+    set(g, SELECT, v & 15);
+  } else if (a >= 0xE000) {
+    set(g, REGS + get(g, SELECT), v);
+    if (get(g, SELECT) == 13) {
+      set(g, part(4) + POS, 0);
+    }
+  }
+}
+
+// The program writes `v` at the address `a`, from 4020.
+pub function write(g: block.Block, a: i32, v: i32): () {
+  match (get(g, KIND)) {
+    5 => {
+      if (a >= 0x5000 && a < 0x5016) {
+        five_write(g, a & 0x1F, v);
+      }
+    },
+    19 => {
+      if (a >= 0xE000 && a < 0xE800) {
+        set(g, REGS, v);
+      }
+    },
+    69 => {
+      sun_write(g, a, v);
+    },
+    _ => {
+      six_write(g, a, v);
+    }
+  }
+}
+
+// The register 5015 of the chip MMC5: the squares that sound.
+pub function status(g: block.Block): i32 {
+  return (if (get(g, part(0) + LENGTH) > 0) { 1 } else { 0 }) | (if (get(g, part(1) + LENGTH) > 0) { 2 } else { 0 });
+}

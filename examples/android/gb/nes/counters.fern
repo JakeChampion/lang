@@ -1,5 +1,5 @@
 // The chips of the NES machine with a counter of cycles: the family VRC,
-// the chip 69 and the chip 19 of Namco. They do not make their sound.
+// the chip 69 and the chip 19 of Namco.
 import "../block";
 import "./banks";
 import "./state";
@@ -121,7 +121,7 @@ function two(g: block.Block, a: i32, v: i32): () {
   }
 }
 
-// The chips 24 and 26, VRC6, without their sound.
+// The chips 24 and 26, VRC6. extra.fern has their sound.
 function six(g: block.Block, a: i32, v: i32): () {
   let r = if (block.get(g, state.MAPPER) == 24) { a & 3 } else { lines_of(a, 2, 1) };
   let page = a >> 12;
@@ -262,7 +262,7 @@ function fme_count(g: block.Block): () {
   banks.set_chip(g, banks.COUNT, count & 0xFFFF);
 }
 
-// The chip 19 of Namco, without its sound. Its memory of 128 bytes is at
+// The chip 19 of Namco. extra.fern has its sound. Its memory of 128 bytes is at
 // the start of the memory of the chip 5.
 function namco(g: block.Block, a: i32, v: i32): () {
   let r = a >> 11;

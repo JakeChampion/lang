@@ -3,6 +3,7 @@
 import "../block";
 import "./cart";
 import "./draw";
+import "./plotter";
 import "./ppu";
 import "./second";
 import "./solver";
@@ -382,7 +383,7 @@ function solver_status(g: block.Block, a: i32): bool {
 // The byte at `a` of a page that is not plain memory.
 function odd_load(g: block.Block, a: i32): i32 {
   if (get(g, state.PART) >= state.SECOND) {
-    let v = second.load(g, a);
+    let v = if (get(g, state.PART) == state.PLOTTER) { plotter.load(g, a) } else { second.load(g, a) };
     if (v >= 0) {
       return v;
     }
@@ -400,8 +401,17 @@ function odd_load(g: block.Block, a: i32): i32 {
   return if (at < 0) { get(g, state.BUS) } else { block.byte(g, at) };
 }
 
+// The byte `v` goes to a chip with a processor. The result is true if the
+// machine has no more work with it.
+function chip_store(g: block.Block, a: i32, v: i32): bool {
+  if (get(g, state.PART) == state.PLOTTER) {
+    return plotter.store(g, a, v);
+  }
+  return second.store(g, a, v) || get(g, state.PART) == state.TWIN;
+}
+
 function odd_store(g: block.Block, a: i32, v: i32): () {
-  if (get(g, state.PART) >= state.SECOND && (second.store(g, a, v) || get(g, state.PART) == state.TWIN)) {
+  if (get(g, state.PART) >= state.SECOND && chip_store(g, a, v)) {
     return;
   }
   if (port(a)) {

@@ -225,7 +225,7 @@ The third machine does not have these parts:
 
 - A cartridge with a different chip. The list shows the number of the
   chip, and the machine does not start.
-- The sound that a chip of a cartridge adds.
+- The sound that the chip VRC7 of one cartridge adds.
 - The disk drive, the light gun and the second pad.
 - The colours of one television. The machine makes its colours from the
   signal of the console, so they can be different from those of other
@@ -240,7 +240,7 @@ The third machine does not have these parts:
 | Copies | The eight channels, for a copy at once and for a copy at the end of each line. |
 | Sound | The SPC700 processor with its timers. The sound chip has eight voices with their envelopes, the noise, the voice that changes the pitch of the next one, and the echo. |
 | Cartridge | A ROM in halves of a bank or in whole banks, also one of more than 4 MB, and a memory of up to 128 KB. A copier header before the ROM is not a problem. |
-| Chips | The DSP-1, and the SA-1 with its second processor. |
+| Chips | The DSP-1, the SA-1 with its second processor, and the Super FX. |
 | Consoles | The console of 60 pictures a second, and the console of 50 for a ROM with that mark in its header. |
 
 The app has no copy of the small ROM of the sound processor. Fern code
@@ -248,7 +248,7 @@ does the work of that ROM: it takes the program of a game and starts it.
 
 The fourth machine does not have these parts:
 
-- A cartridge with a different chip, such as the Super FX. The app shows
+- A cartridge with a different chip, such as the S-DD1 or the DSP-2. The app shows
   the name of the chip, and the machine does not start.
 - A change of a register in the middle of a line. The change shows from
   the next line.
@@ -304,13 +304,13 @@ run of characters.
 | `block.fern` | The block of memory of a machine, and the sound that waits in it. The third machine and the fourth machine use it. |
 | `nes/nes.fern` | The third machine: it starts a ROM, runs it, takes the buttons, and gives the picture and the sound. |
 | `nes/cpu.fern`, `nes/bus.fern`, `nes/state.fern` | The processor, the address space and the block of memory of the third machine. |
-| `nes/ppu.fern`, `nes/apu.fern` | The display and the sound of the third machine. |
+| `nes/ppu.fern`, `nes/apu.fern`, `nes/extra.fern` | The display and the sound of the third machine, and the sound that a chip of a cartridge adds. |
 | `nes/cart.fern`, `nes/banks.fern` | The header of a ROM of the third machine, and the places of its banks. |
 | `nes/plain.fern`, `nes/mmc.fern`, `nes/mmc5.fern`, `nes/counters.fern` | The chips of the cartridges of the third machine. |
 | `snes/snes.fern` | The fourth machine: it starts a ROM, runs it, takes the buttons, and gives the picture and the sound. |
 | `snes/cpu.fern`, `snes/bus.fern`, `snes/state.fern` | The processor, the address space with the copies and the clock, and the block of memory of the fourth machine. |
 | `snes/ppu.fern`, `snes/draw.fern`, `snes/layers.fern`, `snes/objects.fern`, `snes/row.fern` | The registers of the display, the line of the picture, the backgrounds, the objects and the row of dots of a layer. |
-| `snes/solver.fern`, `snes/second.fern` | The chips DSP-1 and SA-1 of a cartridge. |
+| `snes/solver.fern`, `snes/second.fern`, `snes/plotter.fern` | The chips DSP-1, SA-1 and Super FX of a cartridge. |
 | `snes/spc.fern`, `snes/boot.fern`, `snes/dsp.fern` | The sound processor, its start and the sound chip. |
 | `snes/cart.fern` | The header of a ROM of the fourth machine, and the places of its banks. |
 | `patch.fern` | The patches in the formats IPS, BPS and UPS. |

@@ -215,6 +215,55 @@ function test_sound(): test.TestOutcome {
   return test.assert_eq((quiet < 100).to_string() + " " + (loudest(m) > 1000).to_string() + " " + (n > 3000 && n < 3300).to_string(), "true true true");
 }
 
+// The machine with the chip `chip` after the writes `pairs`, each an address
+// and then a value. The result tells if
+// the machine plays a tone of 440 waves a second, and if it is loud.
+function tone(chip: i32, pairs: [i32]): string {
+  let m = machine(chip, IDLE);
+  defer nes.release(m);
+  nes.run(m, 2.0 * PICTURE);
+  for k in 0..pairs.len() / 2 {
+    bus.write(m.g, pairs[k * 2], pairs[k * 2 + 1]);
+  }
+  nes.run(m, 0.08);
+  let wave = nes.sound(m);
+  nes.run(m, 0.08);
+  wave = nes.sound(m);
+  let rises = 0;
+  let below = false;
+  let most = 0;
+  for v in wave {
+    most = if (v > most) { v } else { most };
+    if (v < -500) {
+      below = true;
+    } else if (v > 500 && below) {
+      below = false;
+      rises += 1;
+    }
+  }
+  return (rises >= 34 && rises <= 36).to_string() + " " + (most > 1000).to_string() + ", ";
+}
+
+// Each chip with sound plays the same tone. The chip 4 has no sound.
+function test_chip_sound(): test.TestOutcome {
+  let got = tone(24, [0x9000, 0x7F, 0x9001, 0xFD, 0x9002, 0x80]);
+  got += tone(26, [0x9000, 0x7F, 0x9002, 0xFD, 0x9001, 0x80]);
+  // The ramp has 14 steps and not 16.
+  got += tone(24, [0xB000, 0x20, 0xB001, 0x22, 0xB002, 0x81]);
+  got += tone(5, [0x5015, 1, 0x5000, 0xBF, 0x5002, 0xFD, 0x5003, 0]);
+  got += tone(69, [0xC000, 0, 0xE000, 127, 0xC000, 7, 0xE000, 0x3E, 0xC000, 8, 0xE000, 13]);
+  let namco = [0xE000, 0, 0xF800, 0x80];
+  for k in 0..16 {
+    namco = namco.append(0x4800).append(if (k < 8) { 0xFF } else { 0 });
+  }
+  namco = namco.append(0xF800).append(0xF8);
+  for v in [0x35, 0, 0x1E, 0, 0xE0, 0, 0, 15] {
+    namco = namco.append(0x4800).append(v);
+  }
+  got += tone(19, namco) + tone(4, [0x9000, 0x7F, 0x9001, 0xFD, 0x9002, 0x80]);
+  return test.assert_eq(got, "true true, true true, true true, true true, true true, true true, false false, ");
+}
+
 // The number of the bank of 8 KB at each of the four places of the
 // program.
 function banks(m: nes.Machine): string {
@@ -366,6 +415,7 @@ function main(): i32 {
   r = r.it("a background that moves", test_scroll);
   r = r.it("the buttons", test_buttons);
   r = r.it("the sound", test_sound);
+  r = r.it("the sound of the chips", test_chip_sound);
   r = r.it("the chip 1", test_chip_1);
   r = r.it("the chip 2", test_chip_2);
   r = r.it("the chip 4", test_chip_4);

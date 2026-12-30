@@ -3,6 +3,7 @@
 // numbers, and the interrupt of a line.
 import "../block";
 import "./banks";
+import "./extra";
 import "./state";
 
 // The high bits of the banks of the tiles, and the set that the program
@@ -161,6 +162,9 @@ pub function read(g: block.Block, a: i32): i32 {
     banks.set_chip(g, banks.PART, 0);
     banks.calm(g);
     return out;
+  }
+  if (a == 0x5015) {
+    return extra.status(g);
   }
   let product = banks.chip(g, FACTORS) * banks.chip(g, FACTORS + 1);
   if (a == 0x5205) {
