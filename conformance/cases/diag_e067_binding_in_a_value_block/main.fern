@@ -1,0 +1,14 @@
+// The block of an `if` in value position is a scope of its own.
+
+import "std/worker";
+
+function main(): i32 {
+  let ready = true;
+  let n = if (ready) {
+    let w = worker.spawn((): i32 => 5);
+    1
+  } else {
+    2
+  };
+  return n;
+}

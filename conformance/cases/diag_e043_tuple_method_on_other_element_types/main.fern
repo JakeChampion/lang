@@ -1,0 +1,12 @@
+// A method on a tuple type applies to that tuple type only. A tuple of the
+// same length with other element types does not have the method.
+
+function (self: (i32, string)) second(): string {
+  return self.1;
+}
+
+function main(): i32 {
+  let other: (i64, i64) = (5, 4096);
+  print(other.second());
+  return 0;
+}
