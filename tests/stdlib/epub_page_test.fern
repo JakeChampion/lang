@@ -570,6 +570,27 @@ function test_ruby(): test.TestOutcome {
   ]);
 }
 
+// An emphasis mark goes in the middle of its character, and it does not
+// move the text. Marks that are the same have one text.
+function test_marks(): test.TestOutcome {
+  let sheet = "b{text-emphasis:'b';font-weight:400}";
+  let Some(s) = shaped_of(sheet, "<p>a<b>aa a</b><ruby>a<rt>b</rt></ruby><b>a</b></p>", 100.0, 200.0) else {
+    return test.fail("no document");
+  };
+  let p = s.pages();
+  let Some(small) = shaped_of(sheet + "b{text-emphasis-style:'●'}", "<p><b>a</b></p>", 100.0, 200.0) else {
+    return test.fail("no document");
+  };
+  let again = s.source.rubies.map((r: flow.Ruby): string => if r.mark { "m" } else { "r" }).join("");
+  return all_of([
+    test.assert_eq(page_checks.shown(p) + page_checks.inked(s, p, 0), "{0.0 0,20 65x20^16;}p0,36 p10,36 p20,36 p35,36 p45,36 p55,36 mp12.5,18 mp22.5,18 mp37.5,18 mp47.5,18 mp57.5,18 "),
+    test.assert_eq(s.words(p, 0), "aaa aaa"),
+    test.assert_eq(again, "mmmrm"),
+    test.assert_eq(s.note_of[0] == s.note_of[1] && s.note_of[1] == s.note_of[2] && s.note_of[2] != s.note_of[4], true),
+    test.assert_eq(page_checks.inked(small, small.pages(), 0), "p0,36 "),
+  ]);
+}
+
 // Text with `text-combine-upright` goes side by side in one em. A text
 // that is wider than 1.1 em has a smaller font, and a long text or a text
 // of a horizontal line is as each other text.
@@ -677,9 +698,9 @@ const RULES: string[] = [
   ".a{width:50%;margin:0 auto}", ".c{font-size:150%;font-family:rich;letter-spacing:1px}", "p{widows:3;orphans:1}", ".a{line-height:3}", "span{line-height:5px}",
   ".b{margin:1e30px;text-indent:-1e30%}", "img{display:block;margin:auto}", ".c{hyphens:none}", ".b{text-indent:9px;text-align:right}", ".a{white-space:nowrap}",
   "b{font-size:300px}", ".b{direction:rtl}", "p{line-height:0}", ".c{font-size:0}",
-  "span,b{text-combine-upright:all}",
   "html{writing-mode:vertical-rl}",
   "b,.c{text-combine-upright:all}",
+  "p{text-emphasis:dot}rt,b{text-emphasis:'bb'}",
 ];
 
 // The style sheet and the body that the bytes of `input` are for, after
@@ -761,6 +782,7 @@ function main(): i32 {
   r = r.it("a new size of the page", test_again);
   r = r.it("the text of a ruby", test_ruby);
   r = r.it("text side by side in a vertical line", test_side_by_side);
+  r = r.it("emphasis marks", test_marks);
   r = r.it("the rows of a vertical page", test_vertical_rows);
   r = r.it("the glyphs of a vertical page", test_vertical_ink);
   r = r.it("documents and sizes that are not trusted", test_hostile);

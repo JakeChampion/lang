@@ -44,6 +44,7 @@ The module gives no lines. `std/typeset` breaks the text of a block into lines, 
 
 - All the lines of a document are horizontal, or all of them are vertical. The `writing-mode` of the `body` element tells it, or that of the root element. The property changes nothing on a different element. `vertical-lr` gives the flow of `vertical-rl`.
 - `text-combine-upright: all` gives `Inline.across`. The names `-webkit-text-combine` and `-epub-text-combine` with the value `horizontal` give it also. The value `digits` of the property gives nothing, as in a browser.
+- `text-emphasis` gives `Flow.rubies` a mark for each character: a small text with `Ruby.mark`. A space, a sign of punctuation, a character with the text of an `rt` element and a text with `Inline.across` take no mark. The module reads the prefixes `-epub-` and `-webkit-`, and it does not read `text-emphasis-position`.
 - With no `with_height`, the lines of each document are horizontal.
 - `styles` is the result of `style` of a styler for the document `d`, and the styler has the sheet of `sheet()`. With a different style, the result has blocks, but they are not the blocks of the document.
 - A document from another program is not trusted. No document and no style sheet makes the module read outside an array or loop without an end. The module does not call itself for a child element.
@@ -255,7 +256,8 @@ pub struct Run { from: i32, to: i32, style: i32, node: i32, link: i32, picture: 
 // `weight` is from 1 to 1000, and 400 is normal. `shift` is 1 for text
 // above the baseline, -1 for text below it, and more for text in such
 // text. `wrap` tells that a line can end in the text. `across` tells that
-// the text goes side by side in a vertical line.
+// the text goes side by side in a vertical line. `mark` is the emphasis
+// mark of each character, or "".
 pub struct Inline {
   family: string,
   size: f64,
@@ -269,6 +271,8 @@ pub struct Inline {
   spacing: f64,
   wrap: bool,
   across: bool,
+  mark: string,
+  mark_color: css.Color,
   lang: string,
 }
 
@@ -278,8 +282,10 @@ pub struct Picture { node: i32, source: string, alt: string, width: f64, height:
 
 // The small text of an `rt` element, which goes at the side of the bytes
 // `from` to `to` of the text of the flow. The bytes are in one block, and
-// `text` is not in the text of the flow. `node` is the `rt` element.
-pub struct Ruby { from: i32, to: i32, text: string, style: i32, node: i32 }
+// `text` is not in the text of the flow. `node` is the `rt` element. With
+// `mark`, `text` is the emphasis mark of one character, and `node` is that
+// of the character.
+pub struct Ruby { from: i32, to: i32, text: string, style: i32, node: i32, mark: bool }
 
 // `places[k]` is the block of the element with the id `ids[k]`. `rubies`
 // is in the order of the text, and no two of them have a byte that is the
@@ -414,6 +420,10 @@ const P_WRITING: i32 = 59;
 
 const P_COMBINE: i32 = 60;
 
+const P_MARK: i32 = 61;
+
+const P_MARK_COLOR: i32 = 62;
+
 const NAMES: string[] = [
   "display", "margin-top", "margin-right", "margin-bottom", "margin-left",
   "padding-top", "padding-right", "padding-bottom", "padding-left", "border-top-width",
@@ -427,13 +437,13 @@ const NAMES: string[] = [
   "-webkit-margin-end", "padding-inline-start", "padding-inline-end", "-webkit-padding-start", "-webkit-padding-end",
   "margin-block-start", "margin-block-end", "-webkit-margin-before", "-webkit-margin-after", "padding-block-start",
   "padding-block-end", "-webkit-padding-before", "-webkit-padding-after", "max-height", "writing-mode",
-  "text-combine-upright",
+  "text-combine-upright", "text-emphasis-style", "text-emphasis-color",
 ];
 
 // A second name of a property, and the number of the property.
-const OTHER_NAMES: string[] = ["page-break-before", "page-break-after", "page-break-inside", "text-decoration-line", "font-variant-caps", "-webkit-hyphens", "-epub-hyphens", "-webkit-writing-mode", "-epub-writing-mode", "-webkit-text-combine", "-epub-text-combine"];
+const OTHER_NAMES: string[] = ["page-break-before", "page-break-after", "page-break-inside", "text-decoration-line", "font-variant-caps", "-webkit-hyphens", "-epub-hyphens", "-webkit-writing-mode", "-epub-writing-mode", "-webkit-text-combine", "-epub-text-combine", "-webkit-text-emphasis-style", "-epub-text-emphasis-style", "-webkit-text-emphasis-color", "-epub-text-emphasis-color"];
 
-const OTHER_KEYS: i32[] = [35, 36, 37, 30, 28, 40, 40, 59, 59, 60, 60];
+const OTHER_KEYS: i32[] = [35, 36, 37, 30, 28, 40, 40, 59, 59, 60, 60, 61, 61, 62, 62];
 
 // For each name of `names`, the number of its property, or -1.
 function keys(names: string[]): i32[] {
@@ -494,6 +504,8 @@ struct Frame {
   orphans: i32,
   hyphens: i32,
   across: bool,
+  mark: string,
+  mark_hue: i32,
   block: bool,
   item: bool,
   left: f64,
@@ -615,6 +627,8 @@ function root_frame(width: f64, lang: string): Frame {
     orphans: 2,
     hyphens: 0,
     across: false,
+    mark: "",
+    mark_hue: -1,
     block: true,
     item: false,
     left: 0.0,
@@ -673,7 +687,8 @@ function (own w: Walk) read(st: css.Styles, k: i32): Walk {
     }
   }
   let hue = vals[P_COLOR];
-  return Walk { ...w, vals: vals, touched: touched }.hued(hue);
+  let mark = vals[P_MARK_COLOR];
+  return Walk { ...w, vals: vals, touched: touched }.hued(hue).hued(mark);
 }
 
 // Does the element in work have an entry for the property `p`?
@@ -843,6 +858,40 @@ function (w: Walk) paints(own f: Frame): Frame {
   return Frame { ...f, color: color, underline: f.underline || has_word(lines, "underline"), strike: f.strike || has_word(lines, "line-through"), shift: f.shift + moved };
 }
 
+// The marks of `text-emphasis-style`: a mark with a fill and an open mark
+// for each word of `MARK_SHAPES`.
+const MARKS: string[] = ["•", "◦", "●", "○", "◉", "◎", "▲", "△", "﹅", "﹆"];
+
+const MARK_SHAPES: string[] = ["dot", "circle", "double-circle", "triangle", "sesame"];
+
+// The mark of the value `text` of `text-emphasis-style`, or "".
+function mark_of(text: string, vertical: bool): string {
+  if text == "" || text == "none" {
+    return "";
+  }
+  if let Some(s) = css.quoted(text) {
+    return s[0:unicode.grapheme_end(s, 0).unwrap_or(0)].unwrap_or("").to_owned();
+  }
+  let shape = if vertical { 4 } else { 1 };
+  let hole = 0;
+  for part in css.parts(text) {
+    let k = MARK_SHAPES.index_of(part).unwrap_or(-1);
+    shape = if k >= 0 { k } else { shape };
+    hole = if part == "open" { 1 } else { hole };
+  }
+  return MARKS[2 * shape + hole];
+}
+
+// The value in `colors` that is the colour of the marks, or -1 for the
+// colour of the text. `kept` is that of the parent.
+function (w: Walk) mark_hue(kept: i32): i32 {
+  let id = w.vals[P_MARK_COLOR];
+  if id < 0 {
+    return if id == ABSENT { kept } else { -1 };
+  }
+  return if w.colored[id] == 2u8 { id } else if css.parts(w.texts[id]) == ["currentcolor"] { -1 } else { kept };
+}
+
 // `f` with the values of the element in work for the text of a line.
 function (w: Walk) texts(own f: Frame): Frame {
   let spacing = if w.has(P_SPACING) { w.size(P_SPACING, f.size, 0.0, 0.0) } else { f.spacing };
@@ -853,6 +902,8 @@ function (w: Walk) texts(own f: Frame): Frame {
     transform: w.pick(P_TRANSFORM, TRANSFORMS, f.transform),
     hyphens: w.pick(P_HYPHENS, HYPHENS, f.hyphens),
     across: w.pick(P_COMBINE, COMBINES, if f.across { 1 } else { 0 }) > 0,
+    mark: if w.has(P_MARK) { mark_of(w.given(P_MARK), w.vertical) } else { f.mark },
+    mark_hue: w.mark_hue(f.mark_hue),
     list: w.pick(P_LIST, LISTS, if w.has(P_LIST) { 4 } else { f.list }),
     widows: w.count(P_WIDOWS, f.widows, 2),
     orphans: w.count(P_ORPHANS, f.orphans, 2),
@@ -946,9 +997,12 @@ function same_font(a: Inline, b: Inline): bool {
   return a.size == b.size && a.weight == b.weight && a.italic == b.italic && a.caps == b.caps && a.family == b.family && a.lang == b.lang;
 }
 
+function same_color(a: css.Color, b: css.Color): bool {
+  return a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a;
+}
+
 function same_paint(a: Inline, b: Inline): bool {
-  let color = a.color.r == b.color.r && a.color.g == b.color.g && a.color.b == b.color.b && a.color.a == b.color.a;
-  return color && a.underline == b.underline && a.strike == b.strike && a.shift == b.shift && a.spacing == b.spacing && a.wrap == b.wrap && a.across == b.across;
+  return same_color(a.color, b.color) && same_color(a.mark_color, b.mark_color) && a.mark == b.mark && a.underline == b.underline && a.strike == b.strike && a.shift == b.shift && a.spacing == b.spacing && a.wrap == b.wrap && a.across == b.across;
 }
 
 const PRIME: u32 = 16777619u32;
@@ -977,6 +1031,9 @@ function key_of(s: Inline): u32 {
   }
   for k in 0..s.lang.len() {
     h = (h ^ s.lang[k] as u32) * PRIME;
+  }
+  for k in 0..s.mark.len() {
+    h = (h ^ s.mark[k] as u32) * PRIME;
   }
   let flags = (if s.italic { 1 } else { 0 }) | (if s.caps { 2 } else { 0 }) | (if s.underline { 4 } else { 0 }) | (if s.strike { 8 } else { 0 }) | (if s.wrap { 16 } else { 0 }) | (if s.across { 32 } else { 0 });
   let color = s.color.r as u32 << 24 | s.color.g as u32 << 16 | s.color.b as u32 << 8 | s.color.a as u32;
@@ -1039,6 +1096,8 @@ function (own w: Walk) styled_at(at: i32): Walk {
     spacing: f.spacing,
     wrap: f.white != WHITE_NOWRAP && f.white != WHITE_PRE,
     across: f.across,
+    mark: f.mark,
+    mark_color: if f.mark == "" || f.mark_hue < 0 { f.color } else { w.colors[f.mark_hue] },
     lang: f.lang,
   };
   let key = key_of(s);
@@ -1761,7 +1820,7 @@ function (own w: Walk) noted(d: xml.Document, n: i32, transform: i32): Walk {
   let line = if w.open && w.runs.len() > w.first { w.runs[w.first].from } else { here };
   let at = Walk { ...w, bases: w.bases.with(last, Bases { ...b, next: b.next + 1 }) }.styled();
   let text = trimmed(shaped(d.text(n), transform, false));
-  let r = Ruby { from: from.max(line).min(to), to: to, text: text, style: at.top().style, node: n };
+  let r = Ruby { from: from.max(line).min(to), to: to, text: text, style: at.top().style, node: n, mark: false };
   return if text == "" { at } else { Walk { ...at, rubies: at.rubies.append(r) } };
 }
 
@@ -1807,6 +1866,107 @@ function rubies_of(text: string, all: Ruby[]): Ruby[] {
 function with_parts(own out: Ruby[], parts: string[]): Ruby[] {
   let last = out.len() - 1;
   return if last < 0 || parts.len() < 2 { out } else { out.with(last, Ruby { ...out[last], text: parts.join(" ") }) };
+}
+
+// Is the code point `c` in one of the ranges `all`, which are pairs of a
+// first and a last code point in their order?
+function is_in(all: i32[], c: i32): bool {
+  let lo = 0;
+  let hi = all.len() / 2;
+  while lo < hi {
+    let mid = lo + (hi - lo) / 2;
+    if all[2 * mid + 1] < c {
+      lo = mid + 1;
+    } else {
+      hi = mid;
+    }
+  }
+  return 2 * lo < all.len() && all[2 * lo] <= c;
+}
+
+// The punctuation that takes an emphasis mark, as CSS Text Decoration
+// Level 3 tells.
+const MARKED_SIGNS: string = "#%‰‱٪؉؊&⁊@§¶⁋⁂＃％＆＠﹟﹠﹪﹫";
+
+// The characters that take no emphasis mark: a space, a control character
+// and a sign of punctuation.
+struct Unmarked { spaces: i32[], controls: i32[], formats: i32[], signs: i32[] }
+
+function ranges(name: string): i32[] {
+  return unicode.property_ranges(name).unwrap_or([]);
+}
+
+function (u: Unmarked) has(text: string, from: i32, to: i32): bool {
+  let c = utf8.decode_at(text, from).unwrap_or((32, 1)).0;
+  if is_in(u.spaces, c) || is_in(u.controls, c) || is_in(u.formats, c) {
+    return true;
+  }
+  return is_in(u.signs, c) && !MARKED_SIGNS.contains(slice_unchecked(text, from, to));
+}
+
+// The style of the marks of the text with the style `s`.
+function style_of_mark(s: Inline): Inline {
+  return Inline { ...s, size: s.size / 2.0, color: s.mark_color, underline: false, strike: false, shift: 0, spacing: 0.0, across: false, mark: "" };
+}
+
+// The styles `styles` with the style of the marks of each one that has
+// marks. The second list has the place of that style for each style of
+// `styles`, or -1.
+function styles_with_marks(own styles: Inline[]): (Inline[], i32[]) {
+  let small: i32[] = [];
+  for k in 0..styles.len() {
+    let s = styles[k];
+    if s.mark == "" || s.across {
+      small = small.append(-1);
+    } else {
+      small = small.append(styles.len());
+      styles = styles.append(style_of_mark(s));
+    }
+  }
+  return (styles, small);
+}
+
+// `out` with a ruby for each character of the bytes `from` to `to` of the
+// run `r` that takes the mark `mark` with the style `style`.
+function marked(own out: Ruby[], none: Unmarked, text: string, r: Run, from: i32, to: i32, mark: string, style: i32): Ruby[] {
+  let i = from;
+  while i < to {
+    let end = unicode.grapheme_end(text, i).unwrap_or(i + 1).min(to);
+    if !none.has(text, i, end) {
+      out = out.append(Ruby { from: i, to: end, text: mark, style: style, node: r.node, mark: true });
+    }
+    i = end;
+  }
+  return out;
+}
+
+// The rubies `rubies` of a flow with a ruby for each character that has an
+// emphasis mark. `small[k]` is the style of the marks of the style `k`, or
+// -1. A character with the text of an `rt` element at its side has no
+// mark.
+function with_marks(text: string, runs: Run[], styles: Inline[], small: i32[], own rubies: Ruby[]): Ruby[] {
+  if styles.len() == small.len() {
+    return rubies;
+  }
+  let none = Unmarked { spaces: ranges("Z"), controls: ranges("Cc"), formats: ranges("Cf"), signs: ranges("P") };
+  let out: Ruby[] = [];
+  let j = 0;
+  let i = 0;
+  for r in runs {
+    while i < r.to {
+      let to = if j < rubies.len() { rubies[j].from.max(i).min(r.to) } else { r.to };
+      if r.picture < 0 && small[r.style] >= 0 {
+        out = marked(out, none, text, r, i, to, styles[r.style].mark, small[r.style]);
+      }
+      i = to;
+      if i < r.to {
+        out = out.append(rubies[j]);
+        i = rubies[j].to;
+        j += 1;
+      }
+    }
+  }
+  return out;
 }
 
 const XML_SPACE: string = "http://www.w3.org/XML/1998/namespace";
@@ -2044,6 +2204,8 @@ pub function flow(d: xml.Document, styles: css.Styles, o: Options): Flow {
   let w = Walk { ...start, stack: [root_frame(if width > 0.0 { bound(width) } else { 0.0 }, o.language)] }.walked(d, styles, d.top()).closed();
   let text = buf_take(w.h);
   buf_free(w.h);
-  return Flow { text: text, blocks: w.blocks, runs: w.runs, styles: w.inlines, pictures: w.pictures, rubies: rubies_of(text, w.rubies), links: w.links, ids: w.ids, places: w.places, below: w.solid + w.pos + w.neg, vertical: w.vertical };
+  let (styles_of, small) = styles_with_marks(w.inlines);
+  let noted = with_marks(text, w.runs, styles_of, small, rubies_of(text, w.rubies));
+  return Flow { text: text, blocks: w.blocks, runs: w.runs, styles: styles_of, pictures: w.pictures, rubies: noted, links: w.links, ids: w.ids, places: w.places, below: w.solid + w.pos + w.neg, vertical: w.vertical };
 }
 ```

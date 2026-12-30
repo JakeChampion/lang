@@ -375,7 +375,8 @@ A hash table of the IDs, the classes and the types of the selectors finds the se
 `css.parts(value)` gives the component values of a value.
 `sheet.font_face(rule)` gives the family, the weights, the style and the sources of an `@font-face` rule.
 `css.length(text)` reads a length, a percentage or a number, and `css.color(text)` reads a colour of CSS Color Level 4 without the colour spaces.
-`css.expand(declaration)` gives the longhand declarations of a shorthand property of CSS 2.1.
+`css.expand(declaration)` gives the longhand declarations of a shorthand property of CSS 2.1, and of `text-emphasis`.
+`css.quoted(value)` gives the text of a string.
 
 `styler.style(document)` makes one pass through a document and gives a `css.Styles` value.
 `styles.value(node, name)` gives the value of a longhand property for an element, with the value of the parent for an inherited property.
@@ -392,6 +393,7 @@ It also has the values for its lines and for the pages.
 The text of a block is in runs of one style, with white space as CSS shows it, and a list item has its marker.
 `flow.sheet()` is the style sheet of the defaults of XHTML.
 `rubies` has the small text of each `ruby` element, and the part of the text that it is for.
+It has the marks of `text-emphasis` also.
 The module gives no lines: `std/epub/page` breaks the text of a block.
 
 `std/epub/page` puts the blocks of a flow on pages.

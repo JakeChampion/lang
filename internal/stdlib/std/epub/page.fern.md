@@ -44,6 +44,8 @@ A text with `Inline.across`, such as the two digits of a day, goes side by side 
 
 A Japanese book gives the sound of a word in a small text above it, or at its right in a vertical line. `Flow.rubies` has these texts. The small text goes in the middle of its base, and the two stay on one line. The one with less width gets more space between its characters when they are Chinese or Japanese. In an `Ink`, `runs[k]` is `-2 - j` for a glyph of the ruby `j`.
 
+An emphasis mark is the small text of one character. It does not change the width of the character. When no font has the mark, the module uses a circle. When no font has the circle also, the character has no mark.
+
 The small text is not in the text of the line. Thus `words`, `spans`, `boxes`, `span` and `place_at` do not see it.
 
 ### The pages
@@ -780,7 +782,8 @@ function style_of(f: flow.Flow, k: i32): flow.Inline {
   if k >= 0 && k < f.styles.len() {
     return f.styles[k];
   }
-  return flow.Inline { family: "", size: 0.0, weight: 400, italic: false, caps: false, color: css.Color { r: 0u8, g: 0u8, b: 0u8, a: 255u8 }, underline: false, strike: false, shift: 0, spacing: 0.0, wrap: true, across: false, lang: "" };
+  let black = css.Color { r: 0u8, g: 0u8, b: 0u8, a: 255u8 };
+  return flow.Inline { family: "", size: 0.0, weight: 400, italic: false, caps: false, color: black, underline: false, strike: false, shift: 0, spacing: 0.0, wrap: true, across: false, mark: "", mark_color: black, lang: "" };
 }
 
 // The fonts of each style of `f`.
@@ -1000,12 +1003,34 @@ function ruby_from(f: flow.Flow, at: i32): i32 {
   return lo;
 }
 
+function same_mark(a: flow.Ruby, b: flow.Ruby): bool {
+  return a.mark && b.mark && a.style == b.style && a.text == b.text;
+}
+
+// The emphasis mark `text`, or a circle when no font of `order` has the
+// mark. "" when no font has the circle.
+function mark_for(f: Fonts, order: i32[], text: string): string {
+  let hole = text == "◦" || text == "△" || text == "◎" || text == "﹆";
+  for mark in [text, if hole { "○" } else { "●" }] {
+    let c = utf8.decode_at(mark, 0).unwrap_or((32, 1)).0;
+    let k = font_with(f, order, c);
+    if k >= 0 && f.fonts[k].glyph(c) != 0 {
+      return mark;
+    }
+  }
+  return "";
+}
+
 // `w` with the text of the ruby `j` of `f`, which is `width` units wide or
 // more. The text in work is empty.
 function (own w: Work) note(fonts: Fonts, f: flow.Flow, known: Known, j: i32, rtl: bool, width: i32): Work {
   let r = f.rubies[j];
+  if r.mark && j > 0 && same_mark(f.rubies[j - 1], r) && w.note_of[j - 1] >= 0 {
+    return Work { ...w, note_of: w.note_of.with(j, w.note_of[j - 1]) };
+  }
   let size = if r.style >= 0 && r.style < known.sizes.len() { known.sizes[r.style] } else { 0 };
-  let build = w.build.written(fonts, r.text, order_at(known.orders, r.style), size).held(0, width);
+  let order = order_at(known.orders, r.style);
+  let build = w.build.written(fonts, if r.mark { mark_for(fonts, order, r.text) } else { r.text }, order, size).held(0, width);
   let o = typeset.Options { ...typeset.options(), justify: false, direction: if rtl { bidi.RTL } else { bidi.LTR } };
   if w.note_of[j] >= 0 {
     return Work { ...w, texts: w.texts.changed(w.note_of[j], build, o), build: build.cleared() };
@@ -1035,7 +1060,7 @@ function (own w: Work) run(fonts: Fonts, f: flow.Flow, known: Known, b: flow.Blo
     let to = (if at < u.from { u.from } else { u.to.min(r.to) }).max(at);
     w = Work { ...w, build: w.build.run(fonts, f, known, b, flow.Run { ...r, from: at, to: to }) };
     if to >= u.to {
-      let width = w.width_of_note(j);
+      let width = if u.mark { 0 } else { w.width_of_note(j) };
       w = Work { ...w, build: w.build.held(w.group, width), next: j + 1 };
     }
     at = to;
@@ -1062,6 +1087,9 @@ function (own w: Work) block(fonts: Fonts, f: flow.Flow, known: Known, k: i32): 
   let at = texts.texts.len() - 1;
   w = Work { ...w, build: w.build.cleared(), texts: texts, text_of: w.text_of.append(at) };
   for j in first..last {
+    if f.rubies[j].mark {
+      continue;
+    }
     let g = w.texts.texts[at].text.groups;
     let q = 3 * (j - first);
     let wide = if q < g.len() { w.texts.texts[at].width_of(g[q], g[q + 1]) } else { 0 };
@@ -1085,6 +1113,10 @@ function (own w: Work) block_of(old: Shaped, f: flow.Flow, k: i32): Work {
   let note_of = w.note_of;
   let (first, last) = rubies_in(f, b);
   for j in first..last {
+    if j > first && old.note_of[j] == old.note_of[j - 1] {
+      note_of = note_of.with(j, note_of[j - 1]);
+      continue;
+    }
     note_of = note_of.with(j, texts.texts.len());
     texts = texts.kept(old, old.note_of[j]);
   }
@@ -1146,7 +1178,7 @@ function same_style(a: flow.Inline, b: flow.Inline): bool {
   if a.family != b.family || a.size != b.size || a.weight != b.weight || a.italic != b.italic {
     return false;
   }
-  return a.spacing == b.spacing && a.wrap == b.wrap && a.across == b.across && a.lang == b.lang;
+  return a.spacing == b.spacing && a.wrap == b.wrap && a.across == b.across && a.mark == b.mark && a.lang == b.lang;
 }
 
 function same_run(a: flow.Run, b: flow.Run): bool {
@@ -1193,7 +1225,7 @@ function same_rubies(a: flow.Flow, b: flow.Flow): bool {
   }
   for k in 0..a.rubies.len() {
     let (x, y) = (a.rubies[k], b.rubies[k]);
-    if x.from != y.from || x.to != y.to || x.style != y.style || x.text != y.text {
+    if x.from != y.from || x.to != y.to || x.style != y.style || x.mark != y.mark || x.text != y.text {
       return false;
     }
   }

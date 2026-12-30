@@ -300,6 +300,37 @@ function rubies(sheet: string, body: string): string {
   return out;
 }
 
+// The text of the flow and its emphasis marks, with the size and the red
+// part of the colour of each one.
+function marks(sheet: string, body: string): string {
+  let Some(f) = flow_of(sheet, body, 400.0) else {
+    return "no document";
+  };
+  let out = f.text;
+  for r in f.rubies {
+    let s = f.styles[r.style];
+    out = out + "|" + r.text + (if r.mark { "" } else { "!" }) + f.text[r.from:r.to].unwrap_or("") + s.size.to_string() + "," + s.color.r.to_string();
+  }
+  return out;
+}
+
+function test_marks(): test.TestOutcome {
+  let b = "<p>a<b>漢 字</b></p>";
+  return all_of([
+    test.assert_eq(marks("b{text-emphasis:filled}", b), "a漢 字|●漢8,0|●字8,0"),
+    test.assert_eq(marks("b{text-emphasis:sesame red;font-size:20px}", b), "a漢 字|﹅漢10,255|﹅字10,255"),
+    test.assert_eq(marks("b{-epub-text-emphasis-style:open dot;color:#010000}", b), "a漢 字|◦漢8,1|◦字8,1"),
+    test.assert_eq(marks("b{text-emphasis-style:'xy'}", b), "a漢 字|x漢8,0|x字8,0"),
+    test.assert_eq(marks("b{text-emphasis:dot;text-emphasis-style:none}", b), "a漢 字"),
+    test.assert_eq(marks("b{text-emphasis-style:dot;text-emphasis:none}", b), "a漢 字"),
+    test.assert_eq(marks("b{text-emphasis:dot;text-combine-upright:all}", b), "a漢 字"),
+    test.assert_eq(marks("p{text-emphasis:dot red}b{text-emphasis-color:currentcolor}", "<p>a<b>b</b><i>c</i></p>"), "abc|•a8,255|•b8,0|•c8,255"),
+    test.assert_eq(marks("p{text-emphasis:dot}", "<p>「é、」#。<img src='a'/></p>"), "「é、」#。￼|•é8,0|•#8,0"),
+    test.assert_eq(marks("p{text-emphasis:dot}rt{text-emphasis:none}", "<p>a<ruby>bc<rt>d</rt></ruby>e<ruby>f<rt>g</rt></ruby></p>"), "abcef|•a8,0|d!bc8,0|•e8,0|g!f8,0"),
+    test.assert_eq(marks("p{text-emphasis:dot}rt{text-emphasis:none}", "<p><ruby>a<i>b</i>c<rt>d</rt></ruby>e</p><p>f</p>"), "abcef|d!abc8,0|•e8,0|•f8,0"),
+  ]);
+}
+
 // Is each run of the document in the text that goes side by side?
 function test_across(): test.TestOutcome {
   let marks = (sheet: string, body: string): string => {
@@ -664,6 +695,7 @@ function main(): i32 {
   r = r.it("the markers of lists", test_lists);
   r = r.it("the text of a ruby", test_ruby);
   r = r.it("text side by side", test_across);
+  r = r.it("emphasis marks", test_marks);
   r = r.it("a vertical document", test_vertical);
   r = r.it("the free space of a box from right to left", test_free_space);
   r = r.it("pictures and rules", test_pictures);
