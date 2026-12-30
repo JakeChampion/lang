@@ -5,6 +5,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"testing"
 )
 
@@ -14,9 +15,11 @@ import (
 // Keccak, x ^ (~y & z), is that shape: x lives on, and ~y & z dies at the xor.
 func TestSelfHostSSASpilledXorWritesDyingRight(t *testing.T) {
 	fn := sha3BlocksListing(t)
-	copied := regexp.MustCompile(`(?m)^\s+movq %r\w+, %r11\n\s+xorq %r\w+, %r11\n\s+movq %r11, -\d+\(%rbp\)$`)
-	if n := len(copied.FindAllString(fn, -1)); n != 0 {
-		t.Errorf("sha3_blocks copies a live left operand to %%r11 for %d spilled xors:\n%s", n, fn)
+	copied := regexp.MustCompile(`(?m)^\s+movq %r\w+, %r11\n\s+xorq (%r\w+), %r11\n\s+movq %r11, -\d+\(%rbp\)$`)
+	for _, m := range copied.FindAllStringSubmatchIndex(fn, -1) {
+		if right := fn[m[2]:m[3]]; writtenBeforeRead(fn[m[1]:], right) {
+			t.Errorf("sha3_blocks copies a live left operand to %%r11 for a spilled xor, and its right operand %s dies there:\n%s", right, fn[m[0]:m[1]])
+		}
 	}
 	inPlace := 0
 	xor := regexp.MustCompile(`(?m)^\s+xorq (?:%r\w+|-\d+\(%rbp\)), (%r\w+)\n\s+movq (%r\w+), -\d+\(%rbp\)$`)
@@ -28,6 +31,20 @@ func TestSelfHostSSASpilledXorWritesDyingRight(t *testing.T) {
 	if inPlace == 0 {
 		t.Errorf("sha3_blocks spills no xor into a dying register, so the shape is not exercised:\n%s", fn)
 	}
+}
+
+// writtenBeforeRead tells whether the first instruction of asm that names reg
+// only writes it.
+func writtenBeforeRead(asm, reg string) bool {
+	for _, line := range strings.Split(asm, "\n") {
+		if !strings.Contains(line, reg) {
+			continue
+		}
+		op := strings.Fields(line)[0]
+		writes := strings.HasPrefix(op, "mov") || strings.HasPrefix(op, "rorx") || strings.HasPrefix(op, "andn") || strings.HasPrefix(op, "lea")
+		return writes && strings.HasSuffix(line, ", "+reg) && strings.Count(line, reg) == 1
+	}
+	return true
 }
 
 // andn reads its first operand, the one that it does not negate, straight
