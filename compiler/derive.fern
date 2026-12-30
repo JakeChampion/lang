@@ -581,14 +581,14 @@ function synth_enum_json_derive(kind: string, ename: string, type_params: string
   return funcs;
 }
 
-// A number, a bool, a string, a struct, an enum and a type parameter have a
-// default. An array, a view, a tuple, a function, a char, an Option, a Result,
+// A number, a bool, a string, `()`, a struct, an enum and a type parameter have
+// a default. An array, a view, a tuple, a function, a char, an Option, a Result,
 // a Map and a Cell have none.
 pub function dv_default_derivable(t: string): bool {
-  if dv_is_scalar(t) || t == "usize" {
+  if dv_is_scalar(t) || t == "usize" || t == "()" {
     return true;
   }
-  if t.len() == 0 || t == "str" || t == "char" || t == "fn" || t == "()" {
+  if t.len() == 0 || t == "str" || t == "char" || t == "fn" {
     return false;
   }
   let r = typeref.parse_type_ref(t);
@@ -872,6 +872,9 @@ pub function dv_default_expr(t: string): ast.Expr {
   }
   if dv_is_scalar(t) || t == "usize" {
     return astbuild.e_number("0", t, false);
+  }
+  if t == "()" {
+    return astbuild.e_unit_at(0, 0);
   }
   let noargs: ast.Expr[] = [];
   return astbuild.e_call(astbuild.e_field_access(astbuild.e_ident(t), "default"), noargs);
