@@ -97,6 +97,8 @@ var stdlibModuleReach = map[string]string{
 	"std/android/noisy/bindings":              "cabi",
 	"std/android/notify":                      "atomics,cabi,now",
 	"std/android/notify/bindings":             "cabi",
+	"std/android/overlay":                     "atomics,cabi,log,now",
+	"std/android/overlay/bindings":            "cabi",
 	"std/android/p2p":                         "atomics,cabi,now",
 	"std/android/p2p/bindings":                "cabi",
 	"std/android/player":                      "atomics,cabi,now",

@@ -87,6 +87,18 @@ function port(g: block.Block, a: i32): i32 {
   return if (a < 0x4020) { open } else { cart.read(g, a) };
 }
 
+// The byte `v` of the program at `a` after the codes.
+function coded(g: block.Block, a: i32, v: i32): i32 {
+  for k in 0..block.get(g, state.CODES / 4) {
+    let w = state.CODES / 4 + 1 + k * 3;
+    let was = block.get(g, w + 2);
+    if (block.get(g, w) == a && (was < 0 || was == v)) {
+      return block.get(g, w + 1);
+    }
+  }
+  return v;
+}
+
 pub function read(g: block.Block, a: i32): i32 {
   if (apu.wanted(g) >= 0) {
     sample_fetched(g);
@@ -97,6 +109,9 @@ pub function read(g: block.Block, a: i32): i32 {
     v = block.byte(g, state.RAM + (a & 0x7FF));
   } else if (a >= 0x8000) {
     v = block.byte(g, block.get(g, state.PRG + (a >> 13 & 3)) + (a & 0x1FFF));
+    if (block.get(g, state.CODES / 4) != 0) {
+      v = coded(g, a, v);
+    }
   } else if (a < 0x4000) {
     v = ppu.read(g, a & 7);
   } else {

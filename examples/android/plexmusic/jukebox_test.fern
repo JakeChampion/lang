@@ -1,9 +1,9 @@
 // Runs the music player for Plex on the simulator of std/android/ui/sim,
 // on the host. A function of this file answers the requests as a server
 // does, and the workers write the files of the tracks to a directory of
-// the host. The device plays nothing: it takes the samples of 20 ms at
-// each write. With PLEXMUSIC_UI_PNG set to a directory, the test writes
-// the screens there as PNG files.
+// the host. The device plays nothing: its stream takes samples as the
+// clock of the test moves. With PLEXMUSIC_UI_PNG set to a directory, the
+// test writes the screens there as PNG files.
 import "std/android/draw";
 import "std/android/fonts";
 import "std/android/testkit";
@@ -375,6 +375,16 @@ function spawn_no_files(dir: string, job: jukebox.Job): own worker.Worker[jukebo
 }
 
 function device(r: Rig): player.Device {
+  // The stream holds two fifths of a second of samples, and plays them as
+  // the clock moves.
+  let held: Cell[i64] = cell_new(0i64);
+  let seen: Cell[i64] = cell_new(r.clock.get());
+  let waiting = (s: tune.Sound): i64 => {
+    let played = (r.clock.get() - seen.get()) * ((s.rate * s.channels) as i64) / 1000i64;
+    seen.set(r.clock.get());
+    held.set((held.get() - played).max(0i64));
+    return held.get();
+  };
   let dir = r.dir;
   return player.Device {
     now: (): i64 => r.clock.get() * 1000000i64,
@@ -401,10 +411,14 @@ function device(r: Rig): player.Device {
     rerouted: (s: tune.Sound): tune.Sound => s,
     start: (s: tune.Sound): () => r.started.set(r.started.get().append(s.ptr as i32)),
     pause: (s: tune.Sound): () => {},
-    flush: (s: tune.Sound): () => {},
-    close: (s: tune.Sound): () => {},
-    write: (s: tune.Sound, samples: [i32]): i32 => samples.len().min(s.rate * s.channels / 50),
-    queued: (s: tune.Sound): i32 => 0,
+    flush: (s: tune.Sound): () => held.set(0i64),
+    close: (s: tune.Sound): () => held.set(0i64),
+    write: (s: tune.Sound, samples: [i32]): i32 => {
+      let n = samples.len().min(((s.rate * s.channels * 2 / 5) as i64 - waiting(s)) as i32);
+      held.set(held.get() + n as i64);
+      return n;
+    },
+    queued: (s: tune.Sound): i32 => (waiting(s) / (s.channels.max(1) as i64)) as i32,
     recent: (s: tune.Sound, n: i32): i32[] => [],
   };
 }

@@ -61,6 +61,46 @@ pub function run(m: Machine, seconds: f64): () {
   }
 }
 
+// The byte at `a` of the memory of the console or of the cartridge.
+pub function peek(m: Machine, a: i32): i32 {
+  let at = place(m, a);
+  return if (at < 0) { 0 } else { block.byte(m.g, at) };
+}
+
+pub function poke(m: Machine, a: i32, v: i32): () {
+  let at = place(m, a);
+  if (at >= 0) {
+    block.set_byte(m.g, at, v);
+  }
+}
+
+function place(m: Machine, a: i32): i32 {
+  if (a < 0x2000) {
+    return state.RAM + (a & 0x7FF);
+  }
+  let at = block.get(m.g, state.PRG6) + (a & 0x1FFF);
+  return if (a >= 0x6000 && a < 0x8000 && at < state.ROM) { at } else { -1 };
+}
+
+// Each read at `a` of the program gives `v`, if the byte is `was` or if `was`
+// is -1. The result is not empty when there was room for the code.
+pub function patched(m: Machine, a: i32, v: i32, was: i32): i32[] {
+  let n = block.get(m.g, state.CODES / 4);
+  if (n == state.MOST_CODES) {
+    return [];
+  }
+  block.set(m.g, state.CODES / 4 + 1 + n * 3, a);
+  block.set(m.g, state.CODES / 4 + 2 + n * 3, v);
+  block.set(m.g, state.CODES / 4 + 3 + n * 3, was);
+  block.set(m.g, state.CODES / 4, n + 1);
+  return [n, 0];
+}
+
+// The code `n` and those after it do nothing.
+pub function unpatched(m: Machine, n: i32): () {
+  block.set(m.g, state.CODES / 4, n);
+}
+
 // The count of the pictures that the display made.
 pub function frames(m: Machine): i32 {
   return block.get(m.g, state.FRAMES);
@@ -116,6 +156,11 @@ pub function restore(m: Machine, bytes: [u8]): bool {
 
 const FORM_NOW: i32 = 0x464E0001;
 
+// The file of the app has the memory of the cartridge as it is now.
+pub function kept(m: Machine): () {
+  block.set(m.g, state.RAM_DIRTY, 0);
+}
+
 // The whole state of the machine, without the ROM.
 pub function snapshot(m: Machine): u8[] {
   block.set(m.g, state.FORM, FORM_NOW);
@@ -134,7 +179,9 @@ pub function resume(m: Machine, bytes: [u8]): bool {
     }
   }
   let rate = block.get(m.g, apu.RATE);
+  let codes = block.take(m.g, state.CODES, state.RAM - state.CODES);
   block.put(m.g, 0, bytes);
+  block.put(m.g, state.CODES, codes);
   block.set(m.g, apu.RATE, rate);
   extra.start(m.g);
   block.set(m.g, state.RAM_DIRTY, 1);

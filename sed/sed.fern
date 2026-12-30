@@ -8,6 +8,7 @@ import "../coreutils/lib/gnu";
 import "../coreutils/lib/bre";
 import "../coreutils/lib/locale";
 import "../coreutils/lib/libc_ctype";
+import "std/process";
 
 const EXIT_BAD_USAGE: i32 = 1;
 
@@ -3067,7 +3068,7 @@ function run_shell(r: Run, cmd: u8[]): u8[] {
   // The shell gets a C string, which stops at the first NUL.
   let nul = __memchr_bytes(cmd, 0, 0);
   let text = unsafe { string_from_bytes_unchecked(if (nul < 0) { cmd } else { cmd.slice(0, nul) }) };
-  let pp = match (pipe()) {
+  let pp = match (process.new_pipe()) {
     Ok(made) => made,
     Err(e) => {
       fail(r, "couldn't create pipe: " + gnu.io_error_text(e));

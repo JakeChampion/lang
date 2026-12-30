@@ -1016,7 +1016,15 @@ pub function press_run(env: jni.Env, thiz: usize): () {
     return;
   }
   let out = control.PRESS_NONE;
-  let class = jni.load_class(env, thiz, "dev.fern.paper.Stopper");
+  // Only a Context has the class loader of the app, and the task is none.
+  let activity = android.live_activity(env);
+  let obj = 0 as usize;
+  if (activity != 0 as usize) {
+    unsafe {
+      obj = __load_ptr(activity + 24 as usize);
+    }
+  }
+  let class = if (obj != 0 as usize) { jni.load_class(env, obj, "dev.fern.paper.Stopper") } else { jni.LocalClass { ref: 0 as usize } };
   if (!failed(env) && !class.is_null()) {
     let service = jni.get_static_long_field(env, class.borrow(), jni.get_static_field_id(env, class.borrow(), "fern", "J"));
     jni.delete_local_class(env, class);

@@ -174,8 +174,9 @@ files.
   phone and a stream of `std/android/audio`.
 
 - `tune_test.fern` and `engine_test.fern` run on the host with no phone.
-  The device of the test plays nothing. It takes the samples of 20 ms at
-  each write, so the time of a track goes on as it does on a phone.
+  The device of the test plays nothing. Its stream takes samples as the
+  clock of the test moves, so the time of a track goes on as it does on a
+  phone.
 
 Build and run it on a phone or an emulator:
 

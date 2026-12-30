@@ -1,0 +1,209 @@
+import "./ast";
+import "./astwalk";
+import "./lexer";
+import "./typeref";
+import "./typevars";
+import "./util";
+
+pub function retag_type_arg_indexes(mod: ast.Module): ast.Module {
+  let generics: string[] = [];
+  let methods: string[] = [];
+  let types: string[] = [];
+  for fd in mod.funcs {
+    if (fd.all_type_params.len() > 0 && fd.receiver_type.len() == 0) {
+      generics = generics.append(fd.name);
+    }
+    if (fd.all_type_params.len() > 0 && fd.receiver_type.len() > 0) {
+      methods = methods.append(fd.name);
+    }
+  }
+  let const_firsts = const_first_generics(mod.funcs);
+  if (generics.len() == 0 && methods.len() == 0) {
+    return mod;
+  }
+  let sites: bool[] = [];
+  let any_site = false;
+  for fd in mod.funcs {
+    let site = rta_has_index_call(fd.body);
+    sites = sites.append(site);
+    any_site = any_site || site;
+  }
+  if (!any_site) {
+    return mod;
+  }
+  for sd in mod.structs {
+    types = types.append(sd.name);
+  }
+  for ed in mod.enums {
+    types = types.append(ed.name);
+  }
+  for rd in mod.resources {
+    types = types.append(rd.name);
+  }
+  types = util.append_all(types, ["Option", "Result"]);
+  let consts: string[] = [];
+  for fd in mod.funcs {
+    if (fd.is_const && fd.receiver_type.len() == 0) {
+      consts = consts.append(fd.name);
+    }
+  }
+  let funcs: ast.FuncDecl[] = [];
+  for k in 0..mod.funcs.len() {
+    let fd = mod.funcs[k];
+    if (!sites[k]) {
+      funcs = funcs.append(fd);
+      continue;
+    }
+    let shadow = astwalk.collect_bound_stmts(fd.body, consts);
+    for pd in fd.params {
+      shadow = shadow.append(pd.name);
+    }
+    let ftypes = types;
+    if (fd.all_type_params.len() > 0 || fd.type_params.len() > 0) {
+      ftypes = util.append_all(util.append_all(ftypes, fd.all_type_params), fd.type_params);
+      for pd in fd.params {
+        ftypes = rta_type_names(pd.type_name, ftypes);
+      }
+      ftypes = rta_type_names(fd.ret_type, ftypes);
+      ftypes = rta_type_names(fd.receiver_type, ftypes);
+    }
+    function rw(x: ast.Expr): ast.Expr {
+      return rta_call_of(x, generics, methods, const_firsts, ftypes, shadow);
+    }
+    funcs = funcs.append(ast.FuncDecl { ...fd, body: astwalk.map_stmts(fd.body, rw) });
+  }
+  return ast.Module { ...mod, funcs: funcs };
+}
+
+function rta_has_index_call(stmts: ast.Stmt[]): bool {
+  let found = false;
+  for st in stmts {
+    found = astwalk.fold_stmt_nodes(st, found, rta_skip_stmt, rta_index_call_of, astwalk.descend_all);
+  }
+  return found;
+}
+
+function rta_skip_stmt(st: ast.Stmt, own acc: bool): bool {
+  return acc;
+}
+
+function rta_index_call_of(e: ast.Expr, own acc: bool): bool {
+  if let ast.ExprCall(c) = e {
+    if let ast.ExprIndex(_) = c.callee {
+      return true;
+    }
+  }
+  return acc;
+}
+
+function rta_type_names(ty: string, acc: string[]): string[] {
+  let start: i32 = -1;
+  for i in 0..=ty.len() {
+    let word = i < ty.len() && lexer.is_alphanumeric(ty[i] as i32);
+    if (word && start < 0) {
+      start = i;
+    }
+    if (!word && start >= 0) {
+      acc = acc.append(slice_unchecked(ty, start, i).to_owned());
+      start = -1;
+    }
+  }
+  return acc;
+}
+
+function rta_call_of(x: ast.Expr, generics: string[], methods: string[], const_firsts: string[], types: string[], shadow: string[]): ast.Expr {
+  if let ast.ExprCall(c) = x {
+    if (c.type_args.len() > 0) {
+      return x;
+    }
+    if let ast.ExprIndex(ix) = c.callee {
+      let fname = rta_callee_name(ix.array, shadow);
+      let targ = rta_type_spelling(ix.index, types, shadow);
+      if let ast.ExprFieldAccess(fa) = ix.array {
+        if (targ.len() > 0 && !util.has_str(generics, fname) && util.has_str(methods, fa.field)) {
+          return ast.ExprCall(ast.ExprCall { ...c, callee: ix.array, type_args: [targ] });
+        }
+      }
+      if (targ.len() == 0 && fname.len() > 0 && util.has_str(const_firsts, fname)) {
+        return ast.ExprCall(ast.ExprCall { ...c, callee: ix.array, type_args: [const_bracket_spelling(ix.index)] });
+      }
+      if (targ.len() > 0 && fname.len() > 0 && util.has_str(generics, fname)) {
+        return ast.ExprCall(ast.ExprCall { ...c, callee: ix.array, type_args: [targ] });
+      }
+    }
+  }
+  return x;
+}
+
+function const_first_generics(funcs: ast.FuncDecl[]): string[] {
+  let out: string[] = [];
+  for fd in funcs {
+    if (fd.all_type_params.len() > 0 && fd.receiver_type.len() == 0 && typevars.is_const_tparam(fd, fd.all_type_params[0])) {
+      out = out.append(fd.name);
+    }
+  }
+  return out;
+}
+
+function const_bracket_spelling(e: ast.Expr): string {
+  if let ast.ExprNumber(n) = e {
+    if (!n.is_float && n.suffix.len() == 0) {
+      return typeref.const_arg_text(n.text);
+    }
+  }
+  if let ast.ExprIdent(id) = e {
+    return id.name;
+  }
+  return "";
+}
+
+function rta_type_spelling(e: ast.Expr, types: string[], shadow: string[]): string {
+  if let ast.ExprIdent(id) = e {
+    if (util.has_str(shadow, id.name)) {
+      return "";
+    }
+    if (util.has_str(types, id.name) || id.name == "bool" || id.name == "char" || id.name == "str") {
+      return id.name;
+    }
+    return "";
+  }
+  if let ast.ExprIndex(ix) = e {
+    let head = rta_type_spelling(ix.array, types, shadow);
+    let arg = rta_type_spelling(ix.index, types, shadow);
+    if (head.len() > 0 && arg.len() > 0) {
+      return head + "[" + arg + "]";
+    }
+  }
+  if let ast.ExprTuple(tl) = e {
+    let parts: string[] = [];
+    for el in tl.elements {
+      let part = rta_type_spelling(el, types, shadow);
+      if (part.len() == 0) {
+        return "";
+      }
+      parts = parts.append(part);
+    }
+    if (parts.len() > 1) {
+      return "(" + parts.join(", ") + ")";
+    }
+  }
+  return "";
+}
+
+function rta_callee_name(callee: ast.Expr, shadow: string[]): string {
+  if let ast.ExprIdent(fid) = callee {
+    if (util.has_str(shadow, fid.name)) {
+      return "";
+    }
+    return fid.name;
+  }
+  if let ast.ExprFieldAccess(fa) = callee {
+    if let ast.ExprIdent(mid) = fa.obj {
+      if (util.has_str(shadow, mid.name)) {
+        return "";
+      }
+      return mid.name + "." + fa.field;
+    }
+  }
+  return "";
+}

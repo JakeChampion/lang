@@ -3,6 +3,7 @@ import "./ast";
 import "./capturebox";
 import "./astwalk";
 import "./parser";
+import "./dyntraits";
 import "./typeref";
 import "./astbuild";
 import "./lexer";
@@ -975,7 +976,7 @@ function payload_variant(name: string, ty: typeinfo.Type): semrecords.Variant {
   if (typeinfo.is_void(ty)) {
     return semrecords.Variant { name: name, fields: [] };
   }
-  return semrecords.Variant { name: name, fields: [semrecords.Field { name: parser.VARIANT_PAYLOAD_PREFIX, ty: ty }] };
+  return semrecords.Variant { name: name, fields: [semrecords.Field { name: astbuild.VARIANT_PAYLOAD_PREFIX, ty: ty }] };
 }
 
 struct Payloads { types: typeinfo.Type[], unit: bool }
@@ -2115,7 +2116,7 @@ function composite_key(op: string, left: typeinfo.Type, s: State): string {
 // built-in handle receiver.
 function method_owner(t: typeinfo.Type): string {
   if let typeinfo.TypeTuple(tup) = t {
-    return parser.tuple_arity_namespace(tup.elements.len());
+    return typeref.tuple_arity_namespace(tup.elements.len());
   }
   if let typeinfo.TypeDescriptor(d) = t {
     return d.name;
@@ -2212,7 +2213,7 @@ function word_equality(s: State, key: string, t: typeinfo.Type): bool {
     return false;
   }
   for receiver in s.finalized {
-    if (parser.receiver_base(receiver) == owner) {
+    if (typeref.receiver_base(receiver) == owner) {
       return false;
     }
   }
@@ -3177,7 +3178,7 @@ function primitive_text_fallback(c: ast.ExprCall, fa: ast.ExprFieldAccess, recv:
 }
 
 function primitive_method(c: ast.ExprCall, fa: ast.ExprFieldAccess, recv: i32, s: State, statement: bool): Value {
-  let owner = parser.receiver_base(typeinfo.spelling(s.values[recv]));
+  let owner = typeref.receiver_base(typeinfo.spelling(s.values[recv]));
   if (owner == "str") {
     owner = "string";
   }
@@ -4093,7 +4094,7 @@ function type_head(obj: ast.Expr, s: State): string {
     if (util.has_str(s.binding.names, id.name)) {
       let actual = ssasem.substitute(typeinfo.TypeErased(typeinfo.TypeErased { name: id.name }), s.binding);
       if (semtypes.concrete(actual, false)) {
-        return parser.receiver_base(typeinfo.spelling(actual));
+        return typeref.receiver_base(typeinfo.spelling(actual));
       }
     }
     return declared_type_head(checker.receiver_namespace(id.name), s);
@@ -6578,7 +6579,7 @@ function layout_of(opts: BuildOpts, finalizers: ssasem.Finalizer[], dyn_held: st
   let plain = dyn_held;
   for row in finalizers {
     finalized = finalized.append(row.receiver);
-    plain = plain.append(parser.receiver_base(row.receiver));
+    plain = plain.append(typeref.receiver_base(row.receiver));
   }
   let derived: string[] = [];
   for fd in funcs {
@@ -8117,7 +8118,7 @@ function found_implementers(traits: string[], impls: ast.ImplInfo[]): string[] {
   let none: string[] = [];
   let seen = util.name_index(none);
   for imp in impls {
-    let n = parser.receiver_base(imp.impl_type);
+    let n = typeref.receiver_base(imp.impl_type);
     if (parser.impl_trait_key(imp) == util.base_type_name(traits[0]) && !seen.has(n)) {
       seen = util.grown(seen, n);
       out = out.append(n);
@@ -8140,7 +8141,7 @@ function implementers_of(tr: string, impls: ast.ImplInfo[]): util.NameIndex {
   let names: string[] = [];
   for imp in impls {
     if (implements_trait(imp, tr)) {
-      names = names.append(parser.receiver_base(imp.impl_type));
+      names = names.append(typeref.receiver_base(imp.impl_type));
     }
   }
   return util.name_index(names);
@@ -8198,7 +8199,7 @@ function shadowed_builtins(mod: ast.Module, builtins: Builtins): string[] {
   for fd in mod.funcs {
     if (fd.receiver_type.len() == 0) {
       keys = keys.append(fd.name);
-    } else if (!std_string && parser.receiver_base(fd.receiver_type) == "string") {
+    } else if (!std_string && typeref.receiver_base(fd.receiver_type) == "string") {
       keys = keys.append(parser.decl_key(fd));
     }
   }
@@ -10723,7 +10724,7 @@ pub function check_views(mod: ast.Module): util.Diag[] {
 }
 
 function produce_module(mod: ast.Module, verify: bool, opts: BuildOpts): Built {
-  let impls = impls_of(parser.impls_with_derives(mod));
+  let impls = impls_of(dyntraits.impls_with_derives(mod));
   return produce_with(mod, verify, opts, impls, declared_dyn_implementers(mod, impls));
 }
 
@@ -11854,7 +11855,7 @@ function found_dyn_arms(funcs: ast.FuncDecl[], implementers: util.NameIndex, met
     if (generic_decl(fd) || n == 0 || n >= 2 && fd.receiver_type.ends_with("[]")) {
       continue;
     }
-    if (traits.len() > 0 && !implementers.has(parser.receiver_base(fd.receiver_type))) {
+    if (traits.len() > 0 && !implementers.has(typeref.receiver_base(fd.receiver_type))) {
       continue;
     }
     if (parser.dyn_arm_matches(fd, traits, method)) {

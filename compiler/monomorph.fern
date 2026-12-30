@@ -3,6 +3,7 @@
 import "./ast";
 import "./astwalk";
 import "./parser";
+import "./dyntraits";
 import "./typevars";
 import "./typeref";
 import "./astbuild";
@@ -1334,7 +1335,7 @@ function instance_impls(impls: ast.ImplInfo[], base: string, cts: string[], mang
   let out: ast.ImplInfo[] = [];
   let actual = base + "[" + typeref.subst_ty_join(cts, ",", [], []) + "]";
   for im in impls {
-    if (im.trait_name.len() == 0 || parser.receiver_base(im.impl_type) != base) {
+    if (im.trait_name.len() == 0 || typeref.receiver_base(im.impl_type) != base) {
       continue;
     }
     let (ns, ts) = parser.ref_bind(typeref.parse_type_ref(im.impl_type), typeref.parse_type_ref(actual), im.all_type_params, [], []);
@@ -3738,7 +3739,7 @@ function has_trait(t: string, tr: string, g: Generics, impls: ast.ImplInfo[], de
       let at = util.index_of_str(ns, im.type_params[i]);
       if (at >= 0 && i < im.bounds.len()) {
         for entry in typeref.split_plus_bounds(im.bounds[i]) {
-          if (!has_trait(ts[at], parser.derive_simple_name(util.base_type_name(entry)), g, impls, depth + 1)) {
+          if (!has_trait(ts[at], typeref.derive_simple_name(util.base_type_name(entry)), g, impls, depth + 1)) {
             return false;
           }
         }
@@ -3760,7 +3761,7 @@ function ms_module(mod: ast.Module): ast.Module {
 
   let ins = parser.no_insts();
   let sfns = parser.MFns { ...parser.mfns_of(mod.funcs, mod.structs, mod.enums, mod.impls), on_call: wrapping_methods(mod.funcs, gstructs) };
-  let impls = parser.impls_with_derives(mod);
+  let impls = dyntraits.impls_with_derives(mod);
 
   let nstructs: ast.StructDecl[] = [];
   for si in 0..mod.structs.len() {
@@ -5192,7 +5193,7 @@ function me_mono_enums(mod: ast.Module): ast.EnumDecl[] {
 
 pub function monomorphize_enums(mod: ast.Module): ast.Module {
   let menums = me_mono_enums(mod);
-  let eimpls = parser.impls_with_derives(mod);
+  let eimpls = dyntraits.impls_with_derives(mod);
   let any = false;
   for ei in 0..menums.len() {
     if (menums[ei].type_params.len() > 0) {
