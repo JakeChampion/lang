@@ -3831,6 +3831,13 @@ function arranged[S, M](own s: Shell[S, M], p: Program[S, M], e: android.Event):
     android.Focus(false) => {
       return told_maybe(Shell { ...s, host: Host { ...h, awake: false, backspace_at: 0i64 } }, p, p.system(e));
     },
+    android.Posted(kind, level) => {
+      // A screen that does not show can make its images again.
+      if (kind == android.MEMORY && level as i32 >= android.TRIM_UI_HIDDEN) {
+        return told_maybe(Shell { ...s, host: changed(Host { ...h, paint: painter.trim(h.paint) }) }, p, p.system(e));
+      }
+      return told_maybe(s, p, p.system(e));
+    },
     android.Destroy => {
       let t = told_maybe(s, p, p.system(e));
       let paint = t.host.dev.close(t.host.paint);

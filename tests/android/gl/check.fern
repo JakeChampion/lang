@@ -49,9 +49,10 @@ function clears(c: gl.Canvas): bool {
 // external texture in the rectangle that `fit` gives, and a draw after
 // OpenGL ES calls of the app and `resume`.
 pub function check(): i32 {
-  let Some(c) = gl.open_offscreen(64, 64) else {
+  let Some(opened) = gl.open_offscreen(64, 64) else {
     return 1;
   };
+  let c = opened;
   let bg = draw.rgb(200, 100, 50);
   let src = draw.offscreen(4, 4);
   src.store(0, 0, 4, 4, 0);
@@ -64,7 +65,7 @@ pub function check(): i32 {
   c.draw_part(t, gl.Part { x: 0, y: 0, w: 1, h: 1 }, gl.Part { x: 20, y: 20, w: 8, h: 8 }, 1.0, gl.no_fade(), 0, 64);
   c.draw_part(t, gl.Part { x: 0, y: 0, w: 1, h: 1 }, gl.Part { x: 40, y: 0, w: 4, h: 40 }, 1.0, gl.Fade { y0: 0, y1: 40, a0: 1.0, a1: 0.0 }, 0, 64);
   c.draw_part(t, gl.Part { x: 0, y: 0, w: 1, h: 1 }, gl.Part { x: 50, y: 0, w: 4, h: 64 }, 1.0, gl.no_fade(), 30, 34);
-  c.begin_layer();
+  c = c.begin_layer();
   c.draw_part(t, gl.Part { x: 0, y: 0, w: 1, h: 1 }, gl.Part { x: 0, y: 50, w: 10, h: 10 }, 1.0, gl.no_fade(), 0, 64);
   c.end_layer();
   c.draw_layer(0, 2, 0.5);

@@ -28,10 +28,10 @@ function frame(c: gl.Canvas, t: gl.Texture, bg: i32): bool {
   }
   c.clear(bg);
   c.draw(t, 4, 2, 1.0, 0, c.height);
-  c.begin_layer();
-  c.draw(t, 0, 0, 1.0, 0, c.height);
-  c.end_layer();
-  c.draw_layer(0, 5, 0.5);
+  let l = c.begin_layer();
+  l.draw(t, 0, 0, 1.0, 0, l.height);
+  l.end_layer();
+  l.draw_layer(0, 5, 0.5);
   return true;
 }
 

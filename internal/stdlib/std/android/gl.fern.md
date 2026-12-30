@@ -28,7 +28,7 @@ An app with more than one canvas on a context calls `make_current` before step 1
 
 `external` makes a texture that a producer of frames fills, such as a `SurfaceTexture` of Android that a media player draws into. `draw_external` draws its current frame on a rectangle, through the transform matrix of the producer. `fit` gives the rectangle of a frame in a box with its shape kept. A video then shows with bars at its sides or above and below it. A GPU with no `GL_OES_EGL_image_external` gives a texture with the id 0, and `draw_external` then draws nothing.
 
-`begin_layer` sends the draws that follow to a layer of the size of the window, and `end_layer` sends them to the window again. `draw_layer` then draws the layer with one alpha. A group of images that overlap fades as one image in this way, with no image showing through the images over it.
+`begin_layer` sends the draws that follow to a layer of the size of the window, and `end_layer` sends them to the window again. `begin_layer` gives the canvas with the layer, which the first call makes, so a canvas that draws no layer has none. `draw_layer` then draws the layer with one alpha. A group of images that overlap fades as one image in this way, with no image showing through the images over it.
 
 An app can draw with its own OpenGL ES calls on the context of the canvas, for example a simulation that runs in its own shaders. The context is OpenGL ES 3 where the device has it, and OpenGL ES 2 on other devices. The app makes its calls between two draws of the canvas, and then calls `resume`. `resume` gives the canvas the OpenGL ES state that its draws need. `examples/android/fluid` draws in this way.
 
@@ -357,7 +357,7 @@ function uniform(program: i32, name: string): i32 {
 
 `open_context` chooses an EGL configuration that can draw on a window and on a pbuffer with OpenGL ES 2. It asks for an OpenGL ES 3 context first, which runs each OpenGL ES 2 call and shader of this module, and for an OpenGL ES 2 context when the device has no OpenGL ES 3. It has 8 bits for each of red, green, blue and alpha. Where no configuration can draw on a window, as on Mesa with no display server, it takes one for pbuffers only, and `attach` then fails. `attach` gives the window the pixel format of the configuration first. The swap interval of 1 makes `present` keep to the vsync of the display.
 
-`Places` holds the locations of the uniforms. `quad` is 8 floats in C memory, the corners of the unit square in the order of a triangle strip. The layer is a texture of the size of the window with a framebuffer that draws into it.
+`Places` holds the locations of the uniforms. `quad` is 8 floats in C memory, the corners of the unit square in the order of a triangle strip. The layer is a texture of the size of the window with a framebuffer that draws into it. Its id is 0 until `begin_layer` makes it.
 
 The display, the configuration, the context, `pbuffer`, the programs and `quad` belong to the context. Each canvas of the context holds the same values of them. The surface, the window, the size and the layer belong to one canvas. A canvas with no surface has no layer, so an app can drop it with no call. The viewport and the `u_screen` uniforms are state of the context. `make_current` sets them to the size of its canvas.
 
@@ -674,13 +674,24 @@ function start(d: usize, config: usize, pbuffer: usize, ctx: usize): Option[Canv
   }
 }
 
-// The canvas for a window of `width` by `height`, with a layer of that size.
+// The canvas for a window of `width` by `height`. It frees the layer of
+// the size before.
 pub function (c: Canvas) sized(width: i32, height: i32): Canvas {
   if (width == c.width && height == c.height) {
     return c;
   }
   free_layer(c);
-  let tex = blank(width, height);
+  let on = Canvas { ...c, width: width, height: height, layer: Texture { id: 0, width: 0, height: 0 }, framebuffer: 0 };
+  on.aim();
+  return on;
+}
+
+// The canvas with a layer of its size, which it makes when it has none.
+function (c: Canvas) with_layer(): Canvas {
+  if (c.layer.id != 0) {
+    return c;
+  }
+  let tex = blank(c.width, c.height);
   let fb = 0;
   unsafe {
     let out: usize = __alloc(8);
@@ -697,9 +708,7 @@ pub function (c: Canvas) sized(width: i32, height: i32): Canvas {
     fb = 0;
   }
   gl_bind_framebuffer(GL_FRAMEBUFFER, 0);
-  let on = Canvas { ...c, width: width, height: height, layer: tex, framebuffer: fb };
-  on.aim();
-  return on;
+  return Canvas { ...c, layer: tex, framebuffer: fb };
 }
 
 // Gives the context the viewport and the `u_screen` uniforms of the size of
@@ -1032,10 +1041,13 @@ pub function fit(width: i32, height: i32, box: Part): Part {
   return Part { x: box.x + (box.w - w) / 2, y: box.y + (box.h - h) / 2, w: w, h: h };
 }
 
-// Draws into the layer until `end_layer`. The layer starts transparent.
-pub function (c: Canvas) begin_layer(): () {
-  gl_bind_framebuffer(GL_FRAMEBUFFER, c.framebuffer);
-  c.clear(0);
+// The canvas with its layer, which the first call makes. The draws that
+// follow go into the layer until `end_layer`. The layer starts transparent.
+pub function (c: Canvas) begin_layer(): Canvas {
+  let on = c.with_layer();
+  gl_bind_framebuffer(GL_FRAMEBUFFER, on.framebuffer);
+  on.clear(0);
+  return on;
 }
 
 pub function (c: Canvas) end_layer(): () {
