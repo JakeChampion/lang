@@ -65,16 +65,21 @@ bookmark, the button is `Remove the bookmark`.
 
 To select the text of a book, keep a finger on a word for half a second.
 Then move the finger to the last word of the text, and lift it. A bar
-shows with three buttons:
+shows with four buttons:
 
 - `Copy` puts the text on the clipboard.
+- `Note` keeps the text as a highlight, and shows a field for a note
+  with the keyboard. The action key of the keyboard keeps the note. A
+  highlight with a note has a line below its text.
 - `Highlight` keeps the text with a colour behind it. The highlights
   show above the table of contents, after the bookmarks, and a touch of
-  a highlight opens its page.
+  a highlight opens its page. A highlight with a note shows its note
+  there.
 - `Done` closes the selection. So does a touch of the page.
 
-A long touch of a highlight selects all of it, and the button is then
-`Remove`.
+A long touch of a highlight selects all of it. The bar then shows the
+note of the highlight, `Note` changes that note, and `Remove` removes
+the highlight.
 
 An accessibility service, such as TalkBack, reads the text of the page,
 one paragraph at a time. Below the text, it finds the name of the part
@@ -114,8 +119,8 @@ document. The app saves the place and the size of the text at each turn
 of a page. A new size of the text or of the window keeps the first words
 of the page on the page.
 
-The app saves the place, the bookmarks and the highlights of each of
-the last 64 documents that you read. A document that you open again
+The app saves the place, the bookmarks, the highlights and the notes of
+each of the last 64 documents that you read. A document that you open again
 starts at its place. A bookmark of a book is a place in the text, so it
 stays with its words when the size of the text changes. A highlight is a
 range of the text in the same way.
@@ -171,7 +176,7 @@ the widths of the 14 standard fonts of PDF.
 | `pdfbook.fern` | The reader of a PDF file. Its worker makes the picture of one page for the size of the column, and the text of that page. It looks for the page of a search also. It keeps the place on the page. |
 | `doc.fern` | The document that the app shows: a book or a PDF file. The first bytes of a file tell which it is. |
 | `paint.fern` | The painter. It draws the glyphs, the lines, the rules and the pictures of a page on a frame. |
-| `shelf.fern` | The text that the app saves: the size of the text, and the place, the bookmarks and the highlights of each document. |
+| `shelf.fern` | The text that the app saves: the size of the text, and the place, the bookmarks, the highlights and the notes of each document. |
 | `control.fern` | The behaviour of the app on its events, with each call of the device in a `Device`. |
 | `app.fern` | The activity. It gives `control.fern` the device of the phone: the window, the fonts of the system, the intent and the files. |
 | `sample.fern` | The book that the app starts with: three chapters, a style sheet, a table of contents and a picture. |
@@ -250,7 +255,7 @@ the document moves it out of the app, and puts the new document in.
 
 `shelf.fern` reads and writes the saved text. The text has one record on
 each line: the size of the text, and then the identifier, the place,
-the bookmarks and the highlights of each document. `shelf.parse` gives
+the bookmarks, the highlights and the notes of each document. `shelf.parse` gives
 an empty shelf for a text that the module did not write.
 
 `word_at` of `book.fern` gives the range of the word at a place of the
@@ -282,7 +287,7 @@ documentation of `std/epub/page` has the time of each step.
 - The `unicode-range` of a font of a book, and a font with more than
   one weight in one file.
 - The patterns for hyphens of languages other than English.
-- Notes, and a selection of the text of a PDF file.
+- A selection of the text of a PDF file.
 - A choice of the theme. The app follows the theme of the system.
 - GIF, WebP and SVG pictures.
 - Text from the top to the bottom, and the layout of fixed pages.

@@ -446,8 +446,9 @@ pub function (d: Reading) rects(m: Room, g: book.Range): Rect[] {
 
 // The parts of the text of the open document that have a colour behind
 // them: the highlights with the colour `light`, and the selection with
-// the colour `pick`.
-pub struct Tints { lights: book.Range[], light: i32, picked: Option[book.Range], pick: i32 }
+// the colour `pick`. The highlights of `noted` have a line of the
+// colour `ink` below them.
+pub struct Tints { lights: book.Range[], light: i32, noted: book.Range[], ink: i32, picked: Option[book.Range], pick: i32 }
 
 function filled(f: draw.Frame, rects: Rect[], x: i32, y: i32, color: i32): void {
   for q in rects {
@@ -477,6 +478,12 @@ pub function (d: Reading) draw(f: draw.Frame, own painter: paint.Painter, x: i32
     Epub(r) => {
       for g in tints.lights {
         filled(f, d.rects(m, g), x, y, tints.light);
+      }
+      let line = (m.density as i32).max(1);
+      for g in tints.noted {
+        for q in d.rects(m, g) {
+          f.fill(x + q.x, y + q.y + q.height - line, q.width, line, tints.ink);
+        }
       }
       let ps = if (mark.passage >= 0) { d.passages(m) } else { [] };
       if (mark.passage >= 0 && mark.passage < ps.len()) {

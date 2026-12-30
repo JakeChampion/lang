@@ -22,7 +22,7 @@ func TestAndroidReadBook(t *testing.T) {
 }
 
 // shelf_test.fern checks the text that the app saves: the place, the
-// bookmarks and the highlights of each document. It checks also a text
+// bookmarks, the highlights and the notes of each document. It checks also a text
 // that the module did not write, the order of the bookmarks, and the
 // most documents.
 func TestAndroidReadShelf(t *testing.T) {
@@ -54,7 +54,8 @@ func TestAndroidReadPdfBook(t *testing.T) {
 // new size of the window, the links, the night theme, the items for an
 // accessibility service, the voice that reads the book, the bookmarks,
 // and the bar of a search with the keyboard of the system. It checks
-// also the selection of text with a long touch, and the highlights. It runs the app on a PDF file
+// also the selection of text with a long touch, the highlights and
+// their notes. It runs the app on a PDF file
 // also: its pages, its links, its outline, a page that is larger than
 // the column, its saved page, the voice, and a search. A page with much
 // work does not stop the app, and the voice waits for the text of such a

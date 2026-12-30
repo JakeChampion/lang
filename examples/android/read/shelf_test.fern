@@ -24,13 +24,13 @@ function marked(spine: i32, block: i32, byte: i32, label: string): shelf.Bookmar
 
 function lighted(spine: i32, block: i32, from: i32, last: i32, to: i32, label: string): shelf.Light {
   let range = book.Range { from: page.Place { block: block, at: from }, to: page.Place { block: last, at: to } };
-  return shelf.Light { spine: spine, range: range, label: label };
+  return shelf.Light { spine: spine, range: range, label: label, note: "" };
 }
 
 function lights(ls: shelf.Light[]): string {
   let out = "";
   for l in ls {
-    out += f"{l.spine}.{l.range.from.block}.{l.range.from.at}-{l.range.to.block}.{l.range.to.at} {l.label}|";
+    out += f"{l.spine}.{l.range.from.block}.{l.range.from.at}-{l.range.to.block}.{l.range.to.at} {l.label}" + (if (l.note == "") { "" } else { " (" + l.note + ")" }) + "|";
   }
   return out;
 }
@@ -97,7 +97,8 @@ function test_marks(): test.TestOutcome {
 
 // The highlights are in the order of the pages. A line with too few
 // numbers is no highlight, and a document has `MOST_LIGHTS` highlights
-// at most.
+// at most. A note is a line with the range of its highlight, after the
+// line of the highlight.
 function test_lights(): test.TestOutcome {
   let ls = shelf.lit(shelf.lit(shelf.lit([], lighted(1, 0, 9, 0, 12, "c")), lighted(0, 5, 0, 6, 2, "a\nb")), lighted(1, 0, 2, 0, 4, "b"));
   let odd = shelf.parse("fern-read 1\nbook b\nlight 1 2 3\nlight 1 2 3 4\nlight 1 2 3 x 5 no\nlight 0 1 2 3 4\nlight 0 0 0 0 9 some words\n");
@@ -105,7 +106,14 @@ function test_lights(): test.TestOutcome {
   for k in 0..shelf.MOST_LIGHTS + 5 {
     full = shelf.lit(full, lighted(k, 0, 0, 0, 1, "m"));
   }
+  let notes = shelf.noted(shelf.noted(ls, lighted(1, 0, 2, 0, 4, ""), " a note\nof two lines "), lighted(3, 0, 2, 0, 4, ""), "none");
+  let written = shelf.Shelf { zoom: 100, volumes: [shelf.Volume { id: "b", place: shelf.start(), marks: [], lights: notes }] }.text();
+  let read = shelf.parse("fern-read 1\nbook b\nnote 0 0 0 0 9 early\nlight 0 0 0 0 9 words\nnote 0 0 0 0 8 other\nnote 0 0 0 0 9 the note\n");
   return all_of([
+    test.assert_eq(lights(notes), "0.5.0-6.2 a b|1.0.2-0.4 b (a note of two lines)|1.0.9-0.12 c|"),
+    test.assert_contains(written, "light 1 0 2 0 4 b\nnote 1 0 2 0 4 a note of two lines\nlight 1 0 9 0 12 c\n"),
+    test.assert_eq(lights(shelf.parse(written).volumes[0].lights), lights(notes)),
+    test.assert_eq(lights(read.volumes[0].lights), "0.0.0-0.9 words (the note)|"),
     test.assert_eq(lights(ls), "0.5.0-6.2 a b|1.0.2-0.4 b|1.0.9-0.12 c|"),
     test.assert_eq(lights(odd.volumes[0].lights), "0.0.0-0.9 some words|0.1.2-3.4 |"),
     test.assert_eq(full.len(), shelf.MOST_LIGHTS),

@@ -125,7 +125,7 @@ function made_in(bytes: u8[], saved: string, night: boolean, patience: i32): Run
     access: (items: android.AccessItem[]): void => tree.set(items),
     say: (words: string): void => note(log, "say " + words),
     hush: (): void => note(log, "hush"),
-    show_keyboard: (field: string): void => note(log, "keyboard " + field),
+    show_keyboard: (field: string, action: i32): void => note(log, f"keyboard{if (action == android.ACTION_SEARCH) { "" } else { f" {action}" }} {field}"),
     hide_keyboard: (): void => note(log, "no keyboard"),
     set_field: (field: string): void => note(log, "field " + field),
     copy: (words: string): void => note(log, "copy " + words),
@@ -1284,7 +1284,7 @@ function test_select(): test.TestOutcome {
   let second = control.wait(r.app);
   r.clock.set(500i64);
   r = on(on(r, android.Tick), android.Vsync(0i64));
-  let word = f"{first} {second} {control.wait(r.app)} {read(r).starts_with("Selection: wrong|Copy the selection*|Highlight the selection*|Close the selection*|The keeper|")}";
+  let word = f"{first} {second} {control.wait(r.app)} {read(r).starts_with("Selection: wrong|Copy the selection*|Write a note*|Highlight the selection*|Close the selection*|The keeper|")}";
   let narrow = tint(r, 400, pick);
   let hidden = r.frame.pixel(10, 112) == paper;
   r = on(on(r, android.Touch(2, 500.0f32, 480.0f32)), android.Vsync(0i64));
@@ -1292,10 +1292,10 @@ function test_select(): test.TestOutcome {
   let more = f"{read(r).starts_with("Selection: " + words + "|")} {tint(r, 400, pick) > narrow} {tint(r, 480, pick) > narrow}";
   r = on(on(r, android.Touch(1, 500.0f32, 480.0f32)), android.Vsync(0i64));
   let bar = f"{where(r.app)} {hidden} {r.frame.pixel(10, 112) == paper} {in_window(r)}";
-  r = touched(r, 328, 50);
+  r = touched(r, 216, 50);
   let after = f"{read(r).starts_with("The keeper|")} {tint(r, 400, pick)} {where(r.app)}";
   let one = copies(r);
-  r = touched(lift(hold(r, 300, 400), 300, 720), 328, 50);
+  r = touched(lift(hold(r, 300, 400), 300, 720), 216, 50);
   return done(r, [
     test.assert_eq(word, "500 300 -1 true"),
     test.assert_true(narrow > 20 && narrow < 150),
@@ -1339,8 +1339,49 @@ function test_highlight(): test.TestOutcome {
     test.assert_ends_with(places, " entry 360,352 step 96"),
     test.assert_true(sign),
     test.assert_eq(back, "0:0/3"),
-    test.assert_starts_with(all, "Selection: wrong by much. Each evening it lost a little time, and each morning it had the time back again. She wound it on|Copy the selection*|Remove the highlight*|"),
+    test.assert_starts_with(all, "Selection: wrong by much. Each evening it lost a little time, and each morning it had the time back again. She wound it on|Copy the selection*|Write a note*|Remove the highlight*|"),
     test.assert_eq(f"{tint(r, 400, light)} {r.saved.get().contains("light ")} {read(r).starts_with("The keeper|")}", "0 false true"),
+  ]);
+}
+
+// `Note` of the bar of a selection makes a highlight and shows a field
+// with the keyboard of the system. The action key of the keyboard puts
+// the note in the saved text. The highlight then has a line below it,
+// and its row of the list shows the note. `Note` for that highlight
+// shows the field with the note, and a note of no text removes the
+// note. A touch of the page closes the field and keeps the note.
+function test_note(): test.TestOutcome {
+  let ink = paint.day().ink;
+  let light = "light 0 2 127 2 132 wrong\n";
+  let r = touched(lift(hold(shown(sample.book(), ""), 300, 400), 300, 400), 328, 50);
+  let field = f"{read(r).starts_with("Note: *|Close the note*|The keeper|")} {count(r.log, "keyboard 6 ")} {r.saved.get().ends_with(light)} {tint(r, 400, paint.day().pick) > 20}";
+  let plain = tint(r, 414, ink);
+  r = on(on(r, android.Text("a first\nnote")), android.Vsync(0i64));
+  let typed = read(r).starts_with("Note: a first\nnote*|Close the note*|");
+  r = on(on(r, android.TextAction(android.ACTION_DONE)), android.Vsync(0i64));
+  let saved = r.saved.get();
+  let line = f"{read(r).starts_with("The keeper|")} {count(r.log, "no keyboard")} {tint(r, 414, ink) - plain > 50}";
+  r = listed(r);
+  let rows = read(r);
+  r = lift(hold(touched(r, 300, 112 + 40), 300, 400), 300, 400);
+  let again = read(r);
+  r = touched(r, 328, 50);
+  let edit = f"{read(r).starts_with("Note: a first note*|Close the note*|")} {count(r.log, "keyboard 6 a first note")}";
+  r = key(key(key(key(key(r, 67), 67), 67), 67), 67);
+  r = touched(on(r, android.Char(33)), 650, 900);
+  let kept = f"{where(r.app)} {r.saved.get().ends_with(light + "note 0 2 127 2 132 a first!\n")} {count(r.log, "field a first!")}";
+  r = touched(lift(hold(r, 300, 400), 300, 400), 328, 50);
+  r = touched(on(r, android.Text(" ")), 664, 50);
+  return done(r, [
+    test.assert_eq(field, "true 1 true true"),
+    test.assert_true(typed),
+    test.assert_ends_with(saved, light + "note 0 2 127 2 132 a first note\n"),
+    test.assert_eq(line, "true 1 true"),
+    test.assert_contains(rows, "|Highlight: wrong. Note: a first note*|The keeper*|"),
+    test.assert_starts_with(again, "Selection: wrong. Note: a first note|Copy the selection*|Write a note*|Remove the highlight*|"),
+    test.assert_eq(edit, "true 1"),
+    test.assert_eq(kept, "0:0/3 true 1"),
+    test.assert_ends_with(r.saved.get(), light),
   ]);
 }
 
@@ -1363,7 +1404,7 @@ function test_select_rules(): test.TestOutcome {
   let left = f"{read(r).contains("Selection")} {r.log.get().contains("finish")}";
   r = lift(hold(r, 400, 150), 400, 150);
   let low = f"{read(r).starts_with("Selection: keeper|")} {r.tree.get()[1].y} {r.frame.pixel(10, 112) == paint.day().paper} {in_window(r)}";
-  r = touched(r, 328, 1200);
+  r = touched(r, 216, 1200);
   let copied = copies(r);
   draw.release(r.frame);
   let f = ticked(shown(fixture.file(), ""));
@@ -1434,6 +1475,7 @@ function main(): i32 {
   r = r.it("the saved bookmarks of a document", test_bookmarks_saved);
   r = r.it("a selection of text", test_select);
   r = r.it("a highlight of text", test_highlight);
+  r = r.it("the note of a highlight", test_note);
   r = r.it("the rules of a long touch", test_select_rules);
   r = r.it("the controls of a search", test_find_controls);
   r = r.it("a search with the keys of a hardware keyboard", test_find_keys);

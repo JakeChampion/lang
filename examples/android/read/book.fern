@@ -3,6 +3,7 @@
 // pages of `std/epub/page`.
 //
 // The module has no Android code, so the host tests it.
+import "core/cmp";
 import "std/css";
 import "std/epub";
 import "std/epub/flow";
@@ -594,6 +595,7 @@ pub function (r: Reading) sought(): Reading {
 // A part of the text of the open document: its first place, and the
 // place after its last character. A place is a block and a byte of the
 // text of the flow.
+@derive(cmp.Eq)
 pub struct Range { from: page.Place, to: page.Place }
 
 function earlier(a: page.Place, b: page.Place): boolean {

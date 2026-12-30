@@ -10,6 +10,7 @@
 //   at 2 7 789
 //   mark 2 7 789 The first words of the page
 //   light 2 7 789 7 812 The words of the highlight
+//   note 2 7 789 7 812 The note of that highlight
 //
 // A `book` line starts a document, and the lines after it are for that
 // document. The document that the person read last is first.
@@ -26,9 +27,10 @@ import "./book";
 pub struct Bookmark { mark: book.Mark, label: string }
 
 // A part of the text that the person marked with a colour: the document
-// of the spine, the range in it, and the start of its words. The text
-// has no line break.
-pub struct Light { spine: i32, range: book.Range, label: string }
+// of the spine, the range in it, and the start of its words. `note` is
+// what the person wrote about it, or "". The two texts have no line
+// break.
+pub struct Light { spine: i32, range: book.Range, label: string, note: string }
 
 // What the app saves for one document: the identifier of the document,
 // the place of the reader, and the bookmarks and the highlights in the
@@ -93,7 +95,21 @@ pub function lit(lights: Light[], l: Light): Light[] {
     at += 1;
   }
   let label = l.label.replace("\n", " ").trim().to_owned();
-  return lights.take(at).append(Light { ...l, label: label }).concat(lights.drop(at));
+  return lights.take(at).append(Light { ...l, label: label, note: one_line(l.note) }).concat(lights.drop(at));
+}
+
+function one_line(words: string): string {
+  return words.replace("\n", " ").trim().to_owned();
+}
+
+function same(a: Light, b: Light): boolean {
+  return a.spine == b.spine && a.range == b.range;
+}
+
+// `lights` with the note `note` for the highlight with the range of
+// `of`. A list with no such highlight stays as it is.
+pub function noted(lights: Light[], of: Light, note: string): Light[] {
+  return lights.map((l: Light): Light => if (same(l, of)) { Light { ...l, note: one_line(note) } } else { l });
 }
 
 // The place of the three numbers at the start of `words`, and the text
@@ -114,10 +130,24 @@ function light_of(from: book.Mark, rest: string): Option[Light] {
   let (block, after) = rest.split_once(" ")?;
   let (at, label) = after.split_once(" ").unwrap_or((after, ""));
   let to = page.Place { block: block.parse[i32]().ok()?, at: at.parse[i32]().ok()? };
-  return Some(Light { spine: from.spine, range: book.Range { from: from.place, to: to }, label: label.to_owned() });
+  return Some(Light { spine: from.spine, range: book.Range { from: from.place, to: to }, label: label.to_owned(), note: "" });
 }
 
-// `v` with the record of one line: a place, a bookmark or a highlight.
+// `v` with the record of a line for a highlight or for its note. The
+// line of a note has the range of its highlight, and a note with no
+// highlight is left out.
+function (v: Volume) with_light(kind: string, from: book.Mark, rest: string): Volume {
+  let Some(l) = light_of(from, rest) else {
+    return v;
+  };
+  if (kind == "light") {
+    return Volume { ...v, lights: lit(v.lights, l) };
+  }
+  return if (kind == "note") { Volume { ...v, lights: noted(v.lights, l, l.label) } } else { v };
+}
+
+// `v` with the record of one line: a place, a bookmark, a highlight or
+// a note.
 function (v: Volume) with_line(kind: string, rest: string): Volume {
   let Some((mark, label)) = place_of(rest) else {
     return v;
@@ -128,10 +158,7 @@ function (v: Volume) with_line(kind: string, rest: string): Volume {
   if (kind == "mark") {
     return Volume { ...v, marks: added(v.marks, Bookmark { mark: mark, label: label }) };
   }
-  if let Some(l) = light_of(mark, label) {
-    return if (kind == "light") { Volume { ...v, lights: lit(v.lights, l) } } else { v };
-  }
-  return v;
+  return v.with_light(kind, mark, label);
 }
 
 // The shelf of a saved text. A text that this module did not write is an
@@ -169,7 +196,11 @@ pub function (s: Shelf) text(): string {
       out += "mark " + numbers(b.mark) + " " + b.label + "\n";
     }
     for l in v.lights {
-      out += f"light {l.spine} {l.range.from.block} {l.range.from.at} {l.range.to.block} {l.range.to.at} {l.label}\n";
+      let range = f"{l.spine} {l.range.from.block} {l.range.from.at} {l.range.to.block} {l.range.to.at}";
+      out += "light " + range + " " + l.label + "\n";
+      if (l.note != "") {
+        out += "note " + range + " " + l.note + "\n";
+      }
     }
   }
   return out;

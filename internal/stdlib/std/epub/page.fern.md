@@ -44,7 +44,7 @@ A picture in a line is a glyph also. Its glyph number is negative: -1 is the pic
 
 `boxes(pages, k, block, from, to)` gives the rectangles of the page `k` that have a range of the bytes of `Flow.text` in one block. A program uses them to mark a text that a person looks for.
 
-`place_at(pages, k, x, y)` gives the place of the character at a point of the page `k`. A program uses it for the word that a person touches.
+`place_at(pages, k, x, y)` gives the place of the character at a point of the page `k`. A program uses it for the word that a person touches. Two places are equal with `==` when they have the same block and the same byte.
 
 `words(pages, row)` gives the text of a row, for a search and for a program that reads the page aloud.
 
@@ -1280,6 +1280,7 @@ pub struct Row { block: i32, line: i32, x: i32, y: i32, width: i32, height: i32,
 
 // A place in a book: a block, and a byte of `Flow.text` in the block, or
 // -1 for a block with no text.
+@derive(cmp.Eq)
 pub struct Place { block: i32, at: i32 }
 ```
 
@@ -1826,6 +1827,7 @@ pub function (s: Shaped) place_at(p: Pages, k: i32, x: i32, y: i32): Option[Plac
 ```fern
 <<*>>=
 // This module puts the blocks of a content document of a book on pages.
+import "core/cmp";
 import "std/bidi";
 import "std/css";
 import "std/epub/flow";

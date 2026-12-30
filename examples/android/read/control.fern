@@ -22,8 +22,9 @@ import "./shelf";
 // app opened. `browse` shows a link in a different app. `access` gives
 // the items of the screen to an accessibility service. `say` reads a text
 // aloud, and `hush` stops the voice. `show_keyboard` shows the keyboard
-// of the system for a field with the text that it gets, and
-// `hide_keyboard` hides that keyboard. `set_field` gives that field a
+// of the system for a field with the text that it gets, and with the
+// action key of the number that it gets. `hide_keyboard` hides that
+// keyboard. `set_field` gives that field a
 // new text. `night` tells
 // that the system uses the dark theme. `load` gives the text that `save`
 // got last, or "". `patience` is the time in milliseconds that the app
@@ -40,7 +41,7 @@ pub struct Device {
   access: (android.AccessItem[]) => void,
   say: (string) => void,
   hush: () => void,
-  show_keyboard: (string) => void,
+  show_keyboard: (string, i32) => void,
   hide_keyboard: () => void,
   set_field: (string) => void,
   // Puts a text on the clipboard.
@@ -115,13 +116,15 @@ const KEY_PAGE_DOWN: i32 = 93;
 struct Finger { down: boolean, x: f32, y: f32, top: i32, corner: (i32, i32), moved: boolean, since: i64, held: boolean }
 
 // The parts of the screen that show above the page. `Find` is the bar
-// of a search, and `Select` is the bar of a selection of text.
+// of a search, and `Select` is the bar of a selection of text. `Note`
+// is the bar with the field of the note of a highlight.
 @derive(cmp.Eq)
 pub enum Layer {
   Page,
   Bar,
   Find,
   Select,
+  Note,
   Contents,
 }
 
@@ -172,7 +175,7 @@ pub struct App {
   // Why the app shows no book, or "".
   problem: string,
   layer: Layer,
-  // The text of the field of the search.
+  // The text of the field of the search or of a note.
   query: string,
   // The first row of pixels of the table of contents that shows.
   scroll: i32,
@@ -408,14 +411,27 @@ function turned(own a: App): App {
   return ask(a);
 }
 
+// The app with no selection. A note in the field of the bar goes in the
+// saved text first.
+function note_kept(own a: App): App {
+  if (a.layer != Note) {
+    return App { ...a, layer: Page, picked: None, anchor: None };
+  }
+  a.dev.hide_keyboard();
+  let lights = if let Some(l) = a.light() { shelf.noted(a.lights, l, a.query) } else { a.lights };
+  let after = App { ...a, lights: lights, layer: Page, picked: None, anchor: None, query: "" };
+  kept(after);
+  return after;
+}
+
 // The app at the next page for `forward`, or at the page before. A turn
-// of the page closes a selection.
+// of the page closes a selection and a note.
 function moved(own a: App, forward: boolean): App {
   if (a.reader.is_none()) {
     return a;
   }
-  if (a.layer == Select) {
-    a = App { ...a, layer: Page, picked: None };
+  if (a.layer == Select || a.layer == Note) {
+    a = note_kept(a);
   }
   a = turned(changed(a, (own r: doc.Reading): doc.Reading => if (forward) { r.next() } else { r.previous() }));
   return if (a.aloud >= 0) { reading(a, 0) } else { a };
@@ -501,16 +517,27 @@ function (a: App) spine(): i32 {
   return 0;
 }
 
-// True when a highlight has a part of the range `g` of the open
-// document.
-function (a: App) lit(g: book.Range): boolean {
+// The first highlight that has a part of the selection.
+function (a: App) light(): Option[shelf.Light] {
+  let g = a.picked?;
   let spine = a.spine();
   for l in a.lights {
     if (l.spine == spine && book.overlap(l.range, g)) {
-      return true;
+      return Some(l);
     }
   }
-  return false;
+  return None;
+}
+
+// The text of the bar of a selection: the note of its highlight, or the
+// text of the selection on one line.
+function (a: App) pick_text(): string {
+  if let Some(l) = a.light() {
+    if (l.note != "") {
+      return l.note;
+    }
+  }
+  return a.words().replace("\n", " ").to_owned();
 }
 
 // The text of the selection, or "".
@@ -525,15 +552,20 @@ function (a: App) words(): string {
 }
 
 // The buttons of the bar of a selection from the right edge of the
-// window: the end of the selection, a highlight for its text, and a
-// copy of its text. A selection with a part in a highlight has `Remove`
-// in the place of `Highlight`.
+// window: the end of the selection, a highlight for its text, a note
+// for that highlight, and a copy of its text. A selection with a part
+// in a highlight has `Remove` in the place of `Highlight`.
 function (a: App) pick_buttons(w: i32): Button[] {
   let size = a.dp(BAR);
   let right = w - a.right;
-  let lit = if let Some(g) = a.picked { a.lit(g) } else { false };
-  let out = with_button(with_button([], right, ITEM_PICK_DONE, "Done", size), right, ITEM_LIGHT, if (lit) { "Remove" } else { "Highlight" }, size * 2);
-  return with_button(out, right, ITEM_COPY, "Copy", size);
+  let label = if (a.light().is_some()) { "Remove" } else { "Highlight" };
+  let out = with_button(with_button([], right, ITEM_PICK_DONE, "Done", size), right, ITEM_LIGHT, label, size * 2);
+  return with_button(with_button(out, right, ITEM_NOTE, "Note", size), right, ITEM_COPY, "Copy", size);
+}
+
+// The button of the bar of a note: the end of the note.
+function (a: App) note_buttons(w: i32): Button[] {
+  return with_button([], w - a.right, ITEM_NOTE_DONE, "Done", a.dp(BAR));
 }
 
 // The buttons of the bar that shows.
@@ -541,6 +573,7 @@ function (a: App) bar(w: i32): Button[] {
   return match (a.layer) {
     Find => a.find_buttons(w),
     Select => a.pick_buttons(w),
+    Note => a.note_buttons(w),
     Page => a.buttons(w),
     Bar => a.buttons(w),
     Contents => a.buttons(w),
@@ -576,9 +609,12 @@ function (a: App) on_bar(y: i32): boolean {
   return if (top == a.top) { y < top + a.dp(BAR) } else { y >= top };
 }
 
-// The text of the field of the search, or what the field is for.
+// The text of the field of the bar, or what the field is for.
 function (a: App) field(): string {
-  return if (a.query == "") { "Find in the text" } else { a.query };
+  if (a.query != "") {
+    return a.query;
+  }
+  return if (a.layer == Note) { "Write a note" } else { "Find in the text" };
 }
 
 // What the search does, for the line below the page, or "".
@@ -668,16 +704,20 @@ function (a: App) ribbon(f: draw.Frame, right: i32): void {
 }
 
 // The colours behind the text of the open page: the highlights of the
-// open document, and the selection.
+// open document, and the selection. A highlight with a note has a line
+// below it.
 function (a: App) tints(): doc.Tints {
   let spine = a.spine();
   let lights: book.Range[] = [];
+  let noted: book.Range[] = [];
   for l in a.lights {
     if (l.spine == spine) {
       lights = lights.append(l.range);
+      noted = if (l.note == "") { noted } else { noted.append(l.range) };
     }
   }
-  return doc.Tints { lights: lights, light: a.theme.light, picked: if (a.layer == Select) { a.picked } else { None }, pick: a.theme.pick };
+  let picked = if (a.layer == Select || a.layer == Note) { a.picked } else { None };
+  return doc.Tints { lights: lights, light: a.theme.light, noted: noted, ink: a.theme.ink, picked: picked, pick: a.theme.pick };
 }
 
 // Draws the page of the reader, or the problem, and the line below it.
@@ -716,8 +756,9 @@ function (a: App) bar_ground(f: draw.Frame, top: i32): void {
 }
 
 // Draws the bar with its buttons. The bar has the title of the book.
-// The bar of a search has the text of its field, and the bar of a
-// selection has the start of its text.
+// The bar of a search and the bar of a note have the text of their
+// field. The bar of a selection has the note of its highlight, or the
+// start of its text.
 function with_bar(own a: App, f: draw.Frame): App {
   let size = a.dp(BAR);
   let top = a.bar_top(f.height);
@@ -730,13 +771,13 @@ function with_bar(own a: App, f: draw.Frame): App {
   }
   let from = a.left + a.dp(SIDE);
   let room = buttons[buttons.len() - 1].x - from - a.dp(8);
-  if (a.layer == Find) {
+  if (a.layer == Find || a.layer == Note) {
     let color = if (a.query == "") { a.quiet() } else { ink };
     let field = a.field();
     return a.written(f, field, 400, 17, from, base, room, color);
   }
   if (a.layer == Select) {
-    let words = a.words().replace("\n", " ").to_owned();
+    let words = a.pick_text();
     let quiet = a.quiet();
     return a.written(f, words, 400, 17, from, base, room, quiet);
   }
@@ -778,8 +819,9 @@ function (a: App) list_top(): i32 {
 // The row `k` of the list above which the table of contents shows: its
 // text, how far its text is from the left edge in steps, and whether
 // its text is bold. The bookmarks are first, and the bookmarks of the
-// open page are bold. The highlights follow. The entries of the table
-// of contents are last, and `here` is the entry of the open page.
+// open page are bold. The highlights follow, and a highlight with a
+// note shows its note. The entries of the table of contents are last,
+// and `here` is the entry of the open page.
 function (a: App) row(r: doc.Reading, k: i32, here: i32): (string, i32, boolean) {
   let n = a.marks.len();
   if (k < n) {
@@ -787,7 +829,8 @@ function (a: App) row(r: doc.Reading, k: i32, here: i32): (string, i32, boolean)
   }
   let m = a.kept_rows();
   if (k < m) {
-    return (a.lights[k - n].label, 1, false);
+    let l = a.lights[k - n];
+    return (if (l.note == "") { l.label } else { l.note }, 1, false);
   }
   let p = r.entry_at(k - m);
   return (p.title, p.depth.min(4), k - m == here);
@@ -852,6 +895,7 @@ pub function picture(own a: App, f: draw.Frame): App {
     Select => if (a.finger.down) {
       with_page(a, f)
     } else { with_bar(with_page(a, f), f) },
+    Note => with_bar(with_page(a, f), f),
     Page => with_page(a, f),
   };
 }
@@ -894,6 +938,12 @@ const ITEM_LIGHT: i32 = 16;
 const ITEM_PICK_DONE: i32 = 17;
 
 const ITEM_PICK_TEXT: i32 = 18;
+
+const ITEM_NOTE: i32 = 19;
+
+const ITEM_NOTE_TEXT: i32 = 20;
+
+const ITEM_NOTE_DONE: i32 = 21;
 
 const ITEM_TEXT: i32 = 100;
 
@@ -949,17 +999,35 @@ function (a: App) foot_items(): android.AccessItem[] {
 
 // What an accessibility service reads for the button `id` of a bar.
 function (a: App) label_of(id: i32): string {
-  let labels = [(ITEM_CONTENTS, "Contents"), (ITEM_LARGER, "Larger text"), (ITEM_SMALLER, "Smaller text"), (ITEM_FIND, "Find"), (ITEM_FIND_DONE, "Close the search"), (ITEM_COPY, "Copy the selection"), (ITEM_PICK_DONE, "Close the selection"), (ITEM_FIND_NEXT, "Next page with the text"), (ITEM_FIND_BEFORE, "Page before with the text")];
+  let labels = [(ITEM_CONTENTS, "Contents"), (ITEM_LARGER, "Larger text"), (ITEM_SMALLER, "Smaller text"), (ITEM_FIND, "Find"), (ITEM_FIND_DONE, "Close the search"), (ITEM_COPY, "Copy the selection"), (ITEM_PICK_DONE, "Close the selection"), (ITEM_NOTE, "Write a note"), (ITEM_NOTE_DONE, "Close the note"), (ITEM_FIND_NEXT, "Next page with the text"), (ITEM_FIND_BEFORE, "Page before with the text")];
   for l in labels {
     if (l.0 == id) {
       return l.1;
     }
   }
   if (id == ITEM_LIGHT) {
-    let lit = if let Some(g) = a.picked { a.lit(g) } else { false };
-    return if (lit) { "Remove the highlight" } else { "Highlight the selection" };
+    return if (a.light().is_some()) { "Remove the highlight" } else { "Highlight the selection" };
   }
   return if (a.aloud >= 0) { "Stop the voice" } else { "Read aloud" };
+}
+
+// The item of the left part of the bar that shows: the field of a
+// search or of a note, or the text of a selection with the note of its
+// highlight. The item is `width` wide, with its corner at (x, top).
+function (a: App) field_items(x: i32, top: i32, width: i32): android.AccessItem[] {
+  let size = a.dp(BAR);
+  if (a.layer == Find) {
+    return [item(ITEM_FIND_TEXT, x, top, width, size, "Find: " + a.query, android.ACCESS_CLICK)];
+  }
+  if (a.layer == Note) {
+    return [item(ITEM_NOTE_TEXT, x, top, width, size, "Note: " + a.query, android.ACCESS_CLICK)];
+  }
+  if (a.layer != Select) {
+    return [];
+  }
+  let note = if let Some(l) = a.light() { l.note } else { "" };
+  let words = "Selection: " + a.words().replace("\n", " ");
+  return [item(ITEM_PICK_TEXT, x, top, width, size, if (note == "") { words } else { words + ". Note: " + note }, 0)];
 }
 
 // The buttons of the bar that shows, from the left. The field of a
@@ -972,12 +1040,7 @@ function (a: App) bar_items(): android.AccessItem[] {
   let (_, h) = a.dev.size(a.window);
   let top = a.bar_top(h);
   let out: android.AccessItem[] = [];
-  if (a.layer == Find) {
-    out = out.append(item(ITEM_FIND_TEXT, from, top, bs[bs.len() - 1].x - from, size, "Find: " + a.query, android.ACCESS_CLICK));
-  }
-  if (a.layer == Select) {
-    out = out.append(item(ITEM_PICK_TEXT, from, top, bs[bs.len() - 1].x - from, size, "Selection: " + a.words().replace("\n", " "), 0));
-  }
+  out = out.concat(a.field_items(from, top, bs[bs.len() - 1].x - from));
   for k in 0..bs.len() {
     let b = bs[bs.len() - 1 - k];
     out = out.append(item(b.id, b.x, top, b.width, size, a.label_of(b.id), android.ACCESS_CLICK));
@@ -985,13 +1048,18 @@ function (a: App) bar_items(): android.AccessItem[] {
   return out;
 }
 
-// What an accessibility service reads before the text of the row `k` of
-// the list.
-function (a: App) row_kind(k: i32): string {
-  if (k < a.marks.len()) {
-    return "Bookmark: ";
+// What an accessibility service reads for the row `k` of the list.
+function (a: App) row_name(r: doc.Reading, k: i32): string {
+  let (words, _, _) = a.row(r, k, -1);
+  let n = a.marks.len();
+  if (k < n) {
+    return "Bookmark: " + words;
   }
-  return if (k < a.kept_rows()) { "Highlight: " } else { "" };
+  if (k >= a.kept_rows()) {
+    return words;
+  }
+  let l = a.lights[k - n];
+  return "Highlight: " + l.label + (if (l.note == "") { "" } else { ". Note: " + l.note });
 }
 
 // The title, the button for a bookmark, and the bookmarks, the
@@ -1010,8 +1078,7 @@ function (a: App) entry_items(): android.AccessItem[] {
   for k in 0..a.kept_rows() + r.entry_count() {
     let top = a.list_top() + k * row - a.scroll;
     if (top >= a.list_top() && top + row <= h) {
-      let (words, _, _) = a.row(r, k, -1);
-      let name = a.row_kind(k) + words;
+      let name = a.row_name(r, k);
       out = out.append(item(ITEM_ENTRY + k, x, top, wide, row, name, android.ACCESS_CLICK));
     }
   }
@@ -1026,6 +1093,7 @@ function (a: App) items(): android.AccessItem[] {
     Bar => a.bar_items().concat(a.text_items()).concat(a.foot_items()),
     Find => a.bar_items().concat(a.text_items()).concat(a.foot_items()),
     Select => a.bar_items().concat(a.text_items()).concat(a.foot_items()),
+    Note => a.bar_items().concat(a.text_items()).concat(a.foot_items()),
     Page => a.text_items().concat(a.foot_items()),
   };
 }
@@ -1046,10 +1114,10 @@ function drawn(own a: App): App {
 }
 
 // A touch of the bar at `x`: the button there does its work. A touch of
-// the field of a search shows the keyboard.
+// the field of a search or of a note shows the keyboard.
 function bar_tap(own a: App, x: i32): App {
   let (w, _) = a.dev.size(a.window);
-  let id = if (a.layer == Find) { ITEM_FIND_TEXT } else { 0 };
+  let id = if (a.layer == Find) { ITEM_FIND_TEXT } else if (a.layer == Note) { ITEM_NOTE_TEXT } else { 0 };
   let found = false;
   for b in a.bar(w) {
     if (!found && x >= b.x) {
@@ -1203,7 +1271,7 @@ function find_pressed(own a: App, id: i32): App {
     if (a.reader.is_none()) {
       return a;
     }
-    a.dev.show_keyboard(a.query);
+    a.dev.show_keyboard(a.query, android.ACTION_SEARCH);
     return ask(App { ...a, layer: Find });
   }
   if (id == ITEM_FIND_NEXT || id == ITEM_FIND_BEFORE) {
@@ -1212,9 +1280,15 @@ function find_pressed(own a: App, id: i32): App {
   return if (id == ITEM_FIND_DONE) { unsought(a) } else { a };
 }
 
-// The app with no selection.
+// The app with no selection, and with the note of the field of the bar
+// in the saved text.
 function unpicked(own a: App): App {
-  return ask(App { ...a, layer: Page, picked: None, anchor: None });
+  return ask(note_kept(a));
+}
+
+// The highlights of the app with a highlight for the selection `g`.
+function (a: App) lit(g: book.Range): shelf.Light[] {
+  return shelf.lit(a.lights, shelf.Light { spine: a.spine(), range: g, label: doc.brief(a.words()), note: "" });
 }
 
 // The highlights of the app after a press of `Highlight` or of `Remove`
@@ -1222,15 +1296,31 @@ function unpicked(own a: App): App {
 // part of the selection.
 function (a: App) relit(g: book.Range): shelf.Light[] {
   let spine = a.spine();
-  if (a.lit(g)) {
-    return a.lights.filter((l: shelf.Light): boolean => l.spine != spine || !book.overlap(l.range, g));
+  if (a.light().is_none()) {
+    return a.lit(g);
   }
-  return shelf.lit(a.lights, shelf.Light { spine: spine, range: g, label: doc.brief(a.words()) });
+  return a.lights.filter((l: shelf.Light): boolean => l.spine != spine || !book.overlap(l.range, g));
+}
+
+// The app with the field of a note for the selection `g`, and with the
+// keyboard of the system. A selection with no highlight gets one. The
+// field starts with the note that the highlight has.
+function noting(own a: App, g: book.Range): App {
+  if (a.light().is_none()) {
+    a = App { ...a, lights: a.lit(g) };
+    kept(a);
+  }
+  let Some(l) = a.light() else {
+    return unpicked(a);
+  };
+  a.dev.show_keyboard(l.note, android.ACTION_DONE);
+  return ask(App { ...a, layer: Note, picked: Some(l.range), query: l.note });
 }
 
 // A press of the item `id` of the bar of a selection. `Copy` puts the
-// text on the clipboard, and the highlights go in the saved text. Each
-// button closes the selection.
+// text on the clipboard, and the highlights go in the saved text.
+// `Note` shows the field of a note, and each other button closes the
+// selection.
 function pick_pressed(own a: App, id: i32): App {
   let Some(g) = a.picked else {
     return unpicked(a);
@@ -1238,6 +1328,9 @@ function pick_pressed(own a: App, id: i32): App {
   if (id == ITEM_COPY) {
     a.dev.copy(a.words());
     return unpicked(a);
+  }
+  if (id == ITEM_NOTE) {
+    return noting(a, g);
   }
   if (id != ITEM_LIGHT) {
     return if (id == ITEM_PICK_DONE) { unpicked(a) } else { a };
@@ -1247,10 +1340,23 @@ function pick_pressed(own a: App, id: i32): App {
   return unpicked(after);
 }
 
+// A press of the item `id` of the bar of a note. `Done` puts the note
+// in the saved text, and the field shows the keyboard again.
+function note_pressed(own a: App, id: i32): App {
+  if (id == ITEM_NOTE_TEXT) {
+    a.dev.show_keyboard(a.query, android.ACTION_DONE);
+    return a;
+  }
+  return if (id == ITEM_NOTE_DONE) { unpicked(a) } else { a };
+}
+
 // A press of the button `id` of a bar.
 function pressed(own a: App, id: i32): App {
   if (a.layer == Select) {
     return pick_pressed(a, id);
+  }
+  if (a.layer == Note) {
+    return note_pressed(a, id);
   }
   if (id == ITEM_CONTENTS) {
     return ask(App { ...a, layer: Contents, scroll: 0 });
@@ -1262,12 +1368,13 @@ function pressed(own a: App, id: i32): App {
 }
 
 // A click of an accessibility service on the line below the page. It
-// closes a search or a selection. If not, it shows or hides the bar.
+// closes a search, a selection or a note. If not, it shows or hides the
+// bar.
 function place_pressed(own a: App): App {
   if (a.layer == Find) {
     return unsought(a);
   }
-  if (a.layer == Select) {
+  if (a.layer == Select || a.layer == Note) {
     return unpicked(a);
   }
   return ask(App { ...a, layer: if (a.layer == Page) { Bar } else { Page } });
@@ -1298,6 +1405,9 @@ function tapped(own a: App, x: i32, y: i32): App {
       bar_tap(a, x)
     } else { page_tap(a, x, y) },
     Select => if (a.on_bar(y)) {
+      bar_tap(a, x)
+    } else { unpicked(a) },
+    Note => if (a.on_bar(y)) {
       bar_tap(a, x)
     } else { unpicked(a) },
     Page => page_tap(a, x, y),
@@ -1462,7 +1572,7 @@ function back(own a: App): App {
   if (a.layer == Find) {
     return unsought(a);
   }
-  if (a.layer == Select) {
+  if (a.layer == Select || a.layer == Note) {
     return unpicked(a);
   }
   if (a.layer != Page) {
@@ -1482,11 +1592,18 @@ function keyed(own a: App, q: string): App {
   return ask(App { ...a, query: q });
 }
 
-// A key that goes down while a search shows. The Enter key starts the
-// search, and the delete key removes the last character of the field.
+// The action of the field of the bar: a search starts, or a note goes
+// in the saved text.
+function entered_field(own a: App): App {
+  return if (a.layer == Note) { unpicked(a) } else { sought(a, 0) };
+}
+
+// A key that goes down while the field of a search or of a note shows.
+// The Enter key does the action of the field, and the delete key
+// removes the last character of the field.
 function find_key(own a: App, code: i32): App {
   if (code == KEY_ENTER) {
-    return sought(a, 0);
+    return entered_field(a);
   }
   if (code == KEY_DEL && a.query != "") {
     let cs = a.query.chars();
@@ -1495,10 +1612,10 @@ function find_key(own a: App, code: i32): App {
   return if (code == KEY_BACK) { back(a) } else { a };
 }
 
-// A key of a keyboard and a volume key turn the page. While a search
-// shows, the keys are for its field.
+// A key of a keyboard and a volume key turn the page. While the field
+// of a search or of a note shows, the keys are for the field.
 function key_down(own a: App, code: i32): App {
-  if (a.layer == Find) {
+  if (a.layer == Find || a.layer == Note) {
     return find_key(a, code);
   }
   let turn = a.turn_of(code);
@@ -1578,11 +1695,11 @@ pub function closed(own a: App): void {
   let _ = shut(a);
 }
 
-// An event of a keyboard for the field of the search. The action key of
-// the keyboard of the system starts the search. A key of a hardware
-// keyboard types its character.
+// An event of a keyboard for the field of a search or of a note. The
+// action key of the keyboard of the system does the action of the
+// field. A key of a hardware keyboard types its character.
 function text_step(own a: App, e: android.Event): App {
-  if (a.layer != Find) {
+  if (a.layer != Find && a.layer != Note) {
     return a;
   }
   match (e) {
@@ -1594,7 +1711,7 @@ function text_step(own a: App, e: android.Event): App {
       return if (c < 32 || c == 127) { a } else { keyed(a, q) };
     },
     android.TextAction(_) => {
-      return sought(a, 0);
+      return entered_field(a);
     },
     _ => {
       return a;
