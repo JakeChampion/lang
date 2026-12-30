@@ -23,6 +23,9 @@ number to a symbol of no width, so that case has no such check. For a
 refinement region, PDFium takes the whole page as the reference, so the
 case with a region of a part of the page has no such check.
 
+The script has patterns and a grid of their numbers for a halftone
+region. PDFium gives the same pixels for each of those cases.
+
 A case of data that is not valid has the error of the module, and no
 page. The encoder makes such data from a list of symbols that is longer
 than the list of the dictionary.
@@ -147,8 +150,9 @@ def places(template, at):
     return [(-1, 0), (-2, 0), (-3, 0), (-4, 0), at[0], (1, -1), (0, -1), (-1, -1), (-2, -1), (-3, -1)]
 
 
-def generic(enc, cx, rows, template, at=None, typical=False):
-    """Encode the rows of a page as a generic region."""
+def generic(enc, cx, rows, template, at=None, typical=False, skip=None):
+    """Encode the rows of a page as a generic region. The code has no
+    bit for a pixel with a 1 in `skip`, and such a pixel is 0."""
     at = at or NOMINAL[template]
     around = places(template, at)
     width = len(rows[0])
@@ -165,6 +169,9 @@ def generic(enc, cx, rows, template, at=None, typical=False):
             if same:
                 continue
         for x in range(width):
+            if skip is not None and skip[y][x]:
+                assert row[x] == 0
+                continue
             context = 0
             for bit, (dx, dy) in enumerate(around):
                 context |= pixel(x + dx, y + dy) << bit
@@ -548,6 +555,95 @@ def open_segment(number, page, rows, with_mmr):
     return segment(number, 38, page, region(len(rows[0]), len(rows)) + code + struct.pack('>I', len(rows)), length=0xffffffff)
 
 
+def pattern_dictionary(number, patterns, template=0, with_mmr=False):
+    """A pattern dictionary segment with the bitmaps `patterns`, which
+    have one size. The code is one generic region with the patterns
+    from left to right."""
+    width, height = len(patterns[0][0]), len(patterns[0])
+    rows = [[v for p in patterns for v in p[y]] for y in range(height)]
+    if with_mmr:
+        code = mmr(rows)
+    else:
+        enc = Encoder()
+        generic(enc, contexts(1 << 16), rows, template, [(-width, 0)] + NOMINAL[template][1:])
+        code = enc.flush()
+    flags = (1 if with_mmr else 0) | template << 1
+    return segment(number, 16, 0, bytes([flags, width, height]) + struct.pack('>I', len(patterns) - 1) + code)
+
+
+def cell(grid, m, n):
+    """The column and the row of the pattern of the row `m` and the
+    column `n` of a grid. `grid` is (x, y, dx, dy): the place of the
+    first pattern and the vector between two patterns of a row, in
+    units of 1/256 of a pixel."""
+    x, y, dx, dy = grid
+    return (x + m * dy + n * dx) >> 8, (y + m * dx - n * dy) >> 8
+
+
+def outside(width, height, pattern, grid, m, n):
+    """The pattern of a place of the grid has no pixel in the region."""
+    x, y = cell(grid, m, n)
+    return x + len(pattern[0]) <= 0 or x >= width or y + len(pattern) <= 0 or y >= height
+
+
+def halftone_segment(number, page, width, height, values, patterns, refers, grid, template=0, with_mmr=False, skip=False,
+                     op=0, fill=0, x=0, y=0, region_op=0, kind=22):
+    """A halftone region segment. `values` has the number of a pattern
+    for each place of the grid. With `skip`, the code has no bits for a
+    place whose pattern has no pixel in the region."""
+    count = max(1, id_length(len(patterns)))
+    mask = None
+    if skip:
+        mask = [[1 if outside(width, height, patterns[0], grid, m, n) else 0 for n in range(len(row))] for m, row in enumerate(values)]
+        values = [[0 if hidden else v for v, hidden in zip(row, hides)] for row, hides in zip(values, mask)]
+    planes = [[[(v ^ v >> 1) >> j & 1 for v in row] for row in values] for j in reversed(range(count))]
+    if with_mmr:
+        code = b''.join(mmr(plane) for plane in planes)
+    else:
+        enc = Encoder()
+        cx = contexts(1 << 16)
+        for plane in planes:
+            generic(enc, cx, plane, template, skip=mask)
+        code = enc.flush()
+    flags = (1 if with_mmr else 0) | template << 1 | (8 if skip else 0) | op << 4 | fill << 7
+    head = region(width, height, x, y, region_op) + bytes([flags]) + struct.pack('>IIiiHH', len(values[0]), len(values), *grid)
+    return segment(number, kind, page, head + code, refers=refers)
+
+
+def halftone_rows(width, height, values, patterns, grid, op=0, fill=0):
+    """The pixels of a halftone region. A number above the last pattern
+    gives the last pattern."""
+    out = [[fill] * width for _ in range(height)]
+    for m, row in enumerate(values):
+        for n, v in enumerate(row):
+            x, y = cell(grid, m, n)
+            for j, line in enumerate(patterns[min(v, len(patterns) - 1)]):
+                for i, d in enumerate(line):
+                    if 0 <= y + j < height and 0 <= x + i < width:
+                        o = out[y + j][x + i]
+                        out[y + j][x + i] = [o | d, o & d, o ^ d, 1 - (o ^ d), d][op]
+    return out
+
+
+def screens(width, height, count, seed):
+    """`count` patterns of one size. Each pattern has more black pixels
+    than the pattern before it."""
+    r = random.Random(seed)
+    order = list(range(width * height))
+    r.shuffle(order)
+    out = []
+    for k in range(count):
+        most = k * width * height // max(1, count - 1)
+        out.append([[1 if order[y * width + x] < most else 0 for x in range(width)] for y in range(height)])
+    return out
+
+
+def shades(width, height, count, seed):
+    """A grid of numbers below `count`: a slope with some noise."""
+    r = random.Random(seed)
+    return [[min(count - 1, max(0, (m + n) * count // (width + height) + r.randrange(-1, 2))) for n in range(width)] for m in range(height)]
+
+
 def noise(width, height, seed):
     r = random.Random(seed)
     return [[1 if (x * y) % 7 < 2 or r.random() < 0.1 else 0 for x in range(width)] for y in range(height)]
@@ -642,7 +738,7 @@ def cases():
     add('a file in the random-access organization', name + b'\0\0\0\0\1' + heads + b''.join(d for _, _, d in parts), rows, False)
     second = segment(5, 48, 2, page_info(8, 8)) + generic_segment(6, 2, noise(8, 8, 3)) + segment(7, 49, 2, b'')
     add('two pages', whole(rows, generic_segment(1, 1, rows)) + second, rows, False)
-    return out + text_cases() + refined_cases()
+    return out + text_cases() + refined_cases() + halftone_cases()
 
 
 def text_cases():
@@ -844,6 +940,75 @@ def refined_cases():
     none = refined_dictionary(2, symbols, [([], changed(symbols[0], 61))], (1,))
     out.append(('a dictionary with refinement and a symbol of no instances',
                 whole(blank, dictionary + none + text_segment(3, 1, width, height, [(2, 2, 0)], symbols[:1], (2,))), bad))
+    return out
+
+
+def halftone_cases():
+    out = []
+
+    def add(name, data, rows, checked=True):
+        if checked:
+            try:
+                got = pdfium_rows(data, len(rows[0]), len(rows))
+            except Exception as e:
+                raise SystemExit('%s: PDFium gives no image: %s' % (name, e))
+            assert got == rows, name
+        out.append((name, data, rows))
+
+    width, height = 72, 52
+    blank = [[0] * width for _ in range(height)]
+    square = (0, 0, 4 << 8, 0)
+    patterns = screens(4, 4, 16, 7)
+    values = shades(18, 13, 16, 8)
+    rows = halftone_rows(width, height, values, patterns, square)
+    for template in range(4):
+        body = pattern_dictionary(1, patterns, template) + halftone_segment(2, 1, width, height, values, patterns, (1,), square, template)
+        add('a halftone region with the template %d' % template, whole(blank, body), rows)
+    body = pattern_dictionary(1, patterns, with_mmr=True) + halftone_segment(2, 1, width, height, values, patterns, (1,), square)
+    add('a pattern dictionary with MMR data', whole(blank, body), rows)
+    body = pattern_dictionary(1, patterns) + halftone_segment(2, 1, width, height, values, patterns, (1,), square, with_mmr=True)
+    add('a halftone region with MMR data', whole(blank, body), rows)
+    add('a halftone region of the lossless type',
+        whole(blank, pattern_dictionary(1, patterns) + halftone_segment(2, 1, width, height, values, patterns, (1,), square, kind=23)), rows)
+
+    # A grid at an angle. Some of its patterns have no pixel in the
+    # region.
+    slope = (-3 << 8, 9 << 8, 1200, 500)
+    wide = screens(5, 5, 9, 9)
+    tilted = shades(17, 15, 9, 10)
+    rows = halftone_rows(width, height, tilted, wide, slope)
+    for skip in (False, True):
+        name = 'a halftone region with a grid at an angle' + (' and no code for the hidden patterns' if skip else '')
+        body = pattern_dictionary(1, wide, 1) + halftone_segment(2, 1, width, height, tilted, wide, (1,), slope, 1, skip=skip)
+        add(name, whole(blank, body), rows)
+    body = pattern_dictionary(1, wide) + halftone_segment(2, 1, width, height, tilted, wide, (1,), slope, with_mmr=True, skip=True)
+    add('a halftone region with MMR data and a grid at an angle', whole(blank, body), rows)
+
+    # The operators of the patterns, on white pixels and on black pixels.
+    for op, fill, name in ((2, 1, 'XOR on black pixels'), (1, 1, 'AND on black pixels'), (3, 0, 'XNOR'), (4, 1, 'REPLACE on black pixels')):
+        rows = halftone_rows(width, height, tilted, wide, slope, op, fill)
+        body = pattern_dictionary(1, wide) + halftone_segment(2, 1, width, height, tilted, wide, (1,), slope, op=op, fill=fill)
+        add('a halftone region with the operator ' + name, whole(blank, body), rows)
+
+    # The count of the patterns: one, two, and five. A number of three
+    # bits can be above the last of five patterns.
+    for count, size in ((1, (3, 3)), (2, (6, 2)), (5, (9, 7))):
+        some = screens(size[0], size[1], count, 11 + count) if count > 1 else [[[1, 0, 1], [0, 1, 0], [1, 0, 1]]]
+        grid = (2 << 8, 1 << 8, size[0] << 8, 0)
+        numbers = shades(8, 7, count, 12 + count)
+        rows = halftone_rows(width, height, numbers, some, grid)
+        body = pattern_dictionary(1, some, 2) + halftone_segment(2, 1, width, height, numbers, some, (1,), grid, 3)
+        add('a halftone region with %d pattern%s' % (count, '' if count == 1 else 's'), whole(blank, body), rows)
+    numbers = [[(m * 3 + n) % 8 for n in range(8)] for m in range(7)]
+    body = pattern_dictionary(1, some) + halftone_segment(2, 1, width, height, numbers, some, (1,), grid)
+    add('a halftone region with a number above the last pattern', whole(blank, body), halftone_rows(width, height, numbers, some, grid))
+
+    # A region of a part of the page, on the pixels of a generic region.
+    under = text(width, height, 14)
+    part = halftone_rows(40, 28, values, patterns, square)
+    page = painted([row[:] for row in under], part, 21, 13, 2)
+    body = generic_segment(1, 1, under) + pattern_dictionary(2, patterns) + halftone_segment(3, 1, 40, 28, values, patterns, (2,), square, x=21, y=13, region_op=2)
+    add('a halftone region of a part of the page', whole(under, body, 0x40), page)
     return out
 
 

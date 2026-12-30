@@ -95,13 +95,15 @@ function test_errors(): test.TestOutcome {
     page(patched(data, 0, data[30:data.len()]), [], LIMIT),
     page(patched(data, 30, empty(0u8)), [], LIMIT),
     page(patched(data, 30, empty(6u8)), [], LIMIT),
-    page(patched(data, 30, empty(16u8)), [], LIMIT),
-    page(patched(data, 30, empty(22u8)), [], LIMIT),
+    page(patched(data, 30, empty(20u8)), [], LIMIT),
+    page(patched(data, 30, empty(36u8)), [], LIMIT),
     page(patched(data, 30, empty(40u8)), [], LIMIT),
     page(patched(data, 30, empty(53u8)), [], LIMIT),
     page(patched(data, 30, empty(1u8)), [], LIMIT),
     page(patched(data, 30, empty(38u8)), [], LIMIT),
     page(patched(data, 30, empty(42u8)), [], LIMIT),
+    page(patched(data, 30, empty(16u8)), [], LIMIT),
+    page(patched(data, 30, empty(22u8)), [], LIMIT),
     page(data.with(58, 16u8), [], LIMIT),
     // An adaptive pixel in the row below the pixel, and one at the pixel.
     page(data.with(60, 1u8), [], LIMIT),
@@ -132,6 +134,8 @@ function test_errors(): test.TestOutcome {
     "jbig2: the module does not read a segment of this type",
     "jbig2: the module does not read a segment of this type",
     "jbig2: the module does not read a segment of this type",
+    "jbig2: a segment is not valid",
+    "jbig2: a segment is not valid",
     "jbig2: a segment is not valid",
     "jbig2: a segment is not valid",
     "jbig2: a segment is not valid",
@@ -297,12 +301,76 @@ function test_refinement_errors(): test.TestOutcome {
   return test.assert_eq(got.join(" | "), want.join(" | "));
 }
 
+// The data of the case "a halftone region with the template 0" has a
+// page information segment of 30 bytes, and then a pattern dictionary.
+// The data of the dictionary starts at the byte 41: its flags, the
+// width and the height of a pattern, and the count of the patterns
+// less 1. The halftone region has a header of 12 bytes with the number
+// of the dictionary at the byte 6. Its data has the size of the
+// region, its place and its operator in 17 bytes. Then come its
+// flags, and the size of the grid in two numbers of 4 bytes.
+function test_halftone_errors(): test.TestOutcome {
+  let data = vector("a halftone region with the template 0");
+  let h = 41 + data_length(data, 30, 0);
+  let region = data[h:data.len() - 11];
+  let fax = vector("a halftone region with MMR data");
+  let f = 41 + data_length(fax, 30, 0) + 12 + 38;
+  let text = vector("a text region");
+  let t = 41 + data_length(text, 30, 0);
+  let got = [
+    // A pattern of no width, one of no height, and a count of the
+    // patterns that is too large.
+    page(data.with(42, 0u8), [], LIMIT),
+    page(data.with(43, 0u8), [], LIMIT),
+    page(data.with(44, 255u8), [], LIMIT),
+    page(data.with(45, 1u8), [], 3744i64),
+    // A region that refers to no dictionary, one that refers to a
+    // symbol dictionary, and a text region that refers to a pattern
+    // dictionary.
+    page(data.with(h + 6, 9u8), [], LIMIT),
+    page(patched(text, t, region), [], LIMIT),
+    page(patched(data, h, text[t:text.len()]), [], LIMIT),
+    // An operator that is not valid, a region before the page, and a
+    // region with no dictionary before it.
+    page(data.with(h + 29, 0x50u8), [], LIMIT),
+    page(data[30:data.len()], [], LIMIT),
+    page(patched(data, 30, region), [], LIMIT),
+    // A grid that is too wide, and a grid of too many rows.
+    page(data.with(h + 30, 0x80u8), [], LIMIT),
+    page(data.with(h + 35, 0x40u8), [], LIMIT),
+    // MMR data that starts with the code of the uncompressed mode.
+    page(fax.with(f, 3u8).with(f + 1, 255u8), [], LIMIT),
+    // The region one time and two times, with a limit of the pixels of
+    // the page.
+    if (page(data, [], 3744i64) == page(data, [], LIMIT)) { "the page" } else { "a different page" },
+    page(patched(data, h, repeated(region, 2)), [], 3744i64),
+  ];
+  let want = [
+    "jbig2: a segment is not valid",
+    "jbig2: a segment is not valid",
+    "jbig2: the image is larger than the limit",
+    "jbig2: the image is larger than the limit",
+    "jbig2: a segment is not valid",
+    "jbig2: a segment is not valid",
+    "jbig2: the data of a segment is not valid",
+    "jbig2: a segment is not valid",
+    "jbig2: a segment is not valid",
+    "jbig2: a segment is not valid",
+    "jbig2: the image is larger than the limit",
+    "jbig2: the image is larger than the limit",
+    "jbig2: the data of a segment is not valid",
+    "the page",
+    "jbig2: the image is larger than the limit",
+  ];
+  return test.assert_eq(got.join(" | "), want.join(" | "));
+}
+
 // Each cut of the data gives an error or a page. The data of the first
 // case has no page before the whole page information segment, and it
 // gives a page after it.
 function test_cut(): test.TestOutcome {
   let counts: string[] = [];
-  for name in ["the template 0", "stripes of a page with an unknown height", "a file in the random-access organization", "an MMR region with an unknown length", "a refinement region with the template 0 and typical prediction", "a dictionary with refinement and the template 0", "a text region", "a dictionary that exports symbols of a different dictionary"] {
+  for name in ["the template 0", "stripes of a page with an unknown height", "a file in the random-access organization", "an MMR region with an unknown length", "a refinement region with the template 0 and typical prediction", "a dictionary with refinement and the template 0", "a text region", "a dictionary that exports symbols of a different dictionary", "a halftone region with the template 0", "a halftone region with MMR data and a grid at an angle"] {
     let data = vector(name);
     let pages = 0;
     for n in 0..data.len() {
@@ -312,7 +380,7 @@ function test_cut(): test.TestOutcome {
     }
     counts = counts.append(pages.to_string());
   }
-  return test.assert_eq(counts.join(" "), "2 5 0 2 3 4 3 4");
+  return test.assert_eq(counts.join(" "), "2 5 0 2 3 4 3 4 3 3");
 }
 
 function main(): i32 {
@@ -322,6 +390,7 @@ function main(): i32 {
   r = r.it("errors", test_errors);
   r = r.it("errors of symbols and of text", test_symbol_errors);
   r = r.it("errors of refinement", test_refinement_errors);
+  r = r.it("errors of halftone", test_halftone_errors);
   r = r.it("each cut of the data", test_cut);
   return r.finish();
 }

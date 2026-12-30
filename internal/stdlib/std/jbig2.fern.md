@@ -19,6 +19,8 @@ Two letters of a scan are almost the same shape. A refinement makes a bitmap fro
 
 A symbol dictionary can make a symbol from other symbols with a refinement. A text region can change a symbol for one letter, and a refinement region changes the pixels of the page.
 
+A scan of a photograph has dots of different sizes. A pattern dictionary holds small bitmaps of one size: the patterns. A halftone region has a grid, and the grid can be at an angle. The region gives the number of a pattern for each place of the grid.
+
 ## Contracts
 
 `decode` gives the first page of the data as a `Bitmap`. `data` is the segments of the page, and `globals` is the segments that some pages share, or no bytes. A PDF file gives them as the stream of the image and as the stream of `JBIG2Globals`. `data` can also be a JBIG2 file with its file header, in the sequential organization or in the random-access organization.
@@ -31,6 +33,8 @@ The segments of a page have a budget of work: four times `max_pixels`. A pixel o
 
 A pixel of a symbol is one unit, and each symbol of a dictionary and of a text region is 64 units more. A copy of a symbol is the same work as the symbol.
 
+A pixel of a pattern is two units, and each pattern is 64 units more. A halftone region has the work of its pixels, of the search for its dictionary, and of each place of its grid. A place of the grid is one unit for each bit of its number, and one unit for each byte of its pattern.
+
 `decode_with_work` also gives the work of the decoder in those units, for a caller that has a budget of its own. An error gives the whole budget, because the decoder does not keep the work of a segment that it stops in.
 
 The module reads these segments in this version:
@@ -40,13 +44,19 @@ The module reads these segments in this version:
 - the symbol dictionaries
 - the immediate text regions
 - the immediate refinement regions
+- the pattern dictionaries
+- the immediate halftone regions
 - the end of a stripe, the end of the page and the end of the file
 
-It ignores the profiles and the extensions. A pattern dictionary, a halftone region, an intermediate region and a table of codes give `Unsupported`. So does a generic region with the extended template. So do a symbol dictionary and a text region with the Huffman code. So does a symbol dictionary that keeps the contexts of a different dictionary. So does a refinement region that refers to a different region.
+It ignores the profiles and the extensions. An intermediate region and a table of codes give `Unsupported`. So does a generic region with the extended template. So do a symbol dictionary and a text region with the Huffman code. So does a symbol dictionary that keeps the contexts of a different dictionary. So does a refinement region that refers to a different region.
 
 The reference of a refinement region is the pixels of the page at the place of the region.
 
-A segment refers to a dictionary by its number. The first dictionary with a number is the dictionary of that number. A text region uses no symbols for a number that is not the number of a dictionary.
+A segment refers to a dictionary by its number. The first dictionary with a number is the dictionary of that number. A text region uses no symbols for a number that is not the number of a symbol dictionary.
+
+A halftone region refers to one pattern dictionary. A different count, and a number that is not the number of a pattern dictionary, give `BadSegment`. A number above the last pattern paints the last pattern. The number of a pattern has one bit at least, and the region has the data of that bit for a dictionary of one pattern.
+
+The MMR data of a halftone region has one part for each bit. A part can end with the two end-of-line codes of fax data, and it ends at the end of a byte.
 
 A page with an unknown height gets its height from the ends of its stripes and from its regions. A generic region with an unknown length ends at the bytes that end its code.
 
@@ -100,6 +110,8 @@ import "std/i32";
 <<the symbols>>
 
 <<the text region>>
+
+<<the halftone region>>
 
 <<the page>>
 ```
@@ -529,6 +541,15 @@ const AT_USUAL: i32[] = [3, -1, -3, -1, 2, -2, -2, -2, 3, -1, 2, -1, 2, -1];
 // pixel. Its contexts are the first 65536 contexts of the decoder.
 struct Generic { width: i32, height: i32, template: i32, typical: boolean, at: i32[] }
 
+// The usual column and row of each adaptive pixel of a template.
+function usual_places(template: i32): i32[] {
+  let out: i32[] = [];
+  for k in 0..2 * AT_COUNT[template] {
+    out = out.append(AT_USUAL[2 * AT_FIRST[template] + k]);
+  }
+  return out;
+}
+
 // The adaptive pixels are in their usual places.
 function is_usual(g: Generic): boolean {
   let first = 2 * AT_FIRST[g.template];
@@ -810,16 +831,16 @@ function u32_at(b: [u8], at: i32): i64 {
   return b[at] as i64 << 24 | b[at + 1] as i64 << 16 | b[at + 2] as i64 << 8 | b[at + 3] as i64;
 }
 
-struct Kinds { symbols: i32, text: i32, text_lossless: i32, generic: i32, generic_lossless: i32, refinement: i32, refinement_lossless: i32, page: i32, end_of_page: i32, end_of_stripe: i32, end_of_file: i32, profiles: i32, extension: i32 }
+struct Kinds { symbols: i32, text: i32, text_lossless: i32, patterns: i32, halftone: i32, halftone_lossless: i32, generic: i32, generic_lossless: i32, refinement: i32, refinement_lossless: i32, page: i32, end_of_page: i32, end_of_stripe: i32, end_of_file: i32, profiles: i32, extension: i32 }
 
 // The type of each segment that the module reads or ignores.
-const KINDS: Kinds = Kinds { symbols: 0, text: 6, text_lossless: 7, generic: 38, generic_lossless: 39, refinement: 42, refinement_lossless: 43, page: 48, end_of_page: 49, end_of_stripe: 50, end_of_file: 51, profiles: 52, extension: 62 };
+const KINDS: Kinds = Kinds { symbols: 0, text: 6, text_lossless: 7, patterns: 16, halftone: 22, halftone_lossless: 23, generic: 38, generic_lossless: 39, refinement: 42, refinement_lossless: 43, page: 48, end_of_page: 49, end_of_stripe: 50, end_of_file: 51, profiles: 52, extension: 62 };
 
 // The types of the segments that the module does not read: the
-// intermediate text region, the pattern dictionary, the halftone
-// regions, the intermediate generic region, the intermediate
-// refinement region and the table of codes.
-const NOT_READ: i32[] = [4, 16, 20, 22, 23, 36, 40, 53];
+// intermediate text region, the intermediate halftone region, the
+// intermediate generic region, the intermediate refinement region and
+// the table of codes.
+const NOT_READ: i32[] = [4, 20, 36, 40, 53];
 
 // A segment: its number, its type, the numbers of the segments that it
 // refers to, its page, and the offset and the length of its data. A
@@ -1002,8 +1023,9 @@ A dictionary with refinement makes each new symbol from the symbols before it: t
 struct Symbols { width: i32[], height: i32[], at: i32[], bits: u8[] }
 
 // The symbols that a symbol dictionary exports, and the number of its
-// segment.
-struct Dictionary { number: i64, symbols: Symbols }
+// segment. A pattern dictionary has `patterns`, and its symbols are
+// its patterns.
+struct Dictionary { number: i64, symbols: Symbols, patterns: boolean }
 
 function no_symbols(): Symbols {
   return Symbols { width: [], height: [], at: [], bits: [] };
@@ -1502,6 +1524,229 @@ function text_strips(b: [u8], own c: Coder, t: Text, all: Symbols, used: i64, li
 }
 ```
 
+### `the halftone region`
+
+A pattern dictionary has one bitmap with its patterns from left to right. The first adaptive pixel of that bitmap is one pattern to the left of the pixel.
+
+The numbers of the patterns of a halftone region are a picture with a number of some bits for each place of the grid. The data has one bitmap for each bit, from the high bit. Each bitmap after the first one is the XOR of two bits: its bit and the bit above.
+
+```fern
+<<the halftone region>>=
+// The header of a pattern dictionary: its code, its template, the size
+// of a pattern and the count of the patterns.
+struct PatternHead { mmr: boolean, template: i32, width: i32, height: i32, count: i32 }
+
+// The header of the pattern dictionary `s`.
+function pattern_head(b: [u8], s: Segment): Result[PatternHead, DecodeError] {
+  if (s.length < 7 || b[s.at + 1] == 0u8 || b[s.at + 2] == 0u8) {
+    return Err(BadSegment);
+  }
+  let flags = b[s.at] as i32;
+  let width = b[s.at + 1] as i32;
+  let count = u32_at(b, s.at + 3) + 1i64;
+  if (count * (width as i64) > 0x7fffffffi64) {
+    return Err(TooLarge);
+  }
+  return Ok(PatternHead { mmr: (flags & 1) != 0, template: flags >> 1 & 3, width: width, height: b[s.at + 2] as i32, count: count as i32 });
+}
+
+// The bitmap of the pattern dictionary `s`.
+function pattern_bits(b: [u8], s: Segment, h: PatternHead): Result[u8[], DecodeError] {
+  let end = s.at + s.length;
+  if (h.mmr) {
+    let (rows, _) = mmr_rows(b, s.at + 7, end, h.count * h.width, h.height)?;
+    return Ok(rows);
+  }
+  let at = usual_places(h.template).with(0, -h.width).with(1, 0);
+  let (bits, _) = generic_rows(b, coder(b, s.at + 7, end, 65536), Generic { width: h.count * h.width, height: h.height, template: h.template, typical: false, at: at });
+  return Ok(bits);
+}
+
+// The patterns of the bitmap `all` of a pattern dictionary.
+function patterns_of(all: [u8], h: PatternHead): Symbols {
+  let wide = (h.count * h.width + 7) / 8;
+  let stride = (h.width + 7) / 8;
+  let out = no_symbols();
+  for k in 0..h.count {
+    let rows = __alloc_u8(stride * h.height);
+    for y in 0..h.height {
+      for i in 0..stride {
+        let keep = 0xff00 >> (h.width - 8 * i).min(8) & 0xff;
+        rows = rows.with(y * stride + i, (eight(all, y * wide, h.count * h.width, k * h.width + 8 * i) & keep) as u8);
+      }
+    }
+    out = out.with_symbol(h.width, h.height, rows);
+  }
+  return out;
+}
+
+// A halftone region of `width` by `height` pixels. Its grid has `rows`
+// rows of `columns` patterns. The first pattern is at `x` and `y`, and
+// `dx` and `dy` are the vector from a pattern to the next pattern of
+// its row. Those four numbers are in units of 1/256 of a pixel. The
+// number of a pattern has `planes` bits, and the code is from `from`
+// to `end`. `skip` tells that the arithmetic code has no bit for a
+// pattern with no pixel in the region.
+struct Halftone { width: i32, height: i32, mmr: boolean, template: i32, skip: boolean, op: i32, fill: i32, columns: i32, rows: i32, x: i64, y: i64, dx: i64, dy: i64, planes: i32, from: i32, end: i32 }
+
+// The signed number of 32 bits at `at`.
+function i32_at(b: [u8], at: i32): i64 {
+  return (u32_at(b, at) ^ 0x80000000i64) - 0x80000000i64;
+}
+
+// The header of the halftone region `s` at the place `p`, with
+// `patterns` patterns.
+function halftone_head(b: [u8], s: Segment, p: Place, patterns: i32): Result[Halftone, DecodeError] {
+  let flags = b[s.at + 17] as i32;
+  let columns = u32_at(b, s.at + 18);
+  let rows = u32_at(b, s.at + 22);
+  if ((flags >> 4 & 7) > 4) {
+    return Err(BadSegment);
+  }
+  if (columns > 0x7fffffffi64 || rows > 0x7fffffffi64) {
+    return Err(TooLarge);
+  }
+  let dx = b[s.at + 34] as i64 << 8 | b[s.at + 35] as i64;
+  let dy = b[s.at + 36] as i64 << 8 | b[s.at + 37] as i64;
+  return Ok(Halftone { width: p.width, height: p.height, mmr: (flags & 1) != 0, template: flags >> 1 & 3, skip: (flags & 8) != 0, op: flags >> 4 & 7, fill: flags >> 7, columns: columns as i32, rows: rows as i32, x: i32_at(b, s.at + 26), y: i32_at(b, s.at + 30), dx: dx, dy: dy, planes: id_length(patterns as i64).max(1), from: s.at + 38, end: s.at + s.length });
+}
+
+// The work of the halftone region `h` with patterns of the size of
+// `pattern`: the pixels of the region, the bits of each number, and
+// the bytes of each pattern on the region. A row of the grid is one
+// unit more. The fax decoder makes a copy of the MMR data for each
+// bit.
+function halftone_work(h: Halftone, pattern: Shape): i64 {
+  let places = (h.columns as i64 * (h.rows as i64)).min(1i64 << 44);
+  let paint = pattern.height as i64 * ((pattern.width as i64 + 7i64) / 8i64 + 1i64);
+  let copies = if (h.mmr) { h.planes as i64 * ((h.end - h.from) as i64) } else { 0i64 };
+  return h.width as i64 * (h.height as i64) + places * (h.planes as i64 + 1i64 + paint) + h.rows as i64 + copies;
+}
+
+// The column and the row of the pattern of the row `m` and the column
+// `n` of the grid of `h`.
+function cell(h: Halftone, m: i32, n: i32): (i64, i64) {
+  return (h.x + m as i64 * h.dy + n as i64 * h.dx >> 8, h.y + m as i64 * h.dx - n as i64 * h.dy >> 8);
+}
+
+// A bitmap of the grid of `h`. A 1 is a pattern with no pixel in the
+// region.
+function hidden(h: Halftone, pattern: Shape): u8[] {
+  let stride = (h.columns + 7) / 8;
+  let out = __alloc_u8(stride * h.rows);
+  for m in 0..h.rows {
+    for n in 0..h.columns {
+      let (x, y) = cell(h, m, n);
+      if (x + pattern.width as i64 <= 0i64 || x >= h.width as i64 || y + pattern.height as i64 <= 0i64 || y >= h.height as i64) {
+        let k = m * stride + (n >> 3);
+        out = out.with(k, out[k] | (0x80 >> (n & 7)) as u8);
+      }
+    }
+  }
+  return out;
+}
+
+// `bits` with the row `y` of the region `g`, and the decoder after the
+// row. The code has no bit for a pixel with a 1 in `skip`, and that
+// pixel is white. The adaptive pixels of `g` are in their usual
+// places.
+function skipping_row(data: [u8], own s: Coder, own bits: u8[], g: Generic, y: i32, skip: [u8]): (u8[], Coder) {
+  let t = g.template;
+  let stride = (g.width + 7) / 8;
+  let low = LEFT[t];
+  let high = LEFT[t] + ABOVE[t];
+  let keep = (1 << high + TOP[t]) - 1 & (0xfffe ^ 1 << low ^ 1 << high);
+  let far_row = if (TOP[t] > 0) { y - 2 } else { -1 };
+  let context = window(bits, stride, g.width, far_row, TOP_LAST[t], TOP[t]) << high | window(bits, stride, g.width, y - 1, ABOVE_LAST[t], ABOVE[t]) << low;
+  for x in 0..g.width {
+    let d = 0;
+    if (pixel(skip, stride, g.width, x, y) == 0) {
+      s = s.next(data, context);
+      d = s.bit;
+      let k = y * stride + (x >> 3);
+      bits = bits.with(k, bits[k] | (d << 7 - (x & 7)) as u8);
+    }
+    let near = pixel(bits, stride, g.width, x + ABOVE_LAST[t] + 1, y - 1);
+    let far = pixel(bits, stride, g.width, x + TOP_LAST[t] + 1, far_row);
+    context = context << 1 & keep | d | near << low | far << high;
+  }
+  return (bits, s);
+}
+
+// The rows of the region `g`, and the decoder after them. An empty
+// `skip` gives each pixel a bit of the code.
+function plane_rows(data: [u8], own s: Coder, g: Generic, skip: [u8]): (u8[], Coder) {
+  if (skip.len() == 0) {
+    return generic_rows(data, s, g);
+  }
+  let bits = __alloc_u8((g.width + 7) / 8 * g.height);
+  for y in 0..g.height {
+    let (more, after) = skipping_row(data, s, bits, g, y, skip);
+    bits = more;
+    s = after;
+  }
+  return (bits, s);
+}
+
+// `all` with one more bitmap of `size` bytes after its bitmaps. The
+// bitmap is the XOR of `plane` and the last bitmap of `all`.
+function with_plane(own all: u8[], own plane: u8[], size: i32): u8[] {
+  let from = all.len() - size;
+  if (from >= 0) {
+    for k in 0..size {
+      plane = plane.with(k, plane[k] ^ all[from + k]);
+    }
+  }
+  return all.concat(plane);
+}
+
+// The numbers of the patterns of the grid of `h`: one bitmap for each
+// bit of a number, from the high bit. `pattern` is the size of a
+// pattern.
+function numbers(b: [u8], h: Halftone, pattern: Shape): Result[u8[], DecodeError] {
+  let size = (h.columns + 7) / 8 * h.rows;
+  let out: u8[] = [];
+  if (h.mmr) {
+    let at = h.from;
+    for _ in 0..h.planes {
+      let (plane, next) = mmr_rows(b, at, h.end, h.columns, h.rows)?;
+      at = next;
+      out = with_plane(out, plane, size);
+    }
+    return Ok(out);
+  }
+  let g = Generic { width: h.columns, height: h.rows, template: h.template, typical: false, at: usual_places(h.template) };
+  let skip: u8[] = if (h.skip) { hidden(h, pattern) } else { [] };
+  let s = coder(b, h.from, h.end, 65536);
+  for _ in 0..h.planes {
+    let (plane, after) = plane_rows(b, s, g, skip);
+    s = after;
+    out = with_plane(out, plane, size);
+  }
+  return Ok(out);
+}
+
+// The pixels of the halftone region `h`. `planes` has the numbers of
+// the grid, and each number paints its pattern of `patterns`. A number
+// above the last pattern paints the last pattern.
+function halftone_rows(h: Halftone, planes: [u8], patterns: Symbols): u8[] {
+  let stride = (h.columns + 7) / 8;
+  let last = patterns.at.len() - 1;
+  let out = rows_of(h.width, 0, h.height, h.fill, __alloc_u8((h.width + 7) / 8 * h.height));
+  for m in 0..h.rows {
+    for n in 0..h.columns {
+      let v = 0;
+      for j in 0..h.planes {
+        v = v << 1 | pixel(planes, stride, h.columns, n, m + j * h.rows);
+      }
+      let (x, y) = cell(h, m, n);
+      out = drawn(out, h.width, h.height, patterns.bits, patterns.shape(v.min(last)), x, y, h.op);
+    }
+  }
+  return out;
+}
+```
+
 ### `the page`
 
 ```fern
@@ -1563,19 +1808,33 @@ function painted(own r: Reading, bits: [u8], p: Place, most: i64): Result[Readin
   return Ok(Reading { page: Bitmap { width: width, height: height, stride: stride, bits: after }, seen: seen, grows: grows, fill: fill, done: done, used: used, dictionaries: dictionaries });
 }
 
-// The rows of a region of `p` from the MMR data of `b` from `at` to
-// `end`. Data with fewer rows gives white rows after them.
-function mmr_rows(b: [u8], at: i32, end: i32, p: Place): Result[u8[], DecodeError] {
-  let size = (p.width + 7) / 8 * p.height;
-  if (p.width == 0 || p.height == 0) {
-    return Ok(__alloc_u8(size));
+// The 24 bits of `b` from the bit `pos` after the byte `at`. A bit at
+// the byte `end` or after it is 0.
+function bits_24(b: [u8], at: i32, end: i32, pos: i32): i32 {
+  let first = at + (pos >> 3);
+  let out = 0i64;
+  for k in 0..4 {
+    out = out << 8 | (if (first + k < end) { b[first + k] as i64 } else { 0i64 });
   }
-  let d = fax.decode_with_limit(b[at:end], fax.Options { scheme: fax.TwoD, columns: p.width, rows: p.height, aligned: false, black_one: true }, size);
+  return (out >> 8 - (pos & 7) & 0xffffffi64) as i32;
+}
+
+// The rows of `width` by `height` pixels from the MMR data of `b` from
+// `at` to `end`, and the byte after the data. Data with fewer rows
+// gives white rows after them. The data can end with the two
+// end-of-line codes of fax data, and it ends at the end of a byte.
+function mmr_rows(b: [u8], at: i32, end: i32, width: i32, height: i32): Result[(u8[], i32), DecodeError] {
+  let size = (width + 7) / 8 * height;
+  if (width == 0 || height == 0) {
+    return Ok((__alloc_u8(size), at));
+  }
+  let d = fax.decode_with_limit(b[at:end], fax.Options { scheme: fax.TwoD, columns: width, rows: height, aligned: false, black_one: true }, size);
   if (d.error.is_some()) {
     return Err(BadData);
   }
   let out: u8[] = d.out;
-  return Ok(out.concat(__alloc_u8(size - out.len())));
+  let after = d.end + (if (bits_24(b, at, end, d.end) == 0x001001) { 24 } else { 0 });
+  return Ok((out.concat(__alloc_u8(size - out.len())), (at + (after + 7) / 8).min(end)));
 }
 
 // The column and the row of each adaptive pixel of a template, from the
@@ -1599,7 +1858,8 @@ function generic_bits(b: [u8], s: Segment, p: Place): Result[u8[], DecodeError] 
   let flags = b[s.at + 17] as i32;
   let end = s.at + s.length - (if (s.open) { 4 } else { 0 });
   if ((flags & 1) != 0) {
-    return mmr_rows(b, s.at + 18, end, p);
+    let (rows, _) = mmr_rows(b, s.at + 18, end, p.width, p.height)?;
+    return Ok(rows);
   }
   if ((flags & 16) != 0) {
     return Err(Unsupported);
@@ -1657,13 +1917,17 @@ function with_generic(own r: Reading, b: [u8], s: Segment, most: i64): Result[Re
 
 // The places in `all` of the dictionaries that a segment refers to, in
 // the order of `numbers`. The first dictionary with a number is the
-// dictionary of that number.
-function referred_at(all: [Dictionary], numbers: [i64]): i32[] {
+// dictionary of that number. `patterns` tells that the segment uses
+// pattern dictionaries, and a dictionary of the other type has no
+// place.
+function referred_at(all: [Dictionary], numbers: [i64], patterns: boolean): i32[] {
   let out: i32[] = [];
   for n in numbers {
     for k in 0..all.len() {
       if (all[k].number == n) {
-        out = out.append(k);
+        if (all[k].patterns == patterns) {
+          out = out.append(k);
+        }
         break;
       }
     }
@@ -1676,7 +1940,7 @@ function referred_at(all: [Dictionary], numbers: [i64]): i32[] {
 // copy.
 function referred(all: [Dictionary], numbers: [i64], used: i64, limit: i64): Result[(Symbols, i64), DecodeError] {
   let work = spent(used, symbol_work(0, 0) + all.len() as i64 * (numbers.len() as i64), limit)?;
-  let places = referred_at(all, numbers);
+  let places = referred_at(all, numbers, false);
   if (places.len() == 1) {
     return Ok((all[places[0]].symbols, work));
   }
@@ -1699,7 +1963,7 @@ function with_symbols(own r: Reading, b: [u8], s: Segment, most: i64): Result[Re
   let Making { s: c, out: all, used } = new_symbols(b, s, head, inputs, looked, limit)?;
   let (symbols, work) = exported(b, c, all, head, used, limit)?;
   let Reading { page, seen, grows, fill, done, dictionaries, .. } = r;
-  let more = dictionaries.append(Dictionary { number: s.number, symbols: symbols });
+  let more = dictionaries.append(Dictionary { number: s.number, symbols: symbols, patterns: false });
   return Ok(Reading { page: page, seen: seen, grows: grows, fill: fill, done: done, used: work, dictionaries: more });
 }
 
@@ -1744,6 +2008,44 @@ function with_refinement(own r: Reading, b: [u8], s: Segment, most: i64): Result
   return painted(tall, bits, p, most);
 }
 
+// `r` with the pattern dictionary `s`. A pixel of a pattern is two
+// units of work: the pixel of the bitmap of the segment, and its copy
+// in the pattern.
+function with_patterns(own r: Reading, b: [u8], s: Segment, most: i64): Result[Reading, DecodeError] {
+  let head = pattern_head(b, s)?;
+  let pixels = head.count as i64 * ((head.width * head.height) as i64);
+  let used = spent(r.used, 2i64 * pixels + 64i64 * (head.count as i64), budget(most))?;
+  if (pixels > 0x3fffffffi64) {
+    return Err(TooLarge);
+  }
+  let symbols = patterns_of(pattern_bits(b, s, head)?, head);
+  let Reading { page, seen, grows, fill, done, dictionaries, .. } = r;
+  let more = dictionaries.append(Dictionary { number: s.number, symbols: symbols, patterns: true });
+  return Ok(Reading { page: page, seen: seen, grows: grows, fill: fill, done: done, used: used, dictionaries: more });
+}
+
+// `r` with the halftone region `s`, which refers to one pattern
+// dictionary.
+function with_halftone(own r: Reading, b: [u8], s: Segment, most: i64): Result[Reading, DecodeError] {
+  if (!r.seen || s.length < 38 || s.refers.len() != 1) {
+    return Err(BadSegment);
+  }
+  let looked = spent(r.used, r.dictionaries.len() as i64, budget(most))?;
+  let places = referred_at(r.dictionaries, s.refers, true);
+  if (places.len() != 1) {
+    return Err(BadSegment);
+  }
+  let p = place_at(b, s, most)?;
+  let patterns = r.dictionaries[places[0]].symbols;
+  let h = halftone_head(b, s, p, patterns.at.len())?;
+  let used = spent(looked, halftone_work(h, patterns.shape(0)), budget(most))?;
+  if (h.planes as i64 * ((h.columns as i64 + 7i64) / 8i64) * (h.rows as i64) > 0x3fffffffi64) {
+    return Err(TooLarge);
+  }
+  let rows = halftone_rows(h, numbers(b, h, patterns.shape(0))?, patterns);
+  return painted(Reading { ...r, used: used }, rows, p, most);
+}
+
 // `r` after the end of a stripe: the 4 bytes of the segment are the
 // last row of the stripe.
 function with_stripe(own r: Reading, b: [u8], s: Segment, most: i64): Result[Reading, DecodeError] {
@@ -1771,13 +2073,19 @@ function with_segment(own r: Reading, b: [u8], s: Segment, most: i64): Result[Re
 }
 
 // `r` after a segment that is not a page, a generic region, a text
-// region or a dictionary.
+// region or a symbol dictionary.
 function with_other(own r: Reading, b: [u8], s: Segment, most: i64): Result[Reading, DecodeError] {
   if (s.kind == KINDS.end_of_stripe) {
     return with_stripe(r, b, s, most);
   }
   if (s.kind == KINDS.refinement || s.kind == KINDS.refinement_lossless) {
     return with_refinement(r, b, s, most);
+  }
+  if (s.kind == KINDS.patterns) {
+    return with_patterns(r, b, s, most);
+  }
+  if (s.kind == KINDS.halftone || s.kind == KINDS.halftone_lossless) {
+    return with_halftone(r, b, s, most);
   }
   if (s.kind == KINDS.end_of_page || s.kind == KINDS.end_of_file) {
     return Ok(Reading { ...r, done: r.seen });

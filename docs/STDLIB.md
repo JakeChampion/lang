@@ -226,12 +226,13 @@ The filters are Flate, LZW, ASCII85, ASCIIHex, run length, CCITT fax and JBIG2, 
 
 `std/fax.decode(data, options)` decodes the rows of a black-and-white picture from fax data: the codes of ITU-T T.4 (Group 3) and of ITU-T T.6 (Group 4).
 `fax.options(scheme, columns)` gives the options for one of the three schemes: `OneD`, `Mixed` and `TwoD`.
-The result has the rows before the first error, and the error.
+The result has the rows before the first error, the error, and the bit of the data after the codes of the last row.
 `fax.encode_group4(rows, columns)` gives the fax data of rows in the scheme of Group 4.
 
 `std/jbig2.decode(data, globals, max_pixels)` gives the first page of a JBIG2 image as a `Bitmap` with one bit for each pixel.
 `data` is the stream of a PDF image or a JBIG2 file, and `globals` is the shared segments.
 It reads generic regions with the arithmetic code and with the MMR code, symbol dictionaries, text regions and refinement regions.
+It also reads pattern dictionaries and halftone regions.
 A symbol dictionary and a text region can have refinement.
 `max_pixels` is the limit of the pixels of the page, and four times that value is the budget of the work of its segments.
 
