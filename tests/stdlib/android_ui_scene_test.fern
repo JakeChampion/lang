@@ -203,6 +203,29 @@ function test_picture_covers_its_box(): test.TestOutcome {
   return test.assert_eq(got + " " + (fr.pixel(10, 10) == blue).to_string() + " " + (fr.pixel(25, 25) == blue).to_string(), "true true true true true");
 }
 
+// The key of a frame is the same for the same nodes. It changes with the
+// place of a node, with its text, with what it says and with its action,
+// and a Custom counts by its key.
+function test_frame_key(): test.TestOutcome {
+  let draw_nothing = (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): () => {};
+  let label = scene.node(10, 20, 100, 30, scene.Label("One", 16, 0, 0, -1));
+  let base = [scene.node(0, 0, 200, 200, scene.Fill(-1, 0)), label, scene.node(0, 60, 50, 50, scene.Custom("a", 2, draw_nothing))];
+  let key = scene.frame_key(scene.KEY_START, base);
+  let others = [
+    [base[0], scene.Node { ...label, y: 21 }, base[2]],
+    [base[0], scene.Node { ...label, paint: scene.Label("Two", 16, 0, 0, -1) }, base[2]],
+    [base[0], scene.Node { ...label, say: "One" }, base[2]],
+    [base[0], scene.Node { ...label, tap: scene.Action { name: "go", arg: 1 } }, base[2]],
+    [base[0], label, scene.node(0, 60, 50, 50, scene.Custom("b", 2, draw_nothing))],
+    [base[0], label],
+  ];
+  let got = [(scene.frame_key(scene.KEY_START, [base[0], label, scene.node(0, 60, 50, 50, scene.Custom("a", 2, draw_nothing))]) == key).to_string()];
+  for o in others {
+    got = got.append((scene.frame_key(scene.KEY_START, o) != key).to_string());
+  }
+  return test.assert_eq(got.join(" "), "true true true true true true true");
+}
+
 function main(): i32 {
   let r = test.new("std/android/ui/scene");
   r = r.it("hit takes the topmost node that acts", test_hit_takes_the_top_node);
@@ -221,5 +244,6 @@ function main(): i32 {
   r = r.it("raster gives a transparent image", test_raster_gives_a_transparent_image);
   r = r.it("a custom paint draws in its box", test_custom_paint_gets_its_box);
   r = r.it("a picture covers its box", test_picture_covers_its_box);
+  r = r.it("the key of a frame follows what its nodes show, say and do", test_frame_key);
   return r.finish();
 }

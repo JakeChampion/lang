@@ -104,7 +104,10 @@ function device(notes: Notes, w: i32, h: i32, d: f64, dark: bool, font: f64, rtl
     detach: (p: painter.Painter): painter.Painter => p,
     close: (p: painter.Painter): painter.Painter => p,
     present: (own p: painter.Painter, window: usize, nodes: scene.Node[], background: i32): painter.Painter => p,
-    publish: (items: android.AccessItem[]): () => notes.put("spoken", said(items)),
+    publish: (items: android.AccessItem[]): () => {
+      notes.put("spoken", said(items));
+      notes.put("published", notes.get("published") + "p");
+    },
     show_keyboard: (text: string, lines: bool): () => notes.add("calls", "keyboard " + text.replace("\n", "↵")),
     set_keyboard: (text: string, caret: i32): () => notes.add("calls", "keyboard " + text.replace("\n", "↵")),
     hide_keyboard: (): () => notes.add("calls", "no keyboard"),
@@ -552,6 +555,12 @@ pub function says[S, M](s: Sim[S, M], label: string): bool {
 // The number of frames that the program asked the device for.
 pub function frames_asked[S, M](s: Sim[S, M]): i32 {
   return s.notes.get("frames").len();
+}
+
+// The number of times that the program gave the screen to the
+// accessibility service.
+pub function published[S, M](s: Sim[S, M]): i32 {
+  return s.notes.get("published").len();
 }
 
 // The program closed the app.
