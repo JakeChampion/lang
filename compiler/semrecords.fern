@@ -279,7 +279,7 @@ function own_fields_error(fields: Field[], variant: bool): string {
     if field.name == "" {
       return "empty record field name";
     }
-    if !semtypes.concrete(field.ty, false) && !(variant && semtypes.is_never(field.ty)) {
+    if !semtypes.concrete(field.ty, true) && !(variant && semtypes.is_never(field.ty)) {
       return "unresolved record field type";
     }
     for j in 0..i {
