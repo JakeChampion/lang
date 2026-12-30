@@ -17,6 +17,7 @@ import "./cheats";
 import "./demo";
 import "./free";
 import "./keys";
+import "./meter";
 import "./panel";
 import "./patch";
 import "./roam";
@@ -36,7 +37,8 @@ import "./ui";
 // document with a name. `paste` gives the text of the clipboard. `wall` gives the time of the world in
 // seconds from 1970, for a cartridge with a clock, and `zone` the seconds
 // that the place of the person is ahead of that time. `waiting` gives the
-// frames of sound that the stream did not play yet. `fetch` asks Android to
+// frames of sound that the stream did not play yet, and `now` the time of a
+// clock that only goes on, in nanoseconds. `fetch` asks Android to
 // get the file at an address, with a name and a title, and gives the ID of
 // the download or -1. `progress` tells how far a download is, `fetched`
 // gives the bytes of a file that came, and `forget` removes a download and
@@ -67,6 +69,7 @@ pub struct Device {
   wall: () => i64,
   zone: () => i32,
   waiting: () => i32,
+  now: () => i64,
   fetch: (string, string, string) => i64,
   progress: (i64) => download.Progress,
   fetched: (string) => u8[],
@@ -81,7 +84,8 @@ pub struct Device {
 // one that is on, and `changes` what they changed in its program. `draft` has
 // the lines of a new code before the line that the person types in `query`.
 // `cursor` is the part of the page `marked` that a controller is on, or -1.
-// `look` and `soft` are the look of the display. `doomed` is the name of the ROM
+// `look` and `soft` are the look of the display. The display shows the machine
+// `ahead` pictures early. `times` shows the times of `meter`. `doomed` is the name of the ROM
 // that the list asks about before it deletes it, or "". `scroll` is how far the list
 // moved up. `note` is a line about the last file that the person chose.
 // `top` is the height of the part of the window that the system covers.
@@ -157,6 +161,9 @@ pub struct App {
   palette: i32,
   look: i32,
   soft: bool,
+  ahead: i32,
+  times: bool,
+  meter: meter.Meter,
   fast: bool,
   speed: i32,
   tape: tape.Tape,
@@ -178,7 +185,7 @@ pub struct App {
 
 // The app before its first event, with its files in the directory `dir`.
 pub function new(dev: Device, dir: string): App {
-  return App { dev: dev, window: 0 as usize, dir: dir, page: ui.LIBRARY, machine: None, name: "", library: [], covers: [], query: "", cheats: [], steps: [], changes: [], draft: [], cursor: -1, marked: 0, doomed: "", scroll: 0, note: "", patch: [], patched: "", sure: 0u32, top: 0, last_ns: 0, touched: 0, typed: 0, tilted: 0, codes: keys.plain(), waits: -1, felt: true, turns: 0, high: panel.plain(), broad: panel.plain(), group: -1, pressed: false, from_x: 0.0f32, from_y: 0.0f32, from_scroll: 0, moved: false, sound: true, palette: 0, look: 0, soft: false, fast: false, speed: 3, tape: tape.new(), beats: 0, rewound: false, slots: [], asking: -1, lit: 0, lit_frames: 0, job: -1i64, game: 0, line: "", polls: 0, asked: false, shown: false, awake: false, dirty: true };
+  return App { dev: dev, window: 0 as usize, dir: dir, page: ui.LIBRARY, machine: None, name: "", library: [], covers: [], query: "", cheats: [], steps: [], changes: [], draft: [], cursor: -1, marked: 0, doomed: "", scroll: 0, note: "", patch: [], patched: "", sure: 0u32, top: 0, last_ns: 0, touched: 0, typed: 0, tilted: 0, codes: keys.plain(), waits: -1, felt: true, turns: 0, high: panel.plain(), broad: panel.plain(), group: -1, pressed: false, from_x: 0.0f32, from_y: 0.0f32, from_scroll: 0, moved: false, sound: true, palette: 0, look: 0, soft: false, ahead: 0, times: false, meter: meter.new(), fast: false, speed: 3, tape: tape.new(), beats: 0, rewound: false, slots: [], asking: -1, lit: 0, lit_frames: 0, job: -1i64, game: 0, line: "", polls: 0, asked: false, shown: false, awake: false, dirty: true };
 }
 
 // The most ROMs that the list keeps.
@@ -227,17 +234,20 @@ function setting(text: string, name: string, other: i32): i32 {
 // The settings go in their file.
 function kept(s: App): () {
   if (s.dir.len() > 0) {
-    s.dev.write(s.dir + "/settings", "sound " + (if (s.sound) { "on" } else { "off" }) + "\npalette " + s.palette.to_string() + "\nspeed " + s.speed.to_string() + "\nturns " + s.turns.to_string() + "\nvibration " + (if (s.felt) { "on" } else { "off" }) + "\nlook " + s.look.to_string() + "\nsoft " + (if (s.soft) { "1" } else { "0" }) + "\n");
+    s.dev.write(s.dir + "/settings", "sound " + (if (s.sound) { "on" } else { "off" }) + "\npalette " + s.palette.to_string() + "\nspeed " + s.speed.to_string() + "\nturns " + s.turns.to_string() + "\nvibration " + (if (s.felt) { "on" } else { "off" }) + "\nlook " + s.look.to_string() + "\nsoft " + (if (s.soft) { "1" } else { "0" }) + "\nahead " + s.ahead.to_string() + "\ntimes " + (if (s.times) { "1" } else { "0" }) + "\n");
   }
+}
+
+// The value of the setting `name`, which is below `count`, or 0.
+function choice(text: string, name: string, count: i32): i32 {
+  let v = setting(text, name, 0);
+  return if (v < 0 || v >= count) { 0 } else { v };
 }
 
 // The app with the settings of the text of their file.
 function settled(own s: App, text: string): App {
-  let palette = setting(text, "palette", 0);
   let speed = setting(text, "speed", 3);
-  let turns = setting(text, "turns", 0);
-  let look = setting(text, "look", 0);
-  return App { ...s, sound: !text.contains("sound off"), palette: if (palette < 0 || palette >= ui.PALETTES.len()) { 0 } else { palette }, speed: if (speed < 2 || speed > 8) { 3 } else { speed }, turns: if (turns < 0 || turns >= TURNS.len()) { 0 } else { turns }, felt: !text.contains("vibration off"), look: if (look < 0 || look >= ui.LOOKS.len()) { 0 } else { look }, soft: setting(text, "soft", 0) == 1 };
+  return App { ...s, sound: !text.contains("sound off"), palette: choice(text, "palette", ui.PALETTES.len()), speed: if (speed < 2 || speed > 8) { 3 } else { speed }, turns: choice(text, "turns", TURNS.len()), felt: !text.contains("vibration off"), look: choice(text, "look", ui.LOOKS.len()), soft: choice(text, "soft", 2) == 1, ahead: choice(text, "ahead", AHEADS.len()), times: choice(text, "times", 2) == 1 };
 }
 
 // The capital letter or the digit of the character `c`, or 0 for a
@@ -946,7 +956,22 @@ pub function refused(own s: App, why: string): App {
 // the machine runs, draws the screen when the picture changed, and asks for
 // the next frame of the machine.
 pub function step(own s: App, e: android.Event): App {
-  return framed(drawn(woken(event(s, e))));
+  let start = s.dev.now();
+  let t = framed(drawn(woken(event(s, e))));
+  return match (e) {
+    android.Vsync(_) => if (t.times && t.page == ui.PLAY) { timed(t, start) } else { t },
+    _ => t,
+  };
+}
+
+// The meter counts the frame of the display whose work started at `start`.
+function timed(own s: App, start: i64): App {
+  let sound = s.dev.waiting() * 1000 / s.dev.rate();
+  let now = meter.measured(s.meter, start, s.dev.now(), sound);
+  if (now.line != s.meter.line) {
+    log.info("gb: times " + now.line);
+  }
+  return App { ...s, meter: now };
 }
 
 function event(own s: App, e: android.Event): App {
@@ -1031,7 +1056,8 @@ function pressed(own s: App, before: i32): App {
     console.press(m, now & 0xFFFF);
   }
   log.info("gb: keys " + now.to_string());
-  let t = turning(App { ...s, dirty: true }, (now & keys.REWIND) != 0);
+  let times = if (s.times) { meter.touched(s.meter, s.dev.now()) } else { s.meter };
+  let t = turning(App { ...s, meter: times, dirty: true }, (now & keys.REWIND) != 0);
   // The key of FAST holds the speed: its lift gives the old speed.
   if (((now ^ before) & keys.FAST) != 0) {
     return sped(t);
@@ -1069,7 +1095,7 @@ function slotted(own s: App, page: i32): App {
 // The page of the machine shows again. The button `lit` of the bar is white
 // for a moment.
 function played(own s: App, lit: i32): App {
-  return App { ...s, page: ui.PLAY, tilted: 0, last_ns: 0, slots: [], asking: -1, lit: lit, lit_frames: LIT_FRAMES, dirty: true };
+  return App { ...s, page: ui.PLAY, meter: meter.new(), tilted: 0, last_ns: 0, slots: [], asking: -1, lit: lit, lit_frames: LIT_FRAMES, dirty: true };
 }
 
 // The state of the machine goes in the files of the slot `k`.
@@ -1222,14 +1248,17 @@ function toggled(own s: App): App {
 const SPEEDS: i32[] = [2, 3, 4, 8];
 
 // The settings, in the order of their rows.
-const SETTINGS: string[] = ["SOUND", "SHADES", "FAST SPEED", "VIBRATION", "SCREEN", "BUTTONS", "KEYS", "LOOK", "COLORS", "SAVES"];
+const SETTINGS: string[] = ["SOUND", "SHADES", "FAST SPEED", "VIBRATION", "SCREEN", "BUTTONS", "KEYS", "LOOK", "COLORS", "SAVES", "RUN AHEAD", "TIMES"];
+
+// The pictures that the display is early.
+const AHEADS: string[] = ["OFF", "1", "2"];
 
 // The ways that the screen turns: as the phone tells, high or wide.
 const TURNS: string[] = ["AUTO", "HIGH", "WIDE"];
 
 // The value of each setting.
 function values(s: App): string[] {
-  return [if (s.sound) { "ON" } else { "OFF" }, ui.PALETTES[s.palette], s.speed.to_string() + "X", if (s.felt) { "ON" } else { "OFF" }, TURNS[s.turns], "MOVE", "SET", ui.LOOKS[s.look], if (s.soft) { "SOFT" } else { "BRIGHT" }, "BACK UP"];
+  return [if (s.sound) { "ON" } else { "OFF" }, ui.PALETTES[s.palette], s.speed.to_string() + "X", if (s.felt) { "ON" } else { "OFF" }, TURNS[s.turns], "MOVE", "SET", ui.LOOKS[s.look], if (s.soft) { "SOFT" } else { "BRIGHT" }, "BACK UP", AHEADS[s.ahead], if (s.times) { "ON" } else { "OFF" }];
 }
 
 // The speed after `speed`.
@@ -1285,6 +1314,12 @@ function set_next(own s: App, row: i32): App {
     },
     7 => {
       s = App { ...s, look: (s.look + 1) % ui.LOOKS.len() };
+    },
+    10 => {
+      s = App { ...s, ahead: (s.ahead + 1) % AHEADS.len() };
+    },
+    11 => {
+      s = App { ...s, times: !s.times, meter: meter.new() };
     },
     _ => {
       s = App { ...s, soft: !s.soft };
@@ -1971,7 +2006,20 @@ function red_row(s: App): i32 {
 }
 
 function view(s: App): ui.View {
-  return ui.View { covers: pictures(s), query: s.query, cursor: cursor(s), look: s.look, soft: s.soft, page: s.page, top: s.top, rows: rows(s), details: details(s), values: row_values(s), crossed: first_cross(s), doomed: red_row(s), scroll: s.scroll, note: s.note, palette: s.palette, keys: all_held(s), fast: s.fast, rewound: s.rewound, lit: s.lit, slots: s.slots, ages: ages(s), tweaks: tweaks(s), group: s.group, machine: s.machine };
+  return ui.View { covers: pictures(s), query: s.query, cursor: cursor(s), look: s.look, soft: s.soft, page: s.page, top: s.top, rows: rows(s), details: details(s), values: row_values(s), crossed: first_cross(s), doomed: red_row(s), scroll: s.scroll, note: s.note, palette: s.palette, keys: all_held(s), fast: s.fast, rewound: s.rewound, lit: s.lit, slots: s.slots, ages: ages(s), tweaks: tweaks(s), group: s.group, times: if (s.times) { s.meter.line } else { "" }, machine: s.machine };
+}
+
+// Draws the app on the frame `f`. A machine that runs at the speed of the
+// console can show its pictures early.
+function render(f: draw.Frame, s: App): () {
+  let v = view(s);
+  if (s.page == ui.PLAY && s.ahead > 0 && !s.fast && !s.rewound) {
+    if let Some(m) = s.machine {
+      console.ahead(m, s.ahead, (): () => ui.render(f, v));
+      return;
+    }
+  }
+  ui.render(f, v);
 }
 
 function drawn(own s: App): App {
@@ -1982,7 +2030,7 @@ function drawn(own s: App): App {
   if (f.width == 0) {
     return s;
   }
-  ui.render(f, view(s));
+  render(f, s);
   s.dev.post(f);
   return App { ...s, dirty: false };
 }

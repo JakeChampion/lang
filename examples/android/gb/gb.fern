@@ -218,6 +218,11 @@ function word_of(bytes: [u8], k: i32): i32 {
   return bytes[k * 4] as i32 | bytes[k * 4 + 1] as i32 << 8 | bytes[k * 4 + 2] as i32 << 16 | bytes[k * 4 + 3] as i32 << 24;
 }
 
+// The file of the app has the memory of the cartridge as it is now.
+pub function kept(m: Machine): () {
+  mem.set(m.g, mem.RAM_DIRTY, 0);
+}
+
 // The whole state of the machine, without the ROM.
 pub function snapshot(m: Machine): u8[] {
   mem.set(m.g, FORM, FORM_NOW);

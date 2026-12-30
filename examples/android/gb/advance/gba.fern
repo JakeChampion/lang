@@ -220,6 +220,11 @@ pub function restore(m: Machine, bytes: [u8]): bool {
 
 const FORM_NOW: i32 = 0x46410001;
 
+// The file of the app has the memory of the cartridge as it is now.
+pub function kept(m: Machine): () {
+  save.kept(m.g);
+}
+
 // The whole state of the machine, without the ROM: the block to the ROM,
 // and then the four channels of the sound.
 pub function snapshot(m: Machine): u8[] {

@@ -302,6 +302,21 @@ LOOK gives the display a dark line around each pixel (GRID) or below it
 (LINES). COLORS set to SOFT gives a handheld the pale colours of its own
 display. The sections above tell what the other rows do.
 
+Many games show the effect of a button one or two pictures after the console
+reads it. RUN AHEAD makes the machine run 1 or 2 pictures more, shows the
+result, and takes the machine back. The effect of a button then shows
+earlier. It costs the time of those pictures, so a slow phone can become too
+slow. A game with no such delay does not need it.
+
+TIMES shows a line below the display with the times of the last 60 pictures:
+
+| Text | What it is |
+|---|---|
+| FPS | The pictures a second that the app gave to Android. |
+| WORK, MAX | The mean time and the longest time of the work for one picture, in milliseconds. A display of 60 pictures a second leaves 16.7. |
+| SOUND | The milliseconds of sound that wait. The app tries to keep 60. |
+| BUTTON | The longest time from a button to the picture after it, in milliseconds. The time that the phone takes for the touch and for the display comes with it. |
+
 ## The files
 
 The app keeps each file in its private directory. `NAME` is the name of
@@ -355,6 +370,7 @@ run of characters.
 | `snes/cart.fern` | The header of a ROM of the fourth machine, and the places of its banks. |
 | `patch.fern` | The patches in the formats IPS, BPS and UPS. |
 | `tape.fern` | The last states of the machine, to turn the game back. |
+| `meter.fern` | The times of the line of TIMES. |
 | `slots.fern` | The files of the slots, with their pictures. |
 | `archive.fern` | The ROM or the patch in a ZIP file. |
 | `cheats.fern` | The codes of cheats, and what they change in a machine. |

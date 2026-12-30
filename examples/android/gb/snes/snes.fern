@@ -175,6 +175,11 @@ pub function restore(m: Machine, bytes: [u8]): bool {
 
 const FORM_NOW: i32 = 0x53460001;
 
+// The file of the app has the memory of the cartridge as it is now.
+pub function kept(m: Machine): () {
+  block.set(m.g, state.RAM_DIRTY, 0);
+}
+
 // The whole state of the machine, without the ROM.
 pub function snapshot(m: Machine): u8[] {
   block.set(m.g, state.FORM, FORM_NOW);

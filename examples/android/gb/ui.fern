@@ -76,8 +76,9 @@ const GRID: i32 = 1;
 // person moves, or -1. `covers` has a small picture for each row, or none.
 // `query` is the text of the search. `cursor` is the part of the page that
 // a controller is on, or -1. `look` is one of LOOKS, and `soft` tells that a
-// handheld has the soft colours of its display.
-pub struct View { covers: slots.Slot[], query: string, cursor: i32, look: i32, soft: bool, page: i32, top: i32, rows: string[], details: string[], values: string[], crossed: i32, doomed: i32, scroll: i32, note: string, palette: i32, keys: i32, fast: bool, rewound: bool, lit: i32, slots: slots.Slot[], ages: string[], tweaks: panel.Tweak[], group: i32, machine: Option[console.Console] }
+// handheld has the soft colours of its display. `times` is the line of the
+// times that the app measured, or "".
+pub struct View { covers: slots.Slot[], query: string, cursor: i32, look: i32, soft: bool, page: i32, top: i32, rows: string[], details: string[], values: string[], crossed: i32, doomed: i32, scroll: i32, note: string, palette: i32, keys: i32, fast: bool, rewound: bool, lit: i32, slots: slots.Slot[], ages: string[], tweaks: panel.Tweak[], group: i32, times: string, machine: Option[console.Console] }
 
 // The colours of the four shades of the palette `palette`, from the
 // lightest.
@@ -238,6 +239,22 @@ function play(f: draw.Frame, v: View): () {
     screen(f, l, m, v);
   }
   controls(f, l, v.keys);
+  times(f, l, v.times);
+}
+
+// The line of the times, below the display, or on its last lines when there
+// is no room below it.
+function times(f: draw.Frame, l: panel.Layout, text: string): () {
+  if (text.len() == 0) {
+    return;
+  }
+  let gap = arcade.dp(f.width, f.height, 3);
+  let pitch = matrix.fit_pitch(text, l.lcd.w, arcade.at_least(arcade.dp(f.width, f.height, 2), 1));
+  let high = matrix.height(pitch) + 2 * gap;
+  let below = l.lcd.y + l.lcd.h + arcade.dp(f.width, f.height, 6);
+  let y = if (below + high <= f.height) { below } else { l.lcd.y + l.lcd.h - high };
+  f.fill(l.lcd.x, y, l.lcd.w, high, look.bg());
+  arcade.centred(f, l.lcd.x + l.lcd.w / 2, y + gap, text, pitch, look.ink());
 }
 
 // The name of the app on its first page.
