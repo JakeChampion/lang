@@ -147,10 +147,10 @@ function event_names(events: handshake.Event[]): string {
         out += " client";
       },
       handshake.Crypto(k) => {
-        out = out + " crypto" + k.level.to_string();
+        out = out + " crypto-" + k.level.name();
       },
       handshake.Secret(t) => {
-        out = out + " secret" + t.level.to_string();
+        out = out + " secret-" + t.level.name();
       }
     }
     i += 1;
@@ -1372,7 +1372,7 @@ function test_client_certificate_resumed(): test.TestOutcome {
   return test.fail("unreachable");
 }
 
-function crypto_at(events: handshake.Event[], level: i32): u8[] {
+function crypto_at(events: handshake.Event[], level: handshake.KeyEpoch): u8[] {
   let out: u8[] = [];
   for e in events {
     match (e) {
@@ -1387,7 +1387,7 @@ function crypto_at(events: handshake.Event[], level: i32): u8[] {
   return out;
 }
 
-function secret_at(events: handshake.Event[], level: i32, write: bool): u8[] {
+function secret_at(events: handshake.Event[], level: handshake.KeyEpoch, write: bool): u8[] {
   for e in events {
     match (e) {
       handshake.Secret(t) => {
@@ -1430,7 +1430,7 @@ struct QuicPair { client: handshake.Client, server: handshake.Server, client_eve
 function quic_between(cc: handshake.ClientConfig, sc: handshake.ServerConfig): Result[QuicPair, handshake.HandshakeError] {
   let start = handshake.client_start(cc, pattern(1, handshake.client_entropy(cc)))?;
   let server = handshake.server_new(sc, pattern(2, handshake.server_entropy(sc)))?;
-  let s1 = server.read_crypto(0, crypto_at(start.events, 0))?;
+  let s1 = server.read_crypto(handshake.InitialKeys, crypto_at(start.events, handshake.InitialKeys))?;
   let sg = signing(s1.events);
   let sig: u8[] = [];
   match (signed_with(seed(), sg.signed)) {
@@ -1442,11 +1442,11 @@ function quic_between(cc: handshake.ClientConfig, sc: handshake.ServerConfig): R
     }
   }
   let s2 = s1.server.signature(sig)?;
-  let c1 = start.client.read_crypto(0, crypto_at(s1.events, 0))?;
-  let c2 = c1.client.read_crypto(1, cat(crypto_at(s1.events, 1), crypto_at(s2.events, 1)))?;
+  let c1 = start.client.read_crypto(handshake.InitialKeys, crypto_at(s1.events, handshake.InitialKeys))?;
+  let c2 = c1.client.read_crypto(handshake.HandshakeKeys, cat(crypto_at(s1.events, handshake.HandshakeKeys), crypto_at(s2.events, handshake.HandshakeKeys)))?;
   let v = verification(c2.events);
   let c3 = c2.client.verdict(v.chain.len() == 1 && verified_by(v.chain[0], v.signed, v.signature))?;
-  let s3 = s2.server.read_crypto(1, crypto_at(c3.events, 1))?;
+  let s3 = s2.server.read_crypto(handshake.HandshakeKeys, crypto_at(c3.events, handshake.HandshakeKeys))?;
   if (!c3.client.connected() || !s3.server.connected()) {
     return Err(handshake.Misuse("not connected"));
   }
@@ -1467,14 +1467,14 @@ function cat_events(a: handshake.Event[], b: handshake.Event[]): handshake.Event
 function quic_resumed(cc: handshake.ClientConfig, sc: handshake.ServerConfig, answer: Option[handshake.Resumed]): Result[QuicPair, handshake.HandshakeError] {
   let start = handshake.client_start(cc, pattern(3, handshake.client_entropy(cc)))?;
   let server = handshake.server_new(sc, pattern(4, handshake.server_entropy(sc)))?;
-  let s1 = server.read_crypto(0, crypto_at(start.events, 0))?;
+  let s1 = server.read_crypto(handshake.InitialKeys, crypto_at(start.events, handshake.InitialKeys))?;
   if (event_names(s1.events) != " resume") {
     return Err(handshake.Misuse("resume event:" + event_names(s1.events)));
   }
   let s2 = s1.server.resume(answer)?;
-  let c1 = start.client.read_crypto(0, crypto_at(s2.events, 0))?;
-  let c2 = c1.client.read_crypto(1, crypto_at(s2.events, 1))?;
-  let s3 = s2.server.read_crypto(1, crypto_at(c2.events, 1))?;
+  let c1 = start.client.read_crypto(handshake.InitialKeys, crypto_at(s2.events, handshake.InitialKeys))?;
+  let c2 = c1.client.read_crypto(handshake.HandshakeKeys, crypto_at(s2.events, handshake.HandshakeKeys))?;
+  let s3 = s2.server.read_crypto(handshake.HandshakeKeys, crypto_at(c2.events, handshake.HandshakeKeys))?;
   if (!c2.client.connected() || !s3.server.connected()) {
     return Err(handshake.Misuse("not connected"));
   }
@@ -1498,7 +1498,7 @@ function test_quic_early_data(): test.TestOutcome {
   let Ok(st) = first.server.ticket(t) else {
     return test.fail("ticket");
   };
-  let Ok(ct) = first.client.read_crypto(2, crypto_at(st.events, 2)) else {
+  let Ok(ct) = first.client.read_crypto(handshake.ApplicationKeys, crypto_at(st.events, handshake.ApplicationKeys)) else {
     return test.fail("the client refused the ticket");
   };
   let Ok(psk) = ct.client.resumption_psk(t.nonce) else {
@@ -1512,17 +1512,17 @@ function test_quic_early_data(): test.TestOutcome {
   for (c, s, answer, name) in cases {
     match (quic_resumed(c, s, Some(answer))) {
       Ok(p) => {
-        let wrote = secret_at(p.client_events, handshake.EARLY_LEVEL, true);
-        let read = secret_at(p.server_events, handshake.EARLY_LEVEL, false);
+        let wrote = secret_at(p.client_events, handshake.EarlyKeys, true);
+        let read = secret_at(p.server_events, handshake.EarlyKeys, false);
         let same = wrote.len() == 32 && hex.encode(wrote) == hex.encode(read);
-        line = line + name + " " + p.client.early_state().to_string() + " " + p.server.early_accepted().to_string() + " " + same.to_string() + " " + read.len().to_string() + "; ";
+        line = line + name + " " + p.client.early_state().name() + " " + p.server.early_accepted().to_string() + " " + same.to_string() + " " + read.len().to_string() + "; ";
       },
       Err(e) => {
         line = line + name + " " + e.message() + "; ";
       }
     }
   }
-  return test.assert_eq(line, "taken 2 true true 32; server 3 false false 0; ticket 3 false false 0; alpn 3 false false 0; unasked 0 false false 0; ");
+  return test.assert_eq(line, "taken accepted true true 32; server rejected false false 0; ticket rejected false false 0; alpn rejected false false 0; unasked none false false 0; ");
 }
 
 function test_quic_ip_sni(): test.TestOutcome {
@@ -1532,7 +1532,7 @@ function test_quic_ip_sni(): test.TestOutcome {
     let Ok(step) = handshake.client_start(cfg, pattern(1, handshake.client_entropy(cfg))) else {
       return test.fail("cannot start QUIC for " + name);
     };
-    let raw = message.Raw { kind: message.CLIENT_HELLO, bytes: crypto_at(step.events, 0) };
+    let raw = message.Raw { kind: message.CLIENT_HELLO, bytes: crypto_at(step.events, handshake.InitialKeys) };
     let Ok(message.ClientHelloMsg(hello)) = message.decode(raw) else {
       return test.fail("cannot decode ClientHello for " + name);
     };
@@ -1564,18 +1564,18 @@ function test_quic_handshake(): test.TestOutcome {
       if (!extension_data(p.client.peer_extensions(), message.EXT_QUIC_TRANSPORT_PARAMETERS).eq([9 as u8]) || !extension_data(p.server.peer_extensions(), message.EXT_QUIC_TRANSPORT_PARAMETERS).eq([1 as u8, 2 as u8])) {
         return test.fail("transport parameters did not cross");
       }
-      let levels: i32[] = [1, 2];
+      let levels = [handshake.HandshakeKeys, handshake.ApplicationKeys];
       for level in levels {
         let cw = secret_at(p.client_events, level, true);
         let cr = secret_at(p.client_events, level, false);
         if (cw.len() == 0 || cr.len() == 0 || !cw.eq(secret_at(p.server_events, level, false)) || !cr.eq(secret_at(p.server_events, level, true))) {
-          return test.fail("secrets at level " + level.to_string() + " do not match crosswise");
+          return test.fail("secrets at level " + level.name() + " do not match crosswise");
         }
       }
-      if (secret_at(p.client_events, 0, true).len() != 0 || crypto_at(p.client_events, 2).len() != 0 || crypto_at(p.server_events, 2).len() != 0) {
-        return test.fail("a level 0 secret or a level 2 flight");
+      if (secret_at(p.client_events, handshake.InitialKeys, true).len() != 0 || crypto_at(p.client_events, handshake.ApplicationKeys).len() != 0 || crypto_at(p.server_events, handshake.ApplicationKeys).len() != 0) {
+        return test.fail("an initial secret or an application flight");
       }
-      return test.assert_eq(event_names(p.server_events) + " |" + event_names(p.client_events), " sign secret1 secret1 crypto0 secret2 crypto1 connected secret2 | crypto0 secret1 secret1 verify connected secret2 secret2 crypto1");
+      return test.assert_eq(event_names(p.server_events) + " |" + event_names(p.client_events), " sign secret-handshake secret-handshake crypto-initial secret-application crypto-handshake connected secret-application | crypto-initial secret-handshake secret-handshake verify connected secret-application secret-application crypto-handshake");
     },
     Err(e) => {
       return test.fail(e.message());
@@ -1588,7 +1588,7 @@ function test_quic_refusals(): test.TestOutcome {
   let tp = transport_parameters([7 as u8]);
   match (quic_between(quic_client(["h3"], [tp]), quic_server(["h3"], [tp]))) {
     Ok(p) => {
-      let got = refused_step(p.client.read([1 as u8])) + "|" + refused_step(p.client.write("x".bytes())) + "|" + refused_step(p.client.read_crypto(0, [1 as u8])) + "|" + refused_server(p.server.read_crypto(1, [1 as u8])) + "|" + refused_server(p.server.write_framed([1 as u8, 2 as u8]));
+      let got = refused_step(p.client.read([1 as u8])) + "|" + refused_step(p.client.write("x".bytes())) + "|" + refused_step(p.client.read_crypto(handshake.InitialKeys, [1 as u8])) + "|" + refused_server(p.server.read_crypto(handshake.HandshakeKeys, [1 as u8])) + "|" + refused_server(p.server.write_framed([1 as u8, 2 as u8]));
       match (p.client.save()) {
         Ok(_) => {
           got += "|saved";
@@ -1605,7 +1605,7 @@ function test_quic_refusals(): test.TestOutcome {
           got = got + "|" + e.message();
         }
       }
-      if (got != "tls handshake: read under QUIC called out of turn|tls handshake: application data under QUIC called out of turn|10 tls handshake: handshake bytes at encryption level 0 out of turn|10 tls handshake: handshake bytes at encryption level 1 out of turn|10 tls record: a handshake or alert record with no content|tls handshake: save under QUIC called out of turn|closed 0 0") {
+      if (got != "tls handshake: read under QUIC called out of turn|tls handshake: application data under QUIC called out of turn|10 tls handshake: handshake bytes at the initial encryption level out of turn|10 tls handshake: handshake bytes at the handshake encryption level out of turn|10 tls record: a handshake or alert record with no content|tls handshake: save under QUIC called out of turn|closed 0 0") {
         return test.fail(got);
       }
     },
