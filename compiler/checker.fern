@@ -56250,6 +56250,11 @@ function (st: LitInfer) with_lit_place(place: LitPlace): LitInfer {
   return LitInfer { ...st, places: st.places.append(place), keys_id: next_scope_id(st.queries) };
 }
 
+// lit_scrutinee_arg is the site of a composite literal that is a scrutinee.
+function lit_scrutinee_arg(e: ast.Expr): LitExprSite {
+  return LitExprSite { position: source_position(expr_line(e), expr_col(e)), slot: LIT_SCRUTINEE_ARG, detail: "" };
+}
+
 function lit_scrutinee_site(e: ast.Expr): LitBindingSite {
   return LitBindingSite { name: "", kind: LIT_SCRUTINEE, position: source_position(expr_line(e), expr_col(e)), range_line: 0 };
 }
@@ -57017,9 +57022,9 @@ function lit_body_yields_float(body: ast.Stmt[]): bool {
 // lit_walk_value walks the arms of the value block e one time, before the
 // routes of its let. It walks their statements, conditions and guards, and
 // records the scope at each tail. A route then reads only the tails, so a
-// nested value block is not walked again by each route. A body with a hidden
-// value local, or with statements before an `if` or `match` tail, is not
-// walked here.
+// nested value block is not walked again by each route. A body that stores a
+// composite in its value local, or that has statements before an `if` or
+// `match` tail, is not walked here.
 function lit_walk_value(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
   let ast.ExprCall(c) = e else {
     return st;
@@ -57038,7 +57043,7 @@ function lit_walk_value(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
 }
 
 function lit_walkable(body: ast.Stmt[]): bool {
-  if body.len() == 0 || value_local_body(body) || !mx_branch_yields(body) {
+  if body.len() == 0 || !mx_branch_yields(body) || value_local_body(body) && !value_tails(body).all(number_tree_shape) {
     return false;
   }
   let last = body[body.len() - 1];
@@ -57115,9 +57120,16 @@ function lit_walk_arms(body: ast.Stmt[], s: Scope, st: LitInfer): (LitInfer, boo
 }
 
 // A desugared `return` has no position, so a tail takes the position of its
-// value.
+// value. A value local has the position of its block, which can be a tail
+// also, so its own is negative.
 function lit_tail_at(r: ast.StmtReturn): i64 {
-  return source_position(expr_line(r.value), expr_col(r.value));
+  let at = source_position(expr_line(r.value), expr_col(r.value));
+  if let ast.ExprIdent(id) = r.value {
+    if parser.is_value_local_name(id.name) {
+      return -at;
+    }
+  }
+  return at;
 }
 
 function lit_first_tail_at(body: ast.Stmt[]): i64 {
@@ -57360,6 +57372,18 @@ function lit_scrutinee_whole(e: ast.Expr, s: Scope, st: LitInfer): (typeinfo.Typ
   let part = lit_open_local_part(e, s, out);
   if union_type(part) {
     return (part, out);
+  }
+  if let ast.ExprIdent(id) = e {
+    let (name, ids) = lit_struct_of(s.lookup(id.name));
+    if name.len() > 0 {
+      return (lit_struct_local_type(name, ids, s, st), out);
+    }
+  }
+  if struct_lit_without_base(e) && composite_literal(e) {
+    let (held, next, found) = lit_composite_local(e, s, st);
+    if found {
+      return (held, LitInfer { ...next, pargs: next.pargs.append(lit_scrutinee_arg(e)), ptypes: next.ptypes.append(held) });
+    }
   }
   let whole = check_expr(e, s);
   if let ast.ExprCall(call) = e {
@@ -60774,6 +60798,9 @@ const LIT_STEP_RECV: i32 = -1;
 
 // The slot of a value block whose branches take the joined type.
 const LIT_BLOCK_VALUE: i32 = -2;
+
+// The slot of a struct literal that a match reads.
+const LIT_SCRUTINEE_ARG: i32 = -4;
 
 function lit_arg_site(c: ast.ExprCall, arg: i32): LitExprSite {
   return LitExprSite { position: source_position(c.line, c.col), slot: arg, detail: "" };
@@ -66259,6 +66286,22 @@ function lit_rewrite_stmt(st: ast.Stmt, rw: LitRewrite): (ast.Stmt, LitRewrite, 
       }
       let (body, ba) = astwalk.map_stmts_where(fr.body, rw, lit_rewrite_stmt, lit_rewrite_expr, astwalk.descend_all);
       return (ast.StmtFor(ast.StmtFor { ...fr, iter: iter, body: body }), rw, true);
+    },
+    ast.StmtMatch(m) => {
+      if rw.pargs.sites.len() == 0 || !struct_lit_without_base(m.scrutinee) {
+        return (st, rw, false);
+      }
+      let site = lit_scrutinee_arg(m.scrutinee);
+      let at = rw.pargs.find_from(site, rw.pargs.first(site.position));
+      if at < 0 {
+        return (st, rw, false);
+      }
+      let (inner, _) = astwalk.map_stmts_where([ast.StmtMatch(ast.StmtMatch { ...m, scrutinee: astbuild.e_bool(true) })], rw, lit_rewrite_stmt, lit_rewrite_expr, astwalk.descend_all);
+      let ast.StmtMatch(ready) = inner[0] else {
+        return (st, rw, false);
+      };
+      let (scrutinee, _, _) = astwalk.map_expr_where(m.scrutinee, rw, lit_rewrite_stmt, lit_rewrite_expr, astwalk.descend_all);
+      return (ast.StmtMatch(ast.StmtMatch { ...ready, scrutinee: lit_settle_part_arg(scrutinee, rw.ptypes[at]) }), rw, true);
     },
     _ => {
       return (st, rw, false);

@@ -4097,7 +4097,7 @@ function value_chain_expr(chain: IfChain, origin: string, line: i32, col: i32): 
   let args: ast.Expr[] = [];
   let body: ast.Stmt[] = [chain.stmt];
   if chain.value_local.len() > 0 {
-    body = [astbuild.s_var(chain.value_local, "", value_placeholder()), chain.stmt, astbuild.s_return(astbuild.e_ident(chain.value_local))];
+    body = [astbuild.s_var(chain.value_local, "", value_placeholder()), chain.stmt, astbuild.s_return(astbuild.e_ident_at(chain.value_local, line, col))];
   }
   if chain.scrut_bind.len() > 0 {
     let inner = astbuild.e_call(astbuild.e_lambda_origin(params, "", body, origin), args);
