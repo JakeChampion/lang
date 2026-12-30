@@ -60,10 +60,12 @@ const signalReadOpsProg = `function main(): i32 {
 // throughStdSignal gives a probe in the form a checking driver accepts: the
 // signal builtins are reserved for std/signal (E097).
 func throughStdSignal(prog string) string {
-	return "import \"std/signal\";\n" + strings.NewReplacer(
+	return "import \"std/result\";\nimport \"std/signal\";\n" + strings.NewReplacer(
 		"signal_mask(0, 0 as i64)", "signal.blocked()",
 		"signal_mask(0, ", "signal.block(",
 		"signal_mask(1, ", "signal.unblock(",
+		"signal_ignore(2) != 0", "signal.ignore(2).is_err()",
+		"signal_default(2) != 0", "signal.default(2).is_err()",
 		"signal_ignore(", "signal.ignore(",
 		"signal_default(", "signal.default(",
 		"signal_disposition(2) != 0", "signal.disposition(2) != Some(signal.Default)",

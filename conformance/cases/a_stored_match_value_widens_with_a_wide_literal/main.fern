@@ -1,0 +1,18 @@
+// The value of a match on a tuple takes the type of a wide literal in an arm,
+// and each literal local that the arm reads takes that type too.
+function main(): i32 {
+  let t = (1, 2);
+  let z = match t { (a, b) => { let q = 3; q + 5000000000 } };
+  print(z);
+  let y = match t { (a, b) => a + 5000000000 };
+  print(y);
+  print(match t { (a, b) => b + 5000000000 });
+  let o = Some((4, 5));
+  let x = match o { Some((a, b)) => a + 5000000000, None => 0 };
+  print(x);
+  let w = if let Some((k, j)) = Some((6, 7)) { k + 5000000000 } else { 0 };
+  print(w);
+  let small = match t { (a, b) => a + b };
+  print(small);
+  return 0;
+}

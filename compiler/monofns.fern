@@ -1,0 +1,155 @@
+import "./ast";
+import "./typeref";
+import "./util";
+
+pub struct MFns {
+  decls: ast.FuncDecl[],
+  ghead: i32[],
+  gnext: i32[],
+  gname: string[],
+  gat: i32[],
+  pix: util.NameIndex,
+  pat: i32[],
+  mix: util.NameIndex,
+  mat: i32[],
+  rix: util.NameIndex,
+  rat: i32[],
+  smm: string[],
+  array_concrete: i32[],
+  structs: ast.StructDecl[],
+  snames: util.NameIndex,
+  enums: ast.EnumDecl[],
+  // The names of the generic enums, and the names of their variants.
+  eix: util.NameIndex,
+  eat: i32[],
+  vix: util.NameIndex,
+  vat: i32[],
+  impls: ast.ImplInfo[],
+  // The impls that give an associated type.
+  projecting: ast.ImplInfo[],
+  keep_vars: bool,
+  on_call: string[],
+  renamed: string[],
+  lane_bounds: string[],
+  // The module of the function in hand, which decides the enums that a bare
+  // variant can name. None reads every enum.
+  from: Option[string],
+  // The result type of the function or closure that a return leaves.
+  returns: string,
+  traits: ast.TraitReq[],
+}
+
+function mfns_buckets(): i32 {
+  return 257;
+}
+
+function struct_names(structs: ast.StructDecl[]): string[] {
+  let out: string[] = [];
+  for sd in structs {
+    out = out.append(sd.name);
+  }
+  return out;
+}
+
+pub function mfns_of(decls: ast.FuncDecl[], structs: ast.StructDecl[], enums: ast.EnumDecl[], impls: ast.ImplInfo[]): MFns {
+  let ghead: i32[] = [];
+  let b = 0;
+  let nb = mfns_buckets();
+  while b < nb {
+    ghead = ghead.append(-1);
+    b += 1;
+  }
+  let gname: string[] = [];
+  let gat: i32[] = [];
+  let smm: string[] = [];
+  let array_concrete: i32[] = [];
+  let pnames: string[] = [];
+  let pat: i32[] = [];
+  let mnames: string[] = [];
+  let mat: i32[] = [];
+  let rnames: string[] = [];
+  let rat: i32[] = [];
+  for i in 0..decls.len() {
+    if is_bg_template(decls[i]) && typeref.plain_type_spelling(decls[i].receiver_type) {
+      gname = gname.append(template_name(decls[i]));
+      gat = gat.append(i);
+    }
+    if decls[i].receiver_name.len() == 0 && decls[i].receiver_type.len() == 0 {
+      pnames = pnames.append(decls[i].name);
+      pat = pat.append(i);
+    }
+    if decls[i].receiver_name.len() > 0 && decls[i].all_type_params.len() == 0 {
+      mnames = mnames.append(decls[i].name);
+      mat = mat.append(i);
+    }
+    if decls[i].receiver_type.len() > 0 {
+      rnames = rnames.append(decls[i].name);
+      rat = rat.append(i);
+    }
+    if decls[i].name.len() > 6 && decls[i].name.starts_with("__smm_") {
+      smm = smm.append(decls[i].name);
+    }
+    if is_concrete_array_fold(decls[i]) {
+      array_concrete = array_concrete.append(i);
+    }
+  }
+  let enames: string[] = [];
+  let eat: i32[] = [];
+  let vnames: string[] = [];
+  let vat: i32[] = [];
+  for i in 0..enums.len() {
+    if enums[i].type_params.len() > 0 {
+      enames = enames.append(enums[i].name);
+      eat = eat.append(i);
+      for vn in enums[i].variant_names {
+        vnames = vnames.append(vn);
+        vat = vat.append(i);
+      }
+    }
+  }
+  let gnext: i32[] = [];
+  for j in 0..gname.len() {
+    gnext = gnext.append(-1);
+  }
+  let k = gname.len() - 1;
+  while k >= 0 {
+    let bk = util.hash_bucket(gname[k], nb);
+    gnext = gnext.with(k, ghead[bk]);
+    ghead = ghead.with(bk, k);
+    k -= 1;
+  }
+  let projecting: ast.ImplInfo[] = [];
+  for im in impls {
+    if im.assoc_names.len() > 0 {
+      projecting = projecting.append(im);
+    }
+  }
+  return MFns { decls: decls, ghead: ghead, gnext: gnext, gname: gname, gat: gat, pix: util.name_index(pnames), pat: pat, mix: util.name_index(mnames), mat: mat, rix: util.name_index(rnames), rat: rat, smm: smm, array_concrete: array_concrete, structs: structs, snames: util.name_index(struct_names(structs)), enums: enums, eix: util.name_index(enames), eat: eat, vix: util.name_index(vnames), vat: vat, impls: impls, projecting: projecting, keep_vars: false, on_call: [], renamed: renamed_receivers(decls), lane_bounds: [], from: None, returns: "", traits: [] };
+}
+
+function renamed_receivers(decls: ast.FuncDecl[]): string[] {
+  let out: string[] = [];
+  for fd in decls {
+    if fd.receiver_type.len() > 0 && typeref.derive_simple_name(fd.name) != fd.name {
+      let base = util.base_type_name(fd.receiver_type);
+      if !util.has_str(out, base) {
+        out = out.append(base);
+      }
+    }
+  }
+  return out;
+}
+
+pub function is_concrete_array_fold(fd: ast.FuncDecl): bool {
+  return fd.receiver_name.len() == 0
+    && (fd.name.starts_with("__carrm_") || fd.name.starts_with("__cviewm_"));
+}
+
+pub function is_bg_template(fd: ast.FuncDecl): bool {
+  return fd.receiver_name.len() == 0 && fd.type_params.len() > 0;
+}
+
+// Associated templates share their source name across receiver types.
+pub function template_name(fd: ast.FuncDecl): string {
+  return if fd.receiver_type.len() > 0 { fd.receiver_type + "." + fd.name } else { fd.name };
+}

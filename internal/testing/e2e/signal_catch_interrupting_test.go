@@ -19,7 +19,12 @@ import (
 	"github.com/jakechampion/lang/internal/testing/e2eharness"
 )
 
-const signalInterruptReadSource = `import "std/signal";
+const signalInterruptReadSource = `import "std/result";
+import "std/signal";
+function refused(r: Result[(), IoError], code: i32): bool {
+    return match r { Err(Other(_, _, n)) => n == code, _ => false };
+}
+
 function interrupted(r: Reader): i32 {
     match (r.read_chunk_bytes(16)) {
         Ok(b) => { return 1; },
@@ -36,13 +41,13 @@ function interrupted(r: Reader): i32 {
 function main(): i32 {
     let usr1: i32 = 10;
     if (target_os() == "darwin") { usr1 = 30; }
-    if (signal.catch_interrupting(usr1) != 0) { return 10; }
+    if (signal.catch_interrupting(usr1).is_err()) { return 10; }
     if (signal.disposition(usr1) != Some(signal.Caught)) { return 11; }
     if (signal.taken(usr1)) { return 12; }
     // The kernel's EINVAL for what cannot be caught, and for no signal.
-    if (signal.catch_interrupting(9) != 0 - 22) { return 13; }
-    if (signal.catch_interrupting(0) != 0 - 22) { return 14; }
-    if (signal.catch_interrupting(65) != 0 - 22) { return 15; }
+    if (!refused(signal.catch_interrupting(9), 22)) { return 13; }
+    if (!refused(signal.catch_interrupting(0), 22)) { return 14; }
+    if (!refused(signal.catch_interrupting(65), 22)) { return 15; }
     let r: Reader = stdin();
     print("ready");
     let rc: i32 = interrupted(r);
@@ -57,7 +62,7 @@ function main(): i32 {
     // signal_catch puts SA_RESTART back, so the signal no longer ends the
     // read: it returns the byte written after the signal, and the signal is
     // taken all the same.
-    if (signal.catch(usr1) != 0) { return 40; }
+    if (signal.catch(usr1).is_err()) { return 40; }
     print("restart");
     match (r.read_chunk_bytes(16)) {
         Ok(b) => { if (b.len() != 1) { return 41; } },
@@ -69,13 +74,14 @@ function main(): i32 {
 }
 `
 
-const signalInterruptWaitSource = `import "std/signal";
+const signalInterruptWaitSource = `import "std/result";
+import "std/signal";
 import "std/clock";
 import "std/process";
 function main(): i32 {
     let usr1: i32 = 10;
     if (target_os() == "darwin") { usr1 = 30; }
-    if (signal.catch_interrupting(usr1) != 0) { return 10; }
+    if (signal.catch_interrupting(usr1).is_err()) { return 10; }
     let pid: i32 = process.fork();
     if (pid < 0) { return 11; }
     if (pid == 0) {
@@ -271,10 +277,11 @@ func TestArm64DarwinSignalCatchInterrupting(t *testing.T) {
 }
 
 func TestWASMSignalCatchInterruptingTakesNothing(t *testing.T) {
-	src := `import "std/signal";
+	src := `import "std/result";
+import "std/signal";
 function main(): i32 {
     let n: i32 = 40;
-    if (signal.catch_interrupting(2) != 0) { return 1; }
+    if (signal.catch_interrupting(2).is_err()) { return 1; }
     n = n + 1;
     if (signal.taken(2)) { return 2; }
     return n + 1;
@@ -286,7 +293,7 @@ function main(): i32 {
 
 func TestWASMSignalCatchInterruptingCapability(t *testing.T) {
 	prog, _, err := modload.LoadSource(`import "std/signal";
-function main(): i32 { return signal.catch_interrupting(2); }`)
+function main(): i32 { signal.catch_interrupting(2); return 0; }`)
 	if err != nil {
 		t.Fatalf("parse: %v", err)
 	}

@@ -9,6 +9,7 @@ import "./consttable";
 import "./blockspans";
 import "./implmethods";
 import "./lexer";
+import "./monofns";
 import "./vecimpls";
 import "./typesubst";
 import "./traitparams";
@@ -3890,7 +3891,7 @@ function value_chain_expr(chain: IfChain, origin: string, line: i32, col: i32): 
   let args: ast.Expr[] = [];
   let body: ast.Stmt[] = [chain.stmt];
   if chain.value_local.len() > 0 {
-    body = [astbuild.s_var(chain.value_local, "", value_placeholder()), chain.stmt, astbuild.s_return(astbuild.e_ident(chain.value_local))];
+    body = [astbuild.s_var(chain.value_local, "", value_placeholder()), chain.stmt, astbuild.s_return(astbuild.e_ident_at(chain.value_local, line, col))];
   }
   if chain.scrut_bind.len() > 0 {
     let inner = astbuild.e_call(astbuild.e_lambda_origin(params, "", body, origin), args);
@@ -5382,9 +5383,9 @@ pub function struct_record_value_body(m: ast.StmtMatch): ast.Stmt[] {
   return [astbuild.s_var(value, "", value_placeholder()), lower_struct_record_match(m, value), astbuild.s_return(astbuild.e_ident(value))];
 }
 
-pub function struct_record_head(m: ast.StmtMatch): string {
+pub function struct_record_head(arms: ast.MatchArm[]): string {
   let name = "";
-  for arm in m.arms {
+  for arm in arms {
     if let ast.PatVariant(pv) = arm.pattern {
       if !ast.is_record_pattern(pv) || name.len() > 0 && name != pv.type_name {
         return "";
@@ -9132,147 +9133,9 @@ pub function (a: Insts) iadd_arg(n: string, t: string, arg: string): Insts {
   return Insts { inames: a.inames.append(n), itypes: a.itypes.append(t), iargs: a.iargs.append(arg), index: a.index.added(id) };
 }
 
-pub struct MFns {
-  decls: ast.FuncDecl[],
-  ghead: i32[],
-  gnext: i32[],
-  gname: string[],
-  gat: i32[],
-  pix: util.NameIndex,
-  pat: i32[],
-  mix: util.NameIndex,
-  mat: i32[],
-  rix: util.NameIndex,
-  rat: i32[],
-  smm: string[],
-  array_concrete: i32[],
-  structs: ast.StructDecl[],
-  snames: util.NameIndex,
-  enums: ast.EnumDecl[],
-  // The names of the generic enums, and the names of their variants.
-  eix: util.NameIndex,
-  eat: i32[],
-  vix: util.NameIndex,
-  vat: i32[],
-  impls: ast.ImplInfo[],
-  // The impls that give an associated type.
-  projecting: ast.ImplInfo[],
-  keep_vars: bool,
-  on_call: string[],
-  renamed: string[],
-  lane_bounds: string[],
-  // The module of the function in hand, which decides the enums that a bare
-  // variant can name. None reads every enum.
-  from: Option[string],
-  // The result type of the function or closure that a return leaves.
-  returns: string,
-  traits: ast.TraitReq[],
-}
-
-function mfns_buckets(): i32 {
-  return 257;
-}
-
-function struct_names(structs: ast.StructDecl[]): string[] {
-  let out: string[] = [];
-  for sd in structs {
-    out = out.append(sd.name);
-  }
-  return out;
-}
-
-pub function mfns_of(decls: ast.FuncDecl[], structs: ast.StructDecl[], enums: ast.EnumDecl[], impls: ast.ImplInfo[]): MFns {
-  let ghead: i32[] = [];
-  let b = 0;
-  let nb = mfns_buckets();
-  while b < nb {
-    ghead = ghead.append(-1);
-    b += 1;
-  }
-  let gname: string[] = [];
-  let gat: i32[] = [];
-  let smm: string[] = [];
-  let array_concrete: i32[] = [];
-  let pnames: string[] = [];
-  let pat: i32[] = [];
-  let mnames: string[] = [];
-  let mat: i32[] = [];
-  let rnames: string[] = [];
-  let rat: i32[] = [];
-  for i in 0..decls.len() {
-    if is_bg_template(decls[i]) && typeref.plain_type_spelling(decls[i].receiver_type) {
-      gname = gname.append(template_name(decls[i]));
-      gat = gat.append(i);
-    }
-    if decls[i].receiver_name.len() == 0 && decls[i].receiver_type.len() == 0 {
-      pnames = pnames.append(decls[i].name);
-      pat = pat.append(i);
-    }
-    if decls[i].receiver_name.len() > 0 && decls[i].all_type_params.len() == 0 {
-      mnames = mnames.append(decls[i].name);
-      mat = mat.append(i);
-    }
-    if decls[i].receiver_type.len() > 0 {
-      rnames = rnames.append(decls[i].name);
-      rat = rat.append(i);
-    }
-    if decls[i].name.len() > 6 && decls[i].name.starts_with("__smm_") {
-      smm = smm.append(decls[i].name);
-    }
-    if is_concrete_array_fold(decls[i]) {
-      array_concrete = array_concrete.append(i);
-    }
-  }
-  let enames: string[] = [];
-  let eat: i32[] = [];
-  let vnames: string[] = [];
-  let vat: i32[] = [];
-  for i in 0..enums.len() {
-    if enums[i].type_params.len() > 0 {
-      enames = enames.append(enums[i].name);
-      eat = eat.append(i);
-      for vn in enums[i].variant_names {
-        vnames = vnames.append(vn);
-        vat = vat.append(i);
-      }
-    }
-  }
-  let gnext: i32[] = [];
-  for j in 0..gname.len() {
-    gnext = gnext.append(-1);
-  }
-  let k = gname.len() - 1;
-  while k >= 0 {
-    let bk = util.hash_bucket(gname[k], nb);
-    gnext = gnext.with(k, ghead[bk]);
-    ghead = ghead.with(bk, k);
-    k -= 1;
-  }
-  let projecting: ast.ImplInfo[] = [];
-  for im in impls {
-    if im.assoc_names.len() > 0 {
-      projecting = projecting.append(im);
-    }
-  }
-  return MFns { decls: decls, ghead: ghead, gnext: gnext, gname: gname, gat: gat, pix: util.name_index(pnames), pat: pat, mix: util.name_index(mnames), mat: mat, rix: util.name_index(rnames), rat: rat, smm: smm, array_concrete: array_concrete, structs: structs, snames: util.name_index(struct_names(structs)), enums: enums, eix: util.name_index(enames), eat: eat, vix: util.name_index(vnames), vat: vat, impls: impls, projecting: projecting, keep_vars: false, on_call: [], renamed: renamed_receivers(decls), lane_bounds: [], from: None, returns: "", traits: [] };
-}
-
-function renamed_receivers(decls: ast.FuncDecl[]): string[] {
-  let out: string[] = [];
-  for fd in decls {
-    if fd.receiver_type.len() > 0 && typeref.derive_simple_name(fd.name) != fd.name {
-      let base = util.base_type_name(fd.receiver_type);
-      if !util.has_str(out, base) {
-        out = out.append(base);
-      }
-    }
-  }
-  return out;
-}
-
 // The enum that is not generic and has the one variant with the name `name`,
 // or "". `owner` is the enum that the constructor names, or "".
-function plain_variant_enum(fns: MFns, name: string, owner: string): string {
+function plain_variant_enum(fns: monofns.MFns, name: string, owner: string): string {
   let found = "";
   let i = fns.snames.chain(name);
   while i >= 0 {
@@ -9296,7 +9159,7 @@ function plain_variant_enum(fns: MFns, name: string, owner: string): string {
   return "";
 }
 
-function const_type(name: string, fns: MFns): string {
+function const_type(name: string, fns: monofns.MFns): string {
   let k = fns.pix.find(name);
   if k >= 0 && fns.decls[fns.pat[k]].is_const {
     return fns.decls[fns.pat[k]].ret_type;
@@ -9304,7 +9167,7 @@ function const_type(name: string, fns: MFns): string {
   return "";
 }
 
-pub function bg_find(fns: MFns, name: string): i32 {
+pub function bg_find(fns: monofns.MFns, name: string): i32 {
   let e = fns.ghead[util.hash_bucket(name, fns.ghead.len())];
   while e >= 0 {
     if fns.gname[e] == name {
@@ -9416,7 +9279,7 @@ function spelling_mentions_tparam(name: string, tparams: string[]): bool {
   return false;
 }
 
-pub function bind_unify(pattern: string, concrete: string, tparams: string[], binds: MEnv, funcs: MFns): MEnv {
+pub function bind_unify(pattern: string, concrete: string, tparams: string[], binds: MEnv, funcs: monofns.MFns): MEnv {
   return bind_argument_types(pattern, concrete, tparams, binds, funcs.structs, funcs.enums);
 }
 
@@ -9563,7 +9426,7 @@ function bind_argument_types(pattern: string, concrete: string, tparams: string[
 // body_result is the type of the value that body returns. A value block
 // returns from each branch of its last statement, or stores each branch in its
 // value local.
-function body_result(body: ast.Stmt[], env: MEnv, funcs: MFns): string {
+function body_result(body: ast.Stmt[], env: MEnv, funcs: monofns.MFns): string {
   for st in body {
     match st {
       ast.StmtVar(v) => {
@@ -9609,7 +9472,7 @@ function joined_result(a: string, b: string): string {
   return if b.len() == 0 { a } else { wider_rt(a, b) };
 }
 
-function lambda_ret_of(e: ast.Expr, env: MEnv, funcs: MFns): string {
+function lambda_ret_of(e: ast.Expr, env: MEnv, funcs: monofns.MFns): string {
   match e {
     ast.ExprLambda(lm) => {
       if lm.ret_type.len() > 0 {
@@ -9640,7 +9503,7 @@ function lambda_ret_of(e: ast.Expr, env: MEnv, funcs: MFns): string {
   }
 }
 
-pub function infer_inst(fd: ast.FuncDecl, args: ast.Expr[], env: MEnv, funcs: MFns): string {
+pub function infer_inst(fd: ast.FuncDecl, args: ast.Expr[], env: MEnv, funcs: monofns.MFns): string {
   if fd.type_params.len() == 0 {
     return "";
   }
@@ -9699,7 +9562,7 @@ pub function type_list_vars(tys: string[], acc: string[]): string[] {
   return out;
 }
 
-function lambda_param_types_of(e: ast.Expr, env: MEnv, funcs: MFns): string[] {
+function lambda_param_types_of(e: ast.Expr, env: MEnv, funcs: monofns.MFns): string[] {
   let none: string[] = [];
   match e {
     ast.ExprLambda(lm) => {
@@ -9739,7 +9602,7 @@ function lambda_param_types_of(e: ast.Expr, env: MEnv, funcs: MFns): string[] {
   }
 }
 
-function fn_value_spelling(e: ast.Expr, env: MEnv, funcs: MFns): string {
+function fn_value_spelling(e: ast.Expr, env: MEnv, funcs: monofns.MFns): string {
   if let ast.ExprCall(c) = e {
     if let ast.ExprIdent(id) = c.callee {
       if env.elook(id.name).len() > 0 {
@@ -9815,12 +9678,12 @@ function func_param_types_of(decls: ast.FuncDecl[], name: string): string[] {
   return out;
 }
 
-pub function full_ret_binds(fd: ast.FuncDecl, args: ast.Expr[], env: MEnv, funcs: MFns, vars: string[]): MEnv {
+pub function full_ret_binds(fd: ast.FuncDecl, args: ast.Expr[], env: MEnv, funcs: monofns.MFns, vars: string[]): MEnv {
   let typed = arg_binds(fd, args, env, funcs, vars, MEnv { mnames: [], mtypes: [] }, false);
   return arg_binds(fd, args, env, funcs, vars, bound_binds(fd, typed, funcs), true);
 }
 
-function bound_binds(fd: ast.FuncDecl, binds: MEnv, funcs: MFns): MEnv {
+function bound_binds(fd: ast.FuncDecl, binds: MEnv, funcs: monofns.MFns): MEnv {
   let ns = binds.mnames;
   let ts = binds.mtypes;
   let k = 0;
@@ -9839,7 +9702,7 @@ function bound_binds(fd: ast.FuncDecl, binds: MEnv, funcs: MFns): MEnv {
 }
 
 // The name of the generic function that the expression `e` names as a value, or "".
-pub function generic_fn_value_name(e: ast.Expr, env: MEnv, funcs: MFns): string {
+pub function generic_fn_value_name(e: ast.Expr, env: MEnv, funcs: monofns.MFns): string {
   if let ast.ExprIdent(id) = e {
     if env.elook(id.name).len() == 0 && bg_find(funcs, id.name) >= 0 {
       return id.name;
@@ -9861,7 +9724,7 @@ function decl_ret_spelling(fd: ast.FuncDecl): string {
 
 // The type arguments that the function type `expected` gives the generic
 // function fd. A part of `expected` that holds a type variable binds nothing.
-pub function fn_value_binds(fd: ast.FuncDecl, expected: string, funcs: MFns): MEnv {
+pub function fn_value_binds(fd: ast.FuncDecl, expected: string, funcs: monofns.MFns): MEnv {
   let binds = MEnv { mnames: [], mtypes: [] };
   let ret = callable_ret_spelling(expected);
   let ps = callable_param_spellings(expected);
@@ -9882,7 +9745,7 @@ pub function fn_value_binds(fd: ast.FuncDecl, expected: string, funcs: MFns): ME
 // A generic function is the argument of the function parameter p. The bound
 // parameter types of p give its instance, and the result of that instance
 // binds the result of p.
-function fn_value_ret_binds(p: ast.ParamDecl, arg: ast.Expr, env: MEnv, funcs: MFns, vars: string[], binds: MEnv): MEnv {
+function fn_value_ret_binds(p: ast.ParamDecl, arg: ast.Expr, env: MEnv, funcs: monofns.MFns, vars: string[], binds: MEnv): MEnv {
   let name = generic_fn_value_name(arg, env, funcs);
   if name.len() == 0 {
     return binds;
@@ -9899,7 +9762,7 @@ function fn_value_ret_binds(p: ast.ParamDecl, arg: ast.Expr, env: MEnv, funcs: M
 // int_literal_arg is true for an argument that binds a type parameter after
 // the typed arguments do: an integer literal, or a literal of a generic
 // struct with no written type argument whose fields are each such a value.
-function int_literal_arg(e: ast.Expr, funcs: MFns): bool {
+function int_literal_arg(e: ast.Expr, funcs: monofns.MFns): bool {
   if let ast.ExprStructLit(sl) = e {
     let si = gstruct_index(funcs.structs, sl.type_name);
     return si >= 0 && funcs.structs[si].type_params.len() > 0 && sl.written.len() == 0 && !sl.has_base && sl.field_values.len() > 0 && sl.field_values.all((v: ast.Expr): bool => int_literal_arg(v, funcs));
@@ -9913,7 +9776,7 @@ function param_mentions(p: ast.ParamDecl, vars: string[]): bool {
   return spelling_mentions_tparam(p.type_name, vars) || spelling_mentions_tparam(p.fn_ret, vars) || p.fn_param_types.any((t: string): bool => spelling_mentions_tparam(t, vars));
 }
 
-function arg_binds(fd: ast.FuncDecl, args: ast.Expr[], env: MEnv, funcs: MFns, vars: string[], seed: MEnv, literals: bool): MEnv {
+function arg_binds(fd: ast.FuncDecl, args: ast.Expr[], env: MEnv, funcs: monofns.MFns, vars: string[], seed: MEnv, literals: bool): MEnv {
   let binds = seed;
   for i in 0..fd.params.len() {
     if i < args.len() && param_mentions(fd.params[i], vars) && int_literal_arg(args[i], funcs) == literals {
@@ -9948,7 +9811,7 @@ function arg_binds(fd: ast.FuncDecl, args: ast.Expr[], env: MEnv, funcs: MFns, v
   return binds;
 }
 
-function variant_arg_binds(pattern: string, arg: ast.Expr, env: MEnv, funcs: MFns, vars: string[], binds: MEnv): MEnv {
+function variant_arg_binds(pattern: string, arg: ast.Expr, env: MEnv, funcs: monofns.MFns, vars: string[], binds: MEnv): MEnv {
   if let ast.ExprCall(c) = arg {
     let vname = ctor_variant_name(c.callee, env, funcs);
     if vname.len() > 0 {
@@ -9989,7 +9852,7 @@ function variant_arg_binds(pattern: string, arg: ast.Expr, env: MEnv, funcs: MFn
   return binds;
 }
 
-function builtin_variant_arg_binds(pattern: string, c: ast.ExprCall, env: MEnv, funcs: MFns, vars: string[], binds: MEnv): MEnv {
+function builtin_variant_arg_binds(pattern: string, c: ast.ExprCall, env: MEnv, funcs: monofns.MFns, vars: string[], binds: MEnv): MEnv {
   if c.args.len() != 1 || number_literal_tree(c.args[0]) {
     return binds;
   }
@@ -10027,7 +9890,7 @@ function builtin_variant_arg_binds(pattern: string, c: ast.ExprCall, env: MEnv, 
   return bind_unify(pargs[slot].trim(), pt, vars, binds, funcs);
 }
 
-pub function func_ret_of(funcs: MFns, name: string): string {
+pub function func_ret_of(funcs: monofns.MFns, name: string): string {
   let at = funcs.free_at(name);
   if at < 0 {
     return "";
@@ -10043,7 +9906,7 @@ pub function me_map_args(rty: string): string[] {
   return [typeref.render_type_ref(r.args[0]), typeref.render_type_ref(r.args[1])];
 }
 
-pub function call_ret_type(funcs: MFns, name: string, args: ast.Expr[], env: MEnv): string {
+pub function call_ret_type(funcs: monofns.MFns, name: string, args: ast.Expr[], env: MEnv): string {
   let fi: i32 = -1;
   let e = funcs.pix.chain(name);
   while e >= 0 {
@@ -10058,7 +9921,7 @@ pub function call_ret_type(funcs: MFns, name: string, args: ast.Expr[], env: MEn
   return decl_call_ret_type(funcs, funcs.decls[fi], args, env);
 }
 
-function decl_call_ret_type(funcs: MFns, fd: ast.FuncDecl, args: ast.Expr[], env: MEnv): string {
+function decl_call_ret_type(funcs: monofns.MFns, fd: ast.FuncDecl, args: ast.Expr[], env: MEnv): string {
   // A function result is spelled whole, as a lambda gives it.
   let ret = typeref.fn_tag_spelling(fd.ret_type, fd.ret_fn_ret, fd.ret_fn_param_types);
   if fd.type_params.len() == 0 {
@@ -10086,7 +9949,7 @@ function decl_call_ret_type(funcs: MFns, fd: ast.FuncDecl, args: ast.Expr[], env
 
 // The result is "" when the arguments leave a type parameter of fd open: the
 // call site has no such variable, so the destination gives the type.
-function resolve_residual_ret(fd: ast.FuncDecl, args: ast.Expr[], env: MEnv, funcs: MFns, rt0: string, rvars: string[]): string {
+function resolve_residual_ret(fd: ast.FuncDecl, args: ast.Expr[], env: MEnv, funcs: monofns.MFns, rt0: string, rvars: string[]): string {
   let fb = full_ret_binds(fd, args, env, funcs, rvars);
   let rcts: string[] = [];
   for vi in 0..rvars.len() {
@@ -10104,7 +9967,7 @@ function resolve_residual_ret(fd: ast.FuncDecl, args: ast.Expr[], env: MEnv, fun
 
 // The result type of the first function named method with the receiver type
 // tyname, which is never empty here.
-function assoc_ret_of(funcs: MFns, tyname: string, method: string): string {
+function assoc_ret_of(funcs: monofns.MFns, tyname: string, method: string): string {
   let i = funcs.rix.chain(method);
   while i >= 0 {
     let fd = funcs.decls[funcs.rat[i]];
@@ -10120,7 +9983,7 @@ pub function number_literal_tree(e: ast.Expr): bool {
   return ast.int_literal_tree(e) || ast.float_literal_tree(e);
 }
 
-function recv_method_ret_of(cfa: ast.ExprFieldAccess, args: ast.Expr[], env: MEnv, funcs: MFns): string {
+function recv_method_ret_of(cfa: ast.ExprFieldAccess, args: ast.Expr[], env: MEnv, funcs: monofns.MFns): string {
   let rvt = mono_infer(cfa.obj, env, funcs);
   if rvt.len() == 0 {
     return "";
@@ -10169,7 +10032,7 @@ function generic_recv_ret_of(funcs: ast.FuncDecl[], tyname: string, method: stri
 
 // `P[A, B]` for the name of a clone of the generic struct sd, or "" when the
 // name does not hold its type arguments.
-pub function clone_spelling(tyname: string, sd: ast.StructDecl, funcs: MFns): string {
+pub function clone_spelling(tyname: string, sd: ast.StructDecl, funcs: monofns.MFns): string {
   let key = slice_unchecked(tyname, sd.name.len() + 2, tyname.len()).to_owned();
   let args = instkey.split_key(key, sd.type_params.len(), funcs.structs, funcs.enums);
   if args.len() != sd.type_params.len() {
@@ -10178,7 +10041,7 @@ pub function clone_spelling(tyname: string, sd: ast.StructDecl, funcs: MFns): st
   return sd.name + "[" + args.join(", ") + "]";
 }
 
-function clone_recv_ret_of(funcs: MFns, tyname: string, method: string): string {
+function clone_recv_ret_of(funcs: monofns.MFns, tyname: string, method: string): string {
   let generic: ast.StructDecl[] = [];
   for sd in funcs.structs {
     if sd.type_params.len() > 0 {
@@ -10201,7 +10064,7 @@ function clone_recv_ret_of(funcs: MFns, tyname: string, method: string): string 
   return "";
 }
 
-pub function fold_base(t: string, method: string, funcs: MFns): string {
+pub function fold_base(t: string, method: string, funcs: monofns.MFns): string {
   let g = generic_base(t, funcs);
   if g.len() > 0 || typeref.first_bracket(t) >= 0 || t.len() == 0 {
     return g;
@@ -10212,7 +10075,7 @@ pub function fold_base(t: string, method: string, funcs: MFns): string {
   return "";
 }
 
-function generic_base(t: string, funcs: MFns): string {
+function generic_base(t: string, funcs: monofns.MFns): string {
   if typeref.first_bracket(t) > 0 && t.ends_with("]") {
     return strip_struct_base(t);
   }
@@ -10234,7 +10097,7 @@ function stamped_type(tag: string): string {
   return "";
 }
 
-function mono_cell_read_type(field: ast.ExprFieldAccess, argc: i32, env: MEnv, funcs: MFns): string {
+function mono_cell_read_type(field: ast.ExprFieldAccess, argc: i32, env: MEnv, funcs: monofns.MFns): string {
   if !(field.field == "get" && argc == 0 || field.field == "replace" && argc == 1) {
     return "";
   }
@@ -10245,7 +10108,7 @@ function mono_cell_read_type(field: ast.ExprFieldAccess, argc: i32, env: MEnv, f
   return "";
 }
 
-function mono_named_call_type(c: ast.ExprCall, name: string, env: MEnv, funcs: MFns): string {
+function mono_named_call_type(c: ast.ExprCall, name: string, env: MEnv, funcs: monofns.MFns): string {
   if name == "cell_new" && c.args.len() == 1 {
     let inner = mono_infer(c.args[0], env, funcs);
     if inner.len() > 0 {
@@ -10270,7 +10133,7 @@ function mono_named_call_type(c: ast.ExprCall, name: string, env: MEnv, funcs: M
 }
 
 // The result of a method of a builtin receiver, as builtinsigs spells it.
-function builtin_method_type(cfa: ast.ExprFieldAccess, env: MEnv, funcs: MFns): string {
+function builtin_method_type(cfa: ast.ExprFieldAccess, env: MEnv, funcs: monofns.MFns): string {
   if !builtinsigs.is_builtin_method(cfa.field) {
     return "";
   }
@@ -10279,7 +10142,7 @@ function builtin_method_type(cfa: ast.ExprFieldAccess, env: MEnv, funcs: MFns): 
 
 // The result of a call of a name with no Fern signature: a function value,
 // a generic variant, or a builtin. The checker has not typed the call yet.
-function unsigned_call_type(c: ast.ExprCall, name: string, env: MEnv, funcs: MFns): string {
+function unsigned_call_type(c: ast.ExprCall, name: string, env: MEnv, funcs: monofns.MFns): string {
   let fn_value = typeref.spelling_without_own(fn_spelling_ret(env.elook(name)));
   if fn_value.len() > 0 {
     return fn_value;
@@ -10305,7 +10168,7 @@ function unsigned_call_type(c: ast.ExprCall, name: string, env: MEnv, funcs: MFn
 }
 
 // A generic variant constructor has the enum instance its arguments bind.
-function variant_call_type(c: ast.ExprCall, name: string, env: MEnv, funcs: MFns): string {
+function variant_call_type(c: ast.ExprCall, name: string, env: MEnv, funcs: monofns.MFns): string {
   let owner = genum_owner_of_ctor(funcs, c.callee, name);
   if owner < 0 {
     return "";
@@ -10326,7 +10189,7 @@ function variant_call_type(c: ast.ExprCall, name: string, env: MEnv, funcs: MFns
 // open_variant_type is the generic enum without arguments, such as `Op`, when
 // e is a unit variant of it, such as `Op.No`. Nothing binds the type parameters
 // of such a part, so the part takes no instance. Otherwise it is "".
-pub function open_variant_type(e: ast.Expr, env: MEnv, funcs: MFns): string {
+pub function open_variant_type(e: ast.Expr, env: MEnv, funcs: monofns.MFns): string {
   let name = "";
   if let ast.ExprFieldAccess(fa) = e {
     if let ast.ExprIdent(oid) = fa.obj {
@@ -10357,7 +10220,7 @@ pub function open_variant_type(e: ast.Expr, env: MEnv, funcs: MFns): string {
 }
 
 // open_none_type is `Option` when e is the built-in `None` or `Option.None`.
-function open_none_type(e: ast.Expr, funcs: MFns): string {
+function open_none_type(e: ast.Expr, funcs: monofns.MFns): string {
   if let ast.ExprFieldAccess(fa) = e {
     if let ast.ExprIdent(oid) = fa.obj {
       if oid.name == "Option" && fa.field == "None" {
@@ -10374,7 +10237,7 @@ function open_none_type(e: ast.Expr, funcs: MFns): string {
 }
 
 // A generic function's written result names its own type parameters, which are not this call's types.
-function uninferred_generic_ret(funcs: MFns, name: string): bool {
+function uninferred_generic_ret(funcs: monofns.MFns, name: string): bool {
   let at = bg_find(funcs, name);
   if at < 0 {
     at = funcs.free_at(name);
@@ -10391,7 +10254,7 @@ function erased_type_param(fd: ast.FuncDecl, v: string): bool {
   return util.has_str(fd.all_type_params, v) && !util.has_str(fd.type_params, v);
 }
 
-function explicit_call_ret(c: ast.ExprCall, name: string, funcs: MFns): string {
+function explicit_call_ret(c: ast.ExprCall, name: string, funcs: monofns.MFns): string {
   if c.type_args.len() == 0 {
     return "";
   }
@@ -10408,7 +10271,7 @@ function explicit_call_ret(c: ast.ExprCall, name: string, funcs: MFns): string {
 
 // The result type of a call to the function that the field `cfa.field` of
 // a struct holds, or "" when the field is not a function.
-function field_call_type(cfa: ast.ExprFieldAccess, env: MEnv, funcs: MFns): string {
+function field_call_type(cfa: ast.ExprFieldAccess, env: MEnv, funcs: monofns.MFns): string {
   let owner = mono_infer(cfa.obj, env, funcs);
   if owner.len() == 0 {
     return "";
@@ -10416,7 +10279,7 @@ function field_call_type(cfa: ast.ExprFieldAccess, env: MEnv, funcs: MFns): stri
   return typeref.spelling_without_own(callable_ret_spelling(lit_field_spelling(funcs, owner, owner, cfa.field)));
 }
 
-pub function mono_infer(e: ast.Expr, env: MEnv, funcs: MFns): string {
+pub function mono_infer(e: ast.Expr, env: MEnv, funcs: monofns.MFns): string {
   match e {
     ast.ExprNumber(n) => {
       return number_type_name(n);
@@ -10698,15 +10561,15 @@ pub function mono_infer(e: ast.Expr, env: MEnv, funcs: MFns): string {
   }
 }
 
-function hides_var(t: string, funcs: MFns): bool {
+function hides_var(t: string, funcs: monofns.MFns): bool {
   return !funcs.keep_vars && mono_ty_mentions_var(t);
 }
 
-function hides_bare_var(t: string, funcs: MFns): bool {
+function hides_bare_var(t: string, funcs: monofns.MFns): bool {
   return !funcs.keep_vars && typeref.looks_type_var(t);
 }
 
-function inserted_map(cfa: ast.ExprFieldAccess, args: ast.Expr[], env: MEnv, funcs: MFns): string {
+function inserted_map(cfa: ast.ExprFieldAccess, args: ast.Expr[], env: MEnv, funcs: monofns.MFns): string {
   let rt = mono_infer(cfa.obj, env, funcs);
   if rt.starts_with("Map[") && !rt.ends_with("[]") {
     return rt;
@@ -10734,7 +10597,7 @@ function map_literal_chain(e: ast.Expr): bool {
   return false;
 }
 
-function mapm_ret_of(cfa: ast.ExprFieldAccess, args: ast.Expr[], env: MEnv, funcs: MFns): string {
+function mapm_ret_of(cfa: ast.ExprFieldAccess, args: ast.Expr[], env: MEnv, funcs: monofns.MFns): string {
   if cfa.field == "insert" && args.len() == 2 {
     return inserted_map(cfa, args, env, funcs);
   }
@@ -10780,7 +10643,7 @@ pub function mono_ty_mentions_var(t: string): bool {
   return typeref.type_str_vars(t, none).len() > 0;
 }
 
-function mono_variant_payload_ty(sty: string, vname: string, fns: MFns): string {
+function mono_variant_payload_ty(sty: string, vname: string, fns: monofns.MFns): string {
   if hides_var(sty, fns) {
     return "";
   }
@@ -10811,7 +10674,7 @@ pub function builtin_variant_payload_type(sty: string, vname: string): string {
   return "";
 }
 
-pub function mono_arm_env(env: MEnv, pat: ast.Pattern, sty: string, funcs: MFns): MEnv {
+pub function mono_arm_env(env: MEnv, pat: ast.Pattern, sty: string, funcs: monofns.MFns): MEnv {
   let aenv = env;
   match pat {
     ast.PatVariant(pv) => {
@@ -10855,7 +10718,7 @@ function pat_variant_bare(vname: string): string {
   return bare;
 }
 
-pub function mono_variant_field_tys(sty: string, vname: string, fns: MFns): string[] {
+pub function mono_variant_field_tys(sty: string, vname: string, fns: monofns.MFns): string[] {
   if sty.len() == 0 || hides_var(sty, fns) {
     return [];
   }
@@ -10914,7 +10777,7 @@ function variant_fields_of(sty: string, ed: ast.EnumDecl, variant: ast.StructDec
 }
 
 // variant_struct_index for the structs of `fns`, or -1.
-pub function (fns: MFns) variant_struct(vname: string, owner: string): i32 {
+pub function (fns: monofns.MFns) variant_struct(vname: string, owner: string): i32 {
   let i = fns.snames.chain(vname);
   while i >= 0 {
     if fns.structs[i].name == vname && fns.structs[i].enum_owner == owner {
@@ -10925,7 +10788,7 @@ pub function (fns: MFns) variant_struct(vname: string, owner: string): i32 {
   return -1;
 }
 
-function struct_field_ty_inst(ot: string, fname: string, funcs: MFns): string {
+function struct_field_ty_inst(ot: string, fname: string, funcs: monofns.MFns): string {
   let owner = inst_struct(ot, funcs);
   let structs = funcs.structs;
   if owner.at < 0 {
@@ -10945,7 +10808,7 @@ pub function field_spelling(f: ast.StructFieldDecl): string {
 
 struct InstStruct { at: i32, cts: string[] }
 
-pub function inst_struct(ot: string, funcs: MFns): InstStruct {
+pub function inst_struct(ot: string, funcs: monofns.MFns): InstStruct {
   let cts = typeref.type_args_of(ot);
   let si = first_struct_named(funcs, strip_struct_base(ot), false);
   if typeref.first_bracket(ot) < 0 {
@@ -10967,7 +10830,7 @@ pub function inst_struct(ot: string, funcs: MFns): InstStruct {
   return InstStruct { at: si, cts: cts };
 }
 
-function first_struct_named(funcs: MFns, name: string, generic: bool): i32 {
+function first_struct_named(funcs: monofns.MFns, name: string, generic: bool): i32 {
   let i = funcs.snames.chain(name);
   while i >= 0 {
     let sd = funcs.structs[i];
@@ -10981,7 +10844,7 @@ function first_struct_named(funcs: MFns, name: string, generic: bool): i32 {
 
 // The env with the names of a struct pattern: each name has the type of
 // its field of the struct `ty`.
-function menv_bind_record(env: MEnv, d: ast.Destr, ty: string, funcs: MFns): MEnv {
+function menv_bind_record(env: MEnv, d: ast.Destr, ty: string, funcs: monofns.MFns): MEnv {
   let e = env;
   if d.at.len() > 0 {
     e = e.ebind(d.at, ty);
@@ -10998,7 +10861,7 @@ function menv_bind_record(env: MEnv, d: ast.Destr, ty: string, funcs: MFns): MEn
   return e;
 }
 
-pub function menv_bind_destructure(env: MEnv, d: ast.Destr, ty: string, funcs: MFns): MEnv {
+pub function menv_bind_destructure(env: MEnv, d: ast.Destr, ty: string, funcs: monofns.MFns): MEnv {
   if ast.record_destr(d) {
     if ty.len() == 0 {
       return env;
@@ -11118,9 +10981,9 @@ pub function ref_bind(pattern: typeref.TypeRef, actual: typeref.TypeRef, vars: s
   return (ns, ts);
 }
 
-struct BoundUse { env: MEnv, funcs: MFns, ord: string[], eq: string[], routed: string[], bases: string[], traits: string[][], by_trait: bool }
+struct BoundUse { env: MEnv, funcs: monofns.MFns, ord: string[], eq: string[], routed: string[], bases: string[], traits: string[][], by_trait: bool }
 
-pub function bound_use(fd: ast.FuncDecl, cts: string[], reqs: ast.TraitReq[], funcs: MFns): BoundUse {
+pub function bound_use(fd: ast.FuncDecl, cts: string[], reqs: ast.TraitReq[], funcs: monofns.MFns): BoundUse {
   let ord: string[] = [];
   let eq: string[] = [];
   let k = 0;
@@ -11134,10 +10997,10 @@ pub function bound_use(fd: ast.FuncDecl, cts: string[], reqs: ast.TraitReq[], fu
     k += 1;
   }
   let (routed, bases, traits) = bound_routes(fd, cts, funcs);
-  return BoundUse { env: env_from_decl(fd), funcs: MFns { ...funcs, keep_vars: true }, ord: ord, eq: eq, routed: routed, bases: bases, traits: traits, by_trait: false };
+  return BoundUse { env: env_from_decl(fd), funcs: monofns.MFns { ...funcs, keep_vars: true }, ord: ord, eq: eq, routed: routed, bases: bases, traits: traits, by_trait: false };
 }
 
-pub function route_bound_calls(fd: ast.FuncDecl, cts: string[], reqs: ast.TraitReq[], funcs: MFns): ast.Stmt[] {
+pub function route_bound_calls(fd: ast.FuncDecl, cts: string[], reqs: ast.TraitReq[], funcs: monofns.MFns): ast.Stmt[] {
   let ctx = BoundUse { ...bound_use(fd, cts, reqs, funcs), by_trait: true };
   if ctx.ord.len() == 0 && ctx.eq.len() == 0 && ctx.routed.len() == 0 {
     return fd.body;
@@ -11146,7 +11009,7 @@ pub function route_bound_calls(fd: ast.FuncDecl, cts: string[], reqs: ast.TraitR
   return out;
 }
 
-function bound_routes(fd: ast.FuncDecl, cts: string[], funcs: MFns): (string[], string[], string[][]) {
+function bound_routes(fd: ast.FuncDecl, cts: string[], funcs: monofns.MFns): (string[], string[], string[][]) {
   let routed: string[] = [];
   let bases: string[] = [];
   let traits: string[][] = [];
@@ -11324,54 +11187,6 @@ function bc_call(c: ast.ExprCall, ctx: BoundUse): ast.Expr {
   return ast.ExprCall(ast.ExprCall { ...c, callee: bc_rewrite(c.callee, ctx), args: args });
 }
 
-// instantiate_func is the instance of fd at the type arguments cts. impls has
-// each impl that gives an associated type.
-pub function instantiate_func(fd: ast.FuncDecl, name: string, tparams: string[], cts: string[], impls: ast.ImplInfo[]): ast.FuncDecl {
-  let (pvars, pvals) = projection_args(tparams, cts, impls);
-  let nparams: ast.ParamDecl[] = [];
-  for i in 0..fd.params.len() {
-    nparams = nparams.append(ast.ParamDecl { ...fd.params[i], type_name: assocproj.resolve_proj_in_type(typeref.subst_ty(fd.params[i].type_name, tparams, cts), impls), fn_ret: typeref.subst_ty(fd.params[i].fn_ret, tparams, cts), fn_param_types: typeref.subst_ty_each(fd.params[i].fn_param_types, tparams, cts) });
-  }
-  let notp: string[] = [];
-  return ast.FuncDecl {
-    ...fd,
-    name: name,
-    receiver_name: "",
-    receiver_type: "",
-    type_params: notp,
-    all_type_params: [],
-    instance: true,
-    bound_traits: notp,
-    params: nparams,
-    ret_type: assocproj.resolve_proj_in_type(typeref.subst_ty(fd.ret_type, tparams, cts), impls),
-    ret_fn_ret: typeref.subst_ty(fd.ret_fn_ret, tparams, cts),
-    ret_fn_param_types: typeref.subst_ty_each(fd.ret_fn_param_types, tparams, cts),
-    body: typesubst.const_reads(fd, typesubst.subst_stmts(fd.body, pvars, pvals), tparams, cts),
-  };
-}
-
-// The substitutions of a body: each type parameter, then each associated type
-// of its argument. `T::Item` takes what the impl for the argument binds.
-function projection_args(tparams: string[], cts: string[], impls: ast.ImplInfo[]): (string[], string[]) {
-  let vars = tparams;
-  let vals = cts;
-  for i in 0..tparams.len().min(cts.len()) {
-    let bare = util.base_type_name(cts[i]);
-    for im in impls {
-      if util.base_type_name(im.impl_type) == bare {
-        for n in im.assoc_names {
-          let bound = assocproj.assoc_binding_for(impls, cts[i], n);
-          if bound.len() > 0 && !util.has_str(vars, tparams[i] + "::" + n) {
-            vars = vars.append(tparams[i] + "::" + n);
-            vals = vals.append(bound);
-          }
-        }
-      }
-    }
-  }
-  return (vars, vals);
-}
-
 pub function array_method_element(spelling: string): string {
   if typeref.type_ends_arr(spelling) {
     return typeref.elem_spelling(spelling);
@@ -11454,12 +11269,7 @@ pub function array_method_symbol(fd: ast.FuncDecl): string {
   return "";
 }
 
-pub function is_concrete_array_fold(fd: ast.FuncDecl): bool {
-  return fd.receiver_name.len() == 0
-    && (fd.name.starts_with("__carrm_") || fd.name.starts_with("__cviewm_"));
-}
-
-pub function concrete_array_method_at(funcs: MFns, receiver: string, method: string): i32 {
+pub function concrete_array_method_at(funcs: monofns.MFns, receiver: string, method: string): i32 {
   if funcs.array_concrete.len() == 0 {
     return -1;
   }
@@ -11516,7 +11326,7 @@ pub function is_smm_name(name: string): bool {
   return name.starts_with(SMM_PREFIX);
 }
 
-pub function smm_any(fns: MFns, field: string): bool {
+pub function smm_any(fns: monofns.MFns, field: string): bool {
   let sfx = "_" + field;
   for i in 0..fns.smm.len() {
     let n = fns.smm[i];
@@ -11535,17 +11345,8 @@ pub function declared_bound(fd: ast.FuncDecl, name: string): string {
   return fd.bound_traits[at];
 }
 
-pub function is_bg_template(fd: ast.FuncDecl): bool {
-  return fd.receiver_name.len() == 0 && fd.type_params.len() > 0;
-}
-
-// Associated templates share their source name across receiver types.
-pub function template_name(fd: ast.FuncDecl): string {
-  return if fd.receiver_type.len() > 0 { fd.receiver_type + "." + fd.name } else { fd.name };
-}
-
 pub function is_free_bg_template(fd: ast.FuncDecl): bool {
-  return is_bg_template(fd) && fd.receiver_type.len() == 0;
+  return monofns.is_bg_template(fd) && fd.receiver_type.len() == 0;
 }
 
 pub struct TyIns { ty: string, mins: Insts }
@@ -11691,8 +11492,8 @@ pub function genum_index(enums: ast.EnumDecl[], name: string): i32 {
 }
 
 // The functions of fd, which is in hand.
-pub function mfns_in(funcs: MFns, fd: ast.FuncDecl): MFns {
-  return MFns { ...funcs, from: Some(fd.module) };
+pub function mfns_in(funcs: monofns.MFns, fd: ast.FuncDecl): monofns.MFns {
+  return monofns.MFns { ...funcs, from: Some(fd.module) };
 }
 
 // An enum is visible from its own module and from each module that imports it.
@@ -11704,7 +11505,7 @@ function enum_seen_from(ed: ast.EnumDecl, from: Option[string]): bool {
 }
 
 // The first generic enum named `name`.
-pub function (funcs: MFns) genum_at(name: string): i32 {
+pub function (funcs: monofns.MFns) genum_at(name: string): i32 {
   let k = funcs.eix.chain(name);
   while k >= 0 {
     if funcs.eix.names[k] == name {
@@ -11715,7 +11516,7 @@ pub function (funcs: MFns) genum_at(name: string): i32 {
   return -1;
 }
 
-pub function genum_owner_of_variant(funcs: MFns, vname: string): i32 {
+pub function genum_owner_of_variant(funcs: monofns.MFns, vname: string): i32 {
   let k = funcs.vix.chain(vname);
   while k >= 0 {
     if funcs.vix.names[k] == vname && enum_seen_from(funcs.enums[funcs.vat[k]], funcs.from) {
@@ -11728,7 +11529,7 @@ pub function genum_owner_of_variant(funcs: MFns, vname: string): i32 {
 
 // The generic enum of a constructor callee. `Right.Pick` names its enum, which
 // another enum with a `Pick` variant does not change.
-pub function genum_owner_of_ctor(funcs: MFns, callee: ast.Expr, vname: string): i32 {
+pub function genum_owner_of_ctor(funcs: monofns.MFns, callee: ast.Expr, vname: string): i32 {
   if let ast.ExprFieldAccess(fa) = callee {
     if let ast.ExprIdent(oid) = fa.obj {
       let at = funcs.genum_at(oid.name);
@@ -11822,7 +11623,7 @@ pub function variant_struct_index(structs: ast.StructDecl[], vname: string, owne
   return None;
 }
 
-pub function me_variant_binds(ed: ast.EnumDecl, vname: string, args: ast.Expr[], env: MEnv, structs: ast.StructDecl[], funcs: MFns): MEnv {
+pub function me_variant_binds(ed: ast.EnumDecl, vname: string, args: ast.Expr[], env: MEnv, structs: ast.StructDecl[], funcs: monofns.MFns): MEnv {
   let binds = MEnv { mnames: [], mtypes: [] };
   let Some(vidx) = variant_struct_index(structs, vname, ed.name) else {
     return binds;
@@ -11839,7 +11640,7 @@ pub function me_variant_binds(ed: ast.EnumDecl, vname: string, args: ast.Expr[],
   return binds;
 }
 
-function struct_lit_spelling(sl: ast.ExprStructLit, env: MEnv, funcs: MFns): string {
+function struct_lit_spelling(sl: ast.ExprStructLit, env: MEnv, funcs: monofns.MFns): string {
   let si = gstruct_index(funcs.structs, sl.type_name);
   if si < 0 || funcs.structs[si].type_params.len() == 0 || funcs.structs[si].enum_owner.len() > 0 {
     return sl.type_name;
@@ -11879,7 +11680,7 @@ function struct_lit_spelling(sl: ast.ExprStructLit, env: MEnv, funcs: MFns): str
   return whole;
 }
 
-pub function ctor_variant_name(callee: ast.Expr, env: MEnv, funcs: MFns): string {
+pub function ctor_variant_name(callee: ast.Expr, env: MEnv, funcs: monofns.MFns): string {
   match callee {
     ast.ExprIdent(cid) => {
       if util.has_str(env.mnames, cid.name) {
@@ -11933,7 +11734,7 @@ pub function me_env_from_params(params: ast.ParamDecl[]): MEnv {
 
 // free_at is the position in `decls` of the first free function named
 // `name`, -1 for none.
-pub function (funcs: MFns) free_at(name: string): i32 {
+pub function (funcs: monofns.MFns) free_at(name: string): i32 {
   let k = funcs.pix.find(name);
   if k < 0 {
     return -1;
@@ -11961,7 +11762,7 @@ pub function me_field_type_of(structs: ast.StructDecl[], sname: string, fname: s
 }
 
 // me_field_type_of for the structs of `funcs`.
-pub function me_field_type_in(funcs: MFns, sname: string, fname: string): string {
+pub function me_field_type_in(funcs: monofns.MFns, sname: string, fname: string): string {
   let base = strip_struct_base(sname);
   let i = funcs.snames.chain(base);
   while i >= 0 {
@@ -11982,7 +11783,7 @@ pub function me_field_type_in(funcs: MFns, sname: string, fname: string): string
   return "";
 }
 
-pub function me_field_spelling_of(funcs: MFns, sname: string, fname: string): string {
+pub function me_field_spelling_of(funcs: monofns.MFns, sname: string, fname: string): string {
   let base = strip_struct_base(sname);
   let i = funcs.snames.chain(base);
   while i >= 0 {
@@ -11998,7 +11799,7 @@ pub function me_field_spelling_of(funcs: MFns, sname: string, fname: string): st
   return "";
 }
 
-pub function lit_field_spelling(funcs: MFns, sname: string, written: string, fname: string): string {
+pub function lit_field_spelling(funcs: monofns.MFns, sname: string, written: string, fname: string): string {
   let spelling = me_field_spelling_of(funcs, sname, fname);
   if spelling.len() == 0 {
     return spelling;
@@ -12082,6 +11883,11 @@ function dl_itoa(n: i32): string {
     x /= 10;
   }
   return s;
+}
+
+// True for the local that holds the subject of a match with nested patterns.
+pub function is_nested_match_subject(name: string): bool {
+  return name.starts_with("__na") && name.ends_with("_s");
 }
 
 // True for the local that holds the subject of a match on a struct pattern.
@@ -12781,7 +12587,7 @@ function trait_provider_index(funcs: ast.FuncDecl[], recv_type: string, traits: 
 
 pub function route_inherited_defaults(mod: ast.Module): ast.Module {
   let funcs = mod.funcs;
-  let mf = MFns { ...mfns_of(mod.funcs, mod.structs, mod.enums, mod.impls), keep_vars: true };
+  let mf = monofns.MFns { ...monofns.mfns_of(mod.funcs, mod.structs, mod.enums, mod.impls), keep_vars: true };
   let i = 0;
   while i < funcs.len() {
     let fd = funcs[i];

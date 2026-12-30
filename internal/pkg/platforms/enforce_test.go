@@ -87,7 +87,11 @@ function main(): i32 {
 }
 
 func TestEnforceIOUringByTarget(t *testing.T) {
-	prog := prepared(t, `function main(): i32 { return ring_new(1) as i32; }`, false)
+	// Only the standard library can call ring_new (E097), so nothing checks this.
+	prog, err := parser.Parse(`function main(): i32 { return ring_new(1) as i32; }`)
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
 	for _, target := range []string{"arm64-linux", "x86-64-linux", "arm64-android", "x86-64-android"} {
 		t.Run(target, func(t *testing.T) {
 			vs := platforms.Enforce(prog, target)

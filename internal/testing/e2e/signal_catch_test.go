@@ -13,9 +13,14 @@ import (
 	"github.com/jakechampion/lang/internal/testing/e2eharness"
 )
 
-const signalCatchSource = `import "std/signal";
+const signalCatchSource = `import "std/result";
+import "std/signal";
 import "std/clock";
 import "std/process";
+function refused(r: Result[(), IoError], code: i32): bool {
+    return match r { Err(Other(_, _, n)) => n == code, _ => false };
+}
+
 function wait_taken(sig: i32): bool {
     let n: i32 = 0;
     while (n < 5000) {
@@ -31,7 +36,7 @@ function main(): i32 {
     if (target_os() == "darwin") { usr1 = 30; }
     // Nothing is taken before anything is caught.
     if (signal.taken(usr1)) { return 1; }
-    if (signal.catch(usr1) != 0) { return 2; }
+    if (signal.catch(usr1).is_err()) { return 2; }
     if (signal.disposition(usr1) != Some(signal.Caught)) { return 3; }
     // Catching sets nothing by itself.
     if (signal.taken(usr1)) { return 4; }
@@ -55,12 +60,12 @@ function main(): i32 {
     if (signal.taken(usr1)) { return 11; }
     // SIGKILL cannot be caught, and numbers outside 1..64 name no signal:
     // the kernel's EINVAL, and nothing to take.
-    if (signal.catch(9) != 0 - 22) { return 12; }
-    if (signal.catch(0) != 0 - 22) { return 13; }
-    if (signal.catch(65) != 0 - 22) { return 14; }
+    if (!refused(signal.catch(9), 22)) { return 12; }
+    if (!refused(signal.catch(0), 22)) { return 13; }
+    if (!refused(signal.catch(65), 22)) { return 14; }
     if (signal.taken(0) || signal.taken(65) || signal.taken(0 - 1)) { return 15; }
     // signal_default takes the catch back off.
-    if (signal.default(usr1) != 0) { return 16; }
+    if (signal.default(usr1).is_err()) { return 16; }
     if (signal.disposition(usr1) != Some(signal.Default)) { return 17; }
     print("caught");
     return 0;
@@ -113,10 +118,11 @@ func TestArm64DarwinSignalCatch(t *testing.T) {
 }
 
 func TestWASMSignalCatchTakesNothing(t *testing.T) {
-	src := `import "std/signal";
+	src := `import "std/result";
+import "std/signal";
 function main(): i32 {
     let n: i32 = 40;
-    if (signal.catch(10) != 0) { return 1; }
+    if (signal.catch(10).is_err()) { return 1; }
     n = n + 1;
     if (signal.taken(10)) { return 2; }
     return n + 1;

@@ -420,12 +420,18 @@ The derivable traits are **`cmp.Eq`, `cmp.Ord`, `cmp.Hash`,
 - **`Display`** renders `Name { field: value, … }` (for an enum,
   `Variant(payload)`); **`Debug`** is the same but quotes strings, for an
   unambiguous diagnostic dump.
+- A field that is an array, an `Option`, a `Result` or a tuple has `Eq`,
+  `Ord`, `Hash` and `Debug` when each of its parts does. `Debug` shows it
+  as the source has it: `[1, 2]`, `Some("x")`, `Err("bad")`, `(2, "y")`.
+  Such a field has no `Display`, so `@derive(cmp.Display)` is an error at
+  the declaration. Write the impl by hand, or derive `Debug`.
 - **`Default`** builds a zero value — scalars use their zero literal,
   nested types delegate to their own `default()`, and an enum defaults to
   its first variant, with each payload at its own default (`Running(0)`
-  for an enum whose first variant is `Running(i32)`). A field whose type
-  has no `default()` makes the derive fail; implement `Default` by hand
-  in that case.
+  for an enum whose first variant is `Running(i32)`). An array, an
+  `Option`, a `Result`, a tuple, a function and a `char` have no default.
+  A field of such a type makes the derive an error at the declaration;
+  implement `Default` by hand in that case.
 
 A derived impl is an ordinary impl — it satisfies bounds (`[T: cmp.Eq]`)
 and is callable (`p.hash()`, `Status.default()`) exactly like a

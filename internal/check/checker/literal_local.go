@@ -1293,6 +1293,30 @@ func (c *checker) bindTupleLiteralParts(tag ast.Expr, holder *ast.Var, elems []a
 	c.bindLitPatternParts(c.litCompositeReads[id], path, elems, types, armScope, tag.Pos())
 }
 
+// structScrutinee is a hidden literal struct local that holds tag, a struct
+// scrutinee, so that the names of a struct pattern follow their first use. It
+// is nil when tag holds no literal part.
+func (c *checker) structScrutinee(tag ast.Expr, st ast.StructType, s *scope) *ast.Var {
+	holder := &ast.Var{P: tag.Pos(), Name: c.destructTempName(tag.Pos()), Type: st, Init: tag}
+	c.beginLitCompositeLocal(holder, st.Args, s)
+	c.beginLitNestedLocal(holder, s)
+	if c.litCompositeOf[holder] == nil && c.litNestedOf[holder] == nil {
+		return nil
+	}
+	return holder
+}
+
+// bindStructLiteralField binds name to the literal part that a struct
+// pattern takes from field of holder, the hidden local of the scrutinee.
+func (c *checker) bindStructLiteralField(holder *ast.Var, field, name string, t *ast.Type, armScope *scope) {
+	if holder == nil {
+		return
+	}
+	armScope.bindVar(holder.Name, holder.Type, holder)
+	v := &ast.Var{P: holder.P, Name: name, Type: *t}
+	c.bindDestructuredPart(holder, field, v, armScope, func(w ast.Type) { *t = w })
+}
+
 // literalScrutinee is a hidden literal tuple local that holds tag, a tuple
 // scrutinee that is not a place, so that the names of a tuple pattern follow
 // their first use. It is nil when tag is a place or holds no literal part.
@@ -1337,7 +1361,8 @@ func (c *checker) bindLitPatternParts(owner *ast.Var, path []int, elems []ast.Tu
 // bindDestructuredPart binds v, the name that a destructure takes from field
 // of its holder, to the literal part of the holder that the field reads. A
 // composite name reads its part of the holder as a literal local of its own.
-func (c *checker) bindDestructuredPart(holder *ast.Var, field string, v *ast.Var, s *scope) {
+// settled, when it is not nil, takes the type that a scalar part settles to.
+func (c *checker) bindDestructuredPart(holder *ast.Var, field string, v *ast.Var, s *scope, settled func(ast.Type)) {
 	if c.litNestedOf[holder] == nil && c.litCompositeOf[holder] == nil {
 		return
 	}
@@ -1349,6 +1374,9 @@ func (c *checker) bindDestructuredPart(holder *ast.Var, field string, v *ast.Var
 			v.Type = w
 			c.info.VarTypes[v] = w
 			s.set(v.Name, w)
+			if settled != nil {
+				settled(w)
+			}
 		})
 		return
 	}

@@ -1,0 +1,42 @@
+// A match on a struct of literals binds each field to the literal, so the
+// field takes the type of the value beside it.
+struct Box[T] { v: T }
+
+function main(): i32 {
+  match (Box { v: 3 }) {
+    Box { v: a } => {
+      print(a + 5000000000);
+    }
+  }
+  match (Box { v: 200 }) {
+    Box { v: a } => {
+      print(a + 55u8);
+    }
+  }
+  match (Box { v: (3, 4) }) {
+    Box { v: a } => {
+      print(a.0 + 5000000000);
+    }
+  }
+  match (Box { v: 2.5 }) {
+    Box { v: a } => {
+      print(a * 2.0f32);
+    }
+  }
+  match (Box { v: 6 }) {
+    Box { v: a } => {
+      print(a);
+    }
+  }
+  let t = Box { v: 7 };
+  match t {
+    Box { v: a } => {
+      print(a + 5000000000);
+    }
+  }
+  let z = match (Box { v: 8 }) { Box { v: a } => a };
+  print(z + 5000000000);
+  let w = match (Box { v: 9 }) { Box { v: a } => a } + 5000000000;
+  print(w);
+  return 0;
+}

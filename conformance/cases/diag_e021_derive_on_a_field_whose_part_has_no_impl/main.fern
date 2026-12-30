@@ -1,0 +1,22 @@
+import "core/cmp";
+
+struct Plain { a: i32 }
+
+@derive(cmp.Eq)
+struct Rows { all: Plain[] }
+
+@derive(cmp.Debug)
+struct Pair { both: (i32, Plain) }
+
+@derive(cmp.Hash)
+struct Maybe { one: Option[Plain[]] }
+
+@derive(cmp.Ord)
+enum Shape { Many(Result[i32, Plain]), None }
+
+@derive(cmp.Eq)
+struct Calls { fs: ((i32) => i32)[] }
+
+function main(): i32 {
+  return 0;
+}

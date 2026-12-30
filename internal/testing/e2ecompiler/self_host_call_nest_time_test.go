@@ -98,6 +98,9 @@ enum Msg { A, B }
 		{"a method on an if value that binds a name beside an i32 literal", 8, func(n int) string {
 			return "El { n: " + strings.Repeat("(if (c > 0) { let q = 1; ", n) + "Some(5)" + strings.Repeat(" } else { Some(1) }).or(Some(2))", n) + ".unwrap_or(0) }"
 		}},
+		{"arithmetic on an if value that reads a literal local", 8, func(n int) string {
+			return "El { n: (" + strings.Repeat("(if (c > 0) { let q = 1; q + ", n) + "3" + strings.Repeat(" } else { 2 })", n) + " + 5000000000) as i32 }"
+		}},
 		{"an element of a call of an if value that binds a name", 8, func(n int) string {
 			return "El { n: " + strings.Repeat("[same((if (c > 0) { let q = 1; ", n) + "Some(5000000000)" + strings.Repeat(" } else { Some(1) }))][0]", n) + ".unwrap_or(0i64) as i32 }"
 		}},

@@ -4,6 +4,7 @@ import "./ast";
 import "./astwalk";
 import "./callsubst";
 import "./parser";
+import "./monofns";
 import "./typeref";
 import "./astbuild";
 import "./util";
@@ -230,7 +231,7 @@ pub function nested_fn_late_captures(stmts: ast.Stmt[]): LateCapture[] {
   return out;
 }
 
-struct HlScope { names: string[], env: parser.MEnv, fns: parser.MFns, owner: string }
+struct HlScope { names: string[], env: parser.MEnv, fns: monofns.MFns, owner: string }
 
 function hl_lambda_scope(sc: HlScope, lam: ast.ExprLambda): HlScope {
   let names = hl_append_str(hl_append_str(sc.names, parser.param_names(lam.params)), hl_collect_var_names(lam.body));
@@ -618,7 +619,7 @@ function hl_rewrite(stmts: ast.Stmt[], outer: HlScope, hoisted: ast.FuncDecl[]):
 pub function hoist_local_funcs_module(mod: ast.Module, box_captures: (ast.FuncDecl) => ast.FuncDecl): ast.Module {
   let funcs: ast.FuncDecl[] = [];
   let hoisted: ast.FuncDecl[] = [];
-  let fns = parser.mfns_of(mod.funcs, mod.structs, mod.enums, mod.impls);
+  let fns = monofns.mfns_of(mod.funcs, mod.structs, mod.enums, mod.impls);
   for i in 0..mod.funcs.len() {
     let fn = mod.funcs[i];
     if !has_recursive_local(fn.body) {
