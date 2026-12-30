@@ -872,6 +872,30 @@ function placed(p: typeset.Prepared, l: typeset.Line): string {
 // baseline and 500 units from its left edge. The center line is 380 units
 // above the baseline. The letter A has 500 units and turns, and an accent
 // on it turns also. The face 1 has two times the size.
+// In a justified line, the free space goes between the ideographs where a
+// line can end, and not before a comma or between letters.
+function test_ideographs(): test.TestOutcome {
+  let Some(font) = font_of(shape_vertical_vectors.fonts()[5][3]) else {
+    return test.fail("the font did not parse");
+  };
+  let faces = [typeset.face(font, "kana", 1000)];
+  let xs = (text: string, justify: bool, width: i32): string => {
+    let p = typeset.prepare(typeset.text().add(text, 0), faces, typeset.Options { ...typeset.options(), justify: justify });
+    let out: string[] = [];
+    for l in p.lines([width]) {
+      out = out.append(p.glyphs(l).xs.map((x: i32): string => x.to_string()).join(" ") + "=" + l.width.to_string());
+    }
+    return out.join("|");
+  };
+  return all_of([
+    test.assert_eq(xs("日日日日日", true, 3300), "0 1150 2300=3300|0 1000=2000"),
+    test.assert_eq(xs("日日日日日", false, 3300), "0 1000 2000=3000|0 1000=2000"),
+    test.assert_eq(xs("日日、日日日", true, 4300), "0 1150 2150 3300=4300|0 1000=2000"),
+    test.assert_eq(xs("日日日", true, 3300), "0 1000 2000=3000"),
+    test.assert_eq(xs("한한한한한", true, 3300) == xs("한한한한한", false, 3300), true),
+  ]);
+}
+
 // Two digits across a vertical line are upright and side by side, and
 // they are as long in the line as `add_across` tells.
 function test_across(): test.TestOutcome {
@@ -984,6 +1008,7 @@ function main(): i32 {
   r = r.it("parts in which no line ends", () => test_joined(fx));
   r = r.it("a group", () => test_held(fx));
   r = r.it("a store of the words that are known", () => test_known_words(fx));
+  r = r.it("a justified line of ideographs", test_ideographs);
   r = r.it("text across a vertical line", test_across);
   r = r.it("vertical lines", test_vertical);
   r = r.it("a long text", () => test_cost(fx));
