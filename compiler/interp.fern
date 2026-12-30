@@ -4,6 +4,7 @@ import "./literals";
 import "./lexer";
 import "./lexical";
 import "./parser";
+import "./assocproj";
 import "./typevars";
 import "./variantfields";
 import "./typeref";
@@ -6998,7 +6999,7 @@ function binary_scalar(ty: string, scalar: ast.Scalar, env: Env): (string, ast.S
   }
   let sep = util.index_of_sub(ty, "::");
   let base = bound_type_spelling(slice_unchecked(ty, 0, sep).to_owned(), env);
-  let bound = parser.resolve_proj_in_type(base + slice_unchecked(ty, sep, ty.len()), env.funcs.impls);
+  let bound = assocproj.resolve_proj_in_type(base + slice_unchecked(ty, sep, ty.len()), env.funcs.impls);
   return (bound, ast.scalar_of(bound));
 }
 

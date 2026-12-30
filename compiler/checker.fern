@@ -3,6 +3,7 @@ import "./literals";
 import "./util";
 import "./lexer";
 import "./parser";
+import "./assocproj";
 import "./typevars";
 import "./variantfields";
 import "./typeref";
@@ -9581,7 +9582,7 @@ function projected_ret(ret_name: string, bn: string[], bt: typeinfo.Type[], s: S
       spells = spells.append(typeinfo.spelling(bt[i]));
     }
   }
-  let resolved = parser.resolve_proj_in_type(typeref.subst_ty(ret_name, names, spells), s.impls.list);
+  let resolved = assocproj.resolve_proj_in_type(typeref.subst_ty(ret_name, names, spells), s.impls.list);
   if (util.contains(resolved, "::")) {
     return t_unknown("unresolved projection " + resolved);
   }
@@ -47104,7 +47105,7 @@ function e021_req_spelling(t: string, im: ast.ImplInfo, tparams: string[], impls
   if (tparams.len() > 0) {
     spelled = dyn_ret_at_spelling(spelled, im.trait_ref, tparams);
   }
-  return parser.resolve_proj_in_type(spelled, impls);
+  return assocproj.resolve_proj_in_type(spelled, impls);
 }
 
 function e021_has_impl(mod: ast.Module, trait_name: string, impl_type: string): bool {
