@@ -11,21 +11,21 @@ esac
 cd "$(dirname "$0")"
 root=../..
 
-"$fern" -target wasm32-wasi -emit core-module -O -o web/swarm/kernel.wasm swarm.fern.md "$root/internal/stdlib"
-"$fern" -target wasm32-wasi -emit core-module -O -o web/blockyard/kernel.wasm voxel.fern.md "$root/internal/stdlib"
-"$fern" -target wasm32-wasi -emit core-module -O -o web/contour/kernel.wasm contour.fern.md "$root/internal/stdlib"
-"$fern" -target wasm32-wasi -emit core-module -O -o web/uxn/kernel.wasm uxn.fern.md "$root/internal/stdlib"
+"$fern" -stdlib "$root/internal/stdlib" -target wasm32-wasi -emit core-module -O -o web/swarm/kernel.wasm swarm.fern.md
+"$fern" -stdlib "$root/internal/stdlib" -target wasm32-wasi -emit core-module -O -o web/blockyard/kernel.wasm voxel.fern.md
+"$fern" -stdlib "$root/internal/stdlib" -target wasm32-wasi -emit core-module -O -o web/contour/kernel.wasm contour.fern.md
+"$fern" -stdlib "$root/internal/stdlib" -target wasm32-wasi -emit core-module -O -o web/uxn/kernel.wasm uxn.fern.md
 mkdir -p web/bench
 for kernel in measure handshake imaging torrent; do
-  "$fern" -target wasm32-wasi -emit core-module -O -o "web/bench/$kernel.wasm" "$kernel.fern.md" "$root/internal/stdlib"
+  "$fern" -stdlib "$root/internal/stdlib" -target wasm32-wasi -emit core-module -O -o "web/bench/$kernel.wasm" "$kernel.fern.md"
 done
 for kernel in foundry circuit patchbay prism; do
-  "$fern" -target wasm32-wasi -emit core-module -O -o "web/labs/$kernel.wasm" "$kernel.fern.md" "$root/internal/stdlib"
+  "$fern" -stdlib "$root/internal/stdlib" -target wasm32-wasi -emit core-module -O -o "web/labs/$kernel.wasm" "$kernel.fern.md"
 done
 
 editor=web/swarm/compiler
 mkdir -p "$editor"
-"$fern" -target wasm32-wasi -emit core-module -embed "$root/internal/stdlib" -o "$editor/playground.wasm" \
-  "$PWD/$root/compiler/playground_run.fern" "$PWD/$root/internal/stdlib"
+"$fern" -stdlib "$root/internal/stdlib" -target wasm32-wasi -emit core-module -embed "$root/internal/stdlib" -o "$editor/playground.wasm" \
+  "$PWD/$root/compiler/playground_run.fern"
 cp "$root/web/wasi-shim.js" "$root/web/driver-worker.js" "$editor/"
 "$fern" -tangle swarm.fern.md > "$editor/kernel.fern"

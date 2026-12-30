@@ -3,6 +3,7 @@ import "./astwalk";
 import "./constfold";
 import "./lexer";
 import "./parser";
+import "./modmerge";
 import "./astbuild";
 import "./returninfer";
 import "./rtbundle";
@@ -108,7 +109,7 @@ function load_files(files: Files, roots: string, keys: string[], values: ast.Exp
       eprint(files.paths[file] + ": error: the runtime file does not declare " + name);
       exit(3);
     }
-    mod = ast.Module { ...parser.merge_module(mod, parsed), imports: util.append_all(mod.imports, parsed.imports) };
+    mod = ast.Module { ...modmerge.merge_module(mod, parsed), imports: util.append_all(mod.imports, parsed.imports) };
     for token in tokens {
       if let lexer.TokIdent(id) = token {
         if (index.has(id.name) && !seen.has(id.name)) {
