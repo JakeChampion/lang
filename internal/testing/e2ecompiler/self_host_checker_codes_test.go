@@ -245,6 +245,11 @@ var ownReplacementCases = []struct {
 	src  string
 	want []string
 }{
+	{"own-argument-if-fresh", ownReplacement(`function f(t: bool): i32 { return consume(if (t) { fresh() } else { fresh() }); }`), nil},
+	{"own-argument-match-fresh", ownReplacement(`function f(k: i32): i32 { return consume(match (k) { 0 => fresh(), _ => fresh() }); }`), nil},
+	{"own-argument-if-borrowed-arm", ownReplacement(`function f(t: bool, borrowed: Holder): i32 { return consume(if (t) { borrowed } else { fresh() }); }`), []string{"E051"}},
+	{"own-argument-match-borrowed-arm", ownReplacement(`function f(k: i32, borrowed: Holder): i32 { return consume(match (k) { 0 => borrowed, _ => fresh() }); }`), []string{"E051"}},
+	{"own-argument-if-local-read-later", ownReplacement(`function f(t: bool): i32 { let a = fresh(); let n = consume(if (t) { a } else { fresh() }); return n + a.n; }`), []string{"E051"}},
 	{"own-replacement-borrowed-field", ownReplacement(`function f(own value: Holder, borrowed: Handle): i32 { value = Holder { value: borrowed, n: 0 }; return consume(value); }`), []string{"E051"}},
 	{"own-replacement-borrowed-read-only", ownReplacement(`function f(own value: Holder, borrowed: Handle): i32 { value = Holder { value: borrowed, n: 0 }; return value.n; }`), []string{"E051"}},
 	{"own-replacement-borrowed-alias", ownReplacement(`function f(own value: Holder, other: Holder): i32 { value = other; return consume(value); }`), []string{"E051"}},
