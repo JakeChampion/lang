@@ -251,6 +251,8 @@ jobs:
         run: |
           make bin/fern
           mkdir -p build/android-stopwatch
+          # Each line is one compile. No line reads the output of another line.
+          xargs -d '\n' -n 1 -P 4 bash -exc << 'EOF'
           ./bin/fern -apk build/android-stopwatch/fern-stopwatch.apk examples/android/stopwatch/app.fern
           ./bin/fern -target x86-64-android -o build/android-stopwatch/report tests/android/report.fern
           ./bin/fern -target x86-64-android -o build/android-stopwatch/zone tests/android/tz/zone.fern
@@ -263,9 +265,7 @@ jobs:
           ./bin/fern -apk build/android-stopwatch/fern-intentstest.apk tests/android/intents/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-lifecycletest.apk tests/android/lifecycle/app.fern
           ./bin/fern -o build/android-stopwatch/audio-tone-test tests/android/audio/tone_test.fern
-          build/android-stopwatch/audio-tone-test
           ./bin/fern -apk build/android-stopwatch/fern-audiotest.apk -apk-package dev.fern.audiotest -apk-min-sdk 28 -apk-permission RECORD_AUDIO tests/android/audio/app.fern
-          sha256sum bin/fern build/android-stopwatch/fern-audiotest.apk > build/android-stopwatch/audio-build.sha256
           ./bin/fern -apk build/android-stopwatch/fern-audiodevice.apk -apk-package dev.fern.audiodevice -apk-min-sdk 28 tests/android/audio/sustained_app.fern
           ./bin/fern -apk build/android-stopwatch/fern-soundcheck.apk -apk-package dev.fern.soundcheck -apk-label "Fern sound check" -apk-min-sdk 28 tests/android/audio/sustained_screen.fern
           ./bin/fern -apk build/android-stopwatch/fern-videotest.apk -apk-package dev.fern.videotest -apk-label "Fern Video Test" -apk-min-sdk 29 -apk-permission READ_MEDIA_VIDEO,READ_EXTERNAL_STORAGE -apk-debuggable tests/android/video/app.fern
@@ -321,6 +321,9 @@ jobs:
           ./bin/fern -apk build/android-stopwatch/fern-remote.apk examples/remote/android/app.fern
           ./bin/fern -target x86-64-linux -o build/android-stopwatch/remote-host examples/remote/remote_host.fern
           ./bin/fern -target x86-64-android -o build/android-stopwatch/remote-beacon examples/remote/android/beacon.fern
+          EOF
+          build/android-stopwatch/audio-tone-test
+          sha256sum bin/fern build/android-stopwatch/fern-audiotest.apk > build/android-stopwatch/audio-build.sha256
       # bundletool makes the APKs of each device from a bundle, as Google
       # Play does. It checks the bundle of the counter and makes the
       # universal APK of it, which the emulator runs.
