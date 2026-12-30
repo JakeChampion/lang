@@ -1,0 +1,109 @@
+import "./ast";
+import "./astwalk";
+import "./typeinfo";
+import "./typeref";
+import "./typesubst";
+import "./typevars";
+
+pub struct VecImpl { funcs: ast.FuncDecl[], info: ast.ImplInfo }
+
+pub function vec_impl_parts(v: VecImpl, own_vec: bool): VecImpl[] {
+  if own_vec {
+    return [v];
+  }
+  let ref = typeref.parse_type_ref(v.info.impl_type);
+  let out: VecImpl[] = [];
+  for lane in typeinfo.vec_candidates(ref.args[1].base) {
+    let parts = typeinfo.lane_vec_spellings(lane);
+    let names = vec_binding(ref.args, v.info.all_type_params, parts);
+    if names.len() > 0 {
+      out = out.append(bound_vec_impl(v, lane, names, vec_binding_values(ref.args, names, parts)));
+    }
+  }
+  if out.len() == 0 {
+    return [v];
+  }
+  return out;
+}
+
+// The parameters of the impl that `args` names, when the lane type whose
+// spellings are `parts` fits it, and none when it does not.
+function vec_binding(args: typeref.TypeRef[], tparams: string[], parts: string[]): string[] {
+  let names: string[] = [];
+  let values: string[] = [];
+  for k in 0..2 {
+    let a = args[k];
+    let bound = names_param(a, tparams);
+    let at = typeref.tp_index(a.base, names);
+    if !bound && a.base != parts[k] || bound && at >= 0 && values[at] != parts[k] {
+      return [];
+    }
+    if bound && at < 0 {
+      names = names.append(a.base);
+      values = values.append(parts[k]);
+    }
+  }
+  return names;
+}
+
+function names_param(a: typeref.TypeRef, tparams: string[]): bool {
+  return a.args.len() == 0 && a.array_depth == 0 && typeref.tp_index(a.base, tparams) >= 0;
+}
+
+function vec_binding_values(args: typeref.TypeRef[], names: string[], parts: string[]): string[] {
+  let out: string[] = [];
+  for n in names {
+    let k = 0;
+    if args[0].base != n {
+      k = 1;
+    }
+    out = out.append(parts[k]);
+  }
+  return out;
+}
+
+function bound_vec_impl(v: VecImpl, lane: string, names: string[], cts: string[]): VecImpl {
+  let funcs: ast.FuncDecl[] = [];
+  for fd in v.funcs {
+    funcs = funcs.append(bound_vec_method(fd, lane, names, cts));
+  }
+  let (tps, tbs) = without_params(v.info.type_params, v.info.bounds, names);
+  let (all, _) = without_params(v.info.all_type_params, [], names);
+  return VecImpl { funcs: funcs, info: ast.ImplInfo { ...v.info, impl_type: lane, type_params: tps, bounds: tbs, all_type_params: all } };
+}
+
+function bound_vec_method(fd: ast.FuncDecl, lane: string, names: string[], cts: string[]): ast.FuncDecl {
+  let params: ast.ParamDecl[] = [];
+  for pd in fd.params {
+    params = params.append(ast.ParamDecl { ...pd, type_name: typeref.subst_ty(pd.type_name, names, cts), fn_ret: typeref.subst_ty(pd.fn_ret, names, cts), fn_param_types: typeref.subst_ty_each(pd.fn_param_types, names, cts) });
+  }
+  let (tps, tbs) = without_params(fd.type_params, fd.bound_traits, names);
+  let (all, _) = without_params(fd.all_type_params, [], names);
+  return ast.FuncDecl {
+    ...fd,
+    receiver_type: lane,
+    type_params: tps,
+    bound_traits: tbs,
+    all_type_params: all,
+    params: params,
+    ret_type: typeref.subst_ty(fd.ret_type, names, cts),
+    ret_fn_ret: typeref.subst_ty(fd.ret_fn_ret, names, cts),
+    ret_fn_param_types: typeref.subst_ty_each(fd.ret_fn_param_types, names, cts),
+    body: typesubst.const_reads(fd, typesubst.subst_stmts(fd.body, names, cts), names, cts),
+  };
+}
+
+// The parameters, and the bounds that line up with them, less `drop`.
+function without_params(params: string[], bounds: string[], drop: string[]): (string[], string[]) {
+  let ps: string[] = [];
+  let bs: string[] = [];
+  for i in 0..params.len() {
+    if typeref.tp_index(params[i], drop) < 0 {
+      ps = ps.append(params[i]);
+      if i < bounds.len() {
+        bs = bs.append(bounds[i]);
+      }
+    }
+  }
+  return (ps, bs);
+}
