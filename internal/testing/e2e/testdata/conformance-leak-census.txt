@@ -1856,6 +1856,7 @@ tcp_recv_waits_for_data                              0
 tcp_send_nonblocking_partial                         0
 text_api_owners                                      0
 the_first_method_call_on_an_open_struct_local_gives_its_type_argument 0
+the_literal_arguments_of_a_method_give_the_wider_type 0
 the_literal_returns_of_a_lambda_join_with_the_others 0
 three_arms_bind_p                                    0
 time_leap                                            0

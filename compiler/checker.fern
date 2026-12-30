@@ -6446,7 +6446,7 @@ function ret_typevar_arg_type(sig: FuncSig, c: ast.ExprCall, s: Scope, walk: Arg
             has_empty = true;
           }
         } else if (bound) {
-          rt = joined_return_argument(rt, kt);
+          rt = if (tier == INT_LITERAL_TIER) { wider_literal(rt, kt) } else { joined_return_argument(rt, kt) };
         } else {
           rt = kt;
           bound = true;
@@ -7869,7 +7869,9 @@ function bind_tier_args(sig: FuncSig, c: ast.ExprCall, s: Scope, tier: i32, name
   let i = 0;
   while (i < sig.param_type_names.len() && i < c.args.len()) {
     if (literal_tier(c.args[i], s) == tier && !binds_nothing(c.args[i], s)) {
-      let (bn2, bt2) = gc_bind_param(sig_param_ref(sig, i), open_call_at(c.args[i], sig.param_types[i], s), sig.type_params, s.type_names(), bn, bt);
+      let r = sig_param_ref(sig, i);
+      let at = open_call_at(c.args[i], sig.param_types[i], s);
+      let (bn2, bt2) = gc_bind_param(r, at, sig.type_params, s.type_names(), bn, bt);
       bn = bn2;
       bt = bt2;
     }
@@ -8016,6 +8018,9 @@ function bind_whole_arg(r: typeref.TypeRef, at: typeinfo.Type, tier: i32, tparam
     }
   }
   let (ns, ts) = gc_bind_param(r, at, tparams, tn, w.names, open);
+  if (tier == INT_LITERAL_TIER) {
+    ts = widen_literal_bindings(r, at, tparams, tn, w, ts);
+  }
   let tiers = w.tiers;
   let kept = false;
   for k in 0..ns.len() {
@@ -8036,6 +8041,57 @@ function bind_whole_arg(r: typeref.TypeRef, at: typeinfo.Type, tier: i32, tparam
     }
   }
   return (ArgWalk { ...w, names: ns, types: ts, tiers: tiers }, kept);
+}
+
+// widen_literal_bindings gives each type parameter that an earlier integer
+// literal bound the wider type of the two literals.
+function widen_literal_bindings(r: typeref.TypeRef, at: typeinfo.Type, tparams: string[], tn: TypeNames, w: ArgWalk, types: typeinfo.Type[]): typeinfo.Type[] {
+  if (!w.tiers.any((t: i32) => t == INT_LITERAL_TIER)) {
+    return types;
+  }
+  let (ns, ts) = gc_bind_param(r, at, tparams, tn, [], []);
+  for j in 0..ns.len() {
+    let k = util.index_of_str(w.names, ns[j]);
+    if (k >= 0 && w.tiers[k] == INT_LITERAL_TIER) {
+      types = types.with(k, wider_literal(types[k], ts[j]));
+    }
+  }
+  return types;
+}
+
+// wider_literal joins the types of two literals part by part. It is a where
+// the shapes differ.
+function wider_literal(a: typeinfo.Type, b: typeinfo.Type): typeinfo.Type {
+  if (is_integer(a) && is_integer(b)) {
+    return wider_int(a, b);
+  }
+  if let typeinfo.TypeArray(aa) = a {
+    if let typeinfo.TypeArray(ba) = b {
+      return typeinfo.TypeArray(typeinfo.TypeArray { ...aa, elem: wider_literal(aa.elem, ba.elem) });
+    }
+  }
+  if let typeinfo.TypeTuple(ta) = a {
+    if let typeinfo.TypeTuple(tb) = b {
+      if (ta.elements.len() == tb.elements.len()) {
+        let parts: typeinfo.Type[] = [];
+        for i in 0..ta.elements.len() {
+          parts = parts.append(wider_literal(ta.elements[i], tb.elements[i]));
+        }
+        return t_tuple(parts);
+      }
+    }
+  }
+  if (same_nominal(a, b)) {
+    let args = nominal_args(a);
+    let others = nominal_args(b);
+    for i in 0..args.len() {
+      if (i < others.len()) {
+        args = args.with(i, wider_literal(args[i], others[i]));
+      }
+    }
+    return with_nominal_args(a, args);
+  }
+  return a;
 }
 
 // bind_matching_parts binds from the parts of an argument in order, and it
@@ -11101,21 +11157,18 @@ function method_binding(c: ast.ExprCall, msig: MethodSig, recv: typeinfo.Type, s
   if (full.len() == 0) {
     return rb;
   }
-  let n2 = rb.names;
-  let t2 = rb.types;
+  let w = ArgWalk { names: rb.names, types: rb.types, tiers: rb.names.map((_: string) => 0), labels: [] };
   let mi = 0;
   while (mi < c.args.len() && mi < msig.param_type_names.len()) {
     if (!binds_nothing(c.args[mi], s)) {
       let ref = typeref.parse_type_ref(msig.param_type_names[mi]);
-      let dest = type_from_ref_subst(ref, n2, t2, s.type_names());
+      let dest = type_from_ref_subst(ref, w.names, w.types, s.type_names());
       let actual = type_at(c.args[mi], dest, s);
-      let (n3, t3) = gc_bind_param(ref, actual, full, s.type_names(), n2, t2);
-      n2 = n3;
-      t2 = t3;
+      w = bind_whole_arg(ref, actual, literal_tier(c.args[mi], s), full, s.type_names(), w).0;
     }
     mi += 1;
   }
-  return MethodBinding { names: n2, types: t2, full: full };
+  return MethodBinding { names: w.names, types: w.types, full: full };
 }
 
 // receiver_binding binds the type variables of msig from the written type
@@ -19096,6 +19149,8 @@ function float_literal_tree(e: ast.Expr): bool {
 // argument, then a float literal, then an integer literal or a composite
 // literal of number literals. A read of a composite literal, such as
 // `[5, 3][1]`, takes the tier of the parts that it can yield.
+const INT_LITERAL_TIER: i32 = 2;
+
 function literal_tier(e: ast.Expr, s: Scope): i32 {
   let parts = lit_read_parts(e);
   if (number_composite_literal(e) && holds_float_part(e) && number_arrays_only(e)) {
