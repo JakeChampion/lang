@@ -14,7 +14,7 @@ text over an illustrated wallpaper. The app is in Fern only. It is a NativeActiv
 | Type | Filters the list. When one app matches, it opens. |
 | Enter | Opens the first match, or searches the web when no app matches. |
 | Swipe down | Opens the notification shade. |
-| Long-press the wallpaper | Opens the settings: the home apps, the weather, the music button, the notification filter, the hidden apps, the rotation and the background. |
+| Long-press the wallpaper | Opens the settings: the home apps, the weather, the music button, the notification filter, the hidden apps, the background, the rotation and the force stop of the other apps. |
 | Long-press an app | Add to home, move, rename, hide, block for a while, pause before opening, app info, uninstall. |
 | Tap the time or the date | Opens the clock app or the calendar. |
 | Tap the weather | Asks for the location, or gets the weather again. |
@@ -50,6 +50,32 @@ Paper also does these things:
 - While another app shows, Paper draws nothing and asks for no vsync. It
   wakes one time each hour, or when an event comes.
 
+## Force stop other apps
+
+**Force stop other apps** in the settings stops each app but Paper. Android
+has no call that lets an app stop another app. Thus Paper has an
+accessibility service, which opens the App info page of each app and
+presses **Force stop** and **OK** there. A run takes about one second for
+each app, and ends on the home screen. A touch on Paper ends a run.
+
+To turn the service on, tap the row one time. Paper opens the accessibility
+settings of Android, where you select Paper. On Android 13 and later,
+Android refuses this for an app that did not come from an app store. Open
+the App info page of Paper, open the menu at the top, and select **Allow
+restricted settings**. Then turn the service on.
+
+Paper does not stop these apps:
+
+- an app that Android has as stopped already
+- the apps in **Apps to keep running**
+- the phone app, the SMS app, the keyboard and the settings app
+
+A stopped app gets no alarm and no message until you open it again. Put
+your messaging apps in **Apps to keep running**.
+
+The service asks for no accessibility events. It reads a window only
+during a run, and only a window of the settings app.
+
 ## The background
 
 **Background** in the settings selects the picture of Paper or the
@@ -72,7 +98,7 @@ near-black background.
 | `face.fern` | The text: Roboto in five weights, which `std/truetype` draws at the size of each piece of text. `std/android/fonts` finds the files on the device, so the APK holds no font. |
 | `ui.fern` | The look of each screen, with the sizes of Android views in dp and sp. `nodes` lays out a screen as nodes of `std/android/ui/scene`. What Paper draws itself, such as the wallpaper and the weather, is a custom paint of a node. |
 | `control.fern` | The behaviour on each event: the touches, the keys, the timers and the files. Each input and output goes through a `Device`. |
-| `app.fern` | The NativeActivity, the `Device` of the phone through JNI, and the three Java classes of the app: the activity, a task that sets the system bars, and the notification listener. |
+| `app.fern` | The NativeActivity, the `Device` of the phone through JNI, and the four Java classes of the app: the activity, a task that sets the system bars, the notification listener, and the accessibility service. |
 | `paper_test.fern`, `ui_test.fern`, `control_test.fern` | The tests of the rules, of each screen and of the behaviour, on the host. |
 | `gpu_test.fern` | The test of the screens on the GPU painter of `std/android/ui/painter` against the CPU drawing, with OpenGL ES 2 on the host. |
 | `emulator_check.py` | Runs the APK on an emulator. |
@@ -105,8 +131,11 @@ The `[android]` table of `fern.toml` gives the settings of the APK. `home = true
 The Android CI lane runs `emulator_check.py`. It makes Paper the home app
 and opens the app list. Then it searches for Paper and opens it. It sets the
 background to the wallpaper of the system. Then it requires a window with an
-alpha and no picture of Paper on the home screen. It requires no crash in
-logcat.
+alpha and no picture of Paper on the home screen.
+
+It turns the accessibility service on and runs "Force stop other apps".
+Then it requires that Android has the notification test app as stopped. It
+requires no crash in logcat.
 
 The wallpaper art is by @codex_401. Roboto is under the SIL Open Font
 License, in `testfonts/OFL.txt`.
