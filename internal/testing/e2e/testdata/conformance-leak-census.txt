@@ -380,6 +380,7 @@ an_earlier_nested_argument_settles_a_returned_type_parameter 0
 an_element_of_a_whole_bound_call_follows_its_use     0
 an_empty_map_arm_takes_the_type_of_the_other_arm     0
 an_empty_map_takes_the_type_of_its_first_use         0
+an_enum_instance_takes_a_type_argument_of_each_shape 0
 an_enum_local_of_literals_calls_a_method_with_its_own_type_parameter 0
 an_enum_local_reads_as_a_float_in_a_float_branch     0
 an_enum_of_structs_holds_each_struct_in_its_own_box  0
