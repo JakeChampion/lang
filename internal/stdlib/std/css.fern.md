@@ -46,6 +46,7 @@ The style sheet keeps its text and three arrays of numbers. A rule, a declaratio
 - `rules` and `rules_in` give the rules in the blocks of `@media` and `@supports` rules, and they do not decide if their conditions are true. `active` does. The declarations of `@font-face` and `@page` rules are declarations as those of a style rule. The block of a different at-rule is not read.
 - `font_face` reads four descriptors of an `@font-face` rule. It does not read `unicode-range`, `font-stretch`, `font-display` and the descriptors of font features. The `tech()` hint of a source is not in the result.
 - In the argument of `:nth-child()` and the three pseudo-classes like it, a comment is white space.
+- A backslash before a line end is not an escape. A value keeps the line end after such a backslash, also at the end of the value. The value thus reads again as it is before other text, such as `!important`.
 - A media query follows Media Queries Level 4. It has the media types, `not` and `only`, and the conditions with `not`, `and` and `or`. A feature has a value or a range, such as `(400px <= width < 50em)`. A query that is not correct is false, and the other queries of its list keep their values.
 - The features with a range are `width`, `height`, `device-width`, `device-height`, `aspect-ratio`, `device-aspect-ratio`, `color`, `color-index`, `monochrome` and `resolution`. `orientation` comes from the width and the height. Each other feature is a feature of `Media.keywords`. The value of a feature that the media does not have is not known, and so is the value of `calc()`.
 - A length of a media query is in `px`, `cm`, `mm`, `q`, `in`, `pt`, `pc`, `em`, `rem`, `ex`, `ch`, `vw`, `vh`, `vmin` or `vmax`. `ex` and `ch` are one half of `Media.em`. A resolution is in `dppx`, `x`, `dpi` or `dpcm`.
@@ -971,7 +972,9 @@ function signed_token(s: string, i: i32, lead: i32): u64 {
   if (lead == L_MINUS && starts_ident(s, i) || lead == L_ESCAPE && escapes(s, i)) {
     return ident_like(s, i);
   }
-  return pair(T_DELIM, i + 1);
+  // A backslash before a line end is a delimiter. The token has the line
+  // end, because the backslash starts an escape before each other byte.
+  return pair(T_DELIM, if (lead == L_ESCAPE) { string_escape(s, i + 1) } else { i + 1 });
 }
 
 // The token at `i` that starts with `#`, `@`, `<` or `/`.
