@@ -1,0 +1,8 @@
+import "std/prop";
+
+@derive(prop.Arbitrary)
+struct Job { names: string[], run: Cell[i32][] }
+
+function main(): i32 {
+  0
+}

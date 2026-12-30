@@ -12,6 +12,7 @@ pub function derive_method_name(kind: string): string {
     "Ord" => "cmp",
     "Hash" => "hash",
     "Default" => "default",
+    "Arbitrary" => "arbitrary",
     _ => "",
   }
 }

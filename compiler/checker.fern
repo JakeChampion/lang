@@ -48062,7 +48062,7 @@ function fromjson_field_shape(elem: string): bool {
 
 // The traits that @derive accepts, in the order that E021 names them.
 function derivable_traits(): string[] {
-  ["Eq", "Display", "Debug", "Ord", "Hash", "Json", "FromJson", "Default", "CLayout"]
+  ["Eq", "Display", "Debug", "Ord", "Hash", "Json", "FromJson", "Default", "Arbitrary", "CLayout"]
 }
 
 function is_derivable_trait(kind: string): bool {
@@ -48104,7 +48104,7 @@ function derive_structural(r: typeref.TypeRef): bool {
 }
 
 function derive_by_parts(kind: string): bool {
-  kind == "Eq" || kind == "Ord" || kind == "Hash" || kind == "Debug" || kind == "Display"
+  kind == "Eq" || kind == "Ord" || kind == "Hash" || kind == "Debug" || kind == "Display" || kind == "Arbitrary"
 }
 
 // The type in `r` that does not implement the trait, and whether no module
@@ -48153,7 +48153,7 @@ function e021_derive_one_diag(mod: ast.Module, recv: util.NameIndex, tr: string,
   }
   let ctys = ftys;
   if kind == "FromJson" {
-    if !module_imports_std_json(mod) {
+    if !module_imports_path(mod, "std/json") {
       return [dg_at("E021", "cannot @derive(" + tr + "): the decoder is std/json's; import \"std/json\"", ln, cl)];
     }
     ctys = [];
@@ -48164,6 +48164,9 @@ function e021_derive_one_diag(mod: ast.Module, recv: util.NameIndex, tr: string,
       }
       ctys = ctys.append(elem);
     }
+  }
+  if kind == "Arbitrary" && !module_imports_path(mod, "std/prop") {
+    return [dg_at("E021", "cannot @derive(" + tr + "): the choices are std/prop's; import \"std/prop\"", ln, cl)];
   }
   for fi in 0..ctys.len() {
     let fref = typeref.parse_type_ref(ctys[fi]);
@@ -48213,9 +48216,9 @@ function e021_clayout_diags(tr: string, tname: string, labels: string[], ftys: s
   []
 }
 
-function module_imports_std_json(mod: ast.Module): bool {
+function module_imports_path(mod: ast.Module, path: string): bool {
   for im in mod.imports {
-    if im.path == "std/json" {
+    if im.path == path {
       return true;
     }
   }

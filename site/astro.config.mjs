@@ -65,7 +65,7 @@ const STDLIB_GROUPS = [
     "identity", "log", "mitigations", "path", "signal", "stream", "supervisor", "system", "terminal", "time", "clock", "tz", "workdir", "worker", "xattr"]],
   ["Networking", ["dns", "fetch", "headers", "http", "http_accesslog", "http_auth", "http_cache", "http_compress", "http_cookie", "http_cors", "http_form", "http_forwarded", "http_grpc", "http_h2", "http_h2_frame", "http_h3", "http_h3q", "http_hpack", "http_huffman", "http_multipart", "http_qpack", "http_requestid", "http_router", "http_sse", "http_static", "http_testing", "http_trace", "http_websocket", "mdns", "metrics", "net", "noise", "platform", "publicsuffix", "quic_conn", "quic_frames", "quic_packet", "quic_params", "quic_recovery", "quic_streams", "serve", "tcp_serve",
     "tls", "tls_client", "tls_der", "tls_handshake", "tls_identity", "tls_keyschedule", "tls_keyshare", "tls_ktls", "tls_message", "tls_mozilla", "tls_ocsp", "tls_pem", "tls_record", "tls_server", "tls_tls12", "tls_verify", "tls_x509", "user_net", "wasi_http"]],
-  ["Testing", ["bench", "fuzz", "mock_platform", "sim", "sim_fetch", "sim_platform", "test"]],
+  ["Testing", ["bench", "fuzz", "mock_platform", "prop", "sim", "sim_fetch", "sim_platform", "test"]],
   ["WebAssembly", ["wasm_component", "wasm_convert", "wasm_encode",
     "wasm_imports", "wasm_inst", "wasm_leb128", "wasm_memory",
     "wasm_module", "wasm_numeric", "wasm_sections"]],
