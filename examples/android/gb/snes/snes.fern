@@ -7,6 +7,7 @@ import "./bus";
 import "./cart";
 import "./cpu";
 import "./dsp";
+import "./plotter";
 import "./ppu";
 import "./second";
 import "./solver";
@@ -90,6 +91,12 @@ pub function run(m: Machine, seconds: f64): () {
   let ticks = (seconds * (clock as f64)) as i32;
   if (block.get(m.g, state.PART) == state.SECOND) {
     run_two(m.g, from, ticks);
+  }
+  if (block.get(m.g, state.PART) == state.PLOTTER) {
+    while (now(m.g) - from < ticks) {
+      cpu.step(m.g);
+      plotter.run(m.g, now(m.g));
+    }
   }
   while (now(m.g) - from < ticks) {
     cpu.step(m.g);

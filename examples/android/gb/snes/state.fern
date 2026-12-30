@@ -139,6 +139,9 @@ pub const SECOND: i32 = 4;
 
 pub const TWIN: i32 = 5;
 
+// The chip Super FX.
+pub const PLOTTER: i32 = 6;
+
 // The bytes from this block to the other one of the two.
 pub const OTHER: i32 = 130;
 
