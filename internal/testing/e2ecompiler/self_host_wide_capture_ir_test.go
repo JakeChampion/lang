@@ -64,6 +64,12 @@ func TestSelfHostWideCaptureIR(t *testing.T) {
 		{"f64-closure-called-by-array-lambda", "function main(): i32 { let d: f64 = 40.0; let f: (i32) => i32 = ((x: i32) => (d as i32) + x); let fs: ((i32) => i32)[] = [((y: i32) => f(y))]; return fs[0](2); }", 42},
 		{"i64-closure-called-through-two-closures", "function main(): i32 { let n: i64 = 20i64; let f: (i32) => i32 = ((x: i32) => (n as i32) + x); let g: (i32) => i32 = ((y: i32) => f(y)); let h: (i32) => i32 = ((z: i32) => g(z) * 2); return [h][0](1); }", 42},
 		{"i64-closure-called-by-lifted-closure-control", "function main(): i32 { let n: i64 = 40i64; let f: (i32) => i32 = ((x: i32) => (n as i32) + x); let g: (i32) => i32 = ((y: i32) => f(y)); return g(2); }", 42},
+
+		{"i64-two-closures-of-one-capture", "function main(): i32 { let n = args().len() as i64 + 1i64; let f = (x: i32): i32 => x + (n as i32); let r = if (n > 1i64) { f(3) } else { 2 }; let g = (x: i32): i64 => n + 5i64; let q = [g][0](f(4)); return r + (q as i32) + f(9); }", 23},
+		{"f64-three-closures-of-one-capture", "function main(): i32 { let d = args().len() as f64 + 1.5; let f = (x: i32): i32 => x + (d as i32); let r = if (d > 1.0) { f(3) } else { 2 }; let g = (x: i32): f64 => d * 2.0; let h = (x: i32): f64 => d * 3.0; let q = [g, h][1](f(4)); return r + (q as i32) + f(9); }", 23},
+		{"i64-second-closure-in-an-if", "function main(): i32 { let n = args().len() as i64 + 1i64; let f = (x: i32): i32 => x + (n as i32); let r = if (n > 1i64) { f(3) } else { 2 }; if (n > 1i64) { let g = (x: i32): i64 => n + 5i64; r += [g][0](f(4)) as i32 + f(1); } return r + f(9); }", 26},
+		{"i64-second-closure-in-a-loop", "function main(): i32 { let n = args().len() as i64 + 1i64; let f = (x: i32): i32 => x + (n as i32); let r = 0; while (r < 20) { let s = if (r > 3) { f(3) } else { 2 }; let g = (x: i32): i64 => n + 5i64; r += [g][0](f(4)) as i32 + s; } return r + f(9); }", 32},
+		{"i64-two-closures-in-a-loop", "function main(): i32 { let k = args().len() as i64; let r = 0; for i in 0..3 { let n = (i as i64) + k; let f = (x: i32): i32 => x + (n as i32); r += if (i > 0) { f(3) } else { 2 }; let g = (x: i32): i64 => n + 5i64; r += [g][0](f(4)) as i32; } return r; }", 34},
 		{"iife-beside-escaping-closure", outcome + "function check(): i32 {\n    let b: i64 = 20 as i64;\n    let v: i64 = if (b > 4i64) { b | b } else { 7i64 };\n    return run((): Outcome => { return Fail((v + 22i64) as i32); });\n}\nfunction main(): i32 { return check(); }", 42},
 	}
 
