@@ -10715,18 +10715,6 @@ function variant_fields_of(sty: string, ed: ast.EnumDecl, variant: ast.StructDec
   return out;
 }
 
-// variant_struct_index for the structs of `fns`, or -1.
-pub function (fns: monofns.MFns) variant_struct(vname: string, owner: string): i32 {
-  let i = fns.snames.chain(vname);
-  while i >= 0 {
-    if fns.structs[i].name == vname && fns.structs[i].enum_owner == owner {
-      return i;
-    }
-    i = fns.snames.next[i];
-  }
-  return -1;
-}
-
 function struct_field_ty_inst(ot: string, fname: string, funcs: monofns.MFns): string {
   let owner = inst_struct(ot, funcs);
   let structs = funcs.structs;
@@ -11443,18 +11431,6 @@ function enum_seen_from(ed: ast.EnumDecl, from: Option[string]): bool {
   return ed.module == m || util.has_str(ed.visible_from, m);
 }
 
-// The first generic enum named `name`.
-pub function (funcs: monofns.MFns) genum_at(name: string): i32 {
-  let k = funcs.eix.chain(name);
-  while k >= 0 {
-    if funcs.eix.names[k] == name {
-      return funcs.eat[k];
-    }
-    k = funcs.eix.next[k];
-  }
-  return -1;
-}
-
 pub function genum_owner_of_variant(funcs: monofns.MFns, vname: string): i32 {
   let k = funcs.vix.chain(vname);
   while k >= 0 {
@@ -11669,16 +11645,6 @@ pub function me_env_from_params(params: ast.ParamDecl[]): MEnv {
     e = e.ebind(params[i].name, pt);
   }
   return e;
-}
-
-// free_at is the position in `decls` of the first free function named
-// `name`, -1 for none.
-pub function (funcs: monofns.MFns) free_at(name: string): i32 {
-  let k = funcs.pix.find(name);
-  if k < 0 {
-    return -1;
-  }
-  return funcs.pat[k];
 }
 
 pub function me_field_type_of(structs: ast.StructDecl[], sname: string, fname: string): string {
