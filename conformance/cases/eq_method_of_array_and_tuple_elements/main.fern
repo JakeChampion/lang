@@ -1,0 +1,28 @@
+// `==` on an array or a tuple calls the `eq` method of each element.
+
+import "core/cmp";
+
+struct Loose {
+  x: i32,
+}
+
+impl cmp.Eq for Loose {
+  function (self: Self) eq(o: Self): bool {
+    return true;
+  }
+}
+
+function main(): i32 {
+  let a = Loose { x: 1 };
+  let b = Loose { x: 2 };
+  print((a == b).to_string());
+  print(([a] == [b]).to_string());
+  print(((a, 1) == (b, 1)).to_string());
+  print(([[a]] == [[b]]).to_string());
+  print(([(a, 1)] == [(b, 1)]).to_string());
+  print(([a] != [b]).to_string());
+  print(([a, a] == [b]).to_string());
+  print(((a, 1) == (b, 2)).to_string());
+  print(([1, 2] == [1, 2]).to_string());
+  return 0;
+}

@@ -6974,8 +6974,8 @@ function eval_binary_expr(b: ast.ExprBinary, own env: Env): ExprResult {
   if (group == ast.CheckedGroup) {
     return with_env(eval_checked(b.op, lv, rv, checked_operand_type(b, lv)), env);
   }
-  if (group == ast.EqualGroup && has_eq_method(lv, env.funcs, env.owners)) {
-    let e = call_method(env.heap, lv, "eq", [rv], env.funcs, env.owners, env.type_decls);
+  if (group == ast.EqualGroup && (has_eq_method(lv, env.funcs, env.owners) || holds_elements(lv))) {
+    let e = elements_equal(lv, rv, env);
     if let VBool(eb) = e {
       if (b.operator == ast.NeOp) {
         return with_env(v_bool(!eb.v), env);
@@ -8860,6 +8860,60 @@ function map_key_index(heap: interpheap.Heap, m: VMap, k: Value, funcs: Funcs, o
     }
   }
   return -1;
+}
+
+function is_true(v: Value): bool {
+  if let VBool(b) = v {
+    return b.v;
+  }
+  return false;
+}
+
+function holds_elements(v: Value): bool {
+  return match (v) {
+    VArr(_) => true,
+    VTuple(_) => true,
+    _ => false
+  };
+}
+
+// elements_equal compares two values as `==` does. An array or a tuple is
+// equal when each pair of elements is equal.
+function elements_equal(a: Value, b: Value, env: Env): Value {
+  if let VArr(aa) = a {
+    if let VArr(ba) = b {
+      if (arr_len(aa) != arr_len(ba)) {
+        return v_bool(false);
+      }
+      for i in 0..arr_len(aa) {
+        let e = elements_equal(arr_at(aa, i), arr_at(ba, i), env);
+        if (!is_true(e)) {
+          return e;
+        }
+      }
+      return v_bool(true);
+    }
+    return v_bool(false);
+  }
+  if let VTuple(at) = a {
+    if let VTuple(bt) = b {
+      if (at.elements.len() != bt.elements.len()) {
+        return v_bool(false);
+      }
+      for i in 0..at.elements.len() {
+        let e = elements_equal(at.elements[i], bt.elements[i], env);
+        if (!is_true(e)) {
+          return e;
+        }
+      }
+      return v_bool(true);
+    }
+    return v_bool(false);
+  }
+  if (has_eq_method(a, env.funcs, env.owners)) {
+    return call_method(env.heap, a, "eq", [b], env.funcs, env.owners, env.type_decls);
+  }
+  return v_bool(value_eq(a, b));
 }
 
 // `==` on a struct or an enum value calls an `eq` method of its type, as
