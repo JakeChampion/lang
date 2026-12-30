@@ -21,7 +21,7 @@ Each lookup of `intent_class` and of `classes` can fail, so each one is a branch
 
 The members of a class are in the order of their names, so the module does not change with the order of the JAR. A function has the name of its Java member in snake case. A constructor has the name `new`. Two methods of a request can have one name. Each function then also has the types of its parameters, as in `put_extra_string_int`.
 
-The primitive types change as follows. A Java `bool` is a `bool`. A `byte`, a `short`, a `char` and an `int` are each an `i32`. A `long` is an `i64`, a `float` is an `f32` and a `double` is an `f64`.
+The primitive types change as follows. A Java `boolean` is a `bool`. A `byte`, a `short`, a `char` and an `int` are each an `i32`. A `long` is an `i64`, a `float` is an `f32` and a `double` is an `f64`.
 
 A `String` is a `string`. A class that has a request is its struct. Each other class and each array is a `jni.Object`.
 

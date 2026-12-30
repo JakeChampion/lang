@@ -790,7 +790,7 @@ func (f *formatter) formatTraitMethod(m ast.TraitMethod) {
 	}
 	if m.Body != nil {
 		f.b.WriteByte(' ')
-		f.formatBlock(m.Body, 1)
+		f.formatFuncBody(m.Body, 1, givesValue(m.Result))
 		f.b.WriteByte('\n')
 		return
 	}
@@ -918,7 +918,7 @@ func (f *formatter) formatImplMethod(fn *ast.FuncDecl, parametric bool) {
 		f.b.WriteString(formatType(result))
 	}
 	f.b.WriteByte(' ')
-	f.formatBlock(fn.Body, 1)
+	f.formatFuncBody(fn.Body, 1, !fn.ReturnUnannotated && givesValue(result))
 	f.b.WriteByte('\n')
 }
 
@@ -1068,24 +1068,36 @@ func (f *formatter) formatFunc(fn *ast.FuncDecl, depth int) {
 		return
 	}
 	f.b.WriteByte(' ')
+	tail := !fn.ReturnUnannotated && givesValue(fn.ReturnType)
 	if n, ok := desugarPreludeLen(fn.Params, fn.Body); ok && n > 0 {
-		f.formatBlockFrom(fn.Body, depth, n)
+		f.formatBlockFrom(fn.Body, depth, n, tail)
 	} else {
-		f.formatBlock(fn.Body, depth)
+		f.formatFuncBody(fn.Body, depth, tail)
 	}
 	f.b.WriteByte('\n')
 }
 
-func (f *formatter) formatBlockFrom(blk *ast.Block, depth, skip int) {
+// givesValue is true for the result type of a function that gives a value.
+func givesValue(t ast.Type) bool {
+	return t != nil && formatType(t) != "()"
+}
+
+func (f *formatter) formatBlockFrom(blk *ast.Block, depth, skip int, tail bool) {
 	if blk == nil || skip >= len(blk.Stmts) {
 		f.b.WriteString("{}")
 		return
 	}
 	rest := &ast.Block{P: blk.P, End: blk.End, Stmts: blk.Stmts[skip:]}
-	f.formatBlock(rest, depth)
+	f.formatFuncBody(rest, depth, tail)
 }
 
 func (f *formatter) formatBlock(blk *ast.Block, depth int) {
+	f.formatFuncBody(blk, depth, false)
+}
+
+// formatFuncBody writes a block. With tail, the block is the body of a function
+// that gives a value, and its last `return e;` is written as the tail `e`.
+func (f *formatter) formatFuncBody(blk *ast.Block, depth int, tail bool) {
 	if blk == nil || len(blk.Stmts) == 0 {
 		f.formatEmptyBlock(blk, depth)
 		return
@@ -1098,7 +1110,7 @@ func (f *formatter) formatBlock(blk *ast.Block, depth int) {
 	f.b.WriteByte('\n')
 	outer := f.closeLine
 	f.closeLine = blk.End.Line
-	f.formatStmtLines(blk.Stmts, depth+1, 0, 0)
+	f.formatFuncLines(blk.Stmts, depth+1, 0, tail)
 	f.closeLine = outer
 	f.endLine = blk.End.Line
 	f.b.WriteByte('\n')
@@ -1107,6 +1119,48 @@ func (f *formatter) formatBlock(blk *ast.Block, depth int) {
 	}
 	f.indent(depth)
 	f.b.WriteByte('}')
+}
+
+// formatFuncLines writes the statements of a body, one on each line, after the
+// line after. With tail, the last `return e;` is written as the tail `e`.
+func (f *formatter) formatFuncLines(stmts []ast.Stmt, depth, after int, tail bool) {
+	if !tail {
+		f.formatStmtLines(stmts, depth, after, 0)
+		return
+	}
+	n := len(stmts) - 1
+	if m, ok := stmts[n].(*ast.Match); ok && m.Origin == ast.OriginLetElse && len(m.Arms) >= 2 {
+		f.formatStmtLines(stmts[:n], depth, after, m.P.Line)
+		if n > 0 {
+			f.b.WriteByte('\n')
+			after = stmts[n-1].Pos().Line
+		}
+		if after > 0 && after != m.P.Line && f.blankBefore(m.P.Line) {
+			f.b.WriteByte('\n')
+		}
+		f.drainLeading(m.P.Line, depth)
+		f.indent(depth)
+		f.formatLetElse(m, depth, true)
+		return
+	}
+	stmts, value := splitTail(stmts)
+	f.formatBodyContent(stmts, value, depth, after, true)
+}
+
+// splitTail parts the last `return e;` from the statements before it. The
+// return of a `use` stays, because the source has no `return` there.
+func splitTail(stmts []ast.Stmt) ([]ast.Stmt, ast.Expr) {
+	n := len(stmts) - 1
+	r, ok := stmts[n].(*ast.Return)
+	if !ok || r.Value == nil {
+		return stmts, nil
+	}
+	if n > 0 {
+		if fd, ok := stmts[n-1].(*ast.FuncDecl); ok && fd.UseSource != nil && returnsCall(r, fd.UseSource) {
+			return stmts, nil
+		}
+	}
+	return stmts[:n], r.Value
 }
 
 // An empty block keeps the comments between its braces.
@@ -1274,7 +1328,7 @@ func (f *formatter) formatBody(stmts []ast.Stmt, tail ast.Expr, lines bool, end 
 func (f *formatter) formatBodyLines(stmts []ast.Stmt, tail ast.Expr, end int) {
 	depth := f.depth
 	f.b.WriteString("{\n")
-	f.formatBodyContent(stmts, tail, depth+1, 0)
+	f.formatBodyContent(stmts, tail, depth+1, 0, false)
 	f.depth = depth
 	f.b.WriteByte('\n')
 	// The comments after the last item, before the closing brace.
@@ -1287,8 +1341,10 @@ func (f *formatter) formatBodyLines(stmts []ast.Stmt, tail ast.Expr, end int) {
 
 // formatBodyContent writes the statements and then the tail of a value body,
 // one on each line at depth, after the line after. A let-else that gives the
-// tail is a statement, and the rest of its block follows it.
-func (f *formatter) formatBodyContent(stmts []ast.Stmt, tail ast.Expr, depth, after int) {
+// tail is a statement, and the rest of its block follows it. In the body of a
+// function, a tail that starts with an operator of the statement before it is a
+// `return`.
+func (f *formatter) formatBodyContent(stmts []ast.Stmt, tail ast.Expr, depth, after int, fn bool) {
 	ln := 0
 	if tail != nil {
 		ln = firstLine(tail)
@@ -1311,8 +1367,26 @@ func (f *formatter) formatBodyContent(stmts []ast.Stmt, tail ast.Expr, depth, af
 		f.formatLetElseValue(m, depth)
 		return
 	}
+	start := f.b.Len()
 	f.formatExpr(tail, 0)
+	if fn && len(stmts) > 0 && takesOperand(stmts[len(stmts)-1]) && strings.IndexByte("([-", f.b.String()[start]) >= 0 {
+		text := f.b.String()
+		f.b.Reset()
+		f.b.WriteString(text[:start] + "return " + text[start:] + ";")
+	}
 	f.emitAfter(ln)
+}
+
+// takesOperand is true when a value on the next line can continue s: a match,
+// or an if with an else, is also a value.
+func takesOperand(s ast.Stmt) bool {
+	switch x := s.(type) {
+	case *ast.If:
+		return x.Else != nil
+	case *ast.Match:
+		return x.Origin == "" || x.Origin != ast.OriginLetElse && len(x.Arms[len(x.Arms)-1].Body.Stmts) > 0
+	}
+	return false
 }
 
 // formatLetElseValue writes a let-else whose rest ends in the value of the
@@ -1339,12 +1413,34 @@ func (f *formatter) formatLetElseValue(m *ast.MatchExpr, depth int) {
 	if be, ok := asBlock(rest); ok {
 		if len(be.Stmts) > 0 || be.Tail != nil {
 			f.b.WriteByte('\n')
-			f.formatBodyContent(be.Stmts, be.Tail, depth, m.P.Line)
+			f.formatBodyContent(be.Stmts, be.Tail, depth, m.P.Line, false)
 		}
 		return
 	}
 	f.b.WriteByte('\n')
-	f.formatBodyContent(nil, rest, depth, m.P.Line)
+	f.formatBodyContent(nil, rest, depth, m.P.Line, false)
+}
+
+// formatLetElse writes a let-else and the statements after it. With tail, they
+// end the body of a function that gives a value.
+func (f *formatter) formatLetElse(x *ast.Match, depth int, tail bool) {
+	rest, els := x.Arms[0].Body, x.Arms[len(x.Arms)-1].Body
+	f.b.WriteString("let ")
+	for i, arm := range x.Arms[:len(x.Arms)-1] {
+		if i > 0 {
+			f.b.WriteString(" | ")
+		}
+		f.formatArmPattern(arm)
+	}
+	f.b.WriteString(" = ")
+	f.formatExpr(x.Tag, precLowest)
+	f.b.WriteString(" else ")
+	f.formatBefore(startLine(rest.Stmts), func() { f.formatBlock(els, depth) })
+	f.b.WriteByte(';')
+	if len(rest.Stmts) > 0 {
+		f.b.WriteByte('\n')
+		f.formatFuncLines(rest.Stmts, depth, x.P.Line, tail)
+	}
 }
 
 func isLetElseValue(e ast.Expr) bool {
@@ -1569,13 +1665,13 @@ func (f *formatter) formatStmt(s ast.Stmt, depth int) {
 		}
 	case *ast.Match:
 		arms := x.Arms
+		if x.Origin == ast.OriginLetElse && len(arms) >= 2 {
+			f.formatLetElse(x, depth, false)
+			return
+		}
 		if x.Origin != "" && len(arms) >= 2 {
 			success, els := arms[0].Body, arms[len(arms)-1].Body
-			if x.Origin == ast.OriginLetElse {
-				f.b.WriteString("let ")
-			} else {
-				f.b.WriteString("if let ")
-			}
+			f.b.WriteString("if let ")
 			for i, arm := range arms[:len(arms)-1] {
 				if i > 0 {
 					f.b.WriteString(" | ")
@@ -1583,21 +1679,7 @@ func (f *formatter) formatStmt(s ast.Stmt, depth int) {
 				f.formatArmPattern(arm)
 			}
 			f.b.WriteString(" = ")
-			if x.Origin == ast.OriginLetElse {
-				f.formatExpr(x.Tag, precLowest)
-			} else {
-				f.formatHeaderExpr(x.Tag)
-			}
-			if x.Origin == ast.OriginLetElse {
-				f.b.WriteString(" else ")
-				f.formatBefore(startLine(success.Stmts), func() { f.formatBlock(els, depth) })
-				f.b.WriteByte(';')
-				if len(success.Stmts) > 0 {
-					f.b.WriteByte('\n')
-					f.formatStmtLines(success.Stmts, depth, x.P.Line, 0)
-				}
-				return
-			}
+			f.formatHeaderExpr(x.Tag)
 			f.b.WriteByte(' ')
 			f.formatBefore(startLine(els.Stmts), func() { f.formatBlock(success, depth) })
 			if len(els.Stmts) > 0 {
@@ -1675,7 +1757,7 @@ func (f *formatter) formatStmt(s ast.Stmt, depth int) {
 			f.b.WriteString(formatType(x.ReturnType))
 		}
 		f.b.WriteByte(' ')
-		f.formatBlock(x.Body, depth)
+		f.formatFuncBody(x.Body, depth, !x.ReturnUnannotated && givesValue(x.ReturnType))
 	}
 }
 
@@ -2580,7 +2662,7 @@ func (f *formatter) formatArrowBody(x *ast.Lambda) {
 		f.b.WriteString(" }")
 		return
 	}
-	f.formatBlock(stmts, f.depth)
+	f.formatFuncBody(stmts, f.depth, true)
 }
 
 func (f *formatter) formatParamPattern(p ast.Param) {
