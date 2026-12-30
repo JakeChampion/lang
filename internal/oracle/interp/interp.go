@@ -8292,9 +8292,12 @@ func (i *Interp) evalCallOn(c *ast.Call, receiver Value, env *env) (Value, error
 	}
 	// A view has no address in the oracle's raw arena. Keep the source
 	// value live through the copy just as we do for other call arguments.
-	var srcView ast.Expr
+	var srcView, dstView ast.Expr
 	if id, ok := c.Callee.(*ast.Ident); ok && id.Name == "__memcpy" && callee == nil && len(c.Args) == 3 {
 		srcView = i.bytesDataArgument(c.Args[1], env)
+		if srcView == nil {
+			dstView = i.bytesDataArgument(c.Args[0], env)
+		}
 	}
 	args := make([]Value, len(c.Args))
 	var early []Value
@@ -8310,6 +8313,9 @@ func (i *Interp) evalCallOn(c *ast.Call, receiver Value, env *env) (Value, error
 	for k, a := range c.Args {
 		if k == 1 && srcView != nil {
 			a = srcView
+		}
+		if k == 0 && dstView != nil {
+			a = dstView
 		}
 		var v Value
 		var err error
@@ -8335,6 +8341,9 @@ func (i *Interp) evalCallOn(c *ast.Call, receiver Value, env *env) (Value, error
 	i.callAt = c.P
 	if srcView != nil {
 		return builtinRawMemcpyFromView(i, args)
+	}
+	if dstView != nil {
+		return builtinRawMemcpyToView(i, args)
 	}
 	if c.DynTrait != "" {
 		fa, ok := c.Callee.(*ast.FieldAccess)
