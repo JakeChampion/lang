@@ -1,3 +1,4 @@
+import "std/process";
 import "std/errno";
 import "std/identity";
 import "std/workdir";
@@ -415,6 +416,6 @@ pub function main(): i32 {
   c = inner_pass(s, c);
   apply(c.ids, c.supp, s.has_groups);
 
-  fail_exec(argv[0], gnu.exec_command(argv[0], argv, environ()));
+  fail_exec(argv[0], gnu.exec_command(argv[0], argv, process.environment()));
   return 126;
 }

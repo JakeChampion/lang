@@ -1688,14 +1688,15 @@ func TestSelfHostSharedRefusals(t *testing.T) {
 // A shared object has no _start. The loader calls its .init_array entry with
 // argc, argv and envp, so env, environ and args work in a library: before,
 // env read through a null pointer.
-const sharedEnvSrc = `function probe(): i32 {
+const sharedEnvSrc = `import "std/process";
+function probe(): i32 {
   let r: i32 = 0;
   if let Some(v) = env("FERN_SHARED_PROBE") {
     if (v == "yes") {
       r = r + 1;
     }
   }
-  for e in environ() {
+  for e in process.environment() {
     if (e == "FERN_SHARED_PROBE=yes") {
       r = r + 2;
     }
