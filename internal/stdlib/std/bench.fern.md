@@ -118,13 +118,13 @@ pub struct Report {
 <<6 pub function run(name: string, warmup: i32, iterations: i32, body: ()>>=
 pub function run(name: string, warmup: i32, iterations: i32, body: () => ()): Report {
   let w = 0;
-  while (w < warmup) {
+  while w < warmup {
     body();
     w += 1;
   }
   let samples: i64[] = [];
   let p = 0;
-  while (p < iterations) {
+  while p < iterations {
     samples = samples.append(0 as i64);
     p += 1;
   }
@@ -132,7 +132,7 @@ pub function run(name: string, warmup: i32, iterations: i32, body: () => ()): Re
   let mark_bytes = bump_bytes();
   let started_ns = monotonic_ns();
   let i = 0;
-  while (i < iterations) {
+  while i < iterations {
     let t0 = monotonic_ns();
     body();
     samples = samples.with(i, monotonic_ns() - t0);
@@ -153,14 +153,14 @@ pub function run(name: string, warmup: i32, iterations: i32, body: () => ()): Re
 
 pub function (r: Report) percentile_ns(per_mille: i32): i64 {
   let n = r.samples_ns.len();
-  if (n == 0) {
+  if n == 0 {
     return 0 as i64;
   }
   let rank = (per_mille * n + 999) / 1000;
-  if (rank < 1) {
+  if rank < 1 {
     rank = 1;
   }
-  if (rank > n) {
+  if rank > n {
     rank = n;
   }
   return r.samples_ns[rank - 1];
@@ -192,12 +192,12 @@ pub function (r: Report) max_ns(): i64 {
 
 pub function (r: Report) mean_ns(): i64 {
   let n = r.samples_ns.len();
-  if (n == 0) {
+  if n == 0 {
     return 0 as i64;
   }
   let sum = 0 as i64;
   let i = 0;
-  while (i < n) {
+  while i < n {
     sum += r.samples_ns[i];
     i += 1;
   }
@@ -205,28 +205,28 @@ pub function (r: Report) mean_ns(): i64 {
 }
 
 pub function (r: Report) ops_per_sec(): i64 {
-  if (r.wall_ns <= 0 as i64) {
+  if r.wall_ns <= 0 as i64 {
     return 0 as i64;
   }
   return r.iterations as i64 * 1000000000i64 / r.wall_ns;
 }
 
 pub function (r: Report) ns_per_op(): i64 {
-  if (r.iterations <= 0) {
+  if r.iterations <= 0 {
     return 0 as i64;
   }
   return r.wall_ns / (r.iterations as i64);
 }
 
 pub function (r: Report) allocs_per_op_milli(): i64 {
-  if (r.iterations <= 0) {
+  if r.iterations <= 0 {
     return 0 as i64;
   }
   return r.allocs * 1000i64 / (r.iterations as i64);
 }
 
 pub function (r: Report) bytes_per_op_milli(): i64 {
-  if (r.iterations <= 0) {
+  if r.iterations <= 0 {
     return 0 as i64;
   }
   return r.fresh_bytes * 1000i64 / (r.iterations as i64);
@@ -291,7 +291,7 @@ pub function (r: Report) describe(): string {
 pub function run_repeated(name: string, warmup: i32, iterations: i32, runs: i32, body: () => ()): Report[] {
   let out: Report[] = [];
   let r = 0;
-  while (r < runs) {
+  while r < runs {
     out = out.append(run(name, warmup, iterations, body));
     r += 1;
   }
@@ -322,7 +322,7 @@ pub struct Summary {
 ```fern
 <<9 function median_of(xs: i64[]): i64>>=
 function median_of(xs: i64[]): i64 {
-  if (xs.len() == 0) {
+  if xs.len() == 0 {
     return 0 as i64;
   }
   let sorted = cmp.sort(xs);
@@ -341,18 +341,18 @@ pub function summarize(name: string, reports: Report[]): Summary {
   let min_allocs = 0 as i64;
   let max_allocs = 0 as i64;
   let i = 0;
-  while (i < reports.len()) {
+  while i < reports.len() {
     let ops = reports[i].ops_per_sec();
     throughputs = throughputs.append(ops);
     p50s = p50s.append(reports[i].p50_ns());
-    if (reports[i].p99_ns() > worst_p99) {
+    if reports[i].p99_ns() > worst_p99 {
       worst_p99 = reports[i].p99_ns();
     }
     let a = reports[i].allocs;
-    if (i == 0 || a < min_allocs) {
+    if i == 0 || a < min_allocs {
       min_allocs = a;
     }
-    if (i == 0 || a > max_allocs) {
+    if i == 0 || a > max_allocs {
       max_allocs = a;
     }
     i += 1;
@@ -363,7 +363,7 @@ pub function summarize(name: string, reports: Report[]): Summary {
   let best_ops = 0 as i64;
   let worst_ops = 0 as i64;
   let best_p50 = 0 as i64;
-  if (n > 0) {
+  if n > 0 {
     best_ops = sorted_ops[n - 1];
     worst_ops = sorted_ops[0];
     best_p50 = sorted_p50[0];

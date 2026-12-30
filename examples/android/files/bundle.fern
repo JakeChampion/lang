@@ -20,7 +20,7 @@ pub const NO_SESSION: i32 = 100;
 
 // What the app says for the result `status` of an installation.
 pub function result_text(status: i32): string {
-  return match (status) {
+  return match status {
     0 => "The app is installed.",
     2 => "The phone does not let this app install apps.",
     3 => "The installation stopped.",
@@ -52,7 +52,7 @@ const KINDS: string[] = ["arm64_v8a", "armeabi_v7a", "armeabi", "x86_64", "x86",
 pub function kind_of(name: string): string {
   let low = store.base(name).to_lower().replace("-", "_");
   for kind in KINDS {
-    if (low.contains(kind)) {
+    if low.contains(kind) {
       return kind;
     }
   }
@@ -73,27 +73,27 @@ pub function plan(members: archive.Member[], abis: string[]): Result[Plan, strin
   // A set of bundletool has the splits of each phone in one folder, and
   // whole APKs for old phones in another.
   let splits = apks.filter((m: archive.Member): bool => m.name.starts_with("splits/"));
-  if (splits.len() > 0) {
+  if splits.len() > 0 {
     apks = splits;
   }
   let chosen = "";
   for abi in abis {
     let kind = abi.to_lower().replace("-", "_");
-    if (chosen.len() == 0 && apks.any((m: archive.Member): bool => kind_of(m.name) == kind)) {
+    if chosen.len() == 0 && apks.any((m: archive.Member): bool => kind_of(m.name) == kind) {
       chosen = kind;
     }
   }
   let parts = apks.filter((m: archive.Member): bool => kind_of(m.name).len() == 0 || kind_of(m.name) == chosen);
   // A set of bundletool for old phones has only whole APKs, one for each
   // processor kind and screen. One of them is the app.
-  if (splits.len() == 0 && apks.any((m: archive.Member): bool => m.name.starts_with(WHOLE_DIR))) {
+  if splits.len() == 0 && apks.any((m: archive.Member): bool => m.name.starts_with(WHOLE_DIR)) {
     let whole = parts.filter((m: archive.Member): bool => m.name.starts_with(WHOLE_DIR));
     parts = whole.filter((m: archive.Member): bool => kind_of(m.name) == chosen).take(1);
-    if (parts.len() == 0) {
+    if parts.len() == 0 {
       parts = whole.take(1);
     }
   }
-  if (parts.len() == 0) {
+  if parts.len() == 0 {
     return Err("The bundle has no APK for this phone.");
   }
   let bytes = 0i64;
@@ -111,7 +111,7 @@ function base_of(parts: archive.Member[]): archive.Member {
     }
   }
   let whole = parts.filter((m: archive.Member): bool => !store.base(m.name).starts_with("config.") && !store.base(m.name).starts_with("split_"));
-  return if (whole.len() > 0) { whole[0] } else { parts[0] };
+  return if whole.len() > 0 { whole[0] } else { parts[0] };
 }
 
 // What a bundle says about itself: what the app installs from it, and
@@ -129,7 +129,7 @@ pub function phone_abis(): string[] {
 pub function read(place: store.Place, path: string, abis: string[]): Result[Info, string] {
   let src = archive.file(place, path);
   let chosen = plan(archive.members(src)?, abis)?;
-  let app: Option[apkinfo.Info] = match (archive.within(src, base_of(chosen.parts), MOST_BASE)) {
+  let app: Option[apkinfo.Info] = match archive.within(src, base_of(chosen.parts), MOST_BASE) {
     Ok(inner) => apkinfo.read(inner).ok(),
     Err(_) => None,
   };
@@ -143,7 +143,7 @@ function safe_path(name: string): string {
 
 // Makes the folder `dir` of the phone and each folder above it.
 function ensure(dir: string): Result[(), string] {
-  if (store.list(store.Local, dir).is_ok()) {
+  if store.list(store.Local, dir).is_ok() {
     return Ok(());
   }
   ensure(store.parent(dir))?;
@@ -158,14 +158,14 @@ pub function unpack_step(place: store.Place, path: string, abis: string[], into:
   let src = archive.file(place, path);
   let chosen = plan(archive.members(src)?, abis)?;
   let steps = chosen.parts.len() + chosen.data.len();
-  if (at == 0) {
+  if at == 0 {
     let cleared = store.remove(store.Local, into, true);
     ensure(into)?;
   }
-  if (at < chosen.parts.len()) {
+  if at < chosen.parts.len() {
     // The installer takes a name with letters, digits, "_", "." and "-".
     archive.extract(src, chosen.parts[at], store.Local, store.join(into, at.to_string() + ".apk"))?;
-  } else if (at < steps) {
+  } else if at < steps {
     let file = chosen.data[at - chosen.parts.len()];
     let to = store.join(storage, safe_path(file.name));
     ensure(store.parent(to))?;

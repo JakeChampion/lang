@@ -20,26 +20,26 @@ function same(value: matrix_eval.XYZ, x: f64, y: f64, z: f64): bool {
 
 function identity(): test.TestOutcome {
   for v in [0.0, -0.0, f64_from_bits(1), f64_from_bits(0x0010000000000000), 0.5, f64_from_bits(0x3fefffffffffffff), 1.0] {
-    if (match (eval([65536, 0, 0, 0, 65536, 0, 0, 0, 65536], rgb(v, v, v))) { Ok(out) => !same(out, v, v, v), _ => true }) {
+    if match eval([65536, 0, 0, 0, 65536, 0, 0, 0, 65536], rgb(v, v, v)) { Ok(out) => !same(out, v, v, v), _ => true } {
       return test.fail("exact projections include negative zero");
     }
   }
-  return test.assert_true(match (eval([0, 0, 65536, 65536, 0, 0, 0, 65536, 0], rgb(-0.0, 0.5, 1.0))) { Ok(out) => same(out, 1.0, -0.0, 0.5), _ => false });
+  return test.assert_true(match eval([0, 0, 65536, 65536, 0, 0, 0, 65536, 0], rgb(-0.0, 0.5, 1.0)) { Ok(out) => same(out, 1.0, -0.0, 0.5), _ => false });
 }
 
 function columns(): test.TestOutcome {
   let profile = [28576, 25239, 9375, 14581, 46983, 3972, 912, 6361, 46787];
-  if (match (eval(profile, rgb(0.25, 0.5, 0.75))) { Ok(out) => !same(out, 0.408855438232421875, 0.459529876708984375, 0.587444305419921875), _ => true }) {
+  if match eval(profile, rgb(0.25, 0.5, 0.75)) { Ok(out) => !same(out, 0.408855438232421875, 0.459529876708984375, 0.587444305419921875), _ => true } {
     return test.fail("profile column convention");
   }
-  return test.assert_true(match (eval([131072, 0, 0, 0, -65536, 0, 0, 0, 196608], rgb(1.0, 0.5, 1.0))) { Ok(out) => same(out, 2.0, -0.5, 3.0), _ => false });
+  return test.assert_true(match eval([131072, 0, 0, 0, -65536, 0, 0, 0, 196608], rgb(1.0, 0.5, 1.0)) { Ok(out) => same(out, 2.0, -0.5, 3.0), _ => false });
 }
 
 function single_coefficient(): test.TestOutcome {
   let v = f64_from_bits(0x14aa49d3c7ded);
   let expected = f64_from_bits(0x14aa35297e0b1);
   let coefficients = [65535, 0, 0, 0, -65535, 0, 0, 0, 0];
-  return test.assert_true(match (eval(coefficients, rgb(v, v, -0.0))) { Ok(out) => same(out, expected, -expected, 0.0), _ => false });
+  return test.assert_true(match eval(coefficients, rgb(v, v, -0.0)) { Ok(out) => same(out, expected, -expected, 0.0), _ => false });
 }
 
 function cancellation(): test.TestOutcome {
@@ -49,7 +49,7 @@ function cancellation(): test.TestOutcome {
       polls.set(polls.get() + 1);
       return polls.get() == stop;
     });
-    if (polls.get() != stop || match (result) { Err(matrix_eval.MatrixError.Cancelled) => false, _ => true }) {
+    if polls.get() != stop || match result { Err(matrix_eval.MatrixError.Cancelled) => false, _ => true } {
       return test.fail("both scalar cancellation polls");
     }
   }
@@ -63,7 +63,7 @@ function admission(): test.TestOutcome {
       polls.set(polls.get() + 1);
       return false;
     });
-    if (polls.get() != 0 || match (result) { Err(matrix_eval.MatrixError.Shape) => false, _ => true }) {
+    if polls.get() != 0 || match result { Err(matrix_eval.MatrixError.Shape) => false, _ => true } {
       return test.fail("shape before callback");
     }
   }
@@ -74,7 +74,7 @@ function admission(): test.TestOutcome {
         polls.set(polls.get() + 1);
         return false;
       });
-      if (polls.get() != 0 || match (result) { Err(matrix_eval.MatrixError.Input) => false, _ => true }) {
+      if polls.get() != 0 || match result { Err(matrix_eval.MatrixError.Input) => false, _ => true } {
         return test.fail("each channel before callback");
       }
     }
@@ -85,17 +85,17 @@ function admission(): test.TestOutcome {
 function exact_cancellation(): test.TestOutcome {
   let input = rgb(f64_from_bits(4601195988287144442), f64_from_bits(4599876687530153566), f64_from_bits(4599546805024614008));
   let naive = 896016868.0 / 65536.0 * input.r + 241959437.0 / 65536.0 * input.g - 1392745963.0 / 65536.0 * input.b;
-  if (f64_bits(naive) >= 4632432261693636660i64 && f64_bits(naive) <= 4632432261693636664i64) {
+  if f64_bits(naive) >= 4632432261693636660i64 && f64_bits(naive) <= 4632432261693636664i64 {
     return test.fail("naive control must expose the lost low products");
   }
-  if (match (eval([896016868, 241959437, -1392745963, 0, 0, 0, 0, 0, 0], input)) { Ok(out) => f64_bits(out.x) < 4632432261693636660i64 || f64_bits(out.x) > 4632432261693636664i64, _ => true }) {
+  if match eval([896016868, 241959437, -1392745963, 0, 0, 0, 0, 0, 0], input) { Ok(out) => f64_bits(out.x) < 4632432261693636660i64 || f64_bits(out.x) > 4632432261693636664i64, _ => true } {
     return test.fail("compensation retains low products before cancellation");
   }
   let coefficients = [2147483647, -2147483647, 65536, -2147483648, -2147483648, -2147483648, 0, 0, 0];
-  if (match (eval(coefficients, rgb(1.0, 1.0, f64_from_bits(1)))) { Ok(out) => f64_bits(out.x) != 1 || f64_bits(out.z) != 0, _ => true }) {
+  if match eval(coefficients, rgb(1.0, 1.0, f64_from_bits(1))) { Ok(out) => f64_bits(out.x) != 1 || f64_bits(out.z) != 0, _ => true } {
     return test.fail("large cancellation retains the smallest input");
   }
-  return test.assert_true(match (eval(coefficients, rgb(1.0, 1.0, 1.0))) { Ok(out) => same(out, 1.0, -98304.0, 0.0), _ => false });
+  return test.assert_true(match eval(coefficients, rgb(1.0, 1.0, 1.0)) { Ok(out) => same(out, 1.0, -98304.0, 0.0), _ => false });
 }
 
 function ownership(): test.TestOutcome {
@@ -107,10 +107,10 @@ function ownership(): test.TestOutcome {
     shared.set(shared.get().with(4, -65536));
     return false;
   });
-  if (polls.get() != 2 || coefficients[4] != 65536 || shared.get()[4] != -65536 || match (result) { Ok(out) => !same(out, -0.0, 0.5, 1.0), _ => true }) {
+  if polls.get() != 2 || coefficients[4] != 65536 || shared.get()[4] != -65536 || match result { Ok(out) => !same(out, -0.0, 0.5, 1.0), _ => true } {
     return test.fail("coefficient COW and retained result");
   }
-  return test.assert_true(match (eval(shared.get(), rgb(0.25, 0.5, 0.75))) { Ok(out) => same(out, 0.25, -0.5, 0.75), _ => false });
+  return test.assert_true(match eval(shared.get(), rgb(0.25, 0.5, 0.75)) { Ok(out) => same(out, 0.25, -0.5, 0.75), _ => false });
 }
 
 pub function main(): i32 {

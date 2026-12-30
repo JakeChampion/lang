@@ -32,15 +32,15 @@ pub enum Value { VNull, VInt(i64), VReal(f64), VText(string) }
 pub function store(path: string, rows: Row[]): Result[i64, string] {
   for journal in ["-wal", "-journal"] {
     if let Ok(log) = read_file_bytes(path + journal) {
-      if (log.len() > 0) {
+      if log.len() > 0 {
         return Err(f"--db-url {path}: the file has a {journal.drop(1)} file, so the tool cannot add to it");
       }
     }
   }
   let before: Row[] = [];
   if let Ok(data) = read_file_bytes(path) {
-    if (data.len() > 0) {
-      match (read_rows(data)) {
+    if data.len() > 0 {
+      match read_rows(data) {
         Ok(found) => {
           before = found;
         },
@@ -50,7 +50,7 @@ pub function store(path: string, rows: Row[]): Result[i64, string] {
       }
     }
   }
-  match (write_file_bytes(path, file(before.concat(rows)))) {
+  match write_file_bytes(path, file(before.concat(rows))) {
     Ok(_) => {
       return Ok(rows.len() as i64);
     },
@@ -86,7 +86,7 @@ pub function file(rows: Row[]): u8[] {
     let rec = record(row_values(rows[k]));
     let (spilled, cell) = leaf_cell(p, k as i64 + 1, rec);
     p = spilled;
-    if (used + cell.len() + 2 > PAGE) {
+    if used + cell.len() + 2 > PAGE {
       leaves = leaves.append(p.next());
       keys = keys.append(k as i64);
       p = p.add(page_of(LEAF, cells, 0, 0));
@@ -99,7 +99,7 @@ pub function file(rows: Row[]): u8[] {
   leaves = leaves.append(p.next());
   keys = keys.append(rows.len() as i64);
   p = p.add(page_of(LEAF, cells, 0, 0));
-  while (leaves.len() > 1) {
+  while leaves.len() > 1 {
     let up = level(p, leaves, keys);
     p = up.0;
     leaves = up.1;
@@ -122,13 +122,13 @@ function level(p: Pages, children: i32[], keys: i64[]): (Pages, i32[], i64[]) {
   let up: i32[] = [];
   let up_keys: i64[] = [];
   let i = 0;
-  while (i < children.len()) {
+  while i < children.len() {
     let cells: u8[][] = [];
     let used = 12;
     let j = i;
-    while (j < children.len() - 1) {
+    while j < children.len() - 1 {
       let cell = u32_bytes(children[j]).concat(varint(keys[j]));
-      if (used + cell.len() + 2 > PAGE) {
+      if used + cell.len() + 2 > PAGE {
         break;
       }
       cells = cells.append(cell);
@@ -161,7 +161,7 @@ function header(pages: i32): u8[] {
 // a file header, and the right child of an interior page. The cells fill
 // the page from its end.
 function page_of(kind: i32, cells: u8[][], skip: i32, right: i32): u8[] {
-  let head = if (kind == INTERIOR) { 12 } else { 8 };
+  let head = if kind == INTERIOR { 12 } else { 8 };
   let p: u8[] = [];
   for _ in 0..PAGE {
     p = p.append(0 as u8);
@@ -178,7 +178,7 @@ function page_of(kind: i32, cells: u8[][], skip: i32, right: i32): u8[] {
   p = p.with(skip, kind as u8);
   p = put16(p, skip + 3, cells.len());
   p = put16(p, skip + 5, content);
-  if (kind == INTERIOR) {
+  if kind == INTERIOR {
     let r = u32_bytes(right);
     for k in 0..4 {
       p = p.with(skip + 8 + k, r[k]);
@@ -204,7 +204,7 @@ pub function record(values: Value[]): u8[] {
   let types: u8[] = [];
   let body: u8[] = [];
   for v in values {
-    match (v) {
+    match v {
       VNull => {
         types = types.append(0 as u8);
       },
@@ -229,7 +229,7 @@ pub function record(values: Value[]): u8[] {
     }
   }
   let size = types.len() + 1;
-  if (varint(size as i64).len() > 1) {
+  if varint(size as i64).len() > 1 {
     size += 1;
   }
   return varint(size as i64).concat(types).concat(body);
@@ -237,16 +237,16 @@ pub function record(values: Value[]): u8[] {
 
 // The serial type of an integer, and its width in bytes.
 function int_type(n: i64): (i64, i32) {
-  if (n == 0) {
+  if n == 0 {
     return (8, 0);
   }
-  if (n == 1) {
+  if n == 1 {
     return (9, 0);
   }
   let widths: i32[] = [1, 2, 3, 4, 6];
   for k in 0..widths.len() {
     let half = 1 as i64 << (widths[k] * 8 - 1) as i64;
-    if (n >= -half && n < half) {
+    if n >= -half && n < half {
       return ((k + 1) as i64, widths[k]);
     }
   }
@@ -256,10 +256,10 @@ function int_type(n: i64): (i64, i32) {
 // A variable-length integer of SQLite: seven bits in each byte, the most
 // significant first, and all eight bits in a ninth byte.
 pub function varint(v: i64): u8[] {
-  if (v >= 0 && v < 128) {
+  if v >= 0 && v < 128 {
     return [v as u8];
   }
-  if (v < 0 || v >= 1 as i64 << 56) {
+  if v < 0 || v >= 1 as i64 << 56 {
     let out: u8[] = [];
     for k in 0..8 {
       out = out.append((v >> (64 - 7 * (k + 1)) as i64 & 127 | 128) as u8);
@@ -268,14 +268,14 @@ pub function varint(v: i64): u8[] {
   }
   let groups: u8[] = [];
   let x = v;
-  while (x > 0) {
+  while x > 0 {
     groups = groups.append((x & 127) as u8);
     x >>= 7;
   }
   let out: u8[] = [];
   for k in 0..groups.len() {
     let g = groups[groups.len() - 1 - k];
-    out = out.append(if (k == groups.len() - 1) { g } else { g | 128 as u8 });
+    out = out.append(if k == groups.len() - 1 { g } else { g | 128 as u8 });
   }
   return out;
 }
@@ -284,12 +284,12 @@ pub function varint(v: i64): u8[] {
 // keeps on its page of `page` bytes. SQLite puts the rest on overflow pages.
 pub function local_size(size: i32, page: i32): i32 {
   let x = page - 35;
-  if (size <= x) {
+  if size <= x {
     return size;
   }
   let m = (page - 12) * 32 / 255 - 23;
   let k = m + (size - m) % (page - 4);
-  return if (k <= x) { k } else { m };
+  return if k <= x { k } else { m };
 }
 
 // A cell of a leaf of a table: the size of the record, the row id, the part
@@ -298,18 +298,18 @@ pub function local_size(size: i32, page: i32): i32 {
 function leaf_cell(p: Pages, rowid: i64, rec: u8[]): (Pages, u8[]) {
   let local = local_size(rec.len(), PAGE);
   let cell = varint(rec.len() as i64).concat(varint(rowid)).concat(rec.take(local));
-  if (local == rec.len()) {
+  if local == rec.len() {
     return (p, cell);
   }
   let first = p.next();
   let out = p;
   let at = local;
-  while (at < rec.len()) {
+  while at < rec.len() {
     let part = rec.drop(at).take(PAGE - 4);
     at += PAGE - 4;
-    let following = if (at < rec.len()) { out.next() + 1 } else { 0 };
+    let following = if at < rec.len() { out.next() + 1 } else { 0 };
     let page = u32_bytes(following).concat(part);
-    while (page.len() < PAGE) {
+    while page.len() < PAGE {
       page = page.append(0 as u8);
     }
     out = out.add(page);
@@ -339,7 +339,7 @@ function (d: Db) varint_at(at: i32): (i64, i32) {
   for k in 0..8 {
     let b = d.data[at + k];
     v = v << 7 | (b & 127 as u8) as i64;
-    if (b < 128 as u8) {
+    if b < 128 as u8 {
       return (v, at + k + 1);
     }
   }
@@ -350,23 +350,23 @@ function (d: Db) varint_at(at: i32): (i64, i32) {
 // file again, so it refuses a file with another table, an index, or another
 // schema of the table.
 pub function read_rows(data: u8[]): Result[Row[], string] {
-  if (data.len() < 100 || utf8.from_bytes_lossy(data.take(16)) != "SQLite format 3\x00") {
+  if data.len() < 100 || utf8.from_bytes_lossy(data.take(16)) != "SQLite format 3\x00" {
     return Err("the file is not a SQLite database");
   }
   let raw_page = data[16] as i32 << 8 | data[17] as i32;
-  let db = Db { data: data, page: if (raw_page == 1) { 65536 } else { raw_page } };
-  if (db.u32_at(56) != 1) {
+  let db = Db { data: data, page: if raw_page == 1 { 65536 } else { raw_page } };
+  if db.u32_at(56) != 1 {
     return Err("the text of the database is not UTF-8");
   }
   let schema = records(db, 1)?;
-  if (schema.len() != 1) {
+  if schema.len() != 1 {
     return Err("the database has more than the table oha");
   }
   let entry = schema[0];
-  if (entry.len() != 5 || !is_text(entry[1], "oha") || !is_text(entry[4], SCHEMA)) {
+  if entry.len() != 5 || !is_text(entry[1], "oha") || !is_text(entry[4], SCHEMA) {
     return Err("the database has a table that is not the table oha of oha 1.16");
   }
-  let root = match (entry[3]) {
+  let root = match entry[3] {
     VInt(n) => n as i32,
     _ => 0,
   };
@@ -378,7 +378,7 @@ pub function read_rows(data: u8[]): Result[Row[], string] {
 }
 
 function is_text(v: Value, want: string): bool {
-  match (v) {
+  match v {
     VText(s) => {
       return s == want;
     },
@@ -393,18 +393,18 @@ function records(db: Db, root: i32): Result[Value[][], string] {
   let out: Value[][] = [];
   let todo: i32[] = [root];
   let seen = 0;
-  while (todo.len() > 0) {
+  while todo.len() > 0 {
     let n = todo[0];
     todo = todo.drop(1);
     seen += 1;
-    if (n < 1 || n as i64 * (db.page as i64) > db.data.len() as i64 || seen > db.data.len() / 512 + 2) {
+    if n < 1 || n as i64 * (db.page as i64) > db.data.len() as i64 || seen > db.data.len() / 512 + 2 {
       return Err("the database has a page that is not there");
     }
     let base = (n - 1) * db.page;
-    let at = if (n == 1) { base + 100 } else { base };
+    let at = if n == 1 { base + 100 } else { base };
     let kind = db.data[at] as i32;
     let count = db.u16_at(at + 3);
-    if (kind == INTERIOR) {
+    if kind == INTERIOR {
       let children: i32[] = [];
       for k in 0..count {
         children = children.append(db.u32_at(base + db.u16_at(at + 12 + 2 * k)));
@@ -412,7 +412,7 @@ function records(db: Db, root: i32): Result[Value[][], string] {
       todo = children.append(db.u32_at(at + 8)).concat(todo);
       continue;
     }
-    if (kind != LEAF) {
+    if kind != LEAF {
       return Err("the database has a page that is not of a table");
     }
     for k in 0..count {
@@ -428,15 +428,15 @@ function payload(db: Db, at: i32): Result[u8[], string] {
   let (_, start) = db.varint_at(after_size);
   let local = local_size(size as i32, db.page);
   let out = db.data.drop(start).take(local);
-  let next = if (local < size as i32) { db.u32_at(start + local) } else { 0 };
+  let next = if local < size as i32 { db.u32_at(start + local) } else { 0 };
   let hops = 0;
-  while (out.len() < size as i32) {
+  while out.len() < size as i32 {
     hops += 1;
-    if (next < 1 || next as i64 * (db.page as i64) > db.data.len() as i64 || hops > db.data.len() / db.page) {
+    if next < 1 || next as i64 * (db.page as i64) > db.data.len() as i64 || hops > db.data.len() / db.page {
       return Err("the database has an overflow page that is not there");
     }
     let base = (next - 1) * db.page;
-    out = out.concat(db.data.drop(base + 4).take(if (size as i32 - out.len() < db.page - 4) { size as i32 - out.len() } else { db.page - 4 }));
+    out = out.concat(db.data.drop(base + 4).take(if size as i32 - out.len() < db.page - 4 { size as i32 - out.len() } else { db.page - 4 }));
     next = db.u32_at(base);
   }
   return Ok(out);
@@ -448,7 +448,7 @@ function decode(db: Db, rec: u8[]): Result[Value[], string] {
   let (head, first) = d.varint_at(0);
   let types: i64[] = [];
   let at = first;
-  while (at < head as i32) {
+  while at < head as i32 {
     let (t, after) = d.varint_at(at);
     types = types.append(t);
     at = after;
@@ -457,7 +457,7 @@ function decode(db: Db, rec: u8[]): Result[Value[], string] {
   let out: Value[] = [];
   for t in types {
     let (v, width) = value_at(d, body, t);
-    if (body + width > rec.len()) {
+    if body + width > rec.len() {
       return Err("the database has a record that ends early");
     }
     out = out.append(v);
@@ -468,22 +468,22 @@ function decode(db: Db, rec: u8[]): Result[Value[], string] {
 
 // The value of serial type `t` at `at`, and its width.
 function value_at(d: Db, at: i32, t: i64): (Value, i32) {
-  if (t == 0) {
+  if t == 0 {
     return (VNull, 0);
   }
-  if (t == 8 || t == 9) {
+  if t == 8 || t == 9 {
     return (VInt(t - 8), 0);
   }
-  if (t >= 1 && t <= 6) {
+  if t >= 1 && t <= 6 {
     let widths: i32[] = [1, 2, 3, 4, 6, 8];
     let w = widths[t as i32 - 1];
-    let n: i64 = if (d.data[at] >= 128 as u8) { -1 } else { 0 };
+    let n: i64 = if d.data[at] >= 128 as u8 { -1 } else { 0 };
     for k in 0..w {
       n = n << 8 | d.data[at + k] as i64;
     }
     return (VInt(n), w);
   }
-  if (t == 7) {
+  if t == 7 {
     let bits: i64 = 0;
     for k in 0..8 {
       bits = bits << 8 | d.data[at + k] as i64;
@@ -497,14 +497,14 @@ function value_at(d: Db, at: i32, t: i64): (Value, i32) {
 // A row of the table from its values. SQLite keeps a real with no fraction
 // as an integer.
 function row_of(v: Value[]): Result[Row, string] {
-  if (v.len() != 8) {
+  if v.len() != 8 {
     return Err("the database has a row that is not a row of oha");
   }
-  let url = match (v[0]) {
+  let url = match v[0] {
     VText(s) => s,
     _ => "",
   };
-  let due = match (v[2]) {
+  let due = match v[2] {
     VNull => None,
     _ => Some(real(v[2])),
   };
@@ -512,7 +512,7 @@ function row_of(v: Value[]): Result[Row, string] {
 }
 
 function real(v: Value): f64 {
-  return match (v) {
+  return match v {
     VReal(x) => x,
     VInt(n) => n as f64,
     _ => 0.0,
@@ -520,7 +520,7 @@ function real(v: Value): f64 {
 }
 
 function int(v: Value): i64 {
-  return match (v) {
+  return match v {
     VInt(n) => n,
     VReal(x) => x as i64,
     _ => 0,

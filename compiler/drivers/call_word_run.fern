@@ -7,7 +7,7 @@ import "../util";
 function render(ops: ir.Op[]): string {
   let s = "";
   for i in 0..ops.len() {
-    if (i > 0) {
+    if i > 0 {
       s += " ; ";
     }
     s += ir.render_op(ops[i]);
@@ -17,7 +17,7 @@ function render(ops: ir.Op[]): string {
 
 function problems(ops: ir.Op[], n_locals: i32): string {
   let ps = irverify.verify_fn("f", ops, 0, n_locals, irverify.sig_index([]));
-  if (ps.len() == 0) {
+  if ps.len() == 0 {
     return "verified";
   }
   return irverify.problem_str(ps[0]);

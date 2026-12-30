@@ -2,7 +2,7 @@ function __fern_sp_exec_failed(cmdz: usize, clen: i32, rc: i32): () {
   let e = -rc;
   let ndig = 1;
   let tt = e;
-  while (tt >= 10) {
+  while tt >= 10 {
     ndig += 1;
     tt /= 10;
   }
@@ -25,59 +25,59 @@ function __fern_sp_exec_failed(cmdz: usize, clen: i32, rc: i32): () {
   __raw_store8(buf, 14, 32);
   let pos = total - 1;
   let v = e;
-  while (pos >= 15) {
+  while pos >= 15 {
     __raw_store8(buf, pos, 48 + v % 10);
     v /= 10;
     pos -= 1;
   }
   let unknown = __raw_string(buf, total);
   let text = unknown;
-  if (e == 1) {
+  if e == 1 {
     text = "Operation not permitted";
   }
-  if (e == 2) {
+  if e == 2 {
     text = "No such file or directory";
   }
-  if (e == 5) {
+  if e == 5 {
     text = "Input/output error";
   }
-  if (e == 7) {
+  if e == 7 {
     text = "Argument list too long";
   }
-  if (e == 8) {
+  if e == 8 {
     text = "Exec format error";
   }
-  if (e == 12) {
+  if e == 12 {
     text = "Cannot allocate memory";
   }
-  if (e == 13) {
+  if e == 13 {
     text = "Permission denied";
   }
-  if (e == 14) {
+  if e == 14 {
     text = "Bad address";
   }
-  if (e == 20) {
+  if e == 20 {
     text = "Not a directory";
   }
-  if (e == 21) {
+  if e == 21 {
     text = "Is a directory";
   }
-  if (e == 22) {
+  if e == 22 {
     text = "Invalid argument";
   }
-  if (e == 23) {
+  if e == 23 {
     text = "Too many open files in system";
   }
-  if (e == 24) {
+  if e == 24 {
     text = "Too many open files";
   }
-  if (e == 26) {
+  if e == 26 {
     text = "Text file busy";
   }
-  if (e == 63) {
+  if e == 63 {
     text = "File name too long";
   }
-  if (e == 62) {
+  if e == 62 {
     text = "Too many levels of symbolic links";
   }
   let tail = ": " + text + "\n";

@@ -30,13 +30,13 @@ function rounds_wat(): string {
 // Word i of the start state: the constants, the key at kp, the block counter c and the nonce at cp + 4.
 function start_word(i: i32): string {
   let sigma: string[] = ["1634760805", "857760878", "2036477234", "1797285236"];
-  if (i < 4) {
+  if i < 4 {
     return "(i32.const " + sigma[i] + ")";
   }
-  if (i < 12) {
+  if i < 12 {
     return "(i32.load offset=" + util.i32_to_string(4 * (i - 4)) + " (local.get $kp))";
   }
-  if (i == 12) {
+  if i == 12 {
     return "(local.get $c)";
   }
   return "(i32.load offset=" + util.i32_to_string(4 * (i - 12)) + " (local.get $cp))";

@@ -22,13 +22,13 @@ function test_power_of_2_true(): test.TestOutcome {
 }
 
 function test_power_of_2_false(): test.TestOutcome {
-  if ((6 as i64).is_power_of_2()) {
+  if (6 as i64).is_power_of_2() {
     return test.fail("6 is not a power of 2");
   }
-  if ((0 as i64).is_power_of_2()) {
+  if (0 as i64).is_power_of_2() {
     return test.fail("0 is not a power of 2");
   }
-  if ((0 as i64 - 8).is_power_of_2()) {
+  if (0 as i64 - 8).is_power_of_2() {
     return test.fail("-8 is not a power of 2");
   }
   return test.assert_true(true);
@@ -39,10 +39,10 @@ function test_perfect_square_true(): test.TestOutcome {
 }
 
 function test_perfect_square_false(): test.TestOutcome {
-  if ((1000001 as i64).is_perfect_square()) {
+  if (1000001 as i64).is_perfect_square() {
     return test.fail("1000001 is not a square");
   }
-  if ((0 as i64 - 4).is_perfect_square()) {
+  if (0 as i64 - 4).is_perfect_square() {
     return test.fail("-4 is not a square");
   }
   return test.assert_true(true);

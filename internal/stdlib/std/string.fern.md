@@ -141,20 +141,20 @@ pub function (s: string) is_empty(): bool {
 }
 
 pub function (s: string) repeat(n: i32): string {
-  if (n <= 0) {
+  if n <= 0 {
     return "";
   }
   let sl = s.len();
-  if (sl == 0) {
+  if sl == 0 {
     return "";
   }
   let total = __alloc_len(sl as i64 * (n as i64)) as i64;
   let out = s;
-  while (out.len() as i64 * (2 as i64) <= total) {
+  while out.len() as i64 * (2 as i64) <= total {
     out += out;
   }
   let rem = (total - out.len() as i64) as i32;
-  if (rem > 0) {
+  if rem > 0 {
     out += slice_unchecked(out, 0, rem);
   }
   return out;
@@ -163,7 +163,7 @@ pub function (s: string) repeat(n: i32): string {
 // starts_with returns true when the string starts with `prefix`.
 pub function (s: string) starts_with(prefix: string): bool {
   let pLen = prefix.len();
-  if (pLen > s.len()) {
+  if pLen > s.len() {
     return false;
   }
   return __mismatch(s, 0, prefix, 0, pLen) == pLen;
@@ -171,7 +171,7 @@ pub function (s: string) starts_with(prefix: string): bool {
 
 pub function (s: string) ends_with(suffix: string): bool {
   let sufLen = suffix.len();
-  if (sufLen > s.len()) {
+  if sufLen > s.len() {
     return false;
   }
   return __mismatch(s, s.len() - sufLen, suffix, 0, sufLen) == sufLen;
@@ -183,8 +183,8 @@ pub function (s: string) ends_with(suffix: string): bool {
 <<3 function __substr_eq(s: string, offset: i32, needle: string, nLen: i32): bool>>=
 function __substr_eq(s: string, offset: i32, needle: string, nLen: i32): bool {
   let i = 0;
-  while (i < nLen) {
-    if (s[offset + i] != needle[i]) {
+  while i < nLen {
+    if s[offset + i] != needle[i] {
       return false;
     }
     i += 1;
@@ -197,20 +197,20 @@ function __str_maxsuf(x: string, m: i32, invert: bool, origin: i32, step: i32): 
   let j = 0;
   let k = 1;
   let p = 1;
-  while (j + k < m) {
+  while j + k < m {
     let a = x[origin + step * (j + k)] as i32;
     let b = x[origin + step * (ms + k)] as i32;
-    if (invert) {
+    if invert {
       let t = a;
       a = b;
       b = t;
     }
-    if (a < b) {
+    if a < b {
       j += k;
       k = 1;
       p = j - ms;
-    } else if (a == b) {
-      if (k == p) {
+    } else if a == b {
+      if k == p {
         j += p;
         k = 1;
       } else {
@@ -227,12 +227,12 @@ function __str_maxsuf(x: string, m: i32, invert: bool, origin: i32, step: i32): 
 }
 
 function __str_critical_factorization(needle: string, m: i32, origin: i32, step: i32): (i32, i32) {
-  if (m < 3) {
+  if m < 3 {
     return (m - 1, 1);
   }
   let fwd: (i32, i32) = __str_maxsuf(needle, m, false, origin, step);
   let rev: (i32, i32) = __str_maxsuf(needle, m, true, origin, step);
-  if (rev.0 < fwd.0) {
+  if rev.0 < fwd.0 {
     return (fwd.0 + 1, fwd.1);
   }
   return (rev.0 + 1, rev.1);
@@ -240,8 +240,8 @@ function __str_critical_factorization(needle: string, m: i32, origin: i32, step:
 
 function __str_is_periodic(needle: string, origin: i32, crit: i32, period: i32, step: i32): bool {
   let i = 0;
-  while (i < crit) {
-    if (needle[origin + step * (period + i)] != needle[origin + step * i]) {
+  while i < crit {
+    if needle[origin + step * (period + i)] != needle[origin + step * i] {
       return false;
     }
     i += 1;
@@ -256,22 +256,22 @@ function __str_two_way(s: string, sLen: i32, needle: string, m: i32, start: i32,
   let last = sLen - m;
   let j = start;
 
-  if (__str_is_periodic(needle, nOrigin, crit, period, step)) {
+  if __str_is_periodic(needle, nOrigin, crit, period, step) {
     let memory = 0;
-    while (j <= last) {
+    while j <= last {
       let i = crit;
-      if (memory > i) {
+      if memory > i {
         i = memory;
       }
-      while (i < m && needle[nOrigin + step * i] == s[sOrigin + step * (i + j)]) {
+      while i < m && needle[nOrigin + step * i] == s[sOrigin + step * (i + j)] {
         i += 1;
       }
-      if (i >= m) {
+      if i >= m {
         i = crit - 1;
-        while (i >= memory && needle[nOrigin + step * i] == s[sOrigin + step * (i + j)]) {
+        while i >= memory && needle[nOrigin + step * i] == s[sOrigin + step * (i + j)] {
           i -= 1;
         }
-        if (i < memory) {
+        if i < memory {
           return j;
         }
         j += period;
@@ -285,21 +285,21 @@ function __str_two_way(s: string, sLen: i32, needle: string, m: i32, start: i32,
   }
 
   let shift = crit;
-  if (m - crit > shift) {
+  if m - crit > shift {
     shift = m - crit;
   }
   shift += 1;
-  while (j <= last) {
+  while j <= last {
     let i = crit;
-    while (i < m && needle[nOrigin + step * i] == s[sOrigin + step * (i + j)]) {
+    while i < m && needle[nOrigin + step * i] == s[sOrigin + step * (i + j)] {
       i += 1;
     }
-    if (i >= m) {
+    if i >= m {
       i = crit - 1;
-      while (i >= 0 && needle[nOrigin + step * i] == s[sOrigin + step * (i + j)]) {
+      while i >= 0 && needle[nOrigin + step * i] == s[sOrigin + step * (i + j)] {
         i -= 1;
       }
-      if (i < 0) {
+      if i < 0 {
         return j;
       }
       j += shift;
@@ -318,16 +318,16 @@ function __str_find_short(s: string, sLen: i32, needle: string, nLen: i32, from:
   let first = needle[0] as i32;
   let last = sLen - nLen;
   let i = from;
-  while (i <= last) {
+  while i <= last {
     i = __memchr(s, first, i);
-    if (i < 0 || i > last) {
+    if i < 0 || i > last {
       return -1;
     }
     let k = 1;
-    while (k < nLen && s[i + k] == needle[k]) {
+    while k < nLen && s[i + k] == needle[k] {
       k += 1;
     }
-    if (k == nLen) {
+    if k == nLen {
       return i;
     }
     i += 1;
@@ -337,22 +337,22 @@ function __str_find_short(s: string, sLen: i32, needle: string, nLen: i32, from:
 
 function __str_find_from(s: string, sLen: i32, needle: string, nLen: i32, start: i32): i32 {
   let from = start;
-  if (from < 0) {
+  if from < 0 {
     from = 0;
   }
-  if (nLen == 0) {
-    if (from > sLen) {
+  if nLen == 0 {
+    if from > sLen {
       return sLen;
     }
     return from;
   }
-  if (nLen > sLen - from) {
+  if nLen > sLen - from {
     return -1;
   }
-  if (nLen == 1) {
+  if nLen == 1 {
     return __memchr(s, needle[0] as i32, from);
   }
-  if (nLen <= 4) {
+  if nLen <= 4 {
     return __str_find_short(s, sLen, needle, nLen, from);
   }
   return __str_two_way(s, sLen, needle, nLen, from, 0, 0, 1);
@@ -364,7 +364,7 @@ function __str_find_from(s: string, sLen: i32, needle: string, nLen: i32, start:
 <<5 pub function (s: string) contains(needle: string): bool>>=
 pub function (s: string) contains(needle: string): bool {
   let nLen = needle.len();
-  if (nLen == 0) {
+  if nLen == 0 {
     return true;
   }
   return __str_find_from(s, s.len(), needle, nLen, 0) >= 0;
@@ -380,14 +380,14 @@ pub function (s: string) index_of(needle: string): Option[i32] {
 <<6 function __str_index(s: string, needle: string): i32>>=
 function __str_index(s: string, needle: string): i32 {
   let nLen = needle.len();
-  if (nLen == 0) {
+  if nLen == 0 {
     return 0;
   }
   return __str_find_from(s, s.len(), needle, nLen, 0);
 }
 
 function __str_some(i: i32): Option[i32] {
-  if (i < 0) {
+  if i < 0 {
     return None;
   }
   return Some(i);
@@ -398,42 +398,42 @@ function __str_rfind_budget(): i32 {
 }
 
 function __str_rfind_from(s: string, sLen: i32, needle: string, nLen: i32): i32 {
-  if (nLen == 0) {
+  if nLen == 0 {
     return sLen;
   }
-  if (nLen > sLen) {
+  if nLen > sLen {
     return -1;
   }
-  if (nLen == 1) {
+  if nLen == 1 {
     return __rmemchr(s, needle[0] as i32, sLen - 1);
   }
 
   let spent = 0;
   let limit = sLen * __str_rfind_budget() + 16;
   let i = sLen - nLen;
-  while (i >= 0 && spent <= limit) {
+  while i >= 0 && spent <= limit {
     let k = 0;
     let same = true;
-    while (k < nLen) {
+    while k < nLen {
       spent += 1;
-      if (s[i + k] != needle[k]) {
+      if s[i + k] != needle[k] {
         same = false;
         k = nLen;
       } else {
         k += 1;
       }
     }
-    if (same) {
+    if same {
       return i;
     }
     i -= 1;
   }
-  if (i < 0) {
+  if i < 0 {
     return -1;
   }
 
   let r = __str_two_way(s, sLen, needle, nLen, 0, sLen - 1, nLen - 1, -1);
-  if (r < 0) {
+  if r < 0 {
     return -1;
   }
   return sLen - r - nLen;
@@ -449,11 +449,11 @@ pub function (s: string) last_index_of(needle: string): Option[i32] {
 
 pub function (s: string) to_ascii_capitalize(): string {
   let n = s.len();
-  if (n == 0) {
+  if n == 0 {
     return "";
   }
   let first = s[0].to_ascii_upper() as i32;
-  if (first == s[0] as i32) {
+  if first == s[0] as i32 {
     return s;
   }
   let buf = __alloc_u8(1);
@@ -467,15 +467,15 @@ pub function (s: string) whitespace_word_count(): i32 {
   let n = s.len();
   let c = 0;
   let i = 0;
-  while (i < n) {
-    while (i < n && __is_ascii_ws(s[i] as i32)) {
+  while i < n {
+    while i < n && __is_ascii_ws(s[i] as i32) {
       i += 1;
     }
-    if (i >= n) {
+    if i >= n {
       return c;
     }
     c += 1;
-    while (i < n && !__is_ascii_ws(s[i] as i32)) {
+    while i < n && !__is_ascii_ws(s[i] as i32) {
       i += 1;
     }
   }
@@ -489,7 +489,7 @@ pub function (s: string) whitespace_word_count(): i32 {
 function put_bytes(buf: u8[], pos: i32, src: string): u8[] {
   let b = buf;
   let j = 0;
-  while (j < src.len()) {
+  while j < src.len() {
     b = b.with(pos + j, src[j] as u8);
     j += 1;
   }
@@ -504,11 +504,11 @@ pub function (s: string) escape_html(): string {
   let n = s.len();
   let total = 0;
   let i = 0;
-  while (i < n) {
+  while i < n {
     let b = s[i] as i32;
-    if (b == 38 || b == 34 || b == 39) {
+    if b == 38 || b == 34 || b == 39 {
       total += 5;
-    } else if (b == 60 || b == 62) {
+    } else if b == 60 || b == 62 {
       total += 4;
     } else {
       total += 1;
@@ -518,21 +518,21 @@ pub function (s: string) escape_html(): string {
   let buf = __alloc_u8(total);
   let pos = 0;
   i = 0;
-  while (i < n) {
+  while i < n {
     let b = s[i] as i32;
-    if (b == 38) {
+    if b == 38 {
       buf = put_bytes(buf, pos, "&amp;");
       pos += 5;
-    } else if (b == 60) {
+    } else if b == 60 {
       buf = put_bytes(buf, pos, "&lt;");
       pos += 4;
-    } else if (b == 62) {
+    } else if b == 62 {
       buf = put_bytes(buf, pos, "&gt;");
       pos += 4;
-    } else if (b == 34) {
+    } else if b == 34 {
       buf = put_bytes(buf, pos, "&#34;");
       pos += 5;
-    } else if (b == 39) {
+    } else if b == 39 {
       buf = put_bytes(buf, pos, "&#39;");
       pos += 5;
     } else {
@@ -548,12 +548,12 @@ pub function (s: string) escape_html(): string {
 
 pub function (s: string) strip_quotes(): Option[string] {
   let n = s.len();
-  if (n < 2) {
+  if n < 2 {
     return None;
   }
   let first = s[0] as i32;
   let last = s[n - 1] as i32;
-  if (first == 34 && last == 34 || first == 39 && last == 39) {
+  if first == 34 && last == 34 || first == 39 && last == 39 {
     return Some(slice_unchecked(s, 1, n - 1).to_owned());
   }
   return None;
@@ -562,7 +562,7 @@ pub function (s: string) strip_quotes(): Option[string] {
 pub function (s: string) leading_count(b: u8): i32 {
   let n = s.len();
   let i = 0;
-  while (i < n && s[i] as i32 == b as i32) {
+  while i < n && s[i] as i32 == b as i32 {
     i += 1;
   }
   return i;
@@ -571,7 +571,7 @@ pub function (s: string) leading_count(b: u8): i32 {
 pub function (s: string) trailing_count(b: u8): i32 {
   let n = s.len();
   let i = 0;
-  while (i < n && s[n - 1 - i] as i32 == b as i32) {
+  while i < n && s[n - 1 - i] as i32 == b as i32 {
     i += 1;
   }
   return i;
@@ -585,11 +585,11 @@ pub function (s: string) escape_c(): string {
   let n = s.len();
   let total = 0;
   let i = 0;
-  while (i < n) {
+  while i < n {
     let b = s[i] as i32;
-    if (b == 0) {
+    if b == 0 {
       total += 4;
-    } else if (b == 92 || b == 34 || b == 10 || b == 9 || b == 13) {
+    } else if b == 92 || b == 34 || b == 10 || b == 9 || b == 13 {
       total += 2;
     } else {
       total += 1;
@@ -599,24 +599,24 @@ pub function (s: string) escape_c(): string {
   let buf = __alloc_u8(total);
   let pos = 0;
   i = 0;
-  while (i < n) {
+  while i < n {
     let b = s[i] as i32;
-    if (b == 92) {
+    if b == 92 {
       buf = put_bytes(buf, pos, "\\\\");
       pos += 2;
-    } else if (b == 34) {
+    } else if b == 34 {
       buf = put_bytes(buf, pos, "\\\"");
       pos += 2;
-    } else if (b == 10) {
+    } else if b == 10 {
       buf = put_bytes(buf, pos, "\\n");
       pos += 2;
-    } else if (b == 9) {
+    } else if b == 9 {
       buf = put_bytes(buf, pos, "\\t");
       pos += 2;
-    } else if (b == 13) {
+    } else if b == 13 {
       buf = put_bytes(buf, pos, "\\r");
       pos += 2;
-    } else if (b == 0) {
+    } else if b == 0 {
       // Three digits, so that a digit after the NUL is not a part of it.
       buf = put_bytes(buf, pos, "\\000");
       pos += 4;
@@ -651,9 +651,9 @@ function __case_separator(s: string, sep_byte: i32): string {
   let n = s.len();
   let total = 0;
   let i = 0;
-  while (i < n) {
+  while i < n {
     let b = s[i];
-    if (b.is_ascii_upper() && i > 0) {
+    if b.is_ascii_upper() && i > 0 {
       total += 2;
     } else {
       total += 1;
@@ -663,13 +663,13 @@ function __case_separator(s: string, sep_byte: i32): string {
   let buf = __alloc_u8(total);
   let pos = 0;
   i = 0;
-  while (i < n) {
+  while i < n {
     let b = s[i];
-    if (b.is_ascii_upper() && i > 0) {
+    if b.is_ascii_upper() && i > 0 {
       buf = buf.with(pos, sep_byte as u8);
       pos += 1;
     }
-    if (b == 32) {
+    if b == 32 {
       buf = buf.with(pos, sep_byte as u8);
     } else {
       buf = buf.with(pos, b.to_ascii_lower());
@@ -702,9 +702,9 @@ function __case_join(s: string, upper_first: bool): string {
   let n = s.len();
   let total = 0;
   let i = 0;
-  while (i < n) {
+  while i < n {
     let b = s[i];
-    if (b != 95 && b != 45 && b != 32) {
+    if b != 95 && b != 45 && b != 32 {
       total += 1;
     }
     i += 1;
@@ -714,16 +714,16 @@ function __case_join(s: string, upper_first: bool): string {
   let at_word_start = true;
   let emitted_any = false;
   i = 0;
-  while (i < n) {
+  while i < n {
     let b = s[i];
-    if (b == 95 || b == 45 || b == 32) {
+    if b == 95 || b == 45 || b == 32 {
       at_word_start = true;
       i += 1;
     } else {
       let out_b = b.to_ascii_lower();
-      if (at_word_start) {
-        if (!emitted_any) {
-          if (upper_first) {
+      if at_word_start {
+        if !emitted_any {
+          if upper_first {
             out_b = b.to_ascii_upper();
           }
         } else {
@@ -751,11 +751,11 @@ pub function (s: string) slugify(): string {
   let out: u8[] = [];
   let pending = false;
   let i = 0;
-  while (i < n) {
+  while i < n {
     let lc = s[i].to_ascii_lower() as i32;
     let alnum = lc >= 97 && lc <= 122 || lc >= 48 && lc <= 57;
-    if (alnum) {
-      if (pending && out.len() > 0) {
+    if alnum {
+      if pending && out.len() > 0 {
         out = out.append(45 as u8);
       }
       pending = false;
@@ -772,16 +772,16 @@ pub function (s: string) slugify(): string {
 
 pub function (s: string) is_valid_identifier(): bool {
   let n = s.len();
-  if (n == 0) {
+  if n == 0 {
     return false;
   }
   let first = s[0];
-  if (!first.is_ascii_letter() && first != 95) {
+  if !first.is_ascii_letter() && first != 95 {
     return false;
   }
   let i = 1;
-  while (i < n) {
-    if (!s[i].is_ascii_alphanumeric() && s[i] != 95) {
+  while i < n {
+    if !s[i].is_ascii_alphanumeric() && s[i] != 95 {
       return false;
     }
     i += 1;
@@ -800,12 +800,12 @@ pub function (s: string) common_prefix(other: string): string {
   let n = s.len();
   let m = other.len();
   let cap = n;
-  if (m < cap) {
+  if m < cap {
     cap = m;
   }
   let i = 0;
-  while (i < cap) {
-    if (s[i] != other[i]) {
+  while i < cap {
+    if s[i] != other[i] {
       return s.take(i);
     }
     i += 1;
@@ -817,12 +817,12 @@ pub function (s: string) common_suffix(other: string): string {
   let n = s.len();
   let m = other.len();
   let cap = n;
-  if (m < cap) {
+  if m < cap {
     cap = m;
   }
   let i = 0;
-  while (i < cap) {
-    if (s[n - 1 - i] != other[m - 1 - i]) {
+  while i < cap {
+    if s[n - 1 - i] != other[m - 1 - i] {
       return s.drop(__ceil_boundary(s, n - i));
     }
     i += 1;
@@ -833,8 +833,8 @@ pub function (s: string) common_suffix(other: string): string {
 pub function (s: string) starts_with_any(prefixes: string[]): bool {
   let n = prefixes.len();
   let i = 0;
-  while (i < n) {
-    if (s.starts_with(prefixes[i])) {
+  while i < n {
+    if s.starts_with(prefixes[i]) {
       return true;
     }
     i += 1;
@@ -845,8 +845,8 @@ pub function (s: string) starts_with_any(prefixes: string[]): bool {
 pub function (s: string) ends_with_any(suffixes: string[]): bool {
   let n = suffixes.len();
   let i = 0;
-  while (i < n) {
-    if (s.ends_with(suffixes[i])) {
+  while i < n {
+    if s.ends_with(suffixes[i]) {
       return true;
     }
     i += 1;
@@ -859,11 +859,11 @@ pub function (s: string) replace_first(old: string, new: string): string {
 }
 
 pub function (s: string) word_at(i: i32): Option[string] {
-  if (i < 0) {
+  if i < 0 {
     return None;
   }
   let words = s.fields();
-  if (i >= words.len()) {
+  if i >= words.len() {
     return None;
   }
   return Some(words[i]);
@@ -874,8 +874,8 @@ pub function (s: string) whitespace_word_count_min(min_len: i32): i32 {
   let n = words.len();
   let c = 0;
   let i = 0;
-  while (i < n) {
-    if (words[i].len() >= min_len) {
+  while i < n {
+    if words[i].len() >= min_len {
       c += 1;
     }
     i += 1;
@@ -886,13 +886,13 @@ pub function (s: string) whitespace_word_count_min(min_len: i32): i32 {
 pub function (s: string) longest_word(): Option[string] {
   let words = s.fields();
   let n = words.len();
-  if (n == 0) {
+  if n == 0 {
     return None;
   }
   let best = words[0];
   let i = 1;
-  while (i < n) {
-    if (words[i].len() > best.len()) {
+  while i < n {
+    if words[i].len() > best.len() {
       best = words[i];
     }
     i += 1;
@@ -902,15 +902,15 @@ pub function (s: string) longest_word(): Option[string] {
 
 pub function (s: string) is_quoted(): bool {
   let n = s.len();
-  if (n < 2) {
+  if n < 2 {
     return false;
   }
   let first = s[0] as i32;
   let last = s[n - 1] as i32;
-  if (first != last) {
+  if first != last {
     return false;
   }
-  if (first == 34 || first == 39 || first == 96) {
+  if first == 34 || first == 39 || first == 96 {
     return true;
   }
   return false;
@@ -922,22 +922,22 @@ pub function (s: string) is_quoted(): bool {
 <<16 pub function (s: string) is_kebab_case(): bool>>=
 pub function (s: string) is_kebab_case(): bool {
   let n = s.len();
-  if (n == 0) {
+  if n == 0 {
     return false;
   }
-  if (s[0] == 45 || s[n - 1] == 45) {
+  if s[0] == 45 || s[n - 1] == 45 {
     return false;
   }
   let i = 0;
   let prev_hyphen = false;
-  while (i < n) {
+  while i < n {
     let b = s[i] as i32;
-    if (b == 45) {
-      if (prev_hyphen) {
+    if b == 45 {
+      if prev_hyphen {
         return false;
       }
       prev_hyphen = true;
-    } else if (b >= 97 && b <= 122 || b >= 48 && b <= 57) {
+    } else if b >= 97 && b <= 122 || b >= 48 && b <= 57 {
       prev_hyphen = false;
     } else {
       return false;
@@ -949,22 +949,22 @@ pub function (s: string) is_kebab_case(): bool {
 
 pub function (s: string) is_snake_case(): bool {
   let n = s.len();
-  if (n == 0) {
+  if n == 0 {
     return false;
   }
-  if (s[0] == 95 || s[n - 1] == 95) {
+  if s[0] == 95 || s[n - 1] == 95 {
     return false;
   }
   let i = 0;
   let prev_under = false;
-  while (i < n) {
+  while i < n {
     let b = s[i] as i32;
-    if (b == 95) {
-      if (prev_under) {
+    if b == 95 {
+      if prev_under {
         return false;
       }
       prev_under = true;
-    } else if (b >= 97 && b <= 122 || b >= 48 && b <= 57) {
+    } else if b >= 97 && b <= 122 || b >= 48 && b <= 57 {
       prev_under = false;
     } else {
       return false;
@@ -988,24 +988,24 @@ pub function (s: string) is_pascal_case(): bool {
 <<17 function __is_medial_caps(s: string, upper_first: bool): bool>>=
 function __is_medial_caps(s: string, upper_first: bool): bool {
   let n = s.len();
-  if (n == 0) {
+  if n == 0 {
     return false;
   }
   let f = s[0] as i32;
-  if (upper_first) {
-    if (!(f >= 65 && f <= 90)) {
+  if upper_first {
+    if !(f >= 65 && f <= 90) {
       return false;
     }
   } else {
-    if (!(f >= 97 && f <= 122)) {
+    if !(f >= 97 && f <= 122) {
       return false;
     }
   }
   let i = 0;
-  while (i < n) {
+  while i < n {
     let b = s[i] as i32;
     let ok = b >= 97 && b <= 122 || b >= 65 && b <= 90 || b >= 48 && b <= 57;
-    if (!ok) {
+    if !ok {
       return false;
     }
     i += 1;
@@ -1021,7 +1021,7 @@ pub function (s: string) shift_byte(delta: i32): u8[] {
   let n = s.len();
   let buf = __alloc_u8(n);
   let i = 0;
-  while (i < n) {
+  while i < n {
     let b = s[i] as i32 + delta;
     b = (b % 256 + 256) % 256;
     buf = buf.with(i, b as u8);
@@ -1037,9 +1037,9 @@ pub function (s: string) shift_byte(delta: i32): u8[] {
 function __char_in_set(cp: i32, set: string): bool {
   let j = 0;
   let setLen = set.len();
-  while (j < setLen) {
+  while j < setLen {
     let step = utf8_scalar.step(set, j, setLen);
-    if (utf8_scalar.decode_at(set, j, step) == cp) {
+    if utf8_scalar.decode_at(set, j, step) == cp {
       return true;
     }
     j += step;
@@ -1053,20 +1053,20 @@ function __char_in_set(cp: i32, set: string): bool {
 <<20 pub function (s: string) without_chars(set: string): string>>=
 pub function (s: string) without_chars(set: string): string {
   let n = s.len();
-  if (n == 0) {
+  if n == 0 {
     return s;
   }
-  if (set.len() == 0) {
+  if set.len() == 0 {
     return s;
   }
   let buf = __alloc_u8(n);
   let pos = 0;
   let i = 0;
-  while (i < n) {
+  while i < n {
     let step = utf8_scalar.step(s, i, n);
-    if (!__char_in_set(utf8_scalar.decode_at(s, i, step), set)) {
+    if !__char_in_set(utf8_scalar.decode_at(s, i, step), set) {
       let b = 0;
-      while (b < step) {
+      while b < step {
         buf = buf.with(pos, s[i + b]);
         pos += 1;
         b += 1;
@@ -1076,7 +1076,7 @@ pub function (s: string) without_chars(set: string): string {
   }
   let out = __alloc_u8(pos);
   let k = 0;
-  while (k < pos) {
+  while k < pos {
     out = out.with(k, buf[k]);
     k += 1;
   }
@@ -1087,16 +1087,16 @@ pub function (s: string) without_chars(set: string): string {
 
 pub function (s: string) contains_only(set: string): bool {
   let n = s.len();
-  if (n == 0) {
+  if n == 0 {
     return true;
   }
-  if (set.len() == 0) {
+  if set.len() == 0 {
     return false;
   }
   let i = 0;
-  while (i < n) {
+  while i < n {
     let step = utf8_scalar.step(s, i, n);
-    if (!__char_in_set(utf8_scalar.decode_at(s, i, step), set)) {
+    if !__char_in_set(utf8_scalar.decode_at(s, i, step), set) {
       return false;
     }
     i += step;
@@ -1106,14 +1106,14 @@ pub function (s: string) contains_only(set: string): bool {
 
 pub function (s: string) count_chars_in(set: string): i32 {
   let n = s.len();
-  if (n == 0 || set.len() == 0) {
+  if n == 0 || set.len() == 0 {
     return 0;
   }
   let c = 0;
   let i = 0;
-  while (i < n) {
+  while i < n {
     let step = utf8_scalar.step(s, i, n);
-    if (__char_in_set(utf8_scalar.decode_at(s, i, step), set)) {
+    if __char_in_set(utf8_scalar.decode_at(s, i, step), set) {
       c += 1;
     }
     i += step;
@@ -1131,9 +1131,9 @@ pub function (s: string) replace_byte(from: u8, to: u8): u8[] {
   let n = s.len();
   let buf = __alloc_u8(n);
   let i = 0;
-  while (i < n) {
+  while i < n {
     let b = s[i] as i32;
-    if (b == from as i32) {
+    if b == from as i32 {
       buf = buf.with(i, to as u8);
     } else {
       buf = buf.with(i, b as u8);
@@ -1148,9 +1148,9 @@ pub function (s: string) to_acronym(): string {
   let n = toks.len();
   let out = "";
   let i = 0;
-  while (i < n) {
+  while i < n {
     let t = toks[i];
-    if (t.len() > 0) {
+    if t.len() > 0 {
       let b = t[0];
       out += b.to_ascii_upper().to_ascii_string();
     }
@@ -1161,15 +1161,15 @@ pub function (s: string) to_acronym(): string {
 
 pub function (s: string) to_ascii_title_case(): string {
   let n = s.len();
-  if (n == 0) {
+  if n == 0 {
     return s;
   }
   let buf = __alloc_u8(n);
   let prev_space = true;
   let i = 0;
-  while (i < n) {
+  while i < n {
     let b = s[i];
-    if (prev_space) {
+    if prev_space {
       buf = buf.with(i, b.to_ascii_upper());
     } else {
       buf = buf.with(i, b);
@@ -1191,8 +1191,8 @@ pub function (s: string) lines_non_empty(): string[] {
   let n = raw.len();
   let out: string[] = [];
   let i = 0;
-  while (i < n) {
-    if (raw[i].len() != 0) {
+  while i < n {
+    if raw[i].len() != 0 {
       out = out.append(raw[i]);
     }
     i += 1;
@@ -1203,8 +1203,8 @@ pub function (s: string) lines_non_empty(): string[] {
 pub function (s: string) is_ascii_only(): bool {
   let n = s.len();
   let i = 0;
-  while (i < n) {
-    if (s[i] > 127) {
+  while i < n {
+    if s[i] > 127 {
       return false;
     }
     i += 1;
@@ -1214,12 +1214,12 @@ pub function (s: string) is_ascii_only(): bool {
 
 pub function (s: string) is_ascii_digits(): bool {
   let n = s.len();
-  if (n == 0) {
+  if n == 0 {
     return false;
   }
   let i = 0;
-  while (i < n) {
-    if (!s[i].is_ascii_digit()) {
+  while i < n {
+    if !s[i].is_ascii_digit() {
       return false;
     }
     i += 1;
@@ -1229,12 +1229,12 @@ pub function (s: string) is_ascii_digits(): bool {
 
 pub function (s: string) is_ascii_letters(): bool {
   let n = s.len();
-  if (n == 0) {
+  if n == 0 {
     return false;
   }
   let i = 0;
-  while (i < n) {
-    if (!s[i].is_ascii_letter()) {
+  while i < n {
+    if !s[i].is_ascii_letter() {
       return false;
     }
     i += 1;
@@ -1244,12 +1244,12 @@ pub function (s: string) is_ascii_letters(): bool {
 
 pub function (s: string) is_ascii_alphanumeric(): bool {
   let n = s.len();
-  if (n == 0) {
+  if n == 0 {
     return false;
   }
   let i = 0;
-  while (i < n) {
-    if (!s[i].is_ascii_alphanumeric()) {
+  while i < n {
+    if !s[i].is_ascii_alphanumeric() {
       return false;
     }
     i += 1;
@@ -1258,7 +1258,7 @@ pub function (s: string) is_ascii_alphanumeric(): bool {
 }
 
 pub function (s: string) is_int(): bool {
-  match (i32.from_text(s)) {
+  match i32.from_text(s) {
     Ok(_) => {
       return true;
     },
@@ -1284,8 +1284,8 @@ pub function (s: string) surround(prefix: string, suffix: string): string {
 pub function (s: string) is_blank(): bool {
   let n = s.len();
   let i = 0;
-  while (i < n) {
-    if (!__is_ascii_ws(s[i] as i32)) {
+  while i < n {
+    if !__is_ascii_ws(s[i] as i32) {
       return false;
     }
     i += 1;
@@ -1295,12 +1295,12 @@ pub function (s: string) is_blank(): bool {
 
 pub function (s: string) is_hex_string(): bool {
   let n = s.len();
-  if (n == 0) {
+  if n == 0 {
     return false;
   }
   let i = 0;
-  while (i < n) {
-    if (!s[i].is_ascii_hex_digit()) {
+  while i < n {
+    if !s[i].is_ascii_hex_digit() {
       return false;
     }
     i += 1;
@@ -1310,14 +1310,14 @@ pub function (s: string) is_hex_string(): bool {
 
 pub function (s: string) indent(prefix: string): string {
   let n = s.len();
-  if (n == 0) {
+  if n == 0 {
     return "";
   }
   let pl = prefix.len();
   let nl = 0;
   let i = 0;
-  while (i < n) {
-    if (s[i] == 10 && i + 1 < n) {
+  while i < n {
+    if s[i] == 10 && i + 1 < n {
       nl += 1;
     }
     i += 1;
@@ -1328,10 +1328,10 @@ pub function (s: string) indent(prefix: string): string {
   buf = put_bytes(buf, pos, prefix);
   pos += pl;
   i = 0;
-  while (i < n) {
+  while i < n {
     buf = buf.with(pos, s[i] as u8);
     pos += 1;
-    if (s[i] == 10 && i + 1 < n) {
+    if s[i] == 10 && i + 1 < n {
       buf = put_bytes(buf, pos, prefix);
       pos += pl;
     }
@@ -1347,24 +1347,24 @@ pub function (s: string) dedent(): string {
   let common = "";
   let have_common = false;
   let i = 0;
-  while (i < lines.len()) {
+  while i < lines.len() {
     let line = lines[i];
     let ws = 0;
-    while (ws < line.len() && (line[ws] == 32 || line[ws] == 9)) {
+    while ws < line.len() && (line[ws] == 32 || line[ws] == 9) {
       ws += 1;
     }
-    if (ws < line.len()) {
+    if ws < line.len() {
       let lead = slice_unchecked(line, 0, ws) + "";
-      if (!have_common) {
+      if !have_common {
         common = lead;
         have_common = true;
       } else {
         let k = 0;
         let maxk = common.len();
-        if (lead.len() < maxk) {
+        if lead.len() < maxk {
           maxk = lead.len();
         }
-        while (k < maxk && common[k] == lead[k]) {
+        while k < maxk && common[k] == lead[k] {
           k += 1;
         }
         common = slice_unchecked(common, 0, k) + "";
@@ -1375,13 +1375,13 @@ pub function (s: string) dedent(): string {
   let clen = common.len();
   let out: string[] = [];
   let j = 0;
-  while (j < lines.len()) {
+  while j < lines.len() {
     let ln = lines[j];
     let wsj = 0;
-    while (wsj < ln.len() && (ln[wsj] == 32 || ln[wsj] == 9)) {
+    while wsj < ln.len() && (ln[wsj] == 32 || ln[wsj] == 9) {
       wsj += 1;
     }
-    if (wsj == ln.len()) {
+    if wsj == ln.len() {
       out = out.append("");
     } else {
       out = out.append(slice_unchecked(ln, clen, ln.len()) + "");
@@ -1399,19 +1399,19 @@ pub function (s: string) trim(): string {
   let n = s.len();
   let low = 0;
   let high = n;
-  while (low < high) {
-    if (!__is_ascii_ws(s[low] as i32)) {
+  while low < high {
+    if !__is_ascii_ws(s[low] as i32) {
       break;
     }
     low += 1;
   }
-  while (high > low) {
-    if (!__is_ascii_ws(s[high - 1] as i32)) {
+  while high > low {
+    if !__is_ascii_ws(s[high - 1] as i32) {
       break;
     }
     high -= 1;
   }
-  if (high - low == n) {
+  if high - low == n {
     return s + "";
   }
   return slice_unchecked(s, low, high) + "";
@@ -1424,10 +1424,10 @@ pub function (s: string) trim(): string {
 pub function (s: string) trim_start(): string {
   let n = s.len();
   let i = 0;
-  while (i < n && __is_ascii_ws(s[i] as i32)) {
+  while i < n && __is_ascii_ws(s[i] as i32) {
     i += 1;
   }
-  if (i == 0) {
+  if i == 0 {
     return s + "";
   }
   return slice_unchecked(s, i, n) + "";
@@ -1436,10 +1436,10 @@ pub function (s: string) trim_start(): string {
 pub function (s: string) trim_end(): string {
   let n = s.len();
   let end = n;
-  while (end > 0 && __is_ascii_ws(s[end - 1] as i32)) {
+  while end > 0 && __is_ascii_ws(s[end - 1] as i32) {
     end -= 1;
   }
-  if (end == n) {
+  if end == n {
     return s + "";
   }
   return slice_unchecked(s, 0, end) + "";
@@ -1447,11 +1447,11 @@ pub function (s: string) trim_end(): string {
 
 pub function (s: string) rstrip_newline(): string {
   let n = s.len();
-  if (n == 0) {
+  if n == 0 {
     return s;
   }
-  if (s[n - 1] == 10) {
-    if (n >= 2 && s[n - 2] == 13) {
+  if s[n - 1] == 10 {
+    if n >= 2 && s[n - 2] == 13 {
       return slice_unchecked(s, 0, n - 2) + "";
     }
     return slice_unchecked(s, 0, n - 1) + "";
@@ -1461,21 +1461,21 @@ pub function (s: string) rstrip_newline(): string {
 
 pub function (s: string) trim_chars(chars: string): string {
   let n = s.len();
-  if (chars.len() == 0) {
+  if chars.len() == 0 {
     return s;
   }
   let low = 0;
   let high = n;
-  while (low < high) {
+  while low < high {
     let step = utf8_scalar.step(s, low, n);
-    if (!__char_in_set(utf8_scalar.decode_at(s, low, step), chars)) {
+    if !__char_in_set(utf8_scalar.decode_at(s, low, step), chars) {
       break;
     }
     low += step;
   }
-  while (high > low) {
+  while high > low {
     let start = utf8_scalar.prev_unit(s, high);
-    if (!__char_in_set(utf8_scalar.decode_at(s, start, high - start), chars)) {
+    if !__char_in_set(utf8_scalar.decode_at(s, start, high - start), chars) {
       break;
     }
     high = start;
@@ -1485,13 +1485,13 @@ pub function (s: string) trim_chars(chars: string): string {
 
 pub function (s: string) trim_start_chars(chars: string): string {
   let n = s.len();
-  if (chars.len() == 0) {
+  if chars.len() == 0 {
     return s;
   }
   let i = 0;
-  while (i < n) {
+  while i < n {
     let step = utf8_scalar.step(s, i, n);
-    if (!__char_in_set(utf8_scalar.decode_at(s, i, step), chars)) {
+    if !__char_in_set(utf8_scalar.decode_at(s, i, step), chars) {
       break;
     }
     i += step;
@@ -1501,13 +1501,13 @@ pub function (s: string) trim_start_chars(chars: string): string {
 
 pub function (s: string) trim_end_chars(chars: string): string {
   let n = s.len();
-  if (chars.len() == 0) {
+  if chars.len() == 0 {
     return s;
   }
   let end = n;
-  while (end > 0) {
+  while end > 0 {
     let start = utf8_scalar.prev_unit(s, end);
-    if (!__char_in_set(utf8_scalar.decode_at(s, start, end - start), chars)) {
+    if !__char_in_set(utf8_scalar.decode_at(s, start, end - start), chars) {
       break;
     }
     end = start;
@@ -1518,12 +1518,12 @@ pub function (s: string) trim_end_chars(chars: string): string {
 pub function (s: string) starts_with_ci(prefix: string): bool {
   let sLen = s.len();
   let pLen = prefix.len();
-  if (pLen > sLen) {
+  if pLen > sLen {
     return false;
   }
   let i = 0;
-  while (i < pLen) {
-    if (s[i].to_ascii_lower() != prefix[i].to_ascii_lower()) {
+  while i < pLen {
+    if s[i].to_ascii_lower() != prefix[i].to_ascii_lower() {
       return false;
     }
     i += 1;
@@ -1534,13 +1534,13 @@ pub function (s: string) starts_with_ci(prefix: string): bool {
 pub function (s: string) ends_with_ci(suffix: string): bool {
   let sLen = s.len();
   let uLen = suffix.len();
-  if (uLen > sLen) {
+  if uLen > sLen {
     return false;
   }
   let off = sLen - uLen;
   let i = 0;
-  while (i < uLen) {
-    if (s[off + i].to_ascii_lower() != suffix[i].to_ascii_lower()) {
+  while i < uLen {
+    if s[off + i].to_ascii_lower() != suffix[i].to_ascii_lower() {
       return false;
     }
     i += 1;
@@ -1557,9 +1557,9 @@ pub function (s: string) bytes(): u8[] {
     let n = s.len();
     let out = __alloc_u8(n);
     let data = __str_bytes(s, 0 as usize);
-    if (data == 0 as usize) {
+    if data == 0 as usize {
       let i = 0;
-      while (i < n) {
+      while i < n {
         out = out.with(i, s[i]);
         i += 1;
       }
@@ -1578,9 +1578,9 @@ function __string_case_fold(s: string, srcBase: i32, dstBase: i32): string {
   let n = s.len();
   let buf = __alloc_u8(n);
   let i = 0;
-  while (i < n) {
+  while i < n {
     let b = s[i] as i32;
-    if (b >= srcBase && b < srcBase + 26) {
+    if b >= srcBase && b < srcBase + 26 {
       b += dstBase - srcBase;
     }
     buf = buf.with(i, b as u8);
@@ -1607,11 +1607,11 @@ pub function (s: string) to_ascii_swap_case(): string {
   let n = s.len();
   let buf = __alloc_u8(n);
   let i = 0;
-  while (i < n) {
+  while i < n {
     let b = s[i] as i32;
-    if (b >= 65 && b <= 90) {
+    if b >= 65 && b <= 90 {
       b += 32;
-    } else if (b >= 97 && b <= 122) {
+    } else if b >= 97 && b <= 122 {
       b -= 32;
     }
     buf = buf.with(i, b as u8);
@@ -1626,12 +1626,12 @@ pub function (s: string) split(sep: string): string[] {
   let n = s.len();
   let sepLen = sep.len();
   let out: string[] = [];
-  if (sepLen == 0) {
+  if sepLen == 0 {
     return __split_scalars(s);
   }
   let start = 0;
   let hit = __str_find_from(s, n, sep, sepLen, start);
-  while (hit >= 0) {
+  while hit >= 0 {
     out = out.append(slice_unchecked(s, start, hit) + "");
     start = hit + sepLen;
     hit = __str_find_from(s, n, sep, sepLen, start);
@@ -1646,18 +1646,18 @@ pub function (s: string) rsplit(sep: string): string[] {
 
 pub function (s: string) splitn(sep: string, n: i32): string[] {
   let out: string[] = [];
-  if (n <= 0) {
+  if n <= 0 {
     return out;
   }
-  if (n == 1) {
+  if n == 1 {
     return out.append(s);
   }
   let sepLen = sep.len();
   let sLen = s.len();
   let i = 0;
   let start = 0;
-  if (sepLen == 0) {
-    while (i < sLen && out.len() < n - 1) {
+  if sepLen == 0 {
+    while i < sLen && out.len() < n - 1 {
       let step = utf8_scalar.step(s, i, sLen);
       out = out.append(slice_unchecked(s, i, i + step) + "");
       i += step;
@@ -1665,7 +1665,7 @@ pub function (s: string) splitn(sep: string, n: i32): string[] {
     return out.append(slice_unchecked(s, i, sLen) + "");
   }
   let hit = __str_find_from(s, sLen, sep, sepLen, start);
-  while (hit >= 0 && out.len() < n - 1) {
+  while hit >= 0 && out.len() < n - 1 {
     out = out.append(slice_unchecked(s, start, hit) + "");
     start = hit + sepLen;
     hit = __str_find_from(s, sLen, sep, sepLen, start);
@@ -1675,15 +1675,15 @@ pub function (s: string) splitn(sep: string, n: i32): string[] {
 
 pub function (s: string) rsplitn(sep: string, n: i32): string[] {
   let out: string[] = [];
-  if (n <= 0) {
+  if n <= 0 {
     return out;
   }
   let sepLen = sep.len();
-  if (sepLen > 0) {
+  if sepLen > 0 {
     let end = s.len();
-    while (out.len() < n - 1) {
+    while out.len() < n - 1 {
       let hit = __str_rfind_from(s, end, sep, sepLen);
-      if (hit < 0) {
+      if hit < 0 {
         break;
       }
       out = out.append(slice_unchecked(s, hit + sepLen, end) + "");
@@ -1693,22 +1693,22 @@ pub function (s: string) rsplitn(sep: string, n: i32): string[] {
   }
   let fwd = s.split(sep);
   let k = fwd.len();
-  if (k <= n) {
+  if k <= n {
     let a = k - 1;
-    while (a >= 0) {
+    while a >= 0 {
       out = out.append(fwd[a]);
       a -= 1;
     }
     return out;
   }
   let i = k - 1;
-  while (i >= k - (n - 1)) {
+  while i >= k - (n - 1) {
     out = out.append(fwd[i]);
     i -= 1;
   }
   let head = fwd[0];
   let j = 1;
-  while (j <= i) {
+  while j <= i {
     head = head + sep + fwd[j];
     j += 1;
   }
@@ -1716,7 +1716,7 @@ pub function (s: string) rsplitn(sep: string, n: i32): string[] {
 }
 
 pub function (s: string) first(): Option[u8] {
-  if (s.len() == 0) {
+  if s.len() == 0 {
     return None;
   }
   return Some(s[0]);
@@ -1728,7 +1728,7 @@ pub function (s: string) first(): Option[u8] {
 <<27 pub function (s: string) last(): Option[u8]>>=
 pub function (s: string) last(): Option[u8] {
   let n = s.len();
-  if (n == 0) {
+  if n == 0 {
     return None;
   }
   return Some(s[n - 1]);
@@ -1741,15 +1741,15 @@ pub function (s: string) last(): Option[u8] {
 function __floor_boundary(s: string, i: i32): i32 {
   let n = s.len();
   let k = i;
-  if (k < 0) {
+  if k < 0 {
     k = 0;
   }
-  if (k > n) {
+  if k > n {
     k = n;
   }
-  while (k > 0 && k < n) {
+  while k > 0 && k < n {
     let c = s[k] as i32;
-    if (c < 128 || c >= 192) {
+    if c < 128 || c >= 192 {
       break;
     }
     k -= 1;
@@ -1760,15 +1760,15 @@ function __floor_boundary(s: string, i: i32): i32 {
 function __ceil_boundary(s: string, i: i32): i32 {
   let n = s.len();
   let k = i;
-  if (k < 0) {
+  if k < 0 {
     k = 0;
   }
-  if (k > n) {
+  if k > n {
     k = n;
   }
-  while (k < n) {
+  while k < n {
     let c = s[k] as i32;
-    if (c < 128 || c >= 192) {
+    if c < 128 || c >= 192 {
       break;
     }
     k += 1;
@@ -1781,22 +1781,22 @@ function __ceil_boundary(s: string, i: i32): i32 {
 ```fern
 <<29 pub function (s: string) take(n: i32): string>>=
 pub function (s: string) take(n: i32): string {
-  if (n <= 0) {
+  if n <= 0 {
     return "";
   }
   let sLen = s.len();
-  if (n >= sLen) {
+  if n >= sLen {
     return s;
   }
   return slice_unchecked(s, 0, __floor_boundary(s, n)) + "";
 }
 
 pub function (s: string) drop(n: i32): string {
-  if (n <= 0) {
+  if n <= 0 {
     return s;
   }
   let sLen = s.len();
-  if (n >= sLen) {
+  if n >= sLen {
     return "";
   }
   return slice_unchecked(s, __floor_boundary(s, n), sLen) + "";
@@ -1805,7 +1805,7 @@ pub function (s: string) drop(n: i32): string {
 pub function (s: string) slice_snap(a: i32, b: i32): string {
   let lo = __ceil_boundary(s, a);
   let hi = __floor_boundary(s, b);
-  if (lo >= hi) {
+  if lo >= hi {
     return "";
   }
   return slice_unchecked(s, lo, hi) + "";
@@ -1817,20 +1817,20 @@ pub function (s: string) slice_snap(a: i32, b: i32): string {
 pub function (s: string) chunks(size: i32): string[] {
   let sLen = s.len();
   let out: string[] = [];
-  if (sLen == 0) {
+  if sLen == 0 {
     return out;
   }
-  if (size <= 0) {
+  if size <= 0 {
     return out.append(s);
   }
   let i = 0;
-  while (i < sLen) {
+  while i < sLen {
     let end = i + size;
-    if (end > sLen) {
+    if end > sLen {
       end = sLen;
     } else {
       end = __floor_boundary(s, end);
-      if (end <= i) {
+      if end <= i {
         end = __ceil_boundary(s, i + size);
       }
     }
@@ -1843,16 +1843,16 @@ pub function (s: string) chunks(size: i32): string[] {
 pub function (s: string) lines(): string[] {
   let n = s.len();
   let out: string[] = [];
-  if (n == 0) {
+  if n == 0 {
     return out;
   }
   let start = 0;
   let i = 0;
-  while (i < n) {
-    if (s[i] == 10) {
+  while i < n {
+    if s[i] == 10 {
       let end = i;
-      if (end > start) {
-        if (s[end - 1] == 13) {
+      if end > start {
+        if s[end - 1] == 13 {
           end -= 1;
         }
       }
@@ -1863,10 +1863,10 @@ pub function (s: string) lines(): string[] {
       i += 1;
     }
   }
-  if (start < n) {
+  if start < n {
     let endTail = n;
-    if (endTail > start) {
-      if (s[endTail - 1] == 13) {
+    if endTail > start {
+      if s[endTail - 1] == 13 {
         endTail -= 1;
       }
     }
@@ -1879,15 +1879,15 @@ pub function (s: string) fields(): string[] {
   let n = s.len();
   let out: string[] = [];
   let i = 0;
-  while (i < n) {
-    while (i < n && __is_ascii_ws(s[i] as i32)) {
+  while i < n {
+    while i < n && __is_ascii_ws(s[i] as i32) {
       i += 1;
     }
-    if (i >= n) {
+    if i >= n {
       break;
     }
     let start = i;
-    while (i < n && !__is_ascii_ws(s[i] as i32)) {
+    while i < n && !__is_ascii_ws(s[i] as i32) {
       i += 1;
     }
     out = out.append(slice_unchecked(s, start, i) + "");
@@ -1901,13 +1901,13 @@ pub function (s: string) fields(): string[] {
 <<30 pub function (s: string) eq_ignore_ascii_case(other: string): bool>>=
 pub function (s: string) eq_ignore_ascii_case(other: string): bool {
   let n = s.len();
-  if (n != other.len()) {
+  if n != other.len() {
     return false;
   }
   for i in 0..n {
     let a = s[i] as i32;
     let x = a ^ other[i] as i32;
-    if (x != 0 && (x != 32 || (a | 32) < 97 || (a | 32) > 122)) {
+    if x != 0 && (x != 32 || (a | 32) < 97 || (a | 32) > 122) {
       return false;
     }
   }
@@ -1918,39 +1918,39 @@ pub function (s: string) cmp_ignore_ascii_case(other: string): i32 {
   let n = s.len();
   let m = other.len();
   let min = n;
-  if (m < n) {
+  if m < n {
     min = m;
   }
   let i = 0;
-  while (i < min) {
+  while i < min {
     let ca = s[i].to_ascii_lower();
     let cb = other[i].to_ascii_lower();
-    if (ca < cb) {
+    if ca < cb {
       return -1;
     }
-    if (ca > cb) {
+    if ca > cb {
       return 1;
     }
     i += 1;
   }
-  if (n < m) {
+  if n < m {
     return -1;
   }
-  if (n > m) {
+  if n > m {
     return 1;
   }
   return 0;
 }
 
 pub function (s: string) strip_prefix(prefix: string): Option[string] {
-  if (!s.starts_with(prefix)) {
+  if !s.starts_with(prefix) {
     return None;
   }
   return Some(slice_unchecked(s, prefix.len(), s.len()).to_owned());
 }
 
 pub function (s: string) strip_suffix(suffix: string): Option[string] {
-  if (!s.ends_with(suffix)) {
+  if !s.ends_with(suffix) {
     return None;
   }
   let k = s.len() - suffix.len();
@@ -1958,14 +1958,14 @@ pub function (s: string) strip_suffix(suffix: string): Option[string] {
 }
 
 pub function (s: string) remove_prefix(prefix: string): string {
-  if (!s.starts_with(prefix)) {
+  if !s.starts_with(prefix) {
     return s;
   }
   return slice_unchecked(s, prefix.len(), s.len()) + "";
 }
 
 pub function (s: string) remove_suffix(suffix: string): string {
-  if (!s.ends_with(suffix)) {
+  if !s.ends_with(suffix) {
     return s;
   }
   let k = s.len() - suffix.len();
@@ -1977,16 +1977,16 @@ pub function (s: string) remove_suffix(suffix: string): string {
 ```fern
 <<31 function __fill_lead_len(b: i32): i32>>=
 function __fill_lead_len(b: i32): i32 {
-  if (b < 128) {
+  if b < 128 {
     return 1;
   }
-  if (b >= 240) {
+  if b >= 240 {
     return 4;
   }
-  if (b >= 224) {
+  if b >= 224 {
     return 3;
   }
-  if (b >= 192) {
+  if b >= 192 {
     return 2;
   }
   return 1;
@@ -1994,13 +1994,13 @@ function __fill_lead_len(b: i32): i32 {
 
 function __fill_bytes(ch: string, count: i32): u8[] {
   let clen = __fill_lead_len(ch[0] as i32);
-  if (clen > ch.len()) {
+  if clen > ch.len() {
     clen = ch.len();
   }
   let total = __alloc_len(count as i64 * (clen as i64));
   let buf = __alloc_u8(total);
   let i = 0;
-  while (i < total) {
+  while i < total {
     buf = buf.with(i, ch[i % clen]);
     i += 1;
   }
@@ -2015,7 +2015,7 @@ pub function (s: string) codepoint_count(): i32 {
   let n = s.len();
   let count = 0;
   let i = 0;
-  while (i < n) {
+  while i < n {
     i += utf8_scalar.step(s, i, n);
     count += 1;
   }
@@ -2027,7 +2027,7 @@ function __codepoint_offset(s: string, k: i32): i32 {
   let n = s.len();
   let i = 0;
   let left = k;
-  while (i < n && left > 0) {
+  while i < n && left > 0 {
     i += utf8_scalar.step(s, i, n);
     left -= 1;
   }
@@ -2035,7 +2035,7 @@ function __codepoint_offset(s: string, k: i32): i32 {
 }
 
 function __padding_needed(width: i32, current: i32): i32 {
-  if (width <= current) {
+  if width <= current {
     return 0;
   }
   return width - current;
@@ -2043,7 +2043,7 @@ function __padding_needed(width: i32, current: i32): i32 {
 
 pub function (s: string) pad_start(n: i32, ch: char): string {
   let short = __padding_needed(n, s.codepoint_count());
-  if (short <= 0) {
+  if short <= 0 {
     return s;
   }
   let sl = s.len();
@@ -2051,12 +2051,12 @@ pub function (s: string) pad_start(n: i32, ch: char): string {
   let fl = fill.len();
   let buf = __alloc_u8(fl + sl);
   let i = 0;
-  while (i < fl) {
+  while i < fl {
     buf = buf.with(i, fill[i]);
     i += 1;
   }
   let j = 0;
-  while (j < sl) {
+  while j < sl {
     buf = buf.with(fl + j, s[j] as u8);
     j += 1;
   }
@@ -2067,7 +2067,7 @@ pub function (s: string) pad_start(n: i32, ch: char): string {
 
 pub function (s: string) pad_end(n: i32, ch: char): string {
   let short = __padding_needed(n, s.codepoint_count());
-  if (short <= 0) {
+  if short <= 0 {
     return s;
   }
   let sl = s.len();
@@ -2075,12 +2075,12 @@ pub function (s: string) pad_end(n: i32, ch: char): string {
   let fl = fill.len();
   let buf = __alloc_u8(sl + fl);
   let j = 0;
-  while (j < sl) {
+  while j < sl {
     buf = buf.with(j, s[j] as u8);
     j += 1;
   }
   let i = 0;
-  while (i < fl) {
+  while i < fl {
     buf = buf.with(sl + i, fill[i]);
     i += 1;
   }
@@ -2091,7 +2091,7 @@ pub function (s: string) pad_end(n: i32, ch: char): string {
 
 pub function (s: string) zfill(width: i32): string {
   let need = __padding_needed(width, s.codepoint_count());
-  if (need <= 0) {
+  if need <= 0 {
     return s;
   }
   let sl = s.len();
@@ -2099,19 +2099,19 @@ pub function (s: string) zfill(width: i32): string {
   let buf = __alloc_u8(sl + need);
   let pos = 0;
   let body_start = 0;
-  if (has_sign) {
+  if has_sign {
     buf = buf.with(0, s[0] as u8);
     pos = 1;
     body_start = 1;
   }
   let z = 0;
-  while (z < need) {
+  while z < need {
     buf = buf.with(pos, 48 as u8);
     pos += 1;
     z += 1;
   }
   let j = body_start;
-  while (j < sl) {
+  while j < sl {
     buf = buf.with(pos, s[j] as u8);
     pos += 1;
     j += 1;
@@ -2122,52 +2122,52 @@ pub function (s: string) zfill(width: i32): string {
 }
 
 pub function (s: string) split_once(sep: string): Option[(string, string)] {
-  if (sep.len() == 0) {
+  if sep.len() == 0 {
     return None;
   }
   let n = s.len();
   let sLen = sep.len();
   let hit = __str_find_from(s, n, sep, sLen, 0);
-  if (hit < 0) {
+  if hit < 0 {
     return None;
   }
   return Some((slice_unchecked(s, 0, hit).to_owned(), slice_unchecked(s, hit + sLen, n).to_owned()));
 }
 
 pub function (s: string) partition(sep: string): (string, string, string) {
-  if (sep.len() == 0) {
+  if sep.len() == 0 {
     return (s.to_owned(), "", "");
   }
   let n = s.len();
   let sLen = sep.len();
   let hit = __str_find_from(s, n, sep, sLen, 0);
-  if (hit < 0) {
+  if hit < 0 {
     return (s.to_owned(), "", "");
   }
   return (slice_unchecked(s, 0, hit).to_owned(), sep.to_owned(), slice_unchecked(s, hit + sLen, n).to_owned());
 }
 
 pub function (s: string) rpartition(sep: string): (string, string, string) {
-  if (sep.len() == 0) {
+  if sep.len() == 0 {
     return ("", "", s.to_owned());
   }
   let n = s.len();
   let sLen = sep.len();
   let i = __str_rfind_from(s, n, sep, sLen);
-  if (i < 0) {
+  if i < 0 {
     return ("", "", s.to_owned());
   }
   return (slice_unchecked(s, 0, i).to_owned(), sep.to_owned(), slice_unchecked(s, i + sLen, n).to_owned());
 }
 
 pub function (s: string) rsplit_once(sep: string): Option[(string, string)] {
-  if (sep.len() == 0) {
+  if sep.len() == 0 {
     return None;
   }
   let n = s.len();
   let sLen = sep.len();
   let i = __str_rfind_from(s, n, sep, sLen);
-  if (i < 0) {
+  if i < 0 {
     return None;
   }
   return Some((slice_unchecked(s, 0, i).to_owned(), slice_unchecked(s, i + sLen, n).to_owned()));
@@ -2178,26 +2178,26 @@ pub function (s: string) rsplit_once(sep: string): Option[(string, string)] {
 ```fern
 <<33 pub function (s: string) trim_start_matches(sub: string): string>>=
 pub function (s: string) trim_start_matches(sub: string): string {
-  if (sub.len() == 0) {
+  if sub.len() == 0 {
     return s;
   }
   let n = s.len();
   let subLen = sub.len();
   let i = 0;
-  while (i + subLen <= n && __substr_eq(s, i, sub, subLen)) {
+  while i + subLen <= n && __substr_eq(s, i, sub, subLen) {
     i += subLen;
   }
   return slice_unchecked(s, i, n) + "";
 }
 
 pub function (s: string) trim_end_matches(sub: string): string {
-  if (sub.len() == 0) {
+  if sub.len() == 0 {
     return s;
   }
   let n = s.len();
   let subLen = sub.len();
   let end = n;
-  while (end - subLen >= 0 && __substr_eq(s, end - subLen, sub, subLen)) {
+  while end - subLen >= 0 && __substr_eq(s, end - subLen, sub, subLen) {
     end -= subLen;
   }
   return slice_unchecked(s, 0, end) + "";
@@ -2217,27 +2217,27 @@ pub function (s: string) index_of_ci(needle: string): Option[i32] {
 <<34 function __str_index_ci(s: string, needle: string): i32>>=
 function __str_index_ci(s: string, needle: string): i32 {
   let nLen = needle.len();
-  if (nLen == 0) {
+  if nLen == 0 {
     return 0;
   }
   let sLen = s.len();
-  if (nLen > sLen) {
+  if nLen > sLen {
     return -1;
   }
   let last = sLen - nLen;
   let i = 0;
-  while (i <= last) {
+  while i <= last {
     let j = 0;
     let ok = true;
-    while (j < nLen) {
-      if (s[i + j].to_ascii_lower() != needle[j].to_ascii_lower()) {
+    while j < nLen {
+      if s[i + j].to_ascii_lower() != needle[j].to_ascii_lower() {
         ok = false;
         j = nLen;
       } else {
         j += 1;
       }
     }
-    if (ok) {
+    if ok {
       return i;
     }
     i += 1;
@@ -2252,7 +2252,7 @@ function __str_index_ci(s: string, needle: string): i32 {
 pub function (s: string) pad_start_str(width: i32, fill: string): string {
   let short = __padding_needed(width, s.codepoint_count());
   let flen = fill.codepoint_count();
-  if (short <= 0 || flen == 0) {
+  if short <= 0 || flen == 0 {
     return s;
   }
   let pad = fill.repeat(short / flen) + slice_unchecked(fill, 0, __codepoint_offset(fill, short % flen));
@@ -2262,7 +2262,7 @@ pub function (s: string) pad_start_str(width: i32, fill: string): string {
 pub function (s: string) pad_end_str(width: i32, fill: string): string {
   let short = __padding_needed(width, s.codepoint_count());
   let flen = fill.codepoint_count();
-  if (short <= 0 || flen == 0) {
+  if short <= 0 || flen == 0 {
     return s;
   }
   let pad = fill.repeat(short / flen) + slice_unchecked(fill, 0, __codepoint_offset(fill, short % flen));
@@ -2271,7 +2271,7 @@ pub function (s: string) pad_end_str(width: i32, fill: string): string {
 
 pub function (s: string) center(width: i32, ch: char): string {
   let total = __padding_needed(width, s.codepoint_count());
-  if (total <= 0) {
+  if total <= 0 {
     return s;
   }
   let lpad = total / 2;
@@ -2287,46 +2287,46 @@ pub function (s: string) reverse_words(): string {
 }
 
 pub function (s: string) truncate(n: i32, ellipsis: string): string {
-  if (n <= 0) {
+  if n <= 0 {
     return "";
   }
   let cut = __codepoint_offset(s, n);
-  if (cut == s.len()) {
+  if cut == s.len() {
     return s;
   }
   let eLen = ellipsis.codepoint_count();
-  if (n <= eLen) {
+  if n <= eLen {
     return slice_unchecked(s, 0, cut) + "";
   }
   return slice_unchecked(s, 0, __codepoint_offset(s, n - eLen)) + ellipsis;
 }
 
 pub function (s: string) ellipsis(n: i32): string {
-  if (n <= 0) {
+  if n <= 0 {
     return "";
   }
-  if (__codepoint_offset(s, n) == s.len()) {
+  if __codepoint_offset(s, n) == s.len() {
     return s;
   }
-  if (n <= 3) {
+  if n <= 3 {
     return slice_unchecked("...", 0, n) + "";
   }
   return slice_unchecked(s, 0, __codepoint_offset(s, n - 3)) + "...";
 }
 
 pub function (s: string) first_line(): Option[string] {
-  if (s.len() == 0) {
+  if s.len() == 0 {
     return None;
   }
   let idx = __str_index(s, "\n");
-  if (idx < 0) {
+  if idx < 0 {
     return Some(s);
   }
   return Some(slice_unchecked(s, 0, idx).to_owned());
 }
 
 pub function (s: string) at(i: i32): Option[u8] {
-  if (i < 0 || i >= s.len()) {
+  if i < 0 || i >= s.len() {
     return None;
   }
   return Some(s[i]);
@@ -2344,7 +2344,7 @@ function __split_scalars(s: string): string[] {
   let n = s.len();
   let out: string[] = [];
   let i = 0;
-  while (i < n) {
+  while i < n {
     let step = utf8_scalar.step(s, i, n);
     out = out.append(slice_unchecked(s, i, i + step) + "");
     i += step;
@@ -2360,7 +2360,7 @@ pub function (s: string) reverse_bytes(): u8[] {
   let n = s.len();
   let buf = __alloc_u8(n);
   let i = 0;
-  while (i < n) {
+  while i < n {
     buf = buf.with(i, s[n - 1 - i] as u8);
     i += 1;
   }
@@ -2369,16 +2369,16 @@ pub function (s: string) reverse_bytes(): u8[] {
 
 pub function (s: string) count(sub: string): i32 {
   let subLen = sub.len();
-  if (subLen == 0) {
+  if subLen == 0 {
     return 0;
   }
-  if (subLen == 1) {
+  if subLen == 1 {
     return __count_byte(s, sub[0] as i32);
   }
   let n = s.len();
   let count = 0;
   let hit = __str_find_from(s, n, sub, subLen, 0);
-  while (hit >= 0) {
+  while hit >= 0 {
     count += 1;
     hit = __str_find_from(s, n, sub, subLen, hit + subLen);
   }
@@ -2387,13 +2387,13 @@ pub function (s: string) count(sub: string): i32 {
 
 pub function (s: string) find_all(sub: string): i32[] {
   let out: i32[] = [];
-  if (sub.len() == 0) {
+  if sub.len() == 0 {
     return out;
   }
   let n = s.len();
   let subLen = sub.len();
   let hit = __str_find_from(s, n, sub, subLen, 0);
-  while (hit >= 0) {
+  while hit >= 0 {
     out = out.append(hit);
     hit = __str_find_from(s, n, sub, subLen, hit + subLen);
   }
@@ -2408,21 +2408,21 @@ pub function (s: string) count_byte(b: u8): i32 {
 pub function (s: string) replace_n(old: string, new: string, limit: i32): string {
   let n = s.len();
   let oLen = old.len();
-  if (oLen == 0 || limit <= 0) {
+  if oLen == 0 || limit <= 0 {
     return s;
   }
   let matches = 0;
   let hit = __str_find_from(s, n, old, oLen, 0);
-  while (hit >= 0 && matches < limit) {
+  while hit >= 0 && matches < limit {
     matches += 1;
     hit = __str_find_from(s, n, old, oLen, hit + oLen);
   }
-  if (matches == 0) {
+  if matches == 0 {
     return s;
   }
   let nLen = new.len();
   let out_len = __alloc_len(n as i64 + matches as i64 * (nLen as i64 - oLen as i64));
-  if (out_len == 0) {
+  if out_len == 0 {
     return "";
   }
   let buf = __alloc_u8(out_len);
@@ -2430,14 +2430,14 @@ pub function (s: string) replace_n(old: string, new: string, limit: i32): string
   let i = 0;
   hit = __str_find_from(s, n, old, oLen, 0);
   let done = 0;
-  while (hit >= 0 && done < matches) {
-    while (i < hit) {
+  while hit >= 0 && done < matches {
+    while i < hit {
       buf = buf.with(pos, s[i] as u8);
       pos += 1;
       i += 1;
     }
     let k = 0;
-    while (k < nLen) {
+    while k < nLen {
       buf = buf.with(pos, new[k] as u8);
       pos += 1;
       k += 1;
@@ -2446,7 +2446,7 @@ pub function (s: string) replace_n(old: string, new: string, limit: i32): string
     done += 1;
     hit = __str_find_from(s, n, old, oLen, i);
   }
-  while (i < n) {
+  while i < n {
     buf = buf.with(pos, s[i] as u8);
     pos += 1;
     i += 1;
@@ -2462,7 +2462,7 @@ pub function (s: string) remove_all(needle: string): string {
 
 pub function (s: string) before(sep: string): Option[string] {
   let idx = __str_index(s, sep);
-  if (idx < 0) {
+  if idx < 0 {
     return None;
   }
   return Some(slice_unchecked(s, 0, idx).to_owned());
@@ -2470,7 +2470,7 @@ pub function (s: string) before(sep: string): Option[string] {
 
 pub function (s: string) after(sep: string): Option[string] {
   let idx = __str_index(s, sep);
-  if (idx < 0) {
+  if idx < 0 {
     return None;
   }
   return Some(slice_unchecked(s, idx + sep.len(), s.len()).to_owned());
@@ -2481,19 +2481,19 @@ pub function (s: string) after(sep: string): Option[string] {
 ```fern
 <<42 pub function (s: string) between(start: string, end: string): Option[string]>>=
 pub function (s: string) between(start: string, end: string): Option[string] {
-  if (start.len() == 0 || end.len() == 0) {
+  if start.len() == 0 || end.len() == 0 {
     return None;
   }
   let i = __str_index(s, start);
-  if (i < 0) {
+  if i < 0 {
     return None;
   }
   let begin = i + start.len();
   let n = s.len();
   let endLen = end.len();
   let j = begin;
-  while (j + endLen <= n) {
-    if (__substr_eq(s, j, end, endLen)) {
+  while j + endLen <= n {
+    if __substr_eq(s, j, end, endLen) {
       return Some(slice_unchecked(s, begin, j).to_owned());
     }
     j += 1;
@@ -2503,47 +2503,47 @@ pub function (s: string) between(start: string, end: string): Option[string] {
 
 pub function (s: string) line_count(): i32 {
   let n = s.len();
-  if (n == 0) {
+  if n == 0 {
     return 0;
   }
   let c = 0;
   let i = 0;
-  while (i < n) {
-    if (s[i] == 10) {
+  while i < n {
+    if s[i] == 10 {
       c += 1;
     }
     i += 1;
   }
-  if (s[n - 1] != 10) {
+  if s[n - 1] != 10 {
     c += 1;
   }
   return c;
 }
 
 pub function (s: string) repeat_with_sep(n: i32, sep: string): string {
-  if (n <= 0) {
+  if n <= 0 {
     return "";
   }
   let sl = s.len();
   let pl = sep.len();
   let total = __alloc_len(sl as i64 * (n as i64) + pl as i64 * ((n - 1) as i64));
-  if (total == 0) {
+  if total == 0 {
     return "";
   }
   let buf = __alloc_u8(total);
   let pos = 0;
   let k = 0;
-  while (k < n) {
-    if (k > 0) {
+  while k < n {
+    if k > 0 {
       let pj = 0;
-      while (pj < pl) {
+      while pj < pl {
         buf = buf.with(pos, sep[pj] as u8);
         pos += 1;
         pj += 1;
       }
     }
     let j = 0;
-    while (j < sl) {
+    while j < sl {
       buf = buf.with(pos, s[j] as u8);
       pos += 1;
       j += 1;
@@ -2564,13 +2564,13 @@ pub function (s: string) replace(old: string, new: string): string {
 ```fern
 <<43 pub function (s: string) parse_bool(): Result[bool, ParseBoolError]>>=
 pub function (s: string) parse_bool(): Result[bool, ParseBoolError] {
-  if (s == "true" || s == "1") {
+  if s == "true" || s == "1" {
     return Ok(true);
   }
-  if (s == "false" || s == "0") {
+  if s == "false" || s == "0" {
     return Ok(false);
   }
-  if (s.len() == 0) {
+  if s.len() == 0 {
     return Err(EmptyBool);
   }
   return Err(InvalidBool);
@@ -2582,7 +2582,7 @@ pub enum ParseBoolError {
 }
 
 pub function (e: ParseBoolError) eq(other: ParseBoolError): bool {
-  match (e) {
+  match e {
     EmptyBool => {
       if let EmptyBool = other {
         return true;
@@ -2600,7 +2600,7 @@ pub function (e: ParseBoolError) eq(other: ParseBoolError): bool {
 impl cmp.Eq for ParseBoolError {}
 
 pub function (e: ParseBoolError) message(): string {
-  match (e) {
+  match e {
     EmptyBool => {
       return "boolean input is empty";
     },
@@ -2625,7 +2625,7 @@ impl cmp.Display for ParseBoolError {}
 <<50 pub function repeat_char(ch: char, n: i32): string>>=
 // Return n copies of ch.
 pub function repeat_char(ch: char, n: i32): string {
-  if (n <= 0) {
+  if n <= 0 {
     return "";
   }
   return utf8_scalar.from_codepoint(ch).repeat(n);
@@ -2637,14 +2637,14 @@ pub(package) function __is_ascii_ws(b: i32): bool {
 
 pub function (s: string) replace_at(i: i32, new: string): string {
   let n = s.len();
-  if (i < 0 || i >= n) {
+  if i < 0 || i >= n {
     return s;
   }
-  if (__floor_boundary(s, i) != i) {
+  if __floor_boundary(s, i) != i {
     return s;
   }
   let end = i + utf8_scalar.step(s, i, n);
-  if (new.len() == 0) {
+  if new.len() == 0 {
     return slice_unchecked(s, 0, i) + slice_unchecked(s, end, n);
   }
   let width = utf8_scalar.step(new, 0, new.len());
@@ -2656,8 +2656,8 @@ pub function (s: string) without_byte(b: u8): u8[] {
   let buf = __alloc_u8(n);
   let pos = 0;
   let i = 0;
-  while (i < n) {
-    if (s[i] as i32 != b as i32) {
+  while i < n {
+    if s[i] as i32 != b as i32 {
       buf = buf.with(pos, s[i] as u8);
       pos += 1;
     }
@@ -2665,7 +2665,7 @@ pub function (s: string) without_byte(b: u8): u8[] {
   }
   let out = __alloc_u8(pos);
   let k = 0;
-  while (k < pos) {
+  while k < pos {
     out = out.with(k, buf[k]);
     k += 1;
   }
@@ -2674,7 +2674,7 @@ pub function (s: string) without_byte(b: u8): u8[] {
 
 pub function (s: string) repeat_to(target: i32): string {
   let sLen = s.len();
-  if (sLen == 0 || target <= 0) {
+  if sLen == 0 || target <= 0 {
     return "";
   }
   let copies = target / sLen;

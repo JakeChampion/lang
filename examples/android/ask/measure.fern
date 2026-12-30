@@ -60,19 +60,19 @@ function shelve(shelf: string, from: string): bool {
 // The text that the model reads for the use `u` in the case `c`. A
 // function that needs the network or the clock gives a fixed text.
 function result_of(dir: string, shelf: string, c: score.Case, u: tools.Use): string {
-  if (u.name == archive.SEARCH) {
+  if u.name == archive.SEARCH {
     return archive.search(shelf, u.text);
   }
-  if (u.name == tools.TIME) {
+  if u.name == tools.TIME {
     return CLOCK;
   }
-  if (u.name != tools.SEARCH && u.name != tools.WEATHER && u.name != agenda.READ) {
-    return match (tools.noted(person_of(c), u)) {
+  if u.name != tools.SEARCH && u.name != tools.WEATHER && u.name != agenda.READ {
+    return match tools.noted(person_of(c), u) {
       Some(n) => n.told,
       None => tools.run(u).text,
     };
   }
-  if (c.results == "") {
+  if c.results == "" {
     return websearch.FAILED;
   }
   return read_file(path.join([dir, c.results])).unwrap_or(websearch.FAILED);
@@ -80,17 +80,17 @@ function result_of(dir: string, shelf: string, c: score.Case, u: tools.Use): str
 
 // The question of the case `c`, with the part of a file that fits it.
 function question_of(f: talk.Form, shelf: string, c: score.Case): string {
-  if (!f.files) {
+  if !f.files {
     return c.question;
   }
-  return match (archive.found(shelf, c.question)) {
+  return match archive.found(shelf, c.question) {
     Some((name, text)) => talk.heard(c.question, talk.filed(name, text)),
     None => c.question,
   };
 }
 
 function mark(ok: bool): string {
-  return if (ok) { "ok  " } else { "MISS" };
+  return if ok { "ok  " } else { "MISS" };
 }
 
 // The number of the option `name`, or `otherwise` without the option.
@@ -120,15 +120,15 @@ function counted(n: Scores, c: score.Case, told: answer.Told): Scores {
   let used = names(told.uses);
   let right = score.chose(c, used);
   let agreed = score.agrees(c, told.answer);
-  let fact = match (agreed) {
+  let fact = match agreed {
     Some(ok) => mark(ok),
     None => "-   ",
   };
   print("function " + mark(right) + " answer " + fact + " " + c.question + " [" + used.join(", ") + "]");
-  if (agreed == Some(false)) {
+  if agreed == Some(false) {
     print("  the answer: " + told.answer.replace("\n", " "));
   }
-  return Scores { chosen: n.chosen + (if (right) { 1 } else { 0 }), cases: n.cases + 1, agreed: n.agreed + (if (agreed == Some(true)) { 1 } else { 0 }), facts: n.facts + (if (agreed.is_some()) { 1 } else { 0 }) };
+  return Scores { chosen: n.chosen + (if right { 1 } else { 0 }), cases: n.cases + 1, agreed: n.agreed + (if agreed == Some(true) { 1 } else { 0 }), facts: n.facts + (if agreed.is_some() { 1 } else { 0 }) };
 }
 
 // The scores of the model of `s` for the cases of the text `cases`, whose
@@ -142,7 +142,7 @@ function measured(own s: session.Session, f: talk.Form, dir: string, shelf: stri
     };
     let (after, got) = answer.to(s, form_for(f, c), [], question_of(f, shelf, c), (u: tools.Use): string => result_of(dir, shelf, c, u), (part: string): () => {});
     s = after;
-    match (got) {
+    match got {
       Ok(told) => {
         n = counted(n, c, told);
       },
@@ -160,7 +160,7 @@ struct Asked { checkpoint: string, cases: string, files: string, form: talk.Form
 // None when an argument is not correct.
 function asked(a: cli.CliArgs): Option[Asked] {
   let operands = a.operands();
-  if (operands.len() != 2) {
+  if operands.len() != 2 {
     return None;
   }
   let files = a.value("files").unwrap_or("").to_owned();
@@ -184,14 +184,14 @@ function main(): i32 {
     return 2;
   };
   let shelf = "/tmp/fern-ask-measure-" + clock.unix_nanos().to_string();
-  if (q.files != "" && !shelve(shelf, q.files)) {
+  if q.files != "" && !shelve(shelf, q.files) {
     eprint("measure: no text in " + q.files);
     return 2;
   }
   let (s, got) = measured(session.start(q.checkpoint), q.form, path.parent(q.cases).unwrap_or("."), shelf, text);
   let _ = archive.forget(shelf);
   let _ = s.close();
-  let n = match (got) {
+  let n = match got {
     Ok(n) => n,
     Err(why) => {
       eprint("measure: " + why);
@@ -200,5 +200,5 @@ function main(): i32 {
   };
   print("function: " + n.chosen.to_string() + " of " + n.cases.to_string());
   print("answer: " + n.agreed.to_string() + " of " + n.facts.to_string());
-  return if (n.chosen < q.least_function || n.agreed < q.least_answer) { 1 } else { 0 };
+  return if n.chosen < q.least_function || n.agreed < q.least_answer { 1 } else { 0 };
 }

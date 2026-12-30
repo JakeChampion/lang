@@ -47,20 +47,20 @@ pub function start(count: i32, from: i32): i32 {
 // What a tap at x and y does, on the part of a list of `count` words that
 // starts at `from`.
 pub function tap(count: i32, from: i32, w: i32, h: i32, x: f32, y: f32): Tap {
-  if (look.contains(add_rect(w, h), x, y)) {
+  if look.contains(add_rect(w, h), x, y) {
     return Add;
   }
-  if (look.contains(foot_rect(w, h, 1), x, y)) {
+  if look.contains(foot_rect(w, h, 1), x, y) {
     return Back;
   }
-  if (from > 0 && look.contains(foot_rect(w, h, 0), x, y)) {
+  if from > 0 && look.contains(foot_rect(w, h, 0), x, y) {
     return Turn(from - ROWS);
   }
-  if (from + ROWS < count && look.contains(foot_rect(w, h, 2), x, y)) {
+  if from + ROWS < count && look.contains(foot_rect(w, h, 2), x, y) {
     return Turn(from + ROWS);
   }
   for k in 0..ROWS {
-    if (from + k < count && look.contains(remove_rect(w, h, k), x, y)) {
+    if from + k < count && look.contains(remove_rect(w, h, k), x, y) {
       return Remove(from + k);
     }
   }

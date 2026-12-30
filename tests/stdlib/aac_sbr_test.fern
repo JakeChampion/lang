@@ -19,19 +19,19 @@ const EXPLICIT: string = "2b118800";
 const COMPATIBLE: string = "131056e598";
 
 function close(name: string, samples: [f32], count: i32, expected: [u8]): Result[(), string] {
-  if (samples.len() < count || expected.len() != 4 * count) {
+  if samples.len() < count || expected.len() != 4 * count {
     return Err(name + " sample count");
   }
   let sum = 0.0;
   for i in 0..count {
     let want = f32_from_bits(ref.word(expected, 4 * i));
     let error = (samples[i] - want).abs();
-    if (!error.is_finite() || error > LARGEST) {
+    if !error.is_finite() || error > LARGEST {
       return Err(name + " sample " + i.to_string() + ": actual " + samples[i].to_string() + ", expected " + want.to_string());
     }
     sum += error as f64 * (error as f64);
   }
-  if (sum / (count as f64) > RMS * RMS) {
+  if sum / (count as f64) > RMS * RMS {
     return Err(name + ": the RMS error is above the bound");
   }
   return Ok(());
@@ -40,8 +40,8 @@ function close(name: string, samples: [f32], count: i32, expected: [u8]): Result
 function decoded(v: aac_sbr_vectors.Vector): Result[(), string] {
   let input = ref.unpack(v.bytes)?;
   let expected = ref.unpack(v.pcm)?;
-  let value = match (aac.decode(input, pcm.default_limits())) { Ok(value) => value, Err(e) => { return Err(v.name + " decode: " + e.message()); } };
-  if (value.sample_rate != v.rate || value.channels != v.channels || value.samples.len() != v.count) {
+  let value = match aac.decode(input, pcm.default_limits()) { Ok(value) => value, Err(e) => { return Err(v.name + " decode: " + e.message()); } };
+  if value.sample_rate != v.rate || value.channels != v.channels || value.samples.len() != v.count {
     return Err(v.name + " format: " + value.sample_rate.to_string() + " Hz, " + value.channels.to_string() + " channels, " + value.samples.len().to_string() + " samples");
   }
   return close(v.name, value.samples, v.count, expected);
@@ -58,7 +58,7 @@ function adts_streams(): test.TestOutcome {
 
 function stereo_48000(): Result[aac_sbr_vectors.Vector, string] {
   for v in aac_sbr_vectors.vectors() {
-    if (v.name == "stereo 48000") {
+    if v.name == "stereo 48000" {
       return Ok(v);
     }
   }
@@ -70,11 +70,11 @@ function sbr_decoder(asc_hex: string): Result[aac.Decoder, string] {
   let Ok(asc) = hex.decode(asc_hex) else {
     return Err("config hex");
   };
-  let c = match (config.inspect(asc, pcm.default_limits())) { Ok(value) => value, Err(e) => { return Err("inspect: " + e.message()); } };
-  if (!c.sbr || c.object_type != 2 || c.sample_rate != 24000 || c.channels != 2) {
+  let c = match config.inspect(asc, pcm.default_limits()) { Ok(value) => value, Err(e) => { return Err("inspect: " + e.message()); } };
+  if !c.sbr || c.object_type != 2 || c.sample_rate != 24000 || c.channels != 2 {
     return Err("the configuration does not give SBR over a 24000 Hz core");
   }
-  return match (aac.create(c, pcm.default_limits())) { Ok(value) => Ok(value), Err(e) => Err("create: " + e.message()) };
+  return match aac.create(c, pcm.default_limits()) { Ok(value) => Ok(value), Err(e) => Err("create: " + e.message()) };
 }
 
 // Decode the raw access units of the ADTS stream with an explicit SBR configuration.
@@ -82,12 +82,12 @@ function sbr_decoder(asc_hex: string): Result[aac.Decoder, string] {
 function units(own decoder: aac.Decoder, input: [u8]): Result[f32[], string] {
   let samples: f32[] = [];
   let at = 0;
-  while (at < input.len()) {
-    let header = match (config.adts(input, at, pcm.default_limits())) { Ok(value) => value, Err(e) => { return Err("ADTS: " + e.message()); } };
+  while at < input.len() {
+    let header = match config.adts(input, at, pcm.default_limits()) { Ok(value) => value, Err(e) => { return Err("ADTS: " + e.message()); } };
     let unit = input[at + header.header_bytes:at + header.bytes];
-    let (next, frame) = match (decoder.decode_packet(unit, pcm.default_limits())) { Ok(value) => value, Err(e) => { return Err("packet at " + at.to_string() + ": " + e.message()); } };
+    let (next, frame) = match decoder.decode_packet(unit, pcm.default_limits()) { Ok(value) => value, Err(e) => { return Err("packet at " + at.to_string() + ": " + e.message()); } };
     decoder = next;
-    if (frame.sample_rate != 48000 || frame.frames != 2048) {
+    if frame.sample_rate != 48000 || frame.frames != 2048 {
       return Err("frame format");
     }
     for i in 0..frame.frames * frame.channels {

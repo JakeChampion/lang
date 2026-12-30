@@ -60,7 +60,7 @@ pub function sem_report_on(): bool {
 }
 
 function sem_reuse_on(): bool {
-  match (util.debug_env("FERN_DEBUG_SEM_REUSE", "FERN_SEM_REUSE")) {
+  match util.debug_env("FERN_DEBUG_SEM_REUSE", "FERN_SEM_REUSE") {
     Some(v) => {
       return envflag.value_on(v);
     },
@@ -76,7 +76,7 @@ function report(what: string, why: string): i32 {
 }
 
 function tally(what: string, why: string): i32 {
-  if (sem_report_on()) {
+  if sem_report_on() {
     eprint("FERN_SEM_IR: " + what + ": " + why);
   }
   return 0;
@@ -91,29 +91,29 @@ function superseded(): irtables.LowerResult {
 }
 
 function produced_plan(p: semsource.Produced, view: ssaunits.SchemaView, dump: Option[string]): ssaunits.Plan {
-  if (p.template) {
+  if p.template {
     return ssaunits.refused("generic template");
   }
-  if (p.dropped) {
+  if p.dropped {
     return ssaunits.refused("spliced into every caller");
   }
-  if (!p.ok) {
+  if !p.ok {
     return ssaunits.refused(p.why);
   }
   return plan_of(p, view, dump);
 }
 
 function refusal(p: semsource.Produced, body: Result[Option[irtables.Lowered], irtables.LowerState]): string {
-  if (p.bodyless || p.dropped) {
+  if p.bodyless || p.dropped {
     return "";
   }
-  match (body) {
+  match body {
     Ok(_) => {
       return "";
     },
     Err(state) => {
-      if (p.template) {
-        if (p.ok) {
+      if p.template {
+        if p.ok {
           return "";
         }
         return p.why;
@@ -124,10 +124,10 @@ function refusal(p: semsource.Produced, body: Result[Option[irtables.Lowered], i
 }
 
 function dump_if_asked(p: semsource.Produced, dump: Option[string]): () {
-  match (dump) {
+  match dump {
     Some(want) => {
       let name = p.func.graph.name;
-      if (want == name || want.ends_with("*") && name.starts_with(slice_unchecked(want, 0, want.len() - 1))) {
+      if want == name || want.ends_with("*") && name.starts_with(slice_unchecked(want, 0, want.len() - 1)) {
         let modes = "";
         for m in p.modes {
           modes = modes + " " + util.i32_to_string(passing.digit(m));
@@ -141,7 +141,7 @@ function dump_if_asked(p: semsource.Produced, dump: Option[string]): () {
 
 function plan_of(p: semsource.Produced, view: ssaunits.SchemaView, dump: Option[string]): ssaunits.Plan {
   dump_if_asked(p, dump);
-  match (p.analysis) {
+  match p.analysis {
     Some(a) => {
       return ssaunits.plan_analyzed(p.func, p.modes, a, view);
     },
@@ -152,14 +152,14 @@ function plan_of(p: semsource.Produced, view: ssaunits.SchemaView, dump: Option[
 }
 
 function produced_body(p: semsource.Produced, plan: ssaunits.Plan, structs: irtables.StructTab, grows: ssaunits.GrowTable, pure: util.NameIndex, view: ssaunits.SchemaView, susp: suspend.Set, sw: ssaunits.ReuseSwitches): Result[Option[irtables.Lowered], irtables.LowerState] {
-  if (!plan.ok) {
+  if !plan.ok {
     return Err(declined_state(plan.why));
   }
   return ssarc.lower(p.func, p.modes, plan, structs, grows, pure, view, susp, sw);
 }
 
 function collected_body(body: Result[Option[irtables.Lowered], irtables.LowerState]): irtables.LowerResult {
-  return match (body) { Ok(maybe) => match (maybe) { Some(r) => irtables.lowered_result(r), None => superseded() }, Err(state) => irtables.lower_result(state) };
+  return match body { Ok(maybe) => match maybe { Some(r) => irtables.lowered_result(r), None => superseded() }, Err(state) => irtables.lower_result(state) };
 }
 
 function collected_bodies(bodies: Result[Option[irtables.Lowered], irtables.LowerState][]): irtables.LowerResult[] {
@@ -172,7 +172,7 @@ function collected_bodies(bodies: Result[Option[irtables.Lowered], irtables.Lowe
 
 function report_rows(r: Rows, prefix: string): i32 {
   for i in 0..r.why.len() {
-    if (r.why[i].len() > 0) {
+    if r.why[i].len() > 0 {
       report(prefix + r.n1[i], r.why[i]);
     }
   }
@@ -180,7 +180,7 @@ function report_rows(r: Rows, prefix: string): i32 {
 }
 
 function produced_at(built: semsource.Built, mod: ast.Module, i: i32): semsource.Produced {
-  if (i < mod.funcs.len()) {
+  if i < mod.funcs.len() {
     return built.decls[i];
   }
   return built.instances[i - mod.funcs.len()];
@@ -192,7 +192,7 @@ function no_reuse(): Rows {
 }
 
 function plan_reusable(prev: Rows, changed: bool[], i: i32): bool {
-  if (i >= prev.plans.len() || i >= changed.len()) {
+  if i >= prev.plans.len() || i >= changed.len() {
     return false;
   }
   return !changed[i];
@@ -206,7 +206,7 @@ function rows_planned(mod: ast.Module, built: semsource.Built, prev: Rows, chang
   let funcs: ssasem.Func[] = [];
   let modes: passing.Mode[][] = [];
   let i = 0;
-  while (i < mod.funcs.len()) {
+  while i < mod.funcs.len() {
     let fd = mod.funcs[i];
     keys = keys.append(parser.decl_key(fd));
     funcs = funcs.append(built.decls[i].func);
@@ -236,13 +236,13 @@ function rows_planned(mod: ast.Module, built: semsource.Built, prev: Rows, chang
   let bases: ssaunits.Plan[] = [];
   let planned_for = ssasem.no_lenders();
   let settled = false;
-  while (!settled) {
+  while !settled {
     let lenders = ssaunits.lend_rows(keys, funcs, modes, open, schema);
     let views = with_lenders(schema, lenders);
     let plans: ssaunits.Plan[] = [];
     for k in 0..funcs.len() {
       let p = produced_at(built, mod, k);
-      if (k < bases.len() && ssasem.lent_at(planned_for, k) == ssasem.lent_at(lenders, k) && ssaunits.lend_rows_agree(planned_for, lenders, ssaunits.grow_callees(p.func))) {
+      if k < bases.len() && ssasem.lent_at(planned_for, k) == ssasem.lent_at(lenders, k) && ssaunits.lend_rows_agree(planned_for, lenders, ssaunits.grow_callees(p.func)) {
         plans = plans.append(bases[k]);
       } else {
         plans = plans.append(base_plan(prev, changed, k, p, views[k], tables_agree, dump));
@@ -258,20 +258,20 @@ function rows_planned(mod: ast.Module, built: semsource.Built, prev: Rows, chang
     let held = false;
     for k in 0..funcs.len() {
       let forced = ssaunits.grow_holds(funcs[k], plans[k], grows);
-      if (ssaunits.count_true(forced) > 0) {
+      if ssaunits.count_true(forced) > 0 {
         plans = plans.with(k, ssaunits.with_fresh(held_plan(produced_at(built, mod, k), views[k], forced), funcs[k], fresh, loans));
         held = true;
       }
     }
     let refused = false;
     for k in 0..plans.len() {
-      if (!plans[k].ok && plans[k].why == ssaunits.lent_refusal()) {
+      if !plans[k].ok && plans[k].why == ssaunits.lent_refusal() {
         open = open.with(k, false);
         refused = true;
       }
     }
-    if (!refused) {
-      if (held) {
+    if !refused {
+      if held {
         grows = ssaunits.grow_table(keys, funcs, plans);
       }
       out = Planned { r: Rows { ...r, grows: grows, writes: writes, fresh: fresh, loans: loans, lenders: lenders, pure: pure_rows(keys, funcs), susp: suspend.classify(keys, funcs), plans: plans }, views: views };
@@ -284,7 +284,7 @@ function rows_planned(mod: ast.Module, built: semsource.Built, prev: Rows, chang
 function lent_names(lenders: ssasem.Lenders): string[] {
   let out: string[] = [];
   for k in 0..lenders.params.len() {
-    if (lenders.params[k] >= 0) {
+    if lenders.params[k] >= 0 {
       out = out.append(lenders.rows.names[k]);
     }
   }
@@ -303,7 +303,7 @@ function with_lenders(views: ssaunits.SchemaView[], lenders: ssasem.Lenders): ss
 // text), and their signature can lend (`ssaunits.may_lend`).
 function lend_open(mod: ast.Module, built: semsource.Built, keys: string[], funcs: ssasem.Func[], modes: passing.Mode[][], running: bool[], lend: bool): bool[] {
   let out = __alloc_bool(funcs.len());
-  if (!lend || util.debug_flag("FERN_DEBUG_NO_LEND", "FERN_NO_LEND")) {
+  if !lend || util.debug_flag("FERN_DEBUG_NO_LEND", "FERN_NO_LEND") {
     return out;
   }
   let closed = built.dyn_arms;
@@ -313,7 +313,7 @@ function lend_open(mod: ast.Module, built: semsource.Built, keys: string[], func
   for f in funcs {
     for b in f.graph.blocks {
       for ins in b.insts {
-        if (ins.kind_tag == ssasem.closure_new() && ins.str != "") {
+        if ins.kind_tag == ssasem.closure_new() && ins.str != "" {
           closed = closed.append(ins.str);
         }
       }
@@ -337,7 +337,7 @@ function running_bodies(mod: ast.Module, built: semsource.Built, keys: string[])
 }
 
 function held_plan(p: semsource.Produced, view: ssaunits.SchemaView, forced: bool[]): ssaunits.Plan {
-  match (p.analysis) {
+  match p.analysis {
     Some(a) => {
       return ssaunits.plan_held(p.func, p.modes, a, view, forced);
     },
@@ -349,8 +349,8 @@ function held_plan(p: semsource.Produced, view: ssaunits.SchemaView, forced: boo
 
 function base_plan(prev: Rows, changed: bool[], i: i32, p: semsource.Produced, view: ssaunits.SchemaView, tables_agree: bool, dump: Option[string]): ssaunits.Plan {
   let callees = ssaunits.grow_callees(p.func);
-  if (plan_reusable(prev, changed, i) && tables_agree && ssaunits.written_rows_agree(prev.writes, view.writes, callees) && ssaunits.loan_rows_agree(prev.loans, view.loans, callees)
-    && prev.plans[i].lent == view.lent && ssaunits.lend_rows_agree(prev.lenders, view.lenders, callees)) {
+  if plan_reusable(prev, changed, i) && tables_agree && ssaunits.written_rows_agree(prev.writes, view.writes, callees) && ssaunits.loan_rows_agree(prev.loans, view.loans, callees)
+    && prev.plans[i].lent == view.lent && ssaunits.lend_rows_agree(prev.lenders, view.lenders, callees) {
     return prev.plans[i];
   }
   return produced_plan(p, view, dump);
@@ -375,12 +375,12 @@ function rows_lowered(mod: ast.Module, structs: irtables.StructTab, a_built: sem
   for i in 0..b.r.plans.len() {
     let p = produced_at(a_built, mod, i);
     let pl = a;
-    if (i < take_b.len() && take_b[i]) {
+    if i < take_b.len() && take_b[i] {
       p = produced_at(b_built, mod, i);
       pl = b;
     }
     let body = produced_body(p, pl.r.plans[i], structs, pl.r.grows, pl.r.pure, pl.views[i], pl.r.susp, sw);
-    let keep = match (body) { Ok(_) => true, Err(_) => false };
+    let keep = match body { Ok(_) => true, Err(_) => false };
     r = Rows { ...r, body: r.body.append(body), keep: r.keep.append(keep), why: r.why.append(refusal(p, body)) };
   }
   return r;
@@ -388,14 +388,14 @@ function rows_lowered(mod: ast.Module, structs: irtables.StructTab, a_built: sem
 
 function pure_rows(keys: string[], funcs: ssasem.Func[]): util.NameIndex {
   let none: string[] = [];
-  if (!any_map_call(funcs)) {
+  if !any_map_call(funcs) {
     return util.name_index(none);
   }
   let rows = util.name_index(keys);
   let effects = util.name_index(effect_builtins());
   let bad: bool[] = [];
   let callers: i32[][] = [];
-  while (bad.len() < keys.len()) {
+  while bad.len() < keys.len() {
     bad = bad.append(false);
     callers = callers.append([]);
   }
@@ -403,16 +403,16 @@ function pure_rows(keys: string[], funcs: ssasem.Func[]): util.NameIndex {
     for b in funcs[i].graph.blocks {
       for ins in b.insts {
         let callee: i32 = -1;
-        if (ins.kind_tag == ssasem.call_value() || ins.kind_tag == ssasem.call() && ssasem.is_dyn_call(ins.str)) {
+        if ins.kind_tag == ssasem.call_value() || ins.kind_tag == ssasem.call() && ssasem.is_dyn_call(ins.str) {
           bad = bad.with(i, true);
-        } else if (ins.kind_tag == ssasem.call()) {
+        } else if ins.kind_tag == ssasem.call() {
           callee = rows.find(ins.str);
-          if (effects.has(ins.str) && util.index_of_str(funcs[i].shadows, ins.str) < 0
-            || callee < 0 && !util.is_reserved_name(ins.str)) {
+          if effects.has(ins.str) && util.index_of_str(funcs[i].shadows, ins.str) < 0
+            || callee < 0 && !util.is_reserved_name(ins.str) {
             bad = bad.with(i, true);
           }
         }
-        if (callee >= 0) {
+        if callee >= 0 {
           callers = callers.with(callee, callers[callee].append(i));
         }
       }
@@ -425,7 +425,7 @@ function any_map_call(funcs: ssasem.Func[]): bool {
   for f in funcs {
     for b in f.graph.blocks {
       for ins in b.insts {
-        if (ins.kind_tag == ssasem.call() && ins.str.starts_with("__arrm_map__")) {
+        if ins.kind_tag == ssasem.call() && ins.str.starts_with("__arrm_map__") {
           return true;
         }
       }
@@ -445,7 +445,7 @@ function effect_builtins(): string[] {
 function unmarked(keys: string[], marks: bool[]): string[] {
   let out: string[] = [];
   for i in 0..keys.len() {
-    if (!marks[i]) {
+    if !marks[i] {
       out = out.append(keys[i]);
     }
   }
@@ -456,12 +456,12 @@ struct Inference { built: semsource.Built, rows: Rows, records: ast.StructDecl[]
 
 function lowers_whole_module(built: semsource.Built, keep: bool[]): bool {
   for i in 0..keep.len() {
-    if (!keep[i]) {
-      if (i >= built.decls.len()) {
-        if (!built.instances[i - built.decls.len()].dropped) {
+    if !keep[i] {
+      if i >= built.decls.len() {
+        if !built.instances[i - built.decls.len()].dropped {
           return false;
         }
-      } else if (!built.decls[i].template && !built.decls[i].bodyless && !built.decls[i].dropped) {
+      } else if !built.decls[i].template && !built.decls[i].bodyless && !built.decls[i].dropped {
         return false;
       }
     }
@@ -482,18 +482,18 @@ function inferred_rows(mod: ast.Module, built: semsource.Built, declared: Planne
   let widened = resunk.built;
   let changed = semsource.changed_rows(built, widened);
   for i in 0..changed.len() {
-    if (i < resunk.moved.len() && resunk.moved[i]) {
+    if i < resunk.moved.len() && resunk.moved[i] {
       changed = changed.with(i, true);
     }
   }
-  if (semsource.any_row_changed(changed)) {
+  if semsource.any_row_changed(changed) {
     let prev = declared.r;
-    if (!sem_reuse_on()) {
+    if !sem_reuse_on() {
       prev = no_reuse();
     }
     let inferred = rows_planned(mod, widened, prev, changed, lend);
     let r = rows_lowered(mod, structs, built, declared, widened, inferred, relowered(widened, mod, inferred, prev, changed));
-    if (lowers_whole_module(widened, r.keep)) {
+    if lowers_whole_module(widened, r.keep) {
       return Inference { built: widened, rows: r, records: [], structs: structs };
     }
   }
@@ -506,12 +506,12 @@ function produced_rows(mod: ast.Module, structs: irtables.StructTab, opts: semso
   let built = with_dyn_drops(semsource.with_analyses(semsource.build_module_with(mod, opts)));
   util.arr_push_cliff_report("sem:built", 0);
   let records = util.append_all(util.append_all(instance_records(built), laid_decls(structs, built)), packed_decls(structs, built));
-  if (records.len() > 0) {
+  if records.len() > 0 {
     structs = irtables.struct_tab(irtables.replaced_decls(structs.decls, records), mod.enums);
   }
   let declared = rows_planned(mod, built, no_reuse(), [], lend);
   let inf = Inference { built: built, rows: no_reuse(), records: records, structs: structs };
-  if (lowers_whole_module(built, plans_ok(declared.r.plans))) {
+  if lowers_whole_module(built, plans_ok(declared.r.plans)) {
     inf = Inference { ...inferred_rows(mod, built, declared, structs, lend), records: records };
   } else {
     inf = Inference { ...inf, rows: rows_lowered(mod, structs, built, declared, built, declared, []) };
@@ -537,7 +537,7 @@ function with_dyn_drops(built: semsource.Built): semsource.Built {
 }
 
 function with_known_drops(p: semsource.Produced, known: ssasem.DynType[]): semsource.Produced {
-  if (p.func.dyns.len() == 0) {
+  if p.func.dyns.len() == 0 {
     return p;
   }
   let dyns = p.func.dyns.map((d: ssasem.DynType): ssasem.DynType => known[ssasem.dyn_type_at(known, d.ty)]);
@@ -550,7 +550,7 @@ function instance_records(built: semsource.Built): ast.StructDecl[] {
   let out: ast.StructDecl[] = [];
   for rec in built.records.list {
     if let typeinfo.TypeStruct(r) = rec.ty {
-      if (r.args.len() == 0) {
+      if r.args.len() == 0 {
         continue;
       }
       let fields: ast.StructFieldDecl[] = [];
@@ -573,7 +573,7 @@ function laid_decls(structs: irtables.StructTab, built: semsource.Built): ast.St
       fields = fields.append(astbuild.bare_field(fl.name, field_spelling(fl.ty)));
     }
     let at = irtables.decl_index_of(structs, ssasem.type_key(rec.ty));
-    if (at >= 0) {
+    if at >= 0 {
       out = out.append(ast.StructDecl { ...structs.decls[at], fields: fields });
     }
   }
@@ -585,15 +585,15 @@ function laid_decls(structs: irtables.StructTab, built: semsource.Built): ast.St
 function packed_decls(structs: irtables.StructTab, built: semsource.Built): ast.StructDecl[] {
   let out: ast.StructDecl[] = [];
   for e in built.enums.list {
-    if (e.layout != semrecords.OwnVariants) {
+    if e.layout != semrecords.OwnVariants {
       continue;
     }
     for v in e.variants {
-      if (!semsource.shares_word(v)) {
+      if !semsource.shares_word(v) {
         continue;
       }
       let at = irtables.shape_index(structs, irtables.variant_shape(ssasem.type_key(e.ty), v.name));
-      if (at < 0) {
+      if at < 0 {
         continue;
       }
       let fields: ast.StructFieldDecl[] = [];
@@ -609,12 +609,12 @@ function packed_decls(structs: irtables.StructTab, built: semsource.Built): ast.
 function instance_variants(built: semsource.Built): ast.StructDecl[] {
   let out: ast.StructDecl[] = [];
   for e in built.enums.list {
-    if (e.layout != semrecords.OwnVariants) {
+    if e.layout != semrecords.OwnVariants {
       continue;
     }
     for v in e.variants {
       let name = ssasem.variant_key(e.ty, v.name);
-      if (name == v.name || !semrecords.inhabited(v)) {
+      if name == v.name || !semrecords.inhabited(v) {
         continue;
       }
       let fields: ast.StructFieldDecl[] = [];
@@ -628,7 +628,7 @@ function instance_variants(built: semsource.Built): ast.StructDecl[] {
 }
 
 function field_spelling(t: typeinfo.Type): string {
-  if (ssasem.is_view(t)) {
+  if ssasem.is_view(t) {
     return "string";
   }
   if let typeinfo.TypeStruct(_) = t {
@@ -644,7 +644,7 @@ struct DeclarationBodies { helpers: ssarc.Helpers, bodies: Result[Option[irtable
 
 // Shared drop helpers need the complete set of concrete dynamic values.
 function module_helpers(built: semsource.Built, structs: irtables.StructTab): ssarc.Helpers {
-  if (built.decls.len() == 0) {
+  if built.decls.len() == 0 {
     return ssarc.no_helpers(built.contracts, structs);
   }
   let envs = ssasem.no_env_rows();
@@ -667,17 +667,17 @@ function declaration_bodies(built: semsource.Built, r: Rows, structs: irtables.S
   let bodies: Result[Option[irtables.Lowered], irtables.LowerState][] = [];
   let n = 0;
   for i in 0..built.decls.len() {
-    if (built.decls[i].dropped) {
+    if built.decls[i].dropped {
       bodies = bodies.append(Ok(None));
       n += 1;
-    } else if (r.keep[i]) {
+    } else if r.keep[i] {
       helpers = ssarc.with_drop_helpers(helpers, built.decls[i].func);
       bodies = bodies.append(r.body[i]);
       n += 1;
-    } else if (built.decls[i].template && (built.decls[i].ok || built.decls[i].bodyless)) {
+    } else if built.decls[i].template && (built.decls[i].ok || built.decls[i].bodyless) {
       bodies = bodies.append(Ok(None));
       n += 1;
-    } else if (built.decls[i].bodyless) {
+    } else if built.decls[i].bodyless {
       bodies = bodies.append(Ok(None));
       n += 1;
     } else {
@@ -694,9 +694,9 @@ function instance_bodies(built: semsource.Built, r: Rows, helpers: ssarc.Helpers
   let instance_origins: physicalbody.Origin[] = [];
   let unspliced = 0;
   for at in 0..built.instances.len() {
-    if (built.instances[at].dropped) {
+    if built.instances[at].dropped {
       unspliced += 1;
-    } else if (r.keep[built.decls.len() + at]) {
+    } else if r.keep[built.decls.len() + at] {
       helpers = ssarc.with_drop_helpers(helpers, built.instances[at].func);
       instances = instances.append(r.body[built.decls.len() + at]);
       instance_origins = instance_origins.append(physicalbody.Origin { producer: 0, symbol: built.names[built.decls.len() + at], helper: None });
@@ -718,16 +718,16 @@ pub function substitution(mod: ast.Module, structs: irtables.StructTab, opts: se
   let unspliced = inst.unspliced;
   util.arr_push_cliff_report("sem:substituted", 0);
   let refused_n = mod.funcs.len() - n + built.instances.len() - instances.len() - unspliced;
-  if (refused_n > 0) {
+  if refused_n > 0 {
     // A view that escapes its source is an error of the program, so it has
     // its diagnostic and not the rows of the refusal.
     let views = semsource.view_escape_diags(mod, built);
-    if (views.len() > 0) {
+    if views.len() > 0 {
       return ircore.Sub { ...ircore.no_sub(), refused: views };
     }
   }
   report_rows(r, "");
-  if (refused_n > 0) {
+  if refused_n > 0 {
     eprint("FERN_SEM_IR: the typed lowering refused " + util.i32_to_string(refused_n) + " declarations and instances; the FERN_SEM_IR lines above name each");
     exit(3);
   }
@@ -749,7 +749,7 @@ pub function substitution(mod: ast.Module, structs: irtables.StructTab, opts: se
   let reached = semhelperreach.select(kept.result.bodies, semsource.late_roots(mod, declarations, opts), kept.result.extra, kept_origins);
   let live = kept.result.bodies;
   for i in 0..live.len() {
-    if (!reached.declared[i]) {
+    if !reached.declared[i] {
       live = live.with(i, superseded());
     }
   }
@@ -765,25 +765,25 @@ function physical_contracts(built: semsource.Built): ssasem.Contract[] {
   let instances = ssasem.contracts_of(built.instance_contracts);
   let i = 0;
   for p in util.append_all(built.decls, built.instances) {
-    if (p.ok && i < built.names.len()) {
+    if p.ok && i < built.names.len() {
       let at = built.contracts.names.find(built.names[i]);
       let c = instances.names.find(built.names[i]);
-      if (at < 0 && c >= 0 && i >= built.decls.len() && !p.template && !p.bodyless) {
+      if at < 0 && c >= 0 && i >= built.decls.len() && !p.template && !p.bodyless {
         let made = instances.list[c];
-        if (p.modes.len() == p.func.params.len()) {
+        if p.modes.len() == p.func.params.len() {
           made = ssasem.Contract { ...made, params: p.func.params, modes: p.modes };
         }
         out = out.append(made);
         at = out.len() - 1;
       }
       // Only an area callee returns no value where its source returns one.
-      if (at >= 0 && typeinfo.is_void(p.func.result) && !typeinfo.is_void(out[at].result) && (semscalarreturn.area_eligible(p.func, out[at].result) || semscalarreturn.area_enum(p.func, out[at].result) || semscalarreturn.area_tuple_type(p.func, out[at].result))) {
+      if at >= 0 && typeinfo.is_void(p.func.result) && !typeinfo.is_void(out[at].result) && (semscalarreturn.area_eligible(p.func, out[at].result) || semscalarreturn.area_enum(p.func, out[at].result) || semscalarreturn.area_tuple_type(p.func, out[at].result)) {
         let modes = out[at].modes;
-        if (modes.len() < p.func.params.len()) {
+        if modes.len() < p.func.params.len() {
           modes = modes.append(passing.Value);
         }
         out = out.with(at, ssasem.Contract { ...out[at], params: p.func.params, modes: modes, result: p.func.result });
-      } else if (at >= 0 && !semtypes.equal(p.func.result, out[at].result) && scalar_result(p.func, out[at].result)) {
+      } else if at >= 0 && !semtypes.equal(p.func.result, out[at].result) && scalar_result(p.func, out[at].result) {
         out = out.with(at, ssasem.Contract { ...out[at], result: p.func.result });
       }
     }
@@ -793,7 +793,7 @@ function physical_contracts(built: semsource.Built): ssasem.Contract[] {
 }
 
 function scalar_result(f: ssasem.Func, original: typeinfo.Type): bool {
-  if (semscalarreturn.eligible(f, original)) {
+  if semscalarreturn.eligible(f, original) {
     return true;
   }
   let at = semrecords.find_enum(f.enums, original);
@@ -808,7 +808,7 @@ function helper_origins(helpers: ssarc.Helpers): physicalbody.Origin[] {
   let at = 0;
   for body in helpers.rows {
     let helper: Option[physicalbody.Helper] = None;
-    if (at < helpers.types.len() && helpers.types[at].row == row) {
+    if at < helpers.types.len() && helpers.types[at].row == row {
       let entry = helpers.types[at];
       helper = Some(physicalbody.Helper { ty: entry.ty, children_only: entry.children_only });
       at += 1;
@@ -831,7 +831,7 @@ function selected_helpers(built: semsource.Built, helpers: ssarc.Helpers, lent: 
   let app = physicalbody.Metadata { contracts: physical_contracts(built), records: built.records, enums: built.enums, finalizers: built.finalizers, lent: lent };
   let producers: physicalbody.Metadata[] = [app];
   let origins = helper_origins(helpers);
-  if (keys.len() > 0) {
+  if keys.len() > 0 {
     let lowered = runtime_module_lowering(keyhelpers.module(keys));
     origins = util.append_all(origins, physicalbody.lowered_origins(lowered, producers.len()));
     producers = producers.append(physicalbody.metadata(lowered));
@@ -847,14 +847,14 @@ function contract_rows(cs: ssasem.Contracts, r: Rows): string[] {
   for c in cs.list {
     let row = "C:" + c.name + "(";
     let j = 0;
-    while (j < c.params.len() || j < c.modes.len()) {
-      if (j > 0) {
+    while j < c.params.len() || j < c.modes.len() {
+      if j > 0 {
         row += ",";
       }
-      if (j < c.params.len()) {
+      if j < c.params.len() {
         row += typeinfo.spelling(c.params[j]);
       }
-      if (j < c.modes.len()) {
+      if j < c.modes.len() {
         row = row + " " + util.i32_to_string(passing.digit(c.modes[j]));
       }
       j += 1;
@@ -870,14 +870,14 @@ function contract_rows(cs: ssasem.Contracts, r: Rows): string[] {
   for k in 0..r.susp.rows.names.len() {
     out = out.append("S:" + r.susp.rows.names[k] + "|" + r.susp.classes[k]);
   }
-  if (r.susp.indirect) {
+  if r.susp.indirect {
     out = out.append("S:indirect");
   }
   return out;
 }
 
 function array_storage_report(mod: ast.Module, built: semsource.Built, r: Rows, sink: semarrayreport.Sink): i32 {
-  if (sink == semarrayreport.Off) {
+  if sink == semarrayreport.Off {
     return 0;
   }
   let sites: semarrayreport.Site[] = [];
@@ -886,7 +886,7 @@ function array_storage_report(mod: ast.Module, built: semsource.Built, r: Rows, 
   let withs: semarrayreport.Site[] = [];
   let constructors: semarrayreport.Site[] = [];
   for i in 0..r.plans.len() {
-    if (r.keep[i]) {
+    if r.keep[i] {
       let p = produced_at(built, mod, i);
       sites = util.append_all(sites, ssarc.map_report(p.func, p.modes, r.plans[i], r.pure));
       scales = util.append_all(scales, ssarc.scale_report(p.func, r.plans[i]));
@@ -906,7 +906,7 @@ function array_storage_report(mod: ast.Module, built: semsource.Built, r: Rows, 
 function structural_keys(seen: typeinfo.Type[], f: ssasem.Func): typeinfo.Type[] {
   let out = seen;
   for t in f.values {
-    if (ssasem.is_map(t) && ssasem.structural_map_key(ssasem.map_key(t))) {
+    if ssasem.is_map(t) && ssasem.structural_map_key(ssasem.map_key(t)) {
       out = with_structural(out, ssasem.map_key(t));
     }
   }
@@ -914,12 +914,12 @@ function structural_keys(seen: typeinfo.Type[], f: ssasem.Func): typeinfo.Type[]
 }
 
 function with_structural(seen: typeinfo.Type[], k: typeinfo.Type): typeinfo.Type[] {
-  if (!ssasem.structural_map_key(k)) {
+  if !ssasem.structural_map_key(k) {
     return seen;
   }
   let name = ssasem.keyed_map_key_name(k);
   for t in seen {
-    if (ssasem.keyed_map_key_name(t) == name) {
+    if ssasem.keyed_map_key_name(t) == name {
       return seen;
     }
   }
@@ -955,26 +955,26 @@ pub function runtime_module_lowering(source: ast.Module): physicalbody.Lowered {
   let parsed = returninfer.infer_ret_types_module(source);
   let mod = ast.Module { ...parsed, structs: builtinenums.inject_builtin_enums(unpositioned(parsed.structs)) };
   let diags = checker.build_runtime_gate_diags(mod);
-  if (diags.len() > 0) {
+  if diags.len() > 0 {
     eprint(util.pos_str("(runtime)", rtmodule.paths(), diags[0].line, diags[0].col) + ": " + diags[0].code + ": " + diags[0].message);
     return runtime_refused(first_name(mod), "does not type-check: " + diags[0].message);
   }
   let im = gated_module(checker.annotate_module(mod));
   let inf = produced_rows(im, irtables.struct_tab(parser.erase_view_structs(im.structs), im.enums), semsource.plain_build(), false);
-  if (inf.built.instances.len() > 0) {
+  if inf.built.instances.len() > 0 {
     return runtime_refused(first_name(im), "instantiates a generic");
   }
   let out: irtables.Lowered[] = [];
   let helpers = ssarc.no_helpers(inf.built.contracts, inf.structs);
   let kept: bool[] = [];
   for i in 0..im.funcs.len() {
-    if (inf.built.decls[i].dropped) {
+    if inf.built.decls[i].dropped {
       kept = kept.append(false);
       continue;
     }
-    match (inf.rows.body[i]) {
+    match inf.rows.body[i] {
       Ok(body) => {
-        match (body) {
+        match body {
           Some(produced) => {
             out = out.append(produced);
           },
@@ -991,7 +991,7 @@ pub function runtime_module_lowering(source: ast.Module): physicalbody.Lowered {
     helpers = ssarc.with_drop_helpers(helpers, inf.built.decls[i].func);
   }
   let declaration_count = out.len();
-  let completed = match (complete_runtime_helpers(out, helpers.rows)) { Ok(rows) => rows, Err(refusal) => { return runtime_refused(refusal.name, refusal.why); } };
+  let completed = match complete_runtime_helpers(out, helpers.rows) { Ok(rows) => rows, Err(refusal) => { return runtime_refused(refusal.name, refusal.why); } };
   let helper_types: Option[physicalbody.Helper][] = [];
   for at in 0..declaration_count {
     helper_types = helper_types.append(None);
@@ -1001,7 +1001,7 @@ pub function runtime_module_lowering(source: ast.Module): physicalbody.Lowered {
   }
   let declarations: string[] = [];
   for i in 0..im.funcs.len() {
-    if (kept[i]) {
+    if kept[i] {
       tally("runtime " + im.funcs[i].name, "produced");
       declarations = declarations.append(inf.built.names[i]);
     }
@@ -1017,7 +1017,7 @@ function runtime_refused(name: string, why: string): physicalbody.Lowered {
 }
 
 function first_name(mod: ast.Module): string {
-  if (mod.funcs.len() == 0) {
+  if mod.funcs.len() == 0 {
     return "(empty source)";
   }
   return mod.funcs[0].name;
@@ -1039,7 +1039,7 @@ pub function build_opts(debug_lines: bool, size: bool, whole: bool, array_report
 }
 
 pub function target_substitution(typed: ast.Module, target: string, opts: semsource.BuildOpts): ircore.Sub {
-  if (is_wasm(target)) {
+  if is_wasm(target) {
     return substitution_of(wasm_gated(typed), semsource.BuildOpts { ...opts, debug_lines: false, stack_phi_joins: true, shape_slot: true, pack_fields: false });
   }
   let lifted = ircore.lift_lambdas_typed(typed);
@@ -1090,7 +1090,7 @@ function driven_with(annotated: ast.Module, target: string, opts: semsource.Buil
 
 function checked_typed(annotated: ast.Module, target: string): ast.Module {
   let t = typed_for(annotated, target);
-  if (t.errs.len() > 0) {
+  if t.errs.len() > 0 {
     eprint(util.format_diags(t.errs));
     exit(1);
   }
@@ -1116,13 +1116,13 @@ pub function verdict(mod: ast.Module, target: string): Verdict {
 
 pub function verdict_ok(mod: ast.Module, target: string): bool {
   let t = typed_for(checker.annotate_module(mod), target);
-  if (t.errs.len() > 0) {
+  if t.errs.len() > 0 {
     return false;
   }
   let im = verdict_module(t.mod, target);
   let inf = produced_rows(im, irtables.struct_tab(parser.erase_view_structs(im.structs), im.enums), semsource.plain_build(), false);
   for i in 0..inf.rows.keep.len() {
-    if (!inf.rows.keep[i] && inf.rows.why[i].len() > 0) {
+    if !inf.rows.keep[i] && inf.rows.why[i].len() > 0 {
       return false;
     }
   }
@@ -1130,7 +1130,7 @@ pub function verdict_ok(mod: ast.Module, target: string): bool {
 }
 
 function verdict_module(mod: ast.Module, target: string): ast.Module {
-  if (is_wasm(target)) {
+  if is_wasm(target) {
     return wasm_gated(mod);
   }
   return gated_module(ircore.lift_lambdas_typed(mod));
@@ -1138,7 +1138,7 @@ function verdict_module(mod: ast.Module, target: string): ast.Module {
 
 pub function verdict_annotated(annotated: ast.Module, target: string): Verdict {
   let t = typed_for(annotated, target);
-  if (t.errs.len() > 0) {
+  if t.errs.len() > 0 {
     return Verdict { ok: false, errors: t.errs, rows: [] };
   }
   let im = verdict_module(t.mod, target);
@@ -1147,7 +1147,7 @@ pub function verdict_annotated(annotated: ast.Module, target: string): Verdict {
   let ok = true;
   for i in 0..inf.rows.keep.len() {
     let row = verdict_row(im, inf, i);
-    if (row.state == "refused") {
+    if row.state == "refused" {
       ok = false;
     }
     rows = rows.append(row);
@@ -1157,20 +1157,20 @@ pub function verdict_annotated(annotated: ast.Module, target: string): Verdict {
 
 function verdict_row(im: ast.Module, inf: Inference, i: i32): VerdictRow {
   let name = inf.rows.n1[i];
-  if (i < im.funcs.len()) {
+  if i < im.funcs.len() {
     name = parser.decl_key(im.funcs[i]);
   }
-  if (inf.rows.keep[i]) {
+  if inf.rows.keep[i] {
     return VerdictRow { name: name, state: "produced", why: "" };
   }
-  if (inf.rows.why[i].len() > 0) {
+  if inf.rows.why[i].len() > 0 {
     return VerdictRow { name: name, state: "refused", why: inf.rows.why[i] };
   }
   let p = produced_at(inf.built, im, i);
-  if (p.bodyless) {
+  if p.bodyless {
     return VerdictRow { name: name, state: "extern", why: "" };
   }
-  if (p.dropped) {
+  if p.dropped {
     return VerdictRow { name: name, state: "spliced", why: "" };
   }
   return VerdictRow { name: name, state: "template", why: "" };
@@ -1178,29 +1178,29 @@ function verdict_row(im: ast.Module, inf: Inference, i: i32): VerdictRow {
 
 pub function verdict_text(v: Verdict): string {
   let out = "";
-  if (v.errors.len() > 0) {
+  if v.errors.len() > 0 {
     out = util.format_diags(v.errors);
-    if (!out.ends_with("\n")) {
+    if !out.ends_with("\n") {
       out += "\n";
     }
   }
   for row in v.rows {
-    if (row.state == "produced") {
+    if row.state == "produced" {
       out = out + row.name + ": ir\n";
-    } else if (row.state == "refused") {
+    } else if row.state == "refused" {
       out = out + row.name + ": refused: " + row.why + "\n";
     } else {
       out = out + row.name + ": " + row.state + "\n";
     }
   }
-  if (v.ok) {
+  if v.ok {
     return out + "module: IR\n";
   }
   return out + "module: refused\n";
 }
 
 pub function program(d: Driven): ircore.Gated {
-  return match (ircore.gate_program(ircore.sub_lifted(d.sub, checker.ensure_annotated(d.full)), d.sub)) { Some(g) => g, None => { ircore.eprint_ir_ineligible(); exit(1); } };
+  return match ircore.gate_program(ircore.sub_lifted(d.sub, checker.ensure_annotated(d.full)), d.sub) { Some(g) => g, None => { ircore.eprint_ir_ineligible(); exit(1); } };
 }
 
 struct RuntimeBodies { bodies: irtables.Lowered[], helper_indices: i32[] }
@@ -1222,15 +1222,15 @@ function complete_runtime_helpers(own bodies: irtables.Lowered[], helpers: Resul
   for i in 0..helpers.len() {
     let h = helpers[i];
     let name = irtables.helper_name(h);
-    if (names.find(name) == i && !cached.has(name)) {
-      match (h) {
+    if names.find(name) == i && !cached.has(name) {
+      match h {
         Ok(body) => {
           let optimized = ireffects.optimize_ops(body.name, body.ops, body.n_params, body.n_locals);
           bodies = bodies.append(irtables.Lowered { ...body, ops: optimized.ops, n_locals: optimized.n_locals });
           selected = selected.append(i);
         },
         Err(state) => {
-          let why = if (state.ok && state.superseded) { "body superseded" } else { state.why };
+          let why = if state.ok && state.superseded { "body superseded" } else { state.why };
           return Err(RuntimeRefusal { name: name, why: why });
         }
       }

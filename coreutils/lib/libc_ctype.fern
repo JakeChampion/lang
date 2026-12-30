@@ -8,7 +8,7 @@ import "./darwin_ctype";
 // The code points of a class, as pairs of the first and the last of each
 // range.
 pub function class_ranges(name: string): i32[] {
-  if (target_os() == "darwin") {
+  if target_os() == "darwin" {
     return darwin_ctype.class_ranges(name);
   }
   return glibc_ctype.class_ranges(name);
@@ -16,7 +16,7 @@ pub function class_ranges(name: string): i32[] {
 
 // Each code point that towupper or towlower changes or gives, in order.
 pub function case_points(): i32[] {
-  if (target_os() == "darwin") {
+  if target_os() == "darwin" {
     return darwin_ctype.case_points();
   }
   return glibc_ctype.case_points();
@@ -24,7 +24,7 @@ pub function case_points(): i32[] {
 
 // The towupper of the libc.
 pub function upper(cp: i32): i32 {
-  if (target_os() == "darwin") {
+  if target_os() == "darwin" {
     return darwin_ctype.upper(cp);
   }
   return glibc_ctype.upper(cp);
@@ -32,7 +32,7 @@ pub function upper(cp: i32): i32 {
 
 // The towlower of the libc.
 pub function lower(cp: i32): i32 {
-  if (target_os() == "darwin") {
+  if target_os() == "darwin" {
     return darwin_ctype.lower(cp);
   }
   return glibc_ctype.lower(cp);

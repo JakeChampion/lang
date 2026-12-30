@@ -1,10 +1,10 @@
 import "std/test";
 
 function lookup(k: i32): Option[i32] {
-  if (k == 1) {
+  if k == 1 {
     return Some(100);
   }
-  if (k == 2) {
+  if k == 2 {
     return Some(200);
   }
   return None;
@@ -15,12 +15,12 @@ function test_is_some_i32_pass(): test.TestOutcome {
 }
 
 function test_is_some_i32_none_fails(): test.TestOutcome {
-  match (test.assert_is_some(lookup(99))) {
+  match test.assert_is_some(lookup(99)) {
     Pass => {
       return test.fail("expected None to fail is_some");
     },
     Fail(msg) => {
-      if (!msg.contains("got None")) {
+      if !msg.contains("got None") {
         return test.fail("expected 'got None': " + msg);
       }
       return test.pass();
@@ -33,12 +33,12 @@ function test_is_none_i32_pass(): test.TestOutcome {
 }
 
 function test_is_none_i32_some_fails_with_value(): test.TestOutcome {
-  match (test.assert_is_none(lookup(1))) {
+  match test.assert_is_none(lookup(1)) {
     Pass => {
       return test.fail("expected Some to fail is_none");
     },
     Fail(msg) => {
-      if (!msg.contains("Some(\"100\")")) {
+      if !msg.contains("Some(\"100\")") {
         return test.fail("expected 'Some(100)' in failure: " + msg);
       }
       return test.pass();
@@ -51,12 +51,12 @@ function test_is_some_eq_i32_pass(): test.TestOutcome {
 }
 
 function test_is_some_eq_i32_wrong_value(): test.TestOutcome {
-  match (test.assert_is_some_eq(lookup(1), 999)) {
+  match test.assert_is_some_eq(lookup(1), 999) {
     Pass => {
       return test.fail("wrong-value should fail");
     },
     Fail(msg) => {
-      if (!msg.contains("got Some(\"100\")") || !msg.contains("expected Some(\"999\")")) {
+      if !msg.contains("got Some(\"100\")") || !msg.contains("expected Some(\"999\")") {
         return test.fail("expected both Somes in failure: " + msg);
       }
       return test.pass();
@@ -65,12 +65,12 @@ function test_is_some_eq_i32_wrong_value(): test.TestOutcome {
 }
 
 function test_is_some_eq_i32_none_fails(): test.TestOutcome {
-  match (test.assert_is_some_eq(lookup(99), 1)) {
+  match test.assert_is_some_eq(lookup(99), 1) {
     Pass => {
       return test.fail("None should fail is_some_eq");
     },
     Fail(msg) => {
-      if (!msg.contains("got None")) {
+      if !msg.contains("got None") {
         return test.fail("expected 'got None': " + msg);
       }
       return test.pass();
@@ -79,7 +79,7 @@ function test_is_some_eq_i32_none_fails(): test.TestOutcome {
 }
 
 function lookup_str(k: string): Option[string] {
-  if (k == "hi") {
+  if k == "hi" {
     return Some("hello");
   }
   return None;
@@ -98,12 +98,12 @@ function test_is_none_string_pass(): test.TestOutcome {
 }
 
 function test_is_none_string_some_quotes_value(): test.TestOutcome {
-  match (test.assert_is_none(lookup_str("hi"))) {
+  match test.assert_is_none(lookup_str("hi")) {
     Pass => {
       return test.fail("Some should fail is_none_string");
     },
     Fail(msg) => {
-      if (!msg.contains("Some(\"hello\")")) {
+      if !msg.contains("Some(\"hello\")") {
         return test.fail("expected quoted payload: " + msg);
       }
       return test.pass();
@@ -116,12 +116,12 @@ function test_intersects_i32_pass(): test.TestOutcome {
 }
 
 function test_intersects_i32_no_overlap_fails(): test.TestOutcome {
-  match (test.assert_array_intersects([1, 2, 3], [4, 5, 6])) {
+  match test.assert_array_intersects([1, 2, 3], [4, 5, 6]) {
     Pass => {
       return test.fail("disjoint should fail intersects");
     },
     Fail(msg) => {
-      if (!msg.contains("length 3 and 3")) {
+      if !msg.contains("length 3 and 3") {
         return test.fail("expected 'length 3 and 3': " + msg);
       }
       return test.pass();
@@ -131,7 +131,7 @@ function test_intersects_i32_no_overlap_fails(): test.TestOutcome {
 
 function test_intersects_i32_empty_fails(): test.TestOutcome {
   let empty: i32[] = [];
-  match (test.assert_array_intersects(empty, [1, 2, 3])) {
+  match test.assert_array_intersects(empty, [1, 2, 3]) {
     Pass => {
       return test.fail("empty A should fail intersects");
     },
@@ -150,12 +150,12 @@ function test_disjoint_i32_pass(): test.TestOutcome {
 }
 
 function test_disjoint_i32_shared_fails(): test.TestOutcome {
-  match (test.assert_array_disjoint([1, 2, 3], [3, 5, 7])) {
+  match test.assert_array_disjoint([1, 2, 3], [3, 5, 7]) {
     Pass => {
       return test.fail("shared elem should fail disjoint");
     },
     Fail(msg) => {
-      if (!msg.contains("shared element \"3\"")) {
+      if !msg.contains("shared element \"3\"") {
         return test.fail("expected 'shared element \"3\"': " + msg);
       }
       return test.pass();

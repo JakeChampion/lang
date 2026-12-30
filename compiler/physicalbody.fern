@@ -34,7 +34,7 @@ pub function no_collection(): Collection {
 }
 
 pub function origin_at(rows: Origin[], i: i32): Origin {
-  if (i >= 0 && i < rows.len()) {
+  if i >= 0 && i < rows.len() {
     return rows[i];
   }
   return Origin { producer: -1, symbol: "", helper: None };
@@ -83,8 +83,8 @@ pub function lowered_origins(lowered: Lowered, producer: i32): Origin[] {
   let out: Origin[] = [];
   let i = 0;
   for body in lowered.bodies {
-    let symbol: string = if (i < lowered.declarations.len()) { lowered.declarations[i] } else { body.name };
-    let helper: Option[Helper] = if (i < lowered.helper_types.len()) { lowered.helper_types[i] } else { None };
+    let symbol: string = if i < lowered.declarations.len() { lowered.declarations[i] } else { body.name };
+    let helper: Option[Helper] = if i < lowered.helper_types.len() { lowered.helper_types[i] } else { None };
     out = out.append(Origin { producer: producer, symbol: symbol, helper: helper });
     i += 1;
   }
@@ -120,7 +120,7 @@ pub function abis(c: Collection): rccertify.Abis {
 function counted_modes(m: Metadata, k: ssasem.Contract): passing.Mode[] {
   let out = k.modes;
   for i in 0..k.modes.len() {
-    if (i < k.params.len() && ssasem.reference(k.params[i]) && !ssasem.counted_in(m.enums, m.finalizers, k.params[i])) {
+    if i < k.params.len() && ssasem.reference(k.params[i]) && !ssasem.counted_in(m.enums, m.finalizers, k.params[i]) {
       out = out.with(i, passing.Value);
     }
   }
@@ -130,11 +130,11 @@ function counted_modes(m: Metadata, k: ssasem.Contract): passing.Mode[] {
 // The variants whose pair word `slot` holds a unit when the variant returns
 // in three words, a two-word payload split across both pair words.
 function split_word(m: Metadata, t: typeinfo.Type, slot: i32): i32 {
-  if (semscalarreturn.three_reference_tuple(t)) {
+  if semscalarreturn.three_reference_tuple(t) {
     return -1;
   }
   let at = semrecords.find_enum(m.enums, t);
-  if (at < 0 || semscalarreturn.variant_in_lanes(m.enums.list[at])) {
+  if at < 0 || semscalarreturn.variant_in_lanes(m.enums.list[at]) {
     return 0;
   }
   let variants = m.enums.list[at].variants;
@@ -142,18 +142,18 @@ function split_word(m: Metadata, t: typeinfo.Type, slot: i32): i32 {
   for tag in 0..variants.len() {
     let v = variants[tag];
     let held = false;
-    if (v.fields.len() == 1) {
+    if v.fields.len() == 1 {
       let parts = sempair.payload_words(m.records, m.finalizers, v.fields[0].ty);
-      if (parts.len() > 0) {
+      if parts.len() > 0 {
         held = slot < parts.len() && ssasem.counted_in(m.enums, m.finalizers, parts[slot]);
       } else {
         held = slot == 0 && ssasem.counted_in(m.enums, m.finalizers, v.fields[0].ty);
       }
     }
-    if (held && tag >= 31) {
+    if held && tag >= 31 {
       return -2;
     }
-    if (held) {
+    if held {
       mask |= 1 << tag;
     }
   }
@@ -173,28 +173,28 @@ function pair_first(m: Metadata, t: typeinfo.Type): bool {
 }
 
 function pair_second(m: Metadata, t: typeinfo.Type): i32 {
-  if (ssasem.is_wide(t)) {
+  if ssasem.is_wide(t) {
     return 0;
   }
   let parts = pair_parts(m, t);
-  if (parts.len() > 0) {
-    if ((parts.len() == 2 || semscalarreturn.two_reference_tail(t) || semscalarreturn.three_reference_tuple(t)) && ssasem.counted_in(m.enums, m.finalizers, parts[1])) {
+  if parts.len() > 0 {
+    if (parts.len() == 2 || semscalarreturn.two_reference_tail(t) || semscalarreturn.three_reference_tuple(t)) && ssasem.counted_in(m.enums, m.finalizers, parts[1]) {
       return -1;
     }
     return 0;
   }
   let at = semrecords.find_enum(m.enums, t);
-  if (at < 0) {
+  if at < 0 {
     return -2;
   }
-  if (semscalarreturn.variant_in_lanes(m.enums.list[at])) {
+  if semscalarreturn.variant_in_lanes(m.enums.list[at]) {
     return 0;
   }
   let mask = 0;
   let tag = 0;
   for v in m.enums.list[at].variants {
-    if (v.fields.len() == 1 && ssasem.counted_in(m.enums, m.finalizers, v.fields[0].ty)) {
-      if (tag >= 31) {
+    if v.fields.len() == 1 && ssasem.counted_in(m.enums, m.finalizers, v.fields[0].ty) {
+      if tag >= 31 {
         return -2;
       }
       mask |= 1 << tag;

@@ -75,7 +75,7 @@ pub function rng_next(state: i64): (i64, u32) {
 
 // The state after a draw, and a number from 0 to `n - 1` with no bias.
 pub function rng_below(state: i64, n: i32): (i64, i32) {
-  if (n <= 0) {
+  if n <= 0 {
     return (state, 0);
   }
   let wide = n as u64;
@@ -84,9 +84,9 @@ pub function rng_below(state: i64, n: i32): (i64, i32) {
   let st = step.0;
   let product = step.1 as u64 * wide;
   let low = product & mask;
-  if (low < wide) {
+  if low < wide {
     let threshold = ((1 as u64 << 32 as u64) - wide) % wide;
-    while (low < threshold) {
+    while low < threshold {
       let again = rng_next(st);
       st = again.0;
       product = again.1 as u64 * wide;
@@ -98,7 +98,7 @@ pub function rng_below(state: i64, n: i32): (i64, i32) {
 
 // The state after a draw, and a number from `lo` to `hi - 1`.
 pub function rng_between(state: i64, lo: i32, hi: i32): (i64, i32) {
-  if (hi <= lo) {
+  if hi <= lo {
     return (state, lo);
   }
   let step = rng_below(state, hi - lo);

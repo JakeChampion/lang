@@ -116,7 +116,7 @@ pub const FONTS_XML: string = "/system/etc/fonts.xml";
 // The weight of the style `style` of a file name, or -1 for a style that
 // is not an upright weight.
 pub function style_weight(style: string): i32 {
-  return match (style) {
+  return match style {
     "Thin" => 100,
     "ExtraLight" => 200,
     "Light" => 300,
@@ -133,7 +133,7 @@ pub function style_weight(style: string): i32 {
 // The weight of the italic style `style` of a file name, or -1 for a style
 // that is not italic: "Italic" is the italic of the regular weight.
 pub function italic_weight(style: string): i32 {
-  if (style == "Italic") {
+  if style == "Italic" {
     return 400;
   }
   if let Some(upright) = style.strip_suffix("Italic") {
@@ -150,7 +150,7 @@ function file_weight(name: string, family: string, italic: bool): i32 {
   };
   for end in [".ttf", ".otf"] {
     if let Some(style) = rest.strip_suffix(end) {
-      return if (italic) { italic_weight(style) } else { style_weight(style) };
+      return if italic { italic_weight(style) } else { style_weight(style) };
     }
   }
   return -1;
@@ -173,12 +173,12 @@ function pick_of(names: string[], family: string, weight: i32, italic: bool): Op
   let best_weight = -1;
   for name in names {
     let w = file_weight(name, family, italic);
-    if (w >= 0 && (best_weight < 0 || nearer(w, best_weight, weight))) {
+    if w >= 0 && (best_weight < 0 || nearer(w, best_weight, weight)) {
       best = name;
       best_weight = w;
     }
   }
-  if (best_weight < 0) {
+  if best_weight < 0 {
     return None;
   }
   return Some((best, best_weight));
@@ -188,7 +188,7 @@ function pick_of(names: string[], family: string, weight: i32, italic: bool): Op
 function nearer(a: i32, b: i32, want: i32): bool {
   let da = (a - want).abs();
   let db = (b - want).abs();
-  if (da != db) {
+  if da != db {
     return da < db;
   }
   return a > b == want > 500;
@@ -241,7 +241,7 @@ pub function fallback_files(xml: string, dir: string, weight: i32): Found[] {
   let parts = xml.split("<family");
   for i in 1..parts.len() {
     let family = parts[i].split("</family>")[0];
-    if (!attributes(family).contains(" name=")) {
+    if !attributes(family).contains(" name=") {
       if let Some(f) = nearest_font(family, dir, weight) {
         out = out.append(f);
       }
@@ -258,7 +258,7 @@ function attributes(s: string): string {
 // The value of the attribute `name` in `attrs`, or "".
 function attribute(attrs: string, name: string): string {
   let parts = attrs.split(" " + name + "=\"");
-  if (parts.len() < 2) {
+  if parts.len() < 2 {
     return "";
   }
   return parts[1].split("\"")[0];
@@ -279,7 +279,7 @@ function nearest_font(family: string, dir: string, weight: i32): Option[Found] {
     let attrs = attributes(fonts[i]);
     let name = fonts[i].split(">")[1].split("<")[0].trim();
     let w = number(attribute(attrs, "weight"), 400);
-    if (attribute(attrs, "style") != "italic" && name.len() > 0 && (w - weight).abs() < far) {
+    if attribute(attrs, "style") != "italic" && name.len() > 0 && (w - weight).abs() < far {
       far = (w - weight).abs();
       best = Some(Found { path: dir + "/" + name, index: number(attribute(attrs, "index"), 0), weight: w, axes: [] });
     }
@@ -302,7 +302,7 @@ pub function styled(font: truetype.Font, found: Found, weight: i32): truetype.Fo
     out = out.at_axis(a.tag, a.value);
     weighted = weighted || a.tag == "wght";
   }
-  if (!weighted) {
+  if !weighted {
     out = out.at_axis("wght", weight as f64);
   }
   return out;
@@ -317,7 +317,7 @@ pub const SLANT: f64 = 0.25;
 // with no italic design gets a slant.
 pub function italic(font: truetype.Font, found: Found, weight: i32, real: bool): truetype.Font {
   let out = styled(font, found, weight);
-  if (real) {
+  if real {
     return out;
   }
   return out.slanted(SLANT);
@@ -326,7 +326,7 @@ pub function italic(font: truetype.Font, found: Found, weight: i32, real: bool):
 // The font of the system that is nearest to `family` and `weight`. `ctx`
 // is the context of the app.
 pub function find(ctx: usize, family: string, weight: i32): Option[Found] {
-  if (android.sdk_version(ctx) < 29) {
+  if android.sdk_version(ctx) < 29 {
     return find_in(SYSTEM_DIR, family, weight);
   }
   if let Some((found, _)) = matched(family, weight, false) {
@@ -339,7 +339,7 @@ pub function find(ctx: usize, family: string, weight: i32): Option[Found] {
 // `weight`, and true when the font has an italic design. A family with no
 // italic design gives its upright font and false.
 pub function find_italic(ctx: usize, family: string, weight: i32): Option[(Found, bool)] {
-  if (android.sdk_version(ctx) < 29) {
+  if android.sdk_version(ctx) < 29 {
     return find_italic_in(SYSTEM_DIR, family, weight);
   }
   return matched(family, weight, true);
@@ -350,7 +350,7 @@ pub function find_italic(ctx: usize, family: string, weight: i32): Option[(Found
 function matched(family: string, weight: i32, italic: bool): Option[(Found, bool)] {
   let name = jni.cstr(family);
   let matcher = c_matcher_create();
-  c_matcher_set_style(matcher, weight, if (italic) { 1 } else { 0 });
+  c_matcher_set_style(matcher, weight, if italic { 1 } else { 0 });
   // The matcher gives the font for a text. One letter "A" in UTF-16 is the
   // text.
   let text = jni.cstr("A");
@@ -358,13 +358,13 @@ function matched(family: string, weight: i32, italic: bool): Option[(Found, bool
   jni.free_buffer(text);
   jni.free_buffer(name);
   c_matcher_destroy(matcher);
-  if (font == 0 as usize) {
+  if font == 0 as usize {
     return None;
   }
   let found = Found { path: text_at(c_font_path(font)), index: c_font_index(font) as i32, weight: c_font_weight(font) & 65535, axes: axes_of(font) };
   let real = (c_font_italic(font) & 255) != 0;
   c_font_close(font);
-  if (found.path.len() == 0) {
+  if found.path.len() == 0 {
     return None;
   }
   return Some((found, real));
@@ -373,7 +373,7 @@ function matched(family: string, weight: i32, italic: bool): Option[(Found, bool
 // The fonts to try for the code point `cp` in `family` and `weight`, in
 // order. `ctx` is the context of the app.
 pub function fallbacks(ctx: usize, family: string, weight: i32, cp: i32): Found[] {
-  if (android.sdk_version(ctx) < 29) {
+  if android.sdk_version(ctx) < 29 {
     let Ok(xml) = read_file(FONTS_XML) else {
       return [];
     };
@@ -383,16 +383,16 @@ pub function fallbacks(ctx: usize, family: string, weight: i32, cp: i32): Found[
   let matcher = c_matcher_create();
   c_matcher_set_style(matcher, weight, 0);
   let text = utf16_of(cp);
-  let font = c_matcher_match(matcher, name, text, if (cp >= 65536) { 2 } else { 1 }, 0 as usize);
+  let font = c_matcher_match(matcher, name, text, if cp >= 65536 { 2 } else { 1 }, 0 as usize);
   jni.free_buffer(text);
   jni.free_buffer(name);
   c_matcher_destroy(matcher);
-  if (font == 0 as usize) {
+  if font == 0 as usize {
     return [];
   }
   let found = Found { path: text_at(c_font_path(font)), index: c_font_index(font) as i32, weight: c_font_weight(font) & 65535, axes: axes_of(font) };
   c_font_close(font);
-  if (found.path.len() == 0) {
+  if found.path.len() == 0 {
     return [];
   }
   return [found];
@@ -401,7 +401,7 @@ pub function fallbacks(ctx: usize, family: string, weight: i32, cp: i32): Found[
 // The code point `cp` in UTF-16, in a buffer that `jni.free_buffer` frees.
 function utf16_of(cp: i32): usize {
   let units = cp;
-  if (cp >= 65536) {
+  if cp >= 65536 {
     let v = cp - 65536;
     units = 55296 | v >> 10 | (56320 | v & 1023) << 16;
   }
@@ -415,12 +415,12 @@ function utf16_of(cp: i32): usize {
 // The text at the address `p`, to its NUL byte.
 function text_at(p: usize): string {
   let bytes: u8[] = [];
-  if (p == 0 as usize) {
+  if p == 0 as usize {
     return "";
   }
   unsafe {
     let i = 0;
-    while (i < 4096 && __load_u8(p + i as usize) != 0) {
+    while i < 4096 && __load_u8(p + i as usize) != 0 {
       bytes = bytes.append(__load_u8(p + i as usize) as u8);
       i += 1;
     }

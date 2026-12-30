@@ -10,7 +10,7 @@ function calls(): i32;
 function available(value: i32, position: i64, time_ns: i64, channels: i32): bool {
   mode(value);
   let stream = audio.Stream { ptr: 123 as usize, rate: 48000 };
-  let stamp = if (channels == 0) { stream.timestamp() } else { audio.Music { ptr: stream.ptr, rate: stream.rate, channels: channels }.timestamp() };
+  let stamp = if channels == 0 { stream.timestamp() } else { audio.Music { ptr: stream.ptr, rate: stream.rate, channels: channels }.timestamp() };
   let Some(anchor) = stamp else {
     return false;
   };
@@ -20,7 +20,7 @@ function available(value: i32, position: i64, time_ns: i64, channels: i32): bool
 function unavailable(value: i32, channels: i32): bool {
   mode(value);
   let stream = audio.Stream { ptr: 123 as usize, rate: 48000 };
-  let stamp = if (channels == 0) { stream.timestamp() } else { audio.Music { ptr: stream.ptr, rate: stream.rate, channels: channels }.timestamp() };
+  let stamp = if channels == 0 { stream.timestamp() } else { audio.Music { ptr: stream.ptr, rate: stream.rate, channels: channels }.timestamp() };
   if let Some(_) = stamp {
     return false;
   }
@@ -28,17 +28,17 @@ function unavailable(value: i32, channels: i32): bool {
 }
 
 function results(channels: i32): i32 {
-  if (!available(0, 1099511627776i64, 1125899906842624i64, channels)) {
+  if !available(0, 1099511627776i64, 1125899906842624i64, channels) {
     return 201;
   }
-  if (!available(1, 0i64, 0i64, channels)) {
+  if !available(1, 0i64, 0i64, channels) {
     return 202;
   }
-  if (!available(8, 9223372036854775807i64, 9223372036854775807i64, channels)) {
+  if !available(8, 9223372036854775807i64, 9223372036854775807i64, channels) {
     return 203;
   }
   for value in [2, 3, 4, 5, 6, 7, 9] {
-    if (!unavailable(value, channels)) {
+    if !unavailable(value, channels) {
       return 300 + value;
     }
   }
@@ -47,10 +47,10 @@ function results(channels: i32): i32 {
 
 function repeated(channels: i32): i32 {
   for _ in 0..512 {
-    if (!available(0, 1099511627776i64, 1125899906842624i64, channels)) {
+    if !available(0, 1099511627776i64, 1125899906842624i64, channels) {
       return 401;
     }
-    if (!unavailable(2, channels) || !unavailable(6, channels) || !unavailable(7, channels)) {
+    if !unavailable(2, channels) || !unavailable(6, channels) || !unavailable(7, channels) {
       return 402;
     }
   }
@@ -63,8 +63,8 @@ function counters(written: i64, read: i64): ();
 function pending(ptr: usize, written: i64, read: i64, expected: Option[i64]): bool {
   counters(written, read);
   let mono = audio.Stream { ptr: ptr, rate: 48000 }.pending_frames();
-  let wanted_calls = if (ptr == 0 as usize) { 0 } else { 2 };
-  if (mono != expected || calls() != wanted_calls) {
+  let wanted_calls = if ptr == 0 as usize { 0 } else { 2 };
+  if mono != expected || calls() != wanted_calls {
     return false;
   }
   counters(written, read);
@@ -77,14 +77,14 @@ function routed_devices(): bool {
     let s = audio.Stream { ptr: ptr, rate: 48000 };
     let music = audio.Music { ptr: ptr, rate: 48000, channels: 2 };
     for m in [0, 1, 2] {
-      let expected = if (ptr != 0 as usize && m == 0) { Some(42) } else { None };
-      let wanted_calls = if (ptr == 0 as usize) { 0 } else { 1 };
+      let expected = if ptr != 0 as usize && m == 0 { Some(42) } else { None };
+      let wanted_calls = if ptr == 0 as usize { 0 } else { 1 };
       mode(m);
-      if (s.device_id() != expected || calls() != wanted_calls) {
+      if s.device_id() != expected || calls() != wanted_calls {
         return false;
       }
       mode(m);
-      if (music.device_id() != expected || calls() != wanted_calls) {
+      if music.device_id() != expected || calls() != wanted_calls {
         return false;
       }
     }
@@ -99,15 +99,15 @@ function format_readings(): bool {
       let music = audio.Music { ptr: ptr, rate: 48000, channels: 1 };
       for stereo in [false, true] {
         mode(m);
-        let f = if (stereo) { music.stream_format() } else { s.stream_format() };
-        if (calls() != (if (ptr == 0 as usize) { 0 } else { 2 })) {
+        let f = if stereo { music.stream_format() } else { s.stream_format() };
+        if calls() != (if ptr == 0 as usize { 0 } else { 2 }) {
           return false;
         }
         if let Some(v) = f {
-          if (ptr == 0 as usize || m != 11 || v.channels != 2 || v.sample_format != 2) {
+          if ptr == 0 as usize || m != 11 || v.channels != 2 || v.sample_format != 2 {
             return false;
           }
-        } else if (ptr != 0 as usize && m == 11) {
+        } else if ptr != 0 as usize && m == 11 {
           return false;
         }
       }
@@ -117,41 +117,41 @@ function format_readings(): bool {
 }
 
 function main(): i32 {
-  if (!routed_devices()) {
+  if !routed_devices() {
     return 91;
   }
-  if (!format_readings()) {
+  if !format_readings() {
     return 90;
   }
   let live = 123 as usize;
-  if (!pending(live, 1099511627783i64, 1099511627776i64, Some(7i64))
+  if !pending(live, 1099511627783i64, 1099511627776i64, Some(7i64))
     || !pending(live, 0i64, 0i64, Some(0i64)) || !pending(live, 8i64, 12i64, Some(0i64))
     || !pending(live, -1i64, 0i64, None) || !pending(live, 0i64, -1i64, None)
-    || !pending(0 as usize, 1i64, 0i64, None)) {
+    || !pending(0 as usize, 1i64, 0i64, None) {
     return 105;
   }
   for kind in 0..3 {
     for m in 0..4 {
       mode(m);
-      let ptr = if (m == 3) { 0 as usize } else { 123 as usize };
-      let count = if (kind == 0) { audio.Stream { ptr: ptr, rate: 48000 }.xrun_count() } else if (kind == 1) { audio.Music { ptr: ptr, rate: 48000, channels: 2 }.xrun_count() } else { audio.Buffered { ptr: ptr, rate: 48000, channels: 2, ring: 0 as usize }.xrun_count() };
-      if (count != (if (m == 0) { Some(0) } else if (m == 1) { Some(17) } else { None }) || calls() != (if (m == 3) { 0 } else { 1 })) {
+      let ptr = if m == 3 { 0 as usize } else { 123 as usize };
+      let count = if kind == 0 { audio.Stream { ptr: ptr, rate: 48000 }.xrun_count() } else if kind == 1 { audio.Music { ptr: ptr, rate: 48000, channels: 2 }.xrun_count() } else { audio.Buffered { ptr: ptr, rate: 48000, channels: 2, ring: 0 as usize }.xrun_count() };
+      if count != (if m == 0 { Some(0) } else if m == 1 { Some(17) } else { None }) || calls() != (if m == 3 { 0 } else { 1 }) {
         return 500 + kind * 4 + m;
       }
     }
   }
   for channels in [0, 1, 2] {
     mode(0);
-    let absent = if (channels == 0) { audio.Stream { ptr: 0 as usize, rate: 0 }.timestamp() } else { audio.Music { ptr: 0 as usize, rate: 0, channels: channels }.timestamp() };
-    if (absent.is_some() || calls() != 0) {
+    let absent = if channels == 0 { audio.Stream { ptr: 0 as usize, rate: 0 }.timestamp() } else { audio.Music { ptr: 0 as usize, rate: 0, channels: channels }.timestamp() };
+    if absent.is_some() || calls() != 0 {
       return 101;
     }
     let result = results(channels);
-    if (result != 0) {
+    if result != 0 {
       return result;
     }
     let repeat = repeated(channels);
-    if (repeat != 0) {
+    if repeat != 0 {
       return repeat;
     }
   }

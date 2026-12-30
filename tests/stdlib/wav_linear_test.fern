@@ -5,7 +5,7 @@ import "linear_audio_vectors";
 function references(): test.TestOutcome {
   let count = 0;
   for vector in linear_audio_vectors.all() {
-    if (vector.container != 3) {
+    if vector.container != 3 {
       continue;
     }
     if let Err(e) = linear_audio_check.run(vector) {
@@ -13,7 +13,7 @@ function references(): test.TestOutcome {
     }
     count += 1;
   }
-  if (count != 36) {
+  if count != 36 {
     return test.fail("WAVE reference corpus is incomplete");
   }
   return test.pass();

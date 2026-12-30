@@ -14,7 +14,7 @@ pub function headers_new(): Headers {
 
 function index_of(h: Headers, name: string): Option[i32] {
   for i in 0..h.names.len() {
-    if (h.names[i].eq_ignore_ascii_case(name)) {
+    if h.names[i].eq_ignore_ascii_case(name) {
       return Some(i);
     }
   }
@@ -43,7 +43,7 @@ pub function (h: Headers) unset(name: string): Headers {
   let names: string[] = [];
   let vals: string[] = [];
   for i in 0..h.names.len() {
-    if (!h.names[i].eq_ignore_ascii_case(name)) {
+    if !h.names[i].eq_ignore_ascii_case(name) {
       names = names.append(h.names[i]);
       vals = vals.append(h.values[i]);
     }
@@ -108,7 +108,7 @@ pub function cache_new(): Cache {
 
 function cache_index(c: Cache, key: string): Option[i32] {
   for i in 0..c.entries.len() {
-    if (c.entries[i].key == key) {
+    if c.entries[i].key == key {
       return Some(i);
     }
   }
@@ -140,7 +140,7 @@ pub function (c: Cache) touch(key: string): Cache {
 pub function (c: Cache) evict(key: string): Cache {
   let out: CacheEntry[] = [];
   for e in c.entries {
-    if (e.key != key) {
+    if e.key != key {
       out = out.append(e);
     }
   }

@@ -205,25 +205,25 @@ class Generator:
         nodes = sorted((m for m in members if not self.scalar(decl.module, m[1])), key=lambda m: m[0] != first)
         differ = " || ".join(f"a.{f} != b.{f}" for f, _ in scalars)
         lines = [f"function {fn}_left(a: {qualified}, b: {qualified}, left: i32): i32 {{",
-                 "  if (left <= 0) {", "    return RAN_OUT;", "  }"]
+                 "  if left <= 0 {", "    return RAN_OUT;", "  }"]
         if nodes:
-            lines += ["  unsafe {", "    if (a as usize == b as usize) {", "      return left;", "    }", "  }"]
+            lines += ["  unsafe {", "    if a as usize == b as usize {", "      return left;", "    }", "  }"]
         if differ:
-            lines += [f"  if ({differ}) {{", "    return -1;", "  }"]
+            lines += [f"  if {differ} {{", "    return -1;", "  }"]
         if not nodes:
             lines += ["  return left - 1;", "}", ""]
             return "\n".join(lines)
         # The struct is one node: its first walk gets one node less.
         budgets = ["left - 1"] + ["left"] * (len(nodes) - 1)
         for (f, ty), budget in zip(nodes[:-1], budgets):
-            lines += [f"  left = {self.walk(decl.module, ty, f'a.{f}', f'b.{f}', budget, f in arms)};", "  if (left < 0) {", "    return left;", "  }"]
+            lines += [f"  left = {self.walk(decl.module, ty, f'a.{f}', f'b.{f}', budget, f in arms)};", "  if left < 0 {", "    return left;", "  }"]
         f, ty = nodes[-1]
         lines += [f"  return {self.walk(decl.module, ty, f'a.{f}', f'b.{f}', budgets[len(nodes) - 1], f in arms)};", "}", ""]
         return "\n".join(lines)
 
     def enum(self, decl):
         qualified = f"{decl.module}.{decl.name}"
-        lines = [f"function {snake(decl.name)}_left(a: {qualified}, b: {qualified}, left: i32): i32 {{", "  match (a) {"]
+        lines = [f"function {snake(decl.name)}_left(a: {qualified}, b: {qualified}, left: i32): i32 {{", "  match a {"]
         for variant, payload in decl.members:
             v = f"{decl.module}.{variant}"
             if not payload:
@@ -231,7 +231,7 @@ class Generator:
                 continue
             lines += [f"    {v}(x) => {{", f"      if let {v}(y) = b {{"]
             if self.scalar(decl.module, payload):
-                lines += ["        if (x == y) {", "          return left;", "        }"]
+                lines += ["        if x == y {", "          return left;", "        }"]
             else:
                 lines.append(f"        return {self.walk(decl.module, payload, 'x', 'y')};")
             lines += ["      }", "    },"]
@@ -245,10 +245,10 @@ class Generator:
         qualified = f"{module}.{name}"
         fn = snake(name) + ("_written" if written else "")
         return (f"function {fn}_list_left(a: {qualified}[], b: {qualified}[], left: i32): i32 {{\n"
-                "  if (a.len() != b.len()) {\n    return -1;\n  }\n"
+                "  if a.len() != b.len() {\n    return -1;\n  }\n"
                 "  for i in 0..a.len() {\n"
                 f"    left = {fn}_left(a[i], b[i], left);\n"
-                "    if (left < 0) {\n      return left;\n    }\n"
+                "    if left < 0 {\n      return left;\n    }\n"
                 "  }\n  return left;\n}\n")
 
     def root(self, key):

@@ -19,32 +19,32 @@ pub function reach(funcs: ssasem.Func[], names: string[], usable: bool[], blocke
   let ctx = Ctx { funcs: funcs, ix: ix, usable: usable, u: u, callers: callers_of(funcs, ix, usable), freaders: readers_of(funcs, usable, u), vtesters: testers_of(funcs, usable, u), keys: keys_of(funcs, ix, usable, u), records: records_of(funcs, usable, u), users: users_of(funcs, usable), names: names_of(funcs, ix, usable), counters: counters_of(funcs, usable, u) };
   let w = start(ctx, roots, op, zeroed(funcs, usable));
   let walks: Walk[] = [];
-  while (walks.len() < funcs.len()) {
+  while walks.len() < funcs.len() {
     walks = walks.append(no_walk());
   }
-  while (w.next < w.queue.len()) {
+  while w.next < w.queue.len() {
     let i = w.queue[w.next];
     let unread = w.unread[i];
     w = World { ...w, next: w.next + 1, queued: w.queued.with(i, false), unread: w.unread.with(i, no_blocks()) };
-    if (usable[i] && walks[i].exec.len() > 0) {
+    if usable[i] && walks[i].exec.len() > 0 {
       // The list must not keep the walk, so that the walk changes in place.
       let before = walks[i];
       walks = walks.with(i, no_walk());
       let wk = resumed(ctx, w, i, before, unread);
       w = absorb_resumed(ctx, w, i, wk);
       walks = walks.with(i, wk);
-    } else if (usable[i]) {
+    } else if usable[i] {
       let wk = walk(ctx, w, i);
       walks = walks.with(i, wk);
       w = absorb(ctx, w, i, wk);
     }
-    if (w.next == w.queue.len() && !w.sealed) {
+    if w.next == w.queue.len() && !w.sealed {
       w = sealed(ctx, w);
     }
   }
   let i = 0;
-  while (i < funcs.len()) {
-    if (w.reach[i] && blocked[i]) {
+  while i < funcs.len() {
+    if w.reach[i] && blocked[i] {
       return Reached { funcs: funcs, live: w.reach, rewritten: [], ok: false };
     }
     i += 1;
@@ -53,7 +53,7 @@ pub function reach(funcs: ssasem.Func[], names: string[], usable: bool[], blocke
   let changed: bool[] = [];
   for i in 0..funcs.len() {
     let r = Rewritten { f: funcs[i], changed: false };
-    if (w.reach[i] && usable[i]) {
+    if w.reach[i] && usable[i] {
       r = rewritten(funcs[i], walks[i]);
     }
     out = out.append(r.f);
@@ -79,10 +79,10 @@ function known(l: i64): bool {
 }
 
 function join(a: i64, b: i64): i64 {
-  if (a == top()) {
+  if a == top() {
     return b;
   }
-  if (b == top() || a == b) {
+  if b == top() || a == b {
     return a;
   }
   return bottom();
@@ -116,7 +116,7 @@ function universe(funcs: ssasem.Func[], usable: bool[]): Universe {
   let u = Universe { fields: util.name_index([]), field_owner: [], variants: util.name_index([]), variant_owner: [], variant_first: [], variant_last: [], rec_ix: util.name_index([]), rec_seen: semtypes.no_types(), recs: [], rec_fields: [], enum_ix: util.name_index([]), enum_seen: semtypes.no_types(), enums: [] };
   let read: i32[] = [];
   for i in 0..funcs.len() {
-    if (usable[i]) {
+    if usable[i] {
       let records = funcs[i].records;
       let enums = funcs[i].enums;
       for k in semrecords.unread_from(read, records.start)..records.list.len() {
@@ -132,17 +132,17 @@ function universe(funcs: ssasem.Func[], usable: bool[]): Universe {
 }
 
 function with_record(own u: Universe, r: semrecords.Record): Universe {
-  if (u.rec_seen.has(r.ty)) {
+  if u.rec_seen.has(r.ty) {
     return u;
   }
   let owner = ssasem.type_key(r.ty);
-  if (u.rec_ix.has(owner)) {
+  if u.rec_ix.has(owner) {
     return u;
   }
   u = Universe { ...u, rec_ix: u.rec_ix.added(owner), rec_seen: semtypes.with_type(u.rec_seen, r.ty), recs: u.recs.append(r) };
   let at: i32[] = [];
   for k in 0..r.fields.len() {
-    if (tracked(r.fields[k].ty)) {
+    if tracked(r.fields[k].ty) {
       at = at.append(u.field_owner.len());
       u = Universe { ...u, fields: u.fields.added(field_key(r.ty, k)), field_owner: u.field_owner.append(owner) };
     } else {
@@ -153,15 +153,15 @@ function with_record(own u: Universe, r: semrecords.Record): Universe {
 }
 
 function with_enum(own u: Universe, e: semrecords.Enum): Universe {
-  if (u.enum_seen.has(e.ty)) {
+  if u.enum_seen.has(e.ty) {
     return u;
   }
   let owner = ssasem.type_key(e.ty);
-  if (u.enum_ix.has(owner)) {
+  if u.enum_ix.has(owner) {
     return u;
   }
   u = Universe { ...u, enum_ix: u.enum_ix.added(owner), enum_seen: semtypes.with_type(u.enum_seen, e.ty), enums: u.enums.append(e) };
-  if (e.layout != semrecords.OwnVariants && e.layout != semrecords.BuiltinSum && e.layout != semrecords.MemberStructs) {
+  if e.layout != semrecords.OwnVariants && e.layout != semrecords.BuiltinSum && e.layout != semrecords.MemberStructs {
     return u;
   }
   let first = u.variant_owner.len();
@@ -175,16 +175,16 @@ function with_enum(own u: Universe, e: semrecords.Enum): Universe {
 function opaque_types(funcs: ssasem.Func[], ix: util.NameIndex, usable: bool[], roots: bool[], u: Universe): util.NameIndex {
   let op = util.name_index([]);
   for i in 0..funcs.len() {
-    if (usable[i]) {
+    if usable[i] {
       let f = funcs[i];
       for b in f.graph.blocks {
         for ins in b.insts {
-          if (ins.result >= 0 && ins.result < f.values.len() && arrives(ins, f.values[ins.result], ix, usable, u)) {
+          if ins.result >= 0 && ins.result < f.values.len() && arrives(ins, f.values[ins.result], ix, usable, u) {
             op = opaque_add(f.values[ins.result], op, u);
           }
         }
       }
-      if (roots[i]) {
+      if roots[i] {
         for t in f.params {
           op = opaque_add(t, op, u);
         }
@@ -196,13 +196,13 @@ function opaque_types(funcs: ssasem.Func[], ix: util.NameIndex, usable: bool[], 
 
 function arrives(ins: ssa.SInst, result: typeinfo.Type, ix: util.NameIndex, usable: bool[], u: Universe): bool {
   let k = ins.kind_tag;
-  if (k == ssasem.call() || k == ssasem.closure_new() || k == ssa.FUNCADDR) {
+  if k == ssasem.call() || k == ssasem.closure_new() || k == ssa.FUNCADDR {
     return call_arrives(ins, ix, usable);
   }
-  if (is_option_enum(result, u) && !moves_option(k)) {
+  if is_option_enum(result, u) && !moves_option(k) {
     return true;
   }
-  if (k < 0) {
+  if k < 0 {
     return semantic_arrives(k, result, u);
   }
   return !(k >= ssa.CONST_INT && k <= ssa.UNARY || k == ssa.LINE || k == ssa.SELECT);
@@ -215,7 +215,7 @@ function moves_option(k: i32): bool {
 }
 
 function call_arrives(ins: ssa.SInst, ix: util.NameIndex, usable: bool[]): bool {
-  if (ssasem.is_dyn_call(ins.str) || ins.str.starts_with(sempair.word_as_prefix())) {
+  if ssasem.is_dyn_call(ins.str) || ins.str.starts_with(sempair.word_as_prefix()) {
     return false;
   }
   let g = ix.find(ins.str);
@@ -223,7 +223,7 @@ function call_arrives(ins: ssa.SInst, ix: util.NameIndex, usable: bool[]): bool 
 }
 
 function semantic_arrives(k: i32, result: typeinfo.Type, u: Universe): bool {
-  if (k == ssasem.zero()) {
+  if k == ssasem.zero() {
     return !typeinfo.has_fields(result) && !is_variant_enum(result, u);
   }
   // A cast to an enum takes the index of a variant from a word, so it can
@@ -257,7 +257,7 @@ function is_variant_enum(t: typeinfo.Type, u: Universe): bool {
 }
 
 function opaque_add(t: typeinfo.Type, op: util.NameIndex, u: Universe): util.NameIndex {
-  match (t) {
+  match t {
     typeinfo.TypeStruct(s) => {
       return opaque_nominal(ssasem.type_key(t), s.args, op, u);
     },
@@ -285,7 +285,7 @@ function opaque_add(t: typeinfo.Type, op: util.NameIndex, u: Universe): util.Nam
 }
 
 function opaque_nominal(key: string, args: typeinfo.Type[], op: util.NameIndex, u: Universe): util.NameIndex {
-  if (op.has(key)) {
+  if op.has(key) {
     return op;
   }
   return opaque_all(held_types(u, key), opaque_all(args, op.added(key), u), u);
@@ -301,15 +301,15 @@ function opaque_all(ts: typeinfo.Type[], op: util.NameIndex, u: Universe): util.
 function held_types(u: Universe, key: string): typeinfo.Type[] {
   let out: typeinfo.Type[] = [];
   let r = u.rec_ix.find(key);
-  if (r >= 0) {
+  if r >= 0 {
     for fl in u.recs[r].fields {
       out = out.append(fl.ty);
     }
   }
   let e = u.enum_ix.find(key);
-  if (e >= 0) {
+  if e >= 0 {
     for v in u.enums[e].variants {
-      if (u.enums[e].layout == semrecords.MemberStructs) {
+      if u.enums[e].layout == semrecords.MemberStructs {
         out = out.append(typeinfo.TypeStruct(typeinfo.TypeStruct { name: v.name, args: [] }));
       }
       for fl in v.fields {
@@ -323,11 +323,11 @@ function held_types(u: Universe, key: string): typeinfo.Type[] {
 function zeroed(funcs: ssasem.Func[], usable: bool[]): typeinfo.Type[] {
   let out: typeinfo.Type[] = [];
   for i in 0..funcs.len() {
-    if (usable[i]) {
+    if usable[i] {
       let f = funcs[i];
       for b in f.graph.blocks {
         for ins in b.insts {
-          if (ins.kind_tag == ssasem.zero() && ins.result >= 0 && ins.result < f.values.len()) {
+          if ins.kind_tag == ssasem.zero() && ins.result >= 0 && ins.result < f.values.len() {
             out = out.append(f.values[ins.result]);
           }
         }
@@ -346,7 +346,7 @@ function noted(own xs: i32[][], at: i32, i: i32, pos: i32): i32[][] {
 }
 
 function with_site(sites: i32[], i: i32, pos: i32): i32[] {
-  if (sites.len() > 0 && sites[sites.len() - 2] == i && sites[sites.len() - 1] == pos) {
+  if sites.len() > 0 && sites[sites.len() - 2] == i && sites[sites.len() - 1] == pos {
     return sites;
   }
   return sites.append(i).append(pos);
@@ -355,12 +355,12 @@ function with_site(sites: i32[], i: i32, pos: i32): i32[] {
 function callers_of(funcs: ssasem.Func[], ix: util.NameIndex, usable: bool[]): i32[][] {
   let out = util.empty_i32_lists(funcs.len());
   for i in 0..funcs.len() {
-    if (usable[i]) {
+    if usable[i] {
       for pos in 0..funcs[i].graph.blocks.len() {
         for ins in funcs[i].graph.blocks[pos].insts {
-          if (ins.kind_tag == ssasem.call()) {
+          if ins.kind_tag == ssasem.call() {
             let g = ix.find(ins.str);
-            if (g >= 0) {
+            if g >= 0 {
               out = noted(out, g, i, pos);
             }
           }
@@ -374,13 +374,13 @@ function callers_of(funcs: ssasem.Func[], ix: util.NameIndex, usable: bool[]): i
 function readers_of(funcs: ssasem.Func[], usable: bool[], u: Universe): i32[][] {
   let out = util.empty_i32_lists(u.field_owner.len());
   for i in 0..funcs.len() {
-    if (usable[i]) {
+    if usable[i] {
       let f = funcs[i];
       for pos in 0..f.graph.blocks.len() {
         for ins in f.graph.blocks[pos].insts {
-          if (ins.kind_tag == ssasem.record_get() && ins.args.len() == 1) {
+          if ins.kind_tag == ssasem.record_get() && ins.args.len() == 1 {
             let k = u.fields.find(field_key(f.values[ins.args[0]], ins.imm));
-            if (k >= 0) {
+            if k >= 0 {
               out = noted(out, k, i, pos);
             }
           }
@@ -394,13 +394,13 @@ function readers_of(funcs: ssasem.Func[], usable: bool[], u: Universe): i32[][] 
 function testers_of(funcs: ssasem.Func[], usable: bool[], u: Universe): i32[][] {
   let out = util.empty_i32_lists(u.variant_owner.len());
   for i in 0..funcs.len() {
-    if (usable[i]) {
+    if usable[i] {
       let f = funcs[i];
       for pos in 0..f.graph.blocks.len() {
         for ins in f.graph.blocks[pos].insts {
-          if (ins.kind_tag == ssasem.variant_is() && ins.args.len() == 1) {
+          if ins.kind_tag == ssasem.variant_is() && ins.args.len() == 1 {
             let v = u.variants.find(variant_key(f.values[ins.args[0]], ins.str));
-            if (v >= 0) {
+            if v >= 0 {
               out = noted(out, v, i, pos);
             }
           }
@@ -414,13 +414,13 @@ function testers_of(funcs: ssasem.Func[], usable: bool[], u: Universe): i32[][] 
 function counters_of(funcs: ssasem.Func[], usable: bool[], u: Universe): i32[][] {
   let out = util.empty_i32_lists(u.recs.len());
   for i in 0..funcs.len() {
-    if (usable[i]) {
+    if usable[i] {
       let f = funcs[i];
       for pos in 0..f.graph.blocks.len() {
         for ins in f.graph.blocks[pos].insts {
-          if (ins.kind_tag == ssasem.length()) {
+          if ins.kind_tag == ssasem.length() {
             let r = element_record(u, f.values[ins.args[0]]);
-            if (r >= 0) {
+            if r >= 0 {
               out = noted(out, r, i, pos);
             }
           }
@@ -432,7 +432,7 @@ function counters_of(funcs: ssasem.Func[], usable: bool[], u: Universe): i32[][]
 }
 
 function own_record(u: Universe, t: typeinfo.Type): i32 {
-  if (typeinfo.has_fields(t)) {
+  if typeinfo.has_fields(t) {
     return u.rec_ix.find(ssasem.type_key(t));
   }
   return -1;
@@ -452,11 +452,11 @@ function keys_of(funcs: ssasem.Func[], ix: util.NameIndex, usable: bool[], u: Un
   for i in 0..funcs.len() {
     let f = funcs[i];
     let keys: i32[] = [];
-    if (usable[i]) {
+    if usable[i] {
       keys = util.minus_ones(f.graph.nvals);
       for b in f.graph.blocks {
         for ins in b.insts {
-          if (ins.result >= 0 && ins.result < keys.len()) {
+          if ins.result >= 0 && ins.result < keys.len() {
             keys = keys.with(ins.result, key_of(ix, usable, u, f, ins));
           }
         }
@@ -479,7 +479,7 @@ function users_of(funcs: ssasem.Func[], usable: bool[]): Users[] {
   let out: Users[] = [];
   for i in 0..funcs.len() {
     let u = Users { by_value: util.Groups { first: [], items: [] }, order: [], rank: [], at: [] };
-    if (usable[i]) {
+    if usable[i] {
       u = readers(funcs[i].graph);
     }
     out = out.append(u);
@@ -491,7 +491,7 @@ function readers(g: ssa.SFunc): Users {
   let home = util.minus_ones(g.nvals);
   for pos in 0..g.blocks.len() {
     for ins in g.blocks[pos].insts {
-      if (ins.result >= 0 && ins.result < g.nvals) {
+      if ins.result >= 0 && ins.result < g.nvals {
         home = home.with(ins.result, pos);
       }
     }
@@ -503,7 +503,7 @@ function readers(g: ssa.SFunc): Users {
     let b = g.blocks[pos];
     for ins in b.insts {
       for v in ins.args {
-        if (v >= 0 && v < g.nvals && last[v] != pos && (home[v] != pos || ins.kind_tag == ssa.PHI)) {
+        if v >= 0 && v < g.nvals && last[v] != pos && (home[v] != pos || ins.kind_tag == ssa.PHI) {
           last = last.with(v, pos);
           vs = vs.append(v);
           bs = bs.append(pos);
@@ -511,7 +511,7 @@ function readers(g: ssa.SFunc): Users {
       }
     }
     let c = ssa.term_read(b.term);
-    if (c >= 0 && c < g.nvals && last[c] != pos && home[c] != pos) {
+    if c >= 0 && c < g.nvals && last[c] != pos && home[c] != pos {
       vs = vs.append(c);
       bs = bs.append(pos);
     }
@@ -530,11 +530,11 @@ function records_of(funcs: ssasem.Func[], usable: bool[], u: Universe): i32[][] 
   for i in 0..funcs.len() {
     let f = funcs[i];
     let records: i32[] = [];
-    if (usable[i]) {
+    if usable[i] {
       records = util.minus_ones(f.graph.nvals);
       for b in f.graph.blocks {
         for ins in b.insts {
-          if (ins.kind_tag == ssasem.call()) {
+          if ins.kind_tag == ssasem.call() {
             for a in ins.args {
               records = records.with(a, own_record(u, f.values[a]));
             }
@@ -556,7 +556,7 @@ function names_of(funcs: ssasem.Func[], ix: util.NameIndex, usable: bool[]): Nam
   let out: Names[] = [];
   for i in 0..funcs.len() {
     let nm = Names { first: [], count: [], targets: [], map_fns: [] };
-    if (usable[i]) {
+    if usable[i] {
       nm = function_names(funcs[i], ix);
     }
     out = out.append(nm);
@@ -570,7 +570,7 @@ function function_names(f: ssasem.Func, ix: util.NameIndex): Names {
   let targets: i32[] = [];
   for b in f.graph.blocks {
     for ins in b.insts {
-      if (ins.str.len() > 0 && ins.result >= 0 && ins.result < f.graph.nvals) {
+      if ins.str.len() > 0 && ins.result >= 0 && ins.result < f.graph.nvals {
         let at = targets.len();
         targets = with_named(targets, ix, ins.str);
         first = first.with(ins.result, at);
@@ -588,7 +588,7 @@ function function_names(f: ssasem.Func, ix: util.NameIndex): Names {
 }
 
 function with_named(own targets: i32[], ix: util.NameIndex, name: string): i32[] {
-  if (!ssasem.is_dyn_call(name)) {
+  if !ssasem.is_dyn_call(name) {
     return with_target(targets, ix, name);
   }
   for arm in ssasem.dyn_call_arms(name) {
@@ -599,7 +599,7 @@ function with_named(own targets: i32[], ix: util.NameIndex, name: string): i32[]
 
 function with_target(own targets: i32[], ix: util.NameIndex, name: string): i32[] {
   let g = ix.find(name);
-  if (g < 0) {
+  if g < 0 {
     return targets;
   }
   return targets.append(g);
@@ -608,34 +608,34 @@ function with_target(own targets: i32[], ix: util.NameIndex, name: string): i32[
 // For a call, the function that it can enter, or -1 when its value is unknown.
 function key_of(ix: util.NameIndex, usable: bool[], u: Universe, f: ssasem.Func, ins: ssa.SInst): i32 {
   let k = ins.kind_tag;
-  if (k == ssasem.call()) {
-    if (ssasem.is_dyn_call(ins.str) || ins.imm != 0) {
+  if k == ssasem.call() {
+    if ssasem.is_dyn_call(ins.str) || ins.imm != 0 {
       return -1;
     }
     let g = ix.find(ins.str);
-    if (g < 0 || !usable[g]) {
+    if g < 0 || !usable[g] {
       return -1;
     }
     return g;
   }
-  if (k == ssasem.record_get()) {
+  if k == ssasem.record_get() {
     return u.fields.find(field_key(f.values[ins.args[0]], ins.imm));
   }
-  if (k == ssasem.variant_is()) {
+  if k == ssasem.variant_is() {
     return u.variants.find(variant_key(f.values[ins.args[0]], ins.str));
   }
-  if (k == ssasem.variant_new() || k == ssasem.variant_up()) {
+  if k == ssasem.variant_new() || k == ssasem.variant_up() {
     return u.variants.find(variant_key(f.values[ins.result], ins.str));
   }
-  if (k == ssasem.record_new()) {
+  if k == ssasem.record_new() {
     return u.rec_ix.find(ssasem.type_key(f.values[ins.result]));
   }
-  if (k == ssasem.length()) {
+  if k == ssasem.length() {
     return element_record(u, f.values[ins.args[0]]);
   }
-  if (k == ssasem.closure_new()) {
+  if k == ssasem.closure_new() {
     let at = f.calls.find(ins.str);
-    if (at >= 0 && f.calls.list[at].params.len() > 0) {
+    if at >= 0 && f.calls.list[at].params.len() > 0 {
       return u.rec_ix.find(ssasem.type_key(f.calls.list[at].params[0]));
     }
   }
@@ -662,17 +662,17 @@ function start(ctx: Ctx, roots: bool[], op: util.NameIndex, zeros: typeinfo.Type
   }
   let kinds = __alloc_i32(built.len());
   for k in 0..built.len() {
-    if (built[k]) {
+    if built[k] {
       kinds = kinds.with(ctx.u.variant_first[k], kinds[ctx.u.variant_first[k]] + 1);
     }
   }
   let rets: i64[] = [];
-  while (rets.len() < ctx.funcs.len()) {
+  while rets.len() < ctx.funcs.len() {
     rets = rets.append(none());
   }
   let w = World { reach: __alloc_bool(ctx.funcs.len()), fields: zero_fields(ctx.u, opaque_fields(ctx.u, op), zeros), read: __alloc_bool(ctx.u.field_owner.len()), built: built, kinds: kinds, sealed: false, rets: rets, inhabited: inhabited_at_start(ctx.u, op, zeros), waiters: util.empty_i32_lists(ctx.u.recs.len()), queue: [], next: 0, queued: __alloc_bool(ctx.funcs.len()), unread: util.empty_i32_lists(ctx.funcs.len()) };
   for i in 0..roots.len() {
-    if (roots[i]) {
+    if roots[i] {
       w = reached(w, i);
     }
   }
@@ -686,7 +686,7 @@ function inhabited_at_start(u: Universe, op: util.NameIndex, zeros: typeinfo.Typ
   }
   for t in zeros {
     let r = u.rec_ix.find(ssasem.type_key(t));
-    if (r >= 0) {
+    if r >= 0 {
       out = out.with(r, true);
     }
   }
@@ -696,7 +696,7 @@ function inhabited_at_start(u: Universe, op: util.NameIndex, zeros: typeinfo.Typ
 function opaque_fields(u: Universe, op: util.NameIndex): i64[] {
   let fields: i64[] = [];
   for owner in u.field_owner {
-    if (op.has(owner)) {
+    if op.has(owner) {
       fields = fields.append(any());
     } else {
       fields = fields.append(none());
@@ -709,9 +709,9 @@ function zero_fields(u: Universe, own fields: i64[], zeros: typeinfo.Type[]): i6
   for t in zeros {
     let r = u.rec_ix.find(ssasem.type_key(t));
     let k = 0;
-    while (r >= 0 && k < u.recs[r].fields.len()) {
+    while r >= 0 && k < u.recs[r].fields.len() {
       let at = u.fields.find(field_key(t, k));
-      if (at >= 0) {
+      if at >= 0 {
         fields = fields.with(at, join(fields[at], konst(0)));
       }
       k += 1;
@@ -721,7 +721,7 @@ function zero_fields(u: Universe, own fields: i64[], zeros: typeinfo.Type[]): i6
 }
 
 function queued(w: World, i: i32): World {
-  if (w.queued[i]) {
+  if w.queued[i] {
     return w;
   }
   return World { ...w, queue: w.queue.append(i), queued: w.queued.with(i, true) };
@@ -745,18 +745,18 @@ function woken(w: World, sites: i32[]): World {
 }
 
 function unread_at(w: World, i: i32, block: i32): World {
-  if (!w.reach[i]) {
+  if !w.reach[i] {
     return w;
   }
   let l = w.unread[i];
-  if (l.len() > 0 && l[l.len() - 1] == block) {
+  if l.len() > 0 && l[l.len() - 1] == block {
     return w;
   }
   return queued(World { ...w, unread: w.unread.with(i, l.append(block)) }, i);
 }
 
 function reached(w: World, i: i32): World {
-  if (w.reach[i]) {
+  if w.reach[i] {
     return w;
   }
   return queued(World { ...w, reach: w.reach.with(i, true) }, i);
@@ -794,10 +794,10 @@ function resumed(ctx: Ctx, w: World, i: i32, before: Walk, unread: i32[]): Walk 
   let wk = Walk { ...before, waits: [], partial: true, again: [], went_on: [] };
   let d = clean(users);
   for block in unread {
-    let pos = if (block < 0) { -1 - block } else { block };
-    if (block >= 0) {
+    let pos = if block < 0 { -1 - block } else { block };
+    if block >= 0 {
       d = marked(users, d, pos);
-    } else if (wk.exec[pos] && wk.cut[pos] >= 0) {
+    } else if wk.exec[pos] && wk.cut[pos] >= 0 {
       let from = (wk.cut[pos] - 1).max(0);
       wk = walked_block(ctx, w, f, users.at, Walk { ...wk, went_on: wk.went_on.append(pos).append(from) }, pos, from);
       d = spread(users, wk, d);
@@ -817,7 +817,7 @@ function clean(users: Users): Dirty {
 // An unreachable block has no walk, and no mark.
 function marked(users: Users, d: Dirty, pos: i32): Dirty {
   let r = users.rank[pos];
-  if (r >= users.order.len()) {
+  if r >= users.order.len() {
     return d;
   }
   return Dirty { set: d.set.with(pos, true), first: d.first.min(r), last: d.last.max(r) };
@@ -849,22 +849,22 @@ function settled(ctx: Ctx, w: World, i: i32, wk: Walk, d: Dirty): Walk {
   // A pass reaches a dirty block of a higher rank itself, so only a block at
   // or before rank r needs one more pass, from `d.first`.
   let r = users.order.len();
-  while (r <= d.last || d.first <= d.last) {
-    if (r > d.last) {
+  while r <= d.last || d.first <= d.last {
+    if r > d.last {
       r = d.first;
       d = Dirty { ...d, first: users.order.len() };
     }
     let pos = users.order[r];
-    if (d.set[pos]) {
+    if d.set[pos] {
       d = Dirty { ...d, set: d.set.with(pos, false) };
-      if (wk.exec[pos]) {
-        if (wk.partial) {
+      if wk.exec[pos] {
+        if wk.partial {
           wk = Walk { ...wk, again: wk.again.append(pos) };
         }
         wk = walked_block(ctx, w, f, users.at, wk, pos, 0);
         let ahead = d.first;
         d = spread(users, wk, Dirty { ...d, first: users.order.len() });
-        d = Dirty { ...d, first: if (d.first <= r) { d.first.min(ahead) } else { ahead } };
+        d = Dirty { ...d, first: if d.first <= r { d.first.min(ahead) } else { ahead } };
         wk = spent(wk);
       }
     }
@@ -875,8 +875,8 @@ function settled(ctx: Ctx, w: World, i: i32, wk: Walk, d: Dirty): Walk {
 
 function entry_values(g: ssa.SFunc): i64[] {
   let vals: i64[] = [];
-  while (vals.len() < g.nvals) {
-    if (vals.len() < g.nparams) {
+  while vals.len() < g.nvals {
+    if vals.len() < g.nparams {
       vals = vals.append(any());
     } else {
       vals = vals.append(none());
@@ -897,11 +897,11 @@ function edge_starts(g: ssa.SFunc): i32[] {
 
 // The value of `ins`, joined into its lattice cell.
 function valued(ctx: Ctx, w: World, f: ssasem.Func, wk: Walk, pos: i32, ins: ssa.SInst): Walk {
-  if (ins.result < 0 || ins.result >= f.graph.nvals) {
+  if ins.result < 0 || ins.result >= f.graph.nvals {
     return wk;
   }
   let next = join(wk.vals[ins.result], eval(ctx, w, f, wk, pos, ins));
-  if (next == wk.vals[ins.result]) {
+  if next == wk.vals[ins.result] {
     return wk;
   }
   return Walk { ...wk, vals: wk.vals.with(ins.result, next), touched: wk.touched.append(ins.result) };
@@ -911,13 +911,13 @@ function valued(ctx: Ctx, w: World, f: ssasem.Func, wk: Walk, pos: i32, ins: ssa
 // value, 1 after it, when the callee cannot return, and -1 when it goes on.
 function call_cut(w: World, wk: Walk, pos: i32, ins: ssa.SInst): (Walk, i32) {
   let r = none_held(w, wk, ins);
-  if (r >= 0) {
+  if r >= 0 {
     wk = Walk { ...wk, waits: wk.waits.append(r).append(pos) };
   }
-  if (r != -1) {
+  if r != -1 {
     return (wk, 0);
   }
-  if (call_value(wk, w, ins) == top()) {
+  if call_value(wk, w, ins) == top() {
     return (wk, 1);
   }
   return (wk, -1);
@@ -930,22 +930,22 @@ function walked_block(ctx: Ctx, w: World, f: ssasem.Func, at: i32[], wk: Walk, p
   for n in from..b.insts.len() {
     let ins = b.insts[n];
     wk = valued(ctx, w, f, wk, pos, ins);
-    if (ins.kind_tag == ssasem.call()) {
+    if ins.kind_tag == ssasem.call() {
       let (next, off) = call_cut(w, wk, pos, ins);
       wk = next;
-      if (off >= 0) {
+      if off >= 0 {
         return cut_at(wk, pos, n + off);
       }
     }
   }
-  if (wk.cut[pos] >= 0) {
+  if wk.cut[pos] >= 0 {
     wk = Walk { ...wk, cut: wk.cut.with(pos, -1) };
   }
   return followed(g, at, wk, pos, b);
 }
 
 function cut_at(wk: Walk, pos: i32, n: i32): Walk {
-  if (wk.cut[pos] == n) {
+  if wk.cut[pos] == n {
     return wk;
   }
   return Walk { ...wk, cut: wk.cut.with(pos, n) };
@@ -956,11 +956,11 @@ function cut_at(wk: Walk, pos: i32, n: i32): Walk {
 // that no path gives, or -1 when the call can run.
 function none_held(w: World, wk: Walk, ins: ssa.SInst): i32 {
   for a in ins.args {
-    if (wk.vals[a] == top()) {
+    if wk.vals[a] == top() {
       return -2;
     }
     let r = wk.records[a];
-    if (r >= 0 && !w.inhabited[r]) {
+    if r >= 0 && !w.inhabited[r] {
       return r;
     }
   }
@@ -969,18 +969,18 @@ function none_held(w: World, wk: Walk, ins: ssa.SInst): i32 {
 
 function followed(g: ssa.SFunc, at: i32[], wk: Walk, pos: i32, b: ssa.SBlock): Walk {
   let t = b.term;
-  if (t.kind_tag == ssa.BrTerm) {
+  if t.kind_tag == ssa.BrTerm {
     return entered(g, at, wk, b.id, t.target);
   }
-  if (t.kind_tag != ssa.BrIfTerm) {
+  if t.kind_tag != ssa.BrIfTerm {
     return wk;
   }
   let c = wk.vals[t.cond];
-  if (c == top()) {
+  if c == top() {
     return wk;
   }
-  if (known(c)) {
-    if (c as i32 != 0) {
+  if known(c) {
+    if c as i32 != 0 {
       return entered(g, at, wk, b.id, t.t);
     }
     return entered(g, at, wk, b.id, t.f);
@@ -990,29 +990,29 @@ function followed(g: ssa.SFunc, at: i32[], wk: Walk, pos: i32, b: ssa.SBlock): W
 
 function entered(g: ssa.SFunc, at: i32[], wk: Walk, from: i32, to: i32): Walk {
   let tp = at[to];
-  if (!wk.exec[tp]) {
+  if !wk.exec[tp] {
     wk = Walk { ...wk, exec: wk.exec.with(tp, true), entered: wk.entered.append(tp) };
   }
   let preds = g.blocks[tp].preds;
   let j = 0;
-  while (j < preds.len() && preds[j] != from) {
+  while j < preds.len() && preds[j] != from {
     j += 1;
   }
-  if (j == preds.len()) {
-    if (!wk.stale[tp]) {
+  if j == preds.len() {
+    if !wk.stale[tp] {
       return Walk { ...wk, stale: wk.stale.with(tp, true), entered: wk.entered.append(tp) };
     }
     return wk;
   }
   let e = wk.edge_at[tp] + j;
-  if (!wk.edges[e]) {
+  if !wk.edges[e] {
     return Walk { ...wk, edges: wk.edges.with(e, true), entered: wk.entered.append(tp) };
   }
   return wk;
 }
 
 function eval(ctx: Ctx, w: World, f: ssasem.Func, wk: Walk, pos: i32, ins: ssa.SInst): i64 {
-  if (ins.kind_tag < 0) {
+  if ins.kind_tag < 0 {
     return semantic_value(ctx, w, wk, ins);
   }
   return scalar_value(f, wk, pos, ins);
@@ -1020,22 +1020,22 @@ function eval(ctx: Ctx, w: World, f: ssasem.Func, wk: Walk, pos: i32, ins: ssa.S
 
 function scalar_value(f: ssasem.Func, wk: Walk, pos: i32, ins: ssa.SInst): i64 {
   let k = ins.kind_tag;
-  if (k == ssa.CONST_INT || k == ssa.CONST_BOOL) {
+  if k == ssa.CONST_INT || k == ssa.CONST_BOOL {
     return konst(ins.imm);
   }
-  if (k == ssa.COPY) {
+  if k == ssa.COPY {
     return wk.vals[ins.args[0]];
   }
-  if (k == ssa.PHI) {
+  if k == ssa.PHI {
     return phi_value(wk, pos, ins);
   }
-  if (k == ssa.SELECT) {
+  if k == ssa.SELECT {
     return select_value(wk, ins);
   }
-  if (k == ssa.BINARY) {
+  if k == ssa.BINARY {
     return binary(f, wk, ins);
   }
-  if (k == ssa.UNARY) {
+  if k == ssa.UNARY {
     return unary(f, wk, ins);
   }
   return any();
@@ -1043,24 +1043,24 @@ function scalar_value(f: ssasem.Func, wk: Walk, pos: i32, ins: ssa.SInst): i64 {
 
 function unary(f: ssasem.Func, wk: Walk, ins: ssa.SInst): i64 {
   let a = wk.vals[ins.args[0]];
-  if (ins.str != "!" || !ssasem.is_bool(f.values[ins.args[0]]) || a == bottom()) {
+  if ins.str != "!" || !ssasem.is_bool(f.values[ins.args[0]]) || a == bottom() {
     return any();
   }
-  if (a == top()) {
+  if a == top() {
     return a;
   }
   return konst(1 - a as i32);
 }
 
 function phi_value(wk: Walk, pos: i32, ins: ssa.SInst): i64 {
-  if (wk.stale[pos]) {
+  if wk.stale[pos] {
     return any();
   }
   let out = none();
   let j = 0;
   let first = wk.edge_at[pos];
-  while (j < ins.args.len() && first + j < wk.edge_at[pos + 1]) {
-    if (wk.edges[first + j]) {
+  while j < ins.args.len() && first + j < wk.edge_at[pos + 1] {
+    if wk.edges[first + j] {
       out = join(out, wk.vals[ins.args[j]]);
     }
     j += 1;
@@ -1070,13 +1070,13 @@ function phi_value(wk: Walk, pos: i32, ins: ssa.SInst): i64 {
 
 function select_value(wk: Walk, ins: ssa.SInst): i64 {
   let c = wk.vals[ins.args[0]];
-  if (c == top()) {
+  if c == top() {
     return none();
   }
-  if (c == bottom()) {
+  if c == bottom() {
     return join(wk.vals[ins.args[1]], wk.vals[ins.args[2]]);
   }
-  if (c as i32 != 0) {
+  if c as i32 != 0 {
     return wk.vals[ins.args[1]];
   }
   return wk.vals[ins.args[2]];
@@ -1084,23 +1084,23 @@ function select_value(wk: Walk, ins: ssa.SInst): i64 {
 
 function semantic_value(ctx: Ctx, w: World, wk: Walk, ins: ssa.SInst): i64 {
   let k = ins.kind_tag;
-  if (k == ssasem.record_get()) {
+  if k == ssasem.record_get() {
     let fk = wk.keys[ins.result];
-    if (fk < 0) {
+    if fk < 0 {
       return any();
     }
     return w.fields[fk];
   }
-  if (k == ssasem.variant_is()) {
+  if k == ssasem.variant_is() {
     let vk = wk.keys[ins.result];
-    return if (vk < 0) { any() } else { test_value(w, vk, ctx.u.variant_first[vk]) };
+    return if vk < 0 { any() } else { test_value(w, vk, ctx.u.variant_first[vk]) };
   }
-  if (k == ssasem.call()) {
+  if k == ssasem.call() {
     return call_value(wk, w, ins);
   }
-  if (k == ssasem.length()) {
+  if k == ssasem.length() {
     let r = wk.keys[ins.result];
-    if (r >= 0 && !w.inhabited[r]) {
+    if r >= 0 && !w.inhabited[r] {
       return konst(0);
     }
   }
@@ -1111,13 +1111,13 @@ function semantic_value(ctx: Ctx, w: World, wk: Walk, ins: ssa.SInst): i64 {
 // `first`. It has no value while the enum can still get its first variant: a 0
 // now and a 1 later would join to an unknown answer.
 function test_value(w: World, vk: i32, first: i32): i64 {
-  if (w.kinds[first] == 0 && !w.sealed) {
+  if w.kinds[first] == 0 && !w.sealed {
     return none();
   }
-  if (!w.built[vk]) {
+  if !w.built[vk] {
     return konst(0);
   }
-  return if (w.kinds[first] == 1) { konst(1) } else { any() };
+  return if w.kinds[first] == 1 { konst(1) } else { any() };
 }
 
 // `w` after no walk can build the first variant of an enum: each test of such
@@ -1125,7 +1125,7 @@ function test_value(w: World, vk: i32, first: i32): i64 {
 function sealed(ctx: Ctx, w: World): World {
   w = World { ...w, sealed: true };
   for vk in 0..w.built.len() {
-    if (w.kinds[ctx.u.variant_first[vk]] == 0) {
+    if w.kinds[ctx.u.variant_first[vk]] == 0 {
       w = reread(w, ctx.vtesters[vk]);
     }
   }
@@ -1134,7 +1134,7 @@ function sealed(ctx: Ctx, w: World): World {
 
 function call_value(wk: Walk, w: World, ins: ssa.SInst): i64 {
   let g = wk.keys[ins.result];
-  if (g < 0) {
+  if g < 0 {
     return any();
   }
   return w.rets[g];
@@ -1143,17 +1143,17 @@ function call_value(wk: Walk, w: World, ins: ssa.SInst): i64 {
 function binary(f: ssasem.Func, wk: Walk, ins: ssa.SInst): i64 {
   let a = wk.vals[ins.args[0]];
   let b = wk.vals[ins.args[1]];
-  if (a == bottom() || b == bottom()) {
+  if a == bottom() || b == bottom() {
     return any();
   }
-  if (a == top() || b == top()) {
+  if a == top() || b == top() {
     return none();
   }
   let t = f.values[ins.args[0]];
-  if (!comparable(t, f.values[ins.args[1]])) {
+  if !comparable(t, f.values[ins.args[1]]) {
     return any();
   }
-  if (ssasem.is_i32(t) && (ins.op == ast.AddOp || ins.op == ast.SubOp)) {
+  if ssasem.is_i32(t) && (ins.op == ast.AddOp || ins.op == ast.SubOp) {
     return summed(ins.op, a, b);
   }
   return compared(ins.op, a as i32, b as i32, ssasem.is_i32(t));
@@ -1161,35 +1161,35 @@ function binary(f: ssasem.Func, wk: Walk, ins: ssa.SInst): i64 {
 
 function summed(op: ast.Operator, x: i64, y: i64): i64 {
   let r = x + y;
-  if (op == ast.SubOp) {
+  if op == ast.SubOp {
     r = x - y;
   }
-  if (r < (-2147483647 - 1) as i64 || r > 2147483647 as i64) {
+  if r < (-2147483647 - 1) as i64 || r > 2147483647 as i64 {
     return any();
   }
   return konst(r as i32);
 }
 
 function compared(op: ast.Operator, x: i32, y: i32, ordered: bool): i64 {
-  if (op == ast.EqOp) {
+  if op == ast.EqOp {
     return truth(x == y);
   }
-  if (op == ast.NeOp) {
+  if op == ast.NeOp {
     return truth(x != y);
   }
-  if (!ordered) {
+  if !ordered {
     return any();
   }
-  if (op == ast.LtOp) {
+  if op == ast.LtOp {
     return truth(x < y);
   }
-  if (op == ast.LeOp) {
+  if op == ast.LeOp {
     return truth(x <= y);
   }
-  if (op == ast.GtOp) {
+  if op == ast.GtOp {
     return truth(x > y);
   }
-  return if (op == ast.GeOp) { truth(x >= y) } else { any() };
+  return if op == ast.GeOp { truth(x >= y) } else { any() };
 }
 
 function comparable(a: typeinfo.Type, b: typeinfo.Type): bool {
@@ -1197,7 +1197,7 @@ function comparable(a: typeinfo.Type, b: typeinfo.Type): bool {
 }
 
 function truth(b: bool): i64 {
-  if (b) {
+  if b {
     return konst(1);
   }
   return konst(0);
@@ -1209,14 +1209,14 @@ function absorb_resumed(ctx: Ctx, w: World, i: i32, wk: Walk): World {
   w = waited(w, i, wk);
   let done = __alloc_bool(f.graph.blocks.len());
   for pos in wk.again {
-    if (!done[pos]) {
+    if !done[pos] {
       done = done.with(pos, true);
       w = absorb_block(ctx, w, f, i, wk, pos, 0);
     }
   }
   let k = 0;
-  while (k < wk.went_on.len()) {
-    if (!done[wk.went_on[k]]) {
+  while k < wk.went_on.len() {
+    if !done[wk.went_on[k]] {
       w = absorb_block(ctx, w, f, i, wk, wk.went_on[k], wk.went_on[k + 1]);
     }
     k += 2;
@@ -1228,7 +1228,7 @@ function absorb(ctx: Ctx, w: World, i: i32, wk: Walk): World {
   let f = ctx.funcs[i];
   w = waited(w, i, wk);
   for pos in 0..f.graph.blocks.len() {
-    if (wk.exec[pos]) {
+    if wk.exec[pos] {
       w = absorb_block(ctx, w, f, i, wk, pos, 0);
     }
   }
@@ -1252,13 +1252,13 @@ function waited(w: World, i: i32, wk: Walk): World {
 function absorb_block(ctx: Ctx, w: World, f: ssasem.Func, i: i32, wk: Walk, pos: i32, from: i32): World {
   let b = f.graph.blocks[pos];
   let n = b.insts.len();
-  if (wk.cut[pos] >= 0 && wk.cut[pos] < n) {
+  if wk.cut[pos] >= 0 && wk.cut[pos] < n {
     n = wk.cut[pos];
   }
   for k in from..n {
     w = absorb_inst(ctx, w, i, wk, pos, b.insts[k]);
   }
-  if (wk.cut[pos] < 0 && b.term.kind_tag == ssa.RetTerm) {
+  if wk.cut[pos] < 0 && b.term.kind_tag == ssa.RetTerm {
     w = returned(ctx, w, i, wk, b.term.value);
   }
   return w;
@@ -1266,38 +1266,38 @@ function absorb_block(ctx: Ctx, w: World, f: ssasem.Func, i: i32, wk: Walk, pos:
 
 function returned(ctx: Ctx, w: World, i: i32, wk: Walk, value: i32): World {
   let r = any();
-  if (tracked(ctx.funcs[i].result) && value >= 0) {
+  if tracked(ctx.funcs[i].result) && value >= 0 {
     r = wk.vals[value];
   }
   let next = join(w.rets[i], r);
-  if (next == w.rets[i]) {
+  if next == w.rets[i] {
     return w;
   }
   let first = w.rets[i] == top();
   w = World { ...w, rets: w.rets.with(i, next) };
-  return if (first) { woken(w, ctx.callers[i]) } else { reread(w, ctx.callers[i]) };
+  return if first { woken(w, ctx.callers[i]) } else { reread(w, ctx.callers[i]) };
 }
 
 function absorb_inst(ctx: Ctx, w: World, i: i32, wk: Walk, pos: i32, ins: ssa.SInst): World {
-  if (ins.str.len() > 0) {
+  if ins.str.len() > 0 {
     let nm = ctx.names[i];
     let at = nm.first[ins.result];
     for k in 0..nm.count[ins.result] {
       w = reached(w, nm.targets[at + k]);
     }
   }
-  if (ins.kind_tag == ssasem.record_get()) {
+  if ins.kind_tag == ssasem.record_get() {
     return read_field(w, i, wk, pos, ins);
   }
-  if (ins.kind_tag == ssasem.record_new()) {
+  if ins.kind_tag == ssasem.record_new() {
     return built_record(ctx, w, wk.keys[ins.result], wk, ins.args, 0);
   }
-  if (ins.kind_tag == ssasem.closure_new()) {
+  if ins.kind_tag == ssasem.closure_new() {
     return built_record(ctx, w, wk.keys[ins.result], wk, ins.args, 1);
   }
-  if (ins.kind_tag == ssasem.variant_new() || ins.kind_tag == ssasem.variant_up()) {
+  if ins.kind_tag == ssasem.variant_new() || ins.kind_tag == ssasem.variant_up() {
     let vk = wk.keys[ins.result];
-    if (vk >= 0 && !w.built[vk]) {
+    if vk >= 0 && !w.built[vk] {
       return built_variant(ctx, w, vk);
     }
   }
@@ -1308,9 +1308,9 @@ function absorb_inst(ctx: Ctx, w: World, i: i32, wk: Walk, pos: i32, ins: ssa.SI
 // was the only one built, and for each variant when no one was.
 function built_variant(ctx: Ctx, w: World, vk: i32): World {
   let first = ctx.u.variant_first[vk];
-  if (w.kinds[first] <= 1) {
+  if w.kinds[first] <= 1 {
     for j in first..ctx.u.variant_last[vk] + 1 {
-      if (j != vk && (w.kinds[first] == 0 || w.built[j])) {
+      if j != vk && (w.kinds[first] == 0 || w.built[j]) {
         w = reread(w, ctx.vtesters[j]);
       }
     }
@@ -1322,32 +1322,32 @@ function built_variant(ctx: Ctx, w: World, vk: i32): World {
 // record that the absorb published since then can give it a different value.
 function read_field(w: World, i: i32, wk: Walk, pos: i32, ins: ssa.SInst): World {
   let fk = wk.keys[ins.result];
-  if (fk < 0) {
+  if fk < 0 {
     return w;
   }
-  if (!w.read[fk]) {
+  if !w.read[fk] {
     w = World { ...w, read: w.read.with(fk, true) };
   }
   let had = wk.vals[ins.result];
-  return if (join(had, w.fields[fk]) == had) { w } else { unread_at(w, i, pos) };
+  return if join(had, w.fields[fk]) == had { w } else { unread_at(w, i, pos) };
 }
 
 function built_record(ctx: Ctx, w: World, r: i32, wk: Walk, args: i32[], first: i32): World {
-  if (r < 0) {
+  if r < 0 {
     return w;
   }
-  if (!w.inhabited[r]) {
+  if !w.inhabited[r] {
     w = woken(reread(World { ...w, inhabited: w.inhabited.with(r, true) }, ctx.counters[r]), w.waiters[r]);
   }
   let at = ctx.u.rec_fields[r];
   let k = 0;
-  while (k < args.len() && first + k < at.len()) {
+  while k < args.len() && first + k < at.len() {
     let fk = at[first + k];
-    if (fk >= 0) {
+    if fk >= 0 {
       let next = join(w.fields[fk], wk.vals[args[k]]);
-      if (next != w.fields[fk]) {
+      if next != w.fields[fk] {
         w = World { ...w, fields: w.fields.with(fk, next) };
-        if (w.read[fk]) {
+        if w.read[fk] {
           w = reread(w, ctx.freaders[fk]);
         }
       }
@@ -1362,7 +1362,7 @@ struct Rewritten { f: ssasem.Func, changed: bool }
 function fresh_block_id(g: ssa.SFunc): i32 {
   let dead = 0;
   for b in g.blocks {
-    if (b.id >= dead) {
+    if b.id >= dead {
       dead = b.id + 1;
     }
   }
@@ -1373,15 +1373,15 @@ function fresh_block_id(g: ssa.SFunc): i32 {
 // walk decided, and whether it changed.
 function block_rewrite(b: ssa.SBlock, wk: Walk, pos: i32, dead: i32): (ssa.SBlock, bool) {
   let cut: i32 = -1;
-  if (wk.exec[pos]) {
+  if wk.exec[pos] {
     cut = wk.cut[pos];
   }
-  if (cut >= 0 && (cut < b.insts.len() || b.term.kind_tag != ssa.UnreachableTerm)) {
+  if cut >= 0 && (cut < b.insts.len() || b.term.kind_tag != ssa.UnreachableTerm) {
     return (ssa.SBlock { ...b, insts: b.insts.truncate(cut), term: ssa.t_unreachable() }, true);
   }
-  if (wk.exec[pos] && b.term.kind_tag == ssa.BrIfTerm) {
+  if wk.exec[pos] && b.term.kind_tag == ssa.BrIfTerm {
     let t = decided(b.term, wk.vals[b.term.cond], dead);
-    if (t.kind_tag != ssa.BrIfTerm || t.t != b.term.t || t.f != b.term.f) {
+    if t.kind_tag != ssa.BrIfTerm || t.t != b.term.t || t.f != b.term.f {
       return (ssa.SBlock { ...b, term: t }, true);
     }
   }
@@ -1395,12 +1395,12 @@ function rewritten(f: ssasem.Func, wk: Walk): Rewritten {
   let changed = false;
   for pos in 0..g.blocks.len() {
     let (b, moved) = block_rewrite(g.blocks[pos], wk, pos, dead);
-    if (moved) {
+    if moved {
       blocks = blocks.with(pos, b);
       changed = true;
     }
   }
-  if (!changed) {
+  if !changed {
     return Rewritten { f: f, changed: false };
   }
   blocks = blocks.append(ssa.SBlock { id: dead, insts: [], term: ssa.t_unreachable(), preds: [] });
@@ -1410,13 +1410,13 @@ function rewritten(f: ssasem.Func, wk: Walk): Rewritten {
 }
 
 function decided(t: ssa.STerm, c: i64, dead: i32): ssa.STerm {
-  if (c == top()) {
+  if c == top() {
     return ssa.t_unreachable();
   }
-  if (c == bottom() || t.t == t.f) {
+  if c == bottom() || t.t == t.f {
     return t;
   }
-  if (c as i32 == 0) {
+  if c as i32 == 0 {
     return ssa.STerm { ...t, t: dead };
   }
   return ssa.STerm { ...t, f: dead };

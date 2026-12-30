@@ -7,7 +7,7 @@ pub enum Mode { Value, Borrow, Counted }
 
 // The digit of a mode in the dumps and in the digest of the certifier memo.
 pub function digit(m: Mode): i32 {
-  return match (m) {
+  return match m {
     Value => 1,
     Borrow => 2,
     Counted => 3,

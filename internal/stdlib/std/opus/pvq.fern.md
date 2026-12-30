@@ -71,7 +71,7 @@ import "std/opus/range";
 ```fern
 <<counts>>=
 pub function u(n: i32, k: i32): u32 {
-  if (n <= k) {
+  if n <= k {
     return pvq_table.DATA[pvq_table.ROW[n] + k];
   }
   return pvq_table.DATA[pvq_table.ROW[k] + n];
@@ -83,14 +83,14 @@ pub function v(n: i32, k: i32): u32 {
 }
 
 function magnitude(x: i32): i32 {
-  if (x < 0) {
+  if x < 0 {
     return -x;
   }
   return x;
 }
 
 function signed(x: i32, negative: bool): i32 {
-  if (negative) {
+  if negative {
     return 0 - x;
   }
   return x;
@@ -108,15 +108,15 @@ pub function index(y: [i32]): u32 {
   let n = y.len();
   let j = n - 1;
   let i = 0u32;
-  if (y[j] < 0) {
+  if y[j] < 0 {
     i = 1u32;
   }
   let k = magnitude(y[j]);
-  while (j > 0) {
+  while j > 0 {
     j -= 1;
     i += u(n - j, k);
     k += magnitude(y[j]);
-    if (y[j] < 0) {
+    if y[j] < 0 {
       i += u(n - j, k + 1);
     }
   }
@@ -142,7 +142,7 @@ struct Step { index: u32, left: i32, negative: bool }
 function search(start: i32, dims: i32, index: u32): (i32, u32) {
   let left = start;
   let p = u(left, dims);
-  while (p > index) {
+  while p > index {
     left -= 1;
     p = u(left, dims);
   }
@@ -155,24 +155,24 @@ function front(dims: i32, k: i32, index: u32): Step {
   let i = index;
   let start = k - 1;
   let negative = false;
-  if (k >= dims) {
+  if k >= dims {
     let p = u(dims, k + 1);
     negative = i >= p;
-    if (negative) {
+    if negative {
       i -= p;
     }
     start = k;
-    if (u(dims, dims) > i) {
+    if u(dims, dims) > i {
       start = dims - 1;
     }
   } else {
     let p = u(k, dims);
     let q = u(k + 1, dims);
-    if (p <= i && i < q) {
+    if p <= i && i < q {
       return Step { index: i - p, left: k, negative: false };
     }
     negative = i >= q;
-    if (negative) {
+    if negative {
       i -= q;
     }
   }
@@ -197,12 +197,12 @@ pub function codeword(n: i32, k: i32, index: u32): (i32[], i32) {
   }
   let p2 = (2 * left + 1) as u32;
   let negative2 = i >= p2;
-  if (negative2) {
+  if negative2 {
     i -= p2;
   }
   let before2 = left;
   left = (i + 1u32 >> 1u32) as i32;
-  if (left > 0) {
+  if left > 0 {
     i -= (2 * left - 1) as u32;
   }
   let a = signed(before2 - left, negative2);

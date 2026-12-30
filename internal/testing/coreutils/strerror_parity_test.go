@@ -12,7 +12,7 @@ import (
 
 var (
 	gnuFernHelper = regexp.MustCompile(
-		`(?m)^pub function (\w+)_text\(\): string \{\s*\n\s*if \(target_os\(\) == "darwin"\) \{\s*\n\s*return "([^"]*)";\s*\n\s*\}\s*\n\s*return "([^"]*)";\s*\n\}`)
+		`(?m)^pub function (\w+)_text\(\): string \{\s*\n\s*if target_os\(\) == "darwin" \{\s*\n\s*return "([^"]*)";\s*\n\s*\}\s*\n\s*return "([^"]*)";\s*\n\}`)
 	gnuFernHelperDecl = regexp.MustCompile(`(?m)^pub function \w+_text\(\): string \{`)
 )
 

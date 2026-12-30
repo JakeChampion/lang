@@ -27,7 +27,7 @@ function drained(own d: engine.Deck): (i32[], i32, engine.Deck) {
   let all: i32[] = [];
   let parts = 0;
   let deck = d;
-  while (!deck.done && parts < 100000) {
+  while !deck.done && parts < 100000 {
     let (next, part) = deck.pull();
     deck = next;
     for v in part {
@@ -39,11 +39,11 @@ function drained(own d: engine.Deck): (i32[], i32, engine.Deck) {
 }
 
 function same(a: i32[], b: i32[]): bool {
-  if (a.len() != b.len()) {
+  if a.len() != b.len() {
     return false;
   }
   for i in 0..a.len() {
-    if (a[i] != b[i]) {
+    if a[i] != b[i] {
       return false;
     }
   }
@@ -95,7 +95,7 @@ function test_seek(): test.TestOutcome {
     // The part is the sound of the file from the frame that the deck is at.
     let right = part.len() > 0;
     for i in 0..part.len() {
-      if (part[i] != samples[at as i32 * 2 + i]) {
+      if part[i] != samples[at as i32 * 2 + i] {
         right = false;
       }
     }
@@ -126,7 +126,7 @@ function streamed(file: u8[], window: i32): Option[Streamed] {
   let most = 0;
   let deck = d;
   let parts = 0;
-  while (!deck.done && parts < 100000) {
+  while !deck.done && parts < 100000 {
     let (next, part) = deck.pull();
     deck = next;
     most = most.max(deck.bytes.len());
@@ -263,7 +263,7 @@ function played(file: u8[]): string {
   let (all, parts, end) = drained(deck);
   let loud = 0;
   for v in all {
-    if (v > 1000 || v < -1000) {
+    if v > 1000 || v < -1000 {
       loud += 1;
     }
   }
@@ -317,15 +317,15 @@ function test_chained_opus(): test.TestOutcome {
   let Some(deck) = engine.open(bytes) else {
     return test.fail("chained file");
   };
-  if (deck.channels != 2 || deck.total != 54000i64) {
+  if deck.channels != 2 || deck.total != 54000i64 {
     return test.fail("chain format and duration");
   }
   let (samples, _, end) = drained(deck);
-  if (samples.len() != 108000 || end.at != 54000i64) {
+  if samples.len() != 108000 || end.at != 54000i64 {
     return test.fail("chain sample count and final position");
   }
   for i in 0..reference.len() {
-    if (samples[2 * i] != reference[i] || samples[2 * i + 1] != reference[i]) {
+    if samples[2 * i] != reference[i] || samples[2 * i + 1] != reference[i] {
       return test.fail("mono link maps to both channels");
     }
   }

@@ -159,7 +159,7 @@ function test_markdown(): test.TestOutcome {
 }
 
 function told(p: Option[store.Paper]): string {
-  return match (p) {
+  return match p {
     Some(f) => f.name + "=" + f.text,
     None => "none",
   };
@@ -195,7 +195,7 @@ function all_of(d: string): string {
 }
 
 function why(text: string): string {
-  return match (store.copy_of(text)) {
+  return match store.copy_of(text) {
     Ok(_) => "a copy",
     Err(why) => why,
   };

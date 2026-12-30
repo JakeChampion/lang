@@ -29,7 +29,7 @@ function st_comment(): i32 {
 }
 
 function kind_code(k: Kind): i32 {
-  match (k) {
+  match k {
     Round => {
       return 0;
     },
@@ -46,7 +46,7 @@ function kind_code(k: Kind): i32 {
 }
 
 function kind_name(k: Kind): string {
-  match (k) {
+  match k {
     Round => {
       return "()";
     },
@@ -63,39 +63,39 @@ function kind_name(k: Kind): string {
 }
 
 function opener_of(b: i32): Option[Kind] {
-  if (b == 40) {
+  if b == 40 {
     return Some(Round);
   }
-  if (b == 91) {
+  if b == 91 {
     return Some(Square);
   }
-  if (b == 123) {
+  if b == 123 {
     return Some(Curly);
   }
-  if (b == 60) {
+  if b == 60 {
     return Some(Angle);
   }
   return None;
 }
 
 function closer_of(b: i32): Option[Kind] {
-  if (b == 41) {
+  if b == 41 {
     return Some(Round);
   }
-  if (b == 93) {
+  if b == 93 {
     return Some(Square);
   }
-  if (b == 125) {
+  if b == 125 {
     return Some(Curly);
   }
-  if (b == 62) {
+  if b == 62 {
     return Some(Angle);
   }
   return None;
 }
 
 function verdict_code(v: Verdict): i32 {
-  match (v) {
+  match v {
     Balanced => {
       return 0;
     },
@@ -115,7 +115,7 @@ function verdict_code(v: Verdict): i32 {
 }
 
 function verdict_pos(v: Verdict): i32 {
-  match (v) {
+  match v {
     Balanced => {
       return -1;
     },
@@ -135,7 +135,7 @@ function verdict_pos(v: Verdict): i32 {
 }
 
 function verdict_text(v: Verdict): string {
-  match (v) {
+  match v {
     Balanced => {
       return "balanced";
     },
@@ -164,54 +164,54 @@ function analyze(src: string): Report {
   let i = 0;
   let n = src.len();
 
-  while (i < n) {
+  while i < n {
     let b = src[i] as i32;
 
-    if (mode == st_comment()) {
-      if (b == 10) {
+    if mode == st_comment() {
+      if b == 10 {
         mode = st_text();
       }
       i += 1;
       continue;
     }
 
-    if (mode == st_string()) {
-      if (b == 92) {
+    if mode == st_string() {
+      if b == 92 {
         i += 2;
         continue;
       }
-      if (b == 34) {
+      if b == 34 {
         mode = st_text();
       }
       i += 1;
       continue;
     }
 
-    if (b == 34) {
+    if b == 34 {
       mode = st_string();
       str_start = i;
       i += 1;
       continue;
     }
 
-    if (b == 47 && i + 1 < n && src[i + 1] as i32 == 47) {
+    if b == 47 && i + 1 < n && src[i + 1] as i32 == 47 {
       mode = st_comment();
       i += 2;
       continue;
     }
 
-    match (opener_of(b)) {
+    match opener_of(b) {
       Some(k) => {
         stack = stack.append(Frame { kind: k, pos: i });
         opens += 1;
-        if (stack.len() > max_depth) {
+        if stack.len() > max_depth {
           max_depth = stack.len();
         }
       },
       None => {
-        match (closer_of(b)) {
+        match closer_of(b) {
           Some(k) => {
-            match (array.last(stack)) {
+            match array.last(stack) {
               None => {
                 return Report {
                   verdict: Unexpected(i),
@@ -220,7 +220,7 @@ function analyze(src: string): Report {
                 };
               },
               Some(top) => {
-                if (kind_code(top.kind) != kind_code(k)) {
+                if kind_code(top.kind) != kind_code(k) {
                   return Report {
                     verdict: Mismatched(i, top.pos),
                     max_depth: max_depth,
@@ -238,14 +238,14 @@ function analyze(src: string): Report {
     i += 1;
   }
 
-  if (mode == st_string()) {
+  if mode == st_string() {
     return Report {
       verdict: Verdict.Unterminated(str_start),
       max_depth: max_depth,
       opens: opens,
     };
   }
-  if (stack.len() > 0) {
+  if stack.len() > 0 {
     return Report {
       verdict: Unclosed(stack[0].pos),
       max_depth: max_depth,
@@ -293,7 +293,7 @@ function test_corpus_is_balanced(): test.TestOutcome {
   let xs = balanced_corpus();
   for i in 0..xs.len() {
     let r = analyze(xs[i]);
-    if (verdict_code(r.verdict) != 0) {
+    if verdict_code(r.verdict) != 0 {
       return test.fail("expected balanced for input " + i.to_string()
         + ": " + verdict_text(r.verdict));
     }
@@ -306,7 +306,7 @@ function test_concatenation_is_closed(): test.TestOutcome {
   for i in 0..xs.len() {
     for j in 0..xs.len() {
       let joined = xs[i] + "\n" + xs[j];
-      if (!is_balanced(joined)) {
+      if !is_balanced(joined) {
         return test.fail("concat of " + i.to_string() + " and "
           + j.to_string() + " is not balanced: "
           + verdict_text(check(joined)));
@@ -325,11 +325,11 @@ function test_wrapping_lifts_depth(): test.TestOutcome {
     for k in 0..opens.len() {
       let wrapped = opens[k] + "\n" + xs[i] + "\n" + closes[k];
       let outer = analyze(wrapped);
-      if (verdict_code(outer.verdict) != 0) {
+      if verdict_code(outer.verdict) != 0 {
         return test.fail("wrapping input " + i.to_string() + " in "
           + opens[k] + " broke it: " + verdict_text(outer.verdict));
       }
-      if (outer.max_depth != inner.max_depth + 1) {
+      if outer.max_depth != inner.max_depth + 1 {
         return test.fail("wrapping input " + i.to_string()
           + " should lift depth to "
           + (inner.max_depth + 1).to_string() + ", got "
@@ -346,12 +346,12 @@ function test_broken_inputs_are_refused(): test.TestOutcome {
   let want_pos: i32[] = [0, 1, 0, 2, 2];
   for i in 0..xs.len() {
     let v = check(xs[i]);
-    if (verdict_code(v) != want_code[i]) {
+    if verdict_code(v) != want_code[i] {
       return test.fail("input " + i.to_string() + ": wanted code "
         + want_code[i].to_string() + ", got "
         + verdict_code(v).to_string() + " (" + verdict_text(v) + ")");
     }
-    if (verdict_pos(v) != want_pos[i]) {
+    if verdict_pos(v) != want_pos[i] {
       return test.fail("input " + i.to_string() + ": wanted pos "
         + want_pos[i].to_string() + ", got "
         + verdict_pos(v).to_string());
@@ -361,16 +361,16 @@ function test_broken_inputs_are_refused(): test.TestOutcome {
 }
 
 function test_quoting_suppresses_brackets(): test.TestOutcome {
-  if (!is_balanced("\"([{\"")) {
+  if !is_balanced("\"([{\"") {
     return test.fail("brackets inside a string literal should be inert");
   }
-  if (is_balanced("([{")) {
+  if is_balanced("([{") {
     return test.fail("the same brackets unquoted must be refused");
   }
-  if (!is_balanced("// ([{\n")) {
+  if !is_balanced("// ([{\n") {
     return test.fail("brackets inside a line comment should be inert");
   }
-  if (!is_balanced("\"\\\"([\"")) {
+  if !is_balanced("\"\\\"([\"") {
     return test.fail("an escaped quote must not end the literal");
   }
   return test.pass();
@@ -386,14 +386,14 @@ function test_deep_nesting_reaches_depth(): test.TestOutcome {
     s += ")";
   }
   let r = analyze(s);
-  if (verdict_code(r.verdict) != 0) {
+  if verdict_code(r.verdict) != 0 {
     return test.fail("deep nest not balanced: " + verdict_text(r.verdict));
   }
-  if (r.max_depth != depth) {
+  if r.max_depth != depth {
     return test.fail("wanted depth " + depth.to_string() + ", got "
       + r.max_depth.to_string());
   }
-  if (r.opens != depth) {
+  if r.opens != depth {
     return test.fail("wanted " + depth.to_string() + " opens, got "
       + r.opens.to_string());
   }
@@ -401,16 +401,16 @@ function test_deep_nesting_reaches_depth(): test.TestOutcome {
 }
 
 function test_counting_is_not_enough(): test.TestOutcome {
-  if (is_balanced("([)]")) {
+  if is_balanced("([)]") {
     return test.fail("interleaved brackets must be refused");
   }
-  if (is_balanced("{<}>")) {
+  if is_balanced("{<}>") {
     return test.fail("interleaved brackets must be refused");
   }
-  if (!is_balanced("([])")) {
+  if !is_balanced("([])") {
     return test.fail("properly nested brackets must be accepted");
   }
-  if (is_balanced("a < b")) {
+  if is_balanced("a < b") {
     return test.fail("a bare < must count as an unclosed opener");
   }
   return test.pass();

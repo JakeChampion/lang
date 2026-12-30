@@ -53,20 +53,20 @@ Return an empty or single-chunk input directly. Start a collection buffer once a
 <<4 pub function read_all_bytes(r: Reader): Result[u8[], IoError]>>=
 pub function read_all_bytes(r: Reader): Result[u8[], IoError] {
   let first = r.read_chunk_bytes(4096)?;
-  if (first.len() == 0) {
+  if first.len() == 0 {
     return Ok(first);
   }
   let second = r.read_chunk_bytes(4096)?;
-  if (second.len() == 0) {
+  if second.len() == 0 {
     return Ok(first);
   }
   let b = buf_new(first.len() + second.len());
   buf_push_bytes_range(b, first, 0, first.len());
   buf_push_bytes_range(b, second, 0, second.len());
-  while (true) {
-    match (r.read_chunk_bytes(4096)) {
+  while true {
+    match r.read_chunk_bytes(4096) {
       Ok(chunk) => {
-        if (chunk.len() == 0) {
+        if chunk.len() == 0 {
           break;
         }
         buf_push_bytes_range(b, chunk, 0, chunk.len());
@@ -97,7 +97,7 @@ pub function read_all_stdin_bytes(): Result[u8[], IoError] {
 }
 
 pub function read_input_bytes(path: string): Result[u8[], IoError] {
-  if (path == "-" || path == "") {
+  if path == "-" || path == "" {
     return read_all_stdin_bytes();
   }
   return read_file_bytes(path);
@@ -106,10 +106,10 @@ pub function read_input_bytes(path: string): Result[u8[], IoError] {
 pub function read_line(r: Reader): Result[Option[string], IoError] {
   let b = buf_new(128);
   let more = true;
-  while (more) {
-    match (r.read_chunk_bytes(1)) {
+  while more {
+    match r.read_chunk_bytes(1) {
       Ok(byte) => {
-        if (byte.len() == 0) {
+        if byte.len() == 0 {
           more = false;
         } else {
           buf_push_byte(b, byte[0] as i32);
@@ -122,13 +122,13 @@ pub function read_line(r: Reader): Result[Option[string], IoError] {
       }
     }
   }
-  if (buf_len(b) == 0) {
+  if buf_len(b) == 0 {
     buf_free(b);
     return Ok(None);
   }
   let bytes = buf_take_bytes(b);
   buf_free(b);
-  match (utf8.from_bytes(bytes)) {
+  match utf8.from_bytes(bytes) {
     Ok(line) => {
       return Ok(Some(line));
     },
@@ -140,14 +140,14 @@ pub function read_line(r: Reader): Result[Option[string], IoError] {
 
 pub function read_all_stdin(): Result[string, IoError] {
   let bytes = read_all_stdin_bytes()?;
-  return match (utf8.from_bytes(bytes)) {
+  return match utf8.from_bytes(bytes) {
     Ok(text) => Ok(text),
     Err(_) => Err(InvalidUtf8("stdin")),
   };
 }
 
 pub function read_input(path: string): Result[string, IoError] {
-  if (path == "-" || path == "") {
+  if path == "-" || path == "" {
     return read_all_stdin();
   }
   return read_file(path);
@@ -162,29 +162,29 @@ A read of a pipe or a socket can return fewer bytes than it asks for. Such a rea
 <<6a pub function read_up_to(r: Reader, n: i32): Result[u8[], IoError]>>=
 /// Reads `n` bytes, or fewer when the input ends first.
 pub function read_up_to(r: Reader, n: i32): Result[u8[], IoError] {
-  if (n <= 0) {
+  if n <= 0 {
     return Ok([]);
   }
   let first = r.read_chunk_bytes(n)?;
   let got = first.len();
-  if (got == n || got == 0) {
+  if got == n || got == 0 {
     return Ok(first);
   }
   let part = got;
   let out = first;
-  while (got < n) {
-    let chunk = r.read_chunk_bytes(if (n - got < part) { n - got } else { part })?;
-    if (chunk.len() == 0) {
+  while got < n {
+    let chunk = r.read_chunk_bytes(if n - got < part { n - got } else { part })?;
+    if chunk.len() == 0 {
       return Ok(out.truncate(got));
     }
-    if (out.len() < n) {
+    if out.len() < n {
       out = __bytes_into(__alloc_u8(n), 0, out, 0, got);
     }
     out = __bytes_into(out, got, chunk, 0, chunk.len());
     got += chunk.len();
-    if (part < 4096) {
+    if part < 4096 {
       part = chunk.len() * 2;
-      if (part > 4096) {
+      if part > 4096 {
         part = 4096;
       }
     }
@@ -203,7 +203,7 @@ pub struct TempFile { path: string, file: Writer }
 
 function __has_separator(prefix: string): bool {
   for b in prefix.bytes() {
-    if (b == 47 as u8) {
+    if b == 47 as u8 {
       return true;
     }
   }
@@ -214,20 +214,20 @@ function __has_separator(prefix: string): bool {
 // relative to the handle, so no path of the directory resolves a second time.
 // The path of the result is the name of the entry in that directory.
 pub function temp_file_in(dir: Dir, prefix: string): Result[TempFile, IoError] {
-  if (__has_separator(prefix)) {
+  if __has_separator(prefix) {
     return Err(Other(prefix, "Invalid argument", 22));
   }
   let tries = 0;
-  while (tries < 64) {
+  while tries < 64 {
     let name = prefix + "-" + __hex_name(random_bytes(8));
     // Bit 1 creates the file, bit 4 refuses a name that exists, and bit 1024
     // gives the new file mode 0600.
-    match (dir.open_writer_with(name, 1029)) {
+    match dir.open_writer_with(name, 1029) {
       Ok(w) => {
         return Ok(TempFile { path: name, file: w });
       },
       Err(e) => {
-        match (e) {
+        match e {
           AlreadyExists(_) => {},
           _ => {
             return Err(e);
@@ -241,18 +241,18 @@ pub function temp_file_in(dir: Dir, prefix: string): Result[TempFile, IoError] {
 }
 
 pub function temp_file(prefix: string): Result[TempFile, IoError] {
-  if (__has_separator(prefix)) {
+  if __has_separator(prefix) {
     return Err(Other(prefix, "Invalid argument", 22));
   }
   let tries = 0;
-  while (tries < 64) {
+  while tries < 64 {
     let path = temp_root() + prefix + "-" + __hex_name(random_bytes(8));
-    match (open_exclusive(path)) {
+    match open_exclusive(path) {
       Ok(w) => {
         return Ok(TempFile { path: path, file: w });
       },
       Err(e) => {
-        match (e) {
+        match e {
           AlreadyExists(_) => {},
           _ => {
             return Err(e);
@@ -272,16 +272,16 @@ pub function temp_file(prefix: string): Result[TempFile, IoError] {
 // the directory that the host gives the program, which is all that it can
 // reach.
 function temp_root(): string {
-  if (target_arch() == "wasm32") {
+  if target_arch() == "wasm32" {
     return "";
   }
-  match (env("TMPDIR")) {
+  match env("TMPDIR") {
     Some(v) => {
       let n = v.len();
-      if (n > 1 && v[n - 1] == 47 as u8) {
+      if n > 1 && v[n - 1] == 47 as u8 {
         n -= 1;
       }
-      if (n > 1 && v[0] == 47 as u8) {
+      if n > 1 && v[0] == 47 as u8 {
         return slice_unchecked(v, 0, n) + "/";
       }
       return "/tmp/";
@@ -299,7 +299,7 @@ function __hex_name(bytes: u8[]): string {
     out = out.append(__hex_digit(v >> 4));
     out = out.append(__hex_digit(v & 15));
   }
-  match (utf8.from_bytes(out)) {
+  match utf8.from_bytes(out) {
     Ok(text) => {
       return text;
     },
@@ -310,7 +310,7 @@ function __hex_name(bytes: u8[]): string {
 }
 
 function __hex_digit(d: i32): u8 {
-  if (d < 10) {
+  if d < 10 {
     return (48 + d) as u8;
   }
   return (87 + d) as u8;

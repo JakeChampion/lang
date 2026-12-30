@@ -118,7 +118,7 @@ pub enum Kind { F32, F16, Q8, Q4, Q4Least, Q6 }
 
 // The name of the type in the format.
 pub function (k: Kind) name(): string {
-  match (k) {
+  match k {
     F32 => {
       return "F32";
     },
@@ -143,7 +143,7 @@ pub function (k: Kind) name(): string {
 // The values of a block of the type, and the bytes of the block. A type
 // with no blocks has one value in its bytes.
 pub function (k: Kind) block(): (i32, i32) {
-  match (k) {
+  match k {
     F32 => {
       return (1, 4);
     },
@@ -169,29 +169,29 @@ pub function (k: Kind) block(): (i32, i32) {
 const TYPES: string[] = ["F32", "F16", "Q4_0", "Q4_1", "4", "5", "Q5_0", "Q5_1", "Q8_0", "Q8_1", "Q2_K", "Q3_K", "Q4_K", "Q5_K", "Q6_K", "Q8_K"];
 
 function type_name(number: i64): string {
-  if (number >= 0i64 && number < TYPES.len() as i64) {
+  if number >= 0i64 && number < TYPES.len() as i64 {
     return TYPES[number as i32];
   }
   return "type " + number.to_string();
 }
 
 function kind_of(number: i64): Option[Kind] {
-  if (number == 0i64) {
+  if number == 0i64 {
     return Some(F32);
   }
-  if (number == 1i64) {
+  if number == 1i64 {
     return Some(F16);
   }
-  if (number == 8i64) {
+  if number == 8i64 {
     return Some(Q8);
   }
-  if (number == 2i64) {
+  if number == 2i64 {
     return Some(Q4);
   }
-  if (number == 3i64) {
+  if number == 3i64 {
     return Some(Q4Least);
   }
-  if (number == 14i64) {
+  if number == 14i64 {
     return Some(Q6);
   }
   return None;
@@ -225,7 +225,7 @@ pub enum Error {
 }
 
 pub function (e: Error) message(): string {
-  match (e) {
+  match e {
     TooShort => {
       return "gguf: the bytes end before the end of the header";
     },
@@ -279,7 +279,7 @@ pub function (e: Entry) size(): i64 {
 // Whether `tensors` keeps the blocks of the tensor. It is a matrix of
 // Q8_0 or of Q4_0 with values.
 pub function (e: Entry) keeps_blocks(): bool {
-  match (e.kind) {
+  match e.kind {
     Q8 => {
       return e.shape.len() == 2 && e.count > 0;
     },
@@ -295,7 +295,7 @@ pub function (e: Entry) keeps_blocks(): bool {
 // Whether `tensors` makes blocks of 8 bits from the values of the tensor.
 // It is a matrix of Q4_1 or of Q6_K with values.
 pub function (e: Entry) makes_blocks(): bool {
-  match (e.kind) {
+  match e.kind {
     Q4Least => {
       return e.shape.len() == 2 && e.count > 0;
     },
@@ -311,7 +311,7 @@ pub function (e: Entry) makes_blocks(): bool {
 // The tensor of the entry for the bytes `blocks`, which `keeps_blocks`
 // keeps.
 pub function (e: Entry) kept(blocks: u8[]): tensor.Tensor {
-  match (e.kind) {
+  match e.kind {
     Q4 => {
       return tensor.of_nibbles(e.shape, blocks);
     },
@@ -348,10 +348,10 @@ Each number of the header has its low byte first. A text is a length in 8 bytes,
 // the bytes end before it. A number that an i64 does not hold gives
 // `Bad` with `part`.
 function number(bytes: [u8], at: i32, width: i32, part: string): Result[i64, Error] {
-  if (at > bytes.len() - width) {
+  if at > bytes.len() - width {
     return Err(TooShort);
   }
-  if (width == 8 && bytes[at + 7] >= 128u8) {
+  if width == 8 && bytes[at + 7] >= 128u8 {
     return Err(Bad(part));
   }
   let n = 0i64;
@@ -364,7 +364,7 @@ function number(bytes: [u8], at: i32, width: i32, part: string): Result[i64, Err
 // The number of `number` when it is from 0 to `most`.
 function small(bytes: [u8], at: i32, width: i32, most: i32, part: string): Result[i32, Error] {
   let n = number(bytes, at, width, part)?;
-  if (n > most as i64) {
+  if n > most as i64 {
     return Err(Bad(part));
   }
   return Ok(n as i32);
@@ -376,7 +376,7 @@ const MOST: i32 = 1073741824;
 // The first byte and the first byte after the text at `at`.
 function text_span(bytes: [u8], at: i32, part: string): Result[(i32, i32), Error] {
   let size = small(bytes, at, 8, MOST, part)?;
-  if (size > bytes.len() - at - 8) {
+  if size > bytes.len() - at - 8 {
     return Err(TooShort);
   }
   return Ok((at + 8, at + 8 + size));
@@ -412,13 +412,13 @@ function after_array(bytes: [u8], at: i32, depth: i32): Result[i32, Error] {
   let kind = small(bytes, at, 4, 12, "type of an array")?;
   let count = small(bytes, at + 4, 8, MOST, "length of an array")?;
   let next = at + 12;
-  if (WIDTHS[kind] > 0) {
-    if (count > (bytes.len() - next) / WIDTHS[kind]) {
+  if WIDTHS[kind] > 0 {
+    if count > (bytes.len() - next) / WIDTHS[kind] {
       return Err(TooShort);
     }
     return Ok(next + count * WIDTHS[kind]);
   }
-  if (depth >= 4) {
+  if depth >= 4 {
     return Err(Bad("array"));
   }
   for i in 0..count {
@@ -429,14 +429,14 @@ function after_array(bytes: [u8], at: i32, depth: i32): Result[i32, Error] {
 
 // The first byte after the value of the type `kind` at `at`.
 function after_value(bytes: [u8], at: i32, kind: i32, depth: i32): Result[i32, Error] {
-  if (kind == TEXT) {
+  if kind == TEXT {
     let (from, to) = text_span(bytes, at, "text")?;
     return Ok(to);
   }
-  if (kind == ARRAY) {
+  if kind == ARRAY {
     return after_array(bytes, at, depth);
   }
-  if (at > bytes.len() - WIDTHS[kind]) {
+  if at > bytes.len() - WIDTHS[kind] {
     return Err(TooShort);
   }
   return Ok(at + WIDTHS[kind]);
@@ -453,9 +453,9 @@ function fields(bytes: [u8], at: i32, count: i32): Result[(i32, i32), Error] {
   for i in 0..count {
     let (name, value) = text(bytes, next, "name of a field")?;
     let kind = small(bytes, value, 4, 12, "type of the field " + name)?;
-    if (name == "general.alignment" && kind == 4) {
+    if name == "general.alignment" && kind == 4 {
       alignment = small(bytes, value + 4, 4, 1048576, "alignment")?;
-      if (alignment == 0) {
+      if alignment == 0 {
         return Err(Bad("alignment"));
       }
     }
@@ -476,7 +476,7 @@ function shape_of(bytes: [u8], at: i32, count: i32, name: string): Result[(i32[]
   let values = 1;
   for i in 0..count {
     let extent = number(bytes, at + 8 * (count - 1 - i), 8, "shape")?;
-    if (extent > 2147483647i64 || extent != 0i64 && values as i64 > 2147483647i64 / extent) {
+    if extent > 2147483647i64 || extent != 0i64 && values as i64 > 2147483647i64 / extent {
       return Err(BadShape(name));
     }
     shape = shape.append(extent as i32);
@@ -504,10 +504,10 @@ function entry(bytes: [u8], at: i32): Result[(Entry, i32), Error] {
 // blocks, and its end is a number that an i64 holds.
 function in_blocks(e: Entry): Result[Entry, Error] {
   let (values, _) = e.kind.block();
-  if (values > 1 && (e.shape.len() == 0 || e.shape[e.shape.len() - 1] % values != 0)) {
+  if values > 1 && (e.shape.len() == 0 || e.shape[e.shape.len() - 1] % values != 0) {
     return Err(BadShape(e.name));
   }
-  if (e.start > 9223372036854775807i64 - e.size()) {
+  if e.start > 9223372036854775807i64 - e.size() {
     return Err(Outside(e.name));
   }
   return Ok(e);
@@ -517,14 +517,14 @@ function in_blocks(e: Entry): Result[Entry, Error] {
 function placed(entries: Entry[], data: i64): Result[Entry[], Error] {
   let out: Entry[] = [];
   for e in entries {
-    if (e.start > 9223372036854775807i64 - data - e.size()) {
+    if e.start > 9223372036854775807i64 - data - e.size() {
       return Err(Outside(e.name));
     }
     let moved = Entry { name: e.name, kind: e.kind, shape: e.shape, start: e.start + data, count: e.count };
     // The entries of a file are almost always in order, so the search for
     // the place starts at the end.
     let at = out.len();
-    while (at > 0 && out[at - 1].start > moved.start) {
+    while at > 0 && out[at - 1].start > moved.start {
       at -= 1;
     }
     let before: Entry[] = [];
@@ -539,13 +539,13 @@ function header_of(entries: Entry[], length: i64): Result[Header, Error] {
   let places: Map[string, i32] = Map { };
   for i in 0..entries.len() {
     let e = entries[i];
-    if (places.contains(e.name)) {
+    if places.contains(e.name) {
       return Err(Bad("name for each tensor: two tensors have the name " + e.name));
     }
-    if (e.start + e.size() > length) {
+    if e.start + e.size() > length {
       return Err(Outside(e.name));
     }
-    if (i > 0 && e.size() > 0i64 && entries[i - 1].start + entries[i - 1].size() > e.start) {
+    if i > 0 && e.size() > 0i64 && entries[i - 1].start + entries[i - 1].size() > e.start {
       return Err(Overlap(entries[i - 1].name, e.name));
     }
     places = places.insert(e.name, i);
@@ -564,14 +564,14 @@ const MOST_PARTS: i32 = 1048576;
 // The number of tensors and the number of fields, from the fixed start
 // of a file.
 function counts(bytes: [u8]): Result[(i32, i32), Error] {
-  if (bytes.len() < 4) {
+  if bytes.len() < 4 {
     return Err(TooShort);
   }
-  if (bytes[0] != 71u8 || bytes[1] != 71u8 || bytes[2] != 85u8 || bytes[3] != 70u8) {
+  if bytes[0] != 71u8 || bytes[1] != 71u8 || bytes[2] != 85u8 || bytes[3] != 70u8 {
     return Err(NotGguf);
   }
   let version = number(bytes, 4, 4, "version")?;
-  if (version != 3i64) {
+  if version != 3i64 {
     return Err(Version(version));
   }
   return Ok((small(bytes, 8, 8, MOST_PARTS, "number of tensors")?, small(bytes, 16, 8, MOST_PARTS, "number of fields")?));
@@ -710,7 +710,7 @@ function fill_six(own out: f32[], to: i32, bytes: [u8], from: i32): f32[] {
 // file in parts uses it for each part. For a type with blocks, a part is
 // a number of blocks.
 pub function fill(own out: f32[], to: i32, bytes: [u8], at: i32, count: i32, kind: Kind): f32[] {
-  match (kind) {
+  match kind {
     F32 => {
       return safetensors.fill(out, to, bytes, at, count, safetensors.F32);
     },
@@ -763,7 +763,7 @@ pub function (e: Entry) made_size(): i64 {
 pub function fill_blocks(own out: u8[], to: i32, bytes: [u8], at: i32, count: i32, kind: Kind): u8[] {
   let values = __alloc_f32(count.min(AT_ONCE));
   let done = 0;
-  while (done < count) {
+  while done < count {
     let some = (count - done).min(AT_ONCE);
     values = fill(values, 0, bytes, at + kind.size(done), some, kind);
     out = tensor.with_blocks(out, to + done / 32 * 34, values[0:some]);
@@ -778,10 +778,10 @@ pub function tensors(bytes: [u8]): Result[safetensors.Tensors, Error] {
   let all: tensor.Tensor[] = [];
   for e in h.entries {
     let start = e.start as i32;
-    if (e.keeps_blocks()) {
+    if e.keeps_blocks() {
       let blocks: u8[] = [];
       all = all.append(e.kept(blocks.concat(bytes[start:start + e.size() as i32])));
-    } else if (e.makes_blocks()) {
+    } else if e.makes_blocks() {
       all = all.append(tensor.of_blocks(e.shape, fill_blocks(__alloc_u8(e.made_size() as i32), 0, bytes, start, e.count, e.kind)));
     } else {
       all = all.append(tensor.of(e.shape, fill(__alloc_f32(e.count), 0, bytes, start, e.count, e.kind)));
@@ -815,8 +815,8 @@ const IN_DEEPSTACK: string[] = ["norm", "norm", "fc1", "linear_fc1", "fc2", "lin
 // The second text of the pair of `pairs` that has `name` first.
 function paired(pairs: string[], name: string): Option[string] {
   let i = 0;
-  while (i + 1 < pairs.len()) {
-    if (pairs[i] == name) {
+  while i + 1 < pairs.len() {
+    if pairs[i] == name {
       return Some(pairs[i + 1]);
     }
     i += 2;

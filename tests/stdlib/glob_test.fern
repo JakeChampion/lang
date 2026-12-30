@@ -20,38 +20,38 @@ function test_question(): test.TestOutcome {
 }
 
 function test_globstar(): test.TestOutcome {
-  if (!glob.is_match("src/**", "src/a")) {
+  if !glob.is_match("src/**", "src/a") {
     return test.fail("src/** vs src/a");
   }
-  if (!glob.is_match("src/**", "src/a/b/c")) {
+  if !glob.is_match("src/**", "src/a/b/c") {
     return test.fail("src/** deep");
   }
-  if (!glob.is_match("**/*.fern", "a.fern")) {
+  if !glob.is_match("**/*.fern", "a.fern") {
     return test.fail("**/ zero dirs");
   }
-  if (!glob.is_match("**/*.fern", "src/x/a.fern")) {
+  if !glob.is_match("**/*.fern", "src/x/a.fern") {
     return test.fail("**/ deep");
   }
-  if (glob.is_match("**/*.fern", "a.txt")) {
+  if glob.is_match("**/*.fern", "a.txt") {
     return test.fail("**/ wrong ext");
   }
   return test.pass();
 }
 
 function test_char_class(): test.TestOutcome {
-  if (!glob.is_match("[abc]x", "bx")) {
+  if !glob.is_match("[abc]x", "bx") {
     return test.fail("set member");
   }
-  if (glob.is_match("[abc]x", "dx")) {
+  if glob.is_match("[abc]x", "dx") {
     return test.fail("set non-member");
   }
-  if (!glob.is_match("[a-z]9", "m9")) {
+  if !glob.is_match("[a-z]9", "m9") {
     return test.fail("range");
   }
-  if (glob.is_match("[a-z]9", "M9")) {
+  if glob.is_match("[a-z]9", "M9") {
     return test.fail("range case");
   }
-  if (!glob.is_match("file[0-9].log", "file7.log")) {
+  if !glob.is_match("file[0-9].log", "file7.log") {
     return test.fail("digit range");
   }
   return test.pass();
@@ -87,11 +87,11 @@ function git_options(ci: bool): glob.GlobOptions {
 
 // Whether `pattern`, compiled with `opts`, matches each text: "1" or "0".
 function matches(pattern: string, opts: glob.GlobOptions, texts: string[]): string {
-  match (glob.compile(pattern, opts)) {
+  match glob.compile(pattern, opts) {
     Ok(g) => {
       let out = "";
       for t in texts {
-        out += if (g.matches(t)) { "1" } else { "0" };
+        out += if g.matches(t) { "1" } else { "0" };
       }
       return out;
     },

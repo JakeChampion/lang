@@ -23,7 +23,7 @@ function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
 }
 
 function bytes(digits: string): u8[] {
-  return match (hex.decode(digits)) {
+  return match hex.decode(digits) {
     Ok(b) => b,
     Err(_) => [],
   };
@@ -40,7 +40,7 @@ function zone_text(zone: string): string {
   let Some(m) = passport.parse_mrz(zone.as_bytes()) else {
     return "none";
   };
-  let layout = match (m.layout) {
+  let layout = match m.layout {
     passport.Td1 => "TD1",
     passport.Td2 => "TD2",
     passport.Td3 => "TD3",
@@ -53,9 +53,9 @@ function with_character(zone: string, at: i32, c: u8): string {
   let b = zone.as_bytes();
   let out: u8[] = [];
   for k in 0..b.len() {
-    out = out.append(if (k == at) { c } else { b[k] });
+    out = out.append(if k == at { c } else { b[k] });
   }
-  return match (utf8.from_bytes(out)) {
+  return match utf8.from_bytes(out) {
     Ok(text) => text,
     Err(_) => "",
   };
@@ -164,7 +164,7 @@ function example_exchange(chunk: i32, card: chip.Chip): Exchange {
 }
 
 function stage_text(r: passport.PassportReader): string {
-  return match (r.stage) {
+  return match r.stage {
     passport.Done => "done",
     passport.Failed(f) => "failed: " + f.to_string(),
     _ => "not at an end",
@@ -204,11 +204,11 @@ function test_chunks(): test.TestOutcome {
   let checks: test.TestOutcome[] = [];
   for chunk in [1, 5, 16, 87, 91, 224, 4000] {
     let x = example_exchange(chunk, chip.new(example_keys(), example_files()));
-    let same = match (x.reader.found) {
+    let same = match x.reader.found {
       Some(found) => Some(found.mrz) == passport.parse_mrz(TD3.as_bytes()),
       None => false,
     };
-    if (!same) {
+    if !same {
       checks = checks.append(test.fail(f"reads of {chunk} bytes: {stage_text(x.reader)}"));
     }
   }
@@ -221,12 +221,12 @@ function test_chunks(): test.TestOutcome {
       fill = fill.append(0xeeu8);
     }
     let children = [tlv.primitive(0x5f01, "0107".as_bytes()), tlv.primitive(0x5c, list)];
-    if (padding > 0) {
+    if padding > 0 {
       children = children.append(tlv.primitive(0x53, fill));
     }
     let com = tlv.encode([tlv.constructed(0x60, children)]);
     let x = example_exchange(100, chip.new(example_keys(), [(0x011e, com), (0x0101, dg1_file(TD1))]));
-    let groups = match (x.reader.found) {
+    let groups = match x.reader.found {
       Some(found) => found.com.groups.len(),
       None => 0,
     };
@@ -284,7 +284,7 @@ function test_changed_answers(): test.TestOutcome {
     for bit in 0..96 {
       let card = chip.Chip { ...chip.new(example_keys(), example_files()), spoil: answer, spoil_bit: bit * 5 };
       let x = example_exchange(224, card);
-      if (x.reader.found.is_some() || !stage_text(x.reader).starts_with("failed: ")) {
+      if x.reader.found.is_some() || !stage_text(x.reader).starts_with("failed: ") {
         return test.fail(f"answer {answer}, bit {bit * 5}: {failure_of(x)}");
       }
       stopped += 1;

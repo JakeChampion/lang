@@ -28,7 +28,7 @@ function german(): Language {
 
 // The language with the index `k`: English for 0.
 pub function of(k: i32): Language {
-  return if (k == 1) { german() } else { english() };
+  return if k == 1 { german() } else { english() };
 }
 
 // The letters of the row `row`.
@@ -66,7 +66,7 @@ pub function (l: Language) place(c: string): (i32, i32) {
   for row in 0..l.rows.len() {
     let letters = l.row(row);
     for k in 0..letters.len() {
-      if (letters[k] == c) {
+      if letters[k] == c {
         return (row, 2 * k + l.lead(row));
       }
     }
@@ -81,10 +81,10 @@ function word_byte(c: u8): bool {
 // The start of the letter that ends before `i`, or `i` when the character
 // there is not a letter of a word. A letter with an accent has two bytes.
 pub function letter_start(b: [u8], i: i32): i32 {
-  if (i > 0 && word_byte(b[i - 1])) {
+  if i > 0 && word_byte(b[i - 1]) {
     return i - 1;
   }
-  if (i > 1 && b[i - 1] >= 128u8 && b[i - 1] < 192u8 && b[i - 2] >= 195u8 && b[i - 2] <= 207u8) {
+  if i > 1 && b[i - 1] >= 128u8 && b[i - 1] < 192u8 && b[i - 2] >= 195u8 && b[i - 2] <= 207u8 {
     return i - 2;
   }
   return i;
@@ -94,7 +94,7 @@ pub function letter_start(b: [u8], i: i32): i32 {
 pub function word_start(b: [u8], i: i32): i32 {
   let at = i;
   let from = letter_start(b, at);
-  while (from < at) {
+  while from < at {
     at = from;
     from = letter_start(b, at);
   }
@@ -109,5 +109,5 @@ pub function cased(form: string, word: string): string {
   let Some(c) = utf8.char_from_i32(first) else {
     return form;
   };
-  return if (c.is_upper()) { form.capitalize() } else { form };
+  return if c.is_upper() { form.capitalize() } else { form };
 }

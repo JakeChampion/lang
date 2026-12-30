@@ -277,7 +277,7 @@ pub const NSS_VERSION: string = "%s";
 pub const COUNT: i32 = %d;
 
 pub function roots(): verify.Roots {
-  match (verify.roots_from_pem(__pem())) {
+  match verify.roots_from_pem(__pem()) {
     Ok(r) => {
       return verify.Roots { ...r, distrust_after: __distrust() };
     },

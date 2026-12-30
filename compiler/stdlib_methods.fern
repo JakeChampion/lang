@@ -13,19 +13,19 @@ const MODULE_SLOTS: u8[] = [0, 0, 1, 1, 2, 2, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1
 
 // receiver_params returns the declaration's type parameters.
 pub function receiver_params(receiver: string, method: string): string[] {
-  if (receiver == "Option" && method == "flatten") {
+  if receiver == "Option" && method == "flatten" {
     return ["T"];
   }
-  if (receiver == "Option" && method == "transpose") {
+  if receiver == "Option" && method == "transpose" {
     return ["T", "E"];
   }
-  if (receiver == "Option" && method == "unzip") {
+  if receiver == "Option" && method == "unzip" {
     return ["T", "U"];
   }
-  if (receiver == "Result" && method == "flatten") {
+  if receiver == "Result" && method == "flatten" {
     return ["T", "E"];
   }
-  if (receiver == "Result" && method == "transpose") {
+  if receiver == "Result" && method == "transpose" {
     return ["T", "E"];
   }
   return [];
@@ -33,7 +33,7 @@ pub function receiver_params(receiver: string, method: string): string[] {
 
 pub function module_of(receiver: string, method: string): string {
   for i in 0..METHODS.len() {
-    if (METHODS[i] == method && RECEIVERS[i] == receiver) {
+    if METHODS[i] == method && RECEIVERS[i] == receiver {
       return MODULES[MODULE_SLOTS[i] as i32];
     }
   }
@@ -41,22 +41,22 @@ pub function module_of(receiver: string, method: string): string {
 }
 
 pub function receiver_of(receiver: string, method: string): string {
-  if (receiver == "Option") {
-    if (method == "flatten") {
+  if receiver == "Option" {
+    if method == "flatten" {
       return "Option[Option[T]]";
     }
-    if (method == "transpose") {
+    if method == "transpose" {
       return "Option[Result[T, E]]";
     }
-    if (method == "unzip") {
+    if method == "unzip" {
       return "Option[(T, U)]";
     }
   }
-  if (receiver == "Result") {
-    if (method == "flatten") {
+  if receiver == "Result" {
+    if method == "flatten" {
       return "Result[Result[T, E], E]";
     }
-    if (method == "transpose") {
+    if method == "transpose" {
       return "Result[Option[T], E]";
     }
   }
@@ -66,7 +66,7 @@ pub function receiver_of(receiver: string, method: string): string {
 pub function methods_on(receiver: string): string[] {
   let out: string[] = [];
   for i in 0..METHODS.len() {
-    if (RECEIVERS[i] == receiver) {
+    if RECEIVERS[i] == receiver {
       out = out.append(METHODS[i]);
     }
   }

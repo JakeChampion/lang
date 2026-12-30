@@ -34,7 +34,7 @@ pub function budget(): Budget {
 
 pub function ilog(value: i32): i32 {
   let bits = 0;
-  while (value > 0) {
+  while value > 0 {
     value >>= 1;
     bits += 1;
   }

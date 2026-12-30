@@ -24,7 +24,7 @@ pub function sign(a: options.Aws, method: string, base: fields.Field[], at: opti
   let dt = now.to_datetime();
   let date = pad(dt.date.year, 4) + pad(dt.date.month, 2) + pad(dt.date.day, 2);
   let stamp = date + "T" + pad(dt.time.hour, 2) + pad(dt.time.minute, 2) + pad(dt.time.second, 2) + "Z";
-  let host = if (at.host.index_of(":").is_some()) { f"[{at.host}]" } else { at.host };
+  let host = if at.host.index_of(":").is_some() { f"[{at.host}]" } else { at.host };
   let f = fields.or_insert(base, "host", host);
   f = fields.insert(f, "x-amz-date", stamp);
   if let Some(token) = a.session {
@@ -88,7 +88,7 @@ pub function canonical(method: string, f: fields.Field[], at: options.Origin, bo
 pub function canonical_query(query: string): string {
   let pairs: string[] = [];
   for part in query.split("&") {
-    if (part.len() == 0) {
+    if part.len() == 0 {
       continue;
     }
     let eq = part.index_of("=");
@@ -103,7 +103,7 @@ function encoded(bytes: u8[]): string {
   let out = "";
   for c in bytes {
     let unreserved = c >= 97 as u8 && c <= 122 as u8 || c >= 65 as u8 && c <= 90 as u8 || c >= 48 as u8 && c <= 57 as u8 || c == 95 as u8 || c == 45 as u8 || c == 126 as u8 || c == 46 as u8;
-    if (unreserved) {
+    if unreserved {
       let one: u8[] = [c];
       out += utf8.from_bytes_lossy(one);
     } else {

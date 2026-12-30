@@ -9,7 +9,7 @@ import "mp4_vectors";
 
 function fixture(name: string): Result[u8[], string] {
   for v in mp4_vectors.vectors() {
-    if (v.name == name) {
+    if v.name == name {
       return ref.unpack(v.bytes);
     }
   }
@@ -124,7 +124,7 @@ function wide_offsets(): test.TestOutcome {
   let Ok(packets) = table.packets([5], offsets, [table.Run { first: 1, count: 1, description: 0 }], [table.Time { count: 1, duration: 1024u32 }], [table.Media { start: 8589934592i64, end: 8589934604i64 }], 1) else {
     return test.fail("wide packet range");
   };
-  if (packets.len() != 1 || packets[0].offset != 8589934599i64 || packets[0].bytes != 5) {
+  if packets.len() != 1 || packets[0].offset != 8589934599i64 || packets[0].bytes != 5 {
     return test.fail("wide offset narrowing");
   }
   if let Err(pcm.Truncated) = table.offsets(bytes, box, 1, 8589934598i64) {} else {
@@ -141,7 +141,7 @@ function selection(): test.TestOutcome {
   let Ok(index) = mp4.inspect(bytes, limits) else {
     return test.fail("two tracks");
   };
-  if (index.tracks.len() != 2 || index.tracks[0].id == index.tracks[1].id) {
+  if index.tracks.len() != 2 || index.tracks[0].id == index.tracks[1].id {
     return test.fail("independent track identifiers");
   }
   let count = index.tracks[0].packets.len() + index.tracks[1].packets.len();
@@ -154,7 +154,7 @@ function selection(): test.TestOutcome {
   let Ok(second) = mp4.decode_track(bytes, index, 1, limits) else {
     return test.fail("second track");
   };
-  if (first.sample_rate != 44100 || first.channels != 1 || second.sample_rate != 48000 || second.channels != 2) {
+  if first.sample_rate != 44100 || first.channels != 1 || second.sample_rate != 48000 || second.channels != 2 {
     return test.fail("explicit track format");
   }
   let Ok(stereo_file) = fixture("stereo-faststart") else {
@@ -163,13 +163,13 @@ function selection(): test.TestOutcome {
   let Ok(stereo) = mp4.decode(stereo_file, limits) else {
     return test.fail("original stereo decode");
   };
-  if (second.samples != stereo.samples || second.frames != stereo.frames) {
+  if second.samples != stereo.samples || second.frames != stereo.frames {
     return test.fail("remuxed stereo PCM");
   }
   let Ok(default_audio) = mp4.decode(bytes, limits) else {
     return test.fail("default track");
   };
-  if (default_audio.track_id != second.track_id || default_audio.samples != second.samples) {
+  if default_audio.track_id != second.track_id || default_audio.samples != second.samples {
     return test.fail("default track must select the enabled stereo stream");
   }
   if let Err(pcm.Header) = mp4.decode_track(bytes, index, 2, limits) {} else {
@@ -199,11 +199,11 @@ function unsupported(): test.TestOutcome {
   // The AudioSpecificConfig of the mono track is 12 08: AAC-LC, 44100 Hz, one channel.
   let config = -1;
   for at in stsd.data..stsd.end - 1 {
-    if (bytes[at] == 18u8 && bytes[at + 1] == 8u8) {
+    if bytes[at] == 18u8 && bytes[at + 1] == 8u8 {
       config = at;
     }
   }
-  if (config < 0) {
+  if config < 0 {
     return test.fail("AudioSpecificConfig");
   }
   if let Err(pcm.Unsupported) = mp4.decode(bytes.with(config + 1, 12u8), mp4.default_limits()) {} else {
@@ -221,11 +221,11 @@ function specific_configs(): test.TestOutcome {
     let Ok(index) = mp4.inspect(bytes, mp4.default_limits()) else {
       return test.fail(name + " index");
     };
-    if (index.tracks.len() != expected.len()) {
+    if index.tracks.len() != expected.len() {
       return test.fail(name + " track count");
     }
     for i in 0..expected.len() {
-      if (index.tracks[i].specific_configs != [expected[i]]) {
+      if index.tracks[i].specific_configs != [expected[i]] {
         return test.fail(name + " AudioSpecificConfig bytes");
       }
     }
@@ -238,8 +238,8 @@ function fragment_box(input: [u8], number: i32, path: [string]): Result[boxes.Bo
   let (budget, top) = boxes.children(input, 0, input.len(), boxes.Budget { boxes: 0, maximum: 1024 })?;
   let count = 0;
   for box in top {
-    if (box.kind == boxes.tag("moof")) {
-      if (count == number) {
+    if box.kind == boxes.tag("moof") {
+      if count == number {
         let found = box;
         for tag in path {
           let (next, children) = boxes.children(input, found.data, found.end, budget)?;
@@ -258,11 +258,11 @@ function last_media(input: [u8]): Result[boxes.Box, pcm.AudioError] {
   let (_, top) = boxes.children(input, 0, input.len(), boxes.Budget { boxes: 0, maximum: 1024 })?;
   let found: Option[boxes.Box] = None;
   for box in top {
-    if (box.kind == boxes.tag("mdat")) {
+    if box.kind == boxes.tag("mdat") {
       found = Some(box);
     }
   }
-  return match (found) { Some(value) => Ok(value), None => Err(pcm.Header) };
+  return match found { Some(value) => Ok(value), None => Err(pcm.Header) };
 }
 
 function read_word(input: [u8], at: i32): u32 {
@@ -281,7 +281,7 @@ function fragments(): test.TestOutcome {
   };
   let packets = index.tracks[0].packets;
   for i in 1..packets.len() {
-    if (packets[i].position != packets[i - 1].position + packets[i - 1].duration as i64) {
+    if packets[i].position != packets[i - 1].position + packets[i - 1].duration as i64 {
       return test.fail("contiguous fragment timeline");
     }
   }
@@ -356,11 +356,11 @@ function edit_rounding(): test.TestOutcome {
     return test.fail("repeated edit");
   };
   // Ninety-two movie ticks are 4,057.2 samples, rounded once at each boundary.
-  if (value.frames != 4057i64) {
+  if value.frames != 4057i64 {
     return test.fail("cumulative edit rounding");
   }
   for i in 0..2028 {
-    if (value.samples[i] != value.samples[2029 + i]) {
+    if value.samples[i] != value.samples[2029 + i] {
       return test.fail("repeated media range");
     }
   }
@@ -369,16 +369,16 @@ function edit_rounding(): test.TestOutcome {
   let Ok(silence) = mp4.decode_track(bytes, delayed_index, 0, limits) else {
     return test.fail("empty edit");
   };
-  if (silence.frames != 2470i64) {
+  if silence.frames != 2470i64 {
     return test.fail("empty edit duration");
   }
   for i in 0..441 {
-    if (silence.samples[i] != 0.0f32) {
+    if silence.samples[i] != 0.0f32 {
       return test.fail("empty edit PCM");
     }
   }
   for i in 0..2029 {
-    if (silence.samples[441 + i] != value.samples[i]) {
+    if silence.samples[441 + i] != value.samples[i] {
       return test.fail("media after empty edit");
     }
   }

@@ -12,7 +12,7 @@ import "./matcher";
 import "./search";
 
 function mode_name(m: flags.Mode): string {
-  return match (m) {
+  return match m {
     flags.Lines => "lines",
     flags.Count => "count",
     flags.CountMatches => "count-matches",
@@ -26,22 +26,22 @@ function mode_name(m: flags.Mode): string {
 
 function switches(o: flags.Options): string {
   let out = "";
-  if (o.case == 1) {
+  if o.case == 1 {
     out += "i";
   }
-  if (o.has(flags.INVERT)) {
+  if o.has(flags.INVERT) {
     out += "v";
   }
-  if (o.has(flags.WORD)) {
+  if o.has(flags.WORD) {
     out += "w";
   }
-  if (o.has(flags.FIXED)) {
+  if o.has(flags.FIXED) {
     out += "F";
   }
-  if (o.line_number == 1) {
+  if o.line_number == 1 {
     out += "n";
   }
-  if (o.has(flags.ONLY)) {
+  if o.has(flags.ONLY) {
     out += "o";
   }
   return out;
@@ -49,7 +49,7 @@ function switches(o: flags.Options): string {
 
 // The options of `args` in one line, or the error.
 function options(args: string[]): string {
-  match (flags.parse(args)) {
+  match flags.parse(args) {
     Ok(o) => {
       return switches(o) + " " + mode_name(o.mode) + " A" + o.after.to_string() + " B" + o.before.to_string()
         + " C" + o.context.to_string() + " " + o.color + " H" + o.with_filename.to_string() + " j" + o.threads.to_string()
@@ -240,12 +240,12 @@ function run_with(o: flags.Options, re: matcher.Matcher, text: string, src: sear
   let h = buf_new(256);
   let first = search.search(p, re, text, "a", src, h, false);
   let e = re.take_error();
-  if (e != "") {
+  if e != "" {
     buf_push(h, e + "|");
   }
   let out = unsafe { string_from_bytes_unchecked(buf_take_bytes(h)) };
   buf_free(h);
-  if (first.matched) {
+  if first.matched {
     return out + "0";
   }
   return out + "1";
@@ -341,7 +341,7 @@ function run_pcre(args: string[], text: string): string {
   let Ok(o) = flags.parse(args) else {
     return "error";
   };
-  let pc = match (pcre.compile(flags.pcre_pattern(o), flags.pcre_options(o))) {
+  let pc = match pcre.compile(flags.pcre_pattern(o), flags.pcre_options(o)) {
     Ok(p) => p,
     Err(e) => {
       return e.to_string();
@@ -665,7 +665,7 @@ function test_line_terminators(): test.TestOutcome {
 // The decode of `bytes` with an encoding, shown as text and as a flag.
 function decoded(own bytes: u8[], name: string): string {
   let (text, yes) = encoding.decode(unsafe { string_from_bytes_unchecked(bytes) }, name, encoding.decoder(name));
-  return text + (if (yes) { "|d" } else { "|r" });
+  return text + (if yes { "|d" } else { "|r" });
 }
 
 function test_encoding(): test.TestOutcome {
@@ -720,7 +720,7 @@ function test_new_flag_errors(): test.TestOutcome {
 function colored(specs: string[]): string {
   let c = colors.defaults();
   for s in specs {
-    match (colors.apply(c, s)) {
+    match colors.apply(c, s) {
       Ok(v) => {
         c = v;
       },
@@ -764,7 +764,7 @@ function test_colors(): test.TestOutcome {
 }
 
 function link_of(format: string): string {
-  match (hyperlink.parse(format)) {
+  match hyperlink.parse(format) {
     Ok(f) => {
       let g = hyperlink.Format { ...f, host: "h", wsl: "w" };
       let h = buf_new(64);
@@ -812,7 +812,7 @@ function test_hyperlinks(): test.TestOutcome {
 
 // The fields of the late flags of `args` in one line, or the error.
 function late_options(args: string[]): string {
-  match (flags.parse(args)) {
+  match flags.parse(args) {
     Ok(o) => {
       return f"{o.special}|{o.generate}|{o.engine}|{o.pre}|{o.pre_globs.join(",")}|{o.has(flags.SEARCH_ZIP)}|{o.field_match}|{o.field_context}|{o.dfa_size_limit}|{o.regex_size_limit}|{o.buffer}|{o.has(flags.ONE_FILE_SYSTEM)}|{o.has(flags.NO_UNICODE)}";
     },
@@ -916,13 +916,13 @@ function test_binary(): test.TestOutcome {
 
 // The walk options of `args` in one line, or the error.
 function walk_options(args: string[]): string {
-  match (flags.parse(args)) {
+  match flags.parse(args) {
     Ok(o) => {
       let bits = "";
       for b in 0..21 {
-        bits += if (o.has(b)) { "1" } else { "0" };
+        bits += if o.has(b) { "1" } else { "0" };
       }
-      return f"{mode_name(o.mode)} {bits} case{o.case} m{o.max_count} d{o.max_depth} u{o.unrestricted} bin{o.binary} mmap{o.mmap} head{o.heading} sort[{o.sort}{if (o.sort_reverse) { "r" } else { "" }}] sep[{o.path_separator}] g[{o.globs.join(",")}] ig[{o.iglobs.join(",")}] t[{o.types.join(",")}] f[{o.ignore_files.join(",")}] p[{o.patterns.join(",")}] [{o.paths.join(",")}]";
+      return f"{mode_name(o.mode)} {bits} case{o.case} m{o.max_count} d{o.max_depth} u{o.unrestricted} bin{o.binary} mmap{o.mmap} head{o.heading} sort[{o.sort}{if o.sort_reverse { "r" } else { "" }}] sep[{o.path_separator}] g[{o.globs.join(",")}] ig[{o.iglobs.join(",")}] t[{o.types.join(",")}] f[{o.ignore_files.join(",")}] p[{o.patterns.join(",")}] [{o.paths.join(",")}]";
     },
     Err(why) => {
       return "error: " + why;
@@ -1001,7 +1001,7 @@ function answers(root: string, text: string, paths: string[]): string {
   let out = "";
   for p in paths {
     let dir = p.ends_with("/");
-    let path = if (dir) { slice_unchecked(p, 0, p.len() - 1).to_owned() } else { p };
+    let path = if dir { slice_unchecked(p, 0, p.len() - 1).to_owned() } else { p };
     out += ["-", "I", "K"][l.m.matched(path, dir)];
   }
   return out + " " + l.errors.join(";");
@@ -1050,7 +1050,7 @@ function test_overrides(): test.TestOutcome {
     skip.override("a.rs", false),
     skip.override("a.txt", false),
   ];
-  let bad = match (ignore.overrides("/w", ["["], [], false)) {
+  let bad = match ignore.overrides("/w", ["["], [], false) {
     Ok(_) => "",
     Err(why) => why,
   };
@@ -1059,7 +1059,7 @@ function test_overrides(): test.TestOutcome {
 }
 
 function type_answers(changes: string[], paths: string[]): string {
-  match (ignore.build_types(changes)) {
+  match ignore.build_types(changes) {
     Ok(t) => {
       let out = "";
       for p in paths {
@@ -1079,7 +1079,7 @@ function test_type_listing_order(): test.TestOutcome {
   };
   let lines: string[] = [];
   for line in types.listing() {
-    if (line.starts_with("x:") || line.starts_with("x1:")) {
+    if line.starts_with("x:") || line.starts_with("x1:") {
       lines = lines.append(line);
     }
   }
@@ -1092,7 +1092,7 @@ function test_types(): test.TestOutcome {
   };
   let rust: string[] = [];
   for line in all.listing() {
-    if (line.starts_with("rust:")) {
+    if line.starts_with("rust:") {
       rust = rust.append(line);
     }
   }
@@ -1132,7 +1132,7 @@ function level_of(dir: string, custom: string, dot: string, git: string, has_git
 
 function walk_config(require_git: bool, skip_hidden: bool): ignore.Config {
   let none = ignore.empty("/w");
-  let types = match (ignore.build_types([])) {
+  let types = match ignore.build_types([]) {
     Ok(t) => t,
     Err(_) => {
       return walk_config(require_git, skip_hidden);
@@ -1211,7 +1211,7 @@ function test_heading_and_null(): test.TestOutcome {
 // A text of more than 64 KiB with a NUL byte after the first buffer.
 function late_nul(): string {
   let text = "foo first\n";
-  while (text.len() < 70000) {
+  while text.len() < 70000 {
     text += "filler line of text\n";
   }
   return text + "a\x00b\nfoo last\n";
@@ -1254,7 +1254,7 @@ function test_binary_buffers(): test.TestOutcome {
 }
 
 function size_of(value: string): string {
-  return match (flags.parse_size("--max-filesize", value)) {
+  return match flags.parse_size("--max-filesize", value) {
     Ok(n) => n.to_string(),
     Err(why) => why,
   };

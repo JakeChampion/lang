@@ -79,7 +79,7 @@ pub function options(): Options {
 pub enum EncodeError { InvalidDimensions, InvalidBufferLength, NoFrames }
 
 pub function (e: EncodeError) message(): string {
-  match (e) {
+  match e {
     InvalidDimensions => {
       return "gif: the width and the height must be from 1 to 65535";
     },
@@ -113,33 +113,33 @@ pub function encode_frames(width: i32, height: i32, frames: [u8[]], delays_ms: [
   }
   let colors = opts.colors.max(2).min(256);
   let clear = has_transparency(frames);
-  let palette = median_cut(histogram(frames), if (clear) { colors - 1 } else { colors });
-  let count = palette.len() / 3 + (if (clear) { 1 } else { 0 });
+  let palette = median_cut(histogram(frames), if clear { colors - 1 } else { colors });
+  let count = palette.len() / 3 + (if clear { 1 } else { 0 });
   let bits = 1;
-  while (1 << bits < count) {
+  while 1 << bits < count {
     bits += 1;
   }
   let out = header(width, height, palette, bits, frames.len() > 1);
-  let transparent = if (clear) { palette.len() / 3 } else { -1 };
+  let transparent = if clear { palette.len() / 3 } else { -1 };
   let cache = __alloc_i32(32768);
   for i in 0..frames.len() {
     let (indices, next_cache) = indexed(frames[i], width, height, palette, transparent, opts.dither, cache);
     cache = next_cache;
-    out = frame(out, width, height, delays_ms[i], transparent, if (bits < 2) { 2 } else { bits }, indices);
+    out = frame(out, width, height, delays_ms[i], transparent, if bits < 2 { 2 } else { bits }, indices);
   }
   return Ok(out.append(59u8));
 }
 
 function checked(width: i32, height: i32, frames: [u8[]], delays_ms: [i32]): Option[EncodeError] {
-  if (width <= 0 || height <= 0 || width > 65535 || height > 65535) {
+  if width <= 0 || height <= 0 || width > 65535 || height > 65535 {
     return Some(InvalidDimensions);
   }
-  if (frames.len() == 0 || delays_ms.len() != frames.len()) {
+  if frames.len() == 0 || delays_ms.len() != frames.len() {
     return Some(NoFrames);
   }
   let n = width as i64 * (height as i64) * 4i64;
   for f in frames {
-    if (f.len() as i64 != n) {
+    if f.len() as i64 != n {
       return Some(InvalidBufferLength);
     }
   }
@@ -149,8 +149,8 @@ function checked(width: i32, height: i32, frames: [u8[]], delays_ms: [i32]): Opt
 function has_transparency(frames: [u8[]]): bool {
   for px in frames {
     let i = 3;
-    while (i < px.len()) {
-      if (px[i] < 128u8) {
+    while i < px.len() {
+      if px[i] < 128u8 {
         return true;
       }
       i += 4;
@@ -181,8 +181,8 @@ function histogram(frames: [u8[]]): Histogram {
   let bs = __alloc_i64(32768);
   for px in frames {
     let i = 0;
-    while (i + 3 < px.len()) {
-      if (px[i + 3] >= 128u8) {
+    while i + 3 < px.len() {
+      if px[i + 3] >= 128u8 {
         let r = px[i] as i32;
         let g = px[i + 1] as i32;
         let b = px[i + 2] as i32;
@@ -214,7 +214,7 @@ function measured(h: Histogram, b: Box): (i64, Box) {
     for g in b.lo[1]..b.hi[1] + 1 {
       for bl in b.lo[2]..b.hi[2] + 1 {
         let n = h.count[r << 10 | g << 5 | bl];
-        if (n > 0i64) {
+        if n > 0i64 {
           total += n;
           r0 = r0.min(r);
           r1 = r1.max(r);
@@ -226,7 +226,7 @@ function measured(h: Histogram, b: Box): (i64, Box) {
       }
     }
   }
-  if (total == 0i64) {
+  if total == 0i64 {
     return (0i64, b);
   }
   return (total, Box { lo: [r0, g0, b0], hi: [r1, g1, b1] });
@@ -238,7 +238,7 @@ function planes(h: Histogram, b: Box, axis: i32): i64[] {
   for r in b.lo[0]..b.hi[0] + 1 {
     for g in b.lo[1]..b.hi[1] + 1 {
       for bl in b.lo[2]..b.hi[2] + 1 {
-        let k = if (axis == 0) { r } else if (axis == 1) { g } else { bl };
+        let k = if axis == 0 { r } else if axis == 1 { g } else { bl };
         k -= b.lo[axis];
         out = out.with(k, out[k] + h.count[r << 10 | g << 5 | bl]);
       }
@@ -253,7 +253,7 @@ function widest(boxes: [Box], totals: [i64]): i32 {
   for i in 0..boxes.len() {
     let b = boxes[i];
     let wide = b.hi[0] > b.lo[0] || b.hi[1] > b.lo[1] || b.hi[2] > b.lo[2];
-    if (wide && (pick < 0 || totals[i] > totals[pick])) {
+    if wide && (pick < 0 || totals[i] > totals[pick]) {
       pick = i;
     }
   }
@@ -263,7 +263,7 @@ function widest(boxes: [Box], totals: [i64]): i32 {
 function longest_axis(b: Box): i32 {
   let axis = 0;
   for k in 1..3 {
-    if (b.hi[k] - b.lo[k] > b.hi[axis] - b.lo[axis]) {
+    if b.hi[k] - b.lo[k] > b.hi[axis] - b.lo[axis] {
       axis = k;
     }
   }
@@ -275,7 +275,7 @@ function longest_axis(b: Box): i32 {
 function low_planes(ps: [i64], total: i64): i32 {
   let half = 0i64;
   let cut = 0;
-  while (cut < ps.len() - 1 && (half + ps[cut]) * 2i64 <= total) {
+  while cut < ps.len() - 1 && (half + ps[cut]) * 2i64 <= total {
     half += ps[cut];
     cut += 1;
   }
@@ -299,7 +299,7 @@ function mean(h: Histogram, b: Box): u8[] {
       }
     }
   }
-  if (n == 0i64) {
+  if n == 0i64 {
     return [];
   }
   return [((sr + n / 2i64) / n) as u8, ((sg + n / 2i64) / n) as u8, ((sb + n / 2i64) / n) as u8];
@@ -308,14 +308,14 @@ function mean(h: Histogram, b: Box): u8[] {
 // The palette of at most `most` colors, three bytes each.
 function median_cut(h: Histogram, most: i32): u8[] {
   let (first_total, first) = measured(h, Box { lo: [0, 0, 0], hi: [31, 31, 31] });
-  if (first_total == 0i64) {
+  if first_total == 0i64 {
     return [0u8, 0u8, 0u8];
   }
   let boxes: Box[] = [first];
   let totals: i64[] = [first_total];
-  while (boxes.len() < most) {
+  while boxes.len() < most {
     let pick = widest(boxes, totals);
-    if (pick < 0) {
+    if pick < 0 {
       break;
     }
     let b = boxes[pick];
@@ -350,7 +350,7 @@ function nearest(palette: [u8], r: i32, g: i32, b: i32): i32 {
     let dg = palette[i * 3 + 1] as i32 - g;
     let db = palette[i * 3 + 2] as i32 - b;
     let d = dr * dr * 2 + dg * dg * 4 + db * db * 3;
-    if (d < best_d) {
+    if d < best_d {
       best_d = d;
       best = i;
     }
@@ -359,10 +359,10 @@ function nearest(palette: [u8], r: i32, g: i32, b: i32): i32 {
 }
 
 function byte(v: i32): i32 {
-  if (v < 0) {
+  if v < 0 {
     return 0;
   }
-  if (v > 255) {
+  if v > 255 {
     return 255;
   }
   return v;
@@ -382,7 +382,7 @@ function indexed(px: [u8], width: i32, height: i32, palette: [u8], transparent: 
     }
     for x in 0..width {
       let at = (y * width + x) * 4;
-      if (transparent >= 0 && px[at + 3] < 128u8) {
+      if transparent >= 0 && px[at + 3] < 128u8 {
         out = out.with(y * width + x, transparent as u8);
         continue;
       }
@@ -390,19 +390,19 @@ function indexed(px: [u8], width: i32, height: i32, palette: [u8], transparent: 
       let r = px[at] as i32;
       let g = px[at + 1] as i32;
       let b = px[at + 2] as i32;
-      if (dither) {
+      if dither {
         r = byte(r + (err[e] + 8 >> 4));
         g = byte(g + (err[e + 1] + 8 >> 4));
         b = byte(b + (err[e + 2] + 8 >> 4));
       }
       let c = cell(r, g, b);
       let k = cache[c] - 1;
-      if (k < 0) {
+      if k < 0 {
         k = nearest(palette, (r >> 3 << 3) + 4, (g >> 3 << 3) + 4, (b >> 3 << 3) + 4);
         cache = cache.with(c, k + 1);
       }
       out = out.with(y * width + x, k as u8);
-      if (dither) {
+      if dither {
         let qs = [r - palette[k * 3] as i32, g - palette[k * 3 + 1] as i32, b - palette[k * 3 + 2] as i32];
         for ch in 0..3 {
           let q = qs[ch];
@@ -431,7 +431,7 @@ function emit(own b: Bits, code: i32, width: i32): Bits {
   let acc = b.acc | code << b.n;
   let n = b.n + width;
   let out = b.out;
-  while (n >= 8) {
+  while n >= 8 {
     out = out.append((acc & 255) as u8);
     acc >>= 8;
     n -= 8;
@@ -454,18 +454,18 @@ function lzw(indices: [u8], lit: i32): u8[] {
   for i in 1..indices.len() {
     let c = indices[i] as i32;
     let key = saved * 256 + c;
-    if (stamps[key] == generation) {
+    if stamps[key] == generation {
       saved = codes[key];
       continue;
     }
     bits = emit(bits, saved, width);
     saved = c;
     hi += 1;
-    if (hi == overflow) {
+    if hi == overflow {
       width += 1;
       overflow <<= 1;
     }
-    if (hi == MAX_CODE) {
+    if hi == MAX_CODE {
       bits = emit(bits, clear, width);
       width = lit + 1;
       hi = eof;
@@ -478,12 +478,12 @@ function lzw(indices: [u8], lit: i32): u8[] {
   }
   bits = emit(bits, saved, width);
   hi += 1;
-  if (hi == overflow) {
+  if hi == overflow {
     width += 1;
   }
   bits = emit(bits, eof, width);
   let out = bits.out;
-  if (bits.n > 0) {
+  if bits.n > 0 {
     out = out.append((bits.acc & 255) as u8);
   }
   return out;
@@ -505,9 +505,9 @@ function header(width: i32, height: i32, palette: [u8], bits: i32, animated: boo
   out = le16(le16(out, width), height);
   out = out.append((128 | 112 | bits - 1) as u8).append(0u8).append(0u8);
   for i in 0..(1 << bits) * 3 {
-    out = out.append(if (i < palette.len()) { palette[i] } else { 0u8 });
+    out = out.append(if i < palette.len() { palette[i] } else { 0u8 });
   }
-  if (animated) {
+  if animated {
     out = out.append(33u8).append(255u8).append(11u8);
     for c in "NETSCAPE2.0".as_bytes() {
       out = out.append(c);
@@ -521,15 +521,15 @@ function header(width: i32, height: i32, palette: [u8], bits: i32, animated: boo
 // of at most 255 bytes. A frame with transparent pixels clears to the
 // background before the next frame.
 function frame(own out: u8[], width: i32, height: i32, delay_ms: i32, transparent: i32, lit: i32, indices: [u8]): u8[] {
-  let flags = if (transparent >= 0) { 2 << 2 | 1 } else { 1 << 2 };
+  let flags = if transparent >= 0 { 2 << 2 | 1 } else { 1 << 2 };
   out = le16(out.append(33u8).append(249u8).append(4u8).append(flags as u8), (delay_ms + 5) / 10);
-  out = out.append(if (transparent >= 0) { transparent as u8 } else { 0u8 }).append(0u8);
+  out = out.append(if transparent >= 0 { transparent as u8 } else { 0u8 }).append(0u8);
   out = le16(le16(le16(le16(out.append(44u8), 0), 0), width), height).append(0u8);
   out = out.append(lit as u8);
   let data = lzw(indices, lit);
   let at = 0;
-  while (at < data.len()) {
-    let n = if (data.len() - at > 255) { 255 } else { data.len() - at };
+  while at < data.len() {
+    let n = if data.len() - at > 255 { 255 } else { data.len() - at };
     out = out.append(n as u8);
     for k in at..at + n {
       out = out.append(data[k]);
@@ -562,7 +562,7 @@ pub struct Animation { width: i32, height: i32, loop_count: i32, frames: Frame[]
 pub enum DecodeError { NotGif, BadHeader, BadCode, Truncated, TooLarge, NoImage }
 
 pub function (e: DecodeError) message(): string {
-  match (e) {
+  match e {
     NotGif => {
       return "gif: not a GIF file";
     },
@@ -603,30 +603,30 @@ struct Screen { width: i32, height: i32, table: i32, count: i32, at: i32 }
 // The count of the colors of the color table that the flags `packed`
 // give, or 0 for no table.
 function colors_of(packed: i32): i32 {
-  return if ((packed & 128) != 0) { 2 << (packed & 7) } else { 0 };
+  return if (packed & 128) != 0 { 2 << (packed & 7) } else { 0 };
 }
 
 function is_gif(file: [u8]): bool {
-  if (file.len() < 6 || file[0] != 71u8 || file[1] != 73u8 || file[2] != 70u8) {
+  if file.len() < 6 || file[0] != 71u8 || file[1] != 73u8 || file[2] != 70u8 {
     return false;
   }
   return file[3] == 56u8 && (file[4] == 55u8 || file[4] == 57u8) && file[5] == 97u8;
 }
 
 function screen_of(file: [u8]): Result[Screen, DecodeError] {
-  if (!is_gif(file)) {
+  if !is_gif(file) {
     return Err(NotGif);
   }
-  if (file.len() < 13) {
+  if file.len() < 13 {
     return Err(Truncated);
   }
   let width = u16_at(file, 6);
   let height = u16_at(file, 8);
-  if (width == 0 || height == 0) {
+  if width == 0 || height == 0 {
     return Err(BadHeader);
   }
   let count = colors_of(file[10] as i32);
-  if (13 + 3 * count > file.len()) {
+  if 13 + 3 * count > file.len() {
     return Err(Truncated);
   }
   return Ok(Screen { width: width, height: height, table: 13, count: count, at: 13 + 3 * count });
@@ -635,9 +635,9 @@ function screen_of(file: [u8]): Result[Screen, DecodeError] {
 // The offset after the sub-blocks that start at `at`.
 function after_blocks(file: [u8], at: i32): Result[i32, DecodeError] {
   let p = at;
-  while (p < file.len()) {
+  while p < file.len() {
     let n = file[p] as i32;
-    if (n == 0) {
+    if n == 0 {
       return Ok(p + 1);
     }
     p += 1 + n;
@@ -652,7 +652,7 @@ function joined(file: [u8], at: i32): Result[(u8[], i32), DecodeError] {
   let out = __alloc_u8((end - at - 1).max(0));
   let filled = 0;
   let p = at;
-  while (file[p] != 0u8) {
+  while file[p] != 0u8 {
     let n = file[p] as i32;
     for k in 0..n {
       out = out.with(filled + k, file[p + 1 + k]);
@@ -680,22 +680,22 @@ const TO_PREVIOUS: i32 = 3;
 // The control of the extension at `at`, or `otherwise` for a different
 // extension.
 function control_at(file: [u8], at: i32, otherwise: Control): Control {
-  if (file[at + 1] != 249u8 || at + 8 > file.len() || file[at + 2] != 4u8) {
+  if file[at + 1] != 249u8 || at + 8 > file.len() || file[at + 2] != 4u8 {
     return otherwise;
   }
   let packed = file[at + 3] as i32;
-  return Control { dispose: packed >> 2 & 7, transparent: if ((packed & 1) != 0) { file[at + 6] as i32 } else { -1 }, delay: u16_at(file, at + 4) };
+  return Control { dispose: packed >> 2 & 7, transparent: if (packed & 1) != 0 { file[at + 6] as i32 } else { -1 }, delay: u16_at(file, at + 4) };
 }
 
 // The loop count of the extension at `at`, or `otherwise` for a
 // different extension. The NETSCAPE2.0 extension and the ANIMEXTS1.0
 // extension have it.
 function loops_at(file: [u8], at: i32, otherwise: i32): i32 {
-  if (file[at + 1] != 255u8 || at + 18 > file.len() || file[at + 2] != 11u8 || file[at + 14] != 3u8 || file[at + 15] != 1u8) {
+  if file[at + 1] != 255u8 || at + 18 > file.len() || file[at + 2] != 11u8 || file[at + 14] != 3u8 || file[at + 15] != 1u8 {
     return otherwise;
   }
   let name = utf8.from_bytes_lossy(file[at + 3:at + 14]);
-  return if (name == "NETSCAPE2.0" || name == "ANIMEXTS1.0") { u16_at(file, at + 16) } else { otherwise };
+  return if name == "NETSCAPE2.0" || name == "ANIMEXTS1.0" { u16_at(file, at + 16) } else { otherwise };
 }
 
 // The rectangle of an image, the offset and the count of the colors of
@@ -704,17 +704,17 @@ function loops_at(file: [u8], at: i32, otherwise: i32): i32 {
 struct Shape { left: i32, top: i32, width: i32, height: i32, interlaced: bool, table: i32, count: i32, lit: i32, data: i32 }
 
 function shape_at(file: [u8], at: i32): Result[Shape, DecodeError] {
-  if (at + 10 > file.len()) {
+  if at + 10 > file.len() {
     return Err(Truncated);
   }
   let packed = file[at + 9] as i32;
   let count = colors_of(packed);
   let lit_at = at + 10 + 3 * count;
-  if (lit_at >= file.len()) {
+  if lit_at >= file.len() {
     return Err(Truncated);
   }
   let lit = file[lit_at] as i32;
-  if (lit < 1 || lit > 8) {
+  if lit < 1 || lit > 8 {
     return Err(BadHeader);
   }
   return Ok(Shape { left: u16_at(file, at + 1), top: u16_at(file, at + 3), width: u16_at(file, at + 5), height: u16_at(file, at + 7), interlaced: (packed & 64) != 0, table: at + 10, count: count, lit: lit, data: lit_at + 1 });
@@ -743,11 +743,11 @@ function codes_of(lit: i32): Codes {
 // A full table gets no code.
 function (own t: Codes) with_code(old: i32, index: u8): Codes {
   let Codes { before, last, first, length, next, width } = t;
-  if (next >= MAX_CODES) {
+  if next >= MAX_CODES {
     return Codes { before: before, last: last, first: first, length: length, next: next, width: width };
   }
   let wider = next + 1 == 1 << width && width < 12;
-  return Codes { before: before.with(next, old), last: last.with(next, index), first: first.with(next, first[old]), length: length.with(next, length[old] + 1), next: next + 1, width: if (wider) { width + 1 } else { width } };
+  return Codes { before: before.with(next, old), last: last.with(next, index), first: first.with(next, first[old]), length: length.with(next, length[old] + 1), next: next + 1, width: if wider { width + 1 } else { width } };
 }
 
 // `out` with the indices of the code `code` from `at`. The indices past
@@ -755,8 +755,8 @@ function (own t: Codes) with_code(old: i32, index: u8): Codes {
 function written(own out: u8[], t: Codes, code: i32, at: i32): u8[] {
   let p = at + t.length[code] - 1;
   let c = code;
-  while (p >= at) {
-    if (p < out.len()) {
+  while p >= at {
+    if p < out.len() {
       out = out.with(p, t.last[c]);
     }
     c = t.before[c];
@@ -773,8 +773,8 @@ struct Taken { value: i32, count: i32, at: i32 }
 // that ends before the code.
 function code_of(data: [u8], b: Taken, width: i32): (i32, Taken) {
   let Taken { value, count, at } = b;
-  while (count < width) {
-    if (at >= data.len()) {
+  while count < width {
+    if at >= data.len() {
       return (-1, Taken { value: value, count: count, at: at });
     }
     value |= data[at] as i32 << count;
@@ -793,22 +793,22 @@ function indices_of(data: [u8], lit: i32, count: i32): Result[u8[], DecodeError]
   let t = codes_of(lit);
   let old = -1;
   let bits = Taken { value: 0, count: 0, at: 0 };
-  while (filled < count) {
+  while filled < count {
     let (code, rest) = code_of(data, bits, t.width);
     bits = rest;
-    if (code < 0 || code == clear + 1) {
+    if code < 0 || code == clear + 1 {
       return Err(Truncated);
     }
-    if (code == clear) {
+    if code == clear {
       t = codes_of(lit);
       old = -1;
       continue;
     }
-    if (code > t.next || code == t.next && (old < 0 || t.next >= MAX_CODES) || old < 0 && code >= clear) {
+    if code > t.next || code == t.next && (old < 0 || t.next >= MAX_CODES) || old < 0 && code >= clear {
       return Err(BadCode);
     }
-    if (old >= 0) {
-      let index = if (code < t.next) { t.first[code] } else { t.first[old] };
+    if old >= 0 {
+      let index = if code < t.next { t.first[code] } else { t.first[old] };
       t = t.with_code(old, index);
     }
     out = written(out, t, code, filled);
@@ -826,13 +826,13 @@ function line_of(row: i32, height: i32): i32 {
   let one = (height + 7) / 8;
   let two = (height + 3) / 8;
   let three = (height + 1) / 4;
-  if (row < one) {
+  if row < one {
     return row * 8;
   }
-  if (row < one + two) {
+  if row < one + two {
     return (row - one) * 8 + 4;
   }
-  if (row < one + two + three) {
+  if row < one + two + three {
     return (row - one - two) * 4 + 2;
   }
   return (row - one - two - three) * 2 + 1;
@@ -848,7 +848,7 @@ struct Palette { table: i32, count: i32, transparent: i32 }
 function with_row(own canvas: u8[], w: i32, y: i32, file: [u8], s: Shape, indices: [u8], row: i32, p: Palette): u8[] {
   for x in 0..s.width.min(w - s.left).max(0) {
     let i = indices[row * s.width + x] as i32;
-    if (i != p.transparent && i < p.count) {
+    if i != p.transparent && i < p.count {
       let o = 4 * (y * w + s.left + x);
       let c = p.table + 3 * i;
       canvas = canvas.with(o, file[c]).with(o + 1, file[c + 1]).with(o + 2, file[c + 2]).with(o + 3, 255u8);
@@ -861,8 +861,8 @@ function with_row(own canvas: u8[], w: i32, y: i32, file: [u8], s: Shape, indice
 // image that is not on the canvas is not painted.
 function painted(own canvas: u8[], w: i32, h: i32, file: [u8], s: Shape, indices: [u8], p: Palette): u8[] {
   for row in 0..s.height {
-    let y = s.top + (if (s.interlaced) { line_of(row, s.height) } else { row });
-    if (y < h) {
+    let y = s.top + (if s.interlaced { line_of(row, s.height) } else { row });
+    if y < h {
       canvas = with_row(canvas, w, y, file, s, indices, row, p);
     }
   }
@@ -891,29 +891,29 @@ function with_image(own r: Reading, file: [u8], screen: Screen, at: i32, most: i
   let s = shape_at(file, at)?;
   let size = screen.width as i64 * (screen.height as i64);
   let pixels = s.width as i64 * (s.height as i64);
-  if (pixels > most || used + size > most) {
+  if pixels > most || used + size > most {
     return Err(TooLarge);
   }
   let (data, next) = joined(file, s.data)?;
   let indices = indices_of(data, s.lit, pixels as i32)?;
   let local = s.count > 0;
-  let p = Palette { table: if (local) { s.table } else { screen.table }, count: if (local) { s.count } else { screen.count }, transparent: control.transparent };
-  let before = if (control.dispose == TO_PREVIOUS) { canvas } else { [] };
+  let p = Palette { table: if local { s.table } else { screen.table }, count: if local { s.count } else { screen.count }, transparent: control.transparent };
+  let before = if control.dispose == TO_PREVIOUS { canvas } else { [] };
   let shown = painted(canvas, screen.width, screen.height, file, s, indices, p);
   let frame = Frame { image: Image { width: screen.width, height: screen.height, pixels: shown }, duration_ms: control.delay * 10 };
-  let after = if (control.dispose == TO_PREVIOUS) { before } else if (control.dispose == TO_BACKGROUND) { cleared(shown, screen.width, screen.height, s) } else { shown };
+  let after = if control.dispose == TO_PREVIOUS { before } else if control.dispose == TO_BACKGROUND { cleared(shown, screen.width, screen.height, s) } else { shown };
   return Ok((Reading { canvas: after, control: NO_CONTROL, loops: loops, frames: frames.append(frame), used: used + size }, next));
 }
 
 // `r` after the block at `at`, and the offset after the block.
 function with_block(own r: Reading, file: [u8], screen: Screen, at: i32, most: i64): Result[(Reading, i32), DecodeError] {
-  if (file[at] == 44u8) {
+  if file[at] == 44u8 {
     return with_image(r, file, screen, at, most);
   }
-  if (file[at] != 33u8) {
+  if file[at] != 33u8 {
     return Err(BadHeader);
   }
-  if (at + 2 > file.len()) {
+  if at + 2 > file.len() {
     return Err(Truncated);
   }
   let next = after_blocks(file, at + 2)?;
@@ -926,18 +926,18 @@ function with_block(own r: Reading, file: [u8], screen: Screen, at: i32, most: i
 // the pixels of the canvases of the frames together.
 function read(file: [u8], most: i64, all: bool): Result[Animation, DecodeError] {
   let screen = screen_of(file)?;
-  if (screen.width as i64 * (screen.height as i64) > most) {
+  if screen.width as i64 * (screen.height as i64) > most {
     return Err(TooLarge);
   }
   let r = Reading { canvas: __alloc_u8(4 * screen.width * screen.height), control: NO_CONTROL, loops: -1, frames: [], used: 0i64 };
   let at = screen.at;
-  while (at < file.len() && file[at] != 59u8 && (all || r.frames.len() == 0)) {
+  while at < file.len() && file[at] != 59u8 && (all || r.frames.len() == 0) {
     let (next, after) = with_block(r, file, screen, at, most)?;
     r = next;
     at = after;
   }
-  if (r.frames.len() == 0) {
-    return Err(if (at < file.len()) { NoImage } else { Truncated });
+  if r.frames.len() == 0 {
+    return Err(if at < file.len() { NoImage } else { Truncated });
   }
   return Ok(Animation { width: screen.width, height: screen.height, loop_count: r.loops, frames: r.frames });
 }

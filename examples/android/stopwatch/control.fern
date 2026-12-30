@@ -94,7 +94,7 @@ pub function step(own s: App, e: android.Event): App {
 }
 
 function event(own s: App, e: android.Event): App {
-  match (e) {
+  match e {
     android.Start => {
       return started(s);
     },
@@ -133,13 +133,13 @@ function log_window(s: App, window: usize): () {
 }
 
 function save_state(s: App): () {
-  if (s.dir.len() > 0) {
+  if s.dir.len() > 0 {
     s.dev.write(s.dir + "/state", stopwatch.store(["started_at", "anteriority", "total"], [s.started_at, s.anteriority, s.total]));
   }
 }
 
 function save_settings(s: App): () {
-  if (s.dir.len() > 0) {
+  if s.dir.len() > 0 {
     s.dev.write(s.dir + "/settings", stopwatch.save_settings(s.values));
   }
 }
@@ -162,7 +162,7 @@ function stopped(own s: App): App {
 
 // Closes the stream of the beeps. Call it when the app ends.
 pub function close(s: App): () {
-  if (s.tone != 0 as usize) {
+  if s.tone != 0 as usize {
     s.dev.close_tone(s.tone);
   }
 }
@@ -172,7 +172,7 @@ pub function close(s: App): () {
 // from the current time.
 function main_settings(own s: App): App {
   let t = s;
-  if (!stopwatch.on(t.values, "stopwatch_enabled") && stopwatch.is_running(t.started_at)) {
+  if !stopwatch.on(t.values, "stopwatch_enabled") && stopwatch.is_running(t.started_at) {
     t = pause(t);
   }
   t.dev.volume_stream(beep_stream(t));
@@ -180,7 +180,7 @@ function main_settings(own s: App): App {
 }
 
 function beep_usage(s: App): i32 {
-  if (stopwatch.on(s.values, "beep_override_silent")) {
+  if stopwatch.on(s.values, "beep_override_silent") {
     return audio.USAGE_ALARM;
   }
   return audio.USAGE_NOTIFICATION;
@@ -188,7 +188,7 @@ function beep_usage(s: App): i32 {
 
 // The AudioManager stream of the beeps: 4 alarm or 5 notification.
 function beep_stream(s: App): i32 {
-  if (beep_usage(s) == audio.USAGE_ALARM) {
+  if beep_usage(s) == audio.USAGE_ALARM {
     return 4;
   }
   return 5;
@@ -207,7 +207,7 @@ function local_ms(s: App): i64 {
 function sync_offset(own s: App): App {
   let now = s.dev.wall_ms();
   let minute = now / 60000;
-  if (minute == s.offset_minute) {
+  if minute == s.offset_minute {
     return s;
   }
   return App { ...s, offset: s.dev.utc_offset_ms(now), offset_minute: minute };
@@ -225,7 +225,7 @@ function pause(own s: App): App {
 }
 
 function toggle(own s: App): App {
-  if (stopwatch.is_running(s.started_at)) {
+  if stopwatch.is_running(s.started_at) {
     return pause(s);
   }
   let t = App { ...s, started_at: stopwatch.start(s.started_at, s.dev.wall_ms()) };
@@ -245,7 +245,7 @@ function reset(own s: App): App {
 function mark_beeps(own s: App): App {
   let period = stopwatch.value(s.values, "beep_interval") as i64 * 60000;
   let mark: i64 = 0;
-  if (period > 0) {
+  if period > 0 {
     mark = elapsed(s) / period;
   }
   return App { ...s, beep_period: period, beep_mark: mark };
@@ -255,14 +255,14 @@ function beep(own s: App): App {
   let usage = beep_usage(s);
   let tone = s.tone;
   let rate = s.tone_rate;
-  if (tone == 0 as usize || s.tone_usage != usage) {
+  if tone == 0 as usize || s.tone_usage != usage {
     close(s);
     let opened = s.dev.open_tone(usage);
     tone = opened.0;
     rate = opened.1;
   }
   log.info("stopwatch: beep at " + elapsed(s).to_string() + " ms");
-  if (tone != 0 as usize) {
+  if tone != 0 as usize {
     s.dev.play_tone(tone, rate);
   }
   return App { ...s, tone: tone, tone_rate: rate, tone_usage: usage };
@@ -273,7 +273,7 @@ function show_chrome(own s: App, now: i64): App {
 }
 
 function size(s: App): (i32, i32) {
-  if (s.window == 0 as usize) {
+  if s.window == 0 as usize {
     return (0, 0);
   }
   return s.dev.size(s.window);
@@ -285,13 +285,13 @@ function placed(own s: App): App {
   let (w, h) = size(s);
   let amount = stopwatch.value(s.values, "burn_in");
   let next = s.dev.mono_ms() + stopwatch.BURN_IN_PERIOD_MS as i64;
-  if (w == 0 || amount == 0) {
+  if w == 0 || amount == 0 {
     return App { ...s, dx: 0, dy: 0, burn_at: next };
   }
   let (cw, ch) = screen.content_size(w, h, s.values, clock_text(s));
   let rx: i32 = 0;
   let ry = screen.bar(w, h);
-  if (w > h) {
+  if w > h {
     rx = ry;
     ry = 0;
   }
@@ -304,25 +304,25 @@ function placed(own s: App): App {
 // lock.
 function update(own s: App, now: i64): App {
   let t = s;
-  if (t.press.active && t.press.on_dial && !t.press.moved && !t.press.fired && now - t.press.at >= stopwatch.LONG_PRESS_MS) {
+  if t.press.active && t.press.on_dial && !t.press.moved && !t.press.fired && now - t.press.at >= stopwatch.LONG_PRESS_MS {
     let fired = Press { ...t.press, fired: true };
     t = reset(t);
     t = App { ...t, press: fired };
   }
   let period = stopwatch.value(t.values, "beep_interval") as i64 * 60000;
-  if (period != t.beep_period) {
+  if period != t.beep_period {
     t = mark_beeps(t);
   }
-  if (t.shown && period > 0 && stopwatch.is_running(t.started_at) && elapsed(t) / period > t.beep_mark) {
+  if t.shown && period > 0 && stopwatch.is_running(t.started_at) && elapsed(t) / period > t.beep_mark {
     let mark = elapsed(t) / period;
     t = beep(t);
     t = App { ...t, beep_mark: mark };
   }
-  if (t.page == screen.MAIN && now >= t.burn_at) {
+  if t.page == screen.MAIN && now >= t.burn_at {
     t = placed(t);
   }
   let on = t.shown && stopwatch.keep_screen_on(stopwatch.is_running(t.started_at), stopwatch.on(t.values, "stopwatch_enabled"));
-  if (on != t.screen_on) {
+  if on != t.screen_on {
     t.dev.keep_screen_on(on);
     t = App { ...t, screen_on: on };
   }
@@ -333,39 +333,39 @@ function update(own s: App, now: i64): App {
 // burn-in move, end of the title and the menu button, or long press. -1
 // waits for the next event.
 pub function timeout(s: App, now: i64): i32 {
-  if (!s.shown) {
+  if !s.shown {
     return -1;
   }
   let running = stopwatch.is_running(s.started_at);
   let e = elapsed(s);
   let wait: i64 = -1;
-  if (s.press.active && s.press.on_dial && !s.press.fired) {
+  if s.press.active && s.press.on_dial && !s.press.fired {
     wait = sooner(wait, s.press.at + stopwatch.LONG_PRESS_MS - now);
   }
-  if (running) {
+  if running {
     wait = sooner(wait, stopwatch.next_beep_in(e, stopwatch.value(s.values, "beep_interval")));
   }
-  if (s.page == screen.MAIN) {
-    if (running && stopwatch.on(s.values, "stopwatch_enabled")) {
+  if s.page == screen.MAIN {
+    if running && stopwatch.on(s.values, "stopwatch_enabled") {
       wait = sooner(wait, stopwatch.stopwatch_tick_in(e, stopwatch.on(s.values, "stopwatch_seconds")));
     }
-    if (stopwatch.on(s.values, "clock_enabled")) {
+    if stopwatch.on(s.values, "clock_enabled") {
       wait = sooner(wait, stopwatch.clock_tick_in(local_ms(s)));
     }
-    if (stopwatch.value(s.values, "burn_in") > 0) {
+    if stopwatch.value(s.values, "burn_in") > 0 {
       wait = sooner(wait, s.burn_at - now);
     }
-    if (s.chrome_until > now) {
+    if s.chrome_until > now {
       wait = sooner(wait, s.chrome_until - now);
     }
   }
-  if (wait < 0) {
+  if wait < 0 {
     return -1;
   }
-  if (wait < 1) {
+  if wait < 1 {
     return 1;
   }
-  if (wait > 3600000) {
+  if wait > 3600000 {
     return 3600000;
   }
   return wait as i32;
@@ -374,23 +374,23 @@ pub function timeout(s: App, now: i64): i32 {
 // The sooner of a wait `a`, or none when it is -1, and a wait `b`, or none
 // when it is negative.
 function sooner(a: i64, b: i64): i64 {
-  if (b < 0) {
+  if b < 0 {
     return a;
   }
-  if (a < 0 || b < a) {
+  if a < 0 || b < a {
     return b;
   }
   return a;
 }
 
 function key(own s: App, code: i32, action: i32): App {
-  if (code != 4 || action != 1) {
+  if code != 4 || action != 1 {
     return s;
   }
-  if (s.menu) {
+  if s.menu {
     return App { ...s, menu: false };
   }
-  if (s.page != screen.MAIN) {
+  if s.page != screen.MAIN {
     return to_main(s);
   }
   s.dev.finish();
@@ -410,10 +410,10 @@ function in_circle(r: screen.Rect, x: f32, y: f32): bool {
 }
 
 function max_scroll(s: App, w: i32, h: i32): i32 {
-  if (s.page == screen.SETTINGS) {
+  if s.page == screen.SETTINGS {
     return ui.settings_max_scroll(w, h);
   }
-  if (s.page == screen.ABOUT) {
+  if s.page == screen.ABOUT {
     return ui.about_max_scroll(w, h, stopwatch.about_text(s.total));
   }
   return 0;
@@ -421,28 +421,28 @@ function max_scroll(s: App, w: i32, h: i32): i32 {
 
 function touch(own s: App, action: i32, x: f32, y: f32): App {
   let (w, h) = size(s);
-  if (w == 0) {
+  if w == 0 {
     return s;
   }
   let now = s.dev.mono_ms();
-  if (action == 0) {
+  if action == 0 {
     return down(s, w, h, x, y, now);
   }
-  if (!s.press.active) {
+  if !s.press.active {
     return s;
   }
-  if (action == 2) {
+  if action == 2 {
     return moved(s, w, h, x, y);
   }
-  if (action == 1) {
+  if action == 1 {
     let p = s.press;
     let t = App { ...s, press: no_press() };
-    if (p.slider >= 0) {
+    if p.slider >= 0 {
       save_settings(t);
       log.info("stopwatch: setting " + stopwatch.settings()[p.slider].key + " " + t.values[p.slider].to_string());
       return t;
     }
-    if (p.moved || p.fired) {
+    if p.moved || p.fired {
       return t;
     }
     return tap(t, w, h, x, y, p.on_dial, now);
@@ -453,13 +453,13 @@ function touch(own s: App, action: i32, x: f32, y: f32): App {
 function down(own s: App, w: i32, h: i32, x: f32, y: f32, now: i64): App {
   let on_dial = s.page == screen.MAIN && !s.menu && stopwatch.on(s.values, "stopwatch_enabled") && in_circle(screen.dial_box(w, h, s.values, clock_text(s), s.dx, s.dy), x, y);
   let p = Press { active: true, x: x, y: y, at: now, moved: false, fired: false, on_dial: on_dial, scroll0: s.scroll, slider: -1 };
-  if (s.page == screen.SETTINGS) {
+  if s.page == screen.SETTINGS {
     let all = stopwatch.settings();
     let ly = y + s.scroll as f32;
     for k in 0..all.len() {
-      if (!all[k].toggle) {
+      if !all[k].toggle {
         let track = screen.track(w, h, k, ui.setting_card(w, h, k));
-        if (screen.contains(track, x, ly)) {
+        if screen.contains(track, x, ly) {
           let v = screen.slider_value(w, h, track, all[k].min, all[k].max, x);
           return App { ...s, press: Press { ...p, slider: k }, values: with_value(s.values, k, v) };
         }
@@ -472,7 +472,7 @@ function down(own s: App, w: i32, h: i32, x: f32, y: f32, now: i64): App {
 function with_value(values: i32[], k: i32, v: i32): i32[] {
   let out: i32[] = [];
   for i in 0..values.len() {
-    if (i == k) {
+    if i == k {
       out = out.append(stopwatch.setting_clamp(k, v));
     } else {
       out = out.append(values[i]);
@@ -486,22 +486,22 @@ function moved(own s: App, w: i32, h: i32, x: f32, y: f32): App {
   let far = screen.slop(w, h) as f32;
   let dx = x - p.x;
   let dy = y - p.y;
-  if (!p.moved && dx * dx + dy * dy > far * far) {
+  if !p.moved && dx * dx + dy * dy > far * far {
     p = Press { ...p, moved: true };
   }
-  if (p.slider >= 0) {
+  if p.slider >= 0 {
     let all = stopwatch.settings();
     let track = screen.track(w, h, p.slider, ui.setting_card(w, h, p.slider));
     let v = screen.slider_value(w, h, track, all[p.slider].min, all[p.slider].max, x);
     return App { ...s, press: p, values: with_value(s.values, p.slider, v) };
   }
-  if (p.moved && s.page != screen.MAIN) {
+  if p.moved && s.page != screen.MAIN {
     let top = p.scroll0 - dy as i32;
     let most = max_scroll(s, w, h);
-    if (top > most) {
+    if top > most {
       top = most;
     }
-    if (top < 0) {
+    if top < 0 {
       top = 0;
     }
     return App { ...s, press: p, scroll: top };
@@ -516,10 +516,10 @@ function tap(own s: App, w: i32, h: i32, x: f32, y: f32, on_dial: bool, now: i64
   if let Some(n) = scene.hit(ui.nodes(view(s), w, h), x as i32, y as i32) {
     return acted(s, n.tap.name, n.tap.arg, now);
   }
-  if (s.page != screen.MAIN) {
+  if s.page != screen.MAIN {
     return s;
   }
-  if (on_dial) {
+  if on_dial {
     return toggle(App { ...s, menu: false });
   }
   return show_chrome(App { ...s, menu: false }, now);
@@ -527,7 +527,7 @@ function tap(own s: App, w: i32, h: i32, x: f32, y: f32, on_dial: bool, now: i64
 
 // The app after the action `name` of a node, with its number `arg`.
 function acted(own s: App, name: string, arg: i32, now: i64): App {
-  match (name) {
+  match name {
     "back" => {
       return to_main(s);
     },
@@ -569,16 +569,16 @@ function view_key(v: ui.View): string {
 }
 
 function draw(own s: App): App {
-  if (s.window == 0 as usize || !s.shown) {
+  if s.window == 0 as usize || !s.shown {
     return s;
   }
   let v = view(s);
   let key = view_key(v);
-  if (key == s.drawn) {
+  if key == s.drawn {
     return s;
   }
   let f = s.dev.lock(s.window);
-  if (f.width == 0) {
+  if f.width == 0 {
     return s;
   }
   ui.render(f, v);

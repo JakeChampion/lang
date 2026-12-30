@@ -95,7 +95,7 @@ function band_energy(x: [i32], previous: i32): (i32, i32) {
       let value = x[s * length + i] >> 3;
       last = math.smlabb(last, value, value);
     }
-    energy = math.add_pos_sat32(energy, if (s < 3) { last } else { last >> 1 });
+    energy = math.add_pos_sat32(energy, if s < 3 { last } else { last >> 1 });
   }
   return (energy, last);
 }
@@ -108,7 +108,7 @@ function band_energy(x: [i32], previous: i32): (i32, i32) {
 const NOISE_BIAS: i32[] = [50, 25, 16, 12];
 
 function max(a: i32, b: i32): i32 {
-  return if (a > b) { a } else { b };
+  return if a > b { a } else { b };
 }
 
 // Moves the noise levels towards the energies. The first frames move them
@@ -116,7 +116,7 @@ function max(a: i32, b: i32): i32 {
 function follow_noise(own st: State, energies: [i32]): State {
   let State { split: splits, high_pass, energy, ratio_q8, noise, inverse_noise, frames } = st;
   let least = 0;
-  if (frames < 1000) {
+  if frames < 1000 {
     least = 32767 / ((frames >> 4) + 1);
     frames += 1;
   }
@@ -124,11 +124,11 @@ function follow_noise(own st: State, energies: [i32]): State {
     let level = noise[k];
     let total = math.add_pos_sat32(energies[k], NOISE_BIAS[k]);
     let inverse = math.MAX32 / total;
-    let speed = if (total > level << 3) { 128 } else if (total < level) { 1024 } else { math.smulwb(math.smulww(inverse, level), 2048) };
+    let speed = if total > level << 3 { 128 } else if total < level { 1024 } else { math.smulwb(math.smulww(inverse, level), 2048) };
     let next = math.smlawb(inverse_noise[k], inverse - inverse_noise[k], max(speed, least));
     inverse_noise = inverse_noise.with(k, next);
     let value = math.MAX32 / next;
-    noise = noise.with(k, if (value < 16777215) { value } else { 16777215 });
+    noise = noise.with(k, if value < 16777215 { value } else { 16777215 });
   }
   return State { split: splits, high_pass: high_pass, energy: energy, ratio_q8: ratio_q8, noise: noise, inverse_noise: inverse_noise, frames: frames };
 }
@@ -148,15 +148,15 @@ function ratios(st: State, energies: [i32]): Ratios {
   let tilt = 0;
   for b in 0..BANDS {
     let speech = energies[b] - st.noise[b];
-    if (speech <= 0) {
+    if speech <= 0 {
       out = out.append(256);
       continue;
     }
-    let ratio = if (energies[b] < 8388608) { (energies[b] << 8) / (st.noise[b] + 1) } else { energies[b] / ((st.noise[b] >> 8) + 1) };
+    let ratio = if energies[b] < 8388608 { (energies[b] << 8) / (st.noise[b] + 1) } else { energies[b] / ((st.noise[b] >> 8) + 1) };
     out = out.append(ratio);
     let snr = math.lin2log(ratio) - 1024;
     squares = math.smlabb(squares, snr, snr);
-    if (speech < 1048576) {
+    if speech < 1048576 {
       snr = math.smulwb(math.sqrt_approx(speech) << 6, snr);
     }
     tilt = math.smlawb(tilt, TILT_WEIGHTS[b], snr);
@@ -170,13 +170,13 @@ function scaled_activity(own activity: i32, st: State, energies: [i32], long: bo
   for b in 0..BANDS {
     speech += (b + 1) * (energies[b] - st.noise[b] >> 4);
   }
-  if (long) {
+  if long {
     speech >>= 1;
   }
-  if (speech <= 0) {
+  if speech <= 0 {
     return activity >> 1;
   }
-  if (speech < 16384) {
+  if speech < 16384 {
     return math.smulwb(32768 + math.sqrt_approx(speech << 16), activity);
   }
   return activity;
@@ -200,7 +200,7 @@ pub function measure(own st: State, x: [i32], rate: i32): Activity {
   let long = x.len() == 20 * rate;
   let activity = scaled_activity(math.sigm_q15(math.smulwb(45000, snr) - 128), next, energies, long);
   let smooth = math.smulwb(4096, math.smulwb(activity, activity));
-  if (!long) {
+  if !long {
     smooth >>= 1;
   }
   let ratio = next.ratio_q8;
@@ -211,6 +211,6 @@ pub function measure(own st: State, x: [i32], rate: i32): Activity {
     quality = quality.append(math.sigm_q15(level - 2048 >> 4));
   }
   let top = activity >> 7;
-  return Activity { state: State { ...next, ratio_q8: ratio }, activity_q8: if (top > 255) { 255 } else { top }, tilt_q15: math.sigm_q15(r.tilt) - 16384 << 1, quality_q15: quality };
+  return Activity { state: State { ...next, ratio_q8: ratio }, activity_q8: if top > 255 { 255 } else { top }, tilt_q15: math.sigm_q15(r.tilt) - 16384 << 1, quality_q15: quality };
 }
 ```

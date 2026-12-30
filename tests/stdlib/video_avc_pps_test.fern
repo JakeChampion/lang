@@ -25,7 +25,7 @@ function reference(): test.TestOutcome {
     };
     let actual = check.values(pps);
     for at in 0..actual.len() {
-      if (actual[at] != vector.values[at]) {
+      if actual[at] != vector.values[at] {
         return test.fail(vector.name + " metadata field " + at.to_string());
       }
     }
@@ -41,10 +41,10 @@ function prefixes(): test.TestOutcome {
     let Ok(bytes) = hex.decode(vector.bytes) else {
       return test.fail("PPS bytes");
     };
-    if (avc.inspect_pps(bytes.append(0), sps, frame.default_limits()).is_ok()) {
+    if avc.inspect_pps(bytes.append(0), sps, frame.default_limits()).is_ok() {
       return test.fail(vector.name + " accepted extra byte");
     }
-    if (avc.inspect_pps(bytes.with(bytes.len() - 1, 0), sps, frame.default_limits()).is_ok()) {
+    if avc.inspect_pps(bytes.with(bytes.len() - 1, 0), sps, frame.default_limits()).is_ok() {
       return test.fail(vector.name + " accepted missing stop bit");
     }
   }
@@ -55,14 +55,14 @@ function prefixes(): test.TestOutcome {
     let Ok(bytes) = hex.decode(prefix.bytes) else {
       return test.fail("prefix PPS");
     };
-    match (avc.inspect_pps(bytes, sps, frame.default_limits())) {
+    match avc.inspect_pps(bytes, sps, frame.default_limits()) {
       Ok(picture) => {
-        if (prefix.values.len() == 0 || check.values(picture) != prefix.values) {
+        if prefix.values.len() == 0 || check.values(picture) != prefix.values {
           return test.fail(prefix.name + " prefix admission or metadata");
         }
       },
       Err(_) => {
-        if (prefix.values.len() != 0) {
+        if prefix.values.len() != 0 {
           return test.fail(prefix.name + " valid shorter PPS rejected");
         }
       }
@@ -80,7 +80,7 @@ function limits(): test.TestOutcome {
       return test.fail("PPS bytes");
     };
     let exact = frame.Limits { max_pixels: sps.coded.width * sps.coded.height, max_packet_bytes: bytes.len() };
-    if (avc.inspect_pps(bytes, sps, exact).is_err()) {
+    if avc.inspect_pps(bytes, sps, exact).is_err() {
       return test.fail(vector.name + " exact limits");
     }
     for limited in [frame.Limits { ...exact, max_pixels: exact.max_pixels - 1 }, frame.Limits { ...exact, max_packet_bytes: exact.max_packet_bytes - 1 }] {
@@ -100,9 +100,9 @@ function invalid_syntax(): test.TestOutcome {
     let Ok(bytes) = hex.decode(invalid.bytes) else {
       return test.fail("invalid PPS bytes");
     };
-    match (avc.inspect_pps(bytes, sps, frame.default_limits())) {
+    match avc.inspect_pps(bytes, sps, frame.default_limits()) {
       Err(error) => {
-        if (error != invalid.error) {
+        if error != invalid.error {
           return test.fail(invalid.name + " category");
         }
       },
@@ -162,7 +162,7 @@ function ceiling(): test.TestOutcome {
     return test.fail("SPS reference");
   };
   let bytes: u8[] = [0x67];
-  while (bytes.len() < avc.MAX_PPS_BYTES) {
+  while bytes.len() < avc.MAX_PPS_BYTES {
     bytes = bytes.append(255);
   }
   if let Err(frame.Unsupported) = avc.inspect_pps(bytes, sps, frame.default_limits()) {} else {

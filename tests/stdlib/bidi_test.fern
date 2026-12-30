@@ -21,7 +21,7 @@ function unpacked(data: string): string {
 
 function class_id(name: string): i32 {
   for i in 0..NAMES.len() {
-    if (NAMES[i] == name) {
+    if NAMES[i] == name {
       return i;
     }
   }
@@ -32,9 +32,9 @@ function hex(s: string): i32 {
   let v = 0;
   for c in s.chars() {
     let d = c as i32;
-    if (d >= 48 && d <= 57) {
+    if d >= 48 && d <= 57 {
       v = v * 16 + d - 48;
-    } else if (d >= 65 && d <= 70) {
+    } else if d >= 65 && d <= 70 {
       v = v * 16 + d - 55;
     }
   }
@@ -47,7 +47,7 @@ function resolved(cps: i32[], cls: i32[], dir: i32, para: i32): string {
   let ls = bidi.levels_of(cps, cls, dir);
   let got: string[] = [];
   for l in bidi.line_levels(cls, ls, para) {
-    got = got.append(if (l == bidi.REMOVED) { "x" } else { l.to_string() });
+    got = got.append(if l == bidi.REMOVED { "x" } else { l.to_string() });
   }
   let order: string[] = [];
   for o in bidi.visual_order_of(cls, ls, para) {
@@ -64,11 +64,11 @@ function class_file(): test.TestOutcome {
   let levels = "";
   let total = 0;
   for line in text.split("\n") {
-    if (line.starts_with("@Levels:")) {
+    if line.starts_with("@Levels:") {
       levels = line.remove_prefix("@Levels:").trim();
-    } else if (line.starts_with("@Reorder:")) {
+    } else if line.starts_with("@Reorder:") {
       want = levels + "; " + line.remove_prefix("@Reorder:").trim();
-    } else if (line.len() > 0 && !line.starts_with("@")) {
+    } else if line.len() > 0 && !line.starts_with("@") {
       let f = line.split(";");
       let cls: i32[] = [];
       let cps: i32[] = [];
@@ -81,11 +81,11 @@ function class_file(): test.TestOutcome {
         bits = bits * 10 + c as i32 - 48;
       }
       for dir in [bidi.AUTO, bidi.LTR, bidi.RTL] {
-        let bit = if (dir == bidi.AUTO) { 1 } else if (dir == bidi.LTR) { 2 } else { 4 };
-        if ((bits & bit) != 0) {
+        let bit = if dir == bidi.AUTO { 1 } else if dir == bidi.LTR { 2 } else { 4 };
+        if (bits & bit) != 0 {
           total += 1;
           let got = resolved(cps, cls, dir, bidi.paragraph_level_of(cls, dir));
-          if (got != want) {
+          if got != want {
             return test.fail(line + " in direction " + dir.to_string() + ": " + got + ", want " + want);
           }
         }
@@ -100,7 +100,7 @@ function class_file(): test.TestOutcome {
 function character_file(): test.TestOutcome {
   let total = 0;
   for line in unpacked(bidi_vectors.character_test()).split("\n") {
-    if (line.len() > 0) {
+    if line.len() > 0 {
       let f = line.split(";");
       let cps: i32[] = [];
       for h in f[0].trim().split(" ") {
@@ -109,12 +109,12 @@ function character_file(): test.TestOutcome {
       let cls = bidi.classes_of(cps);
       let dir = hex(f[1].trim());
       let para = hex(f[2].trim());
-      if (bidi.paragraph_level_of(cls, dir) != para) {
+      if bidi.paragraph_level_of(cls, dir) != para {
         return test.fail(line + ": paragraph level " + bidi.paragraph_level_of(cls, dir).to_string());
       }
       let got = resolved(cps, cls, dir, para);
       let want = f[3].trim() + "; " + f[4].trim();
-      if (got != want) {
+      if got != want {
         return test.fail(line + ": " + got + ", want " + want);
       }
       total += 1;

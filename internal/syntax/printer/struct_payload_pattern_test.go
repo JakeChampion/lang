@@ -14,7 +14,7 @@ func TestFormatKeepsRestInsideAPayloadSlot(t *testing.T) {
 		src := `struct Pt { x: i32, y: i32, z: i32 }
 enum H { S(Pt), N(i32) }
 function f(h: H): i32 {
-  match (h) {
+  match h {
     ` + tc.in + ` => { return 0; },
     N(n) => { return n; }
   }
@@ -31,7 +31,7 @@ func TestFormatKeepsSubPatternOnANamedField(t *testing.T) {
 struct Box { v: In, tag: i32 }
 enum H { S(Box), N(i32) }
 function f(h: H): i32 {
-  match (h) {
+  match h {
     S(Box { v: Ok2(n), .. }) => { return n; },
     N(n) => { return n; },
     _ => { return 0; }

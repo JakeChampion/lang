@@ -39,9 +39,9 @@ function main(): i32 {
 `
 
 var (
-	emiDead = regexp.MustCompile(`if \(emi_false\(\)\) \{\n\s*(let|total|n|i|if|return|for|while)\b`)
-	emiLive = regexp.MustCompile(`if \(emi_true\(\)\) \{`)
-	emiJump = regexp.MustCompile(`if \(emi_false\(\)\) \{\n\s*(break|continue);`)
+	emiDead = regexp.MustCompile(`if emi_false\(\) \{\n\s*(let|total|n|i|if|return|for|while)\b`)
+	emiLive = regexp.MustCompile(`if emi_true\(\) \{`)
+	emiJump = regexp.MustCompile(`if emi_false\(\) \{\n\s*(break|continue);`)
 	emiOnce = regexp.MustCompile(`loop \{\n[^\n]*\n\s*break;\n\s*\}`)
 )
 

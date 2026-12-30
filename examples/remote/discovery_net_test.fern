@@ -20,7 +20,7 @@ function responder(): Option[Socket] {
   let Ok(rx) = net.udp_socket_with(net.socket_addr(net.ipv4_unspecified(), 0), true) else {
     return None;
   };
-  if (net.set_nonblocking(rx, true).is_err() || net.join_group(rx, mdns.group_v4().ip, 1).is_err()) {
+  if net.set_nonblocking(rx, true).is_err() || net.join_group(rx, mdns.group_v4().ip, 1).is_err() {
     let c = net.close(rx);
     return None;
   }
@@ -30,17 +30,17 @@ function responder(): Option[Socket] {
 // A querier that sends through the loopback interface.
 function querier(): Option[Socket] {
   let local = net.ipv4_unspecified();
-  if (target_os() != "darwin") {
+  if target_os() != "darwin" {
     local = net.ipv4(127, 0, 0, 1);
   }
   let Ok(tx) = net.udp_socket(net.socket_addr(local, 0)) else {
     return None;
   };
   let ready = net.set_nonblocking(tx, true).is_ok() && net.set_multicast_loop(tx, true).is_ok();
-  if (ready && target_os() == "darwin") {
+  if ready && target_os() == "darwin" {
     ready = net.set_multicast_interface(tx, 1).is_ok();
   }
-  if (!ready) {
+  if !ready {
     let c = net.close(tx);
     return None;
   }
@@ -53,21 +53,21 @@ function exchange(rx: Socket, tx: Socket): string {
   };
   let group = net.socket_addr(mdns.group_v4().ip, local.port);
   let beacon = discovery.Beacon { sock: rx, service: office(), group: group };
-  if (beacon.answer()) {
+  if beacon.answer() {
     return "an answer with no query";
   }
-  if (!discovery.ask(tx, group)) {
+  if !discovery.ask(tx, group) {
     return "the query did not leave";
   }
   let answered = false;
   for attempt in 0..200 {
-    if (beacon.answer()) {
+    if beacon.answer() {
       answered = true;
       break;
     }
     clock.sleep_millis(10i64);
   }
-  if (!answered) {
+  if !answered {
     return "the beacon received no query";
   }
   let out: string[] = [];

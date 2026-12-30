@@ -34,7 +34,7 @@ function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
 }
 
 function commands_text(commands: simulator.Command[]): string {
-  if (commands.len() == 0) {
+  if commands.len() == 0 {
     return "-";
   }
   return commands.map((c: simulator.Command) => c.to_string()).join(", ");
@@ -52,18 +52,18 @@ function play(own s: simulator.Simulator, script: (i64, simulator.Input)[]): (si
 }
 
 function stage_text(s: simulator.Simulator): string {
-  return match (s.stage) {
+  return match s.stage {
     simulator.Off => "off",
     simulator.Opening => "opening",
     simulator.Adding(k) => f"adding {k}",
-    simulator.Starting(named) => if (named) { "starting" } else { "starting with no name" },
+    simulator.Starting(named) => if named { "starting" } else { "starting with no name" },
     simulator.On => "on",
     simulator.Failed(why) => "failed: " + why,
   };
 }
 
 function deadline_text(s: simulator.Simulator): string {
-  return match (s.deadline()) {
+  return match s.deadline() {
     Some(at) => at.to_string(),
     None => "none",
   };
@@ -136,7 +136,7 @@ function test_refusals(): test.TestOutcome {
   let refused = [simulator.Open, simulator.Add(simulator.services()[1]), simulator.Advertise([uuid.HEART_RATE], true), simulator.Notify { address: PHONE, ch: RATE, value: [] }, simulator.Shut];
   let events: string[] = [];
   for command in refused {
-    events = events.append(if (command.refused().is_some()) { "event" } else { "none" });
+    events = events.append(if command.refused().is_some() { "event" } else { "none" });
   }
   return all_of([
     test.assert_eq(a + " | " + no_server, "0: open, add 180d\n5: - | failed: Android gave no GATT server. Turn Bluetooth on, and try again."),
@@ -180,8 +180,8 @@ function test_reads(): test.TestOutcome {
 }
 
 function beat_text(value: [u8]): string {
-  return match (profile.heart_rate(value)) {
-    Ok(m) => m.bpm.to_string() + " " + m.rr.map((t: u16) => t.to_string()).join(",") + (if (m.contact == profile.Detected) { " contact" } else { "" }),
+  return match profile.heart_rate(value) {
+    Ok(m) => m.bpm.to_string() + " " + m.rr.map((t: u16) => t.to_string()).join(",") + (if m.contact == profile.Detected { " contact" } else { "" }),
     Err(e) => e.to_string(),
   };
 }
@@ -390,12 +390,12 @@ function notify_fault(commands: simulator.Command[], peers: Peer[]): string {
   let notified: string[] = [];
   for c in commands {
     if let simulator.Notify { address, .. } = c {
-      if (notified.contains(address)) {
+      if notified.contains(address) {
         return "two notifications to " + address;
       }
       notified = notified.append(address);
       for p in peers {
-        if (p.address == address && (!p.here || p.busy)) {
+        if p.address == address && (!p.here || p.busy) {
           return "a notification to " + address + " that is not free";
         }
       }
@@ -418,12 +418,12 @@ function answers(commands: simulator.Command[]): i32 {
 // that waits for an answer gets one answer.
 function fault(input: simulator.Input, commands: simulator.Command[], peers: Peer[]): string {
   let n = answers(commands);
-  let want = match (input) {
+  let want = match input {
     simulator.Radio(simulator.ReadAsked(_)) => 1,
     simulator.Radio(simulator.ExecuteAsked(_, _)) => 1,
     _ => n,
   };
-  if (n != want || n > 1) {
+  if n != want || n > 1 {
     return f"{n} answers";
   }
   return notify_fault(commands, peers);
@@ -433,25 +433,25 @@ function fault(input: simulator.Input, commands: simulator.Command[], peers: Pee
 function after_input(own peers: Peer[], input: simulator.Input): Peer[] {
   for k in 0..peers.len() {
     let p = peers[k];
-    match (input) {
+    match input {
       simulator.Radio(simulator.Joined(address)) => {
-        if (address == p.address) {
+        if address == p.address {
           peers = peers.with(k, Peer { ...p, here: true, busy: false });
         }
       },
       simulator.Radio(simulator.Left(address)) => {
-        if (address == p.address) {
+        if address == p.address {
           peers = peers.with(k, Peer { ...p, here: false, busy: false });
         }
       },
       simulator.Radio(simulator.WriteAsked(r, _, _, _)) => {
         // A central that writes has a connection.
-        if (r.address == p.address) {
+        if r.address == p.address {
           peers = peers.with(k, Peer { ...p, here: true });
         }
       },
       simulator.Radio(simulator.Sent(address, _)) => {
-        if (address == p.address) {
+        if address == p.address {
           peers = peers.with(k, Peer { ...p, busy: false });
         }
       },
@@ -465,7 +465,7 @@ function after_commands(own peers: Peer[], commands: simulator.Command[]): Peer[
   for c in commands {
     if let simulator.Notify { address, .. } = c {
       for k in 0..peers.len() {
-        if (peers[k].address == address) {
+        if peers[k].address == address {
           peers = peers.with(k, Peer { ...peers[k], busy: true });
         }
       }
@@ -478,8 +478,8 @@ function after_commands(own peers: Peer[], commands: simulator.Command[]): Peer[
 // a write for the others.
 function random_request(kind: i32, who: string, a: i32, b: i32): simulator.Input {
   let ch = [RATE, LEVEL, RATE, PLACE, MAKER, LEVEL][b % 6];
-  let cccd = if (a % 5 == 0) { None } else { Some(uuid.CLIENT_CONFIGURATION) };
-  if (kind < 8) {
+  let cccd = if a % 5 == 0 { None } else { Some(uuid.CLIENT_CONFIGURATION) };
+  if kind < 8 {
     return simulator.Radio(simulator.ReadAsked(simulator.Request { address: who, id: a, offset: b % 3, ch: ch, descriptor: cccd }));
   }
   let bytes: u8[][] = [[1u8, 0u8], [1u8, 0u8], [0u8, 0u8], [2u8, 0u8], [1u8], [1u8, 0u8]];
@@ -490,20 +490,20 @@ function random_request(kind: i32, who: string, a: i32, b: i32): simulator.Input
 // frequent than a connection that starts or ends, so that the centrals
 // get notifications.
 function random_input(kind: i32, a: i32, b: i32): simulator.Input {
-  let who = if (a % 2 == 0) { PHONE } else { WATCH };
-  if (kind < 2) {
-    if (b % 8 != 0) {
+  let who = if a % 2 == 0 { PHONE } else { WATCH };
+  if kind < 2 {
+    if b % 8 != 0 {
       return simulator.Tick;
     }
-    return simulator.Radio(if (kind == 0) { simulator.Joined(who) } else { simulator.Left(who) });
+    return simulator.Radio(if kind == 0 { simulator.Joined(who) } else { simulator.Left(who) });
   }
-  if (kind < 6) {
+  if kind < 6 {
     return simulator.Radio(simulator.Sent(who, 0));
   }
-  if (kind < 11) {
+  if kind < 11 {
     return random_request(kind, who, a, b);
   }
-  return match (kind) {
+  return match kind {
     11 => simulator.Level(a % 101),
     12 => simulator.Rate(40 + a % 160),
     13 => simulator.Radio(simulator.ExecuteAsked(who, a)),
@@ -531,7 +531,7 @@ function test_random_inputs(): test.TestOutcome {
     s = next;
     peers = after_input(peers, random_input(kind as i32, a as i32, b as i32));
     let found = fault(random_input(kind as i32, a as i32, b as i32), commands, peers);
-    if (found.len() > 0 && first.len() == 0) {
+    if found.len() > 0 && first.len() == 0 {
       first = f"step {n}: " + found;
     }
     peers = after_commands(peers, commands);

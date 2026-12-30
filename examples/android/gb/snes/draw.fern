@@ -26,7 +26,7 @@ function in_window(g: block.Block, n: i32, x: i32): bool {
 
 // Two windows go together with OR, AND, XOR or XNOR.
 function together(a: bool, b: bool, how: i32): bool {
-  return match (how) {
+  return match how {
     0 => a || b,
     1 => a && b,
     2 => a != b,
@@ -40,14 +40,14 @@ function together(a: bool, b: bool, how: i32): bool {
 function window(g: block.Block, to: i32, bits: i32, how: i32): bool {
   let one = (bits & 2) != 0;
   let two = (bits & 8) != 0;
-  if (!one && !two) {
+  if !one && !two {
     return false;
   }
   for x in 0..256 {
     let a = in_window(g, 0, x) != ((bits & 1) != 0);
     let b = in_window(g, 1, x) != ((bits & 4) != 0);
-    let inside = if (one && two) { together(a, b, how) } else if (one) { a } else { b };
-    block.set_byte(g, to + x, if (inside) { 1 } else { 0 });
+    let inside = if one && two { together(a, b, how) } else if one { a } else { b };
+    block.set_byte(g, to + x, if inside { 1 } else { 0 });
   }
   return true;
 }
@@ -56,7 +56,7 @@ function window(g: block.Block, to: i32, bits: i32, how: i32): bool {
 // sums of colours.
 function layer_window(g: block.Block, to: i32, n: i32): bool {
   let bits = ppu.last(g, 0x23 + (n >> 1)) >> (n & 1) * 4 & 15;
-  let how = if (n < 4) { ppu.last(g, 0x2A) >> n * 2 & 3 } else { ppu.last(g, 0x2B) >> (n - 4) * 2 & 3 };
+  let how = if n < 4 { ppu.last(g, 0x2A) >> n * 2 & 3 } else { ppu.last(g, 0x2B) >> (n - 4) * 2 & 3 };
   return window(g, to, bits, how);
 }
 
@@ -65,7 +65,7 @@ function layer_window(g: block.Block, to: i32, n: i32): bool {
 function merged(g: block.Block, to: i32, from: i32, step: i32, masked: bool): () {
   for x in 0..256 {
     let v = get(g, from + x * step);
-    if (v > get(g, to + x) && !(masked && block.byte(g, state.MASK + x) != 0)) {
+    if v > get(g, to + x) && !(masked && block.byte(g, state.MASK + x) != 0) {
       set(g, to + x, v);
     }
   }
@@ -81,24 +81,24 @@ function placed(g: block.Block, n: i32, from: i32, second: bool): () {
   let cuts = (ppu.last(g, 0x2E) | ppu.last(g, 0x2F)) & bit;
   let mask = cuts != 0 && layer_window(g, state.MASK, n);
   let twice = layers.wide(g) && n < 4;
-  let step = if (twice) { 2 } else { 1 };
-  if (main) {
+  let step = if twice { 2 } else { 1 };
+  if main {
     merged(g, row.MAIN_AT, from + step - 1, step, mask && (ppu.last(g, 0x2E) & bit) != 0);
   }
-  if (sub) {
+  if sub {
     merged(g, row.SUB_AT, from, step, mask && (ppu.last(g, 0x2F) & bit) != 0);
   }
 }
 
 // Draws each layer that shows.
 function drawn(g: block.Block, line: i32, second: bool): () {
-  let shown = ppu.last(g, 0x2C) | (if (second) { ppu.last(g, 0x2D) } else { 0 });
+  let shown = ppu.last(g, 0x2C) | (if second { ppu.last(g, 0x2D) } else { 0 });
   for n in 0..4 {
-    if ((shown >> n & 1) != 0 && layers.drawn(g, n, line, second)) {
+    if (shown >> n & 1) != 0 && layers.drawn(g, n, line, second) {
       placed(g, n, row.ROW_AT, second);
     }
   }
-  if ((shown >> objects.OBJECT & 1) != 0) {
+  if (shown >> objects.OBJECT & 1) != 0 {
     objects.objects(g, line);
     placed(g, objects.OBJECT, row.OBJECTS_AT, second);
   }
@@ -110,9 +110,9 @@ function blended(a: i32, b: i32, minus: bool, half: bool): i32 {
   for k in 0..3 {
     let x = a >> k * 5 & 31;
     let y = b >> k * 5 & 31;
-    let v = if (minus) { x - y } else { x + y };
-    v = if (v < 0) { 0 } else if (half) { v >> 1 } else { v };
-    out |= (if (v > 31) { 31 } else { v }) << k * 5;
+    let v = if minus { x - y } else { x + y };
+    v = if v < 0 { 0 } else if half { v >> 1 } else { v };
+    out |= (if v > 31 { 31 } else { v }) << k * 5;
   }
   return out;
 }
@@ -129,23 +129,23 @@ function summed(g: block.Block, v: i32, under: i32, inside: bool, c: i32, other:
   let control = ppu.last(g, 0x30);
   let sums = ppu.last(g, 0x31);
   let black = chosen(control >> 6, inside);
-  let a = if (black) { 0 } else { c & 0x7FFF };
+  let a = if black { 0 } else { c & 0x7FFF };
   let layer = v >> 16 & 7;
-  if (layer == objects.PLAIN_OBJECT || (sums >> layer & 1) == 0 || chosen(control >> 4 & 3, inside)) {
+  if layer == objects.PLAIN_OBJECT || (sums >> layer & 1) == 0 || chosen(control >> 4 & 3, inside) {
     return a;
   }
   let half = (sums & 0x40) != 0 && !black;
   let b = get(g, state.FIXED);
-  if ((control & 2) != 0) {
+  if (control & 2) != 0 {
     half = half && under != 0;
-    b = if (under != 0) { other & 0x7FFF } else { b };
+    b = if under != 0 { other & 0x7FFF } else { b };
   }
   return blended(a, b, (sums & 0x80) != 0, half);
 }
 
 // The colour `c` with the light `light`, from 0 to 15.
 function lit(c: i32, light: i32): i32 {
-  if (light == 0) {
+  if light == 0 {
     return 0;
   }
   let red = (c & 31) * (light + 1) >> 4;
@@ -162,8 +162,8 @@ function mean(a: i32, b: i32): i32 {
 function plain_shown(g: block.Block, to: i32, light: i32, back: i32): () {
   for x in 0..256 {
     let v = get(g, row.MAIN_AT + x);
-    let c = (if (v == 0) { back } else { v }) & 0x7FFF;
-    block.set_half(g, to + x * 2, 0x8000 | (if (light == 15) { c } else { lit(c, light) }));
+    let c = (if v == 0 { back } else { v }) & 0x7FFF;
+    block.set_half(g, to + x * 2, 0x8000 | (if light == 15 { c } else { lit(c, light) }));
   }
 }
 
@@ -173,7 +173,7 @@ function plain_shown(g: block.Block, to: i32, light: i32, back: i32): () {
 function shown(g: block.Block, to: i32, double: bool): () {
   let light = ppu.last(g, 0) & 15;
   let back = BEHIND << 16 | row.color(g, 0);
-  if (!double && (ppu.last(g, 0x31) & 0x3F) == 0 && (ppu.last(g, 0x30) & 0xC0) == 0) {
+  if !double && (ppu.last(g, 0x31) & 0x3F) == 0 && (ppu.last(g, 0x30) & 0xC0) == 0 {
     plain_shown(g, to, light, back);
     return;
   }
@@ -183,17 +183,17 @@ function shown(g: block.Block, to: i32, double: bool): () {
   let old_inside = false;
   for x in 0..256 {
     let v = get(g, row.MAIN_AT + x);
-    v = if (v == 0) { back } else { v };
+    v = if v == 0 { back } else { v };
     let under = get(g, row.SUB_AT + x);
     let inside = has && block.byte(g, state.MASK_2 + x) != 0;
     let c = summed(g, v, under, inside, v, under);
-    if (double) {
-      c = mean(summed(g, old, old_under, old_inside, if (under == 0) { back } else { under }, old), c);
+    if double {
+      c = mean(summed(g, old, old_under, old_inside, if under == 0 { back } else { under }, old), c);
       old = v;
       old_under = under;
       old_inside = inside;
     }
-    block.set_half(g, to + x * 2, 0x8000 | (if (light == 15) { c } else { lit(c, light) }));
+    block.set_half(g, to + x * 2, 0x8000 | (if light == 15 { c } else { lit(c, light) }));
   }
 }
 
@@ -207,12 +207,12 @@ function black(g: block.Block, to: i32): () {
 // loses its first and its last lines.
 pub function line(g: block.Block, line: i32): () {
   layers.squares(g, line);
-  let y = line - 1 - (if (ppu.rows(g) == 239) { 7 } else { 0 });
-  if (y < 0 || y >= state.LCD_H) {
+  let y = line - 1 - (if ppu.rows(g) == 239 { 7 } else { 0 });
+  if y < 0 || y >= state.LCD_H {
     return;
   }
   let to = state.BACK + y * state.LCD_W * 2;
-  if ((ppu.last(g, 0) & 0x80) != 0) {
+  if (ppu.last(g, 0) & 0x80) != 0 {
     black(g, to);
     return;
   }

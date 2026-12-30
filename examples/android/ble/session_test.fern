@@ -94,7 +94,7 @@ function test_long_session(): test.TestOutcome {
 }
 
 function column_text(c: session.Column): string {
-  return if (c.count == 0) { "-" } else { f"{c.min}..{c.max}/{c.count}" };
+  return if c.count == 0 { "-" } else { f"{c.min}..{c.max}/{c.count}" };
 }
 
 function chart(l: session.Log, c: session.Channel, from: i64, to: i64, columns: i32): string {
@@ -151,7 +151,7 @@ function test_chart_of_a_long_session(): test.TestOutcome {
     state = s2;
     // A row in eight has no speed.
     now += gap as i64;
-    l = session.add(l, session.Sample { ...session.sample(now), speed: if (speed % 8 == 0) { None } else { Some(speed as u16) } });
+    l = session.add(l, session.Sample { ...session.sample(now), speed: if speed % 8 == 0 { None } else { Some(speed as u16) } });
   }
   let from = 1000000i64;
   let to = 9000000i64;
@@ -163,10 +163,10 @@ function test_chart_of_a_long_session(): test.TestOutcome {
     let count = 0;
     for i in 0..l.len() {
       let t = l.at(i).time;
-      if (t >= from && t < to && (t - from) * (columns as i64) / (to - from) == k as i64) {
+      if t >= from && t < to && (t - from) * (columns as i64) / (to - from) == k as i64 {
         if let Some(v) = l.value(session.Speed, i) {
-          low = if (v < low) { v } else { low };
-          high = if (v > high) { v } else { high };
+          low = if v < low { v } else { low };
+          high = if v > high { v } else { high };
           count += 1;
         }
       }

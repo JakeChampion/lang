@@ -1189,7 +1189,7 @@ type into a `dyn Trait`; the downcast asks, at run time, "is this
 ```fern
 function describe(s: dyn Shape): string {
     let c: Option[Circle] = s as? Circle;       // Some(circle) | None
-    match (c) {
+    match c {
         Some(x) => "circle r=" + x.r.to_string(),  // x: Circle — usable concretely
         None    => "other",
     }

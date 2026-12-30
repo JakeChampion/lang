@@ -49,16 +49,16 @@ const VERSIONS: (i32, string)[] = [
 pub function android_name(api: i32): string {
   let name = "";
   for v in VERSIONS {
-    if (v.0 <= api) {
+    if v.0 <= api {
       name = v.1;
     }
   }
-  return if (name.len() == 0 || api > 36) { "API " + api.to_string() } else { name };
+  return if name.len() == 0 || api > 36 { "API " + api.to_string() } else { name };
 }
 
 // The name of a permission without the prefix of the permissions of Android.
 pub function short_permission(name: string): string {
-  return if (name.starts_with("android.permission.")) { name.drop(19) } else { name };
+  return if name.starts_with("android.permission.") { name.drop(19) } else { name };
 }
 
 // The binary manifest of the APK `src`.
@@ -76,15 +76,15 @@ function manifest(src: archive.Source): Result[u8[], string] {
 // the first is set. A unit has `wide` bytes. It gives the length and the
 // offset after it.
 function pool_length(xml: u8[], at: i32, wide: i32): (i32, i32) {
-  if (wide == 1) {
+  if wide == 1 {
     let first = ntlm.get16(xml, at) & 255;
-    if ((first & 128) == 0) {
+    if (first & 128) == 0 {
       return (first, at + 1);
     }
     return ((first & 127) << 8 | ntlm.get16(xml, at + 1) & 255, at + 2);
   }
   let first = ntlm.get16(xml, at);
-  if ((first & 32768) == 0) {
+  if (first & 32768) == 0 {
     return (first, at + 2);
   }
   return ((first & 32767) << 16 | ntlm.get16(xml, at + 2), at + 4);
@@ -98,12 +98,12 @@ function pool(xml: u8[], at: i32): string[] {
   let narrow = (ntlm.get32(xml, at + 16) & 256i64) != 0i64;
   let data = at + ntlm.get32(xml, at + 20) as i32;
   let out: string[] = [];
-  if (count < 0 || head + count * 4 > size) {
+  if count < 0 || head + count * 4 > size {
     return out;
   }
   for i in 0..count {
     let start = data + ntlm.get32(xml, at + head + i * 4) as i32;
-    if (narrow) {
+    if narrow {
       // The length in UTF-16 units comes first, then the length in bytes.
       let (units, after) = pool_length(xml, start, 1);
       let (bytes, text) = pool_length(xml, after, 1);
@@ -117,7 +117,7 @@ function pool(xml: u8[], at: i32): string[] {
 }
 
 function string_at(strings: string[], index: i64): string {
-  return if (index >= 0i64 && index < strings.len() as i64) { strings[index as i32] } else { "" };
+  return if index >= 0i64 && index < strings.len() as i64 { strings[index as i32] } else { "" };
 }
 
 // `info` with what the start tag at `at` gives.
@@ -126,29 +126,29 @@ function with_tag(xml: u8[], at: i32, strings: string[], ids: i64[], info: Info)
   let first = at + 16 + ntlm.get16(xml, at + 24);
   let each = ntlm.get16(xml, at + 26);
   let out = info;
-  if (each < 20) {
+  if each < 20 {
     return out;
   }
   for k in 0..ntlm.get16(xml, at + 28) {
     let a = first + k * each;
     let name_index = ntlm.get32(xml, a + 4);
-    let id = if (name_index < ids.len() as i64) { ids[name_index as i32] } else { 0i64 };
+    let id = if name_index < ids.len() as i64 { ids[name_index as i32] } else { 0i64 };
     let name = string_at(strings, name_index);
     let kind = ntlm.get16(xml, a + 14) >> 8;
     let data = ntlm.get32(xml, a + 16);
     // 3 is a string: the data is its index in the pool.
-    let text = if (kind == 3) { string_at(strings, data) } else { string_at(strings, ntlm.get32(xml, a + 8)) };
-    if (tag == "manifest" && id == 0i64 && name == "package") {
+    let text = if kind == 3 { string_at(strings, data) } else { string_at(strings, ntlm.get32(xml, a + 8)) };
+    if tag == "manifest" && id == 0i64 && name == "package" {
       out = Info { ...out, package: text };
-    } else if (tag == "manifest" && (id == VERSION_CODE || name == "versionCode")) {
+    } else if tag == "manifest" && (id == VERSION_CODE || name == "versionCode") {
       out = Info { ...out, code: data };
-    } else if (tag == "manifest" && (id == VERSION_NAME || name == "versionName")) {
-      out = Info { ...out, version: if (text.len() > 0 || kind == 3) { text } else { data.to_string() } };
-    } else if (tag == "uses-sdk" && kind != 3 && (id == MIN_SDK || name == "minSdkVersion")) {
+    } else if tag == "manifest" && (id == VERSION_NAME || name == "versionName") {
+      out = Info { ...out, version: if text.len() > 0 || kind == 3 { text } else { data.to_string() } };
+    } else if tag == "uses-sdk" && kind != 3 && (id == MIN_SDK || name == "minSdkVersion") {
       out = Info { ...out, min_sdk: data as i32 };
-    } else if (tag == "uses-sdk" && kind != 3 && (id == TARGET_SDK || name == "targetSdkVersion")) {
+    } else if tag == "uses-sdk" && kind != 3 && (id == TARGET_SDK || name == "targetSdkVersion") {
       out = Info { ...out, target_sdk: data as i32 };
-    } else if ((tag == "uses-permission" || tag == "uses-permission-sdk-23") && (id == NAME || name == "name") && text.len() > 0 && !out.permissions.contains(text)) {
+    } else if (tag == "uses-permission" || tag == "uses-permission-sdk-23") && (id == NAME || name == "name") && text.len() > 0 && !out.permissions.contains(text) {
       out = Info { ...out, permissions: out.permissions.append(text) };
     }
   }
@@ -159,33 +159,33 @@ function with_tag(xml: u8[], at: i32, strings: string[], ids: i64[], info: Info)
 // with a package.
 pub function parse(xml: u8[]): Option[Info] {
   // 3 is the chunk of a whole XML document.
-  if (ntlm.get16(xml, 0) != 3) {
+  if ntlm.get16(xml, 0) != 3 {
     return None;
   }
   let info = Info { package: "", version: "", code: 0i64, min_sdk: 0, target_sdk: 0, permissions: [], signer: "" };
   let strings: string[] = [];
   let ids: i64[] = [];
   let at = ntlm.get16(xml, 2);
-  while (at + 8 <= xml.len()) {
+  while at + 8 <= xml.len() {
     let kind = ntlm.get16(xml, at);
     let head = ntlm.get16(xml, at + 2);
     let size = ntlm.get32(xml, at + 4) as i32;
-    if (size < 8 || head < 8 || at + size > xml.len()) {
+    if size < 8 || head < 8 || at + size > xml.len() {
       break;
     }
-    if (kind == 1) {
+    if kind == 1 {
       strings = pool(xml, at);
-    } else if (kind == 0x180) {
+    } else if kind == 0x180 {
       // The resource map: the ID of each of the first strings of the pool.
       for k in 0..(size - head) / 4 {
         ids = ids.append(ntlm.get32(xml, at + head + k * 4));
       }
-    } else if (kind == 0x102) {
+    } else if kind == 0x102 {
       info = with_tag(xml, at, strings, ids, info);
     }
     at += size;
   }
-  return if (info.package.len() > 0) { Some(info) } else { None };
+  return if info.package.len() > 0 { Some(info) } else { None };
 }
 
 // What the APK `src` says about itself.
@@ -206,11 +206,11 @@ const SCHEMES: i64[] = [0x7109871ai64, 0xf05368c0i64];
 
 // The part of `data` that a length of 4 bytes at `at` gives, or None.
 function sized(data: u8[], at: i32): Option[u8[]] {
-  if (at < 0 || at + 4 > data.len()) {
+  if at < 0 || at + 4 > data.len() {
     return None;
   }
   let size = ntlm.get32(data, at);
-  if (size < 0i64 || size > (data.len() - at - 4) as i64) {
+  if size < 0i64 || size > (data.len() - at - 4) as i64 {
     return None;
   }
   return Some(ntlm.part(data, at + 4, at + 4 + size as i32));
@@ -230,13 +230,13 @@ function first_certificate(value: u8[]): Option[u8[]] {
 pub function signer_of(pairs: u8[]): Option[string] {
   let found: Option[u8[]] = None;
   let at = 0;
-  while (at + 12 <= pairs.len()) {
+  while at + 12 <= pairs.len() {
     let size = ntlm.get32(pairs, at);
-    if (ntlm.get32(pairs, at + 4) != 0i64 || size < 4i64 || size > (pairs.len() - at - 8) as i64) {
+    if ntlm.get32(pairs, at + 4) != 0i64 || size < 4i64 || size > (pairs.len() - at - 8) as i64 {
       break;
     }
     let id = ntlm.get32(pairs, at + 8);
-    if (id == SCHEMES[1] || id == SCHEMES[0] && found.is_none()) {
+    if id == SCHEMES[1] || id == SCHEMES[0] && found.is_none() {
       if let Some(cert) = first_certificate(ntlm.part(pairs, at + 12, at + 8 + size as i32)) {
         found = Some(cert);
       }
@@ -251,16 +251,16 @@ pub function signer_of(pairs: u8[]): Option[string] {
 pub function signer(src: archive.Source): Result[string, string] {
   let none = "The file has no signature of scheme v2 or v3.";
   let (dir_at, _) = archive.directory_of(src)?;
-  if (dir_at < 32i64) {
+  if dir_at < 32i64 {
     return Err(none);
   }
   let foot = archive.span(src, dir_at - 24i64, 24)?;
   let size = ntlm.get32(foot, 0);
-  if (utf8.from_bytes_lossy(ntlm.part(foot, 8, 24)) != SIGN_MAGIC || ntlm.get32(foot, 4) != 0i64 || size < 24i64 || size > MOST_SIGN_BLOCK || size + 8i64 > dir_at) {
+  if utf8.from_bytes_lossy(ntlm.part(foot, 8, 24)) != SIGN_MAGIC || ntlm.get32(foot, 4) != 0i64 || size < 24i64 || size > MOST_SIGN_BLOCK || size + 8i64 > dir_at {
     return Err(none);
   }
   let pairs = archive.span(src, dir_at - size, (size - 24i64) as i32)?;
-  return match (signer_of(pairs)) {
+  return match signer_of(pairs) {
     Some(sum) => Ok(sum),
     None => Err(none),
   };

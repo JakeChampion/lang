@@ -64,7 +64,7 @@ function render(stream: usize, user: usize, data: usize, frames: i32): i32 {
     __atomic_store_release(user + NEXT_AT, at + frames as i64);
     let calls = __load_i64(user + CALLS_AT) + 1i64;
     __atomic_store_release(user + CALLS_AT, calls);
-    return if (calls >= __load_i64(user + LAST_CALL_AT)) { audio.STOP } else { audio.CONTINUE };
+    return if calls >= __load_i64(user + LAST_CALL_AT) { audio.STOP } else { audio.CONTINUE };
   }
 }
 
@@ -72,12 +72,12 @@ function render(stream: usize, user: usize, data: usize, frames: i32): i32 {
 // sound. Gives false when a sample is not the sample of its frame, or when
 // the function does not give `want`.
 function takes(frames: i32, from: i64, want: i32): bool {
-  if (pull(frames) != want) {
+  if pull(frames) != want {
     return false;
   }
   for n in 0..frames {
     let v = left(from + n as i64);
-    if (sample_bits(2 * n) != f32_bits(v) || sample_bits(2 * n + 1) != f32_bits(0.0f32 - v)) {
+    if sample_bits(2 * n) != f32_bits(v) || sample_bits(2 * n + 1) != f32_bits(0.0f32 - v) {
       return false;
     }
   }
@@ -116,14 +116,14 @@ function opens_for_low_latency(d: audio.Driven): bool {
 // The audio thread calls the function for each burst, and the function
 // stops the stream at its third call.
 function plays(d: audio.Driven, state: usize): bool {
-  if (!d.start() || !takes(48, 0i64, audio.CONTINUE) || !takes(32, 48i64, audio.CONTINUE)) {
+  if !d.start() || !takes(48, 0i64, audio.CONTINUE) || !takes(32, 48i64, audio.CONTINUE) {
     return false;
   }
   return takes(48, 80i64, audio.STOP) && word(state, NEXT_AT) == 128i64 && word(state, CALLS_AT) == 3i64;
 }
 
 function grows_after_a_gap(d: audio.Driven): bool {
-  if (d.xrun_count().unwrap_or(-1) != 0) {
+  if d.xrun_count().unwrap_or(-1) != 0 {
     return false;
   }
   mock_xrun();
@@ -131,7 +131,7 @@ function grows_after_a_gap(d: audio.Driven): bool {
 }
 
 function reports_its_device(d: audio.Driven): bool {
-  if (d.disconnected() || d.device_id().unwrap_or(0) != 73) {
+  if d.disconnected() || d.device_id().unwrap_or(0) != 73 {
     return false;
   }
   mock_disconnect();
@@ -148,29 +148,29 @@ function takes_the_device_rate(state: usize): bool {
 }
 
 function main(): i32 {
-  if (!needs_a_function()) {
+  if !needs_a_function() {
     return 1;
   }
   let state = new_state(3i64);
   let d = audio.driven(48000, 2, render_entry(), state);
-  if (!opens_for_low_latency(d)) {
+  if !opens_for_low_latency(d) {
     return 2;
   }
-  if (!plays(d, state)) {
+  if !plays(d, state) {
     return 3;
   }
-  if (!grows_after_a_gap(d)) {
+  if !grows_after_a_gap(d) {
     return 4;
   }
-  if (!reports_its_device(d)) {
+  if !reports_its_device(d) {
     return 5;
   }
   d.stop();
   d.close();
-  if (mock_closed() != 1) {
+  if mock_closed() != 1 {
     return 6;
   }
-  if (!takes_the_device_rate(state)) {
+  if !takes_the_device_rate(state) {
     return 7;
   }
   unsafe {

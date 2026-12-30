@@ -51,18 +51,18 @@ pub function reset(own previous: State): State {
 }
 
 function prepare(own previous: State, rate: i32): State {
-  if (previous.rate != 0 && previous.rate != rate) {
+  if previous.rate != 0 && previous.rate != rate {
     return reset(previous);
   }
   return previous;
 }
 
 function valid_pitch(control: entropy.Control, rate: i32, duration: i32): bool {
-  if (control.pitch.len() != duration / 5 || control.ltp.len() != duration) {
+  if control.pitch.len() != duration / 5 || control.ltp.len() != duration {
     return false;
   }
   for lag in control.pitch {
-    if (lag < 2 * rate || lag > 18 * rate) {
+    if lag < 2 * rate || lag > 18 * rate {
       return false;
     }
   }
@@ -70,28 +70,28 @@ function valid_pitch(control: entropy.Control, rate: i32, duration: i32): bool {
 }
 
 function valid_signal(control: entropy.Control, rate: i32, duration: i32): bool {
-  if (control.signal == 1 || control.signal == 2) {
+  if control.signal == 1 || control.signal == 2 {
     return true;
   }
-  if (control.signal != 3) {
+  if control.signal != 3 {
     return false;
   }
   return valid_pitch(control, rate, duration);
 }
 
 function valid_control(control: entropy.Control, rate: i32, duration: i32): bool {
-  if (!entropy.valid_frame(rate, duration)) {
+  if !entropy.valid_frame(rate, duration) {
     return false;
   }
-  let order = if (rate == 16) { 16 } else { 10 };
-  if (control.lpc.len() != order || control.first_lpc.len() != 0 && control.first_lpc.len() != order) {
+  let order = if rate == 16 { 16 } else { 10 };
+  if control.lpc.len() != order || control.first_lpc.len() != 0 && control.first_lpc.len() != order {
     return false;
   }
-  if (control.gains.len() != duration / 5 || control.excitation.len() < rate * duration) {
+  if control.gains.len() != duration / 5 || control.excitation.len() < rate * duration {
     return false;
   }
   for gain in control.gains {
-    if (gain <= 0) {
+    if gain <= 0 {
       return false;
     }
   }
@@ -121,7 +121,7 @@ pub function analysis_filter(own output: i32[], input: [i32], coefficients: [i32
 
 function rewhite(own history: i32[], own pitch_buffer: i32[], own pitch_q15: i32[], output: [i32], coefficients: [i32], lag: i32, subframe: i32, length: i32, buffer_at: i32, gain: i32, scale: i32): (i32[], i32[], i32[]) {
   let memory = 4 * length;
-  if (subframe == 2) {
+  if subframe == 2 {
     for i in 0..2 * length {
       history = history.with(memory + i, output[i]);
     }
@@ -129,7 +129,7 @@ function rewhite(own history: i32[], own pitch_buffer: i32[], own pitch_q15: i32
   let start = memory - lag - coefficients.len() - 2;
   pitch_buffer = analysis_filter(pitch_buffer, history, coefficients, start, subframe * length, memory - start);
   let inverse = math.inverse32_varq(gain, 47);
-  if (subframe == 0) {
+  if subframe == 0 {
     inverse = math.smulwb(inverse, scale) << 2;
   }
   for i in 0..lag + 2 {
@@ -170,7 +170,7 @@ function synthesize(own output: i32[], own scratch: i32[], residual: [i32], coef
 }
 
 function adjust_gain(own scratch: i32[], previous: i32, gain: i32): (i32[], i32) {
-  if (previous == gain) {
+  if previous == gain {
     return (scratch, 65536);
   }
   let adjustment = math.div32_varq(previous, gain, 16);
@@ -181,12 +181,12 @@ function adjust_gain(own scratch: i32[], previous: i32, gain: i32): (i32[], i32)
 }
 
 function long_term(own history: i32[], own pitch_buffer: i32[], own pitch_q15: i32[], own residual: i32[], output: [i32], coefficients: [i32], control: entropy.Control, filters: [i32], lag: i32, subframe: i32, length: i32, buffer_at: i32, adjustment: i32): (i32[], i32[], i32[], i32[]) {
-  if (subframe == 0 || subframe == 2 && control.interpolation < 4) {
+  if subframe == 0 || subframe == 2 && control.interpolation < 4 {
     let (h, p, q) = rewhite(history, pitch_buffer, pitch_q15, output, coefficients, lag, subframe, length, buffer_at, control.gains[subframe], control.ltp_scale);
     history = h;
     pitch_buffer = p;
     pitch_q15 = q;
-  } else if (adjustment != 65536) {
+  } else if adjustment != 65536 {
     for i in 0..lag + 2 {
       let at = buffer_at - i - 1;
       pitch_q15 = pitch_q15.with(at, math.smulww(adjustment, pitch_q15[at]));
@@ -210,10 +210,10 @@ pub function retain(own history: i32[], output: [i32], frames: i32, memory: i32)
 const RECOVERY_LTP: i32[] = [0, 0, 32, 0, 0, 0, 0, 32, 0, 0, 0, 0, 32, 0, 0, 0, 0, 32, 0, 0];
 
 function recovery_pitch(control: entropy.Control, subframe: i32, recovery_lag: i32): (i32, i32[]) {
-  if (control.signal == 3) {
+  if control.signal == 3 {
     return (control.pitch[subframe], control.ltp);
   }
-  if (recovery_lag > 0 && subframe < 2) {
+  if recovery_lag > 0 && subframe < 2 {
     return (recovery_lag, RECOVERY_LTP);
   }
   return (0, []);
@@ -228,7 +228,7 @@ function valid_request(previous: State, control: entropy.Control, rate: i32, dur
 }
 
 pub function decode_with_recovery(own previous: State, control: entropy.Control, rate: i32, duration: i32, recovery_lag: i32): Result[(State, i32[]), pcm.AudioError] {
-  if (!valid_request(previous, control, rate, duration, recovery_lag)) {
+  if !valid_request(previous, control, rate, duration, recovery_lag) {
     return Err(pcm.Header);
   }
   previous = prepare(previous, rate);
@@ -249,13 +249,13 @@ pub function decode_with_recovery(own previous: State, control: entropy.Control,
   }
   let buffer_at = memory;
   for subframe in 0..count {
-    let coefficients = if (subframe < 2 && control.first_lpc.len() > 0) { control.first_lpc } else { control.lpc };
+    let coefficients = if subframe < 2 && control.first_lpc.len() > 0 { control.first_lpc } else { control.lpc };
     let gain = control.gains[subframe];
     let (scaled, adjustment) = adjust_gain(scratch, previous_gain, gain);
     scratch = scaled;
     previous_gain = gain;
     let (lag, filters) = recovery_pitch(control, subframe, recovery_lag);
-    if (lag > 0) {
+    if lag > 0 {
       let (h, p, q, r) = long_term(history, pitch_buffer, pitch_q15, residual, output, coefficients, control, filters, lag, subframe, length, buffer_at, adjustment);
       history = h;
       pitch_buffer = p;

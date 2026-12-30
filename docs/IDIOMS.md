@@ -42,7 +42,7 @@ A `while` loop with a manual index is the old form. Use a range `for`.
 ```fern
 // Old
 let i: i32 = 0;
-while (i < n) {
+while i < n {
   total = total + xs[i];
   i = i + 1;
 }
@@ -73,16 +73,16 @@ form. Use `match`. Use an or-pattern for arms that give the same result.
 
 ```fern
 // Old
-if (v == "allow") {
+if v == "allow" {
   return ALLOW;
 }
-if (v == "warn") {
+if v == "warn" {
   return WARN;
 }
 return 0 - 1;
 
 // New
-return match (v) {
+return match v {
   "allow" => ALLOW,
   "warn" | "warning" => WARN,
   _ => -1,
@@ -96,7 +96,7 @@ ignore the other variants.
 
 ```fern
 // Old
-match (lookup(k)) {
+match lookup(k) {
   Some(v) => {
     use_value(v);
   },
@@ -123,7 +123,7 @@ A `match` that only returns the `Err` or the `None` is the old form.
 ```fern
 // Old
 let r = parse(s);
-match (r) {
+match r {
   Ok(v) => { n = v; },
   Err(e) => { return Err(e); },
 }
@@ -140,7 +140,7 @@ boolean and test it after the inner loop.
 ```fern
 outer: for i in 0..rows {
   for j in 0..cols {
-    if (grid[i][j] == 0) {
+    if grid[i][j] == 0 {
       continue outer;
     }
   }
@@ -156,21 +156,21 @@ When each branch only sets one variable, make the branch the value.
 ```fern
 // Old
 let label: string = "";
-if (n > 3) {
+if n > 3 {
   label = "big";
 } else {
   label = "small";
 }
 
 // New
-let label = if (n > 3) { "big" } else { "small" };
+let label = if n > 3 { "big" } else { "small" };
 ```
 
 A branch can be a block. The last expression, with no `;`, is the value of
 the block.
 
 ```fern
-let size = match (shape) {
+let size = match shape {
   Circle(r) => r * r,
   Rect(w, h) => {
     let area = w * h;
@@ -213,10 +213,10 @@ Keep `+` when it joins two strings and nothing more.
 
 ```fern
 // Old
-if (c == 10 || c == 32) { … }
+if c == 10 || c == 32 { … }
 
 // New
-if (c == b'\n' || c == b' ') { … }
+if c == b'\n' || c == b' ' { … }
 ```
 
 ## Inference
@@ -294,7 +294,7 @@ the operation failed.
 // Old
 function index_of(xs: string[], x: string): i32 {
   for i in 0..xs.len() {
-    if (xs[i] == x) {
+    if xs[i] == x {
       return i;
     }
   }
@@ -304,7 +304,7 @@ function index_of(xs: string[], x: string): i32 {
 // New
 function index_of(xs: string[], x: string): Option[i32] {
   for i in 0..xs.len() {
-    if (xs[i] == x) {
+    if xs[i] == x {
       return Some(i);
     }
   }

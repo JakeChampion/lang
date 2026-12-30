@@ -62,7 +62,7 @@ function note(log: Cell[string[]], call: string): () {
 function count(log: Cell[string[]], call: string): i32 {
   let n = 0;
   for c in log.get() {
-    if (c == call) {
+    if c == call {
       n += 1;
     }
   }
@@ -89,7 +89,7 @@ struct Run {
 
 function taken(sent: Cell[u8[]]): Option[u8[]] {
   let bytes = sent.get();
-  if (bytes.len() == 0) {
+  if bytes.len() == 0 {
     return None;
   }
   sent.set([]);
@@ -126,7 +126,7 @@ function made_in(bytes: u8[], saved: string, night: bool, patience: i32): Run {
     say: (words: string): () => note(log, "say " + words),
     voice_in: (language: string): () => note(log, "voice in " + language),
     hush: (): () => note(log, "hush"),
-    show_keyboard: (field: string, input: i32, action: i32): () => note(log, f"{if (input == android.INPUT_PASSWORD) { "secret " } else { "" }}keyboard{if (action == android.ACTION_SEARCH) { "" } else { f" {action}" }} {field}"),
+    show_keyboard: (field: string, input: i32, action: i32): () => note(log, f"{if input == android.INPUT_PASSWORD { "secret " } else { "" }}keyboard{if action == android.ACTION_SEARCH { "" } else { f" {action}" }} {field}"),
     hide_keyboard: (): () => note(log, "no keyboard"),
     set_field: (field: string): () => note(log, "field " + field),
     copy: (words: string): () => note(log, "copy " + words),
@@ -154,7 +154,7 @@ function shown(bytes: u8[], saved: string): Run {
 // A finger that goes down at (x, y) and goes up at (x + dx, y + dy).
 function finger(own r: Run, x: i32, y: i32, dx: i32, dy: i32): Run {
   r = on(r, android.Touch(0, x as f32, y as f32));
-  if (dx != 0 || dy != 0) {
+  if dx != 0 || dy != 0 {
     r = on(r, android.Touch(2, (x + dx) as f32, (y + dy) as f32));
   }
   return on(r, android.Touch(1, (x + dx) as f32, (y + dy) as f32));
@@ -180,7 +180,7 @@ function colored(r: Run, color: i32, top: i32, bottom: i32): i32 {
   let n = 0;
   for y in top..bottom {
     for x in 0..W {
-      if (r.frame.pixel(x, y) == color) {
+      if r.frame.pixel(x, y) == color {
         n += 1;
       }
     }
@@ -193,7 +193,7 @@ function colored(r: Run, color: i32, top: i32, bottom: i32): i32 {
 // the three numbers of the place, and on the next line the identifier.
 function record(saved: string): string {
   let s = shelf.parse(saved);
-  if (s.volumes.len() == 0) {
+  if s.volumes.len() == 0 {
     return f"{s.zoom}";
   }
   let v = s.volumes[0];
@@ -208,7 +208,7 @@ function saved_at(zoom: i32, spine: i32, id: string): string {
 
 function where(a: control.App): string {
   let s = control.shows(a);
-  return if (s.starts_with("page ")) { s.drop(5) } else { "" };
+  return if s.starts_with("page ") { s.drop(5) } else { "" };
 }
 
 function done(r: Run, outcomes: test.TestOutcome[]): test.TestOutcome {
@@ -475,7 +475,7 @@ function first_link(a: control.App): (i32, i32) {
   for row in c.pages.starts[r.page]..c.pages.starts[r.page + 1] {
     let at = c.pages.row(row);
     for s in c.shaped.spans(c.pages, row) {
-      if (s.run >= 0 && f.runs[s.run].link >= 0) {
+      if s.run >= 0 && f.runs[s.run].link >= 0 {
         return (44 + (s.from + s.to) / 64, 36 + (at.y * 2 + at.height) / 64);
       }
     }
@@ -532,7 +532,7 @@ function test_links(): test.TestOutcome {
 function read(r: Run): string {
   let out = "";
   for it in r.tree.get() {
-    out += it.text + (if (it.actions == android.ACCESS_CLICK) { "*" } else { "" }) + "|";
+    out += it.text + (if it.actions == android.ACCESS_CLICK { "*" } else { "" }) + "|";
   }
   return out;
 }
@@ -540,7 +540,7 @@ function read(r: Run): string {
 // The id of the item of the tree with the text `text`, or -1.
 function id_of(r: Run, text: string): i32 {
   for it in r.tree.get() {
-    if (it.text == text) {
+    if it.text == text {
       return it.id;
     }
   }
@@ -556,7 +556,7 @@ function click(own r: Run, text: string): Run {
 // True when each item of the tree is in the window and has a size.
 function in_window(r: Run): bool {
   for it in r.tree.get() {
-    if (it.x < 0 || it.y < 0 || it.w <= 0 || it.h <= 0 || it.x + it.w > W || it.y + it.h > H) {
+    if it.x < 0 || it.y < 0 || it.w <= 0 || it.h <= 0 || it.x + it.w > W || it.y + it.h > H {
       return false;
     }
   }
@@ -612,7 +612,7 @@ function says(r: Run): i32 {
 function said(r: Run): string {
   let out = "";
   for c in r.log.get() {
-    if (c.starts_with("say ")) {
+    if c.starts_with("say ") {
       out = c[4:c.len()].unwrap_or("").to_owned();
     }
   }
@@ -632,7 +632,7 @@ function voice(own r: Run, v: control.Voice): Run {
 
 // The count of the sentences of the page that shows.
 function sentences(a: control.App): i32 {
-  return match (a.reader) {
+  return match a.reader {
     Some(doc.Epub(r)) => r.sayings().len(),
     Some(doc.Pdf(r)) => r.sayings().len(),
     None => 0,
@@ -849,7 +849,7 @@ function test_pdf(): test.TestOutcome {
   draw.release(archive.frame);
   return done(r, [
     test.assert_eq(where(r.app) + " " + corner(r.app), "0:0/4 632x948 0,0"),
-    test.assert_eq(edges.map((ok: bool): string => if (ok) { "y" } else { "n" }).join(""), "yyyyyyyy"),
+    test.assert_eq(edges.map((ok: bool): string => if ok { "y" } else { "n" }).join(""), "yyyyyyyy"),
     test.assert_eq(f.pixel(360, 700) == white, true),
     // The file has no font program for its red text. The text has the
     // glyphs of a font of the app, 38 pixels high above the row 776.
@@ -929,7 +929,7 @@ const SLOW: i32 = 1500;
 
 // The app after each `Tick` that it asks for.
 function ticked(own r: Run): Run {
-  while (control.wait(r.app) >= 0) {
+  while control.wait(r.app) >= 0 {
     r = on(r, android.Tick);
   }
   return on(r, android.Vsync(0i64));
@@ -943,7 +943,7 @@ function test_pdf_aloud_waits(): test.TestOutcome {
   r = touched(touched(r, 360, 600), 216, 50);
   let early = f"{says(r)} {control.aloud(r.app)} {control.wait(r.app)}";
   // A message of the voice changes nothing while the voice waits.
-  if (parallel) {
+  if parallel {
     r = voice(r, control.Spoke);
   }
   let still = f"{says(r)} {control.aloud(r.app)}";
@@ -954,8 +954,8 @@ function test_pdf_aloud_waits(): test.TestOutcome {
   r = ticked(voice(r, control.Spoke));
   let end = f"{says(r)} {control.aloud(r.app)} {control.wait(r.app)}";
   return done(r, [
-    test.assert_eq(early, if (parallel) { "0 0 30" } else { "1 0 -1" }),
-    test.assert_eq(still, if (parallel) { "0 0" } else { "1 0" }),
+    test.assert_eq(early, if parallel { "0 0 30" } else { "1 0 -1" }),
+    test.assert_eq(still, if parallel { "0 0" } else { "1 0" }),
     test.assert_eq(first, "The slow page. 0 -1"),
     test.assert_eq(second, "The quick page. 0:1/2"),
     test.assert_eq(end, "2 -1 -1"),
@@ -972,7 +972,7 @@ function test_pdf_slow(): test.TestOutcome {
   let gray = draw.rgb(128, 128, 128);
   let early = f"{where(r.app)} {control.wait(r.app)} {r.frame.pixel(360, 600) == white}";
   let frames = count(r.log, "frame");
-  while (control.wait(r.app) >= 0) {
+  while control.wait(r.app) >= 0 {
     r = on(r, android.Tick);
   }
   let asked = count(r.log, "frame") - frames;
@@ -981,7 +981,7 @@ function test_pdf_slow(): test.TestOutcome {
   // A turn to the next page while the worker paints stops that worker.
   let again = on(made_in(fixture.slow(SLOW), "", false, 0), android.WindowCreated(android.Window { ptr: 1 as usize }));
   again = tap(again, 650, 600);
-  while (control.wait(again.app) >= 0) {
+  while control.wait(again.app) >= 0 {
     again = on(again, android.Tick);
   }
   again = on(again, android.Vsync(0i64));
@@ -991,8 +991,8 @@ function test_pdf_slow(): test.TestOutcome {
   draw.release(again.frame);
   let parallel = control.wait(made_in(fixture.slow(1), "", false, 0).app) < 0 && asked > 0;
   return done(r, [
-    test.assert_eq(early, if (parallel) { "0:0/2 30 true" } else { "0:0/2 -1 false" }),
-    test.assert_eq(late, if (parallel) { "632x948 0,0 1 true" } else { "632x948 0,0 0 true" }),
+    test.assert_eq(early, if parallel { "0:0/2 30 true" } else { "0:0/2 -1 false" }),
+    test.assert_eq(late, if parallel { "632x948 0,0 1 true" } else { "632x948 0,0 0 true" }),
     test.assert_eq(turned, "0:1/2 true"),
   ]);
 }
@@ -1094,7 +1094,7 @@ function test_pdf_aloud(): test.TestOutcome {
   return done(r, [
     test.assert_eq(before, 0),
     test.assert_eq(beside, 0),
-    test.assert_eq(lines.map((n: i32): string => if (n > 5000) { "much" } else { n.to_string() }).join(" "), "0 much 0 0 0"),
+    test.assert_eq(lines.map((n: i32): string => if n > 5000 { "much" } else { n.to_string() }).join(" "), "0 much 0 0 0"),
     test.assert_eq(colored(r, tint, 0, H), 0),
     test.assert_eq(first, "The first page."),
     test.assert_eq(next, "It has two lines. 0:0/4 0 true"),
@@ -1262,7 +1262,7 @@ function test_bookmarks(): test.TestOutcome {
   let r = listed(tap(shown(sample.book(), other), 650, 600));
   let button = 0;
   for x in 368..720 {
-    button += if (r.frame.pixel(x, 56) == paint.day().paper) { 0 } else { 1 };
+    button += if r.frame.pixel(x, 56) == paint.day().paper { 0 } else { 1 };
   }
   let plain = f"{read(r).starts_with("Contents|Add a bookmark for this page*|The keeper*|")} {button > 20}";
   r = touched(r, 540, 50);
@@ -1346,7 +1346,7 @@ function lift(own r: Run, x: i32, y: i32): Run {
 function tint(r: Run, y: i32, color: i32): i32 {
   let n = 0;
   for x in 0..W {
-    n += if (r.frame.pixel(x, y) == color) { 1 } else { 0 };
+    n += if r.frame.pixel(x, y) == color { 1 } else { 0 };
   }
   return n;
 }

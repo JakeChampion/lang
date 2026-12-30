@@ -58,7 +58,7 @@ pub struct Sample { t: i64, y: f64 }
 pub function track(samples: Sample[], s: Sample): Sample[] {
   let out: Sample[] = [];
   for x in samples {
-    if (s.t - x.t <= 100000000i64) {
+    if s.t - x.t <= 100000000i64 {
       out = out.append(x);
     }
   }
@@ -69,7 +69,7 @@ pub function track(samples: Sample[], s: Sample): Sample[] {
 // fits the samples best.
 pub function velocity(samples: Sample[]): f64 {
   let n = samples.len();
-  if (n < 2) {
+  if n < 2 {
     return 0.0;
   }
   let t0 = samples[n - 1].t;
@@ -88,7 +88,7 @@ pub function velocity(samples: Sample[]): f64 {
     num += dt * (s.y - my);
     den += dt * dt;
   }
-  if (den <= 0.0) {
+  if den <= 0.0 {
     return 0.0;
   }
   return num / den;
@@ -143,14 +143,14 @@ function spline(): f64[] {
     let x_max = 1.0;
     let x = 0.0;
     let coef = 0.0;
-    while (true) {
+    while true {
       x = x_min + (x_max - x_min) / 2.0;
       coef = 3.0 * x * (1.0 - x);
       let tx = coef * ((1.0 - x) * p1 + x * p2) + x * x * x;
-      if ((tx - alpha).abs() < 1.0e-5) {
+      if (tx - alpha).abs() < 1.0e-5 {
         break;
       }
-      if (tx > alpha) {
+      if tx > alpha {
         x_max = x;
       } else {
         x_min = x;
@@ -172,7 +172,7 @@ function physical(d: f64): f64 {
 // at 8000 dp/s, as the ViewConfiguration of Android sets.
 pub function fling(start: i32, v: f64, d: f64, t0: i64): Fling {
   let speed = v.abs();
-  if (speed < 50.0 * d) {
+  if speed < 50.0 * d {
     return no_fling();
   }
   speed = speed.min(8000.0 * d);
@@ -180,7 +180,7 @@ pub function fling(start: i32, v: f64, d: f64, t0: i64): Fling {
   let l = (INFLEXION * speed / c).log();
   let dur = 1000.0 * (l / (DECELERATION_RATE - 1.0)).exp();
   let distance = c * (DECELERATION_RATE / (DECELERATION_RATE - 1.0) * l).exp();
-  if (v < 0.0) {
+  if v < 0.0 {
     distance = -distance;
   }
   return Fling { start: start as f64, distance: distance, t0: t0, dur: (dur * 1.0e6) as i64, spline: spline() };
@@ -188,7 +188,7 @@ pub function fling(start: i32, v: f64, d: f64, t0: i64): Fling {
 
 // The position of the fling at `t`, and whether it has ended.
 pub function position(f: Fling, t: i64): (f64, bool) {
-  if (f.dur <= 0i64 || t >= f.t0 + f.dur) {
+  if f.dur <= 0i64 || t >= f.t0 + f.dur {
     return (f.start + f.distance, true);
   }
   let x = ((t - f.t0) as f64 / (f.dur as f64)).max(0.0);
@@ -226,7 +226,7 @@ pub function spring_position(s: Spring, t: i64): (f64, bool) {
   let e = (-w * x).exp();
   let offset = (a + b * x) * e;
   let speed = (b - w * (a + b * x)) * e;
-  if (offset.abs() < 0.5 && speed.abs() < 50.0) {
+  if offset.abs() < 0.5 && speed.abs() < 50.0 {
     return (s.to, true);
   }
   return (s.to + offset, false);
@@ -241,10 +241,10 @@ A cubic Bézier curve from (0, 0) to (1, 1) with the control points (x1, y1) and
 <<curves>>=
 // The default curve of Android's animations: slow at both ends.
 pub function ease(t: f64): f64 {
-  if (t <= 0.0) {
+  if t <= 0.0 {
     return 0.0;
   }
-  if (t >= 1.0) {
+  if t >= 1.0 {
     return 1.0;
   }
   return ((t + 1.0) * 3.14159265358979).cos() / 2.0 + 0.5;
@@ -286,10 +286,10 @@ function slope(c1: f64, c2: f64, s: f64): f64 {
 
 // The y of the curve where its x is `t`.
 pub function bezier(x1: f64, y1: f64, x2: f64, y2: f64, t: f64): f64 {
-  if (t <= 0.0) {
+  if t <= 0.0 {
     return 0.0;
   }
-  if (t >= 1.0) {
+  if t >= 1.0 {
     return 1.0;
   }
   let lo = 0.0;
@@ -297,17 +297,17 @@ pub function bezier(x1: f64, y1: f64, x2: f64, y2: f64, t: f64): f64 {
   let s = t;
   for i in 0..24 {
     let x = cubic(x1, x2, s) - t;
-    if (x.abs() < 1.0e-7) {
+    if x.abs() < 1.0e-7 {
       break;
     }
-    if (x > 0.0) {
+    if x > 0.0 {
       hi = s;
     } else {
       lo = s;
     }
     let m = slope(x1, x2, s);
     let next = s - x / m;
-    if (m.abs() < 1.0e-6 || next <= lo || next >= hi) {
+    if m.abs() < 1.0e-6 || next <= lo || next >= hi {
       next = (lo + hi) / 2.0;
     }
     s = next;

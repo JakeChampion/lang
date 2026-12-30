@@ -113,7 +113,7 @@ impl cmp.Display for RsaError {}
 ```fern
 <<6 pub function (e: RsaError) message(): string>>=
 pub function (e: RsaError) message(): string {
-  match (e) {
+  match e {
     ModulusTooSmall(bits) => {
       return "rsa: the modulus is " + bits.to_string() + " bits, want at least 1024";
     },
@@ -162,11 +162,11 @@ pub struct PublicKey { n: bigint.BigInt, e: bigint.BigInt, bytes: i32, bits: i32
 function __from_be(b: [u8]): bigint.BigInt {
   let v = bigint.zero();
   let i = 0;
-  while (i < b.len()) {
+  while i < b.len() {
     let n = (b.len() - i + 7) % 8 + 1;
     let w = 0 as u64;
     let k = 0;
-    while (k < n) {
+    while k < n {
       w = w << 8 | b[i + k] as u64;
       k += 1;
     }
@@ -179,7 +179,7 @@ function __from_be(b: [u8]): bigint.BigInt {
 function __to_be(v: bigint.BigInt, len: i32): u8[] {
   let out = __alloc_u8(len);
   let i = 0;
-  while (i < len) {
+  while i < len {
     let w = v.word64(i / 8);
     out = out.with(len - 1 - i, (w >> (i % 8 * 8) as u64 & 255) as u8);
     i += 1;
@@ -196,16 +196,16 @@ pub function public_key(modulus: [u8], exponent: [u8]): Result[PublicKey, RsaErr
   let n = __from_be(modulus);
   let e = __from_be(exponent);
   let bits = n.bit_length();
-  if (bits < 1024) {
+  if bits < 1024 {
     return Err(ModulusTooSmall(bits));
   }
-  if (bits > 16384) {
+  if bits > 16384 {
     return Err(ModulusTooLarge(bits));
   }
-  if (!n.bit(0)) {
+  if !n.bit(0) {
     return Err(EvenModulus);
   }
-  if (!e.bit(0) || e.bit_length() < 2 || e.bit_length() > 31) {
+  if !e.bit(0) || e.bit_length() < 2 || e.bit_length() > 31 {
     return Err(BadExponent);
   }
   return Ok(PublicKey { n: n, e: e, bytes: (bits + 7) / 8, bits: bits });
@@ -219,9 +219,9 @@ pub function public_key(modulus: [u8], exponent: [u8]): Result[PublicKey, RsaErr
 function __modpow(b: bigint.BigInt, e: bigint.BigInt, n: bigint.BigInt): bigint.BigInt {
   let r = bigint.from_u64(1 as u64);
   let i = e.bit_length() - 1;
-  while (i >= 0) {
+  while i >= 0 {
     r = r.mul(r).divmod(n).1;
-    if (e.bit(i)) {
+    if e.bit(i) {
       r = r.mul(b).divmod(n).1;
     }
     i -= 1;
@@ -230,22 +230,22 @@ function __modpow(b: bigint.BigInt, e: bigint.BigInt, n: bigint.BigInt): bigint.
 }
 
 function __open(key: PublicKey, sig: [u8], len: i32): Option[u8[]] {
-  if (sig.len() != key.bytes) {
+  if sig.len() != key.bytes {
     return None;
   }
   let s = __from_be(sig);
-  if (s.cmp(key.n) >= 0) {
+  if s.cmp(key.n) >= 0 {
     return None;
   }
   let m = __modpow(s, key.e, key.n);
-  if (m.bit_length() > len * 8) {
+  if m.bit_length() > len * 8 {
     return None;
   }
   return Some(__to_be(m, len));
 }
 
 function __digest_info(h: sha2.Hash): string {
-  match (h) {
+  match h {
     sha2.Sha256 => {
       return "3031300d060960864801650304020105000420";
     },
@@ -261,7 +261,7 @@ function __digest_info(h: sha2.Hash): string {
 function __unhex(s: string): u8[] {
   let out = __alloc_u8(s.len() / 2);
   let i = 0;
-  while (i < s.len() / 2) {
+  while i < s.len() / 2 {
     out = out.with(i, (__nibble(s[2 * i] as i32) * 16 + __nibble(s[2 * i + 1] as i32)) as u8);
     i += 1;
   }
@@ -269,7 +269,7 @@ function __unhex(s: string): u8[] {
 }
 
 function __nibble(c: i32): i32 {
-  if (c >= 97) {
+  if c >= 97 {
     return c - 87;
   }
   return c - 48;
@@ -278,7 +278,7 @@ function __nibble(c: i32): i32 {
 function __range(b: [u8], from: i32, len: i32): u8[] {
   let out = __alloc_u8(len);
   let i = 0;
-  while (i < len) {
+  while i < len {
     out = out.with(i, b[from + i]);
     i += 1;
   }
@@ -286,12 +286,12 @@ function __range(b: [u8], from: i32, len: i32): u8[] {
 }
 
 function __same(a: [u8], b: [u8]): bool {
-  if (a.len() != b.len()) {
+  if a.len() != b.len() {
     return false;
   }
   let i = 0;
-  while (i < a.len()) {
-    if (a[i] != b[i]) {
+  while i < a.len() {
+    if a[i] != b[i] {
       return false;
     }
     i += 1;
@@ -303,20 +303,20 @@ function __pkcs1_em(hash: sha2.Hash, msg: [u8], len: i32): Option[u8[]] {
   let info = __unhex(__digest_info(hash));
   let digest = hash.digest(msg);
   let t = info.len() + digest.len();
-  if (len < t + 11) {
+  if len < t + 11 {
     return None;
   }
   let em = __alloc_u8(len);
   let ps_end = len - t - 1;
   let i = 0;
-  while (i < ps_end) {
+  while i < ps_end {
     em = em.with(i, 255 as u8);
     i += 1;
   }
   em = em.with(0, 0 as u8).with(1, 1 as u8).with(ps_end, 0 as u8);
   i = 0;
-  while (i < t) {
-    if (i < info.len()) {
+  while i < t {
+    if i < info.len() {
       em = em.with(ps_end + 1 + i, info[i]);
     } else {
       em = em.with(ps_end + 1 + i, digest[i - info.len()]);
@@ -332,9 +332,9 @@ function __pkcs1_em(hash: sha2.Hash, msg: [u8], len: i32): Option[u8[]] {
 ```fern
 <<11 pub function (key: PublicKey) verify_pkcs1v15(hash: sha2.Hash, msg: [u8], sig: [u8]): bool>>=
 pub function (key: PublicKey) verify_pkcs1v15(hash: sha2.Hash, msg: [u8], sig: [u8]): bool {
-  match (__open(key, sig, key.bytes)) {
+  match __open(key, sig, key.bytes) {
     Some(got) => {
-      match (__pkcs1_em(hash, msg, key.bytes)) {
+      match __pkcs1_em(hash, msg, key.bytes) {
         Some(want) => {
           return __same(got, want);
         },
@@ -360,16 +360,16 @@ function __mgf1(hash: sha2.Hash, seed: [u8], len: i32): u8[] {
   let counter = 0;
   let input = __alloc_u8(seed.len() + 4);
   let i = 0;
-  while (i < seed.len()) {
+  while i < seed.len() {
     input = input.with(i, seed[i]);
     i += 1;
   }
-  while (at < len) {
+  while at < len {
     let c = seed.len();
     input = input.with(c, (counter >> 24 & 255) as u8).with(c + 1, (counter >> 16 & 255) as u8).with(c + 2, (counter >> 8 & 255) as u8).with(c + 3, (counter & 255) as u8);
     let block = hash.digest(input);
     let j = 0;
-    while (j < block.len() && at < len) {
+    while j < block.len() && at < len {
       out = out.with(at, block[j]);
       at += 1;
       j += 1;
@@ -384,20 +384,20 @@ function __pss_salt(hash: sha2.Hash, em: [u8], h: [u8], top: i32, s_len: i32): O
   let mask = __mgf1(hash, h, db_len);
   let db = __alloc_u8(db_len);
   let i = 0;
-  while (i < db_len) {
+  while i < db_len {
     db = db.with(i, em[i] ^ mask[i]);
     i += 1;
   }
   db = db.with(0, (db[0] as i32 & 255 >> top) as u8);
   let ps = db_len - s_len - 1;
   i = 0;
-  while (i < ps) {
-    if (db[i] != 0 as u8) {
+  while i < ps {
+    if db[i] != 0 as u8 {
       return None;
     }
     i += 1;
   }
-  if (db[ps] != 1 as u8) {
+  if db[ps] != 1 as u8 {
     return None;
   }
   return Some(__range(db, ps + 1, s_len));
@@ -406,10 +406,10 @@ function __pss_salt(hash: sha2.Hash, em: [u8], h: [u8], top: i32, s_len: i32): O
 function __pss_hash(hash: sha2.Hash, m_hash: [u8], salt: [u8]): u8[] {
   let m2 = __alloc_u8(8 + m_hash.len() + salt.len());
   let i = 0;
-  while (i < m2.len()) {
-    if (i < 8) {
+  while i < m2.len() {
+    if i < 8 {
       m2 = m2.with(i, 0 as u8);
-    } else if (i < 8 + m_hash.len()) {
+    } else if i < 8 + m_hash.len() {
       m2 = m2.with(i, m_hash[i - 8]);
     } else {
       m2 = m2.with(i, salt[i - 8 - m_hash.len()]);
@@ -430,13 +430,13 @@ pub function (key: PublicKey) verify_pss(hash: sha2.Hash, msg: [u8], sig: [u8]):
   let top = 8 * em_len - em_bits;
   let m_hash = hash.digest(msg);
   let h_len = m_hash.len();
-  match (__open(key, sig, em_len)) {
+  match __open(key, sig, em_len) {
     Some(em) => {
-      if (em_len < 2 * h_len + 2 || em[em_len - 1] != 188 as u8 || (em[0] as i32 & (255 >> top ^ 255)) != 0) {
+      if em_len < 2 * h_len + 2 || em[em_len - 1] != 188 as u8 || (em[0] as i32 & (255 >> top ^ 255)) != 0 {
         return false;
       }
       let h = __range(em, em_len - h_len - 1, h_len);
-      match (__pss_salt(hash, em, h, top, h_len)) {
+      match __pss_salt(hash, em, h, top, h_len) {
         Some(salt) => {
           return __same(__pss_hash(hash, m_hash, salt), h);
         },
@@ -485,7 +485,7 @@ const __WORD: i64 = 4294967295;
 function __words(b: [u8]): i64[] {
   let out = __zero_words((b.len() + 3) / 4);
   let i = 0;
-  while (i < b.len()) {
+  while i < b.len() {
     let at = (b.len() - 1 - i) / 4;
     out = out.with(at, out[at] << 8 | b[i] as i64);
     i += 1;
@@ -496,7 +496,7 @@ function __words(b: [u8]): i64[] {
 function __zero_words(n: i32): i64[] {
   let out = __alloc_i64(n);
   let i = 0;
-  while (i < n) {
+  while i < n {
     out = out.with(i, 0 as i64);
     i += 1;
   }
@@ -507,7 +507,7 @@ function __zero_words(n: i32): i64[] {
 function __word_bytes(w: [i64], len: i32): u8[] {
   let out = __alloc_u8(len);
   let i = 0;
-  while (i < len && i < 4 * w.len()) {
+  while i < len && i < 4 * w.len() {
     out = out.with(len - 1 - i, (w[i / 4] >> 8 * (i % 4) & 255 as i64) as u8);
     i += 1;
   }
@@ -516,7 +516,7 @@ function __word_bytes(w: [i64], len: i32): u8[] {
 
 // The word i of w, and 0 above its length.
 function __word(w: [i64], i: i32): i64 {
-  if (i < w.len()) {
+  if i < w.len() {
     return w[i];
   }
   return 0 as i64;
@@ -526,7 +526,7 @@ function __word(w: [i64], i: i32): i64 {
 function __same_words(a: [i64], b: [i64]): i64 {
   let acc = 0 as i64;
   let i = 0;
-  while (i < a.len() || i < b.len()) {
+  while i < a.len() || i < b.len() {
     acc |= __word(a, i) ^ __word(b, i);
     i += 1;
   }
@@ -537,7 +537,7 @@ function __same_words(a: [i64], b: [i64]): i64 {
 function __less(a: [i64], b: [i64]): i64 {
   let borrow = 0 as i64;
   let i = 0;
-  while (i < a.len() || i < b.len()) {
+  while i < a.len() || i < b.len() {
     borrow = __word(a, i) - __word(b, i) - borrow >> 63 & 1 as i64;
     i += 1;
   }
@@ -549,7 +549,7 @@ function __less_small(a: [i64], k: i64, n: i32): i64[] {
   let out = __alloc_i64(n);
   let borrow = k;
   let i = 0;
-  while (i < n) {
+  while i < n {
     let d = __word(a, i) - borrow;
     out = out.with(i, d & __WORD);
     borrow = d >> 63 & 1 as i64;
@@ -563,7 +563,7 @@ function __times_small(a: [i64], k: i64): i64[] {
   let out = __alloc_i64(a.len());
   let carry = 0 as i64;
   let i = 0;
-  while (i < a.len()) {
+  while i < a.len() {
     let t = a[i] * k + carry;
     out = out.with(i, t & __WORD);
     carry = t >> 32;
@@ -576,11 +576,11 @@ function __times_small(a: [i64], k: i64): i64[] {
 function __product(a: [i64], b: [i64]): i64[] {
   let out = __zero_words(a.len() + b.len());
   let i = 0;
-  while (i < a.len()) {
+  while i < a.len() {
     let x = a[i] as u64;
     let carry = 0 as u64;
     let j = 0;
-    while (j < b.len()) {
+    while j < b.len() {
       let t = x * (b[j] as u64) + out[i + j] as u64 + carry;
       out = out.with(i + j, (t & __WORD as u64) as i64);
       carry = t >> 32 as u64;
@@ -599,13 +599,13 @@ function __remainder(a: [i64], m: [i64]): i64[] {
   let n = m.len();
   let r = __zero_words(n);
   let at = 32 * a.len() - 1;
-  while (at >= 0) {
+  while at >= 0 {
     let t = __alloc_i64(n);
     let d = __alloc_i64(n);
     let carry = a[at / 32] >> at % 32 & 1 as i64;
     let borrow = 0 as i64;
     let i = 0;
-    while (i < n) {
+    while i < n {
       let x = r[i] << 1 | carry;
       carry = x >> 32;
       let w = x & __WORD;
@@ -626,7 +626,7 @@ function __bit_length(w: [i64]): i64 {
   let seen = 0 as i64;
   let bits = 0 as i64;
   let at = 32 * w.len() - 1;
-  while (at >= 0) {
+  while at >= 0 {
     seen |= w[at / 32] >> at % 32 & 1 as i64;
     bits += seen;
     at -= 1;
@@ -656,17 +656,17 @@ pub function private_key(modulus: [u8], exponent: [u8], d: [u8], p: [u8], q: [u8
   let pw = __words(p);
   let qw = __words(q);
   let one = [1 as i64];
-  if (__public(__less(one, pw) & __less(one, qw)) == 0) {
+  if __public(__less(one, pw) & __less(one, qw)) == 0 {
     return Err(InvalidPrime);
   }
-  if (__public(__same_words(__product(pw, qw), __words(modulus))) == 0) {
+  if __public(__same_words(__product(pw, qw), __words(modulus))) == 0 {
     return Err(InvalidModulus);
   }
   let e = public.e.word64(0) as i64;
   let dw = __words(d);
   let (dpw, dp_ok) = __crt_exponent(dw, e, pw);
   let (dqw, dq_ok) = __crt_exponent(dw, e, qw);
-  if (__public(dp_ok & dq_ok) == 0) {
+  if __public(dp_ok & dq_ok) == 0 {
     return Err(InvalidExponents);
   }
   let m = montgomery.modulus(hex.encode(modulus), public.bytes);
@@ -679,7 +679,7 @@ pub function private_key(modulus: [u8], exponent: [u8], d: [u8], p: [u8], q: [u8
   let from_file = montgomery.from_bytes(mp, qinv);
   let cw = __words(qinv);
   let usable = __less(cw, pw) & montgomery.is_zero(montgomery.sub(mp, montgomery.mul(mp, q_mod_p, from_file), mp.one));
-  let coefficient = if (__public(usable) == 1) {
+  let coefficient = if __public(usable) == 1 {
     __word_bytes(cw, p_bytes.len())
   } else {
     montgomery.to_bytes(mp, __pow_secret(mp, q_mod_p, __word_bytes(__less_small(pw, 2 as i64, pw.len()), p_bytes.len())))
@@ -706,14 +706,14 @@ function __eq_mask(a: i64, b: i64): i64 {
 function __pow_secret(m: montgomery.Modulus, base: [i64], d: [u8]): i64[] {
   let table: i64[][] = [m.one];
   let i = 1;
-  while (i < 16) {
+  while i < 16 {
     table = table.append(montgomery.mul(m, table[i - 1], base));
     i += 1;
   }
   let r = m.one;
   for byte in d {
     let shift = 4;
-    while (shift >= 0) {
+    while shift >= 0 {
       r = montgomery.mul(m, r, r);
       r = montgomery.mul(m, r, r);
       r = montgomery.mul(m, r, r);
@@ -721,7 +721,7 @@ function __pow_secret(m: montgomery.Modulus, base: [i64], d: [u8]): i64[] {
       let nibble = (byte >> shift as u8 & 15 as u8) as i64;
       let pick = table[0];
       let k = 1;
-      while (k < 16) {
+      while k < 16 {
         pick = montgomery.select(pick, table[k], __eq_mask(k as i64, nibble));
         k += 1;
       }
@@ -749,13 +749,13 @@ function __private(key: PrivateKey, c: [u8], fault: RsaError): Result[u8[], RsaE
   let again = montgomery.to_bytes(key.m, __pow_public(key.m, montgomery.mul(key.m, m, key.m.r2), key.public.e));
   let diff_c = 0 as u8;
   let i = 0;
-  while (i < c.len()) {
+  while i < c.len() {
     diff_c |= again[i] ^ c[i];
     i += 1;
   }
   let verdict = __alloc_u8(1).with(0, diff_c);
   __ct_public(verdict);
-  if (verdict[0] != 0) {
+  if verdict[0] != 0 {
     return Err(fault);
   }
   return Ok(montgomery.plain_bytes(key.m, m));
@@ -764,9 +764,9 @@ function __private(key: PrivateKey, c: [u8], fault: RsaError): Result[u8[], RsaE
 function __pow_public(m: montgomery.Modulus, base: [i64], e: bigint.BigInt): i64[] {
   let r = m.one;
   let i = e.bit_length() - 1;
-  while (i >= 0) {
+  while i >= 0 {
     r = montgomery.mul(m, r, r);
-    if (e.bit(i)) {
+    if e.bit(i) {
       r = montgomery.mul(m, r, base);
     }
     i -= 1;
@@ -783,7 +783,7 @@ RSAES-OAEP (RFC 8017 section 7.1) with MGF1 over the same digest. `encrypt_oaep`
 <<16 OAEP>>=
 function __xor_into(own a: u8[], b: [u8]): u8[] {
   let i = 0;
-  while (i < a.len()) {
+  while i < a.len() {
     a = a.with(i, a[i] ^ b[i]);
     i += 1;
   }
@@ -794,20 +794,20 @@ function __xor_into(own a: u8[], b: [u8]): u8[] {
 pub function (key: PublicKey) encrypt_oaep(hash: sha2.Hash, seed: [u8], msg: [u8], label: [u8]): Result[u8[], RsaError] {
   let k = key.bytes;
   let h_len = hash.size();
-  if (msg.len() > k - 2 * h_len - 2 || seed.len() != h_len) {
+  if msg.len() > k - 2 * h_len - 2 || seed.len() != h_len {
     return Err(MessageTooLong);
   }
   let db = __alloc_u8(k - h_len - 1);
   let l_hash = hash.digest(label);
   let i = 0;
-  while (i < h_len) {
+  while i < h_len {
     db = db.with(i, l_hash[i]);
     i += 1;
   }
   let at = db.len() - msg.len();
   db = db.with(at - 1, 1 as u8);
   i = 0;
-  while (i < msg.len()) {
+  while i < msg.len() {
     db = db.with(at + i, msg[i]);
     i += 1;
   }
@@ -815,12 +815,12 @@ pub function (key: PublicKey) encrypt_oaep(hash: sha2.Hash, seed: [u8], msg: [u8
   let masked_seed = __xor_into(__range(seed, 0, h_len), __mgf1(hash, masked_db, h_len));
   let em = __alloc_u8(k);
   i = 0;
-  while (i < h_len) {
+  while i < h_len {
     em = em.with(1 + i, masked_seed[i]);
     i += 1;
   }
   i = 0;
-  while (i < masked_db.len()) {
+  while i < masked_db.len() {
     em = em.with(1 + h_len + i, masked_db[i]);
     i += 1;
   }
@@ -841,14 +841,14 @@ function __oaep_unpad(em: [u8], l_hash: [u8]): (bool, i32) {
   let h_len = l_hash.len();
   let good = __zero_mask(em[0]);
   let i = 0;
-  while (i < h_len) {
+  while i < h_len {
     good &= __zero_mask(em[1 + h_len + i] ^ l_hash[i]);
     i += 1;
   }
   let looking = 1 as i64;
   let index = 0 as i64;
   i = 1 + 2 * h_len;
-  while (i < em.len()) {
+  while i < em.len() {
     let zero = __zero_mask(em[i]);
     let one = __zero_mask(em[i] ^ 1 as u8);
     good &= looking ^ 1 as i64 | zero | one;
@@ -866,7 +866,7 @@ function __oaep_unpad(em: [u8], l_hash: [u8]): (bool, i32) {
 pub function (key: PrivateKey) decrypt_oaep(hash: sha2.Hash, c: [u8], label: [u8]): Result[u8[], RsaError] {
   let k = key.public.bytes;
   let h_len = hash.size();
-  if (c.len() != k || k < 2 * h_len + 2 || __from_be(c).cmp(key.public.n) >= 0) {
+  if c.len() != k || k < 2 * h_len + 2 || __from_be(c).cmp(key.public.n) >= 0 {
     return Err(Decryption);
   }
   let em = __private(key, c, Decryption)?;
@@ -874,12 +874,12 @@ pub function (key: PrivateKey) decrypt_oaep(hash: sha2.Hash, c: [u8], label: [u8
   let db = __xor_into(__range(em, 1 + h_len, k - h_len - 1), __mgf1(hash, seed, k - h_len - 1));
   let full = __alloc_u8(k).with(0, em[0]);
   let i = 0;
-  while (i < db.len()) {
+  while i < db.len() {
     full = full.with(1 + h_len + i, db[i]);
     i += 1;
   }
   let (good, index) = __oaep_unpad(full, hash.digest(label));
-  if (!good) {
+  if !good {
     return Err(Decryption);
   }
   return Ok(__range(full, index + 1, k - index - 1));

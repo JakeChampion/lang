@@ -3,8 +3,9 @@ package interp
 import "testing"
 
 func TestSubprocessSpawnFailureReportsErrno(t *testing.T) {
-	_, out := runCapture(t, `function main(): i32 {
-    let r: ProcessResult = subprocess("./fern-no-such-binary", ["x"], "");
+	_, out := runCapture(t, `import "std/process";
+function main(): i32 {
+    let r: ProcessResult = process.run_text("./fern-no-such-binary", ["x"], "");
     print(r.stderr);
     return r.exit_code;
 }`)

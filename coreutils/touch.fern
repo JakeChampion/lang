@@ -95,7 +95,7 @@ function now(): Times {
 
 function date_relative(text: string, sec: i64, nsec: i64, hint: i64): datetime.Result {
   let r = datetime.parse(text, sec, nsec, hint);
-  if (!r.ok) {
+  if !r.ok {
     gnu.error("invalid date format " + gnu.quote(text));
     exit(1);
   }
@@ -104,27 +104,27 @@ function date_relative(text: string, sec: i64, nsec: i64, hint: i64): datetime.R
 
 function touch_flags(t: Times, change: i32, no_deref: bool): i32 {
   let flags = 0;
-  if (no_deref) {
+  if no_deref {
     flags = flags | filetime.NO_FOLLOW;
   }
-  if (t.now) {
+  if t.now {
     flags = flags | filetime.NOW_ACCESSED | filetime.NOW_MODIFIED;
   }
-  if (change == ch_mtime()) {
+  if change == ch_mtime() {
     flags = flags | filetime.KEEP_ACCESSED;
-  } else if (change == ch_atime()) {
+  } else if change == ch_atime() {
     flags = flags | filetime.KEEP_MODIFIED;
   }
   return flags;
 }
 
 function touch_handle(w: Writer, file: string, t: Times, flags: i32, no_create: bool): bool {
-  match (w.set_times(t.asec, t.ansec, t.msec, t.mnsec, flags)) {
+  match w.set_times(t.asec, t.ansec, t.msec, t.mnsec, flags) {
     Ok(_) => {
       return true;
     },
     Err(e) => {
-      if (no_create && errno.of(e) == errno.EBADF) {
+      if no_create && errno.of(e) == errno.EBADF {
         return true;
       }
       gnu.error("setting times of " + gnu.quotea(file) + ": " + gnu.io_error_text(e));
@@ -135,14 +135,14 @@ function touch_handle(w: Writer, file: string, t: Times, flags: i32, no_create: 
 
 function touch_one(file: string, t: Times, change: i32, no_create: bool, no_deref: bool): bool {
   let flags = touch_flags(t, change, no_deref);
-  if (file == "-") {
+  if file == "-" {
     return touch_handle(stdout(), file, t, flags, no_create);
   }
   let open_err = "";
   let open_failed = false;
   let eisdir = false;
-  if (!(no_create || no_deref)) {
-    match (open_writer_with(file, 3)) {
+  if !(no_create || no_deref) {
+    match open_writer_with(file, 3) {
       Ok(w) => {
         let ok = touch_handle(w, file, t, flags, false);
         w.close();
@@ -157,7 +157,7 @@ function touch_one(file: string, t: Times, change: i32, no_create: bool, no_dere
   }
   let utime_err = "";
   let utime_enoent = false;
-  match (filetime.set_with(file, t.asec, t.ansec, t.msec, t.mnsec, flags)) {
+  match filetime.set_with(file, t.asec, t.ansec, t.msec, t.mnsec, flags) {
     Ok(_) => {
       return true;
     },
@@ -166,11 +166,11 @@ function touch_one(file: string, t: Times, change: i32, no_create: bool, no_dere
       utime_enoent = errno.of(e) == errno.ENOENT;
     }
   }
-  if (open_failed && !eisdir) {
+  if open_failed && !eisdir {
     gnu.error("cannot touch " + gnu.quotea(file) + ": " + open_err);
     return false;
   }
-  if (no_create && utime_enoent) {
+  if no_create && utime_enoent {
     return true;
   }
   gnu.error("setting times of " + gnu.quotea(file) + ": " + utime_err);
@@ -178,7 +178,7 @@ function touch_one(file: string, t: Times, change: i32, no_create: bool, no_dere
 }
 
 function pad2(v: i32): string {
-  if (v < 10) {
+  if v < 10 {
     return "0" + v.to_string();
   }
   return v.to_string();
@@ -207,35 +207,35 @@ pub function main(): i32 {
   let zone = tz.local_zone();
   let t = now();
   let hint: i64 = 0;
-  while (true) {
+  while true {
     let res: (Option[gnu.OptMatch], gnu.Getopt) = g.next();
     g = res.1;
-    match (res.0) {
+    match res.0 {
       Some(m) => {
-        if (m.id == opt_atime()) {
+        if m.id == opt_atime() {
           change = change | ch_atime();
-        } else if (m.id == opt_no_create()) {
+        } else if m.id == opt_no_create() {
           no_create = true;
-        } else if (m.id == opt_date()) {
+        } else if m.id == opt_date() {
           flex_date = m.value;
           has_flex = true;
-        } else if (m.id == opt_no_deref()) {
+        } else if m.id == opt_no_deref() {
           no_deref = true;
-        } else if (m.id == opt_mtime()) {
+        } else if m.id == opt_mtime() {
           change = change | ch_mtime();
-        } else if (m.id == opt_reference()) {
+        } else if m.id == opt_reference() {
           use_ref = true;
           ref_file = m.value;
-        } else if (m.id == opt_stamp()) {
+        } else if m.id == opt_stamp() {
           let pt: (bool, i64, i64) = datetime.posixtime(m.value, 1 + 4 + 8, zone, t.asec, hint);
-          if (!pt.0) {
+          if !pt.0 {
             gnu.error("invalid date format " + gnu.quote(m.value));
             exit(1);
           }
           hint = pt.2;
           t = Times { asec: pt.1, ansec: 0, msec: pt.1, mnsec: 0, now: false };
           date_set = true;
-        } else if (m.id == opt_time()) {
+        } else if m.id == opt_time() {
           let names: string[] = ["atime", "access", "use", "mtime", "modify"];
           let values: i32[] = [1, 1, 1, 2, 2];
           change = change | gnu.argmatch_valued(m.value, names, values, "--time");
@@ -246,21 +246,21 @@ pub function main(): i32 {
       }
     }
   }
-  if (change == 0) {
+  if change == 0 {
     change = ch_atime() | ch_mtime();
   }
-  if (date_set && (use_ref || has_flex)) {
+  if date_set && (use_ref || has_flex) {
     gnu.die_usage("cannot specify times from more than one source", 1);
   }
-  if (use_ref) {
+  if use_ref {
     let got = false;
     let st_a: i64 = 0;
     let st_an: i64 = 0;
     let st_m: i64 = 0;
     let st_mn: i64 = 0;
     let err = "";
-    if (no_deref) {
-      match (lstat(ref_file)) {
+    if no_deref {
+      match lstat(ref_file) {
         Ok(st) => {
           got = true;
           st_a = st.atime;
@@ -273,7 +273,7 @@ pub function main(): i32 {
         }
       }
     } else {
-      match (stat(ref_file)) {
+      match stat(ref_file) {
         Ok(st) => {
           got = true;
           st_a = st.atime;
@@ -286,48 +286,48 @@ pub function main(): i32 {
         }
       }
     }
-    if (!got) {
+    if !got {
       gnu.error("failed to get attributes of " + gnu.quotea(ref_file) + ": " + err);
       exit(1);
     }
     t = Times { asec: st_a, ansec: st_an, msec: st_m, mnsec: st_mn, now: false };
     date_set = true;
-    if (has_flex) {
-      if ((change & ch_atime()) != 0) {
+    if has_flex {
+      if (change & ch_atime()) != 0 {
         let ra = date_relative(flex_date, t.asec, t.ansec, hint);
         hint = ra.hint;
         t = Times { ...t, asec: ra.sec, ansec: ra.nsec };
       }
-      if ((change & ch_mtime()) != 0) {
+      if (change & ch_mtime()) != 0 {
         let rm = date_relative(flex_date, t.msec, t.mnsec, hint);
         hint = rm.hint;
         t = Times { ...t, msec: rm.sec, mnsec: rm.nsec };
       }
     }
-  } else if (has_flex) {
+  } else if has_flex {
     let base = now();
     let r = date_relative(flex_date, base.asec, base.ansec, hint);
     hint = r.hint;
     t = Times { asec: r.sec, ansec: r.nsec, msec: r.sec, mnsec: r.nsec, now: false };
     date_set = true;
-    if (change == (ch_atime() | ch_mtime()) && r.sec == base.asec && r.nsec == base.ansec) {
+    if change == (ch_atime() | ch_mtime()) && r.sec == base.asec && r.nsec == base.ansec {
       let other = base.asec ^ 1 as i64;
       let again = date_relative(flex_date, other, base.ansec, hint);
       hint = again.hint;
-      if (again.sec == other && again.nsec == base.ansec) {
+      if again.sec == other && again.nsec == base.ansec {
         date_set = false;
       }
     }
   }
   let operands = g.operands();
   let first = 0;
-  if (!date_set && operands.len() >= 2 && gnu.posix2_version() < 200112 as i64) {
+  if !date_set && operands.len() >= 2 && gnu.posix2_version() < 200112 as i64 {
     let pt: (bool, i64, i64) = datetime.posixtime(operands[0], 2 + 16, zone, t.asec, hint);
-    if (pt.0) {
+    if pt.0 {
       hint = pt.2;
       t = Times { asec: pt.1, ansec: 0, msec: pt.1, mnsec: 0, now: false };
       date_set = true;
-      match (env("POSIXLY_CORRECT")) {
+      match env("POSIXLY_CORRECT") {
         Some(_) => {},
         None => {
           let f = timefmt.break_time(zone, pt.1);
@@ -337,21 +337,21 @@ pub function main(): i32 {
       first = 1;
     }
   }
-  if (!date_set) {
+  if !date_set {
     t = now();
   }
-  if (first >= operands.len()) {
+  if first >= operands.len() {
     gnu.die_usage("missing file operand", 1);
   }
   let ok = true;
   let i = first;
-  while (i < operands.len()) {
-    if (!touch_one(operands[i], t, change, no_create, no_deref)) {
+  while i < operands.len() {
+    if !touch_one(operands[i], t, change, no_create, no_deref) {
       ok = false;
     }
     i += 1;
   }
-  if (ok) {
+  if ok {
     return 0;
   }
   return 1;

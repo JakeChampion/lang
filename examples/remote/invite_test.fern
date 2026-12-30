@@ -26,7 +26,7 @@ function test_parse_gives_the_values_back(): test.TestOutcome {
 }
 
 function refused(text: string): string {
-  return if (invite.parse(text).is_none()) { "refused" } else { "accepted " + text };
+  return if invite.parse(text).is_none() { "refused" } else { "accepted " + text };
 }
 
 function test_parse_refuses_bad_text(): test.TestOutcome {

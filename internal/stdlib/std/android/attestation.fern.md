@@ -156,7 +156,7 @@ pub struct KeyDescription {
 pub struct Attestation { description: KeyDescription, key: x509.PublicKey, level: SecurityLevel }
 
 pub function level_name(l: SecurityLevel): string {
-  match (l) {
+  match l {
     Software => {
       return "software";
     },
@@ -170,7 +170,7 @@ pub function level_name(l: SecurityLevel): string {
 }
 
 pub function boot_state_name(s: BootState): string {
-  match (s) {
+  match s {
     Verified => {
       return "verified";
     },
@@ -210,7 +210,7 @@ impl error.Error for AttestationError {}
 impl cmp.Display for AttestationError {}
 
 pub function (e: AttestationError) message(): string {
-  match (e) {
+  match e {
     Malformed(what) => {
       return "attestation: malformed " + what;
     },
@@ -236,7 +236,7 @@ pub function (e: AttestationError) message(): string {
 }
 
 function __d[T](r: Result[T, der.DerError]): Result[T, AttestationError] {
-  match (r) {
+  match r {
     Ok(v) => {
       return Ok(v);
     },
@@ -255,12 +255,12 @@ KeyMint writes dates in milliseconds and patch levels as decimal dates, so an in
 <<integers>>=
 function __int64(b: [u8], e: der.Element): Result[i64, AttestationError] {
   let v = __d(der.unsigned(b, e))?;
-  if (v.len() > 8 || v.len() == 8 && v[0] >= 0x80) {
+  if v.len() > 8 || v.len() == 8 && v[0] >= 0x80 {
     return Err(Malformed("integer"));
   }
   let out = 0 as i64;
   let i = 0;
-  while (i < v.len()) {
+  while i < v.len() {
     out = out << 8 | v[i] as i64;
     i += 1;
   }
@@ -269,13 +269,13 @@ function __int64(b: [u8], e: der.Element): Result[i64, AttestationError] {
 
 function __level(b: [u8], e: der.Element): Result[SecurityLevel, AttestationError] {
   let n = __d(der.enumerated(b, e))?;
-  if (n == 0) {
+  if n == 0 {
     return Ok(Software);
   }
-  if (n == 1) {
+  if n == 1 {
     return Ok(TrustedEnvironment);
   }
-  if (n == 2) {
+  if n == 2 {
     return Ok(StrongBox);
   }
   return Err(Malformed("security level " + n.to_string()));
@@ -289,14 +289,14 @@ Each entry is an explicit context tag with one value inside it.
 ```fern
 <<authorization lists>>=
 function __tag_number(tag: i32): i32 {
-  if ((tag & 0x1f) == 0x1f) {
+  if (tag & 0x1f) == 0x1f {
     return tag >> 8;
   }
   return tag & 0x1f;
 }
 
 function __authorizations(b: [u8], e: der.Element): Result[Authorizations, AttestationError] {
-  if (e.tag != der.SEQUENCE) {
+  if e.tag != der.SEQUENCE {
     return Err(Malformed("authorization list"));
   }
   let parts = __d(der.children(b, e))?;
@@ -304,7 +304,7 @@ function __authorizations(b: [u8], e: der.Element): Result[Authorizations, Attes
   let rot: Option[RootOfTrust] = None;
   for p in parts {
     let entry = __entry(b, p, entries)?;
-    if (entry.tag == TAG_ROOT_OF_TRUST) {
+    if entry.tag == TAG_ROOT_OF_TRUST {
       rot = Some(__root_of_trust(entry.value, __d(der.read(entry.value, 0))?)?);
     }
     entries = entries.append(entry);
@@ -314,15 +314,15 @@ function __authorizations(b: [u8], e: der.Element): Result[Authorizations, Attes
 
 function __entry(b: [u8], p: der.Element, before: Entry[]): Result[Entry, AttestationError] {
   let tag = __tag_number(p.tag);
-  if ((p.tag & 0xe0) != 0xa0) {
+  if (p.tag & 0xe0) != 0xa0 {
     return Err(Malformed("authorization tag " + p.tag.to_string()));
   }
   let inner = __d(der.read(b, p.from))?;
-  if (inner.next != p.to) {
+  if inner.next != p.to {
     return Err(Malformed("authorization " + tag.to_string()));
   }
   for seen in before {
-    if (seen.tag == tag) {
+    if seen.tag == tag {
       return Err(Malformed("repeated authorization " + tag.to_string()));
     }
   }
@@ -331,7 +331,7 @@ function __entry(b: [u8], p: der.Element, before: Entry[]): Result[Entry, Attest
 
 function (a: Authorizations) __value(tag: i32): Option[u8[]] {
   for e in a.entries {
-    if (e.tag == tag) {
+    if e.tag == tag {
       return Some(e.value);
     }
   }
@@ -340,7 +340,7 @@ function (a: Authorizations) __value(tag: i32): Option[u8[]] {
 
 // True when the list has the tag. Use it for the tags without a value, such as TAG_NO_AUTH_REQUIRED.
 pub function (a: Authorizations) has(tag: i32): bool {
-  match (a.__value(tag)) {
+  match a.__value(tag) {
     Some(_) => {
       return true;
     },
@@ -369,10 +369,10 @@ pub function (a: Authorizations) integers(tag: i32): Option[i64[]] {
       if let Ok(items) = der.children(v, set) {
         let out: i64[] = [];
         for item in items {
-          if (item.tag != der.INTEGER) {
+          if item.tag != der.INTEGER {
             return None;
           }
-          match (__int64(v, item)) {
+          match __int64(v, item) {
             Ok(n) => {
               out = out.append(n);
             },
@@ -405,7 +405,7 @@ pub function (a: Authorizations) octets(tag: i32): Option[u8[]] {
 <<root of trust>>=
 function __root_of_trust(b: [u8], e: der.Element): Result[RootOfTrust, AttestationError] {
   let parts = __d(der.children(b, e))?;
-  if (e.tag != der.SEQUENCE || parts.len() < 3 || parts.len() > 4 || parts[0].tag != der.OCTET_STRING) {
+  if e.tag != der.SEQUENCE || parts.len() < 3 || parts.len() > 4 || parts[0].tag != der.OCTET_STRING {
     return Err(Malformed("root of trust"));
   }
   return Ok(RootOfTrust { boot_key: der.bytes(b, parts[0]), locked: __d(der.boolean_value(b, parts[1]))?, state: __boot_state(b, parts[2])?, boot_hash: __boot_hash(b, parts)? });
@@ -414,7 +414,7 @@ function __root_of_trust(b: [u8], e: der.Element): Result[RootOfTrust, Attestati
 function __boot_state(b: [u8], e: der.Element): Result[BootState, AttestationError] {
   let n = __d(der.enumerated(b, e))?;
   let states = [Verified, SelfSigned, Unverified, Failed];
-  if (n >= states.len()) {
+  if n >= states.len() {
     return Err(Malformed("verified boot state " + n.to_string()));
   }
   return Ok(states[n]);
@@ -422,10 +422,10 @@ function __boot_state(b: [u8], e: der.Element): Result[BootState, AttestationErr
 
 // The verified boot hash is in attestation version 3 and later.
 function __boot_hash(b: [u8], parts: der.Element[]): Result[u8[], AttestationError] {
-  if (parts.len() < 4) {
+  if parts.len() < 4 {
     return Ok([]);
   }
-  if (parts[3].tag != der.OCTET_STRING) {
+  if parts[3].tag != der.OCTET_STRING {
     return Err(Malformed("verified boot hash"));
   }
   return Ok(der.bytes(b, parts[3]));
@@ -446,12 +446,12 @@ pub function parse(ext: [u8]): Result[KeyDescription, AttestationError] {
 function __fields(ext: [u8]): Result[der.Element[], AttestationError] {
   let p = __d(der.children(ext, __d(der.only(ext, der.SEQUENCE))?))?;
   let want = [der.INTEGER, der.ENUMERATED, der.INTEGER, der.ENUMERATED, der.OCTET_STRING, der.OCTET_STRING, der.SEQUENCE, der.SEQUENCE];
-  if (p.len() != want.len()) {
+  if p.len() != want.len() {
     return Err(Malformed("key description"));
   }
   let i = 0;
-  while (i < p.len()) {
-    if (p[i].tag != want[i]) {
+  while i < p.len() {
+    if p[i].tag != want[i] {
       return Err(Malformed("key description"));
     }
     i += 1;
@@ -466,7 +466,7 @@ function __head(ext: [u8], p: der.Element[]): Result[KeyDescription, Attestation
 
 // Finds the key description extension of a certificate and reads it.
 pub function description(c: x509.Certificate): Result[KeyDescription, AttestationError] {
-  match (x509.extension(c, KEY_DESCRIPTION)) {
+  match x509.extension(c, KEY_DESCRIPTION) {
     Some(ext) => {
       return parse(ext.value);
     },
@@ -492,24 +492,24 @@ pub function verify(chain: u8[][], challenge: [u8], now: time.Timestamp): Result
 pub function verify_with(chain: u8[][], roots: string[], challenge: [u8], now: time.Timestamp): Result[Attestation, AttestationError] {
   let certs = __parsed(chain)?;
   __linked(certs, now)?;
-  if (!__trusted(certs[certs.len() - 1], roots)) {
+  if !__trusted(certs[certs.len() - 1], roots) {
     return Err(UntrustedRoot);
   }
   let d = description(certs[0])?;
-  if (!__same(d.challenge, challenge)) {
+  if !__same(d.challenge, challenge) {
     return Err(WrongChallenge);
   }
   return Ok(Attestation { description: d, key: certs[0].key, level: d.attestation_level });
 }
 
 function __parsed(chain: u8[][]): Result[x509.Certificate[], AttestationError] {
-  if (chain.len() < 2) {
+  if chain.len() < 2 {
     return Err(Malformed("chain of fewer than two certificates"));
   }
   let certs: x509.Certificate[] = [];
   let i = 0;
-  while (i < chain.len()) {
-    match (x509.parse(chain[i])) {
+  while i < chain.len() {
+    match x509.parse(chain[i]) {
       Ok(c) => {
         certs = certs.append(__usable(c, i)?);
       },
@@ -525,9 +525,9 @@ function __parsed(chain: u8[][]): Result[x509.Certificate[], AttestationError] {
 // The root is a trust anchor, so its dates are not checked.
 function __linked(certs: x509.Certificate[], now: time.Timestamp): Result[bool, AttestationError] {
   let i = 0;
-  while (i < certs.len() - 1) {
+  while i < certs.len() - 1 {
     __issued(certs[i], certs[i + 1], i)?;
-    if (now.sec < certs[i].not_before || now.sec > certs[i].not_after) {
+    if now.sec < certs[i].not_before || now.sec > certs[i].not_after {
       return Err(OutOfDate(i));
     }
     i += 1;
@@ -536,22 +536,22 @@ function __linked(certs: x509.Certificate[], now: time.Timestamp): Result[bool, 
 }
 
 function __usable(c: x509.Certificate, i: i32): Result[x509.Certificate, AttestationError] {
-  if (c.unknown_critical.len() > 0) {
+  if c.unknown_critical.len() > 0 {
     return Err(BadCertificate(i, "unknown critical extension " + c.unknown_critical[0]));
   }
   return Ok(c);
 }
 
 function __issued(c: x509.Certificate, issuer: x509.Certificate, i: i32): Result[bool, AttestationError] {
-  if (!issuer.ca || issuer.key_usage != -1 && (issuer.key_usage & x509.KU_KEY_CERT_SIGN) == 0) {
+  if !issuer.ca || issuer.key_usage != -1 && (issuer.key_usage & x509.KU_KEY_CERT_SIGN) == 0 {
     return Err(BadCertificate(i + 1, "not a certificate authority"));
   }
-  if (!__same(c.issuer.raw, issuer.subject.raw)) {
+  if !__same(c.issuer.raw, issuer.subject.raw) {
     return Err(NotSigned(i));
   }
-  match (verify.signature_ok(issuer.key, c.algorithm, c.tbs, c.signature)) {
+  match verify.signature_ok(issuer.key, c.algorithm, c.tbs, c.signature) {
     Ok(good) => {
-      if (!good) {
+      if !good {
         return Err(NotSigned(i));
       }
     },
@@ -565,7 +565,7 @@ function __issued(c: x509.Certificate, issuer: x509.Certificate, i: i32): Result
 function __trusted(root: x509.Certificate, roots: string[]): bool {
   let h = hex.encode(crypto.sha256_new().update(root.spki).finish());
   for r in roots {
-    if (r == h) {
+    if r == h {
       return true;
     }
   }
@@ -573,12 +573,12 @@ function __trusted(root: x509.Certificate, roots: string[]): bool {
 }
 
 function __same(a: [u8], b: [u8]): bool {
-  if (a.len() != b.len()) {
+  if a.len() != b.len() {
     return false;
   }
   let i = 0;
-  while (i < a.len()) {
-    if (a[i] != b[i]) {
+  while i < a.len() {
+    if a[i] != b[i] {
       return false;
     }
     i += 1;

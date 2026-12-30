@@ -12,12 +12,12 @@ function max_level(): i32 {
 
 function mix(key: i32): i32 {
   let h = key * 1103515245 + 12345;
-  if (h < 0) {
+  if h < 0 {
     h = 0 - h;
   }
   h = h ^ h / 65536;
   h *= 40503;
-  if (h < 0) {
+  if h < 0 {
     h = 0 - h;
   }
   return h;
@@ -25,11 +25,11 @@ function mix(key: i32): i32 {
 
 function level_of(key: i32): i32 {
   let h = mix(key);
-  if (h == 0) {
+  if h == 0 {
     return max_level();
   }
   let l = 0;
-  while (l < max_level() && h % 2 == 0) {
+  while l < max_level() && h % 2 == 0 {
     h /= 2;
     l += 1;
   }
@@ -39,7 +39,7 @@ function level_of(key: i32): i32 {
 function new_list(): SkipList {
   let next: i32[] = [];
   let i = 0;
-  while (i <= max_level()) {
+  while i <= max_level() {
     next = next.append(-1);
     i += 1;
   }
@@ -52,20 +52,20 @@ function new_list(): SkipList {
 function predecessors(sl: SkipList, key: i32): i32[] {
   let preds: i32[] = [];
   let i = 0;
-  while (i <= sl.max_level) {
+  while i <= sl.max_level {
     preds = preds.append(0);
     i += 1;
   }
 
   let cur = 0;
   let l = sl.max_level;
-  while (l >= 0) {
-    while (true) {
+  while l >= 0 {
+    while true {
       let nxt = sl.nodes[cur].next[l];
-      if (nxt < 0) {
+      if nxt < 0 {
         break;
       }
-      if (sl.nodes[nxt].key >= key) {
+      if sl.nodes[nxt].key >= key {
         break;
       }
       cur = nxt;
@@ -79,14 +79,14 @@ function predecessors(sl: SkipList, key: i32): i32[] {
 function contains(sl: SkipList, key: i32): bool {
   let preds = predecessors(sl, key);
   let nxt = sl.nodes[preds[0]].next[0];
-  if (nxt < 0) {
+  if nxt < 0 {
     return false;
   }
   return sl.nodes[nxt].key == key;
 }
 
 function insert(sl_in: SkipList, key: i32): SkipList {
-  if (contains(sl_in, key)) {
+  if contains(sl_in, key) {
     return sl_in;
   }
   let sl = sl_in;
@@ -95,7 +95,7 @@ function insert(sl_in: SkipList, key: i32): SkipList {
 
   let next: i32[] = [];
   let l = 0;
-  while (l <= lvl) {
+  while l <= lvl {
     next = next.append(sl.nodes[preds[l]].next[l]);
     l += 1;
   }
@@ -103,7 +103,7 @@ function insert(sl_in: SkipList, key: i32): SkipList {
   let nodes = sl.nodes.append(Node { key: key, next: next });
 
   l = 0;
-  while (l <= lvl) {
+  while l <= lvl {
     let p = preds[l];
     nodes = nodes.with(p, Node { key: nodes[p].key, next: nodes[p].next.with(l, at) });
     l += 1;
@@ -112,7 +112,7 @@ function insert(sl_in: SkipList, key: i32): SkipList {
 }
 
 function remove(sl_in: SkipList, key: i32): (SkipList, bool) {
-  if (!contains(sl_in, key)) {
+  if !contains(sl_in, key) {
     return (sl_in, false);
   }
   let sl = sl_in;
@@ -121,11 +121,11 @@ function remove(sl_in: SkipList, key: i32): (SkipList, bool) {
   let nodes = sl.nodes;
 
   let l = 0;
-  while (l <= sl.max_level) {
+  while l <= sl.max_level {
     let p = preds[l];
-    if (nodes[p].next[l] == target) {
+    if nodes[p].next[l] == target {
       let beyond = -1;
-      if (l < nodes[target].next.len()) {
+      if l < nodes[target].next.len() {
         beyond = nodes[target].next[l];
       }
       nodes = nodes.with(p, Node { key: nodes[p].key, next: nodes[p].next.with(l, beyond) });
@@ -138,9 +138,9 @@ function remove(sl_in: SkipList, key: i32): (SkipList, bool) {
 function level_keys(sl: SkipList, l: i32): i32[] {
   let out: i32[] = [];
   let cur = sl.nodes[0].next[l];
-  while (cur >= 0) {
+  while cur >= 0 {
     out = out.append(sl.nodes[cur].key);
-    if (l >= sl.nodes[cur].next.len()) {
+    if l >= sl.nodes[cur].next.len() {
       return out;
     }
     cur = sl.nodes[cur].next[l];
@@ -151,8 +151,8 @@ function level_keys(sl: SkipList, l: i32): i32[] {
 function join(xs: i32[]): string {
   let out = "";
   let i = 0;
-  while (i < xs.len()) {
-    if (i > 0) {
+  while i < xs.len() {
+    if i > 0 {
       out += ",";
     }
     out += xs[i].to_string();
@@ -164,7 +164,7 @@ function join(xs: i32[]): string {
 function render(sl: SkipList): string {
   let out = "";
   let l = 0;
-  while (l <= sl.max_level) {
+  while l <= sl.max_level {
     out = out + "L" + l.to_string() + "[" + join(level_keys(sl, l)) + "]";
     l += 1;
   }
@@ -173,8 +173,8 @@ function render(sl: SkipList): string {
 
 function bf_contains(keys: i32[], k: i32): bool {
   let i = 0;
-  while (i < keys.len()) {
-    if (keys[i] == k) {
+  while i < keys.len() {
+    if keys[i] == k {
       return true;
     }
     i += 1;
@@ -185,21 +185,21 @@ function bf_contains(keys: i32[], k: i32): bool {
 function bf_sorted(keys: i32[]): i32[] {
   let out: i32[] = [];
   let i = 0;
-  while (i < keys.len()) {
+  while i < keys.len() {
     let k = keys[i];
-    if (!bf_contains(out, k)) {
+    if !bf_contains(out, k) {
       let next: i32[] = [];
       let placed = false;
       let j = 0;
-      while (j < out.len()) {
-        if (!placed && out[j] > k) {
+      while j < out.len() {
+        if !placed && out[j] > k {
           next = next.append(k);
           placed = true;
         }
         next = next.append(out[j]);
         j += 1;
       }
-      if (!placed) {
+      if !placed {
         next = next.append(k);
       }
       out = next;
@@ -216,7 +216,7 @@ function corpus(): i32[] {
 function build(keys: i32[]): SkipList {
   let sl = new_list();
   let i = 0;
-  while (i < keys.len()) {
+  while i < keys.len() {
     sl = insert(sl, keys[i]);
     i += 1;
   }
@@ -228,7 +228,7 @@ function test_level_zero_is_the_sorted_key_set(): test.TestOutcome {
   let sl = build(keys);
   let got = join(level_keys(sl, 0));
   let want = join(bf_sorted(keys));
-  if (got != want) {
+  if got != want {
     return test.fail("level 0 is [" + got + "], want [" + want + "]");
   }
   return test.pass();
@@ -242,16 +242,16 @@ function test_membership_agrees_with_a_scan(): test.TestOutcome {
     256, 255, 257, -5, 2147483647,
   ];
   let i = 0;
-  while (i < probes.len()) {
-    if (contains(sl, probes[i]) != bf_contains(keys, probes[i])) {
+  while i < probes.len() {
+    if contains(sl, probes[i]) != bf_contains(keys, probes[i]) {
       return test.fail("membership disagrees on " + probes[i].to_string()
         + ": list says " + contains(sl, probes[i]).to_string());
     }
     i += 1;
   }
   let j = 0;
-  while (j < keys.len()) {
-    if (!contains(sl, keys[j])) {
+  while j < keys.len() {
+    if !contains(sl, keys[j]) {
       return test.fail("inserted key " + keys[j].to_string() + " not found");
     }
     j += 1;
@@ -262,12 +262,12 @@ function test_membership_agrees_with_a_scan(): test.TestOutcome {
 function test_every_level_is_a_subsequence_of_the_one_below(): test.TestOutcome {
   let sl = build(corpus());
   let l = 1;
-  while (l <= sl.max_level) {
+  while l <= sl.max_level {
     let upper = level_keys(sl, l);
     let lower = level_keys(sl, l - 1);
     let s = 1;
-    while (s < upper.len()) {
-      if (upper[s - 1] >= upper[s]) {
+    while s < upper.len() {
+      if upper[s - 1] >= upper[s] {
         return test.fail("level " + l.to_string() + " out of order at "
           + s.to_string() + ": [" + join(upper) + "]");
       }
@@ -275,11 +275,11 @@ function test_every_level_is_a_subsequence_of_the_one_below(): test.TestOutcome 
     }
     let u = 0;
     let d = 0;
-    while (u < upper.len()) {
-      while (d < lower.len() && lower[d] != upper[u]) {
+    while u < upper.len() {
+      while d < lower.len() && lower[d] != upper[u] {
         d += 1;
       }
-      if (d >= lower.len()) {
+      if d >= lower.len() {
         return test.fail("level " + l.to_string() + " key "
           + upper[u].to_string() + " is missing from level "
           + (l - 1).to_string() + " (tower broken)");
@@ -298,38 +298,38 @@ function test_insertion_order_does_not_change_the_structure(): test.TestOutcome 
 
   let rev: i32[] = [];
   let i = keys.len() - 1;
-  while (i >= 0) {
+  while i >= 0 {
     rev = rev.append(keys[i]);
     i -= 1;
   }
-  if (render(build(rev)) != forward) {
+  if render(build(rev)) != forward {
     return test.fail("reversed insertion produced a different structure");
   }
 
   let strided: i32[] = [];
   let step = 0;
-  while (step < 7) {
+  while step < 7 {
     let j = step;
-    while (j < keys.len()) {
+    while j < keys.len() {
       strided = strided.append(keys[j]);
       j += 7;
     }
     step += 1;
   }
-  if (strided.len() != keys.len()) {
+  if strided.len() != keys.len() {
     return test.fail("the stride permutation dropped keys");
   }
-  if (render(build(strided)) != forward) {
+  if render(build(strided)) != forward {
     return test.fail("a permuted insertion produced a different structure");
   }
 
   let dupes = keys;
   let d = 0;
-  while (d < keys.len()) {
+  while d < keys.len() {
     dupes = dupes.append(keys[d]);
     d += 1;
   }
-  if (render(build(dupes)) != forward) {
+  if render(build(dupes)) != forward {
     return test.fail("re-inserting every key changed the structure");
   }
   return test.pass();
@@ -337,11 +337,11 @@ function test_insertion_order_does_not_change_the_structure(): test.TestOutcome 
 
 function test_a_keys_level_is_a_function_of_the_key(): test.TestOutcome {
   let k = 0;
-  while (k < 500) {
-    if (level_of(k) != level_of(k)) {
+  while k < 500 {
+    if level_of(k) != level_of(k) {
       return test.fail("level_of is not pure");
     }
-    if (level_of(k) < 0 || level_of(k) > max_level()) {
+    if level_of(k) < 0 || level_of(k) > max_level() {
       return test.fail("level_of(" + k.to_string() + ") = "
         + level_of(k).to_string() + " is out of range");
     }
@@ -349,9 +349,9 @@ function test_a_keys_level_is_a_function_of_the_key(): test.TestOutcome {
   }
   let sl = build(corpus());
   let n = 1;
-  while (n < sl.nodes.len()) {
+  while n < sl.nodes.len() {
     let want = level_of(sl.nodes[n].key) + 1;
-    if (sl.nodes[n].next.len() != want) {
+    if sl.nodes[n].next.len() != want {
       return test.fail("node " + sl.nodes[n].key.to_string() + " has height "
         + sl.nodes[n].next.len().to_string() + ", level_of wants " + want.to_string());
     }
@@ -359,13 +359,13 @@ function test_a_keys_level_is_a_function_of_the_key(): test.TestOutcome {
   }
   let tall = 0;
   let m = 0;
-  while (m < 500) {
-    if (level_of(m) >= 2) {
+  while m < 500 {
+    if level_of(m) >= 2 {
       tall += 1;
     }
     m += 1;
   }
-  if (tall < 50) {
+  if tall < 50 {
     return test.fail("only " + tall.to_string() + "/500 keys reach level 2 — "
       + "the express lanes are too sparse to be a skip list");
   }
@@ -377,25 +377,25 @@ function test_delete_unlinks_from_every_level(): test.TestOutcome {
   let sl = build(keys);
 
   let i = 0;
-  while (i < keys.len()) {
+  while i < keys.len() {
     let (after, removed) = remove(sl, keys[i]);
-    if (!removed) {
+    if !removed {
       return test.fail("remove reported no-op on " + keys[i].to_string());
     }
-    if (contains(after, keys[i])) {
+    if contains(after, keys[i]) {
       return test.fail(keys[i].to_string() + " still found after removal");
     }
     let l = 0;
-    while (l <= after.max_level) {
-      if (bf_contains(level_keys(after, l), keys[i])) {
+    while l <= after.max_level {
+      if bf_contains(level_keys(after, l), keys[i]) {
         return test.fail(keys[i].to_string() + " still linked at level "
           + l.to_string());
       }
       l += 1;
     }
     let j = 0;
-    while (j < keys.len()) {
-      if (j != i && !contains(after, keys[j])) {
+    while j < keys.len() {
+      if j != i && !contains(after, keys[j]) {
         return test.fail("removing " + keys[i].to_string() + " lost "
           + keys[j].to_string());
       }
@@ -404,7 +404,7 @@ function test_delete_unlinks_from_every_level(): test.TestOutcome {
     i += 1;
   }
   let (_, again) = remove(sl, 424242);
-  if (again) {
+  if again {
     return test.fail("removing an absent key reported success");
   }
   return test.pass();
@@ -416,14 +416,14 @@ function test_remove_all_then_reinsert_round_trips(): test.TestOutcome {
 
   let sl = build(keys);
   let i = 0;
-  while (i < keys.len()) {
+  while i < keys.len() {
     let (after, _) = remove(sl, keys[i]);
     sl = after;
     i += 1;
   }
   let l = 0;
-  while (l <= sl.max_level) {
-    if (level_keys(sl, l).len() != 0) {
+  while l <= sl.max_level {
+    if level_keys(sl, l).len() != 0 {
       return test.fail("level " + l.to_string() + " is not empty after removing everything: ["
         + join(level_keys(sl, l)) + "]");
     }
@@ -431,17 +431,17 @@ function test_remove_all_then_reinsert_round_trips(): test.TestOutcome {
   }
 
   let j = 0;
-  while (j < keys.len()) {
+  while j < keys.len() {
     sl = insert(sl, keys[j]);
     j += 1;
   }
-  if (join(level_keys(sl, 0)) != join(bf_sorted(keys))) {
+  if join(level_keys(sl, 0)) != join(bf_sorted(keys)) {
     return test.fail("level 0 after re-insert is [" + join(level_keys(sl, 0)) + "]");
   }
   let lv = 0;
-  while (lv <= sl.max_level) {
+  while lv <= sl.max_level {
     let want = level_keys(build(keys), lv);
-    if (join(level_keys(sl, lv)) != join(want)) {
+    if join(level_keys(sl, lv)) != join(want) {
       return test.fail("level " + lv.to_string() + " differs after a full round trip");
     }
     lv += 1;
@@ -451,34 +451,34 @@ function test_remove_all_then_reinsert_round_trips(): test.TestOutcome {
 
 function test_degenerate_lists(): test.TestOutcome {
   let empty = new_list();
-  if (contains(empty, 1)) {
+  if contains(empty, 1) {
     return test.fail("the empty list contains something");
   }
   let l = 0;
-  while (l <= empty.max_level) {
-    if (level_keys(empty, l).len() != 0) {
+  while l <= empty.max_level {
+    if level_keys(empty, l).len() != 0 {
       return test.fail("empty list has links");
     }
     l += 1;
   }
   let (_, r) = remove(empty, 1);
-  if (r) {
+  if r {
     return test.fail("removing from the empty list reported success");
   }
 
   let one = build([5]);
-  if (!contains(one, 5)) {
+  if !contains(one, 5) {
     return test.fail("single key lost");
   }
-  if (join(level_keys(one, 0)) != "5") {
+  if join(level_keys(one, 0)) != "5" {
     return test.fail("single-key level 0 wrong");
   }
 
   let neg = build([0, -1, -100, 5]);
-  if (join(level_keys(neg, 0)) != "-100,-1,0,5") {
+  if join(level_keys(neg, 0)) != "-100,-1,0,5" {
     return test.fail("negative keys mis-sorted: [" + join(level_keys(neg, 0)) + "]");
   }
-  if (!contains(neg, 0) || !contains(neg, -100)) {
+  if !contains(neg, 0) || !contains(neg, -100) {
     return test.fail("a negative or zero key was lost");
   }
   return test.pass();
@@ -489,9 +489,9 @@ function main(): i32 {
 
   let sl = build(corpus());
   let l = sl.max_level;
-  while (l >= 0) {
+  while l >= 0 {
     let ks = level_keys(sl, l);
-    if (ks.len() > 0 || l == 0) {
+    if ks.len() > 0 || l == 0 {
       eprint("  L" + l.to_string() + ": " + join(ks));
     }
     l -= 1;
@@ -501,7 +501,7 @@ function main(): i32 {
 
   let line = "level_of:";
   let k = 0;
-  while (k < 12) {
+  while k < 12 {
     line = line + " " + k.to_string() + "->" + level_of(k).to_string();
     k += 1;
   }

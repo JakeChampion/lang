@@ -72,7 +72,7 @@ pub function offers(): Offer[] {
 // The licence, the languages and the version of the model `o`. The version
 // is the start of its commit on Hugging Face.
 pub function about(o: Offer): string {
-  let languages = match (o.kind) {
+  let languages = match o.kind {
     Moonshine(_) => " licence, English",
     Parakeet => " licence, NVIDIA, 25 languages",
   };
@@ -92,14 +92,14 @@ pub function size(m: install.Manifest): i64 {
 // `others` that has the same one, when `to` does not have it. The Moonshine
 // models have one tokenizer, so the person gets it one time.
 pub function lend_words(others: string[], to: string, m: install.Manifest): () {
-  if (stat(to + "/" + TOKENIZER).is_ok()) {
+  if stat(to + "/" + TOKENIZER).is_ok() {
     return;
   }
   for dir in others {
     if let Ok(r) = open_reader(dir + "/" + TOKENIZER) {
       let put = m.put(to, TOKENIZER, r);
       let closed = r.close();
-      if (put.is_ok()) {
+      if put.is_ok() {
         return;
       }
     }
@@ -110,25 +110,25 @@ pub function lend_words(others: string[], to: string, m: install.Manifest): () {
 // have it. Hugging Face gives the tokenizer as a page of text, so a browser
 // shows it and does not download it.
 pub function give_words(bytes: u8[], to: string, m: install.Manifest): () {
-  if (stat(to + "/" + TOKENIZER).is_err()) {
+  if stat(to + "/" + TOKENIZER).is_err() {
     let put = m.put_bytes(to, TOKENIZER, bytes);
   }
 }
 
 // The line of the page for an install that stopped.
 function told(e: install.Error): string {
-  return match (e) {
+  return match e {
     install.NoDirectory(_) => "CANNOT MAKE THE DIRECTORY",
     install.NoFile(name) => "NO FILE " + name,
     install.WrongFile(name) => "WRONG FILE " + name,
     install.Unknown => "NOT A FILE OF THE SPEECH MODEL",
-    install.CannotRead(name) => if (name == "") { "CANNOT COPY THE FILE" } else { "NO FILE " + name },
-    install.CannotWrite(name) => if (name == "") { "CANNOT WRITE THE FILE" } else { "CANNOT WRITE " + name },
+    install.CannotRead(name) => if name == "" { "CANNOT COPY THE FILE" } else { "NO FILE " + name },
+    install.CannotWrite(name) => if name == "" { "CANNOT WRITE THE FILE" } else { "CANNOT WRITE " + name },
   };
 }
 
 function shown(r: Result[(), install.Error]): Result[(), string] {
-  return match (r) {
+  return match r {
     Ok(_) => Ok(()),
     Err(e) => Err(told(e)),
   };
@@ -151,7 +151,7 @@ function is_fresh(made: string, source: string): bool {
 function drop_half(dir: string): bool {
   let ok = true;
   for name in read_dir(dir).unwrap_or([]) {
-    if (name.starts_with(HALF)) {
+    if name.starts_with(HALF) {
       ok = remove_file(dir + "/" + name).is_ok() && ok;
     }
   }
@@ -164,17 +164,17 @@ function drop_half(dir: string): bool {
 pub function half_weights(dir: string): Option[string] {
   let from = dir + "/" + WEIGHTS;
   let to = dir + "/" + HALF;
-  if (is_fresh(to, from)) {
+  if is_fresh(to, from) {
     return Some(to);
   }
   let _ = drop_half(dir);
   // Two processes that make the copy at the same time each write their own
   // file.
   let part = to + "." + clock.monotonic_nanos().to_string() + ".part";
-  if (files.halve(from, part).is_err()) {
+  if files.halve(from, part).is_err() {
     return None;
   }
-  if (rename(part, to).is_err()) {
+  if rename(part, to).is_err() {
     let _ = remove_file(part);
     return None;
   }
@@ -184,11 +184,11 @@ pub function half_weights(dir: string): Option[string] {
 // The path of the weights that the processor reads faster.
 function best_weights(dir: string): string {
   let blocks = dir + "/" + BLOCKS;
-  if (stat(blocks).is_ok()) {
+  if stat(blocks).is_ok() {
     return blocks;
   }
   let full = dir + "/" + WEIGHTS;
-  return if (tensor.reads_half_fast()) { half_weights(dir).unwrap_or(full) } else { full };
+  return if tensor.reads_half_fast() { half_weights(dir).unwrap_or(full) } else { full };
 }
 
 // The milliseconds to read one byte of each 4096 bytes of the weights in
@@ -202,11 +202,11 @@ function touched(dir: string): i64 {
   let bytes = file.as_bytes();
   let sum = 0;
   let i = 0;
-  while (i < bytes.len()) {
+  while i < bytes.len() {
     sum += bytes[i] as i32;
     i += 4096;
   }
-  if (sum < 0) {
+  if sum < 0 {
     return 0i64;
   }
   return (clock.monotonic_nanos() - from) / 1000000i64;
@@ -246,7 +246,7 @@ function timed(times: i32, mapped: bool): i64 {
   let shape = [SPEED_OUTS, SPEED_INS];
   let count = SPEED_OUTS * SPEED_INS;
   // The bytes of each text are a float near 0.16.
-  let matrix = if (!mapped) { tensor.of(shape, w) } else if (tensor.reads_half_fast()) { tensor.of_half_file(shape, "11".repeat(count), 0) } else { tensor.of_file(shape, "   >".repeat(count), 0) };
+  let matrix = if !mapped { tensor.of(shape, w) } else if tensor.reads_half_fast() { tensor.of_half_file(shape, "11".repeat(count), 0) } else { tensor.of_file(shape, "   >".repeat(count), 0) };
   let none: f32[] = [];
   let from = clock.monotonic_nanos();
   for _ in 0..times {
@@ -259,7 +259,7 @@ function timed(times: i32, mapped: bool): i64 {
 // `timed`'s `linear` in `ms` milliseconds.
 function speed(calls: i32, ms: i64): i64 {
   let each = 2i64 * (SPEED_ROWS as i64) * (SPEED_INS as i64) * (SPEED_OUTS as i64) / 1000000i64;
-  return if (ms > 0i64) { each * (calls as i64) / ms } else { 0i64 };
+  return if ms > 0i64 { each * (calls as i64) / ms } else { 0i64 };
 }
 
 // The measures of a test for the weights in `dir`.
@@ -288,7 +288,7 @@ function pooled(workers: i32): i64 {
   });
   let began = clock.monotonic_nanos();
   for _ in 0..SPEED_PIECES {
-    if (p.idle() == 0) {
+    if p.idle() == 0 {
       let (after, _, _) = worker.wait_pool(p);
       p = after;
     }
@@ -296,7 +296,7 @@ function pooled(workers: i32): i64 {
     let (after, _) = worker.submit(p, none);
     p = after;
   }
-  while (p.pending() > 0) {
+  while p.pending() > 0 {
     let (after, _, _) = worker.wait_pool(p);
     p = after;
   }
@@ -317,12 +317,12 @@ pub function installed(dir: string, m: install.Manifest): bool {
 // file.
 pub function wanted(dir: string, m: install.Manifest): (string, i64) {
   let absent = m.missing(dir);
-  if (absent.len() == 0) {
+  if absent.len() == 0 {
     return ("", 0i64);
   }
   let f = absent[0];
   for other in absent {
-    if (other.size > f.size) {
+    if other.size > f.size {
       f = other;
     }
   }
@@ -360,7 +360,7 @@ pub function install_bytes(weights: u8[], tokenizer: u8[], to: string, m: instal
 // the model, and gives the name of that file. The SHA-256 of the bytes
 // tells which file they are. Other bytes do not stay.
 pub function take_file(r: Reader, to: string, m: install.Manifest): Result[string, string] {
-  return match (m.take(to, r)) {
+  return match m.take(to, r) {
     Ok(name) => {
       // The first text then does not wait for the copy.
       let _ = best_weights(to);
@@ -381,7 +381,7 @@ pub function install(from: string, to: string, m: install.Manifest): Result[(), 
 // samples is on the line between them.
 pub function sound(samples: [i32], rate: i32): f32[] {
   let out: f32[] = [];
-  if (rate <= 0 || samples.len() == 0) {
+  if rate <= 0 || samples.len() == 0 {
     return out;
   }
   let count = (samples.len() as i64 * (RATE as i64) / (rate as i64)) as i32;
@@ -390,7 +390,7 @@ pub function sound(samples: [i32], rate: i32): f32[] {
     let at = (place / (RATE as i64)) as i32;
     let part = (place % (RATE as i64)) as f32 / (RATE as f32);
     let a = samples[at] as f32;
-    let b = if (at + 1 < samples.len()) { samples[at + 1] as f32 } else { a };
+    let b = if at + 1 < samples.len() { samples[at + 1] as f32 } else { a };
     out = out.append((a + (b - a) * part) / 32768.0f32);
   }
   return out;
@@ -425,15 +425,15 @@ function trimmed(have: i32, rate: i32, quiet_ms: i32): i32 {
 // `spoke` tells that the dictation had speech, `quiet_ms` is the time
 // since the last speech, and `speech_ms` is the speech of the part.
 pub function cut(have: i32, rate: i32, spoke: bool, quiet_ms: i32, speech_ms: i32): Cut {
-  if (rate <= 0) {
+  if rate <= 0 {
     return Go;
   }
   let ms = (have as i64 * 1000i64 / (rate as i64)) as i32;
   let paused = spoke && quiet_ms >= PART_PAUSE_MS && ms >= PART_MIN_MS;
-  if (!paused && ms < PART_MOST_MS) {
+  if !paused && ms < PART_MOST_MS {
     return Go;
   }
-  if (speech_ms < MIN_SPEECH_MS) {
+  if speech_ms < MIN_SPEECH_MS {
     return Drop;
   }
   return Part(trimmed(have, rate, quiet_ms));
@@ -442,7 +442,7 @@ pub function cut(have: i32, rate: i32, spoke: bool, quiet_ms: i32, speech_ms: i3
 // The samples to keep of the last part of a dictation, or 0 when the part
 // has no text.
 pub function last(have: i32, rate: i32, quiet_ms: i32, speech_ms: i32): i32 {
-  if (rate <= 0 || speech_ms < MIN_SPEECH_MS) {
+  if rate <= 0 || speech_ms < MIN_SPEECH_MS {
     return 0;
   }
   return trimmed(have, rate, quiet_ms);
@@ -469,14 +469,14 @@ const QUIET_FRAME_MS: i32 = 20;
 // read the quiet time that `cut` and `last` remove, because the listener
 // starts again for a recording that is shorter than the one before it.
 pub function live(have: i32, passed: i32, rate: i32, spoke: bool, quiet_ms: i32, took_ms: i32): i32 {
-  if (rate <= 0) {
+  if rate <= 0 {
     return 0;
   }
   let paused = spoke && quiet_ms >= KEEP_MS;
-  let keep = if (paused) { trimmed(have, rate, quiet_ms + QUIET_FRAME_MS) } else { have };
-  let step = if (paused) { PAUSE_STEP_MS } else if (!spoke || passed == 0) { MOST_STEP_MS } else { (took_ms.min(MOST_STEP_MS) * 5 / 4).max(STEP_MS).min(MOST_STEP_MS) };
+  let keep = if paused { trimmed(have, rate, quiet_ms + QUIET_FRAME_MS) } else { have };
+  let step = if paused { PAUSE_STEP_MS } else if !spoke || passed == 0 { MOST_STEP_MS } else { (took_ms.min(MOST_STEP_MS) * 5 / 4).max(STEP_MS).min(MOST_STEP_MS) };
   let due = (keep - passed) as i64 * 1000i64 >= step as i64 * (rate as i64);
-  return if (due) { keep } else { 0 };
+  return if due { keep } else { 0 };
 }
 
 // A model in memory.
@@ -492,11 +492,11 @@ pub function load(dir: string, kind: Kind): Result[Loaded, string] {
   let Ok(tokenizer) = read_file(dir + "/" + TOKENIZER) else {
     return Err("NO MODEL");
   };
-  if (stat(path).is_err()) {
+  if stat(path).is_err() {
     return Err("NO MODEL");
   }
-  let ears = match (kind) {
-    Moonshine(c) => Streaming(match (files.map(path)) {
+  let ears = match kind {
+    Moonshine(c) => Streaming(match files.map(path) {
       Ok(all) => model.built(c, all)?,
       Err(e) => {
         return Err(e.message());
@@ -522,11 +522,11 @@ pub function hearing(): Hearing {
 
 // True when the sound `whole` starts with the sound that `h` read.
 function (h: Hearing) starts(whole: f32[]): bool {
-  if (whole.len() < h.sound.len()) {
+  if whole.len() < h.sound.len() {
     return false;
   }
   for i in 0..h.sound.len() {
-    if (whole[i] != h.sound[i]) {
+    if whole[i] != h.sound[i] {
       return false;
     }
   }
@@ -536,14 +536,14 @@ function (h: Hearing) starts(whole: f32[]): bool {
 // The layers of the encoder for the rows `fronted` of the embedder, and
 // then a decoder for them. The result has the time after the layers.
 function heard_by(m: model.Model, fronted: Result[model.Heard, string], own p: worker.Pool): (worker.Pool, Result[(model.Heard, model.Decoder, i64), string]) {
-  let rows = match (fronted) {
+  let rows = match fronted {
     Ok(rows) => rows,
     Err(why) => {
       return (p, Err(why));
     },
   };
   let (layering, layered) = m.layers_with(rows, p);
-  let read = match (layered) {
+  let read = match layered {
     Ok(read) => read,
     Err(why) => {
       return (layering, Err(why));
@@ -551,7 +551,7 @@ function heard_by(m: model.Model, fronted: Result[model.Heard, string], own p: w
   };
   let after_layers = clock.monotonic_nanos();
   let (after, made) = m.decoder_after(read, layering);
-  return (after, match (made) {
+  return (after, match made {
     Ok((kept, d)) => Ok((kept, d, after_layers)),
     Err(why) => Err(why),
   });
@@ -569,7 +569,7 @@ function millis(nanos: i64): i32 {
 function streamed(m: model.Model, words: vocabulary.Vocabulary, own h: Hearing, heard: [f32], own p: worker.Pool): (worker.Pool, Result[(Hearing, string), string]) {
   let c = m.config;
   let frames = (heard.len() / c.frame).min(MOST_SECONDS * RATE / c.frame);
-  if (frames == 0) {
+  if frames == 0 {
     return (p, Ok((h, "")));
   }
   let whole = __alloc_f32(frames * c.frame);
@@ -577,13 +577,13 @@ function streamed(m: model.Model, words: vocabulary.Vocabulary, own h: Hearing, 
     whole = whole.with(i, heard[i]);
   }
   let more = h.starts(whole);
-  let from = if (more) { h.rows } else { model.heard() };
-  let guess = if (more) { h.tokens } else { [] };
+  let from = if more { h.rows } else { model.heard() };
+  let guess = if more { h.tokens } else { [] };
   let t1 = clock.monotonic_nanos();
   let (fronting, fronted) = m.front_with(from, whole, p);
   let t2 = clock.monotonic_nanos();
   let (after, made) = heard_by(m, fronted, fronting);
-  let (read, d, t3) = match (made) {
+  let (read, d, t3) = match made {
     Ok(all) => all,
     Err(why) => {
       return (after, Err(why));
@@ -591,7 +591,7 @@ function streamed(m: model.Model, words: vocabulary.Vocabulary, own h: Hearing, 
   };
   let t4 = clock.monotonic_nanos();
   // A person says fewer than 8 tokens in each second.
-  let ids = match (m.tokens_after(d, guess, 16 + 8 * frames * c.frame / RATE)) {
+  let ids = match m.tokens_after(d, guess, 16 + 8 * frames * c.frame / RATE) {
     Ok(ids) => ids,
     Err(why) => {
       return (after, Err(why));
@@ -609,7 +609,7 @@ function streamed(m: model.Model, words: vocabulary.Vocabulary, own h: Hearing, 
 function whole(m: parakeet.Model, words: vocabulary.Vocabulary, heard: [f32]): Result[(Hearing, string), string] {
   let count = heard.len().min(MOST_SECONDS * RATE);
   let frames = sound.frames(count);
-  if (frames < LEAST_FRAMES) {
+  if frames < LEAST_FRAMES {
     return Ok((hearing(), ""));
   }
   let t1 = clock.monotonic_nanos();
@@ -626,7 +626,7 @@ function whole(m: parakeet.Model, words: vocabulary.Vocabulary, heard: [f32]): R
 // The text of the sound `heard`, which has values from -1 to 1 at the rate
 // of the model. The workers `p` are from `workers`.
 pub function (l: Loaded) text_after(own h: Hearing, heard: [f32], own p: worker.Pool): (worker.Pool, Result[(Hearing, string), string]) {
-  return match (l.ears) {
+  return match l.ears {
     Streaming(m) => streamed(m, l.words, h, heard, p),
     Whole(m) => (p, whole(m, l.words, heard)),
   };
@@ -635,7 +635,7 @@ pub function (l: Loaded) text_after(own h: Hearing, heard: [f32], own p: worker.
 // The workers of the model, for `text_after`. A program that makes many
 // texts keeps them, and closes them with `worker.close`.
 pub function (l: Loaded) workers(): worker.Pool {
-  return match (l.ears) {
+  return match l.ears {
     Streaming(m) => m.pool(),
     // The kernels of the runtime divide the work of this model.
     Whole(_) => worker.pool(0, (input: u8[]): u8[] => input),

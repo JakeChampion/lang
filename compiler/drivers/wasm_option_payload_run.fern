@@ -1,7 +1,7 @@
 import "../wasm_ir";
 
 function show(s: string): string {
-  if (s.len() == 0) {
+  if s.len() == 0 {
     return "<empty>";
   }
 

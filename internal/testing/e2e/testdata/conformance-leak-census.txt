@@ -21,12 +21,14 @@ a_bare_pattern_beside_a_struct_of_the_name_in_a_module 0
 a_bare_unit_variant_name_takes_the_instance_of_another_part 0
 a_binding_arm_can_follow_a_literal_arm               0
 a_block_that_holds_only_a_value_is_that_value 0
+a_block_value_reads_the_names_of_its_branch 0
 a_body_can_declare_again_a_name_its_header_binds     0
 a_bounded_call_takes_a_type_parameter_whose_bounds_imply_its_bound 0
 a_bounded_type_parameter_compares_through_its_trait  0
 a_branch_generic_call_of_a_literal_composite_keeps_its_parts_open 0
 a_branch_generic_call_of_a_struct_or_payload_literal_keeps_its_parts_open 0
 a_branch_of_literals_joins_at_an_argument_a_receiver_and_a_read 0
+a_branch_reads_a_literal_beside_a_typed_branch 0
 a_branch_that_returns_gives_its_if_expression_no_type 0
 a_branch_value_is_read_in_the_scope_of_its_branch 0
 a_builtin_method_does_not_see_the_programs_variants  0
@@ -77,6 +79,7 @@ a_local_function_value_hides_a_function_of_the_entry_module 0
 a_local_function_value_hides_a_generic_function_of_its_name 0
 a_local_callee_keeps_its_integer_arguments           0
 a_match_on_a_branch_of_literals_joins_the_branches 0
+a_method_call_keeps_the_type_arguments_that_it_settles 0
 a_method_on_an_element_of_literals_takes_the_argument_type 0
 a_nested_read_or_branch_passes_its_type_to_its_literals 0
 a_read_of_a_branch_keeps_a_declared_type 0
@@ -319,6 +322,7 @@ a_value_if_of_literals_takes_the_typed_operand 0
 a_value_if_of_literals_takes_the_typed_value_beside_it 0
 a_value_if_of_number_literals_beside_a_typed_float_takes_its_type 0
 a_value_moved_into_a_lending_call_is_not_a_view_of_a_local 0
+a_value_record_with_an_own_receiver_method_stays_a_copy 0
 a_variant_constructor_argument_follows_its_use       0
 a_variant_literal_array_and_a_variant_give_a_type_parameter_together 0
 a_variant_literal_of_a_generic_call_or_a_read_settles_at_its_first_use 0
@@ -382,6 +386,7 @@ an_if_let_value_joins_the_values_of_its_branches 0
 an_if_let_value_lowers_as_a_match_value 0
 an_iife_returns_a_lambda_that_reads_its_wide_local   0
 an_impl_for_one_instance_of_a_generic_struct         0
+an_impl_of_a_generic_type_calls_its_type_parameter   0
 an_impl_pattern_covers_the_instances_it_binds        0
 an_import_named_like_a_scalar_type                   0
 an_imported_module_does_not_see_the_programs_variants 0
@@ -1722,6 +1727,7 @@ secret_record_keeps_a_shared_enum                    0
 secret_record_keeps_a_shared_nested_record           0
 secret_value_record                                  0
 self_move_of_an_owned_handle                         0
+self_names_a_constant_in_an_impl_of_a_generic_type   0
 semver_uuid_errors                                   0
 send_copy_deep                                       0
 sentinel_roundtrip                                   0
@@ -1858,6 +1864,8 @@ tcp_recv_waits_for_data                              0
 tcp_send_nonblocking_partial                         0
 text_api_owners                                      0
 the_first_method_call_on_an_open_struct_local_gives_its_type_argument 0
+the_literal_arguments_of_a_method_give_the_wider_type 0
+the_literal_returns_of_a_lambda_join_with_the_others 0
 three_arms_bind_p                                    0
 time_leap                                            0
 tls_closed_connection_rejects_operations             0
@@ -1977,6 +1985,7 @@ wasi_http_handler_not_found                          0
 wasm_string_helpers_copy_whole_spans                 0
 while_sum                                            0
 wide_array_append_grow                               0
+wide_keys_that_repeat_a_half_have_different_hashes   0
 wide_shift_by_variable                               0
 wider_use_settles_a_nested_payload_literal           0
 worker_exit_is_a_worker_failure                      0

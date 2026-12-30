@@ -14,14 +14,14 @@ function pack(pins: [u8[]], wrap: (u8[]) => Result[u8[], string]): Result[u8[], 
   let raw = rand.bytes(32);
   defer crypto.erase(raw);
   let wrapped = wrap(raw)?;
-  if (wrapped.len() < 1 || wrapped.len() > 255) {
+  if wrapped.len() < 1 || wrapped.len() > 255 {
     return Err("invalid wrapped peer-list key");
   }
   let key = cipher.key(raw).map_err((e: aead.AeadError): string => e.message())?;
   defer key.erase();
   let bytes: u8[] = [];
   for pin in pins {
-    if (pin.len() != 32) {
+    if pin.len() != 32 {
       return Err("invalid phone identity");
     }
     for b in pin {
@@ -41,7 +41,7 @@ function copy_bytes(bytes: [u8]): u8[] {
 }
 
 function decode(bytes: [u8]): Result[u8[][], string] {
-  if (bytes.len() % 32 != 0) {
+  if bytes.len() % 32 != 0 {
     return Err("invalid peer list length");
   }
   let pins: u8[][] = [];
@@ -52,11 +52,11 @@ function decode(bytes: [u8]): Result[u8[][], string] {
 }
 
 function unpack(data: [u8], unwrap: (u8[]) => Result[u8[], string]): Result[u8[][], string] {
-  if (data.len() < 2 || data[0] != 1u8) {
+  if data.len() < 2 || data[0] != 1u8 {
     return Err("invalid peer list envelope");
   }
   let end = 2 + data[1] as i32;
-  if (end == 2 || end > data.len()) {
+  if end == 2 || end > data.len() {
     return Err("invalid wrapped peer-list key");
   }
   let raw = unwrap(copy_bytes(data[2:end]))?;
@@ -81,11 +81,11 @@ pub function load(dir: string, old: string, has_key: () => Result[bool, string],
     store.sync_dir(dir)?;
     mark()?;
   } else {
-    if (has_key()?) {
+    if has_key()? {
       return Err("sealed peer list is missing");
     }
     let plain = store.read_optional(dir + "/peers")?;
-    if (plain.is_none() && old != "" && old != dir) {
+    if plain.is_none() && old != "" && old != dir {
       plain = store.read_optional(old + "/peers")?;
     }
     if let Some(bytes) = plain {
@@ -96,7 +96,7 @@ pub function load(dir: string, old: string, has_key: () => Result[bool, string],
     }
   }
   store.remove_plain(dir, "peers")?;
-  if (old != "" && old != dir) {
+  if old != "" && old != dir {
     store.remove_plain(old, "peers")?;
   }
   return Ok(pins);

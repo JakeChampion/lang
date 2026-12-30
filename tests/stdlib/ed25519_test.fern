@@ -4,7 +4,7 @@ import "std/codec";
 import "std/crypto/ed25519";
 
 function refused(r: Result[ed25519.PublicKey, ed25519.Ed25519Error]): string {
-  match (r) {
+  match r {
     Ok(_) => {
       return "built";
     },
@@ -16,7 +16,7 @@ function refused(r: Result[ed25519.PublicKey, ed25519.Ed25519Error]): string {
 }
 
 function verifies(public: [u8], msg: [u8], sig: [u8]): bool {
-  match (ed25519.public_key(public)) {
+  match ed25519.public_key(public) {
     Ok(k) => {
       return k.verify(msg, sig);
     },
@@ -33,11 +33,11 @@ function vector(seed: string, msg: string, public: string, sig: string): test.Te
     return test.fail("a 32-byte seed was refused");
   };
   let got = hex.encode(k.public_point());
-  if (got != public) {
+  if got != public {
     return test.assert_eq(got, public);
   }
   got = hex.encode(k.sign(m));
-  if (got != sig) {
+  if got != sig {
     return test.assert_eq(got, sig);
   }
   return test.assert_true(verifies(__codec_bytes(hex.decode(public)), m, __codec_bytes(hex.decode(sig))));
@@ -148,8 +148,8 @@ function test_flipped_signature(): test.TestOutcome {
   let sig = test2_sig();
   let at: i32[] = [0, 31, 32, 63];
   let i = 0;
-  while (i < at.len()) {
-    if (verifies(test2_public(), msg, sig.with(at[i], sig[at[i]] ^ 1 as u8))) {
+  while i < at.len() {
+    if verifies(test2_public(), msg, sig.with(at[i], sig[at[i]] ^ 1 as u8)) {
       return test.fail("a flipped signature bit verified");
     }
     i += 1;
@@ -158,7 +158,7 @@ function test_flipped_signature(): test.TestOutcome {
 }
 
 function test_flipped_message(): test.TestOutcome {
-  if (verifies(test2_public(), __codec_bytes(hex.decode("73")), test2_sig())) {
+  if verifies(test2_public(), __codec_bytes(hex.decode("73")), test2_sig()) {
     return test.fail("a flipped message bit verified");
   }
   return test.assert_false(verifies(test2_public(), __codec_bytes(hex.decode("7200")), test2_sig()));
@@ -174,7 +174,7 @@ function test_non_canonical_s(): test.TestOutcome {
 }
 
 function seed_refused(seed: [u8]): string {
-  match (ed25519.private_key(seed)) {
+  match ed25519.private_key(seed) {
     Ok(_) => {
       return "built";
     },
@@ -186,13 +186,13 @@ function seed_refused(seed: [u8]): string {
 }
 
 function test_lengths(): test.TestOutcome {
-  if (seed_refused(__codec_bytes(hex.decode("00"))) != "ed25519: the seed is 1 bytes, want 32") {
+  if seed_refused(__codec_bytes(hex.decode("00"))) != "ed25519: the seed is 1 bytes, want 32" {
     return test.fail("a short seed");
   }
-  if (seed_refused(test2_sig()) != "ed25519: the seed is 64 bytes, want 32") {
+  if seed_refused(test2_sig()) != "ed25519: the seed is 64 bytes, want 32" {
     return test.fail("a long seed");
   }
-  if (refused(ed25519.public_key(test2_sig())) != "ed25519: the public key is 64 bytes, want 32") {
+  if refused(ed25519.public_key(test2_sig())) != "ed25519: the public key is 64 bytes, want 32" {
     return test.fail("a 64-byte public key");
   }
   let Ok(k) = ed25519.public_key(test2_public()) else {
@@ -210,10 +210,10 @@ function test_key_reused(): test.TestOutcome {
   };
   let a = __codec_bytes(hex.decode("72"));
   let b = __codec_bytes(hex.decode("af82"));
-  if (hex.encode(k.sign(a)) != hex.encode(test2_sig())) {
+  if hex.encode(k.sign(a)) != hex.encode(test2_sig()) {
     return test.fail("the first signature differs from RFC 8032");
   }
-  if (!public.verify(b, k.sign(b)) || !public.verify(a, k.sign(a))) {
+  if !public.verify(b, k.sign(b)) || !public.verify(a, k.sign(a)) {
     return test.fail("a reused key's signature did not verify");
   }
   return test.assert_false(public.verify(a, k.sign(b)));
@@ -263,8 +263,8 @@ function test_small_order_public_keys(): test.TestOutcome {
   let got: string[] = [];
   let want: string[] = [];
   for p in points {
-    let verdict = match (ed25519.public_key(__codec_bytes(hex.decode(p)))) {
-      Ok(k) => if (k.verify(msg, sig)) { "verifies" } else { "verifies nothing" },
+    let verdict = match ed25519.public_key(__codec_bytes(hex.decode(p))) {
+      Ok(k) => if k.verify(msg, sig) { "verifies" } else { "verifies nothing" },
       Err(e) => e.message(),
     };
     got = got.append(verdict);
@@ -275,17 +275,17 @@ function test_small_order_public_keys(): test.TestOutcome {
 
 function test_public_keys_that_do_not_decode(): test.TestOutcome {
   let bad = "ed25519: the public key does not encode a curve point";
-  if (refused(ed25519.public_key(__codec_bytes(hex.decode("eeffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f")))) != bad) {
+  if refused(ed25519.public_key(__codec_bytes(hex.decode("eeffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f")))) != bad {
     return test.fail("y = p + 1 was built");
   }
-  if (refused(ed25519.public_key(__codec_bytes(hex.decode("0200000000000000000000000000000000000000000000000000000000000000")))) != bad) {
+  if refused(ed25519.public_key(__codec_bytes(hex.decode("0200000000000000000000000000000000000000000000000000000000000000")))) != bad {
     return test.fail("y = 2 was built");
   }
   return test.assert_eq(refused(ed25519.public_key(__codec_bytes(hex.decode("0100000000000000000000000000000000000000000000000000000000000080")))), bad);
 }
 
 function montgomery_of(public: string): string {
-  match (ed25519.public_key(__codec_bytes(hex.decode(public)))) {
+  match ed25519.public_key(__codec_bytes(hex.decode(public))) {
     Ok(k) => {
       return hex.encode(k.montgomery());
     },
@@ -300,7 +300,7 @@ function montgomery_of(public: string): string {
 // Montgomery form of the TEST 1 public key.
 function test_montgomery(): test.TestOutcome {
   let want = "d85e07ec22b0ad881537c2f44d662d1a143cf830c57aca4305d85c7a90f6b62e";
-  if (montgomery_of("d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a") != want) {
+  if montgomery_of("d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a") != want {
     return test.fail("TEST 1 public key");
   }
   return test.assert_eq(montgomery_of("0100000000000000000000000000000000000000000000000000000000000000"), "0000000000000000000000000000000000000000000000000000000000000000");
@@ -328,7 +328,7 @@ function main(): i32 {
 }
 
 function __codec_bytes(value: Result[u8[], codec.DecodeError]): u8[] {
-  match (value) {
+  match value {
     Ok(bytes) => {
       return bytes;
     },

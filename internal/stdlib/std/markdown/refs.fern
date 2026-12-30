@@ -31,7 +31,7 @@ pub function is_space(c: i32): bool {
 
 // The byte at `i` of a text that ends at `end`, or 0 after its end.
 function byte(s: u8[], i: i32, end: i32): i32 {
-  if (i < end) {
+  if i < end {
     return s[i] as i32;
   }
   return 0;
@@ -39,7 +39,7 @@ function byte(s: u8[], i: i32, end: i32): i32 {
 
 function skip_spaces(s: u8[], i: i32, end: i32): i32 {
   let j = i;
-  while (byte(s, j, end) == 32 || byte(s, j, end) == 9) {
+  while byte(s, j, end) == 32 || byte(s, j, end) == 9 {
     j += 1;
   }
   return j;
@@ -48,13 +48,13 @@ function skip_spaces(s: u8[], i: i32, end: i32): i32 {
 // The index after a line ending at `i`, or `i` at the end of the text, or -1.
 function line_end(s: u8[], i: i32, end: i32): i32 {
   let j = i;
-  if (byte(s, j, end) == 13) {
+  if byte(s, j, end) == 13 {
     j += 1;
   }
-  if (byte(s, j, end) == 10) {
+  if byte(s, j, end) == 10 {
     j += 1;
   }
-  if (j > i || j >= end) {
+  if j > i || j >= end {
     return j;
   }
   return -1;
@@ -64,7 +64,7 @@ function line_end(s: u8[], i: i32, end: i32): i32 {
 function spnl(s: u8[], i: i32, end: i32): i32 {
   let j = skip_spaces(s, i, end);
   let k = line_end(s, j, end);
-  if (k > j) {
+  if k > j {
     return skip_spaces(s, k, end);
   }
   return j;
@@ -74,27 +74,27 @@ function spnl(s: u8[], i: i32, end: i32): i32 {
 // text ends at `end`. A label has no unescaped bracket. As in cmark, it has
 // at most 1000 bytes, where the spec has at most 999 characters.
 pub function label_end(s: u8[], i: i32, end: i32): i32 {
-  if (byte(s, i, end) != 91) {
+  if byte(s, i, end) != 91 {
     return -1;
   }
   let j = i + 1;
   let n = 0;
-  while (j < end) {
+  while j < end {
     let c = s[j] as i32;
-    if (c == 91 || c == 93) {
+    if c == 91 || c == 93 {
       break;
     }
     j += 1;
     n += 1;
-    if (c == 92 && is_punct(byte(s, j, end))) {
+    if c == 92 && is_punct(byte(s, j, end)) {
       j += 1;
       n += 1;
     }
-    if (n > 1000) {
+    if n > 1000 {
       return -1;
     }
   }
-  if (byte(s, j, end) == 93) {
+  if byte(s, j, end) == 93 {
     return j + 1;
   }
   return -1;
@@ -103,18 +103,18 @@ pub function label_end(s: u8[], i: i32, end: i32): i32 {
 // The end of a link destination that starts at `i`, or -1. The text ends
 // at `end`. A destination in pointy brackets ends after its `>`.
 pub function dest_end(s: u8[], i: i32, end: i32): i32 {
-  if (byte(s, i, end) == 60) {
+  if byte(s, i, end) == 60 {
     let j = i + 1;
-    while (j < end) {
+    while j < end {
       let c = s[j] as i32;
-      if (c == 62) {
+      if c == 62 {
         return j + 1;
       }
-      if (c == 10 || c == 60) {
+      if c == 10 || c == 60 {
         return -1;
       }
       j += 1;
-      if (c == 92) {
+      if c == 92 {
         j += 1;
       }
     }
@@ -130,21 +130,21 @@ pub function dest_end(s: u8[], i: i32, end: i32): i32 {
 function bare_dest_end(s: u8[], i: i32, end: i32): i32 {
   let j = i;
   let depth = 0;
-  while (j < end && depth <= 32) {
+  while j < end && depth <= 32 {
     let c = s[j] as i32;
-    if (is_space(c) || c == 41 && depth == 0) {
+    if is_space(c) || c == 41 && depth == 0 {
       break;
     }
-    if (c == 40) {
+    if c == 40 {
       depth += 1;
-    } else if (c == 41) {
+    } else if c == 41 {
       depth -= 1;
-    } else if (c == 92 && is_punct(byte(s, j + 1, end))) {
+    } else if c == 92 && is_punct(byte(s, j + 1, end)) {
       j += 1;
     }
     j += 1;
   }
-  if (j == i && byte(s, j, end) != 41 || j >= end || depth != 0) {
+  if j == i && byte(s, j, end) != 41 || j >= end || depth != 0 {
     return -1;
   }
   return j;
@@ -157,21 +157,21 @@ function bare_dest_end(s: u8[], i: i32, end: i32): i32 {
 pub function title_end(s: u8[], i: i32, end: i32): i32 {
   let open = byte(s, i, end);
   let close = open;
-  if (open == 40) {
+  if open == 40 {
     close = 41;
-  } else if (open != 34 && open != 39) {
+  } else if open != 34 && open != 39 {
     return -1;
   }
   let last = -1;
   for j in i + 1..end {
     let c = s[j] as i32;
     let escaped = s[j - 1] == b'\\';
-    if (c == close) {
+    if c == close {
       last = j + 1;
-      if (!escaped) {
+      if !escaped {
         return last;
       }
-    } else if (open == 40 && c == 40 && !escaped) {
+    } else if open == 40 && c == 40 && !escaped {
       return last;
     }
   }
@@ -180,7 +180,7 @@ pub function title_end(s: u8[], i: i32, end: i32): i32 {
 
 function has_text(s: u8[], a: i32, b: i32): bool {
   for i in a..b {
-    if (!is_space(s[i] as i32)) {
+    if !is_space(s[i] as i32) {
       return true;
     }
   }
@@ -191,26 +191,26 @@ function has_text(s: u8[], a: i32, b: i32): bool {
 // at `end`.
 pub function parse_def(s: u8[], i: i32, end: i32): Def {
   let le = label_end(s, i, end);
-  if (le < 0 || byte(s, le, end) != 58 || !has_text(s, i + 1, le - 1)) {
+  if le < 0 || byte(s, le, end) != 58 || !has_text(s, i + 1, le - 1) {
     return no_def();
   }
   let ds = spnl(s, le + 1, end);
   let de = dest_end(s, ds, end);
-  if (de < 0) {
+  if de < 0 {
     return no_def();
   }
   let dest = __bytes_range(s, ds, de);
-  if (byte(s, ds, end) == 60) {
+  if byte(s, ds, end) == 60 {
     dest = __bytes_range(s, ds + 1, de - 1);
   }
   let ts = spnl(s, de, end);
   let title: u8[] = [];
-  if (ts > de) {
+  if ts > de {
     let te = title_end(s, ts, end);
-    if (te > 0) {
+    if te > 0 {
       title = __bytes_range(s, ts, te);
       let stop = line_end(s, skip_spaces(s, te, end), end);
-      if (stop >= 0) {
+      if stop >= 0 {
         return Def { end: stop, label: normalize(s[i + 1:le - 1]), dest: dest, title: title };
       }
     }
@@ -218,7 +218,7 @@ pub function parse_def(s: u8[], i: i32, end: i32): Def {
   // When the title is not the end of its line, the definition ends after
   // the destination. As in cmark, it keeps the title.
   let stop = line_end(s, skip_spaces(s, de, end), end);
-  if (stop < 0) {
+  if stop < 0 {
     return no_def();
   }
   return Def { end: stop, label: normalize(s[i + 1:le - 1]), dest: dest, title: title };
@@ -228,7 +228,7 @@ pub function parse_def(s: u8[], i: i32, end: i32): Def {
 // with each run of whitespace made one space, and no space at either end.
 pub function normalize(label: [u8]): string {
   let text = folded_text(label);
-  if (is_normal(text)) {
+  if is_normal(text) {
     return text;
   }
   let folded = text.case_fold();
@@ -237,10 +237,10 @@ pub function normalize(label: [u8]): string {
   let any = false;
   for i in 0..folded.len() {
     let c = folded[i] as i32;
-    if (is_space(c)) {
+    if is_space(c) {
       gap = any;
     } else {
-      if (gap) {
+      if gap {
         buf_push_byte(b, 32);
         gap = false;
       }
@@ -259,12 +259,12 @@ function folded_text(label: [u8]): string {
   let n = label.len();
   let b = buf_new(n);
   let i = 0;
-  while (i < n) {
+  while i < n {
     let len = 1;
-    if (label[i] >= 0x80 as u8) {
+    if label[i] >= 0x80 as u8 {
       len = utf8.length(label, i, n);
     }
-    if (len < 0) {
+    if len < 0 {
       buf_push(b, "�");
       i += 1;
     } else {
@@ -283,12 +283,12 @@ function folded_text(label: [u8]): string {
 // letter, and one space between two words.
 function is_normal(label: string): bool {
   let n = label.len();
-  if (n == 0 || label[0] == b' ' || label[n - 1] == b' ') {
+  if n == 0 || label[0] == b' ' || label[n - 1] == b' ' {
     return false;
   }
   for i in 0..n {
     let c = label[i] as i32;
-    if (c == 32 && label[i - 1] == b' ' || c != 32 && !keeps(c)) {
+    if c == 32 && label[i - 1] == b' ' || c != 32 && !keeps(c) {
       return false;
     }
   }
@@ -305,12 +305,12 @@ function keeps(c: i32): bool {
 pub function take_defs(s: u8[], from: i32, end: i32, refs: Map[string, Ref]): (i32, Map[string, Ref]) {
   let i = from;
   let out = refs;
-  while (byte(s, i, end) == 91) {
+  while byte(s, i, end) == 91 {
     let d = parse_def(s, i, end);
-    if (d.end < 0) {
+    if d.end < 0 {
       break;
     }
-    if (!out.contains(d.label)) {
+    if !out.contains(d.label) {
       out = out.insert(d.label, Ref { dest: d.dest, title: d.title });
     }
     i = d.end;

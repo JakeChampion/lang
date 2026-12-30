@@ -56,7 +56,7 @@ const FOLDER: i32 = 7422;
 // The result of the picker of photos, or of the picker of folders.
 @jni("dev.fern.ask.Main", "void onActivityResult(int, int, android.content.Intent)")
 pub function main_result(env: jni.Env, thiz: usize, request: i32, result: i32, data: usize): () {
-  if (request == FOLDER) {
+  if request == FOLDER {
     folder.picked(env, thiz, result, data);
     return;
   }
@@ -91,7 +91,7 @@ const WIDGET: string = "dev.fern.ask.Widget";
 // the button of the microphone.
 @jni("dev.fern.ask.Widget extends android.appwidget.AppWidgetProvider", "void onReceive(android.content.Context, android.content.Intent)")
 pub function widget_receive(env: jni.Env, thiz: usize, context: usize, intent: usize): () {
-  if (widget.action(env, intent) == widget.UPDATE) {
+  if widget.action(env, intent) == widget.UPDATE {
     let shown = widget.show(env, context, WIDGET, widget.Look { texts: [], actions: [], opens: [], starts: [(0, QUESTION), (1, SPEAK)] });
   }
 }
@@ -144,7 +144,7 @@ const HOUR_MS: i64 = 3600000i64;
 // Asks Android for the next job of `d`, in the place of the job that waits.
 // While the job `runs` is at work, its next one is on a later day.
 function planned(ctx: usize, d: daily.Daily, runs: Option[job.Job]): () {
-  let busy = match (runs) {
+  let busy = match runs {
     Some(j) => job.id(ctx, j),
     None => 0,
   };
@@ -152,10 +152,10 @@ function planned(ctx: usize, d: daily.Daily, runs: Option[job.Job]): () {
   for id in free {
     job.cancel(ctx, id);
   }
-  if (!d.on) {
+  if !d.on {
     return;
   }
-  let wait = daily.delay(tz.local_zone(), clock.now(), d, if (runs.is_some()) { HOUR_MS } else { 0i64 });
+  let wait = daily.delay(tz.local_zone(), clock.now(), d, if runs.is_some() { HOUR_MS } else { 0i64 });
   let taken = job.schedule(ctx, job.Plan { class: DAY, id: free[0], delay_ms: wait, network: true, persists: true });
   log.info("ask: the next summary in " + (wait / 60000i64).to_string() + " minutes, scheduled: " + taken.to_string());
 }
@@ -163,7 +163,7 @@ function planned(ctx: usize, d: daily.Daily, runs: Option[job.Job]): () {
 // Changes the summary of the day to `d`. The system asks the person for the
 // notifications and the calendar, which the summary needs.
 function changed(ctx: usize, d: daily.Daily, runs: Option[job.Job]): () {
-  if (d.on && !(notify.allowed(ctx) && calendar.allowed(ctx))) {
+  if d.on && !(notify.allowed(ctx) && calendar.allowed(ctx)) {
     android.request_permissions(ctx, [notify.PERMISSION, calendar.PERMISSION]);
   }
   planned(ctx, d, runs);
@@ -171,7 +171,7 @@ function changed(ctx: usize, d: daily.Daily, runs: Option[job.Job]): () {
 
 // Shows the summary `text`, and ends its job.
 function brief(ctx: usize, day: Cell[Option[job.Job]], text: string): () {
-  if (text != "") {
+  if text != "" {
     let posted = notify.post(ctx, notify.Note { ...notify.note(SUMMARY, DAYS, "Your day", text), action: OPEN_DAY });
   }
   if let Some(j) = day.get() {
@@ -186,7 +186,7 @@ function daily_event(ctx: usize, day: Cell[Option[job.Job]], e: job.Event): page
     job.drop(ctx, j);
     day.set(None);
   }
-  return match (e) {
+  return match e {
     job.Started(j) => {
       day.set(Some(j));
       planned(ctx, store.person(dirs(ctx).talks).daily, Some(j));
@@ -212,7 +212,7 @@ struct Work { running: Cell[bool], lock: Cell[jni.Global], asked: Cell[bool], aw
 // Lets the system stop the app again: stops the service and releases the
 // lock.
 function rest(ctx: usize, w: Work): () {
-  if (w.running.get()) {
+  if w.running.get() {
     service.stop(ctx, ANSWERING);
     w.running.set(false);
     log.info("ask: the service stopped");
@@ -225,31 +225,31 @@ function rest(ctx: usize, w: Work): () {
 // work, a foreground service and a lock keep the app and the CPU at work.
 // A person who is away gets a notification when the answer is complete.
 function working(ctx: usize, w: Work, on: bool): () {
-  if (!on) {
+  if !on {
     rest(ctx, w);
-    if (w.away.get() && w.day.get().is_none()) {
+    if w.away.get() && w.day.get().is_none() {
       let posted = notify.post(ctx, notify.note(COMPLETE, ANSWERS, "Fern Ask", "The answer is complete."));
     }
     return;
   }
-  if (!w.asked.get() && !android.detached(ctx)) {
+  if !w.asked.get() && !android.detached(ctx) {
     notify.ask(ctx);
     w.asked.set(true);
   }
   w.running.set(service.start(ctx, ANSWERING));
-  log.info(if (w.running.get()) { "ask: the service runs" } else { "ask: the service did not start" });
+  log.info(if w.running.get() { "ask: the service runs" } else { "ask: the service did not start" });
   w.lock.set(service.cpu_awake(ctx, "fern-ask:answer").wake);
 }
 
 // Keeps in `w` if the window of the app is away. A person who comes back
 // needs the notification of a complete answer no more.
 function seen(ctx: usize, w: Work, e: android.Event): () {
-  match (e) {
+  match e {
     android.Stop => {
       w.away.set(true);
     },
     android.Resume => {
-      if (w.away.get()) {
+      if w.away.get() {
         notify.cancel(ctx, COMPLETE);
       }
       w.away.set(false);
@@ -272,49 +272,49 @@ function given(ctx: usize): page.Msg {
     return page.Look;
   };
   let action = intents.action(ctx, i);
-  if (action == QUESTION || action == SPEAK) {
+  if action == QUESTION || action == SPEAK {
     intents.release(ctx, i);
     log.info("ask: a new conversation from " + action);
     return page.New(action == SPEAK);
   }
-  if (action == OPEN_DAY) {
+  if action == OPEN_DAY {
     intents.release(ctx, i);
     return page.OpenDay;
   }
-  if (action == SELECTED) {
+  if action == SELECTED {
     let text = intents.extra(ctx, i, SELECTED_TEXT);
     intents.release(ctx, i);
     return page.Picked(text);
   }
   let uri = intents.extra_uri(ctx, i, STREAM);
-  if (uri == "") {
+  if uri == "" {
     uri = intents.data(ctx, i);
   }
   let text = intents.extra(ctx, i, TEXT);
   let sent = intents.mime(ctx, i);
   intents.release(ctx, i);
-  let fd = if (uri == "") { None } else { intents.open(ctx, uri) };
+  let fd = if uri == "" { None } else { intents.open(ctx, uri) };
   let Some(file) = fd else {
-    return if (text == "") { page.Look } else { page.Shared(text) };
+    return if text == "" { page.Look } else { page.Shared(text) };
   };
   let (name, told) = intents.named(ctx, uri);
-  let mime = if (told == "") { sent } else { told };
-  if (name.starts_with(store.COPY_NAME)) {
-    return match (document.copy_of_fd(file)) {
+  let mime = if told == "" { sent } else { told };
+  if name.starts_with(store.COPY_NAME) {
+    return match document.copy_of_fd(file) {
       Ok(copy) => page.Incoming(copy),
       Err(why) => page.Unfiled(why),
     };
   }
-  if (pictures.wanted(name, mime)) {
-    return page.Picture(match (document.bytes_of(file, photo.MOST_BYTES)) {
+  if pictures.wanted(name, mime) {
+    return page.Picture(match document.bytes_of(file, photo.MOST_BYTES) {
       Some(bytes) => pictures.Show(bytes),
       None => pictures.Unread(document.NOT_READ),
     });
   }
-  if (!document.wanted(name, mime)) {
+  if !document.wanted(name, mime) {
     return page.Given(file);
   }
-  return match (document.whole_of_fd(name, mime, file)) {
+  return match document.whole_of_fd(name, mime, file) {
     Ok(found) => page.Filed(name, found),
     Err(why) => page.Unfiled(why),
   };
@@ -322,7 +322,7 @@ function given(ctx: usize): page.Msg {
 
 // The message of a change of the recognizer of speech.
 function spoken(c: speech.Change): Option[page.Msg] {
-  return match (c) {
+  return match c {
     speech.Ready => None,
     speech.Partial(words) => Some(page.Hearing(words)),
     speech.Words(words) => Some(page.Heard(words)),
@@ -333,11 +333,11 @@ function spoken(c: speech.Change): Option[page.Msg] {
 // The events between the times `from` and `to`. Without the permission to
 // read the calendar, the system asks the person for it.
 function events(ctx: usize, from: i64, to: i64): agenda.Reply {
-  if (!calendar.allowed(ctx)) {
+  if !calendar.allowed(ctx) {
     calendar.ask(ctx);
     return agenda.Asked;
   }
-  return match (calendar.events(ctx, from, to)) {
+  return match calendar.events(ctx, from, to) {
     Some(all) => agenda.Have(all),
     None => agenda.Failed,
   };
@@ -349,11 +349,11 @@ function listen(ctx: usize, ears: Option[speech.Recognizer]): i32 {
   let Some(r) = ears else {
     return page.LISTEN_FAILED;
   };
-  if (!speech.allowed(ctx)) {
+  if !speech.allowed(ctx) {
     speech.ask(ctx);
     return page.LISTEN_ASKED;
   }
-  return if (speech.start(ctx, r, "")) { page.LISTEN_STARTED } else { page.LISTEN_FAILED };
+  return if speech.start(ctx, r, "") { page.LISTEN_STARTED } else { page.LISTEN_FAILED };
 }
 
 // The microphone of the phone for the speech model of the app. The system
@@ -363,12 +363,12 @@ function microphone(ctx: usize): ears.Mic {
   let at = cell_new(none);
   return ears.Mic {
     open: (): i32 => {
-      if (!speech.allowed(ctx)) {
+      if !speech.allowed(ctx) {
         speech.ask(ctx);
         return 0;
       }
       let mic = audio.capture(engine.RATE);
-      if (!mic.start()) {
+      if !mic.start() {
         mic.close();
         return -1;
       }
@@ -377,7 +377,7 @@ function microphone(ctx: usize): ears.Mic {
     },
     read: (): Option[i32[]] => {
       let mic = at.get();
-      return if (mic.disconnected()) { None } else { Some(mic.read(mic.rate / 5, 0)) };
+      return if mic.disconnected() { None } else { Some(mic.read(mic.rate / 5, 0)) };
     },
     close: (): () => {
       at.get().close();
@@ -397,7 +397,7 @@ function system(ctx: usize, day: Cell[Option[job.Job]], e: android.Event): Optio
     return spoken(c);
   }
   if let Some(c) = voice.event(e) {
-    return Some(match (c) {
+    return Some(match c {
       voice.Ready => page.CanSpeak,
       _ => page.Spoken,
     });
@@ -406,16 +406,16 @@ function system(ctx: usize, day: Cell[Option[job.Job]], e: android.Event): Optio
     return Some(page.Folder(address));
   }
   if let Some(got) = photo.event(ctx, e) {
-    return Some(page.Picture(match (got) {
+    return Some(page.Picture(match got {
       Ok(bytes) => pictures.Show(bytes),
       Err(why) => pictures.Unread(why),
     }));
   }
-  let back = match (e) {
+  let back = match e {
     android.Resume => true,
     _ => intents.event(e),
   };
-  if (!back) {
+  if !back {
     return None;
   }
   return Some(given(ctx));
@@ -425,7 +425,7 @@ function system(ctx: usize, day: Cell[Option[job.Job]], e: android.Event): Optio
 // conversations, and the directory of the app on shared storage.
 function dirs(ctx: usize): page.Dirs {
   let data = android.data_dir(ctx);
-  return page.Dirs { model: if (data == "") { "" } else { data + "/model" }, shared: download.dir(ctx), talks: if (data == "") { "" } else { data + "/talks" } };
+  return page.Dirs { model: if data == "" { "" } else { data + "/model" }, shared: download.dir(ctx), talks: if data == "" { "" } else { data + "/talks" } };
 }
 
 // The downloads of the page: the DownloadManager of Android.
@@ -434,10 +434,10 @@ function fetch(ctx: usize): page.Fetch {
     start: (address: string, name: string, wifi: bool): i64 => download.start_with_network(ctx, address, [], name, "Fern Ask: " + name, wifi),
     state: (id: i64): (i32, i64) => {
       let p = download.progress(ctx, id);
-      if (p.status == download.DONE) {
+      if p.status == download.DONE {
         return (page.FETCH_DONE, p.done);
       }
-      if (p.status == download.FAILED || p.status == download.GONE) {
+      if p.status == download.FAILED || p.status == download.GONE {
         return (page.FETCH_FAILED, p.done);
       }
       return (page.FETCH_RUNNING, p.done);
@@ -451,7 +451,7 @@ function fetch(ctx: usize): page.Fetch {
 function effects(own p: page.Page, sys: page.System): own page.Page {
   let before = p.note;
   let after = page.effects(p, sys);
-  if (after.note != before) {
+  if after.note != before {
     log.info("ask: " + after.note + " tokens=" + after.tokens.to_string());
   }
   return after;
@@ -465,7 +465,7 @@ function app_main(ctx: usize): usize {
   notify.channel(ctx, notify.Channel { id: DAYS, name: "Summary of the day", importance: notify.DEFAULT });
   notify.channel(ctx, notify.Channel { id: ANSWERS, name: "Answers", importance: notify.DEFAULT });
   let listed = shortcuts.set(ctx, [shortcuts.Shortcut { id: "question", label: NEW_QUESTION, action: QUESTION }, shortcuts.Shortcut { id: "speak", label: SPEAK_QUESTION, action: SPEAK }]);
-  if (!listed) {
+  if !listed {
     log.warn("ask: the launcher did not take the shortcuts");
   }
   let base = page.system(fetch(ctx));
@@ -485,15 +485,15 @@ function app_main(ctx: usize): usize {
     keep: (name: string, text: string): bool => media.share(ctx, name, "application/json", "Download/Fern Ask/", text.bytes()),
     hears: ears.is_some(),
     listen: (): i32 => listen(ctx, ears),
-    deafen: (): bool => match (ears) {
+    deafen: (): bool => match ears {
       Some(r) => speech.stop(ctx, r),
       None => false,
     },
-    say: (text: string): bool => match (mouth) {
+    say: (text: string): bool => match mouth {
       Some(v) => voice.say(ctx, v, text),
       None => false,
     },
-    hush: (): bool => match (mouth) {
+    hush: (): bool => match mouth {
       Some(v) => voice.stop(ctx, v),
       None => false,
     },

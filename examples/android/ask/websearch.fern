@@ -43,14 +43,14 @@ function between(text: string, open: string, close: string): string {
 // The character of the entity `name`, such as amp or #39 or #x27.
 function entity(name: string): Option[string] {
   for (known, text) in [("amp", "&"), ("lt", "<"), ("gt", ">"), ("quot", "\""), ("apos", "'"), ("nbsp", " ")] {
-    if (name == known) {
+    if name == known {
       return Some(text);
     }
   }
-  if (!name.starts_with("#")) {
+  if !name.starts_with("#") {
     return None;
   }
-  let number = if (name.starts_with("#x") || name.starts_with("#X")) { name.drop(2).parse_radix[i32](16) } else { name.drop(1).parse[i32]() };
+  let number = if name.starts_with("#x") || name.starts_with("#X") { name.drop(2).parse_radix[i32](16) } else { name.drop(1).parse[i32]() };
   let Ok(n) = number else {
     return None;
   };
@@ -73,7 +73,7 @@ function with_entities(text: string): string {
         done = true;
       }
     }
-    if (!done) {
+    if !done {
       out += "&" + part;
     }
   }
@@ -84,7 +84,7 @@ function with_entities(text: string): string {
 function words(text: string, most: i32): string {
   let out: string[] = [];
   for word in text.replace("\n", " ").replace("\t", " ").replace("\r", " ").split(" ") {
-    if (word != "" && out.len() < most) {
+    if word != "" && out.len() < most {
       out = out.append(word);
     }
   }
@@ -105,7 +105,7 @@ pub function plain(html: string): string {
   let out = parts[0];
   for i in 1..parts.len() {
     if let Some((tag, after)) = parts[i].split_once(">") {
-      out += if (breaks(tag)) { " " + after } else { after };
+      out += if breaks(tag) { " " + after } else { after };
     }
   }
   return words(with_entities(out), 10000);
@@ -122,7 +122,7 @@ function without(html: string, tag: string): string {
   for i in 1..parts.len() {
     // "<nav" also starts "<navigation-menu": only a complete name counts.
     let named = parts[i].starts_with(">") || parts[i].starts_with(" ") || parts[i].starts_with("\n");
-    if (!named) {
+    if !named {
       out += "<" + tag + parts[i];
     } else if let Some((_, after)) = parts[i].split_once("</" + tag + ">") {
       out += " " + after;
@@ -144,7 +144,7 @@ pub function main_text(html: string, most: i32): string {
   }
   for tag in ["article", "main"] {
     let inner = between(body, "<" + tag, "</" + tag + ">");
-    if (words(plain(inner), 40).split(" ").len() >= 40) {
+    if words(plain(inner), 40).split(" ").len() >= 40 {
       body = "<" + inner;
       break;
     }
@@ -175,7 +175,7 @@ pub function fitted(text: string, about: string): string {
 pub function read(link: string, about: string): Option[string] {
   let html = page_within(link, 12i64)?;
   let text = main_text(html, WHOLE_WORDS);
-  if (text.split(" ").len() < FEW_WORDS) {
+  if text.split(" ").len() < FEW_WORDS {
     return None;
   }
   return Some(fitted(text, about));
@@ -193,14 +193,14 @@ function link_of(before: string): string {
     return "";
   };
   let href = with_entities(before.drop(at + 6).split("'")[0]);
-  let link = match (href.split_once("?")) {
+  let link = match href.split_once("?") {
     Some((_, query)) => url.query_get(query, "uddg").unwrap_or(href),
     None => href,
   };
-  if (link.starts_with("//")) {
+  if link.starts_with("//") {
     return "https:" + link;
   }
-  return if (link.starts_with("https://") || link.starts_with("http://")) { link } else { "" };
+  return if link.starts_with("https://") || link.starts_with("http://") { link } else { "" };
 }
 
 pub function results(page: string): Found[] {
@@ -208,7 +208,7 @@ pub function results(page: string): Found[] {
   let parts = page.replace("\"", "'").split("class='result-link'>");
   for i in 1..parts.len() {
     let title = plain(parts[i].split("</a>")[0]);
-    if (title != "") {
+    if title != "" {
       out = out.append(Found { title: title, site: plain(between(parts[i], "class='link-text'>", "</span>")), text: plain(between(parts[i], "class='result-snippet'>", "</td>")), link: link_of(parts[i - 1]) });
     }
   }
@@ -223,7 +223,7 @@ pub function wiki_address(query: string): string {
 
 // The place of the page `o` in the results of its search, or 0.
 function place(o: json.JsonObject): i32 {
-  return match (o.get("index")) {
+  return match o.get("index") {
     Some(json.JNumber(n)) => n.parse[i32]().unwrap_or(0),
     _ => 0,
   };
@@ -243,8 +243,8 @@ pub function wiki_results(body: string): Found[] {
     for page in pages {
       if let json.JObject(o) = page {
         if let Some(json.JString(title)) = o.get("title") {
-          if (place(o) == at) {
-            let text = match (o.get("extract")) {
+          if place(o) == at {
+            let text = match o.get("extract") {
               Some(json.JString(extract)) => plain(extract),
               _ => "",
             };
@@ -260,15 +260,15 @@ pub function wiki_results(body: string): Found[] {
 // The text of the results `found` for the model: a number, the title and
 // the site of each result, and then its text.
 pub function told(found: Found[]): string {
-  if (found.len() == 0) {
+  if found.len() == 0 {
     return NOTHING;
   }
   let lines: string[] = [];
   for i in 0..found.len().min(MOST) {
     let f = found[i];
-    let site = if (f.site == "") { "" } else { " (" + f.site + ")" };
+    let site = if f.site == "" { "" } else { " (" + f.site + ")" };
     lines = lines.append((i + 1).to_string() + ". " + f.title + site);
-    if (f.text != "") {
+    if f.text != "" {
       lines = lines.append(words(f.text, WORDS));
     }
   }
@@ -287,7 +287,7 @@ pub function page_within(address: string, seconds: i64): Option[string] {
   let Ok(r) = fetch.send(fetch.get(address).with_header("User-Agent", AGENT).with_timeouts(limits)) else {
     return None;
   };
-  if (r.status != 200) {
+  if r.status != 200 {
     return None;
   }
   return Some(utf8.from_bytes_lossy(r.body.bytes()));
@@ -302,7 +302,7 @@ pub function search(query: string): Option[Found[]] {
     if let Some(page) = page_at(address(query)) {
       reached = true;
       let found = results(page);
-      if (found.len() > 0) {
+      if found.len() > 0 {
         return Some(found);
       }
     }
@@ -310,7 +310,7 @@ pub function search(query: string): Option[Found[]] {
   if let Some(body) = page_at(wiki_address(query)) {
     return Some(wiki_results(body));
   }
-  if (reached) {
+  if reached {
     let none: Found[] = [];
     return Some(none);
   }

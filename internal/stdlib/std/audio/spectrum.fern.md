@@ -83,12 +83,12 @@ function reordered(own re: f64[], n: i32): f64[] {
   let j = 0;
   for i in 1..n {
     let bit = n >> 1;
-    while ((j & bit) != 0) {
+    while (j & bit) != 0 {
       j ^= bit;
       bit >>= 1;
     }
     j ^= bit;
-    if (i < j) {
+    if i < j {
       let v = re[i];
       re = re.with(i, re[j]);
       re = re.with(j, v);
@@ -107,13 +107,13 @@ function transform(own input: f64[]): (f64[], f64[]) {
     im = im.append(0.0);
   }
   let half = 1;
-  while (half < n) {
+  while half < n {
     let step = -TAU / ((2 * half) as f64);
     for k in 0..half {
       let wr = (step * (k as f64)).cos();
       let wi = (step * (k as f64)).sin();
       let at = k;
-      while (at < n) {
+      while at < n {
         let b = at + half;
         let tr = re[b] * wr - im[b] * wi;
         let ti = re[b] * wi + im[b] * wr;
@@ -144,7 +144,7 @@ function top(rate: i32): f64 {
 // The lowest frequency of the band `i` of `count`, in Hz. The band
 // `count` gives the highest frequency of the last band.
 pub function band_hz(i: i32, count: i32, rate: i32): f64 {
-  if (count <= 0) {
+  if count <= 0 {
     return LOW;
   }
   return LOW * (top(rate) / LOW).pow(i as f64 / (count as f64));
@@ -159,7 +159,7 @@ function windowed(samples: [i32], channels: i32): f64[] {
   for k in 0..SIZE {
     let frame = frames - SIZE + k;
     let sum = 0.0;
-    if (frame >= 0) {
+    if frame >= 0 {
       for ch in 0..c {
         sum += samples[frame * c + ch] as f64;
       }
@@ -179,7 +179,7 @@ function band_level(power: f64[], i: i32, count: i32, rate: i32): f64 {
   let first = ((lo / width).ceil() as i32).max(1);
   let last = ((hi / width).ceil() as i32 - 1).min(SIZE / 2);
   let most = 0.0;
-  if (first > last) {
+  if first > last {
     let middle = (((lo * hi).sqrt() / width).round() as i32).max(1).min(SIZE / 2);
     most = power[middle];
   }
@@ -189,7 +189,7 @@ function band_level(power: f64[], i: i32, count: i32, rate: i32): f64 {
   // A full sine of amplitude 1 gives a magnitude of SIZE / 4 with the
   // window.
   let scale = SIZE as f64 / 4.0;
-  if (most <= 0.0) {
+  if most <= 0.0 {
     return 0.0;
   }
   let db = 10.0 * (most / (scale * scale)).log10();
@@ -200,10 +200,10 @@ function band_level(power: f64[], i: i32, count: i32, rate: i32): f64 {
 // `samples`, which has `channels` channels at the rate `rate`.
 pub function levels(samples: [i32], channels: i32, rate: i32, count: i32): f64[] {
   let out: f64[] = [];
-  if (count <= 0) {
+  if count <= 0 {
     return out;
   }
-  if (rate <= 0 || samples.len() == 0) {
+  if rate <= 0 || samples.len() == 0 {
     for _ in 0..count {
       out = out.append(0.0);
     }

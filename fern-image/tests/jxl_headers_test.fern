@@ -17,11 +17,11 @@ function dimensions(width: i64, height: i64, preview: bool, offset: i32): bool {
   let Ok(value) = headers.read_dimensions(output.bytes, offset as i64, output.bits, preview) else {
     return false;
   };
-  if (value.width != width || value.height != height || value.next != output.bits) {
+  if value.width != width || value.height != height || value.next != output.bits {
     return false;
   }
   for extent in offset..output.bits as i32 {
-    if (!match (headers.read_dimensions(output.bytes, offset as i64, extent as i64, preview)) { Err(headers.Input(bits.Truncated)) => true, _ => false }) {
+    if !match headers.read_dimensions(output.bytes, offset as i64, extent as i64, preview) { Err(headers.Input(bits.Truncated)) => true, _ => false } {
       return false;
     }
   }
@@ -32,7 +32,7 @@ function image_dimensions(): test.TestOutcome {
   for height in [1i64, 2i64, 7i64, 8i64, 9i64, 128i64, 256i64, 257i64, 512i64, 513i64, 8192i64, 8193i64, 262144i64, 262145i64, 1073741824i64] {
     for width in [1i64, 3i64, height, height * 2i64] {
       for offset in 0..8 {
-        if (!dimensions(width, height, false, offset)) {
+        if !dimensions(width, height, false, offset) {
           return test.fail("image dimensions and each truncated bit extent");
         }
       }
@@ -46,7 +46,7 @@ function all_ratios(): test.TestOutcome {
     let h = height as i64;
     for width in [h, h * 12i64 / 10i64, h * 4i64 / 3i64, h * 3i64 / 2i64, h * 16i64 / 9i64, h * 5i64 / 4i64, h * 2i64] {
       for preview in [false, true] {
-        if (!dimensions(width, h, preview, 3)) {
+        if !dimensions(width, h, preview, 3) {
           return test.fail("all fixed aspect ratios and truncation rules");
         }
       }
@@ -59,7 +59,7 @@ function preview_dimensions(): test.TestOutcome {
   for height in [1i64, 8i64, 32i64, 64i64, 65i64, 128i64, 256i64, 264i64, 320i64, 321i64, 1344i64, 1345i64, 4352i64, 4360i64, 5440i64] {
     for width in [1i64, 3i64, height, height * 2i64] {
       for offset in 0..8 {
-        if (!dimensions(width, height, true, offset)) {
+        if !dimensions(width, height, true, offset) {
           return test.fail("preview distributions and legal undivided fallback");
         }
       }
@@ -79,7 +79,7 @@ function goldens(): test.TestOutcome {
     let Ok(value) = bits.read(output.bytes, 0i64, size, output.bits) else {
       return test.fail("dimension golden raw bits");
     };
-    if (value.value != expected || output.bits != size as i64) {
+    if value.value != expected || output.bits != size as i64 {
       return test.fail("independent dimension golden");
     }
   }
@@ -90,7 +90,7 @@ function goldens(): test.TestOutcome {
     let Ok(output) = bits.pack(fields, 1, never) else {
       return test.fail("animation golden output");
     };
-    if (output.bits != 7i64 || output.bytes.len() != 1 || output.bytes[0] != expected) {
+    if output.bits != 7i64 || output.bytes.len() != 1 || output.bytes[0] != expected {
       return test.fail("independent animation golden");
     }
   }
@@ -111,11 +111,11 @@ function animation(): test.TestOutcome {
           let Ok(value) = headers.read_animation(output.bytes, 0i64, output.bits) else {
             return test.fail("animation input");
           };
-          if (value.numerator != numerator || value.denominator != denominator || value.loops != loops || value.timecodes != timecodes || value.next != output.bits) {
+          if value.numerator != numerator || value.denominator != denominator || value.loops != loops || value.timecodes != timecodes || value.next != output.bits {
             return test.fail("exact animation descriptor");
           }
           for extent in 0..output.bits as i32 {
-            if (!match (headers.read_animation(output.bytes, 0i64, extent as i64)) { Err(headers.Input(bits.Truncated)) => true, _ => false }) {
+            if !match headers.read_animation(output.bytes, 0i64, extent as i64) { Err(headers.Input(bits.Truncated)) => true, _ => false } {
               return test.fail("every animation truncated bit extent");
             }
           }
@@ -129,23 +129,23 @@ function animation(): test.TestOutcome {
 function invalid(): test.TestOutcome {
   for (width, height) in [(0i64, 1i64), (1i64, 0i64), (-1i64, 1i64), (1i64, -1i64), (4294967296i64, 1i64), (1i64, 4294967296i64)] {
     for preview in [false, true] {
-      if (!match (headers.dimension_fields(width, height, preview)) { Err(headers.Dimension) => true, _ => false }) {
+      if !match headers.dimension_fields(width, height, preview) { Err(headers.Dimension) => true, _ => false } {
         return test.fail("dimension domain before output");
       }
     }
   }
   for (numerator, denominator) in [(0u32, 1u32), (1u32, 0u32), (1073741825u32, 1u32), (1u32, 1025u32)] {
-    if (!match (headers.animation_fields(numerator, denominator, 0u32, false)) { Err(headers.Value) => true, _ => false }) {
+    if !match headers.animation_fields(numerator, denominator, 0u32, false) { Err(headers.Value) => true, _ => false } {
       return test.fail("animation distribution limits");
     }
   }
-  if (!match (headers.dimension_fields(1i64, 1073741825i64, false)) { Err(headers.Value) => true, _ => false }) {
+  if !match headers.dimension_fields(1i64, 1073741825i64, false) { Err(headers.Value) => true, _ => false } {
     return test.fail("unrepresentable image height");
   }
-  if (!match (headers.dimension_fields(1i64, 5441i64, true)) { Err(headers.Value) => true, _ => false }) {
+  if !match headers.dimension_fields(1i64, 5441i64, true) { Err(headers.Value) => true, _ => false } {
     return test.fail("unrepresentable preview height");
   }
-  return test.assert_true(match (headers.read_dimensions([], -1i64, 0i64, false)) { Err(headers.Input(bits.Bounds)) => true, _ => false });
+  return test.assert_true(match headers.read_dimensions([], -1i64, 0i64, false) { Err(headers.Input(bits.Bounds)) => true, _ => false });
 }
 
 function main(): i32 {

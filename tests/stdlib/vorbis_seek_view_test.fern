@@ -11,22 +11,22 @@ import "vorbis_seek_vectors";
 // that `want` gives, from a copy of them. A cursor on the whole file has
 // an index of the whole file, and reads the file.
 function played(encoded: u8[], position: i64, view: bool): Result[f32[], string] {
-  let made = if (view) { seek.inspect_with(encoded.len() as i64, short_reads(encoded), seek.default_limits()) } else {
-    match (seek.inspect(encoded, seek.default_limits())) { Ok(v) => Ok(v), Err(e) => Err(source.ReadAudio(e)) }
+  let made = if view { seek.inspect_with(encoded.len() as i64, short_reads(encoded), seek.default_limits()) } else {
+    match seek.inspect(encoded, seek.default_limits()) { Ok(v) => Ok(v), Err(e) => Err(source.ReadAudio(e)) }
   };
-  let index = match (made) { Ok(v) => v, Err(e) => { return Err("index: " + e.message()); } };
-  let cursor = match (seek.cursor(index).seek(0, position)) { Ok(v) => v, Err(e) => { return Err("seek: " + e.message()); } };
+  let index = match made { Ok(v) => v, Err(e) => { return Err("index: " + e.message()); } };
+  let cursor = match seek.cursor(index).seek(0, position) { Ok(v) => v, Err(e) => { return Err("seek: " + e.message()); } };
   let out: f32[] = [];
   let steps = 0;
-  while (steps < 1000000) {
+  while steps < 1000000 {
     let (from, count) = cursor.want();
     let part: u8[] = [];
     for i in from as i32..from as i32 + count {
       part = part.append(encoded[i]);
     }
-    let (next, event) = match (step_once(cursor, view, part, from, encoded)) { Ok(v) => v, Err(e) => { return Err("step: " + e.message()); } };
+    let (next, event) = match step_once(cursor, view, part, from, encoded) { Ok(v) => v, Err(e) => { return Err("step: " + e.message()); } };
     cursor = next;
-    match (event) {
+    match event {
       seek.Samples(audio) => {
         out = out.concat(audio.samples);
       },
@@ -41,7 +41,7 @@ function played(encoded: u8[], position: i64, view: bool): Result[f32[], string]
 }
 
 function step_once(own cursor: seek.Cursor, view: bool, part: [u8], from: i64, encoded: [u8]): Result[(seek.Cursor, seek.ReadEvent), pcm.AudioError] {
-  if (view) {
+  if view {
     return cursor.step_view(part, from);
   }
   return cursor.step(encoded);
@@ -63,16 +63,16 @@ function source_reference(name: string, encoded_text: string, heard: Cell[i32]):
   let Ok(encoded) = ref.unpack(encoded_text) else {
     return test.fail("fixture");
   };
-  let whole = match (seek.inspect(encoded, seek.default_limits())) { Ok(v) => v, Err(e) => { return test.fail(name + " index: " + e.message()); } };
-  let index = match (seek.inspect_with(encoded.len() as i64, short_reads(encoded), seek.default_limits())) { Ok(v) => v, Err(e) => { return test.fail(name + " source index: " + e.message()); } };
-  if (index.packet_count() != whole.packet_count() || index.links().len() != whole.links().len()) {
+  let whole = match seek.inspect(encoded, seek.default_limits()) { Ok(v) => v, Err(e) => { return test.fail(name + " index: " + e.message()); } };
+  let index = match seek.inspect_with(encoded.len() as i64, short_reads(encoded), seek.default_limits()) { Ok(v) => v, Err(e) => { return test.fail(name + " source index: " + e.message()); } };
+  if index.packet_count() != whole.packet_count() || index.links().len() != whole.links().len() {
     return test.fail(name + ": the source index differs");
   }
   let middle = whole.links()[0].frames / 2i64;
   for position in [0i64, middle] {
-    let expected = match (played(encoded, position, false)) { Ok(v) => v, Err(e) => { return test.fail(name + " whole " + e); } };
-    let got = match (played(encoded, position, true)) { Ok(v) => v, Err(e) => { return test.fail(name + " view " + e); } };
-    if (got != expected) {
+    let expected = match played(encoded, position, false) { Ok(v) => v, Err(e) => { return test.fail(name + " whole " + e); } };
+    let got = match played(encoded, position, true) { Ok(v) => v, Err(e) => { return test.fail(name + " view " + e); } };
+    if got != expected {
       return test.fail(name + ": the samples from a view differ at " + position.to_string());
     }
     heard.set(heard.get() + got.len());

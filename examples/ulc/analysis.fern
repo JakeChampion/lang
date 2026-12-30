@@ -10,10 +10,10 @@ pub function ints(n: i32): i32[] {
 }
 
 function bound(x: i32, high: i32): i32 {
-  if (x < 0) {
+  if x < 0 {
     return 0;
   }
-  if (x > high) {
+  if x > high {
     return high;
   }
   return x;
@@ -39,7 +39,7 @@ pub function profile(n: i32, rate: i32): Profile {
     let bark = 6.0 * (x + (x * x + 1.0).sqrt()).log();
     let band = bark as i32;
     bands = bands.append(bound(band, 24));
-    if (band >= 24) {
+    if band >= 24 {
       fractions = fractions.append(0.0);
     } else {
       fractions = fractions.append(bark - band as f64);
@@ -85,21 +85,21 @@ pub function spectrum(power: [f64], p: Profile, noise_mode: bool): f64[] {
   }
   let levels = transform.zeros(25);
   let level = 0.0;
-  if (noise_mode) {
+  if noise_mode {
     level = -100.0;
   }
   for band in 0..25 {
     let begin = p.mask_begin[band];
     let end = p.mask_end[band];
-    if (noise_mode) {
+    if noise_mode {
       begin = p.noise_begin[band];
       end = p.noise_end[band];
     }
     let w = weight[end] - weight[begin];
-    if (w > 0.0 && end > begin) {
+    if w > 0.0 && end > begin {
       let mean_peak = (peak[end] - peak[begin]) / w;
       let mean_floor = (floor[end] - floor[begin]) / ((end - begin) as f64);
-      if (noise_mode) {
+      if noise_mode {
         level = 0.5 * ((w / ((end - begin) as f64)).log() + mean_floor - mean_peak);
       } else {
         level = mean_peak - mean_floor - w.log();
@@ -108,17 +108,17 @@ pub function spectrum(power: [f64], p: Profile, noise_mode: bool): f64[] {
     levels = levels.with(band, level);
   }
   let out = transform.zeros(n);
-  if (noise_mode) {
+  if noise_mode {
     out = transform.zeros(2 * n);
   }
   for i in 0..n {
     let band = p.bands[i];
     let right = band + 1;
-    if (right > 24) {
+    if right > 24 {
       right = 24;
     }
     let value = levels[band] * (1.0 - p.fractions[i]) + levels[right] * p.fractions[i];
-    if (noise_mode) {
+    if noise_mode {
       let w = (0.5 * value).exp();
       out = out.with(2 * i, w);
       out = out.with(2 * i + 1, w * (value + 0.6931471805599453));
@@ -130,14 +130,14 @@ pub function spectrum(power: [f64], p: Profile, noise_mode: bool): f64[] {
 }
 
 pub function unsigned_quantize(v: f64, limit: i32): i32 {
-  if (v < 0.5) {
+  if v < 0.5 {
     return 0;
   }
-  if (v >= (limit * limit + limit) as f64 + 0.5) {
+  if v >= (limit * limit + limit) as f64 + 0.5 {
     return limit;
   }
   let q = (0.5 + (v - 0.25).sqrt()) as i32;
-  if (q > limit) {
+  if q > limit {
     q = limit;
   }
   return q;
@@ -152,7 +152,7 @@ pub function noise_quantizer(data: [f64], base: i32, band: i32, count: i32, quan
     weight += data[begin + 2 * i];
     sum += data[begin + 2 * i + 1];
   }
-  if (sum == 0.0 || weight <= 0.0) {
+  if sum == 0.0 || weight <= 0.0 {
     return 0;
   }
   return unsigned_quantize((sum / weight).exp() * quant, 8);
@@ -177,18 +177,18 @@ pub function noise_tail(data: [f64], base: i32, band: i32, count: i32, quant: f6
     sw += w;
   }
   let determinant = sw * sx2 - sx * sx;
-  if (determinant <= 0.0) {
+  if determinant <= 0.0 {
     return (0, 0);
   }
   let amplitude = ((sx2 * sy - sx * sxy) / determinant).exp();
   let slope = (sw * sxy - sx * sy) / determinant;
   let decay = 1.0;
-  if (slope < 0.0) {
+  if slope < 0.0 {
     decay = slope.exp();
   }
   let noise_q = unsigned_quantize(amplitude * quant * 4.0, 16);
   let decay_q = unsigned_quantize((1.0 - decay) * 524288.0, 255);
-  if (decay_q == 0) {
+  if decay_q == 0 {
     return (0, 0);
   }
   return (noise_q, decay_q);
@@ -203,7 +203,7 @@ pub function ranks(keys: [f64]): i32[] {
   for i in 0..n {
     order = order.with(i, i);
     let b = f32_bits(keys[i] as f32) as u32;
-    if ((b & 2147483648u32) != 0u32) {
+    if (b & 2147483648u32) != 0u32 {
       b ^= 4294967295u32;
     } else {
       b ^= 2147483648u32;
@@ -222,7 +222,7 @@ pub function ranks(keys: [f64]): i32[] {
   for pass in 0..4 {
     let base = 256 * pass;
     let shift = (8 * pass) as u32;
-    if (n > 0 && counts[base + (bits[0] as u32 >> shift & 255u32) as i32] == n) {
+    if n > 0 && counts[base + (bits[0] as u32 >> shift & 255u32) as i32] == n {
       continue;
     }
     let total = 0;

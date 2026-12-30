@@ -23,7 +23,7 @@ struct Ring[const N: i32, T] { items: T[], head: i32 }
 
 function filled[const N: i32](x: f64): f64[] {
   let out: f64[] = [];
-  while (out.len() < N) {
+  while out.len() < N {
     out = out.append(x);
   }
   return out;

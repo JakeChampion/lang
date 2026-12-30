@@ -101,17 +101,17 @@ pub function entry(key: string, value: Object): Entry {
 pub function text_string(text: string): Object {
   let ascii = true;
   for b in text.as_bytes() {
-    if (b > 126u8) {
+    if b > 126u8 {
       ascii = false;
     }
   }
-  if (ascii) {
+  if ascii {
     return Text(text.bytes());
   }
   let out: u8[] = [254u8, 255u8];
   for c in text.chars() {
     let cp = c as i32;
-    if (cp >= 65536) {
+    if cp >= 65536 {
       let v = cp - 65536;
       out = binary.append_u16_be(out, (55296 + (v >> 10)) as u16);
       out = binary.append_u16_be(out, (56320 + (v & 1023)) as u16);
@@ -134,7 +134,7 @@ function __pdf_text(own out: u8[], text: string): u8[] {
 }
 
 function __pdf_hex_digit(n: i32): u8 {
-  return if (n < 10) { (48 + n) as u8 } else { (55 + n) as u8 };
+  return if n < 10 { (48 + n) as u8 } else { (55 + n) as u8 };
 }
 
 function __pdf_hex(own out: u8[], b: u8): u8[] {
@@ -144,11 +144,11 @@ function __pdf_hex(own out: u8[], b: u8): u8[] {
 // Whether a name holds the byte as it is: a printable character that is not
 // a delimiter and not `#`.
 function __pdf_regular(b: u8): bool {
-  if (b < 33u8 || b > 126u8) {
+  if b < 33u8 || b > 126u8 {
     return false;
   }
   for d in "#%()/<>[]{}".as_bytes() {
-    if (b == d) {
+    if b == d {
       return false;
     }
   }
@@ -158,7 +158,7 @@ function __pdf_regular(b: u8): bool {
 function __pdf_name(own out: u8[], name: string): u8[] {
   out = out.append(47u8);
   for b in name.as_bytes() {
-    if (__pdf_regular(b)) {
+    if __pdf_regular(b) {
       out = out.append(b);
     } else {
       out = __pdf_hex(out.append(35u8), b);
@@ -170,11 +170,11 @@ function __pdf_name(own out: u8[], name: string): u8[] {
 function __pdf_string(own out: u8[], bytes: [u8]): u8[] {
   let printable = true;
   for b in bytes {
-    if (b < 32u8 || b > 126u8) {
+    if b < 32u8 || b > 126u8 {
       printable = false;
     }
   }
-  if (!printable) {
+  if !printable {
     out = out.append(60u8);
     for b in bytes {
       out = __pdf_hex(out, b);
@@ -183,7 +183,7 @@ function __pdf_string(own out: u8[], bytes: [u8]): u8[] {
   }
   out = out.append(40u8);
   for b in bytes {
-    if (b == 40u8 || b == 41u8 || b == 92u8) {
+    if b == 40u8 || b == 41u8 || b == 92u8 {
       out = out.append(92u8);
     }
     out = out.append(b);
@@ -193,25 +193,25 @@ function __pdf_string(own out: u8[], bytes: [u8]): u8[] {
 
 // The text of a real number: 4 decimal places at most, and no exponent.
 function __pdf_real(x: f64): string {
-  if (x != x || x - x != 0.0) {
+  if x != x || x - x != 0.0 {
     return "0";
   }
   let text = x.to_string_prec(4);
   let end = text.len();
   let bytes = text.as_bytes();
-  while (end > 0 && bytes[end - 1] == 48u8) {
+  while end > 0 && bytes[end - 1] == 48u8 {
     end -= 1;
   }
-  if (end > 0 && bytes[end - 1] == 46u8) {
+  if end > 0 && bytes[end - 1] == 46u8 {
     end -= 1;
   }
   let short = text.take(end);
-  return if (short == "-0" || short == "") { "0" } else { short };
+  return if short == "-0" || short == "" { "0" } else { short };
 }
 
 // `out` and then the text of `o` in the syntax of PDF.
 pub function append_object(own out: u8[], o: Object): u8[] {
-  match (o) {
+  match o {
     Null => {
       return __pdf_text(out, "null");
     },
@@ -245,7 +245,7 @@ pub function append_object(own out: u8[], o: Object): u8[] {
 function __pdf_list(own out: u8[], items: [Object]): u8[] {
   out = out.append(91u8);
   for k in 0..items.len() {
-    if (k > 0) {
+    if k > 0 {
       out = out.append(32u8);
     }
     out = append_object(out, items[k]);
@@ -309,7 +309,7 @@ pub function (f: File) bytes(root: i32, info: i32): u8[] {
   for k in 0..f.bodies.len() {
     offsets = offsets.append(out.len());
     out = __pdf_text(out, (k + 1).to_string() + " 0 obj\n");
-    match (f.bodies[k]) {
+    match f.bodies[k] {
       Plain(o) => {
         out = append_object(out, o);
       },
@@ -328,7 +328,7 @@ pub function (f: File) bytes(root: i32, info: i32): u8[] {
     out = __pdf_text(out, at.to_string_padded(10) + " 00000 n \n");
   }
   let trailer = [entry("Size", Int((f.bodies.len() + 1) as i64)), entry("Root", Ref(root))];
-  if (info > 0) {
+  if info > 0 {
     trailer = trailer.append(entry("Info", Ref(info)));
   }
   out = __pdf_dict(__pdf_text(out, "trailer\n"), trailer);
@@ -359,7 +359,7 @@ function __pdf_sized(width: i32, height: i32, each: i64, count: i32): bool {
 
 // A grey image. `pixels` has one byte for each pixel, with 0 for black.
 pub function gray_image(width: i32, height: i32, pixels: [u8]): Option[Image] {
-  if (!__pdf_sized(width, height, 1i64, pixels.len())) {
+  if !__pdf_sized(width, height, 1i64, pixels.len()) {
     return None;
   }
   return Some(Image { width: width, height: height, samples: Gray, data: binary.append_bytes([], pixels) });
@@ -368,7 +368,7 @@ pub function gray_image(width: i32, height: i32, pixels: [u8]): Option[Image] {
 // An RGB image. `pixels` has the red, the green and the blue byte of each
 // pixel.
 pub function rgb_image(width: i32, height: i32, pixels: [u8]): Option[Image] {
-  if (!__pdf_sized(width, height, 3i64, pixels.len())) {
+  if !__pdf_sized(width, height, 3i64, pixels.len()) {
     return None;
   }
   return Some(Image { width: width, height: height, samples: Rgb, data: binary.append_bytes([], pixels) });
@@ -377,14 +377,14 @@ pub function rgb_image(width: i32, height: i32, pixels: [u8]): Option[Image] {
 // A black-and-white image from one grey byte for each pixel. A pixel below
 // `level` is black.
 pub function mono_image(width: i32, height: i32, pixels: [u8], level: i32): Option[Image] {
-  if (!__pdf_sized(width, height, 1i64, pixels.len())) {
+  if !__pdf_sized(width, height, 1i64, pixels.len()) {
     return None;
   }
   let across = (width + 7) / 8;
   let rows: u8[] = __alloc_u8(across * height);
   for y in 0..height {
     for x in 0..width {
-      if (pixels[y * width + x] as i32 >= level) {
+      if pixels[y * width + x] as i32 >= level {
         let at = y * across + x / 8;
         rows = rows.with(at, rows[at] | (128 >> (x & 7)) as u8);
       }
@@ -396,16 +396,16 @@ pub function mono_image(width: i32, height: i32, pixels: [u8], level: i32): Opti
 // The image of the frame header at `at`, or `None` for a frame that a PDF
 // file does not hold.
 function __pdf_jpeg_frame(data: [u8], at: i32): Option[Image] {
-  if (at + 10 > data.len() || data[at + 4] != 8u8) {
+  if at + 10 > data.len() || data[at + 4] != 8u8 {
     return None;
   }
   let height = data[at + 5] as i32 << 8 | data[at + 6] as i32;
   let width = data[at + 7] as i32 << 8 | data[at + 8] as i32;
   let parts = data[at + 9] as i32;
-  if (width == 0 || height == 0 || parts != 1 && parts != 3) {
+  if width == 0 || height == 0 || parts != 1 && parts != 3 {
     return None;
   }
-  return Some(Image { width: width, height: height, samples: if (parts == 1) { JpegGray } else { JpegRgb }, data: binary.append_bytes([], data) });
+  return Some(Image { width: width, height: height, samples: if parts == 1 { JpegGray } else { JpegRgb }, data: binary.append_bytes([], data) });
 }
 
 // Whether no frame header of the three kinds comes after the marker: the
@@ -418,14 +418,14 @@ function __pdf_jpeg_refused(marker: i32): bool {
 // for the frame header stops there.
 function __pdf_jpeg_next(data: [u8], at: i32): i32 {
   let marker = data[at + 1] as i32;
-  if (marker == 255) {
+  if marker == 255 {
     return at + 1;
   }
-  if (marker == 1 || marker >= 208 && marker <= 216) {
+  if marker == 1 || marker >= 208 && marker <= 216 {
     return at + 2;
   }
   let size = data[at + 2] as i32 << 8 | data[at + 3] as i32;
-  if (__pdf_jpeg_refused(marker) || size < 2) {
+  if __pdf_jpeg_refused(marker) || size < 2 {
     return -1;
   }
   return at + 2 + size;
@@ -433,13 +433,13 @@ function __pdf_jpeg_next(data: [u8], at: i32): i32 {
 
 // The image of a JPEG file, which stays as it is.
 pub function jpeg_image(data: [u8]): Option[Image] {
-  if (data.len() < 4 || data[0] != 255u8 || data[1] != 216u8) {
+  if data.len() < 4 || data[0] != 255u8 || data[1] != 216u8 {
     return None;
   }
   let at = 2;
-  while (at >= 2 && at + 4 <= data.len() && data[at] == 255u8) {
+  while at >= 2 && at + 4 <= data.len() && data[at] == 255u8 {
     let marker = data[at + 1] as i32;
-    if (marker >= 192 && marker <= 194) {
+    if marker >= 192 && marker <= 194 {
       return __pdf_jpeg_frame(data, at);
     }
     at = __pdf_jpeg_next(data, at);
@@ -456,18 +456,18 @@ function __pdf_image_stream(image: Image): (Entry[], u8[]) {
     entry("Subtype", Name("Image")),
     entry("Width", Int(image.width as i64)),
     entry("Height", Int(image.height as i64)),
-    entry("ColorSpace", Name(if (rgb) { "DeviceRGB" } else { "DeviceGray" })),
-    entry("BitsPerComponent", Int(if (image.samples == Mono) { 1i64 } else { 8i64 })),
+    entry("ColorSpace", Name(if rgb { "DeviceRGB" } else { "DeviceGray" })),
+    entry("BitsPerComponent", Int(if image.samples == Mono { 1i64 } else { 8i64 })),
   ];
-  if (jpeg) {
+  if jpeg {
     return (entries.append(entry("Filter", Name("DCTDecode"))), image.data);
   }
   let packed = deflate.zlib_compress(image.data, 6);
-  if (image.samples != Mono) {
+  if image.samples != Mono {
     return (entries.append(entry("Filter", Name("FlateDecode"))), packed);
   }
   let faxed = fax.encode_group4(image.data, image.width).unwrap_or(packed);
-  if (faxed.len() >= packed.len()) {
+  if faxed.len() >= packed.len() {
     return (entries.append(entry("Filter", Name("FlateDecode"))), packed);
   }
   let parms = Dict([entry("K", Int(-1i64)), entry("Columns", Int(image.width as i64)), entry("Rows", Int(image.height as i64))]);
@@ -498,7 +498,7 @@ pub const LETTER_HEIGHT: f64 = 792.0;
 // A page that the image fills, for an image of `dpi` pixels for each inch.
 // A `dpi` that is not above 0 is 72.
 pub function page(image: Image, dpi: f64): Page {
-  let scale = if (dpi > 0.0) { 72.0 / dpi } else { 1.0 };
+  let scale = if dpi > 0.0 { 72.0 / dpi } else { 1.0 };
   let width = image.width as f64 * scale;
   let height = image.height as f64 * scale;
   return Page { width: width, height: height, image: image, x: 0.0, y: 0.0, across: width, up: height };
@@ -552,16 +552,16 @@ pub function document_with(pages: [Page], info: Info): u8[] {
     f = f.with_stream(entries, data);
   }
   let told: Entry[] = [];
-  if (info.title != "") {
+  if info.title != "" {
     told = told.append(entry("Title", text_string(info.title)));
   }
-  if (info.author != "") {
+  if info.author != "" {
     told = told.append(entry("Author", text_string(info.author)));
   }
-  if (info.creator != "") {
+  if info.creator != "" {
     told = told.append(entry("Creator", text_string(info.creator)));
   }
-  if (told.len() == 0) {
+  if told.len() == 0 {
     return f.bytes(1, 0);
   }
   f = f.with_object(Dict(told));

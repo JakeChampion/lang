@@ -38,7 +38,7 @@ function path_of(o: machine.Outcome): string {
 
 function expr_result(expr: string): string {
   let o = run_get(f"sub vcl_backend_response {{ set beresp.http.R = {expr}; return (deliver); }}", "/e");
-  if (!o.ok) {
+  if !o.ok {
     return "ERR:" + o.err;
   }
   return header(o, "R");
@@ -99,7 +99,7 @@ function acl_program(): string {
 
 function acl_says(ip: string): string {
   let o = run_as(acl_program(), "GET", "/", ip);
-  if (!o.ok) {
+  if !o.ok {
     return "ERR:" + o.err;
   }
   return o.txn.resp.reason;
@@ -124,14 +124,14 @@ function test_acl_matches_localhost(): test.TestOutcome {
 function test_acl_negated_match_idiom(): test.TestOutcome {
   let body = "acl a { \"10.0.0.0\"/8; }\n" + "sub vcl_recv { if (!client.ip ~ a) { return (synth(403, \"denied\")); } return (synth(200, \"ok\")); }\n";
   let out = run_as(body, "GET", "/", "192.0.2.1");
-  if (!out.ok) {
+  if !out.ok {
     return test.fail(out.err);
   }
   let inside = run_as(body, "GET", "/", "10.1.2.3");
-  if (!inside.ok) {
+  if !inside.ok {
     return test.fail(inside.err);
   }
-  if (out.txn.resp.reason != "denied") {
+  if out.txn.resp.reason != "denied" {
     return test.fail("outside should be denied: " + out.txn.resp.reason);
   }
   return test.assert_eq(inside.txn.resp.reason, "ok");
@@ -139,7 +139,7 @@ function test_acl_negated_match_idiom(): test.TestOutcome {
 
 function scope_error(body: string): string {
   let o = run_get(body, "/s");
-  if (o.ok) {
+  if o.ok {
     return "NO ERROR";
   }
   return o.err;
@@ -178,17 +178,17 @@ function test_miss_then_hit(): test.TestOutcome {
   let decls = decls_of(program(body));
   let c = runtime.cache_new();
   let first = machine.run(decls, "GET", "/a", "127.0.0.1", c);
-  if (!first.ok) {
+  if !first.ok {
     return test.fail(first.err);
   }
-  if (first.hit) {
+  if first.hit {
     return test.fail("first request should miss");
   }
   let second = machine.run(decls, "GET", "/a", "127.0.0.1", first.cache);
-  if (!second.ok) {
+  if !second.ok {
     return test.fail(second.err);
   }
-  if (!second.hit) {
+  if !second.hit {
     return test.fail("second request should hit: " + path_of(second));
   }
   return test.assert_eq(path_of(second), "vcl_recv -> vcl_hash -> vcl_hit -> vcl_deliver");
@@ -200,10 +200,10 @@ function test_obj_hits_counts_from_one(): test.TestOutcome {
   let c = runtime.cache_new();
   let a = machine.run(decls, "GET", "/h", "127.0.0.1", c);
   let b = machine.run(decls, "GET", "/h", "127.0.0.1", a.cache);
-  if (!a.ok || !b.ok) {
+  if !a.ok || !b.ok {
     return test.fail("run failed");
   }
-  if (header(a, "H") != "0") {
+  if header(a, "H") != "0" {
     return test.fail("miss should report 0, got " + header(a, "H"));
   }
   return test.assert_eq(header(b, "H"), "1");
@@ -215,10 +215,10 @@ function test_pass_never_caches(): test.TestOutcome {
   let c = runtime.cache_new();
   let a = machine.run(decls, "GET", "/p", "127.0.0.1", c);
   let b = machine.run(decls, "GET", "/p", "127.0.0.1", a.cache);
-  if (!a.ok || !b.ok) {
+  if !a.ok || !b.ok {
     return test.fail("run failed");
   }
-  if (b.hit) {
+  if b.hit {
     return test.fail("a passed request must not be served from cache");
   }
   return test.assert_contains(path_of(b), "vcl_pass");
@@ -228,7 +228,7 @@ function test_builtin_recv_passes_on_cookie(): test.TestOutcome {
   let decls = decls_of(program("sub vcl_recv { set req.http.Seen = \"1\"; }"));
   let c = runtime.cache_new();
   let o = machine.run_with_headers(decls, "GET", "/c", "127.0.0.1", ["Cookie"], ["a=1"], c);
-  if (!o.ok) {
+  if !o.ok {
     return test.fail(o.err);
   }
   return test.assert_contains(path_of(o), "vcl_pass");
@@ -236,7 +236,7 @@ function test_builtin_recv_passes_on_cookie(): test.TestOutcome {
 
 function test_builtin_recv_hashes_without_cookie(): test.TestOutcome {
   let o = run_get("sub vcl_recv { set req.http.Seen = \"1\"; }", "/c");
-  if (!o.ok) {
+  if !o.ok {
     return test.fail(o.err);
   }
   return test.assert_contains(path_of(o), "vcl_hash");
@@ -244,7 +244,7 @@ function test_builtin_recv_hashes_without_cookie(): test.TestOutcome {
 
 function test_builtin_recv_pipes_unknown_method(): test.TestOutcome {
   let o = run_as("sub vcl_recv { }", "FROBNICATE", "/", "127.0.0.1");
-  if (!o.ok) {
+  if !o.ok {
     return test.fail(o.err);
   }
   return test.assert_eq(o.disposition, "pipe");
@@ -256,7 +256,7 @@ function test_zero_ttl_is_not_stored(): test.TestOutcome {
   let c = runtime.cache_new();
   let a = machine.run(decls, "GET", "/z", "127.0.0.1", c);
   let b = machine.run(decls, "GET", "/z", "127.0.0.1", a.cache);
-  if (!a.ok || !b.ok) {
+  if !a.ok || !b.ok {
     return test.fail("run failed");
   }
   return test.assert_false(b.hit);
@@ -268,7 +268,7 @@ function test_uncacheable_is_not_stored(): test.TestOutcome {
   let c = runtime.cache_new();
   let a = machine.run(decls, "GET", "/u", "127.0.0.1", c);
   let b = machine.run(decls, "GET", "/u", "127.0.0.1", a.cache);
-  if (!a.ok || !b.ok) {
+  if !a.ok || !b.ok {
     return test.fail("run failed");
   }
   return test.assert_false(b.hit);
@@ -280,15 +280,15 @@ function test_purge_evicts(): test.TestOutcome {
   let c = runtime.cache_new();
   let warm = machine.run(decls, "GET", "/g", "127.0.0.1", c);
   let hit = machine.run(decls, "GET", "/g", "127.0.0.1", warm.cache);
-  if (!hit.hit) {
+  if !hit.hit {
     return test.fail("expected a hit before the purge");
   }
   let purged = machine.run(decls, "PURGE", "/g", "127.0.0.1", hit.cache);
-  if (!purged.ok) {
+  if !purged.ok {
     return test.fail(purged.err);
   }
   let after = machine.run(decls, "GET", "/g", "127.0.0.1", purged.cache);
-  if (!after.ok) {
+  if !after.ok {
     return test.fail(after.err);
   }
   return test.assert_false(after.hit);
@@ -296,10 +296,10 @@ function test_purge_evicts(): test.TestOutcome {
 
 function test_synth_carries_status_and_reason(): test.TestOutcome {
   let o = run_get("sub vcl_recv { return (synth(405, \"Not allowed\")); }", "/x");
-  if (!o.ok) {
+  if !o.ok {
     return test.fail(o.err);
   }
-  if (o.txn.resp.status != 405) {
+  if o.txn.resp.status != 405 {
     return test.fail(f"status {o.txn.resp.status}");
   }
   return test.assert_eq(o.txn.resp.reason, "Not allowed");
@@ -311,10 +311,10 @@ function test_hash_data_separates_by_host(): test.TestOutcome {
   let c = runtime.cache_new();
   let a = machine.run_with_headers(decls, "GET", "/v", "127.0.0.1", ["Host"], ["one.example"], c);
   let b = machine.run_with_headers(decls, "GET", "/v", "127.0.0.1", ["Host"], ["two.example"], a.cache);
-  if (!a.ok || !b.ok) {
+  if !a.ok || !b.ok {
     return test.fail("run failed");
   }
-  if (b.hit) {
+  if b.hit {
     return test.fail("a different Host must not hit the first object");
   }
   let again = machine.run_with_headers(decls, "GET", "/v", "127.0.0.1", ["Host"], ["one.example"], b.cache);
@@ -324,7 +324,7 @@ function test_hash_data_separates_by_host(): test.TestOutcome {
 function test_call_returns_from_the_caller(): test.TestOutcome {
   let body = "sub deny { return (synth(403, \"nope\")); }\n" + "sub vcl_recv { call deny; return (hash); }";
   let o = run_get(body, "/call");
-  if (!o.ok) {
+  if !o.ok {
     return test.fail(o.err);
   }
   return test.assert_eq(o.txn.resp.reason, "nope");
@@ -333,7 +333,7 @@ function test_call_returns_from_the_caller(): test.TestOutcome {
 function test_bare_return_exits_only_the_callee(): test.TestOutcome {
   let body = "sub early { return; }\n" + "sub vcl_recv { call early; set req.http.X = \"reached\"; return (pass); }";
   let o = run_get(body, "/bare");
-  if (!o.ok) {
+  if !o.ok {
     return test.fail(o.err);
   }
   return test.assert_contains(path_of(o), "vcl_pass");
@@ -343,7 +343,7 @@ function test_bare_return_at_entry_falls_through_to_builtin(): test.TestOutcome 
   let decls = decls_of(program("sub vcl_recv { return; }"));
   let c = runtime.cache_new();
   let o = machine.run_with_headers(decls, "GET", "/bf", "127.0.0.1", ["Cookie"], ["a=1"], c);
-  if (!o.ok) {
+  if !o.ok {
     return test.fail(o.err);
   }
   return test.assert_contains(path_of(o), "vcl_pass");
@@ -352,7 +352,7 @@ function test_bare_return_at_entry_falls_through_to_builtin(): test.TestOutcome 
 function test_recursive_call_is_bounded(): test.TestOutcome {
   let body = "sub a { call b; }\nsub b { call a; }\nsub vcl_recv { call a; return (hash); }";
   let o = run_get(body, "/r");
-  if (o.ok) {
+  if o.ok {
     return test.fail("expected the call depth guard to fire");
   }
   return test.assert_contains(o.err, "call nesting too deep");
@@ -360,7 +360,7 @@ function test_recursive_call_is_bounded(): test.TestOutcome {
 
 function test_restart_is_bounded(): test.TestOutcome {
   let o = run_get("sub vcl_recv { return (restart); }", "/loop");
-  if (o.ok) {
+  if o.ok {
     return test.fail("expected the restart limit to fire");
   }
   return test.assert_contains(o.err, "too many restarts");
@@ -368,7 +368,7 @@ function test_restart_is_bounded(): test.TestOutcome {
 
 function test_compound_assignment(): test.TestOutcome {
   let o = run_get("sub vcl_backend_response { set beresp.http.R = \"a\"; set beresp.http.R += \"b\"; return (deliver); }", "/ca");
-  if (!o.ok) {
+  if !o.ok {
     return test.fail(o.err);
   }
   return test.assert_eq(header(o, "R"), "ab");
@@ -377,7 +377,7 @@ function test_compound_assignment(): test.TestOutcome {
 function test_and_short_circuits(): test.TestOutcome {
   let body = "sub vcl_recv { if (false && std.tolower(\"X\") == \"x\") { return (pass); } return (hash); }";
   let o = run_get(body, "/sc");
-  if (!o.ok) {
+  if !o.ok {
     return test.fail(o.err);
   }
   return test.assert_contains(path_of(o), "vcl_hash");

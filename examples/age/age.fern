@@ -66,25 +66,25 @@ enum Content {
 // Reads up to limit bytes of a file, or of the standard input for "-". The
 // error is for the open.
 function read_named(name: string, stdin_used: bool, limit: i32, open_failed: string): Result[Content, string] {
-  if (name == "-" && stdin_used) {
+  if name == "-" && stdin_used {
     return Err("standard input is used for multiple purposes");
   }
-  let r = if (name == "-") {
+  let r = if name == "-" {
     stdin()
   } else {
-    match (open_reader(name)) {
+    match open_reader(name) {
       Ok(r) => r,
       Err(e) => {
         return Err(f"{open_failed}: open {name}: {text.errno_text(e)}");
       },
     }
   };
-  let shown = if (name == "-") { STDIN_NAME } else { name };
+  let shown = if name == "-" { STDIN_NAME } else { name };
   let raw = source.open_raw(r, shown);
   let (t, b) = source.raw_peek(raw, limit);
-  if (b.len() < limit) {
+  if b.len() < limit {
     if let Some(f) = t.fail {
-      if (!f.is_eof()) {
+      if !f.is_eof() {
         return Ok(ReadFailed(f.message()));
       }
     }
@@ -95,19 +95,19 @@ function read_named(name: string, stdin_used: bool, limit: i32, open_failed: str
 // The age file in an identity file that age encrypts with a passphrase,
 // with no armor.
 function encrypted_identity(name: string, b: u8[]): Result[keys.Identity[], string] {
-  if (!source.after_space(b, source.ARMOR_HEADER)) {
-    if (b.len() >= IDENTITY_LIMIT) {
+  if !source.after_space(b, source.ARMOR_HEADER) {
+    if b.len() >= IDENTITY_LIMIT {
       return Err(f"failed to read {q(name)}: file too long");
     }
     return Ok([keys.Encrypted(name, b)]);
   }
   let (_, all, f) = source.read_full(source.armored(source.raw_bytes(b)), IDENTITY_LIMIT);
   if let Some(e) = f {
-    if (!e.is_end()) {
+    if !e.is_end() {
       return Err(f"failed to read {q(name)}: {e.message()}");
     }
   }
-  if (all.len() == IDENTITY_LIMIT) {
+  if all.len() == IDENTITY_LIMIT {
     return Err(f"failed to read {q(name)}: file too long");
   }
   return Ok([keys.Encrypted(name, all)]);
@@ -115,7 +115,7 @@ function encrypted_identity(name: string, b: u8[]): Result[keys.Identity[], stri
 
 // The identities of a file that holds age secret keys.
 function key_identities(name: string, b: [u8]): Result[keys.Identity[], string] {
-  return match (keys.identities(b)) {
+  return match keys.identities(b) {
     Ok(ids) => Ok(ids),
     Err(why) => Err(f"failed to read {q(name)}: {why}"),
   };
@@ -131,11 +131,11 @@ const RFC4716: string = "convert the private key to a modern format with \"ssh-k
 // age's readPubFile: the public key of an SSH key file in the old PEM
 // format, from the file beside it.
 function pub_file(name: string): Result[ssh.Public, string] {
-  if (name == "-") {
+  if name == "-" {
     return Err("failed to obtain public key for \"-\" SSH key\n\nUse a file for which the corresponding \".pub\" file exists, or " + RFC4716);
   }
   let path = name + ".pub";
-  let r = match (open_reader(path)) {
+  let r = match open_reader(path) {
     Ok(r) => r,
     Err(e) => {
       return Err(f"failed to obtain public key for {q(name)} SSH key: open {path}: {text.errno_text(e)}\n\nEnsure {q(path)} exists, or convert the private key {q(name)} to a modern format with \"ssh-keygen -p -m RFC4716\"");
@@ -143,11 +143,11 @@ function pub_file(name: string): Result[ssh.Public, string] {
   };
   let (t, b) = source.raw_peek(source.open_raw(r, path), IDENTITY_LIMIT);
   if let Some(f) = t.fail {
-    if (!f.is_eof()) {
+    if !f.is_eof() {
       return Err(f"failed to read {q(path)}: {f.message()}");
     }
   }
-  return match (ssh.parse_authorized(b)) {
+  return match ssh.parse_authorized(b) {
     Ok(k) => Ok(k),
     Err(why) => Err(f"failed to parse {q(path)}: {why}"),
   };
@@ -155,9 +155,9 @@ function pub_file(name: string): Result[ssh.Public, string] {
 
 // age's parseSSHIdentity.
 function ssh_identity(name: string, b: u8[]): Result[keys.Identity[], string] {
-  match (ssh.parse_private(b)) {
+  match ssh.parse_private(b) {
     ssh.Key(k) => {
-      return match (ssh.identity_of(k)) {
+      return match ssh.identity_of(k) {
         Ok(id) => Ok([keys.SshId(id)]),
         Err(why) => Err(f"malformed SSH identity in {q(name)}: {why}"),
       };
@@ -177,7 +177,7 @@ function ssh_identity(name: string, b: u8[]): Result[keys.Identity[], string] {
 // age's NewEncryptedSSHIdentity. The public key is in the file, or in the
 // .pub file beside it.
 function encrypted_ssh_identity(name: string, b: u8[], embedded: Option[ssh.Public]): Result[keys.Identity[], string] {
-  let public = match (embedded) {
+  let public = match embedded {
     Some(k) => k,
     None => pub_file(name)?,
   };
@@ -190,13 +190,13 @@ function encrypted_ssh_identity(name: string, b: u8[], embedded: Option[ssh.Publ
 
 function identity_file(name: string, stdin_used: bool): Result[keys.Identity[], string] {
   let content = read_named(name, stdin_used, IDENTITY_LIMIT + 1, "failed to open file")?;
-  match (content) {
+  match content {
     Read(b) => {
-      if (text.has_prefix(b, "age-encryption") || source.after_space(b, source.ARMOR_HEADER)) {
+      if text.has_prefix(b, "age-encryption") || source.after_space(b, source.ARMOR_HEADER) {
         return encrypted_identity(name, b);
       }
-      if (source.after_space(b, "-----BEGIN")) {
-        if (b.len() >= SSH_KEY_LIMIT) {
+      if source.after_space(b, "-----BEGIN") {
+        if b.len() >= SSH_KEY_LIMIT {
           return Err(f"failed to read {q(name)}: file too long");
         }
         return ssh_identity(name, b);
@@ -212,7 +212,7 @@ function identity_file(name: string, stdin_used: bool): Result[keys.Identity[], 
 // age's plugin.NewIdentityWithoutData, for -j NAME.
 function data_less(name: string): Result[keys.Identity, cli.Fatal] {
   let encoding = plugin.encode_identity(name, []);
-  if (encoding.len() == 0) {
+  if encoding.len() == 0 {
     return Err(cli.fatal(f"initializing {q(name)}: invalid plugin name: {q(name)}"));
   }
   return Ok(keys.PluginId(name.to_ascii_lower(), encoding));
@@ -222,11 +222,11 @@ function data_less(name: string): Result[keys.Identity, cli.Fatal] {
 function identities(o: cli.Opts, stdin_used: bool): Result[keys.Identity[], cli.Fatal] {
   let out: keys.Identity[] = [];
   for f in o.id_flags {
-    if (f.plugin) {
+    if f.plugin {
       out = out.append(data_less(f.value)?);
       continue;
     }
-    match (identity_file(f.value, stdin_used)) {
+    match identity_file(f.value, stdin_used) {
       Ok(ids) => {
         out = out.concat(ids);
       },
@@ -239,7 +239,7 @@ function identities(o: cli.Opts, stdin_used: bool): Result[keys.Identity[], cli.
 }
 
 function recipient_file(name: string, stdin_used: bool): Result[keys.Recipient[], string] {
-  return match (read_named(name, stdin_used, 16777216, "failed to open recipient file")) {
+  return match read_named(name, stdin_used, 16777216, "failed to open recipient file") {
     Ok(Read(b)) => keys.recipients_file(b, name),
     Ok(ReadFailed(why)) => Err(f"{q(name)}: failed to read recipients file: {why}"),
     Err(why) => Err(why),
@@ -248,11 +248,11 @@ function recipient_file(name: string, stdin_used: bool): Result[keys.Recipient[]
 
 // The recipients of the identities of an identity file.
 function recipients_of(id: keys.Identity): Result[keys.Recipient[], string] {
-  return match (id) {
+  return match id {
     keys.X25519Id(k) => Ok([keys.X25519To(k.public)]),
     keys.HybridId(k) => Ok([keys.HybridTo(k.public_key)]),
     keys.SshId(s) => Ok([keys.SshTo(ssh.recipient_of_identity(s))]),
-    keys.EncryptedSsh(_, _, public) => match (ssh.recipient_of(public)) {
+    keys.EncryptedSsh(_, _, public) => match ssh.recipient_of(public) {
       Ok(r) => Ok([keys.SshTo(r)]),
       Err(why) => Err(why),
     },
@@ -283,7 +283,7 @@ function secret(prompt: string): Result[u8[], string] {
 
 // Two secrets are equal. Only the verdict is public.
 function same_secret(a: [u8], b: [u8]): bool {
-  if (a.len() != b.len()) {
+  if a.len() != b.len() {
     return false;
   }
   let diff = 0u8;
@@ -298,13 +298,13 @@ function same_secret(a: [u8], b: [u8]): bool {
 // age's passphrasePromptForEncryption. For an empty passphrase, age makes
 // one of 10 random words from the BIP 39 list and shows it on the terminal.
 function encryption_passphrase(): Result[u8[], cli.Fatal] {
-  let pass = match (secret("Enter passphrase (leave empty to autogenerate a secure one):")) {
+  let pass = match secret("Enter passphrase (leave empty to autogenerate a secure one):") {
     Ok(p) => p,
     Err(why) => {
       return Err(cli.fatal("could not read passphrase: " + why));
     },
   };
-  if (pass.len() == 0) {
+  if pass.len() == 0 {
     let words: string[] = [];
     for _ in 0..PASSPHRASE_WORDS {
       let r = rand.bytes(2);
@@ -316,13 +316,13 @@ function encryption_passphrase(): Result[u8[], cli.Fatal] {
     }
     return Ok(made.bytes());
   }
-  let confirm = match (secret("Confirm passphrase:")) {
+  let confirm = match secret("Confirm passphrase:") {
     Ok(p) => p,
     Err(why) => {
       return Err(cli.fatal("could not read passphrase: " + why));
     },
   };
-  if (!same_secret(confirm, pass)) {
+  if !same_secret(confirm, pass) {
     return Err(cli.fatal("passphrases didn't match"));
   }
   return Ok(pass);
@@ -333,20 +333,20 @@ function identity_recipients(o: cli.Opts, stdin_used: bool): Result[keys.Recipie
   let out: keys.Recipient[] = [];
   for f in o.id_flags {
     let name = f.value;
-    if (f.plugin) {
+    if f.plugin {
       if let keys.PluginId(n, encoding) = data_less(name)? {
         out = out.append(keys.PluginTo(n, encoding, true));
       }
       continue;
     }
-    let ids = match (identity_file(name, stdin_used)) {
+    let ids = match identity_file(name, stdin_used) {
       Ok(ids) => ids,
       Err(why) => {
         return Err(cli.fatal(f"reading {q(name)}: {why}"));
       },
     };
     for id in ids {
-      match (recipients_of(id)) {
+      match recipients_of(id) {
         Ok(rs) => {
           out = out.concat(rs);
         },
@@ -360,7 +360,7 @@ function identity_recipients(o: cli.Opts, stdin_used: bool): Result[keys.Recipie
 }
 
 function recipients(o: cli.Opts, stdin_used: bool): Result[keys.Recipient[], cli.Fatal] {
-  if (o.passphrase) {
+  if o.passphrase {
     return Ok([keys.ScryptTo(encryption_passphrase()?)]);
   }
   let named = named_recipients(o, stdin_used)?;
@@ -371,7 +371,7 @@ function recipients(o: cli.Opts, stdin_used: bool): Result[keys.Recipient[], cli
 function named_recipients(o: cli.Opts, stdin_used: bool): Result[keys.Recipient[], cli.Fatal] {
   let out: keys.Recipient[] = [];
   for arg in o.recipients {
-    match (keys.parse_recipient(arg)) {
+    match keys.parse_recipient(arg) {
       Ok(k) => {
         out = out.append(k);
       },
@@ -381,7 +381,7 @@ function named_recipients(o: cli.Opts, stdin_used: bool): Result[keys.Recipient[
     }
   }
   for name in o.recipient_files {
-    match (recipient_file(name, stdin_used)) {
+    match recipient_file(name, stdin_used) {
       Ok(ks) => {
         out = out.concat(ks);
       },
@@ -413,7 +413,7 @@ struct Sink {
 }
 
 function sink_to(path: string, armor: bool): Sink {
-  let w = if (path == "" || path == "-") { Some(stdout()) } else { None };
+  let w = if path == "" || path == "-" { Some(stdout()) } else { None };
   return Sink { path: path, w: w, temp: "", armor: armor, started: false, pending: [], fail: None, hold: false, held: [] };
 }
 
@@ -422,7 +422,7 @@ function to_file(k: Sink): bool {
 }
 
 function directory_of(path: string): string {
-  return match (path.last_index_of("/")) {
+  return match path.last_index_of("/") {
     Some(at) => path[0:at + 1].unwrap_or("").to_owned(),
     None => "",
   };
@@ -434,36 +434,36 @@ function failed(own k: Sink, why: string): Sink {
 
 // Opens the output file on the first write, as age does.
 function sink_open(own k: Sink): Sink {
-  if (k.w.is_some() || k.fail.is_some()) {
+  if k.w.is_some() || k.fail.is_some() {
     return k;
   }
-  let direct = match (lstat(k.path)) {
+  let direct = match lstat(k.path) {
     Ok(st) => !st.is_file,
     Err(_) => false,
   };
-  let temp = if (direct) { "" } else { directory_of(k.path) + ".age-" + hex.encode(rand.bytes(8)) + ".tmp" };
-  let opened = if (direct) { open_writer(k.path) } else { open_exclusive(temp) };
+  let temp = if direct { "" } else { directory_of(k.path) + ".age-" + hex.encode(rand.bytes(8)) + ".tmp" };
+  let opened = if direct { open_writer(k.path) } else { open_exclusive(temp) };
   let path = k.path;
-  return match (opened) {
+  return match opened {
     Ok(w) => Sink { ...k, w: Some(w), temp: temp },
     Err(e) => failed(k, f"open {path}: {text.errno_text(e)}"),
   };
 }
 
 function write_raw(own k: Sink, b: [u8]): Sink {
-  if (k.hold) {
+  if k.hold {
     let held = k.held.concat(b);
     return Sink { ...k, held: held };
   }
   k = sink_open(k);
-  if (k.fail.is_some()) {
+  if k.fail.is_some() {
     return k;
   }
   let Some(w) = k.w else {
     return k;
   };
   if let Err(e) = w.write_bytes(b) {
-    let name = if (to_file(k)) { k.path } else { "/dev/stdout" };
+    let name = if to_file(k) { k.path } else { "/dev/stdout" };
     return failed(k, f"write {name}: {text.errno_text(e)}");
   }
   return k;
@@ -473,7 +473,7 @@ function write_raw(own k: Sink, b: [u8]): Sink {
 function armor_lines(b: [u8], n: i32): string {
   let out = "";
   let at = 0;
-  while (at + 48 <= n) {
+  while at + 48 <= n {
     out += text.b64_padded(b[at:at + 48]) + "\n";
     at += 48;
   }
@@ -481,16 +481,16 @@ function armor_lines(b: [u8], n: i32): string {
 }
 
 function sink_write(own k: Sink, b: [u8]): Sink {
-  if (!k.armor) {
+  if !k.armor {
     return write_raw(k, b);
   }
-  let head = if (k.started) { "" } else { source.ARMOR_HEADER + "\n" };
+  let head = if k.started { "" } else { source.ARMOR_HEADER + "\n" };
   let all = k.pending.concat(b);
   let whole = all.len() / 48 * 48;
   let lines = head + armor_lines(all, whole);
   let rest = array.slice(all, whole, all.len());
   let t = Sink { ...k, started: true, pending: rest };
-  if (lines.len() == 0) {
+  if lines.len() == 0 {
     return t;
   }
   return write_raw(t, lines.as_bytes());
@@ -515,17 +515,17 @@ function install(temp: string, path: string): Option[string] {
 function sink_close(own k: Sink): Option[string] {
   let path = k.path;
   let temp = k.temp;
-  let closed = match (k.w) {
+  let closed = match k.w {
     Some(w) => w.close(),
     None => Ok(()),
   };
   if let Err(e) = closed {
-    if (temp != "") {
+    if temp != "" {
       remove_file(temp);
     }
     return Some(f"failed to close output file {q(path)}: {text.errno_text(e)}");
   }
-  if (temp == "") {
+  if temp == "" {
     return None;
   }
   return install(temp, path);
@@ -533,16 +533,16 @@ function sink_close(own k: Sink): Option[string] {
 
 // Ends the armor and closes the output.
 function sink_finish(own k: Sink): Option[string] {
-  if (k.armor) {
-    let head = if (k.started) { "" } else { source.ARMOR_HEADER + "\n" };
-    let last = if (k.pending.len() > 0) { text.b64_padded(k.pending) + "\n" } else { "" };
+  if k.armor {
+    let head = if k.started { "" } else { source.ARMOR_HEADER + "\n" };
+    let last = if k.pending.len() > 0 { text.b64_padded(k.pending) + "\n" } else { "" };
     k = write_raw(Sink { ...k, started: true, pending: [] }, (head + last + source.ARMOR_FOOTER + "\n").as_bytes());
   }
-  if (k.hold) {
+  if k.hold {
     let held = k.held;
     k = write_raw(Sink { ...k, hold: false, held: [] }, held);
   }
-  if (!to_file(k)) {
+  if !to_file(k) {
     return k.fail;
   }
   k = sink_open(k);
@@ -556,17 +556,17 @@ function sink_finish(own k: Sink): Option[string] {
 // Closes the file of a sink that did not finish and removes its temporary
 // file.
 function sink_abort(own k: Sink): () {
-  if (!to_file(k)) {
+  if !to_file(k) {
     return;
   }
   let temp = k.temp;
-  match (k.w) {
+  match k.w {
     Some(w) => {
       w.close();
     },
     None => {}
   }
-  if (temp != "") {
+  if temp != "" {
     remove_file(temp);
   }
 }
@@ -583,9 +583,9 @@ function next_sealed(own s: source.Src, index: i64): (source.Src, Sealed) {
   let Some(e) = f else {
     return (t, Chunk(sealed, false));
   };
-  return match (e) {
+  return match e {
     source.Eof => (t, Cut("unexpected EOF")),
-    source.Short => if (index != 0 && sealed.len() == 16) {
+    source.Short => if index != 0 && sealed.len() == 16 {
       (t, Cut("last chunk is empty, try age v1.0.0, and please consider reporting this"))
     } else {
       (t, Chunk(sealed, true))
@@ -598,14 +598,14 @@ function next_sealed(own s: source.Src, index: i64): (source.Src, Sealed) {
 // last one. The result is the plaintext and whether the chunk was the last.
 function open_sealed(key: chacha20poly1305.Key, index: i64, own sealed: u8[], last: bool): Option[(u8[], bool)] {
   let n = sealed.len() - 16;
-  let spare = if (last) { [] } else { array.slice(sealed, 0, sealed.len()) };
+  let spare = if last { [] } else { array.slice(sealed, 0, sealed.len()) };
   if let Some(b) = format.open_chunk(key, index, last, sealed) {
     return Some((b, last));
   }
-  if (last) {
+  if last {
     return None;
   }
-  return match (format.open_chunk(key, index, true, spare)) {
+  return match format.open_chunk(key, index, true, spare) {
     Some(b) => Some((b, true)),
     None => None,
   };
@@ -614,7 +614,7 @@ function open_sealed(key: chacha20poly1305.Key, index: i64, own sealed: u8[], la
 // age's check for bytes after the last chunk.
 function after_last(own s: source.Src): Option[string] {
   let (_, g) = source.read_one(s);
-  return match (g) {
+  return match g {
     None => Some("trailing data after end of encrypted file"),
     Some(source.Eof) => None,
     Some(e) => Some("non-EOF error reading after end of encrypted file: " + e.message()),
@@ -628,7 +628,7 @@ function decrypt_stream(own s: source.Src, own out: Sink, key: chacha20poly1305.
   loop {
     let (t, next) = next_sealed(s, index);
     s = t;
-    let (sealed, by_length) = match (next) {
+    let (sealed, by_length) = match next {
       Chunk(b, l) => (b, l),
       Cut(why) => { return (out, Some(why)); },
     };
@@ -639,12 +639,12 @@ function decrypt_stream(own s: source.Src, own out: Sink, key: chacha20poly1305.
     let text_part = plain[0:n];
     __ct_public(text_part);
     out = sink_write(out, text_part);
-    if (out.fail.is_some()) {
+    if out.fail.is_some() {
       let why = out.fail;
       return (out, why);
     }
     index += 1;
-    if (last) {
+    if last {
       return (out, after_last(s));
     }
   }
@@ -653,7 +653,7 @@ function decrypt_stream(own s: source.Src, own out: Sink, key: chacha20poly1305.
 // The specification's rule: an scrypt stanza is the only stanza.
 function scrypt_not_alone(h: format.Header): bool {
   for st in h.stanzas {
-    if (st.kind == "scrypt" && h.stanzas.len() != 1) {
+    if st.kind == "scrypt" && h.stanzas.len() != 1 {
       return true;
     }
   }
@@ -671,24 +671,24 @@ const NO_MATCH: string = "no identity matched any of the recipients";
 // age's LazyScryptIdentity: it asks for a passphrase only for a file with
 // one scrypt stanza.
 function lazy_scrypt(h: format.Header, prompt: string): format.Unwrapped {
-  if (scrypt_not_alone(h)) {
+  if scrypt_not_alone(h) {
     return format.Invalid(SCRYPT_ALONE);
   }
-  if (!scrypt_file(h)) {
+  if !scrypt_file(h) {
     return format.Incorrect;
   }
-  let pass = match (secret(prompt)) {
+  let pass = match secret(prompt) {
     Ok(p) => p,
     Err(why) => {
       return format.Invalid("could not read passphrase: could not read passphrase: " + why);
     },
   };
-  if (pass.len() == 0) {
+  if pass.len() == 0 {
     return format.Invalid("passphrase can't be empty");
   }
   let got = format.unwrap_scrypt(h.stanzas[0], pass);
   crypto.erase(pass);
-  return match (got) {
+  return match got {
     format.Incorrect => format.Invalid("incorrect passphrase"),
     _ => got,
   };
@@ -696,7 +696,7 @@ function lazy_scrypt(h: format.Header, prompt: string): format.Unwrapped {
 
 // The key of the payload, after the header MAC verifies.
 function payload_key_of(own s: source.Src, h: format.Header, own file_key: u8[]): (source.Src, Result[chacha20poly1305.Key, string]) {
-  if (!format.mac_ok(file_key, h)) {
+  if !format.mac_ok(file_key, h) {
     return (s, Err("bad header MAC"));
   }
   let (t, nonce, f) = source.read_full(s, 16);
@@ -705,7 +705,7 @@ function payload_key_of(own s: source.Src, h: format.Header, own file_key: u8[])
   }
   let key = format.payload_key(file_key, nonce);
   crypto.erase(file_key);
-  return match (key) {
+  return match key {
     Ok(k) => (t, Ok(k)),
     Err(e) => (t, Err(e.message())),
   };
@@ -718,7 +718,7 @@ function decrypt_all(own s: source.Src, key: chacha20poly1305.Key): Result[u8[],
   loop {
     let (t, next) = next_sealed(s, index);
     s = t;
-    let (sealed, by_length) = match (next) {
+    let (sealed, by_length) = match next {
       Chunk(b, l) => (b, l),
       Cut(why) => { return Err(why); },
     };
@@ -728,7 +728,7 @@ function decrypt_all(own s: source.Src, key: chacha20poly1305.Key): Result[u8[],
     };
     out = out.concat(plain[0:n]);
     index += 1;
-    if (last) {
+    if last {
       if let Some(why) = after_last(s) {
         return Err(why);
       }
@@ -741,13 +741,13 @@ function decrypt_all(own s: source.Src, key: chacha20poly1305.Key): Result[u8[],
 // age's EncryptedIdentity.decrypt.
 function decrypt_identity_file(name: string, b: u8[]): Result[u8[], string] {
   let (s, parsed) = format.parse(source.plain(source.raw_bytes(b)));
-  let h = match (parsed) {
+  let h = match parsed {
     Ok(h) => h,
     Err(why) => {
       return Err("failed to decrypt identity file: failed to read header: " + why);
     },
   };
-  let file_key = match (lazy_scrypt(h, f"Enter passphrase for identity file {q(name)}:")) {
+  let file_key = match lazy_scrypt(h, f"Enter passphrase for identity file {q(name)}:") {
     format.FileKey(k) => k,
     format.Incorrect => {
       return Err("identity file is encrypted with age but not with a passphrase");
@@ -760,13 +760,13 @@ function decrypt_identity_file(name: string, b: u8[]): Result[u8[], string] {
     },
   };
   let (t, keyed) = payload_key_of(s, h, file_key);
-  let key = match (keyed) {
+  let key = match keyed {
     Ok(k) => k,
     Err(why) => {
       return Err("failed to decrypt identity file: " + why);
     },
   };
-  return match (decrypt_all(t, key)) {
+  return match decrypt_all(t, key) {
     Ok(plain) => Ok(plain),
     Err(why) => Err("failed to read identities file: " + why),
   };
@@ -783,7 +783,7 @@ function open_encrypted(name: string, b: u8[]): Result[keys.Identity[], string] 
 
 // age's ErrIncorrectIdentity: the identity is not for this stanza.
 function incorrect(u: format.Unwrapped): bool {
-  return match (u) {
+  return match u {
     format.Incorrect => true,
     _ => false,
   };
@@ -791,7 +791,7 @@ function incorrect(u: format.Unwrapped): bool {
 
 // One stanza with an identity that has its key in memory.
 function unwrap_stanza(id: keys.Identity, st: format.Stanza): format.Unwrapped {
-  return match (id) {
+  return match id {
     keys.X25519Id(k) => format.unwrap(st, k.scalar, k.public),
     keys.HybridId(k) => format.unwrap_hybrid(st, k),
     keys.SshId(s) => ssh.unwrap(st, s),
@@ -802,7 +802,7 @@ function unwrap_stanza(id: keys.Identity, st: format.Stanza): format.Unwrapped {
 // The identities of an identity file that a passphrase encrypts, on the
 // stanzas. age's EncryptedIdentity.Unwrap.
 function unwrap_encrypted(name: string, b: u8[], h: format.Header): format.Unwrapped {
-  let ids = match (open_encrypted(name, b)) {
+  let ids = match open_encrypted(name, b) {
     Ok(ids) => ids,
     Err(why) => {
       return format.Invalid(why);
@@ -810,7 +810,7 @@ function unwrap_encrypted(name: string, b: u8[], h: format.Header): format.Unwra
   };
   for inner in ids {
     let got = unwrap_with(inner, h);
-    if (!incorrect(got)) {
+    if !incorrect(got) {
       return got;
     }
   }
@@ -821,7 +821,7 @@ function unwrap_encrypted(name: string, b: u8[], h: format.Header): format.Unwra
 // age's multiUnwrap: the first stanza that the identity unwraps, or the
 // first stanza that is not valid for it.
 function unwrap_with(id: keys.Identity, h: format.Header): format.Unwrapped {
-  match (id) {
+  match id {
     keys.Encrypted(name, b) => {
       return unwrap_encrypted(name, b, h);
     },
@@ -835,7 +835,7 @@ function unwrap_with(id: keys.Identity, h: format.Header): format.Unwrapped {
   }
   for st in h.stanzas {
     let got = unwrap_stanza(id, st);
-    if (!incorrect(got)) {
+    if !incorrect(got) {
       return got;
     }
   }
@@ -844,10 +844,10 @@ function unwrap_with(id: keys.Identity, h: format.Header): format.Unwrapped {
 
 // age's plugin Identity.Unwrap: the plugin gets all of the stanzas.
 function unwrap_plugin(name: string, encoding: string, h: format.Header): format.Unwrapped {
-  return match (plugin.unwrap(name, encoding, h.stanzas)) {
+  return match plugin.unwrap(name, encoding, h.stanzas) {
     plugin.Key(k) => format.FileKey(k),
     plugin.NoMatch => format.Incorrect,
-    plugin.Failed(f) => if (f.missing.len() > 0) {
+    plugin.Failed(f) => if f.missing.len() > 0 {
       format.Missing(f"{name} plugin: {f.msg}", f.missing)
     } else {
       format.Invalid(f"{name} plugin: {f.msg}")
@@ -863,7 +863,7 @@ function missing_hints(name: string): string[] {
 // age's EncryptedSSHIdentity.Unwrap: a passphrase only when a stanza is for
 // this key.
 function unwrap_encrypted_ssh(name: string, b: u8[], public: ssh.Public, h: format.Header): format.Unwrapped {
-  match (ssh.encrypted_match(h.stanzas, public)) {
+  match ssh.encrypted_match(h.stanzas, public) {
     Ok(true) => {},
     Ok(false) => {
       return format.Incorrect;
@@ -872,7 +872,7 @@ function unwrap_encrypted_ssh(name: string, b: u8[], public: ssh.Public, h: form
       return format.Invalid(why);
     }
   }
-  return match (decrypted_ssh(name, b, public)) {
+  return match decrypted_ssh(name, b, public) {
     Ok(id) => unwrap_with(keys.SshId(id), h),
     Err(why) => format.Invalid(why),
   };
@@ -880,13 +880,13 @@ function unwrap_encrypted_ssh(name: string, b: u8[], public: ssh.Public, h: form
 
 // The identity of an SSH key file after its passphrase decrypts it.
 function decrypted_ssh(name: string, b: u8[], public: ssh.Public): Result[ssh.Identity, string] {
-  let pass = match (secret(f"Enter passphrase for {q(name)}:")) {
+  let pass = match secret(f"Enter passphrase for {q(name)}:") {
     Ok(p) => p,
     Err(why) => {
       return Err(f"failed to obtain passphrase: could not read passphrase for {q(name)}: {why}");
     },
   };
-  let key = match (ssh.decrypt_private(b, pass)) {
+  let key = match ssh.decrypt_private(b, pass) {
     ssh.Key(k) => k,
     ssh.Bad(why) => {
       return Err("failed to decrypt SSH key file: " + why);
@@ -898,10 +898,10 @@ function decrypted_ssh(name: string, b: u8[], public: ssh.Public): Result[ssh.Id
       return Err("failed to decrypt SSH key file: ssh: this private key is passphrase protected");
     },
   };
-  if (!ssh.same_public(key, public)) {
+  if !ssh.same_public(key, public) {
     return Err("mismatched private and public SSH key");
   }
-  return match (ssh.identity_of(key)) {
+  return match ssh.identity_of(key) {
     Ok(id) => Ok(id),
     Err(why) => Err("invalid SSH key: " + why),
   };
@@ -911,7 +911,7 @@ const PASSPHRASE_AND_IDENTITIES: string = "file is passphrase-encrypted but iden
 
 // The file key of an unwrap, or age's message.
 function key_or_fatal(u: format.Unwrapped): Result[u8[], cli.Fatal] {
-  return match (u) {
+  return match u {
     format.FileKey(k) => Ok(k),
     format.Incorrect => Err(cli.fatal(NO_MATCH)),
     format.Invalid(why) => Err(cli.fatal(why)),
@@ -921,7 +921,7 @@ function key_or_fatal(u: format.Unwrapped): Result[u8[], cli.Fatal] {
 
 // age's native identities: the keys that age tries before the others.
 function native(id: keys.Identity): bool {
-  return match (id) {
+  return match id {
     keys.X25519Id(_) | keys.HybridId(_) => true,
     _ => false,
   };
@@ -933,7 +933,7 @@ function in_age_order(ids: keys.Identity[]): keys.Identity[] {
   let first: keys.Identity[] = [];
   let rest: keys.Identity[] = [];
   for id in ids {
-    if (native(id)) {
+    if native(id) {
       first = first.append(id);
     } else {
       rest = rest.append(id);
@@ -946,23 +946,23 @@ function in_age_order(ids: keys.Identity[]): keys.Identity[] {
 // With no -i, age asks for a passphrase. After the identities of -i, age's
 // rejectScryptIdentity refuses a file that a passphrase encrypts.
 function file_key_of(h: format.Header, ids: keys.Identity[], flagged: bool): Result[u8[], cli.Fatal] {
-  if (!flagged) {
+  if !flagged {
     let u = lazy_scrypt(h, "Enter passphrase:");
-    if (incorrect(u)) {
+    if incorrect(u) {
       return Err(cli.Fatal { msg: "the file is not passphrase-encrypted, identities are required", hints: ["specify identities with -i/--identity or -j to decrypt this file"] });
     }
     return key_or_fatal(u);
   }
-  if (scrypt_not_alone(h)) {
+  if scrypt_not_alone(h) {
     return Err(cli.fatal(SCRYPT_ALONE));
   }
   for id in in_age_order(ids) {
     let got = unwrap_with(id, h);
-    if (!incorrect(got)) {
+    if !incorrect(got) {
       return key_or_fatal(got);
     }
   }
-  if (scrypt_file(h)) {
+  if scrypt_file(h) {
     return Err(cli.Fatal { msg: PASSPHRASE_AND_IDENTITIES, hints: ["remove all -i/--identity/-j flags to decrypt passphrase-encrypted files"] });
   }
   return Err(cli.fatal(NO_MATCH));
@@ -971,38 +971,38 @@ function file_key_of(h: format.Header, ids: keys.Identity[], flagged: bool): Res
 // The header and the input after it, or age's message.
 function read_header(own input: source.Raw): (source.Src, Result[format.Header, cli.Fatal]) {
   let (raw, head) = source.raw_peek(input, MANGLED_CRLF.len());
-  if (text.equals(head, MANGLED_CRLF) || head == MANGLED_UTF16) {
+  if text.equals(head, MANGLED_CRLF) || head == MANGLED_UTF16 {
     return (source.plain(raw), Err(cli.Fatal { msg: "invalid header intro", hints: ["it looks like this file was corrupted by PowerShell redirection", "consider using -o or -a to encrypt files in PowerShell"] }));
   }
   let (t, parsed) = format.parse(source.start(raw));
-  return match (parsed) {
+  return match parsed {
     Ok(h) => (t, Ok(h)),
     Err(why) => (t, Err(cli.fatal("failed to read header: " + why))),
   };
 }
 
 function decrypt(o: cli.Opts, own input: source.Raw, stdin_used: bool): Option[cli.Fatal] {
-  let ids = match (identities(o, stdin_used)) {
+  let ids = match identities(o, stdin_used) {
     Ok(ids) => ids,
     Err(f) => {
       return Some(f);
     },
   };
   let (s, parsed) = read_header(input);
-  let h = match (parsed) {
+  let h = match parsed {
     Ok(h) => h,
     Err(f) => {
       return Some(f);
     },
   };
-  let file_key = match (file_key_of(h, ids, o.identities.len() + o.plugins.len() > 0)) {
+  let file_key = match file_key_of(h, ids, o.identities.len() + o.plugins.len() > 0) {
     Ok(k) => k,
     Err(f) => {
       return Some(f);
     },
   };
   let (t, keyed) = payload_key_of(s, h, file_key);
-  let key = match (keyed) {
+  let key = match keyed {
     Ok(k) => k,
     Err(why) => {
       return Some(cli.fatal(why));
@@ -1013,7 +1013,7 @@ function decrypt(o: cli.Opts, own input: source.Raw, stdin_used: bool): Option[c
     sink_abort(out);
     return Some(cli.fatal(why));
   }
-  if (checks_text(o) && !printable(out.held)) {
+  if checks_text(o) && !printable(out.held) {
     return Some(cli.Fatal { msg: "refusing to output binary to the terminal", hints: ["force anyway with \"-o -\""] });
   }
   return sink_finish(out).map((why: string) => cli.fatal(why));
@@ -1023,7 +1023,7 @@ function decrypt(o: cli.Opts, own input: source.Raw, stdin_used: bool): Option[c
 // that it is text, and any output when the input is the terminal too, so
 // that it does not mix with a prompt.
 function holds_for_terminal(o: cli.Opts, stdin_used: bool): bool {
-  if (o.output != "" && o.output != "-" || !stdout().isatty()) {
+  if o.output != "" && o.output != "-" || !stdout().isatty() {
     return false;
   }
   return o.decrypt && o.output == "" || stdin_used && stdin().isatty();
@@ -1039,10 +1039,10 @@ function checks_text(o: cli.Opts): bool {
 function buffer_terminal(): Result[source.Raw, cli.Fatal] {
   let end = (source.ARMOR_FOOTER + "\n").as_bytes();
   let buf: u8[] = [];
-  while (!contains(buf, end)) {
-    match (stdin().read_chunk_bytes(512)) {
+  while !contains(buf, end) {
+    match stdin().read_chunk_bytes(512) {
       Ok(b) => {
-        if (b.len() == 0) {
+        if b.len() == 0 {
           break;
         }
         buf = buf.concat(b);
@@ -1057,12 +1057,12 @@ function buffer_terminal(): Result[source.Raw, cli.Fatal] {
 
 function contains(b: [u8], p: [u8]): bool {
   let i = 0;
-  while (i + p.len() <= b.len()) {
+  while i + p.len() <= b.len() {
     let j = 0;
-    while (j < p.len() && b[i + j] == p[j]) {
+    while j < p.len() && b[i + j] == p[j] {
       j += 1;
     }
-    if (j == p.len()) {
+    if j == p.len() {
       return true;
     }
     i += 1;
@@ -1075,7 +1075,7 @@ struct Plain { bytes: u8[], ended: bool }
 
 function read_plain(own s: source.Src): (source.Src, Result[Plain, string]) {
   let (t, chunk, f) = source.read_full(s, format.CHUNK);
-  return match (f) {
+  return match f {
     None => (t, Ok(Plain { bytes: chunk, ended: false })),
     Some(source.Eof) | Some(source.Short) => (t, Ok(Plain { bytes: chunk, ended: true })),
     Some(e) => (t, Err(e.message())),
@@ -1090,23 +1090,23 @@ function encrypt_stream(own s: source.Src, own out: Sink, key: chacha20poly1305.
   let index = 0i64;
   let (t, first) = read_plain(s);
   s = t;
-  let cur = match (first) {
+  let cur = match first {
     Ok(p) => p,
     Err(why) => { return (out, Some(why)); },
   };
   loop {
     let next = Plain { bytes: [], ended: true };
-    if (!cur.ended) {
+    if !cur.ended {
       let (u, r) = read_plain(s);
       s = u;
-      next = match (r) {
+      next = match r {
         Ok(p) => p,
         Err(why) => { return (out, Some(why)); },
       };
     }
     let last = cur.ended || next.bytes.len() == 0;
     let n = cur.bytes.len();
-    let sealed = match (format.seal_chunk(key, index, last, cur.bytes.concat(TAG_ROOM), n)) {
+    let sealed = match format.seal_chunk(key, index, last, cur.bytes.concat(TAG_ROOM), n) {
       Ok(b) => b,
       Err(e) => {
         return (out, Some(e.message()));
@@ -1114,7 +1114,7 @@ function encrypt_stream(own s: source.Src, own out: Sink, key: chacha20poly1305.
     };
     __ct_public(sealed);
     out = sink_write(out, sealed);
-    if (out.fail.is_some() || last) {
+    if out.fail.is_some() || last {
       let why = out.fail;
       return (out, why);
     }
@@ -1128,7 +1128,7 @@ function encrypt_stream(own s: source.Src, own out: Sink, key: chacha20poly1305.
 struct Wrapped { stanzas: format.Stanza[], labels: string[] }
 
 function wrapped_one(st: Result[format.Stanza, string], labels: string[]): Result[Wrapped, cli.Fatal] {
-  return match (st) {
+  return match st {
     Ok(s) => Ok(Wrapped { stanzas: [s], labels: labels }),
     Err(why) => Err(cli.fatal(why)),
   };
@@ -1138,7 +1138,7 @@ function sorted(labels: string[]): string[] {
   let out = labels;
   for i in 1..out.len() {
     let j = i;
-    while (j > 0 && out[j - 1] > out[j]) {
+    while j > 0 && out[j - 1] > out[j] {
       let t = out[j];
       out = out.with(j, out[j - 1]).with(j - 1, t);
       j -= 1;
@@ -1148,14 +1148,14 @@ function sorted(labels: string[]): string[] {
 }
 
 function wrap_to(file_key: [u8], r: keys.Recipient): Result[Wrapped, cli.Fatal] {
-  match (r) {
+  match r {
     keys.TagTo(k) => {
       return wrapped_one(tag.wrap_random(file_key, k), tag.labels(k));
     },
     keys.PluginTo(name, encoding, identity) => {
-      return match (plugin.wrap(name, encoding, identity, file_key)) {
+      return match plugin.wrap(name, encoding, identity, file_key) {
         Ok(w) => Ok(Wrapped { stanzas: w.stanzas, labels: sorted(w.labels.unwrap_or([])) }),
-        Err(f) => Err(cli.Fatal { msg: f"{name} plugin: {f.msg}", hints: if (f.missing.len() > 0) { missing_hints(f.missing) } else { [] } }),
+        Err(f) => Err(cli.Fatal { msg: f"{name} plugin: {f.msg}", hints: if f.missing.len() > 0 { missing_hints(f.missing) } else { [] } }),
       };
     },
     keys.HybridTo(_) => {
@@ -1172,7 +1172,7 @@ function wrap_to(file_key: [u8], r: keys.Recipient): Result[Wrapped, cli.Fatal] 
 
 // The stanza that wraps the file key to a recipient of age itself.
 function wrap_native(file_key: [u8], r: keys.Recipient): Result[format.Stanza, string] {
-  match (r) {
+  match r {
     keys.X25519To(public) => {
       let ephemeral = rand.bytes(32);
       __ct_secret(ephemeral);
@@ -1199,11 +1199,11 @@ function wrap_native(file_key: [u8], r: keys.Recipient): Result[format.Stanza, s
 }
 
 function same_labels(a: string[], b: string[]): bool {
-  if (a.len() != b.len()) {
+  if a.len() != b.len() {
     return false;
   }
   for i in 0..a.len() {
-    if (a[i] != b[i]) {
+    if a[i] != b[i] {
       return false;
     }
   }
@@ -1212,7 +1212,7 @@ function same_labels(a: string[], b: string[]): bool {
 
 function has_label(labels: string[], label: string): bool {
   for l in labels {
-    if (l == label) {
+    if l == label {
       return true;
     }
   }
@@ -1230,7 +1230,7 @@ function quoted_list(labels: string[]): string {
 
 // age's incompatibleLabelsError.
 function incompatible(a: string[], b: string[]): string {
-  if (has_label(a, "postquantum") != has_label(b, "postquantum")) {
+  if has_label(a, "postquantum") != has_label(b, "postquantum") {
     return "incompatible recipients: can't mix post-quantum and classic recipients, or the file would be vulnerable to quantum computers";
   }
   return f"incompatible recipients: {quoted_list(a)} and {quoted_list(b)} can't be mixed";
@@ -1245,15 +1245,15 @@ function seal_header(rs: keys.Recipient[], nonce: [u8]): Result[(format.Header, 
   let stanzas: format.Stanza[] = [];
   let labels: string[] = [];
   for i in 0..rs.len() {
-    let w = match (wrap_to(file_key, rs[i])) {
+    let w = match wrap_to(file_key, rs[i]) {
       Ok(w) => w,
       Err(f) => {
         return Err(cli.Fatal { ...f, msg: f"failed to wrap key for recipient #{i}: {f.msg}" });
       },
     };
-    if (i == 0) {
+    if i == 0 {
       labels = w.labels;
-    } else if (!same_labels(labels, w.labels)) {
+    } else if !same_labels(labels, w.labels) {
       return Err(cli.fatal(incompatible(labels, w.labels)));
     }
     stanzas = stanzas.concat(w.stanzas);
@@ -1263,7 +1263,7 @@ function seal_header(rs: keys.Recipient[], nonce: [u8]): Result[(format.Header, 
   __ct_public(mac);
   let key = format.payload_key(file_key, nonce);
   crypto.erase(file_key);
-  return match (key) {
+  return match key {
     Ok(k) => Ok((format.Header { ...unsigned, mac: mac }, k)),
     Err(e) => Err(cli.fatal(e.message())),
   };
@@ -1283,14 +1283,14 @@ function start_output(o: cli.Opts, h: format.Header, nonce: [u8], stdin_used: bo
 }
 
 function encrypt(o: cli.Opts, own input: source.Raw, stdin_used: bool): Option[cli.Fatal] {
-  let rs = match (recipients(o, stdin_used)) {
+  let rs = match recipients(o, stdin_used) {
     Ok(rs) => rs,
     Err(f) => {
       return Some(f);
     },
   };
   let nonce = rand.bytes(16);
-  let (h, key) = match (seal_header(rs, nonce)) {
+  let (h, key) = match seal_header(rs, nonce) {
     Ok(hk) => hk,
     Err(f) => { return Some(f); },
   };
@@ -1308,7 +1308,7 @@ function encrypt(o: cli.Opts, own input: source.Raw, stdin_used: bool): Option[c
 }
 
 function finish(failed: Option[cli.Fatal]): i32 {
-  return match (failed) {
+  return match failed {
     Some(f) => report(f),
     None => 0,
   };
@@ -1316,10 +1316,10 @@ function finish(failed: Option[cli.Fatal]): i32 {
 
 // The input file, or the standard input for "" and "-".
 function open_input(name: string): Result[source.Raw, cli.Fatal] {
-  if (name == "" || name == "-") {
+  if name == "" || name == "-" {
     return Ok(source.open_raw(stdin(), STDIN_NAME));
   }
-  return match (open_reader(name)) {
+  return match open_reader(name) {
     Ok(r) => Ok(source.open_raw(r, name)),
     Err(e) => Err(cli.fatal(f"failed to open input file {q(name)}: open {name}: {text.errno_text(e)}")),
   };
@@ -1327,7 +1327,7 @@ function open_input(name: string): Result[source.Raw, cli.Fatal] {
 
 // age refuses to write a binary file to a terminal unless "-o -" asks for it.
 function terminal_refusal(o: cli.Opts): Option[cli.Fatal] {
-  if (o.output != "" || o.decrypt || o.armor || !stdout().isatty()) {
+  if o.output != "" || o.decrypt || o.armor || !stdout().isatty() {
     return None;
   }
   return Some(cli.Fatal { msg: "refusing to output binary to the terminal", hints: ["did you mean to use -a/--armor?", "force anyway with \"-o -\""] });
@@ -1336,11 +1336,11 @@ function terminal_refusal(o: cli.Opts): Option[cli.Fatal] {
 // The check of a decryption to a terminal: valid UTF-8 with no control
 // character other than "\n", "\r" and "\t" (Go's unicode.IsControl).
 function printable(b: [u8]): bool {
-  if (!text.valid_utf8(b)) {
+  if !text.valid_utf8(b) {
     return false;
   }
   for i in 0..b.len() {
-    if (control_at(b, i)) {
+    if control_at(b, i) {
       return false;
     }
   }
@@ -1360,11 +1360,11 @@ function warn_duplicates(values: string[], what: string): () {
   for i in 0..values.len() {
     let earlier = 0;
     for j in 0..i {
-      if (values[j] == values[i]) {
+      if values[j] == values[i] {
         earlier += 1;
       }
     }
-    if (earlier == 1) {
+    if earlier == 1 {
       eprint(f"age: warning: duplicate {what} {q(values[i])}");
     }
   }
@@ -1372,10 +1372,10 @@ function warn_duplicates(values: string[], what: string): () {
 
 // Go's filepath.Abs.
 function abs_path(name: string): string {
-  if (path.is_absolute(name)) {
+  if path.is_absolute(name) {
     return path.clean(name);
   }
-  return match (workdir.current()) {
+  return match workdir.current() {
     Ok(dir) => path.clean(dir + "/" + name),
     Err(_) => name,
   };
@@ -1384,21 +1384,21 @@ function abs_path(name: string): string {
 // age refuses an output file that is an input file, an identity file or a
 // recipients file, by its path or by its device and inode.
 function same_file_refusal(o: cli.Opts, input: string): Option[cli.Fatal] {
-  if (o.output == "" || o.output == "-") {
+  if o.output == "" || o.output == "-" {
     return None;
   }
   let in_use = o.identities.concat(o.recipient_files);
-  if (input != "" && input != "-") {
+  if input != "" && input != "-" {
     in_use = in_use.append(input);
   }
   let out = abs_path(o.output);
   let out_stat = stat(o.output);
   for f in in_use {
-    let same = abs_path(f) == out || match ((out_stat, stat(f))) {
+    let same = abs_path(f) == out || match (out_stat, stat(f)) {
       (Ok(a), Ok(b)) => a.dev == b.dev && a.ino == b.ino,
       _ => false,
     };
-    if (same) {
+    if same {
       return Some(cli.fatal(f"input and output file are the same: {q(o.output)}"));
     }
   }
@@ -1412,15 +1412,15 @@ function run(argv: string[], o: cli.Opts): i32 {
   warn_duplicates(o.recipients, "recipient");
   warn_duplicates(o.recipient_files, "recipients file");
   warn_duplicates(o.identities, "identity file");
-  let name = if (o.inputs.len() > 0) { o.inputs[0] } else { "" };
-  let input = match (open_input(name)) {
+  let name = if o.inputs.len() > 0 { o.inputs[0] } else { "" };
+  let input = match open_input(name) {
     Ok(raw) => raw,
     Err(f) => {
       return report(f);
     },
   };
-  if (o.decrypt && (name == "" || name == "-") && stdin().isatty()) {
-    input = match (buffer_terminal()) {
+  if o.decrypt && (name == "" || name == "-") && stdin().isatty() {
+    input = match buffer_terminal() {
       Ok(raw) => raw,
       Err(f) => {
         return report(f);
@@ -1434,7 +1434,7 @@ function run(argv: string[], o: cli.Opts): i32 {
     return report(f);
   }
   let stdin_used = name == "" || name == "-";
-  if (o.decrypt) {
+  if o.decrypt {
     return finish(decrypt(o, input, stdin_used));
   }
   return finish(encrypt(o, input, stdin_used));
@@ -1442,11 +1442,11 @@ function run(argv: string[], o: cli.Opts): i32 {
 
 function main(): i32 {
   let argv = args();
-  if (argv.len() == 1) {
+  if argv.len() == 1 {
     eprint(cli.USAGE.join("\n"));
     return 1;
   }
-  match (cli.parse(array.slice(argv, 1, argv.len()))) {
+  match cli.parse(array.slice(argv, 1, argv.len())) {
     cli.Help => {
       eprint(cli.USAGE.join("\n"));
       return 0;
@@ -1457,7 +1457,7 @@ function main(): i32 {
       return 2;
     },
     cli.Run(o) => {
-      if (o.version) {
+      if o.version {
         print("v1.3.2");
         return 0;
       }

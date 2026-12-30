@@ -89,7 +89,7 @@ a wildcard `_` arm acknowledges the gap.
 
 ```fern
 function describe(s: Shape): string {
-    match (s) {
+    match s {
         Circle(_) => { return "round"; },
     }
 }

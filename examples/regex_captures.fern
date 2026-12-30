@@ -26,20 +26,20 @@ function main(): i32 {
   let ms = group_text(m, "ms").parse[i32]().unwrap_or(0);  // 15
 
   // `${name}` template substitution: swap each `k=v` pair to `v=k`.
-  let swapped = match (compiled("(?<k>\\w+)=(?<v>\\d+)").replace_all_groups("a=1 b=2", "${v}=${k}")) { Ok(text) => text, Err(e) => { eprint(e.to_string()); return 98; } };
+  let swapped = match compiled("(?<k>\\w+)=(?<v>\\d+)").replace_all_groups("a=1 b=2", "${v}=${k}") { Ok(text) => text, Err(e) => { eprint(e.to_string()); return 98; } };
 
   // A whole-token scan: four fields in the log line.
   let fields = compiled("\\S+").count(line);  // 4
 
   let result = status + ms + fields;
-  if (group_text(m, "method") == "GET" && m.group_index("path").unwrap_or(0) == 2 && swapped == "1=a 2=b") {
+  if group_text(m, "method") == "GET" && m.group_index("path").unwrap_or(0) == 2 && swapped == "1=a 2=b" {
     return result;
   }
   return 0;
 }
 
 function compiled(pat: string): regex.Regex {
-  match (regex.compile(pat)) {
+  match regex.compile(pat) {
     Ok(re) => {
       return re;
     },
@@ -51,7 +51,7 @@ function compiled(pat: string): regex.Regex {
 }
 
 function group_text(m: regex.Captures, name: string): string {
-  match (m.group_named(name)) {
+  match m.group_named(name) {
     Ok(Some(value)) => {
       return value;
     },

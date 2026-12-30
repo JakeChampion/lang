@@ -8,11 +8,11 @@ function unary_case(start: i32, run: i32, limit: i32, extent: i32): bool {
   let byte = stop / 8;
   input = input.with(byte, input[byte] & ~(1u8 << (stop & 7) as u8));
   let result = bits.unary(input, start as i64, (start + extent) as i64, limit);
-  if (run <= limit && extent > run) {
-    return match (result) { Ok((at, count)) => at == (stop + 1) as i64 && count == run as u32, _ => false };
+  if run <= limit && extent > run {
+    return match result { Ok((at, count)) => at == (stop + 1) as i64 && count == run as u32, _ => false };
   }
-  let expected = if (run > limit && extent > limit) { pcm.Header } else { pcm.Truncated };
-  return match (result) { Err(error) => error == expected, _ => false };
+  let expected = if run > limit && extent > limit { pcm.Header } else { pcm.Truncated };
+  return match result { Err(error) => error == expected, _ => false };
 }
 
 function unary_boundaries(): test.TestOutcome {
@@ -20,7 +20,7 @@ function unary_boundaries(): test.TestOutcome {
     for run in 0..35 {
       for limit in [0, 1, 7, 15, 16, 31, 32] {
         for extent in [0, run, run + 1] {
-          if (!unary_case(start, run, limit, extent)) {
+          if !unary_case(start, run, limit, extent) {
             return test.fail("unary boundary");
           }
         }
@@ -34,7 +34,7 @@ function code_case(maximum: u32, width: i32, value: u32, start: i32): bool {
   let extras = (1u64 << width as u64) - maximum as u64 - 1u64;
   let count = width;
   let encoded = value as u64;
-  if (value as u64 < extras) {
+  if value as u64 < extras {
     count -= 1;
   } else {
     let adjusted = value as u64 + extras;
@@ -45,7 +45,7 @@ function code_case(maximum: u32, width: i32, value: u32, start: i32): bool {
   for i in 0..5 {
     input = input.append((word >> (i * 8) as u64) as u8);
   }
-  return match (bits.code(input, start as i64, (start + count) as i64, maximum)) {
+  return match bits.code(input, start as i64, (start + count) as i64, maximum) {
     Ok((at, actual)) => actual == value && at == (start + count) as i64,
     _ => false,
   };
@@ -59,7 +59,7 @@ function coded_widths(): test.TestOutcome {
       let extras = ((1u64 << width as u64) - wide - 1u64) as u32;
       for value in [0u32, extras, maximum / 2u32, maximum] {
         for start in 0..8 {
-          if (!code_case(maximum, width, value, start)) {
+          if !code_case(maximum, width, value, start) {
             return test.fail("bounded code width");
           }
         }

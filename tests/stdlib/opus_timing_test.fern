@@ -29,7 +29,7 @@ function boundaries(): test.TestOutcome {
   let Ok((done, three)) = timing.advance(last, 960) else {
     return test.fail("final packet");
   };
-  if (!valid_boundaries(one, two, three)) {
+  if !valid_boundaries(one, two, three) {
     return test.fail("pre-skip, sample positions, or final trim");
   }
   let Ok(total) = timing.finish(done) else {
@@ -54,7 +54,7 @@ function offsets(): test.TestOutcome {
   let Ok((done, two)) = timing.advance(last, 960) else {
     return test.fail("cropped final packet");
   };
-  if (!same(one, 312, 960, 0i64, 100312i64) || !same(two, 0, 840, 648i64, 100960i64)) {
+  if !same(one, 312, 960, 0i64, 100312i64) || !same(two, 0, 840, 648i64, 100960i64) {
     return test.fail("granule offset changes timestamps without changing pre-skip");
   }
   let Ok(total) = timing.finish(done) else {
@@ -74,11 +74,11 @@ function single_page(): test.TestOutcome {
     let Ok((done, range)) = timing.advance(page, 960) else {
       return test.fail("single packet");
     };
-    let expected = if (granule == 500i64) { 188i64 } else { 648i64 };
+    let expected = if granule == 500i64 { 188i64 } else { 648i64 };
     let Ok(total) = timing.finish(done) else {
       return test.fail("single page count");
     };
-    if ((range.end - range.start) as i64 != expected || total != expected) {
+    if (range.end - range.start) as i64 != expected || total != expected {
       return test.fail("single page initial granule and final trim");
     }
   }
@@ -122,7 +122,7 @@ function overflow(): test.TestOutcome {
   let Ok((next, range)) = timing.advance(page, 960) else {
     return test.fail("last representable packet");
   };
-  if (range.granule != 9223372036854774847i64) {
+  if range.granule != 9223372036854774847i64 {
     return test.fail("large granule stays exact");
   }
   if let Err(pcm.Limit) = timing.page(next, 9223372036854775807i64, 960i64, false) {} else {

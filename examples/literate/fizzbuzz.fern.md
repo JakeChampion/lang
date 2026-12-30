@@ -68,12 +68,12 @@ indentation:
 
 ```fern
 <<classify one number>>=
-if (divisible(i, 15)) {
+if divisible(i, 15) {
   putchar(b'F');
   putchar(b'B');
-} else if (divisible(i, 3)) {
+} else if divisible(i, 3) {
   putchar(b'F');
-} else if (divisible(i, 5)) {
+} else if divisible(i, 5) {
   putchar(b'B');
 } else {
   putchar(b'.');

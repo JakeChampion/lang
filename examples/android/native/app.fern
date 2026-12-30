@@ -24,21 +24,21 @@ function app_main(ctx: usize): usize {
 }
 
 function elapsed_ms(s: App): i64 {
-  if (!s.running) {
+  if !s.running {
     return s.before_ms;
   }
   return s.before_ms + (clock.monotonic_nanos() - s.started_ns) / 1000000i64;
 }
 
 function timeout(s: App): i32 {
-  if (s.running && s.window != 0 as usize) {
+  if s.running && s.window != 0 as usize {
     return face.next_change_ms(elapsed_ms(s));
   }
   return -1;
 }
 
 function step(s: App, e: android.Event): App {
-  match (e) {
+  match e {
     android.WindowCreated(w) => {
       log.info("stopwatch: window " + w.width().to_string() + "x" + w.height().to_string());
       return draw(App { ...s, window: w.ptr });
@@ -53,13 +53,13 @@ function step(s: App, e: android.Event): App {
       return App { ...s, window: 0 as usize };
     },
     android.Touch(action, _, _) => {
-      if (action == 0) {
+      if action == 0 {
         return draw(toggle(s));
       }
       return s;
     },
     android.Key(code, action) => {
-      if (code == 4 && action == 1) {
+      if code == 4 && action == 1 {
         android.finish(s.ctx);
       }
       return s;
@@ -74,7 +74,7 @@ function step(s: App, e: android.Event): App {
 }
 
 function toggle(s: App): App {
-  if (s.running) {
+  if s.running {
     let paused = App { ...s, before_ms: elapsed_ms(s), running: false };
     android.keep_screen_on(s.ctx, false);
     log.info("stopwatch: paused at " + paused.before_ms.to_string() + " ms");
@@ -86,17 +86,17 @@ function toggle(s: App): App {
 }
 
 function draw(s: App): App {
-  if (s.window == 0 as usize) {
+  if s.window == 0 as usize {
     return s;
   }
   let w: android.Window = android.Window { ptr: s.window };
   let f: android.Frame = w.lock();
-  if (f.width == 0) {
+  if f.width == 0 {
     return s;
   }
   f.fill(0, 0, f.width, f.height, android.rgb(0, 0, 0));
   let color: i32 = android.rgb(110, 110, 110);
-  if (s.running) {
+  if s.running {
     color = android.rgb(80, 200, 120);
   }
   for r in face.face_rects(elapsed_ms(s), f.width, f.height) {

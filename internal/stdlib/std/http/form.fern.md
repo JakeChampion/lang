@@ -92,9 +92,9 @@ pub enum FormError {
 ```fern
 <<4 pub function (e: FormError) message(): string>>=
 pub function (e: FormError) message(): string {
-  match (e) {
+  match e {
     NotAForm(ct) => {
-      if (ct.len() == 0) {
+      if ct.len() == 0 {
         return "expected a Content-Type of application/x-www-form-urlencoded";
       }
       return "expected application/x-www-form-urlencoded, got " + ct;
@@ -120,9 +120,9 @@ impl cmp.Display for FormError {}
 
 impl http.ToResponse for FormError {
   function (self: FormError) to_response(): HttpResponse {
-    match (self) {
+    match self {
       NotAForm(ct) => {
-        if (ct.len() == 0) {
+        if ct.len() == 0 {
           return http.problem(415, "", "expected a Content-Type of application/x-www-form-urlencoded");
         }
         return http.problem(415, "", "expected application/x-www-form-urlencoded, got " + ct);
@@ -141,16 +141,16 @@ impl http.ToResponse for FormError {
 <<6 pub function parse(req: HttpRequest): Result[Form, FormError]>>=
 pub function parse(req: HttpRequest): Result[Form, FormError] {
   let ct = "";
-  match (req.headers.get("content-type")) {
+  match req.headers.get("content-type") {
     Some(v) => {
       ct = v;
     },
     None => {}
   }
-  if (!__is_form(ct)) {
+  if !__is_form(ct) {
     return Err(NotAForm(ct));
   }
-  match (req.body_text()) {
+  match req.body_text() {
     Ok(text) => {
       return Ok(Form { fields: url.query_parse(text) });
     },
@@ -179,9 +179,9 @@ function __is_form(ct: string): bool {
 ```fern
 <<8 pub function (f: Form) get(name: string): Option[string]>>=
 pub function (f: Form) get(name: string): Option[string] {
-  match (f.fields.get(name)) {
+  match f.fields.get(name) {
     Some(vs) => {
-      if (vs.len() == 0) {
+      if vs.len() == 0 {
         return None;
       }
       return Some(vs[0]);
@@ -193,7 +193,7 @@ pub function (f: Form) get(name: string): Option[string] {
 }
 
 pub function (f: Form) get_all(name: string): string[] {
-  match (f.fields.get(name)) {
+  match f.fields.get(name) {
     Some(vs) => {
       return vs;
     },
@@ -204,7 +204,7 @@ pub function (f: Form) get_all(name: string): string[] {
 }
 
 pub function (f: Form) has(name: string): bool {
-  match (f.fields.get(name)) {
+  match f.fields.get(name) {
     Some(vs) => {
       return true;
     },

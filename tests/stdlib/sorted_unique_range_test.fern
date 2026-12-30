@@ -13,12 +13,12 @@ function test_in_range_f64_inclusive_hi(): test.TestOutcome {
 }
 
 function test_in_range_f64_below(): test.TestOutcome {
-  match (test.assert_in_range(0.5, 1.0, 3.0)) {
+  match test.assert_in_range(0.5, 1.0, 3.0) {
     Pass => {
       return test.fail("expected below-range fail");
     },
     Fail(msg) => {
-      if (!msg.contains("lower bound")) {
+      if !msg.contains("lower bound") {
         return test.fail("expected 'lower bound' in failure: " + msg);
       }
       return test.pass();
@@ -27,12 +27,12 @@ function test_in_range_f64_below(): test.TestOutcome {
 }
 
 function test_in_range_f64_above(): test.TestOutcome {
-  match (test.assert_in_range(3.5, 1.0, 3.0)) {
+  match test.assert_in_range(3.5, 1.0, 3.0) {
     Pass => {
       return test.fail("expected above-range fail");
     },
     Fail(msg) => {
-      if (!msg.contains("upper bound")) {
+      if !msg.contains("upper bound") {
         return test.fail("expected 'upper bound' in failure: " + msg);
       }
       return test.pass();
@@ -43,7 +43,7 @@ function test_in_range_f64_above(): test.TestOutcome {
 function test_in_range_f64_nan_fails(): test.TestOutcome {
   let z: f64 = 0.0;
   let nan = z / z;
-  match (test.assert_in_range(nan, 0.0, 1.0)) {
+  match test.assert_in_range(nan, 0.0, 1.0) {
     Pass => {
       return test.fail("NaN should fail range check");
     },
@@ -71,12 +71,12 @@ function test_sorted_i32_equal_runs(): test.TestOutcome {
 }
 
 function test_sorted_i32_inversion(): test.TestOutcome {
-  match (test.assert_sorted_asc([1, 3, 2, 4])) {
+  match test.assert_sorted_asc([1, 3, 2, 4]) {
     Pass => {
       return test.fail("inversion missed");
     },
     Fail(msg) => {
-      if (!msg.contains("index 2")) {
+      if !msg.contains("index 2") {
         return test.fail("expected 'index 2': " + msg);
       }
       return test.pass();
@@ -89,7 +89,7 @@ function test_sorted_string_pass(): test.TestOutcome {
 }
 
 function test_sorted_string_inversion(): test.TestOutcome {
-  match (test.assert_sorted_asc(["b", "a"])) {
+  match test.assert_sorted_asc(["b", "a"]) {
     Pass => {
       return test.fail("inversion missed");
     },
@@ -108,12 +108,12 @@ function test_unique_i32_unsorted_input(): test.TestOutcome {
 }
 
 function test_unique_i32_duplicate_fails(): test.TestOutcome {
-  match (test.assert_unique([1, 2, 3, 2, 5])) {
+  match test.assert_unique([1, 2, 3, 2, 5]) {
     Pass => {
       return test.fail("duplicate 2 should fail");
     },
     Fail(msg) => {
-      if (!msg.contains("2")) {
+      if !msg.contains("2") {
         return test.fail("expected duplicate value in failure: " + msg);
       }
       return test.pass();
@@ -126,12 +126,12 @@ function test_unique_string_pass(): test.TestOutcome {
 }
 
 function test_unique_string_duplicate_fails(): test.TestOutcome {
-  match (test.assert_unique(["alpha", "beta", "alpha"])) {
+  match test.assert_unique(["alpha", "beta", "alpha"]) {
     Pass => {
       return test.fail("duplicate alpha should fail");
     },
     Fail(msg) => {
-      if (!msg.contains("alpha")) {
+      if !msg.contains("alpha") {
         return test.fail("expected 'alpha' in failure: " + msg);
       }
       return test.pass();

@@ -8,7 +8,7 @@ import "std/time";
 
 // A new temporary file, which the test removes.
 function file(): string {
-  match (io.temp_file("filetime-test")) {
+  match io.temp_file("filetime-test") {
     Ok(t) => {
       return t.path;
     },
@@ -19,7 +19,7 @@ function file(): string {
 }
 
 function times(path: string): (time.Timestamp, time.Timestamp) {
-  match (stat(path)) {
+  match stat(path) {
     Ok(s) => {
       return (s.accessed(), s.modified());
     },
@@ -75,7 +75,7 @@ function test_changed_and_created(): test.TestOutcome {
   let before = clock.now().sec;
   let created = "stat-error";
   // Read the birth time before the old modification time can lower it on Darwin.
-  match (stat(path)) {
+  match stat(path) {
     Ok(s) => {
       created = "none";
       if let Some(c) = s.created() {

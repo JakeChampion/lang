@@ -7,7 +7,7 @@ function never(): bool {
 }
 
 function error_name(error: quantization.QuantizationError): string {
-  return match (error) {
+  return match error {
     quantization.Shape => "Shape", quantization.Quantizer => "Quantizer",
     quantization.NonFinite => "NonFinite", quantization.Coefficient => "Coefficient",
     quantization.Cancelled => "Cancelled",
@@ -18,7 +18,7 @@ function emit_case(path: string): i32 {
   let Ok(data) = read_file_bytes(path) else {
     return 2;
   };
-  if (data.len() != 576) {
+  if data.len() != 576 {
     return 3;
   }
   let coefficients: f64[] = [];
@@ -31,7 +31,7 @@ function emit_case(path: string): i32 {
     quantizers = quantizers.append(data[512 + i]);
   }
   let line = path;
-  match (quantization.quantize(coefficients, quantizers, never)) {
+  match quantization.quantize(coefficients, quantizers, never) {
     Ok(output) => {
       line += " ok";
       for value in output {
@@ -48,12 +48,12 @@ function emit_case(path: string): i32 {
 
 function main(): i32 {
   let paths = args();
-  if (paths.len() < 2) {
+  if paths.len() < 2 {
     return 1;
   }
   for i in 1..paths.len() {
     let code = emit_case(paths[i]);
-    if (code != 0) {
+    if code != 0 {
       return code;
     }
   }

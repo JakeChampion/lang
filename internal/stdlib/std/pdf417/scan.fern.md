@@ -154,7 +154,7 @@ const STRIDE: i32 = 5;
 struct Axis { first: i32, step: i32, length: i32 }
 
 function axis(m: vision.Mask, vertical: bool, cross: i32): Axis {
-  if (vertical) {
+  if vertical {
     return Axis { first: cross, step: m.width, length: m.height };
   }
   return Axis { first: cross * m.width, step: 1, length: m.width };
@@ -165,7 +165,7 @@ function axis(m: vision.Mask, vertical: bool, cross: i32): Axis {
 function run_end(m: vision.Mask, a: Axis, at: i32): i32 {
   let colour = m.dark[a.first + at * a.step];
   let to = at + 1;
-  while (to < a.length && m.dark[a.first + to * a.step] == colour) {
+  while to < a.length && m.dark[a.first + to * a.step] == colour {
     to += 1;
   }
   return to;
@@ -175,7 +175,7 @@ function run_end(m: vision.Mask, a: Axis, at: i32): i32 {
 function run_start(m: vision.Mask, a: Axis, at: i32): i32 {
   let colour = m.dark[a.first + at * a.step];
   let from = at;
-  while (from > 0 && m.dark[a.first + (from - 1) * a.step] == colour) {
+  while from > 0 && m.dark[a.first + (from - 1) * a.step] == colour {
     from -= 1;
   }
   return from;
@@ -194,7 +194,7 @@ function edges(m: vision.Mask, a: Axis, low: i32, high: i32, reach: i32): (i32[]
   let before = __alloc_i32(NEAR);
   let count = 0;
   let at = low;
-  while (count < NEAR && at > 0 && at > low - reach) {
+  while count < NEAR && at > 0 && at > low - reach {
     at = run_start(m, a, at - 1);
     before = before.with(count, at);
     count += 1;
@@ -206,7 +206,7 @@ function edges(m: vision.Mask, a: Axis, low: i32, high: i32, reach: i32): (i32[]
   out = out.with(count, low).with(count + 1, high);
   let n = count + 2;
   at = high;
-  while (n < count + 2 + NEAR && at < a.length && at < high + reach) {
+  while n < count + 2 + NEAR && at < a.length && at < high + reach {
     at = run_end(m, a, at);
     out = out.with(n, at);
     n += 1;
@@ -218,11 +218,11 @@ function edges(m: vision.Mask, a: Axis, low: i32, high: i32, reach: i32): (i32[]
 // of `e` have the widths of `pattern`. 0.0 when they do not.
 function fits(e: [i32], at: i32, pattern: [i32], modules: i32): f64 {
   let n = pattern.len();
-  if (at < 0 || at + n >= e.len()) {
+  if at < 0 || at + n >= e.len() {
     return 0.0;
   }
   let total = e[at + n] - e[at];
-  if (total * 10 < modules * LEAST_MODULE) {
+  if total * 10 < modules * LEAST_MODULE {
     return 0.0;
   }
   // The difference of a run is half of a module and half of a pixel at
@@ -230,7 +230,7 @@ function fits(e: [i32], at: i32, pattern: [i32], modules: i32): f64 {
   let limit = total + modules;
   for i in 0..n {
     let wide = (e[at + i + 1] - e[at + i]) * modules * 2;
-    if ((wide - pattern[i] * total * 2).abs() > limit) {
+    if (wide - pattern[i] * total * 2).abs() > limit {
       return 0.0;
     }
   }
@@ -243,7 +243,7 @@ function fits(e: [i32], at: i32, pattern: [i32], modules: i32): f64 {
 // of the line of `length` pixels is a quiet zone also, because the side of
 // the picture cuts it.
 function quiet(e: [i32], at: i32, module: f64, length: i32): bool {
-  if (at < 0 || at + 1 >= e.len() || e[at] == 0 || e[at + 1] == length) {
+  if at < 0 || at + 1 >= e.len() || e[at] == 0 || e[at + 1] == length {
     return true;
   }
   return (e[at + 1] - e[at]) as f64 >= 1.5 * module;
@@ -255,15 +255,15 @@ function quiet(e: [i32], at: i32, module: f64, length: i32): bool {
 // the length of the line.
 function pattern_at(e: [i32], i: i32, length: i32): (f64, bool, i32) {
   let wide = e[i + 1] - e[i];
-  let after = if (i + 2 < e.len()) { e[i + 2] - e[i + 1] } else { wide };
-  let before = if (i > 0) { e[i] - e[i - 1] } else { wide };
-  if (after * 3 < wide) {
+  let after = if i + 2 < e.len() { e[i + 2] - e[i + 1] } else { wide };
+  let before = if i > 0 { e[i] - e[i - 1] } else { wide };
+  if after * 3 < wide {
     let (module, stop, way) = forward_at(e, i, length);
-    if (module > 0.0) {
+    if module > 0.0 {
       return (module, stop, way);
     }
   }
-  if (before * 3 < wide) {
+  if before * 3 < wide {
     return backward_at(e, i, length);
   }
   return (0.0, false, 0);
@@ -272,11 +272,11 @@ function pattern_at(e: [i32], i: i32, length: i32): (f64, bool, i32) {
 // As `pattern_at`, for a pattern that starts at the wide bar.
 function forward_at(e: [i32], i: i32, length: i32): (f64, bool, i32) {
   let start = fits(e, i, START, 17);
-  if (start > 0.0 && quiet(e, i - 1, start, length)) {
+  if start > 0.0 && quiet(e, i - 1, start, length) {
     return (start, false, 1);
   }
   let stop = fits(e, i, STOP, 18);
-  if (stop > 0.0 && quiet(e, i + 9, stop, length)) {
+  if stop > 0.0 && quiet(e, i + 9, stop, length) {
     return (stop, true, 1);
   }
   return (0.0, false, 0);
@@ -285,11 +285,11 @@ function forward_at(e: [i32], i: i32, length: i32): (f64, bool, i32) {
 // As `pattern_at`, for a pattern that ends at the wide bar.
 function backward_at(e: [i32], i: i32, length: i32): (f64, bool, i32) {
   let start = fits(e, i - 7, START_BACK, 17);
-  if (start > 0.0 && quiet(e, i + 1, start, length)) {
+  if start > 0.0 && quiet(e, i + 1, start, length) {
     return (start, false, -1);
   }
   let stop = fits(e, i - 8, STOP_BACK, 18);
-  if (stop > 0.0 && quiet(e, i - 9, stop, length)) {
+  if stop > 0.0 && quiet(e, i - 9, stop, length) {
     return (stop, true, -1);
   }
   return (0.0, false, 0);
@@ -310,7 +310,7 @@ The scanner then goes along that line until the pixels are light for 1.5 modules
 const MOST_BARS: i32 = 64;
 
 function dark_at(m: vision.Mask, vertical: bool, along: i32, cross: i32): bool {
-  return if (vertical) { m.at(cross, along) } else { m.at(along, cross) };
+  return if vertical { m.at(cross, along) } else { m.at(along, cross) };
 }
 
 // The first and the last position of the dark run of the line `cross`
@@ -318,11 +318,11 @@ function dark_at(m: vision.Mask, vertical: bool, along: i32, cross: i32): bool {
 // each side of the pixel.
 function run_of(m: vision.Mask, vertical: bool, along: i32, cross: i32, most: i32): (i32, i32) {
   let low = along;
-  while (along - low < most && dark_at(m, vertical, low - 1, cross)) {
+  while along - low < most && dark_at(m, vertical, low - 1, cross) {
     low -= 1;
   }
   let high = along;
-  while (high - along < most && dark_at(m, vertical, high + 1, cross)) {
+  while high - along < most && dark_at(m, vertical, high + 1, cross) {
     high += 1;
   }
   return (low, high);
@@ -337,10 +337,10 @@ function followed(m: vision.Mask, vertical: bool, along: i32, cross: i32, wide: 
   let widths: f64[] = [];
   let at = along;
   let c = cross + step;
-  while (dark_at(m, vertical, at, c)) {
+  while dark_at(m, vertical, at, c) {
     let (low, high) = run_of(m, vertical, at, c, 2 * wide);
     let n = high - low + 1;
-    if (n * 5 < wide * 3 || n * 5 > wide * 8) {
+    if n * 5 < wide * 3 || n * 5 > wide * 8 {
       return (middles, widths);
     }
     middles = middles.append((low + high + 1) as f64 / 2.0);
@@ -384,7 +384,7 @@ function line_of(middles: [f64], used: [bool], first: i32): (f64, f64) {
   let sum_c = 0.0;
   let sum_a = 0.0;
   for i in 0..middles.len() {
-    if (used[i]) {
+    if used[i] {
       n += 1.0;
       sum_c += first as f64 + 0.5 + i as f64;
       sum_a += middles[i];
@@ -395,13 +395,13 @@ function line_of(middles: [f64], used: [bool], first: i32): (f64, f64) {
   let above = 0.0;
   let below = 0.0;
   for i in 0..middles.len() {
-    if (used[i]) {
+    if used[i] {
       let dc = first as f64 + 0.5 + i as f64 - mean_c;
       above += dc * (middles[i] - mean_a);
       below += dc * dc;
     }
   }
-  let b = if (below > 0.0) { above / below } else { 0.0 };
+  let b = if below > 0.0 { above / below } else { 0.0 };
   return (mean_a - b * mean_c, b);
 }
 
@@ -412,8 +412,8 @@ function end_of(m: vision.Mask, vertical: bool, a: f64, b: f64, cross: i32, step
   let c = cross;
   let light = 0;
   let at = cross + step;
-  while (light <= gap && at >= 0 && at < m.width.max(m.height)) {
-    if (dark_at(m, vertical, (a + b * (at as f64 + 0.5)).floor() as i32, at)) {
+  while light <= gap && at >= 0 && at < m.width.max(m.height) {
+    if dark_at(m, vertical, (a + b * (at as f64 + 0.5)).floor() as i32, at) {
       c = at;
       light = 0;
     } else {
@@ -436,7 +436,7 @@ function bar_of(m: vision.Mask, vertical: bool, cross: i32, low: i32, high: i32,
   let gap = (1.5 * module) as i32;
   let first = end_of(m, vertical, a, b, cross - before.len(), -1, gap) as f64;
   let last = end_of(m, vertical, a, b, cross + after.len(), 1, gap) as f64 + 1.0;
-  if (vertical) {
+  if vertical {
     return Bar { stop: stop, vertical: true, way: way, module: module, x0: first, y0: a + b * first, x1: last, y1: a + b * last };
   }
   return Bar { stop: stop, vertical: false, way: way, module: module, x0: a + b * first, y0: first, x1: a + b * last, y1: last };
@@ -449,7 +449,7 @@ function distance(b: Bar, x: f64, y: f64): f64 {
   let dy = b.y1 - b.y0;
   let length = (dx * dx + dy * dy).sqrt();
   let t = ((x - b.x0) * dx + (y - b.y0) * dy) / (length * length);
-  if (t < 0.0 || t > 1.0) {
+  if t < 0.0 || t > 1.0 {
     return -1.0;
   }
   return ((x - b.x0) * dy - (y - b.y0) * dx).abs() / length;
@@ -459,7 +459,7 @@ function distance(b: Bar, x: f64, y: f64): f64 {
 function known(found: [Bar], stop: bool, x: f64, y: f64, wide: f64): bool {
   for b in found {
     let d = distance(b, x, y);
-    if (b.stop == stop && d >= 0.0 && d <= wide) {
+    if b.stop == stop && d >= 0.0 && d <= wide {
       return true;
     }
   }
@@ -483,21 +483,21 @@ function wide_at(m: vision.Mask, a: Axis, at: i32): bool {
 function with_line(own found: Bar[], m: vision.Mask, vertical: bool, cross: i32): Bar[] {
   let a = axis(m, vertical, cross);
   let at = STRIDE / 2;
-  while (at < a.length && found.len() < MOST_BARS) {
-    if (!wide_at(m, a, at)) {
+  while at < a.length && found.len() < MOST_BARS {
+    if !wide_at(m, a, at) {
       at += STRIDE;
     } else {
       let low = run_start(m, a, at);
       let high = run_end(m, a, at);
-      if (high - low >= LEAST_WIDE) {
+      if high - low >= LEAST_WIDE {
         // The patterns are 18 modules or fewer, and the wide bar is 7
         // modules or more.
         let (e, i) = edges(m, a, low, high, 3 * (high - low));
         let (module, stop, way) = pattern_at(e, i, a.length);
         let middle = (low + high) as f64 / 2.0;
         let c = cross as f64 + 0.5;
-        let (x, y) = if (vertical) { (c, middle) } else { (middle, c) };
-        if (module > 0.0 && !known(found, stop, x, y, (high - low) as f64)) {
+        let (x, y) = if vertical { (c, middle) } else { (middle, c) };
+        if module > 0.0 && !known(found, stop, x, y, (high - low) as f64) {
           found = found.append(bar_of(m, vertical, cross, low, high, stop, way, module));
         }
       }
@@ -512,12 +512,12 @@ function with_line(own found: Bar[], m: vision.Mask, vertical: bool, cross: i32)
 function wide_bars(m: vision.Mask, gap: i32): Bar[] {
   let found: Bar[] = [];
   let y = gap / 2;
-  while (y < m.height) {
+  while y < m.height {
     found = with_line(found, m, false, y);
     y += gap;
   }
   let x = gap / 2;
-  while (x < m.width) {
+  while x < m.width {
     found = with_line(found, m, true, x);
     x += gap;
   }
@@ -541,7 +541,7 @@ function vector(b: Bar): (f64, f64, f64) {
 // The part of the vector (x, y) on the axis of `b`, in the direction from
 // the start pattern to the stop pattern.
 function ahead(b: Bar, x: f64, y: f64): f64 {
-  return (if (b.vertical) { y } else { x }) * (b.way as f64);
+  return (if b.vertical { y } else { x }) * (b.way as f64);
 }
 
 // The distance from the middle of the start bar `s` to the middle of the
@@ -549,21 +549,21 @@ function ahead(b: Bar, x: f64, y: f64): f64 {
 function opposite(s: Bar, e: Bar): f64 {
   let (sx, sy, sl) = vector(s);
   let (ex, ey, el) = vector(e);
-  if (sl < 1.0 || el < 1.0 || sl > 2.0 * el || el > 2.0 * sl) {
+  if sl < 1.0 || el < 1.0 || sl > 2.0 * el || el > 2.0 * sl {
     return 0.0;
   }
   // A camera at an angle makes the two bars lean to opposite sides.
-  if ((sx * ex + sy * ey).abs() < 0.5 * sl * el) {
+  if (sx * ex + sy * ey).abs() < 0.5 * sl * el {
     return 0.0;
   }
   let rx = (e.x0 + e.x1 - s.x0 - s.x1) / 2.0;
   let ry = (e.y0 + e.y1 - s.y0 - s.y1) / 2.0;
   let far = (rx * rx + ry * ry).sqrt();
   // The two middles are 17 * cols + 51.5 modules apart.
-  if (far < 34.0 * s.module.min(e.module) || ahead(s, rx, ry) <= 0.0 || ahead(e, rx, ry) <= 0.0) {
+  if far < 34.0 * s.module.min(e.module) || ahead(s, rx, ry) <= 0.0 || ahead(e, rx, ry) <= 0.0 {
     return 0.0;
   }
-  return if ((rx * sx + ry * sy).abs() < 0.5 * far * sl) { far } else { 0.0 };
+  return if (rx * sx + ry * sy).abs() < 0.5 * far * sl { far } else { 0.0 };
 }
 ```
 
@@ -583,17 +583,17 @@ function pattern_of(e: [i32], first: i32): i32 {
   let width = first;
   let used = 0;
   for i in 0..8 {
-    if (i == 7) {
+    if i == 7 {
       width = 17 - used;
     }
-    if (width < 1 || width > 6) {
+    if width < 1 || width > 6 {
       return 0;
     }
     for _ in 0..width {
       bits = bits << 1 | 1 - i % 2;
     }
     used += width;
-    if (i < 6) {
+    if i < 6 {
       width = e[i] - width;
     }
   }
@@ -610,20 +610,20 @@ function character(r: [f64], at: i32): i32 {
   let e = __alloc_i32(6);
   for i in 0..6 {
     let wide = ((r[at + i] + r[at + i + 1]) * 17.0 / total).round() as i32;
-    if (wide < 2 || wide > 9) {
+    if wide < 2 || wide > 9 {
       return -1;
     }
     e = e.with(i, wide);
   }
   let k = (e[0] - e[1] + e[4] - e[5] + 9) % 9;
-  if (k % 3 != 0) {
+  if k % 3 != 0 {
     return -1;
   }
   for first in 1..7 {
     let bits = pattern_of(e, first);
-    if (bits != 0) {
+    if bits != 0 {
       let word = pdf417.codeword_of(k / 3, bits);
-      if (word >= 0) {
+      if word >= 0 {
         return k / 3 * 1024 + word;
       }
     }
@@ -659,12 +659,12 @@ struct Sizes { count: i32, samples: f64 }
 
 // `s` with the symbol character `word`, which is `samples` samples wide.
 function (s: Sizes) with(word: i32, samples: f64): Sizes {
-  return if (word < 0) { s } else { Sizes { count: s.count + 1, samples: s.samples + samples } };
+  return if word < 0 { s } else { Sizes { count: s.count + 1, samples: s.samples + samples } };
 }
 
 // The mean width of a module of `s`, or 0.0 for no symbol character.
 function (s: Sizes) module(): f64 {
-  return if (s.count == 0) { 0.0 } else { s.samples / ((17 * s.count) as f64) };
+  return if s.count == 0 { 0.0 } else { s.samples / ((17 * s.count) as f64) };
 }
 
 // The width of the 8 runs from `at` of `r`.
@@ -680,7 +680,7 @@ function width_of(r: [f64], at: i32): f64 {
 // `pattern`, which has `modules` modules.
 function runs_fit(r: [f64], at: i32, pattern: [i32], modules: i32): bool {
   let n = pattern.len();
-  if (at < 0 || at + n > r.len()) {
+  if at < 0 || at + n > r.len() {
     return false;
   }
   let total = 0.0;
@@ -689,7 +689,7 @@ function runs_fit(r: [f64], at: i32, pattern: [i32], modules: i32): bool {
   }
   let module = total / (modules as f64);
   for i in 0..n {
-    if ((r[at + i] - pattern[i] as f64 * module).abs() > 0.5 * module + 0.5) {
+    if (r[at + i] - pattern[i] as f64 * module).abs() > 0.5 * module + 0.5 {
       return false;
     }
   }
@@ -700,7 +700,7 @@ function runs_fit(r: [f64], at: i32, pattern: [i32], modules: i32): bool {
 // first dark runs. -1 when the runs do not have the pattern.
 function start_of(r: [f64]): i32 {
   for at in [1, 3, 5, 7] {
-    if (runs_fit(r, at, START, 17)) {
+    if runs_fit(r, at, START, 17) {
       return at;
     }
   }
@@ -715,7 +715,7 @@ function stop_of(r: [f64]): i32 {
   // first run is light.
   let last = r.len() - 1 - r.len() % 2;
   for back in [0, 2, 4, 6] {
-    if (runs_fit(r, last - back - 8, STOP, 18)) {
+    if runs_fit(r, last - back - 8, STOP, 18) {
       return last - back - 8;
     }
   }
@@ -726,7 +726,7 @@ function stop_of(r: [f64]): i32 {
 function forward(r: [f64]): Read {
   let words: i32[] = [];
   let at = start_of(r);
-  if (at < 0) {
+  if at < 0 {
     return no_read();
   }
   let left = 0.0;
@@ -737,8 +737,8 @@ function forward(r: [f64]): Read {
   let sizes = Sizes { count: 0, samples: 0.0 };
   at += 8;
   // A row has 32 symbol characters at most.
-  while (at + 8 < r.len() && words.len() <= 32) {
-    if (words.len() > 0 && runs_fit(r, at, STOP, 18)) {
+  while at + 8 < r.len() && words.len() <= 32 {
+    if words.len() > 0 && runs_fit(r, at, STOP, 18) {
       return Read { words: words, whole: true, left: left, right: right + width_of(r, at) + r[at + 8], module: sizes.module() };
     }
     let word = character(r, at);
@@ -757,7 +757,7 @@ function backward(r: [f64]): (i32[], f64) {
   let words: i32[] = [];
   let sizes = Sizes { count: 0, samples: 0.0 };
   let at = stop_of(r) - 8;
-  while (at >= 9 && words.len() < 32) {
+  while at >= 9 && words.len() < 32 {
     let word = character(r, at);
     words = words.append(word);
     sizes = sizes.with(word, width_of(r, at));
@@ -772,7 +772,7 @@ function backward(r: [f64]): (i32[], f64) {
 // middle of `e`. `turned` is true when the first end of `e` is opposite to
 // the last end of `s`.
 function across(s: Bar, e: Bar, turned: bool, t: f64, before: f64, after: f64): (f64, f64, f64, f64) {
-  let u = if (turned) { 1.0 - t } else { t };
+  let u = if turned { 1.0 - t } else { t };
   let ax = s.x0 + (s.x1 - s.x0) * t;
   let ay = s.y0 + (s.y1 - s.y0) * t;
   let bx = e.x0 + (e.x1 - e.x0) * u;
@@ -789,7 +789,7 @@ function across(s: Bar, e: Bar, turned: bool, t: f64, before: f64, after: f64): 
 // The parts of the way from `a` to `a + d` between which the position is
 // from `low` to `high`.
 function inside(a: f64, d: f64, low: f64, high: f64): (f64, f64) {
-  if (d == 0.0) {
+  if d == 0.0 {
     return (0.0, 1.0);
   }
   let first = (low - a) / d;
@@ -808,7 +808,7 @@ function read_line(g: vision.Gray, least: i32, x0: f64, y0: f64, x1: f64, y1: f6
   let from = xa.max(ya).max(0.0);
   let to = xb.min(yb).min(1.0);
   let none: i32[] = [];
-  if (to <= from) {
+  if to <= from {
     return (no_read(), none);
   }
   let dx = x1 - x0;
@@ -817,12 +817,12 @@ function read_line(g: vision.Gray, least: i32, x0: f64, y0: f64, x1: f64, y1: f6
   let read = forward(r);
   // `left` and `right` are distances from the first point of the full line.
   let skip = from * (dx * dx + dy * dy).sqrt();
-  if (read.whole) {
+  if read.whole {
     return (Read { ...read, left: read.left + skip, right: read.right + skip }, none);
   }
   // A line with no start pattern has its module from the stop pattern back.
   let (behind, module) = backward(r);
-  return (Read { ...read, module: if (read.module > 0.0) { read.module } else { module } }, behind);
+  return (Read { ...read, module: if read.module > 0.0 { read.module } else { module } }, behind);
 }
 ```
 
@@ -845,7 +845,7 @@ function most(counts: [i32]): i32 {
   let best = -1;
   let top = 0;
   for i in 0..counts.len() {
-    if (counts[i] > top) {
+    if counts[i] > top {
       best = i;
       top = counts[i];
     }
@@ -875,7 +875,7 @@ function counted(own counts: i32[], at: i32): i32[] {
 // times the level plus the rows of the last group, and the number of data
 // columns.
 function tallied(own counts: i32[][], word: i32, cluster: i32): i32[][] {
-  if (!indicator(word)) {
+  if !indicator(word) {
     return counts;
   }
   let what = (word / 1024 + cluster) % 3;
@@ -889,17 +889,17 @@ function tallied(own counts: i32[][], word: i32, cluster: i32): i32[][] {
 function shape_of(lines: [Read], rights: [i32]): Shape {
   let counts = [__alloc_i32(30), __alloc_i32(30), __alloc_i32(30)];
   for i in 0..lines.len() {
-    let left = if (lines[i].words.len() > 0) { lines[i].words[0] } else { -1 };
+    let left = if lines[i].words.len() > 0 { lines[i].words[0] } else { -1 };
     counts = tallied(tallied(counts, left, 0), rights[i], 2);
   }
   let g = most(counts[0]);
   let l = most(counts[1]);
   let c = most(counts[2]);
-  if (g < 0 || c < 0 || l < 0 || l > 26) {
+  if g < 0 || c < 0 || l < 0 || l > 26 {
     return Shape { rows: 0, cols: 0, level: 0 };
   }
   let rows = 3 * g + l % 3 + 1;
-  if (rows < 3 || rows > 90 || rows * (c + 1) > 928) {
+  if rows < 3 || rows > 90 || rows * (c + 1) > 928 {
     return Shape { rows: 0, cols: 0, level: 0 };
   }
   return Shape { rows: rows, cols: c + 1, level: l / 3 };
@@ -908,11 +908,11 @@ function shape_of(lines: [Read], rights: [i32]): Shape {
 // The row of the row indicator `word`, or -1 when `word` is not a row
 // indicator of a symbol of `rows` rows.
 function row_of(word: i32, rows: i32): i32 {
-  if (!indicator(word)) {
+  if !indicator(word) {
     return -1;
   }
   let row = word % 1024 / 30 * 3 + word / 1024;
-  return if (row < rows) { row } else { -1 };
+  return if row < rows { row } else { -1 };
 }
 
 // The codeword of each place, with its count.
@@ -920,24 +920,24 @@ struct Votes { words: i32[], counts: i32[] }
 
 // `v` with a vote for the codeword `word` at the place `at`.
 function (own v: Votes) vote(at: i32, word: i32): Votes {
-  if (v.counts[at] == 0) {
+  if v.counts[at] == 0 {
     return Votes { words: v.words.with(at, word), counts: v.counts.with(at, 1) };
   }
-  let step = if (v.words[at] == word) { 1 } else { -1 };
+  let step = if v.words[at] == word { 1 } else { -1 };
   return Votes { words: v.words, counts: v.counts.with(at, v.counts[at] + step) };
 }
 
 // `v` with the vote of the symbol character `word` of a line of the row
 // `row`. `col` is its data column.
 function (own v: Votes) place(s: Shape, row: i32, col: i32, word: i32): Votes {
-  if (word < 0 || col < 0 || col >= s.cols) {
+  if word < 0 || col < 0 || col >= s.cols {
     return v;
   }
   // The row with the cluster of the symbol character: the row of the
   // line, the row after it or the row before it.
   let step = (word / 1024 - row % 3 + 3) % 3;
-  let r = row + (if (step == 2) { -1 } else { step });
-  if (r < 0 || r >= s.rows) {
+  let r = row + (if step == 2 { -1 } else { step });
+  if r < 0 || r >= s.rows {
     return v;
   }
   return v.vote(r * s.cols + col, word % 1024);
@@ -949,7 +949,7 @@ function rights_of(lines: [Read], back: [i32[]]): i32[] {
   let out = __alloc_i32(lines.len());
   for i in 0..lines.len() {
     let n = lines[i].words.len();
-    let word = if (lines[i].whole && n > 0) { lines[i].words[n - 1] } else if (back[i].len() > 0) { back[i][0] } else { -1 };
+    let word = if lines[i].whole && n > 0 { lines[i].words[n - 1] } else if back[i].len() > 0 { back[i][0] } else { -1 };
     out = out.with(i, word);
   }
   return out;
@@ -965,14 +965,14 @@ function rights_of(lines: [Read], back: [i32[]]): i32[] {
 function (own v: Votes) parts(s: Shape, row: i32, words: [i32]): Votes {
   let n = words.len();
   let from = 1;
-  while (from < n - 1 && words[from] >= 0) {
+  while from < n - 1 && words[from] >= 0 {
     from += 1;
   }
   let to = n - 2;
-  while (to > from && words[to] >= 0) {
+  while to > from && words[to] >= 0 {
     to -= 1;
   }
-  if (from == n - 1) {
+  if from == n - 1 {
     return v;
   }
   for j in 1..from {
@@ -989,13 +989,13 @@ function (own v: Votes) parts(s: Shape, row: i32, words: [i32]): Votes {
 // stop pattern when the line is not whole.
 function (own v: Votes) line(s: Shape, row: i32, read: Read, back: [i32]): Votes {
   let words = read.words;
-  if (read.whole && words.len() != s.cols + 2) {
+  if read.whole && words.len() != s.cols + 2 {
     return v.parts(s, row, words);
   }
   for j in 1..words.len().min(s.cols + 1) {
     v = v.place(s, row, j - 1, words[j]);
   }
-  if (!read.whole) {
+  if !read.whole {
     for j in 1..back.len().min(s.cols + 1) {
       v = v.place(s, row, s.cols - j, back[j]);
     }
@@ -1008,7 +1008,7 @@ function (own v: Votes) line(s: Shape, row: i32, read: Read, back: [i32]): Votes
 function (v: Votes) unknown(): i32[] {
   let out: i32[] = [];
   for at in 0..v.counts.len() {
-    if (v.counts[at] == 0) {
+    if v.counts[at] == 0 {
       out = out.append(at);
     }
   }
@@ -1023,12 +1023,12 @@ function counted_votes(s: Shape, lines: [Read], back: [i32[]], rights: [i32]): (
   let last = -1;
   for i in 0..lines.len() {
     let words = lines[i].words;
-    let row = if (words.len() > 0) { row_of(words[0], s.rows) } else { -1 };
-    if (row < 0) {
+    let row = if words.len() > 0 { row_of(words[0], s.rows) } else { -1 };
+    if row < 0 {
       row = row_of(rights[i], s.rows);
     }
-    if (row >= 0) {
-      first = if (first < 0) { row } else { first };
+    if row >= 0 {
+      first = if first < 0 { row } else { first };
       last = row;
       v = v.line(s, row, lines[i], back[i]);
     }
@@ -1053,7 +1053,7 @@ The scanner does not know where the opposite side of the symbol is. The corners 
 // direction from the start pattern to the stop pattern.
 function across_bar(b: Bar): (f64, f64) {
   let (dx, dy, length) = vector(b);
-  let side = if (ahead(b, dy, -dx) > 0.0) { 1.0 } else { -1.0 };
+  let side = if ahead(b, dy, -dx) > 0.0 { 1.0 } else { -1.0 };
   return (dy * side / length, -dx * side / length);
 }
 
@@ -1071,7 +1071,7 @@ function moved(b: Bar, modules: f64): Bar {
 function module_of(b: Bar, lines: [Read]): f64 {
   let wide: f64[] = [];
   for l in lines {
-    if (l.module > 0.0) {
+    if l.module > 0.0 {
       wide = wide.append(l.module);
     }
   }
@@ -1081,7 +1081,7 @@ function module_of(b: Bar, lines: [Read]): f64 {
 
 // The entry `at` of `words`, or -1 when `words` is shorter.
 function entry(words: [i32], at: i32): i32 {
-  return if (at < words.len()) { words[at] } else { -1 };
+  return if at < words.len() { words[at] } else { -1 };
 }
 
 // True when most lines of `lines` that have a left row indicator have a
@@ -1093,9 +1093,9 @@ function has_right(lines: [Read], rows: i32, cols: i32): bool {
   for l in lines {
     let row = row_of(entry(l.words, 0), rows);
     let right = row_of(entry(l.words, cols + 1), rows);
-    if (row >= 0) {
+    if row >= 0 {
       total += 1;
-      if (right >= 0 && (right - row).abs() <= 2) {
+      if right >= 0 && (right - row).abs() <= 2 {
         with += 1;
       }
     }
@@ -1121,7 +1121,7 @@ function decoded_lone(b: Bar, lines: [Read], back: [i32[]]): Option[Symbol] {
   let Some((reading, first, last)) = reading_of(lines, back) else {
     return None;
   };
-  if (reading.spare < 2) {
+  if reading.spare < 2 {
     return None;
   }
   let module = module_of(b, lines);
@@ -1129,12 +1129,12 @@ function decoded_lone(b: Bar, lines: [Read], back: [i32[]]): Option[Symbol] {
   let wide = (17 * (reading.cols + 2)) as f64;
   // The middle of the wide bar is 3.5 modules into a stop pattern, which
   // has 14.5 modules after it and a right row indicator before it.
-  if (b.stop) {
+  if b.stop {
     return Some(Symbol { reading: reading, corners: from_top(beside(b, module, -20.5 - wide, 14.5), first, last) });
   }
   // A right row indicator and a stop pattern, or the one bar that a
   // compact symbol stops with.
-  let rest = if (has_right(lines, reading.rows, reading.cols)) { 35.0 } else { 1.0 };
+  let rest = if has_right(lines, reading.rows, reading.cols) { 35.0 } else { 1.0 };
   // The middle of the wide bar is 4 modules into a start pattern.
   return Some(Symbol { reading: reading, corners: from_top(beside(b, module, -4.0, wide - 4.0 + rest), first, last) });
 }
@@ -1146,8 +1146,8 @@ function has_indicator(g: vision.Gray, least: i32, s: Bar, e: Bar, right: bool):
   for i in 0..5 {
     let (x0, y0, x1, y1) = across(s, e, false, (i as f64 + 0.5) / 5.0, 12.0, 27.0);
     let (read, behind) = read_line(g, least, x0, y0, x1, y1);
-    let words = if (right) { behind } else { read.words };
-    if (words.len() > 0 && indicator(words[0])) {
+    let words = if right { behind } else { read.words };
+    if words.len() > 0 && indicator(words[0]) {
       return true;
     }
   }
@@ -1159,9 +1159,9 @@ function has_indicator(g: vision.Gray, least: i32, s: Bar, e: Bar, right: bool):
 // symbol goes: 30 data columns.
 function read_lone(p: vision.Picture, least: i32, b: Bar): Option[Symbol] {
   let (_, _, length) = vector(b);
-  let other = moved(b, if (b.stop) { -580.0 } else { 580.0 });
-  let (s, e) = if (b.stop) { (other, b) } else { (b, other) };
-  if (!has_indicator(p.gray, least, s, e, b.stop)) {
+  let other = moved(b, if b.stop { -580.0 } else { 580.0 });
+  let (s, e) = if b.stop { (other, b) } else { (b, other) };
+  if !has_indicator(p.gray, least, s, e, b.stop) {
     return None;
   }
   let l = no_lines(length);
@@ -1178,8 +1178,8 @@ function read_lone(p: vision.Picture, least: i32, b: Bar): Option[Symbol] {
 // `found` that is not in a symbol of `out`.
 function with_lone(own out: Symbol[], picture: vision.Picture, found: [Bar], least: i32): Symbol[] {
   for b in found {
-    if (!used(out, b)) {
-      if (least == 0) {
+    if !used(out, b) {
+      if least == 0 {
         least = bars.contrast(picture.gray);
       }
       if let Some(symbol) = read_lone(picture, least, b) {
@@ -1221,14 +1221,14 @@ function at_part(a: (f64, f64), ta: f64, b: (f64, f64), tb: f64, t: f64): (f64, 
 function corners_of(s: Bar, e: Bar, turned: bool, lines: [Read]): Option[(f64, f64)[]] {
   let n = lines.len();
   let first = 0;
-  while (first < n && !lines[first].whole) {
+  while first < n && !lines[first].whole {
     first += 1;
   }
   let last = n - 1;
-  while (last > first && !lines[last].whole) {
+  while last > first && !lines[last].whole {
     last -= 1;
   }
-  if (last <= first) {
+  if last <= first {
     return None;
   }
   let ta = (first as f64 + 0.5) / (n as f64);
@@ -1247,7 +1247,7 @@ function corners_of(s: Bar, e: Bar, turned: bool, lines: [Read]): Option[(f64, f
 function reading_of(lines: [Read], back: [i32[]]): Option[(pdf417.Reading, i32, i32)] {
   let rights = rights_of(lines, back);
   let shape = shape_of(lines, rights);
-  if (shape.rows == 0) {
+  if shape.rows == 0 {
     return None;
   }
   let (v, first, last) = counted_votes(shape, lines, back, rights);
@@ -1261,7 +1261,7 @@ function reading_of(lines: [Read], back: [i32[]]): Option[(pdf417.Reading, i32, 
 // the row `last`. The first line is at the top of the symbol when its row
 // is the smaller.
 function from_top(c: (f64, f64)[], first: i32, last: i32): (f64, f64)[] {
-  return if (first <= last) { c } else { [c[3], c[2], c[1], c[0]] };
+  return if first <= last { c } else { [c[3], c[2], c[1], c[0]] };
 }
 
 // What the lines `lines` across the symbol of the start bar `s` and the
@@ -1299,7 +1299,7 @@ function (own l: Lines) read(g: vision.Gray, least: i32, s: Bar, e: Bar, turned:
   let lines = l.lines;
   let back = l.back;
   for i in 0..n {
-    if (i % 3 == 1 == (pass == 0)) {
+    if i % 3 == 1 == (pass == 0) {
       let (x0, y0, x1, y1) = across(s, e, turned, (i as f64 + 0.5) / (n as f64), 12.0, 27.0);
       let (read, behind) = read_line(g, least, x0, y0, x1, y1);
       back = back.with(i, behind);
@@ -1347,9 +1347,9 @@ function nearest(found: [Bar], s: Bar, tried: [bool]): i32 {
   let best = -1;
   let near = 0.0;
   for j in 0..found.len() {
-    if (found[j].stop && !tried[j]) {
+    if found[j].stop && !tried[j] {
       let far = opposite(s, found[j]);
-      if (far > 0.0 && (best < 0 || far < near)) {
+      if far > 0.0 && (best < 0 || far < near) {
         best = j;
         near = far;
       }
@@ -1368,12 +1368,12 @@ pub function symbols_in(picture: vision.Picture): Symbol[] {
   for s in found {
     let seen = s.stop || used(out, s);
     let tried = __alloc_bool(found.len());
-    while (!seen) {
+    while !seen {
       let j = nearest(found, s, tried);
-      if (j < 0) {
+      if j < 0 {
         seen = true;
       } else {
-        if (least == 0) {
+        if least == 0 {
           least = bars.contrast(picture.gray);
         }
         tried = tried.with(j, true);
@@ -1390,7 +1390,7 @@ pub function symbols_in(picture: vision.Picture): Symbol[] {
 // True when the middle of the wide bar `b` is in one of `symbols`.
 function used(symbols: [Symbol], b: Bar): bool {
   for symbol in symbols {
-    if (holds(symbol, (b.x0 + b.x1) / 2.0, (b.y0 + b.y1) / 2.0)) {
+    if holds(symbol, (b.x0 + b.x1) / 2.0, (b.y0 + b.y1) / 2.0) {
       return true;
     }
   }

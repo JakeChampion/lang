@@ -85,7 +85,7 @@ import "std/option";
 pub enum FaxError { BadSize, BadCode, BadRun, Truncated, Unsupported, OutputLimit }
 
 pub function (e: FaxError) message(): string {
-  return match (e) {
+  return match e {
     BadSize => "the row or the data are too large",
     BadCode => "a code is not valid",
     BadRun => "a run ends after the end of its row",
@@ -275,8 +275,8 @@ function bits(d: [u8], pos: i32, n: i32): i32 {
 // bits of the data.
 function after_zeros(d: [u8], pos: i32): i32 {
   let end = end_of(d);
-  while (pos < end && bits(d, pos, 1) == 0) {
-    pos += if ((pos & 7) == 0 && d[pos >> 3] == 0u8) { 8 } else { 1 };
+  while pos < end && bits(d, pos, 1) == 0 {
+    pos += if (pos & 7) == 0 && d[pos >> 3] == 0u8 { 8 } else { 1 };
   }
   return pos.min(end);
 }
@@ -285,11 +285,11 @@ function after_zeros(d: [u8], pos: i32): i32 {
 // the code is there. Data with only 0 bits from `pos` have no code, and the
 // bit is the count of the bits of the data.
 function after_eol(d: [u8], pos: i32): (i32, bool) {
-  if (bits(d, pos, 11) != 0) {
+  if bits(d, pos, 11) != 0 {
     return (pos, false);
   }
   let one = after_zeros(d, pos + 11);
-  if (one >= end_of(d)) {
+  if one >= end_of(d) {
     return (end_of(d), false);
   }
   return (one + 1, true);
@@ -315,7 +315,7 @@ function bad(own runs: i32[], pos: i32, e: FaxError): Row {
 // codes.
 function good(d: [u8], own runs: i32[], n: i32, columns: i32, pos: i32): Row {
   let ended = runs.with(n, columns).with(n + 1, columns).with(n + 2, columns);
-  if (pos > end_of(d)) {
+  if pos > end_of(d) {
     return bad(ended, pos, Truncated);
   }
   return Row { runs: ended, changes: n, pos: pos, error: None };
@@ -323,7 +323,7 @@ function good(d: [u8], own runs: i32[], n: i32, columns: i32, pos: i32): Row {
 
 // The error for the bit `pos` of `d`, where no code starts.
 function no_code(d: [u8], pos: i32): FaxError {
-  return if (pos + RUN_BITS > end_of(d)) { Truncated } else { BadCode };
+  return if pos + RUN_BITS > end_of(d) { Truncated } else { BadCode };
 }
 
 // The 32 bits of `d` from the byte `i`.
@@ -340,18 +340,18 @@ function word_at(d: [u8], i: i32): i64 {
 @inline
 function run_of(d: [u8], table: [u16], base: i32, word: i64, have: i32, next: i32, columns: i32): (i32, i64, i32, i32) {
   let run = 0;
-  while (run <= columns) {
-    if (have < RUN_BITS) {
+  while run <= columns {
+    if have < RUN_BITS {
       word = word << 32i64 | word_at(d, next);
       have += 32;
       next += 4;
     }
     let entry = table[base + ((word >> (have - RUN_BITS) as i64) as i32 & 8191)] as i32;
-    if (entry == 0) {
+    if entry == 0 {
       return (-1, word, have, next);
     }
     have -= entry & 15;
-    if (entry < 1024) {
+    if entry < 1024 {
       return (run + (entry >> 4), word, have, next);
     }
     run += (entry >> 4) - 64 << 6;
@@ -369,22 +369,22 @@ function row_1d(d: [u8], table: [u16], own runs: i32[], columns: i32, start: i32
   let n = 0;
   let a0 = 0;
   let last = -1;
-  while (a0 < columns) {
+  while a0 < columns {
     let (run, w, h, x) = run_of(d, table, (n & 1) << RUN_BITS, word, have, next, columns);
     word = w;
     have = h;
     next = x;
-    if (run < 0) {
+    if run < 0 {
       return bad(runs, next * 8 - have, no_code(d, next * 8 - have));
     }
     a0 += run;
-    if (a0 > columns) {
+    if a0 > columns {
       return bad(runs, next * 8 - have, BadRun);
     }
-    if (a0 == last) {
+    if a0 == last {
       n -= 1;
       last = -1;
-    } else if (a0 < columns) {
+    } else if a0 < columns {
       runs = runs.with(n, a0);
       n += 1;
       last = a0;
@@ -396,7 +396,7 @@ function row_1d(d: [u8], table: [u16], own runs: i32[], columns: i32, start: i32
 // The error of a mode of the kind `kind` that is not a mode of a row. The
 // bit `pos` is after its code.
 function no_mode(d: [u8], kind: i32, pos: i32): FaxError {
-  return if (kind == EXTENSION) { Unsupported } else { no_code(d, pos) };
+  return if kind == EXTENSION { Unsupported } else { no_code(d, pos) };
 }
 
 // The two-dimensional row at the bit `start` of `d`, in the array `runs`.
@@ -415,18 +415,18 @@ function row_2d(d: [u8], modes: [u16], table: [u16], before: [i32], own runs: i3
   let n = 0;
   let a0 = -1;
   let at = 0;
-  while (a0 < columns) {
-    if (have < 32) {
+  while a0 < columns {
+    if have < 32 {
       word = word << 32i64 | word_at(d, next);
       have += 32;
       next += 4;
     }
     let top = word << (64 - have) as i64;
-    if (top < 0i64) {
+    if top < 0i64 {
       let end = have - (top ^ -1i64).leading_zeros();
-      while (have > end && a0 < columns) {
+      while have > end && a0 < columns {
         a0 = before[at];
-        if (a0 < columns) {
+        if a0 < columns {
           runs = runs.with(n, a0);
           n += 1;
           at += 1;
@@ -437,20 +437,20 @@ function row_2d(d: [u8], modes: [u16], table: [u16], before: [i32], own runs: i3
       let entry = modes[(top >> 57i64) as i32] as i32;
       let kind = entry >> 4;
       have -= entry & 15;
-      if (kind > EXTENSION) {
+      if kind > EXTENSION {
         let to = before[at] + kind - VERTICAL;
-        if (to <= a0 || to > columns) {
+        if to <= a0 || to > columns {
           return bad(runs, next * 8 - have, BadRun);
         }
-        if (to < columns) {
+        if to < columns {
           runs = runs.with(n, to);
           n += 1;
         }
         a0 = to;
-        at = if (at > 0) { at - 1 } else { 1 };
-      } else if (kind == PASS) {
+        at = if at > 0 { at - 1 } else { 1 };
+      } else if kind == PASS {
         a0 = before[at + 1];
-      } else if (kind == HORIZONTAL) {
+      } else if kind == HORIZONTAL {
         let n0 = n;
         a0 = a0.max(0);
         for k in 0..2 {
@@ -458,15 +458,15 @@ function row_2d(d: [u8], modes: [u16], table: [u16], before: [i32], own runs: i3
           word = w;
           have = h;
           next = x;
-          if (run < 0) {
+          if run < 0 {
             return bad(runs, next * 8 - have, no_code(d, next * 8 - have));
           }
           a0 += run;
-          if (a0 > columns) {
+          if a0 > columns {
             return bad(runs, next * 8 - have, BadRun);
           }
-          if (a0 < columns) {
-            if (n > 0 && runs[n - 1] == a0) {
+          if a0 < columns {
+            if n > 0 && runs[n - 1] == a0 {
               n -= 1;
             } else {
               runs = runs.with(n, a0);
@@ -477,7 +477,7 @@ function row_2d(d: [u8], modes: [u16], table: [u16], before: [i32], own runs: i3
       } else {
         return bad(runs, next * 8 - have, no_mode(d, kind, next * 8 - have));
       }
-      while (before[at] <= a0 && before[at] < columns) {
+      while before[at] <= a0 && before[at] < columns {
         at += 2;
       }
     }
@@ -499,7 +499,7 @@ function painted(own out: u8[], base: i32, from: i32, to: i32, ink: u8): u8[] {
   let last = base + (to - 1 >> 3);
   let head = (255 >> (from & 7)) as u8;
   let foot = (255 << 7 - (to - 1 & 7) & 255) as u8;
-  if (first == last) {
+  if first == last {
     return out.with(first, out[first] ^ head & foot);
   }
   out = out.with(first, out[first] ^ head);
@@ -513,7 +513,7 @@ function painted(own out: u8[], base: i32, from: i32, to: i32, ink: u8): u8[] {
 // start at `base`.
 function with_row(own out: u8[], base: i32, runs: [i32], columns: i32, ink: u8): u8[] {
   let k = 0;
-  while (runs[k] < columns) {
+  while runs[k] < columns {
     out = painted(out, base, runs[k], runs[k + 1], ink);
     k += 2;
   }
@@ -530,14 +530,14 @@ function with_dense_row(own out: u8[], base: i32, runs: [i32], columns: i32, pap
   for i in 0..(columns + 7) / 8 {
     let x = color;
     let stop = (i * 8 + 8).min(columns);
-    while (runs[k] < stop) {
+    while runs[k] < stop {
       x ^= 255 >> (runs[k] & 7);
       color ^= 255;
       k += 1;
     }
     out = out.with(base + i, x as u8);
   }
-  if (color == paper as i32 || (columns & 7) == 0) {
+  if color == paper as i32 || (columns & 7) == 0 {
     return out;
   }
   let last = base + (columns >> 3);
@@ -546,7 +546,7 @@ function with_dense_row(own out: u8[], base: i32, runs: [i32], columns: i32, pap
 
 // `out` with space for `bytes` bytes. The new bytes are `paper`.
 function grown(own out: u8[], bytes: i32, paper: u8): u8[] {
-  if (bytes <= out.len()) {
+  if bytes <= out.len() {
     return out;
   }
   let size = bytes.max(out.len().min(1073741823) * 2);
@@ -565,12 +565,12 @@ struct State { out: u8[], rows: i32, before: i32[], spare: i32[], pos: i32, done
 // codes, and whether the row has the codes of the one-dimensional scheme.
 // The last value tells that the data ended there.
 function row_start(d: [u8], o: Options, pos: i32): (i32, bool, bool) {
-  let from = if (o.aligned) { pos + 7 & -8 } else { pos };
+  let from = if o.aligned { pos + 7 & -8 } else { pos };
   let (start, eol) = after_eol(d, from);
-  if (start >= end_of(d)) {
+  if start >= end_of(d) {
     return (start, false, true);
   }
-  match (o.scheme) {
+  match o.scheme {
     TwoD => {
       return (start, false, eol);
     },
@@ -587,20 +587,20 @@ function row_start(d: [u8], o: Options, pos: i32): (i32, bool, bool) {
 // `s` after the next row of `d`.
 function (own s: State) next(d: [u8], c: Codes, o: Options, limit: i32): State {
   let (pos, flat, done) = row_start(d, o, s.pos);
-  if (done) {
+  if done {
     return State { ...s, done: true };
   }
   let width = (o.columns + 7) / 8;
-  if (limit - s.rows * width < width) {
+  if limit - s.rows * width < width {
     return State { ...s, error: Some(OutputLimit) };
   }
-  let r = if (flat) { row_1d(d, c.runs, s.spare, o.columns, pos) } else { row_2d(d, c.modes, c.runs, s.before, s.spare, o.columns, pos) };
+  let r = if flat { row_1d(d, c.runs, s.spare, o.columns, pos) } else { row_2d(d, c.modes, c.runs, s.before, s.spare, o.columns, pos) };
   if let Some(e) = r.error {
     return State { ...s, spare: r.runs, error: Some(e) };
   }
-  let paper = if (o.black_one) { 0u8 } else { 255u8 };
+  let paper = if o.black_one { 0u8 } else { 255u8 };
   let space = grown(s.out, (s.rows + 1) * width, paper);
-  let out = if (r.changes > width) { with_dense_row(space, s.rows * width, r.runs, o.columns, paper) } else { with_row(space, s.rows * width, r.runs, o.columns, ~paper) };
+  let out = if r.changes > width { with_dense_row(space, s.rows * width, r.runs, o.columns, paper) } else { with_row(space, s.rows * width, r.runs, o.columns, ~paper) };
   return State { out: out, rows: s.rows + 1, before: r.runs, spare: s.before, pos: r.pos, done: false, error: None };
 }
 
@@ -615,13 +615,13 @@ function white(columns: i32): i32[] {
 // bytes. Output above the limit is the error `OutputLimit`.
 pub function decode_with_limit(data: [u8], o: Options, limit: i32): Decoded {
   let width = (o.columns + 7) / 8;
-  if (o.columns < 1 || o.columns > MAX_COLUMNS || o.rows < 0 || data.len() > MAX_BYTES) {
+  if o.columns < 1 || o.columns > MAX_COLUMNS || o.rows < 0 || data.len() > MAX_BYTES {
     return Decoded { rows: 0, out: [], end: 0, error: Some(BadSize) };
   }
   let c = codes();
   let d = padded(data);
   let s = State { out: [], rows: 0, before: white(o.columns), spare: white(o.columns), pos: 0, done: false, error: None };
-  while (!s.done && s.error.is_none() && (o.rows == 0 || s.rows < o.rows)) {
+  while !s.done && s.error.is_none() && (o.rows == 0 || s.rows < o.rows) {
     s = s.next(d, c, o, limit);
   }
   return Decoded { rows: s.rows, out: s.out.truncate(s.rows * width), end: s.pos, error: s.error };
@@ -668,14 +668,14 @@ function changes_of(rows: [u8], base: i32, own runs: i32[], columns: i32): i32[]
   let n = 0;
   let white = 1i64;
   let i = 0;
-  while (i < width) {
-    let word = if (i + 4 <= width) { word_at(rows, base + i) } else { part_at(rows, base + i, width - i) };
+  while i < width {
+    let word = if i + 4 <= width { word_at(rows, base + i) } else { part_at(rows, base + i, width - i) };
     let turns = word ^ (word >> 1i64 | white << 31i64);
     white = word & 1i64;
-    while (turns != 0i64) {
+    while turns != 0i64 {
       let k = turns.leading_zeros() - 32;
       turns ^= 1i64 << (31 - k) as i64;
-      if (i * 8 + k < columns) {
+      if i * 8 + k < columns {
         runs = runs.with(n, i * 8 + k);
         n += 1;
       }
@@ -692,7 +692,7 @@ function put(own out: u8[], at: i32, acc: i64, have: i32, code: i32): (u8[], i32
   let width = 31 - code.leading_zeros();
   acc = acc << width as i64 | (code - (1 << width)) as i64;
   have += width;
-  if (have < 32) {
+  if have < 32 {
     return (out, at, acc, have);
   }
   let word = acc >> (have - 32) as i64;
@@ -704,7 +704,7 @@ function put(own out: u8[], at: i32, acc: i64, have: i32, code: i32): (u8[], i32
 // black run.
 @inline
 function put_run(own out: u8[], at: i32, acc: i64, have: i32, run: i32, black: i32): (u8[], i32, i64, i32) {
-  while (run >= 2560) {
+  while run >= 2560 {
     let (o, a, c, h) = put(out, at, acc, have, MORE[12]);
     out = o;
     at = a;
@@ -712,22 +712,22 @@ function put_run(own out: u8[], at: i32, acc: i64, have: i32, run: i32, black: i
     have = h;
     run -= 2560;
   }
-  if (run >= 64) {
-    let more = if (run >= 1792) { MORE[(run >> 6) - 28] } else if (black == 1) { BLACK_MORE[(run >> 6) - 1] } else { WHITE_MORE[(run >> 6) - 1] };
+  if run >= 64 {
+    let more = if run >= 1792 { MORE[(run >> 6) - 28] } else if black == 1 { BLACK_MORE[(run >> 6) - 1] } else { WHITE_MORE[(run >> 6) - 1] };
     let (o, a, c, h) = put(out, at, acc, have, more);
     out = o;
     at = a;
     acc = c;
     have = h;
   }
-  return put(out, at, acc, have, if (black == 1) { BLACK_END[run & 63] } else { WHITE_END[run & 63] });
+  return put(out, at, acc, have, if black == 1 { BLACK_END[run & 63] } else { WHITE_END[run & 63] });
 }
 
 // The index in `MODES` of the mode for the change `a1` of a row. `b1` and
 // `b2` are the next two changes of the row before.
 function mode_of(a1: i32, b1: i32, b2: i32): i32 {
   let near = a1 - b1;
-  return if (b2 < a1) { 0 } else if (near >= -3 && near <= 3) { 6 + near } else { 1 };
+  return if b2 < a1 { 0 } else if near >= -3 && near <= 3 { 6 + near } else { 1 };
 }
 
 // The output with the codes of the row with the changes `row`. `before`
@@ -740,19 +740,19 @@ function with_codes(own out: u8[], at0: i32, acc0: i64, have0: i32, row: [i32], 
   let a0 = -1;
   let k = 0;
   let b = 0;
-  while (a0 < columns) {
+  while a0 < columns {
     let mode = mode_of(row[k], before[b], before[b + 1]);
     let (o, a, c, h) = put(out, at, acc, have, MODES[mode]);
     out = o;
     at = a;
     acc = c;
     have = h;
-    if (mode == 0) {
+    if mode == 0 {
       a0 = before[b + 1];
-    } else if (mode > 1) {
+    } else if mode > 1 {
       a0 = row[k];
       k += 1;
-      b = if (b > 0) { b - 1 } else { 1 };
+      b = if b > 0 { b - 1 } else { 1 };
     } else {
       let from = a0.max(0);
       for j in 0..2 {
@@ -766,7 +766,7 @@ function with_codes(own out: u8[], at0: i32, acc0: i64, have0: i32, row: [i32], 
       a0 = from;
       k += 2;
     }
-    while (before[b] <= a0 && before[b] < columns) {
+    while before[b] <= a0 && before[b] < columns {
       b += 2;
     }
   }
@@ -790,7 +790,7 @@ function ended(own out: u8[], at0: i32, acc0: i64, have0: i32): u8[] {
 // row has `columns` pixels, and a 1 bit is a white pixel.
 pub function encode_group4(rows: [u8], columns: i32): Result[u8[], FaxError] {
   let width = (columns + 7) / 8;
-  if (columns < 1 || columns > MAX_COLUMNS || rows.len() % width != 0) {
+  if columns < 1 || columns > MAX_COLUMNS || rows.len() % width != 0 {
     return Err(BadSize);
   }
   let out: u8[] = [];
@@ -800,7 +800,7 @@ pub function encode_group4(rows: [u8], columns: i32): Result[u8[], FaxError] {
   let row = white(columns);
   let before = white(columns);
   for y in 0..rows.len() / width {
-    if (at > MOST) {
+    if at > MOST {
       return Err(OutputLimit);
     }
     row = changes_of(rows, y * width, row, columns);

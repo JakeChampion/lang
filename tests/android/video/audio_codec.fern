@@ -32,13 +32,13 @@ function close(decoder: codec.Decoder): () {
 function take(decoder: codec.Decoder, own pcm: Pcm, buffer: shared.OutputBuffer): Result[Pcm, frame.VideoError] {
   defer release(decoder, buffer);
   let ended = (buffer.flags & codec.FLAG_END_OF_STREAM) != 0u32;
-  if (buffer.size == 0) {
+  if buffer.size == 0 {
     return Ok(Pcm { ...pcm, ended: ended });
   }
   let Some(format) = pcm.format else {
     return Err(frame.Platform);
   };
-  if (format.sample_rate != RATE || format.channels != CHANNELS || buffer.size % (2 * CHANNELS) != 0) {
+  if format.sample_rate != RATE || format.channels != CHANNELS || buffer.size % (2 * CHANNELS) != 0 {
     return Err(frame.Unsupported);
   }
   let storage: u8[] = [];
@@ -49,13 +49,13 @@ function take(decoder: codec.Decoder, own pcm: Pcm, buffer: shared.OutputBuffer)
   let samples = pcm.samples;
   for i in 0..packet.size / 2 {
     let value = packet.bytes[2 * i] as i32 | packet.bytes[2 * i + 1] as i32 << 8;
-    samples = samples.append(if (value >= 32768) { value - 65536 } else { value });
+    samples = samples.append(if value >= 32768 { value - 65536 } else { value });
   }
   return Ok(Pcm { samples: samples, format: Some(format), ended: ended });
 }
 
 function drain(decoder: codec.Decoder, own pcm: Pcm): Result[Pcm, frame.VideoError] {
-  match (decoder.output(1000i64)?) {
+  match decoder.output(1000i64)? {
     codec.FormatChanged(format) => {
       return Ok(Pcm { ...pcm, format: Some(format) });
     },
@@ -69,18 +69,18 @@ function drain(decoder: codec.Decoder, own pcm: Pcm): Result[Pcm, frame.VideoErr
 }
 
 function time_us(track: mp4.Track, position: i64): Result[i64, frame.VideoError] {
-  return match (time.rescale(position, 1000000u32, track.clock.scale)) { Ok(value) => Ok(value), Err(value) => Err(audio_pcm.error(value)) };
+  return match time.rescale(position, 1000000u32, track.clock.scale) { Ok(value) => Ok(value), Err(value) => Err(audio_pcm.error(value)) };
 }
 
 // Submit the next packet, or an empty EOS buffer after the last packet, when an input slot is free.
 function feed(decoder: codec.Decoder, input: [u8], track: mp4.Track, next: i32): Result[i32, frame.VideoError] {
-  if (next > track.packets.len()) {
+  if next > track.packets.len() {
     return Ok(next);
   }
   let Some(slot) = decoder.input(1000i64)? else {
     return Ok(next);
   };
-  if (next < track.packets.len()) {
+  if next < track.packets.len() {
     let packet = track.packets[next];
     let at = packet.offset as i32;
     decoder.submit(slot, input[at:at + packet.bytes], time_us(track, packet.position)?, 0u32)?;
@@ -95,8 +95,8 @@ function decode(decoder: codec.Decoder, input: [u8], track: mp4.Track, format: O
   let started = clock.monotonic_nanos();
   let pcm = Pcm { samples: [], format: format, ended: false };
   let next = 0;
-  while (!pcm.ended) {
-    if (clock.monotonic_nanos() - started > DEADLINE_NS) {
+  while !pcm.ended {
+    if clock.monotonic_nanos() - started > DEADLINE_NS {
       return Err(frame.Platform);
     }
     next = feed(decoder, input, track, next)?;
@@ -111,7 +111,7 @@ function report(pass: i32, pcm: Pcm, packets: i32, fitted: pcm_fit.Fit): () {
 
 function selected_track(index: mp4.Index): Result[mp4.Track, frame.VideoError] {
   for track in index.tracks {
-    if (track.enabled && track.configurations.len() == 1 && track.packets.len() > 0) {
+    if track.enabled && track.configurations.len() == 1 && track.packets.len() > 0 {
       return Ok(track);
     }
   }
@@ -124,14 +124,14 @@ struct Fixture { input: u8[], reference: i32[], track: mp4.Track, plan: presenta
 function prepare(path: string): Result[Fixture, frame.VideoError] {
   let input = audio_pcm.load(path)?;
   let reference = audio_pcm.decode(input)?;
-  let index = match (mp4.inspect(input, audio_pcm.limits())) { Ok(value) => value, Err(value) => { return Err(audio_pcm.error(value)); } };
+  let index = match mp4.inspect(input, audio_pcm.limits()) { Ok(value) => value, Err(value) => { return Err(audio_pcm.error(value)); } };
   let track = selected_track(index)?;
   let configuration = track.configurations[0];
-  if (configuration.sample_rate != RATE || configuration.channels != CHANNELS) {
+  if configuration.sample_rate != RATE || configuration.channels != CHANNELS {
     return Err(frame.Unsupported);
   }
   let decoded_frames = track.packets.len() as i64 * (configuration.frame_size as i64);
-  let plan = match (presentation.create(track.packets, track.edits, track.clock, index.movie, RATE, CHANNELS, decoded_frames, audio_pcm.limits().audio)) {
+  let plan = match presentation.create(track.packets, track.edits, track.clock, index.movie, RATE, CHANNELS, decoded_frames, audio_pcm.limits().audio) {
     Ok(value) => value, Err(value) => { return Err(audio_pcm.error(value)); },
   };
   return Ok(Fixture { input: input, reference: reference.samples, track: track, plan: plan });
@@ -141,7 +141,7 @@ function open(env: jni.Env, api: i32, track: mp4.Track): Result[codec.Selected, 
   let configuration = track.configurations[0];
   let request = capabilities.Request { mime: "audio/mp4a-latm", sample_rate: RATE, channels: CHANNELS, profile: configuration.object_type };
   let config = codec.Config { request: request, csd0: track.specific_configs[0], csd1: [], csd2: [], pcm_encoding: codec.PCM_I16 };
-  return match (codec.open_preferred(env, api, config, codec.default_limits())) { Ok(value) => Ok(value), Err(failure) => Err(failure.error) };
+  return match codec.open_preferred(env, api, config, codec.default_limits()) { Ok(value) => Ok(value), Err(failure) => Err(failure.error) };
 }
 
 pub function check(env: jni.Env, api: i32, path: string): Result[(), frame.VideoError] {

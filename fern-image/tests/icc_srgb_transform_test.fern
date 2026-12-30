@@ -13,7 +13,7 @@ function never(): bool {
 }
 
 function frozen(): Result[matrix_model.ForwardData, matrix_model.ModelError] {
-  let input = match (read_file_bytes("tests/fixtures/icc-feasibility-srgb.icc")) { Ok(value) => value, Err(_) => [] };
+  let input = match read_file_bytes("tests/fixtures/icc-feasibility-srgb.icc") { Ok(value) => value, Err(_) => [] };
   return matrix_model.read(input[:], envelope.Intent.Relative, matrix_model.default_limits(), never);
 }
 
@@ -26,7 +26,7 @@ function run(data: matrix_model.ForwardData, r: i32, g: i32, b: i32): Result[srg
 }
 
 function bytes(result: Result[srgb_destination.Srgb8, srgb_transform.TransformError], r: i32, g: i32, b: i32): bool {
-  return match (result) { Ok(out) => out.r as i32 == r && out.g as i32 == g && out.b as i32 == b, _ => false };
+  return match result { Ok(out) => out.r as i32 == r && out.g as i32 == g && out.b as i32 == b, _ => false };
 }
 
 function frozen_identity(): test.TestOutcome {
@@ -34,12 +34,12 @@ function frozen_identity(): test.TestOutcome {
     return test.fail("frozen profile fixture");
   };
   for level in 0..256 {
-    if (!bytes(run(data, level, level, level), level, level, level)) {
+    if !bytes(run(data, level, level, level), level, level, level) {
       return test.fail(f"gray axis at {level}");
     }
   }
   for (r, g, b) in [(255, 0, 0), (0, 255, 0), (0, 0, 255), (255, 255, 0), (0, 128, 128), (64, 0, 64)] {
-    if (!bytes(run(data, r, g, b), r, g, b)) {
+    if !bytes(run(data, r, g, b), r, g, b) {
       return test.fail("primaries and secondaries");
     }
   }
@@ -51,11 +51,11 @@ function source_curves(): test.TestOutcome {
     return test.fail("frozen profile fixture");
   };
   let data = linear(original, srgb_destination.matrix());
-  if (!bytes(run(data, 128, 128, 128), 188, 188, 188) || !bytes(run(data, 255, 255, 255), 255, 255, 255) || !bytes(run(data, 0, 0, 0), 0, 0, 0)) {
+  if !bytes(run(data, 128, 128, 128), 188, 188, 188) || !bytes(run(data, 255, 255, 255), 255, 255, 255) || !bytes(run(data, 0, 0, 0), 0, 0, 0) {
     return test.fail("linear source values");
   }
   let square = matrix_model.ForwardData { ...data, red: tag_data.Gamma(512), green: tag_data.Gamma(512), blue: tag_data.Gamma(512) };
-  if (!bytes(run(square, 64, 128, 192), 71, 137, 198)) {
+  if !bytes(run(square, 64, 128, 192), 71, 137, 198) {
     return test.fail("gamma source curves");
   }
   let raised = matrix_model.ForwardData { ...data, red: tag_data.Samples([4096, 65535]), green: tag_data.Samples([0, 61439]), blue: tag_data.Samples([65535, 0]) };
@@ -67,7 +67,7 @@ function clipping(): test.TestOutcome {
     return test.fail("frozen profile fixture");
   };
   let wide = linear(original, [52278, 8860, 2051, 18874, 46655, 7, 0, 0, 54060]);
-  if (!bytes(run(wide, 0, 255, 0), 0, 255, 0) || !bytes(run(wide, 255, 0, 0), 255, 0, 0)) {
+  if !bytes(run(wide, 0, 255, 0), 0, 255, 0) || !bytes(run(wide, 255, 0, 0), 255, 0, 0) {
     return test.fail("each linear channel clips independently");
   }
   return test.assert_true(bytes(run(wide, 255, 255, 255), 255, 255, 255));
@@ -90,12 +90,12 @@ function admission(): test.TestOutcome {
       polls.set(polls.get() + 1);
       return false;
     });
-    if (polls.get() != 0 || match (result) { Err(srgb_transform.TransformError.Source(actual)) => actual != error, _ => true }) {
+    if polls.get() != 0 || match result { Err(srgb_transform.TransformError.Source(actual)) => actual != error, _ => true } {
       return test.fail("limit, intent, and shape errors before callbacks");
     }
   }
   let bad = matrix_model.ForwardData { ...data, green: tag_data.Gamma(0) };
-  return test.assert_true(match (run(bad, 1, 2, 3)) { Err(srgb_transform.TransformError.Source(matrix_trc_eval.EvalError.Curve(curv_eval.EvalError.Value))) => true, _ => false });
+  return test.assert_true(match run(bad, 1, 2, 3) { Err(srgb_transform.TransformError.Source(matrix_trc_eval.EvalError.Curve(curv_eval.EvalError.Value))) => true, _ => false });
 }
 
 function destination_domain(): test.TestOutcome {
@@ -103,7 +103,7 @@ function destination_domain(): test.TestOutcome {
     return test.fail("frozen profile fixture");
   };
   let edge = linear(original, [131072, 0, 0, 0, 65536, 0, 0, 0, 65536]);
-  if (!bytes(run(edge, 255, 0, 0), 255, 0, 106)) {
+  if !bytes(run(edge, 255, 0, 0), 255, 0, 106) {
     return test.fail("XYZ at the edge of the solve domain");
   }
   let outside = linear(original, [131073, 0, 0, 0, 65536, 0, 0, 0, 65536]);
@@ -112,10 +112,10 @@ function destination_domain(): test.TestOutcome {
     polls.set(polls.get() + 1);
     return false;
   });
-  if (polls.get() != 10) {
+  if polls.get() != 10 {
     return test.fail("the domain error comes before the destination polls");
   }
-  return test.assert_true(match (result) { Err(srgb_transform.TransformError.Destination(matrix_solve.SolveError.Unsupported)) => true, _ => false });
+  return test.assert_true(match result { Err(srgb_transform.TransformError.Destination(matrix_solve.SolveError.Unsupported)) => true, _ => false });
 }
 
 function cancellation(): test.TestOutcome {
@@ -129,11 +129,11 @@ function cancellation(): test.TestOutcome {
       polls.set(polls.get() + 1);
       return polls.get() == stop;
     });
-    if (stop <= 12) {
-      if (polls.get() != stop || match (result) { Err(srgb_transform.TransformError.Cancelled) => false, _ => true }) {
+    if stop <= 12 {
+      if polls.get() != stop || match result { Err(srgb_transform.TransformError.Cancelled) => false, _ => true } {
         return test.fail(f"cancellation at poll {stop}");
       }
-    } else if (polls.get() != 12 || !bytes(result, 137, 188, 225)) {
+    } else if polls.get() != 12 || !bytes(result, 137, 188, 225) {
       return test.fail("twelve polls on success");
     }
   }

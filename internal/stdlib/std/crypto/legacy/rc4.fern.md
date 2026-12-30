@@ -62,7 +62,7 @@ pub function (e: Rc4Error) to_string(): string {
 }
 
 pub function (e: Rc4Error) message(): string {
-  return match (e) {
+  return match e {
     KeyLength(n) => "rc4: the key is " + n.to_string() + " bytes, want 1 to 256",
   };
 }
@@ -87,7 +87,7 @@ function schedule(key: [u8]): i32[] {
     j = j + a + key[at] as i32 & 255;
     s = s.with(i, s[j]).with(j, a);
     at += 1;
-    if (at == key.len()) {
+    if at == key.len() {
       at = 0;
     }
   }
@@ -102,7 +102,7 @@ function schedule(key: [u8]): i32[] {
 // The XOR of `data` and the key stream of the key `key`. The function
 // encrypts plaintext and decrypts ciphertext.
 pub function apply(key: [u8], data: [u8]): Result[u8[], Rc4Error] {
-  if (key.len() < 1 || key.len() > 256) {
+  if key.len() < 1 || key.len() > 256 {
     return Err(KeyLength(key.len()));
   }
   let s = schedule(key);

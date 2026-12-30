@@ -10,11 +10,11 @@ function received_packets(): test.TestOutcome {
   let rows = opus_silk_output_vectors.PACKETS;
   let at = 0;
   let index = 0;
-  while (at < rows.len()) {
+  while at < rows.len() {
     let rate = rows[at];
     let channels = rows[at + 1];
     let steps = rows[at + 2];
-    let state = match (output.decoder(rate, channels)) { Ok(value) => value, Err(_) => { return test.fail("output decoder creation"); } };
+    let state = match output.decoder(rate, channels) { Ok(value) => value, Err(_) => { return test.fail("output decoder creation"); } };
     let buffer: f32[] = [];
     at += 3;
     for _ in 0..steps {
@@ -24,9 +24,9 @@ function received_packets(): test.TestOutcome {
         bytes = bytes.append(rows[at + 1 + i] as u8);
       }
       at += size + 1;
-      let p = match (packet.parse(bytes)) { Ok(value) => value, Err(_) => { return test.fail("libopus packet framing"); } };
-      let internal_rate = if (packet.bandwidth(p.toc) == packet.NARROWBAND) { 8 } else if (packet.bandwidth(p.toc) == packet.MEDIUMBAND) { 12 } else { 16 };
-      let stream = if (packet.stereo(p.toc)) { 2 } else { 1 };
+      let p = match packet.parse(bytes) { Ok(value) => value, Err(_) => { return test.fail("libopus packet framing"); } };
+      let internal_rate = if packet.bandwidth(p.toc) == packet.NARROWBAND { 8 } else if packet.bandwidth(p.toc) == packet.MEDIUMBAND { 12 } else { 16 };
+      let stream = if packet.stereo(p.toc) { 2 } else { 1 };
       let duration = packet.samples_per_frame(p.toc, 48000) / 48;
       let Ok(prepared) = output.begin_packet(state, internal_rate, stream) else {
         return test.fail("packet setup");
@@ -34,11 +34,11 @@ function received_packets(): test.TestOutcome {
       state = prepared;
       let samples: f32[] = [];
       let final_range = 0u32;
-      if (buffer.len() != rate / 1000 * duration * channels) {
+      if buffer.len() != rate / 1000 * duration * channels {
         buffer = [];
       }
       for frame in p.frames {
-        let (next, last, decoded) = match (output.decode_frame_into(state, range.decoder(frame), duration, buffer)) {
+        let (next, last, decoded) = match output.decode_frame_into(state, range.decoder(frame), duration, buffer) {
           Ok(values) => values,
           Err(pcm.Truncated) => { return test.fail("truncated libopus frame at " + index.to_string()); },
           Err(pcm.Header) => { return test.fail("invalid libopus header at " + index.to_string()); },
@@ -53,7 +53,7 @@ function received_packets(): test.TestOutcome {
         buffer = decoded;
       }
       let count = rows[at];
-      if (samples.len() != count) {
+      if samples.len() != count {
         return test.fail("libopus output length");
       }
       let pcm: u8[] = [];
@@ -61,14 +61,14 @@ function received_packets(): test.TestOutcome {
         let integer = (value * 32768.0f32) as i32;
         pcm = pcm.append((integer & 255) as u8).append((integer >> 8 & 255) as u8);
       }
-      if (crc32.of(pcm) != rows[at + 1] as u32) {
+      if crc32.of(pcm) != rows[at + 1] as u32 {
         return test.fail("libopus PCM checksum packet " + index.to_string());
       }
-      if (final_range != rows[at + 2] as u32) {
+      if final_range != rows[at + 2] as u32 {
         return test.fail("libopus final range packet " + index.to_string());
       }
       for i in 0..8 {
-        if ((samples[i] * 32768.0f32) as i32 != rows[at + 3 + i] || (samples[count - 8 + i] * 32768.0f32) as i32 != rows[at + 11 + i]) {
+        if (samples[i] * 32768.0f32) as i32 != rows[at + 3 + i] || (samples[count - 8 + i] * 32768.0f32) as i32 != rows[at + 11 + i] {
           return test.fail("libopus boundary samples");
         }
       }
@@ -89,16 +89,16 @@ function loss_allocations(reuse: bool): i64 {
   let buffer: f32[] = [];
   let before = 0i64;
   for i in 0..9 {
-    if (i == 1) {
+    if i == 1 {
       before = __heap_alloc_count();
     }
-    if (!reuse) {
+    if !reuse {
       buffer = [];
     }
     let Ok((next, samples)) = output.decode_lost_into(current, 20, buffer) else {
       return -3;
     };
-    if (samples.len() != 1920) {
+    if samples.len() != 1920 {
       return -4;
     }
     current = next;
@@ -112,7 +112,7 @@ function buffer_contract(): test.TestOutcome {
   let fresh = loss_allocations(false);
   // Interpreters return zero for the allocator counters. Emitted programs
   // should save at least one allocation per frame after the warmup frame.
-  if (reused < 0 || fresh < 0 || reused > 8 * 40 || fresh > 0 && fresh - reused < 8) {
+  if reused < 0 || fresh < 0 || reused > 8 * 40 || fresh > 0 && fresh - reused < 8 {
     return test.fail("loss allocation count (reused, fresh): " + reused.to_string() + ", " + fresh.to_string());
   }
   let Ok(state) = output.decoder(48000, 2) else {
@@ -121,7 +121,7 @@ function buffer_contract(): test.TestOutcome {
   let Ok(current) = output.begin_packet(state, 16, 2) else {
     return test.fail("packet setup");
   };
-  match (output.decode_lost_into(current, 20, [1.0f32])) {
+  match output.decode_lost_into(current, 20, [1.0f32]) {
     Err(pcm.Buffer) => {
       return test.pass();
     },

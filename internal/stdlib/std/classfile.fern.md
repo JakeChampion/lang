@@ -201,10 +201,10 @@ pub struct Class { name: string, parent: string, interfaces: string[], access: i
 
 // The class of the constant `index`, or None when it is not a class.
 pub function (c: Class) class_at(index: i32): Option[string] {
-  if (index <= 0 || index >= c.pool.len()) {
+  if index <= 0 || index >= c.pool.len() {
     return None;
   }
-  return match (c.pool[index]) {
+  return match c.pool[index] {
     ClassOf(n) => Some(n),
     _ => None,
   };
@@ -213,10 +213,10 @@ pub function (c: Class) class_at(index: i32): Option[string] {
 // The field or the method of the constant `index`, or None when it is
 // not a field or a method.
 pub function (c: Class) ref_at(index: i32): Option[Ref] {
-  if (index <= 0 || index >= c.pool.len()) {
+  if index <= 0 || index >= c.pool.len() {
     return None;
   }
-  return match (c.pool[index]) {
+  return match c.pool[index] {
     FieldRef(r) => Some(r),
     MethodRef(r) => Some(r),
     InterfaceRef(r) => Some(r),
@@ -242,12 +242,12 @@ pub function (t: Type) descriptor(): string {
   for _ in 0..t.dims {
     out += "[";
   }
-  return if (t.base == "L") { out + "L" + t.class + ";" } else { out + t.base };
+  return if t.base == "L" { out + "L" + t.class + ";" } else { out + t.base };
 }
 
 // The letter of a primitive type, or "" for a byte that is not one.
 function primitive(c: u8): string {
-  return match (c as i32) {
+  return match c as i32 {
     90 => "Z",
     66 => "B",
     67 => "C",
@@ -263,15 +263,15 @@ function primitive(c: u8): string {
 // The type that starts at byte `at` of `d`, and the offset after it.
 function type_at(d: [u8], at: i32): Option[(Type, i32)] {
   let i = at;
-  while (i < d.len() && d[i] == 91 as u8) {
+  while i < d.len() && d[i] == 91 as u8 {
     i += 1;
   }
-  if (i >= d.len()) {
+  if i >= d.len() {
     return None;
   }
   let dims = i - at;
   let base = primitive(d[i]);
-  if (base.len() > 0) {
+  if base.len() > 0 {
     return Some((Type { base: base, class: "", dims: dims }, i + 1));
   }
   let Some((name, next)) = class_at(d, i) else {
@@ -284,10 +284,10 @@ function type_at(d: [u8], at: i32): Option[(Type, i32)] {
 // after its ";".
 function class_at(d: [u8], at: i32): Option[(string, i32)] {
   let end = at + 1;
-  while (end < d.len() && d[end] != 59 as u8) {
+  while end < d.len() && d[end] != 59 as u8 {
     end += 1;
   }
-  if (d[at] != 76 as u8 || end >= d.len() || end == at + 1) {
+  if d[at] != 76 as u8 || end >= d.len() || end == at + 1 {
     return None;
   }
   let Ok(name) = utf8.from_bytes(d[at + 1:end]) else {
@@ -302,7 +302,7 @@ pub function field_type(descriptor: string): Option[Type] {
   let Some((t, next)) = type_at(d, 0) else {
     return None;
   };
-  if (next != d.len()) {
+  if next != d.len() {
     return None;
   }
   return Some(t);
@@ -312,25 +312,25 @@ pub function field_type(descriptor: string): Option[Type] {
 // method.
 pub function signature(descriptor: string): Option[Signature] {
   let d = descriptor.as_bytes();
-  if (d.len() < 3 || d[0] != 40 as u8) {
+  if d.len() < 3 || d[0] != 40 as u8 {
     return None;
   }
   let params: Type[] = [];
   let i = 1;
-  while (i < d.len() && d[i] != 41 as u8) {
+  while i < d.len() && d[i] != 41 as u8 {
     let Some((t, next)) = type_at(d, i) else {
       return None;
     };
     params = params.append(t);
     i = next;
   }
-  if (i + 2 == d.len() && d[i + 1] == 86 as u8) {
+  if i + 2 == d.len() && d[i + 1] == 86 as u8 {
     return Some(Signature { params: params, result: Type { base: "V", class: "", dims: 0 } });
   }
   let Some((result, end)) = type_at(d, i + 1) else {
     return None;
   };
-  if (end != d.len()) {
+  if end != d.len() {
     return None;
   }
   return Some(Signature { params: params, result: result });
@@ -357,7 +357,7 @@ function be64(b: [u8], i: i32): i64 {
 
 // Checks that `b` has `n` bytes at `at`.
 function need(b: [u8], at: i32, n: i32): Result[i32, ClassError] {
-  if (n < 0 || at > b.len() - n) {
+  if n < 0 || at > b.len() - n {
     return Err(ClassError { offset: at, reason: "the bytes end inside the class" });
   }
   return Ok(at);
@@ -403,7 +403,7 @@ function fixed_size(tag: i32): i32 {
   // The index is the tag. Tags 9 to 12 and 15 to 20 are references that
   // this module does not read.
   let sizes = [-1, -1, -1, 4, 4, 8, 8, 2, 2, 4, 4, 4, 4, -1, -1, 3, 2, 4, 4, 2, 2];
-  if (tag < 0 || tag >= sizes.len()) {
+  if tag < 0 || tag >= sizes.len() {
     return -1;
   }
   return sizes[tag];
@@ -412,14 +412,14 @@ function fixed_size(tag: i32): i32 {
 // The number of bytes after the tag of the constant whose tag is at `p`.
 function constant_size(b: [u8], p: i32): Result[i32, ClassError] {
   let tag = b[p] as i32;
-  if (tag == TAG_TEXT) {
+  if tag == TAG_TEXT {
     let head = need(b, p + 1, 2)?;
     let size = 2 + be16(b, head);
     let all = need(b, head, size)?;
     return Ok(size);
   }
   let size = fixed_size(tag);
-  if (size < 0) {
+  if size < 0 {
     return Err(ClassError { offset: p, reason: "the constant has an unknown tag" });
   }
   let all = need(b, p + 1, size)?;
@@ -428,20 +428,20 @@ function constant_size(b: [u8], p: i32): Result[i32, ClassError] {
 
 function read_pool(b: [u8]): Result[Pool, ClassError] {
   let head = need(b, 0, 10)?;
-  if (be16(b, 0) != 0xcafe || be16(b, 2) != 0xbabe) {
+  if be16(b, 0) != 0xcafe || be16(b, 2) != 0xbabe {
     return Err(ClassError { offset: 0, reason: "the magic is not CAFEBABE" });
   }
   let count = be16(b, 8);
   let tags: i32[] = [0];
   let at: i32[] = [0];
   let p = 10;
-  while (tags.len() < count) {
+  while tags.len() < count {
     let tag_at = need(b, p, 1)?;
     let size = constant_size(b, p)?;
     let tag = b[p] as i32;
     tags = tags.append(tag);
     at = at.append(p + 1);
-    if (tag == TAG_LONG || tag == TAG_DOUBLE) {
+    if tag == TAG_LONG || tag == TAG_DOUBLE {
       tags = tags.append(0);
       at = at.append(0);
     }
@@ -453,7 +453,7 @@ function read_pool(b: [u8]): Result[Pool, ClassError] {
 // The offset of the bytes of constant `index`, which must have the tag
 // `tag`. `from` is the offset of the index in the file.
 function entry(pool: Pool, index: i32, tag: i32, from: i32): Result[i32, ClassError] {
-  if (index <= 0 || index >= pool.tags.len() || pool.tags[index] != tag) {
+  if index <= 0 || index >= pool.tags.len() || pool.tags[index] != tag {
     return Err(ClassError { offset: from, reason: "the index does not point to a constant of the correct kind" });
   }
   return Ok(pool.at[index]);
@@ -472,23 +472,23 @@ function class_name(b: [u8], pool: Pool, index: i32, from: i32): Result[string, 
 // The value of constant `index` for the attribute ConstantValue.
 function value(b: [u8], pool: Pool, index: i32, from: i32): Result[Constant, ClassError] {
   let tag = 0;
-  if (index > 0 && index < pool.tags.len()) {
+  if index > 0 && index < pool.tags.len() {
     tag = pool.tags[index];
   }
   let p = entry(pool, index, tag, from)?;
-  if (tag == TAG_INT) {
+  if tag == TAG_INT {
     return Ok(Int(be32(b, p)));
   }
-  if (tag == TAG_FLOAT) {
+  if tag == TAG_FLOAT {
     return Ok(Float(f32_from_bits(be32(b, p))));
   }
-  if (tag == TAG_LONG) {
+  if tag == TAG_LONG {
     return Ok(Long(be64(b, p)));
   }
-  if (tag == TAG_DOUBLE) {
+  if tag == TAG_DOUBLE {
     return Ok(Double(f64_from_bits(be64(b, p))));
   }
-  if (tag == TAG_STRING) {
+  if tag == TAG_STRING {
     return Ok(Text(text(b, pool, be16(b, p), p)?));
   }
   return Err(ClassError { offset: from, reason: "the index does not point to a constant of the correct kind" });
@@ -514,7 +514,7 @@ function name_type(b: [u8], pool: Pool, index: i32, from: i32): Result[(string, 
 function decoded(b: [u8], pool: Pool, index: i32): Result[Entry, ClassError] {
   let tag = pool.tags[index];
   let p = pool.at[index];
-  return match (tag) {
+  return match tag {
     0 => Ok(Unused),
     1 => Ok(Utf8(standard(b[p + 2:p + 2 + be16(b, p)], p + 2)?)),
     3 => Ok(Int(be32(b, p))),
@@ -534,21 +534,21 @@ function decoded(b: [u8], pool: Pool, index: i32): Result[Entry, ClassError] {
 // One test for each tag of the constant pool.
 // fern-lint: allow cyclomatic-complexity
 function decoded_late(b: [u8], pool: Pool, tag: i32, p: i32): Result[Entry, ClassError] {
-  if (tag == TAG_NAME_TYPE) {
+  if tag == TAG_NAME_TYPE {
     return Ok(NameType(text(b, pool, be16(b, p), p)?, text(b, pool, be16(b, p + 2), p + 2)?));
   }
-  if (tag == 15) {
+  if tag == 15 {
     return Ok(Handle(b[p] as i32, be16(b, p + 1)));
   }
-  if (tag == 16) {
+  if tag == 16 {
     return Ok(MethodType(text(b, pool, be16(b, p), p)?));
   }
-  if (tag == 17 || tag == 18) {
+  if tag == 17 || tag == 18 {
     let (name, descriptor) = name_type(b, pool, be16(b, p + 2), p + 2)?;
-    return Ok(if (tag == 17) { Dynamic(be16(b, p), name, descriptor) } else { InvokeDynamic(be16(b, p), name, descriptor) });
+    return Ok(if tag == 17 { Dynamic(be16(b, p), name, descriptor) } else { InvokeDynamic(be16(b, p), name, descriptor) });
   }
   let name = text(b, pool, be16(b, p), p)?;
-  return Ok(if (tag == 19) { ModuleOf(name) } else { PackageOf(name) });
+  return Ok(if tag == 19 { ModuleOf(name) } else { PackageOf(name) });
 }
 
 // Each constant of the pool, decoded, by index.
@@ -584,12 +584,12 @@ function member(b: [u8], pool: Pool, at: i32): Result[Member, ClassError] {
     let attribute = text(b, pool, be16(b, q), q)?;
     let size = be32(b, q + 2);
     let body = need(b, q + 6, size)?;
-    if (attribute == "ConstantValue" && size == 2) {
+    if attribute == "ConstantValue" && size == 2 {
       constant = be16(b, body);
       constant_at = body;
     }
-    code = if (attribute == "Code") { body } else { code };
-    throws = if (attribute == "Exceptions") { body } else { throws };
+    code = if attribute == "Code" { body } else { code };
+    throws = if attribute == "Exceptions" { body } else { throws };
     q = body + size;
   }
   return Ok(Member { name: name, descriptor: descriptor, access: be16(b, p), constant: constant, constant_at: constant_at, code: code, throws: throws, next: q });
@@ -605,7 +605,7 @@ function code_of(b: [u8], pool: Pool, at: i32): Result[Code, ClassError] {
   let h = need(b, table + 2, 8 * be16(b, table))?;
   for k in 0..be16(b, table) {
     let e = h + 8 * k;
-    let catch_type = if (be16(b, e + 6) == 0) { "" } else { class_name(b, pool, be16(b, e + 6), e + 6)? };
+    let catch_type = if be16(b, e + 6) == 0 { "" } else { class_name(b, pool, be16(b, e + 6), e + 6)? };
     handlers = handlers.append(Handler { start: be16(b, e), end: be16(b, e + 2), target: be16(b, e + 4), catch_type: catch_type });
   }
   let none: u8[] = [];
@@ -613,8 +613,8 @@ function code_of(b: [u8], pool: Pool, at: i32): Result[Code, ClassError] {
 }
 
 function method(b: [u8], pool: Pool, m: Member): Result[Method, ClassError] {
-  let code = if (m.code < 0) { None } else { Some(code_of(b, pool, m.code)?) };
-  let throws = if (m.throws < 0) { [] } else { names(b, pool, m.throws + 2, be16(b, m.throws))? };
+  let code = if m.code < 0 { None } else { Some(code_of(b, pool, m.code)?) };
+  let throws = if m.throws < 0 { [] } else { names(b, pool, m.throws + 2, be16(b, m.throws))? };
   return Ok(Method { name: m.name, descriptor: m.descriptor, access: m.access, code: code, throws: throws });
 }
 
@@ -626,7 +626,7 @@ function bootstraps_of(b: [u8], pool: Pool, at: i32): Result[Bootstrap[], ClassE
     let head = need(b, q, 6)?;
     let size = be32(b, q + 2);
     let body = need(b, q + 6, size)?;
-    if (text(b, pool, be16(b, q), q)? == "BootstrapMethods") {
+    if text(b, pool, be16(b, q), q)? == "BootstrapMethods" {
       out = bootstrap_list(b, body)?;
     }
     q = body + size;
@@ -653,7 +653,7 @@ function bootstrap_list(b: [u8], at: i32): Result[Bootstrap[], ClassError] {
 }
 
 function field(b: [u8], pool: Pool, m: Member): Result[Field, ClassError] {
-  if (m.constant == 0) {
+  if m.constant == 0 {
     return Ok(Field { name: m.name, descriptor: m.descriptor, access: m.access, constant: None });
   }
   let v = value(b, pool, m.constant, m.constant_at)?;
@@ -690,7 +690,7 @@ function members(b: [u8], pool: Pool, at: i32): Result[Member[], ClassError] {
 
 // The offset after the list `list`, which starts at `at`.
 function after(list: Member[], at: i32): i32 {
-  if (list.len() == 0) {
+  if list.len() == 0 {
     return at + 2;
   }
   return list[list.len() - 1].next;
@@ -707,7 +707,7 @@ function fields_of(b: [u8], pool: Pool, list: Member[]): Result[Field[], ClassEr
 // The name of the parent whose index is at `at`. The index 0 is for
 // java/lang/Object, which has no parent.
 function parent_name(b: [u8], pool: Pool, at: i32): Result[string, ClassError] {
-  if (be16(b, at) == 0) {
+  if be16(b, at) == 0 {
     return Ok("");
   }
   return class_name(b, pool, be16(b, at), at);

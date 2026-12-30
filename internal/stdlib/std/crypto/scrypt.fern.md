@@ -86,7 +86,7 @@ pub function (e: ScryptError) to_string(): string {
 }
 
 pub function (e: ScryptError) message(): string {
-  match (e) {
+  match e {
     Cost(n) => {
       return "scrypt: the cost N is " + n.to_string() + ", want a power of 2 that is more than 1";
     },
@@ -97,7 +97,7 @@ pub function (e: ScryptError) message(): string {
       return "scrypt: the parallelization p is " + p.to_string() + ", want 1 or more";
     },
     KeyLength(n) => {
-      if (n > crypto.MAX_OUTPUT_BYTES) {
+      if n > crypto.MAX_OUTPUT_BYTES {
         return f"scrypt: the key length {n} exceeds the array limit";
       }
       return f"scrypt: the key length is {n}, want 1 or more";
@@ -131,7 +131,7 @@ function __get_le32(bytes: [u8], at: i32): u64 {
 
 function __put_le32(own d: u8[], at: i32, v: u64): u8[] {
   let i = 0;
-  while (i < 4) {
+  while i < 4 {
     d = d.with(at + i, (v >> (8 * i) as u64 & 255u64) as u8);
     i += 1;
   }
@@ -141,7 +141,7 @@ function __put_le32(own d: u8[], at: i32, v: u64): u8[] {
 // Reads the 64-byte block at bytes[at:] into the 8 slots at b[to:].
 function __get_block(own b: i64[], to: i32, bytes: [u8], at: i32): i64[] {
   let k = 0;
-  while (k < 8) {
+  while k < 8 {
     let lo = __get_le32(bytes, at + 4 * ORDER[2 * k]);
     let hi = __get_le32(bytes, at + 4 * ORDER[2 * k + 1]);
     b = b.with(to + k, (lo | hi << 32) as i64);
@@ -153,7 +153,7 @@ function __get_block(own b: i64[], to: i32, bytes: [u8], at: i32): i64[] {
 // Writes the 8 slots at b[from:] to the 64-byte block at bytes[at:].
 function __put_block(own bytes: u8[], at: i32, b: [i64], from: i32): u8[] {
   let k = 0;
-  while (k < 8) {
+  while k < 8 {
     let v = b[from + k] as u64;
     bytes = __put_le32(bytes, at + 4 * ORDER[2 * k], v);
     bytes = __put_le32(bytes, at + 4 * ORDER[2 * k + 1], v >> 32);
@@ -185,7 +185,7 @@ function __ro_mix(own b: i64[], r: i32, n: i32): i64[] {
   let h = 16 * r;
   let zeros = (n + 2) * h;
   let i = 0;
-  while (i < n) {
+  while i < n {
     b = __scrypt_block_mix(b, i * h, zeros, (i + 1) * h, r);
     i += 1;
   }
@@ -193,7 +193,7 @@ function __ro_mix(own b: i64[], r: i32, n: i32): i64[] {
   let y = x + h;
   let seen = __alloc_u8(4);
   i = 0;
-  while (i < n) {
+  while i < n {
     let (j, s1) = __index(b, x, h, n, seen);
     b = __scrypt_block_mix(b, x, j * h, y, r);
     let (k, s2) = __index(b, y, h, n, s1);
@@ -210,18 +210,18 @@ function __ro_mix(own b: i64[], r: i32, n: i32): i64[] {
 ```fern
 <<6 pub function key>>=
 function __refusal(n: i32, r: i32, p: i32): Option[ScryptError] {
-  if (n < 2 || (n & n - 1) != 0) {
+  if n < 2 || (n & n - 1) != 0 {
     return Some(Cost(n));
   }
-  if (r < 1) {
+  if r < 1 {
     return Some(BlockSize(r));
   }
-  if (p < 1) {
+  if p < 1 {
     return Some(Parallelism(p));
   }
   let block_bytes = 128i64 * (r as i64);
   // Divide before multiplying so even the largest i32 inputs cannot wrap.
-  if (p as i64 > (crypto.MAX_OUTPUT_BYTES as i64 - 4i64) / block_bytes || n as i64 + 3i64 > crypto.MAX_OUTPUT_BYTES as i64 / block_bytes) {
+  if p as i64 > (crypto.MAX_OUTPUT_BYTES as i64 - 4i64) / block_bytes || n as i64 + 3i64 > crypto.MAX_OUTPUT_BYTES as i64 / block_bytes {
     return Some(Memory);
   }
   return None;
@@ -237,7 +237,7 @@ pub function key_with_memory_limit(password: [u8], salt: [u8], n: i32, r: i32, p
   if let Some(e) = __refusal(n, r, p) {
     return Err(e);
   }
-  if (key_len < 1 || key_len > crypto.MAX_OUTPUT_BYTES) {
+  if key_len < 1 || key_len > crypto.MAX_OUTPUT_BYTES {
     return Err(KeyLength(key_len));
   }
   let block_bytes = 128i64 * (r as i64);
@@ -245,7 +245,7 @@ pub function key_with_memory_limit(password: [u8], salt: [u8], n: i32, r: i32, p
   let romix_bytes = block_bytes * (n as i64 + 3i64);
   let initial_bytes = blocks_bytes + salt.len() as i64 + 4i64;
   let final_bytes = 2i64 * blocks_bytes + 4i64 + key_len as i64;
-  if (blocks_bytes + romix_bytes > max_bytes || initial_bytes > max_bytes || final_bytes > max_bytes) {
+  if blocks_bytes + romix_bytes > max_bytes || initial_bytes > max_bytes || final_bytes > max_bytes {
     return Err(MemoryLimit(max_bytes));
   }
   let h = 16 * r;
@@ -254,15 +254,15 @@ pub function key_with_memory_limit(password: [u8], salt: [u8], n: i32, r: i32, p
   };
   let b = __alloc_i64(h * (n + 3));
   let k = 0;
-  while (k < p) {
+  while k < p {
     let i = 0;
-    while (i < 2 * r) {
+    while i < 2 * r {
       b = __get_block(b, 8 * i, blocks, 128 * r * k + 64 * i);
       i += 1;
     }
     b = __ro_mix(b, r, n);
     i = 0;
-    while (i < 2 * r) {
+    while i < 2 * r {
       blocks = __put_block(blocks, 128 * r * k + 64 * i, b, n * h + 8 * i);
       i += 1;
     }

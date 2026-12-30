@@ -12,8 +12,8 @@ function store_new(): Store {
 
 function find_live(s: Store, k: string): i32 {
   let i = 0;
-  while (i < s.slots.len()) {
-    if (s.slots[i].live && s.slots[i].key == k) {
+  while i < s.slots.len() {
+    if s.slots[i].live && s.slots[i].key == k {
       return i;
     }
     i += 1;
@@ -23,7 +23,7 @@ function find_live(s: Store, k: string): i32 {
 
 function get(s: Store, k: string): Option[string] {
   let at = find_live(s, k);
-  if (at < 0) {
+  if at < 0 {
     return None;
   }
   return Some(s.slots[at].val);
@@ -35,11 +35,11 @@ function has(s: Store, k: string): bool {
 
 function put(s: Store, k: string, v: string): Store {
   let at = find_live(s, k);
-  if (at >= 0) {
+  if at >= 0 {
     let updated: Slot[] = [];
     let i = 0;
-    while (i < s.slots.len()) {
-      if (i == at) {
+    while i < s.slots.len() {
+      if i == at {
         updated = updated.append(Slot { key: k, val: v, live: true });
       } else {
         updated = updated.append(s.slots[i]);
@@ -57,13 +57,13 @@ function put(s: Store, k: string, v: string): Store {
 
 function del(s: Store, k: string): (Store, bool) {
   let at = find_live(s, k);
-  if (at < 0) {
+  if at < 0 {
     return (s, false);
   }
   let updated: Slot[] = [];
   let i = 0;
-  while (i < s.slots.len()) {
-    if (i == at) {
+  while i < s.slots.len() {
+    if i == at {
       updated = updated.append(Slot {
         key: s.slots[i].key,
         val: s.slots[i].val,
@@ -80,8 +80,8 @@ function del(s: Store, k: string): (Store, bool) {
 function compact(s: Store): (Store, i32) {
   let kept: Slot[] = [];
   let i = 0;
-  while (i < s.slots.len()) {
-    if (s.slots[i].live) {
+  while i < s.slots.len() {
+    if s.slots[i].live {
       kept = kept.append(s.slots[i]);
     }
     i += 1;
@@ -93,8 +93,8 @@ function compact(s: Store): (Store, i32) {
 function live_keys(s: Store): string[] {
   let out: string[] = [];
   let i = 0;
-  while (i < s.slots.len()) {
-    if (s.slots[i].live) {
+  while i < s.slots.len() {
+    if s.slots[i].live {
       out = out.append(s.slots[i].key);
     }
     i += 1;
@@ -115,20 +115,20 @@ function test_delete_tombstones_rather_than_removes(): test.TestOutcome {
   let s = seeded();
   let slots_before = s.slots.len();
   let (s2, removed) = del(s, "beta");
-  if (!removed) {
+  if !removed {
     return test.fail("del reported no-op on a present key");
   }
-  if (has(s2, "beta")) {
+  if has(s2, "beta") {
     return test.fail("deleted key still reads live");
   }
-  if (s2.slots.len() != slots_before) {
+  if s2.slots.len() != slots_before {
     return test.fail("del shrank the slot array: " + slots_before.to_string()
       + " -> " + s2.slots.len().to_string());
   }
-  if (s2.dead != 1) {
+  if s2.dead != 1 {
     return test.fail("wanted 1 tombstone, got " + s2.dead.to_string());
   }
-  if (s2.live != 3) {
+  if s2.live != 3 {
     return test.fail("wanted 3 live, got " + s2.live.to_string());
   }
   return test.pass();
@@ -137,10 +137,10 @@ function test_delete_tombstones_rather_than_removes(): test.TestOutcome {
 function test_delete_missing_is_a_noop(): test.TestOutcome {
   let s = seeded();
   let (s2, removed) = del(s, "nope");
-  if (removed) {
+  if removed {
     return test.fail("del reported a delete on a missing key");
   }
-  if (s2.dead != 0 || s2.live != 4 || s2.slots.len() != 4) {
+  if s2.dead != 0 || s2.live != 4 || s2.slots.len() != 4 {
     return test.fail("no-op del changed the store");
   }
   return test.pass();
@@ -153,31 +153,31 @@ function test_compaction_preserves_the_live_mapping(): test.TestOutcome {
   let before = live_keys(s2);
 
   let (c, reclaimed) = compact(s2);
-  if (reclaimed != 2) {
+  if reclaimed != 2 {
     return test.fail("wanted 2 reclaimed, got " + reclaimed.to_string());
   }
   let after = live_keys(c);
-  if (after.len() != before.len()) {
+  if after.len() != before.len() {
     return test.fail("live key count changed across compaction: "
       + before.len().to_string() + " -> " + after.len().to_string());
   }
   let i = 0;
-  while (i < before.len()) {
-    if (before[i] != after[i]) {
+  while i < before.len() {
+    if before[i] != after[i] {
       return test.fail("compaction reordered live keys at " + i.to_string()
         + ": " + before[i] + " != " + after[i]);
     }
-    match (get(s2, before[i])) {
+    match get(s2, before[i]) {
       None => {
         return test.fail("live key vanished before compaction");
       },
       Some(v0) => {
-        match (get(c, after[i])) {
+        match get(c, after[i]) {
           None => {
             return test.fail("live key vanished after compaction");
           },
           Some(v1) => {
-            if (v0 != v1) {
+            if v0 != v1 {
               return test.fail("value changed across compaction for "
                 + before[i] + ": " + v0 + " != " + v1);
             }
@@ -187,7 +187,7 @@ function test_compaction_preserves_the_live_mapping(): test.TestOutcome {
     }
     i += 1;
   }
-  if (c.dead != 0) {
+  if c.dead != 0 {
     return test.fail("compaction left " + c.dead.to_string() + " tombstones");
   }
   return test.pass();
@@ -198,14 +198,14 @@ function test_compaction_is_idempotent(): test.TestOutcome {
   let (s1, _) = del(s, "beta");
   let (c1, first) = compact(s1);
   let (c2, second) = compact(c1);
-  if (first != 1) {
+  if first != 1 {
     return test.fail("first compaction wanted 1, got " + first.to_string());
   }
-  if (second != 0) {
+  if second != 0 {
     return test.fail("second compaction reclaimed " + second.to_string()
       + ", so compaction is not idempotent");
   }
-  if (c2.slots.len() != c1.slots.len() || c2.live != c1.live) {
+  if c2.slots.len() != c1.slots.len() || c2.live != c1.live {
     return test.fail("second compaction changed the store");
   }
   return test.pass();
@@ -215,23 +215,23 @@ function test_reinsert_after_delete_does_not_resurrect(): test.TestOutcome {
   let s = seeded();
   let (s1, _) = del(s, "beta");
   let s2 = put(s1, "beta", "22");
-  match (get(s2, "beta")) {
+  match get(s2, "beta") {
     None => {
       return test.fail("re-inserted key reads absent");
     },
     Some(v) => {
-      if (v != "22") {
+      if v != "22" {
         return test.fail("wanted 22, got " + v);
       }
     }
   }
   let (c, _) = compact(s2);
-  match (get(c, "beta")) {
+  match get(c, "beta") {
     None => {
       return test.fail("re-inserted key lost by compaction");
     },
     Some(v) => {
-      if (v != "22") {
+      if v != "22" {
         return test.fail("compaction resurrected the old value: " + v);
       }
     }
@@ -239,13 +239,13 @@ function test_reinsert_after_delete_does_not_resurrect(): test.TestOutcome {
   let ks = live_keys(c);
   let seen = 0;
   let i = 0;
-  while (i < ks.len()) {
-    if (ks[i] == "beta") {
+  while i < ks.len() {
+    if ks[i] == "beta" {
       seen += 1;
     }
     i += 1;
   }
-  if (seen != 1) {
+  if seen != 1 {
     return test.fail("wanted exactly one live beta, saw " + seen.to_string());
   }
   return test.pass();
@@ -254,29 +254,29 @@ function test_reinsert_after_delete_does_not_resurrect(): test.TestOutcome {
 function test_counters_track_the_slots_under_churn(): test.TestOutcome {
   let s = store_new();
   let round = 0;
-  while (round < 40) {
+  while round < 40 {
     s = put(s, "k" + round.to_string(), "v" + round.to_string());
-    if (round % 3 == 0) {
+    if round % 3 == 0 {
       let (s2, _) = del(s, "k" + (round / 2).to_string());
       s = s2;
     }
     round += 1;
   }
   let counted_live = live_keys(s).len();
-  if (s.live != counted_live) {
+  if s.live != counted_live {
     return test.fail("live counter " + s.live.to_string()
       + " disagrees with " + counted_live.to_string() + " live slots");
   }
-  if (s.live + s.dead != s.slots.len()) {
+  if s.live + s.dead != s.slots.len() {
     return test.fail("live " + s.live.to_string() + " + dead "
       + s.dead.to_string() + " != " + s.slots.len().to_string() + " slots");
   }
   let (c, reclaimed) = compact(s);
-  if (reclaimed != s.dead) {
+  if reclaimed != s.dead {
     return test.fail("reclaimed " + reclaimed.to_string()
       + " but held " + s.dead.to_string() + " tombstones");
   }
-  if (c.slots.len() != counted_live) {
+  if c.slots.len() != counted_live {
     return test.fail("compacted to " + c.slots.len().to_string()
       + " slots, wanted " + counted_live.to_string());
   }
@@ -286,12 +286,12 @@ function test_counters_track_the_slots_under_churn(): test.TestOutcome {
 function churn(n: i32): i32 {
   let s = store_new();
   let i = 0;
-  while (i < n) {
+  while i < n {
     s = put(s, "k" + i.to_string(), "v" + i.to_string());
     i += 1;
   }
   let j = 0;
-  while (j < n) {
+  while j < n {
     let (s2, _) = del(s, "k" + j.to_string());
     s = s2;
     j += 2;

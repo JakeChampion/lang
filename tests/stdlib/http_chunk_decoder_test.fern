@@ -5,7 +5,7 @@ const HEAD: string = "POST /up HTTP/1.1\r\nHost: h\r\nTransfer-Encoding: chunked
 
 function walked(body: string, limits: http.HttpLimits): string {
   let wire = HEAD + body;
-  match (http.parse_request_framed_from(wire.bytes(), 0, limits, http.framed_none())) {
+  match http.parse_request_framed_from(wire.bytes(), 0, limits, http.framed_none()) {
     http.Complete(f) => {
       return "ok:" + unsafe { string_from_bytes_unchecked(f.request.body_bytes()) } + "|" + fields(f.request.trailers) + "|rest=" + (wire.len() - f.len).to_string();
     },
@@ -27,12 +27,12 @@ function decoded(body: string, piece: i32, limits: http.HttpLimits): string {
   let d = http.chunk_decoder(limits);
   let data: u8[] = [];
   let at = 0;
-  while (at < bytes.len() || at == 0) {
+  while at < bytes.len() || at == 0 {
     let end = bytes.len();
-    if (piece > 0 && at + piece < end) {
+    if piece > 0 && at + piece < end {
       end = at + piece;
     }
-    match (d.feed(slice_bytes(bytes, at, end))) {
+    match d.feed(slice_bytes(bytes, at, end)) {
       http.ChunkData(next, got) => {
         d = next;
         data = data.concat(got);
@@ -45,7 +45,7 @@ function decoded(body: string, piece: i32, limits: http.HttpLimits): string {
       }
     }
     at = end;
-    if (bytes.len() == 0) {
+    if bytes.len() == 0 {
       return "incomplete";
     }
   }
@@ -55,7 +55,7 @@ function decoded(body: string, piece: i32, limits: http.HttpLimits): string {
 function slice_bytes(bytes: u8[], from: i32, end: i32): u8[] {
   let out: u8[] = [];
   let i = from;
-  while (i < end) {
+  while i < end {
     out = out.append(bytes[i]);
     i += 1;
   }
@@ -65,7 +65,7 @@ function slice_bytes(bytes: u8[], from: i32, end: i32): u8[] {
 function fields(h: HeaderMap): string {
   let out = "";
   let i = 0;
-  while (i < h.names.len()) {
+  while i < h.names.len() {
     out = out + h.names[i] + "=" + h.values[i] + ";";
     i += 1;
   }
@@ -76,7 +76,7 @@ function agree(body: string, limits: http.HttpLimits): string {
   let want = walked(body, limits);
   for piece in [0, 1, 3, 7] {
     let got = decoded(body, piece, limits);
-    if (got != want) {
+    if got != want {
       return "piece " + piece.to_string() + ": " + got + " != " + want;
     }
   }
@@ -149,7 +149,7 @@ function test_a_body_cut_short_is_incomplete(): test.TestOutcome {
 }
 
 function test_data_is_answered_before_its_crlf(): test.TestOutcome {
-  match (http.chunk_decoder(limits()).feed("5\r\nhel".bytes())) {
+  match http.chunk_decoder(limits()).feed("5\r\nhel".bytes()) {
     http.ChunkData(next, got) => {
       return test.assert_eq(unsafe { string_from_bytes_unchecked(got) }, "hel");
     },

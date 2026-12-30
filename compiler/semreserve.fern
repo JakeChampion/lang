@@ -37,7 +37,7 @@ function reasons(): Reason[] {
 }
 
 function reason_tag(reason: Reason): string {
-  return match (reason) {
+  return match reason {
     Reserved => "reserved",
     ShapeUnsupported => "shape-unsupported",
     NonScalar => "non-scalar",
@@ -69,22 +69,22 @@ pub function reserve(f: ssasem.Func, index: util.NameIndex, bad: bool[], enabled
   let count = 0;
   let sites: semarrayreport.Site[] = [];
   let counted = false;
-  if (enabled) {
+  if enabled {
     let c = semlength.counted(out);
     out = c.f;
     counted = c.changed;
-    while (count < 8) {
+    while count < 8 {
       let next = first(out, index, bad);
       if let Some(plan) = next {
-        let fill: Option[semzerofill.Filled] = if (plan.length_of.is_none() && !plan.read) { semzerofill.fill(out, plan.counted, plan.phi, plan.bound, plan.before, plan.zero) } else { None };
+        let fill: Option[semzerofill.Filled] = if plan.length_of.is_none() && !plan.read { semzerofill.fill(out, plan.counted, plan.phi, plan.bound, plan.before, plan.zero) } else { None };
         let reason = Reason.Reserved;
         if let Some(filled) = fill {
           out = filled.f;
-          reason = if (filled.zeroed) { ZeroFilled } else if (filled.counted) { ReferenceFilled } else { ScalarFilled };
+          reason = if filled.zeroed { ZeroFilled } else if filled.counted { ReferenceFilled } else { ScalarFilled };
         } else {
           out = reserved(out, plan);
         }
-        if (report) {
+        if report {
           sites = sites.append(site(name, plan, reason));
         }
         count += 1;
@@ -93,7 +93,7 @@ pub function reserve(f: ssasem.Func, index: util.NameIndex, bad: bool[], enabled
       }
     }
   }
-  if (report) {
+  if report {
     sites = util.append_all(sites, remaining(out, index, bad, name, enabled, count == 8));
   }
   return Reserved { f: out, changed: counted || count > 0, sites: sites };
@@ -104,7 +104,7 @@ pub function render(sites: semarrayreport.Site[]): string {
 }
 
 function site(name: string, p: Plan, reason: Reason): semarrayreport.Site {
-  return semarrayreport.Site { owner: name, stage: "append phi v" + p.phi.to_string(), plan: "counted append capacity", reason: reason_tag(reason), storage: if (reason == ZeroFilled) { "zeroed" } else if (reason == ScalarFilled || reason == ReferenceFilled) { "filled" } else if (reason == Reason.Reserved) { "reserved" } else { "append" } };
+  return semarrayreport.Site { owner: name, stage: "append phi v" + p.phi.to_string(), plan: "counted append capacity", reason: reason_tag(reason), storage: if reason == ZeroFilled { "zeroed" } else if reason == ScalarFilled || reason == ReferenceFilled { "filled" } else if reason == Reason.Reserved { "reserved" } else { "append" } };
 }
 
 function scalar_array(t: typeinfo.Type): bool {
@@ -124,18 +124,18 @@ function reservable_array(t: typeinfo.Type): bool {
 }
 
 function definition(f: ssasem.Func, d: ssa.DefSites, value: i32): Option[ssa.SInst] {
-  if (value < 0 || value >= f.graph.nvals || d.block[value] < 0) {
+  if value < 0 || value >= f.graph.nvals || d.block[value] < 0 {
     return None;
   }
   return Some(f.graph.blocks[d.block[value]].insts[d.at[value]]);
 }
 
 function empty(f: ssasem.Func, d: ssa.DefSites, value: i32, depth: i32): bool {
-  if (depth > 8) {
+  if depth > 8 {
     return false;
   }
   if let Some(ins) = definition(f, d, value) {
-    if (ins.kind_tag == ssa.COPY && ins.args.len() == 1) {
+    if ins.kind_tag == ssa.COPY && ins.args.len() == 1 {
       return empty(f, d, ins.args[0], depth + 1);
     }
     return ins.kind_tag == ssasem.array_new() && ins.args.len() == 0 || ins.kind_tag == ssasem.bytes_new() && ins.imm == 0;
@@ -152,11 +152,11 @@ function first(f: ssasem.Func, index: util.NameIndex, bad: bool[]): Option[Plan]
   let positions = ssa.block_positions(f.graph);
   for bi in 0..f.graph.blocks.len() {
     let b = f.graph.blocks[bi];
-    if (loop_header(f.graph, positions, bi)) {
+    if loop_header(f.graph, positions, bi) {
       for ins in b.insts {
-        if (array_phi(f, d, ins)) {
+        if array_phi(f, d, ins) {
           let p = checked(f, d, positions, bi, ins, index, bad);
-          if (p.reason == Reason.Reserved) {
+          if p.reason == Reason.Reserved {
             return Some(p);
           }
         }
@@ -172,14 +172,14 @@ function remaining(f: ssasem.Func, index: util.NameIndex, bad: bool[], name: str
   let positions = ssa.block_positions(f.graph);
   for bi in 0..f.graph.blocks.len() {
     let b = f.graph.blocks[bi];
-    if (loop_header(f.graph, positions, bi)) {
+    if loop_header(f.graph, positions, bi) {
       for ins in b.insts {
-        if (array_phi(f, d, ins)) {
+        if array_phi(f, d, ins) {
           let p = checked(f, d, positions, bi, ins, index, bad);
           let reason = p.reason;
-          if (!enabled) {
+          if !enabled {
             reason = Disabled;
-          } else if (reason == Reason.Reserved && budget) {
+          } else if reason == Reason.Reserved && budget {
             reason = Budget;
           }
           sites = sites.append(site(name, p, reason));
@@ -191,11 +191,11 @@ function remaining(f: ssasem.Func, index: util.NameIndex, bad: bool[], name: str
 }
 
 function loop_header(g: ssa.SFunc, positions: i32[], at: i32): bool {
-  if (g.blocks[at].preds.len() != 2) {
+  if g.blocks[at].preds.len() != 2 {
     return false;
   }
   for pred in g.blocks[at].preds {
-    if (pred >= 0 && pred < positions.len() && positions[pred] > at) {
+    if pred >= 0 && pred < positions.len() && positions[pred] > at {
       return true;
     }
   }
@@ -205,40 +205,40 @@ function loop_header(g: ssa.SFunc, positions: i32[], at: i32): bool {
 function checked(f: ssasem.Func, d: ssa.DefSites, positions: i32[], hi: i32, phi: ssa.SInst, index: util.NameIndex, bad: bool[]): Plan {
   let c = semunroll.counted_region(f, d, hi);
   let p = Plan { counted: c, phi: phi.result, bound: -1, length_of: None, before: -1, zero: -1, reason: ShapeUnsupported, read: false };
-  if (c.iv < 0 || c.start != 0 || c.step != 1 || c.offset != 0 || !empty(f, d, phi.args[c.entry], 0)) {
+  if c.iv < 0 || c.start != 0 || c.step != 1 || c.offset != 0 || !empty(f, d, phi.args[c.entry], 0) {
     return p;
   }
   let test = f.graph.blocks[c.heads[c.heads.len() - 1]];
-  if (test.term.t != f.graph.blocks[c.bodies[0]].id) {
+  if test.term.t != f.graph.blocks[c.bodies[0]].id {
     return p;
   }
   let before = ssa.position_of(positions, f.graph.blocks[hi].preds[c.entry]);
-  if (before < 0 || f.graph.blocks[before].term.kind_tag != ssa.BrTerm || f.graph.blocks[before].term.target != f.graph.blocks[hi].id) {
+  if before < 0 || f.graph.blocks[before].term.kind_tag != ssa.BrTerm || f.graph.blocks[before].term.target != f.graph.blocks[hi].id {
     return p;
   }
   if let Some(compare) = definition(f, d, test.term.cond) {
-    if (compare.kind_tag != ssa.BINARY || compare.op != ast.LtOp || compare.args.len() != 2 || compare.args[0] != c.iv) {
+    if compare.kind_tag != ssa.BINARY || compare.op != ast.LtOp || compare.args.len() != 2 || compare.args[0] != c.iv {
       return p;
     }
     let n = compare.args[1];
-    if (d.block[n] < 0 || !ssasem.is_i32(f.values[n])) {
+    if d.block[n] < 0 || !ssasem.is_i32(f.values[n]) {
       return p;
     }
     let length_of = header_length(f, d, c, before, n);
-    if (length_of.is_none() && d.block[n] != before && f.graph.blocks[d.block[n]].id != f.graph.entry) {
+    if length_of.is_none() && d.block[n] != before && f.graph.blocks[d.block[n]].id != f.graph.entry {
       return p;
     }
     if let Some(iv) = definition(f, d, c.iv) {
       p = Plan { ...p, bound: n, length_of: length_of, before: before, zero: iv.args[c.entry] };
     }
   }
-  if (p.bound < 0 || p.zero < 0 || !exact_append(f, d, c, phi)) {
+  if p.bound < 0 || p.zero < 0 || !exact_append(f, d, c, phi) {
     return p;
   }
-  if (!reservable_array(f.values[phi.result])) {
+  if !reservable_array(f.values[phi.result]) {
     return Plan { ...p, reason: NonScalar };
   }
-  if (appended_after(f, c, phi)) {
+  if appended_after(f, c, phi) {
     return Plan { ...p, reason: AppendedAfter };
   }
   return Plan { ...p, reason: body_reason(f, c, phi, index, bad), read: reads_array(f, c, phi) };
@@ -247,11 +247,11 @@ function checked(f: ssasem.Func, d: ssa.DefSites, positions: i32[], hi: i32, phi
 // A read of an element or of the length sees the same array with or without
 // the reserved capacity.
 function array_read(ins: ssa.SInst, array: i32, appended: i32): bool {
-  if (ins.kind_tag != ssasem.array_get() && ins.kind_tag != ssasem.length() || ins.args.len() == 0 || ins.args[0] != array && ins.args[0] != appended) {
+  if ins.kind_tag != ssasem.array_get() && ins.kind_tag != ssasem.length() || ins.args.len() == 0 || ins.args[0] != array && ins.args[0] != appended {
     return false;
   }
   for k in 1..ins.args.len() {
-    if (ins.args[k] == array || ins.args[k] == appended) {
+    if ins.args[k] == array || ins.args[k] == appended {
       return false;
     }
   }
@@ -262,7 +262,7 @@ function reads_array(f: ssasem.Func, c: semunroll.Counted, phi: ssa.SInst): bool
   let appended = phi.args[c.latch];
   for bi in util.append_all(c.heads, c.bodies) {
     for ins in f.graph.blocks[bi].insts {
-      if (array_read(ins, phi.result, appended)) {
+      if array_read(ins, phi.result, appended) {
         return true;
       }
     }
@@ -273,15 +273,15 @@ function reads_array(f: ssasem.Func, c: semunroll.Counted, phi: ssa.SInst): bool
 // header_length is the array whose length n is when a loop header reads that
 // length from an array defined before the loop, as `for x in xs` does.
 function header_length(f: ssasem.Func, d: ssa.DefSites, c: semunroll.Counted, before: i32, n: i32): Option[i32] {
-  if (util.index_of_i32(c.heads, d.block[n]) < 0) {
+  if util.index_of_i32(c.heads, d.block[n]) < 0 {
     return None;
   }
   if let Some(len) = definition(f, d, n) {
-    if (len.kind_tag != ssasem.length() || len.args.len() != 1) {
+    if len.kind_tag != ssasem.length() || len.args.len() != 1 {
       return None;
     }
     let a = len.args[0];
-    if (d.block[a] >= 0 && (d.block[a] == before || f.graph.blocks[d.block[a]].id == f.graph.entry)) {
+    if d.block[a] >= 0 && (d.block[a] == before || f.graph.blocks[d.block[a]].id == f.graph.entry) {
       return Some(a);
     }
   }
@@ -294,12 +294,12 @@ function appended_after(f: ssasem.Func, c: semunroll.Counted, phi: ssa.SInst): b
   let inside = util.append_all(c.heads, c.bodies);
   let built = [phi.result];
   let grew = true;
-  while (grew) {
+  while grew {
     grew = false;
     for bi in 0..f.graph.blocks.len() {
-      if (util.index_of_i32(inside, bi) < 0) {
+      if util.index_of_i32(inside, bi) < 0 {
         for ins in f.graph.blocks[bi].insts {
-          if (ins.kind_tag == ssa.PHI && util.index_of_i32(built, ins.result) < 0 && takes_any(ins, built)) {
+          if ins.kind_tag == ssa.PHI && util.index_of_i32(built, ins.result) < 0 && takes_any(ins, built) {
             built = built.append(ins.result);
             grew = true;
           }
@@ -308,9 +308,9 @@ function appended_after(f: ssasem.Func, c: semunroll.Counted, phi: ssa.SInst): b
     }
   }
   for bi in 0..f.graph.blocks.len() {
-    if (util.index_of_i32(inside, bi) < 0) {
+    if util.index_of_i32(inside, bi) < 0 {
       for ins in f.graph.blocks[bi].insts {
-        if (ins.kind_tag == ssasem.append() && ins.args.len() > 0 && util.index_of_i32(built, ins.args[0]) >= 0) {
+        if ins.kind_tag == ssasem.append() && ins.args.len() > 0 && util.index_of_i32(built, ins.args[0]) >= 0 {
           return true;
         }
       }
@@ -321,7 +321,7 @@ function appended_after(f: ssasem.Func, c: semunroll.Counted, phi: ssa.SInst): b
 
 function takes_any(ins: ssa.SInst, values: i32[]): bool {
   for a in ins.args {
-    if (util.index_of_i32(values, a) >= 0) {
+    if util.index_of_i32(values, a) >= 0 {
       return true;
     }
   }
@@ -343,15 +343,15 @@ function body_reason(f: ssasem.Func, c: semunroll.Counted, phi: ssa.SInst, index
   let appended = phi.args[c.latch];
   for bi in util.append_all(c.heads, c.bodies) {
     for ins in f.graph.blocks[bi].insts {
-      if (ins.result != phi.result && ins.result != appended && !array_read(ins, phi.result, appended) && (util.index_of_i32(ins.args, phi.result) >= 0 || util.index_of_i32(ins.args, appended) >= 0)) {
+      if ins.result != phi.result && ins.result != appended && !array_read(ins, phi.result, appended) && (util.index_of_i32(ins.args, phi.result) >= 0 || util.index_of_i32(ins.args, appended) >= 0) {
         return ArrayObserved;
       }
-      if (ins.kind_tag == ssasem.call()) {
+      if ins.kind_tag == ssasem.call() {
         let at = index.find(ins.str);
-        if (at < 0 || at >= bad.len() || bad[at]) {
+        if at < 0 || at >= bad.len() || bad[at] {
           return EffectBoundary;
         }
-      } else if (!safe_kind(ins.kind_tag)) {
+      } else if !safe_kind(ins.kind_tag) {
         return EffectBoundary;
       }
     }
@@ -367,7 +367,7 @@ function reserved(f: ssasem.Func, p: Plan): ssasem.Func {
   let g = f.graph;
   let next = 0;
   for b in g.blocks {
-    if (b.id >= next) {
+    if b.id >= next {
       next = b.id + 1;
     }
   }
@@ -389,7 +389,7 @@ function reserved(f: ssasem.Func, p: Plan): ssasem.Func {
   let insts: ssa.SInst[] = [];
   let original = -1;
   for ins in h.insts {
-    if (ins.result == p.phi) {
+    if ins.result == p.phi {
       original = ins.args[p.counted.entry];
       ins = ssa.SInst { ...ins, args: ins.args.with(p.counted.entry, value + 2) };
     }
@@ -400,16 +400,16 @@ function reserved(f: ssasem.Func, p: Plan): ssasem.Func {
   h = ssa.SBlock { ...h, insts: insts, preds: h.preds.with(p.counted.entry, entry.id) };
   let blocks: ssa.SBlock[] = [];
   for i in 0..g.blocks.len() {
-    if (i == p.counted.head) {
+    if i == p.counted.head {
       blocks = blocks.append(fresh).append(entry).append(h);
     } else {
-      blocks = blocks.append(if (i == p.before) { before } else { g.blocks[i] });
+      blocks = blocks.append(if i == p.before { before } else { g.blocks[i] });
     }
   }
   values = values.append(typeinfo.TypeBool(typeinfo.TypeBool { tag: 0 })).append(f.values[p.phi]).append(f.values[p.phi]);
   let source = f.source_positions;
-  if (source.entry.line != 0) {
-    while (source.values.len() < values.len()) {
+  if source.entry.line != 0 {
+    while source.values.len() < values.len() {
       source = sourcepos.SourceInfo { ...source, values: source.values.append(sourcepos.nowhere()) };
     }
   }

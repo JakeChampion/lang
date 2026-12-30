@@ -27,16 +27,16 @@ function emit(position: i64, frames: i32, channels: i32, samples: [f32]): () {
 }
 
 function complete(path: string, track: Option[i32]): Result[(), string] {
-  let input = match (read_file_bytes(path)) { Ok(value) => value, Err(value) => { return Err(value.message()); } };
+  let input = match read_file_bytes(path) { Ok(value) => value, Err(value) => { return Err(value.message()); } };
   let limits = mp4.default_limits();
-  let decoded = match (track) {
+  let decoded = match track {
     None => mp4.decode(input, limits),
-    Some(number) => match (mp4.inspect(input, limits)) {
+    Some(number) => match mp4.inspect(input, limits) {
       Ok(index) => mp4.decode_track(input, index, number, limits),
       Err(error) => Err(error),
     },
   };
-  let value = match (decoded) { Ok(value) => value, Err(value) => { return Err(value.message()); } };
+  let value = match decoded { Ok(value) => value, Err(value) => { return Err(value.message()); } };
   header(value.sample_rate, value.channels, value.frames);
   emit(0i64, value.frames as i32, value.channels, value.samples);
   return Ok(());
@@ -44,10 +44,10 @@ function complete(path: string, track: Option[i32]): Result[(), string] {
 
 function drain(own state: cursor.Cursor, reader: Reader): Result[(), string] {
   let output: f32[] = [];
-  while (true) {
-    let (next, event) = match (state.step_into(output, reader)) { Ok(value) => value, Err(value) => { return Err(value.message()); } };
+  while true {
+    let (next, event) = match state.step_into(output, reader) { Ok(value) => value, Err(value) => { return Err(value.message()); } };
     state = next;
-    match (event) {
+    match event {
       cursor.BufferPending(value) => {
         output = value;
       },
@@ -66,7 +66,7 @@ function drain(own state: cursor.Cursor, reader: Reader): Result[(), string] {
 function prime(own state: cursor.Cursor, reader: Reader): Result[cursor.Cursor, string] {
   let output: f32[] = [];
   for i in 0..3 {
-    match (state.step_into(output, reader)) {
+    match state.step_into(output, reader) {
       Ok((next, cursor.BufferPending(buffer))) => {
         state = next;
         output = buffer;
@@ -79,17 +79,17 @@ function prime(own state: cursor.Cursor, reader: Reader): Result[cursor.Cursor, 
       }
     }
   }
-  return match (state.seek(1234i64)) { Ok(value) => Ok(value), Err(value) => Err(value.message()) };
+  return match state.seek(1234i64) { Ok(value) => Ok(value), Err(value) => Err(value.message()) };
 }
 
 function stream(reader: Reader, mode: string, track: Option[i32]): Result[(), string] {
-  let index = match (file.inspect(reader, file.default_limits())) { Ok(value) => value, Err(value) => { return Err(value.message()); } };
+  let index = match file.inspect(reader, file.default_limits()) { Ok(value) => value, Err(value) => { return Err(value.message()); } };
   for i in 0..index.tracks.len() {
-    if (match (track) { Some(number) => number == i, None => index.tracks[i].enabled }) {
+    if match track { Some(number) => number == i, None => index.tracks[i].enabled } {
       let base = file.default_limits();
       let limits = file.Limits { ...base, input: source.Limits { chunk_size: 7, max_buffer_bytes: base.input.max_buffer_bytes } };
-      let state = match (cursor.create(index, i, limits)) { Ok(value) => value, Err(value) => { return Err(value.message()); } };
-      if (mode == "seek") {
+      let state = match cursor.create(index, i, limits) { Ok(value) => value, Err(value) => { return Err(value.message()); } };
+      if mode == "seek" {
         state = prime(state, reader)?;
       }
       let info = state.info();
@@ -102,11 +102,11 @@ function stream(reader: Reader, mode: string, track: Option[i32]): Result[(), st
 
 function main(): i32 {
   let argv = args();
-  if (argv.len() < 3 || argv.len() > 4) {
+  if argv.len() < 3 || argv.len() > 4 {
     return 2;
   }
   let track: Option[i32] = None;
-  if (argv.len() == 4) {
+  if argv.len() == 4 {
     let Ok(number) = argv[3].parse[i32]() else {
       return 2;
     };
@@ -115,7 +115,7 @@ function main(): i32 {
   let Ok(reader) = open_reader(argv[1]) else {
     return 3;
   };
-  let result = if (argv[2] == "whole") { complete(argv[1], track) } else { stream(reader, argv[2], track) };
+  let result = if argv[2] == "whole" { complete(argv[1], track) } else { stream(reader, argv[2], track) };
   let closed = reader.close();
-  return match (result) { Ok(_) => match (closed) { Ok(_) => 0, Err(error) => { eprint(error.message()); return 1; } }, Err(message) => { eprint(message); return 1; } };
+  return match result { Ok(_) => match closed { Ok(_) => 0, Err(error) => { eprint(error.message()); return 1; } }, Err(message) => { eprint(message); return 1; } };
 }

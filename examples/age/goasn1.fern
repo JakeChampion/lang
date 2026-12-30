@@ -56,7 +56,7 @@ pub struct Value { present: bool, content: u8[], full: u8[], n: i64, oid: string
 pub struct AsnError { msg: string, structural: bool }
 
 pub function (e: AsnError) message(): string {
-  if (e.structural) {
+  if e.structural {
     return "asn1: structure error: " + e.msg;
   }
   return "asn1: syntax error: " + e.msg;
@@ -93,42 +93,42 @@ function tag_and_length(b: [u8], at: i32): Result[(Tag, i32), AsnError] {
   let c = b[offset] as i32;
   offset += 1;
   let t = Tag { class: c >> 6, tag: c & 31, length: 0, compound: (c & 32) != 0 };
-  if (t.tag == 31) {
+  if t.tag == 31 {
     let (v, o) = base128(b, offset)?;
     offset = o;
-    if (v < 31) {
+    if v < 31 {
       return Err(syntax("non-minimal tag"));
     }
     t = Tag { ...t, tag: v };
   }
-  if (offset >= b.len()) {
+  if offset >= b.len() {
     return Err(syntax("truncated tag or length"));
   }
   let l = b[offset] as i32;
   offset += 1;
-  if ((l & 128) == 0) {
+  if (l & 128) == 0 {
     return Ok((Tag { ...t, length: l & 127 }, offset));
   }
   let count = l & 127;
-  if (count == 0) {
+  if count == 0 {
     return Err(syntax("indefinite length found (not DER)"));
   }
   let length = 0;
   for _ in 0..count {
-    if (offset >= b.len()) {
+    if offset >= b.len() {
       return Err(syntax("truncated tag or length"));
     }
     let d = b[offset] as i32;
     offset += 1;
-    if (length >= 1 << 23) {
+    if length >= 1 << 23 {
       return Err(structural("length too large"));
     }
     length = length << 8 | d;
-    if (length == 0) {
+    if length == 0 {
       return Err(structural("superfluous leading zeros in length"));
     }
   }
-  if (length < 128) {
+  if length < 128 {
     return Err(structural("non-minimal length"));
   }
   return Ok((Tag { ...t, length: length }, offset));
@@ -139,19 +139,19 @@ function base128(b: [u8], at: i32): Result[(i32, i32), AsnError] {
   let offset = at;
   let v = 0i64;
   let shifted = 0;
-  while (offset < b.len()) {
-    if (shifted == 5) {
+  while offset < b.len() {
+    if shifted == 5 {
       return Err(structural("base 128 integer too large"));
     }
     v <<= 7;
     let c = b[offset] as i64;
-    if (shifted == 0 && c == 128) {
+    if shifted == 0 && c == 128 {
       return Err(syntax("integer is not minimally encoded"));
     }
     v |= c & 127;
     offset += 1;
-    if ((c & 128) == 0) {
-      if (v > 2147483647i64) {
+    if (c & 128) == 0 {
+      if v > 2147483647i64 {
         return Err(structural("base 128 integer too large"));
       }
       return Ok((v as i32, offset));
@@ -163,16 +163,16 @@ function base128(b: [u8], at: i32): Result[(i32, i32), AsnError] {
 
 // The universal tag of a kind, and whether its element is compound.
 function universal(kind: i32): (i32, bool) {
-  if (kind == INT || kind == BIG) {
+  if kind == INT || kind == BIG {
     return (2, false);
   }
-  if (kind == BYTES) {
+  if kind == BYTES {
     return (4, false);
   }
-  if (kind == OID) {
+  if kind == OID {
     return (6, false);
   }
-  if (kind == BITS) {
+  if kind == BITS {
     return (3, false);
   }
   return (16, true);
@@ -181,16 +181,16 @@ function universal(kind: i32): (i32, bool) {
 // The name of the Go type of a field. A pointer or a slice that has no
 // name has an empty name.
 function type_name(f: Field, types: Type[]): string {
-  if (f.kind == INT) {
+  if f.kind == INT {
     return "int";
   }
-  if (f.kind == OID) {
+  if f.kind == OID {
     return "ObjectIdentifier";
   }
-  if (f.kind == BITS) {
+  if f.kind == BITS {
     return "BitString";
   }
-  if (f.kind == STRUCT) {
+  if f.kind == STRUCT {
     return types[f.sub].name;
   }
   return "";
@@ -209,11 +209,11 @@ function show_params(f: Field): string {
 
 // parseField: the values of `f` appended to `out`, and the offset after it.
 function parse_field(b: [u8], at: i32, f: Field, types: Type[], out: Value[], depth: i32): Result[(Value[], i32), AsnError] {
-  if (depth + 1 > 10000) {
+  if depth + 1 > 10000 {
     return Err(structural("nesting depth exceeded"));
   }
-  if (at == b.len()) {
-    if (!f.optional) {
+  if at == b.len() {
+    if !f.optional {
       return Err(syntax("sequence truncated"));
     }
     return Ok((absent(f, types, out), at));
@@ -221,18 +221,18 @@ function parse_field(b: [u8], at: i32, f: Field, types: Type[], out: Value[], de
   let (outer, o1) = tag_and_length(b, at)?;
   let t = outer;
   let offset = o1;
-  if (f.explicit) {
-    if (offset == b.len()) {
+  if f.explicit {
+    if offset == b.len() {
       return Err(structural("explicit tag has no child"));
     }
-    if (!(t.class == 2 && t.tag == f.tag && (t.length == 0 || t.compound))) {
-      if (f.optional) {
+    if !(t.class == 2 && t.tag == f.tag && (t.length == 0 || t.compound)) {
+      if f.optional {
         return Ok((absent(f, types, out), at));
       }
       return Err(structural("explicitly tagged member didn't match"));
     }
-    if (f.kind != RAW) {
-      if (t.length == 0) {
+    if f.kind != RAW {
+      if t.length == 0 {
         return Err(structural("zero length explicit tag was not an asn1.Flag"));
       }
       let (inner, o2) = tag_and_length(b, offset)?;
@@ -240,38 +240,38 @@ function parse_field(b: [u8], at: i32, f: Field, types: Type[], out: Value[], de
       offset = o2;
     }
   }
-  if (f.kind != RAW) {
+  if f.kind != RAW {
     let (want, compound) = universal(f.kind);
-    if (t.class != 0 || t.tag != want || t.compound != compound) {
-      if (f.optional) {
+    if t.class != 0 || t.tag != want || t.compound != compound {
+      if f.optional {
         return Ok((absent(f, types, out), at));
       }
       return Err(structural(f"tags don't match ({want} vs {show_tag(t)}) {show_params(f)} {type_name(f, types)} @{offset}"));
     }
   }
-  if (t.length > b.len() - offset) {
+  if t.length > b.len() - offset {
     return Err(syntax("data truncated"));
   }
   let content = text.copy(b[offset:offset + t.length]);
   let end = offset + t.length;
   let v = Value { present: true, content: content, full: text.copy(b[at:end]), n: 0, oid: "" };
-  if (f.kind == INT) {
+  if f.kind == INT {
     return Ok((out.append(Value { ...v, n: int64_of(content)? }), end));
   }
-  if (f.kind == BIG) {
+  if f.kind == BIG {
     check_integer(content)?;
     return Ok((out.append(v), end));
   }
-  if (f.kind == OID) {
+  if f.kind == OID {
     return Ok((out.append(Value { ...v, oid: oid_of(content)? }), end));
   }
-  if (f.kind == BITS) {
+  if f.kind == BITS {
     return Ok((out.append(Value { ...v, n: bit_string(content)? }), end));
   }
-  if (f.kind == STRUCT) {
+  if f.kind == STRUCT {
     return Ok((parse_struct(content, types, f.sub, out, depth + 1)?, end));
   }
-  if (f.kind == SLICE) {
+  if f.kind == SLICE {
     return Ok((parse_sequence_of(content, types, f.sub, out, v, depth + 1)?, end));
   }
   return Ok((out.append(v), end));
@@ -280,7 +280,7 @@ function parse_field(b: [u8], at: i32, f: Field, types: Type[], out: Value[], de
 // The values of a field that is not there: one for a leaf, and one for
 // each leaf of a struct.
 function absent(f: Field, types: Type[], out: Value[]): Value[] {
-  if (f.kind != STRUCT) {
+  if f.kind != STRUCT {
     return out.append(ABSENT);
   }
   let o = out;
@@ -308,12 +308,12 @@ function parse_struct(b: [u8], types: Type[], t: i32, out: Value[], depth: i32):
 function parse_sequence_of(b: [u8], types: Type[], t: i32, out: Value[], v: Value, depth: i32): Result[Value[], AsnError] {
   let n = 0;
   let at = 0;
-  while (at < b.len()) {
+  while at < b.len() {
     let (tag, o) = tag_and_length(b, at)?;
-    if (tag.class != 0 || !tag.compound || tag.tag != 16) {
+    if tag.class != 0 || !tag.compound || tag.tag != 16 {
       return Err(structural("sequence tag mismatch"));
     }
-    if (tag.length > b.len() - o) {
+    if tag.length > b.len() - o {
       return Err(syntax("truncated sequence"));
     }
     at = o + tag.length;
@@ -331,10 +331,10 @@ function parse_sequence_of(b: [u8], types: Type[], t: i32, out: Value[], v: Valu
 
 // checkInteger.
 function check_integer(b: [u8]): Result[(), AsnError] {
-  if (b.len() == 0) {
+  if b.len() == 0 {
     return Err(structural("empty integer"));
   }
-  if (b.len() > 1 && (b[0] == 0u8 && b[1] < 128u8 || b[0] == 255u8 && b[1] >= 128u8)) {
+  if b.len() > 1 && (b[0] == 0u8 && b[1] < 128u8 || b[0] == 255u8 && b[1] >= 128u8) {
     return Err(structural("integer not minimally-encoded"));
   }
   return Ok(());
@@ -343,7 +343,7 @@ function check_integer(b: [u8]): Result[(), AsnError] {
 // parseInt64.
 function int64_of(b: [u8]): Result[i64, AsnError] {
   check_integer(b)?;
-  if (b.len() > 8) {
+  if b.len() > 8 {
     return Err(structural("integer too large"));
   }
   let v = 0i64;
@@ -356,11 +356,11 @@ function int64_of(b: [u8]): Result[i64, AsnError] {
 
 // parseBitString: the bit length.
 function bit_string(b: [u8]): Result[i64, AsnError] {
-  if (b.len() == 0) {
+  if b.len() == 0 {
     return Err(syntax("zero length BIT STRING"));
   }
   let pad = b[0] as i32;
-  if (pad > 7 || b.len() == 1 && pad > 0 || (b[b.len() - 1] as i32 & (1 << pad) - 1) != 0) {
+  if pad > 7 || b.len() == 1 && pad > 0 || (b[b.len() - 1] as i32 & (1 << pad) - 1) != 0 {
     return Err(syntax("invalid padding bits in BIT STRING"));
   }
   return Ok(((b.len() - 1) * 8 - pad) as i64);
@@ -368,18 +368,18 @@ function bit_string(b: [u8]): Result[i64, AsnError] {
 
 // parseObjectIdentifier: the dotted form.
 function oid_of(b: [u8]): Result[string, AsnError] {
-  if (b.len() == 0) {
+  if b.len() == 0 {
     return Err(syntax("zero length OBJECT IDENTIFIER"));
   }
   let (first, o) = base128(b, 0)?;
   let out = "";
-  if (first < 80) {
+  if first < 80 {
     out = (first / 40).to_string() + "." + (first % 40).to_string();
   } else {
     out = "2." + (first - 80).to_string();
   }
   let at = o;
-  while (at < b.len()) {
+  while at < b.len() {
     let (v, next) = base128(b, at)?;
     out = out + "." + v.to_string();
     at = next;

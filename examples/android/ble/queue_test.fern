@@ -29,7 +29,7 @@ function output_text(commands: queue.Command[], reports: queue.Report[]): string
   for r in reports {
     right = right.append(r.to_string());
   }
-  return (if (left.len() == 0) { "-" } else { left.join(", ") }) + " | " + (if (right.len() == 0) { "-" } else { right.join(", ") });
+  return (if left.len() == 0 { "-" } else { left.join(", ") }) + " | " + (if right.len() == 0 { "-" } else { right.join(", ") });
 }
 
 // The queue after the events of `script`, and one line for each step.
@@ -100,7 +100,7 @@ function test_one_at_a_time(): test.TestOutcome {
     "80: - | 6 ok",
     "90: - | -",
   ];
-  if (lines != want.join("\n")) {
+  if lines != want.join("\n") {
     return test.fail(lines);
   }
   return test.assert_eq(f"{q.depth()} {q.mtu} {q.ready()} " + deadline_text(q), "0 247 true none");
@@ -241,7 +241,7 @@ function test_operation_retry(): test.TestOutcome {
     "2240: read 2a37 | -",
     "2250: - | 2 value 48",
   ];
-  if (first + "\n" + rest != want.join("\n")) {
+  if first + "\n" + rest != want.join("\n") {
     return test.fail(first + "\n" + rest);
   }
   return test.assert_eq(waits, "450");
@@ -255,7 +255,7 @@ function test_operation_failure(): test.TestOutcome {
     (110i64, value(BATTERY, 5, [])),
     (120i64, queue.MtuChanged { mtu: 23, status: 257 }),
   ]);
-  if (lines != ["100: read 2a19 | -", "101: - | -", "110: mtu 517 | 1 failed 5", "120: - | 2 failed 257"].join("\n")) {
+  if lines != ["100: read 2a19 | -", "101: - | -", "110: mtu 517 | 1 failed 5", "120: - | 2 failed 257"].join("\n") {
     return test.fail(lines);
   }
   return test.assert_eq(q.mtu, 23);
@@ -327,7 +327,7 @@ function test_connect_timeout(): test.TestOutcome {
     "86400000: - | -",
     "86400001: - | up",
   ];
-  if ([direct, auto, later].join("\n") != want.join("\n")) {
+  if [direct, auto, later].join("\n") != want.join("\n") {
     return test.fail([direct, auto, later].join("\n"));
   }
   return test.assert_eq(waits, "none");
@@ -351,7 +351,7 @@ function test_connection_lost(): test.TestOutcome {
     "201: - | -",
     "202: - | -",
   ];
-  if (lines != want.join("\n")) {
+  if lines != want.join("\n") {
     return test.fail(lines);
   }
   return test.assert_eq(f"{q.depth()} {q.ready()} " + deadline_text(q), "0 false none");
@@ -409,7 +409,7 @@ function test_cccd_value(): test.TestOutcome {
 // queue gives the command, and gets the event of `refused` 1 ms later.
 function refusal(op: queue.Operation): string {
   let (q, commands, _) = queue.step(connected(), 100, queue.Submit { tag: 4, op: op });
-  if (commands.len() != 1) {
+  if commands.len() != 1 {
     return f"{commands.len()} commands";
   }
   let Some(event) = commands[0].refused() else {
@@ -441,7 +441,7 @@ function test_refused_commands(): test.TestOutcome {
 
 // The event that answers the operation `op` with `status`.
 function answer(op: queue.Operation, status: i32): queue.Event {
-  return match (op) {
+  return match op {
     queue.Discover => queue.ServicesDiscovered(status),
     queue.Read(ch) => queue.CharacteristicRead { ch: ch, status: status, value: [0x2au8] },
     queue.Write { ch, .. } => queue.CharacteristicWritten { ch: ch, status: status },
@@ -451,7 +451,7 @@ function answer(op: queue.Operation, status: i32): queue.Event {
 }
 
 function some_operation(k: i32): queue.Operation {
-  return match (k) {
+  return match k {
     0 => queue.Discover,
     1 => queue.Read(BATTERY),
     2 => queue.Write { ch: CONTROL, value: [0x01u8], response: k % 2 == 0 },
@@ -461,7 +461,7 @@ function some_operation(k: i32): queue.Operation {
 }
 
 function some_status(k: i32): i32 {
-  return match (k) {
+  return match k {
     0 => 133,
     1 => 5,
     _ => 0,
@@ -475,13 +475,13 @@ function some_status(k: i32): i32 {
 struct Model { link: bool, up: bool, flying: Option[queue.Operation], submitted: i32[], done: i32[], kinds: i32[], fault: string }
 
 function (m: Model) took(c: queue.Command): Model {
-  return match (c) {
-    queue.Connect { .. } => if (m.link) { Model { ...m, fault: "a Connect before the Close of the last connection" } } else { Model { ...m, link: true } },
-    queue.Disconnect => if (m.link) { m } else { Model { ...m, fault: "a Disconnect with no connection" } },
-    queue.Close => if (m.link) { Model { ...m, link: false, up: false, flying: None } } else { Model { ...m, fault: "a Close with no connection" } },
-    queue.Start(op) => if (!m.up) {
+  return match c {
+    queue.Connect { .. } => if m.link { Model { ...m, fault: "a Connect before the Close of the last connection" } } else { Model { ...m, link: true } },
+    queue.Disconnect => if m.link { m } else { Model { ...m, fault: "a Disconnect with no connection" } },
+    queue.Close => if m.link { Model { ...m, link: false, up: false, flying: None } } else { Model { ...m, fault: "a Close with no connection" } },
+    queue.Start(op) => if !m.up {
       Model { ...m, fault: "an operation with no connection" }
-    } else if (m.flying.is_some()) {
+    } else if m.flying.is_some() {
       Model { ...m, fault: "an operation before the answer of the last one" }
     } else {
       Model { ...m, flying: Some(op) }
@@ -493,7 +493,7 @@ function (m: Model) saw(r: queue.Report): Model {
   let queue.Done { tag, outcome } = r else {
     return m;
   };
-  let kind = match (outcome) {
+  let kind = match outcome {
     queue.Succeeded | queue.Value(_) | queue.Mtu(_) => 0,
     queue.Failed(_) => 1,
     queue.TimedOut => 2,
@@ -506,15 +506,15 @@ function (m: Model) saw(r: queue.Report): Model {
 // gave it. Each third event is one that the transport can give now, and the
 // others are any event at all.
 function next_event(m: Model, k: i32, tag: i32): (Model, queue.Event) {
-  if (k % 3 == 0) {
+  if k % 3 == 0 {
     if let Some(op) = m.flying {
       return (Model { ...m, flying: None }, answer(op, some_status(k / 3 % 4)));
     }
-    if (m.link && !m.up) {
+    if m.link && !m.up {
       return (Model { ...m, up: true }, queue.Connected);
     }
   }
-  return match (k % 16) {
+  return match k % 16 {
     0 | 1 => (m, queue.Open { auto: k % 32 < 16 }),
     2 => (m, queue.Shut),
     3 | 4 | 5 | 6 | 7 => (Model { ...m, submitted: m.submitted.append(tag) }, queue.Submit { tag: tag, op: some_operation(k / 16 % 5) }),
@@ -550,7 +550,7 @@ function test_random_events(): test.TestOutcome {
       let (s2, pause) = rand.rng_below(s1, 12);
       state = s2;
       // A long time passes now and then, so that the time limits come.
-      now += if (pause == 0) { 40000i64 } else { pause as i64 * 90 };
+      now += if pause == 0 { 40000i64 } else { pause as i64 * 90 };
       let (model, e) = next_event(m, k, n);
       m = model;
       let (next, commands, reports) = queue.step(q, now, e);
@@ -561,7 +561,7 @@ function test_random_events(): test.TestOutcome {
       for r in reports {
         m = m.saw(r);
       }
-      if (m.fault != "") {
+      if m.fault != "" {
         return test.fail(f"round {round}, event {n}: " + m.fault);
       }
     }
@@ -569,14 +569,14 @@ function test_random_events(): test.TestOutcome {
     for r in reports {
       m = m.saw(r);
     }
-    if (last.depth() != 0 || tags(m.done) != tags(m.submitted)) {
+    if last.depth() != 0 || tags(m.done) != tags(m.submitted) {
       return test.fail(f"round {round}: the reports " + tags(m.done) + " are not the operations " + tags(m.submitted));
     }
     kinds = m.kinds;
   }
   // The test is of no use if the events give only one type of report.
   for count in kinds {
-    if (count < 100) {
+    if count < 100 {
       return test.fail("the counts of the reports are " + tags(kinds));
     }
   }

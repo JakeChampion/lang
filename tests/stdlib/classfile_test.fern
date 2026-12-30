@@ -28,7 +28,7 @@ function test_fields(): test.TestOutcome {
 }
 
 function shown(v: Option[classfile.Constant]): string {
-  return match (v) {
+  return match v {
     None => "none",
     Some(Int(n)) => "int " + n.to_string(),
     Some(Long(n)) => "long " + n.to_string(),
@@ -61,13 +61,13 @@ function test_methods(): test.TestOutcome {
   let got: string[] = [];
   for m in sample().methods {
     let flags = "";
-    if (classfile.has(m.access, classfile.STATIC)) {
+    if classfile.has(m.access, classfile.STATIC) {
       flags += " static";
     }
-    if (classfile.has(m.access, classfile.VARARGS)) {
+    if classfile.has(m.access, classfile.VARARGS) {
       flags += " varargs";
     }
-    if (classfile.has(m.access, classfile.BRIDGE)) {
+    if classfile.has(m.access, classfile.BRIDGE) {
       flags += " bridge";
     }
     got = got.append(m.name + m.descriptor + flags);
@@ -133,7 +133,7 @@ function flow(): classfile.Class {
 // The method `name` of `c`.
 function method_named(c: classfile.Class, name: string): classfile.Method {
   for m in c.methods {
-    if (m.name == name) {
+    if m.name == name {
       return m;
     }
   }
@@ -149,7 +149,7 @@ function test_code(): test.TestOutcome {
   };
   let out: string[] = [];
   for h in code.handlers {
-    out = out.append(h.start.to_string() + "-" + h.end.to_string() + ">" + h.target.to_string() + " " + (if (h.catch_type == "") { "any" } else { h.catch_type }));
+    out = out.append(h.start.to_string() + "-" + h.end.to_string() + ">" + h.target.to_string() + " " + (if h.catch_type == "" { "any" } else { h.catch_type }));
   }
   let got = code.max_stack.to_string() + " " + code.max_locals.to_string() + " " + (code.bytes[0] as i32).to_string() + " | " + out.join(", ") + " | " + m.throws.join(",");
   return test.assert_eq(got, "2 5 42 | 0-4>8 java/lang/ArrayIndexOutOfBoundsException, 0-4>15 java/lang/NullPointerException, 0-4>15 java/lang/ClassCastException, 0-4>23 any, 8-11>23 any, 15-19>23 any, 23-25>23 any | java/lang/IllegalStateException,java/io/IOException");
@@ -157,7 +157,7 @@ function test_code(): test.TestOutcome {
 
 // The text of the constant `index` of `c`.
 function entry_text(c: classfile.Class, index: i32): string {
-  return match (c.pool[index]) {
+  return match c.pool[index] {
     Unused => "unused",
     Utf8(t) => "utf8 " + t,
     ClassOf(n) => "class " + n,
@@ -194,7 +194,7 @@ function test_pool_refs(): test.TestOutcome {
   let Handle(_, target) = c.pool[c.bootstraps[0].args[1]] else {
     return test.fail("the second argument is not a method handle");
   };
-  let method = match (c.ref_at(target)) {
+  let method = match c.ref_at(target) {
     Some(r) => r.class + "." + r.name + r.descriptor,
     None => "none",
   };
@@ -203,7 +203,7 @@ function test_pool_refs(): test.TestOutcome {
   for k in 0..c.pool.len() {
     if let Some(n) = c.class_at(k) {
       classes = classes.append(n);
-      first = if (first < 0) { k } else { first };
+      first = if first < 0 { k } else { first };
     }
   }
   let misses = [c.ref_at(first).is_none(), c.class_at(target).is_none(), c.class_at(0).is_none(), c.class_at(c.pool.len()).is_none(), c.ref_at(-1).is_none()];
@@ -213,7 +213,7 @@ function test_pool_refs(): test.TestOutcome {
 
 function has_text(xs: string[], x: string): bool {
   for y in xs {
-    if (y == x) {
+    if y == x {
       return true;
     }
   }
@@ -227,7 +227,7 @@ function test_no_code(): test.TestOutcome {
 }
 
 function refusal(bytes: [u8]): string {
-  return match (classfile.parse(bytes)) {
+  return match classfile.parse(bytes) {
     Ok(c) => "ok " + c.name,
     Err(e) => e.message(),
   };

@@ -66,35 +66,35 @@ import "std/codec";
 ```fern
 <<3 function __b64_alphabet(v: i32): i32>>=
 function __b64_alphabet(v: i32): i32 {
-  if (v < 26) {
+  if v < 26 {
     return v + 65;
   }
-  if (v < 52) {
+  if v < 52 {
     return v + 71;
   }
-  if (v < 62) {
+  if v < 62 {
     return v - 4;
   }
-  if (v == 62) {
+  if v == 62 {
     return 43;
   }
   return 47;
 }
 
 function __b64_decode_char(c: i32, url: bool): i32 {
-  if (c >= 65 && c < 91) {
+  if c >= 65 && c < 91 {
     return c - 65;
   }
-  if (c >= 97 && c < 123) {
+  if c >= 97 && c < 123 {
     return c - 71;
   }
-  if (c >= 48 && c < 58) {
+  if c >= 48 && c < 58 {
     return c + 4;
   }
-  if (c == (if (url) { 45 } else { 43 })) {
+  if c == (if url { 45 } else { 43 }) {
     return 62;
   }
-  if (c == (if (url) { 95 } else { 47 })) {
+  if c == (if url { 95 } else { 47 }) {
     return 63;
   }
   return 0 - 1;
@@ -107,7 +107,7 @@ function __b64_decode_char(c: i32, url: bool): i32 {
 <<4 pub function encode(bs: [u8]): string>>=
 pub function encode(bs: [u8]): string {
   let n = bs.len();
-  if (n == 0) {
+  if n == 0 {
     return "";
   }
   let out_len = (n + 2) / 3 * 4;
@@ -117,14 +117,14 @@ pub function encode(bs: [u8]): string {
   let b0 = 0;
   let b1 = 0;
   let b2 = 0;
-  if (n >= 16) {
+  if n >= 16 {
     // __b64_lanes takes 12 bytes in each step while 16 bytes are left.
     let steps = (n - 4) / 12;
     buf = __b64_lanes(bs, buf);
     i = steps * 12;
     j = steps * 16;
   }
-  while (i + 3 <= n) {
+  while i + 3 <= n {
     b0 = bs[i] as i32;
     b1 = bs[i + 1] as i32;
     b2 = bs[i + 2] as i32;
@@ -136,13 +136,13 @@ pub function encode(bs: [u8]): string {
     j += 4;
   }
   let rem = n - i;
-  if (rem == 1) {
+  if rem == 1 {
     b0 = bs[i] as i32;
     buf = buf.with(j, __b64_alphabet(b0 >> 2) as u8);
     buf = buf.with(j + 1, __b64_alphabet((b0 & 3) << 4) as u8);
     buf = buf.with(j + 2, 61 as u8);
     buf = buf.with(j + 3, 61 as u8);
-  } else if (rem == 2) {
+  } else if rem == 2 {
     b0 = bs[i] as i32;
     b1 = bs[i + 1] as i32;
     buf = buf.with(j, __b64_alphabet(b0 >> 2) as u8);
@@ -184,7 +184,7 @@ function __b64_lanes(bs: [u8], own buf: u8[]): u8[] {
   let k13 = __u8x16_splat(13 as u8);
   let i = 0;
   let j = 0;
-  while (i + 16 <= bs.len()) {
+  while i + 16 <= bs.len() {
     let v = __u8x16_load_view(bs, i);
     let a = __u8x16_swizzle(v, first);
     let b = __u8x16_swizzle(v, second);
@@ -211,13 +211,13 @@ function __b64_lanes(bs: [u8], own buf: u8[]): u8[] {
 function __b64_std_to_url(s: string): string {
   let out: u8[] = [];
   let i = 0;
-  while (i < s.len()) {
+  while i < s.len() {
     let c = s[i] as i32;
-    if (c == 43) {
+    if c == 43 {
       out = out.append(45 as u8);
-    } else if (c == 47) {
+    } else if c == 47 {
       out = out.append(95 as u8);
-    } else if (c == 61) {} else {
+    } else if c == 61 {} else {
       out = out.append(s[i] as u8);
     }
     i += 1;
@@ -250,14 +250,14 @@ pub function decode_url(input: string): Result[u8[], codec.DecodeError] {
 ```fern
 <<7 function __b64_decode(input: string, url: bool): Result[u8[], codec.DecodeError]>>=
 function __b64_decode(input: string, url: bool): Result[u8[], codec.DecodeError] {
-  let encoding = if (url) { "base64url" } else { "base64" };
+  let encoding = if url { "base64url" } else { "base64" };
   let output = __alloc_u8(input.len() / 4 * 3 + 2);
   let lanes = __b64_unlanes(input.as_bytes(), output, url);
   output = lanes.bytes;
   let first = lanes.at;
   let n = first;
-  while (n < input.len() && input[n] != 61) {
-    if (__b64_decode_char(input[n] as i32, url) < 0) {
+  while n < input.len() && input[n] != 61 {
+    if __b64_decode_char(input[n] as i32, url) < 0 {
       return Err(codec.error(encoding, n, codec.InvalidByte(input[n])));
     }
     n += 1;
@@ -266,11 +266,11 @@ function __b64_decode(input: string, url: bool): Result[u8[], codec.DecodeError]
     return Err(problem);
   }
   let rem = n % 4;
-  if (rem == 1) {
+  if rem == 1 {
     return Err(codec.error(encoding, n, codec.InvalidLength));
   }
   let trailing = rem * 6 % 8;
-  if (trailing > 0 && (__b64_decode_char(input[n - 1] as i32, url) & (1 << trailing) - 1) != 0) {
+  if trailing > 0 && (__b64_decode_char(input[n - 1] as i32, url) & (1 << trailing) - 1) != 0 {
     return Err(codec.error(encoding, n - 1, codec.NonZeroTrailingBits));
   }
   let at = first / 4 * 3;
@@ -279,7 +279,7 @@ function __b64_decode(input: string, url: bool): Result[u8[], codec.DecodeError]
   for i in first..n {
     acc = acc << 6 | __b64_decode_char(input[i] as i32, url);
     bits += 6;
-    if (bits >= 8) {
+    if bits >= 8 {
       bits -= 8;
       output = output.with(at, (acc >> bits & 255) as u8);
       at += 1;
@@ -303,12 +303,12 @@ function __b64_unlanes(chars: [u8], own bytes: u8[], url: bool): __B64Decoded {
   let r0 = __u8x16_of(none, 0 as u8, 0 as u8, none, 0 as u8, 0 as u8, none, 0 as u8, 0 as u8, none, 0 as u8, 0 as u8, 0 as u8, 0 as u8, 0 as u8, 0 as u8);
   let r1 = __u8x16_of(0 as u8, none, 0 as u8, 0 as u8, none, 0 as u8, 0 as u8, none, 0 as u8, 0 as u8, none, 0 as u8, 0 as u8, 0 as u8, 0 as u8, 0 as u8);
   let r2 = __u8x16_of(0 as u8, 0 as u8, none, 0 as u8, 0 as u8, none, 0 as u8, 0 as u8, none, 0 as u8, 0 as u8, none, 0 as u8, 0 as u8, 0 as u8, 0 as u8);
-  let plus = if (url) { 45 as u8 } else { 43 as u8 };
-  let slash = if (url) { 95 as u8 } else { 47 as u8 };
+  let plus = if url { 45 as u8 } else { 43 as u8 };
+  let slash = if url { 95 as u8 } else { 47 as u8 };
   let i = 0;
-  while (i + 16 <= chars.len() && i / 4 * 3 + 16 <= bytes.len()) {
+  while i + 16 <= chars.len() && i / 4 * 3 + 16 <= bytes.len() {
     let v = __u8x16_load_view(chars, i);
-    if (__u8x16_bitmask(__b64_valid(v, plus, slash)) != 65535) {
+    if __u8x16_bitmask(__b64_valid(v, plus, slash)) != 65535 {
       return __B64Decoded { bytes: bytes, at: i };
     }
     let six = __b64_sextets(v, plus, slash);

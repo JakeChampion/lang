@@ -14,10 +14,10 @@ pub struct Fit {
 function remaining(card: api.Card, mark: listening.Bookmark): i64 {
   let left = card.seconds - mark.position / 1000i64;
   for track in card.tracks {
-    if (track.chapter_key == mark.chapter && track.track_key == mark.key) {
+    if track.chapter_key == mark.chapter && track.track_key == mark.key {
       return left.max(0i64);
     }
-    if (track.seconds <= 0i64) {
+    if track.seconds <= 0i64 {
       return 0i64;
     }
     left -= track.seconds;
@@ -33,45 +33,45 @@ pub function fit(library: api.Card[], catalog: offline.Catalog, saved: listening
     indexed = indexed.insert(card.id, card);
   }
   for entry in catalog.entries {
-    if (!entry.ready) {
+    if !entry.ready {
       continue;
     }
     let card = indexed.get(entry.id).unwrap_or(offline.card(entry));
     let item = listening.Item { id: entry.id, title: entry.title };
     let mark = listening.mark(saved, entry.id);
-    match (card.kind) {
+    match card.kind {
       api.Radio => {},
       api.Podcast => {
         for track in card.tracks {
           let has_audio = entry.tracks.any((file: offline.Track): bool => file.chapter == track.chapter_key && file.key == track.track_key);
           let position = mark.filter((m: listening.Bookmark): bool => m.chapter == track.chapter_key && m.key == track.track_key).map((m: listening.Bookmark): i64 => m.position).unwrap_or(0i64);
           let seconds = track.seconds - position / 1000i64;
-          if (has_audio && seconds > 0i64 && seconds <= maximum) {
+          if has_audio && seconds > 0i64 && seconds <= maximum {
             let title = listening.Item { ...item, title: track.title + " · " + card.title };
             matches = matches.append(Fit { card: title, chapter: track.chapter_key, track: track.track_key, position: position, seconds: seconds });
           }
         }
       },
       _ => {
-        if (!card.sleep_sounds) {
+        if !card.sleep_sounds {
           let seconds = mark.map((point: listening.Bookmark): i64 => remaining(card, point)).unwrap_or(card.seconds);
-          if (seconds > 0i64 && seconds <= maximum) {
+          if seconds > 0i64 && seconds <= maximum {
             matches = matches.append(Fit { card: item, chapter: "", track: "", position: 0i64, seconds: seconds });
           }
         }
       }
     }
   }
-  return cmp.sort_by(matches, (a: Fit, b: Fit): i32 => if (a.seconds > b.seconds) { -1 } else { if (a.seconds < b.seconds) { 1 } else { 0 } }).take(24);
+  return cmp.sort_by(matches, (a: Fit, b: Fit): i32 => if a.seconds > b.seconds { -1 } else { if a.seconds < b.seconds { 1 } else { 0 } }).take(24);
 }
 
 pub function surprise(saved: listening.Saved, catalog: offline.Catalog, current: string): Option[listening.Item] {
   let choice: Option[listening.Item] = None;
   let oldest = 9223372036854775807i64;
   for item in saved.favourites {
-    if (item.id != current && catalog.entries.any((entry: offline.Entry): bool => entry.ready && entry.id == item.id)) {
+    if item.id != current && catalog.entries.any((entry: offline.Entry): bool => entry.ready && entry.id == item.id) {
       let date = saved.history.find((row: listening.Heard): bool => row.card.id == item.id).map((row: listening.Heard): i64 => row.at).unwrap_or(0i64);
-      if (choice.is_none() || date < oldest) {
+      if choice.is_none() || date < oldest {
         choice = Some(item);
         oldest = date;
       }
@@ -90,7 +90,7 @@ pub function protected(saved: listening.Saved, id: string): bool {
 
 pub function largest(saved: listening.Saved, report: listening.Trip[]): listening.Trip[] {
   let safe = report.filter((row: listening.Trip): bool => row.bytes > 0i64 && !protected(saved, row.id));
-  return cmp.sort_by(safe, (a: listening.Trip, b: listening.Trip): i32 => if (a.bytes > b.bytes) { -1 } else { if (a.bytes < b.bytes) { 1 } else { 0 } });
+  return cmp.sort_by(safe, (a: listening.Trip, b: listening.Trip): i32 => if a.bytes > b.bytes { -1 } else { if a.bytes < b.bytes { 1 } else { 0 } });
 }
 
 pub function routine(saved: listening.Saved): listening.Routine {

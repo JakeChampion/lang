@@ -87,7 +87,7 @@ function shared_offsets(): ssa.SFunc {
 function read_of(f: ssa.SFunc, v: i32): ssa.SInst {
   for b in f.blocks {
     for ins in b.insts {
-      if (ins.result == v) {
+      if ins.result == v {
         return ins;
       }
     }
@@ -159,7 +159,7 @@ function stepped(callee: string, wide: bool): ssa.SFunc {
     konst(4, 1), inst(ssa.BINARY, 5, [0, 4], "add"), inst(ssa.UNARY, 6, [5], "int_cast:i32"),
   ];
   let b0 = ssa.SBlock { id: 0, insts: insts, term: branch(1, 1, 2), preds: [] };
-  let b1 = ssa.SBlock { id: 1, insts: [], term: ret(if (wide) { 0 } else { 3 }), preds: [0] };
+  let b1 = ssa.SBlock { id: 1, insts: [], term: ret(if wide { 0 } else { 3 }), preds: [0] };
   let b2 = ssa.SBlock { id: 2, insts: [inst(ssa.CALL, 7, [6, 1], callee)], term: ret(7), preds: [0] };
   return ssa.SFunc { name: "stepped", nparams: 2, nvals: 8, blocks: [b0, b1, b2], entry: 0, takes_env: false };
 }
@@ -199,11 +199,11 @@ function constant_operations(): ssa.SFunc {
 function const_of(f: ssa.SFunc, v: i32): string {
   for b in f.blocks {
     for ins in b.insts {
-      if (ins.result == v) {
-        if (ins.kind_tag == ssa.CONST_INT) {
+      if ins.result == v {
+        if ins.kind_tag == ssa.CONST_INT {
           return util.i32_to_string(ins.imm);
         }
-        if (ins.kind_tag == ssa.CONST_I64) {
+        if ins.kind_tag == ssa.CONST_I64 {
           return ins.str;
         }
         return "";
@@ -216,7 +216,7 @@ function const_of(f: ssa.SFunc, v: i32): string {
 function has(f: ssa.SFunc, v: i32): bool {
   for b in f.blocks {
     for ins in b.insts {
-      if (ins.result == v) {
+      if ins.result == v {
         return true;
       }
     }
@@ -225,7 +225,7 @@ function has(f: ssa.SFunc, v: i32): bool {
 }
 
 function check(ok: bool, what: string, failures: i32): i32 {
-  if (ok) {
+  if ok {
     return failures;
   }
   print("FAIL " + what);

@@ -61,72 +61,72 @@ pub function decode_at(s: string, i: i32): Option[(i32, i32)] {
 // Decode a scalar at a byte offset, including in a buffer with malformed UTF-8.
 pub function decode_bytes_at(s: [u8], i: i32): Option[(i32, i32)] {
   let n = s.len();
-  if (i < 0 || i >= n) {
+  if i < 0 || i >= n {
     return None;
   }
   let b0 = s[i] as i32;
-  if (b0 < 128) {
+  if b0 < 128 {
     return Some((b0, 1));
   }
-  if (b0 < 192) {
+  if b0 < 192 {
     return None;
   }
-  if (b0 < 224) {
-    if (i + 1 >= n) {
+  if b0 < 224 {
+    if i + 1 >= n {
       return None;
     }
     let c1 = s[i + 1] as i32;
-    if (c1 < 128 || c1 >= 192) {
+    if c1 < 128 || c1 >= 192 {
       return None;
     }
     let cp2 = b0 - 192 << 6 | c1 - 128;
-    if (cp2 < 128) {
+    if cp2 < 128 {
       return None;
     }
     return Some((cp2, 2));
   }
-  if (b0 < 240) {
-    if (i + 2 >= n) {
+  if b0 < 240 {
+    if i + 2 >= n {
       return None;
     }
     let d1 = s[i + 1] as i32;
     let d2 = s[i + 2] as i32;
-    if (d1 < 128 || d1 >= 192) {
+    if d1 < 128 || d1 >= 192 {
       return None;
     }
-    if (d2 < 128 || d2 >= 192) {
+    if d2 < 128 || d2 >= 192 {
       return None;
     }
     let cp3 = b0 - 224 << 12 | d1 - 128 << 6 | d2 - 128;
-    if (cp3 < 2048) {
+    if cp3 < 2048 {
       return None;
     }
-    if (cp3 >= 55296 && cp3 <= 57343) {
+    if cp3 >= 55296 && cp3 <= 57343 {
       return None;
     }
     return Some((cp3, 3));
   }
-  if (b0 < 248) {
-    if (i + 3 >= n) {
+  if b0 < 248 {
+    if i + 3 >= n {
       return None;
     }
     let e1 = s[i + 1] as i32;
     let e2 = s[i + 2] as i32;
     let e3 = s[i + 3] as i32;
-    if (e1 < 128 || e1 >= 192) {
+    if e1 < 128 || e1 >= 192 {
       return None;
     }
-    if (e2 < 128 || e2 >= 192) {
+    if e2 < 128 || e2 >= 192 {
       return None;
     }
-    if (e3 < 128 || e3 >= 192) {
+    if e3 < 128 || e3 >= 192 {
       return None;
     }
     let cp4 = b0 - 240 << 18 | e1 - 128 << 12 | e2 - 128 << 6 | e3 - 128;
-    if (cp4 < 65536) {
+    if cp4 < 65536 {
       return None;
     }
-    if (cp4 > 1114111) {
+    if cp4 > 1114111 {
       return None;
     }
     return Some((cp4, 4));
@@ -135,10 +135,10 @@ pub function decode_bytes_at(s: [u8], i: i32): Option[(i32, i32)] {
 }
 
 pub function char_from_i32(n: i32): Option[char] {
-  if (n < 0 || n > 1114111) {
+  if n < 0 || n > 1114111 {
     return None;
   }
-  if (n >= 55296 && n <= 57343) {
+  if n >= 55296 && n <= 57343 {
     return None;
   }
   return Some(n as char);
@@ -170,7 +170,7 @@ pub function valid_prefix(s: string): i32 {
 function __lanes_prefix(s: string, b: [u8]): i32 {
   let n = b.len();
   let at = 0;
-  if (n < 16) {
+  if n < 16 {
     return 0;
   }
   // Each table gives the error classes that a nibble permits: an error is a
@@ -186,13 +186,13 @@ function __lanes_prefix(s: string, b: [u8]): i32 {
   let nibble = __u8x16_splat(15 as u8);
   let top = __u8x16_splat(128 as u8);
   let zero = __u8x16_splat(0 as u8);
-  while (at + 16 <= n) {
+  while at + 16 <= n {
     let cur = __u8x16_load_view(b, at);
     // Lane k of `pj` is the byte j places before lane k of `cur`.
     let p1 = zero;
     let p2 = zero;
     let p3 = zero;
-    if (at > 0) {
+    if at > 0 {
       p1 = __u8x16_load_view(b, at - 1);
       p2 = __u8x16_load_view(b, at - 2);
       p3 = __u8x16_load_view(b, at - 3);
@@ -201,7 +201,7 @@ function __lanes_prefix(s: string, b: [u8]): i32 {
       p2 = __u8x16_swizzle(cur, first2);
       p3 = __u8x16_swizzle(cur, first3);
     }
-    if (__u8x16_bitmask(__u8x16_or(cur, p3)) == 0) {
+    if __u8x16_bitmask(__u8x16_or(cur, p3)) == 0 {
       // A step of ASCII after ASCII has no error. The runtime scan skips the
       // rest of the run, and the next step starts at its first other byte.
       at = __ascii_run(s, at + 16);
@@ -211,7 +211,7 @@ function __lanes_prefix(s: string, b: [u8]): i32 {
     // A second continuation byte is correct only as the third or the
     // fourth byte of a sequence.
     let deep = __u8x16_and(__u8x16_or(__u8x16_sub_sat(p2, __u8x16_splat(96 as u8)), __u8x16_sub_sat(p3, __u8x16_splat(112 as u8))), top);
-    if (__u8x16_bitmask(__u8x16_eq(__u8x16_xor(deep, special), zero)) != 65535) {
+    if __u8x16_bitmask(__u8x16_eq(__u8x16_xor(deep, special), zero)) != 65535 {
       return __sequence_start(b, at);
     }
     at += 16;
@@ -223,12 +223,12 @@ function __lanes_prefix(s: string, b: [u8]): i32 {
 // `at` when the bytes before it end with an ASCII byte.
 function __sequence_start(b: [u8], at: i32): i32 {
   let j = at - 1;
-  while (j >= 0 && j >= at - 4) {
+  while j >= 0 && j >= at - 4 {
     let c = b[j] as i32;
-    if (c >= 192) {
+    if c >= 192 {
       return j;
     }
-    if (c < 128) {
+    if c < 128 {
       return j + 1;
     }
     j -= 1;
@@ -241,70 +241,70 @@ function __sequence_start(b: [u8], at: i32): i32 {
 function __scalar_prefix(s: string, from: i32): i32 {
   let n = s.len();
   let i = from;
-  while (i < n) {
+  while i < n {
     let b0 = s[i] as i32;
-    if (b0 < 128) {
+    if b0 < 128 {
       i = __ascii_run(s, i);
-      if (i >= n) {
+      if i >= n {
         return n;
       }
       b0 = s[i] as i32;
     }
-    if (b0 < 192) {
+    if b0 < 192 {
       return i;
-    } else if (b0 < 224) {
-      if (i + 1 >= n) {
+    } else if b0 < 224 {
+      if i + 1 >= n {
         return i;
       }
       let c1 = s[i + 1] as i32;
-      if (c1 < 128 || c1 >= 192) {
+      if c1 < 128 || c1 >= 192 {
         return i;
       }
-      if ((b0 - 192 << 6 | c1 - 128) < 128) {
+      if (b0 - 192 << 6 | c1 - 128) < 128 {
         return i;
       }
       i += 2;
-    } else if (b0 < 240) {
-      if (i + 2 >= n) {
+    } else if b0 < 240 {
+      if i + 2 >= n {
         return i;
       }
       let d1 = s[i + 1] as i32;
       let d2 = s[i + 2] as i32;
-      if (d1 < 128 || d1 >= 192) {
+      if d1 < 128 || d1 >= 192 {
         return i;
       }
-      if (d2 < 128 || d2 >= 192) {
+      if d2 < 128 || d2 >= 192 {
         return i;
       }
       let cp3 = b0 - 224 << 12 | d1 - 128 << 6 | d2 - 128;
-      if (cp3 < 2048) {
+      if cp3 < 2048 {
         return i;
       }
-      if (cp3 >= 55296 && cp3 <= 57343) {
+      if cp3 >= 55296 && cp3 <= 57343 {
         return i;
       }
       i += 3;
-    } else if (b0 < 248) {
-      if (i + 3 >= n) {
+    } else if b0 < 248 {
+      if i + 3 >= n {
         return i;
       }
       let e1 = s[i + 1] as i32;
       let e2 = s[i + 2] as i32;
       let e3 = s[i + 3] as i32;
-      if (e1 < 128 || e1 >= 192) {
+      if e1 < 128 || e1 >= 192 {
         return i;
       }
-      if (e2 < 128 || e2 >= 192) {
+      if e2 < 128 || e2 >= 192 {
         return i;
       }
-      if (e3 < 128 || e3 >= 192) {
+      if e3 < 128 || e3 >= 192 {
         return i;
       }
       let cp4 = b0 - 240 << 18 | e1 - 128 << 12 | e2 - 128 << 6 | e3 - 128;
-      if (cp4 < 65536) {
+      if cp4 < 65536 {
         return i;
       }
-      if (cp4 > 1114111) {
+      if cp4 > 1114111 {
         return i;
       }
       i += 4;
@@ -336,7 +336,7 @@ pub function from_bytes(b: [u8]): Result[string, Utf8Error] {
     s = string_from_bytes_unchecked(__bytes_owned(b));
   }
   let valid = valid_prefix(s);
-  if (valid == s.len()) {
+  if valid == s.len() {
     return Ok(s);
   }
   return Err(Utf8Error { offset: valid });
@@ -344,12 +344,12 @@ pub function from_bytes(b: [u8]): Result[string, Utf8Error] {
 
 // Returns the ten payload bits of a three-byte UTF-16 surrogate, or -1.
 function surrogate_bits(bytes: [u8], i: i32, prefix: i32): i32 {
-  if (bytes.len() - i < 3 || bytes[i] != 0xed as u8) {
+  if bytes.len() - i < 3 || bytes[i] != 0xed as u8 {
     return -1;
   }
   let middle = bytes[i + 1] as i32;
   let last = bytes[i + 2] as i32;
-  if ((middle & 0xf0) != prefix || (last & 0xc0) != 0x80) {
+  if (middle & 0xf0) != prefix || (last & 0xc0) != 0x80 {
     return -1;
   }
   return (middle & 15) << 6 | last & 63;
@@ -362,18 +362,18 @@ function surrogate_bits(bytes: [u8], i: i32, prefix: i32): i32 {
 pub(package) function normalize_modified(bytes: [u8], replace_unpaired: bool): u8[] {
   let out: u8[] = [];
   let i = 0;
-  while (i < bytes.len()) {
+  while i < bytes.len() {
     let b = bytes[i];
-    if (b == 0xc0 as u8 && i + 1 < bytes.len() && bytes[i + 1] == 0x80 as u8) {
+    if b == 0xc0 as u8 && i + 1 < bytes.len() && bytes[i + 1] == 0x80 as u8 {
       out = out.append(0u8);
       i += 2;
       continue;
     }
-    if (b == 0xed as u8) {
+    if b == 0xed as u8 {
       let high = surrogate_bits(bytes, i, 0xa0);
-      if (high >= 0) {
+      if high >= 0 {
         let low = surrogate_bits(bytes, i + 3, 0xb0);
-        if (low >= 0) {
+        if low >= 0 {
           let cp = 0x10000 + (high << 10 | low);
           out = out.append((0xf0 | cp >> 18) as u8);
           out = out.append((0x80 | cp >> 12 & 63) as u8);
@@ -383,7 +383,7 @@ pub(package) function normalize_modified(bytes: [u8], replace_unpaired: bool): u
           continue;
         }
       }
-      if (replace_unpaired && (high >= 0 || surrogate_bits(bytes, i, 0xb0) >= 0)) {
+      if replace_unpaired && (high >= 0 || surrogate_bits(bytes, i, 0xb0) >= 0) {
         out = out.append(0xef as u8).append(0xbf as u8).append(0xbd as u8);
         i += 3;
         continue;
@@ -400,7 +400,7 @@ pub function from_bytes_lossy(b: [u8]): string {
   unsafe {
     s = string_from_bytes_unchecked(__bytes_owned(b));
   }
-  if (is_valid(s)) {
+  if is_valid(s) {
     return s;
   }
   return encode_all(s.chars());
@@ -411,7 +411,7 @@ pub function encode_all(cps: char[]): string {
 }
 
 pub function codepoint_at(s: string, byte_index: i32): Option[char] {
-  match (decode_at(s, byte_index)) {
+  match decode_at(s, byte_index) {
     Some(pair) => {
       return Some(pair.0 as char);
     },
@@ -422,17 +422,17 @@ pub function codepoint_at(s: string, byte_index: i32): Option[char] {
 }
 
 pub function char_at(s: string, index: i32): Option[string] {
-  if (index < 0) {
+  if index < 0 {
     return None;
   }
   let n = s.len();
   let i = 0;
   let cp_idx = 0;
-  while (i < n) {
+  while i < n {
     let start = i;
     i += utf8_scalar.step(s, i, n);
-    if (cp_idx == index) {
-      if (is_valid(slice_unchecked(s, start, i))) {
+    if cp_idx == index {
+      if is_valid(slice_unchecked(s, start, i)) {
         return Some(slice_unchecked(s, start, i).to_owned());
       }
       return Some(encode(65533 as char));
@@ -448,10 +448,10 @@ pub function char_at(s: string, index: i32): Option[string] {
 <<4 pub function is_char_boundary(s: string, i: i32): bool>>=
 pub function is_char_boundary(s: string, i: i32): bool {
   let n = s.len();
-  if (i < 0 || i > n) {
+  if i < 0 || i > n {
     return false;
   }
-  if (i == 0 || i == n) {
+  if i == 0 || i == n {
     return true;
   }
   let b = s[i] as i32;
@@ -460,16 +460,16 @@ pub function is_char_boundary(s: string, i: i32): bool {
 
 pub function floor_char_boundary(s: string, i: i32): i32 {
   let n = s.len();
-  if (i <= 0) {
+  if i <= 0 {
     return 0;
   }
-  if (i >= n) {
+  if i >= n {
     return n;
   }
   let j = i;
-  while (j > 0) {
+  while j > 0 {
     let b = s[j] as i32;
-    if (b < 128 || b >= 192) {
+    if b < 128 || b >= 192 {
       return j;
     }
     j -= 1;
@@ -479,16 +479,16 @@ pub function floor_char_boundary(s: string, i: i32): i32 {
 
 pub function ceil_char_boundary(s: string, i: i32): i32 {
   let n = s.len();
-  if (i <= 0) {
+  if i <= 0 {
     return 0;
   }
-  if (i >= n) {
+  if i >= n {
     return n;
   }
   let j = i;
-  while (j < n) {
+  while j < n {
     let b = s[j] as i32;
-    if (b < 128 || b >= 192) {
+    if b < 128 || b >= 192 {
       return j;
     }
     j += 1;
@@ -499,33 +499,33 @@ pub function ceil_char_boundary(s: string, i: i32): i32 {
 pub function substring(s: string, start: i32, end: i32): string {
   let n = s.len();
   let lo = start;
-  if (lo < 0) {
+  if lo < 0 {
     lo = 0;
   }
   let i = 0;
   let cp_idx = 0;
   let byte_start = -1;
   let byte_end = n;
-  while (i < n) {
-    if (cp_idx == lo) {
+  while i < n {
+    if cp_idx == lo {
       byte_start = i;
     }
-    if (cp_idx == end) {
+    if cp_idx == end {
       byte_end = i;
     }
     i += utf8_scalar.step(s, i, n);
     cp_idx += 1;
   }
-  if (cp_idx == lo) {
+  if cp_idx == lo {
     byte_start = i;
   }
-  if (cp_idx == end) {
+  if cp_idx == end {
     byte_end = i;
   }
-  if (byte_start < 0) {
+  if byte_start < 0 {
     return "";
   }
-  if (byte_end < byte_start) {
+  if byte_end < byte_start {
     return "";
   }
   return slice_unchecked(s, byte_start, byte_end) + "";
@@ -535,7 +535,7 @@ pub function (s: string) chars(): char[] {
   let n = s.len();
   let out: char[] = [];
   let i = 0;
-  while (i < n) {
+  while i < n {
     let step = utf8_scalar.step(s, i, n);
     out = out.append(utf8_scalar.decode_at(s, i, step) as char);
     i += step;

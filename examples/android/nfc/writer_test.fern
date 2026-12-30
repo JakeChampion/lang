@@ -33,7 +33,7 @@ function number(h: usize): string {
 }
 
 function tech_text(t: tag.Tech): string {
-  return match (t) {
+  return match t {
     Dep => "dep",
     Ndef => "ndef",
     Blank => "blank",
@@ -51,7 +51,7 @@ function device(p: Phone): tag.Device {
     stop: (): () => {},
     link: (held: jni.Global, t: tag.Tech): Option[tag.Link] => {
       p.did("link " + number(held.ref) + " " + tech_text(t));
-      return if (p.links) { Some(link_to(t)) } else { None };
+      return if p.links { Some(link_to(t)) } else { None };
     },
     wait: (l: tag.Link, ms: i32): bool => false,
     send: (l: tag.Link, bytes: u8[]): bool => false,
@@ -116,7 +116,7 @@ function test_the_message_of_a_link(): test.TestOutcome {
 function test_an_empty_text_starts_no_wait(): test.TestOutcome {
   let p = a_phone();
   let m = waiting(p, "   ", false);
-  if (writer.message(m).is_some()) {
+  if writer.message(m).is_some() {
     return test.fail("a text of spaces gave a message");
   }
   return test.assert_eq(state(m), "Type the message first.");
@@ -125,19 +125,19 @@ function test_an_empty_text_starts_no_wait(): test.TestOutcome {
 function test_a_write(): test.TestOutcome {
   let p = a_phone();
   let m = waiting(p, "Hello", false);
-  if (state(m) != "Hold a tag near the back of the phone.") {
+  if state(m) != "Hold a tag near the back of the phone." {
     return test.fail("the writer does not wait: " + state(m));
   }
   m = step(m, p, heard(tag.Found(sticker(true, true))));
-  if (state(m) != "The phone writes the tag. Keep the tag near.") {
+  if state(m) != "The phone writes the tag. Keep the tag near." {
     return test.fail("the writer does not write: " + state(m));
   }
   let size = p.wrote.get().len();
-  if (reader.record_lines(p.wrote.get()).join("|") != "Text (en): Hello") {
+  if reader.record_lines(p.wrote.get()).join("|") != "Text (en): Hello" {
     return test.fail("the phone got the wrong message");
   }
   m = step(m, p, heard(tag.Wrote(link_to(tag.Ndef))));
-  if (m.job.is_some() || state(m) != "The tag has the message now: " + reader.size_text(size) + ".") {
+  if m.job.is_some() || state(m) != "The tag has the message now: " + reader.size_text(size) + "." {
     return test.fail("the write did not end: " + state(m));
   }
   return test.assert_eq(p.calls.get().join("|"), "link 7 ndef|write 9 " + reader.size_text(size) + "|close 9|release 7");
@@ -147,7 +147,7 @@ function test_a_write_formats_a_tag(): test.TestOutcome {
   let p = a_phone();
   let m = step(waiting(p, "Hello", false), p, heard(tag.Found(with_store(tag.Unformatted))));
   m = step(m, p, heard(tag.Wrote(link_to(tag.Blank))));
-  if (m.stage != writer.Done("The tag has the message now: 12 bytes.")) {
+  if m.stage != writer.Done("The tag has the message now: 12 bytes.") {
     return test.fail("the write did not end: " + state(m));
   }
   return test.assert_eq(p.calls.get().join("|"), "link 7 blank|write 9 12 bytes|close 9|release 7");
@@ -157,11 +157,11 @@ function test_a_write_makes_the_tag_read_only(): test.TestOutcome {
   let p = a_phone();
   let m = step(waiting(p, "Hello", true), p, heard(tag.Found(sticker(true, true))));
   m = step(m, p, heard(tag.Wrote(link_to(tag.Ndef))));
-  if (state(m) != "The phone makes the tag read-only. Keep the tag near.") {
+  if state(m) != "The phone makes the tag read-only. Keep the tag near." {
     return test.fail("the writer does not lock: " + state(m));
   }
   m = step(m, p, heard(tag.Locked(link_to(tag.Ndef))));
-  if (state(m) != "The tag has the message now: 12 bytes. The tag is read-only.") {
+  if state(m) != "The tag has the message now: 12 bytes. The tag is read-only." {
     return test.fail("the lock did not end: " + state(m));
   }
   return test.assert_eq(p.calls.get().join("|"), "link 7 ndef|write 9 12 bytes|lock 9|close 9|release 7");
@@ -184,7 +184,7 @@ function test_each_tag_that_the_writer_refuses(): test.TestOutcome {
     "This tag cannot become read-only.",
     "This tag has no format yet, so one step cannot make it read-only. Write the tag first.",
   ];
-  if (texts.join("|") != want.join("|")) {
+  if texts.join("|") != want.join("|") {
     return test.fail("the texts are " + texts.join("|"));
   }
   return test.assert_eq(p.calls.get().join("|"), "release 7|release 7|release 7|release 7|release 7");
@@ -193,13 +193,13 @@ function test_each_tag_that_the_writer_refuses(): test.TestOutcome {
 function test_a_tag_while_the_writer_does_not_wait(): test.TestOutcome {
   let p = a_phone();
   let m = step(step(writer.start(), p, writer.Typed("Hello")), p, heard(tag.Found(sticker(true, true))));
-  if (m.stage != writer.Idle) {
+  if m.stage != writer.Idle {
     return test.fail("the writer used a tag that it did not wait for");
   }
   // A second tag comes while the phone writes the first.
   m = step(step(m, p, writer.Write), p, heard(tag.Found(sticker(true, true))));
   m = step(m, p, heard(tag.Found(tag.Tag { held: jni.Global { ref: 8 as usize }, card: false, lines: [], store: tag.NoStore })));
-  if (m.stage != writer.Writing) {
+  if m.stage != writer.Writing {
     return test.fail("a second tag changed the write: " + state(m));
   }
   return test.assert_eq(p.calls.get().join("|"), "release 7|link 7 ndef|write 9 12 bytes|release 8");
@@ -209,18 +209,18 @@ function test_the_tag_goes_away(): test.TestOutcome {
   let p = a_phone();
   let m = step(waiting(p, "Hello", false), p, heard(tag.Found(sticker(true, true))));
   m = step(m, p, heard(tag.Lost(link_to(tag.Ndef))));
-  if (m.job.is_some() || state(m) != "The tag went away before the end. Its message can be incomplete.") {
+  if m.job.is_some() || state(m) != "The tag went away before the end. Its message can be incomplete." {
     return test.fail("the writer did not stop: " + state(m));
   }
   // An answer that comes late changes nothing.
   m = step(m, p, heard(tag.Wrote(link_to(tag.Ndef))));
-  if (state(m) != "The tag went away before the end. Its message can be incomplete.") {
+  if state(m) != "The tag went away before the end. Its message can be incomplete." {
     return test.fail("a late answer changed the writer: " + state(m));
   }
   let q = a_phone();
   let n = step(waiting(q, "Hello", false), q, heard(tag.Found(sticker(true, true))));
   n = step(n, q, heard(tag.Refused(link_to(tag.Ndef), "Tag is not writable")));
-  if (state(n) != "The phone did not write the tag: Tag is not writable.") {
+  if state(n) != "The phone did not write the tag: Tag is not writable." {
     return test.fail("the refusal shows as " + state(n));
   }
   return test.assert_eq(p.calls.get().join("|") + "/" + q.calls.get().join("|"), "link 7 ndef|write 9 12 bytes|close 9|release 7/link 7 ndef|write 9 12 bytes|close 9|release 7");
@@ -234,11 +234,11 @@ function test_the_phone_refuses_an_operation(): test.TestOutcome {
   let no_lock = phone(true, true, false);
   let c = step(waiting(no_lock, "Hello", true), no_lock, heard(tag.Found(sticker(true, true))));
   c = step(c, no_lock, heard(tag.Wrote(link_to(tag.Ndef))));
-  if (a.job.is_some() || b.job.is_some() || c.job.is_some()) {
+  if a.job.is_some() || b.job.is_some() || c.job.is_some() {
     return test.fail("the writer keeps a tag after a refusal");
   }
   let texts = state(a) + "|" + state(b) + "|" + state(c);
-  if (texts != "The tag went away before the write.|The tag went away before the write.|The phone did not make the tag read-only.") {
+  if texts != "The tag went away before the write.|The tag went away before the write.|The phone did not make the tag read-only." {
     return test.fail("the texts are " + texts);
   }
   let calls = no_link.calls.get().join("|") + "/" + no_write.calls.get().join("|") + "/" + no_lock.calls.get().join("|");
@@ -248,14 +248,14 @@ function test_the_phone_refuses_an_operation(): test.TestOutcome {
 function test_the_person_stops_the_wait(): test.TestOutcome {
   let p = a_phone();
   let m = step(waiting(p, "Hello", false), p, writer.Cancel);
-  if (m.stage != writer.Idle) {
+  if m.stage != writer.Idle {
     return test.fail("the writer waits after the person stopped it");
   }
   // The screen goes away while the phone writes: the phone lets go of the
   // tag, and the text of the person stays.
   m = step(step(m, p, writer.Write), p, heard(tag.Found(sticker(true, true))));
   m = step(m, p, writer.Hidden);
-  if (m.stage != writer.Idle || m.job.is_some() || m.draft != "Hello") {
+  if m.stage != writer.Idle || m.job.is_some() || m.draft != "Hello" {
     return test.fail("the writer keeps its tag after the screen went away");
   }
   return test.assert_eq(p.calls.get().join("|"), "link 7 ndef|write 9 12 bytes|close 9|release 7");

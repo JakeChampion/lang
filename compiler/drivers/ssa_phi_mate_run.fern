@@ -31,7 +31,7 @@ function gap(interference: bool, deny: i64): ssa.Alloc {
   let b3 = ssa.SBlock { id: 3, insts: [], term: ssa.t_ret(1), preds: [1] };
   let ops: ssa.SInst[] = [];
   let result = 2;
-  if (interference) {
+  if interference {
     ops = ops.append(inst(ssa.BINARY, 3, [1, 2], "add"));
     result = 3;
   }
@@ -53,13 +53,13 @@ function join(bare: bool, brief: bool): ssa.Alloc {
   let b0 = ssa.SBlock { id: 0, insts: [inst(ssa.CONST_INT, 0, [], ""), inst(ssa.CONST_INT, 1, [], ""), inst(ssa.BINARY, 2, [0, 0], "add")], term: ssa.t_brif(0, 1, 5), preds: [] };
   let b1 = ssa.SBlock { id: 1, insts: [inst(ssa.CALL, 3, [2], "g")], term: ssa.t_brif(3, 2, 3), preds: [0] };
   let work: ssa.SInst[] = [];
-  if (!bare) {
+  if !bare {
     work = [inst(ssa.CALL, 10, [2], "drop")];
   }
   let b2 = ssa.SBlock { id: 2, insts: work, term: ssa.t_br(4), preds: [1] };
   let b3 = ssa.SBlock { id: 3, insts: [inst(ssa.CALL, 4, [2], "h"), inst(ssa.CALL, 5, [2], "drop")], term: ssa.t_br(4), preds: [1] };
   let after = [inst(ssa.PHI, 6, [2, 4], ""), inst(ssa.CALL, 7, [6], "k"), inst(ssa.CALL, 8, [6], "drop")];
-  if (brief) {
+  if brief {
     after = [inst(ssa.PHI, 6, [2, 4], ""), inst(ssa.BINARY, 7, [6, 6], "add"), inst(ssa.BINARY, 8, [6, 7], "add")];
   }
   let b4 = ssa.SBlock { id: 4, insts: after, term: ssa.t_ret(7), preds: [2, 3] };
@@ -75,42 +75,42 @@ function join(bare: bool, brief: bool): ssa.Alloc {
 function main(): i32 {
   let failed: string[] = [];
   let joined = join(false, false);
-  if (joined.reg_of[4] < 2 || joined.reg_of[4] != joined.reg_of[1] || joined.reg_of[6] != joined.reg_of[4]) {
+  if joined.reg_of[4] < 2 || joined.reg_of[4] != joined.reg_of[1] || joined.reg_of[6] != joined.reg_of[4] {
     failed = failed.append("a phi takes the register that its input from the block before it borrowed");
   }
   let skipped = join(true, false);
-  if (skipped.reg_of[2] < 2 || skipped.reg_of[6] != skipped.reg_of[2]) {
+  if skipped.reg_of[2] < 2 || skipped.reg_of[6] != skipped.reg_of[2] {
     failed = failed.append("a phi takes the free register of its input from a block with no instruction");
   }
   let brief = join(true, true);
-  if (brief.reg_of[2] < 2 || brief.reg_of[6] < 0 || brief.reg_of[6] == brief.reg_of[2]) {
+  if brief.reg_of[2] < 2 || brief.reg_of[6] < 0 || brief.reg_of[6] == brief.reg_of[2] {
     failed = failed.append("a phi that a caller register can hold leaves the saved register of its input from a block with no instruction");
   }
   // With caller registers to spare, v5 takes another one and v6 shares v3's.
   let wide = probe(8, 0);
-  if (wide.reg_of[6] < 0 || wide.reg_of[6] != wide.reg_of[3] || wide.reg_of[5] < 0 || wide.reg_of[5] == wide.reg_of[3]) {
+  if wide.reg_of[6] < 0 || wide.reg_of[6] != wide.reg_of[3] || wide.reg_of[5] < 0 || wide.reg_of[5] == wide.reg_of[3] {
     failed = failed.append("spare caller register");
   }
   // With only v3's caller register free, v5 takes the free saved register.
   let saved = probe(4, 1);
-  if (saved.reg_of[6] < 0 || saved.reg_of[6] != saved.reg_of[3] || saved.reg_of[5] != 4) {
+  if saved.reg_of[6] < 0 || saved.reg_of[6] != saved.reg_of[3] || saved.reg_of[5] != 4 {
     failed = failed.append("free saved register");
   }
   // With no other register free, v5 keeps v3's register.
   let full = probe(4, 0);
-  if (full.reg_of[5] < 0 || full.reg_of[5] != full.reg_of[3]) {
+  if full.reg_of[5] < 0 || full.reg_of[5] != full.reg_of[3] {
     failed = failed.append("no other register");
   }
   let shared = gap(false, 0i64);
-  if (shared.reg_of[1] != 0 || shared.reg_of[2] != 0) {
+  if shared.reg_of[1] != 0 || shared.reg_of[2] != 0 {
     failed = failed.append("disjoint paths share the saved register");
   }
   let intersect = gap(true, 0i64);
-  if (intersect.reg_of[1] >= 0 && intersect.reg_of[2] >= 0) {
+  if intersect.reg_of[1] >= 0 && intersect.reg_of[2] >= 0 {
     failed = failed.append("interfering values have different homes");
   }
   let denied = gap(false, 1i64);
-  if (denied.reg_of[1] >= 0 || denied.reg_of[2] >= 0) {
+  if denied.reg_of[1] >= 0 || denied.reg_of[2] >= 0 {
     failed = failed.append("unavailable register has no values");
   }
   for name in failed {

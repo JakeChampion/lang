@@ -16,11 +16,11 @@ function independent_slice(): test.TestOutcome {
   let Ok((next, Some(audio))) = cursor.next(bytes) else {
     return test.fail("sample slice");
   };
-  if (audio.position != mp3_seek_smoke_vectors.POSITION || audio.samples.len() != mp3_seek_smoke_vectors.SAMPLE_BITS.len()) {
+  if audio.position != mp3_seek_smoke_vectors.POSITION || audio.samples.len() != mp3_seek_smoke_vectors.SAMPLE_BITS.len() {
     return test.fail("playable position or count");
   }
   for i in 0..audio.samples.len() {
-    if (f32_bits(audio.samples[i]) as u32 != mp3_seek_smoke_vectors.SAMPLE_BITS[i]) {
+    if f32_bits(audio.samples[i]) as u32 != mp3_seek_smoke_vectors.SAMPLE_BITS[i] {
       return test.fail("independent float bits");
     }
   }

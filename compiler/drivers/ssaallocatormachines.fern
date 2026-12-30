@@ -4,7 +4,7 @@ import "../ssainlineuniqueisa" as registers;
 import "std/string";
 
 function require(ok: bool, group: string): () {
-  if (!ok) {
+  if !ok {
     print("allocator machine controls failed: " + group);
     exit(180);
   }
@@ -86,7 +86,7 @@ function identities(s: string): () {
   for reg in wide {
     mutation(s, "ret", "movq " + reg + ", " + reg + "\nret", true);
     mutation(s, "ret", "movl " + narrow[i] + ", " + narrow[i] + "\nret", false);
-    if (i != 4) {
+    if i != 4 {
       mutation(s, "ret", "pushq " + reg + "\npopq " + reg + "\nret", true);
     }
     i += 1;

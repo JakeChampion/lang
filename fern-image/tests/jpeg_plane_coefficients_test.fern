@@ -22,7 +22,7 @@ function samples(layout: blocks.PlaneLayout, value: u8): u8[] {
   let bytes: u8[] = [];
   for y in 0..layout.height {
     for x in 0..layout.stride {
-      bytes = bytes.append(if (x < layout.width) { value } else { 77 });
+      bytes = bytes.append(if x < layout.width { value } else { 77 });
     }
   }
   return bytes;
@@ -48,12 +48,12 @@ function uniform(): test.TestOutcome {
     let Ok(folded) = collect(samples(layout, value as u8), layout, q, 6, never) else {
       return test.fail("uniform plane coefficients");
     };
-    if (folded.plan.columns != 2 || folded.plan.rows != 3 || folded.plan.blocks != 6 || folded.value.len() != 384) {
+    if folded.plan.columns != 2 || folded.plan.rows != 3 || folded.plan.blocks != 6 || folded.value.len() != 384 {
       return test.fail("complete component plan");
     }
     for i in 0..384 {
-      let wanted = if (i % 64 == 0) { (value - 128) * 8 } else { 0 };
-      if (folded.value[i] != wanted) {
+      let wanted = if i % 64 == 0 { (value - 128) * 8 } else { 0 };
+      if folded.value[i] != wanted {
         return test.fail("exact uniform coefficients");
       }
     }
@@ -66,24 +66,24 @@ function raster(): test.TestOutcome {
   let bytes: u8[] = [];
   for y in 0..layout.height {
     for x in 0..layout.stride {
-      bytes = bytes.append(if (x < layout.width) { (x / 8 + y / 8 * 3 + 120) as u8 } else { 77 });
+      bytes = bytes.append(if x < layout.width { (x / 8 + y / 8 * 3 + 120) as u8 } else { 77 });
     }
   }
   let result = plane.fold_blocks(
     bytes[:177], layout, quantizers(), blocks.Replicate, 6, never, 0,
     (index: i32, block: plane.QuantizedBlock): Result[i32, string] => {
-      if (block.x != index % 3 || block.y != index / 3 || block.values.len() != 64 || block.values[0] != (index - 8) * 8) {
+      if block.x != index % 3 || block.y != index / 3 || block.values.len() != 64 || block.values[0] != (index - 8) * 8 {
         return Err("plane raster coordinates or DC");
       }
       for i in 1..64 {
-        if (block.values[i] != 0) {
+        if block.values[i] != 0 {
           return Err("plane raster AC");
         }
       }
       return Ok(index + 1);
     },
   );
-  return test.assert_true(match (result) { Ok(v) => v.value == 6, _ => false });
+  return test.assert_true(match result { Ok(v) => v.value == 6, _ => false });
 }
 
 function admission(): test.TestOutcome {
@@ -96,7 +96,7 @@ function admission(): test.TestOutcome {
     return true;
   };
   for limit in [-1, 0, 3] {
-    if (!match (collect(bytes, layout, q, limit, cancel)) { Err(plane.Prepare(plane.Limit)) => true, _ => false }) {
+    if !match collect(bytes, layout, q, limit, cancel) { Err(plane.Prepare(plane.Limit)) => true, _ => false } {
       return test.fail("complete plane block limit before callbacks");
     }
   }
@@ -106,29 +106,29 @@ function admission(): test.TestOutcome {
   }
   for bad in [short, q.with(63, 0)] {
     let result = collect(bytes, layout, bad, 4, cancel);
-    if (!match (result) {
+    if !match result {
       Err(plane.Prepare(plane.Quantization(quantization.Shape))) => bad.len() == 63,
       Err(plane.Prepare(plane.Quantization(quantization.Quantizer))) => bad.len() == 64,
       _ => false,
-    }) {
+    } {
       return test.fail("all quantizers precede callbacks");
     }
   }
-  if (!match (collect(bytes[:104], layout, q, 4, cancel)) { Err(plane.Prepare(plane.Block(blocks.Storage))) => true, _ => false }) {
+  if !match collect(bytes[:104], layout, q, 4, cancel) { Err(plane.Prepare(plane.Block(blocks.Storage))) => true, _ => false } {
     return test.fail("plane storage before callbacks");
   }
   let invalid = blocks.PlaneLayout { width: 0, height: 1, stride: 1 };
-  if (!match (collect([], invalid, q, 4, cancel)) { Err(plane.Prepare(plane.Block(blocks.Layout))) => true, _ => false }) {
+  if !match collect([], invalid, q, 4, cancel) { Err(plane.Prepare(plane.Block(blocks.Layout))) => true, _ => false } {
     return test.fail("plane layout before callbacks");
   }
   let wide = blocks.PlaneLayout { width: 2147483647, height: 2147483647, stride: 2147483647 };
-  if (!match (plane.inspect([], wide, q, 2147483647)) { Err(plane.Block(blocks.Storage)) => true, _ => false }) {
+  if !match plane.inspect([], wide, q, 2147483647) { Err(plane.Block(blocks.Storage)) => true, _ => false } {
     return test.fail("wide plane admission");
   }
-  if (calls.get() != 0) {
+  if calls.get() != 0 {
     return test.fail("invalid plane callback count");
   }
-  return test.assert_true(match (collect(bytes, layout, q, 4, never)) { Ok(v) => v.plan.blocks == 4, _ => false });
+  return test.assert_true(match collect(bytes, layout, q, 4, never) { Ok(v) => v.plan.blocks == 4, _ => false });
 }
 
 function cancellation(): test.TestOutcome {
@@ -149,7 +149,7 @@ function cancellation(): test.TestOutcome {
       calls.set(calls.get() + 1);
       return calls.get() == stop;
     };
-    if (!match (collect(bytes, layout, q, 4, cancel)) { Err(plane.Prepare(plane.Cancelled)) => true, _ => false }) {
+    if !match collect(bytes, layout, q, 4, cancel) { Err(plane.Prepare(plane.Cancelled)) => true, _ => false } {
       return test.fail("every plane cancellation checkpoint");
     }
   }
@@ -162,7 +162,7 @@ function cancellation(): test.TestOutcome {
       return Ok(state + block.values.len());
     },
   );
-  return test.assert_true(visits.get() == 4 && match (result) { Err(plane.Prepare(plane.Cancelled)) => true, _ => false });
+  return test.assert_true(visits.get() == 4 && match result { Err(plane.Prepare(plane.Cancelled)) => true, _ => false });
 }
 
 function ownership(): test.TestOutcome {
@@ -184,14 +184,14 @@ function ownership(): test.TestOutcome {
     bytes[1:bytes.len() - 1], layout, q[:], blocks.Replicate, 6, never, initial,
     (state: i32[], block: plane.QuantizedBlock): Result[i32[], string] => {
       visits.set(visits.get() + 1);
-      if (visits.get() == 3) {
+      if visits.get() == 3 {
         return Err("original consumer error");
       }
-      if (visits.get() == 1) {
+      if visits.get() == 1 {
         saved_block.set(block.values);
       }
       let changed_block = block.values.with(0, 999);
-      if (changed_block[0] != 999 || saved_block.get()[0] != -888) {
+      if changed_block[0] != 999 || saved_block.get()[0] != -888 {
         return Err("retained consumer block changed");
       }
       let marker = saved.get().with(0, block.x as u8);
@@ -202,7 +202,7 @@ function ownership(): test.TestOutcome {
       return Ok(state);
     },
   );
-  if (visits.get() != 3 || !match (result) { Err(plane.Consumer(e)) => e == "original consumer error", _ => false }) {
+  if visits.get() != 3 || !match result { Err(plane.Consumer(e)) => e == "original consumer error", _ => false } {
     return test.fail("consumer error stops the plane");
   }
   let Ok(folded) = collect(bytes[1:bytes.len() - 1], layout, q[:], 6, never) else {
@@ -210,16 +210,16 @@ function ownership(): test.TestOutcome {
   };
   let shared = cell_new(folded.value);
   let changed = folded.value.with(0, 777);
-  if (changed[0] != 777 || shared.get()[0] != -888 || initial.len() != 0 || saved.get()[0] != 1) {
+  if changed[0] != 777 || shared.get()[0] != -888 || initial.len() != 0 || saved.get()[0] != 1 {
     return test.fail("retained output aliases and consumer state");
   }
   for i in 0..bytes.len() {
-    if (bytes[i] != retained.get()[i]) {
+    if bytes[i] != retained.get()[i] {
       return test.fail("plane sample aliases");
     }
   }
   for i in 0..64 {
-    if (q[i] != retained_q.get()[i] || q[i] != 1) {
+    if q[i] != retained_q.get()[i] || q[i] != 1 {
       return test.fail("plane quantizer aliases");
     }
   }
@@ -229,13 +229,13 @@ function ownership(): test.TestOutcome {
 function table(ac: bool): header.HuffmanTable {
   let symbols: u8[] = [];
   for value in 0..256 {
-    if (!ac && value <= 11 || ac && ((value & 15) >= 1 && (value & 15) <= 10 || value == 0 || value == 240)) {
+    if !ac && value <= 11 || ac && ((value & 15) >= 1 && (value & 15) <= 10 || value == 0 || value == 240) {
       symbols = symbols.append(value as u8);
     }
   }
   let counts: u8[] = [];
   for i in 0..16 {
-    counts = counts.append(if (i == 7) { symbols.len() as u8 } else { 0 });
+    counts = counts.append(if i == 7 { symbols.len() as u8 } else { 0 });
   }
   return header.HuffmanTable { counts: counts, symbols: symbols };
 }
@@ -257,7 +257,7 @@ function frames(): test.TestOutcome {
         return test.fail("component plane frame decode");
       };
       for byte in decoded.data {
-        if (byte != value as u8) {
+        if byte != value as u8 {
           return test.fail("uniform plane pixels after JPEG decode");
         }
       }

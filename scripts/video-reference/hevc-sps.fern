@@ -5,13 +5,13 @@ import "../../tests/stdlib/video_hevc_check" as check;
 
 function main(): i32 {
   let argv = args();
-  if (argv.len() != 2) {
+  if argv.len() != 2 {
     return 1;
   }
   let Ok(bytes) = read_file_bytes(argv[1]) else {
     return 2;
   };
-  let sequence = match (hevc.inspect_sps(bytes, frame.default_limits())) {
+  let sequence = match hevc.inspect_sps(bytes, frame.default_limits()) {
     Ok(value) => value,
     Err(error) => { eprint(error.message()); return 3; },
   };

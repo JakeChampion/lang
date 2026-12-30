@@ -7,7 +7,7 @@ import "./astbuild";
 import "./util";
 
 function tuple_pattern(a: ast.TupArm): ast.Pattern {
-  if (a.is_wild) {
+  if a.is_wild {
     return ast.PatWildcard;
   }
   return ast.PatVariant(ast.PatVariant {
@@ -19,16 +19,16 @@ function tuple_pattern(a: ast.TupArm): ast.Pattern {
 }
 
 function struct_pattern(a: ast.StructArm): ast.Pattern {
-  if (a.is_wild) {
+  if a.is_wild {
     return ast.PatWildcard;
   }
   let nested: ast.Pattern[] = [];
-  if (a.field_kinds.contains(3)) {
+  if a.field_kinds.contains(3) {
     nested = a.field_pats;
   }
   let binding = "";
   let extra: string[] = [];
-  if (a.binds.len() > 0) {
+  if a.binds.len() > 0 {
     binding = a.binds[0];
     extra = a.binds.drop(1);
   }
@@ -55,23 +55,23 @@ function expression(value: ast.Expr): ast.Expr {
 
 function visit(st: ast.Stmt, count: i32): (ast.Stmt, i32, bool) {
   if let ast.StmtMatch(m) = st {
-    if (m.sugar.len() > 0) {
+    if m.sugar.len() > 0 {
       return (match_source(m.scrutinee, m.sugar, m.line, m.col, m.origin), count, true);
     }
   }
   if let ast.StmtIf(f) = st {
     let sg = f.sugar;
-    if (sg.arms.len() > 0) {
+    if sg.arms.len() > 0 {
       return (match_source(sg.scrut, sg.arms, sg.line, sg.col, sg.origin), count, true);
     }
-    if (sg.tup.len() > 0) {
+    if sg.tup.len() > 0 {
       let arms: ast.MatchArm[] = [];
       for a in sg.tup {
         arms = arms.append(ast.MatchArm { pattern: tuple_pattern(a), body: a.body, guard: a.guard, has_guard: a.has_guard, line: a.line, col: a.col, alt_cont: a.alt_cont });
       }
       return (match_source(sg.scrut, arms, sg.line, sg.col, sg.origin), count, true);
     }
-    if (sg.strct.len() > 0) {
+    if sg.strct.len() > 0 {
       let arms: ast.MatchArm[] = [];
       for a in sg.strct {
         arms = arms.append(ast.MatchArm { pattern: struct_pattern(a), body: a.body, guard: a.guard, has_guard: a.has_guard, line: a.line, col: a.col, alt_cont: false });
@@ -95,7 +95,7 @@ function value_block(e: ast.Expr): Option[ast.Expr] {
   let ast.ExprLambda(lm) = c.callee else {
     return None;
   };
-  if (!ast.is_value_block(c) || lm.body.len() != 3) {
+  if !ast.is_value_block(c) || lm.body.len() != 3 {
     return None;
   }
   let ast.StmtVar(v) = lm.body[0] else {
@@ -108,12 +108,12 @@ function value_block(e: ast.Expr): Option[ast.Expr] {
   let ast.ExprIdent(id) = r.value else {
     return None;
   };
-  if (id.name != v.name || !parser.is_value_local_name(v.name) || !sugared_match) {
+  if id.name != v.name || !parser.is_value_local_name(v.name) || !sugared_match {
     return None;
   }
   let valued = valued_arms(written, v.name);
   let none: string[] = [];
-  if (util.has_str(astwalk.fold_stmt_nodes(valued, none, astwalk.assign_target_of, same_names, astwalk.descend_all), v.name)) {
+  if util.has_str(astwalk.fold_stmt_nodes(valued, none, astwalk.assign_target_of, same_names, astwalk.descend_all), v.name) {
     return None;
   }
   let body: ast.Stmt[] = [valued];
@@ -129,17 +129,17 @@ function valued_arms(st: ast.Stmt, local: string): ast.Stmt {
   };
   let arms: ast.MatchArm[] = [];
   for arm in m.arms {
-    if (arm.body.len() == 0) {
+    if arm.body.len() == 0 {
       return st;
     }
-    if (parser.branch_stmts_diverge(arm.body) || parser.is_missing_tail(arm.body[arm.body.len() - 1])) {
+    if parser.branch_stmts_diverge(arm.body) || parser.is_missing_tail(arm.body[arm.body.len() - 1]) {
       arms = arms.append(arm);
       continue;
     }
     let ast.StmtAssign(a) = arm.body[arm.body.len() - 1] else {
       return st;
     };
-    if (a.target != local || a.op.len() > 0) {
+    if a.target != local || a.op.len() > 0 {
       return st;
     }
     let body: ast.Stmt[] = [];
@@ -163,7 +163,7 @@ function keep(e: ast.Expr, count: i32): (ast.Expr, i32, bool) {
 }
 
 pub function source(body: ast.Stmt[]): ast.Stmt[] {
-  if (!sugared(body)) {
+  if !sugared(body) {
     return body;
   }
   let (result, _) = astwalk.map_stmts_where(body, 0, visit, keep, astwalk.descend_all);
@@ -173,7 +173,7 @@ pub function source(body: ast.Stmt[]): ast.Stmt[] {
 // Some statement in body still holds the match it was written as.
 pub function sugared(body: ast.Stmt[]): bool {
   for st in body {
-    if (astwalk.fold_stmt_nodes(st, false, sugared_stmt, no_sugar, astwalk.descend_all)) {
+    if astwalk.fold_stmt_nodes(st, false, sugared_stmt, no_sugar, astwalk.descend_all) {
       return true;
     }
   }
@@ -181,7 +181,7 @@ pub function sugared(body: ast.Stmt[]): bool {
 }
 
 function sugared_stmt(st: ast.Stmt, own found: bool): bool {
-  if (found) {
+  if found {
     return true;
   }
   if let ast.StmtMatch(m) = st {

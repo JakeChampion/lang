@@ -25,7 +25,7 @@ function cleaned(text: string): string {
   let kept: u8[] = [];
   for i in 0..bytes.len() {
     let comma = bytes[i] == 44u8 && i > 0 && i + 1 < bytes.len() && digit(bytes[i - 1]) && digit(bytes[i + 1]);
-    if (!comma) {
+    if !comma {
       kept = kept.append(bytes[i]);
     }
   }
@@ -54,16 +54,16 @@ struct Cursor { bytes: u8[], at: i32, failed: bool }
 
 function (r: Cursor) peek(): u8 {
   let at = r.at;
-  while (at < r.bytes.len() && r.bytes[at] == 32u8) {
+  while at < r.bytes.len() && r.bytes[at] == 32u8 {
     at += 1;
   }
-  return if (at < r.bytes.len()) { r.bytes[at] } else { 0u8 };
+  return if at < r.bytes.len() { r.bytes[at] } else { 0u8 };
 }
 
 // The cursor after its spaces and one byte.
 function (r: Cursor) next(): Cursor {
   let at = r.at;
-  while (at < r.bytes.len() && r.bytes[at] == 32u8) {
+  while at < r.bytes.len() && r.bytes[at] == 32u8 {
     at += 1;
   }
   return Cursor { ...r, at: at + 1 };
@@ -72,11 +72,11 @@ function (r: Cursor) next(): Cursor {
 // The word of letters at the cursor, or "".
 function (r: Cursor) word(): string {
   let at = r.at;
-  while (at < r.bytes.len() && r.bytes[at] == 32u8) {
+  while at < r.bytes.len() && r.bytes[at] == 32u8 {
     at += 1;
   }
   let end = at;
-  while (end < r.bytes.len() && letter(r.bytes[end])) {
+  while end < r.bytes.len() && letter(r.bytes[end]) {
     end += 1;
   }
   return utf8.from_bytes_lossy(r.bytes.slice(at, end));
@@ -84,7 +84,7 @@ function (r: Cursor) word(): string {
 
 function (r: Cursor) after_word(w: string): Cursor {
   let at = r.at;
-  while (at < r.bytes.len() && r.bytes[at] == 32u8) {
+  while at < r.bytes.len() && r.bytes[at] == 32u8 {
     at += 1;
   }
   return Cursor { ...r, at: at + w.len() };
@@ -97,7 +97,7 @@ function failed(r: Cursor): (Cursor, f64) {
 function number(r: Cursor): (Cursor, f64) {
   let start = r.next().at - 1;
   let end = start;
-  while (end < r.bytes.len() && (digit(r.bytes[end]) || r.bytes[end] == 46u8)) {
+  while end < r.bytes.len() && (digit(r.bytes[end]) || r.bytes[end] == 46u8) {
     end += 1;
   }
   let Ok(value) = utf8.from_bytes_lossy(r.bytes.slice(start, end)).parse[f64]() else {
@@ -110,25 +110,25 @@ function number(r: Cursor): (Cursor, f64) {
 // with a sign before it. A percent sign after it divides by 100.
 function atom(r: Cursor): (Cursor, f64) {
   let b = r.peek();
-  if (b == 45u8) {
+  if b == 45u8 {
     let (after, value) = power(r.next());
     return (after, 0.0 - value);
   }
-  if (b == 43u8) {
+  if b == 43u8 {
     return power(r.next());
   }
   let out = failed(r);
-  if (b == 40u8) {
+  if b == 40u8 {
     let (after, value) = sum(r.next());
-    out = if (after.peek() == 41u8) { (after.next(), value) } else { failed(after) };
-  } else if (r.word() == "sqrt") {
+    out = if after.peek() == 41u8 { (after.next(), value) } else { failed(after) };
+  } else if r.word() == "sqrt" {
     let (after, value) = atom(r.after_word("sqrt"));
     out = (after, value.sqrt());
-  } else if (digit(b) || b == 46u8) {
+  } else if digit(b) || b == 46u8 {
     out = number(r);
   }
   let (after, value) = out;
-  if (after.peek() == 37u8) {
+  if after.peek() == 37u8 {
     return (after.next(), value / 100.0);
   }
   return out;
@@ -136,7 +136,7 @@ function atom(r: Cursor): (Cursor, f64) {
 
 function power(r: Cursor): (Cursor, f64) {
   let (after, base) = atom(r);
-  if (after.peek() != 94u8) {
+  if after.peek() != 94u8 {
     return (after, base);
   }
   let (end, exponent) = power(after.next());
@@ -145,15 +145,15 @@ function power(r: Cursor): (Cursor, f64) {
 
 function product(r: Cursor): (Cursor, f64) {
   let (at, value) = power(r);
-  while (!at.failed) {
+  while !at.failed {
     let b = at.peek();
     let times = b == 42u8 || b == 120u8 && at.word() == "x" || at.word() == "of";
-    if (!times && b != 47u8) {
+    if !times && b != 47u8 {
       break;
     }
-    let from = if (at.word() == "of") { at.after_word("of") } else { at.next() };
+    let from = if at.word() == "of" { at.after_word("of") } else { at.next() };
     let (after, right) = power(from);
-    value = if (times) { value * right } else { value / right };
+    value = if times { value * right } else { value / right };
     at = after;
   }
   return (at, value);
@@ -161,13 +161,13 @@ function product(r: Cursor): (Cursor, f64) {
 
 function sum(r: Cursor): (Cursor, f64) {
   let (at, value) = product(r);
-  while (!at.failed) {
+  while !at.failed {
     let b = at.peek();
-    if (b != 43u8 && b != 45u8) {
+    if b != 43u8 && b != 45u8 {
       break;
     }
     let (after, right) = product(at.next());
-    value = if (b == 43u8) { value + right } else { value - right };
+    value = if b == 43u8 { value + right } else { value - right };
     at = after;
   }
   return (at, value);
@@ -233,7 +233,7 @@ function units(): Unit[] {
 function unit_of(name: string): Option[Unit] {
   let plain = name.trim().replace("°", "").replace("degrees ", "").replace("km/h", "kph").replace("m/s", "mps").replace("miles per hour", "mph");
   for u in units() {
-    if (u.names.contains(plain)) {
+    if u.names.contains(plain) {
       return Some(u);
     }
   }
@@ -244,25 +244,25 @@ function unit_of(name: string): Option[Unit] {
 // temperature `kelvin` in the unit `to`. 1 is Celsius, 2 is Fahrenheit,
 // and 3 is kelvin.
 function to_kelvin(value: f64, from: f64): f64 {
-  if (from == 1.0) {
+  if from == 1.0 {
     return value + 273.15;
   }
-  return if (from == 2.0) { (value - 32.0) * 5.0 / 9.0 + 273.15 } else { value };
+  return if from == 2.0 { (value - 32.0) * 5.0 / 9.0 + 273.15 } else { value };
 }
 
 function from_kelvin(kelvin: f64, to: f64): f64 {
-  if (to == 1.0) {
+  if to == 1.0 {
     return kelvin - 273.15;
   }
-  return if (to == 2.0) { (kelvin - 273.15) * 9.0 / 5.0 + 32.0 } else { kelvin };
+  return if to == 2.0 { (kelvin - 273.15) * 9.0 / 5.0 + 32.0 } else { kelvin };
 }
 
 // `value` of the unit `from` in the unit `to`.
 function converted(value: f64, from: Unit, to: Unit): Option[f64] {
-  if (from.kind != to.kind) {
+  if from.kind != to.kind {
     return None;
   }
-  if (from.kind == HEAT) {
+  if from.kind == HEAT {
     return Some(from_kelvin(to_kelvin(value, from.size), to.size));
   }
   return Some(value * from.size / to.size);
@@ -273,24 +273,24 @@ const EXACT: f64 = 9007199254740992.0;
 
 // The number `x` with 10 digits at most, and no zeros at its end.
 pub function shown(x: f64): string {
-  if (!x.is_finite()) {
+  if !x.is_finite() {
     return NOT_A_NUMBER;
   }
-  if (x == x.trunc() && x.abs() < EXACT) {
+  if x == x.trunc() && x.abs() < EXACT {
     return (x as i64).to_string();
   }
   let digits = 0;
   let size = x.abs();
-  while (size >= 1.0) {
+  while size >= 1.0 {
     size /= 10.0;
     digits += 1;
   }
-  if (x.abs() >= EXACT) {
+  if x.abs() >= EXACT {
     // The number has more digits than the calculator keeps.
     return "about " + (x / 10.0.pow((digits - 1) as f64)).round_to(9).to_string() + "e" + (digits - 1).to_string();
   }
   let text = x.round_to(10 - digits).to_string();
-  if (!text.contains(".") || text.contains("e")) {
+  if !text.contains(".") || text.contains("e") {
     return text;
   }
   return text.trim_end_chars("0").trim_end_chars(".");
@@ -299,7 +299,7 @@ pub function shown(x: f64): string {
 // The value of the expression `text`, when it is one.
 function value_of(text: string): Option[f64] {
   let (after, value) = sum(Cursor { bytes: bytes_of(text), at: 0, failed: false });
-  if (after.failed || after.peek() != 0u8) {
+  if after.failed || after.peek() != 0u8 {
     return None;
   }
   return Some(value);
@@ -309,7 +309,7 @@ function value_of(text: string): Option[f64] {
 function amount_of(text: string): Option[(f64, Unit)] {
   let bytes = text.trim().as_bytes();
   let end = bytes.len();
-  while (end > 0 && (letter(bytes[end - 1]) || bytes[end - 1] == 47u8)) {
+  while end > 0 && (letter(bytes[end - 1]) || bytes[end - 1] == 47u8) {
     end -= 1;
   }
   let unit = unit_of(text.trim().drop(end))?;
@@ -322,7 +322,7 @@ function amount_of(text: string): Option[(f64, Unit)] {
 pub function answer(text: string): string {
   let clean = cleaned(text).replace(" into ", " to ").replace(" in ", " to ").replace("=", "").replace("?", "");
   let Some((left, right)) = clean.split_once(" to ") else {
-    return match (value_of(clean)) {
+    return match value_of(clean) {
       Some(value) => text.trim() + " = " + shown(value),
       None => BAD,
     };
@@ -333,7 +333,7 @@ pub function answer(text: string): string {
   let Some(to) = unit_of(right) else {
     return NO_UNITS;
   };
-  return match (converted(value, from, to)) {
+  return match converted(value, from, to) {
     Some(result) => shown(value) + " " + from.names[from.names.len() - 1] + " = " + shown(result) + " " + to.names[to.names.len() - 1],
     None => NO_UNITS,
   };

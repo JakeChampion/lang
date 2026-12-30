@@ -4,7 +4,7 @@ import "std/async";
 
 function test_plain_pool_reads_as_readable(): test.TestOutcome {
   let p = fetch.idle();
-  if (p.read_interest(7) != 1 || p.read_interest(7) != 1) {
+  if p.read_interest(7) != 1 || p.read_interest(7) != 1 {
     return test.fail("a plain pool's read asked for more than readability");
   }
   return test.assert_eq(p.armed(7), false);
@@ -12,19 +12,19 @@ function test_plain_pool_reads_as_readable(): test.TestOutcome {
 
 function test_loop_pool_keeps_a_connection_watched(): test.TestOutcome {
   let p = fetch.idle_shared();
-  if (p.armed(7)) {
+  if p.armed(7) {
     return test.fail("a connection never read was counted as watched");
   }
-  if (p.read_interest(7) != (1 | async.KEEP)) {
+  if p.read_interest(7) != (1 | async.KEEP) {
     return test.fail("the first read did not ask to keep the watch");
   }
-  if (!p.armed(7)) {
+  if !p.armed(7) {
     return test.fail("the first read left the connection unwatched");
   }
-  if (p.read_interest(7) != (1 | async.WATCHED)) {
+  if p.read_interest(7) != (1 | async.WATCHED) {
     return test.fail("the second read did not say the connection is watched");
   }
-  if (p.read_interest(9) != (1 | async.KEEP)) {
+  if p.read_interest(9) != (1 | async.KEEP) {
     return test.fail("another connection's first read did not ask to keep the watch");
   }
   return test.assert_eq(p.armed(9), true);
@@ -35,20 +35,20 @@ function test_disarm_asks_again(): test.TestOutcome {
   let first = p.read_interest(7);
   let other = p.read_interest(9);
   p.disarm(7);
-  if (p.armed(7)) {
+  if p.armed(7) {
     return test.fail("a disarmed connection was still counted as watched");
   }
-  if (!p.armed(9)) {
+  if !p.armed(9) {
     return test.fail("disarming one connection forgot another");
   }
-  if (p.read_interest(7) != (1 | async.KEEP)) {
+  if p.read_interest(7) != (1 | async.KEEP) {
     return test.fail("the read after a disarm did not ask to keep the watch");
   }
   return test.assert_eq(p.read_interest(9), 1 | async.WATCHED);
 }
 
 function test_interest_bits_strip_the_flags(): test.TestOutcome {
-  if (async.interest_bits(1 | async.KEEP) != 1 || async.interest_bits(1 | async.WATCHED) != 1) {
+  if async.interest_bits(1 | async.KEEP) != 1 || async.interest_bits(1 | async.WATCHED) != 1 {
     return test.fail("the flags were not stripped from a readable interest");
   }
   return test.assert_eq(async.interest_bits(2 | async.ONESHOT), 2 | async.ONESHOT);

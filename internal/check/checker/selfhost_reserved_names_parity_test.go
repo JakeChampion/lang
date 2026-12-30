@@ -19,14 +19,14 @@ var (
 		`(?s)function reserved_struct_tparams\(name: string\): string\[\] \{(.*?)\n\}`)
 	selfHostReservedEnumTParamsRE = regexp.MustCompile(
 		`(?s)function reserved_enum_tparams\(name: string\): string\[\] \{(.*?)\n\}`)
-	fernTParamsArmRE = regexp.MustCompile(`if \(name == "(\w+)"\) \{\s*return \[(.*?)\];\s*\}`)
+	fernTParamsArmRE = regexp.MustCompile(`if name == "(\w+)" \{\s*return \[(.*?)\];\s*\}`)
 )
 
 func selfHostReservedNamesSource(t *testing.T) string {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join("..", "..", "..", "compiler", "parser.fern"))
+	b, err := os.ReadFile(filepath.Join("..", "..", "..", "compiler", "reserved.fern"))
 	if err != nil {
-		t.Fatalf("read self-host parser.fern: %v", err)
+		t.Fatalf("read self-host reserved.fern: %v", err)
 	}
 	return string(b)
 }

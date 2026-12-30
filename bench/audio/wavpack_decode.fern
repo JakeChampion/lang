@@ -19,14 +19,14 @@ function consume(own state: wavpack.FileReader, input: [u8], own storage: i32[],
   let samples = 0i64;
   for _ in 0..rounds {
     state = state.seek(0i64)?;
-    while (true) {
+    while true {
       let (next, frame) = state.read(input, storage)?;
       state = next;
       let count = frame.frames * frame.info.format.channels;
       checksum = hash(frame.samples, count, checksum);
       samples += count as i64;
       storage = frame.samples;
-      if (frame.frames == 0) {
+      if frame.frames == 0 {
         break;
       }
     }
@@ -39,10 +39,10 @@ function peak_rss(): i32 {
     return 0;
   };
   for line in status.split("\n") {
-    if (line.starts_with("VmHWM:")) {
+    if line.starts_with("VmHWM:") {
       for part in line.split(" ") {
         let value = part.parse_radix[i32](10).unwrap_or(0);
-        if (value > 0) {
+        if value > 0 {
           return value;
         }
       }
@@ -68,15 +68,15 @@ function playback(path: string): i32 {
   let samples = 0i64;
   let first = 0i64;
   let first_frames = 0;
-  while (true) {
+  while true {
     let Ok(progress) = state.next_into(reader, output) else {
       return 4;
     };
     state = progress.state;
     output = progress.samples;
-    match (progress.event) {
+    match progress.event {
       input.Output(input.Samples(audio)) => {
-        if (samples == 0i64) {
+        if samples == 0i64 {
           first_frames = audio.frames;
           first = clock.monotonic_nanos() - started;
         }
@@ -85,7 +85,7 @@ function playback(path: string): i32 {
         samples += count as i64;
       },
       input.Output(input.End(summary)) => {
-        if (samples != summary.frames * (summary.info.format.channels as i64)) {
+        if samples != summary.frames * (summary.info.format.channels as i64) {
           return 5;
         }
         break;
@@ -113,21 +113,21 @@ function playback(path: string): i32 {
 
 function main(): i32 {
   let argv = args();
-  if (argv.len() != 3) {
+  if argv.len() != 3 {
     return 1;
   }
-  if (argv[2] == "source") {
+  if argv[2] == "source" {
     return playback(argv[1]);
   }
   let rounds = argv[2].parse_radix[i32](10).unwrap_or(0);
-  if (rounds < 1 || rounds > 100000) {
+  if rounds < 1 || rounds > 100000 {
     return 1;
   }
   let Ok(encoded) = io.read_input_bytes(argv[1]) else {
     return 2;
   };
   let setup_started = clock.monotonic_nanos();
-  let index = match (wavpack.inspect(encoded, wavpack.default_limits())) { Ok(value) => value, Err(e) => { eprint(e.message()); return 3; } };
+  let index = match wavpack.inspect(encoded, wavpack.default_limits()) { Ok(value) => value, Err(e) => { eprint(e.message()); return 3; } };
   let info = index.information();
   let reader = wavpack.reader(index);
   let setup_ns = clock.monotonic_nanos() - setup_started;
@@ -143,7 +143,7 @@ function main(): i32 {
   let elapsed = clock.monotonic_nanos() - started;
   let allocated = bench.allocs_after(allocs);
   let bytes = bench.fresh_bytes_after(fresh);
-  if (samples != info.total_frames * (info.format.channels as i64) * (rounds as i64)) {
+  if samples != info.total_frames * (info.format.channels as i64) * (rounds as i64) {
     return 6;
   }
   let resident = peak_rss();

@@ -97,7 +97,7 @@ pub enum ContentType {
 ```fern
 <<4 pub function (t: ContentType) code(): i32>>=
 pub function (t: ContentType) code(): i32 {
-  match (t) {
+  match t {
     ChangeCipherSpec => {
       return 20;
     },
@@ -152,7 +152,7 @@ impl cmp.Display for RecordError {}
 ```fern
 <<8 pub function (e: RecordError) message(): string>>=
 pub function (e: RecordError) message(): string {
-  match (e) {
+  match e {
     RecordOverflow(n) => {
       return "tls record: " + n.to_string() + " bytes is over the record size limit";
     },
@@ -194,16 +194,16 @@ const TAG_LEN: i32 = 16;
 ```fern
 <<10 function __content_type(b: i32): Result[ContentType, RecordError]>>=
 function __content_type(b: i32): Result[ContentType, RecordError] {
-  if (b == 20) {
+  if b == 20 {
     return Ok(ChangeCipherSpec);
   }
-  if (b == 21) {
+  if b == 21 {
     return Ok(Alert);
   }
-  if (b == 22) {
+  if b == 22 {
     return Ok(Handshake);
   }
-  if (b == 23) {
+  if b == 23 {
     return Ok(ApplicationData);
   }
   return Err(UnexpectedContentType(b));
@@ -220,7 +220,7 @@ function __copy(src: [u8], from: i32, len: i32): u8[] {
 // A protected fragment is copied with room behind it for the five header bytes open authenticates.
 function __fragment(src: [u8], from: i32, len: i32, code: i32): u8[] {
   unsafe {
-    if (code != 23) {
+    if code != 23 {
       return __copy(src, from, len);
     }
     let out = __bytes_into(__alloc_u8(len + 5), 0, src, from, len);
@@ -255,11 +255,11 @@ pub function deframe(buf: [u8]): Result[Deframed, RecordError] {
   let whole = framed_end(buf)?;
   let records: Record[] = [];
   let at = 0;
-  while (at < whole) {
+  while at < whole {
     records = records.append(record_at(buf, at)?);
     at = record_end(buf, at);
   }
-  if (at == buf.len()) {
+  if at == buf.len() {
     return Ok(Deframed { records: records, rest: [] });
   }
   return Ok(Deframed { records: records, rest: __copy(buf, at, buf.len() - at) });
@@ -268,21 +268,21 @@ pub function deframe(buf: [u8]): Result[Deframed, RecordError] {
 // The end of the last whole record in buf, every header up to it checked.
 pub function framed_end(buf: [u8]): Result[i32, RecordError] {
   let at = 0;
-  while (at + 5 <= buf.len()) {
+  while at + 5 <= buf.len() {
     let code = buf[at] as i32;
     let t = __content_type(code)?;
     let len = buf[at + 3] as i32 << 8 | buf[at + 4] as i32;
     let limit = MAX_FRAGMENT;
-    if (code == 23) {
+    if code == 23 {
       limit = MAX_PROTECTED;
     }
-    if (len > limit) {
+    if len > limit {
       return Err(RecordOverflow(len));
     }
-    if (len == 0 && __needs_content(t)) {
+    if len == 0 && __needs_content(t) {
       return Err(EmptyFragment);
     }
-    if (at + 5 + len > buf.len()) {
+    if at + 5 + len > buf.len() {
       break;
     }
     at = at + 5 + len;
@@ -310,9 +310,9 @@ pub function frame(t: ContentType, legacy_version: i32, data: [u8]): u8[] {
   let out = __alloc_u8(data.len() + 5 * n);
   let at = 0;
   let from = 0;
-  while (from < data.len()) {
+  while from < data.len() {
     let len = data.len() - from;
-    if (len > MAX_FRAGMENT) {
+    if len > MAX_FRAGMENT {
       len = MAX_FRAGMENT;
     }
     out = __header(out, at, t.code(), legacy_version, len);
@@ -346,13 +346,13 @@ pub function protection(suite: keyschedule.CipherSuite, traffic_secret: [u8]): P
 ```fern
 <<15 function __gcm(suite: keyschedule.CipherSuite, key: [u8]): Option[aes_gcm.Key]>>=
 function __gcm(suite: keyschedule.CipherSuite, key: [u8]): Option[aes_gcm.Key] {
-  match (suite.aead()) {
+  match suite.aead() {
     keyschedule.ChaCha20Poly1305 => {
       return None;
     },
     _ => {}
   }
-  match (aes_gcm.key(key)) {
+  match aes_gcm.key(key) {
     Ok(k) => {
       return Some(k);
     },
@@ -363,13 +363,13 @@ function __gcm(suite: keyschedule.CipherSuite, key: [u8]): Option[aes_gcm.Key] {
 }
 
 function __chacha(suite: keyschedule.CipherSuite, key: [u8]): Option[chacha20poly1305.Key] {
-  match (suite.aead()) {
+  match suite.aead() {
     keyschedule.ChaCha20Poly1305 => {},
     _ => {
       return None;
     }
   }
-  match (chacha20poly1305.key(key)) {
+  match chacha20poly1305.key(key) {
     Ok(k) => {
       return Some(k);
     },
@@ -387,7 +387,7 @@ function __chacha(suite: keyschedule.CipherSuite, key: [u8]): Option[chacha20pol
 pub function (p: Protection) kernel_info(): u8[] {
   let cipher = 54;
   let salt = 0;
-  match (p.suite) {
+  match p.suite {
     keyschedule.Aes128GcmSha256 => {
       cipher = 51;
       salt = 4;
@@ -405,7 +405,7 @@ pub function (p: Protection) kernel_info(): u8[] {
   out = __put(out, 4 + p.iv.len() - salt + p.key.len(), p.iv[0:salt]);
   let at = out.len() - 8;
   let i = 0;
-  while (i < 8) {
+  while i < 8 {
     out = out.with(at + i, (p.seq >> (8 * (7 - i)) as u64 & 255 as u64) as u8);
     i += 1;
   }
@@ -419,12 +419,12 @@ pub function (p: Protection) kernel_info(): u8[] {
 <<17 function __seal(p: Protection, own out: u8[], at: i32, n: i32): Result[u8[], RecordError]>>=
 // Seals out[at:at + n] in place, the record header out[0:5] its additional data and the tag behind it.
 function __seal(p: Protection, own out: u8[], at: i32, n: i32): Result[u8[], RecordError] {
-  match (p.suite.aead()) {
+  match p.suite.aead() {
     keyschedule.Aes128Gcm | keyschedule.Aes256Gcm => {
       let Some(g) = p.gcm else {
         return Err(BadKeys(p.key.len(), p.iv.len()));
       };
-      match (g.seal_in_place(p.iv, p.seq, out, 0, 5, at, n)) {
+      match g.seal_in_place(p.iv, p.seq, out, 0, 5, at, n) {
         Ok(sealed) => {
           return Ok(sealed);
         },
@@ -437,7 +437,7 @@ function __seal(p: Protection, own out: u8[], at: i32, n: i32): Result[u8[], Rec
       let Some(c) = p.chacha else {
         return Err(BadKeys(p.key.len(), p.iv.len()));
       };
-      match (c.seal_in_place(p.iv, p.seq, out, 0, 5, at, n)) {
+      match c.seal_in_place(p.iv, p.seq, out, 0, 5, at, n) {
         Ok(sealed) => {
           return Ok(sealed);
         },
@@ -450,7 +450,7 @@ function __seal(p: Protection, own out: u8[], at: i32, n: i32): Result[u8[], Rec
 }
 
 function __seal_failed(p: Protection, e: aead.AeadError): RecordError {
-  match (e) {
+  match e {
     aead.KeyLength(n) => {
       return BadKeys(n, p.iv.len());
     },
@@ -468,7 +468,7 @@ function __seal_failed(p: Protection, e: aead.AeadError): RecordError {
 
 // Opens buf[0:n] in place, the tag behind it and the header, the additional data, behind the tag.
 function __open(p: Protection, own buf: u8[], n: i32): Result[u8[], RecordError] {
-  match (p.suite.aead()) {
+  match p.suite.aead() {
     keyschedule.Aes128Gcm | keyschedule.Aes256Gcm => {
       let Some(g) = p.gcm else {
         return Err(BadKeys(p.key.len(), p.iv.len()));
@@ -491,10 +491,10 @@ function __open(p: Protection, own buf: u8[], n: i32): Result[u8[], RecordError]
 }
 
 function __advanceable(p: Protection): Result[(), RecordError] {
-  if (p.key.len() != p.suite.aead().key_len() || p.iv.len() != 12) {
+  if p.key.len() != p.suite.aead().key_len() || p.iv.len() != 12 {
     return Err(BadKeys(p.key.len(), p.iv.len()));
   }
-  if (p.seq == 0xffffffffffffffff as u64) {
+  if p.seq == 0xffffffffffffffff as u64 {
     return Err(SequenceExhausted);
   }
   return Ok(());
@@ -518,10 +518,10 @@ pub struct Sealed { record: u8[], next: Protection }
 <<19 pub function (p: Protection) seal(t: ContentType, content: [u8], padding: i32): Result[Sealed, RecordError]>>=
 pub function (p: Protection) seal(t: ContentType, content: [u8], padding: i32): Result[Sealed, RecordError] {
   let pad = padding;
-  if (pad < 0) {
+  if pad < 0 {
     pad = 0;
   }
-  if (content.len() + pad > MAX_FRAGMENT) {
+  if content.len() + pad > MAX_FRAGMENT {
     return Err(RecordOverflow(content.len() + pad));
   }
   let checked = __inner_type(t.code(), content.len())?;
@@ -532,7 +532,7 @@ pub function (p: Protection) seal(t: ContentType, content: [u8], padding: i32): 
   out = __put(out, 5, content);
   out = out.with(5 + content.len(), t.code() as u8);
   let i = 5 + content.len() + 1;
-  while (i < 5 + n) {
+  while i < 5 + n {
     out = out.with(i, 0 as u8);
     i += 1;
   }
@@ -550,10 +550,10 @@ pub const FRAMED_TAIL: i32 = 17;
 
 pub function (p: Protection) seal_framed(t: ContentType, own buf: u8[]): Result[Sealed, RecordError] {
   let n = buf.len() - FRAMED_HEAD - FRAMED_TAIL;
-  if (n < 0) {
+  if n < 0 {
     return Err(EmptyFragment);
   }
-  if (n > MAX_FRAGMENT) {
+  if n > MAX_FRAGMENT {
     return Err(RecordOverflow(n));
   }
   __inner_type(t.code(), n)?;
@@ -576,17 +576,17 @@ pub struct Opened { content_type: ContentType, content: u8[], next: Protection }
 <<21 pub function (p: Protection) open(own r: Record): Result[Opened, RecordError]>>=
 pub function (p: Protection) open(own r: Record): Result[Opened, RecordError] {
   unsafe {
-    if (r.content_type.code() != 23) {
+    if r.content_type.code() != 23 {
       return Err(UnexpectedContentType(r.content_type.code()));
     }
     let version = r.version;
     let fragment = r.fragment;
-    if (fragment.len() > MAX_PROTECTED) {
+    if fragment.len() > MAX_PROTECTED {
       return Err(RecordOverflow(fragment.len()));
     }
     __advanceable(p)?;
     let n = fragment.len() - TAG_LEN;
-    if (n < 0) {
+    if n < 0 {
       return Err(BadRecordMac);
     }
     let inner = __open(p, __header_behind(fragment, version), n)?;
@@ -609,14 +609,14 @@ function __header_behind(own fragment: u8[], version: i32): u8[] {
 ```fern
 <<22 function __content_end(inner: [u8]): Result[i32, RecordError]>>=
 function __content_end(inner: [u8]): Result[i32, RecordError] {
-  if (inner.len() > MAX_FRAGMENT + 1) {
+  if inner.len() > MAX_FRAGMENT + 1 {
     return Err(RecordOverflow(inner.len()));
   }
   let end = inner.len() - 1;
-  while (end >= 0 && inner[end] == 0) {
+  while end >= 0 && inner[end] == 0 {
     end -= 1;
   }
-  if (end < 0) {
+  if end < 0 {
     return Err(NoContentType);
   }
   return Ok(end);
@@ -624,10 +624,10 @@ function __content_end(inner: [u8]): Result[i32, RecordError] {
 
 function __inner_type(code: i32, len: i32): Result[ContentType, RecordError] {
   let t = __content_type(code)?;
-  if (code == 20) {
+  if code == 20 {
     return Err(UnexpectedContentType(20));
   }
-  if (len == 0 && __needs_content(t)) {
+  if len == 0 && __needs_content(t) {
     return Err(EmptyFragment);
   }
   return Ok(t);

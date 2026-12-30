@@ -7,7 +7,7 @@ pub struct User { name: string, uid: i64, gid: i64, gecos: string, dir: string, 
 pub struct Group { gid: i64, name: string }
 
 function slurp(path: string): string {
-  match (read_file_bytes(path)) {
+  match read_file_bytes(path) {
     Ok(bs) => {
       return unsafe { string_from_bytes_unchecked(bs) };
     },
@@ -26,18 +26,18 @@ pub function group_path(): string {
 }
 
 pub function parse_id(s: string): Option[i64] {
-  if (s.len() == 0) {
+  if s.len() == 0 {
     return None;
   }
   let v: i64 = 0;
   let i = 0;
-  while (i < s.len()) {
+  while i < s.len() {
     let c = s[i] as i32;
-    if (c < 48 || c > 57) {
+    if c < 48 || c > 57 {
       return None;
     }
     v = v * (10 as i64) + (c - 48) as i64;
-    if (v > 4294967295 as i64) {
+    if v > 4294967295 as i64 {
       return None;
     }
     i += 1;
@@ -48,9 +48,9 @@ pub function parse_id(s: string): Option[i64] {
 // The content end and next record offset, stripping CR and LF as string.lines() does.
 function record_bounds(text: string, start: i32): (i32, i32) {
   let lf = __memchr(text, 10, start);
-  let end = if (lf < 0) { text.len() } else { lf };
-  let stop = if (end > start && text[end - 1] == 13u8) { end - 1 } else { end };
-  return (stop, if (lf < 0) { end } else { lf + 1 });
+  let end = if lf < 0 { text.len() } else { lf };
+  let stop = if end > start && text[end - 1] == 13u8 { end - 1 } else { end };
+  return (stop, if lf < 0 { end } else { lf + 1 });
 }
 
 function named_record(line: string, name: string): bool {
@@ -59,16 +59,16 @@ function named_record(line: string, name: string): bool {
 }
 
 function passwd_entry(line: string): Option[User] {
-  if (line.len() == 0) {
+  if line.len() == 0 {
     return None;
   }
   let f = line.split(":");
-  if (f.len() < 4) {
+  if f.len() < 4 {
     return None;
   }
-  match (parse_id(f[2])) {
+  match parse_id(f[2]) {
     Some(uid) => {
-      match (parse_id(f[3])) {
+      match parse_id(f[3]) {
         Some(gid) => {
           return Some(User { name: f[0], uid: uid, gid: gid, gecos: field(f, 4), dir: field(f, 5), shell: field(f, 6) });
         },
@@ -84,27 +84,27 @@ function passwd_entry(line: string): Option[User] {
 }
 
 function field(f: string[], i: i32): string {
-  if (i < f.len()) {
+  if i < f.len() {
     return f[i];
   }
   return "";
 }
 
 pub function (u: User) full_name(): string {
-  if (u.gecos.len() == 0 || u.gecos[0] == 44u8) {
+  if u.gecos.len() == 0 || u.gecos[0] == 44u8 {
     return "";
   }
   let comma = __memchr(u.gecos, 44, 0);
-  let end = if (comma < 0) { u.gecos.len() } else { comma };
+  let end = if comma < 0 { u.gecos.len() } else { comma };
   let field = slice_unchecked(u.gecos, 0, end);
   let amp = __memchr(field, 38, 0);
-  if (amp < 0) {
-    return if (comma < 0) { u.gecos } else { field.to_owned() };
+  if amp < 0 {
+    return if comma < 0 { u.gecos } else { field.to_owned() };
   }
   let name = capitalised(u.name);
   let out = buf_new(end);
   let start = 0;
-  while (amp >= 0) {
+  while amp >= 0 {
     buf_push_range(out, u.gecos, start, amp);
     buf_push(out, name);
     start = amp + 1;
@@ -117,7 +117,7 @@ pub function (u: User) full_name(): string {
 }
 
 function capitalised(name: string): string {
-  if (name.len() == 0) {
+  if name.len() == 0 {
     return name;
   }
   let first = slice_unchecked(name, 0, 1) + "";
@@ -125,17 +125,17 @@ function capitalised(name: string): string {
 }
 
 function group_entry(line: string): Option[(Group, string)] {
-  if (line.len() == 0) {
+  if line.len() == 0 {
     return None;
   }
   let f = line.split(":");
-  if (f.len() < 3) {
+  if f.len() < 3 {
     return None;
   }
-  match (parse_id(f[2])) {
+  match parse_id(f[2]) {
     Some(gid) => {
       let members = "";
-      if (f.len() > 3) {
+      if f.len() > 3 {
         members = f[3];
       }
       return Some((Group { gid: gid, name: f[0] }, members));
@@ -151,18 +151,18 @@ pub function user_by_name(name: string): Option[User] {
 }
 
 pub function user_by_name_in(text: string, name: string): Option[User] {
-  match (account_user_named(name)) {
+  match account_user_named(name) {
     Some(u) => {
       return Some(u);
     },
     None => {}
   }
   let i = 0;
-  while (i < text.len()) {
+  while i < text.len() {
     let (stop, next) = record_bounds(text, i);
     let line = slice_unchecked(text, i, stop);
     i = next;
-    if (named_record(line, name)) {
+    if named_record(line, name) {
       if let Some(u) = passwd_entry(line) {
         return Some(u);
       }
@@ -176,18 +176,18 @@ pub function group_by_name(name: string): Option[Group] {
 }
 
 pub function group_by_name_in(text: string, name: string): Option[Group] {
-  match (account_group_named(name)) {
+  match account_group_named(name) {
     Some(g) => {
       return Some(g);
     },
     None => {}
   }
   let i = 0;
-  while (i < text.len()) {
+  while i < text.len() {
     let (stop, next) = record_bounds(text, i);
     let line = slice_unchecked(text, i, stop);
     i = next;
-    if (named_record(line, name)) {
+    if named_record(line, name) {
       if let Some(pair) = group_entry(line) {
         return Some(pair.0);
       }
@@ -201,20 +201,20 @@ pub function user_by_uid(uid: i64): Option[User] {
 }
 
 pub function user_by_uid_in(text: string, uid: i64): Option[User] {
-  match (account_user_id(uid)) {
+  match account_user_id(uid) {
     Some(u) => {
       return Some(u);
     },
     None => {}
   }
   let i = 0;
-  while (i < text.len()) {
+  while i < text.len() {
     let (stop, next) = record_bounds(text, i);
     let line = slice_unchecked(text, i, stop);
     i = next;
-    match (passwd_entry(line)) {
+    match passwd_entry(line) {
       Some(u) => {
-        if (u.uid == uid) {
+        if u.uid == uid {
           return Some(u);
         }
       },
@@ -229,7 +229,7 @@ pub function user_name(uid: i64): Option[string] {
 }
 
 pub function user_name_in(text: string, uid: i64): Option[string] {
-  match (user_by_uid_in(text, uid)) {
+  match user_by_uid_in(text, uid) {
     Some(u) => {
       return Some(u.name);
     },
@@ -264,17 +264,17 @@ pub function group_names(gids: i64[]): Option[string][] {
 pub function group_names_in(text: string, gids: i64[]): Option[string][] {
   let out: Option[string][] = [];
   let k = 0;
-  while (k < gids.len()) {
+  while k < gids.len() {
     out = out.append(None);
     k += 1;
   }
-  if (gids.len() == 0) {
+  if gids.len() == 0 {
     return out;
   }
   let remaining = gids.len();
   k = 0;
-  while (k < gids.len()) {
-    match (account_group_id(gids[k])) {
+  while k < gids.len() {
+    match account_group_id(gids[k]) {
       Some(g) => {
         out = out.with(k, Some(g.name));
         remaining -= 1;
@@ -284,16 +284,16 @@ pub function group_names_in(text: string, gids: i64[]): Option[string][] {
     k += 1;
   }
   let i = 0;
-  while (remaining > 0 && i < text.len()) {
+  while remaining > 0 && i < text.len() {
     let (stop, next) = record_bounds(text, i);
     let line = slice_unchecked(text, i, stop);
     i = next;
-    match (group_entry(line)) {
+    match group_entry(line) {
       Some(e) => {
         let j = 0;
-        while (j < gids.len()) {
-          if (gids[j] == e.0.gid) {
-            match (out[j]) {
+        while j < gids.len() {
+          if gids[j] == e.0.gid {
+            match out[j] {
               Some(_) => {},
               None => {
                 out = out.with(j, Some(e.0.name));
@@ -311,17 +311,17 @@ pub function group_names_in(text: string, gids: i64[]): Option[string][] {
 }
 
 function has_member(members: string, name: string): bool {
-  if (members.len() == 0) {
+  if members.len() == 0 {
     return false;
   }
   let start = 0;
-  while (true) {
+  while true {
     let comma = __memchr(members, 44, start);
-    let end = if (comma < 0) { members.len() } else { comma };
-    if (end - start == name.len() && slice_unchecked(members, start, end) == name) {
+    let end = if comma < 0 { members.len() } else { comma };
+    if end - start == name.len() && slice_unchecked(members, start, end) == name {
       return true;
     }
-    if (comma < 0) {
+    if comma < 0 {
       break;
     }
     start = comma + 1;
@@ -334,7 +334,7 @@ pub function group_list(name: string, gid: i64): i64[] {
 }
 
 pub function group_list_in(text: string, name: string, gid: i64): i64[] {
-  match (account_group_list(name, gid)) {
+  match account_group_list(name, gid) {
     Some(gids) => {
       return gids;
     },
@@ -343,10 +343,10 @@ pub function group_list_in(text: string, name: string, gid: i64): i64[] {
   let out: i64[] = [gid];
   let lines = text.lines();
   let i = 0;
-  while (i < lines.len()) {
-    match (group_entry(lines[i])) {
+  while i < lines.len() {
+    match group_entry(lines[i]) {
       Some(e) => {
-        if (has_member(e.1, name) && !contains_gid(out, e.0.gid)) {
+        if has_member(e.1, name) && !contains_gid(out, e.0.gid) {
           out = out.append(e.0.gid);
         }
       },
@@ -359,8 +359,8 @@ pub function group_list_in(text: string, name: string, gid: i64): i64[] {
 
 pub function contains_gid(gids: i64[], gid: i64): bool {
   let i = 0;
-  while (i < gids.len()) {
-    if (gids[i] == gid) {
+  while i < gids.len() {
+    if gids[i] == gid {
       return true;
     }
     i += 1;
@@ -372,8 +372,8 @@ pub function process_groups(): i64[] {
   let out: i64[] = [identity.effective_group() as i64];
   let gs = identity.groups();
   let i = 0;
-  while (i < gs.len()) {
-    if (!contains_gid(out, gs[i])) {
+  while i < gs.len() {
+    if !contains_gid(out, gs[i]) {
       out = out.append(gs[i]);
     }
     i += 1;
@@ -385,29 +385,29 @@ pub struct Names { want_user: bool, want_group: bool, passwd: string, group: str
 
 pub function names_new(want_user: bool, want_group: bool): Names {
   let passwd = "";
-  if (want_user) {
+  if want_user {
     passwd = passwd_text();
   }
   let group = "";
-  if (want_group) {
+  if want_group {
     group = group_text();
   }
   return Names { want_user: want_user, want_group: want_group, passwd: passwd, group: group, uids: [], users: [], gids: [], groups: [] };
 }
 
 pub function (n: Names) user(uid: i64): (string, Names) {
-  if (!n.want_user) {
+  if !n.want_user {
     return (uid.to_string(), n);
   }
   let i = 0;
-  while (i < n.uids.len()) {
-    if (n.uids[i] == uid) {
+  while i < n.uids.len() {
+    if n.uids[i] == uid {
       return (n.users[i], n);
     }
     i += 1;
   }
   let name = uid.to_string();
-  match (user_name_in(n.passwd, uid)) {
+  match user_name_in(n.passwd, uid) {
     Some(found) => {
       name = found;
     },
@@ -417,18 +417,18 @@ pub function (n: Names) user(uid: i64): (string, Names) {
 }
 
 pub function (n: Names) group(gid: i64): (string, Names) {
-  if (!n.want_group) {
+  if !n.want_group {
     return (gid.to_string(), n);
   }
   let i = 0;
-  while (i < n.gids.len()) {
-    if (n.gids[i] == gid) {
+  while i < n.gids.len() {
+    if n.gids[i] == gid {
       return (n.groups[i], n);
     }
     i += 1;
   }
   let name = gid.to_string();
-  match (group_name_in(n.group, gid)) {
+  match group_name_in(n.group, gid) {
     Some(found) => {
       name = found;
     },
@@ -443,11 +443,11 @@ function darwin(): bool {
 
 pub function session_login(): Option[string] {
   unsafe {
-    if (!darwin()) {
+    if !darwin() {
       return None;
     }
     let p = __account_entry(4, 0 as usize);
-    if (p == 0 as usize) {
+    if p == 0 as usize {
       return None;
     }
     return Some(c_string(p));
@@ -456,7 +456,7 @@ pub function session_login(): Option[string] {
 
 function account_user_id(uid: i64): Option[User] {
   unsafe {
-    if (!darwin() || uid < 0 as i64 || uid > 4294967295 as i64) {
+    if !darwin() || uid < 0 as i64 || uid > 4294967295 as i64 {
       return None;
     }
     return account_user(__account_entry(0, uid as usize));
@@ -465,7 +465,7 @@ function account_user_id(uid: i64): Option[User] {
 
 function account_user_named(name: string): Option[User] {
   unsafe {
-    if (!darwin()) {
+    if !darwin() {
       return None;
     }
     let key = cstr_key(name);
@@ -477,7 +477,7 @@ function account_user_named(name: string): Option[User] {
 
 function account_group_id(gid: i64): Option[Group] {
   unsafe {
-    if (!darwin() || gid < 0 as i64 || gid > 4294967295 as i64) {
+    if !darwin() || gid < 0 as i64 || gid > 4294967295 as i64 {
       return None;
     }
     return account_group(__account_entry(2, gid as usize));
@@ -486,7 +486,7 @@ function account_group_id(gid: i64): Option[Group] {
 
 function account_group_named(name: string): Option[Group] {
   unsafe {
-    if (!darwin()) {
+    if !darwin() {
       return None;
     }
     let key = cstr_key(name);
@@ -498,7 +498,7 @@ function account_group_named(name: string): Option[Group] {
 
 function account_group_list(name: string, gid: i64): Option[i64[]] {
   unsafe {
-    if (!darwin() || gid < 0 as i64 || gid > 4294967295 as i64) {
+    if !darwin() || gid < 0 as i64 || gid > 4294967295 as i64 {
       return None;
     }
     let key = cstr_key(name);
@@ -506,7 +506,7 @@ function account_group_list(name: string, gid: i64): Option[i64[]] {
     let count = __alloc(8);
     let cap = 64;
     let out: Option[i64[]] = None;
-    while (cap <= 65536) {
+    while cap <= 65536 {
       let buf = __alloc(cap * 4);
       __store_ptr(block, key);
       __store_i64(block + 8 as usize, gid);
@@ -514,11 +514,11 @@ function account_group_list(name: string, gid: i64): Option[i64[]] {
       __store_ptr(block + 24 as usize, count);
       __store_i64(count, cap as i64);
       let rc = __account_entry(5, block) as i64 & 4294967295 as i64;
-      if (rc != 4294967295 as i64) {
+      if rc != 4294967295 as i64 {
         let gids: i64[] = [];
         let n = __load_i32(count);
         let i = 0;
-        while (i < n && i < cap) {
+        while i < n && i < cap {
           gids = gids.append(id_at(buf + (i * 4) as usize));
           i += 1;
         }
@@ -538,15 +538,15 @@ function account_group_list(name: string, gid: i64): Option[i64[]] {
 
 pub function lookup_failure_text(): string {
   unsafe {
-    if (!darwin()) {
+    if !darwin() {
       return "";
     }
     let at = __account_entry(7, 0 as usize);
-    if (at == 0 as usize) {
+    if at == 0 as usize {
       return "";
     }
     let e = __load_i32(at);
-    if (e == 0) {
+    if e == 0 {
       return "";
     }
     return c_string(__account_entry(6, e as usize));
@@ -555,7 +555,7 @@ pub function lookup_failure_text(): string {
 
 function account_user(p: usize): Option[User] {
   unsafe {
-    if (p == 0 as usize) {
+    if p == 0 as usize {
       return None;
     }
     return Some(User { name: c_string(__load_ptr(p)), uid: id_at(p + 16 as usize), gid: id_at(p + 20 as usize), gecos: c_string(__load_ptr(p + 40 as usize)), dir: c_string(__load_ptr(p + 48 as usize)), shell: c_string(__load_ptr(p + 56 as usize)) });
@@ -564,7 +564,7 @@ function account_user(p: usize): Option[User] {
 
 function account_group(p: usize): Option[Group] {
   unsafe {
-    if (p == 0 as usize) {
+    if p == 0 as usize {
       return None;
     }
     return Some(Group { gid: id_at(p + 16 as usize), name: c_string(__load_ptr(p)) });
@@ -574,7 +574,7 @@ function account_group(p: usize): Option[Group] {
 function id_at(at: usize): i64 {
   unsafe {
     let v = __load_i32(at) as i64;
-    if (v < 0 as i64) {
+    if v < 0 as i64 {
       return v + 4294967296 as i64;
     }
     return v;
@@ -585,7 +585,7 @@ function cstr_key(name: string): usize {
   unsafe {
     let p = __alloc(name.len() + 1);
     let i = 0;
-    while (i < name.len()) {
+    while i < name.len() {
       __store_u8(p + i as usize, name[i] as i32);
       i += 1;
     }
@@ -596,12 +596,12 @@ function cstr_key(name: string): usize {
 
 function c_string(p: usize): string {
   unsafe {
-    if (p == 0 as usize) {
+    if p == 0 as usize {
       return "";
     }
     let bs: u8[] = [];
     let at = p;
-    while (__load_u8(at) != 0) {
+    while __load_u8(at) != 0 {
       bs = bs.append(__load_u8(at) as u8);
       at = at + 1 as usize;
     }

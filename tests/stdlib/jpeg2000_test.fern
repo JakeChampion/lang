@@ -13,7 +13,7 @@ const LIMIT: i64 = 1000000i64;
 
 function vector(name: string): u8[] {
   for c in jpeg2000_vectors.cases() {
-    if (c.name == name) {
+    if c.name == name {
       return base64.decode(c.data).unwrap_or([]);
     }
   }
@@ -26,8 +26,8 @@ function level(x: i32, y: i32, k: i32, bits: i32, signed: bool): i32 {
   let mask = (1i64 << bits) - 1i64;
   let noise = (x * 7 + y * 13 + k * 31 + (x * y >> 2)) as i64 * 2654435761i64 >> 7 & mask;
   let smooth = (x * 3 + y * 5 + k * 11) as i64 << (bits - 8).max(0) & mask;
-  let v = if ((x / 11 + y / 6) % 4 == 0) { noise } else { smooth };
-  return v as i32 - (if (signed) { 1 << bits - 1 } else { 0 });
+  let v = if (x / 11 + y / 6) % 4 == 0 { noise } else { smooth };
+  return v as i32 - (if signed { 1 << bits - 1 } else { 0 });
 }
 
 // The size of `i`, the count of its planes, and the CRC-32 of its
@@ -45,7 +45,7 @@ function summary(i: jpeg2000.Image): string {
 
 // The image of `data` as `summary` gives it, or the error.
 function image(data: [u8], most: i64, reduce: i32): string {
-  return match (jpeg2000.decode(data, most, reduce)) {
+  return match jpeg2000.decode(data, most, reduce) {
     Ok(i) => summary(i),
     Err(e) => e.message(),
   };
@@ -70,16 +70,16 @@ function errors(i: jpeg2000.Image, c: jpeg2000_vectors.Case): (i32, i32) {
 // What is wrong with the image of the case `c`, or no text.
 function fault(c: jpeg2000_vectors.Case): string {
   let data = base64.decode(c.data).unwrap_or([]);
-  if (c.most == 0) {
+  if c.most == 0 {
     let got = image(data, LIMIT, c.reduce);
-    return if (got == c.want) { "" } else { c.name + ": " + got + ", and not " + c.want };
+    return if got == c.want { "" } else { c.name + ": " + got + ", and not " + c.want };
   }
   let Ok(i) = jpeg2000.decode(data, LIMIT, c.reduce) else {
     return c.name + ": no image";
   };
   let (most, total) = errors(i, c);
   let size = f"{i.width}x{i.height} {i.planes.len()}";
-  if (size != c.want || most > c.most || total > c.total) {
+  if size != c.want || most > c.most || total > c.total {
     return f"{c.name}: {size} with errors of {most} and {total}, and not {c.want} with {c.most} and {c.total}";
   }
   return "";
@@ -90,7 +90,7 @@ function fault(c: jpeg2000_vectors.Case): string {
 function test_vectors(): test.TestOutcome {
   for c in jpeg2000_vectors.cases() {
     let wrong = fault(c);
-    if (wrong != "") {
+    if wrong != "" {
       return test.fail(wrong);
     }
   }
@@ -98,7 +98,7 @@ function test_vectors(): test.TestOutcome {
 }
 
 function name_of(c: jpeg2000.Colour): string {
-  return match (c) {
+  return match c {
     jpeg2000.Gray => "gray",
     jpeg2000.Rgb => "rgb",
     jpeg2000.Ycc => "ycc",
@@ -124,7 +124,7 @@ function pixels(data: [u8]): string {
 function test_files(): test.TestOutcome {
   for c in jpeg2000_vectors.files() {
     let got = pixels(base64.decode(c.data).unwrap_or([]));
-    if (got != c.want) {
+    if got != c.want {
       return test.fail(c.name + ": " + got + ", and not " + c.want);
     }
   }
@@ -134,7 +134,7 @@ function test_files(): test.TestOutcome {
 // The offset in `data` of the first marker `marker`, or -1.
 function marker_at(data: [u8], marker: i32): i32 {
   for k in 0..data.len() - 1 {
-    if (data[k] == 0xffu8 && data[k + 1] as i32 == marker) {
+    if data[k] == 0xffu8 && data[k + 1] as i32 == marker {
       return k;
     }
   }
@@ -202,7 +202,7 @@ function test_errors(): test.TestOutcome {
 function words(flags: [bool]): string {
   let out: string[] = [];
   for f in flags {
-    out = out.append(if (f) { "true" } else { "false" });
+    out = out.append(if f { "true" } else { "false" });
   }
   return out.join(" ");
 }
@@ -232,6 +232,13 @@ function huge(): u8[] {
   return large.with(marker_at(large, 0x52) + 9, 20u8);
 }
 
+// The work of the decode of `data` in a budget of `budget` units, or
+// minus that work for an error.
+function within(data: [u8], budget: i64): i64 {
+  let (image, used) = jpeg2000.decode_in_budget(data, LIMIT, 0, budget);
+  return if image.is_ok() { used } else { -used };
+}
+
 function test_limits(): test.TestOutcome {
   let data = vector("three components with the colour transform");
   let (ok, work) = jpeg2000.decode_with_work(data, LIMIT, 0);
@@ -246,7 +253,12 @@ function test_limits(): test.TestOutcome {
     image(data, LIMIT, 9) == image(data, LIMIT, 3),
     image(data, LIMIT, -1) == image(data, LIMIT, 0),
     ok.is_ok() && work > 3024i64 && work < 256i64 * 3024i64,
-    refused.is_err() && all == 256i64 * 3023i64 + 1048576i64,
+    // An error in the headers gives no work.
+    refused.is_err() && all == 0i64,
+    // The work of the image is in a budget of that size, and not in a
+    // smaller one.
+    within(data, work) == work,
+    within(data, work - 1i64) == 1i64 - work,
     // One tile of a size that an array does not hold.
     image(sized(data, 1 << 30), 0x7fffffffffffi64, 0) == "jpeg2000: the image is larger than the limit",
     // The structure of the tile is larger than its room, but the image
@@ -254,20 +266,20 @@ function test_limits(): test.TestOutcome {
     image(huge(), LIMIT, 20) == "jpeg2000: the image is larger than the limit",
     image(huge(), LIMIT, 0) == "jpeg2000: the image is larger than the limit",
   ];
-  return test.assert_eq(words(got), "true true true true true true true true true true true");
+  return test.assert_eq(words(got), "true true true true true true true true true true true true true");
 }
 
 function test_size(): test.TestOutcome {
   let file: u8[] = [];
   for c in jpeg2000_vectors.files() {
-    if (c.name == "a palette") {
+    if c.name == "a palette" {
       file = base64.decode(c.data).unwrap_or([]);
     }
   }
   let sizes = [jpeg2000.size_of(vector("one row")), jpeg2000.size_of(file), jpeg2000.size_of(vector("one row")[0:30]), jpeg2000.size_of([1, 2, 3])];
   let got: string[] = [];
   for s in sizes {
-    got = got.append(match (s) {
+    got = got.append(match s {
       Some(pair) => {
         let (w, h) = pair;
         f"{w}x{h}"
@@ -289,17 +301,17 @@ function cuts(data: [u8], each: i32, step: i32): i32 {
   };
   let images = 0;
   let n = 0;
-  while (n < data.len()) {
-    match (jpeg2000.decode(data[0:n], LIMIT, 0)) {
+  while n < data.len() {
+    match jpeg2000.decode(data[0:n], LIMIT, 0) {
       Ok(i) => {
-        if (i.width != whole.width || i.height != whole.height || i.samples.len() != whole.samples.len()) {
+        if i.width != whole.width || i.height != whole.height || i.samples.len() != whole.samples.len() {
           return -1;
         }
         images += 1;
       },
       Err(_) => {}
     }
-    n += if (n < each) { 1 } else { step };
+    n += if n < each { 1 } else { step };
   }
   return images;
 }
@@ -309,7 +321,7 @@ function cuts(data: [u8], each: i32, step: i32): i32 {
 function test_cut(): test.TestOutcome {
   let file: u8[] = [];
   for c in jpeg2000_vectors.files() {
-    if (c.name == "a palette and channels in a different order") {
+    if c.name == "a palette and channels in a different order" {
       file = base64.decode(c.data).unwrap_or([]);
     }
   }

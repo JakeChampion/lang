@@ -32,7 +32,7 @@ function at_ns(ns: i64): time.Instant {
 }
 
 function due_ns(at: Option[time.Instant]): i64 {
-  match (at) {
+  match at {
     Some(i) => {
       return i.since(START).as_nanos();
     },
@@ -45,9 +45,9 @@ function due_ns(at: Option[time.Instant]): i64 {
 const WALL_MS: i64 = 1700000000000;
 
 function server_config(): conn.Config {
-  match (identity.private_key_from_pem(ED_PKCS8)) {
+  match identity.private_key_from_pem(ED_PKCS8) {
     Ok(k) => {
-      match (identity.pair([__codec_bytes(hex.decode(ED_LEAF))], k)) {
+      match identity.pair([__codec_bytes(hex.decode(ED_LEAF))], k) {
         Ok(id) => {
           return h3q.transport(conn.config([]).server_side(id));
         },
@@ -66,7 +66,7 @@ function client_config(): conn.Config {
 function entropy(seed: i32, n: i32): u8[] {
   let out: u8[] = [];
   let i = 0;
-  while (i < n) {
+  while i < n {
     out = out.append((seed + i * 7 & 255) as u8);
     i += 1;
   }
@@ -91,10 +91,10 @@ function to_server(e: Ends, d: u8[]): Ends {
     return Ends { ...e, server: Some(s.receive(d, at_ns(e.now))) };
   }
   let sc = server_config();
-  if (e.window > 0) {
+  if e.window > 0 {
     sc = sc.with_streams(100 as i64, 8 as i64, e.window, 16777216 as i64);
   }
-  if (e.tickets) {
+  if e.tickets {
     let Ok(tickets) = sc.with_tickets(__alloc_u8(32)) else {
       return e;
     };
@@ -115,12 +115,12 @@ function carried(e: Ends): (Ends, bool) {
 }
 
 function ordered(e: Ends, out: u8[][]): u8[][] {
-  if (!e.reorder) {
+  if !e.reorder {
     return out;
   }
   let back: u8[][] = [];
   let i = out.len() - 1;
-  while (i >= 0) {
+  while i >= 0 {
     back = back.append(out[i]);
     i -= 1;
   }
@@ -135,7 +135,7 @@ function round(e: Ends): (Ends, bool) {
   for d in ordered(cur, out) {
     let (next, lost) = carried(cur);
     cur = next;
-    if (!lost) {
+    if !lost {
       cur = to_server(cur, d);
     }
   }
@@ -148,7 +148,7 @@ function round(e: Ends): (Ends, bool) {
     for d in ordered(cur, sout) {
       let (next, lost) = carried(cur);
       cur = next;
-      if (!lost) {
+      if !lost {
         cur = Ends { ...cur, client: client_received(cur, d) };
       }
     }
@@ -158,7 +158,7 @@ function round(e: Ends): (Ends, bool) {
 }
 
 function client_received(e: Ends, d: u8[]): h3q.Conn {
-  if (e.raw) {
+  if e.raw {
     return h3q.Conn { ...e.client, quic: e.client.quic.receive(d, at_ns(e.now)) };
   }
   return e.client.receive(d, at_ns(e.now));
@@ -186,7 +186,7 @@ function noticed(e: Ends): Ends {
 }
 
 function event_text(ev: h3q.Event): string {
-  match (ev) {
+  match ev {
     h3q.Requested(id, req) => {
       let early = "";
       if let Some(v) = req.headers.get("early-data") {
@@ -196,7 +196,7 @@ function event_text(ev: h3q.Event): string {
     },
     h3q.Responded(id, resp) => {
       let trailer = "";
-      if (resp.trailers.names.len() > 0) {
+      if resp.trailers.names.len() > 0 {
         trailer = " trailer " + resp.trailers.names[0] + "=" + resp.trailers.values[0];
       }
       if let Some(d) = resp.headers.get("date") {
@@ -219,10 +219,10 @@ function event_text(ev: h3q.Event): string {
 function settled(e: Ends, rounds: i32): Ends {
   let cur = e;
   let i = 0;
-  while (i < rounds) {
+  while i < rounds {
     let (next, moved) = round(cur);
     cur = next;
-    if (!moved) {
+    if !moved {
       cur = ticked(cur);
     }
     i += 1;
@@ -234,19 +234,19 @@ function ticked(e: Ends): Ends {
   let due = due_ns(e.client.deadline());
   if let Some(s) = e.server {
     let d = due_ns(s.deadline());
-    if (d != 0 && (due == 0 || d < due)) {
+    if d != 0 && (due == 0 || d < due) {
       due = d;
     }
   }
-  if (due == 0 || due > e.now + 5000 * MS) {
+  if due == 0 || due > e.now + 5000 * MS {
     return e;
   }
   let now = due;
-  if (now < e.now) {
+  if now < e.now {
     now = e.now;
   }
   let c = e.client.tick(at_ns(now));
-  if (e.raw) {
+  if e.raw {
     c = h3q.Conn { ...e.client, quic: e.client.quic.tick(at_ns(now)) };
   }
   let cur = Ends { ...e, now: now, client: c };
@@ -292,11 +292,11 @@ function test_zero_rtt(): test.TestOutcome {
   };
   let first = settled(e0, 14);
   let ticket_step = first.client.step();
-  if (ticket_step.conn.step().tickets.len() != 0) {
+  if ticket_step.conn.step().tickets.len() != 0 {
     return test.fail("a ticket was delivered twice");
   }
   let tickets = ticket_step.tickets;
-  if (tickets.len() == 0) {
+  if tickets.len() == 0 {
     return test.fail("no ticket");
   }
   let Ok(r0) = begin_at(cc.with_ticket(tickets[0]), true, WALL_MS + 60000 as i64) else {
@@ -331,16 +331,16 @@ function test_step_output(): test.TestOutcome {
   let sending = e.client.transmit(START);
   let with_event = h3q.Conn { ...sending, events: [h3q.StreamDropped(4i64, 7i64)] };
   let step = with_event.step();
-  if (step.conn.events.len() != 0 || step.events.len() != 1) {
+  if step.conn.events.len() != 0 || step.events.len() != 1 {
     return test.fail("step lost or repeated the pending event");
   }
   let h3q.StreamDropped(id, code) = step.events[0] else {
     return test.fail("wrong event");
   };
-  if (id != 4 || code != 7) {
+  if id != 4 || code != 7 {
     return test.fail("changed event payload");
   }
-  if (step.output.len() == 0 || step.ecn != sending.ecn_codepoint() || step.conn.datagrams().len() != 0) {
+  if step.output.len() == 0 || step.ecn != sending.ecn_codepoint() || step.conn.datagrams().len() != 0 {
     return test.fail("first flight and its ECN mark");
   }
   let sc = server_config();
@@ -351,7 +351,7 @@ function test_step_output(): test.TestOutcome {
     return test.fail("server did not start");
   };
   let flight = h3q.server(q, h3.config()).read_from(step.output[0], [1 as u8], 0, START);
-  if (flight.output.len() == 0) {
+  if flight.output.len() == 0 {
     return test.fail("server did not send a handshake");
   }
   let received = step.conn.read(flight.output[0], START);
@@ -374,11 +374,11 @@ function test_target_normalised(): test.TestOutcome {
 }
 
 function test_get(): test.TestOutcome {
-  match (begin()) {
+  match begin() {
     Ok(e0) => {
       let e = settled(e0, 12);
       let ready = e.client.ready().to_string();
-      match (asked(Ends { ...e, log: "" }, get("/hello"))) {
+      match asked(Ends { ...e, log: "" }, get("/hello")) {
         Ok(e1) => {
           let e2 = settled(e1, 6);
           let e3 = settled(answered(e2, 0, text(200, "hi there")), 6);
@@ -410,9 +410,9 @@ function test_received(): test.TestOutcome {
   let cur = answered(settled(e1, 6), 0, resp);
   let partial = false;
   let i = 0;
-  while (i < 300 && !cur.log.contains("client response")) {
+  while i < 300 && !cur.log.contains("client response") {
     let (next, moved) = round(cur);
-    cur = if (moved) { next } else { ticked(next) };
+    cur = if moved { next } else { ticked(next) };
     let n = cur.client.received(0);
     partial = partial || n > 0 && n < 30000 && !cur.log.contains("client response");
     i += 1;
@@ -423,7 +423,7 @@ function test_received(): test.TestOutcome {
 function big(n: i32): u8[] {
   let out = __alloc_u8(n);
   let i = 0;
-  while (i < n) {
+  while i < n {
     out = out.with(i, (97 + i % 26) as u8);
     i += 1;
   }
@@ -431,15 +431,15 @@ function big(n: i32): u8[] {
 }
 
 function test_upload_lossy(): test.TestOutcome {
-  match (begin()) {
+  match begin() {
     Ok(e0) => {
       let e = Ends { ...settled(e0, 12), log: "", lose_every: 9, reorder: true };
       let req = HttpRequest { method: "POST", path: "/up", body: ByteStream { data: big(30000), pos: 0, source: None }, headers: headers.new().append("host", "tls.example"), trailers: headers.new() };
-      match (asked(e, req)) {
+      match asked(e, req) {
         Ok(e1) => {
           let e2 = settled(e1, 300);
           let size = 0;
-          if (e2.requests.len() > 0) {
+          if e2.requests.len() > 0 {
             size = e2.requests[0].body.data.len();
           }
           let resp = HttpResponse { ...text(201, "got " + size.to_string()), trailers: headers.new().append("x-check", "ok") };
@@ -458,12 +458,12 @@ function test_upload_lossy(): test.TestOutcome {
 }
 
 function test_concurrent(): test.TestOutcome {
-  match (begin()) {
+  match begin() {
     Ok(e0) => {
       let e = Ends { ...settled(e0, 12), log: "" };
       let paths: string[] = ["/a", "/b", "/c"];
       for p in paths {
-        match (asked(e, get(p))) {
+        match asked(e, get(p)) {
           Ok(next) => {
             e = next;
           },
@@ -486,7 +486,7 @@ function test_concurrent(): test.TestOutcome {
 }
 
 function test_close(): test.TestOutcome {
-  match (begin()) {
+  match begin() {
     Ok(e0) => {
       let e = Ends { ...settled(e0, 12), log: "" };
       let Some(s) = e.server else {
@@ -524,7 +524,7 @@ function test_shutdown_inflight(): test.TestOutcome {
   };
   let id = opened.1;
   e = settled(opened.0, 4);
-  if (e.requests.len() != 0) {
+  if e.requests.len() != 0 {
     return test.fail("unfinished request was already delivered");
   }
   let Some(s) = e.server else {
@@ -532,11 +532,11 @@ function test_shutdown_inflight(): test.TestOutcome {
   };
   e = settled(Ends { ...e, server: Some(s.shutdown()) }, 6);
   let boundary = e.client.session.goaway_received();
-  if (boundary != id + 4) {
+  if boundary != id + 4 {
     return test.assert_eq(boundary.to_string(), (id + 4).to_string());
   }
   e = settled(Ends { ...e, client: e.client.write(id, "bc".bytes()).end(id, headers.new()) }, 8);
-  if (e.requests.len() != 1) {
+  if e.requests.len() != 1 {
     return test.assert_eq(e.requests.len().to_string(), "1");
   }
   let body = unsafe { string_from_bytes_unchecked(e.requests[0].body.data) };
@@ -561,12 +561,12 @@ function test_shutdown_late(): test.TestOutcome {
 }
 
 function test_date(): test.TestOutcome {
-  match (begin()) {
+  match begin() {
     Ok(e0) => {
       let e = Ends { ...settled(e0, 12), log: "" };
-      match (asked(e, get("/a"))) {
+      match asked(e, get("/a")) {
         Ok(e1) => {
-          match (asked(settled(e1, 6), get("/b"))) {
+          match asked(settled(e1, 6), get("/b")) {
             Ok(e2) => {
               let e3 = settled(e2, 6);
               let Some(s) = e3.server else {
@@ -618,12 +618,12 @@ function test_date_changes(): test.TestOutcome {
 }
 
 function test_limit(): test.TestOutcome {
-  match (begin()) {
+  match begin() {
     Ok(e0) => {
       let e = Ends { ...settled(e0, 12), log: "" };
       let i = 0;
-      while (i < 100) {
-        match (asked(e, get("/p" + i.to_string()))) {
+      while i < 100 {
+        match asked(e, get("/p" + i.to_string())) {
           Ok(next) => {
             e = next;
           },
@@ -634,21 +634,21 @@ function test_limit(): test.TestOutcome {
         i += 1;
       }
       e = settled(e, 20);
-      if (e.ids.len() != 100) {
+      if e.ids.len() != 100 {
         return test.fail("server saw " + e.ids.len().to_string() + " requests");
       }
       i = 0;
-      while (i < 100) {
+      while i < 100 {
         e = answered(e, i, text(200, "x"));
         i += 1;
       }
       e = settled(e, 20);
       let got = e.log.split("response").len() - 1;
-      if (got != 100) {
+      if got != 100 {
         return test.fail("client saw " + got.to_string() + " responses");
       }
       e = Ends { ...e, log: "" };
-      match (asked(e, get("/more"))) {
+      match asked(e, get("/more")) {
         Ok(next) => {
           e = settled(next, 20);
           return test.assert_eq(e.log, "server request 400 GET /more 0b host=tls.example; ");
@@ -704,7 +704,7 @@ function main(): i32 {
 }
 
 function __codec_bytes(value: Result[u8[], codec.DecodeError]): u8[] {
-  match (value) {
+  match value {
     Ok(bytes) => {
       return bytes;
     },

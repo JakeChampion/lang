@@ -5,7 +5,7 @@ import "../../tests/stdlib/video_avc_pps_check" as check;
 
 function main(): i32 {
   let argv = args();
-  if (argv.len() != 3) {
+  if argv.len() != 3 {
     return 1;
   }
   let Ok(sps_bytes) = read_file_bytes(argv[1]) else {
@@ -14,11 +14,11 @@ function main(): i32 {
   let Ok(pps_bytes) = read_file_bytes(argv[2]) else {
     return 3;
   };
-  let sequence = match (avc.inspect_sps(sps_bytes, frame.default_limits())) {
+  let sequence = match avc.inspect_sps(sps_bytes, frame.default_limits()) {
     Ok(value) => value,
     Err(error) => { eprint(error.message()); return 4; },
   };
-  let picture = match (avc.inspect_pps(pps_bytes, sequence, frame.default_limits())) {
+  let picture = match avc.inspect_pps(pps_bytes, sequence, frame.default_limits()) {
     Ok(value) => value,
     Err(error) => { eprint(error.message()); return 5; },
   };

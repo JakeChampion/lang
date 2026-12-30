@@ -67,16 +67,16 @@ function configured(input: [u8], raw: container.Index, limits: container.Limits)
 }
 
 pub(package) function packet_config(track: Track): Result[aac_config.Config, pcm.AudioError] {
-  if (track.packets.len() == 0 || track.configurations.len() == 0) {
+  if track.packets.len() == 0 || track.configurations.len() == 0 {
     return Err(pcm.Header);
   }
   let first = track.configurations[0];
   let canonical = aac_config.canonical(first)?;
-  if (canonical != first) {
+  if canonical != first {
     return Err(pcm.Header);
   }
   for current in track.configurations {
-    if (current != first) {
+    if current != first {
       return Err(pcm.Unsupported);
     }
   }
@@ -93,28 +93,28 @@ function render(input: [u8], track: Track, configuration: aac_config.Config, pla
   let samples = dsp.zeros(pcm.sample_count(plan.frames, configuration.output_channels(), limits)?);
   for packet_no in 0..track.packets.len() {
     let packet = track.packets[packet_no];
-    if (packet.description < 0 || packet.description >= track.configurations.len()) {
+    if packet.description < 0 || packet.description >= track.configurations.len() {
       return Err(pcm.Header);
     }
-    if (packet.offset < 0i64 || packet.bytes < 1 || packet.offset > input.len() as i64 || packet.bytes as i64 > input.len() as i64 - packet.offset) {
+    if packet.offset < 0i64 || packet.bytes < 1 || packet.offset > input.len() as i64 || packet.bytes as i64 > input.len() as i64 - packet.offset {
       return Err(pcm.Header);
     }
     let first = packet_no as i64 * size;
     let position = time.rescale(packet.position, configuration.output_rate() as u32, track.clock.scale)?;
-    if (position < first - 1i64 || position > first + 1i64) {
+    if position < first - 1i64 || position > first + 1i64 {
       return Err(pcm.Unsupported);
     }
     let at = packet.offset as i32;
     let (next, frame) = decoder.decode_packet_into(input[at:at + packet.bytes], buffer, limits)?;
     decoder = next;
     buffer = frame.samples;
-    if (frame.frames as i64 != size || frame.channels != configuration.output_channels()) {
+    if frame.frames as i64 != size || frame.channels != configuration.output_channels() {
       return Err(pcm.Unsupported);
     }
     for span in plan.spans {
-      let start = if (span.start > first) { span.start } else { first };
-      let end = if (span.end < first + size) { span.end } else { first + size };
-      if (end > start) {
+      let start = if span.start > first { span.start } else { first };
+      let end = if span.end < first + size { span.end } else { first + size };
+      if end > start {
         let from = ((start - first) * (configuration.output_channels() as i64)) as i32;
         let to = span.output + ((start - span.start) * (configuration.output_channels() as i64)) as i32;
         let length = ((end - start) * (configuration.output_channels() as i64)) as i32;
@@ -131,11 +131,11 @@ function render(input: [u8], track: Track, configuration: aac_config.Config, pla
 // fern-lint: allow cyclomatic-complexity
 pub function decode_track(input: [u8], index: Index, track_number: i32, limits: container.Limits): Result[Decoded, pcm.AudioError] {
   pcm.check_input(input, limits.audio)?;
-  if (index.bytes != input.len() as i64 || track_number < 0 || track_number >= index.tracks.len()) {
+  if index.bytes != input.len() as i64 || track_number < 0 || track_number >= index.tracks.len() {
     return Err(pcm.Header);
   }
   let track = index.tracks[track_number];
-  if (track.packets.len() > limits.max_packets || track.configurations.len() > limits.max_descriptions || track.edits.len() > limits.max_edits) {
+  if track.packets.len() > limits.max_packets || track.configurations.len() > limits.max_descriptions || track.edits.len() > limits.max_edits {
     return Err(pcm.Limit);
   }
   let configuration = packet_config(track)?;
@@ -147,7 +147,7 @@ pub function decode_track(input: [u8], index: Index, track_number: i32, limits: 
 pub function decode(input: [u8], limits: container.Limits): Result[Decoded, pcm.AudioError] {
   let index = inspect(input, limits)?;
   for i in 0..index.tracks.len() {
-    if (index.tracks[i].enabled) {
+    if index.tracks[i].enabled {
       return decode_track(input, index, i, limits);
     }
   }

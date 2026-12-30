@@ -22,17 +22,17 @@ pub function is_float_type_name(t: string): bool {
 // The name of an integer type, a float type, `bool` or `char`.
 pub function is_scalar_type_name(t: str): bool {
   let n = t.len();
-  if (n < 2 || n > 7) {
+  if n < 2 || n > 7 {
     return false;
   }
   let c = t[0];
-  if (c == b'i') {
+  if c == b'i' {
     return t == "i16" || t == "i32" || t == "i64";
   }
-  if (c == b'u') {
+  if c == b'u' {
     return t == "u8" || t == "u16" || t == "u32" || t == "u64" || t == "usize";
   }
-  if (c == b'f') {
+  if c == b'f' {
     return t == "f32" || t == "f64";
   }
   return t == "bool" || t == "char";
@@ -67,7 +67,7 @@ pub struct TypeTuple { elements: Type[] }
 pub struct TypeFunc { param_types: Type[], param_own: bool[], ret_own: bool, ret_type: Type, params_known: bool, once: bool }
 
 pub function fn_own_at(f: TypeFunc, i: i32): bool {
-  if (i < 0 || i >= f.param_own.len()) {
+  if i < 0 || i >= f.param_own.len() {
     return false;
   }
   return f.param_own[i];
@@ -98,11 +98,11 @@ pub function own_flags(flags: bool[], params: Type[]): bool[] {
   for i in 0..params.len() {
     let on = i < flags.len() && flags[i] && ownable(params[i]);
     kept = kept.append(on);
-    if (on) {
+    if on {
       any = true;
     }
   }
-  if (!any) {
+  if !any {
     return [];
   }
   return kept;
@@ -202,10 +202,10 @@ pub function t_u8(): Type {
 // The type whose `to_string` shows a value of the type `name`: a 16-bit integer
 // shows as its widening to 32 bits.
 pub function display_owner(name: string): string {
-  if (name == "u16") {
+  if name == "u16" {
     return "u32";
   }
-  if (name == "i16") {
+  if name == "i16" {
     return "i32";
   }
   return name;
@@ -215,7 +215,7 @@ pub function display_owner(name: string): string {
 pub function displayed_by(owner: string): string[] {
   let out: string[] = [];
   for t in ["u16", "i16"] {
-    if (display_owner(t) == owner) {
+    if display_owner(t) == owner {
       out = out.append(t);
     }
   }
@@ -274,7 +274,7 @@ pub function t_void(): Type {
 // element of a tuple, an argument of a struct or a union, the key or the value
 // of a map, or a parameter or the result of a function.
 pub function any_child(t: Type, p: (Type) => bool): bool {
-  match (t) {
+  match t {
     TypeArray(a) => {
       return p(a.elem);
     },
@@ -304,7 +304,7 @@ pub function any_child(t: Type, p: (Type) => bool): bool {
 
 function any_of(ts: Type[], p: (Type) => bool): bool {
   for t in ts {
-    if (p(t)) {
+    if p(t) {
       return true;
     }
   }
@@ -313,7 +313,7 @@ function any_of(ts: Type[], p: (Type) => bool): bool {
 
 // The types that t holds directly.
 pub function children(t: Type): Type[] {
-  match (t) {
+  match t {
     TypeArray(a) => {
       return [a.elem];
     },
@@ -358,7 +358,7 @@ pub const MAX_TYPE_DEPTH: i32 = 64;
 pub function nodes(t: Type, limit: i32): i32 {
   let n = 1;
   for c in children(t) {
-    if (n > limit) {
+    if n > limit {
       return n;
     }
     n += nodes(c, limit - n);
@@ -369,7 +369,7 @@ pub function nodes(t: Type, limit: i32): i32 {
 // depth is the levels of nesting in t: `i32` has one and `Option[i32][]`
 // has three. The count stops above limit.
 pub function depth(t: Type, limit: i32): i32 {
-  if (limit <= 0) {
+  if limit <= 0 {
     return 1;
   }
   let most = 0;
@@ -380,7 +380,7 @@ pub function depth(t: Type, limit: i32): i32 {
 }
 
 pub function integer_literal_type(suffix: string): Type {
-  return match (suffix) {
+  return match suffix {
     "u8" => t_u8(),
     "u16" => t_u16(),
     "i16" => t_i16(),
@@ -457,7 +457,7 @@ pub function has_fields(t: Type): bool {
 // The environment of the function `body`. No declaration can have the name
 // of its schema, because `$` is not a character of an identifier.
 pub function env_type(body: string, captures: Type[], takes: bool): Type {
-  let name = if (takes) { "__env$$" + body } else { "__env$" + body };
+  let name = if takes { "__env$$" + body } else { "__env$" + body };
   return TypeEnv(TypeEnv { body: body, takes: takes, captures: captures, name: name });
 }
 
@@ -480,7 +480,7 @@ pub function is_cell(t: Type): bool {
 
 pub function cell_elem(t: Type): Type {
   if let TypeStruct(s) = t {
-    if (s.name == "Cell" && s.args.len() == 1) {
+    if s.name == "Cell" && s.args.len() == 1 {
       return s.args[0];
     }
   }
@@ -540,49 +540,49 @@ pub function union_name(t: Type): string {
 }
 
 function char_spelling(i: TypeI32): string {
-  if (i.width == 32 && !i.unsigned) {
+  if i.width == 32 && !i.unsigned {
     return "char";
   }
   return "";
 }
 
 function unsigned_spelling(i: TypeI32): string {
-  if (i.width == width_ptr()) {
+  if i.width == width_ptr() {
     return "usize";
   }
-  if (i.width == 8) {
+  if i.width == 8 {
     return "u8";
   }
-  if (i.width == 16) {
+  if i.width == 16 {
     return "u16";
   }
-  if (i.width == 32) {
+  if i.width == 32 {
     return "u32";
   }
-  if (i.width == 64) {
+  if i.width == 64 {
     return "u64";
   }
   return "";
 }
 
 function signed_spelling(i: TypeI32): string {
-  if (i.width == 16) {
+  if i.width == 16 {
     return "i16";
   }
-  if (i.width == 32) {
+  if i.width == 32 {
     return "i32";
   }
-  if (i.width == 64) {
+  if i.width == 64 {
     return "i64";
   }
   return "";
 }
 
 function integer_spelling(i: TypeI32): string {
-  if (i.is_char) {
+  if i.is_char {
     return char_spelling(i);
   }
-  if (i.unsigned) {
+  if i.unsigned {
     return unsigned_spelling(i);
   }
   return signed_spelling(i);
@@ -599,7 +599,7 @@ pub function t_descriptor(name: string): Type {
 }
 
 pub function handle_spelling(h: TypeHandle): string {
-  if (h.borrowed) {
+  if h.borrowed {
     return "borrow " + h.resource;
   }
   return "own " + h.resource;
@@ -608,20 +608,20 @@ pub function handle_spelling(h: TypeHandle): string {
 pub function renamed_nominals(t: Type, clone_of: (Type) => string): Type {
   if let TypeStruct(s) = t {
     let n = "";
-    if (s.args.len() > 0) {
+    if s.args.len() > 0 {
       n = clone_of(t);
     }
-    if (n.len() > 0) {
+    if n.len() > 0 {
       return TypeStruct(TypeStruct { name: n, args: [] });
     }
     return TypeStruct(TypeStruct { ...s, args: renamed_list(s.args, clone_of) });
   }
   if let TypeUnion(u) = t {
     let n = "";
-    if (u.args.len() > 0) {
+    if u.args.len() > 0 {
       n = clone_of(t);
     }
-    if (n.len() > 0) {
+    if n.len() > 0 {
       return TypeUnion(TypeUnion { name: n, args: [] });
     }
     return TypeUnion(TypeUnion { ...u, args: renamed_list(u.args, clone_of) });
@@ -650,18 +650,18 @@ function renamed_list(ts: Type[], clone_of: (Type) => string): Type[] {
 }
 
 pub function lanes_spelling(width: i32, kind: LaneKind): string {
-  if (kind != FloatLane) {
+  if kind != FloatLane {
     for t in integer_lane_types() {
-      if (lanes_width(t) == width && lanes_kind(t) == kind) {
+      if lanes_width(t) == width && lanes_kind(t) == kind {
         return t;
       }
     }
     return "";
   }
-  if (width == 64) {
+  if width == 64 {
     return "f64x2";
   }
-  if (width == 32) {
+  if width == 32 {
     return "f32x4";
   }
   return "";
@@ -675,10 +675,10 @@ pub function lanes_named(t: string): Type {
 
 // The kind of an element of the lane type with the name `t`.
 pub function lanes_kind(t: string): LaneKind {
-  if (t.starts_with("u")) {
+  if t.starts_with("u") {
     return UnsignedLane;
   }
-  return if (t.starts_with("i")) { SignedLane } else { FloatLane };
+  return if t.starts_with("i") { SignedLane } else { FloatLane };
 }
 
 // The integer lane types of the portable tier.
@@ -689,13 +689,13 @@ pub function integer_lane_types(): string[] {
 // The type of one element of a lane type. An integer lane with no scalar
 // type of its width and sign has the element i32.
 pub function lane_elem(l: TypeLanes): Type {
-  if (l.kind == FloatLane) {
+  if l.kind == FloatLane {
     return TypeFloat(TypeFloat { width: l.width, polymorphic: false });
   }
-  if (l.width == 64) {
+  if l.width == 64 {
     return TypeI32(TypeI32 { is_char: false, width: 64, unsigned: l.kind == UnsignedLane, polymorphic: false });
   }
-  if (l.kind == UnsignedLane && l.width != 16) {
+  if l.kind == UnsignedLane && l.width != 16 {
     return TypeI32(TypeI32 { is_char: false, width: l.width, unsigned: true, polymorphic: false });
   }
   return TypeI32(TypeI32 { is_char: false, width: 32, unsigned: false, polymorphic: false });
@@ -708,10 +708,10 @@ pub function lane_builtin_lanes(name: string): TypeLanes {
 
 // The kind of an element of the lane type of a lane builtin.
 pub function lane_builtin_kind(name: string): LaneKind {
-  if (name.starts_with("__u")) {
+  if name.starts_with("__u") {
     return UnsignedLane;
   }
-  return if (name.starts_with("__i")) { SignedLane } else { FloatLane };
+  return if name.starts_with("__i") { SignedLane } else { FloatLane };
 }
 
 // vec_lanes is the lane type spelled `Vec[n, elem]`, or "" when the portable
@@ -719,7 +719,7 @@ pub function lane_builtin_kind(name: string): LaneKind {
 pub function vec_lanes(n: string, elem: string): string {
   for lanes in vec_candidates(elem) {
     let pair = lane_vec_spellings(lanes);
-    if (pair[0] == n && pair[1] == elem) {
+    if pair[0] == n && pair[1] == elem {
       return lanes;
     }
   }
@@ -729,19 +729,19 @@ pub function vec_lanes(n: string, elem: string): string {
 // An unconstrained element keeps the float lane family used by generic
 // floating-point kernels. A concrete integer element selects its own family.
 pub function vec_candidates(elem: string): string[] {
-  if (elem == "u8") {
+  if elem == "u8" {
     return ["u8x16"];
   }
-  if (elem == "i32") {
+  if elem == "i32" {
     return ["i32x4"];
   }
-  if (elem == "u32") {
+  if elem == "u32" {
     return ["u32x4"];
   }
-  if (elem == "i64") {
+  if elem == "i64" {
     return ["i64x2"];
   }
-  if (elem == "u64") {
+  if elem == "u64" {
     return ["u64x2"];
   }
   return ["f64x2", "f32x4"];
@@ -749,25 +749,25 @@ pub function vec_candidates(elem: string): string[] {
 
 // lane_vec_spellings are the N and T of `Vec[N, T]` for a lane type.
 pub function lane_vec_spellings(lanes: string): string[] {
-  if (lanes == "f64x2") {
+  if lanes == "f64x2" {
     return ["2", "f64"];
   }
-  if (lanes == "f32x4") {
+  if lanes == "f32x4" {
     return ["4", "f32"];
   }
-  if (lanes == "u8x16") {
+  if lanes == "u8x16" {
     return ["16", "u8"];
   }
-  if (lanes == "i32x4") {
+  if lanes == "i32x4" {
     return ["4", "i32"];
   }
-  if (lanes == "u32x4") {
+  if lanes == "u32x4" {
     return ["4", "u32"];
   }
-  if (lanes == "i64x2") {
+  if lanes == "i64x2" {
     return ["2", "i64"];
   }
-  if (lanes == "u64x2") {
+  if lanes == "u64x2" {
     return ["2", "u64"];
   }
   return [];
@@ -779,55 +779,55 @@ pub function lane_vec_args(t: Type): Type[] {
     return [];
   };
   let nt = lane_vec_spellings(lanes_spelling(l.width, l.kind));
-  if (nt.len() == 0) {
+  if nt.len() == 0 {
     return [];
   }
   return [TypeConst(TypeConst { value: nt[0] }), lane_elem(l)];
 }
 
 pub function lanes_width(t: string): i32 {
-  if (t == "f64x2") {
+  if t == "f64x2" {
     return 64;
   }
-  if (t == "f32x4") {
+  if t == "f32x4" {
     return 32;
   }
-  if (t == "u8x16" || t == "i8x16") {
+  if t == "u8x16" || t == "i8x16" {
     return 8;
   }
-  if (t == "u16x8" || t == "i16x8") {
+  if t == "u16x8" || t == "i16x8" {
     return 16;
   }
-  if (t == "u32x4" || t == "i32x4") {
+  if t == "u32x4" || t == "i32x4" {
     return 32;
   }
-  if (t == "u64x2" || t == "i64x2") {
+  if t == "u64x2" || t == "i64x2" {
     return 64;
   }
   return 0;
 }
 
 pub function lane_builtin_width(name: string): i32 {
-  if (name.len() <= 8 || name[0] != b'_' || name[1] != b'_' || name[7] != b'_') {
+  if name.len() <= 8 || name[0] != b'_' || name[1] != b'_' || name[7] != b'_' {
     return 0;
   }
   let k = name[2];
-  if (k != b'u' && k != b'i' && k != b'f') {
+  if k != b'u' && k != b'i' && k != b'f' {
     return 0;
   }
-  if (__mismatch(name, 3, "64x2", 0, 4) == 4) {
+  if __mismatch(name, 3, "64x2", 0, 4) == 4 {
     return 64;
   }
-  if (__mismatch(name, 3, "32x4", 0, 4) == 4) {
+  if __mismatch(name, 3, "32x4", 0, 4) == 4 {
     return 32;
   }
-  if (k == b'f') {
+  if k == b'f' {
     return 0;
   }
-  if (__mismatch(name, 3, "16x8", 0, 4) == 4) {
+  if __mismatch(name, 3, "16x8", 0, 4) == 4 {
     return 16;
   }
-  if (__mismatch(name, 3, "8x16", 0, 4) == 4) {
+  if __mismatch(name, 3, "8x16", 0, 4) == 4 {
     return 8;
   }
   return 0;
@@ -853,11 +853,11 @@ pub function lane_builtin_names(): string[] {
 }
 
 pub function is_lane_builtin(name: string): bool {
-  if (lane_builtin_width(name) == 0) {
+  if lane_builtin_width(name) == 0 {
     return false;
   }
   for n in lane_builtin_names() {
-    if (n == name) {
+    if n == name {
       return true;
     }
   }
@@ -865,7 +865,7 @@ pub function is_lane_builtin(name: string): bool {
 }
 
 pub function lane_builtin_verb(name: string): string {
-  if (lane_builtin_width(name) == 0) {
+  if lane_builtin_width(name) == 0 {
     return "";
   }
   return slice_unchecked(name, 8, name.len()).to_owned();
@@ -879,70 +879,70 @@ pub function lane_builtin_params(name: string): Type[] {
   let i: Type = TypeI32(TypeI32 { is_char: false, width: 32, unsigned: false, polymorphic: false });
   let arr: Type = TypeArray(TypeArray { elem: e, view: false });
   let v = lane_builtin_verb(name);
-  if (v == "reverse" || v == "swap_halves") {
+  if v == "reverse" || v == "swap_halves" {
     return [lt];
   }
-  if (v == "zip_lo" || v == "zip_hi") {
+  if v == "zip_lo" || v == "zip_hi" {
     return [lt, lt];
   }
-  if (v == "load_ptr" || v == "load_f32_ptr") {
+  if v == "load_ptr" || v == "load_f32_ptr" {
     return [TypeI32(TypeI32 { is_char: false, width: -1, unsigned: true, polymorphic: false })];
   }
-  if (v == "store") {
+  if v == "store" {
     return [TypeI32(TypeI32 { is_char: false, width: -1, unsigned: true, polymorphic: false }), lt];
   }
-  if (v == "pack") {
+  if v == "pack" {
     return [TypeLanes(TypeLanes { width: 64, kind: FloatLane }), TypeLanes(TypeLanes { width: 64, kind: FloatLane })];
   }
-  if (v == "splat") {
+  if v == "splat" {
     return [e];
   }
-  if (v == "from_bits") {
+  if v == "from_bits" {
     return [TypeLanes(TypeLanes { width: w, kind: UnsignedLane })];
   }
-  if (v == "from_i32") {
+  if v == "from_i32" {
     return [TypeLanes(TypeLanes { width: w, kind: SignedLane })];
   }
-  if (v == "of") {
+  if v == "of" {
     let out: Type[] = [];
-    while (out.len() < 128 / w) {
+    while out.len() < 128 / w {
       out = out.append(e);
     }
     return out;
   }
-  if (v == "lane" || v == "lane_bits" || v == "shl" || v == "shr") {
+  if v == "lane" || v == "lane_bits" || v == "shl" || v == "shr" {
     return [lt, i];
   }
-  if (lanes.kind != FloatLane) {
+  if lanes.kind != FloatLane {
     // An integer lane type reads and writes 16 bytes.
     arr = TypeArray(TypeArray { elem: TypeI32(TypeI32 { is_char: false, width: 8, unsigned: true, polymorphic: false }), view: false });
   }
-  if (v == "load_bytes" || v == "with_bytes") {
+  if v == "load_bytes" || v == "with_bytes" {
     let bytes: Type = TypeArray(TypeArray { elem: TypeI32(TypeI32 { is_char: false, width: 8, unsigned: true, polymorphic: false }), view: false });
-    if (v == "load_bytes") {
+    if v == "load_bytes" {
       return [bytes, i];
     }
     return [bytes, i, lt];
   }
-  if (v == "load") {
+  if v == "load" {
     return [arr, i];
   }
-  if (v == "load_view") {
+  if v == "load_view" {
     if let TypeArray(a) = arr {
       return [TypeArray(TypeArray { elem: a.elem, view: true }), i];
     }
   }
-  if (v == "with") {
+  if v == "with" {
     return [arr, i, lt];
   }
   return lane_operands(v, lt);
 }
 
 function lane_operands(v: string, lt: Type): Type[] {
-  if (v == "mul_add" || v == "select") {
+  if v == "mul_add" || v == "select" {
     return [lt, lt, lt];
   }
-  if (v == "sqrt" || v == "abs" || v == "floor" || v == "round" || v == "to_bits" || v == "to_i32" || v == "bitmask" || v == "widen_lo" || v == "widen_hi") {
+  if v == "sqrt" || v == "abs" || v == "floor" || v == "round" || v == "to_bits" || v == "to_i32" || v == "bitmask" || v == "widen_lo" || v == "widen_hi" {
     return [lt];
   }
   return [lt, lt];
@@ -951,7 +951,7 @@ function lane_operands(v: string, lt: Type): Type[] {
 pub function lane_builtin_result(name: string): Type {
   let w = lane_builtin_width(name);
   let v = lane_builtin_verb(name);
-  return match (v) {
+  return match v {
     "lane_bits" => TypeI32(TypeI32 { is_char: false, width: w, unsigned: true, polymorphic: false }),
     "to_bits" => TypeLanes(TypeLanes { width: w, kind: UnsignedLane }),
     "to_i32" => TypeLanes(TypeLanes { width: w, kind: SignedLane }),
@@ -969,7 +969,7 @@ pub function lane_builtin_result(name: string): Type {
 }
 
 pub function spelling(t: Type): string {
-  match (t) {
+  match t {
     TypeI32(i) => {
       return integer_spelling(i);
     },
@@ -977,19 +977,19 @@ pub function spelling(t: Type): string {
       return "bool";
     },
     TypeString(s) => {
-      if (s.tag == 0) {
+      if s.tag == 0 {
         return "string";
       }
-      if (s.tag == 1) {
+      if s.tag == 1 {
         return "str";
       }
       return "";
     },
     TypeFloat(f) => {
-      if (f.width == 32) {
+      if f.width == 32 {
         return "f32";
       }
-      if (f.width == 64 || f.width == 0 && f.polymorphic) {
+      if f.width == 64 || f.width == 0 && f.polymorphic {
         return "f64";
       }
       return "";
@@ -999,10 +999,10 @@ pub function spelling(t: Type): string {
     },
     TypeArray(a) => {
       let elem = spelling(a.elem);
-      if (elem.len() == 0) {
+      if elem.len() == 0 {
         return "";
       }
-      if (a.view) {
+      if a.view {
         return "[" + elem + "]";
       }
       return elem + "[]";
@@ -1017,31 +1017,31 @@ pub function spelling(t: Type): string {
       return nominal_spelling(u.name, u.args);
     },
     TypeTuple(tup) => {
-      if (tup.elements.len() < 2) {
+      if tup.elements.len() < 2 {
         return "";
       }
       let fields = type_list_spelling(tup.elements);
-      if (fields.len() == 0) {
+      if fields.len() == 0 {
         return "";
       }
       return "(" + fields + ")";
     },
     TypeFunc(f) => {
-      if (!f.params_known) {
+      if !f.params_known {
         return "";
       }
       let params = param_list_spelling(f);
-      if (params.len() == 0 && f.param_types.len() > 0) {
+      if params.len() == 0 && f.param_types.len() > 0 {
         return "";
       }
       let ret = spelling(f.ret_type);
-      if (ret.len() == 0) {
+      if ret.len() == 0 {
         return "";
       }
-      if (f.ret_own) {
+      if f.ret_own {
         ret = "own " + ret;
       }
-      if (f.once) {
+      if f.once {
         return "(once (" + params + ") => " + ret + ")";
       }
       return "((" + params + ") => " + ret + ")";
@@ -1049,13 +1049,13 @@ pub function spelling(t: Type): string {
     TypeMap(m) => {
       let key = spelling(m.key);
       let value = spelling(m.value);
-      if (key.len() == 0 || value.len() == 0) {
+      if key.len() == 0 || value.len() == 0 {
         return "";
       }
       return "Map[" + key + ", " + value + "]";
     },
     TypeDyn(d) => {
-      if (d.traits.len() == 0) {
+      if d.traits.len() == 0 {
         return "";
       }
       return "dyn " + d.traits;
@@ -1097,13 +1097,13 @@ function param_list_spelling(f: TypeFunc): string {
   let out = "";
   for i in 0..f.param_types.len() {
     let one = spelling(f.param_types[i]);
-    if (one.len() == 0) {
+    if one.len() == 0 {
       return "";
     }
-    if (i > 0) {
+    if i > 0 {
       out += ", ";
     }
-    if (fn_own_at(f, i)) {
+    if fn_own_at(f, i) {
       out += "own ";
     }
     out += one;
@@ -1115,10 +1115,10 @@ function type_list_spelling(ts: Type[]): string {
   let out = "";
   for i in 0..ts.len() {
     let next = spelling(ts[i]);
-    if (next.len() == 0) {
+    if next.len() == 0 {
       return "";
     }
-    if (i > 0) {
+    if i > 0 {
       out += ", ";
     }
     out += next;
@@ -1127,11 +1127,11 @@ function type_list_spelling(ts: Type[]): string {
 }
 
 function nominal_spelling(name: string, args: Type[]): string {
-  if (name.len() == 0 || args.len() == 0) {
+  if name.len() == 0 || args.len() == 0 {
     return name;
   }
   let params = type_list_spelling(args);
-  if (params.len() == 0) {
+  if params.len() == 0 {
     return "";
   }
   return name + "[" + params + "]";
@@ -1158,17 +1158,17 @@ pub function lossless_widen(from: Type, to: Type): bool {
 pub function mixed_integer_join(left: Type, right: Type): Type {
   if let TypeI32(a) = left {
     if let TypeI32(b) = right {
-      if (fixed_integer(a) && fixed_integer(b) && a.unsigned != b.unsigned) {
-        if (integer_widens(a, b)) {
+      if fixed_integer(a) && fixed_integer(b) && a.unsigned != b.unsigned {
+        if integer_widens(a, b) {
           return right;
         }
-        if (integer_widens(b, a)) {
+        if integer_widens(b, a) {
           return left;
         }
         // The unsigned type is now at least as wide as the signed one.
-        let unsigned_width = if (a.unsigned) { a.width } else { b.width };
-        if (unsigned_width < 64) {
-          return TypeI32(TypeI32 { is_char: false, width: if (unsigned_width < 32) { 32 } else { 64 }, unsigned: false, polymorphic: false });
+        let unsigned_width = if a.unsigned { a.width } else { b.width };
+        if unsigned_width < 64 {
+          return TypeI32(TypeI32 { is_char: false, width: if unsigned_width < 32 { 32 } else { 64 }, unsigned: false, polymorphic: false });
         }
       }
     }
@@ -1181,8 +1181,18 @@ function fixed_integer(t: TypeI32): bool {
 }
 
 function integer_widens(a: TypeI32, b: TypeI32): bool {
-  if (!fixed_integer(a) || !fixed_integer(b)) {
+  if !fixed_integer(a) || !fixed_integer(b) {
     return false;
   }
   return a.width < b.width && (a.unsigned == b.unsigned || a.unsigned && !b.unsigned);
+}
+
+pub function is_lanes_type_name(t: string): bool {
+  return lanes_width(t) > 0;
+}
+
+// The names of the types that a 64-bit integer slot holds. A Socket is one:
+// its descriptor number, and above it the close count of that number.
+pub function is_wide_int_type_name(t: string): bool {
+  return t == "i64" || t == "u64" || t == "Socket";
 }

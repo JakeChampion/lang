@@ -1,5 +1,6 @@
 // The keyboard as a state and the effects of each message. It does no
 // I/O: the app sends the effects to the editor and to the recognizer.
+import "core/cmp";
 import "std/string";
 import "std/unicode";
 import "std/utf8";
@@ -16,6 +17,7 @@ import "./transcript";
 // `Typing` shows the keys for text. `Asking` waits for the text before the
 // cursor. `Listening` shows the keys of a dictation while the recognizer
 // listens. `Stopping` waits for the last result after a stop.
+@derive(cmp.Eq)
 pub enum Phase { Typing, Asking, Listening, Stopping }
 
 // `notice` is a line for the person, such as the reason of a failure.
@@ -56,6 +58,7 @@ pub enum Phase { Typing, Asking, Listening, Stopping }
 // `stale` tells that a dictation changed the editor after the last `Look`.
 // `held` tells that the editor had the text of this dictation before the
 // cursor.
+@derive(cmp.Eq)
 pub struct Model { phase: Phase, shift: bool, text: transcript.Transcript, notice: string, level: i32, said: bool, secret: bool, signs: bool, action: i32, word: string, before: string, from: string, corrected: string, spaced: bool, alts: string[], swiped: i32, fix: string, undo: string, undo_len: i32, tail: string, keep: string, caps: bool, gap: bool, last: i32, owed: i32, asked: i32, faces: i32, recent: string[], clips: string[], kept: string[], pasting: bool, menu: bool, offer: bool, lock: bool, finding: bool, query: string, others: bool, sum: string, prefs: settings.Settings, height_dp: i32, emojis: emoji.Set, checks: string[], sought: string, stale: bool, held: bool }
 
 // `Pressed` is a key that a finger went down on. `Before` has the text
@@ -154,19 +157,19 @@ function spoken_end(m: Model, text: transcript.Transcript): Model {
 
 // Takes the text of the second recognizer for the next final result.
 function checked(m: Model, text: string): (Model, Effect[]) {
-  if (m.text.spans.len() == 0) {
+  if m.text.spans.len() == 0 {
     return (m, []);
   }
   let next = Model { ...m, checks: m.checks.append(text) };
-  return if (m.checks.len() > 0) { (next, []) } else { next_check(next) };
+  return if m.checks.len() > 0 { (next, []) } else { next_check(next) };
 }
 
 // Looks at the editor before a correction, so that a correction changes
 // only the words of the dictation.
 function next_check(own m: Model): (Model, Effect[]) {
-  while (m.checks.len() > 0) {
+  while m.checks.len() > 0 {
     let words = m.text.expected();
-    if (words != "") {
+    if words != "" {
       return (Model { ...m, sought: words }, [Look]);
     }
     m = Model { ...m, text: m.text.skipped(), checks: m.checks.slice(1, m.checks.len()) };
@@ -177,19 +180,19 @@ function next_check(own m: Model): (Model, Effect[]) {
 // Makes the next correction when `text` before the cursor still has the
 // words of the dictation.
 function corrected(m: Model, text: string): (Model, Effect[]) {
-  if (m.checks.len() == 0 || m.asked > 0) {
+  if m.checks.len() == 0 || m.asked > 0 {
     return (m, []);
   }
-  if (m.text.expected() != m.sought) {
+  if m.text.expected() != m.sought {
     return next_check(Model { ...m });
   }
   let rest = m.checks.slice(1, m.checks.len());
-  if (!transcript.shows(text, m.sought)) {
+  if !transcript.shows(text, m.sought) {
     return next_check(Model { ...m, text: m.text.skipped(), checks: rest });
   }
   let (t, es) = m.text.checked(m.checks[0]);
   let (next, more) = next_check(Model { ...m, text: t, checks: rest });
-  if (es.len() > 0 && more.len() == 0 && !next.dictating()) {
+  if es.len() > 0 && more.len() == 0 && !next.dictating() {
     more = [Look];
   }
   return (next, edits(es).concat(more));
@@ -198,23 +201,23 @@ function corrected(m: Model, text: string): (Model, Effect[]) {
 // The text `text` before the cursor came from the editor.
 function seen(m: Model, text: string): (Model, Effect[]) {
   let at = Model { ...m, asked: (m.asked - 1).max(0) };
-  if (at.writing() && at.asked == 0 && !at.stale) {
+  if at.writing() && at.asked == 0 && !at.stale {
     let words = at.text.tail + at.text.provisional;
-    if (transcript.shows(text, words)) {
+    if transcript.shows(text, words) {
       at = Model { ...at, held: at.held || words != "" };
-    } else if (at.held) {
+    } else if at.held {
       // The app or the person changed the text, so the next words have no place.
       return (reset(at), [Cancel]);
     }
   }
-  let (next, effects) = if (m.dictating()) { (at, []) } else { looked(at, text) };
+  let (next, effects) = if m.dictating() { (at, []) } else { looked(at, text) };
   let (after, more) = corrected(next, text);
   return (after, effects.concat(more));
 }
 
 // True while the microphone is, or can be, active.
 pub function (m: Model) dictating(): bool {
-  return match (m.phase) {
+  return match m.phase {
     Typing => false,
     _ => true,
   };
@@ -222,7 +225,7 @@ pub function (m: Model) dictating(): bool {
 
 // True while a dictation can change the text of the editor.
 function (m: Model) writing(): bool {
-  return match (m.phase) {
+  return match m.phase {
     Listening => true,
     Stopping => true,
     _ => false,
@@ -231,7 +234,7 @@ function (m: Model) writing(): bool {
 
 // True while the app must capture from the microphone.
 pub function (m: Model) listening(): bool {
-  return match (m.phase) {
+  return match m.phase {
     Listening => true,
     _ => false,
   };
@@ -239,8 +242,8 @@ pub function (m: Model) listening(): bool {
 
 // The words of the strip at the top of the keys.
 pub function (m: Model) status(): string {
-  return match (m.phase) {
-    Typing => if (m.notice.len() == 0 && m.pasting && m.kept.len() == 0 && m.clips.len() > 0) { HOW_TO_KEEP } else { m.notice },
+  return match m.phase {
+    Typing => if m.notice.len() == 0 && m.pasting && m.kept.len() == 0 && m.clips.len() > 0 { HOW_TO_KEEP } else { m.notice },
     Asking => "STARTING",
     Listening => "LISTENING",
     Stopping => "FINISHING",
@@ -255,7 +258,7 @@ pub function (m: Model) shape(w: i32, h: i32): keys.Shape {
 // The keys that the view shows, on `w` by `h` pixels.
 pub function (m: Model) buttons(w: i32, h: i32): keys.Button[] {
   let at = m.shape(w, h);
-  if (m.dictating()) {
+  if m.dictating() {
     return at.placed(keys.dictation(at.w, h));
   }
   return m.panel(at, h).concat(at.placed(keys.toolbar(at.w, h))).concat(at.hand_keys(w, h, m.prefs.hand));
@@ -268,16 +271,16 @@ pub function (m: Model) language(): language.Language {
 
 // The keys below the strip, with no dictation.
 function (m: Model) panel(at: keys.Shape, h: i32): keys.Button[] {
-  if (m.menu) {
+  if m.menu {
     return at.placed(keys.menu(at.w, h, settings.SHORT));
   }
-  if (m.pasting) {
+  if m.pasting {
     return at.placed(keys.clips(at.w, h, m.texts(), m.clips.len() > 0));
   }
-  if (m.faces >= 0 && !m.searching()) {
+  if m.faces >= 0 && !m.searching() {
     return at.placed(keys.faces(at.w, h, m.shown()));
   }
-  let layer = if (m.searching()) { keys.Small } else if (m.signs && m.others) { keys.Others } else if (m.signs) { keys.Signs } else if (m.capital()) { keys.Capital } else { keys.Small };
+  let layer = if m.searching() { keys.Small } else if m.signs && m.others { keys.Others } else if m.signs { keys.Signs } else if m.capital() { keys.Capital } else { keys.Small };
   return at.text_keys(keys.typing(at.w, h, layer, m.action, m.prefs.digits, m.language(), m.prefs.second > 0));
 }
 
@@ -299,13 +302,13 @@ pub function (m: Model) searching(): bool {
 // search, or the words of the search and then its emoji. Nothing with
 // other keys.
 pub function (m: Model) offers(): string[] {
-  if (m.faces < 0 || m.dictating() || m.pasting) {
+  if m.faces < 0 || m.dictating() || m.pasting {
     return [];
   }
-  if (!m.finding) {
+  if !m.finding {
     return [FIND];
   }
-  let words = if (m.query.len() == 0) { FIND_HOW } else { m.query };
+  let words = if m.query.len() == 0 { FIND_HOW } else { m.query };
   return [words].concat(m.emojis.search(m.query, FOUND));
 }
 
@@ -313,10 +316,10 @@ pub function (m: Model) offers(): string[] {
 // the words, and the Delete key removes the last character. The Enter
 // key, the key for emoji and a Delete key with no words end the search.
 function sought(m: Model, key: keys.Key): Model {
-  return match (key) {
+  return match key {
     keys.Letter(c) => Model { ...m, query: m.query + c.to_lower() },
-    keys.Space => Model { ...m, query: if (m.query.len() > 0 && !m.query.ends_with(" ")) { m.query + " " } else { m.query } },
-    keys.Delete => if (m.query.len() == 0) { Model { ...m, finding: false } } else { Model { ...m, query: m.query.split_at(utf8.floor_char_boundary(m.query, m.query.len() - 1)).0.to_owned() } },
+    keys.Space => Model { ...m, query: if m.query.len() > 0 && !m.query.ends_with(" ") { m.query + " " } else { m.query } },
+    keys.Delete => if m.query.len() == 0 { Model { ...m, finding: false } } else { Model { ...m, query: m.query.split_at(utf8.floor_char_boundary(m.query, m.query.len() - 1)).0.to_owned() } },
     keys.Enter => Model { ...m, finding: false, query: "" },
     keys.Faces => Model { ...m, finding: false, query: "" },
     _ => m,
@@ -326,10 +329,10 @@ function sought(m: Model, key: keys.Key): Model {
 // A touch of the strip with the keys for emoji: the line starts a
 // search, and an emoji of the search is typed.
 function offered(m: Model, text: string): (Model, Effect[]) {
-  if (!m.finding) {
+  if !m.finding {
     return (Model { ...m, finding: true, query: "" }, []);
   }
-  if (m.emojis.search(m.query, FOUND).contains(text)) {
+  if m.emojis.search(m.query, FOUND).contains(text) {
     return pictured(m, text);
   }
   return (m, []);
@@ -337,17 +340,17 @@ function offered(m: Model, text: string): (Model, Effect[]) {
 
 // The emoji of the page of the keys for emoji.
 pub function (m: Model) shown(): string[] {
-  return if (m.faces <= 0) { m.recent } else { m.emojis.shown(m.faces) };
+  return if m.faces <= 0 { m.recent } else { m.emojis.shown(m.faces) };
 }
 
 // The index of the tab of the page of the keys for emoji.
 pub function (m: Model) tab(): i32 {
-  return if (m.faces <= 0) { 0 } else { m.emojis.place(m.faces).0 + 1 };
+  return if m.faces <= 0 { 0 } else { m.emojis.place(m.faces).0 + 1 };
 }
 
 // The number of pages of the group that shows, and the index of the page.
 pub function (m: Model) leaf(): (i32, i32) {
-  if (m.faces <= 0) {
+  if m.faces <= 0 {
     return (1, 0);
   }
   let (group, at) = m.emojis.place(m.faces);
@@ -357,11 +360,11 @@ pub function (m: Model) leaf(): (i32, i32) {
 // A tab shows the first page of its group. The tab of the group that
 // shows gives the next page of the group.
 function tabbed(m: Model, tab: i32): (Model, Effect[]) {
-  if (tab <= 0) {
+  if tab <= 0 {
     return (Model { ...m, faces: 0 }, []);
   }
   let first = m.emojis.first(tab - 1);
-  if (m.tab() == tab) {
+  if m.tab() == tab {
     return (Model { ...m, faces: first + (m.faces - first + 1) % m.emojis.pages(tab - 1) }, []);
   }
   return (Model { ...m, faces: first }, []);
@@ -370,7 +373,7 @@ function tabbed(m: Model, tab: i32): (Model, Effect[]) {
 // The page of the keys for emoji `n` pages after this one. The page of the
 // emoji that the person used is the first one.
 function turned(m: Model, n: i32): Model {
-  if (m.faces < 0) {
+  if m.faces < 0 {
     return m;
   }
   let last = m.emojis.first(emoji.GROUPS) - 1;
@@ -382,12 +385,12 @@ const CLIP_MOST: i32 = 4000;
 
 // `m` with the new text `text` of the clipboard first, one time.
 function copied(m: Model, text: string): (Model, Effect[]) {
-  if (text.len() == 0 || text.len() > CLIP_MOST) {
+  if text.len() == 0 || text.len() > CLIP_MOST {
     return (m, []);
   }
   let clips: string[] = [text];
   for c in m.clips {
-    if (c != text && clips.len() < keys.CLIPS) {
+    if c != text && clips.len() < keys.CLIPS {
       clips = clips.append(c);
     }
   }
@@ -398,7 +401,7 @@ function copied(m: Model, text: string): (Model, Effect[]) {
 pub function (m: Model) texts(): string[] {
   let out = m.kept;
   for c in m.clips {
-    if (!m.kept.contains(c) && out.len() < keys.CLIPS) {
+    if !m.kept.contains(c) && out.len() < keys.CLIPS {
       out = out.append(c);
     }
   }
@@ -409,7 +412,7 @@ pub function (m: Model) texts(): string[] {
 pub function (m: Model) new_clip(): keys.Key {
   let texts = m.texts();
   for k in 0..texts.len() {
-    if (m.clips.len() > 0 && texts[k] == m.clips[0]) {
+    if m.clips.len() > 0 && texts[k] == m.clips[0] {
       return keys.Clip(k);
     }
   }
@@ -420,7 +423,7 @@ pub function (m: Model) new_clip(): keys.Key {
 function without(texts: string[], text: string): string[] {
   let out: string[] = [];
   for t in texts {
-    if (t != text) {
+    if t != text {
       out = out.append(t);
     }
   }
@@ -431,16 +434,16 @@ function without(texts: string[], text: string): string[] {
 // released text is a new text of the clipboard again.
 function held_clip(m: Model, index: i32): (Model, Effect[]) {
   let texts = m.texts();
-  if (!m.pasting || m.dictating() || index < 0 || index >= texts.len()) {
+  if !m.pasting || m.dictating() || index < 0 || index >= texts.len() {
     return (m, []);
   }
   let text = texts[index].to_owned();
   let clips = without(m.clips, text);
-  if (index < m.kept.len()) {
+  if index < m.kept.len() {
     let kept = without(m.kept, text);
     return (Model { ...m, kept: kept, clips: [text].concat(clips), notice: "", offer: false }, [Keep(kept)]);
   }
-  if (m.kept.len() >= keys.KEPT) {
+  if m.kept.len() >= keys.KEPT {
     return (Model { ...m, notice: KEPT_MOST }, []);
   }
   let kept = m.kept.append(text);
@@ -451,7 +454,7 @@ function held_clip(m: Model, index: i32): (Model, Effect[]) {
 // for letters show again.
 function pasted(m: Model, index: i32): (Model, Effect[]) {
   let texts = m.texts();
-  if (index < 0 || index >= texts.len()) {
+  if index < 0 || index >= texts.len() {
     return (m, []);
   }
   let after = Model { ...m, shift: false, notice: "", spaced: false, gap: false, word: "", before: "", pasting: false };
@@ -491,12 +494,12 @@ pub function (m: Model) capital(): bool {
 function then(before: string, word: string): string {
   let last = lexicon.last_of(before);
   let key = word.to_lower();
-  return if (last.len() == 0) { key } else { last + " " + key };
+  return if last.len() == 0 { key } else { last + " " + key };
 }
 
 // The effect that learns `word`. An editor for a password teaches no word.
 function learnt(m: Model, word: string): Effect[] {
-  if (m.secret || word.len() == 0) {
+  if m.secret || word.len() == 0 {
     return [];
   }
   return [Learn(m.before, word)];
@@ -505,7 +508,7 @@ function learnt(m: Model, word: string): Effect[] {
 // The effect that learns `word`, which came after the words `m.from`, one
 // time less.
 function unlearnt(m: Model, word: string): Effect[] {
-  if (m.secret || word.len() == 0) {
+  if m.secret || word.len() == 0 {
     return [];
   }
   return [Unlearn(m.from, word)];
@@ -520,19 +523,19 @@ function lettered(m: Model, c: string): (Model, Effect[]) {
 // A mark ends the word. After a suggestion, a mark that ends a clause
 // takes the place of the space of the suggestion.
 function marked(m: Model, c: string): (Model, Effect[]) {
-  if (c == "'" && m.word.len() > 0) {
+  if c == "'" && m.word.len() > 0 {
     return lettered(m, c);
   }
   let ends = c == "." || c == "!" || c == "?";
   // A comma does not end the sentence, so the words before it still tell
   // the next word.
   let comma = c == "," && !m.secret;
-  let before = if (ends) { "^" } else if (!comma) { "" } else if (corrects(m)) { then(m.before, m.fix) } else if (m.word.len() > 0) { then(m.before, m.word) } else { m.before };
+  let before = if ends { "^" } else if !comma { "" } else if corrects(m) { then(m.before, m.fix) } else if m.word.len() > 0 { then(m.before, m.word) } else { m.before };
   let after = Model { ...m, shift: false, notice: "", spaced: false, gap: false, word: "", before: before };
-  if (m.spaced && (ends || c == ",")) {
+  if m.spaced && (ends || c == ",") {
     return (after, [Swap(1, c)]);
   }
-  if (corrects(m)) {
+  if corrects(m) {
     return (Model { ...after, undo: m.word, corrected: m.fix, from: m.before, undo_len: transcript.units(m.fix) + 1, tail: m.fix + c }, [Swap(transcript.units(m.word), m.fix + c)].concat(learnt(m, m.fix)));
   }
   return (after, [Type(c)].concat(learnt(m, m.word)));
@@ -545,11 +548,11 @@ function corrects(m: Model): bool {
 
 function spaced(m: Model): (Model, Effect[]) {
   let (next, effects) = typed(m, " ");
-  if (m.prefs.stops && m.word.len() == 0 && (m.gap || m.spaced) && !m.secret) {
+  if m.prefs.stops && m.word.len() == 0 && (m.gap || m.spaced) && !m.secret {
     // A second space after a word ends the sentence.
     return (Model { ...next, before: "^" }, [Swap(1, ". ")]);
   }
-  if (m.word.len() == 0) {
+  if m.word.len() == 0 {
     return (next, effects);
   }
   let (fixed, changes) = ended(m, next);
@@ -559,7 +562,7 @@ function spaced(m: Model): (Model, Effect[]) {
 // The state and the effects of a space that ends the word of `m`. `next`
 // is the state after the space.
 function ended(m: Model, next: Model): (Model, Effect[]) {
-  if (corrects(m)) {
+  if corrects(m) {
     return (Model { ...next, word: "", before: then(m.before, m.fix), undo: m.word, corrected: m.fix, from: m.before, undo_len: transcript.units(m.fix) + 1, tail: m.fix + " " }, [Swap(transcript.units(m.word), m.fix + " ")].concat(learnt(m, m.fix)));
   }
   return (Model { ...next, word: "", before: then(m.before, m.word) }, [Type(" ")].concat(learnt(m, m.word)));
@@ -572,7 +575,7 @@ function restored(m: Model): (Model, Effect[]) {
 }
 
 function erased(m: Model): (Model, Effect[]) {
-  if (m.word.len() > 0) {
+  if m.word.len() > 0 {
     let b = m.word.as_bytes();
     let end = language.letter_start(b, b.len()).min(b.len() - 1);
     return (Model { ...m, word: part(b, 0, end), spaced: false, gap: false }, [Erase]);
@@ -583,15 +586,15 @@ function erased(m: Model): (Model, Effect[]) {
 // A suggestion takes the place of the letters of the word, with a space
 // after it.
 function picked(m: Model, text: string): (Model, Effect[]) {
-  if (m.dictating() || text.len() == 0) {
+  if m.dictating() || text.len() == 0 {
     return (m, []);
   }
-  if (m.sum.len() > 0 && text == m.sum) {
+  if m.sum.len() > 0 && text == m.sum {
     // The result of an expression goes after its "=", and teaches no word.
     return (Model { ...m, sum: "" }, [Type(text)]);
   }
   let after = Model { ...m, shift: false, notice: "", word: "", before: then(m.before, text), spaced: true, gap: false, alts: [], swiped: 0, undo: "", undo_len: 0 };
-  if (m.swiped > 0) {
+  if m.swiped > 0 {
     // One of the other words of a swipe takes the place of its word, which
     // the person did not mean.
     let to = Model { ...m, before: m.from };
@@ -605,16 +608,16 @@ function picked(m: Model, text: string): (Model, Effect[]) {
 // first. The word gets a capital after the shift key and at the start of
 // a sentence.
 function swiped(m: Model, words: string[]): (Model, Effect[]) {
-  if (m.dictating() || words.len() == 0) {
+  if m.dictating() || words.len() == 0 {
     return (m, []);
   }
   let capital = m.capital();
   let forms: string[] = [];
   for w in words {
-    forms = forms.append(if (capital) { w.capitalize() } else { w });
+    forms = forms.append(if capital { w.capitalize() } else { w });
   }
-  let lead = if (m.word.len() > 0) { " " } else { "" };
-  let from = if (m.word.len() > 0) { Model { ...m, before: then(m.before, m.word) } } else { m };
+  let lead = if m.word.len() > 0 { " " } else { "" };
+  let from = if m.word.len() > 0 { Model { ...m, before: then(m.before, m.word) } } else { m };
   let text = lead + forms[0] + " ";
   let after = Model { ...m, shift: false, notice: "", word: "", before: then(from.before, forms[0]), from: from.before, spaced: true, alts: forms.slice(1, forms.len()), swiped: transcript.units(forms[0]) + 1, undo: "", undo_len: 0, tail: forms[0] + " " };
   return (after, [Type(text)].concat(learnt(m, m.word)).concat(learnt(from, forms[0])));
@@ -622,7 +625,7 @@ function swiped(m: Model, words: string[]): (Model, Effect[]) {
 
 // The Enter key does the action of the editor, or makes a new line.
 function entered(m: Model): (Model, Effect[]) {
-  if (m.action > 0) {
+  if m.action > 0 {
     return (Model { ...m, word: "", before: "" }, [Act(m.action)].concat(learnt(m, m.word)));
   }
   let (next, effects) = typed(Model { ...m, word: "", before: "^" }, "\n");
@@ -630,14 +633,14 @@ function entered(m: Model): (Model, Effect[]) {
 }
 
 function pressed(m: Model, key: keys.Key): (Model, Effect[]) {
-  if (m.dictating()) {
-    return match (key) {
+  if m.dictating() {
+    return match key {
       keys.Stop => stopped(m),
       keys.Cancel => cancelled(m),
       _ => (m, []),
     };
   }
-  let tool = match (key) {
+  let tool = match key {
     keys.Menu => true,
     keys.Clips => true,
     keys.Mic => true,
@@ -645,12 +648,12 @@ function pressed(m: Model, key: keys.Key): (Model, Effect[]) {
     keys.Globe => true,
     _ => false,
   };
-  if (m.searching() && !tool) {
+  if m.searching() && !tool {
     return (sought(m, key), []);
   }
   let plain = Model { ...m, alts: [], swiped: 0, undo: "", undo_len: 0, offer: false };
-  return match (key) {
-    keys.Delete => if (m.undo_len > 0) { restored(m) } else { keyed(plain, key) },
+  return match key {
+    keys.Delete => if m.undo_len > 0 { restored(m) } else { keyed(plain, key) },
     _ => keyed(plain, key),
   };
 }
@@ -658,10 +661,10 @@ function pressed(m: Model, key: keys.Key): (Model, Effect[]) {
 // The Shift key: the first one is for one letter, the second one locks
 // the capitals, and the third one releases them.
 function shifted(m: Model): (Model, Effect[]) {
-  if (m.lock) {
+  if m.lock {
     return (Model { ...m, lock: false, shift: false }, []);
   }
-  if (m.shift) {
+  if m.shift {
     return (Model { ...m, lock: true, shift: false }, []);
   }
   return (Model { ...m, shift: true }, []);
@@ -670,7 +673,7 @@ function shifted(m: Model): (Model, Effect[]) {
 // The cursor moves `n` characters or lines, which `move` tells the editor. The word at the cursor is not known until the editor
 // gives the text before it.
 function slid(m: Model, n: i32, move: Effect): (Model, Effect[]) {
-  if (m.dictating() || m.searching() || n == 0) {
+  if m.dictating() || m.searching() || n == 0 {
     return (m, []);
   }
   return (Model { ...m, word: "", before: "", alts: [], swiped: 0, undo: "", undo_len: 0, offer: false, spaced: false, gap: false }, [move]);
@@ -680,10 +683,10 @@ function slid(m: Model, n: i32, move: Effect): (Model, Effect[]) {
 // it. When the keyboard does not know the text before the cursor, or
 // waits for it, it removes the word after it gets the text.
 function back(m: Model): (Model, Effect[]) {
-  if (m.dictating() || m.searching()) {
+  if m.dictating() || m.searching() {
     return (m, []);
   }
-  if (m.last == 0 || m.asked > 0) {
+  if m.last == 0 || m.asked > 0 {
     return (Model { ...m, owed: m.owed + 1 }, []);
   }
   return (Model { ...m, last: 0, word: "", before: "", alts: [], swiped: 0, undo: "", undo_len: 0, offer: false, spaced: false, gap: false }, [Swap(m.last, "")]);
@@ -694,14 +697,14 @@ function back(m: Model): (Model, Effect[]) {
 pub function tail(text: string): i32 {
   let b = text.as_bytes();
   let end = b.len();
-  while (end > 0 && language.letter_start(b, end) == end) {
+  while end > 0 && language.letter_start(b, end) == end {
     end -= 1;
   }
   return transcript.units(part(b, language.word_start(b, end), b.len()));
 }
 
 function keyed(m: Model, key: keys.Key): (Model, Effect[]) {
-  return match (key) {
+  return match key {
     keys.Letter(c) => lettered(m, c),
     keys.Mark(c) => marked(m, c),
     keys.Space => spaced(m),
@@ -717,18 +720,18 @@ function keyed(m: Model, key: keys.Key): (Model, Effect[]) {
     keys.Clip(index) => pasted(m, index),
     keys.Forget => (Model { ...m, clips: [], pasting: false }, []),
     keys.Editing(k) => (Model { ...m, word: "", before: "", alts: [], swiped: 0, undo: "", undo_len: 0, offer: false, spaced: false, gap: false }, [Menu(k)]),
-    keys.Faces => (Model { ...m, faces: if (m.recent.len() > 0) { 0 } else { 1 }, finding: false, query: "" }, []),
+    keys.Faces => (Model { ...m, faces: if m.recent.len() > 0 { 0 } else { 1 }, finding: false, query: "" }, []),
     keys.Tab(tab) => tabbed(m, tab),
     keys.Emoji(e) => pictured(m, e),
     keys.Shift => shifted(m),
     keys.Delete => erased(m),
-    keys.Mic => if (m.secret) { (Model { ...m, notice: NO_SECRET }, []) } else { (Model { ...m, phase: Asking, notice: "", word: "", before: "", spaced: false }, [Ask]) },
+    keys.Mic => if m.secret { (Model { ...m, notice: NO_SECRET }, []) } else { (Model { ...m, phase: Asking, notice: "", word: "", before: "", spaced: false }, [Ask]) },
     _ => (m, []),
   };
 }
 
 function stopped(m: Model): (Model, Effect[]) {
-  return match (m.phase) {
+  return match m.phase {
     Listening => (Model { ...m, phase: Stopping, text: m.text.stop() }, [Stop]),
     Asking => (reset(m), []),
     _ => (m, []),
@@ -741,25 +744,25 @@ function cancelled(m: Model): (Model, Effect[]) {
 }
 
 function heard(m: Model, h: recognizer.Heard): (Model, Effect[]) {
-  match (m.phase) {
+  match m.phase {
     Listening => {},
     Stopping => {},
     _ => {
       return (m, []);
     }
   }
-  match (h) {
+  match h {
     recognizer.Partial(words) => {
       let (t, es) = m.text.partial(words);
       return (Model { ...m, text: t }, edits(es));
     },
     recognizer.Final(words) => {
       let (t, es) = m.text.final(words);
-      if (t.listening) {
+      if t.listening {
         return (Model { ...m, text: t, said: m.said || words.len() > 0 }, edits(es));
       }
       // The command to stop ends a dictation that the person did not stop.
-      if (!m.text.closing) {
+      if !m.text.closing {
         return (spoken_end(m, t), edits(es).append(Cancel));
       }
       return (spoken_end(m, t), edits(es));
@@ -773,10 +776,10 @@ function heard(m: Model, h: recognizer.Heard): (Model, Effect[]) {
 
 // The detector found the end of the speech, or found no speech.
 function speech(m: Model, e: endpoint.Event): (Model, Effect[]) {
-  if (!m.listening()) {
+  if !m.listening() {
     return (m, []);
   }
-  return match (e) {
+  return match e {
     endpoint.Started => (m, []),
     endpoint.Ended => stopped(m),
     endpoint.Silent => heard(m, recognizer.Failed(NO_SPEECH)),
@@ -786,12 +789,12 @@ function speech(m: Model, e: endpoint.Event): (Model, Effect[]) {
 // The recognizer heard no more speech. The dictation ends with the words
 // that it has. With no words, the strip tells that.
 function quiet(m: Model): (Model, Effect[]) {
-  return heard(m, recognizer.Failed(if (m.said) { "" } else { NO_SPEECH }));
+  return heard(m, recognizer.Failed(if m.said { "" } else { NO_SPEECH }));
 }
 
 // The keys show no more: a dictation ends, and the new editor gets no edit.
 function hidden(m: Model): (Model, Effect[]) {
-  if (!m.dictating()) {
+  if !m.dictating() {
     return (Model { ...m, text: transcript.idle(), checks: [] }, []);
   }
   return (reset(m), [Cancel]);
@@ -807,7 +810,7 @@ pub function sentences(input_type: i32): bool {
 pub function secret(input_type: i32): bool {
   let class = input_type & 15;
   let variation = input_type & 4080;
-  if (class == 1) {
+  if class == 1 {
     return variation == 128 || variation == 144 || variation == 224;
   }
   return class == 2 && variation == 16;
@@ -816,11 +819,11 @@ pub function secret(input_type: i32): bool {
 // The keys show for an editor. A dictation does not go on in a new
 // editor, and a new editor starts with the keys for letters.
 function shown(m: Model, is_secret: bool, fresh: bool, action: i32): (Model, Effect[]) {
-  if (fresh && m.dictating()) {
+  if fresh && m.dictating() {
     let (ended, effects) = hidden(m);
     return (Model { ...ended, secret: is_secret, action: action }, effects);
   }
-  if (fresh) {
+  if fresh {
     return (Model { ...m, text: transcript.idle(), checks: [], secret: is_secret, action: action, word: "", before: "", spaced: false, gap: false, shift: false, lock: false, signs: false, others: false, faces: -1, pasting: false, menu: false, finding: false, query: "" }, []);
   }
   return (Model { ...m, secret: is_secret, action: action }, []);
@@ -839,14 +842,14 @@ function part(b: [u8], from: i32, to: i32): string {
 // sentence, and "" when the text does not tell it.
 function previous(b: [u8], i: i32): (string, i32) {
   let j = i;
-  while (j > 0 && (b[j - 1] == 32u8 || b[j - 1] == 44u8)) {
+  while j > 0 && (b[j - 1] == 32u8 || b[j - 1] == 44u8) {
     j -= 1;
   }
-  if (j == 0 || b[j - 1] == 46u8 || b[j - 1] == 33u8 || b[j - 1] == 63u8 || b[j - 1] == 10u8) {
+  if j == 0 || b[j - 1] == 46u8 || b[j - 1] == 33u8 || b[j - 1] == 63u8 || b[j - 1] == 10u8 {
     return ("^", 0);
   }
   let k = language.word_start(b, j);
-  if (k == j || j == i) {
+  if k == j || j == i {
     return ("", 0);
   }
   return (part(b, k, j).to_lower(), k);
@@ -859,18 +862,18 @@ pub function context(text: string): (string, string) {
   let i = language.word_start(b, b.len());
   let word = part(b, i, b.len());
   let (last, at) = previous(b, i);
-  if (last == "" || last == "^") {
+  if last == "" || last == "^" {
     return (word, last);
   }
   let (first, _) = previous(b, at);
-  return (word, if (first == "") { last } else { first + " " + last });
+  return (word, if first == "" { last } else { first + " " + last });
 }
 
 // The state that does not keep the change that Delete or a suggestion
 // takes back, when the last answer `text` of the editor does not end with
 // the text of that change.
 function current(m: Model, text: string): Model {
-  if (m.asked > 0 || m.undo_len == 0 && m.swiped == 0 || text.ends_with(m.tail)) {
+  if m.asked > 0 || m.undo_len == 0 && m.swiped == 0 || text.ends_with(m.tail) {
     return m;
   }
   return Model { ...m, alts: [], swiped: 0, undo: "", undo_len: 0 };
@@ -886,8 +889,8 @@ function looked(seen: Model, text: string): (Model, Effect[]) {
   let b = text.as_bytes();
   let n = b.len();
   let gap = n >= 2 && b[n - 1] == 32u8 && language.letter_start(b, n - 1) < n - 1;
-  let at = Model { ...m, word: word, before: before, gap: m.gap && gap, spaced: m.spaced && gap, sum: maths.result(text), last: tail(text), owed: if (m.asked > 0) { m.owed } else { 0 } };
-  if (m.owed > 0 && at.last > 0 && m.asked == 0) {
+  let at = Model { ...m, word: word, before: before, gap: m.gap && gap, spaced: m.spaced && gap, sum: maths.result(text), last: tail(text), owed: if m.asked > 0 { m.owed } else { 0 } };
+  if m.owed > 0 && at.last > 0 && m.asked == 0 {
     let (next, effects) = back(at);
     return (Model { ...next, owed: m.owed - 1 }, effects.append(Look));
   }
@@ -904,7 +907,7 @@ function looked(seen: Model, text: string): (Model, Effect[]) {
 // cursor, and ends when its text is not before the cursor.
 pub function update(m: Model, msg: Msg): (Model, Effect[]) {
   let (next, effects) = changed(m, msg);
-  let out = if (looks(msg) && !next.dictating() && !next.secret) { effects.append(Look) } else { effects };
+  let out = if looks(msg) && !next.dictating() && !next.secret { effects.append(Look) } else { effects };
   return (Model { ...next, asked: next.asked + looks_in(out), stale: stale_after(next.stale, out) }, out);
 }
 
@@ -913,7 +916,7 @@ pub function update(m: Model, msg: Msg): (Model, Effect[]) {
 function stale_after(stale: bool, effects: Effect[]): bool {
   let at = stale;
   for e in effects {
-    at = match (e) {
+    at = match e {
       Look => false,
       Edit(_) => true,
       _ => at,
@@ -924,7 +927,7 @@ function stale_after(stale: bool, effects: Effect[]): bool {
 
 // True for a message that can change the text before the cursor.
 function looks(msg: Msg): bool {
-  return match (msg) {
+  return match msg {
     Pressed(_) => true,
     Picked(_) => true,
     Swiped(_) => true,
@@ -941,7 +944,7 @@ function looks(msg: Msg): bool {
 function looks_in(effects: Effect[]): i32 {
   let n = 0;
   for e in effects {
-    n += match (e) {
+    n += match e {
       Look => 1,
       _ => 0,
     };
@@ -950,9 +953,9 @@ function looks_in(effects: Effect[]): i32 {
 }
 
 function changed(m: Model, msg: Msg): (Model, Effect[]) {
-  return match (msg) {
+  return match msg {
     Pressed(key) => pressed(m, key),
-    Before(text) => match (m.phase) {
+    Before(text) => match m.phase {
       Asking => (Model { ...m, phase: Listening, checks: [], stale: false, held: false, text: transcript.begin(text, m.prefs.spoken) }, [Listen]),
       _ => seen(m, text),
     },
@@ -960,15 +963,15 @@ function changed(m: Model, msg: Msg): (Model, Effect[]) {
     Checked(text) => checked(m, text),
     Speech(e) => speech(m, e),
     Quiet => quiet(m),
-    Level(n) => (Model { ...m, level: if (m.listening()) { n } else { 0 } }, []),
+    Level(n) => (Model { ...m, level: if m.listening() { n } else { 0 } }, []),
     Shown(is_secret, fresh, action, caps) => {
       let (next, effects) = shown(m, is_secret, fresh, action);
       return (Model { ...next, caps: caps }, effects);
     },
     Prefs(p, height_dp) => (Model { ...m, prefs: p, height_dp: height_dp }, []),
-    Picked(text) => if (m.faces >= 0 && !m.dictating()) { offered(m, text) } else { picked(m, text) },
+    Picked(text) => if m.faces >= 0 && !m.dictating() { offered(m, text) } else { picked(m, text) },
     // A swipe during a search gives its best word to the search.
-    Swiped(words) => if (!m.searching()) { swiped(m, words) } else if (words.len() == 0) { (m, []) } else { (Model { ...m, query: m.query + words[0].to_lower() }, []) },
+    Swiped(words) => if !m.searching() { swiped(m, words) } else if words.len() == 0 { (m, []) } else { (Model { ...m, query: m.query + words[0].to_lower() }, []) },
     Corrects(fix) => (Model { ...m, fix: fix }, []),
     Copied(text) => copied(m, text),
     Kept(texts) => (Model { ...m, kept: texts }, []),
@@ -976,7 +979,7 @@ function changed(m: Model, msg: Msg): (Model, Effect[]) {
     Expired => (Model { ...m, clips: [], offer: false, pasting: false }, []),
     Slid(n) => slid(m, n, Step(n)),
     Lined(n) => slid(m, n, Line(n)),
-    Moved => (m, if (m.writing()) { [Look] } else { [] }),
+    Moved => (m, if m.writing() { [Look] } else { [] }),
     Back => back(m),
     Forgot(word) => (Model { ...m, notice: FORGOT + word.to_upper(), alts: [], swiped: 0 }, []),
     Noticed(line) => (Model { ...m, notice: line, menu: false }, []),

@@ -23,10 +23,10 @@ function new_host(view_only: bool): host.Host {
 
 // A short text for an encoded message, for the comparisons of the tests.
 function name(message: [u8]): string {
-  return match (protocol.decode(message)) {
+  return match protocol.decode(message) {
     Ok(protocol.Hello(_)) => "Hello",
     Ok(protocol.Stream(_)) => "Stream",
-    Ok(protocol.Frame(f, _)) => "Frame" + f.sequence.to_string() + (if ((f.flags & protocol.FRAME_KEY) != 0u8) { "k" } else { "" }),
+    Ok(protocol.Frame(f, _)) => "Frame" + f.sequence.to_string() + (if (f.flags & protocol.FRAME_KEY) != 0u8 { "k" } else { "" }),
     Ok(protocol.KeyframeRequest) => "KeyframeRequest",
     Ok(protocol.Pong(n)) => "Pong" + n.to_string(),
     Ok(protocol.Error(code)) => "Error" + code.to_string(),
@@ -84,7 +84,7 @@ function test_pictures_arrive(): test.TestOutcome {
     sent += name(message) + " ";
     let (v1, replies) = v.receive(message);
     v = v1;
-    if (replies.len() != 0 || !shows(v, n)) {
+    if replies.len() != 0 || !shows(v, n) {
       return test.fail("picture " + n.to_string());
     }
   }
@@ -100,7 +100,7 @@ function test_a_lost_frame_is_recovered(): test.TestOutcome {
     let (h1, message) = frame_of(h, n);
     h = h1;
     log += name(message) + ":";
-    if (n == 2) {
+    if n == 2 {
       log += "lost ";
       continue;
     }
@@ -108,7 +108,7 @@ function test_a_lost_frame_is_recovered(): test.TestOutcome {
     v = v1;
     log += names(replies);
     // The request arrives at the host after one more frame left the host.
-    if (n == 4) {
+    if n == 4 {
       let (h2, _) = h.receive(protocol.encode(protocol.KeyframeRequest));
       h = h2;
     }
@@ -121,9 +121,9 @@ function test_a_lost_frame_is_recovered(): test.TestOutcome {
 function inputs(list: [host.Input]): string {
   let out = "";
   for i in list {
-    out += match (i) {
-      host.Key(k) => "key" + k.usage.to_string() + (if (k.down) { "down" } else { "up" }),
-      host.Pointer(p) => "button" + p.button.to_string() + (if (p.kind == protocol.POINTER_UP) { "up" } else { "other" }),
+    out += match i {
+      host.Key(k) => "key" + k.usage.to_string() + (if k.down { "down" } else { "up" }),
+      host.Pointer(p) => "button" + p.button.to_string() + (if p.kind == protocol.POINTER_UP { "up" } else { "other" }),
       host.Text(t) => "text" + t.len().to_string(),
     }
       + " ";
@@ -205,7 +205,7 @@ function test_the_host_refuses_what_is_not_valid(): test.TestOutcome {
   ];
   let want: string[] = ["Error2 false", "Error1 false", "Error5 false", "Error2 false", "Error2 false", "Error2 false", "Error2 false", "Error2 false", "Error2 false"];
   for k in 0..want.len() {
-    if (got[k] != want[k]) {
+    if got[k] != want[k] {
       return test.fail("case " + k.to_string() + ": " + got[k]);
     }
   }
@@ -237,7 +237,7 @@ function test_the_viewer_refuses_what_is_not_valid(): test.TestOutcome {
   ];
   let want: string[] = ["Error2 true", "Error2 true", "Error2 true", "Error5 true", "Error2 true", "Error2 true", "Error2 true"];
   for k in 0..want.len() {
-    if (got[k] != want[k]) {
+    if got[k] != want[k] {
       return test.fail("case " + k.to_string() + ": " + got[k]);
     }
   }

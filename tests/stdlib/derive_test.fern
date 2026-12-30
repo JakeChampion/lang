@@ -17,7 +17,7 @@ enum Shape { Circle(i32), Square(i32), Empty }
 function test_eq_reflexive(): test.TestOutcome {
   let a = Point { x: 3, y: 7 };
   let b = Point { x: 3, y: 7 };
-  if (a.eq(b)) {
+  if a.eq(b) {
     return test.pass();
   }
   return test.fail("equal points should be eq");
@@ -26,7 +26,7 @@ function test_eq_reflexive(): test.TestOutcome {
 function test_eq_distinguishes(): test.TestOutcome {
   let a = Point { x: 3, y: 7 };
   let c = Point { x: 3, y: 9 };
-  if (!a.eq(c)) {
+  if !a.eq(c) {
     return test.pass();
   }
   return test.fail("differing points should not be eq");
@@ -45,17 +45,17 @@ function test_display_nested(): test.TestOutcome {
 function test_eq_nested(): test.TestOutcome {
   let p = Outer { a: Inner { n: 5 }, tag: "hi" };
   let q = Outer { a: Inner { n: 5 }, tag: "hi" };
-  if (p.eq(q)) {
+  if p.eq(q) {
     return test.pass();
   }
   return test.fail("nested equal structs should be eq");
 }
 
 function sign(n: i32): string {
-  if (n < 0) {
+  if n < 0 {
     return "lt";
   }
-  if (n > 0) {
+  if n > 0 {
     return "gt";
   }
   return "eq";
@@ -91,7 +91,7 @@ function test_enum_display_unit(): test.TestOutcome {
 
 function test_enum_eq_same_variant(): test.TestOutcome {
   let a = Circle(5);
-  if (a.eq(Circle(5))) {
+  if a.eq(Circle(5)) {
     return test.pass();
   }
   return test.fail("same variant + payload should be eq");
@@ -100,7 +100,7 @@ function test_enum_eq_same_variant(): test.TestOutcome {
 function test_enum_eq_diff_variant(): test.TestOutcome {
   let a = Circle(5);
   let b = Square(5);
-  if (!a.eq(b)) {
+  if !a.eq(b) {
     return test.pass();
   }
   return test.fail("different variants should not be eq");
@@ -109,7 +109,7 @@ function test_enum_eq_diff_variant(): test.TestOutcome {
 function test_enum_eq_diff_payload(): test.TestOutcome {
   let a = Circle(5);
   let c = Circle(6);
-  if (!a.eq(c)) {
+  if !a.eq(c) {
     return test.pass();
   }
   return test.fail("same variant, differing payload should not be eq");
@@ -121,7 +121,7 @@ function test_enum_ord_within_variant(): test.TestOutcome {
 
 function test_enum_ord_across_variants(): test.TestOutcome {
   let lt = test.assert_eq(sign(Circle(9).cmp(Square(0))), "lt");
-  match (lt) {
+  match lt {
     Fail(_) => {
       return lt;
     },
@@ -133,14 +133,14 @@ function test_enum_ord_across_variants(): test.TestOutcome {
 function test_hash_law(): test.TestOutcome {
   let a = Point { x: 3, y: 7 };
   let b = Point { x: 3, y: 7 };
-  if (a.hash() == b.hash()) {
+  if a.hash() == b.hash() {
     return test.pass();
   }
   return test.fail("equal points should hash equal");
 }
 
 function test_enum_hash_law(): test.TestOutcome {
-  if (Circle(5).hash() == Circle(5).hash()) {
+  if Circle(5).hash() == Circle(5).hash() {
     return test.pass();
   }
   return test.fail("same variant + payload should hash equal");
@@ -166,7 +166,7 @@ function test_json_array_struct(): test.TestOutcome {
 
 function test_json_array_scalar(): test.TestOutcome {
   let ns: i32[] = [10, 20, 30];
-  if (ns.to_json() != "[10,20,30]") {
+  if ns.to_json() != "[10,20,30]" {
     return test.fail("i32 array: " + ns.to_json());
   }
   let empty: i32[] = [];

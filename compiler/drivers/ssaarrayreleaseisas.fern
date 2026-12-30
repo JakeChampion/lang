@@ -4,7 +4,7 @@ import "../ssainlineuniqueisa" as registers;
 import "std/string";
 
 function require(ok: bool, group: string): () {
-  if (!ok) {
+  if !ok {
     print("array-release instruction controls failed: " + group);
     exit(180);
   }
@@ -41,7 +41,7 @@ function symbols(): () {
 }
 
 function immediate_store(reg: string, i: i32, w: i32, n: i32): () {
-  let name = if (w == 32) { "movl" } else { "movq" };
+  let name = if w == 32 { "movl" } else { "movq" };
   let line = name + " $" + n.to_string() + ", -2147483648(" + reg + ")";
   let op = sample(line);
   require(op.kind == 22 && op.width == w && op.immediate == n && op.base == i && op.index == -1 && op.offset == -2147483648, line);
@@ -65,7 +65,7 @@ function immediate_stores(): () {
 function scaled_index(reg: string, i: i32, scale: i32): () {
   let line = "leaq -2147483648(," + reg + "," + scale.to_string() + "), " + reg;
   let op = sample(line);
-  if (i == 4) {
+  if i == 4 {
     require(op.kind == 0, "SP index");
   } else {
     require(op.kind == 15 && op.width == 64 && op.base == -1 && op.index == i && op.destination == i && op.scale == scale && op.offset == -2147483648, line);
@@ -125,7 +125,7 @@ function boundaries(): () {
 }
 
 function actual_branch(op: isa.Op, p: isa.ArrayProgram, body: text.Body, i: i32): () {
-  if (op.kind == 17) {
+  if op.kind == 17 {
     require(op.target >= 0 && op.target < p.ops.len() && p.ops[op.target].kind == 1, "actual branch " + i.to_string());
     require(body.lines[i].ends_with(body.lines[op.target].split(":")[0]), "actual target " + i.to_string());
   }

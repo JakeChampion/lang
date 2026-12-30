@@ -38,7 +38,7 @@ function leaves(step: string, ty: string): Value {
 
 // The code of the definite error of v.
 pub function error_code(v: Value): string {
-  if (v.code.len() > 0) {
+  if v.code.len() > 0 {
     return v.code;
   }
   return "E093";
@@ -48,7 +48,7 @@ const DEFERRED: string = "reads a const that did not fold";
 
 // The value later initializers read for a const: an error defers them as well.
 pub function held(v: Value): Value {
-  if (v.error.len() > 0) {
+  if v.error.len() > 0 {
     return fail(DEFERRED);
   }
   return v;
@@ -59,7 +59,7 @@ pub function reads_deferred(v: Value): bool {
 }
 
 function first_error(a: Value, b: Value): Value {
-  if (a.error.len() > 0 && (a.definite || !b.definite)) {
+  if a.error.len() > 0 && (a.definite || !b.definite) {
     return a;
   }
   return b;
@@ -67,13 +67,13 @@ function first_error(a: Value, b: Value): Value {
 
 function number(v: i64, ty: string): Value {
   let n = v;
-  if (ty == "i32") {
+  if ty == "i32" {
     n = (v as i32) as i64;
   }
-  if (ty == "u32") {
+  if ty == "u32" {
     n = (v as u32) as i64;
   }
-  if (ty == "u8") {
+  if ty == "u8" {
     n = (v as u8) as i64;
   }
   return Value { ...empty(), data: IntValue(n) };
@@ -97,13 +97,13 @@ const I64_MAX: i64 = 9223372036854775807;
 
 // The bits of a declared integer type of a known width, or 0.
 function width_bits(ty: string): i64 {
-  if (ty == "u8") {
+  if ty == "u8" {
     return 8;
   }
-  if (ty == "i32" || ty == "u32") {
+  if ty == "i32" || ty == "u32" {
     return 32;
   }
-  if (ty == "i64" || ty == "u64") {
+  if ty == "i64" || ty == "u64" {
     return 64;
   }
   return 0;
@@ -111,13 +111,13 @@ function width_bits(ty: string): i64 {
 
 // True when the type holds v. A value of 64 bits is its bit pattern.
 function holds(v: i64, ty: string): bool {
-  if (ty == "u8") {
+  if ty == "u8" {
     return v >= 0 && v <= 255;
   }
-  if (ty == "i32") {
+  if ty == "i32" {
     return v >= -2147483648i64 && v <= 2147483647i64;
   }
-  if (ty == "u32") {
+  if ty == "u32" {
     return v >= 0 && v <= 4294967295i64;
   }
   return true;
@@ -125,7 +125,7 @@ function holds(v: i64, ty: string): bool {
 
 // An operand of the type, as the diagnostic shows it.
 function shown(v: i64, ty: string): string {
-  if (ty == "u64") {
+  if ty == "u64" {
     return (v as u64).to_string();
   }
   return util.i64_to_string(v);
@@ -135,16 +135,16 @@ function shown(v: i64, ty: string): string {
 // values of the type is outside the type. The operands of a narrow type are
 // in the type, so their result does not wrap in 64 bits.
 function step_leaves(op: string, a: i64, b: i64, ty: string): bool {
-  if (ty == "u64") {
+  if ty == "u64" {
     return u64_step_leaves(op, a, b);
   }
-  if (ty == "i64") {
+  if ty == "i64" {
     return i64_step_leaves(op, a, b);
   }
-  if (ty == "u32" && op == "*") {
+  if ty == "u32" && op == "*" {
     return a as u64 * (b as u64) > 4294967295u64;
   }
-  return match (op) {
+  return match op {
     "+" => !holds(a + b, ty),
     "-" => !holds(a - b, ty),
     "*" => !holds(a * b, ty),
@@ -155,7 +155,7 @@ function step_leaves(op: string, a: i64, b: i64, ty: string): bool {
 }
 
 function u64_step_leaves(op: string, a: i64, b: i64): bool {
-  return match (op) {
+  return match op {
     "+" => (a + b) as u64 < a as u64,
     "-" => a as u64 < b as u64,
     "*" => a != 0 && (a * b) as u64 / (a as u64) != b as u64,
@@ -165,7 +165,7 @@ function u64_step_leaves(op: string, a: i64, b: i64): bool {
 }
 
 function i64_step_leaves(op: string, a: i64, b: i64): bool {
-  return match (op) {
+  return match op {
     "+" => i64_add_leaves(a, b),
     "-" => i64_sub_leaves(a, b),
     "*" => i64_mul_leaves(a, b),
@@ -184,7 +184,7 @@ function i64_sub_leaves(a: i64, b: i64): bool {
 }
 
 function i64_mul_leaves(a: i64, b: i64): bool {
-  if (a == 0 || b == 0) {
+  if a == 0 || b == 0 {
     return false;
   }
   return a == -1i64 && b == I64_MIN || b == -1i64 && a == I64_MIN || a * b / b != a;
@@ -198,13 +198,13 @@ function shift_out_of_range(op: string, b: i64, bits: i64): bool {
 
 function checked_step(op: string, a: i64, b: i64, ty: string): Option[Value] {
   let bits = width_bits(ty);
-  if (bits == 0 || !holds(a, ty) || !holds(b, ty)) {
+  if bits == 0 || !holds(a, ty) || !holds(b, ty) {
     return None;
   }
-  if (shift_out_of_range(op, b, bits)) {
+  if shift_out_of_range(op, b, bits) {
     return Some(Value { ...refuse("shift count " + util.i64_to_string(b) + " is not less than the " + util.i64_to_string(bits) + " bits of " + ty), code: "E047" });
   }
-  if (op == "/" && b == 0 || !step_leaves(op, a, b, ty)) {
+  if op == "/" && b == 0 || !step_leaves(op, a, b, ty) {
     return None;
   }
   return Some(leaves(shown(a, ty) + " " + op + " " + shown(b, ty), ty));
@@ -214,67 +214,67 @@ function integer_binary(op: string, a: i64, b: i64, ty: string): Value {
   if let Some(refused) = checked_step(op, a, b, ty) {
     return refused;
   }
-  if (op == "+") {
+  if op == "+" {
     return number(a + b, ty);
   }
-  if (op == "-") {
+  if op == "-" {
     return number(a - b, ty);
   }
-  if (op == "*") {
+  if op == "*" {
     return number(a * b, ty);
   }
-  if (op == "/" || op == "%") {
+  if op == "/" || op == "%" {
     return divide(op, a, b, ty);
   }
   return bitwise(op, a, b, ty);
 }
 
 function divide(op: string, a: i64, b: i64, ty: string): Value {
-  if (b == 0) {
-    if (op == "/") {
+  if b == 0 {
+    if op == "/" {
       return refuse("division by zero in constant expression");
     }
     return refuse("modulo by zero in constant expression");
   }
-  if (unsigned(ty)) {
-    if (op == "/") {
+  if unsigned(ty) {
+    if op == "/" {
       return number((a as u64 / (b as u64)) as i64, ty);
     }
     return number((a as u64 % (b as u64)) as i64, ty);
   }
   // Hardware signed division traps on MIN / -1; Fern constant arithmetic wraps.
-  if (a == I64_MIN && b == -1i64) {
-    if (op == "/") {
+  if a == I64_MIN && b == -1i64 {
+    if op == "/" {
       return number(a, ty);
     }
     return number(0, ty);
   }
-  if (op == "/") {
+  if op == "/" {
     return number(a / b, ty);
   }
   return number(a % b, ty);
 }
 
 function bitwise(op: string, a: i64, b: i64, ty: string): Value {
-  if (op == "&") {
+  if op == "&" {
     return number(a & b, ty);
   }
-  if (op == "|") {
+  if op == "|" {
     return number(a | b, ty);
   }
-  if (op == "^") {
+  if op == "^" {
     return number(a ^ b, ty);
   }
   let mask: i64 = 63;
-  if (ty == "i32" || ty == "u32" || ty == "u8") {
+  if ty == "i32" || ty == "u32" || ty == "u8" {
     mask = 31;
   }
   let shift = b & mask;
-  if (op == "<<") {
+  if op == "<<" {
     return number(a << shift, ty);
   }
-  if (op == ">>") {
-    if (unsigned(ty)) {
+  if op == ">>" {
+    if unsigned(ty) {
       return number((a as u64 >> shift as u64) as i64, ty);
     }
     return number(a >> shift, ty);
@@ -283,16 +283,16 @@ function bitwise(op: string, a: i64, b: i64, ty: string): Value {
 }
 
 function integer_compare(op: string, a: i64, b: i64, ty: string): Value {
-  if (op == "==") {
+  if op == "==" {
     return logical(a == b);
   }
-  if (op == "!=") {
+  if op == "!=" {
     return logical(a != b);
   }
-  if (unsigned(ty)) {
+  if unsigned(ty) {
     return unsigned_compare(op, a as u64, b as u64);
   }
-  return match (op) {
+  return match op {
     "<" => logical(a < b),
     "<=" => logical(a <= b),
     ">" => logical(a > b),
@@ -302,7 +302,7 @@ function integer_compare(op: string, a: i64, b: i64, ty: string): Value {
 }
 
 function unsigned_compare(op: string, a: u64, b: u64): Value {
-  return match (op) {
+  return match op {
     "<" => logical(a < b),
     "<=" => logical(a <= b),
     ">" => logical(a > b),
@@ -312,7 +312,7 @@ function unsigned_compare(op: string, a: u64, b: u64): Value {
 }
 
 function float_binary(op: string, a: f64, b: f64): Value {
-  return match (op) {
+  return match op {
     "+" => floating(a + b),
     "-" => floating(a - b),
     "*" => floating(a * b),
@@ -322,7 +322,7 @@ function float_binary(op: string, a: f64, b: f64): Value {
 }
 
 function float_compare(op: string, a: f64, b: f64): Value {
-  return match (op) {
+  return match op {
     "==" => logical(a == b),
     "!=" => logical(a != b),
     "<" => logical(a < b),
@@ -334,7 +334,7 @@ function float_compare(op: string, a: f64, b: f64): Value {
 }
 
 function bool_binary(op: string, a: bool, b: bool): Value {
-  return match (op) {
+  return match op {
     "&&" => logical(a && b),
     "||" => logical(a || b),
     "==" => logical(a == b),
@@ -353,14 +353,14 @@ pub const MAX_CONST_STRING: i32 = 1048576;
 pub const MAX_CONST_ELEMENTS: i32 = 1048576;
 
 function joined(a: string, b: string): Value {
-  if (a.len() + b.len() > MAX_CONST_STRING) {
+  if a.len() + b.len() > MAX_CONST_STRING {
     return refuse("string of more than " + util.i32_to_string(MAX_CONST_STRING) + " bytes in constant expression");
   }
   return Value { ...empty(), data: StringValue(a + b) };
 }
 
 function string_binary(op: string, a: string, b: string): Value {
-  return match (op) {
+  return match op {
     "+" => joined(a, b),
     "==" => logical(a == b),
     "!=" => logical(a != b),
@@ -373,14 +373,14 @@ function string_binary(op: string, a: string, b: string): Value {
 }
 
 function binary(op: string, a: Value, b: Value, ty: string): Value {
-  if (a.error.len() > 0 || b.error.len() > 0) {
+  if a.error.len() > 0 || b.error.len() > 0 {
     return first_error(a, b);
   }
   return binary_values(op, a.data, b.data, ty);
 }
 
 function binary_values(op: string, left: Scalar, right: Scalar, ty: string): Value {
-  match (left) {
+  match left {
     StringValue(s) => {
       if let StringValue(t) = right {
         return string_binary(op, s, t);
@@ -413,30 +413,30 @@ function binary_values(op: string, left: Scalar, right: Scalar, ty: string): Val
 
 // The E047 of a negation that leaves the declared type, or None.
 function checked_negate(v: Value, ty: string): Option[Value] {
-  if (v.error.len() > 0 || width_bits(ty) == 0) {
+  if v.error.len() > 0 || width_bits(ty) == 0 {
     return None;
   }
   let IntValue(n) = v.data else {
     return None;
   };
   let out = !holds(n, ty) || !holds(-n, ty);
-  if (ty == "u64") {
+  if ty == "u64" {
     out = n != 0;
   }
-  if (ty == "i64") {
+  if ty == "i64" {
     out = n == I64_MIN;
   }
-  if (!out || !holds(n, ty)) {
+  if !out || !holds(n, ty) {
     return None;
   }
   return Some(leaves("-(" + shown(n, ty) + ")", ty));
 }
 
 function unary(op: string, v: Value, ty: string): Value {
-  if (v.error.len() > 0) {
+  if v.error.len() > 0 {
     return v;
   }
-  if (op == "-") {
+  if op == "-" {
     if let IntValue(n) = v.data {
       return number(-n, ty);
     }
@@ -445,13 +445,13 @@ function unary(op: string, v: Value, ty: string): Value {
     }
     return fail("unary `-` requires a number or float operand");
   }
-  if (op == "!") {
+  if op == "!" {
     if let BoolValue(b) = v.data {
       return logical(!b);
     }
     return fail("unary `!` requires a boolean operand");
   }
-  if (op == "~") {
+  if op == "~" {
     if let IntValue(n) = v.data {
       return number(n ^ -1i64, ty);
     }
@@ -464,23 +464,23 @@ function elements(elems: ast.Expr[], ty: typeref.TypeRef, names: string[], value
   let out = empty();
   let total = 0;
   let each = typeref.parse_type_ref("");
-  if (!tuple && ty.array_depth > 0) {
+  if !tuple && ty.array_depth > 0 {
     each = typeref.TypeRef { ...ty, array_depth: ty.array_depth - 1 };
   }
   for i in 0..elems.len() {
     let elem = each;
-    if (tuple && ty.is_tuple && i < ty.args.len()) {
+    if tuple && ty.is_tuple && i < ty.args.len() {
       elem = ty.args[i];
     }
     let v = evaluate(elems[i], elem, names, values);
-    if (v.error.len() == 0 && elem.array_depth == 0 && !elem.is_tuple) {
+    if v.error.len() == 0 && elem.array_depth == 0 && !elem.is_tuple {
       v = settle(v, elem.base);
     }
-    if (v.error.len() > 0) {
+    if v.error.len() > 0 {
       out = first_error(out, v);
     }
     total += v.size;
-    if (total > MAX_CONST_ELEMENTS) {
+    if total > MAX_CONST_ELEMENTS {
       return refuse("aggregate of more than " + util.i32_to_string(MAX_CONST_ELEMENTS) + " elements in constant expression");
     }
   }
@@ -490,7 +490,7 @@ function elements(elems: ast.Expr[], ty: typeref.TypeRef, names: string[], value
 function evaluate_unary(u: ast.ExprUnary, ty: typeref.TypeRef, names: string[], values: Value[], width: string): Value {
   let operand = evaluate(u.operand, ty, names, values);
   // The literal range rule judges a negated literal.
-  if (u.op == "-" && !is_number(u.operand)) {
+  if u.op == "-" && !is_number(u.operand) {
     if let Some(refused) = checked_negate(operand, width) {
       return refused;
     }
@@ -500,7 +500,7 @@ function evaluate_unary(u: ast.ExprUnary, ty: typeref.TypeRef, names: string[], 
 
 pub function evaluate(e: ast.Expr, ty: typeref.TypeRef, names: string[], values: Value[]): Value {
   let width = scalar_width(ty);
-  match (e) {
+  match e {
     ast.ExprNumber(n) => {
       return literal_number(n);
     },
@@ -542,17 +542,17 @@ function is_number(e: ast.Expr): bool {
 }
 
 pub function settle(v: Value, ty: string): Value {
-  if (v.error.len() > 0) {
+  if v.error.len() > 0 {
     return v;
   }
   if let IntValue(n) = v.data {
-    if (ty == "f32" || ty == "f64") {
+    if ty == "f32" || ty == "f64" {
       return fail("declared type " + ty + " does not match initialiser type i32");
     }
     return number(n, ty);
   }
   if let FloatValue(n) = v.data {
-    if (integer_type(ty)) {
+    if integer_type(ty) {
       return fail("declared type " + ty + " does not match initialiser type f64");
     }
   }
@@ -563,7 +563,7 @@ pub function settle(v: Value, ty: string): Value {
 // value that the type does not hold is E047, as it is at the read.
 pub function settle_folded(v: Value, ty: string): Value {
   if let IntValue(n) = v.data {
-    if (v.error.len() == 0 && integer_type(ty) && !holds(n, ty)) {
+    if v.error.len() == 0 && integer_type(ty) && !holds(n, ty) {
       return Value { ...refuse("literal " + util.i64_to_string(n) + " does not fit in " + ty), code: "E047" };
     }
   }
@@ -576,17 +576,17 @@ function integer_type(ty: string): bool {
 
 function scalar_width(ty: typeref.TypeRef): string {
   let width = "";
-  if (ty.array_depth == 0 && !ty.is_tuple) {
+  if ty.array_depth == 0 && !ty.is_tuple {
     width = ty.base;
   }
   return width;
 }
 
 function literal_number(n: ast.ExprNumber): Value {
-  if (ast.float_settled_int(n)) {
+  if ast.float_settled_int(n) {
     return floating((util.lit_to_i64(n.text) as u64) as f64);
   }
-  if (n.is_float) {
+  if n.is_float {
     // The oracle retains f64 precision while it evaluates constant expressions.
     return floating(f64_from_bits(n.bits));
   }
@@ -596,7 +596,7 @@ function literal_number(n: ast.ExprNumber): Value {
 
 function earlier_value(name: string, names: string[], values: Value[]): Value {
   let i = util.index_of_str(names, name);
-  if (i >= 0) {
+  if i >= 0 {
     return values[i];
   }
   return refuse("\"" + name + "\" is not a constant (must reference an earlier `const` declaration)");
@@ -615,7 +615,7 @@ function evaluate_binary(b: ast.ExprBinary, ty: typeref.TypeRef, names: string[]
 
 // An integer-literal operand of a float is a float, as the checker settles it.
 function beside_float(e: ast.Expr, v: Value, names: string[], values: Value[]): Value {
-  if (ast.is_unsettled_int_literal(e)) {
+  if ast.is_unsettled_int_literal(e) {
     return evaluate(settle.settle_to_name(e, "f64"), typeref.parse_type_ref("f64"), names, values);
   }
   return v;

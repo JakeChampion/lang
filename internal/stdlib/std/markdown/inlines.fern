@@ -287,7 +287,7 @@ pub function tables(): Tables {
   let hex = "0123456789ABCDEF";
   let href = __alloc_u8(256 * 8);
   for c in 0..256 {
-    if (href_safe(c)) {
+    if href_safe(c) {
       href = href.with(c * 8, 1 as u8).with(c * 8 + 1, c as u8);
     } else {
       href = href.with(c * 8, 3 as u8).with(c * 8 + 1, b'%').with(c * 8 + 2, hex[c / 16]).with(c * 8 + 3, hex[c % 16]);
@@ -312,21 +312,21 @@ pub function work(opt: i32): Work {
 
 // Writes `s[a:b]` with `"`, `&`, `<` and `>` escaped.
 pub function escape(out: usize, s: u8[], a: i32, b: i32, t: Tables): () {
-  if (b > a) {
+  if b > a {
     buf_push_bytes_expanded(out, s[a:b], t.esc);
   }
 }
 
 // The text with each backslash escape replaced by the character it escapes.
 pub function unescape(s: [u8]): u8[] {
-  if (__memchr_bytes(s, 92, 0) < 0) {
+  if __memchr_bytes(s, 92, 0) < 0 {
     return __bytes_owned(s);
   }
   let b = buf_new(s.len());
   let i = 0;
-  while (i < s.len()) {
+  while i < s.len() {
     let c = s[i] as i32;
-    if (c == 92 && i + 1 < s.len() && refs.is_punct(s[i + 1] as i32)) {
+    if c == 92 && i + 1 < s.len() && refs.is_punct(s[i + 1] as i32) {
       i += 1;
       c = s[i] as i32;
     }
@@ -342,21 +342,21 @@ pub function unescape(s: [u8]): u8[] {
 pub function decode(s: u8[], a: i32, b: i32, t: Tables): u8[] {
   let view: [u8] = s[0:b];
   let i = __memchr_bytes(view, 38, a);
-  if (i < 0) {
+  if i < 0 {
     return __bytes_range(s, a, b);
   }
   let out = buf_new(b - a);
   buf_push_bytes_range(out, s, a, i);
-  while (i >= 0) {
+  while i >= 0 {
     let (next, value) = reference(s, i, b);
-    if (next < 0) {
+    if next < 0 {
       buf_push_byte(out, 38);
       next = i + 1;
     } else {
       push_reference(out, value, t.raw);
     }
     i = __memchr_bytes(view, 38, next);
-    if (i < 0) {
+    if i < 0 {
       buf_push_bytes_range(out, s, next, b);
     } else {
       buf_push_bytes_range(out, s, next, i);
@@ -372,9 +372,9 @@ pub function decode(s: u8[], a: i32, b: i32, t: Tables): u8[] {
 // first, then backslash escapes when `unescaped`, as in cmark.
 function push_clean(out: usize, s: u8[], a: i32, b: i32, unescaped: bool, table: u8[], t: Tables): () {
   let view: [u8] = s[0:b];
-  if (__memchr_bytes(view, 38, a) < 0 && (!unescaped || __memchr_bytes(view, 92, a) < 0)) {
+  if __memchr_bytes(view, 38, a) < 0 && (!unescaped || __memchr_bytes(view, 92, a) < 0) {
     buf_push_bytes_expanded(out, s[a:b], table);
-  } else if (unescaped) {
+  } else if unescaped {
     buf_push_bytes_expanded(out, unescape(decode(s, a, b, t)), table);
   } else {
     buf_push_bytes_expanded(out, decode(s, a, b, t), table);
@@ -382,7 +382,7 @@ function push_clean(out: usize, s: u8[], a: i32, b: i32, unescaped: bool, table:
 }
 
 function at(s: u8[], i: i32, e: i32): i32 {
-  if (i < e) {
+  if i < e {
     return s[i] as i32;
   }
   return 0;
@@ -398,7 +398,7 @@ function is_alnum(c: i32): bool {
 
 function skip_space(s: u8[], i: i32, e: i32): i32 {
   let j = i;
-  while (j < e && refs.is_space(s[j] as i32)) {
+  while j < e && refs.is_space(s[j] as i32) {
     j += 1;
   }
   return j;
@@ -406,7 +406,7 @@ function skip_space(s: u8[], i: i32, e: i32): i32 {
 
 function rtrim(s: u8[], a: i32, b: i32): i32 {
   let e = b;
-  while (e > a && refs.is_space(s[e - 1] as i32)) {
+  while e > a && refs.is_space(s[e - 1] as i32) {
     e -= 1;
   }
   return e;
@@ -414,7 +414,7 @@ function rtrim(s: u8[], a: i32, b: i32): i32 {
 
 function ltrim(s: u8[], a: i32, b: i32): i32 {
   let i = a;
-  while (i < b && refs.is_space(s[i] as i32)) {
+  while i < b && refs.is_space(s[i] as i32) {
     i += 1;
   }
   return i;
@@ -426,18 +426,18 @@ function ltrim(s: u8[], a: i32, b: i32): i32 {
 // value, the code point or -1 minus the row of its name. The index is -1
 // when there is no reference at `i`.
 function reference(s: u8[], i: i32, e: i32): (i32, i32) {
-  if (at(s, i + 1, e) == 35) {
+  if at(s, i + 1, e) == 35 {
     return numeric(s, i + 2, e);
   }
   let j = i + 1;
-  while (j < e && j - i <= 32 && is_alnum(s[j] as i32)) {
+  while j < e && j - i <= 32 && is_alnum(s[j] as i32) {
     j += 1;
   }
-  if (j - i < 3 || at(s, j, e) != 59) {
+  if j - i < 3 || at(s, j, e) != 59 {
     return (-1, 0);
   }
   let k = find_entity(s, i + 1, j);
-  if (k < 0) {
+  if k < 0 {
     return (-1, 0);
   }
   return (j + 1, -1 - k);
@@ -446,7 +446,7 @@ function reference(s: u8[], i: i32, e: i32): (i32, i32) {
 // Writes the characters of an entity reference, with each byte below `?` as
 // its record in `esc`.
 function push_reference(out: usize, value: i32, esc: u8[]): () {
-  if (value < 0) {
+  if value < 0 {
     buf_push_expanded(out, entities.ENTITY_VALUES[-1 - value], esc);
   } else {
     push_char(out, value, esc);
@@ -458,22 +458,22 @@ function find_entity(s: u8[], a: i32, b: i32): i32 {
   let n = b - a;
   let lo = 0;
   let hi = entities.ENTITY_NAMES.len() - 1;
-  while (lo <= hi) {
+  while lo <= hi {
     let m = (lo + hi) / 2;
     let name = entities.ENTITY_NAMES[m];
     let k = n;
-    if (name.len() < k) {
+    if name.len() < k {
       k = name.len();
     }
     let x = __mismatch_bytes_str(s, a, name, 0, k);
     let c = n - name.len();
-    if (x < k) {
+    if x < k {
       c = s[a + x] as i32 - name[x] as i32;
     }
-    if (c == 0) {
+    if c == 0 {
       return m;
     }
-    if (c < 0) {
+    if c < 0 {
       hi = m - 1;
     } else {
       lo = m + 1;
@@ -487,10 +487,10 @@ function find_entity(s: u8[], a: i32, b: i32): i32 {
 // gives U+FFFD.
 function numeric(s: u8[], i: i32, e: i32): (i32, i32) {
   let (j, cp) = digits(s, i, e);
-  if (j < 0 || at(s, j, e) != 59) {
+  if j < 0 || at(s, j, e) != 59 {
     return (-1, 0);
   }
-  if (cp == 0 || cp >= 0xD800 && cp < 0xE000 || cp >= 0x110000) {
+  if cp == 0 || cp >= 0xD800 && cp < 0xE000 || cp >= 0x110000 {
     return (j + 1, 0xFFFD);
   }
   return (j + 1, cp);
@@ -502,31 +502,31 @@ function digits(s: u8[], i: i32, e: i32): (i32, i32) {
   let base = 10;
   let max = 7;
   let j = i;
-  if (at(s, i, e) == 120 || at(s, i, e) == 88) {
+  if at(s, i, e) == 120 || at(s, i, e) == 88 {
     base = 16;
     max = 6;
     j += 1;
   }
   let start = j;
   let cp = 0;
-  while (j < e && digit_value(s[j] as i32, base) >= 0) {
+  while j < e && digit_value(s[j] as i32, base) >= 0 {
     cp = cp * base + digit_value(s[j] as i32, base);
-    if (cp > 0x110000) {
+    if cp > 0x110000 {
       cp = 0x110000;
     }
     j += 1;
   }
-  if (j == start || j - start > max) {
+  if j == start || j - start > max {
     return (-1, 0);
   }
   return (j, cp);
 }
 
 function digit_value(c: i32, base: i32): i32 {
-  if (c >= 48 && c <= 57) {
+  if c >= 48 && c <= 57 {
     return c - 48;
   }
-  if (base == 16 && (c >= 97 && c <= 102 || c >= 65 && c <= 70)) {
+  if base == 16 && (c >= 97 && c <= 102 || c >= 65 && c <= 70) {
     return (c | 32) - 87;
   }
   return -1;
@@ -535,8 +535,8 @@ function digit_value(c: i32, base: i32): i32 {
 // Writes the code point `cp` as UTF-8, and an ASCII byte with its record in
 // `esc` when it has one.
 function push_char(out: usize, cp: i32, esc: u8[]): () {
-  if (cp < 128) {
-    if (cp * 8 + 8 <= esc.len()) {
+  if cp < 128 {
+    if cp * 8 + 8 <= esc.len() {
       let n = esc[cp * 8] as i32;
       for k in 0..n {
         buf_push_byte(out, esc[cp * 8 + 1 + k] as i32);
@@ -544,10 +544,10 @@ function push_char(out: usize, cp: i32, esc: u8[]): () {
     } else {
       buf_push_byte(out, cp);
     }
-  } else if (cp < 0x800) {
+  } else if cp < 0x800 {
     buf_push_byte(out, 0xC0 | cp >> 6);
     buf_push_byte(out, 0x80 | cp & 63);
-  } else if (cp < 0x10000) {
+  } else if cp < 0x10000 {
     buf_push_byte(out, 0xE0 | cp >> 12);
     buf_push_byte(out, 0x80 | cp >> 6 & 63);
     buf_push_byte(out, 0x80 | cp & 63);
@@ -564,7 +564,7 @@ function push_char(out: usize, cp: i32, esc: u8[]): () {
 // Tab, line feed, form feed, carriage return, and the characters of the
 // general category Zs.
 function is_white(c: i32): bool {
-  if (c < 128) {
+  if c < 128 {
     return c == 32 || c >= 9 && c <= 13 && c != 11;
   }
   return c == 160 || c == 5760 || is_wide_space(c);
@@ -576,17 +576,17 @@ function is_wide_space(c: i32): bool {
 
 // A character of the general categories P and S of Unicode.
 function is_punctuation(c: i32): bool {
-  if (c < 128) {
+  if c < 128 {
     return refs.is_punct(c);
   }
   let r = entities.PUNCT_RANGES;
   let lo = 0;
   let hi = r.len() / 2 - 1;
-  while (lo <= hi) {
+  while lo <= hi {
     let m = (lo + hi) / 2;
-    if (c < r[m * 2]) {
+    if c < r[m * 2] {
       hi = m - 1;
-    } else if (c > r[m * 2 + 1]) {
+    } else if c > r[m * 2 + 1] {
       lo = m + 1;
     } else {
       return true;
@@ -599,11 +599,11 @@ function is_punctuation(c: i32): bool {
 // is not valid UTF-8 before `e`, as cmark reads it.
 function char_at(s: u8[], i: i32, e: i32): i32 {
   let c = s[i] as i32;
-  if (c < 128) {
+  if c < 128 {
     return c;
   }
   let cp = utf8.code_point(s, i, e);
-  if (cp < 0) {
+  if cp < 0 {
     return 10;
   }
   return cp;
@@ -615,7 +615,7 @@ function char_at(s: u8[], i: i32, e: i32): i32 {
 @inline
 function char_before(s: u8[], i: i32, a: i32): i32 {
   let j = i - 1;
-  while (j > a && (s[j] as i32 & 0xC0) == 0x80) {
+  while j > a && (s[j] as i32 & 0xC0) == 0x80 {
     j -= 1;
   }
   return char_at(s, j, i);
@@ -626,13 +626,13 @@ function char_before(s: u8[], i: i32, a: i32): i32 {
 @inline
 function in_source(d: blocks.Doc, from: i32, to: i32): bool {
   let prev = d.segs[from];
-  if (blocks.seg_pad(prev) != 0) {
+  if blocks.seg_pad(prev) != 0 {
     return false;
   }
   for k in from + 1..to {
     let s = d.segs[k];
     let end = blocks.seg_end(prev);
-    if (blocks.seg_pad(s) != 0 || blocks.seg_start(s) != end + 1 || d.src[end] != b'\n') {
+    if blocks.seg_pad(s) != 0 || blocks.seg_start(s) != end + 1 || d.src[end] != b'\n' {
       return false;
     }
     prev = s;
@@ -647,7 +647,7 @@ function joined(d: blocks.Doc, from: i32, to: i32): u8[] {
   let src = d.src;
   let b = buf_new(blocks.seg_end(d.segs[to - 1]) - blocks.seg_start(d.segs[from]) + 16);
   for k in from..to {
-    if (k > from) {
+    if k > from {
       buf_push_byte(b, 10);
     }
     let s = d.segs[k];
@@ -668,10 +668,10 @@ pub function render(out: usize, d: blocks.Doc, from: i32, to: i32, w: Work): Wor
 
 // Skip a recognized block-level prefix before scanning inline delimiters.
 pub function render_after(out: usize, d: blocks.Doc, from: i32, to: i32, w: Work, skip: i32): Work {
-  if (to <= from) {
+  if to <= from {
     return w;
   }
-  if (in_source(d, from, to)) {
+  if in_source(d, from, to) {
     let a = blocks.seg_start(d.segs[from]) + skip;
     return inline(out, d.src, a, rtrim(d.src, a, blocks.seg_end(d.segs[to - 1])), d, w);
   }
@@ -696,10 +696,10 @@ function fresh(w: Work): Work {
 // node of `t`. The text starts on the line `line`, and `off` is the column
 // before its first byte.
 pub function build(t: nodes.Tree, d: blocks.Doc, from: i32, to: i32, w: Work, line: i32, off: i32): (nodes.Tree, Work) {
-  if (to <= from) {
+  if to <= from {
     return (t, w);
   }
-  if (in_source(d, from, to)) {
+  if in_source(d, from, to) {
     let a = blocks.seg_start(d.segs[from]);
     let e = rtrim(d.src, a, blocks.seg_end(d.segs[to - 1]));
     let q = parse(fresh(w), d.src, a, e, d);
@@ -744,25 +744,25 @@ function walk(t0: nodes.Tree, w: Work, s: u8[], a: i32, e: i32, c0: Cursor): nod
   let i = a;
   for k in 0..w.nt {
     let kind = w.tk[k * TS];
-    if (kind <= BRACKET) {
+    if kind <= BRACKET {
       continue;
     }
     let start = w.tk[k * TS + 1];
     let end = w.tk[k * TS + 2];
-    if (kind == BREAK && s[start] != b'\\') {
+    if kind == BREAK && s[start] != b'\\' {
       let nl = __memchr_bytes(s[0:end], 10, start);
-      if (nl > i) {
+      if nl > i {
         t = between(t, s, i, start, c, nl - 1);
       }
       let x = w.tk[k * TS + 3];
-      if (x == 1) {
+      if x == 1 {
         t = t.add(nodes.LINEBREAK);
       } else {
         t = t.add(nodes.SOFTBREAK);
       }
       c = Cursor { ...c, line: c.line + 1, base: nl + 1 };
     } else {
-      if (start > i) {
+      if start > i {
         t = between(t, s, i, start, c, start - 1);
       }
       let (t2, c2) = node(t, w, s, k, c);
@@ -771,7 +771,7 @@ function walk(t0: nodes.Tree, w: Work, s: u8[], a: i32, e: i32, c0: Cursor): nod
     }
     i = end;
   }
-  if (e > i) {
+  if e > i {
     t = between(t, s, i, e, c, e - 1);
   }
   return t;
@@ -783,25 +783,25 @@ function node(t: nodes.Tree, w: Work, s: u8[], k: i32, c: Cursor): (nodes.Tree, 
   let start = w.tk[k * TS + 1];
   let end = w.tk[k * TS + 2];
   let x = w.tk[k * TS + 3];
-  if (kind == BREAK) {
+  if kind == BREAK {
     return (t.add(nodes.LINEBREAK), c);
   }
-  if (kind >= ESCAPED) {
+  if kind >= ESCAPED {
     return (text_node(t, w, s, kind, start, end, x, c), c);
   }
-  if (kind == CODE) {
+  if kind == CODE {
     return code_node(t, s, start, end, x, c);
   }
-  if (kind == HTML) {
+  if kind == HTML {
     return html_node(t, s, start, end, c);
   }
-  if (kind == URI || kind == EMAIL) {
+  if kind == URI || kind == EMAIL {
     return (autolink_node(t, w, s, start, end, kind == EMAIL, c), c);
   }
-  if (kind == DELIM) {
+  if kind == DELIM {
     return (run_nodes(t, w, x, c, start, end), c);
   }
-  if (kind == LINK || kind == IMAGE) {
+  if kind == LINK || kind == IMAGE {
     return (link_node(t, w, s, x, c, start), c);
   }
   let x2 = t.open;
@@ -818,11 +818,11 @@ function text_node(t: nodes.Tree, w: Work, s: u8[], kind: i32, start: i32, end: 
 }
 
 function plain_token(out: usize, w: Work, s: u8[], kind: i32, end: i32, x: i32): () {
-  if (kind == ESCAPED || kind == CHAR) {
+  if kind == ESCAPED || kind == CHAR {
     buf_push_byte(out, s[end - 1] as i32);
-  } else if (kind == REF) {
+  } else if kind == REF {
     push_reference(out, x, w.t.raw);
-  } else if (kind == SMART) {
+  } else if kind == SMART {
     buf_push(out, SMART_TEXT[x]);
   } else {
     push_dashes(out, x);
@@ -835,13 +835,13 @@ function plain_token(out: usize, w: Work, s: u8[], kind: i32, end: i32, x: i32):
 function code_node(t0: nodes.Tree, s: u8[], start: i32, end: i32, n: i32, c: Cursor): (nodes.Tree, Cursor) {
   let a = start + n;
   let b = end - n;
-  if (b - a >= 2 && __scan_set_bytes(s[0:b], a, NONSPACE) < b && NONSPACE[s[a] as i32] == 0 as u8 && NONSPACE[s[b - 1] as i32] == 0 as u8) {
+  if b - a >= 2 && __scan_set_bytes(s[0:b], a, NONSPACE) < b && NONSPACE[s[a] as i32] == 0 as u8 && NONSPACE[s[b - 1] as i32] == 0 as u8 {
     a += 1;
     b -= 1;
   }
   let from = t0.here();
   for i in a..b {
-    if (s[i] == b'\n') {
+    if s[i] == b'\n' {
       buf_push_byte(t0.bytes(), 32);
     } else {
       buf_push_byte(t0.bytes(), s[i] as i32);
@@ -869,12 +869,12 @@ function lines_in(t: nodes.Tree, x: i32, s: u8[], a: i32, b: i32, c: Cursor): (n
   let n = 0;
   let last = -1;
   for i in a..b {
-    if (s[i] == b'\n') {
+    if s[i] == b'\n' {
       n += 1;
       last = i;
     }
   }
-  if (n == 0) {
+  if n == 0 {
     return (t, c);
   }
   return (t.set_end(x, c.line + n, b - last - 1), Cursor { ...c, line: c.line + n, base: last + 1 });
@@ -884,7 +884,7 @@ function lines_in(t: nodes.Tree, x: i32, s: u8[], a: i32, b: i32, c: Cursor): (n
 // text or the start of the line.
 function autolink_node(t0: nodes.Tree, w: Work, s: u8[], start: i32, end: i32, email: bool, c: Cursor): nodes.Tree {
   let from = t0.here();
-  if (email) {
+  if email {
     buf_push(t0.bytes(), "mailto:");
   }
   push_clean(t0.bytes(), s, start + 1, end - 1, false, w.t.raw, w.t);
@@ -904,21 +904,21 @@ function run_nodes(t0: nodes.Tree, w: Work, d: i32, c: Cursor, start: i32, end: 
   let t = t0;
   let used = col(c, start) - 1;
   let m = dget(w, d, D_CLOSE);
-  while (m >= 0) {
+  while m >= 0 {
     used += w.em[m * MS];
     t = t.set_end(t.open, c.line, used).leave();
     m = w.em[m * MS + 1];
   }
   let opened = col(c, end - 1) + 1;
   m = dget(w, d, D_OPEN);
-  while (m >= 0) {
+  while m >= 0 {
     opened -= w.em[m * MS];
     m = w.em[m * MS + 2];
   }
   let ch = dget(w, d, D_CHAR);
-  if (ch == 34 || ch == 39) {
+  if ch == 34 || ch == 39 {
     t = literal(t, quote_text(w, d), c, start, end - 1);
-  } else if (dget(w, d, D_LEFT) > 0) {
+  } else if dget(w, d, D_LEFT) > 0 {
     let from = t.here();
     for _ in 0..dget(w, d, D_LEFT) {
       buf_push_byte(t.bytes(), ch);
@@ -926,9 +926,9 @@ function run_nodes(t0: nodes.Tree, w: Work, d: i32, c: Cursor, start: i32, end: 
     t = t.add_text(from, c.line, used + 1, opened - 1);
   }
   m = dget(w, d, D_OPEN);
-  while (m >= 0) {
+  while m >= 0 {
     let kind = nodes.EMPH;
-    if (w.em[m * MS] == 2) {
+    if w.em[m * MS] == 2 {
       kind = nodes.STRONG;
     }
     t = t.enter(kind);
@@ -944,7 +944,7 @@ function run_nodes(t0: nodes.Tree, w: Work, d: i32, c: Cursor, start: i32, end: 
 function link_node(t0: nodes.Tree, w: Work, s: u8[], l: i32, c: Cursor, start: i32): nodes.Tree {
   let image = w.ln[l * LS];
   let kind = nodes.LINK;
-  if (image == 1) {
+  if image == 1 {
     kind = nodes.IMAGE;
   }
   let from = t0.here();
@@ -956,12 +956,12 @@ function link_node(t0: nodes.Tree, w: Work, s: u8[], l: i32, c: Cursor, start: i
   let raw = s;
   let ta = w.ln[l * LS + L_TS];
   let tb = w.ln[l * LS + L_TE];
-  if (r >= 0) {
+  if r >= 0 {
     raw = w.found[r].title;
     ta = 0;
     tb = raw.len();
   }
-  if (tb - ta >= 2) {
+  if tb - ta >= 2 {
     let title = t.here();
     push_clean(t.bytes(), raw, ta + 1, tb - 1, true, w.t.raw, w.t);
     t = t.set_extra(x, title, t.here());
@@ -973,7 +973,7 @@ function link_node(t0: nodes.Tree, w: Work, s: u8[], l: i32, c: Cursor, start: i
 
 @inline
 function put_i32(a: i32[], i: i32, v: i32): i32[] {
-  if (i < a.len()) {
+  if i < a.len() {
     return a.with(i, v);
   }
   return a.append(v);
@@ -1000,34 +1000,34 @@ function parse(w: Work, s: u8[], a: i32, e: i32, d: blocks.Doc): Work {
   let q = w;
   let i = a;
   let smart = (w.opt & O_SMART) != 0;
-  while (i < e) {
+  while i < e {
     // A constant table gives the vector scan. The scan can pass `e`, but
     // the line ending or the end of the source after `e` stops it.
     let j = 0;
-    if ((w.opt & O_AUTOLINK) != 0 && q.nb == 0) {
+    if (w.opt & O_AUTOLINK) != 0 && q.nb == 0 {
       let (stop, end, prefix) = next_url(s, a, i, e, smart);
-      if (end > stop) {
+      if end > stop {
         q = add_token(q, URI, stop, end, prefix);
         i = end;
         continue;
       }
       j = stop;
-    } else if (smart) {
+    } else if smart {
       j = __scan_set_bytes(s, i, SMART_SPECIAL);
     } else {
       j = __scan_set_bytes(s, i, SPECIAL);
     }
-    if (j >= e) {
+    if j >= e {
       break;
     }
     let c = s[j];
-    if (c == b'!') {
+    if c == b'!' {
       i = j + 1;
-      if (i < e && s[i] == b'[') {
+      if i < e && s[i] == b'[' {
         q = open_bracket(q, j, j + 2, 1);
         i = j + 2;
       }
-    } else if (c == b'[') {
+    } else if c == b'[' {
       q = open_bracket(q, j, j + 1, 0);
       i = j + 1;
     } else {
@@ -1045,28 +1045,28 @@ function www_prefix(s: u8[], i: i32, e: i32): bool {
 }
 
 function url_prefix(s: u8[], a: i32, i: i32, e: i32): (i32, i32) {
-  if (www_prefix(s, i, e)) {
-    if (i == a || refs.is_space(s[i - 1] as i32) || __memchr("*_~(", s[i - 1] as i32, 0) >= 0) {
+  if www_prefix(s, i, e) {
+    if i == a || refs.is_space(s[i - 1] as i32) || __memchr("*_~(", s[i - 1] as i32, 0) >= 0 {
       return (i, 2);
     }
   }
-  if (i > a && is_letter(s[i - 1] as i32)) {
+  if i > a && is_letter(s[i - 1] as i32) {
     return (i, 0);
   }
-  if (word_ci(s, i, e, "https://")) {
+  if word_ci(s, i, e, "https://") {
     return (i + 8, 1);
   }
-  if (word_ci(s, i, e, "http://")) {
+  if word_ci(s, i, e, "http://") {
     return (i + 7, 1);
   }
-  if (word_ci(s, i, e, "ftp://")) {
+  if word_ci(s, i, e, "ftp://") {
     return (i + 6, 1);
   }
   return (i, 0);
 }
 
 function host_alnum(s: u8[], i: i32, e: i32): bool {
-  if (s[i] < 128 as u8) {
+  if s[i] < 128 as u8 {
     return is_alnum(s[i] as i32);
   }
   return !is_white(char_at(s, i, e));
@@ -1077,18 +1077,18 @@ function domain_byte(c: u8): bool {
 }
 
 function url_host(s: u8[], a: i32, e: i32, require_dot: bool): bool {
-  if (a >= e || !host_alnum(s, a, e)) {
+  if a >= e || !host_alnum(s, a, e) {
     return false;
   }
   let dots = 0;
   let last_underscore = -2;
   for k in a + 1..e - 1 {
     let c = s[k];
-    if (c == b'_') {
+    if c == b'_' {
       last_underscore = dots;
-    } else if (c == b'.') {
+    } else if c == b'.' {
       dots += 1;
-    } else if (!domain_byte(c)) {
+    } else if !domain_byte(c) {
       break;
     }
   }
@@ -1098,10 +1098,10 @@ function url_host(s: u8[], a: i32, e: i32, require_dot: bool): bool {
 function url_end(s: u8[], a: i32, e: i32): i32 {
   let k = a;
   let balance = 0;
-  while (k < e && !refs.is_space(s[k] as i32) && s[k] != b'<') {
-    if (s[k] == b'(') {
+  while k < e && !refs.is_space(s[k] as i32) && s[k] != b'<' {
+    if s[k] == b'(' {
       balance += 1;
-    } else if (s[k] == b')') {
+    } else if s[k] == b')' {
       balance -= 1;
     }
     k += 1;
@@ -1111,24 +1111,24 @@ function url_end(s: u8[], a: i32, e: i32): i32 {
 
 function entity_suffix(s: u8[], a: i32, k: i32): i32 {
   let j = k - 1;
-  while (j > a && is_letter(s[j - 1] as i32)) {
+  while j > a && is_letter(s[j - 1] as i32) {
     j -= 1;
   }
-  if (j < k - 1 && j > a && s[j - 1] == b'&') {
+  if j < k - 1 && j > a && s[j - 1] == b'&' {
     return j - 1;
   }
   return k - 1;
 }
 
 function trim_url(s: u8[], a: i32, k: i32, balance: i32): i32 {
-  while (k > a) {
+  while k > a {
     let c = s[k - 1];
-    if (c == b')' && balance < 0) {
+    if c == b')' && balance < 0 {
       balance += 1;
-    } else if (c == b';') {
+    } else if c == b';' {
       k = entity_suffix(s, a, k);
       continue;
-    } else if (__memchr("?!.,:*_~'\"", c as i32, 0) < 0) {
+    } else if __memchr("?!.,:*_~'\"", c as i32, 0) < 0 {
       break;
     }
     k -= 1;
@@ -1138,14 +1138,14 @@ function trim_url(s: u8[], a: i32, k: i32, balance: i32): i32 {
 
 function next_url(s: u8[], a: i32, i: i32, e: i32, smart: bool): (i32, i32, i32) {
   let stops = SPECIAL;
-  if (smart) {
+  if smart {
     stops = SMART_SPECIAL;
   }
-  while (i < e && stops[s[i] as i32] == 0 as u8) {
+  while i < e && stops[s[i] as i32] == 0 as u8 {
     let c = s[i] as i32 | 32;
-    if (c == 104 || c == 102 || c == 119) {
+    if c == 104 || c == 102 || c == 119 {
       let (host, prefix) = url_prefix(s, a, i, e);
-      if (prefix > 0 && url_host(s, host, e, prefix == 2)) {
+      if prefix > 0 && url_host(s, host, e, prefix == 2) {
         return (i, url_end(s, host, e), prefix);
       }
     }
@@ -1157,29 +1157,29 @@ function next_url(s: u8[], a: i32, i: i32, e: i32, smart: bool): (i32, i32, i32)
 // Reads the token at `j`, and gives the index after it.
 function token(w: Work, s: u8[], a: i32, j: i32, e: i32, d: blocks.Doc): (Work, i32) {
   let c = s[j];
-  if (c == b'\n') {
+  if c == b'\n' {
     return line_end(w, s, a, j, e);
   }
-  if (c == b'\\') {
+  if c == b'\\' {
     return backslash(w, s, j, e);
   }
-  if (c == b'&') {
+  if c == b'&' {
     let (end, value) = reference(s, j, e);
-    if (end > 0) {
+    if end > 0 {
       return (add_token(w, REF, j, end, value), end);
     }
     return (add_token(w, CHAR, j, j + 1, 0), j + 1);
   }
-  if (c < 64 && (PUNCTUATION >> c as i64 & 1i64) != 0i64) {
+  if c < 64 && (PUNCTUATION >> c as i64 & 1i64) != 0i64 {
     return punctuation(w, s, a, j, e);
   }
-  if (c == b'`') {
+  if c == b'`' {
     return code_span(w, s, j, e);
   }
-  if (c == b'<') {
+  if c == b'<' {
     return angle(w, s, j, e);
   }
-  if (c == b']') {
+  if c == b']' {
     return close_bracket(w, s, j, e, d);
   }
   return delimiters(w, s, a, j, e);
@@ -1189,11 +1189,11 @@ function token(w: Work, s: u8[], a: i32, j: i32, e: i32, d: blocks.Doc): (Work, 
 // break of two spaces drop the spaces and tabs after it too, as in cmark.
 function line_end(w: Work, s: u8[], a: i32, j: i32, e: i32): (Work, i32) {
   let hard = 0;
-  if (j - 2 >= a && s[j - 1] == b' ' && s[j - 2] == b' ') {
+  if j - 2 >= a && s[j - 1] == b' ' && s[j - 2] == b' ' {
     hard = 1;
   }
   let k = j + 1;
-  while (k < e && (s[k] == b' ' || s[k] == b'\t')) {
+  while k < e && (s[k] == b' ' || s[k] == b'\t') {
     k += 1;
   }
   return (add_token(w, BREAK, rtrim(s, a, j), k, hard), k);
@@ -1203,10 +1203,10 @@ function line_end(w: Work, s: u8[], a: i32, j: i32, e: i32): (Work, i32) {
 // a line feed. Other backslashes are text.
 function backslash(w: Work, s: u8[], j: i32, e: i32): (Work, i32) {
   let c = at(s, j + 1, e);
-  if (c == 10) {
+  if c == 10 {
     return (add_token(w, BREAK, j, j + 2, 1), j + 2);
   }
-  if (refs.is_punct(c)) {
+  if refs.is_punct(c) {
     return (add_token(w, ESCAPED, j, j + 2, 0), j + 2);
   }
   return (w, j + 1);
@@ -1221,15 +1221,15 @@ function backslash(w: Work, s: u8[], j: i32, e: i32): (Work, i32) {
 // with no closer costs nothing.
 function code_span(w: Work, s: u8[], i: i32, e: i32): (Work, i32) {
   let start = i + 1;
-  while (start < e && s[start] == b'`') {
+  while start < e && s[start] == b'`' {
     start += 1;
   }
   let n = start - i;
-  if (n > 1000 || w.scanned && w.ticks[n] <= start) {
+  if n > 1000 || w.scanned && w.ticks[n] <= start {
     return (w, start);
   }
   let (q, end) = closing_ticks(w, s, start, n, e);
-  if (end < 0) {
+  if end < 0 {
     return (q, start);
   }
   return (add_token(q, CODE, i, end, n), end);
@@ -1241,17 +1241,17 @@ function closing_ticks(w: Work, s: u8[], p: i32, n: i32, e: i32): (Work, i32) {
   let i = p;
   loop {
     let j = __memchr_bytes(s[0:e], 96, i);
-    if (j < 0) {
+    if j < 0 {
       return (Work { ...w, ticks: ticks, scanned: true }, -1);
     }
     let k = j + 1;
-    while (k < e && s[k] == b'`') {
+    while k < e && s[k] == b'`' {
       k += 1;
     }
-    if (k - j <= 1000) {
+    if k - j <= 1000 {
       ticks = ticks.with(k - j, j);
     }
-    if (k - j == n) {
+    if k - j == n {
       return (Work { ...w, ticks: ticks }, k);
     }
     i = k;
@@ -1262,15 +1262,15 @@ function closing_ticks(w: Work, s: u8[], p: i32, n: i32, e: i32): (Work, i32) {
 
 function angle(w: Work, s: u8[], i: i32, e: i32): (Work, i32) {
   let k = uri_end(s, i + 1, e);
-  if (k > 0) {
+  if k > 0 {
     return (add_token(w, URI, i, k, 0), k);
   }
   k = email_end(s, i + 1, e);
-  if (k > 0) {
+  if k > 0 {
     return (add_token(w, EMAIL, i, k, 0), k);
   }
   let (end, skip) = html_end(s, i, e, w.skip);
-  if (end > 0) {
+  if end > 0 {
     return (add_token(Work { ...w, skip: skip }, HTML, i, end, 0), end);
   }
   return (add_token(Work { ...w, skip: skip }, CHAR, i, i + 1, 0), i + 1);
@@ -1279,15 +1279,15 @@ function angle(w: Work, s: u8[], i: i32, e: i32): (Work, i32) {
 // The end of an absolute URI and its `>`, which start at `p`, or -1.
 function uri_end(s: u8[], p: i32, e: i32): i32 {
   let j = scheme_end(s, p, e);
-  if (j < 0) {
+  if j < 0 {
     return -1;
   }
-  while (j < e) {
+  while j < e {
     let c = s[j];
-    if (c == b'>') {
+    if c == b'>' {
       return j + 1;
     }
-    if (c <= b' ' || c == b'<') {
+    if c <= b' ' || c == b'<' {
       return -1;
     }
     j += 1;
@@ -1299,10 +1299,10 @@ function uri_end(s: u8[], p: i32, e: i32): i32 {
 // then 1 to 31 letters, digits, `+`, `.` and `-`.
 function scheme_end(s: u8[], p: i32, e: i32): i32 {
   let j = p + 1;
-  while (j < e && is_scheme_char(s[j] as i32)) {
+  while j < e && is_scheme_char(s[j] as i32) {
     j += 1;
   }
-  if (!is_letter(at(s, p, e)) || j - p < 2 || j - p > 32 || at(s, j, e) != 58) {
+  if !is_letter(at(s, p, e)) || j - p < 2 || j - p > 32 || at(s, j, e) != 58 {
     return -1;
   }
   return j + 1;
@@ -1319,23 +1319,23 @@ function is_email_char(c: i32): bool {
 // The end of an email address and its `>`, which start at `p`, or -1.
 function email_end(s: u8[], p: i32, e: i32): i32 {
   let j = p;
-  while (j < e && is_email_char(s[j] as i32)) {
+  while j < e && is_email_char(s[j] as i32) {
     j += 1;
   }
-  if (j == p || at(s, j, e) != 64) {
+  if j == p || at(s, j, e) != 64 {
     return -1;
   }
   let k = j;
   loop {
     k = domain_label_end(s, k + 1, e);
-    if (k < 0 || at(s, k, e) == 62) {
+    if k < 0 || at(s, k, e) == 62 {
       break;
     }
-    if (at(s, k, e) != 46) {
+    if at(s, k, e) != 46 {
       return -1;
     }
   }
-  if (k < 0) {
+  if k < 0 {
     return -1;
   }
   return k + 1;
@@ -1345,10 +1345,10 @@ function email_end(s: u8[], p: i32, e: i32): i32 {
 // hyphens, with no hyphen at either end.
 function domain_label_end(s: u8[], a: i32, e: i32): i32 {
   let k = a;
-  while (k < e && (is_alnum(s[k] as i32) || s[k] == b'-')) {
+  while k < e && (is_alnum(s[k] as i32) || s[k] == b'-') {
     k += 1;
   }
-  if (k == a || k - a > 63 || s[a] == b'-' || s[k - 1] == b'-') {
+  if k == a || k - a > 63 || s[a] == b'-' || s[k - 1] == b'-' {
     return -1;
   }
   return k;
@@ -1357,17 +1357,17 @@ function domain_label_end(s: u8[], a: i32, e: i32): i32 {
 // Gives the end of the raw HTML whose `<` is at `i`, or -1. It also gives
 // the kinds of raw HTML that have no end in the rest of the text.
 function html_end(s: u8[], i: i32, e: i32, skip: i32): (i32, i32) {
-  if (i + 3 > e) {
+  if i + 3 > e {
     return (-1, skip);
   }
   let c = s[i + 1];
-  if (c == b'!') {
+  if c == b'!' {
     return bang_end(s, i, e, skip);
   }
-  if (c == b'?') {
+  if c == b'?' {
     return scanned(pi_end(s, i + 2, e), skip, NO_PI);
   }
-  if (c == b'/') {
+  if c == b'/' {
     return (tags.closing_tag_end(s, i, e), skip);
   }
   return (tags.open_tag_end(s, i, e), skip);
@@ -1377,22 +1377,22 @@ function html_end(s: u8[], i: i32, e: i32, skip: i32): (i32, i32) {
 // `CDATA` can be in any case. After a comment with no end, no raw HTML
 // starts with `<!` in the rest of the text.
 function bang_end(s: u8[], i: i32, e: i32, skip: i32): (i32, i32) {
-  if ((skip & NO_COMMENT) != 0) {
+  if (skip & NO_COMMENT) != 0 {
     return (-1, skip);
   }
-  if (at(s, i + 2, e) == 45 && at(s, i + 3, e) == 45) {
-    if (at(s, i + 4, e) == 62) {
+  if at(s, i + 2, e) == 45 && at(s, i + 3, e) == 45 {
+    if at(s, i + 4, e) == 62 {
       return (i + 5, skip);
     }
-    if (at(s, i + 4, e) == 45 && at(s, i + 5, e) == 62) {
+    if at(s, i + 4, e) == 45 && at(s, i + 5, e) == 62 {
       return (i + 6, skip);
     }
     return scanned(comment_end(s, i + 4, e), skip, NO_COMMENT);
   }
-  if (at(s, i + 2, e) == 91 && word_ci(s, i + 3, e, "cdata[")) {
+  if at(s, i + 2, e) == 91 && word_ci(s, i + 3, e, "cdata[") {
     return scanned(cdata_end(s, i + 9, e), skip, NO_CDATA);
   }
-  if (is_letter(at(s, i + 2, e))) {
+  if is_letter(at(s, i + 2, e)) {
     return search(s, i + 3, e, ">", skip, NO_DECL);
   }
   return (-1, skip);
@@ -1401,11 +1401,11 @@ function bang_end(s: u8[], i: i32, e: i32, skip: i32): (i32, i32) {
 // True when `word`, which has no capital letters, is at `i`, with ASCII
 // letters in any case.
 function word_ci(s: u8[], i: i32, e: i32, word: string): bool {
-  if (i + word.len() > e) {
+  if i + word.len() > e {
     return false;
   }
   for k in 0..word.len() {
-    if ((s[i + k] as i32 | 32) != word[k] as i32 && s[i + k] != word[k]) {
+    if (s[i + k] as i32 | 32) != word[k] as i32 && s[i + k] != word[k] {
       return false;
     }
   }
@@ -1415,10 +1415,10 @@ function word_ci(s: u8[], i: i32, e: i32, word: string): bool {
 // The end `end` of raw HTML, or -1. When there is no end, the kind `flag`
 // joins `skip`, and the scan does not run again.
 function scanned(end: i32, skip: i32, flag: i32): (i32, i32) {
-  if ((skip & flag) != 0) {
+  if (skip & flag) != 0 {
     return (-1, skip);
   }
-  if (end < 0) {
+  if end < 0 {
     return (-1, skip | flag);
   }
   return (end, skip);
@@ -1433,14 +1433,14 @@ function scanned(end: i32, skip: i32, flag: i32): (i32, i32) {
 function comment_end(s: u8[], i: i32, e: i32): i32 {
   let k = i;
   let dashes = 0;
-  while (k < e) {
+  while k < e {
     let c = s[k];
-    if (dashes == 2) {
-      if (c == b'>') {
+    if dashes == 2 {
+      if c == b'>' {
         return k + 1;
       }
       dashes = 0;
-    } else if (c == b'-') {
+    } else if c == b'-' {
       dashes += 1;
     } else {
       dashes = 0;
@@ -1454,12 +1454,12 @@ function comment_end(s: u8[], i: i32, e: i32): i32 {
 // the end of the first `?>` whose `?` starts no pair.
 function pi_end(s: u8[], i: i32, e: i32): i32 {
   let k = i;
-  while (k < e) {
-    if (s[k] == b'?') {
-      if (k + 1 >= e) {
+  while k < e {
+    if s[k] == b'?' {
+      if k + 1 >= e {
         return -1;
       }
-      if (s[k + 1] == b'>') {
+      if s[k + 1] == b'>' {
         return k + 2;
       }
       k += 1;
@@ -1474,14 +1474,14 @@ function pi_end(s: u8[], i: i32, e: i32): i32 {
 function cdata_end(s: u8[], i: i32, e: i32): i32 {
   let k = i;
   let close = 0;
-  while (k < e) {
+  while k < e {
     let c = s[k];
-    if (close == 2) {
-      if (c == b'>') {
+    if close == 2 {
+      if c == b'>' {
         return k + 1;
       }
       close = 0;
-    } else if (c == b']') {
+    } else if c == b']' {
       close += 1;
     } else {
       close = 0;
@@ -1494,16 +1494,16 @@ function cdata_end(s: u8[], i: i32, e: i32): i32 {
 // The end of the first `word` at or after `from`. When there is none, the
 // kind `flag` joins `skip`.
 function search(s: u8[], from: i32, e: i32, word: string, skip: i32, flag: i32): (i32, i32) {
-  if ((skip & flag) != 0) {
+  if (skip & flag) != 0 {
     return (-1, skip);
   }
   let i = from;
   loop {
     let j = __memchr_bytes(s[0:e], word[0] as i32, i);
-    if (j < 0 || j + word.len() > e) {
+    if j < 0 || j + word.len() > e {
       return (-1, skip | flag);
     }
-    if (__mismatch_bytes_str(s, j, word, 0, word.len()) == word.len()) {
+    if __mismatch_bytes_str(s, j, word, 0, word.len()) == word.len() {
       return (j + word.len(), skip);
     }
     i = j + 1;
@@ -1519,13 +1519,13 @@ const PUNCTUATION: i64 = 0x4000608400000000i64;
 // and `>` are tokens, which HTML escapes.
 function punctuation(w: Work, s: u8[], a: i32, j: i32, e: i32): (Work, i32) {
   let c = s[j];
-  if (c == b'>' || c == b'"' && (w.opt & O_SMART) == 0) {
+  if c == b'>' || c == b'"' && (w.opt & O_SMART) == 0 {
     return (add_token(w, CHAR, j, j + 1, 0), j + 1);
   }
-  if (c == b'-') {
+  if c == b'-' {
     return dashes(w, s, j, e);
   }
-  if (c == b'.') {
+  if c == b'.' {
     return periods(w, s, j, e);
   }
   return quote(w, s, a, j, e, c as i32);
@@ -1538,13 +1538,13 @@ function punctuation(w: Work, s: u8[], a: i32, j: i32, e: i32): (Work, i32) {
 function quote(w: Work, s: u8[], a: i32, i: i32, e: i32, c: i32): (Work, i32) {
   let (before, after) = delimiter_neighbors(s, a, i, i + 1, e, (w.opt & O_STRIKETHROUGH) != 0);
   let flags = quote_flags(before, after);
-  if (flags == 0 && c == 34) {
+  if flags == 0 && c == 34 {
     return (add_token(w, SMART, i, i + 1, Q_LDQUO), i + 1);
   }
-  if (flags == 0) {
+  if flags == 0 {
     return (add_token(w, SMART, i, i + 1, Q_RSQUO), i + 1);
   }
-  if (c == 34 && (flags & CAN_CLOSE) == 0) {
+  if c == 34 && (flags & CAN_CLOSE) == 0 {
     flags |= Q_LEFT;
   }
   return (push_delimiter(w, i, i + 1, c, flags), i + 1);
@@ -1554,10 +1554,10 @@ function quote(w: Work, s: u8[], a: i32, i: i32, e: i32, c: i32): (Work, i32) {
 function quote_flags(before: i32, after: i32): i32 {
   let right = flanking(before, after);
   let flags = 0;
-  if (flanking(after, before) && (!right || before == 40 || before == 91) && before != 93 && before != 41) {
+  if flanking(after, before) && (!right || before == 40 || before == 91) && before != 93 && before != 41 {
     flags = CAN_OPEN;
   }
-  if (right) {
+  if right {
     flags |= CAN_CLOSE;
   }
   return flags;
@@ -1566,10 +1566,10 @@ function quote_flags(before: i32, after: i32): i32 {
 // Two or more hyphens are dashes. A single hyphen is text.
 function dashes(w: Work, s: u8[], i: i32, e: i32): (Work, i32) {
   let k = i + 1;
-  while (k < e && s[k] == b'-') {
+  while k < e && s[k] == b'-' {
     k += 1;
   }
-  if (k - i == 1) {
+  if k - i == 1 {
     return (w, k);
   }
   return (add_token(w, DASH, i, k, k - i), k);
@@ -1577,10 +1577,10 @@ function dashes(w: Work, s: u8[], i: i32, e: i32): (Work, i32) {
 
 // Three periods are an ellipsis.
 function periods(w: Work, s: u8[], i: i32, e: i32): (Work, i32) {
-  if (at(s, i + 1, e) != 46) {
+  if at(s, i + 1, e) != 46 {
     return (w, i + 1);
   }
-  if (at(s, i + 2, e) != 46) {
+  if at(s, i + 2, e) != 46 {
     return (w, i + 2);
   }
   return (add_token(w, SMART, i, i + 3, Q_HELLIP), i + 3);
@@ -1590,13 +1590,13 @@ function periods(w: Work, s: u8[], i: i32, e: i32): (Work, i32) {
 // when 3 divides `n`, else all en dashes when 2 divides it, else em dashes
 // and one or two en dashes at the end.
 pub function dash_counts(n: i32): (i32, i32) {
-  if (n % 3 == 0) {
+  if n % 3 == 0 {
     return (n / 3, 0);
   }
-  if (n % 2 == 0) {
+  if n % 2 == 0 {
     return (0, n / 2);
   }
-  if (n % 3 == 2) {
+  if n % 3 == 2 {
     return ((n - 2) / 3, 1);
   }
   return ((n - 4) / 3, 2);
@@ -1618,20 +1618,20 @@ function push_dashes(out: usize, n: i32): () {
 // GFM emphasis and smart quotes look through adjacent tilde runs. A
 // strikethrough delimiter uses its immediate neighbors.
 function delimiter_neighbors(s: u8[], a: i32, i: i32, k: i32, e: i32, skip_tildes: bool): (i32, i32) {
-  if (skip_tildes) {
-    while (i > a && s[i - 1] == b'~') {
+  if skip_tildes {
+    while i > a && s[i - 1] == b'~' {
       i -= 1;
     }
-    while (k < e && s[k] == b'~') {
+    while k < e && s[k] == b'~' {
       k += 1;
     }
   }
   let before = 10;
-  if (i > a) {
+  if i > a {
     before = char_before(s, i, a);
   }
   let after = 10;
-  if (k < e) {
+  if k < e {
     after = char_at(s, k, e);
   }
   return (before, after);
@@ -1642,15 +1642,15 @@ function delimiter_neighbors(s: u8[], a: i32, i: i32, k: i32, e: i32, skip_tilde
 function delimiters(w: Work, s: u8[], a: i32, i: i32, e: i32): (Work, i32) {
   let c = s[i];
   let k = i + 1;
-  while (k < e && s[k] == c) {
+  while k < e && s[k] == c {
     k += 1;
   }
-  if (c == b'~' && ((w.opt & O_STRIKETHROUGH) == 0 || k - i > 2)) {
+  if c == b'~' && ((w.opt & O_STRIKETHROUGH) == 0 || k - i > 2) {
     return (w, k);
   }
   let (before, after) = delimiter_neighbors(s, a, i, k, e, (w.opt & O_STRIKETHROUGH) != 0 && c != b'~');
   let flags = run_flags(c == b'_', before, after);
-  if (flags == 0) {
+  if flags == 0 {
     return (w, k);
   }
   return (push_delimiter(w, i, k, c as i32, flags), k);
@@ -1662,10 +1662,10 @@ function run_flags(under: bool, before: i32, after: i32): i32 {
   let left = flanking(after, before);
   let right = flanking(before, after);
   let flags = 0;
-  if (left && (!under || !right || is_punctuation(before))) {
+  if left && (!under || !right || is_punctuation(before)) {
     flags = CAN_OPEN;
   }
-  if (right && (!under || !left || is_punctuation(after))) {
+  if right && (!under || !left || is_punctuation(after)) {
     flags |= CAN_CLOSE;
   }
   return flags;
@@ -1684,7 +1684,7 @@ function push_delimiter(w: Work, i: i32, k: i32, c: i32, flags: i32): Work {
   let r = q.nd * DS;
   let dl = put_i32(put_i32(put_i32(put_i32(put_i32(q.dl, r, q.nt - 1), r + 1, c), r + 2, k - i), r + 3, k - i), r + 4, flags);
   dl = put_i32(put_i32(put_i32(put_i32(put_i32(dl, r + 5, q.tail), r + 6, -1), r + 7, -1), r + 8, -1), r + 9, -1);
-  if (q.tail >= 0) {
+  if q.tail >= 0 {
     dl = dl.with(q.tail * DS + D_NEXT, q.nd);
   }
   return Work { ...q, dl: dl, tail: q.nd, nd: q.nd + 1 };
@@ -1694,10 +1694,10 @@ function unlink(w: Work, x: i32): Work {
   let p = dget(w, x, D_PREV);
   let n = dget(w, x, D_NEXT);
   let q = w;
-  if (p >= 0) {
+  if p >= 0 {
     q = dset(q, p, D_NEXT, n);
   }
-  if (n >= 0) {
+  if n >= 0 {
     return dset(q, n, D_PREV, p);
   }
   return Work { ...q, tail: p };
@@ -1707,15 +1707,15 @@ function unlink(w: Work, x: i32): Work {
 // delimiters whose token comes after the token `bottom`. Then the stack has
 // no delimiter above `bottom`.
 function emphasis(w: Work, bottom: i32): Work {
-  if (w.tail < 0 || w.dl[w.tail * DS] <= bottom) {
+  if w.tail < 0 || w.dl[w.tail * DS] <= bottom {
     return w;
   }
   let bottoms = w.bottoms;
   let keys = 12;
-  if ((w.opt & O_SMART) != 0) {
+  if (w.opt & O_SMART) != 0 {
     keys = 14;
   }
-  if ((w.opt & O_STRIKETHROUGH) != 0) {
+  if (w.opt & O_STRIKETHROUGH) != 0 {
     keys = 16;
   }
   for k in 0..keys {
@@ -1724,16 +1724,16 @@ function emphasis(w: Work, bottom: i32): Work {
   let q = Work { ...w, bottoms: bottoms };
   let closer = -1;
   let cand = q.tail;
-  while (cand >= 0 && q.dl[cand * DS] > bottom) {
+  while cand >= 0 && q.dl[cand * DS] > bottom {
     closer = cand;
     cand = dget(q, cand, D_PREV);
   }
-  while (closer >= 0) {
+  while closer >= 0 {
     let (q2, next) = close(q, closer);
     q = q2;
     closer = next;
   }
-  while (q.tail >= 0 && q.dl[q.tail * DS] > bottom) {
+  while q.tail >= 0 && q.dl[q.tail * DS] > bottom {
     q = unlink(q, q.tail);
   }
   return q;
@@ -1744,26 +1744,26 @@ function emphasis(w: Work, bottom: i32): Work {
 // can open, and for its length modulo 3. A quote has one bottom.
 function close(w: Work, closer: i32): (Work, i32) {
   let flags = dget(w, closer, D_FLAGS);
-  if ((flags & CAN_CLOSE) == 0) {
+  if (flags & CAN_CLOSE) == 0 {
     return (w, dget(w, closer, D_NEXT));
   }
   let c = dget(w, closer, D_CHAR);
-  if (c < 42) {
+  if c < 42 {
     return close_quote(w, closer, flags, c);
   }
   let key = (flags & CAN_OPEN) * 3 + dget(w, closer, D_LEN) % 3;
-  if (c == 126) {
+  if c == 126 {
     key = 13 + dget(w, closer, D_LEN);
-  } else if (c == 42) {
+  } else if c == 42 {
     key += 6;
   }
   let opener = find_opener(w, closer, w.bottoms[key]);
-  if (opener >= 0) {
+  if opener >= 0 {
     return insert(w, opener, closer);
   }
   let next = dget(w, closer, D_NEXT);
   let q = Work { ...w, bottoms: w.bottoms.with(key, w.dl[closer * DS]) };
-  if ((flags & CAN_OPEN) == 0) {
+  if (flags & CAN_OPEN) == 0 {
     return (unlink(q, closer), next);
   }
   return (q, next);
@@ -1773,18 +1773,18 @@ function close(w: Work, closer: i32): (Work, i32) {
 // left quote, and both leave the stack. The quotes between them stay.
 function close_quote(w: Work, closer: i32, flags: i32, c: i32): (Work, i32) {
   let key = 12;
-  if (c == 39) {
+  if c == 39 {
     key = 13;
   }
   let opener = find_opener(w, closer, w.bottoms[key]);
   let next = dget(w, closer, D_NEXT);
   let q = dset(w, closer, D_FLAGS, flags & ~Q_LEFT);
-  if (opener >= 0) {
+  if opener >= 0 {
     q = dset(q, opener, D_FLAGS, dget(q, opener, D_FLAGS) | Q_LEFT);
     return (unlink(unlink(q, opener), closer), next);
   }
   q = Work { ...q, bottoms: q.bottoms.with(key, q.dl[closer * DS]) };
-  if ((flags & CAN_OPEN) == 0) {
+  if (flags & CAN_OPEN) == 0 {
     return (unlink(q, closer), next);
   }
   return (q, next);
@@ -1793,13 +1793,13 @@ function close_quote(w: Work, closer: i32, flags: i32, c: i32): (Work, i32) {
 // The text of a quote delimiter.
 function quote_text(w: Work, d: i32): string {
   let left = (dget(w, d, D_FLAGS) & Q_LEFT) != 0;
-  if (dget(w, d, D_CHAR) == 39) {
-    if (left) {
+  if dget(w, d, D_CHAR) == 39 {
+    if left {
       return SMART_TEXT[Q_LSQUO];
     }
     return SMART_TEXT[Q_RSQUO];
   }
-  if (left) {
+  if left {
     return SMART_TEXT[Q_LDQUO];
   }
   return SMART_TEXT[Q_RDQUO];
@@ -1813,10 +1813,10 @@ function find_opener(w: Work, closer: i32, floor: i32): i32 {
   let both = (dget(w, closer, D_FLAGS) & CAN_OPEN) != 0;
   let len = dget(w, closer, D_LEN);
   let o = dget(w, closer, D_PREV);
-  while (o >= 0 && w.dl[o * DS] >= floor) {
+  while o >= 0 && w.dl[o * DS] >= floor {
     let flags = dget(w, o, D_FLAGS);
-    if ((flags & CAN_OPEN) != 0 && dget(w, o, D_CHAR) == c) {
-      if (!both && (flags & CAN_CLOSE) == 0 || len % 3 == 0 || (dget(w, o, D_LEN) + len) % 3 != 0) {
+    if (flags & CAN_OPEN) != 0 && dget(w, o, D_CHAR) == c {
+      if !both && (flags & CAN_CLOSE) == 0 || len % 3 == 0 || (dget(w, o, D_LEN) + len) % 3 != 0 {
         return o;
       }
     }
@@ -1830,17 +1830,17 @@ function insert(w: Work, opener: i32, closer: i32): (Work, i32) {
   let ol = dget(w, opener, D_LEFT);
   let cl = dget(w, closer, D_LEFT);
   let n = 1;
-  if (ol >= 2 && cl >= 2) {
+  if ol >= 2 && cl >= 2 {
     n = 2;
   }
   let q = w;
   let x = dget(q, closer, D_PREV);
-  while (x != opener) {
+  while x != opener {
     let p = dget(q, x, D_PREV);
     q = unlink(q, x);
     x = p;
   }
-  if (dget(w, closer, D_CHAR) == 126 && ol != cl) {
+  if dget(w, closer, D_CHAR) == 126 && ol != cl {
     let next = dget(q, closer, D_NEXT);
     return (unlink(unlink(q, opener), closer), next);
   }
@@ -1848,18 +1848,18 @@ function insert(w: Work, opener: i32, closer: i32): (Work, i32) {
   let m = q.ne;
   let em = put_i32(put_i32(put_i32(q.em, m * MS, n), m * MS + 1, -1), m * MS + 2, dget(q, opener, D_OPEN));
   let tail = dget(q, closer, D_CTAIL);
-  if (tail >= 0) {
+  if tail >= 0 {
     em = em.with(tail * MS + 1, m);
   }
   q = Work { ...q, em: em, ne: m + 1 };
   q = dset(dset(q, opener, D_OPEN, m), closer, D_CTAIL, m);
-  if (tail < 0) {
+  if tail < 0 {
     q = dset(q, closer, D_CLOSE, m);
   }
-  if (ol == n) {
+  if ol == n {
     q = unlink(q, opener);
   }
-  if (cl == n) {
+  if cl == n {
     let next = dget(q, closer, D_NEXT);
     return (unlink(q, closer), next);
   }
@@ -1871,7 +1871,7 @@ function insert(w: Work, opener: i32, closer: i32): (Work, i32) {
 function open_bracket(w: Work, start: i32, end: i32, image: i32): Work {
   let q = add_token(w, BRACKET, start, end, 0);
   let br = q.br;
-  if (q.nb > 0) {
+  if q.nb > 0 {
     br = br.with((q.nb - 1) * BS + B_AFTER, 1);
   }
   let b = q.nb * BS;
@@ -1889,30 +1889,30 @@ function pop_bracket(w: Work): Work {
 // open one. An inline destination, a label of a definition, or the text
 // itself as a label must follow.
 function close_bracket(w: Work, s: u8[], j: i32, e: i32, d: blocks.Doc): (Work, i32) {
-  if (w.nb == 0) {
+  if w.nb == 0 {
     return (w, j + 1);
   }
   let o = (w.nb - 1) * BS;
-  if (w.br[o + B_IMAGE] == 0 && w.no_links) {
+  if w.br[o + B_IMAGE] == 0 && w.no_links {
     return (pop_bracket(w), j + 1);
   }
   let (end, ds, de, ts, te) = inline_link(s, j + 1, e);
-  if (end > 0) {
+  if end > 0 {
     return (link(w, j, end, -1, ds, de, ts, te), end);
   }
   let le = refs.label_end(s, j + 1, e);
   let la = j + 2;
   let lb = le - 1;
   let stop = j + 1;
-  if (le >= 0) {
+  if le >= 0 {
     stop = le;
     lb = rtrim(s, la, lb);
     la = ltrim(s, la, lb);
   }
-  if ((le < 0 || lb == la) && w.br[o + B_AFTER] == 0) {
+  if (le < 0 || lb == la) && w.br[o + B_AFTER] == 0 {
     return reference_link(w, s, w.br[o + B_TEXT], j, j, stop, d);
   }
-  if (le < 0) {
+  if le < 0 {
     return (pop_bracket(w), j + 1);
   }
   return reference_link(w, s, la, lb, j, stop, d);
@@ -1925,17 +1925,17 @@ function close_bracket(w: Work, s: u8[], j: i32, e: i32, d: blocks.Doc): (Work, 
 // definition. Thus many links to one long definition cannot make the
 // output much larger than the input.
 function reference_link(w: Work, s: u8[], la: i32, lb: i32, j: i32, stop: i32, d: blocks.Doc): (Work, i32) {
-  if (lb - la < 1 || lb - la > 1000 || d.refs.len() == 0) {
+  if lb - la < 1 || lb - la > 1000 || d.refs.len() == 0 {
     return (pop_bracket(w), j + 1);
   }
-  match (d.refs.get(refs.normalize(s[la:lb]))) {
+  match d.refs.get(refs.normalize(s[la:lb])) {
     Some(r) => {
       let size = r.dest.len() + r.title.len();
-      if (size > ref_budget(d.src.len()) - w.spent) {
+      if size > ref_budget(d.src.len()) - w.spent {
         return (pop_bracket(w), j + 1);
       }
       let found = w.found;
-      if (w.nf < found.len()) {
+      if w.nf < found.len() {
         found = found.with(w.nf, r);
       } else {
         found = found.append(r);
@@ -1957,24 +1957,24 @@ pub function ref_budget(n: i32): i32 {
 // The end of `(destination "title")` at `p`, and the start and the end of
 // the destination and of the title, or -1.
 function inline_link(s: u8[], p: i32, e: i32): (i32, i32, i32, i32, i32) {
-  if (at(s, p, e) != 40) {
+  if at(s, p, e) != 40 {
     return (-1, 0, 0, 0, 0);
   }
   let ds = skip_space(s, p + 1, e);
   let de = refs.dest_end(s, ds, e);
-  if (de < 0) {
+  if de < 0 {
     return (-1, 0, 0, 0, 0);
   }
   let ts = skip_space(s, de, e);
   let te = ts;
-  if (ts > de) {
+  if ts > de {
     te = refs.title_end(s, ts, e);
-    if (te < 0) {
+    if te < 0 {
       te = ts;
     }
   }
   let end = skip_space(s, te, e);
-  if (at(s, end, e) != 41) {
+  if at(s, end, e) != 41 {
     return (-1, 0, 0, 0, 0);
   }
   return (end + 1, ds, de, ts, te);
@@ -1999,14 +1999,14 @@ function link(w: Work, j: i32, end: i32, found: i32, ds: i32, de: i32, ts: i32, 
 // Writes the tokens of `w` and the text between them. Inside the text of an
 // image, the writer writes only text: `plain` is the depth of images.
 function write(out: usize, w: Work, s: u8[], a: i32, e: i32): () {
-  if ((w.opt & O_AUTOLINK) != 0) {
+  if (w.opt & O_AUTOLINK) != 0 {
     write_autolinks(out, w, s, a, e);
     return;
   }
   let i = a;
   let plain = 0;
   for k in 0..w.nt {
-    if (w.tk[k * TS] > BRACKET) {
+    if w.tk[k * TS] > BRACKET {
       buf_push_bytes_range(out, s, i, w.tk[k * TS + 1]);
       plain = item(out, w, s, k, plain);
       i = w.tk[k * TS + 2];
@@ -2025,7 +2025,7 @@ function write_autolinks(out: usize, w: Work, s: u8[], a: i32, e: i32): () {
   let plain = 0;
   for k in 0..w.nt {
     let kind = w.tk[k * TS];
-    if (kind <= BRACKET) {
+    if kind <= BRACKET {
       continue;
     }
     let start = w.tk[k * TS + 1];
@@ -2033,24 +2033,24 @@ function write_autolinks(out: usize, w: Work, s: u8[], a: i32, e: i32): () {
     let x = w.tk[k * TS + 3];
     buf_push_bytes_range(text, s, i, start);
     i = end;
-    if (kind >= ESCAPED) {
+    if kind >= ESCAPED {
       plain_token(text, w, s, kind, end, x);
-    } else if (kind == DELIM) {
-      if (dget(w, x, D_CLOSE) >= 0) {
+    } else if kind == DELIM {
+      if dget(w, x, D_CLOSE) >= 0 {
         email_text(out, buf_take_bytes(text), depth, w.t);
         close_run(out, w, x, plain > 0);
       }
       run_text(text, w, x);
-      if (dget(w, x, D_OPEN) >= 0) {
+      if dget(w, x, D_OPEN) >= 0 {
         email_text(out, buf_take_bytes(text), depth, w.t);
         open_run(out, w, x, plain > 0);
       }
     } else {
       email_text(out, buf_take_bytes(text), depth, w.t);
       plain = item(out, w, s, k, plain);
-      if (kind == LINK || kind == IMAGE) {
+      if kind == LINK || kind == IMAGE {
         depth += 1;
-      } else if (kind == END) {
+      } else if kind == END {
         depth -= 1;
       }
     }
@@ -2062,11 +2062,11 @@ function write_autolinks(out: usize, w: Work, s: u8[], a: i32, e: i32): () {
 
 function email_protocol(s: u8[], start: i32, floor: i32, name: string): bool {
   let i = start - name.len();
-  if (i < floor || i > floor && is_alnum(s[i - 1] as i32)) {
+  if i < floor || i > floor && is_alnum(s[i - 1] as i32) {
     return false;
   }
   for k in 0..name.len() {
-    if (s[i + k] != name[k]) {
+    if s[i + k] != name[k] {
       return false;
     }
   }
@@ -2075,9 +2075,9 @@ function email_protocol(s: u8[], start: i32, floor: i32, name: string): bool {
 
 function email_local(s: u8[], at_sign: i32, floor: i32): i32 {
   let i = at_sign;
-  while (i > floor) {
+  while i > floor {
     let c = s[i - 1] as i32;
-    if (!is_alnum(c) && __memchr(".+-_", c, 0) < 0) {
+    if !is_alnum(c) && __memchr(".+-_", c, 0) < 0 {
       break;
     }
     i -= 1;
@@ -2090,11 +2090,11 @@ function email_domain_char(c: u8, xmpp: bool): bool {
 }
 
 function email_domain(s: u8[], i: i32, xmpp: bool, dotted: bool): (i32, bool) {
-  while (i < s.len()) {
+  while i < s.len() {
     let c = s[i];
-    if (c == b'.' && i + 1 < s.len() && is_alnum(s[i + 1] as i32)) {
+    if c == b'.' && i + 1 < s.len() && is_alnum(s[i + 1] as i32) {
       dotted = true;
-    } else if (!email_domain_char(c, xmpp)) {
+    } else if !email_domain_char(c, xmpp) {
       break;
     }
     i += 1;
@@ -2106,10 +2106,10 @@ function email_start(s: u8[], mark: i32, floor: i32): (i32, bool, bool) {
   let xmpp = false;
   let explicit = false;
   let start = email_local(s, mark, floor);
-  while (start > floor && s[start - 1] == b':') {
-    if (email_protocol(s, start, floor, "xmpp:")) {
+  while start > floor && s[start - 1] == b':' {
+    if email_protocol(s, start, floor, "xmpp:") {
       xmpp = true;
-    } else if (!email_protocol(s, start, floor, "mailto:")) {
+    } else if !email_protocol(s, start, floor, "mailto:") {
       break;
     }
     explicit = true;
@@ -2124,16 +2124,16 @@ function email_candidate(s: u8[], floor: i32, mark: i32): (i32, i32, bool) {
   let dotted = false;
   let xmpp = false;
   let automatic = true;
-  while (true) {
+  while true {
     let (start, explicit, resource) = email_start(s, mark, floor);
     automatic = automatic && !explicit;
     xmpp = xmpp || resource;
-    if (start == mark) {
+    if start == mark {
       return (-1, mark + 1, true);
     }
     let (end, dot) = email_domain(s, mark + 1, xmpp, dotted);
-    if (end == s.len() || s[end] != b'@') {
-      if (dot && is_letter(s[end - 1] as i32)) {
+    if end == s.len() || s[end] != b'@' {
+      if dot && is_letter(s[end - 1] as i32) {
         return (start, end, automatic);
       }
       return (-1, end, true);
@@ -2147,14 +2147,14 @@ function email_candidate(s: u8[], floor: i32, mark: i32): (i32, i32, bool) {
 function email_text(out: usize, s: u8[], depth: i32, t: Tables): () {
   let from = 0;
   let i = 0;
-  while (depth == 0 && i < s.len()) {
+  while depth == 0 && i < s.len() {
     let mark = __memchr_bytes(s, 64, i);
-    if (mark < 0) {
+    if mark < 0 {
       break;
     }
     let (start, end, automatic) = email_candidate(s, i, mark);
     i = end;
-    if (start >= 0) {
+    if start >= 0 {
       emit_email(out, s, from, start, end, automatic, t);
       from = end;
     }
@@ -2165,7 +2165,7 @@ function email_text(out: usize, s: u8[], depth: i32, t: Tables): () {
 function emit_email(out: usize, s: u8[], from: i32, start: i32, end: i32, automatic: bool, t: Tables): () {
   escape(out, s, from, start, t);
   buf_push(out, "<a href=\"");
-  if (automatic) {
+  if automatic {
     buf_push(out, "mailto:");
   }
   buf_push_bytes_expanded(out, s[start:end], t.href);
@@ -2178,13 +2178,13 @@ function emit_email(out: usize, s: u8[], from: i32, start: i32, end: i32, automa
 function item(out: usize, w: Work, s: u8[], k: i32, plain: i32): i32 {
   let kind = w.tk[k * TS];
   let x = w.tk[k * TS + 3];
-  if (kind == END) {
+  if kind == END {
     return close_link(out, w, s, x, plain);
   }
-  if (kind == LINK || kind == IMAGE) {
+  if kind == LINK || kind == IMAGE {
     return open_link(out, w, s, x, plain);
   }
-  if (kind == DELIM) {
+  if kind == DELIM {
     run(out, w, x, plain > 0);
   } else {
     leaf(out, s, kind, w.tk[k * TS + 1], w.tk[k * TS + 2], x, plain > 0, w.t, w.opt);
@@ -2195,21 +2195,21 @@ function item(out: usize, w: Work, s: u8[], k: i32, plain: i32): i32 {
 // Writes a token that holds no other tokens: the text `s[start:end]` of the
 // kind `kind`, with the value `x`.
 function leaf(out: usize, s: u8[], kind: i32, start: i32, end: i32, x: i32, plain: bool, t: Tables, opt: i32): () {
-  if (kind == BREAK) {
+  if kind == BREAK {
     line_break(out, plain, x == 1, opt);
-  } else if (kind == ESCAPED || kind == CHAR) {
+  } else if kind == ESCAPED || kind == CHAR {
     push_char(out, s[end - 1] as i32, t.esc);
-  } else if (kind == REF) {
+  } else if kind == REF {
     push_reference(out, x, t.esc);
-  } else if (kind == CODE) {
+  } else if kind == CODE {
     code(out, s, start + x, end - x, plain, t);
-  } else if (kind == SMART) {
+  } else if kind == SMART {
     buf_push(out, SMART_TEXT[x]);
-  } else if (kind == DASH) {
+  } else if kind == DASH {
     push_dashes(out, x);
-  } else if (kind == HTML) {
+  } else if kind == HTML {
     raw_html(out, s, start, end, plain, t, opt);
-  } else if (kind == URI && x > 0) {
+  } else if kind == URI && x > 0 {
     write_url(out, s, start, end, x, t);
   } else {
     autolink(out, s, start + 1, end - 1, kind == EMAIL, plain, t, opt);
@@ -2218,7 +2218,7 @@ function leaf(out: usize, s: u8[], kind: i32, start: i32, end: i32, x: i32, plai
 
 function write_url(out: usize, s: u8[], start: i32, end: i32, prefix: i32, t: Tables): () {
   buf_push(out, "<a href=\"");
-  if (prefix == 2) {
+  if prefix == 2 {
     buf_push(out, "http://");
   }
   buf_push_bytes_expanded(out, s[start:end], t.href);
@@ -2229,9 +2229,9 @@ function write_url(out: usize, s: u8[], start: i32, end: i32, prefix: i32, t: Ta
 
 // Raw HTML is text in the text of an image.
 function raw_html(out: usize, s: u8[], start: i32, end: i32, plain: bool, t: Tables, opt: i32): () {
-  if (plain) {
+  if plain {
     escape(out, s, start, end, t);
-  } else if ((opt & O_UNSAFE) != 0) {
+  } else if (opt & O_UNSAFE) != 0 {
     buf_push_bytes_range(out, s, start, end);
   } else {
     buf_push(out, OMITTED);
@@ -2249,13 +2249,13 @@ pub const OMITTED: string = "<!-- raw HTML omitted -->";
 function dangerous(s: u8[], a: i32, b: i32, unescaped: bool, t: Tables): bool {
   // Only `d`, `j`, `v`, `f` or an entity reference can start such a URL.
   let c = at(s, a, b) | 32;
-  if (c != 100 && c != 106 && c != 118 && c != 102 && c != 38) {
+  if c != 100 && c != 106 && c != 118 && c != 102 && c != 38 {
     return false;
   }
   let view: [u8] = s[0:b];
-  if (__memchr_bytes(view, 38, a) >= 0 || unescaped && __memchr_bytes(view, 92, a) >= 0) {
+  if __memchr_bytes(view, 38, a) >= 0 || unescaped && __memchr_bytes(view, 92, a) >= 0 {
     let clean = decode(s, a, b, t);
-    if (unescaped) {
+    if unescaped {
       clean = unescape(clean);
     }
     return dangerous_url(clean, 0, clean.len());
@@ -2264,7 +2264,7 @@ function dangerous(s: u8[], a: i32, b: i32, unescaped: bool, t: Tables): bool {
 }
 
 pub function dangerous_url(s: u8[], a: i32, b: i32): bool {
-  if (word_ci(s, a, b, "data:")) {
+  if word_ci(s, a, b, "data:") {
     let i = a + 5;
     return !(word_ci(s, i, b, "image/png") || word_ci(s, i, b, "image/gif") || word_ci(s, i, b, "image/jpeg") || word_ci(s, i, b, "image/webp"));
   }
@@ -2276,15 +2276,15 @@ pub function dangerous_url(s: u8[], a: i32, b: i32): bool {
 function code(out: usize, s: u8[], p: i32, q: i32, plain: bool, t: Tables): () {
   let a = p;
   let b = q;
-  if (b - a >= 2 && __scan_set_bytes(s[0:b], a, NONSPACE) < b && NONSPACE[s[a] as i32] == 0 as u8 && NONSPACE[s[b - 1] as i32] == 0 as u8) {
+  if b - a >= 2 && __scan_set_bytes(s[0:b], a, NONSPACE) < b && NONSPACE[s[a] as i32] == 0 as u8 && NONSPACE[s[b - 1] as i32] == 0 as u8 {
     a += 1;
     b -= 1;
   }
-  if (!plain) {
+  if !plain {
     buf_push(out, "<code>");
   }
   buf_push_bytes_expanded(out, s[a:b], t.code);
-  if (!plain) {
+  if !plain {
     buf_push(out, "</code>");
   }
 }
@@ -2292,18 +2292,18 @@ function code(out: usize, s: u8[], p: i32, q: i32, plain: bool, t: Tables): () {
 // Writes the autolink `s[a:b]`. As in cmark, its entity references are
 // decoded, in the destination and in the text.
 function autolink(out: usize, s: u8[], a: i32, b: i32, email: bool, plain: bool, t: Tables, opt: i32): () {
-  if (!plain) {
+  if !plain {
     buf_push(out, "<a href=\"");
-    if (email) {
+    if email {
       buf_push(out, "mailto:");
       push_clean(out, s, a, b, false, t.href, t);
-    } else if ((opt & O_UNSAFE) != 0 || !dangerous(s, a, b, false, t)) {
+    } else if (opt & O_UNSAFE) != 0 || !dangerous(s, a, b, false, t) {
       push_clean(out, s, a, b, false, t.href, t);
     }
     buf_push(out, "\">");
   }
   push_clean(out, s, a, b, false, t.esc, t);
-  if (!plain) {
+  if !plain {
     buf_push(out, "</a>");
   }
 }
@@ -2313,7 +2313,7 @@ const OPEN_TAGS: string[] = ["<del>", "<em>", "<strong>"];
 const CLOSE_TAGS: string[] = ["</del>", "</em>", "</strong>"];
 
 function emphasis_tag(c: i32, width: i32): i32 {
-  if (c == 126) {
+  if c == 126 {
     return 0;
   }
   return width;
@@ -2330,7 +2330,7 @@ function run(out: usize, w: Work, d: i32, plain: bool): () {
 function close_run(out: usize, w: Work, d: i32, plain: bool): () {
   let c = dget(w, d, D_CHAR);
   let m = dget(w, d, D_CLOSE);
-  while (m >= 0 && !plain) {
+  while m >= 0 && !plain {
     buf_push(out, CLOSE_TAGS[emphasis_tag(c, w.em[m * MS])]);
     m = w.em[m * MS + 1];
   }
@@ -2338,7 +2338,7 @@ function close_run(out: usize, w: Work, d: i32, plain: bool): () {
 
 function run_text(out: usize, w: Work, d: i32): () {
   let c = dget(w, d, D_CHAR);
-  if (c < 42) {
+  if c < 42 {
     buf_push(out, quote_text(w, d));
   } else {
     for _ in 0..dget(w, d, D_LEFT) {
@@ -2350,7 +2350,7 @@ function run_text(out: usize, w: Work, d: i32): () {
 function open_run(out: usize, w: Work, d: i32, plain: bool): () {
   let c = dget(w, d, D_CHAR);
   let m = dget(w, d, D_OPEN);
-  while (m >= 0 && !plain) {
+  while m >= 0 && !plain {
     buf_push(out, OPEN_TAGS[emphasis_tag(c, w.em[m * MS])]);
     m = w.em[m * MS + 2];
   }
@@ -2358,10 +2358,10 @@ function open_run(out: usize, w: Work, d: i32, plain: bool): () {
 
 function open_link(out: usize, w: Work, s: u8[], l: i32, plain: i32): i32 {
   let image = w.ln[l * LS];
-  if (plain > 0) {
+  if plain > 0 {
     return plain + image;
   }
-  if (image == 1) {
+  if image == 1 {
     buf_push(out, "<img src=\"");
     destination(out, w, s, l, w.t.href, true);
     buf_push(out, "\" alt=\"");
@@ -2375,13 +2375,13 @@ function open_link(out: usize, w: Work, s: u8[], l: i32, plain: i32): i32 {
 }
 
 function close_link(out: usize, w: Work, s: u8[], l: i32, plain: i32): i32 {
-  if (w.ln[l * LS] == 0) {
-    if (plain == 0) {
+  if w.ln[l * LS] == 0 {
+    if plain == 0 {
       buf_push(out, "</a>");
     }
     return plain;
   }
-  if (plain == 1) {
+  if plain == 1 {
     title(out, w, s, l);
     buf_push(out, "\" />");
   }
@@ -2392,7 +2392,7 @@ function close_link(out: usize, w: Work, s: u8[], l: i32, plain: i32): i32 {
 // `table`. With `safe`, a dangerous destination is empty.
 function destination(out: usize, w: Work, s: u8[], l: i32, table: u8[], safe: bool): () {
   let r = w.ln[l * LS + L_REF];
-  if (r >= 0) {
+  if r >= 0 {
     let dest = w.found[r].dest;
     let b = rtrim(dest, 0, dest.len());
     url(out, w, dest, ltrim(dest, 0, b), b, table, safe);
@@ -2400,7 +2400,7 @@ function destination(out: usize, w: Work, s: u8[], l: i32, table: u8[], safe: bo
   }
   let a = w.ln[l * LS + L_DS];
   let b = w.ln[l * LS + L_DE];
-  if (b > a && s[a] == b'<') {
+  if b > a && s[a] == b'<' {
     a += 1;
     b -= 1;
   }
@@ -2412,7 +2412,7 @@ function destination(out: usize, w: Work, s: u8[], l: i32, table: u8[], safe: bo
 // no whitespace at its ends.
 @inline
 function url(out: usize, w: Work, s: u8[], a: i32, b: i32, table: u8[], safe: bool): () {
-  if (!safe || (w.opt & O_UNSAFE) != 0 || !dangerous(s, a, b, true, w.t)) {
+  if !safe || (w.opt & O_UNSAFE) != 0 || !dangerous(s, a, b, true, w.t) {
     push_clean(out, s, a, b, true, table, w.t);
   }
 }
@@ -2421,7 +2421,7 @@ function url(out: usize, w: Work, s: u8[], a: i32, b: i32, table: u8[], safe: bo
 // its quotes or parentheses in the table.
 function title(out: usize, w: Work, s: u8[], l: i32): () {
   let r = w.ln[l * LS + L_REF];
-  if (r >= 0) {
+  if r >= 0 {
     let raw = w.found[r].title;
     title_text(out, raw, 0, raw.len(), w.t);
   } else {
@@ -2430,7 +2430,7 @@ function title(out: usize, w: Work, s: u8[], l: i32): () {
 }
 
 function title_text(out: usize, s: u8[], a: i32, b: i32, t: Tables): () {
-  if (b - a < 2) {
+  if b - a < 2 {
     return;
   }
   buf_push(out, "\" title=\"");
@@ -2440,11 +2440,11 @@ function title_text(out: usize, s: u8[], a: i32, b: i32, t: Tables): () {
 // In the text of an image, a line break is a space. The options can make a
 // soft break hard, or a space.
 function line_break(out: usize, plain: bool, hard: bool, opt: i32): () {
-  if (plain) {
+  if plain {
     buf_push_byte(out, 32);
-  } else if (hard || (opt & O_HARDBREAKS) != 0) {
+  } else if hard || (opt & O_HARDBREAKS) != 0 {
     buf_push(out, "<br />\n");
-  } else if ((opt & O_NOBREAKS) != 0) {
+  } else if (opt & O_NOBREAKS) != 0 {
     buf_push_byte(out, 32);
   } else {
     buf_push_byte(out, 10);

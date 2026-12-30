@@ -14,40 +14,40 @@ import "./zopfli";
 // One branch for each option that the tests read.
 // fern-lint: allow cyclomatic-complexity
 function describe(p: gz.Parsed): string {
-  match (p) {
+  match p {
     gz.Run(o) => {
       let flags = "";
-      if (o.decode == 1) {
+      if o.decode == 1 {
         flags += "d";
       }
-      if (o.decode == 2) {
+      if o.decode == 2 {
         flags += "t";
       }
-      if (o.pipeout) {
+      if o.pipeout {
         flags += "c";
       }
-      if (o.force) {
+      if o.force {
         flags += "f";
       }
-      if (o.keep) {
+      if o.keep {
         flags += "k";
       }
-      if (o.list) {
+      if o.list {
         flags += "l";
       }
-      if (o.recurse) {
+      if o.recurse {
         flags += "r";
       }
-      if (o.rsync) {
+      if o.rsync {
         flags += "R";
       }
-      if (!o.setdict) {
+      if !o.setdict {
         flags += "i";
       }
-      if (o.sync) {
+      if o.sync {
         flags += "Y";
       }
-      let comment = match (o.comment) {
+      let comment = match o.comment {
         Some(c) => " C=" + c,
         None => "",
       };
@@ -165,7 +165,7 @@ function test_environment(): test.TestOutcome {
   let Some(comment) = parsed.comment else {
     return test.fail("missing PIGZ comment");
   };
-  if (hex.encode(comment.as_bytes()) != "8078") {
+  if hex.encode(comment.as_bytes()) != "8078" {
     return test.fail("changed PIGZ comment bytes");
   }
   let got = [
@@ -192,11 +192,11 @@ function test_environment(): test.TestOutcome {
 
 function test_names(): test.TestOutcome {
   let raw = unsafe { string_from_bytes_unchecked([0x80u8, b'x']) };
-  if (gz.justname("dir/" + raw) != raw || gz.decompressed_name("dir/" + raw + ".gz", Some("saved".bytes()), true) != "dir/saved") {
+  if gz.justname("dir/" + raw) != raw || gz.decompressed_name("dir/" + raw + ".gz", Some("saved".bytes()), true) != "dir/saved" {
     return test.fail("directory boundary before a raw filename byte");
   }
   for suffix in gz.suffixes() {
-    if (gz.compressed_suffix("a" + suffix) != suffix.len() || gz.compressed_suffix(suffix) != 0) {
+    if gz.compressed_suffix("a" + suffix) != suffix.len() || gz.compressed_suffix(suffix) != 0 {
       return test.fail("compressed suffix " + suffix);
     }
   }
@@ -221,7 +221,7 @@ function test_feed_refill(): test.TestOutcome {
   let stream = gz.feed_of((want: i32): Result[u8[], gz.Fail] => {
     let at = reads.get();
     reads.set(at + 1);
-    return Ok(match (at) { 0 => [1u8, 2u8, 3u8], 1 => [4u8], 2 => [5u8, 6u8], _ => [] });
+    return Ok(match at { 0 => [1u8, 2u8, 3u8], 1 => [4u8], 2 => [5u8, 6u8], _ => [] });
   });
   let Ok(first) = gz.fill(stream, 2) else {
     return test.fail("first read");
@@ -232,7 +232,7 @@ function test_feed_refill(): test.TestOutcome {
   let Ok(end) = gz.fill(gz.Feed { ...middle, at: 4 }, 1) else {
     return test.fail("end read");
   };
-  if (!end.ended || end.buf.len() != 0 || middle.start != 2i64 || end.start != 6i64 || reads.get() != 4) {
+  if !end.ended || end.buf.len() != 0 || middle.start != 2i64 || end.start != 6i64 || reads.get() != 4 {
     return test.fail("refill offsets or EOF");
   }
   return test.assert_eq_array([hex.encode(first.buf), hex.encode(middle.buf)], ["010203", "03040506"]);
@@ -308,7 +308,7 @@ function test_zlib(): test.TestOutcome {
 function large(): u8[] {
   let out: u8[] = [];
   let i = 0;
-  while (out.len() < 400000) {
+  while out.len() < 400000 {
     out = out.concat(("line " + (i * 7 % 5003).to_string() + " of the large input\n").bytes());
     i += 1;
   }
@@ -361,7 +361,7 @@ function test_layout(): test.TestOutcome {
 function zopfli_input(): u8[] {
   let out: u8[] = [];
   let i = 0;
-  while (out.len() < 30000) {
+  while out.len() < 30000 {
     out = out.concat(("line " + (i * 7 % 301).to_string() + " of the zopfli input\n").bytes());
     i += 1;
   }
@@ -385,7 +385,7 @@ function test_optimal_window(): test.TestOutcome {
   for n in [511, 512, 513, 1025, 4097] {
     let data = __alloc_u8(n);
     for j in 0..n {
-      data = data.with(j, if (j % 1300 < 525) { (j * j + 31 * j & 255) as u8 } else { 65u8 });
+      data = data.with(j, if j % 1300 < 525 { (j * j + 31 * j & 255) as u8 } else { 65u8 });
     }
     got = got.append(summary(layout.single(z, data)));
   }
@@ -488,20 +488,20 @@ function test_zopfli(): test.TestOutcome {
 // error or the members after it.
 function decode(data: u8[]): string {
   let h = gz.get_header(data, 0, true, 0, 0i64);
-  if (h.method < 0) {
+  if h.method < 0 {
     return "refused " + gz.header_refusal(h.method, "f");
   }
   let empty: u8[] = [];
   let got = cell_new(empty);
   let out = (b: u8[]): Result[(), gz.Fail] => collect(got, b);
   let feed = gz.memory_feed(data);
-  let r = if (h.method == 257) { gz.unlzw(gz.Feed { ...feed, at: h.next }, "f", out) } else { gz.infchk(feed, h, "f", gz.defaults(), 0i64, out) };
-  match (r) {
+  let r = if h.method == 257 { gz.unlzw(gz.Feed { ...feed, at: h.next }, "f", out) } else { gz.infchk(feed, h, "f", gz.defaults(), 0i64, out) };
+  match r {
     Ok(d) => {
-      if (d.error.len() > 0) {
+      if d.error.len() > 0 {
         return "skipping: " + d.error + " after " + hex.encode(got.get());
       }
-      return "ok " + h.form.to_string() + " " + d.members.len().to_string() + " " + hex.encode(got.get()) + (if (d.warning.len() > 0) { " " + d.warning } else { "" });
+      return "ok " + h.form.to_string() + " " + d.members.len().to_string() + " " + hex.encode(got.get()) + (if d.warning.len() > 0 { " " + d.warning } else { "" });
     },
     Err(e) => {
       return "abort: " + e.why;
@@ -577,25 +577,25 @@ function test_header_windows(): test.TestOutcome {
     let stream = gz.feed_of((want: i32): Result[u8[], gz.Fail] => {
       let at = reads.get();
       reads.set(at + 1);
-      return Ok(match (at) { 0 => [121u8, 0u8], 1 => [0u8, crc as u8], 2 => [(crc >> 8u32) as u8, 42u8], _ => [] });
+      return Ok(match at { 0 => [121u8, 0u8], 1 => [0u8, crc as u8], 2 => [(crc >> 8u32) as u8, 42u8], _ => [] });
     });
     let Ok((f, h)) = gz.read_header(gz.Feed { ...stream, buf: head }, save, 0, 0i64) else {
       return test.fail("header read");
     };
-    if (h.method != 8 || f.start + h.next as i64 != gz.HEADER_NEED as i64 + 5i64 || f.buf[h.next] != 42u8 || reads.get() != 3) {
+    if h.method != 8 || f.start + h.next as i64 != gz.HEADER_NEED as i64 + 5i64 || f.buf[h.next] != 42u8 || reads.get() != 3 {
       return test.fail("header extent or CRC");
     }
-    if (save) {
+    if save {
       let Some(name) = h.name else {
         return test.fail("missing name");
       };
       let Some(comment) = h.comment else {
         return test.fail("missing comment");
       };
-      if (name.len() != gz.HEADER_NEED - 9 || name[0] != 120u8 || name[name.len() - 1] != 121u8 || comment.len() != 0) {
+      if name.len() != gz.HEADER_NEED - 9 || name[0] != 120u8 || name[name.len() - 1] != 121u8 || comment.len() != 0 {
         return test.fail("saved header fields");
       }
-    } else if (h.name.is_some() || h.comment.is_some()) {
+    } else if h.name.is_some() || h.comment.is_some() {
       return test.fail("unsaved header fields");
     }
   }
@@ -617,7 +617,7 @@ function test_trailer_reads(): test.TestOutcome {
       return test.fail("trailer read failed");
     };
     let available = [1u8, 2u8].concat(data);
-    if (pair.0 != 26i64 || hex.encode(pair.1) != hex.encode(array.slice(available, available.len() - n.min(available.len()), available.len()))) {
+    if pair.0 != 26i64 || hex.encode(pair.1) != hex.encode(array.slice(available, available.len() - n.min(available.len()), available.len())) {
       return test.fail("wrong trailer at size " + n.to_string());
     }
   }
@@ -689,7 +689,7 @@ function test_combine(): test.TestOutcome {
 function test_copy_rest(): test.TestOutcome {
   let read = cell_new(false);
   let feed = gz.feed_of((n: i32): Result[u8[], gz.Fail] => {
-    if (read.get()) {
+    if read.get() {
       return Ok([]);
     }
     read.set(true);
@@ -704,7 +704,7 @@ function test_copy_rest(): test.TestOutcome {
     return test.fail("copy failed");
   };
   let kept = chunks.get();
-  if (size != 4i64 || kept.len() != 2) {
+  if size != 4i64 || kept.len() != 2 {
     return test.fail("unexpected byte or chunk count");
   }
   return test.assert_eq_array(kept[0].concat(kept[1]), [2u8, 3u8, 4u8, 5u8]);

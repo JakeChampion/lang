@@ -172,7 +172,7 @@ pub function (g: Gauge) get(): i64 {
 pub function histogram(name: string, help: string, bounds: f64[]): Histogram {
   let counts: Cell[i64][] = [];
   let i = 0;
-  while (i <= bounds.len()) {
+  while i <= bounds.len() {
     counts = counts.append(cell_new(0 as i64));
     i += 1;
   }
@@ -189,7 +189,7 @@ pub function duration_buckets(): f64[] {
 
 pub function (h: Histogram) observe(x: f64): () {
   let i = 0;
-  while (i < h.bounds.len() && x > h.bounds[i]) {
+  while i < h.bounds.len() && x > h.bounds[i] {
     i += 1;
   }
   let c = h.counts[i];
@@ -213,8 +213,8 @@ pub function label(name: string, value: string): string {
 pub function labels(parts: string[]): string {
   let out = "";
   let i = 0;
-  while (i < parts.len()) {
-    if (i > 0) {
+  while i < parts.len() {
+    if i > 0 {
       out += ",";
     }
     out += parts[i];
@@ -231,13 +231,13 @@ pub function labels(parts: string[]): string {
 function __escape(s: string, quotes: bool): string {
   let out = "";
   let i = 0;
-  while (i < s.len()) {
+  while i < s.len() {
     let c = s[i] as i32;
-    if (c == 92) {
+    if c == 92 {
       out += "\\\\";
-    } else if (c == 10) {
+    } else if c == 10 {
       out += "\\n";
-    } else if (c == 34 && quotes) {
+    } else if c == 34 && quotes {
       out += "\\\"";
     } else {
       out += s.slice_snap(i, i + 1);
@@ -279,21 +279,21 @@ pub function (r: Registry) render(): string {
   let out = "";
   let seen: string[] = [];
   let i = 0;
-  while (i < r.counters.len()) {
+  while i < r.counters.len() {
     let c = r.counters[i];
     out = out + __head(c.name, c.help, "counter", seen) + __sample(c.name, c.labels, c.value.get().to_string());
     seen = seen.append(c.name);
     i += 1;
   }
   i = 0;
-  while (i < r.gauges.len()) {
+  while i < r.gauges.len() {
     let g = r.gauges[i];
     out = out + __head(g.name, g.help, "gauge", seen) + __sample(g.name, g.labels, g.value.get().to_string());
     seen = seen.append(g.name);
     i += 1;
   }
   i = 0;
-  while (i < r.histograms.len()) {
+  while i < r.histograms.len() {
     let h = r.histograms[i];
     out = out + __head(h.name, h.help, "histogram", seen) + h.render_samples();
     seen = seen.append(h.name);
@@ -309,8 +309,8 @@ pub function (r: Registry) render(): string {
 <<8 function __head(name: string, help: string, kind: string, seen: string[]): string>>=
 function __head(name: string, help: string, kind: string, seen: string[]): string {
   let i = 0;
-  while (i < seen.len()) {
-    if (seen[i] == name) {
+  while i < seen.len() {
+    if seen[i] == name {
       return "";
     }
     i += 1;
@@ -319,7 +319,7 @@ function __head(name: string, help: string, kind: string, seen: string[]): strin
 }
 
 function __sample(name: string, labels: string, value: string): string {
-  if (labels.len() == 0) {
+  if labels.len() == 0 {
     return name + " " + value + "\n";
   }
   return name + "{" + labels + "} " + value + "\n";
@@ -334,10 +334,10 @@ pub function (h: Histogram) render_samples(): string {
   let out = "";
   let running = 0 as i64;
   let i = 0;
-  while (i <= h.bounds.len()) {
+  while i <= h.bounds.len() {
     running += h.counts[i].get();
     let le = "+Inf";
-    if (i < h.bounds.len()) {
+    if i < h.bounds.len() {
       le = h.bounds[i].to_string();
     }
     out += __sample(h.name + "_bucket", labels([h.labels, label("le", le)]).drop(__comma(h.labels)), running.to_string());
@@ -352,7 +352,7 @@ pub function (h: Histogram) render_samples(): string {
 ```fern
 <<10 function __comma(labels: string): i32>>=
 function __comma(labels: string): i32 {
-  if (labels.len() == 0) {
+  if labels.len() == 0 {
     return 1;
   }
   return 0;
@@ -377,8 +377,8 @@ pub function server_metrics(): ServerMetrics {
 pub function (m: ServerMetrics) request(method: string, status: i32, took: time.Duration): ServerMetrics {
   let ns = took.as_nanos();
   let k = 0;
-  while (k < m.methods.len()) {
-    if (m.statuses[k] == status && m.methods[k] == method) {
+  while k < m.methods.len() {
+    if m.statuses[k] == status && m.methods[k] == method {
       m.durations[k].observe(__seconds(ns));
       return m;
     }
@@ -395,7 +395,7 @@ pub function (m: ServerMetrics) request(method: string, status: i32, took: time.
 ```fern
 <<13 function __seconds(ns: i64): f64>>=
 function __seconds(ns: i64): f64 {
-  if (ns < 0 as i64) {
+  if ns < 0 as i64 {
     return 0.0;
   }
   return ns as f64 / 1000000000.0;
@@ -409,7 +409,7 @@ function __seconds(ns: i64): f64 {
 pub function (m: ServerMetrics) render(): string {
   let r = registry().with_counter(m.accepted).with_gauge(m.open);
   let k = 0;
-  while (k < m.durations.len()) {
+  while k < m.durations.len() {
     r = r.with_histogram(m.durations[k]);
     k += 1;
   }
@@ -431,7 +431,7 @@ pub const EOF: string = "# EOF\n";
 pub function frames(buf: string): (string[], string) {
   let out: string[] = [];
   let rest = buf;
-  while (true) {
+  while true {
     let Some(at) = rest.index_of(EOF) else {
       break;
     };
@@ -456,10 +456,10 @@ struct __Merged { names: string[], heads: string[], keys: string[], ints: i64[],
 pub function merge(parts: string[]): string {
   let m = __Merged { names: [], heads: [], keys: [], ints: [], floats: [], is_float: [] };
   let i = 0;
-  while (i < parts.len()) {
+  while i < parts.len() {
     let lines = parts[i].split("\n");
     let j = 0;
-    while (j < lines.len()) {
+    while j < lines.len() {
       m = __merge_line(m, lines[j]);
       j += 1;
     }
@@ -474,16 +474,16 @@ pub function merge(parts: string[]): string {
 ```fern
 <<19 function __merge_line(m: __Merged, line: string): __Merged>>=
 function __merge_line(m: __Merged, line: string): __Merged {
-  if (line.len() == 0) {
+  if line.len() == 0 {
     return m;
   }
-  if (line.starts_with("# ")) {
+  if line.starts_with("# ") {
     return __merge_head(m, line);
   }
   let Some(sp) = line.last_index_of(" ") else {
     return m;
   };
-  if (sp == 0) {
+  if sp == 0 {
     return m;
   }
   return __merge_sample(m, line.take(sp), line.drop(sp + 1));
@@ -491,15 +491,15 @@ function __merge_line(m: __Merged, line: string): __Merged {
 
 function __merge_head(m: __Merged, line: string): __Merged {
   let words = line.split(" ");
-  if (words.len() < 3 || words[1] != "HELP" && words[1] != "TYPE") {
+  if words.len() < 3 || words[1] != "HELP" && words[1] != "TYPE" {
     return m;
   }
   let name = words[2];
   let at = __index_of_str(m.names, name);
-  if (at < 0) {
+  if at < 0 {
     return __Merged { ...m, names: m.names.append(name), heads: m.heads.append(line + "\n") };
   }
-  if (m.heads[at].contains("# " + words[1] + " ")) {
+  if m.heads[at].contains("# " + words[1] + " ") {
     return m;
   }
   return __Merged { ...m, heads: m.heads.with(at, m.heads[at] + line + "\n") };
@@ -507,15 +507,15 @@ function __merge_head(m: __Merged, line: string): __Merged {
 
 function __merge_sample(m: __Merged, key: string, value: string): __Merged {
   let at = __index_of_str(m.keys, key);
-  if (at < 0) {
+  if at < 0 {
     m = __Merged { ...m, keys: m.keys.append(key), ints: m.ints.append(0 as i64), floats: m.floats.append(0.0), is_float: m.is_float.append(false) };
     at = m.keys.len() - 1;
   }
-  if (__is_integer(value)) {
+  if __is_integer(value) {
     return __Merged { ...m, ints: m.ints.with(at, m.ints[at] + __int_of(value)) };
   }
   let f: f64 = 0.0;
-  match (value.parse[f64]()) {
+  match value.parse[f64]() {
     Ok(x) => {
       f = x;
     },
@@ -527,16 +527,16 @@ function __merge_sample(m: __Merged, key: string, value: string): __Merged {
 }
 
 function __is_integer(s: string): bool {
-  if (s.len() == 0) {
+  if s.len() == 0 {
     return false;
   }
   let i = 0;
-  if (s[0] as i32 == 45) {
+  if s[0] as i32 == 45 {
     i = 1;
   }
-  while (i < s.len()) {
+  while i < s.len() {
     let c = s[i] as i32;
-    if (c < 48 || c > 57) {
+    if c < 48 || c > 57 {
       return false;
     }
     i += 1;
@@ -548,14 +548,14 @@ function __int_of(s: string): i64 {
   let n = 0 as i64;
   let i = 0;
   let neg = s[0] as i32 == 45;
-  if (neg) {
+  if neg {
     i = 1;
   }
-  while (i < s.len()) {
+  while i < s.len() {
     n = n * (10 as i64) + (s[i] as i32 - 48) as i64;
     i += 1;
   }
-  if (neg) {
+  if neg {
     return 0 as i64 - n;
   }
   return n;
@@ -563,8 +563,8 @@ function __int_of(s: string): i64 {
 
 function __index_of_str(xs: string[], x: string): i32 {
   let i = 0;
-  while (i < xs.len()) {
-    if (xs[i] == x) {
+  while i < xs.len() {
+    if xs[i] == x {
       return i;
     }
     i += 1;
@@ -576,16 +576,16 @@ function __merged_text(m: __Merged): string {
   let out = "";
   let placed: bool[] = [];
   let k = 0;
-  while (k < m.keys.len()) {
+  while k < m.keys.len() {
     placed = placed.append(false);
     k += 1;
   }
   let i = 0;
-  while (i < m.names.len()) {
+  while i < m.names.len() {
     out += m.heads[i];
     k = 0;
-    while (k < m.keys.len()) {
-      if (!placed[k] && __family_of(m.keys[k]) == m.names[i]) {
+    while k < m.keys.len() {
+      if !placed[k] && __family_of(m.keys[k]) == m.names[i] {
         out += __merged_sample(m, k);
         placed = placed.with(k, true);
       }
@@ -594,8 +594,8 @@ function __merged_text(m: __Merged): string {
     i += 1;
   }
   k = 0;
-  while (k < m.keys.len()) {
-    if (!placed[k]) {
+  while k < m.keys.len() {
+    if !placed[k] {
       out += __merged_sample(m, k);
     }
     k += 1;
@@ -609,7 +609,7 @@ function __merged_text(m: __Merged): string {
 ```fern
 <<20 function __merged_sample(m: __Merged, k: i32): string>>=
 function __merged_sample(m: __Merged, k: i32): string {
-  if (m.is_float[k]) {
+  if m.is_float[k] {
     return m.keys[k] + " " + (m.floats[k] + m.ints[k] as f64).to_string() + "\n";
   }
   return m.keys[k] + " " + m.ints[k].to_string() + "\n";
@@ -620,13 +620,13 @@ function __family_of(key: string): string {
   if let Some(brace) = key.index_of("{") {
     name = key.take(brace);
   }
-  if (name.ends_with("_bucket")) {
+  if name.ends_with("_bucket") {
     return name.take(name.len() - 7);
   }
-  if (name.ends_with("_sum")) {
+  if name.ends_with("_sum") {
     return name.take(name.len() - 4);
   }
-  if (name.ends_with("_count")) {
+  if name.ends_with("_count") {
     return name.take(name.len() - 6);
   }
   return name;
@@ -648,7 +648,7 @@ pub function listen[D: async.Driver](drv: D, port: i32): Result[Exporter, net.Ne
   let sock: Socket = net.listen_any(port, net.ListenOptions { backlog: 16, reuse_port: false })?;
   tcp_socket_ctl(sock, 3, 1);
   let watched: i32 = drv.watch(sock.fd, 1);
-  if (watched < 0) {
+  if watched < 0 {
     tcp_close(sock);
     return Err(net.error_from_host(watched));
   }
@@ -675,8 +675,8 @@ pub function (e: Exporter) owns(fd: i32): bool {
 <<25 function __index_of_fd(socks: Socket[], fd: i32): i32>>=
 function __index_of_fd(socks: Socket[], fd: i32): i32 {
   let i: i32 = 0;
-  while (i < socks.len()) {
-    if (socks[i].fd == fd) {
+  while i < socks.len() {
+    if socks[i].fd == fd {
       return i;
     }
     i += 1;
@@ -690,30 +690,30 @@ function __index_of_fd(socks: Socket[], fd: i32): i32 {
 ```fern
 <<26 pub function (e: Exporter) wake[D: async.Driver](drv: D, fd: i32, answer: (string)>>=
 pub function (e: Exporter) wake[D: async.Driver](drv: D, fd: i32, answer: (string) => HttpResponse): Exporter {
-  if (fd == e.listener.fd) {
+  if fd == e.listener.fd {
     return e.accept(drv);
   }
   let at: i32 = __index_of_fd(e.scrapes, fd);
-  if (at < 0) {
+  if at < 0 {
     return e;
   }
-  if (e.unsent[at].len() > 0) {
+  if e.unsent[at].len() > 0 {
     return e.send_answer(drv, at, e.unsent[at]);
   }
   let got: u8[] = [];
-  match (net.read_up_to(e.scrapes[at], 4096)) {
+  match net.read_up_to(e.scrapes[at], 4096) {
     Ok(bytes) => {
       got = bytes;
     },
     Err(err) => {
-      if (err.eq(net.WouldBlock)) {
+      if err.eq(net.WouldBlock) {
         return e;
       }
       return e.end_scrape(drv, at);
     }
   }
   let head = e.heads[at] + unsafe { string_from_bytes_unchecked(got) };
-  if (got.len() > 0 && !head.contains("\r\n\r\n") && head.len() < 8192) {
+  if got.len() > 0 && !head.contains("\r\n\r\n") && head.len() < 8192 {
     return Exporter { ...e, heads: e.heads.with(at, head) };
   }
   return e.send_answer(drv, at, __answer(head, answer));
@@ -721,10 +721,10 @@ pub function (e: Exporter) wake[D: async.Driver](drv: D, fd: i32, answer: (strin
 
 // send_answer writes what the scrape's socket takes now and keeps the rest for the wake that finds it writable.
 function (e: Exporter) send_answer[D: async.Driver](drv: D, at: i32, out: u8[]): Exporter {
-  match (net.write_rest(e.scrapes[at], out)) {
+  match net.write_rest(e.scrapes[at], out) {
     Ok(rest) => {
-      if (rest.len() > 0) {
-        if (e.unsent[at].len() == 0) {
+      if rest.len() > 0 {
+        if e.unsent[at].len() == 0 {
           drv.watch(e.scrapes[at].fd, 2);
         }
         return Exporter { ...e, unsent: e.unsent.with(at, rest) };
@@ -748,10 +748,10 @@ function (e: Exporter) end_scrape[D: async.Driver](drv: D, at: i32): Exporter {
 <<27 function (e: Exporter) accept[D: async.Driver](drv: D): Exporter>>=
 function (e: Exporter) accept[D: async.Driver](drv: D): Exporter {
   let sock: Socket = tcp_accept_with(e.listener, true);
-  if (sock.fd < 0) {
+  if sock.fd < 0 {
     return e;
   }
-  if (drv.watch(sock.fd, 1) < 0) {
+  if drv.watch(sock.fd, 1) < 0 {
     tcp_close(sock);
     return e;
   }
@@ -768,7 +768,7 @@ function __shut(sock: Socket): () {
 
 function __answer(head: string, answer: (string) => HttpResponse): u8[] {
   let resp = http.text(400, "");
-  match (__path_of(head)) {
+  match __path_of(head) {
     Some(path) => {
       resp = answer(path);
     },
@@ -782,7 +782,7 @@ function __path_of(head: string): Option[string] {
     return None;
   };
   let words = head.take(eol).split(" ");
-  if (words.len() != 3 || !words[2].starts_with("HTTP/") || !words[1].starts_with("/")) {
+  if words.len() != 3 || !words[2].starts_with("HTTP/") || !words[1].starts_with("/") {
     return None;
   }
   if let Some(q) = words[1].index_of("?") {
@@ -798,7 +798,7 @@ function __path_of(head: string): Option[string] {
 <<28 pub function (e: Exporter) close[D: async.Driver](drv: D): ()>>=
 pub function (e: Exporter) close[D: async.Driver](drv: D): () {
   let i = 0;
-  while (i < e.scrapes.len()) {
+  while i < e.scrapes.len() {
     drv.unwatch(e.scrapes[i].fd);
     __shut(e.scrapes[i]);
     i = i + 1;
@@ -815,8 +815,8 @@ pub function (e: Exporter) close[D: async.Driver](drv: D): () {
 function __without[T](xs: T[], at: i32): T[] {
   let out: T[] = [];
   let i = 0;
-  while (i < xs.len()) {
-    if (i != at) {
+  while i < xs.len() {
+    if i != at {
       out = out.append(xs[i]);
     }
     i += 1;
@@ -834,14 +834,14 @@ pub function exposition(body: string): HttpResponse {
 }
 
 pub function scrape(path: string, body: () => string, ready: bool): HttpResponse {
-  if (path == "/metrics") {
+  if path == "/metrics" {
     return exposition(body());
   }
-  if (path == "/healthz") {
+  if path == "/healthz" {
     return http.text(200, "ok\n").with_header("Cache-Control", "no-store");
   }
-  if (path == "/readyz") {
-    if (ready) {
+  if path == "/readyz" {
+    if ready {
       return http.text(200, "ready\n").with_header("Cache-Control", "no-store");
     }
     return http.text(503, "stopping\n").with_header("Cache-Control", "no-store");

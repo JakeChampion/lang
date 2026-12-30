@@ -9,10 +9,10 @@ pub struct Params { n: i32, rounds: i32 }
 pub function params(argv: string[]): Params {
   let n = 4000;
   let rounds = 40;
-  if (argv.len() > 1) {
+  if argv.len() > 1 {
     n = argv[1].parse[i32]().unwrap_or(n);
   }
-  if (argv.len() > 2) {
+  if argv.len() > 2 {
     rounds = argv[2].parse[i32]().unwrap_or(rounds);
   }
   return Params { n: n, rounds: rounds };
@@ -32,7 +32,7 @@ pub function order(n: i32): i32[] {
   }
   let s: u64 = 0x9E3779B97F4A7C15;
   let i = n - 1;
-  while (i >= 1) {
+  while i >= 1 {
     s += 0x9E3779B97F4A7C15;
     let z = splitmix(s - 0x9E3779B97F4A7C15);
     let j = (z % ((i + 1) as u64)) as i32;

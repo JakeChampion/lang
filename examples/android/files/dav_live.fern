@@ -12,7 +12,7 @@ import "./smb";
 
 function server(): dav.Server {
   let parts = env("FILES_DAV_SERVER").unwrap_or("").split(" ");
-  if (parts.len() != 3) {
+  if parts.len() != 3 {
     return dav.Server { url: "", user: "", password: "", pin: "" };
   }
   return dav.Server { url: parts[0], user: parts[1], password: parts[2], pin: "" };
@@ -29,7 +29,7 @@ function all(outcomes: test.TestOutcome[]): test.TestOutcome {
 
 function test_wrong_password(): test.TestOutcome {
   let s = server();
-  match (dav.list(dav.Server { ...s, password: s.password + "x" }, "")) {
+  match dav.list(dav.Server { ...s, password: s.password + "x" }, "") {
     Ok(_) => {
       return test.fail("the server took a wrong password");
     },
@@ -50,7 +50,7 @@ function test_round_trip(): test.TestOutcome {
   for i in 0..65536 {
     data = data.append((i * 7 % 251) as u8);
   }
-  while (data.len() < 3000000) {
+  while data.len() < 3000000 {
     data = data.concat(data);
   }
   let big = data.take(3000000);
@@ -98,7 +98,7 @@ function test_rename_and_remove(): test.TestOutcome {
 // the server has that pin.
 function test_pinned(): test.TestOutcome {
   let parts = env("FILES_DAV_TLS").unwrap_or("").split(" ");
-  if (parts.len() != 4) {
+  if parts.len() != 4 {
     return test.fail("set FILES_DAV_TLS to: url user password fingerprint");
   }
   let s = dav.Server { url: parts[0], user: parts[1], password: parts[2], pin: "" };
@@ -107,7 +107,7 @@ function test_pinned(): test.TestOutcome {
   let pinned = dav.Server { ...s, pin: seen };
   let wrote = dav.write(pinned, "pinned.txt", 0i64, "pinned".bytes()).is_ok();
   let names = dav.list(pinned, "").unwrap_or([]).map((e: smb.Entry): string => e.name);
-  let first = if (parts[3].starts_with("00")) { "ff" } else { "00" };
+  let first = if parts[3].starts_with("00") { "ff" } else { "00" };
   let wrong = dav.list(dav.Server { ...s, pin: first + parts[3].drop(2) }, "").err().unwrap_or("");
   return all([
     test.assert_eq(refused, dav.UNTRUSTED),
@@ -124,7 +124,7 @@ function most_memory(): i64 {
     return 0i64;
   };
   for line in status.split("\n") {
-    if (line.starts_with("VmHWM:")) {
+    if line.starts_with("VmHWM:") {
       let kb = line.drop(6).trim().split(" ")[0];
       return kb.parse[i64]().unwrap_or(0i64) * 1024i64;
     }
@@ -136,7 +136,7 @@ function size_of(local: string): i64 {
   let Ok(r) = open_reader(local) else {
     return 0i64;
   };
-  let size = match (r.stat()) {
+  let size = match r.stat() {
     Ok(st) => st.size,
     Err(_) => 0i64,
   };
@@ -149,7 +149,7 @@ function size_of(local: string): i64 {
 function test_large_file(): test.TestOutcome {
   let local = env("FILES_DAV_LARGE").unwrap_or("");
   let size = size_of(local);
-  if (size == 0i64) {
+  if size == 0i64 {
     return test.fail("set FILES_DAV_LARGE to the path of a large file");
   }
   let s = server();
@@ -166,7 +166,7 @@ function test_large_file(): test.TestOutcome {
 }
 
 function main(): i32 {
-  if (server().url.len() == 0) {
+  if server().url.len() == 0 {
     print("set FILES_DAV_SERVER to: url user password");
     return 2;
   }

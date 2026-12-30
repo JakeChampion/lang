@@ -18,8 +18,8 @@ function no_read(_: i32): Result[u8[], IoError] {
 }
 
 function end_stable(own stream: input.Stream): bool {
-  return match (stream.step_with(no_read)) {
-    Ok(step) => match (step.event) { input.End => true, _ => false },
+  return match stream.step_with(no_read) {
+    Ok(step) => match step.event { input.End => true, _ => false },
     Err(_) => false,
   };
 }
@@ -40,23 +40,23 @@ function collect(own bytes: u8[], configured: input.Limits): Result[Summary, str
     reads.set(reads.get() + 1);
     let at = cursor.get();
     let left = bytes.len() - at;
-    let take = if (count < left) { count } else { left };
+    let take = if count < left { count } else { left };
     cursor.set(at + take);
     return Ok(piece(bytes, at, take));
   };
-  let stream = match (input.create(configured)) { Ok(value) => value, Err(error) => { return Err(error.message()); } };
+  let stream = match input.create(configured) { Ok(value) => value, Err(error) => { return Err(error.message()); } };
   let summary = Summary { offsets: [], idr: [], packets: [] };
   for _ in 0..maximum {
     let before = reads.get();
-    let step = match (stream.step_with(read)) { Ok(value) => value, Err(error) => { return Err(error.message()); } };
+    let step = match stream.step_with(read) { Ok(value) => value, Err(error) => { return Err(error.message()); } };
     stream = step.stream;
-    if (reads.get() > before + 1) {
+    if reads.get() > before + 1 {
       return Err("more than one source read in one step");
     }
-    match (step.event) {
+    match step.event {
       input.Waiting => {},
       input.End => {
-        return if (end_stable(stream)) { Ok(summary) } else { Err("end state reads the source") };
+        return if end_stable(stream) { Ok(summary) } else { Err("end state reads the source") };
       },
       input.PacketReady(packet) => {
         summary = Summary { offsets: summary.offsets.append(packet.offset), idr: summary.idr.append(packet.idr), packets: summary.packets.append(hex.encode(packet.bytes)) };
@@ -69,9 +69,9 @@ function collect(own bytes: u8[], configured: input.Limits): Result[Summary, str
 function identities(): test.TestOutcome {
   for vector in vectors.vectors() {
     for chunk in [1, 3, 31] {
-      let bytes = match (hex.decode(vector.bytes)) { Ok(value) => value, Err(_) => { return test.fail("fixture hex"); } };
-      let got = match (collect(bytes, limits(chunk))) { Ok(value) => value, Err(error) => { return test.fail(vector.name + ": " + error); } };
-      if (got.offsets != vector.offsets || got.idr != vector.idr || got.packets != vector.packets) {
+      let bytes = match hex.decode(vector.bytes) { Ok(value) => value, Err(_) => { return test.fail("fixture hex"); } };
+      let got = match collect(bytes, limits(chunk)) { Ok(value) => value, Err(error) => { return test.fail(vector.name + ": " + error); } };
+      if got.offsets != vector.offsets || got.idr != vector.idr || got.packets != vector.packets {
         return test.fail(vector.name + ": packet identity or bytes");
       }
     }
@@ -82,10 +82,10 @@ function identities(): test.TestOutcome {
 function malformed(): test.TestOutcome {
   for vector in vectors.invalid() {
     for chunk in [1, 3, 31] {
-      let bytes = match (hex.decode(vector.bytes)) { Ok(value) => value, Err(_) => { return test.fail("fixture hex"); } };
-      match (collect(bytes, limits(chunk))) {
+      let bytes = match hex.decode(vector.bytes) { Ok(value) => value, Err(_) => { return test.fail("fixture hex"); } };
+      match collect(bytes, limits(chunk)) {
         Err(error) => {
-          if (error != vector.error.message()) {
+          if error != vector.error.message() {
             return test.fail(vector.name + ": " + error);
           }
         },
@@ -99,7 +99,7 @@ function malformed(): test.TestOutcome {
 }
 
 function empty(): test.TestOutcome {
-  let got = match (collect([], limits(1))) { Ok(value) => value, Err(error) => { return test.fail(error); } };
+  let got = match collect([], limits(1)) { Ok(value) => value, Err(error) => { return test.fail(error); } };
   return test.assert_true(got.packets.len() == 0 && got.offsets.len() == 0 && got.idr.len() == 0);
 }
 
@@ -117,9 +117,9 @@ function input_limits(): test.TestOutcome {
   let base = limits(1);
   let vector = vectors.vectors()[0];
   for bound in [input.Limits { ...base, max_packets: 0 }, input.Limits { ...base, max_packets: 1 }, input.Limits { ...base, max_units_per_packet: 1 }, input.Limits { ...base, video: frame.Limits { ...base.video, max_packet_bytes: 24 } }, input.Limits { ...base, input: nals.Limits { ...base.input, max_operations: 1 } }] {
-    let bytes = match (hex.decode(vector.bytes)) { Ok(value) => value, Err(_) => { return test.fail("fixture hex"); } };
+    let bytes = match hex.decode(vector.bytes) { Ok(value) => value, Err(_) => { return test.fail("fixture hex"); } };
     if let Err(error) = collect(bytes, bound) {
-      if (error != frame.Limit.message()) {
+      if error != frame.Limit.message() {
         return test.fail("input limit: " + error);
       }
     } else {
@@ -132,9 +132,9 @@ function input_limits(): test.TestOutcome {
 function delimiter_limits(base: input.Limits): test.TestOutcome {
   for pair in [("0000000109f00000000109f080", input.Limits { ...base, max_units_per_packet: 1 }), ("0000000109f080", input.Limits { ...base, video: frame.Limits { ...base.video, max_packet_bytes: 5 } })] {
     let (encoded, bound) = pair;
-    let bytes = match (hex.decode(encoded)) { Ok(value) => value, Err(_) => { return test.fail("fixture hex"); } };
+    let bytes = match hex.decode(encoded) { Ok(value) => value, Err(_) => { return test.fail("fixture hex"); } };
     if let Err(error) = collect(bytes, bound) {
-      if (error != frame.Limit.message()) {
+      if error != frame.Limit.message() {
         return test.fail("packet limit must precede delimiter syntax");
       }
     } else {
@@ -145,11 +145,11 @@ function delimiter_limits(base: input.Limits): test.TestOutcome {
 }
 
 function source_errors(): test.TestOutcome {
-  let stream = match (input.create(limits(1))) { Ok(value) => value, Err(_) => { return test.fail("create"); } };
+  let stream = match input.create(limits(1)) { Ok(value) => value, Err(_) => { return test.fail("create"); } };
   if let Err(nals.ReadIo(Interrupted())) = stream.step_with(no_read) {} else {
     return test.fail("I/O error category");
   }
-  let oversized = match (input.create(limits(1))) { Ok(value) => value, Err(_) => { return test.fail("create"); } };
+  let oversized = match input.create(limits(1)) { Ok(value) => value, Err(_) => { return test.fail("create"); } };
   if let Err(nals.ReadVideo(Limit())) = oversized.step_with((_: i32): Result[u8[], IoError] => Ok([0u8, 0u8])) {} else {
     return test.fail("oversized source response");
   }
@@ -160,9 +160,9 @@ function filler_limits(): test.TestOutcome {
   let base = limits(1);
   for pair in [("0000000109f0000000010c0180", input.Limits { ...base, max_units_per_packet: 1 }), ("000000010c0180", input.Limits { ...base, video: frame.Limits { ...base.video, max_packet_bytes: 5 } })] {
     let (encoded, bound) = pair;
-    let bytes = match (hex.decode(encoded)) { Ok(value) => value, Err(_) => { return test.fail("fixture hex"); } };
+    let bytes = match hex.decode(encoded) { Ok(value) => value, Err(_) => { return test.fail("fixture hex"); } };
     if let Err(error) = collect(bytes, bound) {
-      if (error != frame.Limit.message()) {
+      if error != frame.Limit.message() {
         return test.fail("packet limit must precede filler syntax");
       }
     } else {
@@ -176,9 +176,9 @@ function uniform_limits(): test.TestOutcome {
   let base = limits(1);
   let encoded = "0000000167580028da11ff400000000168ce3c8000000001019a1000000001014a10";
   for bound in [input.Limits { ...base, max_units_per_packet: 3 }, input.Limits { ...base, video: frame.Limits { ...base.video, max_packet_bytes: 33 } }] {
-    let bytes = match (hex.decode(encoded)) { Ok(value) => value, Err(_) => { return test.fail("fixture hex"); } };
+    let bytes = match hex.decode(encoded) { Ok(value) => value, Err(_) => { return test.fail("fixture hex"); } };
     if let Err(error) = collect(bytes, bound) {
-      if (error != frame.Limit.message()) {
+      if error != frame.Limit.message() {
         return test.fail("packet limit must precede slice consistency");
       }
     } else {

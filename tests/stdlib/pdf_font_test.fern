@@ -160,14 +160,14 @@ function test_standard_widths(): test.TestOutcome {
 
 // The look of the font `f`.
 function look(f: font.Font): string {
-  let family = match (f.look.family) {
+  let family = match f.look.family {
     font.Sans => "sans",
     font.Serif => "serif",
     font.Mono => "mono",
     font.Symbol => "symbol",
     font.Dingbats => "dingbats",
   };
-  return family + (if (f.look.bold) { " bold" } else { "" }) + (if (f.look.italic) { " italic" } else { "" });
+  return family + (if f.look.bold { " bold" } else { "" }) + (if f.look.italic { " italic" } else { "" });
 }
 
 // The name of a font gives its look, and then the flags of its font
@@ -224,7 +224,7 @@ function test_mac_code(): test.TestOutcome {
 function codes(f: font.Font, b: [u8]): string {
   let out = "";
   let at = 0;
-  while (at < b.len()) {
+  while at < b.len() {
     let n = f.length_at(b, at);
     let code = font.code_of(b[at:at + n]);
     let (value, before) = f.value(n, code);

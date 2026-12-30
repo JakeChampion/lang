@@ -5,7 +5,7 @@
 // holds 7, so a wait can still report one event for each pair of the array.
 function __fern_reactor_wait(r_fd: i32, events: i32[], timeout_ms: i32): i32 {
   let pairs = events.len() / 2;
-  if (pairs <= 0) {
+  if pairs <= 0 {
     return -22;
   }
   let b = __raw_arr_ptr(events);
@@ -13,32 +13,32 @@ function __fern_reactor_wait(r_fd: i32, events: i32[], timeout_ms: i32): i32 {
   let kcap = events.len() / 8;
   let ts = __raw_scratch(48);
   let tmo = 0 as usize;
-  if (kcap < 7) {
-    kcap = if (pairs < 7) { pairs } else { 7 };
+  if kcap < 7 {
+    kcap = if pairs < 7 { pairs } else { 7 };
     buf = ts + 16;
   }
-  if (timeout_ms >= 0) {
+  if timeout_ms >= 0 {
     __raw_store_ptr(ts, 0, (timeout_ms / 1000) as usize);
     __raw_store_ptr(ts, 1, (timeout_ms % 1000 * 1000000) as usize);
     tmo = ts;
   }
   let n = __syscall6(363, r_fd as i64, 0, 0, buf as i64, kcap as i64, tmo as i64) as i32;
   let i = 0;
-  while (i < n) {
+  while i < n {
     let e = i * 32;
     let ready = 2;
-    if (__raw_load8(buf, e + 8) == 255) {
+    if __raw_load8(buf, e + 8) == 255 {
       ready = 1;
     }
-    if ((__raw_load8(buf, e + 11) & 192) != 0) {
+    if (__raw_load8(buf, e + 11) & 192) != 0 {
       ready = ready | 4;
     }
     let fd = __raw_load8(buf, e) | __raw_load8(buf, e + 1) << 8 | __raw_load8(buf, e + 2) << 16 | __raw_load8(buf, e + 3) << 24;
-    if (__raw_load8(buf, e + 8) == 250) {
+    if __raw_load8(buf, e + 8) == 250 {
       ready = 1;
       fd = -fd;
     }
-    if (__raw_load8(buf, e + 8) == 251) {
+    if __raw_load8(buf, e + 8) == 251 {
       ready = 1;
       fd = -15;
     }

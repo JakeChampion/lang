@@ -39,7 +39,7 @@ impl error.Error for ReadError {}
 impl cmp.Display for ReadError {}
 
 pub function (e: ReadError) message(): string {
-  return match (e) {
+  return match e {
     ReadIo(value) => value.message(),
     ReadAudio(value) => value.message(),
     ReadSize => "audio source read size is outside the configured limit",
@@ -55,19 +55,19 @@ pub enum ReadEvent { Pending, Output(opusfile.Event), Finished }
 pub struct Input { codec: opusfile.Decoder, chunk: u8[], position: i32, chunk_size: i32, drain: bool, eof: bool, done: bool }
 
 pub function create(limits: opusfile.Limits, chunk_size: i32): Result[Input, ReadError] {
-  if (chunk_size < 1 || chunk_size > 1048576) {
+  if chunk_size < 1 || chunk_size > 1048576 {
     return Err(ReadSize);
   }
-  let codec = match (opusfile.decoder(limits)) { Ok(value) => value, Err(e) => { return Err(ReadAudio(e)); } };
+  let codec = match opusfile.decoder(limits) { Ok(value) => value, Err(e) => { return Err(ReadAudio(e)); } };
   return Ok(Input { codec: codec, chunk: [], position: 0, chunk_size: chunk_size, drain: false, eof: false, done: false });
 }
 
 function load(own state: Input, read: (i32) => Result[u8[], IoError]): Result[Input, ReadError] {
-  if (state.drain || state.position < state.chunk.len() || state.eof) {
+  if state.drain || state.position < state.chunk.len() || state.eof {
     return Ok(state);
   }
-  let chunk = match (read(state.chunk_size)) { Ok(value) => value, Err(e) => { return Err(ReadIo(e)); } };
-  if (chunk.len() > state.chunk_size) {
+  let chunk = match read(state.chunk_size) { Ok(value) => value, Err(e) => { return Err(ReadIo(e)); } };
+  if chunk.len() > state.chunk_size {
     return Err(ReadSize);
   }
   let eof = chunk.len() == 0;
@@ -76,23 +76,23 @@ function load(own state: Input, read: (i32) => Result[u8[], IoError]): Result[In
 
 function feed(own state: Input): Result[(Input, ReadEvent), ReadError] {
   let Input { codec, chunk, position, chunk_size, drain, eof, done } = state;
-  let start = if (drain) { chunk.len() } else { position };
-  let (next, used, event) = match (codec.feed(chunk[start:])) { Ok(value) => value, Err(e) => { return Err(ReadAudio(e)); } };
+  let start = if drain { chunk.len() } else { position };
+  let (next, used, event) = match codec.feed(chunk[start:]) { Ok(value) => value, Err(e) => { return Err(ReadAudio(e)); } };
   let at = position + used;
-  let buffered = if (at == chunk.len()) { [] } else { chunk };
-  let offset = if (at == chunk.len()) { 0 } else { at };
+  let buffered = if at == chunk.len() { [] } else { chunk };
+  let offset = if at == chunk.len() { 0 } else { at };
   let updated = Input { codec: next, chunk: buffered, position: offset, chunk_size: chunk_size, drain: !drain, eof: eof, done: done };
   return answer(updated, event);
 }
 
 function answer(own updated: Input, own event: Option[opusfile.Event]): Result[(Input, ReadEvent), ReadError] {
-  match (event) {
+  match event {
     Some(value) => {
       return Ok((Input { ...updated, drain: true }, Output(value)));
     },
     None => {}
   }
-  if (updated.eof && !updated.drain && updated.chunk.len() == 0) {
+  if updated.eof && !updated.drain && updated.chunk.len() == 0 {
     if let Err(e) = updated.codec.finish() {
       return Err(ReadAudio(e));
     }
@@ -102,7 +102,7 @@ function answer(own updated: Input, own event: Option[opusfile.Event]): Result[(
 }
 
 pub function (own state: Input) step_with(read: (i32) => Result[u8[], IoError]): Result[(Input, ReadEvent), ReadError] {
-  if (state.done) {
+  if state.done {
     return Ok((state, Finished));
   }
   let ready = load(state, read)?;
@@ -114,10 +114,10 @@ pub function (own state: Input) step(source: Reader): Result[(Input, ReadEvent),
 }
 
 pub function (own state: Input) next_with(read: (i32) => Result[u8[], IoError]): Result[(Input, Option[opusfile.Event]), ReadError] {
-  while (true) {
+  while true {
     let (next, event) = state.step_with(read)?;
     state = next;
-    match (event) {
+    match event {
       Output(value) => {
         return Ok((state, Some(value)));
       },

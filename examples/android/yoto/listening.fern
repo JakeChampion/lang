@@ -64,7 +64,7 @@ function decoded_marks(raw: string): Bookmark[] {
   };
   for value in marks {
     let card = item(value);
-    if (card.id.len() > 0) {
+    if card.id.len() > 0 {
       found = found.append(Bookmark { item: card, chapter: json.get[string](value, "chapter").unwrap_or(""), key: json.get[string](value, "key").unwrap_or(""), position: json.get[i64](value, "position").unwrap_or(0i64).max(0i64), name: json.get[string](value, "name").unwrap_or("Bookmark") });
     }
   }
@@ -72,7 +72,7 @@ function decoded_marks(raw: string): Bookmark[] {
 }
 
 pub function load(dir: string): Saved {
-  if (dir.len() == 0) {
+  if dir.len() == 0 {
     return empty();
   }
   let Ok(k) = kv.open(dir + "/yoto-listening") else {
@@ -165,7 +165,7 @@ function encode_downloads(cards: api.Card[]): json.JsonValue {
 }
 
 pub function switch_profile(s: Saved, name: string): Saved {
-  if (name == s.profile || name.len() == 0 || s.kids) {
+  if name == s.profile || name.len() == 0 || s.kids {
     return s;
   }
   let prior = Profile { name: s.profile, marks: s.marks, pins: s.pins, history: s.history, favourites: s.favourites };
@@ -175,7 +175,7 @@ pub function switch_profile(s: Saved, name: string): Saved {
 }
 
 pub function save(dir: string, value: Saved): bool {
-  if (dir.len() == 0) {
+  if dir.len() == 0 {
     return false;
   }
   let lines = value.lineups.map((line: Lineup): json.JsonValue => json.JObject(json.from([
@@ -208,7 +208,7 @@ pub function save(dir: string, value: Saved): bool {
 
 pub function mark(saved: Saved, id: string): Option[Bookmark] {
   for entry in saved.marks {
-    if (entry.item.id == id) {
+    if entry.item.id == id {
       return Some(entry);
     }
   }
@@ -234,7 +234,7 @@ pub function pin(saved: Saved, mark: Bookmark): Saved {
 }
 
 pub function heard(saved: Saved, card: Item, done: bool, now: i64): Saved {
-  if (card.id.len() == 0) {
+  if card.id.len() == 0 {
     return saved;
   }
   let previous = saved.history.filter((row: Heard): bool => row.card.id != card.id);
@@ -256,7 +256,7 @@ pub function favourite(s: Saved, id: string): bool {
 }
 
 pub function toggle_favourite(s: Saved, card: Item): Saved {
-  if (favourite(s, card.id)) {
+  if favourite(s, card.id) {
     return Saved { ...s, favourites: s.favourites.filter((item: Item): bool => item.id != card.id) };
   }
   return Saved { ...s, favourites: s.favourites.append(card) };
@@ -278,17 +278,17 @@ pub function check_pin(pin: string, key: string): bool {
   let Ok(data) = base64.decode(key) else {
     return false;
   };
-  if (data.len() != 48 || !valid_pin(pin)) {
+  if data.len() != 48 || !valid_pin(pin) {
     return false;
   }
   return crypto.pbkdf2_sha256_verify(pin.bytes(), data.take(16), 120000, data.drop(16));
 }
 
 function audio_header(bytes: u8[]): bool {
-  if (bytes.len() < 32) {
+  if bytes.len() < 32 {
     return false;
   }
-  if (bytes[0] == 255u8 && (bytes[1] & 224u8) == 224u8) {
+  if bytes[0] == 255u8 && (bytes[1] & 224u8) == 224u8 {
     return true;
   }
   let prefix = bytes.take(4);
@@ -323,12 +323,12 @@ pub function check_trip(catalog: offline.Catalog, items: Item[]): Trip[] {
         let path = catalog.dir + "/" + entry.tracks[i].name;
         if let Ok(info) = stat(path) {
           bytes += info.size.max(0i64);
-          if (entry.ready && readable(path)) {
+          if entry.ready && readable(path) {
             present += 1;
             continue;
           }
         }
-        if (entry.ready && first_bad < 0) {
+        if entry.ready && first_bad < 0 {
           first_bad = i;
         }
       }

@@ -81,7 +81,7 @@ pub function (e: ParseError) message(): string {
 
 pub function (e: ParseError) to_string(): string {
   let reason = "expected major.minor.patch";
-  match (e.kind) {
+  match e.kind {
     ParseErrorKind.ExpectedCore => {},
     ParseErrorKind.ExpectedNumber => {
       reason = "expected a numeric component";
@@ -130,12 +130,12 @@ pub struct SemVer {
 ```fern
 <<6 function __sv_all_digits(s: string): bool>>=
 function __sv_all_digits(s: string): bool {
-  if (s.len() == 0) {
+  if s.len() == 0 {
     return false;
   }
   let i = 0;
-  while (i < s.len()) {
-    if (s[i] < 48 || s[i] > 57) {
+  while i < s.len() {
+    if s[i] < 48 || s[i] > 57 {
       return false;
     }
     i += 1;
@@ -144,18 +144,18 @@ function __sv_all_digits(s: string): bool {
 }
 
 function __sv_num(s: string, offset: i32): Result[i32, ParseError] {
-  if (s.len() == 0) {
+  if s.len() == 0 {
     return Err(__sv_error(offset, ParseErrorKind.ExpectedNumber));
   }
   for i in 0..s.len() {
-    if (s[i] < 48 || s[i] > 57) {
+    if s[i] < 48 || s[i] > 57 {
       return Err(__sv_error(offset + i, ParseErrorKind.InvalidByte(s[i])));
     }
   }
-  if (s.len() > 1 && s[0] == 48) {
+  if s.len() > 1 && s[0] == 48 {
     return Err(__sv_error(offset, ParseErrorKind.LeadingZero));
   }
-  match (s.parse[i32]()) {
+  match s.parse[i32]() {
     Ok(number) => {
       return Ok(number);
     },
@@ -168,18 +168,18 @@ function __sv_num(s: string, offset: i32): Result[i32, ParseError] {
 function __sv_identifiers(s: string, offset: i32, prerelease: bool): Result[bool, ParseError] {
   let start = 0;
   for i in 0..s.len() + 1 {
-    if (i == s.len() || s[i] == 46) {
-      if (i == start) {
+    if i == s.len() || s[i] == 46 {
+      if i == start {
         return Err(__sv_error(offset + i, ParseErrorKind.EmptyIdentifier));
       }
       let identifier = __sv_slice(s, start, i);
-      if (prerelease && identifier.len() > 1 && identifier[0] == 48 && __sv_all_digits(identifier)) {
+      if prerelease && identifier.len() > 1 && identifier[0] == 48 && __sv_all_digits(identifier) {
         return Err(__sv_error(offset + start, ParseErrorKind.LeadingZero));
       }
       start = i + 1;
     } else {
       let byte = s[i];
-      if (!(byte >= 48 && byte <= 57 || byte >= 65 && byte <= 90 || byte >= 97 && byte <= 122 || byte == 45)) {
+      if !(byte >= 48 && byte <= 57 || byte >= 65 && byte <= 90 || byte >= 97 && byte <= 122 || byte == 45) {
         return Err(__sv_error(offset + i, ParseErrorKind.InvalidByte(byte)));
       }
     }
@@ -190,7 +190,7 @@ function __sv_identifiers(s: string, offset: i32, prerelease: bool): Result[bool
 function __sv_slice(s: string, start: i32, end: i32): string {
   let b: u8[] = [];
   let i = start;
-  while (i < end) {
+  while i < end {
     b = b.append(s[i] as u8);
     i += 1;
   }
@@ -199,23 +199,23 @@ function __sv_slice(s: string, start: i32, end: i32): string {
 
 function __sv_str_cmp(a: string, b: string): i32 {
   let n = a.len();
-  if (b.len() < n) {
+  if b.len() < n {
     n = b.len();
   }
   let i = 0;
-  while (i < n) {
-    if (a[i] < b[i]) {
+  while i < n {
+    if a[i] < b[i] {
       return -1;
     }
-    if (a[i] > b[i]) {
+    if a[i] > b[i] {
       return 1;
     }
     i += 1;
   }
-  if (a.len() < b.len()) {
+  if a.len() < b.len() {
     return -1;
   }
-  if (a.len() > b.len()) {
+  if a.len() > b.len() {
     return 1;
   }
   return 0;
@@ -223,7 +223,7 @@ function __sv_str_cmp(a: string, b: string): i32 {
 
 function __sv_significant_digits(s: string): string {
   let i = 0;
-  while (i < s.len() && s[i] == 48) {
+  while i < s.len() && s[i] == 48 {
     i += 1;
   }
   return __sv_slice(s, i, s.len());
@@ -232,8 +232,8 @@ function __sv_significant_digits(s: string): string {
 function __sv_cmp_numeric(x: string, y: string): i32 {
   let xs = __sv_significant_digits(x);
   let ys = __sv_significant_digits(y);
-  if (xs.len() != ys.len()) {
-    if (xs.len() < ys.len()) {
+  if xs.len() != ys.len() {
+    if xs.len() < ys.len() {
       return -1;
     }
     return 1;
@@ -244,13 +244,13 @@ function __sv_cmp_numeric(x: string, y: string): i32 {
 function __sv_cmp_ident(x: string, y: string): i32 {
   let xn = __sv_all_digits(x);
   let yn = __sv_all_digits(y);
-  if (xn && yn) {
+  if xn && yn {
     return __sv_cmp_numeric(x, y);
   }
-  if (xn && !yn) {
+  if xn && !yn {
     return -1;
   }
-  if (!xn && yn) {
+  if !xn && yn {
     return 1;
   }
   return __sv_str_cmp(x, y);
@@ -279,7 +279,7 @@ pub function parse(s: string): Result[SemVer, ParseError] {
     let valid = __sv_identifiers(pre, dash + 1, true)?;
   }
   let parts = core.split(".");
-  if (parts.len() != 3) {
+  if parts.len() != 3 {
     return Err(__sv_error(core.len(), ParseErrorKind.ExpectedCore));
   }
   let major = __sv_num(parts[0], 0)?;
@@ -290,53 +290,53 @@ pub function parse(s: string): Result[SemVer, ParseError] {
 
 impl cmp.Ord for SemVer {
   function (self: SemVer) cmp(other: SemVer): i32 {
-    if (self.major != other.major) {
-      if (self.major < other.major) {
+    if self.major != other.major {
+      if self.major < other.major {
         return -1;
       }
       return 1;
     }
-    if (self.minor != other.minor) {
-      if (self.minor < other.minor) {
+    if self.minor != other.minor {
+      if self.minor < other.minor {
         return -1;
       }
       return 1;
     }
-    if (self.patch != other.patch) {
-      if (self.patch < other.patch) {
+    if self.patch != other.patch {
+      if self.patch < other.patch {
         return -1;
       }
       return 1;
     }
     let ap = self.prerelease.len() > 0;
     let bp = other.prerelease.len() > 0;
-    if (!ap && !bp) {
+    if !ap && !bp {
       return 0;
     }
-    if (!ap && bp) {
+    if !ap && bp {
       return 1;
     }
-    if (ap && !bp) {
+    if ap && !bp {
       return -1;
     }
     let ai = self.prerelease.split(".");
     let bi = other.prerelease.split(".");
     let n = ai.len();
-    if (bi.len() < n) {
+    if bi.len() < n {
       n = bi.len();
     }
     let i = 0;
-    while (i < n) {
+    while i < n {
       let c = __sv_cmp_ident(ai[i], bi[i]);
-      if (c != 0) {
+      if c != 0 {
         return c;
       }
       i += 1;
     }
-    if (ai.len() < bi.len()) {
+    if ai.len() < bi.len() {
       return -1;
     }
-    if (ai.len() > bi.len()) {
+    if ai.len() > bi.len() {
       return 1;
     }
     return 0;
@@ -364,10 +364,10 @@ impl cmp.Display for SemVer {}
 
 pub function (v: SemVer) to_string(): string {
   let out = v.major.to_string() + "." + v.minor.to_string() + "." + v.patch.to_string();
-  if (v.prerelease.len() > 0) {
+  if v.prerelease.len() > 0 {
     out = out + "-" + v.prerelease;
   }
-  if (v.build.len() > 0) {
+  if v.build.len() > 0 {
     out = out + "+" + v.build;
   }
   return out;

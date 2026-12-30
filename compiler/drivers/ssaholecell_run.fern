@@ -55,12 +55,12 @@ function loop_of(leak: bool, early: bool): ssa.SFunc {
   let b1 = block(1, [0, 5], [phi(3, [1, 8]), phi(4, [2, 10])], branch(0, 2, 6));
   let b2 = fill_test(2, [1], [call(8, "make", [])], 3, 5);
   let join: ssa.SInst[] = [phi(10, [8, 4])];
-  if (leak) {
+  if leak {
     join = join.append(call(16, "use", [10]));
   }
   let b5 = block(5, [3, 4], join, ssa.t_br(1));
   let blocks = [b0, b1, b2, null_side(2, 5), store_side(2, 5, 3, 8, 9), b5];
-  if (early) {
+  if early {
     blocks = blocks.append(block(6, [1], [], back(4)));
     return ssa.SFunc { name: "hole", nparams: 1, nvals: 17, blocks: blocks, entry: 0, takes_env: false };
   }
@@ -72,7 +72,7 @@ function loop_of(leak: bool, early: bool): ssa.SFunc {
 
 function find(f: ssa.SFunc, id: i32): ssa.SBlock {
   for b in f.blocks {
-    if (b.id == id) {
+    if b.id == id {
       return b;
     }
   }
@@ -82,7 +82,7 @@ function find(f: ssa.SFunc, id: i32): ssa.SBlock {
 function def(f: ssa.SFunc, v: i32): ssa.SInst {
   for b in f.blocks {
     for ins in b.insts {
-      if (ins.result == v) {
+      if ins.result == v {
         return ins;
       }
     }
@@ -94,7 +94,7 @@ function count(f: ssa.SFunc, kind: i32): i32 {
   let n = 0;
   for b in f.blocks {
     for ins in b.insts {
-      if (ins.kind_tag == kind) {
+      if ins.kind_tag == kind {
         n += 1;
       }
     }
@@ -103,14 +103,14 @@ function count(f: ssa.SFunc, kind: i32): i32 {
 }
 
 function last(b: ssa.SBlock): ssa.SInst {
-  if (b.insts.len() == 0) {
+  if b.insts.len() == 0 {
     return inst(ssa.NONE, -1, [], 0, "");
   }
   return b.insts[b.insts.len() - 1];
 }
 
 function check(cond: bool, what: string, failures: i32): i32 {
-  if (cond) {
+  if cond {
     return failures;
   }
   eprint("FAIL: " + what);

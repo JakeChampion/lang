@@ -109,7 +109,7 @@ pub function encode_weights(own e: range.Encoder, w: Weights): range.Encoder {
 }
 
 pub function encode_only_mid(own e: range.Encoder, only_mid: bool): range.Encoder {
-  return e.icdf(if (only_mid) { 1 } else { 0 }, tables.ICDF_STEREO_MID_ONLY, 8);
+  return e.icdf(if only_mid { 1 } else { 0 }, tables.ICDF_STEREO_MID_ONLY, 8);
 }
 
 // The nearest weight, its row and its level.
@@ -121,7 +121,7 @@ function nearest_weight(value: i32): (i32, i32, i32) {
     for j in 0..5 {
       let candidate = WEIGHTS[i] + step * (2 * j + 1);
       let distance = math.abs32(value - candidate);
-      if (distance >= error) {
+      if distance >= error {
         return (weight, row, level);
       }
       error = distance;
@@ -157,11 +157,11 @@ struct Predictor { weight_q13: i32, ratio_q14: i32, mid: i32, residual: i32 }
 function find_predictor(x: [i32], y: [i32], mid: i32, residual: i32, smooth_q16: i32): Predictor {
   let (x_energy, x_scale) = math.sum_squares(x);
   let (y_energy, y_scale) = math.sum_squares(y);
-  let scale = if (x_scale > y_scale) { x_scale } else { y_scale };
+  let scale = if x_scale > y_scale { x_scale } else { y_scale };
   scale += scale & 1;
   y_energy >>= scale - y_scale;
   x_energy >>= scale - x_scale;
-  if (x_energy < 1) {
+  if x_energy < 1 {
     x_energy = 1;
   }
   let cross = 0;
@@ -170,13 +170,13 @@ function find_predictor(x: [i32], y: [i32], mid: i32, residual: i32, smooth_q16:
   }
   let weight = math.clamp(-16384, math.div32_varq(cross, x_energy, 13), 16384);
   let square = math.smulwb(weight, weight);
-  let speed = if (smooth_q16 > square) { smooth_q16 } else { square };
+  let speed = if smooth_q16 > square { smooth_q16 } else { square };
   scale >>= 1;
   let next_mid = math.smlawb(mid, (math.sqrt_approx(x_energy) << scale) - mid, speed);
   y_energy -= math.smulwb(cross, weight) << 4;
   y_energy += math.smulwb(x_energy, square) << 6;
   let next_residual = math.smlawb(residual, (math.sqrt_approx(y_energy) << scale) - residual, speed);
-  let ratio = math.div32_varq(next_residual, if (next_mid > 1) { next_mid } else { 1 }, 14);
+  let ratio = math.div32_varq(next_residual, if next_mid > 1 { next_mid } else { 1 }, 14);
   return Predictor { weight_q13: weight, ratio_q14: math.clamp(0, ratio, 32767), mid: next_mid, residual: next_residual };
 }
 
@@ -184,7 +184,7 @@ struct Rates { mid: i32, side: i32, width_q14: i32 }
 
 function divide_rate(total: i32, minimum: i32, fraction_q16: i32): Rates {
   let mid = math.div32_varq(total, 851968 + 3 * fraction_q16, 19);
-  if (mid >= minimum) {
+  if mid >= minimum {
     return Rates { mid: mid, side: total - mid, width_q14: 16384 };
   }
   let side = total - minimum;
@@ -197,7 +197,7 @@ struct Choice { weights: Weights, prediction0: i32, prediction1: i32, width_q14:
 
 function choose(st: Splitter, low: Predictor, high: Predictor, fraction_q16: i32, total: i32, minimum: i32, to_mono: bool): Choice {
   let smooth = st.smooth_width_q14;
-  if (to_mono) {
+  if to_mono {
     let (weights, _, _) = quantize_weights(0, 0);
     return Choice { weights: weights, prediction0: 0, prediction1: 0, width_q14: 0, only_mid: false };
   }
@@ -205,11 +205,11 @@ function choose(st: Splitter, low: Predictor, high: Predictor, fraction_q16: i32
   let narrow1 = math.smulbb(smooth, high.weight_q13) >> 14;
   let level = math.smulwb(fraction_q16, smooth);
   let was_mono = st.width_q14 == 0;
-  if (8 * total < (if (was_mono) { 13 } else { 11 }) * minimum || level < (if (was_mono) { 819 } else { 328 })) {
+  if 8 * total < (if was_mono { 13 } else { 11 }) * minimum || level < (if was_mono { 819 } else { 328 }) {
     let (weights, _, _) = quantize_weights(narrow0, narrow1);
     return Choice { weights: weights, prediction0: 0, prediction1: 0, width_q14: 0, only_mid: was_mono };
   }
-  if (smooth > 15565) {
+  if smooth > 15565 {
     let (weights, prediction0, prediction1) = quantize_weights(low.weight_q13, high.weight_q13);
     return Choice { weights: weights, prediction0: prediction0, prediction1: prediction1, width_q14: 16384, only_mid: false };
   }
@@ -230,7 +230,7 @@ function predicted_side(st: Splitter, c: Choice, mid: [i32], side: [i32], rate: 
   let width = st.width_q14 << 10;
   let out = [side[0]];
   for i in 0..mid.len() - 2 {
-    if (i < length) {
+    if i < length {
       p0 += delta0;
       p1 += delta1;
       width += delta_width;
@@ -260,35 +260,35 @@ pub function split(st: Splitter, left: [i32], right: [i32], total_rate: i32, act
   let (low_mid, high_mid) = bands(mid);
   let (low_side, high_side) = bands(side);
   let short = count == 10 * rate;
-  let smooth = math.smulwb(math.smulbb(activity_q8, activity_q8), if (short) { 328 } else { 655 });
+  let smooth = math.smulwb(math.smulbb(activity_q8, activity_q8), if short { 328 } else { 655 });
   let low = find_predictor(low_mid, low_side, st.amplitudes[0], st.amplitudes[1], smooth);
   let high = find_predictor(high_mid, high_side, st.amplitudes[2], st.amplitudes[3], smooth);
   let fraction = high.ratio_q14 + 3 * low.ratio_q14;
-  if (fraction > 65536) {
+  if fraction > 65536 {
     fraction = 65536;
   }
-  let total = total_rate - (if (short) { 1200 } else { 600 });
-  if (total < 1) {
+  let total = total_rate - (if short { 1200 } else { 600 });
+  if total < 1 {
     total = 1;
   }
   let minimum = 2000 + rate * 600;
   let rates = divide_rate(total, minimum, fraction);
   let smooth_width = math.s16(math.smlawb(st.smooth_width_q14, rates.width_q14 - st.smooth_width_q14, smooth));
   let choice = choose(Splitter { ...st, smooth_width_q14: smooth_width }, low, high, fraction, total, minimum, to_mono);
-  if (choice.only_mid) {
+  if choice.only_mid {
     rates = Rates { ...rates, mid: total, side: 0 };
   }
   let silent = 0;
   let only_mid = choice.only_mid;
-  if (only_mid) {
+  if only_mid {
     silent = st.silent_side + count - 8 * rate;
     only_mid = silent >= 5 * rate;
-    if (only_mid) {
+    if only_mid {
       silent = 10000;
     }
   }
-  if (!only_mid && rates.side < 1) {
-    rates = Rates { ...rates, side: 1, mid: if (total > 2) { total - 1 } else { 1 } };
+  if !only_mid && rates.side < 1 {
+    rates = Rates { ...rates, side: 1, mid: if total > 2 { total - 1 } else { 1 } };
   }
   let coded_side = predicted_side(st, choice, mid, side, rate);
   let next = Splitter {

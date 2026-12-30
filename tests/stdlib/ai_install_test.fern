@@ -18,7 +18,7 @@ function temp(name: string): string {
 }
 
 function outcome(r: Result[(), install.Error]): string {
-  return match (r) {
+  return match r {
     Ok(_) => "installed",
     Err(e) => e.message(),
   };
@@ -120,7 +120,7 @@ function taken(m: install.Manifest, to: string, from: string): string {
   let Ok(r) = open_reader(from) else {
     return "no reader";
   };
-  let out = match (m.take(to, r)) {
+  let out = match m.take(to, r) {
     Ok(name) => name,
     Err(e) => e.message(),
   };

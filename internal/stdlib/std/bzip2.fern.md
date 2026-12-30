@@ -52,7 +52,7 @@ import "core/cmp";
 pub enum Bzip2Error { NotBzip2, Truncated, Corrupt, OutputLimit }
 
 pub function (e: Bzip2Error) message(): string {
-  return match (e) {
+  return match e {
     NotBzip2 => "not a bzip2 file",
     Truncated => "compressed file ends unexpectedly",
     Corrupt => "data integrity error when decompressing",
@@ -87,7 +87,7 @@ pub function decompress(input: [u8]): Result[u8[], Bzip2Error] {
 // refuses output above `limit` bytes.
 pub function decompress_with_limit(input: [u8], limit: i32): Result[u8[], Bzip2Error] {
   let d = decode_with_limit(input, limit);
-  return match (d.error) {
+  return match d.error {
     Some(e) => Err(e),
     None => Ok(d.out),
   };
@@ -95,7 +95,7 @@ pub function decompress_with_limit(input: [u8], limit: i32): Result[u8[], Bzip2E
 
 // The value of `n` bits at the bit `pos`, or -1 past the end.
 function __bz_bits(input: [u8], pos: i64, n: i32): i32 {
-  if (pos + n as i64 > input.len() as i64 * 8i64) {
+  if pos + n as i64 > input.len() as i64 * 8i64 {
     return -1;
   }
   let v = 0;
@@ -118,14 +118,14 @@ pub function decode_with_limit(input: [u8], limit: i32): Decoded {
   let out: u8[] = [];
   let start = 0;
   let first = true;
-  while (first || start < input.len()) {
-    if (!__bz_magic(input, start)) {
-      let err = if (__bz_cut_magic(input, start)) { Some(Truncated) } else if (first) { Some(NotBzip2) } else { None };
+  while first || start < input.len() {
+    if !__bz_magic(input, start) {
+      let err = if __bz_cut_magic(input, start) { Some(Truncated) } else if first { Some(NotBzip2) } else { None };
       return Decoded { out: out, error: err };
     }
     let r = __bz_stream(input, (start as i64 + 4i64) * 8i64, (input[start + 3] as i32 - 48) * 100000, out, limit);
     out = r.out;
-    if (r.pos < 0i64) {
+    if r.pos < 0i64 {
       return Decoded { out: out, error: Some(r.error) };
     }
     start = ((r.pos + 7i64) / 8i64) as i32;
@@ -143,11 +143,11 @@ function __bz_magic(input: [u8], at: i32): bool {
 // `BZh`. No bytes are a start too.
 function __bz_cut_magic(input: [u8], at: i32): bool {
   let magic = [66u8, 90u8, 104u8];
-  if (input.len() - at > 3) {
+  if input.len() - at > 3 {
     return false;
   }
   for k in at..input.len() {
-    if (input[k] != magic[k - at]) {
+    if input[k] != magic[k - at] {
       return false;
     }
   }
@@ -169,29 +169,29 @@ struct __BzRun { out: u8[], pos: i64, error: Bzip2Error, crc: i64 }
 function __bz_stream(input: [u8], pos0: i64, size: i32, own out: u8[], limit: i32): __BzRun {
   let pos = pos0;
   let combined = 0i64;
-  while (true) {
+  while true {
     let hi = __bz_bits(input, pos, 24);
     let lo = __bz_bits(input, pos + 24i64, 24);
-    if (hi < 0 || lo < 0) {
+    if hi < 0 || lo < 0 {
       return __BzRun { out: out, pos: -1i64, error: Truncated, crc: 0i64 };
     }
-    if (hi == 1536581 && lo == 3690640) {
+    if hi == 1536581 && lo == 3690640 {
       let crc_hi = __bz_bits(input, pos + 48i64, 16);
       let crc_lo = __bz_bits(input, pos + 64i64, 16);
-      if (crc_hi < 0 || crc_lo < 0) {
+      if crc_hi < 0 || crc_lo < 0 {
         return __BzRun { out: out, pos: -1i64, error: Truncated, crc: 0i64 };
       }
-      if ((crc_hi as i64 << 16i64 | crc_lo as i64) != combined) {
+      if (crc_hi as i64 << 16i64 | crc_lo as i64) != combined {
         return __BzRun { out: out, pos: -1i64, error: Corrupt, crc: 0i64 };
       }
       return __BzRun { out: out, pos: pos + 80i64, error: Corrupt, crc: 0i64 };
     }
-    if (hi != 3227993 || lo != 2511705) {
+    if hi != 3227993 || lo != 2511705 {
       return __BzRun { out: out, pos: -1i64, error: Corrupt, crc: 0i64 };
     }
     let r = __bz_block(input, pos + 48i64, size, out, limit);
     out = r.out;
-    if (r.pos < 0i64) {
+    if r.pos < 0i64 {
       return r;
     }
     combined = (combined << 1i64 | combined >> 31i64) & 4294967295i64 ^ r.crc;
@@ -206,22 +206,22 @@ struct __BzHead { crc: i64, orig: i32, used: u8[], lens: i32[][], selectors: i32
 // One block from the bit `pos` after its magic number.
 function __bz_block(input: [u8], pos: i64, size: i32, own out: u8[], limit: i32): __BzRun {
   let (h, error) = __bz_head(input, pos);
-  if (h.pos < 0i64) {
+  if h.pos < 0i64 {
     return __BzRun { out: out, pos: -1i64, error: error, crc: 0i64 };
   }
   let (tt, n, end, err2) = __bz_symbols(input, h, size);
-  if (end < 0i64) {
+  if end < 0i64 {
     return __BzRun { out: out, pos: -1i64, error: err2, crc: 0i64 };
   }
-  if (h.orig >= n && n > 0) {
+  if h.orig >= n && n > 0 {
     return __BzRun { out: out, pos: -1i64, error: Corrupt, crc: 0i64 };
   }
   let before = out.len();
   out = __bz_untransform(tt, n, h.orig, out, limit);
-  if (out.len() > limit) {
+  if out.len() > limit {
     return __BzRun { out: out.truncate(limit), pos: -1i64, error: OutputLimit, crc: 0i64 };
   }
-  if (__bz_crc(out, before) != h.crc) {
+  if __bz_crc(out, before) != h.crc {
     return __BzRun { out: out.truncate(before), pos: -1i64, error: Corrupt, crc: 0i64 };
   }
   return __BzRun { out: out, pos: end, error: Corrupt, crc: h.crc };
@@ -236,33 +236,33 @@ function __bz_head(input: [u8], pos0: i64): (__BzHead, Bzip2Error) {
   let random = __bz_bits(input, pos0 + 32i64, 1);
   let orig = __bz_bits(input, pos0 + 33i64, 24);
   let map = __bz_bits(input, pos0 + 57i64, 16);
-  if (map < 0) {
+  if map < 0 {
     return (bad, Truncated);
   }
-  if (random != 0) {
+  if random != 0 {
     return (bad, Corrupt);
   }
   let pos = pos0 + 73i64;
   let used: u8[] = [];
   for i in 0..16 {
-    if ((map >> 15 - i & 1) == 1) {
+    if (map >> 15 - i & 1) == 1 {
       let bits = __bz_bits(input, pos, 16);
-      if (bits < 0) {
+      if bits < 0 {
         return (bad, Truncated);
       }
       pos += 16i64;
       for j in 0..16 {
-        if ((bits >> 15 - j & 1) == 1) {
+        if (bits >> 15 - j & 1) == 1 {
           used = used.append((i * 16 + j) as u8);
         }
       }
     }
   }
-  if (used.len() == 0) {
+  if used.len() == 0 {
     return (bad, Corrupt);
   }
   let t = __bz_tables(input, pos, used.len() + 2);
-  if (t.pos < 0i64) {
+  if t.pos < 0i64 {
     return (bad, t.error);
   }
   return (__BzHead { crc: crc_hi as i64 << 16i64 | crc_lo as i64, orig: orig, used: used, lens: t.lens, selectors: t.selectors, pos: t.pos }, Corrupt);
@@ -282,22 +282,22 @@ function __bz_tables(input: [u8], pos0: i64, alpha: i32): __BzTables {
   let bad = __BzTables { lens: [], selectors: none, pos: -1i64, error: Truncated };
   let groups = __bz_bits(input, pos0, 3);
   let count = __bz_bits(input, pos0 + 3i64, 15);
-  if (count < 0) {
+  if count < 0 {
     return bad;
   }
-  if (groups < 2 || groups > 6 || count < 1) {
+  if groups < 2 || groups > 6 || count < 1 {
     return __BzTables { ...bad, error: Corrupt };
   }
   let (selectors, p0, error) = __bz_selectors(input, pos0 + 18i64, groups, count);
-  if (p0 < 0i64) {
+  if p0 < 0i64 {
     return __BzTables { ...bad, error: error };
   }
   let pos = p0;
   let lens: i32[][] = [];
   for _ in 0..groups {
     let (row, next) = __bz_lengths(input, pos, alpha);
-    if (next < 0i64) {
-      return __BzTables { ...bad, error: if (next == -1i64) { Truncated } else { Corrupt } };
+    if next < 0i64 {
+      return __BzTables { ...bad, error: if next == -1i64 { Truncated } else { Corrupt } };
     }
     lens = lens.append(row);
     pos = next;
@@ -314,18 +314,18 @@ function __bz_selectors(input: [u8], pos0: i64, groups: i32, count: i32): (i32[]
   for s in 0..count {
     let j = 0;
     let b = __bz_bits(input, pos, 1);
-    while (b == 1 && j < groups - 1) {
+    while b == 1 && j < groups - 1 {
       j += 1;
       pos += 1i64;
       b = __bz_bits(input, pos, 1);
     }
-    if (b != 0) {
-      return (selectors, -1i64, if (b < 0) { Truncated } else { Corrupt });
+    if b != 0 {
+      return (selectors, -1i64, if b < 0 { Truncated } else { Corrupt });
     }
     pos += 1i64;
     let v = mtf[j];
     let k = j;
-    while (k > 0) {
+    while k > 0 {
       mtf = mtf.with(k, mtf[k - 1]);
       k -= 1;
     }
@@ -342,23 +342,23 @@ function __bz_lengths(input: [u8], pos0: i64, alpha: i32): (i32[], i64) {
   let cur = __bz_bits(input, pos0, 5);
   let pos = pos0 + 5i64;
   for i in 0..alpha {
-    while (true) {
-      if (cur < 1 || cur > 20) {
+    while true {
+      if cur < 1 || cur > 20 {
         return (row, -2i64);
       }
       let b = __bz_bits(input, pos, 1);
-      if (b < 0) {
+      if b < 0 {
         return (row, -1i64);
       }
-      if (b == 0) {
+      if b == 0 {
         pos += 1i64;
         break;
       }
       let d = __bz_bits(input, pos + 1i64, 1);
-      if (d < 0) {
+      if d < 0 {
         return (row, -1i64);
       }
-      cur += if (d == 0) { 1 } else { -1 };
+      cur += if d == 0 { 1 } else { -1 };
       pos += 2i64;
     }
     row = row.with(i, cur);
@@ -374,8 +374,8 @@ function __bz_huffman(lens: i32[]): __BzHuff {
   let min = 32;
   let max = 0;
   for l in lens {
-    min = if (l < min) { l } else { min };
-    max = if (l > max) { l } else { max };
+    min = if l < min { l } else { min };
+    max = if l > max { l } else { max };
   }
   let perm: i32[] = [];
   let limit = __alloc_i32(22);
@@ -386,7 +386,7 @@ function __bz_huffman(lens: i32[]): __BzHuff {
     start = start.with(len, perm.len());
     base = base.with(len, code);
     for s in 0..lens.len() {
-      if (lens[s] == len) {
+      if lens[s] == len {
         perm = perm.append(s);
         code += 1;
       }
@@ -401,17 +401,17 @@ function __bz_huffman(lens: i32[]): __BzHuff {
 // and -2 for a code that is not valid.
 function __bz_symbol(input: [u8], h: __BzHuff, pos: i64): (i32, i64) {
   let v = __bz_bits(input, pos, h.min);
-  if (v < 0) {
+  if v < 0 {
     return (0, -1i64);
   }
   let len = h.min;
-  while (v > h.limit[len]) {
+  while v > h.limit[len] {
     len += 1;
-    if (len > h.max) {
+    if len > h.max {
       return (0, -2i64);
     }
     let b = __bz_bits(input, pos + len as i64 - 1i64, 1);
-    if (b < 0) {
+    if b < 0 {
       return (0, -1i64);
     }
     v = v << 1 | b;
@@ -435,26 +435,26 @@ function __bz_symbols(input: [u8], h: __BzHead, size: i32): (i32[], i32, i64, Bz
   let weight = 1;
   let pos = h.pos;
   let k = 0;
-  while (k / 50 < h.selectors.len() && run <= size) {
+  while k / 50 < h.selectors.len() && run <= size {
     let (sym, next) = __bz_symbol(input, huffs[h.selectors[k / 50]], pos);
-    if (next < 0i64) {
-      return (tt, 0, -1i64, if (next == -1i64) { Truncated } else { Corrupt });
+    if next < 0i64 {
+      return (tt, 0, -1i64, if next == -1i64 { Truncated } else { Corrupt });
     }
     pos = next;
     k += 1;
-    if (sym <= 1) {
+    if sym <= 1 {
       run += weight << sym;
       weight <<= 1;
       continue;
     }
-    if (n + run + (if (sym == eob) { 0 } else { 1 }) > size) {
+    if n + run + (if sym == eob { 0 } else { 1 }) > size {
       return (tt, 0, -1i64, Corrupt);
     }
     tt = __bz_fill(tt, n, run, mtf[0] as i32);
     n += run;
     run = 0;
     weight = 1;
-    if (sym == eob) {
+    if sym == eob {
       return (tt, n, pos, Corrupt);
     }
     let v = mtf[sym - 1];
@@ -477,7 +477,7 @@ function __bz_fill(own tt: i32[], n: i32, count: i32, v: i32): i32[] {
 function __bz_front(own mtf: u8[], j: i32): u8[] {
   let v = mtf[j];
   let k = j;
-  while (k > 0) {
+  while k > 0 {
     mtf = mtf.with(k, mtf[k - 1]);
     k -= 1;
   }
@@ -487,7 +487,7 @@ function __bz_front(own mtf: u8[], j: i32): u8[] {
 // Undoes the transform and the runs of four equal bytes, and appends the
 // bytes of the block. It stops after the output is above `limit`.
 function __bz_untransform(tt0: i32[], n: i32, orig: i32, own out: u8[], limit: i32): u8[] {
-  if (n == 0) {
+  if n == 0 {
     return out;
   }
   let tt = tt0;
@@ -512,11 +512,11 @@ function __bz_untransform(tt0: i32[], n: i32, orig: i32, own out: u8[], limit: i
   let last = -1;
   let same = 0;
   let k = 0;
-  while (k < n && out.len() <= limit) {
+  while k < n && out.len() <= limit {
     let b = tt[p] & 255;
     p = tt[p] >> 8;
     k += 1;
-    if (same == 4) {
+    if same == 4 {
       for _ in 0..b {
         out = out.append(last as u8);
       }
@@ -524,7 +524,7 @@ function __bz_untransform(tt0: i32[], n: i32, orig: i32, own out: u8[], limit: i
       last = -1;
       continue;
     }
-    same = if (b == last) { same + 1 } else { 1 };
+    same = if b == last { same + 1 } else { 1 };
     last = b;
     out = out.append(b as u8);
   }
@@ -538,7 +538,7 @@ function __bz_crc(out: u8[], from: i32): i64 {
   for i in 0..256 {
     let c = i as i64 << 24i64;
     for _ in 0..8 {
-      c = if ((c & 2147483648i64) != 0i64) { (c << 1i64 ^ 79764919i64) & 4294967295i64 } else { c << 1i64 & 4294967295i64 };
+      c = if (c & 2147483648i64) != 0i64 { (c << 1i64 ^ 79764919i64) & 4294967295i64 } else { c << 1i64 & 4294967295i64 };
     }
     table = table.with(i, c);
   }

@@ -3,14 +3,14 @@ import "std/array" as array;
 
 function near(a: f64, b: f64): bool {
   let d = a - b;
-  if (d < 0.0) {
+  if d < 0.0 {
     d = 0.0 - d;
   }
   return d < 0.0001;
 }
 
 function test_distance(): test.TestOutcome {
-  if (!near([0.0, 0.0].distance([3.0, 4.0]), 5.0)) {
+  if !near([0.0, 0.0].distance([3.0, 4.0]), 5.0) {
     return test.fail("3-4-5");
   }
   return test.assert_eq_f64_near([1.0, 2.0, 3.0].distance([4.0, 6.0, 3.0]), 5.0, 0.0001);
@@ -22,10 +22,10 @@ function test_distance_equal(): test.TestOutcome {
 
 function test_normalize(): test.TestOutcome {
   let u = [3.0, 4.0].normalize();
-  if (!near(u[0], 0.6)) {
+  if !near(u[0], 0.6) {
     return test.fail("x component");
   }
-  if (!near(u[1], 0.8)) {
+  if !near(u[1], 0.8) {
     return test.fail("y component");
   }
   return test.assert_eq_f64_near(u.norm(), 1.0, 0.0001);
@@ -33,7 +33,7 @@ function test_normalize(): test.TestOutcome {
 
 function test_normalize_zero(): test.TestOutcome {
   let z = [0.0, 0.0].normalize();
-  if (!near(z[0], 0.0)) {
+  if !near(z[0], 0.0) {
     return test.fail("zero unchanged");
   }
   return test.assert_true(z.len() == 2);

@@ -27,7 +27,7 @@ import "std/crypto" as crypto;
 import "std/crypto/mldsa";
 
 function bytes(h: string): u8[] {
-  match (hex.decode(h)) {
+  match hex.decode(h) {
     Ok(b) => {
       return b;
     },
@@ -45,17 +45,17 @@ function digest(b: [u8]): string {
 // A signature, or a refusal when want is empty.
 function signed(r: Result[u8[], mldsa.MlDsaError], want: string, id: i32): string {
   let tc: string = "tc " + id.to_string() + ": ";
-  match (r) {
+  match r {
     Ok(sig) => {
-      if (want == "") {
+      if want == "" {
         return tc + "invalid input accepted";
       }
-      if (digest(sig) != want) {
+      if digest(sig) != want {
         return tc + "signature differs";
       }
     },
     Err(e) => {
-      if (want != "") {
+      if want != "" {
         return tc + "refused: " + e.message();
       }
     }
@@ -65,10 +65,10 @@ function signed(r: Result[u8[], mldsa.MlDsaError], want: string, id: i32): strin
 
 function verified(ok: bool, want: bool, id: i32): string {
   let tc: string = "tc " + id.to_string() + ": ";
-  if (want && !ok) {
+  if want && !ok {
     return tc + "valid signature refused";
   }
-  if (!want && ok) {
+  if !want && ok {
     return tc + "invalid signature accepted";
   }
   return "";
@@ -76,9 +76,9 @@ function verified(ok: bool, want: bool, id: i32): string {
 
 function mu_of(pk: string, msg: string, ctx: string, want: string, id: i32): string {
   let tc: string = "tc " + id.to_string() + ": ";
-  match (mldsa.external_mu(bytes(pk), bytes(msg), bytes(ctx))) {
+  match mldsa.external_mu(bytes(pk), bytes(msg), bytes(ctx)) {
     Ok(mu) => {
-      if (hex.encode(mu) != want) {
+      if hex.encode(mu) != want {
         return tc + "mu differs";
       }
     },
@@ -92,18 +92,18 @@ function mu_of(pk: string, msg: string, ctx: string, want: string, id: i32): str
 function keys(seed: string, pk: string, sk: string, id: i32): string {
   let tc: string = "tc " + id.to_string() + ": ";
   let Ok(k) = mldsa.keygen_derand(bytes(seed)) else {
-    if (pk == "") {
+    if pk == "" {
       return "";
     }
     return tc + "seed refused";
   };
-  if (pk == "") {
+  if pk == "" {
     return tc + "invalid seed accepted";
   }
-  if (digest(k.public_key) != pk) {
+  if digest(k.public_key) != pk {
     return tc + "public key differs";
   }
-  if (sk != "" && digest(k.private_key) != sk) {
+  if sk != "" && digest(k.private_key) != sk {
     return tc + "private key differs";
   }
   return "";
@@ -224,7 +224,7 @@ def suite_with_pre(name, header, groups, title):
         lines.append("  let r: string = \"\";")
         for stmt in body:
             lines.append("  r = " + stmt + ";")
-            lines.append("  if (r != \"\") {")
+            lines.append("  if r != \"\" {")
             lines.append("    return test.fail(r);")
             lines.append("  }")
         lines.append("  return test.pass();")

@@ -52,14 +52,14 @@ function decision(status: i32): Decision {
 }
 
 function literal_body(status: i32): string {
-  return match (status) { 200 => "ok", 404 => "not found", 405 => "method not allowed", 413 => "body too large", 431 => "too many headers", 503 => "counter table full", _ => "bad request" };
+  return match status { 200 => "ok", 404 => "not found", 405 => "method not allowed", 413 => "body too large", 431 => "too many headers", 503 => "counter table full", _ => "bad request" };
 }
 
 function counter_id(path: string): i32 {
   let Ok(id) = slice_unchecked(path, 9, path.len()).to_owned().parse[i32]() else {
     return -1;
   };
-  if (id < 0 || id >= id_space()) {
+  if id < 0 || id >= id_space() {
     return -1;
   }
   return id;
@@ -67,56 +67,56 @@ function counter_id(path: string): i32 {
 
 function counter(counters: Map[string, i64], req: HttpRequest): Decision {
   let id = counter_id(req.path);
-  if (id < 0) {
+  if id < 0 {
     return decision(404);
   }
   let key = id.to_string();
   let present = counters.contains(key);
-  if (req.method == "GET") {
-    if (!present) {
+  if req.method == "GET" {
+    if !present {
       return decision(404);
     }
     return Decision { status: 200, kind: body_text(), text: counters.get_or(key, 0i64).to_string(), key: key, create: false, bump: false };
   }
-  if (req.method != "POST") {
+  if req.method != "POST" {
     return decision(405);
   }
-  if (present) {
+  if present {
     return Decision { status: 200, kind: body_text(), text: (counters.get_or(key, 0i64) + 1i64).to_string(), key: key, create: false, bump: true };
   }
-  if (counters.len() >= max_counters()) {
+  if counters.len() >= max_counters() {
     return decision(503);
   }
   return Decision { status: 200, kind: body_text(), text: "1", key: key, create: true, bump: false };
 }
 
 function route(counters: Map[string, i64], req: HttpRequest): Decision {
-  if (req.headers.len() > max_headers()) {
+  if req.headers.len() > max_headers() {
     return decision(431);
   }
-  if (req.body_len() > max_body()) {
+  if req.body_len() > max_body() {
     return decision(413);
   }
   let get = req.method == "GET";
-  if (req.path == "/health") {
-    if (!get) {
+  if req.path == "/health" {
+    if !get {
       return decision(405);
     }
     return decision(200);
   }
-  if (req.path == "/metrics") {
-    if (!get) {
+  if req.path == "/metrics" {
+    if !get {
       return decision(405);
     }
     return Decision { ...decision(200), kind: body_metrics() };
   }
-  if (req.path.starts_with("/users/")) {
-    if (!get) {
+  if req.path.starts_with("/users/") {
+    if !get {
       return decision(405);
     }
     return Decision { status: 200, kind: body_text(), text: slice_unchecked(req.path, 7, req.path.len()).to_owned(), key: "", create: false, bump: false };
   }
-  if (req.path.starts_with("/counter/")) {
+  if req.path.starts_with("/counter/") {
     return counter(counters, req);
   }
   return decision(404);
@@ -132,20 +132,20 @@ function bump(own counters: Map[string, i64], d: Decision): Map[string, i64] {
 }
 
 function update(own counters: Map[string, i64], d: Decision): Map[string, i64] {
-  if (d.create) {
+  if d.create {
     return create(counters, d);
   }
-  if (d.bump) {
+  if d.bump {
     return bump(counters, d);
   }
   return counters;
 }
 
 function tally(own t: Tallies, d: Decision): Tallies {
-  let total = if (d.create || d.bump) { t.total + 1i64 } else { t.total };
-  let served = if (d.status == 200) { t.served + 1i64 } else { t.served };
-  let refused = if (d.status == 200) { t.refused } else { t.refused + 1i64 };
-  let full = if (d.status == 503) { t.full + 1i64 } else { t.full };
+  let total = if d.create || d.bump { t.total + 1i64 } else { t.total };
+  let served = if d.status == 200 { t.served + 1i64 } else { t.served };
+  let refused = if d.status == 200 { t.refused } else { t.refused + 1i64 };
+  let full = if d.status == 503 { t.full + 1i64 } else { t.full };
   return Tallies { total: total, seen: t.seen + 1i64, served: served, refused: refused, full: full };
 }
 
@@ -154,7 +154,7 @@ function metrics(t: Tallies, live: i32): string {
 }
 
 function render(d: Decision, req: HttpRequest, t: Tallies, live: i32): HttpResponse {
-  let body = if (d.kind == body_text()) { d.text } else if (d.kind == body_metrics()) { metrics(t, live) } else { literal_body(d.status) };
+  let body = if d.kind == body_text() { d.text } else if d.kind == body_metrics() { metrics(t, live) } else { literal_body(d.status) };
   let resp = http.text(d.status, body);
   if let Some(v) = req.headers.get("x-request-id") {
     resp = HttpResponse { ...resp, headers: resp.headers.set("X-Request-Id", v) };
@@ -184,7 +184,7 @@ fip function id_space(): i32 {
 
 fip function put_str(own out: u8[], at: i32, lit: string): u8[] {
   let i = 0;
-  while (i < lit.len()) {
+  while i < lit.len() {
     out = out.with(at + i, lit[i]);
     i += 1;
   }
@@ -194,7 +194,7 @@ fip function put_str(own out: u8[], at: i32, lit: string): u8[] {
 fip function digits(n: i32): i32 {
   let d = 1;
   let v = n;
-  while (v >= 10) {
+  while v >= 10 {
     v /= 10;
     d += 1;
   }
@@ -205,7 +205,7 @@ fip function put_int(own out: u8[], at: i32, n: i32): u8[] {
   let d = digits(n);
   let v = n;
   let i = d - 1;
-  while (i >= 0) {
+  while i >= 0 {
     out = out.with(at + i, (48 + v % 10) as u8);
     v /= 10;
     i -= 1;
@@ -226,7 +226,7 @@ fip function wire_len_at(): i32 {
 }
 
 fip function gen_body_len(n: i64): i32 {
-  if (n % 29i64 == 0i64) {
+  if n % 29i64 == 0i64 {
     return 300;
   }
   return (n * 37i64 % 241i64) as i32;
@@ -237,7 +237,7 @@ fip function gen_byte(n: i64, j: i32): u8 {
 }
 
 fip function corruption(n: i64): i32 {
-  if (n % 17i64 != 0i64) {
+  if n % 17i64 != 0i64 {
     return -1;
   }
   return (n / 17i64 % 6i64) as i32;
@@ -252,7 +252,7 @@ fip function mix64(n: i64): i64 {
   x ^= x >> 15i64;
   x *= 2246822519i64;
   x ^= x >> 13i64;
-  if (x < 0i64) {
+  if x < 0i64 {
     x = -x;
   }
   return x;
@@ -264,45 +264,45 @@ fip function id_of(n: i64): i32 {
 
 fip function method_for(n: i64, p: i32): i32 {
   let bucket = (mix64(n + 1i64) % 20i64) as i32;
-  if (p == 2) {
-    if (bucket < 14) {
+  if p == 2 {
+    if bucket < 14 {
       return 1;
     }
-    if (bucket < 18) {
+    if bucket < 18 {
       return 0;
     }
-    if (bucket < 19) {
+    if bucket < 19 {
       return 2;
     }
     return 3;
   }
-  if (bucket < 19) {
+  if bucket < 19 {
     return 0;
   }
   return 1;
 }
 
 fip function method_len(m: i32): i32 {
-  if (m == 0) {
+  if m == 0 {
     return 3;
   }
-  if (m == 1) {
+  if m == 1 {
     return 4;
   }
-  if (m == 2) {
+  if m == 2 {
     return 3;
   }
   return 6;
 }
 
 fip function put_method(own w: u8[], at: i32, m: i32): u8[] {
-  if (m == 0) {
+  if m == 0 {
     return put_str(w, at, "GET");
   }
-  if (m == 1) {
+  if m == 1 {
     return put_str(w, at, "POST");
   }
-  if (m == 2) {
+  if m == 2 {
     return put_str(w, at, "PUT");
   }
   return put_str(w, at, "DELETE");
@@ -313,34 +313,34 @@ fip function path_of(n: i64): i32 {
 }
 
 fip function path_len(p: i32, id: i32): i32 {
-  if (p == 0) {
+  if p == 0 {
     return 7;
   }
-  if (p == 1) {
+  if p == 1 {
     return 7 + digits(id);
   }
-  if (p == 2) {
+  if p == 2 {
     return 9 + digits(id);
   }
-  if (p == 3) {
+  if p == 3 {
     return 8;
   }
   return 9 + digits(id);
 }
 
 fip function put_path(own w: u8[], at: i32, p: i32, id: i32): u8[] {
-  if (p == 0) {
+  if p == 0 {
     return put_str(w, at, "/health");
   }
-  if (p == 1) {
+  if p == 1 {
     w = put_str(w, at, "/users/");
     return put_int(w, at + 7, id);
   }
-  if (p == 2) {
+  if p == 2 {
     w = put_str(w, at, "/counter/");
     return put_int(w, at + 9, id);
   }
-  if (p == 3) {
+  if p == 3 {
     return put_str(w, at, "/metrics");
   }
   w = put_str(w, at, "/missing/");
@@ -370,23 +370,23 @@ fip function build_request(own w: u8[], n: i64): u8[] {
   let corrupt = corruption(n);
   let has_body = m == 1 || m == 2;
   let blen = 0;
-  if (has_body) {
+  if has_body {
     blen = gen_body_len(n);
   }
   let at = 0;
   w = put_method(w, at, m);
   at += method_len(m);
-  if (corrupt != 0) {
+  if corrupt != 0 {
     w = w.with(at, sp());
     at += 1;
   }
   w = put_path(w, at, p, id);
   at += path_len(p, id);
-  if (corrupt != 0 && corrupt != 1) {
+  if corrupt != 0 && corrupt != 1 {
     w = w.with(at, sp());
     at += 1;
   }
-  if (corrupt != 1) {
+  if corrupt != 1 {
     w = put_str(w, at, "HTTP/1.1");
     at += 8;
   }
@@ -396,7 +396,7 @@ fip function build_request(own w: u8[], n: i64): u8[] {
   at += 38;
   let ua = (n % 61i64) as i32;
   let j = 0;
-  while (j < ua) {
+  while j < ua {
     w = w.with(at + j, b'a');
     j += 1;
   }
@@ -407,9 +407,9 @@ fip function build_request(own w: u8[], n: i64): u8[] {
   at += digits(n as i32);
   w = put_crlf(w, at);
   at += 2;
-  if (extra_headers(n)) {
+  if extra_headers(n) {
     let x = 0;
-    while (x < 6) {
+    while x < 6 {
       w = put_str(w, at, "X-Extra-");
       w = put_int(w, at + 8, x);
       w = put_str(w, at + 9, ": v\r\n");
@@ -417,21 +417,21 @@ fip function build_request(own w: u8[], n: i64): u8[] {
       x += 1;
     }
   }
-  if (corrupt == 2) {
+  if corrupt == 2 {
     w = put_str(w, at, "Transfer-Encoding: chunked\r\n");
     at += 28;
   }
-  if (corrupt == 4) {
+  if corrupt == 4 {
     w = put_str(w, at, "Content-Length: 12a\r\n");
     at += 21;
-  } else if (has_body || corrupt == 3 || corrupt == 5) {
+  } else if has_body || corrupt == 3 || corrupt == 5 {
     let declared = blen;
-    if (corrupt == 5) {
+    if corrupt == 5 {
       declared = blen + 7;
     }
     w = put_length(w, at, declared);
     at += length_line_len(declared);
-    if (corrupt == 3) {
+    if corrupt == 3 {
       w = put_length(w, at, declared);
       at += length_line_len(declared);
     }
@@ -439,7 +439,7 @@ fip function build_request(own w: u8[], n: i64): u8[] {
   w = put_crlf(w, at);
   at += 2;
   let k = 0;
-  while (k < blen) {
+  while k < blen {
     w = w.with(at + k, gen_byte(n, k));
     k += 1;
   }
@@ -462,7 +462,7 @@ fip function mix(d: i64, b: i32): i64 {
   let x = d ^ b as i64;
   x *= 1099511628211i64;
   x ^= x >> 29i64;
-  if (x < 0i64) {
+  if x < 0i64 {
     x = -x;
   }
   return x % 1000000007i64;
@@ -493,7 +493,7 @@ function main(): i32 {
 
   for w in 0..batch {
     wire = build_request(wire, w as i64);
-    match (http.parse_request(unsafe { string_from_bytes_unchecked(wire.take(wire_len_of(wire))) })) {
+    match http.parse_request(unsafe { string_from_bytes_unchecked(wire.take(wire_len_of(wire))) }) {
       Ok(req) => {
         let d = route(counters, req);
         counters = update(counters, d);
@@ -515,24 +515,24 @@ function main(): i32 {
     for k in 0..batch {
       let n = r as i64 * (batch as i64) + k as i64;
       wire = build_request(wire, n);
-      let resp = match (http.parse_request(unsafe { string_from_bytes_unchecked(wire.take(wire_len_of(wire))) })) { Ok(req) => { let d = route(counters, req); counters = update(counters, d); t = tally(t, d); http.serialize_response(render(d, req, t, counters.len())) }, Err(_) => { t = tally(t, decision(400)); http.serialize_response(http.bad_request("bad request")) } };
+      let resp = match http.parse_request(unsafe { string_from_bytes_unchecked(wire.take(wire_len_of(wire))) }) { Ok(req) => { let d = route(counters, req); counters = update(counters, d); t = tally(t, d); http.serialize_response(render(d, req, t, counters.len())) }, Err(_) => { t = tally(t, decision(400)); http.serialize_response(http.bad_request("bad request")) } };
       for b in resp {
         digest = mix(digest, b as i32);
       }
       written += resp.len() as i64;
-      if (resp.starts_with("HTTP/1.1 200 ")) {
+      if resp.starts_with("HTTP/1.1 200 ") {
         ok += 1i64;
-      } else if (resp.starts_with("HTTP/1.1 400 ")) {
+      } else if resp.starts_with("HTTP/1.1 400 ") {
         rejected += 1i64;
-      } else if (resp.starts_with("HTTP/1.1 404 ")) {
+      } else if resp.starts_with("HTTP/1.1 404 ") {
         not_found += 1i64;
-      } else if (resp.starts_with("HTTP/1.1 405 ")) {
+      } else if resp.starts_with("HTTP/1.1 405 ") {
         method += 1i64;
-      } else if (resp.starts_with("HTTP/1.1 431 ")) {
+      } else if resp.starts_with("HTTP/1.1 431 ") {
         too_many += 1i64;
-      } else if (resp.starts_with("HTTP/1.1 413 ")) {
+      } else if resp.starts_with("HTTP/1.1 413 ") {
         too_large += 1i64;
-      } else if (resp.starts_with("HTTP/1.1 503 ")) {
+      } else if resp.starts_with("HTTP/1.1 503 ") {
         full += 1i64;
       }
     }

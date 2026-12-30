@@ -79,7 +79,7 @@ pub function from_source(src: BodySource): ByteStream {
 }
 
 pub function (s: ByteStream) fault(): Option[StreamFault] {
-  match (s.source) {
+  match s.source {
     Some(src) => {
       return src.fault.get();
     },
@@ -96,10 +96,10 @@ pub function (s: ByteStream) fault(): Option[StreamFault] {
 <<3 function __fill(s: ByteStream): ByteStream>>=
 function __fill(s: ByteStream): ByteStream {
   let out = s;
-  while (out.pos >= out.data.len()) {
-    match (out.source) {
+  while out.pos >= out.data.len() {
+    match out.source {
       Some(src) => {
-        match (src.next()) {
+        match src.next() {
           Some(chunk) => {
             out = ByteStream { ...out, data: chunk, pos: 0 };
           },
@@ -127,7 +127,7 @@ pub function (s: ByteStream) len(): i32 {
 
 pub function (s: ByteStream) remaining(): i32 {
   let total = s.data.len();
-  if (s.pos >= total) {
+  if s.pos >= total {
     return 0;
   }
   return total - s.pos;
@@ -140,12 +140,12 @@ pub function (s: ByteStream) is_empty(): bool {
 pub function (s: ByteStream) read_all(): (u8[], ByteStream) {
   let out: u8[] = [];
   let cur = __fill(s);
-  while (cur.pos < cur.data.len()) {
-    if (cur.pos == 0) {
+  while cur.pos < cur.data.len() {
+    if cur.pos == 0 {
       out = out.concat(cur.data);
     } else {
       let i = cur.pos;
-      while (i < cur.data.len()) {
+      while i < cur.data.len() {
         out = out.append(cur.data[i]);
         i += 1;
       }
@@ -162,7 +162,7 @@ pub function (s: ByteStream) read_all_string(): (Result[string, utf8.Utf8Error],
 
 pub function (s: ByteStream) read_byte(): (Option[u8], ByteStream) {
   let cur = __fill(s);
-  if (cur.pos >= cur.data.len()) {
+  if cur.pos >= cur.data.len() {
     return (None, cur);
   }
   let b = cur.data[cur.pos];
@@ -171,22 +171,22 @@ pub function (s: ByteStream) read_byte(): (Option[u8], ByteStream) {
 
 pub function (s: ByteStream) read_n(n: i32): (u8[], ByteStream) {
   let out: u8[] = [];
-  if (n <= 0) {
+  if n <= 0 {
     return (out, s);
   }
   let cur = __fill(s);
-  while (out.len() < n && cur.pos < cur.data.len()) {
+  while out.len() < n && cur.pos < cur.data.len() {
     let pos = cur.pos;
     let end = pos + (n - out.len());
-    if (end > cur.data.len()) {
+    if end > cur.data.len() {
       end = cur.data.len();
     }
-    while (pos < end) {
+    while pos < end {
       out = out.append(cur.data[pos]);
       pos += 1;
     }
     cur = ByteStream { ...cur, pos: pos };
-    if (out.len() < n) {
+    if out.len() < n {
       cur = __fill(cur);
     }
   }
@@ -197,7 +197,7 @@ pub function (s: ByteStream) read_some(): (u8[], ByteStream) {
   let out: u8[] = [];
   let cur = __fill(s);
   let pos = cur.pos;
-  while (pos < cur.data.len()) {
+  while pos < cur.data.len() {
     out = out.append(cur.data[pos]);
     pos += 1;
   }
@@ -206,22 +206,22 @@ pub function (s: ByteStream) read_some(): (u8[], ByteStream) {
 
 pub function (s: ByteStream) read_line(): (Result[Option[string], utf8.Utf8Error], ByteStream) {
   let cur = __fill(s);
-  if (cur.pos >= cur.data.len()) {
+  if cur.pos >= cur.data.len() {
     return (Ok(None), cur);
   }
   let line_bytes: u8[] = [];
-  while (true) {
+  while true {
     let pos = cur.pos;
-    while (pos < cur.data.len()) {
+    while pos < cur.data.len() {
       let b = cur.data[pos] as i32;
       pos += 1;
-      if (b == 10) {
+      if b == 10 {
         return (__line_text(line_bytes), ByteStream { ...cur, pos: pos });
       }
       line_bytes = line_bytes.append(b as u8);
     }
     cur = __fill(ByteStream { ...cur, pos: pos });
-    if (cur.pos >= cur.data.len()) {
+    if cur.pos >= cur.data.len() {
       return (__line_text(line_bytes), cur);
     }
   }
@@ -239,12 +239,12 @@ function __line_text(line: u8[]): Result[Option[string], utf8.Utf8Error] {
 <<5 function __without_cr(line: u8[]): u8[]>>=
 function __without_cr(line: u8[]): u8[] {
   let n = line.len();
-  if (n == 0 || line[n - 1] as i32 != 13) {
+  if n == 0 || line[n - 1] as i32 != 13 {
     return line;
   }
   let stripped: u8[] = [];
   let i = 0;
-  while (i < n - 1) {
+  while i < n - 1 {
     stripped = stripped.append(line[i]);
     i += 1;
   }

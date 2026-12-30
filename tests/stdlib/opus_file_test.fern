@@ -5,9 +5,9 @@ import "opus_file_malformed";
 
 function references(): test.TestOutcome {
   for i in 0..opus_file_vectors.CASES.len() {
-    let ref = match (opus_file_check.reference(opus_file_vectors.CASES[i])) { Ok(value) => value, Err(_) => { return test.fail("reference data"); } };
+    let ref = match opus_file_check.reference(opus_file_vectors.CASES[i]) { Ok(value) => value, Err(_) => { return test.fail("reference data"); } };
     for partial in [false, true] {
-      match (opus_file_check.check_case(ref, partial)) {
+      match opus_file_check.check_case(ref, partial) {
         test.Pass => {},
         test.Fail(message) => {
           return test.fail("case " + i.to_string() + ": " + message);

@@ -72,7 +72,7 @@ function all(outcomes: test.TestOutcome[]): test.TestOutcome {
 }
 
 function holds(fact: bool, otherwise: string): test.TestOutcome {
-  return if (fact) { test.pass() } else { test.fail(otherwise) };
+  return if fact { test.pass() } else { test.fail(otherwise) };
 }
 
 // The test vectors of RFC 1320.
@@ -108,7 +108,7 @@ function record(name: string, dir: bool, size: i64, next: i32): u8[] {
   let time = (1795305600i64 + 11644473600i64) * 10000000i64;
   out = ntlm.put64(ntlm.put64(ntlm.put64(ntlm.put64(out, time), time), time), time);
   out = ntlm.put64(ntlm.put64(out, size), size);
-  out = ntlm.put32(ntlm.put32(out, if (dir) { 16i64 } else { 32i64 }), wide.len() as i64);
+  out = ntlm.put32(ntlm.put32(out, if dir { 16i64 } else { 32i64 }), wide.len() as i64);
   return out.concat(wide);
 }
 
@@ -117,7 +117,7 @@ function test_listing(): test.TestOutcome {
   let second = record("docs", true, 0i64, 0);
   let buffer = record("..", true, 0i64, first.len()).concat(record("docs", true, 0i64, second.len())).concat(record("a.txt", false, 1536i64, 0));
   let found = smb.entries(buffer);
-  if (found.len() != 2) {
+  if found.len() != 2 {
     return test.fail("the listing has " + found.len().to_string() + " entries");
   }
   return all([
@@ -163,7 +163,7 @@ function test_shares(): test.TestOutcome {
   let stub = ntlm.put32(ntlm.put32(ntlm.put32(ntlm.put32(ntlm.put32(ntlm.put32([], 1i64), 1i64), 0x20000i64), 4i64), 0x20004i64), 4i64);
   let kinds = [0i64, 0x80000000i64, 0x80000003i64, 0i64];
   for i in 0..4 {
-    stub = ntlm.put32(ntlm.put32(ntlm.put32(stub, 0x20008i64), kinds[i]), if (i == 3) { 0i64 } else { 0x2000ci64 });
+    stub = ntlm.put32(ntlm.put32(ntlm.put32(stub, 0x20008i64), kinds[i]), if i == 3 { 0i64 } else { 0x2000ci64 });
   }
   stub = wide_text(wide_text(stub, "media"), "Films and music");
   stub = wide_text(wide_text(stub, "C$"), "Default share");
@@ -353,7 +353,7 @@ function unlocked(archive_hex: string, secret: string): string {
   };
   let out: string[] = [];
   for m in members {
-    match (archive.bytes(src, m, 65536)) {
+    match archive.bytes(src, m, 65536) {
       Ok(data) => {
         out = out.append(m.name + "=" + data.len().to_string() + ":" + utf8.from_bytes_lossy(data.take(9)));
       },
@@ -449,7 +449,7 @@ const SEVEN_PY: string = "377abcaf271c0004ef0f553a70010000000000002a000000000000
 // and the text of tiny.txt after an extraction. Or the error.
 function seven_text(dir: string, name: string, packed: string, secret: string): string {
   let path = dir + "/" + name + ".7z";
-  if (write_file_bytes(path, hex.decode(packed).unwrap_or([])).is_err()) {
+  if write_file_bytes(path, hex.decode(packed).unwrap_or([])).is_err() {
     return "no file";
   }
   let listed = unpack.list(store.Local, path, secret);
@@ -457,15 +457,15 @@ function seven_text(dir: string, name: string, packed: string, secret: string): 
     return e;
   }
   let members = listed.unwrap_or([]);
-  let names = cmp.sort_by(members.map((m: archive.Member): string => m.name), (a: string, b: string): i32 => if (a < b) { -1 } else if (a > b) { 1 } else { 0 }).join(",");
+  let names = cmp.sort_by(members.map((m: archive.Member): string => m.name), (a: string, b: string): i32 => if a < b { -1 } else if a > b { 1 } else { 0 }).join(",");
   let into = dir + "/" + name;
   let count = unpack.extract(store.Local, path, store.Local, into, secret);
   if let Err(e) = count {
-    return names + " | " + e + (if (store.list(store.Local, into).is_ok()) { " (folder made)" } else { "" });
+    return names + " | " + e + (if store.list(store.Local, into).is_ok() { " (folder made)" } else { "" });
   }
   let one = "";
   for m in members {
-    if (m.name == "in/sub/tiny.txt" && unpack.extract_one(store.Local, path, m, dir + "/one.txt", secret).is_ok()) {
+    if m.name == "in/sub/tiny.txt" && unpack.extract_one(store.Local, path, m, dir + "/one.txt", secret).is_ok() {
       one = read_file(dir + "/one.txt").unwrap_or("");
     }
   }
@@ -530,7 +530,7 @@ function test_ranges(): test.TestOutcome {
 }
 
 function shown(v: docs.Value): string {
-  return match (v) {
+  return match v {
     docs.Text(text) => text,
     docs.Number(n) => n.to_string(),
     docs.Empty => "-",
@@ -564,7 +564,7 @@ function mode_word(mode: string): string {
   let Some(keep) = how else {
     return "read";
   };
-  return if (keep) { "keep" } else { "empty" };
+  return if keep { "keep" } else { "empty" };
 }
 
 // What the picker may do with a document, where a new document goes, how
@@ -633,12 +633,12 @@ function test_copy(): test.TestOutcome {
   };
   for step in steps {
     let offset = 0i64;
-    while (true) {
+    while true {
       let Ok(n) = store.advance(store.Local, store.Local, step, offset) else {
         return test.fail("a step failed");
       };
       offset += n;
-      if (step.dir || n < store.STEP as i64) {
+      if step.dir || n < store.STEP as i64 {
         break;
       }
     }
@@ -727,7 +727,7 @@ function aged(name: string, size: i64, at: i64): smb.Entry {
 }
 
 function step_text(steps: store.Step[]): string {
-  return steps.map((t: store.Step): string => (if (t.dir) { "dir " } else { "" }) + t.from + ">" + t.to).join(" ");
+  return steps.map((t: store.Step): string => (if t.dir { "dir " } else { "" }) + t.from + ">" + t.to).join(" ");
 }
 
 // A sync gives each folder the files that it does not have. To one side
@@ -774,19 +774,19 @@ function test_qr(): test.TestOutcome {
 // A server that sends its whole text for each request, with no ranges.
 function whole_server(port: i32, body: string): string {
   let handler: (HttpRequest, platform.Host) => HttpResponse = (req: HttpRequest, host: platform.Host): HttpResponse => {
-    if (req.path == "/stop") {
+    if req.path == "/stop" {
       let sent = signal.raise(signal.SIGTERM);
     }
-    return if (req.path == "/gone") { http.text(404, "no") } else { http.text(200, body) };
+    return if req.path == "/gone" { http.text(404, "no") } else { http.text(200, body) };
   };
-  return match (serve.run(port, serve.Config { ...serve.config(), stop_with_parent: true }.with_loopback(), handler)) {
+  return match serve.run(port, serve.Config { ...serve.config(), stop_with_parent: true }.with_loopback(), handler) {
     Ok(_) => "",
     Err(e) => e.message(),
   };
 }
 
 function part_text(got: Result[smb.Part, string]): string {
-  return match (got) {
+  return match got {
     Ok(part) => utf8.from_bytes_lossy(part.data) + ":" + part.size.to_string(),
     Err(e) => e,
   };
@@ -829,7 +829,7 @@ function test_folder_server_dav(): test.TestOutcome {
   let made = create_dir_all(top + "/sub dir").is_ok() && write_file(top + "/a & b.txt", "inside").is_ok() && write_file(top + "/sub dir/deep.txt", "x").is_ok();
   let ask = (method: string, path: string, depth: string, takes: bool): HttpResponse => stream.folder_answer(store.Local, top, "tok", takes, http.request(method, path).with_header("Depth", depth));
   let root = ask("PROPFIND", "/tok/", "1", false);
-  let listed = dav.entries(root.body_text().unwrap_or(""), "/tok/").map((e: smb.Entry): string => e.name + (if (e.dir) { "/" } else { ":" + e.size.to_string() }));
+  let listed = dav.entries(root.body_text().unwrap_or(""), "/tok/").map((e: smb.Entry): string => e.name + (if e.dir { "/" } else { ":" + e.size.to_string() }));
   let below = dav.entries(ask("PROPFIND", "/tok/sub%20dir/", "1", false).body_text().unwrap_or(""), "/tok/sub%20dir/").map((e: smb.Entry): string => e.name).join(",");
   let alone = dav.entries(ask("PROPFIND", "/tok/", "0", false).body_text().unwrap_or(""), "/tok/").len();
   let file = ask("PROPFIND", "/tok/a%20%26%20b.txt", "0", false);
@@ -867,7 +867,7 @@ function test_nfs(): test.TestOutcome {
   let denied = nfs.reply_results(nfs.put32(nfs.put32(nfs.put32([], 7i64), 1i64), 1i64), 7i64).err().unwrap_or("");
   let server = nfs.Server { host: "nas.local", port: 111, export: "/volume1/files", uid: 1026, gid: 1026 };
   let back = vault.decode(vault.encode([files.Saved { name: "Files", link: store.Nfs(server) }]));
-  let same = back.len() == 1 && match (back[0].link) {
+  let same = back.len() == 1 && match back[0].link {
     store.Nfs(x) => x.host + " " + x.port.to_string() + " " + x.export + " " + x.uid.to_string() + " " + x.gid.to_string() + " " + back[0].name == "nas.local 111 /volume1/files 1026 1026 Files",
     _ => false,
   };
@@ -889,7 +889,7 @@ function test_web(): test.TestOutcome {
   let first = "";
   for i in 0..30 {
     first = part_text(web.read(at + "/file", 0i64, 4));
-    if (first.ends_with(":10")) {
+    if first.ends_with(":10") {
       break;
     }
     clock.sleep_millis(100i64);
@@ -915,7 +915,7 @@ function packed_as(dir: string, to: string, parts: (string, string)[]): bool {
   for part in parts {
     let made = create_dir_all(store.parent(top + "/" + part.0)).is_ok() && write_file(top + "/" + part.0, part.1).is_ok();
     let first = part.0.split("/")[0];
-    if (!tops.contains(first)) {
+    if !tops.contains(first) {
       tops = tops.append(first);
     }
   }
@@ -924,7 +924,7 @@ function packed_as(dir: string, to: string, parts: (string, string)[]): bool {
 }
 
 function part_of(got: Result[doc.Part, string]): string {
-  return match (got) {
+  return match got {
     Ok(part) => part.parts.to_string() + ":" + part.text,
     Err(e) => e,
   };
@@ -971,7 +971,7 @@ function test_office(): test.TestOutcome {
 function test_comic(): test.TestOutcome {
   let dir = temp_dir("fern-files-comic-").unwrap_or("");
   let made = packed_as(dir, "tale.cbz", [("Tale/page10.jpg", "ten"), ("Tale/page2.jpg", "two"), ("Tale/Page1.PNG", "one"), ("Tale/notes.txt", "no"), ("Tale/.hidden.jpg", "no"), ("__MACOSX/Tale/page1.jpg", "no")]) && packed_as(dir, "none.cbz", [("a.txt", "x")]);
-  let text = (at: i32): string => match (comic.read(store.Local, dir + "/tale.cbz", at, 1024)) {
+  let text = (at: i32): string => match comic.read(store.Local, dir + "/tale.cbz", at, 1024) {
     Ok(got) => utf8.from_bytes_lossy(got.0) + ":" + got.1.to_string(),
     Err(e) => e,
   };
@@ -1000,7 +1000,7 @@ function test_map_tiles(): test.TestOutcome {
     for j in i + 1..made.len() {
       let a = made[i];
       let b = made[j];
-      if (a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h) {
+      if a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h {
         apart = false;
       }
     }
@@ -1047,13 +1047,13 @@ function test_retouch(): test.TestOutcome {
   let photo = write_file_bytes(dir + "/b.JPG", jpeg.encode_rgba8(16, 8, grey, jpeg.options()).unwrap_or([])).is_ok() && write_file(dir + "/c.jpg", "not a picture").is_ok();
   let first = retouch.save(store.Local, dir, "a.png", [retouch.Left], 1000000).unwrap_or("");
   let second = retouch.save(store.Local, dir, "a.png", [retouch.Crop(0.5, 0.0, 0.5, 1.0)], 1000000).unwrap_or("");
-  let read = (name: string): string => match (png.decode_rgba8(read_file_bytes(dir + "/" + name).unwrap_or([]), 1000)) {
+  let read = (name: string): string => match png.decode_rgba8(read_file_bytes(dir + "/" + name).unwrap_or([]), 1000) {
     Ok(img) => reds(retouch.Pixels { width: img.width, height: img.height, rgba: img.rgba }),
     Err(e) => e.message(),
   };
   let copies = first + " " + read(first) + " / " + second + " " + read(second);
   let third = retouch.save(store.Local, dir, "b.JPG", [retouch.Right], 1000000).unwrap_or("");
-  let turned = match (jpeg.decode_image(read_file_bytes(dir + "/" + third).unwrap_or([]))) {
+  let turned = match jpeg.decode_image(read_file_bytes(dir + "/" + third).unwrap_or([])) {
     Ok(img) => img.width.to_string() + "x" + img.height.to_string() + " " + (img.pixels[0] > 190u8 && img.pixels[0] < 210u8).to_string(),
     Err(e) => e.message(),
   };
@@ -1106,7 +1106,7 @@ function test_apk_signer(): test.TestOutcome {
   let v3 = apk_fixture.sign_pair(0xf05368c0i64, other);
   let padding = ntlm.put32(ntlm.put32(ntlm.put32([], 12i64), 0i64), 0x42726577i64).concat([0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8]);
   let made = write_file_bytes(dir + "/v2.apk", apk_fixture.signed(apk, padding.concat(v2))).is_ok() && write_file_bytes(dir + "/both.apk", apk_fixture.signed(apk, v2.concat(v3))).is_ok() && write_file_bytes(dir + "/pad.apk", apk_fixture.signed(apk, padding)).is_ok();
-  let of = (name: string): string => match (apkinfo.signer(archive.file(store.Local, dir + "/" + name))) {
+  let of = (name: string): string => match apkinfo.signer(archive.file(store.Local, dir + "/" + name)) {
     Ok(found) => found,
     Err(e) => e,
   };
@@ -1156,7 +1156,7 @@ function test_plan_rest(): test.TestOutcome {
   for i in 0..65536 {
     data = data.append((i * 11 % 253) as u8);
   }
-  while (data.len() < size) {
+  while data.len() < size {
     data = data.concat(data);
   }
   let big = data.take(size);
@@ -1164,20 +1164,20 @@ function test_plan_rest(): test.TestOutcome {
   let part = big.take(store.STEP).concat([9u8, 9u8, 9u8]);
   let made = create_dir_all(dir + "/src/album/deep").is_ok() && create_dir_all(dir + "/src/zoo").is_ok() && create_dir_all(dir + "/dst/album (2)/deep").is_ok() && create_dir_all(dir + "/dst/album").is_ok();
   let wrote = write_file(dir + "/src/album/a.txt", "one").is_ok() && write_file(dir + "/src/album/deep/b.txt", "two").is_ok() && write_file_bytes(dir + "/src/film.bin", big).is_ok() && write_file(dir + "/src/last.txt", "three").is_ok() && write_file(dir + "/src/zoo/c.txt", "four").is_ok() && write_file(dir + "/dst/album (2)/a.txt", "one").is_ok() && write_file(dir + "/dst/album (2)/deep/b.txt", "two").is_ok() && write_file_bytes(dir + "/dst/film.bin", part).is_ok();
-  let items = cmp.sort_by(store.list(store.Local, dir + "/src").unwrap_or([]), (a: smb.Entry, b: smb.Entry): i32 => if (a.name < b.name) { -1 } else if (a.name > b.name) { 1 } else { 0 });
+  let items = cmp.sort_by(store.list(store.Local, dir + "/src").unwrap_or([]), (a: smb.Entry, b: smb.Entry): i32 => if a.name < b.name { -1 } else if a.name > b.name { 1 } else { 0 });
   let Ok(rest) = store.plan_rest(store.Local, dir + "/src", items, ["album (2)", "film.bin", "last.txt", "zoo"], store.Local, dir + "/dst") else {
     return test.fail("no plan");
   };
   let (steps, offset) = rest;
-  let planned = steps.map((s: store.Step): string => s.to.drop(dir.len() + 5) + (if (s.dir) { "/" } else { "" })).join(" ");
+  let planned = steps.map((s: store.Step): string => s.to.drop(dir.len() + 5) + (if s.dir { "/" } else { "" })).join(" ");
   let at = offset;
   let failed = "";
   for i in 0..steps.len() {
-    while (true) {
-      match (store.advance(store.Local, store.Local, steps[i], at)) {
+    while true {
+      match store.advance(store.Local, store.Local, steps[i], at) {
         Ok(n) => {
           at += n;
-          if (steps[i].dir || n < store.STEP as i64) {
+          if steps[i].dir || n < store.STEP as i64 {
             break;
           }
         },
@@ -1205,7 +1205,7 @@ function test_plan_rest(): test.TestOutcome {
 
 // The smb.Server of a saved server, or an empty one for each other kind.
 function smb_of(s: files.Saved): smb.Server {
-  return match (s.link) {
+  return match s.link {
     store.Smb(x) => x,
     _ => smb.Server { host: "", port: 0, share: "", user: "", password: "", domain: "" },
   };
@@ -1244,7 +1244,7 @@ function test_s3_list(): test.TestOutcome {
 function test_vault_bucket(): test.TestOutcome {
   let bucket = s3.Server { url: "https://s3.example", region: "eu-west-2", bucket: "films", key: "AKIA=1", secret: "a/b+c=\n" };
   let back = vault.decode(vault.encode([files.Saved { name: "My films", link: store.S3(bucket) }, files.Saved { name: "", link: store.S3(s3.Server { ...bucket, url: "" }) }]));
-  let got = back.map((saved: files.Saved): string => match (saved.link) {
+  let got = back.map((saved: files.Saved): string => match saved.link {
     store.S3(x) => saved.name + "|" + x.url + "|" + x.region + "|" + x.bucket + "|" + x.key + "|" + x.secret,
     _ => "other",
   }).join(" ; ");
@@ -1257,15 +1257,15 @@ function test_vault(): test.TestOutcome {
   let shell = ssh.Server { host: "nas.local", port: 2222, user: "jo", password: "x y", root: "/srv", pin: "0b", key: "1f" };
   let plain = ftp.Server { host: "ftp.example", port: 21, user: "", password: "", root: "pub", secure: true, pin: "0c" };
   let back = vault.decode(vault.encode([files.Saved { name: "Films = here", link: store.Smb(server) }, files.Saved { name: "", link: store.Smb(smb.Server { ...server, host: "" }) }, files.Saved { name: "Cloud", link: store.Dav(web) }, files.Saved { name: "Shell", link: store.Sftp(shell) }, files.Saved { name: "Old", link: store.Ftp(plain) }]));
-  let hosts = back.drop(2).map((saved: files.Saved): string => match (saved.link) {
+  let hosts = back.drop(2).map((saved: files.Saved): string => match saved.link {
     store.Sftp(x) => saved.name + "|" + x.host + "|" + x.port.to_string() + "|" + x.user + "|" + x.password + "|" + x.root + "|" + x.pin + "|" + x.key,
     store.Ftp(x) => saved.name + "|" + x.host + "|" + x.port.to_string() + "|" + x.user + "|" + x.password + "|" + x.root + "|" + x.secure.to_string() + "|" + x.pin,
     _ => "other",
   }).join(" ; ");
-  if (back.len() != 4) {
+  if back.len() != 4 {
     return test.fail("the vault gave " + back.len().to_string() + " servers");
   }
-  let cloud = match (back[1].link) {
+  let cloud = match back[1].link {
     store.Dav(x) => x.url + "|" + x.user + "|" + x.password + "|" + x.pin,
     _ => "other",
   };
@@ -1284,7 +1284,7 @@ function test_vault(): test.TestOutcome {
 }
 
 function entry_text(e: Option[smb.Entry]): string {
-  return match (e) {
+  return match e {
     Some(x) => x.name + "|" + x.dir.to_string() + "|" + x.size.to_string() + "|" + x.modified.to_string(),
     None => "none",
   };
@@ -1315,7 +1315,7 @@ function test_ftp_text(): test.TestOutcome {
 }
 
 function names_text(r: Result[string[], string]): string {
-  return match (r) {
+  return match r {
     Ok(names) => names.join("|"),
     Err(why) => "no: " + why,
   };
@@ -1500,7 +1500,7 @@ function test_bundle(): test.TestOutcome {
   let whole = bundle.plan(old(["toc.pb", "standalones/standalone-x86_hdpi.apk", "standalones/standalone-arm64_v8a_hdpi.apk", "standalones/standalone-arm64_v8a_xhdpi.apk"]), ["arm64-v8a"]).map((p: bundle.Plan): string => names_of(p.parts) + " | " + p.skipped.to_string());
   let both = bundle.plan(old(["splits/base-master.apk", "splits/base-x86.apk", "standalones/standalone-x86.apk"]), ["x86"]).map((p: bundle.Plan): string => names_of(p.parts));
   let none = bundle.plan(members.filter((m: archive.Member): bool => !m.name.ends_with(".apk")), ["x86_64"]).is_err();
-  let app = match (bundle.read(store.Local, path, ["x86_64"])) {
+  let app = match bundle.read(store.Local, path, ["x86_64"]) {
     Ok(info) => info.app.map((a: apkinfo.Info): string => a.package + " " + a.version).unwrap_or("no app"),
     Err(e) => e,
   };

@@ -39,7 +39,7 @@ pub function event(bytes: u8[]): Option[Playback] {
     return None;
   };
   let state = json.get[string](value, "playbackStatus").unwrap_or("");
-  if (state.len() == 0) {
+  if state.len() == 0 {
     return None;
   }
   return Some(Playback {
@@ -65,14 +65,14 @@ function write(w: Wire, data: u8[]): Result[Wire, string] {
 
 function read(w: Wire, until: i64): Result[Wire, string] {
   let left = until - clock.monotonic_nanos();
-  if (left <= 0i64) {
+  if left <= 0i64 {
     return Err("The player did not report playback status.");
   }
   let Ok(got) = w.conn.read(time.duration_nanos(left)) else {
     return Err("Could not read the player status.");
   };
   let input = w.input.concat(got.data);
-  if (got.data.len() == 0 || input.len() > LIMIT) {
+  if got.data.len() == 0 || input.len() > LIMIT {
     return Err("The player did not report playback status.");
   }
   return Ok(Wire { ...w, conn: got.conn, input: input });
@@ -83,11 +83,11 @@ function upgrade(w: Wire, until: i64): Result[Wire, string] {
   let req = "GET /mqtt HTTP/1.1\r\nHost: " + HOST + "\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Protocol: mqtt\r\nSec-WebSocket-Key: " + key + "\r\n\r\n";
   let state = write(w, req.bytes())?;
   let limit = http.HttpLimits { ...http.limits(), header_bytes: 8192 };
-  while (true) {
-    match (http.parse_response_framed(state.input, "GET", false, limit)) {
+  while true {
+    match http.parse_response_framed(state.input, "GET", false, limit) {
       http.Complete(reply) => {
         let response = reply.response;
-        if (response.status != 101 || response.headers.get("sec-websocket-accept").unwrap_or("") != ws.accept_key(key) || response.headers.get("sec-websocket-protocol").unwrap_or("") != "mqtt") {
+        if response.status != 101 || response.headers.get("sec-websocket-accept").unwrap_or("") != ws.accept_key(key) || response.headers.get("sec-websocket-protocol").unwrap_or("") != "mqtt" {
           return Err("Yoto could not open the player status channel.");
         }
         return Ok(Wire { ...state, input: state.input.drop(reply.len) });
@@ -103,26 +103,26 @@ function upgrade(w: Wire, until: i64): Result[Wire, string] {
 }
 
 function frame(input: u8[]): Result[Option[Frame], string] {
-  if (input.len() < 2) {
+  if input.len() < 2 {
     return Ok(None);
   }
-  if ((input[0] as i32 & 112) != 0 || (input[1] as i32 & 128) != 0) {
+  if (input[0] as i32 & 112) != 0 || (input[1] as i32 & 128) != 0 {
     return Err("Yoto returned an invalid player status frame.");
   }
   let size = input[1] as i32;
   let start = 2;
-  if (size == 127) {
+  if size == 127 {
     return Err("The player status response is too large.");
   }
-  if (size == 126) {
-    if (input.len() < 4) {
+  if size == 126 {
+    if input.len() < 4 {
       return Ok(None);
     }
     size = input[2] as i32 << 8 | input[3] as i32;
     start = 4;
   }
   let end = start + size;
-  if (end > input.len()) {
+  if end > input.len() {
     return Ok(None);
   }
   return Ok(Some(Frame { code: input[0] as i32 & 15, data: input.drop(start).take(size), end: end }));
@@ -132,17 +132,17 @@ function packet(input: u8[]): Result[Option[Packet], string] {
   let size = 0;
   let scale = 1;
   for i in 1..5 {
-    if (i >= input.len()) {
+    if i >= input.len() {
       return Ok(None);
     }
     let v = input[i] as i32;
     size += (v & 127) * scale;
-    if (size > LIMIT) {
+    if size > LIMIT {
       return Err("The player status response is too large.");
     }
-    if ((v & 128) == 0) {
+    if (v & 128) == 0 {
       let end = i + 1 + size;
-      if (end > input.len()) {
+      if end > input.len() {
         return Ok(None);
       }
       return Ok(Some(Packet { header: input[0] as i32, data: input.drop(i + 1).take(size), end: end }));
@@ -154,7 +154,7 @@ function packet(input: u8[]): Result[Option[Packet], string] {
 
 function next_packet(w: Wire, until: i64): Result[(Wire, Packet), string] {
   let state = w;
-  while (clock.monotonic_nanos() < until) {
+  while clock.monotonic_nanos() < until {
     if let Some(p) = packet(state.mqtt)? {
       return Ok((Wire { ...state, mqtt: state.mqtt.drop(p.end) }, p));
     }
@@ -163,15 +163,15 @@ function next_packet(w: Wire, until: i64): Result[(Wire, Packet), string] {
       continue;
     };
     state = Wire { ...state, input: state.input.drop(f.end) };
-    if (f.code == 8) {
+    if f.code == 8 {
       return Err("Yoto closed the player status channel.");
     }
-    if (f.code == 9) {
+    if f.code == 9 {
       state = write(state, ws.frame(true, 10, f.data, rand.bytes(4)))?;
     }
-    if (f.code == 0 || f.code == 2) {
+    if f.code == 0 || f.code == 2 {
       let incoming = state.mqtt.concat(f.data);
-      if (incoming.len() > LIMIT) {
+      if incoming.len() > LIMIT {
         return Err("The player status response is too large.");
       }
       state = Wire { ...state, mqtt: incoming };
@@ -187,7 +187,7 @@ function text(s: string): u8[] {
 function send(w: Wire, kind: u8, payload: u8[]): Result[Wire, string] {
   let head = [kind];
   let length = payload.len();
-  while (length >= 128) {
+  while length >= 128 {
     head = head.append((128 | length & 127) as u8);
     length = length >> 7;
   }
@@ -200,21 +200,21 @@ function listen[T](w: Wire, token: string, id: string, name: string, until: i64,
   let connect: u8[] = [0, 4, 77, 81, 84, 84, 4, 194, 0, 30];
   let begun = send(w, 16u8, connect.concat(text(client)).concat(text(user)).concat(text(token)))?;
   let (active, connected) = next_packet(begun, until)?;
-  if (connected.header != 32 || connected.data != [0u8, 0u8]) {
+  if connected.header != 32 || connected.data != [0u8, 0u8] {
     return Err("Yoto denied the player status request.");
   }
   let topic = "device/" + id + "/data/" + name;
   let sent = send(active, 130u8, [0u8, 1u8].concat(text(topic)).append(0u8))?;
   let (ready, subscribed) = next_packet(sent, until)?;
-  if (subscribed.header != 144 || subscribed.data != [0u8, 1u8, 0u8]) {
+  if subscribed.header != 144 || subscribed.data != [0u8, 1u8, 0u8] {
     return Err("Yoto denied access to player events.");
   }
   let current = send(ready, 48u8, text("device/" + id + "/command/" + name + "/request"))?;
   let prefix = text(topic);
-  while (clock.monotonic_nanos() < until) {
+  while clock.monotonic_nanos() < until {
     let (next, p) = next_packet(current, until)?;
     current = next;
-    if (p.header != 48 || p.data.take(prefix.len()) != prefix) {
+    if p.header != 48 || p.data.take(prefix.len()) != prefix {
       continue;
     }
     if let Some(state) = parse(p.data.drop(prefix.len())) {
@@ -225,7 +225,7 @@ function listen[T](w: Wire, token: string, id: string, name: string, until: i64,
 }
 
 function report[T](token: string, id: string, name: string, parse: (u8[]) => Option[T]): Result[T, string] {
-  if (id.len() == 0 || id.len() > 100 || !id.contains_only("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-") || token.len() == 0 || token.len() > 16000) {
+  if id.len() == 0 || id.len() > 100 || !id.contains_only("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-") || token.len() == 0 || token.len() > 16000 {
     return Err("The player status request is incomplete.");
   }
   let Some(roots) = verify.system_roots() else {
@@ -253,7 +253,7 @@ pub function parse_status(bytes: u8[]): Option[api.DeviceStatus] {
     return None;
   };
   let disk = json.get[i64](data, "freeDisk").unwrap_or(-1i64);
-  let free = if (disk >= 0i64 && disk < 1000000000i64) { disk * 1024i64 } else { -1i64 };
+  let free = if disk >= 0i64 && disk < 1000000000i64 { disk * 1024i64 } else { -1i64 };
   return Some(api.DeviceStatus {
     volume: json.get[i32](data, "userVolume").unwrap_or(json.get[i32](data, "volume").unwrap_or(-1)),
     battery: json.get[i32](data, "batteryLevel").unwrap_or(-1), free_bytes: free,

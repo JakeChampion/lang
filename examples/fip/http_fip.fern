@@ -61,7 +61,7 @@ fip function colon(): u8 {
 }
 
 fip function lower(b: u8): u8 {
-  if (b >= b'A' && b <= b'Z') {
+  if b >= b'A' && b <= b'Z' {
     return (b as i32 + 32) as u8;
   }
   return b;
@@ -69,8 +69,8 @@ fip function lower(b: u8): u8 {
 
 fip function find_crlf(buf: u8[], from: i32, end: i32): i32 {
   let i = from;
-  while (i + 1 < end) {
-    if (buf[i] == cr() && buf[i + 1] == lf()) {
+  while i + 1 < end {
+    if buf[i] == cr() && buf[i + 1] == lf() {
       return i;
     }
     i += 1;
@@ -80,8 +80,8 @@ fip function find_crlf(buf: u8[], from: i32, end: i32): i32 {
 
 fip function find_byte(buf: u8[], from: i32, end: i32, b: u8): i32 {
   let i = from;
-  while (i < end) {
-    if (buf[i] == b) {
+  while i < end {
+    if buf[i] == b {
       return i;
     }
     i += 1;
@@ -90,12 +90,12 @@ fip function find_byte(buf: u8[], from: i32, end: i32, b: u8): i32 {
 }
 
 fip function name_is(buf: u8[], from: i32, end: i32, lit: string): bool {
-  if (end - from != lit.len()) {
+  if end - from != lit.len() {
     return false;
   }
   let i = 0;
-  while (i < lit.len()) {
-    if (lower(buf[from + i]) != lit[i]) {
+  while i < lit.len() {
+    if lower(buf[from + i]) != lit[i] {
       return false;
     }
     i += 1;
@@ -104,12 +104,12 @@ fip function name_is(buf: u8[], from: i32, end: i32, lit: string): bool {
 }
 
 fip function bytes_are(buf: u8[], from: i32, end: i32, lit: string): bool {
-  if (end - from != lit.len()) {
+  if end - from != lit.len() {
     return false;
   }
   let i = 0;
-  while (i < lit.len()) {
-    if (buf[from + i] != lit[i]) {
+  while i < lit.len() {
+    if buf[from + i] != lit[i] {
       return false;
     }
     i += 1;
@@ -118,12 +118,12 @@ fip function bytes_are(buf: u8[], from: i32, end: i32, lit: string): bool {
 }
 
 fip function starts_with(buf: u8[], from: i32, end: i32, lit: string): bool {
-  if (end - from < lit.len()) {
+  if end - from < lit.len() {
     return false;
   }
   let i = 0;
-  while (i < lit.len()) {
-    if (buf[from + i] != lit[i]) {
+  while i < lit.len() {
+    if buf[from + i] != lit[i] {
       return false;
     }
     i += 1;
@@ -137,7 +137,7 @@ fip function is_space(b: u8): bool {
 
 fip function trim_start(buf: u8[], from: i32, end: i32): i32 {
   let i = from;
-  while (i < end && is_space(buf[i])) {
+  while i < end && is_space(buf[i]) {
     i += 1;
   }
   return i;
@@ -145,7 +145,7 @@ fip function trim_start(buf: u8[], from: i32, end: i32): i32 {
 
 fip function trim_end(buf: u8[], from: i32, end: i32): i32 {
   let e = end;
-  while (e > from && is_space(buf[e - 1])) {
+  while e > from && is_space(buf[e - 1]) {
     e -= 1;
   }
   return e;
@@ -154,18 +154,18 @@ fip function trim_end(buf: u8[], from: i32, end: i32): i32 {
 fip function parse_length(buf: u8[], from: i32, end: i32): i32 {
   let s = trim_start(buf, from, end);
   let e = trim_end(buf, s, end);
-  if (e <= s) {
+  if e <= s {
     return -1;
   }
   let acc = 0;
   let i = s;
-  while (i < e) {
+  while i < e {
     let b = buf[i] as i32;
-    if (b < 48 || b > 57) {
+    if b < 48 || b > 57 {
       return -1;
     }
     let digit = b - 48;
-    if (acc > 214748364 || acc == 214748364 && digit > 7) {
+    if acc > 214748364 || acc == 214748364 && digit > 7 {
       return -1;
     }
     acc = acc * 10 + digit;
@@ -176,7 +176,7 @@ fip function parse_length(buf: u8[], from: i32, end: i32): i32 {
 
 fip function put_str(own out: u8[], at: i32, lit: string): u8[] {
   let i = 0;
-  while (i < lit.len()) {
+  while i < lit.len() {
     out = out.with(at + i, lit[i]);
     i += 1;
   }
@@ -185,7 +185,7 @@ fip function put_str(own out: u8[], at: i32, lit: string): u8[] {
 
 fip function put_bytes(own out: u8[], at: i32, src: u8[], from: i32, n: i32): u8[] {
   let i = 0;
-  while (i < n) {
+  while i < n {
     out = out.with(at + i, src[from + i]);
     i += 1;
   }
@@ -195,7 +195,7 @@ fip function put_bytes(own out: u8[], at: i32, src: u8[], from: i32, n: i32): u8
 fip function digits(n: i32): i32 {
   let d = 1;
   let v = n;
-  while (v >= 10) {
+  while v >= 10 {
     v /= 10;
     d += 1;
   }
@@ -206,7 +206,7 @@ fip function put_int(own out: u8[], at: i32, n: i32): u8[] {
   let d = digits(n);
   let v = n;
   let i = d - 1;
-  while (i >= 0) {
+  while i >= 0 {
     out = out.with(at + i, (48 + v % 10) as u8);
     v /= 10;
     i -= 1;
@@ -215,20 +215,20 @@ fip function put_int(own out: u8[], at: i32, n: i32): u8[] {
 }
 
 fip function reason_len(status: i32): i32 {
-  if (status == 200) {
+  if status == 200 {
     return 2;
   }
-  if (status == 404) {
+  if status == 404 {
     return 9;
   }
   return 11;
 }
 
 fip function put_reason(own out: u8[], at: i32, status: i32): u8[] {
-  if (status == 200) {
+  if status == 200 {
     return put_str(out, at, "OK");
   }
-  if (status == 404) {
+  if status == 404 {
     return put_str(out, at, "Not Found");
   }
   return put_str(out, at, "Bad Request");
@@ -236,7 +236,7 @@ fip function put_reason(own out: u8[], at: i32, status: i32): u8[] {
 
 fip function head_len(status: i32, rid_len: i32, body_len: i32): i32 {
   let n = 9 + 3 + 1 + reason_len(status) + 2 + 16 + digits(body_len) + 23;
-  if (rid_len > 0) {
+  if rid_len > 0 {
     n += 14 + rid_len + 2;
   }
   return n;
@@ -255,7 +255,7 @@ fip function put_head(own out: u8[], status: i32, src: u8[], rid_at: i32, rid_le
   out = out.with(at, cr());
   out = out.with(at + 1, lf());
   at += 2;
-  if (rid_len > 0) {
+  if rid_len > 0 {
     out = put_str(out, at, "X-Request-Id: ");
     at += 14;
     out = put_bytes(out, at, src, rid_at, rid_len);
@@ -303,14 +303,14 @@ fip function reject(own out: u8[], class: i32, src: u8[]): u8[] {
 fip function serve(own out: u8[], wire: u8[], wire_len: i32): u8[] {
   let hend = -1;
   let i = 0;
-  while (i + 3 < wire_len) {
-    if (wire[i] == cr() && wire[i + 1] == lf() && wire[i + 2] == cr() && wire[i + 3] == lf()) {
+  while i + 3 < wire_len {
+    if wire[i] == cr() && wire[i + 1] == lf() && wire[i + 2] == cr() && wire[i + 3] == lf() {
       hend = i;
       i = wire_len;
     }
     i += 1;
   }
-  if (hend < 0) {
+  if hend < 0 {
     return reject(out, cl_truncated(), wire);
   }
   let body_at = hend + 4;
@@ -324,28 +324,28 @@ fip function serve(own out: u8[], wire: u8[], wire_len: i32): u8[] {
   let rid_len = 0;
   let rid_seen = false;
   let at = line_end + 2;
-  if (at > hend) {
+  if at > hend {
     at = hend;
   }
-  while (at < hend) {
+  while at < hend {
     let e = find_crlf(wire, at, hend);
-    if (e < 0) {
+    if e < 0 {
       e = hend;
     }
     let c = find_byte(wire, at, e, colon());
-    if (c > at) {
-      if (name_is(wire, at, c, "content-length")) {
+    if c > at {
+      if name_is(wire, at, c, "content-length") {
         cl_seen += 1;
         let v = parse_length(wire, c + 1, e);
-        if (v < 0) {
+        if v < 0 {
           bad_cl = true;
         }
         cl = v;
       }
-      if (name_is(wire, at, c, "transfer-encoding")) {
+      if name_is(wire, at, c, "transfer-encoding") {
         te_seen = true;
       }
-      if (!rid_seen && name_is(wire, at, c, "x-request-id")) {
+      if !rid_seen && name_is(wire, at, c, "x-request-id") {
         rid_seen = true;
         rid_at = trim_start(wire, c + 1, e);
         rid_len = trim_end(wire, rid_at, e) - rid_at;
@@ -353,41 +353,41 @@ fip function serve(own out: u8[], wire: u8[], wire_len: i32): u8[] {
     }
     at = e + 2;
   }
-  if (te_seen) {
+  if te_seen {
     return reject(out, cl_transfer_encoding(), wire);
   }
-  if (cl_seen > 1) {
+  if cl_seen > 1 {
     return reject(out, cl_duplicate_length(), wire);
   }
-  if (cl_seen == 1 && bad_cl) {
+  if cl_seen == 1 && bad_cl {
     return reject(out, cl_bad_length(), wire);
   }
-  if (cl_seen == 0) {
+  if cl_seen == 0 {
     cl = 0;
   }
-  if (body_at + cl > wire_len) {
+  if body_at + cl > wire_len {
     return reject(out, cl_truncated(), wire);
   }
 
   let sp1 = find_byte(wire, 0, line_end, sp());
-  if (sp1 < 0) {
+  if sp1 < 0 {
     return reject(out, cl_bad_request_line(), wire);
   }
   let sp2 = find_byte(wire, sp1 + 1, line_end, sp());
-  if (sp2 < 0) {
+  if sp2 < 0 {
     return reject(out, cl_no_version(), wire);
   }
   return route(out, wire, sp1, sp1 + 1, sp2, rid_at, rid_len, body_at, cl);
 }
 
 fip function route(own out: u8[], wire: u8[], sp1: i32, path_at: i32, path_end: i32, rid_at: i32, rid_len: i32, body_at: i32, cl: i32): u8[] {
-  if (bytes_are(wire, path_at, path_end, "/")) {
+  if bytes_are(wire, path_at, path_end, "/") {
     return frame_lit(out, cl_ok(), 200, wire, rid_at, rid_len, "ok");
   }
-  if (bytes_are(wire, path_at, path_end, "/echo") && bytes_are(wire, 0, sp1, "POST")) {
+  if bytes_are(wire, path_at, path_end, "/echo") && bytes_are(wire, 0, sp1, "POST") {
     return frame(out, cl_ok(), 200, wire, rid_at, rid_len, body_at, cl);
   }
-  if (starts_with(wire, path_at, path_end, "/users/")) {
+  if starts_with(wire, path_at, path_end, "/users/") {
     return frame(out, cl_ok(), 200, wire, rid_at, rid_len, path_at + 7, path_end - path_at - 7);
   }
   return frame_lit(out, cl_ok(), 404, wire, rid_at, rid_len, "not found");
@@ -406,7 +406,7 @@ fip function gen_byte(n: i64, j: i32): u8 {
 }
 
 fip function corruption(n: i64): i32 {
-  if (n % 17i64 != 0i64) {
+  if n % 17i64 != 0i64 {
     return -1;
   }
   return (n / 17i64 % 6i64) as i32;
@@ -417,26 +417,26 @@ fip function method_of(n: i64): i32 {
 }
 
 fip function method_len(m: i32): i32 {
-  if (m == 0) {
+  if m == 0 {
     return 3;
   }
-  if (m == 1) {
+  if m == 1 {
     return 4;
   }
-  if (m == 2) {
+  if m == 2 {
     return 3;
   }
   return 6;
 }
 
 fip function put_method(own w: u8[], at: i32, m: i32): u8[] {
-  if (m == 0) {
+  if m == 0 {
     return put_str(w, at, "GET");
   }
-  if (m == 1) {
+  if m == 1 {
     return put_str(w, at, "POST");
   }
-  if (m == 2) {
+  if m == 2 {
     return put_str(w, at, "PUT");
   }
   return put_str(w, at, "DELETE");
@@ -447,26 +447,26 @@ fip function path_of(n: i64): i32 {
 }
 
 fip function path_len(p: i32, id: i32): i32 {
-  if (p == 0) {
+  if p == 0 {
     return 1;
   }
-  if (p == 1 || p == 4) {
+  if p == 1 || p == 4 {
     return 5;
   }
-  if (p == 2) {
+  if p == 2 {
     return 7 + digits(id);
   }
   return 9 + digits(id);
 }
 
 fip function put_path(own w: u8[], at: i32, p: i32, id: i32): u8[] {
-  if (p == 0) {
+  if p == 0 {
     return put_str(w, at, "/");
   }
-  if (p == 1 || p == 4) {
+  if p == 1 || p == 4 {
     return put_str(w, at, "/echo");
   }
-  if (p == 2) {
+  if p == 2 {
     w = put_str(w, at, "/users/");
     return put_int(w, at + 7, id);
   }
@@ -496,23 +496,23 @@ fip function build_request(own w: u8[], n: i64): u8[] {
   let corrupt = corruption(n);
   let has_body = m == 1 || m == 2;
   let blen = 0;
-  if (has_body) {
+  if has_body {
     blen = gen_body_len(n);
   }
   let at = 0;
   w = put_method(w, at, m);
   at += method_len(m);
-  if (corrupt != 0) {
+  if corrupt != 0 {
     w = w.with(at, sp());
     at += 1;
   }
   w = put_path(w, at, p, id);
   at += path_len(p, id);
-  if (corrupt != 0 && corrupt != 1) {
+  if corrupt != 0 && corrupt != 1 {
     w = w.with(at, sp());
     at += 1;
   }
-  if (corrupt != 1) {
+  if corrupt != 1 {
     w = put_str(w, at, "HTTP/1.1");
     at += 8;
   }
@@ -522,7 +522,7 @@ fip function build_request(own w: u8[], n: i64): u8[] {
   at += 38;
   let ua = (n % 61i64) as i32;
   let j = 0;
-  while (j < ua) {
+  while j < ua {
     w = w.with(at + j, b'a');
     j += 1;
   }
@@ -533,21 +533,21 @@ fip function build_request(own w: u8[], n: i64): u8[] {
   at += digits(id);
   w = put_crlf(w, at);
   at += 2;
-  if (corrupt == 2) {
+  if corrupt == 2 {
     w = put_str(w, at, "Transfer-Encoding: chunked\r\n");
     at += 28;
   }
-  if (corrupt == 4) {
+  if corrupt == 4 {
     w = put_str(w, at, "Content-Length: 12a\r\n");
     at += 21;
-  } else if (has_body || corrupt == 3 || corrupt == 5) {
+  } else if has_body || corrupt == 3 || corrupt == 5 {
     let declared = blen;
-    if (corrupt == 5) {
+    if corrupt == 5 {
       declared = blen + 7;
     }
     w = put_length(w, at, declared);
     at += length_line_len(declared);
-    if (corrupt == 3) {
+    if corrupt == 3 {
       w = put_length(w, at, declared);
       at += length_line_len(declared);
     }
@@ -555,7 +555,7 @@ fip function build_request(own w: u8[], n: i64): u8[] {
   w = put_crlf(w, at);
   at += 2;
   let k = 0;
-  while (k < blen) {
+  while k < blen {
     w = w.with(at + k, gen_byte(n, k));
     k += 1;
   }
@@ -578,7 +578,7 @@ fip function mix(d: i64, b: i32): i64 {
   let x = d ^ b as i64;
   x *= 1099511628211i64;
   x ^= x >> 29i64;
-  if (x < 0i64) {
+  if x < 0i64 {
     x = -x;
   }
   return x % 1000000007i64;
@@ -633,7 +633,7 @@ function main(): i32 {
         digest = mix(digest, out[out_base() + i] as i32);
       }
       written += len as i64;
-      match (class) {
+      match class {
         0 => {
           ok += 1i64;
         },

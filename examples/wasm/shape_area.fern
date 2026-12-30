@@ -3,7 +3,7 @@ import "std/f64";
 enum Shape { Circle(f32), Square(f32), Triangle(f32, f32), Cuboid(f64, f64, f64) }
 
 function area(s: Shape): Result[f32, string] {
-  match (s) {
+  match s {
     Circle(r) when r <= 0.0 => {
       return Err("non-positive radius");
     },
@@ -29,11 +29,11 @@ function area(s: Shape): Result[f32, string] {
 }
 
 function volume(s: Shape): f64 {
-  return match (s) { Cuboid(x, y, z) => x * y * z, Circle(_) | Square(_) | Triangle(_, _) => 0.0 };
+  return match s { Cuboid(x, y, z) => x * y * z, Circle(_) | Square(_) | Triangle(_, _) => 0.0 };
 }
 
 function show_area(label: string, s: Shape): () {
-  match (area(s)) {
+  match area(s) {
     Ok(a) => {
       print(f"{label} -> area {a}");
     },

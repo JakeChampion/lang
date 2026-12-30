@@ -39,12 +39,12 @@ pub struct Machine { g: mem.Gb, title: string, battery: bool }
 // tells what `bank` is.
 pub function peek(m: Machine, a: i32): i32 {
   let at = bus.place(m.g, a, 0);
-  return if (at < 0) { 0 } else { mem.peek(m.g, at) };
+  return if at < 0 { 0 } else { mem.peek(m.g, at) };
 }
 
 pub function poke(m: Machine, a: i32, v: i32, bank: i32): () {
   let at = bus.place(m.g, a, bank);
-  if (at >= 0) {
+  if at >= 0 {
     mem.poke(m.g, at, v);
   }
 }
@@ -54,10 +54,10 @@ pub function poke(m: Machine, a: i32, v: i32, bank: i32): () {
 pub function patched(m: Machine, a: i32, v: i32, was: i32): i32[] {
   let out: i32[] = [];
   let banks = mem.get(m.g, mem.ROM_BANKS);
-  for bank in if (a < 0x4000) { 0 } else { 1 }..if (a < 0x4000) { 1 } else { banks } {
+  for bank in if a < 0x4000 { 0 } else { 1 }..if a < 0x4000 { 1 } else { banks } {
     let at = mem.ROM + bank * 0x4000 + (a & 0x3FFF);
     let old = mem.peek(m.g, at);
-    if (was < 0 || old == was) {
+    if was < 0 || old == was {
       mem.poke(m.g, at, v);
       out = out.append(at).append(old);
     }
@@ -75,7 +75,7 @@ pub function unpatched(m: Machine, at: i32, old: i32): () {
 function header_drawn(g: mem.Gb): () {
   for k in 0..96 {
     let pair = mem.peek(g, mem.ROM + 0x104 + k / 2);
-    let bits = if (k % 2 == 0) { pair >> 4 } else { pair & 15 };
+    let bits = if k % 2 == 0 { pair >> 4 } else { pair & 15 };
     let row = 0;
     for b in 0..4 {
       row |= (bits >> b & 1) * 3 << b * 2;
@@ -103,7 +103,7 @@ function started(g: mem.Gb): () {
   mem.set(g, mem.MODE, 1);
   mem.set_io(g, 0x44, 144);
   mem.set(g, mem.WRAM_AT, 0x1000);
-  if (mem.get(g, mem.COLOR) == 1) {
+  if mem.get(g, mem.COLOR) == 1 {
     color_started(g);
   }
 }
@@ -149,7 +149,7 @@ pub function release(m: Machine): () {
 // The buttons of the bits `keys` are down, and no other button. A button
 // that goes down asks for the interrupt of the buttons.
 pub function press(m: Machine, keys: i32): () {
-  if ((keys & ~mem.get(m.g, mem.KEYS)) != 0) {
+  if (keys & ~mem.get(m.g, mem.KEYS)) != 0 {
     mem.interrupt(m.g, 0x10);
   }
   mem.set(m.g, mem.KEYS, keys);
@@ -159,7 +159,7 @@ pub function press(m: Machine, keys: i32): () {
 // instruction that reaches the count.
 pub function run(m: Machine, cycles: i32): () {
   mem.set(m.g, mem.SPENT, 0);
-  while (mem.get(m.g, mem.SPENT) < cycles) {
+  while mem.get(m.g, mem.SPENT) < cycles {
     cpu.step(m.g);
   }
 }
@@ -181,7 +181,7 @@ pub function run_two(a: Machine, b: Machine, cycles: i32): () {
   let to = 0;
   let at_a = 0;
   let at_b = 0;
-  while (to < cycles) {
+  while to < cycles {
     to += cable.SLICE;
     run(a, to - at_a);
     run(b, to - at_b);
@@ -252,7 +252,7 @@ pub function saved(m: Machine): u8[] {
 pub function restore(m: Machine, bytes: [u8]): bool {
   let ram = mem.get(m.g, mem.RAM_BYTES);
   let more = bytes.len() - ram;
-  if (!m.battery || more != 0 && more != cart.CLOCK_BYTES - 4 && more != cart.CLOCK_BYTES) {
+  if !m.battery || more != 0 && more != cart.CLOCK_BYTES - 4 && more != cart.CLOCK_BYTES {
     return false;
   }
   mem.put(m.g, mem.ERAM, bytes[0:ram]);
@@ -289,7 +289,7 @@ pub function snapshot(m: Machine): u8[] {
 // The machine goes back to the state `bytes` of `snapshot`. The result is
 // false for bytes that are not a state of a ROM of this size.
 pub function resume(m: Machine, bytes: [u8]): bool {
-  if (bytes.len() != mem.ROM || word_of(bytes, FORM) != FORM_NOW || word_of(bytes, mem.ROM_BYTES) != mem.get(m.g, mem.ROM_BYTES)) {
+  if bytes.len() != mem.ROM || word_of(bytes, FORM) != FORM_NOW || word_of(bytes, mem.ROM_BYTES) != mem.get(m.g, mem.ROM_BYTES) {
     return false;
   }
   let rate = mem.get(m.g, apu.RATE);

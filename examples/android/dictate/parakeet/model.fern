@@ -25,14 +25,14 @@ pub struct Model { sizes: Sizes, weights: safetensors.Tensors, mixers: Mixer[] }
 const EPS: f32 = 0.00001f32;
 
 function told[T](r: Result[T, tensor.Error]): Result[T, string] {
-  return match (r) {
+  return match r {
     Ok(value) => Ok(value),
     Err(e) => Err(e.message()),
   };
 }
 
 function found(all: safetensors.Tensors, name: string): Result[tensor.Tensor, string] {
-  return match (all.find(name)) {
+  return match all.find(name) {
     Some(t) => Ok(t),
     None => Err("no tensor " + name),
   };
@@ -47,11 +47,11 @@ function sizes_of(all: safetensors.Tensors): Result[Sizes, string] {
   let head = found(all, "joint.head.weight")?;
   let words = found(all, "decoder.embedding.weight")?;
   let ranks = [front.shape.len(), first.shape.len(), bias.shape.len(), conv.shape.len(), head.shape.len(), words.shape.len()];
-  if (ranks.map((n: i32): string => n.to_string()).join("") != "242322") {
+  if ranks.map((n: i32): string => n.to_string()).join("") != "242322" {
     return Err("the shapes are not of a Parakeet model");
   }
   let layers = 0;
-  while (all.find("encoder.layers." + layers.to_string() + ".norm_out.weight").is_some()) {
+  while all.find("encoder.layers." + layers.to_string() + ".norm_out.weight").is_some() {
     layers += 1;
   }
   let channels = first.shape[0];
@@ -111,7 +111,7 @@ function name_of(name: string): string {
     }
   }
   for i in 0..NAMES.len() / 2 {
-    if (name.contains(NAMES[2 * i])) {
+    if name.contains(NAMES[2 * i]) {
       return name.replace(NAMES[2 * i], NAMES[2 * i + 1]);
     }
   }
@@ -121,7 +121,7 @@ function name_of(name: string): string {
 // The model of the GGUF file at `path`, whose matrices have 8 bits for a
 // value.
 pub function open(path: string): Result[Model, string] {
-  let all = match (files.load_blocks(path)) {
+  let all = match files.load_blocks(path) {
     Ok(all) => all,
     Err(e) => {
       return Err(e.message());
@@ -140,7 +140,7 @@ function (m: Model) tensor(name: string): Result[tensor.Tensor, string] {
 
 // `count` rows `x` through the matrix `name`, and its bias when it has one.
 function (m: Model) through(name: string, x: [f32], count: i32): Result[f32[], string] {
-  let bias = match (m.weights.find(name + ".bias")) {
+  let bias = match m.weights.find(name + ".bias") {
     Some(t) => t.data,
     None => [],
   };
@@ -153,7 +153,7 @@ function (m: Model) normal(name: string, x: [f32]): Result[f32[], string] {
 
 function relu(own x: f32[]): f32[] {
   for i in 0..x.len() {
-    if (x[i] < 0.0f32) {
+    if x[i] < 0.0f32 {
       x = x.with(i, 0.0f32);
     }
   }
@@ -176,7 +176,7 @@ function (m: Model) first(x: [f32], frames: i32): Result[f32[], string] {
     for b in 0..wide {
       for tap in 0..9 {
         let (row, col) = (2 * f + tap / 3 - 1, 2 * b + tap % 3 - 1);
-        if (row >= 0 && row < frames && col >= 0 && col < s.bands) {
+        if row >= 0 && row < frames && col >= 0 && col < s.bands {
           taken = taken.with((f * wide + b) * 9 + tap, x[row * s.bands + col]);
         }
       }
@@ -208,7 +208,7 @@ function (m: Model) next(x: [f32], frames: i32, bands: i32, apart: string, after
       }
       for tap in 0..9 {
         let (row, col) = (2 * f + tap / 3 - 1, 2 * b + tap % 3 - 1);
-        if (row >= 0 && row < frames && col >= 0 && col < bands) {
+        if row >= 0 && row < frames && col >= 0 && col < bands {
           out = with_products(out, to, x, (row * bands + col) * c, taps, tap * c, c);
         }
       }
@@ -222,11 +222,11 @@ function (m: Model) next(x: [f32], frames: i32, bands: i32, apart: string, after
 // the index `to`.
 function with_products(own out: f32[], to: i32, x: [f32], at: i32, w: [f32], from: i32, count: i32): f32[] {
   let i = 0;
-  while (i + 4 <= count) {
+  while i + 4 <= count {
     out = __f32x4_with(out, to + i, __f32x4_mul_add(__f32x4_load_view(x, at + i), __f32x4_load_view(w, from + i), __f32x4_load_view(out, to + i)));
     i += 4;
   }
-  while (i < count) {
+  while i < count {
     out = out.with(to + i, out[to + i] + x[at + i] * w[from + i]);
     i += 1;
   }
@@ -384,7 +384,7 @@ function (m: Model) ended(layer: i32, own x: f32[], open: [f32], count: i32): Re
   for row in 0..count {
     for tap in 0..m.sizes.taps {
       let read = row + tap - m.sizes.taps / 2;
-      if (read >= 0 && read < count) {
+      if read >= 0 && read < count {
         out = with_products(out, row * hidden, open, read * hidden, mix.taps, tap * hidden, hidden);
       }
     }
@@ -463,7 +463,7 @@ function (m: Model) heard(own d: State, token: i32): Result[State, string] {
 function (m: Model) silent(): Result[State, string] {
   let none: f32[][] = [];
   let d = State { short: none, long: none, row: [] };
-  while (m.weights.find("decoder.lstm.bias_hh_l" + d.short.len().to_string()).is_some()) {
+  while m.weights.find("decoder.lstm.bias_hh_l" + d.short.len().to_string()).is_some() {
     d = State { ...d, short: d.short.append(__alloc_f32(m.sizes.inner)), long: d.long.append(__alloc_f32(m.sizes.inner)) };
   }
   return m.heard(d, m.sizes.blank);
@@ -482,19 +482,19 @@ pub function (m: Model) tokens(rows: [f32], count: i32): Result[i32[], string] {
   let out: i32[] = [];
   let at = 0;
   let here = 0;
-  while (at < count) {
+  while at < count {
     let sum = relu(told(tensor.add(read.slice(at * s.inner, (at + 1) * s.inner), d.row))?);
     let scores = m.through("joint.head", sum, 1)?;
     let (Some(token), Some(step)) = (tensor.argmax(scores[0:s.blank + 1]), tensor.argmax(scores[s.blank + 1:scores.len()])) else {
       return Err("the model gives no scores");
     };
-    if (token != s.blank) {
+    if token != s.blank {
       out = out.append(token);
       d = m.heard(d, token)?;
     }
     here += 1;
-    let go = if (step == 0 && (token == s.blank || here >= MOST)) { 1 } else { step };
-    if (go > 0) {
+    let go = if step == 0 && (token == s.blank || here >= MOST) { 1 } else { step };
+    if go > 0 {
       here = 0;
     }
     at += go;

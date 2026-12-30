@@ -13,7 +13,7 @@ pub enum Layout { Unknown, Strided, RowMajor, Packed, Unseen }
 pub struct Facts { values: Layout[][], params: Layout[][], returns: Layout[] }
 
 function meet(a: Layout, b: Layout): Layout {
-  if (a < b) {
+  if a < b {
     return a;
   }
   return b;
@@ -30,7 +30,7 @@ function seed(types: typeinfo.Type[], open: bool): Layout[] {
   let out: Layout[] = [];
   for t in types {
     let fact = Unknown;
-    if (!open && handle(t)) {
+    if !open && handle(t) {
       fact = Unseen;
     }
     out = out.append(fact);
@@ -40,16 +40,16 @@ function seed(types: typeinfo.Type[], open: bool): Layout[] {
 
 pub function operation(name: string): string {
   let prefix = "__smm_ndarray__NdArray_";
-  if (name.starts_with(prefix)) {
+  if name.starts_with(prefix) {
     let end = prefix.len();
-    while (end < name.len() && name[end] != b'$' && !(name[end] == b'_' && end + 1 < name.len() && name[end + 1] == b'_')) {
+    while end < name.len() && name[end] != b'$' && !(name[end] == b'_' && end + 1 < name.len() && name[end + 1] == b'_') {
       end += 1;
     }
     return slice_unchecked(name, prefix.len(), end).to_owned();
   }
-  if (name.starts_with("ndarray__NdArray__")) {
+  if name.starts_with("ndarray__NdArray__") {
     for k in 0..name.len() {
-      if (name[k] == b'.') {
+      if name[k] == b'.' {
         return slice_unchecked(name, k + 1, name.len()).to_owned();
       }
     }
@@ -68,19 +68,19 @@ function from_flat(name: string): bool {
 }
 
 function library_layout(ins: ssa.SInst, values: Layout[]): Option[Layout] {
-  if (from_flat(ins.str)) {
+  if from_flat(ins.str) {
     return Some(Packed);
   }
   let v = operation(ins.str);
-  if (packed_result(v)) {
+  if packed_result(v) {
     return Some(Packed);
   }
-  if (strided_result(v)) {
+  if strided_result(v) {
     return Some(Strided);
   }
-  if (v == "reshape" && ins.args.len() > 0) {
+  if v == "reshape" && ins.args.len() > 0 {
     let recv = values[ins.args[0]];
-    if (recv == Unseen || recv == Packed) {
+    if recv == Unseen || recv == Packed {
       return Some(recv);
     }
     return Some(RowMajor);
@@ -89,13 +89,13 @@ function library_layout(ins: ssa.SInst, values: Layout[]): Option[Layout] {
 }
 
 function called_layout(ins: ssa.SInst, values: Layout[], returns: Layout[], index: util.NameIndex, trusted: util.NameIndex): Layout {
-  if (trusted.has(ins.str)) {
+  if trusted.has(ins.str) {
     if let Some(fact) = library_layout(ins, values) {
       return fact;
     }
   }
   let at = index.find(ins.str);
-  if (at >= 0) {
+  if at >= 0 {
     return returns[at];
   }
   return Unknown;
@@ -110,17 +110,17 @@ function strided_result(v: string): bool {
 }
 
 function transfer(ins: ssa.SInst, values: Layout[], params: Layout[], returns: Layout[], index: util.NameIndex, trusted: util.NameIndex): Layout {
-  if (ins.kind_tag == ssasem.param()) {
+  if ins.kind_tag == ssasem.param() {
     return params[ins.imm];
   }
-  if ((ins.kind_tag == ssa.COPY || ins.kind_tag == ssa.PHI) && ins.args.len() > 0) {
+  if (ins.kind_tag == ssa.COPY || ins.kind_tag == ssa.PHI) && ins.args.len() > 0 {
     let result = Unseen;
     for a in ins.args {
       result = meet(result, values[a]);
     }
     return result;
   }
-  if (ins.kind_tag == ssasem.call()) {
+  if ins.kind_tag == ssasem.call() {
     return called_layout(ins, values, returns, index, trusted);
   }
   return Unknown;
@@ -135,7 +135,7 @@ pub function analyze(funcs: ssasem.Func[], names: string[], usable: bool[], open
     values = values.append(seed(funcs[i].values, !usable[i]));
     params = params.append(seed(funcs[i].params, !usable[i] || open[i]));
     let result = Unknown;
-    if (usable[i] && handle(funcs[i].result)) {
+    if usable[i] && handle(funcs[i].result) {
       result = Unseen;
     }
     returns = returns.append(result);
@@ -156,7 +156,7 @@ pub function analyze(funcs: ssasem.Func[], names: string[], usable: bool[], open
 function finish(row: Layout[]): Layout[] {
   let out: Layout[] = [];
   for v in row {
-    if (v == Unseen) {
+    if v == Unseen {
       out = out.append(Unknown);
     } else {
       out = out.append(v);
@@ -169,14 +169,14 @@ struct Step { facts: Facts, changed: bool }
 
 function feed_call(ins: ssa.SInst, values: Layout[], usable: bool[], index: util.NameIndex, facts: Facts): Step {
   let at = index.find(ins.str);
-  if (at < 0 || !usable[at] || ins.args.len() != facts.params[at].len()) {
+  if at < 0 || !usable[at] || ins.args.len() != facts.params[at].len() {
     return Step { facts: facts, changed: false };
   }
   let row = facts.params[at];
   let changed = false;
   for j in 0..row.len() {
     let next = meet(row[j], values[ins.args[j]]);
-    if (next != row[j]) {
+    if next != row[j] {
       row = row.with(j, next);
       changed = true;
     }
@@ -191,20 +191,20 @@ function step(f: ssasem.Func, i: i32, usable: bool[], index: util.NameIndex, tru
   let changed = false;
   for b in f.graph.blocks {
     for ins in b.insts {
-      if (handle(f.values[ins.result])) {
+      if handle(f.values[ins.result]) {
         let next = meet(values[ins.result], transfer(ins, values, facts.params[i], facts.returns, index, trusted));
-        if (next != values[ins.result]) {
+        if next != values[ins.result] {
           values = values.with(ins.result, next);
           changed = true;
         }
       }
-      if (ins.kind_tag == ssasem.call()) {
+      if ins.kind_tag == ssasem.call() {
         let fed = feed_call(ins, values, usable, index, facts);
         facts = fed.facts;
         changed = changed || fed.changed;
       }
     }
-    if (handle(f.result) && b.term.kind_tag == ssa.RetTerm) {
+    if handle(f.result) && b.term.kind_tag == ssa.RetTerm {
       result = meet(result, values[b.term.value]);
     }
   }
@@ -214,10 +214,10 @@ function step(f: ssasem.Func, i: i32, usable: bool[], index: util.NameIndex, tru
 function settle(funcs: ssasem.Func[], usable: bool[], index: util.NameIndex, trusted: util.NameIndex, initial: Facts): Facts {
   let facts = initial;
   let changed = true;
-  while (changed) {
+  while changed {
     changed = false;
     for i in 0..funcs.len() {
-      if (usable[i]) {
+      if usable[i] {
         let next = step(funcs[i], i, usable, index, trusted, facts);
         changed = changed || next.changed;
         facts = next.facts;

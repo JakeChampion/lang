@@ -24,12 +24,12 @@ function packed_inner(a: ndarray.NdArray[f64], b: ndarray.NdArray[f64], init: f6
   let columns = b.shape()[1];
   let out: f64[] = [];
   let i = 0;
-  while (i < rows) {
+  while i < rows {
     let j = 0;
-    while (j < columns) {
+    while j < columns {
       let acc = init;
       let k = 0;
-      while (k < extent) {
+      while k < extent {
         acc = add(acc, mul(xs[i * extent + k], ys[k * columns + j]));
         k += 1;
       }
@@ -48,10 +48,10 @@ function ordinary_inner(a: ndarray.NdArray[f64], b: ndarray.NdArray[f64], init: 
 
 @noinline
 function run_inner(a: ndarray.NdArray[f64], b: ndarray.NdArray[f64], init: f64, mode: i32): ndarray.NdArray[f64] {
-  if (mode == 2) {
+  if mode == 2 {
     return ndarray.from_flat(a.to_flat().inner_mul_add(b.to_flat(), a.shape()[0], a.shape()[1], b.shape()[1], init), [a.shape()[0], b.shape()[1]]);
   }
-  if (mode == 1) {
+  if mode == 1 {
     return packed_inner(a, b, init, (x: f64, y: f64): f64 => x * y, (x: f64, y: f64): f64 => x + y);
   }
   return ordinary_inner(a, b, init);
@@ -71,19 +71,19 @@ function correct(out: ndarray.NdArray[f64], a: ndarray.NdArray[f64], b: ndarray.
   let rows = a.shape()[0];
   let extent = a.shape()[1];
   let columns = b.shape()[1];
-  if (out.shape().len() != 2 || out.shape()[0] != rows || out.shape()[1] != columns || !out.is_packed()) {
+  if out.shape().len() != 2 || out.shape()[0] != rows || out.shape()[1] != columns || !out.is_packed() {
     return false;
   }
   let values = out.to_flat();
   let xs = a.to_flat();
   let ys = b.to_flat();
   for i in 0..xs.len() {
-    if (xs[i] != (i % 127 + 1) as f64 * 0.125) {
+    if xs[i] != (i % 127 + 1) as f64 * 0.125 {
       return false;
     }
   }
   for i in 0..ys.len() {
-    if (ys[i] != (i % 127 + 3) as f64 * 0.125) {
+    if ys[i] != (i % 127 + 3) as f64 * 0.125 {
       return false;
     }
   }
@@ -93,7 +93,7 @@ function correct(out: ndarray.NdArray[f64], a: ndarray.NdArray[f64], b: ndarray.
       for k in 0..extent {
         acc = plus(acc, multiply(xs[i * extent + k], ys[k * columns + j]));
       }
-      if (f64_bits(values[i * columns + j]) != f64_bits(acc)) {
+      if f64_bits(values[i * columns + j]) != f64_bits(acc) {
         return false;
       }
     }
@@ -103,15 +103,15 @@ function correct(out: ndarray.NdArray[f64], a: ndarray.NdArray[f64], b: ndarray.
 
 function main(): i32 {
   let argv = args();
-  let rows = if (argv.len() > 1) { argv[1].parse[i32]().unwrap_or(32) } else { 32 };
-  let extent = if (argv.len() > 2) { argv[2].parse[i32]().unwrap_or(32) } else { 32 };
-  let columns = if (argv.len() > 3) { argv[3].parse[i32]().unwrap_or(32) } else { 32 };
-  let rounds = if (argv.len() > 4) { argv[4].parse[i32]().unwrap_or(2) } else { 2 };
-  let mode = if (argv.len() > 5) { argv[5].parse[i32]().unwrap_or(0) } else { 0 };
-  if (rows < 1 || extent < 1 || columns < 1 || rounds < 1 || mode < 0 || mode > 2) {
+  let rows = if argv.len() > 1 { argv[1].parse[i32]().unwrap_or(32) } else { 32 };
+  let extent = if argv.len() > 2 { argv[2].parse[i32]().unwrap_or(32) } else { 32 };
+  let columns = if argv.len() > 3 { argv[3].parse[i32]().unwrap_or(32) } else { 32 };
+  let rounds = if argv.len() > 4 { argv[4].parse[i32]().unwrap_or(2) } else { 2 };
+  let mode = if argv.len() > 5 { argv[5].parse[i32]().unwrap_or(0) } else { 0 };
+  if rows < 1 || extent < 1 || columns < 1 || rounds < 1 || mode < 0 || mode > 2 {
     return 1;
   }
-  if (rows > 2147483647 / extent || extent > 2147483647 / columns || rows > 2147483647 / columns) {
+  if rows > 2147483647 / extent || extent > 2147483647 / columns || rows > 2147483647 / columns {
     return 1;
   }
   let a = input(rows, extent, 1);
@@ -124,7 +124,7 @@ function main(): i32 {
     let start = clock.monotonic_nanos();
     let out = run_inner(a, b, init, mode);
     elapsed += clock.monotonic_nanos() - start;
-    if (!correct(out, a, b, init)) {
+    if !correct(out, a, b, init) {
       return 2;
     }
   }

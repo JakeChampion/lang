@@ -15,7 +15,7 @@ function main(): i32 {
         if (process.exec_as("/nonexistent/y", ["y", "c"], ["K=V", "L=W"]) >= 0) { return 98; }
         i = i + 1;
     }
-    let r = subprocess("echo", ["hello", "world"], "");
+    let r = process.run_text("echo", ["hello", "world"], "");
     return r.stdout.len();
 }
 `

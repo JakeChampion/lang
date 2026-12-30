@@ -59,7 +59,7 @@ pub function (e: ParseError) message(): string {
 // to_string identifies the byte offset and the error condition.
 pub function (e: ParseError) to_string(): string {
   let reason = "invalid CSV";
-  match (e.kind) {
+  match e.kind {
     ParseErrorKind.UnexpectedQuote => {
       reason = "quote inside an unquoted field";
     },
@@ -86,8 +86,8 @@ The function returns other fields without a copy.
 <<escape>>=
 // escape quotes a field when a CSV delimiter requires quotes.
 pub function escape(s: string): string {
-  if (!s.contains(",") && !s.contains("\"")
-    && !s.contains("\n") && !s.contains("\r")) {
+  if !s.contains(",") && !s.contains("\"")
+    && !s.contains("\n") && !s.contains("\r") {
     return s;
   }
   return "\"" + s.replace("\"", "\"\"") + "\"";
@@ -104,13 +104,13 @@ This allocation avoids repeated copies of a record that grows.
 // join escapes each field and separates the fields with commas.
 pub function join(arr: string[]): string {
   let n = arr.len();
-  if (n == 0) {
+  if n == 0 {
     return "";
   }
   let total = 0;
   let i = 0;
-  while (i < n) {
-    if (i > 0) {
+  while i < n {
+    if i > 0 {
       total += 1;
     }
     total += escape(arr[i]).len();
@@ -119,15 +119,15 @@ pub function join(arr: string[]): string {
   let buf = __alloc_u8(total);
   let pos = 0;
   i = 0;
-  while (i < n) {
-    if (i > 0) {
+  while i < n {
+    if i > 0 {
       buf = buf.with(pos, 44 as u8);
       pos += 1;
     }
     let f = escape(arr[i]);
     let fl = f.len();
     let j = 0;
-    while (j < fl) {
+    while j < fl {
       buf = buf.with(pos, f[j] as u8);
       pos += 1;
       j += 1;
@@ -183,11 +183,11 @@ function __parse(s: string, single: bool): Result[string[][], ParseError] {
   let seen = false;
   let n = s.len();
   let i = 0;
-  while (i < n) {
+  while i < n {
     let c = s[i] as i32;
-    if (in_quotes) {
-      if (c == 34) {
-        if (i + 1 < n && s[i + 1] == 34) {
+    if in_quotes {
+      if c == 34 {
+        if i + 1 < n && s[i + 1] == 34 {
           field = field.append(34 as u8);
           i += 2;
         } else {
@@ -199,14 +199,14 @@ function __parse(s: string, single: bool): Result[string[][], ParseError] {
         field = field.append(s[i] as u8);
         i += 1;
       }
-    } else if (c == 44) {
+    } else if c == 44 {
       record = record.append(unsafe { string_from_bytes_unchecked(field) });
       field = [];
       closed = false;
       seen = true;
       i += 1;
-    } else if (c == 10 || c == 13) {
-      if (single) {
+    } else if c == 10 || c == 13 {
+      if single {
         return Err(ParseError { offset: i, kind: ParseErrorKind.UnexpectedRecordTerminator });
       }
       record = record.append(unsafe { string_from_bytes_unchecked(field) });
@@ -215,15 +215,15 @@ function __parse(s: string, single: bool): Result[string[][], ParseError] {
       record = [];
       closed = false;
       seen = false;
-      if (c == 13 && i + 1 < n && s[i + 1] == 10) {
+      if c == 13 && i + 1 < n && s[i + 1] == 10 {
         i += 2;
       } else {
         i += 1;
       }
-    } else if (closed) {
+    } else if closed {
       return Err(ParseError { offset: i, kind: ParseErrorKind.UnexpectedByteAfterQuote(s[i] as u8) });
-    } else if (c == 34) {
-      if (field.len() != 0) {
+    } else if c == 34 {
+      if field.len() != 0 {
         return Err(ParseError { offset: i, kind: ParseErrorKind.UnexpectedQuote });
       }
       in_quotes = true;
@@ -235,10 +235,10 @@ function __parse(s: string, single: bool): Result[string[][], ParseError] {
       i += 1;
     }
   }
-  if (in_quotes) {
+  if in_quotes {
     return Err(ParseError { offset: n, kind: ParseErrorKind.UnclosedQuote });
   }
-  if (single || seen || record.len() > 0) {
+  if single || seen || record.len() > 0 {
     record = record.append(unsafe { string_from_bytes_unchecked(field) });
     rows = rows.append(record);
   }
@@ -260,7 +260,7 @@ The parser accepts this output even when fields contain quotes or record separat
 pub function serialize(rows: string[][]): string {
   let lines: string[] = [];
   for row in rows {
-    lines = lines.append(if (row.len() == 1 && row[0] == "") { "\"\"" } else { join(row) });
+    lines = lines.append(if row.len() == 1 && row[0] == "" { "\"\"" } else { join(row) });
   }
   return lines.join("\r\n");
 }

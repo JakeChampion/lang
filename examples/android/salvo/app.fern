@@ -42,7 +42,7 @@ function lock(window: usize): draw.Frame {
 // finger that an action 6 tells went up.
 function fingers(ctx: usize, action: i32): control.Finger[] {
   let out: control.Finger[] = [];
-  if (action == 1 || action == 3) {
+  if action == 1 || action == 3 {
     return out;
   }
   let pointers = android.touch_pointers(ctx);
@@ -50,7 +50,7 @@ function fingers(ctx: usize, action: i32): control.Finger[] {
   for k in 0..pointers.len() {
     let p = pointers[k];
     let n = p.samples.len();
-    if (n > 0 && !(action == 6 && k == gone)) {
+    if n > 0 && !(action == 6 && k == gone) {
       out = out.append(control.Finger { id: p.id, x: p.samples[n - 1].x, y: p.samples[n - 1].y });
     }
   }
@@ -67,12 +67,12 @@ function no_stream(): audio.Buffered {
 // the app.
 function rate(stream: Cell[audio.Buffered], floor: Cell[i32]): i32 {
   let now = stream.get();
-  if (now.ptr == 0 as usize || now.disconnected()) {
+  if now.ptr == 0 as usize || now.disconnected() {
     now.close();
     now = audio.buffered(48000, 2);
     stream.set(now);
     floor.set(now.queued());
-    if (now.ptr == 0 as usize || !now.start()) {
+    if now.ptr == 0 as usize || !now.start() {
       return 48000;
     }
   }
@@ -84,11 +84,11 @@ function rate(stream: Cell[audio.Buffered], floor: Cell[i32]): i32 {
 // `floor` keeps the smallest count that the stream gave.
 function waiting(stream: Cell[audio.Buffered], floor: Cell[i32]): i32 {
   let now = stream.get();
-  if (now.ptr == 0 as usize) {
+  if now.ptr == 0 as usize {
     return 0;
   }
   let held = now.queued();
-  if (held < floor.get()) {
+  if held < floor.get() {
     floor.set(held);
   }
   return held - floor.get();
@@ -96,7 +96,7 @@ function waiting(stream: Cell[audio.Buffered], floor: Cell[i32]): i32 {
 
 function play(stream: Cell[audio.Buffered], frames: i32[]): () {
   let now = stream.get();
-  if (now.ptr != 0 as usize) {
+  if now.ptr != 0 as usize {
     let wrote = now.write(frames);
   }
 }

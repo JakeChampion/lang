@@ -72,7 +72,7 @@ pub enum Memory {
 function memory_list(memory: Memory): chat.Tool[] {
   let about = "One short sentence, for example: The person is vegetarian";
   let keep = [one(REMEMBER, "Save a fact about the person, so that you know it in later conversations. Always call it when the person says remember, or tells you about themselves.", "fact", about)];
-  return match (memory) {
+  return match memory {
     Off => [],
     Empty => keep,
     Known => [
@@ -93,13 +93,13 @@ pub function list(memory: Memory, search: bool): chat.Tool[] {
     chat.Tool { name: CONVERT, description: "Convert an amount from one unit to another unit: length, mass, volume, speed, time or temperature.", parameters: "{\"type\": \"object\", \"properties\": {\"amount\": {\"type\": \"number\"}, \"from\": {\"type\": \"string\", \"description\": \"The unit of the amount, for example miles, F or kg\"}, \"to\": {\"type\": \"string\", \"description\": \"The unit of the result, for example km, C or pounds\"}}, \"required\": [\"amount\", \"from\", \"to\"]}" },
     chat.Tool { name: TIME, description: "Get the current local time and date.", parameters: "{\"type\": \"object\", \"properties\": {}}" },
   ].concat(memory_list(memory)).concat(actions.list()).append(agenda.tool());
-  return if (search) { all.append(one(archive.SEARCH, "Search the files of the person: their notes, letters, bills, manuals and other documents.", "query", "The words that the file must have")) } else { all };
+  return if search { all.append(one(archive.SEARCH, "Search the files of the person: their notes, letters, bills, manuals and other documents.", "query", "The words that the file must have")) } else { all };
 }
 
 // The name of the argument of the function `name`, or "" for none.
 function argument_of(name: string): Option[string] {
   for (known, argument) in [(SEARCH, "query"), (archive.SEARCH, "query"), (WEATHER, "city"), (CALCULATE, "expression"), (REMEMBER, "fact"), (FORGET, "fact"), (TIME, "")] {
-    if (known == name) {
+    if known == name {
       return Some(argument);
     }
   }
@@ -112,8 +112,8 @@ function value_of(c: chat.Call, name: string): Option[string] {
   let Ok(json.JObject(o)) = json.parse(c.arguments) else {
     return None;
   };
-  return match (o.get(name)) {
-    Some(json.JString(text)) => if (text.trim() == "") { None } else { Some(text.trim().to_owned()) },
+  return match o.get(name) {
+    Some(json.JString(text)) => if text.trim() == "" { None } else { Some(text.trim().to_owned()) },
     Some(json.JNumber(n)) => Some(n),
     _ => None,
   };
@@ -122,33 +122,33 @@ function value_of(c: chat.Call, name: string): Option[string] {
 // The use that the call `c` asks for, when the app has the function and
 // the call has its arguments.
 pub function use_of(c: chat.Call): Option[Use] {
-  if (c.name == CONVERT) {
+  if c.name == CONVERT {
     let amount = value_of(c, "amount")?;
     let from = value_of(c, "from")?;
     let to = value_of(c, "to")?;
     return Some(Use { name: CONVERT, text: amount + " " + from + " to " + to, about: "" });
   }
-  if (c.name == CORRECT) {
+  if c.name == CORRECT {
     return Some(Use { name: CORRECT, text: value_of(c, "old")?.replace("\n", " ") + "\n" + value_of(c, "new")?.replace("\n", " "), about: "" });
   }
-  if (c.name == actions.MESSAGE) {
+  if c.name == actions.MESSAGE {
     return Some(Use { name: c.name, text: actions.message_text(value_of(c, "number").unwrap_or(""), value_of(c, "text")?), about: "" });
   }
-  if (c.name == actions.EVENT) {
+  if c.name == actions.EVENT {
     return Some(Use { name: c.name, text: actions.event_text(value_of(c, "title")?, value_of(c, "day")?, value_of(c, "time").unwrap_or(""), value_of(c, "place").unwrap_or("")), about: "" });
   }
-  if (c.name == agenda.READ) {
+  if c.name == agenda.READ {
     return Some(Use { name: c.name, text: value_of(c, "day").unwrap_or("today"), about: "" });
   }
   if let Some(argument) = actions.argument_of(c.name) {
     return Some(Use { name: c.name, text: value_of(c, argument)?, about: "" });
   }
   let argument = argument_of(c.name)?;
-  if (argument == "") {
+  if argument == "" {
     return Some(Use { name: c.name, text: "", about: "" });
   }
   let text = c.text(argument)?;
-  if (text.trim() == "") {
+  if text.trim() == "" {
     return None;
   }
   return Some(Use { name: c.name, text: text.trim().to_owned(), about: "" });
@@ -156,53 +156,53 @@ pub function use_of(c: chat.Call): Option[Use] {
 
 // The line that tells a person about the use `u`.
 pub function label(u: Use): string {
-  if (actions.has(u.name)) {
+  if actions.has(u.name) {
     return actions.label(u.name, u.text);
   }
-  if (u.name == SEARCH) {
+  if u.name == SEARCH {
     return "Searched the web: " + u.text;
   }
-  if (u.name == archive.SEARCH) {
+  if u.name == archive.SEARCH {
     return "Searched your files: " + u.text;
   }
-  if (u.name == agenda.READ) {
+  if u.name == agenda.READ {
     return "Read the calendar: " + u.text;
   }
-  if (u.name == daily.READ) {
+  if u.name == daily.READ {
     return "Read the weather, the calendar and the news";
   }
-  if (u.name == WEATHER) {
+  if u.name == WEATHER {
     return "Got the weather: " + u.text;
   }
-  if (u.name == CALCULATE) {
+  if u.name == CALCULATE {
     return "Calculated: " + u.text;
   }
-  if (u.name == CONVERT) {
+  if u.name == CONVERT {
     return "Converted: " + u.text;
   }
-  if (u.name == READ) {
+  if u.name == READ {
     return "Read the page: " + u.text;
   }
-  if (u.name == REMEMBER) {
+  if u.name == REMEMBER {
     return "Remembered: " + u.text;
   }
-  if (u.name == CORRECT) {
+  if u.name == CORRECT {
     return "Changed: " + u.text.replace("\n", " → ");
   }
-  if (u.name == FORGET) {
+  if u.name == FORGET {
     return "Forgot: " + u.text;
   }
   return "Read the clock";
 }
 
 function two(n: i32): string {
-  return if (n < 10) { "0" + n.to_string() } else { n.to_string() };
+  return if n < 10 { "0" + n.to_string() } else { n.to_string() };
 }
 
 // The offset `seconds` of a time zone from UTC, such as UTC+05:30.
 pub function offset(seconds: i32): string {
   let minutes = seconds.abs() / 60;
-  return "UTC" + (if (seconds < 0) { "-" } else { "+" }) + two(minutes / 60) + ":" + two(minutes % 60);
+  return "UTC" + (if seconds < 0 { "-" } else { "+" }) + two(minutes / 60) + ":" + two(minutes % 60);
 }
 
 // The date of the wall clock in the time zone of the device.
@@ -233,7 +233,7 @@ pub function nobody(): Person {
 // assistant in place of the usual ones. With no assistant `id`, the usual
 // instructions stay.
 pub function guided(who: Person, id: string): Person {
-  return match (assistants.find(who.assistants, id)) {
+  return match assistants.find(who.assistants, id) {
     Some(a) => Person { ...who, notes: a.notes },
     None => who,
   };
@@ -241,7 +241,7 @@ pub function guided(who: Person, id: string): Person {
 
 // What the model can do with the facts of `who`.
 pub function memory_of(who: Person): Memory {
-  return if (!who.memory) { Off } else if (who.facts.len() == 0) { Empty } else { Known };
+  return if !who.memory { Off } else if who.facts.len() == 0 { Empty } else { Known };
 }
 
 // The text of a fact that the app keeps for `fact`.
@@ -253,25 +253,25 @@ function trimmed(fact: string): string {
 // does not go in again. The oldest fact goes when there are too many.
 pub function learned(who: Person, fact: string): Person {
   let text = trimmed(fact);
-  if (text == "") {
+  if text == "" {
     return who;
   }
   let facts: string[] = [];
   for known in who.facts {
-    if (known.to_ascii_lower() == text.to_ascii_lower()) {
+    if known.to_ascii_lower() == text.to_ascii_lower() {
       return who;
     }
     facts = facts.append(known);
   }
   facts = facts.append(text);
-  return Person { ...who, facts: if (facts.len() > MOST_FACTS) { facts.drop(facts.len() - MOST_FACTS) } else { facts } };
+  return Person { ...who, facts: if facts.len() > MOST_FACTS { facts.drop(facts.len() - MOST_FACTS) } else { facts } };
 }
 
 // `who` without the fact at `index`.
 pub function unlearned(who: Person, index: i32): Person {
   let facts: string[] = [];
   for i in 0..who.facts.len() {
-    if (i != index) {
+    if i != index {
       facts = facts.append(who.facts[i]);
     }
   }
@@ -287,7 +287,7 @@ pub struct Change { added: string[], removed: string[], at: i32 }
 pub function undone(who: Person, c: Change): Person {
   let facts: string[] = [];
   for fact in who.facts {
-    if (!c.added.contains(fact)) {
+    if !c.added.contains(fact) {
       facts = facts.append(fact);
     }
   }
@@ -300,7 +300,7 @@ pub function undone(who: Person, c: Change): Person {
 // fact.
 function plain(fact: string): string {
   let text = trimmed(fact).to_ascii_lower();
-  return if (text.ends_with(".")) { text.take(text.len() - 1).to_owned() } else { text };
+  return if text.ends_with(".") { text.take(text.len() - 1).to_owned() } else { text };
 }
 
 // The index of the fact of `who` that the model names with `name`: the
@@ -308,22 +308,22 @@ function plain(fact: string): string {
 // in the name.
 function place_of(who: Person, name: string): Option[i32] {
   let wanted = plain(name);
-  if (wanted == "") {
+  if wanted == "" {
     return None;
   }
   let found = -1;
   let count = 0;
   for i in 0..who.facts.len() {
     let fact = plain(who.facts[i]);
-    if (fact == wanted) {
+    if fact == wanted {
       return Some(i);
     }
-    if (fact.contains(wanted) || wanted.contains(fact)) {
+    if fact.contains(wanted) || wanted.contains(fact) {
       found = i;
       count += 1;
     }
   }
-  return if (count == 1) { Some(found) } else { None };
+  return if count == 1 { Some(found) } else { None };
 }
 
 // The result of a function of the memory: the person after it, what it
@@ -337,7 +337,7 @@ pub function place(): string {
   let now = clock.now();
   let out = "The time zone is " + zone.abbrev_at(now) + " (" + offset(zone.offset_at(now)) + "). ";
   let language = property.get("persist.sys.locale").or_else((): Option[string] => property.get("ro.product.locale")).unwrap_or("");
-  if (language != "") {
+  if language != "" {
     out += "The language of the phone is " + language + ". ";
   }
   return out;
@@ -348,13 +348,13 @@ pub function place(): string {
 // of `who`.
 pub function context(date: string, place: string, who: Person): string {
   let out = "Today is " + date + ". " + place;
-  if (who.name.trim() != "") {
+  if who.name.trim() != "" {
     out += "The name of the person is " + who.name.trim() + ". ";
   }
-  if (who.notes.trim() != "") {
+  if who.notes.trim() != "" {
     out += "The person gave these instructions: " + who.notes.trim() + "\n";
   }
-  if (who.memory && who.facts.len() > 0) {
+  if who.memory && who.facts.len() > 0 {
     out += "You know these facts about the person from earlier conversations:\n- " + who.facts.join("\n- ") + "\n";
   }
   return out;
@@ -380,7 +380,7 @@ pub function system(): string {
 // When to call the functions of the memory `memory`. The model calls them
 // more frequently when this text is near the question.
 pub function when_to_remember(memory: Memory): string {
-  return match (memory) {
+  return match memory {
     Off => "",
     Empty => WHEN_TO_REMEMBER,
     Known => WHEN_TO_CORRECT,
@@ -413,7 +413,7 @@ pub function searched(found: Option[websearch.Found[]]): Outcome {
   };
   let sources: Source[] = [];
   for i in 0..list.len().min(websearch.MOST) {
-    if (list[i].link != "") {
+    if list[i].link != "" {
       sources = sources.append(Source { title: list[i].title, link: list[i].link });
     }
   }
@@ -444,7 +444,7 @@ const NO_SUCH_FACT: string = "The app has no such fact, so it changed nothing. "
 // What the model reads after a new fact about the facts of `who`, which
 // it knew before.
 function others(who: Person): string {
-  if (who.facts.len() == 0) {
+  if who.facts.len() == 0 {
     return "";
   }
   return " The app also has these facts:\n- " + who.facts.join("\n- ") + "\nIf the new fact makes one of them untrue, call " + FORGET + " with that fact first.";
@@ -453,35 +453,35 @@ function others(who: Person): string {
 // `who` after the use `u` of a function of the memory. None for a
 // different function.
 pub function noted(who: Person, u: Use): Option[Noted] {
-  if (u.name != REMEMBER && u.name != CORRECT && u.name != FORGET) {
+  if u.name != REMEMBER && u.name != CORRECT && u.name != FORGET {
     return None;
   }
-  if (!who.memory) {
+  if !who.memory {
     return Some(Noted { who: who, change: None, line: "The memory is off: " + u.text.replace("\n", " → "), told: MEMORY_OFF });
   }
-  if (u.name == REMEMBER) {
+  if u.name == REMEMBER {
     let next = learned(who, u.text);
-    let gone = if (who.facts.len() == MOST_FACTS) { [who.facts[0]] } else { [] };
-    let change = if (next.facts == who.facts) { None } else { Some(Change { added: [next.facts[next.facts.len() - 1]], removed: gone, at: 0 }) };
+    let gone = if who.facts.len() == MOST_FACTS { [who.facts[0]] } else { [] };
+    let change = if next.facts == who.facts { None } else { Some(Change { added: [next.facts[next.facts.len() - 1]], removed: gone, at: 0 }) };
     return Some(Noted { who: next, change: change, line: label(u), told: REMEMBERED + others(who) });
   }
   let parts = u.text.split("\n");
   let Some(at) = place_of(who, parts[0]) else {
-    let known = if (who.facts.len() == 0) { "It has no fact." } else { "It has these facts:\n- " + who.facts.join("\n- ") };
+    let known = if who.facts.len() == 0 { "It has no fact." } else { "It has these facts:\n- " + who.facts.join("\n- ") };
     return Some(Noted { who: who, change: None, line: "Found no such fact: " + parts[0], told: NO_SUCH_FACT + known });
   };
   let rest = unlearned(who, at);
-  let next = if (u.name == CORRECT) { learned(rest, parts[1]) } else { rest };
+  let next = if u.name == CORRECT { learned(rest, parts[1]) } else { rest };
   let added = next.facts.slice(rest.facts.len(), next.facts.len());
-  let line = if (u.name == CORRECT) { "Changed: " + who.facts[at] + " → " + trimmed(parts[1]) } else { "Forgot: " + who.facts[at] };
-  return Some(Noted { who: next, change: Some(Change { added: added, removed: [who.facts[at]], at: at }), line: line, told: if (u.name == CORRECT) { CORRECTED } else { FORGOTTEN } });
+  let line = if u.name == CORRECT { "Changed: " + who.facts[at] + " → " + trimmed(parts[1]) } else { "Forgot: " + who.facts[at] };
+  return Some(Noted { who: next, change: Some(Change { added: added, removed: [who.facts[at]], at: at }), line: line, told: if u.name == CORRECT { CORRECTED } else { FORGOTTEN } });
 }
 
 // The outcome of the use for the summary of the day. The first line of
 // `text` is the city, and the events come after it.
 function day_read(text: string): Outcome {
   let (city, events) = text.split_once("\n").unwrap_or((text, ""));
-  let sky = if (city == "") { "" } else { weather.weather(city) };
+  let sky = if city == "" { "" } else { weather.weather(city) };
   let found = news.of_day(clock.now().to_datetime().date, websearch.page_at);
   return Outcome { ...searched(Some(found)), text: daily.told(sky, events, found) };
 }
@@ -491,30 +491,30 @@ function day_read(text: string): Outcome {
 // that of a phone with an app for the task. This computer has no
 // calendar.
 pub function run(u: Use): Outcome {
-  if (actions.has(u.name)) {
+  if actions.has(u.name) {
     return only(actions.done(u.name, u.text, (a: actions.Action): bool => true));
   }
-  if (u.name == agenda.READ) {
+  if u.name == agenda.READ {
     return only(agenda.read(u.text, tz.local_zone(), agenda.today(), (from: i64, to: i64): agenda.Reply => agenda.Failed));
   }
-  if (u.name == daily.READ) {
+  if u.name == daily.READ {
     return day_read(u.text);
   }
   // The first line of the text is the directory of the index.
-  if (u.name == archive.SEARCH) {
+  if u.name == archive.SEARCH {
     let (dir, query) = u.text.split_once("\n").unwrap_or(("", u.text));
     return only(archive.search(dir, query));
   }
-  if (u.name == SEARCH) {
+  if u.name == SEARCH {
     return searched(news.search(u.text));
   }
-  if (u.name == WEATHER) {
+  if u.name == WEATHER {
     return only(weather.weather(u.text));
   }
-  if (u.name == CALCULATE || u.name == CONVERT) {
+  if u.name == CALCULATE || u.name == CONVERT {
     return only(calc.answer(u.text));
   }
-  if (u.name == READ) {
+  if u.name == READ {
     return page_read(u.text, websearch.read(u.text, u.about));
   }
   if let Some(n) = noted(nobody(), u) {

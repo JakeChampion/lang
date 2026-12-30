@@ -17,7 +17,7 @@ import "./ai_decoder_vectors";
 // The largest difference between `got` and `want`, or -1 when their
 // lengths are different.
 function apart(got: f32[], want: f32[]): f32 {
-  if (got.len() != want.len()) {
+  if got.len() != want.len() {
     return -1.0f32;
   }
   let most = 0.0f32;
@@ -36,7 +36,7 @@ function qwen(): Result[decoder.Model, string] {
 }
 
 function model_of(config: string, weights: string): Result[decoder.Model, string] {
-  let c = match (decoder.config(config)) {
+  let c = match decoder.config(config) {
     Ok(c) => c,
     Err(e) => {
       return Err(e.message());
@@ -45,13 +45,13 @@ function model_of(config: string, weights: string): Result[decoder.Model, string
   let Ok(bytes) = hex.decode(weights) else {
     return Err("the weights are not hexadecimal");
   };
-  let all = match (safetensors.tensors(bytes)) {
+  let all = match safetensors.tensors(bytes) {
     Ok(all) => all,
     Err(e) => {
       return Err(e.message());
     },
   };
-  match (decoder.model(c, all)) {
+  match decoder.model(c, all) {
     Ok(m) => {
       return Ok(m);
     },
@@ -84,7 +84,7 @@ function test_qwen_config(): test.TestOutcome {
 
 // The first value that is more than 5e-5 from the reference, by its name.
 function test_forward(): test.TestOutcome {
-  let m = match (model()) {
+  let m = match model() {
     Ok(m) => m,
     Err(text) => {
       return test.fail(text);
@@ -94,7 +94,7 @@ function test_forward(): test.TestOutcome {
 }
 
 function test_qwen_forward(): test.TestOutcome {
-  let m = match (qwen()) {
+  let m = match qwen() {
     Ok(m) => m,
     Err(text) => {
       return test.fail(text);
@@ -105,23 +105,23 @@ function test_qwen_forward(): test.TestOutcome {
 
 function forward_agrees(m: decoder.Model, cases: ai_decoder_vectors.Case[]): test.TestOutcome {
   for c in cases {
-    let t = match (m.forward(c.tokens)) {
+    let t = match m.forward(c.tokens) {
       Ok(t) => t,
       Err(e) => {
         return test.fail(e.message());
       },
     };
-    if (t.rows != c.tokens.len() || t.hidden.len() != c.hidden.len()) {
+    if t.rows != c.tokens.len() || t.hidden.len() != c.hidden.len() {
       return test.fail("the trace has a wrong number of rows or of blocks");
     }
     for n in 0..c.hidden.len() {
       let far = apart(t.hidden[n], c.hidden[n]);
-      if (far < 0.0f32 || far > 0.00005f32) {
+      if far < 0.0f32 || far > 0.00005f32 {
         return test.fail("the rows " + n.to_string() + " are " + far.to_string() + " from the reference");
       }
     }
     let far = apart(t.logits, c.logits);
-    if (far < 0.0f32 || far > 0.00005f32) {
+    if far < 0.0f32 || far > 0.00005f32 {
       return test.fail("the scores are " + far.to_string() + " from the reference");
     }
   }
@@ -130,7 +130,7 @@ function forward_agrees(m: decoder.Model, cases: ai_decoder_vectors.Case[]): tes
 
 // The scores at a position do not change when more tokens follow it.
 function test_causal(): test.TestOutcome {
-  let m = match (model()) {
+  let m = match model() {
     Ok(m) => m,
     Err(text) => {
       return test.fail(text);
@@ -150,7 +150,7 @@ function test_causal(): test.TestOutcome {
 }
 
 function test_bad_tokens(): test.TestOutcome {
-  let m = match (model()) {
+  let m = match model() {
     Ok(m) => m,
     Err(text) => {
       return test.fail(text);
@@ -162,7 +162,7 @@ function test_bad_tokens(): test.TestOutcome {
   }
   let got: string[] = [];
   for tokens in [[1, 64], [-1], many] {
-    match (m.forward(tokens)) {
+    match m.forward(tokens) {
       Ok(_) => {
         got = got.append("ok");
       },
@@ -175,7 +175,7 @@ function test_bad_tokens(): test.TestOutcome {
 }
 
 function fault(text: string): string {
-  match (decoder.config(text)) {
+  match decoder.config(text) {
     Ok(_) => {
       return "ok";
     },
@@ -240,13 +240,13 @@ function load_fault(config: string, bytes: u8[]): string {
   };
   let found = files.load(made.path);
   let _ = remove_file(made.path);
-  let all = match (found) {
+  let all = match found {
     Ok(all) => all,
     Err(e) => {
       return e.message();
     },
   };
-  return match (decoder.model(c, all)) {
+  return match decoder.model(c, all) {
     Ok(_) => "ok",
     Err(e) => e.message(),
   };
@@ -282,7 +282,7 @@ function test_bad_weights(): test.TestOutcome {
 // The scores of each step and of a prefill are the scores of the forward
 // pass, within 1e-5.
 function test_cache(): test.TestOutcome {
-  let m = match (model()) {
+  let m = match model() {
     Ok(m) => m,
     Err(text) => {
       return test.fail(text);
@@ -292,7 +292,7 @@ function test_cache(): test.TestOutcome {
 }
 
 function test_qwen_cache(): test.TestOutcome {
-  let m = match (qwen()) {
+  let m = match qwen() {
     Ok(m) => m,
     Err(text) => {
       return test.fail(text);
@@ -320,7 +320,7 @@ function cache_agrees(m: decoder.Model, cases: ai_decoder_vectors.Case[]): test.
         want = want.append(whole.logits[n * width + i]);
       }
       let far = apart(scores, want);
-      if (far < 0.0f32 || far > 0.00001f32) {
+      if far < 0.0f32 || far > 0.00001f32 {
         return test.fail("the step " + n.to_string() + " is " + far.to_string() + " from the forward pass");
       }
     }
@@ -333,7 +333,7 @@ function cache_agrees(m: decoder.Model, cases: ai_decoder_vectors.Case[]): test.
       want = want.append(whole.logits[(k.tokens.len() - 1) * width + i]);
     }
     let far = apart(last, want);
-    if (far < 0.0f32 || far > 0.00001f32 || full.len() != k.tokens.len() || full.room() != 0) {
+    if far < 0.0f32 || far > 0.00001f32 || full.len() != k.tokens.len() || full.room() != 0 {
       return test.fail("the prefill is " + far.to_string() + " from the forward pass");
     }
   }
@@ -348,9 +348,9 @@ function in_parts(m: decoder.Model, tokens: i32[], part: i32): Result[f32[], str
   };
   let row: f32[] = [];
   let at = 0;
-  while (at < tokens.len()) {
+  while at < tokens.len() {
     let some: i32[] = [];
-    while (some.len() < part && at < tokens.len()) {
+    while some.len() < part && at < tokens.len() {
       some = some.append(tokens[at]);
       at += 1;
     }
@@ -367,28 +367,28 @@ function in_parts(m: decoder.Model, tokens: i32[], part: i32): Result[f32[], str
 }
 
 function test_parts(): test.TestOutcome {
-  let m = match (model()) {
+  let m = match model() {
     Ok(m) => m,
     Err(text) => {
       return test.fail(text);
     },
   };
   for k in ai_decoder_vectors.cases() {
-    let whole = match (in_parts(m, k.tokens, k.tokens.len())) {
+    let whole = match in_parts(m, k.tokens, k.tokens.len()) {
       Ok(scores) => scores,
       Err(text) => {
         return test.fail(text);
       },
     };
     for part in [1, 2, 3] {
-      let got = match (in_parts(m, k.tokens, part)) {
+      let got = match in_parts(m, k.tokens, part) {
         Ok(scores) => scores,
         Err(text) => {
           return test.fail(text);
         },
       };
       let far = apart(got, whole);
-      if (far != 0.0f32) {
+      if far != 0.0f32 {
         return test.fail("parts of " + part.to_string() + " tokens are " + far.to_string() + " from all the tokens together");
       }
     }
@@ -403,28 +403,28 @@ function after_kept(m: decoder.Model, tokens: i32[], keep: i32, limit: i32): Res
   for i in keep..tokens.len() {
     other = other.append(tokens[0]);
   }
-  let c = match (m.cache(tokens.len())) {
+  let c = match m.cache(tokens.len()) {
     Ok(c) => c,
     Err(e) => {
       return Err(e.message());
     },
   };
-  let (old, _) = match (m.prefill(c, other)) {
+  let (old, _) = match m.prefill(c, other) {
     Ok(pair) => pair,
     Err(e) => {
       return Err(e.message());
     },
   };
-  let cut = match (m.kept(old, limit, keep)) {
+  let cut = match m.kept(old, limit, keep) {
     Ok(cut) => cut,
     Err(e) => {
       return Err(e.message());
     },
   };
-  if (cut.len() != keep || cut.room() != limit - keep) {
+  if cut.len() != keep || cut.room() != limit - keep {
     return Err("the kept cache has " + cut.len().to_string() + " tokens and room for " + cut.room().to_string());
   }
-  match (m.prefill(cut, tokens.slice(keep, tokens.len()))) {
+  match m.prefill(cut, tokens.slice(keep, tokens.len())) {
     Ok((_, scores)) => {
       return Ok(scores);
     },
@@ -437,14 +437,14 @@ function after_kept(m: decoder.Model, tokens: i32[], keep: i32, limit: i32): Res
 // A cache that keeps its first tokens gives the scores of a new cache,
 // with the same memory and with more memory.
 function test_kept(): test.TestOutcome {
-  let m = match (model()) {
+  let m = match model() {
     Ok(m) => m,
     Err(text) => {
       return test.fail(text);
     },
   };
   for k in ai_decoder_vectors.cases() {
-    let whole = match (in_parts(m, k.tokens, k.tokens.len())) {
+    let whole = match in_parts(m, k.tokens, k.tokens.len()) {
       Ok(scores) => scores,
       Err(text) => {
         return test.fail(text);
@@ -452,14 +452,14 @@ function test_kept(): test.TestOutcome {
     };
     for keep in [0, 1.min(k.tokens.len() - 1), k.tokens.len() - 1] {
       for more in [0, 3] {
-        let got = match (after_kept(m, k.tokens, keep, k.tokens.len() + more)) {
+        let got = match after_kept(m, k.tokens, keep, k.tokens.len() + more) {
           Ok(scores) => scores,
           Err(text) => {
             return test.fail(text);
           },
         };
         let far = apart(got, whole);
-        if (far != 0.0f32) {
+        if far != 0.0f32 {
           return test.fail("a cache that kept " + keep.to_string() + " tokens is " + far.to_string() + " from a new cache");
         }
       }
@@ -469,18 +469,18 @@ function test_kept(): test.TestOutcome {
 }
 
 function cache_fault(m: decoder.Model, limit: i32, tokens: i32[], more: i32): string {
-  let c = match (m.cache(limit)) {
+  let c = match m.cache(limit) {
     Ok(c) => c,
     Err(e) => {
       return e.message();
     },
   };
-  match (m.prefill(c, tokens)) {
+  match m.prefill(c, tokens) {
     Ok((full, _)) => {
-      if (more < 0) {
+      if more < 0 {
         return "ok";
       }
-      match (m.step(full, more)) {
+      match m.step(full, more) {
         Ok(_) => {
           return "ok";
         },
@@ -496,7 +496,7 @@ function cache_fault(m: decoder.Model, limit: i32, tokens: i32[], more: i32): st
 }
 
 function test_cache_limits(): test.TestOutcome {
-  let m = match (model()) {
+  let m = match model() {
     Ok(m) => m,
     Err(text) => {
       return test.fail(text);
@@ -530,7 +530,7 @@ function test_cache_limits(): test.TestOutcome {
 
 // The model has 2 blocks, and 2 heads of 4 values for the keys.
 function test_cache_bytes(): test.TestOutcome {
-  let m = match (model()) {
+  let m = match model() {
     Ok(m) => m,
     Err(text) => {
       return test.fail(text);
@@ -561,13 +561,13 @@ function step_allocations(m: decoder.Model, at: i32): i64 {
     return -1i64;
   };
   let count = bench.allocs_after(before);
-  return if (last.len() == at + 1 && scores.len() == 64) { count } else { -1i64 };
+  return if last.len() == at + 1 && scores.len() == 64 { count } else { -1i64 };
 }
 
 // A step with 30 tokens in the cache allocates as many times as a step
 // with 1 token.
 function test_step_allocations(): test.TestOutcome {
-  let m = match (model()) {
+  let m = match model() {
     Ok(m) => m,
     Err(text) => {
       return test.fail(text);
@@ -575,7 +575,7 @@ function test_step_allocations(): test.TestOutcome {
   };
   let early = step_allocations(m, 1);
   let late = step_allocations(m, 30);
-  if (early < 0i64) {
+  if early < 0i64 {
     return test.fail("a step does not run");
   }
   return test.assert_eq(late.to_string(), early.to_string());
@@ -615,7 +615,7 @@ function block_model(blocks: bool): Result[decoder.Model, string] {
   for i in 0..names.len() {
     let shape = shapes[i];
     places = places.insert(names[i], i);
-    if (shape.len() == 1) {
+    if shape.len() == 1 {
       let gain: f32[] = [];
       for v in noise(shape[0], i) {
         gain = gain.append(1.0f32 + v);
@@ -627,7 +627,7 @@ function block_model(blocks: bool): Result[decoder.Model, string] {
       return Err("blocks_of refuses a matrix");
     };
     let packed = tensor.of_blocks(shape, bytes);
-    if (blocks) {
+    if blocks {
       all = all.append(packed);
       continue;
     }
@@ -637,13 +637,13 @@ function block_model(blocks: bool): Result[decoder.Model, string] {
     }
     all = all.append(tensor.of(shape, values));
   }
-  let c = match (decoder.config(BLOCK_CONFIG)) {
+  let c = match decoder.config(BLOCK_CONFIG) {
     Ok(c) => c,
     Err(e) => {
       return Err(e.message());
     },
   };
-  match (decoder.model(c, safetensors.Tensors { places: places, tensors: all })) {
+  match decoder.model(c, safetensors.Tensors { places: places, tensors: all }) {
     Ok(m) => {
       return Ok(m);
     },
@@ -657,13 +657,13 @@ function block_model(blocks: bool): Result[decoder.Model, string] {
 // 32-bit floats, within the steps of the inputs. Its steps with a cache
 // give the scores of its forward pass.
 function test_blocks(): test.TestOutcome {
-  let wide = match (block_model(false)) {
+  let wide = match block_model(false) {
     Ok(m) => m,
     Err(text) => {
       return test.fail(text);
     },
   };
-  let m = match (block_model(true)) {
+  let m = match block_model(true) {
     Ok(m) => m,
     Err(text) => {
       return test.fail(text);
@@ -681,7 +681,7 @@ function test_blocks(): test.TestOutcome {
     most = most.max(x.abs());
   }
   let far = apart(got.logits, want.logits);
-  if (far <= 0.0f32 || far > 0.03f32 * most) {
+  if far <= 0.0f32 || far > 0.03f32 * most {
     return test.fail("the scores are " + far.to_string() + " apart, and the largest score is " + most.to_string());
   }
   let Ok(c) = m.cache(tokens.len()) else {
@@ -697,7 +697,7 @@ function test_blocks(): test.TestOutcome {
       row = row.append(got.logits[n * 64 + i]);
     }
     let off = apart(scores, row);
-    if (off < 0.0f32 || off > 0.00001f32) {
+    if off < 0.0f32 || off > 0.00001f32 {
       return test.fail("the step " + n.to_string() + " is " + off.to_string() + " from the forward pass");
     }
   }
@@ -719,7 +719,7 @@ function test_not_tied(): test.TestOutcome {
   };
   let lines: string[] = [c.tied.to_string()];
   for from in ["model.", "other."] {
-    lines = lines.append(match (decoder.model_at(c, all, from, "lm_head.weight")) {
+    lines = lines.append(match decoder.model_at(c, all, from, "lm_head.weight") {
       Ok(_) => "a model",
       Err(e) => e.message(),
     });
@@ -738,7 +738,7 @@ function rows_fault(m: decoder.Model, own x: f32[]): string {
   let Ok(c) = m.cache(4) else {
     return "there is no cache";
   };
-  return match (m.advance_rows(c, x)) {
+  return match m.advance_rows(c, x) {
     Ok(_) => "rows that run",
     Err(e) => e.message(),
   };
@@ -747,7 +747,7 @@ function rows_fault(m: decoder.Model, own x: f32[]): string {
 // The rows of the embeddings give the scores of their tokens, and rows
 // that are not whole are an error.
 function test_rows(): test.TestOutcome {
-  let m = match (model()) {
+  let m = match model() {
     Ok(m) => m,
     Err(why) => {
       return test.fail(why);

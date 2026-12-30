@@ -21,9 +21,9 @@ pub const SLICE: i32 = 64;
 pub function control(g: mem.Gb, v: i32): () {
   mem.set_io(g, SC, v);
   let time = 0;
-  if ((v & 0x81) == 0x81) {
+  if (v & 0x81) == 0x81 {
     let fast = (v & 2) != 0 && mem.get(g, mem.COLOR) == 1;
-    time = (if (fast) { FAST_BYTE } else { BYTE }) >> mem.get(g, mem.FAST);
+    time = (if fast { FAST_BYTE } else { BYTE }) >> mem.get(g, mem.FAST);
   }
   mem.set(g, mem.BYTE_LEFT, time);
 }
@@ -32,21 +32,21 @@ pub function control(g: mem.Gb, v: i32): () {
 // that had its time is there now.
 pub function passed(g: mem.Gb, other: mem.Gb, cycles: i32): () {
   let left = mem.get(g, mem.BYTE_LEFT);
-  if (left == 0) {
+  if left == 0 {
     return;
   }
-  if (left > cycles) {
+  if left > cycles {
     mem.set(g, mem.BYTE_LEFT, left - cycles);
     return;
   }
   mem.set(g, mem.BYTE_LEFT, 0);
   let follows = (mem.io(other, SC) & 1) == 0;
   let byte = mem.io(g, SB);
-  mem.set_io(g, SB, if (follows) { mem.io(other, SB) } else { 0xFF });
+  mem.set_io(g, SB, if follows { mem.io(other, SB) } else { 0xFF });
   done(g);
-  if (follows) {
+  if follows {
     mem.set_io(other, SB, byte);
-    if ((mem.io(other, SC) & 0x80) != 0) {
+    if (mem.io(other, SC) & 0x80) != 0 {
       done(other);
     }
   }

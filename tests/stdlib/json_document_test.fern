@@ -6,7 +6,7 @@ import "std/f64";
 import "std/option";
 
 function doc(text: string): json.Document {
-  match (json.parse_document(text)) {
+  match json.parse_document(text) {
     Ok(d) => {
       return d;
     },
@@ -17,7 +17,7 @@ function doc(text: string): json.Document {
 }
 
 function str(v: Option[string]): string {
-  match (v) {
+  match v {
     Some(s) => {
       return s;
     },
@@ -28,7 +28,7 @@ function str(v: Option[string]): string {
 }
 
 function int(v: Option[i64]): string {
-  match (v) {
+  match v {
     Some(n) => {
       return n.to_string();
     },
@@ -39,7 +39,7 @@ function int(v: Option[i64]): string {
 }
 
 function idx(v: Option[i32]): i32 {
-  match (v) {
+  match v {
     Some(n) => {
       return n;
     },
@@ -50,7 +50,7 @@ function idx(v: Option[i32]): i32 {
 }
 
 function dom_error(text: string): string {
-  match (json.parse(text)) {
+  match json.parse(text) {
     Ok(_) => {
       return "ok";
     },
@@ -61,7 +61,7 @@ function dom_error(text: string): string {
 }
 
 function tape_error(text: string): string {
-  match (json.parse_document(text)) {
+  match json.parse_document(text) {
     Ok(_) => {
       return "ok";
     },
@@ -74,12 +74,12 @@ function tape_error(text: string): string {
 function nested(n: i32): string {
   let s = "";
   let i = 0;
-  while (i < n) {
+  while i < n {
     s += "[";
     i += 1;
   }
   i = 0;
-  while (i < n) {
+  while i < n {
     s += "]";
     i += 1;
   }
@@ -95,14 +95,14 @@ function test_to_value_matches_parse(): test.TestOutcome {
     "[1,2,3,4,5,6,7,8,9,10,11,12]",
   ];
   let i = 0;
-  while (i < texts.len()) {
+  while i < texts.len() {
     let want = json.encode(json.parse(texts[i]).unwrap_or(JString("<unparsed>")));
     let d = doc(texts[i]);
-    if (d.tape.len() == 0) {
+    if d.tape.len() == 0 {
       return test.fail("parse_document rejected " + texts[i]);
     }
     let got = json.encode(d.to_value(d.root()));
-    if (got != want) {
+    if got != want {
       return test.assert_eq(got, want);
     }
     i += 1;
@@ -118,10 +118,10 @@ function test_errors_match_parse(): test.TestOutcome {
     nested(128), nested(129), "[\"\\ud800\"]",
   ];
   let i = 0;
-  while (i < texts.len()) {
+  while i < texts.len() {
     let want = dom_error(texts[i]);
     let got = tape_error(texts[i]);
-    if (got != want) {
+    if got != want {
       return test.assert_eq("[" + texts[i] + "] " + got, "[" + texts[i] + "] " + want);
     }
     i += 1;
@@ -134,11 +134,11 @@ function test_walk_array(): test.TestOutcome {
   let r = d.root();
   let seen = "";
   let child = d.first(r);
-  while (true) {
+  while true {
     let Some(c) = child else {
       break;
     };
-    if (d.is_number(c)) {
+    if d.is_number(c) {
       seen = seen + str(d.number_text(c)) + " ";
     } else {
       seen = seen + "(" + d.len(c).to_string() + ") ";
@@ -153,7 +153,7 @@ function test_walk_object(): test.TestOutcome {
   let r = d.root();
   let seen = "";
   let child = d.first(r);
-  while (true) {
+  while true {
     let Some(k) = child else {
       break;
     };
@@ -168,11 +168,11 @@ function test_empty_containers(): test.TestOutcome {
   let d = doc("[[], {}, 7]");
   let a = idx(d.at(d.root(), 0));
   let o = idx(d.at(d.root(), 1));
-  if (d.first(a).is_some() || d.first(o).is_some() || d.len(a) != 0 || d.len(o) != 0) {
+  if d.first(a).is_some() || d.first(o).is_some() || d.len(a) != 0 || d.len(o) != 0 {
     return test.fail("an empty container has a member");
   }
   let scalar = idx(d.at(d.root(), 2));
-  if (d.first(scalar).is_some() || d.next(d.root(), scalar).is_some()) {
+  if d.first(scalar).is_some() || d.next(d.root(), scalar).is_some() {
     return test.fail("a scalar or the last array child has a successor");
   }
   return test.assert_eq(idx(d.at(d.root(), 3)), -1);
@@ -193,7 +193,7 @@ function test_scalars(): test.TestOutcome {
   let d = doc("[true, false, null, \"plain\", \"t\\u00e9\\\"x\", 2.5e1]");
   let r = d.root();
   let out = "";
-  match (d.as_bool(idx(d.at(r, 0)))) {
+  match d.as_bool(idx(d.at(r, 0))) {
     Some(b) => {
       out += b.to_string();
     },
@@ -201,7 +201,7 @@ function test_scalars(): test.TestOutcome {
       out += "?";
     }
   }
-  match (d.as_bool(idx(d.at(r, 1)))) {
+  match d.as_bool(idx(d.at(r, 1))) {
     Some(b) => {
       out = out + " " + b.to_string();
     },
@@ -209,11 +209,11 @@ function test_scalars(): test.TestOutcome {
       out += " ?";
     }
   }
-  if (!d.is_null(idx(d.at(r, 2))) || d.as_bool(idx(d.at(r, 2))).is_some()) {
+  if !d.is_null(idx(d.at(r, 2))) || d.as_bool(idx(d.at(r, 2))).is_some() {
     return test.fail("null");
   }
   out = out + " " + str(d.as_string(idx(d.at(r, 3)))) + " " + str(d.as_string(idx(d.at(r, 4))));
-  match (d.as_f64(idx(d.at(r, 5)))) {
+  match d.as_f64(idx(d.at(r, 5))) {
     Some(f) => {
       out = out + " " + f.to_string();
     },
@@ -230,7 +230,7 @@ function test_as_i64(): test.TestOutcome {
   let r = d.root();
   let out = "";
   let child = d.first(r);
-  while (true) {
+  while true {
     let Some(c) = child else {
       break;
     };
@@ -245,27 +245,27 @@ function test_kinds(): test.TestOutcome {
   let r = d.root();
   let out = "";
   let child = d.first(r);
-  while (true) {
+  while true {
     let Some(c) = child else {
       break;
     };
     let n = 0;
-    if (d.is_null(c)) {
+    if d.is_null(c) {
       n += 1;
     }
-    if (d.is_bool(c)) {
+    if d.is_bool(c) {
       n += 10;
     }
-    if (d.is_number(c)) {
+    if d.is_number(c) {
       n += 100;
     }
-    if (d.is_string(c)) {
+    if d.is_string(c) {
       n += 1000;
     }
-    if (d.is_array(c)) {
+    if d.is_array(c) {
       n += 10000;
     }
-    if (d.is_object(c)) {
+    if d.is_object(c) {
       n += 100000;
     }
     out = out + n.to_string() + " ";

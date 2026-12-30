@@ -18,17 +18,17 @@ pub function default_limits(): Limits {
 }
 
 pub function channels(format: Format): i32 {
-  return match (format) { RGB8 => 3, RGBA8 => 4 };
+  return match format { RGB8 => 3, RGBA8 => 4 };
 }
 
 pub function checked_layout(width: i32, height: i32, stride: i32, format: Format, limits: Limits): Result[Layout, ImageError] {
-  if (width <= 0 || height <= 0) {
+  if width <= 0 || height <= 0 {
     return Err(Dimensions);
   }
   let Some(row) = width *? channels(format) else {
     return Err(Overflow);
   };
-  if (stride < row) {
+  if stride < row {
     return Err(Stride);
   }
   let Some(count) = width *? height else {
@@ -37,7 +37,7 @@ pub function checked_layout(width: i32, height: i32, stride: i32, format: Format
   let Some(bytes) = stride *? height else {
     return Err(Overflow);
   };
-  if (limits.max_pixels <= 0 || limits.max_bytes <= 0 || count > limits.max_pixels || bytes > limits.max_bytes || bytes > 67108864) {
+  if limits.max_pixels <= 0 || limits.max_bytes <= 0 || count > limits.max_pixels || bytes > limits.max_bytes || bytes > 67108864 {
     return Err(Limit);
   }
   return Ok(Layout { width: width, height: height, stride: stride, format: format, bytes: bytes });
@@ -52,10 +52,10 @@ pub function create(width: i32, height: i32, stride: i32, format: Format, limits
 function offset(image: Image, x: i32, y: i32): Result[i32, ImageError] {
   let l = image.layout;
   let valid = checked_layout(l.width, l.height, l.stride, l.format, Limits { max_pixels: 2147483647, max_bytes: 67108864 })?;
-  if (l.bytes != valid.bytes || image.data.len() != valid.bytes) {
+  if l.bytes != valid.bytes || image.data.len() != valid.bytes {
     return Err(Storage);
   }
-  if (x < 0 || y < 0 || x >= l.width || y >= l.height) {
+  if x < 0 || y < 0 || x >= l.width || y >= l.height {
     return Err(Bounds);
   }
   // Each row fits the stride, and height * stride fits the validated storage.
@@ -64,7 +64,7 @@ function offset(image: Image, x: i32, y: i32): Result[i32, ImageError] {
 
 // Read the pixel at byte offset at of storage that the caller has validated.
 pub function packed_pixel(data: u8[], at: i32, channels: i32): Pixel {
-  let alpha: u8 = if (channels == 4) { data[at + 3] } else { 255 };
+  let alpha: u8 = if channels == 4 { data[at + 3] } else { 255 };
   return Pixel { r: data[at], g: data[at + 1], b: data[at + 2], a: alpha };
 }
 
@@ -76,15 +76,15 @@ pub function read_pixel(image: Image, x: i32, y: i32): Result[Pixel, ImageError]
 pub function write_pixel(image: Image, x: i32, y: i32, pixel: Pixel): Result[Image, ImageError] {
   let i = offset(image, x, y)?;
   let n = channels(image.layout.format);
-  if (n == 3 && pixel.a != 255) {
+  if n == 3 && pixel.a != 255 {
     return Err(Alpha);
   }
-  if (image.data[i] == pixel.r && image.data[i + 1] == pixel.g && image.data[i + 2] == pixel.b && (n == 3 || image.data[i + 3] == pixel.a)) {
+  if image.data[i] == pixel.r && image.data[i + 1] == pixel.g && image.data[i + 2] == pixel.b && (n == 3 || image.data[i + 3] == pixel.a) {
     return Ok(image);
   }
   let Image { layout, data } = image;
   data = data.with(i, pixel.r).with(i + 1, pixel.g).with(i + 2, pixel.b);
-  if (n == 4) {
+  if n == 4 {
     data = data.with(i + 3, pixel.a);
   }
   return Ok(Image { layout: layout, data: data });

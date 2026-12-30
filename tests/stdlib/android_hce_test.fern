@@ -3,7 +3,7 @@ import "std/android/hce";
 import "std/test";
 
 function name_of(e: android.Event): string {
-  return match (hce.event(e)) {
+  return match hce.event(e) {
     Some(hce.Command(_, _)) => "command",
     Some(hce.Deactivated(hce.LinkLoss)) => "link loss",
     Some(hce.Deactivated(hce.Deselected)) => "deselected",
@@ -18,7 +18,7 @@ function the_reasons(): test.TestOutcome {
 
 function other_events(): test.TestOutcome {
   for e in [android.Posted(81, 1 as usize), android.Posted(84, 1 as usize), android.Posted(100, 83 as usize), android.Resume] {
-    if (name_of(e) != "none") {
+    if name_of(e) != "none" {
       return test.fail("an event of another kind is an event of the card");
     }
   }

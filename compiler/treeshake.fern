@@ -9,13 +9,13 @@ import "std/string";
 
 function ts_op_method(op: string): string {
   let named = ast.operator_method(op);
-  if (named != "") {
+  if named != "" {
     return named;
   }
-  if (op == "==" || op == "!=") {
+  if op == "==" || op == "!=" {
     return "eq";
   }
-  if (op == "<" || op == "<=" || op == ">" || op == ">=") {
+  if op == "<" || op == "<=" || op == ">" || op == ">=" {
     return "cmp";
   }
   return "";
@@ -32,10 +32,10 @@ function ts_op_root(method: string): string {
 // `fd` can be the method of an operator: unary minus takes no argument, and
 // each other operator takes one.
 function ts_operator_shaped(fd: ast.FuncDecl): bool {
-  if (fd.receiver_type.len() == 0) {
+  if fd.receiver_type.len() == 0 {
     return true;
   }
-  if (fd.name == "neg") {
+  if fd.name == "neg" {
     return fd.params.len() == 0;
   }
   return fd.params.len() == 1;
@@ -50,10 +50,10 @@ function ts_qualified_root(tag: string, method: string): string {
 }
 
 pub function canonical_tag(tag: string): string {
-  if (tag == "str") {
+  if tag == "str" {
     return "string";
   }
-  if (tag == "bool") {
+  if tag == "bool" {
     return "bool";
   }
   return tag;
@@ -64,11 +64,11 @@ function ts_free_root(name: string): string {
 }
 
 function ts_named_tag(tag: string): bool {
-  if (tag.len() == 0) {
+  if tag.len() == 0 {
     return false;
   }
   for i in 0..tag.len() {
-    if (!lexer.is_alphanumeric(tag[i] as i32) && tag[i] != b'_') {
+    if !lexer.is_alphanumeric(tag[i] as i32) && tag[i] != b'_' {
       return false;
     }
   }
@@ -92,7 +92,7 @@ function ts_with_key_roots(mod: ast.Module, keys: string[][], rs: util.NameIndex
   let live = ts_live_type_names(mod, keys, rs, named).live;
   for fd in mod.funcs {
     let base = util.base_type_name(fd.receiver_type);
-    if (ts_key_method(fd) && ts_nominal(mod, base) && live.has(base)) {
+    if ts_key_method(fd) && ts_nominal(mod, base) && live.has(base) {
       rs = ts_with_root(rs, ts_qualified_root(base, fd.name));
     }
   }
@@ -104,7 +104,7 @@ function ts_key_method(fd: ast.FuncDecl): bool {
 }
 
 function ts_with_root(rs: util.NameIndex, root: string): util.NameIndex {
-  if (rs.has(root)) {
+  if rs.has(root) {
     return rs;
   }
   return rs.added(root);
@@ -112,12 +112,12 @@ function ts_with_root(rs: util.NameIndex, root: string): util.NameIndex {
 
 function ts_nominal(mod: ast.Module, t: string): bool {
   for st in mod.structs {
-    if (st.name == t || st.enum_owner == t) {
+    if st.name == t || st.enum_owner == t {
       return true;
     }
   }
   for e in mod.enums {
-    if (e.name == t) {
+    if e.name == t {
       return true;
     }
   }
@@ -127,14 +127,14 @@ function ts_nominal(mod: ast.Module, t: string): bool {
 // The lowering puts each `exit` through the gate of std/worker, so a use of
 // `exit` is a use of that function too.
 function ts_ident_roots(name: string, own acc: string[]): string[] {
-  if (name == "exit") {
+  if name == "exit" {
     acc = acc.append(ts_free_root("worker__exit_status"));
   }
   return acc.append(ts_free_root(name));
 }
 
 function ts_name_of(e: ast.Expr, own acc: string[]): string[] {
-  match (e) {
+  match e {
     ast.ExprBytes(_) => {
       return acc;
     },
@@ -143,26 +143,26 @@ function ts_name_of(e: ast.Expr, own acc: string[]): string[] {
     },
     ast.ExprBinary(b) => {
       let m = ts_op_method(b.op);
-      if (m.len() == 0) {
+      if m.len() == 0 {
         return acc;
       }
-      if (ts_op_overloads(b.op)) {
+      if ts_op_overloads(b.op) {
         let bt = ast.receiver_tag(b.left);
-        if (bt.len() > 0) {
+        if bt.len() > 0 {
           return acc.append(ts_qualified_root(bt, ts_op_root(m)));
         }
       }
       return acc.append(ts_op_root(m));
     },
     ast.ExprUnary(u) => {
-      if (u.op == "try_") {
+      if u.op == "try_" {
         return acc.append("from");
       }
-      if (u.op != "-") {
+      if u.op != "-" {
         return acc;
       }
       let ut = ast.receiver_tag(u.operand);
-      if (ut.len() > 0) {
+      if ut.len() > 0 {
         return acc.append(ts_qualified_root(ut, ts_op_root("neg")));
       }
       return acc.append(ts_op_root("neg"));
@@ -226,10 +226,10 @@ function ts_called_method(fa: ast.ExprFieldAccess, arity: i32, own acc: string[]
   let tag = ast.receiver_tag(fa.obj);
   let ft = util.base_type_name(tag);
   let m = ts_arity_root(fa.field, arity);
-  if (typeref.type_ends_arr(tag)) {
+  if typeref.type_ends_arr(tag) {
     return acc.append(ts_qualified_root(ts_array_tag(), m)).append(ts_any_root(m));
   }
-  if (ts_named_tag(ft)) {
+  if ts_named_tag(ft) {
     return acc.append(ts_qualified_root(ft, m)).append(ts_any_root(m));
   }
   return acc.append(m).append(ts_call_root(fa.field));
@@ -243,7 +243,7 @@ function ts_array_tag(): string {
 // The tag that qualifies the roots of a method on `receiver`. An array and a
 // slice view share the array tag.
 function ts_recv_base(receiver: string): string {
-  if (parser.array_method_element(receiver).len() > 0) {
+  if parser.array_method_element(receiver).len() > 0 {
     return ts_array_tag();
   }
   return util.base_type_name(receiver);
@@ -267,10 +267,10 @@ function ts_widened(names: string[], open: util.NameIndex, fd: ast.FuncDecl): st
   let out = names;
   for n in names {
     let bar = util.index_of_sub(n, "|");
-    if (bar > 0) {
+    if bar > 0 {
       let tag = slice_unchecked(n, 0, bar).to_owned();
       let method = slice_unchecked(n, bar + 1, n.len()).to_owned();
-      if (open.has(tag) || util.has_str(fd.type_params, tag) || util.has_str(fd.all_type_params, tag) || tag.starts_with("impl ")) {
+      if open.has(tag) || util.has_str(fd.type_params, tag) || util.has_str(fd.all_type_params, tag) || tag.starts_with("impl ") {
         out = out.append(method);
       }
     }
@@ -305,7 +305,7 @@ function ts_func_names(fd: ast.FuncDecl, acc: string[]): string[] {
       // Drivers may prune before the checker rewrites display arguments.
       // Keep the same receiver-qualified method that rewrite will call.
       if let ast.ExprIdent(id) = c.callee {
-        if (id.name == "print" || id.name == "write" || id.name == "eprint") {
+        if id.name == "print" || id.name == "write" || id.name == "eprint" {
           for arg in c.args {
             let display = ast.ExprFieldAccess { obj: arg, field: "to_string", line: c.line, col: c.col, ty: "", const_read: false, display: true };
             names = typed_method_name_of(display, 0, lt, names);
@@ -315,11 +315,11 @@ function ts_func_names(fd: ast.FuncDecl, acc: string[]): string[] {
     }
     return ts_name_of(e, names);
   }
-  if (fd.name == "inner" && util.base_type_name(fd.receiver_type) == "ndarray__NdArray") {
+  if fd.name == "inner" && util.base_type_name(fd.receiver_type) == "ndarray__NdArray" {
     acc = acc.append("ndarray__inner_kernel");
   }
   // A callback declaration gives C code the address of its target.
-  if (fd.import_iface == parser.CALLBACK_IFACE) {
+  if fd.import_iface == parser.CALLBACK_IFACE {
     acc = ts_ident_roots(fd.import_wit, acc);
   }
   for i in 0..fd.body.len() {
@@ -331,58 +331,58 @@ function ts_func_names(fd: ast.FuncDecl, acc: string[]): string[] {
 function ts_interposed_method_name(name: string): string {
   let last_dot: i32 = -1;
   for i in 0..name.len() {
-    if (name[i] == b'.') {
+    if name[i] == b'.' {
       last_dot = i;
     }
   }
-  if (last_dot < 0) {
+  if last_dot < 0 {
     return "";
   }
   return slice_unchecked(name, last_dot + 1, name.len()).to_owned();
 }
 
 function ts_recv_keys(fd: ast.FuncDecl): string[] {
-  if (fd.receiver_type.len() == 0) {
+  if fd.receiver_type.len() == 0 {
     return [];
   }
   let base = ts_recv_base(fd.receiver_type);
-  if (base.len() == 0) {
+  if base.len() == 0 {
     return [];
   }
   let name = fd.name;
   let im = ts_interposed_method_name(fd.name);
-  if (im.len() > 0) {
+  if im.len() > 0 {
     name = im;
   }
   let keys = ts_recv_keys_as(fd, base, ts_arity_root(name, fd.params.len()));
-  if (name != fd.name) {
+  if name != fd.name {
     keys = util.append_all(keys, ts_recv_keys_as(fd, base, ts_arity_root(fd.name, fd.params.len())));
   }
-  if (util.has_str(fd.type_params, base)) {
+  if util.has_str(fd.type_params, base) {
     keys = keys.append(ts_any_root(name));
-    if (name != fd.name) {
+    if name != fd.name {
       keys = keys.append(ts_any_root(fd.name));
     }
     return keys;
   }
-  if (ts_operator_shaped(fd)) {
+  if ts_operator_shaped(fd) {
     keys = keys.append(ts_qualified_root(base, ts_op_root(fd.name)));
-    if (fd.impl_trait.len() > 0) {
+    if fd.impl_trait.len() > 0 {
       keys = keys.append(ts_qualified_root(ts_impl_tag(fd.impl_trait), ts_op_root(fd.name)));
     }
   }
-  if (fd.impl_trait.len() > 0) {
+  if fd.impl_trait.len() > 0 {
     keys = keys.append(ts_qualified_root(ts_impl_tag(fd.impl_trait), name));
-    if (name != fd.name) {
+    if name != fd.name {
       keys = keys.append(ts_qualified_root(ts_impl_tag(fd.impl_trait), fd.name));
     }
   }
   keys = keys.append(ts_qualified_root(base, name));
-  if (name != fd.name) {
+  if name != fd.name {
     keys = keys.append(ts_qualified_root(base, fd.name));
   }
   // A receiver typed by a projection or an alias can hold an array.
-  if (util.has_str(fd.type_params, parser.array_method_var(fd.receiver_type))) {
+  if util.has_str(fd.type_params, parser.array_method_var(fd.receiver_type)) {
     keys = keys.append(ts_any_root(ts_arity_root(name, fd.params.len()))).append(ts_any_root(name));
   }
   return keys;
@@ -391,10 +391,10 @@ function ts_recv_keys(fd: ast.FuncDecl): string[] {
 // `fd` is kept by the root of a call by the name `called`, on a type
 // parameter, on the receiver type `base`, or on the trait it implements.
 function ts_recv_keys_as(fd: ast.FuncDecl, base: string, called: string): string[] {
-  if (util.has_str(fd.type_params, base)) {
+  if util.has_str(fd.type_params, base) {
     return [ts_any_root(called)];
   }
-  if (fd.impl_trait.len() > 0) {
+  if fd.impl_trait.len() > 0 {
     return [ts_qualified_root(ts_impl_tag(fd.impl_trait), called), ts_qualified_root(base, called)];
   }
   return [ts_qualified_root(base, called)];
@@ -414,7 +414,7 @@ pub function body_refs(fd: ast.FuncDecl): BodyRefs {
     bare = astwalk.fold_stmt(fd.body[i], bare, ts_method_name_of);
   }
   let bound: string[] = [];
-  if (fd.receiver_name.len() > 0) {
+  if fd.receiver_name.len() > 0 {
     bound = bound.append(fd.receiver_name);
   }
   for pi in 0..fd.params.len() {
@@ -436,14 +436,14 @@ function lt_bind(own lt: LocalTypes, name: string, ty0: string): LocalTypes {
   // A generic `Vec[N, T]` is a lane type the instance picks, so its methods
   // keep the bare method root.
   let ty = ty0;
-  if (ty.starts_with("Vec[") && ty.ends_with("]")) {
+  if ty.starts_with("Vec[") && ty.ends_with("]") {
     ty = "";
   }
   let k = lt.names.find(name);
-  if (k < 0) {
+  if k < 0 {
     return LocalTypes { names: util.grown(lt.names, name), types: lt.types.append(ty) };
   }
-  if (lt.types[k] == ty) {
+  if lt.types[k] == ty {
     return lt;
   }
   return LocalTypes { names: lt.names, types: lt.types.with(k, "") };
@@ -454,7 +454,7 @@ function lt_stmt(st: ast.Stmt, own lt: LocalTypes): LocalTypes {
   if let ast.StmtVar(v) = st {
     typed = v.name;
     let ty = v.type_name;
-    if (ty.len() == 0) {
+    if ty.len() == 0 {
       if let ast.ExprStructLit(_) = v.init {
         ty = ast.receiver_tag(v.init);
       }
@@ -463,7 +463,7 @@ function lt_stmt(st: ast.Stmt, own lt: LocalTypes): LocalTypes {
   }
   // A name that a pattern binds has a type that the shaker does not know.
   for name in astwalk.binders_of(st, []) {
-    if (name != typed) {
+    if name != typed {
       lt = lt_bind(lt, name, "");
     }
   }
@@ -472,18 +472,18 @@ function lt_stmt(st: ast.Stmt, own lt: LocalTypes): LocalTypes {
 
 function local_types(fd: ast.FuncDecl): LocalTypes {
   let lt = LocalTypes { names: util.name_index([]), types: [] };
-  if (fd.receiver_name.len() > 0) {
+  if fd.receiver_name.len() > 0 {
     lt = lt_bind(lt, fd.receiver_name, fd.receiver_type);
   }
   for pi in 0..fd.params.len() {
     let ty = fd.params[pi].type_name;
-    if (util.base_type_name(ty) == "Self") {
+    if util.base_type_name(ty) == "Self" {
       ty = fd.receiver_type;
     }
     let tk = util.index_of_str(fd.type_params, util.base_type_name(ty));
-    if (tk >= 0) {
+    if tk >= 0 {
       ty = "";
-      if (tk < fd.bound_traits.len() && fd.bound_traits[tk].len() > 0) {
+      if tk < fd.bound_traits.len() && fd.bound_traits[tk].len() > 0 {
         ty = ts_bound_type(fd.bound_traits[tk]);
       }
     }
@@ -512,7 +512,7 @@ function body_recv_tag(e: ast.Expr, lt: LocalTypes): string {
   }
   if let ast.ExprIdent(id) = e {
     let k = lt.names.find(id.name);
-    if (k >= 0 && lt.types[k].len() > 0) {
+    if k >= 0 && lt.types[k].len() > 0 {
       return lt.types[k];
     }
   }
@@ -526,7 +526,7 @@ function builtin_len(tag: string, field: string): bool {
 function method_name_of(e: ast.Expr, lt: LocalTypes, own acc: string[]): string[] {
   if let ast.ExprCall(c) = e {
     if let ast.ExprFieldAccess(fa) = c.callee {
-      if (builtin_len(body_recv_tag(fa.obj, lt), fa.field)) {
+      if builtin_len(body_recv_tag(fa.obj, lt), fa.field) {
         return acc;
       }
       acc = typed_method_name_of(fa, c.args.len(), lt, acc);
@@ -540,19 +540,19 @@ function typed_method_name_of(fa: ast.ExprFieldAccess, arity: i32, lt: LocalType
   let m = ts_arity_root(fa.field, arity);
   if let ast.ExprIdent(id) = fa.obj {
     let k = lt.names.find(id.name);
-    if (k >= 0) {
+    if k >= 0 {
       let spelled = lt.types[k];
-      if (spelled.starts_with("impl ")) {
+      if spelled.starts_with("impl ") {
         for b in typeref.split_plus_bounds(slice_unchecked(spelled, 5, spelled.len()).to_owned()) {
           acc = acc.append(ts_qualified_root(ts_impl_tag(b), m));
         }
         return acc;
       }
-      if (typeref.type_ends_arr(spelled)) {
+      if typeref.type_ends_arr(spelled) {
         return acc.append(ts_qualified_root(ts_array_tag(), m)).append(ts_any_root(m));
       }
       let base = util.base_type_name(spelled);
-      if (ts_named_tag(base)) {
+      if ts_named_tag(base) {
         return acc.append(ts_qualified_root(base, m)).append(ts_any_root(m));
       }
     }
@@ -564,7 +564,7 @@ pub function free_names(br: BodyRefs): string[] {
   let out: string[] = [];
   let root = ts_free_root("");
   for n in br.any.names {
-    if (n.starts_with(root)) {
+    if n.starts_with(root) {
       out = out.append(slice_unchecked(n, root.len(), n.len()).to_owned());
     }
   }
@@ -582,9 +582,9 @@ pub function ref_index(funcs: ast.FuncDecl[]): RefIndex {
   let any_rows: i32[] = [];
   for fi in 0..funcs.len() {
     let fd = funcs[fi];
-    if (fd.receiver_type.len() > 0) {
+    if fd.receiver_type.len() > 0 {
       let keys = ts_kept_keys(fd).append(ts_qualified_root(ts_recv_base(fd.receiver_type), fd.name));
-      if (fd.impl_trait.len() > 0) {
+      if fd.impl_trait.len() > 0 {
         keys = keys.append(ts_qualified_root(ts_impl_tag(fd.impl_trait), fd.name));
       }
       for k in keys {
@@ -608,7 +608,7 @@ pub function referenced(ix: RefIndex, br: BodyRefs): i32[] {
   let hits = ts_rows_of(ix.any, ix.any_rows, br.any.names, ts_rows_of(ix.methods, ix.method_rows, br.methods.names, []));
   let out: i32[] = [];
   for fi in util.sorted_by(hits, (a: i32, b: i32): bool => a > b) {
-    if (out.len() == 0 || out[out.len() - 1] != fi) {
+    if out.len() == 0 || out[out.len() - 1] != fi {
       out = out.append(fi);
     }
   }
@@ -618,8 +618,8 @@ pub function referenced(ix: RefIndex, br: BodyRefs): i32[] {
 function ts_rows_of(keys: util.NameIndex, rows: i32[], names: string[], own out: i32[]): i32[] {
   for name in names {
     let k = keys.chain(name);
-    while (k >= 0) {
-      if (keys.names[k] == name) {
+    while k >= 0 {
+      if keys.names[k] == name {
         out = out.append(rows[k]);
       }
       k = keys.next[k];
@@ -637,7 +637,7 @@ function ts_method_name_of(e: ast.Expr, own acc: string[]): string[] {
 
 function ts_any_held(refs: util.NameIndex, keys: string[]): bool {
   for k in keys {
-    if (refs.has(k)) {
+    if refs.has(k) {
       return true;
     }
   }
@@ -656,17 +656,17 @@ function ts_all_kept_keys(mod: ast.Module): string[][] {
 // ts_kept_keys are the names whose presence in the root set keeps `fd`.
 function ts_kept_keys(fd: ast.FuncDecl): string[] {
   let keys = [fd.name];
-  if (ts_operator_shaped(fd)) {
+  if ts_operator_shaped(fd) {
     keys = keys.append(ts_op_root(fd.name));
   }
-  if (fd.receiver_type.len() > 0) {
+  if fd.receiver_type.len() > 0 {
     keys = keys.append(ts_arity_root(fd.name, fd.params.len()));
   } else {
     keys = keys.append(ts_free_root(fd.name)).append(ts_call_root(fd.name));
   }
   // Primitive method syntax can dispatch to a private free runtime body.
   // Unknown generic receivers contribute the bare method root until bound.
-  if (fd.receiver_type.len() == 0 && fd.name.starts_with("__primitive_") && fd.name.ends_with("_to_string")) {
+  if fd.receiver_type.len() == 0 && fd.name.starts_with("__primitive_") && fd.name.ends_with("_to_string") {
     let owner = slice_unchecked(fd.name, 12, fd.name.len() - 10).to_owned();
     keys = keys.append(ts_arity_root("to_string", 0)).append(ts_qualified_root(owner, ts_arity_root("to_string", 0)));
     for shown in typeinfo.displayed_by(owner) {
@@ -680,7 +680,7 @@ function ts_kept_keys(fd: ast.FuncDecl): string[] {
 // of trait B on P, and a root keeps the method part of that name.
 function ts_interposed_keys(fd: ast.FuncDecl): string[] {
   let im = ts_interposed_method_name(fd.name);
-  if (im.len() == 0) {
+  if im.len() == 0 {
     return [];
   }
   return [im, ts_call_root(im), ts_arity_root(im, fd.params.len())];
@@ -698,7 +698,7 @@ function ts_grow(mod: ast.Module, kept_keys: string[][], rs0: util.NameIndex, pe
   let keys: string[] = [];
   let waiters: i32[] = [];
   for fi in pending0 {
-    if (ts_any_held(rs, kept_keys[fi])) {
+    if ts_any_held(rs, kept_keys[fi]) {
       woken = woken.with(fi, 1);
       queue = queue.append(fi);
     } else {
@@ -710,17 +710,17 @@ function ts_grow(mod: ast.Module, kept_keys: string[][], rs0: util.NameIndex, pe
   }
   let waiting = util.name_index(keys);
   let qi = 0;
-  while (qi < queue.len()) {
+  while qi < queue.len() {
     let fd = mod.funcs[queue[qi]];
     qi += 1;
     for name in ts_widened(ts_func_names(fd, []), open, fd) {
-      if (rs.has(name)) {
+      if rs.has(name) {
         continue;
       }
       rs = util.grown(rs, name);
       let w = waiting.chain(name);
-      while (w >= 0) {
-        if (woken[waiters[w]] == 0 && keys[w] == name) {
+      while w >= 0 {
+        if woken[waiters[w]] == 0 && keys[w] == name {
           woken = woken.with(waiters[w], 1);
           queue = queue.append(waiters[w]);
         }
@@ -730,7 +730,7 @@ function ts_grow(mod: ast.Module, kept_keys: string[][], rs0: util.NameIndex, pe
   }
   let pending: i32[] = [];
   for fi in pending0 {
-    if (woken[fi] == 0) {
+    if woken[fi] == 0 {
       pending = pending.append(fi);
     }
   }
@@ -749,7 +749,7 @@ function ts_no_named(n: i32): TsNamed {
 }
 
 function ts_named_of(own m: TsNamed, mod: ast.Module, fi: i32): TsNamed {
-  if (m.done[fi]) {
+  if m.done[fi] {
     return m;
   }
   return TsNamed { done: m.done.with(fi, true), types: m.types.with(fi, ts_named_types(mod.funcs[fi])) };
@@ -758,35 +758,35 @@ function ts_named_of(own m: TsNamed, mod: ast.Module, fi: i32): TsNamed {
 struct TsReach { reaches: bool, named: TsNamed }
 
 function ts_reaches_map(mod: ast.Module, keys: string[][], rs: util.NameIndex, own named: TsNamed): TsReach {
-  if (rs.has("map_new") || rs.has(ts_free_root("map_new"))) {
+  if rs.has("map_new") || rs.has(ts_free_root("map_new")) {
     return TsReach { reaches: true, named: named };
   }
   for fi in 0..mod.funcs.len() {
-    if (ts_any_held(rs, keys[fi])) {
+    if ts_any_held(rs, keys[fi]) {
       named = ts_named_of(named, mod, fi);
-      if (ts_mentions_map(named.types[fi])) {
+      if ts_mentions_map(named.types[fi]) {
         return TsReach { reaches: true, named: named };
       }
     }
   }
   let owners: string[] = [];
   for st in mod.structs {
-    if (ts_holds_map(st)) {
+    if ts_holds_map(st) {
       let key = st.name;
-      if (st.enum_owner.len() > 0) {
+      if st.enum_owner.len() > 0 {
         key = st.enum_owner;
       }
-      if (util.index_of_str(owners, key) < 0) {
+      if util.index_of_str(owners, key) < 0 {
         owners = owners.append(key);
       }
     }
   }
-  if (owners.len() == 0) {
+  if owners.len() == 0 {
     return TsReach { reaches: false, named: named };
   }
   let found = ts_live_type_names(mod, keys, rs, named);
   for o in owners {
-    if (found.live.has(o)) {
+    if found.live.has(o) {
       return TsReach { reaches: true, named: found.named };
     }
   }
@@ -798,7 +798,7 @@ struct TsLive { live: util.NameIndex, named: TsNamed }
 function ts_live_type_names(mod: ast.Module, keys: string[][], rs: util.NameIndex, own named: TsNamed): TsLive {
   let live = util.name_index([]);
   for fi in 0..mod.funcs.len() {
-    if (ts_any_held(rs, keys[fi])) {
+    if ts_any_held(rs, keys[fi]) {
       named = ts_named_of(named, mod, fi);
       for t in named.types[fi] {
         live = ts_add_type_words(live, t);
@@ -808,30 +808,30 @@ function ts_live_type_names(mod: ast.Module, keys: string[][], rs: util.NameInde
   for st in mod.structs {
     let owner = st.enum_owner;
     let key = st.name;
-    if (owner.len() > 0) {
+    if owner.len() > 0 {
       key = owner;
     }
     let named: bool = rs.has(st.name) || rs.has(ts_free_root(st.name))
       || rs.has(owner) || rs.has(ts_free_root(owner));
-    if (named && !live.has(key)) {
+    if named && !live.has(key) {
       live = util.grown(live, key);
     }
   }
   let grew = true;
-  while (grew) {
+  while grew {
     grew = false;
     for st in mod.structs {
       let key = st.name;
-      if (st.enum_owner.len() > 0) {
+      if st.enum_owner.len() > 0 {
         key = st.enum_owner;
       }
-      if (!live.has(key)) {
+      if !live.has(key) {
         continue;
       }
       for fl in st.fields {
         let before = live.names.len();
         live = ts_add_type_words(live, fl.type_name);
-        if (live.names.len() > before) {
+        if live.names.len() > before {
           grew = true;
         }
       }
@@ -842,17 +842,17 @@ function ts_live_type_names(mod: ast.Module, keys: string[][], rs: util.NameInde
 
 function ts_add_type_words(names: util.NameIndex, t: string): util.NameIndex {
   let i = 0;
-  while (i < t.len()) {
-    if (!lexer.is_alphanumeric(t[i] as i32)) {
+  while i < t.len() {
+    if !lexer.is_alphanumeric(t[i] as i32) {
       i += 1;
       continue;
     }
     let j = i;
-    while (j < t.len() && lexer.is_alphanumeric(t[j] as i32)) {
+    while j < t.len() && lexer.is_alphanumeric(t[j] as i32) {
       j += 1;
     }
     let w = slice_unchecked(t, i, j).to_owned();
-    if (!names.has(w)) {
+    if !names.has(w) {
       names = util.grown(names, w);
     }
     i = j;
@@ -862,7 +862,7 @@ function ts_add_type_words(names: util.NameIndex, t: string): util.NameIndex {
 
 function ts_holds_map(st: ast.StructDecl): bool {
   for fl in st.fields {
-    if (util.contains(fl.type_name, "Map[")) {
+    if util.contains(fl.type_name, "Map[") {
       return true;
     }
   }
@@ -871,7 +871,7 @@ function ts_holds_map(st: ast.StructDecl): bool {
 
 function ts_mentions_map(types: string[]): bool {
   for t in types {
-    if (util.contains(t, "Map[")) {
+    if util.contains(t, "Map[") {
       return true;
     }
   }
@@ -908,7 +908,7 @@ function ts_expr_types(e: ast.Expr, own acc: string[]): string[] {
 pub function entry_roots(mod: ast.Module): string[] {
   let roots = ["main"];
   for m in mod.marks {
-    if (m.attr == "interrupt" || m.attr == "early" || m.attr == "secondary") {
+    if m.attr == "interrupt" || m.attr == "early" || m.attr == "secondary" {
       roots = roots.append(m.func_name);
     }
   }
@@ -924,7 +924,7 @@ pub function treeshake_roots(mod: ast.Module, own roots: string[]): ast.Module {
   let keep = ts_kept_mask(mod, roots);
   let kept: ast.FuncDecl[] = [];
   for ki in 0..mod.funcs.len() {
-    if (keep[ki]) {
+    if keep[ki] {
       kept = kept.append(mod.funcs[ki]);
     }
   }
@@ -937,7 +937,7 @@ pub function treeshake_roots(mod: ast.Module, own roots: string[]): ast.Module {
 pub function unreached(mod: ast.Module): bool[] {
   let roots = entry_roots(mod);
   for fd in mod.funcs {
-    if (fd.stdlib.len() == 0) {
+    if fd.stdlib.len() == 0 {
       roots = roots.append(fd.name);
     }
   }
@@ -955,7 +955,7 @@ pub function without_bodies(mod: ast.Module, drop: bool[]): ast.Module {
   let funcs: ast.FuncDecl[] = [];
   for ki in 0..mod.funcs.len() {
     let fd = mod.funcs[ki];
-    funcs = funcs.append(if (drop[ki]) { ast.FuncDecl { ...fd, body: [] } } else { fd });
+    funcs = funcs.append(if drop[ki] { ast.FuncDecl { ...fd, body: [] } } else { fd });
   }
   return ast.Module { ...mod, funcs: funcs };
 }
@@ -970,7 +970,7 @@ function ts_source_key(fd: ast.FuncDecl): string {
 pub function source_keys(mod: ast.Module, drop: bool[]): util.NameIndex {
   let keys: string[] = [];
   for ki in 0..drop.len() {
-    if (drop[ki]) {
+    if drop[ki] {
       keys = keys.append(ts_source_key(mod.funcs[ki]));
     }
   }
@@ -980,11 +980,11 @@ pub function source_keys(mod: ast.Module, drop: bool[]): util.NameIndex {
 // The name of a function of `mod` that has one of the source keys of `keys`,
 // or "".
 pub function first_at(mod: ast.Module, keys: util.NameIndex): string {
-  if (keys.names.len() == 0) {
+  if keys.names.len() == 0 {
     return "";
   }
   for fd in mod.funcs {
-    if (fd.stdlib.len() > 0 && keys.has(ts_source_key(fd))) {
+    if fd.stdlib.len() > 0 && keys.has(ts_source_key(fd)) {
       return fd.name;
     }
   }
@@ -998,9 +998,9 @@ function ts_kept_mask(mod: ast.Module, own roots: string[]): bool[] {
   }
 
   for di in 0..mod.impls.len() {
-    if (mod.impls[di].trait_name == "Drop") {
+    if mod.impls[di].trait_name == "Drop" {
       let dm = 0;
-      while (dm < mod.impls[di].method_names.len()) {
+      while dm < mod.impls[di].method_names.len() {
         refs = refs.append(ts_qualified_root(ts_impl_tag("Drop"), mod.impls[di].method_names[dm]));
         dm += 1;
       }
@@ -1008,7 +1008,7 @@ function ts_kept_mask(mod: ast.Module, own roots: string[]): bool[] {
   }
 
   for ai in 0..mod.funcs.len() {
-    if (mod.funcs[ai].async && mod.funcs[ai].import_iface.len() == 0) {
+    if mod.funcs[ai].async && mod.funcs[ai].import_iface.len() == 0 {
       refs = refs.append(mod.funcs[ai].name);
     }
   }
@@ -1021,7 +1021,7 @@ function ts_kept_mask(mod: ast.Module, own roots: string[]): bool[] {
   let keys = ts_all_kept_keys(mod);
   let grown = ts_grow(mod, keys, util.name_index(refs), pending);
   let reach = ts_reaches_map(mod, keys, grown.rs, ts_no_named(mod.funcs.len()));
-  if (reach.reaches) {
+  if reach.reaches {
     let rs0 = grown.rs;
     for root in ts_routed_map_roots() {
       rs0 = ts_with_root(rs0, root);

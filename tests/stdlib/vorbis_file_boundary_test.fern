@@ -13,16 +13,16 @@ import "vorbis_file_smoke_vectors";
 function run(input: [u8], limits: vorbisfile.Limits): Result[(), pcm.AudioError] {
   let decoder = vorbisfile.decoder(limits)?;
   let at = 0;
-  while (true) {
+  while true {
     let eof = at == input.len();
     let (next, used, event) = decoder.feed(input[at:])?;
     decoder = next;
     at += used;
     if let None = event {
-      if (eof) {
+      if eof {
         break;
       }
-      if (used == 0 && at < input.len()) {
+      if used == 0 && at < input.len() {
         return Err(pcm.Header);
       }
     }
@@ -50,7 +50,7 @@ function crc(own input: u8[], start: i32): u8[] {
   let end = next_page(input, start);
   let value = 0u32;
   for i in start..end {
-    let byte = if (i >= start + 22 && i < start + 26) { 0u32 } else { input[i] as u32 };
+    let byte = if i >= start + 22 && i < start + 26 { 0u32 } else { input[i] as u32 };
     value = value << 8u32 ^ tables.CRC[(value >> 24u32 ^ byte) as i32];
   }
   for i in 0..4 {
@@ -92,7 +92,7 @@ function prefixes(): test.TestOutcome {
     }
   }
   let at = 0;
-  while (at < encoded.len()) {
+  while at < encoded.len() {
     let end = next_page(encoded, at);
     for size in [at + 1, end - 1] {
       if let Ok(_) = run(encoded[:size], vorbisfile.default_limits()) {
@@ -165,7 +165,7 @@ function boundaries(): test.TestOutcome {
   let Ok((next, range)) = timing.advance(primed, 128) else {
     return test.fail("first PCM");
   };
-  if (empty.end != 0 || range.start != 32 || range.end != 128 || range.position != 0i64 || range.granule != 0i64) {
+  if empty.end != 0 || range.start != 32 || range.end != 128 || range.position != 0i64 || range.granule != 0i64 {
     return test.fail("initial sample boundary");
   }
   let Ok(last) = timing.page(next, 176i64, 128i64, true) else {
@@ -174,13 +174,13 @@ function boundaries(): test.TestOutcome {
   let Ok((done, final)) = timing.advance(last, 128) else {
     return test.fail("final PCM");
   };
-  if (final.start != 0 || final.end != 80 || final.position != 96i64 || final.granule != 96i64) {
+  if final.start != 0 || final.end != 80 || final.position != 96i64 || final.granule != 96i64 {
     return test.fail("final sample boundary");
   }
   let Ok(total) = timing.finish(done) else {
     return test.fail("total");
   };
-  if (total != 176i64) {
+  if total != 176i64 {
     return test.fail("trimmed length");
   }
   for granule in [95i64, 225i64, 223i64] {
@@ -204,7 +204,7 @@ function overflow(): test.TestOutcome {
   let Ok((next, range)) = timing.advance(first, 128) else {
     return test.fail("wide sample boundary");
   };
-  if (range.granule != 9223372036854775679i64 || range.end != 128) {
+  if range.granule != 9223372036854775679i64 || range.end != 128 {
     return test.fail("wide range");
   }
   if let Err(pcm.Limit) = timing.page(next, 9223372036854775807i64, 1i64, true) {} else {
@@ -216,7 +216,7 @@ function overflow(): test.TestOutcome {
   let Ok((done, output)) = timing.advance(single, 128) else {
     return test.fail("single-page PCM");
   };
-  if (output.start != 0 || output.end != 63) {
+  if output.start != 0 || output.end != 63 {
     return test.fail("single page trims the end");
   }
   let Ok(frames) = timing.finish(done) else {

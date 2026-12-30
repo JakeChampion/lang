@@ -62,11 +62,11 @@ function test_each_key_has_its_place(): test.TestOutcome {
   let wrong: string[] = [];
   let blacks = 0;
   for k in all {
-    let y = if (k.black) { keys.BLACK_HEIGHT / 2.0 } else { 0.9 };
-    if (keys.note_at(b, (k.x0 + k.x1) / 2.0, y) != k.note) {
+    let y = if k.black { keys.BLACK_HEIGHT / 2.0 } else { 0.9 };
+    if keys.note_at(b, (k.x0 + k.x1) / 2.0, y) != k.note {
       wrong = wrong.append(k.note.to_string());
     }
-    if (k.black) {
+    if k.black {
       blacks += 1;
     }
   }

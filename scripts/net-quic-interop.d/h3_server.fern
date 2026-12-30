@@ -35,10 +35,10 @@ function wait_until(deadline: Option[time.Instant]): Option[time.Instant] {
     return Some(now().add(most));
   };
   let left = at.since(now()).add(time.duration_millis(1));
-  if (left.cmp(time.duration_millis(1)) < 0) {
+  if left.cmp(time.duration_millis(1)) < 0 {
     return Some(now().add(time.duration_millis(1)));
   }
-  if (left.cmp(most) > 0) {
+  if left.cmp(most) > 0 {
     return Some(now().add(most));
   }
   return Some(now().add(left));
@@ -55,7 +55,7 @@ function served(s: Server, c: h3q.Conn): Server {
   let cur = c.events_taken();
   let answered = s.answered;
   for e in evs {
-    match (e) {
+    match e {
       h3q.Requested(id, req) => {
         cur = cur.respond(id, answer(req));
         answered += 1;
@@ -85,14 +85,14 @@ function wait_for(s: Server): Option[time.Instant] {
 }
 
 function accepted(s: Server, d: u8[], from: net.SocketAddr): Server {
-  if (d.len() < packet.MIN_INITIAL_DATAGRAM) {
+  if d.len() < packet.MIN_INITIAL_DATAGRAM {
     return s;
   }
   let Ok(h) = packet.parse(d, 0, 8) else {
     return s;
   };
   let path = from.to_string().bytes();
-  if (s.retry_key.len() > 0 && h.token.len() == 0) {
+  if s.retry_key.len() > 0 && h.token.len() == 0 {
     let _ = net.send_to(s.sock, conn.retry(s.cfg, s.retry_key, rand.bytes(conn.retry_entropy(s.cfg)), h, path, clock.now()), from);
     print("fern h3 server: retry sent");
     return s;
@@ -104,7 +104,7 @@ function accepted(s: Server, d: u8[], from: net.SocketAddr): Server {
 }
 
 function admitted(s: Server, h: packet.Header, path: u8[], from: net.SocketAddr): Result[conn.Conn, string] {
-  if (h.token.len() == 0) {
+  if h.token.len() == 0 {
     return conn.accept(s.cfg, rand.bytes(conn.server_entropy(s.cfg)), h, now(), clock.now());
   }
   let Some(odcid) = conn.validated(s.retry_key, h, path, clock.now()) else {
@@ -134,7 +134,7 @@ function drained(s: Server, buf: u8[]): Server {
 
 function sent(s: Server, c: h3q.Conn): Server {
   let cur = s;
-  if (passed(c.deadline())) {
+  if passed(c.deadline()) {
     cur = served(cur, c.tick(now()));
   }
   let Some(ticked) = cur.current else {
@@ -171,7 +171,7 @@ function bound(port: string, cert: string, key: string, retry: bool): Option[Ser
   };
   let _ = net.set_nonblocking(sock, true);
   let retry_key: u8[] = [];
-  if (retry) {
+  if retry {
     retry_key = rand.bytes(32);
   }
   return Some(Server { cfg: cfg, sock: sock, current: None, peer: None, answered: 0, retry_key: retry_key });
@@ -186,13 +186,13 @@ function main(): i32 {
   let buf = __alloc_u8(65536);
   let s = s0;
   let started = now();
-  while (now().since(started).cmp(time.duration_seconds(20)) < 0) {
+  while now().since(started).cmp(time.duration_seconds(20)) < 0 {
     let _ = async.wait_any([s.sock.fd, 1], wait_for(s));
     s = drained(s, buf);
     if let Some(c) = s.current {
       s = sent(s, c);
       if let Some(after) = s.current {
-        if (after.done()) {
+        if after.done() {
           return if_answered(s);
         }
       }
@@ -202,7 +202,7 @@ function main(): i32 {
 }
 
 function if_answered(s: Server): i32 {
-  if (s.answered > 0) {
+  if s.answered > 0 {
     return 0;
   }
   return 1;

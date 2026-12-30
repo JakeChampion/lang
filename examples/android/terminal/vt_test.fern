@@ -23,22 +23,22 @@ function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
 function sequence(head: i32, params: [i32]): string {
   let out = "";
   let marker = vt.marker_of(head);
-  if (marker != 0u8) {
+  if marker != 0u8 {
     out += utf8.encode(marker as char);
   }
   for k in 0..params.len() {
-    if (k > 0) {
-      out += if (vt.is_sub(params[k])) { ":" } else { ";" };
+    if k > 0 {
+      out += if vt.is_sub(params[k]) { ":" } else { ";" };
     }
-    if ((params[k] & vt.OMITTED) == 0) {
+    if (params[k] & vt.OMITTED) == 0 {
       out += vt.number(params[k], 0).to_string();
     }
   }
   let inter = vt.intermediates_of(head);
-  if ((inter & 0xff) != 0) {
+  if (inter & 0xff) != 0 {
     out += utf8.encode((inter & 0xff) as char);
   }
-  if (inter >> 8 != 0) {
+  if inter >> 8 != 0 {
     out += utf8.encode((inter >> 8) as char);
   }
   return out + utf8.encode(vt.final_of(head) as char);
@@ -50,25 +50,25 @@ function described(p: vt.Parser, bytes: [u8]): string {
   let out = "";
   let ops = p.ops;
   let i = 0;
-  while (i < p.nops) {
+  while i < p.nops {
     let op = ops[i];
-    if (op == vt.OP_PRINT_RUN) {
+    if op == vt.OP_PRINT_RUN {
       out += utf8.from_bytes_lossy(bytes[ops[i + 1]:ops[i + 2]]);
       i += 3;
-    } else if (op == vt.OP_PRINT) {
+    } else if op == vt.OP_PRINT {
       out += utf8.encode(ops[i + 1] as char);
       i += 2;
-    } else if (op == vt.OP_EXEC) {
+    } else if op == vt.OP_EXEC {
       out += f"<{hex.encode([ops[i + 1] as u8])}>";
       i += 2;
-    } else if (op == vt.OP_ESC) {
+    } else if op == vt.OP_ESC {
       out += f"<esc {sequence(ops[i + 1], [])}>";
       i += 2;
-    } else if (op == vt.OP_CSI) {
+    } else if op == vt.OP_CSI {
       let n = ops[i + 2];
       out += f"<csi {sequence(ops[i + 1], ops[i + 3:i + 3 + n])}>";
       i += 3 + n;
-    } else if (op == vt.OP_OSC) {
+    } else if op == vt.OP_OSC {
       out += f"<osc {utf8.from_bytes_lossy(p.text[ops[i + 1]:ops[i + 1] + ops[i + 2]])}>";
       i += 3;
     } else {
@@ -86,11 +86,11 @@ function parsed(bytes: [u8], size: i32): string {
   let p = vt.new();
   let out = "";
   let at = 0;
-  while (at < bytes.len()) {
-    let end = if (at + size < bytes.len()) { at + size } else { bytes.len() };
+  while at < bytes.len() {
+    let end = if at + size < bytes.len() { at + size } else { bytes.len() };
     let chunk = bytes[at:end];
     let from = 0;
-    while (from < chunk.len()) {
+    while from < chunk.len() {
       p = p.parse(chunk, from);
       out += described(p, chunk);
       from = p.next;
@@ -105,11 +105,11 @@ function parsed(bytes: [u8], size: i32): string {
 // a chunk of its own.
 function gives_bytes(input: [u8], want: string): test.TestOutcome {
   let whole = parsed(input, input.len() + 1);
-  if (whole != want) {
+  if whole != want {
     return test.fail(f"got {whole}, want {want}");
   }
   let single = parsed(input, 1);
-  if (single != want) {
+  if single != want {
     return test.fail(f"byte by byte: got {single}, want {want}");
   }
   return test.pass();
@@ -165,7 +165,7 @@ function test_sequences_that_are_not_correct(): test.TestOutcome {
   }
   let kept = "<csi ";
   for k in 0..vt.MAX_PARAMS {
-    kept += (if (k > 0) { ";" } else { "" }) + k.to_string();
+    kept += (if k > 0 { ";" } else { "" }) + k.to_string();
   }
   return all_of([
     // The sequence keeps its first 32 parameters.
@@ -263,7 +263,7 @@ function test_a_long_string_gives_no_action(): test.TestOutcome {
   let start = "\x1b]52;c;";
   p = p.parse(start.as_bytes(), 0);
   let total = 0;
-  while (total <= vt.MAX_STRING) {
+  while total <= vt.MAX_STRING {
     p = p.parse(block.as_bytes(), 0);
     total += block.len();
   }
@@ -295,7 +295,7 @@ function test_a_chunk_can_end_at_each_byte(): test.TestOutcome {
     let got = described(p, bytes[:cut]);
     p = p.parse(bytes[cut:], 0);
     got += described(p, bytes[cut:]);
-    if (got != want) {
+    if got != want {
       return test.fail(f"cut at {cut}: got {got}, want {want}");
     }
   }

@@ -1,7 +1,7 @@
 import "../typeinfo";
 
 function require(ok: bool, code: i32): () {
-  if (!ok) {
+  if !ok {
     exit(code);
   }
 }
@@ -19,7 +19,7 @@ function check_named(name: string): () {
   let found = 0;
   for t in spellings() {
     let prefix = "__" + t + "_";
-    if (name.starts_with(prefix)) {
+    if name.starts_with(prefix) {
       found = typeinfo.lanes_width(t);
       require(typeinfo.lane_builtin_width(name) == found, 2);
       require(prefix + typeinfo.lane_builtin_verb(name) == name, 3);

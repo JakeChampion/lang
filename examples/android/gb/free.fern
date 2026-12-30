@@ -52,5 +52,5 @@ pub function url(game: Game): string {
 // size, because it can take a long time to come.
 pub function detail(game: Game): string {
   let mb = game.bytes / 1000000;
-  return game.kind + " - " + game.maker + (if (mb >= 4) { " - " + mb.to_string() + " MB" } else { "" });
+  return game.kind + " - " + game.maker + (if mb >= 4 { " - " + mb.to_string() + " MB" } else { "" });
 }

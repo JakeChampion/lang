@@ -13,25 +13,25 @@ pub struct Descriptor {
 }
 
 function capability_profile(profile: string): string[] {
-  if (profile == "hosted-android") {
+  if profile == "hosted-android" {
     return ["log", "now", "env", "config", "args", "random", "stdin", "stdout", "fs", "fsmode", "tcp", "proc", "arena", "pollfd", "cabi", "userid", "host", "sysinfo", "cwd", "signal", "rlimit", "sched", "fsinfo", "fsnode", "fsowner", "tty", "fssync", "fsrename", "fsdir", "xattr", "syscall", "rawmem", "subprocess", "unix", "vsock", "reactor", "mmsg", "ktls", "multicast", "atomics"];
   }
-  if (profile == "hosted-linux") {
+  if profile == "hosted-linux" {
     return ["log", "now", "env", "config", "args", "random", "stdin", "stdout", "fs", "fsmode", "tcp", "proc", "arena", "pollfd", "cabi", "userid", "host", "sysinfo", "cwd", "signal", "rlimit", "sched", "fsinfo", "fsnode", "fsowner", "tty", "fssync", "fsrename", "fsdir", "xattr", "syscall", "rawmem", "subprocess", "unix", "vsock", "reactor", "uring", "mmsg", "ktls", "multicast", "atomics"];
   }
-  if (profile == "hosted-darwin") {
+  if profile == "hosted-darwin" {
     return ["log", "now", "env", "config", "args", "random", "stdin", "stdout", "fs", "fsmode", "tcp", "proc", "arena", "pollfd", "cabi", "userid", "host", "sysinfo", "cwd", "signal", "rlimit", "sched", "fsinfo", "fsnode", "fsowner", "tty", "fssync", "fsrename", "fsdir", "xattr", "syscall", "rawmem", "subprocess", "unix", "reactor", "sysctl", "multicast", "atomics"];
   }
-  if (profile == "wasi-cli") {
+  if profile == "wasi-cli" {
     return ["log", "now", "env", "config", "args", "random", "stdin", "stdout", "fs", "tcp", "host", "signal", "reactor", "pollable", "namelookup"];
   }
-  if (profile == "wasi-proxy") {
+  if profile == "wasi-proxy" {
     return ["log", "now", "config", "random", "fetch", "pollable"];
   }
-  if (profile == "kernel") {
+  if profile == "kernel" {
     return ["privileged", "arena", "mmio", "atomics"];
   }
-  if (profile == "none") {
+  if profile == "none" {
     return ["mmio", "atomics"];
   }
   let empty: string[] = [];
@@ -39,7 +39,7 @@ function capability_profile(profile: string): string[] {
 }
 
 function environment_profile(environment: string): string {
-  return match (environment) {
+  return match environment {
     "android" => "hosted-android",
     "linux" => "hosted-linux",
     "darwin" => "hosted-darwin",
@@ -54,25 +54,25 @@ function environment_profile(environment: string): string {
 // One branch for each environment's targets.
 // fern-lint: allow cyclomatic-complexity
 function target_environment(name: string): string {
-  if (name == "x86-64-linux" || name == "arm64-linux") {
+  if name == "x86-64-linux" || name == "arm64-linux" {
     return "linux";
   }
-  if (name == "arm64-android" || name == "x86-64-android") {
+  if name == "arm64-android" || name == "x86-64-android" {
     return "android";
   }
-  if (name == "arm64-darwin") {
+  if name == "arm64-darwin" {
     return "darwin";
   }
-  if (name == "wasm32-wasi") {
+  if name == "wasm32-wasi" {
     return "wasi";
   }
-  if (name == "wasm32-wasi-http") {
+  if name == "wasm32-wasi-http" {
     return "wasi-http";
   }
-  if (name == "arm64-freestanding" || name == "x86-64-freestanding") {
+  if name == "arm64-freestanding" || name == "x86-64-freestanding" {
     return "freestanding";
   }
-  if (name == "arm64-kernel" || name == "x86-64-kernel") {
+  if name == "arm64-kernel" || name == "x86-64-kernel" {
     return "kernel";
   }
   return "";
@@ -80,10 +80,10 @@ function target_environment(name: string): string {
 
 // The ISA half of a target name.
 pub function target_isa(name: string): string {
-  if (name.starts_with("x86-64-")) {
+  if name.starts_with("x86-64-") {
     return "x86-64";
   }
-  if (name.starts_with("wasm32-")) {
+  if name.starts_with("wasm32-") {
     return "wasm32";
   }
   return "arm64";
@@ -99,7 +99,7 @@ pub function targets(): string[] {
 // One arm for each target, in the shape that the parity test reads.
 // fern-lint: allow cyclomatic-complexity
 pub function description(name: string): string {
-  return match (name) {
+  return match name {
     "arm64-linux" => "ARM64 Linux ELF (AWS Graviton, Apple Silicon via container; ARMv8.2-A with the crypto extensions).",
     "arm64-darwin" => "ARM64 macOS Mach-O (native Apple Silicon Macs; no Linux container needed).",
     "arm64-android" => "ARM64 Android — Linux ELF as a static position-independent executable (ET_DYN, W^X), so it loads at an arbitrary base under Android's loader. Same syscalls / AAPCS64 as arm64-linux.",
@@ -117,13 +117,13 @@ pub function description(name: string): string {
 
 pub function handler_kinds(name: string): string[] {
   let env_name = target_environment(name);
-  if (env_name == "linux" || env_name == "darwin" || env_name == "android") {
+  if env_name == "linux" || env_name == "darwin" || env_name == "android" {
     return ["handle", "main"];
   }
-  if (env_name == "wasi") {
+  if env_name == "wasi" {
     return ["main", "handle"];
   }
-  if (env_name == "wasi-http") {
+  if env_name == "wasi-http" {
     return ["handle"];
   }
   let empty: string[] = [];
@@ -135,10 +135,10 @@ pub function handler_kinds(name: string): string[] {
 // "reset" is a reset vector. An unknown target is "process".
 pub function entry_shape(name: string): string {
   let env_name = target_environment(name);
-  if (env_name == "wasi-http" || env_name == "freestanding") {
+  if env_name == "wasi-http" || env_name == "freestanding" {
     return "exports";
   }
-  if (env_name == "kernel") {
+  if env_name == "kernel" {
     return "reset";
   }
   return "process";
@@ -147,7 +147,7 @@ pub function entry_shape(name: string): string {
 pub function for_target(name: string): Descriptor {
   let env_name = target_environment(name);
   let empty: string[] = [];
-  if (env_name.len() == 0) {
+  if env_name.len() == 0 {
     return Descriptor { name: name, isa: "", environment: "", capabilities: empty, known: false };
   }
   return Descriptor {
@@ -161,7 +161,7 @@ pub function for_target(name: string): Descriptor {
 
 pub function has_capability(target: string, capability: string): bool {
   let d = for_target(target);
-  if (!d.known) {
+  if !d.known {
     return false;
   }
   return util.has_str(d.capabilities, capability);
@@ -171,7 +171,7 @@ pub function targets_providing(capability: string): string[] {
   let out: string[] = [];
   let all = targets();
   for i in 0..all.len() {
-    if (has_capability(all[i], capability)) {
+    if has_capability(all[i], capability) {
       out = out.append(all[i]);
     }
   }
@@ -475,7 +475,7 @@ pub function core_builtin(name: string): bool {
 pub function gated_capability(name: string): string {
   let gates = gated_builtins();
   for i in 0..gates.len() {
-    if (gates[i].builtin == name) {
+    if gates[i].builtin == name {
       return gates[i].capability;
     }
   }
@@ -489,10 +489,10 @@ pub function providable(): string[] {
 }
 
 pub function provider_signature(capability: string): string {
-  if (capability == "log") {
+  if capability == "log" {
     return "(data: usize, len: i32): ()";
   }
-  if (capability == "exit") {
+  if capability == "exit" {
     return "(code: i32): ()";
   }
   return "";
@@ -504,7 +504,7 @@ pub function provider_signature(capability: string): string {
 // whose entry is not a process, because only a process can exit through its
 // kernel.
 pub function provider_used(target: string, capability: string): bool {
-  if (capability == "exit") {
+  if capability == "exit" {
     return entry_shape(target) != "process";
   }
   return !has_capability(target, capability);
@@ -514,7 +514,7 @@ pub function provider_used(target: string, capability: string): bool {
 pub function provided(mod: ast.Module): string[] {
   let out: string[] = [];
   for pv in parser.marked(mod, "provide") {
-    if (util.has_str(providable(), pv.arg) && !util.has_str(out, pv.arg)) {
+    if util.has_str(providable(), pv.arg) && !util.has_str(out, pv.arg) {
       out = out.append(pv.arg);
     }
   }
@@ -524,12 +524,12 @@ pub function provided(mod: ast.Module): string[] {
 pub function forbidden_gates(target: string, provided_caps: string[]): Gate[] {
   let out: Gate[] = [];
   let d = for_target(target);
-  if (!d.known) {
+  if !d.known {
     return out;
   }
   let gates = gated_builtins();
   for i in 0..gates.len() {
-    if (!util.has_str(d.capabilities, gates[i].capability) && !util.has_str(provided_caps, gates[i].capability)) {
+    if !util.has_str(d.capabilities, gates[i].capability) && !util.has_str(provided_caps, gates[i].capability) {
       out = out.append(gates[i]);
     }
   }
@@ -544,12 +544,13 @@ pub struct Violation {
   col: i32,
   fn_name: string,
   fn_module: string,
+  fn_index: i32,
 }
 
 pub function enforce(mod: ast.Module, target: string): Violation[] {
   let out: Violation[] = [];
   let forbidden = forbidden_gates(target, provided(mod));
-  if (forbidden.len() == 0) {
+  if forbidden.len() == 0 {
     return out;
   }
   let wanted: string[] = [];
@@ -567,7 +568,7 @@ pub function enforce(mod: ast.Module, target: string): Violation[] {
     let seen: string[] = [];
     for ci in 0..calls.len() {
       for gi in 0..forbidden.len() {
-        if (!calls[ci].method && calls[ci].name == forbidden[gi].builtin && !util.has_str(seen, calls[ci].name)) {
+        if !calls[ci].method && calls[ci].name == forbidden[gi].builtin && !util.has_str(seen, calls[ci].name) {
           seen = seen.append(calls[ci].name);
           out = out.append(Violation {
             builtin: forbidden[gi].builtin,
@@ -577,6 +578,7 @@ pub function enforce(mod: ast.Module, target: string): Violation[] {
             col: calls[ci].col,
             fn_name: util.mangled_name(fd.name),
             fn_module: util.mangled_module(fd.name),
+            fn_index: fi,
           });
         }
       }
@@ -596,15 +598,13 @@ pub function reach(mod: ast.Module): string[] {
   let found: string[] = [];
   for fi in 0..mod.funcs.len() {
     let calls: astwalk.CallSite[] = [];
-    let bi = 0;
-    while (bi < mod.funcs[fi].body.len()) {
-      calls = astwalk.collect_calls_stmt(mod.funcs[fi].body[bi], want, calls);
-      bi += 1;
+    for st in mod.funcs[fi].body {
+      calls = astwalk.collect_calls_stmt(st, want, calls);
     }
     for ci in 0..calls.len() {
-      if (!calls[ci].method) {
+      if !calls[ci].method {
         let cap = gated_capability(calls[ci].name);
-        if (cap.len() > 0 && !util.has_str(found, cap)) {
+        if cap.len() > 0 && !util.has_str(found, cap) {
           found = found.append(cap);
         }
       }
@@ -617,17 +617,17 @@ function sorted(xs: string[]): string[] {
   let out: string[] = [];
   for i in 0..xs.len() {
     let pos = 0;
-    while (pos < out.len() && util.str_less(out[pos], xs[i])) {
+    while pos < out.len() && util.str_less(out[pos], xs[i]) {
       pos += 1;
     }
     let next: string[] = [];
     let j = 0;
-    while (j < pos) {
+    while j < pos {
       next = next.append(out[j]);
       j += 1;
     }
     next = next.append(xs[i]);
-    while (j < out.len()) {
+    while j < out.len() {
       next = next.append(out[j]);
       j += 1;
     }
@@ -646,10 +646,10 @@ pub function provider_diags(mod: ast.Module): util.Diag[] {
   for pv in parser.marked(mod, "provide") {
     let msg = provider_problem(mod, pv);
     let at = util.index_of_str(seen, pv.arg);
-    if (msg.len() == 0 && at >= 0) {
+    if msg.len() == 0 && at >= 0 {
       msg = "capability `" + pv.arg + "` has two providers, \"" + util.mangled_name(seen_fn[at]) + "\" and \"" + util.mangled_name(pv.func_name) + "\"";
     }
-    if (msg.len() > 0) {
+    if msg.len() > 0 {
       out = out.append(util.violation_diag("E101", msg, util.mangled_module(pv.func_name), pv.line, pv.col));
     } else {
       seen = seen.append(pv.arg);
@@ -661,11 +661,11 @@ pub function provider_diags(mod: ast.Module): util.Diag[] {
 
 function provider_problem(mod: ast.Module, pv: ast.FuncMark): string {
   let sig = provider_signature(pv.arg);
-  if (sig.len() == 0) {
+  if sig.len() == 0 {
     return "`@provide(\"" + pv.arg + "\")`: no capability `" + pv.arg + "` takes a provider; a provider can implement `log` or `exit`";
   }
   for fd in mod.funcs {
-    if (fd.name == pv.func_name && fd.receiver_name.len() == 0 && fd.type_params.len() == 0 && fd.ret_type == "()" && provider_params(pv.arg, fd.params)) {
+    if fd.name == pv.func_name && fd.receiver_name.len() == 0 && fd.type_params.len() == 0 && fd.ret_type == "()" && provider_params(pv.arg, fd.params) {
       return "";
     }
   }
@@ -673,32 +673,32 @@ function provider_problem(mod: ast.Module, pv: ast.FuncMark): string {
 }
 
 function provider_params(capability: string, params: ast.ParamDecl[]): bool {
-  if (capability == "exit") {
+  if capability == "exit" {
     return params.len() == 1 && params[0].type_name == "i32";
   }
   return params.len() == 2 && params[0].type_name == "usize" && params[1].type_name == "i32";
 }
 
 pub function violation_diag(v: Violation): util.Diag {
-  return util.violation_diag("E066", violation_message(v), v.fn_module, v.line, v.col);
+  return util.violation_diag("E066", violation_message(v), "", v.line, v.col);
 }
 
 pub function violation_message(v: Violation): string {
   let where = "";
-  if (v.fn_module.len() > 0) {
+  if v.fn_module.len() > 0 {
     where = " (reached via \"" + v.fn_name + "\" from module \"" + v.fn_module + "\")";
   }
   let providers = targets_providing(v.capability);
   let list = "";
   for i in 0..providers.len() {
-    if (i > 0) {
+    if i > 0 {
       list += " ";
     }
     list += providers[i];
   }
   let msg: string = "target \"" + v.target + "\" does not provide `" + v.capability + "`, required by `"
     + v.builtin + "`" + where + "; targets providing it: [" + list + "]";
-  if (util.has_str(providable(), v.capability)) {
+  if util.has_str(providable(), v.capability) {
     msg = msg + "; or import a module with a `@provide(\"" + v.capability + "\")` function";
   }
   return msg;

@@ -54,7 +54,7 @@ function device(f: Fake): synth.Device {
     rate: (): f64 => f.o.rate,
     play: (on: bool): () => f.calls.set(f.calls.get().append("play " + on.to_string())),
     renewed: (): bool => {
-      if (!f.fresh.get()) {
+      if !f.fresh.get() {
         return false;
       }
       f.fresh.set(false);
@@ -84,7 +84,7 @@ function saved(s: sim.Sim[synth.Model, synth.Msg], name: string): () {
 function box_of(s: sim.Sim[synth.Model, synth.Msg], say: string): scene.Node {
   let nodes = s.shell.host.lay.nodes;
   for n in nodes {
-    if (n.say.starts_with(say)) {
+    if n.say.starts_with(say) {
       return n;
     }
   }
@@ -131,7 +131,7 @@ function voices(f: Fake, frames: i32): string {
   let x = f.o.play(frames);
   let out: string[] = [];
   for n in 0..engine.VOICES {
-    if (engine.voice_state(f.o.block, n) != engine.FREE) {
+    if engine.voice_state(f.o.block, n) != engine.FREE {
       out = out.append(engine.voice_note(f.o.block, n).to_string() + ":" + engine.voice_state(f.o.block, n).to_string());
     }
   }

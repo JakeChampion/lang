@@ -19,7 +19,7 @@ than an exception.
 
 ```fern
 function main(): i32 {
-    match (read_file("notes.txt")) {
+    match read_file("notes.txt") {
         Ok(text) => { print(text); return 0; },
         Err(_)   => { eprint("cannot read notes.txt"); return 1; }
     }
@@ -66,7 +66,7 @@ function save(path: string, body: string): Result[(), IoError] {
 }
 
 function main(): i32 {
-    match (save("out.txt", "hello\n")) {
+    match save("out.txt", "hello\n") {
         Ok(_)  => { return 0; },
         Err(_) => { eprint("write failed"); return 1; }
     }
@@ -94,7 +94,7 @@ function save_into(dir: string, name: string, body: string): Result[(), IoError]
 ```fern
 function main(): i32 {
     let level: string = "info";
-    match (env("LOG_LEVEL")) {
+    match env("LOG_LEVEL") {
         Some(v) => { level = v; },
         None    => {}
     }
@@ -313,10 +313,10 @@ function main(): i32 {
 import "std/string";
 
 function main(): i32 {
-    match (read_dir(".")) {
+    match read_dir(".") {
         Ok(names) => {
             for name in names {
-                if (name.ends_with(".fern")) { print(name); }
+                if name.ends_with(".fern") { print(name); }
             }
             return 0;
         },
@@ -395,7 +395,7 @@ rather than at runtime.
 ```fern
 function main(): i32 {
     let r = subprocess("git", ["rev-parse", "--short", "HEAD"], "");
-    if (r.exit_code != 0) {
+    if r.exit_code != 0 {
         eprint(r.stderr);
         return r.exit_code;
     }
@@ -415,9 +415,9 @@ host through `std/dns`:
 import "std/fetch";
 
 function main(): i32 {
-    match (fetch.send(fetch.get("http://example.com/"))) {
+    match fetch.send(fetch.get("http://example.com/")) {
         Ok(resp) => {
-            match (resp.body_text()) {
+            match resp.body_text() {
                 Ok(text) => { print(text); },
                 Err(_) => { print("body is not valid UTF-8"); },
             }
@@ -454,7 +454,7 @@ import "std/serve";
 import "std/platform";
 
 function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
-    if (req.path == "/health") {
+    if req.path == "/health" {
         return http.ok("ok");
     }
     return http.not_found();

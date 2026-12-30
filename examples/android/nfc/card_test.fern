@@ -17,7 +17,7 @@ function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
 }
 
 function bytes(digits: string): u8[] {
-  return match (hex.decode(digits)) {
+  return match hex.decode(digits) {
     Ok(b) => b,
     Err(_) => [],
   };
@@ -41,7 +41,7 @@ function answers(c: card.Card, commands: string[]): string {
   for k in 0..commands.len() {
     let turn = now.step(bytes(commands[k]));
     now = turn.0;
-    out += (if (k > 0) { " " } else { "" }) + hex.encode(turn.1);
+    out += (if k > 0 { " " } else { "" }) + hex.encode(turn.1);
   }
   return out + f" | {now.points}";
 }
@@ -113,7 +113,7 @@ function test_other_commands(): test.TestOutcome {
 }
 
 function stage_text(r: card.CardReader): string {
-  return match (r.stage) {
+  return match r.stage {
     Selection => "selection",
     Number => "number",
     Points => "points",
@@ -131,7 +131,7 @@ function conversation(add: i32, c: card.Card): string {
   let command = Some(start.1);
   let now = c;
   let log = "";
-  while (true) {
+  while true {
     let Some(bytes) = command else {
       break;
     };
@@ -154,7 +154,7 @@ function reader_after(add: i32, answers: string[]): string {
   for answer in answers {
     let next = r.step(bytes(answer));
     r = next.0;
-    if (next.1.is_some()) {
+    if next.1.is_some() {
       sent += 1;
     }
   }
@@ -223,14 +223,14 @@ const COMMANDS: string[] = [
 
 // The rule that one step from `before` to `after` breaks, if it breaks one.
 function broken_rule(before: card.Card, after: card.Card, answer: [u8]): Option[string] {
-  if (answer.len() < 2) {
+  if answer.len() < 2 {
     return Some("gets an answer with no status");
   }
-  if (after.points < before.points || after.points > card.MAX_POINTS || after.number != before.number) {
+  if after.points < before.points || after.points > card.MAX_POINTS || after.number != before.number {
     return Some(f"changes the card from {before.points} to {after.points}");
   }
   let ok = answer[answer.len() - 2] == 0x90 && answer[answer.len() - 1] == 0x00;
-  if (after.points != before.points && !(ok && before.selected)) {
+  if after.points != before.points && !(ok && before.selected) {
     return Some("adds points with no selection or with an error");
   }
   return None;
@@ -251,7 +251,7 @@ function test_random_commands(): test.TestOutcome {
     let (s4, value) = rand.rng_below(s3, 256);
     let (s5, leaves) = rand.rng_below(s4, 50);
     state = s5;
-    if (change == 0) {
+    if change == 0 {
       command = command.with(at, value as u8);
     }
     let before = c;
@@ -260,14 +260,14 @@ function test_random_commands(): test.TestOutcome {
     if let Some(broken) = broken_rule(before, c, turn.1) {
       return test.fail(hex.encode(command) + " " + broken);
     }
-    if (c.points != before.points) {
+    if c.points != before.points {
       added += 1;
     }
-    if (leaves == 0) {
+    if leaves == 0 {
       c = c.deactivated();
     }
     // A full card adds no more points, so the test starts a new one.
-    if (c.points > card.MAX_POINTS - 70000) {
+    if c.points > card.MAX_POINTS - 70000 {
       c = fresh(0);
     }
   }

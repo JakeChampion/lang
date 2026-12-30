@@ -4,7 +4,7 @@ import "../ssa";
 import "std/string";
 
 function require(ok: bool, code: i32): () {
-  if (!ok) {
+  if !ok {
     exit(code);
   }
 }
@@ -13,7 +13,7 @@ function check(text: string, arch: string, f: ssa.SFunc, expected: bool): () {
   let p = caller.check_body(text, arch, f);
   let rows = caller.check_lines(text.split("\n"), arch, f);
   require(rows.ok == p.ok && rows.function_name == p.function_name && rows.message == p.message, 188);
-  if (p.ok != expected) {
+  if p.ok != expected {
     print(text);
     print(p.message);
     exit(180);
@@ -32,7 +32,7 @@ function change(text: string, old: string, replacement: string): string {
 }
 
 function paths(text: string, arch: string, f: ssa.SFunc): () {
-  let jump = if (arch == "arm64") { "    b " } else { "    jmp " };
+  let jump = if arch == "arm64" { "    b " } else { "    jmp " };
   let reg = "__fn_" + f.name + ".r:\n";
   let prefix = jump + ".Lpath_first\n.Lpath_back:\n" + jump + ".Lpath_body\n.Lpath_first:\n" + jump + ".Lpath_back\n.Lpath_body:\n";
   check(change(text, reg, reg + prefix), arch, f, true);
@@ -42,13 +42,13 @@ function paths(text: string, arch: string, f: ssa.SFunc): () {
 }
 
 function indexed_paths(text: string, arch: string, f: ssa.SFunc): () {
-  let jump = if (arch == "arm64") { "    b " } else { "    jmp " };
+  let jump = if arch == "arm64" { "    b " } else { "    jmp " };
   let reg = "__fn_" + f.name + ".r:\n";
   let prefix = jump + ".Lindexed0\n";
   let i = 65;
-  while (i > 0) {
+  while i > 0 {
     i -= 1;
-    let target = if (i == 64) { ".Lindexed_end" } else { ".Lindexed" + (i + 1).to_string() };
+    let target = if i == 64 { ".Lindexed_end" } else { ".Lindexed" + (i + 1).to_string() };
     prefix = prefix + ".Lindexed" + i.to_string() + ":\n" + jump + target + "\n";
   }
   let good = change(text, reg, reg + prefix + ".Lindexed_end:\n");
@@ -65,7 +65,7 @@ pub function run(row: ssaprepare.Emitted, aligned: bool): () {
   let arch = row.context.architecture;
   let arm = arch == "arm64";
   check(text, arch, f, !aligned);
-  if (aligned) {
+  if aligned {
     return;
   }
   paths(text, arch, f);
@@ -83,14 +83,14 @@ pub function run(row: ssaprepare.Emitted, aligned: bool): () {
   check(text, arch, ssa.SFunc { ...f, name: "other" }, false);
   check(change(text, "__fn_" + f.name, "__fn_renamed"), arch, ssa.SFunc { ...f, name: "renamed" }, true);
   check(text + ".set __fn_alias, __fn_" + f.name + "\n", arch, f, false);
-  check(text + ".Lunreachable:\n    " + (if (arm) { "bl opaque" } else { "call opaque" }) + "\n", arch, f, false);
+  check(text + ".Lunreachable:\n    " + (if arm { "bl opaque" } else { "call opaque" }) + "\n", arch, f, false);
   check(text + "__fn_" + f.name + ":\n", arch, f, false);
   check(change(text, "    ret\n", ""), arch, f, false);
-  let load = if (arm) { "    ldr x0, [sp, #0]\n" } else { "    movq 8(%rsp), %rax\n" };
+  let load = if arm { "    ldr x0, [sp, #0]\n" } else { "    movq 8(%rsp), %rax\n" };
   check(change(text, load, ""), arch, f, false);
-  check(change(text, load, if (arm) { "    ldr x0, [sp, #8]\n" } else { "    movq 16(%rsp), %rax\n" }), arch, f, false);
-  check(change(text, "__fn_" + f.name + ".r:", "__fn_" + f.name + ".r:\n    " + (if (arm) { "mov x0, #0" } else { "movq $0, %rax" })), arch, f, false);
-  if (arm) {
+  check(change(text, load, if arm { "    ldr x0, [sp, #8]\n" } else { "    movq 16(%rsp), %rax\n" }), arch, f, false);
+  check(change(text, "__fn_" + f.name + ".r:", "__fn_" + f.name + ".r:\n    " + (if arm { "mov x0, #0" } else { "movq $0, %rax" })), arch, f, false);
+  if arm {
     let wrong = ".Lwrong_carry_" + f.name;
     check(change(text, load, load + "    tst x0, #1\n    b.lo " + wrong + "\n") + wrong + ":\n    mov x0, #0\n    ret\n", arch, f, false);
     let right = ".Lright_carry_" + f.name;
@@ -111,15 +111,15 @@ pub function run(row: ssaprepare.Emitted, aligned: bool): () {
     check(change(text, load, load + "    testb $1, %al\n    jb " + wrong + "\n") + wrong + ":\n    movq $0, %rax\n    ret\n", arch, f, true);
     check(change(text, "    ret\n", "    movq $0, %r12\n    ret\n"), arch, f, false);
   }
-  if (f.blocks.len() == 3) {
+  if f.blocks.len() == 3 {
     successors(text, arch, f);
   }
 }
 
 function successors(text: string, arch: string, f: ssa.SFunc): () {
   let arm = arch == "arm64";
-  let seven = if (arm) { "mov x0, #7" } else { "movl $7, %eax" };
-  let nine = if (arm) { "mov x0, #9" } else { "movl $9, %eax" };
+  let seven = if arm { "mov x0, #7" } else { "movl $7, %eax" };
+  let nine = if arm { "mov x0, #9" } else { "movl $9, %eax" };
   check(change(text, seven, nine), arch, f, false);
   let entry = f.blocks[0];
   require(entry.id == f.entry, 183);
@@ -128,15 +128,15 @@ function successors(text: string, arch: string, f: ssa.SFunc): () {
   check(text, arch, ssa.SFunc { ...f, blocks: [f.blocks[2], f.blocks[0], f.blocks[1]] }, true);
   let changed = f.blocks;
   let i = 1;
-  while (i < changed.len()) {
+  while i < changed.len() {
     let child = changed[i];
     let op = child.insts[0];
-    changed = changed.with(i, ssa.SBlock { ...child, insts: [ssa.SInst { ...op, imm: if (op.imm == 7) { 9 } else { 7 } }] });
+    changed = changed.with(i, ssa.SBlock { ...child, insts: [ssa.SInst { ...op, imm: if op.imm == 7 { 9 } else { 7 } }] });
     i += 1;
   }
   let swapped = change(change(change(text, seven, "TEMP_CONSTANT"), nine, seven), "TEMP_CONSTANT", nine);
   check(swapped, arch, ssa.SFunc { ...f, blocks: changed }, true);
-  let branch = if (arm) { "    b.ne .Lssa_" + f.name + "_2" } else { "    jne .Lssa_" + f.name + "_2" };
-  let inverse = if (arm) { "    b.eq .Lssa_" + f.name + "_2" } else { "    je .Lssa_" + f.name + "_2" };
-  check(if (text.contains(branch)) { change(text, branch, inverse) } else { change(text, inverse, branch) }, arch, f, false);
+  let branch = if arm { "    b.ne .Lssa_" + f.name + "_2" } else { "    jne .Lssa_" + f.name + "_2" };
+  let inverse = if arm { "    b.eq .Lssa_" + f.name + "_2" } else { "    je .Lssa_" + f.name + "_2" };
+  check(if text.contains(branch) { change(text, branch, inverse) } else { change(text, inverse, branch) }, arch, f, false);
 }

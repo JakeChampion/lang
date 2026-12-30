@@ -29,7 +29,7 @@ func TestRetiredCollectionSpellingsMatchCompiler(t *testing.T) {
 		t.Fatal("retired_collection_spelling has no closing brace")
 	}
 	body = body[:end]
-	arm := regexp.MustCompile(`if \(ns == "([A-Za-z]+)" && ([^{]+)\) \{\n\s*return "([a-z_]+)";\n\s*\}`)
+	arm := regexp.MustCompile(`if ns == "([A-Za-z]+)" && ([^{]+) \{\n\s*return "([a-z_]+)";\n\s*\}`)
 	method := regexp.MustCompile(`^method == "([a-z_]+)"$`)
 	got := map[string]string{}
 	arms := arm.FindAllStringSubmatch(body, -1)
@@ -50,7 +50,7 @@ func TestRetiredCollectionSpellingsMatchCompiler(t *testing.T) {
 	if len(arms) == 0 {
 		t.Fatal("retired_collection_spelling has no `if (ns == ...) { return ...; }` arm")
 	}
-	if n := strings.Count(body, "if (ns =="); n != len(arms) {
+	if n := strings.Count(body, "if ns =="); n != len(arms) {
 		t.Fatalf("retired_collection_spelling has %d tests of the namespace, but this test reads %d arms", n, len(arms))
 	}
 	if !maps.Equal(got, retiredCollectionSpellings) {

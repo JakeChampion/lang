@@ -5,15 +5,15 @@ import "./out";
 
 pub function render(t: nodes.Tree, o: markdown.Options): u8[] {
   let width = o.width;
-  if (o.hardbreaks) {
+  if o.hardbreaks {
     width = 0;
   }
   let r = out.new(out.COMMONMARK, o, width);
   let s = nodes.Step { node: 0, exit: false };
-  while (s.node != nodes.NONE) {
+  while s.node != nodes.NONE {
     let (r2, skip) = node(r, t, s.node, !s.exit);
     r = r2;
-    if (skip) {
+    if skip {
       s = nodes.Step { node: s.node, exit: true };
     }
     s = t.step(s);
@@ -29,10 +29,10 @@ function tight(t: nodes.Tree, list: i32): bool {
 // the end of a list takes that of the item that holds it.
 function tight_item(r: out.R, t: nodes.Tree, x: i32, k: i32, entering: bool): out.R {
   let p = t.parent(x);
-  if (entering && p != nodes.NONE && t.kind(p) == nodes.ITEM) {
+  if entering && p != nodes.NONE && t.kind(p) == nodes.ITEM {
     return out.R { ...r, in_tight_list_item: tight(t, t.parent(p)) };
   }
-  if (!entering && k == nodes.LIST) {
+  if !entering && k == nodes.LIST {
     return out.R { ...r, in_tight_list_item: p != nodes.NONE && t.kind(p) == nodes.ITEM && tight(t, t.parent(p)) };
   }
   return r;
@@ -43,10 +43,10 @@ function tight_item(r: out.R, t: nodes.Tree, x: i32, k: i32, entering: bool): ou
 function node(r0: out.R, t: nodes.Tree, x: i32, entering: bool): (out.R, bool) {
   let k = t.kind(x);
   let r = tight_item(r0, t, x, k, entering);
-  if (k == nodes.QUOTE || k == nodes.LIST || k == nodes.ITEM || k == nodes.HEADING) {
+  if k == nodes.QUOTE || k == nodes.LIST || k == nodes.ITEM || k == nodes.HEADING {
     return (container(r, t, x, k, entering), false);
   }
-  if (k <= nodes.RULE) {
+  if k <= nodes.RULE {
     return (leaf_block(r, t, x, k, entering), false);
   }
   return inline(r, t, x, k, entering);
@@ -54,20 +54,20 @@ function node(r0: out.R, t: nodes.Tree, x: i32, entering: bool): (out.R, bool) {
 
 // A block quote, a list, a list item or a heading.
 function container(r: out.R, t: nodes.Tree, x: i32, k: i32, entering: bool): out.R {
-  if (k == nodes.ITEM) {
+  if k == nodes.ITEM {
     return item(r, t, x, entering);
   }
-  if (k == nodes.HEADING) {
+  if k == nodes.HEADING {
     return heading(r, t.value(x), entering);
   }
-  if (k == nodes.LIST) {
+  if k == nodes.LIST {
     let n = t.next(x);
-    if (!entering && n != nodes.NONE && t.kind(n) == nodes.LIST) {
+    if !entering && n != nodes.NONE && t.kind(n) == nodes.LIST {
       return r.cr().lit("<!-- end list -->").blankline();
     }
     return r;
   }
-  if (entering) {
+  if entering {
     let q = r.lit("> ");
     return out.R { ...q, begin_content: true, prefix: q.prefix + "> " };
   }
@@ -76,7 +76,7 @@ function container(r: out.R, t: nodes.Tree, x: i32, k: i32, entering: bool): out
 
 // An ATX heading. Its text has no line breaks.
 function heading(r0: out.R, level: i32, entering: bool): out.R {
-  if (!entering) {
+  if !entering {
     return out.R { ...r0, no_linebreaks: false }.blankline();
   }
   let r = r0;
@@ -88,16 +88,16 @@ function heading(r0: out.R, level: i32, entering: bool): out.R {
 }
 
 function leaf_block(r: out.R, t: nodes.Tree, x: i32, k: i32, entering: bool): out.R {
-  if (k == nodes.CODE_BLOCK) {
+  if k == nodes.CODE_BLOCK {
     return code_block(r, t, x);
   }
-  if (k == nodes.HTML_BLOCK) {
+  if k == nodes.HTML_BLOCK {
     return r.blankline().out(t.lit(x), false, out.LITERAL).blankline();
   }
-  if (k == nodes.RULE) {
+  if k == nodes.RULE {
     return r.blankline().lit("-----").blankline();
   }
-  if (k == nodes.PARAGRAPH && !entering) {
+  if k == nodes.PARAGRAPH && !entering {
     return r.blankline();
   }
   return r;
@@ -108,19 +108,19 @@ function allow_wrap(r: out.R): bool {
 }
 
 function inline(r: out.R, t: nodes.Tree, x: i32, k: i32, entering: bool): (out.R, bool) {
-  if (k == nodes.STRONG) {
+  if k == nodes.STRONG {
     return (r.lit("**"), false);
   }
-  if (k == nodes.EMPH) {
+  if k == nodes.EMPH {
     // Emphasis that is the only child of emphasis uses `_`, because `**`
     // is strong emphasis.
     let p = t.parent(x);
-    if (t.kind(p) == nodes.EMPH && t.next(x) == nodes.NONE && t.prev(x) == nodes.NONE) {
+    if t.kind(p) == nodes.EMPH && t.next(x) == nodes.NONE && t.prev(x) == nodes.NONE {
       return (r.lit("_"), false);
     }
     return (r.lit("*"), false);
   }
-  if (k == nodes.LINK || k == nodes.IMAGE) {
+  if k == nodes.LINK || k == nodes.IMAGE {
     return link(r, t, x, k, entering);
   }
   return (leaf_inline(r, t, x, k), false);
@@ -128,13 +128,13 @@ function inline(r: out.R, t: nodes.Tree, x: i32, k: i32, entering: bool): (out.R
 
 // Text, a line break, a code span or raw HTML.
 function leaf_inline(r: out.R, t: nodes.Tree, x: i32, k: i32): out.R {
-  if (k == nodes.TEXT) {
+  if k == nodes.TEXT {
     return r.out(t.lit(x), allow_wrap(r), out.NORMAL);
   }
-  if (k == nodes.LINEBREAK || k == nodes.SOFTBREAK) {
+  if k == nodes.LINEBREAK || k == nodes.SOFTBREAK {
     return line_break(r, k == nodes.LINEBREAK);
   }
-  if (k == nodes.CODE) {
+  if k == nodes.CODE {
     return code(r, t.lit(x));
   }
   return r.out(t.lit(x), false, out.LITERAL);
@@ -145,10 +145,10 @@ function leaf_inline(r: out.R, t: nodes.Tree, x: i32, k: i32): out.R {
 // is a line feed. A soft line break is a line feed, or a space where a line
 // can wrap.
 function line_break(r: out.R, hard: bool): out.R {
-  if (hard != r.o.hardbreaks) {
+  if hard != r.o.hardbreaks {
     return r.lit("  ").cr();
   }
-  if (hard || !r.no_linebreaks && r.width == 0 && !r.o.nobreaks) {
+  if hard || !r.no_linebreaks && r.width == 0 && !r.o.nobreaks {
     return r.cr();
   }
   return r.out(" ".as_bytes(), allow_wrap(r), out.LITERAL);
@@ -157,20 +157,20 @@ function line_break(r: out.R, hard: bool): out.R {
 // A link or an image. An autolink is written as one, and the walk skips its
 // text.
 function link(r: out.R, t: nodes.Tree, x: i32, k: i32, entering: bool): (out.R, bool) {
-  if (k == nodes.LINK && is_autolink(t, x)) {
-    if (!entering) {
+  if k == nodes.LINK && is_autolink(t, x) {
+    if !entering {
       return (r, false);
     }
     let url = t.lit(x);
-    if (is_mailto(url)) {
+    if is_mailto(url) {
       url = url[7:url.len()];
     }
     return (r.lit("<").out(url, false, out.LITERAL).lit(">"), true);
   }
-  if (entering && k == nodes.LINK) {
+  if entering && k == nodes.LINK {
     return (r.lit("["), false);
   }
-  if (entering) {
+  if entering {
     return (r.lit("!["), false);
   }
   return (link_end(r, t, x, k), false);
@@ -179,8 +179,8 @@ function link(r: out.R, t: nodes.Tree, x: i32, k: i32, entering: bool): (out.R, 
 function link_end(r0: out.R, t: nodes.Tree, x: i32, k: i32): out.R {
   let r = r0.lit("](").out(t.lit(x), false, out.URL);
   let title = t.extra(x);
-  if (title.len() > 0) {
-    if (k == nodes.IMAGE) {
+  if title.len() > 0 {
+    if k == nodes.IMAGE {
       r = r.out(" \"".as_bytes(), allow_wrap(r), out.LITERAL);
     } else {
       r = r.lit(" \"");
@@ -195,19 +195,19 @@ function link_end(r0: out.R, t: nodes.Tree, x: i32, k: i32): out.R {
 // `mailto:`.
 function is_autolink(t: nodes.Tree, x: i32): bool {
   let url = t.lit(x);
-  if (scheme_length(url) == 0 || t.extra(x).len() > 0) {
+  if scheme_length(url) == 0 || t.extra(x).len() > 0 {
     return false;
   }
   let first = t.first(x);
-  if (first == nodes.NONE) {
+  if first == nodes.NONE {
     return false;
   }
   let fk = t.kind(first);
-  if (fk != nodes.TEXT && fk != nodes.CODE && fk != nodes.HTML) {
+  if fk != nodes.TEXT && fk != nodes.CODE && fk != nodes.HTML {
     return false;
   }
   let bare = url;
-  if (is_mailto(url)) {
+  if is_mailto(url) {
     bare = url[7:url.len()];
   }
   return same(bare, t.lit(first));
@@ -226,14 +226,14 @@ pub function same(a: [u8], b: [u8]): bool {
 // The length of a scheme and its `:` at the start of `s`, or 0: a letter,
 // then 1 to 31 letters, digits, `.`, `+` and `-`.
 pub function scheme_length(s: [u8]): i32 {
-  if (s.len() == 0 || !is_letter(s[0] as i32)) {
+  if s.len() == 0 || !is_letter(s[0] as i32) {
     return 0;
   }
   let i = 1;
-  while (i < s.len() && i <= 32 && is_scheme_char(s[i] as i32)) {
+  while i < s.len() && i <= 32 && is_scheme_char(s[i] as i32) {
     i += 1;
   }
-  if (i < 2 || i > 32 || i >= s.len() || s[i] != b':') {
+  if i < 2 || i > 32 || i >= s.len() || s[i] != b':' {
     return 0;
   }
   return i + 1;
@@ -252,29 +252,29 @@ function is_scheme_char(c: i32): bool {
 function item(r0: out.R, t: nodes.Tree, x: i32, entering: bool): out.R {
   let list = t.parent(x);
   let marker = "  - ";
-  if (t.has(list, nodes.ORDERED)) {
+  if t.has(list, nodes.ORDERED) {
     let n = t.value(list);
     let p = t.prev(x);
-    while (p != nodes.NONE) {
+    while p != nodes.NONE {
       n += 1;
       p = t.prev(p);
     }
     marker = n.to_string() + ".";
-    if (t.has(list, nodes.PAREN)) {
+    if t.has(list, nodes.PAREN) {
       marker = n.to_string() + ")";
     }
-    if (n < 10) {
+    if n < 10 {
       marker += "  ";
     } else {
       marker += " ";
     }
   }
   let r = r0;
-  if (!entering) {
+  if !entering {
     return shorter_prefix(r, marker.len()).cr();
   }
   r = out.R { ...r.lit(marker), begin_content: true };
-  if (t.first(x) == nodes.NONE) {
+  if t.first(x) == nodes.NONE {
     return r.blankline();
   }
   let pad = "";
@@ -289,7 +289,7 @@ function item(r0: out.R, t: nodes.Tree, x: i32, entering: bool): out.R {
 // the width of its marker from the prefix.
 function shorter_prefix(r: out.R, n: i32): out.R {
   let keep = r.prefix.len() - n;
-  if (keep < 0) {
+  if keep < 0 {
     keep = 0;
   }
   return out.R { ...r, prefix: slice_unchecked(r.prefix, 0, keep).to_owned() };
@@ -301,17 +301,17 @@ function shorter_prefix(r: out.R, n: i32): out.R {
 function code_block(r0: out.R, t: nodes.Tree, x: i32): out.R {
   let r = r0;
   let p = t.parent(x);
-  if (!(t.prev(x) == nodes.NONE && p != nodes.NONE && t.kind(p) == nodes.ITEM)) {
+  if !(t.prev(x) == nodes.NONE && p != nodes.NONE && t.kind(p) == nodes.ITEM) {
     r = r.blankline();
   }
   let info = t.extra(x);
   let fence = "`";
-  if (__memchr_bytes(info, 96, 0) >= 0) {
+  if __memchr_bytes(info, 96, 0) >= 0 {
     fence = "~";
   }
   let text = t.lit(x);
   let n = longest_ticks(text) + 1;
-  if (n < 3) {
+  if n < 3 {
     n = 3;
   }
   for _ in 0..n {
@@ -328,9 +328,9 @@ function longest_ticks(s: [u8]): i32 {
   let longest = 0;
   let cur = 0;
   for i in 0..s.len() {
-    if (s[i] == b'`') {
+    if s[i] == b'`' {
       cur += 1;
-      if (cur > longest) {
+      if cur > longest {
         longest = cur;
       }
     } else {
@@ -345,17 +345,17 @@ function shortest_unused_ticks(s: [u8]): i32 {
   let used = 1;
   let cur = 0;
   for i in 0..s.len() + 1 {
-    if (i < s.len() && s[i] == b'`') {
+    if i < s.len() && s[i] == b'`' {
       cur += 1;
     } else {
-      if (cur > 0 && cur < 32) {
+      if cur > 0 && cur < 32 {
         used |= 1 << cur;
       }
       cur = 0;
     }
   }
   let n = 0;
-  while (n < 32 && (used >> n & 1) != 0) {
+  while n < 32 && (used >> n & 1) != 0 {
     n += 1;
   }
   return n;
@@ -365,14 +365,14 @@ function shortest_unused_ticks(s: [u8]): i32 {
 // starts or ends with a backtick, or has spaces at both ends and other text.
 function padded(s: [u8]): bool {
   let len = s.len();
-  if (len == 0 || s[0] == b'`' || s[len - 1] == b'`') {
+  if len == 0 || s[0] == b'`' || s[len - 1] == b'`' {
     return true;
   }
-  if (s[0] != b' ' || s[len - 1] != b' ') {
+  if s[0] != b' ' || s[len - 1] != b' ' {
     return false;
   }
   for i in 0..len {
-    if (s[i] != b' ') {
+    if s[i] != b' ' {
       return true;
     }
   }
@@ -387,11 +387,11 @@ function code(r0: out.R, s: [u8]): out.R {
   for _ in 0..n {
     r = r.lit("`");
   }
-  if (extra) {
+  if extra {
     r = r.lit(" ");
   }
   r = r.out(s, allow_wrap(r), out.LITERAL);
-  if (extra) {
+  if extra {
     r = r.lit(" ");
   }
   for _ in 0..n {

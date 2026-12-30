@@ -24,10 +24,11 @@ const (
 )
 
 // jpeg2000Vector is one case of tests/stdlib/jpeg2000_vectors.fern: the
-// data, the count of the levels that the decoder does not keep, and the size
+// name, the data, the count of the levels that the decoder does not keep, and the size
 // and the count of the planes of the image. A case with the 5/3 transform
 // also has the CRC-32 of the samples.
 type jpeg2000Vector struct {
+	name   string
 	data   []byte
 	reduce byte
 	want   string
@@ -41,15 +42,15 @@ func jpeg2000Vectors(tb testing.TB) []jpeg2000Vector {
 	}
 	var out []jpeg2000Vector
 	image := regexp.MustCompile(`^(\d+)x(\d+) (\d+)(?: (\d+))?$`)
-	for _, m := range regexp.MustCompile(`data: "([A-Za-z0-9+/=]+)", reduce: (\d), bits: \d+, signed: \w+, want: "([^"]+)"`).FindAllSubmatch(src, -1) {
-		data, err := base64.StdEncoding.DecodeString(string(m[1]))
+	for _, m := range regexp.MustCompile(`name: "([^"]+)", data: "([A-Za-z0-9+/=]+)", reduce: (\d), bits: \d+, signed: \w+, want: "([^"]+)"`).FindAllSubmatch(src, -1) {
+		data, err := base64.StdEncoding.DecodeString(string(m[2]))
 		if err != nil {
 			tb.Fatal(err)
 		}
-		v := jpeg2000Vector{data: data, reduce: m[2][0] - '0'}
+		v := jpeg2000Vector{name: string(m[1]), data: data, reduce: m[3][0] - '0'}
 		// A case of a file has more fields, and the test of the module
 		// checks them.
-		if size := image.FindSubmatch(m[3]); size != nil {
+		if size := image.FindSubmatch(m[4]); size != nil {
 			v.want = fmt.Sprintf("%s %s %s %s", size[1], size[2], size[3], size[4])
 		}
 		out = append(out, v)

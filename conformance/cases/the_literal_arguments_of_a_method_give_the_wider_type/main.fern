@@ -1,0 +1,35 @@
+import "std/i64";
+import "std/option";
+
+struct P { a: i32 }
+
+function (p: P) two[U](a: U, b: U): U {
+  return b;
+}
+
+function (p: P) made[U](a: U, f: () => U): U {
+  return f();
+}
+
+function two[U](a: U, b: U): U {
+  return b;
+}
+
+function main(): i32 {
+  let p = P { a: 1 };
+  print(p.two(7, 5000000000));
+  print(p.two(5000000000, 7));
+  print(p.two(7, 5i64) + 5000000000);
+  print(p.two(7, 5u8));
+  print(p.two(7, 2.5));
+  print(p.two([7], [5000000000])[0]);
+  print(p.two((7, 1), (5000000000, 1)).0);
+  print(p.two(Some(7), Some(5000000000)).unwrap_or(1));
+  print(p.two(p.two(7, 5000000000), 1));
+  print(p.made(7, () => 5000000000));
+  print(Some(3).map_or(7, (x: i32) => 5000000000));
+  print(two([7], [5000000000])[0]);
+  print(two((7, 1), (5000000000, 1)).0);
+  print(two(Some(7), Some(5000000000)).unwrap_or(1));
+  return 0;
+}

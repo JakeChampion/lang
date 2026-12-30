@@ -9,13 +9,13 @@ import "../semtypes";
 import "../typeinfo";
 
 function require(ok: bool, code: i32): () {
-  if (!ok) {
+  if !ok {
     exit(code);
   }
 }
 
 pub function same(a: physicalbody.Origin, b: physicalbody.Origin): bool {
-  if (a.producer != b.producer || a.symbol != b.symbol) {
+  if a.producer != b.producer || a.symbol != b.symbol {
     return false;
   }
   if let Some(x) = a.helper {
@@ -42,10 +42,10 @@ function nominal(rows: physicalbody.Origin[], ty: typeinfo.Type): () {
   let releases = 0;
   for row in rows {
     if let Some(h) = row.helper {
-      let name = if (h.children_only) { ssarc.drop_helper_name(h.ty) } else { ssarc.release_helper_name(h.ty) };
+      let name = if h.children_only { ssarc.drop_helper_name(h.ty) } else { ssarc.release_helper_name(h.ty) };
       require(row.symbol == name, 236);
-      if (semtypes.equal(h.ty, ty)) {
-        if (h.children_only) {
+      if semtypes.equal(h.ty, ty) {
+        if h.children_only {
           drops += 1;
         } else {
           releases += 1;
@@ -63,7 +63,7 @@ function runtime(source: string): () {
   let i = 0;
   for row in rows {
     require(row.producer == 7, 239);
-    if (i < lowered.declarations.len()) {
+    if i < lowered.declarations.len() {
       require(unknown(row), 240);
     }
     i += 1;
@@ -105,7 +105,7 @@ function generic(target: string): () {
   require(sub.physical_origins.producers.len() == 2, 251);
   let keys = 0;
   for origin in sub.physical_origins.extra {
-    if (origin.producer == 1) {
+    if origin.producer == 1 {
       require(unknown(origin), 252);
       keys += 1;
     }

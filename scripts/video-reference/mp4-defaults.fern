@@ -4,7 +4,7 @@ import "std/io";
 
 function main(): i32 {
   let argv = args();
-  if (argv.len() != 2) {
+  if argv.len() != 2 {
     return 1;
   }
   let Ok(input) = io.read_input_bytes(argv[1]) else {
@@ -19,7 +19,7 @@ function main(): i32 {
   let count = 0;
   for track in index.tracks {
     for p in track.packets {
-      checksum += p.offset + p.bytes as i64 + p.decode_time + p.presentation_time + p.duration as i64 + p.description as i64 + (if (p.sync) { 1i64 } else { 0i64 });
+      checksum += p.offset + p.bytes as i64 + p.decode_time + p.presentation_time + p.duration as i64 + p.description as i64 + (if p.sync { 1i64 } else { 0i64 });
       count += 1;
     }
   }

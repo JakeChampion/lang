@@ -291,7 +291,7 @@ const GL_LINK_STATUS: i32 = 35714;
 // The shader of `kind` from `source`, or 0 when it does not compile.
 function shader(kind: i32, source: string): i32 {
   let id = gl_create_shader(kind);
-  if (id == 0) {
+  if id == 0 {
     return 0;
   }
   unsafe {
@@ -305,7 +305,7 @@ function shader(kind: i32, source: string): i32 {
     let ok = __load_i32(list + 8 as usize) != 0;
     __free(list, 16);
     jni.free_buffer(text);
-    if (!ok) {
+    if !ok {
       gl_delete_shader(id);
       return 0;
     }
@@ -318,7 +318,7 @@ function shader(kind: i32, source: string): i32 {
 function program(vertex: string, fragment: string, attributes: string[]): i32 {
   let vs = shader(GL_VERTEX_SHADER, vertex);
   let fs = shader(GL_FRAGMENT_SHADER, fragment);
-  if (vs == 0 || fs == 0) {
+  if vs == 0 || fs == 0 {
     return 0;
   }
   let id = gl_create_program();
@@ -338,7 +338,7 @@ function program(vertex: string, fragment: string, attributes: string[]): i32 {
     gl_program_iv(id, GL_LINK_STATUS, out);
     let ok = __load_i32(out) != 0;
     __free(out, 8);
-    if (!ok) {
+    if !ok {
       return 0;
     }
   }
@@ -439,19 +439,19 @@ const EGL_CONTEXT_LOST: i32 = 12302;
 // 2 context.
 pub function open_context(): Option[Canvas] {
   let d = egl_display(0 as usize);
-  if (d == 0 as usize || egl_initialize(d, 0 as usize, 0 as usize) == 0) {
+  if d == 0 as usize || egl_initialize(d, 0 as usize, 0 as usize) == 0 {
     return None;
   }
   let config = choose_config(d, EGL_WINDOW_BIT | EGL_PBUFFER_BIT);
-  if (config == 0 as usize) {
+  if config == 0 as usize {
     config = choose_config(d, EGL_PBUFFER_BIT);
   }
   let ctx = context(d, config);
-  if (ctx == 0 as usize) {
+  if ctx == 0 as usize {
     return fail(d, 0 as usize, 0 as usize);
   }
   let pbuffer = pbuffer_of(d, config, 1, 1);
-  if (pbuffer == 0 as usize || egl_current(d, pbuffer, pbuffer, ctx) == 0) {
+  if pbuffer == 0 as usize || egl_current(d, pbuffer, pbuffer, ctx) == 0 {
     return fail(d, pbuffer, ctx);
   }
   return start(d, config, pbuffer, ctx);
@@ -463,7 +463,7 @@ pub function open(w: android.Window): Option[Canvas] {
     return None;
   };
   let on = c.attach(w);
-  if (!on.attached()) {
+  if !on.attached() {
     close(on);
     return None;
   }
@@ -477,7 +477,7 @@ pub function open_offscreen(width: i32, height: i32): Option[Canvas] {
     return None;
   };
   let on = c.attach_offscreen(width, height);
-  if (!on.attached()) {
+  if !on.attached() {
     close(on);
     return None;
   }
@@ -491,9 +491,9 @@ pub function (c: Canvas) attach(w: android.Window): Canvas {
   let set = c_window_set_geometry(w.ptr, 0, 0, visual_format(off.display, off.config));
   let surface = egl_create_surface(off.display, off.config, w.ptr, 0 as usize);
   let on = off.bind(surface, w.width(), w.height());
-  if (on.attached()) {
+  if on.attached() {
     let interval = egl_swap_interval(on.display, 1);
-    if (on.frame_times != 0 as usize) {
+    if on.frame_times != 0 as usize {
       let timed = egl_surface_attrib(on.display, on.surface, EGL_TIMESTAMPS_ANDROID, 1);
     }
     return Canvas { ...on, window: w.ptr };
@@ -511,7 +511,7 @@ pub function (c: Canvas) attach_offscreen(width: i32, height: i32): Canvas {
 // The canvas off its surface, with its layer freed. Its textures stay, and
 // so does each other canvas of its context.
 pub function (c: Canvas) detach(): Canvas {
-  if (!c.attached()) {
+  if !c.attached() {
     return c;
   }
   let r = egl_current(c.display, c.pbuffer, c.pbuffer, c.context);
@@ -528,13 +528,13 @@ pub function (c: Canvas) beside(): Canvas {
 
 // Sends the draws that follow to the surface of the canvas.
 pub function (c: Canvas) make_current(): Aimed {
-  if (egl_current(c.display, c.surface, c.surface, c.context) == 0) {
-    if (egl_error() == EGL_CONTEXT_LOST) {
+  if egl_current(c.display, c.surface, c.surface, c.context) == 0 {
+    if egl_error() == EGL_CONTEXT_LOST {
       return ContextLost;
     }
     return NoSurface;
   }
-  if (!c.attached()) {
+  if !c.attached() {
     return NoSurface;
   }
   c.aim();
@@ -549,10 +549,10 @@ pub function (c: Canvas) attached(): bool {
 // The canvas drawing on `surface` of `width` by `height`. It stays on its
 // pbuffer when `surface` is 0 or cannot be made current.
 function (c: Canvas) bind(surface: usize, width: i32, height: i32): Canvas {
-  if (surface == 0 as usize) {
+  if surface == 0 as usize {
     return c;
   }
-  if (egl_current(c.display, surface, surface, c.context) == 0) {
+  if egl_current(c.display, surface, surface, c.context) == 0 {
     let s = egl_destroy_surface(c.display, surface);
     let r = egl_current(c.display, c.pbuffer, c.pbuffer, c.context);
     return c;
@@ -579,11 +579,11 @@ function pbuffer_of(d: usize, config: usize, width: i32, height: i32): usize {
 // An OpenGL ES 3 context of the configuration, or an OpenGL ES 2 context on
 // a device with no OpenGL ES 3, or 0.
 function context(d: usize, config: usize): usize {
-  if (config == 0 as usize) {
+  if config == 0 as usize {
     return 0 as usize;
   }
   let ctx = context_of(d, config, 3);
-  if (ctx == 0 as usize) {
+  if ctx == 0 as usize {
     return context_of(d, config, 2);
   }
   return ctx;
@@ -614,7 +614,7 @@ function choose_config(d: usize, surface: i32): usize {
     __store_ptr(buf + 64 as usize, 0 as usize);
     __store_i32(buf + 72 as usize, 0);
     let config = 0 as usize;
-    if (egl_choose(d, buf, buf + 64 as usize, 1, buf + 72 as usize) != 0 && __load_i32(buf + 72 as usize) == 1) {
+    if egl_choose(d, buf, buf + 64 as usize, 1, buf + 72 as usize) != 0 && __load_i32(buf + 72 as usize) == 1 {
       config = __load_ptr(buf + 64 as usize);
     }
     __free(buf, 80);
@@ -635,10 +635,10 @@ function visual_format(d: usize, config: usize): i32 {
 }
 
 function fail(d: usize, surface: usize, ctx: usize): Option[Canvas] {
-  if (surface != 0 as usize) {
+  if surface != 0 as usize {
     let s = egl_destroy_surface(d, surface);
   }
-  if (ctx != 0 as usize) {
+  if ctx != 0 as usize {
     let c = egl_destroy_context(d, ctx);
   }
   let t = egl_terminate(d);
@@ -649,7 +649,7 @@ function fail(d: usize, surface: usize, ctx: usize): Option[Canvas] {
 function start(d: usize, config: usize, pbuffer: usize, ctx: usize): Option[Canvas] {
   let p = program(VERTEX_SHADER, FRAGMENT_SHADER, ["a_pos"]);
   let tp = program(TEXT_VERTEX_SHADER, TEXT_FRAGMENT_SHADER, ["a_pos", "a_uv"]);
-  if (p == 0 || tp == 0) {
+  if p == 0 || tp == 0 {
     return fail(d, pbuffer, ctx);
   }
   let text = TextPlaces { program: tp, screen: uniform(tp, "u_screen"), color: uniform(tp, "u_color"), atlas: uniform(tp, "u_atlas") };
@@ -677,7 +677,7 @@ function start(d: usize, config: usize, pbuffer: usize, ctx: usize): Option[Canv
 // The canvas for a window of `width` by `height`. It frees the layer of
 // the size before.
 pub function (c: Canvas) sized(width: i32, height: i32): Canvas {
-  if (width == c.width && height == c.height) {
+  if width == c.width && height == c.height {
     return c;
   }
   free_layer(c);
@@ -688,7 +688,7 @@ pub function (c: Canvas) sized(width: i32, height: i32): Canvas {
 
 // The canvas with a layer of its size, which it makes when it has none.
 function (c: Canvas) with_layer(): Canvas {
-  if (c.layer.id != 0) {
+  if c.layer.id != 0 {
     return c;
   }
   let tex = blank(c.width, c.height);
@@ -701,7 +701,7 @@ function (c: Canvas) with_layer(): Canvas {
   }
   gl_bind_framebuffer(GL_FRAMEBUFFER, fb);
   gl_framebuffer_texture(GL_FRAMEBUFFER, 36064, GL_TEXTURE_2D, tex.id, 0);
-  if (gl_framebuffer_status(GL_FRAMEBUFFER) != 36053) {
+  if gl_framebuffer_status(GL_FRAMEBUFFER) != 36053 {
     free(tex);
     delete_framebuffer(fb);
     tex = Texture { id: 0, width: 0, height: 0 };
@@ -722,7 +722,7 @@ function (c: Canvas) aim(): () {
 }
 
 function free_layer(c: Canvas): () {
-  if (c.framebuffer != 0) {
+  if c.framebuffer != 0 {
     delete_framebuffer(c.framebuffer);
   }
   free(c.layer);
@@ -755,13 +755,13 @@ pub function (c: Canvas) resume(): () {
 
 // Shows the frame that the canvas drew on its window.
 pub function (c: Canvas) present(): Shown {
-  if (c.window == 0 as usize) {
+  if c.window == 0 as usize {
     return NoWindow;
   }
-  if (egl_swap(c.display, c.surface) != 0) {
+  if egl_swap(c.display, c.surface) != 0 {
     return Showed;
   }
-  if (egl_error() == EGL_CONTEXT_LOST) {
+  if egl_error() == EGL_CONTEXT_LOST {
     return Lost;
   }
   return NoWindow;
@@ -787,7 +787,7 @@ const EGL_DISPLAY_PRESENT_TIME_ANDROID: i32 = 12346;
 // It is -1 when the canvas is not on a window, or the system does not tell
 // the times of frames.
 pub function (c: Canvas) next_frame(): i64 {
-  if (c.window == 0 as usize || c.frame_id == 0 as usize) {
+  if c.window == 0 as usize || c.frame_id == 0 as usize {
     return -1i64;
   }
   unsafe {
@@ -796,7 +796,7 @@ pub function (c: Canvas) next_frame(): i64 {
     let ok = __c_call3(c.frame_id, c.display, c.surface, out);
     let id = __load_i64(out);
     __free(out, 8);
-    if (ok == 0 as usize) {
+    if ok == 0 as usize {
       return -1i64;
     }
     return id;
@@ -813,10 +813,10 @@ pub struct FrameTimes { done_ns: i64, taken_ns: i64, shown_ns: i64 }
 // A time that EGL gave. EGL_TIMESTAMP_PENDING_ANDROID is -2, and
 // EGL_TIMESTAMP_INVALID_ANDROID is -1.
 function told(ns: i64): i64 {
-  if (ns == -2i64) {
+  if ns == -2i64 {
     return 0i64;
   }
-  if (ns < 0i64) {
+  if ns < 0i64 {
     return -1i64;
   }
   return ns;
@@ -826,7 +826,7 @@ function told(ns: i64): i64 {
 // knows the times of a frame some frames after the frame, and keeps them
 // for some more frames.
 pub function (c: Canvas) frame_times(frame: i64): FrameTimes {
-  if (frame < 0i64 || c.window == 0 as usize || c.frame_times == 0 as usize) {
+  if frame < 0i64 || c.window == 0 as usize || c.frame_times == 0 as usize {
     return FrameTimes { done_ns: -1i64, taken_ns: -1i64, shown_ns: -1i64 };
   }
   unsafe {
@@ -842,7 +842,7 @@ pub function (c: Canvas) frame_times(frame: i64): FrameTimes {
     let times = FrameTimes { done_ns: told(__load_i64(out)), taken_ns: told(__load_i64(out + 8 as usize)), shown_ns: told(__load_i64(out + 16 as usize)) };
     __free(names, 12);
     __free(out, 24);
-    if (ok == 0 as usize) {
+    if ok == 0 as usize {
       return FrameTimes { done_ns: -1i64, taken_ns: -1i64, shown_ns: -1i64 };
     }
     return times;
@@ -880,7 +880,7 @@ function blank(width: i32, height: i32): Texture {
 
 // A texture of the premultiplied pixels of the offscreen frame `f`.
 pub function texture(f: draw.Frame): Texture {
-  if (f.width <= 0 || f.height <= 0 || f.stride != f.width) {
+  if f.width <= 0 || f.height <= 0 || f.stride != f.width {
     return Texture { id: 0, width: 0, height: 0 };
   }
   return upload(f.bits, f.width, f.height);
@@ -906,7 +906,7 @@ function upload(pixels: usize, width: i32, height: i32): Texture {
 }
 
 pub function free(t: Texture): () {
-  if (t.id == 0) {
+  if t.id == 0 {
     return;
   }
   unsafe {
@@ -921,7 +921,7 @@ pub function free(t: Texture): () {
 // top row first. Release the frame with `draw.release`.
 pub function (c: Canvas) read(): draw.Frame {
   let f = draw.offscreen(c.width, c.height);
-  if (f.width == 0) {
+  if f.width == 0 {
     return f;
   }
   gl_finish();
@@ -959,7 +959,7 @@ pub struct Part { x: i32, y: i32, w: i32, h: i32 }
 // Draws the part `from` of `t` on the rectangle `to` of the window, with the
 // alpha `alpha` and the ramp `fade`, on the rows from clip0 up to clip1.
 pub function (c: Canvas) draw_part(t: Texture, from: Part, to: Part, alpha: f64, fade: Fade, clip0: i32, clip1: i32): () {
-  if (t.id == 0 || from.w <= 0 || from.h <= 0) {
+  if t.id == 0 || from.w <= 0 || from.h <= 0 {
     return;
   }
   let tw = t.width as f32;
@@ -973,9 +973,9 @@ const GL_TEXTURE_EXTERNAL_OES: i32 = 36197;
 // The id of the texture is 0 when the GPU has no external textures.
 pub function (c: Canvas) external(): (Canvas, Texture) {
   let on = c;
-  if (on.video.program == 0) {
+  if on.video.program == 0 {
     let p = program(VIDEO_VERTEX_SHADER, VIDEO_FRAGMENT_SHADER, ["a_pos"]);
-    if (p == 0) {
+    if p == 0 {
       return (c, Texture { id: 0, width: 0, height: 0 });
     }
     let places = VideoPlaces { program: p, screen: uniform(p, "u_screen"), dst: uniform(p, "u_dst"), matrix: uniform(p, "u_matrix"), tex: uniform(p, "u_tex") };
@@ -1005,7 +1005,7 @@ pub function (c: Canvas) external(): (Canvas, Texture) {
 // `to`. `matrix` is the 16 numbers of the transform of the producer, column
 // by column.
 pub function (c: Canvas) draw_external(t: Texture, matrix: f32[], to: Part): () {
-  if (t.id == 0 || c.video.program == 0 || matrix.len() != 16 || to.w <= 0 || to.h <= 0) {
+  if t.id == 0 || c.video.program == 0 || matrix.len() != 16 || to.w <= 0 || to.h <= 0 {
     return;
   }
   gl_scissor(0, 0, c.width, c.height);
@@ -1029,12 +1029,12 @@ pub function (c: Canvas) draw_external(t: Texture, matrix: f32[], to: Part): () 
 // The largest rectangle with the shape of `width` by `height` in the middle
 // of `box`. It is `box` when the shape has no size.
 pub function fit(width: i32, height: i32, box: Part): Part {
-  if (width <= 0 || height <= 0) {
+  if width <= 0 || height <= 0 {
     return box;
   }
   let w = box.w;
   let h = (box.w as i64 * (height as i64) / (width as i64)) as i32;
-  if (h > box.h) {
+  if h > box.h {
     h = box.h;
     w = (box.h as i64 * (width as i64) / (height as i64)) as i32;
   }
@@ -1057,7 +1057,7 @@ pub function (c: Canvas) end_layer(): () {
 // Draws the layer with its top left corner at x and y, with the alpha
 // `alpha`. The rows of the layer texture go from the bottom.
 pub function (c: Canvas) draw_layer(x: i32, y: i32, alpha: f64): () {
-  if (c.layer.id == 0) {
+  if c.layer.id == 0 {
     return;
   }
   c.quad_of(c.layer.id, Part { x: x, y: y, w: c.width, h: c.height }, 0.0 as f32, 1.0 as f32, 1.0 as f32, 0.0 as f32, alpha, no_fade(), 0, c.height);
@@ -1073,7 +1073,7 @@ function (c: Canvas) quad_of(id: i32, to: Part, u0: f32, v0: f32, u1: f32, v1: f
   let bottom = clip1.min(c.height);
   let left = c.left.max(0);
   let right = c.right.min(c.width);
-  if (bottom <= top || right <= left || alpha <= 0.0) {
+  if bottom <= top || right <= left || alpha <= 0.0 {
     return;
   }
   gl_scissor(left, c.height - bottom, right - left, bottom - top);
@@ -1125,14 +1125,14 @@ pub function free_atlas(a: Atlas): () {
 // The atlas with the coverage `cov` of w by h added, and its slot. A glyph
 // larger than a page gets a slot of no size.
 pub function (a: Atlas) add(w: i32, h: i32, cov: [u8]): (Atlas, Slot) {
-  if (w <= 0 || h <= 0 || w + 2 > a.size || h + 2 > a.size || cov.len() < w * h) {
+  if w <= 0 || h <= 0 || w + 2 > a.size || h + 2 > a.size || cov.len() < w * h {
     return (a, Slot { page: 0, x: 0, y: 0, w: 0, h: 0 });
   }
   let at = a;
-  if (at.x + w + 2 > at.size) {
+  if at.x + w + 2 > at.size {
     at = Atlas { ...at, x: 0, y: at.y + at.row, row: 0 };
   }
-  if (at.pages.len() == 0 || at.y + h + 2 > at.size) {
+  if at.pages.len() == 0 || at.y + h + 2 > at.size {
     at = Atlas { ...at, pages: at.pages.append(page(at.size)), x: 0, y: 0, row: 0 };
   }
   upload_glyph(at.pages[at.pages.len() - 1], at.x, at.y, w, h, cov);
@@ -1189,7 +1189,7 @@ pub function (c: Canvas) draw_glyphs(a: Atlas, gs: Glyph[], color: i32, alpha: f
   let bottom = clip1.min(c.height);
   let left = c.left.max(0);
   let right = c.right.min(c.width);
-  if (bottom <= top || right <= left || alpha <= 0.0 || gs.len() == 0) {
+  if bottom <= top || right <= left || alpha <= 0.0 || gs.len() == 0 {
     return;
   }
   gl_scissor(left, c.height - bottom, right - left, bottom - top);
@@ -1210,11 +1210,11 @@ pub function (c: Canvas) draw_glyphs(a: Atlas, gs: Glyph[], color: i32, alpha: f
 function (c: Canvas) glyph_page(a: Atlas, gs: Glyph[], pg: i32): () {
   let n = 0;
   for g in gs {
-    if (g.slot.page == pg && g.slot.w > 0) {
+    if g.slot.page == pg && g.slot.w > 0 {
       n += 1;
     }
   }
-  if (n == 0) {
+  if n == 0 {
     return;
   }
   let size = a.size as f32;
@@ -1222,7 +1222,7 @@ function (c: Canvas) glyph_page(a: Atlas, gs: Glyph[], pg: i32): () {
     let buf: usize = __alloc(n * 96);
     let at = 0;
     for g in gs {
-      if (g.slot.page == pg && g.slot.w > 0) {
+      if g.slot.page == pg && g.slot.w > 0 {
         let x0 = g.x as f32;
         let y0 = g.y as f32;
         let x1 = (g.x + g.slot.w) as f32;

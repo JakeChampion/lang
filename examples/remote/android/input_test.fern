@@ -6,10 +6,10 @@ import "./screen";
 // A pointer message is its kind, a button other than the primary one and
 // its position. A scroll is its distance.
 function pointer_name(p: protocol.PointerInfo): string {
-  if (p.kind == protocol.POINTER_SCROLL) {
+  if p.kind == protocol.POINTER_SCROLL {
     return "s" + p.dx.to_string() + "," + p.dy.to_string();
   }
-  let button = if (p.button == 0) { "" } else { "b" + p.button.to_string() };
+  let button = if p.button == 0 { "" } else { "b" + p.button.to_string() };
   return "p" + p.kind.to_string() + button + "@" + p.x.to_string() + "," + p.y.to_string();
 }
 
@@ -17,7 +17,7 @@ function pointer_name(p: protocol.PointerInfo): string {
 function text_name(t: [u32]): string {
   let out = "t";
   for k in 0..t.len() {
-    out += (if (k > 0) { "," } else { "" }) + t[k].to_string();
+    out += (if k > 0 { "," } else { "" }) + t[k].to_string();
   }
   return out;
 }
@@ -26,9 +26,9 @@ function text_name(t: [u32]): string {
 function names(messages: [u8[]]): string {
   let out = "";
   for m in messages {
-    out += match (protocol.decode(m)) {
+    out += match protocol.decode(m) {
       Ok(protocol.Pointer(p)) => pointer_name(p),
-      Ok(protocol.Key(k)) => "k" + (k.usage & 0xFFFF as u32).to_string() + (if (k.down) { "d" } else { "u" }) + k.modifiers.to_string(),
+      Ok(protocol.Key(k)) => "k" + (k.usage & 0xFFFF as u32).to_string() + (if k.down { "d" } else { "u" }) + k.modifiers.to_string(),
       Ok(protocol.Text(t)) => text_name(t),
       _ => "?",
     }
@@ -72,7 +72,7 @@ function test_a_drag_past_the_slop(): test.TestOutcome {
 }
 
 function drag_name(p: input.Pad): string {
-  match (p.drag()) {
+  match p.drag() {
     Some((x, y)) => {
       return "drag " + (x as i32).to_string() + "," + (y as i32).to_string() + " ";
     },
@@ -262,7 +262,7 @@ function test_a_long_text(): test.TestOutcome {
   let (_, messages) = input.pad().edit("ab".repeat(300));
   let got = "";
   for m in messages {
-    got += match (protocol.decode(m)) {
+    got += match protocol.decode(m) {
       Ok(protocol.Text(t)) => t.len().to_string() + " ",
       _ => "? ",
     };
@@ -286,7 +286,7 @@ function three(p: input.Pad, actions: [i32], moves: [f32]): (input.Pad, string) 
   let got = "";
   for k in 0..actions.len() {
     let (next, messages) = p.touch(place(), actions[k], 60.0f32 + moves[k], 45.0f32);
-    got += names(messages) + (if (next.asks_keyboard()) { "ask " } else { "" }) + "| ";
+    got += names(messages) + (if next.asks_keyboard() { "ask " } else { "" }) + "| ";
     p = next;
   }
   return (p, got);
@@ -341,7 +341,7 @@ function test_a_four_finger_tap(): test.TestOutcome {
     let (p2, _) = p1.touch(place(), 5, 60.0f32, 45.0f32);
     let (p3, _) = p2.touch(place(), 5, 60.0f32, 45.0f32);
     let (p4, _) = p3.touch(place(), 5, 60.0f32, 45.0f32);
-    let (p5, _) = p4.touch(place(), 2, if (round == 2) { 90.0f32 } else { 61.0f32 }, 45.0f32);
+    let (p5, _) = p4.touch(place(), 2, if round == 2 { 90.0f32 } else { 61.0f32 }, 45.0f32);
     let (p6, lifted) = p5.touch(place(), 6, 60.0f32, 45.0f32);
     let (p7, _) = p6.touch(place(), 1, 60.0f32, 45.0f32);
     got += names(lifted) + p7.is_trackpad().to_string() + " ";

@@ -81,7 +81,7 @@ function test_and(): test.TestOutcome {
 
 function test_ok_or(): test.TestOutcome {
   let s: Option[i32] = Some(5);
-  match (s.ok_or("missing")) {
+  match s.ok_or("missing") {
     Ok(v) => {
       return test.assert_eq(v, 5);
     },
@@ -93,7 +93,7 @@ function test_ok_or(): test.TestOutcome {
 
 function test_ok_or_else(): test.TestOutcome {
   let n: Option[i32] = None;
-  match (n.ok_or_else((): i32 => 99)) {
+  match n.ok_or_else((): i32 => 99) {
     Ok(v) => {
       return test.fail("expected Err for None");
     },
@@ -115,9 +115,9 @@ function test_zip(): test.TestOutcome {
   let a: Option[i32] = Some(1);
   let b: Option[i32] = Some(2);
   let n: Option[i32] = None;
-  match (a.zip(b)) {
+  match a.zip(b) {
     Some(p) => {
-      if (!(p.0 == 1 && p.1 == 2)) {
+      if !(p.0 == 1 && p.1 == 2) {
         return test.fail("zip pair wrong");
       }
     },
@@ -131,10 +131,10 @@ function test_zip(): test.TestOutcome {
 function test_unzip(): test.TestOutcome {
   let some: Option[(i32, string)] = Some((7, "hi"));
   let sa: (Option[i32], Option[string]) = some.unzip();
-  if (sa.0.unwrap_or(0) != 7) {
+  if sa.0.unwrap_or(0) != 7 {
     return test.fail("first");
   }
-  if (sa.1.unwrap_or("") != "hi") {
+  if sa.1.unwrap_or("") != "hi" {
     return test.fail("second");
   }
   let none: Option[(i32, string)] = None;

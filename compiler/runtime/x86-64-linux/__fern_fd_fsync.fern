@@ -1,6 +1,6 @@
 function __fern_fd_fsync(fd: i32): Result[(), IoError] {
   let rc = __syscall3(74, fd as i64, 0, 0) as i32;
-  if (rc < 0) {
+  if rc < 0 {
     return Err(__fern_io_error(-rc, ""));
   }
   return Ok(());

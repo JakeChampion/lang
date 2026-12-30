@@ -81,28 +81,28 @@ function help_text(): string {
 }
 
 function codec_for(id: i32): base.Codec {
-  if (id == opt_base64()) {
+  if id == opt_base64() {
     return base.base64();
   }
-  if (id == opt_base64url()) {
+  if id == opt_base64url() {
     return base.base64url();
   }
-  if (id == opt_base58()) {
+  if id == opt_base58() {
     return base.base58();
   }
-  if (id == opt_base32()) {
+  if id == opt_base32() {
     return base.base32();
   }
-  if (id == opt_base32hex()) {
+  if id == opt_base32hex() {
     return base.base32hex();
   }
-  if (id == opt_base16()) {
+  if id == opt_base16() {
     return base.base16();
   }
-  if (id == opt_base2msbf()) {
+  if id == opt_base2msbf() {
     return base.base2msbf();
   }
-  if (id == opt_base2lsbf()) {
+  if id == opt_base2lsbf() {
     return base.base2lsbf();
   }
   return base.z85();
@@ -132,16 +132,16 @@ pub function main(): i32 {
   let decode = false;
   let ignore = false;
   let wrap = 76 as i64;
-  while (true) {
+  while true {
     let res: (Option[gnu.OptMatch], gnu.Getopt) = g.next();
     g = res.1;
-    match (res.0) {
+    match res.0 {
       Some(m) => {
-        if (m.id == opt_decode()) {
+        if m.id == opt_decode() {
           decode = true;
-        } else if (m.id == opt_ignore()) {
+        } else if m.id == opt_ignore() {
           ignore = true;
-        } else if (m.id == opt_wrap()) {
+        } else if m.id == opt_wrap() {
           wrap = base.parse_wrap(m.value);
         } else {
           chosen = m.id;
@@ -152,15 +152,15 @@ pub function main(): i32 {
       }
     }
   }
-  if (chosen == 0) {
+  if chosen == 0 {
     gnu.die_usage("missing encoding type", 1);
   }
   let ops = g.operands();
-  if (ops.len() > 1) {
+  if ops.len() > 1 {
     gnu.die_usage("extra operand " + gnu.quote(ops[1]), 1);
   }
   let file = "";
-  if (ops.len() == 1) {
+  if ops.len() == 1 {
     file = ops[0];
   }
   base.run(codec_for(chosen), decode, ignore, wrap, ops.len() == 1, file);

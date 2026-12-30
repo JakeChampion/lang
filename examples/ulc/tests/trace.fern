@@ -7,11 +7,11 @@ import "../transform";
 
 function run(): Result[i32, string] {
   let argv = args();
-  if (argv.len() != 3) {
+  if argv.len() != 3 {
     return Err("expected raw input and trace output");
   }
   let data = read_file_bytes(argv[1]).map_err((e: IoError): string => e.message())?;
-  if (data.len() < 16) {
+  if data.len() < 16 {
     return Err("short trace header");
   }
   let n = binary.read_u32_le(data, 0).unwrap_or(0u32) as i32;
@@ -19,7 +19,7 @@ function run(): Result[i32, string] {
   let rate = binary.read_u32_le(data, 8).unwrap_or(0u32) as i32;
   let blocks = binary.read_u32_le(data, 12).unwrap_or(0u32) as i32;
   let state = encoder.create(n, channels, rate, encoder.Vbr(100.0))?;
-  if (blocks < 0 || blocks as i64 * (n as i64) * (channels as i64) * 4 + 16 != data.len() as i64) {
+  if blocks < 0 || blocks as i64 * (n as i64) * (channels as i64) * 4 + 16 != data.len() as i64 {
     return Err("invalid trace input length");
   }
   let out: u8[] = [];
@@ -49,7 +49,7 @@ function run(): Result[i32, string] {
 }
 
 function main(): i32 {
-  match (run()) {
+  match run() {
     Ok(code) => {
       return code;
     },

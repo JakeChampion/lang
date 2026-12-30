@@ -13,16 +13,16 @@ import "./ssacreditsparse" as sparse;
 import "./ssacreditbranch" as branch;
 
 function require(ok: bool, id: i32): () {
-  if (!ok) {
+  if !ok {
     exit(id);
   }
 }
 
 function body(sub: ircore.Sub, name: string): ssa.SFunc {
   for b in util.append_all(sub.bodies, sub.extra) {
-    if (b.name == name) {
+    if b.name == name {
       require(b.ok, 1);
-      let lifted = match (ssa_lift.lift_from_ir_prod(ssa_lift.kind_table(), b.name, b.n_params, b.n_locals, b.ops, false)) { Ok(l) => l, Err(message) => { eprint(message); exit(2); } };
+      let lifted = match ssa_lift.lift_from_ir_prod(ssa_lift.kind_table(), b.name, b.n_params, b.n_locals, b.ops, false) { Ok(l) => l, Err(message) => { eprint(message); exit(2); } };
       return lifted.func;
     }
   }
@@ -47,7 +47,7 @@ function source_with_assertion(assertion: string): string {
 
 function expect(p: helper.Proof, name: string, why: string): () {
   let ok = why == "proved checked-capacity consumer invocation";
-  if (p.ok != ok || p.function_name != name || p.message != why) {
+  if p.ok != ok || p.function_name != name || p.message != why {
     print(p.function_name + ": " + p.message + " expected: " + why);
     exit(91);
   }
@@ -57,7 +57,7 @@ function check(sub: ircore.Sub, f: ssa.SFunc, assertion: ssa.SFunc): helper.Proo
   let fields = [reuse.ScalarField { root: 3, offset: 0 }, reuse.ScalarField { root: 4, offset: 0 }, reuse.ScalarField { root: 5, offset: 0 }];
   let p = reuse.check_invocations(body(sub, "handoff"), [body(sub, "parent")], f, body(sub, "__sem_drop_Parent"), body(sub, "__sem_release_Parent"), "Parent", "Other", fields, [assertion]);
   let mapped = reuse.check_invocations(sparse.rename(body(sub, "handoff")), [sparse.rename(body(sub, "parent"))], sparse.rename(f), body(sub, "__sem_drop_Parent"), body(sub, "__sem_release_Parent"), "Parent", "Other", fields, [assertion]);
-  if (mapped.ok != p.ok || mapped.function_name != p.function_name || mapped.message != p.message) {
+  if mapped.ok != p.ok || mapped.function_name != p.function_name || mapped.message != p.message {
     print(mapped.function_name + ": " + mapped.message + " expected: " + p.message);
     exit(92);
   }
@@ -67,7 +67,7 @@ function check(sub: ircore.Sub, f: ssa.SFunc, assertion: ssa.SFunc): helper.Proo
 function reference_id(f: ssa.SFunc, allocation: bool): i32 {
   for b in f.blocks {
     for op in b.insts {
-      if (allocation && op.kind_tag == ssa.CALL && op.str == "__fern_alloc_reuse" || !allocation && op.kind_tag == ssa.PARAM && op.imm == 0) {
+      if allocation && op.kind_tag == ssa.CALL && op.str == "__fern_alloc_reuse" || !allocation && op.kind_tag == ssa.PARAM && op.imm == 0 {
         return op.result;
       }
     }
@@ -77,7 +77,7 @@ function reference_id(f: ssa.SFunc, allocation: bool): i32 {
 }
 
 function extra_use(op: ssa.SInst, old: i32, mode: i32, id: i32): ssa.SInst {
-  return match (mode) {
+  return match mode {
     4 => ssa.SInst { ...op, result: id },
     5 => ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.COPY, result: id, args: [old], imm: 0, str: "", counted: false },
     6 => ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.LD_AT, result: id, args: [old], imm: 0, str: "", counted: false },
@@ -93,18 +93,18 @@ function erased(op: ssa.SInst): Edit {
 }
 
 function call_edit(op: ssa.SInst, old: i32, mode: i32, count: i32): Edit {
-  if (mode == 13 && count == 0 && op.str == "__fern_rc_dec" && op.args[0] != old) {
+  if mode == 13 && count == 0 && op.str == "__fern_rc_dec" && op.args[0] != old {
     return erased(op);
   }
-  if (mode == 3 && op.str == "__fern_rc_is_unique") {
+  if mode == 3 && op.str == "__fern_rc_is_unique" {
     return Edit { op: ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CONST_INT, result: op.result, args: [], imm: 1, str: "", counted: false }, changed: true };
   }
   return Edit { op: op, changed: false };
 }
 
 function store_edit(op: ssa.SInst, old: i32, fresh: i32, mode: i32): Edit {
-  if (op.args[0] == fresh) {
-    if (mode == 10 && op.imm == ssa.tag_offset() || mode == 11 && op.imm == 8) {
+  if op.args[0] == fresh {
+    if mode == 10 && op.imm == ssa.tag_offset() || mode == 11 && op.imm == 8 {
       return erased(op);
     }
   }
@@ -112,19 +112,19 @@ function store_edit(op: ssa.SInst, old: i32, fresh: i32, mode: i32): Edit {
 }
 
 function instruction_edit(op: ssa.SInst, old: i32, fresh: i32, mode: i32, count: i32): Edit {
-  if (op.result == fresh && mode == 1) {
+  if op.result == fresh && mode == 1 {
     return Edit { op: ssa.SInst { ...op, args: [1, op.args[1]] }, changed: true };
   }
-  if (op.kind_tag == ssa.CONST_INT && op.imm == 2 && mode == 2) {
+  if op.kind_tag == ssa.CONST_INT && op.imm == 2 && mode == 2 {
     return Edit { op: ssa.SInst { ...op, imm: 3 }, changed: true };
   }
-  if (mode == 12 && op.kind_tag == ssa.SHAPE_ADDR) {
+  if mode == 12 && op.kind_tag == ssa.SHAPE_ADDR {
     return Edit { op: ssa.SInst { ...op, str: "Parent" }, changed: true };
   }
-  if (op.kind_tag == ssa.CALL) {
+  if op.kind_tag == ssa.CALL {
     return call_edit(op, old, mode, count);
   }
-  if (op.kind_tag == ssa.ST_AT) {
+  if op.kind_tag == ssa.ST_AT {
     return store_edit(op, old, fresh, mode);
   }
   return Edit { op: op, changed: false };
@@ -143,17 +143,17 @@ function mutated(f: ssa.SFunc, mode: i32): ssa.SFunc {
       let op = edit.op;
       let changed = edit.changed;
       insts = insts.append(op);
-      if (op.result == fresh && mode >= 4 && mode <= 8) {
+      if op.result == fresh && mode >= 4 && mode <= 8 {
         insts = insts.append(extra_use(op, old, mode, nvals));
         nvals += 1;
         changed = true;
       }
-      if (changed) {
+      if changed {
         count += 1;
       }
     }
     let term = b.term;
-    if (mode == 9 && term.kind_tag == ssa.RetTerm) {
+    if mode == 9 && term.kind_tag == ssa.RetTerm {
       term = ssa.STerm { ...term, value: old };
       count += 1;
     }
@@ -181,7 +181,7 @@ function unsafe_storage(name: string, unique: bool): ssa.SFunc {
   let alloc = ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CALL, result: 3, args: [0, 2], imm: 0, str: "__fern_alloc_reuse", counted: false };
   let ret = ssa.STerm { kind_tag: ssa.RetTerm, value: 3, target: 0, cond: 0, t: 0, f: 0, targets: [] };
   let entry = ssa.SBlock { id: 0, insts: [p, c, size, alloc], term: ret, preds: [] };
-  if (!unique) {
+  if !unique {
     return ssa.SFunc { name: name, nparams: 2, nvals: 4, blocks: [entry], entry: 0, takes_env: false };
   }
   let test = ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CALL, result: 4, args: [0], imm: 0, str: "__fern_rc_is_unique", counted: false };

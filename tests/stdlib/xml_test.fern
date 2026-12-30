@@ -19,7 +19,7 @@ function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
 }
 
 function or_none(found: Option[string]): string {
-  match (found) {
+  match found {
     Some(text) => {
       return text;
     },
@@ -31,7 +31,7 @@ function or_none(found: Option[string]): string {
 
 // The namespace `uri` in braces, or "" for no namespace.
 function braced(uri: string): string {
-  return if (uri == "") { "" } else { "{" + uri + "}" };
+  return if uri == "" { "" } else { "{" + uri + "}" };
 }
 
 function shown_element(d: xml.Document, n: i32): string {
@@ -49,7 +49,7 @@ function shown_element(d: xml.Document, n: i32): string {
 // The node `n` and the nodes below it as text. An element shows its
 // namespace in braces before its name.
 function shown(d: xml.Document, n: i32): string {
-  match (d.kind(n)) {
+  match d.kind(n) {
     xml.Element => {
       return shown_element(d, n);
     },
@@ -79,7 +79,7 @@ function shown(d: xml.Document, n: i32): string {
 }
 
 function read_with(doc: string, o: xml.Options): string {
-  match (xml.parse_with(doc, o)) {
+  match xml.parse_with(doc, o) {
     Ok(d) => {
       return shown(d, d.top());
     },
@@ -439,17 +439,17 @@ function test_work(): test.TestOutcome {
 // The bytes of `text` in UTF-16. `text` has only ASCII characters.
 function utf16(text: string, big: bool, mark: bool): u8[] {
   let out: u8[] = [];
-  if (mark) {
-    out = if (big) { [0xFEu8, 0xFFu8] } else { [0xFFu8, 0xFEu8] };
+  if mark {
+    out = if big { [0xFEu8, 0xFFu8] } else { [0xFFu8, 0xFEu8] };
   }
   for i in 0..text.len() {
-    out = if (big) { out.append(0u8).append(text[i]) } else { out.append(text[i]).append(0u8) };
+    out = if big { out.append(0u8).append(text[i]) } else { out.append(text[i]).append(0u8) };
   }
   return out;
 }
 
 function read_bytes(bytes: u8[]): string {
-  match (xml.parse_bytes(bytes)) {
+  match xml.parse_bytes(bytes) {
     Ok(d) => {
       return shown(d, d.top());
     },
@@ -507,20 +507,20 @@ function test_strangers(): test.TestOutcome {
 // it accepts reads to its end, and each child is after its parent.
 function check_any(input: u8[]): test.TestOutcome {
   for o in [xml.options(), xml.Options { depth: 8, namespaces: false, html_entities: true }] {
-    match (xml.parse_bytes_with(input, o)) {
+    match xml.parse_bytes_with(input, o) {
       Ok(d) => {
         let all = shown(d, d.top());
-        if (all.len() < 4 || d.root() <= 0) {
+        if all.len() < 4 || d.root() <= 0 {
           return test.fail("a document has no element: " + all);
         }
         for c in d.children(d.root()) {
-          if (c <= d.root()) {
+          if c <= d.root() {
             return test.fail("a child is before its parent");
           }
         }
       },
       Err(e) => {
-        if (e.offset < 0 || e.line < 1 || e.column < 1 || e.reason == "" || e.reason == "no error") {
+        if e.offset < 0 || e.line < 1 || e.column < 1 || e.reason == "" || e.reason == "no error" {
           return test.fail("an error has no place or no reason: " + e.message());
         }
       }

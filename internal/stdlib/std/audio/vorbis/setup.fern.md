@@ -40,12 +40,12 @@ pub struct Setup { books: codebook.Book[], floors: Floor[], residues: residue.Se
 function mapping(input: [u8], reader: bits.Reader, channels: i32, floors: i32, residues: i32): Result[(bits.Reader, Mapping), pcm.AudioError] {
   let (b1, kind) = bits.read(input, reader, 16)?;
   let (b2, submap_flag) = bits.read(input, b1, 1)?;
-  if (kind != 0u32) {
+  if kind != 0u32 {
     return Err(pcm.Header);
   }
   reader = b2;
   let count = 1;
-  if (submap_flag != 0u32) {
+  if submap_flag != 0u32 {
     let (next, value) = bits.read(input, reader, 4)?;
     reader = next;
     count = value as i32 + 1;
@@ -53,7 +53,7 @@ function mapping(input: [u8], reader: bits.Reader, channels: i32, floors: i32, r
   let (b3, coupling_flag) = bits.read(input, reader, 1)?;
   reader = b3;
   let couplings: Couple[] = [];
-  if (coupling_flag != 0u32) {
+  if coupling_flag != 0u32 {
     let (b4, steps) = bits.read(input, reader, 8)?;
     reader = b4;
     let width = types.ilog(channels - 1);
@@ -61,7 +61,7 @@ function mapping(input: [u8], reader: bits.Reader, channels: i32, floors: i32, r
       let (b5, magnitude) = bits.read(input, reader, width)?;
       let (b6, angle) = bits.read(input, b5, width)?;
       reader = b6;
-      if (magnitude == angle || magnitude >= channels as u32 || angle >= channels as u32) {
+      if magnitude == angle || magnitude >= channels as u32 || angle >= channels as u32 {
         return Err(pcm.Header);
       }
       couplings = couplings.append(Couple { magnitude: magnitude as i32, angle: angle as i32 });
@@ -69,17 +69,17 @@ function mapping(input: [u8], reader: bits.Reader, channels: i32, floors: i32, r
   }
   let (b7, reserved) = bits.read(input, reader, 2)?;
   reader = b7;
-  if (reserved != 0u32) {
+  if reserved != 0u32 {
     return Err(pcm.Header);
   }
   let multiplex: i32[] = [];
   for _ in 0..channels {
     let index = 0;
-    if (count > 1) {
+    if count > 1 {
       let (next, value) = bits.read(input, reader, 4)?;
       reader = next;
       index = value as i32;
-      if (index >= count) {
+      if index >= count {
         return Err(pcm.Header);
       }
     }
@@ -91,7 +91,7 @@ function mapping(input: [u8], reader: bits.Reader, channels: i32, floors: i32, r
     let (b9, floor) = bits.read(input, b8, 8)?;
     let (b10, residue) = bits.read(input, b9, 8)?;
     reader = b10;
-    if (floor >= floors as u32 || residue >= residues as u32) {
+    if floor >= floors as u32 || residue >= residues as u32 {
       return Err(pcm.Header);
     }
     submaps = submaps.append(Submap { floor: floor as i32, residue: residue as i32 });
@@ -119,7 +119,7 @@ function times(input: [u8], reader: bits.Reader): Result[bits.Reader, pcm.AudioE
   for _ in 0..time_count as i32 + 1 {
     let (next, kind) = bits.read(input, reader, 16)?;
     reader = next;
-    if (kind != 0u32) {
+    if kind != 0u32 {
       return Err(pcm.Header);
     }
   }
@@ -133,11 +133,11 @@ function floors(input: [u8], reader: bits.Reader, info: types.Info, books: [code
   for _ in 0..floor_count as i32 + 1 {
     let (next, kind) = bits.read(input, reader, 16)?;
     reader = next;
-    if (kind == 0u32) {
+    if kind == 0u32 {
       let (end, value) = floor0.setup(input, reader, info.small_exponent, info.large_exponent, books)?;
       reader = end;
       floors = floors.append(Zero(value));
-    } else if (kind == 1u32) {
+    } else if kind == 1u32 {
       let (end, value) = floor1.setup(input, reader, books.len())?;
       reader = end;
       floors = floors.append(One(value));
@@ -183,7 +183,7 @@ function modes(input: [u8], reader: bits.Reader, mappings: [Mapping]): Result[(b
     let (b9, transform) = bits.read(input, b8, 16)?;
     let (b10, index) = bits.read(input, b9, 8)?;
     reader = b10;
-    if (window != 0u32 || transform != 0u32 || index >= mappings.len() as u32) {
+    if window != 0u32 || transform != 0u32 || index >= mappings.len() as u32 {
       return Err(pcm.Header);
     }
     modes = modes.append(Mode { long: long != 0u32, mapping: index as i32 });
@@ -194,11 +194,11 @@ function modes(input: [u8], reader: bits.Reader, mappings: [Mapping]): Result[(b
 // Check complete-packet limits and stream invariants before setup parsing.
 // fern-lint: allow cyclomatic-complexity
 pub function read(input: [u8], info: types.Info, limits: types.Limits): Result[Setup, pcm.AudioError] {
-  if (!types.valid(limits) || input.len() > limits.max_setup_bytes) {
+  if !types.valid(limits) || input.len() > limits.max_setup_bytes {
     return Err(pcm.Limit);
   }
   pcm.check_input(input, limits.audio)?;
-  if (info.channels < 1 || info.channels > 8 || info.small_exponent < 6 || info.large_exponent < info.small_exponent || info.large_exponent > 13) {
+  if info.channels < 1 || info.channels > 8 || info.small_exponent < 6 || info.large_exponent < info.small_exponent || info.large_exponent > 13 {
     return Err(pcm.Header);
   }
   headers.signature(input, 5u8)?;
@@ -209,7 +209,7 @@ pub function read(input: [u8], info: types.Info, limits: types.Limits): Result[S
   let (b5, mappings) = mappings(input, b4, info, floors, residues)?;
   let (reader, modes) = modes(input, b5, mappings)?;
   let (_, framing) = bits.read(input, reader, 1)?;
-  if (framing != 1u32) {
+  if framing != 1u32 {
     return Err(pcm.Header);
   }
   return Ok(Setup { books: books, floors: floors, residues: residues, mappings: mappings, modes: modes });

@@ -38,9 +38,9 @@ struct Command { format: string, o: markdown.Options, files: string[], validate:
 function command(argv: string[]): Command {
   let c = Command { format: "html", o: markdown.options(), files: [], validate: false, done: false, code: 0 };
   let i = 1;
-  while (i < argv.len()) {
+  while i < argv.len() {
     let (next, last) = argument(c, argv, i);
-    if (next.done) {
+    if next.done {
       return next;
     }
     c = next;
@@ -54,16 +54,16 @@ function command(argv: string[]): Command {
 function argument(c: Command, argv: string[], i: i32): (Command, i32) {
   let a = argv[i];
   let takes_value = a == "--width" || a == "-t" || a == "--to";
-  if (takes_value && i + 1 < argv.len()) {
+  if takes_value && i + 1 < argv.len() {
     return (value(c, a, argv[i + 1]), i + 1);
   }
-  if (a == "--width") {
+  if a == "--width" {
     return (fail("--width requires an argument\n"), i);
   }
-  if (takes_value) {
+  if takes_value {
     return (fail("No argument provided for " + a + "\n"), i);
   }
-  if (a.len() > 0 && a[0] == b'-') {
+  if a.len() > 0 && a[0] == b'-' {
     return (flag(c, a), i);
   }
   return (Command { ...c, files: c.files.append(a) }, i);
@@ -72,14 +72,14 @@ function argument(c: Command, argv: string[], i: i32): (Command, i32) {
 // The command line with the option `a` and its value `v`: a width, or a
 // format.
 function value(c: Command, a: string, v: string): Command {
-  if (a == "--width") {
+  if a == "--width" {
     let (width, rest) = c_strtol(v);
-    if (rest.len() > 0) {
+    if rest.len() > 0 {
       return fail("failed parsing width '" + v + "' at '" + rest + "'\n");
     }
     return Command { ...c, o: markdown.Options { ...c.o, width: width } };
   }
-  if (!FORMATS.contains(v)) {
+  if !FORMATS.contains(v) {
     return fail("Unknown format " + v + "\n");
   }
   return Command { ...c, format: v };
@@ -88,19 +88,19 @@ function value(c: Command, a: string, v: string): Command {
 // The command line with the option `a`, which takes no argument. When `a`
 // is not an option, the usage goes to stdout and the command line fails.
 function flag(c: Command, a: string): Command {
-  if (a == "--version") {
+  if a == "--version" {
     write_out(VERSION);
     return Command { ...c, done: true };
   }
-  if (a == "--help" || a == "-h") {
+  if a == "--help" || a == "-h" {
     write_out(USAGE);
     return Command { ...c, done: true };
   }
-  if (a == "--validate-utf8") {
+  if a == "--validate-utf8" {
     return Command { ...c, validate: true };
   }
   let (o, known) = option(c.o, a);
-  if (known) {
+  if known {
     return Command { ...c, o: o };
   }
   write_out(USAGE);
@@ -110,31 +110,31 @@ function flag(c: Command, a: string): Command {
 // The options with the option `a` of the renderer, and false when `a` is
 // not one. `--safe` is the default.
 function option(o: markdown.Options, a: string): (markdown.Options, bool) {
-  if (a == "--sourcepos") {
+  if a == "--sourcepos" {
     return (markdown.Options { ...o, sourcepos: true }, true);
   }
-  if (a == "--hardbreaks") {
+  if a == "--hardbreaks" {
     return (markdown.Options { ...o, hardbreaks: true }, true);
   }
-  if (a == "--nobreaks") {
+  if a == "--nobreaks" {
     return (markdown.Options { ...o, nobreaks: true }, true);
   }
-  if (a == "--smart") {
+  if a == "--smart" {
     return (markdown.Options { ...o, smart: true }, true);
   }
-  if (a == "--autolink") {
+  if a == "--autolink" {
     return (markdown.Options { ...o, autolink: true }, true);
   }
-  if (a == "--table") {
+  if a == "--table" {
     return (markdown.Options { ...o, tables: true }, true);
   }
-  if (a == "--strikethrough") {
+  if a == "--strikethrough" {
     return (markdown.Options { ...o, strikethrough: true }, true);
   }
-  if (a == "--tasklist") {
+  if a == "--tasklist" {
     return (markdown.Options { ...o, tasklist: true }, true);
   }
-  if (a == "--unsafe") {
+  if a == "--unsafe" {
     return (markdown.Options { ...o, unsafe_html: true }, true);
   }
   return (o, a == "--safe");
@@ -155,23 +155,23 @@ function c_strtol(s: string): (i32, string) {
   let i = start;
   let v = 0i64;
   let over = false;
-  while (i < s.len() && s[i] >= b'0' && s[i] <= b'9') {
+  while i < s.len() && s[i] >= b'0' && s[i] <= b'9' {
     let digit = (s[i] - b'0') as i64;
-    if (v > (9223372036854775807i64 - digit) / 10i64) {
+    if v > (9223372036854775807i64 - digit) / 10i64 {
       over = true;
     } else {
       v = v * 10i64 + digit;
     }
     i += 1;
   }
-  if (i == start) {
+  if i == start {
     return (0, s);
   }
-  if (over && negative) {
+  if over && negative {
     v = -9223372036854775807i64 - 1i64;
-  } else if (over) {
+  } else if over {
     v = 9223372036854775807i64;
-  } else if (negative) {
+  } else if negative {
     v = -v;
   }
   return (v as i32, slice_unchecked(s, i, s.len()).to_owned());
@@ -181,10 +181,10 @@ function c_strtol(s: string): (i32, string) {
 // a minus sign.
 function c_sign(s: string): (i32, bool) {
   let i = 0;
-  while (i < s.len() && (s[i] == b' ' || s[i] >= b'\t' && s[i] <= b'\r')) {
+  while i < s.len() && (s[i] == b' ' || s[i] >= b'\t' && s[i] <= b'\r') {
     i += 1;
   }
-  if (i < s.len() && (s[i] == b'+' || s[i] == b'-')) {
+  if i < s.len() && (s[i] == b'+' || s[i] == b'-') {
     return (i + 1, s[i] == b'-');
   }
   return (i, false);
@@ -194,9 +194,9 @@ function c_sign(s: string): (i32, bool) {
 // file. With `validate`, each sequence that is not UTF-8 becomes U+FFFD, as
 // `cmark --validate-utf8` replaces it. Else the bytes stay as they are.
 function read_text(files: string[], validate: bool): Result[u8[], string] {
-  match (read_input(files)) {
+  match read_input(files) {
     Ok(b) => {
-      if (validate) {
+      if validate {
         return Ok(markdown.validated(b));
       }
       return Ok(b);
@@ -211,8 +211,8 @@ function read_text(files: string[], validate: bool): Result[u8[], string] {
 // file. As in cmark, a directory gives no bytes, and stdin gives no bytes
 // when it cannot be read.
 function read_input(files: string[]): Result[u8[], string] {
-  if (files.len() == 0) {
-    match (io.read_all_stdin_bytes()) {
+  if files.len() == 0 {
+    match io.read_all_stdin_bytes() {
       Ok(b) => {
         return Ok(b);
       },
@@ -221,20 +221,20 @@ function read_input(files: string[]): Result[u8[], string] {
       }
     }
   }
-  if (files.len() == 1) {
+  if files.len() == 1 {
     if let Ok(b) = read_file_bytes(files[0]) {
       return Ok(b);
     }
   }
   let all = buf_new(4096);
   for f in files {
-    match (read_file_bytes(f)) {
+    match read_file_bytes(f) {
       Ok(b) => {
         buf_push_bytes_range(all, b, 0, b.len());
       },
       Err(e) => {
         let text = strerror(e);
-        if (text != "Is a directory") {
+        if text != "Is a directory" {
           buf_free(all);
           return Err("Error opening file " + f + ": " + text + "\n");
         }
@@ -256,7 +256,7 @@ function write_err(s: string): () {
 
 // The text of the C library for an error.
 function strerror(e: IoError): string {
-  match (e) {
+  match e {
     NotFound(_) => {
       return "No such file or directory";
     },
@@ -274,11 +274,11 @@ function strerror(e: IoError): string {
 
 function main(): i32 {
   let c = command(args());
-  if (c.done) {
+  if c.done {
     return c.code;
   }
   let text: u8[] = [];
-  match (read_text(c.files, c.validate)) {
+  match read_text(c.files, c.validate) {
     Ok(t) => {
       text = t;
     },
@@ -288,13 +288,13 @@ function main(): i32 {
     }
   }
   let w = io_buffered.buf_writer_new(stdout(), 65536);
-  let done = if (c.format == "html") {
-    match (markdown.write(w, text, 65536, c.o)) {
+  let done = if c.format == "html" {
+    match markdown.write(w, text, 65536, c.o) {
       Ok(rest) => rest.flush(),
       Err(e) => Err(e),
     }
   } else {
-    match (render.write(w, text, c.format, c.o, 65536)) {
+    match render.write(w, text, c.format, c.o, 65536) {
       Ok(rest) => rest.flush(),
       Err(e) => Err(e),
     }

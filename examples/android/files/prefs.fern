@@ -49,11 +49,11 @@ function with_left(store: kv.Store, left: Option[files.Left]): kv.Store {
   let Some(l) = left else {
     return store;
   };
-  let out = store.set("left", l.items.len().to_string()).set("left.from", coded(l.from)).set("left.dir", coded(l.dir)).set("left.to", coded(l.to)).set("left.into", coded(l.into)).set("left.cut", if (l.cut) { "1" } else { "0" });
+  let out = store.set("left", l.items.len().to_string()).set("left.from", coded(l.from)).set("left.dir", coded(l.dir)).set("left.to", coded(l.to)).set("left.into", coded(l.into)).set("left.cut", if l.cut { "1" } else { "0" });
   for i in 0..l.items.len() {
     let at = "left." + i.to_string() + ".";
-    out = out.set(at + "name", coded(l.items[i].name)).set(at + "dir", if (l.items[i].dir) { "1" } else { "0" }).set(at + "size", l.items[i].size.to_string());
-    if (l.names.len() == l.items.len()) {
+    out = out.set(at + "name", coded(l.items[i].name)).set(at + "dir", if l.items[i].dir { "1" } else { "0" }).set(at + "size", l.items[i].size.to_string());
+    if l.names.len() == l.items.len() {
       out = out.set(at + "as", coded(l.names[i]));
     }
   }
@@ -63,7 +63,7 @@ function with_left(store: kv.Store, left: Option[files.Left]): kv.Store {
 function left_of(store: kv.Store): Option[files.Left] {
   let field = (name: string): string => base64.decode(store.get(name).unwrap_or("")).map((bytes: u8[]): string => utf8.from_bytes_lossy(bytes)).unwrap_or("");
   let count = store.get("left").unwrap_or("0").parse[i32]().unwrap_or(0).min(100000);
-  if (count < 1) {
+  if count < 1 {
     return None;
   }
   let items: smb.Entry[] = [];
@@ -71,17 +71,17 @@ function left_of(store: kv.Store): Option[files.Left] {
   for i in 0..count {
     let at = "left." + i.to_string() + ".";
     items = items.append(smb.Entry { name: field(at + "name"), dir: store.get(at + "dir").unwrap_or("0") == "1", size: store.get(at + "size").unwrap_or("0").parse[i64]().unwrap_or(0i64), modified: 0i64 });
-    if (store.get(at + "as").is_some()) {
+    if store.get(at + "as").is_some() {
       names = names.append(field(at + "as"));
     }
   }
-  return Some(files.Left { from: field("left.from"), dir: field("left.dir"), items: items, names: if (names.len() == count) { names } else { [] }, to: field("left.to"), into: field("left.into"), cut: store.get("left.cut").unwrap_or("0") == "1" });
+  return Some(files.Left { from: field("left.from"), dir: field("left.dir"), items: items, names: if names.len() == count { names } else { [] }, to: field("left.to"), into: field("left.into"), cut: store.get("left.cut").unwrap_or("0") == "1" });
 }
 
 function with_syncs(store: kv.Store, syncs: files.Sync[]): kv.Store {
   let out = with_marks(with_marks(store, "sync.left", syncs.map((s: files.Sync): files.Mark => s.left)), "sync.right", syncs.map((s: files.Sync): files.Mark => s.right));
   for i in 0..syncs.len() {
-    out = out.set("sync." + i.to_string() + ".both", if (syncs[i].both) { "1" } else { "0" }).set("sync." + i.to_string() + ".auto", if (syncs[i].auto) { "1" } else { "0" });
+    out = out.set("sync." + i.to_string() + ".both", if syncs[i].both { "1" } else { "0" }).set("sync." + i.to_string() + ".auto", if syncs[i].auto { "1" } else { "0" });
   }
   return out;
 }
@@ -99,7 +99,7 @@ function syncs_of(store: kv.Store): files.Sync[] {
 // The preferences as text. Each name and each path is base64, so it can
 // hold each character.
 pub function encode(p: files.Prefs): string {
-  let store = kv.empty("").set("sort", p.sort.to_string()).set("hidden", if (p.hidden) { "1" } else { "0" }).set("grid", if (p.grid) { "1" } else { "0" }).set("proof", if (p.proof) { "1" } else { "0" }).set("lock", p.lock).set("vault", p.vault);
+  let store = kv.empty("").set("sort", p.sort.to_string()).set("hidden", if p.hidden { "1" } else { "0" }).set("grid", if p.grid { "1" } else { "0" }).set("proof", if p.proof { "1" } else { "0" }).set("lock", p.lock).set("vault", p.vault);
   return with_syncs(with_left(with_marks(with_marks(with_marks(with_marks(store, "pin", p.pins), "recent", p.recent), "film", p.films), "tag", p.tags), p.left), p.syncs).encode();
 }
 

@@ -89,7 +89,7 @@ import "core/cmp";
 pub enum Codec { H264, HEVC, VP8, VP9, AV1, MPEG2, MPEG4, H263 }
 
 pub function mime(codec: Codec): string {
-  return match (codec) {
+  return match codec {
     H264 => "video/avc", HEVC => "video/hevc", VP8 => "video/x-vnd.on2.vp8",
     VP9 => "video/x-vnd.on2.vp9", AV1 => "video/av01", MPEG2 => "video/mpeg2",
     MPEG4 => "video/mp4v-es", H263 => "video/3gpp",
@@ -273,7 +273,7 @@ pub(package) function get_i32(format: usize, name: string, fallback: i32, scratc
 // The key includes its final zero byte and remains valid through the call.
 pub(package) function get_i32_key(format: usize, key: string, fallback: i32, scratch: usize): i32 {
   let bytes = key.as_bytes();
-  if (bytes.len() == 0 || bytes[bytes.len() - 1] != 0u8) {
+  if bytes.len() == 0 || bytes[bytes.len() - 1] != 0u8 {
     return fallback;
   }
   unsafe {
@@ -283,7 +283,7 @@ pub(package) function get_i32_key(format: usize, key: string, fallback: i32, scr
 
 function read_i32(format: usize, key: usize, fallback: i32, scratch: usize): i32 {
   let found = c_get_i32(format, key, scratch);
-  if (found != 0u8) {
+  if found != 0u8 {
     unsafe {
       return __load_i32(scratch);
     }
@@ -292,7 +292,7 @@ function read_i32(format: usize, key: usize, fallback: i32, scratch: usize): i32
 }
 
 pub(package) function set_buffer(format: usize, name: string, bytes: [u8]): () {
-  if (bytes.len() == 0) {
+  if bytes.len() == 0 {
     return;
   }
   let key = c_string(name);
@@ -313,11 +313,11 @@ function decoder_key(name: string): bool {
 }
 
 function valid_format_key(name: string): bool {
-  if (name.len() == 0 || name.len() > 128 || decoder_key(name)) {
+  if name.len() == 0 || name.len() > 128 || decoder_key(name) {
     return false;
   }
   for b in name.as_bytes() {
-    if (b == 0) {
+    if b == 0 {
       return false;
     }
   }
@@ -325,15 +325,15 @@ function valid_format_key(name: string): bool {
 }
 
 function valid_format_keys(keys: [FormatKey]): bool {
-  if (keys.len() > MAX_FORMAT_KEYS) {
+  if keys.len() > MAX_FORMAT_KEYS {
     return false;
   }
   for i in 0..keys.len() {
-    if (!valid_format_key(keys[i].name)) {
+    if !valid_format_key(keys[i].name) {
       return false;
     }
     for j in 0..i {
-      if (keys[j].name == keys[i].name) {
+      if keys[j].name == keys[i].name {
         return false;
       }
     }
@@ -345,14 +345,14 @@ function validate_decoder(config: Config, window: usize, name: string, require_w
   let _ = frame.pixel_count(config.format, limits)?;
   frame.check_packet(config.csd0, limits)?;
   frame.check_packet(config.csd1, limits)?;
-  if (config.operating_rate < 0 || !valid_format_keys(config.keys)) {
+  if config.operating_rate < 0 || !valid_format_keys(config.keys) {
     return Err(frame.Header);
   }
-  if (require_window && window == 0 as usize || limits.max_packet_bytes == 0 || name.len() > 512) {
+  if require_window && window == 0 as usize || limits.max_packet_bytes == 0 || name.len() > 512 {
     return Err(frame.Header);
   }
   for b in name.as_bytes() {
-    if (b == 0) {
+    if b == 0 {
       return Err(frame.Header);
     }
   }
@@ -362,7 +362,7 @@ function validate_decoder(config: Config, window: usize, name: string, require_w
 function open_impl(config: Config, window: usize, name: string, require_window: bool, limits: frame.Limits): Result[Decoder, frame.VideoError] {
   validate_decoder(config, window, name, require_window, limits)?;
   let format = c_format_new();
-  if (format == 0 as usize) {
+  if format == 0 as usize {
     return Err(frame.Platform);
   }
   let text = mime(config.codec);
@@ -377,7 +377,7 @@ function open_impl(config: Config, window: usize, name: string, require_window: 
   set_buffer(format, "csd-1", config.csd1);
   decoder_tuning(format, config);
   let handle = 0 as usize;
-  if (name.len() == 0) {
+  if name.len() == 0 {
     handle = c_create(kind);
   } else {
     let named = c_string(name);
@@ -385,17 +385,17 @@ function open_impl(config: Config, window: usize, name: string, require_window: 
     free_string(named, name);
   }
   free_string(kind, text);
-  if (handle == 0 as usize) {
+  if handle == 0 as usize {
     let _ = c_format_delete(format);
     return Err(frame.Unsupported);
   }
   let configured = c_configure(handle, format, window, 0 as usize, 0u32);
   let _ = c_format_delete(format);
-  if (configured != 0) {
+  if configured != 0 {
     let _ = c_delete(handle);
     return Err(frame.Platform);
   }
-  if (c_start(handle) != 0) {
+  if c_start(handle) != 0 {
     let _ = c_delete(handle);
     return Err(frame.Platform);
   }
@@ -405,13 +405,13 @@ function open_impl(config: Config, window: usize, name: string, require_window: 
 }
 
 function decoder_tuning(format: usize, config: Config): () {
-  if (config.low_latency) {
+  if config.low_latency {
     set_i32(format, "low-latency", 1);
   }
-  if (config.realtime) {
+  if config.realtime {
     set_i32(format, "priority", 0);
   }
-  if (config.operating_rate > 0) {
+  if config.operating_rate > 0 {
     set_i32(format, "operating-rate", config.operating_rate);
   }
   for key in config.keys {
@@ -424,13 +424,13 @@ pub function open(config: Config, window: usize, limits: frame.Limits): Result[D
 }
 
 pub function (decoder: Decoder) set_output_surface(window: usize): Result[(), frame.VideoError] {
-  if (window == 0 as usize) {
+  if window == 0 as usize {
     return Err(frame.Header);
   }
-  if (decoder.handle == 0 as usize) {
+  if decoder.handle == 0 as usize {
     return Err(frame.State);
   }
-  if (c_output_surface(decoder.handle, window) != 0) {
+  if c_output_surface(decoder.handle, window) != 0 {
     return Err(frame.Platform);
   }
   return Ok(());
@@ -438,7 +438,7 @@ pub function (decoder: Decoder) set_output_surface(window: usize): Result[(), fr
 
 // A zero window selects byte-buffer output. A nonzero window selects a surface.
 pub function open_named(config: Config, window: usize, name: string, limits: frame.Limits): Result[Decoder, frame.VideoError] {
-  if (name.len() == 0) {
+  if name.len() == 0 {
     return Err(frame.Header);
   }
   return open_impl(config, window, name, false, limits);
@@ -447,21 +447,21 @@ pub function open_named(config: Config, window: usize, name: string, limits: fra
 // The format remains with the caller. Configuration copies its codec metadata.
 pub function open_format_named(format: CodecFormat, window: usize, name: string, limits: frame.Limits): Result[Decoder, frame.VideoError] {
   let _ = frame.pixel_count(frame.Format { width: format.integer("width", 0), height: format.integer("height", 0) }, limits)?;
-  if (name.len() == 0 || name.len() > 512 || limits.max_packet_bytes <= 0) {
+  if name.len() == 0 || name.len() > 512 || limits.max_packet_bytes <= 0 {
     return Err(frame.Header);
   }
   for b in name.as_bytes() {
-    if (b == 0) {
+    if b == 0 {
       return Err(frame.Header);
     }
   }
   let named = c_string(name);
   let handle = c_create_name(named);
   free_string(named, name);
-  if (handle == 0 as usize) {
+  if handle == 0 as usize {
     return Err(frame.Unsupported);
   }
-  if (c_configure(handle, format.handle, window, 0 as usize, 0u32) != 0 || c_start(handle) != 0) {
+  if c_configure(handle, format.handle, window, 0 as usize, 0u32) != 0 || c_start(handle) != 0 {
     let _ = c_delete(handle);
     return Err(frame.Platform);
   }
@@ -482,7 +482,7 @@ pub(package) function close_handle(handle: usize, scratch: usize): Result[(), fr
   unsafe {
     __free(scratch, 32);
   }
-  if (stopped != 0 || deleted != 0) {
+  if stopped != 0 || deleted != 0 {
     return Err(frame.Platform);
   }
   return Ok(());
@@ -493,32 +493,32 @@ pub function (decoder: Decoder) close(): Result[(), frame.VideoError] {
 }
 
 pub function (decoder: Decoder) flush(): Result[(), frame.VideoError] {
-  if (c_flush(decoder.handle) != 0) {
+  if c_flush(decoder.handle) != 0 {
     return Err(frame.Platform);
   }
   return Ok(());
 }
 
 pub(package) function input_handle(handle: usize, scratch: usize, max_packet_bytes: i32, timeout_us: i64): Result[Option[InputBuffer], frame.VideoError] {
-  if (timeout_us < 0i64) {
+  if timeout_us < 0i64 {
     return Err(frame.Header);
   }
   let index = c_dequeue_input(handle, timeout_us);
-  if (index == -1i64) {
+  if index == -1i64 {
     return Ok(None);
   }
-  if (index < 0i64 || index > 2147483647i64) {
+  if index < 0i64 || index > 2147483647i64 {
     return Err(frame.Platform);
   }
   unsafe {
     __store_ptr(scratch, 0 as usize);
     let data = c_input_buffer(handle, index as usize, scratch);
     let capacity = __load_ptr(scratch);
-    if (data == 0 as usize) {
+    if data == 0 as usize {
       return Err(frame.Platform);
     }
     let size = max_packet_bytes;
-    if (capacity < size as usize) {
+    if capacity < size as usize {
       size = capacity as i32;
     }
     return Ok(Some(InputBuffer { index: index as i32, data: data, capacity: size }));
@@ -530,13 +530,13 @@ pub function (decoder: Decoder) input(timeout_us: i64): Result[Option[InputBuffe
 }
 
 function validate_input(slot: InputBuffer, size: i32, presentation_time_us: i64, flags: u32, maximum: i32): Result[(), frame.VideoError] {
-  if (slot.index < 0 || slot.data == 0 as usize || slot.capacity < 0 || size < 0 || presentation_time_us < 0i64 || (flags & 4294967288u32) != 0u32) {
+  if slot.index < 0 || slot.data == 0 as usize || slot.capacity < 0 || size < 0 || presentation_time_us < 0i64 || (flags & 4294967288u32) != 0u32 {
     return Err(frame.Header);
   }
-  if (size > maximum) {
+  if size > maximum {
     return Err(frame.Limit);
   }
-  if (size > slot.capacity) {
+  if size > slot.capacity {
     return Err(frame.Buffer);
   }
   return Ok(());
@@ -548,13 +548,13 @@ function empty_input_valid(size: i32, flags: u32): bool {
 
 pub(package) function submit_handle(handle: usize, max_packet_bytes: i32, slot: InputBuffer, bytes: [u8], presentation_time_us: i64, flags: u32): Result[(), frame.VideoError] {
   validate_input(slot, bytes.len(), presentation_time_us, flags, max_packet_bytes)?;
-  if (!empty_input_valid(bytes.len(), flags)) {
+  if !empty_input_valid(bytes.len(), flags) {
     return Err(frame.Header);
   }
   unsafe {
     __memcpy(slot.data, __bytes_data(bytes), bytes.len());
   }
-  if (c_queue(handle, slot.index as usize, 0 as usize, bytes.len() as usize, presentation_time_us as u64, flags) != 0) {
+  if c_queue(handle, slot.index as usize, 0 as usize, bytes.len() as usize, presentation_time_us as u64, flags) != 0 {
     return Err(frame.Platform);
   }
   return Ok(());
@@ -567,10 +567,10 @@ pub function (decoder: Decoder) submit(slot: InputBuffer, bytes: [u8], presentat
 // Queue bytes already written into the acquired slot, such as extractor output.
 pub function (decoder: Decoder) submit_input(slot: InputBuffer, size: i32, presentation_time_us: i64, flags: u32): Result[(), frame.VideoError] {
   validate_input(slot, size, presentation_time_us, flags, decoder.max_packet_bytes)?;
-  if (!empty_input_valid(size, flags)) {
+  if !empty_input_valid(size, flags) {
     return Err(frame.Header);
   }
-  if (c_queue(decoder.handle, slot.index as usize, 0 as usize, size as usize, presentation_time_us as u64, flags) != 0) {
+  if c_queue(decoder.handle, slot.index as usize, 0 as usize, size as usize, presentation_time_us as u64, flags) != 0 {
     return Err(frame.Platform);
   }
   return Ok(());
@@ -582,13 +582,13 @@ function valid_crop(format: OutputFormat): bool {
 
 function output_format(decoder: Decoder): Result[OutputFormat, frame.VideoError] {
   let format = c_output_format(decoder.handle);
-  if (format == 0 as usize) {
+  if format == 0 as usize {
     return Err(frame.Platform);
   }
   let scratch = decoder.scratch;
   let width = get_i32_key(format, "width\x00", 0, scratch);
   let height = get_i32_key(format, "height\x00", 0, scratch);
-  if (width <= 0 || height <= 0) {
+  if width <= 0 || height <= 0 {
     let _ = c_format_delete(format);
     return Err(frame.Platform);
   }
@@ -606,7 +606,7 @@ function output_format(decoder: Decoder): Result[OutputFormat, frame.VideoError]
     color_format: get_i32_key(format, "color-format\x00", 0, scratch),
   };
   let _ = c_format_delete(format);
-  if (!valid_crop(result)) {
+  if !valid_crop(result) {
     return Err(frame.Platform);
   }
   let _ = frame.pixel_count(frame.Format { width: width, height: height }, frame.Limits { max_pixels: decoder.max_pixels, max_packet_bytes: decoder.max_packet_bytes })?;
@@ -614,20 +614,20 @@ function output_format(decoder: Decoder): Result[OutputFormat, frame.VideoError]
 }
 
 pub function (decoder: Decoder) output(timeout_us: i64): Result[Output, frame.VideoError] {
-  if (timeout_us < 0i64) {
+  if timeout_us < 0i64 {
     return Err(frame.Header);
   }
   let index = c_dequeue_output(decoder.handle, decoder.scratch, timeout_us);
-  if (index == -1i64) {
+  if index == -1i64 {
     return Ok(Retry);
   }
-  if (index == -2i64) {
+  if index == -2i64 {
     return Ok(FormatChanged(output_format(decoder)?));
   }
-  if (index == -3i64) {
+  if index == -3i64 {
     return Ok(BuffersChanged);
   }
-  if (index < 0i64 || index > 2147483647i64) {
+  if index < 0i64 || index > 2147483647i64 {
     return Err(frame.Platform);
   }
   unsafe {
@@ -636,11 +636,11 @@ pub function (decoder: Decoder) output(timeout_us: i64): Result[Output, frame.Vi
 }
 
 pub function (decoder: Decoder) release(buffer: OutputBuffer, render: bool): Result[(), frame.VideoError] {
-  if (buffer.index < 0) {
+  if buffer.index < 0 {
     return Err(frame.Header);
   }
-  let flag = if (render) { 1u8 } else { 0u8 };
-  if (c_release(decoder.handle, buffer.index as usize, flag) != 0) {
+  let flag = if render { 1u8 } else { 0u8 };
+  if c_release(decoder.handle, buffer.index as usize, flag) != 0 {
     return Err(frame.Platform);
   }
   return Ok(());
@@ -648,10 +648,10 @@ pub function (decoder: Decoder) release(buffer: OutputBuffer, render: bool): Res
 
 // The timestamp uses the Android monotonic clock in nanoseconds.
 pub function (decoder: Decoder) release_at(buffer: OutputBuffer, time_ns: i64): Result[(), frame.VideoError] {
-  if (buffer.index < 0 || time_ns < 0i64) {
+  if buffer.index < 0 || time_ns < 0i64 {
     return Err(frame.Header);
   }
-  if (c_release_at(decoder.handle, buffer.index as usize, time_ns) != 0) {
+  if c_release_at(decoder.handle, buffer.index as usize, time_ns) != 0 {
     return Err(frame.Platform);
   }
   return Ok(());
@@ -662,18 +662,18 @@ pub function decoder_request(config: Config, profile: i32, level: i32, frame_rat
 }
 
 pub function open_selected(config: Config, window: usize, request: capabilities.Request, infos: [capabilities.CodecInfo], policy: capabilities.Policy, limits: frame.Limits): Result[SelectedDecoder, OpenFailure] {
-  if (!capabilities.valid(request) || request != decoder_request(config, request.profile, request.level, request.frame_rate)) {
+  if !capabilities.valid(request) || request != decoder_request(config, request.profile, request.level, request.frame_rate) {
     return Err(OpenFailure { error: frame.Header, attempts: [] });
   }
   let attempts: Attempt[] = [];
   for info in capabilities.ordered(infos, request, policy) {
-    match (open_named(config, window, info.name, limits)) {
+    match open_named(config, window, info.name, limits) {
       Ok(decoder) => {
         return Ok(SelectedDecoder { decoder: decoder, info: info, attempts: attempts });
       },
       Err(e) => {
         attempts = attempts.append(Attempt { name: info.name, error: e });
-        if (e == frame.Header || e == frame.Limit || e == frame.Buffer) {
+        if e == frame.Header || e == frame.Limit || e == frame.Buffer {
           return Err(OpenFailure { error: e, attempts: attempts });
         }
       }
@@ -684,10 +684,10 @@ pub function open_selected(config: Config, window: usize, request: capabilities.
 
 pub function open_preferred(env: jni.Env, api_level: i32, config: Config, window: usize, limits: frame.Limits): Result[SelectedDecoder, OpenFailure] {
   let request = decoder_request(config, 0, 0, 0);
-  let found = match (capabilities.discover(env, api_level, request, capabilities.default_limits())) {
+  let found = match capabilities.discover(env, api_level, request, capabilities.default_limits()) {
     Ok(value) => value, Err(e) => { return Err(OpenFailure { error: e, attempts: [] }); },
   };
-  let infos = if (config.low_latency) { capabilities.prefer_low_latency(found) } else { found };
+  let infos = if config.low_latency { capabilities.prefer_low_latency(found) } else { found };
   return open_selected(config, window, request, infos, capabilities.PreferHardware, limits);
 }
 
@@ -696,7 +696,7 @@ pub function fallback_to_software(config: Config, window: usize, own failed: Sel
   let _ = failed.decoder.close();
   let candidates: capabilities.CodecInfo[] = [];
   for info in infos {
-    if (info.name != failed.info.name) {
+    if info.name != failed.info.name {
       candidates = candidates.append(info);
     }
   }
@@ -706,27 +706,27 @@ pub function fallback_to_software(config: Config, window: usize, own failed: Sel
 pub(package) function view_output(handle: usize, scratch: usize, maximum: i32, buffer: OutputBuffer): Result[BufferView, frame.VideoError] {
   inspect_output(handle, scratch, maximum, buffer)?;
   unsafe {
-    let data = if (buffer.size == 0) { 0 as usize } else { __load_ptr(scratch) };
+    let data = if buffer.size == 0 { 0 as usize } else { __load_ptr(scratch) };
     return Ok(BufferView { data: data, size: buffer.size });
   }
 }
 
 // The scratch word holds the borrowed data pointer after a nonempty result.
 pub(package) function inspect_output(handle: usize, scratch: usize, maximum: i32, buffer: OutputBuffer): Result[(), frame.VideoError] {
-  if (buffer.index < 0 || buffer.offset < 0 || buffer.size < 0) {
+  if buffer.index < 0 || buffer.offset < 0 || buffer.size < 0 {
     return Err(frame.Header);
   }
-  if (buffer.size > maximum) {
+  if buffer.size > maximum {
     return Err(frame.Limit);
   }
-  if (buffer.size == 0) {
+  if buffer.size == 0 {
     return Ok(());
   }
   unsafe {
     __store_ptr(scratch, 0 as usize);
     let data = c_output_buffer(handle, buffer.index as usize, scratch);
     let capacity = __load_ptr(scratch);
-    if (data == 0 as usize || buffer.offset as usize > capacity || buffer.size as usize > capacity - buffer.offset as usize) {
+    if data == 0 as usize || buffer.offset as usize > capacity || buffer.size as usize > capacity - buffer.offset as usize {
       return Err(frame.Platform);
     }
     __store_ptr(scratch, data + buffer.offset as usize);
@@ -739,7 +739,7 @@ pub function (decoder: Decoder) output_view(buffer: OutputBuffer): Result[Buffer
 }
 
 pub(package) function copy_view(view: BufferView, buffer: OutputBuffer, own bytes: u8[]): Result[Packet, frame.VideoError] {
-  if (bytes.len() < view.size) {
+  if bytes.len() < view.size {
     return Err(frame.Buffer);
   }
   unsafe {
@@ -756,7 +756,7 @@ pub function (decoder: Decoder) copy_output(buffer: OutputBuffer, own bytes: u8[
 }
 
 pub function (format: CodecFormat) close(): Result[(), frame.VideoError] {
-  if (c_format_delete(format.handle) != 0) {
+  if c_format_delete(format.handle) != 0 {
     return Err(frame.Platform);
   }
   return Ok(());
@@ -772,11 +772,11 @@ pub function (format: CodecFormat) integer(name: string, fallback: i32): i32 {
 }
 
 pub function (format: CodecFormat) text(name: string, maximum: i32): Result[string, frame.VideoError] {
-  if (maximum < 0 || maximum > 1048576 || name.len() > 128) {
+  if maximum < 0 || maximum > 1048576 || name.len() > 128 {
     return Err(frame.Limit);
   }
   for b in name.as_bytes() {
-    if (b == 0) {
+    if b == 0 {
       return Err(frame.Header);
     }
   }
@@ -788,16 +788,16 @@ pub function (format: CodecFormat) text(name: string, maximum: i32): Result[stri
     let data = __load_ptr(slot);
     __free(slot, 8);
     free_string(key, name);
-    if (found == 0u8) {
+    if found == 0u8 {
       return Ok("");
     }
-    if (data == 0 as usize) {
+    if data == 0 as usize {
       return Err(frame.Platform);
     }
     let bytes: u8[] = [];
     for i in 0..maximum {
       let b = __load_u8(data + i as usize) as u8;
-      if (b == 0) {
+      if b == 0 {
         return Ok(utf8.from_bytes_lossy(bytes));
       }
       bytes = bytes.append(b);
@@ -807,15 +807,15 @@ pub function (format: CodecFormat) text(name: string, maximum: i32): Result[stri
 }
 
 function validate_format_request(format: CodecFormat, request: capabilities.Request): Result[(), frame.VideoError] {
-  let mime = match (format.text("mime", 128)) { Ok(value) => value, Err(e) => { return Err(e); } };
-  if (request.encoder || !capabilities.valid(request) || request.mime != mime || request.width != format.integer("width", 0) || request.height != format.integer("height", 0)) {
+  let mime = match format.text("mime", 128) { Ok(value) => value, Err(e) => { return Err(e); } };
+  if request.encoder || !capabilities.valid(request) || request.mime != mime || request.width != format.integer("width", 0) || request.height != format.integer("height", 0) {
     return Err(frame.Header);
   }
   return Ok(());
 }
 
 pub function select_format(format: CodecFormat, window: usize, request: capabilities.Request, infos: [capabilities.CodecInfo], policy: capabilities.Policy, limits: frame.Limits): Result[SelectedDecoder, OpenFailure] {
-  match (validate_format_request(format, request)) {
+  match validate_format_request(format, request) {
     Err(e) => {
       return Err(OpenFailure { error: e, attempts: [] });
     },
@@ -823,13 +823,13 @@ pub function select_format(format: CodecFormat, window: usize, request: capabili
   }
   let attempts: Attempt[] = [];
   for info in capabilities.ordered(infos, request, policy) {
-    match (open_format_named(format, window, info.name, limits)) {
+    match open_format_named(format, window, info.name, limits) {
       Ok(decoder) => {
         return Ok(SelectedDecoder { decoder: decoder, info: info, attempts: attempts });
       },
       Err(e) => {
         attempts = attempts.append(Attempt { name: info.name, error: e });
-        if (e == frame.Header || e == frame.Limit) {
+        if e == frame.Header || e == frame.Limit {
           return Err(OpenFailure { error: e, attempts: attempts });
         }
       }
@@ -839,11 +839,11 @@ pub function select_format(format: CodecFormat, window: usize, request: capabili
 }
 
 pub function (format: CodecFormat) buffer(name: string, maximum: i32): Result[u8[], frame.VideoError] {
-  if (maximum < 0 || name.len() > 128) {
+  if maximum < 0 || name.len() > 128 {
     return Err(frame.Limit);
   }
   for b in name.as_bytes() {
-    if (b == 0) {
+    if b == 0 {
       return Err(frame.Header);
     }
   }
@@ -856,13 +856,13 @@ pub function (format: CodecFormat) buffer(name: string, maximum: i32): Result[u8
     let data = Bytes.c_load_data(scratch);
     let size = Bytes.c_load_size(scratch);
     __free(scratch, Bytes.c_size() as i32);
-    if (found == 0u8) {
+    if found == 0u8 {
       return Ok([]);
     }
-    if (size > maximum as usize) {
+    if size > maximum as usize {
       return Err(frame.Limit);
     }
-    if (size > 0 as usize && data == 0 as usize) {
+    if size > 0 as usize && data == 0 as usize {
       return Err(frame.Platform);
     }
     let bytes: u8[] = [];
@@ -890,11 +890,11 @@ function encoder_color_valid(config: EncoderConfig): bool {
 }
 
 function valid_codec_name(name: string): bool {
-  if (name.len() == 0 || name.len() > 512) {
+  if name.len() == 0 || name.len() > 512 {
     return false;
   }
   for b in name.as_bytes() {
-    if (b == 0) {
+    if b == 0 {
       return false;
     }
   }
@@ -907,32 +907,32 @@ function encoder_color_format_valid(color_format: i32): bool {
 
 function validate_encoder(config: EncoderConfig, name: string, limits: frame.Limits): Result[(), frame.VideoError] {
   let count = frame.pixel_count(config.format, limits)?;
-  if (!encoder_tuning_valid(config) || !encoder_color_valid(config) || !valid_codec_name(name)) {
+  if !encoder_tuning_valid(config) || !encoder_color_valid(config) || !valid_codec_name(name) {
     return Err(frame.Header);
   }
-  if (!encoder_color_format_valid(config.color_format)) {
+  if !encoder_color_format_valid(config.color_format) {
     return Err(frame.Unsupported);
   }
-  if (limits.max_packet_bytes <= 0 || config.color_format != COLOR_SURFACE && count + count / 2 > limits.max_packet_bytes) {
+  if limits.max_packet_bytes <= 0 || config.color_format != COLOR_SURFACE && count + count / 2 > limits.max_packet_bytes {
     return Err(frame.Limit);
   }
   return Ok(());
 }
 
 function encoder_optional_format(format: usize, config: EncoderConfig): () {
-  if (config.profile > 0) {
+  if config.profile > 0 {
     set_i32(format, "profile", config.profile);
   }
-  if (config.level > 0) {
+  if config.level > 0 {
     set_i32(format, "level", config.level);
   }
-  if (config.color_standard > 0) {
+  if config.color_standard > 0 {
     set_i32(format, "color-standard", config.color_standard);
   }
-  if (config.color_range > 0) {
+  if config.color_range > 0 {
     set_i32(format, "color-range", config.color_range);
   }
-  if (config.color_transfer > 0) {
+  if config.color_transfer > 0 {
     set_i32(format, "color-transfer", config.color_transfer);
   }
 }
@@ -940,7 +940,7 @@ function encoder_optional_format(format: usize, config: EncoderConfig): () {
 function configure_encoder(config: EncoderConfig, name: string, limits: frame.Limits): Result[usize, frame.VideoError] {
   validate_encoder(config, name, limits)?;
   let format = c_format_new();
-  if (format == 0 as usize) {
+  if format == 0 as usize {
     return Err(frame.Platform);
   }
   let text = mime(config.codec);
@@ -960,13 +960,13 @@ function configure_encoder(config: EncoderConfig, name: string, limits: frame.Li
   let named = c_string(name);
   let handle = c_create_name(named);
   free_string(named, name);
-  if (handle == 0 as usize) {
+  if handle == 0 as usize {
     let _ = c_format_delete(format);
     return Err(frame.Unsupported);
   }
   let status = c_configure(handle, format, 0 as usize, 0 as usize, 1u32);
   let _ = c_format_delete(format);
-  if (status != 0) {
+  if status != 0 {
     let _ = c_delete(handle);
     return Err(frame.Platform);
   }
@@ -974,9 +974,9 @@ function configure_encoder(config: EncoderConfig, name: string, limits: frame.Li
 }
 
 function started_encoder(config: EncoderConfig, handle: usize, surface: usize, limits: frame.Limits): Result[Encoder, frame.VideoError] {
-  if (c_start(handle) != 0) {
+  if c_start(handle) != 0 {
     let _ = c_delete(handle);
-    if (surface != 0 as usize) {
+    if surface != 0 as usize {
       c_window_release(surface);
     }
     return Err(frame.Platform);
@@ -984,13 +984,13 @@ function started_encoder(config: EncoderConfig, handle: usize, surface: usize, l
   unsafe {
     let state = __alloc(EncoderState.c_size() as i32);
     EncoderState { last_time_us: -1i64, ended: 0i64 }.c_store(state);
-    let input_bytes = if (surface == 0 as usize) { config.format.width * config.format.height * 3 / 2 } else { 0 };
+    let input_bytes = if surface == 0 as usize { config.format.width * config.format.height * 3 / 2 } else { 0 };
     return Ok(Encoder { handle: handle, scratch: __alloc(32), max_packet_bytes: limits.max_packet_bytes, input_surface: surface, input_bytes: input_bytes, state: state });
   }
 }
 
 pub function open_encoder(config: EncoderConfig, name: string, limits: frame.Limits): Result[Encoder, frame.VideoError] {
-  if (config.color_format == COLOR_SURFACE) {
+  if config.color_format == COLOR_SURFACE {
     return Err(frame.Unsupported);
   }
   let handle = configure_encoder(config, name, limits)?;
@@ -999,7 +999,7 @@ pub function open_encoder(config: EncoderConfig, name: string, limits: frame.Lim
 
 // This path requires Android API 26. The caller borrows input_surface until close.
 pub function open_surface_encoder(config: EncoderConfig, name: string, limits: frame.Limits): Result[Encoder, frame.VideoError] {
-  if (config.color_format != COLOR_SURFACE) {
+  if config.color_format != COLOR_SURFACE {
     return Err(frame.Header);
   }
   let handle = configure_encoder(config, name, limits)?;
@@ -1009,9 +1009,9 @@ pub function open_surface_encoder(config: EncoderConfig, name: string, limits: f
     let status = c_input_surface(handle, slot);
     let surface = __load_ptr(slot);
     __free(slot, 8);
-    if (status != 0 || surface == 0 as usize) {
+    if status != 0 || surface == 0 as usize {
       let _ = c_delete(handle);
-      if (surface != 0 as usize) {
+      if surface != 0 as usize {
         c_window_release(surface);
       }
       return Err(frame.Platform);
@@ -1022,7 +1022,7 @@ pub function open_surface_encoder(config: EncoderConfig, name: string, limits: f
 
 pub function (encoder: Encoder) close(): Result[(), frame.VideoError] {
   let result = close_handle(encoder.handle, encoder.scratch);
-  if (encoder.input_surface != 0 as usize) {
+  if encoder.input_surface != 0 as usize {
     c_window_release(encoder.input_surface);
   }
   unsafe {
@@ -1033,7 +1033,7 @@ pub function (encoder: Encoder) close(): Result[(), frame.VideoError] {
 
 pub function (encoder: Encoder) input(timeout_us: i64): Result[Option[InputBuffer], frame.VideoError] {
   unsafe {
-    if (encoder.input_surface != 0 as usize || EncoderState.c_load_ended(encoder.state) != 0i64) {
+    if encoder.input_surface != 0 as usize || EncoderState.c_load_ended(encoder.state) != 0i64 {
       return Err(frame.State);
     }
   }
@@ -1041,7 +1041,7 @@ pub function (encoder: Encoder) input(timeout_us: i64): Result[Option[InputBuffe
 }
 
 function encoder_sample_valid(encoder: Encoder, size: i32, flags: u32): bool {
-  if (flags == FLAG_END_OF_STREAM) {
+  if flags == FLAG_END_OF_STREAM {
     return size == 0;
   }
   return flags == 0u32 && size == encoder.input_bytes;
@@ -1053,19 +1053,19 @@ function encoder_timestamp_valid(last: i64, next: i64, eos: bool): bool {
 
 pub function (encoder: Encoder) submit(slot: InputBuffer, bytes: [u8], presentation_time_us: i64, flags: u32): Result[(), frame.VideoError] {
   unsafe {
-    if (encoder.input_surface != 0 as usize || EncoderState.c_load_ended(encoder.state) != 0i64) {
+    if encoder.input_surface != 0 as usize || EncoderState.c_load_ended(encoder.state) != 0i64 {
       return Err(frame.State);
     }
     let eos = (flags & FLAG_END_OF_STREAM) != 0u32;
-    if (!encoder_sample_valid(encoder, bytes.len(), flags)) {
+    if !encoder_sample_valid(encoder, bytes.len(), flags) {
       return Err(frame.Header);
     }
-    if (!encoder_timestamp_valid(EncoderState.c_load_last_time_us(encoder.state), presentation_time_us, eos)) {
+    if !encoder_timestamp_valid(EncoderState.c_load_last_time_us(encoder.state), presentation_time_us, eos) {
       return Err(frame.Header);
     }
     submit_handle(encoder.handle, encoder.max_packet_bytes, slot, bytes, presentation_time_us, flags)?;
     EncoderState.c_store_last_time_us(encoder.state, presentation_time_us);
-    if (eos) {
+    if eos {
       EncoderState.c_store_ended(encoder.state, 1i64);
     }
   }
@@ -1075,10 +1075,10 @@ pub function (encoder: Encoder) submit(slot: InputBuffer, bytes: [u8], presentat
 // Surface producers supply presentation timestamps through EGL or the camera.
 pub function (encoder: Encoder) signal_end_of_input(): Result[(), frame.VideoError] {
   unsafe {
-    if (encoder.input_surface == 0 as usize || EncoderState.c_load_ended(encoder.state) != 0i64) {
+    if encoder.input_surface == 0 as usize || EncoderState.c_load_ended(encoder.state) != 0i64 {
       return Err(frame.State);
     }
-    if (c_surface_eos(encoder.handle) != 0) {
+    if c_surface_eos(encoder.handle) != 0 {
       return Err(frame.Platform);
     }
     EncoderState.c_store_ended(encoder.state, 1i64);
@@ -1087,24 +1087,24 @@ pub function (encoder: Encoder) signal_end_of_input(): Result[(), frame.VideoErr
 }
 
 pub function (encoder: Encoder) output(timeout_us: i64): Result[EncoderOutput, frame.VideoError] {
-  if (timeout_us < 0i64) {
+  if timeout_us < 0i64 {
     return Err(frame.Header);
   }
   let index = c_dequeue_output(encoder.handle, encoder.scratch, timeout_us);
-  if (index == -1i64) {
+  if index == -1i64 {
     return Ok(EncodingRetry);
   }
-  if (index == -3i64) {
+  if index == -3i64 {
     return Ok(EncodingBuffersChanged);
   }
-  if (index == -2i64) {
+  if index == -2i64 {
     let format = c_output_format(encoder.handle);
-    if (format == 0 as usize) {
+    if format == 0 as usize {
       return Err(frame.Platform);
     }
     return Ok(EncodingFormat(CodecFormat { handle: format }));
   }
-  if (index < 0i64 || index > 2147483647i64) {
+  if index < 0i64 || index > 2147483647i64 {
     return Err(frame.Platform);
   }
   unsafe {
@@ -1122,10 +1122,10 @@ pub function (encoder: Encoder) copy_output(buffer: OutputBuffer, own bytes: u8[
 }
 
 pub function (encoder: Encoder) release(buffer: OutputBuffer): Result[(), frame.VideoError] {
-  if (buffer.index < 0) {
+  if buffer.index < 0 {
     return Err(frame.Header);
   }
-  if (c_release(encoder.handle, buffer.index as usize, 0u8) != 0) {
+  if c_release(encoder.handle, buffer.index as usize, 0u8) != 0 {
     return Err(frame.Platform);
   }
   return Ok(());
@@ -1133,24 +1133,24 @@ pub function (encoder: Encoder) release(buffer: OutputBuffer): Result[(), frame.
 
 function parameter(handle: usize, name: string, value: i32): Result[(), frame.VideoError] {
   let format = c_format_new();
-  if (format == 0 as usize) {
+  if format == 0 as usize {
     return Err(frame.Platform);
   }
   set_i32(format, name, value);
   let status = c_parameters(handle, format);
   let _ = c_format_delete(format);
-  if (status != 0) {
+  if status != 0 {
     return Err(frame.Platform);
   }
   return Ok(());
 }
 
 pub function (encoder: Encoder) set_bitrate(bitrate: i32): Result[(), frame.VideoError] {
-  if (bitrate <= 0) {
+  if bitrate <= 0 {
     return Err(frame.Header);
   }
   unsafe {
-    if (EncoderState.c_load_ended(encoder.state) != 0i64) {
+    if EncoderState.c_load_ended(encoder.state) != 0i64 {
       return Err(frame.State);
     }
   }
@@ -1159,7 +1159,7 @@ pub function (encoder: Encoder) set_bitrate(bitrate: i32): Result[(), frame.Vide
 
 pub function (encoder: Encoder) request_keyframe(): Result[(), frame.VideoError] {
   unsafe {
-    if (EncoderState.c_load_ended(encoder.state) != 0i64) {
+    if EncoderState.c_load_ended(encoder.state) != 0i64 {
       return Err(frame.State);
     }
   }
@@ -1169,13 +1169,13 @@ pub function (encoder: Encoder) request_keyframe(): Result[(), frame.VideoError]
 pub function select_encoder(config: EncoderConfig, infos: [capabilities.CodecInfo], policy: capabilities.Policy, limits: frame.Limits): Result[SelectedEncoder, OpenFailure] {
   let attempts: Attempt[] = [];
   for info in capabilities.ordered(infos, encoder_request(config), policy) {
-    match (open_encoder(config, info.name, limits)) {
+    match open_encoder(config, info.name, limits) {
       Ok(encoder) => {
         return Ok(SelectedEncoder { encoder: encoder, info: info, attempts: attempts });
       },
       Err(e) => {
         attempts = attempts.append(Attempt { name: info.name, error: e });
-        if (e == frame.Header || e == frame.Limit || e == frame.Buffer) {
+        if e == frame.Header || e == frame.Limit || e == frame.Buffer {
           return Err(OpenFailure { error: e, attempts: attempts });
         }
       }
@@ -1187,13 +1187,13 @@ pub function select_encoder(config: EncoderConfig, infos: [capabilities.CodecInf
 pub function select_surface_encoder(config: EncoderConfig, infos: [capabilities.CodecInfo], policy: capabilities.Policy, limits: frame.Limits): Result[SelectedEncoder, OpenFailure] {
   let attempts: Attempt[] = [];
   for info in capabilities.ordered(infos, encoder_request(config), policy) {
-    match (open_surface_encoder(config, info.name, limits)) {
+    match open_surface_encoder(config, info.name, limits) {
       Ok(encoder) => {
         return Ok(SelectedEncoder { encoder: encoder, info: info, attempts: attempts });
       },
       Err(e) => {
         attempts = attempts.append(Attempt { name: info.name, error: e });
-        if (e == frame.Header || e == frame.Limit || e == frame.Buffer) {
+        if e == frame.Header || e == frame.Limit || e == frame.Buffer {
           return Err(OpenFailure { error: e, attempts: attempts });
         }
       }

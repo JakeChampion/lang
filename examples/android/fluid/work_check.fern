@@ -46,17 +46,17 @@ function planned(hz: i32): Plan {
   let period = SECOND / (hz as i64);
   let plan = Plan { steps: [], effects: 0, plain: 0 };
   let k = 1i64;
-  while (k * period < 2i64 * SECOND) {
+  while k * period < 2i64 * SECOND {
     let (next, fr) = m.frame(k * period);
     m = next;
-    if (k * period >= SECOND) {
+    if k * period >= SECOND {
       let steps = plan.steps;
       for i in 0..fr.steps {
         steps = steps.append(fr.step);
       }
-      if (fr.effects) {
+      if fr.effects {
         plan = Plan { ...plan, steps: steps, effects: plan.effects + 1 };
-      } else if (fr.draw) {
+      } else if fr.draw {
         plan = Plan { ...plan, steps: steps, plain: plan.plain + 1 };
       } else {
         plan = Plan { ...plan, steps: steps };
@@ -114,16 +114,16 @@ pub function check(): i32 {
   let at60 = second(f, cfg, 60);
   let at90 = second(f, cfg, 90);
   let at120 = second(f, cfg, 120);
-  if (at60.app <= at60.page) {
+  if at60.app <= at60.page {
     n += 1;
   }
-  if (at90.app < at90.page) {
+  if at90.app < at90.page {
     n += 10;
   }
-  if (at120.app < at120.page) {
+  if at120.app < at120.page {
     n += 100;
   }
-  if (at120.app * 4i64 < at60.app * 7i64) {
+  if at120.app * 4i64 < at60.app * 7i64 {
     n += 1000;
   }
   for s in [at60, at90, at120] {

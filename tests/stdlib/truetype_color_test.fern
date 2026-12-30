@@ -27,7 +27,7 @@ function drawn(f: truetype.Font, c: string): truetype.ColorBitmap {
 function at(bm: truetype.ColorBitmap, x: i32, y: i32): string {
   let col = x / 10 - bm.left;
   let row = (1000 - y) / 10 + (-100 - bm.top);
-  if (col < 0 || row < 0 || col >= bm.width || row >= bm.height) {
+  if col < 0 || row < 0 || col >= bm.width || row >= bm.height {
     return "outside";
   }
   let k = 4 * (row * bm.width + col);
@@ -38,12 +38,12 @@ function at(bm: truetype.ColorBitmap, x: i32, y: i32): string {
 function near(got: string, want: string): bool {
   let a = got.split(",");
   let b = want.split(",");
-  if (a.len() != 4 || b.len() != 4) {
+  if a.len() != 4 || b.len() != 4 {
     return false;
   }
   for i in 0..4 {
     let (x, y) = (a[i].parse[i32]().unwrap_or(-99), b[i].parse[i32]().unwrap_or(99));
-    if ((x - y).abs() > 3) {
+    if (x - y).abs() > 3 {
       return false;
     }
   }
@@ -56,7 +56,7 @@ function wrong(f: truetype.Font, cases: (string, i32, i32, string)[]): string {
   let out = "";
   for (c, x, y, want) in cases {
     let got = at(drawn(f, c), x, y);
-    if (!near(got, want)) {
+    if !near(got, want) {
       out = out + c + " at " + x.to_string() + "," + y.to_string() + ": " + got + ", want " + want + "\n";
     }
   }
@@ -140,14 +140,14 @@ function test_noto_emoji(): test.TestOutcome {
   };
   let g = f.glyph(0x1F600);
   let bm = f.render_color(g, 64.0, 0.0, -16777216);
-  if (!f.has_colors(g) || bm.width < 50 || bm.height < 50) {
+  if !f.has_colors(g) || bm.width < 50 || bm.height < 50 {
     return test.fail("the emoji has a box of " + bm.width.to_string() + " by " + bm.height.to_string());
   }
   let k = 4 * (bm.height * 3 / 10 * bm.width + bm.width / 2);
   let face = bm.rgba[k] as i32 > 200 && bm.rgba[k + 1] as i32 > 140 && bm.rgba[k + 2] as i32 < 120 && bm.rgba[k + 3] as i32 == 255;
   let dark = 0;
   for i in 0..bm.width * bm.height {
-    dark += if (bm.rgba[4 * i + 3] as i32 == 255 && bm.rgba[4 * i] as i32 < 100) { 1 } else { 0 };
+    dark += if bm.rgba[4 * i + 3] as i32 == 255 && bm.rgba[4 * i] as i32 < 100 { 1 } else { 0 };
   }
   return test.assert_eq(face.to_string() + " " + (dark > 50).to_string(), "true true");
 }
@@ -169,10 +169,10 @@ function test_a_cut_font_does_not_crash(): test.TestOutcome {
       return test.fail("a font did not decode");
     };
     let n = 0;
-    while (n <= b.len()) {
+    while n <= b.len() {
       if let Some(f) = truetype.parse(b.take(n)) {
         for g in 0..f.glyphs.min(24) {
-          drawn_glyphs += if (f.render_color(g, 16.0, 0.0, 0).width > 0) { 1 } else { 0 };
+          drawn_glyphs += if f.render_color(g, 16.0, 0.0, 0).width > 0 { 1 } else { 0 };
         }
       }
       n += 211;

@@ -39,7 +39,7 @@ function pick(x: u64, n: i32): i32 {
 function main(): i32 {
   let argv = args();
   let mib = 200;
-  if (argv.len() > 1) {
+  if argv.len() > 1 {
     let Ok(n) = argv[1].parse[i32]() else {
       eprint("corpus: the size must be a count of MiB");
       return 2;
@@ -50,18 +50,18 @@ function main(): i32 {
   let w = io_buffered.buf_writer_new(stdout(), 65536);
   let x = 42u64;
   let written = 0i64;
-  while (written < limit) {
+  while written < limit {
     x = next(x);
     let count = 4 + pick(x, 12);
     let line = "";
     for k in 0..count {
       x = next(x);
       let word = WORDS[pick(x, WORDS.len())];
-      if (pick(x, 97) == 0) {
+      if pick(x, 97) == 0 {
         x = next(x);
         word = RARE[pick(x, RARE.len())];
       }
-      if (k > 0) {
+      if k > 0 {
         line += " ";
       }
       line += word;

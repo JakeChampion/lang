@@ -19,20 +19,20 @@ pub function parse_args(argv: string[], first: i32): Args {
   let n: string[] = [];
   let v: string[] = [];
   let bad = Args { method: "", url: "", client_ip: "", names: n, values: v, repeat: 1, ok: false };
-  if (argv.len() < first + 2) {
+  if argv.len() < first + 2 {
     return bad;
   }
   let a = Args { method: argv[first], url: argv[first + 1], client_ip: "127.0.0.1", names: n, values: v, repeat: 1, ok: true };
   let i = first + 2;
-  while (i < argv.len()) {
+  while i < argv.len() {
     let arg = argv[i];
-    if (arg == "-n" && i + 1 < argv.len()) {
+    if arg == "-n" && i + 1 < argv.len() {
       let Ok(c) = argv[i + 1].parse[i32]() else {
         return bad;
       };
       a = Args { ...a, repeat: c };
       i += 2;
-    } else if (arg.contains(":")) {
+    } else if arg.contains(":") {
       if let Some(pair) = arg.split_once(":") {
         a = Args { ...a, names: a.names.append(pair.0), values: a.values.append(pair.1) };
       }
@@ -54,12 +54,12 @@ function print_headers(h: runtime.Headers, indent: string): () {
 pub function print_outcome(o: machine.Outcome, n: i32): () {
   print(f"--- request {n} ---");
   print("  path:        " + o.steps.join(" -> "));
-  let hit = if (o.hit) { "HIT" } else { "miss" };
+  let hit = if o.hit { "HIT" } else { "miss" };
   print(f"  disposition: {o.disposition} ({hit})");
   print(f"  status:      {o.txn.resp.status} {o.txn.resp.reason}");
   print("  response headers:");
   print_headers(o.txn.resp.headers, "    ");
-  if (o.txn.log.len() > 0) {
+  if o.txn.log.len() > 0 {
     print("  log:");
     for line in o.txn.log {
       print("    " + line);
@@ -71,7 +71,7 @@ pub function run_all(d: machine.Driver, a: Args): i32 {
   let cache = runtime.cache_new();
   for i in 0..a.repeat {
     let o = machine.run_with(d, a.method, a.url, a.client_ip, a.names, a.values, cache);
-    if (!o.ok) {
+    if !o.ok {
       eprint("vcl: " + o.err);
       eprint("     after " + o.steps.join(" -> "));
       return 1;
@@ -84,7 +84,7 @@ pub function run_all(d: machine.Driver, a: Args): i32 {
 
 pub function drive(d: machine.Driver, argv: string[]): i32 {
   let a = parse_args(argv, 1);
-  if (!a.ok) {
+  if !a.ok {
     eprint("usage: POLICY METHOD URL [CLIENT_IP] [Name:Value ...] [-n COUNT]");
     return 2;
   }

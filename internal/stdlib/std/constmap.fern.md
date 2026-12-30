@@ -80,7 +80,7 @@ const ATTEMPTS: i32 = 64;
 ```fern
 <<4 pub function new(keys: string[], values: u64[]): Result[ConstMap, string]>>=
 pub function new(keys: string[], values: u64[]): Result[ConstMap, string] {
-  match (__check(keys, values)) {
+  match __check(keys, values) {
     Err(e) => {
       return Err(e);
     },
@@ -89,10 +89,10 @@ pub function new(keys: string[], values: u64[]): Result[ConstMap, string] {
   let lay = __layout(keys.len());
   let seed = __FIRST_SEED;
   let attempt = 0;
-  while (attempt < ATTEMPTS) {
+  while attempt < ATTEMPTS {
     seed = __splitmix(seed);
     let p = __peel(keys, seed, lay);
-    if (p.ok) {
+    if p.ok {
       let data = __assign(p, values, lay);
       return Ok(ConstMap { len: keys.len(), seed: seed, segment_length: lay.segment_length, segment_length_mask: lay.segment_length_mask, segment_count_length: lay.segment_count_length, data: data });
     }
@@ -102,7 +102,7 @@ pub function new(keys: string[], values: u64[]): Result[ConstMap, string] {
 }
 
 pub function verified_new(keys: string[], values: u64[]): Result[VerifiedConstMap, string] {
-  match (__check(keys, values)) {
+  match __check(keys, values) {
     Err(e) => {
       return Err(e);
     },
@@ -111,10 +111,10 @@ pub function verified_new(keys: string[], values: u64[]): Result[VerifiedConstMa
   let lay = __layout(keys.len());
   let seed = __FIRST_SEED;
   let attempt = 0;
-  while (attempt < ATTEMPTS) {
+  while attempt < ATTEMPTS {
     seed = __splitmix(seed);
     let p = __peel(keys, seed, lay);
-    if (p.ok) {
+    if p.ok {
       let data = __assign(p, values, lay);
       let tags = __assign_tags(p, lay);
       return Ok(VerifiedConstMap { len: keys.len(), seed: seed, segment_length: lay.segment_length, segment_length_mask: lay.segment_length_mask, segment_count_length: lay.segment_count_length, data: data, tags: tags });
@@ -141,14 +141,14 @@ pub function (m: ConstMap) map(key: string): u64 {
 pub function (m: VerifiedConstMap) get(key: string): Option[u64] {
   let h = __hash_key(key, m.seed);
   let (h0, h1, h2) = __positions(h, m.segment_length, m.segment_length_mask, m.segment_count_length);
-  if ((m.tags[h0] ^ m.tags[h1] ^ m.tags[h2]) != __tag(h)) {
+  if (m.tags[h0] ^ m.tags[h1] ^ m.tags[h2]) != __tag(h) {
     return None;
   }
   return Some(m.data[h0] ^ m.data[h1] ^ m.data[h2]);
 }
 
 pub function (m: VerifiedConstMap) contains(key: string): bool {
-  match (m.get(key)) {
+  match m.get(key) {
     Some(_) => {
       return true;
     },
@@ -159,7 +159,7 @@ pub function (m: VerifiedConstMap) contains(key: string): bool {
 }
 
 pub function (m: VerifiedConstMap) get_or(key: string, fallback: u64): u64 {
-  match (m.get(key)) {
+  match m.get(key) {
     Some(v) => {
       return v;
     },
@@ -182,13 +182,13 @@ const __FIRST_SEED: u64 = 0x5BD1E9955BD1E995;
 ```fern
 <<6 function __check(keys: string[], values: u64[]): Result[bool, string]>>=
 function __check(keys: string[], values: u64[]): Result[bool, string] {
-  if (keys.len() != values.len()) {
+  if keys.len() != values.len() {
     return Err("constmap: " + __i32_str(keys.len()) + " keys but " + __i32_str(values.len()) + " values");
   }
   let seen: Map[string, i32] = Map { };
   let i = 0;
-  while (i < keys.len()) {
-    if (seen.contains(keys[i])) {
+  while i < keys.len() {
+    if seen.contains(keys[i]) {
       return Err("constmap: duplicate key \"" + keys[i] + "\"");
     }
     seen = seen.insert(keys[i], i);
@@ -199,35 +199,35 @@ function __check(keys: string[], values: u64[]): Result[bool, string] {
 
 function __layout(size: i32): Layout {
   let seg: u64 = 4;
-  if (size > 0) {
+  if size > 0 {
     let bits = 0;
     let n = size;
-    while (n > 0) {
+    while n > 0 {
       bits += 1;
       n = n >> 1;
     }
     let exp = ((bits - 1) as f64 * 0.5762 + 2.25) as i32;
-    if (exp > 18) {
+    if exp > 18 {
       exp = 18;
     }
     seg = 1 as u64 << exp as u64;
   }
   let factor: f64 = 1.125;
-  if (size > 1 && size < 1000000) {
+  if size > 1 && size < 1000000 {
     let bits = 0;
     let n = size;
-    while (n > 0) {
+    while n > 0 {
       bits += 1;
       n = n >> 1;
     }
     let f: f64 = 0.875 + 0.25 * 19.93 / ((bits - 1) as f64 + 0.5);
-    if (f > factor) {
+    if f > factor {
       factor = f;
     }
   }
   let capacity = (size as f64 * factor) as i64 + 1;
   let count: i64 = (capacity + seg as i64 - 1) / (seg as i64) - 2;
-  if (count < 1) {
+  if count < 1 {
     count = 1;
   }
   let array_length: i64 = (count + 2) * (seg as i64);
@@ -275,7 +275,7 @@ function __positions(h: u64, segment_length: u64, mask: u64, segment_count_lengt
 function __zeros_u64(n: i32): u64[] {
   let out: u64[] = [];
   let i = 0;
-  while (i < n) {
+  while i < n {
     out = out.append(0);
     i += 1;
   }
@@ -285,7 +285,7 @@ function __zeros_u64(n: i32): u64[] {
 function __zeros_i32(n: i32): i32[] {
   let out: i32[] = [];
   let i = 0;
-  while (i < n) {
+  while i < n {
     out = out.append(0);
     i += 1;
   }
@@ -293,7 +293,7 @@ function __zeros_i32(n: i32): i32[] {
 }
 
 function __mod3(x: i32): i32 {
-  if (x >= 3) {
+  if x >= 3 {
     return x - 3;
   }
   return x;
@@ -309,7 +309,7 @@ function __peel(keys: string[], seed: u64, lay: Layout): Peeled {
   let n = lay.array_length;
   let hashes: u64[] = [];
   let i = 0;
-  while (i < size) {
+  while i < size {
     hashes = hashes.append(__hash_key(keys[i], seed));
     i += 1;
   }
@@ -317,7 +317,7 @@ function __peel(keys: string[], seed: u64, lay: Layout): Peeled {
   let xhash = __zeros_u64(n);
   let xidx = __zeros_i32(n);
   i = 0;
-  while (i < size) {
+  while i < size {
     let h = hashes[i];
     let (h0, h1, h2) = __positions(h, lay.segment_length, lay.segment_length_mask, lay.segment_count_length);
     count = count.with(h0, count[h0] + 4);
@@ -334,8 +334,8 @@ function __peel(keys: string[], seed: u64, lay: Layout): Peeled {
   let alone = __zeros_i32(n);
   let q = 0;
   i = 0;
-  while (i < n) {
-    if (count[i] >> 2 == 1) {
+  while i < n {
+    if count[i] >> 2 == 1 {
       alone = alone.with(q, i);
       q += 1;
     }
@@ -345,10 +345,10 @@ function __peel(keys: string[], seed: u64, lay: Layout): Peeled {
   let out_indices = __zeros_i32(size);
   let out_found = __zeros_i32(size);
   let stack = 0;
-  while (q > 0) {
+  while q > 0 {
     q -= 1;
     let index = alone[q];
-    if (count[index] >> 2 != 1) {
+    if count[index] >> 2 != 1 {
       continue;
     }
     let h = xhash[index];
@@ -362,7 +362,7 @@ function __peel(keys: string[], seed: u64, lay: Layout): Peeled {
     let h012 = [h0, h1, h2, h0, h1];
     let other1 = h012[found + 1];
     alone = alone.with(q, other1);
-    if (count[other1] >> 2 == 2) {
+    if count[other1] >> 2 == 2 {
       q += 1;
     }
     count = count.with(other1, count[other1] - 4 ^ __mod3(found + 1));
@@ -370,7 +370,7 @@ function __peel(keys: string[], seed: u64, lay: Layout): Peeled {
     xidx = xidx.with(other1, xidx[other1] ^ idx);
     let other2 = h012[found + 2];
     alone = alone.with(q, other2);
-    if (count[other2] >> 2 == 2) {
+    if count[other2] >> 2 == 2 {
       q += 1;
     }
     count = count.with(other2, count[other2] - 4 ^ __mod3(found + 2));
@@ -383,7 +383,7 @@ function __peel(keys: string[], seed: u64, lay: Layout): Peeled {
 function __assign(p: Peeled, values: u64[], lay: Layout): u64[] {
   let data = __zeros_u64(lay.array_length);
   let i = p.hashes.len() - 1;
-  while (i >= 0) {
+  while i >= 0 {
     let h = p.hashes[i];
     let (h0, h1, h2) = __positions(h, lay.segment_length, lay.segment_length_mask, lay.segment_count_length);
     let h012 = [h0, h1, h2, h0, h1];
@@ -398,7 +398,7 @@ function __assign(p: Peeled, values: u64[], lay: Layout): u64[] {
 function __assign_tags(p: Peeled, lay: Layout): u64[] {
   let tags = __zeros_u64(lay.array_length);
   let i = p.hashes.len() - 1;
-  while (i >= 0) {
+  while i >= 0 {
     let h = p.hashes[i];
     let (h0, h1, h2) = __positions(h, lay.segment_length, lay.segment_length_mask, lay.segment_count_length);
     let h012: i32[] = [h0, h1, h2, h0, h1];
@@ -410,20 +410,20 @@ function __assign_tags(p: Peeled, lay: Layout): u64[] {
 }
 
 function __i32_str(n: i32): string {
-  if (n == 0) {
+  if n == 0 {
     return "0";
   }
   let neg = n < 0;
   let v = n as i64;
-  if (neg) {
+  if neg {
     v = 0 as i64 - v;
   }
   let out = "";
-  while (v > 0) {
+  while v > 0 {
     out = unsafe { string_from_bytes_unchecked([(48 as i64 + v % 10) as u8]) } + out;
     v /= 10;
   }
-  if (neg) {
+  if neg {
     return "-" + out;
   }
   return out;

@@ -61,13 +61,13 @@ import "std/array";
 function __tbl_pad(s: string, width: i32): string {
   let out: u8[] = [];
   let i = 0;
-  while (i < s.len()) {
+  while i < s.len() {
     out = out.append(s[i] as u8);
     i += 1;
   }
   let pad = width - s.codepoint_count();
   let p = 0;
-  while (p < pad) {
+  while p < pad {
     out = out.append(32 as u8);
     p += 1;
   }
@@ -77,24 +77,24 @@ function __tbl_pad(s: string, width: i32): string {
 function __tbl_widths(rows: string[][]): i32[] {
   let ncols = 0;
   let r = 0;
-  while (r < rows.len()) {
-    if (rows[r].len() > ncols) {
+  while r < rows.len() {
+    if rows[r].len() > ncols {
       ncols = rows[r].len();
     }
     r += 1;
   }
   let widths: i32[] = [];
   let c = 0;
-  while (c < ncols) {
+  while c < ncols {
     widths = widths.append(0);
     c += 1;
   }
   r = 0;
-  while (r < rows.len()) {
+  while r < rows.len() {
     c = 0;
-    while (c < rows[r].len()) {
+    while c < rows[r].len() {
       let w = rows[r][c].codepoint_count();
-      if (w > widths[c]) {
+      if w > widths[c] {
         widths = widths.with(c, w);
       }
       c += 1;
@@ -108,16 +108,16 @@ function __tbl_widths(rows: string[][]): i32[] {
 // not end with spaces.
 function __tbl_row(row: string[], widths: i32[]): string {
   let last = row.len() - 1;
-  if (last >= widths.len()) {
+  if last >= widths.len() {
     last = widths.len() - 1;
   }
-  while (last >= 0 && row[last].len() == 0) {
+  while last >= 0 && row[last].len() == 0 {
     last -= 1;
   }
   let cells: string[] = [];
   let c = 0;
-  while (c <= last) {
-    if (c == last) {
+  while c <= last {
+    if c == last {
       cells = cells.append(row[c]);
     } else {
       cells = cells.append(__tbl_pad(row[c], widths[c]));
@@ -136,7 +136,7 @@ pub function render(rows: string[][]): string {
   let widths = __tbl_widths(rows);
   let lines: string[] = [];
   let r = 0;
-  while (r < rows.len()) {
+  while r < rows.len() {
     lines = lines.append(__tbl_row(rows[r], widths));
     r += 1;
   }
@@ -146,7 +146,7 @@ pub function render(rows: string[][]): string {
 pub function render_with_header(headers: string[], rows: string[][]): string {
   let all: string[][] = [headers];
   let i = 0;
-  while (i < rows.len()) {
+  while i < rows.len() {
     all = all.append(rows[i]);
     i += 1;
   }
@@ -155,10 +155,10 @@ pub function render_with_header(headers: string[], rows: string[][]): string {
   lines = lines.append(__tbl_row(headers, widths));
   let rule: string[] = [];
   let c = 0;
-  while (c < widths.len()) {
+  while c < widths.len() {
     let dashes: u8[] = [];
     let d = 0;
-    while (d < widths[c]) {
+    while d < widths[c] {
       dashes = dashes.append(45 as u8);
       d += 1;
     }
@@ -167,7 +167,7 @@ pub function render_with_header(headers: string[], rows: string[][]): string {
   }
   lines = lines.append(__tbl_row(rule, widths));
   let r = 0;
-  while (r < rows.len()) {
+  while r < rows.len() {
     lines = lines.append(__tbl_row(rows[r], widths));
     r += 1;
   }

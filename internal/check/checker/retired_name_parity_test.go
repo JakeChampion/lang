@@ -31,7 +31,7 @@ func TestRetiredNamesMatchCompiler(t *testing.T) {
 	}
 	body = body[:end]
 	str := `("(?:[^"\\]|\\.)*")`
-	arm := regexp.MustCompile(`if \(name == ` + str + `\) \{\n\s*return RetiredName \{ to: ` + str + `, note: ` + str + ` \};\n\s*\}`)
+	arm := regexp.MustCompile(`if name == ` + str + ` \{\n\s*return RetiredName \{ to: ` + str + `, note: ` + str + ` \};\n\s*\}`)
 	unquote := func(q string) string {
 		s, err := strconv.Unquote(q)
 		if err != nil {
@@ -50,7 +50,7 @@ func TestRetiredNamesMatchCompiler(t *testing.T) {
 	if len(got) == 0 {
 		t.Fatal("retired_name has no `if (name == ...) { return RetiredName { ... }; }` arm")
 	}
-	if n := strings.Count(body, "if (name =="); n != len(got) {
+	if n := strings.Count(body, "if name =="); n != len(got) {
 		t.Fatalf("retired_name has %d tests of the name, but this test reads %d arms", n, len(got))
 	}
 	if !maps.Equal(got, retiredNames) {

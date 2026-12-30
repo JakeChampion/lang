@@ -28,21 +28,21 @@ pub struct Packet { offset: i32, size: i32, timestamp: u64, next_offset: i32 }
 // the codec from its tag.
 // fern-lint: allow cyclomatic-complexity
 pub function inspect(input: [u8], limits: frame.Limits): Result[Header, frame.VideoError] {
-  if (input.len() < 32) {
+  if input.len() < 32 {
     return Err(frame.Truncated);
   }
-  if (!wire.tag(input, 0, "DKIF")) {
+  if !wire.tag(input, 0, "DKIF") {
     return Err(frame.Header);
   }
-  if (wire.le(input, 4, 2) != 0u64 || wire.le(input, 6, 2) != 32u64) {
+  if wire.le(input, 4, 2) != 0u64 || wire.le(input, 6, 2) != 32u64 {
     return Err(frame.Unsupported);
   }
   let codec: Codec = VP8;
-  if (wire.tag(input, 8, "VP80")) {
+  if wire.tag(input, 8, "VP80") {
     codec = VP8;
-  } else if (wire.tag(input, 8, "VP90")) {
+  } else if wire.tag(input, 8, "VP90") {
     codec = VP9;
-  } else if (wire.tag(input, 8, "AV01")) {
+  } else if wire.tag(input, 8, "AV01") {
     codec = AV1;
   } else {
     return Err(frame.Unsupported);
@@ -51,33 +51,33 @@ pub function inspect(input: [u8], limits: frame.Limits): Result[Header, frame.Vi
   let _ = frame.pixel_count(format, limits)?;
   let rate = wire.le(input, 16, 4) as u32;
   let scale = wire.le(input, 20, 4) as u32;
-  if (rate == 0u32 || scale == 0u32) {
+  if rate == 0u32 || scale == 0u32 {
     return Err(frame.Header);
   }
   return Ok(Header { codec: codec, format: format, rate: rate, scale: scale, frame_count: wire.le(input, 24, 4) as u32 });
 }
 
 pub function next_packet(input: [u8], at: i32, limits: frame.Limits): Result[Option[Packet], frame.VideoError] {
-  if (limits.max_pixels < 0 || limits.max_packet_bytes < 0) {
+  if limits.max_pixels < 0 || limits.max_packet_bytes < 0 {
     return Err(frame.Limit);
   }
-  if (at < 0 || at > input.len()) {
+  if at < 0 || at > input.len() {
     return Err(frame.Header);
   }
-  if (at == input.len()) {
+  if at == input.len() {
     return Ok(None);
   }
-  if (input.len() - at < 12) {
+  if input.len() - at < 12 {
     return Err(frame.Truncated);
   }
   let size = wire.le(input, at, 4);
-  if (size == 0u64) {
+  if size == 0u64 {
     return Err(frame.Header);
   }
-  if (size > limits.max_packet_bytes as u64) {
+  if size > limits.max_packet_bytes as u64 {
     return Err(frame.Limit);
   }
-  if (size > (input.len() - at - 12) as u64) {
+  if size > (input.len() - at - 12) as u64 {
     return Err(frame.Truncated);
   }
   let start = at + 12;
@@ -85,7 +85,7 @@ pub function next_packet(input: [u8], at: i32, limits: frame.Limits): Result[Opt
 }
 
 pub function timestamp_us(timestamp: u64, rate: u32, scale: u32): Result[i64, frame.VideoError] {
-  if (rate == 0u32 || scale == 0u32) {
+  if rate == 0u32 || scale == 0u32 {
     return Err(frame.Header);
   }
   // Split the division to avoid an unnecessary intermediate overflow.
@@ -99,7 +99,7 @@ pub function timestamp_us(timestamp: u64, rate: u32, scale: u32): Result[i64, fr
   let Some(value) = a +? b else {
     return Err(frame.Limit);
   };
-  if (value > 9223372036854775807u64) {
+  if value > 9223372036854775807u64 {
     return Err(frame.Limit);
   }
   return Ok(value as i64);

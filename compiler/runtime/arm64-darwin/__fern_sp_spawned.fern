@@ -3,7 +3,7 @@
 // on its standard streams and runs `cmd`. The parent closes those ends and
 // collects the output.
 function __fern_sp_spawned(cmd: string, args: string[], input: string, pid: i32, in_r: i32, in_w: i32, out_r: i32, out_w: i32, err_r: i32, err_w: i32): ProcessResult {
-  if (pid == 0) {
+  if pid == 0 {
     __syscall3(90, in_r as i64, 0, 0);
     __syscall3(90, out_w as i64, 1, 0);
     __syscall3(90, err_w as i64, 2, 0);
@@ -28,7 +28,7 @@ function __fern_sp_run(cmd: string, args: string[]): () {
   let clen = cmd.len();
   let cmdz = __raw_alloc(clen + 1);
   let i: i32 = 0;
-  while (i < clen) {
+  while i < clen {
     __raw_store8(cmdz, i, cmd[i] as i32);
     i += 1;
   }
@@ -38,22 +38,22 @@ function __fern_sp_run(cmd: string, args: string[]): () {
   __raw_store_ptr(argv, 0, cmdz);
   let total: i32 = 1;
   let m: i32 = 0;
-  while (m < n) {
+  while m < n {
     total = total + args[m].len() + 1;
     m += 1;
   }
   let ab = __raw_alloc(total);
   let off: i32 = 0;
   let k: i32 = 0;
-  while (k < n) {
+  while k < n {
     let a = args[k];
-    if (__count_byte(a, 0) > 0) {
+    if __count_byte(a, 0) > 0 {
       has_nul = true;
     }
     let al = a.len();
     __raw_store_ptr(argv, k + 1, ab + off as usize);
     let j: i32 = 0;
-    while (j < al) {
+    while j < al {
       __raw_store8(ab, off + j, a[j] as i32);
       j += 1;
     }
@@ -63,7 +63,7 @@ function __fern_sp_run(cmd: string, args: string[]): () {
   }
   __raw_store_ptr(argv, n + 1, 0);
   let rc = -22;
-  if (!has_nul) {
+  if !has_nul {
     rc = __fern_sp_exec_path(cmdz, clen, argv, __raw_environ());
   }
   let ab_own = __raw_string(ab, total);

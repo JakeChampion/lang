@@ -38,58 +38,58 @@ function add(a: Pair, b: Pair): Pair {
 }
 
 function magnitude(value: f64): f64 {
-  return if (value < 0.0) { -value } else { value };
+  return if value < 0.0 { -value } else { value };
 }
 
 // An i32 scaled by 2^-16 is exactly representable. Multiply once so a
 // subnormal result rounds only once. Unit projections also retain signed zero.
 function scaled(raw: i32, input: f64): f64 {
-  if (raw == 65536) {
+  if raw == 65536 {
     return input;
   }
   let value = raw as f64 / 65536.0 * input;
-  return if (value == 0.0) { 0.0 } else { value };
+  return if value == 0.0 { 0.0 } else { value };
 }
 
 function dot(a: i32, b: i32, c: i32, input: LinearRGB): f64 {
-  if (b == 0 && c == 0) {
+  if b == 0 && c == 0 {
     return scaled(a, input.r);
   }
-  if (a == 0 && c == 0) {
+  if a == 0 && c == 0 {
     return scaled(b, input.g);
   }
-  if (a == 0 && b == 0) {
+  if a == 0 && b == 0 {
     return scaled(c, input.b);
   }
-  if (input.r == input.g && input.r == input.b) {
+  if input.r == input.g && input.r == input.b {
     // A sum of three i32 coefficients fits exactly in binary64. Scaling
     // it first leaves just one rounding, including for subnormal inputs.
     let sum = a as i64 + b as i64 + c as i64;
     let value = sum as f64 / 65536.0 * input.r;
-    return if (value == 0.0) { 0.0 } else { value };
+    return if value == 0.0 { 0.0 } else { value };
   }
   let p = product(a, input.r);
   let q = product(b, input.g);
   let r = product(c, input.b);
   // Combine large magnitudes first so cancellation exposes small terms.
-  if (magnitude(p.high) < magnitude(q.high)) {
+  if magnitude(p.high) < magnitude(q.high) {
     let swap = p;
     p = q;
     q = swap;
   }
-  if (magnitude(q.high) < magnitude(r.high)) {
+  if magnitude(q.high) < magnitude(r.high) {
     let swap = q;
     q = r;
     r = swap;
   }
-  if (magnitude(p.high) < magnitude(q.high)) {
+  if magnitude(p.high) < magnitude(q.high) {
     let swap = p;
     p = q;
     q = swap;
   }
   let total = add(add(p, q), r);
   let value = total.high / 65536.0 + total.low / 65536.0;
-  return if (value == 0.0) { 0.0 } else { value };
+  return if value == 0.0 { 0.0 } else { value };
 }
 
 function admitted(value: f64): bool {
@@ -98,13 +98,13 @@ function admitted(value: f64): bool {
 
 // Coefficients are raw signed s15Fixed16 values in row order.
 pub function evaluate(coefficients: [i32], input: LinearRGB, cancelled: () => bool): Result[XYZ, MatrixError] {
-  if (coefficients.len() != 9) {
+  if coefficients.len() != 9 {
     return Err(MatrixError.Shape);
   }
-  if (!admitted(input.r) || !admitted(input.g) || !admitted(input.b)) {
+  if !admitted(input.r) || !admitted(input.g) || !admitted(input.b) {
     return Err(MatrixError.Input);
   }
-  if (cancelled()) {
+  if cancelled() {
     return Err(MatrixError.Cancelled);
   }
   let output = XYZ {
@@ -112,10 +112,10 @@ pub function evaluate(coefficients: [i32], input: LinearRGB, cancelled: () => bo
     y: dot(coefficients[3], coefficients[4], coefficients[5], input),
     z: dot(coefficients[6], coefficients[7], coefficients[8], input),
   };
-  if (!output.x.is_finite() || !output.y.is_finite() || !output.z.is_finite()) {
+  if !output.x.is_finite() || !output.y.is_finite() || !output.z.is_finite() {
     return Err(MatrixError.Numeric);
   }
-  if (cancelled()) {
+  if cancelled() {
     return Err(MatrixError.Cancelled);
   }
   return Ok(output);

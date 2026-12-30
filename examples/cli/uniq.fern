@@ -11,7 +11,7 @@ function slurp(path: string): string {
 }
 
 function same(a: string, b: string, ci: bool): bool {
-  if (ci) {
+  if ci {
     return a.eq_ignore_ascii_case(b);
   }
   return a == b;
@@ -23,7 +23,7 @@ function main(): i32 {
   let path = "-";
 
   for a in array.drop(argv, 1) {
-    match (a) {
+    match a {
       "-c" => {
         o = Opts { ...o, count: true };
       },
@@ -45,14 +45,14 @@ function main(): i32 {
   let lines = slurp(path).lines();
   let n = lines.len();
   let idx = 0;
-  while (idx < n) {
+  while idx < n {
     let rep = 1;
-    while (idx + rep < n && same(lines[idx], lines[idx + rep], o.ignore_case)) {
+    while idx + rep < n && same(lines[idx], lines[idx + rep], o.ignore_case) {
       rep += 1;
     }
     let show = !(o.only_dups && rep < 2) && !(o.only_unique && rep > 1);
-    if (show) {
-      if (o.count) {
+    if show {
+      if o.count {
         print(rep.to_string().pad_start(7, ' ') + " " + lines[idx]);
       } else {
         print(lines[idx]);

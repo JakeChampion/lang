@@ -14,12 +14,12 @@ function is_hop_by_hop(name: string): bool {
 }
 
 pub function request_of(m: runtime.Msg, base: string): fetch.Request {
-  let method = if (m.method == "") { "GET" } else { m.method };
-  let url = if (m.url == "") { "/" } else { m.url };
+  let method = if m.method == "" { "GET" } else { m.method };
+  let url = if m.url == "" { "/" } else { m.url };
   let req = fetch.request(method, base + url);
   for i in 0..m.headers.names.len() {
     let n = m.headers.names[i];
-    if (!is_hop_by_hop(n)) {
+    if !is_hop_by_hop(n) {
       req = req.with_header(n, m.headers.values[i]);
     }
   }
@@ -38,7 +38,7 @@ function leading_digits(s: string): string {
   let out = "";
   for i in 0..s.len() {
     let b = s[i];
-    if (b < b'0' || b > b'9') {
+    if b < b'0' || b > b'9' {
       return out;
     }
     out += slice_unchecked(s, i, i + 1);
@@ -48,15 +48,15 @@ function leading_digits(s: string): string {
 
 pub function max_age(cc: string): Option[f64] {
   let lower = cc.to_ascii_lower();
-  if (lower.contains("no-store") || lower.contains("no-cache") || lower.contains("private")) {
+  if lower.contains("no-store") || lower.contains("no-cache") || lower.contains("private") {
     return Some(0.0);
   }
   let Some(at) = lower.index_of("max-age=") else {
     return None;
   };
   let digits = leading_digits(slice_unchecked(lower, at + 8, lower.len()).to_owned());
-  if (digits.len() == 0) {
+  if digits.len() == 0 {
     return None;
   }
-  return match (digits.parse[i32]()) { Ok(n) => Some(n as f64), Err(_) => None };
+  return match digits.parse[i32]() { Ok(n) => Some(n as f64), Err(_) => None };
 }

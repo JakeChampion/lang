@@ -27,7 +27,7 @@ function test_tint(): test.TestOutcome {
 
 // The place where no turn is due is "-".
 function due(s: dim.Settings, seen: i64, now: i64): string {
-  return match (dim.scheduled(s, seen, now)) {
+  return match dim.scheduled(s, seen, now) {
     Some(true) => "on",
     Some(false) => "off",
     None => "-",
@@ -86,7 +86,7 @@ function test_file(): test.TestOutcome {
   let text = dim.saved(s, kv.empty("")).encode();
   let back = dim.saved(dim.restored(dim.saved(s, kv.empty(""))), kv.empty("")).encode();
   let first = dim.saved(dim.restored(kv.empty("")), kv.empty("")).encode();
-  if (first != dim.saved(dim.defaults(), kv.empty("")).encode()) {
+  if first != dim.saved(dim.defaults(), kv.empty("")).encode() {
     return test.fail("an empty file does not give the defaults");
   }
   return test.assert_eq(back, text);

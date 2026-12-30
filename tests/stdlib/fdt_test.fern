@@ -16,7 +16,7 @@ function padded(own b: u8[], bytes: u8[]): u8[] {
   for x in bytes {
     b = b.append(x);
   }
-  while (b.len() % 4 != 0) {
+  while b.len() % 4 != 0 {
     b = b.append(0 as u8);
   }
   return b;
@@ -122,7 +122,7 @@ function machine(): Builder {
 }
 
 function tree(): fdt.Tree {
-  match (fdt.parse(blob(machine(), 17))) {
+  match fdt.parse(blob(machine(), 17)) {
     Ok(t) => {
       return t;
     },
@@ -188,7 +188,7 @@ function test_strings_and_words(): test.TestOutcome {
 }
 
 function refusal(b: u8[]): string {
-  match (fdt.parse(b)) {
+  match fdt.parse(b) {
     Ok(_) => {
       return "accepted";
     },
@@ -259,7 +259,7 @@ function test_version16_header(): test.TestOutcome {
   let original = blob(end(begin(Builder { structs: [], strings: [] }, "")), 16);
   let b: u8[] = [];
   for i in 0..original.len() {
-    if (i < 36 || i >= 40) {
+    if i < 36 || i >= 40 {
       b = b.append(original[i]);
     }
   }

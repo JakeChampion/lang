@@ -85,8 +85,8 @@ function is_digit(b: u8): bool {
 
 function ident_end(s: string, i: i32): i32 {
   let j = i;
-  while (j < s.len() && (is_ident_char(s[j]) || j + 1 < s.len() && s[j] == b':' && s[j + 1] == b':')) {
-    if (s[j] == b':') {
+  while j < s.len() && (is_ident_char(s[j]) || j + 1 < s.len() && s[j] == b':' && s[j + 1] == b':') {
+    if s[j] == b':' {
       j += 2;
     } else {
       j += 1;
@@ -97,23 +97,23 @@ function ident_end(s: string, i: i32): i32 {
 
 function number_end(s: string, i: i32): i32 {
   let j = i;
-  while (j < s.len() && is_digit(s[j])) {
+  while j < s.len() && is_digit(s[j]) {
     j += 1;
   }
-  if (j < s.len() && s[j] == b'.') {
+  if j < s.len() && s[j] == b'.' {
     j += 1;
-    while (j < s.len() && is_digit(s[j])) {
+    while j < s.len() && is_digit(s[j]) {
       j += 1;
     }
   }
-  if (j < s.len() && (s[j] == b'e' || s[j] == b'E')) {
+  if j < s.len() && (s[j] == b'e' || s[j] == b'E') {
     let k = j + 1;
-    if (k < s.len() && (s[k] == b'+' || s[k] == b'-')) {
+    if k < s.len() && (s[k] == b'+' || s[k] == b'-') {
       k += 1;
     }
-    if (k < s.len() && is_digit(s[k])) {
+    if k < s.len() && is_digit(s[k]) {
       j = k;
-      while (j < s.len() && is_digit(s[j])) {
+      while j < s.len() && is_digit(s[j]) {
         j += 1;
       }
     }
@@ -135,19 +135,19 @@ struct Scanned { value: string, end: i32, error: string, texts: string[], source
 function interp_end(s: string, i: i32): i32 {
   let depth = 1;
   let k = i;
-  while (k < s.len()) {
-    if (s[k] == b'"') {
+  while k < s.len() {
+    if s[k] == b'"' {
       k = string_end(s, k);
-      if (k < 0) {
+      if k < 0 {
         return -1;
       }
       continue;
     }
-    if (s[k] == b'(') {
+    if s[k] == b'(' {
       depth += 1;
-    } else if (s[k] == b')') {
+    } else if s[k] == b')' {
       depth -= 1;
-      if (depth == 0) {
+      if depth == 0 {
         return k;
       }
     }
@@ -159,15 +159,15 @@ function interp_end(s: string, i: i32): i32 {
 // The offset after the string literal whose quote is at `i`, or -1.
 function string_end(s: string, i: i32): i32 {
   let k = i + 1;
-  while (k < s.len()) {
-    if (s[k] == b'"') {
+  while k < s.len() {
+    if s[k] == b'"' {
       return k + 1;
     }
-    if (s[k] != b'\\') {
+    if s[k] != b'\\' {
       k += 1;
-    } else if (k + 1 < s.len() && s[k + 1] == b'(') {
+    } else if k + 1 < s.len() && s[k + 1] == b'(' {
       let e = interp_end(s, k + 2);
-      if (e < 0) {
+      if e < 0 {
         return -1;
       }
       k = e + 1;
@@ -183,11 +183,11 @@ function string_end(s: string, i: i32): i32 {
 // digits. A byte of more than one byte of UTF-8 stays whole.
 function escapes_end(s: string, j0: i32): i32 {
   let j = j0;
-  while (j + 1 < s.len() && s[j] == b'\\' && s[j + 1] != b'(') {
-    if (s[j + 1] == b'u') {
+  while j + 1 < s.len() && s[j] == b'\\' && s[j + 1] != b'(' {
+    if s[j + 1] == b'u' {
       j += 2;
       let n = 0;
-      while (n < 4 && j < s.len() && is_alnum(s[j])) {
+      while n < 4 && j < s.len() && is_alnum(s[j]) {
         j += 1;
         n += 1;
       }
@@ -199,13 +199,13 @@ function escapes_end(s: string, j0: i32): i32 {
 }
 
 function utf8_width(b: u8): i32 {
-  if (b < 0xc0u8) {
+  if b < 0xc0u8 {
     return 1;
   }
-  if (b < 0xe0u8) {
+  if b < 0xe0u8 {
     return 2;
   }
-  if (b < 0xf0u8) {
+  if b < 0xf0u8 {
     return 3;
   }
   return 4;
@@ -223,24 +223,24 @@ function scan_string(s: string, i: i32): Scanned {
   let out = "";
   let j = i + 1;
   let run = j;
-  while (j < s.len()) {
+  while j < s.len() {
     let b = s[j];
-    if (b == b'"') {
+    if b == b'"' {
       return Scanned { value: out + text(s, run, j), end: j + 1, error: "", texts: texts, sources: sources, at: -1 };
     }
-    if (b != b'\\') {
+    if b != b'\\' {
       j += 1;
       continue;
     }
     out += text(s, run, j);
-    if (j + 1 >= s.len()) {
+    if j + 1 >= s.len() {
       break;
     }
     let e = s[j + 1];
     j += 2;
-    if (e == b'(') {
+    if e == b'(' {
       let close = interp_end(s, j);
-      if (close < 0) {
+      if close < 0 {
         return Scanned { value: "", end: j, error: "syntax error, unexpected QQSTRING_START", texts: [], sources: [], at: -1 };
       }
       texts = texts.append(out);
@@ -254,7 +254,7 @@ function scan_string(s: string, i: i32): Scanned {
     let end = escapes_end(s, start);
     let quoted = "\"" + text(s, start, end) + "\"";
     let r = reader.read(quoted);
-    if (r.error.len() > 0 || r.values.len() != 1) {
+    if r.error.len() > 0 || r.values.len() != 1 {
       return Scanned { value: "", end: end, error: r.error + " (while parsing '" + quoted + "')", texts: [], sources: [], at: start };
     }
     if let json.JString(v) = r.values[0].value {
@@ -267,14 +267,14 @@ function scan_string(s: string, i: i32): Scanned {
 }
 
 function two_char_punct(s: string, i: i32): string {
-  if (i + 1 >= s.len()) {
+  if i + 1 >= s.len() {
     return "";
   }
-  if (i + 2 < s.len() && text(s, i, i + 3) == "//=") {
+  if i + 2 < s.len() && text(s, i, i + 3) == "//=" {
     return "//=";
   }
   let p = text(s, i, i + 2);
-  if (p == "==" || p == "!=" || p == "<=" || p == ">=" || p == "//" || p == "|=" || p == "+=" || p == "-=" || p == "*=" || p == "/=" || p == "%=" || p == "?/") {
+  if p == "==" || p == "!=" || p == "<=" || p == ">=" || p == "//" || p == "|=" || p == "+=" || p == "-=" || p == "*=" || p == "/=" || p == "%=" || p == "?/" {
     return p;
   }
   return "";
@@ -284,7 +284,7 @@ function two_char_punct(s: string, i: i32): string {
 function line_of(s: string, at: i32): i32 {
   let line = 1;
   for i in 0..at {
-    if (s[i] == b'\n') {
+    if s[i] == b'\n' {
       line += 1;
     }
   }
@@ -302,24 +302,24 @@ pub function lex(s: string): Lexed {
   let offs: i32[] = [];
   let opens: string[] = [];
   let i = 0;
-  while (i < s.len()) {
+  while i < s.len() {
     let start = i;
     let b = s[i];
-    if (b == b' ' || b == b'\t' || b == b'\n' || b == b'\r') {
+    if b == b' ' || b == b'\t' || b == b'\n' || b == b'\r' {
       i += 1;
-    } else if (b == b'#') {
-      while (i < s.len() && s[i] != b'\n') {
+    } else if b == b'#' {
+      while i < s.len() && s[i] != b'\n' {
         i += 1;
       }
-    } else if (b == b'.') {
-      if (i + 1 < s.len() && is_ident_start(s[i + 1])) {
+    } else if b == b'.' {
+      if i + 1 < s.len() && is_ident_start(s[i + 1]) {
         let e = ident_end(s, i + 1);
         toks = toks.append(TField(text(s, i + 1, e)));
         i = e;
-      } else if (i + 1 < s.len() && s[i + 1] == b'.') {
+      } else if i + 1 < s.len() && s[i + 1] == b'.' {
         toks = toks.append(TPunct(".."));
         i += 2;
-      } else if (i + 1 < s.len() && is_digit(s[i + 1])) {
+      } else if i + 1 < s.len() && is_digit(s[i + 1]) {
         let e = number_end(s, i);
         toks = toks.append(TNumber("0" + text(s, i, e)));
         i = e;
@@ -327,46 +327,46 @@ pub function lex(s: string): Lexed {
         toks = toks.append(TDot);
         i += 1;
       }
-    } else if (b == b'$') {
+    } else if b == b'$' {
       let e = ident_end(s, i + 1);
       let name = text(s, i + 1, e);
-      toks = toks.append(if (name == "__loc__") { TLoc(line_of(s, i)) } else { TVar(name) });
+      toks = toks.append(if name == "__loc__" { TLoc(line_of(s, i)) } else { TVar(name) });
       i = e;
-    } else if (is_ident_start(b)) {
+    } else if is_ident_start(b) {
       let e = ident_end(s, i);
       toks = toks.append(TIdent(text(s, i, e)));
       i = e;
-    } else if (is_digit(b)) {
+    } else if is_digit(b) {
       let e = number_end(s, i);
       toks = toks.append(TNumber(text(s, i, e)));
       i = e;
-    } else if (b == b'"') {
+    } else if b == b'"' {
       let sc = scan_string(s, i);
-      if (sc.error.len() > 0) {
-        return Lexed { toks: toks, offs: offs, error: sc.error, at: if (sc.at >= 0) { sc.at } else { 0 } };
+      if sc.error.len() > 0 {
+        return Lexed { toks: toks, offs: offs, error: sc.error, at: if sc.at >= 0 { sc.at } else { 0 } };
       }
-      if (sc.sources.len() > 0) {
+      if sc.sources.len() > 0 {
         toks = toks.append(TInterp(sc.texts.append(sc.value), sc.sources));
       } else {
         toks = toks.append(TString(sc.value));
       }
       i = sc.end;
-    } else if (b == b'@') {
+    } else if b == b'@' {
       let e = ident_end(s, i + 1);
       toks = toks.append(TFormat(text(s, i + 1, e)));
       i = e;
     } else {
       let two = two_char_punct(s, i);
-      if (two.len() > 0) {
+      if two.len() > 0 {
         toks = toks.append(TPunct(two));
         i += two.len();
       } else {
         let c = text(s, i, i + 1);
-        if (c == "(" || c == "[" || c == "{") {
+        if c == "(" || c == "[" || c == "{" {
           opens = opens.append(c);
-        } else if (c == ")" || c == "]" || c == "}") {
-          let want = if (c == ")") { "(" } else if (c == "]") { "[" } else { "{" };
-          if (opens.len() == 0 || opens[opens.len() - 1] != want) {
+        } else if c == ")" || c == "]" || c == "}" {
+          let want = if c == ")" { "(" } else if c == "]" { "[" } else { "{" };
+          if opens.len() == 0 || opens[opens.len() - 1] != want {
             c = "INVALID_CHARACTER";
           } else {
             opens = opens.truncate(opens.len() - 1);
@@ -376,12 +376,12 @@ pub function lex(s: string): Lexed {
         i += 1;
       }
     }
-    while (offs.len() < toks.len()) {
+    while offs.len() < toks.len() {
       offs = offs.append(start);
     }
   }
   // jq places the end of the program at the start of its last token.
-  let end = if (offs.len() > 0) { offs[offs.len() - 1] } else { 0 };
+  let end = if offs.len() > 0 { offs[offs.len() - 1] } else { 0 };
   return Lexed { toks: toks.append(TEnd), offs: offs.append(end), error: "", at: 0 };
 }
 
@@ -410,11 +410,11 @@ function (p: P) advance(): P {
 }
 
 function (p: P) fail(message: string): P {
-  if (p.error.len() > 0) {
+  if p.error.len() > 0 {
     return p;
   }
   let at = 0;
-  if (p.at < p.offs.len()) {
+  if p.at < p.offs.len() {
     at = p.offs[p.at];
   }
   return P { ...p, error: message, err_at: at };
@@ -435,7 +435,7 @@ function (p: P) is_ident(s: string): bool {
 }
 
 function (p: P) expect(s: string): P {
-  if (p.is_punct(s)) {
+  if p.is_punct(s) {
     return p.advance();
   }
   return p.fail(unexpected(p.peek()));
@@ -443,14 +443,14 @@ function (p: P) expect(s: string): P {
 
 // `s` at `p`, or the error of bison that names the one token it expects.
 function (p: P) expecting(s: string): P {
-  if (p.is_punct(s)) {
+  if p.is_punct(s) {
     return p.advance();
   }
   return p.fail(unexpected(p.peek()) + ", expecting '" + s + "'");
 }
 
 function (p: P) expect_word(s: string): P {
-  if (p.is_ident(s)) {
+  if p.is_ident(s) {
     return p.advance();
   }
   return p.fail(unexpected(p.peek()));
@@ -458,16 +458,16 @@ function (p: P) expect_word(s: string): P {
 
 // The name of a token in a message of the parser of jq, which bison makes.
 function describe(t: Tok): string {
-  return match (t) {
+  return match t {
     TDot => "'.'",
     TField(_) => "FIELD",
-    TIdent(x) => if (KEYWORDS.contains(x)) { x } else { "IDENT" },
+    TIdent(x) => if KEYWORDS.contains(x) { x } else { "IDENT" },
     TVar(_) => "BINDING",
     TNumber(_) => "LITERAL",
     TString(_) => "QQSTRING_START",
     TInterp(_, _) => "QQSTRING_START",
     TFormat(_) => "FORMAT",
-    TPunct(x) => if (x.len() == 1) { "'" + x + "'" } else { x },
+    TPunct(x) => if x.len() == 1 { "'" + x + "'" } else { x },
     TLoc(_) => "\"$__loc__\"",
     TEnd => "end of file",
   };
@@ -486,10 +486,10 @@ pub const QUOTING: string = " (Unix shell quoting issues?)";
 // text. A unit test reads a program so.
 pub function parse(program: string): Parsed {
   let parsed = parse_in(program, [], "<top-level>", false, 0);
-  if (parsed.error.len() > 0) {
+  if parsed.error.len() > 0 {
     return parsed;
   }
-  if (parsed.undefined.len() > 0) {
+  if parsed.undefined.len() > 0 {
     return Parsed { ...parsed, error: parsed.undefined[0], at: parsed.undefined_at[0] };
   }
   return Parsed { ...parsed, ast: defined_before(prelude(), parsed.ast) };
@@ -583,7 +583,7 @@ const PRELUDE: string = "def abs: if . < 0 then - . else . end;"
 // functions that it calls. `modulemeta` reads a module so, as jq does.
 pub function parse_unchecked(program: string, file: string, skip: i32): Parsed {
   let lx = lex(program);
-  if (lx.error.len() > 0) {
+  if lx.error.len() > 0 {
     return Parsed { ast: Identity, error: lx.error, at: lx.at, defs: [], undefined: [], undefined_at: [] };
   }
   let p = P { toks: lx.toks, offs: lx.offs, at: skip, error: "", err_at: 0, defs: [], library: true, file: file, check: false, undefined: [], undefined_at: [], ended: false };
@@ -591,7 +591,7 @@ pub function parse_unchecked(program: string, file: string, skip: i32): Parsed {
     return Parsed { ast: Identity, error: "", at: 0, defs: [], undefined: [], undefined_at: [] };
   }
   let (ast, q) = parse_pipe(p);
-  if (q.error.len() > 0) {
+  if q.error.len() > 0 {
     return Parsed { ast: Identity, error: q.error, at: q.err_at, defs: [], undefined: [], undefined_at: [] };
   }
   return Parsed { ast: marked(ast, true), error: "", at: 0, defs: top_defs(ast), undefined: q.undefined, undefined_at: q.undefined_at };
@@ -601,7 +601,7 @@ pub function parse_unchecked(program: string, file: string, skip: i32): Parsed {
 // output of the body around it. An argument of a call is not a body, because
 // a `$` parameter takes its outputs one at a time.
 function marked(f: Ast, last: bool): Ast {
-  return match (f) {
+  return match f {
     Call(name, args, _) => Call(name, all_marked(args), last),
     Pipe(a, b) => Pipe(marked(a, false), marked(b, last)),
     Comma(a, b) => Comma(marked(a, last), marked(b, last)),
@@ -615,7 +615,7 @@ function marked(f: Ast, last: bool): Ast {
 
 // `f` with the marks of its parts, when no part gives the outputs of `f`.
 function marked_parts(f: Ast): Ast {
-  return match (f) {
+  return match f {
     Index(a, b) => Index(marked(a, false), marked(b, false)),
     Slice(a, b, c) => Slice(marked(a, false), marked(b, false), marked(c, false)),
     Iterate(a) => Iterate(marked(a, false)),
@@ -651,7 +651,7 @@ function all_marked(fs: Ast[]): Ast[] {
 function top_defs(f: Ast): string[] {
   let out: string[] = [];
   let at = f;
-  while (true) {
+  while true {
     let Def(name, params, _, rest) = at else {
       return out;
     };
@@ -672,31 +672,31 @@ function defined_before(defs: Ast, program: Ast): Ast {
 // functions of `defs`. A library gives its definitions before `.`.
 pub function parse_in(program: string, defs: string[], file: string, library: bool, skip: i32): Parsed {
   let lx = lex(program);
-  if (lx.error.len() > 0) {
+  if lx.error.len() > 0 {
     return Parsed { ast: Identity, error: lx.error, at: lx.at, defs: [], undefined: [], undefined_at: [] };
   }
   let p = P { toks: lx.toks, offs: lx.offs, at: skip, error: "", err_at: 0, defs: defs, library: library, file: file, check: true, undefined: [], undefined_at: [], ended: false };
-  if (library) {
+  if library {
     if let TEnd = p.peek() {
       return Parsed { ast: Identity, error: "", at: 0, defs: [], undefined: [], undefined_at: [] };
     }
   }
   let (ast, q) = parse_pipe(p);
-  if (q.error.len() == 0) {
+  if q.error.len() == 0 {
     if let TEnd = q.peek() {
       // As jq_parse_library does, a library that parses and has a main
       // expression gets an error with no place.
-      if (library && !q.ended) {
+      if library && !q.ended {
         return Parsed { ast: Identity, error: MAIN_IN_LIBRARY, at: -1, defs: [], undefined: [], undefined_at: [] };
       }
       return Parsed { ast: marked(ast, true), error: "", at: 0, defs: top_defs(ast), undefined: q.undefined, undefined_at: q.undefined_at };
     }
     q = q.fail(unexpected(q.peek()) + END_EXPECTED);
-  } else if (q.err_at == p.offs[skip] && q.error == unexpected(p.peek())) {
+  } else if q.err_at == p.offs[skip] && q.error == unexpected(p.peek()) {
     // An empty program is `.`, so bison reads a keyword at the start as a
     // token after a whole program.
     if let TIdent(x) = p.peek() {
-      if (KEYWORDS.contains(x)) {
+      if KEYWORDS.contains(x) {
         q = P { ...q, error: q.error + END_EXPECTED };
       }
     }
@@ -710,7 +710,7 @@ function unexpected(t: Tok): string {
 
 function parse_pipe(p: P): (Ast, P) {
   let (left, q) = parse_comma(p);
-  if (q.error.len() == 0 && q.is_punct("|")) {
+  if q.error.len() == 0 && q.is_punct("|") {
     let (right, r) = parse_pipe(q.advance());
     return (Pipe(left, right), r);
   }
@@ -719,7 +719,7 @@ function parse_pipe(p: P): (Ast, P) {
 
 function parse_comma(p: P): (Ast, P) {
   let (left, q) = parse_alt(p);
-  while (q.error.len() == 0 && q.is_punct(",")) {
+  while q.error.len() == 0 && q.is_punct(",") {
     let (right, r) = parse_alt(q.advance());
     left = Comma(left, right);
     q = r;
@@ -731,13 +731,13 @@ function parse_comma(p: P): (Ast, P) {
 // `+=` and the others. It is "" when `p` is not at an update.
 function update_op(p: P): string {
   if let TPunct(x) = p.peek() {
-    if (x == "=" || x == "|=") {
+    if x == "=" || x == "|=" {
       return x;
     }
-    if (x == "+=" || x == "-=" || x == "*=" || x == "/=" || x == "%=") {
+    if x == "+=" || x == "-=" || x == "*=" || x == "/=" || x == "%=" {
       return text(x, 0, 1);
     }
-    if (x == "//=") {
+    if x == "//=" {
       return "//";
     }
   }
@@ -748,11 +748,11 @@ function update_op(p: P): string {
 function parse_update(p: P): (Ast, P) {
   let (left, q) = parse_or(p);
   let op = update_op(q);
-  if (q.error.len() > 0 || op.len() == 0) {
+  if q.error.len() > 0 || op.len() == 0 {
     return (left, q);
   }
   let (right, r) = parse_or(q.advance());
-  if (r.error.len() == 0 && update_op(r).len() > 0) {
+  if r.error.len() == 0 && update_op(r).len() > 0 {
     return (left, r.fail(unexpected(r.peek())));
   }
   return (Update(op, left, right), r);
@@ -760,7 +760,7 @@ function parse_update(p: P): (Ast, P) {
 
 function parse_alt(p: P): (Ast, P) {
   let (left, q) = parse_update(p);
-  if (q.error.len() == 0 && q.is_punct("//")) {
+  if q.error.len() == 0 && q.is_punct("//") {
     let (right, r) = parse_alt(q.advance());
     return (Alt(left, right), r);
   }
@@ -769,7 +769,7 @@ function parse_alt(p: P): (Ast, P) {
 
 function parse_or(p: P): (Ast, P) {
   let (left, q) = parse_and(p);
-  while (q.error.len() == 0 && q.is_ident("or")) {
+  while q.error.len() == 0 && q.is_ident("or") {
     let (right, r) = parse_and(q.advance());
     left = Or(left, right);
     q = r;
@@ -779,7 +779,7 @@ function parse_or(p: P): (Ast, P) {
 
 function parse_and(p: P): (Ast, P) {
   let (left, q) = parse_compare(p);
-  while (q.error.len() == 0 && q.is_ident("and")) {
+  while q.error.len() == 0 && q.is_ident("and") {
     let (right, r) = parse_compare(q.advance());
     left = And(left, right);
     q = r;
@@ -789,7 +789,7 @@ function parse_and(p: P): (Ast, P) {
 
 function compare_op(p: P): string {
   if let TPunct(x) = p.peek() {
-    if (x == "==" || x == "!=" || x == "<" || x == "<=" || x == ">" || x == ">=") {
+    if x == "==" || x == "!=" || x == "<" || x == "<=" || x == ">" || x == ">=" {
       return x;
     }
   }
@@ -799,11 +799,11 @@ function compare_op(p: P): string {
 function parse_compare(p: P): (Ast, P) {
   let (left, q) = parse_add(p);
   let op = compare_op(q);
-  if (q.error.len() > 0 || op.len() == 0) {
+  if q.error.len() > 0 || op.len() == 0 {
     return (left, q);
   }
   let (right, r) = parse_add(q.advance());
-  if (compare_op(r).len() > 0) {
+  if compare_op(r).len() > 0 {
     return (left, r.fail(unexpected(r.peek())));
   }
   return (Compare(op, left, right), r);
@@ -811,8 +811,8 @@ function parse_compare(p: P): (Ast, P) {
 
 function parse_add(p: P): (Ast, P) {
   let (left, q) = parse_multiply(p);
-  while (q.error.len() == 0 && (q.is_punct("+") || q.is_punct("-"))) {
-    let op = if (q.is_punct("+")) { "+" } else { "-" };
+  while q.error.len() == 0 && (q.is_punct("+") || q.is_punct("-")) {
+    let op = if q.is_punct("+") { "+" } else { "-" };
     let (right, r) = parse_multiply(q.advance());
     left = Arith(op, left, right);
     q = r;
@@ -822,7 +822,7 @@ function parse_add(p: P): (Ast, P) {
 
 function multiply_op(p: P): string {
   if let TPunct(x) = p.peek() {
-    if (x == "*" || x == "/" || x == "%") {
+    if x == "*" || x == "/" || x == "%" {
       return x;
     }
   }
@@ -831,7 +831,7 @@ function multiply_op(p: P): string {
 
 function parse_multiply(p: P): (Ast, P) {
   let (left, q) = parse_unary(p);
-  while (q.error.len() == 0 && multiply_op(q).len() > 0) {
+  while q.error.len() == 0 && multiply_op(q).len() > 0 {
     let op = multiply_op(q);
     let (right, r) = parse_unary(q.advance());
     left = Arith(op, left, right);
@@ -842,12 +842,12 @@ function parse_multiply(p: P): (Ast, P) {
 
 // The minus takes the product after it, so `-1 * 2` is `-(1 * 2)`.
 function parse_unary(p: P): (Ast, P) {
-  if (p.is_punct("-")) {
+  if p.is_punct("-") {
     let (inner, q) = parse_multiply(p.advance());
     return (Negate(inner), q);
   }
-  let (source, q) = if (p.is_ident("try")) { parse_try(p.advance()) } else { parse_postfix(p) };
-  if (q.error.len() == 0 && q.is_ident("as")) {
+  let (source, q) = if p.is_ident("try") { parse_try(p.advance()) } else { parse_postfix(p) };
+  if q.error.len() == 0 && q.is_ident("as") {
     let held = "*" + q.at.to_string();
     let (alts, r) = parse_binding(q, held);
     let (body, t) = parse_pipe(r.expecting("|"));
@@ -860,7 +860,7 @@ function parse_unary(p: P): (Ast, P) {
 // `e?`.
 function parse_try(p: P): (Ast, P) {
   let (body, q) = parse_try_operand(p);
-  if (q.error.len() == 0 && q.is_ident("catch")) {
+  if q.error.len() == 0 && q.is_ident("catch") {
     let (handler, r) = parse_try_operand(q.advance());
     return (Catch(body, handler), r);
   }
@@ -868,10 +868,10 @@ function parse_try(p: P): (Ast, P) {
 }
 
 function parse_try_operand(p: P): (Ast, P) {
-  if (p.is_ident("try")) {
+  if p.is_ident("try") {
     return parse_try(p.advance());
   }
-  if (p.is_punct("-")) {
+  if p.is_punct("-") {
     let (inner, q) = parse_try_operand(p.advance());
     return (Negate(inner), q);
   }
@@ -886,11 +886,11 @@ struct Binding { name: string, source: Ast }
 function parse_binding(p: P, held: string): (Binding[][], P) {
   let alts: Binding[][] = [];
   let q = p.expect_word("as");
-  while (q.error.len() == 0) {
+  while q.error.len() == 0 {
     let (found, r) = parse_pattern(q, Var(held), []);
     alts = alts.append(found);
     q = r;
-    if (!q.is_punct("?/")) {
+    if !q.is_punct("?/") {
       break;
     }
     q = q.advance().expect("/");
@@ -906,10 +906,10 @@ function parse_pattern(p: P, source: Ast, found: Binding[]): (Binding[], P) {
   }
   let held = "*" + p.at.to_string();
   let all = found.append(Binding { name: held, source: source });
-  if (p.is_punct("[")) {
+  if p.is_punct("[") {
     return parse_array_pattern(p.advance(), Var(held), all);
   }
-  if (p.is_punct("{")) {
+  if p.is_punct("{") {
     return parse_object_pattern(p.advance(), Var(held), all);
   }
   return (found, p.fail(unexpected(p.peek()) + ", expecting BINDING or '[' or '{'"));
@@ -919,13 +919,13 @@ function parse_array_pattern(p: P, held: Ast, found: Binding[]): (Binding[], P) 
   let all = found;
   let q = p;
   let i = 0;
-  while (q.error.len() == 0) {
+  while q.error.len() == 0 {
     let (more, r) = parse_pattern(q, Index(held, Literal(json.JNumber(number.integer(i as i64)))), all);
     all = more;
-    if (r.is_punct("]")) {
+    if r.is_punct("]") {
       return (all, r.advance());
     }
-    if (!r.is_punct(",")) {
+    if !r.is_punct(",") {
       return (all, r.fail(unexpected(r.peek()) + ", expecting ',' or ']'"));
     }
     q = r.advance();
@@ -941,18 +941,18 @@ function parse_object_pattern(p: P, held: Ast, found: Binding[]): (Binding[], P)
   let all = found;
   let kept: Binding[] = [];
   let seen: string[] = [];
-  while (q.error.len() == 0) {
+  while q.error.len() == 0 {
     let (entry, r) = parse_pattern_entry(q, held, []);
     all = all.concat(entry);
     for name in pattern_names([entry]) {
-      if (!seen.contains(name)) {
+      if !seen.contains(name) {
         seen = seen.append(name);
         let first = "*" + q.at.to_string() + name;
         all = all.append(Binding { name: first, source: Var(name) });
         kept = kept.append(Binding { name: name, source: Var(first) });
       }
     }
-    if (r.is_punct("}")) {
+    if r.is_punct("}") {
       return (all.concat(kept), r.advance());
     }
     q = r.expect(",");
@@ -967,20 +967,20 @@ function parse_pattern_entry(p: P, held: Ast, found: Binding[]): (Binding[], P) 
     let all = found.append(Binding { name: part, source: Index(held, Literal(json.JString(v))) });
     all = all.append(Binding { name: v, source: Var(part) });
     let q = p.advance();
-    if (q.is_punct(":")) {
+    if q.is_punct(":") {
       return parse_pattern(q.advance(), Var(part), all);
     }
     return (all, q);
   }
   let (key, q) = parse_pattern_key(p);
-  if (q.error.len() > 0) {
+  if q.error.len() > 0 {
     return (found, q);
   }
   return parse_pattern(q.expecting(":"), Index(held, key), found);
 }
 
 function parse_pattern_key(p: P): (Ast, P) {
-  match (p.peek()) {
+  match p.peek() {
     TIdent(x) => {
       return (Literal(json.JString(x)), p.advance());
     },
@@ -991,10 +991,10 @@ function parse_pattern_key(p: P): (Ast, P) {
       return parse_string("text", p);
     },
     _ => {
-      if (p.is_punct("(")) {
+      if p.is_punct("(") {
         let (key, q) = parse_pipe(p.advance());
         let bad = key_error(key);
-        if (bad.len() > 0) {
+        if bad.len() > 0 {
           return (Identity, p.fail(bad));
         }
         return (key, q.expect(")"));
@@ -1008,7 +1008,7 @@ function parse_pattern_key(p: P): (Ast, P) {
 function nested(bs: Binding[], body: Ast): Ast {
   let out = body;
   let i = bs.len() - 1;
-  while (i >= 0) {
+  while i >= 0 {
     out = Bind(bs[i].source, bs[i].name, out);
     i -= 1;
   }
@@ -1020,7 +1020,7 @@ function pattern_names(alts: Binding[][]): string[] {
   let names: string[] = [];
   for bs in alts {
     for b in bs {
-      if (!b.name.starts_with("*") && !names.contains(b.name)) {
+      if !b.name.starts_with("*") && !names.contains(b.name) {
         names = names.append(b.name);
       }
     }
@@ -1030,13 +1030,13 @@ function pattern_names(alts: Binding[][]): string[] {
 
 // `source as PATTERNS | body`. `held` is the variable that the patterns take.
 function bound(source: Ast, held: string, alts: Binding[][], body: Ast): Ast {
-  if (alts.len() == 0) {
+  if alts.len() == 0 {
     return Identity;
   }
-  if (alts.len() == 1 && alts[0].len() == 1) {
+  if alts.len() == 1 && alts[0].len() == 1 {
     return Bind(source, alts[0][0].name, body);
   }
-  if (alts.len() == 1) {
+  if alts.len() == 1 {
     return Bind(source, held, nested(alts[0], body));
   }
   let origin = held + "in";
@@ -1052,7 +1052,7 @@ function alternatives(alts: Binding[][], at: i32, origin: string, body: Ast): As
     nulls = nulls.append(Binding { name: name, source: Literal(json.JNull) });
   }
   let this = nested(nulls, nested(alts[at], body));
-  if (at + 1 == alts.len()) {
+  if at + 1 == alts.len() {
     return this;
   }
   return Catch(this, Pipe(Var(origin), alternatives(alts, at + 1, origin, body)));
@@ -1061,13 +1061,13 @@ function alternatives(alts: Binding[][], at: i32, origin: string, body: Ast): As
 // The source and the variable of a `reduce` or a `foreach` with patterns.
 // The source gives an array of the variables, and `unpacked` binds them again.
 function packed(source: Ast, held: string, alts: Binding[][]): (Ast, string) {
-  if (alts.len() == 1 && alts[0].len() == 1) {
+  if alts.len() == 1 && alts[0].len() == 1 {
     return (source, alts[0][0].name);
   }
   let names = pattern_names(alts);
   let all = Var(names[names.len() - 1]);
   let i = names.len() - 2;
-  while (i >= 0) {
+  while i >= 0 {
     all = Comma(Var(names[i]), all);
     i -= 1;
   }
@@ -1075,7 +1075,7 @@ function packed(source: Ast, held: string, alts: Binding[][]): (Ast, string) {
 }
 
 function unpacked(held: string, alts: Binding[][], body: Ast): Ast {
-  if (alts.len() == 1 && alts[0].len() == 1) {
+  if alts.len() == 1 && alts[0].len() == 1 {
     return body;
   }
   let bs: Binding[] = [];
@@ -1088,7 +1088,7 @@ function unpacked(held: string, alts: Binding[][], body: Ast): Ast {
 
 // The minus of an object value, which takes no operator after it.
 function parse_negate(p: P): (Ast, P) {
-  if (p.is_punct("-")) {
+  if p.is_punct("-") {
     let (inner, q) = parse_negate(p.advance());
     return (Negate(inner), q);
   }
@@ -1111,8 +1111,8 @@ function parse_postfix(p: P): (Ast, P) {
   let (t, q) = parse_primary(p);
   // jq reads a `?` after a step as a guard of that step only.
   let after_step = starts_with_step(p);
-  while (q.error.len() == 0) {
-    match (q.peek()) {
+  while q.error.len() == 0 {
+    match q.peek() {
       TField(f) => {
         t = Index(t, Literal(json.JString(f)));
         q = q.advance();
@@ -1120,11 +1120,11 @@ function parse_postfix(p: P): (Ast, P) {
       },
       TDot => {
         let r = q.advance();
-        if (r.is_string()) {
+        if r.is_string() {
           let (key, w) = parse_string("text", r);
           t = Index(t, key);
           q = w;
-        } else if (r.is_punct("[")) {
+        } else if r.is_punct("[") {
           let (u, w) = parse_brackets(t, r);
           t = u;
           q = w;
@@ -1134,13 +1134,13 @@ function parse_postfix(p: P): (Ast, P) {
         after_step = true;
       },
       TPunct(x) => {
-        if (x == "[") {
+        if x == "[" {
           let (u, w) = parse_brackets(t, q);
           t = u;
           q = w;
           after_step = true;
-        } else if (x == "?") {
-          t = if (after_step) { Optional(t) } else { Try(t) };
+        } else if x == "?" {
+          t = if after_step { Optional(t) } else { Try(t) };
           q = q.advance();
           after_step = false;
         } else {
@@ -1158,17 +1158,17 @@ function parse_postfix(p: P): (Ast, P) {
 // `[` at `p`, after the term `t`: an iteration, an index or a slice.
 function parse_brackets(t: Ast, p: P): (Ast, P) {
   let q = p.advance();
-  if (q.is_punct("]")) {
+  if q.is_punct("]") {
     return (Iterate(t), q.advance());
   }
-  if (q.is_punct(":")) {
+  if q.is_punct(":") {
     let (to, r) = parse_pipe(q.advance());
     return (Slice(t, Literal(json.JNull), to), r.expect("]"));
   }
   let (key, r) = parse_pipe(q);
-  if (r.error.len() == 0 && r.is_punct(":")) {
+  if r.error.len() == 0 && r.is_punct(":") {
     let s = r.advance();
-    if (s.is_punct("]")) {
+    if s.is_punct("]") {
       return (Slice(t, key, Literal(json.JNull)), s.advance());
     }
     let (to, u) = parse_pipe(s);
@@ -1178,14 +1178,14 @@ function parse_brackets(t: Ast, p: P): (Ast, P) {
 }
 
 function parse_primary(p: P): (Ast, P) {
-  match (p.peek()) {
+  match p.peek() {
     TDot => {
       let q = p.advance();
-      if (q.is_string()) {
+      if q.is_string() {
         let (key, w) = parse_string("text", q);
         return (Index(Identity, key), w);
       }
-      if (q.is_punct("[")) {
+      if q.is_punct("[") {
         return parse_brackets(Identity, q);
       }
       return (Identity, q);
@@ -1224,7 +1224,7 @@ function parse_primary(p: P): (Ast, P) {
 }
 
 function (p: P) is_string(): bool {
-  return match (p.peek()) {
+  return match p.peek() {
     TString(_) => true,
     TInterp(_, _) => true,
     _ => false,
@@ -1233,7 +1233,7 @@ function (p: P) is_string(): bool {
 
 // The string literal at `p`. `format` is the format of its interpolations.
 function parse_string(format: string, p: P): (Ast, P) {
-  match (p.peek()) {
+  match p.peek() {
     TString(s) => {
       return (Literal(json.JString(s)), p.advance());
     },
@@ -1241,7 +1241,7 @@ function parse_string(format: string, p: P): (Ast, P) {
       let parts: Ast[] = [];
       for source in sources {
         let inner = parse_in(source, p.defs, p.file, false, 0);
-        if (inner.error.len() > 0) {
+        if inner.error.len() > 0 {
           return (Identity, p.fail(inner.error.replace(END_EXPECTED, "")));
         }
         parts = parts.append(inner.ast);
@@ -1257,44 +1257,44 @@ function parse_string(format: string, p: P): (Ast, P) {
 // `@format` alone is the format of the input. Before a string, it is the
 // format of each interpolation of that string.
 function parse_format(format: string, p: P): (Ast, P) {
-  if (p.is_string()) {
+  if p.is_string() {
     return parse_string(format, p);
   }
   return (Format(format), p);
 }
 
 function parse_word(x: string, p: P): (Ast, P) {
-  if (x == "true") {
+  if x == "true" {
     return (Literal(json.JBool(true)), p.advance());
   }
-  if (x == "false") {
+  if x == "false" {
     return (Literal(json.JBool(false)), p.advance());
   }
-  if (x == "null") {
+  if x == "null" {
     return (Literal(json.JNull), p.advance());
   }
-  if (x == "if") {
+  if x == "if" {
     return parse_if(p.advance());
   }
-  if (x == "reduce" || x == "foreach") {
+  if x == "reduce" || x == "foreach" {
     return parse_fold(x == "foreach", p.advance());
   }
-  if (x == "then" || x == "elif" || x == "else" || x == "end" || x == "as" || x == "and" || x == "or" || x == "catch" || x == "try") {
+  if x == "then" || x == "elif" || x == "else" || x == "end" || x == "as" || x == "and" || x == "or" || x == "catch" || x == "try" {
     return (Identity, p.fail(unexpected(TIdent(x))));
   }
-  if (x == "def") {
+  if x == "def" {
     return parse_def(p.advance());
   }
-  if (x == "label") {
+  if x == "label" {
     return parse_label(p.advance());
   }
-  if (x == "break") {
+  if x == "break" {
     let TVar(name) = p.advance().peek() else {
       return (Identity, p.advance().fail(unexpected(p.advance().peek()) + ", expecting BINDING"));
     };
     return (Break(name), p.advance().advance());
   }
-  if (x == "import" || x == "include" || x == "module") {
+  if x == "import" || x == "include" || x == "module" {
     return (Identity, p.fail(unexpected(TIdent(x))));
   }
   return parse_call(x, p.advance());
@@ -1304,14 +1304,14 @@ function parse_word(x: string, p: P): (Ast, P) {
 function parse_if(p: P): (Ast, P) {
   let (cond, q) = parse_pipe(p);
   let (yes, r) = parse_pipe(q.expect_word("then"));
-  if (r.error.len() > 0) {
+  if r.error.len() > 0 {
     return (Identity, r);
   }
-  if (r.is_ident("elif")) {
+  if r.is_ident("elif") {
     let (no, t) = parse_if(r.advance());
     return (If(cond, yes, no), t);
   }
-  if (r.is_ident("else")) {
+  if r.is_ident("else") {
     let (no, t) = parse_pipe(r.advance());
     return (If(cond, yes, no), t.expect_word("end"));
   }
@@ -1335,22 +1335,22 @@ pub function label_var(name: string): string {
 // `TERM as $x (INIT; UPDATE)` at `p`. A `foreach` can have `; EXTRACT`.
 function parse_fold(each: bool, p: P): (Ast, P) {
   let (source, q) = parse_postfix(p);
-  if (q.error.len() > 0) {
+  if q.error.len() > 0 {
     return (Identity, q);
   }
   let held = "*" + q.at.to_string();
   let (alts, r) = parse_binding(q, held);
   let (init, t) = parse_pipe(r.expect("("));
   let (step, u) = parse_pipe(t.expect(";"));
-  if (u.error.len() > 0) {
+  if u.error.len() > 0 {
     return (Identity, u);
   }
   let (values, name) = packed(source, held, alts);
   let update = unpacked(held, alts, step);
-  if (!each) {
+  if !each {
     return (Reduce(values, name, init, update), u.expect(")"));
   }
-  if (u.is_punct(";")) {
+  if u.is_punct(";") {
     let (extract, w) = parse_pipe(u.advance());
     return (Foreach(values, name, init, update, unpacked(held, alts, extract)), w.expect(")"));
   }
@@ -1396,10 +1396,10 @@ function parse_def(p: P): (Ast, P) {
   };
   let q = p.advance();
   let params: string[] = [];
-  if (q.is_punct("(")) {
+  if q.is_punct("(") {
     q = q.advance();
-    while (q.error.len() == 0) {
-      match (q.peek()) {
+    while q.error.len() == 0 {
+      match q.peek() {
         TIdent(x) => {
           params = params.append(x);
         },
@@ -1411,7 +1411,7 @@ function parse_def(p: P): (Ast, P) {
         }
       }
       q = q.advance();
-      if (q.is_punct(")")) {
+      if q.is_punct(")") {
         q = q.advance();
         break;
       }
@@ -1427,11 +1427,11 @@ function parse_def(p: P): (Ast, P) {
   }
   let (body, r) = parse_pipe(P { ...q, defs: inner });
   let t = P { ...r, defs: own }.expect(";");
-  if (t.error.len() > 0) {
+  if t.error.len() > 0 {
     return (Identity, t);
   }
   if let TEnd = t.peek() {
-    if (t.library) {
+    if t.library {
       return (Def(name, params, body, Identity), P { ...t, defs: outer, ended: true });
     }
     return (Identity, t.fail("Top-level program not given (try \".\")"));
@@ -1444,7 +1444,7 @@ pub const MAIN_IN_LIBRARY: string = "jq: error: library should only have functio
 
 // The name of a parameter with no `$`.
 pub function param_name(x: string): string {
-  if (x.starts_with("$")) {
+  if x.starts_with("$") {
     return text(x, 1, x.len());
   }
   return x;
@@ -1454,13 +1454,13 @@ pub function param_name(x: string): string {
 function parse_call(name: string, p: P): (Ast, P) {
   let args: Ast[] = [];
   let q = p;
-  if (q.is_punct("(")) {
+  if q.is_punct("(") {
     q = q.advance();
-    while (q.error.len() == 0) {
+    while q.error.len() == 0 {
       let (arg, r) = parse_pipe(q);
       args = args.append(arg);
       q = r;
-      if (q.is_punct(")")) {
+      if q.is_punct(")") {
         q = q.advance();
         break;
       }
@@ -1468,30 +1468,30 @@ function parse_call(name: string, p: P): (Ast, P) {
     }
   }
   let called = name + "/" + args.len().to_string();
-  if (q.error.len() == 0 && p.check && !functions().contains(called) && !p.defs.contains(called) && called != "_match_impl/3") {
-    let at = if (p.at - 1 < p.offs.len()) { p.offs[p.at - 1] } else { 0 };
+  if q.error.len() == 0 && p.check && !functions().contains(called) && !p.defs.contains(called) && called != "_match_impl/3" {
+    let at = if p.at - 1 < p.offs.len() { p.offs[p.at - 1] } else { 0 };
     return (Call(name, args, false), P { ...q, undefined: q.undefined.append(called + " is not defined"), undefined_at: q.undefined_at.append(at) });
   }
   return (Call(name, args, false), q);
 }
 
 function parse_group(x: string, p: P): (Ast, P) {
-  if (x == "(") {
+  if x == "(" {
     let (inner, q) = parse_pipe(p.advance());
     return (inner, q.expect(")"));
   }
-  if (x == "[") {
+  if x == "[" {
     let q = p.advance();
-    if (q.is_punct("]")) {
+    if q.is_punct("]") {
       return (EmptyArray, q.advance());
     }
     let (inner, r) = parse_pipe(q);
     return (Collect(inner), r.expect("]"));
   }
-  if (x == "{") {
+  if x == "{" {
     return parse_object(p.advance());
   }
-  if (x == "..") {
+  if x == ".." {
     return (Call("recurse", [], false), p.advance());
   }
   return (Identity, p.fail(unexpected(TPunct(x))));
@@ -1502,13 +1502,13 @@ function parse_object(p: P): (Ast, P) {
   let keys: Ast[] = [];
   let values: Ast[] = [];
   let q = p;
-  if (q.is_punct("}")) {
+  if q.is_punct("}") {
     return (Object(keys, values), q.advance());
   }
-  while (q.error.len() == 0) {
+  while q.error.len() == 0 {
     let (key, implied, r) = parse_object_key(q);
     q = r;
-    if (q.is_punct(":")) {
+    if q.is_punct(":") {
       let (value, s) = parse_object_value(q.advance());
       // `{$x: e}` takes the value of `$x` as the key.
       if let Var(_) = implied {
@@ -1521,10 +1521,10 @@ function parse_object(p: P): (Ast, P) {
       keys = keys.append(key);
       values = values.append(implied);
     }
-    if (q.is_punct("}")) {
+    if q.is_punct("}") {
       return (Object(keys, values), q.advance());
     }
-    if (q.error.len() == 0 && !q.is_punct(",")) {
+    if q.error.len() == 0 && !q.is_punct(",") {
       return (Object(keys, values), q.fail(unexpected(q.peek()) + ", expecting '}'"));
     }
     q = q.expect(",");
@@ -1534,7 +1534,7 @@ function parse_object(p: P): (Ast, P) {
 
 // A key, and the value that `{key}` without a `:` takes.
 function parse_object_key(p: P): (Ast, Ast, P) {
-  match (p.peek()) {
+  match p.peek() {
     TIdent(x) => {
       let k = Literal(json.JString(x));
       return (k, Index(Identity, k), p.advance());
@@ -1561,10 +1561,10 @@ function parse_object_key(p: P): (Ast, Ast, P) {
       return (Identity, Identity, p.fail("Cannot use number (" + n + ") as object key"));
     },
     TPunct(x) => {
-      if (x == "(") {
+      if x == "(" {
         let (k, q) = parse_pipe(p.advance());
         let bad = key_error(k);
-        if (bad.len() > 0) {
+        if bad.len() > 0 {
           return (Identity, Identity, p.fail(bad));
         }
         return (k, Index(Identity, k), q.expect(")"));
@@ -1580,7 +1580,7 @@ function parse_object_key(p: P): (Ast, Ast, P) {
 // A value of an object entry: terms joined by `|`, with no comma.
 function parse_object_value(p: P): (Ast, P) {
   let (left, q) = parse_negate(p);
-  if (q.error.len() == 0 && q.is_punct("|")) {
+  if q.error.len() == 0 && q.is_punct("|") {
     let (right, r) = parse_object_value(q.advance());
     return (Pipe(left, right), r);
   }
@@ -1590,7 +1590,7 @@ function parse_object_value(p: P): (Ast, P) {
 // The first variable of `f` that is not one of `names`, or "".
 pub function undefined_var(f: Ast, names: string[]): string {
   let all = undefined_vars(f, names);
-  if (all.len() == 0) {
+  if all.len() == 0 {
     return "";
   }
   return all[0];
@@ -1598,8 +1598,8 @@ pub function undefined_var(f: Ast, names: string[]): string {
 
 // Each variable of `f` that is not one of `names`, in the order of `f`.
 pub function undefined_vars(f: Ast, names: string[]): string[] {
-  return match (f) {
-    Var(v) => if (names.contains(v)) { [] } else { [v] },
+  return match f {
+    Var(v) => if names.contains(v) { [] } else { [v] },
     Index(a, b) => all_undefined([a, b], names),
     Slice(a, b, c) => all_undefined([a, b, c], names),
     Iterate(a) => undefined_vars(a, names),
@@ -1625,7 +1625,7 @@ pub function undefined_vars(f: Ast, names: string[]): string[] {
     Or(a, b) => all_undefined([a, b], names),
     Negate(a) => undefined_vars(a, names),
     Label(name, body) => undefined_vars(body, names.append(label_var(name))),
-    Break(name) => if (names.contains(label_var(name))) { [] } else { [label_var(name)] },
+    Break(name) => if names.contains(label_var(name)) { [] } else { [label_var(name)] },
     _ => [],
   };
 }
@@ -1647,7 +1647,7 @@ function all_scoped(outer: Ast[], inner: Ast[], name: string, names: string[]): 
 function undefined_in_def(params: string[], body: Ast, rest: Ast, names: string[]): string[] {
   let inner = names;
   for x in params {
-    if (x.starts_with("$")) {
+    if x.starts_with("$") {
       inner = inner.append(param_name(x));
     }
   }
@@ -1666,18 +1666,18 @@ pub struct Directives { meta: json.JsonValue, deps: Directive[], next: i32, erro
 
 pub function directives(program: string): Directives {
   let lx = lex(program);
-  if (lx.error.len() > 0) {
+  if lx.error.len() > 0 {
     return Directives { meta: json.JNull, deps: [], next: 0, error: lx.error, at: lx.at };
   }
   let p = P { toks: lx.toks, offs: lx.offs, at: 0, error: "", err_at: 0, defs: [], library: false, file: "", check: true, undefined: [], undefined_at: [], ended: false };
   let meta: json.JsonValue = json.JNull;
-  if (p.is_ident("module")) {
+  if p.is_ident("module") {
     let (m, q) = parse_metadata(p.advance());
     meta = m;
     p = q.expect(";");
   }
   let deps: Directive[] = [];
-  while (p.error.len() == 0 && (p.is_ident("import") || p.is_ident("include"))) {
+  while p.error.len() == 0 && (p.is_ident("import") || p.is_ident("include")) {
     let (d, q) = parse_directive(p);
     deps = deps.append(d);
     p = q;
@@ -1690,7 +1690,7 @@ function parse_directive(p: P): (Directive, P) {
   let include = p.is_ident("include");
   let d = Directive { include: include, path: "", alias: "", is_data: false, meta: json.JNull };
   let q = p.advance();
-  match (q.peek()) {
+  match q.peek() {
     TString(s) => {
       d = Directive { ...d, path: s };
       q = q.advance();
@@ -1702,9 +1702,9 @@ function parse_directive(p: P): (Directive, P) {
       return (d, q.fail(unexpected(q.peek())));
     }
   }
-  if (!include) {
+  if !include {
     q = q.expect_word("as");
-    match (q.peek()) {
+    match q.peek() {
       TIdent(name) => {
         d = Directive { ...d, alias: name };
       },
@@ -1717,7 +1717,7 @@ function parse_directive(p: P): (Directive, P) {
     }
     q = q.advance();
   }
-  if (q.error.len() == 0 && !q.is_punct(";")) {
+  if q.error.len() == 0 && !q.is_punct(";") {
     let (m, r) = parse_metadata(q);
     d = Directive { ...d, meta: m };
     q = r;
@@ -1728,11 +1728,11 @@ function parse_directive(p: P): (Directive, P) {
 // A metadata expression, which must be a constant object.
 function parse_metadata(p: P): (json.JsonValue, P) {
   let (e, q) = parse_pipe(p);
-  if (q.error.len() > 0) {
+  if q.error.len() > 0 {
     return (json.JNull, q);
   }
   let (v, constant) = const_of(e);
-  if (!constant) {
+  if !constant {
     return (json.JNull, P { ...q, at: p.at }.fail("Module metadata must be constant"));
   }
   let json.JObject(_) = v else {
@@ -1745,7 +1745,7 @@ function parse_metadata(p: P): (json.JsonValue, P) {
 // constant but not a string, or "".
 function key_error(k: Ast): string {
   let (v, constant) = const_of(k);
-  if (!constant) {
+  if !constant {
     return "";
   }
   if let json.JString(_) = v {
@@ -1756,7 +1756,7 @@ function key_error(k: Ast): string {
 
 // The value of a constant filter, and whether it is constant.
 function const_of(e: Ast): (json.JsonValue, bool) {
-  match (e) {
+  match e {
     Literal(v) => {
       return (v, true);
     },
@@ -1767,7 +1767,7 @@ function const_of(e: Ast): (json.JsonValue, bool) {
       let items: json.JsonValue[] = [];
       for part in commas(inner) {
         let (v, constant) = const_of(part);
-        if (!constant) {
+        if !constant {
           return (json.JNull, false);
         }
         items = items.append(v);
@@ -1782,7 +1782,7 @@ function const_of(e: Ast): (json.JsonValue, bool) {
         let json.JString(name) = k else {
           return (json.JNull, false);
         };
-        if (!kc || !vc) {
+        if !kc || !vc {
           return (json.JNull, false);
         }
         o = o.insert(name, v);
@@ -1807,10 +1807,10 @@ function const_of(e: Ast): (json.JsonValue, bool) {
 function fold_arith(op: string, a: Ast, b: Ast): (json.JsonValue, bool) {
   let (x, xc) = const_of(a);
   let (y, yc) = const_of(b);
-  if (!xc || !yc) {
+  if !xc || !yc {
     return (json.JNull, false);
   }
-  if (op == "+") {
+  if op == "+" {
     if let json.JNull = x {
       return (y, true);
     }
@@ -1836,19 +1836,19 @@ function fold_arith(op: string, a: Ast, b: Ast): (json.JsonValue, bool) {
   };
   let u = number.value(m);
   let v = number.value(n);
-  if (op == "+") {
+  if op == "+" {
     return (json.JNumber(number.format(u + v)), true);
   }
-  if (op == "-") {
+  if op == "-" {
     return (json.JNumber(number.format(u - v)), true);
   }
-  if (op == "*") {
+  if op == "*" {
     return (json.JNumber(number.format(u * v)), true);
   }
-  if (op == "/" && v != 0.0) {
+  if op == "/" && v != 0.0 {
     return (json.JNumber(number.format(u / v)), true);
   }
-  if (op == "%") {
+  if op == "%" {
     return fold_remainder(u, v);
   }
   return (json.JNull, false);
@@ -1856,15 +1856,15 @@ function fold_arith(op: string, a: Ast, b: Ast): (json.JsonValue, bool) {
 
 // The remainder of jq on two integers of intmax_t, as eval gives it.
 function fold_remainder(u: f64, v: f64): (json.JsonValue, bool) {
-  if (u != u || v != v) {
+  if u != u || v != v {
     return (json.JNumber(number.format(0.0 / 0.0)), true);
   }
   let d = number.int_magnitude(v);
-  if (d == 0u64) {
+  if d == 0u64 {
     return (json.JNull, false);
   }
   let m = (number.int_magnitude(u) % d) as f64;
-  return (json.JNumber(number.format(if (u < 0.0) { -m } else { m })), true);
+  return (json.JNumber(number.format(if u < 0.0 { -m } else { m })), true);
 }
 
 // jq's constant_fold of a comparison of two constants that are null,
@@ -1872,16 +1872,16 @@ function fold_remainder(u: f64, v: f64): (json.JsonValue, bool) {
 function fold_compare(op: string, a: Ast, b: Ast): (json.JsonValue, bool) {
   let (x, xc) = const_of(a);
   let (y, yc) = const_of(b);
-  if (!xc || !yc) {
+  if !xc || !yc {
     return (json.JNull, false);
   }
   let kx = scalar_rank(x);
   let ky = scalar_rank(y);
-  if (kx < 0 || ky < 0) {
+  if kx < 0 || ky < 0 {
     return (json.JNull, false);
   }
   let c = kx - ky;
-  if (c == 0) {
+  if c == 0 {
     if let json.JNumber(m) = x {
       if let json.JNumber(n) = y {
         c = number.compare(m, n);
@@ -1889,11 +1889,11 @@ function fold_compare(op: string, a: Ast, b: Ast): (json.JsonValue, bool) {
     }
     if let json.JString(s) = x {
       if let json.JString(t) = y {
-        c = if (s < t) { -1 } else if (s > t) { 1 } else { 0 };
+        c = if s < t { -1 } else if s > t { 1 } else { 0 };
       }
     }
   }
-  let r = match (op) {
+  let r = match op {
     "==" => c == 0,
     "!=" => c != 0,
     "<" => c < 0,
@@ -1907,9 +1907,9 @@ function fold_compare(op: string, a: Ast, b: Ast): (json.JsonValue, bool) {
 // The place of a value in the order of jq for the kinds before arrays, or
 // -1 for an array or an object.
 function scalar_rank(v: json.JsonValue): i32 {
-  return match (v) {
+  return match v {
     json.JNull => 0,
-    json.JBool(b) => if (b) { 2 } else { 1 },
+    json.JBool(b) => if b { 2 } else { 1 },
     json.JNumber(_) => 3,
     json.JString(_) => 4,
     _ => -1,

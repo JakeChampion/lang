@@ -6,12 +6,12 @@ import "../arm64_native";
 
 function main(): i32 {
   let av = args();
-  if (av.len() < 3) {
+  if av.len() < 3 {
     eprint("usage: asm_refusals_run x86|arm64 FILE");
     return 2;
   }
   let src = "";
-  match (read_file_bytes(av[2])) {
+  match read_file_bytes(av[2]) {
     Ok(b) => {
       unsafe {
         src = string_from_bytes_unchecked(b);
@@ -23,9 +23,9 @@ function main(): i32 {
     }
   }
   let refused: string[] = [];
-  if (av[1] == "x86") {
+  if av[1] == "x86" {
     refused = x86_native.x86_gas_assemble(src).unknown;
-  } else if (av[1] == "arm64") {
+  } else if av[1] == "arm64" {
     refused = arm64_native.arm64_gas_program(src).unknown;
   } else {
     eprint("asm_refusals_run: unknown assembler " + av[1]);

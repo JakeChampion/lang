@@ -28,11 +28,11 @@ function zeros(n: i32): u8[] {
 }
 
 pub function new_db(capacity: i32, key_bytes: i32, value_bytes: i32, batch: i32): Option[Db] {
-  if (!valid_config(capacity, key_bytes, value_bytes, batch)) {
+  if !valid_config(capacity, key_bytes, value_bytes, batch) {
     return None;
   }
   let slots = 2;
-  while (slots < capacity * 2) {
+  while slots < capacity * 2 {
     slots *= 2;
   }
   let used: i32[] = [];
@@ -58,17 +58,17 @@ pub fip function fits(db: Db, input: u8[], offset: i32, count: i32): bool {
 }
 
 pub fip function fits_widths(key_bytes: i32, value_bytes: i32, batch: i32, input: u8[], offset: i32, count: i32): bool {
-  if (offset < 0 || offset > input.len() || count < 0 || count > batch) {
+  if offset < 0 || offset > input.len() || count < 0 || count > batch {
     return false;
   }
   let stride = 1 + key_bytes + value_bytes;
-  if (count > (input.len() - offset) / stride) {
+  if count > (input.len() - offset) / stride {
     return false;
   }
   let i = 0;
-  while (i < count) {
+  while i < count {
     let op = input[offset + i * stride] as i32;
-    if (op < 1 || op > 4) {
+    if op < 1 || op > 4 {
       return false;
     }
     i += 1;
@@ -79,7 +79,7 @@ pub fip function fits_widths(key_bytes: i32, value_bytes: i32, batch: i32, input
 pub fip function hash(input: u8[], at: i32, count: i32): i64 {
   let h = 1469598103934665603i64;
   let i = 0;
-  while (i < count) {
+  while i < count {
     h = (h ^ input[at + i] as i64) * 1099511628211i64;
     i += 1;
   }
@@ -92,8 +92,8 @@ fip function home(db: Db, h: i64): i32 {
 
 fip function equal_key(db: Db, slot: i32, input: u8[], at: i32): bool {
   let i = 0;
-  while (i < db.key_bytes) {
-    if (db.keys[slot * db.key_bytes + i] != input[at + i]) {
+  while i < db.key_bytes {
+    if db.keys[slot * db.key_bytes + i] != input[at + i] {
       return false;
     }
     i += 1;
@@ -105,11 +105,11 @@ pub fip function find(db: Db, input: u8[], at: i32): i32 {
   let h = hash(input, at, db.key_bytes);
   let slot = home(db, h);
   let probes = 0;
-  while (probes < db.slots) {
-    if (db.used[slot] == 0) {
+  while probes < db.slots {
+    if db.used[slot] == 0 {
       return -1;
     }
-    if (db.hashes[slot] == h && equal_key(db, slot, input, at)) {
+    if db.hashes[slot] == h && equal_key(db, slot, input, at) {
       return slot;
     }
     slot = slot + 1 & db.slots - 1;
@@ -121,8 +121,8 @@ pub fip function find(db: Db, input: u8[], at: i32): i32 {
 fip function free_slot(db: Db, h: i64): i32 {
   let slot = home(db, h);
   let probes = 0;
-  while (probes < db.slots) {
-    if (db.used[slot] == 0) {
+  while probes < db.slots {
+    if db.used[slot] == 0 {
       return slot;
     }
     slot = slot + 1 & db.slots - 1;
@@ -133,13 +133,13 @@ fip function free_slot(db: Db, h: i64): i32 {
 
 fip function move_entry(own db: Db, from: i32, to: i32): Db {
   let i = 0;
-  while (i < db.key_bytes) {
+  while i < db.key_bytes {
     let b = db.keys[from * db.key_bytes + i];
     db = Db { ...db, keys: db.keys.with(to * db.key_bytes + i, b) };
     i += 1;
   }
   i = 0;
-  while (i < db.value_bytes) {
+  while i < db.value_bytes {
     let b = db.values[from * db.value_bytes + i];
     db = Db { ...db, values: db.values.with(to * db.value_bytes + i, b) };
     i += 1;
@@ -153,9 +153,9 @@ fip function remove_at(own db: Db, slot: i32): Db {
   let hole = slot;
   let next = slot + 1 & mask;
   let steps = 1;
-  while (steps < db.slots && db.used[next] != 0) {
+  while steps < db.slots && db.used[next] != 0 {
     let origin = home(db, db.hashes[next]);
-    if ((hole - origin & mask) < (next - origin & mask)) {
+    if (hole - origin & mask) < (next - origin & mask) {
       db = move_entry(db, next, hole);
       hole = next;
     }
@@ -173,7 +173,7 @@ fip function emit(own db: Db, byte: u8): Db {
 fip function emit_value(own db: Db, slot: i32): Db {
   db = emit(db, 4 as u8);
   let i = 0;
-  while (i < db.value_bytes) {
+  while i < db.value_bytes {
     let byte = db.values[slot * db.value_bytes + i];
     db = emit(db, byte);
     i += 1;
@@ -184,7 +184,7 @@ fip function emit_value(own db: Db, slot: i32): Db {
 fip function increment(own db: Db, slot: i32, input: u8[], at: i32): Db {
   let carry = 0;
   let i = 0;
-  while (i < 8) {
+  while i < 8 {
     let index = slot * db.value_bytes + i;
     let sum = db.values[index] as i32 + input[at + i] as i32 + carry;
     db = Db { ...db, values: db.values.with(index, (sum & 255) as u8) };
@@ -196,17 +196,17 @@ fip function increment(own db: Db, slot: i32, input: u8[], at: i32): Db {
 
 fip function put(own db: Db, input: u8[], at: i32, existing: i32): Db {
   let slot = existing;
-  if (slot < 0) {
-    if (db.live == db.capacity) {
+  if slot < 0 {
+    if db.live == db.capacity {
       return emit(db, 3 as u8);
     }
     let h = hash(input, at + 1, db.key_bytes);
     slot = free_slot(db, h);
-    if (slot < 0) {
+    if slot < 0 {
       return emit(db, 3 as u8);
     }
     let i = 0;
-    while (i < db.key_bytes) {
+    while i < db.key_bytes {
       db = Db { ...db, keys: db.keys.with(slot * db.key_bytes + i, input[at + 1 + i]) };
       i += 1;
     }
@@ -214,7 +214,7 @@ fip function put(own db: Db, input: u8[], at: i32, existing: i32): Db {
     db = Db { ...db, hashes: db.hashes.with(slot, h), live: db.live + 1 };
   }
   let i = 0;
-  while (i < db.value_bytes) {
+  while i < db.value_bytes {
     db = Db { ...db, values: db.values.with(slot * db.value_bytes + i, input[at + 1 + db.key_bytes + i]) };
     i += 1;
   }
@@ -224,17 +224,17 @@ fip function put(own db: Db, input: u8[], at: i32, existing: i32): Db {
 fip function apply(own db: Db, input: u8[], at: i32): Db {
   let op = input[at] as i32;
   let slot = find(db, input, at + 1);
-  if (op == 1) {
+  if op == 1 {
     return put(db, input, at, slot);
   }
-  if (slot < 0) {
+  if slot < 0 {
     return emit(db, 2 as u8);
   }
-  if (op == 3) {
+  if op == 3 {
     db = remove_at(db, slot);
     return emit(db, 1 as u8);
   }
-  if (op == 4) {
+  if op == 4 {
     let value_at = at + 1 + db.key_bytes;
     db = increment(db, slot, input, value_at);
   }
@@ -242,13 +242,13 @@ fip function apply(own db: Db, input: u8[], at: i32): Db {
 }
 
 pub fip function process(own db: Db, input: u8[], offset: i32, count: i32): Db {
-  if (!fits(db, input, offset, count)) {
+  if !fits(db, input, offset, count) {
     return Db { ...db, refused: true };
   }
   db = Db { ...db, out_count: 0, refused: false };
   let stride = request_size(db);
   let i = 0;
-  while (i < count) {
+  while i < count {
     db = apply(db, input, offset + i * stride);
     i += 1;
   }

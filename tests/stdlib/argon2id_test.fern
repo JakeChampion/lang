@@ -11,7 +11,7 @@ function filled(n: i32, value: u8): u8[] {
 }
 
 function shown(r: Result[u8[], argon2id.ArgonError]): string {
-  return match (r) { Ok(bytes) => hex.encode(bytes), Err(e) => e.message() };
+  return match r { Ok(bytes) => hex.encode(bytes), Err(e) => e.message() };
 }
 
 function test_rfc(): test.TestOutcome {

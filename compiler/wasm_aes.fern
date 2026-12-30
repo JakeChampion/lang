@@ -76,11 +76,11 @@ function sbox_gates(): string[] {
 
 function gate_wat(dst: string, a: string, op: string, b: string): string {
   let rhs = lget(b);
-  if (op == "^~") {
+  if op == "^~" {
     rhs = "(i64.xor " + rhs + " (i64.const -1))";
   }
   let ins = "i64.xor";
-  if (op == "&") {
+  if op == "&" {
     ins = "i64.and";
   }
   return "    (local.set $" + dst + " (" + ins + " " + lget(a) + " " + rhs + "))\n";
@@ -91,13 +91,13 @@ function sbox_func(): string {
   let locals = "";
   let body = "";
   let k = 0;
-  while (k < 8) {
+  while k < 8 {
     locals = locals + " (local $x" + util.i32_to_string(k) + " i64)";
     body = body + "    (local.set $x" + util.i32_to_string(k) + " (i64.load offset=" + util.i32_to_string(8 * (7 - k)) + " (local.get $p)))\n";
     k += 1;
   }
   let i = 0;
-  while (i < g.len()) {
+  while i < g.len() {
     locals = locals + " (local $" + g[i] + " i64)";
     body += gate_wat(g[i], g[i + 1], g[i + 2], g[i + 3]);
     i += 4;
@@ -142,7 +142,7 @@ function gather_wat(x: string, at: string): string {
 function interleave_funcs(): string {
   let o = "  (func $__fern_aes_bs_in (param $p i32) (param $w i32) (param $i i32) (local $x0 i64) (local $x1 i64) (local $x2 i64) (local $x3 i64) (local $q i32)\n";
   let k = 0;
-  while (k < 4) {
+  while k < 4 {
     let x = "x" + util.i32_to_string(k);
     o = o + "    (local.set $" + x + " (i64.extend_i32_u (i32.load offset=" + util.i32_to_string(4 * k) + " (local.get $w))))\n" + spread_wat(x);
     k += 1;
@@ -223,7 +223,7 @@ function inverse_affine_func(): string {
   for k in 0..8 {
     let ks = util.i32_to_string(k);
     let v = "(i64.load offset=" + util.i32_to_string(8 * k) + " (local.get $p))";
-    if (k == 0 || k == 1 || k == 5 || k == 6) {
+    if k == 0 || k == 1 || k == 5 || k == 6 {
       v = "(i64.xor " + v + " (i64.const -1))";
     }
     o = o + " (local $q" + ks + " i64)";
@@ -362,7 +362,7 @@ function ctr_keys_wat(): string {
 function ctr_chunk_wat(): string {
   let o = "";
   let j = 0;
-  while (j < 4) {
+  while j < 4 {
     let b = util.i32_to_string(16 * j);
     o = o + "      (i64.store offset=" + b + " (local.get $w) (local.get $c01))\n      (i32.store offset=" + util.i32_to_string(16 * j + 8) + " (local.get $w) (local.get $c2))\n"
       + "      (i32.store offset=" + util.i32_to_string(16 * j + 12) + " (local.get $w) (call $__fern_bswap32 (i32.add (local.get $c) (i32.const " + util.i32_to_string(j) + "))))\n"
@@ -530,7 +530,7 @@ function gcm_func(): string {
 }
 
 pub function kernel_name(tag: i32): string {
-  return match (tag) {
+  return match tag {
     402 => "$__fern_aes_expand_key",
     403 => "$__fern_aes_ctr32",
     575 => "$__fern_aes_dec_blocks",

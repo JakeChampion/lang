@@ -1,27 +1,27 @@
 function __fern_poll(fds: i32[], timeout_ms: i32): i32 {
   let n = fds.len();
-  if (n <= 0 || n > 33554431) {
+  if n <= 0 || n > 33554431 {
     return -1;
   }
   let count: i32 = 0;
   for fd in fds {
-    if (fd >= 0) {
+    if fd >= 0 {
       count += 1;
     }
   }
-  if (count == 0) {
+  if count == 0 {
     return -1;
   }
   let kq = __syscall3(362, 0, 0, 0) as i32;
-  if (kq < 0) {
+  if kq < 0 {
     return -1;
   }
   let buf = __raw_alloc(count * 64);
   let events = buf + (count * 32) as usize;
   let i = n - 1;
   let c: i32 = 0;
-  while (i >= 0) {
-    if (fds[i] >= 0) {
+  while i >= 0 {
+    if fds[i] >= 0 {
       __raw_store_ptr(buf, c * 4, fds[i] as usize);
       __raw_store_ptr(buf, c * 4 + 1, 4325375);
       __raw_store_ptr(buf, c * 4 + 2, 0);
@@ -38,22 +38,22 @@ function __fern_poll(fds: i32[], timeout_ms: i32): i32 {
   let bad: i32 = -1;
   let r: i32 = 0;
   let wait_ms = timeout_ms;
-  while (r < receipts) {
-    if (__raw_load_ptr(events, r * 4 + 2) == 0) {
+  while r < receipts {
+    if __raw_load_ptr(events, r * 4 + 2) == 0 {
       valid += 1;
     } else {
       wait_ms = 0;
       let at = __raw_load_ptr(events, r * 4 + 3) as i32;
-      if (bad < 0 || at < bad) {
+      if bad < 0 || at < bad {
         bad = at;
       }
     }
     r += 1;
   }
   let got: i32 = 0;
-  if (valid > 0) {
+  if valid > 0 {
     let tmo = 0 as usize;
-    if (wait_ms >= 0) {
+    if wait_ms >= 0 {
       __raw_store_ptr(ts, 0, (wait_ms / 1000) as usize);
       __raw_store_ptr(ts, 1, (wait_ms % 1000 * 1000000) as usize);
       tmo = ts;
@@ -63,10 +63,10 @@ function __fern_poll(fds: i32[], timeout_ms: i32): i32 {
   __syscall3(6, kq as i64, 0, 0);
   let hit = bad;
   let j: i32 = 0;
-  while (j < got) {
-    if ((__raw_load8(events, j * 32 + 11) & 64) == 0) {
+  while j < got {
+    if (__raw_load8(events, j * 32 + 11) & 64) == 0 {
       let idx = __raw_load_ptr(events, j * 4 + 3) as i32;
-      if (hit < 0 || idx < hit) {
+      if hit < 0 || idx < hit {
         hit = idx;
       }
     }

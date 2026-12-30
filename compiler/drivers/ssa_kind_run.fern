@@ -11,13 +11,13 @@ function rotate_operands_match(): bool {
   for width in [32, 64] {
     for count in 0..width {
       let op = unary(ir.K_ROTR, "rotr:" + util.i32_to_string(width) + ":" + util.i32_to_string(count));
-      if (ssa.rotr_count(op) != count || ssa.rotr_width(op) != width) {
+      if ssa.rotr_count(op) != count || ssa.rotr_width(op) != width {
         return false;
       }
     }
   }
   for name in ["rotr:16:1", "rotr:32:", "rotr:64:x", "rotr:32:-1", "rotr:32:32", "rotr:64:64", "rotr:32:4294967296"] {
-    if (ssa.rotr_count(unary(ir.K_ROTR, name)) >= 0) {
+    if ssa.rotr_count(unary(ir.K_ROTR, name)) >= 0 {
       return false;
     }
   }
@@ -54,13 +54,13 @@ function main(): i32 {
   for id in 1..=n {
     let name = ssa.kind_name(id);
     let back = ssa.kind_id(name);
-    if (ssa.kind_retired(id)) {
-      if (name == "invalid") {
+    if ssa.kind_retired(id) {
+      if name == "invalid" {
         retired += 1;
       } else {
         failures += 1;
       }
-    } else if (name == "invalid" || back != id) {
+    } else if name == "invalid" || back != id {
       failures += 1;
     } else {
       ok += 1;
@@ -100,15 +100,15 @@ function main(): i32 {
 
   write(out);
 
-  if (!rotate_operands_match()) {
+  if !rotate_operands_match() {
     print("rotate operand mismatch");
     return 1;
   }
-  if (!unary_loads_match()) {
+  if !unary_loads_match() {
     print("unary load kind mismatch");
     return 1;
   }
-  if (!lifted_binary_holds_no_name()) {
+  if !lifted_binary_holds_no_name() {
     print("lifted binary op holds a name");
     return 1;
   }

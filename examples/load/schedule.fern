@@ -42,7 +42,7 @@ pub function (s: Schedule) due(k: i64): i64 {
   if let Some(rate) = s.rate {
     return s.start + (n as f64 * 1000000000.0 / rate) as i64;
   }
-  if (s.burst > 0) {
+  if s.burst > 0 {
     return s.start + n / s.burst * s.delay;
   }
   return s.start;
@@ -52,11 +52,11 @@ pub function (s: Schedule) due(k: i64): i64 {
 // connection is free at `now` to send it, or None when request `k` is not
 // due yet.
 pub function (s: Schedule) starts(k: i64, now: i64): Option[i64] {
-  if (!s.timed()) {
+  if !s.timed() {
     return Some(now);
   }
   let due = s.due(k);
-  if (due > now) {
+  if due > now {
     return None;
   }
   return Some(due);
@@ -67,7 +67,7 @@ pub function (s: Schedule) starts(k: i64, now: i64): Option[i64] {
 // millisecond before the request is due, the wait is zero and the loop polls.
 pub function (s: Schedule) wait(k: i64, now: i64): time.Duration {
   let ns = s.due(k) - now;
-  if (ns < 1000000) {
+  if ns < 1000000 {
     return time.DURATION_ZERO;
   }
   return time.duration_nanos(ns / 1000000 * 1000000);

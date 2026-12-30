@@ -166,7 +166,7 @@ pub function new(cfg: config.Config, still: bool, seed: i64, now_ns: i64): Model
     redraw: true,
     wants: [],
   };
-  if (still) {
+  if still {
     return m;
   }
   return m.burst();
@@ -205,7 +205,7 @@ pub function (m: Model) noted(text: string, now_ms: i64, ms: i64): Model {
 
 // The note that shows at `now_ms`, or the empty text.
 pub function (m: Model) note_at(now_ms: i64): string {
-  if (now_ms < m.note_ms) {
+  if now_ms < m.note_ms {
     return m.note;
   }
   return "";
@@ -214,7 +214,7 @@ pub function (m: Model) note_at(now_ms: i64): string {
 // The part of the hold on the exit button that is done at `now_ms`, from 0
 // to 1.
 pub function (m: Model) held(now_ms: i64): f64 {
-  if (m.hold_ms < 0i64) {
+  if m.hold_ms < 0i64 {
     return 0.0;
   }
   return ((now_ms - m.hold_ms) as f64 / (HOLD_MS as f64)).clamp(0.0, 1.0);
@@ -235,14 +235,14 @@ pub function (m: Model) animating(now_ms: i64): bool {
 // The fluid moves again after a touch on it, when the system asked for no
 // animation. A pause that the person chose stays.
 function (m: Model) moving(now_ns: i64): Model {
-  if (!m.still) {
+  if !m.still {
     return m;
   }
   return Model { ...m, still: false, cfg: config.Config { ...m.cfg, paused: false }, clock: clock.new(now_ns), redraw: true };
 }
 
 function (m: Model) burst(): Model {
-  if (m.bursts.len() >= MAX_BURSTS) {
+  if m.bursts.len() >= MAX_BURSTS {
     return m;
   }
   let (rng, n) = rand.rng_between(m.rng, MIN_BURST, MAX_BURST + 1);
@@ -252,10 +252,10 @@ function (m: Model) burst(): Model {
 function (m: Model) scrolled(to: i32): Model {
   let most = m.layout.content - m.layout.list.h;
   let s = to;
-  if (s > most) {
+  if s > most {
     s = most;
   }
-  if (s < 0) {
+  if s < 0 {
     s = 0;
   }
   return Model { ...m, scroll: s };
@@ -263,7 +263,7 @@ function (m: Model) scrolled(to: i32): Model {
 
 // The state of the toggle of `a`, for the rows that are toggles.
 pub function (m: Model) is_on(a: Action): bool {
-  match (a) {
+  match a {
     Full => {
       return m.full;
     },
@@ -284,7 +284,7 @@ pub function (m: Model) is_on(a: Action): bool {
 
 // The model after the action `a`.
 pub function (m: Model) act(a: Action, now_ns: i64): Model {
-  match (a) {
+  match a {
     Pause => {
       let paused = !m.cfg.paused;
       return Model { ...m, still: false, cfg: config.Config { ...m.cfg, paused: paused }, clock: clock.new(now_ns), redraw: true };
@@ -296,7 +296,7 @@ pub function (m: Model) act(a: Action, now_ns: i64): Model {
       return m.want(Want.Save);
     },
     Kid => {
-      if (m.kid) {
+      if m.kid {
         return m.leave_kid();
       }
       return m.enter_kid(now_ns / 1000000i64);
@@ -333,7 +333,7 @@ function (m: Model) leave_kid(): Model {
 // on the exit button. Such a service cannot hold a button, so its click
 // leaves kid mode with no hold.
 pub function (m: Model) leave_by_service(): Model {
-  if (m.kid) {
+  if m.kid {
     return m.leave_kid();
   }
   return m;
@@ -345,7 +345,7 @@ function (m: Model) opened(open: bool): Model {
 
 // The model with the dialog open, or closed.
 pub function (m: Model) toggle_dialog(): Model {
-  if (m.kid) {
+  if m.kid {
     return m;
   }
   return m.opened(!m.open);
@@ -366,7 +366,7 @@ function (m: Model) pressed(id: i32, x: f64, y: f64, now_ns: i64): Model {
 // The row of the dialog at x and y, or -1.
 function (m: Model) row_at(x: f64, y: f64): i32 {
   let l = m.layout;
-  if (!l.list.contains(x, y)) {
+  if !l.list.contains(x, y) {
     return -1;
   }
   for i in 0..l.rows.len() {
@@ -384,29 +384,29 @@ function (m: Model) row_at(x: f64, y: f64): i32 {
 // below the dialog.
 pub function (m: Model) pointer_down(id: i32, x: f64, y: f64, now_ns: i64): Model {
   let l = m.layout;
-  if (m.kid) {
-    if (m.ui < 0 && l.exit.contains(x, y)) {
+  if m.kid {
+    if m.ui < 0 && l.exit.contains(x, y) {
       return Model { ...m, ui: id, touch: ON_EXIT, hold_ms: now_ns / 1000000i64, redraw: true };
     }
     return m.pressed(id, x, y, now_ns);
   }
-  if (m.open) {
-    if (m.ui >= 0) {
+  if m.open {
+    if m.ui >= 0 {
       return m;
     }
     let on = Model { ...m, ui: id, row: -1, dragged: false, touch_y: y };
-    if (l.close.contains(x, y)) {
+    if l.close.contains(x, y) {
       return Model { ...on, touch: ON_CLOSE };
     }
-    if (!l.panel.contains(x, y)) {
+    if !l.panel.contains(x, y) {
       return Model { ...on, touch: ON_BACKDROP };
     }
-    if (l.list.contains(x, y)) {
+    if l.list.contains(x, y) {
       return Model { ...on, touch: ON_LIST, row: m.row_at(x, y), redraw: true };
     }
     return Model { ...on, touch: ON_PANEL };
   }
-  if (m.ui < 0 && l.button.contains(x, y)) {
+  if m.ui < 0 && l.button.contains(x, y) {
     return Model { ...m, ui: id, touch: ON_BUTTON, redraw: true };
   }
   return m.pressed(id, x, y, now_ns);
@@ -416,13 +416,13 @@ pub function (m: Model) pointer_down(id: i32, x: f64, y: f64, now_ns: i64): Mode
 // Android collects the places of a pointer between two frames, and gives
 // them with one event. Give each of them to the model, from the oldest.
 pub function (m: Model) pointer_moved(id: i32, x: f64, y: f64, ns: i64): Model {
-  if (id != m.ui) {
+  if id != m.ui {
     let (tx, ty) = m.place(x, y);
     return Model { ...m, fingers: m.fingers.moved(id, tx, ty, ns) };
   }
-  if (m.touch == ON_LIST) {
+  if m.touch == ON_LIST {
     let far = (y - m.touch_y).abs() > m.layout.slop as f64;
-    if (m.dragged || far) {
+    if m.dragged || far {
       return Model { ...m, dragged: true, row: -1, touch_y: y, redraw: true }.scrolled(m.scroll - (y - m.touch_y) as i32);
     }
   }
@@ -431,24 +431,24 @@ pub function (m: Model) pointer_moved(id: i32, x: f64, y: f64, ns: i64): Model {
 
 // The model after the pointer `id` went up at x and y.
 pub function (m: Model) pointer_up(id: i32, x: f64, y: f64, now_ns: i64): Model {
-  if (id != m.ui) {
+  if id != m.ui {
     return Model { ...m, fingers: m.fingers.up(id) };
   }
   let l = m.layout;
   let off = Model { ...m, ui: -1, touch: NONE, row: -1, dragged: false, redraw: true };
-  if (m.touch == ON_EXIT) {
+  if m.touch == ON_EXIT {
     return Model { ...off, hold_ms: -1i64 };
   }
-  if (m.touch == ON_BUTTON && l.button.contains(x, y)) {
+  if m.touch == ON_BUTTON && l.button.contains(x, y) {
     return off.opened(true);
   }
-  if (m.touch == ON_CLOSE && l.close.contains(x, y)) {
+  if m.touch == ON_CLOSE && l.close.contains(x, y) {
     return off.opened(false);
   }
-  if (m.touch == ON_BACKDROP && !l.panel.contains(x, y)) {
+  if m.touch == ON_BACKDROP && !l.panel.contains(x, y) {
     return off.opened(false);
   }
-  if (m.touch == ON_LIST && m.row >= 0 && m.row == m.row_at(x, y)) {
+  if m.touch == ON_LIST && m.row >= 0 && m.row == m.row_at(x, y) {
     return off.act(actions()[m.row], now_ns);
   }
   return off;
@@ -463,11 +463,11 @@ pub function (m: Model) pointers_cancelled(): Model {
 // pushes the fluid as a finger does. It does not push while the system
 // asks for no animation, below the dialog, or on the button.
 pub function (m: Model) hovered(x: f64, y: f64, ns: i64): Model {
-  if (m.still || m.open || !m.kid && m.layout.button.contains(x, y)) {
+  if m.still || m.open || !m.kid && m.layout.button.contains(x, y) {
     return m.hover_left();
   }
   let (tx, ty) = m.place(x, y);
-  if (m.fingers.has(fingers.HOVER)) {
+  if m.fingers.has(fingers.HOVER) {
     return Model { ...m, fingers: m.fingers.moved(fingers.HOVER, tx, ty, ns) };
   }
   // The first place of the mouse gives no push: the mouse did not move to
@@ -485,16 +485,16 @@ pub function (m: Model) hover_left(): Model {
 // action 0 is down, 1 is up, 2 is a move and 3 is a cancel. x and y are in
 // pixels of the window, and `now_ns` is the time of the event.
 pub function (m: Model) touched(action: i32, x: f64, y: f64, now_ns: i64): Model {
-  if (action == 0) {
+  if action == 0 {
     return m.pointer_down(0, x, y, now_ns);
   }
-  if (action == 2) {
+  if action == 2 {
     return m.pointer_moved(0, x, y, now_ns);
   }
-  if (action == 1) {
+  if action == 1 {
     return m.pointer_up(0, x, y, now_ns);
   }
-  if (action == 3) {
+  if action == 3 {
     return m.pointers_cancelled();
   }
   return m;
@@ -505,7 +505,7 @@ pub function (m: Model) touched(action: i32, x: f64, y: f64, now_ns: i64): Model
 function (m: Model) traced(contacts: Contact[], skip: i32): Model {
   let out = m;
   for i in 0..contacts.len() {
-    if (i != skip) {
+    if i != skip {
       for p in contacts[i].places {
         out = out.pointer_moved(contacts[i].id, p.x, p.y, p.ns);
       }
@@ -520,36 +520,36 @@ function (m: Model) traced(contacts: Contact[], skip: i32): Model {
 // down, or a pointer went up while others stay. The actions 7, 9 and 10
 // are of a pointer that is not down: a mouse that moves, comes and goes.
 pub function (m: Model) touch_event(action: i32, index: i32, contacts: Contact[]): Model {
-  if (action == 3) {
+  if action == 3 {
     return m.pointers_cancelled();
   }
-  if (action == 10) {
+  if action == 10 {
     return m.hover_left();
   }
-  if (contacts.len() == 0) {
+  if contacts.len() == 0 {
     return m;
   }
   let at = 0;
-  if ((action == 5 || action == 6) && index >= 0 && index < contacts.len()) {
+  if (action == 5 || action == 6) && index >= 0 && index < contacts.len() {
     at = index;
   }
   let c = contacts[at];
   let last = c.places[c.places.len() - 1];
-  if (action == 0) {
+  if action == 0 {
     // A touch starts with one pointer, so each pointer of the touch before
     // it is off the screen.
     return m.pointers_cancelled().hover_left().pointer_down(c.id, last.x, last.y, last.ns);
   }
-  if (action == 5) {
+  if action == 5 {
     return m.traced(contacts, at).hover_left().pointer_down(c.id, last.x, last.y, last.ns);
   }
-  if (action == 1 || action == 6) {
+  if action == 1 || action == 6 {
     return m.traced(contacts, -1).pointer_up(c.id, last.x, last.y, last.ns);
   }
-  if (action == 2) {
+  if action == 2 {
     return m.traced(contacts, -1);
   }
-  if ((action == 7 || action == 9) && c.tool == MOUSE) {
+  if (action == 7 || action == 9) && c.tool == MOUSE {
     let out = m;
     for p in c.places {
       out = out.hovered(p.x, p.y, p.ns);
@@ -561,7 +561,7 @@ pub function (m: Model) touch_event(action: i32, index: i32, contacts: Contact[]
 
 // The row of the dialog that the finger is on, or -1.
 pub function (m: Model) pressed_row(): i32 {
-  if (m.ui >= 0 && m.touch == ON_LIST && !m.dragged) {
+  if m.ui >= 0 && m.touch == ON_LIST && !m.dragged {
     return m.row;
   }
   return -1;
@@ -577,33 +577,33 @@ pub function (m: Model) pressed_button(): bool {
 // of an adult.
 pub function (m: Model) typed(c: i32, now_ns: i64): Model {
   // K and k.
-  if (c == 75 || c == 107) {
+  if c == 75 || c == 107 {
     return m.act(Kid, now_ns);
   }
   // The question mark.
-  if (c == 63) {
+  if c == 63 {
     return m.toggle_dialog();
   }
   // The space.
-  if (c == 32) {
+  if c == 32 {
     return m.act(Burst, now_ns);
   }
-  if (c == 80 || c == 112) {
+  if c == 80 || c == 112 {
     return m.act(Pause, now_ns);
   }
-  if (c == 83 || c == 115) {
+  if c == 83 || c == 115 {
     return m.act(Save, now_ns);
   }
-  if (c == 66 || c == 98) {
+  if c == 66 || c == 98 {
     return m.act(Bloom, now_ns);
   }
-  if (c == 82 || c == 114) {
+  if c == 82 || c == 114 {
     return m.act(Sunrays, now_ns);
   }
-  if (c == 67 || c == 99) {
+  if c == 67 || c == 99 {
     return m.act(Colorful, now_ns);
   }
-  if (c == 70 || c == 102) {
+  if c == 70 || c == 102 {
     return m.act(Full, now_ns);
   }
   return m;
@@ -612,10 +612,10 @@ pub function (m: Model) typed(c: i32, now_ns: i64): Model {
 // The model after the back key or the Escape key, and whether the key
 // closes the app. The key closes the dialog. In kid mode it does nothing.
 pub function (m: Model) back(): (Model, bool) {
-  if (m.kid) {
+  if m.kid {
     return (m, false);
   }
-  if (m.open) {
+  if m.open {
     return (m.opened(false), false);
   }
   return (m, true);
@@ -635,16 +635,16 @@ function wrap01(v: f64): f64 {
 pub function (m: Model) frame(now_ns: i64): (Model, Frame) {
   let now_ms = now_ns / 1000000i64;
   let out = m;
-  if (out.kid && out.hold_ms >= 0i64 && now_ms - out.hold_ms >= HOLD_MS) {
+  if out.kid && out.hold_ms >= 0i64 && now_ms - out.hold_ms >= HOLD_MS {
     out = out.leave_kid();
   }
   let (ticked, dt) = out.clock.frame(now_ns);
   let rng = out.rng;
   let hands = out.fingers;
   let timer = out.color_timer;
-  if (out.cfg.colorful) {
+  if out.cfg.colorful {
     timer += dt * out.cfg.color_update_speed;
-    if (timer >= 1.0) {
+    if timer >= 1.0 {
       timer = wrap01(timer);
       let (recolored, next) = hands.recolored(rng);
       hands = recolored;
@@ -653,7 +653,7 @@ pub function (m: Model) frame(now_ns: i64): (Model, Frame) {
   }
   let burst = 0;
   let bursts = out.bursts;
-  if (bursts.len() > 0) {
+  if bursts.len() > 0 {
     burst = bursts[bursts.len() - 1];
     bursts = bursts.truncate(bursts.len() - 1);
   }
@@ -665,17 +665,17 @@ pub function (m: Model) frame(now_ns: i64): (Model, Frame) {
   for p in pushes {
     let dx = p.dx;
     let dy = p.dy;
-    if (aspect < 1.0) {
+    if aspect < 1.0 {
       dx *= aspect;
     }
-    if (aspect > 1.0) {
+    if aspect > 1.0 {
       dy /= aspect;
     }
     splats = splats.append(Splat { x: p.x, y: p.y, dx: dx * out.cfg.splat_force, dy: dy * out.cfg.splat_force, color: p.color });
   }
   let steps = 0;
   let step = 0.0;
-  if (!out.cfg.paused) {
+  if !out.cfg.paused {
     let (n, size) = clock.steps(dt);
     steps = n;
     step = size;
@@ -685,7 +685,7 @@ pub function (m: Model) frame(now_ns: i64): (Model, Frame) {
   // the sun rays again.
   let effects = draw && (out.redraw || now_ns - out.effects_ns >= EFFECTS_NS);
   let made = out.effects_ns;
-  if (effects) {
+  if effects {
     made = now_ns;
   }
   return (Model { ...out, clock: ticked, rng: rng, fingers: after, effects_ns: made, color_timer: timer, bursts: bursts, redraw: false }, Frame { burst: burst, splats: splats, steps: steps, step: step, draw: draw, effects: effects, starved: starved });

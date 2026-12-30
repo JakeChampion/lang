@@ -61,15 +61,15 @@ function __tw_words(line: string): string[] {
   let out: string[] = [];
   let n = line.len();
   let i = 0;
-  while (i < n) {
-    while (i < n && __tw_is_space(line[i])) {
+  while i < n {
+    while i < n && __tw_is_space(line[i]) {
       i += 1;
     }
     let start = i;
-    while (i < n && !__tw_is_space(line[i])) {
+    while i < n && !__tw_is_space(line[i]) {
       i += 1;
     }
-    if (i > start) {
+    if i > start {
       out = out.append(slice_unchecked(line, start, i) + "");
     }
   }
@@ -85,13 +85,13 @@ function __tw_wrap_line(words: string[], width: i32): string {
   let cur = "";
   let curw = 0;
   let i = 0;
-  while (i < words.len()) {
+  while i < words.len() {
     let w = words[i];
     let ww = w.codepoint_count();
-    if (curw == 0) {
+    if curw == 0 {
       cur = w;
       curw = ww;
-    } else if (curw + 1 + ww <= width) {
+    } else if curw + 1 + ww <= width {
       cur = cur + " " + w;
       curw = curw + 1 + ww;
     } else {
@@ -101,7 +101,7 @@ function __tw_wrap_line(words: string[], width: i32): string {
     }
     i += 1;
   }
-  if (curw > 0) {
+  if curw > 0 {
     lines = lines.append(cur);
   }
   return lines.join("\n");
@@ -113,13 +113,13 @@ function __tw_wrap_line(words: string[], width: i32): string {
 ```fern
 <<4 pub function word_wrap(text: string, width: i32): string>>=
 pub function word_wrap(text: string, width: i32): string {
-  if (width <= 0) {
+  if width <= 0 {
     return text;
   }
   let paras = text.split("\n");
   let out: string[] = [];
   let p = 0;
-  while (p < paras.len()) {
+  while p < paras.len() {
     out = out.append(__tw_wrap_line(__tw_words(paras[p]), width));
     p += 1;
   }

@@ -8,7 +8,7 @@ import "std/result";
 // mp3-encode IN.f32 OUT.mp3 RATE CHANNELS KBPS: encode raw little-endian f32 PCM.
 function main(): i32 {
   let a = args();
-  if (a.len() != 6) {
+  if a.len() != 6 {
     return 1;
   }
   let Ok(raw) = io.read_input_bytes(a[1]) else {
@@ -16,7 +16,7 @@ function main(): i32 {
   };
   let samples: f32[] = [];
   let at = 0;
-  while (at + 4 <= raw.len()) {
+  while at + 4 <= raw.len() {
     samples = samples.append(f32_from_bits(wire.le(raw, at, 4) as i32));
     at += 4;
   }
@@ -24,7 +24,7 @@ function main(): i32 {
   let channels = a[4].parse[i32]().unwrap_or(0);
   let bitrate = a[5].parse[i32]().unwrap_or(0);
   let limits = pcm.Limits { max_input_bytes: 1073741824, max_samples: 1073741824 };
-  let bytes = match (encoder.encode(samples, rate, channels, encoder.Options { bitrate: bitrate }, limits)) { Ok(v) => v, Err(e) => { print(e.message()); return 2; } };
+  let bytes = match encoder.encode(samples, rate, channels, encoder.Options { bitrate: bitrate }, limits) { Ok(v) => v, Err(e) => { print(e.message()); return 2; } };
   let Ok(_) = write_file_bytes(a[2], bytes) else {
     return 1;
   };

@@ -83,7 +83,7 @@ function crop(p: Pixels, x: f64, y: f64, w: f64, h: f64): Pixels {
 
 // The picture `p` after the change `op`.
 pub function apply(p: Pixels, op: Op): Pixels {
-  return match (op) {
+  return match op {
     Left => left(p),
     Right => right(p),
     Mirror => mirror(p),
@@ -102,7 +102,7 @@ pub function apply_all(p: Pixels, ops: Op[]): Pixels {
 // The changes that put a picture with the EXIF orientation `value`
 // upright.
 pub function upright(value: i32): Op[] {
-  return match (value) {
+  return match value {
     2 => [Mirror],
     3 => [Right, Right],
     4 => [Mirror, Right, Right],
@@ -120,13 +120,13 @@ function is_png(data: u8[]): bool {
 
 // The pixels of the JPEG or PNG file `data`, upright.
 pub function decode(data: u8[]): Result[Pixels, string] {
-  if (is_png(data)) {
-    return match (png.decode_rgba8(data, MOST_PIXELS)) {
+  if is_png(data) {
+    return match png.decode_rgba8(data, MOST_PIXELS) {
       Ok(img) => Ok(Pixels { width: img.width, height: img.height, rgba: img.rgba }),
       Err(e) => Err("The app cannot read this picture: " + e.message()),
     };
   }
-  return match (jpeg.decode_image_limit(data, MOST_PIXELS as i64)) {
+  return match jpeg.decode_image_limit(data, MOST_PIXELS as i64) {
     Ok(img) => Ok(apply_all(Pixels { width: img.width, height: img.height, rgba: img.pixels }, upright(jpeg.orientation(data)))),
     Err(e) => Err("The app cannot read this picture: " + e.message()),
   };
@@ -134,13 +134,13 @@ pub function decode(data: u8[]): Result[Pixels, string] {
 
 // The file of the pixels `p`: a PNG file when `as_png`, or a JPEG file.
 pub function encode(p: Pixels, as_png: bool): Result[u8[], string] {
-  if (as_png) {
-    return match (png.encode_rgba8(p.width, p.height, p.rgba)) {
+  if as_png {
+    return match png.encode_rgba8(p.width, p.height, p.rgba) {
       Ok(data) => Ok(data),
       Err(e) => Err("The app cannot write this picture: " + e.message()),
     };
   }
-  return match (jpeg.encode_rgba8(p.width, p.height, p.rgba, jpeg.Options { ...jpeg.options(), quality: QUALITY })) {
+  return match jpeg.encode_rgba8(p.width, p.height, p.rgba, jpeg.Options { ...jpeg.options(), quality: QUALITY }) {
     Ok(data) => Ok(data),
     Err(e) => Err("The app cannot write this picture: " + e.message()),
   };
@@ -149,7 +149,7 @@ pub function encode(p: Pixels, as_png: bool): Result[u8[], string] {
 // The name of the changed copy of `name`: `photo edited.jpg` for
 // `photo.jpg`, with a number when `taken` has that name.
 pub function copy_name(taken: string[], name: string): string {
-  let (stem, end) = match (name.rsplit_once(".")) {
+  let (stem, end) = match name.rsplit_once(".") {
     Some((before, after)) => (before, "." + after),
     None => (name, ""),
   };
@@ -161,7 +161,7 @@ pub function copy_name(taken: string[], name: string): string {
 // `most` is the most bytes of the picture.
 pub function save(place: store.Place, dir: string, name: string, ops: Op[], most: i32): Result[string, string] {
   let got = store.read(place, store.join(dir, name), 0i64, most)?;
-  if (got.size > got.data.len() as i64) {
+  if got.size > got.data.len() as i64 {
     return Err("The picture is too large to change.");
   }
   let changed = apply_all(decode(got.data)?, ops);

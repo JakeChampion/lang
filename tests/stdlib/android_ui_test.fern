@@ -33,7 +33,7 @@ enum Msg { Go, Row(i32), Cell(i32), Pick(i32), Open, Menu(i32), Under, Agree, Ad
 
 // The name of the message and its number, as one word.
 function name_of(m: Msg): string {
-  match (m) {
+  match m {
     Go => {
       return "go0";
     },
@@ -69,7 +69,7 @@ function name_of(m: Msg): string {
 
 // The number of the message of a tap on the node `n` of `b`, or -1.
 function number_of(b: ui.Built[Msg], n: scene.Node): i32 {
-  match (ui.tap_message(b.messages(), b.layout(), n)) {
+  match ui.tap_message(b.messages(), b.layout(), n) {
     Some(Row(i)) => {
       return i;
     },
@@ -93,7 +93,7 @@ function laid_on(root: ui.El[Msg], s: ui.Screen, focus: ui.Focus): ui.Built[Msg]
 function faces_of(root: ui.El[Msg], fs: text.Fonts): string {
   let out: string[] = [];
   for n in ui.layout(root, fs, screen(), map_new(4), ui.no_focus(), ui.no_grab()).nodes {
-    match (n.paint) {
+    match n.paint {
       scene.Label(_, _, face, _, _) => {
         out = out.append(face.to_string());
       },
@@ -223,7 +223,7 @@ function test_a_text_fits(): test.TestOutcome {
   let wide = laid(ui.column([label("AAAAA").fitted()]).width(100.0));
   let got: string[] = [];
   for n in [lay.nodes[0], small.nodes[0], wide.nodes[0]] {
-    match (n.paint) {
+    match n.paint {
       scene.Label(t, size, _, _, _) => {
         got = got.append((t == "AAAAA").to_string() + ":" + size.to_string() + ":" + (n.w <= 24).to_string());
       },
@@ -240,7 +240,7 @@ function test_a_labelled_checkbox(): test.TestOutcome {
   let texts = labels(lay.nodes);
   let said = "none";
   for n in lay.nodes {
-    match (n.paint) {
+    match n.paint {
       scene.Label(_, _, _, _, _) => {
         said = ui.tap_message(lay.messages(), lay.layout(), lay.nodes[0]).map((m: Msg): string => name_of(m)).unwrap_or("none");
       },
@@ -264,7 +264,7 @@ function test_text_wraps(): test.TestOutcome {
   let one = laid(ui.column([label("AAA AAA AAA").clamped(1)]).width(50.0));
   let got = (space <= 14).to_string() + " " + lay.nodes.len().to_string() + " " + lay.nodes[1].y.to_string() + " " + one.nodes.len().to_string();
   let cut = "";
-  match (one.nodes[0].paint) {
+  match one.nodes[0].paint {
     scene.Label(s, _, _, _, _) => {
       cut = s;
     },
@@ -277,7 +277,7 @@ function test_text_wraps(): test.TestOutcome {
 function labels(ns: scene.Node[]): string {
   let out: string[] = [];
   for n in ns {
-    match (n.paint) {
+    match n.paint {
       scene.Label(t, _, _, _, _) => {
         out = out.append(t + "@" + n.x.to_string());
       },
@@ -394,13 +394,13 @@ function test_roles_take_the_theme(): test.TestOutcome {
   let lay = laid_on(ui.box().grow(1.0).background(ui.SURFACE), dark, ui.no_focus());
   let own_color = laid(ui.box().grow(1.0).background(draw.rgb(1, 2, 3)));
   let got = "";
-  match (lay.nodes[0].paint) {
+  match lay.nodes[0].paint {
     scene.Fill(c, _) => {
       got = (c == ui.theme(true).surface).to_string();
     },
     _ => {}
   }
-  match (own_color.nodes[0].paint) {
+  match own_color.nodes[0].paint {
     scene.Fill(c, _) => {
       got = got + " " + (c == draw.rgb(1, 2, 3)).to_string();
     },
@@ -442,7 +442,7 @@ function test_button(): test.TestOutcome {
   // 14 sp: "AA" is 17 pixels wide and 15 high, with 24 dp at each side.
   let n = lay.nodes[0];
   let r = 0;
-  match (n.paint) {
+  match n.paint {
     scene.Fill(_, fr) => {
       r = fr;
     },
@@ -591,7 +591,7 @@ function test_a_list_stays_at_its_end(): test.TestOutcome {
   let top = (inp: ui.Input, root: ui.El[Msg]): i32 => {
     let b = ui.layout(root, fonts(), screen(), inp.offsets, ui.no_focus(), ui.no_grab());
     for n in b.nodes {
-      if (number_of(b, n) >= 0) {
+      if number_of(b, n) >= 0 {
         return n.y - 50 * number_of(b, n);
       }
     }
@@ -683,7 +683,7 @@ function test_pressed_node_shows(): test.TestOutcome {
   let (b, _) = ui.touch(a, lay, 1, 10, 10, 50000000i64, 1.0);
   let over = pressed[1];
   let r = 0;
-  match (over.paint) {
+  match over.paint {
     scene.Fill(_, fr) => {
       r = fr;
     },
@@ -708,7 +708,7 @@ function counter_view(m: Counter, s: ui.Screen): ui.El[Msg] {
 }
 
 function counter_update(own m: Counter, msg: Msg): own Counter {
-  match (msg) {
+  match msg {
     Add => {
       return Counter { ...m, count: m.count + 1 };
     },
@@ -753,15 +753,15 @@ function test_program_closes_final_state(): test.TestOutcome {
   });
   let s = sim.start(new_counter(), p, fonts(), 200, 400, 1.0);
   s = sim.event(s, android.Tick);
-  if (closed.get() != -1) {
+  if closed.get() != -1 {
     return test.fail("a live program closed its state");
   }
   s = sim.event(sim.kept(s, true), android.Destroy);
-  if (closed.get() != -1) {
+  if closed.get() != -1 {
     return test.fail("a Destroy that the loop runs on after closed the state");
   }
   s = sim.event(sim.kept(s, false), android.Destroy);
-  if (closed.get() != 2) {
+  if closed.get() != 2 {
     return test.fail("the Destroy that ends the loop did not close the final state");
   }
   return test.assert_eq(s.shell.app.count, 12);
@@ -816,7 +816,7 @@ function fetched_view(m: Fetched, s: ui.Screen): ui.El[Job] {
 }
 
 function fetched_update(own m: Fetched, j: Job): own Fetched {
-  return match (j) {
+  return match j {
     Fetch => Fetched { ...m, asked: m.asked + 1 },
     Got(v) => Fetched { ...m, n: v },
   };
@@ -825,7 +825,7 @@ function fetched_update(own m: Fetched, j: Job): own Fetched {
 function joined_jobs(own ws: worker.Worker[Job][]): i32 {
   let n = 0;
   for w in ws {
-    match (w.join()) {
+    match w.join() {
       Got(_) => {
         n += 1;
       },
@@ -841,7 +841,7 @@ function joined_jobs(own ws: worker.Worker[Job][]): i32 {
 // the state after jobs_done.
 function fetching(): ui.Program[Fetched, Job] {
   return ui.program(fetched_view, fetched_update).with_jobs((m: Fetched, j: Job): own worker.Worker[Job][] => {
-    match (j) {
+    match j {
       Fetch => {
         let asked = m.asked;
         return [worker.spawn((): Job => Got(40 + asked + 1))];
@@ -859,7 +859,7 @@ function fetching(): ui.Program[Fetched, Job] {
 // finds it, so the test gives the event until the job is gone.
 function test_the_end_of_a_job_wakes_the_loop(): test.TestOutcome {
   let s = sim.tap(sim.looped(sim.start(Fetched { n: 0, asked: 0 }, fetching(), fonts(), 200, 400, 1.0), true), "fetch");
-  if (!worker.parallel()) {
+  if !worker.parallel() {
     return test.assert_eq(sim.jobs_done(s).shell.app.n.to_string(), "42");
   }
   let got = s.shell.host.seen.to_string() + " " + ui.wait(s.shell, s.p).to_string();
@@ -869,7 +869,7 @@ function test_the_end_of_a_job_wakes_the_loop(): test.TestOutcome {
   s = sim.event(s, android.Tick);
   got += " " + s.shell.jobs.len().to_string() + " " + s.shell.app.n.to_string();
   let turns = 0;
-  while (s.shell.jobs.len() > 0 && turns < 100000) {
+  while s.shell.jobs.len() > 0 && turns < 100000 {
     s = sim.job_ended(s);
     turns += 1;
   }
@@ -920,7 +920,7 @@ function feed_view(m: Feed, s: ui.Screen): ui.El[Msg] {
 }
 
 function feed_update(own m: Feed, msg: Msg): own Feed {
-  match (msg) {
+  match msg {
     Pick(i) => {
       return Feed { ...m, picked: i };
     },
@@ -1050,7 +1050,7 @@ struct Prefs { agree: bool, choice: i32, tab: i32, nav: ui.Nav[i32] }
 
 function prefs_view(m: Prefs, s: ui.Screen): ui.El[Msg] {
   let back: Option[Msg] = None;
-  if (m.nav.can_pop()) {
+  if m.nav.can_pop() {
     back = Some(Go);
   }
   let bar: ui.El[Msg] = ui.app_bar("AV", back, []);
@@ -1077,7 +1077,7 @@ function prefs_update(own m: Prefs, msg: Msg): own Prefs {
 }
 
 function prefs(): ui.Program[Prefs, Msg] {
-  return ui.program(prefs_view, prefs_update).with_back((m: Prefs): Option[Msg] => if (m.nav.can_pop()) { Some(Go) } else { None });
+  return ui.program(prefs_view, prefs_update).with_back((m: Prefs): Option[Msg] => if m.nav.can_pop() { Some(Go) } else { None });
 }
 
 function new_prefs(): Prefs {
@@ -1119,7 +1119,7 @@ function test_a_tinted_canvas_follows_the_theme(): test.TestOutcome {
   let keys: string[] = [];
   for n in lay.nodes.concat(night.nodes) {
     let k = scene.paint_key(n);
-    if (k.starts_with("custom|check#")) {
+    if k.starts_with("custom|check#") {
       keys = keys.append(k);
     }
   }
@@ -1135,7 +1135,7 @@ function dial_view(m: Dial, s: ui.Screen): ui.El[Msg] {
 }
 
 function dial_update(own m: Dial, msg: Msg): own Dial {
-  match (msg) {
+  match msg {
     Slid(percent) => {
       return Dial { ...m, part: percent as f64 / 100.0, asked: m.asked.append("set " + percent.to_string()) };
     },
@@ -1196,7 +1196,7 @@ function board_view(m: Board, s: ui.Screen): ui.El[Msg] {
 }
 
 function board_update(own m: Board, msg: Msg): own Board {
-  match (msg) {
+  match msg {
     Slid(percent) => {
       return Board { ...m, part: percent as f64 / 100.0, log: m.log.append("level " + percent.to_string()) };
     },
@@ -1301,16 +1301,16 @@ function name_field(value: string): ui.El[Msg] {
 }
 
 function form_view(m: Form, s: ui.Screen): ui.El[Msg] {
-  if (m.gone) {
+  if m.gone {
     return ui.column([ui.button("A", Next)]);
   }
   return ui.column([name_field(m.name), ui.button("A", Next)]).spaced(10.0);
 }
 
 function form_update(own m: Form, msg: Msg): own Form {
-  match (msg) {
+  match msg {
     Name(t) => {
-      if (m.upper) {
+      if m.upper {
         return Form { ...m, name: t.to_upper() };
       }
       return Form { ...m, name: t };
@@ -1449,9 +1449,9 @@ function test_field_is_spoken(): test.TestOutcome {
 // color, or -1.
 function caret_x(nodes: scene.Node[]): i32 {
   for n in nodes {
-    match (n.paint) {
+    match n.paint {
       scene.Fill(c, _) => {
-        if (n.w == 2 && c == ui.theme(false).primary) {
+        if n.w == 2 && c == ui.theme(false).primary {
           return n.x;
         }
       },
@@ -1523,7 +1523,7 @@ function test_a_long_text_shows_the_part_at_the_caret(): test.TestOutcome {
   let at_start = laid_on(root, screen(), ui.Focus { field: "name", caret: 0 });
   let got = "";
   for lay in [at_end, at_start] {
-    match (lay.nodes[1].paint) {
+    match lay.nodes[1].paint {
       scene.Label(t, _, _, _, _) => {
         got = got + t.take(1) + (t.len() >= 12 && n_fits(t)).to_string() + " " + (caret_x(lay.nodes) <= 184).to_string() + " ";
       },
@@ -1540,7 +1540,7 @@ function note_view(m: Note, s: ui.Screen): ui.El[Msg] {
 }
 
 function note_update(own m: Note, msg: Msg): own Note {
-  match (msg) {
+  match msg {
     Note(t) => {
       return Note { ...m, text: t };
     },
@@ -1576,7 +1576,7 @@ function test_an_area_shows_the_lines_at_the_caret(): test.TestOutcome {
   let texts = (lay: ui.Built[Msg]): string => {
     let parts: string[] = [];
     for n in lay.nodes {
-      match (n.paint) {
+      match n.paint {
         scene.Label(t, _, _, _, _) => {
           parts = parts.append(t);
         },
@@ -1593,7 +1593,7 @@ function test_the_meter_shows_the_cost_of_a_frame(): test.TestOutcome {
   let sc = ui.Screen { ...screen(), top: 24 };
   let ns = ui.meter(fonts(), sc, ui.Cost { view: 3, layout: 12, paint: 40, access: 7, frame: 62, step: 1234, since: 0 });
   let got = ns.len().to_string() + " " + ns[0].y.to_string() + " " + ns[0].w.to_string();
-  match (ns[1].paint) {
+  match ns[1].paint {
     scene.Label(line, px, face, track, color) => {
       got = got + " " + line;
     },
@@ -1618,9 +1618,9 @@ function order_names(n: i32): string[] {
 // The x and the y of the text `t` in `nodes`, or (-1, -1).
 function place_of_text(nodes: scene.Node[], t: string): (i32, i32) {
   for n in nodes {
-    match (n.paint) {
+    match n.paint {
       scene.Label(said, _, _, _, _) => {
-        if (said == t) {
+        if said == t {
           return (n.x, n.y);
         }
       },
@@ -1681,32 +1681,32 @@ function order_view(m: Order, s: ui.Screen): ui.El[Msg] {
 function moved_names(names: string[], from: i32, to: i32): string[] {
   let rest: string[] = [];
   for i in 0..names.len() {
-    if (i != from) {
+    if i != from {
       rest = rest.append(names[i]);
     }
   }
   let out: string[] = [];
   for i in 0..rest.len() {
-    if (i == to) {
+    if i == to {
       out = out.append(names[from]);
     }
     out = out.append(rest[i]);
   }
-  if (to >= rest.len()) {
+  if to >= rest.len() {
     out = out.append(names[from]);
   }
   return out;
 }
 
 function order_update(own m: Order, msg: Msg): own Order {
-  match (msg) {
+  match msg {
     Moved(a, b) => {
       return Order { names: moved_names(m.names, a, b), said: name_of(msg) };
     },
     Gone(i) => {
       let kept: string[] = [];
       for k in 0..m.names.len() {
-        if (k != i) {
+        if k != i {
           kept = kept.append(m.names[k]);
         }
       }
@@ -1749,7 +1749,7 @@ function test_a_held_row_scrolls_its_list(): test.TestOutcome {
   let names = s.shell.app.names;
   let to = 0;
   for i in 0..names.len() {
-    if (names[i] == "R1") {
+    if names[i] == "R1" {
       to = i;
     }
   }

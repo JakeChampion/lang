@@ -53,7 +53,7 @@ pub function workspace(): Workspace {
 
 // Storage for at least `n` values. Each decode writes a value before it reads it.
 function grown(own values: i64[], n: i32): i64[] {
-  if (values.len() >= n) {
+  if values.len() >= n {
     return values;
   }
   return __alloc_i64(n);
@@ -63,16 +63,16 @@ function grown(own values: i64[], n: i32): i64[] {
 // One check per field of the stream header and its metadata blocks.
 pub function inspect(input: [u8], limits: pcm.Limits): Result[Header, pcm.AudioError] {
   pcm.check_input(input, limits)?;
-  if (input.len() < 8) {
+  if input.len() < 8 {
     return Err(pcm.Truncated);
   }
-  if (!wire.tag(input, 0, "fLaC")) {
+  if !wire.tag(input, 0, "fLaC") {
     return Err(pcm.Header);
   }
-  if ((input[4] as i32 & 127) != 0 || wire.be(input, 5, 3) != 34u64) {
+  if (input[4] as i32 & 127) != 0 || wire.be(input, 5, 3) != 34u64 {
     return Err(pcm.Header);
   }
-  if (input.len() < 42) {
+  if input.len() < 42 {
     return Err(pcm.Truncated);
   }
   let min_block = wire.be(input, 8, 2) as i32;
@@ -81,8 +81,8 @@ pub function inspect(input: [u8], limits: pcm.Limits): Result[Header, pcm.AudioE
   let max_frame = wire.be(input, 15, 3);
   let packed = wire.be(input, 18, 8);
   let format = pcm.Format { sample_rate: (packed >> 44) as i32, channels: ((packed >> 41 & 7u64) + 1u64) as i32, bits_per_sample: ((packed >> 36 & 31u64) + 1u64) as i32 };
-  if (!pcm.valid(format) || format.bits_per_sample < 4
-    || min_block < 16 || max_block < min_block || min_frame > max_frame && max_frame != 0u64) {
+  if !pcm.valid(format) || format.bits_per_sample < 4
+    || min_block < 16 || max_block < min_block || min_frame > max_frame && max_frame != 0u64 {
     return Err(pcm.Header);
   }
   let digest: u8[] = [];
@@ -91,22 +91,22 @@ pub function inspect(input: [u8], limits: pcm.Limits): Result[Header, pcm.AudioE
   }
   let at = 4;
   let first = true;
-  while (true) {
-    if (input.len() - at < 4) {
+  while true {
+    if input.len() - at < 4 {
       return Err(pcm.Truncated);
     }
     let kind = input[at] as i32 & 127;
     let last = (input[at] as i32 & 128) != 0;
     let size = wire.be(input, at + 1, 3) as i32;
-    if (kind == 127 || !first && kind == 0) {
+    if kind == 127 || !first && kind == 0 {
       return Err(pcm.Header);
     }
-    if (size > input.len() - at - 4) {
+    if size > input.len() - at - 4 {
       return Err(pcm.Truncated);
     }
     at += 4 + size;
     first = false;
-    if (last) {
+    if last {
       break;
     }
   }
@@ -116,13 +116,13 @@ pub function inspect(input: [u8], limits: pcm.Limits): Result[Header, pcm.AudioE
 function read(input: [u8], own b: Bits, n: i32): (Bits, u64) {
   let value = 0u64;
   let left = n;
-  while (left > 0 && !b.bad) {
-    if (b.at >= input.len()) {
+  while left > 0 && !b.bad {
+    if b.at >= input.len() {
       b = Bits { ...b, bad: true };
       break;
     }
     let take = 8 - b.bit;
-    if (take > left) {
+    if take > left {
       take = left;
     }
     let v = input[b.at] as i32 >> 8 - b.bit - take & (1 << take) - 1;
@@ -135,7 +135,7 @@ function read(input: [u8], own b: Bits, n: i32): (Bits, u64) {
 }
 
 function signed(input: [u8], own b: Bits, n: i32): (Bits, i64) {
-  if (n == 0) {
+  if n == 0 {
     return (b, 0i64);
   }
   let (next, v) = read(input, b, n);
@@ -145,22 +145,22 @@ function signed(input: [u8], own b: Bits, n: i32): (Bits, i64) {
 
 function unary(input: [u8], own b: Bits, max: u64): (Bits, u64) {
   let count = 0u64;
-  while (!b.bad) {
-    if (b.at >= input.len()) {
+  while !b.bad {
+    if b.at >= input.len() {
       return (Bits { ...b, bad: true }, 0u64);
     }
     let bits = 8 - b.bit;
     let value = input[b.at] as i32 & (1 << bits) - 1;
-    if (value == 0) {
+    if value == 0 {
       count += bits as u64;
-      if (count > max) {
+      if count > max {
         return (Bits { ...b, bad: true }, 0u64);
       }
       b = Bits { at: b.at + 1, bit: 0, bad: false };
     } else {
       let zeros = (value as u32).leading_zeros() - (32 - bits);
       count += zeros as u64;
-      if (count > max) {
+      if count > max {
         return (Bits { ...b, bad: true }, 0u64);
       }
       let (next, _) = read(input, b, zeros + 1);
@@ -175,35 +175,35 @@ function unary(input: [u8], own b: Bits, max: u64): (Bits, u64) {
 function number(input: [u8], own b: Bits, variable: bool): Result[(Bits, u64), pcm.AudioError] {
   let (next, first) = read(input, b, 8);
   b = next;
-  if (first < 128u64) {
-    if (b.bad) {
+  if first < 128u64 {
+    if b.bad {
       return Err(pcm.Truncated);
     }
     return Ok((b, first));
   }
   let bytes = 0;
   let mask = 128u64;
-  while ((first & mask) != 0u64 && bytes < 8) {
+  while (first & mask) != 0u64 && bytes < 8 {
     bytes += 1;
     mask >>= 1;
   }
-  if (bytes < 2 || bytes > 7 || !variable && bytes > 6) {
+  if bytes < 2 || bytes > 7 || !variable && bytes > 6 {
     return Err(pcm.Header);
   }
   let value = first & mask - 1u64;
   for _ in 1..bytes {
     let (n, v) = read(input, b, 8);
     b = n;
-    if ((v & 192u64) != 128u64) {
+    if (v & 192u64) != 128u64 {
       return Err(pcm.Header);
     }
     value = value << 6 | v & 63u64;
   }
-  let minimum = if (bytes == 2) { 128u64 } else { 1u64 << (5 * bytes - 4) as u64 };
-  if (value < minimum || value > 68719476735u64 || !variable && value > 2147483647u64) {
+  let minimum = if bytes == 2 { 128u64 } else { 1u64 << (5 * bytes - 4) as u64 };
+  if value < minimum || value > 68719476735u64 || !variable && value > 2147483647u64 {
     return Err(pcm.Header);
   }
-  if (b.bad) {
+  if b.bad {
     return Err(pcm.Truncated);
   }
   return Ok((b, value));
@@ -213,13 +213,13 @@ function number(input: [u8], own b: Bits, variable: bool): Result[(Bits, u64), p
 // One check per field of the frame header, in the order of the specification.
 function header(input: [u8], at: i32, stream: Header, limits: pcm.Limits): Result[FrameHeader, pcm.AudioError] {
   pcm.check_input(input, limits)?;
-  if (!pcm.valid(stream.format) || stream.format.bits_per_sample < 4 || stream.max_block < 1 || stream.max_block > 65535 || at < 0 || at > input.len()) {
+  if !pcm.valid(stream.format) || stream.format.bits_per_sample < 4 || stream.max_block < 1 || stream.max_block > 65535 || at < 0 || at > input.len() {
     return Err(pcm.Header);
   }
-  if (input.len() - at < 6) {
+  if input.len() - at < 6 {
     return Err(pcm.Truncated);
   }
-  if (input[at] != 255 || input[at + 1] as i32 >> 1 != 124) {
+  if input[at] != 255 || input[at + 1] as i32 >> 1 != 124 {
     return Err(pcm.Header);
   }
   let variable = (input[at + 1] as i32 & 1) != 0;
@@ -227,22 +227,22 @@ function header(input: [u8], at: i32, stream: Header, limits: pcm.Limits): Resul
   let rate_code = input[at + 2] as i32 & 15;
   let assignment = input[at + 3] as i32 >> 4;
   let depth_code = input[at + 3] as i32 >> 1 & 7;
-  if (block_code == 0 || rate_code == 15 || assignment > 10 || depth_code == 3 || (input[at + 3] as i32 & 1) != 0) {
+  if block_code == 0 || rate_code == 15 || assignment > 10 || depth_code == 3 || (input[at + 3] as i32 & 1) != 0 {
     return Err(pcm.Header);
   }
   let depths: i32[] = [0, 8, 12, 0, 16, 20, 24, 32];
-  let cc = if (assignment < 8) { assignment + 1 } else { 2 };
-  if (cc != stream.format.channels || depth_code != 0 && depths[depth_code] != stream.format.bits_per_sample) {
+  let cc = if assignment < 8 { assignment + 1 } else { 2 };
+  if cc != stream.format.channels || depth_code != 0 && depths[depth_code] != stream.format.bits_per_sample {
     return Err(pcm.Header);
   }
   let (b, num) = number(input, Bits { at: at + 4, bit: 0, bad: false }, variable)?;
   let frames = 0;
-  if (block_code == 1) {
+  if block_code == 1 {
     frames = 192;
-  } else if (block_code < 6) {
+  } else if block_code < 6 {
     frames = 576 << block_code - 2;
-  } else if (block_code == 6 || block_code == 7) {
-    let (next, v) = read(input, b, if (block_code == 6) { 8 } else { 16 });
+  } else if block_code == 6 || block_code == 7 {
+    let (next, v) = read(input, b, if block_code == 6 { 8 } else { 16 });
     b = next;
     frames = v as i32 + 1;
   } else {
@@ -250,22 +250,22 @@ function header(input: [u8], at: i32, stream: Header, limits: pcm.Limits): Resul
   }
   let rates: i32[] = [0, 88200, 176400, 192000, 8000, 16000, 22050, 24000, 32000, 44100, 48000, 96000];
   let rate = stream.format.sample_rate;
-  if (rate_code > 0 && rate_code < 12) {
+  if rate_code > 0 && rate_code < 12 {
     rate = rates[rate_code];
   }
-  if (rate_code >= 12) {
-    let (next, v) = read(input, b, if (rate_code == 12) { 8 } else { 16 });
+  if rate_code >= 12 {
+    let (next, v) = read(input, b, if rate_code == 12 { 8 } else { 16 });
     b = next;
-    rate = v as i32 * (if (rate_code == 12) { 1000 } else if (rate_code == 14) { 10 } else { 1 });
+    rate = v as i32 * (if rate_code == 12 { 1000 } else if rate_code == 14 { 10 } else { 1 });
   }
-  if (b.bad || b.at >= input.len()) {
+  if b.bad || b.at >= input.len() {
     return Err(pcm.Truncated);
   }
-  if (rate != stream.format.sample_rate || frames > stream.max_block) {
+  if rate != stream.format.sample_rate || frames > stream.max_block {
     return Err(pcm.Header);
   }
   let _ = pcm.sample_count(frames, cc, limits)?;
-  if (checksum.crc(input[at:b.at], false) != input[b.at] as i32) {
+  if checksum.crc(input[at:b.at], false) != input[b.at] as i32 {
     return Err(pcm.Checksum);
   }
   return Ok(FrameHeader { bits: Bits { at: b.at + 1, bit: 0, bad: false }, frames: frames, assignment: assignment, number: num, variable: variable });
@@ -282,12 +282,12 @@ function residuals(input: [u8], own b: Bits, own samples: i64[], base: i32, coun
   let (b1, method) = read(input, b, 2);
   let (b2, partition) = read(input, b1, 4);
   b = b2;
-  if (method > 1u64) {
+  if method > 1u64 {
     return Err(pcm.Header);
   }
   let partitions = 1 << partition as i32;
-  let width = if (method == 0u64) { 4 } else { 5 };
-  if (count % partitions != 0 || count / partitions < order) {
+  let width = if method == 0u64 { 4 } else { 5 };
+  if count % partitions != 0 || count / partitions < order {
     return Err(pcm.Header);
   }
   let per = count / partitions;
@@ -295,8 +295,8 @@ function residuals(input: [u8], own b: Bits, own samples: i64[], base: i32, coun
   for p in 0..partitions {
     let (next, param) = read(input, b, width);
     b = next;
-    let count = per - (if (p == 0) { order } else { 0 });
-    if (param == ((1 << width) - 1) as u64) {
+    let count = per - (if p == 0 { order } else { 0 });
+    if param == ((1 << width) - 1) as u64 {
       let (n, raw) = read(input, b, 5);
       b = n;
       for _ in 0..count {
@@ -311,7 +311,7 @@ function residuals(input: [u8], own b: Bits, own samples: i64[], base: i32, coun
         let (n1, low) = read(input, n, param as i32);
         b = n1;
         let unsigned = high << param | low;
-        if (unsigned > 4294967294u64) {
+        if unsigned > 4294967294u64 {
           return Err(pcm.Header);
         }
         let value = (unsigned >> 1) as i64 ^ -((unsigned & 1u64) as i64);
@@ -319,7 +319,7 @@ function residuals(input: [u8], own b: Bits, own samples: i64[], base: i32, coun
         at += 1;
       }
     }
-    if (b.bad) {
+    if b.bad {
       return Err(pcm.Truncated);
     }
   }
@@ -332,25 +332,25 @@ function residuals(input: [u8], own b: Bits, own samples: i64[], base: i32, coun
 function subframe(input: [u8], own b: Bits, count: i32, bits: i32, own work: Workspace, base: i32): Result[(Bits, Workspace), pcm.AudioError] {
   let (b1, tag) = read(input, b, 8);
   b = b1;
-  if ((tag & 128u64) != 0u64) {
+  if (tag & 128u64) != 0u64 {
     return Err(pcm.Header);
   }
   let kind = (tag >> 1) as i32;
   let wasted = 0;
-  if ((tag & 1u64) != 0u64) {
+  if (tag & 1u64) != 0u64 {
     let (next, n) = unary(input, b, (bits - 2) as u64);
     b = next;
     wasted = n as i32 + 1;
   }
   let depth = bits - wasted;
-  if (depth < 1 || depth > 33 || b.bad) {
+  if depth < 1 || depth > 33 || b.bad {
     return Err(pcm.Header);
   }
   let Workspace { samples, coeff } = work;
-  if (kind == 0 || kind == 1) {
+  if kind == 0 || kind == 1 {
     let value = 0i64;
     for i in 0..count {
-      if (i == 0 || kind == 1) {
+      if i == 0 || kind == 1 {
         let (next, v) = signed(input, b, depth);
         b = next;
         value = v;
@@ -359,11 +359,11 @@ function subframe(input: [u8], own b: Bits, count: i32, bits: i32, own work: Wor
     }
   } else {
     let lpc = kind >= 32;
-    if (!lpc && (kind < 8 || kind > 12)) {
+    if !lpc && (kind < 8 || kind > 12) {
       return Err(pcm.Header);
     }
-    let order = if (lpc) { kind - 31 } else { kind - 8 };
-    if (order > count) {
+    let order = if lpc { kind - 31 } else { kind - 8 };
+    if order > count {
       return Err(pcm.Header);
     }
     for i in 0..order {
@@ -373,11 +373,11 @@ function subframe(input: [u8], own b: Bits, count: i32, bits: i32, own work: Wor
     }
     coeff = grown(coeff, 32);
     let shift = 0;
-    if (lpc) {
+    if lpc {
       let (next, precision) = read(input, b, 4);
       let (next1, sh) = signed(input, next, 5);
       b = next1;
-      if (precision == 15u64 || sh < 0i64) {
+      if precision == 15u64 || sh < 0i64 {
         return Err(pcm.Header);
       }
       shift = sh as i32;
@@ -403,16 +403,16 @@ function subframe(input: [u8], own b: Bits, count: i32, bits: i32, own work: Wor
       let Some(value) = prediction +? samples[i] else {
         return Err(pcm.Header);
       };
-      if (!fits(value, depth)) {
+      if !fits(value, depth) {
         return Err(pcm.Sample);
       }
       samples = samples.with(i, value);
     }
   }
-  if (b.bad) {
+  if b.bad {
     return Err(pcm.Truncated);
   }
-  if (wasted > 0) {
+  if wasted > 0 {
     for i in base..base + count {
       samples = samples.with(i, samples[i] << wasted as i64);
     }
@@ -426,7 +426,7 @@ function fixed_coefficient(order: i32, j: i32): i64 {
   for k in 0..j + 1 {
     c = c * ((order - k) as i64) / ((k + 1) as i64);
   }
-  return if (j % 2 == 0) { c } else { -c };
+  return if j % 2 == 0 { c } else { -c };
 }
 
 pub function decode_frame_into(input: [u8], at: i32, stream: Header, own output: i32[], limits: pcm.Limits): Result[Frame, pcm.AudioError] {
@@ -435,13 +435,13 @@ pub function decode_frame_into(input: [u8], at: i32, stream: Header, own output:
 }
 
 pub function decode_frame_with(input: [u8], at: i32, stream: Header, own output: i32[], own work: Workspace, limits: pcm.Limits): (Workspace, Result[Frame, pcm.AudioError]) {
-  let h = match (header(input, at, stream, limits)) { Ok(value) => value, Err(e) => { return (work, Err(e)); } };
-  if (output.len() < h.frames * stream.format.channels) {
+  let h = match header(input, at, stream, limits) { Ok(value) => value, Err(e) => { return (work, Err(e)); } };
+  if output.len() < h.frames * stream.format.channels {
     return (work, Err(pcm.Buffer));
   }
   let Workspace { samples, coeff } = work;
   let ready = Workspace { samples: grown(samples, h.frames * stream.format.channels), coeff: coeff };
-  return match (frame_body(input, at, stream, h, output, ready)) { Ok((kept, frame)) => (kept, Ok(frame)), Err(e) => (workspace(), Err(e)) };
+  return match frame_body(input, at, stream, h, output, ready) { Ok((kept, frame)) => (kept, Ok(frame)), Err(e) => (workspace(), Err(e)) };
 }
 
 // fern-lint: allow cyclomatic-complexity
@@ -452,40 +452,40 @@ function frame_body(input: [u8], at: i32, stream: Header, h: FrameHeader, own ou
   let n = h.frames;
   let b = h.bits;
   for c in 0..cc {
-    let extra = if (h.assignment == 8 && c == 1 || h.assignment == 9 && c == 0 || h.assignment == 10 && c == 1) { 1 } else { 0 };
+    let extra = if h.assignment == 8 && c == 1 || h.assignment == 9 && c == 0 || h.assignment == 10 && c == 1 { 1 } else { 0 };
     let (next, kept) = subframe(input, b, n, depth + extra, work, c * n)?;
     b = next;
     work = kept;
   }
   let channels = work.samples;
-  if (b.bit != 0) {
+  if b.bit != 0 {
     let padding_bits = 8 - b.bit;
     let (next, padding) = read(input, b, padding_bits);
     b = next;
-    if (padding != 0u64) {
+    if padding != 0u64 {
       return Err(pcm.Header);
     }
   }
-  if (b.bad || input.len() - b.at < 2) {
+  if b.bad || input.len() - b.at < 2 {
     return Err(pcm.Truncated);
   }
-  if (checksum.crc(input[at:b.at], true) != wire.be(input, b.at, 2) as i32) {
+  if checksum.crc(input[at:b.at], true) != wire.be(input, b.at, 2) as i32 {
     return Err(pcm.Checksum);
   }
   for i in 0..n {
     for c in 0..cc {
       let sample = channels[c * n + i];
-      if (h.assignment == 8 && c == 1) {
+      if h.assignment == 8 && c == 1 {
         sample = channels[i] - sample;
       }
-      if (h.assignment == 9 && c == 0) {
+      if h.assignment == 9 && c == 0 {
         sample += channels[n + i];
       }
-      if (h.assignment == 10) {
+      if h.assignment == 10 {
         let mid = channels[i] << 1 | channels[n + i] & 1i64;
-        sample = if (c == 0) { mid + channels[n + i] >> 1 } else { mid - channels[n + i] >> 1 };
+        sample = if c == 0 { mid + channels[n + i] >> 1 } else { mid - channels[n + i] >> 1 };
       }
-      if (!fits(sample, depth)) {
+      if !fits(sample, depth) {
         return Err(pcm.Sample);
       }
       output = output.with(i * cc + c, sample as i32);
@@ -504,7 +504,7 @@ pub function decode_frame(input: [u8], at: i32, stream: Header, limits: pcm.Limi
 pub function decode(input: [u8], limits: pcm.Limits): Result[pcm.Block, pcm.AudioError] {
   let stream = inspect(input, limits)?;
   let cc = stream.format.channels;
-  if (stream.frames > limits.max_samples as u64 / (cc as u64)) {
+  if stream.frames > limits.max_samples as u64 / (cc as u64) {
     return Err(pcm.Limit);
   }
   let output: i32[] = [];
@@ -519,43 +519,43 @@ pub function decode(input: [u8], limits: pcm.Limits): Result[pcm.Block, pcm.Audi
   let hash = crypto.md5_new();
   let check_md5 = false;
   for b in stream.md5 {
-    if (b != 0) {
+    if b != 0 {
       check_md5 = true;
     }
   }
-  while (at < input.len()) {
+  while at < input.len() {
     let h = header(input, at, stream, limits)?;
     let need = h.frames * cc;
-    if (buffer.len() < need) {
+    if buffer.len() < need {
       buffer = pcm.zeros(need);
     }
     let (kept, result) = decode_frame_with(input, at, stream, buffer, work, limits);
     work = kept;
     let frame = result?;
-    if (index == 0u64) {
+    if index == 0u64 {
       variable = frame.variable;
       block_size = frame.frames;
-    } else if (frame.variable != variable || !variable && previous != block_size) {
+    } else if frame.variable != variable || !variable && previous != block_size {
       return Err(pcm.Header);
     }
-    if (frame.number != (if (variable) { frames } else { index })) {
+    if frame.number != (if variable { frames } else { index }) {
       return Err(pcm.Header);
     }
-    if (!variable && frame.frames > block_size) {
+    if !variable && frame.frames > block_size {
       return Err(pcm.Header);
     }
     frames += frame.frames as u64;
-    if (frames > limits.max_samples as u64 / (cc as u64)) {
+    if frames > limits.max_samples as u64 / (cc as u64) {
       return Err(pcm.Limit);
     }
-    if (stream.frames != 0u64 && frames > stream.frames) {
+    if stream.frames != 0u64 && frames > stream.frames {
       return Err(pcm.Header);
     }
     let decoded = frame.samples[:need];
     for sample in decoded {
       output = output.append(sample);
     }
-    if (check_md5) {
+    if check_md5 {
       hash = checksum.update_pcm(hash, decoded, stream.format.bits_per_sample);
     }
     at += frame.bytes_read;
@@ -563,13 +563,13 @@ pub function decode(input: [u8], limits: pcm.Limits): Result[pcm.Block, pcm.Audi
     index += 1u64;
     buffer = frame.samples;
   }
-  if (index == 0u64 || stream.frames != 0u64 && frames != stream.frames) {
+  if index == 0u64 || stream.frames != 0u64 && frames != stream.frames {
     return Err(pcm.Truncated);
   }
-  if (check_md5) {
+  if check_md5 {
     let digest = hash.finish();
     for i in 0..16 {
-      if (digest[i] != stream.md5[i]) {
+      if digest[i] != stream.md5[i] {
         return Err(pcm.Checksum);
       }
     }

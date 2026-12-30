@@ -132,7 +132,7 @@ impl error.Error for EpubError {}
 impl cmp.Display for EpubError {}
 
 pub function (e: EpubError) message(): string {
-  return "epub: " + e.reason + (if (e.path == "") { "" } else { " in " + e.path });
+  return "epub: " + e.reason + (if e.path == "" { "" } else { " in " + e.path });
 }
 
 pub function (e: EpubError) to_string(): string {
@@ -158,11 +158,11 @@ function squeezed(s: string): string {
   let wrote = false;
   for i in 0..s.len() + 1 {
     let space = i == s.len() || is_space(s[i]);
-    if (!space && from < 0) {
+    if !space && from < 0 {
       from = i;
     }
-    if (space && from >= 0) {
-      if (wrote) {
+    if space && from >= 0 {
+      if wrote {
         buf_push(h, " ");
       }
       buf_push(h, slice_unchecked(s, from, i));
@@ -180,8 +180,8 @@ function squeezed(s: string): string {
 function has_word(list: string, word: string): bool {
   let from = 0;
   for i in 0..list.len() + 1 {
-    if (i == list.len() || is_space(list[i])) {
-      if (i - from == word.len() && slice_unchecked(list, from, i) == word) {
+    if i == list.len() || is_space(list[i]) {
+      if i - from == word.len() && slice_unchecked(list, from, i) == word {
         return true;
       }
       from = i + 1;
@@ -200,7 +200,7 @@ A reference is a relative URL. Its path is relative to the directory of the docu
 // The position of the first byte `b` of `s`, or the length of `s`.
 function first_of(s: string, b: u8): i32 {
   for i in 0..s.len() {
-    if (s[i] == b) {
+    if s[i] == b {
       return i;
     }
   }
@@ -210,17 +210,17 @@ function first_of(s: string, b: u8): i32 {
 // Does `href` name a different host: does it start with a scheme or with
 // two slashes?
 function is_remote(href: string): bool {
-  if (href.starts_with("//")) {
+  if href.starts_with("//") {
     return true;
   }
   for i in 0..href.len() {
     let b = href[i];
-    if (b == 58u8) {
+    if b == 58u8 {
       return i > 0;
     }
     let letter = b >= 65u8 && b <= 90u8 || b >= 97u8 && b <= 122u8;
     let inner = b >= 48u8 && b <= 57u8 || b == 43u8 || b == 45u8 || b == 46u8;
-    if (!letter && !(inner && i > 0)) {
+    if !letter && !(inner && i > 0) {
       return false;
     }
   }
@@ -237,12 +237,12 @@ function directory_parts(from: string): string[] {
 // or "" for a path that leaves the book.
 function joined(own parts: string[], path: string): string {
   for part in path.split("/") {
-    if (part == "..") {
-      if (parts.len() == 0) {
+    if part == ".." {
+      if parts.len() == 0 {
         return "";
       }
       parts = parts.take(parts.len() - 1);
-    } else if (part != "." && part != "") {
+    } else if part != "." && part != "" {
       parts = parts.append(url.decode(part));
     }
   }
@@ -255,16 +255,16 @@ function joined(own parts: string[], path: string): string {
 // for a path that leaves the book.
 pub function resolve(from: string, href: string): (string, string) {
   let hash = first_of(href, 35u8);
-  let fragment = if (hash < href.len()) { url.decode(slice_unchecked(href, hash + 1, href.len())) } else { "" };
+  let fragment = if hash < href.len() { url.decode(slice_unchecked(href, hash + 1, href.len())) } else { "" };
   let whole = slice_unchecked(href, 0, hash);
   let path = slice_unchecked(whole, 0, first_of(whole, 63u8));
-  if (is_remote(path)) {
+  if is_remote(path) {
     return ("", fragment);
   }
-  if (path == "") {
+  if path == "" {
     return (from, fragment);
   }
-  let base: string[] = if (path.starts_with("/")) { [] } else { directory_parts(from) };
+  let base: string[] = if path.starts_with("/") { [] } else { directory_parts(from) };
   return (joined(base, path), fragment);
 }
 ```
@@ -360,10 +360,10 @@ function (s: Source) file(path: string): Result[u8[], EpubError] {
     return Err(failed(path, "the book does not have the file"));
   };
   let entry = s.archive.entries[index];
-  if (entry.size > s.limit) {
+  if entry.size > s.limit {
     return Err(failed(path, "the file is larger than the limit"));
   }
-  return match (zip.read(s.bytes, entry)) {
+  return match zip.read(s.bytes, entry) {
     Ok(data) => Ok(data),
     Err(e) => Err(failed(path, e.reason)),
   };
@@ -376,7 +376,7 @@ const DEPTH: i32 = 64;
 // The XML document of the file `path` of the archive.
 function (s: Source) parsed(path: string, depth: i32): Result[xml.Document, EpubError] {
   let data = s.file(path)?;
-  return match (xml.parse_bytes_with(data, xml.Options { depth: depth, namespaces: true, html_entities: true })) {
+  return match xml.parse_bytes_with(data, xml.Options { depth: depth, namespaces: true, html_entities: true }) {
     Ok(d) => Ok(d),
     Err(e) => Err(failed(path, e.reason + " at line " + e.line.to_string() + ", column " + e.column.to_string())),
   };
@@ -391,7 +391,7 @@ function (s: Source) parsed(path: string, depth: i32): Result[xml.Document, Epub
 function kids(d: xml.Document, n: i32, local: string): i32[] {
   let out: i32[] = [];
   for c in d.elements(n) {
-    if (d.local(c) == local) {
+    if d.local(c) == local {
       out = out.append(c);
     }
   }
@@ -401,7 +401,7 @@ function kids(d: xml.Document, n: i32, local: string): i32[] {
 // The first child element of `n` with the local name `local`.
 function kid(d: xml.Document, n: i32, local: string): Option[i32] {
   for c in d.elements(n) {
-    if (d.local(c) == local) {
+    if d.local(c) == local {
       return Some(c);
     }
   }
@@ -410,7 +410,7 @@ function kid(d: xml.Document, n: i32, local: string): Option[i32] {
 
 // The value of the attribute `name` of `n`, or "".
 function attr(d: xml.Document, n: i32, name: string): string {
-  return match (d.attribute(n, name)) {
+  return match d.attribute(n, name) {
     Some(value) => value,
     None => "",
   };
@@ -419,7 +419,7 @@ function attr(d: xml.Document, n: i32, name: string): string {
 // The text of the first child element of `n` with the local name `local`,
 // or "".
 function kid_text(d: xml.Document, n: i32, local: string): string {
-  return match (kid(d, n, local)) {
+  return match kid(d, n, local) {
     Some(c) => squeezed(d.text(c)),
     None => "",
   };
@@ -443,10 +443,10 @@ function rootfile(d: xml.Document, n: i32): string {
   for list in kids(d, n, "rootfiles") {
     for file in kids(d, list, "rootfile") {
       let path = attr(d, file, "full-path");
-      if (path != "" && attr(d, file, "media-type") == PACKAGE_TYPE) {
+      if path != "" && attr(d, file, "media-type") == PACKAGE_TYPE {
         return path;
       }
-      first = if (first == "") { path } else { first };
+      first = if first == "" { path } else { first };
     }
   }
   return first;
@@ -454,16 +454,16 @@ function rootfile(d: xml.Document, n: i32): string {
 
 // The name in the archive of the package document.
 function (s: Source) package_path(): Result[string, EpubError] {
-  if (s.names.contains(CONTAINER)) {
+  if s.names.contains(CONTAINER) {
     let d = s.parsed(CONTAINER, DEPTH)?;
     let (path, _) = resolve("", rootfile(d, d.root()));
-    if (path != "") {
+    if path != "" {
       return Ok(path);
     }
     return Err(failed(CONTAINER, "the container file names no package document"));
   }
   for e in s.archive.entries {
-    if (e.name.ends_with(".opf")) {
+    if e.name.ends_with(".opf") {
       return Ok(e.name);
     }
   }
@@ -476,10 +476,10 @@ function unique_identifier(d: xml.Document, m: i32, unique: string): string {
   let first = "";
   for n in kids(d, m, "identifier") {
     let text = squeezed(d.text(n));
-    if (unique != "" && attr(d, n, "id") == unique) {
+    if unique != "" && attr(d, n, "id") == unique {
       return text;
     }
-    first = if (first == "") { text } else { first };
+    first = if first == "" { text } else { first };
   }
   return first;
 }
@@ -487,7 +487,7 @@ function unique_identifier(d: xml.Document, m: i32, unique: string): string {
 // The text of the `meta` element of `m` with the property `property`.
 function meta_property(d: xml.Document, m: i32, property: string): string {
   for n in kids(d, m, "meta") {
-    if (attr(d, n, "property") == property) {
+    if attr(d, n, "property") == property {
       return squeezed(d.text(n));
     }
   }
@@ -544,7 +544,7 @@ function items_of(d: xml.Document, m: i32, package: string): Item[] {
 function by_id(items: Item[]): ordmap.OrdMap[string, i32] {
   let out: ordmap.OrdMap[string, i32] = ordmap.new();
   for i in 0..items.len() {
-    if (!out.contains(items[i].id)) {
+    if !out.contains(items[i].id) {
       out = out.insert(items[i].id, i);
     }
   }
@@ -555,7 +555,7 @@ function by_id(items: Item[]): ordmap.OrdMap[string, i32] {
 function by_path(items: Item[]): ordmap.OrdMap[string, i32] {
   let out: ordmap.OrdMap[string, i32] = ordmap.new();
   for i in 0..items.len() {
-    if (items[i].path != "" && !out.contains(items[i].path)) {
+    if items[i].path != "" && !out.contains(items[i].path) {
       out = out.insert(items[i].path, i);
     }
   }
@@ -578,7 +578,7 @@ function spine_of(d: xml.Document, s: i32, ids: ordmap.OrdMap[string, i32]): Ref
 // or the item that the `meta` element with the name `cover` gives.
 function cover_of(d: xml.Document, metadata: Option[i32], items: Item[], ids: ordmap.OrdMap[string, i32]): i32 {
   for i in 0..items.len() {
-    if (has_word(items[i].properties, "cover-image")) {
+    if has_word(items[i].properties, "cover-image") {
       return i;
     }
   }
@@ -586,7 +586,7 @@ function cover_of(d: xml.Document, metadata: Option[i32], items: Item[], ids: or
     return -1;
   };
   for n in kids(d, m, "meta") {
-    if (attr(d, n, "name") == "cover") {
+    if attr(d, n, "name") == "cover" {
       return ids.get_or(attr(d, n, "content"), -1);
     }
   }
@@ -596,12 +596,12 @@ function cover_of(d: xml.Document, metadata: Option[i32], items: Item[], ids: or
 // The direction of the pages: the `page-progression-direction` of the
 // spine, or the `dir` of the package.
 function direction_of(d: xml.Document, spine: Option[i32]): string {
-  let pages = match (spine) {
+  let pages = match spine {
     Some(s) => attr(d, s, "page-progression-direction"),
     None => "",
   };
-  let found = if (pages == "ltr" || pages == "rtl") { pages } else { attr(d, d.root(), "dir") };
-  return if (found == "ltr" || found == "rtl") { found } else { "" };
+  let found = if pages == "ltr" || pages == "rtl" { pages } else { attr(d, d.root(), "dir") };
+  return if found == "ltr" || found == "rtl" { found } else { "" };
 }
 ```
 
@@ -618,7 +618,7 @@ const OPS: string = "http://www.idpf.org/2007/ops";
 // The `nav` elements below the node `n`, in the order of the document.
 function navs(d: xml.Document, n: i32, own out: i32[]): i32[] {
   for c in d.elements(n) {
-    if (d.local(c) == "nav") {
+    if d.local(c) == "nav" {
       out = out.append(c);
     } else {
       out = navs(d, c, out);
@@ -632,15 +632,15 @@ function navs(d: xml.Document, n: i32, own out: i32[]): i32[] {
 function toc_nav(d: xml.Document): Option[i32] {
   let found = navs(d, d.root(), []);
   for n in found {
-    let kind = match (d.attribute_in(n, OPS, "type")) {
+    let kind = match d.attribute_in(n, OPS, "type") {
       Some(value) => value,
       None => attr(d, n, "epub:type"),
     };
-    if (has_word(kind, "toc")) {
+    if has_word(kind, "toc") {
       return Some(n);
     }
   }
-  return if (found.len() > 0) { Some(found[0]) } else { None };
+  return if found.len() > 0 { Some(found[0]) } else { None };
 }
 
 // The reader of a table of contents: the document, the name of its file,
@@ -650,7 +650,7 @@ struct Toc { d: xml.Document, from: string, paths: ordmap.OrdMap[string, i32] }
 // The point with the title `title` for the reference `href`. An entry
 // with no reference names no place.
 function (t: Toc) point(title: string, href: string, depth: i32): Point {
-  if (href == "") {
+  if href == "" {
     return Point { title: title, path: "", fragment: "", item: -1, depth: depth };
   }
   let (path, fragment) = resolve(t.from, href);
@@ -662,9 +662,9 @@ function (t: Toc) listed(list: i32, depth: i32, own out: Point[]): Point[] {
   for li in kids(t.d, list, "li") {
     for c in t.d.elements(li) {
       let name = t.d.local(c);
-      if (name == "a" || name == "span") {
+      if name == "a" || name == "span" {
         out = out.append(t.point(squeezed(t.d.text(c)), attr(t.d, c, "href"), depth));
-      } else if (name == "ol") {
+      } else if name == "ol" {
         out = t.listed(c, depth + 1, out);
       }
     }
@@ -676,11 +676,11 @@ function (t: Toc) listed(list: i32, depth: i32, own out: Point[]): Point[] {
 // file.
 function (t: Toc) mapped(n: i32, depth: i32, own out: Point[]): Point[] {
   for p in kids(t.d, n, "navPoint") {
-    let title = match (kid(t.d, p, "navLabel")) {
+    let title = match kid(t.d, p, "navLabel") {
       Some(label) => kid_text(t.d, label, "text"),
       None => "",
     };
-    let src = match (kid(t.d, p, "content")) {
+    let src = match kid(t.d, p, "content") {
       Some(content) => attr(t.d, content, "src"),
       None => "",
     };
@@ -720,7 +720,7 @@ function (s: Source) ncx_points(path: string, paths: ordmap.OrdMap[string, i32])
 // The name of the file of the navigation document, or "".
 function nav_path(items: Item[]): string {
   for item in items {
-    if (has_word(item.properties, "nav")) {
+    if has_word(item.properties, "nav") {
       return item.path;
     }
   }
@@ -734,7 +734,7 @@ function ncx_path(items: Item[], ids: ordmap.OrdMap[string, i32], toc: string): 
     return items[index].path;
   }
   for item in items {
-    if (item.media_type == "application/x-dtbncx+xml") {
+    if item.media_type == "application/x-dtbncx+xml" {
       return item.path;
     }
   }
@@ -744,12 +744,12 @@ function ncx_path(items: Item[], ids: ordmap.OrdMap[string, i32], toc: string): 
 // The table of contents of the book.
 function (s: Source) toc_of(items: Item[], ids: ordmap.OrdMap[string, i32], paths: ordmap.OrdMap[string, i32], toc: string): Point[] {
   let nav = nav_path(items);
-  let found: Point[] = if (nav == "") { [] } else { s.nav_points(nav, paths) };
-  if (found.len() > 0) {
+  let found: Point[] = if nav == "" { [] } else { s.nav_points(nav, paths) };
+  if found.len() > 0 {
     return found;
   }
   let ncx = ncx_path(items, ids, toc);
-  return if (ncx == "") { [] } else { s.ncx_points(ncx, paths) };
+  return if ncx == "" { [] } else { s.ncx_points(ncx, paths) };
 }
 ```
 
@@ -767,20 +767,20 @@ const ENCRYPTION: string = "META-INF/encryption.xml";
 enum Cipher { Idpf, Adobe, OtherCipher }
 
 function lock_kind(algorithm: string): Cipher {
-  if (algorithm == "http://www.idpf.org/2008/embedding") {
+  if algorithm == "http://www.idpf.org/2008/embedding" {
     return Idpf;
   }
-  return if (algorithm == "http://ns.adobe.com/pdf/enc#RC") { Adobe } else { OtherCipher };
+  return if algorithm == "http://ns.adobe.com/pdf/enc#RC" { Adobe } else { OtherCipher };
 }
 
 // The decimal number `text`, or -1.
 function number_of(text: string): i32 {
-  if (text.len() == 0 || text.len() > 9) {
+  if text.len() == 0 || text.len() > 9 {
     return -1;
   }
   let n = 0;
   for b in text.as_bytes() {
-    if (b < 48u8 || b > 57u8) {
+    if b < 48u8 || b > 57u8 {
       return -1;
     }
     n = n * 10 + (b - 48u8) as i32;
@@ -792,7 +792,7 @@ function number_of(text: string): i32 {
 // was compressed before the encryption.
 function compression(d: xml.Document, n: i32): Option[i32] {
   for c in d.elements(n) {
-    if (d.local(c) == "Compression") {
+    if d.local(c) == "Compression" {
       return Some(c);
     }
     if let Some(found) = compression(d, c) {
@@ -804,19 +804,19 @@ function compression(d: xml.Document, n: i32): Option[i32] {
 
 // The lock of the `EncryptedData` element `n`, and the name of its file.
 function lock_of(d: xml.Document, n: i32): (string, Lock) {
-  let kind = match (kid(d, n, "EncryptionMethod")) {
+  let kind = match kid(d, n, "EncryptionMethod") {
     Some(m) => lock_kind(attr(d, m, "Algorithm")),
     None => OtherCipher,
   };
-  let uri = match (kid(d, n, "CipherData")) {
-    Some(data) => match (kid(d, data, "CipherReference")) {
+  let uri = match kid(d, n, "CipherData") {
+    Some(data) => match kid(d, data, "CipherReference") {
       Some(reference) => attr(d, reference, "URI"),
       None => "",
     },
     None => "",
   };
   let (path, _) = resolve("", uri);
-  return match (compression(d, n)) {
+  return match compression(d, n) {
     Some(c) => (path, Lock { kind: kind, method: number_of(attr(d, c, "Method")), size: number_of(attr(d, c, "OriginalLength")) }),
     None => (path, Lock { kind: kind, method: 0, size: -1 }),
   };
@@ -825,13 +825,13 @@ function lock_of(d: xml.Document, n: i32): (string, Lock) {
 // The lock of each encrypted file of the book.
 function (s: Source) locks(): Result[ordmap.OrdMap[string, Lock], EpubError] {
   let out: ordmap.OrdMap[string, Lock] = ordmap.new();
-  if (!s.names.contains(ENCRYPTION)) {
+  if !s.names.contains(ENCRYPTION) {
     return Ok(out);
   }
   let d = s.parsed(ENCRYPTION, DEPTH)?;
   for n in kids(d, d.root(), "EncryptedData") {
     let (path, lock) = lock_of(d, n);
-    if (path != "") {
+    if path != "" {
       out = out.insert(path, lock);
     }
   }
@@ -843,7 +843,7 @@ function (s: Source) locks(): Result[ordmap.OrdMap[string, Lock], EpubError] {
 function idpf_key(identifier: string): u8[] {
   let plain: u8[] = [];
   for b in identifier.as_bytes() {
-    if (!is_space(b)) {
+    if !is_space(b) {
       plain = plain.append(b);
     }
   }
@@ -852,33 +852,33 @@ function idpf_key(identifier: string): u8[] {
 
 // The value of the hexadecimal digit `b`, or -1.
 function hex_value(b: u8): i32 {
-  if (b >= 48u8 && b <= 57u8) {
+  if b >= 48u8 && b <= 57u8 {
     return (b - 48u8) as i32;
   }
   let lower = b | 32u8;
-  return if (lower >= 97u8 && lower <= 102u8) { (lower - 87u8) as i32 } else { -1 };
+  return if lower >= 97u8 && lower <= 102u8 { (lower - 87u8) as i32 } else { -1 };
 }
 
 // The 16 bytes of the UUID in `identifier`, or no bytes when it is not a
 // UUID. The text can start with `urn:uuid:`, and it can have hyphens.
 function uuid_bytes(identifier: string): u8[] {
-  let from = if (identifier.starts_with_ci("urn:uuid:")) { 9 } else { 0 };
+  let from = if identifier.starts_with_ci("urn:uuid:") { 9 } else { 0 };
   let out: u8[] = [];
   let high = -1;
   for i in from..identifier.len() {
     let b = identifier[i];
     let v = hex_value(b);
-    if (v < 0 && b != 45u8) {
+    if v < 0 && b != 45u8 {
       return [];
     }
-    if (v >= 0 && high >= 0) {
+    if v >= 0 && high >= 0 {
       out = out.append((high * 16 + v) as u8);
       high = -1;
-    } else if (v >= 0) {
+    } else if v >= 0 {
       high = v;
     }
   }
-  return if (out.len() == 16 && high < 0) { out } else { [] };
+  return if out.len() == 16 && high < 0 { out } else { [] };
 }
 
 // The key of the font obfuscation of Adobe: the bytes of the first
@@ -886,7 +886,7 @@ function uuid_bytes(identifier: string): u8[] {
 function adobe_key(identifiers: string[]): u8[] {
   for identifier in identifiers {
     let key = uuid_bytes(identifier);
-    if (key.len() == 16) {
+    if key.len() == 16 {
       return key;
     }
   }
@@ -911,7 +911,7 @@ function unmasked(own data: u8[], key: u8[], count: i32): u8[] {
 function names_of(archive: zip.Archive): ordmap.OrdMap[string, i32] {
   let out: ordmap.OrdMap[string, i32] = ordmap.new();
   for i in 0..archive.entries.len() {
-    if (!out.contains(archive.entries[i].name)) {
+    if !out.contains(archive.entries[i].name) {
       out = out.insert(archive.entries[i].name, i);
     }
   }
@@ -925,7 +925,7 @@ pub function open(bytes: u8[]): Result[Book, EpubError] {
 
 // The book of the archive `bytes`, read with the options `o`.
 pub function open_with(bytes: u8[], o: Options): Result[Book, EpubError] {
-  let archive = match (zip.parse(bytes)) {
+  let archive = match zip.parse(bytes) {
     Ok(a) => a,
     Err(e) => {
       return Err(failed("", e.reason));
@@ -937,14 +937,14 @@ pub function open_with(bytes: u8[], o: Options): Result[Book, EpubError] {
   let root = d.root();
   let metadata = kid(d, root, "metadata");
   let spine = kid(d, root, "spine");
-  let items: Item[] = match (kid(d, root, "manifest")) {
+  let items: Item[] = match kid(d, root, "manifest") {
     Some(m) => items_of(d, m, package),
     None => [],
   };
   let ids = by_id(items);
   let paths = by_path(items);
   let locks = source.locks()?;
-  let toc = source.toc_of(items, ids, paths, match (spine) {
+  let toc = source.toc_of(items, ids, paths, match spine {
     Some(s) => attr(d, s, "toc"),
     None => "",
   });
@@ -952,13 +952,13 @@ pub function open_with(bytes: u8[], o: Options): Result[Book, EpubError] {
     source: source,
     package: package,
     version: attr(d, root, "version"),
-    metadata: match (metadata) {
+    metadata: match metadata {
       Some(m) => metadata_of(d, m, attr(d, root, "unique-identifier")),
       None => no_metadata(),
     },
     direction: direction_of(d, spine),
     items: items,
-    spine: match (spine) {
+    spine: match spine {
       Some(s) => spine_of(d, s, ids),
       None => [],
     },
@@ -982,7 +982,7 @@ pub function (b: Book) find(path: string): Option[i32] {
 // Is the file `path` encrypted with an encryption that the module does
 // not read?
 pub function (b: Book) locked(path: string): bool {
-  return match (b.locks.get(path)) {
+  return match b.locks.get(path) {
     Some(lock) => lock.kind == OtherCipher,
     None => false,
   };
@@ -990,7 +990,7 @@ pub function (b: Book) locked(path: string): bool {
 
 // The key of the lock `lock`, or no bytes when the book does not give one.
 function (b: Book) key(lock: Lock): u8[] {
-  return match (lock.kind) {
+  return match lock.kind {
     Idpf => idpf_key(b.metadata.identifier),
     Adobe => adobe_key(b.metadata.identifiers),
     OtherCipher => [],
@@ -1000,17 +1000,17 @@ function (b: Book) key(lock: Lock): u8[] {
 // The bytes `data` of the file `path` without the lock `lock`.
 function (b: Book) unlocked(path: string, own data: u8[], lock: Lock): Result[u8[], EpubError] {
   let key = b.key(lock);
-  if (key.len() == 0) {
+  if key.len() == 0 {
     return Err(failed(path, "the file is encrypted"));
   }
-  let plain = unmasked(data, key, if (lock.kind == Idpf) { 1040 } else { 1024 });
-  if (lock.method != 8) {
+  let plain = unmasked(data, key, if lock.kind == Idpf { 1040 } else { 1024 });
+  if lock.method != 8 {
     return Ok(plain);
   }
-  if (lock.size > b.source.limit) {
+  if lock.size > b.source.limit {
     return Err(failed(path, "the file is larger than the limit"));
   }
-  return match (deflate.inflate(plain, if (lock.size < 0) { b.source.limit } else { lock.size })) {
+  return match deflate.inflate(plain, if lock.size < 0 { b.source.limit } else { lock.size }) {
     Ok(got) => Ok(got.out),
     Err(e) => Err(failed(path, e.message())),
   };
@@ -1019,7 +1019,7 @@ function (b: Book) unlocked(path: string, own data: u8[], lock: Lock): Result[u8
 // The bytes of the file `path` of the book.
 pub function (b: Book) read_path(path: string): Result[u8[], EpubError] {
   let data = b.source.file(path)?;
-  return match (b.locks.get(path)) {
+  return match b.locks.get(path) {
     Some(lock) => b.unlocked(path, data, lock),
     None => Ok(data),
   };
@@ -1027,10 +1027,10 @@ pub function (b: Book) read_path(path: string): Result[u8[], EpubError] {
 
 // The bytes of the item `index` of `items`.
 pub function (b: Book) read(index: i32): Result[u8[], EpubError] {
-  if (index < 0 || index >= b.items.len()) {
+  if index < 0 || index >= b.items.len() {
     return Err(failed("", "the book has no such item"));
   }
-  if (b.items[index].path == "") {
+  if b.items[index].path == "" {
     return Err(failed(b.items[index].href, "the file is not in the book"));
   }
   return b.read_path(b.items[index].path);
@@ -1040,7 +1040,7 @@ pub function (b: Book) read(index: i32): Result[u8[], EpubError] {
 // book is XHTML.
 pub function (b: Book) document(index: i32): Result[xml.Document, EpubError] {
   let data = b.read(index)?;
-  return match (xml.parse_bytes_with(data, xml.Options { ...xml.options(), html_entities: true })) {
+  return match xml.parse_bytes_with(data, xml.Options { ...xml.options(), html_entities: true }) {
     Ok(d) => Ok(d),
     Err(e) => Err(failed(b.items[index].path, e.reason + " at line " + e.line.to_string() + ", column " + e.column.to_string())),
   };

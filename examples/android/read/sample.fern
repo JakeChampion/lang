@@ -74,7 +74,7 @@ const RULES: string[] = [
 function paragraphs(ps: string[]): string {
   let out = "";
   for k in 0..ps.len() {
-    out = out + (if (k == 0) { "<p class=\"first\">" } else { "<p>" }) + ps[k] + "</p>\n";
+    out = out + (if k == 0 { "<p class=\"first\">" } else { "<p>" }) + ps[k] + "</p>\n";
   }
   return out;
 }
@@ -103,7 +103,7 @@ function mark(): u8[] {
       let dy = 2 * y - size + 1;
       let d = dx * dx + dy * dy;
       let on = d <= 100 || d >= 1500 && d <= 2100;
-      pixels = pixels.append(0x33u8).append(0x44u8).append(0x55u8).append(if (on) { 255u8 } else { 0u8 });
+      pixels = pixels.append(0x33u8).append(0x44u8).append(0x55u8).append(if on { 255u8 } else { 0u8 });
     }
   }
   return png.encode_rgba8(size, size, pixels).unwrap_or([]);

@@ -9,11 +9,11 @@ import "opus_silk_nlsf_quant_vectors";
 import "opus_silk_process_nlsf_vectors";
 
 function equal(a: [i32], b: [i32]): bool {
-  if (a.len() != b.len()) {
+  if a.len() != b.len() {
     return false;
   }
   for i in 0..a.len() {
-    if (a[i] != b[i]) {
+    if a[i] != b[i] {
       return false;
     }
   }
@@ -24,38 +24,38 @@ function libopus_frame(): test.TestOutcome {
   let decoder = range.decoder(opus_silk_frame_vectors.LIBOPUS_PACKET);
   let (a, active) = decoder.bit_logp(1);
   let (b, redundant) = a.bit_logp(1);
-  if (redundant) {
+  if redundant {
     return test.fail("unexpected LBRR in reference");
   }
-  let (last, _, control) = match (entropy.decode(b, entropy.history(), 16, 20, active, true, false)) {
+  let (last, _, control) = match entropy.decode(b, entropy.history(), 16, 20, active, true, false) {
     Ok(values) => values,
     Err(_) => { return test.fail("libopus parameters rejected"); },
   };
-  if (last.rng != opus_silk_frame_vectors.LIBOPUS_RANGE) {
+  if last.rng != opus_silk_frame_vectors.LIBOPUS_RANGE {
     return test.fail("libopus final range");
   }
-  if (!equal(control.gains, opus_silk_frame_vectors.LIBOPUS_GAINS_Q16)) {
+  if !equal(control.gains, opus_silk_frame_vectors.LIBOPUS_GAINS_Q16) {
     return test.fail("libopus gains");
   }
-  if (!equal(control.pulses, opus_silk_frame_vectors.LIBOPUS_PULSES)) {
+  if !equal(control.pulses, opus_silk_frame_vectors.LIBOPUS_PULSES) {
     return test.fail("libopus pulses");
   }
   for i in 0..control.excitation.len() {
-    if (control.excitation[i] << 6 != opus_silk_frame_vectors.LIBOPUS_EXCITATION_Q14[i]) {
+    if control.excitation[i] << 6 != opus_silk_frame_vectors.LIBOPUS_EXCITATION_Q14[i] {
       return test.fail("libopus excitation");
     }
   }
   let order = control.lpc.len();
   for i in 0..order {
-    if (control.lpc[i] != opus_silk_frame_vectors.LIBOPUS_LPC_Q12[order + i]) {
+    if control.lpc[i] != opus_silk_frame_vectors.LIBOPUS_LPC_Q12[order + i] {
       return test.fail("libopus LPC");
     }
   }
-  let (_, output) = match (core.decode(core.state(), control, 16, 20)) {
+  let (_, output) = match core.decode(core.state(), control, 16, 20) {
     Ok(values) => values,
     Err(_) => { return test.fail("libopus core rejected"); },
   };
-  if (!equal(output, opus_silk_frame_vectors.LIBOPUS_CORE_PCM)) {
+  if !equal(output, opus_silk_frame_vectors.LIBOPUS_CORE_PCM) {
     return test.fail("libopus PCM reconstruction");
   }
   return test.assert_true(true);
@@ -67,10 +67,10 @@ function reference_frames(): test.TestOutcome {
   let previous_rate = 0;
   let history = entropy.history();
   let state = core.state();
-  while (at < rows.len()) {
+  while at < rows.len() {
     let rate = rows[at];
     let duration = rows[at + 1];
-    if (previous_rate != rate) {
+    if previous_rate != rate {
       history = entropy.history();
       state = core.state();
       previous_rate = rate;
@@ -80,11 +80,11 @@ function reference_frames(): test.TestOutcome {
     for i in 0..size {
       packet = packet.append(rows[at + 7 + i] as u8);
     }
-    let (last, next, control) = match (entropy.decode(range.decoder(packet), history, rate, duration, rows[at + 2] == 1, rows[at + 3] == 1, rows[at + 4] == 1)) {
+    let (last, next, control) = match entropy.decode(range.decoder(packet), history, rate, duration, rows[at + 2] == 1, rows[at + 3] == 1, rows[at + 4] == 1) {
       Ok(values) => values,
       Err(_) => { return test.fail("reference frame rejected"); },
     };
-    if (last.rng != rows[at + 5] as u32) {
+    if last.rng != rows[at + 5] as u32 {
       return test.fail("reference final range");
     }
     history = next;
@@ -93,25 +93,25 @@ function reference_frames(): test.TestOutcome {
     let stage = 0;
     for values in arrays {
       let count = rows[at];
-      if (values.len() != count) {
+      if values.len() != count {
         return test.fail("stage " + stage.to_string() + " length " + values.len().to_string() + " expected " + count.to_string() + " at " + at.to_string());
       }
       for i in 0..count {
-        if (values[i] != rows[at + 1 + i]) {
+        if values[i] != rows[at + 1 + i] {
           return test.fail("stage " + stage.to_string() + " sample " + i.to_string() + " at " + at.to_string() + " got " + values[i].to_string() + " expected " + rows[at + 1 + i].to_string());
         }
       }
       at += count + 1;
       stage += 1;
     }
-    let (next_state, output) = match (core.decode(state, control, rate, duration)) {
+    let (next_state, output) = match core.decode(state, control, rate, duration) {
       Ok(values) => values,
       Err(_) => { return test.fail("reference core rejected"); },
     };
     state = next_state;
     let count = rows[at];
     for i in 0..count {
-      if (output[i] != rows[at + 1 + i]) {
+      if output[i] != rows[at + 1 + i] {
         return test.fail("PCM sample " + i.to_string() + " at " + at.to_string() + " got " + output[i].to_string() + " expected " + rows[at + 1 + i].to_string());
       }
     }
@@ -124,18 +124,18 @@ function invalid_frames(): test.TestOutcome {
   let packet = opus_silk_frame_vectors.LIBOPUS_PACKET;
   for size in 0..8 {
     let result = entropy.decode(range.decoder(packet[0:size]), entropy.history(), 16, 20, true, true, false);
-    match (result) {
+    match result {
       Err(_) => {},
       Ok((_, _, control)) => {
-        if (size == 0 || control.pulses.len() != 320 || control.excitation.len() != 320) {
+        if size == 0 || control.pulses.len() != 320 || control.excitation.len() != 320 {
           return test.fail("short entropy output bounds");
         }
       }
     }
   }
-  let invalid_rate = match (entropy.decode(range.decoder(packet), entropy.history(), 48, 20, true, true, false)) { Err(pcm.Header) => true, _ => false };
-  let invalid_duration = match (entropy.decode(range.decoder(packet), entropy.history(), 16, 60, true, true, false)) { Err(pcm.Header) => true, _ => false };
-  let invalid_history = match (entropy.decode(range.decoder(packet), entropy.History { ...entropy.history(), gain: 64 }, 16, 20, true, true, false)) { Err(pcm.Header) => true, _ => false };
+  let invalid_rate = match entropy.decode(range.decoder(packet), entropy.history(), 48, 20, true, true, false) { Err(pcm.Header) => true, _ => false };
+  let invalid_duration = match entropy.decode(range.decoder(packet), entropy.history(), 16, 60, true, true, false) { Err(pcm.Header) => true, _ => false };
+  let invalid_history = match entropy.decode(range.decoder(packet), entropy.History { ...entropy.history(), gain: 64 }, 16, 20, true, true, false) { Err(pcm.Header) => true, _ => false };
   return test.assert_true(invalid_rate && invalid_duration && invalid_history);
 }
 
@@ -143,7 +143,7 @@ function invalid_reconstruction(): test.TestOutcome {
   let decoder = range.decoder(opus_silk_frame_vectors.LIBOPUS_PACKET);
   let (a, active) = decoder.bit_logp(1);
   let (b, _) = a.bit_logp(1);
-  let (_, _, control) = match (entropy.decode(b, entropy.history(), 16, 20, active, true, false)) {
+  let (_, _, control) = match entropy.decode(b, entropy.history(), 16, 20, active, true, false) {
     Ok(values) => values,
     Err(_) => { return test.fail("valid control rejected"); },
   };
@@ -151,10 +151,10 @@ function invalid_reconstruction(): test.TestOutcome {
   let bad_gain = entropy.Control { ...control, gains: [0, 0, 0, 0] };
   let bad_lpc = entropy.Control { ...control, lpc: [] };
   let bad_pitch = entropy.Control { ...control, signal: 3, pitch: [1, 1, 1, 1], ltp: pcm.zeros(20) };
-  let state_error = match (core.decode(bad_state, control, 16, 20)) { Err(pcm.Header) => true, _ => false };
-  let gain_error = match (core.decode(core.state(), bad_gain, 16, 20)) { Err(pcm.Header) => true, _ => false };
-  let lpc_error = match (core.decode(core.state(), bad_lpc, 16, 20)) { Err(pcm.Header) => true, _ => false };
-  let pitch_error = match (core.decode(core.state(), bad_pitch, 16, 20)) { Err(pcm.Header) => true, _ => false };
+  let state_error = match core.decode(bad_state, control, 16, 20) { Err(pcm.Header) => true, _ => false };
+  let gain_error = match core.decode(core.state(), bad_gain, 16, 20) { Err(pcm.Header) => true, _ => false };
+  let lpc_error = match core.decode(core.state(), bad_lpc, 16, 20) { Err(pcm.Header) => true, _ => false };
+  let pitch_error = match core.decode(core.state(), bad_pitch, 16, 20) { Err(pcm.Header) => true, _ => false };
   return test.assert_true(state_error && gain_error && lpc_error && pitch_error);
 }
 
@@ -188,21 +188,21 @@ function decode_frame(packet: [u8]): Result[entropy.Indices, pcm.AudioError] {
 }
 
 function libopus_encoding(): test.TestOutcome {
-  let (active, indices) = match (libopus_indices()) {
+  let (active, indices) = match libopus_indices() {
     Ok(values) => values,
     Err(_) => { return test.fail("libopus indices rejected"); },
   };
-  if (!active) {
+  if !active {
     return test.fail("libopus frame is not active");
   }
-  let e = match (encode_frame(indices, opus_silk_frame_vectors.LIBOPUS_PACKET.len())) {
+  let e = match encode_frame(indices, opus_silk_frame_vectors.LIBOPUS_PACKET.len()) {
     Ok(value) => value,
     Err(_) => { return test.fail("libopus indices not encoded"); },
   };
-  if (e.rng != opus_silk_frame_vectors.LIBOPUS_RANGE) {
+  if e.rng != opus_silk_frame_vectors.LIBOPUS_RANGE {
     return test.fail("final range " + e.rng.to_string() + " expected " + opus_silk_frame_vectors.LIBOPUS_RANGE.to_string());
   }
-  let again = match (decode_frame(e.done().bytes())) {
+  let again = match decode_frame(e.done().bytes()) {
     Ok(value) => value,
     Err(_) => { return test.fail("encoded frame rejected"); },
   };
@@ -215,10 +215,10 @@ function encoded_reference_frames(): test.TestOutcome {
   let previous_rate = 0;
   let history = entropy.history();
   let frame = 0;
-  while (at < rows.len()) {
+  while at < rows.len() {
     let rate = rows[at];
     let duration = rows[at + 1];
-    if (previous_rate != rate) {
+    if previous_rate != rate {
       history = entropy.history();
       previous_rate = rate;
     }
@@ -234,22 +234,22 @@ function encoded_reference_frames(): test.TestOutcome {
     for _ in 0..9 {
       at += rows[at] + 1;
     }
-    let (_, indices) = match (entropy.decode_indices(range.decoder(packet), history, rate, duration, active, independent, skip)) {
+    let (_, indices) = match entropy.decode_indices(range.decoder(packet), history, rate, duration, active, independent, skip) {
       Ok(values) => values,
       Err(_) => { return test.fail("reference indices rejected"); },
     };
-    let e = match (entropy.encode(range.encoder(size), indices, history, rate, duration, independent, skip)) {
+    let e = match entropy.encode(range.encoder(size), indices, history, rate, duration, independent, skip) {
       Ok(value) => value,
       Err(_) => { return test.fail("frame " + frame.to_string() + " not encoded"); },
     };
-    let (_, again) = match (entropy.decode_indices(range.decoder(e.done().bytes()), history, rate, duration, indices.signal != 1, independent, skip)) {
+    let (_, again) = match entropy.decode_indices(range.decoder(e.done().bytes()), history, rate, duration, indices.signal != 1, independent, skip) {
       Ok(values) => values,
       Err(_) => { return test.fail("frame " + frame.to_string() + " encoding rejected"); },
     };
-    if (!same_indices(indices, again)) {
+    if !same_indices(indices, again) {
       return test.fail("frame " + frame.to_string() + " indices differ after encoding");
     }
-    let (next, _) = match (entropy.dequantize(indices, history, rate, duration, independent)) {
+    let (next, _) = match entropy.dequantize(indices, history, rate, duration, independent) {
       Ok(values) => values,
       Err(_) => { return test.fail("reference dequantization rejected"); },
     };
@@ -262,26 +262,26 @@ function encoded_reference_frames(): test.TestOutcome {
 // A magnitude of 4608 needs ten shifts, the most that a pulse count can
 // code. The last shift reads the row that cannot code a further escape.
 function ten_shifts(): test.TestOutcome {
-  let (_, indices) = match (libopus_indices()) {
+  let (_, indices) = match libopus_indices() {
     Ok(values) => values,
     Err(_) => { return test.fail("libopus indices rejected"); },
   };
   let large = entropy.Indices { ...indices, pulses: indices.pulses.with(0, 4608).with(17, -4609) };
-  let e = match (encode_frame(large, 400)) {
+  let e = match encode_frame(large, 400) {
     Ok(value) => value,
     Err(_) => { return test.fail("ten shifts not encoded"); },
   };
-  let again = match (decode_frame(e.done().bytes())) {
+  let again = match decode_frame(e.done().bytes()) {
     Ok(value) => value,
     Err(_) => { return test.fail("ten shifts rejected"); },
   };
   let too_large = entropy.Indices { ...indices, pulses: indices.pulses.with(0, 9216) };
-  let refused = match (encode_frame(too_large, 400)) { Err(pcm.Header) => true, _ => false };
+  let refused = match encode_frame(too_large, 400) { Err(pcm.Header) => true, _ => false };
   return test.assert_true(same_indices(large, again) && refused);
 }
 
 function invalid_indices(): test.TestOutcome {
-  let (_, indices) = match (libopus_indices()) {
+  let (_, indices) = match libopus_indices() {
     Ok(values) => values,
     Err(_) => { return test.fail("libopus indices rejected"); },
   };
@@ -297,17 +297,17 @@ function invalid_indices(): test.TestOutcome {
     entropy.Indices { ...indices, signal: 2, lag: 100 },
   ];
   for x in bad {
-    let encoded = match (encode_frame(x, 400)) { Err(pcm.Header) => true, _ => false };
-    let dequantized = match (entropy.dequantize(x, entropy.history(), 16, 20, true)) { Err(pcm.Header) => true, _ => false };
-    if (!encoded || !dequantized) {
+    let encoded = match encode_frame(x, 400) { Err(pcm.Header) => true, _ => false };
+    let dequantized = match entropy.dequantize(x, entropy.history(), 16, 20, true) { Err(pcm.Header) => true, _ => false };
+    if !encoded || !dequantized {
       return test.fail("invalid indices accepted");
     }
   }
   let voiced = entropy.Indices { ...indices, signal: 3, lag: 100, contour: 0, periodicity: 0, ltp: [0, 0, 0, 0], ltp_scale: 1 };
-  let unscaled = match (entropy.encode(range.encoder(400), voiced, entropy.history(), 16, 20, true, true)) { Err(pcm.Header) => true, _ => false };
-  let scaled = match (entropy.encode(range.encoder(400), voiced, entropy.history(), 16, 20, true, false)) { Ok(_) => true, _ => false };
+  let unscaled = match entropy.encode(range.encoder(400), voiced, entropy.history(), 16, 20, true, true) { Err(pcm.Header) => true, _ => false };
+  let scaled = match entropy.encode(range.encoder(400), voiced, entropy.history(), 16, 20, true, false) { Ok(_) => true, _ => false };
   let far = entropy.Indices { ...voiced, lag: 16 * 18 };
-  let far_refused = match (entropy.encode(range.encoder(400), far, entropy.history(), 16, 20, true, false)) { Err(pcm.Header) => true, _ => false };
+  let far_refused = match entropy.encode(range.encoder(400), far, entropy.history(), 16, 20, true, false) { Err(pcm.Header) => true, _ => false };
   return test.assert_true(unscaled && scaled && far_refused);
 }
 
@@ -324,10 +324,10 @@ function libopus_gain_quantizer(): test.TestOutcome {
   let v = opus_silk_gain_vectors.CASES;
   let at = 0;
   let cases = 0;
-  while (at < v.len()) {
+  while at < v.len() {
     let (count, absolute, previous, gains, indices, last, quantized) = gain_case(v, at);
     let (got_last, got_indices, got_gains) = entropy.quantize_gains(gains, absolute, previous);
-    if (got_last != last || !equal(got_indices, indices) || !equal(got_gains, quantized)) {
+    if got_last != last || !equal(got_indices, indices) || !equal(got_gains, quantized) {
       return test.fail("libopus gain quantizer case " + cases.to_string());
     }
     at += 4 + 3 * count;
@@ -339,27 +339,27 @@ function libopus_gain_quantizer(): test.TestOutcome {
 // The decoder computes the quantized gains and the last index from the
 // indices of the quantizer.
 function quantized_gains_decode(): test.TestOutcome {
-  let (_, base) = match (libopus_indices()) {
+  let (_, base) = match libopus_indices() {
     Ok(values) => values,
     Err(_) => { return test.fail("libopus indices rejected"); },
   };
   let v = opus_silk_gain_vectors.CASES;
   let at = 0;
   let checked = 0;
-  while (at < v.len()) {
+  while at < v.len() {
     let (count, absolute, previous, gains, _, _, _) = gain_case(v, at);
     at += 4 + 3 * count;
-    if (count != 4) {
+    if count != 4 {
       continue;
     }
     let (last, indices, quantized) = entropy.quantize_gains(gains, absolute, previous);
     let history = entropy.History { ...entropy.history(), gain: previous, decoded: true };
     let x = entropy.Indices { ...base, gains: indices };
-    let (next, control) = match (entropy.dequantize(x, history, 16, 20, absolute)) {
+    let (next, control) = match entropy.dequantize(x, history, 16, 20, absolute) {
       Ok(values) => values,
       Err(_) => { return test.fail("quantized gain indices rejected"); },
     };
-    if (next.gain != last || !equal(control.gains, quantized)) {
+    if next.gain != last || !equal(control.gains, quantized) {
       return test.fail("decoded gains differ from the quantizer");
     }
     checked += 1;
@@ -385,22 +385,22 @@ function libopus_lsf_quantizer(): test.TestOutcome {
   let v = opus_silk_nlsf_quant_vectors.CASES;
   let at = 0;
   let cases = 0;
-  while (at < v.len()) {
+  while at < v.len() {
     let c = lsf_case(v, at);
     let name = " in case " + cases.to_string();
     let Ok(weights) = entropy.lsf_weights(c.lsf) else {
       return test.fail("NLSFs rejected by the weights" + name);
     };
-    if (!equal(weights, c.laroia)) {
+    if !equal(weights, c.laroia) {
       return test.fail("Laroia weights differ from libopus" + name);
     }
     let Ok(choice) = entropy.quantize_lsf(c.lsf, c.weights, c.mu, c.survivors, c.voiced) else {
       return test.fail("NLSFs rejected by the quantizer" + name);
     };
-    if (choice.first != c.first || !equal(choice.indices, c.indices)) {
+    if choice.first != c.first || !equal(choice.indices, c.indices) {
       return test.fail("NLSF indices differ from libopus" + name);
     }
-    if (!equal(choice.lsf, c.quantized) || choice.distortion_q25 != c.distortion) {
+    if !equal(choice.lsf, c.quantized) || choice.distortion_q25 != c.distortion {
       return test.fail("quantized NLSFs or distortion differ from libopus" + name);
     }
     at += 6 + 5 * c.order;
@@ -426,24 +426,24 @@ function decodes_to(x: entropy.Indices, lsf: [i32]): bool {
 // The wideband choices of the quantizer code and decode to the same indices,
 // and the decoder gives the NLSFs that the quantizer gives.
 function quantized_lsf_decode(): test.TestOutcome {
-  let (_, base) = match (libopus_indices()) {
+  let (_, base) = match libopus_indices() {
     Ok(values) => values,
     Err(_) => { return test.fail("libopus indices rejected"); },
   };
   let v = opus_silk_nlsf_quant_vectors.CASES;
   let at = 0;
   let checked = 0;
-  while (at < v.len()) {
+  while at < v.len() {
     let c = lsf_case(v, at);
     at += 6 + 5 * c.order;
-    if (c.order != 16) {
+    if c.order != 16 {
       continue;
     }
     let Ok(choice) = entropy.quantize_lsf(c.lsf, c.weights, c.mu, c.survivors, base.signal == 3) else {
       return test.fail("NLSFs rejected by the quantizer");
     };
     let x = entropy.Indices { ...base, lsf_first: choice.first, lsf: choice.indices };
-    if (!decodes_to(x, choice.lsf)) {
+    if !decodes_to(x, choice.lsf) {
       return test.fail("decoded NLSFs differ from the quantizer");
     }
     checked += 1;
@@ -452,7 +452,7 @@ function quantized_lsf_decode(): test.TestOutcome {
 }
 
 function refused(r: Result[entropy.LsfChoice, pcm.AudioError]): bool {
-  return match (r) { Err(pcm.Header) => true, _ => false };
+  return match r { Err(pcm.Header) => true, _ => false };
 }
 
 function invalid_lsf_quantizer(): test.TestOutcome {
@@ -463,7 +463,7 @@ function invalid_lsf_quantizer(): test.TestOutcome {
   let weight = refused(entropy.quantize_lsf(lsf, weights.with(3, -1), 3000, 4, false));
   let mu = refused(entropy.quantize_lsf(lsf, weights, 32768, 4, false)) && refused(entropy.quantize_lsf(lsf, weights, -1, 4, false));
   let survivors = refused(entropy.quantize_lsf(lsf, weights, 3000, 0, false)) && refused(entropy.quantize_lsf(lsf, weights, 3000, 33, false));
-  let laroia = match (entropy.lsf_weights(lsf[:8])) { Err(pcm.Header) => true, _ => false };
+  let laroia = match entropy.lsf_weights(lsf[:8]) { Err(pcm.Header) => true, _ => false };
   let accepted = !refused(entropy.quantize_lsf(lsf, weights, 3000, 32, true));
   return test.assert_true(order && lengths && weight && mu && survivors && laroia && accepted);
 }
@@ -486,19 +486,19 @@ function libopus_lsf_processing(): test.TestOutcome {
   let at = 0;
   let cases = 0;
   let interpolated = 0;
-  while (at < v.len()) {
+  while at < v.len() {
     let c = process_case(v, at);
     let name = " in case " + cases.to_string();
     let Ok(frame) = entropy.process_lsf(c.lsf, c.previous, c.interpolation, c.activity, c.subframes, c.survivors, c.voiced) else {
       return test.fail("NLSFs rejected by the processing" + name);
     };
-    if (frame.choice.first != c.first || !equal(frame.choice.indices, c.indices) || !equal(frame.choice.lsf, c.quantized)) {
+    if frame.choice.first != c.first || !equal(frame.choice.indices, c.indices) || !equal(frame.choice.lsf, c.quantized) {
       return test.fail("NLSF indices differ from libopus" + name);
     }
-    if (!equal(frame.first_lpc, c.first_lpc) || !equal(frame.lpc, c.lpc)) {
+    if !equal(frame.first_lpc, c.first_lpc) || !equal(frame.lpc, c.lpc) {
       return test.fail("prediction filters differ from libopus" + name);
     }
-    if (c.interpolation < 4) {
+    if c.interpolation < 4 {
       interpolated += 1;
     }
     at += 7 + 6 * c.order;
@@ -518,17 +518,17 @@ function owned(values: [i32]): i32[] {
 // The decoder gives the filters of the NLSF processing for each wideband
 // frame of 4 subframes.
 function processed_lsf_decode(): test.TestOutcome {
-  let (_, base) = match (libopus_indices()) {
+  let (_, base) = match libopus_indices() {
     Ok(values) => values,
     Err(_) => { return test.fail("libopus indices rejected"); },
   };
   let v = opus_silk_process_nlsf_vectors.CASES;
   let at = 0;
   let checked = 0;
-  while (at < v.len()) {
+  while at < v.len() {
     let c = process_case(v, at);
     at += 7 + 6 * c.order;
-    if (c.order != 16 || c.subframes != 4) {
+    if c.order != 16 || c.subframes != 4 {
       continue;
     }
     let Ok(frame) = entropy.process_lsf(c.lsf, c.previous, c.interpolation, c.activity, 4, c.survivors, base.signal == 3) else {
@@ -539,8 +539,8 @@ function processed_lsf_decode(): test.TestOutcome {
     let Ok((_, control)) = entropy.dequantize(x, previous, 16, 20, true) else {
       return test.fail("processed indices rejected by the decoder");
     };
-    let first_lpc = if (c.interpolation < 4) { control.first_lpc } else { control.lpc };
-    if (!equal(control.lpc, frame.lpc) || !equal(first_lpc, frame.first_lpc)) {
+    let first_lpc = if c.interpolation < 4 { control.first_lpc } else { control.lpc };
+    if !equal(control.lpc, frame.lpc) || !equal(first_lpc, frame.first_lpc) {
       return test.fail("decoded filters differ from the encoder");
     }
     checked += 1;
@@ -549,7 +549,7 @@ function processed_lsf_decode(): test.TestOutcome {
 }
 
 function refused_frame(r: Result[entropy.LsfFrame, pcm.AudioError]): bool {
-  return match (r) { Err(pcm.Header) => true, _ => false };
+  return match r { Err(pcm.Header) => true, _ => false };
 }
 
 function invalid_lsf_processing(): test.TestOutcome {

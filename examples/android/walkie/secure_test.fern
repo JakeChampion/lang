@@ -28,9 +28,9 @@ function pair(a: secure.Handshake, b: secure.Handshake): (secure.Handshake, secu
 
 function channels(a: secure.Handshake, b: secure.Handshake): (secure.Channel, secure.Channel) {
   let (ha, hb) = pair(a, b);
-  match (secure.keys(ha)) {
+  match secure.keys(ha) {
     Some(ka) => {
-      match (secure.keys(hb)) {
+      match secure.keys(hb) {
         Some(kb) => {
           return (secure.channel(ka), secure.channel(kb));
         },
@@ -44,7 +44,7 @@ function channels(a: secure.Handshake, b: secure.Handshake): (secure.Channel, se
 
 // The text and the sequence number of an opened voice frame.
 function voiced(o: Option[(i64, u8[])]): string {
-  match (o) {
+  match o {
     Some((seq, b)) => {
       return "ok:" + unsafe { string_from_bytes_unchecked(b) } + "@" + seq.to_string();
     },
@@ -55,7 +55,7 @@ function voiced(o: Option[(i64, u8[])]): string {
 }
 
 function opened(o: Option[u8[]]): string {
-  match (o) {
+  match o {
     Some(b) => {
       return "ok:" + unsafe { string_from_bytes_unchecked(b) };
     },
@@ -142,7 +142,7 @@ function test_swapped_encapsulation_key_changes_the_string(): test.TestOutcome {
   let swapped: u8[] = [];
   for k in 0..commit.len() {
     let b = commit[k];
-    if (k >= 33) {
+    if k >= 33 {
       b = theirs[k];
     }
     swapped = swapped.append(b);
@@ -296,14 +296,14 @@ function test_ephemeral_key_is_used_once(): test.TestOutcome {
   let (a, b) = pair(party(true, "alice"), party(false, "bob"));
   let first = false;
   let second = false;
-  match (secure.keys(a)) {
+  match secure.keys(a) {
     Some(k) => {
       first = true;
       secure.close(secure.channel(k));
     },
     None => {}
   }
-  match (secure.keys(a)) {
+  match secure.keys(a) {
     Some(k) => {
       second = true;
       secure.close(secure.channel(k));
@@ -330,7 +330,7 @@ function test_invalid_nonce_does_not_keep_a_private_key(): test.TestOutcome {
 function test_key_bundle_creates_one_channel(): test.TestOutcome {
   let (a, b) = pair(party(true, "alice"), party(false, "bob"));
   let sizes = "missing";
-  match (secure.keys(a)) {
+  match secure.keys(a) {
     Some(k) => {
       let first = secure.channel(k);
       let second = secure.channel(k);
@@ -359,7 +359,7 @@ function reject_aliased_keys(k: secure.Keys): i32 {
 function test_rejected_key_bundle_clears_aliases(): test.TestOutcome {
   let (a, b) = pair(party(true, "alice"), party(false, "bob"));
   let size = -1;
-  match (secure.keys(a)) {
+  match secure.keys(a) {
     Some(k) => {
       size = reject_aliased_keys(k);
     },
@@ -378,9 +378,9 @@ function voice_at(c: secure.Channel, seq: i64): u8[] {
     head = head.append(byte);
     nonce = nonce.append(byte);
   }
-  match (chacha20poly1305.key(c.send_voice.get().key)) {
+  match chacha20poly1305.key(c.send_voice.get().key) {
     Ok(key) => {
-      match (key.seal(nonce, "boundary".as_bytes(), head)) {
+      match key.seal(nonce, "boundary".as_bytes(), head) {
         Ok(sealed) => {
           for byte in sealed {
             head = head.append(byte);
@@ -398,14 +398,14 @@ function voice_at(c: secure.Channel, seq: i64): u8[] {
 function test_sequence_boundaries_do_not_change_the_window(): test.TestOutcome {
   let (a, b) = channels(party(true, "alice"), party(false, "bob"));
   let (b0, inside) = secure.open_voice(b, voice_at(a, 5 as i64));
-  if (voiced(inside) != "ok:boundary@5") {
+  if voiced(inside) != "ok:boundary@5" {
     return test.fail("a hand-sealed frame inside the range did not open: " + voiced(inside));
   }
   let refused = 0;
   for seq in [-1i64, 9223372036854775807i64] {
     let frame = voice_at(a, seq);
     let (_, got) = secure.open_voice(b, frame);
-    if (frame.len() >= 25 && voiced(got) == "refused") {
+    if frame.len() >= 25 && voiced(got) == "refused" {
       refused += 1;
     }
   }
@@ -588,14 +588,14 @@ function test_identity_nonces(): test.TestOutcome {
   let a = secure.announce(ka, alice);
   let b = secure.announce(copy, other);
   let proof = secure.prove(ka, alice);
-  if (a.len() < 13 || b.len() < 13 || proof.len() < 13) {
+  if a.len() < 13 || b.len() < 13 || proof.len() < 13 {
     return test.fail("missing identity header");
   }
-  if (a[12] != 0u8 || b[12] != 1u8 || proof[12] != 2u8) {
+  if a[12] != 0u8 || b[12] != 1u8 || proof[12] != 2u8 {
     return test.fail("identity nonce sequence");
   }
   let pins = [alice.public_point(), other.public_point()];
-  if (shown(secure.recognize(kb, b, pins), pins[1]) != "true" || shown(secure.recognize(kb, a, pins), pins[0]) != "true") {
+  if shown(secure.recognize(kb, b, pins), pins[1]) != "true" || shown(secure.recognize(kb, a, pins), pins[0]) != "true" {
     return test.fail("reordered tags");
   }
   ka.next_id.set(9223372036854775807i64);
@@ -647,7 +647,7 @@ function test_handshake_aliases_cannot_reuse_a_key_reply(): test.TestOutcome {
   let (again, reply) = secure.receive(old, key_msg);
   let twice = secure.keys(again).is_some();
   let derived = false;
-  match (secure.keys(ready)) {
+  match secure.keys(ready) {
     Some(k) => {
       derived = true;
       secure.close(secure.channel(k));

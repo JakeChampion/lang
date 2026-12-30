@@ -20,11 +20,11 @@ function u64_roundtrip(value: u64, offset: i32): bool {
   let Ok(actual) = u64_fields.read(output.bytes, offset as i64, output.bits) else {
     return false;
   };
-  if (actual.value != value || actual.next != output.bits || alias.len() != output.bytes.len()) {
+  if actual.value != value || actual.next != output.bits || alias.len() != output.bytes.len() {
     return false;
   }
   for extent in offset..output.bits as i32 {
-    if (!match (u64_fields.read(output.bytes, offset as i64, extent as i64)) { Err(bits.Truncated) => true, _ => false }) {
+    if !match u64_fields.read(output.bytes, offset as i64, extent as i64) { Err(bits.Truncated) => true, _ => false } {
       return false;
     }
   }
@@ -34,7 +34,7 @@ function u64_roundtrip(value: u64, offset: i32): bool {
 function u64_small(): test.TestOutcome {
   for value in 0..4096 {
     for offset in 0..8 {
-      if (!u64_roundtrip(value as u64, offset)) {
+      if !u64_roundtrip(value as u64, offset) {
         return test.fail("small unsigned integers and every truncated bit extent");
       }
     }
@@ -47,7 +47,7 @@ function u64_boundaries(): test.TestOutcome {
     let power = 1u64 << shift as u64;
     for value in [power - 1u64, power, power + 1u64] {
       for offset in 0..8 {
-        if (!u64_roundtrip(value, offset)) {
+        if !u64_roundtrip(value, offset) {
           return test.fail("unsigned continuation boundaries");
         }
       }
@@ -64,7 +64,7 @@ function u64_goldens(): test.TestOutcome {
     let Ok(raw) = bits.read(output.bytes, 0i64, size, output.bits) else {
       return test.fail("unsigned integer golden bits");
     };
-    if (raw.value != expected || output.bits != size as i64) {
+    if raw.value != expected || output.bits != size as i64 {
       return test.fail("independent unsigned integer golden");
     }
   }
@@ -80,9 +80,9 @@ function u64_long_forms(): test.TestOutcome {
     let fields = [bits.Field { value: 3u64, width: 2 }, bits.Field { value: 0u64, width: 12 }];
     for group in 0..groups {
       fields = fields.append(bits.Field { value: 1u64, width: 1 });
-      fields = fields.append(bits.Field { value: 0u64, width: if (group == 6) { 4 } else { 8 } });
+      fields = fields.append(bits.Field { value: 0u64, width: if group == 6 { 4 } else { 8 } });
     }
-    if (groups < 7) {
+    if groups < 7 {
       fields = fields.append(bits.Field { value: 0u64, width: 1 });
     }
     let Ok(output) = bits.pack(fields, 10, never) else {
@@ -91,7 +91,7 @@ function u64_long_forms(): test.TestOutcome {
     let Ok(value) = u64_fields.read(output.bytes, 0i64, output.bits) else {
       return test.fail("read legal longer representation");
     };
-    if (value.value != 0u64 || value.next != output.bits) {
+    if value.value != 0u64 || value.next != output.bits {
       return test.fail("long unsigned form and consumed position");
     }
   }
@@ -111,7 +111,7 @@ function u32_widths(): test.TestOutcome {
         let Ok(value) = u32_fields.read(output.bytes, 0i64, output.bits, distributions) else {
           return test.fail("range distribution input");
         };
-        if (value.value != (payload + offset as u64) % 4294967296u64 || value.next != output.bits) {
+        if value.value != (payload + offset as u64) % 4294967296u64 || value.next != output.bits {
           return test.fail("range offset and modulo arithmetic");
         }
       }
@@ -126,7 +126,7 @@ function u32_choices(): test.TestOutcome {
     let Ok(fields) = u32_fields.fields(value, distributions) else {
       return test.fail("shortest distribution");
     };
-    if (fields[0].value != selector || fields[1].width != width) {
+    if fields[0].value != selector || fields[1].width != width {
       return test.fail("shortest choice and first equal selector");
     }
     let Ok(output) = bits.pack(fields, 5, never) else {
@@ -135,17 +135,17 @@ function u32_choices(): test.TestOutcome {
     let Ok(actual) = u32_fields.read(output.bytes, 0i64, output.bits, distributions) else {
       return test.fail("selected distribution input");
     };
-    if (actual.value != value as u64) {
+    if actual.value != value as u64 {
       return test.fail("selected integer value");
     }
   }
-  return test.assert_true(match (u32_fields.fields(256u32, distributions)) { Err(u32_fields.Value) => true, _ => false });
+  return test.assert_true(match u32_fields.fields(256u32, distributions) { Err(u32_fields.Value) => true, _ => false });
 }
 
 function u32_direct(): test.TestOutcome {
   let distributions = [distribution(0, 2147483647u32), distribution(0, 9u32), distribution(0, 9u32), distribution(32, 0u32)];
   for selector in 0..4 {
-    let payload = if (selector == 3) { 4294967295u64 } else { 0u64 };
+    let payload = if selector == 3 { 4294967295u64 } else { 0u64 };
     let fields = [bits.Field { value: selector as u64, width: 2 }, bits.Field { value: payload, width: distributions[selector].width }];
     let Ok(output) = bits.pack(fields, 5, never) else {
       return test.fail("direct selector output");
@@ -153,12 +153,12 @@ function u32_direct(): test.TestOutcome {
     let Ok(value) = u32_fields.read(output.bytes, 0i64, output.bits, distributions) else {
       return test.fail("every direct selector");
     };
-    let expected = if (selector == 3) { payload } else { distributions[selector].offset as u64 };
-    if (value.value != expected || value.next != output.bits) {
+    let expected = if selector == 3 { payload } else { distributions[selector].offset as u64 };
+    if value.value != expected || value.next != output.bits {
       return test.fail("direct value and position");
     }
     for extent in 0..output.bits as i32 {
-      if (!match (u32_fields.read(output.bytes, 0i64, extent as i64, distributions)) { Err(u32_fields.Input(bits.Truncated)) => true, _ => false }) {
+      if !match u32_fields.read(output.bytes, 0i64, extent as i64, distributions) { Err(u32_fields.Input(bits.Truncated)) => true, _ => false } {
         return test.fail("every U32 truncated bit extent");
       }
     }
@@ -173,22 +173,22 @@ function malformed(): test.TestOutcome {
   let valid = [distribution(0, 0u32), distribution(0, 1u32), distribution(4, 2u32), distribution(32, 0u32)];
   let bad = [[valid[0], valid[1], valid[2]], valid.append(valid[0])];
   for distributions in bad {
-    if (!match (u32_fields.read([], 0i64, 0i64, distributions)) { Err(u32_fields.Distribution) => true, _ => false }) {
+    if !match u32_fields.read([], 0i64, 0i64, distributions) { Err(u32_fields.Distribution) => true, _ => false } {
       return test.fail("exactly four distributions");
     }
   }
   for value in [distribution(-1, 0u32), distribution(33, 0u32), distribution(0, 2147483648u32), distribution(1, 67108864u32)] {
     for index in 0..4 {
       let distributions = valid.with(index, value);
-      if (!match (u32_fields.fields(0u32, distributions)) { Err(u32_fields.Distribution) => true, _ => false }) {
+      if !match u32_fields.fields(0u32, distributions) { Err(u32_fields.Distribution) => true, _ => false } {
         return test.fail("every distribution before writer access");
       }
-      if (!match (u32_fields.read([], -1i64, -1i64, distributions)) { Err(u32_fields.Distribution) => true, _ => false }) {
+      if !match u32_fields.read([], -1i64, -1i64, distributions) { Err(u32_fields.Distribution) => true, _ => false } {
         return test.fail("every distribution before input access");
       }
     }
   }
-  return test.assert_true(match (u64_fields.read([], -1i64, 0i64)) { Err(bits.Bounds) => true, _ => false });
+  return test.assert_true(match u64_fields.read([], -1i64, 0i64) { Err(bits.Bounds) => true, _ => false });
 }
 
 function main(): i32 {

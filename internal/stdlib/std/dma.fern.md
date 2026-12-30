@@ -41,13 +41,13 @@ pub struct Buffer { virtual: usize, physical: usize, bytes: usize }
 
 pub function alloc(f: frames.Frames, tables: pagetable.Tables, bytes: usize): Option[Buffer] {
   let n = (bytes + frames.FRAME_BYTES - 1 as usize) / frames.FRAME_BYTES;
-  if (n == 0 as usize) {
+  if n == 0 as usize {
     return None;
   }
   let Some(run) = f.alloc_run(n) else {
     return None;
   };
-  if (!tables.map_device(run, n * frames.FRAME_BYTES)) {
+  if !tables.map_device(run, n * frames.FRAME_BYTES) {
     let returned = f.free_run(run, n);
     return None;
   }
@@ -58,7 +58,7 @@ pub function alloc(f: frames.Frames, tables: pagetable.Tables, bytes: usize): Op
 // Returns the frames of `b`. False when `b` is not a buffer of `f`.
 pub function free(f: frames.Frames, tables: pagetable.Tables, b: Buffer): bool {
   let n = b.bytes / frames.FRAME_BYTES;
-  if (!tables.map_normal(b.virtual, b.bytes)) {
+  if !tables.map_normal(b.virtual, b.bytes) {
     return false;
   }
   tables.flush();

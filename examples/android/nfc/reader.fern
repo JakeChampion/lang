@@ -76,11 +76,11 @@ function cleared(own m: Model): own Model {
 }
 
 function found(own m: Model, near: tag.Tag): own Model {
-  if (!m.on) {
+  if !m.on {
     return Model { ...m, todo: m.todo.append(Release(near.held)) };
   }
   let c = cleared(m);
-  if (!near.card) {
+  if !near.card {
     return Model { ...c, tag: Some(near) };
   }
   return Model { ...c, tag: Some(near), loyalty: Reading, todo: c.todo.append(Open(near.held)) };
@@ -91,7 +91,7 @@ function (m: Model) session_of(link: tag.Link): Option[Session] {
   let Some(s) = m.session else {
     return None;
   };
-  if (s.link.held.ref != link.held.ref) {
+  if s.link.held.ref != link.held.ref {
     return None;
   }
   return Some(s);
@@ -125,8 +125,8 @@ function failed(own m: Model, link: tag.Link, why: string): own Model {
 
 // The reader after the screen came to the front, or went away.
 function shown(own m: Model, front: bool): own Model {
-  if (front) {
-    if (m.on) {
+  if front {
+    if m.on {
       return m;
     }
     return Model { ...m, todo: m.todo.append(Listen) };
@@ -137,7 +137,7 @@ function shown(own m: Model, front: bool): own Model {
 
 // The reader writes no tag, so the end of a write changes nothing.
 function heard(own m: Model, signal: tag.Signal): own Model {
-  match (signal) {
+  match signal {
     Found(near) => {
       return found(m, near);
     },
@@ -160,7 +160,7 @@ function heard(own m: Model, signal: tag.Signal): own Model {
 }
 
 pub function update(own m: Model, msg: Msg): own Model {
-  match (msg) {
+  match msg {
     Shown(front) => {
       return shown(m, front);
     },
@@ -179,8 +179,8 @@ function opened(own m: Model, d: tag.Device, held: jni.Global): own Model {
   let Some(l) = d.link(held, tag.Dep) else {
     return Model { ...m, loyalty: NotRead(card.Lost.to_string()) };
   };
-  let (r, first) = card.reader(if (m.gives) { GIFT } else { 0 });
-  if (!d.send(l, first)) {
+  let (r, first) = card.reader(if m.gives { GIFT } else { 0 });
+  if !d.send(l, first) {
     d.close(l);
     return Model { ...m, loyalty: NotRead(card.Lost.to_string()) };
   }
@@ -188,7 +188,7 @@ function opened(own m: Model, d: tag.Device, held: jni.Global): own Model {
 }
 
 function sent(own m: Model, d: tag.Device, l: tag.Link, bytes: u8[]): own Model {
-  if (d.send(l, bytes)) {
+  if d.send(l, bytes) {
     return m;
   }
   d.close(l);
@@ -196,7 +196,7 @@ function sent(own m: Model, d: tag.Device, l: tag.Link, bytes: u8[]): own Model 
 }
 
 function done(own m: Model, d: tag.Device, w: Work): own Model {
-  match (w) {
+  match w {
     Listen => {
       let on = d.listen();
       return Model { ...m, on: on, refused: !on };
@@ -235,7 +235,7 @@ pub function effects(own m: Model, d: tag.Device): own Model {
 // Bytes as pairs of hex digits with a colon between them, such as
 // `04:A2:1B`. No bytes give `none`.
 pub function bytes_text(b: [u8]): string {
-  if (b.len() == 0) {
+  if b.len() == 0 {
     return "none";
   }
   let digits = hex.encode_upper(b);
@@ -247,12 +247,12 @@ pub function bytes_text(b: [u8]): string {
 }
 
 pub function size_text(n: i32): string {
-  return if (n == 1) { "1 byte" } else { n.to_string() + " bytes" };
+  return if n == 1 { "1 byte" } else { n.to_string() + " bytes" };
 }
 
 // A line for a record of an NDEF message.
 pub function record_text(r: ndef.Record): string {
-  return match (r.content()) {
+  return match r.content() {
     Ok(Nothing()) => "An empty record",
     Ok(Text { language, text }) => "Text (" + language + "): " + text,
     Ok(Uri(link)) => "Link: " + link,
@@ -266,10 +266,10 @@ pub function record_text(r: ndef.Record): string {
 
 // A line for each record of the NDEF message of a tag.
 pub function record_lines(message: [u8]): string[] {
-  if (message.len() == 0) {
+  if message.len() == 0 {
     return ["The tag has no message."];
   }
-  let records = match (ndef.parse(message)) {
+  let records = match ndef.parse(message) {
     Ok(records) => records,
     Err(e) => {
       return ["The message is not correct: " + e.to_string()];
@@ -283,23 +283,23 @@ pub function record_lines(message: [u8]): string[] {
 }
 
 pub function state_text(m: Model): string {
-  if (m.refused) {
+  if m.refused {
     return "This phone has no NFC, or NFC is off.";
   }
-  if (!m.on) {
+  if !m.on {
     return "The reader is off.";
   }
   return "Hold a tag or a card near the back of the phone. While this screen shows, the phone is not a card.";
 }
 
 function points_text(n: i32): string {
-  return if (n == 1) { "1 point" } else { n.to_string() + " points" };
+  return if n == 1 { "1 point" } else { n.to_string() + " points" };
 }
 
 // The lines for the loyalty card of the tag. A tag that is not a card has
 // no lines.
 pub function loyalty_lines(l: Loyalty): string[] {
-  return match (l) {
+  return match l {
     NotACard => [],
     Reading => ["The reader reads the card."],
     Read(found) => [found.label, points_text(found.points), "Card " + bytes_text(found.number)],
@@ -323,7 +323,7 @@ pub function view[M](m: Model, lift: (Msg) => M): ui.El[M] {
   let rows: ui.El[M][] = [ui.text(state_text(m)).colored(ui.MUTED).wrapped(), gift];
   if let Some(near) = m.tag {
     let card_lines = loyalty_lines(m.loyalty);
-    if (card_lines.len() > 0) {
+    if card_lines.len() > 0 {
       rows = rows.append(block("Loyalty card", card_lines));
     }
     rows = rows.append(block("Tag", near.lines));

@@ -22,7 +22,7 @@ pub function coverage_new(): Coverage {
 }
 
 pub function coverage_add(c: Coverage, fn_name: string, bail: string): Coverage {
-  if (bail.len() == 0) {
+  if bail.len() == 0 {
     return Coverage { ...c, funcs: c.funcs + 1, modelled: c.modelled + 1 };
   }
   return Coverage {
@@ -39,7 +39,7 @@ pub function coverage_str(c: Coverage): string {
   let count: i32[] = [];
   for i in 0..c.skipped_why.len() {
     let at = util.index_of_str(seen, c.skipped_why[i]);
-    if (at < 0) {
+    if at < 0 {
       seen = seen.append(c.skipped_why[i]);
       count = count.append(1);
     } else {
@@ -64,7 +64,7 @@ pub function stack_table(pops: i32[]): StackTable {
 }
 
 function set_class(own cls: valueclass.Class[], at: i32, c: valueclass.Class): valueclass.Class[] {
-  while (cls.len() <= at) {
+  while cls.len() <= at {
     cls = cls.append(valueclass.Unknown);
   }
   return cls.with(at, c);
@@ -90,22 +90,22 @@ pub function verify_stack_fn(fn_name: string, ops: ir.Op[], tab: StackTable, fr:
     let base = fr_height[depth - 1];
     let unreach = fr_unreach[depth - 1] != 0;
 
-    if (t == ir.K_BLOCK || t == ir.K_LOOP || t == ir.K_IF) {
-      if (t == ir.K_IF) {
-        if (height > base) {
+    if t == ir.K_BLOCK || t == ir.K_LOOP || t == ir.K_IF {
+      if t == ir.K_IF {
+        if height > base {
           out = irverifyclass.problems(out, fn_name, i, o, [valueclass.Word], cls, height);
           height -= 1;
-        } else if (!unreach) {
+        } else if !unreach {
           out = out.append(irverify.Problem {
             fn_name: fn_name, op: i, kind: "if",
             msg: "operand stack underflow - the if needs a condition, but the enclosing scope holds none",
           });
         }
       }
-      if (o.i32_imm != 0) {
+      if o.i32_imm != 0 {
         return StackResult { problems: none, bail: "non-void block type " + util.i32_to_string(o.i32_imm) };
       }
-      if (depth < fr_kind.len()) {
+      if depth < fr_kind.len() {
         fr_kind = fr_kind.with(depth, t);
         fr_at = fr_at.with(depth, i);
         fr_height = fr_height.with(depth, height);
@@ -119,11 +119,11 @@ pub function verify_stack_fn(fn_name: string, ops: ir.Op[], tab: StackTable, fr:
         fr_else = fr_else.append(0);
       }
       depth += 1;
-    } else if (t == ir.K_ELSE) {
-      if (depth == 1 || fr_kind[depth - 1] != 154 || fr_else[depth - 1] != 0) {
+    } else if t == ir.K_ELSE {
+      if depth == 1 || fr_kind[depth - 1] != 154 || fr_else[depth - 1] != 0 {
         return StackResult { problems: none, bail: "malformed else" };
       }
-      if (!unreach && height != base) {
+      if !unreach && height != base {
         out = out.append(irverify.Problem {
           fn_name: fn_name, op: i, kind: "else",
           msg: "the then-arm leaves " + util.i32_to_string(height - base)
@@ -134,11 +134,11 @@ pub function verify_stack_fn(fn_name: string, ops: ir.Op[], tab: StackTable, fr:
       fr_else = fr_else.with(depth - 1, 1);
       fr_unreach = fr_unreach.with(depth - 1, 0);
       height = base;
-    } else if (t == ir.K_END) {
-      if (depth == 1) {
+    } else if t == ir.K_END {
+      if depth == 1 {
         return StackResult { problems: none, bail: "end with no open scope" };
       }
-      if (!unreach && height != base) {
+      if !unreach && height != base {
         out = out.append(irverify.Problem {
           fn_name: fn_name, op: i, kind: "end",
           msg: "the " + ir.kind_name(fr_kind[depth - 1]) + " opened at op "
@@ -148,29 +148,29 @@ pub function verify_stack_fn(fn_name: string, ops: ir.Op[], tab: StackTable, fr:
       }
       height = base;
       depth -= 1;
-    } else if (t == ir.K_BR_TABLE) {
-      if (height > base) {
+    } else if t == ir.K_BR_TABLE {
+      if height > base {
         out = irverifyclass.problems(out, fn_name, i, o, [valueclass.Word], cls, height);
         height -= 1;
-      } else if (!unreach) {
+      } else if !unreach {
         out = out.append(irverify.Problem {
           fn_name: fn_name, op: i, kind: "br_table",
           msg: "operand stack underflow - the br_table needs an index, but the enclosing scope holds none",
         });
       }
       for d in ir.table_depths(o) {
-        if (d < 0 || d >= depth - 1) {
+        if d < 0 || d >= depth - 1 {
           return StackResult { problems: none, bail: "table depth has no target inside the body" };
         }
       }
       fr_unreach = fr_unreach.with(depth - 1, 1);
       height = base;
-    } else if (t == ir.K_BR || t == ir.K_BRIF) {
-      if (t == ir.K_BRIF) {
-        if (height > base) {
+    } else if t == ir.K_BR || t == ir.K_BRIF {
+      if t == ir.K_BRIF {
+        if height > base {
           out = irverifyclass.problems(out, fn_name, i, o, [valueclass.Word], cls, height);
           height -= 1;
-        } else if (!unreach) {
+        } else if !unreach {
           out = out.append(irverify.Problem {
             fn_name: fn_name, op: i, kind: "brif",
             msg: "operand stack underflow - the brif needs a condition, but the enclosing scope holds none",
@@ -178,10 +178,10 @@ pub function verify_stack_fn(fn_name: string, ops: ir.Op[], tab: StackTable, fr:
         }
       }
       let d = o.i32_imm;
-      if (d < 0 || d >= depth) {
+      if d < 0 || d >= depth {
         return StackResult { problems: none, bail: "branch depth has no target" };
       }
-      if (!unreach && depth - 1 - d == 0 && height - base < fn_result_slots()) {
+      if !unreach && depth - 1 - d == 0 && height - base < fn_result_slots() {
         out = out.append(irverify.Problem {
           fn_name: fn_name, op: i, kind: ir.kind_name(t),
           msg: "branch to the function body needs " + util.i32_to_string(fn_result_slots())
@@ -189,18 +189,18 @@ pub function verify_stack_fn(fn_name: string, ops: ir.Op[], tab: StackTable, fr:
             + util.i32_to_string(height - base) + " are available",
         });
       }
-      if (t == ir.K_BR) {
+      if t == ir.K_BR {
         fr_unreach = fr_unreach.with(depth - 1, 1);
         height = base;
       }
     } else {
       let np = ir.op_pops_by(tab.pops, o);
       let shape = irverifyclass.shape_of(tab.shapes, fr, o);
-      if (np < 0) {
+      if np < 0 {
         return StackResult { problems: none, bail: "unmodelled op " + ir.kind_name(t) };
       }
-      if (np > height - base) {
-        if (!unreach) {
+      if np > height - base {
+        if !unreach {
           out = out.append(irverify.Problem {
             fn_name: fn_name, op: i, kind: ir.kind_name(t),
             msg: "operand stack underflow - needs " + util.i32_to_string(np)
@@ -210,27 +210,27 @@ pub function verify_stack_fn(fn_name: string, ops: ir.Op[], tab: StackTable, fr:
         }
         height = base;
       } else {
-        if (!unreach && shape.reads.len() == np) {
+        if !unreach && shape.reads.len() == np {
           out = irverifyclass.problems(out, fn_name, i, o, shape.reads, cls, height);
         }
         height -= np;
       }
       // A tee of a local of no known class leaves the class of its operand.
-      if (ir.op_pushes(o) == 1 && (t != ir.K_TEE_LOCAL || shape.result != valueclass.Unknown)) {
+      if ir.op_pushes(o) == 1 && (t != ir.K_TEE_LOCAL || shape.result != valueclass.Unknown) {
         cls = set_class(cls, height, shape.result);
       }
       height += ir.op_pushes(o);
-      if (t == ir.K_RETURN) {
+      if t == ir.K_RETURN {
         fr_unreach = fr_unreach.with(depth - 1, 1);
         height = fr_height[depth - 1];
       }
     }
   }
 
-  if (depth != 1) {
+  if depth != 1 {
     return StackResult { problems: out, bail: "" };
   }
-  if (fr_unreach[0] == 0 && height != 0) {
+  if fr_unreach[0] == 0 && height != 0 {
     out = out.append(irverify.Problem {
       fn_name: fn_name, op: ops.len() - 1, kind: ir.kind_name(ops[ops.len() - 1].kind_tag),
       msg: "the function falls off its end holding " + util.i32_to_string(height)

@@ -28,15 +28,15 @@ function address(s: string): Address {
   } else {
     return invalid_address();
   }
-  if (!s.ends_with(")")) {
+  if !s.ends_with(")") {
     return invalid_address();
   }
   let displacement = slice_unchecked(s, 0, at).to_owned();
-  if (displacement != "" && !util.is_decimal_i32(displacement)) {
+  if displacement != "" && !util.is_decimal_i32(displacement) {
     return invalid_address();
   }
   let parts = slice_unchecked(s, at + 1, s.len() - 1).to_owned().split(",");
-  if (parts.len() < 1 || parts.len() > 3) {
+  if parts.len() < 1 || parts.len() > 3 {
     return invalid_address();
   }
   return address_parts(parts, displacement);
@@ -44,15 +44,15 @@ function address(s: string): Address {
 
 function address_parts(parts: string[], displacement: string): Address {
   let base = registers.reg(parts[0].trim(), false, 64);
-  let index = if (parts.len() > 1) { registers.reg(parts[1].trim(), false, 64) } else { -1 };
-  let scale = if (parts.len() > 2) { parts[2].trim() } else { "1" };
-  if (base < 0 || parts.len() > 1 && (index < 0 || index == 4)) {
+  let index = if parts.len() > 1 { registers.reg(parts[1].trim(), false, 64) } else { -1 };
+  let scale = if parts.len() > 2 { parts[2].trim() } else { "1" };
+  if base < 0 || parts.len() > 1 && (index < 0 || index == 4) {
     return invalid_address();
   }
-  if (!valid_scale(scale)) {
+  if !valid_scale(scale) {
     return invalid_address();
   }
-  return Address { base: base, index: index, scale: util.digits_to_i32(scale), offset: if (displacement == "") { 0 } else { util.digits_to_i32(displacement) } };
+  return Address { base: base, index: index, scale: util.digits_to_i32(scale), offset: if displacement == "" { 0 } else { util.digits_to_i32(displacement) } };
 }
 
 function valid_scale(scale: string): bool {
@@ -64,73 +64,73 @@ function operands(s: string): string[] {
   let start = 0;
   let depth = 0;
   for i in 0..s.len() {
-    if (s[i] == b'(') {
+    if s[i] == b'(' {
       depth += 1;
     }
-    if (s[i] == b')') {
+    if s[i] == b')' {
       depth -= 1;
     }
-    if (depth < 0 || depth > 1) {
+    if depth < 0 || depth > 1 {
       return [];
     }
-    if (s[i] == b',' && depth == 0) {
+    if s[i] == b',' && depth == 0 {
       result = result.append(slice_unchecked(s, start, i).to_owned().trim());
       start = i + 1;
     }
   }
-  if (depth != 0) {
+  if depth != 0 {
     return [];
   }
   return result.append(slice_unchecked(s, start, s.len()).to_owned().trim());
 }
 
 function literal(s: string): string {
-  if (!s.starts_with("$")) {
+  if !s.starts_with("$") {
     return "";
   }
   let n = slice_unchecked(s, 1, s.len()).to_owned();
-  return if (util.is_decimal_i32(n)) { n } else { "" };
+  return if util.is_decimal_i32(n) { n } else { "" };
 }
 
 function width(name: string): i32 {
-  return if (name.ends_with("q")) { 64 } else { if (name.ends_with("l")) { 32 } else { 0 } };
+  return if name.ends_with("q") { 64 } else { if name.ends_with("l") { 32 } else { 0 } };
 }
 
 function movement(name: string, a: string, b: string): Op {
   let w = width(name);
-  if (name != "movq" && name != "movl") {
+  if name != "movq" && name != "movl" {
     return empty(0);
   }
   let src = registers.reg(a, false, w);
   let dst = registers.reg(b, false, w);
   let imm = literal(a);
-  if (dst >= 0 && imm != "") {
+  if dst >= 0 && imm != "" {
     return Op { ...empty(5), width: w, destination: dst, immediate: util.digits_to_i32(imm) };
   }
-  if (src >= 0 && dst >= 0) {
+  if src >= 0 && dst >= 0 {
     return Op { ...empty(2), width: w, source: src, destination: dst };
   }
   return memory_movement(w, src, dst, address(a), address(b));
 }
 
 function memory_movement(w: i32, src: i32, dst: i32, from: Address, to: Address): Op {
-  if (from.base >= 0 && from.index < 0 && dst >= 0) {
+  if from.base >= 0 && from.index < 0 && dst >= 0 {
     return Op { ...empty(3), width: w, destination: dst, base: from.base, offset: from.offset };
   }
-  if (src >= 0 && to.base >= 0 && to.index < 0) {
+  if src >= 0 && to.base >= 0 && to.index < 0 {
     return Op { ...empty(4), width: w, source: src, base: to.base, offset: to.offset };
   }
   return empty(0);
 }
 
 function arithmetic_kind(name: string): i32 {
-  if (name == "subq" || name == "subl") {
+  if name == "subq" || name == "subl" {
     return 9;
   }
-  if (name == "addq" || name == "addl") {
+  if name == "addq" || name == "addl" {
     return 10;
   }
-  if (name == "andq" || name == "andl") {
+  if name == "andq" || name == "andl" {
     return 11;
   }
   return 0;
@@ -139,38 +139,38 @@ function arithmetic_kind(name: string): i32 {
 function arithmetic(name: string, a: string, b: string): Op {
   let w = width(name);
   let dst = registers.reg(b, false, w);
-  if (dst < 0 || w == 0) {
+  if dst < 0 || w == 0 {
     return empty(0);
   }
   let imm = literal(a);
-  if ((name == "cmpq" || name == "cmpl") && imm != "") {
+  if (name == "cmpq" || name == "cmpl") && imm != "" {
     return Op { ...empty(16), width: w, source: dst, immediate: util.digits_to_i32(imm) };
   }
   let kind = arithmetic_kind(name);
   let src = registers.reg(a, false, w);
-  if (kind > 0 && (src >= 0 || imm != "")) {
-    return Op { ...empty(kind), width: w, source: src, destination: dst, immediate: if (imm == "") { 0 } else { util.digits_to_i32(imm) } };
+  if kind > 0 && (src >= 0 || imm != "") {
+    return Op { ...empty(kind), width: w, source: src, destination: dst, immediate: if imm == "" { 0 } else { util.digits_to_i32(imm) } };
   }
   return bit_arithmetic(name, a, w, src, dst);
 }
 
 function bit_arithmetic(name: string, a: string, w: i32, src: i32, dst: i32): Op {
-  if ((name == "bsrq" || name == "bsrl") && src >= 0) {
+  if (name == "bsrq" || name == "bsrl") && src >= 0 {
     return Op { ...empty(8), width: w, source: src, destination: dst };
   }
-  if ((name == "shlq" || name == "shll" || name == "shrq" || name == "shrl") && a == "%cl") {
-    return Op { ...empty(if (name.starts_with("shl")) { 13 } else { 14 }), width: w, source: 1, destination: dst };
+  if (name == "shlq" || name == "shll" || name == "shrq" || name == "shrl") && a == "%cl" {
+    return Op { ...empty(if name.starts_with("shl") { 13 } else { 14 }), width: w, source: 1, destination: dst };
   }
   return empty(0);
 }
 
 function lea(name: string, a: string, b: string): Op {
-  if (name != "leaq") {
+  if name != "leaq" {
     return empty(0);
   }
   let addr = address(a);
   let dst = registers.reg(b, false, 64);
-  if (addr.base < 0 || dst < 0) {
+  if addr.base < 0 || dst < 0 {
     return empty(0);
   }
   return Op { ...empty(15), width: 64, destination: dst, base: addr.base, index: addr.index, scale: addr.scale, offset: addr.offset };
@@ -179,16 +179,16 @@ function lea(name: string, a: string, b: string): Op {
 function unary(name: string, rest: string): Op {
   let w = width(name);
   let reg = registers.reg(rest, false, w);
-  if (reg < 0 || w == 0) {
+  if reg < 0 || w == 0 {
     return empty(0);
   }
-  if (name == "pushq") {
+  if name == "pushq" {
     return Op { ...empty(6), width: 64, source: reg };
   }
-  if (name == "popq") {
+  if name == "popq" {
     return Op { ...empty(7), width: 64, destination: reg };
   }
-  if (name == "negq" || name == "negl") {
+  if name == "negq" || name == "negl" {
     return Op { ...empty(12), width: w, source: reg, destination: reg };
   }
   return empty(0);
@@ -196,7 +196,7 @@ function unary(name: string, rest: string): Op {
 
 function branch(name: string): bool {
   for candidate in ["jmp", "je", "jz", "jne", "jnz", "js", "jns", "jb", "jc", "jnae", "jae", "jnb", "jnc", "jbe", "jna", "ja", "jnbe", "jl", "jnge", "jge", "jnl", "jg", "jnle", "jle", "jng", "jo", "jno"] {
-    if (name == candidate) {
+    if name == candidate {
       return true;
     }
   }
@@ -204,44 +204,44 @@ function branch(name: string): bool {
 }
 
 function label(line: string): string {
-  return if (line.ends_with(":")) { slice_unchecked(line, 0, line.len() - 1).to_owned() } else { "" };
+  return if line.ends_with(":") { slice_unchecked(line, 0, line.len() - 1).to_owned() } else { "" };
 }
 
 function decode(line: string, labels: names.Names): Op {
-  if (label(line) != "") {
+  if label(line) != "" {
     return empty(1);
   }
-  if (line == "ret") {
+  if line == "ret" {
     return empty(18);
   }
   let at = 0;
-  while (at < line.len() && line[at] != b' ' && line[at] != b'\t') {
+  while at < line.len() && line[at] != b' ' && line[at] != b'\t' {
     at += 1;
   }
-  if (at == line.len()) {
+  if at == line.len() {
     return empty(0);
   }
   let name = slice_unchecked(line, 0, at).to_owned();
   let rest = slice_unchecked(line, at + 1, line.len()).to_owned().trim();
-  if (branch(name)) {
+  if branch(name) {
     return Op { ...empty(17), condition: name, target: names.unique_position(labels, rest) };
   }
   return decode_operands(name, operands(rest));
 }
 
 function decode_operands(name: string, args: string[]): Op {
-  if (args.len() == 1) {
+  if args.len() == 1 {
     return unary(name, args[0]);
   }
-  if (args.len() != 2) {
+  if args.len() != 2 {
     return empty(0);
   }
   let moved = movement(name, args[0], args[1]);
-  if (moved.kind > 0) {
+  if moved.kind > 0 {
     return moved;
   }
   let calculated = arithmetic(name, args[0], args[1]);
-  return if (calculated.kind > 0) { calculated } else { lea(name, args[0], args[1]) };
+  return if calculated.kind > 0 { calculated } else { lea(name, args[0], args[1]) };
 }
 
 pub function program(output: string): Program {
@@ -255,31 +255,31 @@ pub function large_program(output: string): Program {
 pub function array_program(output: string): ArrayProgram {
   let body = text.select(output, "__fn___fern_arr_dec");
   let p = selected_program(body, 2);
-  return ArrayProgram { ops: p.ops, register_entry: if (p.error == "") { body.register_entry } else { -1 }, unguarded_entry: if (p.error == "") { body.unguarded_entry } else { -1 }, error: p.error };
+  return ArrayProgram { ops: p.ops, register_entry: if p.error == "" { body.register_entry } else { -1 }, unguarded_entry: if p.error == "" { body.unguarded_entry } else { -1 }, error: p.error };
 }
 
 pub function native_array_program(output: string): ArrayProgram {
   let body = text.native_array_release(output);
   let p = selected_program(body, 2);
-  return ArrayProgram { ops: p.ops, register_entry: if (p.error == "") { body.register_entry } else { -1 }, unguarded_entry: if (p.error == "") { body.unguarded_entry } else { -1 }, error: p.error };
+  return ArrayProgram { ops: p.ops, register_entry: if p.error == "" { body.register_entry } else { -1 }, unguarded_entry: if p.error == "" { body.unguarded_entry } else { -1 }, error: p.error };
 }
 
 pub function string_program(output: string): ArrayProgram {
   let body = text.select(output, "__fn___fern_str_free");
   let p = selected_program(body, 3);
-  return ArrayProgram { ops: p.ops, register_entry: if (p.error == "") { body.register_entry } else { -1 }, unguarded_entry: if (p.error == "") { body.unguarded_entry } else { -1 }, error: p.error };
+  return ArrayProgram { ops: p.ops, register_entry: if p.error == "" { body.register_entry } else { -1 }, unguarded_entry: if p.error == "" { body.unguarded_entry } else { -1 }, error: p.error };
 }
 
 pub function constructor_program(output: string, entry: string): ArrayProgram {
   let body = text.native_body(output, entry);
   let p = selected_program(body, 4);
-  return ArrayProgram { ops: p.ops, register_entry: if (p.error == "") { body.register_entry } else { -1 }, unguarded_entry: if (p.error == "") { body.unguarded_entry } else { -1 }, error: p.error };
+  return ArrayProgram { ops: p.ops, register_entry: if p.error == "" { body.register_entry } else { -1 }, unguarded_entry: if p.error == "" { body.unguarded_entry } else { -1 }, error: p.error };
 }
 
 pub function caller_program(output: string, entry: string): ArrayProgram {
   let body = text.native_body(output, entry);
   let p = selected_program(body, 7);
-  return ArrayProgram { ops: p.ops, register_entry: if (p.error == "") { body.register_entry } else { -1 }, unguarded_entry: if (p.error == "") { body.unguarded_entry } else { -1 }, error: p.error };
+  return ArrayProgram { ops: p.ops, register_entry: if p.error == "" { body.register_entry } else { -1 }, unguarded_entry: if p.error == "" { body.unguarded_entry } else { -1 }, error: p.error };
 }
 
 pub function array_box_program(output: string): Program {
@@ -295,7 +295,7 @@ pub function allocator_program(output: string): Program {
 pub function allocator_miss_entry(output: string): i32 {
   let lines = text.allocator(output).lines;
   for i in 0..lines.len() {
-    if (lines[i] == ".Lalloc_fast_miss:") {
+    if lines[i] == ".Lalloc_fast_miss:" {
       return i;
     }
   }
@@ -303,7 +303,7 @@ pub function allocator_miss_entry(output: string): i32 {
 }
 
 function selected_program(body: text.Body, mode: i32): Program {
-  if (body.error != "") {
+  if body.error != "" {
     return Program { ops: [], error: body.error };
   }
   let definitions: string[] = [];
@@ -314,10 +314,10 @@ function selected_program(body: text.Body, mode: i32): Program {
   let ops: Op[] = [];
   for line in body.lines {
     let ordinary = decode(line, labels);
-    let op = if (ordinary.kind == 0) { extended_decode(line, mode) } else { ordinary };
-    if (op.kind == 17 && op.target < 0) {
+    let op = if ordinary.kind == 0 { extended_decode(line, mode) } else { ordinary };
+    if op.kind == 17 && op.target < 0 {
       let symbol = slice_unchecked(line, op.condition.len(), line.len()).to_owned().trim();
-      if (mode != 6 && !(mode == 5 && symbol == "__fern_alloc_size_abort.c")) {
+      if mode != 6 && !(mode == 5 && symbol == "__fern_alloc_size_abort.c") {
         return Program { ops: [], error: "capacity branch target outside selected body" };
       }
       op = Op { ...op, kind: 35, symbol: symbol };
@@ -328,48 +328,48 @@ function selected_program(body: text.Body, mode: i32): Program {
 }
 
 function extended_decode(line: string, mode: i32): Op {
-  if (mode == 7) {
+  if mode == 7 {
     return caller_decode(line);
   }
-  if (mode == 6) {
+  if mode == 6 {
     return allocator_decode(line);
   }
-  if (mode == 5) {
+  if mode == 5 {
     return array_box_decode(line);
   }
-  if (mode == 4) {
+  if mode == 4 {
     return constructor_decode(line);
   }
-  if (mode == 0) {
+  if mode == 0 {
     return empty(0);
   }
   let large = large_decode(line);
-  if (large.kind > 0 || mode == 1) {
+  if large.kind > 0 || mode == 1 {
     return large;
   }
   let array = array_decode(line);
-  return if (array.kind == 0 && mode == 3) { string_decode(line) } else { array };
+  return if array.kind == 0 && mode == 3 { string_decode(line) } else { array };
 }
 
 function allocator_decode(line: string): Op {
   let at = 0;
-  while (at < line.len() && line[at] != b' ' && line[at] != b'\t') {
+  while at < line.len() && line[at] != b' ' && line[at] != b'\t' {
     at += 1;
   }
-  if (at == line.len()) {
+  if at == line.len() {
     return empty(0);
   }
   let name = slice_unchecked(line, 0, at).to_owned();
   let args = operands(slice_unchecked(line, at + 1, line.len()).to_owned().trim());
-  if (args.len() == 1) {
+  if args.len() == 1 {
     return allocator_stack(name, args[0]);
   }
-  return if (args.len() == 2) { allocator_pair(name, args[0], args[1]) } else { empty(0) };
+  return if args.len() == 2 { allocator_pair(name, args[0], args[1]) } else { empty(0) };
 }
 
 // Kind 48 is the test of the low 16 bits of %rdi against those of %rax.
 function allocator_pair(name: string, a: string, b: string): Op {
-  if (name == "cmpw" && a == "%ax" && b == "%di") {
+  if name == "cmpw" && a == "%ax" && b == "%di" {
     return Op { ...empty(48), width: 16, source: 0, destination: 7 };
   }
   return allocator_operands(name, a, b);
@@ -377,15 +377,15 @@ function allocator_pair(name: string, a: string, b: string): Op {
 
 function allocator_stack(name: string, operand: string): Op {
   let addr = address(operand);
-  if (addr.base < 0 || name != "pushq" && name != "popq") {
+  if addr.base < 0 || name != "pushq" && name != "popq" {
     return empty(0);
   }
-  return Op { ...empty(if (name == "pushq") { 32 } else { 33 }), width: 64, base: addr.base, index: addr.index, scale: addr.scale, offset: addr.offset };
+  return Op { ...empty(if name == "pushq" { 32 } else { 33 }), width: 64, base: addr.base, index: addr.index, scale: addr.scale, offset: addr.offset };
 }
 
 function allocator_global(operand: string): string {
   for name in ["__fern_heap_ptr", "__fern_heap_base", "__fern_heap_end"] {
-    if (operand == name + "(%rip)") {
+    if operand == name + "(%rip)" {
       return name;
     }
   }
@@ -399,80 +399,80 @@ function allocator_heap(name: string, a: string, b: string): Op {
   let src = registers.reg(a, false, w);
   let dst = registers.reg(b, false, w);
   let move = name == "movq" || name == "movl";
-  if (move && to != "" && src >= 0) {
+  if move && to != "" && src >= 0 {
     return Op { ...empty(34), width: w, source: src, symbol: to };
   }
   return allocator_heap_read(name, from, dst, w, move);
 }
 
 function allocator_heap_read(name: string, from: string, dst: i32, w: i32, move: bool): Op {
-  if (from == "" || dst < 0 || w == 0) {
+  if from == "" || dst < 0 || w == 0 {
     return empty(0);
   }
-  if (move) {
+  if move {
     return Op { ...empty(29), width: w, destination: dst, symbol: from };
   }
-  return if (name == "cmpq" || name == "cmpl") { Op { ...empty(30), width: w, source: dst, symbol: from } } else { empty(0) };
+  return if name == "cmpq" || name == "cmpl" { Op { ...empty(30), width: w, source: dst, symbol: from } } else { empty(0) };
 }
 
 function allocator_operands(name: string, a: string, b: string): Op {
   let heap = allocator_heap(name, a, b);
-  if (heap.kind > 0) {
+  if heap.kind > 0 {
     return heap;
   }
   let large = large_operands(name, a, b);
-  if (large.kind > 0) {
+  if large.kind > 0 {
     return large;
   }
   let array = array_operands(name, a, b);
-  return if (array.kind > 0) { array } else { string_operands(name, a, b) };
+  return if array.kind > 0 { array } else { string_operands(name, a, b) };
 }
 
 function array_box_decode(line: string): Op {
   let at = 0;
-  while (at < line.len() && line[at] != b' ' && line[at] != b'\t') {
+  while at < line.len() && line[at] != b' ' && line[at] != b'\t' {
     at += 1;
   }
-  if (at == line.len()) {
+  if at == line.len() {
     return empty(0);
   }
   let name = slice_unchecked(line, 0, at).to_owned();
   let rest = slice_unchecked(line, at + 1, line.len()).to_owned().trim();
-  if (name == "call" && (rest == "__fern_alloc" || rest == ".Lalloc_fast_miss")) {
+  if name == "call" && (rest == "__fern_alloc" || rest == ".Lalloc_fast_miss") {
     return Op { ...empty(25), symbol: rest };
   }
   let args = operands(rest);
-  if (args.len() == 1) {
+  if args.len() == 1 {
     return allocator_stack(name, args[0]);
   }
-  return if (args.len() == 2) { array_box_operands(name, args[0], args[1]) } else { empty(0) };
+  return if args.len() == 2 { array_box_operands(name, args[0], args[1]) } else { empty(0) };
 }
 
 function array_box_operands(name: string, a: string, b: string): Op {
   let stored = immediate_store(name, a, b);
-  if (stored.kind > 0) {
+  if stored.kind > 0 {
     return stored;
   }
   let imm = large_literal(a);
-  if (imm != "") {
+  if imm != "" {
     return immediate_shift(name, imm, b);
   }
   let reg = registers.reg(b, false, 64);
-  if (name == "testq" && a == b && reg >= 0) {
+  if name == "testq" && a == b && reg >= 0 {
     return Op { ...empty(27), width: 64, source: reg };
   }
-  if (name == "leaq" && a == "__fern_freelist(%rip)" && reg >= 0) {
+  if name == "leaq" && a == "__fern_freelist(%rip)" && reg >= 0 {
     return Op { ...empty(19), width: 64, destination: reg, symbol: "__fern_freelist" };
   }
   return index_only_lea(name, a, b);
 }
 
 function constructor_symbol(s: string): bool {
-  if (s == "" || s[0] >= b'0' && s[0] <= b'9') {
+  if s == "" || s[0] >= b'0' && s[0] <= b'9' {
     return false;
   }
   for c in s {
-    if (!util.is_symbol_byte(c)) {
+    if !util.is_symbol_byte(c) {
       return false;
     }
   }
@@ -480,36 +480,36 @@ function constructor_symbol(s: string): bool {
 }
 
 function constructor_decode(line: string): Op {
-  if (line.starts_with(".cfi_")) {
+  if line.starts_with(".cfi_") {
     return Op { ...empty(31), condition: line };
   }
   let at = 0;
-  while (at < line.len() && line[at] != b' ' && line[at] != b'\t') {
+  while at < line.len() && line[at] != b' ' && line[at] != b'\t' {
     at += 1;
   }
-  if (at == line.len()) {
+  if at == line.len() {
     return empty(0);
   }
   let name = slice_unchecked(line, 0, at).to_owned();
   let rest = slice_unchecked(line, at + 1, line.len()).to_owned().trim();
-  if (name == "call" && (rest == "__fern_arr_box" || rest == "__fern_rec_box" || sized_box_routine(rest))) {
+  if name == "call" && (rest == "__fern_arr_box" || rest == "__fern_rec_box" || sized_box_routine(rest)) {
     return Op { ...empty(25), symbol: rest };
   }
   let args = operands(rest);
-  if (args.len() != 2) {
+  if args.len() != 2 {
     return empty(0);
   }
-  return if (name == "leaq") { constructor_address(args[0], args[1]) } else { immediate_store(name, args[0], args[1]) };
+  return if name == "leaq" { constructor_address(args[0], args[1]) } else { immediate_store(name, args[0], args[1]) };
 }
 
 // __fern_rec_box_N for a box of N words, 1 to 255, with N in decimal and no
 // leading zero.
 function sized_box_routine(name: string): bool {
-  if (!name.starts_with("__fern_rec_box_") || name.len() > 18) {
+  if !name.starts_with("__fern_rec_box_") || name.len() > 18 {
     return false;
   }
   for words in 1..256 {
-    if (name == asmcore.sized_rec_box(words)) {
+    if name == asmcore.sized_rec_box(words) {
       return true;
     }
   }
@@ -519,43 +519,43 @@ function sized_box_routine(name: string): bool {
 function constructor_address(address: string, destination: string): Op {
   let reg = registers.reg(destination, false, 64);
   let suffix = "(%rip)";
-  if (reg < 0 || !address.ends_with(suffix)) {
+  if reg < 0 || !address.ends_with(suffix) {
     return empty(0);
   }
   let symbol = slice_unchecked(address, 0, address.len() - suffix.len()).to_owned();
-  return if (constructor_symbol(symbol)) { Op { ...empty(19), width: 64, destination: reg, symbol: symbol } } else { empty(0) };
+  return if constructor_symbol(symbol) { Op { ...empty(19), width: 64, destination: reg, symbol: symbol } } else { empty(0) };
 }
 
 function caller_decode(line: string): Op {
   let constructor = constructor_decode(line);
-  if (constructor.kind > 0) {
+  if constructor.kind > 0 {
     return constructor;
   }
   let large = large_decode(line);
-  if (large.kind > 0) {
+  if large.kind > 0 {
     return large;
   }
   let at = 0;
-  while (at < line.len() && line[at] != b' ' && line[at] != b'\t') {
+  while at < line.len() && line[at] != b' ' && line[at] != b'\t' {
     at += 1;
   }
-  if (at == line.len()) {
+  if at == line.len() {
     return empty(0);
   }
   let name = slice_unchecked(line, 0, at).to_owned();
   let rest = slice_unchecked(line, at + 1, line.len()).to_owned().trim();
-  if (name == "call" && constructor_symbol(rest)) {
+  if name == "call" && constructor_symbol(rest) {
     return Op { ...empty(25), symbol: rest };
   }
   let args = operands(rest);
-  return if (args.len() == 2) { caller_memory(name, args[0], args[1]) } else { empty(0) };
+  return if args.len() == 2 { caller_memory(name, args[0], args[1]) } else { empty(0) };
 }
 
 function caller_memory(name: string, source: string, destination: string): Op {
-  let kind = if (name == "cmpq" || name == "cmpl") { 39 } else { if (name == "subq" || name == "subl") { 40 } else { 0 } };
+  let kind = if name == "cmpq" || name == "cmpl" { 39 } else { if name == "subq" || name == "subl" { 40 } else { 0 } };
   let imm = large_literal(source);
   let addr = address(destination);
-  if (kind == 0 || imm == "" || addr.base < 0) {
+  if kind == 0 || imm == "" || addr.base < 0 {
     return empty(0);
   }
   return Op { ...empty(kind), width: width(name), immediate: util.digits_to_i32(imm), base: addr.base, index: addr.index, scale: addr.scale, offset: addr.offset };
@@ -563,54 +563,54 @@ function caller_memory(name: string, source: string, destination: string): Op {
 
 function string_decode(line: string): Op {
   let at = 0;
-  while (at < line.len() && line[at] != b' ' && line[at] != b'\t') {
+  while at < line.len() && line[at] != b' ' && line[at] != b'\t' {
     at += 1;
   }
-  if (at == line.len()) {
+  if at == line.len() {
     return empty(0);
   }
   let name = slice_unchecked(line, 0, at).to_owned();
   let args = operands(slice_unchecked(line, at + 1, line.len()).to_owned().trim());
-  return if (args.len() == 2) { string_operands(name, args[0], args[1]) } else { empty(0) };
+  return if args.len() == 2 { string_operands(name, args[0], args[1]) } else { empty(0) };
 }
 
 function byte_test(a: string, b: string): Op {
   let imm = large_literal(a);
   let reg = registers.reg(b, false, 8);
-  if (imm == "" || reg < 0) {
+  if imm == "" || reg < 0 {
     return empty(0);
   }
   let n = util.digits_to_i32(imm);
-  return if (n >= 0 && n <= 255) { Op { ...empty(26), width: 8, source: reg, immediate: n } } else { empty(0) };
+  return if n >= 0 && n <= 255 { Op { ...empty(26), width: 8, source: reg, immediate: n } } else { empty(0) };
 }
 
 function string_operands(name: string, a: string, b: string): Op {
-  if (name == "testb") {
+  if name == "testb" {
     return byte_test(a, b);
   }
   let w = width(name);
   let src = registers.reg(a, false, w);
   let dst = registers.reg(b, false, w);
-  if (name == "testq" && a == b && src >= 0) {
+  if name == "testq" && a == b && src >= 0 {
     return Op { ...empty(27), width: 64, source: src };
   }
-  if ((name == "cmpq" || name == "cmpl") && src >= 0 && dst >= 0) {
+  if (name == "cmpq" || name == "cmpl") && src >= 0 && dst >= 0 {
     return Op { ...empty(28), width: w, source: src, destination: dst };
   }
   return heap_operand(name, a, b);
 }
 
 function heap_operand(name: string, a: string, b: string): Op {
-  let symbol = if (a == "__fern_heap_base(%rip)") { "__fern_heap_base" } else { if (a == "__fern_heap_end(%rip)") { "__fern_heap_end" } else { "" } };
+  let symbol = if a == "__fern_heap_base(%rip)" { "__fern_heap_base" } else { if a == "__fern_heap_end(%rip)" { "__fern_heap_end" } else { "" } };
   let w = width(name);
   let reg = registers.reg(b, false, w);
-  if (symbol == "" || reg < 0 || w == 0) {
+  if symbol == "" || reg < 0 || w == 0 {
     return empty(0);
   }
-  if (name == "movq" || name == "movl") {
+  if name == "movq" || name == "movl" {
     return Op { ...empty(29), width: w, destination: reg, symbol: symbol };
   }
-  return if (name == "cmpq" || name == "cmpl") { Op { ...empty(30), width: w, source: reg, symbol: symbol } } else { empty(0) };
+  return if name == "cmpq" || name == "cmpl" { Op { ...empty(30), width: w, source: reg, symbol: symbol } } else { empty(0) };
 }
 
 function array_dependency(name: string): bool {
@@ -619,39 +619,39 @@ function array_dependency(name: string): bool {
 
 function array_decode(line: string): Op {
   let at = 0;
-  while (at < line.len() && line[at] != b' ' && line[at] != b'\t') {
+  while at < line.len() && line[at] != b' ' && line[at] != b'\t' {
     at += 1;
   }
-  if (at == line.len()) {
+  if at == line.len() {
     return empty(0);
   }
   let name = slice_unchecked(line, 0, at).to_owned();
   let rest = slice_unchecked(line, at + 1, line.len()).to_owned().trim();
-  if (name == "call" && array_dependency(rest)) {
+  if name == "call" && array_dependency(rest) {
     return Op { ...empty(25), symbol: rest };
   }
-  if (name == "incl" && rest == "__fern_rc_underflow(%rip)") {
+  if name == "incl" && rest == "__fern_rc_underflow(%rip)" {
     return Op { ...empty(24), width: 32, symbol: "__fern_rc_underflow" };
   }
   let args = operands(rest);
-  return if (args.len() == 2) { array_operands(name, args[0], args[1]) } else { empty(0) };
+  return if args.len() == 2 { array_operands(name, args[0], args[1]) } else { empty(0) };
 }
 
 function array_operands(name: string, a: string, b: string): Op {
-  if (name == "testl" && a == b && registers.reg(a, false, 32) >= 0) {
+  if name == "testl" && a == b && registers.reg(a, false, 32) >= 0 {
     return Op { ...empty(23), width: 32, source: registers.reg(a, false, 32) };
   }
-  if (name == "leaq" && a == "__fern_freelist(%rip)" && registers.reg(b, false, 64) >= 0) {
+  if name == "leaq" && a == "__fern_freelist(%rip)" && registers.reg(b, false, 64) >= 0 {
     return Op { ...empty(19), width: 64, destination: registers.reg(b, false, 64), symbol: "__fern_freelist" };
   }
   let store = immediate_store(name, a, b);
-  return if (store.kind > 0) { store } else { index_only_lea(name, a, b) };
+  return if store.kind > 0 { store } else { index_only_lea(name, a, b) };
 }
 
 function immediate_store(name: string, a: string, b: string): Op {
   let imm = large_literal(a);
   let addr = address(b);
-  if ((name == "movq" || name == "movl") && imm != "" && addr.base >= 0) {
+  if (name == "movq" || name == "movl") && imm != "" && addr.base >= 0 {
     return Op { ...empty(22), width: width(name), immediate: util.digits_to_i32(imm), base: addr.base, index: addr.index, scale: addr.scale, offset: addr.offset };
   }
   return empty(0);
@@ -665,11 +665,11 @@ function index_only_lea(name: string, a: string, b: string): Op {
   } else {
     return empty(0);
   }
-  if (name != "leaq" || dst < 0 || !a.ends_with(")")) {
+  if name != "leaq" || dst < 0 || !a.ends_with(")") {
     return empty(0);
   }
   let displacement = slice_unchecked(a, 0, at).to_owned();
-  if (displacement != "" && !util.is_decimal_i32(displacement)) {
+  if displacement != "" && !util.is_decimal_i32(displacement) {
     return empty(0);
   }
   let parts = slice_unchecked(a, at + 1, a.len() - 1).to_owned().split(",");
@@ -677,27 +677,27 @@ function index_only_lea(name: string, a: string, b: string): Op {
 }
 
 function index_only_parts(parts: string[], displacement: string, dst: i32): Op {
-  if (parts.len() != 3 || parts[0].trim() != "" || !valid_scale(parts[2].trim())) {
+  if parts.len() != 3 || parts[0].trim() != "" || !valid_scale(parts[2].trim()) {
     return empty(0);
   }
   let index = registers.reg(parts[1].trim(), false, 64);
-  if (index < 0 || index == 4) {
+  if index < 0 || index == 4 {
     return empty(0);
   }
-  return Op { ...empty(15), width: 64, destination: dst, index: index, scale: util.digits_to_i32(parts[2].trim()), offset: if (displacement == "") { 0 } else { util.digits_to_i32(displacement) } };
+  return Op { ...empty(15), width: 64, destination: dst, index: index, scale: util.digits_to_i32(parts[2].trim()), offset: if displacement == "" { 0 } else { util.digits_to_i32(displacement) } };
 }
 
 function large_decode(line: string): Op {
   let at = 0;
-  while (at < line.len() && line[at] != b' ' && line[at] != b'\t') {
+  while at < line.len() && line[at] != b' ' && line[at] != b'\t' {
     at += 1;
   }
-  if (at == line.len()) {
+  if at == line.len() {
     return empty(0);
   }
   let name = slice_unchecked(line, 0, at).to_owned();
   let args = operands(slice_unchecked(line, at + 1, line.len()).to_owned().trim());
-  if (args.len() != 2) {
+  if args.len() != 2 {
     return empty(0);
   }
   return large_operands(name, args[0], args[1]);
@@ -705,20 +705,20 @@ function large_decode(line: string): Op {
 
 function large_literal(s: string): string {
   let decimal = literal(s);
-  if (decimal != "") {
+  if decimal != "" {
     return decimal;
   }
-  if (s.len() < 4 || s.len() > 11 || !(s.starts_with("$0x") || s.starts_with("$0X"))) {
+  if s.len() < 4 || s.len() > 11 || !(s.starts_with("$0x") || s.starts_with("$0X")) {
     return "";
   }
   let n: i64 = 0;
   for i in 3..s.len() {
     let digit = util.hex_value(s[i]);
-    if (digit < 0) {
+    if digit < 0 {
       return "";
     }
     n = n * 16 + digit as i64;
-    if (n > 2147483647) {
+    if n > 2147483647 {
       return "";
     }
   }
@@ -727,35 +727,35 @@ function large_literal(s: string): string {
 
 function large_operands(name: string, a: string, b: string): Op {
   let imm = large_literal(a);
-  if (imm != "") {
+  if imm != "" {
     let shifted = immediate_shift(name, imm, b);
-    if (shifted.kind > 0) {
+    if shifted.kind > 0 {
       return shifted;
     }
     return decode_operands(name, ["$" + imm, b]);
   }
   let dst = registers.reg(b, false, 64);
-  if (name == "leaq" && a == "__fern_large_freelist(%rip)" && dst >= 0) {
+  if name == "leaq" && a == "__fern_large_freelist(%rip)" && dst >= 0 {
     return Op { ...empty(19), width: 64, destination: dst, symbol: "__fern_large_freelist" };
   }
   return indexed_movement(name, a, b);
 }
 
 function immediate_shift(name: string, imm: string, b: string): Op {
-  if (name != "shlq" && name != "shll" && name != "shrq" && name != "shrl") {
+  if name != "shlq" && name != "shll" && name != "shrq" && name != "shrl" {
     return empty(0);
   }
   let n = util.digits_to_i32(imm);
   let w = width(name);
   let dst = registers.reg(b, false, w);
-  if (n < 0 || n > 255 || dst < 0) {
+  if n < 0 || n > 255 || dst < 0 {
     return empty(0);
   }
-  return Op { ...empty(if (name.starts_with("shl")) { 20 } else { 21 }), width: w, destination: dst, immediate: n };
+  return Op { ...empty(if name.starts_with("shl") { 20 } else { 21 }), width: w, destination: dst, immediate: n };
 }
 
 function indexed_movement(name: string, a: string, b: string): Op {
-  if (name != "movq" && name != "movl") {
+  if name != "movq" && name != "movl" {
     return empty(0);
   }
   let w = width(name);
@@ -763,10 +763,10 @@ function indexed_movement(name: string, a: string, b: string): Op {
   let dst = registers.reg(b, false, w);
   let from = address(a);
   let to = address(b);
-  if (from.base >= 0 && from.index >= 0 && dst >= 0) {
+  if from.base >= 0 && from.index >= 0 && dst >= 0 {
     return Op { ...empty(3), width: w, destination: dst, base: from.base, index: from.index, scale: from.scale, offset: from.offset };
   }
-  if (src >= 0 && to.base >= 0 && to.index >= 0) {
+  if src >= 0 && to.base >= 0 && to.index >= 0 {
     return Op { ...empty(4), width: w, source: src, base: to.base, index: to.index, scale: to.scale, offset: to.offset };
   }
   return empty(0);
@@ -774,5 +774,5 @@ function indexed_movement(name: string, a: string, b: string): Op {
 
 pub function large_op(line: string, labels: names.Names): Op {
   let ordinary = decode(line, labels);
-  return if (ordinary.kind == 0) { large_decode(line) } else { ordinary };
+  return if ordinary.kind == 0 { large_decode(line) } else { ordinary };
 }

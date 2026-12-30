@@ -80,7 +80,7 @@ A Java `String` is a `CharSequence`, so the label and the text go to `ClipData.n
 <<write>>=
 function put(e: jni.Env, c: bindings.Classes, ctx: usize, label: string, text: string, secret: bool): Result[bool, jni.JavaError] {
   let clips = manager(e, c, ctx)?;
-  if (clips.is_null()) {
+  if clips.is_null() {
     return Ok(false);
   }
   let name = jni.new_string(e, label);
@@ -88,7 +88,7 @@ function put(e: jni.Env, c: bindings.Classes, ctx: usize, label: string, text: s
   let body = jni.new_string(e, text);
   jni.check(e)?;
   let clip = c.clip_data.new_plain_text(e, bindings.CharSequence { ref: name.ref }, bindings.CharSequence { ref: body.ref })?;
-  if (secret) {
+  if secret {
     let extras = c.persistable_bundle.new(e)?;
     c.base_bundle.put_boolean(e, extras.as_base_bundle(), SENSITIVE, true)?;
     let description = c.clip_data.get_description(e, clip)?;
@@ -100,7 +100,7 @@ function put(e: jni.Env, c: bindings.Classes, ctx: usize, label: string, text: s
 
 function write(ctx: usize, label: string, text: string, secret: bool): bool {
   let e = android.env(ctx);
-  if (!jni.push_local_frame(e, 32)) {
+  if !jni.push_local_frame(e, 32) {
     return false;
   }
   defer jni.pop_local_frame(e, 0 as usize);
@@ -124,11 +124,11 @@ pub function set_secret(ctx: usize, label: string, text: string): bool {
 }
 
 function remove(e: jni.Env, c: bindings.Classes, ctx: usize): Result[bool, jni.JavaError] {
-  if (!c.clipboard_manager.has_clear_primary_clip()) {
+  if !c.clipboard_manager.has_clear_primary_clip() {
     return Ok(false);
   }
   let clips = manager(e, c, ctx)?;
-  if (clips.is_null()) {
+  if clips.is_null() {
     return Ok(false);
   }
   c.clipboard_manager.clear_primary_clip(e, clips)?;
@@ -138,7 +138,7 @@ function remove(e: jni.Env, c: bindings.Classes, ctx: usize): Result[bool, jni.J
 // Removes the clip from the clipboard. It gives `false` before API level 28.
 pub function clear(ctx: usize): bool {
   let e = android.env(ctx);
-  if (!jni.push_local_frame(e, 32)) {
+  if !jni.push_local_frame(e, 32) {
     return false;
   }
   defer jni.pop_local_frame(e, 0 as usize);
@@ -158,11 +158,11 @@ pub function clear(ctx: usize): bool {
 <<read>>=
 function described(e: jni.Env, c: bindings.Classes, ctx: usize): Result[bool, jni.JavaError] {
   let clips = manager(e, c, ctx)?;
-  if (clips.is_null()) {
+  if clips.is_null() {
     return Ok(false);
   }
   let description = c.clipboard_manager.get_primary_clip_description(e, clips)?;
-  if (description.is_null()) {
+  if description.is_null() {
     return Ok(false);
   }
   return c.clip_description.has_mime_type(e, description, TEXT);
@@ -175,16 +175,16 @@ pub struct About { stamp: i64, secret: bool }
 
 function told(e: jni.Env, c: bindings.Classes, ctx: usize): Result[Option[About], jni.JavaError] {
   let clips = manager(e, c, ctx)?;
-  if (clips.is_null()) {
+  if clips.is_null() {
     return Ok(None);
   }
   let description = c.clipboard_manager.get_primary_clip_description(e, clips)?;
-  if (description.is_null() || !c.clip_description.has_mime_type(e, description, TEXT)?) {
+  if description.is_null() || !c.clip_description.has_mime_type(e, description, TEXT)? {
     return Ok(None);
   }
   let stamp = c.clip_description.get_timestamp(e, description)?;
   let extras = c.clip_description.get_extras(e, description)?;
-  if (extras.is_null()) {
+  if extras.is_null() {
     return Ok(Some(About { stamp: stamp, secret: false }));
   }
   return Ok(Some(About { stamp: stamp, secret: c.base_bundle.get_boolean(e, extras.as_base_bundle(), SENSITIVE)? }));
@@ -195,7 +195,7 @@ function told(e: jni.Env, c: bindings.Classes, ctx: usize): Result[Option[About]
 // the text.
 pub function about(ctx: usize): Option[About] {
   let e = android.env(ctx);
-  if (!jni.push_local_frame(e, 32)) {
+  if !jni.push_local_frame(e, 32) {
     return None;
   }
   defer jni.pop_local_frame(e, 0 as usize);
@@ -209,7 +209,7 @@ pub function about(ctx: usize): Option[About] {
 // The clipboard holds a clip with text. The call does not read the text.
 pub function has_text(ctx: usize): bool {
   let e = android.env(ctx);
-  if (!jni.push_local_frame(e, 32)) {
+  if !jni.push_local_frame(e, 32) {
     return false;
   }
   defer jni.pop_local_frame(e, 0 as usize);
@@ -222,16 +222,16 @@ pub function has_text(ctx: usize): bool {
 
 function first(e: jni.Env, c: bindings.Classes, ctx: usize): Result[Option[string], jni.JavaError] {
   let clips = manager(e, c, ctx)?;
-  if (clips.is_null()) {
+  if clips.is_null() {
     return Ok(None);
   }
   let clip = c.clipboard_manager.get_primary_clip(e, clips)?;
-  if (clip.is_null() || c.clip_data.get_item_count(e, clip)? == 0) {
+  if clip.is_null() || c.clip_data.get_item_count(e, clip)? == 0 {
     return Ok(None);
   }
   let item = c.clip_data.get_item_at(e, clip, 0)?;
   let chars = c.clip_data_item.coerce_to_text(e, item, context(ctx))?;
-  if (chars.is_null()) {
+  if chars.is_null() {
     return Ok(None);
   }
   return Ok(Some(c.char_sequence.to_string(e, chars)?));
@@ -241,7 +241,7 @@ function first(e: jni.Env, c: bindings.Classes, ctx: usize): Result[Option[strin
 // clipboard is empty, and when Android does not let the app read it.
 pub function text(ctx: usize): Option[string] {
   let e = android.env(ctx);
-  if (!jni.push_local_frame(e, 32)) {
+  if !jni.push_local_frame(e, 32) {
     return None;
   }
   defer jni.pop_local_frame(e, 0 as usize);

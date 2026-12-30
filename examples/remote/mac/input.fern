@@ -70,18 +70,18 @@ pub function pointer_x(): f64 {
 }
 
 function post(event: usize): () {
-  if (event != 0 as usize) {
+  if event != 0 as usize {
     cg_post(HID_TAP, event);
     cf_release(event);
   }
 }
 
 function pointer(format: frame.Format, down: i32, p: protocol.PointerInfo): () {
-  if (p.kind == protocol.POINTER_SCROLL) {
+  if p.kind == protocol.POINTER_SCROLL {
     post(cg_scroll_event(0 as usize, PIXELS, 2u32, p.dy, p.dx, 0));
     return;
   }
-  let button = if (p.kind == protocol.POINTER_MOVE) { keys.held(down) } else { p.button };
+  let button = if p.kind == protocol.POINTER_MOVE { keys.held(down) } else { p.button };
   post(cg_mouse_event(0 as usize, keys.pointer_type(p, down) as u32, keys.point(format, p.x, true), keys.point(format, p.y, false), button as u32));
 }
 
@@ -89,8 +89,8 @@ function key(k: protocol.KeyInfo): () {
   let Some(code) = keys.key_code(k.usage) else {
     return;
   };
-  let event = cg_key_event(0 as usize, code as u16, if (k.down) { 1u8 } else { 0u8 });
-  if (event != 0 as usize) {
+  let event = cg_key_event(0 as usize, code as u16, if k.down { 1u8 } else { 0u8 });
+  if event != 0 as usize {
     cg_set_flags(event, keys.flags(k.modifiers));
   }
   post(event);
@@ -100,7 +100,7 @@ function key(k: protocol.KeyInfo): () {
 function type_units(at: usize, count: i32): () {
   for down in [1u8, 0u8] {
     let event = cg_key_event(0 as usize, 0u16, down);
-    if (event != 0 as usize) {
+    if event != 0 as usize {
       cg_set_text(event, count as u64, at);
     }
     post(event);
@@ -109,7 +109,7 @@ function type_units(at: usize, count: i32): () {
 
 function text(points: [u32]): () {
   let units = keys.utf16(points);
-  if (units.len() == 0) {
+  if units.len() == 0 {
     return;
   }
   unsafe {
@@ -120,8 +120,8 @@ function text(points: [u32]): () {
       __store_u8(at + (2 * n + 1) as usize, (units[n] >> 8u16) as u8);
     }
     let sent = 0;
-    while (sent < units.len()) {
-      let count = if (units.len() - sent < TEXT_UNITS) { units.len() - sent } else { TEXT_UNITS };
+    while sent < units.len() {
+      let count = if units.len() - sent < TEXT_UNITS { units.len() - sent } else { TEXT_UNITS };
       type_units(at + (2 * sent) as usize, count);
       sent += count;
     }
@@ -133,7 +133,7 @@ function text(points: [u32]): () {
 // display in points. `down` has one bit for each pointer button that is
 // down before the event, and the result has the bits after it.
 pub function give(format: frame.Format, down: i32, input: host.Input): i32 {
-  match (input) {
+  match input {
     host.Pointer(p) => {
       pointer(format, down, p);
       return keys.after(p, down);

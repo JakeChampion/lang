@@ -72,7 +72,7 @@ function live_swarms(state: State, now: i64): Swarm[] {
 
 function find_swarm(state: State, hash: string): Option[Swarm] {
   for swarm in live_swarms(state, clock.monotonic_nanos()) {
-    if (swarm.hash == hash) {
+    if swarm.hash == hash {
       return Some(swarm);
     }
   }
@@ -85,11 +85,11 @@ function store_swarm(state: State, swarm: Swarm): () {
 }
 
 function is_hash(text: string): bool {
-  if (text.len() != 40) {
+  if text.len() != 40 {
     return false;
   }
   for c in text.bytes() {
-    if (!(c >= b'0' && c <= b'9' || c >= b'a' && c <= b'f')) {
+    if !(c >= b'0' && c <= b'9' || c >= b'a' && c <= b'f') {
       return false;
     }
   }
@@ -98,13 +98,13 @@ function is_hash(text: string): bool {
 
 pub function register(state: State, req: HttpRequest): Result[HttpResponse, http.HttpError] {
   let offer = http.body_json[Offer](req).map_err((e: http.BodyError): http.HttpError => http.fail(400, "Send info_hash, name, and length as JSON."))?;
-  if (!is_hash(offer.info_hash)) {
+  if !is_hash(offer.info_hash) {
     return Err(http.fail(400, "The info hash must be 40 lowercase hexadecimal digits."));
   }
-  if (offer.length <= 0 || offer.length > MAX_BYTES) {
+  if offer.length <= 0 || offer.length > MAX_BYTES {
     return Err(http.fail(413, "The showcase tracker takes files of 64 MiB or less."));
   }
-  if (offer.name.len() == 0 || offer.name.len() > 200) {
+  if offer.name.len() == 0 || offer.name.len() > 200 {
     return Err(http.fail(400, "The file name must have 1 to 200 bytes."));
   }
   let now = clock.monotonic_nanos();
@@ -113,7 +113,7 @@ pub function register(state: State, req: HttpRequest): Result[HttpResponse, http
   if let Some(existing) = find_swarm(state, offer.info_hash) {
     swarm = existing;
   } else {
-    if (swarms.len() >= MAX_SWARMS) {
+    if swarms.len() >= MAX_SWARMS {
       return Err(http.fail(503, "The tracker holds its maximum of swarms. Try again later."));
     }
     store_swarm(state, swarm);
@@ -134,19 +134,19 @@ function latin1(s: string): u8[] {
   let b = s.bytes();
   let out: u8[] = [];
   let i = 0;
-  while (i < b.len()) {
+  while i < b.len() {
     let c = b[i];
-    if (c < 128) {
+    if c < 128 {
       out = out.append(c);
       i += 1;
-    } else if ((c == 194 as u8 || c == 195 as u8) && i + 1 < b.len()) {
+    } else if (c == 194 as u8 || c == 195 as u8) && i + 1 < b.len() {
       out = out.append(((c & 31) << 6 | b[i + 1] & 63) as u8);
       i += 2;
     } else {
       return [];
     }
   }
-  if (out.len() != 20) {
+  if out.len() != 20 {
     return [];
   }
   return out;
@@ -157,7 +157,7 @@ function binary_id(value: Option[string]): string {
     return "";
   };
   let raw = latin1(s);
-  if (raw.len() == 0) {
+  if raw.len() == 0 {
     return "";
   }
   return hex.encode(raw);
@@ -183,7 +183,7 @@ function failure(text: json.JsonValue, reason: string): string {
 }
 
 function deliver(state: State, conn: string, message: string): () {
-  let peers = state.peers.get() |> array.map((peer: Peer): Peer => if (peer.conn == conn && peer.outbox.len() < 64) { Peer { ...peer, outbox: peer.outbox.append(message) } } else { peer });
+  let peers = state.peers.get() |> array.map((peer: Peer): Peer => if peer.conn == conn && peer.outbox.len() < 64 { Peer { ...peer, outbox: peer.outbox.append(message) } } else { peer });
   state.peers.set(peers);
   live.notify(state.live, conn, "");
 }
@@ -193,7 +193,7 @@ function take(state: State, conn: string): string[] {
   let queued: string[] = [];
   let peers: Peer[] = [];
   for peer in state.peers.get() {
-    if (peer.conn == conn) {
+    if peer.conn == conn {
       queued = peer.outbox;
       peers = peers.append(Peer { ...peer, outbox: [] as string[] });
     } else {
@@ -207,15 +207,15 @@ function take(state: State, conn: string): string[] {
 function join(state: State, conn: string, id: string, swarm: Swarm): bool {
   let outbox: string[] = [];
   for peer in state.peers.get() {
-    if (peer.conn == conn) {
-      if (peer.hash != swarm.hash) {
+    if peer.conn == conn {
+      if peer.hash != swarm.hash {
         leave(state, conn);
       }
       outbox = peer.outbox;
     }
   }
-  if (!array.any(swarm.peers, (p: string): bool => p == conn)) {
-    if (swarm.peers.len() >= MAX_PEERS) {
+  if !array.any(swarm.peers, (p: string): bool => p == conn) {
+    if swarm.peers.len() >= MAX_PEERS {
       return false;
     }
     store_swarm(state, Swarm { ...swarm, peers: swarm.peers.append(conn) });
@@ -232,7 +232,7 @@ pub function leave(state: State, conn: string): () {
 
 function peer_of(state: State, hash: string, id: string): Option[Peer] {
   for peer in state.peers.get() {
-    if (peer.hash == hash && peer.id == id) {
+    if peer.hash == hash && peer.id == id {
       return Some(peer);
     }
   }
@@ -243,18 +243,18 @@ function announce(state: State, conn: string, msg: json.JsonValue): string {
   let hash_text = json.get[json.JsonValue](msg, "info_hash").unwrap_or(json.JNull);
   let hash = binary_id(json.get[string](msg, "info_hash"));
   let id = binary_id(json.get[string](msg, "peer_id"));
-  if (hash.len() == 0 || id.len() == 0) {
+  if hash.len() == 0 || id.len() == 0 {
     return failure(hash_text, "info_hash and peer_id must each be 20 bytes");
   }
   let Some(swarm) = find_swarm(state, hash) else {
     return failure(hash_text, "this tracker serves only torrents that the Fern showcase registered in the last hour");
   };
   let peer_text = json.get[json.JsonValue](msg, "peer_id").unwrap_or(json.JNull);
-  if (json.get[string](msg, "event").unwrap_or("") == "stopped") {
+  if json.get[string](msg, "event").unwrap_or("") == "stopped" {
     leave(state, conn);
     return "";
   }
-  if (!join(state, conn, id, swarm)) {
+  if !join(state, conn, id, swarm) {
     return failure(hash_text, "this swarm already has 12 peers");
   }
   if let Some(answer) = json.get[json.JsonValue](msg, "answer") {
@@ -268,7 +268,7 @@ function announce(state: State, conn: string, msg: json.JsonValue): string {
   let offers = json.get_array(msg, "offers").unwrap_or([]);
   let k = 0;
   for other in current.peers {
-    if (other != conn && k < offers.len() && k < 10) {
+    if other != conn && k < offers.len() && k < 10 {
       deliver(state, other, reply([("action", json.JString("announce")), ("info_hash", hash_text), ("peer_id", peer_text), ("offer", json.get[json.JsonValue](offers[k], "offer").unwrap_or(json.JNull)), ("offer_id", json.get[json.JsonValue](offers[k], "offer_id").unwrap_or(json.JNull))]));
       k += 1;
     }
@@ -296,15 +296,15 @@ pub function socket(state: State, req: HttpRequest): Result[HttpResponse, dyn ht
   let handlers = websocket.Handlers {
     open: (connection: websocket.Conn): () => {},
     message: (connection: websocket.Conn, message: websocket.Message): () => {
-      match (message) {
+      match message {
         Text(text) => {
           let Ok(msg) = json.parse(text) else {
             connection.close(1008, "send JSON");
             return;
           };
           let action = json.get[string](msg, "action").unwrap_or("");
-          let answer = match (action) { "announce" => announce(state, conn, msg), "scrape" => scrape(state, msg), _ => "" };
-          if (answer.len() > 0) {
+          let answer = match action { "announce" => announce(state, conn, msg), "scrape" => scrape(state, msg), _ => "" };
+          if answer.len() > 0 {
             let sent = connection.send_text(answer);
           }
         },
@@ -321,8 +321,8 @@ pub function socket(state: State, req: HttpRequest): Result[HttpResponse, dyn ht
     },
   };
   let options = websocket.Options { ...websocket.options(), max_message: 65536, backpressure: 65536, max_backpressure: 262144 };
-  match (websocket.accept_with_push(req, options, handlers, (connection: websocket.Conn): () => {
-    while (live.wait(subscription)) {
+  match websocket.accept_with_push(req, options, handlers, (connection: websocket.Conn): () => {
+    while live.wait(subscription) {
       for message in take(state, conn) {
         let sent = connection.send_text(message);
       }
@@ -331,7 +331,7 @@ pub function socket(state: State, req: HttpRequest): Result[HttpResponse, dyn ht
       }
     }
     live.dispose(subscription);
-  })) {
+  }) {
     Ok(response) => {
       return Ok(response);
     },

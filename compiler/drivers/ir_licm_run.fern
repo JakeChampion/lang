@@ -7,7 +7,7 @@ import "../util";
 function render(ops: ir.Op[]): string {
   let s = "";
   for i in 0..ops.len() {
-    if (i > 0) {
+    if i > 0 {
       s += " ; ";
     }
     s += ir.render_op(ops[i]);
@@ -64,7 +64,7 @@ function same(a: ir.OptimizedOps, b: ir.OptimizedOps): bool {
 
 function stack_neutral(ops: ir.Op[]): i32 {
   let r = irverifystack.verify_stack_fn("f", ops, irverifystack.stack_table(ir.pops_by_kind()), irverifyclass.no_frame());
-  if (r.bail.len() > 0 || r.problems.len() > 0) {
+  if r.bail.len() > 0 || r.problems.len() > 0 {
     return 0;
   }
   return 1;
@@ -169,14 +169,14 @@ function main(): i32 {
 
   write(out);
   let again = ir.optimize_ops(opt.ops, 1, opt.n_locals);
-  if (!same(opt, again)) {
+  if !same(opt, again) {
     return 1;
   }
   return 0;
 }
 
 function bool_i32(b: bool): i32 {
-  if (b) {
+  if b {
     return 1;
   }
   return 0;

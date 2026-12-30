@@ -25,7 +25,7 @@ function sort_numeric(lines: string[]): string[] {
     let kv = keys[a];
     let lv = lines[a];
     let b = a - 1;
-    while (b >= 0 && keys[b] > kv) {
+    while b >= 0 && keys[b] > kv {
       keys = keys.with(b + 1, keys[b]);
       lines = lines.with(b + 1, lines[b]);
       b -= 1;
@@ -42,7 +42,7 @@ function main(): i32 {
   let inputs: string[] = [];
 
   for a in array.drop(argv, 1) {
-    match (a) {
+    match a {
       "-r" => {
         o = Opts { ...o, reverse: true };
       },
@@ -60,7 +60,7 @@ function main(): i32 {
       }
     }
   }
-  if (inputs.len() == 0) {
+  if inputs.len() == 0 {
     inputs = inputs.append("-");
   }
 
@@ -71,16 +71,16 @@ function main(): i32 {
     }
   }
 
-  let sorted = if (o.numeric) { sort_numeric(lines) } else if (o.fold) { cmp.sort_by(lines, fold_order) } else { cmp.sort(lines) };
+  let sorted = if o.numeric { sort_numeric(lines) } else if o.fold { cmp.sort_by(lines, fold_order) } else { cmp.sort(lines) };
 
-  if (o.reverse) {
+  if o.reverse {
     sorted = sorted.reverse();
   }
 
   let prev = "";
   let have_prev = false;
   for line in sorted {
-    if (o.uniq && have_prev && line == prev) {
+    if o.uniq && have_prev && line == prev {
       continue;
     }
     print(line);

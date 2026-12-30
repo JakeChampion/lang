@@ -13,7 +13,7 @@ const MAX_UNPACKED: i32 = 536870912;
 
 pub function unpack_into(dir: string, raw: u8[]): string {
   let tar: u8[] = [];
-  match (deflate.gunzip(raw, MAX_UNPACKED)) {
+  match deflate.gunzip(raw, MAX_UNPACKED) {
     Ok(b) => {
       tar = b;
     },
@@ -28,10 +28,10 @@ pub function unpack_into(dir: string, raw: u8[]): string {
   }
   let tmp = parent + "/.unpack-" + suffix;
   let err = write_entries(tmp, tar);
-  if (err.len() == 0) {
+  if err.len() == 0 {
     err = install(tmp, dir);
   }
-  match (remove_dir_all(tmp)) {
+  match remove_dir_all(tmp) {
     Ok(_) => {},
     Err(_) => {}
   }
@@ -40,20 +40,20 @@ pub function unpack_into(dir: string, raw: u8[]): string {
 
 function install(tmp: string, dir: string): string {
   let src = tmp;
-  match (read_dir(tmp)) {
+  match read_dir(tmp) {
     Ok(names) => {
-      if (names.len() == 1 && util.is_dir(tmp + "/" + names[0])) {
+      if names.len() == 1 && util.is_dir(tmp + "/" + names[0]) {
         src = tmp + "/" + names[0];
       }
     },
     Err(_) => {}
   }
-  match (rename(src, dir)) {
+  match rename(src, dir) {
     Ok(_) => {
       return "";
     },
     Err(e) => {
-      if (util.is_dir(dir)) {
+      if util.is_dir(dir) {
         return "";
       }
       return "cannot install " + dir + ": " + e.message();
@@ -64,7 +64,7 @@ function install(tmp: string, dir: string): string {
 struct Entry { name: string, kind: u8, at: i32, size: i32 }
 
 function write_entries(tmp: string, t: u8[]): string {
-  match (create_dir_all(tmp)) {
+  match create_dir_all(tmp) {
     Ok(_) => {},
     Err(e) => {
       return "cannot create " + tmp + ": " + e.message();
@@ -72,21 +72,21 @@ function write_entries(tmp: string, t: u8[]): string {
   }
   let next_name = "";
   let off = 0;
-  while (off + 512 <= t.len() && t[off] != 0) {
+  while off + 512 <= t.len() && t[off] != 0 {
     let Some(e) = header(t, off) else {
       return "reading tar: truncated archive";
     };
     off = e.at + (e.size + 511) / 512 * 512;
-    if (names_next_entry(e.kind)) {
+    if names_next_entry(e.kind) {
       next_name = names_next(t, e);
       continue;
     }
-    if (next_name.len() > 0) {
+    if next_name.len() > 0 {
       e = Entry { ...e, name: next_name };
       next_name = "";
     }
     let err = write_entry(tmp, t, e);
-    if (err.len() > 0) {
+    if err.len() > 0 {
       return err;
     }
   }
@@ -98,10 +98,10 @@ function names_next_entry(kind: u8): bool {
 }
 
 function names_next(t: u8[], e: Entry): string {
-  if (e.kind == b'x') {
+  if e.kind == b'x' {
     return pax_path(t, e.at, e.size);
   }
-  if (e.kind == b'L') {
+  if e.kind == b'L' {
     return c_string(t, e.at, e.size);
   }
   return "";
@@ -109,24 +109,24 @@ function names_next(t: u8[], e: Entry): string {
 
 function write_entry(tmp: string, t: u8[], e: Entry): string {
   let name = clean(e.name);
-  if (name == ".") {
+  if name == "." {
     return "";
   }
-  if (escapes(name)) {
+  if escapes(name) {
     return "archive entry " + util.quoted(e.name) + " escapes the package directory";
   }
   let dst = tmp + "/" + name;
-  if (e.kind == b'5') {
+  if e.kind == b'5' {
     return made(create_dir_all(dst), dst);
   }
-  if (e.kind != b'0' && e.kind != 0) {
+  if e.kind != b'0' && e.kind != 0 {
     return "archive entry " + util.quoted(e.name) + " has unsupported type " + util.i32_to_string(e.kind as i32) + " (only files and directories)";
   }
   let err = made(create_dir_all(util.dir_of(dst)), util.dir_of(dst));
-  if (err.len() > 0) {
+  if err.len() > 0 {
     return err;
   }
-  match (write_file_bytes(dst, bytes(t, e.at, e.at + e.size))) {
+  match write_file_bytes(dst, bytes(t, e.at, e.at + e.size)) {
     Ok(_) => {},
     Err(we) => {
       return "cannot write " + dst + ": " + we.message();
@@ -140,7 +140,7 @@ function escapes(name: string): bool {
 }
 
 function made(r: Result[(), IoError], path: string): string {
-  match (r) {
+  match r {
     Ok(_) => {
       return "";
     },
@@ -155,13 +155,13 @@ function header(t: u8[], off: i32): Option[Entry] {
     return None;
   };
   let at = off + 512;
-  if (size > t.len() - at) {
+  if size > t.len() - at {
     return None;
   }
   let name = c_string(t, off, 100);
-  if (c_string(t, off + 257, 5) == "ustar") {
+  if c_string(t, off + 257, 5) == "ustar" {
     let prefix = c_string(t, off + 345, 155);
-    if (prefix.len() > 0) {
+    if prefix.len() > 0 {
       name = prefix + "/" + name;
     }
   }
@@ -170,7 +170,7 @@ function header(t: u8[], off: i32): Option[Entry] {
 
 function c_string(t: u8[], at: i32, n: i32): string {
   let end = at;
-  while (end < at + n && t[end] != 0) {
+  while end < at + n && t[end] != 0 {
     end += 1;
   }
   unsafe {
@@ -190,12 +190,12 @@ function octal(t: u8[], at: i32, n: i32): Option[i32] {
   let v = 0;
   for i in at..at + n {
     let c = t[i];
-    if (c >= b'0' && c <= b'7') {
-      if (v > i32.MAX / 8) {
+    if c >= b'0' && c <= b'7' {
+      if v > i32.MAX / 8 {
         return None;
       }
       v = v * 8 + (c - b'0') as i32;
-    } else if (c != b' ' && c != 0) {
+    } else if c != b' ' && c != 0 {
       return None;
     }
   }
@@ -204,22 +204,22 @@ function octal(t: u8[], at: i32, n: i32): Option[i32] {
 
 function pax_path(t: u8[], at: i32, size: i32): string {
   let i = at;
-  while (i < at + size) {
+  while i < at + size {
     let sp = i;
-    while (sp < at + size && t[sp] != b' ') {
+    while sp < at + size && t[sp] != b' ' {
       sp += 1;
     }
     let Some(len) = decimal(t, i, sp) else {
       return "";
     };
-    if (len <= 0 || len > at + size - i) {
+    if len <= 0 || len > at + size - i {
       return "";
     }
     let rec = "";
     unsafe {
       rec = string_from_bytes_unchecked(bytes(t, sp + 1, i + len - 1));
     }
-    if (rec.starts_with("path=")) {
+    if rec.starts_with("path=") {
       return slice_unchecked(rec, 5, rec.len()).to_owned();
     }
     i += len;
@@ -230,11 +230,11 @@ function pax_path(t: u8[], at: i32, size: i32): string {
 function decimal(t: u8[], from: i32, to: i32): Option[i32] {
   let v = 0;
   for i in from..to {
-    if (t[i] < b'0' || t[i] > b'9') {
+    if t[i] < b'0' || t[i] > b'9' {
       return None;
     }
     let digit = (t[i] - b'0') as i32;
-    if (v > (i32.MAX - digit) / 10) {
+    if v > (i32.MAX - digit) / 10 {
       return None;
     }
     v = v * 10 + digit;
@@ -245,18 +245,18 @@ function decimal(t: u8[], from: i32, to: i32): Option[i32] {
 function clean(p: string): string {
   let segs: string[] = [];
   let lead = "";
-  if (p.len() > 0 && p[0] == b'/') {
+  if p.len() > 0 && p[0] == b'/' {
     lead = "/";
   }
   for seg in split(p) {
-    if (seg == ".." && segs.len() > 0 && segs[segs.len() - 1] != "..") {
+    if seg == ".." && segs.len() > 0 && segs[segs.len() - 1] != ".." {
       segs = drop_last(segs);
-    } else if (seg.len() > 0 && seg != ".") {
+    } else if seg.len() > 0 && seg != "." {
       segs = segs.append(seg);
     }
   }
   let out = lead + segs.join("/");
-  if (out.len() == 0) {
+  if out.len() == 0 {
     return ".";
   }
   return out;
@@ -266,7 +266,7 @@ function split(p: string): string[] {
   let out: string[] = [];
   let start = 0;
   for i in 0..=p.len() {
-    if (i == p.len() || p[i] == b'/') {
+    if i == p.len() || p[i] == b'/' {
       out = out.append(slice_unchecked(p, start, i).to_owned());
       start = i + 1;
     }
@@ -277,7 +277,7 @@ function split(p: string): string[] {
 function drop_last(xs: string[]): string[] {
   let out: string[] = [];
   let i = 0;
-  while (i + 1 < xs.len()) {
+  while i + 1 < xs.len() {
     out = out.append(xs[i]);
     i += 1;
   }

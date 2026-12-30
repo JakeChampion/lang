@@ -43,7 +43,7 @@ function layer(t: safetensors.Tensors, name: string, from: i32): Option[Layer] {
   for k in 0..b.count() {
     bias = bias.append(b.at(k));
   }
-  if (w.shape.len() != 2 || w.shape[0] != bias.len() || w.shape[1] != from) {
+  if w.shape.len() != 2 || w.shape[0] != bias.len() || w.shape[1] != from {
     return None;
   }
   return Some(Layer { w: w, bias: bias });
@@ -59,14 +59,14 @@ pub function net(bytes: [u8]): Option[Net] {
   };
   let width = first.bias.len();
   let inner: Layer[] = [];
-  while (true) {
+  while true {
     let Some(a) = layer(t, "wide." + (inner.len() / 2).to_string(), (2 * SIDE + 1) * width) else {
       break;
     };
     let Some(b) = layer(t, "flat." + (inner.len() / 2).to_string(), width) else {
       return None;
     };
-    if (a.bias.len() != width || b.bias.len() != width) {
+    if a.bias.len() != width || b.bias.len() != width {
       return None;
     }
     inner = inner.append(a).append(b);
@@ -74,7 +74,7 @@ pub function net(bytes: [u8]): Option[Net] {
   let Some(last) = layer(t, "last", width) else {
     return None;
   };
-  if (last.bias.len() != SIGNS) {
+  if last.bias.len() != SIGNS {
     return None;
   }
   return Some(Net { first: first, inner: inner, last: last });
@@ -110,14 +110,14 @@ function places(points: Point[], q: Point, key_w: f32, row_h: f32, count: i32): 
   let at = 1;
   for k in 0..count {
     let want = total * (k as f32) / ((count - 1) as f32);
-    while (at < points.len() - 1 && gone + distance(points[at - 1], points[at]) < want) {
+    while at < points.len() - 1 && gone + distance(points[at - 1], points[at]) < want {
       gone += distance(points[at - 1], points[at]);
       at += 1;
     }
-    let a = points[at.min(points.len() - 1) - (if (points.len() > 1) { 1 } else { 0 })];
+    let a = points[at.min(points.len() - 1) - (if points.len() > 1 { 1 } else { 0 })];
     let b = points[at.min(points.len() - 1)];
     let d = distance(a, b);
-    let t = if (d > 0.0f32) { ((want - gone) / d).min(1.0f32) } else { 0.0f32 };
+    let t = if d > 0.0f32 { ((want - gone) / d).min(1.0f32) } else { 0.0f32 };
     let ms = (a.ms - points[0].ms) as f32 + (b.ms - a.ms) as f32 * t;
     out = out.append(Place { x: (a.x + (b.x - a.x) * t - q.x) / key_w + 0.5f32, y: (a.y + (b.y - a.y) * t - q.y) / row_h + 0.5f32, s: ms / 1000.0f32 });
   }
@@ -166,7 +166,7 @@ function wide(x: f32[], width: i32): f32[] {
     for side in 0 - SIDE..SIDE + 1 {
       let row = t + side;
       for k in 0..width {
-        out = out.append(if (row < 0 || row >= STEPS) { 0.0f32 } else { x[row * width + k] });
+        out = out.append(if row < 0 || row >= STEPS { 0.0f32 } else { x[row * width + k] });
       }
     }
   }
@@ -182,7 +182,7 @@ const A: i32 = 0;
 // `centres` has the middle of the key of each letter from a to z.
 pub function read(n: Net, points: Point[], centres: Point[], key_w: f32): f32[] {
   let row_h = centres[A].y - centres[Q].y;
-  if (points.len() == 0 || key_w <= 0.0f32 || row_h <= 0.0f32) {
+  if points.len() == 0 || key_w <= 0.0f32 || row_h <= 0.0f32 {
     return [];
   }
   let path = places(points, centres[Q], key_w, row_h, 2 * STEPS);
@@ -227,14 +227,14 @@ pub function slots(l: language.Language, plain: bool): Slots {
     for k in 0..letters.len() {
       let slot = known[k.min(known.len() - 1)][0] as i32 - 97;
       let b = letters[k].as_bytes();
-      if (b.len() == 1) {
+      if b.len() == 1 {
         ascii = ascii.with(b[0] as i32 - 97, slot);
       } else {
         accents = accents.append((b[0] as i32 << 8 | b[1] as i32, slot));
       }
     }
   }
-  if (plain) {
+  if plain {
     accents = [];
   }
   for (base, accent) in l.slips {
@@ -244,7 +244,7 @@ pub function slots(l: language.Language, plain: bool): Slots {
     for (have, _) in accents {
       known = known || have == code;
     }
-    if (!known) {
+    if !known {
       accents = accents.append((code, ascii[base[0] as i32 - 97]));
     }
   }
@@ -258,17 +258,17 @@ pub function (s: Slots) signs(key: string): i32[] {
   let b = key.as_bytes();
   for k in 0..b.len() {
     let at = -1;
-    if (b[k] >= 97u8 && b[k] <= 122u8) {
+    if b[k] >= 97u8 && b[k] <= 122u8 {
       at = s.ascii[b[k] as i32 - 97];
-    } else if (b[k] >= 192u8 && k + 1 < b.len()) {
+    } else if b[k] >= 192u8 && k + 1 < b.len() {
       let code = b[k] as i32 << 8 | b[k + 1] as i32;
       for (have, slot) in s.accents {
-        if (have == code) {
+        if have == code {
           at = slot;
         }
       }
     }
-    if (at >= 0 && (out.len() == 0 || out[out.len() - 1] != at)) {
+    if at >= 0 && (out.len() == 0 || out[out.len() - 1] != at) {
       out = out.append(at);
     }
   }
@@ -283,7 +283,7 @@ pub const NEVER: f32 = 1000.0f32;
 // letters in sequence, with parts for no letter between them.
 pub function bits(p: f32[], word: i32[]): f32 {
   let n = word.len();
-  if (n == 0 || n > STEPS || p.len() < STEPS * SIGNS) {
+  if n == 0 || n > STEPS || p.len() < STEPS * SIGNS {
     return NEVER;
   }
   // The last part had letter k, or no letter after the letter before k.
@@ -308,5 +308,5 @@ pub function bits(p: f32[], word: i32[]): f32 {
     off = off.with(0, off[0] * none);
   }
   let sum = on[n - 1] + off[n];
-  return if (sum <= 0.0f32) { NEVER } else { 0.0f32 - sum.log2() };
+  return if sum <= 0.0f32 { NEVER } else { 0.0f32 - sum.log2() };
 }

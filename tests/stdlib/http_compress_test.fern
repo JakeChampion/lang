@@ -10,7 +10,7 @@ import "std/utf8";
 function req(fields: string[]): HttpRequest {
   let r = http.request("GET", "/doc");
   let i = 0;
-  while (i + 1 < fields.len()) {
+  while i + 1 < fields.len() {
     r = HttpRequest { ...r, headers: r.headers.append(fields[i], fields[i + 1]) };
     i += 2;
   }
@@ -26,7 +26,7 @@ function html(): HttpResponse {
 }
 
 function field(r: HttpResponse, name: string): string {
-  match (r.headers.get(name)) {
+  match r.headers.get(name) {
     Some(v) => {
       return v;
     },
@@ -39,8 +39,8 @@ function field(r: HttpResponse, name: string): string {
 
 function summary(r: HttpResponse): string {
   let body = r.body_bytes();
-  if (field(r, "Content-Encoding") == "gzip") {
-    match (deflate.gunzip(body, 1048576)) {
+  if field(r, "Content-Encoding") == "gzip" {
+    match deflate.gunzip(body, 1048576) {
       Ok(out) => {
         body = out;
       },
@@ -49,8 +49,8 @@ function summary(r: HttpResponse): string {
       }
     }
   }
-  if (field(r, "Content-Encoding") == "zstd") {
-    match (zstd.decompress(body, 1048576)) {
+  if field(r, "Content-Encoding") == "zstd" {
+    match zstd.decompress(body, 1048576) {
       Ok(out) => {
         body = out;
       },
@@ -59,8 +59,8 @@ function summary(r: HttpResponse): string {
       }
     }
   }
-  if (field(r, "Content-Encoding") == "br") {
-    match (brotli.decompress(body, 1048576)) {
+  if field(r, "Content-Encoding") == "br" {
+    match brotli.decompress(body, 1048576) {
       Ok(out) => {
         body = out;
       },
@@ -71,7 +71,7 @@ function summary(r: HttpResponse): string {
   }
   let text = utf8.from_bytes_lossy(body);
   let read = body.len().to_string();
-  if (text == page()) {
+  if text == page() {
     read = "same";
   }
   return field(r, "Content-Encoding") + " " + field(r, "Vary") + " " + read;
@@ -148,7 +148,7 @@ function test_left_alone(): test.TestOutcome {
 function test_incompressible(): test.TestOutcome {
   let noise: u8[] = [];
   let x = 7;
-  while (noise.len() < 4096) {
+  while noise.len() < 4096 {
     x = x * 1103515245 + 12345 & 2147483647;
     noise = noise.append((x >> 16 & 255) as u8);
   }

@@ -21,7 +21,7 @@ function checksum(values: f64[], count: i32): i64 {
 }
 
 function process(own g: dsp_core.Graph, input: f64[], block: i32, variant: string): dsp_core.Graph {
-  if (variant == "fip") {
+  if variant == "fip" {
     return dsp_fip.process(g, input, block);
   }
   return dsp_direct.process(g, input, block);
@@ -48,7 +48,7 @@ function run(variant: string, block: i32, blocks: i32, delay: i32, sharing: stri
   for i in 0..blocks {
     let observed = 0i64;
     let duration = 0i64;
-    if (sharing == "shared") {
+    if sharing == "shared" {
       let saved = snapshot(g);
       let t0 = clock.monotonic_nanos();
       g = process(g, input, block, variant);
@@ -61,19 +61,19 @@ function run(variant: string, block: i32, blocks: i32, delay: i32, sharing: stri
       duration = clock.monotonic_nanos() - t0;
     }
     samples = samples.with(i, duration);
-    if (observed != current || g.refused || g.output_count != block) {
+    if observed != current || g.refused || g.output_count != block {
       return 1;
     }
     current = checksum(g.output, g.output_count);
     checks = (checks + current) % 1000000007i64;
-    if (i == 0) {
+    if i == 0 {
       first_allocs = bench.allocs_after(mark);
     }
   }
   let elapsed = clock.monotonic_nanos() - started;
   let allocations = bench.allocs_after(mark);
   let fresh = bench.fresh_bytes_after(fresh_mark);
-  if (export_samples) {
+  if export_samples {
     for i in 0..blocks {
       print(f"sample,{i},{samples[i]}");
     }
@@ -90,7 +90,7 @@ function run(variant: string, block: i32, blocks: i32, delay: i32, sharing: stri
     + f",\"fresh_bytes\":{fresh},\"block_p50_ns\":{stats.p50_ns()}"
     + f",\"block_p95_ns\":{stats.p95_ns()},\"block_p99_ns\":{stats.p99_ns()}"
     + f",\"block_p999_ns\":{stats.p999_ns()},\"block_max_ns\":{stats.max_ns()}}}");
-  if (g.samples != block as i64 * (blocks as i64) || variant == "fip" && sharing == "unique" && allocations != 0i64) {
+  if g.samples != block as i64 * (blocks as i64) || variant == "fip" && sharing == "unique" && allocations != 0i64 {
     return 1;
   }
   return 0;
@@ -98,10 +98,10 @@ function run(variant: string, block: i32, blocks: i32, delay: i32, sharing: stri
 
 function main(): i32 {
   let argv = args();
-  if (argv.len() < 6 || argv.len() > 7) {
+  if argv.len() < 6 || argv.len() > 7 {
     return 2;
   }
-  if (argv[1] != "fip" && argv[1] != "direct") {
+  if argv[1] != "fip" && argv[1] != "direct" {
     return 2;
   }
   let Ok(block) = argv[2].parse[i32]() else {
@@ -113,14 +113,14 @@ function main(): i32 {
   let Ok(delay) = argv[4].parse[i32]() else {
     return 2;
   };
-  if (block < 1 || block > 4096 || blocks < 1 || blocks > 1000000 || delay < 1 || delay > 8192) {
+  if block < 1 || block > 4096 || blocks < 1 || blocks > 1000000 || delay < 1 || delay > 8192 {
     return 2;
   }
-  if (argv[5] != "unique" && argv[5] != "shared") {
+  if argv[5] != "unique" && argv[5] != "shared" {
     return 2;
   }
   let export_samples = argv.len() == 7;
-  if (export_samples && argv[6] != "samples") {
+  if export_samples && argv[6] != "samples" {
     return 2;
   }
   return run(argv[1], block, blocks, delay, argv[5], export_samples);

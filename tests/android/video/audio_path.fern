@@ -20,9 +20,9 @@ function fill(own state: State, seek: (i64) => Result[i64, IoError], read: (i32)
   let Some(stream) = source else {
     return State { ...rest, failed: true };
   };
-  let (next, event) = match (stream.step_with(seek, read)) { Ok(value) => value, Err(_) => { return State { ...rest, failed: true }; } };
+  let (next, event) = match stream.step_with(seek, read) { Ok(value) => value, Err(_) => { return State { ...rest, failed: true }; } };
   let kept = State { ...rest, source: Some(next) };
-  match (event) {
+  match event {
     audio_pcm.StreamPending => {
       return kept;
     },
@@ -30,7 +30,7 @@ function fill(own state: State, seek: (i64) => Result[i64, IoError], read: (i32)
       return State { ...kept, failed: kept.at != kept.total };
     },
     audio_pcm.StreamSamples(block) => {
-      if (block.samples.len() == 0 || block.samples.len() > 2048) {
+      if block.samples.len() == 0 || block.samples.len() > 2048 {
         return State { ...kept, failed: true };
       }
       return State { ...kept, samples: block.samples, base: kept.at, peak: kept.peak.max(block.samples.len()) };
@@ -42,7 +42,7 @@ function write(own state: State): State {
   let offset = state.at - state.base;
   let end = (offset + 2048).min(state.samples.len());
   let wrote = state.music.write(state.samples[offset:end], 0);
-  if (wrote < 0 || wrote > end - offset || wrote % 2 != 0) {
+  if wrote < 0 || wrote > end - offset || wrote % 2 != 0 {
     return State { ...state, failed: true };
   }
   return State { ...state, at: state.at + wrote };
@@ -51,36 +51,36 @@ function write(own state: State): State {
 function stream_write(own state: State): State {
   // A zero start time marks a stream before its first AAudio start request.
   let next = write(state);
-  if (next.failed || next.started_ns != 0i64) {
+  if next.failed || next.started_ns != 0i64 {
     return next;
   }
-  if (!next.music.start()) {
+  if !next.music.start() {
     return State { ...next, failed: true };
   }
   return State { ...next, started_ns: clock.monotonic_nanos() };
 }
 
 pub function pump(own state: State): State {
-  if (state.failed || state.paused_ns.is_some() || state.at == state.total) {
+  if state.failed || state.paused_ns.is_some() || state.at == state.total {
     return state;
   }
   return write(state);
 }
 
 pub function pump_with(own state: State, seek: (i64) => Result[i64, IoError], read: (i32) => Result[u8[], IoError]): State {
-  if (state.failed || state.paused_ns.is_some() || state.at == state.total) {
+  if state.failed || state.paused_ns.is_some() || state.at == state.total {
     return state;
   }
   for work in 0..8 {
-    if (state.at - state.base < state.samples.len()) {
+    if state.at - state.base < state.samples.len() {
       return stream_write(state);
     }
     state = fill(state, seek, read);
-    if (state.failed) {
+    if state.failed {
       return state;
     }
   }
-  if (state.at - state.base < state.samples.len()) {
+  if state.at - state.base < state.samples.len() {
     return stream_write(state);
   }
   return state;
@@ -94,11 +94,11 @@ function primed(own state: State, seek: (i64) => Result[i64, IoError], read: (i3
   let next = state;
   for work in 0..16384 {
     next = pump_with(next, seek, read);
-    if (next.failed) {
+    if next.failed {
       next.close();
       return Err(frame.Platform);
     }
-    if (next.samples.len() > 0) {
+    if next.samples.len() > 0 {
       return Ok(next);
     }
   }
@@ -109,7 +109,7 @@ function primed(own state: State, seek: (i64) => Result[i64, IoError], read: (i3
 function stream_state(own stream: audio_pcm.Stream, path: string, paused: Option[i64]): Result[State, frame.VideoError] {
   let total = stream.info().frames as i32 * 2;
   let first = stream.first;
-  let music = match (open_music()) {
+  let music = match open_music() {
     Ok(value) => value,
     Err(error) => { return Err(error); },
   };
@@ -135,7 +135,7 @@ function block_ok(block: pcm.Block): bool {
 
 function open_music(): Result[audio.Music, frame.VideoError] {
   let music = audio.music(48000, 2);
-  if (music.ptr == 0 as usize || music.rate != 48000 || music.channels != 2) {
+  if music.ptr == 0 as usize || music.rate != 48000 || music.channels != 2 {
     music.close();
     return Err(frame.Unsupported);
   }
@@ -143,16 +143,16 @@ function open_music(): Result[audio.Music, frame.VideoError] {
 }
 
 pub function create(block: pcm.Block, media_us: i64): Result[State, frame.VideoError] {
-  if (!block_ok(block) || media_us < 0i64) {
+  if !block_ok(block) || media_us < 0i64 {
     return Err(frame.Header);
   }
-  let first = match (time.rescale(media_us, 48000u32, 1000000u32)) { Ok(value) => value, Err(_) => { return Err(frame.Limit); } };
-  if (first >= (block.samples.len() / 2) as i64) {
+  let first = match time.rescale(media_us, 48000u32, 1000000u32) { Ok(value) => value, Err(_) => { return Err(frame.Limit); } };
+  if first >= (block.samples.len() / 2) as i64 {
     return Err(frame.Header);
   }
   let music = open_music()?;
   let state = pump(State { music: music, samples: block.samples, at: first as i32 * 2, first: first as i32 * 2, origin: playback_clock.AudioOrigin { frame_position: 0i64, media_us: first * 1000000i64 / 48000i64 }, started_ns: 0i64, paused_ns: None, failed: false, base: 0, total: block.samples.len(), source: None, path: "", peak: block.samples.len() });
-  if (state.failed || !music.start()) {
+  if state.failed || !music.start() {
     music.close();
     return Err(frame.Platform);
   }
@@ -166,7 +166,7 @@ pub function (state: State) ready(now_ns: i64): bool {
 }
 
 pub function (own state: State) pause(now_ns: i64): State {
-  if (state.paused_ns.is_none()) {
+  if state.paused_ns.is_none() {
     state.music.pause();
     return State { ...state, paused_ns: Some(now_ns) };
   }
@@ -177,13 +177,13 @@ pub function (own state: State) resume(now_ns: i64): State {
   let Some(paused) = state.paused_ns else {
     return state;
   };
-  if (now_ns < paused) {
+  if now_ns < paused {
     return State { ...state, failed: true };
   }
-  if (state.started_ns == 0i64) {
+  if state.started_ns == 0i64 {
     return State { ...state, paused_ns: None };
   }
-  if (!state.music.start()) {
+  if !state.music.start() {
     return State { ...state, failed: true };
   }
   return State { ...state, started_ns: state.started_ns + now_ns - paused, paused_ns: None };

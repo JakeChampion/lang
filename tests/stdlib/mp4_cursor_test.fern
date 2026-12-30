@@ -21,12 +21,12 @@ function copy(samples: [f32]): f32[] {
 }
 
 function prefix(actual: cursor.Audio, want: mp4.Decoded, position: i64): Result[(), string] {
-  if (actual.position != position || actual.frames < 1 || actual.frames > 1024 || actual.info.sample_rate != want.sample_rate || actual.info.channels != want.channels || actual.info.frames != want.frames) {
+  if actual.position != position || actual.frames < 1 || actual.frames > 1024 || actual.info.sample_rate != want.sample_rate || actual.info.channels != want.channels || actual.info.frames != want.frames {
     return Err("presentation event metadata");
   }
   let count = actual.frames * want.channels;
   for i in 0..count {
-    if (actual.samples[i] != want.samples[position as i32 * want.channels + i]) {
+    if actual.samples[i] != want.samples[position as i32 * want.channels + i] {
       return Err("exact whole-track sample reference");
     }
   }
@@ -34,11 +34,11 @@ function prefix(actual: cursor.Audio, want: mp4.Decoded, position: i64): Result[
 }
 
 function unchanged(value: [f32], old: [f32], first: i32): Result[(), string] {
-  if (value.len() != old.len()) {
+  if value.len() != old.len() {
     return Err("output capacity changed");
   }
   for i in first..old.len() {
-    if (value[i] != old[i]) {
+    if value[i] != old[i] {
       return Err("output tail changed");
     }
   }
@@ -46,8 +46,8 @@ function unchanged(value: [f32], old: [f32], first: i32): Result[(), string] {
 }
 
 pub function read(index: mp4.Index, track: i32, input: memory.Source, want: mp4.Decoded, target: i64): Result[(), string] {
-  let state = match (cursor.create(index, track, file.default_limits())) { Ok(value) => value, Err(value) => { return Err(fail(value)); } };
-  state = match (state.seek(target)) { Ok(value) => value, Err(value) => { return Err(fail(value)); } };
+  let state = match cursor.create(index, track, file.default_limits()) { Ok(value) => value, Err(value) => { return Err(fail(value)); } };
+  state = match state.seek(target) { Ok(value) => value, Err(value) => { return Err(fail(value)); } };
   let output: f32[] = [];
   for i in 0..1024 * want.channels + 3 {
     output = output.append(11.25f32);
@@ -59,16 +59,16 @@ function drain(own state: cursor.Cursor, input: memory.Source, want: mp4.Decoded
   for step in 0..100000 {
     let before = input.counts();
     let old = copy(output);
-    let (next, event) = match (state.step_into_with(output, input.seek, input.read)) { Ok(value) => value, Err(value) => { return Err(fail(value)); } };
+    let (next, event) = match state.step_into_with(output, input.seek, input.read) { Ok(value) => value, Err(value) => { return Err(fail(value)); } };
     state = next;
     let after = input.counts();
-    if (after.seeks - before.seeks + after.reads - before.reads > 1) {
+    if after.seeks - before.seeks + after.reads - before.reads > 1 {
       return Err("multiple source operations in one step");
     }
     let (buffer, at, done) = outcome(event, old, want, position)?;
     output = buffer;
     position = at;
-    if (done) {
+    if done {
       return finished(state, input, output);
     }
   }
@@ -76,7 +76,7 @@ function drain(own state: cursor.Cursor, input: memory.Source, want: mp4.Decoded
 }
 
 function outcome(own event: cursor.BufferEvent, old: [f32], want: mp4.Decoded, position: i64): Result[(f32[], i64, bool), string] {
-  match (event) {
+  match event {
     cursor.BufferPending(value) => {
       unchanged(value, old, 0)?;
       return Ok((value, position, false));
@@ -87,7 +87,7 @@ function outcome(own event: cursor.BufferEvent, old: [f32], want: mp4.Decoded, p
       return Ok((audio.samples, position + audio.frames as i64, false));
     },
     cursor.BufferFinished(value) => {
-      if (position != want.frames) {
+      if position != want.frames {
         return Err("presentation completion");
       }
       unchanged(value, old, 0)?;
@@ -100,10 +100,10 @@ function finished(own state: cursor.Cursor, input: memory.Source, own output: f3
   let before = input.counts();
   for i in 0..2 {
     let old = copy(output);
-    let (next, event) = match (state.step_into_with(output, input.seek, input.read)) { Ok(value) => value, Err(value) => { return Err(fail(value)); } };
+    let (next, event) = match state.step_into_with(output, input.seek, input.read) { Ok(value) => value, Err(value) => { return Err(fail(value)); } };
     state = next;
     if let cursor.BufferFinished(value) = event {
-      if (value != old) {
+      if value != old {
         return Err("finished output changed");
       }
       output = value;
@@ -112,7 +112,7 @@ function finished(own state: cursor.Cursor, input: memory.Source, own output: f3
     }
   }
   let after = input.counts();
-  if (before.seeks != after.seeks || before.reads != after.reads) {
+  if before.seeks != after.seeks || before.reads != after.reads {
     return Err("source access after completion");
   }
   return Ok(());
@@ -131,7 +131,7 @@ function cases(): test.TestOutcome {
       let Ok(index) = file.inspect_with(bytes.len() as i64, input.seek, input.read, file.default_limits()) else {
         return test.fail("index " + v.name);
       };
-      if (reference_index.tracks.len() != index.tracks.len() || index.tracks.len() == 0) {
+      if reference_index.tracks.len() != index.tracks.len() || index.tracks.len() == 0 {
         return test.fail("track count " + v.name);
       }
       for track in 0..index.tracks.len() {
@@ -160,7 +160,7 @@ function seeks(): test.TestOutcome {
       return test.fail("index");
     };
     for at in [0i64, 1i64, 1023i64, 1024i64, want.frames - 1i64, want.frames] {
-      if (at <= want.frames) {
+      if at <= want.frames {
         if let Err(message) = read(index, 0, input, want, at) {
           return test.fail(name + ": " + message);
         }

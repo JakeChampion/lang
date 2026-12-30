@@ -10,7 +10,7 @@ pub function run(shard: i32): test.TestOutcome {
   let vectors = mp2_vectors.vectors();
   let visited = 0;
   for i in 0..vectors.len() {
-    if (i % 4 != shard) {
+    if i % 4 != shard {
       continue;
     }
     let vector = vectors[i];
@@ -29,11 +29,11 @@ pub function run(shard: i32): test.TestOutcome {
 }
 
 function bounded(frame: mp2.Frame, count: i32, limit: i32): bool {
-  if (frame.channels < 1 || frame.channels > 2 || frame.frames != 1152 || frame.bytes_read < 1 || frame.bytes_read > limit || frame.samples[count] != 321.5f32) {
+  if frame.channels < 1 || frame.channels > 2 || frame.frames != 1152 || frame.bytes_read < 1 || frame.bytes_read > limit || frame.samples[count] != 321.5f32 {
     return false;
   }
   for sample in frame.samples[:1152 * frame.channels] {
-    if (!sample.is_finite()) {
+    if !sample.is_finite() {
       return false;
     }
   }
@@ -41,11 +41,11 @@ function bounded(frame: mp2.Frame, count: i32, limit: i32): bool {
 }
 
 function decoded_bounds(decoded: mp2.Decoded, limits: pcm.Limits): bool {
-  if (decoded.channels < 1 || decoded.channels > 2 || decoded.samples.len() > limits.max_samples || decoded.samples.len() % (1152 * decoded.channels) != 0) {
+  if decoded.channels < 1 || decoded.channels > 2 || decoded.samples.len() > limits.max_samples || decoded.samples.len() % (1152 * decoded.channels) != 0 {
     return false;
   }
   for sample in decoded.samples {
-    if (!sample.is_finite()) {
+    if !sample.is_finite() {
       return false;
     }
   }
@@ -59,7 +59,7 @@ pub function mutations(shard: i32): test.TestOutcome {
   let work = mp2.workspace();
   let visited = 0;
   for i in 0..vectors.len() {
-    if (i % 4 != shard) {
+    if i % 4 != shard {
       continue;
     }
     let vector = vectors[i];
@@ -75,17 +75,17 @@ pub function mutations(shard: i32): test.TestOutcome {
       seed = seed * 1664525u32 + 1013904223u32;
       let at = (seed >> 8) as i32 % encoded.len();
       let bytes = encoded.with(at, encoded[at] ^ 1u8 << (seed & 7u32) as u8);
-      if (flip % 2 == 0) {
+      if flip % 2 == 0 {
         let (next, scratch, result) = state.decode_frame_with(bytes, 0, spectral.zeros(2305).with(2304, 321.5f32), work, limits);
         state = next;
         work = scratch;
         if let Ok(frame) = result {
-          if (!bounded(frame, 2304, bytes.len())) {
+          if !bounded(frame, 2304, bytes.len()) {
             return test.fail(vector.name + ": mutated frame bounds at byte " + at.to_string());
           }
         }
       } else if let Ok(decoded) = mp2.decode_raw(bytes, limits) {
-        if (!decoded_bounds(decoded, limits)) {
+        if !decoded_bounds(decoded, limits) {
           return test.fail(vector.name + ": mutated stream bounds at byte " + at.to_string());
         }
       }

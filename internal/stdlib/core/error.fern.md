@@ -48,7 +48,7 @@ pub trait Error {
 ```fern
 <<3 pub function (e: IoError) message(): string>>=
 pub function (e: IoError) message(): string {
-  match (e) {
+  match e {
     NotFound(_) => {
       return "not found";
     },
@@ -90,7 +90,7 @@ impl Error for IoError {}
 ```fern
 <<5 pub function (f: StreamFault) message(): string>>=
 pub function (f: StreamFault) message(): string {
-  match (f) {
+  match f {
     StreamTooLarge => {
       return "the body is past the limit";
     },

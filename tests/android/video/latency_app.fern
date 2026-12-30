@@ -22,9 +22,9 @@ function app_main(ctx: usize): usize {
 }
 
 function step(ctx: usize, s: App, e: android.Event): App {
-  match (e) {
+  match e {
     android.Resume => {
-      if (!s.done) {
+      if !s.done {
         check(ctx);
         android.finish(ctx);
       }
@@ -50,7 +50,7 @@ function check(ctx: usize): () {
   log.warn("latency-device: api " + api.to_string());
   for format in sizes() {
     let label = "latency-device: size=" + format.width.to_string() + "x" + format.height.to_string();
-    match (latency.check_at(env, api, format, label)) {
+    match latency.check_at(env, api, format, label) {
       Err(e) => {
         log.warn(label + " error " + e.message());
       },

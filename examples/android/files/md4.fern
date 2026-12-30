@@ -22,7 +22,7 @@ function put(out: u8[], v: u32): u8[] {
 // bits as 64 bits, least byte first.
 function padded(msg: u8[]): u8[] {
   let out = msg.append(128u8);
-  while (out.len() % 64 != 56) {
+  while out.len() % 64 != 56 {
     out = out.append(0u8);
   }
   let bits = msg.len() as i64 * 8i64;
@@ -40,7 +40,7 @@ pub function sum(msg: u8[]): u8[] {
   let c = 0x98badcfeu32;
   let d = 0x10325476u32;
   let at = 0;
-  while (at < data.len()) {
+  while at < data.len() {
     let x: u32[] = [];
     for i in 0..16 {
       x = x.append(word(data, at + i * 4));

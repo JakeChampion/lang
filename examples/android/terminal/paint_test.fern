@@ -79,7 +79,7 @@ function count_in(f: draw.Frame, x: i32, y: i32, w: i32, h: i32, color: i32): i3
   let n = 0;
   for yy in y..y + h {
     for xx in x..x + w {
-      if (f.pixel(xx, yy) == px(color)) {
+      if f.pixel(xx, yy) == px(color) {
         n += 1;
       }
     }

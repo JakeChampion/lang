@@ -56,7 +56,7 @@ import "core/cmp";
 <<is_ok>>=
 // is_ok returns true for Ok.
 pub function (r: Result[T, E]) is_ok(): bool {
-  match (r) {
+  match r {
     Ok(x) => {
       return true;
     },
@@ -71,7 +71,7 @@ pub function (r: Result[T, E]) is_ok(): bool {
 <<is_err>>=
 // is_err returns true for Err.
 pub function (r: Result[T, E]) is_err(): bool {
-  match (r) {
+  match r {
     Ok(x) => {
       return false;
     },
@@ -86,7 +86,7 @@ pub function (r: Result[T, E]) is_err(): bool {
 <<is_ok_and>>=
 // is_ok_and tests the successful value, or returns false for Err.
 pub function (r: Result[T, E]) is_ok_and(pred: (T) => bool): bool {
-  match (r) {
+  match r {
     Ok(x) => {
       return pred(x);
     },
@@ -101,7 +101,7 @@ pub function (r: Result[T, E]) is_ok_and(pred: (T) => bool): bool {
 <<is_err_and>>=
 // is_err_and tests the error, or returns false for Ok.
 pub function (r: Result[T, E]) is_err_and(pred: (E) => bool): bool {
-  match (r) {
+  match r {
     Ok(x) => {
       return false;
     },
@@ -122,7 +122,7 @@ An argument expression executes before the method call. A default callback execu
 <<unwrap_or>>=
 // unwrap_or returns the successful value, or the supplied default for Err.
 pub function (r: Result[T, E]) unwrap_or(fallback: T): T {
-  match (r) {
+  match r {
     Ok(x) => {
       return x;
     },
@@ -137,7 +137,7 @@ pub function (r: Result[T, E]) unwrap_or(fallback: T): T {
 <<unwrap_or_else>>=
 // unwrap_or_else calculates a default from the error only for Err.
 pub function (r: Result[T, E]) unwrap_or_else(f: (E) => T): T {
-  match (r) {
+  match r {
     Ok(x) => {
       return x;
     },
@@ -152,7 +152,7 @@ pub function (r: Result[T, E]) unwrap_or_else(f: (E) => T): T {
 <<or>>=
 // or retains this result for Ok and selects the other result for Err.
 pub function (r: Result[T, E]) or(other: Result[T, E]): Result[T, E] {
-  match (r) {
+  match r {
     Ok(x) => {
       return Ok(x);
     },
@@ -167,7 +167,7 @@ pub function (r: Result[T, E]) or(other: Result[T, E]): Result[T, E] {
 <<or_else>>=
 // or_else calls the alternative callback only for Err.
 pub function (r: Result[T, E]) or_else[F](f: (E) => Result[T, F]): Result[T, F] {
-  match (r) {
+  match r {
     Ok(x) => {
       return Ok(x);
     },
@@ -188,7 +188,7 @@ pub function (r: Result[T, E]) or_else[F](f: (E) => Result[T, F]): Result[T, F] 
 <<map>>=
 // map transforms the value inside Ok and retains Err.
 pub function (r: Result[T, E]) map[U](f: (T) => U): Result[U, E] {
-  match (r) {
+  match r {
     Ok(x) => {
       return Ok(f(x));
     },
@@ -203,7 +203,7 @@ pub function (r: Result[T, E]) map[U](f: (T) => U): Result[U, E] {
 <<map_err>>=
 // map_err transforms the error inside Err and retains Ok.
 pub function (r: Result[T, E]) map_err[F](f: (E) => F): Result[T, F] {
-  match (r) {
+  match r {
     Ok(x) => {
       return Ok(x);
     },
@@ -218,7 +218,7 @@ pub function (r: Result[T, E]) map_err[F](f: (E) => F): Result[T, F] {
 <<map_or>>=
 // map_or transforms the successful value, or returns the supplied default for Err.
 pub function (r: Result[T, E]) map_or[U](fallback: U, f: (T) => U): U {
-  match (r) {
+  match r {
     Ok(x) => {
       return f(x);
     },
@@ -233,7 +233,7 @@ pub function (r: Result[T, E]) map_or[U](fallback: U, f: (T) => U): U {
 <<map_or_else>>=
 // map_or_else selects the value callback for Ok and the error callback for Err.
 pub function (r: Result[T, E]) map_or_else[U](default_fn: (E) => U, f: (T) => U): U {
-  match (r) {
+  match r {
     Ok(x) => {
       return f(x);
     },
@@ -254,7 +254,7 @@ Both methods retain an error without further calls. `flatten` removes one result
 <<and>>=
 // and selects the other result for Ok and retains this error for Err.
 pub function (r: Result[T, E]) and[U](other: Result[U, E]): Result[U, E] {
-  match (r) {
+  match r {
     Ok(x) => {
       return other;
     },
@@ -269,7 +269,7 @@ pub function (r: Result[T, E]) and[U](other: Result[U, E]): Result[U, E] {
 <<and_then>>=
 // and_then calls the next result callback only for Ok.
 pub function (r: Result[T, E]) and_then[U](f: (T) => Result[U, E]): Result[U, E] {
-  match (r) {
+  match r {
     Ok(x) => {
       return f(x);
     },
@@ -284,7 +284,7 @@ pub function (r: Result[T, E]) and_then[U](f: (T) => Result[U, E]): Result[U, E]
 <<flatten>>=
 // flatten removes one result layer and retains either error.
 pub function (r: Result[Result[T, E], E]) flatten(): Result[T, E] {
-  match (r) {
+  match r {
     Ok(inner) => {
       return inner;
     },
@@ -305,7 +305,7 @@ pub function (r: Result[Result[T, E], E]) flatten(): Result[T, E] {
 <<ok>>=
 // ok returns Some(value) for Ok and None for Err.
 pub function (r: Result[T, E]) ok(): Option[T] {
-  match (r) {
+  match r {
     Ok(x) => {
       return Some(x);
     },
@@ -320,7 +320,7 @@ pub function (r: Result[T, E]) ok(): Option[T] {
 <<err>>=
 // err returns Some(error) for Err and None for Ok.
 pub function (r: Result[T, E]) err(): Option[E] {
-  match (r) {
+  match r {
     Ok(x) => {
       return None;
     },
@@ -335,9 +335,9 @@ pub function (r: Result[T, E]) err(): Option[E] {
 <<transpose>>=
 // transpose exchanges Result and Option, with Ok(None) as None.
 pub function (r: Result[Option[T], E]) transpose(): Option[Result[T, E]] {
-  match (r) {
+  match r {
     Ok(inner) => {
-      match (inner) {
+      match inner {
         Some(x) => {
           return Some(Ok(x));
         },

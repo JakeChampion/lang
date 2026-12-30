@@ -14,7 +14,7 @@ function test_five(): test.TestOutcome {
 }
 
 function test_powers(): test.TestOutcome {
-  if (255.bit_length() != 8) {
+  if 255.bit_length() != 8 {
     return test.fail("255");
   }
   return test.assert_true(256.bit_length() == 9);

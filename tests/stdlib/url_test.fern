@@ -4,7 +4,7 @@ import "core/map";
 import "std/utf8" as utf8;
 
 function resolved(base: string, reference: string): string {
-  match (url.resolve(base, reference)) {
+  match url.resolve(base, reference) {
     Ok(s) => {
       return s;
     },
@@ -31,7 +31,7 @@ function test_resolve_normal(): test.TestOutcome {
   ];
   for check in checks {
     let got = resolved(base, check.0);
-    if (got != check.1) {
+    if got != check.1 {
       return test.fail(check.0 + " resolved to " + got + ", want " + check.1);
     }
   }
@@ -40,10 +40,10 @@ function test_resolve_normal(): test.TestOutcome {
 
 // RFC 3986 section 5.2.2: a reference with a scheme is the result as written.
 function test_resolve_keeps_a_reference_with_a_scheme(): test.TestOutcome {
-  if (resolved("http://a/b/c/", "mailto:x@y") != "mailto:x@y") {
+  if resolved("http://a/b/c/", "mailto:x@y") != "mailto:x@y" {
     return test.fail("mailto: " + resolved("http://a/b/c/", "mailto:x@y"));
   }
-  if (resolved("http://a/b/c/", "https:evil") != "https:evil") {
+  if resolved("http://a/b/c/", "https:evil") != "https:evil" {
     return test.fail("https with no authority: " + resolved("http://a/b/c/", "https:evil"));
   }
   return test.assert_eq(resolved("http://a/b/c/", "./x:y"), "http://a/b/c/x:y");
@@ -52,7 +52,7 @@ function test_resolve_keeps_a_reference_with_a_scheme(): test.TestOutcome {
 // Each result of resolve is a URL that parse accepts.
 function test_resolve_refuses_what_parse_refuses(): test.TestOutcome {
   for reference in ["//:99999", "//ev il\r\nX: y/"] {
-    match (url.resolve("http://a/b", reference)) {
+    match url.resolve("http://a/b", reference) {
       Ok(text) => {
         return test.fail("resolved to " + text);
       },
@@ -80,7 +80,7 @@ function test_resolve_dots(): test.TestOutcome {
   ];
   for check in checks {
     let got = resolved(base, check.0);
-    if (got != check.1) {
+    if got != check.1 {
       return test.fail(check.0 + " resolved to " + got + ", want " + check.1);
     }
   }
@@ -88,10 +88,10 @@ function test_resolve_dots(): test.TestOutcome {
 }
 
 function test_resolve_base_parts(): test.TestOutcome {
-  if (resolved("http://[::1]:8080/a/b?x=1", "../c") != "http://[::1]:8080/c") {
+  if resolved("http://[::1]:8080/a/b?x=1", "../c") != "http://[::1]:8080/c" {
     return test.fail("an IPv6 base with a port: " + resolved("http://[::1]:8080/a/b?x=1", "../c"));
   }
-  if (resolved("http://h", "p") != "http://h/p") {
+  if resolved("http://h", "p") != "http://h/p" {
     return test.fail("an empty base path: " + resolved("http://h", "p"));
   }
   return test.assert_eq(resolved("http://h/a?x=1#f", ""), "http://h/a?x=1");
@@ -102,13 +102,13 @@ function test_resolve_no_scheme(): test.TestOutcome {
 }
 
 function test_remove_dot_segments(): test.TestOutcome {
-  if (url.remove_dot_segments("/a/b/c/./../../g") != "/a/g") {
+  if url.remove_dot_segments("/a/b/c/./../../g") != "/a/g" {
     return test.fail("RFC 3986 §5.2.4 example 1: " + url.remove_dot_segments("/a/b/c/./../../g"));
   }
-  if (url.remove_dot_segments("mid/content=5/../6") != "mid/6") {
+  if url.remove_dot_segments("mid/content=5/../6") != "mid/6" {
     return test.fail("RFC 3986 §5.2.4 example 2: " + url.remove_dot_segments("mid/content=5/../6"));
   }
-  if (url.remove_dot_segments("/a//b/") != "/a//b/") {
+  if url.remove_dot_segments("/a//b/") != "/a//b/" {
     return test.fail("empty segments are kept: " + url.remove_dot_segments("/a//b/"));
   }
   return test.assert_eq(url.remove_dot_segments("/.."), "/");
@@ -143,7 +143,7 @@ function test_roundtrip(): test.TestOutcome {
 }
 
 function test_parse_full(): test.TestOutcome {
-  match (url.parse("http://example.com:8080/path?q=1#frag")) {
+  match url.parse("http://example.com:8080/path?q=1#frag") {
     Ok(u) => {
       return test.assert_true(u.scheme == "http" && u.host == "example.com"
         && u.port == 8080 && u.path == "/path" && u.query == "q=1"
@@ -156,7 +156,7 @@ function test_parse_full(): test.TestOutcome {
 }
 
 function test_parse_minimal(): test.TestOutcome {
-  match (url.parse("https://host.com/")) {
+  match url.parse("https://host.com/") {
     Ok(u) => {
       return test.assert_true(u.scheme == "https" && u.host == "host.com"
         && u.port == 0 && u.path == "/" && u.query == "" && u.fragment == "");
@@ -168,7 +168,7 @@ function test_parse_minimal(): test.TestOutcome {
 }
 
 function test_parse_delimiter_order(): test.TestOutcome {
-  match (url.parse("http://h?q/x#f?g/h")) {
+  match url.parse("http://h?q/x#f?g/h") {
     Ok(u) => {
       return test.assert_true(u.host == "h" && u.path == "" && u.query == "q/x" && u.fragment == "f?g/h");
     },
@@ -179,7 +179,7 @@ function test_parse_delimiter_order(): test.TestOutcome {
 }
 
 function test_parse_empty(): test.TestOutcome {
-  match (url.parse("")) {
+  match url.parse("") {
     Ok(u) => {
       return test.fail("url.parse(\"\") expected an error");
     },
@@ -225,7 +225,7 @@ function test_query_encode_edges(): test.TestOutcome {
 
 function test_query_parse_plus(): test.TestOutcome {
   let m = url.query_parse("q=a+b");
-  match (m.get("q")) {
+  match m.get("q") {
     Some(arr) => {
       return test.assert_eq(arr[0], "a b");
     },
@@ -236,9 +236,9 @@ function test_query_parse_plus(): test.TestOutcome {
 }
 
 function test_query_get(): test.TestOutcome {
-  match (url.query_get("a=1&b=2", "b")) {
+  match url.query_get("a=1&b=2", "b") {
     Some(v) => {
-      if (v != "2") {
+      if v != "2" {
         return test.fail("b=2");
       }
     },
@@ -246,9 +246,9 @@ function test_query_get(): test.TestOutcome {
       return test.fail("expected b");
     }
   }
-  match (url.query_get("a=1&a=2", "a")) {
+  match url.query_get("a=1&a=2", "a") {
     Some(v) => {
-      if (v != "1") {
+      if v != "1" {
         return test.fail("first a");
       }
     },
@@ -256,7 +256,7 @@ function test_query_get(): test.TestOutcome {
       return test.fail("expected a");
     }
   }
-  match (url.query_get("a%20b=c+d", "a b")) {
+  match url.query_get("a%20b=c+d", "a b") {
     Some(v) => {
       return test.assert_eq(v, "c d");
     },
@@ -267,13 +267,13 @@ function test_query_get(): test.TestOutcome {
 }
 
 function test_query_get_missing(): test.TestOutcome {
-  match (url.query_get("a=1", "z")) {
+  match url.query_get("a=1", "z") {
     Some(v) => {
       return test.fail("unexpected value");
     },
     None => {}
   }
-  match (url.query_get("", "a")) {
+  match url.query_get("", "a") {
     Some(v) => {
       return test.fail("empty query has no keys");
     },
@@ -284,18 +284,18 @@ function test_query_get_missing(): test.TestOutcome {
 }
 
 function test_query_has_and_all(): test.TestOutcome {
-  if (!url.query_has("a=1&b=2", "b") || url.query_has("a=1", "z")) {
+  if !url.query_has("a=1&b=2", "b") || url.query_has("a=1", "z") {
     return test.fail("has");
   }
   let all = url.query_get_all("a=1&b=2&a=3", "a");
-  if (all.len() != 2 || all[0] != "1" || all[1] != "3") {
+  if all.len() != 2 || all[0] != "1" || all[1] != "3" {
     return test.fail("get_all order");
   }
   return test.assert_eq(url.query_get_all("a=1", "z").len(), 0);
 }
 
 function __parse_host_port(s: string): string {
-  match (url.parse(s)) {
+  match url.parse(s) {
     Ok(u) => {
       return u.host + "|" + u.port.to_string();
     },
@@ -310,10 +310,10 @@ function bad_host(s: string): string {
 }
 
 function test_parse_userinfo(): test.TestOutcome {
-  if (__parse_host_port("http://user:pw@host:8080/p") != "host|8080") {
+  if __parse_host_port("http://user:pw@host:8080/p") != "host|8080" {
     return test.fail("userinfo not stripped");
   }
-  if (__parse_host_port("http://a@b@host/p") != "host|0") {
+  if __parse_host_port("http://a@b@host/p") != "host|0" {
     return test.fail("the last @ ends the userinfo");
   }
   let forged = "http://evil.example\\@good.example/";
@@ -321,10 +321,10 @@ function test_parse_userinfo(): test.TestOutcome {
 }
 
 function test_parse_ipv6(): test.TestOutcome {
-  if (__parse_host_port("http://[::1]:8080/x") != "::1|8080") {
+  if __parse_host_port("http://[::1]:8080/x") != "::1|8080" {
     return test.fail("[::1]:8080");
   }
-  if (__parse_host_port("http://[::1]/x") != "::1|0") {
+  if __parse_host_port("http://[::1]/x") != "::1|0" {
     return test.fail("[::1]");
   }
   return test.assert_eq(
@@ -334,46 +334,46 @@ function test_parse_ipv6(): test.TestOutcome {
 }
 
 function test_parse_ipv6_malformed(): test.TestOutcome {
-  if (__parse_host_port("http://[::1/x") != bad_host("http://[::1/x")) {
+  if __parse_host_port("http://[::1/x") != bad_host("http://[::1/x") {
     return test.fail("unterminated");
   }
-  if (__parse_host_port("http://[]/x") != bad_host("http://[]/x")) {
+  if __parse_host_port("http://[]/x") != bad_host("http://[]/x") {
     return test.fail("empty brackets");
   }
-  if (__parse_host_port("http://[g::1]/x") != bad_host("http://[g::1]/x")) {
+  if __parse_host_port("http://[g::1]/x") != bad_host("http://[g::1]/x") {
     return test.fail("non-hex byte");
   }
   return test.assert_eq(__parse_host_port("http://[::1]junk:80/x"), bad_host("http://[::1]junk:80/x"));
 }
 
 function test_parse_port(): test.TestOutcome {
-  if (__parse_host_port("http://host:65535/") != "host|65535") {
+  if __parse_host_port("http://host:65535/") != "host|65535" {
     return test.fail("max port");
   }
-  if (__parse_host_port("http://host:99999/") != "\"http://host:99999/\" has an invalid port") {
+  if __parse_host_port("http://host:99999/") != "\"http://host:99999/\" has an invalid port" {
     return test.fail("port overflow");
   }
-  if (__parse_host_port("http://host:abc/") != "\"http://host:abc/\" has an invalid port") {
+  if __parse_host_port("http://host:abc/") != "\"http://host:abc/\" has an invalid port" {
     return test.fail("non-digit port");
   }
   return test.assert_eq(__parse_host_port("http://host:/p"), "host|0");
 }
 
 function test_parse_host_shape(): test.TestOutcome {
-  if (__parse_host_port("http://ho[st/x") != bad_host("http://ho[st/x")) {
+  if __parse_host_port("http://ho[st/x") != bad_host("http://ho[st/x") {
     return test.fail("bracket in reg-name");
   }
-  if (__parse_host_port("http://a%20b.example/x") != "a%20b.example|0") {
+  if __parse_host_port("http://a%20b.example/x") != "a%20b.example|0" {
     return test.fail("pct-encoded reg-name");
   }
   return test.assert_eq(__parse_host_port("file:///etc/hosts"), "|0");
 }
 
 function test_parse_scheme_anchored(): test.TestOutcome {
-  match (url.parse("/redirect?to=http://evil.example")) {
+  match url.parse("/redirect?to=http://evil.example") {
     Ok(u) => {
-      if (u.scheme != "" || u.path != "/redirect"
-        || u.query != "to=http://evil.example") {
+      if u.scheme != "" || u.path != "/redirect"
+        || u.query != "to=http://evil.example" {
         return test.fail("nested URL leaked into the scheme");
       }
     },
@@ -381,7 +381,7 @@ function test_parse_scheme_anchored(): test.TestOutcome {
       return test.fail("relative path expected Ok");
     }
   }
-  match (url.parse("ws+x-1.y://h/p")) {
+  match url.parse("ws+x-1.y://h/p") {
     Ok(u) => {
       return test.assert_eq(u.scheme, "ws+x-1.y");
     },
@@ -392,7 +392,7 @@ function test_parse_scheme_anchored(): test.TestOutcome {
 }
 
 function __parts(s: string): string {
-  match (url.parse(s)) {
+  match url.parse(s) {
     Ok(u) => {
       return u.scheme + "|" + u.host + "|" + u.port.to_string() + "|" + u.path + "|" + u.query + "|" + u.fragment;
     },
@@ -403,23 +403,23 @@ function __parts(s: string): string {
 }
 
 function test_parse_scheme_without_authority(): test.TestOutcome {
-  if (__parts("mailto:a@b.example?subject=hi") != "mailto||0|a@b.example|subject=hi|") {
+  if __parts("mailto:a@b.example?subject=hi") != "mailto||0|a@b.example|subject=hi|" {
     return test.fail("mailto: " + __parts("mailto:a@b.example?subject=hi"));
   }
-  if (__parts("javascript:alert(1)") != "javascript||0|alert(1)||") {
+  if __parts("javascript:alert(1)") != "javascript||0|alert(1)||" {
     return test.fail("javascript: " + __parts("javascript:alert(1)"));
   }
-  if (__parts("urn:isbn:0451450523") != "urn||0|isbn:0451450523||") {
+  if __parts("urn:isbn:0451450523") != "urn||0|isbn:0451450523||" {
     return test.fail("urn: " + __parts("urn:isbn:0451450523"));
   }
   return test.assert_eq(__parts("file:/etc/hosts"), "file||0|/etc/hosts||");
 }
 
 function test_parse_network_path_reference(): test.TestOutcome {
-  if (__parts("//evil.example:8080/x?y#z") != "|evil.example|8080|/x|y|z") {
+  if __parts("//evil.example:8080/x?y#z") != "|evil.example|8080|/x|y|z" {
     return test.fail("network path: " + __parts("//evil.example:8080/x?y#z"));
   }
-  if (__parts("//ev il/") != "error") {
+  if __parts("//ev il/") != "error" {
     return test.fail("a network path with an invalid host parsed");
   }
   return test.assert_eq(__parts("/a//b"), "||0|/a//b||");
@@ -430,7 +430,7 @@ function test_parse_not_a_scheme(): test.TestOutcome {
     let Ok(u) = url.parse(text) else {
       return test.fail(text + " did not parse");
     };
-    if (u.scheme != "" || u.host != "") {
+    if u.scheme != "" || u.host != "" {
       return test.fail(text + " got the scheme " + u.scheme);
     }
   }
@@ -439,10 +439,10 @@ function test_parse_not_a_scheme(): test.TestOutcome {
 
 function test_decode_ill_formed_is_replacement(): test.TestOutcome {
   let fffd = utf8.encode(65533 as char);
-  if (url.decode("a%FFb") != "a" + fffd + "b") {
+  if url.decode("a%FFb") != "a" + fffd + "b" {
     return test.fail("url.decode %FF");
   }
-  if (url.form_decode("a%C3+b") != "a" + fffd + " b") {
+  if url.form_decode("a%C3+b") != "a" + fffd + " b" {
     return test.fail("form_decode %C3");
   }
   return test.assert_eq(url.decode("%C3%A9"), "é");
@@ -450,7 +450,7 @@ function test_decode_ill_formed_is_replacement(): test.TestOutcome {
 
 function test_decode_bytes_keeps_the_bytes(): test.TestOutcome {
   let bs = url.decode_bytes("a%FFb");
-  if (bs.len() != 3 || bs[1] as i32 != 255) {
+  if bs.len() != 3 || bs[1] as i32 != 255 {
     return test.fail("url.decode_bytes");
   }
   let fs = url.form_decode_bytes("%00+");

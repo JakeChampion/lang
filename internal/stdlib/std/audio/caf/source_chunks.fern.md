@@ -28,10 +28,10 @@ function audio(e: pcm.AudioError): source.ReadError {
 }
 
 pub function create(bytes: i64, maximum: i32, input: source.Limits): Result[Scanner, source.ReadError] {
-  if (maximum < 1 || input.max_buffer_bytes < 12) {
+  if maximum < 1 || input.max_buffer_bytes < 12 {
     return Err(audio(pcm.Limit));
   }
-  if (bytes < 8i64) {
+  if bytes < 8i64 {
     return Err(audio(pcm.Truncated));
   }
   let window = file.create(0i64, 8, input)?;
@@ -46,37 +46,37 @@ function one(previous: Option[Range], current: Range): Result[Option[Range], sou
 }
 
 function kind(header: [u8]): i32 {
-  if (wire.tag(header, 0, "desc")) {
+  if wire.tag(header, 0, "desc") {
     return 1;
   }
-  if (wire.tag(header, 0, "kuki")) {
+  if wire.tag(header, 0, "kuki") {
     return 2;
   }
-  if (wire.tag(header, 0, "pakt")) {
+  if wire.tag(header, 0, "pakt") {
     return 3;
   }
-  if (wire.tag(header, 0, "chan")) {
+  if wire.tag(header, 0, "chan") {
     return 4;
   }
-  if (wire.tag(header, 0, "data")) {
+  if wire.tag(header, 0, "data") {
     return 5;
   }
   return 0;
 }
 
 function previous(scan: Scanner, kind: i32): Option[Range] {
-  return match (kind) { 1 => scan.description, 2 => scan.cookie, 3 => scan.packets, 4 => scan.channels, _ => scan.data };
+  return match kind { 1 => scan.description, 2 => scan.cookie, 3 => scan.packets, 4 => scan.channels, _ => scan.data };
 }
 
 function record(own scan: Scanner, kind: i32, range: Range): Result[Scanner, source.ReadError] {
-  if (scan.count == 0 && kind != 1) {
+  if scan.count == 0 && kind != 1 {
     return Err(audio(pcm.Header));
   }
-  if (kind == 0) {
+  if kind == 0 {
     return Ok(scan);
   }
   let value = one(previous(scan, kind), range)?;
-  return Ok(match (kind) {
+  return Ok(match kind {
     1 => Scanner { ...scan, description: value },
     2 => Scanner { ...scan, cookie: value },
     3 => Scanner { ...scan, packets: value },
@@ -92,7 +92,7 @@ function finish(own scan: Scanner): Result[(Scanner, Event), source.ReadError] {
   let Some(data) = scan.data else {
     return Err(audio(pcm.Header));
   };
-  if (data.end - data.start < 4i64) {
+  if data.end - data.start < 4i64 {
     return Err(audio(pcm.Truncated));
   }
   let result = File { description: description, cookie: scan.cookie, packets: scan.packets, channels: scan.channels, data: data };
@@ -100,13 +100,13 @@ function finish(own scan: Scanner): Result[(Scanner, Event), source.ReadError] {
 }
 
 function next(own scan: Scanner, at: i64): Result[(Scanner, Event), source.ReadError] {
-  if (at == scan.bytes) {
+  if at == scan.bytes {
     return finish(scan);
   }
-  if (scan.count >= scan.maximum) {
+  if scan.count >= scan.maximum {
     return Err(audio(pcm.Limit));
   }
-  if (at < 0i64 || at > scan.bytes || scan.bytes - at < 12i64) {
+  if at < 0i64 || at > scan.bytes || scan.bytes - at < 12i64 {
     return Err(audio(pcm.Truncated));
   }
   let window = file.create(at, 12, scan.input)?;
@@ -114,10 +114,10 @@ function next(own scan: Scanner, at: i64): Result[(Scanner, Event), source.ReadE
 }
 
 function file_header(header: [u8]): Result[(), source.ReadError] {
-  if (!wire.tag(header, 0, "caff")) {
+  if !wire.tag(header, 0, "caff") {
     return Err(audio(pcm.Header));
   }
-  if (wire.be(header, 4, 2) != 1u64 || wire.be(header, 6, 2) != 0u64) {
+  if wire.be(header, 4, 2) != 1u64 || wire.be(header, 6, 2) != 0u64 {
     return Err(audio(pcm.Unsupported));
   }
   return Ok(());
@@ -128,12 +128,12 @@ function chunk_header(header: [u8], offset: i64, bytes: i64): Result[(i32, Range
   let size = wire.be(header, 4, 8) as i64;
   let tag = kind(header);
   let end = bytes;
-  if (size < 0i64) {
-    if (size != -1i64 || tag != 5) {
+  if size < 0i64 {
+    if size != -1i64 || tag != 5 {
       return Err(audio(pcm.Header));
     }
   } else {
-    if (size > bytes - start) {
+    if size > bytes - start {
       return Err(audio(pcm.Truncated));
     }
     end = start + size;
@@ -145,7 +145,7 @@ function parse(own scan: Scanner): Result[(Scanner, Event), source.ReadError] {
   let Some(current) = scan.window else {
     return Err(audio(pcm.Header));
   };
-  if (scan.phase == 0) {
+  if scan.phase == 0 {
     file_header(current.view())?;
     return next(scan, 8i64);
   }
@@ -157,13 +157,13 @@ function parse(own scan: Scanner): Result[(Scanner, Event), source.ReadError] {
 
 pub function (own scan: Scanner) step_with(seek: (i64) => Result[i64, IoError], read: (i32) => Result[u8[], IoError]): Result[(Scanner, Event), source.ReadError] {
   let Scanner { bytes, maximum, count, phase, window, input, description, cookie, packets, channels, data } = scan;
-  if (phase == 2) {
+  if phase == 2 {
     return Ok((Scanner { bytes: bytes, maximum: maximum, count: count, phase: phase, window: None, input: input, description: description, cookie: cookie, packets: packets, channels: channels, data: data }, Finished));
   }
   let Some(current) = window else {
     return Err(audio(pcm.Header));
   };
-  if (!current.ready) {
+  if !current.ready {
     let updated = current.step_with(seek, read)?;
     return Ok((Scanner { bytes: bytes, maximum: maximum, count: count, phase: phase, window: Some(updated), input: input, description: description, cookie: cookie, packets: packets, channels: channels, data: data }, Pending));
   }

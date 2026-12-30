@@ -1,5 +1,5 @@
 function __fern_dir_stat(dirfd: i32, path: string, follow: bool): Result[FileStat, IoError] {
-  if (__count_byte(path, 0) > 0) {
+  if __count_byte(path, 0) > 0 {
     return Err(__fern_io_error(22, __fern_path_copy(path, path.len())));
   }
   let plen = path.len();
@@ -7,13 +7,13 @@ function __fern_dir_stat(dirfd: i32, path: string, follow: bool): Result[FileSta
   __memcpy(pathz, __raw_data(path), plen);
   __raw_store8(pathz, plen, 0);
   let fl = 256;
-  if (follow) {
+  if follow {
     fl = 0;
   }
   let buf = __raw_scratch(256);
   let rc = __syscall5(332, dirfd as i64, pathz as i64, fl as i64, 4095, buf as i64) as i32;
   let pathz_own = __raw_string(pathz, plen + 1);
-  if (rc < 0) {
+  if rc < 0 {
     return Err(__fern_io_error(-rc, __fern_path_copy(pathz_own, plen)));
   }
   let mode = __load_i32(buf + 28) & 65535;
@@ -22,7 +22,7 @@ function __fern_dir_stat(dirfd: i32, path: string, follow: bool): Result[FileSta
   let isd = mfmt == 16384;
   let bt = 0 as i64;
   let btn = 0 as i64;
-  if ((__load_i32(buf + 0) & 2048) != 0) {
+  if (__load_i32(buf + 0) & 2048) != 0 {
     bt = __load_i64(buf + 80);
     btn = __load_i32(buf + 88) as i64;
   }

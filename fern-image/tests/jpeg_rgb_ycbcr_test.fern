@@ -12,7 +12,7 @@ function same(r: u8, g: u8, b: u8, y: u8, cb: u8, cr: u8): bool {
 
 function scalar(): test.TestOutcome {
   for value in 0..256 {
-    if (!same(value as u8, value as u8, value as u8, value as u8, 128, 128)) {
+    if !same(value as u8, value as u8, value as u8, value as u8, 128, 128) {
       return test.fail("neutral full range");
     }
   }
@@ -28,11 +28,11 @@ function rows(): test.TestOutcome {
   let Ok(out) = rgb_ycbcr.convert_row(rgb, 15, never) else {
     return test.fail("packed row");
   };
-  if (out.len() != expected.len()) {
+  if out.len() != expected.len() {
     return test.fail("output length");
   }
   for i in 0..out.len() {
-    if (out[i] != expected[i]) {
+    if out[i] != expected[i] {
       return test.fail("sample order");
     }
   }
@@ -47,7 +47,7 @@ function admission(): test.TestOutcome {
   };
   let inputs: u8[][] = [[], [1], [1, 2], [1, 2, 3, 4]];
   for input in inputs {
-    match (rgb_ycbcr.convert_row(input, 0, cancel)) {
+    match rgb_ycbcr.convert_row(input, 0, cancel) {
       Err(rgb_ycbcr.Shape) => {},
       _ => {
         return test.fail("shape precedes callback and byte limit");
@@ -56,7 +56,7 @@ function admission(): test.TestOutcome {
   }
   let input: u8[] = [0, 0, 0];
   for limit in [-1, 0, 1, 2] {
-    match (rgb_ycbcr.convert_row(input, limit, cancel)) {
+    match rgb_ycbcr.convert_row(input, limit, cancel) {
       Err(rgb_ycbcr.Limit) => {},
       _ => {
         return test.fail("exact byte admission");
@@ -91,7 +91,7 @@ function cancellation(): test.TestOutcome {
   let Ok(result) = rgb_ycbcr.convert_row(rgb, 771, count) else {
     return test.fail("poll census");
   };
-  if (result.len() != 771 || polls.get() != 8) {
+  if result.len() != 771 || polls.get() != 8 {
     return test.fail("bounded cancellation groups");
   }
   for stop in 1..=polls.get() {
@@ -100,13 +100,13 @@ function cancellation(): test.TestOutcome {
       observed.set(observed.get() + 1);
       return observed.get() == stop;
     };
-    match (rgb_ycbcr.convert_row(rgb, 771, cancel)) {
+    match rgb_ycbcr.convert_row(rgb, 771, cancel) {
       Err(rgb_ycbcr.Cancelled) => {},
       _ => {
         return test.fail("every cancellation poll");
       }
     }
-    if (observed.get() != stop) {
+    if observed.get() != stop {
       return test.fail("continued after cancellation");
     }
   }

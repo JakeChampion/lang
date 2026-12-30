@@ -27,7 +27,7 @@ function drawn(f: truetype.Font, cp: i32): truetype.Bitmap {
 // The sum of the coverage of `a`, and the sum of the difference of `a` and
 // `b` at each pixel. The two must have the same box.
 function compared(a: truetype.Bitmap, b: truetype.Bitmap): (i32, i32) {
-  if (a.width != b.width || a.height != b.height || a.left != b.left || a.top != b.top) {
+  if a.width != b.width || a.height != b.height || a.left != b.left || a.top != b.top {
     return (0, -1);
   }
   let sum = 0;
@@ -52,10 +52,10 @@ function same_as_truetype(cff: Option[truetype.Font]): test.TestOutcome {
   };
   for cp in [79, 76] {
     let (sum, diff) = compared(drawn(c, cp), drawn(t, cp));
-    if (diff < 0 || sum < 1000 || diff * 50 > sum) {
+    if diff < 0 || sum < 1000 || diff * 50 > sum {
       return test.fail("glyph " + cp.to_string() + ": coverage " + sum.to_string() + ", difference " + diff.to_string());
     }
-    if (c.advance(c.glyph(cp)) != t.advance(t.glyph(cp))) {
+    if c.advance(c.glyph(cp)) != t.advance(t.glyph(cp)) {
       return test.fail("glyph " + cp.to_string() + ": the advances differ");
     }
   }
@@ -103,7 +103,7 @@ function filled(f: truetype.Font, g: i32, b: truetype.Bitmap): truetype.Bitmap {
     for x in 0..b.width {
       let (mx, my) = (x - mask.left, y - mask.top);
       let inside = mx >= 0 && my >= 0 && mx < mask.width && my < mask.height;
-      coverage = coverage.append(if (inside) { mask.coverage[my * mask.width + mx] } else { 0u8 });
+      coverage = coverage.append(if inside { mask.coverage[my * mask.width + mx] } else { 0u8 });
     }
   }
   return truetype.Bitmap { width: b.width, height: b.height, left: b.left, top: b.top, coverage: coverage };
@@ -113,7 +113,7 @@ function filled(f: truetype.Font, g: i32, b: truetype.Bitmap): truetype.Bitmap {
 function cubics(p: vector.Path): i32 {
   let n = 0;
   for v in p.verbs {
-    if (v == vector.CUBIC) {
+    if v == vector.CUBIC {
       n += 1;
     }
   }
@@ -132,7 +132,7 @@ function test_path(): test.TestOutcome {
     let g = c.glyph(cp);
     let b = drawn(c, cp);
     let (sum, diff) = compared(b, filled(c, g, b));
-    if (diff < 0 || sum < 1000 || diff * 100 > sum) {
+    if diff < 0 || sum < 1000 || diff * 100 > sum {
       return test.fail("glyph " + cp.to_string() + ": coverage " + sum.to_string() + ", difference " + diff.to_string());
     }
     got += cubics(c.path(g)).to_string() + " ";
@@ -175,11 +175,11 @@ function test_a_cut_font_does_not_crash(): test.TestOutcome {
   let drawn_glyphs = 0;
   for data in [bytes(cff_vectors.cff()), bytes(cff_vectors.cid())] {
     let n = 0;
-    while (n <= data.len()) {
+    while n <= data.len() {
       if let Some(f) = truetype.parse(data.take(n)) {
         for g in 0..4 {
           let bm = f.render(g, 32.0, 0.0);
-          drawn_glyphs += if (bm.width > 0) { 1 } else { 0 };
+          drawn_glyphs += if bm.width > 0 { 1 } else { 0 };
         }
       }
       n += 7;
@@ -193,7 +193,7 @@ function cff_offset(data: [u8]): i32 {
   let count = data[4] as i32 << 8 | data[5] as i32;
   for k in 0..count {
     let at = 12 + 16 * k;
-    if (data[at] == 67u8 && data[at + 1] == 70u8 && data[at + 2] == 70u8 && data[at + 3] == 32u8) {
+    if data[at] == 67u8 && data[at + 1] == 70u8 && data[at + 2] == 70u8 && data[at + 3] == 32u8 {
       return data[at + 8] as i32 << 24 | data[at + 9] as i32 << 16 | data[at + 10] as i32 << 8 | data[at + 11] as i32;
     }
   }
@@ -208,7 +208,7 @@ function test_a_changed_offset_does_not_make_a_long_read(): test.TestOutcome {
   let reads = 0;
   for data in [bytes(cff_vectors.cff()), bytes(cff_vectors.cid())] {
     let at = cff_offset(data);
-    if (at < 0) {
+    if at < 0 {
       return test.fail("the font has no CFF table");
     }
     for n in at..at + 120 {

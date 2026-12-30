@@ -150,19 +150,19 @@ impl Lanes for f64 {
     return x;
   }
   function (self: f64) lt(o: f64): f64 {
-    if (self < o) {
+    if self < o {
       return 1.0;
     }
     return 0.0;
   }
   function (self: f64) ne(o: f64): f64 {
-    if (self != o) {
+    if self != o {
       return 1.0;
     }
     return 0.0;
   }
   function select(m: f64, a: f64, b: f64): f64 {
-    if (m != 0.0) {
+    if m != 0.0 {
       return a;
     }
     return b;
@@ -181,10 +181,10 @@ impl Math for f64 {}
 <<4 function pow2_f64(k: f64): f64>>=
 function pow2_f64(k: f64): f64 {
   let kk = k as i64;
-  if (kk > 2046) {
+  if kk > 2046 {
     kk = 2046;
   }
-  if (kk < -2044) {
+  if kk < -2044 {
     kk = -2044;
   }
   let k1 = kk >> 1;
@@ -209,19 +209,19 @@ impl Lanes for f32 {
     return x as f32;
   }
   function (self: f32) lt(o: f32): f32 {
-    if (self < o) {
+    if self < o {
       return 1.0;
     }
     return 0.0;
   }
   function (self: f32) ne(o: f32): f32 {
-    if (self != o) {
+    if self != o {
       return 1.0;
     }
     return 0.0;
   }
   function select(m: f32, a: f32, b: f32): f32 {
-    if (m != 0.0) {
+    if m != 0.0 {
       return a;
     }
     return b;
@@ -241,14 +241,14 @@ impl Lanes for f64x2 {
   }
   @inline
   function (self: f64x2) lane(i: i32): f64 {
-    if (i == 0) {
+    if i == 0 {
       return __f64x2_lane(self, 0);
     }
     return __f64x2_lane(self, 1);
   }
   @inline
   function (self: f64x2) with_lane(i: i32, x: f64): f64x2 {
-    if (i == 0) {
+    if i == 0 {
       return __f64x2_of(x, __f64x2_lane(self, 1));
     }
     return __f64x2_of(__f64x2_lane(self, 0), x);
@@ -301,13 +301,13 @@ impl Lanes for f32x4 {
   }
   @inline
   function (self: f32x4) lane(i: i32): f64 {
-    if (i == 0) {
+    if i == 0 {
       return __f32x4_lane(self, 0) as f64;
     }
-    if (i == 1) {
+    if i == 1 {
       return __f32x4_lane(self, 1) as f64;
     }
-    if (i == 2) {
+    if i == 2 {
       return __f32x4_lane(self, 2) as f64;
     }
     return __f32x4_lane(self, 3) as f64;
@@ -318,13 +318,13 @@ impl Lanes for f32x4 {
     let b = __f32x4_lane(self, 1);
     let c = __f32x4_lane(self, 2);
     let d = __f32x4_lane(self, 3);
-    if (i == 0) {
+    if i == 0 {
       return __f32x4_of(x as f32, b, c, d);
     }
-    if (i == 1) {
+    if i == 1 {
       return __f32x4_of(a, x as f32, c, d);
     }
-    if (i == 2) {
+    if i == 2 {
       return __f32x4_of(a, b, x as f32, d);
     }
     return __f32x4_of(a, b, c, x as f32);
@@ -456,7 +456,7 @@ pub function eq[T: Lanes](a: T, b: T): T {
 pub function horner[T: Lanes](x: T, c: f64[]): T {
   let acc = T.splat(c[c.len() - 1]);
   let i = c.len() - 2;
-  while (i >= 0) {
+  while i >= 0 {
     acc = acc.mul_add(x, T.splat(c[i]));
     i -= 1;
   }
@@ -802,9 +802,9 @@ function dd_series[T: Lanes](x: DoubleDouble[T], first: i32, last: i32, acc: Dou
   let term = dd_splat[T](1.0);
   let k = 1;
   let sum = acc;
-  while (k <= last) {
+  while k <= last {
     term = term * x / dd_splat[T](k as f64);
-    if (k >= first) {
+    if k >= first {
       sum += term;
     }
     k += 1;
@@ -817,7 +817,7 @@ function dd_exp_reduced[T: Lanes](r: DoubleDouble[T]): DoubleDouble[T] {
   let p = dd_series(s, 1, 12, dd_splat[T](0.0));
   let two = dd_splat[T](2.0);
   let i = 0;
-  while (i < 9) {
+  while i < 9 {
     p *= p + two;
     i += 1;
   }
@@ -829,7 +829,7 @@ function dd_sin_reduced[T: Lanes](r: DoubleDouble[T]): DoubleDouble[T] {
   let term = r;
   let sum = r;
   let k = 1;
-  while (k < 15) {
+  while k < 15 {
     let n = (2 * k) as f64;
     term = -(term * x2) / dd_splat[T](n * (n + 1.0));
     sum += term;
@@ -843,7 +843,7 @@ function dd_cos_reduced[T: Lanes](r: DoubleDouble[T]): DoubleDouble[T] {
   let term = dd_splat[T](1.0);
   let sum = term;
   let k = 1;
-  while (k < 15) {
+  while k < 15 {
     let n = (2 * k) as f64;
     term = -(term * x2) / dd_splat[T](n * (n - 1.0));
     sum += term;
@@ -918,7 +918,7 @@ impl[T: Math] Math for DoubleDouble[T] {
   function (self: DoubleDouble[T]) atan(): DoubleDouble[T] {
     let y = dd_of(self.hi.atan());
     let i = 0;
-    while (i < 2) {
+    while i < 2 {
       let s = y.sin();
       let c = y.cos();
       y = y - (s - self * c) / (c + self * s);
@@ -939,7 +939,7 @@ impl[T: Math] Math for DoubleDouble[T] {
     let term = s;
     let sum = s;
     let k = 1;
-    while (k < 26) {
+    while k < 26 {
       term *= s2;
       sum = sum + term / dd_splat[T]((2 * k + 1) as f64);
       k += 1;

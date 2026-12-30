@@ -23,48 +23,48 @@ function run(): i32 {
   let sig_paths: string[] = [];
   let target = "x86-64-linux";
   let ai = 1;
-  while (ai < av.len()) {
-    if (av[ai] == "-target" && ai + 1 < av.len()) {
+  while ai < av.len() {
+    if av[ai] == "-target" && ai + 1 < av.len() {
       target = av[ai + 1];
       ai += 1;
     }
-    if (av[ai] == "-ir-probe") {
+    if av[ai] == "-ir-probe" {
       probe = true;
     }
-    if (av[ai] == "-ir-needs") {
+    if av[ai] == "-ir-needs" {
       needs_probe = true;
     }
-    if (av[ai] == "-ir-unit" && ai + 1 < av.len()) {
+    if av[ai] == "-ir-unit" && ai + 1 < av.len() {
       unit = av[ai + 1];
       ai += 1;
     }
-    if (av[ai] == "-ir-ns" && ai + 1 < av.len()) {
+    if av[ai] == "-ir-ns" && ai + 1 < av.len() {
       ns = av[ai + 1];
       ai += 1;
     }
-    if (av[ai] == "-ir-extra-need" && ai + 1 < av.len()) {
+    if av[ai] == "-ir-extra-need" && ai + 1 < av.len() {
       extra = extra.append(av[ai + 1]);
       ai += 1;
     }
-    if (av[ai] == "-ir-sigs" && ai + 1 < av.len()) {
+    if av[ai] == "-ir-sigs" && ai + 1 < av.len() {
       sig_paths = sig_paths.append(av[ai + 1]);
       ai += 1;
     }
     ai += 1;
   }
-  if (target != "x86-64-linux" && target != "arm64-linux" && target != "arm64-darwin") {
+  if target != "x86-64-linux" && target != "arm64-linux" && target != "arm64-darwin" {
     eprint("asm_ir_run: unknown -target: " + target + " (want x86-64-linux, arm64-linux, arm64-darwin)");
     return 2;
   }
   let mod = rundriver.parse_stdin("asm_ir_run");
-  if (asmcore.refuse_parse_errors([mod])) {
+  if asmcore.refuse_parse_errors([mod]) {
     return 1;
   }
   let siblings: ast.Module[] = [];
   for sp in 0..sig_paths.len() {
     let ssrc = "";
     let sok = false;
-    match (read_file(sig_paths[sp])) {
+    match read_file(sig_paths[sp]) {
       Ok(s) => {
         ssrc = s;
         sok = true;
@@ -73,32 +73,32 @@ function run(): i32 {
         sok = false;
       }
     }
-    if (sok) {
+    if sok {
       siblings = siblings.append(parser.parse_module(lexer.tokenize(ssrc)));
     }
   }
-  if (probe) {
+  if probe {
     write(semlower.verdict_text(semlower.verdict(with_siblings(mod, siblings), target)));
     return 0;
   }
-  if (needs_probe) {
+  if needs_probe {
     let nt = typed_units(mod, siblings, target);
     for nd in asm_ir.module_runtime_needs(nt.u.mods[0], nt.g.im.funcs, nt.g.stab, nt.u.caches[0], nt.u.physical[0]) {
       print(nd + "\n");
     }
     return 0;
   }
-  if (target == "arm64-linux") {
+  if target == "arm64-linux" {
     let d64 = semlower.driven(mod, target);
     print(asm_arm64_ir.emit_module_or_error_sub(d64.full, false, d64.sub, 0 as usize));
     return 0;
   }
-  if (target == "arm64-darwin") {
+  if target == "arm64-darwin" {
     let dd = semlower.driven(mod, target);
     print(asm_arm64_ir.darwinize(asm_arm64_ir.emit_module_or_error_sub(dd.full, true, dd.sub, 0 as usize)));
     return 0;
   }
-  if (unit == "entry" || unit == "lib") {
+  if unit == "entry" || unit == "lib" {
     print(typed_unit(mod, siblings, unit == "entry", ns, extra, target));
     return 0;
   }
@@ -111,7 +111,7 @@ function typed_unit(mod: ast.Module, siblings: ast.Module[], is_entry: bool, ns:
   let t = typed_units(mod, siblings, target);
   ircore.refuse_claims(t.d.sub.refused);
   let needs: string[] = [];
-  if (is_entry) {
+  if is_entry {
     needs = extra;
   }
   return asm_ir.emit_module_ir_unit_flat(t.u.mods[0], is_entry, true, ns, needs, t.g.im.funcs, t.g.stab, 0, -1, t.u.caches[0], t.u.physical[0], t.d.sub.rt_lower, 0 as usize, asmcore.env_switches());

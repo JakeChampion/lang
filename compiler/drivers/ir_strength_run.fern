@@ -4,7 +4,7 @@ import "../util";
 function render(ops: ir.Op[]): string {
   let s = "";
   for i in 0..ops.len() {
-    if (i > 0) {
+    if i > 0 {
       s += " ; ";
     }
     s += ir.render_op(ops[i]);
@@ -13,7 +13,7 @@ function render(ops: ir.Op[]): string {
 }
 
 function bool_word(b: bool): string {
-  if (b) {
+  if b {
     return "true";
   }
   return "false";
@@ -101,7 +101,7 @@ function main(): i32 {
 
   let twice = optimize(once);
   let stable = 0;
-  if (render(twice) == render(once)) {
+  if render(twice) == render(once) {
     stable = 1;
   }
   out = out + "idempotent=" + util.i32_to_string(stable) + "\n";
@@ -140,7 +140,7 @@ function main(): i32 {
   let dce_once = ir.eliminate_dead_code(arm);
   let dce_twice = ir.eliminate_dead_code(dce_once);
   let dce_stable = 0;
-  if (render(dce_twice) == render(dce_once)) {
+  if render(dce_twice) == render(dce_once) {
     dce_stable = 1;
   }
   out = out + "dce_idempotent=" + util.i32_to_string(dce_stable) + "\n";
@@ -168,7 +168,7 @@ function main(): i32 {
 
   let tee_once = ir.fuse_tee(tee_hit);
   let tee_stable = 0;
-  if (render(ir.fuse_tee(tee_once)) == render(tee_once)) {
+  if render(ir.fuse_tee(tee_once)) == render(tee_once) {
     tee_stable = 1;
   }
   out = out + "tee_idempotent=" + util.i32_to_string(tee_stable) + "\n";
@@ -304,7 +304,7 @@ function main(): i32 {
 
   let kp_once = ir.const_propagate(kp_deep);
   let kp_stable = 0;
-  if (render(ir.const_propagate(kp_once)) == render(kp_once)) {
+  if render(ir.const_propagate(kp_once)) == render(kp_once) {
     kp_stable = 1;
   }
   out = out + "kp_idempotent=" + util.i32_to_string(kp_stable) + "\n";
@@ -397,7 +397,7 @@ function main(): i32 {
 
   let pi_once = ir.fold_const_binaries(pi_nest);
   let pi_stable = 0;
-  if (render(ir.fold_const_binaries(pi_once)) == render(pi_once)) {
+  if render(ir.fold_const_binaries(pi_once)) == render(pi_once) {
     pi_stable = 1;
   }
   out = out + "pi_idempotent=" + util.i32_to_string(pi_stable) + "\n";
@@ -504,7 +504,7 @@ function main(): i32 {
 
   let zg_once = ir.prune_zero_slot_guards(zg_body, 0);
   let zg_stable = 0;
-  if (render(ir.prune_zero_slot_guards(zg_once, 0)) == render(zg_once)) {
+  if render(ir.prune_zero_slot_guards(zg_once, 0)) == render(zg_once) {
     zg_stable = 1;
   }
   out = out + "zg_idempotent=" + util.i32_to_string(zg_stable) + "\n";
@@ -540,7 +540,7 @@ function main(): i32 {
 
   let mds: i32[] = [3, 7, -7, 97, 4093, -4093, 641, 1000000, 715827883, -1234567, 10, 100, 2147483647, -2147483647, 5, -5];
   let mi = 0;
-  while (mi < mds.len()) {
+  while mi < mds.len() {
     let ms = ir.derive_magic_s32(mds[mi] as i64);
     out = out + "magic_s32 " + util.i32_to_string(mds[mi]) + ": m=" + util.i64_to_string(ms.m)
       + " s=" + util.i32_to_string(ms.s) + "\n";
@@ -548,7 +548,7 @@ function main(): i32 {
   }
   let mus: u32[] = [3u32, 7u32, 97u32, 641u32, 1000000u32, 2147483649u32, 2863311531u32, 4294967291u32, 4294967295u32, 10u32, 100u32, 5u32, 4093u32];
   mi = 0;
-  while (mi < mus.len()) {
+  while mi < mus.len() {
     let mu = ir.derive_magic_u(mus[mi] as u64, 32);
     out = out + "magic_u " + util.i64_to_string(mus[mi] as i64) + ": m=" + util.i64_to_string(mu.m as i64)
       + " s=" + util.i32_to_string(mu.s) + " add=" + bool_word(mu.add) + "\n";
@@ -556,7 +556,7 @@ function main(): i32 {
   }
   let mds64: i64[] = [3i64, 7i64, -7i64, 10i64, 100i64, 641i64, -1000000007i64, 1000000000000i64, 6148914691236517205i64, -6148914691236517205i64, 9223372036854775807i64, -9223372036854775807i64];
   mi = 0;
-  while (mi < mds64.len()) {
+  while mi < mds64.len() {
     let ms64 = ir.derive_magic_s(mds64[mi]);
     out = out + "magic_s64 " + util.i64_to_string(mds64[mi]) + ": m=" + util.i64_to_string(ms64.m)
       + " s=" + util.i32_to_string(ms64.s) + " add=" + bool_word(ms64.add) + " sub=" + bool_word(ms64.sub) + "\n";

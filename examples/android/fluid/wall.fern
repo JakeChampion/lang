@@ -52,12 +52,12 @@ pub function (w: Walls) wait_ms(ns: i64): i32 {
 // The wallpaper after the app read the theme and the battery saver, when
 // the rules ask for them.
 function synced(ctx: usize, p: paper.Paper, ns: i64): paper.Paper {
-  if (!p.asks_system(ns)) {
+  if !p.asks_system(ns) {
     return p;
   }
   let dark = android.night_mode(ctx);
   let saver = android.battery_saver(ctx);
-  if (p.stale || dark != p.dark || saver != p.saver) {
+  if p.stale || dark != p.dark || saver != p.saver {
     log.info("fluid: paper dark " + dark.to_string() + " saver " + saver.to_string());
   }
   return p.with_system(dark, saver, ns);
@@ -67,7 +67,7 @@ function synced(ctx: usize, p: paper.Paper, ns: i64): paper.Paper {
 function detached(w: Walls, en: wallpaper.Engine): Walls {
   let rest: Surface[] = [];
   for s in w.surfaces {
-    if (s.slot == en.slot) {
+    if s.slot == en.slot {
       let off = s.canvas.detach();
     } else {
       rest = rest.append(s);
@@ -84,7 +84,7 @@ function attached(w: Walls, root: Option[gl.Canvas], en: wallpaper.Engine, windo
     return rest;
   };
   let c = r.beside().attach(window);
-  if (!c.attached()) {
+  if !c.attached() {
     log.warn("fluid: paper surface " + en.slot.to_string() + " takes no canvas");
     return rest;
   }
@@ -97,7 +97,7 @@ function effects(ctx: usize, w: Walls, root: Option[gl.Canvas]): Walls {
   let wants = w.paper.wants;
   let out = w;
   for want in wants {
-    match (want) {
+    match want {
       paper.Attach(en, window) => {
         out = attached(out, root, en, window);
       },
@@ -121,13 +121,13 @@ pub function with_prefs(ctx: usize, w: Walls, root: Option[gl.Canvas], prefs: pa
 
 function event_line(ev: wallpaper.Event): string {
   let slot = wallpaper.engine_of(ev).slot.to_string();
-  return match (ev) {
+  return match ev {
     wallpaper.Created(_, preview) => "created " + slot + " preview " + preview.to_string(),
     wallpaper.SurfaceChanged(_, _, width, height) => "size " + slot + " " + width.to_string() + "x" + height.to_string(),
     wallpaper.SurfaceDestroyed(_, _) => "surface gone " + slot,
     wallpaper.Visible(_, on) => "visible " + slot + " " + on.to_string(),
     wallpaper.Destroyed(_) => "destroyed " + slot,
-    wallpaper.Touched(_, action, _, pointers) => if (action == 0) { "touch " + slot + " " + pointers.len().to_string() } else { "" },
+    wallpaper.Touched(_, action, _, pointers) => if action == 0 { "touch " + slot + " " + pointers.len().to_string() } else { "" },
     _ => "",
   };
 }
@@ -137,7 +137,7 @@ function event_line(ev: wallpaper.Event): string {
 // device with no OpenGL ES.
 pub function on_event(ctx: usize, w: Walls, root: Option[gl.Canvas], ev: wallpaper.Event, ns: i64): Walls {
   let line = event_line(ev);
-  if (line.len() > 0) {
+  if line.len() > 0 {
     log.info("fluid: paper " + line);
   }
   let p = synced(ctx, w.paper.after(ev, ns), ns);
@@ -149,7 +149,7 @@ function shaped(ctx: usize, w: Walls): Walls {
   let Some(s) = w.paper.shape() else {
     return w;
   };
-  if (w.unfit || w.fluid.is_some() && s.same(w.shape)) {
+  if w.unfit || w.fluid.is_some() && s.same(w.shape) {
     return w;
   }
   let cfg = w.paper.config();
@@ -165,7 +165,7 @@ function shaped(ctx: usize, w: Walls): Walls {
 
 function canvas_of(w: Walls, slot: i32): Option[gl.Canvas] {
   for s in w.surfaces {
-    if (s.slot == slot) {
+    if s.slot == slot {
       return Some(s.canvas);
     }
   }
@@ -183,10 +183,10 @@ function shown(w: Walls, effects: bool): bool {
       continue;
     };
     let aimed = c.make_current();
-    if (aimed == gl.ContextLost) {
+    if aimed == gl.ContextLost {
       return false;
     }
-    if (aimed != gl.OnSurface) {
+    if aimed != gl.OnSurface {
       continue;
     }
     if let Some(f) = w.fluid {
@@ -197,7 +197,7 @@ function shown(w: Walls, effects: bool): bool {
       c.resume();
       c.clear(draw.rgb(0, 0, 0));
     }
-    if (c.present() == gl.Lost) {
+    if c.present() == gl.Lost {
       return false;
     }
   }
@@ -208,12 +208,12 @@ function shown(w: Walls, effects: bool): bool {
 // for each REPORT_NS of frames.
 function counted(w: Walls, ns: i64, took_ns: i64): Walls {
   let frames = w.frames + 1;
-  let longest = if (took_ns > w.longest_ns) { took_ns } else { w.longest_ns };
-  if (w.since_ns == 0i64) {
+  let longest = if took_ns > w.longest_ns { took_ns } else { w.longest_ns };
+  if w.since_ns == 0i64 {
     log.info("fluid: paper first frame on " + w.paper.shown().len().to_string() + " engines");
     return Walls { ...w, frames: 0, longest_ns: 0i64, since_ns: ns };
   }
-  if (ns - w.since_ns < REPORT_NS) {
+  if ns - w.since_ns < REPORT_NS {
     return Walls { ...w, frames: frames, longest_ns: longest };
   }
   log.info("fluid: paper drew " + frames.to_string() + " frames, longest " + (longest / 1000000i64).to_string() + " ms, on " + w.paper.shown().len().to_string() + " engines");
@@ -227,7 +227,7 @@ pub function frame(ctx: usize, w: Walls, root: Option[gl.Canvas], ns: i64): Wall
   let started = clock.monotonic_nanos();
   let (p, fr) = synced(ctx, w.paper, ns).frame(ns);
   let out = effects(ctx, Walls { ...w, paper: p }, root);
-  if (!fr.draw) {
+  if !fr.draw {
     return out;
   }
   let fitted = shaped(ctx, out);
@@ -244,7 +244,7 @@ pub function frame(ctx: usize, w: Walls, root: Option[gl.Canvas], ns: i64): Wall
     fl = Some(next);
   }
   let moved = Walls { ...fitted, fluid: fl };
-  if (!shown(moved, true)) {
+  if !shown(moved, true) {
     return Walls { ...moved, lost: true };
   }
   return counted(moved, ns, clock.monotonic_nanos() - started);
@@ -265,7 +265,7 @@ pub function restored(w: Walls, root: Option[gl.Canvas]): Walls {
   let out = w;
   for v in w.paper.engines.views {
     if let Some(window) = v.window {
-      if (v.width > 0 && v.height > 0) {
+      if v.width > 0 && v.height > 0 {
         out = attached(out, root, v.engine, window);
       }
     }

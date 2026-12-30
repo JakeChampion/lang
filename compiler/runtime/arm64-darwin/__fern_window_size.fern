@@ -1,7 +1,7 @@
 function __fern_window_size(fd: i32): Result[WinSize, IoError] {
   let buf = __raw_scratch(16);
   let rc = __syscall3(54, fd as i64, 1074295912, buf as i64) as i32;
-  if (rc < 0) {
+  if rc < 0 {
     return Err(__fern_io_error(-rc, ""));
   }
   let r = __raw_load8(buf, 0) + __raw_load8(buf, 1) * 256;

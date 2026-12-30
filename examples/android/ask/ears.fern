@@ -45,7 +45,7 @@ pub struct System { fetch: fetch.Fetch, files: install.Manifest, mic: Mic }
 function offer(): engine.Offer {
   let all = engine.offers();
   for o in all {
-    if (o.name == MODEL) {
+    if o.name == MODEL {
       return o;
     }
   }
@@ -109,14 +109,14 @@ pub function (s: State) at_work(): bool {
 
 // The time to the next step in milliseconds, or -1.
 pub function (s: State) wait_ms(): i32 {
-  if (s.asked || s.ending || s.want != NOTHING || s.have == UNKNOWN) {
+  if s.asked || s.ending || s.want != NOTHING || s.have == UNKNOWN {
     return POLL_MS;
   }
-  return if (s.rate > 0) { LISTEN_MS } else { s.parcel.wait_ms() };
+  return if s.rate > 0 { LISTEN_MS } else { s.parcel.wait_ms() };
 }
 
 pub function update(own s: State, msg: Msg): own State {
-  return match (msg) {
+  return match msg {
     Download(wifi) => State { ...s, want: DOWNLOAD, wifi: wifi },
     Halt => State { ...s, want: HALT },
   };
@@ -124,7 +124,7 @@ pub function update(own s: State, msg: Msg): own State {
 
 // Deletes the files of the model, when nothing uses them.
 pub function dropped(own s: State): own State {
-  if (s.dir == "" || s.at_work() || s.parcel.phase != parcel.IDLE) {
+  if s.dir == "" || s.at_work() || s.parcel.phase != parcel.IDLE {
     return s;
   }
   if let Some(m) = s.model {
@@ -138,16 +138,16 @@ pub function dropped(own s: State): own State {
 // speaks. The result is `STARTED`, `ASKED` for a question of the system
 // about the permission, or `FAILED`.
 pub function listen(own s: State, sys: System): (State, i32) {
-  if (s.at_work()) {
+  if s.at_work() {
     return (s, STARTED);
   }
   let open = sys.mic.open;
   let rate = open();
-  if (rate <= 0) {
-    return (s, if (rate == 0) { ASKED } else { FAILED });
+  if rate <= 0 {
+    return (s, if rate == 0 { ASKED } else { FAILED });
   }
   let dir = s.dir;
-  let model = match (s.model) {
+  let model = match s.model {
     Some(m) => m,
     None => listener.start(dir, engine.Parakeet, 0),
   };
@@ -157,14 +157,14 @@ pub function listen(own s: State, sys: System): (State, i32) {
 // Closes the microphone. The rest of the speech is the last part, and its
 // text comes from `step`.
 pub function stopped(own s: State, sys: System): own State {
-  if (s.rate == 0) {
+  if s.rate == 0 {
     return s;
   }
   let close = sys.mic.close;
   close();
   let keep = engine.last(s.part.len(), s.rate, s.ear.quiet_ms, s.ear.loud_ms - s.loud_ms);
   let rest = s.part.slice(0, keep.min(s.part.len()));
-  let todo = if (rest.len() == 0) { s.todo } else { s.todo.append(rest) };
+  let todo = if rest.len() == 0 { s.todo } else { s.todo.append(rest) };
   return State { ...s, rate: 0, part: [], todo: todo, ending: true };
 }
 
@@ -178,13 +178,13 @@ function heard(own s: State, sys: System): State {
   let (ear, events) = s.ear.feed(samples);
   let part = s.part.concat(samples);
   let at = State { ...s, ear: ear, part: part };
-  if (events.any((e: endpoint.Event): bool => match (e) {
+  if events.any((e: endpoint.Event): bool => match e {
     endpoint.Started => false,
     _ => true,
-  })) {
+  }) {
     return stopped(at, sys);
   }
-  match (engine.cut(at.part.len(), at.rate, ear.spoke, ear.quiet_ms, ear.loud_ms - at.loud_ms)) {
+  match engine.cut(at.part.len(), at.rate, ear.spoke, ear.quiet_ms, ear.loud_ms - at.loud_ms) {
     engine.Go => {
       return at;
     },
@@ -214,7 +214,7 @@ function asked(own s: State): State {
   let rate = s.ear.rate;
   let samples = s.todo[0];
   let todo = s.todo.drop(1);
-  let model = match (s.model) {
+  let model = match s.model {
     Some(m) => Some(m.ask(samples, rate)),
     None => None,
   };
@@ -230,22 +230,22 @@ function without_model(own s: State): State {
 }
 
 function moved(own p: parcel.Parcel, sys: System, want: i32, wifi: bool): parcel.Parcel {
-  if (want == DOWNLOAD) {
+  if want == DOWNLOAD {
     return p.begin(sys.fetch, sys.files, (name: string): string => parcel.address_of(sys.files, name), wifi);
   }
-  return if (want == HALT) { p.halt(sys.fetch) } else { p.step(sys.fetch, sys.files) };
+  return if want == HALT { p.halt(sys.fetch) } else { p.step(sys.fetch, sys.files) };
 }
 
 // Does what `update` asked for, and the next step of the download.
 function carried(own s: State, sys: System): State {
-  if (s.want == NOTHING && s.parcel.phase == parcel.IDLE) {
-    return if (s.have == UNKNOWN) { State { ...s, have: if (s.dir != "" && sys.files.adopt(s.dir)) { HAVE } else { NONE } } } else { s };
+  if s.want == NOTHING && s.parcel.phase == parcel.IDLE {
+    return if s.have == UNKNOWN { State { ...s, have: if s.dir != "" && sys.files.adopt(s.dir) { HAVE } else { NONE } } } else { s };
   }
   let want = s.want;
   let wifi = s.wifi;
   let have = s.have;
   let p = moved(s.parcel, sys, want, wifi);
-  let came = if (p.phase == parcel.IDLE) { UNKNOWN } else { have };
+  let came = if p.phase == parcel.IDLE { UNKNOWN } else { have };
   return State { ...s, parcel: p, want: NOTHING, have: came };
 }
 
@@ -254,18 +254,18 @@ function carried(own s: State, sys: System): State {
 // conversation by voice. If not, its memory goes back to the system.
 pub function step(own s: State, sys: System, stay: bool): (State, Option[Said]) {
   let at = carried(s, sys);
-  if (!stay && !at.at_work() && at.model.is_some()) {
+  if !stay && !at.at_work() && at.model.is_some() {
     at = without_model(at);
   }
-  if (at.rate > 0) {
+  if at.rate > 0 {
     at = heard(at, sys);
   }
   let news = false;
-  if (at.asked) {
+  if at.asked {
     let (after, done) = answer(at);
     at = after;
     if let Some(d) = done {
-      if (!d.ok) {
+      if !d.ok {
         let gone = without_model(stopped(at, sys));
         return (State { ...gone, asked: false, todo: [], ending: false }, Some(Deaf));
       }
@@ -274,15 +274,15 @@ pub function step(own s: State, sys: System, stay: bool): (State, Option[Said]) 
       at = State { ...at, asked: false, said: said };
     }
   }
-  if (!at.asked && at.todo.len() > 0) {
+  if !at.asked && at.todo.len() > 0 {
     at = asked(at);
   }
-  if (at.ending && !at.asked) {
+  if at.ending && !at.asked {
     let said = at.said;
     let done = State { ...at, ending: false, said: "" };
-    return (if (stay) { done } else { without_model(done) }, Some(if (said == "") { Deaf } else { Heard(said) }));
+    return (if stay { done } else { without_model(done) }, Some(if said == "" { Deaf } else { Heard(said) }));
   }
-  let told = if (news) { Some(Hearing(at.said)) } else { None };
+  let told = if news { Some(Hearing(at.said)) } else { None };
   return (at, told);
 }
 

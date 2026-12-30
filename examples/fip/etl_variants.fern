@@ -8,7 +8,7 @@ function decode(data: u8[], at: i32): etl_core.Record {
 }
 
 pub function process_baseline(own s: etl_core.State, data: u8[], offset: i32, count: i32): etl_core.State {
-  if (!etl_core.fits(s, data, offset, count)) {
+  if !etl_core.fits(s, data, offset, count) {
     return etl_core.refuse(s);
   }
   s = etl_core.State { ...s, output_count: 0 };
@@ -21,7 +21,7 @@ pub function process_baseline(own s: etl_core.State, data: u8[], offset: i32, co
 }
 
 pub function process_batched(own s: etl_core.State, data: u8[], offset: i32, count: i32): etl_core.State {
-  if (!etl_core.fits(s, data, offset, count)) {
+  if !etl_core.fits(s, data, offset, count) {
     return etl_core.refuse(s);
   }
   let rows: etl_core.Record[] = [];
@@ -43,12 +43,12 @@ fbip function decode_reuse(own row: etl_core.Record, data: u8[], at: i32): etl_c
 }
 
 pub fbip function process_fbip(own s: etl_core.State, data: u8[], offset: i32, count: i32): etl_core.State {
-  if (!etl_core.fits(s, data, offset, count)) {
+  if !etl_core.fits(s, data, offset, count) {
     return etl_core.refuse(s);
   }
   s = etl_core.State { ...s, output_count: 0 };
   let i = 0;
-  while (i < count) {
+  while i < count {
     let at = offset + i * 8;
     s = etl_core.State { ...s, scratch: decode_reuse(s.scratch, data, at) };
     let sensor = s.scratch.sensor;

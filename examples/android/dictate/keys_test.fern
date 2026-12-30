@@ -17,11 +17,11 @@ function fits(buttons: keys.Button[], w: i32, h: i32): string {
   let top = keys.strip(w, h).h;
   for k in 0..buttons.len() {
     let r = buttons[k].rect;
-    if (r.x < 0 || r.y < top || r.x + r.w > w || r.y + r.h > h || r.w <= 0 || r.h <= 0) {
+    if r.x < 0 || r.y < top || r.x + r.w > w || r.y + r.h > h || r.w <= 0 || r.h <= 0 {
       return "button " + k.to_string() + " is off the keys at " + w.to_string() + "x" + h.to_string();
     }
     for j in 0..k {
-      if (overlap(r, buttons[j].rect)) {
+      if overlap(r, buttons[j].rect) {
         return "buttons " + j.to_string() + " and " + k.to_string() + " overlap at " + w.to_string() + "x" + h.to_string();
       }
     }
@@ -33,7 +33,7 @@ function test_buttons_fit(): test.TestOutcome {
   for size in [[1080, 660], [2400, 600], [320, 200]] {
     for buttons in [keys.typing(size[0], size[1], keys.Small, 0, false, language.of(0), false), keys.typing(size[0], size[1], keys.Capital, 3, false, language.of(0), false), keys.typing(size[0], size[1], keys.Signs, 0, false, language.of(0), false), keys.typing(size[0], size[1], keys.Others, 0, false, language.of(0), false), keys.dictation(size[0], size[1])] {
       let bad = fits(buttons, size[0], size[1]);
-      if (bad.len() > 0) {
+      if bad.len() > 0 {
         return test.fail(bad);
       }
     }
@@ -42,7 +42,7 @@ function test_buttons_fit(): test.TestOutcome {
 }
 
 function name_of(k: Option[keys.Key]): string {
-  return match (k) {
+  return match k {
     Some(keys.Letter(c)) => c,
     Some(keys.Mark(c)) => c,
     Some(keys.Shift) => "shift",
@@ -155,7 +155,7 @@ function test_alternates(): test.TestOutcome {
   let capital = keys.typing(1080, 660, keys.Capital, 0, false, language.of(0), false);
   let at = (label: string, buttons: keys.Button[]): keys.Popup => {
     for b in buttons {
-      if (b.label == label) {
+      if b.label == label {
         return keys.held(1080, buttons, (b.rect.x + b.rect.w / 2) as f32, (b.rect.y + b.rect.h / 2) as f32, language.of(0));
       }
     }
@@ -168,11 +168,11 @@ function test_alternates(): test.TestOutcome {
   }
   let last = o.at(2000.0f32);
   let first = o.at(-5.0f32);
-  let picked = match (last.key()) {
+  let picked = match last.key() {
     Some(keys.Letter(c)) => c,
     _ => "",
   };
-  let digit = match (first.key()) {
+  let digit = match first.key() {
     Some(keys.Mark(c)) => c,
     _ => "",
   };
@@ -249,7 +249,7 @@ function test_shape(): test.TestOutcome {
   let got: string[] = [];
   for (w, h, split, hand) in [(1116, 700, true, 0), (2268, 740, true, 0), (2268, 740, false, 0), (1116, 700, true, 1), (2268, 740, true, 1), (2268, 740, true, 2)] {
     let s = keys.shape(w, h, 260, split, hand);
-    got = got.append(s.x.to_string() + "+" + s.w.to_string() + (if (s.split) { "s" } else { "" }));
+    got = got.append(s.x.to_string() + "+" + s.w.to_string() + (if s.split { "s" } else { "" }));
   }
   return test.assert_eq(got.join(" "), "0+1116 0+2268s 0+2268 201+915 1129+1139 0+1139");
 }
@@ -263,7 +263,7 @@ function test_shapes_fit(): test.TestOutcome {
       for layer in [keys.Small, keys.Capital, keys.Signs, keys.Others] {
         for digits in [false, true] {
           let bad = fits(s.text_keys(keys.typing(s.w, h, layer, 0, digits, language.of(0), false)).concat(s.hand_keys(w, h, hand)), w, h);
-          if (hand == 0 && bad.len() > 0 || hand > 0 && bad.contains("overlap")) {
+          if hand == 0 && bad.len() > 0 || hand > 0 && bad.contains("overlap") {
             return test.fail(bad + " hand " + hand.to_string());
           }
         }
@@ -285,22 +285,22 @@ function test_halves(): test.TestOutcome {
     let spaces = 0;
     for b in shown {
       let mid = b.rect.x + b.rect.w / 2;
-      if (name_of(Some(b.key)) == "space") {
+      if name_of(Some(b.key)) == "space" {
         spaces += 1;
         continue;
       }
-      if (s.split && b.rect.x < 1134 && b.rect.x + b.rect.w > 1000) {
+      if s.split && b.rect.x < 1134 && b.rect.x + b.rect.w > 1000 {
         bad += "gap " + b.label;
       }
       for a in flat {
-        if (a.label == b.label && (s.flat(mid as f32) - (a.rect.x + a.rect.w / 2) as f32).abs() > 3.0f32) {
+        if a.label == b.label && (s.flat(mid as f32) - (a.rect.x + a.rect.w / 2) as f32).abs() > 3.0f32 {
           bad += "flat " + b.label;
         }
       }
     }
-    bad += if (spaces == (if (s.split) { 2 } else { 1 })) { "" } else { "space" };
+    bad += if spaces == (if s.split { 2 } else { 1 }) { "" } else { "space" };
     let apart = (shown[1].rect.x - shown[0].rect.x) as f32;
-    if ((apart - s.key_width(language.of(0))).abs() > 2.0f32) {
+    if (apart - s.key_width(language.of(0))).abs() > 2.0f32 {
       bad += "width";
     }
   }
@@ -332,7 +332,7 @@ function test_menu(): test.TestOutcome {
 function heard(hs: recognizer.Heard[]): string {
   let out = "";
   for h in hs {
-    out += match (h) {
+    out += match h {
       recognizer.Partial(s) => "p(" + s + ")",
       recognizer.Final(s) => "f(" + s + ")",
       recognizer.Failed(s) => "x(" + s + ")",
@@ -401,7 +401,7 @@ function test_emoji_pages(): test.TestOutcome {
     let (g, at) = s.place(page);
     count += shown.len();
     most = most.max(shown.len());
-    if (shown.len() == 0 || s.first(g) + at != page) {
+    if shown.len() == 0 || s.first(g) + at != page {
       wrong += 1;
     }
   }
@@ -424,7 +424,7 @@ function test_skin_tones(): test.TestOutcome {
   let more: string[] = [];
   for e in ["🖐️", "👩\u{200D}🚀", "🏋️\u{200D}♀️", "👩\u{200D}🤝\u{200D}👨", "🇬🇧"] {
     let found = emoji.tones(e);
-    more = more.append(if (found.len() == 6) { found[3] } else { found.len().to_string() });
+    more = more.append(if found.len() == 6 { found[3] } else { found.len().to_string() });
   }
   let right = more.join(" ") == "🖐🏽 👩🏽\u{200D}🚀 🏋🏽\u{200D}♀️ 0 0";
   return test.assert_eq(cells + "|" + picked + "|" + at(1).cells.len().to_string() + "|" + right.to_string(), "👍 👍🏻 👍🏼 👍🏽 👍🏾 👍🏿|👍🏿|0|true");
@@ -441,7 +441,7 @@ function test_others(): test.TestOutcome {
   let twice = false;
   let low = "";
   for b in others {
-    match (b.key) {
+    match b.key {
       keys.Mark(c) => {
         twice = twice || marks.contains(c);
         marks = marks.append(c);
@@ -454,7 +454,7 @@ function test_others(): test.TestOutcome {
   }
   let more = "";
   for b in signs {
-    match (b.key) {
+    match b.key {
       keys.More => {
         more = b.label;
       },
@@ -473,7 +473,7 @@ function test_drag(): test.TestOutcome {
     let d = keys.no_drag();
     for (x, y) in path {
       d = d.to(x as f32, y as f32, 100.0f32);
-      got = got.append((if (!d.begun) { "none" } else if (d.lines) { "line" } else { "step" }) + d.steps.to_string());
+      got = got.append((if !d.begun { "none" } else if d.lines { "line" } else { "step" }) + d.steps.to_string());
     }
   }
   return test.assert_eq(got.join(" "), "none0 step1 step2 step-1 none0 line-1 line-2 line1 line0");
@@ -489,7 +489,7 @@ function test_german(): test.TestOutcome {
     let row = "";
     let buttons = keys.typing(1080, 660, layer, 0, false, de, true);
     for b in buttons {
-      row += match (b.key) {
+      row += match b.key {
         keys.Letter(c) => c,
         keys.Globe => " globe",
         keys.Space => " " + b.label,

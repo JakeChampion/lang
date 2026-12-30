@@ -1,11 +1,11 @@
 function is_ident_byte(c: u8): bool {
-  if (c >= b'a' && c <= b'z') {
+  if c >= b'a' && c <= b'z' {
     return true;
   }
-  if (c >= b'A' && c <= b'Z') {
+  if c >= b'A' && c <= b'Z' {
     return true;
   }
-  if (c >= b'0' && c <= b'9') {
+  if c >= b'0' && c <= b'9' {
     return true;
   }
   return c == b'_';
@@ -15,17 +15,17 @@ function scan(src: string): i32 {
   let kw = 0;
   let i = 0;
   let n = src.len();
-  while (i < n) {
-    if (!is_ident_byte(src[i])) {
+  while i < n {
+    if !is_ident_byte(src[i]) {
       i += 1;
       continue;
     }
     let start = i;
-    while (i < n && is_ident_byte(src[i])) {
+    while i < n && is_ident_byte(src[i]) {
       i += 1;
     }
     let word: str = slice_unchecked(src, start, i);
-    if (word == "function" || word == "return" || word == "while" || word == "let" || word == "if" || word == "else") {
+    if word == "function" || word == "return" || word == "while" || word == "let" || word == "if" || word == "else" {
       kw += 1;
     }
   }

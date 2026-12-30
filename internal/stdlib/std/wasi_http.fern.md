@@ -172,7 +172,7 @@ const WRITE_CHUNK: i32 = 4096;
 pub function serve(request: i32, response_out: i32, handle: (HttpRequest, platform.Host) => HttpResponse): () {
   let method = method_name(req_method(request));
   let target = "/";
-  match (req_path(request)) {
+  match req_path(request) {
     Some(p) => {
       target = p;
     },
@@ -181,7 +181,7 @@ pub function serve(request: i32, response_out: i32, handle: (HttpRequest, platfo
     }
   }
   let path = "";
-  match (http.request_target(method, target)) {
+  match http.request_target(method, target) {
     Ok(p) => {
       path = p;
     },
@@ -193,17 +193,17 @@ pub function serve(request: i32, response_out: i32, handle: (HttpRequest, platfo
   }
   let headers = headers_of(req_headers(request));
   let cap = http.limits().body;
-  if (declared_past(headers, cap)) {
+  if declared_past(headers, cap) {
     req_drop(request);
     send(response_out, http.text(413, ""));
     return;
   }
   let incoming = -1;
   let input = -1;
-  match (req_consume(request)) {
+  match req_consume(request) {
     Ok(b) => {
       incoming = b;
-      match (body_stream(b)) {
+      match body_stream(b) {
         Ok(s) => {
           input = s;
         },
@@ -215,26 +215,26 @@ pub function serve(request: i32, response_out: i32, handle: (HttpRequest, platfo
   let req = HttpRequest { method: method, path: path, body: incoming_body(input, cap), headers: headers, trailers: HeaderMap { names: [], values: [] } };
   let resp = handle(req, platform.host());
   send(response_out, resp);
-  match (resp.background) {
+  match resp.background {
     Some(work) => {
       work();
     },
     None => {}
   }
   // A child resource must be dropped before its parent: the stream, then the body, then the request.
-  if (input >= 0) {
+  if input >= 0 {
     input_stream_drop(input);
   }
-  if (incoming >= 0) {
+  if incoming >= 0 {
     trailers_drop(body_finish(incoming));
   }
   req_drop(request);
 }
 
 function declared_past(h: HeaderMap, cap: i32): bool {
-  match (h.get("content-length")) {
+  match h.get("content-length") {
     Some(v) => {
-      match (v.parse[i64]()) {
+      match v.parse[i64]() {
         Ok(n) => {
           return n > cap as i64;
         },
@@ -248,7 +248,7 @@ function declared_past(h: HeaderMap, cap: i32): bool {
 
 // The handler's request body: a lazy stream over the host's input-stream, faulted as std/serve faults a socket body.
 function incoming_body(input: i32, cap: i32): ByteStream {
-  if (input < 0) {
+  if input < 0 {
     return stream.empty();
   }
   let no_fault: Option[StreamFault] = None;
@@ -259,22 +259,22 @@ function incoming_body(input: i32, cap: i32): ByteStream {
 }
 
 function next_chunk(input: i32, room: Cell[i32], ended: Cell[bool], fault: Cell[Option[StreamFault]]): Option[u8[]] {
-  while (!ended.get()) {
-    match (stream_read(input, WRITE_CHUNK as i64)) {
+  while !ended.get() {
+    match stream_read(input, WRITE_CHUNK as i64) {
       Ok(chunk) => {
-        if (chunk.len() > room.get()) {
+        if chunk.len() > room.get() {
           ended.set(true);
           fault.set(Some(StreamTooLarge));
           return None;
         }
         room.set(room.get() - chunk.len());
-        if (chunk.len() > 0) {
+        if chunk.len() > 0 {
           return Some(chunk);
         }
       },
       Err(e) => {
         ended.set(true);
-        if (e != 1) {
+        if e != 1 {
           fault.set(Some(StreamCutShort));
         }
         return None;
@@ -290,7 +290,7 @@ function next_chunk(input: i32, room: Cell[i32], ended: Cell[bool], fault: Cell[
 ```fern
 <<7 function method_name(m: WasiHttpMethod): string>>=
 function method_name(m: WasiHttpMethod): string {
-  match (m) {
+  match m {
     MethodGet => {
       return "GET";
     },
@@ -340,7 +340,7 @@ enum Ended { Whole, PastCap, Failed }
 function drain(body: i32, cap: Option[i32]): (u8[], Ended) {
   let data: u8[] = [];
   let how = Whole;
-  match (body_stream(body)) {
+  match body_stream(body) {
     Ok(stream) => {
       let (read, ended) = read_stream(stream, cap);
       data = read;
@@ -355,20 +355,20 @@ function drain(body: i32, cap: Option[i32]): (u8[], Ended) {
 
 function read_stream(stream: i32, cap: Option[i32]): (u8[], Ended) {
   let data: u8[] = [];
-  while (true) {
-    match (stream_read(stream, WRITE_CHUNK as i64)) {
+  while true {
+    match stream_read(stream, WRITE_CHUNK as i64) {
       Ok(chunk) => {
-        if (past(data.len() + chunk.len(), cap)) {
+        if past(data.len() + chunk.len(), cap) {
           return (data, PastCap);
         }
         let i = 0;
-        while (i < chunk.len()) {
+        while i < chunk.len() {
           data = data.append(chunk[i]);
           i += 1;
         }
       },
       Err(e) => {
-        if (e == 1) {
+        if e == 1 {
           return (data, Whole);
         }
         return (data, Failed);
@@ -378,7 +378,7 @@ function read_stream(stream: i32, cap: Option[i32]): (u8[], Ended) {
 }
 
 function past(n: i32, cap: Option[i32]): bool {
-  match (cap) {
+  match cap {
     Some(c) => {
       return n > c;
     },
@@ -402,7 +402,7 @@ function headers_of(fields: i32): HeaderMap {
 
 function send(response_out: i32, resp: HttpResponse): () {
   let answer = resp;
-  match (resp.body) {
+  match resp.body {
     BodyFile(path) => {
       answer = http.internal_error("");
     },
@@ -412,12 +412,12 @@ function send(response_out: i32, resp: HttpResponse): () {
     _ => {}
   }
   let head = answer.headers;
-  if (answer.trailers.names.len() > 0) {
+  if answer.trailers.names.len() > 0 {
     head = head.append("trailer", answer.trailers.names.join(", "));
   }
   let response = response_new(fields_of(head));
   response_set_status(response, answer.status);
-  match (response_body(response)) {
+  match response_body(response) {
     Ok(body) => {
       outparam_set(response_out, 0, response, 0, 0 as i64, 0, 0, 0, 0);
       write_response(body, answer);
@@ -431,8 +431,8 @@ function send(response_out: i32, resp: HttpResponse): () {
 function fields_of(h: HeaderMap): i32 {
   let fields = fields_new();
   let i = 0;
-  while (i < h.names.len()) {
-    match (fields_append(fields, h.names[i], h.values[i])) {
+  while i < h.names.len() {
+    match fields_append(fields, h.names[i], h.values[i]) {
       Ok(v) => {},
       Err(e) => {}
     }
@@ -442,7 +442,7 @@ function fields_of(h: HeaderMap): i32 {
 }
 
 function write_body(body: i32, bytes: u8[]): () {
-  match (body_write(body)) {
+  match body_write(body) {
     Ok(stream) => {
       write_all(stream, bytes);
       output_stream_drop(stream);
@@ -454,7 +454,7 @@ function write_body(body: i32, bytes: u8[]): () {
 
 function write_response(body: i32, resp: HttpResponse): () {
   let trailers = resp.trailers;
-  match (body_write(body)) {
+  match body_write(body) {
     Ok(stream) => {
       trailers = write_payload(stream, resp);
       output_stream_drop(stream);
@@ -466,12 +466,12 @@ function write_response(body: i32, resp: HttpResponse): () {
 
 // Writes each chunk as the body yields it and answers the trailers to send after it.
 function write_payload(stream: i32, resp: HttpResponse): HeaderMap {
-  match (resp.body) {
+  match resp.body {
     BodyStream(st) => {
       let cur = st;
-      while (true) {
+      while true {
         let (bytes, rest) = cur.read_some();
-        if (bytes.len() == 0 || !write_all(stream, bytes)) {
+        if bytes.len() == 0 || !write_all(stream, bytes) {
           return resp.trailers;
         }
         cur = rest;
@@ -480,10 +480,10 @@ function write_payload(stream: i32, resp: HttpResponse): HeaderMap {
     BodyChunks(producer) => {
       let next = producer.next;
       let i = 0;
-      while (true) {
-        match (next(i)) {
+      while true {
+        match next(i) {
           Some(chunk) => {
-            if (!write_all(stream, chunk)) {
+            if !write_all(stream, chunk) {
               return resp.trailers;
             }
           },
@@ -503,10 +503,10 @@ function write_payload(stream: i32, resp: HttpResponse): HeaderMap {
 
 function finish_body(body: i32, trailers: HeaderMap): () {
   let fields: Option[i32] = None;
-  if (trailers.names.len() > 0) {
+  if trailers.names.len() > 0 {
     fields = Some(fields_of(trailers));
   }
-  match (body_finish_out(body, fields)) {
+  match body_finish_out(body, fields) {
     Ok(v) => {},
     Err(e) => {}
   }
@@ -515,18 +515,18 @@ function finish_body(body: i32, trailers: HeaderMap): () {
 function write_all(stream: i32, body: u8[]): bool {
   let off = 0;
   let n = body.len();
-  if (n == 0) {
+  if n == 0 {
     return true;
   }
   let ok = true;
   let chunk = buf_new(WRITE_CHUNK);
-  while (off < n) {
+  while off < n {
     let end = n;
-    if (n - off > WRITE_CHUNK) {
+    if n - off > WRITE_CHUNK {
       end = off + WRITE_CHUNK;
     }
     buf_push_bytes_range(chunk, body, off, end);
-    match (stream_write(stream, buf_take_bytes(chunk))) {
+    match stream_write(stream, buf_take_bytes(chunk)) {
       Ok(v) => {
         off = end;
       },
@@ -678,14 +678,14 @@ pub enum ErrorCode {
 <<14 pub function error_code(n: i32): ErrorCode>>=
 pub function error_code(n: i32): ErrorCode {
   let all: ErrorCode[] = [ErrorCode.DnsTimeout, ErrorCode.DnsError, ErrorCode.DestinationNotFound, ErrorCode.DestinationUnavailable, ErrorCode.DestinationIpProhibited, ErrorCode.DestinationIpUnroutable, ErrorCode.ConnectionRefused, ErrorCode.ConnectionTerminated, ErrorCode.ConnectionTimeout, ErrorCode.ConnectionReadTimeout, ErrorCode.ConnectionWriteTimeout, ErrorCode.ConnectionLimitReached, ErrorCode.TlsProtocolError, ErrorCode.TlsCertificateError, ErrorCode.TlsAlertReceived, ErrorCode.HttpRequestDenied, ErrorCode.HttpRequestLengthRequired, ErrorCode.HttpRequestBodySize, ErrorCode.HttpRequestMethodInvalid, ErrorCode.HttpRequestUriInvalid, ErrorCode.HttpRequestUriTooLong, ErrorCode.HttpRequestHeaderSectionSize, ErrorCode.HttpRequestHeaderSize, ErrorCode.HttpRequestTrailerSectionSize, ErrorCode.HttpRequestTrailerSize, ErrorCode.HttpResponseIncomplete, ErrorCode.HttpResponseHeaderSectionSize, ErrorCode.HttpResponseHeaderSize, ErrorCode.HttpResponseBodySize, ErrorCode.HttpResponseTrailerSectionSize, ErrorCode.HttpResponseTrailerSize, ErrorCode.HttpResponseTransferCoding, ErrorCode.HttpResponseContentCoding, ErrorCode.HttpResponseTimeout, ErrorCode.HttpUpgradeFailed, ErrorCode.HttpProtocolError, ErrorCode.LoopDetected, ErrorCode.ConfigurationError, ErrorCode.InternalError];
-  if (n >= 0 && n < all.len()) {
+  if n >= 0 && n < all.len() {
     return all[n];
   }
   return ErrorCode.Unknown(n);
 }
 
 pub function (c: ErrorCode) name(): string {
-  match (c) {
+  match c {
     ErrorCode.DnsTimeout => {
       return "DNS-timeout";
     },
@@ -722,7 +722,7 @@ pub function (c: ErrorCode) name(): string {
 ```fern
 <<15 function __name_connect(c: ErrorCode): string>>=
 function __name_connect(c: ErrorCode): string {
-  match (c) {
+  match c {
     ErrorCode.ConnectionTimeout => {
       return "connection-timeout";
     },
@@ -754,7 +754,7 @@ function __name_connect(c: ErrorCode): string {
 }
 
 function __name_request(c: ErrorCode): string {
-  match (c) {
+  match c {
     ErrorCode.HttpRequestLengthRequired => {
       return "HTTP-request-length-required";
     },
@@ -786,7 +786,7 @@ function __name_request(c: ErrorCode): string {
 }
 
 function __name_response(c: ErrorCode): string {
-  match (c) {
+  match c {
     ErrorCode.HttpRequestTrailerSize => {
       return "HTTP-request-trailer-size";
     },
@@ -818,7 +818,7 @@ function __name_response(c: ErrorCode): string {
 }
 
 function __name_late(c: ErrorCode): string {
-  match (c) {
+  match c {
     ErrorCode.HttpResponseContentCoding => {
       return "HTTP-response-content-coding";
     },
@@ -862,7 +862,7 @@ pub enum OutgoingError { Code(ErrorCode), Field(string), BodyPastCap, CutShort, 
 ```fern
 <<17 pub function (e: OutgoingError) message(): string>>=
 pub function (e: OutgoingError) message(): string {
-  match (e) {
+  match e {
     Code(code) => {
       return "outgoing HTTP request failed: " + code.name();
     },
@@ -902,7 +902,7 @@ impl cmp.Display for OutgoingError {}
 pub function outgoing(o: http.Outgoing, limits: Limits): Result[HttpResponse, OutgoingError] {
   let req = build_request(o)?;
   let body = 0;
-  match (request_body(req)) {
+  match request_body(req) {
     Ok(b) => {
       body = b;
     },
@@ -912,7 +912,7 @@ pub function outgoing(o: http.Outgoing, limits: Limits): Result[HttpResponse, Ou
     }
   }
   let fut = 0;
-  match (outgoing_handle(req, 1, options_of(limits))) {
+  match outgoing_handle(req, 1, options_of(limits)) {
     Ok(h) => {
       fut = h as i32;
     },
@@ -934,8 +934,8 @@ pub function outgoing(o: http.Outgoing, limits: Limits): Result[HttpResponse, Ou
 function build_request(o: http.Outgoing): Result[i32, OutgoingError] {
   let fields = fields_new();
   let i = 0;
-  while (i < o.headers.names.len()) {
-    match (fields_append(fields, o.headers.names[i], o.headers.values[i])) {
+  while i < o.headers.names.len() {
+    match fields_append(fields, o.headers.names[i], o.headers.values[i]) {
       Ok(v) => {},
       Err(e) => {
         fields_drop(fields);
@@ -947,12 +947,12 @@ function build_request(o: http.Outgoing): Result[i32, OutgoingError] {
   let req = request_new(fields);
   let method = method_index(o.method);
   let other = "";
-  if (method == 9) {
+  if method == 9 {
     other = o.method;
   }
   request_set_method(req, method, other);
   let scheme = 0;
-  if (o.scheme == "https") {
+  if o.scheme == "https" {
     scheme = 1;
   }
   request_set_scheme(req, 1, scheme, "");
@@ -964,8 +964,8 @@ function build_request(o: http.Outgoing): Result[i32, OutgoingError] {
 function method_index(method: string): i32 {
   let names: string[] = ["GET", "HEAD", "POST", "PUT", "DELETE", "CONNECT", "OPTIONS", "TRACE", "PATCH"];
   let i = 0;
-  while (i < names.len()) {
-    if (names[i] == method) {
+  while i < names.len() {
+    if names[i] == method {
       return i;
     }
     i += 1;
@@ -987,10 +987,10 @@ function await_response(fut: i32): Result[i32, OutgoingError] {
   pollable_drop(ready);
   let got = future_get(fut);
   future_drop(fut);
-  if ((got.w0 & 255) == 0 || (got.w2 & 255) != 0) {
+  if (got.w0 & 255) == 0 || (got.w2 & 255) != 0 {
     return Err(Lost);
   }
-  if ((got.w4 & 255) != 0) {
+  if (got.w4 & 255) != 0 {
     return Err(Code(error_code(got.w6 & 255)));
   }
   return Ok(got.w6);
@@ -1001,7 +1001,7 @@ function read_response(resp: i32, cap: i32): Result[HttpResponse, OutgoingError]
   let headers = headers_of(response_headers(resp));
   let data: u8[] = [];
   let how = Whole;
-  match (response_consume(resp)) {
+  match response_consume(resp) {
     Ok(body) => {
       let (read, ended) = drain(body, Some(cap));
       data = read;
@@ -1010,7 +1010,7 @@ function read_response(resp: i32, cap: i32): Result[HttpResponse, OutgoingError]
     Err(e) => {}
   }
   response_drop(resp);
-  return match (how) {
+  return match how {
     PastCap => Err(BodyPastCap),
     Failed => Err(CutShort),
     Whole => Ok(HttpResponse { status: status, headers: headers, body: BodyBytes(data), trailers: HeaderMap { names: [], values: [] }, background: None }),

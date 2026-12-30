@@ -177,15 +177,15 @@ function adjust_resolution(fmt: string): string {
   let out = "";
   let i = 0;
   let start = 0;
-  while (i < fmt.len()) {
-    if (fmt[i] as i32 == 37) {
-      if (i + 2 < fmt.len() && fmt[i + 1] as i32 == 45 && fmt[i + 2] as i32 == 78) {
+  while i < fmt.len() {
+    if fmt[i] as i32 == 37 {
+      if i + 2 < fmt.len() && fmt[i + 1] as i32 == 45 && fmt[i + 2] as i32 == 78 {
         out = out + slice_unchecked(fmt, start, i) + "%" + res_width(clock.resolution_nanos()).to_string() + "N";
         i += 3;
         start = i;
         continue;
       }
-      if (i + 1 < fmt.len() && fmt[i + 1] as i32 == 37) {
+      if i + 1 < fmt.len() && fmt[i + 1] as i32 == 37 {
         i += 2;
         continue;
       }
@@ -198,7 +198,7 @@ function adjust_resolution(fmt: string): string {
 function res_width(res: i64): i32 {
   let digits = 9;
   let r = 10 as i64;
-  while (r <= res) {
+  while r <= res {
     digits -= 1;
     r *= 10 as i64;
   }
@@ -209,11 +209,11 @@ struct Show { zone: tz.Zone, tzstring: string, has_tz: bool, format: string, deb
 
 function show_date(o: io_buffered.BufWriter, s: Show, sec: i64, nsec: i64): (bool, io_buffered.BufWriter) {
   let w = o;
-  if (s.debug) {
+  if s.debug {
     w = gnu.error_out(w, "output format: " + diagnostic.quote(s.format));
   }
   let year = timefmt.break_time(s.zone, sec).year - 1900 as i64;
-  if (year > 2147483647 as i64 || year < 0 as i64 - 2147483648 as i64) {
+  if year > 2147483647 as i64 || year < 0 as i64 - 2147483648 as i64 {
     w = gnu.error_out(w, "time " + diagnostic.quote(sec.to_string()) + " is out of range");
     return (false, gnu.put(w, "\n"));
   }
@@ -222,7 +222,7 @@ function show_date(o: io_buffered.BufWriter, s: Show, sec: i64, nsec: i64): (boo
 }
 
 function trace_bytes(r: datetime.ByteResult): () {
-  if (r.result.dbg.len() == 0 && r.tail.len() == 0) {
+  if r.result.dbg.len() == 0 && r.tail.len() == 0 {
     return;
   }
   let w = stderr();
@@ -239,10 +239,10 @@ function batch(o: io_buffered.BufWriter, s: Show, name: string): (bool, io_buffe
   let w = o;
   let shown = name;
   let r = stdin();
-  if (name == "-") {
+  if name == "-" {
     shown = "standard input";
   } else {
-    match (open_reader(name)) {
+    match open_reader(name) {
       Ok(f) => {
         r = f;
       },
@@ -254,9 +254,9 @@ function batch(o: io_buffered.BufWriter, s: Show, name: string): (bool, io_buffe
   let ok = true;
   let hint: i64 = 0;
   let lr = io_buffered.byte_line_reader_new(r, 10, 65536);
-  while (true) {
+  while true {
     let next: (Option[u8[]], io_buffered.ByteLineReader) = (None, lr);
-    match (lr.next_line_bytes()) {
+    match lr.next_line_bytes() {
       Ok(read) => {
         next = read;
       },
@@ -265,20 +265,20 @@ function batch(o: io_buffered.BufWriter, s: Show, name: string): (bool, io_buffe
       }
     }
     lr = next.1;
-    match (next.0) {
+    match next.0 {
       Some(full) => {
         let line: [u8] = full[:];
         let nul = __memchr_bytes(full, 0, 0);
-        if (nul >= 0) {
+        if nul >= 0 {
           line = line[:nul];
         }
         let raw = parse_bytes(s, line, hint);
         let res = raw.result;
         hint = res.hint;
         trace_bytes(raw);
-        if (!res.ok) {
+        if !res.ok {
           let end = line.len();
-          if (end > 0 && line[end - 1] as i32 == 10) {
+          if end > 0 && line[end - 1] as i32 == 10 {
             end -= 1;
           }
           w = gnu.error_out(w, "invalid date " + diagnostic.quote_bytes(line[:end]));
@@ -286,7 +286,7 @@ function batch(o: io_buffered.BufWriter, s: Show, name: string): (bool, io_buffe
         } else {
           let shown: (bool, io_buffered.BufWriter) = show_date(w, s, res.sec, res.nsec);
           w = shown.1;
-          if (!shown.0) {
+          if !shown.0 {
             ok = false;
           }
         }
@@ -296,7 +296,7 @@ function batch(o: io_buffered.BufWriter, s: Show, name: string): (bool, io_buffe
       }
     }
   }
-  if (name != "-") {
+  if name != "-" {
     if let Err(e) = r.close() {
       gnu.die(w, gnu.quotef(name) + ": " + gnu.io_error_text(e), 1);
     }
@@ -336,48 +336,48 @@ pub function main(): i32 {
   let reference = "";
   let has_reference = false;
   let utc = false;
-  while (true) {
+  while true {
     let res: (Option[gnu.OptMatch], gnu.Getopt) = g.next();
     g = res.1;
-    match (res.0) {
+    match res.0 {
       Some(m) => {
-        if (m.id == opt_date()) {
-          if (has_date) {
+        if m.id == opt_date() {
+          if has_date {
             discarded_date = true;
           }
           datestr = m.value;
           has_date = true;
-        } else if (m.id == opt_debug()) {
+        } else if m.id == opt_debug() {
           debug = true;
-        } else if (m.id == opt_file()) {
+        } else if m.id == opt_file() {
           batch_file = m.value;
           has_batch = true;
-        } else if (m.id == opt_resolution()) {
+        } else if m.id == opt_resolution() {
           resolution = true;
-        } else if (m.id == opt_rfc_3339()) {
+        } else if m.id == opt_rfc_3339() {
           let names: string[] = ["date", "seconds", "ns"];
           format = rfc_3339_formats()[gnu.argmatch(m.value, names, "--rfc-3339")];
           has_format = true;
-        } else if (m.id == opt_iso()) {
+        } else if m.id == opt_iso() {
           let which = 2;
-          if (m.has_value) {
+          if m.has_value {
             which = gnu.argmatch(m.value, time_spec_names(), "--iso-8601");
           }
           format = iso_formats()[which];
           has_format = true;
-        } else if (m.id == opt_reference()) {
+        } else if m.id == opt_reference() {
           reference = m.value;
           has_reference = true;
-        } else if (m.id == opt_rfc_email()) {
+        } else if m.id == opt_rfc_email() {
           format = rfc_email_format();
           has_format = true;
-        } else if (m.id == opt_set()) {
-          if (set_date) {
+        } else if m.id == opt_set() {
+          if set_date {
             discarded_set = true;
           }
           set_datestr = m.value;
           set_date = true;
-        } else if (m.id == opt_utc()) {
+        } else if m.id == opt_utc() {
           utc = true;
         }
       },
@@ -387,53 +387,53 @@ pub function main(): i32 {
     }
   }
   let specified = 0;
-  if (has_date) {
+  if has_date {
     specified += 1;
   }
-  if (has_batch) {
+  if has_batch {
     specified += 1;
   }
-  if (has_reference) {
+  if has_reference {
     specified += 1;
   }
-  if (resolution) {
+  if resolution {
     specified += 1;
   }
-  if (specified > 1) {
+  if specified > 1 {
     gnu.die_usage("the options to specify dates for printing are mutually exclusive", 1);
   }
-  if (set_date && specified > 0) {
+  if set_date && specified > 0 {
     gnu.die_usage("the options to print and set the time may not be used together", 1);
   }
-  if (discarded_date && debug) {
+  if discarded_date && debug {
     gnu.error("only using last of multiple -d options");
   }
-  if (discarded_set && debug) {
+  if discarded_set && debug {
     gnu.error("only using last of multiple -s options");
   }
   let operands = g.operands();
   let operand = "";
   let has_operand = false;
-  if (operands.len() > 0) {
-    if (operands.len() > 1) {
+  if operands.len() > 0 {
+    if operands.len() > 1 {
       gnu.die_usage("extra operand " + diagnostic.quote(operands[1]), 1);
     }
-    if (operands[0].len() > 0 && operands[0][0] as i32 == 43) {
-      if (has_format) {
+    if operands[0].len() > 0 && operands[0][0] as i32 == 43 {
+      if has_format {
         gnu.error("multiple output formats specified");
         exit(1);
       }
       format = slice_unchecked(operands[0], 1, operands[0].len()) + "";
       has_format = true;
-    } else if (set_date || specified > 0) {
+    } else if set_date || specified > 0 {
       gnu.die_usage("the argument " + diagnostic.quote(operands[0]) + " lacks a leading '+';\nwhen using an option to specify date(s), any non-option\nargument must be a format string beginning with '+'", 1);
     } else {
       operand = operands[0];
       has_operand = true;
     }
   }
-  if (!has_format) {
-    if (resolution) {
+  if !has_format {
+    if resolution {
       format = "%s.%N";
     } else {
       format = "%a %b %e %H:%M:%S %Z %Y";
@@ -441,27 +441,27 @@ pub function main(): i32 {
   }
   let tzstring = "";
   let has_tz = false;
-  match (env("TZ")) {
+  match env("TZ") {
     Some(v) => {
       tzstring = v;
       has_tz = true;
     },
     None => {}
   }
-  if (utc) {
+  if utc {
     tzstring = "UTC0";
     has_tz = true;
   }
   let zone = tz.local_zone();
-  if (utc) {
+  if utc {
     zone = tz.zone_from_tz(tzstring);
   }
   let s = Show { zone: zone, tzstring: tzstring, has_tz: has_tz, format: adjust_resolution(format), debug: debug };
   let o = gnu.out_new();
-  if (has_batch) {
+  if has_batch {
     let b: (bool, io_buffered.BufWriter) = batch(o, s, batch_file);
     gnu.finish_with(b.1, 1);
-    if (b.0) {
+    if b.0 {
       return 0;
     }
     return 1;
@@ -470,8 +470,8 @@ pub function main(): i32 {
   let when_nsec: i64 = 0;
   let valid = true;
   let shown = datestr;
-  if (specified == 0 && !set_date) {
-    if (has_operand) {
+  if specified == 0 && !set_date {
+    if has_operand {
       set_date = true;
       shown = operand;
       let pt: (bool, i64, i64) = datetime.posixtime(operand, 2 + 4 + 8, zone, clock.unix_nanos() / (1000000000 as i64), 0);
@@ -482,8 +482,8 @@ pub function main(): i32 {
       when_sec = ns / (1000000000 as i64);
       when_nsec = ns % (1000000000 as i64);
     }
-  } else if (has_reference) {
-    match (stat(reference)) {
+  } else if has_reference {
+    match stat(reference) {
       Ok(st) => {
         when_sec = st.mtime;
         when_nsec = st.mtime_nsec;
@@ -492,12 +492,12 @@ pub function main(): i32 {
         gnu.die(o, gnu.quotef(reference) + ": " + gnu.io_error_text(e), 1);
       }
     }
-  } else if (resolution) {
+  } else if resolution {
     let res = clock.resolution_nanos();
     when_sec = res / (1000000000 as i64);
     when_nsec = res % (1000000000 as i64);
   } else {
-    if (set_date) {
+    if set_date {
       shown = set_datestr;
     }
     let raw = parse_bytes(s, shown.as_bytes(), 0);
@@ -507,12 +507,12 @@ pub function main(): i32 {
     when_sec = r.sec;
     when_nsec = r.nsec;
   }
-  if (!valid) {
+  if !valid {
     gnu.die(o, "invalid date " + diagnostic.quote(shown), 1);
   }
   let ok = true;
-  if (set_date) {
-    match (clock.set(when_sec, when_nsec)) {
+  if set_date {
+    match clock.set(when_sec, when_nsec) {
       Ok(_) => {},
       Err(e) => {
         o = gnu.error_out(o, "cannot set date: " + gnu.io_error_text(e));
@@ -521,11 +521,11 @@ pub function main(): i32 {
     }
   }
   let printed: (bool, io_buffered.BufWriter) = show_date(o, s, when_sec, when_nsec);
-  if (!printed.0) {
+  if !printed.0 {
     ok = false;
   }
   gnu.finish_with(printed.1, 1);
-  if (ok) {
+  if ok {
     return 0;
   }
   return 1;

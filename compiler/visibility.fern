@@ -9,7 +9,7 @@ import "std/string";
 function import_quals(mod: ast.Module): string[] {
   let out: string[] = [];
   for im in mod.imports {
-    if (im.alias.len() > 0) {
+    if im.alias.len() > 0 {
       out = out.append(im.alias);
     } else {
       out = out.append(util.import_qualifier(im.path));
@@ -20,7 +20,7 @@ function import_quals(mod: ast.Module): string[] {
 
 function module_named(loaded: flatten.LoadedModule[], name: string): Option[i32] {
   for i in 0..loaded.len() {
-    if (loaded[i].name == name) {
+    if loaded[i].name == name {
       return Some(i);
     }
   }
@@ -28,7 +28,7 @@ function module_named(loaded: flatten.LoadedModule[], name: string): Option[i32]
 }
 
 function module_key(lm: flatten.LoadedModule): string {
-  if (lm.ident.len() > 0) {
+  if lm.ident.len() > 0 {
     return lm.ident;
   }
   return lm.name;
@@ -40,7 +40,7 @@ function declaration_visible(is_pub: bool, is_package: bool, with_package: bool)
 }
 
 function visible_enum_names(en: ast.EnumDecl, with_package: bool, own names: string[]): string[] {
-  if (declaration_visible(en.is_pub, en.is_package, with_package)) {
+  if declaration_visible(en.is_pub, en.is_package, with_package) {
     names = names.append(en.name);
     for name in en.variant_names {
       names = names.append(name);
@@ -52,12 +52,12 @@ function visible_enum_names(en: ast.EnumDecl, with_package: bool, own names: str
 function visible_names(mod: ast.Module, with_package: bool): util.NameIndex {
   let names: string[] = [];
   for f in mod.funcs {
-    if (f.receiver_name.len() == 0 && declaration_visible(f.is_pub, f.is_package, with_package)) {
+    if f.receiver_name.len() == 0 && declaration_visible(f.is_pub, f.is_package, with_package) {
       names = names.append(f.name);
     }
   }
   for sd in mod.structs {
-    if (sd.enum_owner.len() == 0 && declaration_visible(sd.is_pub, sd.is_package, with_package)) {
+    if sd.enum_owner.len() == 0 && declaration_visible(sd.is_pub, sd.is_package, with_package) {
       names = names.append(sd.name);
     }
   }
@@ -71,7 +71,7 @@ function visible_names(mod: ast.Module, with_package: bool): util.NameIndex {
 // Receiver methods use value dispatch and follow a separate visibility rule.
 function append_hidden_variants(out: string[], en: ast.EnumDecl, prefix: string, visible: util.NameIndex, reexported: string[]): string[] {
   for name in en.variant_names {
-    if (!visible.has(name) && !util.has_str(reexported, name)) {
+    if !visible.has(name) && !util.has_str(reexported, name) {
       out = out.append(prefix + "." + name);
     }
   }
@@ -82,7 +82,7 @@ function append_hidden_variants(out: string[], en: ast.EnumDecl, prefix: string,
 function reexported_variant_names(loaded: flatten.LoadedModule[], lm: flatten.LoadedModule): string[] {
   let out: string[] = [];
   for im in lm.mod.imports {
-    if (im.is_reexport) {
+    if im.is_reexport {
       for name in im.reexport_names {
         out = util.append_all(out, reexported_variants(loaded, im.resolved, name, 0));
       }
@@ -103,18 +103,18 @@ function private_keys(loaded: flatten.LoadedModule[]): string[] {
     // declaration is E006, which names the cause.
     let exported = util.name_index(exported_function_names(lm.mod));
     for f in lm.mod.funcs {
-      if (private_top_function(f) && !exported.has(f.name)) {
+      if private_top_function(f) && !exported.has(f.name) {
         out = out.append(module_key(lm) + "." + f.name);
       }
     }
     for sd in lm.mod.structs {
-      if (!sd.is_pub && !sd.is_package && sd.enum_owner.len() == 0 && sd.name.len() > 0) {
+      if !sd.is_pub && !sd.is_package && sd.enum_owner.len() == 0 && sd.name.len() > 0 {
         out = out.append(module_key(lm) + "." + sd.name);
       }
     }
     let reexported = reexported_variant_names(loaded, lm);
     for en in lm.mod.enums {
-      if (!en.is_pub && !en.is_package) {
+      if !en.is_pub && !en.is_package {
         out = out.append(module_key(lm) + "." + en.name);
         out = append_hidden_variants(out, en, module_key(lm), visible, reexported);
       }
@@ -128,7 +128,7 @@ function private_keys(loaded: flatten.LoadedModule[]): string[] {
 function exported_function_names(mod: ast.Module): string[] {
   let out: string[] = [];
   for f in mod.funcs {
-    if (f.receiver_name.len() == 0 && f.receiver_type.len() == 0 && !private_top_function(f)) {
+    if f.receiver_name.len() == 0 && f.receiver_type.len() == 0 && !private_top_function(f) {
       out = out.append(f.name);
     }
   }
@@ -139,7 +139,7 @@ function private_const_keys(loaded: flatten.LoadedModule[]): string[] {
   let out: string[] = [];
   for lm in loaded {
     for f in lm.mod.funcs {
-      if (f.is_const && private_top_function(f)) {
+      if f.is_const && private_top_function(f) {
         out = out.append(module_key(lm) + "." + f.name);
       }
     }
@@ -151,7 +151,7 @@ function private_const_keys(loaded: flatten.LoadedModule[]): string[] {
 // resolved. A stdlib module belongs to the whole configured library root.
 pub function package_root(ident: string, root: string, owner: string): string {
   let lib = util.clean_path(root);
-  if (ident.starts_with("stdlib://") || root.len() > 0 && (ident.starts_with(lib + "/std/") || ident.starts_with(lib + "/core/"))) {
+  if ident.starts_with("stdlib://") || root.len() > 0 && (ident.starts_with(lib + "/std/") || ident.starts_with(lib + "/core/")) {
     return "(stdlib)";
   }
   return util.clean_path(owner);
@@ -168,13 +168,13 @@ pub function scope_enums(mod: ast.Module, prefixes: string[], packages: string[]
   let enums: ast.EnumDecl[] = [];
   for en in mod.enums {
     let viewers = en.visible_from;
-    if (!en.is_pub) {
+    if !en.is_pub {
       viewers = [];
       let owner = index.find(en.module);
-      if (en.is_package && owner >= 0 && owner < packages.len()) {
+      if en.is_package && owner >= 0 && owner < packages.len() {
         for from in en.visible_from {
           let at = index.find(from);
-          if (at >= 0 && at < packages.len() && packages[at] == packages[owner]) {
+          if at >= 0 && at < packages.len() && packages[at] == packages[owner] {
             viewers = viewers.append(from);
           }
         }
@@ -185,7 +185,7 @@ pub function scope_enums(mod: ast.Module, prefixes: string[], packages: string[]
   let sights: ast.ModuleSight[] = [];
   for sg in mod.sights {
     let at = index.find(sg.module);
-    if (at >= 0 && at < packages.len()) {
+    if at >= 0 && at < packages.len() {
       sights = sights.append(ast.ModuleSight { ...sg, package: packages[at] });
     } else {
       sights = sights.append(sg);
@@ -199,18 +199,18 @@ function package_keys(loaded: flatten.LoadedModule[]): string[] {
   for lm in loaded {
     let exported = visible_names(lm.mod, false);
     for f in lm.mod.funcs {
-      if (f.is_package && f.receiver_name.len() == 0 && f.name.len() > 0) {
+      if f.is_package && f.receiver_name.len() == 0 && f.name.len() > 0 {
         out = out.append(lm.ident + "." + f.name);
       }
     }
     for sd in lm.mod.structs {
-      if (sd.is_package && sd.enum_owner.len() == 0 && sd.name.len() > 0) {
+      if sd.is_package && sd.enum_owner.len() == 0 && sd.name.len() > 0 {
         out = out.append(lm.ident + "." + sd.name);
       }
     }
     let reexported = reexported_variant_names(loaded, lm);
     for en in lm.mod.enums {
-      if (en.is_package) {
+      if en.is_package {
         out = out.append(lm.ident + "." + en.name);
         out = append_hidden_variants(out, en, lm.ident, exported, reexported);
       }
@@ -225,7 +225,7 @@ function declared_keys(loaded: flatten.LoadedModule[]): string[] {
   for lm in loaded {
     let prefix = module_key(lm) + ".";
     for f in lm.mod.funcs {
-      if (f.receiver_name.len() == 0) {
+      if f.receiver_name.len() == 0 {
         out = out.append(prefix + f.name);
       }
     }
@@ -236,7 +236,7 @@ function declared_keys(loaded: flatten.LoadedModule[]): string[] {
       out = out.append(prefix + en.name);
     }
     for im in lm.mod.imports {
-      if (im.is_reexport) {
+      if im.is_reexport {
         for name in im.reexport_names {
           out = out.append(prefix + name);
           for v in reexported_variants(loaded, im.resolved, name, 0) {
@@ -252,18 +252,18 @@ function declared_keys(loaded: flatten.LoadedModule[]): string[] {
 // The variants of the enum `name` that the module `ident` declares or
 // re-exports. A re-exported enum brings its variants with it.
 function reexported_variants(loaded: flatten.LoadedModule[], ident: string, name: string, depth: i32): string[] {
-  if (depth > loaded.len()) {
+  if depth > loaded.len() {
     return [];
   }
   for lm in loaded {
-    if (module_key(lm) == ident) {
+    if module_key(lm) == ident {
       for en in lm.mod.enums {
-        if (en.name == name) {
+        if en.name == name {
           return en.variant_names;
         }
       }
       for im in lm.mod.imports {
-        if (im.is_reexport && util.has_str(im.reexport_names, name)) {
+        if im.is_reexport && util.has_str(im.reexport_names, name) {
           return reexported_variants(loaded, im.resolved, name, depth + 1);
         }
       }
@@ -287,7 +287,7 @@ function member_closest(name: string, candidates: string[]): string {
   let distance = 0;
   for candidate in util.sorted_by(candidates, member_name_after) {
     let d = util.levenshtein(name, candidate);
-    if (d <= shorter_len(name, candidate) / 3 + 1 && (best.len() == 0 || d < distance)) {
+    if d <= shorter_len(name, candidate) / 3 + 1 && (best.len() == 0 || d < distance) {
       best = candidate;
       distance = d;
     }
@@ -296,7 +296,7 @@ function member_closest(name: string, candidates: string[]): string {
 }
 
 function shorter_len(a: string, b: string): i32 {
-  if (a.len() < b.len()) {
+  if a.len() < b.len() {
     return a.len();
   }
   return b.len();
@@ -304,7 +304,7 @@ function shorter_len(a: string, b: string): i32 {
 
 function enum_exported(mod: ast.Module, name: string): bool {
   for en in mod.enums {
-    if (en.name == name) {
+    if en.name == name {
       return en.is_pub;
     }
   }
@@ -318,25 +318,25 @@ function struct_exported(mod: ast.Module, sd: ast.StructDecl): bool {
 function member_candidates(mod: ast.Module, methods: bool): string[] {
   let out: string[] = [];
   for f in mod.funcs {
-    if (f.is_pub && f.receiver_name.len() > 0 == methods) {
+    if f.is_pub && f.receiver_name.len() > 0 == methods {
       out = out.append(f.name);
     }
   }
-  if (methods) {
+  if methods {
     return out;
   }
   for sd in mod.structs {
-    if (struct_exported(mod, sd)) {
+    if struct_exported(mod, sd) {
       out = out.append(sd.name);
     }
   }
   for en in mod.enums {
-    if (en.is_pub) {
+    if en.is_pub {
       out = out.append(en.name);
     }
   }
   for im in mod.imports {
-    if (im.is_reexport) {
+    if im.is_reexport {
       out = util.append_all(out, im.reexport_names);
     }
   }
@@ -345,7 +345,7 @@ function member_candidates(mod: ast.Module, methods: bool): string[] {
 
 // missing_kind is the word for the member that the reference r names.
 function missing_kind(r: astwalk.QualRef): string {
-  if (r.call) {
+  if r.call {
     return "function";
   }
   return "function or const";
@@ -355,15 +355,15 @@ function missing_member(mod: ast.Module, name: string, r: astwalk.QualRef, kind:
   let methods = member_candidates(mod, true);
   let hint = "";
   let message = "";
-  if (r.call && util.has_str(methods, r.name)) {
+  if r.call && util.has_str(methods, r.name) {
     message = name + "." + r.name + " is a method — call it on the value: `x." + r.name + "(…)`";
   } else {
     let closest = member_closest(r.name, member_candidates(mod, false));
-    if (closest.len() > 0) {
+    if closest.len() > 0 {
       hint = " (did you mean " + member_quote(closest) + "?)";
     } else {
       let method = member_closest(r.name, methods);
-      if (method.len() > 0) {
+      if method.len() > 0 {
         hint = " — " + member_quote(method) + " is a method, call it on the value: `x." + method + "(…)`";
       }
     }
@@ -389,7 +389,7 @@ struct VisCtx {
 function vis_ctx(src: ast.Module, src_ident: string, loaded: flatten.LoadedModule[], priv: util.NameIndex, priv_consts: string[], pkg: util.NameIndex, declared: util.NameIndex, owners: util.NameIndex, packages: string[]): VisCtx {
   let at = owners.find(src_ident);
   let own = "";
-  if (at >= 0 && at < packages.len()) {
+  if at >= 0 && at < packages.len() {
     own = packages[at];
   }
   return VisCtx { src: src, quals: import_quals(src), loaded: loaded, priv: priv, declared: declared, priv_consts: priv_consts, pkg: pkg, src_pkg: own, owners: owners, packages: packages };
@@ -397,7 +397,7 @@ function vis_ctx(src: ast.Module, src_ident: string, loaded: flatten.LoadedModul
 
 function owner_ident(src: ast.Module, qual: string): string {
   for im in src.imports {
-    if (im.alias == qual || im.alias.len() == 0 && util.import_qualifier(im.path) == qual) {
+    if im.alias == qual || im.alias.len() == 0 && util.import_qualifier(im.path) == qual {
       return im.resolved;
     }
   }
@@ -406,11 +406,11 @@ function owner_ident(src: ast.Module, qual: string): string {
 
 function loaded_index(cx: VisCtx, qual: string): Option[i32] {
   let owner = owner_ident(cx.src, qual);
-  if (owner.len() == 0) {
+  if owner.len() == 0 {
     return module_named(cx.loaded, qual);
   }
   for i in 0..cx.loaded.len() {
-    if (cx.loaded[i].ident == owner) {
+    if cx.loaded[i].ident == owner {
       return Some(i);
     }
   }
@@ -419,11 +419,11 @@ function loaded_index(cx: VisCtx, qual: string): Option[i32] {
 
 function package_scope(cx: VisCtx, qual: string, name: string): (bool, bool) {
   let owner = owner_ident(cx.src, qual);
-  if (owner.len() == 0 || !cx.pkg.has(owner + "." + name)) {
+  if owner.len() == 0 || !cx.pkg.has(owner + "." + name) {
     return (false, false);
   }
   let at = cx.owners.find(owner);
-  if (at < 0 || at >= cx.packages.len()) {
+  if at < 0 || at >= cx.packages.len() {
     return (true, true);
   }
   return (true, cx.packages[at] != cx.src_pkg);
@@ -444,7 +444,7 @@ function package_diag(cx: VisCtx, qual: string, name: string, line: i32, col: i3
 
 function module_diags(cx: VisCtx): util.Diag[] {
   let out: util.Diag[] = [];
-  if (cx.quals.len() == 0) {
+  if cx.quals.len() == 0 {
     return out;
   }
   for fd in cx.src.funcs {
@@ -455,7 +455,7 @@ function module_diags(cx: VisCtx): util.Diag[] {
     bound = astwalk.append_bound_name(bound, fd.receiver_name);
     let refs = astwalk.collect_qualrefs_body(fd.body, cx.quals, bound, []);
     for r in refs {
-      if (!derived_json_helper(cx, fd, r)) {
+      if !derived_json_helper(cx, fd, r) {
         out = ref_diag(cx, r, out);
       }
     }
@@ -466,7 +466,7 @@ function module_diags(cx: VisCtx): util.Diag[] {
 // Only parser-generated FromJson bodies can call these stdlib helpers.
 // Source functions keep their positive source line, including manual impls.
 function derived_json_helper(cx: VisCtx, fd: ast.FuncDecl, r: astwalk.QualRef): bool {
-  if (fd.line != 0 || fd.col != 0 || fd.impl_trait != "FromJson" || fd.name != "from_json_value" || r.line != 0 || r.col != 0) {
+  if fd.line != 0 || fd.col != 0 || fd.impl_trait != "FromJson" || fd.name != "from_json_value" || r.line != 0 || r.col != 0 {
     return false;
   }
   let owner = owner_ident(cx.src, r.qual);
@@ -476,8 +476,8 @@ function derived_json_helper(cx: VisCtx, fd: ast.FuncDecl, r: astwalk.QualRef): 
 
 function ref_diag(cx: VisCtx, r: astwalk.QualRef, out: util.Diag[]): util.Diag[] {
   let (scoped, refused) = package_scope(cx, r.qual, r.name);
-  if (scoped) {
-    if (refused) {
+  if scoped {
+    if refused {
       return out.append(package_diag(cx, r.qual, r.name, r.line, r.col));
     }
     return out;
@@ -486,19 +486,19 @@ function ref_diag(cx: VisCtx, r: astwalk.QualRef, out: util.Diag[]): util.Diag[]
     return out;
   };
   let key = module_key(cx.loaded[mi]) + "." + r.name;
-  if (!cx.declared.has(key)) {
-    if (r.call && r.args > 0 && flatten.is_method_path(cx.loaded[mi].mod, r.name)) {
+  if !cx.declared.has(key) {
+    if r.call && r.args > 0 && flatten.is_method_path(cx.loaded[mi].mod, r.name) {
       return out;
     }
     return out.append(missing_member(cx.loaded[mi].mod, cx.loaded[mi].name, r, missing_kind(r)));
   }
-  if (!cx.priv.has(key)) {
+  if !cx.priv.has(key) {
     return out;
   }
   let kw = "function";
-  if (util.has_str(cx.priv_consts, key)) {
+  if util.has_str(cx.priv_consts, key) {
     kw = "const";
-  } else if (declares_private_type(cx.loaded[mi].mod, r.name)) {
+  } else if declares_private_type(cx.loaded[mi].mod, r.name) {
     kw = type_kind_word(cx.loaded[mi].mod, r.name);
   }
   return out.append(private_diag(cx, mi, r.name, kw, r.line, r.col));
@@ -535,22 +535,22 @@ pub function export_diags(entry: ast.Module, entry_ident: string, loaded: flatte
 function qual_type_parts(tn: string): (string, string) {
   let dot: i32 = -1;
   let i = 0;
-  while (i < tn.len()) {
-    if (tn[i] == b'.') {
+  while i < tn.len() {
+    if tn[i] == b'.' {
       dot = i;
       i = tn.len();
     }
     i += 1;
   }
-  if (dot < 0) {
+  if dot < 0 {
     return ("", "");
   }
   let q = slice_unchecked(tn, 0, dot).to_owned();
   let rest = slice_unchecked(tn, dot + 1, tn.len()).to_owned();
   let cut = rest.len();
   let j = 0;
-  while (j < rest.len()) {
-    if (rest[j] == b'[' || rest[j] == b'.') {
+  while j < rest.len() {
+    if rest[j] == b'[' || rest[j] == b'.' {
       cut = j;
       j = rest.len();
     }
@@ -561,16 +561,16 @@ function qual_type_parts(tn: string): (string, string) {
 
 function declares_private_type(mod: ast.Module, name: string): bool {
   for i in 0..mod.structs.len() {
-    if (mod.structs[i].name == name) {
+    if mod.structs[i].name == name {
       let owner = mod.structs[i].enum_owner;
-      if (owner.len() > 0) {
+      if owner.len() > 0 {
         return declares_private_type(mod, owner);
       }
       return !mod.structs[i].is_pub && !mod.structs[i].is_package;
     }
   }
   for e in 0..mod.enums.len() {
-    if (mod.enums[e].name == name) {
+    if mod.enums[e].name == name {
       return !mod.enums[e].is_pub && !mod.enums[e].is_package;
     }
   }
@@ -581,12 +581,12 @@ function declares_private_type(mod: ast.Module, name: string): bool {
 // and that is not a struct, an enum or an alias.
 function declares_trait_or_resource(mod: ast.Module, name: string): bool {
   for td in mod.trait_decls {
-    if (td.name == name) {
+    if td.name == name {
       return true;
     }
   }
   for rd in mod.resources {
-    if (rd.name == name) {
+    if rd.name == name {
       return true;
     }
   }
@@ -595,7 +595,7 @@ function declares_trait_or_resource(mod: ast.Module, name: string): bool {
 
 function declares_private_trait(mod: ast.Module, name: string): bool {
   for td in mod.trait_decls {
-    if (td.name == name) {
+    if td.name == name {
       return !td.is_pub && !td.is_package;
     }
   }
@@ -604,7 +604,7 @@ function declares_private_trait(mod: ast.Module, name: string): bool {
 
 function declares_variant(mod: ast.Module, name: string): bool {
   for en in mod.enums {
-    if (util.has_str(en.variant_names, name)) {
+    if util.has_str(en.variant_names, name) {
       return true;
     }
   }
@@ -613,17 +613,17 @@ function declares_variant(mod: ast.Module, name: string): bool {
 
 function type_kind_word(mod: ast.Module, name: string): string {
   for sd in mod.structs {
-    if (sd.name == name) {
+    if sd.name == name {
       return "struct";
     }
   }
   for en in mod.enums {
-    if (en.name == name) {
+    if en.name == name {
       return "enum";
     }
   }
   for td in mod.trait_decls {
-    if (td.name == name) {
+    if td.name == name {
       return "trait";
     }
   }
@@ -636,7 +636,7 @@ function private_diag(cx: VisCtx, mi: i32, name: string, kw: string, line: i32, 
   let m = cx.loaded[mi].name;
   let message = m + "." + name + " is not exported (declare it as `pub " + kw + " " + name + " …` to make it accessible from other modules)";
   for en in cx.loaded[mi].mod.enums {
-    if (!en.is_pub && !en.is_package && util.has_str(en.variant_names, name)) {
+    if !en.is_pub && !en.is_package && util.has_str(en.variant_names, name) {
       message = m + "." + name + " is a variant of enum " + en.name + ", which is not exported (declare it as `pub enum " + en.name + " …` to make it accessible from other modules)";
     }
   }
@@ -646,12 +646,12 @@ function private_diag(cx: VisCtx, mi: i32, name: string, kw: string, line: i32, 
 // check_type_member examines `q.base` where the source names a type. With
 // `missing`, a name that the module does not declare is an E087.
 function check_type_member(q: string, base: string, cx: VisCtx, line: i32, col: i32, missing: bool, acc: util.Diag[]): util.Diag[] {
-  if (q.len() == 0 || base.len() == 0 || !util.has_str(cx.quals, q)) {
+  if q.len() == 0 || base.len() == 0 || !util.has_str(cx.quals, q) {
     return acc;
   }
   let (scoped, refused) = package_scope(cx, q, base);
-  if (scoped) {
-    if (refused) {
+  if scoped {
+    if refused {
       return acc.append(package_diag(cx, q, base, line, col));
     }
     return acc;
@@ -661,11 +661,11 @@ function check_type_member(q: string, base: string, cx: VisCtx, line: i32, col: 
   };
   let mod = cx.loaded[mi].mod;
   let key = module_key(cx.loaded[mi]) + "." + base;
-  if (missing && !cx.declared.has(key) && !declares_trait_or_resource(mod, base)) {
+  if missing && !cx.declared.has(key) && !declares_trait_or_resource(mod, base) {
     let r = astwalk.QualRef { qual: q, name: base, line: line, col: col, call: false, args: 0 };
     return acc.append(missing_member(mod, cx.loaded[mi].name, r, "type"));
   }
-  if (cx.priv.has(key) && declares_private_type(mod, base) || declares_private_trait(mod, base)) {
+  if cx.priv.has(key) && declares_private_type(mod, base) || declares_private_trait(mod, base) {
     return acc.append(private_diag(cx, mi, base, type_kind_word(mod, base), line, col));
   }
   return acc;
@@ -678,16 +678,16 @@ function type_name_byte(c: u8): bool {
 // check_written_type examines each `module.Name` of the type that a
 // declaration writes.
 function check_written_type(tn: string, cx: VisCtx, line: i32, col: i32, acc: util.Diag[]): util.Diag[] {
-  if (util.index_of_byte(tn, b'.', 0) < 0) {
+  if util.index_of_byte(tn, b'.', 0) < 0 {
     return acc;
   }
   let i = 0;
-  while (i < tn.len()) {
+  while i < tn.len() {
     let start = i;
-    while (i < tn.len() && type_name_byte(tn[i])) {
+    while i < tn.len() && type_name_byte(tn[i]) {
       i += 1;
     }
-    if (i == start) {
+    if i == start {
       i += 1;
     } else {
       let (q, base) = qual_type_parts(slice_unchecked(tn, start, i).to_owned());
@@ -704,11 +704,11 @@ function check_written_type(tn: string, cx: VisCtx, line: i32, col: i32, acc: ut
 function check_member_name(tn: string, cx: VisCtx, line: i32, col: i32, literal: bool, acc: util.Diag[]): util.Diag[] {
   let (q, base) = qual_type_parts(tn);
   let end = q.len() + 1 + base.len();
-  if (end < tn.len() && tn[end] == b'.') {
+  if end < tn.len() && tn[end] == b'.' {
     return check_type_member(q, base, cx, line, col, true, acc);
   }
   let missing = literal;
-  if (missing) {
+  if missing {
     if let Some(mi) = loaded_index(cx, q) {
       missing = !declares_variant(cx.loaded[mi].mod, base);
     }
@@ -745,7 +745,7 @@ function destr_type_diags(d: ast.Destr, cx: VisCtx, line: i32, col: i32, acc: ut
 
 function type_diags(cx: VisCtx): util.Diag[] {
   let out: util.Diag[] = [];
-  if (cx.quals.len() == 0) {
+  if cx.quals.len() == 0 {
     return out;
   }
   let src = cx.src;
@@ -770,7 +770,7 @@ function type_diags(cx: VisCtx): util.Diag[] {
 
 function declares_const(mod: ast.Module, name: string): bool {
   for f in mod.funcs {
-    if (f.is_const && f.receiver_type.len() == 0 && f.name == name) {
+    if f.is_const && f.receiver_type.len() == 0 && f.name == name {
       return true;
     }
   }
@@ -780,13 +780,13 @@ function declares_const(mod: ast.Module, name: string): bool {
 // A pattern `m.NAME` reads the constant NAME of the module m.
 function pattern_const_diags(v: ast.PatVariant, cx: VisCtx, line: i32, col: i32, acc: util.Diag[]): util.Diag[] {
   let (q, base) = qual_type_parts(v.type_name);
-  if (q.len() == 0 || q.len() + 1 + base.len() != v.type_name.len() || !parser.is_name_pattern(v)) {
+  if q.len() == 0 || q.len() + 1 + base.len() != v.type_name.len() || !parser.is_name_pattern(v) {
     return acc;
   }
   let Some(mi) = loaded_index(cx, q) else {
     return acc;
   };
-  if (!declares_const(cx.loaded[mi].mod, base)) {
+  if !declares_const(cx.loaded[mi].mod, base) {
     return acc;
   }
   return ref_diag(cx, astwalk.QualRef { qual: q, name: base, line: line, col: col, call: false, args: 0 }, acc);
@@ -824,7 +824,7 @@ function stmt_type_diags(st: ast.Stmt, cx: VisCtx, own acc: util.Diag[]): util.D
     return a;
   }
   function in_expr(e: ast.Expr, own a: util.Diag[]): util.Diag[] {
-    match (e) {
+    match e {
       ast.ExprStructLit(sl) => {
         return check_member_name(sl.type_name, cx, sl.line, sl.col, true, a);
       },
@@ -846,7 +846,7 @@ function stmt_type_diags(st: ast.Stmt, cx: VisCtx, own acc: util.Diag[]): util.D
 
 function public_value_name(mod: ast.Module, name: string): bool {
   for f in mod.funcs {
-    if (f.is_pub && f.receiver_name.len() == 0 && f.name == name) {
+    if f.is_pub && f.receiver_name.len() == 0 && f.name == name {
       return true;
     }
   }
@@ -855,7 +855,7 @@ function public_value_name(mod: ast.Module, name: string): bool {
 
 function public_aggregate_name(mod: ast.Module, name: string): bool {
   for sd in mod.structs {
-    if (sd.is_pub && sd.enum_owner.len() == 0 && sd.name == name) {
+    if sd.is_pub && sd.enum_owner.len() == 0 && sd.name == name {
       return true;
     }
   }
@@ -864,12 +864,12 @@ function public_aggregate_name(mod: ast.Module, name: string): bool {
 
 function public_enum_or_trait_name(mod: ast.Module, name: string): bool {
   for en in mod.enums {
-    if (en.is_pub && en.name == name) {
+    if en.is_pub && en.name == name {
       return true;
     }
   }
   for tr in mod.trait_decls {
-    if (tr.is_pub && tr.name == name) {
+    if tr.is_pub && tr.name == name {
       return true;
     }
   }
@@ -882,7 +882,7 @@ function public_declared_name(mod: ast.Module, name: string): bool {
 
 function reexport_of_name(mod: ast.Module, name: string): Option[ast.Import] {
   for imp in mod.imports {
-    if (imp.is_reexport && util.has_str(imp.reexport_names, name)) {
+    if imp.is_reexport && util.has_str(imp.reexport_names, name) {
       return Some(imp);
     }
   }
@@ -893,14 +893,14 @@ function reexport_refusal(imp: ast.Import, name: string, loaded: flatten.LoadedM
   let at = imp;
   for steps in 0..=loaded.len() {
     let mi = ids.find(at.resolved);
-    if (mi < 0) {
+    if mi < 0 {
       return Some(at);
     }
     let mod = loaded[mi].mod;
-    if (public_declared_name(mod, name)) {
+    if public_declared_name(mod, name) {
       return None;
     }
-    match (reexport_of_name(mod, name)) {
+    match reexport_of_name(mod, name) {
       Some(next) => {
         at = next;
       },
@@ -914,7 +914,7 @@ function reexport_refusal(imp: ast.Import, name: string, loaded: flatten.LoadedM
 
 function module_reexport_diags(mod: ast.Module, loaded: flatten.LoadedModule[], ids: util.NameIndex, out: util.Diag[]): util.Diag[] {
   for imp in mod.imports {
-    if (imp.is_reexport) {
+    if imp.is_reexport {
       for name in imp.reexport_names {
         if let Some(bad) = reexport_refusal(imp, name, loaded, ids) {
           out = out.append(util.Diag { code: "E087", message: "module \"" + bad.path + "\" does not export \"" + name + "\" (cannot `pub use` it)", line: bad.line, col: bad.col, length: 0, fix: None, related: [] });

@@ -46,7 +46,7 @@ function app_main(ctx: usize): usize {
 
 // The shell has no reply while `sleep` runs, so a Tick sends the interrupt.
 function timeout(s: App): i32 {
-  if (s.stage == SLEEPING) {
+  if s.stage == SLEEPING {
     return 1000;
   }
   return -1;
@@ -54,7 +54,7 @@ function timeout(s: App): i32 {
 
 function draw(w: android.Window): () {
   let f: android.Frame = w.lock();
-  if (f.width == 0) {
+  if f.width == 0 {
     return;
   }
   f.fill(0, 0, f.width, f.height, android.rgb(20, 60, 40));
@@ -72,7 +72,7 @@ function typed(c: pty.Child, keys: string): () {
 }
 
 function begin(own s: App): App {
-  match (pty.spawn("/system/bin/sh", [], 24, 80)) {
+  match pty.spawn("/system/bin/sh", [], 24, 80) {
     Ok(c) => {
       log.warn("ptytest: spawn true");
       log.warn("ptytest: watch " + android.watch(c.output.fd, IDENT_SHELL).to_string());
@@ -87,7 +87,7 @@ function begin(own s: App): App {
 }
 
 function window(c: pty.Child): string {
-  match (pty.size(c)) {
+  match pty.size(c) {
     Ok(w) => {
       return w.rows.to_string() + "x" + w.cols.to_string();
     },
@@ -102,24 +102,24 @@ function advance(own s: App): App {
   let Some(c) = s.shell else {
     return s;
   };
-  if (s.stage == TERMINAL && s.reply.contains("tty-2")) {
+  if s.stage == TERMINAL && s.reply.contains("tty-2") {
     log.warn("ptytest: terminal true");
     typed(c, "stty size; echo size-$((2+1))\n");
     return App { ...s, stage: SIZE, reply: "" };
   }
-  if (s.stage == SIZE && s.reply.contains("size-3")) {
+  if s.stage == SIZE && s.reply.contains("size-3") {
     log.warn("ptytest: size " + s.reply.contains("24 80").to_string());
     let resized = pty.resize(c, 30, 100);
     log.warn("ptytest: resize " + window(c));
     typed(c, "stty size; echo size-$((2+2))\n");
     return App { ...s, stage: RESIZED, reply: "" };
   }
-  if (s.stage == RESIZED && s.reply.contains("size-4")) {
+  if s.stage == RESIZED && s.reply.contains("size-4") {
     log.warn("ptytest: resized " + s.reply.contains("30 100").to_string());
     typed(c, "sleep 30\n");
     return App { ...s, stage: SLEEPING, reply: "" };
   }
-  if (s.stage == INTERRUPTED && s.reply.contains("-5")) {
+  if s.stage == INTERRUPTED && s.reply.contains("-5") {
     log.warn("ptytest: interrupt " + s.reply.contains("rc-130-5").to_string());
     typed(c, "exit 7\n");
     return App { ...s, stage: ENDING, reply: "" };
@@ -146,7 +146,7 @@ function ready(own s: App): App {
   if let Some(c) = s.shell {
     chunk = pty.read(c, 4096);
   }
-  if (chunk.len() == 0) {
+  if chunk.len() == 0 {
     return ended(s);
   }
   let got = text(chunk);
@@ -166,7 +166,7 @@ function interrupt(own s: App): App {
 }
 
 function step(own s: App, e: android.Event): App {
-  match (e) {
+  match e {
     android.WindowCreated(w) => {
       draw(w);
     },
@@ -177,22 +177,22 @@ function step(own s: App, e: android.Event): App {
       draw(w);
     },
     android.Focus(on) => {
-      if (on && s.stage == IDLE) {
+      if on && s.stage == IDLE {
         return begin(s);
       }
     },
     android.Ready(ident) => {
-      if (ident == IDENT_SHELL) {
+      if ident == IDENT_SHELL {
         return ready(s);
       }
     },
     android.Tick => {
-      if (s.stage == SLEEPING) {
+      if s.stage == SLEEPING {
         return interrupt(s);
       }
     },
     android.Key(code, action) => {
-      if (code == 4 && action == 1) {
+      if code == 4 && action == 1 {
         android.finish(s.ctx);
       }
     },

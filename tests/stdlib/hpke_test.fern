@@ -26,7 +26,7 @@ const CT0: string = "ac355d192158cd54250e1702be51e9d2eafe5f9292a9f153e02a2323e1f
 const CT1: string = "712e40f2971afcfbf899f766c47d815265c1a0f52dba3bd68dfe6d14918f114b1d85f5ed0409a9b6caa370f1ed94b9d564080dd7468f629881db3aee6db91b5479a634ff18b819694d43";
 
 function __codec_bytes(value: Result[u8[], codec.DecodeError]): u8[] {
-  match (value) {
+  match value {
     Ok(bytes) => {
       return bytes;
     },
@@ -48,7 +48,7 @@ function __h(x: [u8]): string {
 }
 
 function key(): hpke.HybridKey {
-  match (hpke.mlkem768x25519_key(b(SEED))) {
+  match hpke.mlkem768x25519_key(b(SEED)) {
     Ok(k) => {
       return k;
     },
@@ -61,7 +61,7 @@ function key(): hpke.HybridKey {
 }
 
 function sender(): hpke.Sender {
-  match (hpke.setup_sender_derand(key().public_key, b(INFO), b(IKM_E))) {
+  match hpke.setup_sender_derand(key().public_key, b(INFO), b(IKM_E)) {
     Ok(s) => {
       return s;
     },
@@ -79,7 +79,7 @@ function context_of(own s: hpke.Sender): hpke.Context {
 }
 
 function refusal[T](r: Result[T, hpke.HpkeError]): string {
-  return match (r) {
+  return match r {
     Ok(_) => "accepted",
     Err(e) => e.message(),
   };
@@ -95,7 +95,7 @@ function test_encap(): test.TestOutcome {
   let Ok(e) = e else {
     return test.fail("refused");
   };
-  if (__h(e.enc) != ENC_HASH) {
+  if __h(e.enc) != ENC_HASH {
     return test.fail("enc");
   }
   return test.assert_eq(hex.encode(e.shared_secret), SHARED_SECRET);
@@ -104,7 +104,7 @@ function test_encap(): test.TestOutcome {
 function test_decap(): test.TestOutcome {
   let enc = sender().enc;
   return test.assert_eq(
-    match (hpke.mlkem768x25519_decap(key(), enc)) {
+    match hpke.mlkem768x25519_decap(key(), enc) {
       Ok(ss) => hex.encode(ss),
       Err(e) => e.message(),
     },
@@ -119,7 +119,7 @@ function test_key_schedule(): test.TestOutcome {
   let Ok(exported) = c.export(b("70736575646f72616e646f6d30"), 32) else {
     return test.fail("export refused");
   };
-  if (hex.encode(exported) != "74e80a263b1c880d6d71a7525e6ba39ddf1024e53e32765d91db4924d44baff1") {
+  if hex.encode(exported) != "74e80a263b1c880d6d71a7525e6ba39ddf1024e53e32765d91db4924d44baff1" {
     return test.fail("export");
   }
   let Ok((ct0, _)) = c.seal(b("436f756e742d30"), b(PT)) else {
@@ -138,7 +138,7 @@ function test_seal_sequence(): test.TestOutcome {
   let Ok((ct0, c)) = context_of(sender()).seal(b("436f756e742d30"), b(PT)) else {
     return test.fail("seal 0 refused");
   };
-  if (hex.encode(ct0) != CT0) {
+  if hex.encode(ct0) != CT0 {
     return test.fail("sequence number 0");
   }
   let Ok((ct1, _)) = c.seal(b("436f756e742d31"), b(PT)) else {
@@ -155,7 +155,7 @@ function after_first(): Result[hpke.Context, string] {
   let Ok((plain, next)) = c.open(b("436f756e742d30"), b(CT0)) else {
     return Err("sequence number 0");
   };
-  if (hex.encode(plain) != PT) {
+  if hex.encode(plain) != PT {
     return Err("plaintext 0");
   }
   return Ok(next);
@@ -165,14 +165,14 @@ function test_open_sequence(): test.TestOutcome {
   let Ok(replayed) = after_first() else {
     return test.fail("first open");
   };
-  if (refusal(replayed.open(b("436f756e742d30"), b(CT0))) != "hpke: the message does not authenticate") {
+  if refusal(replayed.open(b("436f756e742d30"), b(CT0))) != "hpke: the message does not authenticate" {
     return test.fail("a replay at sequence number 1");
   }
   let Ok(second) = after_first() else {
     return test.fail("first open");
   };
   return test.assert_eq(
-    match (second.open(b("436f756e742d31"), b(CT1))) {
+    match second.open(b("436f756e742d31"), b(CT1)) {
       Ok(r) => hex.encode(r.0),
       Err(e) => e.message(),
     },
@@ -187,24 +187,24 @@ function test_refusals(): test.TestOutcome {
   let Ok(c) = hpke.setup_recipient(k, enc, b(INFO)) else {
     return test.fail("setup");
   };
-  if (refusal(c.open(b("436f756e742d31"), b(CT0))) != bad) {
+  if refusal(c.open(b("436f756e742d31"), b(CT0))) != bad {
     return test.fail("wrong aad");
   }
   let Ok(c2) = hpke.setup_recipient(k, enc, b(INFO)) else {
     return test.fail("setup");
   };
-  if (refusal(c2.open([], b(CT0)[0:15])) != bad) {
+  if refusal(c2.open([], b(CT0)[0:15])) != bad {
     return test.fail("short message");
   }
   let flipped = enc.with(0, enc[0] ^ 1 as u8);
   let Ok(implicit) = hpke.setup_recipient(k, flipped, b(INFO)) else {
     return test.fail("implicit rejection");
   };
-  if (refusal(implicit.open(b("436f756e742d30"), b(CT0))) != bad) {
+  if refusal(implicit.open(b("436f756e742d30"), b(CT0))) != bad {
     return test.fail("ML-KEM ciphertext with one bit changed");
   }
   let low = __bytes_into(__alloc_u8(1120), 0, enc, 0, 1088);
-  if (refusal(hpke.setup_recipient(k, low, b(INFO))) != "hpke: the X25519 shared secret is all zeros") {
+  if refusal(hpke.setup_recipient(k, low, b(INFO))) != "hpke: the X25519 shared secret is all zeros" {
     return test.fail("zero share");
   }
   return test.assert_eq(refusal(hpke.setup_recipient(k, enc[0:1119], b(INFO))), "hpke: the encapsulated key is 1119 bytes, want 1120");
@@ -212,27 +212,27 @@ function test_refusals(): test.TestOutcome {
 
 function test_lengths(): test.TestOutcome {
   let pk = key().public_key;
-  if (refusal(hpke.mlkem768x25519_key(b(SEED)[0:31])) != "hpke: the seed is 31 bytes, want 32") {
+  if refusal(hpke.mlkem768x25519_key(b(SEED)[0:31])) != "hpke: the seed is 31 bytes, want 32" {
     return test.fail("seed");
   }
-  if (refusal(hpke.mlkem768x25519_encap_derand(pk[0:1215], b(IKM_E))) != "hpke: the public key is 1215 bytes, want 1216") {
+  if refusal(hpke.mlkem768x25519_encap_derand(pk[0:1215], b(IKM_E))) != "hpke: the public key is 1215 bytes, want 1216" {
     return test.fail("public key");
   }
-  if (refusal(hpke.mlkem768x25519_encap_derand(pk, b(IKM_E)[0:63])) != "hpke: the randomness is 63 bytes, want 64") {
+  if refusal(hpke.mlkem768x25519_encap_derand(pk, b(IKM_E)[0:63])) != "hpke: the randomness is 63 bytes, want 64" {
     return test.fail("randomness");
   }
   let high = pk.with(0, 0xff as u8).with(1, pk[1] | 0x0f as u8);
-  if (refusal(hpke.mlkem768x25519_encap_derand(high, b(IKM_E))) != "hpke: the ML-KEM-768 encapsulation key has a coefficient not below q") {
+  if refusal(hpke.mlkem768x25519_encap_derand(high, b(IKM_E))) != "hpke: the ML-KEM-768 encapsulation key has a coefficient not below q" {
     return test.fail("modulus");
   }
-  if (refusal(hpke.mlkem768x25519_check_public_key(high)) != "hpke: the ML-KEM-768 encapsulation key has a coefficient not below q") {
+  if refusal(hpke.mlkem768x25519_check_public_key(high)) != "hpke: the ML-KEM-768 encapsulation key has a coefficient not below q" {
     return test.fail("check of the modulus");
   }
-  if (refusal(hpke.mlkem768x25519_check_public_key(pk[0:1215])) != "hpke: the public key is 1215 bytes, want 1216") {
+  if refusal(hpke.mlkem768x25519_check_public_key(pk[0:1215])) != "hpke: the public key is 1215 bytes, want 1216" {
     return test.fail("check of the length");
   }
   let zero = __bytes_into(__alloc_u8(1216), 0, pk, 0, 1184);
-  if (refusal(hpke.mlkem768x25519_check_public_key(zero)) != "accepted") {
+  if refusal(hpke.mlkem768x25519_check_public_key(zero)) != "accepted" {
     return test.fail("check of a low-order X25519 part");
   }
   return test.assert_eq(refusal(hpke.mlkem768x25519_encap_derand(zero, b(IKM_E))), "hpke: the X25519 shared secret is all zeros");
@@ -276,7 +276,7 @@ const PQ256_SHARED_SECRET: string = "3688931682c215e9e06ad620eba7faa70dd0d38081b
 const PQ256_ENC: string = "ed5b96e04d48095bed5a54589775ee4979362198c7727fdcd62fbd6d0d4552aa5ae2a30283049bcbde84dd6e4c8a330bdf9ccf04190fbde2c63c0c9026740d5d00750e4c6244ac0e7b6a6edb8782f0ac040b4161d3a9f6500ffd1cfe6e93298ccaae1dc04a6519f52d96e43c4e7477cbdefdd17b65e002e2b04d1f3d5715dfa3a0014faba0eee73a2f30d9a71dfa4ef9a0a37ee45a7f67c9209efff17badd21d452bbae583b046a602614ffe168bdd8ec27048dc5d95f58f8b70134c161282816dffbf9f88db63f28b39ed958cae9b5ea26f0ee54927d1483b644f338be3cb6b20157fd4b91b4fa7266b32bacbd73e12afe877181d0123f02212902b1eb436c0970c395355ce6d92568014da811cd369ac68cb3d4be48318a2072965358bf0799f1320ee1a98268d8a5796c965bbc19d8b5ec7322e5390bd93aa85103e4dfbe35f16331afa21a128c62a0f9bdd04e321d266187413263fdc40522ca665df0272ac2a0418b692148fc3c2aa9273aaf424f9ddff17fb714e40be0595e6f3cc2d4e82732622ef545218ddbde8b902ff2df9150dd4a3d6af2300f57e9b72b6eccf95bfe26ced55081e01d4723a81abd0f00d44a40020d85d9c7c73ad4b129f7ebbba4d6c57e6251c58e824b47624e2e2a78c734cf21e76f0d7faaceba8b7b1ad1d663d8edc09b20d475fe79c6947f6a56fa371bb0c80625ba85fe475812137e216709fe99bb1a8d63ea38b34c89c1bde2b8685b146bf185537e53df86bae6dad3950fc946fd47893f48fdd1066a5fef1aeeb75144f0966717e12b092fd96a30503d7ffb84d1125bfb6422f296c1ef82701e5cca93a79a440a4b29a9de5961b582237fb7d71e5380df2bb8861c5dc2c6bead3ba60a35f6104bb50481e1436cac2828798011b9ba20a39017576be7a49559a3eb9b1212bfede28f72beffe5b40254df490ce0cbcc9110159d24cbe6b48227c5d0bc91c70d7f5204693122d06abee77b99fce86e12c51e6a460d5b47a0f19dfc5e0b6fbdb454abd151efbea1bc514074405497308a7278da302e9f64b033f78df23a31ecf071bf1f9cb30d9a7ea1cc87dd0066f3c1aaa0222caa580f8333ddffbdcb795da1869882ba55497b33ea610e38031de9923e1ef1f2cd48af494507a7765c7e67734e81a4d3683823dc7d15e8364280f255b8bdc7972c6d5f1385d11ea8bd5d7225fc5987a3a6d65bcd20b5334fb7036785950dda89bbcfd337ac286d87bf5447f3c7d16930a07995236970a65acb5c0cb56cb6294046296711b7bf3d7c1d40d26efb9550a50d653cea6844caf567dde9e78786b91a21eca728ef80f4b066962edd50144f2a0e7f7a36934a6ad42ccb51bfe75c66839af77456a126d71f09b40640fbc3eca319b16c525f422fefc83e4a2c9c2ae18f1c967a77660dc3acb57bc12e1f6692fdf1ee034fe8e0f5808143c4f342c5e6a37c520dc3a4c14e77ffe260e1027ec91bb4682417cfcd505b5c45e01e1532e8925eeeaa48ab5fd80e28dad7034aab8afdf96c6234842aca004f0aced6022c4e2f067b928d4908de20aa3f2d14307bacc6ec685b026858d06f5e98da3f120d5e8ab830248c49c3c4a4f0830298100999cbae5419d5ef0e557f0";
 
 function p256_key(ikm: string): hpke.P256Key {
-  match (hpke.p256_derive_key_pair(b(ikm))) {
+  match hpke.p256_derive_key_pair(b(ikm)) {
     Ok(k) => {
       return k;
     },
@@ -290,11 +290,11 @@ function p256_key(ikm: string): hpke.P256Key {
 
 function test_p256_derive(): test.TestOutcome {
   let r = p256_key(A51_IKM_R);
-  if (hex.encode(r.scalar) != A51_SK_R || hex.encode(r.public_key) != A51_PK_R) {
+  if hex.encode(r.scalar) != A51_SK_R || hex.encode(r.public_key) != A51_PK_R {
     return test.fail("the key of ikmR");
   }
   let e = p256_key(A51_IKM_E);
-  if (hex.encode(e.scalar) != A51_SK_E) {
+  if hex.encode(e.scalar) != A51_SK_E {
     return test.fail("the scalar of ikmE");
   }
   return test.assert_eq(hex.encode(e.public_key), A51_ENC);
@@ -304,11 +304,11 @@ function test_p256_encap_decap(): test.TestOutcome {
   let Ok(e) = hpke.p256_encap_derand(b(A51_PK_R), b(A51_SK_E)) else {
     return test.fail("encap refused");
   };
-  if (hex.encode(e.enc) != A51_ENC || hex.encode(e.shared_secret) != A51_SHARED_SECRET) {
+  if hex.encode(e.enc) != A51_ENC || hex.encode(e.shared_secret) != A51_SHARED_SECRET {
     return test.fail("encap");
   }
   return test.assert_eq(
-    match (hpke.p256_decap(p256_key(A51_IKM_R), b(A51_ENC))) {
+    match hpke.p256_decap(p256_key(A51_IKM_R), b(A51_ENC)) {
       Ok(ss) => hex.encode(ss),
       Err(e) => e.message(),
     },
@@ -331,13 +331,13 @@ function check_p256_messages(own c: hpke.Context, own r: hpke.Context): test.Tes
     let Ok((ct, next)) = c.seal(aad, b(A51_PT)) else {
       return test.fail("seal " + i.to_string());
     };
-    if (hex.encode(ct) != A51_CT[i]) {
+    if hex.encode(ct) != A51_CT[i] {
       return test.fail("ciphertext " + i.to_string());
     }
     let Ok((plain, after)) = r.open(aad, ct) else {
       return test.fail("open " + i.to_string());
     };
-    if (hex.encode(plain) != A51_PT) {
+    if hex.encode(plain) != A51_PT {
       return test.fail("plaintext " + i.to_string());
     }
     c = next;
@@ -364,13 +364,13 @@ function check_mode_vector(own sender: hpke.Context, own recipient: hpke.Context
   let Ok(value) = recipient.export([], 32) else {
     return test.fail("export");
   };
-  if (hex.encode(value) != exported) {
+  if hex.encode(value) != exported {
     return test.fail("export value");
   }
   let Ok((sealed, _)) = sender.seal(aad, b(A51_PT)) else {
     return test.fail("seal");
   };
-  if (hex.encode(sealed) != ct) {
+  if hex.encode(sealed) != ct {
     return test.fail("ciphertext");
   }
   let Ok((plain, _)) = recipient.open(aad, sealed) else {
@@ -411,7 +411,7 @@ function test_p256_auth_mode(): test.TestOutcome {
   let Ok(pair) = hpke.p256_auth_sender_derand(s, r.public_key, b("085fd5d5e6ce6497c79df960cac93710006b76217d8bcfafbd2bb2c20ea03c42"), b(A51_INFO), mode) else {
     return test.fail("sender");
   };
-  if (hex.encode(pair.enc) != "040d5176aedba55bc41709261e9195c5146bb62d783031280775f32e507d79b5cbc5748b6be6359760c73cfe10ca19521af704ca6d91ff32fc0739527b9385d415") {
+  if hex.encode(pair.enc) != "040d5176aedba55bc41709261e9195c5146bb62d783031280775f32e507d79b5cbc5748b6be6359760c73cfe10ca19521af704ca6d91ff32fc0739527b9385d415" {
     return test.fail("encapsulated key");
   }
   let Ok(recipient) = hpke.p256_auth_recipient(r, s.public_key, pair.enc, b(A51_INFO), mode) else {
@@ -421,7 +421,7 @@ function test_p256_auth_mode(): test.TestOutcome {
   let Ok(wrong) = hpke.p256_auth_recipient(r, r.public_key, pair.enc, b(A51_INFO), mode) else {
     return test.fail("other sender setup");
   };
-  if (wrong.open("Count-0".as_bytes(), b(ciphertext)).is_ok()) {
+  if wrong.open("Count-0".as_bytes(), b(ciphertext)).is_ok() {
     return test.fail("accepted another sender");
   }
   let sender = context_of(pair);
@@ -439,7 +439,7 @@ function test_p256_auth_psk_mode(): test.TestOutcome {
   let Ok(pair) = hpke.p256_auth_sender_derand(s, r.public_key, b("11b7e4de2d919240616a31ab14944cced79bc2372108bb98f6792e3b645fe546"), b(A51_INFO), mode) else {
     return test.fail("sender");
   };
-  if (hex.encode(pair.enc) != "043539917ee26f8ae0aa5f784a387981b13de33124a3cde88b94672030183110f331400115855808244ff0c5b6ca6104483ac95724481d41bdcd9f15b430ad16f6") {
+  if hex.encode(pair.enc) != "043539917ee26f8ae0aa5f784a387981b13de33124a3cde88b94672030183110f331400115855808244ff0c5b6ca6104483ac95724481d41bdcd9f15b430ad16f6" {
     return test.fail("encapsulated key");
   }
   let Ok(recipient) = hpke.p256_auth_recipient(r, s.public_key, pair.enc, b(A51_INFO), mode) else {
@@ -450,7 +450,7 @@ function test_p256_auth_psk_mode(): test.TestOutcome {
     return test.fail("other PSK setup");
   };
   let ciphertext = "9eadfa0f954835e7e920ffe56dec6b31a046271cf71fdda55db72926e1d8fae94cc6280fcfabd8db71eaa65c05";
-  if (wrong.open("Count-0".as_bytes(), b(ciphertext)).is_ok()) {
+  if wrong.open("Count-0".as_bytes(), b(ciphertext)).is_ok() {
     return test.fail("accepted another PSK");
   }
   return check_mode_vector(context_of(pair), recipient, ciphertext, "c52b4592cd33dd38b2a3613108ddda28dcf7f03d30f2a09703f758bfa8029c9a");
@@ -458,16 +458,16 @@ function test_p256_auth_psk_mode(): test.TestOutcome {
 
 function test_psk_inputs(): test.TestOutcome {
   let ss = b(A51_SHARED_SECRET);
-  if (hpke.psk_key_schedule(hpke.KEM_P256, ss, [], [], []).is_ok()) {
+  if hpke.psk_key_schedule(hpke.KEM_P256, ss, [], [], []).is_ok() {
     return test.fail("empty PSK and id");
   }
-  if (hpke.psk_key_schedule(hpke.KEM_P256, ss, [], [], [1u8]).is_ok()) {
+  if hpke.psk_key_schedule(hpke.KEM_P256, ss, [], [], [1u8]).is_ok() {
     return test.fail("empty PSK");
   }
-  if (hpke.psk_key_schedule(hpke.KEM_P256, ss, [], __alloc_u8(32), []).is_ok()) {
+  if hpke.psk_key_schedule(hpke.KEM_P256, ss, [], __alloc_u8(32), []).is_ok() {
     return test.fail("empty id");
   }
-  if (hpke.psk_key_schedule(hpke.KEM_P256, ss, [], __alloc_u8(31), [1u8]).is_ok()) {
+  if hpke.psk_key_schedule(hpke.KEM_P256, ss, [], __alloc_u8(31), [1u8]).is_ok() {
     return test.fail("31-byte PSK");
   }
   return test.pass();
@@ -500,7 +500,7 @@ function test_p256_refusals(): test.TestOutcome {
 }
 
 function pq256_key(): hpke.HybridP256Key {
-  match (hpke.mlkem768p256_key(b(PQ256_SEED))) {
+  match hpke.mlkem768p256_key(b(PQ256_SEED)) {
     Ok(k) => {
       return k;
     },
@@ -514,11 +514,11 @@ function pq256_key(): hpke.HybridP256Key {
 
 function test_pq256_vector(): test.TestOutcome {
   let k = pq256_key();
-  if (__h(k.public_key) != PQ256_PUBLIC_KEY_HASH) {
+  if __h(k.public_key) != PQ256_PUBLIC_KEY_HASH {
     return test.fail("public key");
   }
   return test.assert_eq(
-    match (hpke.mlkem768p256_decap(k, b(PQ256_ENC))) {
+    match hpke.mlkem768p256_decap(k, b(PQ256_ENC)) {
       Ok(ss) => hex.encode(ss),
       Err(e) => e.message(),
     },
@@ -533,7 +533,7 @@ function test_derive_tagtest(): test.TestOutcome {
   let Ok(c) = hpke.p256_derive_key_pair(ikm) else {
     return test.fail("P-256 refused");
   };
-  if (hex.encode(c.public_key) != "04b2fb753090fa3aacdbd5f209dc29e21021bd0c14c5e4b08830fe02bf94d81412e179bcd60f215f3d8274dee3fe406a17c06b09c273433fbff7312a19810e6981") {
+  if hex.encode(c.public_key) != "04b2fb753090fa3aacdbd5f209dc29e21021bd0c14c5e4b08830fe02bf94d81412e179bcd60f215f3d8274dee3fe406a17c06b09c273433fbff7312a19810e6981" {
     return test.fail("P-256 public key");
   }
   let Ok(h) = hpke.mlkem768p256_derive_key_pair(ikm) else {
@@ -556,7 +556,7 @@ function test_pq256_round_trip(): test.TestOutcome {
   };
   let r = hpke.key_schedule(hpke.KEM_MLKEM768_P256, ss, b(INFO));
   return test.assert_eq(
-    match (r.open([], sealed)) {
+    match r.open([], sealed) {
       Ok(o) => hex.encode(o.0),
       Err(e) => e.message(),
     },

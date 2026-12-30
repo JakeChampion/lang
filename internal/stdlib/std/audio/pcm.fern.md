@@ -25,7 +25,7 @@ impl error.Error for AudioError {}
 impl cmp.Display for AudioError {}
 
 pub function (e: AudioError) message(): string {
-  return match (e) {
+  return match e {
     Header => "invalid audio header or frame",
     Truncated => "incomplete audio input",
     Unsupported => "unsupported audio format",
@@ -58,27 +58,27 @@ pub function valid(format: Format): bool {
 }
 
 pub function check_input(input: [u8], limits: Limits): Result[(), AudioError] {
-  if (limits.max_input_bytes < 0 || limits.max_samples < 0 || input.len() > limits.max_input_bytes) {
+  if limits.max_input_bytes < 0 || limits.max_samples < 0 || input.len() > limits.max_input_bytes {
     return Err(Limit);
   }
   return Ok(());
 }
 
 pub function sample_count(frames: i32, channels: i32, limits: Limits): Result[i32, AudioError] {
-  if (frames < 0 || channels < 1 || channels > 8 || limits.max_samples < 0) {
+  if frames < 0 || channels < 1 || channels > 8 || limits.max_samples < 0 {
     return Err(Limit);
   }
   let Some(count) = frames *? channels else {
     return Err(Limit);
   };
-  if (count > limits.max_samples) {
+  if count > limits.max_samples {
     return Err(Limit);
   }
   return Ok(count);
 }
 
 pub function fits(sample: i32, bits: i32): bool {
-  if (bits < 1 || bits > 32) {
+  if bits < 1 || bits > 32 {
     return false;
   }
   let bound = 1i64 << (bits - 1) as i64;
@@ -86,13 +86,13 @@ pub function fits(sample: i32, bits: i32): bool {
 }
 
 pub function validate(samples: [i32], format: Format, limits: Limits): Result[i32, AudioError] {
-  if (!valid(format) || samples.len() % format.channels != 0) {
+  if !valid(format) || samples.len() % format.channels != 0 {
     return Err(Header);
   }
   let frames = samples.len() / format.channels;
   let _ = sample_count(frames, format.channels, limits)?;
   for s in samples {
-    if (!fits(s, format.bits_per_sample)) {
+    if !fits(s, format.bits_per_sample) {
       return Err(Sample);
     }
   }
@@ -108,10 +108,10 @@ pub function zeros(n: i32): i32[] {
 }
 
 pub function quantize(samples: [f32], format: Format, limits: Limits): Result[Block, AudioError] {
-  if (!valid(format) || samples.len() % format.channels != 0) {
+  if !valid(format) || samples.len() % format.channels != 0 {
     return Err(Header);
   }
-  if (limits.max_input_bytes < 0) {
+  if limits.max_input_bytes < 0 {
     return Err(Limit);
   }
   let _ = sample_count(samples.len() / format.channels, format.channels, limits)?;
@@ -119,11 +119,11 @@ pub function quantize(samples: [f32], format: Format, limits: Limits): Result[Bl
   let out: i32[] = [];
   for sample in samples {
     let value = sample as f64;
-    if (!value.is_finite()) {
+    if !value.is_finite() {
       return Err(Sample);
     }
     let scaled = value * scale;
-    let result = if (scaled >= scale - 1.0) { (scale - 1.0) as i32 } else if (scaled <= -scale) { (-scale) as i32 } else { (scaled + (if (scaled < 0.0) { -0.5 } else { 0.5 })) as i32 };
+    let result = if scaled >= scale - 1.0 { (scale - 1.0) as i32 } else if scaled <= -scale { (-scale) as i32 } else { (scaled + (if scaled < 0.0 { -0.5 } else { 0.5 })) as i32 };
     out = out.append(result);
   }
   return Ok(Block { format: format, samples: out });

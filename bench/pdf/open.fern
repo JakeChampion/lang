@@ -14,7 +14,7 @@ import "std/result";
 function count_of(text: string): i32 {
   let n = 0;
   for b in text.as_bytes() {
-    if (b < 48u8 || b > 57u8) {
+    if b < 48u8 || b > 57u8 {
       return 1;
     }
     n = n * 10 + (b - 48u8) as i32;
@@ -37,7 +37,7 @@ function pages(d: read.Document): f64 {
 function stream_numbers(d: read.Document): i32[] {
   let out: i32[] = [];
   for n in 1..d.object_count() {
-    if (d.is_stream(n)) {
+    if d.is_stream(n) {
       out = out.append(n);
     }
   }
@@ -57,7 +57,7 @@ function streams(d: read.Document, numbers: [i32]): i64 {
 
 function main(): i32 {
   let argv = args();
-  if (argv.len() < 3) {
+  if argv.len() < 3 {
     print("usage: open RUNS FILE...");
     return 2;
   }
@@ -85,12 +85,12 @@ function main(): i32 {
       let second = clock.monotonic_nanos();
       total = streams(d, numbers);
       let third = clock.monotonic_nanos();
-      if (again.is_err()) {
+      if again.is_err() {
         return 1;
       }
-      opened = if (run == 0 || first - start < opened) { first - start } else { opened };
-      paged = if (run == 0 || second - first < paged) { second - first } else { paged };
-      decoded = if (run == 0 || third - second < decoded) { third - second } else { decoded };
+      opened = if run == 0 || first - start < opened { first - start } else { opened };
+      paged = if run == 0 || second - first < paged { second - first } else { paged };
+      decoded = if run == 0 || third - second < decoded { third - second } else { decoded };
     }
     print(["ok", d.page_count().to_string(), d.object_count().to_string(), numbers.len().to_string(), total.to_string(), opened.to_string(), paged.to_string(), decoded.to_string(), (width as i64).to_string()].join(" "));
   }

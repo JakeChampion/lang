@@ -6,13 +6,13 @@ import "std/i64";
 
 function main(): i32 {
   let argv = args();
-  if (argv.len() != 3) {
+  if argv.len() != 3 {
     return 1;
   }
   let Ok(input) = io.read_input_bytes(argv[1]) else {
     return 2;
   };
-  let audio = match (alac.decode(input, alac.default_limits())) { Ok(value) => value, Err(e) => { eprint(e.message()); return 3; } };
+  let audio = match alac.decode(input, alac.default_limits()) { Ok(value) => value, Err(e) => { eprint(e.message()); return 3; } };
   let raw: u8[] = [];
   for value in audio.samples {
     raw = wire.put_le(raw, value as u64, 4);

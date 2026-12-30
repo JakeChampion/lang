@@ -54,11 +54,11 @@ const TOO_BIG: string = "parsing age header: header exceeds 2 MiB";
 
 // A stanza argument: one or more bytes from 33 to 126.
 function valid_arg(a: [u8]): bool {
-  if (a.len() == 0) {
+  if a.len() == 0 {
     return false;
   }
   for c in a {
-    if (c < 33 || c > 126) {
+    if c < 33 || c > 126 {
       return false;
     }
   }
@@ -70,7 +70,7 @@ function valid_arg(a: [u8]): bool {
 // or there are too many, the prefix is the whole line with no arguments.
 function split_args(line: [u8]): (u8[], u8[][]) {
   let n = line.len();
-  if (n > 0 && line[n - 1] == b'\n') {
+  if n > 0 && line[n - 1] == b'\n' {
     n -= 1;
   }
   let Some(cut) = first_space(line, n) else {
@@ -79,9 +79,9 @@ function split_args(line: [u8]): (u8[], u8[][]) {
   let args: u8[][] = [];
   let start = cut + 1;
   for i in cut + 1..n + 1 {
-    if (i == n || line[i] == b' ') {
+    if i == n || line[i] == b' ' {
       let arg = line[start:i];
-      if (!valid_arg(arg) || args.len() > MAX_ARGS) {
+      if !valid_arg(arg) || args.len() > MAX_ARGS {
         return (text.copy(line[0:n]), []);
       }
       args = args.append(text.copy(arg));
@@ -93,7 +93,7 @@ function split_args(line: [u8]): (u8[], u8[][]) {
 
 function first_space(line: [u8], n: i32): Option[i32] {
   for i in 0..n {
-    if (line[i] == b' ') {
+    if line[i] == b' ' {
       return Some(i);
     }
   }
@@ -108,10 +108,10 @@ function body_line_error(line: [u8], why: string): string {
 // the limit of age's header reader gives TOO_BIG.
 function header_line(own s: source.Src, used: i32): (source.Src, u8[], Option[string]) {
   let (t, line, f) = source.read_line(s, MAX_HEADER - used);
-  if (line.len() > MAX_HEADER - used) {
+  if line.len() > MAX_HEADER - used {
     return (t, line, Some(TOO_BIG));
   }
-  return match (f) {
+  return match f {
     Some(e) => (t, line, Some(e.message())),
     None => (t, line, None),
   };
@@ -131,20 +131,20 @@ function read_body(own s: source.Src, used: i32, kind: string, args: string[]): 
     }
     used += line.len();
     let content = line[0:line.len() - 1];
-    let b = match (text.decode_string(content)) {
+    let b = match text.decode_string(content) {
       Ok(b) => b,
       Err(why) => {
-        if (text.has_prefix(line, "---") || text.has_prefix(line, "->")) {
+        if text.has_prefix(line, "---") || text.has_prefix(line, "->") {
           return (s, Err("malformed body line " + text.quote(line) + ": stanza ended without a short line\nnote: this might be a file encrypted with an old beta version of age or rage; use age v1.0.0-beta6 or rage to decrypt it"));
         }
         return (s, Err(body_line_error(line, why)));
       },
     };
-    if (b.len() > 48) {
+    if b.len() > 48 {
       return (s, Err(body_line_error(line, "too long")));
     }
     body = body.concat(b);
-    if (b.len() < 48) {
+    if b.len() < 48 {
       return (s, Ok(Parsed { stanza: Stanza { kind: kind, args: args, body: body }, used: used }));
     }
   }
@@ -156,11 +156,11 @@ pub function read_stanza(own s: source.Src, used: i32): (source.Src, Result[Pars
   if let Some(why) = f {
     return (t, Err("failed to read line: " + why));
   }
-  if (!text.has_prefix(line, "->")) {
+  if !text.has_prefix(line, "->") {
     return (t, Err("malformed stanza opening line: " + text.quote(line)));
   }
   let (prefix, parts) = split_args(line);
-  if (!text.equals(prefix, "->") || parts.len() < 1) {
+  if !text.equals(prefix, "->") || parts.len() < 1 {
     return (t, Err("malformed stanza: " + text.quote(line)));
   }
   let args: string[] = [];
@@ -177,12 +177,12 @@ function read_mac(own s: source.Src, used: i32): (source.Src, Result[u8[], strin
     return (t, Err("failed to read header: " + why));
   }
   let (prefix, args) = split_args(line);
-  if (!text.equals(prefix, "---") || args.len() != 1) {
+  if !text.equals(prefix, "---") || args.len() != 1 {
     return (t, Err(parse_error("malformed closing line: " + text.quote(line))));
   }
-  match (text.decode_string(args[0])) {
+  match text.decode_string(args[0]) {
     Ok(mac) => {
-      if (mac.len() != 32) {
+      if mac.len() != 32 {
         return (t, Err(parse_error("malformed closing line " + text.quote(line) + ": <nil>")));
       }
       return (t, Ok(mac));
@@ -196,34 +196,34 @@ function read_mac(own s: source.Src, used: i32): (source.Src, Result[u8[], strin
 // age's describeIntro: the start of a bad intro line, quoted, or None for a
 // line that holds a key.
 function describe_intro(line: [u8]): Option[string] {
-  if (text.has_prefix(line, "AGE-SECRET-KEY-") || text.has_prefix(line, "AGE-PLUGIN-")) {
+  if text.has_prefix(line, "AGE-SECRET-KEY-") || text.has_prefix(line, "AGE-PLUGIN-") {
     return None;
   }
-  let n = if (line.len() < INTRO.len() + 1) { line.len() } else { INTRO.len() + 1 };
+  let n = if line.len() < INTRO.len() + 1 { line.len() } else { INTRO.len() + 1 };
   return Some(text.quote(line[0:n]));
 }
 
 // The message for an intro line that is not age's.
 function intro_error(line: [u8], f: Option[string]): Option[string] {
   let Some(why) = f else {
-    if (text.equals(line, INTRO + "\n")) {
+    if text.equals(line, INTRO + "\n") {
       return None;
     }
-    return match (describe_intro(line)) {
+    return match describe_intro(line) {
       Some(d) => Some(parse_error("unexpected intro: " + d)),
       None => Some(parse_error("unexpected intro, expected " + text.quote((INTRO + "\n").as_bytes()))),
     };
   };
-  if (why == TOO_BIG) {
+  if why == TOO_BIG {
     return Some(why);
   }
-  if (why != "EOF") {
+  if why != "EOF" {
     return Some(parse_error("failed to read intro: " + why));
   }
-  if (line.len() == 0) {
+  if line.len() == 0 {
     return Some(parse_error("file is empty"));
   }
-  return match (describe_intro(line)) {
+  return match describe_intro(line) {
     Some(d) => Some(parse_error("unexpected EOF reading intro: " + d)),
     None => Some(parse_error("unexpected EOF reading intro, expected " + text.quote((INTRO + "\n").as_bytes()))),
   };
@@ -232,8 +232,8 @@ function intro_error(line: [u8], f: Option[string]): Option[string] {
 // The MAC line and the header that it ends.
 function header_end(own s: source.Src, used: i32, stanzas: Stanza[]): (source.Src, Result[Header, string]) {
   let (v, mac) = read_mac(s, used);
-  return match (mac) {
-    Ok(m) => if (stanzas.len() == 0) {
+  return match mac {
+    Ok(m) => if stanzas.len() == 0 {
       (v, Err(parse_error("no recipient stanzas")))
     } else {
       (v, Ok(Header { stanzas: stanzas, mac: m }))
@@ -253,7 +253,7 @@ pub function parse(own s: source.Src): (source.Src, Result[Header, string]) {
   let used = intro.len();
   let stanzas: Stanza[] = [];
   loop {
-    if (used + 3 > MAX_HEADER) {
+    if used + 3 > MAX_HEADER {
       return (s, Err(TOO_BIG));
     }
     let (u, g) = source.peek(s, 3);
@@ -261,15 +261,15 @@ pub function parse(own s: source.Src): (source.Src, Result[Header, string]) {
     if let Some(e) = g {
       return (s, Err(parse_error("failed to read header: " + e.message())));
     }
-    if (source.next_is(s, "---")) {
+    if source.next_is(s, "---") {
       return header_end(s, used, stanzas);
     }
-    if (stanzas.len() == MAX_STANZAS) {
+    if stanzas.len() == MAX_STANZAS {
       return (s, Err(parse_error(f"header contains more than {MAX_STANZAS} recipient stanzas")));
     }
     let (v, st) = read_stanza(s, used);
     s = v;
-    match (st) {
+    match st {
       Ok(x) => {
         stanzas = stanzas.append(x.stanza);
         used = x.used;
@@ -291,7 +291,7 @@ pub function marshal_stanza(st: Stanza): string {
   out += "\n";
   let body = text.b64_raw(st.body);
   let at = 0;
-  while (at + 64 <= body.len()) {
+  while at + 64 <= body.len() {
     out += body[at:at + 64].unwrap_or("") + "\n";
     at += 64;
   }
@@ -338,7 +338,7 @@ pub function mac_ok(file_key: [u8], h: Header): bool {
 // std/crypto/chacha20poly1305 folds into the iv: an 11-byte big-endian counter
 // and a last-chunk flag byte. The counter must be less than 2^55.
 pub function chunk_seq(n: i64, last: bool): u64 {
-  let flag = if (last) { 1i64 } else { 0i64 };
+  let flag = if last { 1i64 } else { 0i64 };
   return (n << 8 | flag) as u64;
 }
 
@@ -373,10 +373,10 @@ pub function seal_chunk(k: chacha20poly1305.Key, index: i64, last: bool, own buf
 // sealed.len() - 16 bytes.
 pub function open_chunk(k: chacha20poly1305.Key, index: i64, last: bool, own sealed: u8[]): Option[u8[]] {
   let n = sealed.len() - 16;
-  if (n < 0) {
+  if n < 0 {
     return None;
   }
-  match (k.open_in_place(ZERO_IV, chunk_seq(index, last), sealed, 0, 0, 0, n)) {
+  match k.open_in_place(ZERO_IV, chunk_seq(index, last), sealed, 0, 0, 0, n) {
     Ok(b) => {
       return Some(b);
     },
@@ -398,14 +398,14 @@ function wrap_key(shared: [u8], share: [u8], recipient: [u8]): Result[chacha20po
 // The X25519 stanza that wraps the file key to the recipient's public key.
 // ephemeral is a fresh secret scalar.
 pub function wrap(file_key: [u8], recipient: [u8], ephemeral: [u8]): Result[Stanza, string] {
-  let share = match (x25519.public_key(ephemeral)) {
+  let share = match x25519.public_key(ephemeral) {
     Ok(p) => p,
     Err(e) => {
       return Err(e.message());
     },
   };
   __ct_public(share);
-  let shared = match (x25519.x25519(ephemeral, recipient)) {
+  let shared = match x25519.x25519(ephemeral, recipient) {
     Ok(p) => p,
     Err(_) => {
       return Err(LOW_ORDER);
@@ -413,8 +413,8 @@ pub function wrap(file_key: [u8], recipient: [u8], ephemeral: [u8]): Result[Stan
   };
   let wrapped = wrap_key(shared, share, recipient);
   crypto.erase(shared);
-  let body = match (wrapped) {
-    Ok(key) => match (key.seal(ZERO_IV, file_key, [])) {
+  let body = match wrapped {
+    Ok(key) => match key.seal(ZERO_IV, file_key, []) {
       Ok(b) => b,
       Err(e) => {
         return Err(e.message());
@@ -442,32 +442,32 @@ pub enum Unwrapped {
 // age's X25519Identity.unwrap. scalar is secret; public is its public key.
 // The ephemeral share of an X25519 stanza.
 function share_of(st: Stanza): Result[u8[], string] {
-  if (st.args.len() != 1) {
+  if st.args.len() != 1 {
     return Err("invalid X25519 recipient block");
   }
-  let share = match (text.decode_string(st.args[0].as_bytes())) {
+  let share = match text.decode_string(st.args[0].as_bytes()) {
     Ok(b) => b,
     Err(why) => {
       return Err("failed to parse X25519 recipient: " + why);
     },
   };
-  if (share.len() != 32) {
+  if share.len() != 32 {
     return Err("invalid X25519 recipient block");
   }
   return Ok(share);
 }
 
 pub function unwrap(st: Stanza, scalar: [u8], public: [u8]): Unwrapped {
-  if (st.kind != "X25519") {
+  if st.kind != "X25519" {
     return Incorrect;
   }
-  let share = match (share_of(st)) {
+  let share = match share_of(st) {
     Ok(b) => b,
     Err(why) => {
       return Invalid(why);
     },
   };
-  let shared = match (x25519.x25519(scalar, share)) {
+  let shared = match x25519.x25519(scalar, share) {
     Ok(p) => p,
     Err(_) => {
       return Invalid("invalid X25519 recipient: " + LOW_ORDER);
@@ -475,13 +475,13 @@ pub function unwrap(st: Stanza, scalar: [u8], public: [u8]): Unwrapped {
   };
   let key = wrap_key(shared, share, public);
   crypto.erase(shared);
-  if (st.body.len() != 32) {
+  if st.body.len() != 32 {
     return Invalid("invalid X25519 recipient block: incorrect file key size");
   }
   let Ok(k) = key else {
     return Incorrect;
   };
-  return match (k.open(ZERO_IV, st.body, [])) {
+  return match k.open(ZERO_IV, st.body, []) {
     Ok(file_key) => FileKey(file_key),
     Err(_) => Incorrect,
   };
@@ -493,7 +493,7 @@ const PQ_LABEL: string = "age-encryption.org/mlkem768x25519";
 // The mlkem768x25519 stanza that wraps the file key to the 1216-byte public
 // key of a hybrid recipient with HPKE. randomness is 64 fresh secret bytes.
 pub function wrap_hybrid(file_key: [u8], public: [u8], randomness: [u8]): Result[Stanza, string] {
-  let sender = match (hpke.setup_sender_derand(public, PQ_LABEL.as_bytes(), randomness)) {
+  let sender = match hpke.setup_sender_derand(public, PQ_LABEL.as_bytes(), randomness) {
     Ok(s) => s,
     Err(e) => {
       return Err("failed to set up HPKE sender: " + e.message());
@@ -511,16 +511,16 @@ pub function wrap_hybrid(file_key: [u8], public: [u8], randomness: [u8]): Result
 // The encapsulated key of an mlkem768x25519 stanza, after the checks of the
 // stanza.
 function enc_of(st: Stanza): Result[u8[], string] {
-  if (st.args.len() != 1) {
+  if st.args.len() != 1 {
     return Err("invalid mlkem768x25519 recipient block");
   }
-  let enc = match (text.decode_string(st.args[0].as_bytes())) {
+  let enc = match text.decode_string(st.args[0].as_bytes()) {
     Ok(b) => b,
     Err(why) => {
       return Err("failed to parse mlkem768x25519 recipient: " + why);
     },
   };
-  if (st.body.len() != 32) {
+  if st.body.len() != 32 {
     return Err("encrypted value has unexpected length");
   }
   return Ok(enc);
@@ -528,16 +528,16 @@ function enc_of(st: Stanza): Result[u8[], string] {
 
 // age's HybridIdentity.unwrap.
 pub function unwrap_hybrid(st: Stanza, k: hpke.HybridKey): Unwrapped {
-  if (st.kind != "mlkem768x25519") {
+  if st.kind != "mlkem768x25519" {
     return Incorrect;
   }
-  let enc = match (enc_of(st)) {
+  let enc = match enc_of(st) {
     Ok(b) => b,
     Err(why) => {
       return Invalid(why);
     },
   };
-  let c = match (hpke.setup_recipient(k, enc, PQ_LABEL.as_bytes())) {
+  let c = match hpke.setup_recipient(k, enc, PQ_LABEL.as_bytes()) {
     Ok(c) => c,
     Err(hpke.LowOrder) => {
       return Invalid("invalid mlkem768x25519 recipient: " + LOW_ORDER);
@@ -546,7 +546,7 @@ pub function unwrap_hybrid(st: Stanza, k: hpke.HybridKey): Unwrapped {
       return Invalid("invalid mlkem768x25519 recipient: invalid encapsulated key size");
     },
   };
-  return match (c.open([], st.body)) {
+  return match c.open([], st.body) {
     Ok((file_key, _)) => FileKey(file_key),
     Err(_) => Incorrect,
   };
@@ -555,14 +555,14 @@ pub function unwrap_hybrid(st: Stanza, k: hpke.HybridKey): Unwrapped {
 // The wrapping key of an scrypt stanza: scrypt with N = 2^log_n, r = 8 and
 // p = 1, and the label before the salt.
 function scrypt_key(passphrase: [u8], salt: [u8], log_n: i32): Result[chacha20poly1305.Key, string] {
-  if (log_n < 1 || log_n > 30) {
+  if log_n < 1 || log_n > 30 {
     return Err(f"scrypt work factor out of range: {log_n}");
   }
   // The recipient chooses this factor when wrapping. Unwrapping checks the
   // stored factor against the identity's maximum before deriving the key.
   let n = 1 << log_n;
   let max_bytes = 1024i64 * (n as i64 + 4i64);
-  let k = match (scrypt.key_with_memory_limit(passphrase, SCRYPT_LABEL.bytes().concat(salt), n, 8, 1, 32, max_bytes)) {
+  let k = match scrypt.key_with_memory_limit(passphrase, SCRYPT_LABEL.bytes().concat(salt), n, 8, 1, 32, max_bytes) {
     Ok(k) => k,
     Err(e) => {
       return Err("failed to generate scrypt hash: " + e.message());
@@ -570,7 +570,7 @@ function scrypt_key(passphrase: [u8], salt: [u8], log_n: i32): Result[chacha20po
   };
   let key = chacha20poly1305.key(k);
   crypto.erase(k);
-  return match (key) {
+  return match key {
     Ok(key) => Ok(key),
     Err(e) => Err(e.message()),
   };
@@ -580,7 +580,7 @@ function scrypt_key(passphrase: [u8], salt: [u8], log_n: i32): Result[chacha20po
 // fresh bytes.
 pub function wrap_scrypt(file_key: [u8], passphrase: [u8], salt: [u8], log_n: i32): Result[Stanza, string] {
   let key = scrypt_key(passphrase, salt, log_n)?;
-  let body = match (key.seal(ZERO_IV, file_key, [])) {
+  let body = match key.seal(ZERO_IV, file_key, []) {
     Ok(b) => b,
     Err(e) => {
       return Err(e.message());
@@ -594,25 +594,25 @@ pub function wrap_scrypt(file_key: [u8], passphrase: [u8], salt: [u8], log_n: i3
 // then Go's strconv.Atoi, then the limit of age.
 function work_factor(w: string, max: i32): Result[i32, string] {
   let encoding = f"scrypt work factor encoding invalid: {text.quote(w.as_bytes())}";
-  if (w.len() == 0 || w[0] == b'0') {
+  if w.len() == 0 || w[0] == b'0' {
     return Err(encoding);
   }
   let v = 0i64;
   let overflow = false;
   for c in w.bytes() {
-    if (c < b'0' || c > b'9') {
+    if c < b'0' || c > b'9' {
       return Err(encoding);
     }
     let d = (c - b'0') as i64;
-    if (v > (9223372036854775807i64 - d) / 10i64) {
+    if v > (9223372036854775807i64 - d) / 10i64 {
       overflow = true;
     }
     v = v * 10i64 + d;
   }
-  if (overflow) {
+  if overflow {
     return Err(f"failed to parse scrypt work factor: strconv.Atoi: parsing {text.quote(w.as_bytes())}: value out of range");
   }
-  if (v > max as i64) {
+  if v > max as i64 {
     return Err(f"scrypt work factor too large: {v}");
   }
   return Ok(v as i32);
@@ -621,16 +621,16 @@ function work_factor(w: string, max: i32): Result[i32, string] {
 // age's ScryptIdentity.unwrap for one stanza.
 // The salt and the work factor of an scrypt stanza.
 function scrypt_args(st: Stanza, max: i32): Result[(u8[], i32), string] {
-  if (st.args.len() != 2) {
+  if st.args.len() != 2 {
     return Err("invalid scrypt recipient block");
   }
-  let salt = match (text.decode_string(st.args[0].as_bytes())) {
+  let salt = match text.decode_string(st.args[0].as_bytes()) {
     Ok(b) => b,
     Err(why) => {
       return Err("failed to parse scrypt salt: " + why);
     },
   };
-  if (salt.len() != 16) {
+  if salt.len() != 16 {
     return Err("invalid scrypt recipient block");
   }
   return Ok((salt, work_factor(st.args[1], max)?));
@@ -642,23 +642,23 @@ pub function unwrap_scrypt(st: Stanza, passphrase: [u8]): Unwrapped {
 
 // age's ScryptIdentity.unwrap with the largest work factor that it accepts.
 pub function unwrap_scrypt_max(st: Stanza, passphrase: [u8], max: i32): Unwrapped {
-  if (st.kind != "scrypt") {
+  if st.kind != "scrypt" {
     return Incorrect;
   }
-  let (salt, log_n) = match (scrypt_args(st, max)) {
+  let (salt, log_n) = match scrypt_args(st, max) {
     Ok(a) => a,
     Err(why) => { return Invalid(why); },
   };
-  let key = match (scrypt_key(passphrase, salt, log_n)) {
+  let key = match scrypt_key(passphrase, salt, log_n) {
     Ok(k) => k,
     Err(why) => {
       return Invalid(why);
     },
   };
-  if (st.body.len() != 32) {
+  if st.body.len() != 32 {
     return Invalid("invalid scrypt recipient block: incorrect file key size");
   }
-  return match (key.open(ZERO_IV, st.body, [])) {
+  return match key.open(ZERO_IV, st.body, []) {
     Ok(file_key) => FileKey(file_key),
     Err(_) => Incorrect,
   };

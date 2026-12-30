@@ -1,17 +1,17 @@
 function __fern_fd_flags(fd: i32): Result[i64, IoError] {
   let r = __syscall3(92, fd as i64, 3, 0) as i32;
-  if (r < 0) {
+  if r < 0 {
     return Err(__fern_io_error(-r, ""));
   }
   let acc = r & 3;
   let bits = 0;
-  if (acc != 1) {
+  if acc != 1 {
     bits = bits | 1;
   }
-  if (acc != 0) {
+  if acc != 0 {
     bits = bits | 2;
   }
-  if ((r & 8) != 0) {
+  if (r & 8) != 0 {
     bits = bits | 4;
   }
   return Ok(bits as i64);

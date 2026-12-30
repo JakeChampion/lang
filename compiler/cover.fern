@@ -14,7 +14,7 @@ pub function instrument(m: ast.Module, files: string[], entry: string): ast.Modu
   let marked: ast.FuncDecl[] = [];
   for f in m.funcs {
     let body = cover_stmts(f.body, Ctx { files: files, entry: entry, exits: checker.builtin_exit_calls(m, f) }, true);
-    if (wrap && f.name == "main" && f.receiver_type == "") {
+    if wrap && f.name == "main" && f.receiver_type == "" {
       marked = marked.append(ast.FuncDecl { ...f, name: "__fern_cov_main", body: body });
     } else {
       marked = marked.append(ast.FuncDecl { ...f, body: body });
@@ -42,7 +42,7 @@ pub function instrument(m: ast.Module, files: string[], entry: string): ast.Modu
 
 function main_ret(m: ast.Module): string {
   for f in m.funcs {
-    if (f.name == "main" && f.receiver_type == "") {
+    if f.name == "main" && f.receiver_type == "" {
       return f.ret_type;
     }
   }
@@ -50,14 +50,14 @@ function main_ret(m: ast.Module): string {
 }
 
 function site_key(e: ast.Expr): string {
-  match (e) {
+  match e {
     ast.ExprCall(c) => {
-      match (c.callee) {
+      match c.callee {
         ast.ExprIdent(id) => {
-          if (id.name != "__fern_cov_hit" || c.args.len() != 1) {
+          if id.name != "__fern_cov_hit" || c.args.len() != 1 {
             return "";
           }
-          match (c.args[0]) {
+          match c.args[0] {
             ast.ExprString(str) => {
               return str.value;
             },
@@ -79,7 +79,7 @@ function site_key(e: ast.Expr): string {
 
 function collect_site(e: ast.Expr, own seen: util.NameIndex): util.NameIndex {
   let key = site_key(e);
-  if (key == "" || seen.has(key)) {
+  if key == "" || seen.has(key) {
     return seen;
   }
   return util.grown(seen, key);
@@ -87,7 +87,7 @@ function collect_site(e: ast.Expr, own seen: util.NameIndex): util.NameIndex {
 
 function number_site(e: ast.Expr, t: util.NameIndex): ast.Expr {
   let key = site_key(e);
-  if (key == "") {
+  if key == "" {
     return e;
   }
   let n: ast.Expr = astbuild.e_number(util.i32_to_string(t.find(key)), "", false);
@@ -96,7 +96,7 @@ function number_site(e: ast.Expr, t: util.NameIndex): ast.Expr {
 
 function file_of(c: Ctx, line: i32): string {
   let f = util.pos_file(c.files, line);
-  if (f == "") {
+  if f == "" {
     return c.entry;
   }
   return f;
@@ -133,15 +133,15 @@ function cover_stmts(stmts: ast.Stmt[], c: Ctx, exprs: bool): ast.Stmt[] {
   let last = 0;
   for st in stmts {
     let line = ast.stmt_line(st);
-    if (line > 0 && line != last) {
+    if line > 0 && line != last {
       out = out.append(hit_stmt(line_key(c, line)));
       last = line;
     }
-    if (is_exit(st, c)) {
+    if is_exit(st, c) {
       out = out.append(report_stmt());
     }
     out = out.append(cover_stmt(st, c, exprs));
-    if (transfers(st)) {
+    if transfers(st) {
       last = 0;
     }
   }
@@ -149,7 +149,7 @@ function cover_stmts(stmts: ast.Stmt[], c: Ctx, exprs: bool): ast.Stmt[] {
 }
 
 function transfers(st: ast.Stmt): bool {
-  match (st) {
+  match st {
     ast.StmtIf(_) => {
       return true;
     },
@@ -186,7 +186,7 @@ function is_exit(st: ast.Stmt, c: Ctx): bool {
 
 function guarded(cond: ast.Expr, c: Ctx, line: i32, exprs: bool): ast.Expr {
   let e = cond;
-  if (exprs) {
+  if exprs {
     e = cover_expr(cond, c);
   }
   return and(hit(branch_key(c, line, start_col(cond), "E")), e);
@@ -201,14 +201,14 @@ function opened(key: string, body: ast.Stmt[]): ast.Stmt[] {
 }
 
 function maybe(e: ast.Expr, c: Ctx, exprs: bool): ast.Expr {
-  if (exprs) {
+  if exprs {
     return cover_expr(e, c);
   }
   return e;
 }
 
 function cover_stmt(st: ast.Stmt, c: Ctx, exprs: bool): ast.Stmt {
-  match (st) {
+  match st {
     ast.StmtVar(v) => {
       return ast.StmtVar(ast.StmtVar { ...v, init: maybe(v.init, c, exprs) });
     },
@@ -224,7 +224,7 @@ function cover_stmt(st: ast.Stmt, c: Ctx, exprs: bool): ast.Stmt {
     ast.StmtIf(f) => {
       let tb = cover_stmts(f.then_body, c, exprs);
       let eb = cover_stmts(f.else_body, c, exprs);
-      if (f.line > 0 && f.origin == "" && !ast.is_true_literal(f.cond)) {
+      if f.line > 0 && f.origin == "" && !ast.is_true_literal(f.cond) {
         let taken = branch_key(c, f.line, start_col(f.cond), "T");
         return ast.StmtIf(ast.StmtIf { ...f, cond: guarded(f.cond, c, f.line, exprs), then_body: opened(taken, tb), else_body: eb });
       }
@@ -232,7 +232,7 @@ function cover_stmt(st: ast.Stmt, c: Ctx, exprs: bool): ast.Stmt {
     },
     ast.StmtWhile(w) => {
       let body = cover_stmts(w.body, c, exprs);
-      if (w.line > 0 && !w.is_loop && !ast.is_true_literal(w.cond)) {
+      if w.line > 0 && !w.is_loop && !ast.is_true_literal(w.cond) {
         let taken = branch_key(c, w.line, start_col(w.cond), "T");
         return ast.StmtWhile(ast.StmtWhile { ...w, cond: guarded(w.cond, c, w.line, exprs), body: opened(taken, body) });
       }
@@ -245,7 +245,7 @@ function cover_stmt(st: ast.Stmt, c: Ctx, exprs: bool): ast.Stmt {
       let arms: ast.MatchArm[] = [];
       for arm in mt.arms {
         let g = arm.guard;
-        if (arm.has_guard) {
+        if arm.has_guard {
           g = maybe(arm.guard, c, exprs);
         }
         arms = arms.append(ast.MatchArm { ...arm, body: cover_stmts(arm.body, c, exprs), guard: g });
@@ -259,7 +259,7 @@ function cover_stmt(st: ast.Stmt, c: Ctx, exprs: bool): ast.Stmt {
 }
 
 function start_col(e: ast.Expr): i32 {
-  match (e) {
+  match e {
     ast.ExprBinary(b) => {
       return start_col(b.left);
     },
@@ -298,20 +298,20 @@ function cover_expr(e: ast.Expr, c: Ctx): ast.Expr {
 }
 
 function cover_node(e: ast.Expr, c: Ctx): ast.Expr {
-  match (e) {
+  match e {
     ast.ExprBinary(b) => {
-      if (b.op != "&&" && b.op != "||" || b.line <= 0) {
+      if b.op != "&&" && b.op != "||" || b.line <= 0 {
         return e;
       }
       let ev = hit(branch_key(c, b.line, b.col, "E"));
       let tk = hit(branch_key(c, b.line, b.col, "T"));
-      if (b.op == "&&") {
+      if b.op == "&&" {
         return ast.binary(b.op, and(ev, b.left), and(tk, b.right), b.line, b.col, b.ty);
       }
       return ast.binary(b.op, and(and(ev, b.left), tk), b.right, b.line, b.col, b.ty);
     },
     ast.ExprLambda(lm) => {
-      if (lm.origin == ast.ORIGIN_MATCH_EXPR || lm.origin == ast.ORIGIN_IF_EXPR) {
+      if lm.origin == ast.ORIGIN_MATCH_EXPR || lm.origin == ast.ORIGIN_IF_EXPR {
         return cover_value_lambda(lm, c);
       }
       return ast.ExprLambda(ast.ExprLambda { ...lm, body: cover_stmts(lm.body, c, false) });
@@ -329,12 +329,12 @@ function cover_value_lambda(lm: ast.ExprLambda, c: Ctx): ast.Expr {
   let last = 0;
   for st in lm.body {
     let line = ast.stmt_line(st);
-    if (line > 0 && line != last) {
+    if line > 0 && line != last {
       prefix = prefix.append(hit_stmt(line_key(c, line)));
       last = line;
     }
     body = body.append(cover_stmt(st, c, false));
-    if (transfers(st)) {
+    if transfers(st) {
       last = 0;
     }
   }
@@ -344,9 +344,9 @@ function cover_value_lambda(lm: ast.ExprLambda, c: Ctx): ast.Expr {
 
 function helper_module(keys: string[], ret: string): ast.Module {
   let roots = "__fern_cov_hit __fern_cov_report";
-  if (ret == "i32") {
+  if ret == "i32" {
     roots += " __fern_cov_entry_i32";
-  } else if (ret == "" || ret == "()") {
+  } else if ret == "" || ret == "()" {
     roots += " __fern_cov_entry_void";
   }
   let names: string[] = [];
@@ -358,7 +358,7 @@ function helper_module(keys: string[], ret: string): ast.Module {
   let funcs: ast.FuncDecl[] = [];
   for fd in mod.funcs {
     let name = fd.name;
-    if (name == "__fern_cov_entry_i32" || name == "__fern_cov_entry_void") {
+    if name == "__fern_cov_entry_i32" || name == "__fern_cov_entry_void" {
       name = "main";
     }
     funcs = funcs.append(ast.FuncDecl { ...fd, name: name });

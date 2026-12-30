@@ -15,7 +15,7 @@ function picture(w: i32, h: i32): u8[] {
 }
 
 function main(): i32 {
-  let file = match (jpeg.encode_rgb8(512, 512, picture(512, 512), jpeg.options())) {
+  let file = match jpeg.encode_rgb8(512, 512, picture(512, 512), jpeg.options()) {
     Ok(f) => f,
     Err(_) => {
       return 1;

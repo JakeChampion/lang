@@ -11,5 +11,5 @@ function places(r: truetype.Run): string {
 }
 
 pub function describe(r: truetype.Run, placed: bool): string {
-  return r.glyphs.map((x: i32): string => x.to_string()).join(",") + " " + r.clusters.map((x: i32): string => x.to_string()).join(",") + (if (placed) { " " + places(r) } else { "" });
+  return r.glyphs.map((x: i32): string => x.to_string()).join(",") + " " + r.clusters.map((x: i32): string => x.to_string()).join(",") + (if placed { " " + places(r) } else { "" });
 }

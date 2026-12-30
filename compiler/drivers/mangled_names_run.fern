@@ -1,8 +1,9 @@
 import "../parser";
+import "../instkey";
 import "../util";
 
 function flag(b: bool): string {
-  if (b) {
+  if b {
     return "yes";
   }
   return "no";
@@ -11,13 +12,13 @@ function flag(b: bool): string {
 function main(): i32 {
   let out = "";
   out = out + "mangled -> " + util.mangled("json", "parse") + "\n";
-  out = out + "instance -> " + parser.instance_name("Box", "i32") + "\n";
-  out = out + "instance of array -> " + parser.instance_name("Box", "i32[]") + "\n";
+  out = out + "instance -> " + instkey.instance_name("Box", "i32") + "\n";
+  out = out + "instance of array -> " + instkey.instance_name("Box", "i32[]") + "\n";
   out = out + "reserved -> " + util.reserved_name("memchr") + "\n";
   let names: string[] = ["json__parse", "json__", "json", "jsonx__parse", "__json__parse", "parse", ""];
   for name in names {
     let label = name;
-    if (label.len() == 0) {
+    if label.len() == 0 {
       label = "(empty)";
     }
     out = out + label

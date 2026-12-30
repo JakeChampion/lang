@@ -11,7 +11,7 @@ import "../ssauniqueunit" as unit;
 import "std/string";
 
 function require(ok: bool): () {
-  if (!ok) {
+  if !ok {
     exit(187);
   }
 }
@@ -27,7 +27,7 @@ function emit(g: ircore.Gated, arm: bool): ssaprepare.Output {
   let second = irtables.LowerResult { ...g.cache[1], n_params: 1, n_locals: 2, ops: ops.append(ir.op_bin("not", 32, false)).append(ir.op_if(0)).append(ir.op_const_i32(7)).append(ir.op_store_local(1)).append(ir.op_else()).append(ir.op_const_i32(9)).append(ir.op_store_local(1)).append(ir.op_end()).append(ir.op_load_local(1)).append(ir.op_return()) };
   let cache = g.cache.with(0, first).with(1, second);
   let sw = asmcore.Switches { backtrace: false, sanitize: false, sandbox: false, cover: false, symbols: false, optimize: false, leak_check: false, rc_free_debug: false, rc_trace: false, rc_trace_deep: false, var_rows: false, shared: false, size: false, harden: false, heap_limit: 0i64, quarantine: asmcore.quarantine_default(), cpu_limit: 0i64, pie: false, profile: "", target: "", line_maps: [], ram_base: 0i64, ram_size: 0i64, interrupts: [], early: "", secondary: "", user_mode: false, jobs: 1, quick: false };
-  if (arm) {
+  if arm {
     return asm_arm64_ir.emit_module_ir_unit_arm64_prepared(g.im, false, false, "", [], g.im.funcs, g.stab, 0, 2, cache, g.physical, semlower.runtime_module_lowering, sw, true);
   }
   return asm_ir.emit_module_ir_unit_prepared(g.im, false, false, "", [], g.im.funcs, g.stab, 0, 2, cache, g.physical, semlower.runtime_module_lowering, 0 as usize, sw, true);
@@ -50,8 +50,8 @@ function indexed(a: ssaprepare.Emitted, prefix: string, suffix: string): () {
   let bodies: string[] = [];
   let text = prefix;
   let i = 0;
-  while (i < 65) {
-    let name = "probe" + (if (i == 0) { "" } else { i.to_string() });
+  while i < 65 {
+    let name = "probe" + (if i == 0 { "" } else { i.to_string() });
     let body = change(change(a.assembly, "__fn_" + f.name, "__fn_" + name), ".Lssa_" + f.name + "_", ".Lssa_" + name + "_");
     bodies = bodies.append(body);
     text += body;
@@ -60,7 +60,7 @@ function indexed(a: ssaprepare.Emitted, prefix: string, suffix: string): () {
   }
   let reversed: ssa.SFunc[] = [];
   let backwards = prefix;
-  while (i > 0) {
+  while i > 0 {
     i -= 1;
     reversed = reversed.append(fs[i]);
     backwards += bodies[i];
@@ -104,7 +104,7 @@ pub function run(g: ircore.Gated, arm: bool): () {
   require(returns.len() >= 2);
   let changed = returns[0];
   for i in 1..returns.len() {
-    changed = changed + "    " + (if (arm) { "mov x0, #0" } else { "movq $0, %rax" }) + "\n    ret\n" + returns[i];
+    changed = changed + "    " + (if arm { "mov x0, #0" } else { "movq $0, %rax" }) + "\n    ret\n" + returns[i];
   }
   check(parts[0] + changed + parts[1], arch, [f, h], false);
   let wrong = ssa.SFunc { ...f, name: h.name };
@@ -115,7 +115,7 @@ pub function run(g: ircore.Gated, arm: bool): () {
   check(whole[0] + b.assembly + a.assembly + whole[1], arch, [f, h], true);
   let label = ".Lssa_" + f.name + "_" + f.entry.to_string();
   check(parts[0] + b.assembly + label + ":\n" + parts[1], arch, [f, h], false);
-  let branch = if (arm) { "b " } else { "jmp " };
+  let branch = if arm { "b " } else { "jmp " };
   check(parts[0] + prefix + "    " + branch + label + "\n" + body[1] + parts[1], arch, [f, h], false);
   check(".set __fn_alias, __fn_" + f.name + "\n" + out.text, arch, [f, h], false);
 }
