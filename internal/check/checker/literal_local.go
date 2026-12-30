@@ -3362,7 +3362,8 @@ func (c *checker) decideLitReceiver(n *ast.Call, fn *ast.FuncDecl, declared, ft 
 	}
 	want := map[string]ast.Type{}
 	for tp, t := range probe {
-		if isPolymorphicNumeric(sub[tp]) && settledNumeric(t) {
+		have := sub[tp]
+		if isPolymorphicNumeric(have) && settledNumeric(t) || isCompositeType(have) && !ast.Equal(have, t) && openPartsTake(have, t) {
 			want[tp] = t
 		}
 	}
