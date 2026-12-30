@@ -1197,12 +1197,19 @@ function in_free(f: draw.Frame, l: Log): control.App {
   return tap_on(shown(f, l), ui.free_button(W, H));
 }
 
+// The app at the next look at its download.
+function looked(s: control.App, l: Log): control.App {
+  l.now.set(l.now.get() + 400000000i64);
+  return at(s, android.Tick);
+}
+
 function far(l: Log, status: i32, done: i64, total: i64): () {
   l.far.set(download.Progress { status: status, done: done, total: total });
 }
 
-// A tap on a free game gets it from the hub, the row tells how far the
-// download is, and the game starts when it came. After that, a tap starts
+// A tap on a free game gets it from the hub. The app asks for a Tick event
+// and for no frame of the display. The row tells how far the download is,
+// and the game starts when it came. After that, a tap starts
 // the game with no download.
 function test_free_game(): test.TestOutcome {
   let f = frame();
@@ -1210,19 +1217,19 @@ function test_free_game(): test.TestOutcome {
   let l = new_log();
   let s = tap_row(in_free(f, l), 1);
   save(f, "free-started");
-  let got = s.page.to_string() + " " + (l.urls.get()[0] == free.url(free.GAMES[1])).to_string() + " " + (l.asked.get() > 0).to_string() + " ";
+  let got = s.page.to_string() + " " + (l.urls.get()[0] == free.url(free.GAMES[1])).to_string() + f" {l.asked.get()} {control.timeout(s) > 300} ";
   far(l, download.RUNNING, 45i64, 100i64);
-  s = frames(s, 0, 25);
+  s = looked(s, l);
   save(f, "free-running");
   got += s.line + " ";
   far(l, download.DONE, 100i64, 100i64);
   l.came.set(saving_rom());
-  s = frames(s, 25, 25);
+  s = looked(s, l);
   got += s.page.to_string() + " " + s.name + " " + s.library.join(",") + " " + l.gone.get().to_string() + " [" + text(l, "/data/download") + "] ";
   s = tap_on(back(s), ui.free_button(W, H));
   s = tap_row(s, 1);
   defer free_machine(s);
-  return test.assert_eq(got + s.page.to_string() + " " + l.urls.get().len().to_string(), "3 true true 45% - TAP TO STOP 1 APOTRIS APOTRIS 1 [] 1 1");
+  return test.assert_eq(got + s.page.to_string() + " " + l.urls.get().len().to_string(), "3 true 0 true 45% - TAP TO STOP 1 APOTRIS APOTRIS 1 [] 1 1");
 }
 
 // A download that ends while a game runs does not stop that game. The free
@@ -1235,7 +1242,7 @@ function test_free_behind_a_game(): test.TestOutcome {
   defer free_machine(s);
   far(l, download.DONE, 9i64, 9i64);
   l.came.set(saving_rom());
-  s = frames(s, 0, 25);
+  s = looked(s, l);
   return test.assert_eq(s.page.to_string() + " [" + s.name + "] " + s.library.join(",") + " " + s.note, "1 [] UCITY-ADVANCE uCity Advance is in the list.");
 }
 
@@ -1248,15 +1255,15 @@ function test_free_stops(): test.TestOutcome {
   let s = tap_row(tap_row(in_free(f, l), 0), 2);
   let got = s.note + " " + l.urls.get().len().to_string() + " ";
   far(l, download.RUNNING, 1i64, 100i64);
-  s = tap_row(frames(s, 0, 25), 0);
+  s = tap_row(looked(s, l), 0);
   got += s.job.to_string() + " " + l.gone.get().to_string() + " ";
   s = tap_row(s, 2);
   far(l, download.FAILED, 0i64, -1i64);
-  s = frames(s, 25, 25);
+  s = looked(s, l);
   got += s.job.to_string() + " " + s.note + " ";
   far(l, download.DONE, 9i64, 9i64);
   l.came.set(bytes_of("not found"));
-  s = frames(tap_row(s, 2), 50, 25);
+  s = looked(tap_row(s, 2), l);
   return test.assert_eq(got + s.page.to_string() + " " + s.note + " " + s.library.len().to_string(), "One download at a time. 1 -1 1 -1 Grimlight did not download. 3 This file is not a ROM. 0");
 }
 
@@ -1268,8 +1275,11 @@ function test_free_after_a_stop(): test.TestOutcome {
   let first = tap_row(in_free(f, l), 5);
   far(l, download.DONE, 9i64, 9i64);
   l.came.set(saving_rom());
-  let s = frames(shown(f, l), 0, 2);
-  return test.assert_eq(first.job.to_string() + " " + s.library.join(",") + " " + s.job.to_string() + " " + s.page.to_string(), "42 METEORAIN -1 0");
+  let hidden = control.timeout(at(first, android.Stop));
+  let again = shown(f, l);
+  let due = control.timeout(again);
+  let s = at(again, android.Tick);
+  return test.assert_eq(f"{hidden} {due} " + first.job.to_string() + " " + s.library.join(",") + " " + s.job.to_string() + " " + s.page.to_string(), "-1 0 42 METEORAIN -1 0");
 }
 
 // Each free game has its own name for its files, and an address of the hub.
