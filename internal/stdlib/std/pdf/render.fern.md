@@ -2788,6 +2788,8 @@ The module keeps the samples of the images that it read in `Known`, with the obj
 
 The content paints an image in the unit square of the user space. The first row of the samples is at the top of the square. For each pixel of the square, the module finds the sample at the middle of the pixel. When the image has many more samples than the square has pixels, the module first makes a smaller image: each sample of the smaller image is the mean of a block of samples. It then takes the mean of four places in each pixel when the smaller image still has more samples than pixels.
 
+An image that the matrix does not turn has a faster paint for a row of pixels. The module first finds the colours of the row. It then writes 16 pixels in one step when these pixels have all their coverage. This paint is for an image with no alpha and a paint with no alpha, when the clip has each pixel of the picture.
+
 ```fern
 <<images>>=
 // The most samples of an image that the module reads.
@@ -3861,23 +3863,132 @@ function columns_of(l: Lookup, m: vector.Mask): i32[] {
   return out;
 }
 
+// The rows of the samples for one row of pixels of `pictured_upright`:
+// the first sample of the row at 1/4 of the pixel, and of the row at 3/4.
+// `columns` is as `columns_of` gives it.
+struct Rows { columns: i32[], above: i32, below: i32 }
+
+// The colour of the image of `l` at the column `col` of a row of pixels.
+// The image has no alpha.
+@inline
+function (l: Lookup) opaque(at: Rows, col: i32): Color {
+  let (left, right) = (at.columns[2 * col], at.columns[2 * col + 1]);
+  if (l.taps == 1) {
+    return l.color(at.above + left);
+  }
+  let (c, _) = l.mean(at.above + left, at.above + right, at.below + left, at.below + right);
+  return c;
+}
+
+// `levels` with the gray level of each of the `width` pixels of a row.
+// `data` has the samples of a gray image, and `taps` is as in `Lookup`.
+function gray_row(own levels: u8[], data: [u8], at: Rows, width: i32, taps: i32): u8[] {
+  if (taps == 1) {
+    for col in 0..width {
+      levels = levels.with(col, data[at.above + at.columns[2 * col]]);
+    }
+    return levels;
+  }
+  for col in 0..width {
+    let (left, right) = (at.columns[2 * col], at.columns[2 * col + 1]);
+    let sum = data[at.above + left] as i32 + data[at.above + right] as i32 + data[at.below + left] as i32 + data[at.below + right] as i32;
+    levels = levels.with(col, ((sum + 2) / 4) as u8);
+  }
+  return levels;
+}
+
+// `levels` with the bytes of colour of each of the `width` pixels of a
+// row of the image of `l`, which has no alpha: one byte for a pixel of a
+// gray image, and three bytes for a pixel of an other image.
+function row_levels(own levels: u8[], l: Lookup, at: Rows, width: i32): u8[] {
+  if (l.s.parts == 1) {
+    return gray_row(levels, l.s.data, at, width, l.taps);
+  }
+  for col in 0..width {
+    let c = l.opaque(at, col);
+    levels = levels.with(3 * col, c.r as u8).with(3 * col + 1, c.g as u8).with(3 * col + 2, c.b as u8);
+  }
+  return levels;
+}
+
+// `out` with 16 pixels from the byte `to`. Each pixel has all its paint,
+// and its colour is the `parts` bytes of `levels` from the byte `from`
+// and after: 1 byte for a gray pixel, or 3 bytes.
+function levels_stored(own out: u8[], to: i32, levels: [u8], from: i32, parts: i32): u8[] {
+  let full = __u8x16_of(0u8, 0u8, 0u8, 255u8, 0u8, 0u8, 0u8, 255u8, 0u8, 0u8, 0u8, 255u8, 0u8, 0u8, 0u8, 255u8);
+  let gray = __u8x16_of(0u8, 0u8, 0u8, 128u8, 1u8, 1u8, 1u8, 128u8, 2u8, 2u8, 2u8, 128u8, 3u8, 3u8, 3u8, 128u8);
+  let colours = __u8x16_of(0u8, 1u8, 2u8, 128u8, 3u8, 4u8, 5u8, 128u8, 6u8, 7u8, 8u8, 128u8, 9u8, 10u8, 11u8, 128u8);
+  for q in 0..4 {
+    let v = __u8x16_load_view(levels, from + 4 * parts * q);
+    out = __u8x16_with(out, to + 16 * q, __u8x16_or(__u8x16_swizzle(v, if (parts == 1) { gray } else { colours }), full));
+  }
+  return out;
+}
+
+// True when the 16 pixels from the index `i` of the coverage `cov` have
+// all their coverage.
+@inline
+function sixteen_full(cov: [u8], i: i32): bool {
+  return __u8x16_bitmask(__u8x16_eq(__u8x16_load_view(cov, i), __u8x16_splat(255u8))) == 65535;
+}
+
+// How `pictured_upright` paints: the picture has `w` pixels in a row, and
+// `alpha` is the alpha of the paint. `plain` tells that a pixel with all
+// its coverage gets the colour of the image with no blend.
+struct Sheet { w: i32, clip: Clip, alpha: i32, plain: bool }
+
+// `out` with the image of `l` in the pixels of the row `row` of the mask
+// `m`, from the column `col` to before the column `end`.
+function pictured_few(own out: u8[], k: Sheet, m: vector.Mask, l: Lookup, at: Rows, row: i32, col: i32, end: i32): u8[] {
+  let y = m.top + row;
+  for x in col..end {
+    let cover = m.coverage[row * m.width + x] as i32;
+    if (cover != 0) {
+      let (left, right) = (at.columns[2 * x], at.columns[2 * x + 1]);
+      let (c, a) = if (l.taps == 1) { (l.color(at.above + left), l.alpha(at.above + left)) } else { l.mean(at.above + left, at.above + right, at.below + left, at.below + right) };
+      out = sampled(out, k.w, m.left + x, y, c, a, cover, k.clip, k.alpha);
+    }
+  }
+  return out;
+}
+
+// `out` with the image of `l` in the pixels of the row `row` of the mask
+// `m`, for a plain paint. `levels` has room for the bytes of colour of
+// the row and 16 bytes more. A step is 16 pixels, and 16 pixels with all
+// their coverage are 4 writes. The result has `levels` too.
+function plain_row(own out: u8[], own levels: u8[], k: Sheet, m: vector.Mask, l: Lookup, at: Rows, row: i32): (u8[], u8[]) {
+  levels = row_levels(levels, l, at, m.width);
+  let first = 4 * ((m.top + row) * k.w + m.left);
+  let parts = if (l.s.parts == 1) { 1 } else { 3 };
+  for step in 0..(m.width + 15) / 16 {
+    let col = 16 * step;
+    if (col + 16 <= m.width && sixteen_full(m.coverage, row * m.width + col)) {
+      out = levels_stored(out, first + 4 * col, levels, parts * col, parts);
+    } else {
+      out = pictured_few(out, k, m, l, at, row, col, (col + 16).min(m.width));
+    }
+  }
+  return (out, levels);
+}
+
 // `pictured` for an image that the matrix does not turn: each row of
 // pixels has two rows of samples, and each column has two columns.
 function pictured_upright(own out: u8[], w: i32, m: vector.Mask, clip: Clip, l: Lookup, alpha: i32): u8[] {
   let columns = columns_of(l, m);
   let half = if (l.taps == 1) { 0.0 } else { 0.25 };
+  let k = Sheet { w: w, clip: clip, alpha: alpha, plain: l.s.alpha.len() == 0 && alpha == 255 && clip.all };
+  let levels = __alloc_u8(if (k.plain) { 3 * m.width + 16 } else { 0 });
   for row in 0..m.height {
-    let y = m.top + row;
-    let middle = y as f64 + 0.5;
+    let middle = (m.top + row) as f64 + 0.5;
     let above = column_at(l.to.d * (middle - half) + l.to.f, l.s.height) * l.s.width;
     let below = column_at(l.to.d * (middle + half) + l.to.f, l.s.height) * l.s.width;
-    for col in 0..m.width {
-      let cover = m.coverage[row * m.width + col] as i32;
-      if (cover != 0) {
-        let (left, right) = (columns[2 * col], columns[2 * col + 1]);
-        let (c, a) = if (l.taps == 1) { (l.color(above + left), l.alpha(above + left)) } else { l.mean(above + left, above + right, below + left, below + right) };
-        out = sampled(out, w, m.left + col, y, c, a, cover, clip, alpha);
-      }
+    let at = Rows { columns: columns, above: above, below: below };
+    if (k.plain) {
+      let (next, used) = plain_row(out, levels, k, m, l, at, row);
+      out = next;
+      levels = used;
+    } else {
+      out = pictured_few(out, k, m, l, at, row, 0, m.width);
     }
   }
   return out;
