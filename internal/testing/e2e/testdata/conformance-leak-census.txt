@@ -2005,4 +2005,5 @@ zero_width_slice                                     0
 a_nested_call_result_is_an_owned_argument            0
 a_long_chain_of_method_calls_checks_fast             0
 a_unit_result_before_a_lambda_body                   0
+a_wide_literal_argument_widens_a_literal_payload 0
 a_wide_literal_beside_a_literal_local_in_a_call_in_place 0

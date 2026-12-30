@@ -61086,11 +61086,12 @@ function lit_typed_receiver(c: ast.ExprCall, s: Scope, st: LitInfer): LitInfer {
   let bn: string[] = [];
   let bt: typeinfo.Type[] = [];
   for k in 0..c.args.len() {
-    if lit_open_arg(c.args[k], s) {
+    let at = check_expr(c.args[k], ts);
+    // An open argument decides nothing, unless a literal in it needs 64 bits.
+    if !type_eq(at, typeinfo.t_i64()) && lit_open_arg(c.args[k], s) {
       continue;
     }
     let pref = typeref.parse_type_ref(ms.param_type_names[k]);
-    let at = check_expr(c.args[k], ts);
     let held = if hn.len() == tps.len() { type_from_ref_subst(pref, hn, ht, s.type_names()) } else { at };
     if !type_eq(at, held) {
       let holes = if literal_parts_take(c.args[k], at, held, ts) { t_unbound("literal") } else { literal_holes(c.args[k], at, ts) };
