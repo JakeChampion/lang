@@ -2944,7 +2944,7 @@ pub struct Program[S, M] {
   save: (S, kv.Store) => kv.Store,
   restore: (own S, kv.Store) => own S,
   start: (S, M) => own worker.Worker[M][],
-  poll: (own worker.Worker[M][]) => (worker.Worker[M][], M[]),
+  poll: (own worker.Worker[M][]) => own (worker.Worker[M][], M[]),
   theme: (S, bool) => Theme,
   meter: bool,
 }
@@ -2952,7 +2952,7 @@ pub struct Program[S, M] {
 // A program with no messages of its own, which the back key closes, in the
 // colors of `theme`.
 pub function program[S, M](view: (S, Screen) => El[M], update: (own S, M) => own S): Program[S, M] {
-  return Program { view: view, update: update, wait: (s: S): i32 => -1, tick: None, animating: (s: S): bool => false, frame: None, back: (s: S): Option[M] => None, system: (e: android.Event): Option[M] => None, visible: None, effects: (own s: S): own S => s, close: (own s: S): own S => s, save: (s: S, k: kv.Store): kv.Store => k, restore: (own s: S, k: kv.Store): own S => s, start: (s: S, m: M): own worker.Worker[M][] => [], poll: (own ws: worker.Worker[M][]): (worker.Worker[M][], M[]) => (ws, []), theme: (s: S, dark: bool): Theme => theme(dark), meter: false };
+  return Program { view: view, update: update, wait: (s: S): i32 => -1, tick: None, animating: (s: S): bool => false, frame: None, back: (s: S): Option[M] => None, system: (e: android.Event): Option[M] => None, visible: None, effects: (own s: S): own S => s, close: (own s: S): own S => s, save: (s: S, k: kv.Store): kv.Store => k, restore: (own s: S, k: kv.Store): own S => s, start: (s: S, m: M): own worker.Worker[M][] => [], poll: (own ws: worker.Worker[M][]): own (worker.Worker[M][], M[]) => (ws, []), theme: (s: S, dark: bool): Theme => theme(dark), meter: false };
 }
 
 // After each message, the shell gives the state to `effects`, which does
@@ -2980,15 +2980,16 @@ pub function (p: Program[S, M]) with_close(close: (own S) => own S): Program[S, 
 // gives the new state and the message to `start`, which gives the workers
 // that the message starts, for example with `worker.spawn`. When a worker
 // ends, its result is a message to `update`. A worker gets a copy of what
-// its closure captures, so the work cannot change the state.
+// its closure captures, so the work cannot change the state. The end of a
+// worker wakes the loop, so the loop does not wake for a job that runs.
 pub function (p: Program[S, M: worker.Send]) with_jobs(start: (S, M) => own worker.Worker[M][]): Program[S, M] {
   return Program { ...p, start: start, poll: polled_workers[M]() };
 }
 
 // Polls each worker: the ones that still run, and the results of the ones
 // that ended.
-function polled_workers[M: worker.Send](): (own worker.Worker[M][]) => (worker.Worker[M][], M[]) {
-  return (own ws: worker.Worker[M][]): (worker.Worker[M][], M[]) => {
+function polled_workers[M: worker.Send](): (own worker.Worker[M][]) => own (worker.Worker[M][], M[]) {
+  return (own ws: worker.Worker[M][]): own (worker.Worker[M][], M[]) => {
     let running: worker.Worker[M][] = [];
     let done: M[] = [];
     for w in ws {
@@ -3076,7 +3077,11 @@ A change asks for a frame, and the frame draws at the next vsync. So many change
 // `rtl` tells that the layout is right to left. `pointers` gives the
 // pointers of the Touch event of the step that runs, whose action is the
 // argument, with their places in pixels of the window. A device that gives
-// none has one pointer, at the place of the event.
+// none has one pointer, at the place of the event. `watch` adds the end
+// descriptor of a job to the looper, which then gives
+// `android.Ready(android.IDENT_JOBS)` when the job ends. It is false for a
+// descriptor that the looper does not take. `unwatch` takes the descriptor
+// from the looper.
 pub struct Device {
   stays: () => bool,
   size: (usize) => (i32, i32),
@@ -3098,6 +3103,8 @@ pub struct Device {
   fallbacks: (i32, i32) => fonts.Found[],
   rtl: () => bool,
   pointers: (i32) => Pointer[],
+  watch: (i32) => bool,
+  unwatch: (i32) => (),
 }
 
 // What the shell keeps for the app. `lay` is the layout of the last frame.
@@ -3108,8 +3115,9 @@ pub struct Device {
 // that the window has the focus of the system, and `due` that the keyboard
 // must show when the window gets it. `cost` is the cost of the last frame.
 // `ticked` is the time of the last
-// tick of the program, in ns.
-pub struct Host { dev: Device, fonts: text.Fonts, paint: painter.Painter, window: usize, screen: Screen, input: Input, lay: Layout, frames: i32, focus: string, typed: string, caret: i32, area: bool, asked: i32, awake: bool, due: bool, cost: Cost, ticked: i64, backspace_at: i64 }
+// tick of the program, in ns. `seen` is the number of jobs that the looper
+// watches.
+pub struct Host { dev: Device, fonts: text.Fonts, paint: painter.Painter, window: usize, screen: Screen, input: Input, lay: Layout, frames: i32, focus: string, typed: string, caret: i32, area: bool, asked: i32, awake: bool, due: bool, cost: Cost, ticked: i64, backspace_at: i64, seen: i32 }
 
 // The milliseconds of the parts of the last frame: `view`, the layout, the
 // painter and the accessibility tree. `frame` is the longest frame and
@@ -3140,7 +3148,7 @@ pub struct Shell[S, M] { app: S, host: Host, said: Messages[M], jobs: worker.Wor
 // A shell for the state `state`, which draws text with `fonts`.
 pub function shell[S, M](own state: S, fonts: text.Fonts, dev: Device): Shell[S, M] {
   let screen = Screen { w: 0, h: 0, d: dev.density(), dark: dev.dark(), theme: theme(false), left: 0, top: 0, right: 0, bottom: 0, font: dev.font_scale(), rtl: dev.rtl() };
-  return Shell { app: state, host: Host { dev: dev, fonts: fonts, paint: painter.new(fonts), window: 0 as usize, screen: screen, input: no_input(), lay: no_layout(), frames: 0, focus: "", typed: "", caret: 0, area: false, asked: 0, awake: false, due: false, cost: no_cost(), ticked: dev.now(), backspace_at: 0i64 }, said: no_messages(), jobs: [] };
+  return Shell { app: state, host: Host { dev: dev, fonts: fonts, paint: painter.new(fonts), window: 0 as usize, screen: screen, input: no_input(), lay: no_layout(), frames: 0, focus: "", typed: "", caret: 0, area: false, asked: 0, awake: false, due: false, cost: no_cost(), ticked: dev.now(), backspace_at: 0i64, seen: 0 }, said: no_messages(), jobs: [] };
 }
 
 // Asks for a frame. A host with no window draws nothing, so it asks for
@@ -3165,36 +3173,79 @@ function on_window(h: Host, window: usize): Host {
 // The shell after `update` took the message `m`.
 pub function send[S, M](own s: Shell[S, M], p: Program[S, M], m: M): Shell[S, M] {
   let next = p.update(s.app, m);
-  let started = p.start(next, m);
-  return Shell { app: p.effects(next), host: changed(s.host), said: s.said, jobs: added(s.jobs, started) };
+  let (host, jobs) = started(s.host, s.jobs, p.start(next, m));
+  return Shell { app: p.effects(next), host: changed(host), said: s.said, jobs: jobs };
 }
 
-function added[M](own a: worker.Worker[M][], own b: worker.Worker[M][]): worker.Worker[M][] {
+// The jobs `a` with the new jobs `b`, and the host after the looper got
+// the end descriptor of each new job.
+function started[M](h: Host, own a: worker.Worker[M][], own b: worker.Worker[M][]): (Host, worker.Worker[M][]) {
   let out = a;
+  let seen = h.seen;
   for w in b {
-    out = out.append(w);
+    let (job, fd) = w.end_fd();
+    if (fd >= 0 && h.dev.watch(fd)) {
+      seen += 1;
+    }
+    out = out.append(job);
   }
-  return out;
+  return (Host { ...h, seen: seen }, out);
 }
 
-// The shell after `update` took the result of each job that ended.
-function finished_jobs[S, M](own s: Shell[S, M], p: Program[S, M]): Shell[S, M] {
+// The jobs, and the host after the looper lost the end descriptor of each
+// one. A job closes its descriptor when it gives its result, and the
+// looper must not have the descriptor then.
+function unwatched[M](h: Host, own ws: worker.Worker[M][]): (Host, worker.Worker[M][]) {
+  if (h.seen == 0) {
+    return (h, ws);
+  }
+  let out: worker.Worker[M][] = [];
+  for w in ws {
+    let (job, fd) = w.end_fd();
+    if (fd >= 0) {
+      h.dev.unwatch(fd);
+    }
+    out = out.append(job);
+  }
+  return (Host { ...h, seen: 0 }, out);
+}
+
+// The shell after `update` took the result of each job that ended. When
+// the looper watches each job, only its event for a job starts the poll.
+function finished_jobs[S, M](own s: Shell[S, M], p: Program[S, M], e: android.Event): Shell[S, M] {
   if (s.jobs.len() == 0) {
     return s;
   }
-  let (running, done) = p.poll(s.jobs);
-  let t = Shell { app: s.app, host: s.host, said: s.said, jobs: running };
+  if (s.host.seen == s.jobs.len() && !job_ended(e)) {
+    return s;
+  }
+  let (idle, jobs) = unwatched(s.host, s.jobs);
+  let (running, done) = p.poll(jobs);
+  let (host, again) = started(idle, [], running);
+  let t = Shell { app: s.app, host: host, said: s.said, jobs: again };
   for m in done {
     t = send(t, p, m);
   }
   return t;
 }
 
+function job_ended(e: android.Event): bool {
+  match (e) {
+    android.Ready(ident) => {
+      return ident == android.IDENT_JOBS;
+    },
+    _ => {
+      return false;
+    }
+  }
+}
+
 // The shell after it waited for each job: `update` gets the result of
 // each one.
 pub function joined_jobs[S, M: worker.Send](own s: Shell[S, M], p: Program[S, M]): Shell[S, M] {
-  let results = joined(s.jobs);
-  let t = Shell { app: s.app, host: s.host, said: s.said, jobs: [] };
+  let (idle, jobs) = unwatched(s.host, s.jobs);
+  let results = joined(jobs);
+  let t = Shell { app: s.app, host: idle, said: s.said, jobs: [] };
   for m in results {
     t = send(t, p, m);
   }
@@ -3227,8 +3278,8 @@ function animated[S, M](own s: Shell[S, M], p: Program[S, M], ns: i64): Shell[S,
   };
   let m = frame(ns);
   let next = p.update(s.app, m);
-  let started = p.start(next, m);
-  return Shell { app: p.effects(next), host: s.host, said: s.said, jobs: added(s.jobs, started) };
+  let (host, jobs) = started(s.host, s.jobs, p.start(next, m));
+  return Shell { app: p.effects(next), host: host, said: s.said, jobs: jobs };
 }
 
 // The host with no field in focus and no keyboard.
@@ -3815,7 +3866,7 @@ function kept[S, M](state: S, p: Program[S, M], dev: Device): () {
 // The shell after the event `e` of android.run.
 pub function step[S, M](own s: Shell[S, M], p: Program[S, M], e: android.Event): Shell[S, M] {
   let t0 = s.host.dev.now();
-  let out = handled(finished_jobs(s, p), p, e);
+  let out = handled(finished_jobs(s, p, e), p, e);
   let c = out.host.cost;
   let ms = ms_between(t0, out.host.dev.now());
   if (ms <= c.step) {
@@ -3844,6 +3895,12 @@ function handled[S, M](own s: Shell[S, M], p: Program[S, M], e: android.Event): 
     android.Access(id, action) => {
       return accessed(s, p, id, action);
     },
+    android.Ready(ident) => {
+      if (ident == android.IDENT_JOBS) {
+        return s;
+      }
+      return arranged(s, p, e);
+    },
     _ => {
       return arranged(s, p, e);
     }
@@ -3867,7 +3924,8 @@ function tick_left(h: Host, wait: i32, now: i64): i32 {
 
 // The milliseconds that android.run waits for the next event before a
 // Tick, or -1 for no limit.
-// The milliseconds between two polls of the jobs while one runs.
+// The milliseconds between two polls of the jobs while one runs that the
+// looper does not watch.
 const JOB_POLL_MS: i32 = 16;
 
 pub function wait[S, M](s: Shell[S, M], p: Program[S, M]): i32 {
@@ -3878,7 +3936,7 @@ pub function wait[S, M](s: Shell[S, M], p: Program[S, M]): i32 {
   if (repeat >= 0 && (own_wait < 0 || repeat < own_wait)) {
     own_wait = repeat;
   }
-  if (s.jobs.len() > 0 && (own_wait < 0 || own_wait > JOB_POLL_MS)) {
+  if (s.jobs.len() > s.host.seen && (own_wait < 0 || own_wait > JOB_POLL_MS)) {
     own_wait = JOB_POLL_MS;
   }
   if (long < 0) {
