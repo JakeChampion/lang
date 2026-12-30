@@ -100,6 +100,45 @@ func TestCheckReportsTargetFindingsOfAnIllTypedProgram(t *testing.T) {
 	}
 }
 
+// A builtin that the program reaches through the standard library is reported
+// at the call in the entry module.
+func TestTargetFindingsAreAtTheCallInTheEntryModule(t *testing.T) {
+	for name, tc := range map[string]struct{ src, want string }{
+		"a call": {`import "std/process";
+function helper(): i32 {
+  return process.wait_code(1);
+}
+function main(): i32 {
+  return helper();
+}
+`, "3:27"},
+		"a function value": {`import "std/process";
+function apply(f: (i32) => i32): i32 {
+  return f(1);
+}
+function main(): i32 {
+  return apply(process.wait_status);
+}
+`, "5:1"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			prog, _, err := modload.LoadSource(tc.src)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = Check("-", prog, "wasm32-wasi", nil)
+			es, _ := err.(diag.Errors)
+			if len(es) != 1 {
+				t.Fatalf("got %v, want one E066", err)
+			}
+			p := es[0].(diag.Positioned).Position()
+			if got := fmt.Sprintf("%d:%d", p.Line, p.Col); got != tc.want {
+				t.Errorf("position = %s, want %s: %v", got, tc.want, err)
+			}
+		})
+	}
+}
+
 func TestCheckFoldsConstsBeforeTheTypeCheck(t *testing.T) {
 	prog, _, err := modload.LoadSource("const LIMIT: i32 = 10;\nfunction main(): i32 {\n  return LIMIT;\n}\n")
 	if err != nil {

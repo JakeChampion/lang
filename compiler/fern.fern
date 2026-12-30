@@ -3350,7 +3350,8 @@ pub function capability_diags(merged: ast.Module, target: string): util.Diag[] {
   if (out.len() > 0 || platforms.enforce(merged, target).len() == 0) {
     return out;
   }
-  for v in platforms.enforce(treeshake.treeshake(checker.annotate_module(built_for(merged, target))), target) {
+  let built = treeshake.treeshake(checker.annotate_module(built_for(merged, target)));
+  for v in ambient.at_entry_calls(built, platforms.enforce(built, target)) {
     out = out.append(platforms.violation_diag(v));
   }
   return out;
