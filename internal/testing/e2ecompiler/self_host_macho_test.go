@@ -333,9 +333,10 @@ function main(): i32 {
 
 	sftPath := filepath.Join(dir, "sft_target.txt")
 	runCase("set_file_times_roundtrip",
-		`function main(): i32 {
+		`import "std/filetime";
+function main(): i32 {
   match (write_file("`+sftPath+`", "x")) { Err(e) => { return 1; }, Ok(_) => {} }
-  match (set_file_times("`+sftPath+`", 1111111111, 222333444, 1444555666, 777888999, 0)) { Err(e) => { return 2; }, Ok(_) => {} }
+  match (filetime.set_with("`+sftPath+`", 1111111111, 222333444, 1444555666, 777888999, 0)) { Err(e) => { return 2; }, Ok(_) => {} }
   match (stat("`+sftPath+`")) {
     Ok(f) => {
       if (f.atime != (1111111111 as i64)) { return 3; }
@@ -345,7 +346,7 @@ function main(): i32 {
     },
     Err(e) => { return 7; }
   }
-  match (set_file_times("`+sftPath+`", 9, 9, 1777888999, 864213579, 2)) { Err(e) => { return 8; }, Ok(_) => {} }
+  match (filetime.set_with("`+sftPath+`", 9, 9, 1777888999, 864213579, 2)) { Err(e) => { return 8; }, Ok(_) => {} }
   match (stat("`+sftPath+`")) {
     Ok(f) => {
       if (f.atime != (1111111111 as i64)) { return 9; }
@@ -354,8 +355,8 @@ function main(): i32 {
     },
     Err(e) => { return 12; }
   }
-  match (set_file_times("`+filepath.Join(dir, "no_such_sft_zzz")+`", 1, 0, 1, 0, 0)) { Ok(_) => { return 13; }, Err(e) => {} }
-  match (set_file_times("`+sftPath+`", 5, 5, 5, 5, 12)) { Err(e) => { return 14; }, Ok(_) => {} }
+  match (filetime.set_with("`+filepath.Join(dir, "no_such_sft_zzz")+`", 1, 0, 1, 0, 0)) { Ok(_) => { return 13; }, Err(e) => {} }
+  match (filetime.set_with("`+sftPath+`", 5, 5, 5, 5, 12)) { Err(e) => { return 14; }, Ok(_) => {} }
   match (stat("`+sftPath+`")) {
     Ok(f) => {
       if (f.atime <= (1750000000 as i64)) { return 15; }
@@ -363,7 +364,7 @@ function main(): i32 {
     },
     Err(e) => { return 17; }
   }
-  match (set_file_times("`+sftPath+`", 5, 5, 5, 5, 24)) { Err(e) => { return 18; }, Ok(_) => {} }
+  match (filetime.set_with("`+sftPath+`", 5, 5, 5, 5, 24)) { Err(e) => { return 18; }, Ok(_) => {} }
   match (stat("`+sftPath+`")) {
     Ok(f) => {
       if (f.atime <= (1750000000 as i64)) { return 19; }
@@ -371,9 +372,9 @@ function main(): i32 {
     },
     Err(e) => { return 21; }
   }
-  match (set_file_times("`+sftPath+`/", 1, 0, 1, 0, 0)) { Ok(_) => { return 22; }, Err(e) => {} }
-  match (set_file_times("`+dir+`/", 1, 0, 1, 0, 0)) { Err(e) => { return 23; }, Ok(_) => {} }
-  match (set_file_times("/dev/null", 0, 0, 0, 0, 24)) { Err(e) => { return 24; }, Ok(_) => {} }
+  match (filetime.set_with("`+sftPath+`/", 1, 0, 1, 0, 0)) { Ok(_) => { return 22; }, Err(e) => {} }
+  match (filetime.set_with("`+dir+`/", 1, 0, 1, 0, 0)) { Err(e) => { return 23; }, Ok(_) => {} }
+  match (filetime.set_with("/dev/null", 0, 0, 0, 0, 24)) { Err(e) => { return 24; }, Ok(_) => {} }
   return 42;
 }`,
 		42)

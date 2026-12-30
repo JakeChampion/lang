@@ -21,6 +21,7 @@ func fsMetaSource(prefix string, withChmod, withNoFollow bool) string {
 	}
 	src := fmt.Sprintf(`import "std/filemode";
 import "std/filesystem";
+import "std/filetime";
 function main(): i32 {
     // A rename moves the entry: the bytes arrive under the new name and the
     // old one stops resolving. Nothing is copied.
@@ -39,7 +40,7 @@ function main(): i32 {
 
     // set_file_times writes both timestamps, seconds and nanoseconds, and
     // stat reads back exactly what went in.
-    match (set_file_times(%[2]q, 1000000000, 123456789, 2000000000, 987654321, 0)) { Ok(_) => {}, Err(_) => { return 12; } }
+    match (filetime.set_with(%[2]q, 1000000000, 123456789, 2000000000, 987654321, 0)) { Ok(_) => {}, Err(_) => { return 12; } }
     match (stat(%[2]q)) {
         Ok(st) => {
             if (st.atime != 1000000000) { return 13; }
@@ -52,7 +53,7 @@ function main(): i32 {
     // Omit the access time (bit 1): the modification time moves and the
     // access time keeps the value the call before it wrote, even though this
     // call passed a different one.
-    match (set_file_times(%[2]q, 7, 7, 1500000000, 250000000, 2)) { Ok(_) => {}, Err(_) => { return 18; } }
+    match (filetime.set_with(%[2]q, 7, 7, 1500000000, 250000000, 2)) { Ok(_) => {}, Err(_) => { return 18; } }
     match (stat(%[2]q)) {
         Ok(st) => {
             if (st.atime != 1000000000) { return 19; }
@@ -63,7 +64,7 @@ function main(): i32 {
         Err(_) => { return 23; }
     }
     // …and the mirror, omitting the modification time (bit 2).
-    match (set_file_times(%[2]q, 1750000000, 500000000, 9, 9, 4)) { Ok(_) => {}, Err(_) => { return 24; } }
+    match (filetime.set_with(%[2]q, 1750000000, 500000000, 9, 9, 4)) { Ok(_) => {}, Err(_) => { return 24; } }
     match (stat(%[2]q)) {
         Ok(st) => {
             if (st.atime != 1750000000) { return 25; }
@@ -73,7 +74,7 @@ function main(): i32 {
         },
         Err(_) => { return 29; }
     }
-    match (set_file_times(%[3]q, 0, 0, 0, 0, 0)) { Ok(_) => { return 30; }, Err(_) => {} }
+    match (filetime.set_with(%[3]q, 0, 0, 0, 0, 0)) { Ok(_) => { return 30; }, Err(_) => {} }
 `, p("a.txt"), p("b.txt"), p("missing.txt"), p("c.txt"))
 
 	if withChmod {
@@ -93,7 +94,7 @@ function main(): i32 {
     // lstat has to describe the LINK, or the check below is vacuous: both
     // paths would name the same file and the flag would prove nothing.
     match (lstat(%[1]q)) { Ok(st) => { if (st.is_file) { return 44; } }, Err(_) => { return 45; } }
-    match (set_file_times(%[1]q, 100000000, 0, 200000000, 0, 1)) { Ok(_) => {}, Err(_) => { return 39; } }
+    match (filetime.set_with(%[1]q, 100000000, 0, 200000000, 0, 1)) { Ok(_) => {}, Err(_) => { return 39; } }
     match (lstat(%[1]q)) { Ok(st) => { if (st.mtime != 200000000) { return 40; } }, Err(_) => { return 41; } }
     match (stat(%[2]q)) { Ok(st) => { if (st.mtime != 1500000000) { return 42; } }, Err(_) => { return 43; } }
 `, p("link"), p("b.txt"))
@@ -101,9 +102,9 @@ function main(): i32 {
 	src += fmt.Sprintf(`    // Bits 3 and 4 write the kernel's own clock reading (UTIME_NOW) into
     // the half they name; the value passed for that half is not read, and
     // an omit bit on the other half still holds it.
-    match (set_file_times(%[1]q, 5, 5, 5, 5, 8 | 4)) { Ok(_) => {}, Err(_) => { return 46; } }
+    match (filetime.set_with(%[1]q, 5, 5, 5, 5, 8 | 4)) { Ok(_) => {}, Err(_) => { return 46; } }
     match (stat(%[1]q)) { Ok(st) => { if (st.atime <= 1750000000) { return 47; } if (st.mtime != 1500000000) { return 48; } }, Err(_) => { return 49; } }
-    match (set_file_times(%[1]q, 5, 5, 5, 5, 16 | 2)) { Ok(_) => {}, Err(_) => { return 50; } }
+    match (filetime.set_with(%[1]q, 5, 5, 5, 5, 16 | 2)) { Ok(_) => {}, Err(_) => { return 50; } }
     match (stat(%[1]q)) { Ok(st) => { if (st.mtime <= 1750000000) { return 51; } if (st.atime <= 1750000000) { return 52; } }, Err(_) => { return 53; } }
     return 0;
 }

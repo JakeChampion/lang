@@ -6,7 +6,7 @@ This module reads and sets the access and modification times of files as `time.T
 
 `stat`, `lstat` and the `stat` of a reader or a writer give a `FileStat` with each time in seconds and nanoseconds. `accessed`, `modified`, `changed` and `created` give these times as timestamps. A file system that does not record the time a file was made gives a zero birth time, and `created` gives None for it.
 
-`set` sets the access time and the modification time of a path, and `set_modified` sets only the modification time. `touch` sets both to the time of the clock. Each one follows a symbolic link. The status-change time is the time of the last change of the metadata, so no call can set it.
+`set` sets the access time and the modification time of a path, and `set_modified` sets only the modification time. `touch` sets both to the time of the clock. Each one follows a symbolic link. `set_with` takes flags, and one of them stops that. The status-change time is the time of the last change of the metadata, so no call can set it.
 
 ## Contracts
 
@@ -89,15 +89,30 @@ pub function (s: FileStat) created(): Option[time.Timestamp] {
 
 ### `setting`
 
-The flags of the `set_file_times` builtin: 2 keeps the access time, and 8 and 16 set the access time and the modification time to the time of the clock.
+The flags of `set_with` are also the flags of the `set_times` of a writer.
 
 ```fern
 <<setting>>=
-const KEEP_ACCESSED: i32 = 2;
+// Sets the times of a symbolic link, not of the file that it names.
+pub const NO_FOLLOW: i32 = 1;
 
-const NOW_ACCESSED: i32 = 8;
+// Keeps the access time.
+pub const KEEP_ACCESSED: i32 = 2;
 
-const NOW_MODIFIED: i32 = 16;
+// Keeps the modification time.
+pub const KEEP_MODIFIED: i32 = 4;
+
+// Sets the access time to the time of the clock.
+pub const NOW_ACCESSED: i32 = 8;
+
+// Sets the modification time to the time of the clock.
+pub const NOW_MODIFIED: i32 = 16;
+
+// Sets the times of `path`. The seconds and the nanoseconds have the form of
+// the fields of a `FileStat`. `flags` is 0 or a set of the constants above.
+pub function set_with(path: string, atime: i64, atime_nsec: i64, mtime: i64, mtime_nsec: i64, flags: i32): Result[void, IoError] {
+  return set_file_times(path, atime, atime_nsec, mtime, mtime_nsec, flags);
+}
 
 // Sets the access time and the modification time of `path`.
 pub function set(path: string, accessed: time.Timestamp, modified: time.Timestamp): Result[void, IoError] {

@@ -298,6 +298,8 @@ func TestFilesystemBuiltinsAreStdlibOnly(t *testing.T) {
 		{`read_link("a")`, `filesystem.link_target("a")`},
 		{`read_link_bytes("a")`, `filesystem.link_target_bytes("a")`},
 		{`clone_file("a", "b")`, `filesystem.clone("a", "b")`},
+		{`truncate("p", 0)`, `filesystem.resize("p", 0)`},
+		{`write_file_exec("p", "t")`, `filesystem.write_program("p", "t")`},
 	} {
 		builtin, _, _ := strings.Cut(tc.call, "(")
 		t.Run(builtin, func(t *testing.T) {
@@ -340,5 +342,20 @@ func TestProcessControlBuiltinsAreStdlibOnly(t *testing.T) {
 				t.Fatalf("%s: %v", tc.wrapper, err)
 			}
 		})
+	}
+}
+
+// A program sets the times of a file through std/filetime.
+func TestFileTimesBuiltinIsStdlibOnly(t *testing.T) {
+	err := checkSource(t, `function main(): i32 { let _ = set_file_times("p", 0, 0, 0, 0, 0); return 0; }`)
+	if err == nil || !hasCode(err, "E097") || !strings.Contains(err.Error(), "filetime.set_with from \"std/filetime\"") {
+		t.Fatalf("want E097 naming filetime.set_with, got %v", err)
+	}
+	prog, _, err := modload.LoadSource(`import "std/filetime"; function main(): i32 { let _ = filetime.set_with("p", 0, 0, 0, 0, filetime.NO_FOLLOW); return 0; }`)
+	if err == nil {
+		_, err = Check(prog)
+	}
+	if err != nil {
+		t.Fatalf("filetime.set_with: %v", err)
 	}
 }
