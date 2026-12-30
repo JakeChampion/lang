@@ -156,9 +156,8 @@ pub function main(): i32 {
   let tty_out = terminal.is_terminal(1);
   let tty_err = terminal.is_terminal(2);
 
-  let ri = signal.ignore(sig_hup());
-  if ri < 0 {
-    gnu.error("failed to set signal action for signal " + sig_hup().to_string() + ": " + errno.text(-ri));
+  if let Err(e) = signal.ignore(sig_hup()) {
+    gnu.error("failed to set signal action for signal " + sig_hup().to_string() + ": " + errno.text(errno.of(e)));
     exit(internal_failure());
   }
 

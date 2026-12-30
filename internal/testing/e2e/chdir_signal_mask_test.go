@@ -94,18 +94,19 @@ function main(): i32 {
     return 0;
 }`
 
-const signalDispositionSource = `import "std/signal";
+const signalDispositionSource = `import "std/result";
+import "std/signal";
 
 function main(): i32 {
-    if (signal.default(2) != 0) { return 61; }
+    if (signal.default(2).is_err()) { return 61; }
     if (signal.disposition(2) != Some(signal.Default)) { return 62; }
-    if (signal.ignore(2) != 0) { return 63; }
+    if (signal.ignore(2).is_err()) { return 63; }
     if (signal.disposition(2) != Some(signal.Ignored)) { return 64; }
-    if (signal.default(2) != 0) { return 65; }
+    if (signal.default(2).is_err()) { return 65; }
     if (signal.disposition(2) != Some(signal.Default)) { return 66; }
     // SIGKILL cannot be caught or ignored: EINVAL, not a silent success.
-    if (signal.ignore(9) >= 0) { return 67; }
-    if (signal.default(9) >= 0) { return 68; }
+    if (signal.ignore(9).is_ok()) { return 67; }
+    if (signal.default(9).is_ok()) { return 68; }
     return 0;
 }`
 

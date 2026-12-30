@@ -10,6 +10,8 @@ Signal helpers install an ignore, default, or catch policy. Poll helpers report 
 
 These operations change process state. A signal number is the number of the host. Each public constant has one number on Linux and on Darwin, and `sigchld()` gives the number of the host.
 
+A change of policy fails for a number that is no signal, and for a signal that the host does not let a process change. The error has the error number of the host.
+
 A program reaches the signal builtins only through this module. The `signal_*` builtins are reserved for the standard library (E097).
 
 ## Module assembly
@@ -22,7 +24,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<2 pub const SIGINT: i32>>
 
-<<3 pub function ignore(sig: i32): i32>>
+<<3 pub function ignore(sig: i32): Result[(), IoError]>>
 
 <<4 pub enum Disposition>>
 
@@ -63,28 +65,40 @@ pub function sigchld(): i32 {
 }
 ```
 
-### `3 pub function ignore(sig: i32): i32`
+### `3 pub function ignore(sig: i32): Result[(), IoError]`
 
 ```fern
-<<3 pub function ignore(sig: i32): i32>>=
-pub function ignore(sig: i32): i32 {
-  return signal_ignore(sig);
+<<3 pub function ignore(sig: i32): Result[(), IoError]>>=
+pub function ignore(sig: i32): Result[(), IoError] {
+  return __outcome(signal_ignore(sig));
 }
 
-pub function default(sig: i32): i32 {
-  return signal_default(sig);
+pub function default(sig: i32): Result[(), IoError] {
+  return __outcome(signal_default(sig));
 }
 
-pub function catch(sig: i32): i32 {
-  return signal_catch(sig);
+pub function catch(sig: i32): Result[(), IoError] {
+  return __outcome(signal_catch(sig));
 }
 
-pub function catch_interrupting(sig: i32): i32 {
-  return signal_catch_interrupting(sig);
+pub function catch_interrupting(sig: i32): Result[(), IoError] {
+  return __outcome(signal_catch_interrupting(sig));
 }
 
-pub function raise(sig: i32): i32 {
-  return signal_raise(sig);
+pub function raise(sig: i32): Result[(), IoError] {
+  return __outcome(signal_raise(sig));
+}
+
+// The error number for a signal that has no policy to change.
+const EINVAL: i32 = 22;
+
+// The outcome of a status that is 0, or the negative of an error number.
+function __outcome(status: i32): Result[(), IoError] {
+  if status >= 0 {
+    return Ok(());
+  }
+  let what = if status == -EINVAL { "Invalid argument" } else { "Operation not supported" };
+  return Err(Other("signal", what, -status));
 }
 
 // Sends `sig` to the process `pid`.
