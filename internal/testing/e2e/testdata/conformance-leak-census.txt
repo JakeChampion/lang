@@ -1984,6 +1984,7 @@ wasi_http_handler_not_found                          0
 wasm_string_helpers_copy_whole_spans                 0
 while_sum                                            0
 wide_array_append_grow                               0
+wide_keys_that_repeat_a_half_have_different_hashes   0
 wide_shift_by_variable                               0
 wider_use_settles_a_nested_payload_literal           0
 worker_exit_is_a_worker_failure                      0

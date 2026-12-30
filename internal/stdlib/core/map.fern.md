@@ -412,12 +412,7 @@ function __map_eq_scalar(a: usize, b: usize): bool {
 }
 
 function __map_hash_wide(k: usize): i32 {
-  unsafe {
-    let w = __map_cell_load(k);
-    let lo = w as i32;
-    let hi = (w >> 32 as i64) as i32;
-    return __map_wang_mix(lo ^ hi);
-  }
+  return cmp.__hash_mix_i64(__map_cell_load(k));
 }
 
 function __map_eq_wide(a: usize, b: usize): bool {
