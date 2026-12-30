@@ -692,6 +692,49 @@ function test_no_record_between_the_parts_of_a_message(): test.TestOutcome {
   return test.assert_eq(reads_split_hello(true), "tls handshake: unexpected record of type 20");
 }
 
+// A server that waits for the ClientHello has no connection to close.
+function test_a_server_takes_no_close_before_the_handshake_ends(): test.TestOutcome {
+  let got = "";
+  match (handshake.server_new(handshake.server_config([ed_public()], [0x0807]), pattern(0, handshake.server_entropy(handshake.server_config([ed_public()], [0x0807]))))) {
+    Ok(s) => {
+      match (s.read(__codec_bytes(hex.decode("15030300020100")))) {
+        Ok(_) => {
+          got = "taken";
+        },
+        Err(r) => {
+          got = r.message();
+        }
+      }
+    },
+    Err(e) => {
+      got = "no server: " + e.message();
+    }
+  }
+  return test.assert_eq(got, "tls handshake: the peer sent alert 0");
+}
+
+// Only a handshake can have the change_cipher_spec record of a middlebox
+// (RFC 8446 section 5).
+function test_no_change_cipher_spec_after_the_handshake(): test.TestOutcome {
+  let got = "";
+  match (handshake_between(handshake.client_config("example.com"), handshake.server_config([ed_public()], [0x0807]))) {
+    Ok(p) => {
+      match (p.client.read(__codec_bytes(hex.decode("140303000101")))) {
+        Ok(_) => {
+          got = "client took it";
+        },
+        Err(r) => {
+          got = r.message();
+        }
+      }
+    },
+    Err(e) => {
+      got = e.message();
+    }
+  }
+  return test.assert_eq(got, "tls handshake: unexpected record of type 20");
+}
+
 function test_defaults_and_alpn(): test.TestOutcome {
   let cc = handshake.ClientConfig { ...handshake.client_config("example.com"), alpn: ["h2", "http/1.1"] };
   let sc = handshake.ServerConfig { ...handshake.server_config([ed_public()], [0x0807]), alpn: ["http/1.1", "h2"] };
@@ -1648,6 +1691,8 @@ function main(): i32 {
   r = r.it("the handshake under QUIC", test_quic_handshake);
   r = r.it("early data under QUIC", test_quic_early_data);
   r = r.it("QUIC refusals", test_quic_refusals);
+  r = r.it("a server takes no close_notify before the handshake ends", test_a_server_takes_no_close_before_the_handshake_ends);
+  r = r.it("no change_cipher_spec after the handshake", test_no_change_cipher_spec_after_the_handshake);
   return r.finish();
 }
 
