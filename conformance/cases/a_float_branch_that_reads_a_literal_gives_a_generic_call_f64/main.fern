@@ -4,7 +4,7 @@ function boxed[T](v: T): Box[T] {
   return Box { v: v };
 }
 
-function first(): boolean {
+function first(): bool {
   return args().len() >= 0;
 }
 

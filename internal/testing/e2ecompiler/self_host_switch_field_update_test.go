@@ -10,7 +10,7 @@ func TestSelfHostSwitchReadsTheFieldOfAnUpdatedRecord(t *testing.T) {
 
 struct T { k: K, target: i32, a: i32, b: i32, c: i32, d: i32 }
 
-function is_jump(k: K): boolean {
+function is_jump(k: K): bool {
   return match (k) { N => false, Jump => true, Pair => false, Ret => false, Stop => false, Table => false };
 }
 

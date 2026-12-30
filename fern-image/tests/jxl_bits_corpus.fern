@@ -2,7 +2,7 @@ import "../packages/codecs/jxl/bits";
 import "std/hex";
 import "core/cmp";
 
-function never(): boolean {
+function never(): bool {
   return false;
 }
 

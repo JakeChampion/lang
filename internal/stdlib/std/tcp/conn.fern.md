@@ -89,7 +89,7 @@ const RETRIES: i32 = 8;
 // How long a connection stays in TimeWait.
 pub const TIME_WAIT_MS: i64 = 1000;
 
-pub function (s: Segment) has(flag: i32): boolean {
+pub function (s: Segment) has(flag: i32): bool {
   return (s.flags & flag) != 0;
 }
 
@@ -147,7 +147,7 @@ pub function (s: State) to_string(): string {
   }
 }
 
-pub function (s: State) eq(other: State): boolean {
+pub function (s: State) eq(other: State): bool {
   return s.to_string() == other.to_string();
 }
 
@@ -176,19 +176,19 @@ pub struct Connection {
   received: u8[],
   unacked: u8[],
   unsent: u8[],
-  fin_queued: boolean,
-  fin_sent: boolean,
+  fin_queued: bool,
+  fin_sent: bool,
   timer: i64,
   rto: i64,
   retries: i32,
 }
 
 // Whether the segment is from the connection's peer, to the connection's port.
-pub function (c: Connection) matches(s: Segment): boolean {
+pub function (c: Connection) matches(s: Segment): bool {
   return s.port == c.port && s.source_port == c.remote_port && same(s.source, c.remote) && same(s.destination, c.local);
 }
 
-pub function (c: Connection) is_closed(): boolean {
+pub function (c: Connection) is_closed(): bool {
   return c.state.eq(Closed);
 }
 
@@ -206,7 +206,7 @@ pub function (c: Connection) window(): i32 {
   return room;
 }
 
-function same(a: u8[], b: u8[]): boolean {
+function same(a: u8[], b: u8[]): bool {
   if (a.len() != b.len()) {
     return false;
   }
@@ -226,11 +226,11 @@ Sequence numbers wrap, so the comparisons work on the difference as a signed num
 ```fern
 <<the sequence space>>=
 // Whether a is after b in the sequence space.
-function after(a: u32, b: u32): boolean {
+function after(a: u32, b: u32): bool {
   return (a - b) as i32 > 0;
 }
 
-function at_or_after(a: u32, b: u32): boolean {
+function at_or_after(a: u32, b: u32): bool {
   return (a - b) as i32 >= 0;
 }
 
@@ -358,7 +358,7 @@ function (c: Connection) take_data(s: Segment, now: i64): (Connection, Segment[]
 
 // Whether the connection still takes data: the handshake is complete and
 // the peer has not sent its FIN.
-function (c: Connection) takes_data(): boolean {
+function (c: Connection) takes_data(): bool {
   return c.state.eq(Established) || c.state.eq(FinWait1) || c.state.eq(FinWait2);
 }
 
@@ -375,7 +375,7 @@ function (c: Connection) take_fin(now: i64): Connection {
 
 // Applies the acknowledgement of a segment. False when the acknowledgement
 // is for bytes the connection has not sent, which only gets an ACK back.
-function (c: Connection) take_ack(s: Segment, now: i64): (Connection, boolean) {
+function (c: Connection) take_ack(s: Segment, now: i64): (Connection, bool) {
   if (after(s.ack, c.snd_nxt)) {
     return (c, false);
   }
@@ -552,7 +552,7 @@ pub function (c: Connection) close(): Connection {
   return Connection { ...c, fin_queued: true };
 }
 
-pub function (c: Connection) finished(): boolean {
+pub function (c: Connection) finished(): bool {
   return c.state.eq(CloseWait) || c.state.eq(LastAck) || c.state.eq(Closing) || c.state.eq(TimeWait) || c.state.eq(Closed);
 }
 ```

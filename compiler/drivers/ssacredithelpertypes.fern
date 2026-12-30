@@ -10,7 +10,7 @@ import "../typeinfo";
 import "../ircore";
 import "../irtables";
 
-function require(ok: boolean, code: i32): void {
+function require(ok: bool, code: i32): void {
   if (!ok) {
     exit(code);
   }
@@ -27,7 +27,7 @@ function validate(h: ssarc.Helpers): void {
   }
 }
 
-function same(a: ssarc.Helpers, b: ssarc.Helpers): boolean {
+function same(a: ssarc.Helpers, b: ssarc.Helpers): bool {
   if (a.types.len() != b.types.len() || ircore.lowered_digest(irtables.helper_results(a.rows)) != ircore.lowered_digest(irtables.helper_results(b.rows))) {
     return false;
   }

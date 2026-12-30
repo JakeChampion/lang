@@ -11,7 +11,7 @@ import (
 
 const ndarrayOuterSrc = `import "std/ndarray";
 import "std/i64";
-function check(a: ndarray.NdArray[f64], b: ndarray.NdArray[f64]): boolean {
+function check(a: ndarray.NdArray[f64], b: ndarray.NdArray[f64]): bool {
   let xs: f64[] = a.to_flat();
   let ys: f64[] = b.to_flat();
   let calls: i32 = 0;

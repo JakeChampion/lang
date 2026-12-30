@@ -607,7 +607,7 @@ function opcode(token: string): Option[i32] {
     return None;
   }
   let stem = token.take(3);
-  let Some(index) = array.position(names, (name: string): boolean => name == stem) else {
+  let Some(index) = array.position(names, (name: string): bool => name == stem) else {
     return None;
   };
   let op = if (index == 0) { 128 } else { index };

@@ -14,7 +14,7 @@ const LISTENER: string = "dev.fern.files.VideoListener";
 // `full` is true when the video has the whole window. `ready` is true
 // after the first start: Android calls a question about the position an
 // error while the player prepares.
-struct Show { media: Option[player.Player], texture: gl.Texture, target: Option[player.Target], matrix: f32[], held: boolean, full: boolean, ready: boolean }
+struct Show { media: Option[player.Player], texture: gl.Texture, target: Option[player.Target], matrix: f32[], held: bool, full: bool, ready: bool }
 
 pub struct Video { show: Cell[Show] }
 
@@ -24,7 +24,7 @@ pub function new(): Video {
 
 // Starts to read the file or the HTTP address `uri`. The Prepared change
 // comes when the player can start.
-pub function open(ctx: usize, v: Video, uri: string): boolean {
+pub function open(ctx: usize, v: Video, uri: string): bool {
   let s = v.show.get();
   let media = match (s.media) {
     Some(old) => old,
@@ -57,7 +57,7 @@ pub function close(ctx: usize, v: Video): void {
 }
 
 // Starts the player. Call it only after the Prepared change.
-pub function start(ctx: usize, v: Video): boolean {
+pub function start(ctx: usize, v: Video): bool {
   let s = v.show.get();
   if let Some(media) = s.media {
     v.show.set(Show { ...s, ready: true });
@@ -66,14 +66,14 @@ pub function start(ctx: usize, v: Video): boolean {
   return false;
 }
 
-pub function pause(ctx: usize, v: Video): boolean {
+pub function pause(ctx: usize, v: Video): bool {
   if let Some(media) = v.show.get().media {
     return player.pause(ctx, media);
   }
   return false;
 }
 
-pub function seek(ctx: usize, v: Video, ms: i64): boolean {
+pub function seek(ctx: usize, v: Video, ms: i64): bool {
   if let Some(media) = v.show.get().media {
     return player.seek(ctx, media, ms.max(0i64), player.Sync);
   }
@@ -81,12 +81,12 @@ pub function seek(ctx: usize, v: Video, ms: i64): boolean {
 }
 
 // Gives the video the whole window, or its place on the page.
-pub function fill(v: Video, on: boolean): void {
+pub function fill(v: Video, on: bool): void {
   v.show.set(Show { ...v.show.get(), full: on });
 }
 
 // The position and the length of the video in ms, and true while it plays.
-pub function status(ctx: usize, v: Video): (i64, i64, boolean) {
+pub function status(ctx: usize, v: Video): (i64, i64, bool) {
   let s = v.show.get();
   if (!s.ready) {
     return (0i64, 0i64, false);

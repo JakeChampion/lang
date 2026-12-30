@@ -9,7 +9,7 @@ import "./typeinfo";
 import "./util";
 import "./passing";
 
-pub function eligible(f: ssasem.Func, ty: typeinfo.Type): boolean {
+pub function eligible(f: ssasem.Func, ty: typeinfo.Type): bool {
   if (nested_parts(area_parts(f, ty))) {
     return false;
   }
@@ -35,7 +35,7 @@ pub function eligible(f: ssasem.Func, ty: typeinfo.Type): boolean {
 }
 
 // A reference that can travel in a lane of the result with its count.
-function lane_reference(f: ssasem.Func, t: typeinfo.Type): boolean {
+function lane_reference(f: ssasem.Func, t: typeinfo.Type): bool {
   let managed = false;
   if let typeinfo.TypeString(_) = t {
     managed = true;
@@ -59,9 +59,9 @@ function lane_reference(f: ssasem.Func, t: typeinfo.Type): boolean {
 // `split` counts the parts that are fields of such a record. When it is not
 // zero, part `i` is field `field[i]` of element `elem[i]`, or the whole
 // element when `field[i]` is negative.
-pub struct Parts { types: typeinfo.Type[], names: string[], tuple: boolean, at: i32, split: i32, can: boolean[], elems: typeinfo.Type[], elem: i32[], field: i32[] }
+pub struct Parts { types: typeinfo.Type[], names: string[], tuple: bool, at: i32, split: i32, can: bool[], elems: typeinfo.Type[], elem: i32[], field: i32[] }
 
-function whole_parts(types: typeinfo.Type[], tuple: boolean): Parts {
+function whole_parts(types: typeinfo.Type[], tuple: bool): Parts {
   return Parts { types: types, names: [], tuple: tuple, at: -1, split: 0, can: [], elems: types, elem: [], field: [] };
 }
 
@@ -100,8 +100,8 @@ function parts_of(f: ssasem.Func, ty: typeinfo.Type): Parts {
 // elements fit in four lanes. Each other element is a scalar or a reference
 // that travels in a lane. Only types decide it, so the layout is the same
 // before and after the callee is lowered.
-function splittable_elements(f: ssasem.Func, e: typeinfo.Type[]): boolean[] {
-  let can: boolean[] = [];
+function splittable_elements(f: ssasem.Func, e: typeinfo.Type[]): bool[] {
+  let can: bool[] = [];
   let lanes = e.len();
   for j in 0..e.len() {
     let n = scalar_fields(f, e[j]);
@@ -168,7 +168,7 @@ function split_elements(f: ssasem.Func, ty: typeinfo.Type, parts: Parts): Parts 
   return Parts { ...parts, types: types, names: names, split: split, elem: elem, field: field };
 }
 
-function element_splits(f: ssasem.Func, defs: ssa.SInst[], record: typeinfo.Type, at: i32): boolean {
+function element_splits(f: ssasem.Func, defs: ssa.SInst[], record: typeinfo.Type, at: i32): bool {
   for p in f.params {
     if (semtypes.equal(p, record)) {
       return false;
@@ -190,7 +190,7 @@ function element_splits(f: ssasem.Func, defs: ssa.SInst[], record: typeinfo.Type
   return true;
 }
 
-function element_built(f: ssasem.Func, defs: ssa.SInst[], v: i32, at: i32, depth: i32): boolean {
+function element_built(f: ssasem.Func, defs: ssa.SInst[], v: i32, at: i32, depth: i32): bool {
   if (v < 0 || v >= defs.len() || depth > 8) {
     return false;
   }
@@ -211,7 +211,7 @@ function element_built(f: ssasem.Func, defs: ssa.SInst[], v: i32, at: i32, depth
 
 // A record that the callee builds, or reads from a flat array, costs it no
 // box when it returns as its fields.
-function split_source(f: ssasem.Func, defs: ssa.SInst[], v: i32, depth: i32): boolean {
+function split_source(f: ssasem.Func, defs: ssa.SInst[], v: i32, depth: i32): bool {
   if (built_value(defs, v, 0) || flat_read(f, defs, v)) {
     return true;
   }
@@ -232,7 +232,7 @@ function split_source(f: ssasem.Func, defs: ssa.SInst[], v: i32, depth: i32): bo
 
 // A read of an element of an array that semflat lays out flat reads the
 // fields of the element, and the array holds no box of it.
-function flat_read(f: ssasem.Func, defs: ssa.SInst[], v: i32): boolean {
+function flat_read(f: ssasem.Func, defs: ssa.SInst[], v: i32): bool {
   if (v < 0 || v >= defs.len()) {
     return false;
   }
@@ -247,7 +247,7 @@ function flat_read(f: ssasem.Func, defs: ssa.SInst[], v: i32): boolean {
   return false;
 }
 
-pub function built_value(defs: ssa.SInst[], v: i32, depth: i32): boolean {
+pub function built_value(defs: ssa.SInst[], v: i32, depth: i32): bool {
   if (v < 0 || v >= defs.len() || depth > 8) {
     return false;
   }
@@ -269,7 +269,7 @@ pub function built_value(defs: ssa.SInst[], v: i32, depth: i32): boolean {
 
 // constant_value says v is made of constants only. Such a value can be a
 // static constant, which costs no box where the callee returns it.
-function constant_value(defs: ssa.SInst[], v: i32, depth: i32): boolean {
+function constant_value(defs: ssa.SInst[], v: i32, depth: i32): bool {
   if (v < 0 || v >= defs.len() || depth > 8) {
     return false;
   }
@@ -329,7 +329,7 @@ pub function word_prefix(): string {
 
 // An enum of unit variants is a reference with no count. It travels as a
 // plain word.
-function counted(f: ssasem.Func, t: typeinfo.Type): boolean {
+function counted(f: ssasem.Func, t: typeinfo.Type): bool {
   if let typeinfo.TypeUnion(_) = t {
     return ssasem.counted_in(f.enums, f.finalizers, t);
   }
@@ -366,7 +366,7 @@ function call(b: Build, name: string, arg: i32, from: typeinfo.Type, to: typeinf
   return lane_call(b, name, arg, from, to, false);
 }
 
-function lane_call(b: Build, name: string, arg: i32, from: typeinfo.Type, to: typeinfo.Type, carried: boolean): Build {
+function lane_call(b: Build, name: string, arg: i32, from: typeinfo.Type, to: typeinfo.Type, carried: bool): Build {
   let v = b.f.graph.nvals;
   let f = contract(value(b.f, to), name, from, to);
   return Build { f: f, result: v, insts: b.insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssasem.call(), result: v, args: [arg], imm: 0, str: name, counted: carried }) };
@@ -464,7 +464,7 @@ function primary_type(parts: Parts): typeinfo.Type {
   return word_type();
 }
 
-pub function three_reference_tuple(t: typeinfo.Type): boolean {
+pub function three_reference_tuple(t: typeinfo.Type): bool {
   if let typeinfo.TypeTuple(tup) = t {
     let ts = tup.elements;
     return ts.len() == 3 && ssasem.reference(ts[0]) && ssasem.reference(ts[1]) && ssasem.reference(ts[2]);
@@ -472,7 +472,7 @@ pub function three_reference_tuple(t: typeinfo.Type): boolean {
   return false;
 }
 
-pub function two_reference_tail(t: typeinfo.Type): boolean {
+pub function two_reference_tail(t: typeinfo.Type): bool {
   if let typeinfo.TypeTuple(tup) = t {
     let ts = tup.elements;
     if (ts.len() != 3 && ts.len() != 4) {
@@ -492,7 +492,7 @@ pub function two_reference_tail(t: typeinfo.Type): boolean {
 // A result that goes to an area of the caller's frame (docs/RESULT-AREA.md):
 // a record or a tuple of three or more parts, each a scalar or a reference
 // that a lane can carry, that the lanes cannot take.
-pub function area_eligible(f: ssasem.Func, ty: typeinfo.Type): boolean {
+pub function area_eligible(f: ssasem.Func, ty: typeinfo.Type): bool {
   if (semrecords.find(f.records, ty) >= 0) {
     let n = area_parts(f, ty).types.len();
     return n >= 3 && n <= 64 && !eligible(f, ty);
@@ -516,7 +516,7 @@ pub function area_eligible(f: ssasem.Func, ty: typeinfo.Type): boolean {
 pub function area_tuple_parts(f: ssasem.Func, ty: typeinfo.Type): Parts {
   if let typeinfo.TypeTuple(tup) = ty {
     let e = tup.elements;
-    let can: boolean[] = [];
+    let can: bool[] = [];
     let at = -1;
     for j in 0..e.len() {
       let record = area_fields(f, e[j]).len() > 0;
@@ -538,7 +538,7 @@ pub function area_tuple_parts(f: ssasem.Func, ty: typeinfo.Type): Parts {
 
 // A tuple result where an area takes apart a record that the four lanes
 // leave as a box, or an enum element (`enum_element`).
-pub function area_split(f: ssasem.Func): boolean {
+pub function area_split(f: ssasem.Func): bool {
   let wide = area_tuple_parts(f, f.result);
   if (wide.types.len() == 0 || wide.types.len() > 64 || ssasem.has_finalizer(f, f.result) || ssasem.holds_view(f, f.result)) {
     return false;
@@ -572,7 +572,7 @@ pub function enum_element(f: ssasem.Func): i32 {
 
 // An enum that an area can take apart in a tuple: a value of it is a box,
 // and each payload goes to the area as parts.
-pub function enum_element_type(f: ssasem.Func, t: typeinfo.Type): boolean {
+pub function enum_element_type(f: ssasem.Func, t: typeinfo.Type): bool {
   let at = semrecords.find_enum(f.enums, t);
   if (at < 0 || f.enums.list[at].views || ssasem.has_finalizer(f, t) || ssasem.immediate_enum(f, t) || ssasem.niche_option(f, t)) {
     return false;
@@ -597,7 +597,7 @@ pub function enum_element_type(f: ssasem.Func, t: typeinfo.Type): boolean {
 
 // Each return of `f` builds a tuple, and element `j` of each such tuple is a
 // construction of a variant.
-function element_constructed(f: ssasem.Func, j: i32): boolean {
+function element_constructed(f: ssasem.Func, j: i32): bool {
   let defs = ssa.inst_defs(f.graph);
   let values = returned_values(f);
   if (values.len() == 0) {
@@ -649,7 +649,7 @@ pub function whole_part(parts: Parts, j: i32): i32 {
 
 // A tuple type whose callee can have an area: area_split_type, or a tuple
 // with an enum that an area can take apart.
-pub function area_tuple_type(f: ssasem.Func, ty: typeinfo.Type): boolean {
+pub function area_tuple_type(f: ssasem.Func, ty: typeinfo.Type): bool {
   if (area_split_type(f, ty)) {
     return true;
   }
@@ -669,7 +669,7 @@ pub function area_tuple_type(f: ssasem.Func, ty: typeinfo.Type): boolean {
 
 // The type of a result that area_split can accept. Only types decide it, so
 // it holds for a callee after its lowering too.
-pub function area_split_type(f: ssasem.Func, ty: typeinfo.Type): boolean {
+pub function area_split_type(f: ssasem.Func, ty: typeinfo.Type): bool {
   if let typeinfo.TypeTuple(tup) = ty {
     let record = false;
     for t in tup.elements {
@@ -818,7 +818,7 @@ pub function area_parts(f: ssasem.Func, t: typeinfo.Type): AreaParts {
 // The parts of a record for an area, where only a nested record field that
 // `flatten` names is replaced by its fields. An empty `flatten` names each
 // field.
-pub function area_layout(f: ssasem.Func, t: typeinfo.Type, flatten: boolean[]): AreaParts {
+pub function area_layout(f: ssasem.Func, t: typeinfo.Type, flatten: bool[]): AreaParts {
   let at = semrecords.find(f.records, t);
   if (at < 0 || ssasem.has_finalizer(f, t) || ssasem.holds_view(f, t)) {
     return AreaParts { types: [], outer: [], inner: [] };
@@ -856,7 +856,7 @@ pub function area_layout(f: ssasem.Func, t: typeinfo.Type, flatten: boolean[]): 
 // fields, and each Option of a scalar that `flatten` names replaced by its
 // flag and its payload. It has no parts unless the area can take apart one
 // of its records.
-pub function payload_layout(f: ssasem.Func, t: typeinfo.Type, flatten: boolean[]): AreaParts {
+pub function payload_layout(f: ssasem.Func, t: typeinfo.Type, flatten: bool[]): AreaParts {
   let none = AreaParts { types: [], outer: [], inner: [] };
   if let typeinfo.TypeTuple(tup) = t {
     if (ssasem.has_finalizer(f, t) || ssasem.holds_view(f, t)) {
@@ -904,9 +904,9 @@ pub function payload_layout(f: ssasem.Func, t: typeinfo.Type, flatten: boolean[]
 // each value in `values` builds fresh: a
 // construction with no box to reuse. An update in place keeps its box, so
 // the area does not take such a field apart.
-pub function fresh_fields(f: ssasem.Func, t: typeinfo.Type, values: i32[]): boolean[] {
+pub function fresh_fields(f: ssasem.Func, t: typeinfo.Type, values: i32[]): bool[] {
   let at = semrecords.find(f.records, t);
-  let out: boolean[] = [];
+  let out: bool[] = [];
   let n = 0;
   if (at >= 0) {
     n = f.records.list[at].fields.len();
@@ -946,13 +946,13 @@ function selected_payloads(defs: ssa.SInst[], read: ssa.SInst): i32[] {
 }
 
 // A projection can forward a record of an already split enum area.
-function fresh_record(defs: ssa.SInst[], element: ssa.SInst): boolean {
+function fresh_record(defs: ssa.SInst[], element: ssa.SInst): bool {
   return fresh_within(defs, element, []).0;
 }
 
 // The record in the payload can be a phi of such records. A projection in
 // `seen` is under test or passed, so a loop that carries it adds nothing.
-function fresh_within(defs: ssa.SInst[], element: ssa.SInst, seen: i32[]): (boolean, i32[]) {
+function fresh_within(defs: ssa.SInst[], element: ssa.SInst, seen: i32[]): (bool, i32[]) {
   if (element.kind_tag == ssasem.zero() || element.kind_tag == ssasem.variant_new()) {
     return (true, seen);
   }
@@ -983,7 +983,7 @@ function fresh_within(defs: ssa.SInst[], element: ssa.SInst, seen: i32[]): (bool
     if (built.kind_tag != shape || element.imm >= built.args.len()) {
       return (false, out);
     }
-    let step: (boolean, i32[]) = records_fresh(defs, built.args[element.imm], out);
+    let step: (bool, i32[]) = records_fresh(defs, built.args[element.imm], out);
     out = step.1;
     if (!step.0) {
       return (false, out);
@@ -993,7 +993,7 @@ function fresh_within(defs: ssa.SInst[], element: ssa.SInst, seen: i32[]): (bool
 }
 
 // True when each record that reaches `v` through phis is fresh.
-function records_fresh(defs: ssa.SInst[], v: i32, seen: i32[]): (boolean, i32[]) {
+function records_fresh(defs: ssa.SInst[], v: i32, seen: i32[]): (bool, i32[]) {
   let records = phi_sources(defs, v);
   if (records.len() == 0) {
     return (false, seen);
@@ -1004,7 +1004,7 @@ function records_fresh(defs: ssa.SInst[], v: i32, seen: i32[]): (boolean, i32[])
     if (record.kind_tag != ssasem.zero() && record.kind_tag != ssasem.record_new() && record.kind_tag != ssasem.tuple_get() && record.kind_tag != ssasem.record_get()) {
       return (false, out);
     }
-    let step: (boolean, i32[]) = fresh_within(defs, record, out);
+    let step: (bool, i32[]) = fresh_within(defs, record, out);
     out = step.1;
     if (!step.0) {
       return (false, out);
@@ -1013,7 +1013,7 @@ function records_fresh(defs: ssa.SInst[], v: i32, seen: i32[]): (boolean, i32[])
   return (true, out);
 }
 
-function fresh_field(defs: ssa.SInst[], v: i32, j: i32): boolean {
+function fresh_field(defs: ssa.SInst[], v: i32, j: i32): bool {
   let sources = phi_sources(defs, v);
   if (sources.len() == 0) {
     return false;
@@ -1088,7 +1088,7 @@ pub function result_layout(f: ssasem.Func): AreaParts {
   return area_layout(f, f.result, fresh_fields(f, f.result, returned_values(f)));
 }
 
-pub function nested_parts(flat: AreaParts): boolean {
+pub function nested_parts(flat: AreaParts): bool {
   for k in flat.inner {
     if (k >= 0) {
       return true;
@@ -1211,7 +1211,7 @@ pub function with_records_of(f0: ssasem.Func, callee: ssasem.Func, t: typeinfo.T
 // An enum result that can go to an area: the tag in part 0, and the parts of
 // the payload of each variant after it. One payload at least is a record of
 // three or more parts, which the pair words cannot carry.
-pub function area_enum(f: ssasem.Func, ty: typeinfo.Type): boolean {
+pub function area_enum(f: ssasem.Func, ty: typeinfo.Type): bool {
   let at = semrecords.find_enum(f.enums, ty);
   if (at < 0 || f.enums.list[at].views || ssasem.has_finalizer(f, ty)) {
     return false;
@@ -1244,7 +1244,7 @@ pub function area_enum_words(f: ssasem.Func, ty: typeinfo.Type): i32 {
   return n;
 }
 
-function area_call(b: Build, name: string, args: i32[], params: typeinfo.Type[], result: typeinfo.Type, carried: boolean): Build {
+function area_call(b: Build, name: string, args: i32[], params: typeinfo.Type[], result: typeinfo.Type, carried: bool): Build {
   let v = b.f.values.len();
   let f = value(b.f, result);
   if (f.calls.find(name) < 0) {
@@ -1444,7 +1444,7 @@ pub function caller(f: ssasem.Func, bi: i32, k: i32, callee: ssasem.Func): ssase
   return ssasem.Func { ...out.f, calls: calls, graph: graph };
 }
 
-pub function donors(f: ssasem.Func, defs: ssa.SInst[], whole0: boolean[]): boolean[] {
+pub function donors(f: ssasem.Func, defs: ssa.SInst[], whole0: bool[]): bool[] {
   let kept = kept_fields(f, whole0);
   let pending = kept.values;
   if (pending.len() == 0) {
@@ -1476,7 +1476,7 @@ pub function donors(f: ssasem.Func, defs: ssa.SInst[], whole0: boolean[]): boole
 
 struct Kept { values: i32[], types: typeinfo.Type[] }
 
-function contains_type(types: typeinfo.Type[], wanted: typeinfo.Type): boolean {
+function contains_type(types: typeinfo.Type[], wanted: typeinfo.Type): bool {
   for ty in types {
     if (semtypes.equal(ty, wanted)) {
       return true;
@@ -1485,7 +1485,7 @@ function contains_type(types: typeinfo.Type[], wanted: typeinfo.Type): boolean {
   return false;
 }
 
-function kept_fields(f: ssasem.Func, whole: boolean[]): Kept {
+function kept_fields(f: ssasem.Func, whole: bool[]): Kept {
   let out: i32[] = [];
   let types: typeinfo.Type[] = [];
   for b in f.graph.blocks {
@@ -1504,7 +1504,7 @@ function kept_fields(f: ssasem.Func, whole: boolean[]): Kept {
   return Kept { values: out, types: types };
 }
 
-function donation_edges(reference: boolean, kind: i32): boolean {
+function donation_edges(reference: bool, kind: i32): bool {
   return !reference || kind == ssa.COPY || kind == ssa.PHI || kind == ssasem.record_new() || kind == ssasem.tuple_new();
 }
 
@@ -1531,7 +1531,7 @@ function payload_parts(t: typeinfo.Type): typeinfo.Type[] {
   return [];
 }
 
-pub function variant_in_lanes(e: semrecords.Enum): boolean {
+pub function variant_in_lanes(e: semrecords.Enum): bool {
   let boxed = false;
   for v in e.variants {
     if (v.fields.len() > 1) {
@@ -1634,7 +1634,7 @@ pub function param_parts(f: ssasem.Func, ty: typeinfo.Type): typeinfo.Type[] {
 // The parts of a record parameter with a field that is a record of scalars:
 // the scalars at each depth, in order. `start` holds the first part of each
 // field, and `nested` marks a field that travels as its fields.
-pub struct ParamLayout { types: typeinfo.Type[], start: i32[], nested: boolean[] }
+pub struct ParamLayout { types: typeinfo.Type[], start: i32[], nested: bool[] }
 
 // The layout of a record whose fields are scalars and records of scalars,
 // with at least one record, in eight parts at most. Empty when the record
@@ -1650,7 +1650,7 @@ pub function param_layout(f: ssasem.Func, ty: typeinfo.Type): ParamLayout {
   }
   let types: typeinfo.Type[] = [];
   let start: i32[] = [];
-  let nested: boolean[] = [];
+  let nested: bool[] = [];
   for t in parts.types {
     start = start.append(types.len());
     if (ssasem.is_scalar(t)) {
@@ -1738,7 +1738,7 @@ pub function option_payload(f: ssasem.Func, ty: typeinfo.Type): typeinfo.Type[] 
 }
 
 // A record of scalars has `scalars` fields at most, and other records four.
-function record_parts(f: ssasem.Func, ty: typeinfo.Type, counted: boolean, scalars: i32): typeinfo.Type[] {
+function record_parts(f: ssasem.Func, ty: typeinfo.Type, counted: bool, scalars: i32): typeinfo.Type[] {
   let parts = parts_of(f, ty);
   if (parts.tuple || parts.types.len() == 0 || parts.types.len() > scalars || ssasem.has_finalizer(f, ty)) {
     return [];
@@ -1754,7 +1754,7 @@ function record_parts(f: ssasem.Func, ty: typeinfo.Type, counted: boolean, scala
 // A field that can travel as a counted part: a reference that is not a view
 // or a cell. A field that laid_parts lays out in the box of its record stays
 // out, because a read of it whole makes a box.
-function travels_counted(f: ssasem.Func, t: typeinfo.Type): boolean {
+function travels_counted(f: ssasem.Func, t: typeinfo.Type): bool {
   return ssasem.reference(t) && !typeinfo.is_cell(t) && !ssasem.holds_view(f, t) && laid_parts(f, t).len() == 0;
 }
 
@@ -1868,7 +1868,7 @@ pub function split_param(f: ssasem.Func, p: i32, types: typeinfo.Type[]): ssasem
   };
 }
 
-function joins_value(g: ssa.SFunc, v: i32): boolean {
+function joins_value(g: ssa.SFunc, v: i32): bool {
   for b in g.blocks {
     for ins in b.insts {
       if (takes_whole(ins) && util.has_i32(ins.args, v)) {
@@ -1882,7 +1882,7 @@ function joins_value(g: ssa.SFunc, v: i32): boolean {
   return false;
 }
 
-function takes_whole(ins: ssa.SInst): boolean {
+function takes_whole(ins: ssa.SInst): bool {
   return ins.kind_tag == ssa.PHI || ins.kind_tag == ssasem.tuple_new() || ins.kind_tag == ssasem.record_new() || ins.kind_tag == ssasem.variant_new();
 }
 
@@ -2014,7 +2014,7 @@ pub function no_given(): Given {
   return Given { at: [], parts: [] };
 }
 
-pub function split_args(f0: ssasem.Func, ins: ssa.SInst, c: ssasem.Contract, split: boolean[], defs: ssa.SInst[], given: Given): SplitCall {
+pub function split_args(f0: ssasem.Func, ins: ssa.SInst, c: ssasem.Contract, split: bool[], defs: ssa.SInst[], given: Given): SplitCall {
   let ops = split_operands(f0, ins, c, split, defs, given);
   let at = ops.f.calls.find(ins.str);
   let calls = ops.f.calls.replaced(at, ssasem.Contract { ...ops.f.calls.list[at], params: ops.params, modes: ops.modes });
@@ -2025,7 +2025,7 @@ pub function split_args(f0: ssasem.Func, ins: ssa.SInst, c: ssasem.Contract, spl
 // `split` as their parts, and the parameters and modes that declares.
 pub struct Operands { f: ssasem.Func, insts: ssa.SInst[], args: i32[], params: typeinfo.Type[], modes: passing.Mode[] }
 
-pub function split_operands(f0: ssasem.Func, ins: ssa.SInst, c: ssasem.Contract, split: boolean[], defs: ssa.SInst[], given: Given): Operands {
+pub function split_operands(f0: ssasem.Func, ins: ssa.SInst, c: ssasem.Contract, split: bool[], defs: ssa.SInst[], given: Given): Operands {
   let f = f0;
   let insts: ssa.SInst[] = [];
   let args: i32[] = [];
@@ -2168,7 +2168,7 @@ function option_words(w0: Words, a: i32, payload: typeinfo.Type, defs: ssa.SInst
 
 // Whether an Option operand needs a branch to be taken apart: it is neither
 // built for the site nor among `own`, the values already travelling as parts.
-pub function needs_branch(f: ssasem.Func, defs: ssa.SInst[], ty: typeinfo.Type, a: i32, own: boolean[]): boolean {
+pub function needs_branch(f: ssasem.Func, defs: ssa.SInst[], ty: typeinfo.Type, a: i32, own: bool[]): bool {
   if (option_payload(f, ty).len() == 0) {
     return false;
   }

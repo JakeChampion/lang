@@ -33,7 +33,7 @@ pub function scaled_size(w: i32, h: i32, percent: i32): (i32, i32) {
 }
 
 // Each alpha of `img` is 255.
-pub function opaque(img: draw.Image): boolean {
+pub function opaque(img: draw.Image): bool {
   let px = img.pixels;
   let i = 3;
   while (i < px.len()) {

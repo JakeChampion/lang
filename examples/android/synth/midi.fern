@@ -40,7 +40,7 @@ pub const EXCLUSIVE_MAX: i32 = 65536;
 // The state of a stream of bytes. `status` is the status byte that the data bytes
 // belong to, and zero is none. `data` is the data bytes of a message that
 // is not complete.
-pub struct Stream { status: i32, data: u8[], exclusive: boolean, dropped: boolean }
+pub struct Stream { status: i32, data: u8[], exclusive: bool, dropped: bool }
 
 pub function stream(): Stream {
   return Stream { status: 0, data: [], exclusive: false, dropped: false };

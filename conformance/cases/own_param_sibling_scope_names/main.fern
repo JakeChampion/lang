@@ -25,7 +25,7 @@ struct W { d: i32[], n: i32 }
   return t + eat(g);
 }
 
-@noinline function sibling_arrays(c: boolean): i32 {
+@noinline function sibling_arrays(c: bool): i32 {
   let t: i32 = 0;
   if (c) {
     let xs: i32[] = [1];
@@ -40,7 +40,7 @@ struct W { d: i32[], n: i32 }
   return t;
 }
 
-@noinline function shadowed(c: boolean): i32 {
+@noinline function shadowed(c: bool): i32 {
   let xs: i32[] = [1, 2, 3];
   let t: i32 = 0;
   if (c) {

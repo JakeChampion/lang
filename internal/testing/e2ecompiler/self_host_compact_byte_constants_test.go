@@ -29,7 +29,7 @@ import "./irfipverify";
 import "./byteconst";
 import "./util";
 
-function refused(f: ssasem.Func, block: i32, at: i32, ins: ssa.SInst): boolean {
+function refused(f: ssasem.Func, block: i32, at: i32, ins: ssa.SInst): bool {
   let b = f.graph.blocks[block];
   b = ssa.SBlock { ...b, insts: b.insts.with(at, ins) };
   let graph = ssa.SFunc { ...f.graph, blocks: f.graph.blocks.with(block, b) };

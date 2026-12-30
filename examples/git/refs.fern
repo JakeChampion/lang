@@ -26,7 +26,7 @@ import "./store";
 // end, or "". `top` is the top of the worktree, or "" for a bare
 // repository that `GIT_DIR` names. `algo` is the hash of the names of the objects.
 // `packed` holds the refs of the file `packed-refs`.
-pub struct Repo { shallow: Cell[Option[store.Shallow]], ignore_case: boolean, index: Cell[Option[dircache.Index]], filters: filterproc.Processes, version: i64, abbrev: Result[i32, string], warn_ambiguous: Result[boolean, string], dir: string, common: string, object_dir: string, prefix: string, shown: string, top: string, config: config.Config, width: i32, packed: Map[string, string] }
+pub struct Repo { shallow: Cell[Option[store.Shallow]], ignore_case: bool, index: Cell[Option[dircache.Index]], filters: filterproc.Processes, version: i64, abbrev: Result[i32, string], warn_ambiguous: Result[bool, string], dir: string, common: string, object_dir: string, prefix: string, shown: string, top: string, config: config.Config, width: i32, packed: Map[string, string] }
 
 // Git can use an explicit worktree, the discovered checkout, or no worktree.
 pub function (r: Repo) worktree(): Result[string, string] {
@@ -60,7 +60,7 @@ pub function (r: Repo) worktree(): Result[string, string] {
   return Ok(r.top);
 }
 
-pub function inside_path(cwd: string, path: string): boolean {
+pub function inside_path(cwd: string, path: string): bool {
   return path != "" && (cwd == path || path == "/" || cwd.starts_with(path + "/"));
 }
 
@@ -99,14 +99,14 @@ pub function (r: Repo) store(): store.Store {
   return store.Store { ...s, shown_objects: r.raw_git_path("objects").unwrap_or(r.objects()), shallow: r.shallow, abbrev: r.abbrev.unwrap_or(0) };
 }
 
-function is_dir(path: string): boolean {
+function is_dir(path: string): bool {
   return match (stat(path)) {
     Ok(st) => st.is_dir,
     Err(_) => false,
   };
 }
 
-function is_file(path: string): boolean {
+function is_file(path: string): bool {
   return match (stat(path)) {
     Ok(st) => st.is_file,
     Err(_) => false,
@@ -195,7 +195,7 @@ function cleaned(path: string): string {
 
 // Refs and logs private to one worktree override the shared directory
 // containing them. Lockfiles live beside the corresponding unlocked path.
-function common_git_path(path: string): boolean {
+function common_git_path(path: string): bool {
   let key = path.strip_suffix(".lock").unwrap_or(path);
   while (key.contains("//")) {
     key = key.replace("//", "/");
@@ -313,7 +313,7 @@ function check_worktree(dir: string, cfg: config.Config, version: i64): Result[v
 
 // The repository of the git directory `dir`, with its configuration. The
 // `config` file gives the hash of the names.
-function repo_at(dir: string, prefix: string, shown: string, top: string, primary: boolean): Result[Repo, string] {
+function repo_at(dir: string, prefix: string, shown: string, top: string, primary: bool): Result[Repo, string] {
   let common = common_of(dir);
   let cfg = config.read(common + "/config", config_name(dir, common, top));
   let version = cfg.repository_version()?;
@@ -348,7 +348,7 @@ function with_object_dir(r: Repo, base: string): Repo {
   };
 }
 
-function valid_head(head: string): boolean {
+function valid_head(head: string): bool {
   let Ok(st) = lstat(head) else {
     return false;
   };
@@ -378,7 +378,7 @@ function valid_head(head: string): boolean {
 }
 
 // Git recognizes a repository by HEAD and the two searchable store paths.
-function gitdir_signature(path: string, cwd: string): boolean {
+function gitdir_signature(path: string, cwd: string): bool {
   if (!valid_head(path + "/HEAD")) {
     return false;
   }
@@ -520,7 +520,7 @@ const NOT_A_REPOSITORY: string = "fatal: not a git repository (or any of the par
 // The repository of the current directory: `GIT_DIR`, or the `.git` of the
 // directory or of one of its parents. The current directory is the top of
 // the worktree of a `GIT_DIR` that is not bare.
-pub function find(required: boolean): Result[Repo, string] {
+pub function find(required: bool): Result[Repo, string] {
   let here = canon.current_dir();
   if let Some(name) = env("GIT_DIR") {
     let dir = match (resolve_gitdir(name, "")) {
@@ -592,7 +592,7 @@ pub struct Resolved { hash: string, name: string }
 // Git keeps these three namespaces in the current worktree's gitdir.
 const PRIVATE_REF_DIRS: string[] = ["refs/bisect", "refs/worktree", "refs/rewritten"];
 
-function private_ref(name: string): boolean {
+function private_ref(name: string): bool {
   for dir in PRIVATE_REF_DIRS {
     if (name.starts_with(dir + "/")) {
       return true;
@@ -635,7 +635,7 @@ pub function head_branch(r: Repo): string {
 
 // A name at the top of the git directory is a ref when it has capital
 // letters, `_` and `-` only, as `HEAD` and `ORIG_HEAD`.
-function top_ref(name: string): boolean {
+function top_ref(name: string): bool {
   for i in 0..name.len() {
     let b = name[i];
     if (!(b >= b'A' && b <= b'Z' || b == b'_' || b == b'-')) {
@@ -665,7 +665,7 @@ pub function rule_names(name: string): string[] {
 
 // Try the most specific expansion first. A loose abbreviation only has
 // to avoid names that Git would resolve before the matching rule.
-pub function shorten_ref(r: Repo, full: string, strict: boolean): string {
+pub function shorten_ref(r: Repo, full: string, strict: bool): string {
   let i = RULE_PREFIXES.len();
   while (i > 1) {
     i -= 1;
@@ -718,7 +718,7 @@ function log_path(r: Repo, name: string): string {
   return ref_dir(r, name) + "/logs/" + name;
 }
 
-pub function reflog_exists(r: Repo, name: string): boolean {
+pub function reflog_exists(r: Repo, name: string): bool {
   return is_file(log_path(r, name));
 }
 
@@ -819,13 +819,13 @@ function parse_log_entry(line: string, width: i32): Option[LogEntry] {
 pub function all_refs(r: Repo): Resolved[] {
   let names = loose_names(r.common + "/refs", "refs");
   if (r.dir != r.common) {
-    names = names.filter((n: string): boolean => !private_ref(n));
+    names = names.filter((n: string): bool => !private_ref(n));
     for dir in PRIVATE_REF_DIRS {
       names = names.concat(loose_names(r.dir + "/" + dir, dir));
     }
   }
   let out: Resolved[] = [];
-  let seen: Map[string, boolean] = Map { };
+  let seen: Map[string, bool] = Map { };
   for n in names {
     let got = resolve_ref(r, n);
     seen = seen.insert(n, true);

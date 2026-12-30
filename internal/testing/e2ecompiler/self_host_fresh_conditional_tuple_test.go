@@ -30,24 +30,24 @@ func freshConditionalTupleCases(t *testing.T, bin string, runner []string, dir s
 		cases = append(cases, struct {
 			name, params, result, body string
 			reject                     bool
-		}{"fresh-" + tail, "flag: boolean", "i32", `let state=make(); for i in [0,1] { let(next,n)=if(flag) {state.step()} else { ` + tail + ` }; state=next; } return state.values.len();`, false})
+		}{"fresh-" + tail, "flag: bool", "i32", `let state=make(); for i in [0,1] { let(next,n)=if(flag) {state.step()} else { ` + tail + ` }; state=next; } return state.values.len();`, false})
 	}
 	for _, tail := range []string{`(borrowed,1)`, `let next=borrowed; (next,1)`, `let next=make(); let alias=next; (next,1)`, `let next=make(); let captured=()=>next.values.len(); (next,1)`, `let next=make(); next=borrowed; (next,1)`, `let(next,n)=(borrowed,1); (next,n)`, `let(next,n)=borrowed.borrowed(); (next,n)`} {
 		cases = append(cases, struct {
 			name, params, result, body string
 			reject                     bool
-		}{"refuse-" + tail, "flag:boolean,borrowed:State", "i32", `let state=make(); for i in [0,1] { let(next,n)=if(flag) {state.step()} else { ` + tail + ` }; state=next; } return state.values.len();`, true})
+		}{"refuse-" + tail, "flag:bool,borrowed:State", "i32", `let state=make(); for i in [0,1] { let(next,n)=if(flag) {state.step()} else { ` + tail + ` }; state=next; } return state.values.len();`, true})
 	}
 
 	cases = append(cases, struct {
 		name, params, result, body string
 		reject                     bool
-	}{"mapped-event", "flag:boolean", "i32", `let state=make(); for i in [0,1] { let(next,event)=if(flag) {state.step_event()} else {let(next,event)=state.next_event();(next,match(event){Some(value)=>Event.Output(value),None=>Event.Finished})}; state=next; } return state.values.len();`, false})
+	}{"mapped-event", "flag:bool", "i32", `let state=make(); for i in [0,1] { let(next,event)=if(flag) {state.step_event()} else {let(next,event)=state.next_event();(next,match(event){Some(value)=>Event.Output(value),None=>Event.Finished})}; state=next; } return state.values.len();`, false})
 
 	cases = append(cases, struct {
 		name, params, result, body string
 		reject                     bool
-	}{"duplicate-payload", "flag:boolean", "i32", `let pair=(make(),make()); for i in [0,1] {let(next,n)=if(flag) {pair.step_pair()} else {let(next,n)=pair.step_pair();let(a,b)=next;((a,a),n)};pair=next;} return 0;`, true})
+	}{"duplicate-payload", "flag:bool", "i32", `let pair=(make(),make()); for i in [0,1] {let(next,n)=if(flag) {pair.step_pair()} else {let(next,n)=pair.step_pair();let(a,b)=next;((a,a),n)};pair=next;} return 0;`, true})
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -94,7 +94,7 @@ func TestSelfHostFreshConditionalTupleWasm(t *testing.T) {
 func TestSelfHostFreshConditionalTupleRuns(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	source := freshConditionalTupleDecls + `
-function work(flag:boolean, own state:State):i32 {
+function work(flag:bool, own state:State):i32 {
  let current=state;
  for i in [0,1,2] {
   let(next,n)=if(flag) {current.step()} else {let(next,n)=current.step();(next,n)};

@@ -9,7 +9,7 @@ import "../ssa_lift";
 import "../ssacreditreuse" as reuse;
 import "./ssacreditsparse" as sparse;
 
-function require(ok: boolean, id: i32): void {
+function require(ok: bool, id: i32): void {
   if (!ok) {
     exit(id);
   }
@@ -21,7 +21,7 @@ function lift(r: irtables.LowerResult): ssa.SFunc {
   return out.func;
 }
 
-function expect(f: ssa.SFunc, d: ssa.SFunc, r: ssa.SFunc, ok: boolean, why: string, id: i32): void {
+function expect(f: ssa.SFunc, d: ssa.SFunc, r: ssa.SFunc, ok: bool, why: string, id: i32): void {
   let p = reuse.check(f, d, r, "Parent");
   if (p.ok != ok || p.function_name != f.name || p.message != why) {
     print(p.function_name + ": " + p.message);
@@ -562,7 +562,7 @@ function runtime_right(own p: RuntimeParent, child: RuntimeLeaf): RuntimeParent 
 }
 
 @noinline
-function runtime_read(p: RuntimeParent, left: i32, right: i32): boolean {
+function runtime_read(p: RuntimeParent, left: i32, right: i32): bool {
   return p.left.n == left && p.right.n == right;
 }
 
@@ -600,7 +600,7 @@ function named_body(rows: irtables.LowerResult[], name: string): ssa.SFunc {
 }
 
 function caller_controls(target: string): void {
-  let text = "struct Leaf { n: i32, a: i32, b: i32, c: i32, d: i32 }\nstruct Parent { left: Leaf, right: Leaf }\n@noinline\nfunction partial_left(own p: Parent, child: Leaf): Parent { return Parent { ...p, left: child }; }\n@noinline\nfunction partial_right(own p: Parent, child: Leaf): Parent { return Parent { ...p, right: child }; }\nfunction main(): i32 { return 0; }\n" + "\n@noinline\nfunction assertion(ok: boolean, id: i32): void { if (!ok) { exit(id); } }\n";
+  let text = "struct Leaf { n: i32, a: i32, b: i32, c: i32, d: i32 }\nstruct Parent { left: Leaf, right: Leaf }\n@noinline\nfunction partial_left(own p: Parent, child: Leaf): Parent { return Parent { ...p, left: child }; }\n@noinline\nfunction partial_right(own p: Parent, child: Leaf): Parent { return Parent { ...p, right: child }; }\nfunction main(): i32 { return 0; }\n" + "\n@noinline\nfunction assertion(ok: bool, id: i32): void { if (!ok) { exit(id); } }\n";
   let sub = semlower.driven(parser.parse_module(lexer.tokenize(text)), target).sub;
   let d = named_body(sub.extra, "__sem_drop_Parent");
   let r = named_body(sub.extra, "__sem_release_Parent");

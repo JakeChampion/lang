@@ -28,7 +28,7 @@ pub const XDIFF: i32 = 1;
 // a search that costs too much takes a diagonal with a long snake (`-H`
 // of GNU diff; xdiff always does). `too_expensive` is the cost after
 // which the search takes the best point that it has.
-pub struct Search { kind: i32, heuristic: boolean, too_expensive: i32 }
+pub struct Search { kind: i32, heuristic: bool, too_expensive: i32 }
 
 // The longest run of equal lines that is not a snake.
 const SNAKE_LIMIT: i32 = 20;
@@ -48,13 +48,13 @@ function bogosqrt(n_in: i32): i32 {
 
 // The search of GNU diff for `n` and `m` lines: `-d` gives `minimal`, and
 // `-H` gives `heuristic`.
-pub function gnu_search(n: i32, m: i32, minimal: boolean, heuristic: boolean): Search {
+pub function gnu_search(n: i32, m: i32, minimal: bool, heuristic: bool): Search {
   let t = bogosqrt(n + m + 3).max(4096);
   return Search { kind: GNU, heuristic: heuristic, too_expensive: if (minimal) { OFFSET_MAX } else { t } };
 }
 
 // The search of xdiff for `n` and `m` lines.
-pub function xdiff_search(n: i32, m: i32, minimal: boolean): Search {
+pub function xdiff_search(n: i32, m: i32, minimal: bool): Search {
   let t = bogosqrt(n + m + 3).max(256);
   return Search { kind: XDIFF, heuristic: true, too_expensive: if (minimal) { OFFSET_MAX } else { t } };
 }
@@ -64,7 +64,7 @@ pub function xdiff_search(n: i32, m: i32, minimal: boolean): Search {
 // split at `ps`.
 struct Space { fo: i32, bo: i32, ps: i32, s: Search }
 
-function part(own v: i32[], sp: Space, x: i32, y: i32, lo_min: boolean, hi_min: boolean): i32[] {
+function part(own v: i32[], sp: Space, x: i32, y: i32, lo_min: bool, hi_min: bool): i32[] {
   v = v.with(sp.ps, x);
   v = v.with(sp.ps + 1, y);
   v = v.with(sp.ps + 2, if (lo_min) { 1 } else { 0 });
@@ -80,7 +80,7 @@ function abs_i64(v: i64): i64 {
 // It follows the C line for line, so that the output stays that of GNU
 // diff and of git.
 // fern-lint: allow cyclomatic-complexity
-function diag(own v: i32[], sp: Space, xv: i32[], yv: i32[], xoff: i32, xlim: i32, yoff: i32, ylim: i32, find_minimal: boolean): i32[] {
+function diag(own v: i32[], sp: Space, xv: i32[], yv: i32[], xoff: i32, xlim: i32, yoff: i32, ylim: i32, find_minimal: bool): i32[] {
   let fo = sp.fo;
   let bo = sp.bo;
   let dmin = xoff - ylim;
@@ -193,7 +193,7 @@ function diag(own v: i32[], sp: Space, xv: i32[], yv: i32[], xoff: i32, xlim: i3
 // The worth of a diagonal that has made the progress `progress` and is
 // `dd` from the middle diagonal, and true when it is worth more than the
 // cost `c` allows.
-function worth(s: Search, progress: i64, dd: i64, c: i32): (i64, boolean) {
+function worth(s: Search, progress: i64, dd: i64, c: i32): (i64, bool) {
   if (s.kind == GNU) {
     return (progress, progress > 12i64 * (c as i64 + abs_i64(dd)));
   }
@@ -350,7 +350,7 @@ function mark_all(own flags: u8[], real: i32[], base: i32, from: i32, to: i32): 
 // class of each line. An empty position map uses sequence positions directly.
 // A stack holds the halves that wait, which gives the
 // marks of the recursion of GNU diff and xdiff.
-pub function compareseq(own flags: u8[], xv: i32[], xreal: i32[], yv: i32[], yreal: i32[], base0: i32, base1: i32, minimal: boolean, s: Search): u8[] {
+pub function compareseq(own flags: u8[], xv: i32[], xreal: i32[], yv: i32[], yreal: i32[], base0: i32, base1: i32, minimal: bool, s: Search): u8[] {
   let n = xv.len();
   let m = yv.len();
   let diags = n + m + 3;
@@ -417,7 +417,7 @@ pub function (l: Lines) count(): i32 {
   return l.starts.len() - 1;
 }
 
-function same_line(a: Lines, i: i32, b: Lines, j: i32): boolean {
+function same_line(a: Lines, i: i32, b: Lines, j: i32): bool {
   let s1 = a.starts[i];
   let n = a.starts[i + 1] - s1;
   let s2 = b.starts[j];
@@ -498,7 +498,7 @@ pub const HISTOGRAM: i32 = 2;
 
 // The options of a diff: the search, `--minimal`, and the indent
 // heuristic of the compaction.
-pub struct Options { algorithm: i32, minimal: boolean, indent_heuristic: boolean }
+pub struct Options { algorithm: i32, minimal: bool, indent_heuristic: bool }
 
 pub function defaults(): Options {
   return Options { algorithm: MYERS, minimal: false, indent_heuristic: true };
@@ -511,7 +511,7 @@ pub struct Change { i1: i32, i2: i32, del: i32, ins: i32 }
 // The state of a diff. `rchg` marks each changed line: the line `i` of
 // the old text at `rchg[1 + i]`, and the line `j` of the new text at
 // `rchg[n1 + 3 + j]`, with a 0 before and after the lines of each text.
-struct Env { a: Lines, b: Lines, ha: i32[], hb: i32[], n1: i32, n2: i32, rchg: u8[], count: i32, minimal: boolean, scratch1: i32[], scratch2: i32[] }
+struct Env { a: Lines, b: Lines, ha: i32[], hb: i32[], n1: i32, n2: i32, rchg: u8[], count: i32, minimal: bool, scratch1: i32[], scratch2: i32[] }
 
 function base0(e: Env): i32 {
   return 1;
@@ -531,7 +531,7 @@ const SIMSCAN_WINDOW: i32 = 100;
 // with no match: `xdl_clean_mmatch`.
 // It follows the C line for line, so that the output stays that of git.
 // fern-lint: allow cyclomatic-complexity
-function clean_mmatch(dis: u8[], i: i32, s_in: i32, e_in: i32): boolean {
+function clean_mmatch(dis: u8[], i: i32, s_in: i32, e_in: i32): bool {
   let s = if (i - s_in > SIMSCAN_WINDOW) { i - SIMSCAN_WINDOW } else { s_in };
   let e = if (e_in - i > SIMSCAN_WINDOW) { i + SIMSCAN_WINDOW } else { e_in };
   let rdis0 = 0;
@@ -633,7 +633,7 @@ function myers(own e: Env, lo1: i32, hi1: i32, lo2: i32, hi2: i32): Env {
 // trimmed, the lines with no match and the lines in a run of such lines
 // are changed, and the search finds the rest. `c1` and `c2` are zero
 // counts for each class, and they are zero again at the end.
-function myers_of(own r: u8[], own c1: i32[], own c2: i32[], x: Side, lo1: i32, hi1: i32, y: Side, lo2: i32, hi2: i32, minimal: boolean): (u8[], i32[], i32[]) {
+function myers_of(own r: u8[], own c1: i32[], own c2: i32[], x: Side, lo1: i32, hi1: i32, y: Side, lo2: i32, hi2: i32, minimal: bool): (u8[], i32[], i32[]) {
   let nrec1 = hi1 - lo1;
   let nrec2 = hi2 - lo2;
   for i in lo1..hi1 {
@@ -679,7 +679,7 @@ const NON_UNIQUE: i32 = -1;
 // The pairs of lines (entry1, entry2) of the classes that are once in
 // each part, in the order of their lines in the old part, and true when a
 // line of the old part has a match: `fill_hashmap`.
-function fill_hashmap(own e: Env, line1: i32, count1: i32, line2: i32, count2: i32): (Env, i32[], i32[], boolean) {
+function fill_hashmap(own e: Env, line1: i32, count1: i32, line2: i32, count2: i32): (Env, i32[], i32[], bool) {
   // The first line in the old part of each class (0 for none), and its
   // line in the new part: 0 for none and NON_UNIQUE for many. `order`
   // holds the classes in the order of their first line.
@@ -854,7 +854,7 @@ function scan_a(own e: Env, line1: i32, count1: i32): (Env, HistIndex) {
 // The best region of the search until now: (begin1, end1, begin2, end2)
 // in `lcs`, its count of repeats `cnt`, and true when a line of the new
 // part has a match in the old part.
-struct HistBest { lcs: i32[], cnt: i32, has_common: boolean }
+struct HistBest { lcs: i32[], cnt: i32, has_common: bool }
 
 // Grows each match of the line `b_ptr` of the new part to a region, and
 // keeps the region with the fewest repeats. It gives the line after the
@@ -1008,12 +1008,12 @@ const INDENT_HEURISTIC_MAX_SLIDING: i32 = 100;
 
 // `XDL_ISSPACE`: the `isspace` of git, which has no vertical tab and no
 // form feed.
-function is_space(c: u8): boolean {
+function is_space(c: u8): bool {
   return c == b' ' || c == b'\t' || c == b'\n' || c == b'\r';
 }
 
 // The `isalpha` of git: an ASCII letter.
-function is_alpha(c: u8): boolean {
+function is_alpha(c: u8): bool {
   return c >= b'a' && c <= b'z' || c >= b'A' && c <= b'Z';
 }
 
@@ -1040,7 +1040,7 @@ function get_indent(l: Lines, i: i32): i32 {
 
 // The lines around the split before a line: the indent of that line, and
 // the blank lines and the indent before it and after it.
-struct Measure { end_of_file: boolean, indent: i32, pre_blank: i32, pre_indent: i32, post_blank: i32, post_indent: i32 }
+struct Measure { end_of_file: bool, indent: i32, pre_blank: i32, pre_indent: i32, post_blank: i32, post_indent: i32 }
 
 // The measure of the split before line `split`: `measure_split`.
 function measure_split(l: Lines, split: i32): Measure {
@@ -1133,7 +1133,7 @@ function group_init(r: u8[], s: Side): Group {
   return Group { start: 0, end: end };
 }
 
-function group_next(r: u8[], s: Side, g: Group): (Group, boolean) {
+function group_next(r: u8[], s: Side, g: Group): (Group, bool) {
   if (g.end == s.n) {
     return (g, false);
   }
@@ -1145,7 +1145,7 @@ function group_next(r: u8[], s: Side, g: Group): (Group, boolean) {
   return (Group { start: start, end: end }, true);
 }
 
-function group_previous(r: u8[], s: Side, g: Group): (Group, boolean) {
+function group_previous(r: u8[], s: Side, g: Group): (Group, bool) {
   if (g.start == 0) {
     return (g, false);
   }
@@ -1157,7 +1157,7 @@ function group_previous(r: u8[], s: Side, g: Group): (Group, boolean) {
   return (Group { start: start, end: end }, true);
 }
 
-function slide_down(own r: u8[], s: Side, g: Group): (u8[], Group, boolean) {
+function slide_down(own r: u8[], s: Side, g: Group): (u8[], Group, bool) {
   if (g.end < s.n && s.h[g.start] == s.h[g.end]) {
     r = r.with(s.base + g.start, 0 as u8);
     r = r.with(s.base + g.end, 1 as u8);
@@ -1170,7 +1170,7 @@ function slide_down(own r: u8[], s: Side, g: Group): (u8[], Group, boolean) {
   return (r, g, false);
 }
 
-function slide_up(own r: u8[], s: Side, g: Group): (u8[], Group, boolean) {
+function slide_up(own r: u8[], s: Side, g: Group): (u8[], Group, bool) {
   if (g.start > 0 && s.h[g.start - 1] == s.h[g.end - 1]) {
     r = r.with(s.base + g.start - 1, 1 as u8);
     r = r.with(s.base + g.end - 1, 0 as u8);
@@ -1190,7 +1190,7 @@ function slide_up(own r: u8[], s: Side, g: Group): (u8[], Group, boolean) {
 // `xs` to `os`.
 // It follows the C line for line, so that the output stays that of git.
 // fern-lint: allow cyclomatic-complexity
-function compact(own e: Env, l: Lines, xs: Side, os: Side, indent: boolean, rediff: boolean): Env {
+function compact(own e: Env, l: Lines, xs: Side, os: Side, indent: bool, rediff: bool): Env {
   let r = e.rchg;
   let c1 = e.scratch1;
   let c2 = e.scratch2;
@@ -1385,7 +1385,7 @@ pub function common_tail(a: u8[], b: u8[]): i32 {
 // with its line end, and gives the range of the name in those bytes, or
 // (-1, -1) for a line that is not a function line. None is the rule of
 // `def_ff`.
-pub struct Emit { context: i32, interhunk: i32, funcnames: boolean, find_func: Option[(u8[], i32, i32) => (i32, i32)] }
+pub struct Emit { context: i32, interhunk: i32, funcnames: bool, find_func: Option[(u8[], i32, i32) => (i32, i32)] }
 
 // The last change of the hunk that starts at change `k`: `xdl_get_hunk`.
 function hunk_end(script: Change[], k: i32, em: Emit): i32 {
@@ -1596,7 +1596,7 @@ function add_region(own c: Region[], r: Region): Region[] {
   return c.append(r);
 }
 
-function same_lines(a: Lines, i: i32, b: Lines, j: i32, count: i32): boolean {
+function same_lines(a: Lines, i: i32, b: Lines, j: i32, count: i32): bool {
   for k in 0..count {
     if (!same_line(a, i + k, b, j + k)) {
       return false;
@@ -1643,7 +1643,7 @@ function conflict_region(x: Change, y: Change): Region {
 
 // Reports whether the two sides make the same change. MERGE_MINIMAL does
 // not compare them.
-function same_change(x: Change, y: Change, ours: Lines, theirs: Lines, level: i32): boolean {
+function same_change(x: Change, y: Change, ours: Lines, theirs: Lines, level: i32): bool {
   return level != MERGE_MINIMAL && x.i1 == y.i1 && x.del == y.del && x.ins == y.ins && same_lines(ours, x.i2, theirs, y.i2, x.ins);
 }
 
@@ -1710,7 +1710,7 @@ function refine_conflicts(c: Region[], ours: Lines, theirs: Lines, o: Options): 
   return out;
 }
 
-function has_alnum(l: Lines, begin: i32, end: i32): boolean {
+function has_alnum(l: Lines, begin: i32, end: i32): bool {
   for k in l.starts[begin]..l.starts[end] {
     let ch = l.data[k];
     if (ch >= b'0' && ch <= b'9' || ch >= b'A' && ch <= b'Z' || ch >= b'a' && ch <= b'z') {
@@ -1723,7 +1723,7 @@ function has_alnum(l: Lines, begin: i32, end: i32): boolean {
 // Joins two conflicts with 3 lines or fewer between them
 // (`xdl_simplify_non_conflicts`). With `no_alnum`, it also joins two
 // conflicts with no letter and no digit between them.
-function join_conflicts(c: Region[], ours: Lines, no_alnum: boolean): Region[] {
+function join_conflicts(c: Region[], ours: Lines, no_alnum: bool): Region[] {
   let out: Region[] = [];
   for next in c {
     let n = out.len();
@@ -1791,7 +1791,7 @@ function eol_crlf(l: Lines, i: i32): i32 {
 
 // Reports whether the markers of the region end with CR LF: the line end
 // of the line before each side, then that of the first line of the base.
-function cr_needed(base: Lines, ours: Lines, theirs: Lines, m: Region): boolean {
+function cr_needed(base: Lines, ours: Lines, theirs: Lines, m: Region): bool {
   let cr = eol_crlf(ours, (m.i1 - 1).max(0));
   if (cr != 0) {
     cr = eol_crlf(theirs, (m.i2 - 1).max(0));
@@ -1802,7 +1802,7 @@ function cr_needed(base: Lines, ours: Lines, theirs: Lines, m: Region): boolean 
   return cr > 0;
 }
 
-function put_eol(out: usize, cr: boolean): void {
+function put_eol(out: usize, cr: bool): void {
   if (cr) {
     buf_push_byte(out, b'\r' as i32);
   }
@@ -1811,7 +1811,7 @@ function put_eol(out: usize, cr: boolean): void {
 
 // Writes `count` lines from line `i`. With `add_nl`, a last line with no
 // line end gets one.
-function put_lines(out: usize, l: Lines, i: i32, count: i32, cr: boolean, add_nl: boolean): void {
+function put_lines(out: usize, l: Lines, i: i32, count: i32, cr: bool, add_nl: bool): void {
   if (count < 1) {
     return;
   }
@@ -1822,7 +1822,7 @@ function put_lines(out: usize, l: Lines, i: i32, count: i32, cr: boolean, add_nl
   }
 }
 
-function put_marker(out: usize, ch: u8, size: i32, name: string, cr: boolean): void {
+function put_marker(out: usize, ch: u8, size: i32, name: string, cr: bool): void {
   for k in 0..size {
     buf_push_byte(out, ch as i32);
   }
@@ -1833,7 +1833,7 @@ function put_marker(out: usize, ch: u8, size: i32, name: string, cr: boolean): v
   put_eol(out, cr);
 }
 
-function put_conflict(out: usize, base: Lines, ours: Lines, theirs: Lines, m: Region, o: Merge, cr: boolean): void {
+function put_conflict(out: usize, base: Lines, ours: Lines, theirs: Lines, m: Region, o: Merge, cr: bool): void {
   let size = if (o.marker_size > 0) { o.marker_size } else { 7 };
   put_marker(out, b'<', size, o.ours, cr);
   put_lines(out, ours, m.i1, m.chg1, cr, true);

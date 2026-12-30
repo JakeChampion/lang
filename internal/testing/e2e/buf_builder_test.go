@@ -344,7 +344,7 @@ function check(b: usize, bs: u8[], lo: i32, hi: i32, r: u8[]): i32 {
     if (got != buf_take(b)) { return 2; }
     return 0;
 }
-function text(alphabet: string, dirty: boolean): u8[] {
+function text(alphabet: string, dirty: bool): u8[] {
     let a: u8[] = alphabet.bytes();
     let out: u8[] = [];
     let k: i32 = 0;

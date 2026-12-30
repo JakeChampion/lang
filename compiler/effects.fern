@@ -14,8 +14,8 @@ struct Graph {
   edges: i32[],
   builtin_at: i32[],
   builtins: string[],
-  indirect: boolean[],
-  escaping: boolean[],
+  indirect: bool[],
+  escaping: bool[],
   esc_builtins: string[],
 }
 
@@ -26,7 +26,7 @@ struct Scan {
   applied_pos: i32[],
   edges: i32[],
   builtins: string[],
-  indirect: boolean,
+  indirect: bool,
   escaping: i32[],
   esc_builtins: string[],
 }
@@ -242,7 +242,7 @@ function add_scan(g: Graph, k: i32, s: Scan): Graph {
 function build(mod: parser.Module, tagged: string[]): Graph {
   let ctx = context(mod, tagged);
   let g = Graph { funcs: mod.funcs, edge_at: [], edges: [], builtin_at: [], builtins: [], indirect: [], escaping: [], esc_builtins: [] };
-  let esc: boolean[] = [];
+  let esc: bool[] = [];
   let escaping: i32[] = [];
   for k in 0..mod.funcs.len() {
     let s = scan(ctx, mod.funcs, mod.funcs[k]);
@@ -299,7 +299,7 @@ function label_names(v: Vocab, row: i64): string[] {
   return out;
 }
 
-function solve(g: Graph, v: Vocab, use_indirect: boolean): (i64[], i64) {
+function solve(g: Graph, v: Vocab, use_indirect: bool): (i64[], i64) {
   let n = g.funcs.len();
   let direct: i64[] = [];
   for k in 0..n {
@@ -537,7 +537,7 @@ function display(fd: ast.FuncDecl): string {
   return fd.name;
 }
 
-function direct_origin(g: Graph, v: Vocab, k: i32): boolean {
+function direct_origin(g: Graph, v: Vocab, k: i32): bool {
   let b = g.builtin_at[k];
   while (b < g.builtin_at[k + 1]) {
     if (bit_of(v, g.builtins[b]) != 0i64) {

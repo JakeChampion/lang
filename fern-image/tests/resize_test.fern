@@ -13,7 +13,7 @@ function solid(width: i32, height: i32): Result[pixels.Image, pixels.ImageError]
   return Ok(image);
 }
 
-function same_color(width: i32, height: i32, out_width: i32, out_height: i32, filter: resize.Filter): boolean {
+function same_color(width: i32, height: i32, out_width: i32, out_height: i32, filter: resize.Filter): bool {
   let Ok(source) = solid(width, height) else {
     return false;
   };
@@ -287,7 +287,7 @@ function reference(source: pixels.Image, x: i32, y: i32, width: i32, height: i32
   );
 }
 
-function bilinear_matches(format: pixels.Format, width: i32, height: i32, out_width: i32, out_height: i32): boolean {
+function bilinear_matches(format: pixels.Format, width: i32, height: i32, out_width: i32, out_height: i32): bool {
   let Ok(source) = varied(width, height, format) else {
     return false;
   };

@@ -78,9 +78,9 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<22 function __place(j: Jar, u: url.Url, p: __Parsed, now: time.Timestamp): Result[Cookie, Ignored]>>
 
-<<23 pub function domain_matches(host: string, domain: string): boolean>>
+<<23 pub function domain_matches(host: string, domain: string): bool>>
 
-<<24 function __is_ip(host: string): boolean>>
+<<24 function __is_ip(host: string): bool>>
 ```
 
 ### `module introduction`
@@ -117,7 +117,7 @@ import "std/option";
 <<3 pub enum SameSite>>=
 pub enum SameSite { Unset, Strict, Lax, CrossSite }
 
-pub struct SetCookie { name: string, value: string, path: string, domain: string, max_age: Option[time.Duration], expires: Option[time.Timestamp], secure: boolean, http_only: boolean, same_site: SameSite, partitioned: boolean }
+pub struct SetCookie { name: string, value: string, path: string, domain: string, max_age: Option[time.Duration], expires: Option[time.Timestamp], secure: bool, http_only: bool, same_site: SameSite, partitioned: bool }
 
 // 400 days, the longest lifetime a browser keeps.
 pub const MAX_AGE_CAP: time.Duration = time.Duration { sec: 34560000, nsec: 0 };
@@ -275,7 +275,7 @@ function __same_site(s: SameSite): string {
   }
 }
 
-function __pair_ok(c: SetCookie): Result[boolean, CookieError] {
+function __pair_ok(c: SetCookie): Result[bool, CookieError] {
   if (c.name.len() == 0 || !__is_token(c.name)) {
     return Err(BadName(c.name));
   }
@@ -288,7 +288,7 @@ function __pair_ok(c: SetCookie): Result[boolean, CookieError] {
   return Ok(true);
 }
 
-function __attributes_ok(c: SetCookie): Result[boolean, CookieError] {
+function __attributes_ok(c: SetCookie): Result[bool, CookieError] {
   if (!__is_attribute_value(c.path)) {
     return Err(BadAttribute("Path"));
   }
@@ -309,7 +309,7 @@ function __attributes_ok(c: SetCookie): Result[boolean, CookieError] {
   return Ok(true);
 }
 
-function __prefix_ok(c: SetCookie): Result[boolean, CookieError] {
+function __prefix_ok(c: SetCookie): Result[bool, CookieError] {
   if (c.name.starts_with("__Host-") && (!c.secure || c.path != "/" || c.domain.len() > 0)) {
     return Err(Prefix(c.name));
   }
@@ -319,7 +319,7 @@ function __prefix_ok(c: SetCookie): Result[boolean, CookieError] {
   return Ok(true);
 }
 
-function __is_token(s: string): boolean {
+function __is_token(s: string): bool {
   let i = 0;
   while (i < s.len()) {
     if (!__is_tchar(s[i] as i32)) {
@@ -330,7 +330,7 @@ function __is_token(s: string): boolean {
   return true;
 }
 
-function __is_tchar(b: i32): boolean {
+function __is_tchar(b: i32): bool {
   if (b < 33 || b > 126) {
     return false;
   }
@@ -339,7 +339,7 @@ function __is_tchar(b: i32): boolean {
   }
 }
 
-function __is_cookie_value(v: string): boolean {
+function __is_cookie_value(v: string): bool {
   let s = v;
   if (s.len() >= 2 && s.starts_with("\"") && s.ends_with("\"")) {
     s = s.slice_snap(1, s.len() - 1);
@@ -354,11 +354,11 @@ function __is_cookie_value(v: string): boolean {
   return true;
 }
 
-function __is_cookie_octet(b: i32): boolean {
+function __is_cookie_octet(b: i32): bool {
   return b == 33 || b >= 35 && b <= 43 || b >= 45 && b <= 58 || b >= 60 && b <= 91 || b >= 93 && b <= 126;
 }
 
-function __is_attribute_value(v: string): boolean {
+function __is_attribute_value(v: string): bool {
   if (v.len() > ATTRIBUTE_CAP) {
     return false;
   }
@@ -403,7 +403,7 @@ pub function (r: HttpRequest) cookie(name: string): Option[string] {
 ```fern
 <<13 pub struct Cookie>>=
 // `expires` is None for a session cookie.
-pub struct Cookie { name: string, value: string, domain: string, path: string, host_only: boolean, secure: boolean, http_only: boolean, partitioned: boolean, expires: Option[time.Timestamp], created: time.Timestamp, accessed: time.Timestamp }
+pub struct Cookie { name: string, value: string, domain: string, path: string, host_only: bool, secure: bool, http_only: bool, partitioned: bool, expires: Option[time.Timestamp], created: time.Timestamp, accessed: time.Timestamp }
 
 pub enum Ignored { NotACookie, ForeignDomain, PublicSuffixDomain, InsecureOrigin, SecureKept, PrefixBroken, UnsecuredPartition }
 ```
@@ -443,7 +443,7 @@ pub function (i: Ignored) message(): string {
 
 ```fern
 <<15 pub struct Jar>>=
-pub struct Jar { rows: Cell[string], suffix: (string) => boolean, per_domain: i32, total: i32 }
+pub struct Jar { rows: Cell[string], suffix: (string) => bool, per_domain: i32, total: i32 }
 ```
 
 ### `16 pub function jar(): Jar`
@@ -451,10 +451,10 @@ pub struct Jar { rows: Cell[string], suffix: (string) => boolean, per_domain: i3
 ```fern
 <<16 pub function jar(): Jar>>=
 pub function jar(): Jar {
-  return jar_with((host: string): boolean => publicsuffix.is_public_suffix(host), 50, 3000);
+  return jar_with((host: string): bool => publicsuffix.is_public_suffix(host), 50, 3000);
 }
 
-pub function jar_with(suffix: (string) => boolean, per_domain: i32, total: i32): Jar {
+pub function jar_with(suffix: (string) => bool, per_domain: i32, total: i32): Jar {
   return Jar { rows: cell_new(""), suffix: suffix, per_domain: per_domain, total: total };
 }
 
@@ -531,7 +531,7 @@ pub function (j: Jar) all(now: time.Timestamp): Cookie[] {
   return out;
 }
 
-function __alive(c: Cookie, at: time.Timestamp): boolean {
+function __alive(c: Cookie, at: time.Timestamp): bool {
   match (c.expires) {
     Some(e) => {
       return e.cmp(at) > 0;
@@ -551,7 +551,7 @@ pub function (j: Jar) clear(): void {
 
 ```fern
 <<17 struct __Parsed>>=
-struct __Parsed { name: string, value: string, domain: string, path: string, has_path: boolean, secure: boolean, http_only: boolean, partitioned: boolean, expires: i64, max_age_set: boolean }
+struct __Parsed { name: string, value: string, domain: string, path: string, has_path: bool, secure: bool, http_only: bool, partitioned: bool, expires: i64, max_age_set: bool }
 ```
 
 ### `18 function __url(request_url: string): Result[url.Url, Ignored]`
@@ -596,7 +596,7 @@ function __parse(s: string, now: i64): Result[__Parsed, Ignored] {
   return Ok(p);
 }
 
-function __has_ctl(s: string): boolean {
+function __has_ctl(s: string): bool {
   let i = 0;
   while (i < s.len()) {
     let b = s[i] as i32;
@@ -757,7 +757,7 @@ function __year_of(year: i32): i32 {
   return year;
 }
 
-function __date_in_range(found: i32[], year: i32): boolean {
+function __date_in_range(found: i32[], year: i32): bool {
   if (found[0] < 0 || found[3] < 0 || found[4] < 0 || found[5] < 0 || year < 1601) {
     return false;
   }
@@ -785,7 +785,7 @@ function __date_tokens(s: string): string[] {
   return out;
 }
 
-function __is_date_delimiter(b: i32): boolean {
+function __is_date_delimiter(b: i32): bool {
   return b == 9 || b >= 32 && b <= 47 || b >= 59 && b <= 64 || b >= 91 && b <= 96 || b >= 123 && b <= 126;
 }
 
@@ -829,7 +829,7 @@ function __time_of(token: string): Option[(i32, i32, i32)] {
   return Some((h, m, s));
 }
 
-function __two_digits(s: string, whole: boolean): i32 {
+function __two_digits(s: string, whole: bool): i32 {
   let n = __leading_digits(s);
   if (n < 1 || n > 2 || whole && n != s.len()) {
     return -1;
@@ -905,7 +905,7 @@ function __expiry(ms: i64): Option[time.Timestamp] {
   return Some(time.timestamp_from_unix_millis(ms));
 }
 
-function __secure_shadowed(all: Cookie[], c: Cookie): boolean {
+function __secure_shadowed(all: Cookie[], c: Cookie): bool {
   for old in all {
     if (old.secure && old.name == c.name && (domain_matches(c.domain, old.domain) || domain_matches(old.domain, c.domain)) && path_matches(c.path, old.path)) {
       return true;
@@ -914,7 +914,7 @@ function __secure_shadowed(all: Cookie[], c: Cookie): boolean {
   return false;
 }
 
-function __prefixes_ok(c: Cookie, has_path: boolean): Result[boolean, Ignored] {
+function __prefixes_ok(c: Cookie, has_path: bool): Result[bool, Ignored] {
   let name = c.name.to_lower();
   if (name.starts_with("__secure-") && !c.secure) {
     return Err(PrefixBroken);
@@ -980,7 +980,7 @@ function __without_oldest(all: Cookie[], domain: string): Cookie[] {
   return all.slice(0, pick).concat(all.slice(pick + 1, all.len()));
 }
 
-function __reaches(c: Cookie, host: string, path: string, secure: boolean): boolean {
+function __reaches(c: Cookie, host: string, path: string, secure: bool): bool {
   if (c.host_only && host != c.domain) {
     return false;
   }
@@ -1013,11 +1013,11 @@ function __pairs(picked: Cookie[]): string {
 }
 ```
 
-### `23 pub function domain_matches(host: string, domain: string): boolean`
+### `23 pub function domain_matches(host: string, domain: string): bool`
 
 ```fern
-<<23 pub function domain_matches(host: string, domain: string): boolean>>=
-pub function domain_matches(host: string, domain: string): boolean {
+<<23 pub function domain_matches(host: string, domain: string): bool>>=
+pub function domain_matches(host: string, domain: string): bool {
   let h = host.to_lower();
   let d = domain.to_lower();
   if (h == d) {
@@ -1026,7 +1026,7 @@ pub function domain_matches(host: string, domain: string): boolean {
   return h.ends_with("." + d) && !__is_ip(h);
 }
 
-pub function path_matches(request_path: string, cookie_path: string): boolean {
+pub function path_matches(request_path: string, cookie_path: string): bool {
   if (request_path == cookie_path) {
     return true;
   }
@@ -1037,11 +1037,11 @@ pub function path_matches(request_path: string, cookie_path: string): boolean {
 }
 ```
 
-### `24 function __is_ip(host: string): boolean`
+### `24 function __is_ip(host: string): bool`
 
 ```fern
-<<24 function __is_ip(host: string): boolean>>=
-function __is_ip(host: string): boolean {
+<<24 function __is_ip(host: string): bool>>=
+function __is_ip(host: string): bool {
   if (host.contains(":")) {
     return true;
   }

@@ -9,7 +9,7 @@ import (
 const darwinSyscallRemapSource = `import "./asm_arm64_ir";
 import "./util";
 
-function has(s: string, sub: string): boolean {
+function has(s: string, sub: string): bool {
     return util.index_of_sub(s, sub) >= 0;
 }
 

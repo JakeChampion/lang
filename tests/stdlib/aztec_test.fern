@@ -11,7 +11,7 @@ import "std/test";
 // data in hexadecimal.
 // `exact` is true when the reference has the codes with the fewest bits,
 // thus `encode` gives the same symbol.
-struct Vector { name: string, size: i32, modules: string, data: string, exact: boolean }
+struct Vector { name: string, size: i32, modules: string, data: string, exact: bool }
 
 function vectors(): Vector[] {
   return [
@@ -34,15 +34,15 @@ function nibble(c: u8): i32 {
 }
 
 // The modules of a vector: the last bits of the number.
-function modules_of(v: Vector): boolean[] {
+function modules_of(v: Vector): bool[] {
   let h = v.modules.as_bytes();
-  let all: boolean[] = [];
+  let all: bool[] = [];
   for i in 0..h.len() {
     for b in 0..4 {
       all = all.append((nibble(h[i]) >> 3 - b & 1) == 1);
     }
   }
-  let out: boolean[] = [];
+  let out: bool[] = [];
   for i in all.len() - v.size * v.size..all.len() {
     out = out.append(all[i]);
   }
@@ -51,8 +51,8 @@ function modules_of(v: Vector): boolean[] {
 
 // The bits of a text of the characters 0 and 1. The spaces divide the
 // codes for the reader.
-function bits(text: string): boolean[] {
-  let out: boolean[] = [];
+function bits(text: string): bool[] {
+  let out: bool[] = [];
   for c in text.as_bytes() {
     if (c != 32u8) {
       out = out.append(c == 49u8);
@@ -160,7 +160,7 @@ function with_shape(shape: aztec.Shape): aztec.Options {
 // The number of the upper letters that the symbol holds with the usual
 // error correction, less the letters of two codewords. The numbers of the
 // modules and of the bits of a codeword are those of the standard.
-function room(compact: boolean, layers: i32): i32 {
+function room(compact: bool, layers: i32): i32 {
   let space = ((if (compact) { 88 } else { 112 }) + 16 * layers) * layers;
   let w = if (layers <= 2) { 6 } else if (layers <= 8) { 8 } else if (layers <= 22) { 10 } else { 12 };
   let total = space / w;
@@ -170,7 +170,7 @@ function room(compact: boolean, layers: i32): i32 {
 
 // What is incorrect in the symbol of `layers` layers for the most upper
 // letters that it holds, or an empty text.
-function fault(compact: boolean, layers: i32): string {
+function fault(compact: bool, layers: i32): string {
   let data = letters(room(compact, layers));
   let o = with_shape(if (compact) { aztec.Shape.Compact } else { aztec.Shape.Full });
   let made = symbol_of(data, o);
@@ -272,7 +272,7 @@ function test_checks(): test.TestOutcome {
 
 // `count` data bits of alternate values. No codeword of them has all its
 // bits equal.
-function alternate(count: i32): boolean[] {
+function alternate(count: i32): bool[] {
   let out = __alloc_bool(count);
   for i in 0..count {
     out = out.with(i, i % 2 == 1);
@@ -449,7 +449,7 @@ function test_long_binary_shifts(): test.TestOutcome {
   let got: string[] = [];
   for data in texts {
     let read = aztec.encode_with(data, aztec.Options { shape: aztec.Shape.Any, checks: 0, reader_init: false }).and_then((c: aztec.Code): Result[aztec.Reading, aztec.AztecError] => c.read());
-    let same = read.map((r: aztec.Reading): boolean => r.bytes() == data).unwrap_or(false);
+    let same = read.map((r: aztec.Reading): bool => r.bytes() == data).unwrap_or(false);
     got = got.append(aztec.data_bits(data).len().to_string() + " " + same.to_string());
   }
   return all_of(got, ["666 true", "16666 true", "16786 true"]);
@@ -472,7 +472,7 @@ function test_latches(): test.TestOutcome {
 }
 
 // True when `b` is one of the bytes of `set`.
-function one_of(b: u8, set: string): boolean {
+function one_of(b: u8, set: string): bool {
   for c in set.as_bytes() {
     if (c == b) {
       return true;
@@ -717,7 +717,7 @@ function test_structured_append(): test.TestOutcome {
 }
 
 // `c` with each module of `at` changed. A module is its column and its row.
-function changed(c: aztec.Code, at: [(i32, i32)]): boolean[] {
+function changed(c: aztec.Code, at: [(i32, i32)]): bool[] {
   let m = c.modules;
   for (x, y) in at {
     m = m.with(y * c.size + x, !m[y * c.size + x]);
@@ -829,7 +829,7 @@ function test_reader_init(): test.TestOutcome {
 
 // The modules in the middle of a symbol: 11 by 11 modules of a compact
 // symbol, or 15 by 15 modules of a full symbol.
-function core_of(size: i32, compact: boolean, modules: [boolean]): boolean[] {
+function core_of(size: i32, compact: bool, modules: [bool]): bool[] {
   let side = if (compact) { 11 } else { 15 };
   let first = (size - side) / 2;
   let out = __alloc_bool(side * side);
@@ -847,7 +847,7 @@ function count_of(got: Option[i32]): string {
 
 // The number of layers that `layers` reads from the middle of the symbol
 // with `count` layers.
-function layers_of(compact: boolean, count: i32): string {
+function layers_of(compact: bool, count: i32): string {
   let shape = if (compact) { aztec.Shape.Compact } else { aztec.Shape.Full };
   let Ok(c) = aztec.encode_with(letters(room(compact, count)), with_shape(shape)) else {
     return "no symbol";
@@ -880,7 +880,7 @@ function test_bad_size(): test.TestOutcome {
   let Ok(c) = aztec.encode("Fern".as_bytes()) else {
     return test.fail("no symbol");
   };
-  let none: boolean[] = [];
+  let none: bool[] = [];
   let got = [
     shown(aztec.decode(16, __alloc_bool(256))),
     shown(aztec.decode(11, __alloc_bool(121))),

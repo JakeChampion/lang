@@ -113,7 +113,7 @@ pub function (s: Store) int(key: string, fallback: i64): i64 {
   };
 }
 
-pub function (s: Store) flag(key: string, fallback: boolean): boolean {
+pub function (s: Store) flag(key: string, fallback: bool): bool {
   return match (s.values.get(key)) {
     Some("true") => true,
     Some("false") => false,
@@ -121,7 +121,7 @@ pub function (s: Store) flag(key: string, fallback: boolean): boolean {
   };
 }
 
-pub function (s: Store) has(key: string): boolean {
+pub function (s: Store) has(key: string): bool {
   return s.values.contains(key);
 }
 
@@ -138,7 +138,7 @@ pub function (s: Store) set_int(key: string, value: i64): Store {
   return s.set(key, value.to_string());
 }
 
-pub function (s: Store) set_flag(key: string, value: boolean): Store {
+pub function (s: Store) set_flag(key: string, value: bool): Store {
   return s.set(key, if (value) { "true" } else { "false" });
 }
 

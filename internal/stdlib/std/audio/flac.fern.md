@@ -38,11 +38,11 @@ import "std/u32";
 
 pub struct Header { format: pcm.Format, frames: u64, min_block: i32, max_block: i32, data_offset: i32, md5: u8[] }
 
-pub struct Frame { format: pcm.Format, frames: i32, bytes_read: i32, number: u64, variable: boolean, samples: i32[] }
+pub struct Frame { format: pcm.Format, frames: i32, bytes_read: i32, number: u64, variable: bool, samples: i32[] }
 
-struct Bits { at: i32, bit: i32, bad: boolean }
+struct Bits { at: i32, bit: i32, bad: bool }
 
-struct FrameHeader { bits: Bits, frames: i32, assignment: i32, number: u64, variable: boolean }
+struct FrameHeader { bits: Bits, frames: i32, assignment: i32, number: u64, variable: bool }
 
 // The subframes of one frame, channel `c` at `c * frames`, and the predictor coefficients.
 pub opaque struct Workspace { samples: i64[], coeff: i64[] }
@@ -172,7 +172,7 @@ function unary(input: [u8], own b: Bits, max: u64): (Bits, u64) {
 
 // fern-lint: allow cyclomatic-complexity
 // One arm per length of the UTF-8 coded frame number.
-function number(input: [u8], own b: Bits, variable: boolean): Result[(Bits, u64), pcm.AudioError] {
+function number(input: [u8], own b: Bits, variable: bool): Result[(Bits, u64), pcm.AudioError] {
   let (next, first) = read(input, b, 8);
   b = next;
   if (first < 128u64) {
@@ -271,7 +271,7 @@ function header(input: [u8], at: i32, stream: Header, limits: pcm.Limits): Resul
   return Ok(FrameHeader { bits: Bits { at: b.at + 1, bit: 0, bad: false }, frames: frames, assignment: assignment, number: num, variable: variable });
 }
 
-function fits(value: i64, bits: i32): boolean {
+function fits(value: i64, bits: i32): bool {
   let bound = 1i64 << (bits - 1) as i64;
   return value >= -bound && value < bound;
 }

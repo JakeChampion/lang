@@ -93,7 +93,7 @@ func TestSelfHostExternBoolRecordFieldCustomProvider(t *testing.T) {
 	driverBin := buildSelfHostBin(t, gcc, dir, "drivers/wasm_runio_run.fern", "wasm_runio_run")
 
 	const want = "flag-ok"
-	prog := `struct Flag { on: boolean, n: i32 }
+	prog := `struct Flag { on: bool, n: i32 }
 @import("local:test/sink@0.1.0", "mk")
 function mk(n: i32): Flag;
 @import("local:test/sink@0.1.0", "rd")

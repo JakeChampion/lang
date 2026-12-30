@@ -101,7 +101,7 @@ function main(): i32 {
     if (b != "xy") { return 2; }
     return 5;
 }`, 5},
-		{"mixed_return_disqualifies", `function half(a: string, c: boolean): string {
+		{"mixed_return_disqualifies", `function half(a: string, c: bool): string {
     if (c) { return a; }
     return a + "!";
 }

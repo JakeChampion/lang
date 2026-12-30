@@ -22,7 +22,7 @@ function v6_group(): net.IpAddr {
   return net.ipv6_parse("ff02::fb").unwrap_or(net.V4([0u8, 0u8, 0u8, 0u8]));
 }
 
-function wildcard(v6: boolean): net.IpAddr {
+function wildcard(v6: bool): net.IpAddr {
   if (v6) {
     return net.ipv6_parse("::").unwrap_or(net.V4([0u8, 0u8, 0u8, 0u8]));
   }
@@ -94,7 +94,7 @@ function received(rx: Socket): i32 {
 }
 
 // No datagram is waiting after a short pause.
-function silent(rx: Socket): boolean {
+function silent(rx: Socket): bool {
   clock.sleep_millis(100i64);
   let buf: u8[] = [0u8, 0u8, 0u8, 0u8];
   match (net.recv(rx, buf)) {

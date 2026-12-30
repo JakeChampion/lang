@@ -5,7 +5,7 @@ import "std/test";
 import "aac_kernel_check" as ref;
 import "vorbis_kernel_vectors";
 
-function compare(actual: [f32], count: i32, bytes: [u8], at: i32): boolean {
+function compare(actual: [f32], count: i32, bytes: [u8], at: i32): bool {
   for i in 0..count {
     let expected = f32_from_bits(ref.word(bytes, at + 4 * i));
     let difference = actual[i] - expected;

@@ -103,7 +103,7 @@ const WIDGET_PREVIOUS: string = "dev.fern.tune.widget.PREVIOUS";
 // What the widget shows while the player runs: the item 0 is the track
 // and opens the app, and the items 1 to 3 are the buttons. The middle
 // button plays or stops.
-function widget_look(title: string, playing: boolean): widget.Look {
+function widget_look(title: string, playing: bool): widget.Look {
   if (playing) {
     return widget.Look { texts: [(0, title), (2, "Pause")], actions: [(1, WIDGET_PREVIOUS), (2, WIDGET_PAUSE), (3, WIDGET_NEXT)], opens: [0], starts: [] };
   }
@@ -258,7 +258,7 @@ function names(dir: string): string[] {
   return read_dir(dir).unwrap_or([]);
 }
 
-function is_dir(path: string): boolean {
+function is_dir(path: string): bool {
   match (stat(path)) {
     Ok(s) => {
       return s.is_dir;
@@ -274,7 +274,7 @@ function device(ctx: usize, dir: string, roots: string[], media: Media): player.
     grant: (): void => grant(ctx),
     roots: roots,
     names: (at: string): string[] => names(at),
-    is_dir: (path: string): boolean => is_dir(path),
+    is_dir: (path: string): bool => is_dir(path),
     demo: (): string[] => demo(dir),
     now: (): i64 => clock.monotonic_nanos(),
     dirs: (at: string): string[] => dirs(at),
@@ -284,11 +284,11 @@ function device(ctx: usize, dir: string, roots: string[], media: Media): player.
     keep_lists: (text: string): void => { let saved = write_file(dir + "/../playlists.txt", text); },
     keep_prefs: (text: string): void => { let saved = write_file(dir + "/../settings.txt", text); },
     keep_place: (text: string): void => { let saved = write_file(dir + "/../place.txt", text); },
-    write_bytes: (path: string, bytes: u8[]): boolean => write_file_bytes(path, bytes).is_ok() || store.write(android.env(ctx), android.activity_object(ctx), path, bytes),
-    ask_write: (path: string): boolean => store.ask_write(ctx, path),
+    write_bytes: (path: string, bytes: u8[]): bool => write_file_bytes(path, bytes).is_ok() || store.write(android.env(ctx), android.activity_object(ctx), path, bytes),
+    ask_write: (path: string): bool => store.ask_write(ctx, path),
     to_back: (): void => android.to_background(ctx),
     asked: (): tune.Msg[] => of_action(intents.take_action(ctx), clock.monotonic_nanos()),
-    write_text: (path: string, text: string): boolean => write_file(path, text).is_ok(),
+    write_text: (path: string, text: string): bool => write_file(path, text).is_ok(),
     kept: (name: string): u8[] => read(dir + "/../covers/" + name),
     put: (name: string, bytes: u8[]): void => { let kept = write_file_bytes(dir + "/../covers/" + name, bytes); },
     show: (now: tune.Now): void => show(ctx, media, now),

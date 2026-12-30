@@ -78,7 +78,7 @@ type hintTextCase struct {
 }
 
 var hintTextCases = []hintTextCase{
-	{name: "E009 ordering operands", src: `function main(): i32 { let x: i32 = 1 < true; return 0; }`, code: "E009", spelling: `requires matching numeric or string operands, got i32 and boolean`},
+	{name: "E009 ordering operands", src: `function main(): i32 { let x: i32 = 1 < true; return 0; }`, code: "E009", spelling: `requires matching numeric or string operands, got i32 and bool`},
 	{name: "E043 matching IoError receiver", src: `function probe(x: Option[IoError]): void { x.failure(); } function main(): i32 { return 0; }`, code: "E043", spelling: `no stdlib module declares one`},
 	{name: "E043 matching nested Option receiver", src: `function probe(x: Option[Option[i32]]): void { x.flatten(); } function main(): i32 { return 0; }`, code: "E043", spelling: `import "std/option"`},
 	{name: "E043 matching Option Result receiver", src: `function probe(x: Option[Result[i32, string]]): void { x.transpose(); } function main(): i32 { return 0; }`, code: "E043", spelling: `import "std/option"`},
@@ -99,7 +99,7 @@ var hintTextCases = []hintTextCase{
 	{name: "E001 raw store is private", src: `function main(): i32 { __raw_store8(0 as usize, 0, 0); return 0; }`, code: "E001", spelling: `cannot find "__raw_store8"`},
 	{name: "E040 unbound array result", src: `function mk[T](): T[] { return []; } function main(): i32 { let z = mk(); return 0; }`, code: "E040", spelling: `could not infer type parameter T for mk`},
 	{name: "E009 unary string", src: `function main(): i32 { let x = -"s"; return 0; }`, code: "E009", spelling: `operator "-" requires an integer type, got string`},
-	{name: "E035 literal match type", src: `function main(): i32 { match (true) { 1 => { return 1; }, _ => { return 0; } } }`, code: "E035", spelling: `literal pattern of type i32 does not match scrutinee type boolean`},
+	{name: "E035 literal match type", src: `function main(): i32 { match (true) { 1 => { return 1; }, _ => { return 0; } } }`, code: "E035", spelling: `literal pattern of type i32 does not match scrutinee type bool`},
 
 	{
 		name: "E040 method type argument count names the receiver",
@@ -289,11 +289,11 @@ function main(): i32 { let m = Map { K { a: 1 }: 1 }; return 0; }`,
 		spelling: `no method "foo" on string, and no stdlib module declares one`,
 	},
 	{
-		name: "E042 non-Option operand names boolean",
-		src: `function f(): i32 { let b: boolean = true; let c = b?; return 0; }
+		name: "E042 non-Option operand names bool",
+		src: `function f(): i32 { let b: bool = true; let c = b?; return 0; }
 function main(): i32 { return 0; }`,
 		code:     "E042",
-		spelling: "got boolean",
+		spelling: "got bool",
 	},
 	{
 		name: "E042 Option operand in a Result function names the return",

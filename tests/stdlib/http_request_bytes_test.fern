@@ -119,7 +119,7 @@ function block_of(block_len: i32): string {
   return line + "X: " + repeat("v", block_len - line.len() - 3) + "\r\n\r\n";
 }
 
-function accepted(wire: string): boolean {
+function accepted(wire: string): bool {
   match (http.parse_request_bytes(wire.bytes())) {
     Ok(_) => {
       return true;
@@ -166,7 +166,7 @@ function test_caps_admit_what_fits(): test.TestOutcome {
   return test.pass();
 }
 
-function refused(wire: string): boolean {
+function refused(wire: string): bool {
   let text = true;
   match (http.parse_request(wire)) {
     Ok(_) => {
@@ -1035,7 +1035,7 @@ function test_framed_kept_drops_the_body(): test.TestOutcome {
   return test.fail("unreachable");
 }
 
-function persists(wire: string): Option[boolean] {
+function persists(wire: string): Option[bool] {
   match (framed(wire)) {
     Some(f) => {
       return Some(f.keep_alive);
@@ -1062,7 +1062,7 @@ function test_framed_persistence_follows_the_version_and_connection(): test.Test
     "GET / HTTP/1.0\r\nConnection: keep-alive\r\nConnection: close\r\n\r\n",
     "GET / HTTP/1.7\r\nHost: h\r\n\r\n",
   ];
-  let want: boolean[] = [true, false, true, false, true, false, true, false, false, false, false, true];
+  let want: bool[] = [true, false, true, false, true, false, true, false, false, false, false, true];
   let i = 0;
   while (i < cases.len()) {
     match (persists(cases[i])) {

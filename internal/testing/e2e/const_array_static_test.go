@@ -67,7 +67,7 @@ function bump(own xs: i32[]): i32[] {
 }
 
 @noinline
-function intact(): boolean {
+function intact(): bool {
   return SET.len() == 4 && SET[0] == 1u8 && SET[1] == 0u8 && SET[3] == 1u8
     && WIDE.len() == 4 && WIDE[0] == 10 && WIDE[1] == 0 - 20 && WIDE[3] == 40;
 }

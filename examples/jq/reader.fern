@@ -52,15 +52,15 @@ enum Frame {
 
 struct State { stack: Frame[], vals: json.JsonValue[], keys: string[], next: json.JsonValue[], out: Value[], line: i32, column: i32 }
 
-function is_space(b: u8): boolean {
+function is_space(b: u8): bool {
   return b == b' ' || b == b'\t' || b == b'\n' || b == b'\r';
 }
 
-function is_structure(b: u8): boolean {
+function is_structure(b: u8): bool {
   return b == b'[' || b == b']' || b == b'{' || b == b'}' || b == b',' || b == b':';
 }
 
-function (st: State) place(at_end: boolean): string {
+function (st: State) place(at_end: bool): string {
   let where = " at line " + st.line.to_string() + ", column " + st.column.to_string();
   if (at_end) {
     return " at EOF" + where;
@@ -81,7 +81,7 @@ pub function read(s: string): Read {
 // read cuts no value, and jq gave no value in that read before it, jq gives
 // no input for that read, and reads on after the separator next time.
 // fern-lint: allow cyclomatic-complexity
-pub function read_at(s: string, line: i32, column: i32, last_read: i32, seq: boolean): Read {
+pub function read_at(s: string, line: i32, column: i32, last_read: i32, seq: bool): Read {
   let last = last_read >= 0;
   let st = State { stack: [], vals: [], keys: [], next: [], out: [], line: line, column: column };
   let token = -1;
@@ -203,7 +203,7 @@ pub function read_at(s: string, line: i32, column: i32, last_read: i32, seq: boo
 
 // Whether jq gave one of `values` at the offset `at` or after it. jq gives a
 // value at the byte after it.
-function gave_since(values: Value[], at: i32): boolean {
+function gave_since(values: Value[], at: i32): bool {
   return values.len() > 0 && values[values.len() - 1].end >= at;
 }
 
@@ -212,7 +212,7 @@ pub const RS: u8 = 30u8;
 
 // The error at the byte `at`. With `seq`, jq says that it waits for a record
 // separator, but it reads on after the byte.
-function stopped(values: Value[], error: string, at: i32, seq: boolean): Read {
+function stopped(values: Value[], error: string, at: i32, seq: bool): Read {
   if (seq) {
     return resumed(values, error + " (need RS to resync)", at);
   }
@@ -241,7 +241,7 @@ function (own st: State) reset(): State {
 
 // Whether jq reads the literal `text` as a number: a literal that is not
 // `true`, `false` or one that starts with "nu".
-function is_number_literal(text: string): boolean {
+function is_number_literal(text: string): bool {
   if (text.len() == 0) {
     return false;
   }

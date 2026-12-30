@@ -10,7 +10,7 @@ import "std/i32";
 import "std/string";
 
 // A part of a line with one form. `link` is the address of a link, or "".
-pub struct Span { text: string, bold: boolean, italic: boolean, code: boolean, link: string }
+pub struct Span { text: string, bold: bool, italic: bool, code: bool, link: string }
 
 pub enum Block {
   // A heading of the level 1 to 6.
@@ -45,9 +45,9 @@ function find_from(text: string, mark: string, from: i32): i32 {
 
 // True when the character before `at` and the character after `at + n`
 // are letters or digits: a mark in a word, such as snake_case or 2*3.
-function in_word(text: string, at: i32, n: i32): boolean {
+function in_word(text: string, at: i32, n: i32): bool {
   let bytes = text.as_bytes();
-  function word(b: u8): boolean {
+  function word(b: u8): bool {
     return b >= 48u8 && b <= 57u8 || b >= 65u8 && b <= 90u8 || b >= 97u8 && b <= 122u8 || b >= 128u8;
   }
   return at > 0 && at + n < bytes.len() && word(bytes[at - 1]) && word(bytes[at + n]);
@@ -87,7 +87,7 @@ function emphasis(text: string, at: i32): i32 {
 
 // True when the byte at `at` has a space or an end on each side. Such a
 // star is the sign of a product, not emphasis.
-function alone(bytes: [u8], at: i32): boolean {
+function alone(bytes: [u8], at: i32): bool {
   return (at + 1 >= bytes.len() || bytes[at + 1] == 32u8) && (at == 0 || bytes[at - 1] == 32u8);
 }
 
@@ -186,7 +186,7 @@ function item(line: string): Option[(string, string)] {
   return Some((line.take(digits) + ".", after.drop(2).trim().to_owned()));
 }
 
-function rule(line: string): boolean {
+function rule(line: string): bool {
   return line == "---" || line == "***" || line == "___";
 }
 
@@ -232,7 +232,7 @@ function cells(body: string): string[] {
 
 // True for the line of a table below its header: each cell has dashes,
 // with a colon at one end or at the two ends.
-function divides(body: string): boolean {
+function divides(body: string): bool {
   let row = cells(body);
   if (row.len() == 0) {
     return false;
@@ -258,7 +258,7 @@ function fitted(row: string[], count: i32): Span[][] {
 // the line after the table. A table has a header and then a line that
 // `divides`. `in_code` tells that the line is in a block of code, which
 // has no table.
-function table_at(lines: [string], at: i32, in_code: boolean): Option[(Block, i32)] {
+function table_at(lines: [string], at: i32, in_code: bool): Option[(Block, i32)] {
   let head = cells(lines[at].trim());
   if (in_code || head.len() == 0 || at + 1 >= lines.len() || !divides(lines[at + 1].trim())) {
     return None;
@@ -369,7 +369,7 @@ pub function text_of(line: Span[]): string {
 }
 
 // True when each span of `line` has the plain form.
-pub function is_plain(line: Span[]): boolean {
+pub function is_plain(line: Span[]): bool {
   for s in line {
     if (s.bold || s.italic || s.code || s.link != "") {
       return false;

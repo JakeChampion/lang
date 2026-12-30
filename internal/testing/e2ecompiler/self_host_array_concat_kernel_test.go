@@ -41,7 +41,7 @@ struct S { buf: u8[], n: i32 }
   let c: i32[] = a.concat(b);
   let w: i64[] = [9000000000, -1].concat([7]);
   let f: f64[] = [1.5].concat([2.25, -3.0]);
-  let z: boolean[] = [true].concat([false, true]);
+  let z: bool[] = [true].concat([false, true]);
   let s: string[] = ["x", "y"].concat(["z"]);
   let out: string = "";
   for x in c {

@@ -35,7 +35,7 @@ function signed_zero(v: f32x4): f32x4 {
   return __f32x4_zip_lo(__f32x4_splat(-0.0f32), __f32x4_zip_lo(v, __f32x4_swap_halves(v)));
 }
 
-function shows(v: f32x4, a: u32, b: u32, c: u32, d: u32): boolean {
+function shows(v: f32x4, a: u32, b: u32, c: u32, d: u32): bool {
   let x = __f32x4_to_bits(v);
   return __u32x4_lane(x, 0) == a && __u32x4_lane(x, 1) == b && __u32x4_lane(x, 2) == c && __u32x4_lane(x, 3) == d;
 }

@@ -9,7 +9,7 @@ import "./util";
 // access with no check that has one before the pass, or that the pass makes.
 
 // Whether the build writes the graphs.
-pub function wanted(): boolean {
+pub function wanted(): bool {
   return match (util.debug_env("FERN_DEBUG_TV_DUMP", "FERN_TV_DUMP")) { Some(want) => want == "bounds", None => false };
 }
 
@@ -47,11 +47,11 @@ pub function dump(pass: string, f: ssasem.Func, claims: i32[], facts: string): v
   }
 }
 
-function element_access(ins: ssa.SInst): boolean {
+function element_access(ins: ssa.SInst): bool {
   return (ins.kind_tag == ssasem.array_get() || ins.kind_tag == ssasem.str_index()) && ins.args.len() == 2 || ins.kind_tag == ssasem.with() && ins.args.len() == 3;
 }
 
-function graph_text(f: ssasem.Func, claimed: boolean[], facts: string): string {
+function graph_text(f: ssasem.Func, claimed: bool[], facts: string): string {
   let out: string[] = ["func " + f.graph.name + " " + n(f.graph.entry) + "\n", facts];
   for blk in f.graph.blocks {
     out = out.append("block " + n(blk.id) + " " + list(blk.preds) + "\n");

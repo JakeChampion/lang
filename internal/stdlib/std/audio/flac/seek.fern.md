@@ -31,13 +31,13 @@ pub struct Cursor { index: Index, entry: i32, target: i64 }
 
 pub struct Audio { format: pcm.Format, position: i64, frames: i32, samples: i32[] }
 
-struct Chain { frames: i64, index: i32, variable: boolean, block_size: i32, previous: i32 }
+struct Chain { frames: i64, index: i32, variable: bool, block_size: i32, previous: i32 }
 
 pub function default_limits(): Limits {
   return Limits { audio: pcm.default_limits(), max_entries: 1048576 };
 }
 
-function follows(chain: Chain, frame: flac.Frame): boolean {
+function follows(chain: Chain, frame: flac.Frame): bool {
   return frame.variable == chain.variable && (chain.variable || chain.previous == chain.block_size && frame.frames <= chain.block_size);
 }
 
@@ -54,7 +54,7 @@ function advance(own chain: Chain, frame: flac.Frame): Result[Chain, pcm.AudioEr
   return Ok(Chain { ...chain, frames: chain.frames + frame.frames as i64, index: chain.index + 1, previous: frame.frames });
 }
 
-function complete(chain: Chain, stream: flac.Header): boolean {
+function complete(chain: Chain, stream: flac.Header): bool {
   return chain.index > 0 && (stream.frames == 0u64 || chain.frames as u64 == stream.frames);
 }
 

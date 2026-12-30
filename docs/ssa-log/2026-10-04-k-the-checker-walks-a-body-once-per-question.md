@@ -33,7 +33,7 @@ review commits only remove work, so these figures understate the gain:
 | stage 2, x86-64 target, total Ir | 20.374 G | 20.309 G (−0.32%) |
 | `e049_lambda_var_types`, inclusive | 46.0 M | 5.2 M |
 | `unannotated`, inclusive | 60.2 M | 35.8 M |
-| `astwalk.fold_expr_nodes` for `boolean`, self | 160.9 M | 118.4 M |
+| `astwalk.fold_expr_nodes` for `bool`, self | 160.9 M | 118.4 M |
 
 ## What is left
 

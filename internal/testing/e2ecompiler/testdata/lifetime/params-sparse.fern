@@ -2,7 +2,7 @@ import "./ast";
 import "./ssa";
 import "./ssalive";
 
-function same(a: i32[], b: i32[]): boolean {
+function same(a: i32[], b: i32[]): bool {
   if (a.len() != b.len()) {
     return false;
   }

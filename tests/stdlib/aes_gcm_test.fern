@@ -158,7 +158,7 @@ function test_255_bytes(): test.TestOutcome {
   return test.assert_eq(shown(open_bytes(key, nonce, __codec_bytes(hex.decode(sealed255())), aad64())), plain255());
 }
 
-function forged(r: Result[u8[], aead.AeadError]): boolean {
+function forged(r: Result[u8[], aead.AeadError]): bool {
   match (r) {
     Err(e) => {
       match (e) {

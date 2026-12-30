@@ -164,7 +164,7 @@ function test_collection(): test.TestOutcome {
   if let Some(s) = second {
     kinds = kinds + (s.cff.charstrings > 0).to_string();
   }
-  let flags = got.map((b: boolean): string => b.to_string()).join(" ");
+  let flags = got.map((b: bool): string => b.to_string()).join(" ");
   let close = if let test.Pass = same_as_truetype(second) { "same" } else { "different" };
   return test.assert_eq(flags + " " + kinds + " " + close, "true true true true true -true same");
 }

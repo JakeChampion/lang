@@ -52,7 +52,7 @@ pub function settle_to_name(e: ast.Expr, type_name: string): ast.Expr {
   return settle_to_type(e, typeref.parse_type_ref(type_name));
 }
 
-function settleable(e: ast.Expr): boolean {
+function settleable(e: ast.Expr): bool {
   match (e) {
     ast.ExprArray(_) => {
       return true;
@@ -179,7 +179,7 @@ function (l: SettleLocals) with_var(v: ast.StmtVar, fns: SettleFns): SettleLocal
   return l.bound(v.name, v.type_name);
 }
 
-function (l: SettleLocals) has(name: string): boolean {
+function (l: SettleLocals) has(name: string): bool {
   if (l.by_name.find(l.names, name) >= 0) {
     return true;
   }

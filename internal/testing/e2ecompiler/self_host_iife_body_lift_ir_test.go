@@ -25,7 +25,7 @@ function main(): i32 {
 }`, 12},
 	{"lambda-in-if-branch", `function main(): i32 {
     let v0: (i32) => i32 = ((x0: i32) => 189i32);
-    let w: boolean = ((851i64 / 242i64) != 763i64);
+    let w: bool = ((851i64 / 242i64) != 763i64);
     let fs: ((i32) => i32)[] = [v0, (if (w) { v0 } else { ((x1: i32) => x1) }), v0];
     return (fs[1](40i32) + fs[0](1i32)) & 63i32;
 }`, 58},
@@ -94,10 +94,10 @@ function main(): i32 {
 	{"lambda-iife-through-passthrough", `function id[T](x: T): T { return x; }
 function g(p: (i32) => i32): i32 { return p(3i32); }
 function main(): i32 {
-    let b: boolean = true;
+    let b: bool = true;
     return g(id((if (b) { ((x: i32) => x + 30i32) } else { ((x: i32) => 206i32) })));
 }`, 33},
-	{"lambda-iife-with-lambda-in-condition", `function g(p1: ((i32) => i32)[]): boolean { return p1.len() > 1i32; }
+	{"lambda-iife-with-lambda-in-condition", `function g(p1: ((i32) => i32)[]): bool { return p1.len() > 1i32; }
 function main(): i32 {
     let fs: ((i32) => i32)[] = [(if (g([((x: i32) => x), ((x: i32) => 4i32)])) { ((x: i32) => x + 40i32) } else { ((x: i32) => 136i32) })];
     return fs[0](3i32);
@@ -109,12 +109,12 @@ function main(): i32 {
 }`, 6},
 	{"fn-returning-call-arm-beside-lambda-arm", `function g(p: (i32) => i32): (i32) => i32 { return p; }
 function main(): i32 {
-    let b: boolean = true;
+    let b: bool = true;
     return g((if (b) { g(((x: i32) => x + 4i32)) } else { ((x: i32) => 26i32) }))(3i32);
 }`, 7},
 	{"lambda-arm-beside-fn-returning-call-arm", `function g(p: (i32) => i32): (i32) => i32 { return p; }
 function main(): i32 {
-    let b: boolean = false;
+    let b: bool = false;
     return g((if (b) { g(((x: i32) => x + 4i32)) } else { ((x: i32) => 26i32) }))(3i32);
 }`, 26},
 	{"fn-returning-call-in-every-match-arm", `function g(p: (i32) => i32): (i32) => i32 { return p; }
@@ -130,24 +130,24 @@ function main(): i32 {
 }`, 21},
 	{"local-fn-called-in-hoisted-iife", `function main(): i32 {
     function lf(k: i32): (i32) => i32 { return ((x: i32) => x + k); }
-    let b: boolean = true;
+    let b: bool = true;
     let h: (i32) => i32 = (if (b) { lf(3i32) } else { ((x: i32) => 216i32) });
     return h(1i32);
 }`, 4},
 	{"local-fn-returning-call-arm-beside-lambda-arm", `function main(): i32 {
     function g(p: (i32) => i32): (i32) => i32 { return p; }
-    let b: boolean = true;
+    let b: bool = true;
     return g((if (b) { g(((x: i32) => x + 4i32)) } else { ((x: i32) => 26i32) }))(3i32);
 }`, 7},
 	{"lambda-arm-beside-local-fn-returning-call-arm", `function main(): i32 {
     let k: i32 = 5i32;
     function g(p: (i32) => i32): (i32) => i32 { return p; }
-    let b: boolean = false;
+    let b: bool = false;
     return g((if (b) { g(((x: i32) => x + k)) } else { (if (b) { ((x: i32) => 1i32) } else { ((x: i32) => x * k) }) }))(3i32);
 }`, 15},
 	{"local-fn-returning-pipe-arm", `function main(): i32 {
     function g(p: (i32) => i32): (i32) => i32 { return p; }
-    let b: boolean = true;
+    let b: bool = true;
     return g((if (b) { (((x: i32) => x + 2i32) |> g()) } else { ((x: i32) => x) }))(3i32);
 }`, 5},
 }
@@ -180,7 +180,7 @@ func TestSelfHostIifeBodyLiftIRX86_64(t *testing.T) {
 }
 
 const nestedIifeGateSrc = `function main(): i32 {
-    let b: boolean = true;
+    let b: bool = true;
     let w: i32 = (if (b) { (if (true) { 7i32 } else { 2i32 }) } else { (if (b) { 9i32 } else { 3i32 }) });
     return w & 63i32;
 }`

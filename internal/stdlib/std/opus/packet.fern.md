@@ -169,7 +169,7 @@ pub function bandwidth(toc: u8): i32 {
   return NARROWBAND + (t >> 5 & 3);
 }
 
-pub function stereo(toc: u8): boolean {
+pub function stereo(toc: u8): bool {
   return (toc as i32 & 4) != 0;
 }
 
@@ -378,7 +378,7 @@ function layout(data: [u8]): Result[Layout, PacketError] {
 
 // Read frame sizes without inferring the final size from the input length.
 // The remaining bytes can contain other streams.
-function delimited_many(data: [u8]): Result[(Layout, i32, boolean), PacketError] {
+function delimited_many(data: [u8]): Result[(Layout, i32, bool), PacketError] {
   if (data.len() < 2) {
     return Err(Invalid);
   }
@@ -402,7 +402,7 @@ function delimited_many(data: [u8]): Result[(Layout, i32, boolean), PacketError]
   return Ok((l, count, cbr));
 }
 
-function delimited_layout(data: [u8]): Result[(Layout, i32, boolean), PacketError] {
+function delimited_layout(data: [u8]): Result[(Layout, i32, bool), PacketError] {
   let len = data.len() - 1;
   let code = data[0] as i32 & 3;
   if (code == 3) {
@@ -504,7 +504,7 @@ function big(size: i32): i32 {
 
 // A frame of more than 1275 bytes, or more than 120 ms of frames, is not
 // valid.
-function frames_valid(toc: u8, frames: [u8[]]): boolean {
+function frames_valid(toc: u8, frames: [u8[]]): bool {
   for f in frames {
     if (f.len() > 1275) {
       return false;
@@ -538,7 +538,7 @@ function short_header(base: i32, frames: [u8[]], max: i32): Result[(u8[], i32), 
   return Ok((out, tot));
 }
 
-function sizes_differ(frames: [u8[]]): boolean {
+function sizes_differ(frames: [u8[]]): bool {
   for f in frames {
     if (f.len() != frames[0].len()) {
       return true;
@@ -548,7 +548,7 @@ function sizes_differ(frames: [u8[]]): boolean {
 }
 
 // The size of the code 3 packet of `frames` with no padding.
-function long_size(frames: [u8[]], vbr: boolean): i32 {
+function long_size(frames: [u8[]], vbr: bool): i32 {
   let count = frames.len();
   if (!vbr) {
     return count * frames[0].len() + 2;
@@ -572,7 +572,7 @@ function put_padding(own out: u8[], amount: i32): u8[] {
 
 // The header of code 3: the count byte, the padding length when `pad` is
 // set, and the frame sizes when they differ.
-function long_header(base: i32, frames: [u8[]], max: i32, pad: boolean): Result[u8[], PacketError] {
+function long_header(base: i32, frames: [u8[]], max: i32, pad: bool): Result[u8[], PacketError] {
   let count = frames.len();
   let vbr = sizes_differ(frames);
   let tot = long_size(frames, vbr);
@@ -604,7 +604,7 @@ function long_header(base: i32, frames: [u8[]], max: i32, pad: boolean): Result[
 
 // The packet of `frames` with the TOC `toc`, in at most `max` bytes. With
 // `pad`, the packet is padded to `max` bytes.
-pub function write(toc: u8, frames: [u8[]], max: i32, pad: boolean): Result[u8[], PacketError] {
+pub function write(toc: u8, frames: [u8[]], max: i32, pad: bool): Result[u8[], PacketError] {
   if (frames.len() == 0) {
     return Err(BadArg);
   }
@@ -622,7 +622,7 @@ pub function write(toc: u8, frames: [u8[]], max: i32, pad: boolean): Result[u8[]
 }
 
 // The header of the smallest code for `frames`, or of code 3 with padding.
-function header(base: i32, frames: [u8[]], max: i32, pad: boolean): Result[u8[], PacketError] {
+function header(base: i32, frames: [u8[]], max: i32, pad: bool): Result[u8[], PacketError] {
   match (short_header(base, frames, max)) {
     Ok((head, tot)) => {
       if (frames.len() > 2 || pad && tot < max) {
@@ -637,7 +637,7 @@ function header(base: i32, frames: [u8[]], max: i32, pad: boolean): Result[u8[],
 }
 
 // The frames after the header, then the zeros of the padding.
-function with_frames(own out: u8[], frames: [u8[]], max: i32, pad: boolean): u8[] {
+function with_frames(own out: u8[], frames: [u8[]], max: i32, pad: bool): u8[] {
   for f in frames {
     for b in f {
       out = out.append(b);

@@ -166,9 +166,9 @@ function __explicit(b: [u8], e: der.Element, what: string): Result[der.Element, 
 }
 
 // The ResponderID: the raw Name for byName, or the SHA-1 hash of the key for byKey.
-struct Responder { by_name: boolean, id: u8[] }
+struct Responder { by_name: bool, id: u8[] }
 
-struct Single { status: Status, this_update: i64, next_update: i64, has_next: boolean }
+struct Single { status: Status, this_update: i64, next_update: i64, has_next: bool }
 
 struct Basic { tbs: u8[], responder: Responder, singles: der.Element[], body: u8[], algorithm: x509.Algorithm, signature: u8[], certs: x509.Certificate[] }
 
@@ -360,14 +360,14 @@ function __signer(basic: Basic, issuer: x509.Certificate, now: i64): Result[x509
   return Err(UnauthorizedResponder);
 }
 
-function __names(r: Responder, c: x509.Certificate): Result[boolean, OcspError] {
+function __names(r: Responder, c: x509.Certificate): Result[bool, OcspError] {
   if (r.by_name) {
     return Ok(__same(r.id, c.subject.raw));
   }
   return Ok(__same(r.id, crypto.sha1(__key_bits(c)?)));
 }
 
-function __delegated(c: x509.Certificate, issuer: x509.Certificate, now: i64): boolean {
+function __delegated(c: x509.Certificate, issuer: x509.Certificate, now: i64): bool {
   if (!__same(c.issuer.raw, issuer.subject.raw) || now < c.not_before || now > c.not_after) {
     return false;
   }
@@ -403,7 +403,7 @@ function __single_for(basic: Basic, cert: x509.Certificate, issuer: x509.Certifi
   return Err(NoResponse);
 }
 
-function __identifies(b: [u8], e: der.Element, cert: x509.Certificate, issuer: x509.Certificate): Result[boolean, OcspError] {
+function __identifies(b: [u8], e: der.Element, cert: x509.Certificate, issuer: x509.Certificate): Result[bool, OcspError] {
   let id = __cert_id(b, e)?;
   let oid = __hash_oid(b, id[0])?;
   if (!__same(der.bytes(b, id[3]), cert.serial)) {
@@ -502,7 +502,7 @@ function __revoked(b: [u8], e: der.Element): Result[Status, OcspError] {
   return Ok(Revoked(__d(der.time(b, info[0]))?));
 }
 
-function __has(v: string[], x: string): boolean {
+function __has(v: string[], x: string): bool {
   for s in v {
     if (s == x) {
       return true;
@@ -511,7 +511,7 @@ function __has(v: string[], x: string): boolean {
   return false;
 }
 
-function __same(a: [u8], b: [u8]): boolean {
+function __same(a: [u8], b: [u8]): bool {
   if (a.len() != b.len()) {
     return false;
   }

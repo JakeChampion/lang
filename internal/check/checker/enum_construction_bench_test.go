@@ -16,9 +16,9 @@ func BenchmarkEnumConstructionFrontend(b *testing.B) {
 				src.WriteString("function main(): i32 {\n")
 				for i := range count {
 					if enums {
-						fmt.Fprintf(&src, "let a%d: Option[i64] = Some(%d); let b%d: Result[string, boolean] = Err(true);\n", i, i, i)
+						fmt.Fprintf(&src, "let a%d: Option[i64] = Some(%d); let b%d: Result[string, bool] = Err(true);\n", i, i, i)
 					} else {
-						fmt.Fprintf(&src, "let a%d: i64 = %d; let b%d: boolean = true;\n", i, i, i)
+						fmt.Fprintf(&src, "let a%d: i64 = %d; let b%d: bool = true;\n", i, i, i)
 					}
 				}
 				src.WriteString("return 0; }")

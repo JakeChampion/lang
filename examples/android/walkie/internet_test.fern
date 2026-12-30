@@ -126,7 +126,7 @@ function received(own s: Sim, f: Flight): Sim {
 
 // Node i after one step of the script: the cues of the users, a tick, and a
 // start again in the room after a lost transport.
-function stepped(own s: Sim, i: i32, sc: Script, users_confirm: boolean, voice: [i32]): Sim {
+function stepped(own s: Sim, i: i32, sc: Script, users_confirm: bool, voice: [i32]): Sim {
   let (n, rest) = take(s.nodes, i);
   if (users_confirm && shows_code(n)) {
     n = node.confirm(n, s.now);
@@ -172,7 +172,7 @@ function deliver(own s0: Sim): Sim {
   return Sim { ...s, flights: left.concat(later) };
 }
 
-function send(s: Sim, i: i32, dark: boolean): Sim {
+function send(s: Sim, i: i32, dark: bool): Sim {
   let flights = s.flights;
   if (!dark) {
     for d in s.nodes[i].out {
@@ -183,7 +183,7 @@ function send(s: Sim, i: i32, dark: boolean): Sim {
   return Sim { ...s, flights: flights, heard: s.heard.with(i, s.heard[i] + n.heard.len()), nodes: s.nodes.with(i, node.drained(n)) };
 }
 
-function shows_code(n: node.Node): boolean {
+function shows_code(n: node.Node): bool {
   match (n.link.phase) {
     lan.Verifying => {
       return true;
@@ -236,7 +236,7 @@ function run(sc: Script, end: i64): Sim {
 }
 
 // The epoch of the voice key that `n` sends with, or receives with.
-function epoch_of(n: node.Node, sending: boolean): i32 {
+function epoch_of(n: node.Node, sending: bool): i32 {
   if let Some(c) = n.chan {
     if (sending) {
       return secure.send_epoch(c);

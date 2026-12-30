@@ -24,7 +24,7 @@ import "std/clock";
 pub struct Server { host: string, port: i32, share: string, user: string, password: string, domain: string }
 
 // A file or a directory of a share. `modified` is in seconds from 1970.
-pub struct Entry { name: string, dir: boolean, size: i64, modified: i64 }
+pub struct Entry { name: string, dir: bool, size: i64, modified: i64 }
 
 // A part of a file, and the size of the whole file.
 pub struct Part { data: u8[], size: i64 }
@@ -35,7 +35,7 @@ pub struct Part { data: u8[], size: i64 }
 // `signer` is the signature of the session: HMAC_SHA256, smb3.AES_CMAC or
 // smb3.AES_GMAC. `seal_key` and `open_key` are the keys of the encrypted
 // messages, or are empty.
-struct State { session: u8[], tree: u8[], next: i64, key: u8[], signs: boolean, credits: i32, most_read: i32, most_write: i32, dialect: i32, signer: i32, seal_key: u8[], open_key: u8[] }
+struct State { session: u8[], tree: u8[], next: i64, key: u8[], signs: bool, credits: i32, most_read: i32, most_write: i32, dialect: i32, signer: i32, seal_key: u8[], open_key: u8[] }
 
 // A reply: its status and what follows its header of 64 bytes. `sent` and
 // `raw` are the whole request and the whole reply, for the sign-in hash.
@@ -135,7 +135,7 @@ pub function status_text(status: i64): string {
   return "The server gave the error " + status.to_hex() + ".";
 }
 
-function send_all(sock: Socket, data: u8[]): boolean {
+function send_all(sock: Socket, data: u8[]): bool {
   let rest = data;
   while (rest.len() > 0) {
     let sent = tcp_send_bytes(sock, rest);
@@ -171,7 +171,7 @@ function receive(sock: Socket, n: i32): Result[u8[], string] {
 // The path of a share as SMB writes it: with backslashes, and with none at
 // its start or its end.
 pub function wire_path(path: string): string {
-  let parts = path.split("/").filter((p: string): boolean => p.len() > 0);
+  let parts = path.split("/").filter((p: string): bool => p.len() > 0);
   return parts.join("\\");
 }
 
@@ -197,12 +197,12 @@ pub function sealed(head: u8[], body: u8[], key: u8[]): u8[] {
 }
 
 // True when the reply `msg` has the HMAC-SHA256 signature of `key`.
-pub function signed_by(msg: u8[], key: u8[]): boolean {
+pub function signed_by(msg: u8[], key: u8[]): bool {
   return marked(msg, key, HMAC_SHA256);
 }
 
 // The 16 bytes that sign `msg` with the signature `signer`.
-function mark(msg: u8[], key: u8[], signer: i32, reply: boolean): u8[] {
+function mark(msg: u8[], key: u8[], signer: i32, reply: bool): u8[] {
   if (signer == smb3.AES_GMAC) {
     return smb3.gmac(key, msg, reply);
   }
@@ -212,7 +212,7 @@ function mark(msg: u8[], key: u8[], signer: i32, reply: boolean): u8[] {
   return ntlm.part(crypto.hmac_sha256(key, msg), 0, 16);
 }
 
-function marked(msg: u8[], key: u8[], signer: i32): boolean {
+function marked(msg: u8[], key: u8[], signer: i32): bool {
   if (msg.len() < 64 || (ntlm.get32(msg, 16) & 8i64) == 0i64) {
     return false;
   }
@@ -420,7 +420,7 @@ function sign_in(sock: Socket, s: Server): Result[State, string] {
 
 // `path` with "/" between its parts, and with none at its start or its end.
 pub function tidy(path: string): string {
-  return path.replace("\\", "/").split("/").filter((p: string): boolean => p.len() > 0).join("/");
+  return path.replace("\\", "/").split("/").filter((p: string): bool => p.len() > 0).join("/");
 }
 
 // The share that holds `path` of the server `s`, and the path in that share.
@@ -781,7 +781,7 @@ pub function make_dir(s: Server, path: string): Result[void, string] {
 
 // Removes one file or one empty directory: the server deletes it when the
 // handle closes.
-function removed(sock: Socket, st: State, path: string, dir: boolean): (State, Result[void, string]) {
+function removed(sock: Socket, st: State, path: string, dir: bool): (State, Result[void, string]) {
   let (st1, opened) = open(sock, st, path, 0x10080i64, 1i64, if (dir) { 0x1001i64 } else { 0x1040i64 }, 0i64);
   let Ok(it) = opened else {
     return (st1, Err(opened.err().unwrap_or("")));
@@ -816,7 +816,7 @@ function removed_tree(sock: Socket, st: State, path: string): (State, Result[voi
 }
 
 // Removes the file `path`, or the directory `path` and all that it holds.
-pub function remove(s: Server, path: string, dir: boolean): Result[void, string] {
+pub function remove(s: Server, path: string, dir: bool): Result[void, string] {
   let (at, below) = item_of(s, path)?;
   return with_share(at, (sock: Socket, st: State): Result[void, string] => {
     let (after, got) = if (dir) { removed_tree(sock, st, below) } else { removed(sock, st, below, false) };
@@ -837,7 +837,7 @@ pub function replace(s: Server, from: string, to: string): Result[void, string] 
 
 // The rename of FileRenameInformation, whose first byte is
 // ReplaceIfExists.
-function renamed_to(s: Server, from: string, to: string, replace: boolean): Result[void, string] {
+function renamed_to(s: Server, from: string, to: string, replace: bool): Result[void, string] {
   let (at, old) = item_of(s, from)?;
   let (into, new) = item_of(s, to)?;
   if (at.share != into.share) {

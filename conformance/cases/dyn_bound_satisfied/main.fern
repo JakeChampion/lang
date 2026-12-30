@@ -20,7 +20,7 @@ function doubled[T: Shape](s: T): i32 {
     return s.area() * 2;
 }
 
-function pick(big: boolean): Result[i32, dyn Shape] {
+function pick(big: bool): Result[i32, dyn Shape] {
     if (big) {
         return Err(Rect { w: 4, h: 5 });
     }

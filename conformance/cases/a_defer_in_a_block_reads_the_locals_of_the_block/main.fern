@@ -15,7 +15,7 @@ function maybe(n: i32): Option[i32] {
   return if (n > 0) { Some(n) } else { None };
 }
 
-function locals(on: boolean): void {
+function locals(on: bool): void {
   if (on) {
     let n = same(4);
     defer print(f"inferred {n}");

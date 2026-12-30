@@ -5,11 +5,11 @@ enum Tree {
   Leaf,
 }
 
-function is_red_expr(t: Tree): boolean {
+function is_red_expr(t: Tree): bool {
   return match (t) { Node(Red(), _, _, _) => true, _ => false };
 }
 
-function is_red_stmt(t: Tree): boolean {
+function is_red_stmt(t: Tree): bool {
   match (t) {
     Node(Red(), _, _, _) => {
       return true;
@@ -28,7 +28,7 @@ function grown(n: i32): Tree {
   return Node(Black, Leaf, n, Leaf);
 }
 
-function grown_is_red(n: i32): boolean {
+function grown_is_red(n: i32): bool {
   return match (grown(n)) { Node(Red(), _, _, _) => true, _ => false };
 }
 

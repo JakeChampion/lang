@@ -7,7 +7,7 @@ import "./ssaaffinevalue" as affine;
 import "./ssaaffinehalf" as half;
 pub use "./ssaaffinehalf".{Half, token, same_half};
 
-function in_program(p: isa.ArrayProgram, pc: i32): boolean {
+function in_program(p: isa.ArrayProgram, pc: i32): bool {
   return pc >= 0 && pc < p.ops.len();
 }
 
@@ -16,7 +16,7 @@ pub struct Instructions {
   arithmetic: (shared.State, affine.Interval, isa.Op) => shared.State,
   lea: (shared.State, affine.Interval, isa.Op) => shared.State,
   number: (affine.Interval, shared.Word, i32) => affine.Value,
-  nonnegative: (affine.Interval, affine.Value) => boolean,
+  nonnegative: (affine.Interval, affine.Value) => bool,
   compare: (affine.Interval, affine.Value, i64) => condition.Comparison,
   extended: (shared.State, affine.Interval, i32, isa.Op) => shared.State,
 }
@@ -46,7 +46,7 @@ function test(s: shared.State, r: affine.Interval, op: isa.Op, ops: Instructions
   return shared.State { ...s, flags: condition.Flags { order: condition.Comparison { less: 0, equal: cmp.equal, less_equal: cmp.equal }, signed: cmp, sign: 0 } };
 }
 
-pub function final_registers(s: shared.State, r: affine.Interval, expected_register: (affine.Interval, i32) => shared.Word): boolean {
+pub function final_registers(s: shared.State, r: affine.Interval, expected_register: (affine.Interval, i32) => shared.Word): bool {
   for i in 0..16 {
     if (!shared.same_word(s.regs[i], expected_register(r, i))) {
       return false;
@@ -97,9 +97,9 @@ function step(s: shared.State, r: affine.Interval, pc: i32, op: isa.Op, ops: Ins
   return ops.extended(s, r, pc, op);
 }
 
-pub function path(p: isa.ArrayProgram, r: affine.Interval, register_entry: boolean, s: shared.State, ops: Instructions, expected_register: (affine.Interval, i32) => shared.Word, finished: (shared.State, affine.Interval, boolean) => boolean): boolean {
+pub function path(p: isa.ArrayProgram, r: affine.Interval, register_entry: bool, s: shared.State, ops: Instructions, expected_register: (affine.Interval, i32) => shared.Word, finished: (shared.State, affine.Interval, bool) => bool): bool {
   let original = s;
-  let visited: boolean[] = [];
+  let visited: bool[] = [];
   for op in p.ops {
     visited = visited.append(false);
   }

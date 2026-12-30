@@ -53,7 +53,7 @@ const CONTACTS: string = "content://com.android.contacts/contacts";
 const NAME: string = "display_name";
 
 // The app can read the contacts.
-pub function allowed(ctx: usize): boolean {
+pub function allowed(ctx: usize): bool {
   return android.has_permission(ctx, PERMISSION);
 }
 

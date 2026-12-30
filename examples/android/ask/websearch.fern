@@ -95,7 +95,7 @@ function words(text: string, most: i32): string {
 // one space between the words.
 // True for the tag `tag` of an element that starts a line, such as "p"
 // or "/li class='a'".
-function breaks(tag: string): boolean {
+function breaks(tag: string): bool {
   let name = tag.trim_start_chars("/").split(" ")[0].to_ascii_lower();
   return ["p", "br", "br/", "div", "li", "ul", "ol", "td", "tr", "h1", "h2", "h3", "h4", "h5", "h6", "section", "blockquote"].contains(name);
 }
@@ -165,7 +165,7 @@ const WHOLE_WORDS: i32 = 10000;
 // with `PAGE_WORDS` words at most.
 pub function fitted(text: string, about: string): string {
   let parts = passages.split(text);
-  let none = parts.map((part: string): boolean => false);
+  let none = parts.map((part: string): bool => false);
   return passages.joined(parts, passages.pick(parts, about, none, PAGE_WORDS));
 }
 

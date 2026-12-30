@@ -79,7 +79,7 @@ function large_offsets(): test.TestOutcome {
   return test.pass();
 }
 
-function rejects(bytes: u8[], length: i64, limits: mp4file.Limits): boolean {
+function rejects(bytes: u8[], length: i64, limits: mp4file.Limits): bool {
   let io = check.memory([check.Segment { at: 0i64, bytes: bytes }], [], 3);
   return match (mp4file.inspect_with(length, io.seek, io.read, limits)) { Err(_) => true, _ => false };
 }

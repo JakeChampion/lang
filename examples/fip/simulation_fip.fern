@@ -19,7 +19,7 @@ pub struct World {
   refused: i32,
 }
 
-pub function new_world(count: i32, clustered: boolean): Option[World] {
+pub function new_world(count: i32, clustered: bool): Option[World] {
   if (count < 0 || count > 4096) {
     return None;
   }

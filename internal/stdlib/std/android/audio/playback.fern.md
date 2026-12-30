@@ -51,7 +51,7 @@ import "std/android/audio/codec";
 import "std/android/video";
 import "std/video/frame";
 
-function matches_format(stream: audio.Music, format: codec.Format): boolean {
+function matches_format(stream: audio.Music, format: codec.Format): bool {
   if (format.encoding != codec.PCM_I16 || format.sample_rate <= 0 || format.sample_rate != stream.rate || format.channels < 1 || format.channels > 2 || format.channels != stream.channels) {
     return false;
   }

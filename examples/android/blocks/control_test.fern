@@ -36,7 +36,7 @@ function free_frame(own f: draw.Frame): void {
 // text of the file of settings, the
 // frames that it asked for, the pictures that it drew, the sounds, the
 // last state of the screen lock, and whether it closed.
-struct Log { file: Cell[string], prefs: Cell[string], asked: Cell[i32], posted: Cell[i32], sounds: Cell[i32], on: Cell[boolean], closed: Cell[boolean], quiet: Cell[i32] }
+struct Log { file: Cell[string], prefs: Cell[string], asked: Cell[i32], posted: Cell[i32], sounds: Cell[i32], on: Cell[bool], closed: Cell[bool], quiet: Cell[i32] }
 
 function new_log(file: string): Log {
   return Log { file: cell_new(file), prefs: cell_new(""), asked: cell_new(0), posted: cell_new(0), sounds: cell_new(0), on: cell_new(false), closed: cell_new(false), quiet: cell_new(0) };
@@ -60,8 +60,8 @@ function fake(f: draw.Frame, l: Log): control.Device {
     size: (window: usize): (i32, i32) => (W, H),
     lock: (window: usize): draw.Frame => f,
     post: (g: draw.Frame): void => l.posted.set(l.posted.get() + 1),
-    immersive: (on: boolean): void => {},
-    keep_screen_on: (on: boolean): void => l.on.set(on),
+    immersive: (on: bool): void => {},
+    keep_screen_on: (on: bool): void => l.on.set(on),
     finish: (): void => l.closed.set(true),
     request_frame: (): void => l.asked.set(l.asked.get() + 1),
     sound: (s: i32): void => l.sounds.set(l.sounds.get() + 1),

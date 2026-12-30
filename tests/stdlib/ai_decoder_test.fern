@@ -598,7 +598,7 @@ function noise(count: i32, seed: i32): f32[] {
 
 // A model of `BLOCK_CONFIG`. Each matrix has its values in blocks when
 // `blocks` is true. If not, it has the same values as 32-bit floats.
-function block_model(blocks: boolean): Result[decoder.Model, string] {
+function block_model(blocks: bool): Result[decoder.Model, string] {
   let names: string[] = ["model.embed_tokens.weight"];
   let shapes: i32[][] = [[64, 32]];
   for n in 0..2 {

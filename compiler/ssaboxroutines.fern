@@ -24,7 +24,7 @@ import "./util";
 // of more than 65,535 words does not fit the 16 bits of a tag, so it keeps
 // the block and the header of an array. The caller then stores the tag of a
 // shape over n. The low 16 bits of that tag are n.
-pub function allocation(output: string): boolean {
+pub function allocation(output: string): bool {
   let lines = ["leaq -1(%rdi), %rax", "cmpq $254, %rax", "ja .Lrecbox_far", "pushq %rcx", "leaq __fern_freelist+8(%rip), %rcx", "leaq (%rcx,%rdi,8), %rcx", "movq (%rcx), %rax", "testq %rax, %rax", "jz .Lrecbox_bump", "pushq (%rax)", "popq (%rcx)", ".Lrecbox_hdr:", "popq %rcx", "movl $1, (%rax)", "movl %edi, 4(%rax)", "addq $8, %rax", "ret", ".Lrecbox_bump:", "movq __fern_heap_ptr(%rip), %rax", "leaq 8(%rax,%rdi,8), %rcx", "cmpq __fern_heap_end(%rip), %rcx", "ja .Lrecbox_slow", "cmpw %ax, %cx", "jb .Lrecbox_slow", "movq %rcx, __fern_heap_ptr(%rip)", "jmp .Lrecbox_hdr", ".Lrecbox_slow:", "popq %rcx", "pushq %rdi", "leaq 8(,%rdi,8), %rdi", "call __fern_alloc", "popq %rdi", "movl $1, (%rax)", "movl %edi, 4(%rax)", "addq $8, %rax", "ret", ".Lrecbox_far:", "cmpq $65535, %rdi", "ja .Lrecbox_wide", "pushq %rdi", "subq $2, %rdi", "jae .Lrecbox_sized", "xorl %edi, %edi", ".Lrecbox_sized:", "call __fern_arr_box", "popq %rdi", "subq $8, %rax", "movl $1, -8(%rax)", "movl %edi, -4(%rax)", "ret", ".Lrecbox_wide:", "subq $1, %rdi", "jmp __fern_arr_box"];
   return exact(output, "__fern_rec_box", lines) && box.check(output);
 }
@@ -36,7 +36,7 @@ pub function allocation(output: string): boolean {
 // word. A bump that crosses a 64 KiB line or the end of the heap, and a heap
 // that is not mapped, go to __fern_rec_box with N in %rdi. Only %rax and %rdi
 // change.
-pub function sized_allocation(output: string, words: i32): boolean {
+pub function sized_allocation(output: string, words: i32): bool {
   let n = util.i32_to_string(words);
   let at = util.i32_to_string(8 * (words + 1));
   let lab = ".Lrecbox" + n;
@@ -55,7 +55,7 @@ pub function sized_allocation(output: string, words: i32): boolean {
 // count of 1 in the first word of the box. Those two words are then the
 // header of an array whose block is the block of the box. The array release
 // takes that array.
-pub function release(output: string): boolean {
+pub function release(output: string): bool {
   let unique = ["movzwl -4(%rax), %ecx", "testl %ecx, %ecx", "jz __fn___fern_arr_dec.u", "cmpl $1, -8(%rax)", "jne __fn___fern_arr_dec.u", "leaq -1(%rcx), %rdx", "cmpq $254, %rdx", "ja .Lboxdec_far", "leaq -8(%rax), %rdx", "leaq __fern_freelist+8(%rip), %r8", "movq (%r8,%rcx,8), %rdi", "movq %rdi, (%rdx)", "movq %rdx, (%r8,%rcx,8)", "ret", ".Lboxdec_far:", "subq $2, %rcx", "jae .Lboxdec_cap", "xorl %ecx, %ecx", ".Lboxdec_cap:", "movq %rcx, -8(%rax)", "movq $1, (%rax)", "addq $8, %rax", "jmp __fn___fern_arr_dec.u", ".Lboxdec_ret:", "ret"];
   if (!exact(output, "__fn___fern_box_dec", ["movq 8(%rsp), %rax"]) || !exact(output, "__fn___fern_box_dec.r", ["cmpq $0x10000, %rax", "jb .Lboxdec_ret"])) {
     return false;
@@ -63,7 +63,7 @@ pub function release(output: string): boolean {
   return exact(output, "__fn___fern_box_dec.u", unique) && arrays.check_native_record(output);
 }
 
-function exact(output: string, entry: string, lines: string[]): boolean {
+function exact(output: string, entry: string, lines: string[]): bool {
   let body = text.box_routine(output, entry);
   if (body.error != "" || body.lines.len() != lines.len()) {
     return false;

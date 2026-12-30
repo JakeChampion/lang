@@ -16,7 +16,7 @@ pub const HEADROOM: i64 = 2048i64;
 
 // One -exec, -execdir, -ok or -okdir: the words of the command. With `plus`
 // the files go in place of the last word, "{}".
-pub struct Spec { words: string[], offsets: i32[][], plus: boolean, dir: boolean, ask: boolean, name: string }
+pub struct Spec { words: string[], offsets: i32[][], plus: bool, dir: bool, ask: bool, name: string }
 
 // The files that wait for one command of -exec ... +. `size` counts the
 // bytes of the whole command line.
@@ -35,7 +35,7 @@ pub const STDIN_NULL: i32 = 2;
 
 pub const STDIN_TTY: i32 = 3;
 
-pub function spec_new(words: string[], plus: boolean, dir: boolean, ask: boolean, name: string): Spec {
+pub function spec_new(words: string[], plus: bool, dir: bool, ask: bool, name: string): Spec {
   let offsets: i32[][] = [];
   if (!plus) {
     for word in words {
@@ -68,7 +68,7 @@ pub function batch_new(spec: Spec): Batch {
   return Batch { args: [], size: fixed, dir: "", limit: buffer_size() };
 }
 
-pub function fits(b: Batch, arg: string): boolean {
+pub function fits(b: Batch, arg: string): bool {
   return b.size + arg_size(arg) <= b.limit;
 }
 
@@ -262,7 +262,7 @@ pub function read_reply(): Option[string] {
   return Some(s);
 }
 
-pub function affirmative(reply: Option[string]): boolean {
+pub function affirmative(reply: Option[string]): bool {
   match (reply) {
     Some(s) => {
       return s.len() > 0 && (s[0] == b'y' || s[0] == b'Y');
@@ -275,7 +275,7 @@ pub function affirmative(reply: Option[string]): boolean {
 }
 
 // The prompt of -ok and -okdir, and its answer.
-pub function ask(argv: string[], arg: string): boolean {
+pub function ask(argv: string[], arg: string): bool {
   let w = stderr();
   w.write("< " + argv[0] + " ... " + arg + " > ? ");
   return affirmative(read_reply());
@@ -284,7 +284,7 @@ pub function ask(argv: string[], arg: string): boolean {
 // Runs a command and waits for it. `dir` is its directory, or "" for this
 // one. With `close_stdin` the command has no standard input, as for -ok.
 // `envp` is the environment of the command.
-pub function run(argv: string[], dir: string, close_stdin: boolean, envp: string[]): Outcome {
+pub function run(argv: string[], dir: string, close_stdin: bool, envp: string[]): Outcome {
   let mode = if (close_stdin) { STDIN_CLOSE } else { STDIN_KEEP };
   let pid = start(argv, dir, mode, envp);
   if (pid.1 != 0) {

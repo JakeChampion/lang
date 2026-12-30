@@ -5,7 +5,7 @@ import "testing"
 const randProg = `
 import "std/rand" as rand;
 function sum(a: i32[]): i32 { let s: i32 = 0; let i: i32 = 0; while (i < a.len()) { s = s + a[i]; i = i + 1; } return s; }
-function has(a: i32[], v: i32): boolean { let i: i32 = 0; while (i < a.len()) { if (a[i] == v) { return true; } i = i + 1; } return false; }
+function has(a: i32[], v: i32): bool { let i: i32 = 0; while (i < a.len()) { if (a[i] == v) { return true; } i = i + 1; } return false; }
 function main(): i32 {
     let xs: i32[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
     let s: i32[] = rand.shuffle(xs);

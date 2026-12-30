@@ -64,7 +64,7 @@ function die(msg: string): void {
   exit(invalid());
 }
 
-function is_integer(s: string): boolean {
+function is_integer(s: string): bool {
   let i = 0;
   if (s.len() > 0 && s[0] as i32 == 45) {
     i = 1;
@@ -82,7 +82,7 @@ function is_integer(s: string): boolean {
   return true;
 }
 
-function is_null(s: string): boolean {
+function is_null(s: string): bool {
   if (s.len() == 0) {
     return true;
   }
@@ -113,7 +113,7 @@ function to_int(s: string): bigint.BigInt {
   }
 }
 
-function bool_value(b: boolean): string {
+function bool_value(b: bool): string {
   if (b) {
     return "1";
   }
@@ -155,7 +155,7 @@ function compare(l: string, r: string): i32 {
 
 struct S { ops: string[], i: i32 }
 
-function has(s: S): boolean {
+function has(s: S): bool {
   return s.i < s.ops.len();
 }
 
@@ -163,7 +163,7 @@ function peek(s: S): string {
   return s.ops[s.i];
 }
 
-function is_tok(s: S, t: string): boolean {
+function is_tok(s: S, t: string): bool {
   return has(s) && peek(s) == t;
 }
 
@@ -220,7 +220,7 @@ function do_substr(s: string, pos: string, len: string): string {
   return slice_unchecked(s, start, end) + "";
 }
 
-function do_colon(l: string, r: string, ev: boolean): string {
+function do_colon(l: string, r: string, ev: bool): string {
   if (!ev) {
     return "0";
   }
@@ -242,7 +242,7 @@ function do_colon(l: string, r: string, ev: boolean): string {
   return (m.end as i64).to_string();
 }
 
-function arith(op: string, l: string, r: string, ev: boolean): string {
+function arith(op: string, l: string, r: string, ev: bool): string {
   if (!ev) {
     return "0";
   }
@@ -272,7 +272,7 @@ function arith(op: string, l: string, r: string, ev: boolean): string {
   return qr.1.to_string();
 }
 
-function eval7(s0: S, ev: boolean): (string, S) {
+function eval7(s0: S, ev: bool): (string, S) {
   let s = s0;
   if (is_tok(s, "(")) {
     s = advance(s);
@@ -293,7 +293,7 @@ function eval7(s0: S, ev: boolean): (string, S) {
   return (peek(s), advance(s));
 }
 
-function eval6(s0: S, ev: boolean): (string, S) {
+function eval6(s0: S, ev: bool): (string, S) {
   let s = s0;
   if (is_tok(s, "length")) {
     let a: (string, S) = eval6(advance(s), ev);
@@ -323,7 +323,7 @@ function eval6(s0: S, ev: boolean): (string, S) {
   return eval7(s, ev);
 }
 
-function eval5(s0: S, ev: boolean): (string, S) {
+function eval5(s0: S, ev: bool): (string, S) {
   let r: (string, S) = eval6(s0, ev);
   let l = r.0;
   let s = r.1;
@@ -335,7 +335,7 @@ function eval5(s0: S, ev: boolean): (string, S) {
   return (l, s);
 }
 
-function eval4(s0: S, ev: boolean): (string, S) {
+function eval4(s0: S, ev: bool): (string, S) {
   let r: (string, S) = eval5(s0, ev);
   let l = r.0;
   let s = r.1;
@@ -348,7 +348,7 @@ function eval4(s0: S, ev: boolean): (string, S) {
   return (l, s);
 }
 
-function eval3(s0: S, ev: boolean): (string, S) {
+function eval3(s0: S, ev: bool): (string, S) {
   let r: (string, S) = eval4(s0, ev);
   let l = r.0;
   let s = r.1;
@@ -361,11 +361,11 @@ function eval3(s0: S, ev: boolean): (string, S) {
   return (l, s);
 }
 
-function is_relop(t: string): boolean {
+function is_relop(t: string): bool {
   return t == "<" || t == "<=" || t == "=" || t == "==" || t == "!=" || t == ">=" || t == ">";
 }
 
-function relate(op: string, c: i32): boolean {
+function relate(op: string, c: i32): bool {
   if (op == "<") {
     return c < 0;
   }
@@ -384,7 +384,7 @@ function relate(op: string, c: i32): boolean {
   return c > 0;
 }
 
-function eval2(s0: S, ev: boolean): (string, S) {
+function eval2(s0: S, ev: bool): (string, S) {
   let r: (string, S) = eval3(s0, ev);
   let l = r.0;
   let s = r.1;
@@ -397,7 +397,7 @@ function eval2(s0: S, ev: boolean): (string, S) {
   return (l, s);
 }
 
-function eval_and(s0: S, ev: boolean): (string, S) {
+function eval_and(s0: S, ev: bool): (string, S) {
   let r: (string, S) = eval2(s0, ev);
   let l = r.0;
   let s = r.1;
@@ -411,7 +411,7 @@ function eval_and(s0: S, ev: boolean): (string, S) {
   return (l, s);
 }
 
-function eval_or(s0: S, ev: boolean): (string, S) {
+function eval_or(s0: S, ev: bool): (string, S) {
   let r: (string, S) = eval_and(s0, ev);
   let l = r.0;
   let s = r.1;

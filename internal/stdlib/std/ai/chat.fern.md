@@ -139,7 +139,7 @@ function (f: Tool) line(): string {
 // does not start with one. An empty string gives no such message.
 // `answer` is the text that each new answer starts with. With `tools`, the
 // template has the form of Qwen for functions and for thoughts.
-pub struct Template { open: string, close: string, system: string, answer: string, tools: boolean }
+pub struct Template { open: string, close: string, system: string, answer: string, tools: bool }
 
 // The form with the marks `<|im_start|>` and `<|im_end|>`.
 pub function chatml(system: string): Template {
@@ -155,7 +155,7 @@ pub function smollm2(): Template {
 // between `<think>` and `</think>` before each answer. Without it, each
 // answer starts with empty thoughts, and the model writes the answer
 // only.
-pub function qwen3(thinks: boolean): Template {
+pub function qwen3(thinks: bool): Template {
   let answer = if (thinks) { "" } else { "<think>\n\n</think>\n\n" };
   return Template { open: "<|im_start|>", close: "<|im_end|>", system: "", answer: answer, tools: true };
 }
@@ -169,7 +169,7 @@ function (t: Template) one(role: Role, text: string): string {
   return t.open + role.name() + "\n" + text + t.close + "\n";
 }
 
-function is_role(messages: Message[], i: i32, want: Role): boolean {
+function is_role(messages: Message[], i: i32, want: Role): bool {
   if (i < 0 || i >= messages.len()) {
     return false;
   }
@@ -270,14 +270,14 @@ function (t: Template) result(messages: Message[], i: i32): string {
 
 // The prompt of the conversation `messages`. With `start_answer`, the
 // prompt ends with the start of a message of the assistant.
-pub function (t: Template) prompt(messages: Message[], start_answer: boolean): string {
+pub function (t: Template) prompt(messages: Message[], start_answer: bool): string {
   let none: Tool[] = [];
   return t.prompt_with(none, messages, start_answer);
 }
 
 // `prompt` for a model that can call the functions `tools`. A template
 // with no form for functions ignores them.
-pub function (t: Template) prompt_with(tools: Tool[], messages: Message[], start_answer: boolean): string {
+pub function (t: Template) prompt_with(tools: Tool[], messages: Message[], start_answer: bool): string {
   let out = t.head(tools, messages);
   let question = last_question(messages);
   for i in 0..messages.len() {

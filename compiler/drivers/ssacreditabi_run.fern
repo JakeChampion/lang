@@ -382,13 +382,13 @@ function origin_mutated_contracts(sub: ircore.Sub, mode: i32): ssasem.Contract[]
   return contracts;
 }
 
-function require(ok: boolean, id: i32): void {
+function require(ok: bool, id: i32): void {
   if (!ok) {
     exit(id);
   }
 }
 
-function expect(sub: ircore.Sub, ok: boolean, reason: string, id: i32): void {
+function expect(sub: ircore.Sub, ok: bool, reason: string, id: i32): void {
   let p = abi.check(sub, "extract", "__sem_drop_Parent", "__sem_release_Parent");
   if (p.ok != ok || p.function_name != "extract" || !util.contains(p.message, reason)) {
     print(p.function_name + ": " + p.message);
@@ -493,7 +493,7 @@ function target_checks(target: string): void {
   }
 }
 
-function expect_replace(sub: ircore.Sub, ok: boolean, reason: string, id: i32): void {
+function expect_replace(sub: ircore.Sub, ok: bool, reason: string, id: i32): void {
   let p = abi.check_replace(sub, "replace", "__sem_drop_Parent", "__sem_release_Parent");
   if (p.ok != ok || p.function_name != "replace" || !util.contains(p.message, reason)) {
     print(p.function_name + ": " + p.message);
@@ -585,7 +585,7 @@ function replacement_checks(target: string): void {
   }
 }
 
-function selected_expect(sub: ircore.Sub, name: string, field: i32, ok: boolean, reason: string, id: i32): void {
+function selected_expect(sub: ircore.Sub, name: string, field: i32, ok: bool, reason: string, id: i32): void {
   let p = abi.check_selected(sub, name, "__sem_drop_Parent", "__sem_release_Parent", field);
   if (p.ok != ok || p.function_name != name || !util.contains(p.message, reason)) {
     print(p.function_name + ": " + p.message);
@@ -690,7 +690,7 @@ function runtime_checks(): void {
   require(remaining.n == 77 && extracted.n == 77, 165);
 }
 
-function partial_expect(sub: ircore.Sub, name: string, field: i32, ok: boolean, reason: string, id: i32): void {
+function partial_expect(sub: ircore.Sub, name: string, field: i32, ok: bool, reason: string, id: i32): void {
   let p = abi.check_partial(sub, name, "__sem_drop_Parent", "__sem_release_Parent", field);
   if (p.ok != ok || p.function_name != name || !util.contains(p.message, reason)) {
     print(p.function_name + ": " + p.message);
@@ -802,7 +802,7 @@ function partial_checks(target: string): void {
   }
 }
 
-function assertion_expect(sub: ircore.Sub, name: string, ok: boolean, reason: string, id: i32): void {
+function assertion_expect(sub: ircore.Sub, name: string, ok: bool, reason: string, id: i32): void {
   let p = abi.check_assertion(sub, name);
   if (p.ok != ok || p.function_name != name || !util.contains(p.message, reason)) {
     print(p.function_name + ": " + p.message);
@@ -811,7 +811,7 @@ function assertion_expect(sub: ircore.Sub, name: string, ok: boolean, reason: st
 }
 
 function assertion_checks(target: string): void {
-  let source = "@noinline\nfunction assertion(ok: boolean, id: i32): void { if (!ok) { exit(id); } }\nfunction main(): i32 { assertion(true, 9); return 0; }\n";
+  let source = "@noinline\nfunction assertion(ok: bool, id: i32): void { if (!ok) { exit(id); } }\nfunction main(): i32 { assertion(true, 9); return 0; }\n";
   let sub = semlower.driven(parser.parse_module(lexer.tokenize(source)), target).sub;
   assertion_expect(sub, "assertion", true, "proved scalar", 210);
   let contracts: ssasem.Contract[] = [];
@@ -834,7 +834,7 @@ function assertion_checks(target: string): void {
   assertion_expect(ircore.Sub { ...sub, physical_contracts: [ssasem.Contract { ...c, params: [] }] }, "assertion", false, "two scalar", 214);
   assertion_expect(ircore.Sub { ...sub, physical_contracts: [ssasem.Contract { ...c, modes: [passing.Value, passing.Borrow] }] }, "assertion", false, "two scalar", 215);
   assertion_expect(ircore.Sub { ...sub, physical_contracts: [ssasem.Contract { ...c, result: c.params[0] }] }, "assertion", false, "void result", 216);
-  assertion_expect(ircore.Sub { ...sub, physical_contracts: [ssasem.Contract { ...c, params: [c.params[1], c.params[0]] }] }, "assertion", false, "boolean", 217);
+  assertion_expect(ircore.Sub { ...sub, physical_contracts: [ssasem.Contract { ...c, params: [c.params[1], c.params[0]] }] }, "assertion", false, "bool", 217);
   let reference: typeinfo.Type = typeinfo.TypeArray(typeinfo.TypeArray { elem: c.params[1], view: false });
   assertion_expect(ircore.Sub { ...sub, physical_contracts: [ssasem.Contract { ...c, params: [c.params[0], reference] }] }, "assertion", false, "signed i32", 218);
   if let typeinfo.TypeI32(i) = c.params[1] {
@@ -865,7 +865,7 @@ function assertion_checks(target: string): void {
 }
 
 function caller_controls(target: string): void {
-  let text = partial_source(0) + "\n@noinline\nfunction assertion(ok: boolean, id: i32): void { if (!ok) { exit(id); } }\n";
+  let text = partial_source(0) + "\n@noinline\nfunction assertion(ok: bool, id: i32): void { if (!ok) { exit(id); } }\n";
   let sub = semlower.driven(boxed.parsed(text, ["partial_left", "partial_right"]), target).sub;
   for field in [0, 1] {
     let name = "partial_left";
@@ -1025,7 +1025,7 @@ function origin_caller_checks(target: string): void {
     let child = if (generic) { "Leaf[i32]" } else { "Leaf" };
     let source = leaf + "struct Parent { left: " + child + ", right: " + child + " }\n"
       + "@noinline\nfunction parent(a: " + child + ", b: " + child + "): Parent { return Parent { left: a, right: b }; }\n"
-      + "@noinline\nfunction select_parent(flag: boolean, a: " + child + ", b: " + child + "): Parent { let p = if (flag) { parent(a,b) } else { parent(b,a) }; return p; }\n"
+      + "@noinline\nfunction select_parent(flag: bool, a: " + child + ", b: " + child + "): Parent { let p = if (flag) { parent(a,b) } else { parent(b,a) }; return p; }\n"
       + "@noinline\nfunction boxed_result(p: Parent): i32 { return p.left.n; }\n"
       + "function main(): i32 { let l: " + child + " = Leaf { n: 7, a: 0, b: 0, c: 0, d: 0 }; let p = select_parent(true,l,l); return boxed_result(p); }\n";
     let sub = semlower.driven(boxed.parsed(source, ["parent", "select_parent"]), target).sub;

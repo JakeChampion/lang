@@ -41,7 +41,7 @@ function f(xs: i64[]): i32 {
 function main(): i32 { return f([1 as i64, 2 as i64, 3 as i64]); }`},
 	{"filter-map-reduce", `import "std/array";
 function f(xs: i64[]): i64 {
-    let out: Option[i64] = xs.filter((x: i64): boolean => x > (0 as i64))
+    let out: Option[i64] = xs.filter((x: i64): bool => x > (0 as i64))
                              .map((x: i64): i64 => x + (1 as i64))
                              .reduce((a: i64, b: i64): i64 => a + b);
     match (out) { Some(v) => { return v; }, None => { return 0 as i64; } }

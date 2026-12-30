@@ -19,7 +19,7 @@ function main(): i32 {
     m = m.insert(1, 10);
     m = m.insert(2, 20);
     let snapshot: Map[i32, i32] = m;
-    let had: boolean = m.contains(2);
+    let had: bool = m.contains(2);
     let rest = m.remove(2);
     return rest.len() * 10 + (if (had) { 1 } else { 0 }) + snapshot.len() * 40 + m.len();
 }
@@ -31,7 +31,7 @@ function main(): i32 {
     m = m.insert(2, 20);
     m = m.insert(3, 30);
     let snapshot: Map[i32, i32] = m;
-    let had: boolean = m.contains(2);
+    let had: bool = m.contains(2);
     let rest = m.remove(2);
     if (!had || rest.contains(2) || rest.get_or(3, -1) != 30) { return 99; }
     let sum: i32 = 0;
@@ -45,7 +45,7 @@ function main(): i32 {
     m = m.insert(1, 10);
     m = m.insert(2, 20);
     let snapshot: Map[i32, i32] = m;
-    let had: boolean = snapshot.contains(2);
+    let had: bool = snapshot.contains(2);
     let rest = snapshot.remove(2);
     let grown: Map[i32, i32] = m;
     grown = grown.insert(3, 30);
@@ -73,7 +73,7 @@ function main(): i32 {
     let acc: i32 = 0;
     let r: i32 = 0;
     while (r < 3) {
-        let had: boolean = m.contains(r);
+        let had: bool = m.contains(r);
         let rest = m.remove(r);
         if (had) { acc = acc + rest.len(); }
         keep = m;
@@ -88,7 +88,7 @@ function main(): i32 {
     m = m.insert("a" + "k", "x" + "y");
     m = m.insert("b" + "k", "p" + "qr");
     let snapshot: Map[string, string] = m;
-    let had: boolean = m.contains("bk");
+    let had: bool = m.contains("bk");
     let rest = m.remove("bk");
     if (!had || rest.contains("bk")) { return 99; }
     return rest.len() * 10 + snapshot.len() + snapshot.get_or("bk", "").len() * 20 + m.get_or("ak", "").len();
@@ -101,7 +101,7 @@ function main(): i32 {
     let m: Map[i32, i32] = map_new(8);
     m = m.insert(1, 10);
     m = m.insert(2, 20);
-    let had: boolean = m.contains(2);
+    let had: bool = m.contains(2);
     let rest = m.remove(2);
     return rest.len() * 10 + (if (had) { 1 } else { 0 });
 }

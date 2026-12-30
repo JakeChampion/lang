@@ -131,7 +131,7 @@ pub function buttons(f: draw.Frame): void {
 }
 
 // The page of the settings. `sound` tells that the sound is on.
-pub function settings(f: draw.Frame, top0: i32, sound: boolean): void {
+pub function settings(f: draw.Frame, top0: i32, sound: bool): void {
   let w = f.width;
   let h = f.height;
   let top = at_least(top0, dp(w, h, 12));

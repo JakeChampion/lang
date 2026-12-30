@@ -135,7 +135,7 @@ pub function load(dir: string, env: jni.Env): files.Saved[] {
   return decode(utf8.from_bytes_lossy(clear));
 }
 
-pub function save(dir: string, env: jni.Env, servers: files.Saved[]): boolean {
+pub function save(dir: string, env: jni.Env, servers: files.Saved[]): bool {
   if (dir.len() == 0 || keystore.ensure_key(env, KEY).is_err()) {
     return false;
   }

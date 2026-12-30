@@ -41,7 +41,7 @@ function spare(n: i32): i32[] {
 }
 
 @noinline
-function preserved(xs: i32[], n: i32): boolean {
+function preserved(xs: i32[], n: i32): bool {
   return xs.len() == n && (n == 0 || xs[n - 1] == n - 1);
 }
 

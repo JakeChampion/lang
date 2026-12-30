@@ -13,7 +13,7 @@ function main(): i32 {
 `},
 	{"nested", `import "std/i32";
 import "core/map";
-enum Inner { V0, V1(boolean, Map[i32, i32]) }
+enum Inner { V0, V1(bool, Map[i32, i32]) }
 enum Outer { W(Inner), N(Option[i32]) }
 function main(): i32 {
     let o: Outer = N(Some(3));

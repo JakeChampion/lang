@@ -14,7 +14,7 @@ function main(): i32 {
   let f: usize = 42;
   let g: f32 = 1.5;
   let h: f64 = 1.25;
-  let yes: boolean = true;
+  let yes: bool = true;
   let scalar: char = '🦊';
   let text: string = "hello";
   print(f"{a}|{b}|{c}|{d}|{e}|{f}|{g}|{h}|{yes}|{scalar}|{text}");

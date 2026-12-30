@@ -14,7 +14,7 @@ Counts use samples per channel at the stream sample rate.
 
 import "std/audio/pcm";
 
-pub struct Timing { decoded: i64, page_end: i64, start: i64, initial: i64, seen: boolean, last_granule: i64, trim_at: Option[i64] }
+pub struct Timing { decoded: i64, page_end: i64, start: i64, initial: i64, seen: bool, last_granule: i64, trim_at: Option[i64] }
 
 pub struct Range { start: i32, end: i32, position: i64, granule: i64 }
 
@@ -24,7 +24,7 @@ pub function create(): Timing {
 
 // Validate page timestamps before returning any PCM from that page.
 // fern-lint: allow cyclomatic-complexity
-pub function page(t: Timing, granule: i64, frames: i64, eos: boolean): Result[Timing, pcm.AudioError] {
+pub function page(t: Timing, granule: i64, frames: i64, eos: bool): Result[Timing, pcm.AudioError] {
   if (granule < 0i64 || frames < 0i64 || t.decoded != t.page_end) {
     return Err(pcm.Header);
   }

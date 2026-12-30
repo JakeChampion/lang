@@ -1,5 +1,5 @@
 // A generic body gets `==` on a type parameter only from an Eq bound.
-function same[T](a: T, b: T): boolean {
+function same[T](a: T, b: T): bool {
   return a == b;
 }
 

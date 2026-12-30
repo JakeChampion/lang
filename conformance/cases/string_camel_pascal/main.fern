@@ -2,7 +2,7 @@ import "std/string";
 
 
 
-function chk(got: string, want: string): boolean { return got == want; }
+function chk(got: string, want: string): bool { return got == want; }
 function main(): i32 {
     if (!chk("foo_bar_baz".camel_case(), "fooBarBaz")) { return 1; }
     if (!chk("http-server".camel_case(), "httpServer")) { return 2; }

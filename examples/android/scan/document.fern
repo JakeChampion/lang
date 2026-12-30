@@ -46,7 +46,7 @@ pub struct Page { gray: vision.Gray, color: Option[vision.Color] }
 pub struct Chroma { cb: vision.Gray, cr: vision.Gray }
 
 // Whether the picture `c` has half the width and half the height of `g`.
-function halved(c: vision.Gray, g: vision.Gray): boolean {
+function halved(c: vision.Gray, g: vision.Gray): bool {
   return c.width == g.width / 2 && c.height == g.height / 2;
 }
 

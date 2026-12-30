@@ -20,7 +20,7 @@ pub struct Tile {
   png_ns: i64,
 }
 
-pub fip function valid(z: i32, x: i64, y: i64): boolean {
+pub fip function valid(z: i32, x: i64, y: i64): bool {
   if (z < 0 || z > MAX_ZOOM) {
     return false;
   }
@@ -37,10 +37,10 @@ pub fip function max_iterations(z: i32): i32 {
 }
 
 pub function render_reference(z: i32, x: i64, y: i64): Result[Tile, RenderError] {
-  return render_batch(z, x, y, (): boolean => false, false);
+  return render_batch(z, x, y, (): bool => false, false);
 }
 
-function render_batch(z: i32, x: i64, y: i64, stop: () => boolean, fast: boolean): Result[Tile, RenderError] {
+function render_batch(z: i32, x: i64, y: i64, stop: () => bool, fast: bool): Result[Tile, RenderError] {
   let started = clock.unix_nanos();
   if (!valid(z, x, y)) {
     return Err(InvalidTile);
@@ -82,18 +82,18 @@ function render_batch(z: i32, x: i64, y: i64, stop: () => boolean, fast: boolean
 }
 
 pub function render(z: i32, x: i64, y: i64): Result[Tile, RenderError] {
-  return render_cancellable(z, x, y, (): boolean => false);
+  return render_cancellable(z, x, y, (): bool => false);
 }
 
-pub function render_cancellable(z: i32, x: i64, y: i64, stop: () => boolean): Result[Tile, RenderError] {
+pub function render_cancellable(z: i32, x: i64, y: i64, stop: () => bool): Result[Tile, RenderError] {
   return render_kernel(z, x, y, true, stop);
 }
 
 pub function render_exact(z: i32, x: i64, y: i64): Result[Tile, RenderError] {
-  return render_kernel(z, x, y, false, (): boolean => false);
+  return render_kernel(z, x, y, false, (): bool => false);
 }
 
-fip function short_orbit(real: f64, imaginary: f64): boolean {
+fip function short_orbit(real: f64, imaginary: f64): bool {
   let zr = 0.0;
   let zi = 0.0;
   let steps = 0;
@@ -110,7 +110,7 @@ fip function short_orbit(real: f64, imaginary: f64): boolean {
   return false;
 }
 
-function render_kernel(z: i32, x: i64, y: i64, approximate: boolean, stop: () => boolean): Result[Tile, RenderError] {
+function render_kernel(z: i32, x: i64, y: i64, approximate: bool, stop: () => bool): Result[Tile, RenderError] {
   let started = clock.unix_nanos();
   if (stop()) {
     return Err(Cancelled);
@@ -147,7 +147,7 @@ function render_kernel(z: i32, x: i64, y: i64, approximate: boolean, stop: () =>
   return finish(kernel.Pixels { ...pixels, iterations: pixels.iterations + reference_work }, started, stop, approximate && z >= 20);
 }
 
-function finish(pixels: kernel.Pixels, started: i64, stop: () => boolean, fast: boolean): Result[Tile, RenderError] {
+function finish(pixels: kernel.Pixels, started: i64, stop: () => bool, fast: bool): Result[Tile, RenderError] {
   let compute_ns = clock.unix_nanos() - started;
   let color_start = clock.unix_nanos();
   let raw = __alloc_u8(SIZE * ROW_BYTES);
@@ -186,7 +186,7 @@ struct EscapeBatch {
   steps3: i32,
 }
 
-fip function known_interior(real: f64, imaginary: f64): boolean {
+fip function known_interior(real: f64, imaginary: f64): bool {
   let imaginary_squared = imaginary * imaginary;
   let cardioid_x = real - 0.25;
   let bulb_x = real + 1.0;

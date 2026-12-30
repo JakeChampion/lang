@@ -15,7 +15,7 @@ func TestSelfHostUnreachableReturn(t *testing.T) {
 		{"f64", "f64", "1.25"},
 		{"f32", "f32", "1.25 as f32"},
 		{"i32", "i32", "42"},
-		{"boolean", "boolean", "true"},
+		{"bool", "bool", "true"},
 		{"string", "string", `"retained result"`},
 	}
 	for _, tc := range cases {

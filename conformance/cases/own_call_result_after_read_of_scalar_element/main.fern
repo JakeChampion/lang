@@ -18,13 +18,13 @@ impl Driver for Fake {
   }
 }
 
-function plain[D: Driver](drv: D, c: Conns, at: i32): (Conns, boolean) {
+function plain[D: Driver](drv: D, c: Conns, at: i32): (Conns, bool) {
   return (Conns { ...c, lent: drv.recv(at) }, false);
 }
 
-function proxy[D: Driver](drv: D, own c: Conns, at: i32): (Conns, boolean) {
+function proxy[D: Driver](drv: D, own c: Conns, at: i32): (Conns, bool) {
   let deadline: i64 = c.deadlines[at];
-  let read: (Conns, boolean) = plain(drv, c, at);
+  let read: (Conns, bool) = plain(drv, c, at);
   let lent: i32 = read.0.lent;
   if (lent == at) {
     lent = 0 - 1;

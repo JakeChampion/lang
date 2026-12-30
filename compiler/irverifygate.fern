@@ -17,7 +17,7 @@ import "core/cmp";
 import "std/envflag";
 import "std/string";
 
-pub struct Gate { sigs: irverify.NameIndex, seen: usize, abis: rccertify.Abis, rc: rcsigs.Table, rcops: rcsigs.OpTable, kinds: ssa_lift.KindTable, stack: irverifystack.StackTable, census: usize, memo: rcmemo.Memo, verify: boolean, certify: i32 }
+pub struct Gate { sigs: irverify.NameIndex, seen: usize, abis: rccertify.Abis, rc: rcsigs.Table, rcops: rcsigs.OpTable, kinds: ssa_lift.KindTable, stack: irverifystack.StackTable, census: usize, memo: rcmemo.Memo, verify: bool, certify: i32 }
 
 pub function gate(sigs: irverify.NameIndex, kinds: ssa_lift.KindTable, abis: rccertify.Abis): Gate {
   let g = gate_unreported(sigs, kinds, abis);
@@ -49,7 +49,7 @@ function physical_signatures(sigs: irverify.NameIndex, abis: rccertify.Abis): ir
 }
 
 // The gate of a build of the mode `quick`.
-pub function in_mode(g: Gate, quick: boolean): Gate {
+pub function in_mode(g: Gate, quick: bool): Gate {
   if (util.checks_on(quick)) {
     return g;
   }
@@ -88,7 +88,7 @@ pub function report_census(g: Gate): void {
   }
 }
 
-pub function report_on(): boolean {
+pub function report_on(): bool {
   match (util.debug_env("FERN_DEBUG_IR_VERIFY", "FERN_IR_VERIFY")) {
     Some(v) => {
       return envflag.value_on(v) && v != "quiet";
@@ -100,7 +100,7 @@ pub function report_on(): boolean {
 }
 
 // Whether the gate keeps a report on each function.
-pub function reports(g: Gate): boolean {
+pub function reports(g: Gate): bool {
   return g.seen != 0 as usize || g.census != 0 as usize;
 }
 
@@ -259,7 +259,7 @@ pub function decided(f: ssa.SFunc): ssa.SFunc {
   return next.f;
 }
 
-struct Decided { f: ssa.SFunc, changed: boolean }
+struct Decided { f: ssa.SFunc, changed: bool }
 
 function decided_once(f: ssa.SFunc): Decided {
   let defs = ssa.inst_defs(f);
@@ -446,9 +446,9 @@ function mutant(f: ssa.SFunc, g: Gate, kind: Fault): ssa.SFunc {
 // The blocks from which each path calls exit with no loop on the way. The
 // certifier ends every obligation at exit, so a release deleted in one changes
 // no run. A loop can run on, so a release in one stays a candidate.
-function only_to_exit(f: ssa.SFunc): boolean[] {
+function only_to_exit(f: ssa.SFunc): bool[] {
   let pos = ssa.block_positions(f);
-  let dies: boolean[] = [];
+  let dies: bool[] = [];
   for b in f.blocks {
     dies = dies.append(calls_exit(b));
   }
@@ -466,7 +466,7 @@ function only_to_exit(f: ssa.SFunc): boolean[] {
   return dies;
 }
 
-function all_die(t: ssa.STerm, pos: i32[], dies: boolean[]): boolean {
+function all_die(t: ssa.STerm, pos: i32[], dies: bool[]): bool {
   for e in 0..ssa.edge_count(t) {
     let at = ssa.block_index(pos, ssa.successor_id(t, e));
     if (at < 0 || !dies[at]) {
@@ -476,7 +476,7 @@ function all_die(t: ssa.STerm, pos: i32[], dies: boolean[]): boolean {
   return true;
 }
 
-function calls_exit(b: ssa.SBlock): boolean {
+function calls_exit(b: ssa.SBlock): bool {
   for ins in b.insts {
     if (ins.kind_tag == ssa.RT_CALL && ins.str == "exit") {
       return true;
@@ -511,7 +511,7 @@ function literal_values(f: ssa.SFunc): i32[] {
   return lits;
 }
 
-function phi_of_literals(ins: ssa.SInst, lits: i32[]): boolean {
+function phi_of_literals(ins: ssa.SInst, lits: i32[]): bool {
   for a in ins.args {
     if (a != ins.result && !lits.contains(a)) {
       return false;
@@ -520,7 +520,7 @@ function phi_of_literals(ins: ssa.SInst, lits: i32[]): boolean {
   return true;
 }
 
-function counting(ins: ssa.SInst, g: Gate, effect: rcsigs.Effect): boolean {
+function counting(ins: ssa.SInst, g: Gate, effect: rcsigs.Effect): bool {
   if (ins.kind_tag != ssa.CALL || ins.args.len() == 0) {
     return false;
   }

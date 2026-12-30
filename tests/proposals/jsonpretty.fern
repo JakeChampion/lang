@@ -4,8 +4,8 @@ import "std/string";
 
 struct Val {
   kind: i32,
-  b: boolean,
-  neg: boolean,
+  b: bool,
+  neg: bool,
   mant: i32,
   scale: i32,
   s: string,
@@ -15,17 +15,17 @@ struct Val {
 
 struct Doc { vals: Val[], root: i32 }
 
-struct ParseR { ok: boolean, doc: Doc, err: string }
+struct ParseR { ok: bool, doc: Doc, err: string }
 
-function is_digit(c: u8): boolean {
+function is_digit(c: u8): bool {
   return c >= 48 && c <= 57;
 }
 
-function is_ws(c: u8): boolean {
+function is_ws(c: u8): bool {
   return c == 32 || c == 9 || c == 10 || c == 13;
 }
 
-function str_lt(a: string, b: string): boolean {
+function str_lt(a: string, b: string): bool {
   let n = a.len();
   if (b.len() < n) {
     n = b.len();
@@ -49,7 +49,7 @@ function empty_val(): Val {
   };
 }
 
-struct Cursor { at: i32, ok: boolean, err: string }
+struct Cursor { at: i32, ok: bool, err: string }
 
 function skip_ws(text: string, at: i32): i32 {
   let i = at;
@@ -59,7 +59,7 @@ function skip_ws(text: string, at: i32): i32 {
   return i;
 }
 
-struct StrR { ok: boolean, s: string, at: i32, err: string }
+struct StrR { ok: bool, s: string, at: i32, err: string }
 
 function parse_string(text: string, at: i32): StrR {
   if (at >= text.len() || text[at] != 34) {
@@ -101,7 +101,7 @@ function parse_string(text: string, at: i32): StrR {
   return StrR { ok: false, s: "", at: i, err: "unterminated string" };
 }
 
-struct NumR { ok: boolean, neg: boolean, mant: i32, scale: i32, at: i32, err: string }
+struct NumR { ok: bool, neg: bool, mant: i32, scale: i32, at: i32, err: string }
 
 function parse_number(text: string, at: i32): NumR {
   let i = at;
@@ -133,7 +133,7 @@ function parse_number(text: string, at: i32): NumR {
   return NumR { ok: true, neg: neg, mant: mant, scale: scale, at: i, err: "" };
 }
 
-struct ValR { ok: boolean, doc: Doc, idx: i32, at: i32, err: string }
+struct ValR { ok: bool, doc: Doc, idx: i32, at: i32, err: string }
 
 function fail_val(d: Doc, at: i32, why: string): ValR {
   return ValR { ok: false, doc: d, idx: -1, at: at, err: why };
@@ -299,7 +299,7 @@ function repeat(s: string, n: i32): string {
   return out;
 }
 
-function number_text(neg: boolean, mant0: i32, scale0: i32): string {
+function number_text(neg: bool, mant0: i32, scale0: i32): string {
   let mant = mant0;
   let scale = scale0;
   while (scale > 0 && mant % 10 == 0) {
@@ -424,7 +424,7 @@ function print_at(d: Doc, idx: i32, depth: i32): string {
   return oout + pad + "}";
 }
 
-struct PrettyR { ok: boolean, text: string, err: string }
+struct PrettyR { ok: bool, text: string, err: string }
 
 function pretty(text: string): PrettyR {
   let p = parse(text);

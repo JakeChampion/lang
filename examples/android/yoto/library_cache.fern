@@ -22,7 +22,7 @@ pub function encode(cards: api.Card[]): string {
   return json.encode(json.JArray(cards.map(api.cached_card)));
 }
 
-pub function save(dir: string, data: string): boolean {
+pub function save(dir: string, data: string): bool {
   return kv.empty(dir + "/yoto-library-index").set("cards", data).save().is_ok();
 }
 

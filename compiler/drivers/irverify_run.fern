@@ -967,7 +967,7 @@ function keep_reuse(gate: i32, token: i32, dec: i32): ir.Op[] {
   ];
 }
 
-function rc_flow_matches(ops: ir.Op[], problems: i32): boolean {
+function rc_flow_matches(ops: ir.Op[], problems: i32): bool {
   let r = irverifyrc.verify_rc_fn("flow", ops, 2, rcsigs.table());
   return r.sites == 2 && r.checked == 2 && r.problems.len() == problems;
 }
@@ -1082,7 +1082,7 @@ function concat_ops(a: ir.Op[], b: ir.Op[]): ir.Op[] {
   return out;
 }
 
-function rc_only_skip(ops: ir.Op[], why: string): boolean {
+function rc_only_skip(ops: ir.Op[], why: string): bool {
   let r = irverifyrc.verify_rc_fn("f", ops, 2, rcsigs.table());
   if (r.problems.len() != 0 || r.sites != 1 || r.checked != 0) {
     return false;
@@ -1108,12 +1108,12 @@ function count_call(slot: i32, callee: string): ir.Op[] {
   return [ir.op_load_local(slot), ir.op_call_direct(callee, 1), ir.op_drop()];
 }
 
-function counts_changed(ops: ir.Op[]): boolean {
+function counts_changed(ops: ir.Op[]): bool {
   let r = irverifyrc.verify_rc_fn("f", ops, 2, rcsigs.table());
   return r.checked == 1 && r.problems.len() == 1 && util.contains(r.problems[0].msg, "is not the count at the reuse");
 }
 
-function counts_kept(ops: ir.Op[]): boolean {
+function counts_kept(ops: ir.Op[]): bool {
   let r = irverifyrc.verify_rc_fn("f", ops, 2, rcsigs.table());
   return r.checked == 1 && r.problems.len() == 0;
 }

@@ -1,6 +1,6 @@
 // A value `if` of number literals beside an f32 value is an f32, also as
 // an operand. f32 rounds 16777217 to 16777216, and f64 does not.
-function pick(c: boolean): f32 {
+function pick(c: bool): f32 {
   let x: f32 = 0.5;
   let a = [if (c) { 16777217 } else { 2.5 }, x];
   return a[0];

@@ -68,7 +68,7 @@ pub function reference(encoded: string): Result[Reference, pcm.AudioError] {
   return Ok(Reference { bytes: raw, links: links });
 }
 
-function equal(a: [u8], b: [u8]): boolean {
+function equal(a: [u8], b: [u8]): bool {
   if (a.len() != b.len()) {
     return false;
   }
@@ -80,7 +80,7 @@ function equal(a: [u8], b: [u8]): boolean {
   return true;
 }
 
-function info_matches(info: opusfile.Info, want: Expected, index: i32): boolean {
+function info_matches(info: opusfile.Info, want: Expected, index: i32): bool {
   if (info.index != index || info.serial != want.serial) {
     return false;
   }
@@ -94,7 +94,7 @@ function info_matches(info: opusfile.Info, want: Expected, index: i32): boolean 
   return equal(h.mapping, want.mapping);
 }
 
-function tags_match(actual: headers.Tags, want: headers.Tags): boolean {
+function tags_match(actual: headers.Tags, want: headers.Tags): bool {
   if (!equal(actual.vendor, want.vendor) || !equal(actual.suffix, want.suffix) || actual.comments.len() != want.comments.len()) {
     return false;
   }
@@ -106,7 +106,7 @@ function tags_match(actual: headers.Tags, want: headers.Tags): boolean {
   return true;
 }
 
-function valid_offsets(actual: opusfile.Audio, raw: [u8]): boolean {
+function valid_offsets(actual: opusfile.Audio, raw: [u8]): bool {
   return actual.page_offset >= 0i64 && actual.page_offset <= (raw.len() - 4) as i64
     && actual.packet_offset >= actual.page_offset && actual.packet_offset < raw.len() as i64
     && wire.tag(raw, actual.page_offset as i32, "OggS");
@@ -178,7 +178,7 @@ function check_event(event: opusfile.Event, want: Expected, progress: Progress, 
   }
 }
 
-function chunk(remaining: i32, turn: i32, partial: boolean): i32 {
+function chunk(remaining: i32, turn: i32, partial: bool): i32 {
   if (!partial) {
     return remaining;
   }
@@ -201,11 +201,11 @@ pub function event_progress(event: Option[opusfile.Event], ref: Reference, progr
   }
 }
 
-function valid_progress(used: i32, count: i32, turn: i32, total: i32): boolean {
+function valid_progress(used: i32, count: i32, turn: i32, total: i32): bool {
   return used >= 0 && used <= count && turn <= total * 2 + 64;
 }
 
-function ended(event: Option[opusfile.Event], used: i32, count: i32, at: i32, total: i32): Result[boolean, string] {
+function ended(event: Option[opusfile.Event], used: i32, count: i32, at: i32, total: i32): Result[bool, string] {
   if (used == 0) {
     if let None = event {
       if (count != 0 || at != total) {
@@ -217,7 +217,7 @@ function ended(event: Option[opusfile.Event], used: i32, count: i32, at: i32, to
   return Ok(false);
 }
 
-function run(ref: Reference, own state: opusfile.Decoder, partial: boolean): Result[Progress, string] {
+function run(ref: Reference, own state: opusfile.Decoder, partial: bool): Result[Progress, string] {
   let at = 0;
   let turn = 0;
   let progress = Progress { link: 0, stage: 0, samples: 0 };
@@ -241,7 +241,7 @@ function run(ref: Reference, own state: opusfile.Decoder, partial: boolean): Res
   return Ok(progress);
 }
 
-pub function check_case(ref: Reference, partial: boolean): test.TestOutcome {
+pub function check_case(ref: Reference, partial: bool): test.TestOutcome {
   let state = match (opusfile.decoder(opusfile.default_limits())) { Ok(value) => value, Err(_) => { return test.fail("file decoder creation"); } };
   let progress = match (run(ref, state, partial)) { Ok(value) => value, Err(message) => { return test.fail(message); } };
   return test.assert_eq(progress.link, ref.links.len());

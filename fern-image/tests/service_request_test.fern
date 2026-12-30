@@ -24,7 +24,7 @@ function parse(target: string): Result[request.Request, request.RequestError] {
   return request.parse(target, secret(), request.default_limits());
 }
 
-function refused(target: string, expected: request.RequestError): boolean {
+function refused(target: string, expected: request.RequestError): bool {
   return match (parse(target)) { Ok(_) => false, Err(e) => e == expected };
 }
 

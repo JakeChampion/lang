@@ -29,7 +29,7 @@ import "std/f64";
 
 pub struct Lists { active: i32[], selected: i32[], points: floor1.Data, coefficients: f32[], residue: residue.Lists }
 
-struct Curve { reader: bits.Reader, used: boolean, values: f32[], points: floor1.Data, coefficients: f32[] }
+struct Curve { reader: bits.Reader, used: bool, values: f32[], points: floor1.Data, coefficients: f32[] }
 
 struct Floors { reader: bits.Reader, active: i32[], output: f32[], curve: f32[], points: floor1.Data, coefficients: f32[] }
 

@@ -43,7 +43,7 @@ function emit(path: string): i32 {
   let limits = orientation.OrientLimits { output: pixels.Limits { max_pixels: signed_word(bytes, 28), max_bytes: signed_word(bytes, 32) }, max_planned_bytes: signed_word(bytes, 36) };
   let plan = orientation.inspect(source, direction(value), limits);
   let polls = cell_new(0);
-  let result = orientation.apply(source, direction(value), limits, (): boolean => {
+  let result = orientation.apply(source, direction(value), limits, (): bool => {
     polls.set(polls.get() + 1);
     return stop != 0 && polls.get() == stop;
   });

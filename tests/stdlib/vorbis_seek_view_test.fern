@@ -10,7 +10,7 @@ import "vorbis_seek_vectors";
 // A cursor on a view has an index from a source, and reads only the bytes
 // that `want` gives, from a copy of them. A cursor on the whole file has
 // an index of the whole file, and reads the file.
-function played(encoded: u8[], position: i64, view: boolean): Result[f32[], string] {
+function played(encoded: u8[], position: i64, view: bool): Result[f32[], string] {
   let made = if (view) { seek.inspect_with(encoded.len() as i64, short_reads(encoded), seek.default_limits()) } else {
     match (seek.inspect(encoded, seek.default_limits())) { Ok(v) => Ok(v), Err(e) => Err(source.ReadAudio(e)) }
   };
@@ -40,7 +40,7 @@ function played(encoded: u8[], position: i64, view: boolean): Result[f32[], stri
   return Err("no end");
 }
 
-function step_once(own cursor: seek.Cursor, view: boolean, part: [u8], from: i64, encoded: [u8]): Result[(seek.Cursor, seek.ReadEvent), pcm.AudioError] {
+function step_once(own cursor: seek.Cursor, view: bool, part: [u8], from: i64, encoded: [u8]): Result[(seek.Cursor, seek.ReadEvent), pcm.AudioError] {
   if (view) {
     return cursor.step_view(part, from);
   }

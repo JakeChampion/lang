@@ -35,7 +35,7 @@ function orientation_value(value: i32): Result[Orientation, ExifError] {
   return match (value) { 1 => Ok(TopLeft), 2 => Ok(TopRight), 3 => Ok(BottomRight), 4 => Ok(BottomLeft), 5 => Ok(LeftTop), 6 => Ok(RightTop), 7 => Ok(RightBottom), 8 => Ok(LeftBottom), _ => Err(ExifError.Value) };
 }
 
-function directory(input: [u8], offset: i64, order: ByteOrder, budget: i32, cancelled: () => boolean): Result[IfdInfo, ExifError] {
+function directory(input: [u8], offset: i64, order: ByteOrder, budget: i32, cancelled: () => bool): Result[IfdInfo, ExifError] {
   if (offset < 8 || offset > input.len() as i64 - 2) {
     return Err(ExifError.Directory);
   }
@@ -87,7 +87,7 @@ function directory(input: [u8], offset: i64, order: ByteOrder, budget: i32, canc
 }
 
 // The input is an APP1 payload. Nested Exif, GPS, and MakerNote semantics remain unparsed.
-pub function inspect(input: [u8], limits: ExifLimits, cancelled: () => boolean): Result[ExifInfo, ExifError] {
+pub function inspect(input: [u8], limits: ExifLimits, cancelled: () => bool): Result[ExifInfo, ExifError] {
   if (limits.max_bytes <= 0 || limits.max_entries <= 0 || input.len() > limits.max_bytes || input.len() > 65533) {
     return Err(ExifError.Limit);
   }

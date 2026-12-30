@@ -28,7 +28,7 @@ function f(): i32 {
 
 	"errors_across_funcs": `
 function a(): i32 { return true; }
-function b(): boolean { return 1; }
+function b(): bool { return 1; }
 function c(): i32 { return missing; }`,
 
 	"bad_struct_fields": `

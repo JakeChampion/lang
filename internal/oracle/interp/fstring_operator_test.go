@@ -16,7 +16,7 @@ import "std/i32";
 struct N { v: i32 }
 function (a: N) cmp(b: N): i32 { if (a.v < b.v) { return -1; } if (a.v > b.v) { return 1; } return 0; }
 impl cmp.Ord for N {}
-function (a: N) eq(b: N): boolean { return a.v == b.v; }
+function (a: N) eq(b: N): bool { return a.v == b.v; }
 impl cmp.Eq for N {}
 function (a: N) add(b: N): N { return N { v: a.v + b.v }; }
 impl ops.Add for N {}

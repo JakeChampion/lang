@@ -5,7 +5,7 @@ import "core/cmp";
 @derive(cmp.Debug, cmp.Eq)
 pub enum ToneError { Value, Input(bits.BitError), Float(f16_fields.FloatError) }
 
-pub struct Mapping { intensity_target: f32, min_nits: f32, relative_to_max_display: boolean, linear_below: f32 }
+pub struct Mapping { intensity_target: f32, min_nits: f32, relative_to_max_display: bool, linear_below: f32 }
 
 pub struct Read { mapping: Mapping, next: i64 }
 
@@ -23,7 +23,7 @@ function flag(input: [u8], position: i64, extent: i64): Result[bits.Read, ToneEr
   };
 }
 
-function valid(mapping: Mapping): boolean {
+function valid(mapping: Mapping): bool {
   return mapping.intensity_target > 0.0f32 && mapping.min_nits >= 0.0f32 && mapping.min_nits <= mapping.intensity_target && mapping.linear_below >= 0.0f32 && (!mapping.relative_to_max_display || mapping.linear_below <= 1.0f32);
 }
 
@@ -60,7 +60,7 @@ function field(value: f32): Result[bits.Field, ToneError] {
   };
 }
 
-function defaults(intensity: bits.Field, minimum: bits.Field, relative: boolean, linear: bits.Field): boolean {
+function defaults(intensity: bits.Field, minimum: bits.Field, relative: bool, linear: bits.Field): bool {
   return intensity.value == 0x5bf8u64 && minimum.value == 0u64 && linear.value == 0u64 && !relative;
 }
 

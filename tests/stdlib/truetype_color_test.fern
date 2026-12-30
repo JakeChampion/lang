@@ -35,7 +35,7 @@ function at(bm: truetype.ColorBitmap, x: i32, y: i32): string {
 }
 
 // Whether the colors "r,g,b,a" of `got` are each within 3 of `want`.
-function near(got: string, want: string): boolean {
+function near(got: string, want: string): bool {
   let a = got.split(",");
   let b = want.split(",");
   if (a.len() != 4 || b.len() != 4) {

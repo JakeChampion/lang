@@ -50,7 +50,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<17 pub function proxy_header(buf: u8[], from: i32): ProxyHeader>>
 
-<<18 function __prefix_of(buf: u8[], from: i32, sig: u8[]): boolean>>
+<<18 function __prefix_of(buf: u8[], from: i32, sig: u8[]): bool>>
 ```
 
 ### `module introduction`
@@ -228,7 +228,7 @@ function __value(raw: string): Option[string] {
   return Some(raw);
 }
 
-function __tchar(b: u8): boolean {
+function __tchar(b: u8): bool {
   if (b >= 48 as u8 && b <= 57 as u8 || __alpha(b)) {
     return true;
   }
@@ -240,11 +240,11 @@ function __tchar(b: u8): boolean {
   return false;
 }
 
-function __alpha(b: u8): boolean {
+function __alpha(b: u8): bool {
   return b >= 65 as u8 && b <= 90 as u8 || b >= 97 as u8 && b <= 122 as u8;
 }
 
-function __scheme(v: string): boolean {
+function __scheme(v: string): bool {
   if (v.len() == 0 || !__alpha(v[0])) {
     return false;
   }
@@ -256,7 +256,7 @@ function __scheme(v: string): boolean {
   return true;
 }
 
-function __holds(xs: string[], x: string): boolean {
+function __holds(xs: string[], x: string): bool {
   for s in xs {
     if (s == x) {
       return true;
@@ -344,7 +344,7 @@ function __with_port(n: Node, rest: string): Option[NodeId] {
   return Some(NodeId { node: n, port: port });
 }
 
-function __port_digits(s: string): boolean {
+function __port_digits(s: string): bool {
   if (s.len() == 0 || s.len() > 5) {
     return false;
   }
@@ -356,7 +356,7 @@ function __port_digits(s: string): boolean {
   return true;
 }
 
-function __obfuscated(s: string): boolean {
+function __obfuscated(s: string): bool {
   if (s.len() < 2 || s[0] != 95 as u8) {
     return false;
   }
@@ -373,7 +373,7 @@ function __obfuscated(s: string): boolean {
 
 ```fern
 <<8 pub struct Trust>>=
-pub struct Trust { proxies: net.Prefix[], legacy: boolean }
+pub struct Trust { proxies: net.Prefix[], legacy: bool }
 
 // TrustError is the entry `trust` refused: not an address, nor a prefix whose
 // host bits are clear.
@@ -411,7 +411,7 @@ pub function trust(blocks: string[]): Result[Trust, TrustError] {
   return Ok(Trust { proxies: out, legacy: false });
 }
 
-pub function (t: Trust) trusts(ip: net.IpAddr): boolean {
+pub function (t: Trust) trusts(ip: net.IpAddr): bool {
   for p in t.proxies {
     if (p.contains(ip)) {
       return true;
@@ -501,7 +501,7 @@ function __walk(hs: Hop[], t: Trust, direct: Client): Client {
   return direct;
 }
 
-function __trusted_node(n: Option[NodeId], t: Trust): boolean {
+function __trusted_node(n: Option[NodeId], t: Trust): bool {
   match (n) {
     Some(id) => {
       match (id.node) {
@@ -694,11 +694,11 @@ pub function proxy_header(buf: u8[], from: i32): ProxyHeader {
 }
 ```
 
-### `18 function __prefix_of(buf: u8[], from: i32, sig: u8[]): boolean`
+### `18 function __prefix_of(buf: u8[], from: i32, sig: u8[]): bool`
 
 ```fern
-<<18 function __prefix_of(buf: u8[], from: i32, sig: u8[]): boolean>>=
-function __prefix_of(buf: u8[], from: i32, sig: u8[]): boolean {
+<<18 function __prefix_of(buf: u8[], from: i32, sig: u8[]): bool>>=
+function __prefix_of(buf: u8[], from: i32, sig: u8[]): bool {
   let i = 0;
   while (i < sig.len() && from + i < buf.len()) {
     if (buf[from + i] != sig[i]) {
@@ -747,7 +747,7 @@ function __v1_fields(f: string[], len: i32): ProxyHeader {
   return HeaderBad;
 }
 
-function __v1_addr(text: string, v4: boolean, port: string): Option[net.SocketAddr] {
+function __v1_addr(text: string, v4: bool, port: string): Option[net.SocketAddr] {
   let n = __v1_port(port);
   match (net.ip_parse(text)) {
     Ok(ip) => {

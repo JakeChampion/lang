@@ -9,7 +9,7 @@ import (
 const arrayFusionScanFloatSrc = `import "std/array";
 @noinline function product(a: f64, b: f64): f64 { return a * b; }
 @noinline function subtract(a: f64, b: f64): f64 { return a - b; }
-function check(xs: f64[], factor: f64, seed: f64): boolean {
+function check(xs: f64[], factor: f64, seed: f64): bool {
   let out = xs.map((x: f64): f64 => x * factor)
     .scan(seed, (a: f64, x: f64): f64 => a - x);
   if (out.len() != xs.len()) { return false; }

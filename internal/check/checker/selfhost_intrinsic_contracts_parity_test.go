@@ -271,7 +271,7 @@ func selfHostTypedBuiltins(t *testing.T, section string, members bool) map[strin
 			continue
 		}
 		harvest(selfHostSection(t, "checker.fern",
-			regexp.MustCompile(`(?s)function `+m[1]+`\(name: string\): boolean \{.*?\n\}`)))
+			regexp.MustCompile(`(?s)function `+m[1]+`\(name: string\): bool \{.*?\n\}`)))
 	}
 	return out
 }

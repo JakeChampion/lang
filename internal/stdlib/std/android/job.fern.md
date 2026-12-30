@@ -153,13 +153,13 @@ const TAKEN: i32 = 1;
 // time in milliseconds before it starts, if it waits for a network, and if
 // it stays after a restart of the phone. A job with the number of a job
 // that waits takes its place.
-pub struct Plan { class: string, id: i32, delay_ms: i64, network: boolean, persists: boolean }
+pub struct Plan { class: string, id: i32, delay_ms: i64, network: bool, persists: bool }
 
 function scheduler(e: jni.Env, c: bindings.Classes, context: bindings.Context): Result[bindings.JobScheduler, jni.JavaError] {
   return Ok(bindings.JobScheduler { ref: c.context.get_system_service(e, context, "jobscheduler")?.ref });
 }
 
-function asked(e: jni.Env, c: bindings.Classes, context: bindings.Context, p: Plan): Result[boolean, jni.JavaError] {
+function asked(e: jni.Env, c: bindings.Classes, context: bindings.Context, p: Plan): Result[bool, jni.JavaError] {
   let to = scheduler(e, c, context)?;
   if (to.is_null()) {
     return Ok(false);
@@ -175,7 +175,7 @@ function asked(e: jni.Env, c: bindings.Classes, context: bindings.Context, p: Pl
 
 // Asks Android to start the job `p`. It is false when Android did not take
 // it, such as for a permission that the manifest does not have.
-pub function schedule(ctx: usize, p: Plan): boolean {
+pub function schedule(ctx: usize, p: Plan): bool {
   let e = android.env(ctx);
   if (!jni.push_local_frame(e, 32)) {
     return false;

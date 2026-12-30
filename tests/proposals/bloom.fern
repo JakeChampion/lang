@@ -29,7 +29,7 @@ function bit_index(b: Bloom, s: string, i: i32): i32 {
   return (combined % (b.nbits as u32)) as i32;
 }
 
-function get_bit(b: Bloom, i: i32): boolean {
+function get_bit(b: Bloom, i: i32): bool {
   let word = b.words[i / 32];
   return (word >> (i % 32) as u32 & 1 as u32) == 1 as u32;
 }
@@ -50,7 +50,7 @@ function bloom_add(b0: Bloom, s: string): Bloom {
   return Bloom { ...b, added: b.added + 1 };
 }
 
-function might_contain(b: Bloom, s: string): boolean {
+function might_contain(b: Bloom, s: string): bool {
   let i = 0;
   while (i < b.k) {
     if (!get_bit(b, bit_index(b, s, i))) {

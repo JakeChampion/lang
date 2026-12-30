@@ -38,7 +38,7 @@ function split_lines(text: string): string[] {
 }
 
 // jq's skipline: spaces and tabs, then a comment, a line feed or the end.
-function skipline(s: string): boolean {
+function skipline(s: string): bool {
   let p = 0;
   while (p < s.len() && (s[p] == b' ' || s[p] == b'\t')) {
     p += 1;
@@ -47,7 +47,7 @@ function skipline(s: string): boolean {
 }
 
 // A line that ends the data of a skipped test.
-function blank_line(s: string): boolean {
+function blank_line(s: string): bool {
   return s == "\n" || s.starts_with("\r\n");
 }
 
@@ -91,7 +91,7 @@ function out(s: string): void {
 }
 
 // The counts of the run and the state of the next test.
-struct Run { tests: i32, passed: i32, invalid: i32, lineno: i32, must_fail: boolean, check_msg: boolean, err_msg: string }
+struct Run { tests: i32, passed: i32, invalid: i32, lineno: i32, must_fail: bool, check_msg: bool, err_msg: string }
 
 // jq_testsuite: the arguments after `--run-tests` are `--skip N`, `--take
 // N` and the test file, which is stdin when there is none. `library` holds
@@ -218,7 +218,7 @@ function skip_data(lines0: Lines, r0: Run): (Lines, Run) {
 
 // One test: the program `prog`, and the lines after it. Gives true when
 // the file ends where jq stops.
-function one(library: string[], lines0: Lines, r0: Run, prog: string): (Lines, Run, boolean) {
+function one(library: string[], lines0: Lines, r0: Run, prog: string): (Lines, Run, bool) {
   let lines = lines0;
   let r = r0;
   let compiled = modules.compile_in(prog, library, ["ENV"], "", "");

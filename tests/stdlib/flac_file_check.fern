@@ -78,7 +78,7 @@ function index(src: Source, limits: flacfile.Limits): Result[flacfile.Index, str
   }
 }
 
-pub function same(audio: seek.Audio, ref: pcm.Block, position: i64): boolean {
+pub function same(audio: seek.Audio, ref: pcm.Block, position: i64): bool {
   if (audio.position != position || audio.format != ref.format || audio.frames < 1 || audio.samples.len() != audio.frames * ref.format.channels) {
     return false;
   }

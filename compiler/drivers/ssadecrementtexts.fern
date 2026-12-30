@@ -2,7 +2,7 @@ import "std/utf8";
 import "../ssadecrementtext" as text;
 import "std/string";
 
-function require(ok: boolean): void {
+function require(ok: bool): void {
   if (!ok) {
     print("decrement final-text boundary controls failed");
     exit(199);
@@ -15,7 +15,7 @@ function change(s: string, from: string, to: string): string {
   return parts.join(to);
 }
 
-function check(s: string, entry: string, ok: boolean): void {
+function check(s: string, entry: string, ok: bool): void {
   let p = text.select(s, entry);
   if (p.error == "" != ok) {
     print(entry + ": expected " + ok.to_string() + ": " + p.error);

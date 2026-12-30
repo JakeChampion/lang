@@ -10,7 +10,7 @@ const ssaLiftResultProg = `import "./ir";
 import "./ssa";
 import "./ssa_lift";
 
-function refused(ops: ir.Op[], why: string): boolean {
+function refused(ops: ir.Op[], why: string): bool {
   match (ssa_lift.lift_with_lanes(ssa_lift.kind_table(), "refused", 0, 0, ops, true, [0], [])) {
     Ok(_) => { print("accepted invalid " + why); return false; },
     Err(message) => {

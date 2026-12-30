@@ -1,7 +1,7 @@
 // Serialize HEVC PPS metadata for independent comparisons.
 import "std/video/hevc/pps";
 
-function flag(value: boolean): i64 {
+function flag(value: bool): i64 {
   return if (value) { 1i64 } else { 0i64 };
 }
 

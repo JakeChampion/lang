@@ -230,7 +230,7 @@ pub function index_versions(ix: Index, pkg: string): string[] {
   return sorted;
 }
 
-pub function index_has(ix: Index, pkg: string, ver: string): boolean {
+pub function index_has(ix: Index, pkg: string, ver: string): bool {
   for i in 0..ix.entries.len() {
     if (ix.entries[i].pkg == pkg && ix.entries[i].ver == ver) {
       return true;
@@ -309,7 +309,7 @@ pub function fail(st: State, why: string): State {
   return with_err(st, "reading deps of " + st.need_pkg + "@" + st.need_ver + ": " + why);
 }
 
-pub function done(st: State): boolean {
+pub function done(st: State): bool {
   return st.err.len() == 0 && st.need_pkg.len() == 0;
 }
 
@@ -443,7 +443,7 @@ function selected_version(st: State, pkg: string): string {
   return st.vers[i] + "";
 }
 
-function banned(st: State, pkg: string, ver: string): boolean {
+function banned(st: State, pkg: string, ver: string): bool {
   for i in 0..st.bans.len() {
     if (st.bans[i].pkg == pkg) {
       match (parse_version(st.bans[i].ver)) {
@@ -503,7 +503,7 @@ pub function split_char(s: string, c: u8): string[] {
   return util.split_char(s, c);
 }
 
-pub function is_abs(p: string): boolean {
+pub function is_abs(p: string): bool {
   return p.len() > 0 && p[0] == b'/';
 }
 

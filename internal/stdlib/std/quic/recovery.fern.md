@@ -22,7 +22,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<3 pub const INITIAL: i32>>
 
-<<4 pub function new(max_datagram: i32, server: boolean): Recovery>>
+<<4 pub function new(max_datagram: i32, server: bool): Recovery>>
 
 <<6 pub function (r: Recovery) on_ack(space: i32, ack: frames.Ack, ack_delay: time.Duration, now: time.Instant, largest_sent:...>>
 
@@ -74,12 +74,12 @@ pub const PERSISTENT_CONGESTION_THRESHOLD: i64 = 3;
 
 pub enum Resend {
   CryptoRange(i64, i32),
-  StreamRange(i64, i64, i32, boolean),
+  StreamRange(i64, i64, i32, bool),
   Again(frames.Frame),
 }
 
 // ect is whether the packet left marked ECT(0).
-pub struct Sent { pn: i64, at: time.Instant, size: i32, ack_eliciting: boolean, in_flight: boolean, ect: boolean, resend: Resend[] }
+pub struct Sent { pn: i64, at: time.Instant, size: i32, ack_eliciting: bool, in_flight: bool, ect: bool, resend: Resend[] }
 
 // ce is the largest ECN-CE count the peer has reported for the space.
 struct Space { sent: Sent[], largest_acked: i64, loss_time: i64, last_ack_eliciting: i64, ce: i64 }
@@ -98,8 +98,8 @@ pub struct Recovery {
   cwnd: i64,
   ssthresh: i64,
   recovery_start: i64,
-  handshake_confirmed: boolean,
-  peer_validated: boolean,
+  handshake_confirmed: bool,
+  peer_validated: bool,
   // What the last on_ack or on_timeout found, until outcome_taken: the
   // packets newly acknowledged and those declared lost, the space to probe
   // or -1, and the error code of an ACK of a packet never sent or 0.
@@ -110,11 +110,11 @@ pub struct Recovery {
 }
 ```
 
-### `4 pub function new(max_datagram: i32, server: boolean): Recovery`
+### `4 pub function new(max_datagram: i32, server: bool): Recovery`
 
 ```fern
-<<4 pub function new(max_datagram: i32, server: boolean): Recovery>>=
-pub function new(max_datagram: i32, server: boolean): Recovery {
+<<4 pub function new(max_datagram: i32, server: bool): Recovery>>=
+pub function new(max_datagram: i32, server: bool): Recovery {
   let empty = Space { sent: [], largest_acked: -1i64, loss_time: 0 as i64, last_ack_eliciting: 0 as i64, ce: 0 as i64 };
   let md = max_datagram as i64;
   let window = 14720;
@@ -147,7 +147,7 @@ pub function (r: Recovery) window(): i64 {
   return room;
 }
 
-pub function (r: Recovery) in_flight(): boolean {
+pub function (r: Recovery) in_flight(): bool {
   for s in r.spaces {
     for p in s.sent {
       if (p.ack_eliciting) {
@@ -226,7 +226,7 @@ pub function (r: Recovery) outcome_taken(): Recovery {
   return Recovery { ...r, acked: [], lost: [], probe: -1, refused: 0 as i64 };
 }
 
-function (s: Space) __after_ack(ack: frames.Ack, largest: i64, any: boolean): Space {
+function (s: Space) __after_ack(ack: frames.Ack, largest: i64, any: bool): Space {
   let top = s.largest_acked;
   if (largest > top) {
     top = largest;
@@ -268,7 +268,7 @@ function __unacked(sent: Sent[], ack: frames.Ack): Sent[] {
   return kept;
 }
 
-function __covers_all(sent: Sent[], ack: frames.Ack): boolean {
+function __covers_all(sent: Sent[], ack: frames.Ack): bool {
   for p in sent {
     if (!__covers(ack, p.pn)) {
       return false;
@@ -277,7 +277,7 @@ function __covers_all(sent: Sent[], ack: frames.Ack): boolean {
   return true;
 }
 
-function __covers(ack: frames.Ack, pn: i64): boolean {
+function __covers(ack: frames.Ack, pn: i64): bool {
   for range in ack.ranges {
     if (pn >= range.low && pn <= range.high) {
       return true;
@@ -286,7 +286,7 @@ function __covers(ack: frames.Ack, pn: i64): boolean {
   return false;
 }
 
-function __any_eliciting(ps: Sent[]): boolean {
+function __any_eliciting(ps: Sent[]): bool {
   for p in ps {
     if (p.ack_eliciting) {
       return true;
@@ -369,7 +369,7 @@ function __lost_of(s: Space, lost_before: i64): Sent[] {
   return lost;
 }
 
-function __is_lost(s: Space, p: Sent, lost_before: i64): boolean {
+function __is_lost(s: Space, p: Sent, lost_before: i64): bool {
   return p.pn <= s.largest_acked && (time.instant_nanos(p.at) <= lost_before || s.largest_acked >= p.pn + PACKET_THRESHOLD);
 }
 
@@ -427,7 +427,7 @@ function (r: Recovery) __congestion_event(sent: i64, now: i64): Recovery {
   return Recovery { ...r, recovery_start: now, ssthresh: half, cwnd: half };
 }
 
-function (r: Recovery) __persistent(lost: Sent[]): boolean {
+function (r: Recovery) __persistent(lost: Sent[]): bool {
   if (r.first_rtt_sample == 0) {
     return false;
   }
@@ -531,7 +531,7 @@ function (r: Recovery) __pto_time(): (i64, i32) {
   return (at, space);
 }
 
-function __eliciting_in(s: Space): boolean {
+function __eliciting_in(s: Space): bool {
   for p in s.sent {
     if (p.ack_eliciting) {
       return true;

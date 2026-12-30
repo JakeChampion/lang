@@ -12,11 +12,11 @@ function main(): i32 {
     let s: Map[i32, i32] = map_new(1);
     s = s.insert(10, 1);
     s = s.insert(20, 2);
-    let d0_had: boolean = s.contains(10);
+    let d0_had: bool = s.contains(10);
     let d0: Map[i32, i32] = s.remove(10);
     if (!d0_had) { return 30; }
     s = d0;
-    let d1_had: boolean = s.contains(99);
+    let d1_had: bool = s.contains(99);
     let d1: Map[i32, i32] = s.remove(99);   // missing: over a tombstone to empty
     if (d1_had) { return 31; }
     s = d1;
@@ -58,7 +58,7 @@ function main(): i32 {
     if (f.len() != 6) { return 42 + 1; }
     fi = 0;
     while (fi < 12) {
-        let wantHit: boolean = fi % 2 == 0;
+        let wantHit: bool = fi % 2 == 0;
         if (f.contains(fi * 100) != wantHit) { return 44; }
         fi = fi + 1;
     }
@@ -91,7 +91,7 @@ function main(): i32 {
     i = 0;
     while (i < 2 * n) {
         let expect: i32 = i * 7 + 1;
-        let absent: boolean = false;
+        let absent: bool = false;
         if (i < n && i % 3 == 0) {
             if (i % 6 == 0) { expect = i * 11 + 5; } else { absent = true; }
         }
@@ -142,7 +142,7 @@ function main(): i32 {
     si = 0;
     while (si < sn + 400) {
         let sWant: i32 = si * 3;
-        let sAbsent: boolean = false;
+        let sAbsent: bool = false;
         if (si < sn && si % 2 == 1) {
             if (si % 4 == 1) { sWant = si * 5; } else { sAbsent = true; }
         }

@@ -773,7 +773,7 @@ Unsupported constructs refuse the whole function with a reason.
   `fold_stmt_nodes$FwdScan`, produced under that binding on the call's
   request, and `build_module` runs the requests to a fixpoint. Inside an
   instance every type is concrete, so `T[]` is an array with a store width
-  and a drop and `(ast.Expr, T, boolean)` a tuple whose element can be
+  and a drop and `(ast.Expr, T, bool)` a tuple whose element can be
   released; a parameter declared `own acc: T` is counted where `T` binds a
   reference and a value where it binds a scalar, and `own` in a function type
   drops at a scalar slot the same way. A closure body hoisted out of a
@@ -1216,7 +1216,7 @@ and a map handed to a callee that takes its unit. It was the last leaf, and
 closing it took the count to every function the compiler has.
 
 `ssasem.type_key` had no arm for a map, so one spelled what the fall-through
-leaf does — `bool` — and `Map[string, i32]`, `Map[string, boolean]` and a
+leaf does — `bool` — and `Map[string, i32]`, `Map[string, bool]` and a
 boolean would have shared one drop helper and one instance name the moment
 maps crossed. A `char` spelled the same way, for the same reason: every
 integer predicate here excludes it. Both have keys of their own now, and the
@@ -1520,7 +1520,7 @@ The family first lowered under an ERASED rule — one body per template, every
 erased position a move the unit planner proved — which bought the scalar
 instantiations, then with the consuming convention the reference ones, and
 stopped at a variable under a CONTAINER: `util.append_all[T]`'s `T[]` and
-`astwalk.map_expr_acc`'s `(ast.Expr, T, boolean)` were refused as unresolved,
+`astwalk.map_expr_acc`'s `(ast.Expr, T, bool)` were refused as unresolved,
 because releasing an array or a tuple walks its slots and an erased slot names
 no drop, and 514 functions stood behind those two. Producing an instance per
 binding instead — what `internal/oracle/monomorph` does for native — dissolved the
@@ -1719,7 +1719,7 @@ With a real control, four defects showed, and three of them were one cause:
   refused `for_each` callback keeps the whole test file on the AST lowering)
   is gone with the spelling. The capture the CLOSURE writes is a scalar by
   E049, and every scalar is boxed at its own type: the box scan used to admit
-  only `i32` and `boolean` there, so an `i64` or `f64` the lambda wrote was
+  only `i32` and `bool` there, so an `i64` or `f64` the lambda wrote was
   captured by value and the writes were lost, on both lowerings.
 
   `State.foreign` still records the values naming storage this frame did not
@@ -2300,7 +2300,7 @@ entries):
 | case | first refusal | what was missing |
 |---|---|---|
 | `use_callback_bind`, `arrow_lambda_block_body` | `call target has no semantic contract: main$wrap0` | the `use` callback's parameter had no type; `checker.pretype_module` stamps it from the callee's callback slot ahead of both checking and annotation (`docs/SELFHOST-CHECKER-PORT.md`, same date) |
-| `map_narrow_int_keys` | `aliased column element: u8` | `ssasem.retained_column` admitted only an `i32` scalar column; a `u8`, `u32` or `boolean` column bit-copies the same i32-shaped cells |
+| `map_narrow_int_keys` | `aliased column element: u8` | `ssasem.retained_column` admitted only an `i32` scalar column; a `u8`, `u32` or `bool` column bit-copies the same i32-shaped cells |
 | `trailing_commas` | `call arity` | explicit type arguments at a call are erased by the parser and only counted; the count was refused on all three call paths, where the inference from arguments and destination already decides |
 | `labeled_loops` | `loop exit names no enclosing loop` | `parser.desugar_ranges_one` built the counting while without the source label |
 | `char_byte_literals` | `unsupported literal width` | `literal_type` knew no `char` suffix, and the verifier's integer-constant rule excluded a char |

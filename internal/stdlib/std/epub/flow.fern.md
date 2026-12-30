@@ -226,10 +226,10 @@ pub struct Block {
   align: Align,
   leading: Leading,
   before: Break,
-  whole: boolean,
+  whole: bool,
   widows: i32,
   orphans: i32,
-  rtl: boolean,
+  rtl: bool,
   hyphens: Hyphens,
   marker: string,
   picture: i32,
@@ -249,14 +249,14 @@ pub struct Inline {
   family: string,
   size: f64,
   weight: i32,
-  italic: boolean,
-  caps: boolean,
+  italic: bool,
+  caps: bool,
   color: css.Color,
-  underline: boolean,
-  strike: boolean,
+  underline: bool,
+  strike: bool,
   shift: i32,
   spacing: f64,
-  wrap: boolean,
+  wrap: bool,
   lang: string,
 }
 
@@ -431,42 +431,42 @@ struct Frame {
   family: string,
   size: f64,
   weight: i32,
-  italic: boolean,
-  caps: boolean,
+  italic: bool,
+  caps: bool,
   color: css.Color,
   spacing: f64,
   white: i32,
   transform: i32,
   lang: string,
-  underline: boolean,
-  strike: boolean,
+  underline: bool,
+  strike: bool,
   shift: i32,
   link: i32,
   align: i32,
   indent: f64,
-  indent_part: boolean,
+  indent_part: bool,
   lead: i32,
   lead_by: f64,
-  rtl: boolean,
+  rtl: bool,
   list: i32,
   widows: i32,
   orphans: i32,
   hyphens: i32,
-  block: boolean,
-  item: boolean,
+  block: bool,
+  item: bool,
   left: f64,
   right: f64,
   width: f64,
   bottom: f64,
   solid: f64,
-  barrier: boolean,
+  barrier: bool,
   after: i32,
   height: f64,
   first: i32,
-  edged: boolean,
+  edged: bool,
   base: f64,
   counter: i32,
-  counted: boolean,
+  counted: bool,
   whole: i32,
 }
 
@@ -500,7 +500,7 @@ const S_MINE: i32 = 3;
 struct Walk {
   keys: i32[],
   texts: string[],
-  lengths: boolean[],
+  lengths: bool[],
   lens: css.Length[],
   colored: u8[],
   colors: css.Color[],
@@ -519,10 +519,10 @@ struct Walk {
   links: string[],
   ids: string[],
   places: i32[],
-  open: boolean,
+  open: bool,
   first: i32,
   space: i32,
-  word: boolean,
+  word: bool,
   gap_style: i32,
   gap_link: i32,
   gap_node: i32,
@@ -628,7 +628,7 @@ function (own w: Walk) read(st: css.Styles, k: i32): Walk {
 
 // Does the element in work have an entry for the property `p`?
 @inline
-function (w: Walk) has(p: i32): boolean {
+function (w: Walk) has(p: i32): bool {
   return w.vals[p] != ABSENT;
 }
 
@@ -754,7 +754,7 @@ function (w: Walk) weight(up: i32): i32 {
 }
 
 // Does the value `text` have the word `word` among its parts?
-function has_word(text: string, word: string): boolean {
+function has_word(text: string, word: string): bool {
   if (text.len() <= word.len()) {
     return text == word;
   }
@@ -889,11 +889,11 @@ function (w: Walk) inherited(up: Frame, n: i32, size: f64): Frame {
   return w.leads(w.paragraphs(w.texts(w.paints(w.fonts(f, up.weight)))));
 }
 
-function same_font(a: Inline, b: Inline): boolean {
+function same_font(a: Inline, b: Inline): bool {
   return a.size == b.size && a.weight == b.weight && a.italic == b.italic && a.caps == b.caps && a.family == b.family && a.lang == b.lang;
 }
 
-function same_paint(a: Inline, b: Inline): boolean {
+function same_paint(a: Inline, b: Inline): bool {
   let color = a.color.r == b.color.r && a.color.g == b.color.g && a.color.b == b.color.b && a.color.a == b.color.a;
   return color && a.underline == b.underline && a.strike == b.strike && a.shift == b.shift && a.spacing == b.spacing && a.wrap == b.wrap;
 }
@@ -1029,7 +1029,7 @@ function (w: Walk) side(physical: i32, logical: i32, old: i32): i32 {
 // the logical properties of the start and of the end, and then the
 // `-webkit-` properties of the start and of the end. `rtl` is the
 // direction of the element.
-function (w: Walk) sides(first: i32, group: i32, rtl: boolean, em: f64, whole: f64): Sides {
+function (w: Walk) sides(first: i32, group: i32, rtl: bool, em: f64, whole: f64): Sides {
   let from = if (rtl) { first + 1 } else { first + 3 };
   let to = if (rtl) { first + 3 } else { first + 1 };
   let start = w.size(w.side(from, group, group + 2), em, whole, 0.0);
@@ -1060,7 +1060,7 @@ function (own w: Walk) margin(m: f64): Walk {
 // `w` after a border or a padding of `space` CSS pixels, or after the
 // edge of a box whose margins do not touch the margins in it. The
 // content of each open block with no `base` starts there.
-function (own w: Walk) settled(space: f64, barrier: boolean): Walk {
+function (own w: Walk) settled(space: f64, barrier: bool): Walk {
   if (space <= 0.0 && !barrier) {
     return w;
   }
@@ -1167,7 +1167,7 @@ function (own w: Walk) block_top(own f: Frame, kind: i32): (Walk, Frame) {
 // `w` with a content that is not higher than its start `base`: negative
 // margins give no negative height. `closed` tells that the last margins
 // do not touch the bottom margin of the element.
-function (own w: Walk) floored(base: f64, closed: boolean): Walk {
+function (own w: Walk) floored(base: f64, closed: bool): Walk {
   if (closed) {
     return if (w.solid + w.pos + w.neg < base) { Walk { ...w, solid: base, pos: 0.0, neg: 0.0 } } else { w };
   }
@@ -1274,7 +1274,7 @@ Thus a space is not written when the walk reads it. `S_SPACE` tells that a space
 ```fern
 <<text>>=
 @inline
-function is_space(c: u8): boolean {
+function is_space(c: u8): bool {
   return c == 32u8 || c == 10u8 || c == 9u8 || c == 13u8 || c == 12u8;
 }
 
@@ -1290,7 +1290,7 @@ function word_end(s: string, i: i32): i32 {
 
 // The text `s` with a capital at the start of each word. `word` tells
 // that the text before `s` ends in a word.
-function capitals(s: string, word: boolean): string {
+function capitals(s: string, word: bool): string {
   let h = buf_new(s.len());
   let inside = word;
   let i = 0;
@@ -1315,7 +1315,7 @@ function capitals(s: string, word: boolean): string {
 }
 
 // The text `s` with the letters that `text-transform` asks for.
-function shaped(s: string, transform: i32, word: boolean): string {
+function shaped(s: string, transform: i32, word: bool): string {
   if (transform == 1) {
     return s.to_upper();
   }
@@ -1326,7 +1326,7 @@ function shaped(s: string, transform: i32, word: boolean): string {
 }
 
 // Does `s` end in a letter or a digit?
-function ends_word(s: string, before: boolean): boolean {
+function ends_word(s: string, before: bool): bool {
   if (s.len() == 0) {
     return before;
   }
@@ -1583,7 +1583,7 @@ function (w: Walk) measure(d: xml.Document, n: i32, name: string, p: i32, em: f6
 // `w` with the top frame as the box of a rule, or of a picture that is
 // a block. `m` has its margins. A rule has the edges of a block. A
 // picture has the side that its `auto` margins put it at.
-function (own w: Walk) boxed(m: Sides, rule: boolean): Walk {
+function (own w: Walk) boxed(m: Sides, rule: bool): Walk {
   let at = w.stack.len() - 1;
   let f = w.stack[at];
   let c = w.stack[f.cont];
@@ -1683,7 +1683,7 @@ function (own w: Walk) atom(d: xml.Document, n: i32, what: i32, f: Frame, kind: 
 
 // `w` at the start of the element `n`, and true when the walk goes to
 // its children. The element then has a frame on the stack.
-function (own w: Walk) entered(d: xml.Document, st: css.Styles, n: i32): (Walk, boolean) {
+function (own w: Walk) entered(d: xml.Document, st: css.Styles, n: i32): (Walk, bool) {
   let k = st.place_after(n, w.at);
   let read = w.read(st, k);
   let kind = read.display();
@@ -1733,7 +1733,7 @@ The walk does not call itself. `path` has the open elements, and the walk goes t
 ```fern
 <<the flow>>=
 // `w` at the node `n`, and true when the walk goes to its children.
-function (own w: Walk) visited(d: xml.Document, st: css.Styles, n: i32): (Walk, boolean) {
+function (own w: Walk) visited(d: xml.Document, st: css.Styles, n: i32): (Walk, bool) {
   return match (d.kind(n)) {
     xml.Element => w.entered(d, st, n),
     xml.Text => (w.text(d, n), false),
@@ -1775,7 +1775,7 @@ pub function flow(d: xml.Document, styles: css.Styles, o: Options): Flow {
     vals = vals.append(ABSENT);
   }
   let texts = styles.texts();
-  let lengths: boolean[] = [];
+  let lengths: bool[] = [];
   let lens: css.Length[] = [];
   let colored: u8[] = [];
   let colors: css.Color[] = [];

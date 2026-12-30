@@ -32,13 +32,13 @@ import "std/audio/flac/bitwriter";
 import "std/audio/flac/plan";
 import "std/crypto";
 
-pub struct Options { block_frames: i32, max_fixed_order: i32, max_partition_order: i32, stereo: boolean, max_lpc_order: i32 }
+pub struct Options { block_frames: i32, max_fixed_order: i32, max_partition_order: i32, stereo: bool, max_lpc_order: i32 }
 
 pub enum Position { FrameNumber(u32), SampleNumber(u64) }
 
 pub struct StreamInfo { format: pcm.Format, frames: u64, min_block: i32, max_block: i32, md5: u8[] }
 
-pub struct EncodedFrame { frames: i32, number: u64, variable: boolean, assignment: i32, bytes: u8[] }
+pub struct EncodedFrame { frames: i32, number: u64, variable: bool, assignment: i32, bytes: u8[] }
 
 struct Selection { assignment: i32, channels: plan.Channel[], bits: i64 }
 
@@ -46,11 +46,11 @@ pub function default_options(): Options {
   return Options { block_frames: 4096, max_fixed_order: 4, max_partition_order: 6, stereo: true, max_lpc_order: 0 };
 }
 
-function valid_format(format: pcm.Format): boolean {
+function valid_format(format: pcm.Format): bool {
   return pcm.valid(format) && format.bits_per_sample >= 4 && format.sample_rate <= 1048575;
 }
 
-function valid_options(options: Options): boolean {
+function valid_options(options: Options): bool {
   return options.block_frames >= 16 && options.block_frames <= 65535
     && options.max_fixed_order >= 0 && options.max_fixed_order <= 4
     && options.max_partition_order >= 0 && options.max_partition_order <= 15
@@ -112,7 +112,7 @@ function block_code(frames: i32): i32 {
   return if (frames <= 256) { 6 } else { 7 };
 }
 
-function frame_header(frames: i32, assignment: i32, number_value: u64, variable: boolean): u8[] {
+function frame_header(frames: i32, assignment: i32, number_value: u64, variable: bool): u8[] {
   let code = block_code(frames);
   let output: u8[] = [255, if (variable) { 249u8 } else { 248u8 }, (code << 4) as u8, (assignment << 4) as u8];
   output = append_number(output, number_value);
@@ -150,7 +150,7 @@ function select(input: [i32], format: pcm.Format, options: Options): Result[Sele
   return Ok(selected);
 }
 
-function position(value: Position): Result[(u64, boolean), pcm.AudioError] {
+function position(value: Position): Result[(u64, bool), pcm.AudioError] {
   match (value) {
     FrameNumber(n) => {
       if (n > 2147483647u32) {
@@ -179,7 +179,7 @@ function input_frames(input: [i32], format: pcm.Format, options: Options, limits
   return Ok(frames);
 }
 
-function numbered_header(frames: i32, assignment: i32, at: Position): Result[(u8[], u64, boolean), pcm.AudioError] {
+function numbered_header(frames: i32, assignment: i32, at: Position): Result[(u8[], u64, bool), pcm.AudioError] {
   let (number_value, variable) = position(at)?;
   if (variable && frames as u64 > 68719476735u64 - number_value) {
     return Err(pcm.Header);

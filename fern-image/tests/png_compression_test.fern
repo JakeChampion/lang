@@ -7,11 +7,11 @@ function frame(): u8[] {
   return [120, 1, 1, 1, 0, 254, 255, 65, 0, 66, 0, 66];
 }
 
-function rejects(input: [u8], limit: i32, expected: compression.CompressionError): boolean {
+function rejects(input: [u8], limit: i32, expected: compression.CompressionError): bool {
   return match (compression.decode(input, limit)) { Ok(_) => false, Err(error) => same_error(error, expected) };
 }
 
-function same_error(a: compression.CompressionError, b: compression.CompressionError): boolean {
+function same_error(a: compression.CompressionError, b: compression.CompressionError): bool {
   return match (a) { compression.CompressionError.Limit => match (b) { compression.CompressionError.Limit => true, _ => false }, compression.CompressionError.Header => match (b) { compression.CompressionError.Header => true, _ => false }, compression.CompressionError.Trailing => match (b) { compression.CompressionError.Trailing => true, _ => false }, compression.CompressionError.Checksum => match (b) { compression.CompressionError.Checksum => true, _ => false }, _ => false };
 }
 

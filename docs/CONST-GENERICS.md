@@ -34,7 +34,7 @@ The `const` keyword marks the parameter. A `:` after a type parameter already
 opens a trait bound (`[T: Add]`), so the keyword keeps the two kinds apart
 without a lookahead. A const parameter has no trait bound. Its type is `i32`
 only, the type of `len()` and of an index. A later slice can admit `usize`,
-`u8` and `boolean` without a change to the syntax.
+`u8` and `bool` without a change to the syntax.
 
 ### 1.2 Applying a const argument
 

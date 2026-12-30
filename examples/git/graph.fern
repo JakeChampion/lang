@@ -29,9 +29,9 @@ const PRE_ROOT: i32 = 6;
 // that goes through it, or -1. `colors` and `new_colors` hold the color
 // of each column, and `color` is the color that a new column takes. The
 // count of the colors means no color.
-pub struct Graph { commit: string, parents: string[], width: i32, expansion_row: i32, state: i32, prev_state: i32, commit_index: i32, prev_commit_index: i32, merge_layout: i32, edges_added: i32, prev_edges_added: i32, columns: string[], new_columns: string[], colors: i32[], new_colors: i32[], color: i32, colored: boolean, merge_parents: boolean[], new_merge_parents: boolean[], commit_in_columns: boolean, visual_root: boolean, root_depth: i32, root_cascade: boolean, mapping: i32[], old_mapping: i32[], mapping_size: i32, mark: string }
+pub struct Graph { commit: string, parents: string[], width: i32, expansion_row: i32, state: i32, prev_state: i32, commit_index: i32, prev_commit_index: i32, merge_layout: i32, edges_added: i32, prev_edges_added: i32, columns: string[], new_columns: string[], colors: i32[], new_colors: i32[], color: i32, colored: bool, merge_parents: bool[], new_merge_parents: bool[], commit_in_columns: bool, visual_root: bool, root_depth: i32, root_cascade: bool, mapping: i32[], old_mapping: i32[], mapping_size: i32, mark: string }
 
-pub function graph_new(colored: boolean): Graph {
+pub function graph_new(colored: bool): Graph {
   return Graph { commit: "", parents: [], width: 0, expansion_row: 0, state: PADDING, prev_state: PADDING, commit_index: 0, prev_commit_index: 0, merge_layout: 0, edges_added: 0, prev_edges_added: 0, columns: [], new_columns: [], colors: [], new_colors: [], color: color.column_count() - 1, colored: colored, merge_parents: [], new_merge_parents: [], commit_in_columns: false, visual_root: false, root_depth: 0, root_cascade: false, mapping: [], old_mapping: [], mapping_size: 0, mark: "*" };
 }
 
@@ -163,13 +163,13 @@ function expansion_rows(g: Graph): i32 {
   return dashed_parents(g) * 2;
 }
 
-function needs_pre_commit_line(g: Graph): boolean {
+function needs_pre_commit_line(g: Graph): bool {
   return num_parents(g) >= 3 && g.commit_index < g.columns.len() - 1 && g.expansion_row < expansion_rows(g);
 }
 
 // The graph for the next commit `commit`, whose parents in the graph are
 // `parents`: `graph_update` of git.
-pub function update(g_in: Graph, commit: string, parents: string[], next: string, next_root: boolean): Graph {
+pub function update(g_in: Graph, commit: string, parents: string[], next: string, next_root: bool): Graph {
   let g = Graph { ...g_in, commit: commit, parents: parents, prev_commit_index: g_in.commit_index };
   g = update_columns(g);
   let root = parents.len() == 0 && !(g.commit_in_columns && g.merge_parents[g.commit_index]) && next.len() > 0 && (find_new_column(g, next) < 0 || g.root_depth > 0);
@@ -184,7 +184,7 @@ pub function update(g_in: Graph, commit: string, parents: string[], next: string
   return Graph { ...g, state: s };
 }
 
-function mapping_correct(g: Graph): boolean {
+function mapping_correct(g: Graph): bool {
   for i in 0..g.mapping_size {
     let target = mapping_at(g.mapping, i);
     if (target >= 0 && target != i / 2) {
@@ -433,7 +433,7 @@ function collapsing_line(g_in: Graph): (Graph, string) {
 
 // The next line of the graph, and true when it is the line of the commit:
 // `graph_next_line` of git.
-pub function next_line(g_in: Graph): (Graph, string, boolean) {
+pub function next_line(g_in: Graph): (Graph, string, bool) {
   let g = g_in;
   if (g.commit.len() == 0) {
     return (g, "", false);
@@ -490,7 +490,7 @@ pub function padding_line(g: Graph): (Graph, string) {
   return (Graph { ...g, prev_state: PADDING }, pad(g, out));
 }
 
-pub function finished(g: Graph): boolean {
+pub function finished(g: Graph): bool {
   return g.state == PADDING;
 }
 

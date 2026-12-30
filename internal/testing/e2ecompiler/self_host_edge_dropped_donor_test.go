@@ -17,8 +17,8 @@ import (
 // the edge into it. The plan now holds a box that dies on an edge for the
 // construction the target block claims it with. Each round allocates
 // nothing for the Set.
-const edgeDroppedDonorProg = `struct Item { id: i64, closed: boolean, n: i32 }
-struct Set { server: boolean, list: Item[], local: i64[], peer: i64[], limits: i64[], opened: i64[], closed: i64[], retired: i32, index: i32[], base: i64 }
+const edgeDroppedDonorProg = `struct Item { id: i64, closed: bool, n: i32 }
+struct Set { server: bool, list: Item[], local: i64[], peer: i64[], limits: i64[], opened: i64[], closed: i64[], retired: i32, index: i32[], base: i64 }
 
 function (s: Set) __initial(t: i32): i64 {
   if ((t & 2) == 0) {

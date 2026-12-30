@@ -61,7 +61,7 @@ const f32SingleProgram = `import "std/f32";
   }
   return acc;
 }
-@noinline function below(x: f32, limit: f32): boolean { return x < limit; }
+@noinline function below(x: f32, limit: f32): bool { return x < limit; }
 function main(): i32 {
   let xs: f32[] = [1.5f32, 0.1f32, 16777216.0f32, 3.0f32];
   let ys: f32[] = [0.3f32, 7.0f32, 1.0f32, 0.1f32];

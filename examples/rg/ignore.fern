@@ -28,7 +28,7 @@ pub const KEEP: i32 = 2;
 // One line of an ignore file. A whitelist rule starts with `!`, and a
 // directory rule ends with `/`.
 // `original` is the line and `actual` the glob, which --debug writes.
-struct Rule { glob: glob.Glob, whitelist: boolean, dir_only: boolean, original: string, actual: string, ci: boolean }
+struct Rule { glob: glob.Glob, whitelist: bool, dir_only: bool, original: string, actual: string, ci: bool }
 
 // The rules of one ignore file, and the directory that they apply to.
 // `ignores` counts the rules that are not whitelist rules.
@@ -79,7 +79,7 @@ pub function empty(root: string): Matcher {
   return Matcher { root: strip_dot(root), rules: [], ignores: 0, file: "" };
 }
 
-function is_space(c: u8): boolean {
+function is_space(c: u8): bool {
   return c == b' ' || c == b'\t' || c == b'\n' || c == b'\r' || c == 11u8 || c == 12u8;
 }
 
@@ -113,7 +113,7 @@ function rest(s: string, from: i32): string {
 
 // A line of an ignore file without its marks: the glob text, and whether
 // the line starts with `!`, starts with `/`, and ends with `/`.
-struct Marks { text: string, whitelist: boolean, anchored: boolean, dir_only: boolean }
+struct Marks { text: string, whitelist: bool, anchored: bool, dir_only: bool }
 
 function marks_of(line: string): Marks {
   let m = Marks { text: line, whitelist: false, anchored: false, dir_only: false };
@@ -152,7 +152,7 @@ function glob_text(m: Marks): string {
 
 // The rule of one line, as the gitignore builder of the ignore crate makes
 // it. A line that starts with `#` or that is empty has no rule.
-function rule_of(raw: string, ci: boolean): Result[Option[Rule], string] {
+function rule_of(raw: string, ci: bool): Result[Option[Rule], string] {
   if (raw.starts_with("#")) {
     return Ok(None);
   }
@@ -174,7 +174,7 @@ function rule_of(raw: string, ci: boolean): Result[Option[Rule], string] {
 }
 
 // Ignore files report the line number. Command-line overrides use line zero.
-function add_line(l: Loaded, raw: string, ci: boolean, file: string, line: i32): Loaded {
+function add_line(l: Loaded, raw: string, ci: bool, file: string, line: i32): Loaded {
   match (rule_of(raw, ci)) {
     Ok(Some(r)) => {
       let ignores = if (r.whitelist) { l.m.ignores } else { l.m.ignores + 1 };
@@ -191,7 +191,7 @@ function add_line(l: Loaded, raw: string, ci: boolean, file: string, line: i32):
 }
 
 // Adds each line of `text`, as Rust's BufRead::lines splits it.
-function add_text(l: Loaded, text: string, ci: boolean, file: string): Loaded {
+function add_text(l: Loaded, text: string, ci: bool, file: string): Loaded {
   let out = l;
   let start = 0;
   let n = 1;
@@ -210,7 +210,7 @@ function add_text(l: Loaded, text: string, ci: boolean, file: string): Loaded {
 
 // The rules of the ignore file `file`, matched from `root`. As in the
 // ignore crate, a file that cannot be read has no rules and no message.
-pub function load(root: string, file: string, ci: boolean): Loaded {
+pub function load(root: string, file: string, ci: bool): Loaded {
   let Ok(bytes) = read_file_bytes(file) else {
     return parse(root, "", ci, file);
   };
@@ -218,7 +218,7 @@ pub function load(root: string, file: string, ci: boolean): Loaded {
 }
 
 // The rules of the text of the ignore file `file`, matched from `root`.
-pub function parse(root: string, text: string, ci: boolean, file: string): Loaded {
+pub function parse(root: string, text: string, ci: bool, file: string): Loaded {
   let none: string[] = [];
   return add_text(Loaded { m: Matcher { ...empty(root), file: file }, errors: none }, text, ci, file);
 }
@@ -226,7 +226,7 @@ pub function parse(root: string, text: string, ci: boolean, file: string): Loade
 // The ignore reader stops at the first line that is not valid UTF-8.
 // Keep earlier rules and diagnostics. The walker suppresses a lone I/O
 // diagnostic for an automatically discovered file.
-function parse_file_bytes(root: string, bytes: u8[], ci: boolean, file: string): Loaded {
+function parse_file_bytes(root: string, bytes: u8[], ci: bool, file: string): Loaded {
   match (utf8.from_bytes(bytes)) {
     Ok(text) => {
       return parse(root, text, ci, file);
@@ -256,7 +256,7 @@ pub function (m: Matcher) glob_logs(): (i32, string)[] {
     return [];
   }
   let globs: string[] = [];
-  let ci: boolean[] = [];
+  let ci: bool[] = [];
   for r in m.rules {
     globs = globs.append(r.actual);
     ci = ci.append(r.ci);
@@ -266,7 +266,7 @@ pub function (m: Matcher) glob_logs(): (i32, string)[] {
 
 // The rule of the last rule that matches `path`, as the ignore crate
 // writes it with {:?}, and the answer, or "" and NONE.
-function (m: Matcher) described_rule(path: string, is_dir: boolean): (i32, string) {
+function (m: Matcher) described_rule(path: string, is_dir: bool): (i32, string) {
   let p = m.strip(path);
   let k = m.rules.len() - 1;
   while (k >= 0) {
@@ -281,12 +281,12 @@ function (m: Matcher) described_rule(path: string, is_dir: boolean): (i32, strin
   return (NONE, "");
 }
 
-pub function (m: Matcher) described(path: string, is_dir: boolean): (i32, string) {
+pub function (m: Matcher) described(path: string, is_dir: bool): (i32, string) {
   let (v, text) = m.described_rule(path, is_dir);
   return if (v == NONE) { (NONE, "") } else { (v, "Gitignore(" + text + ")") };
 }
 
-function (m: Matcher) described_override(path: string, is_dir: boolean): (i32, string) {
+function (m: Matcher) described_override(path: string, is_dir: bool): (i32, string) {
   if (m.rules.len() == 0) {
     return (NONE, "");
   }
@@ -316,7 +316,7 @@ function (m: Matcher) strip(path: string): string {
 }
 
 // The answer of the last rule that matches `path`.
-pub function (m: Matcher) matched(path: string, is_dir: boolean): i32 {
+pub function (m: Matcher) matched(path: string, is_dir: bool): i32 {
   if (m.rules.len() == 0) {
     return NONE;
   }
@@ -334,7 +334,7 @@ pub function (m: Matcher) matched(path: string, is_dir: boolean): i32 {
 
 // The -g and --iglob globs. A glob keeps a path and a `!` glob ignores it.
 // When a glob without `!` is given, a file that no glob matches is ignored.
-pub function overrides(cwd: string, globs: string[], iglobs: string[], ci: boolean): Result[Matcher, string] {
+pub function overrides(cwd: string, globs: string[], iglobs: string[], ci: bool): Result[Matcher, string] {
   let none: string[] = [];
   let l = Loaded { m: empty(cwd), errors: none };
   for g in globs {
@@ -349,7 +349,7 @@ pub function overrides(cwd: string, globs: string[], iglobs: string[], ci: boole
   return Ok(l.m);
 }
 
-pub function (m: Matcher) override(path: string, is_dir: boolean): i32 {
+pub function (m: Matcher) override(path: string, is_dir: bool): i32 {
   if (m.rules.len() == 0) {
     return NONE;
   }
@@ -370,9 +370,9 @@ pub function (m: Matcher) override(path: string, is_dir: boolean): i32 {
 pub struct TypeDef { name: string, globs: string[] }
 
 // A -t or -T choice, with the compiled globs of its type.
-struct Selection { def_index: i32, globs: glob.Glob[], negated: boolean }
+struct Selection { def_index: i32, globs: glob.Glob[], negated: bool }
 
-pub struct Types { defs: TypeDef[], selections: Selection[], selected: boolean }
+pub struct Types { defs: TypeDef[], selections: Selection[], selected: bool }
 
 const INVALID_TYPE: string = "invalid definition (format is type:glob, e.g., html:*.html)";
 
@@ -410,7 +410,7 @@ function array_concat(a: string[], b: string[]): string[] {
   return out;
 }
 
-function is_type_name(name: string): boolean {
+function is_type_name(name: string): bool {
   if (name == "all" || name.len() == 0) {
     return false;
   }
@@ -487,7 +487,7 @@ function type_glob(pattern: string): Result[glob.Glob, string] {
   }
 }
 
-function selection(defs: TypeDef[], i: i32, negated: boolean): Result[Selection, string] {
+function selection(defs: TypeDef[], i: i32, negated: bool): Result[Selection, string] {
   let globs: glob.Glob[] = [];
   for g in defs[i].globs {
     globs = globs.append(type_glob(g)?);
@@ -540,7 +540,7 @@ pub function (t: Types) listing(): string[] {
 
 pub function (t: Types) glob_logs(): (i32, string)[] {
   let globs: string[] = [];
-  let ci: boolean[] = [];
+  let ci: bool[] = [];
   for s in t.selections {
     for g in t.defs[s.def_index].globs {
       globs = globs.append(g);
@@ -551,7 +551,7 @@ pub function (t: Types) glob_logs(): (i32, string)[] {
 }
 
 // A later type selection wins over an earlier one.
-function (t: Types) matching_selection(path: string, is_dir: boolean): i32 {
+function (t: Types) matching_selection(path: string, is_dir: bool): i32 {
   if (!is_dir && t.selections.len() > 0) {
     let name = base_name(path);
     let k = t.selections.len() - 1;
@@ -567,18 +567,18 @@ function (t: Types) matching_selection(path: string, is_dir: boolean): i32 {
   return -1;
 }
 
-function (t: Types) selection_verdict(k: i32, is_dir: boolean): i32 {
+function (t: Types) selection_verdict(k: i32, is_dir: bool): i32 {
   if (k >= 0) {
     return if (t.selections[k].negated) { IGNORE } else { KEEP };
   }
   return if (!is_dir && t.selected) { IGNORE } else { NONE };
 }
 
-pub function (t: Types) matched(path: string, is_dir: boolean): i32 {
+pub function (t: Types) matched(path: string, is_dir: bool): i32 {
   return t.selection_verdict(t.matching_selection(path, is_dir), is_dir);
 }
 
-function (t: Types) described(path: string, is_dir: boolean): (i32, string) {
+function (t: Types) described(path: string, is_dir: bool): (i32, string) {
   let k = t.matching_selection(path, is_dir);
   let v = t.selection_verdict(k, is_dir);
   if (v == NONE) {
@@ -608,22 +608,22 @@ pub struct Level {
   dot: Matcher,
   git: Matcher,
   exclude: Matcher,
-  has_git: boolean,
-  absolute: boolean,
+  has_git: bool,
+  absolute: bool,
 }
 
 // What the walk ignores. `dot` reads .ignore and .rgignore, `vcs` reads
 // .gitignore, `exclude` reads .git/info/exclude, and `parents` uses the
 // ignore files above the root of the walk.
 pub struct Config {
-  skip_hidden: boolean,
-  dot: boolean,
-  vcs: boolean,
-  exclude: boolean,
-  global: boolean,
-  parents: boolean,
-  require_git: boolean,
-  ci: boolean,
+  skip_hidden: bool,
+  dot: bool,
+  vcs: bool,
+  exclude: bool,
+  global: bool,
+  parents: bool,
+  require_git: bool,
+  ci: bool,
   overrides: Matcher,
   types: Types,
   explicit: Matcher[],
@@ -634,7 +634,7 @@ pub struct Config {
 // the root of the walk ("" when it has none).
 pub struct Stack { levels: Level[], base: string }
 
-function exists(path: string): boolean {
+function exists(path: string): bool {
   match (stat(path)) {
     Ok(_) => {
       return true;
@@ -684,7 +684,7 @@ function git_dir(cfg: Config, dir: string): Result[Option[string], string] {
 }
 
 // BufRead::lines validates just this line and strips a CR only before LF.
-function first_line(path: string, optional: boolean): Result[Option[string], string] {
+function first_line(path: string, optional: bool): Result[Option[string], string] {
   let reader = match (open_reader(path)) {
     Ok(r) => r,
     Err(e) => { return if (optional) { Ok(None) } else { Err(path + ": " + os_error(e)) }; },
@@ -715,7 +715,7 @@ function message_of(errors: string[]): string {
 
 // Which of the ignore files a directory can have. A name that the directory
 // does not list needs no open.
-pub struct Names { rgignore: boolean, ignore: boolean, gitignore: boolean, git: boolean }
+pub struct Names { rgignore: bool, ignore: bool, gitignore: bool, git: bool }
 
 pub const ALL_NAMES: Names = Names { rgignore: true, ignore: true, gitignore: true, git: true };
 
@@ -736,13 +736,13 @@ pub function (n: Names) with_entry(name: string): Names {
   };
 }
 
-function load_listed(listed: boolean, dir: string, name: string, ci: boolean): Loaded {
+function load_listed(listed: bool, dir: string, name: string, ci: bool): Loaded {
   return if (listed) { load(dir, join(dir, name), ci) } else { Loaded { m: empty(dir), errors: [] } };
 }
 
 // The level of `dir` and the message of its ignore files ("" for none).
 // `names` tells which files the directory can have.
-pub function level(cfg: Config, dir: string, absolute: boolean, names: Names): (Level, string) {
+pub function level(cfg: Config, dir: string, absolute: bool, names: Names): (Level, string) {
   let errors: string[] = [];
   let custom = empty(dir);
   let dot = empty(dir);
@@ -828,9 +828,9 @@ function first(a: i32, b: i32): i32 {
 
 // The answers of one level's four ignore files, in their order of
 // precedence: .rgignore, .ignore, .gitignore, then .git/info/exclude.
-struct Found { custom: i32, dot: i32, git: i32, exclude: i32, saw_git: boolean }
+struct Found { custom: i32, dot: i32, git: i32, exclude: i32, saw_git: bool }
 
-function look(f: Found, l: Level, path: string, is_dir: boolean, any_git: boolean): Found {
+function look(f: Found, l: Level, path: string, is_dir: bool, any_git: bool): Found {
   let use_git = any_git && !f.saw_git;
   let custom = l.custom.matched(path, is_dir);
   if (custom != NONE) {
@@ -857,7 +857,7 @@ function parent_path(s: Stack, path: string): string {
   return join(s.base, p);
 }
 
-function any_git(s: Stack, cfg: Config): boolean {
+function any_git(s: Stack, cfg: Config): bool {
   if (!cfg.require_git) {
     return true;
   }
@@ -870,7 +870,7 @@ function any_git(s: Stack, cfg: Config): boolean {
 }
 
 // The answer of the ignore files for `path`.
-function matched_ignore(s: Stack, cfg: Config, path: string, is_dir: boolean): i32 {
+function matched_ignore(s: Stack, cfg: Config, path: string, is_dir: bool): i32 {
   let git = any_git(s, cfg);
   let f = Found { custom: NONE, dot: NONE, git: NONE, exclude: NONE, saw_git: false };
   let k = s.levels.len() - 1;
@@ -899,7 +899,7 @@ function matched_ignore(s: Stack, cfg: Config, path: string, is_dir: boolean): i
 }
 
 // Global rules take precedence over explicit ignore files.
-function matched_fallback(cfg: Config, path: string, is_dir: boolean, git: boolean): i32 {
+function matched_fallback(cfg: Config, path: string, is_dir: bool, git: bool): i32 {
   let global = if (git) { cfg.global_rules.matched(path, is_dir) } else { NONE };
   if (global != NONE) {
     return global;
@@ -915,13 +915,13 @@ function matched_fallback(cfg: Config, path: string, is_dir: boolean, git: boole
   return NONE;
 }
 
-function has_rules(cfg: Config): boolean {
+function has_rules(cfg: Config): bool {
   return cfg.dot || cfg.global || cfg.vcs || cfg.exclude || cfg.explicit.len() > 0;
 }
 
 // The answer of the ignore files for `path` with the rule that gives it,
 // as matched_ignore finds it.
-function described_ignore(s: Stack, cfg: Config, path: string, is_dir: boolean): (i32, string) {
+function described_ignore(s: Stack, cfg: Config, path: string, is_dir: bool): (i32, string) {
   let git = any_git(s, cfg);
   let found: (i32, string)[] = [(NONE, ""), (NONE, ""), (NONE, ""), (NONE, "")];
   let saw_git = false;
@@ -965,7 +965,7 @@ function described_ignore(s: Stack, cfg: Config, path: string, is_dir: boolean):
 
 // The answer for an entry of a walk as `verdict` gives it, and the match
 // as the ignore crate writes it with {:?}.
-pub function reason(s: Stack, cfg: Config, path: string, is_dir: boolean): (i32, string) {
+pub function reason(s: Stack, cfg: Config, path: string, is_dir: bool): (i32, string) {
   let p = strip_dot(path);
   let o = cfg.overrides.described_override(p, is_dir);
   if (o.0 != NONE) {
@@ -991,7 +991,7 @@ pub function reason(s: Stack, cfg: Config, path: string, is_dir: boolean): (i32,
 
 // The answer for an entry of a walk: the -g globs first, then the ignore
 // files, then the types, then the rule for hidden files.
-pub function verdict(s: Stack, cfg: Config, path: string, is_dir: boolean): i32 {
+pub function verdict(s: Stack, cfg: Config, path: string, is_dir: bool): i32 {
   let p = strip_dot(path);
   let o = cfg.overrides.override(p, is_dir);
   if (o != NONE) {
@@ -1066,7 +1066,7 @@ function excludes_file(bytes: u8[]): string {
 }
 
 // The rules of the global gitignore, from the root "".
-pub function global(ci: boolean): Loaded {
+pub function global(ci: bool): Loaded {
   let none: string[] = [];
   let path = global_path();
   match (stat(path)) {

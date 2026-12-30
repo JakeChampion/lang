@@ -1,7 +1,7 @@
 import "../ssadecrementcount" as count;
 import "../ssadecrementmemory" as memory;
 
-function require(ok: boolean, code: i32): void {
+function require(ok: bool, code: i32): void {
   if (!ok) {
     print("decrement header effect controls failed");
     exit(code);

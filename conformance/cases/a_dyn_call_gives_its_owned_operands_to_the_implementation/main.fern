@@ -44,7 +44,7 @@ impl Sink for f64 {
   function (s: Self) peek(): string { return "f64"; }
 }
 
-impl Sink for boolean {
+impl Sink for bool {
   function (own s: Self) drain(own extra: i32[]): string { return if (s) { "yes" } else { "no" }; }
   function (s: Self) peek(): string { return "boolean"; }
 }

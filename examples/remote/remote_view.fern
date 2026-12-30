@@ -38,7 +38,7 @@ function opening(mode: string, id: session.Identity, other: [u8]): Result[(u8, s
   return Ok((session.KNOWN, session.client_known(id, other)?));
 }
 
-function watch(own e: endpoint.ClientEnd, want: i64, screen: boolean): i32 {
+function watch(own e: endpoint.ClientEnd, want: i64, screen: bool): i32 {
   let seen = 0i64;
   let named = false;
   let last = clock.monotonic_nanos();

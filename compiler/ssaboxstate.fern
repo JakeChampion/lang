@@ -17,7 +17,7 @@ pub function numeric_add(s: machineword.State, reg: i32, w: machineword.Word, de
   return machineword.State { ...s, ok: false };
 }
 
-pub function cell(s: machineword.State, base: machineword.Word, offset: i32, width: i32, pointer: (machineword.Word) => boolean, cell_extent: (machineword.State, i32, i64, i32) => i32): i32 {
+pub function cell(s: machineword.State, base: machineword.Word, offset: i32, width: i32, pointer: (machineword.Word) => bool, cell_extent: (machineword.State, i32, i64, i32) => i32): i32 {
   if (!pointer(base) || offset < -64 || offset > 64) {
     return -1;
   }
@@ -29,7 +29,7 @@ pub function cell(s: machineword.State, base: machineword.Word, offset: i32, wid
   return cell_extent(s, base.low.kind, at, bytes);
 }
 
-pub function store_at(s: machineword.State, at: i32, width: i32, w: machineword.Word, writable: (machineword.State, i32) => boolean, first_single_write: i32): machineword.State {
+pub function store_at(s: machineword.State, at: i32, width: i32, w: machineword.Word, writable: (machineword.State, i32) => bool, first_single_write: i32): machineword.State {
   if (!writable(s, at)) {
     return machineword.State { ...s, ok: false };
   }

@@ -1,7 +1,7 @@
 import "../packages/codecs/jpeg/dct";
 import "std/f64";
 
-function never(): boolean {
+function never(): bool {
   return false;
 }
 

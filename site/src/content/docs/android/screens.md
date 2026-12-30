@@ -86,14 +86,14 @@ Use roles, and the app has a dark theme with no more code. For your own
 colors, give the program a theme:
 
 ```fern
-ui.program(view, update).with_theme((dark: boolean): ui.Theme => my_theme(dark))
+ui.program(view, update).with_theme((dark: bool): ui.Theme => my_theme(dark))
 ```
 
 When the person chooses the colors in the app, give the program a theme
 that reads its state:
 
 ```fern
-ui.program(view, update).with_theme_of((s: State, dark: boolean): ui.Theme => ui.theme(s.dark || dark))
+ui.program(view, update).with_theme_of((s: State, dark: bool): ui.Theme => ui.theme(s.dark || dark))
 ```
 
 ## Buttons and other ready-made elements

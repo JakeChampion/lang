@@ -4,7 +4,7 @@ import (
 	"testing"
 )
 
-const retSpreadThreadingSrc = `struct St { ops: i32[], tag: string, ok: boolean, ctrl: i32 }
+const retSpreadThreadingSrc = `struct St { ops: i32[], tag: string, ok: bool, ctrl: i32 }
 function (s: St) emit(op: i32): St {
     let nctrl: i32 = s.ctrl;
     if (op == 3) { nctrl = s.ctrl + 1; }

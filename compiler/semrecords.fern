@@ -10,7 +10,7 @@ pub struct Field { name: string, ty: typeinfo.Type }
 // numeric arrays that it holds alone and its scalar fields.
 // `flat` marks a record whose arrays semflat plans to lay out flat.
 // `checked` marks a record that passed own_error. A change to its type or fields must clear it.
-pub struct Record { ty: typeinfo.Type, fields: Field[], views: boolean, nests_func: boolean, declared: Field[], secret: boolean, flat: boolean, checked: boolean }
+pub struct Record { ty: typeinfo.Type, fields: Field[], views: bool, nests_func: bool, declared: Field[], secret: bool, flat: bool, checked: bool }
 
 pub struct Records { list: Record[], names: util.NameIndex, start: Start }
 
@@ -23,7 +23,7 @@ pub function own_start(): Start {
   return Start { id: 0, len: 0, checked: 0 };
 }
 
-pub function checked_together(records: Records, enums: Enums): boolean {
+pub function checked_together(records: Records, enums: Enums): bool {
   return records.start.checked > 0 && records.start.checked == enums.start.checked;
 }
 
@@ -67,13 +67,13 @@ pub struct Variant { name: string, fields: Field[] }
 // types differ only where a part of from is a `string` and the same part of
 // to is a `str`. variants gives the variants of each enum that can lend, with
 // one name for a variant in each instance, and no variants for another enum.
-pub function lends_text(from: typeinfo.Type, to: typeinfo.Type, variants: (typeinfo.Type) => Variant[]): boolean {
+pub function lends_text(from: typeinfo.Type, to: typeinfo.Type, variants: (typeinfo.Type) => Variant[]): bool {
   return !semtypes.equal(from, to) && parts_lend(from, to, variants, []);
 }
 
 // seen holds the pairs of enums that the walk compares, so a recursive enum
 // ends the walk.
-function parts_lend(a: typeinfo.Type, b: typeinfo.Type, variants: (typeinfo.Type) => Variant[], seen: string[]): boolean {
+function parts_lend(a: typeinfo.Type, b: typeinfo.Type, variants: (typeinfo.Type) => Variant[], seen: string[]): bool {
   if (semtypes.equal(a, b)) {
     return true;
   }
@@ -105,7 +105,7 @@ function parts_lend(a: typeinfo.Type, b: typeinfo.Type, variants: (typeinfo.Type
   return variants_lend(variants(a), variants(b), variants, seen.append(pair));
 }
 
-function all_parts_lend(a: typeinfo.Type[], b: typeinfo.Type[], variants: (typeinfo.Type) => Variant[], seen: string[]): boolean {
+function all_parts_lend(a: typeinfo.Type[], b: typeinfo.Type[], variants: (typeinfo.Type) => Variant[], seen: string[]): bool {
   if (a.len() != b.len()) {
     return false;
   }
@@ -117,7 +117,7 @@ function all_parts_lend(a: typeinfo.Type[], b: typeinfo.Type[], variants: (typei
   return true;
 }
 
-function variants_lend(a: Variant[], b: Variant[], variants: (typeinfo.Type) => Variant[], seen: string[]): boolean {
+function variants_lend(a: Variant[], b: Variant[], variants: (typeinfo.Type) => Variant[], seen: string[]): bool {
   if (a.len() == 0 || a.len() != b.len()) {
     return false;
   }
@@ -145,7 +145,7 @@ pub enum EnumLayout { NoLayout, OwnVariants, MemberStructs, BuiltinSum }
 
 // `names` has the names of the variants of an enum that passed own_enum_error,
 // and is empty for all others. A change to its type or variants must clear it.
-pub struct Enum { ty: typeinfo.Type, variants: Variant[], layout: EnumLayout, views: boolean, nests_func: boolean, names: util.NameIndex }
+pub struct Enum { ty: typeinfo.Type, variants: Variant[], layout: EnumLayout, views: bool, nests_func: bool, names: util.NameIndex }
 
 // `types` has the type of each enum of `list`.
 pub struct Enums { list: Enum[], types: semtypes.TypeIndex, start: Start }
@@ -167,7 +167,7 @@ pub function no_names(): util.NameIndex {
   return util.name_index([]);
 }
 
-function indexed(e: Enum): boolean {
+function indexed(e: Enum): bool {
   return e.names.names.len() > 0;
 }
 
@@ -232,7 +232,7 @@ pub function find_variant(e: Enum, name: string): i32 {
   return -1;
 }
 
-function resolved_all(types: typeinfo.Type[], records: Records, enums: Enums): boolean {
+function resolved_all(types: typeinfo.Type[], records: Records, enums: Enums): bool {
   for ty in types {
     if (!resolved(ty, records, enums)) {
       return false;
@@ -241,7 +241,7 @@ function resolved_all(types: typeinfo.Type[], records: Records, enums: Enums): b
   return true;
 }
 
-function resolved(ty: typeinfo.Type, records: Records, enums: Enums): boolean {
+function resolved(ty: typeinfo.Type, records: Records, enums: Enums): bool {
   if (typeinfo.is_cell(ty)) {
     return resolved(typeinfo.cell_elem(ty), records, enums);
   }
@@ -257,7 +257,7 @@ function resolved(ty: typeinfo.Type, records: Records, enums: Enums): boolean {
   return resolved_structural(ty, records, enums);
 }
 
-function resolved_structural(ty: typeinfo.Type, records: Records, enums: Enums): boolean {
+function resolved_structural(ty: typeinfo.Type, records: Records, enums: Enums): bool {
   if let typeinfo.TypeArray(a) = ty {
     return resolved(a.elem, records, enums);
   }
@@ -273,7 +273,7 @@ function resolved_structural(ty: typeinfo.Type, records: Records, enums: Enums):
   return true;
 }
 
-function own_fields_error(fields: Field[], variant: boolean): string {
+function own_fields_error(fields: Field[], variant: bool): string {
   for i in 0..fields.len() {
     let field = fields[i];
     if (field.name == "") {
@@ -379,7 +379,7 @@ function records_error(records: Records, enums: Enums, first: i32): string {
   return "";
 }
 
-pub function inhabited(v: Variant): boolean {
+pub function inhabited(v: Variant): bool {
   for field in v.fields {
     if (semtypes.is_never(field.ty)) {
       return false;
@@ -478,7 +478,7 @@ function option_layout_error(e: Enum): string {
   return "";
 }
 
-function same_fields(a: Field[], b: Field[]): boolean {
+function same_fields(a: Field[], b: Field[]): bool {
   if (a.len() != b.len()) {
     return false;
   }

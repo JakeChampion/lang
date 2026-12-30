@@ -8,7 +8,7 @@ import "mp4_960_vectors";
 import "video_mp4_file_check" as memory;
 
 // Compare `actual` with the reference samples from sample `from`.
-function close(actual: [f32], expected: [u8], from: i32): boolean {
+function close(actual: [f32], expected: [u8], from: i32): bool {
   for i in 0..actual.len() {
     let error = actual[i] - f32_from_bits(ref.word(expected, 4 * (from + i)));
     if (!actual[i].is_finite() || error > 0.000001f32 || error < -0.000001f32) {

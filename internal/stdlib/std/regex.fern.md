@@ -114,7 +114,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<22 packed program>>
 
-<<23 function __rx_exec(prog: Regex, t: string, from: i32, ns: i32, rule: RRule, anchored: boolean, own m: i32[]): i32[]>>
+<<23 function __rx_exec(prog: Regex, t: string, from: i32, ns: i32, rule: RRule, anchored: bool, own m: i32[]): i32[]>>
 
 <<lazy DFA>>
 
@@ -202,7 +202,7 @@ struct RParse { node: RNode, pos: i32, g: i32, f: i32 }
 
 // The first error of a parse, the names of the groups in order, and the
 // pattern. With `reps`, a repetition is an `RRep` with its bounds.
-struct RCtx { errors: Cell[Option[CompileError]], names: Cell[string[]], p: string, reps: boolean, class_domain: i32[] }
+struct RCtx { errors: Cell[Option[CompileError]], names: Cell[string[]], p: string, reps: bool, class_domain: i32[] }
 
 // The flags of a pattern: `(?i)`, `(?m)`, `(?s)`, `(?x)`, `(?u)`, `(?R)` and
 // `(?U)`. `(?u)` is on at the start.
@@ -325,7 +325,7 @@ function __rx_cp_node(cp: i32, f: i32): RNode {
 
 // A repetition of `node` from `b.n` to `b.m` times, or with no end when
 // `b.inf`. `{n,m}` is n copies and then m - n optional copies.
-function __rx_repeat(node: RNode, b: RBounds, lazy: boolean): RNode {
+function __rx_repeat(node: RNode, b: RBounds, lazy: bool): RNode {
   if (b.inf && b.n <= 1) {
     let rep = if (b.n == 0) { RStar(node) } else { RPlus(node) };
     return __rx_greed(rep, lazy);
@@ -347,7 +347,7 @@ function __rx_repeat(node: RNode, b: RBounds, lazy: boolean): RNode {
   return RSeq(items);
 }
 
-function __rx_greed(n: RNode, lazy: boolean): RNode {
+function __rx_greed(n: RNode, lazy: bool): RNode {
   if (lazy) {
     return RLazy(n);
   }
@@ -361,7 +361,7 @@ function __rx_greed(n: RNode, lazy: boolean): RNode {
 <<5 function __rx_count(p: string, pos: i32, a: RParse): RParse>>=
 // The bounds of a repetition. `end` is the offset after it, -1 when no
 // repetition is there, and -2 after an error.
-struct RBounds { n: i32, m: i32, inf: boolean, end: i32 }
+struct RBounds { n: i32, m: i32, inf: bool, end: i32 }
 
 // The decimal at `at`, and the offset after it. As in regex-syntax, white
 // space can come before and after the digits, and under `(?x)` between
@@ -537,7 +537,7 @@ function __rx_alt(cx: RCtx, depth: i32, i: i32, g: i32, f: i32): RParse {
   return RParse { ...r, node: RAlt(branches) };
 }
 
-function __rx_is_word(c: i32): boolean {
+function __rx_is_word(c: i32): bool {
   if (c >= 48 && c <= 57) {
     return true;
   }
@@ -925,7 +925,7 @@ function __rx_edges_hash(es: i32[]): i64 {
   return h;
 }
 
-function __rx_same_edges(a: i32[], b: i32[]): boolean {
+function __rx_same_edges(a: i32[], b: i32[]): bool {
   if (a.len() != b.len()) {
     return false;
   }
@@ -1115,7 +1115,7 @@ function __rx_split(a: i32, b: i32): RInst {
 // With `rev`, the program of the reversed pattern: it matches the bytes of a
 // match from the last to the first. An assertion keeps its kind, and the
 // reverse DFA turns its context around.
-function __rx_emit(prog: RInst[], n: RNode, rev: boolean): RInst[] {
+function __rx_emit(prog: RInst[], n: RNode, rev: bool): RInst[] {
   match (n) {
     RChar(c) => {
       return prog.append(IChar(c));
@@ -1186,7 +1186,7 @@ function __rx_emit(prog: RInst[], n: RNode, rev: boolean): RInst[] {
 }
 
 // A split that prefers `a` to `b`, or `b` to `a` when `lazy`.
-function __rx_pref(a: i32, b: i32, lazy: boolean): RInst {
+function __rx_pref(a: i32, b: i32, lazy: bool): RInst {
   if (lazy) {
     return __rx_split(b, a);
   }
@@ -1194,7 +1194,7 @@ function __rx_pref(a: i32, b: i32, lazy: boolean): RInst {
 }
 
 // `*`, `+` or `?`. A lazy one prefers to leave the loop.
-function __rx_emit_loop(prog: RInst[], n: RNode, rev: boolean, lazy: boolean): RInst[] {
+function __rx_emit_loop(prog: RInst[], n: RNode, rev: bool, lazy: bool): RInst[] {
   match (n) {
     RStar(inner) => {
       let s1 = prog.len();
@@ -1272,7 +1272,7 @@ function __rx_emit_uni_rev(prog: RInst[], nodes: i32[][]): RInst[] {
   return out;
 }
 
-function __rx_cprog(root: RNode, rev: boolean): RInst[] {
+function __rx_cprog(root: RNode, rev: bool): RInst[] {
   let prog: RInst[] = [];
   prog = prog.append(ISave(0));
   prog = __rx_emit(prog, root, rev);
@@ -1284,7 +1284,7 @@ function __rx_cprog(root: RNode, rev: boolean): RInst[] {
 enum RWordSide { WordChar, NonwordChar, InvalidChar }
 
 // Whether the assertion of kind `k` holds at `ti` of `t`.
-function __rx_assert_ok(prog: Regex, k: i32, t: string, ti: i32): boolean {
+function __rx_assert_ok(prog: Regex, k: i32, t: string, ti: i32): bool {
   if (k >= RX_A_UWORD && k < RX_A_LINE) {
     // Half boundaries inspect only the character on their own side.
     if (k == RX_A_UWORD + 4) {
@@ -1365,7 +1365,7 @@ function __rx_uword_before(word: i32[], t: string, ti: i32): RWordSide {
 }
 
 // Whether the ranges `rs` hold `cp`.
-function __rx_in(rs: i32[], cp: i32): boolean {
+function __rx_in(rs: i32[], cp: i32): bool {
   let lo = 0;
   let hi = rs.len() / 2 - 1;
   while (lo <= hi) {
@@ -1383,7 +1383,7 @@ function __rx_in(rs: i32[], cp: i32): boolean {
 
 // Kinds 2 to 7: `\b`, `\B`, `\b{start}`, `\b{end}`, `\b{start-half}` and
 // `\b{end-half}`.
-function __rx_word_assert(k: i32, before: boolean, after: boolean): boolean {
+function __rx_word_assert(k: i32, before: bool, after: bool): bool {
   if (k == 2) {
     return before != after;
   }
@@ -1519,7 +1519,7 @@ function __rx_sparse(masks: i32[], at: i32, b: i32): i32 {
 }
 ```
 
-### `23 function __rx_exec(prog: Regex, t: string, from: i32, ns: i32, rule: RRule, anchored: boolean, own m: i32[]): i32[]`
+### `23 function __rx_exec(prog: Regex, t: string, from: i32, ns: i32, rule: RRule, anchored: bool, own m: i32[]): i32[]`
 
 The search runs the program once over the text, as a Pike VM. A list of threads holds at most one thread for each instruction. Thus all the state of a search fits in one array of `i32` words. The array has this layout, for a program of `n` instructions and `ns` capture slots:
 
@@ -1536,7 +1536,7 @@ The search runs the program once over the text, as a Pike VM. A list of threads 
 A step makes a new generation stamp. Thus a step visited an instruction when the stamp of the instruction is the stamp of the step. The search does not clear a set of visited states. A caller that searches again with the same program gives the array back, and the search does not allocate.
 
 ```fern
-<<23 function __rx_exec(prog: Regex, t: string, from: i32, ns: i32, rule: RRule, anchored: boolean, own m: i32[]): i32[]>>=
+<<23 function __rx_exec(prog: Regex, t: string, from: i32, ns: i32, rule: RRule, anchored: bool, own m: i32[]): i32[]>>=
 // Runs the program on `t` from `from` and gives `m` back with the result in
 // its first words. A search for a span alone gives 1 for `ns`. `RuleExists`
 // can give 0, and then the start is only not -1. A slot at or after `ns` is
@@ -1554,7 +1554,7 @@ A step makes a new generation stamp. Thus a step visited an instruction when the
 // The step and the closure are one loop, so a step calls a function for a
 // thread only at a sparse instruction.
 // fern-lint: allow cyclomatic-complexity
-function __rx_exec(prog: Regex, t: string, from: i32, ns: i32, rule: RRule, anchored: boolean, own m: i32[]): i32[] {
+function __rx_exec(prog: Regex, t: string, from: i32, ns: i32, rule: RRule, anchored: bool, own m: i32[]): i32[] {
   let next = from;
   if (!anchored) {
     next = prog.next_candidate(t, from);
@@ -1730,7 +1730,7 @@ function __rx_exec(prog: Regex, t: string, from: i32, ns: i32, rule: RRule, anch
 
 // True when a match can start at `at`. `next_candidate` gives the first such
 // offset, but it can read far past `at`.
-function __rx_can_start(prog: Regex, t: string, at: i32): boolean {
+function __rx_can_start(prog: Regex, t: string, at: i32): bool {
   if (prog.first.len() == 0) {
     return at <= t.len();
   }
@@ -1738,7 +1738,7 @@ function __rx_can_start(prog: Regex, t: string, at: i32): boolean {
 }
 
 // True when the result of `__rx_exec` holds a match.
-function __rx_found(m: i32[]): boolean {
+function __rx_found(m: i32[]): bool {
   return m.len() > 0 && m[0] >= 0;
 }
 
@@ -1803,7 +1803,7 @@ A state is a word of flags, the transition of each column, and its key: the flag
 // A DFA of one direction. `init` is its table with no state, and empty when
 // the program has no DFA. `tab` is the table now, `idx` the hash index of
 // its states, and `work` the memory of a closure.
-struct RDfa { code: i32[], masks: i32[], forward: boolean, skips: boolean, init: i32[], tab: Cell[i32[]], idx: Cell[i32[]], work: Cell[i32[]] }
+struct RDfa { code: i32[], masks: i32[], forward: bool, skips: bool, init: i32[], tab: Cell[i32[]], idx: Cell[i32[]], work: Cell[i32[]] }
 
 // The limits of a DFA.
 const RX_DFA_PROGRAM: i32 = 20000;
@@ -1844,7 +1844,7 @@ const RX_DFA_STOP: i32 = 4;
 const RX_DFA_QUIT: i32 = 256;
 
 // Whether a packed program is small enough for a DFA.
-function __rx_has_dfa_size(code: i32[]): boolean {
+function __rx_has_dfa_size(code: i32[]): bool {
   return code.len() > 0 && code.len() / 3 <= RX_DFA_PROGRAM;
 }
 
@@ -1856,7 +1856,7 @@ function __rx_dfa_to(x: i32): i32 {
 
 // The DFA of a packed program. With `skips`, a search skips to the next
 // candidate at a state that only starts a thread.
-function __rx_dfa_of(code: i32[], masks: i32[], forward: boolean, skips: boolean): RDfa {
+function __rx_dfa_of(code: i32[], masks: i32[], forward: bool, skips: bool): RDfa {
   let empty: i32[] = [];
   let init = if (__rx_has_dfa_size(code)) { __rx_dfa_init(code, masks) } else { empty };
   return RDfa {
@@ -1865,7 +1865,7 @@ function __rx_dfa_of(code: i32[], masks: i32[], forward: boolean, skips: boolean
   };
 }
 
-function __rx_has_dfa(prog: Regex): boolean {
+function __rx_has_dfa(prog: Regex): bool {
   return prog.fwd.init.len() > 0;
 }
 
@@ -2057,7 +2057,7 @@ function __rx_dfa_hash(flag: i32, xs: i32[], at: i32, count: i32): i32 {
   return h;
 }
 
-function __rx_dfa_same(keys: i32[], ko: i32, flag: i32, xs: i32[], at: i32, count: i32): boolean {
+function __rx_dfa_same(keys: i32[], ko: i32, flag: i32, xs: i32[], at: i32, count: i32): bool {
   if (keys[ko] != flag || keys[ko + 1] != count) {
     return false;
   }
@@ -2190,7 +2190,7 @@ function __rx_dfa_step(dfa: RDfa, pc: i32, byte: i32, ctx: i32, own w: i32[]): i
 // when it is new. In the forward DFA, a match stops the threads after it
 // and the new threads. A table over RX_DFA_WORDS starts again from `init`,
 // with the quit state.
-function __rx_dfa_state(dfa: RDfa, own d: i32[], w: i32[], start: boolean): i32[] {
+function __rx_dfa_state(dfa: RDfa, own d: i32[], w: i32[], start: bool): i32[] {
   let code = dfa.code;
   let list = 3 + code.len() / 3;
   let count = w[1];
@@ -2274,7 +2274,7 @@ function __rx_dfa_close(code: i32[], entry: i32, ctx: i32, own w: i32[]): i32[] 
 // Whether the assertion of kind `k` holds in the context `ctx`. A Unicode
 // word assertion reads the bytes as ASCII, because a byte outside ASCII
 // next to the offset stops the DFA first.
-function __rx_ctx_ok(k: i32, ctx: i32): boolean {
+function __rx_ctx_ok(k: i32, ctx: i32): bool {
   if (k < RX_A_WORD) {
     return (ctx & 1 << k) != 0;
   }
@@ -2359,7 +2359,7 @@ function __rx_dfa_fill_row(dfa: RDfa, own d: i32[], s: i32, limit: i32): i32[] {
 // A program with a full table runs __rx_full_end, which has no fill and no
 // quit state. The others run the lazy DFA.
 @inline
-function __rx_dfa_end(prog: Regex, t: string, c: i32, exists: boolean): i32 {
+function __rx_dfa_end(prog: Regex, t: string, c: i32, exists: bool): i32 {
   if (prog.full.len() > 0) {
     return __rx_full_end(prog, t, c, exists);
   }
@@ -2368,7 +2368,7 @@ function __rx_dfa_end(prog: Regex, t: string, c: i32, exists: boolean): i32 {
 
 // The end of a match as __rx_dfa_end finds it, with the full table.
 // fern-lint: allow cyclomatic-complexity
-function __rx_full_end(prog: Regex, t: string, c: i32, exists: boolean): i32 {
+function __rx_full_end(prog: Regex, t: string, c: i32, exists: bool): i32 {
   let d = prog.full;
   let nctx = d[1];
   let len = t.len();
@@ -2428,7 +2428,7 @@ function __rx_full_end(prog: Regex, t: string, c: i32, exists: boolean): i32 {
 // place, and puts it back at the end. The loop calls a function for a byte
 // only to fill a transition.
 // fern-lint: allow cyclomatic-complexity
-function __rx_lazy_end(prog: Regex, t: string, c: i32, exists: boolean): i32 {
+function __rx_lazy_end(prog: Regex, t: string, c: i32, exists: bool): i32 {
   let d = prog.fwd.tab.get();
   prog.fwd.tab.set(RX_NO_TABLE);
   if (d.len() == 0) {
@@ -3444,7 +3444,7 @@ function __rx_program_size(node: RNode, budget: i32): i32 {
 }
 
 // True when `n` can match without a byte.
-function __rx_nullable(n: RNode): boolean {
+function __rx_nullable(n: RNode): bool {
   match (n) {
     RSeq(xs) => {
       return __rx_nullable_count(xs) == xs.len();
@@ -3478,7 +3478,7 @@ function __rx_nullable_count(xs: RNode[]): i32 {
 }
 
 // True for a node that always matches at least one byte.
-function __rx_consumes(n: RNode): boolean {
+function __rx_consumes(n: RNode): bool {
   match (n) {
     RChar(_) => {
       return true;
@@ -3593,7 +3593,7 @@ function __rx_first_set(root: RNode): u8[] {
 // Whether text holds the bytes of `first` seldom: it has no space and no
 // lower case letter. A step of the DFA for each byte is faster than a scan
 // for a byte that is a few bytes away.
-function __rx_seldom(first: u8[]): boolean {
+function __rx_seldom(first: u8[]): bool {
   for b in 0..first.len() {
     if (first[b] != 0u8 && (b == 32 || b >= 97 && b <= 122)) {
       return false;
@@ -3606,7 +3606,7 @@ function __rx_seldom(first: u8[]): boolean {
 // `root` is one literal, or alternatives that each are one literal, and no
 // letter is in either case. Then each start that the probes and the compare
 // of the literals find is the start of a match.
-function __rx_exact(root: RNode, starts: i32[][]): boolean {
+function __rx_exact(root: RNode, starts: i32[][]): bool {
   if (__rx_one_literal(root)) {
     return true;
   }
@@ -3624,7 +3624,7 @@ function __rx_exact(root: RNode, starts: i32[][]): boolean {
   return true;
 }
 
-function __rx_one_literal(x: RNode): boolean {
+function __rx_one_literal(x: RNode): bool {
   for item in __rx_items(x) {
     let RChar(_) = item else {
       return false;
@@ -3668,7 +3668,7 @@ function __rx_items(root: RNode): RNode[] {
   };
 }
 
-function __rx_is_letter(c: i32): boolean {
+function __rx_is_letter(c: i32): bool {
   return (c | 32) >= 97 && (c | 32) <= 122;
 }
 
@@ -3882,7 +3882,7 @@ function __rx_probed_candidate(prog: Regex, text: string, from: i32): i32 {
 // `misses` places of the byte held no literal, which is more than four and
 // more than one for each 512 bytes. This text does not hold the byte seldom.
 @inline
-function __rx_rare_fails(misses: i32, scanned: i32): boolean {
+function __rx_rare_fails(misses: i32, scanned: i32): bool {
   return misses > 4 && misses << 9 > scanned;
 }
 
@@ -3931,7 +3931,7 @@ function __rx_rare_at(lit: i32[]): i32 {
 
 // Whether a literal of the starts can be at `at`. With no such literals, a
 // match can start there.
-function __rx_starts_at(prog: Regex, text: string, at: i32): boolean {
+function __rx_starts_at(prog: Regex, text: string, at: i32): bool {
   for lit in prog.starts {
     if (__rx_lit_at(text, at, lit)) {
       return true;
@@ -4103,7 +4103,7 @@ function __rx_start_probes(starts: i32[][]): u8[] {
   return m;
 }
 
-function __rx_same_head(a: i32[], b: i32[]): boolean {
+function __rx_same_head(a: i32[], b: i32[]): bool {
   return a.len() > 2 && b.len() > 2 && a[0] == b[0] && a[1] == b[1];
 }
 
@@ -4153,7 +4153,7 @@ function __rx_probe_count(lit: i32[]): i32 {
 // Whether the probes of the starts test each byte of an exact pattern: it has
 // one literal of no more bytes than it has probes. A start that the probes
 // find is then a match.
-function __rx_probes_whole(starts: i32[][]): boolean {
+function __rx_probes_whole(starts: i32[][]): bool {
   if (starts.len() != 1) {
     return false;
   }
@@ -4243,7 +4243,7 @@ function __rx_probes(lit: i32[], n: i32): i32[] {
 
 // The offset of the rarest byte of `lit` that `out` does not hold, or -1.
 // Without `again`, a byte that `out` holds at another offset does not count.
-function __rx_rarest_free(lit: i32[], out: i32[], n: i32, again: boolean): i32 {
+function __rx_rarest_free(lit: i32[], out: i32[], n: i32, again: bool): i32 {
   let best = -1;
   if (out.len() >= n) {
     return best;
@@ -4259,7 +4259,7 @@ function __rx_rarest_free(lit: i32[], out: i32[], n: i32, again: boolean): i32 {
   return best;
 }
 
-function __rx_has_i32(xs: i32[], x: i32): boolean {
+function __rx_has_i32(xs: i32[], x: i32): bool {
   for y in xs {
     if (y == x) {
       return true;
@@ -4268,7 +4268,7 @@ function __rx_has_i32(xs: i32[], x: i32): boolean {
   return false;
 }
 
-function __rx_same_byte(lit: i32[], at: i32[], k: i32): boolean {
+function __rx_same_byte(lit: i32[], at: i32[], k: i32): bool {
   for a in at {
     if (lit[a] == lit[k]) {
       return true;
@@ -4381,7 +4381,7 @@ function __rx_next_lit_byte(text: string, from: i32, c: i32): i32 {
 // Whether `lit` is at `at`. A folded letter has bit 8 set, and bit 5 of its
 // mask makes the case of the byte of the text not count. A byte from bit 16 is
 // also a byte that the text can have there.
-function __rx_lit_at(text: string, at: i32, lit: i32[]): boolean {
+function __rx_lit_at(text: string, at: i32, lit: i32[]): bool {
   if (at < 0 || at + lit.len() > text.len()) {
     return false;
   }
@@ -4399,7 +4399,7 @@ function __rx_lit_at(text: string, at: i32, lit: i32[]): boolean {
 // match is exactly those bytes, and the longest run in `best`. A folded
 // letter is its lower case byte plus 256, and a byte with two values has the
 // other value from bit 16.
-struct RReq { exact: boolean, whole: i32[], best: i32[] }
+struct RReq { exact: bool, whole: i32[], best: i32[] }
 
 function __rx_required(x: RNode): RReq {
   let none: i32[] = [];
@@ -4552,14 +4552,14 @@ pub function (c: Captures) group_start(i: i32): Option[i32] {
   return Some(c.starts[i]);
 }
 
-pub function (c: Captures) has_group(i: i32): boolean {
+pub function (c: Captures) has_group(i: i32): bool {
   if let Some(_) = c.group_start(i) {
     return true;
   }
   return false;
 }
 
-pub function (c: Captures) has_group_named(name: string): boolean {
+pub function (c: Captures) has_group_named(name: string): bool {
   return c.has_group(__rx_named_index(c, name));
 }
 
@@ -4572,7 +4572,7 @@ pub function (prog: Regex) index_of(text: string): Option[i32] {
 
 // The longest match from offset 0 ends at the end of the text exactly when a
 // match of the full text exists.
-pub function (prog: Regex) is_full_match(text: string): boolean {
+pub function (prog: Regex) is_full_match(text: string): bool {
   if (__rx_has_dfa(prog)) {
     let s = __rx_dfa_start(prog, text, text.len(), 0);
     if (s != -2) {
@@ -4591,7 +4591,7 @@ pub function (prog: Regex) longest(): Regex {
 
 // Whether a match can hold the byte `b`. A line anchor of `(?m)` also holds
 // the line feed, and a line anchor of `(?mR)` also holds the carriage return.
-pub function (prog: Regex) can_match_byte(b: u8): boolean {
+pub function (prog: Regex) can_match_byte(b: u8): bool {
   for pc in 0..prog.code.len() / 3 {
     if (__rx_has_byte(prog.code, prog.masks, pc, b as i32)) {
       return true;
@@ -4601,7 +4601,7 @@ pub function (prog: Regex) can_match_byte(b: u8): boolean {
 }
 
 // Whether searching a fresh suffix can change a match at its first byte.
-pub function (prog: Regex) has_boundary_assertion(): boolean {
+pub function (prog: Regex) has_boundary_assertion(): bool {
   for pc in 0..prog.code.len() / 3 {
     if (prog.code[3 * pc] == RX_ASSERT) {
       return true;
@@ -4611,7 +4611,7 @@ pub function (prog: Regex) has_boundary_assertion(): boolean {
 }
 
 // A text-boundary assertion depends on the beginning or end of the haystack.
-pub function (prog: Regex) has_text_anchor(): boolean {
+pub function (prog: Regex) has_text_anchor(): bool {
   for pc in 0..prog.code.len() / 3 {
     if (prog.code[3 * pc] == RX_ASSERT && prog.code[3 * pc + 1] < RX_A_WORD) {
       return true;
@@ -4621,17 +4621,17 @@ pub function (prog: Regex) has_text_anchor(): boolean {
 }
 
 // Whether a match can be empty, tests a CRLF boundary, and cannot consume LF.
-pub function (prog: Regex) has_nullable_crlf_anchor(): boolean {
+pub function (prog: Regex) has_nullable_crlf_anchor(): bool {
   return prog.empty && __rx_line_crlf(prog, false);
 }
 
 // A literal optionally ending in a byte class can be found directly in the input. Unicode
 // word assertions may instead require checking the body of a candidate line.
-pub function (prog: Regex) has_literal_crlf_anchor(): boolean {
+pub function (prog: Regex) has_literal_crlf_anchor(): bool {
   return !prog.empty && __rx_line_crlf(prog, true);
 }
 
-function __rx_line_crlf(prog: Regex, literal_only: boolean): boolean {
+function __rx_line_crlf(prog: Regex, literal_only: bool): bool {
   let crlf = false;
   let bytes = 0;
   let class_mask = -1;
@@ -4673,7 +4673,7 @@ function __rx_line_crlf(prog: Regex, literal_only: boolean): boolean {
 // grep-regex uses up to three single-byte literals to locate candidate lines.
 // regex-syntax ranks space, e, t and bytes 192 through 255 too frequent for
 // this prefilter. With no usable prefilter the CRLF assertion sees the LF.
-function __rx_class_prefilter(masks: i32[], base: i32): boolean {
+function __rx_class_prefilter(masks: i32[], base: i32): bool {
   let members = 0;
   for i in 0..8 {
     members += masks[base + i].count_ones();
@@ -4684,7 +4684,7 @@ function __rx_class_prefilter(masks: i32[], base: i32): boolean {
 
 // Whether the pattern has the ASCII byte `b` as a literal: a character, or a
 // class that holds only that character.
-pub function (prog: Regex) has_literal_byte(b: u8): boolean {
+pub function (prog: Regex) has_literal_byte(b: u8): bool {
   for pc in 0..prog.code.len() / 3 {
     let at = 3 * pc;
     if (prog.code[at] == RX_CHAR && prog.code[at + 1] == b as i32 && prog.code[at + 2] == b as i32) {
@@ -4695,7 +4695,7 @@ pub function (prog: Regex) has_literal_byte(b: u8): boolean {
 }
 
 // Whether removing one byte from a class leaves only the other byte.
-pub function (prog: Regex) has_byte_pair_class(a: u8, b: u8): boolean {
+pub function (prog: Regex) has_byte_pair_class(a: u8, b: u8): bool {
   for pc in 0..prog.code.len() / 3 {
     let at = 3 * pc;
     let base = prog.code[at + 1];
@@ -4713,7 +4713,7 @@ pub function (prog: Regex) has_byte_pair_class(a: u8, b: u8): boolean {
   return false;
 }
 
-function __rx_has_byte(code: i32[], masks: i32[], pc: i32, byte: i32): boolean {
+function __rx_has_byte(code: i32[], masks: i32[], pc: i32, byte: i32): bool {
   let op = code[3 * pc];
   let a = code[3 * pc + 1];
   if (op == RX_CHAR) {
@@ -4742,7 +4742,7 @@ function __rx_has_byte(code: i32[], masks: i32[], pc: i32, byte: i32): boolean {
 // hold `term`, the byte that ends a line, and no assertion of the pattern
 // takes the end of a line for a different place than the end of a text. The
 // pattern has no literal that finds the lines faster.
-pub function (prog: Regex) searches_lines(term: u8): boolean {
+pub function (prog: Regex) searches_lines(term: u8): bool {
   let literal = prog.exact || prog.starts.len() > 0 || prog.inner.len() > 0;
   return !literal && !prog.empty && prog.uword.len() == 0 && !prog.has_text_anchor() && !prog.can_match_byte(term) && __rx_has_dfa(prog);
 }
@@ -4795,7 +4795,7 @@ function __rx_line_table(prog: Regex): i32[] {
 
 // Whether no assertion of the pattern reads the byte before or after an
 // offset, so that a part of a text gives the matches of that part.
-function __rx_one_context(prog: Regex): boolean {
+function __rx_one_context(prog: Regex): bool {
   let d = __rx_line_table(prog);
   return d.len() > 0 && d[1] == 1;
 }
@@ -4867,7 +4867,7 @@ function __rx_pair_end(d: i32[], start: i32, x: string, y: string): i32 {
 
 // The search with a full table stays in a small function, because the code
 // of the compiler saves each register at the entry of a function.
-pub function (prog: Regex) is_match(text: string): boolean {
+pub function (prog: Regex) is_match(text: string): bool {
   if (prog.exact) {
     return prog.next_candidate(text, 0) >= 0;
   }
@@ -4885,7 +4885,7 @@ pub function (prog: Regex) is_match(text: string): boolean {
 }
 
 @noinline
-function __rx_lazy_match(prog: Regex, text: string): boolean {
+function __rx_lazy_match(prog: Regex, text: string): bool {
   if (__rx_has_dfa(prog)) {
     let c = prog.next_candidate(text, 0);
     if (c < 0) {
@@ -5119,19 +5119,19 @@ pub struct Regex {
   fwd: RDfa,
   rev: RDfa,
   first: u8[],
-  skips: boolean,
+  skips: bool,
   lead: i32,
-  exact: boolean,
+  exact: bool,
   exact_len: i32,
-  leftmost_longest: boolean,
-  empty: boolean,
+  leftmost_longest: bool,
+  empty: bool,
   uword: i32[],
   full: i32[],
   rfull: i32[],
   starts: i32[][],
   start_rare: i32,
   start_probes: u8[],
-  probes_whole: boolean,
+  probes_whole: bool,
   inner: i32[],
   inner_rare: i32,
   inner_probes: u8[],
@@ -5152,7 +5152,7 @@ pub struct SyntaxError { message: string, pattern: string, start: i32, end: i32,
 // A class to look up after the parse: a Unicode class (kind 0) with the
 // text of its name, or a literal outside ASCII in a set (kind 1). `unicode`
 // says whether `(?u)` is on there.
-struct SxCheck { kind: i32, start: i32, end: i32, text: string, unicode: boolean }
+struct SxCheck { kind: i32, start: i32, end: i32, text: string, unicode: bool }
 
 // The state of a check: the pattern, the first error, the names of the
 // groups with their spans, the classes to look up, and the span of the
@@ -5169,7 +5169,7 @@ struct SxCtx {
 
 // An item of a set, or a primitive: its kind, its offsets, and for a
 // literal its code point. `hex` marks a byte that `\x` gives.
-struct SxItem { kind: i32, start: i32, end: i32, cp: i32, hex: boolean }
+struct SxItem { kind: i32, start: i32, end: i32, cp: i32, hex: bool }
 
 const SX_LITERAL: i32 = 0;
 
@@ -5191,13 +5191,13 @@ const SX_UNCLOSED_CLASS: string = "unclosed character class";
 // or None when it accepts the pattern. `unicode` is false for a pattern
 // that starts in the mode of `(?-u)`. A property that the crate knows, but
 // that this module does not, is not an error here.
-pub function check(pattern: string, unicode: boolean): Option[SyntaxError] {
+pub function check(pattern: string, unicode: bool): Option[SyntaxError] {
   return check_literals(pattern, unicode, None);
 }
 
 // As check, visiting each literal code point (including range endpoints)
 // in the parsed pattern. Escapes are decoded before the visit.
-pub function check_literals(pattern: string, unicode: boolean, on_literal: Option[(i32) => void]): Option[SyntaxError] {
+pub function check_literals(pattern: string, unicode: bool, on_literal: Option[(i32) => void]): Option[SyntaxError] {
   let none: string[] = [];
   let spans: i32[] = [];
   let checks: SxCheck[] = [];
@@ -5250,7 +5250,7 @@ function __sx_cp(p: string, i: i32): i32 {
 }
 
 // Whether the code point is White_Space, as Rust's char::is_whitespace.
-function __sx_is_ws(cp: i32): boolean {
+function __sx_is_ws(cp: i32): bool {
   if (cp < 128) {
     return cp == 32 || cp >= 9 && cp <= 13;
   }
@@ -5258,7 +5258,7 @@ function __sx_is_ws(cp: i32): boolean {
 }
 
 // The offset after the white space and the comments at `i`, under `(?x)`.
-function __sx_space(p: string, i0: i32, ws: boolean): i32 {
+function __sx_space(p: string, i0: i32, ws: bool): i32 {
   if (!ws) {
     return i0;
   }
@@ -5277,14 +5277,14 @@ function __sx_space(p: string, i0: i32, ws: boolean): i32 {
 }
 
 // The offset after the character at `i` and the space after it.
-function __sx_bump(p: string, i: i32, ws: boolean): i32 {
+function __sx_bump(p: string, i: i32, ws: bool): i32 {
   if (i >= p.len()) {
     return i;
   }
   return __sx_space(p, i + __sx_len(p, i), ws);
 }
 
-function __sx_at(p: string, i: i32, text: string): boolean {
+function __sx_at(p: string, i: i32, text: string): bool {
   if (i + text.len() > p.len()) {
     return false;
   }
@@ -5300,7 +5300,7 @@ function __sx_at(p: string, i: i32, text: string): boolean {
 // or to the end of the pattern when `open` is -1. It gives the offset of
 // that `)` or of the end, or -1 after an error. `last` is 0 for an empty
 // concatenation, 1 after flags, and 2 after an expression.
-function __sx_alt(cx: SxCtx, i0: i32, open: i32, ws0: boolean, u0: boolean, depth: i32): i32 {
+function __sx_alt(cx: SxCtx, i0: i32, open: i32, ws0: bool, u0: bool, depth: i32): i32 {
   let p = cx.p;
   let i = i0;
   let ws = ws0;
@@ -5340,7 +5340,7 @@ function __sx_end(cx: SxCtx, i: i32, open: i32): i32 {
 }
 
 // A repetition, a class or a primitive at `i`.
-function __sx_simple(cx: SxCtx, i: i32, ws: boolean, u: boolean, last: i32): i32 {
+function __sx_simple(cx: SxCtx, i: i32, ws: bool, u: bool, last: i32): i32 {
   let p = cx.p;
   let c = p[i];
   if (c == 63u8 || c == 42u8 || c == 43u8) {
@@ -5359,7 +5359,7 @@ function __sx_simple(cx: SxCtx, i: i32, ws: boolean, u: boolean, last: i32): i32
 }
 
 // Visit a literal outside a class, or consume an assertion or other atom.
-function __sx_primitive(cx: SxCtx, i: i32, ws: boolean, u: boolean): i32 {
+function __sx_primitive(cx: SxCtx, i: i32, ws: bool, u: bool): i32 {
   let p = cx.p;
   let c = p[i];
   if (c == 92u8) {
@@ -5379,7 +5379,7 @@ function __sx_primitive(cx: SxCtx, i: i32, ws: boolean, u: boolean): i32 {
 
 // The group at `i`: the offset after it, the flags `x` and `u` after it,
 // and whether it only sets flags.
-function __sx_group(cx: SxCtx, open: i32, ws: boolean, u: boolean, depth: i32): (i32, boolean, boolean, boolean) {
+function __sx_group(cx: SxCtx, open: i32, ws: bool, u: bool, depth: i32): (i32, bool, bool, bool) {
   let p = cx.p;
   let j = __sx_space(p, open + 1, ws);
   if (__sx_look(cx, open, j) < 0) {
@@ -5397,7 +5397,7 @@ function __sx_group(cx: SxCtx, open: i32, ws: boolean, u: boolean, depth: i32): 
 
 // The group at `open` with flags from `j`: a group that sets flags for its
 // body, or a group that only sets flags.
-function __sx_flag_group(cx: SxCtx, open: i32, j: i32, ws: boolean, u: boolean, depth: i32): (i32, boolean, boolean, boolean) {
+function __sx_flag_group(cx: SxCtx, open: i32, j: i32, ws: bool, u: bool, depth: i32): (i32, bool, bool, bool) {
   let p = cx.p;
   if (j + 1 >= p.len()) {
     return (__sx_fail(cx, "unclosed group", open, open + 1), ws, u, false);
@@ -5425,7 +5425,7 @@ function __sx_look(cx: SxCtx, open: i32, j: i32): i32 {
 
 // The body of the group that opens at `open`, from `body`, and the offset
 // after its `)`, or -1. The first group deeper than the limit is recorded.
-function __sx_body(cx: SxCtx, open: i32, body: i32, ws: boolean, u: boolean, depth: i32): i32 {
+function __sx_body(cx: SxCtx, open: i32, body: i32, ws: bool, u: bool, depth: i32): i32 {
   if (body < 0) {
     return -1;
   }
@@ -5474,7 +5474,7 @@ function __sx_capture_name(cx: SxCtx, j0: i32): i32 {
 
 // Whether a character can be in the name of a group: a letter or `_` first,
 // and after it also a digit, `.`, `[` or `]`.
-function __sx_name_char(cp: i32, first: boolean): boolean {
+function __sx_name_char(cp: i32, first: bool): bool {
   if (cp >= 128) {
     return __rx_in(__rx_prop("Alphabetic"), cp) || !first && __rx_in(__rx_prop("N"), cp);
   }
@@ -5486,7 +5486,7 @@ function __sx_name_char(cp: i32, first: boolean): boolean {
 
 // The flags of `(?flags)` or `(?flags:` from `j`: the offset of the `)` or
 // the `:`, the flags `x` and `u` after them, and the count of items.
-function __sx_flags(cx: SxCtx, j0: i32, ws: boolean, u: boolean): (i32, boolean, boolean, i32) {
+function __sx_flags(cx: SxCtx, j0: i32, ws: bool, u: bool): (i32, bool, bool, i32) {
   let p = cx.p;
   let j = j0;
   let items: i32[] = [];
@@ -5540,7 +5540,7 @@ function __sx_first_flag(p: string, j: i32, items: i32[]): i32 {
 }
 
 // The counted repetition at `i`, and the offset after it.
-function __sx_counted(cx: SxCtx, start: i32, ws: boolean, last: i32): i32 {
+function __sx_counted(cx: SxCtx, start: i32, ws: bool, last: i32): i32 {
   let p = cx.p;
   if (last != 2) {
     return __sx_fail(cx, SX_REPEAT_MISSING, start, start);
@@ -5562,7 +5562,7 @@ function __sx_counted(cx: SxCtx, start: i32, ws: boolean, last: i32): i32 {
 
 // The `}` of a counted repetition at `b`, a `?` after it, and the offset
 // after them. `inverted` says that the range is not valid.
-function __sx_count_end(cx: SxCtx, start: i32, b: i32, ws: boolean, inverted: boolean): i32 {
+function __sx_count_end(cx: SxCtx, start: i32, b: i32, ws: bool, inverted: bool): i32 {
   let p = cx.p;
   if (b >= p.len() || p[b] != 125u8) {
     return __sx_fail(cx, SX_UNCLOSED_COUNT, start, b);
@@ -5579,7 +5579,7 @@ function __sx_count_end(cx: SxCtx, start: i32, b: i32, ws: boolean, inverted: bo
 
 // The upper bound of a counted repetition from the `,` at `comma`, or the
 // largest value for none, and the offset after it.
-function __sx_upper(cx: SxCtx, start: i32, comma: i32, ws: boolean): (i64, i32) {
+function __sx_upper(cx: SxCtx, start: i32, comma: i32, ws: bool): (i64, i32) {
   let p = cx.p;
   let j = __sx_bump(p, comma, ws);
   if (j >= p.len()) {
@@ -5593,7 +5593,7 @@ function __sx_upper(cx: SxCtx, start: i32, comma: i32, ws: boolean): (i64, i32) 
 
 // The decimal number at `j` with the white space around it, and the
 // offset after it, or -1.
-function __sx_decimal(cx: SxCtx, j0: i32, ws: boolean): (i64, i32) {
+function __sx_decimal(cx: SxCtx, j0: i32, ws: bool): (i64, i32) {
   let p = cx.p;
   let start = __sx_white(p, j0, false);
   let j = start;
@@ -5615,7 +5615,7 @@ function __sx_decimal(cx: SxCtx, j0: i32, ws: boolean): (i64, i32) {
 
 // The offset after the white space at `j`. With `ws`, a comment after a
 // space is skipped too.
-function __sx_white(p: string, j0: i32, ws: boolean): i32 {
+function __sx_white(p: string, j0: i32, ws: bool): i32 {
   let j = j0;
   while (j < p.len() && __sx_is_ws(__sx_cp(p, j))) {
     j = if (ws) { __sx_bump(p, j, ws) } else { j + __sx_len(p, j) };
@@ -5624,7 +5624,7 @@ function __sx_white(p: string, j0: i32, ws: boolean): i32 {
 }
 
 // The escape at `start`. A Unicode class is recorded for the lookup.
-function __sx_escape(cx: SxCtx, start: i32, ws: boolean, u: boolean): SxItem {
+function __sx_escape(cx: SxCtx, start: i32, ws: bool, u: bool): SxItem {
   let p = cx.p;
   let bad = SxItem { kind: -1, start: start, end: -1, cp: 0, hex: false };
   let j = start + 1;
@@ -5651,7 +5651,7 @@ function __sx_escape(cx: SxCtx, start: i32, ws: boolean, u: boolean): SxItem {
 
 // The escape of one character at `j`: a literal, an assertion, or an
 // escape that regex-syntax does not know.
-function __sx_escaped_char(cx: SxCtx, start: i32, j: i32, ws: boolean): SxItem {
+function __sx_escaped_char(cx: SxCtx, start: i32, j: i32, ws: bool): SxItem {
   let p = cx.p;
   let c = p[j] as i32;
   let end = j + __sx_len(p, j);
@@ -5673,7 +5673,7 @@ function __sx_escaped_char(cx: SxCtx, start: i32, j: i32, ws: boolean): SxItem {
 
 // Whether `\c` is a literal: a mark of the syntax, or another ASCII
 // character that is not a letter, a digit, `<` or `>`.
-function __sx_escapable(c: i32): boolean {
+function __sx_escapable(c: i32): bool {
   if (c >= 128 || c == 60 || c == 62) {
     return false;
   }
@@ -5682,7 +5682,7 @@ function __sx_escapable(c: i32): boolean {
 
 // `\b{...}` from the `{` at `brace`, and the offset after it. A `{` that a
 // letter or a `-` does not follow starts a repetition.
-function __sx_word_boundary(cx: SxCtx, start: i32, brace: i32, ws: boolean): i32 {
+function __sx_word_boundary(cx: SxCtx, start: i32, brace: i32, ws: bool): i32 {
   let p = cx.p;
   let k = __sx_bump(p, brace, ws);
   if (k >= p.len()) {
@@ -5706,7 +5706,7 @@ function __sx_word_boundary(cx: SxCtx, start: i32, brace: i32, ws: boolean): i32
   return k + 1;
 }
 
-function __sx_boundary_char(c: u8): boolean {
+function __sx_boundary_char(c: u8): bool {
   return c >= 65u8 && c <= 90u8 || c >= 97u8 && c <= 122u8 || c == 45u8;
 }
 
@@ -5719,7 +5719,7 @@ function __sx_hex_digit(c: u8): i32 {
 }
 
 // `\x`, `\u` or `\U` from the letter at `j`.
-function __sx_hex(cx: SxCtx, start: i32, j: i32, ws: boolean): SxItem {
+function __sx_hex(cx: SxCtx, start: i32, j: i32, ws: bool): SxItem {
   let p = cx.p;
   let bad = SxItem { kind: -1, start: start, end: -1, cp: 0, hex: false };
   let k = __sx_bump(p, j, ws);
@@ -5747,7 +5747,7 @@ function __sx_hex(cx: SxCtx, start: i32, j: i32, ws: boolean): SxItem {
 
 // The literal of the value `v` of the digits from `first` to `end`, or an
 // error for a value that is not a character.
-function __sx_hex_value(cx: SxCtx, start: i32, first: i32, end: i32, v: i64, x: boolean): SxItem {
+function __sx_hex_value(cx: SxCtx, start: i32, first: i32, end: i32, v: i64, x: bool): SxItem {
   if (!__sx_scalar(v)) {
     __sx_fail(cx, "hexadecimal literal is not a Unicode scalar value", first, end);
     return SxItem { kind: -1, start: start, end: -1, cp: 0, hex: false };
@@ -5760,12 +5760,12 @@ function __sx_hex_width(c: u8): i32 {
   return if (c == 120u8) { 2 } else if (c == 117u8) { 4 } else { 8 };
 }
 
-function __sx_scalar(v: i64): boolean {
+function __sx_scalar(v: i64): bool {
   return v <= 1114111i64 && (v < 55296i64 || v > 57343i64);
 }
 
 // The digits of `\x{...}` from the `{` at `brace`.
-function __sx_hex_brace(cx: SxCtx, start: i32, brace: i32, ws: boolean, x: boolean): SxItem {
+function __sx_hex_brace(cx: SxCtx, start: i32, brace: i32, ws: bool, x: bool): SxItem {
   let p = cx.p;
   let bad = SxItem { kind: -1, start: start, end: -1, cp: 0, hex: false };
   let k = __sx_bump(p, brace, ws);
@@ -5794,7 +5794,7 @@ function __sx_hex_brace(cx: SxCtx, start: i32, brace: i32, ws: boolean, x: boole
 }
 
 // `\pN`, `\p{...}`, `\PN` or `\P{...}` from the letter at `j`.
-function __sx_unicode(cx: SxCtx, start: i32, j: i32, ws: boolean, u: boolean): SxItem {
+function __sx_unicode(cx: SxCtx, start: i32, j: i32, ws: bool, u: bool): SxItem {
   let p = cx.p;
   let bad = SxItem { kind: -1, start: start, end: -1, cp: 0, hex: false };
   let k = __sx_bump(p, j, ws);
@@ -5830,7 +5830,7 @@ function __sx_unicode(cx: SxCtx, start: i32, j: i32, ws: boolean, u: boolean): S
 
 // The bracketed class at `i`, and the offset after its last `]`. `opens`
 // holds the first and the end offset of each open bracket.
-function __sx_class(cx: SxCtx, i: i32, ws: boolean, u: boolean): i32 {
+function __sx_class(cx: SxCtx, i: i32, ws: bool, u: bool): i32 {
   let p = cx.p;
   let j = __sx_class_open(cx, i, ws);
   let opens = [i, j];
@@ -5858,7 +5858,7 @@ function __sx_class(cx: SxCtx, i: i32, ws: boolean, u: boolean): i32 {
 
 // One step in a set at `j` that does not open or close a bracket: a class
 // of POSIX, a set operation, an item or a range.
-function __sx_set_step(cx: SxCtx, j: i32, ws: boolean, u: boolean, os: i32, oe: i32): i32 {
+function __sx_set_step(cx: SxCtx, j: i32, ws: bool, u: bool, os: i32, oe: i32): i32 {
   let p = cx.p;
   let c = p[j];
   if (c == 91u8) {
@@ -5872,7 +5872,7 @@ function __sx_set_step(cx: SxCtx, j: i32, ws: boolean, u: boolean, os: i32, oe: 
 
 // The `[` at `start`, a `^`, and the `-` and the `]` after it that are
 // literals. It gives the offset after them.
-function __sx_class_open(cx: SxCtx, start: i32, ws: boolean): i32 {
+function __sx_class_open(cx: SxCtx, start: i32, ws: bool): i32 {
   let p = cx.p;
   let j = __sx_bump(p, start, ws);
   if (j >= p.len()) {
@@ -5918,7 +5918,7 @@ function __sx_posix(p: string, j: i32): i32 {
 }
 
 // An item of a set at `j`, or a range of two literals.
-function __sx_class_range(cx: SxCtx, j: i32, ws: boolean, u: boolean, os: i32, oe: i32): i32 {
+function __sx_class_range(cx: SxCtx, j: i32, ws: bool, u: bool, os: i32, oe: i32): i32 {
   let p = cx.p;
   let a = __sx_set_item(cx, j, ws, u);
   let k = if (a.end < 0) { -1 } else { __sx_space(p, a.end, ws) };
@@ -5941,7 +5941,7 @@ function __sx_class_range(cx: SxCtx, j: i32, ws: boolean, u: boolean, os: i32, o
 }
 
 // One item of a set that is not in a range, and the offset after it.
-function __sx_set_single(cx: SxCtx, a: SxItem, k: i32, u: boolean): i32 {
+function __sx_set_single(cx: SxCtx, a: SxItem, k: i32, u: bool): i32 {
   if (k < 0) {
     return -1;
   }
@@ -5953,7 +5953,7 @@ function __sx_set_single(cx: SxCtx, a: SxItem, k: i32, u: boolean): i32 {
 }
 
 // The range of the items `a` and `b`, and the offset after it.
-function __sx_set_range(cx: SxCtx, a: SxItem, b: SxItem, u: boolean): i32 {
+function __sx_set_range(cx: SxCtx, a: SxItem, b: SxItem, u: bool): i32 {
   for x in [a, b] {
     if (x.kind != SX_LITERAL) {
       return __sx_fail(cx, "invalid range boundary, must be a literal", x.start, x.end);
@@ -5967,7 +5967,7 @@ function __sx_set_range(cx: SxCtx, a: SxItem, b: SxItem, u: boolean): i32 {
   return b.end;
 }
 
-function __sx_set_item(cx: SxCtx, j: i32, ws: boolean, u: boolean): SxItem {
+function __sx_set_item(cx: SxCtx, j: i32, ws: bool, u: bool): SxItem {
   let p = cx.p;
   if (p[j] == 92u8) {
     return __sx_escape(cx, j, ws, u);
@@ -5977,7 +5977,7 @@ function __sx_set_item(cx: SxCtx, j: i32, ws: boolean, u: boolean): SxItem {
 }
 
 // Records a literal of a set outside ASCII, which `(?-u)` does not allow.
-function __sx_set_literal(cx: SxCtx, x: SxItem, u: boolean): void {
+function __sx_set_literal(cx: SxCtx, x: SxItem, u: bool): void {
   if (x.kind == SX_LITERAL) {
     __sx_literal(cx, x.cp);
   }
@@ -5994,7 +5994,7 @@ function __sx_literal(cx: SxCtx, cp: i32): void {
 
 // The character after the one at `k`, as regex-syntax peeks it under
 // `(?x)`, or -1 at the end.
-function __sx_peek(p: string, k: i32, ws: boolean): i32 {
+function __sx_peek(p: string, k: i32, ws: bool): i32 {
   let start = k + __sx_len(p, k);
   if (!ws) {
     return if (start < p.len()) { __sx_cp(p, start) } else { -1 };
@@ -6049,7 +6049,7 @@ function __sx_property(text: string): string {
 
 // Whether regex-syntax knows the value of a property that this module does
 // not find.
-function __sx_known_value(canon: string, value: string): boolean {
+function __sx_known_value(canon: string, value: string): bool {
   return match (canon) {
     "Sentence_Break" => __sx_has(SX_SB, value),
     "Script_Extensions" => unicode.property_ranges("sc=" + value) != None,
@@ -6084,12 +6084,12 @@ function __sx_key(name: string): string {
 
 // Whether a byte of a name counts: not a space, an underscore, a hyphen or
 // a byte outside ASCII.
-function __sx_name_byte(c: u8): boolean {
+function __sx_name_byte(c: u8): bool {
   return c != 32u8 && c != 95u8 && c != 45u8 && c < 128u8;
 }
 
 // Whether the list of names with a space between them holds `name`.
-function __sx_has(list: string, name: string): boolean {
+function __sx_has(list: string, name: string): bool {
   let at = 0;
   while (at <= list.len()) {
     let sp = __memchr(list, 32, at);
@@ -6276,7 +6276,7 @@ enum RGenKind { GLit(u8[]), GSeq(RGen[]), GAny(RGen[]), GSet(i32[]) }
 
 // A node of a generator. Each draw repeats it `times` times the product of a
 // count drawn from each pair of `counts`.
-struct RGen { times: i32, counts: i32[], kind: RGenKind, raw: boolean }
+struct RGen { times: i32, counts: i32[], kind: RGenKind, raw: bool }
 
 pub struct Generator { root: RGen }
 
@@ -6285,7 +6285,7 @@ function __gen(kind: RGenKind): RGen {
   return RGen { times: 1, counts: none, kind: kind, raw: false };
 }
 
-function __gen_single(g: RGen): boolean {
+function __gen_single(g: RGen): bool {
   return g.times == 1 && g.counts.len() == 0;
 }
 
@@ -6600,7 +6600,7 @@ function __gen_eval(g: RGen, state: i64, own out: u8[]): (i64, u8[]) {
 }
 
 // One member of the set `rs`, drawn uniformly.
-function __gen_draw(rs: i32[], raw: boolean, state: i64, own out: u8[]): (i64, u8[]) {
+function __gen_draw(rs: i32[], raw: bool, state: i64, own out: u8[]): (i64, u8[]) {
   let size = 0;
   let k = 0;
   while (k + 1 < rs.len()) {

@@ -31,12 +31,12 @@ func TestSelfHostSemanticTypeBoundary(t *testing.T) {
 	}
 	wantNames := []string{"TypeI32", "TypeBool", "TypeString", "TypeFloat", "TypeLanes", "TypeArray", "TypeStruct", "TypeEnv", "TypeTuple", "TypeFunc", "TypeMap", "TypeUnion", "TypeDyn", "TypeHandle", "TypeDescriptor", "TypeVoid", "TypeUnknown", "TypeVar", "TypeUnbound", "TypePending", "TypeErased", "TypeNever", "TypeConst"}
 	wantFields := [][]string{
-		{"is_char:boolean", "width:i32", "unsigned:boolean", "polymorphic:boolean"},
-		{"tag:i32"}, {"tag:i32"}, {"width:i32", "polymorphic:boolean"}, {"width:i32", "kind:LaneKind"}, {"elem:Type", "view:boolean"},
-		{"name:string", "args:Type[]"}, {"body:string", "takes:boolean", "captures:Type[]", "name:string"}, {"elements:Type[]"},
-		{"param_types:Type[]", "param_own:boolean[]", "ret_own:boolean", "ret_type:Type", "params_known:boolean", "once:boolean"},
+		{"is_char:bool", "width:i32", "unsigned:bool", "polymorphic:bool"},
+		{"tag:i32"}, {"tag:i32"}, {"width:i32", "polymorphic:bool"}, {"width:i32", "kind:LaneKind"}, {"elem:Type", "view:bool"},
+		{"name:string", "args:Type[]"}, {"body:string", "takes:bool", "captures:Type[]", "name:string"}, {"elements:Type[]"},
+		{"param_types:Type[]", "param_own:bool[]", "ret_own:bool", "ret_type:Type", "params_known:bool", "once:bool"},
 		{"key:Type", "value:Type"}, {"name:string", "args:Type[]"},
-		{"traits:string"}, {"resource:string", "borrowed:boolean"}, {"name:string"}, {"tag:i32"}, {"reason:string"}, {"name:string", "declared:boolean"}, {"param:string"}, {"what:Pending"}, {"name:string"}, {"tag:i32"},
+		{"traits:string"}, {"resource:string", "borrowed:bool"}, {"name:string"}, {"tag:i32"}, {"reason:string"}, {"name:string", "declared:bool"}, {"param:string"}, {"what:Pending"}, {"name:string"}, {"tag:i32"},
 		{"value:string"},
 	}
 	pendingNames := []string{"LitLocal", "LitStruct", "OpenLocal", "OpenArg"}

@@ -26,7 +26,7 @@ const FRAME_NS: i64 = 16666667;
 // drew, the frames of sound, the last state of the screen lock, whether it
 // closed, and the times that it closed the stream. `down` has the fingers
 // that are on the window.
-struct Log { file: Cell[string], prefs: Cell[string], asked: Cell[i32], posted: Cell[i32], heard: Cell[i32], waiting: Cell[i32], on: Cell[boolean], closed: Cell[boolean], quiet: Cell[i32], down: Cell[control.Finger[]] }
+struct Log { file: Cell[string], prefs: Cell[string], asked: Cell[i32], posted: Cell[i32], heard: Cell[i32], waiting: Cell[i32], on: Cell[bool], closed: Cell[bool], quiet: Cell[i32], down: Cell[control.Finger[]] }
 
 function new_log(file: string): Log {
   return Log { file: cell_new(file), prefs: cell_new(""), asked: cell_new(0), posted: cell_new(0), heard: cell_new(0), waiting: cell_new(0), on: cell_new(false), closed: cell_new(false), quiet: cell_new(0), down: cell_new([]) };
@@ -45,8 +45,8 @@ function fake(f: draw.Frame, l: Log): control.Device {
     size: (window: usize): (i32, i32) => (W, H),
     lock: (window: usize): draw.Frame => f,
     post: (g: draw.Frame): void => l.posted.set(l.posted.get() + 1),
-    immersive: (on: boolean): void => {},
-    keep_screen_on: (on: boolean): void => l.on.set(on),
+    immersive: (on: bool): void => {},
+    keep_screen_on: (on: bool): void => l.on.set(on),
     finish: (): void => l.closed.set(true),
     request_frame: (): void => l.asked.set(l.asked.get() + 1),
     fingers: (action: i32): control.Finger[] => l.down.get(),

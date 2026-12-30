@@ -131,7 +131,7 @@ function policy(roots: verify.Roots): fetch.Policy {
   return fetch.Policy { public_only: false, proxies: fetch.proxies("", "", ""), roots: Some(roots), jar: None, allow: None };
 }
 
-function shown(label: string, r: Result[HttpResponse, fetch.FetchError], with_alt: boolean): string {
+function shown(label: string, r: Result[HttpResponse, fetch.FetchError], with_alt: bool): string {
   match (r) {
     Ok(resp) => {
       let line = label + " -> " + resp.status.to_string() + " " + utf8.from_bytes_lossy(resp.body_bytes());

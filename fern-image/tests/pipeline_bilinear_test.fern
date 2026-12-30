@@ -4,7 +4,7 @@ import "../packages/color/color";
 import "../packages/resize/resize";
 import "std/test";
 
-function never_cancel(): boolean {
+function never_cancel(): bool {
   return false;
 }
 
@@ -19,7 +19,7 @@ function source_image(width: i32, height: i32, format: pixels.Format): Result[pi
   return Ok(image);
 }
 
-function agrees(width: i32, height: i32, format: pixels.Format): boolean {
+function agrees(width: i32, height: i32, format: pixels.Format): bool {
   let Ok(source) = source_image(width, height, format) else {
     return false;
   };
@@ -84,7 +84,7 @@ function mixed_alpha(): test.TestOutcome {
     && row.data[2] == 203 && row.data[3] == 160);
 }
 
-function rejected(graph: pipeline.Graph, limits: pipeline.Limits, error: pipeline.PipelineError): boolean {
+function rejected(graph: pipeline.Graph, limits: pipeline.Limits, error: pipeline.PipelineError): bool {
   return match (pipeline.render_row(graph, 0, limits, never_cancel)) { Ok(_) => false, Err(e) => e == error };
 }
 
@@ -120,7 +120,7 @@ function cancellation(): test.TestOutcome {
   let good = true;
   for stop in [8, 14] {
     let calls = cell_new(0);
-    let cancelled = (): boolean => {
+    let cancelled = (): bool => {
       calls.set(calls.get() + 1);
       return calls.get() >= stop;
     };

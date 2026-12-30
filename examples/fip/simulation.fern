@@ -33,7 +33,7 @@ function snapshot_fip(w: simulation_fip.World): simulation_fip.World {
   return w;
 }
 
-function report(r: Measurement, variant: string, count: i32, ticks: i32, layout: string, sharing: string, export_samples: boolean): i32 {
+function report(r: Measurement, variant: string, count: i32, ticks: i32, layout: string, sharing: string, export_samples: bool): i32 {
   if (export_samples) {
     for i in 0..ticks {
       print(f"sample,{i},{r.samples[i]}");
@@ -61,7 +61,7 @@ function report(r: Measurement, variant: string, count: i32, ticks: i32, layout:
   return 0;
 }
 
-function run_persistent(count: i32, ticks: i32, layout: string, sharing: string, export_samples: boolean): i32 {
+function run_persistent(count: i32, ticks: i32, layout: string, sharing: string, export_samples: bool): i32 {
   let start_allocs = bench.alloc_count();
   let start_fresh = bench.bump_bytes();
   let start_ns = clock.monotonic_nanos();
@@ -111,7 +111,7 @@ function run_persistent(count: i32, ticks: i32, layout: string, sharing: string,
   );
 }
 
-function run_fbip(count: i32, ticks: i32, layout: string, sharing: string, export_samples: boolean): i32 {
+function run_fbip(count: i32, ticks: i32, layout: string, sharing: string, export_samples: bool): i32 {
   let start_allocs = bench.alloc_count();
   let start_fresh = bench.bump_bytes();
   let start_ns = clock.monotonic_nanos();
@@ -161,7 +161,7 @@ function run_fbip(count: i32, ticks: i32, layout: string, sharing: string, expor
   );
 }
 
-function run_fip(count: i32, ticks: i32, layout: string, sharing: string, export_samples: boolean): i32 {
+function run_fip(count: i32, ticks: i32, layout: string, sharing: string, export_samples: bool): i32 {
   let start_allocs = bench.alloc_count();
   let start_fresh = bench.bump_bytes();
   let start_ns = clock.monotonic_nanos();

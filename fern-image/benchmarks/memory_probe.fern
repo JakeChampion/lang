@@ -101,7 +101,7 @@ function source_graph(): Result[pipeline.Graph, pipeline.PipelineError] {
 }
 
 @noinline
-function rows(count: i32, keep: boolean, cancel: boolean): i32 {
+function rows(count: i32, keep: bool, cancel: bool): i32 {
   let Ok(graph) = source_graph() else {
     return -1;
   };
@@ -110,7 +110,7 @@ function rows(count: i32, keep: boolean, cancel: boolean): i32 {
   let i = 0;
   while (i < count) {
     let calls = cell_new(0);
-    let cancelled = (): boolean => {
+    let cancelled = (): bool => {
       calls.set(calls.get() + 1);
       return cancel && calls.get() >= 7;
     };
@@ -153,7 +153,7 @@ function rows(count: i32, keep: boolean, cancel: boolean): i32 {
 }
 
 @noinline
-function eager(count: i32, keep: boolean): i32 {
+function eager(count: i32, keep: bool): i32 {
   let Ok(source) = source_image() else {
     return -1;
   };

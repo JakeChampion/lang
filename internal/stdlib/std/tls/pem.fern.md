@@ -139,7 +139,7 @@ function __label(line: string, kind: string): Option[string] {
 
 ```fern
 <<8 struct Open>>=
-struct Open { label: string, body: string, open: boolean }
+struct Open { label: string, body: string, open: bool }
 ```
 
 ### `9 pub function decode(text: string): Result[Block[], PemError]`

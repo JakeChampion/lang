@@ -348,7 +348,7 @@ func TestSelfHostInterpBuilderReturn(t *testing.T) {
 	src := filepath.Join(t.TempDir(), "builder_return.fern")
 	const prog = `import "core/int";
 import "core/map";
-function array_case(stop: boolean): i32 {
+function array_case(stop: bool): i32 {
   let out: i32[] = Array.build((b: ArrayBuilder[i32]): void => {
     b.append(3);
     if (stop) { return 42; }
@@ -356,7 +356,7 @@ function array_case(stop: boolean): i32 {
   });
   return out[0] + out[1];
 }
-function map_case(stop: boolean): i32 {
+function map_case(stop: bool): i32 {
   let out: Map[i32, i32] = Map.build((b: MapBuilder[i32, i32]): void => {
     b.insert(1, 4);
     if (stop) { return 43; }

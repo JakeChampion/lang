@@ -14,9 +14,9 @@ pub struct Event { kind: i32, allocation: i32, fields: Value[] }
 
 pub struct Relation { events: Event[], result: Value, words: i32, error: string }
 
-struct Object { fields: Value[], live: boolean }
+struct Object { fields: Value[], live: bool }
 
-struct State { ids: i32[], values: Value[], objects: Object[], events: Event[], params: boolean[], ok: boolean }
+struct State { ids: i32[], values: Value[], objects: Object[], events: Event[], params: bool[], ok: bool }
 
 function value(kind: i32, identity: i32): Value {
   return Value { kind: kind, identity: identity };
@@ -26,7 +26,7 @@ function failure(message: string): Relation {
   return Relation { events: [], result: value(3, 0), words: 0, error: message };
 }
 
-function abi(row: ssaprepare.Emitted): boolean {
+function abi(row: ssaprepare.Emitted): bool {
   if (row.context.rc_free_debug || row.context.sanitize || row.context.leak_check) {
     return false;
   }
@@ -38,7 +38,7 @@ function abi(row: ssaprepare.Emitted): boolean {
   return typeinfo.is_exact_i32(c.result) && c.params.len() == row.body.formed.f.nparams && parameters(c);
 }
 
-function parameters(c: ssasem.Contract): boolean {
+function parameters(c: ssasem.Contract): bool {
   if (c.params.len() < 1 || c.params.len() > 2 || c.modes.len() != c.params.len()) {
     return false;
   }
@@ -52,7 +52,7 @@ function parameters(c: ssasem.Contract): boolean {
   return true;
 }
 
-function live(s: State, v: Value): boolean {
+function live(s: State, v: Value): bool {
   return v.kind == 2 && v.identity >= 0 && v.identity < s.objects.len() && s.objects[v.identity].live;
 }
 
@@ -61,7 +61,7 @@ function read(s: State, id: i32): Value {
   return if (at < 0) { value(3, 0) } else { s.values[at] };
 }
 
-function scalar(v: Value): boolean {
+function scalar(v: Value): bool {
   return v.kind == 0 || v.kind == 1;
 }
 
@@ -179,7 +179,7 @@ function graph(f: ssa.SFunc, name: string, words: i32): Relation {
 }
 
 function body(f: ssa.SFunc, name: string, words: i32): Relation {
-  let params: boolean[] = [];
+  let params: bool[] = [];
   for i in 0..f.nparams {
     params = params.append(false);
   }

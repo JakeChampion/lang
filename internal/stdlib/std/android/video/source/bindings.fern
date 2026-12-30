@@ -4,7 +4,7 @@ import "std/jni";
 // A android.content.Context.
 pub struct Context { ref: usize }
 
-pub function (x: Context) is_null(): boolean {
+pub function (x: Context) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -46,7 +46,7 @@ pub function (c: ContextClass) get_content_resolver(e: jni.Env, self: Context): 
 // A android.content.ContentResolver.
 pub struct ContentResolver { ref: usize }
 
-pub function (x: ContentResolver) is_null(): boolean {
+pub function (x: ContentResolver) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -92,7 +92,7 @@ pub function (c: ContentResolverClass) open_asset_file_descriptor(e: jni.Env, se
 // A android.content.res.AssetFileDescriptor.
 pub struct AssetFileDescriptor { ref: usize }
 
-pub function (x: AssetFileDescriptor) is_null(): boolean {
+pub function (x: AssetFileDescriptor) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -167,7 +167,7 @@ pub function (c: AssetFileDescriptorClass) get_start_offset(e: jni.Env, self: As
 // A android.net.Uri.
 pub struct Uri { ref: usize }
 
-pub function (x: Uri) is_null(): boolean {
+pub function (x: Uri) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -212,7 +212,7 @@ pub function (c: UriClass) parse(e: jni.Env, a0: string): Result[Uri, jni.JavaEr
 // A android.os.ParcelFileDescriptor.
 pub struct ParcelFileDescriptor { ref: usize }
 
-pub function (x: ParcelFileDescriptor) is_null(): boolean {
+pub function (x: ParcelFileDescriptor) is_null(): bool {
   return x.ref == 0 as usize;
 }
 

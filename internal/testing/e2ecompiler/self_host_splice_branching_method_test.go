@@ -14,7 +14,7 @@ import (
 // (#14440). As a call it lends cur, and the count is the same.
 const splicedBranchingMethodProg = `import "std/array";
 
-struct Stream { data: u8[], highest: i64, recv_max: i64, reset: i64, fin: boolean }
+struct Stream { data: u8[], highest: i64, recv_max: i64, reset: i64, fin: bool }
 struct Streams { list: Stream[], recv_highest: i64, recv_max: i64, failed: i64, events: i64[] }
 
 @noinline
@@ -39,7 +39,7 @@ function find(s: Streams, id: i64): (Streams, i32) {
 }
 
 @noinline
-function (st: Stream) received(data: [u8], more: i64, keep: boolean): Stream {
+function (st: Stream) received(data: [u8], more: i64, keep: bool): Stream {
   if (!keep) {
     return Stream { ...st, highest: st.highest + more };
   }

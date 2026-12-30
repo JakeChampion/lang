@@ -75,7 +75,7 @@ or a set binds its elements.
 import "core/iter";
 import "std/ordmap";
 
-let evens = iter.range(0, 10).filter((n: i32): boolean => n % 2 == 0);
+let evens = iter.range(0, 10).filter((n: i32): bool => n % 2 == 0);
 for n in evens { print(n); }
 
 let ranks: ordmap.OrdMap[string, i32] = ordmap.new();
@@ -330,7 +330,7 @@ strings, and ranges of signed integers (`1..=9 =>`). Several patterns can
 share an arm with `|`. A bare name in arm position binds the value for
 the arm's guard and body: `n when n > 100 => n`. A number or string
 scrutinee always needs a final `_` or unguarded binding arm, since no list
-of literals covers every number or string. A `boolean` is the exception:
+of literals covers every number or string. A `bool` is the exception:
 unguarded `true` and `false` arms cover it. A guarded `_` or binding arm
 can fail, so it may come before other arms. An unguarded one matches every
 value, so it must be last.

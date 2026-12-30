@@ -5,7 +5,7 @@ import "./ssaboxstringmachine" as boxed;
 import "./ssafusedstringmachine" as fused;
 import "./ssaseparatestringmachine" as separate;
 
-pub function check(output: string): boolean {
+pub function check(output: string): bool {
   return text.release_storage(output)
     && guards.check(output, true)
     && decrement.check(output, "__fn___fern_str_free")

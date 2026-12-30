@@ -25,7 +25,7 @@ function mapped_quadratic_inverse(error: quadratic_inverse.InvertError): inverse
   return match (error) { quadratic_inverse.InvertError.Input => inverse.InvertError.Input, quadratic_inverse.InvertError.Function => inverse.InvertError.Function, quadratic_inverse.InvertError.Shape => inverse.InvertError.Shape, quadratic_inverse.InvertError.Domain => inverse.InvertError.Domain, quadratic_inverse.InvertError.Unsupported => inverse.InvertError.Unsupported, quadratic_inverse.InvertError.Numeric => inverse.InvertError.Numeric, quadratic_inverse.InvertError.Cancelled => inverse.InvertError.Cancelled };
 }
 
-function standalone(curve: tag_data.CurveData, input: f64, limits: curv_eval.EvalLimits, cancelled: () => boolean): Result[f64, inverse.InvertError] {
+function standalone(curve: tag_data.CurveData, input: f64, limits: curv_eval.EvalLimits, cancelled: () => bool): Result[f64, inverse.InvertError] {
   return match (curve) { tag_data.Parametric(data) => match (data.function_type) { 1 | 2 => match (affine_inverse.invert(data, input, cancelled)) { Ok(v) => Ok(v), Err(e) => Err(mapped_affine_inverse(e)) }, 3 | 4 => match (quadratic_inverse.invert(data, input, cancelled)) { Ok(v) => Ok(v), Err(e) => Err(mapped_quadratic_inverse(e)) }, _ => match (power_inverse.invert(data, input, cancelled)) { Ok(v) => Ok(v), Err(e) => Err(mapped_parametric_eval(e)) } }, _ => match (curv_inverse.invert(curve, input, limits, cancelled)) { Ok(v) => Ok(v), Err(e) => Err(mapped_curv_inverse(e)) } };
 }
 
@@ -65,7 +65,7 @@ function emit(path: string): i32 {
   }
   let curve = match (kind) { 0 => tag_data.Identity, 1 => tag_data.Gamma(signed(input, 16)), 2 => tag_data.Samples(values), _ => tag_data.Parametric(tag_data.ParametricData { function_type: signed(input, 16), coefficients: values }) };
   let polls = cell_new(0);
-  let result = inverse.invert(curve, f64_from_bits(bits(input, 24)), curv_eval.EvalLimits { max_samples: signed(input, 8) }, (): boolean => {
+  let result = inverse.invert(curve, f64_from_bits(bits(input, 24)), curv_eval.EvalLimits { max_samples: signed(input, 8) }, (): bool => {
     polls.set(polls.get() + 1);
     return stop != 0 && polls.get() == stop;
   });
@@ -78,7 +78,7 @@ function emit(path: string): i32 {
     }
   }
   let direct_polls = cell_new(0);
-  let direct = standalone(curve, f64_from_bits(bits(input, 24)), curv_eval.EvalLimits { max_samples: signed(input, 8) }, (): boolean => {
+  let direct = standalone(curve, f64_from_bits(bits(input, 24)), curv_eval.EvalLimits { max_samples: signed(input, 8) }, (): bool => {
     direct_polls.set(direct_polls.get() + 1);
     return stop != 0 && direct_polls.get() == stop;
   });

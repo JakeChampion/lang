@@ -5,10 +5,10 @@ import "testing"
 func TestAndroidWidgetBindings(t *testing.T) {
 	const src = `import "std/android/widget";
 import "std/jni";
-pub function show(e: usize): boolean {
+pub function show(e: usize): bool {
   return widget.show(jni.Env { ptr: e }, 100 as usize, "app.Row", widget.Look { texts: [(0, "Ready")], actions: [(1, "next")], opens: [2], starts: [(3, "open")] });
 }
-pub function action(e: usize): boolean {
+pub function action(e: usize): bool {
   return widget.action(jni.Env { ptr: e }, 101 as usize) == "test";
 }
 `

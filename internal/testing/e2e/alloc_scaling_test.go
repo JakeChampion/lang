@@ -405,7 +405,7 @@ function churn(n: i32): i32 {
 	},
 	{
 		name: "fresh-array-into-constructor",
-		decls: `struct Node { name: string, deps: string[], mtime: i32, exists: boolean }
+		decls: `struct Node { name: string, deps: string[], mtime: i32, exists: bool }
 function no_deps(): string[] { let e: string[] = []; return e; }
 function node(name: string, deps: string[], mtime: i32): Node {
     return Node { name: name, deps: deps, mtime: mtime, exists: true };

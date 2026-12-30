@@ -220,7 +220,7 @@ function machine(): u32 {
 
 ```fern
 <<pub struct Process>>=
-pub struct Region { start: usize, end: usize, read: boolean, write: boolean, exec: boolean }
+pub struct Region { start: usize, end: usize, read: bool, write: bool, exec: bool }
 
 pub struct Process { tables: pagetable.Tables, frames: frames.Frames, frame: usize, regions: Region[], next_map: usize, root: Option[cpio.Archive], files: OpenFile[], exe: string, epoch_ns: i64, random: Option[(i32) => Option[u8[]]], counter: Option[() => i64], nodes: Node[], next_inode: u32, net: Option[user_net.Net], epolls: Epoll[], signals: u64, wait_until: i64 }
 
@@ -269,7 +269,7 @@ function (p: Process) region(va: usize): Option[Region] {
   return None;
 }
 
-function (p: Process) page_in(va: usize): boolean {
+function (p: Process) page_in(va: usize): bool {
   let page = page_down(va);
   let Some(r) = p.region(page) else {
     return false;
@@ -291,7 +291,7 @@ function (p: Process) page_in(va: usize): boolean {
   return true;
 }
 
-function (p: Process) resolve(va: usize, write: boolean): Option[usize] {
+function (p: Process) resolve(va: usize, write: bool): Option[usize] {
   if (p.tables.leaf(va).is_none() && !p.page_in(va)) {
     return None;
   }
@@ -325,7 +325,7 @@ function (p: Process) copy_in(va: usize, len: usize): Option[u8[]] {
   return Some(out);
 }
 
-function (p: Process) copy_out(va: usize, data: u8[]): boolean {
+function (p: Process) copy_out(va: usize, data: u8[]): bool {
   let len = data.len() as usize;
   let at = ZERO;
   while (at < len) {
@@ -412,7 +412,7 @@ pub function load(f: frames.Frames, tables: pagetable.Tables, image: u8[], argv:
   return Ok(p);
 }
 
-function (p: Process) add_region(start: usize, end: usize, read: boolean, write: boolean, exec: boolean): Process {
+function (p: Process) add_region(start: usize, end: usize, read: bool, write: bool, exec: bool): Process {
   return Process { ...p, regions: p.regions.append(Region { start: start, end: end, read: read, write: write, exec: exec }) };
 }
 
@@ -677,7 +677,7 @@ pub function (p: Process) post(c: Core): void {
 }
 
 // True while the core runs a posted process.
-pub function (c: Core) busy(): boolean {
+pub function (c: Core) busy(): bool {
   unsafe {
     return __atomic_load_acquire(c.mailbox) == CORE_POSTED;
   }
@@ -824,7 +824,7 @@ function limit(n: usize): usize {
 }
 
 // Sets the result of the call: v when ok, EFAULT when not.
-function (p: Process) answer(ok: boolean, v: i64): Option[Stop] {
+function (p: Process) answer(ok: bool, v: i64): Option[Stop] {
   if (!ok) {
     return p.fail(EFAULT);
   }
@@ -1013,7 +1013,7 @@ const RECEIVE_CALLS: i32[] = [63, 207];
 
 const SEND_CALLS: i32[] = [64, 206, 66];
 
-function one_of(n: u64, calls: i32[]): boolean {
+function one_of(n: u64, calls: i32[]): bool {
   for c in calls {
     if (c as u64 == n) {
       return true;
@@ -1024,12 +1024,12 @@ function one_of(n: u64, calls: i32[]): boolean {
 
 // The socket, epoll, signalfd and fcntl calls, and read, write, writev and
 // close on a descriptor that is not a file.
-function (p: Process) takes_net_call(n: u64, fd: u64): boolean {
+function (p: Process) takes_net_call(n: u64, fd: u64): bool {
   return one_of(n, NET_CALLS) || p.special_fd_call(n, fd);
 }
 
 // read, write, writev and close on a descriptor that is not a file.
-function (p: Process) special_fd_call(n: u64, fd: u64): boolean {
+function (p: Process) special_fd_call(n: u64, fd: u64): bool {
   if (n != 63 as u64 && n != 64 as u64 && n != 66 as u64 && n != 57 as u64) {
     return false;
   }
@@ -1137,14 +1137,14 @@ function (p: Process) socket_option_call(n: u64, f: OpenFile, a1: u64, a2: u64):
 
 const SOCKET_MODE: u32 = 0o140777;
 
-function (f: OpenFile) listens(): boolean {
+function (f: OpenFile) listens(): bool {
   return match (f.backing) {
     Listening => true,
     _ => false,
   };
 }
 
-function special_file(backing: Backing, mode: u32, nonblock: boolean): OpenFile {
+function special_file(backing: Backing, mode: u32, nonblock: bool): OpenFile {
   let e = cpio.Entry { name: "", inode: 0 as u32, mode: mode, uid: 0 as u32, gid: 0 as u32, links: 1 as u32, mtime: 0 as u32, start: 0, size: 0 };
   return OpenFile { path: "", entry: e, offset: ZERO, open: true, memory: false, writable: true, backing: backing, nonblock: nonblock };
 }
@@ -1204,7 +1204,7 @@ function sockaddr(peer: (u8[], i32)): u8[] {
   return out.concat(address).concat(zeros(8));
 }
 
-function (p: Process) socket_name(peer: boolean, f: OpenFile, addr: usize, len: usize): (Process, Option[Stop]) {
+function (p: Process) socket_name(peer: bool, f: OpenFile, addr: usize, len: usize): (Process, Option[Stop]) {
   let Some(n) = p.net else {
     return p.failed(EINVAL);
   };
@@ -1267,7 +1267,7 @@ function (p: Process) send(f: OpenFile, b: u8[]): (Process, Option[Stop]) {
 }
 
 // shutdown with SHUT_WR or SHUT_RDWR ends the stream of the process.
-function (p: Process) end_stream(f: OpenFile, write: boolean): (Process, Option[Stop]) {
+function (p: Process) end_stream(f: OpenFile, write: bool): (Process, Option[Stop]) {
   let Some(n) = p.net else {
     return p.done(0i64);
   };
@@ -1501,7 +1501,7 @@ function connection_readiness(n: user_net.Net, c: user_net.Socket): u32 {
   return events | EPOLLHUP;
 }
 
-function events_if(ok: boolean, events: u32): u32 {
+function events_if(ok: bool, events: u32): u32 {
   if (ok) {
     return events;
   }
@@ -1515,7 +1515,7 @@ An open file holds its entry and its offset. For a directory the offset is the i
 
 ```fern
 <<files>>=
-pub struct OpenFile { path: string, entry: cpio.Entry, offset: usize, open: boolean, memory: boolean, writable: boolean, backing: Backing, nonblock: boolean }
+pub struct OpenFile { path: string, entry: cpio.Entry, offset: usize, open: bool, memory: bool, writable: bool, backing: Backing, nonblock: bool }
 
 // A file or a directory that the process made, in memory. The entry holds its
 // kind, mode, inode and size, as for an entry of the archive.
@@ -1730,7 +1730,7 @@ function statx_bytes(e: cpio.Entry): u8[] {
   return out.concat(zeros(256 - out.len()));
 }
 
-function is_file_call(n: u64): boolean {
+function is_file_call(n: u64): bool {
   return n == 17 as u64 || n == 56 as u64 || n == 57 as u64 || n == 61 as u64 || n == 62 as u64 || n == 63 as u64 || n == 78 as u64 || n == 79 as u64 || n == 80 as u64 || n == 291 as u64;
 }
 
@@ -1831,7 +1831,7 @@ function root_entry(): cpio.Entry {
 
 // The entry at path, through at most 8 symbolic links, and the path of the
 // entry. follow false keeps a link at the end of the path.
-function (p: Process) lookup(path: string, follow: boolean): Result[OpenFile, i64] {
+function (p: Process) lookup(path: string, follow: bool): Result[OpenFile, i64] {
   let at = path;
   for hops in 0..9 {
     match (p.hop(at, follow)) {
@@ -1853,7 +1853,7 @@ function (p: Process) lookup(path: string, follow: boolean): Result[OpenFile, i6
 // points to.
 enum Hop { Found(OpenFile), Next(string), Missing }
 
-function (p: Process) hop(at: string, follow: boolean): Hop {
+function (p: Process) hop(at: string, follow: bool): Hop {
   let Some(a) = p.root else {
     return Missing;
   };
@@ -1922,7 +1922,7 @@ function (p: Process) base_of(dirfd: u64, path: string): Result[string, i64] {
   return Ok(f.path);
 }
 
-function (p: Process) find_at(dirfd: u64, va: usize, follow: boolean): Result[OpenFile, i64] {
+function (p: Process) find_at(dirfd: u64, va: usize, follow: bool): Result[OpenFile, i64] {
   match (p.path_in(va)) {
     Ok(path) => {
       match (p.base_of(dirfd, path)) {
@@ -1956,7 +1956,7 @@ function (p: Process) openat(dirfd: u64, va: usize, flags: u64, mode: u64): (Pro
 }
 
 // Opens an entry that exists. Only a file in memory can be written.
-function (p: Process) open_found(f: OpenFile, flags: u64, write: boolean): (Process, Option[Stop]) {
+function (p: Process) open_found(f: OpenFile, flags: u64, write: bool): (Process, Option[Stop]) {
   let trunc = (flags & O_TRUNC) != 0 as u64;
   let errno = open_errno(f, flags, write || trunc);
   if (errno != 0i64) {
@@ -2320,7 +2320,7 @@ function (p: Process) parent_dir(full: string): Result[string, i64] {
 }
 
 // Why f cannot be opened with flags, or 0. change is a write or a truncation.
-function open_errno(f: OpenFile, flags: u64, change: boolean): i64 {
+function open_errno(f: OpenFile, flags: u64, change: bool): i64 {
   if ((flags & O_CREAT) != 0 as u64 && (flags & O_EXCL) != 0 as u64) {
     return EEXIST;
   }
@@ -2512,7 +2512,7 @@ function (p: Process) unlinkat(dirfd: u64, va: usize, flags: u64): (Process, Opt
 }
 
 // The calls that change the filesystem in memory.
-function is_write_call(n: u64): boolean {
+function is_write_call(n: u64): bool {
   return n == 34 as u64 || n == 35 as u64 || n == 38 as u64 || n == 52 as u64 || n == 53 as u64 || n == 82 as u64 || n == 83 as u64 || n == 276 as u64;
 }
 

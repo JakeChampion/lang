@@ -25,11 +25,11 @@ function __codec_bytes(value: Result[u8[], codec.DecodeError]): u8[] {
   return match (value) { Ok(bytes) => bytes, Err(_) => [] };
 }
 
-function never_cancel(): boolean {
+function never_cancel(): bool {
   return false;
 }
 
-function same(a: [u8], b: [u8]): boolean {
+function same(a: [u8], b: [u8]): bool {
   if (a.len() != b.len()) {
     return false;
   }
@@ -43,7 +43,7 @@ function same(a: [u8], b: [u8]): boolean {
   return true;
 }
 
-function read_all(input: u8[], expected: [u8], chunk_size: i32): boolean {
+function read_all(input: u8[], expected: [u8], chunk_size: i32): bool {
   let reader = match (deflate.inflate_reader(input.append(177 as u8), expected.len())) { Ok(v) => v, Err(_) => { return false; } };
   let total = 0;
   let done = false;
@@ -161,7 +161,7 @@ function empty_blocks(): test.TestOutcome {
   data = data.append(3 as u8).append(0 as u8);
   let reader = match (deflate.inflate_reader(data, 0)) { Ok(v) => v, Err(_) => { return test.fail("open empty stream"); } };
   let polls = cell_new(0);
-  let cancel = (): boolean => {
+  let cancel = (): bool => {
     polls.set(polls.get() + 1);
     return false;
   };
@@ -169,7 +169,7 @@ function empty_blocks(): test.TestOutcome {
   return test.assert_true(result && polls.get() >= 3);
 }
 
-function rejected(input: u8[], max_out: i32, expected: string): boolean {
+function rejected(input: u8[], max_out: i32, expected: string): bool {
   let reader = match (deflate.inflate_reader(input, max_out)) { Ok(v) => v, Err(_) => { return false; } };
   let error = "";
   let i = 0;
@@ -234,7 +234,7 @@ function cancellation(): test.TestOutcome {
   let input = ring_stream();
   let control = match (deflate.inflate_reader(input, 32771)) { Ok(v) => v, Err(_) => { return test.fail("open control"); } };
   let polls = cell_new(0);
-  let count = (): boolean => {
+  let count = (): bool => {
     polls.set(polls.get() + 1);
     return false;
   };
@@ -249,7 +249,7 @@ function cancellation(): test.TestOutcome {
   while (stop <= total) {
     let reader = match (deflate.inflate_reader(input, 32771)) { Ok(v) => v, Err(_) => { return test.fail("open cancellation"); } };
     polls.set(0);
-    let cancel = (): boolean => {
+    let cancel = (): bool => {
       polls.set(polls.get() + 1);
       return polls.get() >= stop;
     };
@@ -266,7 +266,7 @@ function cancellation(): test.TestOutcome {
 function reentrancy(): test.TestOutcome {
   let reader = match (deflate.inflate_reader(__codec_bytes(hex.decode("010300fcff616263")), 3)) { Ok(v) => v, Err(_) => { return test.fail("open"); } };
   let calls = cell_new(0);
-  let cancel = (): boolean => {
+  let cancel = (): bool => {
     match (reader.read(1, never_cancel)) {
       Err(deflate.ReadBusy) => {
         calls.set(calls.get() + 1);

@@ -182,7 +182,7 @@ function total_time(): test.TestOutcome {
     && outcome([HOST], [PUBLIC], "r3") == "pixels");
 }
 
-function refused_base(base: string): boolean {
+function refused_base(base: string): bool {
   return match (origin.origin(base, [HOST], origin.default_bounds())) { Ok(_) => false, Err(e) => e.message() == origin.OriginError.Base.message() };
 }
 

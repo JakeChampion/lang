@@ -52,7 +52,7 @@ pub function (e: ReadError) to_string(): string {
 
 pub enum ReadEvent { Pending, Output(opusfile.Event), Finished }
 
-pub struct Input { codec: opusfile.Decoder, chunk: u8[], position: i32, chunk_size: i32, drain: boolean, eof: boolean, done: boolean }
+pub struct Input { codec: opusfile.Decoder, chunk: u8[], position: i32, chunk_size: i32, drain: bool, eof: bool, done: bool }
 
 pub function create(limits: opusfile.Limits, chunk_size: i32): Result[Input, ReadError] {
   if (chunk_size < 1 || chunk_size > 1048576) {

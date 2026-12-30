@@ -12,7 +12,7 @@ import (
 // A compare that a branch fuses is never written, so it takes no register. It
 // once took one past the caller-saved set, and `__fern_str_cmp` saved and
 // restored %r12 for it while its body never used %r12.
-const savedUsedProg = `@noinline function less(a: string, b: string): boolean { return a < b; }
+const savedUsedProg = `@noinline function less(a: string, b: string): bool { return a < b; }
 function main(): i32 {
     let names: string[] = ["delta", "alpha", "charlie", "bravo"];
     let n: i32 = 0;

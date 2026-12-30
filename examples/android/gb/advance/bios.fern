@@ -17,7 +17,7 @@ function r(g: state.Gba, n: i32): i32 {
 // The calls 4 and 5: the processor waits until one of the interrupts of
 // the bits `mask` comes. The call runs again after each interrupt, to
 // look at the word that the program of the interrupt sets.
-function wait(g: state.Gba, forget: boolean, mask: i32, size: i32): void {
+function wait(g: state.Gba, forget: bool, mask: i32, size: i32): void {
   let came = bus.read16(g, CAME);
   if (state.get(g, state.WAITING) == 0) {
     state.set(g, state.WAITING, 1);
@@ -100,7 +100,7 @@ function angle(x: i32, y: i32): i32 {
 
 // The calls 11 and 12: copies words or halves from `from` to `to`, or
 // fills with the first one. `bits` has the count and the two choices.
-function set_memory(g: state.Gba, from: i32, to: i32, bits: i32, fast: boolean): void {
+function set_memory(g: state.Gba, from: i32, to: i32, bits: i32, fast: bool): void {
   let count = bits & 0x1FFFFF;
   if (fast) {
     count = count + 7 & ~7;

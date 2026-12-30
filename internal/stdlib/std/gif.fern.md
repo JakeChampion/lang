@@ -50,7 +50,7 @@ import "std/i32";
 ```fern
 <<frames and errors>>=
 // The colors of the palette, from 2 to 256, and the error diffusion.
-pub struct Options { colors: i32, dither: boolean }
+pub struct Options { colors: i32, dither: bool }
 
 // 256 colors with dithering.
 pub function options(): Options {
@@ -127,7 +127,7 @@ function checked(width: i32, height: i32, frames: [u8[]], delays_ms: [i32]): Opt
   return None;
 }
 
-function has_transparency(frames: [u8[]]): boolean {
+function has_transparency(frames: [u8[]]): bool {
   for px in frames {
     let i = 3;
     while (i < px.len()) {
@@ -352,7 +352,7 @@ function byte(v: i32): i32 {
 // The index of each pixel. A value of the cache is the color of the palette
 // nearest to the middle of a cell, plus one, and 0 for a cell that the search
 // did not see yet.
-function indexed(px: [u8], width: i32, height: i32, palette: [u8], transparent: i32, dither: boolean, own cache: i32[]): (u8[], i32[]) {
+function indexed(px: [u8], width: i32, height: i32, palette: [u8], transparent: i32, dither: bool, own cache: i32[]): (u8[], i32[]) {
   let out = __alloc_u8(width * height);
   let err = __alloc_i32((width + 2) * 6);
   for y in 0..height {
@@ -481,7 +481,7 @@ function le16(own out: u8[], v: i32): u8[] {
 
 // The header, the screen, the global palette of 2^bits colors, and the loop
 // extension of an animation.
-function header(width: i32, height: i32, palette: [u8], bits: i32, animated: boolean): u8[] {
+function header(width: i32, height: i32, palette: [u8], bits: i32, animated: bool): u8[] {
   let out: u8[] = [71u8, 73u8, 70u8, 56u8, 57u8, 97u8];
   out = le16(le16(out, width), height);
   out = out.append((128 | 112 | bits - 1) as u8).append(0u8).append(0u8);

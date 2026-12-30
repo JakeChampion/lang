@@ -4,7 +4,7 @@
 struct Window { xs: [i32], label: str }
 
 @noinline
-function keep(): boolean {
+function keep(): bool {
     return true;
 }
 

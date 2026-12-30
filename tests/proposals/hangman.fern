@@ -21,7 +21,7 @@ function letter_at(w: string, i: i32): string {
   return "" + slice_unchecked(w, i, i + 1);
 }
 
-function word_has(w: string, c: string): boolean {
+function word_has(w: string, c: string): bool {
   for i in 0..w.len() {
     if (letter_at(w, i) == c) {
       return true;
@@ -38,15 +38,15 @@ function distinct_letters(w: string): pset.PSet[string] {
   return s;
 }
 
-function is_won(g: Game): boolean {
+function is_won(g: Game): bool {
   return distinct_letters(g.word).is_subset(g.guessed);
 }
 
-function is_lost(g: Game): boolean {
+function is_lost(g: Game): bool {
   return g.wrong >= g.max_wrong;
 }
 
-function is_over(g: Game): boolean {
+function is_over(g: Game): bool {
   return is_won(g) || is_lost(g);
 }
 

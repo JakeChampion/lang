@@ -16,7 +16,7 @@ checker parsed them again at every call:
   `use_callback_slot`, `lit_bound_typevar` and the `gcall_*` pair.
 
 A function-typed parameter's spelling is the expensive one. Its spelling,
-`(T) => boolean` and the like, is composed when the signature is built
+`(T) => bool` and the like, is composed when the signature is built
 (`fn_tag_spelling`), so no memo of the module's written spellings holds it.
 
 `FuncSig.refs` now holds a generic signature's parameter spellings parsed,

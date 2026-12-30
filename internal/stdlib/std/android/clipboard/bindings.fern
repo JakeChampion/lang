@@ -5,7 +5,7 @@ import "std/option";
 // A android.content.ClipData.
 pub struct ClipData { ref: usize }
 
-pub function (x: ClipData) is_null(): boolean {
+pub function (x: ClipData) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -83,7 +83,7 @@ pub function (c: ClipDataClass) new_plain_text(e: jni.Env, a0: CharSequence, a1:
 // A android.content.ClipData.Item.
 pub struct ClipData_Item { ref: usize }
 
-pub function (x: ClipData_Item) is_null(): boolean {
+pub function (x: ClipData_Item) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -126,7 +126,7 @@ pub function (c: ClipData_ItemClass) coerce_to_text(e: jni.Env, self: ClipData_I
 // A android.content.ClipDescription.
 pub struct ClipDescription { ref: usize }
 
-pub function (x: ClipDescription) is_null(): boolean {
+pub function (x: ClipDescription) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -181,7 +181,7 @@ pub function (c: ClipDescriptionClass) get_timestamp(e: jni.Env, self: ClipDescr
 }
 
 // android.content.ClipDescription.hasMimeType(Ljava/lang/String;)Z
-pub function (c: ClipDescriptionClass) has_mime_type(e: jni.Env, self: ClipDescription, a0: string): Result[boolean, jni.JavaError] {
+pub function (c: ClipDescriptionClass) has_mime_type(e: jni.Env, self: ClipDescription, a0: string): Result[bool, jni.JavaError] {
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
@@ -205,7 +205,7 @@ pub function (c: ClipDescriptionClass) set_extras(e: jni.Env, self: ClipDescript
 // A android.content.ClipboardManager.
 pub struct ClipboardManager { ref: usize }
 
-pub function (x: ClipboardManager) is_null(): boolean {
+pub function (x: ClipboardManager) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -241,7 +241,7 @@ pub function (c: ClipboardManagerClass) release(e: jni.Env): void {
 }
 
 // False when the device does not have the member of `clear_primary_clip`.
-pub function (c: ClipboardManagerClass) has_clear_primary_clip(): boolean {
+pub function (c: ClipboardManagerClass) has_clear_primary_clip(): bool {
   return c.id_clear_primary_clip.is_some();
 }
 
@@ -288,7 +288,7 @@ pub function (c: ClipboardManagerClass) set_primary_clip(e: jni.Env, self: Clipb
 // A android.content.Context.
 pub struct Context { ref: usize }
 
-pub function (x: Context) is_null(): boolean {
+pub function (x: Context) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -333,7 +333,7 @@ pub function (c: ContextClass) get_system_service(e: jni.Env, self: Context, a0:
 // A android.os.BaseBundle.
 pub struct BaseBundle { ref: usize }
 
-pub function (x: BaseBundle) is_null(): boolean {
+pub function (x: BaseBundle) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -366,7 +366,7 @@ pub function (c: BaseBundleClass) release(e: jni.Env): void {
 }
 
 // android.os.BaseBundle.getBoolean(Ljava/lang/String;)Z
-pub function (c: BaseBundleClass) get_boolean(e: jni.Env, self: BaseBundle, a0: string): Result[boolean, jni.JavaError] {
+pub function (c: BaseBundleClass) get_boolean(e: jni.Env, self: BaseBundle, a0: string): Result[bool, jni.JavaError] {
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
@@ -378,7 +378,7 @@ pub function (c: BaseBundleClass) get_boolean(e: jni.Env, self: BaseBundle, a0: 
 }
 
 // android.os.BaseBundle.putBoolean(Ljava/lang/String;Z)V
-pub function (c: BaseBundleClass) put_boolean(e: jni.Env, self: BaseBundle, a0: string, a1: boolean): Result[void, jni.JavaError] {
+pub function (c: BaseBundleClass) put_boolean(e: jni.Env, self: BaseBundle, a0: string, a1: bool): Result[void, jni.JavaError] {
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(2);
@@ -393,7 +393,7 @@ pub function (c: BaseBundleClass) put_boolean(e: jni.Env, self: BaseBundle, a0: 
 // A android.os.PersistableBundle.
 pub struct PersistableBundle { ref: usize }
 
-pub function (x: PersistableBundle) is_null(): boolean {
+pub function (x: PersistableBundle) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -439,7 +439,7 @@ pub function (c: PersistableBundleClass) new(e: jni.Env): Result[PersistableBund
 // A java.lang.CharSequence.
 pub struct CharSequence { ref: usize }
 
-pub function (x: CharSequence) is_null(): boolean {
+pub function (x: CharSequence) is_null(): bool {
   return x.ref == 0 as usize;
 }
 

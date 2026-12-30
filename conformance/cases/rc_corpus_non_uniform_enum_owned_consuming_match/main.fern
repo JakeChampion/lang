@@ -8,7 +8,7 @@
 struct CK { bucket: i32, id: i32 }
 enum H { E, L(i32, CK, i32), Br(i32, H[]) }
 struct PM { root: H }
-function ck_eq(a: CK, b: CK): boolean { return a.bucket == b.bucket && a.id == b.id; }
+function ck_eq(a: CK, b: CK): bool { return a.bucket == b.bucket && a.id == b.id; }
 function ins(n: H, h: i32, shift: i32, k: CK, v: i32): H {
     match (n) {
         E => { return L(h, k, v); },

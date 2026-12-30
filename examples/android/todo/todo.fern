@@ -2,7 +2,7 @@
 // Android code, so todo_test.fern runs it on the host.
 import "std/android/ui";
 
-pub struct Item { text: string, done: boolean }
+pub struct Item { text: string, done: bool }
 
 pub struct Model { items: Item[], draft: string }
 

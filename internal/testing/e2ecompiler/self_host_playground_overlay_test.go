@@ -253,8 +253,8 @@ func playgroundInterpExit(t *testing.T, bin string) {
 		want int
 	}{
 		{"i32-result", "function main(): i32 { return 12; }\n", 12},
-		{"boolean-true", "function main(): boolean { return true; }\n", 1},
-		{"boolean-false", "function main(): boolean { return false; }\n", 0},
+		{"bool-true", "function main(): bool { return true; }\n", 1},
+		{"bool-false", "function main(): bool { return false; }\n", 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, stderr, code := runPlayground(t, bin, t.TempDir(), tc.src, "-interp")

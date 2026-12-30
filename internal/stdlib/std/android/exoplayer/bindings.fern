@@ -5,7 +5,7 @@ import "std/option";
 // A android.view.Surface.
 pub struct Surface { ref: usize }
 
-pub function (x: Surface) is_null(): boolean {
+pub function (x: Surface) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -46,7 +46,7 @@ pub function (c: SurfaceClass) release_(e: jni.Env, self: Surface): Result[void,
 }
 
 // False when the device does not have the member of `set_frame_rate`.
-pub function (c: SurfaceClass) has_set_frame_rate(): boolean {
+pub function (c: SurfaceClass) has_set_frame_rate(): bool {
   return c.id_set_frame_rate.is_some();
 }
 
@@ -68,7 +68,7 @@ pub function (c: SurfaceClass) set_frame_rate(e: jni.Env, self: Surface, a0: f32
 // A android.graphics.SurfaceTexture.
 pub struct SurfaceTexture { ref: usize }
 
-pub function (x: SurfaceTexture) is_null(): boolean {
+pub function (x: SurfaceTexture) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -110,7 +110,7 @@ pub function (c: SurfaceTextureClass) release_(e: jni.Env, self: SurfaceTexture)
 // A android.content.Context.
 pub struct Context { ref: usize }
 
-pub function (x: Context) is_null(): boolean {
+pub function (x: Context) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -140,7 +140,7 @@ pub function (c: ContextClass) release(e: jni.Env): void {
 // A java.util.List.
 pub struct List { ref: usize }
 
-pub function (x: List) is_null(): boolean {
+pub function (x: List) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -194,7 +194,7 @@ pub function (c: ListClass) size(e: jni.Env, self: List): Result[i32, jni.JavaEr
 // A java.util.concurrent.atomic.AtomicLongArray.
 pub struct AtomicLongArray { ref: usize }
 
-pub function (x: AtomicLongArray) is_null(): boolean {
+pub function (x: AtomicLongArray) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -262,7 +262,7 @@ pub function (c: AtomicLongArrayClass) set(e: jni.Env, self: AtomicLongArray, a0
 // A java.util.concurrent.atomic.AtomicReference.
 pub struct AtomicReference { ref: usize }
 
-pub function (x: AtomicReference) is_null(): boolean {
+pub function (x: AtomicReference) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -316,7 +316,7 @@ pub function (c: AtomicReferenceClass) set(e: jni.Env, self: AtomicReference, a0
 // A androidx.media3.common.AudioAttributes.
 pub struct AudioAttributes { ref: usize }
 
-pub function (x: AudioAttributes) is_null(): boolean {
+pub function (x: AudioAttributes) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -346,7 +346,7 @@ pub function (c: AudioAttributesClass) release(e: jni.Env): void {
 // A androidx.media3.common.AudioAttributes.Builder.
 pub struct AudioAttributes_Builder { ref: usize }
 
-pub function (x: AudioAttributes_Builder) is_null(): boolean {
+pub function (x: AudioAttributes_Builder) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -423,7 +423,7 @@ pub function (c: AudioAttributes_BuilderClass) set_usage(e: jni.Env, self: Audio
 // A androidx.media3.exoplayer.ExoPlayer.
 pub struct ExoPlayer { ref: usize }
 
-pub function (x: ExoPlayer) is_null(): boolean {
+pub function (x: ExoPlayer) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -457,7 +457,7 @@ pub function (c: ExoPlayerClass) release(e: jni.Env): void {
 // A androidx.media3.exoplayer.ExoPlayer.Builder.
 pub struct ExoPlayer_Builder { ref: usize }
 
-pub function (x: ExoPlayer_Builder) is_null(): boolean {
+pub function (x: ExoPlayer_Builder) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -511,7 +511,7 @@ pub function (c: ExoPlayer_BuilderClass) build(e: jni.Env, self: ExoPlayer_Build
 }
 
 // androidx.media3.exoplayer.ExoPlayer.Builder.setAudioAttributes(Landroidx/media3/common/AudioAttributes;Z)Landroidx/media3/exoplayer/ExoPlayer$Builder;
-pub function (c: ExoPlayer_BuilderClass) set_audio_attributes(e: jni.Env, self: ExoPlayer_Builder, a0: AudioAttributes, a1: boolean): Result[ExoPlayer_Builder, jni.JavaError] {
+pub function (c: ExoPlayer_BuilderClass) set_audio_attributes(e: jni.Env, self: ExoPlayer_Builder, a0: AudioAttributes, a1: bool): Result[ExoPlayer_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.jvalue_set_int(args, 1, jni.jbool(a1));
@@ -524,7 +524,7 @@ pub function (c: ExoPlayer_BuilderClass) set_audio_attributes(e: jni.Env, self: 
 // A androidx.media3.common.Player.
 pub struct Player { ref: usize }
 
-pub function (x: Player) is_null(): boolean {
+pub function (x: Player) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -688,7 +688,7 @@ pub function (c: PlayerClass) get_media_item_count(e: jni.Env, self: Player): Re
 }
 
 // androidx.media3.common.Player.getPlayWhenReady()Z
-pub function (c: PlayerClass) get_play_when_ready(e: jni.Env, self: Player): Result[boolean, jni.JavaError] {
+pub function (c: PlayerClass) get_play_when_ready(e: jni.Env, self: Player): Result[bool, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   let got = jni.invoke(e, 1, self.ref, c.id_get_play_when_ready, args);
   jni.free_buffer(args);
@@ -733,7 +733,7 @@ pub function (c: PlayerClass) get_video_size(e: jni.Env, self: Player): Result[V
 }
 
 // androidx.media3.common.Player.isPlaying()Z
-pub function (c: PlayerClass) is_playing(e: jni.Env, self: Player): Result[boolean, jni.JavaError] {
+pub function (c: PlayerClass) is_playing(e: jni.Env, self: Player): Result[bool, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   let got = jni.invoke(e, 1, self.ref, c.id_is_playing, args);
   jni.free_buffer(args);
@@ -851,7 +851,7 @@ pub function (c: PlayerClass) stop(e: jni.Env, self: Player): Result[void, jni.J
 // A androidx.media3.common.Player.Listener.
 pub struct Player_Listener { ref: usize }
 
-pub function (x: Player_Listener) is_null(): boolean {
+pub function (x: Player_Listener) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -881,7 +881,7 @@ pub function (c: Player_ListenerClass) release(e: jni.Env): void {
 // A androidx.media3.common.Player.Events.
 pub struct Player_Events { ref: usize }
 
-pub function (x: Player_Events) is_null(): boolean {
+pub function (x: Player_Events) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -912,7 +912,7 @@ pub function (c: Player_EventsClass) release(e: jni.Env): void {
 }
 
 // androidx.media3.common.Player.Events.contains(I)Z
-pub function (c: Player_EventsClass) contains(e: jni.Env, self: Player_Events, a0: i32): Result[boolean, jni.JavaError] {
+pub function (c: Player_EventsClass) contains(e: jni.Env, self: Player_Events, a0: i32): Result[bool, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
   let got = jni.invoke(e, 1, self.ref, c.id_contains, args);
@@ -924,7 +924,7 @@ pub function (c: Player_EventsClass) contains(e: jni.Env, self: Player_Events, a
 // A androidx.media3.common.MediaItem.
 pub struct MediaItem { ref: usize }
 
-pub function (x: MediaItem) is_null(): boolean {
+pub function (x: MediaItem) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -969,7 +969,7 @@ pub function (c: MediaItemClass) from_uri(e: jni.Env, a0: string): Result[MediaI
 // A androidx.media3.common.Tracks.
 pub struct Tracks { ref: usize }
 
-pub function (x: Tracks) is_null(): boolean {
+pub function (x: Tracks) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -1011,7 +1011,7 @@ pub function (c: TracksClass) get_groups(e: jni.Env, self: Tracks): Result[jni.O
 // A androidx.media3.common.Tracks.Group.
 pub struct Tracks_Group { ref: usize }
 
-pub function (x: Tracks_Group) is_null(): boolean {
+pub function (x: Tracks_Group) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -1066,7 +1066,7 @@ pub function (c: Tracks_GroupClass) get_type(e: jni.Env, self: Tracks_Group): Re
 }
 
 // androidx.media3.common.Tracks.Group.isSelected()Z
-pub function (c: Tracks_GroupClass) is_selected(e: jni.Env, self: Tracks_Group): Result[boolean, jni.JavaError] {
+pub function (c: Tracks_GroupClass) is_selected(e: jni.Env, self: Tracks_Group): Result[bool, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   let got = jni.invoke(e, 1, self.ref, c.id_is_selected, args);
   jni.free_buffer(args);
@@ -1075,7 +1075,7 @@ pub function (c: Tracks_GroupClass) is_selected(e: jni.Env, self: Tracks_Group):
 }
 
 // androidx.media3.common.Tracks.Group.isSupported()Z
-pub function (c: Tracks_GroupClass) is_supported(e: jni.Env, self: Tracks_Group): Result[boolean, jni.JavaError] {
+pub function (c: Tracks_GroupClass) is_supported(e: jni.Env, self: Tracks_Group): Result[bool, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   let got = jni.invoke(e, 1, self.ref, c.id_is_supported, args);
   jni.free_buffer(args);
@@ -1086,7 +1086,7 @@ pub function (c: Tracks_GroupClass) is_supported(e: jni.Env, self: Tracks_Group)
 // A androidx.media3.common.TrackGroup.
 pub struct TrackGroup { ref: usize }
 
-pub function (x: TrackGroup) is_null(): boolean {
+pub function (x: TrackGroup) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -1116,7 +1116,7 @@ pub function (c: TrackGroupClass) release(e: jni.Env): void {
 // A androidx.media3.common.TrackSelectionParameters.
 pub struct TrackSelectionParameters { ref: usize }
 
-pub function (x: TrackSelectionParameters) is_null(): boolean {
+pub function (x: TrackSelectionParameters) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -1158,7 +1158,7 @@ pub function (c: TrackSelectionParametersClass) build_upon(e: jni.Env, self: Tra
 // A androidx.media3.common.TrackSelectionParameters.Builder.
 pub struct TrackSelectionParameters_Builder { ref: usize }
 
-pub function (x: TrackSelectionParameters_Builder) is_null(): boolean {
+pub function (x: TrackSelectionParameters_Builder) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -1212,7 +1212,7 @@ pub function (c: TrackSelectionParameters_BuilderClass) set_override_for_type(e:
 }
 
 // androidx.media3.common.TrackSelectionParameters.Builder.setTrackTypeDisabled(IZ)Landroidx/media3/common/TrackSelectionParameters$Builder;
-pub function (c: TrackSelectionParameters_BuilderClass) set_track_type_disabled(e: jni.Env, self: TrackSelectionParameters_Builder, a0: i32, a1: boolean): Result[TrackSelectionParameters_Builder, jni.JavaError] {
+pub function (c: TrackSelectionParameters_BuilderClass) set_track_type_disabled(e: jni.Env, self: TrackSelectionParameters_Builder, a0: i32, a1: bool): Result[TrackSelectionParameters_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0 as usize);
   jni.jvalue_set_int(args, 1, jni.jbool(a1));
@@ -1225,7 +1225,7 @@ pub function (c: TrackSelectionParameters_BuilderClass) set_track_type_disabled(
 // A androidx.media3.common.TrackSelectionOverride.
 pub struct TrackSelectionOverride { ref: usize }
 
-pub function (x: TrackSelectionOverride) is_null(): boolean {
+pub function (x: TrackSelectionOverride) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -1269,7 +1269,7 @@ pub function (c: TrackSelectionOverrideClass) new(e: jni.Env, a0: TrackGroup, a1
 // A androidx.media3.common.VideoSize.
 pub struct VideoSize { ref: usize }
 
-pub function (x: VideoSize) is_null(): boolean {
+pub function (x: VideoSize) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -1318,7 +1318,7 @@ pub function (c: VideoSizeClass) width(e: jni.Env, self: VideoSize): Result[i32,
 // A androidx.media3.common.PlaybackException.
 pub struct PlaybackException { ref: usize }
 
-pub function (x: PlaybackException) is_null(): boolean {
+pub function (x: PlaybackException) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -1358,7 +1358,7 @@ pub function (c: PlaybackExceptionClass) error_code(e: jni.Env, self: PlaybackEx
 // A androidx.media3.exoplayer.audio.AudioCapabilities.
 pub struct AudioCapabilities { ref: usize }
 
-pub function (x: AudioCapabilities) is_null(): boolean {
+pub function (x: AudioCapabilities) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -1401,7 +1401,7 @@ pub function (c: AudioCapabilitiesClass) get_capabilities(e: jni.Env, a0: Contex
 }
 
 // androidx.media3.exoplayer.audio.AudioCapabilities.supportsEncoding(I)Z
-pub function (c: AudioCapabilitiesClass) supports_encoding(e: jni.Env, self: AudioCapabilities, a0: i32): Result[boolean, jni.JavaError] {
+pub function (c: AudioCapabilitiesClass) supports_encoding(e: jni.Env, self: AudioCapabilities, a0: i32): Result[bool, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
   let got = jni.invoke(e, 1, self.ref, c.id_supports_encoding, args);
@@ -1413,7 +1413,7 @@ pub function (c: AudioCapabilitiesClass) supports_encoding(e: jni.Env, self: Aud
 // A androidx.media3.common.text.CueGroup.
 pub struct CueGroup { ref: usize }
 
-pub function (x: CueGroup) is_null(): boolean {
+pub function (x: CueGroup) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -1453,7 +1453,7 @@ pub function (c: CueGroupClass) cues(e: jni.Env, self: CueGroup): Result[jni.Obj
 // A androidx.media3.common.text.Cue.
 pub struct Cue { ref: usize }
 
-pub function (x: Cue) is_null(): boolean {
+pub function (x: Cue) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -1529,7 +1529,7 @@ pub function (c: CueClass) size(e: jni.Env, self: Cue): Result[f32, jni.JavaErro
 // A android.graphics.Bitmap.
 pub struct Bitmap { ref: usize }
 
-pub function (x: Bitmap) is_null(): boolean {
+pub function (x: Bitmap) is_null(): bool {
   return x.ref == 0 as usize;
 }
 

@@ -14,7 +14,7 @@ import "./rooms";
 
 // `sent` counts the datagrams to the relay. Copies of a room share it. The
 // phone that made the room leads it.
-pub struct Room { code: string, token: u8[], relay: net.SocketAddr, sent: Cell[i64], lead: boolean }
+pub struct Room { code: string, token: u8[], relay: net.SocketAddr, sent: Cell[i64], lead: bool }
 
 function count(r: Room): i64 {
   let n = r.sent.get() + 1i64;
@@ -63,7 +63,7 @@ pub struct Request {
   sock: Cell[Option[Socket]],
   tls: Option[client.Session],
   out: u8[],
-  asked: boolean,
+  asked: bool,
   got: u8[],
 }
 
@@ -76,7 +76,7 @@ pub enum Progress {
 function ipv4_addresses(addrs: [net.IpAddr]): net.IpAddr[] {
   let found: net.IpAddr[] = [];
   for ip in addrs {
-    if (ip.is_v4() && !found.any((a: net.IpAddr): boolean => a.eq(ip))) {
+    if (ip.is_v4() && !found.any((a: net.IpAddr): bool => a.eq(ip))) {
       found = found.append(ip);
     }
   }

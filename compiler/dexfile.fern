@@ -31,7 +31,7 @@ pub struct Try { start: i32, count: i32, catch: i32 }
 pub struct Code { registers: i32, ins: i32, outs: i32, units: i32[], fixups: Fixup[], tries: Try[], catches: Catch[] }
 
 // The value of a static field before its class initializer runs.
-pub enum Value { Boolean(boolean), Byte(i32), Short(i32), Char(i32), Int(i32), Long(i64), Float(f32), Double(f64), Text(string), Null }
+pub enum Value { Boolean(bool), Byte(i32), Short(i32), Char(i32), Int(i32), Long(i64), Float(f32), Double(f64), Text(string), Null }
 
 pub struct Field { name: string, desc: string, access: i32, value: Option[Value] }
 
@@ -115,7 +115,7 @@ function utf16(s: string): i32[] {
   return out;
 }
 
-function units_after(a: i32[], b: i32[]): boolean {
+function units_after(a: i32[], b: i32[]): bool {
   let n = a.len().min(b.len());
   for k in 0..n {
     if (a[k] != b[k]) {
@@ -282,7 +282,7 @@ function sorted_strings(w: Wanted): string[] {
     pairs = pairs.append((utf16(s), s));
   }
   let out: string[] = [];
-  for p in util.sorted_by(pairs, (a: (i32[], string), b: (i32[], string)): boolean => units_after(a.0, b.0)) {
+  for p in util.sorted_by(pairs, (a: (i32[], string), b: (i32[], string)): bool => units_after(a.0, b.0)) {
     out = out.append(p.1);
   }
   return out;
@@ -291,17 +291,17 @@ function sorted_strings(w: Wanted): string[] {
 function ids_of(w: Wanted): Ids {
   let strings = sorted_strings(w);
   let string_idx = util.name_index(strings);
-  let types = util.sorted_by(w.types.names, (a: string, b: string): boolean => index_or(string_idx, a, 0) > index_or(string_idx, b, 0));
+  let types = util.sorted_by(w.types.names, (a: string, b: string): bool => index_or(string_idx, a, 0) > index_or(string_idx, b, 0));
   let type_idx = util.name_index(types);
-  let protos = util.sorted_by(w.protos, (a: Proto, b: Proto): boolean => proto_after(type_idx, a, b));
+  let protos = util.sorted_by(w.protos, (a: Proto, b: Proto): bool => proto_after(type_idx, a, b));
   let proto_idx = util.name_index(protos.map((p: Proto): string => proto_key(p.ret, p.params)));
-  let fields = util.sorted_by(w.fields, (a: FieldId, b: FieldId): boolean => field_after(string_idx, type_idx, a, b));
-  let methods = util.sorted_by(w.methods, (a: MethodId, b: MethodId): boolean => method_after(string_idx, type_idx, proto_idx, a, b));
+  let fields = util.sorted_by(w.fields, (a: FieldId, b: FieldId): bool => field_after(string_idx, type_idx, a, b));
+  let methods = util.sorted_by(w.methods, (a: MethodId, b: MethodId): bool => method_after(string_idx, type_idx, proto_idx, a, b));
   return Ids { strings: strings, string_idx: string_idx, types: types, type_idx: type_idx, protos: protos, proto_idx: proto_idx, fields: fields, field_idx: util.name_index(fields.map((f: FieldId): string => field_key(f.class, f.name, f.desc))), methods: methods, method_idx: util.name_index(methods.map((m: MethodId): string => method_key(m.class, m.name, m.proto))) };
 }
 
 // Protos sort by their result, then by their parameters.
-function proto_after(type_idx: util.NameIndex, a: Proto, b: Proto): boolean {
+function proto_after(type_idx: util.NameIndex, a: Proto, b: Proto): bool {
   let (ra, rb) = (index_or(type_idx, a.ret, 0), index_or(type_idx, b.ret, 0));
   if (ra != rb) {
     return ra > rb;
@@ -316,7 +316,7 @@ function proto_after(type_idx: util.NameIndex, a: Proto, b: Proto): boolean {
 }
 
 // Fields sort by their class, their name and their type.
-function field_after(string_idx: util.NameIndex, type_idx: util.NameIndex, a: FieldId, b: FieldId): boolean {
+function field_after(string_idx: util.NameIndex, type_idx: util.NameIndex, a: FieldId, b: FieldId): bool {
   let (ca, cb) = (index_or(type_idx, a.class, 0), index_or(type_idx, b.class, 0));
   if (ca != cb) {
     return ca > cb;
@@ -326,7 +326,7 @@ function field_after(string_idx: util.NameIndex, type_idx: util.NameIndex, a: Fi
 }
 
 // Methods sort by their class, their name and their proto.
-function method_after(string_idx: util.NameIndex, type_idx: util.NameIndex, proto_idx: util.NameIndex, a: MethodId, b: MethodId): boolean {
+function method_after(string_idx: util.NameIndex, type_idx: util.NameIndex, proto_idx: util.NameIndex, a: MethodId, b: MethodId): bool {
   let (ca, cb) = (index_or(type_idx, a.class, 0), index_or(type_idx, b.class, 0));
   if (ca != cb) {
     return ca > cb;
@@ -500,7 +500,7 @@ function lay_strings(l0: Layout, ids: Ids): Layout {
 // class data lists them.
 struct Members { statics: i32[], instance: i32[], direct: i32[], virtual: i32[] }
 
-function is_direct(m: Method): boolean {
+function is_direct(m: Method): bool {
   return (m.access & (ACC_STATIC | ACC_PRIVATE | ACC_CONSTRUCTOR)) != 0;
 }
 
@@ -526,7 +526,7 @@ function members_of(ids: Ids, c: Class): Members {
   }
   let fidx = (k: i32): i32 => index_or(ids.field_idx, field_key(c.desc, c.fields[k].name, c.fields[k].desc), 0);
   let midx = (k: i32): i32 => index_or(ids.method_idx, code_key(c, c.methods[k]), 0);
-  return Members { statics: util.sorted_by(statics, (a: i32, b: i32): boolean => fidx(a) > fidx(b)), instance: util.sorted_by(instance, (a: i32, b: i32): boolean => fidx(a) > fidx(b)), direct: util.sorted_by(direct, (a: i32, b: i32): boolean => midx(a) > midx(b)), virtual: util.sorted_by(virtual, (a: i32, b: i32): boolean => midx(a) > midx(b)) };
+  return Members { statics: util.sorted_by(statics, (a: i32, b: i32): bool => fidx(a) > fidx(b)), instance: util.sorted_by(instance, (a: i32, b: i32): bool => fidx(a) > fidx(b)), direct: util.sorted_by(direct, (a: i32, b: i32): bool => midx(a) > midx(b)), virtual: util.sorted_by(virtual, (a: i32, b: i32): bool => midx(a) > midx(b)) };
 }
 
 function encoded_fields(out0: u8[], ids: Ids, c: Class, ks: i32[]): u8[] {
@@ -727,7 +727,7 @@ function lay_map(l0: Layout, ids: Ids, nc: i32): Layout {
     MapItem { kind: 0x2005, count: l.value_count, off: l.values_at },
     MapItem { kind: 0x1000, count: 1, off: here(l) },
   ];
-  let kept = items.filter((it: MapItem): boolean => it.count > 0);
+  let kept = items.filter((it: MapItem): bool => it.count > 0);
   let data = put32(l.data, kept.len());
   for it in kept {
     data = put32(put32(put16(put16(data, it.kind), 0), it.count), it.off);

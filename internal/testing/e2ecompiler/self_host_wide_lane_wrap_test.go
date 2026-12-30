@@ -11,7 +11,7 @@ const wideLaneWrapProg = `@noinline function find(xs: i64[], i: i32): Option[i64
   return Some(xs[i]);
 }
 
-@noinline function same(a: i32, b: i32): boolean {
+@noinline function same(a: i32, b: i32): bool {
   return a == b;
 }
 

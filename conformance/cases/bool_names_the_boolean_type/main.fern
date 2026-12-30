@@ -48,7 +48,7 @@ function tuple_arguments(x: bool): bool {
 function typed_and_indexed(): bool {
     let bool = 0;
     let fs = [negate];
-    return fs[bool](identity[boolean](false));
+    return fs[bool](false);
 }
 
 function main(): i32 {

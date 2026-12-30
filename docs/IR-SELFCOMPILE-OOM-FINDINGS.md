@@ -446,7 +446,7 @@ state through one immutable record:
 pub struct LowerState {   // ~45 fields, of which 17 are parallel
     ops: ir.Op[],         // local_* arrays indexed by local slot:
     local_names: string[],     local_is_str, local_is_strarr,
-    local_is_arr: boolean[],   local_struct_type, local_opt_type,
+    local_is_arr: bool[],   local_struct_type, local_opt_type,
     ...                        local_tuple_elems, local_map_type,
 }                              local_is_i64/f64/f32/f64arr/i64arr,
                                local_is_closurearr/arrarr/u32/u64,

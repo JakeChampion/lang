@@ -1,1 +1,1 @@
-return value: expected i32, got boolean
+return value: expected i32, got bool

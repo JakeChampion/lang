@@ -24,28 +24,28 @@ pub struct State {
   rate: i32,
   standby: Option[player.Player],
   standby_at: i32,
-  standby_ready: boolean,
-  linked: boolean,
+  standby_ready: bool,
+  linked: bool,
   gain: f32,
   preload_attempt: i32,
-  stop_at_chapter: boolean,
-  sleep_ended: boolean,
-  wait_paused: boolean,
+  stop_at_chapter: bool,
+  sleep_ended: bool,
+  wait_paused: bool,
   paused_at: i64,
-  starting_seek: boolean,
+  starting_seek: bool,
 }
 
 pub struct Output {
   open: (string) => Option[player.Player],
-  start: (player.Player) => boolean,
-  pause: (player.Player) => boolean,
+  start: (player.Player) => bool,
+  pause: (player.Player) => bool,
   close: (player.Player) => void,
-  seek: (player.Player, i64) => boolean,
+  seek: (player.Player, i64) => bool,
   position: (player.Player) => i64,
   duration: (player.Player) => i64,
-  speed: (player.Player, f32) => boolean,
-  volume: (player.Player, f32) => boolean,
-  link: (player.Player, Option[player.Player]) => boolean,
+  speed: (player.Player, f32) => bool,
+  volume: (player.Player, f32) => bool,
+  link: (player.Player, Option[player.Player]) => bool,
 }
 
 pub function empty(): State {
@@ -70,11 +70,11 @@ function prepare(s: State, at: i32): State {
   return State { ...s, at: at, phase: Preparing, action: Some(Open), elapsed: 0i64, duration: 0i64, sleep_ended: false, wait_paused: false, paused_at: 0i64, starting_seek: false, preload_attempt: -1 };
 }
 
-pub function chapter_timer(s: State, active: boolean): State {
+pub function chapter_timer(s: State, active: bool): State {
   return State { ...s, stop_at_chapter: active, sleep_ended: false };
 }
 
-function chapter_finished(s: State): boolean {
+function chapter_finished(s: State): bool {
   let next = s.at + 1;
   return next >= s.queue.len() || s.queue[s.at].chapter.len() == 0 || s.queue[next].chapter != s.queue[s.at].chapter;
 }

@@ -45,7 +45,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<5 function __written(codings: string[]): string[]>>
 
-<<6 pub function compressible(content_type: string): boolean>>
+<<6 pub function compressible(content_type: string): bool>>
 
 <<7 function __media_type(content_type: string): string>>
 ```
@@ -136,11 +136,11 @@ function __written(codings: string[]): string[] {
 }
 ```
 
-### `6 pub function compressible(content_type: string): boolean`
+### `6 pub function compressible(content_type: string): bool`
 
 ```fern
-<<6 pub function compressible(content_type: string): boolean>>=
-pub function compressible(content_type: string): boolean {
+<<6 pub function compressible(content_type: string): bool>>=
+pub function compressible(content_type: string): bool {
   let t = __media_type(content_type);
   if (t.starts_with("text/") || t.ends_with("+json") || t.ends_with("+xml")) {
     return true;
@@ -166,7 +166,7 @@ function __media_type(content_type: string): string {
   return content_type.trim().to_lower();
 }
 
-function __eligible(resp: HttpResponse, o: Options): boolean {
+function __eligible(resp: HttpResponse, o: Options): bool {
   if (!__whole(resp.body)) {
     return false;
   }
@@ -186,7 +186,7 @@ function __eligible(resp: HttpResponse, o: Options): boolean {
   }
 }
 
-function __whole(b: Body): boolean {
+function __whole(b: Body): bool {
   match (b) {
     BodyText(_) => {
       return true;

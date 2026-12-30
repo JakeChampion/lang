@@ -51,7 +51,7 @@ function asked(id: i32, offset: i32, characteristic: string, descriptor: string)
 }
 
 // A service UUID that is not valid gives no event, and the MTU gives none.
-function server_events(): boolean {
+function server_events(): bool {
   let got = [
     text(peripheral.Advertising),
     text(peripheral.AdvertiseFailed(3)),
@@ -70,7 +70,7 @@ function server_events(): boolean {
 
 // A request on a characteristic has no descriptor, and a request with a
 // UUID that is not valid gives no event.
-function request_events(): boolean {
+function request_events(): bool {
   let got = [
     text(peripheral.ReadRequest(asked(1, 2, MEASUREMENT, ""))),
     text(peripheral.ReadRequest(asked(2, 0, MEASUREMENT, peripheral.CCCD))),
@@ -97,7 +97,7 @@ function part_text(p: peripheral.Part): string {
 // The services have the UUIDs as text, and a characteristic that a central
 // can read has the read permission. The numbers of the simulator are the
 // numbers of the module.
-function services(): boolean {
+function services(): bool {
   let lines: string[] = [];
   for s in simulator.services() {
     let of = server.service(s);
@@ -126,7 +126,7 @@ function services(): boolean {
 
 // With no server, each command but Open and Shut is refused. The stub of
 // Android gives no server, so Open is refused also.
-function commands(): boolean {
+function commands(): bool {
   let none: Option[peripheral.Server] = None;
   let held = cell_new(none);
   let all = [

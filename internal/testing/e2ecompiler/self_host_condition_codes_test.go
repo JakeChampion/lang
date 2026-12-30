@@ -49,7 +49,7 @@ function select_%[1]s_%[2]d(a: %[1]s, b: %[1]s, x: i32, y: i32): i32 {
 `, ty, k, op)
 			fmt.Fprintf(&calls, "      p = branch_%[1]s_%[2]d(a, b, p);\n      q = inverted_%[1]s_%[2]d(a, b, q);\n      r = f\"{r}{select_%[1]s_%[2]d(a, b, one, one - 1)}\";\n", ty, k)
 		}
-		fmt.Fprintf(&fns, `function check_%[1]s(vals: %[1]s[], one: i32, want: string): boolean {
+		fmt.Fprintf(&fns, `function check_%[1]s(vals: %[1]s[], one: i32, want: string): bool {
   let p = "";
   let q = "";
   let r = "";

@@ -78,13 +78,13 @@ func TestF64InstanceTakesAnIntegerLiteralOfAGenericArgument(t *testing.T) {
 
 func TestF64InstanceRefusesAnIntegerThatIsNotAnOpenLiteral(t *testing.T) {
 	for name, tc := range map[string]struct{ body, want string }{
-		"string":            {`gg(Box { v: 2 }, "a");`, `argument 2 to "gg": expected i32, got string`},
-		"boolean":           {`gg(Box { v: true }, 2.5);`, `argument 2 to "gg": expected boolean, got f64`},
-		"typed integer":     {`let x: i32 = 5; gg(Box { v: x }, 2.5);`, `argument 2 to "gg": expected i32, got f64`},
-		"boolean in a call": {`let t = W { b: idt(Box { v: true }), c: 2.5 };`, `field "c": expected boolean, got f64`},
-		"integer local":     {`let n = 2; gg(Box { v: n }, 2.5);`, `field "v": expected f64, got i32`},
-		"local in a call":   {`let n = 2; gg(idt(Box { v: n }), 2.5);`, `expected Box__f64, got Box__i32`},
-		"local in a join":   {`let n = 2; h(Box { v: n }, Box { v: 2.5 });`, `field "v": expected f64, got i32`},
+		"string":          {`gg(Box { v: 2 }, "a");`, `argument 2 to "gg": expected i32, got string`},
+		"bool":            {`gg(Box { v: true }, 2.5);`, `argument 2 to "gg": expected bool, got f64`},
+		"typed integer":   {`let x: i32 = 5; gg(Box { v: x }, 2.5);`, `argument 2 to "gg": expected i32, got f64`},
+		"bool in a call":  {`let t = W { b: idt(Box { v: true }), c: 2.5 };`, `field "c": expected bool, got f64`},
+		"integer local":   {`let n = 2; gg(Box { v: n }, 2.5);`, `field "v": expected f64, got i32`},
+		"local in a call": {`let n = 2; gg(idt(Box { v: n }), 2.5);`, `expected Box__f64, got Box__i32`},
+		"local in a join": {`let n = 2; h(Box { v: n }, Box { v: 2.5 });`, `field "v": expected f64, got i32`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			err := checkOpenLiteralBody(t, tc.body)

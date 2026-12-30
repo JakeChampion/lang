@@ -315,7 +315,7 @@ const VOWEL: i32 = 64;
 const EXTRA: i32 = 72;
 
 // True when the keys at two places of language.place touch.
-function beside(a: (i32, i32), b: (i32, i32)): boolean {
+function beside(a: (i32, i32), b: (i32, i32)): bool {
   return a.0 >= 0 && b.0 >= 0 && a != b && (a.0 - b.0).abs() <= 1 && (a.1 - b.1).abs() <= 2;
 }
 
@@ -323,7 +323,7 @@ function beside(a: (i32, i32), b: (i32, i32)): boolean {
 // language `l`. The first letter can be the letter of a key next to the
 // correct one, or be in the other order with the second one. The start of a
 // longer word has no letter to add at its end.
-pub function slips(l: language.Language, key: string, whole: boolean): Slip[] {
+pub function slips(l: language.Language, key: string, whole: bool): Slip[] {
   // The characters, and the text before each one and after each one.
   let chars: string[] = [];
   let heads: string[] = [];
@@ -354,7 +354,7 @@ pub function slips(l: language.Language, key: string, whole: boolean): Slip[] {
   }
   let letters = l.letters();
   let places: (i32, i32)[] = [];
-  let vowels: boolean[] = [];
+  let vowels: bool[] = [];
   for c in letters {
     places = places.append(l.place(c));
     vowels = vowels.append(l.vowels.contains(c));

@@ -24,7 +24,7 @@ function main(): i32 {
     let n: Map[i32, i32] = m.insert(2, 20);
     let g: Map[i32, i32] = grown(n, 7);
     let t: Map[i32, i32] = threaded(n, 3);
-    let had: boolean = n.contains(2);
+    let had: bool = n.contains(2);
     let rest = n.remove(2);
     let c: Map[i32, i32] = n.cleared();
     let acc: Map[i32, i32] = map_new(8);
@@ -41,7 +41,7 @@ function main(): i32 {
     let a: i32 = size(m.insert(2, 20));
     let b: i32 = m.insert(3, 30).insert(4, 40).len();
     let c: i32 = m.cleared().len();
-    let d: boolean = m.remove(1).len() == 0;
+    let d: bool = m.remove(1).len() == 0;
     return m.len() + a * 2 + b * 4 + c * 8 + (if (d) { 16 } else { 0 });
 }`, 33},
 	{"fields", `import "core/map";
@@ -53,7 +53,7 @@ function main(): i32 {
     let b: Box = Box { m: m };
     let n: Map[i32, i32] = b.m.insert(2, 20);
     let p: Map[i32, i32] = peek(b);
-    let had: boolean = b.m.contains(1);
+    let had: bool = b.m.contains(1);
     let rest = b.m.remove(1);
     let c: Map[i32, i32] = b.m.cleared();
     let built: Box = Box { m: b.m.insert(3, 30) };

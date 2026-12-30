@@ -19,7 +19,7 @@ function main(): i32 {
     assert(sq(4) == 16, "square");
     return 9;
 }`, 9},
-		{"cond_evaluated_once", `function bump(c: Cell[i32]): boolean { c.set(c.get() + 1); return true; }
+		{"cond_evaluated_once", `function bump(c: Cell[i32]): bool { c.set(c.get() + 1); return true; }
 function main(): i32 {
     let a: Cell[i32] = cell_new(0);
     assert(bump(a), "once");

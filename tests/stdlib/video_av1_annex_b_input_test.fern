@@ -10,19 +10,19 @@ function limits(): input.Limits {
   return input.Limits { ...input.default_limits(), input: source.Limits { chunk_size: 31, max_buffer_bytes: 4096 } };
 }
 
-function fields(packet: input.Packet, offset: i64, text: string): boolean {
+function fields(packet: input.Packet, offset: i64, text: string): bool {
   return packet.offset == offset && hex.encode(packet.bytes) == text && packet.unit.next_offset == packet.bytes.len();
 }
 
-function source_bounds(summary: check.Summary): boolean {
+function source_bounds(summary: check.Summary): bool {
   return summary.packets.len() == 3 && summary.offset == 27i64 && summary.largest <= 31;
 }
 
-function packet_values(packets: input.Packet[]): boolean {
+function packet_values(packets: input.Packet[]): bool {
   return fields(packets[0], 0i64, "06050110027855") && fields(packets[1], 7i64, "0807021200037a0166") && fields(packets[2], 16i64, "0a05011002787703027888");
 }
 
-function retained_fields(packets: input.Packet[]): boolean {
+function retained_fields(packets: input.Packet[]): bool {
   let first = packets[0].unit.frames[0].units[1];
   return first.offset == 6 && first.size == 1 && packets[0].bytes[first.offset] == 85u8 && packets[2].unit.frames.len() == 2 && packets[2].unit.frames[1].offset == 8;
 }

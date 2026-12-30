@@ -58,7 +58,7 @@ function inc(slot: i32): ir.Op[] {
   return [load(slot), ir.op_const_i32(1), add(), store(slot)];
 }
 
-function same(a: ir.OptimizedOps, b: ir.OptimizedOps): boolean {
+function same(a: ir.OptimizedOps, b: ir.OptimizedOps): bool {
   return render(a.ops) == render(b.ops) && a.n_locals == b.n_locals;
 }
 
@@ -175,7 +175,7 @@ function main(): i32 {
   return 0;
 }
 
-function bool_i32(b: boolean): i32 {
+function bool_i32(b: bool): i32 {
   if (b) {
     return 1;
   }

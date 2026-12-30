@@ -11,7 +11,7 @@ import (
 // check of its own (#15975). The branch puts the write in another block.
 const withAfterRead = `@noinline function bump(own a: i32[], i: i32): i32[] { let m = a[i]; return a.with(i, if (m >= 8) { m - 8 } else { m + 1 }); }
 @noinline function put(own a: i32[], i: i32): i32[] { return a.with(i, 7); }
-@noinline function maybe(own a: i32[], i: i32, flag: boolean): i32[] { let x = 0; if (flag) { x = a[i]; } return a.with(i, x + 1); }
+@noinline function maybe(own a: i32[], i: i32, flag: bool): i32[] { let x = 0; if (flag) { x = a[i]; } return a.with(i, x + 1); }
 `
 
 func TestSelfHostWithAfterReadUnchecked(t *testing.T) {

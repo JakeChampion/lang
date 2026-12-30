@@ -17,7 +17,7 @@ var jsonCoreIRCases = []struct {
 	// parse object + string extractor, length of value. len(\"hello\") = 5.
 	{"get-string", "import \"std/json\";\nfunction main(): i32 { match (json.parse(\"{\\\"k\\\": \\\"hello\\\"}\")) { Ok(v) => { match (json.get[string](v, \"k\")) { Some(s) => { return s.len(); }, None => { return 1; }, } }, Err(_) => { return 2; }, } }\n"},
 	// parse object + bool extractor. true => 9.
-	{"get-bool", "import \"std/json\";\nfunction main(): i32 { match (json.parse(\"{\\\"b\\\": true}\")) { Ok(v) => { match (json.get[boolean](v, \"b\")) { Some(x) => { if (x) { return 9; } return 8; }, None => { return 1; }, } }, Err(_) => { return 2; }, } }\n"},
+	{"get-bool", "import \"std/json\";\nfunction main(): i32 { match (json.parse(\"{\\\"b\\\": true}\")) { Ok(v) => { match (json.get[bool](v, \"b\")) { Some(x) => { if (x) { return 9; } return 8; }, None => { return 1; }, } }, Err(_) => { return 2; }, } }\n"},
 	// parse object holding an array + array extractor. len([1,2,3]) = 3.
 	{"array", "import \"std/json\";\nfunction main(): i32 { match (json.parse(\"{\\\"xs\\\": [1,2,3]}\")) { Ok(v) => { match (json.get_array(v, \"xs\")) { Some(a) => { return a.len(); }, None => { return 1; }, } }, Err(_) => { return 2; }, } }\n"},
 	// nested object: parse, descend, extract. inner.n = 42.

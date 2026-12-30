@@ -8,7 +8,7 @@ struct Entry {
   key: string,
   kind: i32,
   i: i64,
-  b: boolean,
+  b: bool,
   s: string,
 }
 
@@ -16,25 +16,25 @@ struct Config { entries: Entry[] }
 
 struct Fault { line: i32, code: i32, msg: string }
 
-struct ParseR { ok: boolean, cfg: Config, err: Fault }
+struct ParseR { ok: bool, cfg: Config, err: Fault }
 
-struct IntR { ok: boolean, v: i64, err: Fault }
+struct IntR { ok: bool, v: i64, err: Fault }
 
-struct BoolR { ok: boolean, v: boolean, err: Fault }
+struct BoolR { ok: bool, v: bool, err: Fault }
 
-struct StrR { ok: boolean, v: string, err: Fault }
+struct StrR { ok: bool, v: string, err: Fault }
 
-struct I64R { ok: boolean, v: i64 }
+struct I64R { ok: bool, v: i64 }
 
 function no_fault(): Fault {
   return Fault { line: 0, code: 0, msg: "" };
 }
 
-function is_ws(c: u8): boolean {
+function is_ws(c: u8): bool {
   return c == 32 || c == 9 || c == 13;
 }
 
-function is_digit(c: u8): boolean {
+function is_digit(c: u8): bool {
   return c >= 48 && c <= 57;
 }
 
@@ -66,7 +66,7 @@ function parse_i64(s: string): I64R {
   return I64R { ok: true, v: acc };
 }
 
-struct ValR { ok: boolean, kind: i32, i: i64, b: boolean, s: string, code: i32, msg: string }
+struct ValR { ok: bool, kind: i32, i: i64, b: bool, s: string, code: i32, msg: string }
 
 function classify(v: string): ValR {
   if (v == "true") {
@@ -94,7 +94,7 @@ function classify(v: string): ValR {
   return ValR { ok: true, kind: 2, i: 0, b: false, s: v.to_owned(), code: 0, msg: "" };
 }
 
-function has_key(cfg: Config, section: string, key: string): boolean {
+function has_key(cfg: Config, section: string, key: string): bool {
   let i = 0;
   while (i < cfg.entries.len()) {
     let e = cfg.entries[i];
@@ -283,7 +283,7 @@ function render(cfg: Config): string {
   return out;
 }
 
-function same_entries(a: Config, b: Config): boolean {
+function same_entries(a: Config, b: Config): bool {
   if (a.entries.len() != b.entries.len()) {
     return false;
   }

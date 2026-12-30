@@ -10,13 +10,13 @@ function c_setpriority(which: i32, who: i32, priority: i32): i32;
 // Gives the thread that calls it the priority of the threads that draw for
 // the display, so another thread of the phone does not delay a frame, and
 // tells whether the phone allowed it. The priority is the nice value -4.
-pub function draw_priority(): boolean {
+pub function draw_priority(): bool {
   // PRIO_PROCESS with the id 0 is the thread that calls, on Linux.
   return c_setpriority(0, 0, -4) == 0;
 }
 
 // True when the last JNI call threw. It clears the exception.
-function threw(e: jni.Env): boolean {
+function threw(e: jni.Env): bool {
   if (jni.exception_occurred(e).is_null()) {
     return false;
   }
@@ -41,7 +41,7 @@ function call_static(e: jni.Env, class: jni.Class, name: string, sig: string, ar
 
 // The person turned the animations of the system off, with "Remove
 // animations" or with an animator scale of 0.
-pub function still(ctx: usize): boolean {
+pub function still(ctx: usize): bool {
   let e = android.env(ctx);
   let resolver = jni.call_object(e, android.activity_object(ctx), "getContentResolver", "()Landroid/content/ContentResolver;", []);
   if (threw(e) || resolver.is_null()) {
@@ -65,7 +65,7 @@ pub function still(ctx: usize): boolean {
 // Pins the app to the screen, or takes the pin off. Android asks the
 // person before it pins an app. While the app is pinned, the Home key and
 // the Overview key do not leave it.
-pub function pin(ctx: usize, on: boolean): void {
+pub function pin(ctx: usize, on: bool): void {
   let e = android.env(ctx);
   let name = "stopLockTask";
   if (on) {

@@ -247,11 +247,11 @@ pub function bytes(src: Source, m: Member, most: i32): Result[u8[], string] {
 // inflated. `at` is the next byte of the part that the flow reads, and
 // `end` is the byte after the part.
 // `state` is the place in the encryption of the part.
-pub struct Flow { src: Source, at: i64, end: i64, packed: boolean, stream: deflate.InflateStream, input: u8[], used: i32, done: boolean, state: lock.State }
+pub struct Flow { src: Source, at: i64, end: i64, packed: bool, stream: deflate.InflateStream, input: u8[], used: i32, done: bool, state: lock.State }
 
 // A flow of the `count` bytes at `from` of `src`. With `packed`, the
 // bytes are a deflate stream, and the flow gives the inflated bytes.
-pub function flow(src: Source, from: i64, count: i64, packed: boolean): Flow {
+pub function flow(src: Source, from: i64, count: i64, packed: bool): Flow {
   return Flow { src: src, at: from, end: from + count, packed: packed, stream: deflate.inflate_stream(), input: [], used: 0, done: false, state: lock.none() };
 }
 
@@ -336,7 +336,7 @@ function proven(f: Flow, m: Member): Result[void, string] {
   return Ok(());
 }
 
-function same(a: u8[], b: u8[]): boolean {
+function same(a: u8[], b: u8[]): bool {
   let differ = (a.len() ^ b.len()) as u8;
   for i in 0..a.len().min(b.len()) {
     differ |= a[i] ^ b[i];

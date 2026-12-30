@@ -17,7 +17,7 @@
 
 
 
-@noinline function count_matching(rows: i32[][], keep: (i32[]) => boolean): i32 {
+@noinline function count_matching(rows: i32[][], keep: (i32[]) => bool): i32 {
     let n: i32 = 0;
     for r in rows {
         if (keep(r)) { n = n + 1; }
@@ -28,7 +28,7 @@
 
 
 
-@noinline function not_consumed(own xs: i32[], keep: (i32[]) => boolean): i32 {
+@noinline function not_consumed(own xs: i32[], keep: (i32[]) => bool): i32 {
     let hit: i32 = 0;
     if (keep(xs)) { hit = 1; }
     return hit + xs.len();

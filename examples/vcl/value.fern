@@ -2,7 +2,7 @@ import "std/string";
 import "std/i64";
 import "std/f64";
 
-pub enum Value { VString(string), VInt(i64), VReal(f64), VDuration(f64), VBytes(i64), VBool(boolean), VBackend(string), VAcl(string), VNone }
+pub enum Value { VString(string), VInt(i64), VReal(f64), VDuration(f64), VBytes(i64), VBool(bool), VBackend(string), VAcl(string), VNone }
 
 pub function type_name(v: Value): string {
   match (v) {
@@ -72,11 +72,11 @@ pub function to_str(v: Value): string {
   }
 }
 
-pub function to_bool(v: Value): boolean {
+pub function to_bool(v: Value): bool {
   return match (v) { VBool(b) => b, VNone => false, VInt(n) => n != 0, _ => true };
 }
 
-function is_string(v: Value): boolean {
+function is_string(v: Value): bool {
   return match (v) { VString(_) | VNone => true, _ => false };
 }
 
@@ -88,11 +88,11 @@ function as_i64(v: Value): i64 {
   return match (v) { VInt(n) => n, VBytes(b) => b, _ => 0 };
 }
 
-function is_int(v: Value): boolean {
+function is_int(v: Value): bool {
   return match (v) { VInt(_) | VBytes(_) => true, _ => false };
 }
 
-function is_duration(v: Value): boolean {
+function is_duration(v: Value): bool {
   return match (v) { VDuration(_) => true, _ => false };
 }
 
@@ -166,7 +166,7 @@ function arith_real(op: string, x: f64, y: f64, a: Value, b: Value): Result[Valu
   }
 }
 
-pub function equal(a: Value, b: Value): boolean {
+pub function equal(a: Value, b: Value): bool {
   if (is_string(a) || is_string(b)) {
     return to_str(a) == to_str(b);
   }

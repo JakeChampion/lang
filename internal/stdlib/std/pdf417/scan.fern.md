@@ -123,7 +123,7 @@ pub struct Symbol { reading: pdf417.Reading, corners: (f64, f64)[] }
 // the scanner found the pattern on a column. `way` is 1 when the stop
 // pattern is after the start pattern on the axis, and -1 when it is before.
 // `module` is the width of a module on the axis, in pixels.
-struct Bar { stop: boolean, vertical: boolean, way: i32, module: f64, x0: f64, y0: f64, x1: f64, y1: f64 }
+struct Bar { stop: bool, vertical: bool, way: i32, module: f64, x0: f64, y0: f64, x1: f64, y1: f64 }
 ```
 
 ### Patterns
@@ -153,7 +153,7 @@ const STRIDE: i32 = 5;
 // `dark[first + at * step]`, and the line has `length` pixels.
 struct Axis { first: i32, step: i32, length: i32 }
 
-function axis(m: vision.Mask, vertical: boolean, cross: i32): Axis {
+function axis(m: vision.Mask, vertical: bool, cross: i32): Axis {
   if (vertical) {
     return Axis { first: cross, step: m.width, length: m.height };
   }
@@ -242,7 +242,7 @@ function fits(e: [i32], at: i32, pattern: [i32], modules: i32): f64 {
 // is a quiet zone: it is at an end of the line. A run that touches an end
 // of the line of `length` pixels is a quiet zone also, because the side of
 // the picture cuts it.
-function quiet(e: [i32], at: i32, module: f64, length: i32): boolean {
+function quiet(e: [i32], at: i32, module: f64, length: i32): bool {
   if (at < 0 || at + 1 >= e.len() || e[at] == 0 || e[at + 1] == length) {
     return true;
   }
@@ -253,7 +253,7 @@ function quiet(e: [i32], at: i32, module: f64, length: i32): boolean {
 // 8 times the width of a module, plus 1 for a stop pattern and 2 for a
 // pattern that goes back. 0.0 when the run is not a wide bar. `length` is
 // the length of the line.
-function pattern_at(e: [i32], i: i32, length: i32): (f64, boolean, i32) {
+function pattern_at(e: [i32], i: i32, length: i32): (f64, bool, i32) {
   let wide = e[i + 1] - e[i];
   let after = if (i + 2 < e.len()) { e[i + 2] - e[i + 1] } else { wide };
   let before = if (i > 0) { e[i] - e[i - 1] } else { wide };
@@ -270,7 +270,7 @@ function pattern_at(e: [i32], i: i32, length: i32): (f64, boolean, i32) {
 }
 
 // As `pattern_at`, for a pattern that starts at the wide bar.
-function forward_at(e: [i32], i: i32, length: i32): (f64, boolean, i32) {
+function forward_at(e: [i32], i: i32, length: i32): (f64, bool, i32) {
   let start = fits(e, i, START, 17);
   if (start > 0.0 && quiet(e, i - 1, start, length)) {
     return (start, false, 1);
@@ -283,7 +283,7 @@ function forward_at(e: [i32], i: i32, length: i32): (f64, boolean, i32) {
 }
 
 // As `pattern_at`, for a pattern that ends at the wide bar.
-function backward_at(e: [i32], i: i32, length: i32): (f64, boolean, i32) {
+function backward_at(e: [i32], i: i32, length: i32): (f64, bool, i32) {
   let start = fits(e, i - 7, START_BACK, 17);
   if (start > 0.0 && quiet(e, i + 1, start, length)) {
     return (start, false, -1);
@@ -309,14 +309,14 @@ The scanner then goes along that line until the pixels are light for 1.5 modules
 // The largest number of wide bars of a picture.
 const MOST_BARS: i32 = 64;
 
-function dark_at(m: vision.Mask, vertical: boolean, along: i32, cross: i32): boolean {
+function dark_at(m: vision.Mask, vertical: bool, along: i32, cross: i32): bool {
   return if (vertical) { m.at(cross, along) } else { m.at(along, cross) };
 }
 
 // The first and the last position of the dark run of the line `cross`
 // that has the dark pixel at `along`. The run has `most` pixels at most on
 // each side of the pixel.
-function run_of(m: vision.Mask, vertical: boolean, along: i32, cross: i32, most: i32): (i32, i32) {
+function run_of(m: vision.Mask, vertical: bool, along: i32, cross: i32, most: i32): (i32, i32) {
   let low = along;
   while (along - low < most && dark_at(m, vertical, low - 1, cross)) {
     low -= 1;
@@ -332,7 +332,7 @@ function run_of(m: vision.Mask, vertical: boolean, along: i32, cross: i32, most:
 // from `cross` in the direction `step`, without the line `cross`. `along`
 // is a pixel of the bar on the line `cross`, and `wide` is the width of
 // the bar.
-function followed(m: vision.Mask, vertical: boolean, along: i32, cross: i32, wide: i32, step: i32): (f64[], f64[]) {
+function followed(m: vision.Mask, vertical: bool, along: i32, cross: i32, wide: i32, step: i32): (f64[], f64[]) {
   let middles: f64[] = [];
   let widths: f64[] = [];
   let at = along;
@@ -367,7 +367,7 @@ function joined(backward: [f64], middle: f64, forward: [f64]): f64[] {
 
 // For each run of a wide bar: true when the run has the full width of the
 // bar. That width is the median of `widths`.
-function full(widths: f64[]): boolean[] {
+function full(widths: f64[]): bool[] {
   let usual = widths.median().unwrap_or(0.0);
   let out = __alloc_bool(widths.len());
   for i in 0..widths.len() {
@@ -379,7 +379,7 @@ function full(widths: f64[]): boolean[] {
 // The straight line `along = a + b * cross` through the points whose
 // `cross` is `first + 0.5`, `first + 1.5` and so on. The line uses only
 // the points whose entry of `used` is true.
-function line_of(middles: [f64], used: [boolean], first: i32): (f64, f64) {
+function line_of(middles: [f64], used: [bool], first: i32): (f64, f64) {
   let n = 0.0;
   let sum_c = 0.0;
   let sum_a = 0.0;
@@ -408,7 +408,7 @@ function line_of(middles: [f64], used: [boolean], first: i32): (f64, f64) {
 // The last line from `cross` in the direction `step` on which the line
 // `along = a + b * cross` has a dark pixel. The line can have `gap` light
 // pixels between two dark pixels.
-function end_of(m: vision.Mask, vertical: boolean, a: f64, b: f64, cross: i32, step: i32, gap: i32): i32 {
+function end_of(m: vision.Mask, vertical: bool, a: f64, b: f64, cross: i32, step: i32, gap: i32): i32 {
   let c = cross;
   let light = 0;
   let at = cross + step;
@@ -426,7 +426,7 @@ function end_of(m: vision.Mask, vertical: boolean, a: f64, b: f64, cross: i32, s
 
 // The wide bar that has the dark run from `low` to before `high` on the
 // line `cross`.
-function bar_of(m: vision.Mask, vertical: boolean, cross: i32, low: i32, high: i32, stop: boolean, way: i32, module: f64): Bar {
+function bar_of(m: vision.Mask, vertical: bool, cross: i32, low: i32, high: i32, stop: bool, way: i32, module: f64): Bar {
   let middle = (low + high - 1) / 2;
   let (before, before_wide) = followed(m, vertical, middle, cross, high - low, -1);
   let (after, after_wide) = followed(m, vertical, middle, cross, high - low, 1);
@@ -456,7 +456,7 @@ function distance(b: Bar, x: f64, y: f64): f64 {
 }
 
 // True when the pixel (x, y) is in one of `found`.
-function known(found: [Bar], stop: boolean, x: f64, y: f64, wide: f64): boolean {
+function known(found: [Bar], stop: bool, x: f64, y: f64, wide: f64): bool {
   for b in found {
     let d = distance(b, x, y);
     if (b.stop == stop && d >= 0.0 && d <= wide) {
@@ -472,7 +472,7 @@ const LEAST_WIDE: i32 = 10;
 // True when the pixel `at` of the line `a` can be in a wide bar: it is
 // dark, and the pixel `STRIDE` pixels after it and a pixel between them
 // are dark.
-function wide_at(m: vision.Mask, a: Axis, at: i32): boolean {
+function wide_at(m: vision.Mask, a: Axis, at: i32): bool {
   let i = a.first + at * a.step;
   return m.dark[i] != 0u8 && at + STRIDE < a.length && m.dark[i + STRIDE * a.step] != 0u8 && m.dark[i + 2 * a.step] != 0u8;
 }
@@ -480,7 +480,7 @@ function wide_at(m: vision.Mask, a: Axis, at: i32): boolean {
 // `found` with the wide bars of the patterns on the line `cross`. A wide
 // bar has `LEAST_WIDE` pixels or more, so it has two adjacent pixels of
 // those that are `STRIDE` pixels apart.
-function with_line(own found: Bar[], m: vision.Mask, vertical: boolean, cross: i32): Bar[] {
+function with_line(own found: Bar[], m: vision.Mask, vertical: bool, cross: i32): Bar[] {
   let a = axis(m, vertical, cross);
   let at = STRIDE / 2;
   while (at < a.length && found.len() < MOST_BARS) {
@@ -646,7 +646,7 @@ The symbol characters come after the 8 runs of the start pattern. The scanner re
 // along the line to the two sides of the symbol, in samples. `module` is
 // the mean width of a module in the symbol characters that read, in
 // samples, or 0.0 when no symbol character reads.
-struct Read { words: i32[], whole: boolean, left: f64, right: f64, module: f64 }
+struct Read { words: i32[], whole: bool, left: f64, right: f64, module: f64 }
 
 // A line with no symbol characters.
 function no_read(): Read {
@@ -678,7 +678,7 @@ function width_of(r: [f64], at: i32): f64 {
 
 // True when the `pattern.len()` runs from `at` of `r` have the widths of
 // `pattern`, which has `modules` modules.
-function runs_fit(r: [f64], at: i32, pattern: [i32], modules: i32): boolean {
+function runs_fit(r: [f64], at: i32, pattern: [i32], modules: i32): bool {
   let n = pattern.len();
   if (at < 0 || at + n > r.len()) {
     return false;
@@ -771,7 +771,7 @@ function backward(r: [f64]): (i32[], f64) {
 // modules before the middle of `s`, and it stops `after` modules after the
 // middle of `e`. `turned` is true when the first end of `e` is opposite to
 // the last end of `s`.
-function across(s: Bar, e: Bar, turned: boolean, t: f64, before: f64, after: f64): (f64, f64, f64, f64) {
+function across(s: Bar, e: Bar, turned: bool, t: f64, before: f64, after: f64): (f64, f64, f64, f64) {
   let u = if (turned) { 1.0 - t } else { t };
   let ax = s.x0 + (s.x1 - s.x0) * t;
   let ay = s.y0 + (s.y1 - s.y0) * t;
@@ -854,7 +854,7 @@ function most(counts: [i32]): i32 {
 }
 
 // True when `word` is a row indicator.
-function indicator(word: i32): boolean {
+function indicator(word: i32): bool {
   return word >= 0 && word % 1024 < 900;
 }
 
@@ -1087,7 +1087,7 @@ function entry(words: [i32], at: i32): i32 {
 // True when most lines of `lines` that have a left row indicator have a
 // right row indicator after `cols` data columns. A line can be 2 rows from
 // its first row there.
-function has_right(lines: [Read], rows: i32, cols: i32): boolean {
+function has_right(lines: [Read], rows: i32, cols: i32): bool {
   let with = 0;
   let total = 0;
   for l in lines {
@@ -1142,7 +1142,7 @@ function decoded_lone(b: Bar, lines: [Read], back: [i32[]]): Option[Symbol] {
 // True when one of 5 lines from the start bar `s` to the stop bar `e` has
 // a row indicator: the right one when `right` is true, and the left one
 // when it is not. Most wide bars that are not in a symbol have none.
-function has_indicator(g: vision.Gray, least: i32, s: Bar, e: Bar, right: boolean): boolean {
+function has_indicator(g: vision.Gray, least: i32, s: Bar, e: Bar, right: bool): bool {
   for i in 0..5 {
     let (x0, y0, x1, y1) = across(s, e, false, (i as f64 + 0.5) / 5.0, 12.0, 27.0);
     let (read, behind) = read_line(g, least, x0, y0, x1, y1);
@@ -1218,7 +1218,7 @@ function at_part(a: (f64, f64), ta: f64, b: (f64, f64), tb: f64, t: f64): (f64, 
 // ends of the first line and then the two ends of the last line, as if a
 // line was at each end of the wide bars. `lines` has two whole lines or
 // more. The sides of the symbol on those lines give the corners.
-function corners_of(s: Bar, e: Bar, turned: boolean, lines: [Read]): Option[(f64, f64)[]] {
+function corners_of(s: Bar, e: Bar, turned: bool, lines: [Read]): Option[(f64, f64)[]] {
   let n = lines.len();
   let first = 0;
   while (first < n && !lines[first].whole) {
@@ -1266,7 +1266,7 @@ function from_top(c: (f64, f64)[], first: i32, last: i32): (f64, f64)[] {
 
 // What the lines `lines` across the symbol of the start bar `s` and the
 // stop bar `e` give.
-function decoded(s: Bar, e: Bar, turned: boolean, lines: [Read], back: [i32[]]): Option[Symbol] {
+function decoded(s: Bar, e: Bar, turned: bool, lines: [Read], back: [i32[]]): Option[Symbol] {
   let Some((reading, first, last)) = reading_of(lines, back) else {
     return None;
   };
@@ -1294,7 +1294,7 @@ function no_lines(length: f64): Lines {
 
 // `l` with one line of each three from the start bar `s` to the stop bar
 // `e` when `pass` is 0, and with the other lines when `pass` is 1.
-function (own l: Lines) read(g: vision.Gray, least: i32, s: Bar, e: Bar, turned: boolean, pass: i32): Lines {
+function (own l: Lines) read(g: vision.Gray, least: i32, s: Bar, e: Bar, turned: bool, pass: i32): Lines {
   let n = l.lines.len();
   let lines = l.lines;
   let back = l.back;
@@ -1327,7 +1327,7 @@ function read_pair(p: vision.Picture, least: i32, s: Bar, e: Bar): Option[Symbol
 }
 
 // True when the point (x, y) is in the symbol `s`.
-function holds(s: Symbol, x: f64, y: f64): boolean {
+function holds(s: Symbol, x: f64, y: f64): bool {
   let inside = true;
   for k in 0..4 {
     let (ax, ay) = s.corners[k];
@@ -1343,7 +1343,7 @@ function holds(s: Symbol, x: f64, y: f64): boolean {
 
 // The stop bar of `found` that is nearest to the start bar `s` and can be
 // opposite to it, or -1. `tried` has the stop bars that did not read.
-function nearest(found: [Bar], s: Bar, tried: [boolean]): i32 {
+function nearest(found: [Bar], s: Bar, tried: [bool]): i32 {
   let best = -1;
   let near = 0.0;
   for j in 0..found.len() {
@@ -1388,7 +1388,7 @@ pub function symbols_in(picture: vision.Picture): Symbol[] {
 }
 
 // True when the middle of the wide bar `b` is in one of `symbols`.
-function used(symbols: [Symbol], b: Bar): boolean {
+function used(symbols: [Symbol], b: Bar): bool {
   for symbol in symbols {
     if (holds(symbol, (b.x0 + b.x1) / 2.0, (b.y0 + b.y1) / 2.0)) {
       return true;

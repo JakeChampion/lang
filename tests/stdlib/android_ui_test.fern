@@ -700,7 +700,7 @@ function test_modal_takes_the_touches(): test.TestOutcome {
 
 // --- a program
 
-struct Counter { count: i32, backs: i32, ticks: i32, on: boolean }
+struct Counter { count: i32, backs: i32, ticks: i32, on: bool }
 
 function counter_view(m: Counter, s: ui.Screen): ui.El[Msg] {
   return ui.column([label("A".repeat(m.count)), ui.button("V", Add), ui.toggle(m.on, "switch", Switch), ui.box().width(50.0).height(50.0).on_long(Clear).described("reset")]).spaced(10.0);
@@ -779,7 +779,7 @@ function test_program_taps(): test.TestOutcome {
 function test_program_says(): test.TestOutcome {
   let s = sim.start(new_counter(), counter(), fonts(), 200, 400, 1.0);
   let got = [sim.says(s, "reset"), sim.shows(s, "reset"), sim.says(s, "V"), sim.says(s, "missing")];
-  return test.assert_eq(got.map((b: boolean): string => b.to_string()).join(" "), "true false true false");
+  return test.assert_eq(got.map((b: bool): string => b.to_string()).join(" "), "true false true false");
 }
 
 function test_program_long_press_and_toggle(): test.TestOutcome {
@@ -920,7 +920,7 @@ function test_program_scrolls_and_flings(): test.TestOutcome {
 }
 
 function test_animating_gives_frames(): test.TestOutcome {
-  let p = feed().with_frames((m: Feed): boolean => m.frames < 3, (ns: i64): Msg => Frame);
+  let p = feed().with_frames((m: Feed): bool => m.frames < 3, (ns: i64): Msg => Frame);
   let s = sim.start(Feed { picked: -1, frames: 0 }, p, fonts(), 200, 400, 1.0);
   for i in 0..5 {
     s = sim.frame(s);
@@ -933,7 +933,7 @@ function test_animating_gives_frames(): test.TestOutcome {
 function test_button_labels_take_the_action_color(): test.TestOutcome {
   let role = (e: ui.El[Msg]): i32 => e.kids[0].ink;
   let roles = [role(ui.button("A", Agree)), role(ui.outlined_button("A", Agree)), role(ui.text_button("A", Agree))] == [ui.ON_PRIMARY, ui.ACTION, ui.ACTION];
-  let same = [ui.theme(true), ui.theme(false), ui.seeded(draw.rgb(90, 87, 165), true), ui.seeded(draw.rgb(90, 87, 165), false)].all((t: ui.Theme): boolean => t.action == t.primary);
+  let same = [ui.theme(true), ui.theme(false), ui.seeded(draw.rgb(90, 87, 165), true), ui.seeded(draw.rgb(90, 87, 165), false)].all((t: ui.Theme): bool => t.action == t.primary);
   let plain = ui.Theme { ...ui.theme(true), action: draw.rgb(255, 255, 255) };
   return test.assert_eq(roles && same && plain.color(ui.ACTION) == draw.rgb(255, 255, 255) && plain.color(ui.PRIMARY) == ui.theme(true).primary, true);
 }
@@ -950,7 +950,7 @@ function test_theme_follows_the_system(): test.TestOutcome {
 
 function test_a_theme_follows_the_state(): test.TestOutcome {
   // The switch of the counter chooses the dark colors.
-  let s = sim.start(new_counter(), counter().with_theme_of((m: Counter, dark: boolean): ui.Theme => ui.theme(m.on || dark)), fonts(), 200, 400, 1.0);
+  let s = sim.start(new_counter(), counter().with_theme_of((m: Counter, dark: bool): ui.Theme => ui.theme(m.on || dark)), fonts(), 200, 400, 1.0);
   let first = sim.picture(s);
   defer draw.release(first);
   s = sim.send(s, Switch);
@@ -960,7 +960,7 @@ function test_a_theme_follows_the_state(): test.TestOutcome {
   let third = sim.picture(s);
   defer draw.release(third);
   let got = [first.pixel(199, 399) == ui.theme(false).background, second.pixel(199, 399) == ui.theme(true).background, third.pixel(199, 399) == ui.theme(false).background];
-  return test.assert_eq(got.map((b: boolean): string => b.to_string()).join(" "), "true true true");
+  return test.assert_eq(got.map((b: bool): string => b.to_string()).join(" "), "true true true");
 }
 
 function test_text_follows_the_font_scale(): test.TestOutcome {
@@ -974,7 +974,7 @@ function test_text_follows_the_font_scale(): test.TestOutcome {
 
 // --- components
 
-struct Prefs { agree: boolean, choice: i32, tab: i32, nav: ui.Nav[i32] }
+struct Prefs { agree: bool, choice: i32, tab: i32, nav: ui.Nav[i32] }
 
 function prefs_view(m: Prefs, s: ui.Screen): ui.El[Msg] {
   let back: Option[Msg] = None;
@@ -1019,7 +1019,7 @@ function test_checkbox_and_radio(): test.TestOutcome {
   let before = [sim.says(s, "agree, not checked"), sim.says(s, "first, selected"), sim.says(s, "second, not selected")];
   s = sim.tap(sim.tap(s, "agree, not checked"), "second, not selected");
   let after = [sim.says(s, "agree, checked"), sim.says(s, "first, not selected"), sim.says(s, "second, selected")];
-  let flags = before.append(after[0]).append(after[1]).append(after[2]).map((b: boolean): string => b.to_string()).join(" ");
+  let flags = before.append(after[0]).append(after[1]).append(after[2]).map((b: bool): string => b.to_string()).join(" ");
   return test.assert_eq(flags + " " + s.shell.app.agree.to_string() + " " + s.shell.app.choice.to_string(), "true true true true true true true 1");
 }
 
@@ -1222,7 +1222,7 @@ function test_touch_events_sort_the_fingers(): test.TestOutcome {
 
 // --- text fields
 
-struct Form { name: string, sent: string, backs: i32, upper: boolean, gone: boolean }
+struct Form { name: string, sent: string, backs: i32, upper: bool, gone: bool }
 
 function name_field(value: string): ui.El[Msg] {
   return ui.field("name", value, "AV").on_edit((t: string): Msg => Name(t)).on_submit(Sent);
@@ -1258,7 +1258,7 @@ function form_update(own m: Form, msg: Msg): own Form {
   }
 }
 
-function form(upper: boolean): sim.Sim[Form, Msg] {
+function form(upper: bool): sim.Sim[Form, Msg] {
   return sim.start(Form { name: "", sent: "", backs: 0, upper: upper, gone: false }, ui.program(form_view, form_update), fonts(), 200, 400, 1.0);
 }
 
@@ -1283,7 +1283,7 @@ function test_field_takes_text(): test.TestOutcome {
 
 // The number of times that the keyboard showed.
 function keyboards(s: sim.Sim[Form, Msg]): i32 {
-  return s.notes.get("calls").split("\n").filter((c: string): boolean => c.starts_with("keyboard ")).len();
+  return s.notes.get("calls").split("\n").filter((c: string): bool => c.starts_with("keyboard ")).len();
 }
 
 function asking_view(m: Form, s: ui.Screen): ui.El[Msg] {
@@ -1440,7 +1440,7 @@ function test_hardware_keys_edit_at_the_caret(): test.TestOutcome {
 }
 
 // The text is at most as wide as the room of the field of the tests.
-function n_fits(t: string): boolean {
+function n_fits(t: string): bool {
   return text.width(fonts(), 0, 16, t) <= 168;
 }
 

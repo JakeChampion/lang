@@ -106,7 +106,7 @@ function present(own p: painter.Painter, window: usize, nodes: scene.Node[], bac
 }
 
 // Shows the keyboard on `text`, for a field of one line or of more lines.
-function show_keyboard(ctx: usize, text: string, lines: boolean): void {
+function show_keyboard(ctx: usize, text: string, lines: bool): void {
   if (lines) {
     keyboard.show(ctx, text, android.INPUT_LINES, android.ACTION_DONE);
   } else {
@@ -132,13 +132,13 @@ function pointers(ctx: usize, action: i32): ui.Pointer[] {
 // The device of the activity of the context `ctx`.
 function device(ctx: usize, under: (own painter.Painter) => (painter.Painter, Option[(gl.Canvas) => void])): ui.Device {
   return ui.Device {
-    stays: (): boolean => android.kept(ctx),
+    stays: (): bool => android.kept(ctx),
     size: (window: usize): (i32, i32) => {
       let w = android.Window { ptr: window };
       return (w.width(), w.height());
     },
     density: (): f64 => android.density(ctx) as f64 / 160.0,
-    dark: (): boolean => android.night_mode(ctx),
+    dark: (): bool => android.night_mode(ctx),
     font_scale: (): f64 => android.font_scale(ctx),
     now: (): i64 => monotonic_ns(),
     request_frame: (): void => android.request_frame(ctx),
@@ -148,12 +148,12 @@ function device(ctx: usize, under: (own painter.Painter) => (painter.Painter, Op
     close: (p: painter.Painter): painter.Painter => painter.close(p),
     present: (own p: painter.Painter, window: usize, nodes: scene.Node[], background: i32): painter.Painter => present(p, window, nodes, background, under),
     publish: (items: android.AccessItem[]): void => access.publish(ctx, items),
-    show_keyboard: (text: string, lines: boolean): void => show_keyboard(ctx, text, lines),
+    show_keyboard: (text: string, lines: bool): void => show_keyboard(ctx, text, lines),
     set_keyboard: (text: string, caret: i32): void => keyboard.set_text_at(ctx, text, caret),
     hide_keyboard: (): void => keyboard.hide(ctx),
     state_file: (): string => android.data_dir(ctx) + "/state.kv",
     fallbacks: text.system_fallbacks(ctx, "sans-serif"),
-    rtl: (): boolean => android.rtl_layout(ctx),
+    rtl: (): bool => android.rtl_layout(ctx),
     pointers: (action: i32): ui.Pointer[] => pointers(ctx, action),
   };
 }

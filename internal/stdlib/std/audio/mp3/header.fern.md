@@ -10,7 +10,7 @@ Their frame extent requires a known width or repeated compatible headers.
 // Parse MPEG Layer III frame headers and their padding bit.
 import "std/audio/pcm";
 
-pub struct Header { version: i32, channels: i32, sample_rate: i32, bitrate: i32, frames: i32, bytes: i32, crc: boolean, mode: i32, mode_ext: i32, rate_index: i32, padding: i32 }
+pub struct Header { version: i32, channels: i32, sample_rate: i32, bitrate: i32, frames: i32, bytes: i32, crc: bool, mode: i32, mode_ext: i32, rate_index: i32, padding: i32 }
 
 // Three rate indices per version, in the order used by the spectral tables.
 const RATES: i32[] = [11025, 12000, 8000, 22050, 24000, 16000, 44100, 48000, 32000];
@@ -56,11 +56,11 @@ pub function side_bytes(h: Header): i32 {
   return if (h.channels == 1) { 9 } else { 17 };
 }
 
-pub function midside(h: Header): boolean {
+pub function midside(h: Header): bool {
   return h.mode == 1 && (h.mode_ext & 2) != 0;
 }
 
-pub function intensity(h: Header): boolean {
+pub function intensity(h: Header): bool {
   return h.mode == 1 && (h.mode_ext & 1) != 0;
 }
 ```

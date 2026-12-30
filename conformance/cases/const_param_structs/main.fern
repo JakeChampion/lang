@@ -28,7 +28,7 @@ function capacity[const N: i32, T](r: Ring[N, T]): i32 {
   return N;
 }
 
-function (r: Ring[N, T]) full(): boolean {
+function (r: Ring[N, T]) full(): bool {
   return r.items.len() >= N;
 }
 

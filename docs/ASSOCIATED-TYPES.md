@@ -67,9 +67,9 @@ function first[I: Iterator](it: I): I::Item {
   cannot pin stays unresolved, exactly as before — `X::Residual` alone does not
   determine X.
 - An **operator** on an unresolved projection is checked on each instance.
-  In `less[T: Src](a: T, b: T)`, `a.get() < b.get()` has the type `boolean`
+  In `less[T: Src](a: T, b: T)`, `a.get() < b.get()` has the type `bool`
   at the definition. An arithmetic, bitwise or shift result stays open
-  until the instance. The instance with `Item = boolean` then gets E009 for
+  until the instance. The instance with `Item = bool` then gets E009 for
   `+`. The instance with `Item = i64` settles each literal operand at 64
   bits.
 - **Object safety**: a trait with associated types is usable as a trait

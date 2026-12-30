@@ -1,7 +1,7 @@
 11:6: error[E048]: cannot assign to field "n": fields are immutable after construction; rebuild with `T { ...old, n: value }`
 11:9: error[E003]: assignment: expected i32, got string
 12:8: error[E048]: cannot assign to field "q": fields are immutable after construction; rebuild with `T { ...old, q: value }`
-12:11: error[E003]: assignment: expected i32, got boolean
+12:11: error[E003]: assignment: expected i32, got bool
 13:6: error[E048]: cannot assign to field "i": fields are immutable after construction; rebuild with `T { ...old, i: value }`
 13:9: error[E003]: assignment: expected In, got i32
 14:6: error[E048]: cannot assign to field "name": fields are immutable after construction; rebuild with `T { ...old, name: value }`

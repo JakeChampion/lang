@@ -10,7 +10,7 @@ function __fern_vdso_find(image: usize): usize {
   let phsize: i32 = __raw_load8(image, 54) + __raw_load8(image, 55) * 256;
   let phnum: i32 = __raw_load8(image, 56) + __raw_load8(image, 57) * 256;
   let bias: i64 = 0 as i64;
-  let loaded: boolean = false;
+  let loaded: bool = false;
   let dynv: i64 = 0 as i64;
   let i: i32 = 0;
   while (i < phnum) {

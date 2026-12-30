@@ -5,10 +5,10 @@ import "testing"
 const intCheckedNegProg = `
 import "std/i32";
 import "std/i64" as i64m;
-function ci32(o: Option[i32], w: i32): boolean { match (o) { Some(v) => { return v == w; }, None => { return false; } } }
-function ni32(o: Option[i32]): boolean { match (o) { Some(v) => { return false; }, None => { return true; } } }
-function ci64(o: Option[i64], w: i64): boolean { match (o) { Some(v) => { return v == w; }, None => { return false; } } }
-function ni64(o: Option[i64]): boolean { match (o) { Some(v) => { return false; }, None => { return true; } } }
+function ci32(o: Option[i32], w: i32): bool { match (o) { Some(v) => { return v == w; }, None => { return false; } } }
+function ni32(o: Option[i32]): bool { match (o) { Some(v) => { return false; }, None => { return true; } } }
+function ci64(o: Option[i64], w: i64): bool { match (o) { Some(v) => { return v == w; }, None => { return false; } } }
+function ni64(o: Option[i64]): bool { match (o) { Some(v) => { return false; }, None => { return true; } } }
 function main(): i32 {
     let min32: i32 = 0 - 2147483647 - 1;
     let min64: i64 = (0 as i64) - 9223372036854775807 - 1;

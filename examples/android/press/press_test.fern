@@ -56,9 +56,9 @@ function fake(): Fake {
   return Fake { files: cell_new(none), picks: cell_new(0) };
 }
 
-function device(f: Fake, webp_works: boolean): press.Device {
+function device(f: Fake, webp_works: bool): press.Device {
   return press.Device {
-    pick: (): boolean => {
+    pick: (): bool => {
       f.picks.set(f.picks.get() + 1);
       return true;
     },
@@ -68,7 +68,7 @@ function device(f: Fake, webp_works: boolean): press.Device {
       };
       return Some(pixels.resized(draw.Image { width: img.width, height: img.height, pixels: img.pixels }, w, h));
     },
-    webp: (img: draw.Image, quality: i32, lossless: boolean): Option[u8[]] => {
+    webp: (img: draw.Image, quality: i32, lossless: bool): Option[u8[]] => {
       if (!webp_works) {
         return None;
       }
@@ -79,11 +79,11 @@ function device(f: Fake, webp_works: boolean): press.Device {
       };
       return Some(riff(file));
     },
-    save: (name: string, mime: string, dir: string, bytes: u8[]): boolean => {
+    save: (name: string, mime: string, dir: string, bytes: u8[]): bool => {
       f.files.set(f.files.get().append("save " + dir + "/" + name + " " + mime + " " + bytes.len().to_string()));
       return true;
     },
-    share: (name: string, mime: string, dir: string, bytes: u8[]): boolean => {
+    share: (name: string, mime: string, dir: string, bytes: u8[]): bool => {
       f.files.set(f.files.get().append("share " + dir + "/" + name + " " + mime));
       return true;
     },
@@ -106,7 +106,7 @@ function riff(data: u8[]): u8[] {
 }
 
 // The bytes hold the four bytes of `tag`.
-function holds(bytes: [u8], tag: string): boolean {
+function holds(bytes: [u8], tag: string): bool {
   let t = tag.as_bytes();
   for i in 0..bytes.len() - 3 {
     if (bytes[i] == t[0] && bytes[i + 1] == t[1] && bytes[i + 2] == t[2] && bytes[i + 3] == t[3]) {
@@ -176,7 +176,7 @@ function picked(): press.Picked {
   return press.Picked { name: "beach.jpg", bytes: file.len(), image: img, preview: pixels.resized(img, pw, ph), frames: [], delays: [] };
 }
 
-function started(f: Fake, webp_works: boolean): sim.Sim[press.Model, press.Msg] {
+function started(f: Fake, webp_works: bool): sim.Sim[press.Model, press.Msg] {
   return sim.start(press.start(), press.program(device(f, webp_works)), test_fonts(), 1080, 2400, 2.75);
 }
 
@@ -203,7 +203,7 @@ function saved(s: sim.Sim[press.Model, press.Msg], name: string): void {
 }
 
 // A line of the screen starts with `prefix`: a long text wraps.
-function shows_start(s: sim.Sim[press.Model, press.Msg], prefix: string): boolean {
+function shows_start(s: sim.Sim[press.Model, press.Msg], prefix: string): bool {
   for t in sim.texts(s) {
     if (t.starts_with(prefix)) {
       return true;

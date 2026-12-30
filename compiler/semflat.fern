@@ -22,12 +22,12 @@ pub function no_plan(): Plan {
   return Plan { flats: none, keys: util.name_index(keys), refused: keys };
 }
 
-pub function is_empty(p: Plan): boolean {
+pub function is_empty(p: Plan): bool {
   return p.flats.len() == 0;
 }
 
 // The plan lays out each array of the record type t flat.
-pub function planned(p: Plan, t: typeinfo.Type): boolean {
+pub function planned(p: Plan, t: typeinfo.Type): bool {
   return p.keys.find(ssasem.type_key(t)) >= 0;
 }
 
@@ -42,15 +42,15 @@ pub function flat_of(p: Plan, t: typeinfo.Type): Option[i32] {
   return None;
 }
 
-function narrow_field(t: typeinfo.Type): boolean {
+function narrow_field(t: typeinfo.Type): bool {
   return ssasem.is_i32(t) || ssasem.is_u32(t) || ssasem.is_u16(t) || ssasem.is_i16(t) || ssasem.is_u8(t);
 }
 
-function wide_field(t: typeinfo.Type): boolean {
+function wide_field(t: typeinfo.Type): bool {
   return ssasem.is_i64(t) || ssasem.is_u64(t) || ssasem.is_usize(t);
 }
 
-function candidate(f: ssasem.Func, r: semrecords.Record): boolean {
+function candidate(f: ssasem.Func, r: semrecords.Record): bool {
   if (r.views || r.nests_func || r.secret || r.declared.len() > 0 || r.fields.len() == 0) {
     return false;
   }
@@ -72,7 +72,7 @@ function slot_of(r: semrecords.Record): typeinfo.Type {
 }
 
 // `seen` holds the record and enum types whose fields a scan already read. A second read of them marks nothing new.
-struct Scan { keys: string[], recs: semrecords.Record[], bad: boolean[], why: string[], index: util.NameIndex, seen: semtypes.TypeIndex }
+struct Scan { keys: string[], recs: semrecords.Record[], bad: bool[], why: string[], index: util.NameIndex, seen: semtypes.TypeIndex }
 
 // Only the first refusal for a candidate is recorded.
 function unmarked(s: Scan, t: typeinfo.Type): Option[i32] {
@@ -91,7 +91,7 @@ function mark(own s: Scan, at: i32, why: string): Scan {
 
 // An array of a candidate is allowed only at the top of a value's type, or
 // as an element of a tuple there.
-function nested(own s: Scan, t: typeinfo.Type, top: boolean, why: string): Scan {
+function nested(own s: Scan, t: typeinfo.Type, top: bool, why: string): Scan {
   if let typeinfo.TypeArray(a) = t {
     if (!top) {
       if let Some(at) = unmarked(s, a.elem) {
@@ -137,12 +137,12 @@ function direct(s: Scan, t: typeinfo.Type): Option[i32] {
   return None;
 }
 
-function array_read(ins: ssa.SInst): boolean {
+function array_read(ins: ssa.SInst): bool {
   return ins.kind_tag == ssasem.array_get() && ins.args.len() == 2 && ins.str == ""
     && (ins.imm == 0 || ins.imm == 1 || ins.imm == ssasem.below_proven());
 }
 
-function allowed_use(ins: ssa.SInst, pos: i32, calls: util.NameIndex): boolean {
+function allowed_use(ins: ssa.SInst, pos: i32, calls: util.NameIndex): bool {
   let k = ins.kind_tag;
   if (k == ssa.PHI || k == ssa.COPY || k == ssasem.tuple_new() || k == ssasem.arr_concat() && pos < 2) {
     return true;
@@ -156,7 +156,7 @@ function allowed_use(ins: ssa.SInst, pos: i32, calls: util.NameIndex): boolean {
   return array_read(ins) || k == ssasem.length() || k == ssasem.with() || k == ssasem.append() || k == ssasem.arr_slice() || k == ssasem.arr_swap();
 }
 
-function allowed_result(ins: ssa.SInst, calls: util.NameIndex): boolean {
+function allowed_result(ins: ssa.SInst, calls: util.NameIndex): bool {
   let k = ins.kind_tag;
   if (k == ssasem.call()) {
     return calls.has(ins.str) || ssasem.is_unique_check(ins.str);
@@ -166,7 +166,7 @@ function allowed_result(ins: ssa.SInst, calls: util.NameIndex): boolean {
 }
 
 // `read` has the starts of the tables that an earlier function gave to the scan.
-function scan_types(own s: Scan, f: ssasem.Func, read: i32[], open: boolean): Scan {
+function scan_types(own s: Scan, f: ssasem.Func, read: i32[], open: bool): Scan {
   let why = "an array of it in another type in " + f.graph.name;
   if (open) {
     why = "used by " + f.graph.name + ", which no rewrite reaches";
@@ -248,10 +248,10 @@ function scan_body(own s: Scan, f: ssasem.Func, calls: util.NameIndex): Scan {
 // rewrite reaches, such as a refused or a bodyless one: an array of a record
 // that it touches keeps the boxed layout. `names` are the callees whose bodies
 // the plan rewrites.
-pub function plan(funcs: ssasem.Func[], live: boolean[], closed: boolean[], names: string[]): Plan {
+pub function plan(funcs: ssasem.Func[], live: bool[], closed: bool[], names: string[]): Plan {
   let no_keys: string[] = [];
   let no_recs: semrecords.Record[] = [];
-  let no_bad: boolean[] = [];
+  let no_bad: bool[] = [];
   let s = Scan { keys: no_keys, recs: no_recs, bad: no_bad, why: no_keys, index: util.name_index(no_keys), seen: semtypes.no_types() };
   let rewritten: string[] = [];
   let read: i32[] = [];
@@ -470,7 +470,7 @@ function slot_read(own b: Body, fl: Flat, a: i32, at: i32, imm: i32, j: i32): Bo
 // read then loads only those slots and makes no record.
 struct Parts { fields: i32[][] }
 
-function whole_use(own whole: boolean[], v: i32): boolean[] {
+function whole_use(own whole: bool[], v: i32): bool[] {
   if (v >= 0 && v < whole.len()) {
     whole = whole.with(v, true);
   }
@@ -481,7 +481,7 @@ function parts_of(p: Plan, f: ssasem.Func, own b: Body): Split {
   let n = f.values.len();
   let read_at: i32[] = __alloc_i32(n);
   let whole = __alloc_bool(n);
-  let used: boolean[][] = [];
+  let used: bool[][] = [];
   for v in 0..n {
     used = used.append([]);
   }
@@ -492,7 +492,7 @@ function parts_of(p: Plan, f: ssasem.Func, own b: Body): Split {
           continue;
         };
         let k = p.flats[at].fields.len();
-        let none: boolean[] = [];
+        let none: bool[] = [];
         for j in 0..k {
           none = none.append(false);
         }
@@ -841,7 +841,7 @@ function rewrite_inst(own b: Body, p: Plan, f: ssasem.Func, parts: Parts, ins: s
   return keep(b, ins);
 }
 
-pub struct Rewritten { f: ssasem.Func, changed: boolean }
+pub struct Rewritten { f: ssasem.Func, changed: bool }
 
 pub function rewrite(p: Plan, f: ssasem.Func): Rewritten {
   let touched = false;

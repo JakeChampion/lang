@@ -20,7 +20,7 @@ function body(name: string, ops: ir.Op[]): irtables.LowerResult {
   return irtables.LowerResult { ...irtables.empty_result(name), ops: ops, result_kind: valueclass.Unknown };
 }
 
-function origins(extra: irtables.LowerResult[], typed: boolean[]): physicalbody.Origin[] {
+function origins(extra: irtables.LowerResult[], typed: bool[]): physicalbody.Origin[] {
   let out: physicalbody.Origin[] = [];
   for i in 0..typed.len() {
     let helper: Option[physicalbody.Helper] = None;
@@ -32,7 +32,7 @@ function origins(extra: irtables.LowerResult[], typed: boolean[]): physicalbody.
   return out;
 }
 
-function check(roots: irtables.LowerResult[], extra: irtables.LowerResult[], typed: boolean[], expected: string): boolean {
+function check(roots: irtables.LowerResult[], extra: irtables.LowerResult[], typed: bool[], expected: string): bool {
   let kept = semhelperreach.select(roots, [], extra, origins(extra, typed));
   let names = "";
   for i in 0..kept.bodies.len() {
@@ -43,7 +43,7 @@ function check(roots: irtables.LowerResult[], extra: irtables.LowerResult[], typ
 }
 
 // The live declarations as a text of 1 and 0, then the names of the kept extra bodies.
-function reached(decls: irtables.LowerResult[], late: string[], extra: irtables.LowerResult[], typed: boolean[]): string {
+function reached(decls: irtables.LowerResult[], late: string[], extra: irtables.LowerResult[], typed: bool[]): string {
   let kept = semhelperreach.select(decls, late, extra, origins(extra, typed));
   let out = "";
   for live in kept.declared {

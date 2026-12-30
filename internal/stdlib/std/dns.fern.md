@@ -57,7 +57,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<12 pub function encode(m: Message): Result[u8[], DnsError]>>
 
-<<13 function sections_fit(m: Message): boolean>>
+<<13 function sections_fit(m: Message): bool>>
 
 <<14 pub struct NameAt>>
 
@@ -81,7 +81,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<24 function strip_root(n: string): string>>
 
-<<25 pub function (m: Message) answers_question(q: Question): boolean>>
+<<25 pub function (m: Message) answers_question(q: Question): bool>>
 
 <<26 pub struct Answer>>
 
@@ -97,7 +97,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<32 pub function parse_hosts(contents: string): HostsEntry[]>>
 
-<<33 function entry_names(e: HostsEntry, name: string): boolean>>
+<<33 function entry_names(e: HostsEntry, name: string): bool>>
 
 <<34 pub struct ResolvConf>>
 
@@ -115,7 +115,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<41 struct Slot>>
 
-<<42 function waiting(s: Slot): boolean>>
+<<42 function waiting(s: Slot): bool>>
 
 <<43 function take_reply(sock: Socket, q: Message): Result[Option[Message], DnsError]>>
 
@@ -135,7 +135,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<51 pub function answer_records(reply: Message, qname: string, rtype: i32): Result[Answer, DnsError]>>
 
-<<52 function search_failure(lead_failed: boolean, lead_err: DnsError, servfail: boolean, last: DnsError): DnsError>>
+<<52 function search_failure(lead_failed: bool, lead_err: DnsError, servfail: bool, last: DnsError): DnsError>>
 
 <<53 struct Suffixes>>
 
@@ -186,7 +186,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<77 pub function nat64_prefix_of(aaaa: net.IpAddr): Option[Nat64Prefix]>>
 
-<<78 function is_well_known(v4: u8[]): boolean>>
+<<78 function is_well_known(v4: u8[]): bool>>
 
 <<79 pub function synthesize(prefix: Nat64Prefix, v4: net.IpAddr): net.IpAddr>>
 
@@ -366,12 +366,12 @@ pub struct Record { name: string, rtype: i32, rclass: i32, ttl: i32, data: RData
 
 pub struct Message {
   id: i32,
-  response: boolean,
+  response: bool,
   opcode: i32,
-  authoritative: boolean,
-  truncated: boolean,
-  recursion_desired: boolean,
-  recursion_available: boolean,
+  authoritative: bool,
+  truncated: bool,
+  recursion_desired: bool,
+  recursion_available: bool,
   rcode: i32,
   questions: Question[],
   answers: Record[],
@@ -633,11 +633,11 @@ pub function encode(m: Message): Result[u8[], DnsError] {
 }
 ```
 
-### `13 function sections_fit(m: Message): boolean`
+### `13 function sections_fit(m: Message): bool`
 
 ```fern
-<<13 function sections_fit(m: Message): boolean>>=
-function sections_fit(m: Message): boolean {
+<<13 function sections_fit(m: Message): bool>>=
+function sections_fit(m: Message): bool {
   return m.questions.len() <= 65535 && m.answers.len() <= 65535 && m.authority.len() <= 65535 && m.additional.len() <= 65535;
 }
 
@@ -988,7 +988,7 @@ function decode_with(msg: u8[], class_mask: i32): Result[Message, DnsError] {
   });
 }
 
-pub function names_equal(a: string, b: string): boolean {
+pub function names_equal(a: string, b: string): bool {
   return strip_root(a).eq_ignore_ascii_case(strip_root(b));
 }
 ```
@@ -1005,11 +1005,11 @@ function strip_root(n: string): string {
 }
 ```
 
-### `25 pub function (m: Message) answers_question(q: Question): boolean`
+### `25 pub function (m: Message) answers_question(q: Question): bool`
 
 ```fern
-<<25 pub function (m: Message) answers_question(q: Question): boolean>>=
-pub function (m: Message) answers_question(q: Question): boolean {
+<<25 pub function (m: Message) answers_question(q: Question): bool>>=
+pub function (m: Message) answers_question(q: Question): bool {
   if (m.questions.len() != 1) {
     return false;
   }
@@ -1165,11 +1165,11 @@ pub function hosts_canonical(entries: HostsEntry[], name: string): Option[string
 }
 ```
 
-### `33 function entry_names(e: HostsEntry, name: string): boolean`
+### `33 function entry_names(e: HostsEntry, name: string): bool`
 
 ```fern
-<<33 function entry_names(e: HostsEntry, name: string): boolean>>=
-function entry_names(e: HostsEntry, name: string): boolean {
+<<33 function entry_names(e: HostsEntry, name: string): bool>>=
+function entry_names(e: HostsEntry, name: string): bool {
   let j = 0;
   while (j < e.names.len()) {
     if (names_equal(e.names[j], name)) {
@@ -1198,7 +1198,7 @@ pub struct ResolvConf {
   ndots: i32,
   timeout: time.Duration,
   attempts: i32,
-  rotate: boolean,
+  rotate: bool,
 }
 ```
 
@@ -1334,7 +1334,7 @@ function host_domain(host: string): string[] {
 
 ```fern
 <<37 pub struct SearchPlan>>=
-pub struct SearchPlan { as_is: string, suffixes: string[], leads: boolean }
+pub struct SearchPlan { as_is: string, suffixes: string[], leads: bool }
 ```
 
 ### `38 pub function search_plan(name: string, rc: ResolvConf): SearchPlan`
@@ -1411,7 +1411,7 @@ function within(wait_ms: i32): Option[time.Instant] {
   return Some(time.instant_from_nanos(monotonic_ns() + wait_ms as i64 * 1000000i64));
 }
 
-function readable_within(fd: i32, wait_ms: i32): boolean {
+function readable_within(fd: i32, wait_ms: i32): bool {
   let set: i32[] = [fd, 1];
   if let Woke(i) = async.wait_any(set, within(wait_ms)) {
     return true;
@@ -1464,11 +1464,11 @@ pub function exchange_many(ns: net.SocketAddr, qs: Message[], timeout: time.Dura
 struct Slot { q: Message, sock: Option[Socket], reply: Option[Message], err: DnsError }
 ```
 
-### `42 function waiting(s: Slot): boolean`
+### `42 function waiting(s: Slot): bool`
 
 ```fern
-<<42 function waiting(s: Slot): boolean>>=
-function waiting(s: Slot): boolean {
+<<42 function waiting(s: Slot): bool>>=
+function waiting(s: Slot): bool {
   if (slot_fd(s) < 0) {
     return false;
   }
@@ -1819,7 +1819,7 @@ function asked_result(a: Asked): Result[Message, DnsError] {
   }
 }
 
-function unanswered(a: Asked): boolean {
+function unanswered(a: Asked): bool {
   match (a.reply) {
     Some(_) => {
       return false;
@@ -1873,7 +1873,7 @@ function noted(a: Asked, r: Result[Message, DnsError]): Asked {
 
 ```fern
 <<49 struct Tally>>=
-struct Tally { servfail: boolean, refused: boolean, silent: boolean, last: DnsError }
+struct Tally { servfail: bool, refused: bool, silent: bool, last: DnsError }
 ```
 
 ### `50 function noted_rcode(t: Tally, rcode: i32): Tally`
@@ -1979,11 +1979,11 @@ pub function search_with(plan: SearchPlan, asker: (string) => Result[Answer, Dns
 }
 ```
 
-### `52 function search_failure(lead_failed: boolean, lead_err: DnsError, servfail: boolean, last: DnsError): DnsError`
+### `52 function search_failure(lead_failed: bool, lead_err: DnsError, servfail: bool, last: DnsError): DnsError`
 
 ```fern
-<<52 function search_failure(lead_failed: boolean, lead_err: DnsError, servfail: boolean, last: DnsError): DnsError>>=
-function search_failure(lead_failed: boolean, lead_err: DnsError, servfail: boolean, last: DnsError): DnsError {
+<<52 function search_failure(lead_failed: bool, lead_err: DnsError, servfail: bool, last: DnsError): DnsError>>=
+function search_failure(lead_failed: bool, lead_err: DnsError, servfail: bool, last: DnsError): DnsError {
   if (lead_failed) {
     return lead_err;
   }
@@ -1998,7 +1998,7 @@ function search_failure(lead_failed: boolean, lead_err: DnsError, servfail: bool
 
 ```fern
 <<53 struct Suffixes>>=
-struct Suffixes { answer: Option[Answer], refused: boolean, servfail: boolean, last: DnsError }
+struct Suffixes { answer: Option[Answer], refused: bool, servfail: bool, last: DnsError }
 ```
 
 ### `54 function search_suffixes(suffixes: string[], asker: (string)`
@@ -2039,7 +2039,7 @@ function suffix_failed(out: Suffixes, e: DnsError): Suffixes {
   }
 }
 
-function continues_search(e: DnsError): boolean {
+function continues_search(e: DnsError): bool {
   match (e) {
     NoSuchName => {
       return true;
@@ -2168,7 +2168,7 @@ function pair_failure(ea: DnsError, e6: DnsError): DnsError {
   return NoData;
 }
 
-function passes_over(e: DnsError): boolean {
+function passes_over(e: DnsError): bool {
   match (e) {
     NoSuchName => {
       return true;
@@ -2182,7 +2182,7 @@ function passes_over(e: DnsError): boolean {
   }
 }
 
-function is_no_such_name(e: DnsError): boolean {
+function is_no_such_name(e: DnsError): bool {
   match (e) {
     NoSuchName => {
       return true;
@@ -2363,7 +2363,7 @@ pub function source_for(dst: net.IpAddr): Option[net.IpAddr] {
 
 pub function order_addresses(dsts: net.IpAddr[], srcs: Option[net.IpAddr][]): net.IpAddr[] {
   let out: net.IpAddr[] = [];
-  let taken: boolean[] = [];
+  let taken: bool[] = [];
   let i = 0;
   while (i < dsts.len()) {
     taken = taken.append(false);
@@ -2455,7 +2455,7 @@ function prefers_routed(a: net.IpAddr, sa: net.IpAddr, b: net.IpAddr, sb: net.Ip
   return common_prefix_len(b, sb) - common_prefix_len(a, sa);
 }
 
-function prefer_true(for_a: boolean, for_b: boolean): i32 {
+function prefer_true(for_a: bool, for_b: bool): i32 {
   if (for_a && !for_b) {
     return -1;
   }
@@ -2720,11 +2720,11 @@ pub function nat64_prefix_of(aaaa: net.IpAddr): Option[Nat64Prefix] {
 }
 ```
 
-### `78 function is_well_known(v4: u8[]): boolean`
+### `78 function is_well_known(v4: u8[]): bool`
 
 ```fern
-<<78 function is_well_known(v4: u8[]): boolean>>=
-function is_well_known(v4: u8[]): boolean {
+<<78 function is_well_known(v4: u8[]): bool>>=
+function is_well_known(v4: u8[]): bool {
   return v4[0] == 192u8 && v4[1] == 0u8 && v4[2] == 0u8 && (v4[3] == 170u8 || v4[3] == 171u8);
 }
 ```
@@ -2803,7 +2803,7 @@ function carried_by(addr: net.IpAddr, prefixes: () => Nat64Prefix[]): Option[net
   return None;
 }
 
-function has_prefix(ps: Nat64Prefix[], p: Nat64Prefix): boolean {
+function has_prefix(ps: Nat64Prefix[], p: Nat64Prefix): bool {
   let i = 0;
   while (i < ps.len()) {
     if (ps[i].bits == p.bits && same_bytes(ps[i].bytes, p.bytes)) {
@@ -2814,7 +2814,7 @@ function has_prefix(ps: Nat64Prefix[], p: Nat64Prefix): boolean {
   return false;
 }
 
-function same_bytes(a: u8[], b: u8[]): boolean {
+function same_bytes(a: u8[], b: u8[]): bool {
   if (a.len() != b.len()) {
     return false;
   }
@@ -3208,7 +3208,7 @@ function netd_error(code: i32): DnsError {
 
 // One record at `at`: the offset after it and its address, or `more` when the
 // bytes stop inside it.
-struct NetdRecord { more: boolean, bad: boolean, next: i32, ip: Option[net.IpAddr] }
+struct NetdRecord { more: bool, bad: bool, next: i32, ip: Option[net.IpAddr] }
 
 function netd_record(b: [u8], at: i32): NetdRecord {
   let more = NetdRecord { more: true, bad: false, next: at, ip: None };

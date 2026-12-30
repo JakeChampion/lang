@@ -69,7 +69,7 @@ function process_context(): string {
   }
 }
 
-function is_blank_byte(c: i32): boolean {
+function is_blank_byte(c: i32): bool {
   return c == 32 || c >= 9 && c <= 13;
 }
 
@@ -116,7 +116,7 @@ function operand_uid(spec: string): Result[i64, string] {
   return Ok(v);
 }
 
-function exceeds_ulong(s: string, from: i32, to: i32): boolean {
+function exceeds_ulong(s: string, from: i32, to: i32): bool {
   let max = "18446744073709551615";
   if (to - from != max.len()) {
     return to - from > max.len();
@@ -158,7 +158,7 @@ function lookup_user(spec: string): Result[pwdb.User, string] {
   }
 }
 
-pub struct Out { w: io_buffered.BufWriter, ok: boolean }
+pub struct Out { w: io_buffered.BufWriter, ok: bool }
 
 function name_or_number(o: Out, id: i64, name: Option[string], kind: string): Out {
   match (name) {
@@ -172,7 +172,7 @@ function name_or_number(o: Out, id: i64, name: Option[string], kind: string): Ou
   }
 }
 
-function print_user(o: Out, uid: i64, use_name: boolean): Out {
+function print_user(o: Out, uid: i64, use_name: bool): Out {
   if (!use_name) {
     return Out { w: gnu.put(o.w, uid.to_string()), ok: o.ok };
   }
@@ -180,7 +180,7 @@ function print_user(o: Out, uid: i64, use_name: boolean): Out {
   return name_or_number(o, uid, name, "user");
 }
 
-function print_group(o: Out, gid: i64, use_name: boolean): Out {
+function print_group(o: Out, gid: i64, use_name: bool): Out {
   if (!use_name) {
     return Out { w: gnu.put(o.w, gid.to_string()), ok: o.ok };
   }
@@ -202,7 +202,7 @@ function group_list_ids(rgid: i64, egid: i64, all: i64[]): i64[] {
   return out;
 }
 
-function print_group_list(o: Out, ids: i64[], use_name: boolean, delim: string): Out {
+function print_group_list(o: Out, ids: i64[], use_name: bool, delim: string): Out {
   let acc = o;
   let i = 0;
   while (i < ids.len()) {
@@ -256,14 +256,14 @@ function print_full_info(o: Out, ruid: i64, rgid: i64, euid: i64, egid: i64, all
   return Out { w: gnu.put(o.w, line), ok: o.ok };
 }
 
-pub struct Mode { user: boolean, group: boolean, groups: boolean, context: boolean, name: boolean, real: boolean, zero: boolean }
+pub struct Mode { user: bool, group: bool, groups: bool, context: bool, name: bool, real: bool, zero: bool }
 
 // The output after the message of an operand that names no user.
 function failed(own o: Out, msg: string): Out {
   return Out { w: gnu.error_out(o.w, msg), ok: false };
 }
 
-function print_one(o: Out, m: Mode, ruid: i64, rgid: i64, euid: i64, egid: i64, all: i64[], context: string, term: string, extra: boolean): Out {
+function print_one(o: Out, m: Mode, ruid: i64, rgid: i64, euid: i64, egid: i64, all: i64[], context: string, term: string, extra: bool): Out {
   let acc = o;
   if (m.user) {
     let uid = euid;

@@ -111,10 +111,10 @@ const PREFIX: string = "picture-";
 // What the screen takes from the system: its downloads, the worker of the
 // model of a directory, and the picker of photos. The picker gives its
 // photo later, as the message `Show`.
-pub struct System { fetch: fetch.Fetch, model: (string) => own session.Session, files: install.Manifest, pick: () => boolean }
+pub struct System { fetch: fetch.Fetch, model: (string) => own session.Session, files: install.Manifest, pick: () => bool }
 
 pub function system(f: fetch.Fetch): System {
-  return System { fetch: f, model: (dir: string): own session.Session => session.start_viewer(dir), files: viewer(), pick: (): boolean => false };
+  return System { fetch: f, model: (dir: string): own session.Session => session.start_viewer(dir), files: viewer(), pick: (): bool => false };
 }
 
 // `dir` is the private directory of the files of the model, and `shared`
@@ -122,7 +122,7 @@ pub function system(f: fetch.Fetch): System {
 // picture, and `shape` is the picture for the screen. `question` and
 // `answer` are the turn that the model answers now, or "".
 pub struct State {
-  open: boolean,
+  open: bool,
   phase: i32,
   // `HAVE` when the phone has the files of the model.
   have: i32,
@@ -145,7 +145,7 @@ pub struct State {
   setup: Option[worker.Worker[string]],
   fetching: i64[],
   fetched: i64[],
-  wifi: boolean,
+  wifi: bool,
   // The start of the download or of the question, and the times of the
   // first token and of the last one, in ns.
   since: i64,
@@ -158,7 +158,7 @@ pub struct State {
 
 // `Show` has the bytes of the file of a picture. `Unread` has the reason
 // that a file is not on the screen.
-pub enum Msg { Open, Show(u8[]), Unread(string), Draft(string), Ask, Stop, Load, Download(boolean), Pick, Close, Halt, Drop }
+pub enum Msg { Open, Show(u8[]), Unread(string), Draft(string), Ask, Stop, Load, Download(bool), Pick, Close, Halt, Drop }
 
 // The screen of a phone with the private directory `dir`, or "", and the
 // directory of the downloads `shared`.
@@ -210,13 +210,13 @@ function coming_path(dir: string): string {
 
 // True when the screen reads a file with the name `name` and the type
 // `mime`.
-pub function wanted(name: string, mime: string): boolean {
+pub function wanted(name: string, mime: string): bool {
   let low = name.to_ascii_lower();
-  return mime.to_ascii_lower().starts_with("image/") || [".jpg", ".jpeg", ".png"].any((end: string): boolean => low.ends_with(end));
+  return mime.to_ascii_lower().starts_with("image/") || [".jpg", ".jpeg", ".png"].any((end: string): bool => low.ends_with(end));
 }
 
 // True while the model writes an answer, or starts one at the next step.
-pub function at_answer(s: State): boolean {
+pub function at_answer(s: State): bool {
   return s.phase == WRITING || s.phase == READY && s.want == ASK;
 }
 
@@ -466,7 +466,7 @@ function left(own s: State): State {
 // The state after a failure of the model with the message `why`. When the
 // conversation has more tokens than the context of the model, the screen
 // asks again with the more recent half of the turns.
-function not_answered(own s: State, why: string): (State, boolean) {
+function not_answered(own s: State, why: string): (State, bool) {
   if (s.phase == LOADING) {
     return (without_model(s, STOPPED, why), false);
   }
@@ -489,7 +489,7 @@ function figures_of(s: State): string {
 
 // The state after the event `e` of the model, and true when the model can
 // have more events now.
-function heard(own s: State, e: session.Event): (State, boolean) {
+function heard(own s: State, e: session.Event): (State, bool) {
   match (e) {
     session.Token(_, text) => {
       // No question is on the screen after a new picture came.

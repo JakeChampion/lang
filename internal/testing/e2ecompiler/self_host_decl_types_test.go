@@ -27,7 +27,7 @@ func TestSelfHostDeclTypesX86_64(t *testing.T) {
 		{"grouped array of functions", `sp("(((str) => i32)[])")`, "||"},
 		{"function parameter", `sp("((str) => f32, Map[str, i64]) => (u8, str)")`, "fn|(str) => f32,Map[str, i64]|(u8, str)"},
 		{"return function", `sp("(str) => () => i64[]")`, "fn|str|() => i64[]"},
-		{"dyn parameters", `sp("(dyn A, i64, dyn B + C) => boolean")`, "fn|dyn A,i64,dyn B + C|boolean"},
+		{"dyn parameters", `sp("(dyn A, i64, dyn B + C) => bool")`, "fn|dyn A,i64,dyn B + C|bool"},
 		{"tuple is not callable", `sp("(i32, str)")`, "||"},
 		{"opaque is not signature", `sp("fn")`, "||"},
 		{"missing result", `sp("() => ")`, "||"},

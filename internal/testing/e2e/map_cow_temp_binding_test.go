@@ -28,7 +28,7 @@ function main(): i32 {
     // SEGV'd on every compiled backend and was right under -interp.
     let d: i32 = 0;
     while (d < 20) {
-        let ok: boolean = m.contains("k" + d.to_string());
+        let ok: bool = m.contains("k" + d.to_string());
         let md = m.remove("k" + d.to_string());
         if (!ok) { return 3; }
         m = md;
@@ -118,7 +118,7 @@ function main(): i32 {
     }
     let d: i32 = 0;
     while (d < 4) {
-        let ok: boolean = m.contains("k" + d.to_string());
+        let ok: bool = m.contains("k" + d.to_string());
         let md = m.remove("k" + d.to_string());
         m = md;
         d = d + 1;

@@ -53,7 +53,7 @@ function help_text(): string {
   return out;
 }
 
-function security_context(named: boolean): void {
+function security_context(named: bool): void {
   if (selinux.enabled()) {
     gnu.error("setting a security context is not supported on this system");
     exit(1);
@@ -63,7 +63,7 @@ function security_context(named: boolean): void {
   }
 }
 
-struct Scan { mode_text: string, mode_given: boolean }
+struct Scan { mode_text: string, mode_given: bool }
 
 function scan_options(): (Scan, string[]) {
   let opts: gnu.Opt[] = [];
@@ -178,7 +178,7 @@ function to_i32(v: u64): i32 {
   return v as i32;
 }
 
-function is_fifo_type(t: string): boolean {
+function is_fifo_type(t: string): bool {
   return t.len() > 0 && t[0] as i32 == 112;
 }
 
@@ -256,7 +256,7 @@ function make_special(op: string[], perm: i32): void {
   make(op[0], perm | kind, major, minor);
 }
 
-function is_nodev(major: i32, minor: i32): boolean {
+function is_nodev(major: i32, minor: i32): bool {
   let ma = major as i64 & 4294967295;
   let mi = minor as i64 & 4294967295;
   if (target_os() == "darwin") {

@@ -1,7 +1,7 @@
 import "std/string";
 import "./lib/gnu";
 
-function darwin(): boolean {
+function darwin(): bool {
   return target_os() == "darwin";
 }
 
@@ -81,11 +81,11 @@ struct Mode {
   word: i32,
   bits: i64,
   mask: i64,
-  grp: boolean,
-  rev: boolean,
+  grp: bool,
+  rev: bool,
   sane: i32,
-  show: boolean,
-  setattr: boolean,
+  show: bool,
+  setattr: bool,
 }
 
 function bool_mode(name: string, word: i32, bits: i64, sane: i32): Mode {
@@ -334,7 +334,7 @@ function modes(): Mode[] {
   return m;
 }
 
-struct Cchar { name: string, idx: i32, dflt: i32, show: boolean }
+struct Cchar { name: string, idx: i32, dflt: i32, show: bool }
 
 function cchars(): Cchar[] {
   if (darwin()) {
@@ -482,7 +482,7 @@ function fmt_cc(v: i32): string {
   return pre + one_char(c);
 }
 
-function speed_text(t: i64[], fancy: boolean): string {
+function speed_text(t: i64[], fancy: bool): string {
   if (!darwin()) {
     if (fancy) {
       return "speed " + speed_name(t[w_cflag()]) + " baud;";
@@ -677,7 +677,7 @@ function print_diff(t: i64[]): string {
   return wrap_done(w);
 }
 
-function find_mode(name: string): (Mode, boolean) {
+function find_mode(name: string): (Mode, bool) {
   let ms = modes();
   let i = 0;
   while (i < ms.len()) {
@@ -689,7 +689,7 @@ function find_mode(name: string): (Mode, boolean) {
   return (Mode { name: "", word: 0, bits: 0 as i64, mask: 0 as i64, grp: false, rev: false, sane: 0, show: false, setattr: true }, false);
 }
 
-function find_cchar(name: string): (Cchar, boolean) {
+function find_cchar(name: string): (Cchar, bool) {
   let cs = cchars();
   let i = 0;
   while (i < cs.len()) {
@@ -701,7 +701,7 @@ function find_cchar(name: string): (Cchar, boolean) {
   return (Cchar { name: "", idx: 0, dflt: 0, show: false }, false);
 }
 
-function value_to_baud(v: u64): (i64, boolean) {
+function value_to_baud(v: u64): (i64, bool) {
   if (darwin()) {
     return (v as i64, v != u64_max());
   }
@@ -723,7 +723,7 @@ function inc_u64(v: u64): u64 {
   return v + 1 as u64;
 }
 
-function find_speed(arg: string): (i64, boolean) {
+function find_speed(arg: string): (i64, bool) {
   let n = arg.len();
   let i = 0;
   while (i < n && is_space(arg[i] as i32)) {
@@ -732,7 +732,7 @@ function find_speed(arg: string): (i64, boolean) {
   if (i < n && arg[i] as i32 == 45) {
     return (0 as i64, false);
   }
-  let r: (u64, i32, boolean) = strtoul10(arg, i);
+  let r: (u64, i32, bool) = strtoul10(arg, i);
   let v = r.0;
   let p = r.1;
   let c = at_byte(arg, p);
@@ -776,7 +776,7 @@ function find_speed(arg: string): (i64, boolean) {
   return value_to_baud(v);
 }
 
-function is_space(c: i32): boolean {
+function is_space(c: i32): bool {
   return c == 32 || c >= 9 && c <= 13;
 }
 
@@ -787,7 +787,7 @@ function at_byte(s: string, i: i32): i32 {
   return s[i] as i32;
 }
 
-function strtoul10(s: string, i: i32): (u64, i32, boolean) {
+function strtoul10(s: string, i: i32): (u64, i32, bool) {
   let p = i;
   if (at_byte(s, p) == 43) {
     p += 1;
@@ -814,7 +814,7 @@ function strtoul10(s: string, i: i32): (u64, i32, boolean) {
   return (v, p, true);
 }
 
-function takes_value(name: string): boolean {
+function takes_value(name: string): bool {
   if (name == "rows" || name == "cols" || name == "columns") {
     return true;
   }
@@ -824,7 +824,7 @@ function takes_value(name: string): boolean {
   if (name == "min" || name == "time" || name == "ispeed" || name == "ospeed") {
     return true;
   }
-  let r: (Cchar, boolean) = find_cchar(name);
+  let r: (Cchar, bool) = find_cchar(name);
   return r.1;
 }
 
@@ -835,7 +835,7 @@ function raw_tokens(): string {
   return "-opost -isig -icanon -xcase min 1 time 0";
 }
 
-function combo_tokens(name: string): (string, boolean) {
+function combo_tokens(name: string): (string, bool) {
   let cooked = "brkint ignpar istrip icrnl ixon opost isig icanon";
   if (name == "raw" || name == "-cooked") {
     return (raw_tokens(), true);
@@ -906,11 +906,11 @@ function combo_tokens(name: string): (string, boolean) {
   return ("", false);
 }
 
-function looks_like_saved(tok: string): boolean {
+function looks_like_saved(tok: string): bool {
   return tok.contains(":");
 }
 
-function parse_hex(s: string): (i64, boolean) {
+function parse_hex(s: string): (i64, bool) {
   if (s.len() == 0) {
     return (0 as i64, false);
   }
@@ -944,7 +944,7 @@ function parse_hex(s: string): (i64, boolean) {
   return (v, true);
 }
 
-function parse_saved(tok: string): (i64[], boolean) {
+function parse_saved(tok: string): (i64[], bool) {
   let parts = tok.split(":");
   if (parts.len() != 4 + n_cc_printed()) {
     return ([], false);
@@ -952,7 +952,7 @@ function parse_saved(tok: string): (i64[], boolean) {
   let out: i64[] = [];
   let i = 0;
   while (i < parts.len()) {
-    let r: (i64, boolean) = parse_hex(parts[i]);
+    let r: (i64, bool) = parse_hex(parts[i]);
     if (!r.1) {
       return ([], false);
     }
@@ -962,7 +962,7 @@ function parse_saved(tok: string): (i64[], boolean) {
   return (out, true);
 }
 
-struct Scan { verbose: boolean, save: boolean, device: string, has_device: boolean, modes: string[] }
+struct Scan { verbose: bool, save: bool, device: string, has_device: bool, modes: string[] }
 
 function long_names(): string[] {
   return ["all", "save", "file", "help", "version"];
@@ -994,7 +994,7 @@ function scan_device(s: Scan, path: string): Scan {
   return Scan { ...s, device: path, has_device: true };
 }
 
-function scan_long(s: Scan, a: string, argv: string[], i: i32): (Scan, i32, boolean) {
+function scan_long(s: Scan, a: string, argv: string[], i: i32): (Scan, i32, bool) {
   let body = slice_unchecked(a, 2, a.len()) + "";
   let name = body;
   let value = "";
@@ -1035,7 +1035,7 @@ function scan_long(s: Scan, a: string, argv: string[], i: i32): (Scan, i32, bool
   return (s, i, false);
 }
 
-function scan_short(s: Scan, a: string, argv: string[], i: i32): (Scan, i32, boolean) {
+function scan_short(s: Scan, a: string, argv: string[], i: i32): (Scan, i32, bool) {
   let st = s;
   let j = 1;
   while (j < a.len()) {
@@ -1074,14 +1074,14 @@ function scan(argv: string[]): Scan {
       continue;
     }
     if (a.len() > 2 && a.starts_with("--")) {
-      let rl: (Scan, i32, boolean) = scan_long(s, a, argv, i);
+      let rl: (Scan, i32, bool) = scan_long(s, a, argv, i);
       s = rl.0;
       if (rl.2) {
         i = rl.1;
         continue;
       }
     } else if (a.len() > 1 && a[0] as i32 == 45) {
-      let rs: (Scan, i32, boolean) = scan_short(s, a, argv, i);
+      let rs: (Scan, i32, bool) = scan_short(s, a, argv, i);
       s = rs.0;
       if (rs.2) {
         i = rs.1;
@@ -1336,7 +1336,7 @@ function u64_max(): u64 {
   return 18446744073709551615 as u64;
 }
 
-function parse_u64(s: string): (u64, boolean, boolean) {
+function parse_u64(s: string): (u64, bool, bool) {
   if (s.len() == 0) {
     return (0 as u64, false, false);
   }
@@ -1384,7 +1384,7 @@ function parse_u64(s: string): (u64, boolean, boolean) {
 }
 
 function need_limited(s: string, limit: u64): u64 {
-  let r: (u64, boolean, boolean) = parse_u64(s);
+  let r: (u64, bool, bool) = parse_u64(s);
   if (!r.1) {
     gnu.error("invalid integer argument: " + gnu.quote(s));
     exit(1);
@@ -1426,12 +1426,12 @@ function parse_cchar(s: string): i64 {
 
 struct Set {
   t: i64[],
-  set_attr: boolean,
+  set_attr: bool,
   act: i32,
   isp: string,
   osp: string,
-  has_isp: boolean,
-  has_osp: boolean,
+  has_isp: bool,
+  has_osp: bool,
 }
 
 function set_new(t: i64[]): Set {
@@ -1442,7 +1442,7 @@ function set_word(st: Set, word: i32, v: i64): Set {
   return Set { ...st, t: st.t.with(word, v), set_attr: true };
 }
 
-function apply_mode(st: Set, m: Mode, neg: boolean): Set {
+function apply_mode(st: Set, m: Mode, neg: bool): Set {
   let cur = st.t[m.word];
   if (neg) {
     return set_word(st, m.word, cur & inv(m.bits));
@@ -1511,7 +1511,7 @@ function apply_saved(st: Set, f: i64[]): Set {
   return s;
 }
 
-function words_equal(a: i64[], b: i64[]): boolean {
+function words_equal(a: i64[], b: i64[]): bool {
   if (a.len() != b.len()) {
     return false;
   }
@@ -1526,7 +1526,7 @@ function words_equal(a: i64[], b: i64[]): boolean {
 }
 
 function speed_value(tok: string, value: string): i64 {
-  let r: (i64, boolean) = find_speed(value);
+  let r: (i64, bool) = find_speed(value);
   if (!r.1) {
     gnu.die_usage("invalid " + tok + " " + gnu.quote(value), 1);
   }
@@ -1560,9 +1560,9 @@ function check_value(tok: string, value: string): void {
   parse_cchar(value);
 }
 
-function known_mode(tok: string): boolean {
+function known_mode(tok: string): bool {
   if (looks_like_saved(tok)) {
-    let sv: (i64[], boolean) = parse_saved(tok);
+    let sv: (i64[], bool) = parse_saved(tok);
     return sv.1;
   }
   if (tok == "size" || tok == "speed" || tok == "drain" || tok == "-drain") {
@@ -1571,13 +1571,13 @@ function known_mode(tok: string): boolean {
   if (tok == "sane" || tok == "ek") {
     return true;
   }
-  let cb: (string, boolean) = combo_tokens(tok);
+  let cb: (string, bool) = combo_tokens(tok);
   if (cb.1) {
     return true;
   }
   let neg = tok.len() > 1 && tok[0] as i32 == 45;
   if (!neg) {
-    let sp: (i64, boolean) = find_speed(tok);
+    let sp: (i64, bool) = find_speed(tok);
     if (sp.1) {
       return true;
     }
@@ -1589,7 +1589,7 @@ function known_mode(tok: string): boolean {
   if (neg) {
     base = slice_unchecked(tok, 1, tok.len()) + "";
   }
-  let m: (Mode, boolean) = find_mode(base);
+  let m: (Mode, bool) = find_mode(base);
   if (!m.1) {
     return false;
   }
@@ -1618,7 +1618,7 @@ function validate(toks: string[]): void {
   }
 }
 
-function any_setting(toks: string[]): boolean {
+function any_setting(toks: string[]): bool {
   let i = 0;
   while (i < toks.len()) {
     if (toks[i] != "drain" && toks[i] != "-drain") {
@@ -1679,7 +1679,7 @@ function apply_size(r: Reader, dev: string, tok: string, value: string): void {
 
 function apply_token(st: Set, r: Reader, dev: string, tok: string, value: string): Set {
   if (looks_like_saved(tok)) {
-    let sv: (i64[], boolean) = parse_saved(tok);
+    let sv: (i64[], bool) = parse_saved(tok);
     return apply_saved(st, sv.0);
   }
   if (tok == "drain") {
@@ -1712,7 +1712,7 @@ function apply_token(st: Set, r: Reader, dev: string, tok: string, value: string
   if (tok == "raw" || tok == "-cooked") {
     return apply_list(set_word(st, w_iflag(), 0 as i64), r, dev, raw_tokens().split(" "));
   }
-  let cb: (string, boolean) = combo_tokens(tok);
+  let cb: (string, bool) = combo_tokens(tok);
   if (cb.1) {
     return apply_list(st, r, dev, cb.0.split(" "));
   }
@@ -1746,11 +1746,11 @@ function apply_token(st: Set, r: Reader, dev: string, tok: string, value: string
     }
     return Set { ...apply_speed(st, ob), osp: value, has_osp: true };
   }
-  let cc: (Cchar, boolean) = find_cchar(tok);
+  let cc: (Cchar, bool) = find_cchar(tok);
   if (cc.1) {
     return apply_cc(st, cc.0.idx, parse_cchar(value));
   }
-  let sp: (i64, boolean) = find_speed(tok);
+  let sp: (i64, bool) = find_speed(tok);
   if (sp.1 && darwin()) {
     return set_word(set_word(st, w_ispeed(), sp.0), w_ospeed(), sp.0);
   }
@@ -1762,7 +1762,7 @@ function apply_token(st: Set, r: Reader, dev: string, tok: string, value: string
   if (neg) {
     base = slice_unchecked(tok, 1, tok.len()) + "";
   }
-  let m: (Mode, boolean) = find_mode(base);
+  let m: (Mode, bool) = find_mode(base);
   if (!m.0.setattr) {
     apply_extproc(r, dev, !neg);
     return st;
@@ -1770,7 +1770,7 @@ function apply_token(st: Set, r: Reader, dev: string, tok: string, value: string
   return apply_mode(st, m.0, neg);
 }
 
-function apply_extproc(r: Reader, dev: string, on: boolean): void {
+function apply_extproc(r: Reader, dev: string, on: bool): void {
   match (r.set_extproc(on)) {
     Err(e) => {
       gnu.error(gnu.quotef(dev) + ": error setting " + gnu.quote("extproc") + ": " + gnu.io_error_text(e));
@@ -1780,15 +1780,15 @@ function apply_extproc(r: Reader, dev: string, on: boolean): void {
   }
 }
 
-function input_speed_zero(st: Set): boolean {
+function input_speed_zero(st: Set): bool {
   if (!st.has_isp) {
     return false;
   }
-  let b: (i64, boolean) = find_speed(st.isp);
+  let b: (i64, bool) = find_speed(st.isp);
   return b.0 == 0 as i64;
 }
 
-function glibc_refused(st: Set, before: i64[], now: i64[]): boolean {
+function glibc_refused(st: Set, before: i64[], now: i64[]): bool {
   if (input_speed_zero(st)) {
     return false;
   }
@@ -1816,8 +1816,8 @@ function check_speeds(st: Set): void {
   if (!st.has_isp || !st.has_osp) {
     return;
   }
-  let ib: (i64, boolean) = find_speed(st.isp);
-  let ob: (i64, boolean) = find_speed(st.osp);
+  let ib: (i64, bool) = find_speed(st.isp);
+  let ob: (i64, bool) = find_speed(st.osp);
   if (ib.0 == ob.0) {
     return;
   }
@@ -1825,7 +1825,7 @@ function check_speeds(st: Set): void {
   exit(1);
 }
 
-function darwin_matches(want: i64[], got: i64[]): boolean {
+function darwin_matches(want: i64[], got: i64[]): bool {
   let i = 0;
   while (i < w_ispeed()) {
     if (want[i] != got[i]) {
@@ -1855,7 +1855,7 @@ function char_bits(want: i64[]): u64 {
   return bits;
 }
 
-function speed_near(want: i64[], asked: i64, got: i64): boolean {
+function speed_near(want: i64[], asked: i64, got: i64): bool {
   if (asked == got) {
     return true;
   }

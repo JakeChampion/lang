@@ -33,7 +33,7 @@ function emit(path: string): i32 {
     coefficients = coefficients.append(signed(input, 36 + index * 4));
   }
   let polls = cell_new(0);
-  let result = matrix_solve.solve(coefficients[:], matrix_eval.XYZ { x: f64_from_bits(bits(input, 12)), y: f64_from_bits(bits(input, 20)), z: f64_from_bits(bits(input, 28)) }, (): boolean => {
+  let result = matrix_solve.solve(coefficients[:], matrix_eval.XYZ { x: f64_from_bits(bits(input, 12)), y: f64_from_bits(bits(input, 20)), z: f64_from_bits(bits(input, 28)) }, (): bool => {
     polls.set(polls.get() + 1);
     return stop != 0 && polls.get() == stop;
   });

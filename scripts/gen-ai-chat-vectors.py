@@ -81,7 +81,7 @@ def qwen(path):
     for name, description, parameters in QWEN_TOOLS:
         print(f'    Function {{ name: "{hexed(name)}", description: "{hexed(description)}", parameters: "{hexed(json.dumps(parameters, ensure_ascii=False))}" }},')
     print("  ];\n}\n")
-    print("// One conversation for a model that can call the first `tools` functions.\n// `roles` has \"system\", \"user\", \"assistant\" or \"tool\" for each message.\n// `texts` and `prompt` are UTF-8 in hexadecimal. With `thinks`, the model\n// writes its thoughts before the answer.\npub struct Case { tools: i32, roles: string[], texts: string[], start_answer: boolean, thinks: boolean, prompt: string }\n")
+    print("// One conversation for a model that can call the first `tools` functions.\n// `roles` has \"system\", \"user\", \"assistant\" or \"tool\" for each message.\n// `texts` and `prompt` are UTF-8 in hexadecimal. With `thinks`, the model\n// writes its thoughts before the answer.\npub struct Case { tools: i32, roles: string[], texts: string[], start_answer: bool, thinks: bool, prompt: string }\n")
     print("pub function cases(): Case[] {\n  return [")
     for talk in QWEN_TALKS:
         messages = [{"role": role, "content": text} for role, text in talk]
@@ -121,7 +121,7 @@ def main():
     digest = hashlib.sha256(real.chat_template.encode()).hexdigest()
     print("// The prompts that the transformers library gives for the chat template\n// of SmolLM2-360M-Instruct. scripts/gen-ai-chat-vectors.py makes this\n// file. Do not edit it.\n")
     print(f"// The commit of the checkpoint, and the SHA-256 of its template.\npub const COMMIT: string = \"{COMMIT}\";\n\npub const TEMPLATE_SHA256: string = \"{digest}\";\n")
-    print("// One conversation. `roles` has \"system\", \"user\" or \"assistant\" for each\n// message. `texts` and `prompt` are UTF-8 in hexadecimal. `ids` has the\n// tokens of the prompt with the tokenizer of ai_tokenizer_vectors.fern.\npub struct Case { roles: string[], texts: string[], start_answer: boolean, prompt: string, ids: i32[] }\n")
+    print("// One conversation. `roles` has \"system\", \"user\" or \"assistant\" for each\n// message. `texts` and `prompt` are UTF-8 in hexadecimal. `ids` has the\n// tokens of the prompt with the tokenizer of ai_tokenizer_vectors.fern.\npub struct Case { roles: string[], texts: string[], start_answer: bool, prompt: string, ids: i32[] }\n")
     print("pub function cases(): Case[] {\n  return [")
     for talk, start, text in rows:
         roles = "[" + ", ".join(f'"{role}"' for role, _ in talk) + "]"

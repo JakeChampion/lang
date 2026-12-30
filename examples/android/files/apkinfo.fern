@@ -36,7 +36,7 @@ const MIN_SDK: i64 = 0x0101020ci64;
 const TARGET_SDK: i64 = 0x01010270i64;
 
 // True when the file `name` is an Android app package.
-pub function is_apk(name: string): boolean {
+pub function is_apk(name: string): bool {
   return name.to_lower().ends_with(".apk");
 }
 
@@ -66,7 +66,7 @@ function manifest(src: archive.Source): Result[u8[], string] {
   let Ok(members) = archive.members(src) else {
     return Err(NOT_APK);
   };
-  let Some(member) = members.find((m: archive.Member): boolean => m.name == "AndroidManifest.xml") else {
+  let Some(member) = members.find((m: archive.Member): bool => m.name == "AndroidManifest.xml") else {
     return Err(NOT_APK);
   };
   return archive.bytes(src, member, MOST_MANIFEST).map_err((e: string): string => NOT_APK);

@@ -29,7 +29,7 @@ pub function convert(y: u8, cb: u8, cr: u8): pixels.Pixel {
 }
 
 // Inputs already have equal resolution and explicit Y, Cb, Cr meaning.
-pub function convert_row(y: [u8], cb: [u8], cr: [u8], max_output_bytes: i32, cancelled: () => boolean): Result[u8[], ConvertError] {
+pub function convert_row(y: [u8], cb: [u8], cr: [u8], max_output_bytes: i32, cancelled: () => bool): Result[u8[], ConvertError] {
   if (y.len() <= 0 || y.len() != cb.len() || y.len() != cr.len()) {
     return Err(ConvertError.Shape);
   }

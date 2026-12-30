@@ -30,7 +30,7 @@ function outcome(r: Result[x509.Certificate, verify.VerifyError]): string {
   return "";
 }
 
-function has(r: verify.Roots, common_name: string): boolean {
+function has(r: verify.Roots, common_name: string): bool {
   for c in r.certs {
     if (c.subject.common_name == common_name) {
       return true;

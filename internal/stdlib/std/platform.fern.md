@@ -84,7 +84,7 @@ pub trait Platform {
 
   function (self: Self) deadline(): Option[time.Instant];
 
-  function (self: Self) cancelled(): boolean;
+  function (self: Self) cancelled(): bool;
 
   function (self: Self) trace(): Option[trace.Context];
 }
@@ -142,7 +142,7 @@ pub function traced(req: fetch.Request, span: Option[trace.Context], random: () 
   }
 }
 
-pub function passed(deadline: Option[time.Instant], now: time.Instant): boolean {
+pub function passed(deadline: Option[time.Instant], now: time.Instant): bool {
   match (deadline) {
     Some(at) => {
       return now.cmp(at) >= 0;
@@ -212,7 +212,7 @@ impl Platform for Host {
     return self.deadline;
   }
 
-  function (self: Host) cancelled(): boolean {
+  function (self: Host) cancelled(): bool {
     return async.task_cancelled() || passed(self.deadline, clock.instant());
   }
 

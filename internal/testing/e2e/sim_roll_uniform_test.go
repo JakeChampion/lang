@@ -13,7 +13,7 @@ import "std/string";
 // A three-way tie: three tasks wait for the same virtual instant, so the task
 // that runs first is entirely the seeded draw.
 function arrive(d: sim.Sim, at: time.Instant, first: Cell[i32], me: i32): i32 {
-    let moved: boolean = d.advance_to(at);
+    let moved: bool = d.advance_to(at);
     if (first.get() < 0) {
         first.set(me);
     }

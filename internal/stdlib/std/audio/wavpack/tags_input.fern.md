@@ -15,7 +15,7 @@ enum Stage { Start, Marker, Key, Value, ProbeId3, AfterApe, CheckEof, Complete }
 
 pub opaque struct TagInput { stage: Stage, bytes: i64, items: i32, key_bytes: i32, remaining: i64, header: u8[], max_bytes: i64, max_items: i32 }
 
-pub struct Progress { state: TagInput, buffer: source.Buffer, done: boolean }
+pub struct Progress { state: TagInput, buffer: source.Buffer, done: bool }
 
 function error(value: pcm.AudioError): source.ReadError {
   return source.ReadAudio(value);
@@ -39,7 +39,7 @@ function consume(own state: TagInput, own buffer: source.Buffer, count: i32): Re
   return pending(TagInput { ...state, bytes: state.bytes + count as i64 }, buffer.advance(count)?);
 }
 
-function required(own buffer: source.Buffer, count: i32, read: (i32) => Result[u8[], IoError]): Result[(source.Buffer, boolean), source.ReadError] {
+function required(own buffer: source.Buffer, count: i32, read: (i32) => Result[u8[], IoError]): Result[(source.Buffer, bool), source.ReadError] {
   let (next, ready) = buffer.ensure(count, read)?;
   if (!ready && next.eof) {
     return Err(error(pcm.Truncated));

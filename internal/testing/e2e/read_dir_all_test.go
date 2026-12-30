@@ -9,7 +9,7 @@ import (
 )
 
 func readDirAllSource(dots bool) string {
-	const src = `function has(names: string[], want: string): boolean {
+	const src = `function has(names: string[], want: string): bool {
     let i: i32 = 0;
     while (i < names.len()) {
         if (names[i] == want) { return true; }

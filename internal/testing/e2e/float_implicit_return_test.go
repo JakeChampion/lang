@@ -10,7 +10,7 @@ function unwrap64(o: Option[f64]): f64 {
 
 // An if/else with returns in both arms and nothing after it -- same
 // fall-off-the-end shape without a match.
-function pick64(flag: boolean, a: f64, b: f64): f64 {
+function pick64(flag: bool, a: f64, b: f64): f64 {
     if (flag) { return a; } else { return b; }
 }
 
@@ -18,7 +18,7 @@ function pick64(flag: boolean, a: f64, b: f64): f64 {
 // routed through Option[f32]: that shape has a separate, pre-existing wasm
 // gap (an f32 enum payload reads back through an i32 slot -- "expected i32,
 // found f32"), which would mask this case rather than cover it.
-function pick32(flag: boolean, a: f32, b: f32): f32 {
+function pick32(flag: bool, a: f32, b: f32): f32 {
     if (flag) { return a; } else { return b; }
 }
 
@@ -27,13 +27,13 @@ function mk64(xs: f64[]): Option[f64] {
     return Some(xs[0]);
 }
 
-function near64(a: f64, b: f64): boolean {
+function near64(a: f64, b: f64): bool {
     let d: f64 = a - b;
     if (d < 0.0) { d = 0.0 - d; }
     return d < 0.0001;
 }
 
-function near32(a: f32, b: f32): boolean {
+function near32(a: f32, b: f32): bool {
     let d: f64 = (a as f64) - (b as f64);
     if (d < 0.0) { d = 0.0 - d; }
     return d < 0.001;

@@ -641,7 +641,7 @@ function bits(s: string, i: i32): i32 {
 }
 
 // Are the bytes of `s` at `i` the bytes of `word`?
-function starts(s: string, i: i32, word: string): boolean {
+function starts(s: string, i: i32, word: string): bool {
   let end = i + word.len();
   return end <= s.len() && slice_unchecked(s, i, end) == word;
 }
@@ -667,7 +667,7 @@ function digits(s: string, i: i32): i32 {
 
 // Is the name `s[from:to]` the word `word`, without the case of the ASCII
 // letters? `word` is in lower case.
-function word_is(s: string, from: i32, to: i32, word: string): boolean {
+function word_is(s: string, from: i32, to: i32, word: string): bool {
   if (to - from != word.len()) {
     let escaped = to - from > word.len() && slash_at(s, from, to) < to;
     return escaped && unescaped(s, from, to, true).to_ascii_lower() == word;
@@ -785,7 +785,7 @@ function escape_end(s: string, i: i32): i32 {
 
 // Is the byte at `i` a backslash that starts an escape?
 @inline
-function escapes(s: string, i: i32): boolean {
+function escapes(s: string, i: i32): bool {
   return byte(s, i) == 92 && (bits(s, i + 1) & LINE) == 0;
 }
 
@@ -803,7 +803,7 @@ function name_end(s: string, i: i32): i32 {
 }
 
 // Do the bytes at `i` start an identifier?
-function starts_ident(s: string, i: i32): boolean {
+function starts_ident(s: string, i: i32): bool {
   if ((bits(s, i) & START) != 0) {
     return true;
   }
@@ -814,7 +814,7 @@ function starts_ident(s: string, i: i32): boolean {
 }
 
 // Do the bytes at `i` start a number?
-function starts_number(s: string, i: i32): boolean {
+function starts_number(s: string, i: i32): bool {
   let b = byte(s, i);
   let at = if (b == 43 || b == 45) { i + 1 } else { i };
   if ((bits(s, at) & DIGIT) != 0) {
@@ -825,7 +825,7 @@ function starts_number(s: string, i: i32): boolean {
 
 // Do the bytes at `i` start the exponent of a number?
 @inline
-function exponent_at(s: string, i: i32): boolean {
+function exponent_at(s: string, i: i32): bool {
   if ((byte(s, i) | 32) != 101) {
     return false;
   }
@@ -926,7 +926,7 @@ function url_token(s: string, i: i32): u64 {
 }
 
 // Is the name `s[i:end]` the name `url`?
-function is_url(s: string, i: i32, end: i32): boolean {
+function is_url(s: string, i: i32, end: i32): bool {
   return end - i == 3 && (s[i] as i32 | 32) == 117 && (s[i + 1] as i32 | 32) == 114 && (s[i + 2] as i32 | 32) == 108;
 }
 
@@ -1185,7 +1185,7 @@ function hex_character(s: string, i: i32): i32 {
 // and give the position after the escape. `to` is the end of the text. In
 // a name, an escape at the end of the text is U+FFFD. In a string, it is
 // nothing, and so is an escape of a line end.
-function push_escape(s: string, i: i32, to: i32, h: usize, name: boolean): i32 {
+function push_escape(s: string, i: i32, to: i32, h: usize, name: bool): i32 {
   if (i >= to) {
     if (name) {
       push_character(h, 0xFFFD);
@@ -1214,7 +1214,7 @@ function slash_at(s: string, from: i32, to: i32): i32 {
 
 // The text of `s[from:to]` without its escapes. `name` is true for a
 // name and false for the text of a string.
-function unescaped(s: string, from: i32, to: i32, name: boolean): string {
+function unescaped(s: string, from: i32, to: i32, name: bool): string {
   if (slash_at(s, from, to) == to) {
     return slice_unchecked(s, from, to).to_owned();
   }
@@ -1295,8 +1295,8 @@ struct P {
   types: i32,
   pieces: i32,
   pseudo: i32,
-  bad: boolean,
-  inner: boolean,
+  bad: bool,
+  inner: bool,
 }
 
 // The state of a parse that starts at `at`.
@@ -1337,7 +1337,7 @@ function part(own p: P, kind: i32, flags: i32, a: i32, b: i32, c: i32): P {
 
 // Add a part whose name is `s[from:to]`. `name` is false for the text
 // of a string. The part has the range of a name with no escape.
-function named_part(s: string, own p: P, kind: i32, flags: i32, from: i32, to: i32, c: i32, name: boolean): P {
+function named_part(s: string, own p: P, kind: i32, flags: i32, from: i32, to: i32, c: i32, name: bool): P {
   if (__scan_set(s, from, NAME_STOP) >= to || slash_at(s, from, to) == to) {
     return part(p, kind, flags, from, to, c);
   }
@@ -1534,7 +1534,7 @@ function word_index(s: string, from: i32, to: i32, words: string[]): i32 {
 }
 
 // The numbers of `an+b`.
-struct Nth { ok: boolean, a: i32, b: i32 }
+struct Nth { ok: bool, a: i32, b: i32 }
 
 // The number of the digits `s[from:to]`: 1 for no digits, and 2 to the
 // power 30 at the most.
@@ -1826,7 +1826,7 @@ A declaration is a name, a colon and a value. The value ends at `;` or at the en
 // token that is not white space, the position of the last `!` or -1, the
 // end of the last token before it, the count of the tokens after it, and
 // if the value has a token that is not correct.
-struct V { at: i32, last: i32, bang: i32, before: i32, since: i32, bad: boolean }
+struct V { at: i32, last: i32, bang: i32, before: i32, since: i32, bad: bool }
 
 // The state after the token `t` at `v.at`.
 function value_token(s: string, v: V, t: u64): V {
@@ -1856,7 +1856,7 @@ function value_scan(s: string, i: i32, stops: i32): V {
 }
 
 // Does the value end with `!important`?
-function is_important(s: string, v: V): boolean {
+function is_important(s: string, v: V): bool {
   if (v.bang < 0 || v.since != 1) {
     return false;
   }
@@ -1935,7 +1935,7 @@ function rule(own p: P, kind: i32, prelude: u64, body: u64, tail: u64): P {
 // The position after the qualified rule at `from` that is not correct:
 // the end of its block, or the `}` that ends the group that the rule is
 // in when `nested` is true.
-function rule_end(s: string, from: i32, nested: boolean): i32 {
+function rule_end(s: string, from: i32, nested: bool): i32 {
   let brace = stop_at(s, from, if (nested) { AT_CURLY | AT_CLOSE } else { AT_CURLY });
   return if (byte(s, brace) == 123) { block_end(s, brace + 1, T_CLOSE_CURLY) } else { brace };
 }
@@ -2087,7 +2087,7 @@ pub enum RuleKind {
 // A declaration: the name of the property in lower case, the text of the
 // value, and true for a value with `!important`. The name of a custom
 // property keeps its case.
-pub struct Declaration { name: string, value: string, important: boolean }
+pub struct Declaration { name: string, value: string, important: bool }
 
 // The style sheet of the text `text`.
 pub function parse(text: string): Stylesheet {
@@ -2181,7 +2181,7 @@ pub function (s: Stylesheet) kind(r: i32): RuleKind {
 }
 
 // Is the rule `r` an at-rule?
-function (s: Stylesheet) is_at(r: i32): boolean {
+function (s: Stylesheet) is_at(r: i32): bool {
   return low(s.rule_word(r, 0)) != R_STYLE;
 }
 
@@ -2281,7 +2281,7 @@ A match looks at the element, at its attributes, at the elements before it, and 
 // element of the path, `olds` has the element children of its parent
 // from the first one to the element, and `starts` has the start of that
 // list. A different tree has two empty lists.
-struct Tree { d: xml.Document, path: i32[], known: boolean, locals: string[], ids: string[], classes: string[], above: u64, olds: i32[], starts: i32[] }
+struct Tree { d: xml.Document, path: i32[], known: bool, locals: string[], ids: string[], classes: string[], above: u64, olds: i32[], starts: i32[] }
 
 // The tree of the last element of `path`, without the keys.
 function tree(d: xml.Document, path: i32[]): Tree {
@@ -2326,7 +2326,7 @@ function keyed_tree(d: xml.Document, path: i32[]): Tree {
 }
 
 // Does the tree have the keys of the element `node` at the depth `depth`?
-function (t: Tree) knows(depth: i32, node: i32): boolean {
+function (t: Tree) knows(depth: i32, node: i32): bool {
   return t.known && node == t.path[depth];
 }
 
@@ -2345,7 +2345,7 @@ function word_end(value: string, i: i32): i32 {
 }
 
 // Is `word` one of the words of `value`, which white space separates?
-function has_word(value: string, word: string): boolean {
+function has_word(value: string, word: string): bool {
   let at = 0;
   while (at < value.len()) {
     let from = spaces(value, at);
@@ -2358,13 +2358,13 @@ function has_word(value: string, word: string): boolean {
 }
 
 // Does `v` start with `w` and then `-`, or is it `w`?
-function dashed(v: string, w: string): boolean {
+function dashed(v: string, w: string): bool {
   return v == w || v.len() > w.len() && starts(v, 0, w) && v[w.len()] == 45u8;
 }
 
 // Does the value `v` of an attribute have the text `w` in the way of the
 // operator `op`?
-function compares(op: i32, v: string, w: string): boolean {
+function compares(op: i32, v: string, w: string): bool {
   if (op == A_EQUAL) {
     return v == w;
   }
@@ -2381,12 +2381,12 @@ function compares(op: i32, v: string, w: string): boolean {
 }
 
 // Do the elements `a` and `b` have the same name?
-function same_name(d: xml.Document, a: i32, b: i32): boolean {
+function same_name(d: xml.Document, a: i32, b: i32): bool {
   return d.local(a) == d.local(b) && d.namespace(a) == d.namespace(b);
 }
 
 // Does the child `child` count for the place of `node`?
-function counts(d: xml.Document, child: i32, node: i32, typed: boolean): boolean {
+function counts(d: xml.Document, child: i32, node: i32, typed: bool): bool {
   if (child == node || !d.is_element(child)) {
     return child == node;
   }
@@ -2397,7 +2397,7 @@ function counts(d: xml.Document, child: i32, node: i32, typed: boolean): boolean
 // from 1. With `typed`, only the children with the name of `node` count.
 // With `last`, the count starts at the last child. 0 when `node` is not a
 // child of `parent`.
-function ordinal(d: xml.Document, parent: i32, node: i32, typed: boolean, last: boolean): i32 {
+function ordinal(d: xml.Document, parent: i32, node: i32, typed: bool, last: bool): i32 {
   let count = 0;
   let place = 0;
   let at = d.first(parent);
@@ -2437,7 +2437,7 @@ function elements_before(d: xml.Document, parent: i32, node: i32): i32[] {
 
 // The count of the element children of `parent` after `node`. With
 // `typed`, only the children with the name of `node` count.
-function later(d: xml.Document, parent: i32, node: i32, typed: boolean): i32 {
+function later(d: xml.Document, parent: i32, node: i32, typed: bool): i32 {
   let count = 0;
   let at = d.next(parent, node);
   while (true) {
@@ -2453,7 +2453,7 @@ function later(d: xml.Document, parent: i32, node: i32, typed: boolean): i32 {
 
 // Does the tree have the element children of the parent of `node` that
 // are before `node`, which is at the depth `depth`?
-function (t: Tree) tracks(depth: i32, node: i32): boolean {
+function (t: Tree) tracks(depth: i32, node: i32): bool {
   return depth < t.starts.len() && node == t.path[depth];
 }
 
@@ -2465,7 +2465,7 @@ function (t: Tree) level_end(depth: i32): i32 {
 
 // The place of the element `node` at the depth `depth` in the element
 // children of its parent, as `ordinal` gives it.
-function place_of(t: Tree, depth: i32, node: i32, typed: boolean, last: boolean): i32 {
+function place_of(t: Tree, depth: i32, node: i32, typed: bool, last: bool): i32 {
   if (!t.tracks(depth, node)) {
     return ordinal(t.d, parent_of(t, depth), node, typed, last);
   }
@@ -2487,7 +2487,7 @@ function place_of(t: Tree, depth: i32, node: i32, typed: boolean, last: boolean)
 }
 
 // Does the element `node` have no element and no text in it?
-function is_empty(d: xml.Document, node: i32): boolean {
+function is_empty(d: xml.Document, node: i32): bool {
   let at = d.first(node);
   while (true) {
     let Some(child) = at else {
@@ -2501,7 +2501,7 @@ function is_empty(d: xml.Document, node: i32): boolean {
 }
 
 // Is the node `n` a comment or a processing instruction?
-function is_remark(d: xml.Document, n: i32): boolean {
+function is_remark(d: xml.Document, n: i32): bool {
   match (d.kind(n)) {
     xml.Comment => {
       return true;
@@ -2516,7 +2516,7 @@ function is_remark(d: xml.Document, n: i32): boolean {
 }
 
 // Is the element `node` a link: `a`, `area` or `link` with `href`?
-function is_link(d: xml.Document, node: i32): boolean {
+function is_link(d: xml.Document, node: i32): bool {
   if (!d.has_local(node, "a") && !d.has_local(node, "area") && !d.has_local(node, "link")) {
     return false;
   }
@@ -2538,7 +2538,7 @@ function lang_of(d: xml.Document, node: i32): Option[string] {
 }
 
 // Is `an+b` the number `place` for an `n` that is not negative?
-function nth_holds(a: i32, b: i32, place: i32): boolean {
+function nth_holds(a: i32, b: i32, place: i32): bool {
   let rest = place as i64 - b as i64;
   if (a == 0 || place == 0) {
     return place != 0 && rest == 0i64;
@@ -2572,7 +2572,7 @@ function (s: Stylesheet) word(i: i32): str {
 
 // Does the element `node` have the name and the namespace of the type
 // part at `i`?
-function (s: Stylesheet) typed(i: i32, t: Tree, depth: i32, node: i32): boolean {
+function (s: Stylesheet) typed(i: i32, t: Tree, depth: i32, node: i32): bool {
   let d = t.d;
   let space = high(s.sels[i + 1]);
   let any = (low(s.sels[i]) & 255) == E_SPACE;
@@ -2618,7 +2618,7 @@ function (s: Stylesheet) attributed(i: i32, d: xml.Document, node: i32): i32 {
 }
 
 // Does the element `node` have the ID or the class of the part at `i`?
-function (s: Stylesheet) marked(i: i32, t: Tree, depth: i32, node: i32): boolean {
+function (s: Stylesheet) marked(i: i32, t: Tree, depth: i32, node: i32): bool {
   let by_class = (low(s.sels[i]) & 255) == E_CLASS;
   if (t.knows(depth, node)) {
     return if (by_class) { has_word(t.classes[depth], s.word(i)) } else { t.ids[depth] == s.word(i) };
@@ -2631,7 +2631,7 @@ function (s: Stylesheet) marked(i: i32, t: Tree, depth: i32, node: i32): boolean
 
 // Is the element `node` at the depth `depth` in the state of the
 // pseudo-class `which`?
-function structural(which: i32, t: Tree, depth: i32, node: i32): boolean {
+function structural(which: i32, t: Tree, depth: i32, node: i32): bool {
   if (which >= P_EMPTY) {
     if (which == P_ROOT) {
       return depth == 0;
@@ -2646,7 +2646,7 @@ function structural(which: i32, t: Tree, depth: i32, node: i32): boolean {
 
 // Does the element `node`, or the nearest element above it with a
 // language, have the language of the part at `i`?
-function (s: Stylesheet) speaks(i: i32, t: Tree, depth: i32, node: i32): boolean {
+function (s: Stylesheet) speaks(i: i32, t: Tree, depth: i32, node: i32): bool {
   let want = s.word(i).to_ascii_lower();
   let at = node;
   let k = depth;
@@ -2721,7 +2721,7 @@ function (s: Stylesheet) holds(i: i32, t: Tree, depth: i32, node: i32): i32 {
 // Match the parts from `rest` with an element above the element at the
 // depth `depth`: with its parent for `child`, or with each element above
 // it.
-function (s: Stylesheet) above(rest: i32, end: i32, t: Tree, depth: i32, child: boolean): i32 {
+function (s: Stylesheet) above(rest: i32, end: i32, t: Tree, depth: i32, child: bool): i32 {
   let k = depth - 1;
   while (k >= 0) {
     let r = s.chain(rest, end, t, k, t.path[k]);
@@ -2739,7 +2739,7 @@ function (s: Stylesheet) above(rest: i32, end: i32, t: Tree, depth: i32, child: 
 // Match the parts from `rest` with the elements `from` to `to` of
 // `list`, which are the element children before an element at the depth
 // `depth`, from the last one. With `next`, only the last one can match.
-function (s: Stylesheet) beside(rest: i32, end: i32, t: Tree, depth: i32, next: boolean, list: i32[], from: i32, to: i32): i32 {
+function (s: Stylesheet) beside(rest: i32, end: i32, t: Tree, depth: i32, next: bool, list: i32[], from: i32, to: i32): i32 {
   let k = to - 1;
   while (k >= from) {
     let r = s.chain(rest, end, t, depth, list[k]);
@@ -2782,7 +2782,7 @@ function (s: Stylesheet) chain(at: i32, end: i32, t: Tree, depth: i32, node: i32
 
 // Does the selector `sel` match the last element of `path`? `path` has
 // the elements of the document `d` from its element down to the element.
-pub function (s: Stylesheet) matches(sel: i32, d: xml.Document, path: i32[]): boolean {
+pub function (s: Stylesheet) matches(sel: i32, d: xml.Document, path: i32[]): bool {
   if (sel < 0 || sel >= s.heads.len() || path.len() == 0) {
     return false;
   }
@@ -2961,7 +2961,7 @@ const UNIT_KEYS: u32[] = [0x7078u32, 0x636Du32, 0x6D6Du32, 0x71u32, 0x696Eu32, 0
 
 // Is `b` an ASCII letter?
 @inline
-function is_letter(b: i32): boolean {
+function is_letter(b: i32): bool {
   let c = (b | 32) - 97;
   return c >= 0 && c < 26;
 }
@@ -3144,7 +3144,7 @@ function mirrored(op: i32): i32 {
 }
 
 // Is `a op b` true?
-function ordered(a: f64, op: i32, b: f64): boolean {
+function ordered(a: f64, op: i32, b: f64): bool {
   if (op == O_EQUAL) {
     return a == b;
   }
@@ -3156,7 +3156,7 @@ function ordered(a: f64, op: i32, b: f64): boolean {
 
 // Can a feature of the kind `kind` compare with `q`? A length compares
 // with the number 0, and a ratio compares with a number.
-function comparable(kind: i32, q: Quantity): boolean {
+function comparable(kind: i32, q: Quantity): bool {
   if (q.kind == kind) {
     return true;
   }
@@ -3221,7 +3221,7 @@ function (m: Media) range_after(name: string, s: string, at: i32, to: i32): i32 
 }
 
 // Do the two operators of a range with two values have one direction?
-function one_direction(a: i32, b: i32): boolean {
+function one_direction(a: i32, b: i32): bool {
   return a != O_EQUAL && b != O_EQUAL && a <= O_LESS_EQUAL == b <= O_LESS_EQUAL;
 }
 
@@ -3297,9 +3297,9 @@ pub const NESTING: i32 = 32;
 // What a condition is about: the media of a media query, or the function
 // that tells if the program supports a declaration. `queries` is true for
 // a media query.
-struct Terms { media: Media, can: (string, string) => boolean, queries: boolean }
+struct Terms { media: Media, can: (string, string) => bool, queries: bool }
 
-function truth(b: boolean): i32 {
+function truth(b: bool): i32 {
   return if (b) { V_TRUE } else { V_FALSE };
 }
 
@@ -3312,7 +3312,7 @@ function inverted(v: i32): i32 {
 }
 
 // The value of `a and b`, or of `a or b` when `either` is true.
-function joined(a: i32, b: i32, either: boolean): i32 {
+function joined(a: i32, b: i32, either: bool): i32 {
   if (a == V_INVALID || b == V_INVALID) {
     return V_INVALID;
   }
@@ -3324,13 +3324,13 @@ function joined(a: i32, b: i32, either: boolean): i32 {
 }
 
 // Is the token at `at` the name `word`?
-function names(s: string, at: i32, word: string): boolean {
+function names(s: string, at: i32, word: string): bool {
   let t = token(s, at);
   return low(t) == T_IDENT && word_is(s, at, high(t), word);
 }
 
 // Is `text` one selector that the module can read?
-function selects(text: string): boolean {
+function selects(text: string): bool {
   if (stop_at(text, 0, AT_CURLY) < text.len()) {
     return false;
   }
@@ -3397,7 +3397,7 @@ function (c: Terms) enclosed(s: string, at: i32, to: i32, depth: i32): u64 {
 
 // The value of the parts of `s[:to]` after the part `first`, which `and`
 // or `or` joins to it. `either` is false where `or` is not correct.
-function (c: Terms) rest(s: string, first: u64, to: i32, depth: i32, either: boolean): i32 {
+function (c: Terms) rest(s: string, first: u64, to: i32, depth: i32, either: bool): i32 {
   let v = low(first);
   let at = skip(s, high(first));
   let any = names(s, at, "or");
@@ -3416,7 +3416,7 @@ function (c: Terms) rest(s: string, first: u64, to: i32, depth: i32, either: boo
 }
 
 // The value of the condition `s[from:to]`.
-function (c: Terms) condition(s: string, from: i32, to: i32, depth: i32, either: boolean): i32 {
+function (c: Terms) condition(s: string, from: i32, to: i32, depth: i32, either: bool): i32 {
   let at = skip(s, from);
   if (!names(s, at, "not")) {
     return c.rest(s, c.enclosed(s, at, to, depth), to, depth, either);
@@ -3426,13 +3426,13 @@ function (c: Terms) condition(s: string, from: i32, to: i32, depth: i32, either:
 }
 
 // Is the name `s[from:to]` a word that is not a media type?
-function reserved(s: string, from: i32, to: i32): boolean {
+function reserved(s: string, from: i32, to: i32): bool {
   let word = lowered(s, from, to);
   return ["and", "or", "not", "only", "layer"].index_of(word).is_some();
 }
 
 // Is the media query in `s[:to]` true? Its media type is at `at`.
-function (c: Terms) of_type(s: string, at: i32, to: i32, negate: boolean): boolean {
+function (c: Terms) of_type(s: string, at: i32, to: i32, negate: bool): bool {
   let t = token(s, at);
   if (at >= to || low(t) != T_IDENT || reserved(s, at, high(t))) {
     return false;
@@ -3449,7 +3449,7 @@ function (c: Terms) of_type(s: string, at: i32, to: i32, negate: boolean): boole
 }
 
 // Is the media query `s[from:to]` true?
-function (c: Terms) query(s: string, from: i32, to: i32): boolean {
+function (c: Terms) query(s: string, from: i32, to: i32): bool {
   let at = skip(s, from);
   let t = token(s, at);
   let next = skip(s, high(t));
@@ -3463,7 +3463,7 @@ function (c: Terms) query(s: string, from: i32, to: i32): boolean {
 
 // Is one of the media queries of the list `s[from:to]` true? A list
 // with no query is true.
-function (c: Terms) listed_queries(s: string, from: i32, to: i32): boolean {
+function (c: Terms) listed_queries(s: string, from: i32, to: i32): bool {
   if (skip(s, from) >= to) {
     return true;
   }
@@ -3479,12 +3479,12 @@ function (c: Terms) listed_queries(s: string, from: i32, to: i32): boolean {
 }
 
 // The answer of a program that supports no declaration.
-function supports_nothing(name: string, value: string): boolean {
+function supports_nothing(name: string, value: string): bool {
   return false;
 }
 
 // Is the list of media queries `queries` true for the media `m`?
-pub function media_matches(queries: string, m: Media): boolean {
+pub function media_matches(queries: string, m: Media): bool {
   let c = Terms { media: m, can: supports_nothing, queries: true };
   return c.listed_queries(queries, 0, queries.len());
 }
@@ -3492,7 +3492,7 @@ pub function media_matches(queries: string, m: Media): boolean {
 // Is the condition `condition` of an `@supports` rule true? `can(name,
 // value)` tells if the program supports the declaration with the name
 // `name`, which is in lower case, and the value `value`.
-pub function supports(condition: string, can: (string, string) => boolean): boolean {
+pub function supports(condition: string, can: (string, string) => bool): bool {
   let c = Terms { media: screen(0.0, 0.0), can: can, queries: false };
   return c.condition(condition, 0, condition.len(), 0, true) == V_TRUE;
 }
@@ -3504,7 +3504,7 @@ pub function supports(condition: string, can: (string, string) => boolean): bool
 <<the rules that apply>>=
 // Is the condition of the rule `r` true? The rule is an `@media` rule
 // or an `@supports` rule.
-function (s: Stylesheet) holds_for(r: i32, asks: Terms, tests: Terms): boolean {
+function (s: Stylesheet) holds_for(r: i32, asks: Terms, tests: Terms): bool {
   let w = s.rules[r * RULE + 1];
   if (low(s.rules[r * RULE]) == R_MEDIA) {
     return asks.listed_queries(s.text, low(w), high(w));
@@ -3517,7 +3517,7 @@ function (s: Stylesheet) holds_for(r: i32, asks: Terms, tests: Terms): boolean {
 // of an `@supports` rule applies when the condition of that rule is
 // true. The list does not have the `@media` rules and the `@supports`
 // rules. `can` is the function that `supports` takes.
-pub function (s: Stylesheet) active(m: Media, can: (string, string) => boolean): i32[] {
+pub function (s: Stylesheet) active(m: Media, can: (string, string) => bool): i32[] {
   let asks = Terms { media: m, can: can, queries: true };
   let tests = Terms { media: m, can: can, queries: false };
   let out: i32[] = [];
@@ -3571,7 +3571,7 @@ pub enum Origin {
 
 pub struct Styler {
   media: Media,
-  can: (string, string) => boolean,
+  can: (string, string) => bool,
   sheets: Stylesheet[],
   origins: i32[],
   chain: u64[],
@@ -3600,7 +3600,7 @@ pub function styler(m: Media): Styler {
 
 // A styler with no style sheet for the media `m`. `can` is the function
 // that `supports` takes.
-pub function styler_with(m: Media, can: (string, string) => boolean): Styler {
+pub function styler_with(m: Media, can: (string, string) => bool): Styler {
   return Styler { media: m, can: can, sheets: [], origins: [], chain: [], what: [], whose: [], needs: [], slots: [], spans: [], urgent: [], given: [], words: words(), longs: [], long_spans: [], long_splits: [] };
 }
 
@@ -3774,7 +3774,7 @@ pub function (own st: Styler) add(sheet: Stylesheet, origin: Origin): Styler {
 
 // Does the selector of the entry `e` match the element of `t`, with the
 // pseudo-element `pseudo`?
-function (st: Styler) fits(e: i32, t: Tree, pseudo: i32): boolean {
+function (st: Styler) fits(e: i32, t: Tree, pseudo: i32): bool {
   let who = st.whose[e];
   if (high(who) != pseudo) {
     return false;
@@ -3834,7 +3834,7 @@ function (st: Styler) weight(e: i32): i32 {
 }
 
 // Are the entries `a` and `b` selectors of one rule?
-function (st: Styler) one_rule(a: i32, b: i32): boolean {
+function (st: Styler) one_rule(a: i32, b: i32): bool {
   return high(st.what[a]) == high(st.what[b]);
 }
 
@@ -3872,7 +3872,7 @@ function (st: Styler) ranked(own found: u64[]): u64[] {
 
 // `out` and the declarations `from` to `to` of the tape `decls` that
 // have `!important`, or those that do not have it.
-function gathered(own out: Declaration[], s: string, decls: u64[], from: i32, to: i32, important: boolean): Declaration[] {
+function gathered(own out: Declaration[], s: string, decls: u64[], from: i32, to: i32, important: bool): Declaration[] {
   for k in from..to {
     let w = k * DECLARATION;
     if ((low(decls[w + 2]) & IMPORTANT) != 0 == important) {
@@ -3886,7 +3886,7 @@ function gathered(own out: Declaration[], s: string, decls: u64[], from: i32, to
 // `out` and the declarations of the rules of `keys[from:to]` that have
 // `!important`, or those that do not have it. The declarations of a rule
 // with `!important` are after its other declarations in `given`.
-function (st: Styler) chosen(own out: Declaration[], keys: u64[], from: i32, to: i32, important: boolean): Declaration[] {
+function (st: Styler) chosen(own out: Declaration[], keys: u64[], from: i32, to: i32, important: bool): Declaration[] {
   for k in from..to {
     let rule = high(st.what[entry_of(keys[k])]);
     let span = st.spans[rule];
@@ -4198,7 +4198,7 @@ function rgba(r: u8, g: u8, b: u8, a: u8): i64 {
 // Are the bytes of `s` at `from` the letters of `word`, without the case
 // of the ASCII letters? `word` is in lower case.
 @inline
-function letters_are(s: string, from: i32, word: string): boolean {
+function letters_are(s: string, from: i32, word: string): bool {
   for k in 0..word.len() {
     if ((s[from + k] as i32 | 32) != word[k] as i32) {
       return false;
@@ -4270,10 +4270,10 @@ function hex_color(text: string, from: i32, to: i32): i64 {
 // is a percentage. `commas` is the count of the commas, and `slash` is
 // the count of the numbers before the `/`, or -1. `ok` is false when an
 // argument is not a number.
-struct Arguments { v0: f64, v1: f64, v2: f64, v3: f64, n: i32, percent: i32, commas: i32, slash: i32, ok: boolean }
+struct Arguments { v0: f64, v1: f64, v2: f64, v3: f64, n: i32, percent: i32, commas: i32, slash: i32, ok: bool }
 
 // `a` with one more number.
-function (own a: Arguments) pushed(v: f64, percent: boolean): Arguments {
+function (own a: Arguments) pushed(v: f64, percent: bool): Arguments {
   let bits = if (percent) { a.percent | 1 << a.n } else { a.percent };
   return match (a.n) {
     0 => Arguments { ...a, v0: v, n: 1, percent: bits },
@@ -4336,7 +4336,7 @@ function token_arguments(text: string, from: i32, to: i32): Arguments {
 
 // Does the byte `i` of `s` end an argument: white space, `,` or `/`?
 @inline
-function ends_argument(s: string, i: i32): boolean {
+function ends_argument(s: string, i: i32): bool {
   return (bits(s, i) & SPACE) != 0 || byte(s, i) == 44 || byte(s, i) == 47;
 }
 
@@ -4385,14 +4385,14 @@ function percent_bit(q: Quantity, k: i32): i32 {
 
 // Is each of the four arguments a number or a percentage?
 @inline
-function numbered(a: Quantity, b: Quantity, c: Quantity, d: Quantity): boolean {
+function numbered(a: Quantity, b: Quantity, c: Quantity, d: Quantity): bool {
   return a.kind != Q_NONE && b.kind != Q_NONE && c.kind != Q_NONE && d.kind != Q_NONE;
 }
 
 // Are the three separators white space or a comma, with a `/` only
 // before a fourth number? `more` tells that the fourth number is there.
 @inline
-function separated(s1: u64, s2: u64, s3: u64, more: boolean): boolean {
+function separated(s1: u64, s2: u64, s3: u64, more: bool): bool {
   return low(s1) < 2 && low(s2) < 2 && low(s3) < 3 && (more || low(s3) == 0);
 }
 
@@ -4425,7 +4425,7 @@ function plain_arguments(text: string, from: i32, to: i32): Arguments {
 // Are the arguments three or four numbers, with a comma between each two
 // of them, or with no comma and a `/` before the fourth one?
 @inline
-function (a: Arguments) correct(): boolean {
+function (a: Arguments) correct(): bool {
   if (!a.ok || a.n != 3 && a.n != 4) {
     return false;
   }
@@ -4474,7 +4474,7 @@ function (a: Arguments) byte_of(k: i32): u8 {
 
 // The colour of the arguments of a function, or -1 when the arguments
 // are not correct. `hsl` tells that the function is `hsl()`.
-function (a: Arguments) colour(hsl: boolean): i64 {
+function (a: Arguments) colour(hsl: bool): i64 {
   if (!a.correct()) {
     return -1;
   }
@@ -4555,7 +4555,7 @@ pub struct FontSource { url: string, format: string, local: string }
 // The descriptors of an `@font-face` rule: the family, the lightest and
 // the heaviest weight, and the sources in the order of the rule.
 // `italic` is true for the styles `italic` and `oblique`.
-pub struct FontFace { family: string, lightest: i32, heaviest: i32, italic: boolean, sources: FontSource[] }
+pub struct FontFace { family: string, lightest: i32, heaviest: i32, italic: bool, sources: FontSource[] }
 
 // The family name that all of `value` is: the text of one string, or
 // names with one space between two names. "" for a different value.
@@ -4733,7 +4733,7 @@ const SYSTEM_FONTS: string[] = ["caption", "icon", "menu", "message-box", "small
 
 // Is `part` the word `word`, without the case of the ASCII letters?
 // `word` is in lower case.
-function same_word(part: string, word: string): boolean {
+function same_word(part: string, word: string): bool {
   if (part.len() != word.len()) {
     return false;
   }
@@ -4747,7 +4747,7 @@ function same_word(part: string, word: string): boolean {
 }
 
 // Is `part` a word of `list`, without the case of the ASCII letters?
-function has(list: string[], part: string): boolean {
+function has(list: string[], part: string): bool {
   for word in list {
     if (same_word(part, word)) {
       return true;
@@ -4774,7 +4774,7 @@ function longhands(k: i32): string[] {
 // A declaration for each longhand property of the shorthand `k` of
 // `SHORTHANDS`, with the value of `values` at the same place. The
 // border of one side has three names of `BORDER_NAMES`.
-function declared_each(k: i32, values: string[], important: boolean): Declaration[] {
+function declared_each(k: i32, values: string[], important: bool): Declaration[] {
   let names = longhands(k);
   let from = if (k > 5 && k < 10) { (k - 6) * 3 } else { 0 };
   let count = if (k > 5 && k < 10) { 3 } else { names.len() };
@@ -4787,7 +4787,7 @@ function declared_each(k: i32, values: string[], important: boolean): Declaratio
 
 // Is the length `l` a length or a percentage that is not negative? A
 // number with no unit is a length only when it is 0.
-function (l: Length) sized(percent: boolean): boolean {
+function (l: Length) sized(percent: bool): bool {
   if (l.unit == Unitless) {
     return l.number == 0.0;
   }
@@ -4795,7 +4795,7 @@ function (l: Length) sized(percent: boolean): boolean {
 }
 
 // Is `part` a width of a border?
-function is_line_width(part: string): boolean {
+function is_line_width(part: string): bool {
   let Some(l) = length(part) else {
     return has(LINE_WIDTHS, part);
   };
@@ -4803,13 +4803,13 @@ function is_line_width(part: string): boolean {
 }
 
 // Is `part` a colour, or `currentcolor`?
-function is_color(part: string): boolean {
+function is_color(part: string): bool {
   return same_word(part, "currentcolor") || color(part).is_some();
 }
 
 // Is `part` a value for one side of the shorthand `k` of `SHORTHANDS`,
 // which is less than 5?
-function fits_side(k: i32, part: string): boolean {
+function fits_side(k: i32, part: string): bool {
   if (k >= 2) {
     return if (k == 2) { is_line_width(part) } else if (k == 3) { has(LINE_STYLES, part) } else { is_color(part) };
   }
@@ -4864,7 +4864,7 @@ function border_values(given: string[]): string[] {
 }
 
 // Is `part` a weight of a font: a word, or a number from 1 to 1000?
-function is_weight(part: string): boolean {
+function is_weight(part: string): bool {
   let Some(l) = length(part) else {
     return has(FONT_WEIGHTS, part);
   };
@@ -4890,7 +4890,7 @@ function font_part(part: string): i32 {
 }
 
 // Is `part` a size of a font?
-function is_font_size(part: string): boolean {
+function is_font_size(part: string): bool {
   let Some(l) = length(part) else {
     return has(FONT_SIZES, part);
   };
@@ -4898,7 +4898,7 @@ function is_font_size(part: string): boolean {
 }
 
 // Is `part` a height of a line?
-function is_line_height(part: string): boolean {
+function is_line_height(part: string): bool {
   let Some(l) = length(part) else {
     return same_word(part, "normal");
   };
@@ -5002,7 +5002,7 @@ function background_part(part: string): i32 {
 // Tells if the place `k` of `BACKGROUND_NAMES` takes a second part after
 // a part of the place `last`. Only a repeat and a position have two parts,
 // one after the other. `pair` tells that the place has two parts.
-function second_part(k: i32, last: i32, pair: boolean): boolean {
+function second_part(k: i32, last: i32, pair: bool): bool {
   return k == last && !pair && (k == 2 || k == 4);
 }
 
@@ -5054,7 +5054,7 @@ function expanded(k: i32, value: string, given: string[]): string[] {
 }
 
 // Does `value` have `var(`, without the case of the ASCII letters?
-function has_var(value: string): boolean {
+function has_var(value: string): bool {
   for i in 0..value.len() - 3 {
     if ((value[i] as i32 | 32) == 118 && value[i + 3] as i32 == 40 && letters_are(value, i, "var")) {
       return true;
@@ -5065,7 +5065,7 @@ function has_var(value: string): boolean {
 
 // Does the shorthand `k` of `SHORTHANDS` stay as it is for the value
 // with the parts `given`?
-function stays(k: i32, value: string, given: string[]): boolean {
+function stays(k: i32, value: string, given: string[]): bool {
   if (has_var(value)) {
     return true;
   }
@@ -5130,7 +5130,7 @@ const INHERITED: string[] = [
 
 // Does an element take the property `name` from its parent when it has no
 // declaration for it? `name` is in lower case, as a parse gives it.
-pub function inherits(name: string): boolean {
+pub function inherits(name: string): bool {
   return name.starts_with("--") || INHERITED.index_of(name).is_some();
 }
 
@@ -5339,7 +5339,7 @@ function font_pixels(text: string, parent: f64, root: f64, m: Media): f64 {
 // The CSS pixels of the token `t` at `at` of `value` when it is a length
 // in `em`, `rem`, `ex` or `ch`. With `percent`, a percentage is a part of
 // `em`.
-function token_pixels(value: string, at: i32, t: u64, em: f64, rem: f64, percent: boolean): Option[f64] {
+function token_pixels(value: string, at: i32, t: u64, em: f64, rem: f64, percent: bool): Option[f64] {
   let kind = low(t);
   if (kind != T_DIMENSION && !(percent && kind == T_PERCENT)) {
     return None;
@@ -5360,7 +5360,7 @@ function token_pixels(value: string, at: i32, t: u64, em: f64, rem: f64, percent
 // `value` with each length in `em`, `rem`, `ex` or `ch` in CSS pixels.
 // `em` is the font size of the element and `rem` that of the root
 // element. With `percent`, each percentage is also in CSS pixels.
-function fixed(value: string, em: f64, rem: f64, percent: boolean): string {
+function fixed(value: string, em: f64, rem: f64, percent: bool): string {
   let out = "";
   let from = 0;
   let at = 0;
@@ -5437,7 +5437,7 @@ function (own s: Slate) taken(longs: u64[], from: i32, to: i32, origin: i32): Sl
 
 // `s` with the longhand declarations of the rules of `keys[from:to]` that
 // have `!important`, or those that do not have it.
-function (st: Styler) laid(own s: Slate, keys: u64[], from: i32, to: i32, important: boolean): Slate {
+function (st: Styler) laid(own s: Slate, keys: u64[], from: i32, to: i32, important: bool): Slate {
   for k in from..to {
     let rule = high(st.what[entry_of(keys[k])]);
     let span = st.long_spans[rule];
@@ -5652,7 +5652,7 @@ function (own p: Pass) computed(v: i32, name: i32, em: f64, size: f64): Pass {
 
 // Is the computed value of a value with the marks `mark` different from
 // the value, for the property `name` of the kind `kind`?
-function changes(name: i32, kind: u8, mark: u8): boolean {
+function changes(name: i32, kind: u8, mark: u8): bool {
   if (name == FONT_SIZE) {
     return true;
   }
@@ -5728,7 +5728,7 @@ function (own p: Pass) settled(name: i32, e: Parent): Pass {
 
 // `p` with the values of the element in work for the properties that
 // are inherited, or for those that are not.
-function (own p: Pass) settled_all(inherited: boolean, e: Parent): Pass {
+function (own p: Pass) settled_all(inherited: bool, e: Parent): Pass {
   for k in 0..p.slate.touched.len() {
     let name = p.slate.touched[k];
     if ((p.words.kinds[name] & K_INHERITED) != 0u8 == inherited) {
@@ -5923,7 +5923,7 @@ pub function (s: Styles) size_at(k: i32): f64 {
 
 // The properties of an element, and for each name whether an entry for
 // it was read.
-struct Listing { out: Declaration[], seen: boolean[] }
+struct Listing { out: Declaration[], seen: bool[] }
 
 // `l` with the properties of `s.tape[from:to]` that have a value and
 // whose name `l` did not read.
@@ -5948,7 +5948,7 @@ pub function (s: Styles) properties(node: i32): Declaration[] {
   if (k < 0) {
     return [];
   }
-  let seen: boolean[] = [];
+  let seen: bool[] = [];
   for n in 0..s.words.names.len() {
     seen = seen.append(false);
   }
@@ -5989,7 +5989,7 @@ pub function (s: Styles) pixels(node: i32, name: string, whole: f64): Option[f64
 ```fern
 <<encodings>>=
 // Do the bytes of `b` start with the bytes `word`?
-function leads(b: [u8], word: [u8]): boolean {
+function leads(b: [u8], word: [u8]): bool {
   if (word.len() > b.len()) {
     return false;
   }

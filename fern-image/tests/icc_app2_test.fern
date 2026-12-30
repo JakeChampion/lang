@@ -2,7 +2,7 @@ import "../packages/codecs/jpeg/icc_app2";
 import "../packages/codecs/icc/envelope";
 import "std/test";
 
-function never(): boolean {
+function never(): bool {
   return false;
 }
 
@@ -30,7 +30,7 @@ function payload(sequence: i32, total: i32, data: [u8]): icc_app2.Payload {
   return icc_app2.Payload { bytes: bytes };
 }
 
-function equal(actual: [u8], expected: [u8]): boolean {
+function equal(actual: [u8], expected: [u8]): bool {
   if (actual.len() != expected.len()) {
     return false;
   }
@@ -42,13 +42,13 @@ function equal(actual: [u8], expected: [u8]): boolean {
   return true;
 }
 
-function assembled(input: icc_app2.Payload[], expected: [u8], limits: icc_app2.AssemblyLimits): boolean {
+function assembled(input: icc_app2.Payload[], expected: [u8], limits: icc_app2.AssemblyLimits): bool {
   return match (icc_app2.assemble(input[:], limits, never)) { Ok(Some(bytes)) => equal(bytes[:], expected), _ => false };
 }
 
-function error(input: icc_app2.Payload[], expected: icc_app2.App2Error, limits: icc_app2.AssemblyLimits): boolean {
+function error(input: icc_app2.Payload[], expected: icc_app2.App2Error, limits: icc_app2.AssemblyLimits): bool {
   let polls = cell_new(0);
-  let result = icc_app2.assemble(input[:], limits, (): boolean => {
+  let result = icc_app2.assemble(input[:], limits, (): bool => {
     polls.set(polls.get() + 1);
     return false;
   });
@@ -140,7 +140,7 @@ function cancellation(): test.TestOutcome {
   let absent: icc_app2.Payload[] = [];
   for (input, total) in [(absent, 2), ([payload(1, 1, [])], 3), (parts, 6)] {
     let polls = cell_new(0);
-    let result = icc_app2.assemble(input[:], icc_app2.default_limits(), (): boolean => {
+    let result = icc_app2.assemble(input[:], icc_app2.default_limits(), (): bool => {
       polls.set(polls.get() + 1);
       return false;
     });
@@ -149,7 +149,7 @@ function cancellation(): test.TestOutcome {
     }
     for stop in 1..=total {
       let count = cell_new(0);
-      let result = icc_app2.assemble(input[:], icc_app2.default_limits(), (): boolean => {
+      let result = icc_app2.assemble(input[:], icc_app2.default_limits(), (): bool => {
         count.set(count.get() + 1);
         return count.get() == stop;
       });
@@ -164,7 +164,7 @@ function cancellation(): test.TestOutcome {
 function ownership(): test.TestOutcome {
   let parts = [payload(2, 2, [3 as u8, 4 as u8]), payload(1, 2, [1 as u8, 2 as u8])];
   let shared = cell_new(parts);
-  let output = match (icc_app2.assemble(parts[:], icc_app2.default_limits(), (): boolean => {
+  let output = match (icc_app2.assemble(parts[:], icc_app2.default_limits(), (): bool => {
     let values = shared.get();
     shared.set(values.with(0, icc_app2.Payload { bytes: values[0].bytes.with(12, 1).with(14, 99) }));
     return false;

@@ -11,9 +11,9 @@ import (
 
 var (
 	selfHostReservedStructsRE = regexp.MustCompile(
-		`(?s)function is_reserved_struct_name\(name: string\): boolean \{.*?let reserved: string\[\] = \[(.*?)\]`)
+		`(?s)function is_reserved_struct_name\(name: string\): bool \{.*?let reserved: string\[\] = \[(.*?)\]`)
 	selfHostReservedEnumsRE = regexp.MustCompile(
-		`(?s)function is_reserved_enum_name\(name: string\): boolean \{(.*?)\n\}`)
+		`(?s)function is_reserved_enum_name\(name: string\): bool \{(.*?)\n\}`)
 	fernStringRE              = regexp.MustCompile(`"([A-Za-z_][A-Za-z0-9_]*)"`)
 	selfHostReservedTParamsRE = regexp.MustCompile(
 		`(?s)function reserved_struct_tparams\(name: string\): string\[\] \{(.*?)\n\}`)

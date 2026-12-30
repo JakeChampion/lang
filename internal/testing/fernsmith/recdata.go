@@ -45,12 +45,12 @@ func (g *Generator) declareRecList(b *strings.Builder) {
 	b.WriteString("function rl0_keep(l: RL0, m: i32): RL0 { match (l) { " +
 		"RCons0(h, t) => { if ((h & m) == 0i32) { return rl0_keep(t, m); } return RCons0(h, rl0_keep(t, m)); }, " +
 		"RNil0 => { return RNil0; } } }\n")
-	b.WriteString("function rl0_rev(l: RL0): RL0 { let out: RL0 = RNil0; let c: RL0 = l; let go: boolean = true; " +
+	b.WriteString("function rl0_rev(l: RL0): RL0 { let out: RL0 = RNil0; let c: RL0 = l; let go: bool = true; " +
 		"while (go) { match (c) { RCons0(h, t) => { out = RCons0(h, out); c = t; }, RNil0 => { go = false; } } } return out; }\n")
 	b.WriteString("function rl0_pairs(l: RL0): RL0 { match (l) { " +
 		"RCons0(a, RCons0(b, t)) => { return RCons0((a + b), rl0_pairs(t)); }, " +
 		"RCons0(a, RNil0()) => { return RCons0(a, RNil0); }, RNil0 => { return RNil0; } } }\n")
-	b.WriteString("function rl0_sum(l: RL0): i32 { let s: i32 = 0i32; let c: RL0 = l; let go: boolean = true; " +
+	b.WriteString("function rl0_sum(l: RL0): i32 { let s: i32 = 0i32; let c: RL0 = l; let go: bool = true; " +
 		"while (go) { match (c) { RCons0(h, t) => { s = ((s * 31i32) + h); c = t; }, RNil0 => { go = false; } } } return s; }\n")
 
 	// A long list goes only through the loops, never the recursive rebuilds.

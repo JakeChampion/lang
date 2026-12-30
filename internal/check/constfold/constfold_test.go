@@ -100,10 +100,10 @@ function main(): f32 { return TWO_PI; }`)
 }
 
 func TestFoldBooleanLogic(t *testing.T) {
-	prog := fold(t, `const A: boolean = true;
-const B: boolean = false;
-const C: boolean = A && !B;
-function main(): boolean { return C; }`)
+	prog := fold(t, `const A: bool = true;
+const B: bool = false;
+const C: bool = A && !B;
+function main(): bool { return C; }`)
 	lit, ok := returnLit(t, prog).(*ast.BoolLit)
 	if !ok {
 		t.Fatalf("return value should be BoolLit, got %T", returnLit(t, prog))
@@ -182,19 +182,19 @@ func TestFoldSettlesIntegerLiteralsToFloat(t *testing.T) {
 
 func TestFoldComparesStringsAndChars(t *testing.T) {
 	for src, want := range map[string]bool{
-		`const X: boolean = "a" < "b";`:   true,
-		`const X: boolean = "ab" >= "b";`: false,
-		`const X: boolean = "" <= "a";`:   true,
-		`const X: boolean = 'a' < 'b';`:   true,
-		`const X: boolean = 'z' <= 'b';`:  false,
-		`const X: boolean = 'a' == 'a';`:  true,
-		`const X: boolean = b'a' < b'b';`: true,
-		`const X: boolean = F < 2;`:       true,
-		`const X: boolean = -2 < F;`:      true,
-		`const X: boolean = (F + 1) < 3;`: true,
-		`const X: boolean = 1 / 2 > F;`:   false,
+		`const X: bool = "a" < "b";`:   true,
+		`const X: bool = "ab" >= "b";`: false,
+		`const X: bool = "" <= "a";`:   true,
+		`const X: bool = 'a' < 'b';`:   true,
+		`const X: bool = 'z' <= 'b';`:  false,
+		`const X: bool = 'a' == 'a';`:  true,
+		`const X: bool = b'a' < b'b';`: true,
+		`const X: bool = F < 2;`:       true,
+		`const X: bool = -2 < F;`:      true,
+		`const X: bool = (F + 1) < 3;`: true,
+		`const X: bool = 1 / 2 > F;`:   false,
 	} {
-		prog := fold(t, "const F: f64 = 1.5;\n"+src+"\nfunction main(): boolean { return X; }")
+		prog := fold(t, "const F: f64 = 1.5;\n"+src+"\nfunction main(): bool { return X; }")
 		lit, ok := returnLit(t, prog).(*ast.BoolLit)
 		if !ok {
 			t.Fatalf("%s: return value should be BoolLit, got %T", src, returnLit(t, prog))

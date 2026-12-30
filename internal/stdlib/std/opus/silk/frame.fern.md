@@ -51,17 +51,17 @@ pub struct Channel {
   rate: i32,
   subframes: i32,
   samples: f32[],
-  first: boolean,
+  first: bool,
   frames: i32,
   signal: i32,
-  high_offset: boolean,
+  high_offset: bool,
   measured: activity.Activity,
   low_pass: LowPass,
   shape: shape.State,
   quantizer: quantize.State,
   gain: i32,
   lag: i32,
-  voiced: boolean,
+  voiced: bool,
   correlation: f32,
   lsf: i32[],
   log_gain_q7: i32,
@@ -357,7 +357,7 @@ function find_prediction(st: Channel, r: Request, x: [f32], pitch: Pitch, shaped
 ```fern
 <<gains>>=
 // The gains of the frame in Q16 before their quantization.
-function find_gains(st: Channel, r: Request, shaped: shape.Shape, prediction: Prediction, voiced: boolean): i32[] {
+function find_gains(st: Channel, r: Request, shaped: shape.Shape, prediction: Prediction, voiced: bool): i32[] {
   let scale = 1.0f32;
   if (voiced) {
     scale = 1.0f32 - 0.5f32 * shape.sigmoid(0.25f32 * (prediction.taps.gain_db - 12.0f32));
@@ -373,7 +373,7 @@ function find_gains(st: Channel, r: Request, shaped: shape.Shape, prediction: Pr
   return out;
 }
 
-function high_offset(st: Channel, shaped: shape.Shape, prediction: Prediction, voiced: boolean): boolean {
+function high_offset(st: Channel, shaped: shape.Shape, prediction: Prediction, voiced: bool): bool {
   if (!voiced) {
     return shaped.high_offset;
   }
@@ -381,7 +381,7 @@ function high_offset(st: Channel, shaped: shape.Shape, prediction: Prediction, v
 }
 
 // The weight of the rate against the distortion.
-function rate_weight(st: Channel, shaped: shape.Shape, voiced: boolean, high: boolean): f32 {
+function rate_weight(st: Channel, shaped: shape.Shape, voiced: bool, high: bool): f32 {
   let offset = (if (voiced) { if (high) { 100.0f32 } else { 32.0f32 } } else { if (high) { 240.0f32 } else { 100.0f32 } }) / 1024.0f32;
   return 1.2f32 + -0.05f32 * 2.0f32 + -0.2f32 * (st.measured.activity_q8 as f32) * (1.0f32 / 256.0f32) + -0.1f32 * shaped.input_quality + -0.2f32 * shaped.coding_quality + 0.8f32 * offset;
 }
@@ -465,7 +465,7 @@ const ATTEMPTS: i32 = 6;
 
 // `lower` is the multiplier of an attempt that fits, and `upper` that of an
 // attempt that does not. An `id` of -1 means no such attempt.
-struct Bounds { lower_id: i32, lower_bits: i32, lower_q8: i32, upper_id: i32, upper_bits: i32, upper_q8: i32, found_lower: boolean, found_upper: boolean }
+struct Bounds { lower_id: i32, lower_bits: i32, lower_q8: i32, upper_id: i32, upper_bits: i32, upper_q8: i32, found_lower: bool, found_upper: bool }
 
 function gains_id(gains: [i32]): i32 {
   let id = 0;
@@ -493,7 +493,7 @@ function empty_attempt(st: Channel, start: range.Encoder, coding: i32, frame: Fr
   return Ok(Attempt { encoder: encoder, quantizer: failed.quantizer, gain: frame.gain, bits: encoder.tell(), seed: failed.seed, pulses: pulses });
 }
 
-function next_multiplier(b: Bounds, multiplier_q8: i32, over: boolean, max_bits: i32): i32 {
+function next_multiplier(b: Bounds, multiplier_q8: i32, over: bool, max_bits: i32): i32 {
   if (!b.found_lower || !b.found_upper) {
     if (over) {
       let more = multiplier_q8 * 3 / 2;
@@ -511,7 +511,7 @@ function next_multiplier(b: Bounds, multiplier_q8: i32, over: boolean, max_bits:
 
 // The multipliers of the subframes. A subframe keeps its multiplier when a
 // higher one gives it more pulses.
-struct Locks { locked: boolean[], best_sum: i32[], best_q8: i32[] }
+struct Locks { locked: bool[], best_sum: i32[], best_q8: i32[] }
 
 function update_locks(own locks: Locks, pulses: [i32], length: i32, multiplier_q8: i32): Locks {
   let first = locks.best_sum.len() == 0;
@@ -544,7 +544,7 @@ function scaled_gains(gains_q16: [i32], locks: Locks, multiplier_q8: i32): i32[]
   return out;
 }
 
-struct Fitted { attempt: Attempt, high_offset: boolean }
+struct Fitted { attempt: Attempt, high_offset: bool }
 
 // fern-lint: allow cyclomatic-complexity
 function fit(st: Channel, start: range.Encoder, r: Request, frame: Frame): Result[Fitted, pcm.AudioError] {
@@ -633,13 +633,13 @@ pub struct Request {
   coding: i32,
   snr_db_q7: i32,
   max_bits: i32,
-  constant_rate: boolean,
-  constant_packet: boolean,
+  constant_rate: bool,
+  constant_packet: bool,
   loss_percent: i32,
   packet_frames: i32,
-  has_redundancy: boolean,
-  redundant: boolean,
-  redundancy_starts: boolean,
+  has_redundancy: bool,
+  redundant: bool,
+  redundancy_starts: bool,
   redundancy_gain: i32,
   gain_increase: i32,
 }

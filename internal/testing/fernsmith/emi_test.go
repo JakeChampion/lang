@@ -76,7 +76,7 @@ func TestEMIKeepsOnlyValidSteps(t *testing.T) {
 	if src, kept := fernsmith.EMI(emiSample, 1, 8, func(string) bool { return false }); kept != 0 || src != emiSample {
 		t.Fatalf("kept %d steps that valid rejected:\n%s", kept, src)
 	}
-	taken := "function emi_true(): boolean { return false; }\n" + emiSample
+	taken := "function emi_true(): bool { return false; }\n" + emiSample
 	if src, kept := fernsmith.EMI(taken, 1, 8, func(string) bool { return true }); kept != 0 || src != taken {
 		t.Fatalf("mutated a program that declares a guard name itself:\n%s", src)
 	}

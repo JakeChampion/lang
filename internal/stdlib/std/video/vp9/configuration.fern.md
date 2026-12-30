@@ -14,9 +14,9 @@ It does not decode pixels.
 // Inspect a bounded version-one VP9 configuration without payload copies.
 import "std/video/frame";
 
-pub struct Header { profile: i32, level: i32, bit_depth: i32, chroma_subsampling: i32, full_range: boolean, color_primaries: i32, transfer_characteristics: i32, matrix_coefficients: i32 }
+pub struct Header { profile: i32, level: i32, bit_depth: i32, chroma_subsampling: i32, full_range: bool, color_primaries: i32, transfer_characteristics: i32, matrix_coefficients: i32 }
 
-function level_ok(value: i32): boolean {
+function level_ok(value: i32): bool {
   for level in [0, 10, 11, 20, 21, 30, 31, 40, 41, 50, 51, 52, 60, 61, 62] {
     if (value == level) {
       return true;
@@ -25,21 +25,21 @@ function level_ok(value: i32): boolean {
   return false;
 }
 
-function precision_ok(h: Header): boolean {
+function precision_ok(h: Header): bool {
   if (h.profile < 2) {
     return h.bit_depth == 8;
   }
   return h.bit_depth == 10 || h.bit_depth == 12;
 }
 
-function chroma_ok(h: Header): boolean {
+function chroma_ok(h: Header): bool {
   if (h.chroma_subsampling > 3 || h.matrix_coefficients == 0 && h.chroma_subsampling != 3) {
     return false;
   }
   return (h.profile & 1) == (if (h.chroma_subsampling < 2) { 0 } else { 1 });
 }
 
-function shape_ok(input: [u8]): boolean {
+function shape_ok(input: [u8]): bool {
   return input.len() == 12 && input[1] == 0u8 && input[2] == 0u8 && input[3] == 0u8 && input[10] == 0u8 && input[11] == 0u8;
 }
 

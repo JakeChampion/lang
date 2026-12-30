@@ -21,7 +21,7 @@ function status(answer: Result[HttpResponse, fetch.FetchError]): i32 {
   return 0 - 1;
 }
 
-function word(b: boolean): string {
+function word(b: bool): string {
   if (b) {
     return "yes";
   }
@@ -36,7 +36,7 @@ function main(): i32 {
   let t: async.Task[i32] = async.task_new(() => slow());
   let st: async.TaskStatus[i32] = async.task_start(t);
   let parks: i32 = 0;
-  let plain_first: boolean = false;
+  let plain_first: bool = false;
   let out: i32 = 0 - 1;
   while (true) {
     match (st) {

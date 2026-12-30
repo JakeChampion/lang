@@ -70,7 +70,7 @@ function interpolate(data: u8[], top: i32, bottom: i32, x: Axis, y: Axis): u8 {
   return ((total + scale / 2i64) / scale) as u8;
 }
 
-pub function reconstruct_row(source: planes.SamplePlane, grid: FrameGrid, row: i32, filter: Filter, max_output_bytes: i32, cancelled: () => boolean): Result[u8[], ChromaError] {
+pub function reconstruct_row(source: planes.SamplePlane, grid: FrameGrid, row: i32, filter: Filter, max_output_bytes: i32, cancelled: () => bool): Result[u8[], ChromaError] {
   validate(source, grid, row, max_output_bytes)?;
   if (cancelled()) {
     return Err(ChromaError.Cancelled);

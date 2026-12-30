@@ -9,7 +9,7 @@ import (
 // a let annotation is, so an empty literal settles through a generic call.
 func TestVariantPayloadIsTheArgumentsExpectedType(t *testing.T) {
 	const decls = `import "core/map";
-function pick[T](cond: boolean, a: T, b: T): T { return if (cond) { a } else { b }; }
+function pick[T](cond: bool, a: T, b: T): T { return if (cond) { a } else { b }; }
 enum E { M(Map[i32, i32]), N(i64) }
 `
 	good := map[string]string{

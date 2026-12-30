@@ -125,7 +125,7 @@ pub function decompress(input: [u8], max_out: i32): Result[u8[], BrotliError] {
   return Ok(d.out);
 }
 
-struct __D { pos: i32, buf: u64, cnt: i32, v: i32, failed: boolean, what: string, last: boolean, raw: boolean, lens: i32[], syms: i32[], tab: i32[], offs: i32[], cat: __Cat, m: __Mb, out: u8[], cap: i32, r0: i32, r1: i32, r2: i32, r3: i32 }
+struct __D { pos: i32, buf: u64, cnt: i32, v: i32, failed: bool, what: string, last: bool, raw: bool, lens: i32[], syms: i32[], tab: i32[], offs: i32[], cat: __Cat, m: __Mb, out: u8[], cap: i32, r0: i32, r1: i32, r2: i32, r3: i32 }
 
 function __start(): __D {
   let none: u8[] = [];
@@ -150,7 +150,7 @@ function __error(d: __D, input: [u8]): BrotliError {
 
 // True when the reader used more bits than the input holds.
 @inline
-function __past(pos: i32, cnt: i32, n: i32): boolean {
+function __past(pos: i32, cnt: i32, n: i32): bool {
   return pos > n && (pos - n) * 8 > cnt;
 }
 
@@ -354,7 +354,7 @@ function __mb_header(own d: __D, data: [u8]): __D {
   return __D { ...d, last: last, raw: raw, v: len };
 }
 
-function __metadata(own d: __D, data: [u8], last: boolean): __D {
+function __metadata(own d: __D, data: [u8], last: bool): __D {
   d = __get(d, data, 1);
   if (last || d.v != 0) {
     return __fail(d, "metadata block");
@@ -625,7 +625,7 @@ function __simple(own d: __D, data: [u8], size: i32): __D {
   return __D { ...d, lens: lens, syms: __used(lens) };
 }
 
-function __has(xs: i32[], x: i32): boolean {
+function __has(xs: i32[], x: i32): bool {
   for y in xs {
     if (y == x) {
       return true;
@@ -1385,7 +1385,7 @@ function __sized(own out: u8[], n: i32): u8[] {
 // used bits past the input. A stream that ends early stops here, and the
 // next check of `__past` reports it.
 @inline
-function __more(len: i32, end: i32, pos: i32, cnt: i32, n: i32): boolean {
+function __more(len: i32, end: i32, pos: i32, cnt: i32, n: i32): bool {
   return len < end && !__past(pos, cnt, n);
 }
 
@@ -1620,7 +1620,7 @@ function __affix(own out: u8[], k: i32): u8[] {
 }
 
 // Changes the letters from `at` to upper case, or only the first when `first` is true.
-function __upper(own w: u8[], at: i32, first: boolean): u8[] {
+function __upper(own w: u8[], at: i32, first: bool): u8[] {
   let i = at;
   while (i < w.len()) {
     let b = w[i] as i32;

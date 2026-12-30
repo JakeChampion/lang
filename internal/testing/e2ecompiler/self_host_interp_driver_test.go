@@ -39,7 +39,7 @@ var interpProgs = []struct {
     Err(_) => { return 5; }
   }
   let Ok(d) = open_dir(root) else { return 6; };
-  let good: boolean = false;
+  let good: bool = false;
   match (d.entries_bytes()) {
     Ok(names) => { good = names.len() == 1 && names[0].len() == 2 && names[0][0] == 255u8 && names[0][1] == 254u8; },
     Err(_) => {}
@@ -63,7 +63,7 @@ var interpProgs = []struct {
 	{"sci-float-neg-exp", "function main(): i32 { let b: f64 = 1e-2; if (b > 0.009 && b < 0.011) { return 7; } return 0; }", 7},
 	{"float-lit-overflow-rejected", "function main(): i32 { let x: f64 = 1e309; if (x > 1.0e308) { return 7; } return 0; }", 254},
 	{"float-lit-underflow-accepted", "function main(): i32 { let x: f64 = 1e-400; if (x == 0.0) { return 7; } return 0; }", 7},
-	{"bool-literal-postfix", "function (b: boolean) to_i(): i32 { if (b) { return 1; } return 0; } function main(): i32 { return true.to_i() + 41; }", 42},
+	{"bool-literal-postfix", "function (b: bool) to_i(): i32 { if (b) { return 1; } return 0; } function main(): i32 { return true.to_i() + 41; }", 42},
 	{"locals", "function main(): i32 { let x: i32 = 10; let y: i32 = 32; return x + y; }", 42},
 	{"if", "function main(): i32 { if (5 > 3) { return 1; } return 0; }", 1},
 	{"call", "function add(a: i32, b: i32): i32 { return a + b; } function main(): i32 { return add(19, 23); }", 42},
@@ -175,7 +175,7 @@ function main(): i32 {
 	{"range-incl-i32-min-single", "function main(): i32 { let lo: i32 = -2147483647 - 1; let c = 0; for i in lo..=lo { c = c + 1; } return c; }", 1},
 	{"range-incl-i32-max-continue", "function main(): i32 { let c = 0; for i in 2147483640..=2147483647 { if (i < 2147483646) { continue; } c = c + 1; } return c; }", 2},
 	{"range-incl-i32-max-break", "function main(): i32 { let c = 0; for i in 2147483645..=2147483647 { c = c + 1; if (i == 2147483646) { break; } } return c; }", 2},
-	{"defer-binding-in-a-conditional", "function observe(on: boolean): i32 { let seen = 1; loop { if (on) { let items: i32[] = [2]; defer seen = items[0]; items = [9]; } break; } return seen; }\nfunction main(): i32 { return observe(true) * 10 + observe(false); }", 91},
+	{"defer-binding-in-a-conditional", "function observe(on: bool): i32 { let seen = 1; loop { if (on) { let items: i32[] = [2]; defer seen = items[0]; items = [9]; } break; } return seen; }\nfunction main(): i32 { return observe(true) * 10 + observe(false); }", 91},
 	{"defer-binding-in-a-loop-body", "function main(): i32 { let seen = 0; let i = 0; while (i < 3) { let k: i32[] = [i]; defer seen = seen + k[0]; i = i + 1; } return seen; }", 3},
 	{"range-in-lambda", "function run(f: () => i32): i32 { return f(); }\n" +
 		"function main(): i32 { return run((): i32 => { let s = 0; for i in 0..4 { s = s + i; } return s; }); }", 6},
@@ -225,7 +225,7 @@ function main(): i32 {
 	{"range-in-lambda-match-arm", "enum E { A(i32) }\n" +
 		"function run(f: () => i32): i32 { return f(); }\n" +
 		"function main(): i32 { let e: E = E.A(1); match (e) { E.A(v) => { return run((): i32 => { let s = 0; for i in 0..4 { s = s + i; } return s; }); }, _ => { return 0; } } return 0; }", 6},
-	{"range-in-if-branches", "function f(take: boolean): i32 { let s = 0; if (take) { for i in 0..4 { s = s + i; } } else { for j in 1..=3 { s = s + j; } } return s; }\n" +
+	{"range-in-if-branches", "function f(take: bool): i32 { let s = 0; if (take) { for i in 0..4 { s = s + i; } } else { for j in 1..=3 { s = s + j; } } return s; }\n" +
 		"function main(): i32 { return f(true) + f(false); }", 12},
 	{"range-in-match-arm", "enum Shape { Run(i32), Pair }\n" +
 		"function f(sh: Shape): i32 { let s = 0; match (sh) { Shape.Run(n) => { for i in 0..n { s = s + i; } }, Shape.Pair => { for k in 1..=2 { s = s + 1; } } } return s; }\n" +

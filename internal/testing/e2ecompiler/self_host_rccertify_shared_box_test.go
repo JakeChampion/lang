@@ -12,7 +12,7 @@ import (
 // its first field comes from an array read. The array field is a box that the
 // frame counts.
 const sharedBoxFieldTakeSrc = `function id[T](x: T): T { return x; }
-struct S0 { f0: i64, f1: boolean, f2: Option[i32], f3: i32[] }
+struct S0 { f0: i64, f1: bool, f2: Option[i32], f3: i32[] }
 function main(): i32 {
   let seed: i64[] = [505i64, 217i64];
   let first: i64 = seed[0i32];

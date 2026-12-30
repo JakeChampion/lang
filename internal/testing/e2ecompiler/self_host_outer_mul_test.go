@@ -22,7 +22,7 @@ const outerMulSrc = `import "std/array";
 }
 @noinline function scalar(x: f64, y: f64): f64 { return x * y; }
 // FS-04 leaves arithmetic NaN payloads unspecified; all other bits are exact.
-function same_result(actual: f64, expected: f64): boolean {
+function same_result(actual: f64, expected: f64): bool {
   if (expected != expected) { return actual != actual; }
   return f64_bits(actual) == f64_bits(expected);
 }
@@ -33,7 +33,7 @@ function build(n: i32): f64[] {
   return xs;
 }
 @noinline function kernel(a: f64[], b: f64[]): f64[] { return a.outer_mul(b); }
-function check(a: f64[], b: f64[]): boolean {
+function check(a: f64[], b: f64[]): bool {
   let out: f64[] = kernel(a, b);
   if (out.len() != a.len() * b.len()) { return false; }
   let i: i32 = 0;

@@ -143,7 +143,7 @@ pub function parse_shelves(body: string): Shelf[] {
     // A server can give one item two times in a row of the home screen.
     let entries: Entry[] = [];
     for e in all {
-      if (!entries.any((had: Entry): boolean => had.key == e.key && had.kind == e.kind)) {
+      if (!entries.any((had: Entry): bool => had.key == e.key && had.kind == e.kind)) {
         entries = entries.append(e);
       }
     }
@@ -301,7 +301,7 @@ pub function detail(c: plex.Client, b: plex.Base, key: string): plex.Request {
 // What the server knows about the sound of a track: the gains in
 // hundredths of a dB that give the track and its album the loudness of the
 // library, when `leveled` is true, and the address of its lyrics, or "".
-pub struct Detail { leveled: boolean, gain: i32, album_gain: i32, lyrics: string }
+pub struct Detail { leveled: bool, gain: i32, album_gain: i32, lyrics: string }
 
 pub function no_detail(): Detail {
   return Detail { leveled: false, gain: 0, album_gain: 0, lyrics: "" };
@@ -494,7 +494,7 @@ function read_as(t: Track): string {
 
 // True for a track whose file the decoders of Fern read. The server makes
 // an MP3 file from each other track.
-pub function direct(t: Track): boolean {
+pub function direct(t: Track): bool {
   return read_as(t).len() > 0;
 }
 
@@ -517,7 +517,7 @@ pub function bytes(t: Track): i64 {
 
 // True for a file whose sound starts before the phone has each of its
 // bytes: the decoder reads it from its start to its end.
-pub function streams(t: Track): boolean {
+pub function streams(t: Track): bool {
   let e = extension(t);
   return e == "mp3" || e == "flac" || e == "wav";
 }

@@ -39,7 +39,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<6 pub function dir(root: string): Dir>>
 
-<<7 function __serve(req: HttpRequest, d: Dir, segs: string[], wants_dir: boolean, plat: platform.Platform): Ht...>>
+<<7 function __serve(req: HttpRequest, d: Dir, segs: string[], wants_dir: bool, plat: platform.Platform): Ht...>>
 
 <<8 struct Rep>>
 
@@ -82,7 +82,7 @@ import "std/url";
 
 ```fern
 <<3 pub struct Options>>=
-pub struct Options { index: string, dotfiles: boolean, precompressed: string[], cache_control: Option[cache.CacheControl], max_ranges: i32 }
+pub struct Options { index: string, dotfiles: bool, precompressed: string[], cache_control: Option[cache.CacheControl], max_ranges: i32 }
 ```
 
 ### `4 pub function options(): Options`
@@ -119,11 +119,11 @@ pub function serve_path(req: HttpRequest, d: Dir, rel: string, plat: platform.Pl
 }
 ```
 
-### `7 function __serve(req: HttpRequest, d: Dir, segs: string[], wants_dir: boolean, plat: platform.Platform): Ht...`
+### `7 function __serve(req: HttpRequest, d: Dir, segs: string[], wants_dir: bool, plat: platform.Platform): Ht...`
 
 ```fern
-<<7 function __serve(req: HttpRequest, d: Dir, segs: string[], wants_dir: boolean, plat: platform.Platform): Ht...>>=
-function __serve(req: HttpRequest, d: Dir, segs: string[], wants_dir: boolean, plat: platform.Platform): HttpResponse {
+<<7 function __serve(req: HttpRequest, d: Dir, segs: string[], wants_dir: bool, plat: platform.Platform): Ht...>>=
+function __serve(req: HttpRequest, d: Dir, segs: string[], wants_dir: bool, plat: platform.Platform): HttpResponse {
   if (req.method != "GET" && req.method != "HEAD") {
     return http.text(405, "").with_header("Allow", "GET, HEAD");
   }
@@ -137,7 +137,7 @@ function __serve(req: HttpRequest, d: Dir, segs: string[], wants_dir: boolean, p
   }
 }
 
-function __clean(segs: string[], dotfiles: boolean): Option[string] {
+function __clean(segs: string[], dotfiles: bool): Option[string] {
   let out = "";
   for s in segs {
     if (s.len() == 0 || s == ".") {
@@ -151,7 +151,7 @@ function __clean(segs: string[], dotfiles: boolean): Option[string] {
   return Some(out);
 }
 
-function __entry(req: HttpRequest, d: Dir, path: string, wants_dir: boolean, plat: platform.Platform): HttpResponse {
+function __entry(req: HttpRequest, d: Dir, path: string, wants_dir: bool, plat: platform.Platform): HttpResponse {
   match (plat.stat(path)) {
     Ok(st) => {
       if (st.is_dir && !wants_dir) {

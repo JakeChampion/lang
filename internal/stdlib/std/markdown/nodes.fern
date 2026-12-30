@@ -227,7 +227,7 @@ pub function (t: Tree) value(x: i32): i32 {
   return get(t, x, F_VALUE);
 }
 
-pub function (t: Tree) has(x: i32, flag: i32): boolean {
+pub function (t: Tree) has(x: i32, flag: i32): bool {
   return (get(t, x, F_FLAGS) & flag) != 0;
 }
 
@@ -238,7 +238,7 @@ pub function (t: Tree) lit(x: i32): [u8] {
 }
 
 // True when a link has a title or a code block has an info string.
-pub function (t: Tree) has_extra(x: i32): boolean {
+pub function (t: Tree) has_extra(x: i32): bool {
   return get(t, x, F_EXTRA) != NONE;
 }
 
@@ -260,18 +260,18 @@ pub function (t: Tree) pos(x: i32): (i32, i32, i32, i32) {
 
 // True for the nodes whose text is their content: text, code, raw HTML and
 // code blocks.
-pub function has_text(kind: i32): boolean {
+pub function has_text(kind: i32): bool {
   return kind == TEXT || kind == CODE || kind == HTML || kind == HTML_BLOCK || kind == CODE_BLOCK;
 }
 
 // True for the nodes that hold no other nodes.
-pub function is_leaf(kind: i32): boolean {
+pub function is_leaf(kind: i32): bool {
   return kind == CODE_BLOCK || kind == HTML_BLOCK || kind == RULE || kind == TEXT || kind == SOFTBREAK || kind == LINEBREAK || kind == CODE || kind == HTML;
 }
 
 // The walk of cmark's iterator: each node is entered, and each node that
 // is not a leaf is left after its children. `exit` is true for a leave.
-pub struct Step { node: i32, exit: boolean }
+pub struct Step { node: i32, exit: bool }
 
 // The step after `s` in a walk of the whole tree, or a step with node NONE
 // at the end.

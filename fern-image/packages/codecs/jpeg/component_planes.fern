@@ -43,7 +43,7 @@ pub function inspect(planes: [Plane], components: [frame.Component], options: Op
   return Ok(plan);
 }
 
-function prepare(plane: Plane, address: order.Address, extent: blocks.BlockExtent, quantizers: [u8], cancelled: () => boolean): Result[i32[], WriteError] {
+function prepare(plane: Plane, address: order.Address, extent: blocks.BlockExtent, quantizers: [u8], cancelled: () => bool): Result[i32[], WriteError] {
   let samples = match (blocks.block_padded(plane.samples, plane.layout, extent, address.x, address.y, plane.edge, cancelled)) {
     Ok(v) => v, Err(blocks.Cancelled) => { return Err(WriteError.Cancelled); },
     Err(e) => { return Err(WriteError.Block(e)); },
@@ -65,7 +65,7 @@ function entropy_error(error: entropy.EncodeError): WriteError {
   return match (error) { entropy.Cancelled => WriteError.Cancelled, entropy.Limit => WriteError.Frame(frame.Limit), _ => WriteError.Frame(frame.Entropy(error)) };
 }
 
-function extent(component: frame.Component, plan: order.Plan, interleaved: boolean): blocks.BlockExtent {
+function extent(component: frame.Component, plan: order.Plan, interleaved: bool): blocks.BlockExtent {
   return blocks.BlockExtent { columns: plan.columns * (if (interleaved) { component.horizontal } else { 1 }), rows: plan.rows * (if (interleaved) { component.vertical } else { 1 }) };
 }
 
@@ -77,7 +77,7 @@ function fold_result(result: Result[order.Fold[i32], order.FoldError[WriteError]
 }
 
 // Plane descriptors share samples. The producer retains one block at a time.
-pub function encode(planes: [Plane], components: frame.Component[], tables: frame.ComponentTables, options: Options, cancelled: () => boolean): Result[u8[], WriteError] {
+pub function encode(planes: [Plane], components: frame.Component[], tables: frame.ComponentTables, options: Options, cancelled: () => bool): Result[u8[], WriteError] {
   let plan = inspect(planes, components, options)?;
   let result = frame.encode_components_produced(
     planes, components, tables, options.frame, cancelled,

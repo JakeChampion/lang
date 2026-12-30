@@ -58,7 +58,7 @@ never updated. Per-item current state:
 Found in PR #620.
 
 ```
-function pick[T](cond: boolean, a: T, b: T): T { ... }
+function pick[T](cond: bool, a: T, b: T): T { ... }
 function main(): i32 {
     // Type-checks. Monomorph mangles to `pick__Result` with bare-
     // Result clone params; re-check rejects.
@@ -95,8 +95,8 @@ Found in PR #601.
 `postSettleType` rebuilds an EnumType's `Args` from a Call's args
 to refresh post-`settleNumeric` payload widths. Originally fired
 on *any* Call returning an EnumType, breaking non-variant
-function calls like `f(p: boolean[]): Option[i32]` →
-`Option[boolean[]]`.
+function calls like `f(p: bool[]): Option[i32]` →
+`Option[bool[]]`.
 
 Current fix: heuristic `isVariantCall` — callee is an Ident
 starting with an uppercase letter. Matches Fern's naming

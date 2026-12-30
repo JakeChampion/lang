@@ -44,7 +44,7 @@ function link(ctx: usize, l: ble.Link): i32 {
   return 1;
 }
 
-function same(ev: ble.Event): boolean {
+function same(ev: ble.Event): bool {
   let (kind, text) = ble.encode(ev);
   let Some(back) = ble.decode(kind, text) else { return false; };
   let (kind2, text2) = ble.encode(back);
@@ -57,7 +57,7 @@ const USER_DESCRIPTION: string = "00002901-0000-1000-8000-00805f9b34fb";
 
 // The discovery event keeps the descriptors of each characteristic, and a
 // characteristic with no descriptor after one that has two.
-function descriptors(found: ble.Characteristic[]): boolean {
+function descriptors(found: ble.Characteristic[]): bool {
   let (kind, text) = ble.encode(ble.Discovered("02:00:00:00:00:01", 0, found));
   match (ble.decode(kind, text)) {
     Some(ble.Discovered(_, _, got)) => {
@@ -67,7 +67,7 @@ function descriptors(found: ble.Characteristic[]): boolean {
   }
 }
 
-function fields(): boolean {
+function fields(): bool {
   let t = ble.Target { address: "02:00:00:00:00:01", service: HEART, characteristic: MEASUREMENT };
   let (kind, text) = ble.encode(ble.Changed(t, [0u8, 72u8, 255u8]));
   match (ble.decode(kind, text)) {

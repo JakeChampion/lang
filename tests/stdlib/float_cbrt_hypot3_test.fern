@@ -59,7 +59,7 @@ function test_f32(): test.TestOutcome {
   return test.assert_eq_f64_near((2.0 as f32).hypot3(3.0 as f32, 6.0 as f32) as f64, 7.0, 0.001);
 }
 
-function float_near(a: f64, b: f64): boolean {
+function float_near(a: f64, b: f64): bool {
   let d = a - b;
   if (d < 0.0) {
     d = 0.0 - d;

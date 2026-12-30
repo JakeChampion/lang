@@ -21,7 +21,7 @@ func TestFuncTypeStringNilParamDoesNotPanic(t *testing.T) {
 		{
 			name: "nil param among real ones",
 			ft:   &FuncType{Params: []Type{NumberType{Width: 32, Signed: true}, nil}, Result: BoolType{}},
-			want: "(i32, <unknown>) => boolean",
+			want: "(i32, <unknown>) => bool",
 		},
 	}
 	for _, tc := range cases {

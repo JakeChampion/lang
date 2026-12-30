@@ -25,7 +25,7 @@ impl Shout for str {
     function (self: Self) shout(): i32 { return self.len() + 1; }
 }
 
-pub function pick[T](a: T, b: T, first: boolean): T {
+pub function pick[T](a: T, b: T, first: bool): T {
     if (first) { return a; }
     return b;
 }

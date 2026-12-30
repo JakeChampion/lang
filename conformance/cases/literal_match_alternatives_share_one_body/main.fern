@@ -1,4 +1,4 @@
-function guarded(x: i32, flag: boolean): string {
+function guarded(x: i32, flag: bool): string {
   match (x) {
     1 | 2 when flag => {
       return "low-flag";
@@ -53,7 +53,7 @@ function letter(c: char): i32 {
   }
 }
 
-function truth(b: boolean): i32 {
+function truth(b: bool): i32 {
   let n = 0;
   match (b) {
     true | false => {
@@ -64,7 +64,7 @@ function truth(b: boolean): i32 {
   return n;
 }
 
-function split(b: boolean): i32 {
+function split(b: bool): i32 {
   return match (b) {
     true => 1,
     false | true => 2,

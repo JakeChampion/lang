@@ -17,7 +17,7 @@ const condBranchProg = `@noinline function both(a: i32, b: i32, c: i32): i32 {
     while (a < b || !(b < c)) { a = a + 1; n = n + 1; }
     return n;
 }
-@noinline function value(a: i32, b: i32): boolean { return a < b && b < 10; }
+@noinline function value(a: i32, b: i32): bool { return a < b && b < 10; }
 function main(): i32 {
     if (both(1, 2, 3) != 1 || both(2, 1, 3) != 2 || both(1, 3, 2) != 2) { return 1; }
     if (either(0, 3, 5) != 3 || either(4, 3, 5) != 0) { return 2; }

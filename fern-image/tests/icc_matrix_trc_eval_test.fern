@@ -7,7 +7,7 @@ import "../packages/codecs/icc/parametric_eval";
 import "std/test";
 import "std/f64";
 
-function never(): boolean {
+function never(): bool {
   return false;
 }
 
@@ -28,7 +28,7 @@ function eval(data: matrix_model.ForwardData, input: matrix_trc_eval.DeviceRGB):
   return matrix_trc_eval.evaluate(data, input, matrix_trc_eval.default_limits(), never);
 }
 
-function exact(out: matrix_trc_eval.Evaluation, r: f64, g: f64, b: f64, x: f64, y: f64, z: f64): boolean {
+function exact(out: matrix_trc_eval.Evaluation, r: f64, g: f64, b: f64, x: f64, y: f64, z: f64): bool {
   return f64_bits(out.linear.r) == f64_bits(r) && f64_bits(out.linear.g) == f64_bits(g) && f64_bits(out.linear.b) == f64_bits(b)
     && f64_bits(out.xyz.x) == f64_bits(x) && f64_bits(out.xyz.y) == f64_bits(y) && f64_bits(out.xyz.z) == f64_bits(z);
 }
@@ -74,7 +74,7 @@ function admission(): test.TestOutcome {
     (matrix_model.ForwardData { ...data, matrix: [] }, rgb(0.0, 0.0, 0.0), matrix_trc_eval.default_limits(), matrix_trc_eval.EvalError.Shape),
   ] {
     let polls = cell_new(0);
-    let result = matrix_trc_eval.evaluate(model, input, limits, (): boolean => {
+    let result = matrix_trc_eval.evaluate(model, input, limits, (): bool => {
       polls.set(polls.get() + 1);
       return false;
     });
@@ -85,7 +85,7 @@ function admission(): test.TestOutcome {
   for value in [-0.1, 1.1, f64_from_bits(0x7ff0000000000000), -f64_from_bits(0x7ff0000000000000), f64_from_bits(0x7ff8000000000000)] {
     for input in [rgb(value, 0.0, 0.0), rgb(0.0, value, 0.0), rgb(0.0, 0.0, value)] {
       let polls = cell_new(0);
-      let result = matrix_trc_eval.evaluate(data, input, matrix_trc_eval.default_limits(), (): boolean => {
+      let result = matrix_trc_eval.evaluate(data, input, matrix_trc_eval.default_limits(), (): bool => {
         polls.set(polls.get() + 1);
         return false;
       });
@@ -118,7 +118,7 @@ function cancellation(): test.TestOutcome {
   }
   for data in [identity(original), matrix_model.ForwardData { ...identity(original), red: tag_data.Samples(samples), blue: original.blue }] {
     let polls = cell_new(0);
-    let result = matrix_trc_eval.evaluate(data, rgb(0.25, 0.5, 0.75), matrix_trc_eval.default_limits(), (): boolean => {
+    let result = matrix_trc_eval.evaluate(data, rgb(0.25, 0.5, 0.75), matrix_trc_eval.default_limits(), (): bool => {
       polls.set(polls.get() + 1);
       return false;
     });
@@ -128,7 +128,7 @@ function cancellation(): test.TestOutcome {
     }
     for stop in 1..=total {
       let count = cell_new(0);
-      let result = matrix_trc_eval.evaluate(data, rgb(0.25, 0.5, 0.75), matrix_trc_eval.default_limits(), (): boolean => {
+      let result = matrix_trc_eval.evaluate(data, rgb(0.25, 0.5, 0.75), matrix_trc_eval.default_limits(), (): bool => {
         count.set(count.get() + 1);
         return count.get() == stop;
       });
@@ -149,7 +149,7 @@ function ownership(): test.TestOutcome {
   let matrices = cell_new(coefficients);
   let samples = cell_new(values);
   let data = matrix_model.ForwardData { ...identity(original), matrix: coefficients, red: tag_data.Samples(values) };
-  let result = matrix_trc_eval.evaluate(data, rgb(0.25, 0.5, 0.75), matrix_trc_eval.default_limits(), (): boolean => {
+  let result = matrix_trc_eval.evaluate(data, rgb(0.25, 0.5, 0.75), matrix_trc_eval.default_limits(), (): bool => {
     matrices.set(matrices.get().with(0, -65536));
     samples.set(samples.get().with(0, 65535));
     return false;

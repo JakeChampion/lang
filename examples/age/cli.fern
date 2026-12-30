@@ -50,11 +50,11 @@ pub const USAGE: string[] = [
 ];
 
 pub struct Opts {
-  encrypt: boolean,
-  decrypt: boolean,
-  passphrase: boolean,
-  armor: boolean,
-  version: boolean,
+  encrypt: bool,
+  decrypt: bool,
+  passphrase: bool,
+  armor: bool,
+  version: bool,
   output: string,
   recipients: string[],
   recipient_files: string[],
@@ -66,7 +66,7 @@ pub struct Opts {
 }
 
 // A value of -i, or of -j when plugin is true.
-pub struct IdFlag { plugin: boolean, value: string }
+pub struct IdFlag { plugin: bool, value: string }
 
 // The result of the flags: the options, a request for the usage, or Go's
 // message for a bad flag (exit 2).
@@ -81,7 +81,7 @@ const NAMES: goflag.Names = goflag.Names {
   values: ["o", "output", "r", "recipient", "R", "recipients-file", "i", "identity", "j"],
 };
 
-function set_bool(o: Opts, name: string, v: boolean): Opts {
+function set_bool(o: Opts, name: string, v: bool): Opts {
   return match (name) {
     "e" | "encrypt" => Opts { ...o, encrypt: v },
     "d" | "decrypt" => Opts { ...o, decrypt: v },
@@ -133,12 +133,12 @@ function hinted(msg: string, hints: string[]): Option[Fatal] {
 
 const SHELL_PUNCTUATION: string = "_@%+=:,./-";
 
-function alnum(c: u8): boolean {
+function alnum(c: u8): bool {
   return c >= b'a' && c <= b'z' || c >= b'A' && c <= b'Z' || c >= b'0' && c <= b'9';
 }
 
 // An argument that a POSIX shell takes as it is: age's [\w@%+=:,./-]*.
-function shell_safe(s: string): boolean {
+function shell_safe(s: string): bool {
   for i in 0..s.len() {
     if (!alnum(s[i]) && SHELL_PUNCTUATION.index_of(s[i:i + 1].unwrap_or("")).is_none()) {
       return false;

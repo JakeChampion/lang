@@ -6,7 +6,7 @@ pub struct Db {
   slots: i32,
   live: i32,
   out_count: i32,
-  refused: boolean,
+  refused: bool,
   used: i32[],
   hashes: i64[],
   keys: u8[],
@@ -14,7 +14,7 @@ pub struct Db {
   output: u8[],
 }
 
-pub fip function valid_config(capacity: i32, key_bytes: i32, value_bytes: i32, batch: i32): boolean {
+pub fip function valid_config(capacity: i32, key_bytes: i32, value_bytes: i32, batch: i32): bool {
   return capacity >= 1 && capacity <= 4096 && key_bytes >= 1 && key_bytes <= 64
     && value_bytes >= 8 && value_bytes <= 256 && batch >= 1 && batch <= 1024;
 }
@@ -53,11 +53,11 @@ pub fip function request_size(db: Db): i32 {
   return 1 + db.key_bytes + db.value_bytes;
 }
 
-pub fip function fits(db: Db, input: u8[], offset: i32, count: i32): boolean {
+pub fip function fits(db: Db, input: u8[], offset: i32, count: i32): bool {
   return fits_widths(db.key_bytes, db.value_bytes, db.batch, input, offset, count);
 }
 
-pub fip function fits_widths(key_bytes: i32, value_bytes: i32, batch: i32, input: u8[], offset: i32, count: i32): boolean {
+pub fip function fits_widths(key_bytes: i32, value_bytes: i32, batch: i32, input: u8[], offset: i32, count: i32): bool {
   if (offset < 0 || offset > input.len() || count < 0 || count > batch) {
     return false;
   }
@@ -90,7 +90,7 @@ fip function home(db: Db, h: i64): i32 {
   return ((h ^ h >> 29i64) & (db.slots - 1) as i64) as i32;
 }
 
-fip function equal_key(db: Db, slot: i32, input: u8[], at: i32): boolean {
+fip function equal_key(db: Db, slot: i32, input: u8[], at: i32): bool {
   let i = 0;
   while (i < db.key_bytes) {
     if (db.keys[slot * db.key_bytes + i] != input[at + i]) {

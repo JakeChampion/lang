@@ -8,15 +8,15 @@ var errorTraitIRCases = []struct {
 	expected int
 }{
 	{"basic-error-dyn-dispatch",
-		`trait Error { function (self: Self) code(): i32; } struct NotFound { n: i32 } impl Error for NotFound { function (self: Self) code(): i32 { return self.n; } } function find(ok: boolean): Result[i32, NotFound] { if (ok) { return Ok(42); } return Err(NotFound { n: 7 }); } function handler(ok: boolean): Result[i32, dyn Error] { let v: i32 = find(ok)?; return Ok(v + 1); } function main(): i32 { let result: i32 = 0; match (handler(false)) { Ok(v) => { result = v; }, Err(e) => { result = e.code(); } } return result; }`,
+		`trait Error { function (self: Self) code(): i32; } struct NotFound { n: i32 } impl Error for NotFound { function (self: Self) code(): i32 { return self.n; } } function find(ok: bool): Result[i32, NotFound] { if (ok) { return Ok(42); } return Err(NotFound { n: 7 }); } function handler(ok: bool): Result[i32, dyn Error] { let v: i32 = find(ok)?; return Ok(v + 1); } function main(): i32 { let result: i32 = 0; match (handler(false)) { Ok(v) => { result = v; }, Err(e) => { result = e.code(); } } return result; }`,
 		7},
 
 	{"error-ok-path",
-		`trait Error { function (self: Self) code(): i32; } struct NotFound { n: i32 } impl Error for NotFound { function (self: Self) code(): i32 { return self.n; } } function find(ok: boolean): Result[i32, NotFound] { if (ok) { return Ok(42); } return Err(NotFound { n: 7 }); } function handler(ok: boolean): Result[i32, dyn Error] { let v: i32 = find(ok)?; return Ok(v + 1); } function main(): i32 { let result: i32 = 0; match (handler(true)) { Ok(v) => { result = v; }, Err(e) => { result = e.code(); } } return result; }`,
+		`trait Error { function (self: Self) code(): i32; } struct NotFound { n: i32 } impl Error for NotFound { function (self: Self) code(): i32 { return self.n; } } function find(ok: bool): Result[i32, NotFound] { if (ok) { return Ok(42); } return Err(NotFound { n: 7 }); } function handler(ok: bool): Result[i32, dyn Error] { let v: i32 = find(ok)?; return Ok(v + 1); } function main(): i32 { let result: i32 = 0; match (handler(true)) { Ok(v) => { result = v; }, Err(e) => { result = e.code(); } } return result; }`,
 		43},
 
 	{"iife-err-arm-dyn-dispatch",
-		`trait Error { function (self: Self) code(): i32; } struct NotFound { n: i32 } impl Error for NotFound { function (self: Self) code(): i32 { return self.n; } } function find(ok: boolean): Result[i32, NotFound] { if (ok) { return Ok(42); } return Err(NotFound { n: 7 }); } function handler(ok: boolean): Result[i32, dyn Error] { let v: i32 = find(ok)?; return Ok(v + 1); } function main(): i32 { let a: i32 = match (handler(true)) { Ok(v) => v, Err(e) => e.code() }; let b: i32 = match (handler(false)) { Ok(v) => v, Err(e) => e.code() }; return a + b; }`,
+		`trait Error { function (self: Self) code(): i32; } struct NotFound { n: i32 } impl Error for NotFound { function (self: Self) code(): i32 { return self.n; } } function find(ok: bool): Result[i32, NotFound] { if (ok) { return Ok(42); } return Err(NotFound { n: 7 }); } function handler(ok: bool): Result[i32, dyn Error] { let v: i32 = find(ok)?; return Ok(v + 1); } function main(): i32 { let a: i32 = match (handler(true)) { Ok(v) => v, Err(e) => e.code() }; let b: i32 = match (handler(false)) { Ok(v) => v, Err(e) => e.code() }; return a + b; }`,
 		50},
 
 	{"two-impls-dispatch",
@@ -24,7 +24,7 @@ var errorTraitIRCases = []struct {
 		8},
 
 	{"error-message-string",
-		`trait Error { function (self: Self) message(): string; } struct NotFound { n: i32 } impl Error for NotFound { function (self: Self) message(): string { return "not found"; } } function find(ok: boolean): Result[i32, NotFound] { if (ok) { return Ok(1); } return Err(NotFound { n: 0 }); } function handler(ok: boolean): Result[i32, dyn Error] { let v: i32 = find(ok)?; return Ok(v); } function main(): i32 { let msg_len: i32 = 0; match (handler(false)) { Ok(v) => { msg_len = 0; }, Err(e) => { let m: string = e.message(); msg_len = m.len(); } } return msg_len; }`,
+		`trait Error { function (self: Self) message(): string; } struct NotFound { n: i32 } impl Error for NotFound { function (self: Self) message(): string { return "not found"; } } function find(ok: bool): Result[i32, NotFound] { if (ok) { return Ok(1); } return Err(NotFound { n: 0 }); } function handler(ok: bool): Result[i32, dyn Error] { let v: i32 = find(ok)?; return Ok(v); } function main(): i32 { let msg_len: i32 = 0; match (handler(false)) { Ok(v) => { msg_len = 0; }, Err(e) => { let m: string = e.message(); msg_len = m.len(); } } return msg_len; }`,
 		9},
 
 	{"error-code-and-message",

@@ -30,7 +30,7 @@ function entry(value: block.Block, id: i32): block.Entry {
   return match (find(value, id)) { Some(found) => found, None => block.Entry { id: id, at: 0, size: 0 } };
 }
 
-function unsupported_metadata(id: i32): boolean {
+function unsupported_metadata(id: i32): bool {
   return id < 32 && (id > 13 || id == 6 || id == 7 || id == 11);
 }
 
@@ -68,7 +68,7 @@ function decorrelation(input: [u8], value: block.Block, channels: i32): Result[p
   return predict.samples(input[s.at:s.at + s.size], channels, passes);
 }
 
-struct Extension { at: i64, end: i64, present: boolean, expected: u32, width: i32, minimum: i32, maximum: i32 }
+struct Extension { at: i64, end: i64, present: bool, expected: u32, width: i32, minimum: i32, maximum: i32 }
 
 function extra_span(input: [u8], x: block.Entry): Result[Extension, pcm.AudioError] {
   if (x.size == 0) {
@@ -131,7 +131,7 @@ function extension(input: [u8], value: block.Block, count: i32, own output: i32[
   return Ok(output);
 }
 
-function reconstruct(own output: i32[], count: i32, joint: boolean, expected: u32): Result[i32[], pcm.AudioError] {
+function reconstruct(own output: i32[], count: i32, joint: bool, expected: u32): Result[i32[], pcm.AudioError] {
   let crc = 4294967295u32;
   if (joint) {
     for i in 0..count / 2 {

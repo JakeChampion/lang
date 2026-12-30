@@ -7,16 +7,16 @@ import (
 	"testing"
 )
 
-const handleTupleSrc = `function handle_lit(): (Writer, boolean) {
+const handleTupleSrc = `function handle_lit(): (Writer, bool) {
     return (stdout(), true);
 }
-function handle_var(): (Writer, boolean) {
+function handle_var(): (Writer, bool) {
     let w: Writer = stdout();
     return (w, true);
 }
 function main(): i32 {
-    let a: (Writer, boolean) = handle_lit();
-    let b: (Writer, boolean) = handle_var();
+    let a: (Writer, bool) = handle_lit();
+    let b: (Writer, bool) = handle_var();
     match (a.0.write("ok\n")) { Err(_) => { return 1; }, Ok(_) => {} }
     if (a.1 && b.1) { return 7; }
     return 0;

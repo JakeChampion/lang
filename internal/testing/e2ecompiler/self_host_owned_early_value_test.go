@@ -20,14 +20,14 @@ func ownedEarlyValueCases(t *testing.T, bin string, runner []string, dir string)
 		name, params, result, body string
 		reject                     bool
 	}{
-		{"returned-if", "early:boolean,flag:boolean", "i32", `let value=State {values:[1]};if(early) {return if(flag) {take(value)} else {take(value)};} return take(value);`, false},
-		{"returned-match", "early:boolean,flag:boolean", "i32", `let value=State {values:[1]};if(early) {return match(flag) {true=>take(value),false=>take(value)};} return take(value);`, false},
-		{"returned-in-loop", "early:boolean,flag:boolean", "i32", `let value=State {values:[1]};for i in [0,1] {if(early) {return if(flag) {take(value)} else {take(value)};}} return take(value);`, false},
-		{"later-in-return", "early:boolean,flag:boolean", "i32", `let value=State {values:[1]};if(early) {return (if(flag) {take(value)} else {0})+value.values.len();} return take(value);`, true},
-		{"duplicate", "early:boolean,flag:boolean", "i32", `let value=State {values:[1]};if(early) {return if(flag) {take(value)+take(value)} else {0};} return take(value);`, true},
-		{"fallthrough", "early:boolean,flag:boolean", "i32", `let value=State {values:[1]};let n=if(flag) {take(value)} else {0};return n+value.values.len();`, true},
-		{"loop-backedge", "early:boolean,flag:boolean", "i32", `let value=State {values:[1]};for i in [0,1] {let n=if(flag) {take(value)} else {0};} return take(value);`, true},
-		{"capture", "early:boolean,flag:boolean", "i32", `let value=State {values:[1]};let later=()=>value.values.len();if(early) {return if(flag) {take(value)} else {0};}return later();`, true},
+		{"returned-if", "early:bool,flag:bool", "i32", `let value=State {values:[1]};if(early) {return if(flag) {take(value)} else {take(value)};} return take(value);`, false},
+		{"returned-match", "early:bool,flag:bool", "i32", `let value=State {values:[1]};if(early) {return match(flag) {true=>take(value),false=>take(value)};} return take(value);`, false},
+		{"returned-in-loop", "early:bool,flag:bool", "i32", `let value=State {values:[1]};for i in [0,1] {if(early) {return if(flag) {take(value)} else {take(value)};}} return take(value);`, false},
+		{"later-in-return", "early:bool,flag:bool", "i32", `let value=State {values:[1]};if(early) {return (if(flag) {take(value)} else {0})+value.values.len();} return take(value);`, true},
+		{"duplicate", "early:bool,flag:bool", "i32", `let value=State {values:[1]};if(early) {return if(flag) {take(value)+take(value)} else {0};} return take(value);`, true},
+		{"fallthrough", "early:bool,flag:bool", "i32", `let value=State {values:[1]};let n=if(flag) {take(value)} else {0};return n+value.values.len();`, true},
+		{"loop-backedge", "early:bool,flag:bool", "i32", `let value=State {values:[1]};for i in [0,1] {let n=if(flag) {take(value)} else {0};} return take(value);`, true},
+		{"capture", "early:bool,flag:bool", "i32", `let value=State {values:[1]};let later=()=>value.values.len();if(early) {return if(flag) {take(value)} else {0};}return later();`, true},
 	}
 
 	for _, tc := range cases {
@@ -75,7 +75,7 @@ func TestSelfHostOwnedEarlyValueWasm(t *testing.T) {
 func TestSelfHostOwnedEarlyValueRuns(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	source := ownedEarlyValueDecls + `
-function work(early:boolean,flag:boolean):i32 {
+function work(early:bool,flag:bool):i32 {
  let value=State {values:[args().len(),2,3]};
  if(early) {return if(flag) {take(value)} else {take(value)};}
  return take(value);

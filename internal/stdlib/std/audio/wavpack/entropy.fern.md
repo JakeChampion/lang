@@ -77,7 +77,7 @@ function validate(channels: i32, count: i32, levels: [u32], output: [i32]): Resu
   return Ok(());
 }
 
-function sparse(levels: [u32], holding_zero: boolean, holding_one: u32): boolean {
+function sparse(levels: [u32], holding_zero: bool, holding_one: u32): bool {
   return levels[0] < 2u32 && levels[3] < 2u32 && !holding_zero && holding_one == 0u32;
 }
 

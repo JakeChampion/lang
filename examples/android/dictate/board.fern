@@ -53,7 +53,7 @@ pub enum Phase { Typing, Asking, Listening, Stopping }
 // 0, the editor can have a different text from the text that the model
 // has. `checks` has the texts of the second recognizer that wait for a
 // look at the editor, and `sought` the words that must be before the cursor.
-pub struct Model { phase: Phase, shift: boolean, text: transcript.Transcript, notice: string, level: i32, said: boolean, secret: boolean, signs: boolean, action: i32, word: string, before: string, from: string, corrected: string, spaced: boolean, alts: string[], swiped: i32, fix: string, undo: string, undo_len: i32, tail: string, keep: string, caps: boolean, gap: boolean, last: i32, owed: i32, asked: i32, faces: i32, recent: string[], clips: string[], kept: string[], pasting: boolean, menu: boolean, offer: boolean, lock: boolean, finding: boolean, query: string, others: boolean, sum: string, prefs: settings.Settings, height_dp: i32, emojis: emoji.Set, checks: string[], sought: string }
+pub struct Model { phase: Phase, shift: bool, text: transcript.Transcript, notice: string, level: i32, said: bool, secret: bool, signs: bool, action: i32, word: string, before: string, from: string, corrected: string, spaced: bool, alts: string[], swiped: i32, fix: string, undo: string, undo_len: i32, tail: string, keep: string, caps: bool, gap: bool, last: i32, owed: i32, asked: i32, faces: i32, recent: string[], clips: string[], kept: string[], pasting: bool, menu: bool, offer: bool, lock: bool, finding: bool, query: string, others: bool, sum: string, prefs: settings.Settings, height_dp: i32, emojis: emoji.Set, checks: string[], sought: string }
 
 // `Pressed` is a key that a finger went down on. `Before` has the text
 // before the cursor. `Heard` is a result of the recognizer. `Shown` tells
@@ -74,7 +74,7 @@ pub struct Model { phase: Phase, shift: boolean, text: transcript.Transcript, no
 // word before the cursor. `Forgot` has a
 // learned word that the person removed. `Prefs` has the settings, and the
 // height of the keys in dp.
-pub enum Msg { Pressed(keys.Key), Before(string), Heard(recognizer.Heard), Speech(endpoint.Event), Level(i32), Quiet, Shown(boolean, boolean, i32, boolean), Picked(string), Swiped(string[]), Corrects(string), Recents(string[]), Copied(string), Kept(string[]), Held(i32), Expired, Slid(i32), Lined(i32), Moved, Back, Forgot(string), Noticed(string), Turned(i32), Newest(i32), Prefs(settings.Settings, i32), Checked(string), Hidden }
+pub enum Msg { Pressed(keys.Key), Before(string), Heard(recognizer.Heard), Speech(endpoint.Event), Level(i32), Quiet, Shown(bool, bool, i32, bool), Picked(string), Swiped(string[]), Corrects(string), Recents(string[]), Copied(string), Kept(string[]), Held(i32), Expired, Slid(i32), Lined(i32), Moved, Back, Forgot(string), Noticed(string), Turned(i32), Newest(i32), Prefs(settings.Settings, i32), Checked(string), Hidden }
 
 // `Type` puts text at the cursor. `Erase` removes one character before it.
 // `Swap` removes characters before the cursor and puts text in their
@@ -201,7 +201,7 @@ function seen(m: Model, text: string): (Model, Effect[]) {
 }
 
 // True while the microphone is, or can be, active.
-pub function (m: Model) dictating(): boolean {
+pub function (m: Model) dictating(): bool {
   return match (m.phase) {
     Typing => false,
     _ => true,
@@ -209,7 +209,7 @@ pub function (m: Model) dictating(): boolean {
 }
 
 // True while the app must capture from the microphone.
-pub function (m: Model) listening(): boolean {
+pub function (m: Model) listening(): bool {
   return match (m.phase) {
     Listening => true,
     _ => false,
@@ -270,7 +270,7 @@ pub const FIND: string = "search emoji";
 pub const FIND_HOW: string = "type a name";
 
 // True while the keys for text type the words of a search for an emoji.
-pub function (m: Model) searching(): boolean {
+pub function (m: Model) searching(): bool {
   return m.finding && m.faces >= 0 && !m.dictating();
 }
 
@@ -460,7 +460,7 @@ function typed(m: Model, text: string): (Model, Effect[]) {
 // True when the next letter is a capital. At the start of a sentence, in
 // an editor that wants capitals there, the letter is a capital and the
 // Shift key makes it small.
-pub function (m: Model) capital(): boolean {
+pub function (m: Model) capital(): bool {
   let starts = m.caps && m.prefs.capitals && !m.secret && m.before == "^" && m.word.len() == 0;
   return m.lock || m.shift != starts;
 }
@@ -518,7 +518,7 @@ function marked(m: Model, c: string): (Model, Effect[]) {
 }
 
 // True when the end of the word puts the correction in its place.
-function corrects(m: Model): boolean {
+function corrects(m: Model): bool {
   return m.prefs.correct && m.fix.len() > 0 && m.word.len() > 0 && m.fix != m.word && m.word != m.keep && !m.secret;
 }
 
@@ -778,12 +778,12 @@ function hidden(m: Model): (Model, Effect[]) {
 
 // True when the input type `input_type` of an editor is for text with a
 // capital at the start of each sentence.
-pub function sentences(input_type: i32): boolean {
+pub function sentences(input_type: i32): bool {
   return (input_type & 15) == 1 && (input_type & 16384) != 0;
 }
 
 // True when the input type `input_type` of an editor is for a password.
-pub function secret(input_type: i32): boolean {
+pub function secret(input_type: i32): bool {
   let class = input_type & 15;
   let variation = input_type & 4080;
   if (class == 1) {
@@ -794,7 +794,7 @@ pub function secret(input_type: i32): boolean {
 
 // The keys show for an editor. A dictation does not go on in a new
 // editor, and a new editor starts with the keys for letters.
-function shown(m: Model, is_secret: boolean, fresh: boolean, action: i32): (Model, Effect[]) {
+function shown(m: Model, is_secret: bool, fresh: bool, action: i32): (Model, Effect[]) {
   if (fresh && m.dictating()) {
     let (ended, effects) = hidden(m);
     return (Model { ...ended, secret: is_secret, action: action }, effects);
@@ -886,7 +886,7 @@ pub function update(m: Model, msg: Msg): (Model, Effect[]) {
 }
 
 // True for a message that can change the text before the cursor.
-function looks(msg: Msg): boolean {
+function looks(msg: Msg): bool {
   return match (msg) {
     Pressed(_) => true,
     Picked(_) => true,

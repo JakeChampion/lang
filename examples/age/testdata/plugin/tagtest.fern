@@ -64,7 +64,7 @@ function parts(st: format.Stanza, enc_size: i32): Result[Parts, string] {
 }
 
 // One identity of tagtest on the stanzas.
-function unwrap_one(k: Keys, hybrid: boolean, stanzas: format.Stanza[]): format.Unwrapped {
+function unwrap_one(k: Keys, hybrid: bool, stanzas: format.Stanza[]): format.Unwrapped {
   let kind = if (hybrid) { "mlkem768p256tag" } else { "p256tag" };
   let label = if (hybrid) { "age-encryption.org/mlkem768p256tag" } else { "age-encryption.org/p256tag" };
   let recipient = tag.TagKey { hybrid: hybrid, public: if (hybrid) { k.hybrid.public_key } else { k.classic.public_key } };

@@ -73,7 +73,7 @@ function input_error(f: ssa.SFunc): string {
   return "";
 }
 
-function readable(row: i32[], id: i32): boolean {
+function readable(row: i32[], id: i32): bool {
   return id >= 0 && id < row.len() && row[id] >= 0;
 }
 
@@ -89,7 +89,7 @@ pub function zero_or_exit(f: ssa.SFunc): helper.Proof {
     i += 1;
   }
   let rows: i32[][] = [];
-  let done: boolean[] = [];
+  let done: bool[] = [];
   for b in f.blocks {
     rows = rows.append(empty);
     done = done.append(false);
@@ -187,11 +187,11 @@ pub function zero_or_exit(f: ssa.SFunc): helper.Proof {
   return helper.Proof { ok: true, function_name: f.name, message: "proved scalar zero-or-exit effects" };
 }
 
-pub struct Outcomes { proof: helper.Proof, returns: boolean[], exits: boolean[] }
+pub struct Outcomes { proof: helper.Proof, returns: bool[], exits: bool[] }
 
-struct Number { known: boolean, value: i32 }
+struct Number { known: bool, value: i32 }
 
-function follows(f: ssa.SFunc, rows: Number[][], live: boolean[], from: i32, to: i32): boolean {
+function follows(f: ssa.SFunc, rows: Number[][], live: bool[], from: i32, to: i32): bool {
   let index = ssa.block_with_id(f, from);
   if (!live[index]) {
     return false;
@@ -214,7 +214,7 @@ function joined_number(a: Number, b: Number): Number {
   return Number { known: false, value: 0 };
 }
 
-function is_select(op: ssa.SInst): boolean {
+function is_select(op: ssa.SInst): bool {
   return op.kind_tag == ssa.SELECT && op.args.len() == 3 && op.imm == 0 && op.str == "";
 }
 
@@ -250,8 +250,8 @@ pub function outcomes(f: ssa.SFunc): Outcomes {
   }
   for input in [0, 1] {
     let rows: Number[][] = [];
-    let live: boolean[] = [];
-    let done: boolean[] = [];
+    let live: bool[] = [];
+    let done: bool[] = [];
     for b in f.blocks {
       rows = rows.append(empty);
       live = live.append(false);

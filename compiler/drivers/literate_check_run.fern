@@ -14,7 +14,7 @@ function tangle_code(src: string): string {
   }
 }
 
-function is_err(src: string): boolean {
+function is_err(src: string): bool {
   let r = literate.tangle(literate.parse(src));
   match (r) {
     Ok(o) => {
@@ -61,7 +61,7 @@ function tangled(src: string): literate.Tangled {
   return literate.Tangled { code: "", lits: [], shifts: [] };
 }
 
-function lines_are(got: i32[], want: i32[]): boolean {
+function lines_are(got: i32[], want: i32[]): bool {
   if (got.len() != want.len()) {
     return false;
   }

@@ -13,7 +13,7 @@ function made(): P {
   return Pair { l: 1, r: 2 };
 }
 
-function pick[T](first: boolean, x: T, y: T): T {
+function pick[T](first: bool, x: T, y: T): T {
   if (first) {
     return x;
   }

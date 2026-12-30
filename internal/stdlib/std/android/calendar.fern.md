@@ -60,10 +60,10 @@ const COLUMNS: string[] = ["title", "eventLocation", "begin", "end", "allDay"];
 // One event: its title or "", its place or "", and its start and its end
 // in milliseconds after 1970-01-01T00:00:00Z. An event of whole days
 // starts and ends at midnight of UTC.
-pub struct Event { title: string, place: string, begin: i64, end: i64, all_day: boolean }
+pub struct Event { title: string, place: string, begin: i64, end: i64, all_day: bool }
 
 // The app can read the calendar.
-pub function allowed(ctx: usize): boolean {
+pub function allowed(ctx: usize): bool {
   return android.has_permission(ctx, PERMISSION);
 }
 

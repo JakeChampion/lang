@@ -405,7 +405,7 @@ function __bytes(path: string): u8[] {
 
 ```fern
 <<13 pub struct Build>>=
-pub struct Build { target: string, profile: string, harden: boolean, pie: boolean, sanitize: boolean, backtrace: boolean, size: boolean, shared: boolean, heap_limit: i64, quarantine: i64, cpu_limit: i64 }
+pub struct Build { target: string, profile: string, harden: bool, pie: bool, sanitize: bool, backtrace: bool, size: bool, shared: bool, heap_limit: i64, quarantine: i64, cpu_limit: i64 }
 ```
 
 ### `14 pub function build_line(image: [u8]): Option[string]`
@@ -446,7 +446,7 @@ pub function build_line(image: [u8]): Option[string] {
 
 // A real manifest names its target and carries every field; a copy of the
 // magic in a literal pool is followed by other text.
-function __manifest_shape(line: string): boolean {
+function __manifest_shape(line: string): bool {
   return line.len() > 7 && line[7] != b' ' && line.contains(" profile=") && line.contains(" harden=") && line.contains(" heap_limit=");
 }
 ```
@@ -604,7 +604,7 @@ function __status_rows(build: Option[Build], support: Support[]): Status[] {
   return rows;
 }
 
-function __flag(on: boolean): string {
+function __flag(on: bool): string {
   if (on) {
     return "yes";
   }

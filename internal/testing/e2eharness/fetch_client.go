@@ -384,7 +384,7 @@ function opened(name: string, answer: Result[fetch.Reply, fetch.FetchError]): vo
         Ok(reply) => {
             let all: u8[] = [];
             let failed: string = "";
-            let more: boolean = true;
+            let more: bool = true;
             while (more) {
                 match (reply.next()) {
                     Ok(Some(piece)) => { all = all.concat(piece); },
@@ -562,7 +562,7 @@ function opened(name: string, answer: Result[fetch.Reply, fetch.FetchError]): st
         Ok(reply) => {
             let total: i32 = 0;
             let pieces: i32 = 0;
-            let more: boolean = true;
+            let more: bool = true;
             while (more) {
                 match (reply.next()) {
                     Ok(Some(piece)) => { total = total + piece.len(); pieces = pieces + 1; },

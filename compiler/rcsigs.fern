@@ -16,7 +16,7 @@ pub enum Effect { Untouched, Retain, Release, Inspect, Move, MoveIfHeld, Unsure,
 @derive(cmp.Eq)
 pub enum Outcome { NoBox, Fresh, Lent, Unknown, Marked, Operand }
 
-pub struct Sig { known: boolean, arg: i32, effect: Effect, result: Outcome, also: i32[], unsure: i32[] }
+pub struct Sig { known: bool, arg: i32, effect: Effect, result: Outcome, also: i32[], unsure: i32[] }
 
 pub function unknown_sig(): Sig {
   return Sig { known: false, arg: -1, effect: Untouched, result: Unknown, also: [], unsure: [] };
@@ -132,7 +132,7 @@ function release_names(): string[] {
   return ["__drop_arr_closure", "__drop_closure_value"];
 }
 
-pub function releases_operand(name: string): boolean {
+pub function releases_operand(name: string): bool {
   if (!util.is_reserved_name(name)) {
     return false;
   }
@@ -153,11 +153,11 @@ pub function children_drop_prefix(): string {
   return "__sem_drop_";
 }
 
-function has_prefix(name: string, prefix: string): boolean {
+function has_prefix(name: string, prefix: string): bool {
   return name.len() > prefix.len() && name.starts_with(prefix);
 }
 
-pub function is_generated_release(name: string): boolean {
+pub function is_generated_release(name: string): bool {
   if (has_prefix(name, "__sem_release_") || has_prefix(name, "__closure_drop_")) {
     return true;
   }
@@ -173,7 +173,7 @@ pub function is_generated_release(name: string): boolean {
   return util.index_of_str(release_names(), name) >= 0;
 }
 
-pub function is_children_drop(name: string): boolean {
+pub function is_children_drop(name: string): bool {
   return has_prefix(name, children_drop_prefix());
 }
 
@@ -252,7 +252,7 @@ function fresh_ops(): string[] {
 // box of an operand.
 const NEW_BOX_OPS: string[] = ["alloc_u8", "raw_arr_box", "arr_slice"];
 
-pub function new_box_op(kind: string): boolean {
+pub function new_box_op(kind: string): bool {
   if (util.has_str(NEW_BOX_OPS, kind)) {
     return true;
   }
@@ -321,10 +321,10 @@ pub function (t: OpTable) op_lookup(kind: string): Sig {
   return unknown_sig();
 }
 
-pub function pushes_element(kind: string): boolean {
+pub function pushes_element(kind: string): bool {
   return kind.starts_with("arr_push") && kind != "arr_push_shared_bytes" && kind != "arr_push_shared_count";
 }
 
-pub function boxes_operands(kind: string): boolean {
+pub function boxes_operands(kind: string): bool {
   return kind == "tuple_make_k" || kind == "dyn_box" || kind == "opt_make_w" || kind == "arr_make_i64";
 }

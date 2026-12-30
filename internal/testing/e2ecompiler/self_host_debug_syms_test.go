@@ -97,7 +97,7 @@ func TestSelfHostDebugSymsKeepSplices(t *testing.T) {
 	cli := buildSelfHostBin(t, gcc, dir, "fern.fern", "fern")
 
 	src := filepath.Join(dir, "leaf.fern")
-	if err := os.WriteFile(src, []byte(`function is_space(c: i32): boolean { return c == 32 || c >= 9 && c <= 13; }
+	if err := os.WriteFile(src, []byte(`function is_space(c: i32): bool { return c == 32 || c >= 9 && c <= 13; }
 @noinline function count(buf: u8[]): i32 {
     let n: i32 = 0;
     let i: i32 = 0;

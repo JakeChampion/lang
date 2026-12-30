@@ -48,7 +48,7 @@ function operation(own b: broker_core.Broker, serial: i64, mode: string): broker
   return turnover(b, serial);
 }
 
-function run(subscribers: i32, occupancy: i32, turns: i32, mode: string, sharing: string, export_samples: boolean): i32 {
+function run(subscribers: i32, occupancy: i32, turns: i32, mode: string, sharing: string, export_samples: bool): i32 {
   let startup_mark = bench.alloc_count();
   let startup_fresh = bench.bump_bytes();
   let startup = clock.monotonic_nanos();

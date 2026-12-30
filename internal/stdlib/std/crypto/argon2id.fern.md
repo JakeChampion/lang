@@ -189,7 +189,7 @@ function round(own m: i64[], base: i32, stride: i32): i64[] {
   return m;
 }
 
-function compress(own m: i64[], left: i32, right: i32, dest: i32, tmp: i32, accumulate: boolean): i64[] {
+function compress(own m: i64[], left: i32, right: i32, dest: i32, tmp: i32, accumulate: bool): i64[] {
   for i in 0..128 {
     m = m.with(tmp + i, m[left + i] ^ m[right + i]);
   }
@@ -292,7 +292,7 @@ pub function key(password: [u8], salt: [u8], p: Params): Result[u8[], ArgonError
   return derive(password, salt, [], [], p);
 }
 
-function fits_limit(blocks: i32, p: Params): boolean {
+function fits_limit(blocks: i32, p: Params): bool {
   let budget = p.limit_kib as i64 * 1024i64;
   let matrix = (blocks as i64 + 4i64) * 1024i64;
   // Fern array byte sizes and offsets must fit in i32, including the header.

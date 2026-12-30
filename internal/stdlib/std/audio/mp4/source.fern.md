@@ -19,9 +19,9 @@ import "std/audio/wire";
 
 pub(package) struct Limits { input: source.Limits, max_file_bytes: i64, max_metadata_bytes: i32, max_input_bytes: i32, max_boxes: i32, max_operations: i32 }
 
-pub(package) struct Metadata { bytes: u8[], fragments: u8[], fragment_starts: i64[], media: tables.Media[], file_bytes: i64, top_boxes: i32, file_type: boolean }
+pub(package) struct Metadata { bytes: u8[], fragments: u8[], fragment_starts: i64[], media: tables.Media[], file_bytes: i64, top_boxes: i32, file_type: bool }
 
-struct Scan { limits: Limits, file_bytes: i64, at: i64, boxes: i32, operations: i32, file_type: boolean, metadata: u8[], fragments: u8[], fragment_starts: i64[], media: tables.Media[] }
+struct Scan { limits: Limits, file_bytes: i64, at: i64, boxes: i32, operations: i32, file_type: bool, metadata: u8[], fragments: u8[], fragment_starts: i64[], media: tables.Media[] }
 
 struct Header { kind: u32, start: i64, data: i64, end: i64 }
 

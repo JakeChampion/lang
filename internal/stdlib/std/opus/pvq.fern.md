@@ -89,7 +89,7 @@ function magnitude(x: i32): i32 {
   return x;
 }
 
-function signed(x: i32, negative: boolean): i32 {
+function signed(x: i32, negative: bool): i32 {
   if (negative) {
     return 0 - x;
   }
@@ -135,7 +135,7 @@ Each step finds the integer at the front of the codeword and the pulses that are
 
 ```fern
 <<decoding>>=
-struct Step { index: u32, left: i32, negative: boolean }
+struct Step { index: u32, left: i32, negative: bool }
 
 // The largest pulse count from `start` down whose count of codewords with
 // `dims` integers is not above `index`, and that count.
