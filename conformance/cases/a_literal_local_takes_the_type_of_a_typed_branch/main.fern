@@ -1,10 +1,10 @@
 // A literal local that is a branch of a value `if` or `match` takes the type
 // of a typed branch beside it.
-function show(v: u8): void {
+function show(v: u8): () {
   print(v);
 }
 
-function main(): void {
+function main(): () {
   let c = true;
   let a = 1;
   let y: u8 = 2;

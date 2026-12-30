@@ -9,7 +9,7 @@ struct Handle { fd: i32 }
 
 struct Pack { file: Handle, path: string }
 
-function (own h: Handle) close(): void {
+function (own h: Handle) close(): () {
   print("closed " + h.fd.to_string());
 }
 

@@ -1,4 +1,4 @@
-function __fern_lsetxattr_bytes(path: string, name: string, value: i32[]): Result[void, IoError] {
+function __fern_lsetxattr_bytes(path: string, name: string, value: i32[]): Result[(), IoError] {
   if (__count_byte(name, 0) > 0) {
     return Err(__fern_io_error(22, __fern_path_copy(name, name.len())));
   }

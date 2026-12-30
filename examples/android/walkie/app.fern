@@ -113,12 +113,12 @@ struct App {
 }
 
 @jni("dev.fern.walkie.Direct extends android.content.BroadcastReceiver", "void onReceive(android.content.Context, android.content.Intent)")
-pub function direct_receive(env: jni.Env, thiz: usize, context: usize, intent: usize): void {
+pub function direct_receive(env: jni.Env, thiz: usize, context: usize, intent: usize): () {
   p2p.received(env, thiz, intent);
 }
 
 @jni("dev.fern.walkie.Focus implements android.media.AudioManager$OnAudioFocusChangeListener", "void onAudioFocusChange(int)")
-pub function focus_change(env: jni.Env, thiz: usize, change: i32): void {
+pub function focus_change(env: jni.Env, thiz: usize, change: i32): () {
   focus.changed(env, thiz, change);
 }
 
@@ -142,7 +142,7 @@ function notice(talking: bool): service.Notice {
   return n;
 }
 
-pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): void {
+pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): () {
   launch.start(activity, app_main_entry());
 }
 
@@ -210,7 +210,7 @@ function unwrap_peers(e: jni.Env, wrapped: u8[]): Result[u8[], string] {
   return Ok(raw.drop(1));
 }
 
-function mark_peers(e: jni.Env): Result[void, string] {
+function mark_peers(e: jni.Env): Result[(), string] {
   return keystore.ensure_key(e, PEERS_ALIAS).map_err((err: jni.JavaError): string => err.message());
 }
 
@@ -240,7 +240,7 @@ function load_server(dir: string): string {
   return name;
 }
 
-function save_server(dir: string, name: string): void {
+function save_server(dir: string, name: string): () {
   if (dir.len() > 0) {
     let written = write_file(dir + "/server", name);
   }
@@ -254,7 +254,7 @@ function server_of(s: App): string {
   return server_host.SERVER_HOST;
 }
 
-function save_mode(dir: string, m: modes.Mode): void {
+function save_mode(dir: string, m: modes.Mode): () {
   if (dir.len() > 0) {
     let written = write_file_bytes(dir + "/mode", [modes.to_byte(m)]);
   }
@@ -266,7 +266,7 @@ function save_pins(s: App): App {
     return s;
   }
   let e = android.env(s.ctx);
-  if let Err(reason) = key_files.save(s.keys, s.node.pins, (data: u8[]): Result[u8[], string] => wrap_peers(e, data), (): Result[void, string] => mark_peers(e)) {
+  if let Err(reason) = key_files.save(s.keys, s.node.pins, (data: u8[]): Result[u8[], string] => wrap_peers(e, data), (): Result[(), string] => mark_peers(e)) {
     return App { ...s, node: node.noticed(s.node, "cannot save known phones: " + reason) };
   }
   log.info("walkie: known phones " + s.node.pins.len().to_string());
@@ -292,7 +292,7 @@ function app_main(ctx: usize): usize {
   let peer_key = (): Result[bool, string] => keystore.has_key(e, PEERS_ALIAS).map_err((err: jni.JavaError): string => err.message());
   let wrap_key = (data: u8[]): Result[u8[], string] => wrap_peers(e, data);
   let open_key = (data: u8[]): Result[u8[], string] => unwrap_peers(e, data);
-  let pins = match (key_files.load(keys, dir, peer_key, wrap_key, open_key, (): Result[void, string] => mark_peers(e))) {
+  let pins = match (key_files.load(keys, dir, peer_key, wrap_key, open_key, (): Result[(), string] => mark_peers(e))) {
     Ok(saved) => saved,
     Err(err) => {
       log.warn("walkie: cannot load known phones: " + err);
@@ -322,7 +322,7 @@ function app_main(ctx: usize): usize {
   return 0 as usize;
 }
 
-function shut(own s: App): void {
+function shut(own s: App): () {
   s.mic.stop();
   s.mic.close();
   s.spk.stop();
@@ -332,7 +332,7 @@ function shut(own s: App): void {
     internet.cancel(q);
   }
   if let Some(sock) = s.sock {
-    let closed: Result[void, net.NetError] = net.close(sock);
+    let closed: Result[(), net.NetError] = net.close(sock);
   }
 }
 
@@ -482,7 +482,7 @@ function grouped(own s: App, g: p2p.Group): App {
   }
 }
 
-function request_missing(ctx: usize, mode: modes.Mode, need_mic: bool): void {
+function request_missing(ctx: usize, mode: modes.Mode, need_mic: bool): () {
   let missing: string[] = [];
   if (need_mic) {
     missing = missing.append(MIC);
@@ -1165,7 +1165,7 @@ function sync_mic(own s: App, now: i64): App {
   return App { ...s, mic: mic, capturing: true, up: pcm.resampler(mic.rate, voice.RATE) };
 }
 
-function release_focus(s: App): void {
+function release_focus(s: App): () {
   if let Some(f) = s.audio_focus {
     focus.release(s.ctx, f);
   }
@@ -1183,7 +1183,7 @@ function speak(own s: App): App {
 
 // The datagrams of the node: in a room each one goes to the relay, and
 // otherwise the beacons go to the broadcast addresses of the mode.
-function send_out(sock: Socket, n: node.Node, room: Option[internet.Room], targets: [net.IpAddr]): void {
+function send_out(sock: Socket, n: node.Node, room: Option[internet.Room], targets: [net.IpAddr]): () {
   for d in n.out {
     if let Some(r) = room {
       let relayed: Result[i32, net.NetError] = net.send_to(sock, internet.wrap(r, d.data), r.relay);
@@ -1220,7 +1220,7 @@ function flush(own s: App): App {
 }
 
 // A beacon goes to each address on each walkie port.
-function beacon(sock: Socket, data: u8[], to: [net.IpAddr]): void {
+function beacon(sock: Socket, data: u8[], to: [net.IpAddr]): () {
   for ip in to {
     for port in [lan.PORT, lan.SECOND_PORT] {
       let sent: Result[i32, net.NetError] = net.send_to(sock, data, net.socket_addr(ip, port));

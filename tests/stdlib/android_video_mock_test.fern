@@ -2,7 +2,7 @@ import "std/android/video";
 import "std/video/frame";
 
 @import("libmediandk.so", "mock_mode")
-function mode(value: i32): void;
+function mode(value: i32): ();
 
 @import("libmediandk.so", "mock_live")
 function live(): i32;
@@ -14,10 +14,10 @@ function queued(): i32;
 function released(): i32;
 
 @import("libmediandk.so", "mock_output_format")
-function output_format(width: i32, height: i32, right: i32, bottom: i32): void;
+function output_format(width: i32, height: i32, right: i32, bottom: i32): ();
 
 @import("libmediandk.so", "mock_output_fields")
-function output_fields(value: i32): void;
+function output_fields(value: i32): ();
 
 struct FormatCase { width: i32, height: i32, right: i32, bottom: i32, error: frame.VideoError }
 

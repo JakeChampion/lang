@@ -1,7 +1,7 @@
 // spec: RH-04
 struct Handle { n: i32 }
 
-function (own h: Handle) close(): void {}
+function (own h: Handle) close(): () {}
 
 function factory(h: Handle): own () => i32 {
   let read = (): i32 => 0;

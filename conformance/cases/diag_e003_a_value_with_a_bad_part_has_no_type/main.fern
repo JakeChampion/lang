@@ -19,7 +19,7 @@ function first[M](xs: Option[M][]): Option[M] {
   return xs[0];
 }
 
-function main(): void {
+function main(): () {
   let a: bool = (zz, 1);
   let b: bool = [zz, 1];
   let c: bool = [1, zz];

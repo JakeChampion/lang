@@ -93,7 +93,7 @@ function pass_on(own p: P): i32 { let k: i32 = p.n; return sink(p) + k; }` +
 		{
 			name: "own_void_fallthrough",
 			src: ownParamReleaseHead + `@noinline
-function sink_void(own p: P): void { let k: i32 = p.n; if (k < 0) { return; } }` +
+function sink_void(own p: P): () { let k: i32 = p.n; if (k < 0) { return; } }` +
 				ownParamReleaseMain(`sink_void(P { s: w(i), n: i }); x = x + i;`),
 			want: 53,
 		},

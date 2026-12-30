@@ -19,7 +19,7 @@ pub function on_start(e: usize, service: usize, params: usize): i32 {
 pub function on_stop(e: usize): i32 {
   return job.stopped(jni.Env { ptr: e }) as i32;
 }
-pub function on_destroy(e: usize, service: usize): void {
+pub function on_destroy(e: usize, service: usize): () {
   job.destroyed(jni.Env { ptr: e }, service);
 }
 pub function take(ctx: usize, kind: i32, arg: usize, finish: i32): i32 {
@@ -37,7 +37,7 @@ pub function plan(ctx: usize, network: i32): i32 {
   let p = job.Plan { class: "dev.fern.jobtest.Day", id: 7, delay_ms: 3600000i64, network: network == 1, persists: network == 1 };
   return if (job.schedule(ctx, p)) { 1 } else { 0 };
 }
-pub function unplan(ctx: usize): void { job.cancel(ctx, 7); }
+pub function unplan(ctx: usize): () { job.cancel(ctx, 7); }
 `
 	const check = `#include <pthread.h>
 #include <stdint.h>

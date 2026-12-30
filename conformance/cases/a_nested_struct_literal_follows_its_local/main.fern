@@ -10,7 +10,7 @@ struct R[T] {
   q: Q[T],
 }
 
-function main(): void {
+function main(): () {
   let q = Q { p: P { a: 2 } };
   let z: Q[u8] = q;
   print(z.p.a + 254);

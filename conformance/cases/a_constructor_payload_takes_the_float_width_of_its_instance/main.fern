@@ -1,6 +1,6 @@
 // A literal payload of a constructor takes the float type that the declared
 // instance gives it, also inside a tuple and a nested constructor.
-function main(): void {
+function main(): () {
   let o = Some(1);
   let a: Option[f32] = Some(16777217);
   match (a) {

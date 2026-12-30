@@ -14,7 +14,7 @@ function run(f: () => u8): u8 {
   return f();
 }
 
-function main(): void {
+function main(): () {
   let y: u8 = apply(() => 250);
   print(y + 5);
   let z = apply(() => 3);

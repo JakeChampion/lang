@@ -105,12 +105,12 @@ function options(): gnu.Opt[] {
   ];
 }
 
-function usage_error(msg: string): void {
+function usage_error(msg: string): () {
   gnu.error(msg);
   gnu.try_help_in("diffutils", EXIT_TROUBLE);
 }
 
-function fatal(msg: string): void {
+function fatal(msg: string): () {
   gnu.error(msg);
   exit(EXIT_TROUBLE);
 }
@@ -251,7 +251,7 @@ function spawn_diff(prog: string, argv: string[]): u8[] {
 }
 
 // The diff program failed when it did not exit with status 0 or 1.
-function check_status(prog: string, st: i32): void {
+function check_status(prog: string, st: i32): () {
   let code = st >> 8 & 255;
   if ((st & 127) == 0 && code < 2) {
     return;
@@ -325,7 +325,7 @@ function read_range(t: u8[], at: i32): (i32, i32, i32) {
 }
 
 // diff failed: the rest of the line where the control line goes wrong.
-function diff_failed(t: u8[], at: i32): void {
+function diff_failed(t: u8[], at: i32): () {
   let h = buf_new(64);
   buf_push(h, gnu.prog() + ": diff failed: ");
   let i = at;
@@ -583,14 +583,14 @@ function make_3way(text: u8[], t0: Block[], t1: Block[]): Block3[] {
 // The state of the output: the text of the diffs and the buffer.
 struct Out { text: u8[], buf: usize }
 
-function put(o: Out, s: string): void {
+function put(o: Out, s: string): () {
   buf_push(o.buf, s);
   if (buf_len(o.buf) >= 65536) {
     flush(o);
   }
 }
 
-function put_line(o: Out, r: i64): void {
+function put_line(o: Out, r: i64): () {
   let start = ref_off(r);
   let length = ref_len(r);
   if (length < 65536 - buf_len(o.buf)) {
@@ -600,7 +600,7 @@ function put_line(o: Out, r: i64): void {
   }
 }
 
-function flush(o: Out): void {
+function flush(o: Out): () {
   if (buf_len(o.buf) == 0) {
     return;
   }
@@ -624,7 +624,7 @@ function ends_line(o: Out, r: i64): bool {
 // number of the file that differs when the two others are the same. Of the
 // two that are the same, the lines of the first one in the order are not
 // written.
-function output_normal(o: Out, cfg: Cfg, blocks: Block3[], mapping: i32[], rev: i32[]): void {
+function output_normal(o: Out, cfg: Cfg, blocks: Block3[], mapping: i32[], rev: i32[]): () {
   let prefix = if (cfg.initial_tab) { "\t" } else { "  " };
   for b in blocks {
     let odd = 3;
@@ -701,7 +701,7 @@ function dot_lines(o: Out, b: Block3, f: i32): bool {
 
 // undotlines: the end of the text of a command, then a command that removes
 // the doubled dots of `num` lines from line `start`.
-function undot_lines(o: Out, doubled: bool, start: i32, num: i32): void {
+function undot_lines(o: Out, doubled: bool, start: i32, num: i32): () {
   put(o, ".\n");
   if (!doubled) {
     return;
@@ -777,7 +777,7 @@ function output_ed(o: Out, cfg: Cfg, blocks: Block3[], mapping: i32[], rev: i32[
   return conflicts;
 }
 
-function put_lines(o: Out, lines: i64[]): void {
+function put_lines(o: Out, lines: i64[]): () {
   for r in lines {
     put_line(o, r);
   }
@@ -896,7 +896,7 @@ function output_merge(o: Out, cfg: Cfg, blocks: Block3[], mapping: i32[], rev: i
   return conflicts;
 }
 
-function put_range(o: Out, src: u8[], from: i32, to: i32): void {
+function put_range(o: Out, src: u8[], from: i32, to: i32): () {
   let at = from;
   while (at < to) {
     let room = 65536 - buf_len(o.buf);

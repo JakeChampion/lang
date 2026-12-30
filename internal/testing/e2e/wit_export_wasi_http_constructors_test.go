@@ -53,7 +53,7 @@ function fields_new(): own Fields;
 function response_new(headers: own Fields): own OutgoingResponse;
 
 @export("wasi:http/incoming-handler@0.2.0", "handle")
-function on_request(request: own IncomingRequest, response_out: own ResponseOutparam): void {
+function on_request(request: own IncomingRequest, response_out: own ResponseOutparam): () {
 	let headers: own Fields = fields_new();
 	let resp: own OutgoingResponse = response_new(headers);
 	return;

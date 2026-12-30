@@ -8,7 +8,7 @@ import "../ssarc";
 import "../semtypes";
 import "../typeinfo";
 
-function require(ok: bool, code: i32): void {
+function require(ok: bool, code: i32): () {
   if (!ok) {
     exit(code);
   }
@@ -37,7 +37,7 @@ function unknown(origin: physicalbody.Origin): bool {
   return true;
 }
 
-function nominal(rows: physicalbody.Origin[], ty: typeinfo.Type): void {
+function nominal(rows: physicalbody.Origin[], ty: typeinfo.Type): () {
   let drops = 0;
   let releases = 0;
   for row in rows {
@@ -56,7 +56,7 @@ function nominal(rows: physicalbody.Origin[], ty: typeinfo.Type): void {
   require(drops == 1 && releases == 1, 237);
 }
 
-function runtime(source: string): void {
+function runtime(source: string): () {
   let lowered = semlower.runtime_lowering(source);
   let rows = physicalbody.lowered_origins(lowered, 7);
   require(rows.len() == lowered.bodies.len() && lowered.helper_types.len() == rows.len(), 238);
@@ -75,7 +75,7 @@ function runtime(source: string): void {
   nominal(physicalbody.collection(lowered).rows, typeinfo.TypeUnion(typeinfo.TypeUnion { name: "List", args: [] }));
 }
 
-function mapping(source: string): void {
+function mapping(source: string): () {
   let lowered = semlower.runtime_lowering(source);
   let rows = physicalbody.collection(lowered).rows;
   let at = lowered.declarations.len();
@@ -98,7 +98,7 @@ function mapping(source: string): void {
   require(same(pruned[0], renamed) && same(pruned[1], first), 247);
 }
 
-function generic(target: string): void {
+function generic(target: string): () {
   let source = "struct Box[T] { value: T } @noinline function discard(own x: Box[string]): i32 { return 0; } @noinline function keyed(m: Map[(i32, i32), i32]): Map[(i32, i32), i32] { return m; } function main(): i32 { let drop_box: (own Box[string]) => i32 = discard; return drop_box(Box { value: \"x\" }); }";
   let sub = semlower.driven(parser.parse_module(lexer.tokenize(source)), target).sub;
   nominal(sub.physical_origins.extra, typeinfo.TypeStruct(typeinfo.TypeStruct { name: "Box__string", args: [] }));
@@ -113,7 +113,7 @@ function generic(target: string): void {
   require(keys > 0, 253);
 }
 
-pub function run(target: string): void {
+pub function run(target: string): () {
   let source = "enum List { Cons(string, List), Nil } @noinline function discard(own x: List): i32 { return 0; } function main(): i32 { return discard(Cons(\"x\", Nil)); }";
   let d = semlower.driven(parser.parse_module(lexer.tokenize(source)), target);
   let g = semlower.program(d);

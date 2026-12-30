@@ -52,7 +52,7 @@ pub function warmup(c: Corpus, own pixels: u32[]): Result[u32[], frame.VideoErro
   return Ok(pixels);
 }
 
-function write_pixels(pixels: [u32]): Result[void, IoError] {
+function write_pixels(pixels: [u32]): Result[(), IoError] {
   let at = 0;
   while (at < pixels.len()) {
     let end = if (pixels.len() - at > 1024) { at + 1024 } else { pixels.len() };

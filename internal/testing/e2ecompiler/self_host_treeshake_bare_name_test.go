@@ -68,7 +68,7 @@ function (s: Sock) drop(n: i32): i32 { return subprocess("true", [], "").exit_co
 	}{
 		{"uncalled-method-named-drop", `import "core/mem";
 struct W { n: i32 }
-impl mem.Drop for W { function (self: Self) drop(): void { print("dropped"); } }
+impl mem.Drop for W { function (self: Self) drop(): () { print("dropped"); } }
 ` + sock + `function main(): i32 { let w: W = W { n: 1 }; return w.n - 1; }
 `, false},
 		{"string-drop-call", `import "std/string";
@@ -76,7 +76,7 @@ impl mem.Drop for W { function (self: Self) drop(): void { print("dropped"); } }
 `, false},
 		{"drop-impl-still-kept", `import "core/mem";
 struct W { n: i32 }
-impl mem.Drop for W { function (self: Self) drop(): void { print(subprocess("true", [], "").stdout); } }
+impl mem.Drop for W { function (self: Self) drop(): () { print(subprocess("true", [], "").stdout); } }
 function main(): i32 { let w: W = W { n: 1 }; return w.n - 1; }
 `, true},
 		{"bounded-call-keeps-drop", `trait Shut { function (self: Self) drop(n: i32): i32; }

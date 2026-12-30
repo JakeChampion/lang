@@ -1,7 +1,7 @@
 // A value `if` joins an integer literal local with an integer literal. The
 // join gives the local no type, so its first typed use gives its type. The
 // float part reads the local beside it as a float.
-function main(): void {
+function main(): () {
   let z = 2;
   let q = 3;
   let a = if (z > 1) { (z, q) } else { (2.5, 2) };

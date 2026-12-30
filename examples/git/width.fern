@@ -322,7 +322,7 @@ function is_space(b: u8): bool {
 
 // Each line of `b` after `indent1` spaces for the first line and `indent2`
 // for the others: `strbuf_add_indented_text` of git.
-function indented(out: usize, b: u8[], indent1: i32, indent2: i32): void {
+function indented(out: usize, b: u8[], indent1: i32, indent2: i32): () {
   let indent = indent1.max(0);
   let at = 0;
   while (at < b.len()) {

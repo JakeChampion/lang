@@ -190,7 +190,7 @@ the platform's lifecycle.
       capabilities {
           fetch: (HttpRequest) -> Task[HttpResponse, FetchError],
           kv:    (string) -> Task[Option[bytes], KvError],
-          log:   (LogLevel, string) -> Task[void, Never],
+          log:   (LogLevel, string) -> Task[(), Never],
           now:   () -> Task[Instant, Never],
       }
       handler {
@@ -462,7 +462,7 @@ won't work for streaming responses or for >1 MiB requests.
   eager-read as an opt-in.** Sketch:
 
   ```
-  function handle(req: HttpRequest, plat: Platform): void {
+  function handle(req: HttpRequest, plat: Platform): () {
       let body = req.body.read_all()?;          // eager
       let resp = plat.response(200);
       resp.header("Content-Type", "text/plain");
@@ -638,8 +638,8 @@ object, multiple handler-kind keys" generalises.
 
   ```
   function fetch(req: HttpRequest, plat: Platform): HttpResponse { … }
-  function scheduled(cron: CronEvent, plat: Platform): void { … }
-  function alarm(event: AlarmEvent, plat: Platform): void { … }
+  function scheduled(cron: CronEvent, plat: Platform): () { … }
+  function alarm(event: AlarmEvent, plat: Platform): () { … }
   ```
 
   The checker recognises any/all of these and synthesises
@@ -888,7 +888,7 @@ function handle(req: HttpRequest, plat: Platform): HttpResponse {
 }
 
 // Explicit streaming.
-function handle(req: HttpRequest, plat: Platform): void {
+function handle(req: HttpRequest, plat: Platform): () {
     let resp = plat.response(200);
     resp.header("Content-Type", "text/event-stream");
     for line in req.body.lines() {
@@ -916,10 +916,10 @@ actually want.**
 The auto-`main` synthesiser already recognises `handle`.
 Extend it to recognise:
 
-- `function scheduled(event: CronEvent, plat: Platform): void`
+- `function scheduled(event: CronEvent, plat: Platform): ()`
   — wired to `wasi:scheduled/cron-handler` or to a
   native cron driver.
-- `function alarm(event: AlarmEvent, plat: Platform): void`
+- `function alarm(event: AlarmEvent, plat: Platform): ()`
   — wired to durable-object alarms or a native timer queue.
 - `function websocket_open / websocket_message / …`
   — wired to a WS-protocol upgrade path.

@@ -196,7 +196,7 @@ pub function get(g: Gb, word: i32): i32 {
   }
 }
 
-pub function set(g: Gb, word: i32, v: i32): void {
+pub function set(g: Gb, word: i32, v: i32): () {
   unsafe {
     __store_i32(g.p + (word * 4) as usize, v);
   }
@@ -209,7 +209,7 @@ pub function peek(g: Gb, at: i32): i32 {
   }
 }
 
-pub function poke(g: Gb, at: i32, v: i32): void {
+pub function poke(g: Gb, at: i32, v: i32): () {
   unsafe {
     __store_u8(g.p + at as usize, v & 255);
   }
@@ -222,7 +222,7 @@ pub function pixel(g: Gb, picture: i32, at: i32): i32 {
   return peek(g, picture + at * 2) | peek(g, picture + at * 2 + 1) << 8;
 }
 
-pub function set_pixel(g: Gb, picture: i32, at: i32, v: i32): void {
+pub function set_pixel(g: Gb, picture: i32, at: i32, v: i32): () {
   poke(g, picture + at * 2, v);
   poke(g, picture + at * 2 + 1, v >> 8);
 }
@@ -232,12 +232,12 @@ pub function io(g: Gb, at: i32): i32 {
   return peek(g, IO + at);
 }
 
-pub function set_io(g: Gb, at: i32, v: i32): void {
+pub function set_io(g: Gb, at: i32, v: i32): () {
   poke(g, IO + at, v);
 }
 
 // Asks for the interrupts of the bits `bits` of IF.
-pub function interrupt(g: Gb, bits: i32): void {
+pub function interrupt(g: Gb, bits: i32): () {
   set_io(g, 0x0F, io(g, 0x0F) | bits);
 }
 
@@ -261,7 +261,7 @@ pub function block(rom_bytes: i32): Gb {
   }
 }
 
-pub function release(g: Gb): void {
+pub function release(g: Gb): () {
   unsafe {
     if (g.p != 0 as usize) {
       __free(g.p, ROM + get(g, ROM_BYTES));
@@ -270,7 +270,7 @@ pub function release(g: Gb): void {
 }
 
 // Copies `bytes` to the offset `at` of the block.
-pub function put(g: Gb, at: i32, bytes: [u8]): void {
+pub function put(g: Gb, at: i32, bytes: [u8]): () {
   unsafe {
     if (bytes.len() > 0) {
       __memcpy(g.p + at as usize, __bytes_data(bytes), bytes.len());

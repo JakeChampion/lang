@@ -28,11 +28,11 @@ function kind(e: IoError): string {
     }
 }
 
-function unit(label: string, r: Result[void, IoError]): void {
+function unit(label: string, r: Result[(), IoError]): () {
     match (r) { Ok(_) => { print(label + " ok"); }, Err(e) => { print(label + " " + kind(e)); } }
 }
 
-function line(label: string, at_eof: string, r: Result[Option[string], IoError]): void {
+function line(label: string, at_eof: string, r: Result[Option[string], IoError]): () {
     match (r) {
         Ok(Some(l)) => { print(label + " [" + l + "]"); },
         Ok(None()) => { print(label + " " + at_eof); },
@@ -184,7 +184,7 @@ stderr close again Other(Bad file descriptor)
     return n;
 }
 
-function names(label: string, r: Result[string[], IoError]): void {
+function names(label: string, r: Result[string[], IoError]): () {
     match (r) {
         Ok(ns) => { print(f"{label} {ns.len()} a={count(ns, "a.txt")} b={count(ns, "b")} dot={count(ns, ".")} dotdot={count(ns, "..")}"); },
         Err(e) => { print(label + " " + kind(e)); }

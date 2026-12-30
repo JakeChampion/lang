@@ -67,8 +67,8 @@ function main(): i32 {
 
 	{"nested-lambda-writes-capture-returned", `function main(): i32 {
     let seen: i32 = 0;
-    let pick: () => (i32) => void = (): (i32) => void => {
-        return (n: i32): void => { seen = n; };
+    let pick: () => (i32) => () = (): (i32) => () => {
+        return (n: i32): () => { seen = n; };
     };
     pick()(7);
     if (seen != 7) { return 1; }
@@ -77,7 +77,7 @@ function main(): i32 {
 	{"nested-lambda-writes-capture-direct", `function main(): i32 {
     let seen: i32 = 0;
     let outer = (): i32 => {
-        let inner = (n: i32): void => { seen = n; };
+        let inner = (n: i32): () => { seen = n; };
         inner(7);
         return 0;
     };
@@ -86,7 +86,7 @@ function main(): i32 {
     return 0;
 }`, 0},
 	{"lambda-writes-captured-param", `function bump(x: i32): i32 {
-    let g = (): void => { x = x + 1; };
+    let g = (): () => { x = x + 1; };
     g();
     g();
     return x;

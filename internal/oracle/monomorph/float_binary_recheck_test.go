@@ -18,7 +18,7 @@ func TestFloatDestinationIntegerTreeStaysFloatInRecheck(t *testing.T) {
 		{"return", "print(half());"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			prog, err := parser.Parse("function id[T](x: T): T { return x; }\nfunction half(): f64 { return 7 / 2; }\nfunction main(): void { " + tc.body + " }\n")
+			prog, err := parser.Parse("function id[T](x: T): T { return x; }\nfunction half(): f64 { return 7 / 2; }\nfunction main(): () { " + tc.body + " }\n")
 			if err != nil {
 				t.Fatal(err)
 			}

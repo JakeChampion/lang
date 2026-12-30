@@ -11,14 +11,14 @@ import (
 )
 
 const interruptSrc = `@interrupt("irq")
-function on_irq(): void {
+function on_irq(): () {
   unsafe {
     __sysreg_write("tpidr_el1", 1i64);
   }
 }
 
 @interrupt("sync")
-function on_sync(): void {
+function on_sync(): () {
   unsafe {
     __sysreg_write("elr_el1", __sysreg_read("elr_el1") + 4i64);
   }
@@ -78,12 +78,12 @@ func TestSelfHostInterruptRules(t *testing.T) {
 	for name, c := range map[string]struct {
 		src, code, msg string
 	}{
-		"unknown slot":  {"@interrupt(\"nmi2\")\nfunction h(): void {}" + main, "E103", "slot \"nmi2\""},
-		"slot twice":    {"@interrupt(\"irq\")\nfunction a(): void {}\n@interrupt(\"irq\")\nfunction b(): void {}" + main, "E103", "which another handler already takes"},
-		"a parameter":   {"@interrupt(\"irq\")\nfunction h(n: i32): void {}" + main, "E103", "must take no parameters and return void"},
+		"unknown slot":  {"@interrupt(\"nmi2\")\nfunction h(): () {}" + main, "E103", "slot \"nmi2\""},
+		"slot twice":    {"@interrupt(\"irq\")\nfunction a(): () {}\n@interrupt(\"irq\")\nfunction b(): () {}" + main, "E103", "which another handler already takes"},
+		"a parameter":   {"@interrupt(\"irq\")\nfunction h(n: i32): () {}" + main, "E103", "must take no parameters and return void"},
 		"a result":      {"@interrupt(\"irq\")\nfunction h(): i32 {\n  return 1;\n}" + main, "E103", "must take no parameters and return void"},
-		"implies @norc": {"@interrupt(\"irq\")\nfunction h(): void {\n  let s = \"x\";\n}" + main, "E102", "`@interrupt` function \"h\" may not use a string"},
-		"a recursion":   {"@norc\nfunction walk(n: i64): i64 {\n  if (n == 0i64) {\n    return 0i64;\n  }\n  return step(n);\n}\n@norc\nfunction step(n: i64): i64 {\n  return walk(n - 1i64);\n}\n@norc\nfunction (n: i64) start(): i64 {\n  return step(n);\n}\n@interrupt(\"irq\")\nfunction h(): void {\n  let n = 9i64;\n  n.start();\n}" + main, "E103", "`@interrupt` function \"h\" reaches \"walk\", which can call itself again before it returns"},
+		"implies @norc": {"@interrupt(\"irq\")\nfunction h(): () {\n  let s = \"x\";\n}" + main, "E102", "`@interrupt` function \"h\" may not use a string"},
+		"a recursion":   {"@norc\nfunction walk(n: i64): i64 {\n  if (n == 0i64) {\n    return 0i64;\n  }\n  return step(n);\n}\n@norc\nfunction step(n: i64): i64 {\n  return walk(n - 1i64);\n}\n@norc\nfunction (n: i64) start(): i64 {\n  return step(n);\n}\n@interrupt(\"irq\")\nfunction h(): () {\n  let n = 9i64;\n  n.start();\n}" + main, "E103", "`@interrupt` function \"h\" reaches \"walk\", which can call itself again before it returns"},
 	} {
 		src := filepath.Join(dir, strings.ReplaceAll(name, " ", "_")+".fern")
 		if err := os.WriteFile(src, []byte(c.src), 0o644); err != nil {
@@ -114,7 +114,7 @@ func TestSelfHostInterruptFormatKeepsTheSlot(t *testing.T) {
 		t.Fatal(err)
 	}
 	out, err := exec.Command(h.cli, "-fmt", src).CombinedOutput()
-	if err != nil || !strings.Contains(string(out), "@interrupt(\"irq\")\nfunction on_irq(): void {") || !strings.Contains(string(out), "@interrupt(\"sync\")\nfunction on_sync(): void {") {
+	if err != nil || !strings.Contains(string(out), "@interrupt(\"irq\")\nfunction on_irq(): () {") || !strings.Contains(string(out), "@interrupt(\"sync\")\nfunction on_sync(): () {") {
 		t.Errorf("-fmt: %v\n%s", err, out)
 	}
 }
@@ -131,21 +131,21 @@ func TestSelfHostArm64TextAlignment(t *testing.T) {
 }
 
 const interruptX86Src = `@interrupt("bp")
-function on_bp(): void {
+function on_bp(): () {
   unsafe {
     __sysreg_write("kernel_gs_base", 1i64);
   }
 }
 
 @interrupt("gp")
-function on_gp(): void {
+function on_gp(): () {
   unsafe {
     __sysreg_write("kernel_gs_base", 2i64);
   }
 }
 
 @interrupt("32")
-function on_timer(): void {
+function on_timer(): () {
 }
 
 function main(): i32 {
@@ -219,7 +219,7 @@ func TestSelfHostInterruptSlotOfTheTarget(t *testing.T) {
 		{"x86-64-kernel", kernelX86RAM, "31"},
 	} {
 		src := filepath.Join(dir, c.slot+".fern")
-		prog := "@interrupt(\"" + c.slot + "\")\nfunction h(): void {}\n\nfunction main(): i32 {\n  return 0;\n}\n"
+		prog := "@interrupt(\"" + c.slot + "\")\nfunction h(): () {}\n\nfunction main(): i32 {\n  return 0;\n}\n"
 		if err := os.WriteFile(src, []byte(prog), 0o644); err != nil {
 			t.Fatal(err)
 		}

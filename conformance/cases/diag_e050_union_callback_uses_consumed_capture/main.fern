@@ -6,7 +6,7 @@ function (h: Handle) read(): i32 {
   return h.n;
 }
 
-function (own h: Handle) close(): void {}
+function (own h: Handle) close(): () {}
 
 struct Lazy { run: () => i32 }
 

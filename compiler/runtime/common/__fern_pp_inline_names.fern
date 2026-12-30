@@ -1,6 +1,6 @@
 // Writes a function for each inlined call that has a number, after the `last`
 // functions of the sampled addresses. When `last` is 0, writes the names.
-function __fern_pp_inline_names(base: usize, out: usize, buf: usize, last: usize): void {
+function __fern_pp_inline_names(base: usize, out: usize, buf: usize, last: usize): () {
   let calls = __load_i64(__load_i64(base + 4337824) as usize + 8) as usize;
   let c: usize = 1;
   while (c <= calls) {

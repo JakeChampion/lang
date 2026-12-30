@@ -30,12 +30,12 @@ pub function host_apdu_service_class(e: jni.Env): Result[HostApduServiceClass, j
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: HostApduServiceClass) release(e: jni.Env): void {
+pub function (c: HostApduServiceClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
 // android.nfc.cardemulation.HostApduService.sendResponseApdu([B)V
-pub function (c: HostApduServiceClass) send_response_apdu(e: jni.Env, self: HostApduService, a0: jni.Object): Result[void, jni.JavaError] {
+pub function (c: HostApduServiceClass) send_response_apdu(e: jni.Env, self: HostApduService, a0: jni.Object): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.invoke(e, 9, self.ref, c.id_send_response_apdu, args);
@@ -68,6 +68,6 @@ pub function classes(e: jni.Env): Result[Classes, jni.JavaError] {
 }
 
 // Deletes the reference to each class. Do not use `c` after this call.
-pub function (c: Classes) release(e: jni.Env): void {
+pub function (c: Classes) release(e: jni.Env): () {
   c.host_apdu_service.release(e);
 }

@@ -2,6 +2,6 @@
 
 import "./shapes";
 
-function f[T: shapes.Quiet](x: T): void {}
+function f[T: shapes.Quiet](x: T): () {}
 
-function main(): void {}
+function main(): () {}

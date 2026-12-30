@@ -95,7 +95,7 @@ A job can be the first call into a new process, so `started` starts the loop. Wh
 
 ```fern
 <<the service>>=
-function drop_refs(e: jni.Env, j: Job): void {
+function drop_refs(e: jni.Env, j: Job): () {
   jni.delete_global_ref(e, j.service);
   jni.delete_global_ref(e, j.params);
 }
@@ -126,7 +126,7 @@ pub function stopped(e: jni.Env): u8 {
 
 // The onDestroy of the service: it lets the loop go, and calls the
 // onDestroy of JobService.
-pub function destroyed(e: jni.Env, service: usize): void {
+pub function destroyed(e: jni.Env, service: usize): () {
   android.end_service(e, service);
   android.hold_loop(e, android.HOLDER_JOB, false);
   let class = jni.find_class(e, "android/app/job/JobService");
@@ -196,7 +196,7 @@ pub function schedule(ctx: usize, p: Plan): bool {
   }
 }
 
-function unasked(e: jni.Env, c: bindings.Classes, context: bindings.Context, id: i32): Result[void, jni.JavaError] {
+function unasked(e: jni.Env, c: bindings.Classes, context: bindings.Context, id: i32): Result[(), jni.JavaError] {
   let to = scheduler(e, c, context)?;
   if (to.is_null()) {
     return Ok(());
@@ -206,7 +206,7 @@ function unasked(e: jni.Env, c: bindings.Classes, context: bindings.Context, id:
 
 // Takes back the job with the number `id`. Android sends `Stopped` when it
 // runs.
-pub function cancel(ctx: usize, id: i32): void {
+pub function cancel(ctx: usize, id: i32): () {
   let e = android.env(ctx);
   if (!jni.push_local_frame(e, 32)) {
     return;
@@ -233,13 +233,13 @@ pub function id(ctx: usize, j: Job): i32 {
 
 // Deletes the references of the job `j` that Android ended. Do not use `j`
 // after this call.
-pub function drop(ctx: usize, j: Job): void {
+pub function drop(ctx: usize, j: Job): () {
   drop_refs(android.env(ctx), j);
 }
 
 // Tells Android that the work of the job `j` is complete. Do not use `j`
 // after this call.
-pub function finish(ctx: usize, j: Job): void {
+pub function finish(ctx: usize, j: Job): () {
   let e = android.env(ctx);
   if let Ok(c) = bindings.job_service_class(e) {
     if let Err(why) = c.job_finished(e, bindings.JobService { ref: j.service.ref }, bindings.JobParameters { ref: j.params.ref }, false) {

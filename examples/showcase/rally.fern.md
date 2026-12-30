@@ -164,7 +164,7 @@ function join(state: State, input: Input, peer: string): Result[Joined, string] 
   return Ok(Joined { id: found.id, seat: seat, seq: input.seq });
 }
 
-function store(state: State, room: Room): void {
+function store(state: State, room: Room): () {
   let rooms = state.rooms.get();
   for at in 0..rooms.len() {
     if (rooms[at].id == room.id) {
@@ -198,7 +198,7 @@ This request-driven model does no simulation work when no client sends input.
 
 ```fern
 <<Apply a command>>=
-function reply(state: State, joined: Joined, connection: websocket.Conn, input: Input, started: i64): void {
+function reply(state: State, joined: Joined, connection: websocket.Conn, input: Input, started: i64): () {
   let Some(room) = find(state, joined.id) else {
     connection.close(1008, "room expired");
     return;
@@ -244,8 +244,8 @@ pub function socket(state: State, req: HttpRequest): Result[HttpResponse, dyn ht
   let peer = common.token();
   let session = cell_new(None as Option[Joined]);
   let handlers = websocket.Handlers {
-    open: (connection: websocket.Conn): void => live.wake(subscription),
-    message: (connection: websocket.Conn, message: websocket.Message): void => {
+    open: (connection: websocket.Conn): () => live.wake(subscription),
+    message: (connection: websocket.Conn, message: websocket.Message): () => {
       let started = clock.unix_nanos();
       match (message) {
         Text(text) => {
@@ -300,8 +300,8 @@ pub function socket(state: State, req: HttpRequest): Result[HttpResponse, dyn ht
         }
       }
     },
-    drain: (connection: websocket.Conn): void => {},
-    close: (connection: websocket.Conn, code: i32, reason: string): void => {
+    drain: (connection: websocket.Conn): () => {},
+    close: (connection: websocket.Conn, code: i32, reason: string): () => {
       live.cancel(subscription);
       if let Some(joined) = session.get() {
         if let Some(room) = find(state, joined.id) {
@@ -316,7 +316,7 @@ pub function socket(state: State, req: HttpRequest): Result[HttpResponse, dyn ht
     },
   };
   let options = websocket.Options { ...websocket.options(), max_message: 1024, backpressure: 8192, max_backpressure: 65536 };
-  match (websocket.accept_with_push(req, options, handlers, (connection: websocket.Conn): void => {
+  match (websocket.accept_with_push(req, options, handlers, (connection: websocket.Conn): () => {
     while (live.wait(subscription)) {
       if let Some(joined) = session.get() {
         if let Some(room) = find(state, joined.id) {

@@ -6,7 +6,7 @@ function pick(c: bool): f32 {
   return a[0];
 }
 
-function main(): void {
+function main(): () {
   let x: f32 = 0.5;
   let a = [if (true) { 16777217 } else { 2.5 }, x];
   let b = [x, if (false) { 1.5 } else { 16777219.0 }];

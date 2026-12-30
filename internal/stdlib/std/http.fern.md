@@ -133,7 +133,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<51 pub function serialize_response(resp: HttpResponse): string>>
 
-<<52 function __push_head(b: usize, resp: HttpResponse): void>>
+<<52 function __push_head(b: usize, resp: HttpResponse): ()>>
 
 <<53 pub function request(method: string, path: string): HttpRequest>>
 
@@ -2509,7 +2509,7 @@ pub function serialize_response_to_bytes(method: string, version: string, resp: 
   return __take_wire(b);
 }
 
-pub function serialize_response_into(b: usize, method: string, version: string, resp: HttpResponse, keep_alive: bool, fields: string): void {
+pub function serialize_response_into(b: usize, method: string, version: string, resp: HttpResponse, keep_alive: bool, fields: string): () {
   if (bodiless(resp.status)) {
     serialize_response_head_into(b, version, resp, keep_alive, fields);
     return;
@@ -2549,25 +2549,25 @@ pub function serialize_fields(fields: HeaderMap): string {
   return out;
 }
 
-pub function serialize_response_head_sized_into(b: usize, version: string, resp: HttpResponse, keep_alive: bool, fields: string, len: i32): void {
+pub function serialize_response_head_sized_into(b: usize, version: string, resp: HttpResponse, keep_alive: bool, fields: string, len: i32): () {
   __push_head(b, resp);
   buf_push(b, fields);
   __push_length(b, len);
   __push_close(b, version, keep_alive);
 }
 
-pub function serialize_response_head_into(b: usize, version: string, resp: HttpResponse, keep_alive: bool, fields: string): void {
+pub function serialize_response_head_into(b: usize, version: string, resp: HttpResponse, keep_alive: bool, fields: string): () {
   __push_head(b, resp);
   buf_push(b, fields);
   __push_conn(b, version, resp, keep_alive);
 }
 ```
 
-### `52 function __push_head(b: usize, resp: HttpResponse): void`
+### `52 function __push_head(b: usize, resp: HttpResponse): ()`
 
 ```fern
-<<52 function __push_head(b: usize, resp: HttpResponse): void>>=
-function __push_head(b: usize, resp: HttpResponse): void {
+<<52 function __push_head(b: usize, resp: HttpResponse): ()>>=
+function __push_head(b: usize, resp: HttpResponse): () {
   buf_push(b, "HTTP/1.1 ");
   io_buffered.buf_push_i64(b, resp.status as i64);
   buf_push(b, " ");
@@ -2586,13 +2586,13 @@ function __push_head(b: usize, resp: HttpResponse): void {
   }
 }
 
-function __push_length(b: usize, len: i32): void {
+function __push_length(b: usize, len: i32): () {
   buf_push(b, "Content-Length: ");
   io_buffered.buf_push_i64(b, len as i64);
   buf_push(b, "\r\n");
 }
 
-function __push_conn(b: usize, version: string, resp: HttpResponse, keep_alive: bool): void {
+function __push_conn(b: usize, version: string, resp: HttpResponse, keep_alive: bool): () {
   if (resp.status == 101) {
     buf_push(b, "Connection: Upgrade\r\n\r\n");
     return;
@@ -2600,7 +2600,7 @@ function __push_conn(b: usize, version: string, resp: HttpResponse, keep_alive: 
   __push_close(b, version, keep_alive);
 }
 
-function __push_close(b: usize, version: string, keep_alive: bool): void {
+function __push_close(b: usize, version: string, keep_alive: bool): () {
   if (!keep_alive) {
     buf_push(b, "Connection: close\r\n\r\n");
     return;
@@ -3163,7 +3163,7 @@ pub function (r: HttpResponse) with_trailer(name: string, value: string): HttpRe
   return HttpResponse { ...r, trailers: r.trailers.set(name, value) };
 }
 
-pub function (r: HttpResponse) with_background(work: () => void): HttpResponse {
+pub function (r: HttpResponse) with_background(work: () => ()): HttpResponse {
   match (r.background) {
     Some(first) => {
       return HttpResponse { ...r, background: Some(() => {

@@ -33,7 +33,7 @@ pub function context_class(e: jni.Env): Result[ContextClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ContextClass) release(e: jni.Env): void {
+pub function (c: ContextClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -97,7 +97,7 @@ pub function download_manager_class(e: jni.Env): Result[DownloadManagerClass, jn
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: DownloadManagerClass) release(e: jni.Env): void {
+pub function (c: DownloadManagerClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -170,7 +170,7 @@ pub function download_manager_request_class(e: jni.Env): Result[DownloadManager_
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: DownloadManager_RequestClass) release(e: jni.Env): void {
+pub function (c: DownloadManager_RequestClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -279,7 +279,7 @@ pub function download_manager_query_class(e: jni.Env): Result[DownloadManager_Qu
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: DownloadManager_QueryClass) release(e: jni.Env): void {
+pub function (c: DownloadManager_QueryClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -339,12 +339,12 @@ pub function cursor_class(e: jni.Env): Result[CursorClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: CursorClass) release(e: jni.Env): void {
+pub function (c: CursorClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
 // android.database.Cursor.close()V
-pub function (c: CursorClass) close(e: jni.Env, self: Cursor): Result[void, jni.JavaError] {
+pub function (c: CursorClass) close(e: jni.Env, self: Cursor): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   jni.invoke(e, 9, self.ref, c.id_close, args);
   jni.free_buffer(args);
@@ -422,7 +422,7 @@ pub function uri_class(e: jni.Env): Result[UriClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: UriClass) release(e: jni.Env): void {
+pub function (c: UriClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -467,7 +467,7 @@ pub function file_class(e: jni.Env): Result[FileClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: FileClass) release(e: jni.Env): void {
+pub function (c: FileClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -518,7 +518,7 @@ pub function classes(e: jni.Env): Result[Classes, jni.JavaError] {
 }
 
 // Deletes the reference to each class. Do not use `c` after this call.
-pub function (c: Classes) release(e: jni.Env): void {
+pub function (c: Classes) release(e: jni.Env): () {
   c.context.release(e);
   c.download_manager.release(e);
   c.download_manager_request.release(e);

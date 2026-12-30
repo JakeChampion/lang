@@ -49,7 +49,7 @@ func TestSelfHostInterpArrSetLenSharedMatchesOracleAndX86_64(t *testing.T) {
 
 struct Holder { b: u8[] }
 
-function shrink(b: u8[]): void {
+function shrink(b: u8[]): () {
   unsafe {
     __arr_set_len(b, 2);
   }

@@ -376,7 +376,7 @@ function main(): i32 { let b: u8[] = []; return write(b); }`)
 }
 
 func TestClassificationCoversCheckerRegistry(t *testing.T) {
-	prog, err := parser.Parse("function main(): void {}")
+	prog, err := parser.Parse("function main(): () {}")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -577,7 +577,7 @@ function main(): i32 { return 7; }`
 	}
 }
 
-const logProvider = "@provide(\"log\")\nfunction uart(data: usize, len: i32): void {}\n"
+const logProvider = "@provide(\"log\")\nfunction uart(data: usize, len: i32): () {}\n"
 
 func TestProviderGrantsItsCapability(t *testing.T) {
 	src := logProvider + `function main(): i32 { print("hi"); return 0; }`
@@ -605,15 +605,15 @@ func TestProviderEntriesOnlyWhereTheTargetLacksTheCapability(t *testing.T) {
 
 func TestProviderProblems(t *testing.T) {
 	prog, _, err := modload.LoadSource(`@provide("now")
-function a(data: usize, len: i32): void {}
+function a(data: usize, len: i32): () {}
 @provide("log")
-function b(data: string): void {}
+function b(data: string): () {}
 @provide("log")
-function c(data: usize, len: i32): void {}
+function c(data: usize, len: i32): () {}
 @provide("log")
-function d(data: usize, len: i32): void {}
+function d(data: usize, len: i32): () {}
 @provide("exit")
-function e(code: i64): void {}
+function e(code: i64): () {}
 function main(): i32 { return 0; }
 `)
 	if err != nil {
@@ -621,9 +621,9 @@ function main(): i32 { return 0; }
 	}
 	want := []string{
 		"`@provide(\"now\")`: no capability `now` takes a provider; a provider can implement `log` or `exit`",
-		"the `log` provider \"b\" must be a function with the signature (data: usize, len: i32): void",
+		"the `log` provider \"b\" must be a function with the signature (data: usize, len: i32): ()",
 		"capability `log` has two providers, \"c\" and \"d\"",
-		"the `exit` provider \"e\" must be a function with the signature (code: i32): void",
+		"the `exit` provider \"e\" must be a function with the signature (code: i32): ()",
 	}
 	got := platforms.ProviderProblems(prog)
 	if len(got) != len(want) {

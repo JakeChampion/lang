@@ -1,6 +1,6 @@
 // A value if or match whose branches are each a composite literal settles
 // at its first use.
-function main(): void {
+function main(): () {
   let n = 3;
   let a = if (n > 1) { (250, 2) } else { (0.5, 3) };
   let z: (f32, i32) = a;

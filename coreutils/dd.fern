@@ -269,7 +269,7 @@ function has_sign(v: string): bool {
   return false;
 }
 
-function bad_number(v: string, status: i32): void {
+function bad_number(v: string, status: i32): () {
   let msg = "invalid number: " + gnu.quote(v);
   if (status == num_over()) {
     msg = msg + ": " + gnu.eoverflow_text();
@@ -585,7 +585,7 @@ function apply_sync(piece: u8[], s: Settings): u8[] {
 struct BufBlock { h: usize }
 
 impl mem.Drop for BufBlock {
-  function (self: BufBlock) drop(): void {
+  function (self: BufBlock) drop(): () {
     buf_free(self.h);
   }
 }
@@ -814,7 +814,7 @@ function whole_seconds(ns: i64): i64 {
   return (ns + 500000000 as i64) / (1000000000 as i64);
 }
 
-function progress_line(bytes: i64, sec: i64): void {
+function progress_line(bytes: i64, sec: i64): () {
   let w = stderr();
   w.write("\r" + transfer_line(bytes, sec as f64));
 }
@@ -884,7 +884,7 @@ function interrupt_taken(intr: i32): bool {
 
 struct Stop { intr: i32, s: Settings, started: i64 }
 
-function stop_now(st: Stop, c: Counts, progressed: bool): void {
+function stop_now(st: Stop, c: Counts, progressed: bool): () {
   if (progressed) {
     eprint("");
   }
@@ -1156,7 +1156,7 @@ function apply_records(st: Rec, data: u8[], s: Settings, last: bool): (Rec, u8[]
   return conv_unblock_apply(st, data, last);
 }
 
-function report(c: Counts, s: Settings, secs: f64): void {
+function report(c: Counts, s: Settings, secs: f64): () {
   if (s.status == status_none()) {
     return;
   }
@@ -1378,7 +1378,7 @@ function help_text(): string {
   return out;
 }
 
-function usage(status: i32): void {
+function usage(status: i32): () {
   if (status == 0) {
     gnu.write_out(help_text());
     exit(0);
@@ -1387,7 +1387,7 @@ function usage(status: i32): void {
   exit(status);
 }
 
-function scan_options(argv: string[]): void {
+function scan_options(argv: string[]): () {
   let i = 1;
   while (i < argv.len()) {
     let a = argv[i];
@@ -1487,7 +1487,7 @@ function past_end(r: Reader, s: Settings, want: i64): bool {
   return true;
 }
 
-function cannot_skip(s: Settings): void {
+function cannot_skip(s: Settings): () {
   if (!s.have_in) {
     gnu.error(gnu.quote("standard input") + ": cannot skip to specified offset");
     return;
@@ -1547,7 +1547,7 @@ function seek_output(w: Writer, s: Settings, name: string): bool {
   return true;
 }
 
-function refuse_combined(conv: i32, group: i32, what: string): void {
+function refuse_combined(conv: i32, group: i32, what: string): () {
   let both = conv & group;
   if ((both & both - 1) != 0) {
     gnu.error("cannot combine " + what);
@@ -1555,7 +1555,7 @@ function refuse_combined(conv: i32, group: i32, what: string): void {
   }
 }
 
-function discard_all(res: Result[void, IoError], name: string, unnamed: string): bool {
+function discard_all(res: Result[(), IoError], name: string, unnamed: string): bool {
   match (res) {
     Err(e) => {
       let shown = name;

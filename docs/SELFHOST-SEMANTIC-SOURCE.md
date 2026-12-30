@@ -355,7 +355,7 @@ Unsupported constructs refuse the whole function with a reason.
   caller owns — the box owns its payload, and the payload owns whatever it
   owns in turn. Each has exactly ONE instantiation, fixed by the builtin
   rather than by a call site, so none is a template.
-  A builtin whose result is `Result[void, IoError]` — `write_file`,
+  A builtin whose result is `Result[(), IoError]` — `write_file`,
   `create_dir_all`, `rename`, `chmod` and the rest of the outcome ops — names
   it the same way (`outcome_contracts`, `fs_op_contracts`), the unit payload
   being a box with nothing in its slot.
@@ -667,7 +667,7 @@ Unsupported constructs refuse the whole function with a reason.
   spelling irlower's call sites carry), so wasm dispatches it through the
   funcref type the body was declared with. A void result is admitted too:
   every backend hands one word back from a void body (wasm types a void
-  callee `(result i32)` like any other), so a `(K, V) => void` callback's
+  callee `(result i32)` like any other), so a `(K, V) => ()` callback's
   call stands in statement position like any void call.
 
 - The runtime INTRINSICS, typed as native's `FuncSigs` types them: the six f64
@@ -1171,12 +1171,12 @@ retained into a record whose own unit dies at the end of the step.
 The outcome of a write crosses too (`made_dir`, `wrote`, `unlinked`,
 `removed`, and `saved` / `saved_exec` in the print fixture): `write_file`,
 `write_file_exec`, `create_dir_all`, `remove_dir_all` and `remove_file` each
-have a contract whose result is `Result[void, IoError]`. A `void` type
+have a contract whose result is `Result[(), IoError]`. A `()` type
 argument is a PAYLOAD that carries nothing, so the union's `Ok` variant has
 no field — the same shape as `None` — and a pattern's one binding over it
 names nothing, while `Err(e)` projects the IoError as it does off a read. The
 box is the tag word with a zero behind it, which is what the writers hand
-back and what a literal `Ok` at `void` builds. The RC leg runs the writers in
+back and what a literal `Ok` at `()` builds. The RC leg runs the writers in
 a directory of the test's own on every target, mapped in as wasm's one
 preopen; the executable-bit writer is proved by the print fixture only, since
 wasm grants no `fsmode` and a program naming it never reaches that emitter.
@@ -1589,7 +1589,7 @@ What is left of the leaves this pass took: the remaining `unresolved parameter
 type` (4), `unresolved result type` (1 of 4) and `unresolved binding type` (1)
 are all `usize`, which the self-host checker deliberately resolves to unknown
 (a pointer-width integer is a target-dependent width decision, not a boundary
-one); one result is `Result[void, IoError]`, a union instantiated at `void`,
+one); one result is `Result[(), IoError]`, a union instantiated at `()`,
 which the builtin-contract leaf needs anyway; and two are `$wrap0` trampolines
 of the `astwalk` folds, which stay refused for the reason below.
 

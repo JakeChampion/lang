@@ -272,7 +272,7 @@ function parse_integer(s: string): Integer {
   return Integer { neg: neg, magnitude: v };
 }
 
-function bad_number(s: string): void {
+function bad_number(s: string): () {
   eprint("watbin: bad integer \"" + s + "\"");
   exit(1);
 }

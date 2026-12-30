@@ -61,7 +61,7 @@ function caf_table(reader: Reader, chunks: source_chunks.File): Result[u8[], sou
   return Ok(table);
 }
 
-function check_caf_channels(reader: Reader, chunks: source_chunks.File, channels: i32): Result[void, source.ReadError] {
+function check_caf_channels(reader: Reader, chunks: source_chunks.File, channels: i32): Result[(), source.ReadError] {
   if let Some(chunk) = chunks.channels {
     let bytes = (chunk.end - chunk.start) as i32;
     if (bytes < 12) {
@@ -124,7 +124,7 @@ function chunk_at(reader: Reader, at: i32, end: i32, little: bool): Result[Chunk
   return Ok(Chunk { header: header, data: data, size: size, next: data + size + size % 2 });
 }
 
-function check_form(header: [u8], little: bool, compressed: bool): Result[void, source.ReadError] {
+function check_form(header: [u8], little: bool, compressed: bool): Result[(), source.ReadError] {
   if (little) {
     if (wire.tag(header, 0, "RF64") || wire.tag(header, 0, "RIFX")) {
       return Err(source.ReadAudio(pcm.Unsupported));
@@ -202,7 +202,7 @@ function sound_range(reader: Reader, chunk: Chunk): Result[(i32, i32, bool), sou
   return Ok((chunk.data + 8 + offset as i32, chunk.size - 8 - offset as i32, wire.be(head, 4, 4) != 0u64));
 }
 
-function check_version(reader: Reader, chunk: Chunk, compressed: bool, version: bool): Result[void, source.ReadError] {
+function check_version(reader: Reader, chunk: Chunk, compressed: bool, version: bool): Result[(), source.ReadError] {
   if (!compressed || version || chunk.size != 4) {
     return Err(source.ReadAudio(pcm.Header));
   }

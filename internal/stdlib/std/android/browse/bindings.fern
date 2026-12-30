@@ -30,12 +30,12 @@ pub function media_browser_service_class(e: jni.Env): Result[MediaBrowserService
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: MediaBrowserServiceClass) release(e: jni.Env): void {
+pub function (c: MediaBrowserServiceClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
 // android.service.media.MediaBrowserService.setSessionToken(Landroid/media/session/MediaSession$Token;)V
-pub function (c: MediaBrowserServiceClass) set_session_token(e: jni.Env, self: MediaBrowserService, a0: MediaSession_Token): Result[void, jni.JavaError] {
+pub function (c: MediaBrowserServiceClass) set_session_token(e: jni.Env, self: MediaBrowserService, a0: MediaSession_Token): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.invoke(e, 9, self.ref, c.id_set_session_token, args);
@@ -73,7 +73,7 @@ pub function media_browser_service_browser_root_class(e: jni.Env): Result[MediaB
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: MediaBrowserService_BrowserRootClass) release(e: jni.Env): void {
+pub function (c: MediaBrowserService_BrowserRootClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -121,12 +121,12 @@ pub function media_browser_service_result_class(e: jni.Env): Result[MediaBrowser
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: MediaBrowserService_ResultClass) release(e: jni.Env): void {
+pub function (c: MediaBrowserService_ResultClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
 // android.service.media.MediaBrowserService.Result.detach()V
-pub function (c: MediaBrowserService_ResultClass) detach(e: jni.Env, self: MediaBrowserService_Result): Result[void, jni.JavaError] {
+pub function (c: MediaBrowserService_ResultClass) detach(e: jni.Env, self: MediaBrowserService_Result): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   jni.invoke(e, 9, self.ref, c.id_detach, args);
   jni.free_buffer(args);
@@ -135,7 +135,7 @@ pub function (c: MediaBrowserService_ResultClass) detach(e: jni.Env, self: Media
 }
 
 // android.service.media.MediaBrowserService.Result.sendResult(Ljava/lang/Object;)V
-pub function (c: MediaBrowserService_ResultClass) send_result(e: jni.Env, self: MediaBrowserService_Result, a0: jni.Object): Result[void, jni.JavaError] {
+pub function (c: MediaBrowserService_ResultClass) send_result(e: jni.Env, self: MediaBrowserService_Result, a0: jni.Object): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.invoke(e, 9, self.ref, c.id_send_result, args);
@@ -170,7 +170,7 @@ pub function media_session_token_class(e: jni.Env): Result[MediaSession_TokenCla
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: MediaSession_TokenClass) release(e: jni.Env): void {
+pub function (c: MediaSession_TokenClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -203,7 +203,7 @@ pub function media_browser_media_item_class(e: jni.Env): Result[MediaBrowser_Med
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: MediaBrowser_MediaItemClass) release(e: jni.Env): void {
+pub function (c: MediaBrowser_MediaItemClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -244,7 +244,7 @@ pub function media_description_class(e: jni.Env): Result[MediaDescriptionClass, 
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: MediaDescriptionClass) release(e: jni.Env): void {
+pub function (c: MediaDescriptionClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -285,7 +285,7 @@ pub function media_description_builder_class(e: jni.Env): Result[MediaDescriptio
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: MediaDescription_BuilderClass) release(e: jni.Env): void {
+pub function (c: MediaDescription_BuilderClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -370,7 +370,7 @@ pub function array_list_class(e: jni.Env): Result[ArrayListClass, jni.JavaError]
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ArrayListClass) release(e: jni.Env): void {
+pub function (c: ArrayListClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -431,7 +431,7 @@ pub function classes(e: jni.Env): Result[Classes, jni.JavaError] {
 }
 
 // Deletes the reference to each class. Do not use `c` after this call.
-pub function (c: Classes) release(e: jni.Env): void {
+pub function (c: Classes) release(e: jni.Env): () {
   c.media_browser_service.release(e);
   c.media_browser_service_browser_root.release(e);
   c.media_browser_service_result.release(e);

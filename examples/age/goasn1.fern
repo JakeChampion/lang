@@ -330,7 +330,7 @@ function parse_sequence_of(b: [u8], types: Type[], t: i32, out: Value[], v: Valu
 }
 
 // checkInteger.
-function check_integer(b: [u8]): Result[void, AsnError] {
+function check_integer(b: [u8]): Result[(), AsnError] {
   if (b.len() == 0) {
     return Err(structural("empty integer"));
   }

@@ -183,7 +183,7 @@ function joined(a: [u8], b: [u8]): u8[] {
   return out;
 }
 
-function check_stream(input: [u8], limits: ogg.Limits): Result[void, pcm.AudioError] {
+function check_stream(input: [u8], limits: ogg.Limits): Result[(), pcm.AudioError] {
   let state = ogg.decoder(limits)?;
   let at = 0;
   while (at < input.len()) {

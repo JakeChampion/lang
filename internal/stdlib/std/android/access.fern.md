@@ -41,7 +41,7 @@ import "std/jni";
 ```fern
 <<tree>>=
 // Gives the service the items `items`, when they differ from the last items.
-pub function publish(ctx: usize, items: android.AccessItem[]): void {
+pub function publish(ctx: usize, items: android.AccessItem[]): () {
   android.publish_tree(ctx, items);
 }
 ```

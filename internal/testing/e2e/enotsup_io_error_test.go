@@ -15,7 +15,7 @@ import (
 const enotsupProg = `import "std/errno";
 import "std/i32";
 
-function show(label: string, r: Result[void, IoError]): void {
+function show(label: string, r: Result[(), IoError]): () {
     match (r) {
         Ok(_) => { print(label + " succeeded"); },
         Err(e) => {

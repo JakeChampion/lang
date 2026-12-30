@@ -21,7 +21,7 @@ import "std/number_parse";
 
 struct Opts { count: i32, by_bytes: bool }
 
-function emit(text: string, o: Opts): void {
+function emit(text: string, o: Opts): () {
   if (o.by_bytes) {
     write(text.take(o.count));
     return;

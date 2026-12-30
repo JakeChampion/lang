@@ -27,7 +27,7 @@ function peak_rss(): i32 {
   return 0;
 }
 
-function warm(input: [i32], format: pcm.Format, output: string): Result[void, pcm.AudioError] {
+function warm(input: [i32], format: pcm.Format, output: string): Result[(), pcm.AudioError] {
   for round in 0..2 {
     let bytes = encoder.encode(input, format, encoder.default_options(), pcm.default_limits())?;
     if (round == 0) {

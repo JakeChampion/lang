@@ -99,7 +99,7 @@ pub function open(dev: virtio.Device, f: frames.Frames, tables: pagetable.Tables
 }
 
 // Gives receive buffer `i` to the device.
-function (n: Net) post(i: i32): void {
+function (n: Net) post(i: i32): () {
   n.rx.set(i, n.slots.physical + i as usize * SLOT_BYTES, SLOT_BYTES as i32, virtio.DESC_WRITE, 0);
   n.rx.submit(i);
 }

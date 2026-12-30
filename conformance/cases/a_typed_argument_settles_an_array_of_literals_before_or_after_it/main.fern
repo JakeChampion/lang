@@ -13,7 +13,7 @@ function rev[T](y: T, xs: T[]): T {
   return xs[xs.len() - 1];
 }
 
-function main(): void {
+function main(): () {
   let a = idg2([P { a: 3, b: 4 }], P { a: 1 as u8, b: 2 });
   print(a.a);
   print(a.b);

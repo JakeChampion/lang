@@ -2,7 +2,7 @@ import "../ssadecrementmachine" as machine;
 import "../ssainlineuniqueisa" as registers;
 import "std/string";
 
-function require(ok: bool): void {
+function require(ok: bool): () {
   if (!ok) {
     print("decrement zero machine controls failed");
     exit(239);
@@ -18,7 +18,7 @@ function change(s: string, from: string, to: string): string {
   return parts.join(to);
 }
 
-function check(s: string, entry: string, ok: bool): void {
+function check(s: string, entry: string, ok: bool): () {
   let result = machine.check_zero(s, entry);
   if (result != ok) {
     print(entry + ": expected zero proof " + ok.to_string());
@@ -30,7 +30,7 @@ function prefix(s: string, entry: string, lines: string): string {
   return change(s, entry + ".r:\n", entry + ".r:\n" + lines + "\n");
 }
 
-function effects(s: string, entry: string, local: string): void {
+function effects(s: string, entry: string, local: string): () {
   check(s, entry, true);
   let inc = "incl __fern_rc_underflow(%rip)";
   for line in ["movl %ecx, %ecx", inc + "\n" + inc, "incq __fern_rc_underflow(%rip)", "incb __fern_rc_underflow(%rip)", "incl __fern_rc_underflow+4(%rip)", "incl __different_counter(%rip)", "incl __fern_rc_underflow(%rax)", "incl -8(%rax)", "lock " + inc, "call hidden", "subl $1, %ecx", "movl %ecx, -8(%rax)", "unknown_instruction"] {
@@ -51,7 +51,7 @@ function effects(s: string, entry: string, local: string): void {
   check(".set hidden, __fern_rc_underflow\n" + s, entry, false);
 }
 
-function entries(s: string, entry: string): void {
+function entries(s: string, entry: string): () {
   for line in ["movl %eax, %eax", "movq (%rsp), %rax", "movq 8(%rsp), %rax", "movq 16(%rsp), %rcx", "movl (%rsp), %ecx", "jmp " + entry + ".r"] {
     check(prefix(s, entry, line), entry, false);
   }
@@ -81,7 +81,7 @@ function increment(s: string, entry: string, to: string): string {
   return bodies[0] + marker + tail;
 }
 
-function counter_flags(s: string, entry: string): void {
+function counter_flags(s: string, entry: string): () {
   let inc = "incl __fern_rc_underflow(%rip)";
   for name in ["je", "jne", "js", "jns", "jo", "jno", "jl", "jge", "jg", "jle"] {
     check(increment(s, entry, inc + "\n" + name + " .Lzero_join\n.Lzero_join:"), entry, false);
@@ -92,7 +92,7 @@ function counter_flags(s: string, entry: string): void {
   check(increment(s, entry, "testl %edx, %edx\n" + inc + "\njb .Lzero_skip\n.Lzero_skip:"), entry, false);
 }
 
-function comparisons(s: string, entry: string): void {
+function comparisons(s: string, entry: string): () {
   let values = [-2147483648, -1, 0, 1, 2147483647];
   let truths: string[][] = [["jne", "js", "jb", "jo", "jge", "jg"], ["jne", "jns", "jb", "jno", "jge", "jg"], ["je", "jns", "jae", "jno", "jge", "jle"], ["jne", "js", "jb", "jno", "jl", "jle"], ["jne", "js", "jb", "jno", "jl", "jle"]];
   for i in 0..values.len() {
@@ -103,7 +103,7 @@ function comparisons(s: string, entry: string): void {
   }
 }
 
-pub function run(output: string): void {
+pub function run(output: string): () {
   effects(output, "__fn___fern_arr_dec", ".Larrdec");
   effects(output, "__fn___fern_str_free", ".Lstrfree");
   for entry in ["__fn___fern_arr_dec", "__fn___fern_str_free"] {

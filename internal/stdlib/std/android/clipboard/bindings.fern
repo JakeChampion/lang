@@ -37,7 +37,7 @@ pub function clip_data_class(e: jni.Env): Result[ClipDataClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ClipDataClass) release(e: jni.Env): void {
+pub function (c: ClipDataClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -109,7 +109,7 @@ pub function clip_data_item_class(e: jni.Env): Result[ClipData_ItemClass, jni.Ja
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ClipData_ItemClass) release(e: jni.Env): void {
+pub function (c: ClipData_ItemClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -158,7 +158,7 @@ pub function clip_description_class(e: jni.Env): Result[ClipDescriptionClass, jn
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ClipDescriptionClass) release(e: jni.Env): void {
+pub function (c: ClipDescriptionClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -193,7 +193,7 @@ pub function (c: ClipDescriptionClass) has_mime_type(e: jni.Env, self: ClipDescr
 }
 
 // android.content.ClipDescription.setExtras(Landroid/os/PersistableBundle;)V
-pub function (c: ClipDescriptionClass) set_extras(e: jni.Env, self: ClipDescription, a0: PersistableBundle): Result[void, jni.JavaError] {
+pub function (c: ClipDescriptionClass) set_extras(e: jni.Env, self: ClipDescription, a0: PersistableBundle): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.invoke(e, 9, self.ref, c.id_set_extras, args);
@@ -236,7 +236,7 @@ pub function clipboard_manager_class(e: jni.Env): Result[ClipboardManagerClass, 
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ClipboardManagerClass) release(e: jni.Env): void {
+pub function (c: ClipboardManagerClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -246,7 +246,7 @@ pub function (c: ClipboardManagerClass) has_clear_primary_clip(): bool {
 }
 
 // android.content.ClipboardManager.clearPrimaryClip()V
-pub function (c: ClipboardManagerClass) clear_primary_clip(e: jni.Env, self: ClipboardManager): Result[void, jni.JavaError] {
+pub function (c: ClipboardManagerClass) clear_primary_clip(e: jni.Env, self: ClipboardManager): Result[(), jni.JavaError] {
   let Some(id) = c.id_clear_primary_clip else {
     return Err(jni.absent("android.content.ClipboardManager.clearPrimaryClip"));
   };
@@ -276,7 +276,7 @@ pub function (c: ClipboardManagerClass) get_primary_clip_description(e: jni.Env,
 }
 
 // android.content.ClipboardManager.setPrimaryClip(Landroid/content/ClipData;)V
-pub function (c: ClipboardManagerClass) set_primary_clip(e: jni.Env, self: ClipboardManager, a0: ClipData): Result[void, jni.JavaError] {
+pub function (c: ClipboardManagerClass) set_primary_clip(e: jni.Env, self: ClipboardManager, a0: ClipData): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.invoke(e, 9, self.ref, c.id_set_primary_clip, args);
@@ -314,7 +314,7 @@ pub function context_class(e: jni.Env): Result[ContextClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ContextClass) release(e: jni.Env): void {
+pub function (c: ContextClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -361,7 +361,7 @@ pub function base_bundle_class(e: jni.Env): Result[BaseBundleClass, jni.JavaErro
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: BaseBundleClass) release(e: jni.Env): void {
+pub function (c: BaseBundleClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -378,7 +378,7 @@ pub function (c: BaseBundleClass) get_boolean(e: jni.Env, self: BaseBundle, a0: 
 }
 
 // android.os.BaseBundle.putBoolean(Ljava/lang/String;Z)V
-pub function (c: BaseBundleClass) put_boolean(e: jni.Env, self: BaseBundle, a0: string, a1: bool): Result[void, jni.JavaError] {
+pub function (c: BaseBundleClass) put_boolean(e: jni.Env, self: BaseBundle, a0: string, a1: bool): Result[(), jni.JavaError] {
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(2);
@@ -423,7 +423,7 @@ pub function persistable_bundle_class(e: jni.Env): Result[PersistableBundleClass
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: PersistableBundleClass) release(e: jni.Env): void {
+pub function (c: PersistableBundleClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -465,7 +465,7 @@ pub function char_sequence_class(e: jni.Env): Result[CharSequenceClass, jni.Java
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: CharSequenceClass) release(e: jni.Env): void {
+pub function (c: CharSequenceClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -518,7 +518,7 @@ pub function classes(e: jni.Env): Result[Classes, jni.JavaError] {
 }
 
 // Deletes the reference to each class. Do not use `c` after this call.
-pub function (c: Classes) release(e: jni.Env): void {
+pub function (c: Classes) release(e: jni.Env): () {
   c.clip_data.release(e);
   c.clip_data_item.release(e);
   c.clip_description.release(e);

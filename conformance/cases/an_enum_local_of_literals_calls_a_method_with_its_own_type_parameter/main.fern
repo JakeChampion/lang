@@ -15,7 +15,7 @@ function (self: Opt[T]) or_value(d: T): T {
   }
 }
 
-function main(): void {
+function main(): () {
   let o = Opt.Some(250);
   print(o.pick(true));
   print(o.pick("text"));

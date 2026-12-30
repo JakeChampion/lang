@@ -23,7 +23,7 @@ function make(): W[i64] {
   return w;
 }
 
-function main(): void {
+function main(): () {
   let a = W { o: Opt.None };
   print(take(a));
   let b = W { o: Opt.None };

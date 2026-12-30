@@ -2,11 +2,11 @@
 
 struct Handle { fd: i32 }
 
-function (own h: Handle) close(): void {}
+function (own h: Handle) close(): () {}
 
 struct State { handle: Handle, count: i32 }
 
-function finish(own state: State): void {
+function finish(own state: State): () {
   state.handle.close();
 }
 

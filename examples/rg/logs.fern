@@ -17,14 +17,14 @@ pub const TRACE: i32 = 2;
 const REGISTRY: string = "/usr/share/cargo/registry/";
 
 // Writes a line of DEBUG when the level is DEBUG or TRACE.
-pub function debug(level: i32, module: string, file: string, line: i32, message: string): void {
+pub function debug(level: i32, module: string, file: string, line: i32, message: string): () {
   if (level >= DEBUG) {
     eprint(f"rg: DEBUG|{module}|{file}:{line}: {message}");
   }
 }
 
 // Writes a line of TRACE when the level is TRACE.
-pub function trace(level: i32, module: string, file: string, line: i32, message: string): void {
+pub function trace(level: i32, module: string, file: string, line: i32, message: string): () {
   if (level >= TRACE) {
     eprint(f"rg: TRACE|{module}|{file}:{line}: {message}");
   }

@@ -44,7 +44,7 @@ resource IncomingRequest;
 resource ResponseOutparam;
 
 @export("wasi:http/incoming-handler@0.2.0", "handle")
-function on_request(request: own IncomingRequest, response_out: own ResponseOutparam): void {
+function on_request(request: own IncomingRequest, response_out: own ResponseOutparam): () {
 	return;
 }`
 	mainPath := filepath.Join(dir, "handler.fern")

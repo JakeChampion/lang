@@ -10,7 +10,7 @@ func TestSelfHostInterpSecretPages(t *testing.T) {
 import "std/crypto/secret";
 import "std/result";
 
-function main(): void {
+function main(): () {
   let Ok(p) = secret.new(16) else { print("new refused"); return; };
   if (p.write(14, [5u8, 6u8]).is_err()) { print("write refused"); return; }
   if (p.write(15, [5u8, 6u8]).is_ok()) { print("write past the end"); return; }

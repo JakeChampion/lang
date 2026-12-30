@@ -115,7 +115,7 @@ pub function (p: SimPlatform) with_trace(span: trace.Context): SimPlatform {
 ```fern
 <<5 impl platform.Platform for SimPlatform>>=
 impl platform.Platform for SimPlatform {
-  function (self: SimPlatform) log(msg: string): void {
+  function (self: SimPlatform) log(msg: string): () {
     self.mock.record("log", msg);
   }
 
@@ -150,7 +150,7 @@ impl platform.Platform for SimPlatform {
     return self.drv.next_i32();
   }
 
-  function (self: SimPlatform) sleep(d: time.Duration): void {
+  function (self: SimPlatform) sleep(d: time.Duration): () {
     self.mock.record("sleep", d.as_millis().to_string());
     let moved = self.drv.advance_to(self.drv.now().add(d));
   }
@@ -208,7 +208,7 @@ pub function (p: SimPlatform) calls(): mock_platform.MockCall[] {
   return p.mock.calls();
 }
 
-pub function (p: SimPlatform) reset(): void {
+pub function (p: SimPlatform) reset(): () {
   p.mock.reset();
 }
 ```

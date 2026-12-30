@@ -121,7 +121,7 @@ function begin(e: jni.Env): bool {
   return true;
 }
 
-function end(e: jni.Env): void {
+function end(e: jni.Env): () {
   jni.pop_local_frame(e, 0 as usize);
 }
 
@@ -146,7 +146,7 @@ pub function root(e: jni.Env, service: usize, thread_main: usize): usize {
 
 // The onLoadChildren of the service, with the id of the parent and the
 // result.
-pub function children(e: jni.Env, service: usize, parent: usize, result: usize): void {
+pub function children(e: jni.Env, service: usize, parent: usize, result: usize): () {
   if (!begin(e)) {
     return;
   }
@@ -172,7 +172,7 @@ pub function children(e: jni.Env, service: usize, parent: usize, result: usize):
 }
 
 // The onPlayFromMediaId of the app's callback of its media session.
-pub function play_from(e: jni.Env, id: usize): void {
+pub function play_from(e: jni.Env, id: usize): () {
   let held = jni.new_global_ref(e, id);
   if (!android.tell(e, PLAY_FROM, held.ref)) {
     jni.delete_global_ref(e, held);
@@ -181,7 +181,7 @@ pub function play_from(e: jni.Env, id: usize): void {
 
 // The onDestroy of the service: it lets the loop go, and calls the
 // onDestroy of MediaBrowserService.
-pub function destroyed(e: jni.Env, service: usize): void {
+pub function destroyed(e: jni.Env, service: usize): () {
   android.hold_loop(e, android.HOLDER_BROWSE, false);
   let class = jni.find_class(e, "android/service/media/MediaBrowserService");
   if (jni.check(e).is_err()) {
@@ -259,7 +259,7 @@ function send(e: jni.Env, r: Request, items: Item[]): bool {
   }
 }
 
-function sent_list(e: jni.Env, c: bindings.Classes, r: Request, items: Item[]): Result[void, jni.JavaError] {
+function sent_list(e: jni.Env, c: bindings.Classes, r: Request, items: Item[]): Result[(), jni.JavaError] {
   let list = list_of(e, c, items)?;
   let result = jni.get_object_array_element(e, r.held.ref, 1);
   jni.check(e)?;

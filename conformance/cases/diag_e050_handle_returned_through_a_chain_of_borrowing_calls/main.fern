@@ -15,7 +15,7 @@ function pass1(r: Reader): Reader {
   return r;
 }
 
-function read_late(path: string): Result[void, IoError] {
+function read_late(path: string): Result[(), IoError] {
   let r: Reader = open_reader(path)?;
   let again = pass3(r);
   r.close()?;

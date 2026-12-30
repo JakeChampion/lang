@@ -187,7 +187,7 @@ pub function framed(t: i32, content: [u8]): u8[] {
   return out;
 }
 
-pub function alert(sock: Socket, code: i32): void {
+pub function alert(sock: Socket, code: i32): () {
   let body = [2 as u8, code as u8];
   __ktls(sock, 4, 21, body);
 }

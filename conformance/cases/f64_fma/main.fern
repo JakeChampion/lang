@@ -15,13 +15,13 @@ function bits(x: f64): string {
   return f64_bits(x).to_string();
 }
 
-function show(name: string, a: f64, b: f64, c: f64): void {
+function show(name: string, a: f64, b: f64, c: f64): () {
   print(name + " " + bits(__fma_f64(a, b, c)) + " " + bits(a * b + c));
 }
 
 // Each sum is held in a register across the loop: in the first factor, in
 // the second factor, and in the addend.
-function chains(x: f64): void {
+function chains(x: f64): () {
   let a = 1.0;
   let b = 1.0;
   let c = 1.0;
@@ -53,7 +53,7 @@ function canon(x: f64): u64 {
   return if (x != x) { 9221120237041090560 as u64 } else { f64_bits(x) as u64 };
 }
 
-function random_cases(n: i32): void {
+function random_cases(n: i32): () {
   let s = 88172645463325252 as u64;
   let h = 1469598103934665603 as u64;
   let i = 0;

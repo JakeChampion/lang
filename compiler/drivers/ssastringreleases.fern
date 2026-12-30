@@ -4,7 +4,7 @@ import "../ssafusedstringmachine" as fused;
 import "../ssaseparatestringmachine" as separate;
 import "std/string";
 
-function require(ok: bool, group: string): void {
+function require(ok: bool, group: string): () {
   if (!ok) {
     print("string release composition controls failed: " + group);
     exit(180);
@@ -25,7 +25,7 @@ function string_change(s: string, from: string, to: string): string {
   return outer[0] + "__fn___fern_str_free:\n" + change(body[0], from, to) + "__fn___fern_str_view_free:\n" + body[1];
 }
 
-function paths(s: string): void {
+function paths(s: string): () {
   let broken = string_change(s, "subl $1, %ecx", "");
   require(boxed.check(broken) && fused.check(broken) && separate.check(broken), "all count-one shapes remain valid");
   require(!release.check(broken), "shared count remains independently required");
@@ -40,7 +40,7 @@ function paths(s: string): void {
   require(release.check(string_change(s, "cmpl $1112494674, %edx", "movl %edx, %edx\ncmpl $1112494674, %edx")), "all shape halves survive identity");
 }
 
-function dependencies(s: string): void {
+function dependencies(s: string): () {
   for name in ["__fern_heap_base", "__fern_heap_end", "__fern_freelist", "__fern_large_freelist", "__fern_rc_underflow"] {
     require(!release.check(change(s, name + ":", "missing_" + name + ":")), "required declaration: " + name);
   }
@@ -52,7 +52,7 @@ function dependencies(s: string): void {
   require(!release.check(".set alias, __fn___fern_str_free\n" + s), "closed namespace");
 }
 
-pub function run(output: string): void {
+pub function run(output: string): () {
   require(release.check(output), "actual complete output");
   require(!release.check(""), "empty output");
   paths(output);

@@ -55,7 +55,7 @@ function mic(all: i32[], log: Cell[string]): ears.Mic {
       at.set(from + 1600);
       return Some(if (from >= all.len()) { sound(100, 0.0) } else { all.slice(from, (from + 1600).min(all.len())) });
     },
-    close: (): void => log.set(log.get() + "close "),
+    close: (): () => log.set(log.get() + "close "),
   };
 }
 
@@ -155,7 +155,7 @@ function test_download(): test.TestOutcome {
       return 5i64;
     },
     state: (id: i64): (i32, i64) => (fetch.FETCH_DONE, 10i64),
-    remove: (id: i64): void => {},
+    remove: (id: i64): () => {},
   };
   let sys = ears.System { fetch: f, files: files(), mic: ears.no_mic() };
   let (s, _) = ears.step(ears.start(new_dir("new"), shared), sys, false);

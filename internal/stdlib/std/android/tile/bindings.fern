@@ -31,7 +31,7 @@ pub function pending_intent_class(e: jni.Env): Result[PendingIntentClass, jni.Ja
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: PendingIntentClass) release(e: jni.Env): void {
+pub function (c: PendingIntentClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -79,7 +79,7 @@ pub function context_class(e: jni.Env): Result[ContextClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ContextClass) release(e: jni.Env): void {
+pub function (c: ContextClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -132,7 +132,7 @@ pub function intent_class(e: jni.Env): Result[IntentClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: IntentClass) release(e: jni.Env): void {
+pub function (c: IntentClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -177,7 +177,7 @@ pub function package_manager_class(e: jni.Env): Result[PackageManagerClass, jni.
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: PackageManagerClass) release(e: jni.Env): void {
+pub function (c: PackageManagerClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -229,7 +229,7 @@ pub function tile_service_class(e: jni.Env): Result[TileServiceClass, jni.JavaEr
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: TileServiceClass) release(e: jni.Env): void {
+pub function (c: TileServiceClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -248,7 +248,7 @@ pub function (c: TileServiceClass) has_start_activity_and_collapse_pending_inten
 }
 
 // android.service.quicksettings.TileService.startActivityAndCollapse(Landroid/app/PendingIntent;)V
-pub function (c: TileServiceClass) start_activity_and_collapse_pending_intent(e: jni.Env, self: TileService, a0: PendingIntent): Result[void, jni.JavaError] {
+pub function (c: TileServiceClass) start_activity_and_collapse_pending_intent(e: jni.Env, self: TileService, a0: PendingIntent): Result[(), jni.JavaError] {
   let Some(id) = c.id_start_activity_and_collapse_pending_intent else {
     return Err(jni.absent("android.service.quicksettings.TileService.startActivityAndCollapse"));
   };
@@ -261,7 +261,7 @@ pub function (c: TileServiceClass) start_activity_and_collapse_pending_intent(e:
 }
 
 // android.service.quicksettings.TileService.startActivityAndCollapse(Landroid/content/Intent;)V
-pub function (c: TileServiceClass) start_activity_and_collapse_intent(e: jni.Env, self: TileService, a0: Intent): Result[void, jni.JavaError] {
+pub function (c: TileServiceClass) start_activity_and_collapse_intent(e: jni.Env, self: TileService, a0: Intent): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.invoke(e, 9, self.ref, c.id_start_activity_and_collapse_intent, args);
@@ -304,12 +304,12 @@ pub function tile_class(e: jni.Env): Result[TileClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: TileClass) release(e: jni.Env): void {
+pub function (c: TileClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
 // android.service.quicksettings.Tile.setLabel(Ljava/lang/CharSequence;)V
-pub function (c: TileClass) set_label(e: jni.Env, self: Tile, a0: jni.Object): Result[void, jni.JavaError] {
+pub function (c: TileClass) set_label(e: jni.Env, self: Tile, a0: jni.Object): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.invoke(e, 9, self.ref, c.id_set_label, args);
@@ -319,7 +319,7 @@ pub function (c: TileClass) set_label(e: jni.Env, self: Tile, a0: jni.Object): R
 }
 
 // android.service.quicksettings.Tile.setState(I)V
-pub function (c: TileClass) set_state(e: jni.Env, self: Tile, a0: i32): Result[void, jni.JavaError] {
+pub function (c: TileClass) set_state(e: jni.Env, self: Tile, a0: i32): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
   jni.invoke(e, 9, self.ref, c.id_set_state, args);
@@ -334,7 +334,7 @@ pub function (c: TileClass) has_set_subtitle(): bool {
 }
 
 // android.service.quicksettings.Tile.setSubtitle(Ljava/lang/CharSequence;)V
-pub function (c: TileClass) set_subtitle(e: jni.Env, self: Tile, a0: jni.Object): Result[void, jni.JavaError] {
+pub function (c: TileClass) set_subtitle(e: jni.Env, self: Tile, a0: jni.Object): Result[(), jni.JavaError] {
   let Some(id) = c.id_set_subtitle else {
     return Err(jni.absent("android.service.quicksettings.Tile.setSubtitle"));
   };
@@ -347,7 +347,7 @@ pub function (c: TileClass) set_subtitle(e: jni.Env, self: Tile, a0: jni.Object)
 }
 
 // android.service.quicksettings.Tile.updateTile()V
-pub function (c: TileClass) update_tile(e: jni.Env, self: Tile): Result[void, jni.JavaError] {
+pub function (c: TileClass) update_tile(e: jni.Env, self: Tile): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   jni.invoke(e, 9, self.ref, c.id_update_tile, args);
   jni.free_buffer(args);
@@ -389,7 +389,7 @@ pub function classes(e: jni.Env): Result[Classes, jni.JavaError] {
 }
 
 // Deletes the reference to each class. Do not use `c` after this call.
-pub function (c: Classes) release(e: jni.Env): void {
+pub function (c: Classes) release(e: jni.Env): () {
   c.pending_intent.release(e);
   c.context.release(e);
   c.intent.release(e);

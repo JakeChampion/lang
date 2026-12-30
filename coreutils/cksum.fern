@@ -369,7 +369,7 @@ function family_tag(sel: i32): string {
   return "SHA3";
 }
 
-function validate(c: Conf, operands: i32): void {
+function validate(c: Conf, operands: i32): () {
   if (c.named_bits && !takes_length(c.sel)) {
     gnu.error("--length is only supported with --algorithm blake2b, sha2, or sha3");
     exit(1);

@@ -38,7 +38,7 @@ pub function default_bounds(): Bounds {
 
 // The base has no user, query or fragment, so the fetched URL is the base and
 // the signed source joined, with one text form.
-function check_base(base: string): Result[void, OriginError] {
+function check_base(base: string): Result[(), OriginError] {
   let Ok(u) = url.parse(base) else {
     return Err(OriginError.Base);
   };

@@ -98,7 +98,7 @@ function constants(): test.TestOutcome {
       };
       let expected = frame.encode_components_produced(
         0, components, t, config.frame, never,
-        (unused: i32, emit: ([i32]) => Result[void, entropy.EncodeError]): Result[void, entropy.EncodeError] => {
+        (unused: i32, emit: ([i32]) => Result[(), entropy.EncodeError]): Result[(), entropy.EncodeError] => {
           for mcu in 0..plan.mcus {
             for i in 0..components.len() {
               let item = components[i];

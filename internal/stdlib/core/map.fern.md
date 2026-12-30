@@ -43,7 +43,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<4 pub(package) function __map_hash(k: i32, keyKind: i32): i32>>
 
-<<5 function __map_own_copied_cols(buf: usize): void>>
+<<5 function __map_own_copied_cols(buf: usize): ()>>
 
 <<6 pub(package) function __map_clone(m: usize): usize>>
 
@@ -143,7 +143,7 @@ function __map_swar_all(): u64 {
   return 18446744073709551615 as u64;
 }
 
-function __map_ctrl_set(ctrlBase: usize, cap: i32, i: i32, v: i32): void {
+function __map_ctrl_set(ctrlBase: usize, cap: i32, i: i32, v: i32): () {
   unsafe {
     let p = i;
     while (p < cap + 8) {
@@ -285,11 +285,11 @@ pub(package) function __map_cow_inplace(m: usize): usize {
 }
 ```
 
-### `5 function __map_own_copied_cols(buf: usize): void`
+### `5 function __map_own_copied_cols(buf: usize): ()`
 
 ```fern
-<<5 function __map_own_copied_cols(buf: usize): void>>=
-function __map_own_copied_cols(buf: usize): void {
+<<5 function __map_own_copied_cols(buf: usize): ()>>=
+function __map_own_copied_cols(buf: usize): () {
   unsafe {
     let ownKeys = __load_i32(buf + 8) == 1;
     let retainKeys = __load_i32(buf + 8) == 4;
@@ -484,7 +484,7 @@ function __map_key_cell_bytes(buf: usize): i32 {
   }
 }
 
-function __map_free_key_cell(buf: usize, k: usize): void {
+function __map_free_key_cell(buf: usize, k: usize): () {
   unsafe {
     let cellBytes = __map_key_cell_bytes(buf);
     if (cellBytes == 0) {
@@ -500,7 +500,7 @@ function __map_free_key_cell(buf: usize, k: usize): void {
   }
 }
 
-function __map_free_val_cell(buf: usize, v: usize): void {
+function __map_free_val_cell(buf: usize, v: usize): () {
   unsafe {
     let cellBytes = __map_val_cell_bytes(buf);
     if (cellBytes == 0) {
@@ -522,7 +522,7 @@ function __map_str_val_cell_bytes(buf: usize): i32 {
   }
 }
 
-function __map_dec_value(buf: usize, v: usize): void {
+function __map_dec_value(buf: usize, v: usize): () {
   unsafe {
     let vk = __map_val_kind(buf);
     if (vk == 0) {
@@ -1193,7 +1193,7 @@ pub(package) function __map_delete_impl(m: usize, k: usize): bool {
   }
 }
 
-pub(package) function __map_clear_impl(m: usize): void {
+pub(package) function __map_clear_impl(m: usize): () {
   unsafe {
     let buf = __load_ptr(m);
     let cap = __load_i32(buf);
@@ -1639,7 +1639,7 @@ pub function (m: Map[K, V]) fold[A](init: A, f: (A, K, V) => A): A {
   return acc;
 }
 
-pub function (m: Map[K, V]) for_each(f: (K, V) => void): void {
+pub function (m: Map[K, V]) for_each(f: (K, V) => ()): () {
   for (k, v) in m {
     f(k, v);
   }

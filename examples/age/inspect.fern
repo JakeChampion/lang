@@ -223,7 +223,7 @@ function run(json: bool, inputs: string[]): i32 {
   return 0;
 }
 
-function print_raw(s: string): void {
+function print_raw(s: string): () {
   stdout().write(s);
 }
 

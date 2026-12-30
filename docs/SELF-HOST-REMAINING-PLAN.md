@@ -676,7 +676,7 @@ planned order:
     TAP output is byte-identical to the interpreter.
   - ✅ **`fn`-typed args boxed (not called) on method calls.** The
     free-function call path already detected when a bare ident
-    argument named a function whose callee param was `() => void` and
+    argument named a function whose callee param was `() => ()` and
     wrapped it as a closure value (`{&fn_ptr}`) — so
     `call_n(3, my_workload)` correctly passed the function. The
     **method-call** arg loop didn't, so `f.bench("…", n, my_workload)`

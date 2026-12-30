@@ -248,7 +248,7 @@ The last argument is the number of lines that the area shows.
 `ui.canvas(key, paint)` shows what your function draws:
 
 ```fern
-ui.canvas("dial|" + m.angle.to_string(), (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): void => draw_dial(f, x, y, w, h, m.angle)).width(120.0).height(120.0)
+ui.canvas("dial|" + m.angle.to_string(), (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): () => draw_dial(f, x, y, w, h, m.angle)).width(120.0).height(120.0)
 ```
 
 The key names the pixels. The module keeps the picture of each key on

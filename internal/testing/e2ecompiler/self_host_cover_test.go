@@ -70,7 +70,7 @@ func TestSelfHostCoverEdgesAndLambdas(t *testing.T) {
     if (a > 0 || b > 0) { return 1; }
     return 0;
 }
-function main(): void {
+function main(): () {
     let inc: (i32) => i32 = (x: i32): i32 => {
         return x + 1;
     };

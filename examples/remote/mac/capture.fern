@@ -11,7 +11,7 @@ import "std/video/frame";
 function cf_retain(value: usize): usize;
 
 @import("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation", "CFRelease")
-function cf_release(value: usize): void;
+function cf_release(value: usize): ();
 
 @import("/System/Library/Frameworks/CoreMedia.framework/CoreMedia", "CMSampleBufferGetImageBuffer")
 function cm_image(sample: usize): usize;
@@ -47,7 +47,7 @@ function c_indexed_ivars(obj: usize): usize;
 function c_queue_create(label: usize, attributes: usize): usize;
 
 @import("/usr/lib/libSystem.B.dylib", "dispatch_release")
-function c_dispatch_release(object: usize): void;
+function c_dispatch_release(object: usize): ();
 
 @import("/usr/lib/libSystem.B.dylib", "poll")
 function c_poll(fds: usize, count: u32, millis: i32): i32;
@@ -133,13 +133,13 @@ function answer(object: usize, error: usize): i64 {
 
 // The completion handler of the request for the displays.
 @norc
-function content_ready(block: usize, content: usize, error: usize): void {
+function content_ready(block: usize, content: usize, error: usize): () {
   let sent = handover.send(objc.block_context(block), answer(content, error));
 }
 
 // The completion handler of the start of the stream.
 @norc
-function started(block: usize, error: usize): void {
+function started(block: usize, error: usize): () {
   let sent = handover.send(objc.block_context(block), answer(0 as usize, error));
 }
 
@@ -147,7 +147,7 @@ function started(block: usize, error: usize): void {
 // The ring is the word in the indexed instance variables of the object.
 // When the ring is full, the picture is lost.
 @norc
-function sample_ready(output: usize, sel: usize, stream: usize, sample: usize, kind: i64): void {
+function sample_ready(output: usize, sel: usize, stream: usize, sample: usize, kind: i64): () {
   if (kind != SCREEN) {
     return;
   }
@@ -211,7 +211,7 @@ function reason(word: i64): string {
 }
 
 // Stops the stream of `c` and gives its objects and its memory back.
-pub function close(c: Capture): void {
+pub function close(c: Capture): () {
   if (c.stream != 0 as usize) {
     let stopped = objc.send1(c.stream, objc.selector("stopCaptureWithCompletionHandler:"), 0 as usize);
     objc.release(c.stream);

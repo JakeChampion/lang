@@ -13,7 +13,7 @@ function choices(floating: bool): u32_fields.Distribution[] {
   return [u32_fields.Distribution { width: 0, offset: values[0] }, u32_fields.Distribution { width: 0, offset: values[1] }, u32_fields.Distribution { width: 0, offset: values[2] }, u32_fields.Distribution { width: 6, offset: 1u32 }];
 }
 
-function admit(floating: bool, precision: u32, exponent: u32): Result[void, DepthError] {
+function admit(floating: bool, precision: u32, exponent: u32): Result[(), DepthError] {
   if (!floating) {
     if (precision == 0u32 || precision > 31u32) {
       return Err(DepthError.Value);

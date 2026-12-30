@@ -1,4 +1,4 @@
-function __fern_cov_report(): void {
+function __fern_cov_report(): () {
   let names: string = __FERN_COVER_NAMES;
   let t: usize = __raw_load_ptr(__raw_cover(), 0);
   let k: i32 = 0;

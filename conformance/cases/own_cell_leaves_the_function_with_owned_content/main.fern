@@ -103,7 +103,7 @@ function borrowed_content_stays_in_the_function(dir: string): Result[i32, IoErro
   return Ok(shut(w) + (if (fd >= 0) { 1 } else { 0 }));
 }
 
-function report(label: string, r: Result[i32, IoError]): void {
+function report(label: string, r: Result[i32, IoError]): () {
   match (r) {
     Ok(n) => {
       print(label + " " + n.to_string());

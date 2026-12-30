@@ -1,4 +1,4 @@
-function __fern_str_arr_free(p: usize): void {
+function __fern_str_arr_free(p: usize): () {
   if (p >= 65536 as usize && __load_i32(p - 8) == 1) {
     let n = __load_i32(p);
     let i = 0;

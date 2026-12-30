@@ -15,7 +15,7 @@ function packet(reader: Reader, value: mp4.Packet): Result[string, string] {
   return Ok(hex.encode(window.view()));
 }
 
-function emit(index: mp4.Index, expected: mp4.Codec, payload: (mp4.Packet) => Result[string, string]): Result[void, string] {
+function emit(index: mp4.Index, expected: mp4.Codec, payload: (mp4.Packet) => Result[string, string]): Result[(), string] {
   for track in index.tracks {
     let config = track.descriptions[0];
     if (config.codec != expected || config.config.length_size != 0 || config.config.csd1.len() != 0) {
@@ -31,17 +31,17 @@ function emit(index: mp4.Index, expected: mp4.Codec, payload: (mp4.Packet) => Re
   return Ok(());
 }
 
-pub function complete(own input: u8[], expected: mp4.Codec): Result[void, string] {
+pub function complete(own input: u8[], expected: mp4.Codec): Result[(), string] {
   let index = match (mp4.inspect(input, mp4.default_limits())) { Ok(value) => value, Err(error) => { return Err(error.message()); } };
   return emit(index, expected, (p: mp4.Packet): Result[string, string] => Ok(hex.encode(input[p.offset as i32:p.offset as i32 + p.bytes])));
 }
 
-function from_reader(reader: Reader, expected: mp4.Codec): Result[void, string] {
+function from_reader(reader: Reader, expected: mp4.Codec): Result[(), string] {
   let index = match (mp4file.inspect(reader, mp4file.default_limits())) { Ok(value) => value, Err(error) => { return Err(error.message()); } };
   return emit(index, expected, (p: mp4.Packet): Result[string, string] => packet(reader, p));
 }
 
-pub function seekable(path: string, expected: mp4.Codec): Result[void, string] {
+pub function seekable(path: string, expected: mp4.Codec): Result[(), string] {
   let Ok(reader) = open_reader(path) else {
     return Err("open");
   };
@@ -53,7 +53,7 @@ pub function seekable(path: string, expected: mp4.Codec): Result[void, string] {
   };
 }
 
-pub function status(result: Result[void, string]): i32 {
+pub function status(result: Result[(), string]): i32 {
   return match (result) {
     Ok(_) => 0,
     Err(error) => {

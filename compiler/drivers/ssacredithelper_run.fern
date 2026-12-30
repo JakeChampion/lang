@@ -8,7 +8,7 @@ import "../ssa_lift";
 import "../ssacredithelper" as proof;
 import "./ssacreditsparse" as sparse;
 
-function require(ok: bool, id: i32): void {
+function require(ok: bool, id: i32): () {
   if (!ok) {
     exit(id);
   }
@@ -20,7 +20,7 @@ function lift(r: irtables.LowerResult): ssa.SFunc {
   return lifted.func;
 }
 
-function expect(p: proof.Proof, ok: bool, name: string, id: i32): void {
+function expect(p: proof.Proof, ok: bool, name: string, id: i32): () {
   if (p.ok != ok || p.function_name != name || p.message == "") {
     print(p.function_name + ": " + p.message);
     exit(id);
@@ -56,7 +56,7 @@ function duplicate_call(r: irtables.LowerResult, name: string): irtables.LowerRe
   return irtables.LowerResult { ...r, ops: ops };
 }
 
-function target_checks(target: string): void {
+function target_checks(target: string): () {
   // Pass the whole parent through a function value to exercise its release helper.
   let source = "struct Leaf { n: i32, a: i32, b: i32, c: i32, d: i32 }\nstruct Parent { child: Leaf }\n@noinline\nfunction extract(own p: Parent): Leaf { return p.child; }\nfunction main(): i32 { let p = Parent { child: Leaf { n: 7, a: 0, b: 0, c: 0, d: 0 } }; let take: (own Parent) => Leaf = extract; return take(p).n; }\n";
   let driven = semlower.driven(parser.parse_module(lexer.tokenize(source)), target);
@@ -137,12 +137,12 @@ function target_checks(target: string): void {
   optimized_checks(d, r, proof.FlatChildren { offsets: [0] });
 }
 
-function many_expect(p: proof.Proof, ok: bool, name: string, why: string, id: i32): void {
+function many_expect(p: proof.Proof, ok: bool, name: string, why: string, id: i32): () {
   expect(p, ok, name, id);
   require(p.message == why, id);
 }
 
-function many_checks(target: string): void {
+function many_checks(target: string): () {
   // Pass the whole parent through a function value to exercise its release helper.
   let source = "struct Leaf { n: i32, a: i32, b: i32, c: i32, d: i32 }\nstruct Parent { left: Leaf, marker: i32, right: Leaf }\n@noinline\nfunction extract(own p: Parent): Leaf { return p.left; }\nfunction main(): i32 { let p = Parent { left: Leaf { n: 7, a: 0, b: 0, c: 0, d: 0 }, marker: 9, right: Leaf { n: 8, a: 0, b: 0, c: 0, d: 0 } }; let take: (own Parent) => Leaf = extract; return take(p).n; }\n";
   let driven = semlower.driven(parser.parse_module(lexer.tokenize(source)), target);
@@ -232,7 +232,7 @@ function many_checks(target: string): void {
   optimized_checks(d, r, layout);
 }
 
-function optimized_drop(d: ssa.SFunc, layout: proof.FlatChildren): void {
+function optimized_drop(d: ssa.SFunc, layout: proof.FlatChildren): () {
   let b = d.blocks[0];
   let ops = b.insts;
   require(ops.len() == layout.offsets.len() * 2 + 2, 50);
@@ -345,7 +345,7 @@ function join_mutation(b: ssa.SBlock, r: ssa.SFunc, drop_name: string, mode: i32
   return ssa.SBlock { ...b, insts: ops, preds: preds, term: term };
 }
 
-function optimized_release(r: ssa.SFunc, d: ssa.SFunc, layout: proof.FlatChildren): void {
+function optimized_release(r: ssa.SFunc, d: ssa.SFunc, layout: proof.FlatChildren): () {
   require(r.blocks.len() == 3, 63);
   for mode in 0..15 {
     let blocks: ssa.SBlock[] = [];
@@ -364,7 +364,7 @@ function optimized_release(r: ssa.SFunc, d: ssa.SFunc, layout: proof.FlatChildre
   }
 }
 
-function optimized_checks(d: ssa.SFunc, r: ssa.SFunc, layout: proof.FlatChildren): void {
+function optimized_checks(d: ssa.SFunc, r: ssa.SFunc, layout: proof.FlatChildren): () {
   let final_drop = ssa.form(d).f;
   let final_release = ssa.form(r).f;
   expect(proof.drop_body_many(final_drop, layout), true, d.name, 76);

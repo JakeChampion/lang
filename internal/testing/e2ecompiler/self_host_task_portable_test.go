@@ -38,7 +38,7 @@ function body(name: string): i32 {
 }
 
 @noinline
-function started(): void {
+function started(): () {
     let t = async.task_new((): i32 => body("started"));
     match (async.task_start(t)) {
         Done(_) => { print("done"); },
@@ -47,13 +47,13 @@ function started(): void {
 }
 
 @noinline
-function made(): void {
+function made(): () {
     let t = async.task_new((): i32 => body("made"));
     print("made");
 }
 
 @noinline
-function spawned(): void {
+function spawned(): () {
     match (async.spawn((): i32 => body("spawned"))) {
         Ready(_) => { print("ready"); },
         Pending(_, _) => { print("pending"); },
@@ -62,7 +62,7 @@ function spawned(): void {
 }
 
 @noinline
-function park(t: async.Task[i32]): void {
+function park(t: async.Task[i32]): () {
     match (async.task_start(t)) {
         Done(_) => { print("done"); },
         Suspended(_) => { print("suspended"); }
@@ -70,7 +70,7 @@ function park(t: async.Task[i32]): void {
 }
 
 @noinline
-function kept(): void {
+function kept(): () {
     let t = async.task_new((): i32 => body("kept"));
     park(t);
     print("the handle lives");
@@ -132,7 +132,7 @@ function body(name: string, n: i32): i32 {
     return n;
 }
 
-function again[A, B, T](c: async.Call[A, B, T]): void {
+function again[A, B, T](c: async.Call[A, B, T]): () {
     match (async.call_resume(c, async.Wake.TimedOut)) {
         Done(_) => { print("done"); },
         Suspended(_) => { print("suspended"); }

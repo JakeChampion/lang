@@ -26,7 +26,7 @@ pub function convert(r: u8, g: u8, b: u8): Samples {
   };
 }
 
-function admit(rgb: [u8], max_output_bytes: i32): Result[void, ConvertError] {
+function admit(rgb: [u8], max_output_bytes: i32): Result[(), ConvertError] {
   if (rgb.len() <= 0 || rgb.len() % 3 != 0) {
     return Err(ConvertError.Shape);
   }

@@ -82,7 +82,7 @@ function metadata_range(file: chunks.File, phase: i32): Option[chunks.Range] {
   };
 }
 
-function check_metadata_size(bytes: i64, phase: i32): Result[void, source.ReadError] {
+function check_metadata_size(bytes: i64, phase: i32): Result[(), source.ReadError] {
   if (phase == 0 && bytes != 32i64 || phase == 1 && bytes > 72i64) {
     return Err(audio(pcm.Header));
   }
@@ -190,7 +190,7 @@ function read_table(own builder: Builder, end: i64, seek: (i64) => Result[i64, I
   return Ok((Builder { ...builder, table_window: Some(next) }, BuildPending));
 }
 
-function check_packet_size(bytes: i32, available: i64, nominal: i32, maximum: i32, limits: Limits): Result[void, source.ReadError] {
+function check_packet_size(bytes: i32, available: i64, nominal: i32, maximum: i32, limits: Limits): Result[(), source.ReadError] {
   if (bytes < 1 || bytes as i64 > available || nominal < 1 || nominal > maximum) {
     return Err(audio(pcm.Header));
   }

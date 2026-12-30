@@ -20,7 +20,7 @@ const W: i32 = 180;
 
 const H: i32 = 320;
 
-function saved(f: draw.Frame, name: string): void {
+function saved(f: draw.Frame, name: string): () {
   if let Some(out) = env("FLUID_PNG") {
     let ok = testkit.save_png(f, out + "/" + name + ".png");
   }

@@ -64,7 +64,7 @@ function painter(): paint.Painter {
   return paint.new(fs, PX, (weight: i32, cp: i32): fonts.Found[] => []);
 }
 
-function note(log: Cell[string[]], call: string): void {
+function note(log: Cell[string[]], call: string): () {
   log.set(log.get().append(call));
 }
 
@@ -90,17 +90,17 @@ function fake(log: Cell[string[]], f: draw.Frame, script: string, pressed: Cell[
   return control.Device {
     size: (ptr: usize): (i32, i32) => (window.get().w, window.get().h),
     lock: (ptr: usize): draw.Frame => f,
-    post: (g: draw.Frame): void => note(log, "post"),
+    post: (g: draw.Frame): () => note(log, "post"),
     open: (rows: i32, cols: i32): Result[session.Session, IoError] => session.open("sh", ["-c", script], rows, cols, 100),
-    watch: (fd: i32): void => note(log, "watch"),
-    unwatch: (fd: i32): void => note(log, "unwatch"),
-    request_frame: (): void => note(log, "frame"),
+    watch: (fd: i32): () => note(log, "watch"),
+    unwatch: (fd: i32): () => note(log, "unwatch"),
+    request_frame: (): () => note(log, "frame"),
     key_meta: (): i32 => pressed.get().meta,
     key_character: (bits: i32): i32 => if ((bits & (keys.META_CTRL | keys.META_ALT)) != 0) { 0 } else { pressed.get().typed },
-    show_keyboard: (field: string): void => note(log, "keyboard"),
-    set_field: (field: string): void => note(log, "field"),
-    to_background: (): void => note(log, "background"),
-    finish: (): void => note(log, "finish"),
+    show_keyboard: (field: string): () => note(log, "keyboard"),
+    set_field: (field: string): () => note(log, "field"),
+    to_background: (): () => note(log, "background"),
+    finish: (): () => note(log, "finish"),
   };
 }
 

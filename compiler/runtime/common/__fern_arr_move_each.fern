@@ -1,7 +1,7 @@
 // The n elements of 2^shift bytes at src to dst, first to last, each read
 // after the writes before it. A 2-byte element moves as two bytes, which
 // gives the same result.
-function __fern_arr_move_each(dst: usize, src: usize, n: i32, shift: i32): void {
+function __fern_arr_move_each(dst: usize, src: usize, n: i32, shift: i32): () {
   let size: usize = 1;
   if (shift != 1) {
     size = size << shift as usize;

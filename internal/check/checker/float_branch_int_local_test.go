@@ -259,7 +259,7 @@ func TestStructLiteralLocalStaysAnIntegerStruct(t *testing.T) {
 		{"integer place", "let c = true; let p = P { x: 2 }; let q: P[i64] = if (c) { P { x: 3 } } else { p }; let r: P[u8] = p;", "E003"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			err := checkSource(t, p+"function main(): void { "+test.body+" }\n")
+			err := checkSource(t, p+"function main(): () { "+test.body+" }\n")
 			if got := errCodes(err); got != test.codes {
 				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
 			}
@@ -280,7 +280,7 @@ func TestStructLiteralBranchFollowsItsLinkedLocal(t *testing.T) {
 		{"value settles first", "let c = true; let p = P { x: 5 }; let q = if (c) { P { x: 3 } } else { p }; let r: P[i64] = q; let s: P[u8] = p;", "E003"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			err := checkSource(t, p+"function main(): void { "+test.body+" }\n")
+			err := checkSource(t, p+"function main(): () { "+test.body+" }\n")
 			if got := errCodes(err); got != test.codes {
 				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
 			}

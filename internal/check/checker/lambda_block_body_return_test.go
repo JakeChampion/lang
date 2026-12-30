@@ -9,7 +9,7 @@ import (
 
 func TestArrowLambdaBlockBodyInfersReturnType(t *testing.T) {
 	const prelude = `function apply(f: (i32) => i32, v: i32): i32 { return f(v); }
-function run(f: (i32) => void, v: i32): void { f(v); }
+function run(f: (i32) => (), v: i32): () { f(v); }
 `
 	for _, tc := range []struct{ name, src string }{
 		{"single return", prelude + `
@@ -63,7 +63,7 @@ function main(): i32 {
 		{"explicit void return type", prelude + `
 function main(): i32 {
     let seen: i32 = 0;
-    let g = (x: i32): void => { seen = seen + x; };
+    let g = (x: i32): () => { seen = seen + x; };
     run(g, 4);
     return seen - 4;
 }`},

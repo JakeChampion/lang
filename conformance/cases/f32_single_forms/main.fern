@@ -28,7 +28,7 @@ function edges(): f32[] {
 
 // The six compares on each pair of the edge values: a NaN, the two zeros and
 // the two infinities are among them.
-function compares(xs: f32[]): void {
+function compares(xs: f32[]): () {
   let h = -2128831035;
   let less = 0;
   for i in 0..xs.len() {
@@ -66,7 +66,7 @@ function relu(xs: f32[]): f32[] {
 }
 
 // Negate, absolute value and square root in a chain.
-function signs(xs: f32[]): void {
+function signs(xs: f32[]): () {
   let h = -2128831035;
   for x in xs {
     let n = -x;
@@ -88,7 +88,7 @@ function norm(xs: f32[]): f32 {
 
 // Integers of each width and sign become f32 values. 16777217 and the values
 // near 2 to the power 63 need a rounding.
-function integers(xs: f32[]): void {
+function integers(xs: f32[]): () {
   let h = -2128831035;
   let small: i32[] = [0, 1, -1, 16777216, 16777217, 16777219, -16777217, 2147483647, 0 - 2147483647 - 1, 33554431];
   let big: i64[] = [0i64, 16777217i64, 9007199254740993i64, 9223372036854775807i64, 0i64 - 9223372036854775807i64 - 1i64, 4611686293305294849i64, -4611686293305294849i64];
@@ -105,7 +105,7 @@ function integers(xs: f32[]): void {
 }
 
 // A product with a sum that has one rounding, with f32 operands of each kind.
-function fused(xs: f32[], scale: f32): void {
+function fused(xs: f32[], scale: f32): () {
   let h = -2128831035;
   let acc = 0.0f32;
   for i in 0..xs.len() {

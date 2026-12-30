@@ -189,7 +189,7 @@ pub function (own state: State) resume(now_ns: i64): State {
   return State { ...state, started_ns: state.started_ns + now_ns - paused, paused_ns: None };
 }
 
-pub function (state: State) close(): void {
+pub function (state: State) close(): () {
   state.music.pause();
   state.music.close();
 }

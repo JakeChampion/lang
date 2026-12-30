@@ -15,15 +15,15 @@ const openLiteralDecls = "enum Opt[T] { Some(T), None }\n" +
 	"struct V[T] { b: Box[T] }\n" +
 	"function idt[T](v: T): T { return v; }\n" +
 	"function mk[T](v: T): Box[T] { return Box { v: v }; }\n" +
-	"function h[T](a: T, c: T): void {}\n" +
+	"function h[T](a: T, c: T): () {}\n" +
 	"function hr[T](a: T, c: T): T { return a; }\n" +
-	"function ho[T](a: Opt[T], c: T): void {}\n" +
-	"function g[T](b: Box[T]): void {}\n" +
-	"function gg[T](b: Box[T], c: T): void {}\n"
+	"function ho[T](a: Opt[T], c: T): () {}\n" +
+	"function g[T](b: Box[T]): () {}\n" +
+	"function gg[T](b: Box[T], c: T): () {}\n"
 
 func checkOpenLiteralBody(t *testing.T, body string) error {
 	t.Helper()
-	prog, err := parser.Parse(openLiteralDecls + "function main(): void { let c = true; " + body + " }\n")
+	prog, err := parser.Parse(openLiteralDecls + "function main(): () { let c = true; " + body + " }\n")
 	if err != nil {
 		t.Fatal(err)
 	}

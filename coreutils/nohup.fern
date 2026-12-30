@@ -45,7 +45,7 @@ function open_nohup_out(path: string): Result[Writer, IoError] {
   return r;
 }
 
-function redirect(own w: Writer, fd: i32, what: string): void {
+function redirect(own w: Writer, fd: i32, what: string): () {
   match (w.dup_onto(fd)) {
     Ok(_) => {},
     Err(e) => {
@@ -56,7 +56,7 @@ function redirect(own w: Writer, fd: i32, what: string): void {
   w.close();
 }
 
-function ignore_input(): void {
+function ignore_input(): () {
   match (open_writer("/dev/null")) {
     Ok(w) => {
       redirect(w, 0, "input");
@@ -103,14 +103,14 @@ function append_output(): Appended {
   return Appended { name: "", writer: stdout() };
 }
 
-function redirect_error(): void {
+function redirect_error(): () {
   if let Err(e) = stdout().dup_onto(2) {
     gnu.error("failed to redirect standard error: " + gnu.io_error_text(e));
     exit(internal_failure());
   }
 }
 
-function announce(clauses: string[]): void {
+function announce(clauses: string[]): () {
   if (clauses.len() == 0) {
     return;
   }
@@ -125,7 +125,7 @@ function announce(clauses: string[]): void {
   }
 }
 
-function fail_exec(cmd: string, en: i32): void {
+function fail_exec(cmd: string, en: i32): () {
   gnu.error("failed to run command " + gnu.quotea(cmd) + ": " + errno.text(en));
   if (en == 2) {
     exit(127);

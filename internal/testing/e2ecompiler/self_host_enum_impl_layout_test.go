@@ -131,7 +131,7 @@ struct Rc { name: string, more: string }
 enum Fig { Square(Sq), Rect(Rc) }
 
 impl mem.Drop for Fig {
-  function (f: Self) drop(): void {
+  function (f: Self) drop(): () {
     match (f) {
       Square(s) => eprint("drop square " + s.name + "\n"),
       Rect(r) => eprint("drop rect " + r.name + r.more + "\n"),

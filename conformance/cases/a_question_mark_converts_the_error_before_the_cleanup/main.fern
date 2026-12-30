@@ -15,7 +15,7 @@ function run(ok: bool): Result[i32, AppErr] {
     print("after");
     return Ok(v);
 }
-function main(): void {
+function main(): () {
     print(match (run(true)) { Ok(v) => v.to_string(), Err(e) => "err " + e.code.to_string() });
     print(match (run(false)) { Ok(v) => v.to_string(), Err(e) => "err " + e.code.to_string() });
 }

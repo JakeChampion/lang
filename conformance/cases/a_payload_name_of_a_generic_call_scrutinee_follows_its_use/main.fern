@@ -65,7 +65,7 @@ function from_if_let(): u16 {
   return 0;
 }
 
-function main(): void {
+function main(): () {
   print(from_local());
   print(from_literal());
   print(from_scalar());

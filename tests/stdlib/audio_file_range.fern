@@ -1,7 +1,7 @@
 import "std/audio/file";
 import "std/audio/source";
 
-function range(reader: Reader): Result[void, string] {
+function range(reader: Reader): Result[(), string] {
   let window = match (file.create(8589934592i64, 3, source.Limits { chunk_size: 1, max_buffer_bytes: 3 })) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
   while (!window.ready) {
     window = match (window.step(reader)) { Ok(value) => value, Err(e) => { return Err(e.message()); } };

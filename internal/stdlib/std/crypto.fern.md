@@ -89,7 +89,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<21 pub function shake128_new(): Shake>>
 
-<<22 pub function erase[T: ops.Zero](own xs: T[]): void>>
+<<22 pub function erase[T: ops.Zero](own xs: T[]): ()>>
 ```
 
 ### `module introduction`
@@ -4569,13 +4569,13 @@ pub function shake256(data: [u8], out_len: i32): Result[u8[], ShakeError] {
 }
 ```
 
-### `22 pub function erase[T: ops.Zero](own xs: T[]): void`
+### `22 pub function erase[T: ops.Zero](own xs: T[]): ()`
 
 `with` writes the element type's zero in place when no other reference shares the array, so the block holds zeros when it returns to the allocator. A reference that another value still shares keeps its bytes for that value, and only this one ends. No compiler pass removes a store to an array, and `TestSelfHostEraseZeroesStorage` reads the released block back through a raw allocation to pin that.
 
 ```fern
-<<22 pub function erase[T: ops.Zero](own xs: T[]): void>>=
-pub function erase[T: ops.Zero](own xs: T[]): void {
+<<22 pub function erase[T: ops.Zero](own xs: T[]): ()>>=
+pub function erase[T: ops.Zero](own xs: T[]): () {
   let n = xs.len();
   let i = 0;
   while (i < n) {

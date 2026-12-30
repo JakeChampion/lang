@@ -462,7 +462,7 @@ function next_line(inp: In, o: Opts, unpairable: bool, w: io_buffered.BufWriter)
   return In { ...cur, pos: npos, no: cur.no + 1 as u64, hasprev: true, have: true, line: l, msg: msg };
 }
 
-function push_range_or_filler(h: usize, l: Line, f0: i32, f1: i32, o: Opts): void {
+function push_range_or_filler(h: usize, l: Line, f0: i32, f1: i32, o: Opts): () {
   if (f1 > f0) {
     buf_push_bytes_range(h, l.text, f0, f1);
     return;
@@ -470,7 +470,7 @@ function push_range_or_filler(h: usize, l: Line, f0: i32, f1: i32, o: Opts): voi
   buf_push(h, o.filler);
 }
 
-function push_field(h: usize, l: Line, n: u64, o: Opts): void {
+function push_field(h: usize, l: Line, n: u64, o: Opts): () {
   if (n >= nfields(l)) {
     buf_push(h, o.filler);
     return;
@@ -518,7 +518,7 @@ function push_field(h: usize, l: Line, n: u64, o: Opts): void {
   }
 }
 
-function push_fields(h: usize, l: Line, jf: u64, count: u64, o: Opts): void {
+function push_fields(h: usize, l: Line, jf: u64, count: u64, o: Opts): () {
   let skip = jf as i32;
   if (jf > 1000000000 as u64) {
     skip = -1;
@@ -592,7 +592,7 @@ function push_fields(h: usize, l: Line, jf: u64, count: u64, o: Opts): void {
   }
 }
 
-function push_join(h: usize, l1: Line, l2: Line, b1: bool, o: Opts, ac1: u64, ac2: u64): void {
+function push_join(h: usize, l1: Line, l2: Line, b1: bool, o: Opts, ac1: u64, ac2: u64): () {
   if (o.specs.len() > 0) {
     let k = 0;
     while (k < o.specs.len()) {
@@ -677,7 +677,7 @@ function add_field_list(specs: Spec[], str: string): Spec[] {
   }
 }
 
-function die_spec(what: string, item: string): void {
+function die_spec(what: string, item: string): () {
   gnu.error(what + diagnostic.quote(item));
   exit(1);
 }

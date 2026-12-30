@@ -13,7 +13,7 @@ func TestAndroidBrowse(t *testing.T) {
 	const src = `import "std/android";
 import "std/android/browse";
 import "std/jni";
-pub function ask(e: usize, parent: usize, result: usize): void {
+pub function ask(e: usize, parent: usize, result: usize): () {
   browse.children(jni.Env { ptr: e }, 77 as usize, parent, result);
 }
 pub function reply(ctx: usize, held: usize): i32 {

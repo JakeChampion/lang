@@ -3,7 +3,7 @@ import "../ssadecrementtext" as text;
 import "../ssainlineuniqueisa" as registers;
 import "std/string";
 
-function require(ok: bool): void {
+function require(ok: bool): () {
   if (!ok) {
     print("decrement instruction program controls failed");
     exit(236);
@@ -17,7 +17,7 @@ function sample(line: string): isa.Op {
   return p.ops[0];
 }
 
-function register_moves(): void {
+function register_moves(): () {
   for width in [32, 64] {
     let regs = registers.registers(false, width);
     let mnemonic = if (width == 32) { "movl" } else { "movq" };
@@ -29,7 +29,7 @@ function register_moves(): void {
   }
 }
 
-function memory_moves(): void {
+function memory_moves(): () {
   let load = sample("movl -8(%r15), %ecx");
   require(load.kind == 3 && load.width == 32 && load.base == 15 && load.offset == -8 && load.destination == 1);
   let store = sample("movl %ecx, -8(%rax)");
@@ -38,13 +38,13 @@ function memory_moves(): void {
   require(sample("movl %ecx, -16(%rax)").offset == -16);
 }
 
-function stack_moves(): void {
+function stack_moves(): () {
   let stack = sample("movq\t8(%rsp),\t%rax");
   require(stack.kind == 3 && stack.width == 64 && stack.base == 4 && stack.offset == 8 && stack.destination == 0);
   require(sample("movq (%rsp), %rax").offset == 0);
 }
 
-function flags(): void {
+function flags(): () {
   for n in [-2147483648, -1, 0, 1, 2147483647] {
     let op = sample("cmpl $" + n.to_string() + ", %r14d");
     require(op.kind == 7 && op.width == 32 && op.source == 14 && op.immediate == n);
@@ -60,7 +60,7 @@ function flags(): void {
   }
 }
 
-function branches(): void {
+function branches(): () {
   let entry = "__fn___fern_arr_dec";
   let prefix = ".text\n" + entry + ":\n" + entry + ".r:\n";
   let suffix = entry + ".u:\n";
@@ -77,16 +77,16 @@ function branches(): void {
   require(isa.program(prefix + "ret\n", entry).error != "");
 }
 
-function actual_store(op: isa.Op): void {
+function actual_store(op: isa.Op): () {
   require(op.kind == 4 && op.width == 32 && op.source == 1 && op.base == 0 && op.offset == -8);
 }
 
-function actual_entry(p: isa.Program, body: text.Body): void {
+function actual_entry(p: isa.Program, body: text.Body): () {
   require(p.error == "" && p.ops.len() == body.lines.len() && p.register_entry == body.register_entry && p.unguarded_entry == body.unguarded_entry && p.unguarded_entry > p.register_entry);
   require(p.ops[0].kind == 3 && p.ops[0].base == 4 && p.ops[0].offset == 8 && p.ops[0].width == 64 && p.ops[0].destination == 0);
 }
 
-function actual(output: string, entry: string): void {
+function actual(output: string, entry: string): () {
   let body = text.select(output, entry);
   let p = isa.program(output, entry);
   actual_entry(p, body);
@@ -110,7 +110,7 @@ function actual(output: string, entry: string): void {
   require(stores == 1 && unknown > 0);
 }
 
-pub function run(output: string): void {
+pub function run(output: string): () {
   for entry in ["__fn___fern_arr_dec", "__fn___fern_str_free"] {
     actual(output, entry);
   }

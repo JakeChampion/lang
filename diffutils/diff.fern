@@ -391,13 +391,13 @@ function digit_text(d: i32): string {
   return unsafe { string_from_bytes_unchecked([(48 + d) as u8]) };
 }
 
-function usage_error(msg: string): void {
+function usage_error(msg: string): () {
   gnu.error(msg);
   gnu.try_help_in("diffutils", EXIT_TROUBLE);
 }
 
 // GNU getopt moves operands after options before diffutils names argv[argc - 1].
-pub function missing_operand(argv: string[], ops: string[]): void {
+pub function missing_operand(argv: string[], ops: string[]): () {
   let last = if (ops.len() > 0) { ops[ops.len() - 1] } else { argv[argv.len() - 1] };
   usage_error("missing operand after '" + last + "'");
 }
@@ -496,7 +496,7 @@ function label_option(cfg: Cfg, v: string): Cfg {
 }
 
 // specify_value: an option that sets a value twice must give the same value.
-function same_value(set: bool, old: string, v: string, option: string): void {
+function same_value(set: bool, old: string, v: string, option: string): () {
   if (set && old != v) {
     usage_error("conflicting " + option + " option value '" + v + "'");
   }
@@ -812,7 +812,7 @@ function finish_options(cfg: Cfg): Cfg {
 // set after a read error, which ends the run.
 struct Run { cfg: Cfg, widths: locale.Widths, printable: locale.Class, out: usize, zone: tz.Zone, time_format: string, colors: bool, palette: Cell[string[]], context: Cell[i32], pager: Cell[string], paging: Cell[bool], queue: usize, capture: bool, stopped: Cell[bool] }
 
-function flush_out(run: Run): void {
+function flush_out(run: Run): () {
   if (buf_len(run.out) == 0 || run.paging.get() || run.capture) {
     return;
   }
@@ -823,18 +823,18 @@ function flush_out(run: Run): void {
   }
 }
 
-function maybe_flush(run: Run): void {
+function maybe_flush(run: Run): () {
   if (buf_len(run.out) >= OUT_CHUNK) {
     flush_out(run);
   }
 }
 
-function put(run: Run, s: string): void {
+function put(run: Run, s: string): () {
   buf_push(run.out, s);
   maybe_flush(run);
 }
 
-function fail(run: Run, msg: string): void {
+function fail(run: Run, msg: string): () {
   flush_out(run);
   gnu.error(msg);
 }
@@ -842,21 +842,21 @@ function fail(run: Run, msg: string): void {
 // pfatal_with_name: a read error ends the run. The messages that wait come
 // first. The caller returns EXIT_TROUBLE, so that diff3 and sdiff get the
 // status.
-function stop(run: Run, msg: string): void {
+function stop(run: Run, msg: string): () {
   let queued = buf_take_bytes(run.queue);
   buf_push_bytes_range(run.out, queued, 0, queued.len());
   fail(run, msg);
   run.stopped.set(true);
 }
 
-function fatal(run: Run, msg: string): void {
+function fatal(run: Run, msg: string): () {
   fail(run, msg);
   exit(EXIT_TROUBLE);
 }
 
 // A message about a comparison, not a line of a diff. Under -l it waits for
 // the end of the run, and the merge assist of sdiff marks it with a space.
-function message(run: Run, s: string): void {
+function message(run: Run, s: string): () {
   if (run.cfg.paginate) {
     buf_push(run.queue, s);
     return;
@@ -867,7 +867,7 @@ function message(run: Run, s: string): void {
   put(run, s);
 }
 
-function set_color(run: Run, ctx: i32): void {
+function set_color(run: Run, ctx: i32): () {
   if (run.colors && run.context.get() != ctx) {
     let palette = run.palette.get();
     if (palette.len() == 0) {
@@ -2402,14 +2402,14 @@ function isprint(c: i32): bool {
 }
 
 // The flag of a line, then a space or under -T a tab.
-function put_flag(run: Run, flag: string): void {
+function put_flag(run: Run, flag: string): () {
   buf_push(run.out, flag);
   buf_push_byte(run.out, if (run.cfg.initial_tab) { 9 } else { 32 });
 }
 
 // output_1_line: the bytes lo..hi of a line. Under -t the tabs become
 // spaces, and a carriage return that does not end the line repeats `flag`.
-function put_text(run: Run, buf: u8[], lo: i32, hi: i32, flag: string): void {
+function put_text(run: Run, buf: u8[], lo: i32, hi: i32, flag: string): () {
   if (!run.cfg.expand_tabs) {
     buf_push_bytes_range(run.out, buf, lo, hi);
     return;
@@ -2447,7 +2447,7 @@ function put_text(run: Run, buf: u8[], lo: i32, hi: i32, flag: string): void {
 
 // After the text of a line: GNU's note when the line has no newline, or the
 // newline.
-function end_line(run: Run, t: Text, i: i32): void {
+function end_line(run: Run, t: Text, i: i32): () {
   set_color(run, C_RESET);
   if (has_newline(t, i)) {
     buf_push_byte(run.out, 10);
@@ -2459,7 +2459,7 @@ function end_line(run: Run, t: Text, i: i32): void {
 
 // A line of the normal or context format: the flag, then a space or under
 // -T a tab, then the text.
-function flagged_line(run: Run, t: Text, i: i32, flag: string, color: i32): void {
+function flagged_line(run: Run, t: Text, i: i32, flag: string, color: i32): () {
   set_color(run, color);
   let lo = t.starts[i];
   let hi = t.starts[i + 1] - 1;
@@ -2475,7 +2475,7 @@ function flagged_line(run: Run, t: Text, i: i32, flag: string, color: i32): void
 }
 
 // A line of the unified format. `mark` is 0 for a common line.
-function unified_line(run: Run, t: Text, i: i32, mark: i32, color: i32): void {
+function unified_line(run: Run, t: Text, i: i32, mark: i32, color: i32): () {
   let lo = t.starts[i];
   let hi = t.starts[i + 1] - 1;
   let empty = run.cfg.suppress_blank && hi == lo;
@@ -2495,7 +2495,7 @@ function unified_line(run: Run, t: Text, i: i32, mark: i32, color: i32): void {
 }
 
 // A line as it is in its file, as the ed scripts give it.
-function raw_line(run: Run, t: Text, i: i32): void {
+function raw_line(run: Run, t: Text, i: i32): () {
   put_text(run, t.buf, t.starts[i], line_end(t, i), "");
   maybe_flush(run);
 }
@@ -2504,7 +2504,7 @@ function time_text(run: Run, st: FileStat): string {
   return timefmt.strftime(run.time_format, run.zone, st.mtime, st.mtime_nsec);
 }
 
-function header_line(run: Run, p: Pair, f: i32, mark: string): void {
+function header_line(run: Run, p: Pair, f: i32, mark: string): () {
   set_color(run, C_HEADER);
   if (f < run.cfg.labels.len()) {
     buf_push(run.out, mark + " " + run.cfg.labels[f]);
@@ -2518,7 +2518,7 @@ function header_line(run: Run, p: Pair, f: i32, mark: string): void {
 // begin_output: the lines that come before the first hunk of a comparison.
 // Under -l the output of the comparison waits for 'pr', with the line that
 // names the comparison as the page header.
-function begin_output(run: Run, p: Pair): void {
+function begin_output(run: Run, p: Pair): () {
   // GNU diagnoses an invalid palette once for each comparison that starts output.
   if (run.colors && run.palette.get().len() == 0) {
     run.palette.set(parse_palette(run.cfg.palette));
@@ -2541,7 +2541,7 @@ function begin_output(run: Run, p: Pair): void {
 }
 
 // finish_output: under -l, give the output of the comparison to 'pr'.
-function finish_output(run: Run): void {
+function finish_output(run: Run): () {
   if (!run.paging.get()) {
     return;
   }
@@ -2556,7 +2556,7 @@ function finish_output(run: Run): void {
 
 const PR_PROGRAM: string = "/usr/bin/pr";
 
-function paginate(run: Run, bytes: u8[]): void {
+function paginate(run: Run, bytes: u8[]): () {
   let p = match (pipe()) {
     Ok(p) => p,
     Err(e) => {
@@ -2623,7 +2623,7 @@ function change_letter(kind: i32): string {
   };
 }
 
-function print_normal(run: Run, p: Pair, s: Script): void {
+function print_normal(run: Run, p: Pair, s: Script): () {
   let begun = false;
   for k in 0..s.line0.len() {
     let h = analyze(run.cfg, p, s, k, k);
@@ -2657,7 +2657,7 @@ function print_normal(run: Run, p: Pair, s: Script): void {
 // The ed script: the hunks from the last to the first. A line that is only
 // a dot ends the text of a command, so the script writes two dots, ends the
 // text, removes one dot and goes on with an 'a' command.
-function print_ed(run: Run, p: Pair, s: Script): void {
+function print_ed(run: Run, p: Pair, s: Script): () {
   let begun = false;
   let k = s.line0.len();
   while (k > 0) {
@@ -2694,7 +2694,7 @@ function print_ed(run: Run, p: Pair, s: Script): void {
   }
 }
 
-function print_forward_ed(run: Run, p: Pair, s: Script): void {
+function print_forward_ed(run: Run, p: Pair, s: Script): () {
   let begun = false;
   for k in 0..s.line0.len() {
     let h = analyze(run.cfg, p, s, k, k);
@@ -2718,7 +2718,7 @@ function print_forward_ed(run: Run, p: Pair, s: Script): void {
 
 // The RCS format: a change is a 'd' command for the old lines, then an 'a'
 // command for the new lines, with a line count in place of the last line.
-function print_rcs(run: Run, p: Pair, s: Script): void {
+function print_rcs(run: Run, p: Pair, s: Script): () {
   let begun = false;
   for k in 0..s.line0.len() {
     let h = analyze(run.cfg, p, s, k, k);
@@ -2796,7 +2796,7 @@ function find_function(run: Run, p: Pair, at: i32): i32 {
 
 // The function line after a hunk header: a space, then at most 40 bytes of
 // the line without its white space at each end.
-function put_function(run: Run, p: Pair, at: i32): void {
+function put_function(run: Run, p: Pair, at: i32): () {
   if (run.cfg.function_res.len() == 0) {
     return;
   }
@@ -2817,7 +2817,7 @@ function put_function(run: Run, p: Pair, at: i32): void {
   buf_push_bytes_range(run.out, p.a.buf, lo, end);
 }
 
-function print_context(run: Run, p: Pair, s: Script): void {
+function print_context(run: Run, p: Pair, s: Script): () {
   let n = s.line0.len();
   let ignore: bool[] = [];
   for k in 0..n {
@@ -2844,7 +2844,7 @@ function print_context(run: Run, p: Pair, s: Script): void {
   }
 }
 
-function context_hunk(run: Run, p: Pair, s: Script, k: i32, e: i32, w: Hunk): void {
+function context_hunk(run: Run, p: Pair, s: Script, k: i32, e: i32, w: Hunk): () {
   buf_push(run.out, "***************");
   put_function(run, p, p.first + w.first0);
   buf_push_byte(run.out, 10);
@@ -2884,7 +2884,7 @@ function context_hunk(run: Run, p: Pair, s: Script, k: i32, e: i32, w: Hunk): vo
   }
 }
 
-function unified_hunk(run: Run, p: Pair, s: Script, k: i32, w: Hunk): void {
+function unified_hunk(run: Run, p: Pair, s: Script, k: i32, w: Hunk): () {
   set_color(run, C_LINE);
   buf_push(run.out, "@@ -" + unified_range(p, w.first0, w.last0) + " +" + unified_range(p, w.first1, w.last1) + " @@");
   set_color(run, C_RESET);
@@ -3089,7 +3089,7 @@ function printf_spec(run: Run, f: string, at: i32, out: bool, g: Groups, line: i
 }
 
 // The lines from..to of a file, each in the line format `f`.
-function format_lines(run: Run, f: string, t: Text, from: i32, to: i32): void {
+function format_lines(run: Run, f: string, t: Text, from: i32, to: i32): () {
   if (!run.cfg.expand_tabs && from < to && (f == "%L" || f == "%l\n")) {
     if (f == "%L") {
       buf_push_bytes_range(run.out, t.buf, t.starts[from], line_end(t, to - 1));
@@ -3227,7 +3227,7 @@ function format_condition(run: Run, p: Pair, f: string, at: i32, out: bool, g: G
   return i;
 }
 
-function format_ifdef(run: Run, p: Pair, kind: i32, g: Groups): void {
+function format_ifdef(run: Run, p: Pair, kind: i32, g: Groups): () {
   let f = run.cfg.groups[kind];
   format_group(run, p, f, 0, 0, true, g);
   maybe_flush(run);
@@ -3235,7 +3235,7 @@ function format_ifdef(run: Run, p: Pair, kind: i32, g: Groups): void {
 
 // The group formats: each change in the format of its kind, and the lines
 // between the changes in the format of the unchanged lines.
-function print_ifdef(run: Run, p: Pair, s: Script): void {
+function print_ifdef(run: Run, p: Pair, s: Script): () {
   begin_output(run, p);
   let next0 = 0;
   let next1 = 0;
@@ -3408,7 +3408,7 @@ function buf_byte(t: Text, k: i32): i32 {
 
 // print_1sdiff_line: a line of the side by side format. `left` and `right`
 // are lines of each file, or -1.
-function sdiff_line(run: Run, p: Pair, left: i32, sep: i32, right: i32): void {
+function sdiff_line(run: Run, p: Pair, left: i32, sep: i32, right: i32): () {
   let cols = sdiff_columns(run.cfg);
   let hw = cols.0;
   let c2o = cols.1;
@@ -3475,7 +3475,7 @@ function sdiff_common(run: Run, p: Pair, next: i32[], limit0: i32, limit1: i32):
   return [limit0, limit1];
 }
 
-function print_sdiff(run: Run, p: Pair, s: Script): void {
+function print_sdiff(run: Run, p: Pair, s: Script): () {
   begin_output(run, p);
   let next: i32[] = [0, 0];
   for k in 0..s.line0.len() {
@@ -3521,7 +3521,7 @@ function print_sdiff(run: Run, p: Pair, s: Script): void {
   sdiff_common(run, p, next, line_count(p.a), line_count(p.b));
 }
 
-function report_differ(run: Run, sides: Side[], what: string): void {
+function report_differ(run: Run, sides: Side[], what: string): () {
   message(run, what + label_or(run, 0, sides[0].name) + " and " + label_or(run, 1, sides[1].name) + " differ\n");
 }
 
@@ -3581,7 +3581,7 @@ function diff_2_files(run: Run, nested: bool, sides: Side[], c0: Contents, c1: C
   return status;
 }
 
-function print_script(run: Run, p: Pair, s: Script): void {
+function print_script(run: Run, p: Pair, s: Script): () {
   let style = run.cfg.style;
   if (style == STYLE_NORMAL) {
     print_normal(run, p, s);

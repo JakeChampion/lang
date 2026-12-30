@@ -56,7 +56,7 @@ func TestSelfHostCheckLiteralMatchArmPosition(t *testing.T) {
 	} {
 		t.Run(arms, func(t *testing.T) {
 			p := filepath.Join(t.TempDir(), "prog.fern")
-			src := "function f(k: i32): void {\n  let x = match (k) {\n    " + arms + "\n  };\n}\nfunction main(): i32 { return 0; }\n"
+			src := "function f(k: i32): () {\n  let x = match (k) {\n    " + arms + "\n  };\n}\nfunction main(): i32 { return 0; }\n"
 			if err := os.WriteFile(p, []byte(src), 0o644); err != nil {
 				t.Fatal(err)
 			}
@@ -91,7 +91,7 @@ func TestSelfHostCheckIfChainPositions(t *testing.T) {
 		t.Run(line, func(t *testing.T) {
 			t.Parallel()
 			p := filepath.Join(t.TempDir(), "prog.fern")
-			src := "struct Box[T] {\n  v: T,\n}\nfunction f(c: bool, k: i32): void {\n  " + line + "\n}\nfunction main(): i32 { return 0; }\n"
+			src := "struct Box[T] {\n  v: T,\n}\nfunction f(c: bool, k: i32): () {\n  " + line + "\n}\nfunction main(): i32 { return 0; }\n"
 			if err := os.WriteFile(p, []byte(src), 0o644); err != nil {
 				t.Fatal(err)
 			}
@@ -183,7 +183,7 @@ func TestSelfHostCheckValueBlockDestinationAgreesWithGo(t *testing.T) {
 
 const valueBlockOpen = "match (x) { 0 => Box { v: 3 }, 1 => Box { v: 1 as u8 }, _ => Box { v: 2 as i64 } }"
 
-const valueBlockBefore = "struct Box[T] {\n  v: T,\n}\nstruct W[T] {\n  b: Box[T],\n}\nstruct V {\n  b: Box[u8],\n}\nfunction g[T](b: Box[T]): void {}\nfunction id[T](b: T): void {}\nfunction r[T](b: Box[T]): Box[T] { return b; }\nfunction k(b: Box[u8]): void {}\nfunction f(c: bool, x: i32): void {\n  "
+const valueBlockBefore = "struct Box[T] {\n  v: T,\n}\nstruct W[T] {\n  b: Box[T],\n}\nstruct V {\n  b: Box[u8],\n}\nfunction g[T](b: Box[T]): () {}\nfunction id[T](b: T): () {}\nfunction r[T](b: Box[T]): Box[T] { return b; }\nfunction k(b: Box[u8]): () {}\nfunction f(c: bool, x: i32): () {\n  "
 
 const valueBlockAfter = "\n}\nfunction h(x: i32): Box[u8] {\n  return " + valueBlockOpen + ";\n}\nfunction main(): i32 { return 0; }\n"
 
@@ -234,7 +234,7 @@ func TestSelfHostCheckArrayElementLabelAgreesWithGo(t *testing.T) {
 // label of the value names a number literal part as written. A typed part
 // takes the part of the declared type only when it widens with no loss.
 func TestSelfHostCheckArrayOfTuplesLabelAgreesWithGo(t *testing.T) {
-	before := "struct W { a: (u8, bool)[] }\nfunction h(a: (u8, bool)[]): void {}\nfunction main(): i32 { return 0; }\nfunction f(p: i32, q: u8): (u8, bool)[] {\n  let ts2: (u8, bool)[] = [];\n  "
+	before := "struct W { a: (u8, bool)[] }\nfunction h(a: (u8, bool)[]): () {}\nfunction main(): i32 { return 0; }\nfunction f(p: i32, q: u8): (u8, bool)[] {\n  let ts2: (u8, bool)[] = [];\n  "
 	linesAgreeWithGo(t, before, "\n  return ts2;\n}\n", []string{
 		"let ts: (f32, f32)[] = [(true, 1.0)];",
 		"let ts: (f32, f32)[] = [(true, 1)];",
@@ -261,7 +261,7 @@ func TestSelfHostCheckArrayOfTuplesLabelAgreesWithGo(t *testing.T) {
 // The E034 names the first element with its number literals at the declared
 // type, when the first element can take that type.
 func TestSelfHostCheckArrayAnchorLabelAgreesWithGo(t *testing.T) {
-	before := "function h2(a: u8[][]): void {}\nfunction main(): i32 { return 0; }\nfunction f(p: i32, q: u8): void {\n  "
+	before := "function h2(a: u8[][]): () {}\nfunction main(): i32 { return 0; }\nfunction f(p: i32, q: u8): () {\n  "
 	linesAgreeWithGo(t, before, "\n}\n", []string{
 		"let ts: u8[][] = [[1], [true]];",
 		"let ts: f32[][] = [[1], [true]];",
@@ -284,7 +284,7 @@ func TestSelfHostCheckArrayAnchorLabelAgreesWithGo(t *testing.T) {
 
 // A generic call beside a float literal keeps its integer literals open (#20896).
 func TestSelfHostCheckGenericCallBesideFloatAgreesWithGo(t *testing.T) {
-	before := "struct Box[T] {\n  v: T,\n}\nstruct W[T] {\n  b: Box[T],\n  c: T,\n}\nstruct V[T] {\n  b: Box[T],\n}\nfunction idt[T](v: T): T { return v; }\nfunction mk[T](v: T): Box[T] { return Box { v: v }; }\nfunction g2(b: Box[f64]): void {}\nfunction g[T](b: Box[T]): void {}\nfunction gg[T](b: Box[T], c: T): void {}\nfunction main(): i32 {\n  let c = true;\n  "
+	before := "struct Box[T] {\n  v: T,\n}\nstruct W[T] {\n  b: Box[T],\n  c: T,\n}\nstruct V[T] {\n  b: Box[T],\n}\nfunction idt[T](v: T): T { return v; }\nfunction mk[T](v: T): Box[T] { return Box { v: v }; }\nfunction g2(b: Box[f64]): () {}\nfunction g[T](b: Box[T]): () {}\nfunction gg[T](b: Box[T], c: T): () {}\nfunction main(): i32 {\n  let c = true;\n  "
 	linesAgreeWithGo(t, before, "\n  return 0;\n}\n", []string{
 		"let b: Box[f64] = idt(Box { v: 2 });",
 		"g2(idt(Box { v: 2 }));",
@@ -411,7 +411,7 @@ function main(): i32 {
 func TestSelfHostCheckLiteralLocalThroughGenericCallAgreesWithGo(t *testing.T) {
 	before := "struct Box[T] {\n  v: T,\n}\nstruct W[T] {\n  b: Box[T],\n  c: T,\n}\n" +
 		"function mk[T](v: T): Box[T] { return Box { v: v }; }\n" +
-		"function gg[T](b: Box[T], c: T): void {}\n" +
+		"function gg[T](b: Box[T], c: T): () {}\n" +
 		"function hr[T](a: T, b: T): T { return a; }\n" +
 		"function main(): i32 {\n  "
 	linesAgreeWithGo(t, before, "\n  return 0;\n}\n", []string{

@@ -202,7 +202,7 @@ pub function check(response: [u8], cert: x509.Certificate, issuer: x509.Certific
 }
 
 // check, and also an error for the statuses Revoked and Unknown.
-pub function require_good(response: [u8], cert: x509.Certificate, issuer: x509.Certificate, now: time.Timestamp): Result[void, OcspError] {
+pub function require_good(response: [u8], cert: x509.Certificate, issuer: x509.Certificate, now: time.Timestamp): Result[(), OcspError] {
   match (check(response, cert, issuer, now)?) {
     Good => {
       return Ok(());

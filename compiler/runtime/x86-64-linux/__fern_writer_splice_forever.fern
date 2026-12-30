@@ -1,4 +1,4 @@
-function __fern_writer_splice_forever(fd: i32, s: string): Result[void, IoError] {
+function __fern_writer_splice_forever(fd: i32, s: string): Result[(), IoError] {
   let n = s.len();
   if (n == 0) {
     return Err(Unsupported);

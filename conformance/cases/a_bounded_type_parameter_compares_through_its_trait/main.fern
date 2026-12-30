@@ -10,7 +10,7 @@ function differ[T: cmp.Eq](a: T, b: T): bool { return a != b; }
 function lt[T: cmp.Ord](a: T, b: T): bool { return a < b; }
 function ge[T: cmp.Ord](a: T, b: T): bool { return a >= b; }
 function outer[U: cmp.Ord + cmp.Eq](a: U, b: U): bool { return lt(a, b) && same(a, a); }
-function main(): void {
+function main(): () {
   print(same(1, 1).to_string());
   print(differ(1.5, 2.5).to_string());
   print(same("a", "b").to_string());

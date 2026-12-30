@@ -102,7 +102,7 @@ function block(h: borrow Pollable);
 function ready(h: borrow Pollable): bool;
 
 @import("wasi:io/poll@0.2.0", "[resource-drop]pollable")
-function drop_pollable(h: own Pollable): void;
+function drop_pollable(h: own Pollable): ();
 
 function main(): i32 {
     let p: own Pollable = subscribe(0 as u64);
@@ -150,7 +150,7 @@ function block(h: borrow Pollable);
 function ready(h: borrow Pollable): bool;
 
 @import("wasi:io/poll@0.2.0", "[resource-drop]pollable")
-function drop_pollable(h: own Pollable): void;
+function drop_pollable(h: own Pollable): ();
 
 function main(): i32 {
     let p: own Pollable = subscribe(0 as u64);
@@ -175,7 +175,7 @@ function block(h: borrow Pollable);
 function ready(h: borrow Pollable): bool;
 
 @import("wasi:io/poll@0.2.0", "[resource-drop]pollable")
-function drop_pollable(h: own Pollable): void;
+function drop_pollable(h: own Pollable): ();
 
 function open(): own Pollable { return subscribe(0 as u64); }
 
@@ -184,7 +184,7 @@ function settle(h: borrow Pollable): bool {
     return ready(h);
 }
 
-function finish(h: own Pollable): void { drop_pollable(h); }
+function finish(h: own Pollable): () { drop_pollable(h); }
 
 function main(): i32 {
     let p: own Pollable = open();
@@ -225,7 +225,7 @@ resource Thing;
 function new_thing(): own Thing;
 
 @export("local:test/handler@0.1.0", "handle")
-function on_request(t: borrow Thing): void {
+function on_request(t: borrow Thing): () {
 	let local: own Thing = new_thing();
 	return;
 }

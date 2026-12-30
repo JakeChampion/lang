@@ -14,7 +14,7 @@ function take(x: u8): u8 {
   return x;
 }
 
-function main(): void {
+function main(): () {
   let c = true;
   let y: u8 = id(if (c) { 250 } else { 4 });
   print(y + 5);

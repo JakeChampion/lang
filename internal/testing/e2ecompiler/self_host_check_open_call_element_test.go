@@ -46,7 +46,7 @@ func TestSelfHostCheckOpenCallElementAgreesWithGo(t *testing.T) {
 // integer destination, and the destination refuses the array (#21119).
 func TestSelfHostCheckFloatCallElementAgreesWithGo(t *testing.T) {
 	before := "function id[T](x: T): T { return x; }\n" +
-		"function tk(a: u8[]): void {}\n" +
+		"function tk(a: u8[]): () {}\n" +
 		"struct B { v: u8[] }\n" +
 		"function main(): i32 {\n  "
 	linesAgreeWithGo(t, before, "\n  return 0;\n}\n", []string{

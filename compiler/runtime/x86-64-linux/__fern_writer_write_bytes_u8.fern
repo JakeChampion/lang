@@ -1,4 +1,4 @@
-function __fern_writer_write_bytes_u8(fd: i32, bytes: usize): Result[void, IoError] {
+function __fern_writer_write_bytes_u8(fd: i32, bytes: usize): Result[(), IoError] {
   let n: i32 = 0;
   let p: usize = 0;
   if ((bytes as i32 & 2) != 0) {

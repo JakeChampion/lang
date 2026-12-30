@@ -81,7 +81,7 @@ function same(a: [u8], b: [u8]): bool {
   return true;
 }
 
-function sweep(key: u8[], ctr: u8[], n: i32): void {
+function sweep(key: u8[], ctr: u8[], n: i32): () {
   let out: u8[] = __chacha20_xor_into(key, ctr, pattern(n + 9, 3, 1), 5, n);
   print(n.to_string() + " " + fnv(out).to_string());
 }

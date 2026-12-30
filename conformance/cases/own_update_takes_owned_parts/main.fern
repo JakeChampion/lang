@@ -85,7 +85,7 @@ function reversed[T](own a: T[]): T[] {
   return a;
 }
 
-function report(label: string, r: Result[i32, IoError]): void {
+function report(label: string, r: Result[i32, IoError]): () {
   match (r) {
     Ok(n) => {
       print(label + " " + n.to_string());

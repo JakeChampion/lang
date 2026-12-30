@@ -34,7 +34,7 @@ function main(): i32 {
   let made: (i64) => Point = (x: i64) => Point { x: x };
   print(made(7).x.to_string());
 
-  let shout: (i32) => void = (x: i32) => print(x.to_string());
+  let shout: (i32) => () = (x: i32) => print(x.to_string());
   shout(3);
 
   let last: once (i32) => i64 = once (x: i32) => x;

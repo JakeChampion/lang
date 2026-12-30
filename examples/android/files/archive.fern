@@ -324,7 +324,7 @@ pub function member_flow(src: Source, m: Member): Result[Flow, string] {
 
 // An error when the bytes of the AES member `m` that the flow `f` read
 // do not have the sum of the archive.
-function proven(f: Flow, m: Member): Result[void, string] {
+function proven(f: Flow, m: Member): Result[(), string] {
   if (m.lock != lock.AES) {
     return Ok(());
   }
@@ -378,7 +378,7 @@ pub function drain(own f: Flow, count: i64, place: store.Place, to: string): Res
 // Writes the member `m` of the archive `src` to the file `to` of
 // `place`, in steps. A member of a zip archive must have the sum that
 // the archive gives.
-pub function extract(src: Source, m: Member, place: store.Place, to: string): Result[void, string] {
+pub function extract(src: Source, m: Member, place: store.Place, to: string): Result[(), string] {
   let start = member_flow(src, m)?;
   let count = if (m.method == 8) { -1i64 } else { start.end - start.at };
   let (flow, sum) = drain(start, count, place, to)?;

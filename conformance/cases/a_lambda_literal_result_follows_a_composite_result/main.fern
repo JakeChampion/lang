@@ -14,7 +14,7 @@ function opt[T](f: () => T): Option[T] {
   return Some(f());
 }
 
-function main(): void {
+function main(): () {
   let b: Box[u8] = make(() => 255);
   print(b.v + 1);
   let p: (u8, i32) = pair(() => 250);

@@ -81,7 +81,7 @@ pub function brick_color(hits: i32): i32 {
 const GAP: f64 = 3.0;
 
 // Draws a brick of `kind` with its top-left corner at x and y on the field.
-function brick(p: Pen, kind: i32, x: f64, y: f64, time: f64): void {
+function brick(p: Pen, kind: i32, x: f64, y: f64, time: f64): () {
   let left = px(p, x + GAP);
   let top = py(p, y + GAP);
   let w = len(p, breaker.BRICK_W - 2.0 * GAP);
@@ -114,7 +114,7 @@ function brick(p: Pen, kind: i32, x: f64, y: f64, time: f64): void {
   }
 }
 
-function bricks(p: Pen, g: breaker.Game): void {
+function bricks(p: Pen, g: breaker.Game): () {
   for i in 0..g.bricks.len() {
     if (g.bricks[i] != breaker.EMPTY) {
       brick(p, g.bricks[i], (i % breaker.COLS) as f64 * breaker.BRICK_W, breaker.BRICKS_TOP + (i / breaker.COLS) as f64 * breaker.BRICK_H, g.time);
@@ -124,7 +124,7 @@ function bricks(p: Pen, g: breaker.Game): void {
 
 // Words with their middle at x and y on the field, with `pitch` units
 // from dot to dot.
-function words(p: Pen, x: f64, y: f64, text: string, pitch: f64, color: i32): void {
+function words(p: Pen, x: f64, y: f64, text: string, pitch: f64, color: i32): () {
   let d = len(p, pitch);
   matrix.text(p.f, px(p, x) - matrix.width(text, d) / 2, py(p, y) - matrix.height(d) / 2, text, d, color);
 }
@@ -136,7 +136,7 @@ function room_y(g: breaker.Game): f64 {
 
 // The multiplier of the chain, in large faint red dots behind the balls.
 // It fades while the chain ends.
-function chain(p: Pen, g: breaker.Game): void {
+function chain(p: Pen, g: breaker.Game): () {
   let m = breaker.multiplier(g.combo);
   if (m < 2) {
     return;
@@ -146,7 +146,7 @@ function chain(p: Pen, g: breaker.Game): void {
 }
 
 // The capsule of an item: red for a bad item, and grey for a mystery.
-function drop(p: Pen, d: breaker.Drop, table: [breaker.Item]): void {
+function drop(p: Pen, d: breaker.Drop, table: [breaker.Item]): () {
   let color = look.ink();
   if (table[d.kind].bad) {
     color = look.red();
@@ -163,7 +163,7 @@ function drop(p: Pen, d: breaker.Drop, table: [breaker.Item]): void {
   words(p, d.x, d.y, table[d.kind].label, 5.0, color);
 }
 
-function paddles(p: Pen, g: breaker.Game): void {
+function paddles(p: Pen, g: breaker.Game): () {
   let w = breaker.paddle_w(g);
   let h = len(p, breaker.PADDLE_H);
   let top = py(p, breaker.paddle_y(g));
@@ -180,7 +180,7 @@ function paddles(p: Pen, g: breaker.Game): void {
   }
 }
 
-function balls(p: Pen, g: breaker.Game): void {
+function balls(p: Pen, g: breaker.Game): () {
   let r = len(p, breaker.ball_r(g));
   let fire = breaker.fx_on(g, breaker.FIRE);
   let blast = breaker.fx_on(g, breaker.BLAST);
@@ -200,7 +200,7 @@ function balls(p: Pen, g: breaker.Game): void {
 }
 
 // The shield: a line of dots below the paddle.
-function shield(p: Pen, g: breaker.Game): void {
+function shield(p: Pen, g: breaker.Game): () {
   if (!g.shield) {
     return;
   }
@@ -211,7 +211,7 @@ function shield(p: Pen, g: breaker.Game): void {
 }
 
 // The open walls: a column of dots at each side of the field.
-function walls(p: Pen, g: breaker.Game): void {
+function walls(p: Pen, g: breaker.Game): () {
   if (!breaker.fx_on(g, breaker.WRAP)) {
     return;
   }
@@ -225,7 +225,7 @@ function walls(p: Pen, g: breaker.Game): void {
 
 // The effects that still have time, below the paddle: the label of each
 // item, and a row of 5 dots for the part of its time that is left.
-function effects(p: Pen, g: breaker.Game, table: [breaker.Item]): void {
+function effects(p: Pen, g: breaker.Game, table: [breaker.Item]): () {
   let n = 0;
   for k in 0..breaker.ITEMS {
     if (g.fx[k] > 0.0) {
@@ -266,7 +266,7 @@ function shake_y(time: f64, amount: f64): f64 {
 }
 
 // Draws the field of the game `g`.
-function field(f: draw.Frame, l: Layout, g: breaker.Game): void {
+function field(f: draw.Frame, l: Layout, g: breaker.Game): () {
   let p = Pen { f: f, l: l, sx: (shake_x(g.time, g.shake) * l.scale) as i32, sy: (shake_y(g.time, g.shake) * l.scale) as i32 };
   let table = breaker.items();
   if (l.x0 > 0) {
@@ -313,7 +313,7 @@ const LIFE_DOTS: i32 = 9;
 
 // The bar above the field: the score, the level with the lives, and the
 // best score. The last life is red.
-function bar(f: draw.Frame, l: Layout, v: View): void {
+function bar(f: draw.Frame, l: Layout, v: View): () {
   let w = f.width;
   let h = f.height;
   let m = arcade.dp(w, h, 16);
@@ -352,7 +352,7 @@ function bar(f: draw.Frame, l: Layout, v: View): void {
 // The name of the game.
 pub const NAME: string = "BREAKER";
 
-function title(f: draw.Frame, v: View): void {
+function title(f: draw.Frame, v: View): () {
   let w = f.width;
   let h = f.height;
   let y = arcade.heading(f, v.top, NAME);
@@ -383,7 +383,7 @@ function title(f: draw.Frame, v: View): void {
 }
 
 // Draws the view `v` on the whole frame.
-pub function render(f: draw.Frame, v: View): void {
+pub function render(f: draw.Frame, v: View): () {
   f.fill(0, 0, f.width, f.height, look.bg());
   if (v.page == arcade.TITLE) {
     title(f, v);
@@ -408,7 +408,7 @@ pub function render(f: draw.Frame, v: View): void {
 
 // The launcher icon on a square frame: a wall, a red ball and a paddle on
 // a black disc, with transparent corners.
-pub function icon(f: draw.Frame): void {
+pub function icon(f: draw.Frame): () {
   let n = f.width;
   let c = n / 2;
   f.store(0, 0, n, n, 0);

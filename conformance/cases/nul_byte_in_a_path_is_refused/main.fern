@@ -1,7 +1,7 @@
 // A path with a NUL byte is refused. The kernel reads a path up to the
 // first NUL, so a path that got through would name a different file from
 // the one that the program tested.
-function verdict[T](what: string, r: Result[T, IoError]): void {
+function verdict[T](what: string, r: Result[T, IoError]): () {
     match (r) {
         Ok(_) => { print(what + ": accepted"); },
         Err(_) => { print(what + ": refused"); }

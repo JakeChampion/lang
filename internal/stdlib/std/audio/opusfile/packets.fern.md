@@ -44,7 +44,7 @@ function page(input: [u8], at: i32): Result[Page, pcm.AudioError] {
   return Ok(Page { at: at, body: body, end: body + bytes, segments: count, serial: wire.le(input, at + 14, 4) as u32, sequence: wire.le(input, at + 18, 4) as u32, continued: (flags & 1) != 0, eos: (flags & 4) != 0 });
 }
 
-function validate(span: Location, value: Page): Result[void, pcm.AudioError] {
+function validate(span: Location, value: Page): Result[(), pcm.AudioError] {
   if (span.bytes < 1 || span.offset < value.body || span.offset >= value.end) {
     return Err(pcm.Header);
   }

@@ -616,7 +616,7 @@ function decl_sig(fd: ast.FuncDecl): string {
   }
   let ret = fd.ret_type;
   if (ret.len() == 0) {
-    ret = "void";
+    ret = "()";
   }
   return util.show_type_vars(lspquery.parts_text(fd.name, lspquery.Parts { params: ps, ret: ret }));
 }

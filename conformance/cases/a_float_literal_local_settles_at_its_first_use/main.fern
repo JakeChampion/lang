@@ -6,7 +6,7 @@ function narrow(x: f32): f32 {
   return x;
 }
 
-function main(): void {
+function main(): () {
   let o = Some(0.1);
   let c: Option[f32] = o;
   let d = match (o) { Some(v) => v as f64, None => 0.0 };

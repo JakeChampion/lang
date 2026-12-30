@@ -16,7 +16,7 @@ import "../ssacredittext" as retained;
 import "../passing";
 import "std/string";
 
-function require(ok: bool, group: string): void {
+function require(ok: bool, group: string): () {
   if (!ok) {
     print("selected constructor boundary controls failed: " + group);
     exit(180);
@@ -44,7 +44,7 @@ function coherent(output: ssaprepare.Output, row: ssaprepare.Emitted, from: stri
   return ssaprepare.Output { text: output.text.split(from).join(to), bodies: [changed] };
 }
 
-function declarations(output: ssaprepare.Output, row: ssaprepare.Emitted): void {
+function declarations(output: ssaprepare.Output, row: ssaprepare.Emitted): () {
   let tag = check(output, true, "actual tag").tag;
   require(tag >= 65536i64 && tag % 65536i64 == 2i64, "tag has the number of words");
   let store = tag_store("movl", tag, -4);
@@ -64,7 +64,7 @@ function tag_store(name: string, tag: i64, offset: i32): string {
   return name + " $" + util.i64_to_string(tag) + ", " + util.i32_to_string(offset) + "(%rax)";
 }
 
-function schemas(output: ssaprepare.Output, row: ssaprepare.Emitted): void {
+function schemas(output: ssaprepare.Output, row: ssaprepare.Emitted): () {
   let m = selected.metadata(row);
   let c = selected.contracts(row)[0];
   let r = m.records.list[semrecords.find(m.records, c.result)];
@@ -87,7 +87,7 @@ function schemas(output: ssaprepare.Output, row: ssaprepare.Emitted): void {
   integer_types(output, row, m, c, r);
 }
 
-function integer_types(output: ssaprepare.Output, row: ssaprepare.Emitted, m: physicalbody.Metadata, c: ssasem.Contract, r: semrecords.Record): void {
+function integer_types(output: ssaprepare.Output, row: ssaprepare.Emitted, m: physicalbody.Metadata, c: ssasem.Contract, r: semrecords.Record): () {
   let wrong: typeinfo.Type[] = [typeinfo.TypeFloat(typeinfo.TypeFloat { width: 64, polymorphic: false }), typeinfo.TypeBool(typeinfo.TypeBool { tag: 0 })];
   if let typeinfo.TypeI32(n) = c.params[0] {
     wrong = wrong.append(typeinfo.TypeI32(typeinfo.TypeI32 { ...n, width: 64 })).append(typeinfo.TypeI32(typeinfo.TypeI32 { ...n, unsigned: true })).append(typeinfo.TypeI32(typeinfo.TypeI32 { ...n, is_char: true })).append(typeinfo.TypeI32(typeinfo.TypeI32 { ...n, polymorphic: true }));
@@ -99,7 +99,7 @@ function integer_types(output: ssaprepare.Output, row: ssaprepare.Emitted, m: ph
   }
 }
 
-function graph(output: ssaprepare.Output, row: ssaprepare.Emitted): void {
+function graph(output: ssaprepare.Output, row: ssaprepare.Emitted): () {
   let f = row.body.formed.f;
   let b = f.blocks[0];
   let at = 0;
@@ -123,7 +123,7 @@ function graph(output: ssaprepare.Output, row: ssaprepare.Emitted): void {
   check(ssaprepare.Output { ...output, bodies: [ssaprepare.Emitted { ...row, allocation: arbitrary }] }, true, "allocation metadata grants no machine facts");
 }
 
-function single(): void {
+function single(): () {
   let source = "struct Parent { only: i32 } @noinline function parent(value: i32): Parent { return Parent { only: value }; } function main(): i32 { return 0; }";
   let m = parser.parse_module(lexer.tokenize(source));
   require(!asmcore.refuse_parse_errors([m]), "single source parsed");
@@ -134,7 +134,7 @@ function single(): void {
   require(bound.words == 1 && bound.fields.len() == 1 && bound.fields[0] == "only", "single-field extent");
 }
 
-pub function run(output: ssaprepare.Output): void {
+pub function run(output: ssaprepare.Output): () {
   let bound = check(output, true, "actual two-field constructor");
   require(bound.shape == "Parent" && bound.words == 2 && bound.fields.len() == 2 && bound.fields[0] == "left" && bound.fields[1] == "right", "selected extent and order");
   require(!output.text.contains("\n__fern_rec_box:\n"), "allocator intentionally absent");

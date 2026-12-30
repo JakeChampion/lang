@@ -33,7 +33,7 @@ function proxy[D: Driver](drv: D, own c: Conns, at: i32): (Conns, bool) {
   return (c, read.1);
 }
 
-function main(): void {
+function main(): () {
   let r = proxy(Fake { n: 0 }, Conns { socks: [Sock { fd: 3 }], deadlines: [7, 9], lent: 0 }, 1);
   print(r.0.lent);
   print(r.0.deadlines[1]);

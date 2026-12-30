@@ -44,7 +44,7 @@ function main(): i32 {
     let Some(a) = take(ln) else {
         return fail(4);
     };
-    let closed: Result[void, net.NetError] = net.close(a);
+    let closed: Result[(), net.NetError] = net.close(a);
     match (net.read_deadline(c, 16, wait)) {
         Ok(net.Chunk(b)) => { if (b.len() != 0) { return fail(5); } },
         Ok(_) => { return fail(6); },

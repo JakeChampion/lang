@@ -13,19 +13,19 @@ const SIDE: i32 = 128;
 
 const DEADLINE_NS: i64 = 10000000000i64;
 
-function close_encoder(encoder: video.Encoder): void {
+function close_encoder(encoder: video.Encoder): () {
   let _ = encoder.close();
 }
 
-function close_decoder(decoder: video.Decoder): void {
+function close_decoder(decoder: video.Decoder): () {
   let _ = decoder.close();
 }
 
-function close_format(format: video.CodecFormat): void {
+function close_format(format: video.CodecFormat): () {
   let _ = format.close();
 }
 
-function release(encoder: video.Encoder, buffer: video.OutputBuffer): void {
+function release(encoder: video.Encoder, buffer: video.OutputBuffer): () {
   let _ = encoder.release(buffer);
 }
 
@@ -117,7 +117,7 @@ function frame_ready(decoder: video.Decoder): Result[bool, frame.VideoError] {
   return Ok(false);
 }
 
-function submit(decoder: video.Decoder, packet: video.Packet): Result[void, frame.VideoError] {
+function submit(decoder: video.Decoder, packet: video.Packet): Result[(), frame.VideoError] {
   let started = clock.monotonic_nanos();
   while (clock.monotonic_nanos() - started < DEADLINE_NS) {
     match (decoder.input(1000i64)?) {
@@ -155,7 +155,7 @@ function measure(env: jni.Env, api: i32, format: frame.Format, packets: [video.P
   return Ok(Measurement { name: selected.info.name, feature: selected.info.low_latency, inputs: inputs, held_all: true });
 }
 
-pub function check(env: jni.Env, api: i32): Result[void, frame.VideoError] {
+pub function check(env: jni.Env, api: i32): Result[(), frame.VideoError] {
   return check_at(env, api, frame.Format { width: SIDE, height: SIDE }, "videotest: latency");
 }
 
@@ -174,7 +174,7 @@ pub function measured(env: jni.Env, api: i32, format: frame.Format): Result[Meas
 }
 
 // Each log line starts with `label`.
-pub function check_at(env: jni.Env, api: i32, format: frame.Format, label: string): Result[void, frame.VideoError] {
+pub function check_at(env: jni.Env, api: i32, format: frame.Format, label: string): Result[(), frame.VideoError] {
   let ms = measured(env, api, format)?;
   for i in 0..ms.len() {
     let m = ms[i];

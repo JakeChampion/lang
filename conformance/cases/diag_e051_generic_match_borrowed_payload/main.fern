@@ -2,13 +2,13 @@
 
 struct H { fd: i32 }
 
-function (own h: H) close(): void {}
+function (own h: H) close(): () {}
 
 function wrap[T](value: T): Option[T] {
   return Some(value);
 }
 
-function consume_borrowed(h: H): void {
+function consume_borrowed(h: H): () {
   match (wrap(h)) {
     Some(value) => {
       value.close();

@@ -43,7 +43,7 @@ function item(input: [u8], at: i32, end: i32): Result[i32, pcm.AudioError] {
   return Ok(stop + 1 + size as i32);
 }
 
-function items(input: [u8], at: i32, end: i32, count: i32): Result[void, pcm.AudioError] {
+function items(input: [u8], at: i32, end: i32, count: i32): Result[(), pcm.AudioError] {
   for _ in 0..count {
     at = item(input, at, end)?;
   }

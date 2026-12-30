@@ -10,7 +10,7 @@ import "../parser";
 import "../ast";
 import "../valueclass";
 
-function require(ok: bool, code: i32): void {
+function require(ok: bool, code: i32): () {
   if (!ok) {
     exit(code);
   }
@@ -24,7 +24,7 @@ function body(name: string, ops: ir.Op[]): irtables.LowerResult {
   return irtables.lower_result(state(name, ops));
 }
 
-function same(a: irtables.LowerResult[], b: irtables.LowerResult[]): void {
+function same(a: irtables.LowerResult[], b: irtables.LowerResult[]): () {
   require(a.len() == b.len() && ircore.lowered_digest(a) == ircore.lowered_digest(b), 131);
   let i = 0;
   for x in a {
@@ -34,7 +34,7 @@ function same(a: irtables.LowerResult[], b: irtables.LowerResult[]): void {
   }
 }
 
-function merged(): void {
+function merged(): () {
   let first = state("same", [ir.op_const_i32(1), ir.op_return()]);
   let other = state("same", [ir.op_const_i32(2), ir.op_return()]);
   let failed = irtables.LowerState { ...other, name: "failed", ok: false, why: "retained refusal", n_params: 1, n_locals: 4, str_slots: [0], dbg_slots: [0], dbg_names: ["partial"], dbg_types: ["string"] };
@@ -67,7 +67,7 @@ function merged(): void {
   same(cached.bodies, cache);
 }
 
-function frame(): void {
+function frame(): () {
   let ops = [
     ir.op_block(0), ir.op_loop(0), ir.op_load_local(1), ir.op_load_local(0), ir.op_str_len(),
     ir.op_bin("lt_s", 0, false), ir.op_bin("not", 0, false), ir.op_brif(1), ir.op_load_local(1), ir.op_const_i32(1),
@@ -96,7 +96,7 @@ function check_prune(mod: ast.Module, bodies: irtables.LowerResult[], extra: irt
   return mapped;
 }
 
-function pruned(): void {
+function pruned(): () {
   let mod = parser.parse_module(lexer.tokenize("function main(): i32 { return 0; } function ndarray__inner_kernel(): i32 { return 0; }"));
   let bodies = [body("", []), body("", [ir.op_call_direct("ndarray__made", 0)])];
   let gone = irtables.LowerResult { ...body("already_gone", []), superseded: true };
@@ -117,7 +117,7 @@ function pruned(): void {
   check_prune(exported, bodies, extra, [0, 1, 2, 3, 4]);
 }
 
-function producers(): void {
+function producers(): () {
   let a = semlower.runtime_lowering("struct A { n: i32 } function identity(x: A): i32 { return x.n; }");
   let b = semlower.runtime_lowering("struct B { n: i64 } function identity(x: B): i64 { return x.n + 1; }");
   let origins: physicalbody.Lowered[] = [a, b];
@@ -143,7 +143,7 @@ function producers(): void {
   require(origin == 1 && inputs[origin].records.names.has("A"), 150);
 }
 
-pub function run(): void {
+pub function run(): () {
   merged();
   frame();
   pruned();

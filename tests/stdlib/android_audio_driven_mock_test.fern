@@ -26,10 +26,10 @@ function mock_opened(): i32;
 function mock_closed(): i32;
 
 @import("libaaudio.so", "mock_disconnect")
-function mock_disconnect(): void;
+function mock_disconnect(): ();
 
 @import("libaaudio.so", "mock_xrun")
-function mock_xrun(): void;
+function mock_xrun(): ();
 
 // The state of the app in raw memory: the number of the next frame, the
 // calls of the function, and the call after which the stream stops.

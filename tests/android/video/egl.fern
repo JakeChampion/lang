@@ -38,10 +38,10 @@ function destroy_context(display: usize, context: usize): i32;
 function terminate(display: usize): i32;
 
 @import("libGLESv1_CM.so", "glClearColorx")
-function clear_color(red: i32, green: i32, blue: i32, alpha: i32): void;
+function clear_color(red: i32, green: i32, blue: i32, alpha: i32): ();
 
 @import("libGLESv1_CM.so", "glClear")
-function clear(mask: u32): void;
+function clear(mask: u32): ();
 
 pub function open(window: usize): Result[Context, frame.VideoError] {
   let d = display(0 as usize);
@@ -86,13 +86,13 @@ pub function open(window: usize): Result[Context, frame.VideoError] {
   }
 }
 
-function release_memory(data: usize): void {
+function release_memory(data: usize): () {
   unsafe {
     __free(data, 96);
   }
 }
 
-pub function (ctx: Context) frame(presentation_ns: i64): Result[void, frame.VideoError] {
+pub function (ctx: Context) frame(presentation_ns: i64): Result[(), frame.VideoError] {
   clear_color(32768, 32768, 32768, 65536);
   clear(16384u32);
   unsafe {
@@ -106,7 +106,7 @@ pub function (ctx: Context) frame(presentation_ns: i64): Result[void, frame.Vide
   return Ok(());
 }
 
-pub function (ctx: Context) close(): void {
+pub function (ctx: Context) close(): () {
   let _ = current(ctx.display, 0 as usize, 0 as usize, 0 as usize);
   let _ = destroy_surface(ctx.display, ctx.surface);
   let _ = destroy_context(ctx.display, ctx.context);

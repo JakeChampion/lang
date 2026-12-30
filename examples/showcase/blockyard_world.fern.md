@@ -92,7 +92,7 @@ pub struct World {
   packets: Cell[Map[i32, u8[]]],
   deltas: Cell[Map[string, string]],
   inputs: Cell[i64],
-  persist: (Map[i32, i32], Change[], i64) => Result[void, string],
+  persist: (Map[i32, i32], Change[], i64) => Result[(), string],
 }
 
 pub function key(x: i32, y: i32, z: i32): i32 {
@@ -117,7 +117,7 @@ pub function material(blocks: Map[i32, i32], x: i32, y: i32, z: i32): i32 {
   return voxel.terrain(x, y, z);
 }
 
-pub function world(name: string, blocks: Map[i32, i32], revision: i64, persist: (Map[i32, i32], Change[], i64) => Result[void, string]): World {
+pub function world(name: string, blocks: Map[i32, i32], revision: i64, persist: (Map[i32, i32], Change[], i64) => Result[(), string]): World {
   let value = World {
     name: name, players: cell_new([] as Player[]), count: cell_new(0), updated: cell_new(None as Option[i64]), tick: cell_new(0 as i64),
     blocks: cell_new(blocks), chunks: cell_new(map_new(32)), versions: cell_new(map_new(32)), revision: cell_new(revision),
@@ -182,7 +182,7 @@ pub function owns(world: World, seat: Seat): bool {
   return seat.at >= 0 && seat.at < players.len() && players[seat.at].key == seat.key;
 }
 
-pub function release(world: World, seat: Seat): void {
+pub function release(world: World, seat: Seat): () {
   if (!owns(world, seat)) {
     return;
   }
@@ -438,7 +438,7 @@ pub function validate(world: World, blocks: Map[i32, i32], request: Proposal): R
   return Ok(Change { x: request.x, y: request.y, z: request.z, material: value, actor: request.seat.at + 1, nonce: request.nonce });
 }
 
-function index_change(world: World, change: Change, revision: i64): void {
+function index_change(world: World, change: Change, revision: i64): () {
   let chunk = chunk_key(change.x, change.z);
   let local = local_key(change.x, change.y, change.z);
   let chunks = world.chunks.get();
@@ -454,7 +454,7 @@ function index_change(world: World, change: Change, revision: i64): void {
   world.versions.set(versions.insert(chunk, revision));
 }
 
-function commit(world: World): void {
+function commit(world: World): () {
   let pending = world.pending.get();
   world.pending.set([] as Proposal[]);
   if (pending.len() == 0) {
@@ -549,7 +549,7 @@ pub function spatial(players: Player[]): Index {
   return Index { starts: starts, ids: ids };
 }
 
-pub function advance(world: World, now: i64): void {
+pub function advance(world: World, now: i64): () {
   if (world.count.get() == 0 || world.fault.get() != "") {
     return;
   }

@@ -197,7 +197,7 @@ function entry_live(i: Interface, n: i32): bool {
   return raw.load_u8(entry(i, n) + 10 as usize) != 0 as u8;
 }
 
-pub function (i: Interface) learn(address: u8[], mac: u8[]): void {
+pub function (i: Interface) learn(address: u8[], mac: u8[]): () {
   if (address.len() != 4 || mac.len() != 6) {
     return;
   }
@@ -280,7 +280,7 @@ pub function (i: Interface) poll(): Option[Packet] {
   return None;
 }
 
-function (i: Interface) take_arp(frame: u8[]): void {
+function (i: Interface) take_arp(frame: u8[]): () {
   if (frame.len() < 42 || be16(frame, 14) != 1 || be16(frame, 16) != ETHER_IPV4) {
     return;
   }

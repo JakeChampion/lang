@@ -428,8 +428,8 @@ function new_attr(mode: i64, empty: bool): u8[] {
 
 // Writes `data` to the file `path` from the byte `offset`. An offset of 0
 // makes the file, or makes it empty.
-pub function write(s: Server, path: string, offset: i64, data: u8[]): Result[void, string] {
-  return nfs(s, (c: Conn, root: u8[]): Result[void, string] => {
+pub function write(s: Server, path: string, offset: i64, data: u8[]): Result[(), string] {
+  return nfs(s, (c: Conn, root: u8[]): Result[(), string] => {
     let (conn, dir, name) = above(c, root, path)?;
     let handle: u8[] = [];
     if (offset == 0i64) {
@@ -464,8 +464,8 @@ pub function write(s: Server, path: string, offset: i64, data: u8[]): Result[voi
   });
 }
 
-pub function make_dir(s: Server, path: string): Result[void, string] {
-  return nfs(s, (c: Conn, root: u8[]): Result[void, string] => {
+pub function make_dir(s: Server, path: string): Result[(), string] {
+  return nfs(s, (c: Conn, root: u8[]): Result[(), string] => {
     let (conn, dir, name) = above(c, root, path)?;
     let (_, results) = call(conn, 9, put_bytes(put_bytes([], dir), name.bytes()).concat(new_attr(493i64, false)))?;
     let done = checked(results)?;
@@ -489,8 +489,8 @@ function emptied(c: Conn, handle: u8[]): Result[Conn, string] {
 }
 
 // Removes the file, or the directory and all that it holds.
-pub function remove(s: Server, path: string, dir: bool): Result[void, string] {
-  return nfs(s, (c: Conn, root: u8[]): Result[void, string] => {
+pub function remove(s: Server, path: string, dir: bool): Result[(), string] {
+  return nfs(s, (c: Conn, root: u8[]): Result[(), string] => {
     let (conn, up, name) = above(c, root, path)?;
     if (dir) {
       let (next, handle, _) = lookup(conn, up, name)?;
@@ -502,8 +502,8 @@ pub function remove(s: Server, path: string, dir: bool): Result[void, string] {
   });
 }
 
-pub function rename(s: Server, from: string, to: string): Result[void, string] {
-  return nfs(s, (c: Conn, root: u8[]): Result[void, string] => {
+pub function rename(s: Server, from: string, to: string): Result[(), string] {
+  return nfs(s, (c: Conn, root: u8[]): Result[(), string] => {
     let (first, from_dir, from_name) = above(c, root, from)?;
     let (conn, to_dir, to_name) = above(first, root, to)?;
     let args = put_bytes(put_bytes(put_bytes(put_bytes([], from_dir), from_name.bytes()), to_dir), to_name.bytes());

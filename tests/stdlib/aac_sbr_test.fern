@@ -18,7 +18,7 @@ const EXPLICIT: string = "2b118800";
 
 const COMPATIBLE: string = "131056e598";
 
-function close(name: string, samples: [f32], count: i32, expected: [u8]): Result[void, string] {
+function close(name: string, samples: [f32], count: i32, expected: [u8]): Result[(), string] {
   if (samples.len() < count || expected.len() != 4 * count) {
     return Err(name + " sample count");
   }
@@ -37,7 +37,7 @@ function close(name: string, samples: [f32], count: i32, expected: [u8]): Result
   return Ok(());
 }
 
-function decoded(v: aac_sbr_vectors.Vector): Result[void, string] {
+function decoded(v: aac_sbr_vectors.Vector): Result[(), string] {
   let input = ref.unpack(v.bytes)?;
   let expected = ref.unpack(v.pcm)?;
   let value = match (aac.decode(input, pcm.default_limits())) { Ok(value) => value, Err(e) => { return Err(v.name + " decode: " + e.message()); } };
@@ -98,7 +98,7 @@ function units(own decoder: aac.Decoder, input: [u8]): Result[f32[], string] {
   return Ok(samples);
 }
 
-function raw_units(asc_hex: string): Result[void, string] {
+function raw_units(asc_hex: string): Result[(), string] {
   let v = stereo_48000()?;
   let input = ref.unpack(v.bytes)?;
   let expected = ref.unpack(v.pcm)?;

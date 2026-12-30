@@ -18,15 +18,15 @@ function bytes(samples: [f32]): u8[] {
   return output;
 }
 
-function header(rate: i32, channels: i32, frames: i64): void {
+function header(rate: i32, channels: i32, frames: i64): () {
   print(rate.to_string() + " " + channels.to_string() + " " + frames.to_string());
 }
 
-function emit(position: i64, frames: i32, channels: i32, samples: [f32]): void {
+function emit(position: i64, frames: i32, channels: i32, samples: [f32]): () {
   print("O " + position.to_string() + " " + frames.to_string() + " " + hex.encode(bytes(samples[0:frames * channels])));
 }
 
-function complete(path: string, track: Option[i32]): Result[void, string] {
+function complete(path: string, track: Option[i32]): Result[(), string] {
   let input = match (read_file_bytes(path)) { Ok(value) => value, Err(value) => { return Err(value.message()); } };
   let limits = mp4.default_limits();
   let decoded = match (track) {
@@ -42,7 +42,7 @@ function complete(path: string, track: Option[i32]): Result[void, string] {
   return Ok(());
 }
 
-function drain(own state: cursor.Cursor, reader: Reader): Result[void, string] {
+function drain(own state: cursor.Cursor, reader: Reader): Result[(), string] {
   let output: f32[] = [];
   while (true) {
     let (next, event) = match (state.step_into(output, reader)) { Ok(value) => value, Err(value) => { return Err(value.message()); } };
@@ -82,7 +82,7 @@ function prime(own state: cursor.Cursor, reader: Reader): Result[cursor.Cursor, 
   return match (state.seek(1234i64)) { Ok(value) => Ok(value), Err(value) => Err(value.message()) };
 }
 
-function stream(reader: Reader, mode: string, track: Option[i32]): Result[void, string] {
+function stream(reader: Reader, mode: string, track: Option[i32]): Result[(), string] {
   let index = match (file.inspect(reader, file.default_limits())) { Ok(value) => value, Err(value) => { return Err(value.message()); } };
   for i in 0..index.tracks.len() {
     if (match (track) { Some(number) => number == i, None => index.tracks[i].enabled }) {

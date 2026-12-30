@@ -95,7 +95,7 @@ pub function (h: Handler) send(e: jni.Env, what: i32, arg: i32, obj: usize): boo
 }
 
 // Deletes the reference of the loop thread. Do not use `h` after this call.
-pub function (h: Handler) close(e: jni.Env): void {
+pub function (h: Handler) close(e: jni.Env): () {
   if (h.live()) {
     jni.delete_global_ref(e, h.held);
   }
@@ -133,7 +133,7 @@ pub function on_thread(e: jni.Env, name: string, callback: usize): Result[Handle
   return kept(e, looper, callback);
 }
 
-function quit(e: jni.Env, h: Handler): Result[void, jni.JavaError] {
+function quit(e: jni.Env, h: Handler): Result[(), jni.JavaError] {
   let handlers = bindings.handler_class(e)?;
   defer handlers.release(e);
   let loopers = bindings.looper_class(e)?;
@@ -146,7 +146,7 @@ function quit(e: jni.Env, h: Handler): Result[void, jni.JavaError] {
 // Ends the thread of `h`, a Handler of `on_thread`, after the commands
 // that wait on it, and deletes the reference of the loop thread. Do not
 // use `h` after this call.
-pub function (h: Handler) end_thread(e: jni.Env): void {
+pub function (h: Handler) end_thread(e: jni.Env): () {
   if (!h.live()) {
     return;
   }

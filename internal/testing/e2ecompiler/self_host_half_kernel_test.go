@@ -38,7 +38,7 @@ function hex(v: i32, digits: i32): string {
   return out;
 }
 
-function show_of(x: [f32]): void {
+function show_of(x: [f32]): () {
   let h: u8[] = __half_of(x);
   let out: string = "of";
   let i: i32 = 0;
@@ -51,7 +51,7 @@ function show_of(x: [f32]): void {
 
 // Each half h with the sign s, and the numbers at and beside the middle
 // between it and the next half.
-function of_line(start: i32, count: i32): void {
+function of_line(start: i32, count: i32): () {
   let x: f32[] = [];
   let k: i32 = start;
   while (k < start + count) {
@@ -88,7 +88,7 @@ function halves(count: i32, kind: i32, seed: u32): u8[] {
   return out;
 }
 
-function show_rows(tag: string, t: f32[]): void {
+function show_rows(tag: string, t: f32[]): () {
   let out: string = tag + " " + t.len().to_string();
   for v in t {
     out = out + " " + (if (v != v) { "nan" } else { hex(f32_bits(v), 8) });
@@ -96,7 +96,7 @@ function show_rows(tag: string, t: f32[]): void {
   print(out);
 }
 
-function rows_line(rows: i32, outs: i32, n: i32, kind: i32): void {
+function rows_line(rows: i32, outs: i32, n: i32, kind: i32): () {
   let x: u8[] = halves(rows * n, kind, (n * 7 + kind) as u32);
   let w: u8[] = halves(outs * n, kind, (n * 11 + kind) as u32);
   show_rows("rows " + rows.to_string() + " " + outs.to_string() + " " + n.to_string() + " " + kind.to_string(), __half_rows(x, w, rows, outs));

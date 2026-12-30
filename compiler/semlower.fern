@@ -121,7 +121,7 @@ function refusal(p: semsource.Produced, body: Result[Option[irtables.Lowered], i
   }
 }
 
-function dump_if_asked(p: semsource.Produced, dump: Option[string]): void {
+function dump_if_asked(p: semsource.Produced, dump: Option[string]): () {
   match (dump) {
     Some(want) => {
       let name = p.func.graph.name;

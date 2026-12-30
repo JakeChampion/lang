@@ -178,8 +178,8 @@ function main(): i32 {
 		{
 			name: "buffer_needs_from_both_units",
 			src: `function create(): usize { return buf_new(1); }
-function text_part(h: usize): void { buf_push(h, "a"); }
-function byte_part(h: usize): void { let bytes: u8[] = [255 as u8]; buf_push_bytes_range(h, bytes, 0, 1); }
+function text_part(h: usize): () { buf_push(h, "a"); }
+function byte_part(h: usize): () { let bytes: u8[] = [255 as u8]; buf_push_bytes_range(h, bytes, 0, 1); }
 function finish(h: usize): u8[] { let bytes = buf_take_bytes(h); buf_free(h); return bytes; }
 function main(): i32 {
     let h = create(); text_part(h); byte_part(h); let bytes = finish(h);

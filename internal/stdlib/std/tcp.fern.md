@@ -204,7 +204,7 @@ function (l: Listener) flush(now: i64): (Listener, Event[]) {
   return (l, events);
 }
 
-function (l: Listener) send_all(out: conn.Segment[]): void {
+function (l: Listener) send_all(out: conn.Segment[]): () {
   for s in out {
     let sent = l.iface.send_tcp(s);
   }

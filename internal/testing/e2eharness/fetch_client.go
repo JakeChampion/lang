@@ -353,7 +353,7 @@ function base(): string {
     return "http://127.0.0.1:%d";
 }
 
-function show(name: string, answer: Result[HttpResponse, fetch.FetchError]): void {
+function show(name: string, answer: Result[HttpResponse, fetch.FetchError]): () {
     match (answer) {
         Ok(resp) => {
             let text: string = "<not utf-8>";
@@ -379,7 +379,7 @@ function show(name: string, answer: Result[HttpResponse, fetch.FetchError]): voi
     }
 }
 
-function opened(name: string, answer: Result[fetch.Reply, fetch.FetchError]): void {
+function opened(name: string, answer: Result[fetch.Reply, fetch.FetchError]): () {
     match (answer) {
         Ok(reply) => {
             let all: u8[] = [];

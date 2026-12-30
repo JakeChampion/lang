@@ -1,4 +1,4 @@
-function __fern_pp_location(out: usize, buf: usize, id: usize, pc: usize, base: usize, last: usize): void {
+function __fern_pp_location(out: usize, buf: usize, id: usize, pc: usize, base: usize, last: usize): () {
   let line: usize = buf + 4096;
   let n: usize = __fern_pp_field(buf, 0, 8, id);
   n = __fern_pp_field(buf, n, 24, pc);

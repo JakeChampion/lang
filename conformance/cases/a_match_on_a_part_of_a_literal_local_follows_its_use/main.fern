@@ -7,7 +7,7 @@ function id[T](x: T): T {
   return x;
 }
 
-function main(): void {
+function main(): () {
   let t = (Opt.Some(250), 1);
   match (t.0) {
     Opt.Some(v) => {

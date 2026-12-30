@@ -196,7 +196,7 @@ function webp_picture(bytes: u8[]): Picture {
     return no_picture();
   }
   let first = cell_new(no_picture());
-  let keep = (f: webp.Frame): void => {
+  let keep = (f: webp.Frame): () => {
     if (first.get().width == 0) {
       first.set(Picture { width: f.image.width, height: f.image.height, pixels: f.image.pixels });
     }

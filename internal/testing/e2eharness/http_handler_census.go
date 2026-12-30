@@ -136,7 +136,7 @@ function census_handle(req: HttpRequest, plat: platform.Platform): HttpResponse 
     return http.ok("ok");
 }
 function main(): i32 {
-    return exit_code(__serve_loop(__listen(__adopt(3), true), (req: HttpRequest, plat: platform.Host): HttpResponse => census_handle(req, plat), Config { ...config(), recv_deadline: time.duration_millis(300 as i64), data_rate_grace: time.duration_millis(100 as i64), keep_alive_requests: 200, max_connections: 2 }, (reason: string): void => {}, None));
+    return exit_code(__serve_loop(__listen(__adopt(3), true), (req: HttpRequest, plat: platform.Host): HttpResponse => census_handle(req, plat), Config { ...config(), recv_deadline: time.duration_millis(300 as i64), data_rate_grace: time.duration_millis(100 as i64), keep_alive_requests: 200, max_connections: 2 }, (reason: string): () => {}, None));
 }
 `
 }
@@ -550,7 +550,7 @@ func httpHandlerCensusRequests(t *testing.T, addr string, rounds int) {
 func WasiHTTPHandlerCensusSource(t *testing.T, root string, rounds int) string {
 	t.Helper()
 	src := HTTPHandlerCensusSource(t, root, rounds)
-	const original = "    return exit_code(__serve_loop(__listen(__adopt(3), true), (req: HttpRequest, plat: platform.Host): HttpResponse => census_handle(req, plat), Config { ...config(), recv_deadline: time.duration_millis(300 as i64), data_rate_grace: time.duration_millis(100 as i64), keep_alive_requests: 200, max_connections: 2 }, (reason: string): void => {}, None));"
+	const original = "    return exit_code(__serve_loop(__listen(__adopt(3), true), (req: HttpRequest, plat: platform.Host): HttpResponse => census_handle(req, plat), Config { ...config(), recv_deadline: time.duration_millis(300 as i64), data_rate_grace: time.duration_millis(100 as i64), keep_alive_requests: 200, max_connections: 2 }, (reason: string): () => {}, None));"
 	if strings.Count(src, original) != 1 {
 		t.Fatal("bounded HTTP entry changed")
 	}
@@ -560,7 +560,7 @@ func WasiHTTPHandlerCensusSource(t *testing.T, root string, rounds int) string {
     if (port <= 0) { return 91; }
     print(port.to_string());
     let l: __Listen = __listen(listener, true);
-    let result: i32 = exit_code(__serve_loop(l, (req: HttpRequest, plat: platform.Host): HttpResponse => census_handle(req, plat), Config { ...config(), recv_deadline: time.duration_millis(300 as i64), data_rate_grace: time.duration_millis(100 as i64), keep_alive_requests: 200, max_connections: 2 }, (reason: string): void => {}, None));
+    let result: i32 = exit_code(__serve_loop(l, (req: HttpRequest, plat: platform.Host): HttpResponse => census_handle(req, plat), Config { ...config(), recv_deadline: time.duration_millis(300 as i64), data_rate_grace: time.duration_millis(100 as i64), keep_alive_requests: 200, max_connections: 2 }, (reason: string): () => {}, None));
     if (tcp_close(l.sock) != 0) { return 92; }
     return result;`
 	return strings.Replace(src, original, entry, 1)

@@ -1,7 +1,7 @@
 // spec: RH-66
 // A local that a block expression gives a handle borrows from the handle that
 // the block yields. A use of the local after the close is refused.
-function keep(path: string): Result[void, IoError] {
+function keep(path: string): Result[(), IoError] {
   let w: Writer = open_writer(path)?;
   let a = {
     let b = w;

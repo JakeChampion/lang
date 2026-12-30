@@ -9,7 +9,7 @@ function parse(text: string): ast.Module {
   return parser.parse_module(lexer.tokenize(text));
 }
 
-function require(ok: bool): void {
+function require(ok: bool): () {
   if (!ok) {
     print("function binding check failed");
     exit(1);
@@ -17,7 +17,7 @@ function require(ok: bool): void {
 }
 
 @noinline
-function exercise(s: interp.Session, entry: ast.Module): void {
+function exercise(s: interp.Session, entry: ast.Module): () {
   let (_, emitted, value) = s.run(entry, "step");
   let (status, code) = interp.exit_status(value);
   require(emitted && status && code == 0);

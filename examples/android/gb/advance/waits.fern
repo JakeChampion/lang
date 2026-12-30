@@ -59,7 +59,7 @@ pub function instruction(g: state.Gba, pc: i32, size: i32): i32 {
 // The processor did `cycles` cycles of work after it got an instruction.
 // `jumped` tells that it starts again at a different address, so what
 // the cartridge read is of no use.
-pub function worked(g: state.Gba, cycles: i32, jumped: bool): void {
+pub function worked(g: state.Gba, cycles: i32, jumped: bool): () {
   if (jumped || (state.io(g, WAITCNT) & 0x4000) == 0) {
     state.set(g, state.AHEAD, 0);
   } else if (cycles > 0) {
@@ -76,7 +76,7 @@ pub function jump(g: state.Gba, r: i32, size: i32): i32 {
 
 // An access of `size` bytes to data at the address `a` adds its waits to
 // the word PENALTY.
-pub function data(g: state.Gba, a: i32, size: i32): void {
+pub function data(g: state.Gba, a: i32, size: i32): () {
   let r = a >> 24 & 0xFF;
   if (r == 2 || r >= 8 && r < 16) {
     let cycles = first(g, r) - 1 + (if (size == 4 && narrow(r)) { next(g, r) } else { 0 });
@@ -85,7 +85,7 @@ pub function data(g: state.Gba, a: i32, size: i32): void {
 }
 
 // Puts the cycles of each region in the block, from the register WAITCNT.
-pub function set(g: state.Gba): void {
+pub function set(g: state.Gba): () {
   let c = state.io(g, WAITCNT);
   let nexts = [if ((c & 0x10) != 0) { 2 } else { 3 }, if ((c & 0x80) != 0) { 2 } else { 5 }, if ((c & 0x400) != 0) { 2 } else { 9 }];
   for r in 0..16 {

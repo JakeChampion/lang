@@ -5,7 +5,7 @@ import "../ssasem";
 import "../typeinfo";
 import "../passing";
 
-function require(ok: bool, id: i32): void {
+function require(ok: bool, id: i32): () {
   if (!ok) {
     exit(id);
   }
@@ -29,7 +29,7 @@ function row(sub: ircore.Sub, name: string): ssasem.Contract {
   return found[0];
 }
 
-function check(sub: ircore.Sub): void {
+function check(sub: ircore.Sub): () {
   let take = row(sub, "extract");
   require(take.params.len() == 1 && take.modes.len() == 1 && take.modes[0] == passing.Counted, 2);
   require(nominal(take.params[0], "Parent") && nominal(take.result, "Leaf"), 3);

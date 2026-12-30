@@ -3,7 +3,7 @@ import "../ssadecrementtext" as text;
 import "../ssainlineuniqueisa" as registers;
 import "std/string";
 
-function require(ok: bool, group: string): void {
+function require(ok: bool, group: string): () {
   if (!ok) {
     print("array-release instruction controls failed: " + group);
     exit(180);
@@ -24,7 +24,7 @@ function sample(line: string): isa.Op {
   return p.ops[1];
 }
 
-function symbols(): void {
+function symbols(): () {
   for symbol in ["__fern_capw", "__fern_large_push"] {
     let op = sample("call " + symbol);
     require(op.kind == 25 && op.symbol == symbol, "call " + symbol);
@@ -40,14 +40,14 @@ function symbols(): void {
   }
 }
 
-function immediate_store(reg: string, i: i32, w: i32, n: i32): void {
+function immediate_store(reg: string, i: i32, w: i32, n: i32): () {
   let name = if (w == 32) { "movl" } else { "movq" };
   let line = name + " $" + n.to_string() + ", -2147483648(" + reg + ")";
   let op = sample(line);
   require(op.kind == 22 && op.width == w && op.immediate == n && op.base == i && op.index == -1 && op.offset == -2147483648, line);
 }
 
-function immediate_stores(): void {
+function immediate_stores(): () {
   let regs = registers.registers(false, 64);
   let i = 0;
   for reg in regs {
@@ -62,7 +62,7 @@ function immediate_stores(): void {
   require(indexed.kind == 22 && indexed.immediate == 2147483647 && indexed.base == 8 && indexed.index == 12 && indexed.scale == 4 && indexed.offset == 2147483647, "indexed store");
 }
 
-function scaled_index(reg: string, i: i32, scale: i32): void {
+function scaled_index(reg: string, i: i32, scale: i32): () {
   let line = "leaq -2147483648(," + reg + "," + scale.to_string() + "), " + reg;
   let op = sample(line);
   if (i == 4) {
@@ -72,7 +72,7 @@ function scaled_index(reg: string, i: i32, scale: i32): void {
   }
 }
 
-function index_lea(): void {
+function index_lea(): () {
   let regs = registers.registers(false, 64);
   let i = 0;
   for reg in regs {
@@ -85,7 +85,7 @@ function index_lea(): void {
   require(zero.kind == 15 && zero.offset == 0 && zero.index == 1 && zero.destination == 6, "zero displacement");
 }
 
-function flags(): void {
+function flags(): () {
   let regs = registers.registers(false, 32);
   let i = 0;
   for reg in regs {
@@ -95,13 +95,13 @@ function flags(): void {
   }
 }
 
-function unsupported(): void {
+function unsupported(): () {
   for line in ["callq __fern_capw", "call *__fern_capw", "call __fern_capw+0", "call __fern_capw@PLT", "call __fern_capw.r", "call __other", "call %rax", "call __fern_large_push, %rax", "incq __fern_rc_underflow(%rip)", "incl __fern_rc_underflow+0(%rip)", "incl __fern_rc_underflow(%rax)", "incl __other(%rip)", "leaq __fern_freelist+0(%rip), %rax", "leal __fern_freelist(%rip), %eax", "leaq __fern_freelist(%rip), %eax", "movl $2147483648, (%rax)", "movq $-2147483649, (%rax)", "movq $0x80000000, (%rax)", "movl $0, 2147483648(%rax)", "movl $0, (%eax)", "movl $0, (%rax,%rsp,8)", "movl $0, (%rax), %rcx", "movl $0, ((%rax))", "testl %eax, %ecx", "testq %rax, %rax", "testl %rax, %rax", "leaq 0(,%ecx,8), %rsi", "leal 0(,%rcx,8), %esi", "leaq 0(,%rcx,3), %rsi", "leaq 0(,%rcx,8), %esi", "leaq 0(,%rcx,8,8), %rsi", "leaq 2147483648(,%rcx,8), %rsi", "ret $8", "unknown_instruction"] {
     require(sample(line).kind == 0, line);
   }
 }
 
-function isolation(): void {
+function isolation(): () {
   for line in ["call __fern_capw", "incl __fern_rc_underflow(%rip)", "movl $0, -8(%rax)", "leaq __fern_freelist(%rip), %r8", "leaq 0(,%rcx,8), %rsi", "testl %ecx, %ecx"] {
     let cap = isa.program(".text\n__fern_capw:\n" + line + "\nret\n");
     let large = isa.large_program(".text\n__fern_large_push:\n" + line + "\nret\n");
@@ -109,7 +109,7 @@ function isolation(): void {
   }
 }
 
-function boundaries(): void {
+function boundaries(): () {
   require(isa.array_program(prefix() + "jmp .Lmissing\n").error != "", "missing branch");
   require(isa.array_program(prefix() + "jmp .Loutside\n__other:\n.Loutside:\nret\n").error != "", "cross-body branch");
   require(isa.array_program(prefix() + "ret\n.data\n__fn___fern_arr_dec: .quad 0\n").error != "", "duplicate entry");
@@ -124,14 +124,14 @@ function boundaries(): void {
   require(empty.error == "" && empty.ops.len() == 2, "empty entry is data");
 }
 
-function actual_branch(op: isa.Op, p: isa.ArrayProgram, body: text.Body, i: i32): void {
+function actual_branch(op: isa.Op, p: isa.ArrayProgram, body: text.Body, i: i32): () {
   if (op.kind == 17) {
     require(op.target >= 0 && op.target < p.ops.len() && p.ops[op.target].kind == 1, "actual branch " + i.to_string());
     require(body.lines[i].ends_with(body.lines[op.target].split(":")[0]), "actual target " + i.to_string());
   }
 }
 
-pub function run(output: string): void {
+pub function run(output: string): () {
   let body = text.select(output, "__fn___fern_arr_dec");
   let p = isa.array_program(output);
   let kinds = [3, 1, 16, 17, 1, 3, 16, 17, 22, 3, 10, 15, 16, 17, 1, 19, 3, 4, 4, 1, 18, 1, 23, 17, 17, 24, 17, 1, 9, 4, 18, 1, 16, 17, 6, 25, 7, 17, 1, 15, 15, 25, 18];

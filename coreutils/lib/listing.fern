@@ -1726,7 +1726,7 @@ function long_prefix(c: Cfg, w: Widths, e: Ent): u8[] {
   return bytes;
 }
 
-function push_pad(h: usize, n: i32): void {
+function push_pad(h: usize, n: i32): () {
   let i = 0;
   while (i < n) {
     buf_push_byte(h, 32);
@@ -1734,17 +1734,17 @@ function push_pad(h: usize, n: i32): void {
   }
 }
 
-function push_left(h: usize, s: string, w: i32): void {
+function push_left(h: usize, s: string, w: i32): () {
   push_pad(h, w - s.len());
   buf_push(h, s);
 }
 
-function push_right(h: usize, s: string, w: i32): void {
+function push_right(h: usize, s: string, w: i32): () {
   buf_push(h, s);
   push_pad(h, w - s.len());
 }
 
-function push_field(c: Cfg, h: usize, s: string, w: i32): void {
+function push_field(c: Cfg, h: usize, s: string, w: i32): () {
   if (c.numeric_ids) {
     push_left(h, s, w);
   } else {

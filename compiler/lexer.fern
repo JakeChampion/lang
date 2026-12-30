@@ -112,9 +112,6 @@ function is_keyword(name: string): bool {
   if (c == b'r') {
     return name == "return";
   }
-  if (c == b'v') {
-    return name == "void";
-  }
   if (c == b'a') {
     return name == "as";
   }
@@ -128,7 +125,7 @@ function is_keyword(name: string): bool {
 }
 
 pub function keywords(): string[] {
-  return ["as", "break", "const", "continue", "defer", "dyn", "else", "enum", "errdefer", "f32", "f32x4", "f64", "f64x2", "false", "for", "function", "i16", "i16x8", "i32", "i32x4", "i64", "i64x2", "i8x16", "if", "impl", "import", "let", "loop", "match", "pub", "return", "string", "struct", "trait", "true", "type", "u16", "u16x8", "u32", "u32x4", "u64", "u64x2", "u8", "u8x16", "use", "usize", "void", "when", "while"];
+  return ["as", "break", "const", "continue", "defer", "dyn", "else", "enum", "errdefer", "f32", "f32x4", "f64", "f64x2", "false", "for", "function", "i16", "i16x8", "i32", "i32x4", "i64", "i64x2", "i8x16", "if", "impl", "import", "let", "loop", "match", "pub", "return", "string", "struct", "trait", "true", "type", "u16", "u16x8", "u32", "u32x4", "u64", "u64x2", "u8", "u8x16", "use", "usize", "when", "while"];
 }
 
 const NUMERIC_SUFFIXES: string[] = ["", "i32", "i64", "u8", "u32", "u64", "usize", "f32", "f64", "char", "u16", "i16"];
@@ -786,6 +783,10 @@ function ident_end(l: Lex): i32 {
 }
 
 function ident_or_keyword(name: string, start_line: i32, start_col: i32): Token {
+  if (name == "void") {
+    // The old spelling of the unit type.
+    return keyword_tok("()", start_line, start_col);
+  }
   if (is_keyword(name)) {
     return keyword_tok(name, start_line, start_col);
   }

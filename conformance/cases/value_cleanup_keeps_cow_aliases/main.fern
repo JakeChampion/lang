@@ -1,7 +1,7 @@
 // spec: VT-01
 import "./key" as keys;
 
-function cleanup(key: keys.Key): void {
+function cleanup(key: keys.Key): () {
   key.erase();
 }
 

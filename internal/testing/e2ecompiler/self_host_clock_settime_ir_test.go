@@ -13,7 +13,7 @@ import (
 )
 
 func clockSelfHostSource(t *testing.T) string {
-	return fmt.Sprintf(`function refused(r: Result[void, IoError], want: string): bool {
+	return fmt.Sprintf(`function refused(r: Result[(), IoError], want: string): bool {
     match (r) {
         Ok(_) => { return false; },
         Err(e) => {
@@ -104,7 +104,7 @@ func TestSelfHostClockSettimeIRWasm(t *testing.T) {
 	copySelfHostDriver(t, dir, "drivers/wasm_ir_run.fern")
 	driverBin := buildSelfHostBin(t, gcc, dir, "drivers/wasm_ir_run.fern", "driver")
 
-	src := fmt.Sprintf(`function unsupported(r: Result[void, IoError]): bool {
+	src := fmt.Sprintf(`function unsupported(r: Result[(), IoError]): bool {
     match (r) {
         Ok(_) => { return false; },
         Err(e) => {

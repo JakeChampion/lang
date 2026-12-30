@@ -11,7 +11,7 @@ function reference(x: f64): f64 {
   return t;
 }
 
-function check64_lane(x: f64, bits: i64): void {
+function check64_lane(x: f64, bits: i64): () {
   let actual = f64_from_bits(bits);
   if (x.is_nan()) {
     if (!actual.is_nan()) {
@@ -32,13 +32,13 @@ function check64_lane(x: f64, bits: i64): void {
 }
 
 @noinline
-function check64(a: f64, b: f64): void {
+function check64(a: f64, b: f64): () {
   let result = __f64x2_round(__f64x2_of(a, b));
   check64_lane(a, __f64x2_lane_bits(result, 0) as i64);
   check64_lane(b, __f64x2_lane_bits(result, 1) as i64);
 }
 
-function check32_lane(x: f32, bits: i32): void {
+function check32_lane(x: f32, bits: i32): () {
   let actual = f32_from_bits(bits) as f64;
   if ((x as f64).is_nan()) {
     if (!actual.is_nan()) {
@@ -58,7 +58,7 @@ function check32_lane(x: f32, bits: i32): void {
 }
 
 @noinline
-function check32(a: f32, b: f32, c: f32, d: f32): void {
+function check32(a: f32, b: f32, c: f32, d: f32): () {
   let result = __f32x4_round(__f32x4_of(a, b, c, d));
   check32_lane(a, __f32x4_lane_bits(result, 0) as i32);
   check32_lane(b, __f32x4_lane_bits(result, 1) as i32);

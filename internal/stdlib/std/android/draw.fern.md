@@ -93,7 +93,7 @@ function clamp(v: i32, lo: i32, hi: i32): i32 {
 
 // Fills the rectangle at x and y, of width w and height h, with `color`
 // blended over the frame. The part outside the frame is not drawn.
-pub function (f: Frame) fill(x: i32, y: i32, w: i32, h: i32, color: i32): void {
+pub function (f: Frame) fill(x: i32, y: i32, w: i32, h: i32, color: i32): () {
   if (alpha_of(color) == 255) {
     f.store(x, y, w, h, color);
     return;
@@ -109,7 +109,7 @@ pub function (f: Frame) fill(x: i32, y: i32, w: i32, h: i32, color: i32): void {
 // `color` as the weight w. A step does 4 pixels on lanes of 16 bits: each
 // channel is `(s * w + d * (255 - w)) / 255`, with the alpha of `color` as
 // 255.
-function cover_row(to: usize, n: i32, color: i32): void {
+function cover_row(to: usize, n: i32, color: i32): () {
   let w = alpha_of(color);
   let r = (color & 255) * w;
   let g = (color >> 8 & 255) * w;
@@ -139,7 +139,7 @@ function by_255(x: u16x8): u16x8 {
 // Writes the pixel word `color` into each pixel of the rectangle at x and y,
 // of width w and height h, with no blend. The part outside the frame is not
 // written.
-pub function (f: Frame) store(x: i32, y: i32, w: i32, h: i32, color: i32): void {
+pub function (f: Frame) store(x: i32, y: i32, w: i32, h: i32, color: i32): () {
   let x0 = clamp(x, 0, f.width);
   let y0 = clamp(y, 0, f.height);
   let x1 = clamp(x + w, 0, f.width);
@@ -160,7 +160,7 @@ pub function (f: Frame) store(x: i32, y: i32, w: i32, h: i32, color: i32): void 
 
 // Blends `color` over the pixel at x and y, which it covers by `a`, from 0
 // for none to 255 for all of it. A pixel outside the frame is not drawn.
-pub function (f: Frame) cover(x: i32, y: i32, color: i32, a: i32): void {
+pub function (f: Frame) cover(x: i32, y: i32, color: i32, a: i32): () {
   if (a <= 0 || x < 0 || y < 0 || x >= f.width || y >= f.height) {
     return;
   }
@@ -185,7 +185,7 @@ pub function offscreen(w: i32, h: i32): Frame {
 
 // Frees a frame that `offscreen` gave. Do not give it the frame of a
 // window.
-pub function release(f: Frame): void {
+pub function release(f: Frame): () {
   if (f.bits == 0 as usize || f.window != 0 as usize) {
     return;
   }
@@ -196,7 +196,7 @@ pub function release(f: Frame): void {
 
 // Copies `src` with its top left corner at x and y, with no blend. The part
 // outside the frame is not written.
-pub function (f: Frame) blit(src: Frame, x: i32, y: i32): void {
+pub function (f: Frame) blit(src: Frame, x: i32, y: i32): () {
   let x0 = x.max(0);
   let x1 = (x + src.width).min(f.width);
   let y0 = y.max(0);
@@ -209,7 +209,7 @@ pub function (f: Frame) blit(src: Frame, x: i32, y: i32): void {
   copy_rows(to, from, f.stride, src.stride, x1 - x0, y1 - y0);
 }
 
-function copy_rows(to: usize, from: usize, dst_stride: i32, src_stride: i32, width: i32, height: i32): void {
+function copy_rows(to: usize, from: usize, dst_stride: i32, src_stride: i32, width: i32, height: i32): () {
   for row in 0..height {
     unsafe {
       __memcpy(to, from, width * 4);
@@ -235,7 +235,7 @@ function mix_word(src: i32, dst: i32, w: i32): i32 {
 // `mix_word` for each of the `n` pixels from `from` over the pixels at `to`.
 // A step does 4 pixels on lanes of 16 bits: each channel is
 // `(s * w + d * (256 - w)) >> 8`, with the alpha of `src` as 255.
-function mix_row(to: usize, from: usize, n: i32, w: i32): void {
+function mix_row(to: usize, from: usize, n: i32, w: i32): () {
   let opaque = __u16x8_of(0, 0, 0, 255, 0, 0, 0, 255);
   let k = __u16x8_splat(w);
   let keep = __u16x8_splat(256 - w);
@@ -257,7 +257,7 @@ function mix_row(to: usize, from: usize, n: i32, w: i32): void {
 
 // Blends `src` over the frame with its top left corner at x and y, with the
 // weight `alpha` from 0 to 255 for each pixel.
-pub function (f: Frame) blend_frame(src: Frame, x: i32, y: i32, alpha: i32): void {
+pub function (f: Frame) blend_frame(src: Frame, x: i32, y: i32, alpha: i32): () {
   if (alpha <= 0) {
     return;
   }
@@ -285,7 +285,7 @@ pub function (f: Frame) blend_frame(src: Frame, x: i32, y: i32, alpha: i32): voi
 // Blends `color` over the box of w by h at x and y, by the coverage of each
 // pixel in `cov`, row by row, from 0 for none to 255 for all of it. Text
 // that a program draws once into a coverage map goes on the frame this way.
-pub function (f: Frame) mask(x: i32, y: i32, w: i32, h: i32, cov: [u8], color: i32): void {
+pub function (f: Frame) mask(x: i32, y: i32, w: i32, h: i32, cov: [u8], color: i32): () {
   let ca = alpha_of(color);
   let x0 = clamp(x, 0, f.width);
   let x1 = clamp(x + w, 0, f.width);
@@ -304,7 +304,7 @@ pub function (f: Frame) mask(x: i32, y: i32, w: i32, h: i32, cov: [u8], color: i
 // with k = (a * ca * 257 + 32768) >> 16 for the alpha ca of `color`. It is
 // 256 for a k of 255, so the pixel takes `color`. A step does 16 pixels on
 // lanes of 16 bits, and k is (p + (p >> 8) + 128) >> 8 for p = a * ca.
-function mask_row(to: usize, cov: [u8], from: i32, n: i32, color: i32): void {
+function mask_row(to: usize, cov: [u8], from: i32, n: i32, color: i32): () {
   let ca = alpha_of(color);
   let r = color & 255;
   let g = color >> 8 & 255;
@@ -345,7 +345,7 @@ function mask_row(to: usize, cov: [u8], from: i32, n: i32, color: i32): void {
 
 // Draws the `w` by `h` premultiplied RGBA pixels of `rgba` over the frame,
 // with their top left at (x, y).
-pub function (f: Frame) blend(x: i32, y: i32, w: i32, h: i32, rgba: [u8]): void {
+pub function (f: Frame) blend(x: i32, y: i32, w: i32, h: i32, rgba: [u8]): () {
   f.blend_part(x, y, w, h, rgba, w, 0, 0);
 }
 
@@ -354,7 +354,7 @@ pub function (f: Frame) blend(x: i32, y: i32, w: i32, h: i32, rgba: [u8]): void 
 // pixels in each row. The part has `w` by `h` pixels, and its top left is
 // the pixel (left, top) of the picture. A part that is not all in the
 // picture is not drawn.
-pub function (f: Frame) blend_part(x: i32, y: i32, w: i32, h: i32, rgba: [u8], across: i32, left: i32, top: i32): void {
+pub function (f: Frame) blend_part(x: i32, y: i32, w: i32, h: i32, rgba: [u8], across: i32, left: i32, top: i32): () {
   let x0 = clamp(x, 0, f.width);
   let x1 = clamp(x + w, 0, f.width);
   let y0 = clamp(y, 0, f.height);
@@ -372,7 +372,7 @@ pub function (f: Frame) blend_part(x: i32, y: i32, w: i32, h: i32, rgba: [u8], a
 // `from` over the pixels at `to`. A pixel with an alpha of 0 leaves the pixel
 // under it. A step does 4 pixels on lanes of 16 bits: each channel is
 // `v + (d * (255 - a) + 127) / 255`, held to 255.
-function blend_row(to: usize, rgba: [u8], from: i32, n: i32): void {
+function blend_row(to: usize, rgba: [u8], from: i32, n: i32): () {
   let alphas = __u8x16_of(3 as u8, 3 as u8, 3 as u8, 3 as u8, 7 as u8, 7 as u8, 7 as u8, 7 as u8, 11 as u8, 11 as u8, 11 as u8, 11 as u8, 15 as u8, 15 as u8, 15 as u8, 15 as u8);
   let full = __u8x16_splat(255 as u8);
   let none = __u8x16_splat(0 as u8);
@@ -443,7 +443,7 @@ function cover(d: f64, r: f64): i32 {
 }
 
 // Blends `color` over the pixel at x and y with the coverage `a`.
-function put(f: Frame, x: i32, y: i32, color: i32, a: i32): void {
+function put(f: Frame, x: i32, y: i32, color: i32, a: i32): () {
   if (a <= 0 || x < 0 || y < 0 || x >= f.width || y >= f.height) {
     return;
   }
@@ -455,13 +455,13 @@ function put(f: Frame, x: i32, y: i32, color: i32, a: i32): void {
 
 // Fills the disc of radius `r` around cx and cy. Each pixel of the edge
 // takes the part of `color` that the disc covers.
-pub function (f: Frame) disc(cx: i32, cy: i32, r: i32, color: i32): void {
+pub function (f: Frame) disc(cx: i32, cy: i32, r: i32, color: i32): () {
   f.ring(cx, cy, r, r, color);
 }
 
 // Fills the band of `width` pixels inside the circle of radius `r` around cx
 // and cy, with smooth edges.
-pub function (f: Frame) ring(cx: i32, cy: i32, r: i32, width: i32, color: i32): void {
+pub function (f: Frame) ring(cx: i32, cy: i32, r: i32, width: i32, color: i32): () {
   if (r <= 0 || width <= 0 || alpha_of(color) == 0) {
     return;
   }
@@ -537,7 +537,7 @@ function within(v: f64, t: f64, strict: bool): bool {
   return if (strict) { v < t } else { v <= t };
 }
 
-function solid(f: Frame, a: i32, b: i32, y: i32, color: i32): void {
+function solid(f: Frame, a: i32, b: i32, y: i32, color: i32): () {
   if (a < b) {
     f.fill(a, y, b - a, 1, color);
   }
@@ -545,7 +545,7 @@ function solid(f: Frame, a: i32, b: i32, y: i32, color: i32): void {
 
 // The pixels [a, b) of the edge of a ring, each with the part of `color` that
 // the ring covers.
-function ring_edge(f: Frame, a: i32, b: i32, y: i32, cx: i32, dy2: f64, outer: f64, inner: f64, color: i32): void {
+function ring_edge(f: Frame, a: i32, b: i32, y: i32, cx: i32, dy2: f64, outer: f64, inner: f64, color: i32): () {
   for x in a..b {
     let d = squared_at(x, cx, dy2).sqrt();
     put(f, x, y, color, cover(d, outer) - cover(d, inner));
@@ -555,7 +555,7 @@ function ring_edge(f: Frame, a: i32, b: i32, y: i32, cx: i32, dy2: f64, outer: f
 // Fills the rectangle at x and y, of width w and height h, with its corners
 // rounded to radius `r` and smooth edges. A radius of half the height makes
 // a pill.
-pub function (f: Frame) round_rect(x: i32, y: i32, w: i32, h: i32, r0: i32, color: i32): void {
+pub function (f: Frame) round_rect(x: i32, y: i32, w: i32, h: i32, r0: i32, color: i32): () {
   if (alpha_of(color) == 0) {
     return;
   }
@@ -577,7 +577,7 @@ pub function (f: Frame) round_rect(x: i32, y: i32, w: i32, h: i32, r0: i32, colo
 
 // Paints the part inside a quarter circle, or its complement for clipping
 // an image. Each row has at most one solid span and one antialiased edge.
-function corner(f: Frame, cx: i32, cy: i32, x0: i32, y0: i32, r: i32, color: i32, outside: bool): void {
+function corner(f: Frame, cx: i32, cy: i32, x0: i32, y0: i32, r: i32, color: i32, outside: bool): () {
   let x1 = (x0 as i64 + r as i64).clamp(0i64, f.width as i64) as i32;
   let y1 = (y0 as i64 + r as i64).clamp(0i64, f.height as i64) as i32;
   let left = clamp(x0, 0, f.width);
@@ -606,7 +606,7 @@ function corner(f: Frame, cx: i32, cy: i32, x0: i32, y0: i32, r: i32, color: i32
 
 // The pixels [a, b) of the edge of a corner, each with the part of `color`
 // that the corner covers, or that it leaves when `outside`.
-function corner_edge(f: Frame, a: i32, b: i32, y: i32, cx: i32, dy2: f64, radius: f64, color: i32, outside: bool): void {
+function corner_edge(f: Frame, a: i32, b: i32, y: i32, cx: i32, dy2: f64, radius: f64, color: i32, outside: bool): () {
   for x in a..b {
     let c = cover(squared_at(x, cx, dy2).sqrt(), radius);
     put(f, x, y, color, if (outside) { 15 - c } else { c });
@@ -705,7 +705,7 @@ pub function cover_size(w0: i32, h0: i32, w: i32, h: i32): (i32, i32) {
 // Copies the middle w by h part of `img` to x and y. A box larger than the
 // image keeps the frame where the image does not reach. The part outside the
 // frame is not written.
-pub function (f: Frame) image(x: i32, y: i32, w: i32, h: i32, img: Image): void {
+pub function (f: Frame) image(x: i32, y: i32, w: i32, h: i32, img: Image): () {
   let cw = w;
   if (cw > img.width) {
     cw = img.width;
@@ -744,7 +744,7 @@ pub function (f: Frame) image(x: i32, y: i32, w: i32, h: i32, img: Image): void 
 // Paints `bg` over the corners of the box at x and y, of width w and height
 // h, outside the quarter circles of radius `r`, with smooth edges. Over an
 // opaque image it gives the image rounded corners.
-pub function (f: Frame) clip_corners(x: i32, y: i32, w: i32, h: i32, r: i32, bg: i32): void {
+pub function (f: Frame) clip_corners(x: i32, y: i32, w: i32, h: i32, r: i32, bg: i32): () {
   if (alpha_of(bg) == 0) {
     return;
   }
@@ -935,7 +935,7 @@ function blend(fg: i32, bg: i32, w: i32): i32 {
 }
 
 // Blends `color` over the square of `scale` pixels at x and y.
-function dot(f: Frame, x: i32, y: i32, scale: i32, color: i32, a: i32): void {
+function dot(f: Frame, x: i32, y: i32, scale: i32, color: i32, a: i32): () {
   for dy in 0..scale {
     for dx in 0..scale {
       let px = x + dx;
@@ -950,7 +950,7 @@ function dot(f: Frame, x: i32, y: i32, scale: i32, color: i32, a: i32): void {
   }
 }
 
-function glyph(f: Frame, x: i32, y: i32, c: i32, scale: i32, color: i32): void {
+function glyph(f: Frame, x: i32, y: i32, c: i32, scale: i32, color: i32): () {
   let right = x as i64 + font.CELL_W as i64 * (scale as i64);
   let bottom = y as i64 + font.CELL_H as i64 * (scale as i64);
   if (scale <= 0 || right <= 0 || bottom <= 0 || x >= f.width || y >= f.height) {
@@ -979,7 +979,7 @@ function glyph(f: Frame, x: i32, y: i32, c: i32, scale: i32, color: i32): void {
 
 // Draws `s` with the top-left corner of its first cell at x and y, in the
 // pixel word `color`, at `scale`.
-pub function (f: Frame) text(x: i32, y: i32, s: string, scale: i32, color: i32): void {
+pub function (f: Frame) text(x: i32, y: i32, s: string, scale: i32, color: i32): () {
   if (scale <= 0 || y >= f.height || y as i64 + font.CELL_H as i64 * (scale as i64) <= 0) {
     return;
   }

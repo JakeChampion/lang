@@ -424,7 +424,7 @@ function from_environment(s: Scan): copy.Cfg {
   return copy.Cfg { ...c, control: control };
 }
 
-function require_directory(what: string, dir: string): void {
+function require_directory(what: string, dir: string): () {
   match (stat(dir)) {
     Err(e) => {
       gnu.error(what + " " + gnu.quotea(dir) + ": " + gnu.io_error_text(e));

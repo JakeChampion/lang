@@ -108,13 +108,13 @@ function begin(e: jni.Env): bool {
   return jni.push_local_frame(e, 16);
 }
 
-function end(e: jni.Env): void {
+function end(e: jni.Env): () {
   jni.pop_local_frame(e, 0 as usize);
 }
 
 // The onNewIntent of the activity `activity`: the Java Intent `intent` is
 // now the intent of the activity, and the loop gets an event about it.
-pub function arrived(e: jni.Env, activity: usize, intent: usize): void {
+pub function arrived(e: jni.Env, activity: usize, intent: usize): () {
   if (intent == 0 as usize || !begin(e)) {
     return;
   }
@@ -314,7 +314,7 @@ pub function extra_int(ctx: usize, i: Intent, name: string, otherwise: i32): i32
 }
 
 // Deletes the reference of the intent `i`. Do not use `i` after this call.
-pub function release(ctx: usize, i: Intent): void {
+pub function release(ctx: usize, i: Intent): () {
   jni.delete_global_ref(android.env(ctx), i.held);
 }
 

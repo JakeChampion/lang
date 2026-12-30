@@ -83,7 +83,7 @@ func TestSelfHostFmtLambdaListLayouts(t *testing.T) {
 
 		`function main(): i32 { let work = (): i32 => call((): i32 => { let n = 1; return n; }, 2); return work(); }`,
 		`function main(): i32 { let work = (): i32 => { let value = call((): i32 => { let n = 1; return n; }, 2); return value; }; return work(); }`,
-		`function main(): i32 { let work = (): void => { call((): i32 => { let n = 1; return n; }, 2); }; return 0; }`,
+		`function main(): i32 { let work = (): () => { call((): i32 => { let n = 1; return n; }, 2); }; return 0; }`,
 
 		`function main(): i32 { return call((): i32 => { let n = 1; return n; }, 2); }`,
 		`function main(): i32 { return call(

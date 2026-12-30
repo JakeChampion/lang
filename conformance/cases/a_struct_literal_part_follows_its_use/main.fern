@@ -14,7 +14,7 @@ function id[T](x: T): T {
   return x;
 }
 
-function main(): void {
+function main(): () {
   let a = [Box { v: 250 }];
   print(narrow(a[0]));
   let t = (Box { v: 1 }, Box { v: 5000000000 });

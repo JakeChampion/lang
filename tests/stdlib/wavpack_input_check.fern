@@ -66,7 +66,7 @@ function event(value: input.ReadEvent, output: [i32], expected: [u8], vector: wa
   return Ok(seen);
 }
 
-pub function run(vector: wavpack_check.Vector, chunk: i32, partial: bool): Result[void, string] {
+pub function run(vector: wavpack_check.Vector, chunk: i32, partial: bool): Result[(), string] {
   let bytes = ref.unpack(vector.encoded)?;
   let expected = ref.unpack(vector.pcm)?;
   let limits = input.default_limits();

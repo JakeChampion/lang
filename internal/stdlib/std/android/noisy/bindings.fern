@@ -36,7 +36,7 @@ pub function context_class(e: jni.Env): Result[ContextClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ContextClass) release(e: jni.Env): void {
+pub function (c: ContextClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -70,7 +70,7 @@ pub function (c: ContextClass) register_receiver(e: jni.Env, self: Context, a0: 
 }
 
 // android.content.Context.unregisterReceiver(Landroid/content/BroadcastReceiver;)V
-pub function (c: ContextClass) unregister_receiver(e: jni.Env, self: Context, a0: BroadcastReceiver): Result[void, jni.JavaError] {
+pub function (c: ContextClass) unregister_receiver(e: jni.Env, self: Context, a0: BroadcastReceiver): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.invoke(e, 9, self.ref, c.id_unregister_receiver, args);
@@ -105,7 +105,7 @@ pub function broadcast_receiver_class(e: jni.Env): Result[BroadcastReceiverClass
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: BroadcastReceiverClass) release(e: jni.Env): void {
+pub function (c: BroadcastReceiverClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -138,7 +138,7 @@ pub function intent_filter_class(e: jni.Env): Result[IntentFilterClass, jni.Java
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: IntentFilterClass) release(e: jni.Env): void {
+pub function (c: IntentFilterClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -183,7 +183,7 @@ pub function class_class(e: jni.Env): Result[ClassClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ClassClass) release(e: jni.Env): void {
+pub function (c: ClassClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -225,7 +225,7 @@ pub function class_loader_class(e: jni.Env): Result[ClassLoaderClass, jni.JavaEr
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ClassLoaderClass) release(e: jni.Env): void {
+pub function (c: ClassLoaderClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -273,7 +273,7 @@ pub function classes(e: jni.Env): Result[Classes, jni.JavaError] {
 }
 
 // Deletes the reference to each class. Do not use `c` after this call.
-pub function (c: Classes) release(e: jni.Env): void {
+pub function (c: Classes) release(e: jni.Env): () {
   c.context.release(e);
   c.broadcast_receiver.release(e);
   c.intent_filter.release(e);

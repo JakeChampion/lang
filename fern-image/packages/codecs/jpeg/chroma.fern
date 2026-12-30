@@ -10,7 +10,7 @@ pub struct FrameGrid { width: i32, height: i32, max_horizontal: i32, max_vertica
 
 struct Axis { first: i32, second: i32, weight: i64, scale: i64 }
 
-function validate(source: planes.SamplePlane, grid: FrameGrid, row: i32, max_output_bytes: i32): Result[void, ChromaError] {
+function validate(source: planes.SamplePlane, grid: FrameGrid, row: i32, max_output_bytes: i32): Result[(), ChromaError] {
   if (grid.width <= 0 || grid.width > 65535 || grid.height <= 0 || grid.height > 65535) {
     return Err(ChromaError.Grid);
   }

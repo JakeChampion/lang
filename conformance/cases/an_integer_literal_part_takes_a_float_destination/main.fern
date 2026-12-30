@@ -16,7 +16,7 @@ function unbox[T](b: B[T]): T {
   return b.v;
 }
 
-function main(): void {
+function main(): () {
   let a: f32 = fst([1, 2]);
   print(a / 4.0);
   let b: f64 = first((3, 2));

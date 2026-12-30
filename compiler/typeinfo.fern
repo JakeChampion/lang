@@ -12,7 +12,7 @@ pub function is_primitive_type_name(t: string): bool {
   return t == "i32" || t == "i64" || t == "u8" || t == "u16" || t == "i16" || t == "u32" || t == "u64" || t == "usize"
     || t == "f32" || t == "f64" || lanes_width(t) > 0
     || t == "bool"
-    || t == "string" || t == "str" || t == "char" || t == "void";
+    || t == "string" || t == "str" || t == "char" || t == "()";
 }
 
 pub function is_float_type_name(t: string): bool {
@@ -1067,7 +1067,7 @@ pub function spelling(t: Type): string {
       return d.name;
     },
     TypeVoid(_) => {
-      return "void";
+      return "()";
     },
     TypeNever(_) => {
       return "";

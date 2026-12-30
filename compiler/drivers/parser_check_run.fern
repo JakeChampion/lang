@@ -144,11 +144,11 @@ function check_owned_composite_type_refs(): test.TestOutcome {
 }
 
 function check_invalid_ownership_prefixes(): test.TestOutcome {
-  let own = parser.parse_module(lexer.tokenize("function bad(f: (() => own;)): void {}"));
+  let own = parser.parse_module(lexer.tokenize("function bad(f: (() => own;)): () {}"));
   if (!has_fault(own, "`own` in a type must be followed by a resource name")) {
     return test.fail("an own prefix without a result type must fail");
   }
-  let borrow = parser.parse_module(lexer.tokenize("function bad(f: (() => borrow(i32))): void {}"));
+  let borrow = parser.parse_module(lexer.tokenize("function bad(f: (() => borrow(i32))): () {}"));
   if (!has_fault(borrow, "`borrow` in a type must be followed by a resource name")) {
     return test.fail("a borrow prefix cannot qualify a grouped result");
   }

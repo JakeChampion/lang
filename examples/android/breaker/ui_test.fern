@@ -21,7 +21,7 @@ function frame(w: i32, h: i32): draw.Frame {
   }
 }
 
-function free_frame(own f: draw.Frame): void {
+function free_frame(own f: draw.Frame): () {
   unsafe {
     __free(f.bits, f.stride * f.height * 4);
   }

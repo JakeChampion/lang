@@ -4,7 +4,7 @@ function id[T](a: T): T {
   return a;
 }
 
-function main(): void {
+function main(): () {
   let x = 0.1;
   let a = [x];
   let b = a.append(0.2);

@@ -163,7 +163,7 @@ pub function same(a: mp4.Index, b: mp4.Index, shift: i64): bool {
   return true;
 }
 
-pub function reference(v: video_mp4_vectors.Vector, short: i32): Result[void, string] {
+pub function reference(v: video_mp4_vectors.Vector, short: i32): Result[(), string] {
   let Ok(bytes) = hex.decode(v.bytes) else {
     return Err("hex");
   };

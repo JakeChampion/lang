@@ -568,7 +568,7 @@ pub function private_key(curve: Curve, d: [u8]): Result[PrivateKey, EcdsaError] 
 
 // Consumes this key holder. Zeroes uniquely held secret arrays before release.
 // Other holders retain their secret arrays through copy-on-write.
-pub function (own key: PrivateKey) erase(): void {
+pub function (own key: PrivateKey) erase(): () {
   crypto.erase(key.d);
 }
 ```
@@ -657,7 +657,7 @@ pub function (k: SigningKey) public_point(): u8[] {
 }
 
 // Consumes this key holder, as `PrivateKey.erase` does.
-pub function (own k: SigningKey) erase(): void {
+pub function (own k: SigningKey) erase(): () {
   k.key.erase();
 }
 
@@ -1020,7 +1020,7 @@ function __drbg_reseed(own g: Drbg): Drbg {
   return Drbg { hash: hash, k: nk, v: nv };
 }
 
-function __drbg_erase(own g: Drbg): void {
+function __drbg_erase(own g: Drbg): () {
   let Drbg { hash: _, k, v } = g;
   crypto.erase(k);
   crypto.erase(v);

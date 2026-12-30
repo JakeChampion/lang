@@ -2,13 +2,13 @@
 // obligation in an unsafe block: no copy of the handle is used after it.
 import "std/filesystem";
 
-function close_shared(w: Writer): Result[void, IoError] {
+function close_shared(w: Writer): Result[(), IoError] {
   unsafe {
     return w.close_unchecked();
   }
 }
 
-function save(path: string): Result[void, IoError] {
+function save(path: string): Result[(), IoError] {
   let w: Writer = open_writer(path)?;
   w.write("kept")?;
   close_shared(w)?;

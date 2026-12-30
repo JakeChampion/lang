@@ -4,8 +4,8 @@ import "testing"
 
 func TestCheckedValueTypes(t *testing.T) {
 	for name, body := range map[string]string{
-		"nested immutable":    `struct Data { items: Option[u8[]] } @value struct Key { data: Data } function (own k: Key) erase(): void {} function f(k: Key): void { k.erase(); }`,
-		"recursive immutable": `@value struct Tree { children: Tree[], data: u8[] } function (own t: Tree) erase(): void {} function f(t: Tree): void { t.erase(); }`,
+		"nested immutable":    `struct Data { items: Option[u8[]] } @value struct Key { data: Data } function (own k: Key) erase(): () {} function f(k: Key): () { k.erase(); }`,
+		"recursive immutable": `@value struct Tree { children: Tree[], data: u8[] } function (own t: Tree) erase(): () {} function f(t: Tree): () { t.erase(); }`,
 	} {
 		t.Run(name, func(t *testing.T) { wantOK(t, name, body) })
 	}
@@ -16,7 +16,7 @@ func TestCheckedValueTypes(t *testing.T) {
 		"callback":            `@value struct Bad { data: () => i32 }`,
 		"view":                `@value struct Bad { data: [u8] }`,
 		"unbounded parameter": `@value struct Bad[T] { data: T }`,
-		"inferred handle":     `struct Handle { fd: i32 } function (own h: Handle) close(): void {} @value struct Bad { handle: Handle }`,
+		"inferred handle":     `struct Handle { fd: i32 } function (own h: Handle) close(): () {} @value struct Bad { handle: Handle }`,
 		"obligation":          `@must_consume struct Part { bytes: u8[] } @value struct Bad { part: Part }`,
 		"enum obligation":     `@must_consume enum Part { SomeData(u8[]), Empty } @value struct Bad { part: Part }`,
 		"enum cell":           `struct A { data: Cell[i32] } struct B { n: i32 } enum Choice { A(A), B(B) } @value struct Bad { data: Choice }`,

@@ -45,13 +45,13 @@ pub function parse_args(argv: string[], first: i32): Args {
   return a;
 }
 
-function print_headers(h: runtime.Headers, indent: string): void {
+function print_headers(h: runtime.Headers, indent: string): () {
   for i in 0..h.names.len() {
     print(f"{indent}{h.names[i]}: {h.values[i]}");
   }
 }
 
-pub function print_outcome(o: machine.Outcome, n: i32): void {
+pub function print_outcome(o: machine.Outcome, n: i32): () {
   print(f"--- request {n} ---");
   print("  path:        " + o.steps.join(" -> "));
   let hit = if (o.hit) { "HIT" } else { "miss" };

@@ -103,13 +103,13 @@ pub struct Report {
 // The state of the player between blocks.
 struct Run { pauses: i32, blocks: i32, wrote: i32, decode: Histogram, first: i64, steady: i64 }
 
-function wait(own r: Run, pause: () => void): Run {
+function wait(own r: Run, pause: () => ()): Run {
   pause();
   return Run { ...r, pauses: r.pauses + 1 };
 }
 
 // Puts `samples` in the ring, and waits while the ring is full.
-function feed(own r: Run, m: audio.Buffered, samples: [i32], pause: () => void): Run {
+function feed(own r: Run, m: audio.Buffered, samples: [i32], pause: () => ()): Run {
   let put = 0;
   while (r.pauses < PAUSES) {
     put += m.write(samples[put:]);
@@ -122,7 +122,7 @@ function feed(own r: Run, m: audio.Buffered, samples: [i32], pause: () => void):
 }
 
 // Waits while the ring holds more than AHEAD frames.
-function ahead(own r: Run, m: audio.Buffered, idle: i32, pause: () => void): Run {
+function ahead(own r: Run, m: audio.Buffered, idle: i32, pause: () => ()): Run {
   while (m.queued() - idle > AHEAD && r.pauses < PAUSES) {
     r = wait(r, pause);
   }
@@ -144,7 +144,7 @@ function report(r: Run, m: audio.Buffered, idle: i32): Report {
 // player calls `pause` when the ring holds enough or is full, and stops at a
 // frame that does not decode. `steady_allocations` is the largest count of
 // one decode after the first.
-pub function play(m: audio.Buffered, input: [u8], pause: () => void): Report {
+pub function play(m: audio.Buffered, input: [u8], pause: () => ()): Report {
   let idle = m.queued();
   if (!m.start()) {
     return Report { started: false, blocks: 0, wrote: 0, played: false, decode: histogram(), first_allocations: 0i64, steady_allocations: 0i64, callbacks: m.callbacks() };

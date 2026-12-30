@@ -8,7 +8,7 @@ function step(n: i32): i32 {
   return n;
 }
 
-function main(): void {
+function main(): () {
   let y: f64 = 2.5;
   let p = [(1, 2)];
   let a = if (true) { p[step(0)] } else { (2.5, 3) };

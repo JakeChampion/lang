@@ -12,7 +12,7 @@ var arrayBuilderCases = []struct {
 		src: `
 import "core/int";
 function main(): i32 {
-  let out: i32[] = Array.build((b: ArrayBuilder[i32]): void => {
+  let out: i32[] = Array.build((b: ArrayBuilder[i32]): () => {
     let i: i32 = 0;
     while (i < 5) { b.append(i * 2); i = i + 1; }
   });
@@ -26,7 +26,7 @@ function main(): i32 {
 import "core/int";
 function main(): i32 {
   let xs: i32[] = [1, 2, 3];
-  let out: i32[] = Array.build((b: ArrayBuilder[i32]): void => {
+  let out: i32[] = Array.build((b: ArrayBuilder[i32]): () => {
     for x in xs { b.append(x * x); }
   });
   return out[0] + out[1] + out[2];
@@ -38,7 +38,7 @@ function main(): i32 {
 		src: `
 import "core/int";
 function main(): i32 {
-  let out: i32[] = Array.build((b: ArrayBuilder[i32]): void => {
+  let out: i32[] = Array.build((b: ArrayBuilder[i32]): () => {
     b.append(0); b.append(0); b.append(0);
     b.with(1, 99);
   });
@@ -51,7 +51,7 @@ function main(): i32 {
 		src: `
 import "core/int";
 function main(): i32 {
-  let out: i32[] = Array.build((b: ArrayBuilder[i32]): void => {
+  let out: i32[] = Array.build((b: ArrayBuilder[i32]): () => {
     let i: i32 = 1;
     while (i <= 10) {
       if (b.len() < 3) { b.append(i); }
@@ -70,7 +70,7 @@ function main(): i32 {
   let acc: i32 = 0;
   let c: i32 = 0;
   while (c < 200) {
-    let out: i32[] = Array.build((b: ArrayBuilder[i32]): void => {
+    let out: i32[] = Array.build((b: ArrayBuilder[i32]): () => {
       b.append(c);
       b.append(c);
     });

@@ -8,7 +8,7 @@ import "./ssalargepushwideisacases" as reference;
 import "std/i64";
 import "std/i32";
 
-function require(ok: bool, group: string): void {
+function require(ok: bool, group: string): () {
   if (!ok) {
     print("wide large-push decoder controls failed: " + group);
     exit(180);
@@ -25,12 +25,12 @@ function sample(line: string): wide.WideOp {
   return p.ops[0];
 }
 
-function rejected(body: string): void {
+function rejected(body: string): () {
   let p = wide.large_program(envelope(body));
   require(p.error != "" && p.ops.len() == 0, "rejected " + body);
 }
 
-function literals(): void {
+function literals(): () {
   let values: i64[] = [-(9223372036854775807 as i64) - 1 as i64, -(9223372036854775807 as i64), -(34359738367 as i64), -(17179869184 as i64), -(4294967296 as i64), -(2147483648 as i64), -(1 as i64), 0 as i64, 1 as i64, 2147483647 as i64, 2147483648 as i64, 4294967295 as i64, 4294967296 as i64, 17179869184 as i64, 34359738367 as i64, 9223372036854775807 as i64];
   let regs = registers.registers(false, 64);
   for at in 0..regs.len() {
@@ -48,7 +48,7 @@ function literals(): void {
   }
 }
 
-function comparisons(): void {
+function comparisons(): () {
   for width in [32, 64] {
     let regs = registers.registers(false, width);
     let name = if (width == 64) { "cmpq" } else { "cmpl" };
@@ -65,7 +65,7 @@ function comparisons(): void {
   }
 }
 
-function boundaries(): void {
+function boundaries(): () {
   rejected("movabs $1, %rax\nunknown_instruction\nret");
   rejected("unknown_instruction\nmovabs $1, %rax\nret");
   rejected("movabs $1, %rax\nja .Lmissing\nret");
@@ -85,7 +85,7 @@ function boundaries(): void {
   require(empty.error == "" && empty.ops.len() == 0, "empty remains data");
 }
 
-function old_interfaces(): void {
+function old_interfaces(): () {
   for line in ["movabs $17179869184, %rax", "cmpq %rax, %rsi"] {
     let p = legacy.large_program(envelope(line + "\nret"));
     require(p.error == "" && p.ops.len() == 2 && p.ops[0].kind == 0, "old instruction subset");
@@ -98,7 +98,7 @@ function old_interfaces(): void {
   require(old_bad.error == "" && old_bad.ops[0].kind == 0, "old literal bound unchanged");
 }
 
-function owned_results(): void {
+function owned_results(): () {
   let input = envelope("movabs $17179869184, %rax\ncmpq %rax, %rsi\nret");
   let alias = input;
   let p = wide.large_program(input);
@@ -110,7 +110,7 @@ function owned_results(): void {
   require(spaced.immediate == 17179869184 as i64 && spaced.instruction.destination == 0, "operand whitespace");
 }
 
-function actual(): void {
+function actual(): () {
   let mod = retained.module();
   require(!asmcore.refuse_parse_errors([mod]), "retained source parse");
   let g = retained.program(mod);
@@ -137,7 +137,7 @@ function exact_op(actual: wide.WideOp, expected: reference.ExpectedOp): bool {
   return op.kind == expected.kind && op.width == expected.width && op.source == expected.source && op.destination == expected.destination && op.base == expected.base && op.index == expected.index && op.scale == expected.scale && op.offset == expected.offset && op.immediate == expected.narrow_immediate && actual.immediate == expected.immediate && op.condition == expected.condition && op.target == expected.target && op.symbol == expected.symbol;
 }
 
-function reference_cases(): void {
+function reference_cases(): () {
   let rows = reference.rows();
   require(rows.len() == reference.count(), "complete independent reference count");
   for at in 0..rows.len() {

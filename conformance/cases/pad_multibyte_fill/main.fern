@@ -1,7 +1,7 @@
 import "std/string";
 import "std/utf8" as utf8;
 
-function show(label: string, s: string): void {
+function show(label: string, s: string): () {
   let verdict: string = "INVALID";
   if (utf8.is_valid(s)) {
     verdict = "valid";

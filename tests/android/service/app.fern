@@ -15,4 +15,4 @@ pub function on_start_command(env: jni.Env, thiz: usize, intent: usize, flags: i
   return 2;
 }
 
-pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): void {}
+pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): () {}

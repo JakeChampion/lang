@@ -235,7 +235,7 @@ pub function clear_frame(w: i32, h: i32): draw.Frame {
 }
 
 // A line of round dots from x0 and y0 to x1 and y1, `r` pixels thick.
-function stroke(f: draw.Frame, x0: f64, y0: f64, x1: f64, y1: f64, r: i32, color: i32): void {
+function stroke(f: draw.Frame, x0: f64, y0: f64, x1: f64, y1: f64, r: i32, color: i32): () {
   let n = (x1 - x0).abs().max((y1 - y0).abs()).ceil() as i32;
   for i in 0..n + 1 {
     let t = i as f64 / (n.max(1) as f64);
@@ -273,7 +273,7 @@ function channel(fill: i32, edge: i32, shift: i32, inner: f64, ring: f64): i32 {
 // A box with round corners of radius r at x and y, in `fill`, with an edge
 // of t pixels in `edge`. It writes its pixels with no blend, so it goes on
 // a part of a frame that is transparent.
-pub function boxed(f: draw.Frame, x: i32, y: i32, w: i32, h: i32, r: i32, t: i32, fill: i32, edge: i32): void {
+pub function boxed(f: draw.Frame, x: i32, y: i32, w: i32, h: i32, r: i32, t: i32, fill: i32, edge: i32): () {
   for row in 0..h {
     for col in 0..w {
       let outer = box_cover(col, row, w as f64, h as f64, r as f64);

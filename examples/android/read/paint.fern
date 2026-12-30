@@ -172,7 +172,7 @@ function (own p: Painter) ink(fr: draw.Frame, c: book.Chapter, row: i32, block: 
 
 // Draws the lines below and through the text of the row `row` of `c`,
 // whose baseline is at the row `base` of the frame.
-function (p: Painter) lines(fr: draw.Frame, c: book.Chapter, row: i32, x0: i32, base: i32): void {
+function (p: Painter) lines(fr: draw.Frame, c: book.Chapter, row: i32, x0: i32, base: i32): () {
   let f = c.shaped.source;
   for s in c.shaped.spans(c.pages, row) {
     let k = style_of(f, s.run, 0);

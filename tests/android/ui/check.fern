@@ -36,7 +36,7 @@ function screen(dark: bool): ui.Screen {
   return ui.Screen { w: W, h: H, d: 2.0, dark: dark, theme: ui.theme(dark), left: 0, top: 24, right: 0, bottom: 48, font: 1.0, rtl: false };
 }
 
-function dot(f: draw.Frame, x: i32, y: i32, w: i32, h: i32): void {
+function dot(f: draw.Frame, x: i32, y: i32, w: i32, h: i32): () {
   f.disc(x + w / 2, y + h / 2, w / 2, draw.rgb(200, 40, 40));
 }
 
@@ -65,7 +65,7 @@ function page(): ui.El[Msg] {
     [
       ui.text("Title").sized(28.0).weighted(700),
       ui.text("A longer text that wraps onto the next line of the card.").colored(ui.MUTED),
-      ui.card([ui.row([ui.button("Save", Save), ui.outlined_button("Cancel", Cancel), ui.canvas("dot", (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): void => dot(f, x, y, w, h)).width(24.0).height(24.0)]).spaced(8.0).aligned(ui.CENTER), ui.progress(0.4)]).spaced(12.0),
+      ui.card([ui.row([ui.button("Save", Save), ui.outlined_button("Cancel", Cancel), ui.canvas("dot", (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): () => dot(f, x, y, w, h)).width(24.0).height(24.0)]).spaced(8.0).aligned(ui.CENTER), ui.progress(0.4)]).spaced(12.0),
       ui.row(chips()).spaced(8.0).scroll("chips"),
       ui.divider(),
       ui.list("rows", 40, 48.0, (i: i32): ui.El[Msg] => row(i)),

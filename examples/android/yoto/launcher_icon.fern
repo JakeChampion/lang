@@ -23,7 +23,7 @@ const CARDS: string[] = [
   "...2222222..",
 ];
 
-pub function render(f: draw.Frame): void {
+pub function render(f: draw.Frame): () {
   f.store(0, 0, SIZE, SIZE, 0);
   f.round_rect(6, 6, 180, 180, 46, look.outline());
   f.round_rect(9, 9, 174, 174, 43, look.bg());

@@ -209,7 +209,7 @@ function render(input: [u8], track: Track, plan: presentation.Plan, limits: pcm.
   return Ok(output);
 }
 
-function check_duration(track: Track, decoded: i64): Result[void, pcm.AudioError] {
+function check_duration(track: Track, decoded: i64): Result[(), pcm.AudioError] {
   let info = track.configuration.info;
   let last = track.source.packets[track.source.packets.len() - 1];
   let declared = time.nearest(last.position + last.duration as i64, info.format.sample_rate as u32, track.source.clock.scale)?;
@@ -219,7 +219,7 @@ function check_duration(track: Track, decoded: i64): Result[void, pcm.AudioError
   return Ok(());
 }
 
-function check_limits(track: container.Track, tracks: i32, limits: container.Limits): Result[void, pcm.AudioError] {
+function check_limits(track: container.Track, tracks: i32, limits: container.Limits): Result[(), pcm.AudioError] {
   if (limits.max_boxes < 1 || limits.max_tracks < 1 || limits.max_packets < 1 || limits.max_descriptions < 1 || limits.max_edits < 0) {
     return Err(pcm.Limit);
   }

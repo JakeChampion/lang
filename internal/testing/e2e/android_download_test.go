@@ -19,7 +19,7 @@ pub function start_wifi(ctx: usize): i64 {
 pub function status_of(ctx: usize, id: i64): i32 { return download.progress(ctx, id).status; }
 pub function done_of(ctx: usize, id: i64): i64 { return download.progress(ctx, id).done; }
 pub function total_of(ctx: usize, id: i64): i64 { return download.progress(ctx, id).total; }
-pub function remove_one(ctx: usize, id: i64): void { download.remove(ctx, id); }
+pub function remove_one(ctx: usize, id: i64): () { download.remove(ctx, id); }
 pub function dir_is(ctx: usize): i32 {
   if (download.dir(ctx) == "/sdcard/files") {
     return 1;

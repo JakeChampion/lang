@@ -197,6 +197,6 @@ pub function (own l: Listener) wait(): (Listener, Done) {
 }
 
 // Ends the worker at once. Its memory goes back to the system.
-pub function (own l: Listener) stop(): void {
+pub function (own l: Listener) stop(): () {
   let _ = l.service.stop();
 }

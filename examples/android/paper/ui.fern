@@ -203,8 +203,8 @@ function in_list(n: scene.Node, group: string, c0: i32, c1: i32): scene.Node {
 
 // A node that `draw` draws in its box. It can draw `margin` pixels past the
 // box. `key` names the pixels.
-function shape(x: i32, y: i32, w: i32, h: i32, key: string, margin: i32, draw: (draw.Frame, scene.Node) => void): scene.Node {
-  return node(x, y, w, h, scene.Custom(key, margin, (fr: draw.Frame, bx: i32, by: i32, bw: i32, bh: i32): void => draw(fr, scene.node(bx, by, bw, bh, scene.Blank))));
+function shape(x: i32, y: i32, w: i32, h: i32, key: string, margin: i32, draw: (draw.Frame, scene.Node) => ()): scene.Node {
+  return node(x, y, w, h, scene.Custom(key, margin, (fr: draw.Frame, bx: i32, by: i32, bw: i32, bh: i32): () => draw(fr, scene.node(bx, by, bw, bh, scene.Blank))));
 }
 
 // The margin of the shapes: the round ends of their lines go past the box.
@@ -247,7 +247,7 @@ function pal_key(pal: Palette): string {
 pub function shadowed(m: Metrics, f: face.Fonts, x: i32, y: i32, w: i32, h: i32, s: string, px: i32, weight: i32, color: i32, blur: i32): scene.Node {
   let d = m.d;
   let key = "shadow|" + px.to_string() + "|" + weight.to_string() + "|" + color.to_string() + "|" + blur.to_string() + "|" + s;
-  let n = shape(x, y, w, h, key, 3 * blur + d.ceil() as i32 + 4, (fr: draw.Frame, b: scene.Node): void => { let c = paint_shadowed(face.new_cache(), fr, f, b, s, px, weight, color, blur, d); });
+  let n = shape(x, y, w, h, key, 3 * blur + d.ceil() as i32 + 4, (fr: draw.Frame, b: scene.Node): () => { let c = paint_shadowed(face.new_cache(), fr, f, b, s, px, weight, color, blur, d); });
   return scene.Node { ...n, say: s };
 }
 
@@ -255,7 +255,7 @@ pub function shadowed(m: Metrics, f: face.Fonts, x: i32, y: i32, w: i32, h: i32,
 function wallpaper_node(m: Metrics, wall: draw.Frame): scene.Node {
   let paper_color = m.pal.paper;
   let key = "wall|" + wall.width.to_string() + "x" + wall.height.to_string() + "|" + paper_color.to_string();
-  return shape(0, 0, m.w, m.h, key, 0, (fr: draw.Frame, b: scene.Node): void => {
+  return shape(0, 0, m.w, m.h, key, 0, (fr: draw.Frame, b: scene.Node): () => {
     fr.store(b.x, b.y, b.w, b.h, paper_color);
     fr.blit(wall, b.x, b.y + b.h - wall.height);
   });
@@ -267,33 +267,33 @@ function fade_node(m: Metrics, wall: draw.Frame, x: i32, y: i32, w: i32, h: i32,
   let paper_color = m.pal.paper;
   let win_h = m.h;
   let key = "fade|" + top.to_string() + "|" + x.to_string() + "," + y.to_string() + "|" + wall.width.to_string() + "x" + wall.height.to_string() + "|" + win_h.to_string() + "|" + paper_color.to_string();
-  return shape(x, y, w, h, key, 0, (fr: draw.Frame, b: scene.Node): void => paint_fade(fr, b, x, y, wall, win_h, top, paper_color));
+  return shape(x, y, w, h, key, 0, (fr: draw.Frame, b: scene.Node): () => paint_fade(fr, b, x, y, wall, win_h, top, paper_color));
 }
 
 pub function weather_node(m: Metrics, x: i32, y: i32, w: i32, h: i32, sky: paper.Sky): scene.Node {
   let ink = m.pal.ink;
-  return shape(x, y, w, h, "sky|" + sky_index(sky).to_string() + "|" + ink.to_string(), shape_margin(m), (fr: draw.Frame, b: scene.Node): void => paint_sky(fr, b, sky, ink));
+  return shape(x, y, w, h, "sky|" + sky_index(sky).to_string() + "|" + ink.to_string(), shape_margin(m), (fr: draw.Frame, b: scene.Node): () => paint_sky(fr, b, sky, ink));
 }
 
 function gauge_node(m: Metrics, f: face.Fonts, x: i32, y: i32, w: i32, h: i32, now: string, range: string, frac: f64): scene.Node {
   let pal = m.pal;
   let key = "gauge|" + now + "|" + range + "|" + ((frac * 1000.0).round() as i32).to_string() + "|" + pal_key(pal);
-  return shape(x, y, w, h, key, shape_margin(m), (fr: draw.Frame, b: scene.Node): void => { let c = paint_gauge(face.new_cache(), fr, f, b, now, range, frac, pal); });
+  return shape(x, y, w, h, key, shape_margin(m), (fr: draw.Frame, b: scene.Node): () => { let c = paint_gauge(face.new_cache(), fr, f, b, now, range, frac, pal); });
 }
 
 function music_node(m: Metrics, x: i32, y: i32, w: i32, h: i32): scene.Node {
   let pal = m.pal;
-  return shape(x, y, w, h, "music|" + pal_key(pal), shape_margin(m), (fr: draw.Frame, b: scene.Node): void => paint_music(fr, b, pal));
+  return shape(x, y, w, h, "music|" + pal_key(pal), shape_margin(m), (fr: draw.Frame, b: scene.Node): () => paint_music(fr, b, pal));
 }
 
 function ridge_node(m: Metrics, x: i32, y: i32, w: i32, h: i32): scene.Node {
   let d = m.d;
-  return shape(x, y, w, h, "ridge", shape_margin(m), (fr: draw.Frame, b: scene.Node): void => paint_ridge(fr, b, d));
+  return shape(x, y, w, h, "ridge", shape_margin(m), (fr: draw.Frame, b: scene.Node): () => paint_ridge(fr, b, d));
 }
 
 function breath_node(m: Metrics, x: i32, y: i32, w: i32, h: i32, scale: f64): scene.Node {
   let d = m.d;
-  return shape(x, y, w, h, "breath|" + ((scale * 1000.0).round() as i32).to_string(), shape_margin(m), (fr: draw.Frame, b: scene.Node): void => paint_breath(fr, b, scale, d));
+  return shape(x, y, w, h, "breath|" + ((scale * 1000.0).round() as i32).to_string(), shape_margin(m), (fr: draw.Frame, b: scene.Node): () => paint_breath(fr, b, scale, d));
 }
 
 // The check box of a row. The app draws the image of such a node again when
@@ -301,7 +301,7 @@ function breath_node(m: Metrics, x: i32, y: i32, w: i32, h: i32, scale: f64): sc
 pub function check_node(m: Metrics, x: i32, y: i32, w: i32, h: i32, on: bool): scene.Node {
   let d = m.d;
   let pal = m.pal;
-  return shape(x, y, w, h, "check|" + on.to_string() + "|" + pal_key(pal), shape_margin(m), (fr: draw.Frame, b: scene.Node): void => paint_check(fr, b, on, d, pal));
+  return shape(x, y, w, h, "check|" + on.to_string() + "|" + pal_key(pal), shape_margin(m), (fr: draw.Frame, b: scene.Node): () => paint_check(fr, b, on, d, pal));
 }
 
 function cat(a: scene.Node[], b: scene.Node[]): scene.Node[] {
@@ -952,7 +952,7 @@ function screen_nodes(f: face.Fonts, v: View): scene.Node[] {
 // and wy of a window of `win_h` rows: all of it at the edge of the list,
 // and none of it at the other edge of the box. The wallpaper sits on the
 // bottom edge of the window.
-function paint_fade(fr: draw.Frame, n: scene.Node, wx: i32, wy: i32, wall: draw.Frame, win_h: i32, top: bool, paper_color: i32): void {
+function paint_fade(fr: draw.Frame, n: scene.Node, wx: i32, wy: i32, wall: draw.Frame, win_h: i32, top: bool, paper_color: i32): () {
   if (wall.width <= 0) {
     return;
   }
@@ -988,7 +988,7 @@ function paint_shadowed(own c: face.Cache, fr: draw.Frame, f: face.Fonts, n: sce
 }
 
 // A thick line from (x0, y0) to (x1, y1), as discs along it.
-function stroke(fr: draw.Frame, x0: f64, y0: f64, x1: f64, y1: f64, r: f64, color: i32): void {
+function stroke(fr: draw.Frame, x0: f64, y0: f64, x1: f64, y1: f64, r: f64, color: i32): () {
   let dx = x1 - x0;
   let dy = y1 - y0;
   let len = (dx * dx + dy * dy).sqrt();
@@ -1000,7 +1000,7 @@ function stroke(fr: draw.Frame, x0: f64, y0: f64, x1: f64, y1: f64, r: f64, colo
 }
 
 // A disc with a smooth edge at a point between pixels.
-function disc(fr: draw.Frame, cx: f64, cy: f64, r: f64, color: i32): void {
+function disc(fr: draw.Frame, cx: f64, cy: f64, r: f64, color: i32): () {
   let x0 = (cx - r - 1.0).floor() as i32;
   let x1 = (cx + r + 1.0).ceil() as i32;
   let y0 = (cy - r - 1.0).floor() as i32;
@@ -1019,7 +1019,7 @@ function disc(fr: draw.Frame, cx: f64, cy: f64, r: f64, color: i32): void {
   }
 }
 
-function paint_sky(fr: draw.Frame, n: scene.Node, sky: paper.Sky, ink: i32): void {
+function paint_sky(fr: draw.Frame, n: scene.Node, sky: paper.Sky, ink: i32): () {
   let w = n.w as f64;
   let h = n.h as f64;
   let x = n.x as f64;
@@ -1057,7 +1057,7 @@ function paint_sky(fr: draw.Frame, n: scene.Node, sky: paper.Sky, ink: i32): voi
   }
 }
 
-function sun(fr: draw.Frame, cx: f64, cy: f64, r: f64, ray: f64, ink: i32): void {
+function sun(fr: draw.Frame, cx: f64, cy: f64, r: f64, ray: f64, ink: i32): () {
   disc(fr, cx, cy, r, ink);
   for i in 0..8 {
     let a = 3.14159265 * (i as f64) / 4.0;
@@ -1067,7 +1067,7 @@ function sun(fr: draw.Frame, cx: f64, cy: f64, r: f64, ray: f64, ink: i32): void
 
 // The cloud of Paper's weather icon: a pill with two circles on it, in a
 // box of w by h at x and y.
-function cloud(fr: draw.Frame, x: f64, y: f64, w: f64, h: f64, ink: i32): void {
+function cloud(fr: draw.Frame, x: f64, y: f64, w: f64, h: f64, ink: i32): () {
   let base = y + h * 0.92;
   let bh = (base - y) * 0.42;
   disc(fr, x + w * 0.04 + bh / 2.0, base - bh / 2.0, bh / 2.0, ink);
@@ -1079,7 +1079,7 @@ function cloud(fr: draw.Frame, x: f64, y: f64, w: f64, h: f64, ink: i32): void {
 
 // An arc of the circle at cx, cy of radius r, from angle a0 to a1 in
 // degrees clockwise from the x axis, of half width `half`.
-function arc(fr: draw.Frame, cx: f64, cy: f64, r: f64, a0: f64, a1: f64, half: f64, color: i32): void {
+function arc(fr: draw.Frame, cx: f64, cy: f64, r: f64, a0: f64, a1: f64, half: f64, color: i32): () {
   let len = r * (a1 - a0) * 3.14159265 / 180.0;
   let steps = (len / 0.75) as i32 + 1;
   for i in 0..steps + 1 {
@@ -1118,7 +1118,7 @@ function paint_gauge(own c: face.Cache, fr: draw.Frame, f: face.Fonts, n: scene.
 }
 
 // A round ink button with three sound-wave arcs.
-function paint_music(fr: draw.Frame, n: scene.Node, pal: Palette): void {
+function paint_music(fr: draw.Frame, n: scene.Node, pal: Palette): () {
   let r = n.w as f64 / 2.0;
   let cx = n.x as f64 + r;
   let cy = n.y as f64 + n.h as f64 / 2.0;
@@ -1142,7 +1142,7 @@ function paint_music(fr: draw.Frame, n: scene.Node, pal: Palette): void {
 }
 
 // The yellow mountain line of the wallpaper, as a divider.
-function paint_ridge(fr: draw.Frame, n: scene.Node, d: f64): void {
+function paint_ridge(fr: draw.Frame, n: scene.Node, d: f64): () {
   let pts = [0.0, 0.7, 0.07, 0.55, 0.16, 0.62, 0.26, 0.42, 0.34, 0.08, 0.4, 0.3, 0.5, 0.38, 0.58, 0.6, 0.66, 0.92, 0.76, 0.88, 0.86, 0.7, 0.94, 0.4, 1.0, 0.3];
   let half = 1.25 * d;
   let w = n.w as f64;
@@ -1160,7 +1160,7 @@ function paint_ridge(fr: draw.Frame, n: scene.Node, d: f64): void {
 
 // The breathing circle: a pale disc in a ridge-coloured ring, at `scale` of
 // its full size.
-function paint_breath(fr: draw.Frame, n: scene.Node, scale: f64, d: f64): void {
+function paint_breath(fr: draw.Frame, n: scene.Node, scale: f64, d: f64): () {
   let r = n.w as f64 / 2.0 * scale;
   let cx = n.x as f64 + n.w as f64 / 2.0;
   let cy = n.y as f64 + n.h as f64 / 2.0;
@@ -1170,7 +1170,7 @@ function paint_breath(fr: draw.Frame, n: scene.Node, scale: f64, d: f64): void {
 
 // A check box of Android's dialogs: a rounded square with a 2 dp border,
 // filled with a tick when it is on.
-function paint_check(fr: draw.Frame, n: scene.Node, on: bool, d: f64, pal: Palette): void {
+function paint_check(fr: draw.Frame, n: scene.Node, on: bool, d: f64, pal: Palette): () {
   let r = (2.0 * d) as i32;
   let b = (2.0 * d) as i32;
   if (on) {

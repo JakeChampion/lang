@@ -368,7 +368,7 @@ function scalar_result(t: string): Result {
   if (t == "f64") {
     return Result { ret: ": f64", kind: "2", after: "    let __out: f64 = f64_from_bits(__r as i64);\n" };
   }
-  if (t == "" || t == "void") {
+  if (t == "" || t == "()") {
     return Result { ret: "", kind: "0", after: "" };
   }
   return Result { ret: ": " + t, kind: "0", after: "    let __out: " + t + " = __r as " + t + ";\n" };
@@ -399,7 +399,7 @@ struct Built { call: Call, result: Result }
 function build(f: ast.FuncDecl, structs: ast.StructDecl[], target: string): Built {
   let arm64 = target.starts_with("arm64");
   let c = Call { arm64: arm64, apple: target == "arm64-darwin", ni: 0, nf: 0, nb: 0, pre: "", stores: "", post: "" };
-  if (f.ret_type == "" || f.ret_type == "void" || is_scalar(f.ret_type)) {
+  if (f.ret_type == "" || f.ret_type == "()" || is_scalar(f.ret_type)) {
     return Built { call: args(c, f, structs), result: scalar_result(f.ret_type) };
   }
   let a = agg_of(structs, f.ret_type);
@@ -414,7 +414,7 @@ pub function has_struct(f: ast.FuncDecl): bool {
       return true;
     }
   }
-  return f.ret_type != "" && f.ret_type != "void" && !is_scalar(f.ret_type);
+  return f.ret_type != "" && f.ret_type != "()" && !is_scalar(f.ret_type);
 }
 
 // The source of the function `name` that calls the C function at the
@@ -546,7 +546,7 @@ function store_piece(p: Passing, i: i32, to: string, bits: string): string {
 // to the caller: in the result registers of the frame, or at `__hidden`, the
 // address that the caller gave for a struct in memory.
 function frame_result(call: string, ret: string, structs: ast.StructDecl[], arm64: bool): string {
-  if (ret == "" || ret == "void") {
+  if (ret == "" || ret == "()") {
     return "    " + call + ";\n";
   }
   let out = "    let __out = " + call + ";\n";
@@ -575,7 +575,7 @@ function frame_result(call: string, ret: string, structs: ast.StructDecl[], arm6
 pub function frame_body(f: ast.FuncDecl, structs: ast.StructDecl[], target: string, name: string): string {
   let arm64 = target.starts_with("arm64");
   let t = Take { arm64: arm64, apple: target == "arm64-darwin", ni: 0, nf: 0, nb: 0, lines: "" };
-  let scalar_ret = f.ret_type == "" || f.ret_type == "void" || is_scalar(f.ret_type);
+  let scalar_ret = f.ret_type == "" || f.ret_type == "()" || is_scalar(f.ret_type);
   if (!scalar_ret && passing(agg_of(structs, f.ret_type), arm64).memory) {
     t = Take { ...t, ni: if (arm64) { 0 } else { 1 }, lines: "    let __hidden: usize = __load_ptr(" + frame_at(if (arm64) { 136 } else { 0 }) + ");\n" };
   }
@@ -591,7 +591,7 @@ pub function frame_body(f: ast.FuncDecl, structs: ast.StructDecl[], target: stri
     args += (if (i > 0) { ", " } else { "" }) + "__p" + num(i);
   }
   let stack = if (t.nb > 0) { "    let __stack: usize = __load_ptr(" + frame_at(128) + ");\n" } else { "" };
-  return "function " + name + "(__frame: usize): void {\n  unsafe {\n" + stack + t.lines + frame_result(f.name + "(" + args + ")", f.ret_type, structs, arm64) + "  }\n}\n";
+  return "function " + name + "(__frame: usize): () {\n  unsafe {\n" + stack + t.lines + frame_result(f.name + "(" + args + ")", f.ret_type, structs, arm64) + "  }\n}\n";
 }
 
 // Why C code cannot call `f`, or "".
@@ -601,7 +601,7 @@ pub function entry_refusal(f: ast.FuncDecl, structs: ast.StructDecl[]): string {
       return "parameter " + p.name + " is " + p.type_name + "; C code calls a function with integer, usize, f32 and f64 parameters, and structs that derive ffi.CLayout";
     }
   }
-  if (f.ret_type != "" && f.ret_type != "void" && !is_scalar(f.ret_type) && !agg_of(structs, f.ret_type).ok) {
+  if (f.ret_type != "" && f.ret_type != "()" && !is_scalar(f.ret_type) && !agg_of(structs, f.ret_type).ok) {
     return "the result is " + f.ret_type + "; C code takes an integer, a usize, an f32, an f64, a struct that derives ffi.CLayout, or nothing from a function";
   }
   return "";
@@ -623,7 +623,7 @@ pub function refusal(f: ast.FuncDecl, structs: ast.StructDecl[], sized: bool, ta
       return "parameter " + p.name + " is " + p.type_name + "; a C import takes integer, usize, f32 and f64 parameters, and structs that derive ffi.CLayout";
     }
   }
-  if (f.ret_type != "" && f.ret_type != "void" && !is_scalar(f.ret_type) && !agg_of(structs, f.ret_type).ok) {
+  if (f.ret_type != "" && f.ret_type != "()" && !is_scalar(f.ret_type) && !agg_of(structs, f.ret_type).ok) {
     return "the result is " + f.ret_type + "; a C import returns an integer, a usize, an f32, an f64, a struct that derives ffi.CLayout, or nothing";
   }
   if (sized && (has_struct(f) || fixed >= 0) && build(f, structs, target).call.nb > 8 * STACK_WORDS) {

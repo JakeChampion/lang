@@ -22,7 +22,7 @@ pub struct Block { end: i32, buffered: bool }
 
 pub struct BlockWrites { end: i32, blocks: Block[] }
 
-pub function record_write(plan: Cell[BlockWrites], start: i32, end: i32): void {
+pub function record_write(plan: Cell[BlockWrites], start: i32, end: i32): () {
   if (end < BLOCK_CAPACITY) {
     return;
   }
@@ -232,7 +232,7 @@ pub function display_path(p: Printer, name: string): string {
   return name.replace("/", p.separator);
 }
 
-function push_colored_path(p: Printer, h: usize, name: string): void {
+function push_colored_path(p: Printer, h: usize, name: string): () {
   if (p.color) {
     buf_push(h, p.path_color);
     buf_push(h, name);
@@ -248,11 +248,11 @@ function links(p: Printer): bool {
 }
 
 // A file name on its own, in a link to the file when the output has links.
-pub function push_path(p: Printer, h: usize, name: string): void {
+pub function push_path(p: Printer, h: usize, name: string): () {
   push_display_path(p, h, display_path(p, name));
 }
 
-function push_display_path(p: Printer, h: usize, name: string): void {
+function push_display_path(p: Printer, h: usize, name: string): () {
   if (!links(p)) {
     push_colored_path(p, h, name);
     return;
@@ -263,7 +263,7 @@ function push_display_path(p: Printer, h: usize, name: string): void {
 }
 
 // A file name and the byte after it: the terminator, or `sep`.
-function push_name_field(p: Printer, h: usize, name: string, sep: string): void {
+function push_name_field(p: Printer, h: usize, name: string, sep: string): () {
   push_display_path(p, h, name);
   buf_push(h, if (p.terminator != "") { p.terminator } else { sep });
 }
@@ -280,7 +280,7 @@ function field_separator(p: Printer, kind: string): string {
 // fields before the last separator are in a link to the line when the
 // output has links: the link takes the column even when the output does
 // not show it.
-function push_prefix(p: Printer, h: usize, name: string, ln: i32, col: i32, off: i32, sep: string): void {
+function push_prefix(p: Printer, h: usize, name: string, ln: i32, col: i32, off: i32, sep: string): () {
   let linked = links(p) && p.show_name && (!p.heading || p.hyperlink.by_line());
   if (linked) {
     hyperlink.push_open(h, p.hyperlink, p.link, if (p.line_number) { ln } else { 0 }, col);
@@ -407,7 +407,7 @@ function count_matches(re: matcher.Matcher, line: string, limit: i32, from: i32 
   }
 }
 
-function push_matched(p: Printer, h: usize, text: string): void {
+function push_matched(p: Printer, h: usize, text: string): () {
   buf_push(h, p.match_color);
   buf_push(h, text);
   buf_push(h, RESET);
@@ -524,7 +524,7 @@ function marked_spans(p: Printer, re: matcher.Matcher, line: string, limit: i32,
 
 // Writes `m.text` from `from` to `to`, with each span that starts before
 // `to` in color. Adjacent spans share one run of color.
-function push_marked(p: Printer, h: usize, m: Marked, from: i32, to: i32): void {
+function push_marked(p: Printer, h: usize, m: Marked, from: i32, to: i32): () {
   let done = from;
   let open = false;
   let k = 0;
@@ -563,7 +563,7 @@ function starts_before(spans: i32[], offset: i32): i32 {
   return lo;
 }
 
-function push_remaining(h: usize, count: i32): void {
+function push_remaining(h: usize, count: i32): () {
   buf_push(h, " [... " + count.to_string() + (if (count == 1) { " more match]" } else { " more matches]" }));
 }
 
@@ -586,7 +586,7 @@ function push_span(p: Printer, h: usize, text: string, done: i32, start: i32, hi
 }
 
 // A match or a replacement, in color when the output has color.
-function push_piece(p: Printer, h: usize, text: string): void {
+function push_piece(p: Printer, h: usize, text: string): () {
   if (p.match_colored && text != "") {
     push_matched(p, h, text);
   } else {
@@ -720,7 +720,7 @@ function input_term_bytes(p: Printer, s: Scan, end: i32, shown_end: i32, matchin
 
 // Writes a line with its fields. A selected line has `:` after its fields,
 // and a context line `-`.
-function push_line(p: Printer, re: matcher.Matcher, h: usize, name: string, s: Scan, start: i32, end: i32, ln: i32, sep: string): void {
+function push_line(p: Printer, re: matcher.Matcher, h: usize, name: string, s: Scan, start: i32, end: i32, ln: i32, sep: string): () {
   let before = buf_len(h);
   if (p.json) {
     jsonl.line(h, json_kind(sep), name, s.text, start, end, if (p.line_number) { Some(ln) } else { None }, json_matches(p, re, s, start, end, sep));
@@ -790,7 +790,7 @@ function push_line(p: Printer, re: matcher.Matcher, h: usize, name: string, s: S
 }
 
 // The formatter writes a prefix, a body, and sometimes a separate terminator.
-function record_row(s: Scan, before: i32, body: i32, term: i32, end: i32): void {
+function record_row(s: Scan, before: i32, body: i32, term: i32, end: i32): () {
   if (end >= BLOCK_CAPACITY) {
     if let Some(plan) = s.block {
       record_write(plan, before, body);
@@ -882,7 +882,7 @@ function push_only_text(p: Printer, h: usize, text: string, selected: bool, span
 // match unless --no-column is set.
 // With -r, the line has each match replaced, and the column is that of the
 // replacement. Only the match of the row has color.
-function push_vimgrep(p: Printer, h: usize, name: string, start: i32, m: Marked, ln: i32, sep: string, eol: string, term_bytes: i32): void {
+function push_vimgrep(p: Printer, h: usize, name: string, start: i32, m: Marked, ln: i32, sep: string, eol: string, term_bytes: i32): () {
   let omit = !p.preview && p.max_columns > 0 && m.text.len() + term_bytes > p.max_columns;
   let k = 0;
   while (k < m.spans.len()) {
@@ -1227,7 +1227,7 @@ function scan(text: string, src: Source, keep: i32, p: Printer, re: matcher.Matc
   return Scan { ...s, text: convert(text, at), end: text.len(), known_from: if (p.json) { -1 } else { line }, known_at_end: true, offset: nul };
 }
 
-function binary_message(p: Printer, h: usize, name: string, s: Scan): void {
+function binary_message(p: Printer, h: usize, name: string, s: Scan): () {
   if (p.show_name) {
     push_display_path(p, h, name);
     buf_push(h, ": ");
@@ -1371,7 +1371,7 @@ struct Group { last: i32, after_left: i32, wrote: bool, count: i32, known: bool,
 // The start of the output of a file, before its first line: the separator
 // from the output of an earlier file, then the file name on a line of its
 // own for --heading.
-function push_first(p: Printer, h: usize, name: string, g: Group): void {
+function push_first(p: Printer, h: usize, name: string, g: Group): () {
   if (g.last != 0 || g.count != 0) {
     return;
   }
@@ -1425,7 +1425,7 @@ function stops(p: Printer, s: Scan, g: Group, start: i32, end: i32): Group {
 }
 
 // The separator between two groups of lines of one file.
-function push_separator(p: Printer, h: usize, g: Group, first: i32): void {
+function push_separator(p: Printer, h: usize, g: Group, first: i32): () {
   if (g.last > 0 && first > g.last + 1) {
     buf_push(h, context_line(p, p.eol));
   }
@@ -1886,7 +1886,7 @@ function block_matches(ms: i32[], lo: i32, hi: i32): i32[] {
 
 // Writes the lines of a block of -U. `found` holds the spans of its
 // matches in the text.
-function push_block(p: Printer, re: matcher.Matcher, h: usize, name: string, s: Scan, lo: i32, hi: i32, ln: i32, found: i32[]): void {
+function push_block(p: Printer, re: matcher.Matcher, h: usize, name: string, s: Scan, lo: i32, hi: i32, ln: i32, found: i32[]): () {
   if (p.json) {
     let end = if (hi > lo && s.text[hi - 1] as i32 == s.term) { hi - 1 } else { hi };
     jsonl.line(h, "match", name, s.text, lo, end, if (p.line_number) { Some(ln) } else { None }, found);
@@ -1976,7 +1976,7 @@ function block_text(p: Printer, re: matcher.Matcher, s: Scan, lo: i32, hi: i32, 
 // Writes the text of a block line by line, with the fields of each line.
 // A line keeps its line terminator, and the last line gets one. As in
 // ripgrep, the lines find their matches only for color and for -r.
-function push_block_text(p0: Printer, h: usize, name: string, s: Scan, lo: i32, ln: i32, col: i32, m: Marked): void {
+function push_block_text(p0: Printer, h: usize, name: string, s: Scan, lo: i32, ln: i32, col: i32, m: Marked): () {
   let p = Printer { ...p0, multiline: false };
   let start = 0;
   let n = ln;
@@ -2024,7 +2024,7 @@ function push_block_row(p: Printer, h: usize, block: Marked, row: Marked, start:
 // -o with -U: each match, or its replacement, with each of its lines on a
 // line of its own. As in ripgrep 14.1.0, the line, the column and the byte
 // offset come from the position of the match in the block as it is written.
-function push_block_only(p: Printer, re: matcher.Matcher, h: usize, name: string, s: Scan, lo: i32, hi: i32, ln: i32, found: i32[]): void {
+function push_block_only(p: Printer, re: matcher.Matcher, h: usize, name: string, s: Scan, lo: i32, hi: i32, ln: i32, found: i32[]): () {
   let m = if (p.replace == None) { Marked { text: slice_unchecked(s.text, lo, hi).to_owned(), spans: shifted(found, -lo) } } else { block_text(p, re, s, lo, hi, found) };
   let piece_printer = Printer { ...p, trim: false };
   let k = 0;
@@ -2054,7 +2054,7 @@ function push_block_only(p: Printer, re: matcher.Matcher, h: usize, name: string
 
 // --vimgrep with -U: the first line of each match, with the column of the
 // match.
-function push_block_vimgrep(p: Printer, re: matcher.Matcher, h: usize, name: string, s: Scan, lo: i32, hi: i32, ln: i32, found: i32[]): void {
+function push_block_vimgrep(p: Printer, re: matcher.Matcher, h: usize, name: string, s: Scan, lo: i32, hi: i32, ln: i32, found: i32[]): () {
   let m = Marked { text: s.text, spans: found };
   let start = lo;
   let base = 0;
@@ -2293,7 +2293,7 @@ function listed(p: Printer, found: bool): bool {
 }
 
 // The line of a file for -c, --count-matches, -l or --files-without-match.
-function push_summary(p: Printer, h: usize, name: string, c: Counted): void {
+function push_summary(p: Printer, h: usize, name: string, c: Counted): () {
   if (p.mode == flags.Without || p.mode == flags.Files) {
     push_display_path(p, h, name);
     buf_push(h, line_terminator(p));
@@ -2342,7 +2342,7 @@ function inverted_stop(p: Printer, re: matcher.Matcher, s: Scan, upto: i32): i32
 }
 
 // The message of --json that ends the output of a file.
-function push_json_end(h: usize, name: string, binary_offset: i32, out: Outcome): void {
+function push_json_end(h: usize, name: string, binary_offset: i32, out: Outcome): () {
   let st = out.stats;
   let c = jsonl.Counts {
     matches: st.matches, lines: st.lines, printed: st.printed, searched: st.searched, searches: 1,

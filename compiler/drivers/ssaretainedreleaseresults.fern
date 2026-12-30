@@ -3,7 +3,7 @@ import "../ssaprepare";
 import "../ssacreditbound" as bound;
 import "../typeinfo";
 
-function require(ok: bool, code: i32): void {
+function require(ok: bool, code: i32): () {
   if (!ok) {
     exit(code);
   }
@@ -13,14 +13,14 @@ function changed(row: ssaprepare.Emitted, f: ssa.SFunc): ssaprepare.Emitted {
   return ssaprepare.Emitted { ...row, body: ssaprepare.Body { ...row.body, formed: ssa.Formed { ...row.body.formed, f: f } } };
 }
 
-function check(rows: ssaprepare.Emitted[], arch: string, error: string): void {
+function check(rows: ssaprepare.Emitted[], arch: string, error: string): () {
   let p = bound.release_selected(rows, "__sem_release_Parent", "__sem_drop_Parent", arch);
   let raw = bound.release(rows, "__sem_release_Parent", "__sem_drop_Parent", arch, typeinfo.TypeStruct(typeinfo.TypeStruct { name: "Parent", args: [] }));
   require(p.error == error && raw.error == error, 226);
   require(p.rows.len() == (if (error == "") { 2 } else { 0 }) && raw.rows.len() == p.rows.len(), 227);
 }
 
-function results(pair: ssaprepare.Emitted[], row_index: i32, arch: string): void {
+function results(pair: ssaprepare.Emitted[], row_index: i32, arch: string): () {
   let row = pair[row_index];
   let f = row.body.formed.f;
   let hits = 0;
@@ -54,7 +54,7 @@ function results(pair: ssaprepare.Emitted[], row_index: i32, arch: string): void
   require(hits == (if (row.label_name == "__sem_drop_Parent") { 3 } else { 1 }), 229);
 }
 
-pub function run(pair: ssaprepare.Emitted[], arch: string): void {
+pub function run(pair: ssaprepare.Emitted[], arch: string): () {
   require(pair.len() == 2, 230);
   results(pair, 0, arch);
   results(pair, 1, arch);

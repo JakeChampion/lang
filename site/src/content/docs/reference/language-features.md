@@ -430,7 +430,7 @@ function main(): i32 {
     print(apply_twice((x: i32): i32 => x * 2, 5).to_string()); // 20
 
     let count: i32 = 0;
-    let bump = (): void => { count = count + 1; };
+    let bump = (): () => { count = count + 1; };
     bump();
     bump();
     print(count.to_string());                                  // 2

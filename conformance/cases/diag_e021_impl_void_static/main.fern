@@ -2,7 +2,7 @@ trait Named {
   function label(): string;
 }
 
-impl Named for void {
+impl Named for () {
   function label(): string {
     return "void";
   }

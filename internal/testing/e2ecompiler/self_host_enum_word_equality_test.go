@@ -25,7 +25,7 @@ enum Sum { Num(i32), Zero }
 struct Pair { shade: Shade, n: i32 }
 @derive(cmp.Eq)
 enum Held { HeldA, HeldB }
-impl mem.Drop for Held { function (self: Self) drop(): void { } }
+impl mem.Drop for Held { function (self: Self) drop(): () { } }
 
 function pick(i: i32): Shade { return [Red, Green, Blue, Black][i % 4]; }
 function same[T: cmp.Eq](a: T, b: T): bool { return a == b; }

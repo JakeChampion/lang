@@ -135,7 +135,7 @@ pub function inspect(input: [u8], limits: Limits): Result[samples.Index, pcm.Aud
 
 // Validate channel counts and record extents. Linear PCM retains stored order,
 // so the index does not need to retain speaker labels or coordinates.
-pub function check_layout(prefix: [u8], bytes: i32, channels: i32): Result[void, pcm.AudioError] {
+pub function check_layout(prefix: [u8], bytes: i32, channels: i32): Result[(), pcm.AudioError] {
   if (prefix.len() < 12 || bytes < 12) {
     return Err(pcm.Header);
   }

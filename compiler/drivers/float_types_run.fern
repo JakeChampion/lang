@@ -49,7 +49,7 @@ function main(): i32 {
     print(float_shape(checker.type_from_name_with_names_and_unions(name, [], [])));
   }
   for body in ["let x = 0.5;", "let x: f32 = 0.5;", "let x: f64 = 0.5;", "let x = 0.5 as f32;", "let x = a + 0.5;", "let x = 0.5 + a;", "let x = 0.5 + 1.5;", "let x = (a, 0.5);", "let x = if (a > 0.0) { let y = a; y } else { let y = a; y };", "let x = match (o) { Some(y) => y, None => 0.5 };"] {
-    let mod = parser.parse_module(lexer.tokenize("function f(a: f32, o: Option[f32]): void { " + body + " }"));
+    let mod = parser.parse_module(lexer.tokenize("function f(a: f32, o: Option[f32]): () { " + body + " }"));
     let scope = checker.module_scopes(mod)[0];
     let result = checker.check_stmt(mod.funcs[0].body[0], scope);
     print(float_shape(result.ty));

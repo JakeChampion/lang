@@ -10,7 +10,7 @@ import (
 // A boolean array holds one byte for each element, as a u8 array does.
 const bytePackedBoolProgram = `import "std/array";
 
-function show(name: string, a: bool[]): void {
+function show(name: string, a: bool[]): () {
   let s = name + " " + a.len().to_string() + ":";
   for x in a {
     s = s + if (x) { "1" } else { "0" };
@@ -26,7 +26,7 @@ struct Holder { flags: bool[], n: i32 }
 
 @noinline function ten(): i32 { return 10; }
 
-function main(): void {
+function main(): () {
   let n = ten();
   let a = __alloc_bool(n);
   show("alloc", a);

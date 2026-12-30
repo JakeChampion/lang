@@ -75,8 +75,8 @@ function main(): i32 {
     if (args().len() != 2 || args()[1] != "b-b") { return 1; }
     return 42;
 }`, nil, 42},
-	{"lent-through-two-calls-in-loop", `@noinline function keep(a: string[]): void { process.set_arguments(a); }
-@noinline function save(a: string[]): void { keep(a); }
+	{"lent-through-two-calls-in-loop", `@noinline function keep(a: string[]): () { process.set_arguments(a); }
+@noinline function save(a: string[]): () { keep(a); }
 function twice(s: string): string { return s + "-" + s; }
 @noinline function mark(own xs: string[], n: i32): string[] {
     let i: i32 = 0;
@@ -101,8 +101,8 @@ func TestSelfHostSetArgs(t *testing.T) {
 	native := buildFernCLIBin(t)
 	cases := append([]setArgsCase(nil), setArgsCases...)
 	for _, helper := range []struct{ name, prefix string }{
-		{"lent-through-call", "@noinline function save(a: string[]): void { process.set_arguments(a); }\n"},
-		{"lent-through-two-calls", "@noinline function keep(a: string[]): void { process.set_arguments(a); }\n@noinline function save(a: string[]): void { keep(a); }\n"},
+		{"lent-through-call", "@noinline function save(a: string[]): () { process.set_arguments(a); }\n"},
+		{"lent-through-two-calls", "@noinline function keep(a: string[]): () { process.set_arguments(a); }\n@noinline function save(a: string[]): () { keep(a); }\n"},
 	} {
 		source := helper.prefix + strings.Replace(setArgsCases[2].src, "process.set_arguments(mine);", "save(mine);", 1)
 		cases = append(cases, setArgsCase{name: helper.name, src: source, want: 42})

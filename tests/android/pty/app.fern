@@ -9,7 +9,7 @@ import "std/log";
 import "std/pty";
 import "std/string";
 
-pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): void {
+pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): () {
   launch.start(activity, app_main_entry());
 }
 
@@ -52,7 +52,7 @@ function timeout(s: App): i32 {
   return -1;
 }
 
-function draw(w: android.Window): void {
+function draw(w: android.Window): () {
   let f: android.Frame = w.lock();
   if (f.width == 0) {
     return;
@@ -65,7 +65,7 @@ function text(b: u8[]): string {
   return unsafe { string_from_bytes_unchecked(b) };
 }
 
-function typed(c: pty.Child, keys: string): void {
+function typed(c: pty.Child, keys: string): () {
   if let Err(e) = c.input.write(keys) {
     log.warn("ptytest: write error");
   }

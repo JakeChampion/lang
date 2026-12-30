@@ -5,13 +5,13 @@ import "../ssa_lift";
 import "../ssacreditincoming" as incoming;
 import "./ssacreditsparse" as sparse_ids;
 
-function require(ok: bool, id: i32): void {
+function require(ok: bool, id: i32): () {
   if (!ok) {
     exit(id);
   }
 }
 
-function expect(f: ssa.SFunc, producers: ssa.SFunc[], consumers: ssa.SFunc[], why: string): void {
+function expect(f: ssa.SFunc, producers: ssa.SFunc[], consumers: ssa.SFunc[], why: string): () {
   let p = incoming.before_calls(f, producers, consumers, "Parent");
   let ok = why == "";
   if (p.proof.ok != ok || p.proof.function_name != f.name || !ok && (p.sites.len() != 0 || p.proof.message != why)) {
@@ -140,7 +140,7 @@ function renamed(f: ssa.SFunc): ssa.SFunc {
   return ssa.SFunc { ...f, blocks: blocks, name: "renamed_handoff" };
 }
 
-function controls(f: ssa.SFunc, p: ssa.SFunc, c: ssa.SFunc): void {
+function controls(f: ssa.SFunc, p: ssa.SFunc, c: ssa.SFunc): () {
   expect(f, [p], [c], "");
   let reasons = ["invalid incoming producer credit transfer", "invalid incoming producer credit transfer", "caller origin producer binding", "owned matching-capacity consumer argument required", "independent incoming child argument required", "owned matching-capacity consumer argument required", "unsupported caller origin effect", "unsupported caller origin effect", "incoming consumer call missing", "unavailable caller origin phi", "owned matching-capacity consumer argument required", "owned matching-capacity consumer argument required", "unavailable caller origin operand", "exact incoming Boolean required", "invalid caller origin parameter", "", "invalid caller origin definition"];
   let mode = 0;
@@ -178,7 +178,7 @@ function controls(f: ssa.SFunc, p: ssa.SFunc, c: ssa.SFunc): void {
 
 function source(): string {
   return "struct Leaf { n: i32, a: i32, b: i32, c: i32, d: i32 }\nstruct Parent { left: Leaf, right: Leaf }\nstruct Other { first: Leaf, second: Leaf }\n"
-    + "function require(ok: bool, code: i32): void { if (!ok) { exit(code); } }\n"
+    + "function require(ok: bool, code: i32): () { if (!ok) { exit(code); } }\n"
     + "@noinline\nfunction parent(left: Leaf, right: Leaf): Parent { return Parent { left: left, right: right }; }\n"
     + "@noinline\nfunction replace(own p: Parent, child: Leaf): Other { let n = p.left.n + p.right.n; require(n > 0, 1); return Other { first: child, second: child }; }\n"
     + "@noinline\nfunction handoff(flag: bool, left: Leaf, right: Leaf, incoming: Leaf): Other { let p = if (flag) { parent(left, right) } else { parent(right, left) }; return replace(p, incoming); }\n"
@@ -186,7 +186,7 @@ function source(): string {
     + "function main(): i32 { let c = Leaf { n: 7, a: 0, b: 0, c: 0, d: 0 }; let p = handoff(true,c,c,c); return boxed_result(p); }\n";
 }
 
-function target_checks(target: string): void {
+function target_checks(target: string): () {
   let sub = semlower.driven(boxed.parsed(source(), ["parent", "replace", "handoff"]), target).sub;
   let producers: ssa.SFunc[] = [];
   let consumers: ssa.SFunc[] = [];

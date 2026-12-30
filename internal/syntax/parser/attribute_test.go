@@ -15,9 +15,9 @@ func TestAttributePlacement(t *testing.T) {
 		inlineMsg    = "@inline / @noinline only applies to a function declaration"
 	)
 	for _, tc := range []struct{ src, pos, msg string }{
-		{"@value\nfunction f(): void {}", "2:1", "@value only applies to a `struct` declaration"},
+		{"@value\nfunction f(): () {}", "2:1", "@value only applies to a `struct` declaration"},
 		{"@value\nenum E { Empty }", "2:1", "@value only applies to a `struct` declaration"},
-		{"@secret\nfunction f(): void {}", "2:1", "@secret only applies to a `struct` declaration"},
+		{"@secret\nfunction f(): () {}", "2:1", "@secret only applies to a `struct` declaration"},
 		{"@secret\nenum E { Empty }", "2:1", "@secret only applies to a `struct` declaration"},
 		{"@derive(Eq)\nconst X: i32 = 1;", "2:1", "@derive " + structOrEnum},
 		{"@must_consume\nconst X: i32 = 1;", "2:1", "@must_consume " + structOrEnum},
@@ -30,21 +30,21 @@ func TestAttributePlacement(t *testing.T) {
 		{"@provide(\"log\")\nstruct S { a: i32 }", "2:1", "@provide only applies to a function declaration"},
 		{"@norc\nstruct S { a: i32 }", "2:1", "@norc only applies to a function declaration"},
 		{"@derive(Eq)\npub use \"./helper\".{ answer };", "2:5", "@derive " + structOrEnum},
-		{"@try\nstruct S { a: i32 }\nfunction main(): void {}", "2:1", enumOnly},
-		{"@try\npub function f(): void {}", "2:5", enumOnly},
+		{"@try\nstruct S { a: i32 }\nfunction main(): () {}", "2:1", enumOnly},
+		{"@try\npub function f(): () {}", "2:5", enumOnly},
 		{"@inline\nstruct S { a: i32 }", "2:1", inlineMsg},
 		{"@value\n@try\nstruct S { a: i32 }", "3:1", enumOnly},
 		{"@secret\n@secret\nstruct S { a: i32 }", "2:1", "@secret appears twice on one declaration"},
 		{"@derive(Eq)\n@derive(Hash)\nstruct S { a: i32 }", "2:1", "@derive appears twice on one declaration"},
 		{"@value\n@must_consume\nstruct S { a: i32 }", "2:1", "@value and @must_consume cannot apply to one declaration"},
-		{"@inline\n@noinline\nfunction f(): void {}", "2:1", "@inline and @noinline cannot apply to one declaration"},
-		{"@import(\"a:b/c\", \"f\")\n@export(\"a:b/c\", \"g\")\nfunction f(): void;", "2:1", "@import and @export cannot apply to one declaration"},
-		{"@norc\n@early\nfunction f(): void {}", "2:1", "@norc and @early cannot apply to one declaration"},
+		{"@inline\n@noinline\nfunction f(): () {}", "2:1", "@inline and @noinline cannot apply to one declaration"},
+		{"@import(\"a:b/c\", \"f\")\n@export(\"a:b/c\", \"g\")\nfunction f(): ();", "2:1", "@import and @export cannot apply to one declaration"},
+		{"@norc\n@early\nfunction f(): () {}", "2:1", "@norc and @early cannot apply to one declaration"},
 		{"@derive(cmp.Eq)\n@must_consume\nstruct S { a: i32 }", "2:1", "@must_consume and @derive(cmp.Eq) cannot apply to one declaration, because the derived method reads a value that it does not consume"},
 		{"@must_consume\n@derive(cmp.Default, cmp.Display)\nenum E { A }", "2:1", "@must_consume and @derive(cmp.Display) cannot apply to one declaration, because the derived method reads a value that it does not consume"},
 		{"@derive(Eq)", "2:1", "@derive " + structOrEnum},
 		{"pub @derive(Eq) struct S { a: i32 }", "1:1", "`pub` must be followed by `function`, `struct`, `enum`, `type`, `trait`, `const`, `opaque`, `fip`, `fbip`, or `async`"},
-		{"pub(foo) function f(): void {}", "1:1", "`pub(...)` only supports `pub(package)`"},
+		{"pub(foo) function f(): () {}", "1:1", "`pub(...)` only supports `pub(package)`"},
 		{"@frob\nstruct S { a: i32 }", "1:1", "unknown attribute @frob (only @derive, @import, @export, @jni, @callback, @provide, @norc, @interrupt, @early, @secondary, @must_consume, @value, @secret, @try, @inline, and @noinline are supported)"},
 	} {
 		_, err := Parse(tc.src + "\n")
@@ -76,11 +76,11 @@ pub enum D { X, Y }
 @import("a:b/c", "r")
 resource R;
 @import("a:b/c", "f")
-function f(): void;
+function f(): ();
 @export("a:b/c", "g")
-function g(): void {}
+function g(): () {}
 @provide("log")
-function uart(data: usize, len: i32): void {}
+function uart(data: usize, len: i32): () {}
 @norc
 function tick(n: i32): i32 { return n; }
 `)
@@ -133,10 +133,10 @@ struct B { x: i32 }
 enum C { Good(i32), Bad(string) }
 @noinline
 @export("a:b/c", "g")
-function g(): void {}
+function g(): () {}
 @provide("log")
 @norc
-function uart(data: usize, len: i32): void {}
+function uart(data: usize, len: i32): () {}
 `)
 	if err != nil {
 		t.Fatal(err)

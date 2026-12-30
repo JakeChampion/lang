@@ -65,7 +65,7 @@ function phone(): Phone {
   return Phone { sent: cell_new(none), kept: cell_new(no_points), calls: cell_new(no_calls), commands: cell_new(no_commands) };
 }
 
-function (p: Phone) did(call: string): void {
+function (p: Phone) did(call: string): () {
   p.calls.set(p.calls.get().append(call));
 }
 
@@ -75,7 +75,7 @@ function tags_device(p: Phone): tag.Device {
       p.did("listen");
       return true;
     },
-    stop: (): void => p.did("stop"),
+    stop: (): () => p.did("stop"),
     link: (held: jni.Global, t: tag.Tech): Option[tag.Link] => {
       p.did("link");
       return Some(link_to(t));
@@ -97,8 +97,8 @@ function tags_device(p: Phone): tag.Device {
       p.did("lock");
       return true;
     },
-    close: (l: tag.Link): void => p.did("close"),
-    release: (held: jni.Global): void => p.did("release"),
+    close: (l: tag.Link): () => p.did("close"),
+    release: (held: jni.Global): () => p.did("release"),
   };
 }
 
@@ -108,7 +108,7 @@ function device(p: Phone): wallet.Device {
       p.sent.set(p.sent.get().append(wallet.Answer { to: to, bytes: bytes }));
       return true;
     },
-    keep: (n: i32): void => { p.kept.set(p.kept.get().append(n)); },
+    keep: (n: i32): () => { p.kept.set(p.kept.get().append(n)); },
     tags: tags_device(p),
     random: (n: i32): u8[] => {
       let out: u8[] = [];
@@ -399,7 +399,7 @@ function test_talkback_reads_the_write_tab(): test.TestOutcome {
 }
 
 // Writes the screen as a PNG file when NFC_UI_PNG names a directory.
-function saved(s: sim.Sim[wallet.Model, wallet.Msg], name: string): void {
+function saved(s: sim.Sim[wallet.Model, wallet.Msg], name: string): () {
   if let Some(out) = env("NFC_UI_PNG") {
     let fr = sim.picture(s);
     let ok = testkit.save_png(fr, out + "/" + name + ".png");

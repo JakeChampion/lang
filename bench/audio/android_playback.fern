@@ -8,15 +8,15 @@ import "std/bench";
 import "std/clock";
 
 @import("libmediandk.so", "audio_mock_mode")
-function mode(value: i32): void;
+function mode(value: i32): ();
 
 @import("libmediandk.so", "audio_mock_block")
-function block(first: i32, frames: i32): void;
+function block(first: i32, frames: i32): ();
 
 @import("libaaudio.so", "mock_write_plan")
-function plan(direct: i32, offset: i32, result: i32): void;
+function plan(direct: i32, offset: i32, result: i32): ();
 
-function measure(stream: audio.Music, decoder: codec.Decoder, buffer: video.OutputBuffer, samples: [i32], direct: bool, rounds: i32): void {
+function measure(stream: audio.Music, decoder: codec.Decoder, buffer: video.OutputBuffer, samples: [i32], direct: bool, rounds: i32): () {
   let format = codec.Format { sample_rate: 48000, channels: 2, encoding: codec.PCM_I16, channel_mask: 12 };
   plan(if (direct) { 1 } else { 0 }, 0, -1);
   let allocations = bench.alloc_count();

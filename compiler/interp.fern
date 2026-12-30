@@ -896,7 +896,7 @@ function arr_reserve(a: VArr): i64[] {
   return if (st.len() > 0) { st } else { a.spare };
 }
 
-function arr_store_set(a: VArr, n: i32, slots: i64[]): void {
+function arr_store_set(a: VArr, n: i32, slots: i64[]): () {
   let st: i64[] = [n as i64];
   for x in slots {
     st = st.append(x);
@@ -905,7 +905,7 @@ function arr_store_set(a: VArr, n: i32, slots: i64[]): void {
 }
 
 // Writes xs over the array's first elements, for every holder of it.
-function arr_fill(v: Value, xs: i64[]): void {
+function arr_fill(v: Value, xs: i64[]): () {
   if let VArr(a) = v {
     let slots = arr_slots(a);
     let i = 0;
@@ -2473,7 +2473,7 @@ function cell_kind_numeric(kind: string): bool {
   return util.has_str(["i32", "u32", "u8", "i64", "u64", "usize", "f64", "f32"], kind);
 }
 
-function cell_hex_text(h: usize, bits: i64): void {
+function cell_hex_text(h: usize, bits: i64): () {
   let digits = "0123456789abcdef";
   let shift = 60;
   while (shift >= 0) {
@@ -2483,12 +2483,12 @@ function cell_hex_text(h: usize, bits: i64): void {
   }
 }
 
-function cell_bits_text(h: usize, tag: i32, bits: i64): void {
+function cell_bits_text(h: usize, tag: i32, bits: i64): () {
   buf_push_byte(h, tag);
   cell_hex_text(h, bits);
 }
 
-function cell_name_text(h: usize, s: string): void {
+function cell_name_text(h: usize, s: string): () {
   cell_hex_text(h, s.len() as i64);
   buf_push(h, s);
 }
@@ -2985,7 +2985,7 @@ function call_xattr(heap: interpheap.Heap, name: string, args: Value[]): Value {
       }
     }
   }
-  let result: Result[void, IoError] = Err(Unsupported);
+  let result: Result[(), IoError] = Err(Unsupported);
   if (name == "setxattr_bytes" || name == "lsetxattr_bytes") {
     if let VArr(a) = args[2] {
       let bytes = __alloc_u8(arr_len(a));
@@ -3158,7 +3158,7 @@ function io_err_value(e: IoError): Value {
   return v_variant("Err", [io_error_value(e)]);
 }
 
-function void_result_value(r: Result[void, IoError]): Value {
+function void_result_value(r: Result[(), IoError]): Value {
   match (r) {
     Ok(_) => {
       return ok_value(v_tuple([]));
@@ -3445,7 +3445,7 @@ function enosys_error(path: string): Value {
 
 // A worker that exits has no result, which stops the program as the join of
 // a worker process does.
-function worker_exit(heap: interpheap.Heap, name: string, args: Value[]): void {
+function worker_exit(heap: interpheap.Heap, name: string, args: Value[]): () {
   if (name == "exit" && heap.workers.get() > 0i64) {
     eprint("worker: the worker exited with status " + util.i32_to_string(arg_i32(args, 0)) + " and no result");
     exit(134);
@@ -4650,7 +4650,7 @@ function net_count(r: Result[i32, net.NetError]): i32 {
   }
 }
 
-function net_status(r: Result[void, net.NetError]): Value {
+function net_status(r: Result[(), net.NetError]): Value {
   match (r) {
     Ok(_) => {
       return v_int(0);
@@ -10926,7 +10926,7 @@ function decode_base32_group(h: usize, a: VArr, r: VArr, at: i32): bool {
   return true;
 }
 
-function push_based_group(h: usize, a: VArr, t: VArr, at: i32, group: i32, bits: i32): void {
+function push_based_group(h: usize, a: VArr, t: VArr, at: i32, group: i32, bits: i32): () {
   let v = 0 as i64;
   for k in 0..group {
     v = v << 8 | (vint_bits(arr_at(a, at + k)) & 255) as i64;
@@ -10989,7 +10989,7 @@ function call_buf_push_table(name: string, h: usize, args: Value[]): Value {
   }
 }
 
-function push_table_byte(name: string, h: usize, c: i32, table: Value[]): void {
+function push_table_byte(name: string, h: usize, c: i32, table: Value[]): () {
   if (name == "buf_push_expanded" || name == "buf_push_bytes_expanded") {
     if (c * 8 + 8 > table.len()) {
       buf_push_byte(h, c);
@@ -13539,7 +13539,7 @@ function session_env(env: Env): Env {
 }
 
 function returns_void(env: Env, x: ast.Expr): bool {
-  if (env.static_type_of(x) == "void") {
+  if (env.static_type_of(x) == "()") {
     return true;
   }
   match (x) {

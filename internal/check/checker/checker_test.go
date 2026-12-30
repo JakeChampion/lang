@@ -37,17 +37,17 @@ func TestUnknownFieldValueGivesNoE040(t *testing.T) {
 
 func TestPrintOfOpenLocalGivesNoE038(t *testing.T) {
 	const mk = "function mk[U](xs: i32[], ys: U[]): U { return ys[0]; }\n"
-	err := checkSource(t, mk+"function main(): void { let r = mk([1], []); print(r); }")
+	err := checkSource(t, mk+"function main(): () { let r = mk([1], []); print(r); }")
 	if err == nil || !strings.Contains(err.Error(), "could not infer type parameter U for mk") {
 		t.Fatalf("want an E040, got %v", err)
 	}
 	if strings.Contains(err.Error(), "does not implement") {
 		t.Errorf("the print has an E038 for a local that has its own E040: %v", err)
 	}
-	if err := checkSource(t, mk+"function main(): void { let z = mk([1], []); print(z); let n: i32 = z; }"); err != nil {
+	if err := checkSource(t, mk+"function main(): () { let z = mk([1], []); print(z); let n: i32 = z; }"); err != nil {
 		t.Errorf("a later use gives the local the type i32, got %v", err)
 	}
-	err = checkSource(t, "struct P { a: i32 }\n"+mk+"function main(): void { let p = mk([1], []); print(p); let q: P = p; }")
+	err = checkSource(t, "struct P { a: i32 }\n"+mk+"function main(): () { let p = mk([1], []); print(p); let q: P = p; }")
 	if err == nil || !strings.Contains(err.Error(), "P does not implement `Display`") {
 		t.Errorf("want the E038 of the type that a later use gives, got %v", err)
 	}
@@ -72,7 +72,7 @@ func TestUseOfOpenLocalGivesOnlyTheE040(t *testing.T) {
 		"let b = a.len();",
 	}
 	for _, use := range uses {
-		err := checkSource(t, decls+"function main(): void { let a = mk([1], []); "+use+" }")
+		err := checkSource(t, decls+"function main(): () { let a = mk([1], []); "+use+" }")
 		if err == nil || !strings.Contains(err.Error(), "could not infer type parameter U for mk") {
 			t.Errorf("%s: want the E040 of the call, got %v", use, err)
 			continue
@@ -82,7 +82,7 @@ func TestUseOfOpenLocalGivesOnlyTheE040(t *testing.T) {
 		}
 	}
 	for _, use := range []string{"let n: i32 = r;", "let n = take(r);", "let n = -r;"} {
-		err := checkSource(t, decls+"function main(): void { let r = arr(1); "+use+" }")
+		err := checkSource(t, decls+"function main(): () { let r = arr(1); "+use+" }")
 		if err == nil || !strings.Contains(err.Error(), "could not infer type parameter U for arr") {
 			t.Errorf("%s: want the E040 of the call, got %v", use, err)
 			continue
@@ -91,14 +91,14 @@ func TestUseOfOpenLocalGivesOnlyTheE040(t *testing.T) {
 			t.Errorf("%s: want one diagnostic, got %d: %v", use, n, err)
 		}
 	}
-	if err := checkSource(t, decls+"function main(): void { let a = mk([1], []); let b = -a; let n: i32 = a; }"); err != nil {
+	if err := checkSource(t, decls+"function main(): () { let a = mk([1], []); let b = -a; let n: i32 = a; }"); err != nil {
 		t.Errorf("a later use gives the local the type i32, got %v", err)
 	}
-	err := checkSource(t, decls+"function main(): void { let a = mk([1], []); let b = !a; let n: i32 = a; }")
+	err := checkSource(t, decls+"function main(): () { let a = mk([1], []); let b = !a; let n: i32 = a; }")
 	if err == nil || !strings.Contains(err.Error(), `operator "!" requires bool, got i32`) {
 		t.Errorf("want the E009 of the type that a later use gives, got %v", err)
 	}
-	err = checkSource(t, decls+"function main(): void { let x = Ok(1); let b = -x; }")
+	err = checkSource(t, decls+"function main(): () { let x = Ok(1); let b = -x; }")
 	if err == nil || !strings.Contains(err.Error(), "Result[i32, _]") {
 		t.Errorf("want the E009 of a constructor that no call left open, got %v", err)
 	}
@@ -113,7 +113,7 @@ func TestParameterTypeSettlesAnOpenCallArgument(t *testing.T) {
 		"print(tu8(id(250)));",
 		"print(sum(id(arr(2))));",
 	} {
-		if err := checkSource(t, decls+"function main(): void { "+body+" }"); err != nil {
+		if err := checkSource(t, decls+"function main(): () { "+body+" }"); err != nil {
 			t.Errorf("%s: want no diagnostic, got %v", body, err)
 		}
 	}
@@ -122,7 +122,7 @@ func TestParameterTypeSettlesAnOpenCallArgument(t *testing.T) {
 		{"print(tu8(id(300)));", "literal 300 does not fit in u8"},
 		{"let w: i64 = 4; print(tu8(id(w)));", "expected u8, got i64"},
 	} {
-		err := checkSource(t, decls+"function main(): void { "+c.body+" }")
+		err := checkSource(t, decls+"function main(): () { "+c.body+" }")
 		if err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: want %q, got %v", c.body, c.want, err)
 		}
@@ -132,7 +132,7 @@ func TestParameterTypeSettlesAnOpenCallArgument(t *testing.T) {
 func TestRecheckKeepsE040OfOpenCall(t *testing.T) {
 	err := checkSource(t, `import "core/map";
 function mk[U](xs: i32[], ys: U[]): U { return ys[0]; }
-function main(): void {
+function main(): () {
   let r = mk([1], []);
   let m = Map { };
   let n = m.len();
@@ -1561,8 +1561,8 @@ func TestNoneArgumentGivesNoTypeParameterItsType(t *testing.T) {
 // A typed parameter gives a generic call of `None` its type, as a typed `let`
 // does. Then `None` does not fit a parameter that is not an Option (#20494).
 func TestNoneCallTakesTheTypeOfItsParameter(t *testing.T) {
-	decls := "function id[T](x: T): T { return x; } function show(x: string): void { print(x); } " +
-		"function takes(o: Option[i64]): bool { return true; } function pick(x: string, y: Option[u8]): void { print(x); } "
+	decls := "function id[T](x: T): T { return x; } function show(x: string): () { print(x); } " +
+		"function takes(o: Option[i64]): bool { return true; } function pick(x: string, y: Option[u8]): () { print(x); } "
 	for _, src := range []string{
 		`print(takes(id(None)));`,
 		`pick("a", id(None));`,
@@ -2353,9 +2353,9 @@ func TestTypeErrors(t *testing.T) {
 		{`function f(): i32 { return true; }`, "return value: expected"},
 		{`function f(): i32 { return 1 + true; }`, "requires an integer type"},
 		{`function f(): bool { return 1; }`, "return value: expected"},
-		{`function f(): void { x; }`, "cannot find"},
+		{`function f(): () { x; }`, "cannot find"},
 		{`function f(n: i32): i32 { if (n) { return 0; } return 1; }`, "if condition must be bool"},
-		{`function f(): void { let x: i32 = true; }`, "got bool"},
+		{`function f(): () { let x: i32 = true; }`, "got bool"},
 	}
 	for _, c := range cases {
 		err := checkSource(t, c.src)
@@ -2885,10 +2885,10 @@ func TestRawBuiltinFunctionNameIsReserved(t *testing.T) {
 }
 
 func TestBuiltinPutchar(t *testing.T) {
-	if err := checkSource(t, `function f(): void { putchar(65); }`); err != nil {
+	if err := checkSource(t, `function f(): () { putchar(65); }`); err != nil {
 		t.Errorf("putchar(65) should type-check: %v", err)
 	}
-	if err := checkSource(t, `function f(): void { putchar(true); }`); err == nil {
+	if err := checkSource(t, `function f(): () { putchar(true); }`); err == nil {
 		t.Errorf("putchar(true) should fail")
 	}
 }
@@ -3485,8 +3485,8 @@ func TestExitCallDiverges(t *testing.T) {
 			return v;
 		}`},
 		{"todo", `function f(): i32 { todo("later"); }`},
-		{"exit-moves-nothing-past-it", `function take(own s: string): void { print(s); }
-		function f(b: bool, own s: string): void {
+		{"exit-moves-nothing-past-it", `function take(own s: string): () { print(s); }
+		function f(b: bool, own s: string): () {
 			if (b) { take(s); exit(1); }
 			print(s);
 		}`},
@@ -3501,13 +3501,13 @@ func TestExitCallDiverges(t *testing.T) {
 
 func TestShadowedOrNonExitCallDoesNotDiverge(t *testing.T) {
 	for _, c := range []struct{ name, src, code string }{
-		{"param-named-exit", `function f(exit: (i32) => void): i32 { exit(4); }`, "E052"},
+		{"param-named-exit", `function f(exit: (i32) => ()): i32 { exit(4); }`, "E052"},
 		{"local-named-exit", `function f(): i32 {
-			let exit: (i32) => void = (n: i32): void => { print("local"); };
+			let exit: (i32) => () = (n: i32): () => { print("local"); };
 			exit(4);
 		}`, "E052"},
 		{"let-else-local-exit", `enum Opt { Has(i32), Nil }
-		function f(o: Opt, exit: (i32) => void): i32 {
+		function f(o: Opt, exit: (i32) => ()): i32 {
 			let Has(v) = o else { exit(1); };
 			return v;
 		}`, "E022"},
@@ -3525,7 +3525,7 @@ func TestShadowedOrNonExitCallDoesNotDiverge(t *testing.T) {
 
 func TestAssertAndTodoIgnoreShadowingNames(t *testing.T) {
 	for _, c := range []struct{ name, src string }{
-		{"todo-param-closure", `function f(exit: (i32) => void): i32 { todo("later"); }`},
+		{"todo-param-closure", `function f(exit: (i32) => ()): i32 { todo("later"); }`},
 		{"todo-let-values", `function f(): string {
 			let exit: i32 = 1;
 			let eprint: string = "x";
@@ -3539,7 +3539,7 @@ func TestAssertAndTodoIgnoreShadowingNames(t *testing.T) {
 			let g: () => i32 = (): i32 => { todo; };
 			return g() + exit;
 		}`},
-		{"todo-after-owned-move", `function take(own s: string): void { print(s); }
+		{"todo-after-owned-move", `function take(own s: string): () { print(s); }
 		function f(own exit: string): i32 {
 			take(exit);
 			todo;
@@ -3906,7 +3906,7 @@ func TestMissingReturnAcceptsDivergentForms(t *testing.T) {
 		`function sw(n: i32): i32 {
 			match (n) { 0 => { return 0; }, _ => { return 1; } }
 		}`,
-		`function v(n: i32): void { let x = n + 1; }`,
+		`function v(n: i32): () { let x = n + 1; }`,
 		`function id(n: i32): i32 { return n; }`,
 	} {
 		if err := checkSource(t, src); err != nil {
@@ -5199,13 +5199,13 @@ function serve__exit_code(r: Result[i32, serve__ListenError]): i32 { return 0; }
 function serve__config(): serve__Config { return serve__Config { backlog: 128 }; }
 function serve____init_platform(): platform__Host { return platform__host(); }
 function serve__supervise(port: i32, opts: serve__Config, handler: (HttpRequest, platform__Host) => HttpResponse): Result[i32, serve__ListenError] { return Ok(0); }
-function serve__supervise_shutdown(port: i32, opts: serve__Config, handler: (HttpRequest, platform__Host) => HttpResponse, shutdown: (string) => void): Result[i32, serve__ListenError] { return Ok(0); }
+function serve__supervise_shutdown(port: i32, opts: serve__Config, handler: (HttpRequest, platform__Host) => HttpResponse, shutdown: (string) => ()): Result[i32, serve__ListenError] { return Ok(0); }
 function serve__supervise_with[S](port: i32, opts: serve__Config, init: S, handler: (S, HttpRequest, platform__Host) => (S, HttpResponse)): Result[i32, serve__ListenError] { return Ok(0); }
-function serve__supervise_with_shutdown[S](port: i32, opts: serve__Config, init: S, handler: (S, HttpRequest, platform__Host) => (S, HttpResponse), shutdown: (string, S) => void): Result[i32, serve__ListenError] { return Ok(0); }
+function serve__supervise_with_shutdown[S](port: i32, opts: serve__Config, init: S, handler: (S, HttpRequest, platform__Host) => (S, HttpResponse), shutdown: (string, S) => ()): Result[i32, serve__ListenError] { return Ok(0); }
 function serve__run(port: i32, opts: serve__Config, handler: (HttpRequest, platform__Host) => HttpResponse): Result[i32, serve__ListenError] { return Ok(0); }
-function serve__run_shutdown(port: i32, opts: serve__Config, handler: (HttpRequest, platform__Host) => HttpResponse, shutdown: (string) => void): Result[i32, serve__ListenError] { return Ok(0); }
+function serve__run_shutdown(port: i32, opts: serve__Config, handler: (HttpRequest, platform__Host) => HttpResponse, shutdown: (string) => ()): Result[i32, serve__ListenError] { return Ok(0); }
 function serve__run_with[S](port: i32, opts: serve__Config, init: S, handler: (S, HttpRequest, platform__Host) => (S, HttpResponse)): Result[i32, serve__ListenError] { return Ok(0); }
-function serve__run_with_shutdown[S](port: i32, opts: serve__Config, init: S, handler: (S, HttpRequest, platform__Host) => (S, HttpResponse), shutdown: (string, S) => void): Result[i32, serve__ListenError] { return Ok(0); }
+function serve__run_with_shutdown[S](port: i32, opts: serve__Config, init: S, handler: (S, HttpRequest, platform__Host) => (S, HttpResponse), shutdown: (string, S) => ()): Result[i32, serve__ListenError] { return Ok(0); }
 function serve____port_from_env(name: string, def: i32): i32 { return def; }
 `
 
@@ -5236,11 +5236,11 @@ func TestSynthesisedHandleMainFollowsTargetProcesses(t *testing.T) {
 		{"stateless on wasi", serveStubDecls + `function handle(req: HttpRequest, plat: platform__Host): HttpResponse { return ` + response + `; }`, "wasm32-wasi", "serve__run"},
 		{"stateful hook on wasi", serveStubDecls + `function init(): i32 { return 7; }
 function handle(n: i32, req: HttpRequest, plat: platform__Host): (i32, HttpResponse) { return (n, ` + response + `); }
-function shutdown(reason: string, n: i32): void { print(reason); }`, "wasm32-wasi", "serve__run_with_shutdown"},
+function shutdown(reason: string, n: i32): () { print(reason); }`, "wasm32-wasi", "serve__run_with_shutdown"},
 		{"stateful on linux", serveStubDecls + `function init(): i32 { return 7; }
 function handle(n: i32, req: HttpRequest, plat: platform__Host): (i32, HttpResponse) { return (n, ` + response + `); }`, "x86-64-linux", "serve__supervise_with"},
 		{"stateless hook on darwin", serveStubDecls + `function handle(req: HttpRequest, plat: platform__Host): HttpResponse { return ` + response + `; }
-function shutdown(reason: string): void { print(reason); }`, "arm64-darwin", "serve__supervise_shutdown"},
+function shutdown(reason: string): () { print(reason); }`, "arm64-darwin", "serve__supervise_shutdown"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -5301,7 +5301,7 @@ func TestConfigGetFollowsTheTargetsEnvironment(t *testing.T) {
 }
 
 func TestSynthesisedHandleMainRunsInitFirst(t *testing.T) {
-	prog, err := parser.Parse(serveStubDecls + `function init(): void { print("starting"); }
+	prog, err := parser.Parse(serveStubDecls + `function init(): () { print("starting"); }
 function handle(req: HttpRequest, plat: platform__Host): HttpResponse {
     return HttpResponse { status: 200, body: BodyText("ok"), headers: HeaderMap { names: [], values: [] }, trailers: HeaderMap { names: [], values: [] }, background: None };
 }`)
@@ -5410,7 +5410,7 @@ func TestSynthesisedHandleMainTakesInitOptions(t *testing.T) {
 	t.Run("options beside the state", func(t *testing.T) {
 		prog, err := parser.Parse(serveStubDecls + `function init(plat: platform__Host): (serve__Config, i32) { return (serve__config(), 7); }
 function handle(hits: i32, req: HttpRequest, plat: platform__Host): (i32, HttpResponse) { return (hits + 1, ` + response + `); }
-function shutdown(reason: string, hits: i32): void { print(reason); }`)
+function shutdown(reason: string, hits: i32): () { print(reason); }`)
 		if err != nil {
 			t.Fatalf("parse: %v", err)
 		}
@@ -5530,15 +5530,15 @@ func TestSynthesisedHandleMainWiresShutdown(t *testing.T) {
 	const response = `HttpResponse { status: 200, body: BodyText("ok"), headers: HeaderMap { names: [], values: [] }, trailers: HeaderMap { names: [], values: [] }, background: None }`
 	cases := []struct{ name, src, entry, message string }{
 		{"stateless", decls + `function handle(req: HttpRequest, plat: platform__Host): HttpResponse { return ` + response + `; }
-function shutdown(reason: string): void { print(reason); }`, "serve__supervise_shutdown", ""},
+function shutdown(reason: string): () { print(reason); }`, "serve__supervise_shutdown", ""},
 		{"stateful", decls + `function init(): i32 { return 7; }
 function handle(n: i32, req: HttpRequest, plat: platform__Host): (i32, HttpResponse) { return (n, ` + response + `); }
-function shutdown(reason: string, n: i32): void { print(reason); }`, "serve__supervise_with_shutdown", ""},
+function shutdown(reason: string, n: i32): () { print(reason); }`, "serve__supervise_with_shutdown", ""},
 		{"state hook without init", decls + `function handle(req: HttpRequest, plat: platform__Host): HttpResponse { return ` + response + `; }
-function shutdown(reason: string, n: i32): void { print(reason); }`, "", "`shutdown` takes a state parameter, but no `init` produces the state to hand it"},
+function shutdown(reason: string, n: i32): () { print(reason); }`, "", "`shutdown` takes a state parameter, but no `init` produces the state to hand it"},
 		{"stateless hook drops the state", decls + `function init(): i32 { return 7; }
 function handle(n: i32, req: HttpRequest, plat: platform__Host): (i32, HttpResponse) { return (n, ` + response + `); }
-function shutdown(reason: string): void { print(reason); }`, "", "`shutdown` takes no state parameter, but the handler threads a state it would drop"},
+function shutdown(reason: string): () { print(reason); }`, "", "`shutdown` takes no state parameter, but the handler threads a state it would drop"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -5662,7 +5662,7 @@ func TestHandlerInitStateMismatchIsRejected(t *testing.T) {
 		"handler takes state nobody produces": decls + `function handle(hits: i32, req: HttpRequest, plat: platform__Host): (i32, HttpResponse) {
     return (hits + 1, HttpResponse { status: 200, body: BodyText("ok"), headers: HeaderMap { names: [], values: [] }, trailers: HeaderMap { names: [], values: [] }, background: None });
 }`,
-		"void init produces no state": decls + `function init(): void { print("starting"); }
+		"void init produces no state": decls + `function init(): () { print("starting"); }
 function handle(hits: i32, req: HttpRequest, plat: platform__Host): (i32, HttpResponse) {
     return (hits + 1, HttpResponse { status: 200, body: BodyText("ok"), headers: HeaderMap { names: [], values: [] }, trailers: HeaderMap { names: [], values: [] }, background: None });
 }`,
@@ -5768,7 +5768,7 @@ func funcNamesOf(prog *ast.Program) []string {
 }
 
 func TestUserDefinedMainSkipsSynthEvenWithInit(t *testing.T) {
-	prog, err := parser.Parse(hostStubDecls + `function init(): void { print("starting"); }
+	prog, err := parser.Parse(hostStubDecls + `function init(): () { print("starting"); }
 function handle(req: HttpRequest, plat: platform__Host): HttpResponse {
     return HttpResponse { status: 200, body: BodyText("ok"), headers: HeaderMap { names: [], values: [] }, trailers: HeaderMap { names: [], values: [] }, background: None };
 }
@@ -6518,14 +6518,14 @@ impl D for P {
 }
 function main(): i32 { return 0; }`, "not a member of trait"},
 		{`struct P { x: i32 }
-impl Missing for P { function (self: Self) f(): void {} }
+impl Missing for P { function (self: Self) f(): () {} }
 function main(): i32 { return 0; }`, "unknown trait"},
-		{`trait D { function (self: Self) f(): void; }
+		{`trait D { function (self: Self) f(): (); }
 struct P { x: i32 }
-impl D for P { function (self: Self) f(): void {} }
-impl D for P { function (self: Self) f(): void {} }
+impl D for P { function (self: Self) f(): () {} }
+impl D for P { function (self: Self) f(): () {} }
 function main(): i32 { return 0; }`, "duplicate impl"},
-		{`trait D { function (self: Self) f(): void; function (self: Self) f(): void; }
+		{`trait D { function (self: Self) f(): (); function (self: Self) f(): (); }
 function main(): i32 { return 0; }`, "trait method \"f\" redeclared"},
 	}
 	for _, c := range cases {
@@ -7873,7 +7873,7 @@ function main(): i32 { make(Wide { v: 6.5 }); return 0; }`, "E040"},
 
 func TestCheckPrintDisplayGeneric(t *testing.T) {
 	src := `trait Display { function (self: Self) to_string(): string; }
-function show[T: Display](v: T): void { print(v); }
+function show[T: Display](v: T): () { print(v); }
 struct Point { x: i32 }
 impl Display for Point { function (self: Self) to_string(): string { return "p"; } }
 function main(): i32 { show(Point { x: 1 }); return 0; }`
@@ -7888,7 +7888,7 @@ func TestCheckPrintNonDisplayRejected(t *testing.T) {
 function main(): i32 { let p: Point = Point { x: 1 }; print(p); return 0; }`,
 			"does not implement `Display`"},
 		{`trait Display { function (self: Self) to_string(): string; }
-function show[T](v: T): void { print(v); }
+function show[T](v: T): () { print(v); }
 function main(): i32 { return 0; }`,
 			"does not implement `Display`"},
 	}
@@ -8265,7 +8265,7 @@ func hasCode(err error, code string) bool {
 
 func TestStrViewBorrowAllowed(t *testing.T) {
 	for _, src := range []string{
-		`function f(): void { let s: string = "x"; let v: str = s; }`,
+		`function f(): () { let s: string = "x"; let v: str = s; }`,
 		`function g(v: str): i32 { return v.len(); } function f(): i32 { return g("abc"); }`,
 		`function t(o: string): i32 { return o.len(); } function f(v: str): i32 { return t(v); }`,
 		`function f(): i32 { let vs: str[] = ["ab"]; return vs[0].len(); }`,
@@ -8295,8 +8295,8 @@ func TestStrViewPromoteRejected(t *testing.T) {
 
 func TestStrSliceProducesOption(t *testing.T) {
 	for _, src := range []string{
-		`function f(): void { let s: string = "abcd"; let o: Option[str] = s[1:3]; }`,
-		`function f(): void { let s: string = "abcd"; let o = s[1:3]; }`,
+		`function f(): () { let s: string = "abcd"; let o: Option[str] = s[1:3]; }`,
+		`function f(): () { let s: string = "abcd"; let o = s[1:3]; }`,
 		`function f(s: string): Option[str] { return s[1:3]; }`,
 		`function f(v: str): Option[str] { return v[0:1]; }`,
 		`function f(s: string): Option[str] { return s[:3]; }`,
@@ -8304,19 +8304,19 @@ func TestStrSliceProducesOption(t *testing.T) {
 		`function f(s: string): i32 { match (s[1:3]) { Some(v) => { return v.len(); }, None => { return 0; } } }`,
 		`function f(s: string): Option[str] { let v: str = s[1:3]?; return Some(v); }`,
 		`function f(s: string): i32 { return slice_unchecked(s, 1, 3).len(); }`,
-		`function f(s: string): void { print(slice_unchecked(s, 1, 3)); }`,
+		`function f(s: string): () { print(slice_unchecked(s, 1, 3)); }`,
 	} {
 		if err := checkSource(t, src); err != nil {
 			t.Errorf("%q: expected OK, got %v", src, err)
 		}
 	}
 	for _, src := range []string{
-		`function f(): void { let s: string = "abcd"; let v: str = s[1:3]; }`,
+		`function f(): () { let s: string = "abcd"; let v: str = s[1:3]; }`,
 		`function f(s: string): str { return s[1:3]; }`,
 		`function f(s: string): string { return s[1:3]; }`,
 		`function f(s: string): i32 { return s[1:3].len(); }`,
 		`function f(s: string): bool { return s[0:2] == "ab"; }`,
-		`function f(s: string): void { print(s[1:3]); }`,
+		`function f(s: string): () { print(s[1:3]); }`,
 	} {
 		err := checkSource(t, src)
 		if err == nil {
@@ -8332,8 +8332,8 @@ func TestStrSliceProducesOption(t *testing.T) {
 func TestStrSliceTypesAsOptionStr(t *testing.T) {
 	want := ast.EnumType{Name: "Option", Args: []ast.Type{ast.StrType{}}}
 	for name, src := range map[string]string{
-		"string source": `function f(s: string): void { let v = s[1:3]; }`,
-		"str source":    `function f(s: str): void { let v = s[1:3]; }`,
+		"string source": `function f(s: string): () { let v = s[1:3]; }`,
+		"str source":    `function f(s: str): () { let v = s[1:3]; }`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			prog, err := parser.Parse(src)
@@ -9674,13 +9674,13 @@ func TestWasiHTTPLifecycleHooksAreE075(t *testing.T) {
     return HttpResponse { status: 200, body: BodyText("ok"), headers: HeaderMap { names: [], values: [] }, trailers: HeaderMap { names: [], values: [] }, background: None };
 }`
 	for _, tc := range []struct{ name, decl, hook string }{
-		{"void init", `function init(): void { print("starting"); }`, "init"},
-		{"platform init", `function init(plat: platform__Host): void { print("starting"); }`, "init"},
-		{"shutdown", `function shutdown(reason: string): void { print(reason); }`, "shutdown"},
-		{"explicit main cannot run a proxy hook", `function init(): void { print("starting"); }
+		{"void init", `function init(): () { print("starting"); }`, "init"},
+		{"platform init", `function init(plat: platform__Host): () { print("starting"); }`, "init"},
+		{"shutdown", `function shutdown(reason: string): () { print(reason); }`, "shutdown"},
+		{"explicit main cannot run a proxy hook", `function init(): () { print("starting"); }
 function main(): i32 { init(); return 0; }`, "init"},
-		{"source order", `function shutdown(reason: string): void { print(reason); }
-function init(): void { print("starting"); }`, "shutdown"},
+		{"source order", `function shutdown(reason: string): () { print(reason); }
+function init(): () { print("starting"); }`, "shutdown"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			prog, err := parser.Parse(serveStubDecls + handler + "\n" + tc.decl)
@@ -9696,10 +9696,10 @@ function init(): void { print("starting"); }`, "shutdown"},
 	}
 	prog, err := parser.Parse(serveStubDecls + handler + `
 struct Helper { n: i32 }
-function (h: Helper) init(): void {}
-function (h: Helper) shutdown(): void {}
-function helper__init(): void {}
-function helper__shutdown(): void {}
+function (h: Helper) init(): () {}
+function (h: Helper) shutdown(): () {}
+function helper__init(): () {}
+function helper__shutdown(): () {}
 `)
 	if err != nil {
 		t.Fatal(err)

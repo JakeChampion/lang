@@ -5,7 +5,7 @@ function opt(w: Writer): Option[Writer] {
   return Some(w);
 }
 
-function keep(path: string): Result[void, IoError] {
+function keep(path: string): Result[(), IoError] {
   let w: Writer = open_writer(path)?;
   if let Some(a) = opt(w) {
     w.close()?;

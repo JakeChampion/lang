@@ -405,7 +405,7 @@ function crop_frame(image: Image, rect: FrameRect): Image {
   return Image { width: rect.width, height: rect.height, pixels: pixels };
 }
 
-function check_canvas_frame(frame: Frame, width: i32, height: i32): Result[void, AnimationEncodeError] {
+function check_canvas_frame(frame: Frame, width: i32, height: i32): Result[(), AnimationEncodeError] {
   if (frame.image.width != width || frame.image.height != height) {
     return Err(FrameSizeMismatch);
   }
@@ -3238,7 +3238,7 @@ function animation_canvas(file: [u8]): Result[Canvas, DecodeError] {
 // or -1 before it.
 struct Reading { canvas: Canvas, frames: Frame[], loop_count: i32, frame_count: i32 }
 
-function deliver(own frames: Frame[], visit: Option[(Frame) => void], frame: Frame): Frame[] {
+function deliver(own frames: Frame[], visit: Option[(Frame) => ()], frame: Frame): Frame[] {
   if let Some(callback) = visit {
     callback(frame);
     return frames;
@@ -3247,7 +3247,7 @@ function deliver(own frames: Frame[], visit: Option[(Frame) => void], frame: Fra
 }
 
 // The reading after the chunk at `at`, with `size` bytes of data.
-function with_chunk(own r: Reading, file: [u8], at: i32, size: i32, visit: Option[(Frame) => void]): Result[Reading, DecodeError] {
+function with_chunk(own r: Reading, file: [u8], at: i32, size: i32, visit: Option[(Frame) => ()]): Result[Reading, DecodeError] {
   if (tag_at(file, at, "ANIM")) {
     if (size < 6) {
       return Err(BadHeader);
@@ -3269,14 +3269,14 @@ function with_chunk(own r: Reading, file: [u8], at: i32, size: i32, visit: Optio
   return Ok(r);
 }
 
-function read_still(file: [u8], visit: Option[(Frame) => void]): Result[(AnimationInfo, Frame[]), DecodeError] {
+function read_still(file: [u8], visit: Option[(Frame) => ()]): Result[(AnimationInfo, Frame[]), DecodeError] {
   let image = decode(file)?;
   let info = AnimationInfo { width: image.width, height: image.height, loop_count: 0, frame_count: 1 };
   return Ok((info, deliver([], visit, Frame { image: image, duration_ms: 0 })));
 }
 
 // The frames of the WebP file `file`, animated or still.
-function read_animation(file: [u8], visit: Option[(Frame) => void]): Result[(AnimationInfo, Frame[]), DecodeError] {
+function read_animation(file: [u8], visit: Option[(Frame) => ()]): Result[(AnimationInfo, Frame[]), DecodeError] {
   let riff = riff_size(file)?;
   if (!tag_at(file, 12, "VP8X") || file.len() < 30 || (file[20] as i32 & 2) == 0) {
     return read_still(file, visit);
@@ -3296,7 +3296,7 @@ function read_animation(file: [u8], visit: Option[(Frame) => void]): Result[(Ani
 }
 
 // Visit each decoded canvas without retaining earlier frames.
-pub function visit_animation(file: [u8], visit: (Frame) => void): Result[AnimationInfo, DecodeError] {
+pub function visit_animation(file: [u8], visit: (Frame) => ()): Result[AnimationInfo, DecodeError] {
   let (info, _) = read_animation(file, Some(visit))?;
   return Ok(info);
 }

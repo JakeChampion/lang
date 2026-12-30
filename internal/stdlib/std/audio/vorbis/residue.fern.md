@@ -163,7 +163,7 @@ function partition(input: [u8], reader: bits.Reader, book: codebook.Book, kind: 
 
 // Check caller-forged configuration and buffer extents before any array access.
 // fern-lint: allow cyclomatic-complexity
-function validate(setup: Setup, books: [codebook.Book], channels: [i32], active: [i32], n: i32, stride: i32, output: [f32]): Result[void, pcm.AudioError] {
+function validate(setup: Setup, books: [codebook.Book], channels: [i32], active: [i32], n: i32, stride: i32, output: [f32]): Result[(), pcm.AudioError] {
   if (setup.kind < 0 || setup.kind > 2 || setup.begin < 0 || setup.end < setup.begin || setup.partition < 1 || setup.classifications < 1 || setup.classifications > 64 || setup.classbook < 0 || setup.classbook >= books.len() || setup.books.len() != setup.classifications * 8 || setup.passes < 0 || setup.passes > 8) {
     return Err(pcm.Header);
   }

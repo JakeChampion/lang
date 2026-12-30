@@ -109,7 +109,7 @@ func TestFunctionBodyFaults(t *testing.T) {
 		src  string
 		want []string
 	}{
-		{"no-body", "function f(): void;\nfunction main(): i32 { f(); return 0; }\n",
+		{"no-body", "function f(): ();\nfunction main(): i32 { f(); return 0; }\n",
 			[]string{`1:1: function "f" has no body (only @import functions may omit a body)`}},
 		{"local-no-body", "function main(): i32 { function g(): i32; return 0; }\n",
 			[]string{`1:24: function "g" has no body (only @import functions may omit a body)`}},

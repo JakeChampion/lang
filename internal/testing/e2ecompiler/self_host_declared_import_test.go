@@ -153,7 +153,7 @@ func TestSelfHostDeclaredModuleTargets(t *testing.T) {
 	}
 	var src strings.Builder
 	src.WriteString(`import "./modloader";
-function probe(dir: string, path: string): void {
+function probe(dir: string, path: string): () {
   let r: modloader.Resolved = modloader.resolve_module(modloader.no_overlay(), dir + "/", path);
   if (r.ok) { write("OK|" + r.src); }
   else { print("ERR|" + r.err); }

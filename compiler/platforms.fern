@@ -490,10 +490,10 @@ pub function providable(): string[] {
 
 pub function provider_signature(capability: string): string {
   if (capability == "log") {
-    return "(data: usize, len: i32): void";
+    return "(data: usize, len: i32): ()";
   }
   if (capability == "exit") {
-    return "(code: i32): void";
+    return "(code: i32): ()";
   }
   return "";
 }
@@ -665,7 +665,7 @@ function provider_problem(mod: ast.Module, pv: ast.FuncMark): string {
     return "`@provide(\"" + pv.arg + "\")`: no capability `" + pv.arg + "` takes a provider; a provider can implement `log` or `exit`";
   }
   for fd in mod.funcs {
-    if (fd.name == pv.func_name && fd.receiver_name.len() == 0 && fd.type_params.len() == 0 && fd.ret_type == "void" && provider_params(pv.arg, fd.params)) {
+    if (fd.name == pv.func_name && fd.receiver_name.len() == 0 && fd.type_params.len() == 0 && fd.ret_type == "()" && provider_params(pv.arg, fd.params)) {
       return "";
     }
   }

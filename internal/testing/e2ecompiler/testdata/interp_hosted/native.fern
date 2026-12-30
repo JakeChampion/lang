@@ -32,14 +32,14 @@ function net_errno(r: Result[Socket, net.NetError]): i32 {
   }
 }
 
-function done(what: string, r: Result[void, IoError]): void {
+function done(what: string, r: Result[(), IoError]): () {
   match (r) {
     Ok(_) => { print(what + ": ok"); },
     Err(e) => { print(what + ": " + kind(e)); }
   }
 }
 
-function perm(what: string, r: Result[FileStat, IoError]): void {
+function perm(what: string, r: Result[FileStat, IoError]): () {
   match (r) {
     Ok(st) => {
       let p: u32 = st.mode & 4095u32;

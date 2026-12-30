@@ -30,7 +30,7 @@ function first_pair[U](xs: (U, U)[]): (U, U) {
   return xs[0];
 }
 
-function main(): void {
+function main(): () {
   let a = first([text("a"), Some(1)]);
   let b = first([Some(1), text("b")]);
   let c = first([text("c"), Some(1), Some(2)]);

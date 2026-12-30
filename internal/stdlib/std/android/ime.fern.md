@@ -10,7 +10,7 @@ The app declares two @jni classes. The first one extends `android.inputmethodser
 |---|---|
 | `android.view.View onCreateInputView()` | `input_view` |
 | `void onStartInputView(android.view.inputmethod.EditorInfo, boolean)` | `started` |
-| `void onFinishInputView(bool)` | `finished` |
+| `void onFinishInputView(boolean)` | `finished` |
 | `boolean handleMessage(android.os.Message)` | `message` |
 | `void onConfigurationChanged(android.content.res.Configuration)` | `configured` |
 | `void onUpdateSelection(int, int, int, int, int, int)` | `selected` |
@@ -292,7 +292,7 @@ pub function posted(ev: Event): android.Event {
 }
 
 // Frees the memory of the event `e` of `posted`.
-pub function release(e: android.Event): void {
+pub function release(e: android.Event): () {
   let android.Posted(kind, arg) = e else {
     return;
   };
@@ -370,14 +370,14 @@ function word(table: usize, k: i32): usize {
   }
 }
 
-function set_word(table: usize, k: i32, value: usize): void {
+function set_word(table: usize, k: i32, value: usize): () {
   unsafe {
     __store_i64(table + (k * 8) as usize, value as i64);
   }
 }
 
 // Deletes the global reference of the word `k`, and makes the word 0.
-function drop_ref(e: jni.Env, table: usize, k: i32): void {
+function drop_ref(e: jni.Env, table: usize, k: i32): () {
   let ref = word(table, k);
   if (ref != 0 as usize) {
     jni.delete_global_ref(e, jni.Global { ref: ref });
@@ -417,7 +417,7 @@ Android can ask for a new view while the old one lives, for example when the lan
 function c_window_from_surface(env: jni.Env, surface: usize): usize;
 
 @import("libandroid.so", "ANativeWindow_release")
-function c_window_release(window: usize): void;
+function c_window_release(window: usize): ();
 
 const VIEW_CTOR: string = "(Landroid/content/Context;)V";
 
@@ -466,7 +466,7 @@ function density(e: jni.Env, service: usize): f32 {
 
 // Lets the window of the view go, after the loop gets its
 // SurfaceDestroyed event.
-function drop_window(e: jni.Env, table: usize): void {
+function drop_window(e: jni.Env, table: usize): () {
   let window = word(table, WINDOW);
   if (window == 0 as usize) {
     return;
@@ -546,7 +546,7 @@ function int_field(e: jni.Env, obj: usize, name: string): i32 {
 }
 
 // The onStartInputView of the service, with its EditorInfo.
-pub function started(e: jni.Env, service: usize, info: usize, restarting: u8): void {
+pub function started(e: jni.Env, service: usize, info: usize, restarting: u8): () {
   let ed = Editor { input_type: 0, options: 0, restarting: restarting != 0u8 };
   if (info != 0 as usize) {
     ed = Editor { ...ed, input_type: int_field(e, info, "inputType"), options: int_field(e, info, "imeOptions") };
@@ -555,12 +555,12 @@ pub function started(e: jni.Env, service: usize, info: usize, restarting: u8): v
 }
 
 // The onFinishInputView of the service.
-pub function finished(e: jni.Env): void {
+pub function finished(e: jni.Env): () {
   let sent = send(e, Finished);
 }
 
 // The onUpdateSelection of the service, with its six positions.
-pub function selected(e: jni.Env, service: usize, was_start: i32, was_end: i32, start: i32, end: i32, composing_start: i32, composing_end: i32): void {
+pub function selected(e: jni.Env, service: usize, was_start: i32, was_end: i32, start: i32, end: i32, composing_start: i32, composing_end: i32): () {
   call_super(e, service, "onUpdateSelection", "(IIIIII)V", [was_start as usize, was_end as usize, start as usize, end as usize, composing_start as usize, composing_end as usize]);
   let sent = send(e, Selected(start, end));
 }
@@ -572,13 +572,13 @@ const SETTLED: i32 = 500;
 const HIDDEN: i32 = 100;
 
 // The onConfigurationChanged of the service, with the new Configuration.
-pub function configured(e: jni.Env, service: usize, config: usize): void {
+pub function configured(e: jni.Env, service: usize, config: usize): () {
   call_super(e, service, "onConfigurationChanged", "(Landroid/content/res/Configuration;)V", [config]);
   later(e, service, CONCEAL, SETTLED);
 }
 
 // Calls the void method `name` of InputMethodService on `service`.
-function call_super(e: jni.Env, service: usize, name: string, sig: string, values: usize[]): void {
+function call_super(e: jni.Env, service: usize, name: string, sig: string, values: usize[]): () {
   let class = jni.find_class(e, SERVICE_CLASS);
   if (jni.check(e).is_err()) {
     return;
@@ -592,7 +592,7 @@ function call_super(e: jni.Env, service: usize, name: string, sig: string, value
 
 // Sends the command `what` to the Handler of the service after `wait`
 // milliseconds, in the place of the same command that waits.
-function later(e: jni.Env, service: usize, what: i32, wait: i32): void {
+function later(e: jni.Env, service: usize, what: i32, wait: i32): () {
   let table = table_from(e, service);
   if (table == 0 as usize || word(table, HANDLER) == 0 as usize) {
     return;
@@ -604,7 +604,7 @@ function later(e: jni.Env, service: usize, what: i32, wait: i32): void {
 // The onDestroy of the service: the loop gets Destroyed, the references of
 // the table go, the onDestroy of InputMethodService runs, and the loop is
 // free to end.
-pub function destroyed(e: jni.Env, service: usize): void {
+pub function destroyed(e: jni.Env, service: usize): () {
   let table = table_from(e, service);
   if (table != 0 as usize) {
     drop_window(e, table);
@@ -652,7 +652,7 @@ function window_of(e: jni.Env, holder: usize): usize {
 }
 
 // The surfaceCreated of the view.
-pub function surface_created(e: jni.Env, view: usize, holder: usize): void {
+pub function surface_created(e: jni.Env, view: usize, holder: usize): () {
   let table = table_for(e, view);
   if (table == 0 as usize) {
     return;
@@ -667,7 +667,7 @@ pub function surface_created(e: jni.Env, view: usize, holder: usize): void {
 }
 
 // The surfaceChanged of the view, with the new size of the surface.
-pub function surface_changed(e: jni.Env, view: usize, holder: usize, format: i32, width: i32, height: i32): void {
+pub function surface_changed(e: jni.Env, view: usize, holder: usize, format: i32, width: i32, height: i32): () {
   let table = table_for(e, view);
   if (table == 0 as usize || word(table, WINDOW) == 0 as usize) {
     return;
@@ -677,7 +677,7 @@ pub function surface_changed(e: jni.Env, view: usize, holder: usize, format: i32
 
 // The surfaceDestroyed of the view. It returns after the step of the loop
 // for the event, and then the window is gone.
-pub function surface_destroyed(e: jni.Env, view: usize, holder: usize): void {
+pub function surface_destroyed(e: jni.Env, view: usize, holder: usize): () {
   let table = table_for(e, view);
   if (table != 0 as usize) {
     drop_window(e, table);
@@ -685,7 +685,7 @@ pub function surface_destroyed(e: jni.Env, view: usize, holder: usize): void {
 }
 
 // The onMeasure of the view.
-pub function measured(e: jni.Env, view: usize, width_spec: i32, height_spec: i32): void {
+pub function measured(e: jni.Env, view: usize, width_spec: i32, height_spec: i32): () {
   let table = table_from(e, view);
   let height = 0 as usize;
   if (table != 0 as usize && word(table, SERVICE) != 0 as usize) {
@@ -862,7 +862,7 @@ function units(text: string, start: i32): i32 {
 // character before its cursor. Each call is in the order of the commands,
 // so the next `ask_before` gets the text after it. The editor gets the
 // Delete key when it gives no text before the cursor.
-function erase_one(e: jni.Env, service: usize, ic: jni.Local): void {
+function erase_one(e: jni.Env, service: usize, ic: jni.Local): () {
   if (ic.is_null() || erased_text(e, ic.ref)) {
     return;
   }
@@ -906,7 +906,7 @@ function cursor_of(e: jni.Env, ic: usize): i32 {
 }
 
 // Does the change `order` of `replace` in the editor of `ic`.
-function replace_text(e: jni.Env, ic: usize, order: string): void {
+function replace_text(e: jni.Env, ic: usize, order: string): () {
   let Some(end) = order.index_of("\n") else {
     return;
   };
@@ -949,7 +949,7 @@ function service_window(e: jni.Env, service: usize): jni.Local {
 }
 
 // Asks for a new layout of the view of the keys.
-function lay_out(e: jni.Env, service: usize): void {
+function lay_out(e: jni.Env, service: usize): () {
   let table = table_from(e, service);
   if (table != 0 as usize && word(table, VIEW) != 0 as usize) {
     let asked = jni.call_void(e, word(table, VIEW), "requestLayout", "()V", []);
@@ -958,7 +958,7 @@ function lay_out(e: jni.Env, service: usize): void {
 
 // Tells Android whether the window of `service` is light below the keys.
 // Android 10 and earlier do not have the class.
-function shade(e: jni.Env, service: usize, light: bool): void {
+function shade(e: jni.Env, service: usize, light: bool): () {
   let class = jni.find_class(e, "android/view/WindowInsetsController");
   if (jni.check(e).is_err() || class.is_null()) {
     return;
@@ -1005,7 +1005,7 @@ function turn(e: jni.Env, service: usize, from: i32, to: i32): bool {
 const SYSTEM_VOLUME: f32 = -1.0f32;
 
 // Runs the command `m` of the service.
-function run(e: jni.Env, service: usize, m: handler.Command): void {
+function run(e: jni.Env, service: usize, m: handler.Command): () {
   if (m.what == CONCEAL) {
     if (turn(e, service, VISIBLE, INVISIBLE)) {
       later(e, service, REVEAL, HIDDEN);
@@ -1080,7 +1080,7 @@ function run(e: jni.Env, service: usize, m: handler.Command): void {
 }
 
 // Runs a command that changes the text field of the input connection `ic`.
-function change_field(e: jni.Env, ic: usize, m: handler.Command): void {
+function change_field(e: jni.Env, ic: usize, m: handler.Command): () {
   if (m.what == COMMIT && !m.obj.is_null()) {
     let done = call_flag(e, ic, "commitText", SET_TEXT, [m.obj.ref, 1 as usize]);
   } else if (m.what == COMPOSE && !m.obj.is_null()) {
@@ -1304,7 +1304,7 @@ pub(package) function send_items(ctx: usize, class_name: string, items: android.
 
 // Gives the tree of the keys the items of `text`. The first items make the
 // tree, when the app has the class that gives the nodes.
-function give_items(e: jni.Env, table: usize, text: string): void {
+function give_items(e: jni.Env, table: usize, text: string): () {
   if (table == 0 as usize || word(table, VIEW) == 0 as usize) {
     return;
   }
@@ -1325,7 +1325,7 @@ function give_items(e: jni.Env, table: usize, text: string): void {
   android.set_tree(e, word(table, TREE), tree_items(text));
 }
 
-function drop_tree(e: jni.Env, table: usize): void {
+function drop_tree(e: jni.Env, table: usize): () {
   if (word(table, TREE) != 0 as usize) {
     android.free_tree(e, word(table, TREE));
     set_word(table, TREE, 0 as usize);

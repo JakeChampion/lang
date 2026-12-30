@@ -73,7 +73,7 @@ func TestEmptyListsStillParse(t *testing.T) {
 function main(): i32 { return f(); }`},
 		{"empty params", `function f(): i32 { return 3; }
 function main(): i32 { return f(); }`},
-		{"unit literal", `function main(): i32 { let u: void = (); return 0; }`},
+		{"unit literal", `function main(): i32 { let u: () = (); return 0; }`},
 		{"empty struct literal", `struct P { }
 function main(): i32 { let p: P = P { }; return 0; }`},
 	}

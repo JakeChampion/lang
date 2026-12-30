@@ -50,7 +50,7 @@ pub function inspect(bytes: u8[], configured: file.Limits): Result[file.Index, s
   }
 }
 
-function decode(index: file.Index, bytes: u8[], expected: [u8], first: i64): Result[void, string] {
+function decode(index: file.Index, bytes: u8[], expected: [u8], first: i64): Result[(), string] {
   let position = cell_new(0);
   let calls = cell_new(0);
   let seek = seeker(position, calls, bytes.len());
@@ -106,7 +106,7 @@ function decode(index: file.Index, bytes: u8[], expected: [u8], first: i64): Res
   }
 }
 
-pub function run(vector: wavpack_check.Vector, positions: i64[]): Result[void, string] {
+pub function run(vector: wavpack_check.Vector, positions: i64[]): Result[(), string] {
   let bytes = ref.unpack(vector.encoded)?;
   let expected = ref.unpack(vector.pcm)?;
   let index = inspect(bytes, limits())?;

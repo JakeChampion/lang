@@ -88,7 +88,7 @@ function rand_open(name: string): Rand {
   return rand_closed();
 }
 
-function rand_die(s: Rand): void {
+function rand_die(s: Rand): () {
   gnu.error(diagnostic.quote(s.name) + ": " + s.why);
   exit(1);
 }
@@ -286,7 +286,7 @@ function scan_u64(text: string, from: i32): Scan {
   return Scan { value: value, at: i, digits: true, over: over };
 }
 
-function range_fatal(text: string, over: bool): void {
+function range_fatal(text: string, over: bool): () {
   let msg = "invalid input range: " + diagnostic.quote(text);
   if (over) {
     msg = msg + ": " + gnu.eoverflow_text();
@@ -369,12 +369,12 @@ function open_input(path: string): Reader {
   return stdin();
 }
 
-function read_fatal(e: IoError): void {
+function read_fatal(e: IoError): () {
   gnu.error("read error: " + gnu.io_error_text(e));
   exit(1);
 }
 
-function push_bytes(h: usize, bytes: u8[], lo: i32, hi: i32): void {
+function push_bytes(h: usize, bytes: u8[], lo: i32, hi: i32): () {
   buf_push_bytes_range(h, bytes, lo, hi);
 }
 
@@ -431,7 +431,7 @@ function split_lines(bytes: u8[], term: i32): u64[] {
   return lines;
 }
 
-function push_line(h: usize, bytes: u8[], v: u64, term: string): void {
+function push_line(h: usize, bytes: u8[], v: u64, term: string): () {
   let end = line_start(v) + line_len(v);
   if (end < bytes.len()) {
     push_bytes(h, bytes, line_start(v), end + 1);
@@ -441,7 +441,7 @@ function push_line(h: usize, bytes: u8[], v: u64, term: string): void {
   buf_push(h, term);
 }
 
-function push_record(h: usize, line: u8[], term: i32): void {
+function push_record(h: usize, line: u8[], term: i32): () {
   let end = line.len();
   if (end > 0 && line[end - 1] as i32 == term) {
     end -= 1;
@@ -645,7 +645,7 @@ function terminator(a: Args): string {
   return "\n";
 }
 
-function emit(own o0: io_buffered.BufWriter, a: Args, src: Lines, perm: u64[], head: u64): void {
+function emit(own o0: io_buffered.BufWriter, a: Args, src: Lines, perm: u64[], head: u64): () {
   let o = o0;
   let h = o.handle();
   let term = terminator(a);
@@ -681,7 +681,7 @@ function emit(own o0: io_buffered.BufWriter, a: Args, src: Lines, perm: u64[], h
   gnu.finish(o);
 }
 
-function run_repeat(own o0: io_buffered.BufWriter, rs0: Rand, a: Args, src: Lines): void {
+function run_repeat(own o0: io_buffered.BufWriter, rs0: Rand, a: Args, src: Lines): () {
   let o = o0;
   let rs = rs0;
   let h = o.handle();
@@ -713,7 +713,7 @@ function run_repeat(own o0: io_buffered.BufWriter, rs0: Rand, a: Args, src: Line
   gnu.finish(o);
 }
 
-function check_operands(a: Args, operands: string[]): void {
+function check_operands(a: Args, operands: string[]): () {
   if (a.echo && a.range) {
     gnu.die_usage("cannot combine -e and -i options", 1);
   }

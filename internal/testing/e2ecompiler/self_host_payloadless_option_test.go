@@ -45,7 +45,7 @@ function find(xs: i32[], want: i32): Option[i32] {
   return None;
 }
 
-function check(n: i32): Result[void, string] {
+function check(n: i32): Result[(), string] {
   if (n < 0) {
     return Err("negative");
   }

@@ -555,7 +555,7 @@ function sink_finish(own k: Sink): Option[string] {
 
 // Closes the file of a sink that did not finish and removes its temporary
 // file.
-function sink_abort(own k: Sink): void {
+function sink_abort(own k: Sink): () {
   if (!to_file(k)) {
     return;
   }
@@ -1356,7 +1356,7 @@ function control_at(b: [u8], i: i32): bool {
 }
 
 // age's warnDuplicates: one warning for each value that a flag repeats.
-function warn_duplicates(values: string[], what: string): void {
+function warn_duplicates(values: string[], what: string): () {
   for i in 0..values.len() {
     let earlier = 0;
     for j in 0..i {

@@ -96,7 +96,7 @@ func TestSelfHostCheckOfNestedBlockValuesIsFast(t *testing.T) {
 				}
 			}
 			src := filepath.Join(t.TempDir(), "main.fern")
-			body := "function arr[U](x: i32): U[] {\n  return [];\n}\n\nfunction main(): void {\n  let c = 1;\n  let x = " + value + ";\n  print(x.len());\n}\n"
+			body := "function arr[U](x: i32): U[] {\n  return [];\n}\n\nfunction main(): () {\n  let c = 1;\n  let x = " + value + ";\n  print(x.len());\n}\n"
 			if err := os.WriteFile(src, []byte(body), 0o644); err != nil {
 				t.Fatal(err)
 			}

@@ -77,7 +77,7 @@ function quoted(text: string): string {
 
 function word_item(name: string, line: i32): Item {
   let class = Content;
-  if (name == "return" || name == "void") {
+  if (name == "return" || name == "()") {
     class = Separator;
   }
   return Item { line: line, key: "w" + name, show: quoted(name), class: class, trailing: false };

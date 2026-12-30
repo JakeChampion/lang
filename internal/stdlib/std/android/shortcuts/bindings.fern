@@ -35,7 +35,7 @@ pub function activity_class(e: jni.Env): Result[ActivityClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ActivityClass) release(e: jni.Env): void {
+pub function (c: ActivityClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -74,7 +74,7 @@ pub function component_name_class(e: jni.Env): Result[ComponentNameClass, jni.Ja
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ComponentNameClass) release(e: jni.Env): void {
+pub function (c: ComponentNameClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -107,7 +107,7 @@ pub function context_class(e: jni.Env): Result[ContextClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ContextClass) release(e: jni.Env): void {
+pub function (c: ContextClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -154,7 +154,7 @@ pub function intent_class(e: jni.Env): Result[IntentClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: IntentClass) release(e: jni.Env): void {
+pub function (c: IntentClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -206,7 +206,7 @@ pub function shortcut_info_class(e: jni.Env): Result[ShortcutInfoClass, jni.Java
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ShortcutInfoClass) release(e: jni.Env): void {
+pub function (c: ShortcutInfoClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -245,7 +245,7 @@ pub function shortcut_info_builder_class(e: jni.Env): Result[ShortcutInfo_Builde
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ShortcutInfo_BuilderClass) release(e: jni.Env): void {
+pub function (c: ShortcutInfo_BuilderClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -321,7 +321,7 @@ pub function shortcut_manager_class(e: jni.Env): Result[ShortcutManagerClass, jn
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ShortcutManagerClass) release(e: jni.Env): void {
+pub function (c: ShortcutManagerClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -389,7 +389,7 @@ pub function array_list_class(e: jni.Env): Result[ArrayListClass, jni.JavaError]
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ArrayListClass) release(e: jni.Env): void {
+pub function (c: ArrayListClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -438,7 +438,7 @@ pub function list_class(e: jni.Env): Result[ListClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ListClass) release(e: jni.Env): void {
+pub function (c: ListClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -482,7 +482,7 @@ pub function classes(e: jni.Env): Result[Classes, jni.JavaError] {
 }
 
 // Deletes the reference to each class. Do not use `c` after this call.
-pub function (c: Classes) release(e: jni.Env): void {
+pub function (c: Classes) release(e: jni.Env): () {
   c.activity.release(e);
   c.component_name.release(e);
   c.context.release(e);

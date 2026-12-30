@@ -21,7 +21,7 @@ function (p: Pair[A, B]) label(s: string): string {
   return s;
 }
 
-function main(): void {
+function main(): () {
   let m: u8 = 55;
   let p = Pair { a: None, b: 200 };
   print(p.second(m));

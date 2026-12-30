@@ -12,7 +12,7 @@ import "../ssacreditincoming" as incoming;
 import "../util";
 import "../passing";
 
-function require(ok: bool, id: i32): void {
+function require(ok: bool, id: i32): () {
   if (!ok) {
     exit(id);
   }
@@ -32,7 +32,7 @@ function site_matches(b: irtables.LowerResult, site: incoming.Site): i32 {
   return found;
 }
 
-function check_sites(sub: ircore.Sub, name: string, consumer: string, sites: incoming.Site[]): void {
+function check_sites(sub: ircore.Sub, name: string, consumer: string, sites: incoming.Site[]): () {
   let input = 0;
   for site in sites {
     require(site.input == input && site.consumer == consumer && site.parameter == 0 && site.words == 2, 92);
@@ -47,7 +47,7 @@ function check_sites(sub: ircore.Sub, name: string, consumer: string, sites: inc
   }
 }
 
-function expect(sub: ircore.Sub, name: string, consumer: string, why: string): void {
+function expect(sub: ircore.Sub, name: string, consumer: string, why: string): () {
   let checked = abi.check_incoming(sub, name, consumer);
   let ok = why == "";
   if (checked.proof.ok != ok || checked.proof.function_name != name || checked.proof.message != (if (ok) { "proved pre-call incoming capacity" } else { why }) || checked.sites.len() != (if (ok) { 2 } else { 0 })) {
@@ -61,7 +61,7 @@ function source(generic: bool): string {
   let leaf = if (generic) { "struct Leaf[T] { n: T, a: i32, b: i32, c: i32, d: i32 }\n" } else { "struct Leaf { n: i32, a: i32, b: i32, c: i32, d: i32 }\n" };
   let child = if (generic) { "Leaf[i32]" } else { "Leaf" };
   return leaf + "struct Parent { left: " + child + ", right: " + child + " }\nstruct Other { first: " + child + ", second: " + child + " }\n"
-    + "function require(ok: bool, code: i32): void { if (!ok) { exit(code); } }\n"
+    + "function require(ok: bool, code: i32): () { if (!ok) { exit(code); } }\n"
     + "@noinline\nfunction parent(left: " + child + ", right: " + child + "): Parent { return Parent { left: left, right: right }; }\n"
     + "@noinline\nfunction replace(own p: Parent, child: " + child + "): Other { let n = p.left.n + p.right.n; require(n > 0, 1); return Other { first: child, second: child }; }\n"
     + "@noinline\nfunction handoff(flag: bool, left: " + child + ", right: " + child + ", incoming: " + child + "): Other { let p = if (flag) { parent(left, right) } else { parent(right, left) }; return replace(p, incoming); }\n"
@@ -79,7 +79,7 @@ function other_contracts(sub: ircore.Sub, subject: string): ssasem.Contract[] {
   return others;
 }
 
-function contract_controls(sub: ircore.Sub, subject: string): void {
+function contract_controls(sub: ircore.Sub, subject: string): () {
   for c in sub.physical_contracts {
     if (c.name == subject) {
       let others = other_contracts(sub, subject);
@@ -106,7 +106,7 @@ function contract_controls(sub: ircore.Sub, subject: string): void {
   }
 }
 
-function body_controls(sub: ircore.Sub, subject: string): void {
+function body_controls(sub: ircore.Sub, subject: string): () {
   for b in util.append_all(sub.bodies, sub.extra) {
     if (b.name == subject) {
       let others: irtables.LowerResult[] = [];
@@ -137,7 +137,7 @@ function other_records(sub: ircore.Sub, name: string): semrecords.Record[] {
   return others;
 }
 
-function schema_controls(sub: ircore.Sub): void {
+function schema_controls(sub: ircore.Sub): () {
   for r in sub.physical_records.list {
     let name = semrecords.name_of(r.ty);
     let child = name != "Parent" && name != "Other";
@@ -203,7 +203,7 @@ function emitted_controls(sub: ircore.Sub, mode: i32): ircore.Sub {
   return ircore.Sub { ...sub, bodies: rows, extra: [], physical_contracts: contracts };
 }
 
-function target_checks(target: string): void {
+function target_checks(target: string): () {
   for generic in [false, true] {
     let sub = semlower.driven(boxed.parsed(source(generic), ["parent", "replace", "handoff"]), target).sub;
     expect(sub, "handoff", "replace", "");

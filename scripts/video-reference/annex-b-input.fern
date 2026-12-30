@@ -3,7 +3,7 @@ import "std/video/nal/input";
 import "std/audio/source";
 import "std/hex";
 
-function emit(reader: Reader): Result[void, string] {
+function emit(reader: Reader): Result[(), string] {
   let limits = input.Limits { ...input.default_limits(), input: source.Limits { chunk_size: 7, max_buffer_bytes: 4104 }, max_unit_bytes: 4096 };
   let stream = match (input.create(limits)) { Ok(value) => value, Err(error) => { return Err(error.message()); } };
   loop {

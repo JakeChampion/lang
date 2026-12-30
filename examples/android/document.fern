@@ -102,7 +102,7 @@ pub function pick(ctx: usize, mime: string, folder: string, request: i32): bool 
 // Gives the URI of the chosen document to the loop of the app as a global
 // reference in a message of the kind `kind`, or 0 when the person chose
 // nothing.
-pub function picked(e: jni.Env, kind: i32, result: i32, data: usize): void {
+pub function picked(e: jni.Env, kind: i32, result: i32, data: usize): () {
   if (result != -1 || data == 0 as usize) {
     let told = android.tell(e, kind, 0 as usize);
     return;

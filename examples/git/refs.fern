@@ -285,7 +285,7 @@ function config_name(dir: string, common: string, top: string): string {
 
 // A relative core.worktree is entered from the git directory during setup.
 // An absolute path or an explicit GIT_WORK_TREE does not require that chdir.
-function check_worktree(dir: string, cfg: config.Config, version: i64): Result[void, string] {
+function check_worktree(dir: string, cfg: config.Config, version: i64): Result[(), string] {
   let explicit = env("GIT_WORK_TREE");
   let configured = if (version == -1i64) { None } else { cfg.get("core.worktree") };
   if (explicit.is_none() && configured.is_none() || cfg.format_warning(version) != "") {

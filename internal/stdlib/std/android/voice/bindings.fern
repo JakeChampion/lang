@@ -30,7 +30,7 @@ pub function context_class(e: jni.Env): Result[ContextClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ContextClass) release(e: jni.Env): void {
+pub function (c: ContextClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -72,7 +72,7 @@ pub function class_loader_class(e: jni.Env): Result[ClassLoaderClass, jni.JavaEr
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ClassLoaderClass) release(e: jni.Env): void {
+pub function (c: ClassLoaderClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -117,7 +117,7 @@ pub function class_class(e: jni.Env): Result[ClassClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ClassClass) release(e: jni.Env): void {
+pub function (c: ClassClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -169,7 +169,7 @@ pub function text_to_speech_class(e: jni.Env): Result[TextToSpeechClass, jni.Jav
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: TextToSpeechClass) release(e: jni.Env): void {
+pub function (c: TextToSpeechClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -205,7 +205,7 @@ pub function (c: TextToSpeechClass) set_on_utterance_progress_listener(e: jni.En
 }
 
 // android.speech.tts.TextToSpeech.shutdown()V
-pub function (c: TextToSpeechClass) shutdown(e: jni.Env, self: TextToSpeech): Result[void, jni.JavaError] {
+pub function (c: TextToSpeechClass) shutdown(e: jni.Env, self: TextToSpeech): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   jni.invoke(e, 9, self.ref, c.id_shutdown, args);
   jni.free_buffer(args);
@@ -268,7 +268,7 @@ pub function locale_class(e: jni.Env): Result[LocaleClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: LocaleClass) release(e: jni.Env): void {
+pub function (c: LocaleClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -319,7 +319,7 @@ pub function text_to_speech_on_init_listener_class(e: jni.Env): Result[TextToSpe
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: TextToSpeech_OnInitListenerClass) release(e: jni.Env): void {
+pub function (c: TextToSpeech_OnInitListenerClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -349,7 +349,7 @@ pub function utterance_progress_listener_class(e: jni.Env): Result[UtteranceProg
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: UtteranceProgressListenerClass) release(e: jni.Env): void {
+pub function (c: UtteranceProgressListenerClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -379,7 +379,7 @@ pub function bundle_class(e: jni.Env): Result[BundleClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: BundleClass) release(e: jni.Env): void {
+pub function (c: BundleClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -414,7 +414,7 @@ pub function atomic_reference_class(e: jni.Env): Result[AtomicReferenceClass, jn
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: AtomicReferenceClass) release(e: jni.Env): void {
+pub function (c: AtomicReferenceClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
 }
 
@@ -428,7 +428,7 @@ pub function (c: AtomicReferenceClass) get(e: jni.Env, self: AtomicReference): R
 }
 
 // java.util.concurrent.atomic.AtomicReference.set(Ljava/lang/Object;)V
-pub function (c: AtomicReferenceClass) set(e: jni.Env, self: AtomicReference, a0: jni.Object): Result[void, jni.JavaError] {
+pub function (c: AtomicReferenceClass) set(e: jni.Env, self: AtomicReference, a0: jni.Object): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.invoke(e, 9, self.ref, c.id_set, args);
@@ -477,7 +477,7 @@ pub function classes(e: jni.Env): Result[Classes, jni.JavaError] {
 }
 
 // Deletes the reference to each class. Do not use `c` after this call.
-pub function (c: Classes) release(e: jni.Env): void {
+pub function (c: Classes) release(e: jni.Env): () {
   c.context.release(e);
   c.class_loader.release(e);
   c.class.release(e);

@@ -335,7 +335,7 @@ function main(): i32 {
 	{name: "float_registers", src: `
 import "std/i64";
 import "std/f64";
-function show(x: f64): void { print(f64_bits(x).to_string() + "\n"); }
+function show(x: f64): () { print(f64_bits(x).to_string() + "\n"); }
 function idn(x: f64, n: i32): f64 { if (n == 0) { return x; } return idn(x, n - 1); }
 function poke(n: i32): i32 { if (n > 100) { return n; } return poke(n + 50) - 49; }
 function pressure(x: f64): f64 {

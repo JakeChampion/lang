@@ -2,7 +2,7 @@ function nothing[T](): Option[T] {
   return None;
 }
 
-function show(xs: Option[u8][]): void {
+function show(xs: Option[u8][]): () {
   for x in xs {
     match (x) {
       Some(v) => print(v),
@@ -11,7 +11,7 @@ function show(xs: Option[u8][]): void {
   }
 }
 
-function main(): void {
+function main(): () {
   let t = (200, 1);
   let y: u8 = t.0;
   let a = [nothing(), Some(t.0)];

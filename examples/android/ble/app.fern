@@ -22,7 +22,7 @@ import "./server";
 import "./simulator";
 import "./simulator_screen";
 
-pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): void {
+pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): () {
   launch.start(activity, app_main_entry());
 }
 
@@ -109,7 +109,7 @@ function app_main(ctx: usize): usize {
     now: (): i64 => clock.monotonic_nanos() / 1000000,
     wall: (): i64 => clock.unix_millis(),
     allowed: (): bool => allowed(ctx),
-    ask: (): void => { android.request_permissions(ctx, wanted(ctx)); },
+    ask: (): () => { android.request_permissions(ctx, wanted(ctx)); },
     scan: (on: bool): bool => {
       let done = radio.scan(ctx, r, on);
       log.info("ble: scan " + on.to_string() + " " + done.to_string());
@@ -117,7 +117,7 @@ function app_main(ctx: usize): usize {
     },
     gatt: (address: string, c: queue.Command): bool => radio.command(ctx, r, links, address, c),
     keep: (on: bool): bool => keep(ctx, awake, on),
-    hide: (): void => android.to_background(ctx),
+    hide: (): () => android.to_background(ctx),
     save: (name: string, mime: string, bytes: u8[]): bool => {
       let done = media.save(android.env(ctx), android.activity_object(ctx), name, mime, logger.FOLDER, bytes);
       log.info("ble: save " + name + " " + done.to_string());

@@ -13,7 +13,7 @@ import (
 const errnoSource = `import "std/errno";
 import "std/i32";
 
-function report(label: string, r: Result[string, IoError]): void {
+function report(label: string, r: Result[string, IoError]): () {
     match (r) {
         Ok(_) => { print(label + " succeeded"); },
         Err(e) => {
@@ -25,7 +25,7 @@ function report(label: string, r: Result[string, IoError]): void {
     }
 }
 
-function unit(label: string, r: Result[void, IoError]): void {
+function unit(label: string, r: Result[(), IoError]): () {
     match (r) {
         Ok(_) => { report(label, Ok("")); },
         Err(e) => { report(label, Err(e)); },
@@ -60,7 +60,7 @@ const errnoXattrSource = `import "std/errno";
 import "std/i32";
 import "std/xattr";
 
-function report(label: string, r: Result[string, IoError]): void {
+function report(label: string, r: Result[string, IoError]): () {
     match (r) {
         Ok(_) => { print(label + " succeeded"); },
         Err(e) => {

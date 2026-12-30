@@ -8,7 +8,7 @@ enum Op[T] {
   No,
 }
 
-function main(): void {
+function main(): () {
   let q: (Op[u8], string) = (Op.Has(250), "t");
   match (q) {
     (Op.Has(v), s) => {

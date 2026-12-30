@@ -1,6 +1,6 @@
 // A constructor call takes the width of a wide literal payload beside
 // another branch or array element.
-function main(): void {
+function main(): () {
   let c = true;
   let q = if (c) { Some(5) } else { Some(3000000000) };
   match (q) {

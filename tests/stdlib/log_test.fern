@@ -83,7 +83,7 @@ function test_at_explicit_level(): test.TestOutcome {
 
 function test_sink_receives_each_line(): test.TestOutcome {
   let seen = cell_new("");
-  let lg: log.Logger = log.new_json(log.Info).to((line: string): void => { seen.set(seen.get() + line + "|"); });
+  let lg: log.Logger = log.new_json(log.Info).to((line: string): () => { seen.set(seen.get() + line + "|"); });
   lg.info_().emit("a");
   lg.debug_().emit("dropped");
   lg.warn_().str("k", "v").emit("b");
@@ -92,7 +92,7 @@ function test_sink_receives_each_line(): test.TestOutcome {
 
 function test_sink_keeps_level_and_mode(): test.TestOutcome {
   let seen = cell_new("");
-  let lg: log.Logger = log.new(log.Warn).to((line: string): void => { seen.set(seen.get() + "<" + line + ">"); });
+  let lg: log.Logger = log.new(log.Warn).to((line: string): () => { seen.set(seen.get() + "<" + line + ">"); });
   lg.info_().emit("quiet");
   lg.error_().int("n", 3).emit("loud");
   if (lg.error_().int("n", 3).render("loud") != "[ERROR] loud n=3\n") {

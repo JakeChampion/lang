@@ -14,7 +14,7 @@ function later(s: Socket): () => i32 {
   return (): i32 => send(s);
 }
 
-function refused(label: string, sent: i32): void {
+function refused(label: string, sent: i32): () {
   print(label + " refused " + (sent < 0).to_string());
 }
 

@@ -42,7 +42,7 @@ function main(): i32 {
   return 0;
 }`,
 		"helper/fern.toml": "[package]\nname = \"helper\"\n",
-		"helper/lib.fern": `pub function save(s: string): void {
+		"helper/lib.fern": `pub function save(s: string): () {
   write_file("/tmp/fern-caps-out.txt", s);
 }`,
 	})
@@ -86,7 +86,7 @@ function main(): i32 {
   return 0;
 }`,
 		"helper/fern.toml": "[package]\nname = \"helper\"\n",
-		"helper/lib.fern": `pub function save(s: string): void {
+		"helper/lib.fern": `pub function save(s: string): () {
   write_file("/tmp/fern-caps-out.txt", s);
 }`,
 	})
@@ -108,7 +108,7 @@ function main(): i32 {
   return 0;
 }`,
 		"helper/fern.toml": "[package]\nname = \"helper\"\n",
-		"helper/lib.fern": `pub function save(s: string): void {
+		"helper/lib.fern": `pub function save(s: string): () {
   let l = tcp_listen(0);
   write_file("/tmp/fern-caps-out.txt", s);
 }`,
@@ -184,7 +184,7 @@ function main(): i32 {
   return 0;
 }`,
 		"helper/fern.toml": "[package]\nname = \"helper\"\n",
-		"helper/lib.fern": `pub function save(s: string): void {
+		"helper/lib.fern": `pub function save(s: string): () {
   write_file("/tmp/fern-caps-out.txt", s);
 }`,
 	})
@@ -234,12 +234,12 @@ function main(): i32 {
 }`,
 		"a/fern.toml": "[package]\nname = \"a\"\nlib = \"a.fern\"\n[dependencies]\nb = { path = \"../b\" }\n",
 		"a/a.fern": `import "b";
-pub function fetch(s: string): void {
+pub function fetch(s: string): () {
   write_file("/tmp/fern-caps-out.txt", s);
   b.send(s);
 }`,
 		"b/fern.toml": "[package]\nname = \"b\"\nlib = \"b.fern\"\n",
-		"b/b.fern": `pub function send(s: string): void {
+		"b/b.fern": `pub function send(s: string): () {
   let l = tcp_listen(0);
 }`,
 	})

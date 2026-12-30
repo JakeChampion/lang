@@ -1,7 +1,7 @@
 // close_unchecked closes a handle through a borrow, so only an unsafe block
 // accepts its obligation.
 
-function close_shared(w: Writer): Result[void, IoError] {
+function close_shared(w: Writer): Result[(), IoError] {
   return w.close_unchecked();
 }
 

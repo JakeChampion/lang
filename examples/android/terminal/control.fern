@@ -19,17 +19,17 @@ import "./view";
 pub struct Device {
   size: (usize) => (i32, i32),
   lock: (usize) => draw.Frame,
-  post: (draw.Frame) => void,
+  post: (draw.Frame) => (),
   open: (i32, i32) => Result[session.Session, IoError],
-  watch: (i32) => void,
-  unwatch: (i32) => void,
-  request_frame: () => void,
+  watch: (i32) => (),
+  unwatch: (i32) => (),
+  request_frame: () => (),
   key_meta: () => i32,
   key_character: (i32) => i32,
-  show_keyboard: (string) => void,
-  set_field: (string) => void,
-  to_background: () => void,
-  finish: () => void,
+  show_keyboard: (string) => (),
+  set_field: (string) => (),
+  to_background: () => (),
+  finish: () => (),
 }
 
 // The identifier of the `Ready` events of the session.
@@ -121,7 +121,7 @@ function stopped(a: App): bool {
 
 // Sends bytes to the program. A program that closed its terminal gets
 // none.
-function send(a: App, bytes: [u8]): void {
+function send(a: App, bytes: [u8]): () {
   if let Some(s) = a.session {
     if (!s.ended && bytes.len() > 0) {
       let _ = s.write(bytes);
@@ -284,7 +284,7 @@ function reaped(own a: App): App {
   return with_end_message(on_session(a, (own s: session.Session): session.Session => s.reap()));
 }
 
-function unwatched(a: App): void {
+function unwatched(a: App): () {
   if let Some(s) = a.session {
     a.dev.unwatch(s.fd());
   }

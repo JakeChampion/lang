@@ -10,29 +10,29 @@ import (
 func TestUnitValueChecks(t *testing.T) {
 	for _, tc := range []struct{ name, src string }{
 		{"void type argument, unit payload",
-			`function f(): Result[void, IoError] { return Ok(()); }
+			`function f(): Result[(), IoError] { return Ok(()); }
 			 function main(): i32 { return 0; }`},
 		{"? propagates through a unit Result",
-			`function f(): Result[void, IoError] { return Ok(()); }
-			 function g(): Result[void, IoError] { f()?; return Ok(()); }
+			`function f(): Result[(), IoError] { return Ok(()); }
+			 function g(): Result[(), IoError] { f()?; return Ok(()); }
 			 function main(): i32 { return 0; }`},
 		{"unit in an Option payload",
-			`function f(): Option[void] { return Some(()); }
+			`function f(): Option[()] { return Some(()); }
 			 function main(): i32 { return 0; }`},
 		{"bound to a variable",
 			`function main(): i32 { let u = (); return 0; }`},
 		{"void call bound to a variable",
-			`function nothing(): void { return; }
+			`function nothing(): () { return; }
 			 function main(): i32 { let u = nothing(); return 0; }`},
 		{"void if expression bound to a variable",
-			`function nothing(): void { return; }
+			`function nothing(): () { return; }
 			 function main(): i32 { let u = if (true) { nothing() } else { nothing() }; return 0; }`},
 		{"unit binding copied to a variable",
 			`function main(): i32 { let u = (); let w = u; return 0; }`},
 		{"unit binding as a payload",
-			`function main(): i32 { let u = (); let o: Option[void] = Some(u); return 0; }`},
+			`function main(): i32 { let u = (); let o: Option[()] = Some(u); return 0; }`},
 		{"matched unit as a payload",
-			`function f(o: Option[void]): Result[void, i32] {
+			`function f(o: Option[()]): Result[(), i32] {
                  match (o) { Some(u) => { return Ok(u); }, None => { return Err(1); } }
                }
                function main(): i32 { return 0; }`},
@@ -52,12 +52,12 @@ func TestUnitValueChecks(t *testing.T) {
 func TestVoidCallIsNotAValue(t *testing.T) {
 	for _, tc := range []struct{ name, src string }{
 		{"void call as Ok payload",
-			`function nothing(): void { return; }
-			 function f(): Result[void, IoError] { return Ok(nothing()); }
+			`function nothing(): () { return; }
+			 function f(): Result[(), IoError] { return Ok(nothing()); }
 			 function main(): i32 { return 0; }`},
 		{"void call as Some payload",
-			`function nothing(): void { return; }
-			 function f(): Option[void] { return Some(nothing()); }
+			`function nothing(): () { return; }
+			 function f(): Option[()] { return Some(nothing()); }
 			 function main(): i32 { return 0; }`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

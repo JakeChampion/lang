@@ -27,7 +27,7 @@ import "./websearch";
 
 const USAGE: string = "usage: talk_tool [--plain] [--next] [--fast] [--greedy] [--seed N] [--results FILE] DIR QUESTION...";
 
-function show(text: string): void {
+function show(text: string): () {
   let _ = stdout().write(text);
 }
 

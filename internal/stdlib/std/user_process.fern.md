@@ -230,7 +230,7 @@ function reg(frame: usize, n: i32): u64 {
   return raw.load_u64(frame + (8 * n) as usize);
 }
 
-function set_reg(frame: usize, n: i32, v: i64): void {
+function set_reg(frame: usize, n: i32, v: i64): () {
   raw.store_u64(frame + (8 * n) as usize, v as u64);
 }
 
@@ -242,7 +242,7 @@ function page_up(a: usize): usize {
   return page_down(a + PAGE - 1 as usize);
 }
 
-function zero(frame: usize): void {
+function zero(frame: usize): () {
   let i = ZERO;
   while (i < PAGE) {
     raw.store_u64(frame + i, 0 as u64);
@@ -443,7 +443,7 @@ function (p: Process) load_segment(s: elf.Segment, image: u8[]): Result[Process,
 
 // Copies the bytes of data, which start at the address start, that lie in the
 // page at page.
-function copy_page(frame: usize, page: usize, start: usize, data: u8[]): void {
+function copy_page(frame: usize, page: usize, start: usize, data: u8[]): () {
   let end = start + data.len() as usize;
   let at = page;
   if (at < start) {
@@ -476,7 +476,7 @@ function (p: Process) segment_page(page: usize, s: elf.Segment): Option[usize] {
   return Some(frame);
 }
 
-function sync_code(frame: usize): void {
+function sync_code(frame: usize): () {
   if (target_arch() != "arm64") {
     return;
   }
@@ -535,7 +535,7 @@ function (p: Process) start_stack(argv: string[], envp: string[], entry: u64): O
 
 ```fern
 <<release>>=
-pub function (p: Process) release(): void {
+pub function (p: Process) release(): () {
   p.tables.free_user();
   let freed = p.frames.free(p.frame);
 }
@@ -648,7 +648,7 @@ pub function core_at(address: usize): Core {
 
 // Runs each posted process at EL0 until CORE_QUIT, on the core that calls it.
 @norc
-pub function serve_core(mailbox: usize): void {
+pub function serve_core(mailbox: usize): () {
   unsafe {
     let state = __atomic_load_acquire(mailbox);
     while (state != CORE_QUIT) {
@@ -668,7 +668,7 @@ pub function serve_core(mailbox: usize): void {
 }
 
 // Gives the process to the core, which runs it at EL0 until an event.
-pub function (p: Process) post(c: Core): void {
+pub function (p: Process) post(c: Core): () {
   raw.store_u64(c.mailbox + 8 as usize, p.frame as u64);
   raw.store_u64(c.mailbox + 16 as usize, p.tables.root as u64);
   unsafe {
@@ -705,7 +705,7 @@ pub function (c: Core) runs(): i64 {
 }
 
 // Stops serve_core. The core must not be busy, or its run overwrites the state.
-pub function (c: Core) quit(): void {
+pub function (c: Core) quit(): () {
   unsafe {
     __atomic_store_release(c.mailbox, CORE_QUIT);
   }

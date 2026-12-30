@@ -111,7 +111,7 @@ function swept(g: mem.Gb): i32 {
 }
 
 // One step of the shift register of the noise.
-function noise_step(g: mem.Gb): void {
+function noise_step(g: mem.Gb): () {
   let l = mem.get(g, word(3) + SHADOW);
   let bit = (l ^ l >> 1) & 1;
   l = l >> 1 | bit << 14;
@@ -122,7 +122,7 @@ function noise_step(g: mem.Gb): void {
 }
 
 // The timer of the channel `n` goes on by `cycles`.
-function timed(g: mem.Gb, n: i32, cycles: i32): void {
+function timed(g: mem.Gb, n: i32, cycles: i32): () {
   let w = word(n);
   let t = mem.get(g, w + TIMER) - cycles;
   if (t > 0) {
@@ -174,7 +174,7 @@ function level(g: mem.Gb, n: i32): i32 {
 }
 
 // Adds the levels of the channels for `cycles` cycles to the sums.
-function summed(g: mem.Gb, cycles: i32): void {
+function summed(g: mem.Gb, cycles: i32): () {
   let pan = mem.io(g, NR51);
   let left = 0;
   let right = 0;
@@ -193,7 +193,7 @@ function summed(g: mem.Gb, cycles: i32): void {
 }
 
 // A step of the lengths: a channel whose length ends goes off.
-function lengths(g: mem.Gb): void {
+function lengths(g: mem.Gb): () {
   for n in 0..4 {
     let w = word(n);
     let left = mem.get(g, w + LEN);
@@ -207,7 +207,7 @@ function lengths(g: mem.Gb): void {
 }
 
 // A step of the envelope of the channel `n`.
-function envelope(g: mem.Gb, n: i32): void {
+function envelope(g: mem.Gb, n: i32): () {
   let w = word(n);
   let r = mem.io(g, reg(n) + 2);
   if ((r & 7) == 0) {
@@ -227,13 +227,13 @@ function envelope(g: mem.Gb, n: i32): void {
   }
 }
 
-function set_freq(g: mem.Gb, n: i32, f: i32): void {
+function set_freq(g: mem.Gb, n: i32, f: i32): () {
   mem.set_io(g, reg(n) + 3, f & 255);
   mem.set_io(g, reg(n) + 4, mem.io(g, reg(n) + 4) & 0xF8 | f >> 8);
 }
 
 // A step of the sweep of the first channel.
-function sweep(g: mem.Gb): void {
+function sweep(g: mem.Gb): () {
   let w = word(0);
   let t = mem.get(g, w + SWEEP_TIMER) - 1;
   if (t > 0) {
@@ -258,7 +258,7 @@ function sweep(g: mem.Gb): void {
 }
 
 // A step of the sequencer, 512 times a second.
-function sequenced(g: mem.Gb): void {
+function sequenced(g: mem.Gb): () {
   let step = mem.get(g, SEQ_STEP) + 1 & 7;
   mem.set(g, SEQ_STEP, step);
   if ((step & 1) == 0) {
@@ -285,7 +285,7 @@ function filtered(g: mem.Gb, sum: i32, cap: i32): i32 {
 
 // Puts one frame of sound in the block. The block drops a frame that it
 // has no room for.
-function sampled(g: mem.Gb): void {
+function sampled(g: mem.Gb): () {
   let left = filtered(g, mem.get(g, SUM_L), CAP_L);
   let right = filtered(g, mem.get(g, SUM_R), CAP_R);
   mem.set(g, SUM_L, 0);
@@ -303,7 +303,7 @@ function sampled(g: mem.Gb): void {
 }
 
 // The sound goes on by `cycles` cycles of the clock.
-pub function tick(g: mem.Gb, cycles: i32): void {
+pub function tick(g: mem.Gb, cycles: i32): () {
   if ((mem.io(g, NR52) & 0x80) != 0) {
     summed(g, cycles);
     for n in 0..4 {
@@ -327,7 +327,7 @@ pub function tick(g: mem.Gb, cycles: i32): void {
 
 // The sweep of the first channel starts. A first frequency above the
 // highest one stops the channel at once.
-function sweep_started(g: mem.Gb): void {
+function sweep_started(g: mem.Gb): () {
   let w = word(0);
   let r = mem.io(g, 0x10);
   let each = r >> 4 & 7;
@@ -340,7 +340,7 @@ function sweep_started(g: mem.Gb): void {
 }
 
 // The channel `n` starts.
-function trigger(g: mem.Gb, n: i32): void {
+function trigger(g: mem.Gb, n: i32): () {
   let w = word(n);
   mem.set(g, w + ON, if (dac(g, n)) { 1 } else { 0 });
   if (mem.get(g, w + LEN) == 0) {
@@ -362,7 +362,7 @@ function trigger(g: mem.Gb, n: i32): void {
 }
 
 // The power of the sound goes off: each register and each channel clears.
-function off(g: mem.Gb): void {
+function off(g: mem.Gb): () {
   for a in 0x10..0x26 {
     mem.set_io(g, a, 0);
   }
@@ -372,7 +372,7 @@ function off(g: mem.Gb): void {
 }
 
 // A write of `v` to the register at FF00 + `a` of a channel.
-function channel_write(g: mem.Gb, a: i32, v: i32): void {
+function channel_write(g: mem.Gb, a: i32, v: i32): () {
   let n = (a - 0x10) / 5;
   let part = (a - 0x10) % 5;
   if (part == 1) {
@@ -387,7 +387,7 @@ function channel_write(g: mem.Gb, a: i32, v: i32): void {
 }
 
 // A write of `v` to the register of the sound at FF00 + `a`.
-pub function write(g: mem.Gb, a: i32, v: i32): void {
+pub function write(g: mem.Gb, a: i32, v: i32): () {
   if (a >= 0x30) {
     mem.set_io(g, a, v);
     return;
@@ -433,7 +433,7 @@ pub function read(g: mem.Gb, a: i32): i32 {
 }
 
 // The machine makes `rate` frames of sound a second.
-pub function start(g: mem.Gb, rate: i32): void {
+pub function start(g: mem.Gb, rate: i32): () {
   mem.set(g, RATE, rate);
   mem.set(g, SEQ_TIMER, 8192);
 }

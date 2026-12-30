@@ -30,11 +30,11 @@ pub const LISTEN_MS: i32 = 60;
 // 0 when the system asks the person for the permission, and -1 when it
 // gives no microphone. `read` gives the new samples, or None when the
 // microphone is gone.
-pub struct Mic { open: () => i32, read: () => Option[i32[]], close: () => void }
+pub struct Mic { open: () => i32, read: () => Option[i32[]], close: () => () }
 
 // A device with no microphone.
 pub function no_mic(): Mic {
-  return Mic { open: (): i32 => -1, read: (): Option[i32[]] => None, close: (): void => {} };
+  return Mic { open: (): i32 => -1, read: (): Option[i32[]] => None, close: (): () => {} };
 }
 
 // What this module takes from the system: the downloads, the files of the

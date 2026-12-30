@@ -14,7 +14,7 @@ import (
 // -EINVAL and the other hosts answer -ENOSYS.
 func TestSelfHostInterpPrctlQuery(t *testing.T) {
 	const src = `import "std/system";
-function main(): void {
+function main(): () {
   print(system.process_control(0));
 }
 `

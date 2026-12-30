@@ -493,7 +493,7 @@ function decode(data: u8[]): string {
   }
   let empty: u8[] = [];
   let got = cell_new(empty);
-  let out = (b: u8[]): Result[void, gz.Fail] => collect(got, b);
+  let out = (b: u8[]): Result[(), gz.Fail] => collect(got, b);
   let feed = gz.memory_feed(data);
   let r = if (h.method == 257) { gz.unlzw(gz.Feed { ...feed, at: h.next }, "f", out) } else { gz.infchk(feed, h, "f", gz.defaults(), 0i64, out) };
   match (r) {
@@ -509,7 +509,7 @@ function decode(data: u8[]): string {
   }
 }
 
-function collect(got: Cell[u8[]], b: u8[]): Result[void, gz.Fail] {
+function collect(got: Cell[u8[]], b: u8[]): Result[(), gz.Fail] {
   got.set(got.get().concat(b));
   return Ok(());
 }
@@ -696,7 +696,7 @@ function test_copy_rest(): test.TestOutcome {
     return Ok([4u8, 5u8]);
   });
   let chunks = cell_new([] as u8[][]);
-  let got = gz.copy_rest(gz.Feed { ...feed, buf: [1u8, 2u8, 3u8], at: 1 }, (part: u8[]): Result[void, gz.Fail] => {
+  let got = gz.copy_rest(gz.Feed { ...feed, buf: [1u8, 2u8, 3u8], at: 1 }, (part: u8[]): Result[(), gz.Fail] => {
     chunks.set(chunks.get().append(part));
     return Ok(());
   });

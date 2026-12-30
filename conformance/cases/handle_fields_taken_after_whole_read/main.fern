@@ -9,7 +9,7 @@ function eat_pair(own p: Pair): i32 { return p.a.value.close() + p.b.value.close
 function peek(p: Pair): i32 { return p.a.value.fd + p.b.value.fd; }
 function peek_box(b: Box): i32 { return b.value.fd; }
 function (p: Pair) total(): i32 { return p.a.value.fd * p.b.value.fd; }
-function note(p: Pair): void { print(p.a.value.fd); }
+function note(p: Pair): () { print(p.a.value.fd); }
 function make(x: i32, y: i32): Pair {
   return Pair { a: Box { value: Handle { fd: x } }, b: Box { value: Handle { fd: y } } };
 }

@@ -1,7 +1,7 @@
 import "../ssadecrementtext" as text;
 import "std/string";
 
-function require(ok: bool, group: string): void {
+function require(ok: bool, group: string): () {
   if (!ok) {
     print("release storage controls failed: " + group);
     exit(180);
@@ -14,7 +14,7 @@ function change(s: string, from: string, to: string): string {
   return parts.join(to);
 }
 
-function mutation(s: string, from: string, to: string, expected: bool): void {
+function mutation(s: string, from: string, to: string, expected: bool): () {
   require(text.release_storage(change(s, from, to)) == expected, from + " -> " + to);
 }
 
@@ -22,7 +22,7 @@ function fixture(): string {
   return ".bss\n.align 8\n__fern_heap_base: .quad 0\n.align 8\n.globl __fern_heap_end\n__fern_heap_end: .quad 0\n.align 8\n__fern_freelist: .skip 524288\n.align 8\n__fern_large_freelist: .skip 360\n";
 }
 
-function extents(s: string): void {
+function extents(s: string): () {
   for tail in [".skip 524287", ".skip 0", ".skip 4294967296", ".skip 9999999999", ".skip -1", ".quad 0", ".zero 1", "", ".align 8"] {
     mutation(s, "__fern_freelist: .skip 524288", "__fern_freelist: " + tail, false);
   }
@@ -40,7 +40,7 @@ function extents(s: string): void {
   }
 }
 
-function alignments(s: string): void {
+function alignments(s: string): () {
   for line in ["", ".align 0", ".align 1", ".align 4", ".align 24", ".align 8,0", ".align 4294967296", ".align 8\n.byte 0", ".align 8\nother: .quad 0", ".align 8\n.text", ".align 8\n.section .rodata"] {
     mutation(s, ".align 8", line, false);
   }
@@ -53,7 +53,7 @@ function alignments(s: string): void {
   mutation(s, ".globl __fern_heap_end", "alias: .globl __fern_heap_end", false);
 }
 
-function namespace(s: string): void {
+function namespace(s: string): () {
   for name in ["__fern_heap_base", "__fern_heap_end", "__fern_freelist", "__fern_large_freelist"] {
     mutation(s, name + ":", "missing_" + name + ":", false);
     require(!text.release_storage(s + ".text\n" + name + ":\nret\n"), "duplicate executable: " + name);
@@ -76,7 +76,7 @@ function namespace(s: string): void {
   require(!text.release_storage(".data\nstatic_label:\n.quad 0\n" + s), "bare static label remains outside scope");
 }
 
-pub function run(output: string): void {
+pub function run(output: string): () {
   require(text.release_storage(output), "actual complete output");
   mutation(output, "__fern_large_freelist: .skip 20480", "__fern_large_freelist: .skip 360", true);
   mutation(output, "__fern_large_freelist: .skip 20480", "__fern_large_freelist: .skip 359", false);

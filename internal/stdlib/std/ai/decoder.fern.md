@@ -219,7 +219,7 @@ function real(o: json.JsonObject, name: string): Result[f64, Error] {
 }
 
 // The field `name` must be the string `want`.
-function text_is(o: json.JsonObject, name: string, want: string): Result[void, Error] {
+function text_is(o: json.JsonObject, name: string, want: string): Result[(), Error] {
   match (o.get(name)) {
     Some(json.JString(got)) => {
       if (got == want) {
@@ -235,7 +235,7 @@ function text_is(o: json.JsonObject, name: string, want: string): Result[void, E
 
 // The field `name` must be `want`. Without the field, `fallback` is its
 // value.
-function flag_is(o: json.JsonObject, name: string, want: bool, fallback: bool): Result[void, Error] {
+function flag_is(o: json.JsonObject, name: string, want: bool, fallback: bool): Result[(), Error] {
   let got = fallback;
   match (o.get(name)) {
     Some(json.JBool(b)) => {
@@ -249,7 +249,7 @@ function flag_is(o: json.JsonObject, name: string, want: bool, fallback: bool): 
   return Err(Unsupported(name, got.to_string()));
 }
 
-function not_set(o: json.JsonObject, name: string): Result[void, Error] {
+function not_set(o: json.JsonObject, name: string): Result[(), Error] {
   match (o.get(name)) {
     None => {
       return Ok(());
@@ -279,7 +279,7 @@ function has_qk_norm(o: json.JsonObject): Result[bool, Error] {
   }
 }
 
-function supported(o: json.JsonObject): Result[void, Error] {
+function supported(o: json.JsonObject): Result[(), Error] {
   text_is(o, "hidden_act", "silu")?;
   flag_is(o, "attention_bias", false, false)?;
   return flag_is(o, "mlp_bias", false, false);
@@ -320,7 +320,7 @@ function section_of(scaling: json.JsonObject, pairs: i32): Result[i32, Error] {
 
 // The sizes must agree: the heads of the keys divide the heads of the
 // queries, and a head has pairs of values.
-function heads_agree(c: Config): Result[void, Error] {
+function heads_agree(c: Config): Result[(), Error] {
   if (c.heads == 0 || c.head_dim == 0 || c.head_dim % 2 != 0) {
     return Err(BadField("num_attention_heads or head_dim"));
   }

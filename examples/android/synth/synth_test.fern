@@ -52,7 +52,7 @@ function device(f: Fake): synth.Device {
   return synth.Device {
     send: (e: i64): bool => engine.send(f.o.block, e),
     rate: (): f64 => f.o.rate,
-    play: (on: bool): void => f.calls.set(f.calls.get().append("play " + on.to_string())),
+    play: (on: bool): () => f.calls.set(f.calls.get().append("play " + on.to_string())),
     renewed: (): bool => {
       if (!f.fresh.get()) {
         return false;
@@ -72,7 +72,7 @@ function started(f: Fake): sim.Sim[synth.Model, synth.Msg] {
   return sim.event(s, android.Resume);
 }
 
-function saved(s: sim.Sim[synth.Model, synth.Msg], name: string): void {
+function saved(s: sim.Sim[synth.Model, synth.Msg], name: string): () {
   if let Some(out) = env("SYNTH_UI_PNG") {
     let fr = sim.picture(s);
     let ok = testkit.save_png(fr, out + "/" + name + ".png");

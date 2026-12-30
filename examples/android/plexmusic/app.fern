@@ -31,7 +31,7 @@ import "./jukebox";
 import "./music";
 import "./player";
 
-pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): void {
+pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): () {
   launch.start(activity, app_main_entry());
 }
 
@@ -41,38 +41,38 @@ function app_main_entry(): usize;
 // The callback of the media session: each media button of Android gives
 // the loop a command.
 @jni("dev.fern.plexmusic.Controls extends android.media.session.MediaSession$Callback", "void onPlay()")
-pub function controls_play(env: jni.Env, thiz: usize): void {
+pub function controls_play(env: jni.Env, thiz: usize): () {
   session.play(env);
 }
 
 @jni("dev.fern.plexmusic.Controls", "void onPause()")
-pub function controls_pause(env: jni.Env, thiz: usize): void {
+pub function controls_pause(env: jni.Env, thiz: usize): () {
   session.pause(env);
 }
 
 @jni("dev.fern.plexmusic.Controls", "void onSkipToNext()")
-pub function controls_next(env: jni.Env, thiz: usize): void {
+pub function controls_next(env: jni.Env, thiz: usize): () {
   session.next(env);
 }
 
 @jni("dev.fern.plexmusic.Controls", "void onSkipToPrevious()")
-pub function controls_previous(env: jni.Env, thiz: usize): void {
+pub function controls_previous(env: jni.Env, thiz: usize): () {
   session.previous(env);
 }
 
 @jni("dev.fern.plexmusic.Controls", "void onStop()")
-pub function controls_stop(env: jni.Env, thiz: usize): void {
+pub function controls_stop(env: jni.Env, thiz: usize): () {
   session.stop(env);
 }
 
 @jni("dev.fern.plexmusic.Controls", "void onSeekTo(long)")
-pub function controls_seek(env: jni.Env, thiz: usize, ms: i64): void {
+pub function controls_seek(env: jni.Env, thiz: usize, ms: i64): () {
   session.seek_to(env, ms);
 }
 
 // A media browser, such as Android Auto, plays an item that it showed.
 @jni("dev.fern.plexmusic.Controls", "void onPlayFromMediaId(java.lang.String, android.os.Bundle)")
-pub function controls_play_from(env: jni.Env, thiz: usize, id: usize, extras: usize): void {
+pub function controls_play_from(env: jni.Env, thiz: usize, id: usize, extras: usize): () {
   browse.play_from(env, id);
 }
 
@@ -84,23 +84,23 @@ pub function browse_root(env: jni.Env, thiz: usize, client: usize, uid: i32, hin
 }
 
 @jni("dev.fern.plexmusic.Browse", "void onLoadChildren(java.lang.String, android.service.media.MediaBrowserService$Result)")
-pub function browse_children(env: jni.Env, thiz: usize, parent: usize, result: usize): void {
+pub function browse_children(env: jni.Env, thiz: usize, parent: usize, result: usize): () {
   browse.children(env, thiz, parent, result);
 }
 
 @jni("dev.fern.plexmusic.Browse", "void onDestroy()")
-pub function browse_destroyed(env: jni.Env, thiz: usize): void {
+pub function browse_destroyed(env: jni.Env, thiz: usize): () {
   browse.destroyed(env, thiz);
 }
 
 @jni("dev.fern.plexmusic.Focus implements android.media.AudioManager$OnAudioFocusChangeListener", "void onAudioFocusChange(int)")
-pub function focus_change(env: jni.Env, thiz: usize, change: i32): void {
+pub function focus_change(env: jni.Env, thiz: usize, change: i32): () {
   focus.changed(env, thiz, change);
 }
 
 // The receiver of the broadcast that the headphones came out.
 @jni("dev.fern.plexmusic.Noisy extends android.content.BroadcastReceiver", "void onReceive(android.content.Context, android.content.Intent)")
-pub function noisy_receive(env: jni.Env, thiz: usize, context: usize, intent: usize): void {
+pub function noisy_receive(env: jni.Env, thiz: usize, context: usize, intent: usize): () {
   noisy.received(env, thiz, intent);
 }
 
@@ -150,7 +150,7 @@ function closed_look(title: string): widget.Look {
 // runs. With no player, the widget takes the look that starts the app. A
 // new widget shows the name of the app.
 @jni("dev.fern.plexmusic.Widget extends android.appwidget.AppWidgetProvider", "void onReceive(android.content.Context, android.content.Intent)")
-pub function widget_receive(env: jni.Env, thiz: usize, context: usize, intent: usize): void {
+pub function widget_receive(env: jni.Env, thiz: usize, context: usize, intent: usize): () {
   let action = widget.action(env, intent);
   if (android.live_loop(env) == 0 as usize) {
     let shown = widget.show(env, context, WIDGET, closed_look(music.PRODUCT));
@@ -186,7 +186,7 @@ struct Media { session: Option[session.Session], token: jni.Global, focus: Optio
 // Tells Android the track and the state of the player. A track that plays
 // starts the foreground service with the media controls, and keeps the loop
 // of the app alive after the Destroy of its activity.
-function show(ctx: usize, media: Media, now: tune.Now): void {
+function show(ctx: usize, media: Media, now: tune.Now): () {
   android.keep_alive(ctx, now.playing);
   if (now.playing) {
     if let Some(f) = media.focus {
@@ -208,7 +208,7 @@ function show(ctx: usize, media: Media, now: tune.Now): void {
 // and the receiver, and gives the widget the look that starts the app with
 // the last track `title`. The activity is valid until its Destroy event
 // ends, so the player calls this for that event.
-function quit(ctx: usize, media: Media, title: string): void {
+function quit(ctx: usize, media: Media, title: string): () {
   service.stop(ctx, SERVICE);
   let shown = widget.show(android.env(ctx), android.activity_object(ctx), WIDGET, closed_look(title));
   if let Some(s) = media.session {
@@ -329,11 +329,11 @@ function flow(r: plex.Request, seconds: i32): player.Flow {
         status: reply.status,
         error: "",
         next: (): Result[Option[u8[]], string] => reply.next().map_err((e: fetch.FetchError): string => e.message()),
-        close: (): void => reply.close(),
+        close: (): () => reply.close(),
       };
     },
     Err(e) => {
-      return player.Flow { status: 0, error: e.message(), next: (): Result[Option[u8[]], string] => Ok(None), close: (): void => {} };
+      return player.Flow { status: 0, error: e.message(), next: (): Result[Option[u8[]], string] => Ok(None), close: (): () => {} };
     }
   }
 }
@@ -343,7 +343,7 @@ function spawn(dir: string, job: jukebox.Job): own worker.Worker[jukebox.Msg] {
 }
 
 // Gives the media browser the items of the request `id` of `asks`.
-function answer(ctx: usize, asks: Cell[browse.Request[]], id: i32, items: jukebox.Shown[]): void {
+function answer(ctx: usize, asks: Cell[browse.Request[]], id: i32, items: jukebox.Shown[]): () {
   let all = asks.get();
   if (id < 0 || id >= all.len()) {
     return;
@@ -359,25 +359,25 @@ function device(ctx: usize, home: string, dir: string, media: Media, asks: Cell[
     dir: dir,
     spawn: (job: jukebox.Job): own worker.Worker[jukebox.Msg] => spawn(dir, job),
     decode: (bytes: u8[], w: i32, h: i32): Option[draw.Image] => image.decode_cover(bytes, w, h),
-    keep_session: (text: string): void => { let kept = write_file(home + "/session.txt", text); },
-    keep_prefs: (text: string): void => { let kept = write_file(home + "/settings.txt", text); },
-    keep_place: (text: string): void => { let kept = write_file(home + "/place.txt", text); },
-    write_text: (path: string, text: string): void => { let wrote = write_file(path, text); },
-    to_back: (): void => android.to_background(ctx),
-    show: (now: tune.Now): void => show(ctx, media, now),
-    quit: (title: string): void => quit(ctx, media, title),
-    answer: (id: i32, items: jukebox.Shown[]): void => answer(ctx, asks, id, items),
+    keep_session: (text: string): () => { let kept = write_file(home + "/session.txt", text); },
+    keep_prefs: (text: string): () => { let kept = write_file(home + "/settings.txt", text); },
+    keep_place: (text: string): () => { let kept = write_file(home + "/place.txt", text); },
+    write_text: (path: string, text: string): () => { let wrote = write_file(path, text); },
+    to_back: (): () => android.to_background(ctx),
+    show: (now: tune.Now): () => show(ctx, media, now),
+    quit: (title: string): () => quit(ctx, media, title),
+    answer: (id: i32, items: jukebox.Shown[]): () => answer(ctx, asks, id, items),
     wake: (): tune.Awake => wake(ctx),
-    sleep: (a: tune.Awake): void => service.release_awake(ctx, service.Awake { wake: a.wake, wifi: a.wifi }),
+    sleep: (a: tune.Awake): () => service.release_awake(ctx, service.Awake { wake: a.wake, wifi: a.wifi }),
     size: (path: string): i64 => size(path),
     part: (path: string, at: i64, n: i32): u8[] => part(path, at, n),
     read: (path: string): u8[] => read_file_bytes(path).unwrap_or([]),
     open: (rate: i32, channels: i32): tune.Sound => open(rate, channels),
     rerouted: (s: tune.Sound): tune.Sound => rerouted(s),
-    start: (s: tune.Sound): void => { let started = stream(s).start(); },
-    pause: (s: tune.Sound): void => stream(s).pause(),
-    flush: (s: tune.Sound): void => stream(s).flush(),
-    close: (s: tune.Sound): void => stream(s).close(),
+    start: (s: tune.Sound): () => { let started = stream(s).start(); },
+    pause: (s: tune.Sound): () => stream(s).pause(),
+    flush: (s: tune.Sound): () => stream(s).flush(),
+    close: (s: tune.Sound): () => stream(s).close(),
     write: (s: tune.Sound, samples: [i32]): i32 => stream(s).write(samples),
     queued: (s: tune.Sound): i32 => stream(s).queued(),
     recent: (s: tune.Sound, n: i32): i32[] => stream(s).recent(n),

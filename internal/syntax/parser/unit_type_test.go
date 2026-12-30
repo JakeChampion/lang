@@ -36,7 +36,7 @@ func TestParseEmptyParensStillFunctionTypeBeforeArrow(t *testing.T) {
 }
 
 func TestFormatUnitLiteralRoundTrips(t *testing.T) {
-	src := `function f(): Result[void, IoError] { return Ok(()); }
+	src := `function f(): Result[(), IoError] { return Ok(()); }
 	        function main(): i32 { return 0; }`
 	prog, err := Parse(src)
 	if err != nil {

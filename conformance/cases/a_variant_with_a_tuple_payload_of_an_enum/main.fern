@@ -8,7 +8,7 @@ enum Op[T] {
   No,
 }
 
-function main(): void {
+function main(): () {
   let p: Bx[(Op[i32], string)] = Full((Op.Has(2), "s"));
   match (p) {
     Full((Op.Has(v), s)) => {

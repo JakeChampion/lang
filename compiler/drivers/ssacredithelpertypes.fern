@@ -10,13 +10,13 @@ import "../typeinfo";
 import "../ircore";
 import "../irtables";
 
-function require(ok: bool, code: i32): void {
+function require(ok: bool, code: i32): () {
   if (!ok) {
     exit(code);
   }
 }
 
-function validate(h: ssarc.Helpers): void {
+function validate(h: ssarc.Helpers): () {
   let previous = -1;
   for entry in h.types {
     require(entry.row > previous && entry.row < h.rows.len(), 224);
@@ -42,7 +42,7 @@ function same(a: ssarc.Helpers, b: ssarc.Helpers): bool {
   return true;
 }
 
-function pair(h: ssarc.Helpers, ty: typeinfo.Type): void {
+function pair(h: ssarc.Helpers, ty: typeinfo.Type): () {
   let drops = 0;
   let releases = 0;
   for entry in h.types {
@@ -83,7 +83,7 @@ function byte_prefix(): ssarc.Helpers {
   return h;
 }
 
-pub function run(target: string): void {
+pub function run(target: string): () {
   let source = "enum List { Cons(string, List), Nil } enum Tree { Branch(Tree, string, Tree), Leaf(string), Empty } struct Box[T] { value: T } function list(own x: List): i32 { return 0; } function tree(own x: Tree): i32 { return 0; } function box(own x: Box[string]): i32 { return 0; } function box_list(own x: Box[List]): i32 { return 0; } function bytes(own x: u8[]): i32 { return 0; }";
   let driven = semlower.driven(parser.parse_module(lexer.tokenize(source)), target);
   let built = semsource.build_module(driven.full);
