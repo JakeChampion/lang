@@ -190,8 +190,23 @@ function fetch(ctx: usize, url: string, name: string, title: string): i64 {
   return download.start(ctx, url, [], name, title);
 }
 
+// The seconds of the local time from UTC. `at` has the second of the last
+// answer of the phone and that answer, so the app asks the Java side one
+// time each second and not one time each picture.
+function zone(ctx: usize, at: Cell[(i64, i32)]): i32 {
+  let ms = clock.unix_millis();
+  let (second, seconds) = at.get();
+  if second == ms / 1000i64 {
+    return seconds;
+  }
+  let now = android.utc_offset_ms(ctx, ms) / 1000;
+  at.set((ms / 1000i64, now));
+  return now;
+}
+
 function device(ctx: usize, stream: Cell[audio.Buffered], screen: Cell[gpu.Screen]): control.Device {
   let floor = cell_new(0);
+  let zoned = cell_new((0i64, 0));
   return control.Device {
     read: (path: string): string => read_text(path),
     write: (path: string, text: string): () => write_text(path, text),
@@ -218,7 +233,7 @@ function device(ctx: usize, stream: Cell[audio.Buffered], screen: Cell[gpu.Scree
     pick: (): () => { let shown = document.pick(ctx, "*/*", document.DOWNLOADS, REQUEST); },
     create: (name: string): () => { let shown = document.create(ctx, "application/zip", name, CREATE); },
     wall: (): i64 => clock.unix_millis() / 1000i64,
-    zone: (): i32 => android.utc_offset_ms(ctx, clock.unix_millis()) / 1000,
+    zone: (): i32 => zone(ctx, zoned),
     waiting: (): i32 => waiting(stream, floor),
     now: (): i64 => clock.monotonic_nanos(),
     fetch: (url: string, name: string, title: string): i64 => fetch(ctx, url, name, title),
