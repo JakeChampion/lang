@@ -105,8 +105,8 @@ function same(got: draw.Frame, want: draw.Frame, name: string): bool {
 }
 
 // Each check is a digit of the result: the page, the page with its list
-// scrolled, the page in the dark theme, and the light page at half alpha
-// over the dark page.
+// scrolled, the page in the dark theme, the light page at half alpha over
+// the dark page, and a frame that draws one time while it stays the same.
 pub function check(): i32 {
   let fs = test_fonts();
   let canvas = gl.open_offscreen(W, H);
@@ -155,6 +155,20 @@ pub function check(): i32 {
   draw.release(want3);
   draw.release(want);
   draw.release(over);
-  let closed = painter.close(p4);
+  // The same frame draws one time. A node that moved, and a window of a
+  // new size, draw again.
+  let page = [scene.Pass { nodes: top, dy: 0, alpha: 1.0 }];
+  let first = painter.present_new(p4, page, light.theme.background);
+  let shown = painter.frames(first);
+  let again = painter.present_new(first, page, light.theme.background);
+  let kept = painter.frames(again) == shown;
+  let other = painter.present_new(again, [scene.Pass { nodes: moved, dy: 0, alpha: 1.0 }], light.theme.background);
+  let drew = painter.frames(other) == shown + 1i64;
+  let back = painter.present_new(painter.present_new(other, page, light.theme.background), page, light.theme.background);
+  let sized = painter.present_new(painter.with_size(back, W, H), page, light.theme.background);
+  if kept && drew && painter.frames(back) == shown + 2i64 && painter.frames(sized) == shown + 3i64 {
+    n += 10000;
+  }
+  let closed = painter.close(sized);
   return n;
 }

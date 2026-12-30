@@ -11,6 +11,7 @@ import "./ireffects";
 import "./physicalbody";
 import "./lift";
 import "./parser";
+import "./builtinenums";
 import "./astbuild";
 import "./ast";
 import "./returninfer";
@@ -417,7 +418,7 @@ function pure_rows(keys: string[], funcs: ssasem.Func[]): util.NameIndex {
       }
     }
   }
-  return util.name_index(unmarked(keys, spread_marks(bad, callers)));
+  return util.name_index(unmarked(keys, util.spread_marks(bad, callers)));
 }
 
 function any_map_call(funcs: ssasem.Func[]): bool {
@@ -439,27 +440,6 @@ function effect_builtins(): string[] {
     out = out.append(c.builtin);
   }
   return out;
-}
-
-function spread_marks(seed: bool[], callers: i32[][]): bool[] {
-  let marks = seed;
-  let work: i32[] = [];
-  for i in 0..marks.len() {
-    if marks[i] {
-      work = work.append(i);
-    }
-  }
-  let next = 0;
-  while next < work.len() {
-    for c in callers[work[next]] {
-      if !marks[c] {
-        marks = marks.with(c, true);
-        work = work.append(c);
-      }
-    }
-    next += 1;
-  }
-  return marks;
 }
 
 function unmarked(keys: string[], marks: bool[]): string[] {
@@ -973,7 +953,7 @@ pub function runtime_lowering(src: string): physicalbody.Lowered {
 
 pub function runtime_module_lowering(source: ast.Module): physicalbody.Lowered {
   let parsed = returninfer.infer_ret_types_module(source);
-  let mod = ast.Module { ...parsed, structs: parser.inject_builtin_enums(unpositioned(parsed.structs)) };
+  let mod = ast.Module { ...parsed, structs: builtinenums.inject_builtin_enums(unpositioned(parsed.structs)) };
   let diags = checker.build_runtime_gate_diags(mod);
   if diags.len() > 0 {
     eprint(util.pos_str("(runtime)", rtmodule.paths(), diags[0].line, diags[0].col) + ": " + diags[0].code + ": " + diags[0].message);

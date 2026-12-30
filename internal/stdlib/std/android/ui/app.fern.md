@@ -95,14 +95,14 @@ function system_fonts(ctx: usize): text.Fonts {
 // painter, and the drawer of the picture or None for no picture.
 function present(own p: painter.Painter, window: usize, nodes: scene.Node[], background: i32, under: (own painter.Painter) => (painter.Painter, Option[(gl.Canvas) => ()])): painter.Painter {
   if !painter.attached(p) {
-    return painter.present_cpu(p, window, nodes, background);
+    return painter.present_cpu_new(p, window, nodes, background);
   }
   let passes = [scene.Pass { nodes: nodes, dy: 0, alpha: 1.0 }];
   let (q, picture) = under(p);
   if let Some(draw) = picture {
     return painter.present_over(q, passes, background, draw);
   }
-  return painter.present(q, passes, background);
+  return painter.present_new(q, passes, background);
 }
 
 // Shows the keyboard on `text`, for a field of one line or of more lines.
@@ -155,6 +155,8 @@ function device(ctx: usize, under: (own painter.Painter) => (painter.Painter, Op
     fallbacks: text.system_fallbacks(ctx, "sans-serif"),
     rtl: (): bool => android.rtl_layout(ctx),
     pointers: (action: i32): ui.Pointer[] => pointers(ctx, action),
+    watch: (fd: i32): bool => android.watch_as(fd, android.IDENT_JOBS),
+    unwatch: (fd: i32): () => android.unwatch(fd),
   };
 }
 ```

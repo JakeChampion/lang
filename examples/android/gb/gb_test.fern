@@ -21,6 +21,26 @@ function machine(rom: [u8]): gb.Machine {
   }
 }
 
+// Two machines with a cable exchange a byte. Each program puts its byte at
+// SB and its control at SC, waits for the end, and keeps what came. The fast
+// clock takes less time.
+function test_cable(): test.TestOutcome {
+  let got = "";
+  let ends = [0xF0, 0x02, 0xCB, 0x7F, 0x20, 0xFA, 0xF0, 0x01, 0xEA, 0x00, 0xC0, 0x18, 0xFE];
+  for control in [0x81, 0x80] {
+    let a = machine(testrom.cartridge(0, 0, 2, testrom.joined([[0x3E, 0x42, 0xE0, 0x01, 0x3E, 0x81, 0xE0, 0x02], ends])));
+    let b = machine(testrom.cartridge(0, 0, 2, testrom.joined([[0x3E, 0x17, 0xE0, 0x01, 0x3E, control, 0xE0, 0x02], ends])));
+    gb.join(a, b);
+    gb.run_two(a, b, 2000);
+    got += gb.peek(a, 0xC000).to_string() + " ";
+    gb.run_two(a, b, 4000);
+    got += gb.peek(a, 0xC000).to_string() + " " + gb.peek(b, 0xC000).to_string() + " " + (mem.io(b.g, 0x0F) & 8).to_string() + "|";
+    gb.release(a);
+    gb.release(b);
+  }
+  return test.assert_eq(got, "0 255 255 8|0 23 66 8|");
+}
+
 // The title of `rom`, or why the machine cannot run it.
 function told(rom: [u8]): string {
   match gb.title(rom) {
@@ -723,5 +743,6 @@ function main(): i32 {
   r = r.it("the picture of the ROM of the app", test_demo_picture);
   r = r.it("the buttons of the ROM of the app", test_demo_buttons);
   r = r.it("a state of the machine", test_state);
+  r = r.it("a cable", test_cable);
   return r.finish();
 }

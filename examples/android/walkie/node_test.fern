@@ -6,7 +6,7 @@ import "std/net";
 import "std/test";
 import "./lan";
 import "./node";
-import "./secure";
+import "../secure";
 import "./session";
 import "./voice";
 

@@ -8,6 +8,7 @@ import "./lib/copy";
 import "./lib/mode";
 import "./lib/owner";
 import "./lib/fts";
+import "std/process";
 
 function opt_backup(): i32 {
   return 1;
@@ -524,16 +525,16 @@ function run_strip(s: Scan, dest: string, o: io_buffered.BufWriter): StripOut {
       None => {}
     }
   }
-  let pid = proc_fork();
+  let pid = process.fork();
   if pid == 0 {
-    proc_exec(s.strip_program, [dest]);
+    process.exec(s.strip_program, [dest]);
     exit(127);
   }
   if pid < 0 {
     w = gnu.error_out(w, "fork system call failed");
     return StripOut { status: 1, out: w };
   }
-  let status = proc_waitpid(pid);
+  let status = process.wait_code(pid);
   if status == 0 {
     return StripOut { status: 0, out: w };
   }

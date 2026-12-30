@@ -55,6 +55,14 @@ func TestAndroidGbCheats(t *testing.T) {
 	runAppSuite(t, gbApp, "cheats_test.fern")
 }
 
+// party_test.fern runs two apps side by side: they find each other, compare
+// the code, and run the consoles of both persons with a cable or with two
+// pads. It uses the network of the host also.
+func TestAndroidGbTwoPlayers(t *testing.T) {
+	t.Parallel()
+	runAppSuite(t, gbApp, "party_test.fern")
+}
+
 // tape_test.fern goes back on the last states of a machine, and reads the
 // files of the slots.
 func TestAndroidGbTape(t *testing.T) {

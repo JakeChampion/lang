@@ -7,7 +7,7 @@
 // A datagram is the byte 247, a kind, the sender's node ID in 8 bytes, and
 // the body. The node with the smaller ID starts the key exchange and is the
 // floor controller. This module does no I/O: the app sends what it gives.
-import "./secure";
+import "../secure";
 
 pub const PORT: i32 = 47120;
 
@@ -47,6 +47,17 @@ pub function encode(kind: i32, from: i64, body: [u8]): u8[] {
     out = out.append(b);
   }
   return out;
+}
+
+// The datagram `data` goes over the TCP connection of a Wi-Fi Direct group: a
+// message of the key exchange, a control frame or a proof of identity. The
+// beacons and the voice stay on UDP.
+pub function carries(data: [u8]): bool {
+  if data.len() < 2 {
+    return false;
+  }
+  let kind = data[1] as i32;
+  return kind == HANDSHAKE || kind == CONTROL || kind == IDENTITY;
 }
 
 // The packet in the first `n` bytes of `b`.

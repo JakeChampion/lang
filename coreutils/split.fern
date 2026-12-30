@@ -1241,13 +1241,13 @@ function spawn_filter(s: Settings, so: io_buffered.BufWriter, name: string): Pie
   }
   let p = open_pipe(so);
   let ep = open_pipe(so);
-  let pid = proc_fork();
+  let pid = process.fork();
   if pid == 0 {
     p.r.dup_onto(0);
     if s.sigpipe_default {
       signal.default(sig_pipe());
     }
-    let rc = proc_exec_as(prog, [gnu.base_name(prog), "-c", s.command], envp);
+    let rc = process.exec_as(prog, [gnu.base_name(prog), "-c", s.command], envp);
     ep.w.write((-rc).to_string());
     exit(127);
   }
@@ -1259,7 +1259,7 @@ function spawn_filter(s: Settings, so: io_buffered.BufWriter, name: string): Pie
   let en = exec_errno(ep.r);
   ep.r.close();
   if en != 0 {
-    proc_waitpid_status(pid);
+    process.wait_status(pid);
     fail(so, "failed to run command: \"" + prog + " -c " + s.command + "\": " + errno.text(en), 1);
   }
   return Piece { w: p.w, pid: pid };
@@ -1316,7 +1316,7 @@ function piece_wait(s: Settings, so: io_buffered.BufWriter, name: string, pid: i
 }
 
 function reap(s: Settings, so: io_buffered.BufWriter, name: string, pid: i32): () {
-  let st = proc_waitpid_status(pid);
+  let st = process.wait_status(pid);
   if st < 0 {
     fail(so, "waiting for child process: " + errno.text(-st), 1);
   }

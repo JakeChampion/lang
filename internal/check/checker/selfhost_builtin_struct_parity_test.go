@@ -22,7 +22,7 @@ func TestSelfHostBuiltinStructsMatchChecker(t *testing.T) {
 		min   int
 	}{
 		{"../../../compiler/builtins.fern", parseFernStructDecls, 4},
-		{"../../../compiler/parser.fern", parseInjectedStructDecls, 4},
+		{"../../../compiler/builtinenums.fern", parseInjectedStructDecls, 4},
 	} {
 		t.Run(filepath.Base(m.path), func(t *testing.T) {
 			src, err := os.ReadFile(m.path)

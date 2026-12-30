@@ -115,15 +115,15 @@ function slot_of(fl: Flow, v: i32): i32 {
 }
 
 pub function live_in_ids(fl: Flow, bi: i32): i32[] {
-  return set_ids(fl, fl.live_in, bi, -1);
+  return set_ids(fl, fl.live_in, bi, -1, []);
 }
 
 pub function live_out_ids(fl: Flow, bi: i32): i32[] {
-  return with_leaving(fl, bi, set_ids(fl, fl.live_out, bi, -1));
+  return with_leaving(fl, bi, set_ids(fl, fl.live_out, bi, -1, []));
 }
 
 pub function out_not_in(fl: Flow, bi: i32, si: i32): i32[] {
-  return with_leaving(fl, bi, set_ids(fl, fl.live_out, bi, si));
+  return with_leaving(fl, bi, set_ids(fl, fl.live_out, bi, si, []));
 }
 
 // `ids` with the values that leave block `bi`, in the order of the values.
@@ -150,9 +150,25 @@ function with_leaving(fl: Flow, bi: i32, ids: i32[]): i32[] {
   return out;
 }
 
+// The values of `keep`, as a row for live_in_among.
+pub function row_of(fl: Flow, keep: bool[]): i64[] {
+  let row = __alloc_i64((fl.slot_value.len() + 63) / 64);
+  for i in 0..fl.slot_value.len() {
+    if keep[fl.slot_value[i]] {
+      row = bit_set(row, 0, i);
+    }
+  }
+  return row;
+}
+
+// The values of `among` that are live into block `bi`.
+pub function live_in_among(fl: Flow, bi: i32, among: i64[]): i32[] {
+  return set_ids(fl, fl.live_in, bi, -1, among);
+}
+
 // The values of row `bi` of `rows` that are not live into block `less`. -1 as
-// `less` takes none away.
-function set_ids(fl: Flow, rows: Rows, bi: i32, less: i32): i32[] {
+// `less` takes none away. An empty `among` keeps all of them.
+function set_ids(fl: Flow, rows: Rows, bi: i32, less: i32, among: i64[]): i32[] {
   let out: i32[] = [];
   if rows.span == 0 {
     return out;
@@ -165,6 +181,9 @@ function set_ids(fl: Flow, rows: Rows, bi: i32, less: i32): i32[] {
       let x = rows.words[k];
       if less >= 0 {
         x &= row_word(fl.live_in, less, w) ^ 0i64 - 1i64;
+      }
+      if among.len() > 0 {
+        x &= among[w];
       }
       while x != 0i64 {
         out = out.append(fl.slot_value[w * 64 + __ctz64(x as u64)]);

@@ -210,6 +210,14 @@ pub function resume(g: state.Gba, block: mem.Gb, bytes: [u8]): () {
   }
 }
 
+// The copy of a block at `p` gets no address of the four channels, which is
+// different each time that the app runs.
+pub function unplaced(p: usize): () {
+  unsafe {
+    __store_i64(p + (CHANNELS * 4) as usize, 0i64);
+  }
+}
+
 // The block of the four channels.
 pub function block(g: state.Gba): mem.Gb {
   return channels(g);

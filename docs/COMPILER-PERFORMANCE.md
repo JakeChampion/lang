@@ -424,6 +424,7 @@ Later changes on the same program, each with the same output bytes:
 | --- | ---: | ---: |
 | The inliner tests only changed functions for leaf growth | 57,799,837,383 | 57,040,417,907 |
 | The lender pass keeps the handle kinds of each type | 57,151,086,285 | 56,480,732,182 |
+| One ownership setup has the functions and their instances | 42,143,214,940 | 41,642,481,196 |
 
 The first row of this table is higher than the last row of the table before it.
 Other changes to the standard library merged between the two measurements.

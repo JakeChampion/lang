@@ -62,15 +62,16 @@ function sample_fetched(g: block.Block): () {
   apu.give(g, cart.read(g, at));
 }
 
-// The next bit of the buttons of the first pad. After the 8 buttons, each
-// bit is 1.
-function pad(g: block.Block): i32 {
+// The next bit of the buttons of the pad whose bits start at the bit `at`.
+// After the 8 buttons, each bit is 1.
+function pad(g: block.Block, at: i32): i32 {
   if block.get(g, state.STROBE) != 0 {
-    return block.get(g, state.KEYS) & 1;
+    return block.get(g, state.KEYS) >> at & 1;
   }
   let bits = block.get(g, state.SHIFT);
-  block.set(g, state.SHIFT, bits >> 1 | 0x80);
-  return bits & 1;
+  let own = bits >> at & 0xFF;
+  block.set(g, state.SHIFT, bits & ~(0xFF << at) | (own >> 1 | 0x80) << at);
+  return own & 1;
 }
 
 function port(g: block.Block, a: i32): i32 {
@@ -79,10 +80,10 @@ function port(g: block.Block, a: i32): i32 {
   }
   let open = block.get(g, state.BUS);
   if a == 0x4016 {
-    return open & 0xE0 | pad(g);
+    return open & 0xE0 | pad(g, 0);
   }
   if a == 0x4017 {
-    return open & 0xE0;
+    return open & 0xE0 | pad(g, 8);
   }
   return if a < 0x4020 { open } else { cart.read(g, a) };
 }

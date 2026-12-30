@@ -98,6 +98,12 @@ pub const KEYS: i32 = 16;
 
 pub const SERIAL_LEN: i32 = 17;
 
+// 1 while a cable joins the serial port to a machine, and the cycles that a
+// byte on the cable still takes.
+pub const CABLE: i32 = 18;
+
+pub const BYTE_LEFT: i32 = 19;
+
 // The display.
 pub const DOT: i32 = 20;
 

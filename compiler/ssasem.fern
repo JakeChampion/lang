@@ -4339,12 +4339,36 @@ function twin_into(defs: ssa.SInst[], own t: Twins, v: i32): Twins {
   let b = twin_bucket(d, p, t.heads.len());
   let k = t.heads[b];
   while k >= 0 {
-    if t.same[defs[k].args[0]] == p && defs[k].kind_tag == d.kind_tag && twin_imm(defs[k]) == twin_imm(d) && defs[k].str == d.str && (d.args.len() == 1 || defs[k].args[1] == d.args[1]) {
+    if t.same[defs[k].args[0]] == p && defs[k].kind_tag == d.kind_tag && twin_imm(defs[k]) == twin_imm(d) && defs[k].str == d.str && (d.args.len() == 1 || same_index(defs, defs[k].args[1], d.args[1])) {
       return Twins { ...t, same: t.same.with(v, k) };
     }
     k = t.next[k];
   }
   return Twins { same: t.same.with(v, v), heads: t.heads.with(b, v), next: t.next.with(v, t.heads[b]) };
+}
+
+// Two indices are the same when they are one value, equal constants, or the
+// same arithmetic on such values.
+pub function same_index(defs: ssa.SInst[], x: i32, y: i32): bool {
+  return same_sum(defs, x, y, 0);
+}
+
+function same_sum(defs: ssa.SInst[], x: i32, y: i32, depth: i32): bool {
+  if x == y {
+    return true;
+  }
+  if x < 0 || y < 0 || x >= defs.len() || y >= defs.len() {
+    return false;
+  }
+  let a = defs[x];
+  let b = defs[y];
+  if a.kind_tag != b.kind_tag || a.imm != b.imm || a.str != b.str {
+    return false;
+  }
+  if a.kind_tag == ssa.BINARY && a.op == b.op && a.ir_kind == b.ir_kind && a.args.len() == 2 && b.args.len() == 2 && depth < 4 {
+    return same_sum(defs, a.args[0], b.args[0], depth + 1) && same_sum(defs, a.args[1], b.args[1], depth + 1);
+  }
+  return a.kind_tag == ssa.CONST_INT;
 }
 
 // A checked read and a proven read of one element read the same value.
@@ -4551,7 +4575,7 @@ function incoming(e: Edge, value: i32): i32 {
   for u in 0..g.defs.len() {
     let c = g.defs[u];
     if c.result == u && c.kind_tag == d.kind_tag && twin_imm(c) == twin_imm(d) && c.str == d.str && c.args.len() == args.len()
-      && twin_of(g, c.args[0]) == twin_of(g, args[0]) && (args.len() == 1 || c.args[1] == args[1])
+      && twin_of(g, c.args[0]) == twin_of(g, args[0]) && (args.len() == 1 || same_index(g.defs, c.args[1], args[1]))
       && e.homes[u] >= 0 && ssadeps.dom_holds(g.dom, e.pred, e.homes[u]) {
       return u;
     }

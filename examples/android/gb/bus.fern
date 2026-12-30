@@ -2,6 +2,7 @@
 // goes to the part of the machine that has the address. It holds the timer,
 // the buttons and the serial port also.
 import "./apu";
+import "./cable";
 import "./cart";
 import "./mem";
 import "./ppu";
@@ -290,8 +291,12 @@ function timer_write(g: mem.Gb, a: i32, v: i32): () {
 }
 
 // A write to SC that starts a byte: the byte goes out at once, and the
-// port reads FF, for no other console is there.
+// port reads FF when no other console is there.
 function serial(g: mem.Gb, v: i32): () {
+  if mem.get(g, mem.CABLE) != 0 {
+    cable.control(g, v);
+    return;
+  }
   mem.set_io(g, SC, v);
   if (v & 0x81) != 0x81 {
     return;

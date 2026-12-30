@@ -9,44 +9,48 @@ import (
 	"testing"
 
 	"github.com/jakechampion/lang/internal/check/checker"
+	"github.com/jakechampion/lang/internal/oracle/treeshake"
+	"github.com/jakechampion/lang/internal/pkg/modload"
 	"github.com/jakechampion/lang/internal/pkg/platforms"
-	"github.com/jakechampion/lang/internal/syntax/parser"
 )
 
 const procExecAsArgvEnvpSrc = `
+import "std/process";
 function main(): i32 {
-    let pid: i32 = proc_fork();
+    let pid: i32 = process.fork();
     if (pid < 0) { return 70; }
     if (pid == 0) {
         let script: string = "test \"$0\" = myname || exit 61; test \"$FERNX\" = 42 || exit 62; test -z \"${HOME+set}\" || exit 63; exit 29";
-        let rc: i32 = proc_exec_as("/bin/sh", ["myname", "-c", script], ["FERNX=42"]);
+        let rc: i32 = process.exec_as("/bin/sh", ["myname", "-c", script], ["FERNX=42"]);
         return 71;
     }
-    return proc_waitpid(pid);
+    return process.wait_code(pid);
 }`
 
 const procExecAsFailAndEmptySrc = `
+import "std/process";
 function main(): i32 {
-    let rc: i32 = proc_exec_as("/nonexistent/binary", ["x"], ["A=1"]);
+    let rc: i32 = process.exec_as("/nonexistent/binary", ["x"], ["A=1"]);
     if (rc >= 0) { return 70; }
-    let pid: i32 = proc_fork();
+    let pid: i32 = process.fork();
     if (pid < 0) { return 71; }
     if (pid == 0) {
-        let r2: i32 = proc_exec_as("/bin/sh", ["sh", "-c", "test -z \"${HOME+set}\" && exit 31"], []);
+        let r2: i32 = process.exec_as("/bin/sh", ["sh", "-c", "test -z \"${HOME+set}\" && exit 31"], []);
         return 72;
     }
-    return proc_waitpid(pid);
+    return process.wait_code(pid);
 }`
 
 const procExecAsSingleArgvSrc = `
+import "std/process";
 function main(): i32 {
-    let pid: i32 = proc_fork();
+    let pid: i32 = process.fork();
     if (pid < 0) { return 70; }
     if (pid == 0) {
-        let rc: i32 = proc_exec_as("%s", ["true"], ["A=1", "A=2"]);
+        let rc: i32 = process.exec_as("%s", ["true"], ["A=1", "A=2"]);
         return 71;
     }
-    return proc_waitpid(pid);
+    return process.wait_code(pid);
 }`
 
 func trueBin(goos string) string {
@@ -129,8 +133,9 @@ func TestArm64DarwinProcExecAs(t *testing.T) {
 
 func TestInterpProcExecAsENOSYS(t *testing.T) {
 	src := `
+import "std/process";
 function main(): i32 {
-    let rc: i32 = proc_exec_as("/bin/true", ["true"], []);
+    let rc: i32 = process.exec_as("/bin/true", ["true"], []);
     if (rc == 0 - 38) { return 9; }
     return 8;
 }`
@@ -141,16 +146,19 @@ function main(): i32 {
 
 func TestWASMProcExecAsRefused(t *testing.T) {
 	src := `
+import "std/process";
 function main(): i32 {
-    return proc_exec_as("/bin/true", ["true"], []);
+    return process.exec_as("/bin/true", ["true"], []);
 }`
-	prog, err := parser.Parse(src)
+	prog, _, err := modload.LoadSource(src)
 	if err != nil {
-		t.Fatalf("parse: %v", err)
+		t.Fatalf("load: %v", err)
 	}
-	if _, err := checker.Check(prog); err != nil {
+	info, err := checker.Check(prog)
+	if err != nil {
 		t.Fatalf("check: %v", err)
 	}
+	treeshake.Run(prog, info)
 	for _, target := range []string{"wasm32-wasi", "wasm32-wasi-http"} {
 		vs := platforms.Enforce(prog, target)
 		if len(vs) == 0 {

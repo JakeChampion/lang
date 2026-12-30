@@ -3075,17 +3075,17 @@ function run_shell(r: Run, cmd: u8[]): u8[] {
       return [];
     },
   };
-  let pid = proc_fork();
+  let pid = process.fork();
   if pid == 0 {
     pp.r.close();
     pp.w.dup_onto(1);
-    proc_exec_as("/bin/sh", ["sh", "-c", text], environ());
+    process.exec_as("/bin/sh", ["sh", "-c", text], environ());
     exit(127);
   }
   pp.w.close();
   let out = read_all(pp.r, "pipe");
   pp.r.close();
-  proc_waitpid_status(pid);
+  process.wait_status(pid);
   return out;
 }
 

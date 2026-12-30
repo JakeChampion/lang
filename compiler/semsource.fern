@@ -29,10 +29,12 @@ import "./rtbytecopy";
 import "./semunique";
 import "./sembytecopy";
 import "./semversion";
+import "./semwrites";
 import "./byteconst";
 import "./seminline";
 import "./semspecial";
 import "./sourcepos";
+import "./semcallmerge";
 import "./semcell";
 import "./semdead";
 import "./semhoist";
@@ -10817,11 +10819,12 @@ function produce_with(mod: ast.Module, verify: bool, opts: BuildOpts, impls: Imp
     table = sp.table;
     // Register-return lowering can erase the record field that supplied an
     // array. Prove caller and field bounds while that origin is still visible.
-    let ranged = if opts.passes.range_proofs { caller_ranges(sp.all, names, mod) } else { sp.all };
+    let shared = if opts.passes.inline { merge_pure_calls(sp.all, names) } else { sp.all };
+    let ranged = if opts.passes.range_proofs { caller_ranges(shared, names, mod) } else { shared };
     let inlined = inline_leaves(ranged, names, mod, opts, sp.roots, builtins.names);
     table = split_contracts(table, inlined.all, names);
     laid = inlined.laid;
-    all = version_loops(prune_dead_constructions(reach_module(scale_ndarray_maps(unique_loops(byte_copy_loops(unroll_bounded_loops(folded_concats(without_unnamed(inlined.all, names, inlined.spliced, mod)), opts.passes.range_proofs))), names, mod, opts.array_report, opts.passes), names, mod, opts, true), opts.stack_phi_joins), opts.size || !opts.passes.range_proofs);
+    all = version_loops(prune_dead_constructions(reach_module(scale_ndarray_maps(unique_loops(byte_copy_loops(unroll_bounded_loops(folded_concats(without_unnamed(inlined.all, names, inlined.spliced, mod)), opts.passes.range_proofs))), names, mod, opts.array_report, opts.passes), names, mod, opts, true), names, opts.stack_phi_joins), opts.size || !opts.passes.range_proofs);
     if opts.passes.range_proofs {
       all = sign_tested_reads(all);
     }
@@ -11258,6 +11261,29 @@ function with_flat_records(funcs: ssasem.Func[], all: Produced[], names: string[
   return out;
 }
 
+function merge_pure_calls(all: Produced[], names: string[]): Produced[] {
+  let funcs: ssasem.Func[] = [];
+  let usable: bool[] = [];
+  for p in all {
+    funcs = funcs.append(p.func);
+    usable = usable.append(p.ok && !p.template && !p.bodyless);
+  }
+  let pure = semcallmerge.pure_functions(funcs, names, usable);
+  let sw = optbisect.switches();
+  let out: Produced[] = [];
+  for i in 0..all.len() {
+    let p = all[i];
+    if usable[i] {
+      let m = semcallmerge.merge(p.func, pure);
+      if m.merged > 0 && optbisect.allowed_by(sw, "merge-calls", names[i]) {
+        p = Produced { ...p, func: m.f, analysis: None };
+      }
+    }
+    out = out.append(p);
+  }
+  return out;
+}
+
 function inline_leaves(all: Produced[], names: string[], mod: ast.Module, opts: BuildOpts, roots: i32[], lowered: util.NameIndex): Spliced {
   if !opts.passes.inline {
     return Spliced { all: all, spliced: [], laid: [] };
@@ -11274,8 +11300,7 @@ function inline_leaves(all: Produced[], names: string[], mod: ast.Module, opts: 
   let sw = optbisect.switches();
   let layouts = util.name_index(stdlib_names(all, names, mod.funcs, "std/ndarray"));
   let drops = drop_methods(mod);
-  let i = 0;
-  while i < all.len() {
+  for i in 0..all.len() {
     let p = all[i];
     let usable = p.ok && !p.template && !p.bodyless;
     let d = decl_of(p, i, mod.funcs.len(), keys);
@@ -11286,7 +11311,6 @@ function inline_leaves(all: Produced[], names: string[], mod: ast.Module, opts: 
     unnamed = unnamed.append(outside_uncalled(p, names[i], i, mod, late, drops) && !(layouts.has(names[i]) && semndlayout.reads_call(names[i])));
     always = always.append(d >= 0 && mod.funcs[d].always_inline);
     idle = idle.append(p.idle);
-    i += 1;
   }
   funcs = with_flat_records(funcs, all, names, opts.passes);
   let out = seminline.inline_leaves(funcs, names, modes, inlinable, rewrite, unnamed, always, idle, opts.size, opts.whole, roots);
@@ -11692,7 +11716,18 @@ function unroll_bounded_loops(all: Produced[], range_proofs: bool): Produced[] {
   return out;
 }
 
-function prune_dead_constructions(all: Produced[], stack_phi_joins: bool): Produced[] {
+function array_writers(all: Produced[], names: string[]): semwrites.Writers {
+  let funcs: ssasem.Func[] = [];
+  let usable: bool[] = [];
+  for p in all {
+    funcs = funcs.append(p.func);
+    usable = usable.append(p.ok && !p.template && !p.bodyless || p.dropped);
+  }
+  return semwrites.writers(funcs, names, usable);
+}
+
+function prune_dead_constructions(all: Produced[], names: string[], stack_phi_joins: bool): Produced[] {
+  let writers = array_writers(all, names);
   let sw = optbisect.switches();
   let out: Produced[] = [];
   for old in all {
@@ -11727,7 +11762,7 @@ function prune_dead_constructions(all: Produced[], stack_phi_joins: bool): Produ
       if sk.reread > 0 && optbisect.allowed_by(sw, "sink", name) {
         p = Produced { ...p, func: sk.f, analysis: None };
       }
-      let cs = semcse.merge(p.func);
+      let cs = semcse.merge(p.func, writers);
       if cs.merged > 0 && optbisect.allowed_by(sw, "cse", name) {
         p = Produced { ...p, func: cs.f, analysis: None };
         // A merged read can be the value that an earlier write consumed.

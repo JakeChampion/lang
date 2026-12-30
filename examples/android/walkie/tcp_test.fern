@@ -2,23 +2,23 @@
 // address in both directions.
 import "std/net";
 import "std/test";
-import "./control";
+import "../tcp";
 import "./lan";
 import "std/clock";
 
 function test_frames_come_in_full(): test.TestOutcome {
-  let a = control.frame([1u8, 2u8, 3u8]);
-  let b = control.frame([9u8]);
+  let a = tcp.frame([1u8, 2u8, 3u8]);
+  let b = tcp.frame([9u8]);
   let both = a.concat(b);
-  let (rest1, first, bad1) = control.frames(both[0:4]);
-  let (rest2, all, bad2) = control.frames(rest1.concat(both[4:both.len()]));
+  let (rest1, first, bad1) = tcp.frames(both[0:4]);
+  let (rest2, all, bad2) = tcp.frames(rest1.concat(both[4:both.len()]));
   let got = first.len().to_string() + " " + all.len().to_string() + " " + all[0].len().to_string() + " " + all[1][0].to_string() + " " + rest2.len().to_string() + " " + bad1.to_string() + bad2.to_string();
   return test.assert_eq(got, "0 2 3 9 0 falsefalse");
 }
 
 function test_a_bad_length_is_refused(): test.TestOutcome {
-  let (_, _, empty) = control.frames([0u8, 0u8]);
-  let (_, _, long) = control.frames([255u8, 255u8, 1u8]);
+  let (_, _, empty) = tcp.frames([0u8, 0u8]);
+  let (_, _, long) = tcp.frames([255u8, 255u8, 1u8]);
   return test.assert_eq(empty.to_string() + " " + long.to_string(), "true true");
 }
 
@@ -27,15 +27,15 @@ function test_a_bad_length_is_refused(): test.TestOutcome {
 function test_the_stream_carries_control(): test.TestOutcome {
   let out = "";
   for kind in [lan.BEACON, lan.HANDSHAKE, lan.CONTROL, lan.VOICE, lan.IDENTITY] {
-    out = out + control.carries(lan.encode(kind, 5i64, [])).to_string() + " ";
+    out = out + lan.carries(lan.encode(kind, 5i64, [])).to_string() + " ";
   }
   return test.assert_eq(out, "false true true false true ");
 }
 
 // The owner that accepts the connection, in a second at most.
-function accepted(listener: Socket): Option[control.Stream] {
+function accepted(listener: Socket): Option[tcp.Stream] {
   for k in 0..200 {
-    if let Some(o) = control.accept(listener) {
+    if let Some(o) = tcp.accept(listener) {
       return Some(o);
     }
     clock.sleep_millis(5i64);
@@ -46,26 +46,26 @@ function accepted(listener: Socket): Option[control.Stream] {
 // The client dials the owner, each side sends a frame, and each side reads
 // the frame of the other. When the client closes, the owner sees the loss.
 function test_a_connection_on_loopback(): test.TestOutcome {
-  let Some(listener) = control.listen(0) else {
+  let Some(listener) = tcp.listen(0) else {
     return test.fail("cannot listen");
   };
   let Ok(port) = net.local_port(listener) else {
     return test.fail("no port");
   };
-  let Some(c0) = control.dial(net.ipv4_loopback(), port) else {
+  let Some(c0) = tcp.dial(net.ipv4_loopback(), port) else {
     return test.fail("cannot dial");
   };
   let Some(o0) = accepted(listener) else {
     return test.fail("no connection");
   };
-  let client = control.send(c0, [7u8, 7u8]);
-  let owner = control.send(o0, [8u8]);
+  let client = tcp.send(c0, [7u8, 7u8]);
+  let owner = tcp.send(o0, [8u8]);
   let heard_owner = 0;
   let heard_client = 0;
   for k in 0..200 {
-    client = control.step(client);
+    client = tcp.step(client);
     heard_client += client.frames.len();
-    owner = control.step(owner);
+    owner = tcp.step(owner);
     heard_owner += owner.frames.len();
     if heard_owner > 0 && heard_client > 0 {
       break;
@@ -73,13 +73,13 @@ function test_a_connection_on_loopback(): test.TestOutcome {
     clock.sleep_millis(5i64);
   }
   // Close after two complete frames and the leading byte of another length.
-  client = control.send(control.send(client, [11u8]), [12u8, 13u8]);
-  client = control.step(control.Stream { ...client, pending: client.pending.append(0u8) });
+  client = tcp.send(tcp.send(client, [11u8]), [12u8, 13u8]);
+  client = tcp.step(tcp.Stream { ...client, pending: client.pending.append(0u8) });
   let sent = client.pending.len() == 0;
-  control.close(client);
+  tcp.close(client);
   let final: u8[][] = [];
   for k in 0..200 {
-    owner = control.step(owner);
+    owner = tcp.step(owner);
     final = final.concat(owner.frames);
     if owner.lost {
       break;
@@ -87,7 +87,7 @@ function test_a_connection_on_loopback(): test.TestOutcome {
     clock.sleep_millis(5i64);
   }
   let lost = owner.lost;
-  control.close(owner);
+  tcp.close(owner);
   let closed = net.close(listener);
   if !sent || final.len() != 2 || final[0] != [11u8] || final[1] != [12u8, 13u8] {
     return test.fail("complete frames before close");

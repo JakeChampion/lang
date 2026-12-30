@@ -2,6 +2,7 @@ import "std/test";
 import "std/worker";
 import "core/map";
 import "std/clock";
+import "std/poll";
 
 struct Report { total: i32, name: string }
 
@@ -197,6 +198,35 @@ function test_poll_gives_a_running_worker_back(): test.TestOutcome {
       return test.assert_eq(again.join().to_string(), SPIN_RESULT);
     }
   }
+}
+
+// The end descriptor is quiet while the worker runs, and it reports the end
+// of the worker to a wait with no timer. An engine that runs the body inline
+// has no descriptor.
+function test_end_fd_reports_the_end(): test.TestOutcome {
+  if !worker.parallel() {
+    let (inline, none) = worker.spawn((): i32 => 7).end_fd();
+    return test.assert_eq(none.to_string() + " " + inline.join().to_string(), "-1 7");
+  }
+  let (w, fd) = worker.spawn((): i32 => spin(SPIN_STEPS)).end_fd();
+  let early = poll.wait([fd], 0);
+  let ended = poll.wait([fd], 60000);
+  return test.assert_eq((fd >= 0).to_string() + " " + early.to_string() + " " + ended.to_string() + " " + w.join().to_string(), "true -1 0 " + SPIN_RESULT);
+}
+
+// A worker that starts later holds no write end of the pipe of an earlier
+// worker, so the earlier one reports its end while the later one runs. The
+// later one is quiet at that time, which shows that it runs.
+function test_end_fd_does_not_wait_for_a_later_worker(): test.TestOutcome {
+  if !worker.parallel() {
+    return test.pass();
+  }
+  let (first, fd) = worker.spawn((): i32 => 1).end_fd();
+  let (later, other) = worker.spawn((): i32 => spin(SPIN_STEPS * 4)).end_fd();
+  let ended = poll.wait([fd], 60000);
+  let still = poll.wait([other], 0);
+  let spun = later.join();
+  return test.assert_eq(ended.to_string() + " " + still.to_string() + " " + first.join().to_string(), "0 -1 1");
 }
 
 struct Loop { job: Option[worker.Worker[string]], polls: i32 }
@@ -697,6 +727,8 @@ function main(): i32 {
   r = r.it("poll returns the result of a finished worker", test_poll_returns_the_result);
   r = r.it("poll gives a running worker back", test_poll_gives_a_running_worker_back);
   r = r.it("an event loop holds a worker across polls", test_an_event_loop_holds_a_worker);
+  r = r.it("the end descriptor reports the end of a worker", test_end_fd_reports_the_end);
+  r = r.it("the end descriptor does not wait for a later worker", test_end_fd_does_not_wait_for_a_later_worker);
   r = r.it("wait_any returns the first worker to finish", test_wait_any_returns_the_first_to_finish);
   r = r.it("a pool returns each output with its ticket", test_a_pool_returns_each_output_with_its_ticket);
   r = r.it("a pool reads a large input in one buffer", test_a_pool_reads_a_large_input_in_one_buffer);

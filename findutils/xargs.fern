@@ -9,6 +9,7 @@ import "../coreutils/lib/signals";
 import "./lib/cmdline";
 import "std/signal";
 import "std/terminal";
+import "std/process";
 
 const EXIT_USAGE: i32 = 1;
 
@@ -752,7 +753,7 @@ function take_usr_signals(own run: Run): (bool, Run) {
 function wait_child(own run0: Run, early: bool, block: bool): (i32, Run) {
   let run = run0;
   loop {
-    let r = if block { proc_wait_any() } else { proc_wait_any_nohang() };
+    let r = if block { process.wait_any() } else { process.wait_any_now() };
     if r == 0 {
       return (-1, run);
     }

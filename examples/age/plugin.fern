@@ -280,7 +280,7 @@ function exec_plugin(path: string, argv: string[], to_plugin: Pipe, from_plugin:
   }
   workdir.change(temp_directory());
   signal.default(SIGPIPE);
-  let rc = proc_exec_as(path, argv, environ());
+  let rc = process.exec_as(path, argv, environ());
   let code = 0 - rc;
   status.w.write_bytes(__alloc_u8(1).with(0, (code & 255) as u8));
   exit(127);
@@ -317,7 +317,7 @@ pub function start(name: string, protocol: string): Result[Conn, StartFailure] {
     return Err(StartFailure { msg: "pipe: too many open files", missing: false });
   };
   signal.ignore(SIGPIPE);
-  let pid = proc_fork();
+  let pid = process.fork();
   if pid == 0 {
     exec_plugin(path, [file, "--age-plugin=" + protocol], to_plugin, from_plugin, status, debug);
   }
@@ -328,7 +328,7 @@ pub function start(name: string, protocol: string): Result[Conn, StartFailure] {
   status.r.close();
   if let Ok(b) = failed {
     if b.len() == 1 {
-      proc_waitpid(pid);
+      process.wait_code(pid);
       to_plugin.w.close();
       from_plugin.r.close();
       return Err(StartFailure { msg: f"fork/exec {path}: {errno_message(b[0] as i32)}", missing: false });
@@ -348,7 +348,7 @@ pub function close(own c: Conn): () {
   c.w.close();
   source.close(c.src);
   signal.send(c.pid, SIGINT);
-  proc_waitpid(c.pid);
+  process.wait_code(c.pid);
   signal.default(SIGPIPE);
 }
 

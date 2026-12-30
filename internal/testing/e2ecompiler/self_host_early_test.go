@@ -56,8 +56,8 @@ func TestSelfHostEarlyHookRules(t *testing.T) {
 	for name, c := range map[string]struct {
 		src, code, msg string
 	}{
-		"a parameter":   {"@early\nfunction h(n: i32): () {}" + main, "E104", "must take no parameters and return void"},
-		"a result":      {"@early\nfunction h(): i32 {\n  return 1;\n}" + main, "E104", "must take no parameters and return void"},
+		"a parameter":   {"@early\nfunction h(n: i32): () {}" + main, "E104", "must take no parameters and return ()"},
+		"a result":      {"@early\nfunction h(): i32 {\n  return 1;\n}" + main, "E104", "must take no parameters and return ()"},
 		"two hooks":     {"@early\nfunction a(): () {}\n@early\nfunction b(): () {}" + main, "E104", "is a second hook: \"a\" is the first"},
 		"implies @norc": {"@early\nfunction h(): () {\n  let s = \"x\";\n}" + main, "E102", "`@early` function \"h\" may not use a string"},
 	} {

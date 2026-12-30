@@ -7096,7 +7096,7 @@ function swap_update(own r: irtables.LowerState, f: ssasem.Func, p: ssaunits.Pla
   let y = x + 1;
   let base = x + 2;
   let elem = typeinfo.array_elem(f.values[ins.args[0]]);
-  let same = ssaunits.same_index(p.defs, ssa.copy_root(p.defs, ins.args[1]), ssa.copy_root(p.defs, ins.args[2]));
+  let same = ssasem.same_index(p.defs, ssa.copy_root(p.defs, ins.args[1]), ssa.copy_root(p.defs, ins.args[2]));
   r = reserve(r, base + 1);
   if ins.imm != 1 {
     r = index_checked(r, f, elem, ins.args[0], ins.args[1]);

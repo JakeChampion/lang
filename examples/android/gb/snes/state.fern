@@ -74,7 +74,8 @@ pub const SIZE: i32 = 23;
 
 pub const FORM: i32 = 24;
 
-// The buttons, and the bits that a program reads one at a time.
+// The buttons, and the bits that a program reads one at a time. The second
+// pad has the bits from 16.
 pub const KEYS: i32 = 25;
 
 pub const SHIFT: i32 = 26;

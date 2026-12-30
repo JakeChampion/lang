@@ -395,15 +395,7 @@ pub function fields(req: HttpRequest, limits: Limits): Result[Map[string, string
 function __put(m: Map[string, string[]], name: string, bytes: u8[]): Result[Map[string, string[]], MultipartError] {
   match utf8.from_bytes(bytes) {
     Ok(text) => {
-      match m.get(name) {
-        Some(vs) => {
-          return Ok(m.insert(name, vs.append(text)));
-        },
-        None => {
-          let one: string[] = [text];
-          return Ok(m.insert(name, one));
-        }
-      }
+      return Ok(m.update(name, [], (vs: string[]): string[] => vs.append(text)));
     },
     Err(_) => {
       return Err(MultipartBody(http.NotUtf8));

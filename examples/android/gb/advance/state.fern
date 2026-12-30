@@ -124,6 +124,16 @@ pub const PENALTY: i32 = 153;
 // instructions that it reads.
 pub const AHEAD: i32 = 161;
 
+// The number of the machine on the cable, 1 or 2, or 0 with no cable.
+pub const CABLE: i32 = 162;
+
+// The cycles that a transfer still takes. They are negative until the other
+// machine knows about it.
+pub const SEND_LEFT: i32 = 163;
+
+// The 16 bits that each of the two machines sends.
+pub const SENT: i32 = 164;
+
 // The byte offset of the cycles of an access to each region of the
 // address space: 16 bytes for an access that follows the one before it,
 // and 16 for an access that follows none. waits.fern sets them.

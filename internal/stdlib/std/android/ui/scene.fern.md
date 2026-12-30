@@ -348,6 +348,65 @@ pub function paint_key(n: Node): string {
   }
 }
 
+// The start of a `frame_key`.
+pub const KEY_START: u64 = 0xCBF29CE484222325;
+
+function key_with(h: u64, v: i32): u64 {
+  return (h ^ (v as u32) as u64) * 0x100000001B3;
+}
+
+function key_with_text(h: u64, s: string): u64 {
+  let out = key_with(h, s.len());
+  let n = s.len();
+  let i = 0;
+  while i < n {
+    out = (out ^ s[i] as u64) * 0x100000001B3;
+    i += 1;
+  }
+  return out;
+}
+
+function key_with_paint(h: u64, p: Paint): u64 {
+  match p {
+    Blank => {
+      return key_with(h, 0);
+    },
+    Fill(color, r) => {
+      return key_with(key_with(key_with(h, 1), color), r);
+    },
+    Outline(color, r, width) => {
+      return key_with(key_with(key_with(key_with(h, 2), color), r), width);
+    },
+    Label(s, px, face, track, color) => {
+      return key_with_text(key_with(key_with(key_with(key_with(key_with(h, 3), px), face), track), color), s);
+    },
+    Picture(key, _, r) => {
+      return key_with_text(key_with(key_with(h, 4), r), key);
+    },
+    Custom(key, m, _) => {
+      return key_with_text(key_with(key_with(h, 5), m), key);
+    }
+  }
+}
+
+// A number for the nodes `ns` after the number `h`: where each node is,
+// what it shows, what it says and what it does. A Picture and a Custom
+// count by their keys. Two lists with one number are the same frame.
+pub function frame_key(h: u64, ns: Node[]): u64 {
+  let out = key_with(h, ns.len());
+  for n in ns {
+    out = key_with(key_with(key_with(key_with(out, n.x), n.y), n.w), n.h);
+    out = key_with(key_with(key_with(key_with(out, n.clip0), n.clip1), n.left), n.right);
+    out = key_with_paint(out, n.paint);
+    out = key_with(key_with_text(key_with(key_with_text(out, n.tap.name), n.tap.arg), n.long.name), n.long.arg);
+    out = key_with_text(key_with_text(out, n.group), n.say);
+    if n.barrier {
+      out = key_with(out, 1);
+    }
+  }
+  return out;
+}
+
 // The pixels around node `n` that its image keeps, for the parts of glyphs
 // and of custom shapes that go past the box of the node.
 pub function margin(n: Node): i32 {

@@ -19,6 +19,7 @@ import "./demo";
 import "./free";
 import "./keys";
 import "./panel";
+import "./party";
 import "./testrom";
 import "./typing";
 import "./ui";
@@ -149,6 +150,7 @@ function fake(f: draw.Frame, l: Log): control.Device {
     progress: (id: i64): download.Progress => l.far.get(),
     fetched: (name: string): u8[] => l.came.get(),
     forget: (id: i64): () => l.gone.set(l.gone.get() + 1),
+    phone: (): string => "PHONE",
   };
 }
 
@@ -470,13 +472,13 @@ function test_patch(): test.TestOutcome {
   s = control.imported(s, "New one.ips", patch);
   save(f, "patch");
   got += s.page.to_string() + " " + s.note + " ";
-  // The cartridge row is the fourth one: RESUME, CHEATS, DEMO, OLD.
-  s = tap_row(s, 3);
+  // The cartridge row is the fifth one: RESUME, CHEATS, TWO PLAYERS, DEMO, OLD.
+  s = tap_row(s, 4);
   got += s.page.to_string() + " " + s.name + " " + text(l, "/data/library").replace("\n", "|") + " ";
   got += (file(l, "/data/NEW-ONE.gb")[0x7FFF] as i32).to_string() + " " + (file(l, "/data/OLD.gb")[0x7FFF] as i32 != 0x5A).to_string() + " ";
   // A tap on DEMO forgets the patch.
   s = control.imported(s, "other.ips", patch);
-  s = tap_row(s, 2);
+  s = tap_row(s, 3);
   defer free_machine(s);
   return test.assert_eq(got + s.page.to_string() + " " + s.patch.len().to_string(), "OLD 0 Tap the ROM of this patch. 1 NEW-ONE NEW-ONE|OLD| 90 true 0 0");
 }
@@ -762,7 +764,7 @@ function test_lost_file(): test.TestOutcome {
   let s = frames(in_demo(f, l), 0, 3);
   defer free_machine(s);
   let before = pictures(s);
-  s = tap_row(back(s), 3);
+  s = tap_row(back(s), 4);
   return test.assert_eq(s.page.to_string() + " " + s.note + " " + (pictures(s) == before).to_string(), "0 This file is not a ROM. true");
 }
 
@@ -874,7 +876,7 @@ function test_delete_running(): test.TestOutcome {
   let l = new_log();
   put_roms(l);
   let s = back(frames(tap_row(shown(f, l), 2), 0, 30));
-  s = tap_row(tap_cross(s, 3), 3);
+  s = tap_row(tap_cross(s, 4), 4);
   let got = s.machine.is_some().to_string() + " [" + s.name + "] " + s.library.join(",") + " ";
   s = back(s);
   return test.assert_eq(got + l.closed.get().to_string() + " " + l.paths.get().join(" "), "false [] A,C true /data/library /data/A.gb /data/A.sav /data/A.state /data/C.gb");
@@ -996,12 +998,12 @@ function test_save_file(): test.TestOutcome {
   s = control.imported(s, "Saver (World).srm", memory);
   save(f, "save-waits");
   let got = s.note + " ";
-  s = tap_row(s, 3);
+  s = tap_row(s, 4);
   got += s.page.to_string() + " " + (file(l, "/data/SAVER.sav")[0] as i32).to_string() + " ";
   s = frames(s, 0, 3);
   got += if let Some(m) = s.machine { console.serial(m).as_bytes()[0] as i32 } else { -1 }.to_string() + " ";
   s = control.imported(back(s), "x.sav", memory.take(100));
-  s = tap_row(s, 3);
+  s = tap_row(s, 4);
   defer free_machine(s);
   return test.assert_eq(got + s.page.to_string() + " " + s.note, "Tap the ROM of this save. 1 77 77 0 This save is for a different game.");
 }
@@ -1030,6 +1032,29 @@ function test_ahead(): test.TestOutcome {
   }
   let parts = got.split(" ");
   return test.assert_eq((parts[0] == parts[2]).to_string() + " " + (parts[1] == parts[3]).to_string(), "true false");
+}
+
+// The page of the game of two persons shows the phones that search, and then
+// the code that the persons compare. A tap on NO starts the search again.
+function test_two_players(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log();
+  let s = tap_row(back(in_demo(f, l)), 2);
+  defer free_machine(s);
+  let got = s.page.to_string() + " " + s.party.phase.to_string() + " ";
+  let said = party.Said { address: "10.0.0.2", bytes: bytes_of("FERNGB1|999999999999999999999999||OTHER PHONE: DEMO") };
+  s = frames(control.App { ...s, mail: party.Mail { ...party.no_mail(), said: [said] } }, 0, 1);
+  save(f, "two-players");
+  got += s.party.peers.len().to_string() + " " + s.party.peers[0].name + " ";
+  let asks = at(control.App { ...s, party: party.Party { ...s.party, phase: party.ASK, code: "482193" } }, android.Tick);
+  asks = control.App { ...asks, dirty: true };
+  asks = at(asks, android.Tick);
+  save(f, "two-players-code");
+  let no = tap_row(asks, 1);
+  got += no.party.phase.to_string() + " " + no.party.orders.hang.to_string() + " ";
+  let out = back(no);
+  return test.assert_eq(got + out.page.to_string() + " " + out.party.phase.to_string(), "11 1 1 OTHER PHONE: DEMO 1 true 0 0");
 }
 
 // TIMES shows a line with the times of the last 60 frames.
@@ -1268,6 +1293,7 @@ function main(): i32 {
   r = r.it("the file of the saves", test_backup);
   r = r.it("a save of a different emulator", test_save_file);
   r = r.it("the pictures come early", test_ahead);
+  r = r.it("the page of two persons", test_two_players);
   r = r.it("the line of the times", test_times);
   r = r.it("the cheats", test_cheats);
   r = r.it("the cheats of the clipboard", test_paste);

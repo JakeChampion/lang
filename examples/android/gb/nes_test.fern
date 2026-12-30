@@ -177,18 +177,22 @@ function test_scroll(): test.TestOutcome {
   return test.assert_eq(pixel_at(m, 12, 6) + pixel_at(m, 13, 6) + pixel_at(m, 20, 13) + pixel_at(m, 21, 13) + pixel_at(m, 13, 5), "black white white black black ");
 }
 
-// A program reads the buttons one at a time.
+// A program reads the buttons of each pad one at a time.
 function test_buttons(): test.TestOutcome {
   let m = machine(0, IDLE);
   defer nes.release(m);
-  nes.press(m, 0x89);
+  nes.press(m, 0x89, 0x42);
   bus.write(m.g, 0x4016, 1);
   bus.write(m.g, 0x4016, 0);
   let got = "";
   for k in 0..10 {
     got += (bus.read(m.g, 0x4016) & 1).to_string();
   }
-  return test.assert_eq(got, "1001000111");
+  got += " ";
+  for k in 0..10 {
+    got += (bus.read(m.g, 0x4017) & 1).to_string();
+  }
+  return test.assert_eq(got, "1001000111 0100001011");
 }
 
 // The loudest level of the sound that waits.

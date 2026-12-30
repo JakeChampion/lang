@@ -1,0 +1,189 @@
+import "./semcse";
+import "./ssa";
+import "./ssadeps";
+import "./ssasem";
+import "./util";
+
+// Two calls of one pure function of scalars with equal arguments are one
+// value. The pass runs before the inliner, which would give each call its own
+// blocks. An index such as `s.index()` is then one value at each use.
+
+// The functions whose result depends only on their arguments. Each parameter
+// and the result is a number or an enum with no payload, and the body only
+// computes. Such a function can stop the program, and then no second call
+// runs.
+pub function pure_functions(funcs: ssasem.Func[], names: string[], usable: bool[]): util.NameIndex {
+  let left: i32[] = [];
+  for i in 0..funcs.len() {
+    if usable[i] && scalar_signature(funcs[i]) && only_computes(funcs[i]) {
+      left = left.append(i);
+    }
+  }
+  let found: string[] = [];
+  let rows = util.name_index(found);
+  // One round for each level of calls between these functions.
+  for round in 0..4 {
+    let later: i32[] = [];
+    for i in left {
+      if calls_only(funcs[i], rows) {
+        found = found.append(names[i]);
+      } else {
+        later = later.append(i);
+      }
+    }
+    if later.len() == left.len() {
+      break;
+    }
+    rows = util.name_index(found);
+    left = later;
+  }
+  return rows;
+}
+
+function scalar_signature(f: ssasem.Func): bool {
+  if f.params.len() == 0 || !ssasem.is_scalar(f.result) && !ssasem.immediate_enum(f, f.result) {
+    return false;
+  }
+  for p in f.params {
+    if !ssasem.is_scalar(p) && !ssasem.immediate_enum(f, p) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function only_computes(f: ssasem.Func): bool {
+  for b in f.graph.blocks {
+    for ins in b.insts {
+      if !computes(ins.kind_tag) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+function computes(k: i32): bool {
+  return k == ssa.PARAM || k == ssa.PHI || k == ssa.COPY || k == ssa.CONST_INT || k == ssa.CONST_BOOL || k == ssa.CONST_FLOAT || k == ssa.BINARY || k == ssa.UNARY
+    || k == ssasem.cast() || k == ssasem.variant_new() || k == ssasem.variant_is() || k == ssasem.call();
+}
+
+function calls_only(f: ssasem.Func, rows: util.NameIndex): bool {
+  for b in f.graph.blocks {
+    for ins in b.insts {
+      if ins.kind_tag == ssasem.call() && !rows.has(ins.str) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+// The calls of the functions in `pure`, with the block of each.
+struct Calls { list: ssa.SInst[], at: i32[] }
+
+function pure_calls(f: ssasem.Func, pure: util.NameIndex): Calls {
+  let out = Calls { list: [], at: [] };
+  for bi in 0..f.graph.blocks.len() {
+    for ins in f.graph.blocks[bi].insts {
+      if ins.kind_tag == ssasem.call() && ins.result >= 0 && pure.has(ins.str) && !util.has_str(f.shadows, ins.str) {
+        out = Calls { list: out.list.append(ins), at: out.at.append(bi) };
+      }
+    }
+  }
+  return out;
+}
+
+pub function merge(f: ssasem.Func, pure: util.NameIndex): semcse.Merged {
+  let calls = pure_calls(f, pure);
+  let n = calls.list.len();
+  if n < 2 {
+    return semcse.Merged { f: f, merged: 0 };
+  }
+  let defs = ssa.inst_defs(f.graph);
+  let dom = ssadeps.dominates(f.graph);
+  let same = semcse.identity(f.graph.nvals);
+  let head = util.minus_ones(semcse.buckets(n));
+  let next = util.minus_ones(n);
+  let merged = 0;
+  for k in 0..n {
+    let c = calls.list[k];
+    let slot = call_hash(defs, c, same) & head.len() - 1;
+    let i = head[slot];
+    while i >= 0 && !(ssadeps.dom_holds(dom, calls.at[k], calls.at[i]) && same_call(defs, calls.list[i], c, same)) {
+      i = next[i];
+    }
+    if i >= 0 {
+      same = same.with(c.result, calls.list[i].result);
+      merged += 1;
+    } else {
+      next = next.with(k, head[slot]);
+      head = head.with(slot, k);
+    }
+  }
+  if merged == 0 {
+    return semcse.Merged { f: f, merged: 0 };
+  }
+  return semcse.Merged { f: semcse.replaced(f, same), merged: merged };
+}
+
+function same_call(defs: ssa.SInst[], a: ssa.SInst, b: ssa.SInst, same: i32[]): bool {
+  if a.str != b.str || a.args.len() != b.args.len() {
+    return false;
+  }
+  for i in 0..a.args.len() {
+    if !same_arg(defs, a.args[i], b.args[i], same, 0) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function depth_limit(): i32 {
+  return 4;
+}
+
+// A part of a value that cannot change: a constant, or a field of a record or
+// of a tuple.
+function field_read(ins: ssa.SInst): bool {
+  return (ins.kind_tag == ssasem.record_get() || ins.kind_tag == ssasem.tuple_get()) && ins.args.len() == 1;
+}
+
+function same_arg(defs: ssa.SInst[], a: i32, b: i32, same: i32[], depth: i32): bool {
+  let x = semcse.stand_in(same, a);
+  let y = semcse.stand_in(same, b);
+  if x == y {
+    return true;
+  }
+  if depth > depth_limit() || x < 0 || y < 0 {
+    return false;
+  }
+  let d = defs[x];
+  let e = defs[y];
+  if d.kind_tag != e.kind_tag || d.imm != e.imm || d.str != e.str {
+    return false;
+  }
+  return d.kind_tag == ssa.CONST_INT || field_read(d) && same_arg(defs, d.args[0], e.args[0], same, depth + 1);
+}
+
+function call_hash(defs: ssa.SInst[], c: ssa.SInst, same: i32[]): i32 {
+  let h = __str_hash(c.str, 0) & 1048575;
+  for a in c.args {
+    h = (h & 1048575) * 31 + arg_hash(defs, a, same, 0);
+  }
+  return h;
+}
+
+function arg_hash(defs: ssa.SInst[], a: i32, same: i32[], depth: i32): i32 {
+  let x = semcse.stand_in(same, a);
+  if x >= 0 && depth <= depth_limit() {
+    let d = defs[x];
+    if d.kind_tag == ssa.CONST_INT {
+      return d.imm & 65535;
+    }
+    if field_read(d) {
+      return (arg_hash(defs, d.args[0], same, depth + 1) & 1048575) * 31 + (d.imm & 65535);
+    }
+  }
+  return x & 1048575;
+}

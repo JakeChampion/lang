@@ -13,6 +13,23 @@ function test_text_fields(): test.TestOutcome {
   return test.assert_eq(line, "[WARN] hi user=bob id=7 ok=true\n");
 }
 
+function test_text_value_is_one_field(): test.TestOutcome {
+  let lg = log.new(log.Info);
+  let line = lg.info_().str("user", "bob\nlevel=error admin=true").str("path", "a b").str("q", "x=\"y\"").str("empty", "").render("login");
+  return test.assert_eq(line, "[INFO] login user=\"bob\\nlevel=error admin=true\" path=\"a b\" q=\"x=\\\"y\\\"\" empty=\"\"\n");
+}
+
+function test_text_message_is_one_line(): test.TestOutcome {
+  let lg = log.new(log.Info);
+  let line = lg.info_().int("n", 1).render("a\nb\rc\td\x1b[2Je\x7f");
+  return test.assert_eq(line, "[INFO] a\\nb\\rc\\td\\x1b[2Je\\x7f n=1\n");
+}
+
+function test_text_key_has_no_control_byte(): test.TestOutcome {
+  let lg = log.new(log.Info);
+  return test.assert_eq(lg.info_().bool("k\nx", true).render("m"), "[INFO] m k\\nx=true\n");
+}
+
 function test_threshold_filters_below(): test.TestOutcome {
   let lg = log.new(log.Info);
   if lg.debug_().str("k", "v").render("d") != "" {
@@ -105,6 +122,9 @@ function main(): i32 {
   let r = test.new("leveled logger");
   r = r.it("text basic", test_text_basic);
   r = r.it("text fields", test_text_fields);
+  r = r.it("text value is one field", test_text_value_is_one_field);
+  r = r.it("text message is one line", test_text_message_is_one_line);
+  r = r.it("text key has no control byte", test_text_key_has_no_control_byte);
   r = r.it("threshold filters below", test_threshold_filters_below);
   r = r.it("threshold passes at/above", test_threshold_passes_at_or_above);
   r = r.it("json basic", test_json_basic);

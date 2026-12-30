@@ -19,11 +19,12 @@ func TestArm64DarwinWatchChildSignal(t *testing.T) {
 	prog := `import "std/async";
 import "std/signal";
 import "std/time";
+import "std/process";
 
 function main(): i32 {
   let drv: async.RealDriver = async.real_driver();
   if (drv.watch_signal(signal.sigchld()) < 0) { return 10; }
-  let pid: i32 = proc_fork();
+  let pid: i32 = process.fork();
   if (pid < 0) { return 11; }
   if (pid == 0) { exit(7); }
   let seen: bool = false;
@@ -38,7 +39,7 @@ function main(): i32 {
     tries = tries + 1;
   }
   if (!seen) { return 12; }
-  if (proc_waitpid_nohang(pid) != 7) { return 13; }
+  if (process.wait_code_now(pid) != 7) { return 13; }
   if (drv.unwatch_signal(signal.sigchld()) < 0) { return 14; }
   drv.close();
   return 0;

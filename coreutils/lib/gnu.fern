@@ -8,6 +8,7 @@ import "std/errno";
 import "std/filesystem";
 import "std/u64";
 import "./locale";
+import "std/process";
 
 // WASI filesystem imports take component-model strings, which must be UTF-8.
 pub function unsupported_path_bytes(path: string): bool {
@@ -2169,7 +2170,7 @@ pub function exec_command(cmd: string, argv: string[], envp: string[]): i32 {
     return errno.ENOENT;
   }
   if cmd.contains("/") {
-    let err = -proc_exec_as(cmd, argv, envp);
+    let err = -process.exec_as(cmd, argv, envp);
     if err == errno.ENOEXEC {
       return exec_script(cmd, argv, envp);
     }
@@ -2202,7 +2203,7 @@ pub function exec_command(cmd: string, argv: string[], envp: string[]): i32 {
       } else if target_os() == "darwin" {
         cand = "./" + cmd;
       }
-      err = -proc_exec_as(cand, argv, envp);
+      err = -process.exec_as(cand, argv, envp);
       if err == errno.ENOEXEC {
         return exec_script(cand, argv, envp);
       }
@@ -2236,7 +2237,7 @@ function exec_script(path: string, argv: string[], envp: string[]): i32 {
     shell_argv = shell_argv.append(argv[i]);
     i += 1;
   }
-  return 0 - proc_exec_as("/bin/sh", shell_argv, envp);
+  return 0 - process.exec_as("/bin/sh", shell_argv, envp);
 }
 
 pub function env_value(envp: string[], name: string): (string, bool) {

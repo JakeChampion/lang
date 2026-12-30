@@ -1,0 +1,139 @@
+// The network of a game of two persons: a port for datagrams, a port that the
+// other phone calls, and the stream between the two phones.
+import "std/array";
+import "std/net";
+import "std/option";
+import "std/result";
+import "../tcp";
+import "./party";
+
+pub const PORT: i32 = 47130;
+
+// The open ports. The app uses the port `port` and the other phone the port
+// `far`. `kept` has the messages that came while the app sent its own.
+pub struct Net { port: i32, far: i32, open: bool, said: Option[Socket], calls: Option[Socket], stream: Option[tcp.Stream], kept: u8[][], lost: bool }
+
+pub function new(port: i32, far: i32): Net {
+  return Net { port: port, far: far, open: false, said: None, calls: None, stream: None, kept: [], lost: false };
+}
+
+// The ports open or close.
+pub function opened(own n: Net, open: bool): Net {
+  if n.open == open {
+    return n;
+  }
+  if !open {
+    let m = hung(n);
+    let said = tcp.close_listener(m.said);
+    let calls = tcp.close_listener(m.calls);
+    return Net { ...m, open: false, said: None, calls: None };
+  }
+  let port = n.port;
+  return Net { ...n, open: true, said: datagrams(port), calls: tcp.listen(port) };
+}
+
+// The stream closes.
+function hung(own n: Net): Net {
+  let stream = tcp.close_option(n.stream);
+  return Net { ...n, stream: None, kept: [], lost: false };
+}
+
+function datagrams(port: i32): Option[Socket] {
+  let Ok(s) = net.udp_socket(net.socket_addr(net.ipv4_unspecified(), port)) else {
+    return None;
+  };
+  if net.set_nonblocking(s, true).is_ok() && net.set_broadcast(s, true).is_ok() {
+    return Some(s);
+  }
+  let closed = net.close(s);
+  return None;
+}
+
+// What the network gave since the last call.
+pub function took(own n: Net): (Net, party.Mail) {
+  let said = heard(n.said);
+  let m = moved(n, []);
+  let up = match m.stream {
+    Some(st) => st.connected,
+    None => false,
+  };
+  let mail = party.Mail { said: said, up: up, lost: m.lost, frames: m.kept };
+  return (Net { ...m, kept: [] }, mail);
+}
+
+// The network does what the orders `o` tell.
+pub function gave(own n: Net, o: party.Orders): Net {
+  for s in o.said {
+    shout(n.said, s, n.far);
+  }
+  let m = if o.frames.len() > 0 { moved(n, o.frames) } else { n };
+  if o.hang {
+    m = hung(m);
+  }
+  if o.call.len() == 0 {
+    return m;
+  }
+  let q = hung(m);
+  let stream = dialled(o.call, q.far);
+  let lost = stream.is_none();
+  return Net { ...q, stream: stream, lost: lost };
+}
+
+function dialled(address: string, port: i32): Option[tcp.Stream] {
+  let Ok(ip) = net.ip_parse(address) else {
+    return None;
+  };
+  return tcp.dial(ip, port);
+}
+
+function shout(o: Option[Socket], s: party.Said, port: i32): () {
+  let Some(sock) = o else {
+    return;
+  };
+  if let Ok(ip) = net.ip_parse(if s.address.len() == 0 { "255.255.255.255" } else { s.address }) {
+    let sent = net.send_to(sock, s.bytes, net.socket_addr(ip, port));
+  }
+}
+
+// The datagrams that came, 20 at most.
+function heard(o: Option[Socket]): party.Said[] {
+  let out: party.Said[] = [];
+  let Some(s) = o else {
+    return out;
+  };
+  for _ in 0..20 {
+    let buffer = __alloc_u8(256);
+    let Ok((n, from)) = net.recv_from(s, buffer) else {
+      return out;
+    };
+    out = out.append(party.Said { address: from.ip.to_string(), bytes: buffer.take(n) });
+  }
+  return out;
+}
+
+// The stream sends `frames`, and the messages that came go in `kept`. A phone
+// that calls gets the stream when there is none.
+function moved(own n: Net, frames: u8[][]): Net {
+  if n.lost {
+    return n;
+  }
+  let m = if n.stream.is_none() { Net { ...n, stream: answered(n.calls) } } else { n };
+  let q = Net { ...m, stream: tcp.step_option(tcp.send_all(m.stream, frames)) };
+  let Some(st) = q.stream else {
+    return q;
+  };
+  // The buttons are small messages, and each one goes at once.
+  if st.connected {
+    let fast = net.set_nodelay(st.sock, true);
+  }
+  let kept = q.kept.concat(st.frames);
+  let lost = st.lost;
+  return Net { ...q, kept: kept, lost: lost };
+}
+
+function answered(calls: Option[Socket]): Option[tcp.Stream] {
+  if let Some(l) = calls {
+    return tcp.accept(l);
+  }
+  return None;
+}

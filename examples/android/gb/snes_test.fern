@@ -372,15 +372,19 @@ function test_numbers(): test.TestOutcome {
 function test_buttons(): test.TestOutcome {
   let m = machine(IDLE);
   defer snes.release(m);
-  snes.press(m, 0x9050);
+  snes.press(m, 0x9050, 0x8010);
   set(m, [0x4200, 1]);
   snes.run(m, 2.0 * PICTURE);
-  let got = bus.read(m.g, 0x4218).to_string() + " " + bus.read(m.g, 0x4219).to_string() + " ";
+  let got = bus.read(m.g, 0x4218).to_string() + " " + bus.read(m.g, 0x4219).to_string() + " " + bus.read(m.g, 0x421A).to_string() + " " + bus.read(m.g, 0x421B).to_string() + " ";
   set(m, [0x4200, 0, 0x4016, 1, 0x4016, 0]);
   for k in 0..18 {
     got += (bus.read(m.g, 0x4016) & 1).to_string();
   }
-  return test.assert_eq(got, "80 144 100100000101000011");
+  got += " ";
+  for k in 0..18 {
+    got += (bus.read(m.g, 0x4017) & 1).to_string();
+  }
+  return test.assert_eq(got, "80 144 16 128 100100000101000011 100000000001000011");
 }
 
 // Waits until the port `port` of the sound processor gives `v`.

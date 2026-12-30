@@ -316,12 +316,12 @@ function way(own key: u8[]): Way {
   // A drained or closed slot gives a way that seals and opens nothing.
   if key.len() != 32 {
     crypto.erase(key);
-    return Way { key: [], next: 0 as i64, high: 0 - 1 as i64, seen: seen, epoch: 0, old: [], chain: [] };
+    return Way { key: [], next: 0 as i64, high: -1i64, seen: seen, epoch: 0, old: [], chain: [] };
   }
   let first = crypto.hkdf_sha256_expand_block(key, text("key"));
   let chain = crypto.hkdf_sha256_expand_block(key, text("chain"));
   crypto.erase(key);
-  return Way { key: first, next: 0 as i64, high: 0 - 1 as i64, seen: seen, epoch: 0, old: [], chain: chain };
+  return Way { key: first, next: 0 as i64, high: -1i64, seen: seen, epoch: 0, old: [], chain: chain };
 }
 
 function take_key(slot: Cell[u8[]]): u8[] {
@@ -518,7 +518,7 @@ pub function close(own c: Channel): () {
 
 function close_way(state: Cell[Way]): () {
   let old = state.get();
-  state.set(Way { key: [], next: 0 as i64, high: 0 - 1 as i64, seen: [], epoch: 0, old: [], chain: [] });
+  state.set(Way { key: [], next: 0 as i64, high: -1i64, seen: [], epoch: 0, old: [], chain: [] });
   erase_way(old);
 }
 

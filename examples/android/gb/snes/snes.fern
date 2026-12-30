@@ -1,6 +1,7 @@
 // The SNES machine of Fern GB: a processor, a display, a second processor
 // for the sound, and the memories of a cartridge. It does no I/O, so the
 // host tests it.
+import "std/hash/crc32";
 import "std/array";
 import "../block";
 import "./bus";
@@ -53,11 +54,12 @@ pub function release(m: Machine): () {
   block.release(m.g, state.SIZE);
 }
 
-// The buttons of the bits `keys` are down, and no other button. From the
+// The buttons of the bits `keys` are down on the first pad, those of `two` on
+// the second pad, and no other button. From the
 // bit 15 to the bit 4, they are B, Y, Select, Start, up, down, left,
 // right, A, X, L and R.
-pub function press(m: Machine, keys: i32): () {
-  block.set(m.g, state.KEYS, keys);
+pub function press(m: Machine, keys: i32, two: i32): () {
+  block.set(m.g, state.KEYS, keys | two << 16);
 }
 
 // The time of the main clock, in ticks.
@@ -178,6 +180,11 @@ const FORM_NOW: i32 = 0x53460001;
 // The file of the app has the memory of the cartridge as it is now.
 pub function kept(m: Machine): () {
   block.set(m.g, state.RAM_DIRTY, 0);
+}
+
+// The checksum of the memory that a program works with.
+pub function sum(m: Machine): u32 {
+  return crc32.of(block.take(m.g, state.WORK, 0x20000));
 }
 
 // The whole state of the machine, without the ROM.

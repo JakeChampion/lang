@@ -6,6 +6,7 @@ import "std/result";
 import "./audio";
 import "./codec";
 import "./packed_decoder";
+import "std/process";
 
 struct Index { offsets: i32[], noise: i32[], last_size: i32[], silent: bool }
 
@@ -190,7 +191,7 @@ function shared_part(data: u8[], h: audio.Header, ix: Index, template: packed_de
 struct Child { pid: i32, status: usize, outcome: Result[(), string] }
 
 function launch(data: u8[], h: audio.Header, ix: Index, template: packed_decoder.Decoder, begin: i32, end: i32, bits: i32, destination: usize, status: usize): Child {
-  let pid = proc_fork();
+  let pid = process.fork();
   if pid == 0 {
     let result = shared_part(data, h, ix, template, begin, end, bits, destination);
     let success = match result { Ok(_) => 1, Err(_) => -1 };
@@ -210,9 +211,9 @@ function join(child: Child): Result[(), string] {
   if child.pid == 0 {
     return child.outcome;
   }
-  let status = proc_waitpid_status(child.pid);
+  let status = process.wait_status(child.pid);
   while status == -4 {
-    status = proc_waitpid_status(child.pid);
+    status = process.wait_status(child.pid);
   }
   if status != 0 {
     return Err("parallel decoder worker failed");

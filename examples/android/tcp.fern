@@ -1,11 +1,9 @@
-// The control stream of a Wi-Fi Direct group: a TCP connection from the
-// group client to the group owner, on lan.PORT. The key exchange, the
-// control frames and the proofs of identity go over it. Each one has a
-// length of 2 bytes in front. The beacons and the voice stay on UDP.
+// A TCP connection between two phones that carries frames. Each frame has a
+// length of 2 bytes in front.
 import "std/net";
-import "./lan";
 
-// The largest frame. The first message of the key exchange is the largest.
+// The largest frame. The first message of the key exchange of `secure` is
+// smaller.
 pub const MAX_FRAME: i32 = 2048;
 
 // While `connected` is false, the connection is not up yet. `pending` holds
@@ -13,16 +11,6 @@ pub const MAX_FRAME: i32 = 2048;
 // that did not come in full. After a step, `frames` holds the frames that
 // came in full, and `lost` tells that the connection is lost.
 pub struct Stream { sock: Socket, peer: net.IpAddr, connected: bool, pending: u8[], inbox: u8[], frames: u8[][], lost: bool }
-
-// The datagram `data` of the LAN transport goes over the stream: a message
-// of the key exchange, a control frame or a proof of identity.
-pub function carries(data: [u8]): bool {
-  if data.len() < 2 {
-    return false;
-  }
-  let kind = data[1] as i32;
-  return kind == lan.HANDSHAKE || kind == lan.CONTROL || kind == lan.IDENTITY;
-}
 
 // `data` with its length in front.
 pub function frame(data: [u8]): u8[] {
@@ -62,7 +50,7 @@ function part(b: [u8], from: i32, to: i32): u8[] {
   return out;
 }
 
-// The listening socket of the group owner.
+// The listening socket of the port `port`.
 pub function listen(port: i32): Option[Socket] {
   let Ok(s) = net.listen_with(port, net.listen_options()) else {
     return None;
@@ -74,7 +62,7 @@ pub function listen(port: i32): Option[Socket] {
   return Some(s);
 }
 
-// A client that connected to the owner, or None.
+// A phone that connected to this one, or None.
 pub function accept(listener: Socket): Option[Stream] {
   let Ok(s) = net.accept(listener) else {
     return None;
@@ -90,13 +78,12 @@ pub function accept(listener: Socket): Option[Stream] {
   return Some(Stream { sock: s, peer: peer.ip, connected: true, pending: [], inbox: [], frames: [], lost: false });
 }
 
-// A connection from the client to the owner at `owner`. It is up after a
-// later step.
-pub function dial(owner: net.IpAddr, port: i32): Option[Stream] {
-  let Ok(s) = net.connect_start(net.socket_addr(owner, port)) else {
+// A connection to the phone at `to`. It is up after a later step.
+pub function dial(to: net.IpAddr, port: i32): Option[Stream] {
+  let Ok(s) = net.connect_start(net.socket_addr(to, port)) else {
     return None;
   };
-  return Some(Stream { sock: s, peer: owner, connected: false, pending: [], inbox: [], frames: [], lost: false });
+  return Some(Stream { sock: s, peer: to, connected: false, pending: [], inbox: [], frames: [], lost: false });
 }
 
 // The stream with `data` to send as one frame.

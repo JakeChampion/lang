@@ -2,8 +2,10 @@
 // first model, with the display of four shades, or the colour model for a
 // ROM that asks for it. It runs the program of a ROM for a count of cycles
 // of the clock, takes the buttons, and gives the picture and the sound. It does no I/O, so the host tests it.
+import "std/hash/crc32";
 import "./apu";
 import "./bus";
+import "./cable";
 import "./cart";
 import "./cpu";
 import "./mem";
@@ -142,6 +144,36 @@ pub function run(m: Machine, cycles: i32): () {
   }
 }
 
+// A cable joins the two machines.
+pub function join(a: Machine, b: Machine): () {
+  mem.set(a.g, mem.CABLE, 1);
+  mem.set(b.g, mem.CABLE, 1);
+}
+
+// The person takes the cable out of the machine.
+pub function part(m: Machine): () {
+  mem.set(m.g, mem.CABLE, 0);
+  mem.set(m.g, mem.BYTE_LEFT, 0);
+}
+
+// Two machines with a cable run for `cycles` cycles each, in turns.
+pub function run_two(a: Machine, b: Machine, cycles: i32): () {
+  let to = 0;
+  let at_a = 0;
+  let at_b = 0;
+  while to < cycles {
+    to += cable.SLICE;
+    run(a, to - at_a);
+    run(b, to - at_b);
+    let took_a = mem.get(a.g, mem.SPENT);
+    let took_b = mem.get(b.g, mem.SPENT);
+    cable.passed(a.g, b.g, took_a);
+    cable.passed(b.g, a.g, took_b);
+    at_a += took_a;
+    at_b += took_b;
+  }
+}
+
 // The count of the pictures that the display made.
 pub function frames(m: Machine): i32 {
   return mem.get(m.g, mem.FRAMES);
@@ -223,6 +255,11 @@ pub function kept(m: Machine): () {
   mem.set(m.g, mem.RAM_DIRTY, 0);
 }
 
+// The checksum of the memory that a program works with.
+pub function sum(m: Machine): u32 {
+  return crc32.of(mem.take(m.g, mem.WRAM, mem.OAM - mem.WRAM));
+}
+
 // The whole state of the machine, without the ROM.
 pub function snapshot(m: Machine): u8[] {
   mem.set(m.g, FORM, FORM_NOW);
@@ -239,5 +276,6 @@ pub function resume(m: Machine, bytes: [u8]): bool {
   mem.put(m.g, 0, bytes);
   mem.set(m.g, apu.RATE, rate);
   mem.set(m.g, mem.RAM_DIRTY, 1);
+  part(m);
   return true;
 }

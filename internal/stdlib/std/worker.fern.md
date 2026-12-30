@@ -26,6 +26,7 @@ A `Worker` is `@must_consume`: a program joins every worker it spawns (E067).
 `join` consumes the worker and returns its result. A second join is refused (E051).
 `outcome` is `join` for a worker that can end with no result: it returns `Joined` with the result, or `Ended` with the exit status.
 `poll` never waits. It consumes the worker and returns `Finished` with the result, or `Running` with the worker, which the caller polls or joins later.
+`end_fd` gives the worker back with a descriptor that an event loop can watch in place of a timed `poll`. The descriptor reports a hangup when the process of the worker ends. The worker owns the descriptor, and the call that takes the result closes it. It is -1 for a worker with no process, and when the kernel refused the pipe. Such a worker needs a timed `poll`.
 `wait_any` takes a list of workers and waits until one of them finishes. It returns the index of that worker in the list, its result, and the other workers in their order. A process worker wakes the call when it ends, so the call does not poll. The list must not be empty.
 `pool` starts a set of workers that run one handler from bytes to bytes. Each worker of a pool is a process that stays up between inputs, so an input costs a copy through a pipe and not a fork. `submit` gives an input to an idle worker and returns a ticket, `wait_pool` returns the ticket and the output of the next input that finished, and `close` ends the workers, and a worker of a pool also ends with the program. On an engine with no processes, `submit` runs the handler before it returns.
 `divide` divides the work items `0..count` between workers and the caller, and returns the result of each of them. Each item goes to the next worker that is free, so an item can take more time than another. A worker with a large item gives a part of it to a worker that is free with `offer`, and a worker without items takes such a part with `take`. On an engine with no processes, the caller does each item.
@@ -78,6 +79,8 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<13 pub function (own w: Worker[T: Send]) poll(): Polled[T]>>
 
+<<22 pub function (own w: Worker[T]) end_fd(): (Worker[T], i32)>>
+
 <<17 pub function wait_any[T: Send](own ws: Worker[T][]): Waited[T]>>
 
 <<18 pub function pool(n: i32, send handler: (u8[]) => u8[]): Pool>>
@@ -111,13 +114,13 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 ### `2 pub struct Worker[T]`
 
-A worker on a scheduler holds the scheduler and its index there. A process worker holds the pid of its process and the region that process writes its result into. The type is `@must_consume`, so a spawned worker is always joined.
+A worker on a scheduler holds the scheduler and its index there. A process worker holds the pid of its process and the region that process writes its result into. It also holds the read end of the pipe that reports the end of the process. The type is `@must_consume`, so a spawned worker is always joined.
 
 ```fern
 <<2 pub struct Worker[T]>>=
 /// A worker whose result `join` returns. Every worker is joined (E067).
 @must_consume
-pub struct Worker[T] { sched: Option[dyn Scheduler], index: i32, pid: i32, region: i64, size: i64 }
+pub struct Worker[T] { sched: Option[dyn Scheduler], index: i32, pid: i32, region: i64, size: i64, ended: i32 }
 ```
 
 ### `3 pub function spawn[T: Send](send body: () => T): Worker[T]`
@@ -162,6 +165,8 @@ pub function parallel(): bool {
 
 ### `4 function __spawn_process[T: Send](own body: () => T): Worker[T]`
 
+The parent makes a pipe before the fork and closes the write end after it. Thus only the process of the worker holds a write end. The read end reports a hangup when that process ends. A worker that the parent starts later gets a copy of the read end only.
+
 The region is a shared anonymous mapping that the fork inherits at the same address. Its header holds the result address and the leak-check counters. The child runs the body in its private heap. It adopts the shared region only for the result copy. A fork that the kernel refuses runs the body inline.
 
 The child copies its result, because a box the body built can point at a box the parent owns. The copy is wrapped in `Some`, so a scalar result crosses as a box too. The heap adoption clears the free lists before the copy. Thus every copied box lies inside the shared region. The child exits through `__worker_exit`, so neither the leak census nor the parent's at-exit work runs twice.
@@ -191,8 +196,11 @@ function __fork_worker[T: Send](body: () => T): Option[Worker[T]] {
     return None;
   }
   let parent = __stat_pid(false);
+  let (ended, open) = __end_pipe();
   let pid = proc_fork();
   if pid < 0 {
+    __close_end(ended);
+    __close_end(open);
     __unmap_region(region, size, false);
     return None;
   }
@@ -216,7 +224,29 @@ function __fork_worker[T: Send](body: () => T): Option[Worker[T]] {
       __worker_exit(region, root);
     }
   }
-  return Some(Worker { sched: None, index: 0, pid: pid, region: region, size: size });
+  __close_end(open);
+  return Some(Worker { sched: None, index: 0, pid: pid, region: region, size: size, ended: ended });
+}
+
+// The two descriptors of a new pipe, the read end first, or -1 for each
+// when the kernel refuses the pipe.
+function __end_pipe(): (i32, i32) {
+  match pipe() {
+    Ok(p) => {
+      return (p.r.fd, p.w.fd);
+    },
+    Err(_) => {
+      return (-1, -1);
+    }
+  }
+}
+
+function __close_end(fd: i32): () {
+  if fd >= 0 {
+    unsafe {
+      __fd_close(fd);
+    }
+  }
 }
 ```
 
@@ -308,6 +338,7 @@ Copies the result of the process that exited with `status` into the parent heap.
 ```fern
 <<6 function __join_process[T: Send](own w: Worker[T], status: i32): T>>=
 function __join_process[T: Send](own w: Worker[T], status: i32): T {
+  __close_end(w.ended);
   if status != 0 {
     __unmap_region(w.region, w.size, false);
     eprint("worker: the worker exited with status " + status.to_string() + " and no result");
@@ -353,6 +384,7 @@ pub function (own w: Worker[T: Send]) outcome(): Outcome[T] {
     if w.pid > 0 {
       let status = __wait_worker(w.pid);
       if status != 0 {
+        __close_end(w.ended);
         __unmap_region(w.region, w.size, false);
         return Ended(status);
       }
@@ -385,6 +417,23 @@ pub function (own w: Worker[T: Send]) poll(): Polled[T] {
     }
   }
   return Finished(w.join());
+}
+```
+
+### `22 pub function (own w: Worker[T]) end_fd(): (Worker[T], i32)`
+
+A `Worker` is `@must_consume`, so each call takes it. The call gives the worker back with the descriptor.
+
+An event loop that watches this descriptor needs no timer for the worker. The kernel closes the write end of the pipe when the process ends, a short time before `poll` can find the exit status. Thus a `poll` immediately after the hangup can give `Running`, and the loop then watches the descriptor again.
+
+```fern
+<<22 pub function (own w: Worker[T]) end_fd(): (Worker[T], i32)>>=
+/// The worker, and a descriptor that reports a hangup when the process of
+/// the worker ends, or -1 for a worker with no such descriptor. The worker
+/// owns it: `join`, `outcome` and a `poll` that gives `Finished` close it.
+pub function (own w: Worker[T]) end_fd(): (Worker[T], i32) {
+  let fd = w.ended;
+  return (w, fd);
 }
 ```
 
@@ -1326,7 +1375,7 @@ function __spawn_on[T: Send](s: dyn Scheduler, own body: () => T): Worker[T] {
     }
   };
   let index = s.admit(run);
-  return Worker { sched: Some(s), index: index, pid: 0, region: 0i64, size: 0i64 };
+  return Worker { sched: Some(s), index: index, pid: 0, region: 0i64, size: 0i64, ended: -1 };
 }
 ```
 

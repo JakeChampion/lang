@@ -91,6 +91,8 @@ Each function takes the simulator and returns the next one.
 | `sim.kept(s, on)` | Keeps the loop alive after a Destroy, as `android.keep_alive` does |
 | `sim.event(s, e)` | Any `android.Event` |
 | `sim.jobs_done(s)` | Waits for each job of `with_jobs`, and gives its message to `update` |
+| `sim.looped(s, on)` | Gives the device a looper that watches the jobs, as a phone has |
+| `sim.job_ended(s)` | The event of the looper for a job that ended |
 | `sim.relaunch(s, state)` | Android ends the process, and the app starts again from `state` with what the last Pause kept |
 
 ## What a test can read

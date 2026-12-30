@@ -120,6 +120,37 @@ A code of the Game Boy Advance must not need a key of its own for each game.
 The app does not have the kinds of codes that use a button of the device of
 that time.
 
+## Two players
+
+Two persons can play together with two phones. A cable joins two Game Boy
+consoles, or two Game Boy Advance consoles, so games such as Pokémon can
+exchange and battle. On the NES and on the SNES, the two persons use one
+console, each with a pad.
+
+1. Connect both phones to the same Wi-Fi. The hotspot of one phone is good
+   also.
+2. Start the game on each phone, and go to the place in the game where the
+   two persons meet.
+3. Tap MENU and then TWO PLAYERS on both phones.
+4. Tap the other phone in the list on one of them.
+5. Both phones show a code of six digits. Tap YES on both if it is the same.
+
+Each phone runs the consoles of both persons, and only the buttons go over
+the Wi-Fi. So the cable has no delay, and a slow network does not break an
+exchange. A button acts some pictures late, as the network needs. For this,
+each phone must have the ROM of both games. The app does not send a ROM. If
+the two games are Red and Blue, open both of them on both phones first.
+
+FAST, REW, SAVE, LOAD and the cheats do not work while two persons play.
+MENU stops both phones, and the page has GO ON and STOP. After the end, each
+person has the console with the save of that moment. On the NES and on the
+SNES, the person who used the console of the other phone goes back to the
+game of before.
+
+The messages are secret. Each phone makes new keys for each game, and the
+code tells that no other phone is between the two. Say YES only to a person
+that you know, because the phones exchange the states of the consoles.
+
 ## The saves on a different phone
 
 SAVES in the settings writes one ZIP file with the saves of all games. It
@@ -212,8 +243,6 @@ times that of the console. A slow phone does not reach the highest speeds.
 The machine does not have these parts:
 
 - The infrared port and the motor of a cartridge that shakes.
-- The serial cable to a second console. A byte that the program sends
-  goes nowhere, and the port reads FF.
 - The program that the console runs before a cartridge. The machine
   starts with the registers that this program leaves.
 
@@ -241,7 +270,7 @@ The second machine does not have these parts:
   parts of the machine get the time of an instruction after it ends.
 - A list of games. A ROM that does not have the text of its memory gets
   a plain memory.
-- The cable to a second console, and the sensors of a cartridge.
+- The sensors of a cartridge.
 - The values that the console gives for a read of an address with no
   memory.
 
@@ -260,7 +289,7 @@ The third machine does not have these parts:
 - A cartridge with a different chip. The list shows the number of the
   chip, and the machine does not start.
 - The sound that the chip VRC7 of one cartridge adds.
-- The disk drive, the light gun and the second pad.
+- The disk drive and the light gun.
 - The colours of one television. The machine makes its colours from the
   signal of the console, so they can be different from those of other
   emulators.
@@ -289,7 +318,7 @@ The fourth machine does not have these parts:
 - All of the 512 dots of a line in the modes 5 and 6. A pixel of the
   display is the mean of two dots.
 - The first 7 lines and the last 8 lines of a picture of 239 lines.
-- The second pad, the mouse and the light gun.
+- The mouse and the light gun.
 
 ## The settings
 
@@ -374,6 +403,9 @@ run of characters.
 | `slots.fern` | The files of the slots, with their pictures. |
 | `archive.fern` | The ROM or the patch in a ZIP file. |
 | `cheats.fern` | The codes of cheats, and what they change in a machine. |
+| `cable.fern`, `advance/cable.fern` | The serial ports, and the cable between two machines. |
+| `party.fern` | The game of two persons: the search, the code, the states and the buttons of each step. It does no input and no output. |
+| `wire.fern` | The network of that game. |
 | `backup.fern` | The file with the saves of all games. |
 | `demo.fern` | The ROM of the app. |
 | `free.fern` | The free games and their addresses. |
@@ -385,6 +417,7 @@ run of characters.
 | `control.fern` | The behaviour of the app on its events: the fingers, the keys, the frames of the display and the files. Each input and output goes through a `Device`. |
 | `app.fern` | The NativeActivity. It gives `control.fern` the device of the phone. |
 | `testrom.fern` | Small ROMs for the tests. |
+| `../secure.fern`, `../tcp.fern` | The keys and the messages between two phones. The walkie-talkie uses them also. |
 | `../document.fern` | The pickers of Android for a document and for a new document, and the bytes of the document. |
 | `../arcade.fern` | The head of the first page and the page of the settings, which the Fern games have also. |
 
@@ -414,7 +447,12 @@ results. It checks each part of the table above. `gba_test.fern` does the
 same for the second machine, `nes_test.fern` for the third and
 `snes_test.fern` for the fourth. `patch_test.fern` checks the patches and
 the ZIP files, and `tape_test.fern` the tape and the slots.
-`cheats_test.fern` checks one code or more of each kind.
+`cheats_test.fern` checks one code or more of each kind. `party_test.fern`
+runs two apps side by side with a cable and with two pads.
+
+The cable ran the battle of two persons of the free game Apotris. Each of 17
+games and programs also ran for 400 steps on two phones of a test, with random buttons.
+The memory of the consoles was the same after each step.
 
 During the work on the machine, it also ran six public test ROMs. The
 ROMs `cpu_instrs`, `instr_timing`, `mem_timing` and `halt_bug` of Blargg

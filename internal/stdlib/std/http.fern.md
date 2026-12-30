@@ -3418,11 +3418,11 @@ function __response_payload(buf: u8[], at: i32, h: HeaderMap, fields: (i32, i32,
     return (2, empty, at, none);
   }
   if fields.1 == -1 && fields.0 == -1 {
-    if !eof {
-      return (1, empty, 0, none);
-    }
     if buf.len() - at > limits.body {
       return (413, empty, 0, none);
+    }
+    if !eof {
+      return (1, empty, 0, none);
     }
     return (2, __bytes_range(buf, at, buf.len()), buf.len(), none);
   }
