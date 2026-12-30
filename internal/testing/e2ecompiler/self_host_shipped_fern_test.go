@@ -81,6 +81,27 @@ func TestSelfHostShippedFernCarriesItsStdlib(t *testing.T) {
 // A cache directory that ends in "/" gives the same stdlib root as one that
 // does not. std/bigint and std/number_parse import each other, which the
 // loader allows only under the stdlib root (#14955).
+// A script gives the directory of the library after the entry, which a
+// compiler with no library needs. The shipped compiler takes it too. It
+// refuses a second program, and an argument after the directory.
+func TestSelfHostShippedFernTakesALibraryDirectory(t *testing.T) {
+	fern := e2eharness.ShippedFern(t)
+	dir := t.TempDir()
+	cache := filepath.Join(dir, "cache")
+	prog := writeShippedSrc(t, dir, "args.fern", shippedArgsSrc)
+	other := writeShippedSrc(t, dir, "other.fern", shippedArgsSrc)
+	stdlib := e2eharness.RepoPath("internal/stdlib")
+	if out, code := runFern(t, fern, cache, "-check", prog, stdlib); code != 0 {
+		t.Errorf("-check with the directory of the library: exit %d, output %q; want 0", code, out)
+	}
+	for _, rest := range [][]string{{other}, {stdlib, "extra"}} {
+		out, code := runFern(t, fern, cache, append([]string{"-check", prog}, rest...)...)
+		if code != 2 || !strings.Contains(out, "fern: one program expected") {
+			t.Errorf("-check %s %s: exit %d, output %q; want 2 and the refusal", prog, strings.Join(rest, " "), code, out)
+		}
+	}
+}
+
 func TestSelfHostShippedFernCacheDirWithSlash(t *testing.T) {
 	fern := e2eharness.ShippedFern(t)
 	dir := t.TempDir()
