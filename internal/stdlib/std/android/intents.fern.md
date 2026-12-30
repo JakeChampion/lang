@@ -16,7 +16,7 @@ The first activity has the launch mode `singleTask`. If it already runs, Android
 
 ```
 @jni("dev.fern.reader.Main extends android.app.NativeActivity", "void onNewIntent(android.content.Intent)")
-pub function main_new_intent(env: jni.Env, thiz: usize, intent: usize): void {
+pub function main_new_intent(env: jni.Env, thiz: usize, intent: usize): () {
   intents.arrived(env, thiz, intent);
 }
 ```

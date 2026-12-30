@@ -28,7 +28,7 @@ function get(g: block.Block, word: i32): i32 {
   return block.get(g, word);
 }
 
-function set(g: block.Block, word: i32, v: i32): void {
+function set(g: block.Block, word: i32, v: i32): () {
   block.set(g, word, v);
 }
 
@@ -38,7 +38,7 @@ function port(g: block.Block, k: i32): i32 {
 
 // Clears the first bytes of the memory, and tells the main processor that
 // the sound processor is ready.
-function ready(g: block.Block): void {
+function ready(g: block.Block): () {
   for k in 0..0xF0 {
     block.set_byte(g, state.SOUND_RAM + k, 0);
   }
@@ -50,7 +50,7 @@ function ready(g: block.Block): void {
 
 // The main processor gives an address. The port 1 tells if a part goes
 // there, or if the program starts there.
-function part(g: block.Block): void {
+function part(g: block.Block): () {
   let a = port(g, 2) | port(g, 3) << 8;
   block.set_byte(g, state.SOUND_RAM, a);
   block.set_byte(g, state.SOUND_RAM + 1, a >> 8);

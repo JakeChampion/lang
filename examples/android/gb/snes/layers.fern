@@ -28,7 +28,7 @@ function get(g: block.Block, word: i32): i32 {
   return block.get(g, word);
 }
 
-function set(g: block.Block, word: i32, v: i32): void {
+function set(g: block.Block, word: i32, v: i32): () {
   block.set(g, word, v);
 }
 
@@ -93,7 +93,7 @@ function direct(v: i32, extra: i32): i32 {
 }
 
 // A line of 8 dots of a tile of 256 colours goes in the row at `to`.
-function deep_tile(g: block.Block, l: Layer, to: i32, at: i32, turned: bool, extra: i32, word: i32): void {
+function deep_tile(g: block.Block, l: Layer, to: i32, at: i32, turned: bool, extra: i32, word: i32): () {
   let low = row.nibbles(g, at, 4);
   let high = row.nibbles(g, at + 32, 4);
   for k in 0..8 {
@@ -107,7 +107,7 @@ function deep_tile(g: block.Block, l: Layer, to: i32, at: i32, turned: bool, ext
 
 // A line of 8 dots of a tile goes in the row at `to`. `base` is the first
 // colour of its palette.
-function plain_tile(g: block.Block, to: i32, dots: i32, turned: bool, base: i32, word: i32): void {
+function plain_tile(g: block.Block, to: i32, dots: i32, turned: bool, base: i32, word: i32): () {
   let left = dots;
   for k in 0..8 {
     let v = left & 15;
@@ -120,7 +120,7 @@ function plain_tile(g: block.Block, to: i32, dots: i32, turned: bool, base: i32,
 
 // Draws the 8 dots of `l` that have the dot `x` and the line `y` of its
 // map, at `to`.
-function cell(g: block.Block, l: Layer, to: i32, x: i32, y: i32): void {
+function cell(g: block.Block, l: Layer, to: i32, x: i32, y: i32): () {
   let e = entry(g, l, x, y);
   let turned = (e & 0x4000) != 0;
   let over = (e & 0x8000) != 0;
@@ -183,7 +183,7 @@ function mosaic(g: block.Block, n: i32): i32 {
 }
 
 // The squares of each background go on to the line `line`.
-pub function squares(g: block.Block, line: i32): void {
+pub function squares(g: block.Block, line: i32): () {
   for n in 0..4 {
     let left = get(g, state.SQUARE_LEFT + n) - 1;
     if (line == 1 || left == 0) {
@@ -195,7 +195,7 @@ pub function squares(g: block.Block, line: i32): void {
 }
 
 // Each dot of a square has the colour of its first dot.
-function squared(g: block.Block, size: i32, count: i32): void {
+function squared(g: block.Block, size: i32, count: i32): () {
   if (size == 1) {
     return;
   }
@@ -212,7 +212,7 @@ function columns_move(g: block.Block): bool {
 
 // The background `n` goes in the row at `to`, for the line `line` of the
 // display.
-function background(g: block.Block, to: i32, n: i32, line: i32, bits: i32): void {
+function background(g: block.Block, to: i32, n: i32, line: i32, bits: i32): () {
   let l = layer(g, n, bits);
   let columns = layer(g, 2, 2);
   let size = mosaic(g, n);
@@ -281,7 +281,7 @@ function turned_start(g: block.Block, r: i32, y: i32, center: i32): i32 {
 
 // The turned background of the mode 7 goes in the row. The background 2 is
 // the same picture, with the bit 7 of a colour as its depth.
-function turned(g: block.Block, n: i32, line: i32): void {
+function turned(g: block.Block, n: i32, line: i32): () {
   let size = mosaic(g, n);
   let r = ppu.last(g, 0x1A);
   let y = get(g, state.SQUARE_LINE);
