@@ -1433,7 +1433,6 @@ pub(package) function __map_put_keyed(m: usize, k: usize, v: usize, hash_fn: (us
   unsafe {
     let buf = __load_ptr(m);
     let cap = __load_i32(buf);
-    let len_ = __load_i32(buf + 4);
     if (__map_room(buf) == 0) {
       __map_grow_keyed(m, hash_fn);
       buf = __load_ptr(m);
@@ -1497,6 +1496,7 @@ pub(package) function __map_put_keyed(m: usize, k: usize, v: usize, hash_fn: (us
         probed += 8;
       }
     }
+    let len_ = __load_i32(buf + 4);
     __store_ptr(entriesBase + (len_ * entryStride) as usize, k);
     __store_ptr(entriesBase + (len_ * entryStride) as usize + ptrW as usize, v);
     let slot = buf + __map_hdr(buf) as usize + (insertSlot * 4) as usize;
