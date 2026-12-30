@@ -6,7 +6,7 @@ import "../block";
 import "./state";
 
 // The words of the chip. KIND is the mapper of a chip with sound, or 0.
-pub const KIND: i32 = 768;
+pub const KIND: i32 = state.EXTRA / 4;
 
 const SUM: i32 = KIND + 1;
 
@@ -51,10 +51,16 @@ function part(n: i32): i32 {
   return PARTS + n * 8;
 }
 
-// The chip with the number `mapper` starts.
-pub function start(g: block.Block, mapper: i32): () {
+// The chip of the cartridge starts, if it did not. A state that an old
+// version of the app kept does not have it.
+pub function start(g: block.Block): () {
+  let mapper = get(g, state.MAPPER);
   let sounds = mapper == 5 || mapper == 19 || mapper == 24 || mapper == 26 || mapper == 69;
-  set(g, KIND, if (sounds) { mapper } else { 0 });
+  let kind = if (sounds) { mapper } else { 0 };
+  if (get(g, KIND) == kind) {
+    return;
+  }
+  set(g, KIND, kind);
   for n in 0..5 {
     set(g, part(n) + TIMER, 1);
   }

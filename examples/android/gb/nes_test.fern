@@ -216,11 +216,12 @@ function test_sound(): test.TestOutcome {
 }
 
 // The machine with the chip `chip` after the writes `pairs`, each an address
-// and then a value. The result tells if
+// and then a value. The display shows its background at the same time. The result tells if
 // the machine plays a tone of 440 waves a second, and if it is loud.
 function tone(chip: i32, pairs: [i32]): string {
   let m = machine(chip, IDLE);
   defer nes.release(m);
+  bus.write(m.g, 0x2001, 0x0A);
   nes.run(m, 2.0 * PICTURE);
   for k in 0..pairs.len() / 2 {
     bus.write(m.g, pairs[k * 2], pairs[k * 2 + 1]);
@@ -403,6 +404,23 @@ function test_state(): test.TestOutcome {
   return test.assert_eq(got + nes.resume(m, kept.take(1000)).to_string() + " " + nes.resume(other, kept).to_string(), "true true true true false false");
 }
 
+// A state of an old version of the app has no words of the sound of the
+// chip. The chip starts when the machine goes back to that state.
+function test_old_state(): test.TestOutcome {
+  let m = machine(24, IDLE);
+  defer nes.release(m);
+  let old = nes.snapshot(m);
+  for k in state.EXTRA..state.RAM {
+    old = old.with(k, 0u8);
+  }
+  let resumed = nes.resume(m, old);
+  for pair in [[0x9000, 0x7F], [0x9001, 0xFD], [0x9002, 0x80]] {
+    bus.write(m.g, pair[0], pair[1]);
+  }
+  nes.run(m, 2.0 * PICTURE);
+  return test.assert_eq(resumed.to_string() + " " + (loudest(m) > 1000).to_string(), "true true");
+}
+
 function main(): i32 {
   let r = test.new("android gb nes machine");
   r = r.it("the header of a ROM", test_header);
@@ -423,5 +441,6 @@ function main(): i32 {
   r = r.it("the counters of cycles and of lines", test_cycle_counters);
   r = r.it("the memory of a cartridge", test_battery);
   r = r.it("a state of the machine", test_state);
+  r = r.it("a state of an old version", test_old_state);
   return r.finish();
 }
