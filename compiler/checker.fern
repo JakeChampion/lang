@@ -15250,6 +15250,15 @@ function stdlib_only_wrapper(name: string): string {
   if (name == "wasm_pollable_drop") {
     return "the close method of poll.Source from \"std/poll\"";
   }
+  if (name == "reactor_new") {
+    return "reactor.open from \"std/reactor\"";
+  }
+  if (name == "reactor_ctl") {
+    return "the methods of reactor.Reactor from \"std/reactor\"";
+  }
+  if (name == "reactor_wait") {
+    return "the wait method of reactor.Reactor from \"std/reactor\"";
+  }
   return "";
 }
 

@@ -140,6 +140,7 @@ function main(): i32 {
 
 func reactorGrowProbe() string {
 	return `import "std/clock";
+import "std/reactor";
 import "core/int";
 
 function fail(n: i32): i32 {
@@ -158,7 +159,7 @@ function index_of(fds: i32[], fd: i32): i32 {
 
 // Waits until every descriptor in fds has been reported with bit, or 200
 // waits pass; whether all were.
-function all_report(r: i32, events: i32[], fds: i32[], bit: i32): bool {
+function all_report(r: reactor.Reactor, events: i32[], fds: i32[], bit: i32): bool {
     let seen: i32[] = [];
     while (seen.len() < fds.len()) {
         seen = seen.append(0);
@@ -166,7 +167,7 @@ function all_report(r: i32, events: i32[], fds: i32[], bit: i32): bool {
     let left: i32 = fds.len();
     let waits: i32 = 0;
     while (left > 0 && waits < 200) {
-        let n: i32 = reactor_wait(r, events, 2000);
+        let n: i32 = r.wait(events, 2000);
         let j: i32 = 0;
         while (j < n) {
             let at: i32 = index_of(fds, events[j * 2]);
@@ -186,8 +187,8 @@ function main(): i32 {
     let ln: Socket = tcp_listen_with(any, 0, 32, false);
     if (ln.fd < 0) { return fail(1); }
     let port: i32 = tcp_local_port(ln);
-    let r: i32 = reactor_new();
-    if (r < 0) { return fail(2); }
+    let r = reactor.open();
+    if (r.token < 0) { return fail(2); }
     let cs: Socket[] = [];
     let accs: Socket[] = [];
     let all: i32[] = [];
@@ -204,7 +205,7 @@ function main(): i32 {
             tries = tries + 1;
         }
         if (a.fd < 0) { return fail(4); }
-        if (reactor_ctl(r, 1, c.fd, 3) != 0 || reactor_ctl(r, 1, a.fd, 3) != 0) { return fail(5); }
+        if (r.watch(c.fd, 3) != 0 || r.watch(a.fd, 3) != 0) { return fail(5); }
         all = all.append(c.fd).append(a.fd);
         acc_fds = acc_fds.append(a.fd);
         cs = cs.append(c);
@@ -217,7 +218,7 @@ function main(): i32 {
     }
     if (!all_report(r, events, all, 2)) { return fail(6); }
     let before: i64 = __heap_alloc_count();
-    let n: i32 = reactor_wait(r, events, 2000);
+    let n: i32 = r.wait(events, 2000);
     let after: i64 = __heap_alloc_count();
     if (n < 1) { return fail(7); }
     if (after != before) { return fail(8); }
@@ -235,13 +236,13 @@ function main(): i32 {
     }
     i = 0;
     while (i < 20) {
-        if (reactor_ctl(r, 2, cs[i].fd, 0) != 0 || reactor_ctl(r, 2, accs[i].fd, 0) != 0) { return fail(12); }
+        if (r.unwatch(cs[i].fd) != 0 || r.unwatch(accs[i].fd) != 0) { return fail(12); }
         i = i + 1;
     }
     for conn in cs { tcp_close(conn); }
     for acc in accs { tcp_close(acc); }
     tcp_close(ln);
-    if (reactor_ctl(r, 3, 0, 0) != 0) { return fail(13); }
+    if (r.close() != 0) { return fail(13); }
     print("ok");
     return 0;
 }
