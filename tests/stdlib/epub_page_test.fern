@@ -271,6 +271,32 @@ function test_boxes(): test.TestOutcome {
   ]);
 }
 
+// The place of the character at the point (x, y) of the first page, in
+// CSS pixels: the block and the byte of the text, or "none".
+function at_of(body: string, x: i32, y: i32): string {
+  let Some(s) = shaped_of("p{margin:0}", body, 400.0, 400.0) else {
+    return "no document";
+  };
+  return match (s.place_at(s.pages(), 0, x * 64, y * 64)) {
+    Some(at) => f"{at.block}:{at.at}",
+    None => "none",
+  };
+}
+
+// A point in a row of text gives the nearest character of the row, and
+// a space of the row has no glyph. A point in no row of text gives no
+// place.
+function test_place_at(): test.TestOutcome {
+  return all_of([
+    test.assert_eq(at_of("<p>ab cd</p>", 12, 5) + " " + at_of("<p>ab cd</p>", 27, 19) + " " + at_of("<p>ab cd</p>", 0, 0), "0:1 0:3 0:0"),
+    test.assert_eq(at_of("<p>ab cd</p>", 21, 5) + " " + at_of("<p>ab cd</p>", 24, 5), "0:1 0:3"),
+    test.assert_eq(at_of("<p>ab cd</p>", 300, 5) + " " + at_of("<p>ab cd</p>", -9, 5), "0:4 0:0"),
+    test.assert_eq(at_of("<p>ab</p><p>ef</p>", 3, 25) + " " + at_of("<p>ab</p><p>ef</p>", 13, 39), "1:2 1:3"),
+    test.assert_eq(at_of("<p>ab <b>cd</b></p>", 38, 5), "0:4"),
+    test.assert_eq(at_of("<p>ab</p>", 5, 20) + " " + at_of("<p>ab</p>", 5, -1) + " " + at_of("<p>ab</p><hr/>", 5, 21), "none none none"),
+  ]);
+}
+
 function test_spans(): test.TestOutcome {
   return all_of([
     test.assert_eq(spans_of("<p>ab <a href='x'>cd</a> ef</p>", 0), "0:0-20 1(x):25-45 2:50-70 "),
@@ -558,6 +584,7 @@ function main(): i32 {
   r = r.it("the glyphs of a row", test_ink);
   r = r.it("the parts of a row", test_spans);
   r = r.it("the rectangles of a range of text", test_boxes);
+  r = r.it("the place at a point", test_place_at);
   r = r.it("text that does not wrap, and hyphens", test_text);
   r = r.it("the size of a picture", test_pictures);
   r = r.it("the text of a row", test_words);

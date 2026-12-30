@@ -269,18 +269,23 @@ pub function (d: Reading) holds(m: book.Mark): boolean {
 // The most characters of the words of a label.
 const LABEL: i32 = 60;
 
+// `words` on one line, with `LABEL` characters at most.
+pub function brief(words: string): string {
+  let line = words.replace("\n", " ").trim().to_owned();
+  let cs = line.chars();
+  return if (cs.len() > LABEL) { utf8.encode_all(cs.take(LABEL)).trim_end() + "..." } else { line };
+}
+
 // A name for the open page, for a bookmark: the first words of the page.
 // A page of a PDF file has its number before the words. A page with no
 // text has only its number.
 pub function (d: Reading) label(m: Room): string {
-  let words = "";
+  let cut = "";
   for p in d.passages(m) {
-    if (words == "") {
-      words = p.text.replace("\n", " ").trim().to_owned();
+    if (cut == "") {
+      cut = brief(p.text);
     }
   }
-  let cs = words.chars();
-  let cut = if (cs.len() > LABEL) { utf8.encode_all(cs.take(LABEL)).trim_end() + "..." } else { words };
   let number = "Page " + (d.page() + 1).to_string();
   if (cut == "") {
     return number;
@@ -395,6 +400,61 @@ pub function (d: Reading) passages(m: Room): Passage[] {
   return out;
 }
 
+// True for a document whose text a person can select: a book.
+pub function (d: Reading) selects(): boolean {
+  return match (d) {
+    Epub(_) => true,
+    Pdf(_) => false,
+  };
+}
+
+// The word at the pixel (x, y) of the column, or `None` for a pixel in
+// no row of text.
+pub function (d: Reading) word_at(m: Room, x: i32, y: i32): Option[book.Range] {
+  return match (d) {
+    Epub(r) => r.word_at(x as f64 / m.scale(), y as f64 / m.scale()),
+    Pdf(_) => None,
+  };
+}
+
+// The text of the range `g` of the open document.
+pub function (d: Reading) text_of(g: book.Range): string {
+  return match (d) {
+    Epub(r) => r.text_of(g),
+    Pdf(_) => "",
+  };
+}
+
+// A rectangle of the column in pixels.
+pub struct Rect { x: i32, y: i32, width: i32, height: i32 }
+
+function rects_of(boxes: book.Box[], s: f64): Rect[] {
+  let out: Rect[] = [];
+  for b in boxes {
+    out = out.append(Rect { x: (b.x * s) as i32, y: (b.y * s) as i32, width: (b.width * s).ceil() as i32, height: (b.height * s).ceil() as i32 });
+  }
+  return out;
+}
+
+// The rectangles of the range `g` on the open page.
+pub function (d: Reading) rects(m: Room, g: book.Range): Rect[] {
+  return match (d) {
+    Epub(r) => rects_of(r.boxes_of(g), m.scale()),
+    Pdf(_) => [],
+  };
+}
+
+// The parts of the text of the open document that have a colour behind
+// them: the highlights with the colour `light`, and the selection with
+// the colour `pick`.
+pub struct Tints { lights: book.Range[], light: i32, picked: Option[book.Range], pick: i32 }
+
+function filled(f: draw.Frame, rects: Rect[], x: i32, y: i32, color: i32): void {
+  for q in rects {
+    f.fill(x + q.x, y + q.y, q.width, q.height, color);
+  }
+}
+
 // The mark of the passage `passage` that a voice reads. A book has the
 // colour `color` behind the passage, and `pad` pixels more at each side.
 // No passage has the number -1.
@@ -410,18 +470,22 @@ const OVER: i32 = 112;
 // a book, and over the lines of a page of a PDF file. The paper of a PDF
 // file is not the paper of the theme, so its mark has the colour of the
 // day. The places of the query of a search have the colour of the mark
-// in the same way.
-pub function (d: Reading) draw(f: draw.Frame, own painter: paint.Painter, x: i32, y: i32, m: Room, mark: Mark): paint.Painter {
+// in the same way. The text of a book has the colours of `tints` behind
+// it.
+pub function (d: Reading) draw(f: draw.Frame, own painter: paint.Painter, x: i32, y: i32, m: Room, mark: Mark, tints: Tints): paint.Painter {
   match (d) {
     Epub(r) => {
+      for g in tints.lights {
+        filled(f, d.rects(m, g), x, y, tints.light);
+      }
       let ps = if (mark.passage >= 0) { d.passages(m) } else { [] };
       if (mark.passage >= 0 && mark.passage < ps.len()) {
         let p = ps[mark.passage];
         f.fill(x + p.x - mark.pad, y + p.y, p.width + mark.pad * 2, p.height, mark.color);
       }
-      let s = m.scale();
-      for b in r.found() {
-        f.fill(x + (b.x * s) as i32, y + (b.y * s) as i32, (b.width * s).ceil() as i32, (b.height * s).ceil() as i32, mark.color);
+      filled(f, rects_of(r.found(), m.scale()), x, y, mark.color);
+      if let Some(g) = tints.picked {
+        filled(f, d.rects(m, g), x, y, tints.pick);
       }
       return painter.page(f, r.chapter, r.page, x, y);
     },

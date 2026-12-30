@@ -7,12 +7,14 @@
 // sample.fern.
 import "std/android";
 import "std/android/access";
+import "std/android/clipboard";
 import "std/android/draw";
 import "std/android/intents";
 import "std/android/keyboard";
 import "std/android/launch";
 import "std/android/text";
 import "std/android/voice";
+import "std/clock";
 import "std/epub/page";
 import "std/hyphen/en_us";
 import "std/io";
@@ -143,6 +145,12 @@ function hush(ctx: usize, mouth: Option[voice.Voice]): void {
   }
 }
 
+function copied(ctx: usize, words: string): void {
+  if (!clipboard.set_text(ctx, "Fern Read", words)) {
+    log.info("read: the clipboard did not take the text");
+  }
+}
+
 function device(ctx: usize, mouth: Option[voice.Voice]): control.Device {
   return control.Device {
     size: (window: usize): (i32, i32) => window_size(window),
@@ -158,6 +166,8 @@ function device(ctx: usize, mouth: Option[voice.Voice]): control.Device {
     show_keyboard: (field: string): void => keyboard.show(ctx, field, android.INPUT_TEXT, android.ACTION_SEARCH),
     hide_keyboard: (): void => keyboard.hide(ctx),
     set_field: (field: string): void => keyboard.set_text(ctx, field),
+    copy: (words: string): void => copied(ctx, words),
+    now: (): i64 => clock.monotonic_nanos() / 1000000i64,
     night: (): boolean => android.night_mode(ctx),
     load: (): string => read_file(android.data_dir(ctx) + PLACE).unwrap_or(""),
     save: (text: string): void => saved(ctx, text),

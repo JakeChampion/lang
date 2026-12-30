@@ -591,6 +591,119 @@ pub function (r: Reading) sought(): Reading {
   return Reading { ...r, from: r.from + r.seek };
 }
 
+// A part of the text of the open document: its first place, and the
+// place after its last character. A place is a block and a byte of the
+// text of the flow.
+pub struct Range { from: page.Place, to: page.Place }
+
+function earlier(a: page.Place, b: page.Place): boolean {
+  return a.block < b.block || a.block == b.block && a.at < b.at;
+}
+
+// The least range that has `a` and `b`.
+pub function joined(a: Range, b: Range): Range {
+  return Range { from: if (earlier(b.from, a.from)) { b.from } else { a.from }, to: if (earlier(a.to, b.to)) { b.to } else { a.to } };
+}
+
+// True when the ranges `a` and `b` have a character in common.
+pub function overlap(a: Range, b: Range): boolean {
+  return earlier(a.from, b.to) && earlier(b.from, a.to);
+}
+
+// True for a character of a word: a letter, a mark, a digit, an
+// apostrophe or a soft hyphen.
+function in_word(c: i32): boolean {
+  if (c >= 0x30 && c <= 0x39 || c == 0x27 || c == 0x2019 || c == 0xAD) {
+    return true;
+  }
+  return (c as char).is_letter() || (c as char).is_mark();
+}
+
+// The character of `text` at the byte `at`, and its count of bytes.
+function char_at(text: string, at: i32): (i32, i32) {
+  return utf8.decode_at(text, at).unwrap_or((0xFFFD, 1));
+}
+
+// The first byte of the word of `text` that ends before the byte `at`.
+// The word does not start before the byte `lo`.
+function word_start(text: string, lo: i32, at: i32): i32 {
+  let from = at;
+  while (from > lo) {
+    let before = utf8.floor_char_boundary(text, from - 1);
+    if (before < lo || !in_word(char_at(text, before).0)) {
+      return from;
+    }
+    from = before;
+  }
+  return from;
+}
+
+// The word of `text` that has the byte `at`, in the bytes `lo` to `hi`:
+// its first byte, and the byte after its last byte. A character that is
+// in no word is alone.
+function word_in(text: string, lo: i32, hi: i32, at: i32): (i32, i32) {
+  let (first, width) = char_at(text, at);
+  if (!in_word(first)) {
+    return (at, (at + width).min(hi));
+  }
+  let to = at;
+  while (to < hi && in_word(char_at(text, to).0)) {
+    to += char_at(text, to).1;
+  }
+  return (word_start(text, lo, at), to.min(hi));
+}
+
+// The word of the page that shows at the place (x, y), or `None` for a
+// place in no row of text. The place is in CSS pixels from the top left
+// corner of the column of the page.
+pub function (r: Reading) word_at(x: f64, y: f64): Option[Range] {
+  let c = r.chapter;
+  let at = c.shaped.place_at(c.pages, r.page, (x * 64.0) as i32, (y * 64.0) as i32)?;
+  let (lo, hi) = reach_of(c.shaped.source, at.block);
+  if (at.at < lo || at.at >= hi) {
+    return None;
+  }
+  let (from, to) = word_in(c.shaped.source.text, lo, hi, at.at);
+  return Some(Range { from: page.Place { block: at.block, at: from }, to: page.Place { block: at.block, at: to } });
+}
+
+// The bytes of the block `k` of `f` that are in `g`: the first byte, and
+// the byte after the last byte.
+function part_of(f: flow.Flow, g: Range, k: i32): (i32, i32) {
+  let (lo, hi) = reach_of(f, k);
+  let from = if (k == g.from.block) { g.from.at.max(lo) } else { lo };
+  let to = if (k == g.to.block) { g.to.at.min(hi) } else { hi };
+  return (from, to.max(from));
+}
+
+// The rectangles of `g` on the page that shows.
+pub function (r: Reading) boxes_of(g: Range): Box[] {
+  let c = r.chapter;
+  let out: Box[] = [];
+  for k in g.from.block.max(0)..(g.to.block + 1).min(c.shaped.source.blocks.len()) {
+    let (from, to) = part_of(c.shaped.source, g, k);
+    for b in c.shaped.boxes(c.pages, r.page, k, from, to) {
+      out = out.append(Box { x: b.x as f64 / 64.0, y: b.y as f64 / 64.0, width: b.width as f64 / 64.0, height: b.height as f64 / 64.0 });
+    }
+  }
+  return out;
+}
+
+// The text of `g`, with a line for each block. The text has no soft
+// hyphen.
+pub function (r: Reading) text_of(g: Range): string {
+  let f = r.chapter.shaped.source;
+  let out = "";
+  for k in g.from.block.max(0)..(g.to.block + 1).min(f.blocks.len()) {
+    let (from, to) = part_of(f, g, k);
+    let words = f.text[from:to].unwrap_or("").replace(SOFT_HYPHEN, "");
+    if (words != "") {
+      out += (if (out == "") { "" } else { "\n" }) + words;
+    }
+  }
+  return out;
+}
+
 // The place of the reader in the book: the document of the spine, and the
 // place in it.
 pub struct Mark { spine: i32, place: page.Place }

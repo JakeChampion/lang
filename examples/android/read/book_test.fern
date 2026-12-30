@@ -587,6 +587,53 @@ function test_search_places(): test.TestOutcome {
   ]);
 }
 
+function shape(g: Option[book.Range]): string {
+  return match (g) {
+    Some(v) => f"{v.from.block}:{v.from.at}-{v.to.block}:{v.to.at}",
+    None => "none",
+  };
+}
+
+function boxes(r: book.Reading, g: book.Range): string {
+  let out = "";
+  for b in r.boxes_of(g) {
+    out += f"{b.x.round() as i32},{b.y.round() as i32} {b.width.round() as i32}x{b.height.round() as i32} ";
+  }
+  return out;
+}
+
+// The text of the word at the place (x, y) of the page of `r`, or "-".
+function word(r: book.Reading, x: f64, y: f64): string {
+  return if let Some(g) = r.word_at(x, y) { r.text_of(g) } else { "-" };
+}
+
+// The word at a place of the page: its range, its text and its
+// rectangle. An apostrophe and a soft hyphen are in a word, and a
+// quotation mark is not. A mark that is in no word is alone. Two words
+// make one range, which can be in two paragraphs.
+function test_words(): test.TestOutcome {
+  let body = "<h2>Head</h2><p>one <b>two</b> three</p><p>“Don’t stop,” she said. Ex\u{00AD}tra 42nd.</p>";
+  let Ok(short) = book.open(packed(ENGLISH, document("", body), GOOD), fonts(), PHONE) else {
+    return test.fail("no book");
+  };
+  let Some(two) = short.word_at(35.0, 75.0) else {
+    return test.fail("no word");
+  };
+  let Some(stop) = short.word_at(60.0, 110.0) else {
+    return test.fail("no word");
+  };
+  let both = book.joined(stop, two);
+  return all_of([
+    test.assert_eq(shape(Some(two)) + " " + short.text_of(two) + " " + boxes(short, two), "1:8-1:11 two 30,68 26x19 "),
+    test.assert_eq(word(short, 2.0, 110.0) + word(short, 20.0, 110.0) + word(short, 150.0, 110.0), "“Don’t."),
+    test.assert_eq(word(short, 165.0, 110.0) + " " + word(short, 200.0, 110.0) + " " + word(short, 300.0, 110.0), "Extra 42nd ."),
+    test.assert_eq(shape(Some(both)) + " " + short.text_of(both), "1:8-2:32 two three\n“Don’t stop"),
+    test.assert_eq(boxes(short, both), "30,68 66x19 0,103 77x19 "),
+    test.assert_eq(f"{book.overlap(two, both)} {book.overlap(two, stop)} {book.overlap(two, two)}", "true false true"),
+    test.assert_eq(word(short, 35.0, 300.0) + word(short, 35.0, -3.0), "--"),
+  ]);
+}
+
 function main(): i32 {
   let r = test.new("examples/android/read book");
   r = r.it("the first page of a book", test_open);
@@ -603,5 +650,6 @@ function main(): i32 {
   r = r.it("a search of the text of a book", test_search);
   r = r.it("a search in the other documents of a book", test_search_steps);
   r = r.it("the places of a query on a page", test_search_places);
+  r = r.it("the word at a place of a page", test_words);
   return r.finish();
 }

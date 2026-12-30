@@ -7,7 +7,6 @@ import "std/android/draw";
 import "std/android/text";
 import "std/epub/page";
 import "std/f32";
-import "std/number_parse";
 import "std/option";
 import "std/result";
 import "std/string";
@@ -44,6 +43,10 @@ pub struct Device {
   show_keyboard: (string) => void,
   hide_keyboard: () => void,
   set_field: (string) => void,
+  // Puts a text on the clipboard.
+  copy: (string) => void,
+  // The time of a clock that does not go back, in milliseconds.
+  now: () => i64,
   night: () => boolean,
   load: () => string,
   save: (string) => void,
@@ -79,6 +82,10 @@ const TITLE: i32 = 96;
 // A finger must move this far to turn a page or to move a list.
 const SLOP: i32 = 16;
 
+// The time after which a finger that does not move makes a long touch,
+// in milliseconds.
+const HOLD: i32 = 500;
+
 // The keys of Android that the app reads: the back key, the volume keys,
 // and the keys of a keyboard that turn a page.
 const KEY_BACK: i32 = 4;
@@ -103,15 +110,18 @@ const KEY_PAGE_DOWN: i32 = 93;
 
 // A finger on the screen: where it went down, the top of the list and the
 // corner of the page at that time, and whether it moved more than `SLOP`.
-struct Finger { down: boolean, x: f32, y: f32, top: i32, corner: (i32, i32), moved: boolean }
+// `since` is the time at which it went down, and `held` tells that it
+// made a long touch.
+struct Finger { down: boolean, x: f32, y: f32, top: i32, corner: (i32, i32), moved: boolean, since: i64, held: boolean }
 
 // The parts of the screen that show above the page. `Find` is the bar
-// of a search.
+// of a search, and `Select` is the bar of a selection of text.
 @derive(cmp.Eq)
 pub enum Layer {
   Page,
   Bar,
   Find,
+  Select,
   Contents,
 }
 
@@ -144,6 +154,12 @@ pub struct App {
   shelf: shelf.Shelf,
   // The bookmarks of the open document, in the order of the pages.
   marks: shelf.Bookmark[],
+  // The highlights of the open document, in the order of the pages.
+  lights: shelf.Light[],
+  // The text that the person selected, and the word of the long touch
+  // that started the selection.
+  picked: Option[book.Range],
+  anchor: Option[book.Range],
   // True when the device has a voice that can read.
   speaks: boolean,
   // The passage of the page that the voice reads, or -1.
@@ -192,6 +208,9 @@ pub function new(own dev: Device, ui: text.Fonts, fonts: page.Fonts, density: f6
     trail: [],
     shelf: saved,
     marks: [],
+    lights: [],
+    picked: None,
+    anchor: None,
     speaks: false,
     aloud: -1,
     waits: false,
@@ -200,7 +219,7 @@ pub function new(own dev: Device, ui: text.Fonts, fonts: page.Fonts, density: f6
     layer: Page,
     query: "",
     scroll: 0,
-    finger: Finger { down: false, x: 0.0f32, y: 0.0f32, top: 0, corner: (0, 0), moved: false },
+    finger: Finger { down: false, x: 0.0f32, y: 0.0f32, top: 0, corner: (0, 0), moved: false, since: 0i64, held: false },
     asked: false,
   };
 }
@@ -215,13 +234,14 @@ function (a: App) scale(): f64 {
   return a.density * (a.zoom as f64) / 100.0;
 }
 
-// Saves the size of the text, and the place and the bookmarks of the
-// open document. The records of the other documents stay.
+// Saves the size of the text, and the place, the bookmarks and the
+// highlights of the open document. The records of the other documents
+// stay.
 function kept(a: App): void {
   let Some(r) = a.reader else {
     return;
   };
-  let open = shelf.Volume { id: r.id(), place: r.mark(), marks: a.marks };
+  let open = shelf.Volume { id: r.id(), place: r.mark(), marks: a.marks, lights: a.lights };
   a.dev.save(shelf.Shelf { ...a.shelf, zoom: a.zoom }.with(open).text());
 }
 
@@ -293,11 +313,12 @@ function opened(own a: App, m: doc.Room, bytes: u8[]): App {
       let saved = shelf.parse(a.dev.load());
       let record = saved.volume(r.id());
       let marks = record.map((v: shelf.Volume): shelf.Bookmark[] => v.marks).unwrap_or([]);
+      let lights = record.map((v: shelf.Volume): shelf.Light[] => v.lights).unwrap_or([]);
       let placed = if let Some(v) = record { r.at_mark(v.place) } else { r };
-      return App { ...a, reader: Some(placed), trail: [], shelf: saved, marks: marks, problem: "", layer: Page, query: "", scroll: 0 };
+      return App { ...a, reader: Some(placed), trail: [], shelf: saved, marks: marks, lights: lights, picked: None, problem: "", layer: Page, query: "", scroll: 0 };
     },
     Err(why) => {
-      return App { ...a, reader: None, trail: [], marks: [], problem: "The app cannot open this book: " + why + ".", layer: Page };
+      return App { ...a, reader: None, trail: [], marks: [], lights: [], picked: None, problem: "The app cannot open this book: " + why + ".", layer: Page };
     }
   }
 }
@@ -387,10 +408,14 @@ function turned(own a: App): App {
   return ask(a);
 }
 
-// The app at the next page for `forward`, or at the page before.
+// The app at the next page for `forward`, or at the page before. A turn
+// of the page closes a selection.
 function moved(own a: App, forward: boolean): App {
   if (a.reader.is_none()) {
     return a;
+  }
+  if (a.layer == Select) {
+    a = App { ...a, layer: Page, picked: None };
   }
   a = turned(changed(a, (own r: doc.Reading): doc.Reading => if (forward) { r.next() } else { r.previous() }));
   return if (a.aloud >= 0) { reading(a, 0) } else { a };
@@ -468,9 +493,87 @@ function (a: App) find_buttons(w: i32): Button[] {
   return with_button(with_button(with_button([], right, ITEM_FIND_DONE, "Done", size), right, ITEM_FIND_NEXT, ">", size), right, ITEM_FIND_BEFORE, "<", size);
 }
 
+// The document of the spine that is open, or 0.
+function (a: App) spine(): i32 {
+  if let Some(r) = a.reader {
+    return r.mark().spine;
+  }
+  return 0;
+}
+
+// True when a highlight has a part of the range `g` of the open
+// document.
+function (a: App) lit(g: book.Range): boolean {
+  let spine = a.spine();
+  for l in a.lights {
+    if (l.spine == spine && book.overlap(l.range, g)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// The text of the selection, or "".
+function (a: App) words(): string {
+  let Some(r) = a.reader else {
+    return "";
+  };
+  let Some(g) = a.picked else {
+    return "";
+  };
+  return r.text_of(g);
+}
+
+// The buttons of the bar of a selection from the right edge of the
+// window: the end of the selection, a highlight for its text, and a
+// copy of its text. A selection with a part in a highlight has `Remove`
+// in the place of `Highlight`.
+function (a: App) pick_buttons(w: i32): Button[] {
+  let size = a.dp(BAR);
+  let right = w - a.right;
+  let lit = if let Some(g) = a.picked { a.lit(g) } else { false };
+  let out = with_button(with_button([], right, ITEM_PICK_DONE, "Done", size), right, ITEM_LIGHT, if (lit) { "Remove" } else { "Highlight" }, size * 2);
+  return with_button(out, right, ITEM_COPY, "Copy", size);
+}
+
 // The buttons of the bar that shows.
 function (a: App) bar(w: i32): Button[] {
-  return if (a.layer == Find) { a.find_buttons(w) } else { a.buttons(w) };
+  return match (a.layer) {
+    Find => a.find_buttons(w),
+    Select => a.pick_buttons(w),
+    Page => a.buttons(w),
+    Bar => a.buttons(w),
+    Contents => a.buttons(w),
+  };
+}
+
+// True when the bar of a selection is at the lower edge of the window.
+// It is there when the bar at the top hides a part of the selection.
+function (a: App) low_bar(): boolean {
+  let Some(r) = a.reader else {
+    return false;
+  };
+  let Some(g) = a.picked else {
+    return false;
+  };
+  let (_, y, _, _) = a.column();
+  let hidden = false;
+  for q in r.rects(a.room(), g) {
+    hidden = hidden || y + q.y < a.top + a.dp(BAR + 4);
+  }
+  return hidden && a.layer == Select;
+}
+
+// The top of the bar in a window `h` high.
+function (a: App) bar_top(h: i32): i32 {
+  return if (a.low_bar()) { h - a.bottom - a.dp(BAR) } else { a.top };
+}
+
+// True when the row `y` of the window is in the bar.
+function (a: App) on_bar(y: i32): boolean {
+  let (_, h) = a.dev.size(a.window);
+  let top = a.bar_top(h);
+  return if (top == a.top) { y < top + a.dp(BAR) } else { y >= top };
 }
 
 // The text of the field of the search, or what the field is for.
@@ -564,6 +667,19 @@ function (a: App) ribbon(f: draw.Frame, right: i32): void {
   }
 }
 
+// The colours behind the text of the open page: the highlights of the
+// open document, and the selection.
+function (a: App) tints(): doc.Tints {
+  let spine = a.spine();
+  let lights: book.Range[] = [];
+  for l in a.lights {
+    if (l.spine == spine) {
+      lights = lights.append(l.range);
+    }
+  }
+  return doc.Tints { lights: lights, light: a.theme.light, picked: if (a.layer == Select) { a.picked } else { None }, pick: a.theme.pick };
+}
+
 // Draws the page of the reader, or the problem, and the line below it.
 // A page with a bookmark has a ribbon.
 function with_page(own a: App, f: draw.Frame): App {
@@ -575,7 +691,7 @@ function with_page(own a: App, f: draw.Frame): App {
     return a.written(f, problem, 400, 16, x, base, w, ink);
   };
   let mark = doc.Mark { passage: a.aloud, pad: a.dp(3), color: a.theme.mark };
-  a = App { ...a, painter: r.draw(f, a.painter, x, y, a.room(), mark) };
+  a = App { ...a, painter: r.draw(f, a.painter, x, y, a.room(), mark, a.tints()) };
   if (a.marked()) {
     a.ribbon(f, x + w);
   }
@@ -585,13 +701,28 @@ function with_page(own a: App, f: draw.Frame): App {
   return a.centred(f, line, 400, 12, x + w / 2, base, quiet);
 }
 
-// Draws the bar with its buttons. The bar has the title of the book, and
-// the bar of a search has the text of its field.
+// Draws the paper of the bar with its top at `top`, and the line at its
+// edge.
+function (a: App) bar_ground(f: draw.Frame, top: i32): void {
+  let size = a.dp(BAR);
+  let line = a.dp(1).max(1);
+  if (top == a.top) {
+    f.fill(0, 0, f.width, top + size, a.theme.paper);
+    f.fill(0, top + size, f.width, line, a.quiet());
+    return;
+  }
+  f.fill(0, top, f.width, f.height - top, a.theme.paper);
+  f.fill(0, top - line, f.width, line, a.quiet());
+}
+
+// Draws the bar with its buttons. The bar has the title of the book.
+// The bar of a search has the text of its field, and the bar of a
+// selection has the start of its text.
 function with_bar(own a: App, f: draw.Frame): App {
   let size = a.dp(BAR);
-  let base = a.top + size / 2 + a.dp(6);
-  f.fill(0, 0, f.width, a.top + size, a.theme.paper);
-  f.fill(0, a.top + size, f.width, a.dp(1).max(1), a.quiet());
+  let top = a.bar_top(f.height);
+  let base = top + size / 2 + a.dp(6);
+  a.bar_ground(f, top);
   let ink = a.theme.ink;
   let buttons = a.bar(f.width);
   for b in buttons {
@@ -604,16 +735,27 @@ function with_bar(own a: App, f: draw.Frame): App {
     let field = a.field();
     return a.written(f, field, 400, 17, from, base, room, color);
   }
+  if (a.layer == Select) {
+    let words = a.words().replace("\n", " ").to_owned();
+    let quiet = a.quiet();
+    return a.written(f, words, 400, 17, from, base, room, quiet);
+  }
   let name = a.title();
   let least = a.dp(TITLE);
   return if (room < least) { a } else { a.written(f, name, 700, 17, from, base, room, ink) };
 }
 
-// The height of the list of the bookmarks and of the table of contents
-// in pixels.
+// The count of the rows above the table of contents: the bookmarks and
+// the highlights.
+function (a: App) kept_rows(): i32 {
+  return a.marks.len() + a.lights.len();
+}
+
+// The height of the list of the bookmarks, of the highlights and of the
+// table of contents in pixels.
 function (a: App) list_height(): i32 {
   if let Some(r) = a.reader {
-    return (a.marks.len() + r.entry_count()) * a.dp(ENTRY);
+    return (a.kept_rows() + r.entry_count()) * a.dp(ENTRY);
   }
   return 0;
 }
@@ -635,21 +777,40 @@ function (a: App) list_top(): i32 {
 
 // The row `k` of the list above which the table of contents shows: its
 // text, how far its text is from the left edge in steps, and whether
-// its text is bold. The bookmarks are first, each with a ribbon before
-// its text, and the bookmarks of the open page are bold. The entries of
-// the table of contents follow, and `here` is the entry of the open page.
+// its text is bold. The bookmarks are first, and the bookmarks of the
+// open page are bold. The highlights follow. The entries of the table
+// of contents are last, and `here` is the entry of the open page.
 function (a: App) row(r: doc.Reading, k: i32, here: i32): (string, i32, boolean) {
   let n = a.marks.len();
   if (k < n) {
     return (a.marks[k].label, 1, r.holds(a.marks[k].mark));
   }
-  let p = r.entry_at(k - n);
-  return (p.title, p.depth.min(4), k - n == here);
+  let m = a.kept_rows();
+  if (k < m) {
+    return (a.lights[k - n].label, 1, false);
+  }
+  let p = r.entry_at(k - m);
+  return (p.title, p.depth.min(4), k - m == here);
 }
 
-// Draws the bookmarks and the table of contents: a title, the button
-// for a bookmark of the open page, and a row for each bookmark and for
-// each part of the book. The entry of the open page is bold.
+// Draws the sign of the row `k` of the list, at the left edge `x` of a
+// row with its top at `top`. A bookmark has a bar of ink, and a
+// highlight has a block of the colour of the highlights.
+function (a: App) row_sign(f: draw.Frame, k: i32, x: i32, top: i32): void {
+  let y = top + a.dp(ENTRY) / 2 - a.dp(8);
+  if (k < a.marks.len()) {
+    f.fill(x, y, a.dp(4), a.dp(16), a.theme.ink);
+    return;
+  }
+  if (k < a.kept_rows()) {
+    f.fill(x, y, a.dp(10), a.dp(16), a.theme.light);
+  }
+}
+
+// Draws the bookmarks, the highlights and the table of contents. A
+// title and the button for a bookmark of the open page are at the top.
+// Each bookmark, each highlight and each part of the book has a row.
+// The entry of the open page is bold.
 function with_contents(own a: App, f: draw.Frame): App {
   let Some(r) = a.reader else {
     return a;
@@ -659,16 +820,14 @@ function with_contents(own a: App, f: draw.Frame): App {
   let here = r.entry();
   let ink = a.theme.ink;
   let x = a.left + a.dp(SIDE);
-  for k in 0..a.marks.len() + r.entry_count() {
+  for k in 0..a.kept_rows() + r.entry_count() {
     let top = a.list_top() + k * row - a.scroll;
     if (top + row > a.list_top() && top < f.height) {
       let (words, depth, bold) = a.row(r, k, here);
       let from = x + depth * a.dp(16);
       let base = top + row / 2 + a.dp(6);
       let room = f.width - a.right - a.dp(SIDE) - from;
-      if (k < a.marks.len()) {
-        f.fill(x, top + row / 2 - a.dp(8), a.dp(4), a.dp(16), ink);
-      }
+      a.row_sign(f, k, x, top);
       a = a.written(f, words, if (bold) { 700 } else { 400 }, 16, from, base, room, ink);
     }
   }
@@ -682,13 +841,17 @@ function with_contents(own a: App, f: draw.Frame): App {
   return a.written(f, "Contents", 700, 17, x, base, room, ink);
 }
 
-// Draws the screen of the app on `f`.
+// Draws the screen of the app on `f`. The bar of a selection does not
+// show while the finger that selects is on the screen.
 pub function picture(own a: App, f: draw.Frame): App {
   f.fill(0, 0, f.width, f.height, a.theme.paper);
   return match (a.layer) {
     Contents => with_contents(a, f),
     Bar => with_bar(with_page(a, f), f),
     Find => with_bar(with_page(a, f), f),
+    Select => if (a.finger.down) {
+      with_page(a, f)
+    } else { with_bar(with_page(a, f), f) },
     Page => with_page(a, f),
   };
 }
@@ -723,6 +886,14 @@ const ITEM_FIND_NEXT: i32 = 12;
 const ITEM_FIND_DONE: i32 = 13;
 
 const ITEM_MARK: i32 = 14;
+
+const ITEM_COPY: i32 = 15;
+
+const ITEM_LIGHT: i32 = 16;
+
+const ITEM_PICK_DONE: i32 = 17;
+
+const ITEM_PICK_TEXT: i32 = 18;
 
 const ITEM_TEXT: i32 = 100;
 
@@ -778,35 +949,53 @@ function (a: App) foot_items(): android.AccessItem[] {
 
 // What an accessibility service reads for the button `id` of a bar.
 function (a: App) label_of(id: i32): string {
-  let labels = [(ITEM_CONTENTS, "Contents"), (ITEM_LARGER, "Larger text"), (ITEM_SMALLER, "Smaller text"), (ITEM_FIND, "Find"), (ITEM_FIND_DONE, "Close the search"), (ITEM_FIND_NEXT, "Next page with the text"), (ITEM_FIND_BEFORE, "Page before with the text")];
+  let labels = [(ITEM_CONTENTS, "Contents"), (ITEM_LARGER, "Larger text"), (ITEM_SMALLER, "Smaller text"), (ITEM_FIND, "Find"), (ITEM_FIND_DONE, "Close the search"), (ITEM_COPY, "Copy the selection"), (ITEM_PICK_DONE, "Close the selection"), (ITEM_FIND_NEXT, "Next page with the text"), (ITEM_FIND_BEFORE, "Page before with the text")];
   for l in labels {
     if (l.0 == id) {
       return l.1;
     }
   }
+  if (id == ITEM_LIGHT) {
+    let lit = if let Some(g) = a.picked { a.lit(g) } else { false };
+    return if (lit) { "Remove the highlight" } else { "Highlight the selection" };
+  }
   return if (a.aloud >= 0) { "Stop the voice" } else { "Read aloud" };
 }
 
 // The buttons of the bar that shows, from the left. The field of a
-// search is before its buttons.
+// search is before its buttons, and so is the text of a selection.
 function (a: App) bar_items(): android.AccessItem[] {
   let (w, _) = a.dev.size(a.window);
   let size = a.dp(BAR);
   let bs = a.bar(w);
   let from = a.left + a.dp(SIDE);
+  let (_, h) = a.dev.size(a.window);
+  let top = a.bar_top(h);
   let out: android.AccessItem[] = [];
   if (a.layer == Find) {
-    out = out.append(item(ITEM_FIND_TEXT, from, a.top, bs[bs.len() - 1].x - from, size, "Find: " + a.query, android.ACCESS_CLICK));
+    out = out.append(item(ITEM_FIND_TEXT, from, top, bs[bs.len() - 1].x - from, size, "Find: " + a.query, android.ACCESS_CLICK));
+  }
+  if (a.layer == Select) {
+    out = out.append(item(ITEM_PICK_TEXT, from, top, bs[bs.len() - 1].x - from, size, "Selection: " + a.words().replace("\n", " "), 0));
   }
   for k in 0..bs.len() {
     let b = bs[bs.len() - 1 - k];
-    out = out.append(item(b.id, b.x, a.top, b.width, size, a.label_of(b.id), android.ACCESS_CLICK));
+    out = out.append(item(b.id, b.x, top, b.width, size, a.label_of(b.id), android.ACCESS_CLICK));
   }
   return out;
 }
 
-// The title, the button for a bookmark, and the bookmarks and the
-// entries of the table of contents that show.
+// What an accessibility service reads before the text of the row `k` of
+// the list.
+function (a: App) row_kind(k: i32): string {
+  if (k < a.marks.len()) {
+    return "Bookmark: ";
+  }
+  return if (k < a.kept_rows()) { "Highlight: " } else { "" };
+}
+
+// The title, the button for a bookmark, and the bookmarks, the
+// highlights and the entries of the table of contents that show.
 function (a: App) entry_items(): android.AccessItem[] {
   let (w, h) = a.dev.size(a.window);
   let x = a.left + a.dp(SIDE);
@@ -818,11 +1007,11 @@ function (a: App) entry_items(): android.AccessItem[] {
   };
   let action = if (a.marked()) { "Remove the bookmark of this page" } else { "Add a bookmark for this page" };
   out = out.append(item(ITEM_MARK, a.mark_left(w), a.top, a.dp(MARK), a.dp(BAR), action, android.ACCESS_CLICK));
-  for k in 0..a.marks.len() + r.entry_count() {
+  for k in 0..a.kept_rows() + r.entry_count() {
     let top = a.list_top() + k * row - a.scroll;
     if (top >= a.list_top() && top + row <= h) {
       let (words, _, _) = a.row(r, k, -1);
-      let name = if (k < a.marks.len()) { "Bookmark: " + words } else { words };
+      let name = a.row_kind(k) + words;
       out = out.append(item(ITEM_ENTRY + k, x, top, wide, row, name, android.ACCESS_CLICK));
     }
   }
@@ -836,6 +1025,7 @@ function (a: App) items(): android.AccessItem[] {
     Contents => a.entry_items(),
     Bar => a.bar_items().concat(a.text_items()).concat(a.foot_items()),
     Find => a.bar_items().concat(a.text_items()).concat(a.foot_items()),
+    Select => a.bar_items().concat(a.text_items()).concat(a.foot_items()),
     Page => a.text_items().concat(a.foot_items()),
   };
 }
@@ -962,19 +1152,30 @@ function contents_tap(own a: App, x: i32, y: i32): App {
   return entered(a, k);
 }
 
+// The place of the row `k` of the list above the table of contents: the
+// place of a bookmark, or the start of a highlight.
+function (a: App) kept_mark(k: i32): book.Mark {
+  let n = a.marks.len();
+  if (k < n) {
+    return a.marks[k].mark;
+  }
+  let l = a.lights[k - n];
+  return book.Mark { spine: l.spine, place: l.range.from };
+}
+
 // The app at the page of the row `k` of the list. The list has the
-// bookmarks and then the table of contents. A `k` that is no row keeps
-// the page of the reader.
+// bookmarks, the highlights and then the table of contents. A `k` that
+// is no row keeps the page of the reader.
 function entered(own a: App, k: i32): App {
   let Some(r) = a.reader else {
     return a;
   };
-  let n = a.marks.len();
+  let n = a.kept_rows();
   if (k < 0 || k >= n + r.entry_count()) {
     return ask(App { ...a, layer: Page });
   }
   if (k < n) {
-    let m = a.marks[k].mark;
+    let m = a.kept_mark(k);
     return turned(changed(App { ...a, layer: Page }, (own to: doc.Reading): doc.Reading => to.at_mark(m)));
   }
   return turned(changed(App { ...a, layer: Page }, (own to: doc.Reading): doc.Reading => to.at_entry(k - n)));
@@ -1011,8 +1212,46 @@ function find_pressed(own a: App, id: i32): App {
   return if (id == ITEM_FIND_DONE) { unsought(a) } else { a };
 }
 
+// The app with no selection.
+function unpicked(own a: App): App {
+  return ask(App { ...a, layer: Page, picked: None, anchor: None });
+}
+
+// The highlights of the app after a press of `Highlight` or of `Remove`
+// for the selection `g`. `Remove` removes each highlight that has a
+// part of the selection.
+function (a: App) relit(g: book.Range): shelf.Light[] {
+  let spine = a.spine();
+  if (a.lit(g)) {
+    return a.lights.filter((l: shelf.Light): boolean => l.spine != spine || !book.overlap(l.range, g));
+  }
+  return shelf.lit(a.lights, shelf.Light { spine: spine, range: g, label: doc.brief(a.words()) });
+}
+
+// A press of the item `id` of the bar of a selection. `Copy` puts the
+// text on the clipboard, and the highlights go in the saved text. Each
+// button closes the selection.
+function pick_pressed(own a: App, id: i32): App {
+  let Some(g) = a.picked else {
+    return unpicked(a);
+  };
+  if (id == ITEM_COPY) {
+    a.dev.copy(a.words());
+    return unpicked(a);
+  }
+  if (id != ITEM_LIGHT) {
+    return if (id == ITEM_PICK_DONE) { unpicked(a) } else { a };
+  }
+  let after = App { ...a, lights: a.relit(g) };
+  kept(after);
+  return unpicked(after);
+}
+
 // A press of the button `id` of a bar.
 function pressed(own a: App, id: i32): App {
+  if (a.layer == Select) {
+    return pick_pressed(a, id);
+  }
   if (id == ITEM_CONTENTS) {
     return ask(App { ...a, layer: Contents, scroll: 0 });
   }
@@ -1020,6 +1259,18 @@ function pressed(own a: App, id: i32): App {
     return spoken(a);
   }
   return if (id == ITEM_LARGER || id == ITEM_SMALLER) { zoomed(a, id == ITEM_LARGER) } else { find_pressed(a, id) };
+}
+
+// A click of an accessibility service on the line below the page. It
+// closes a search or a selection. If not, it shows or hides the bar.
+function place_pressed(own a: App): App {
+  if (a.layer == Find) {
+    return unsought(a);
+  }
+  if (a.layer == Select) {
+    return unpicked(a);
+  }
+  return ask(App { ...a, layer: if (a.layer == Page) { Bar } else { Page } });
 }
 
 // A click of an accessibility service on the item `id`.
@@ -1033,25 +1284,22 @@ function accessed(own a: App, id: i32): App {
   if (id == ITEM_BEFORE || id == ITEM_NEXT) {
     return moved(a, id == ITEM_NEXT);
   }
-  if (id == ITEM_PLACE && a.layer == Find) {
-    return unsought(a);
-  }
-  if (id == ITEM_PLACE) {
-    return ask(App { ...a, layer: if (a.layer == Page) { Bar } else { Page } });
-  }
-  return pressed(a, id);
+  return if (id == ITEM_PLACE) { place_pressed(a) } else { pressed(a, id) };
 }
 
 // A finger that went up at (x, y) and did not move.
 function tapped(own a: App, x: i32, y: i32): App {
   return match (a.layer) {
     Contents => contents_tap(a, x, y),
-    Bar => if (y < a.top + a.dp(BAR)) {
+    Bar => if (a.on_bar(y)) {
       bar_tap(a, x)
     } else { ask(App { ...a, layer: Page }) },
-    Find => if (y < a.top + a.dp(BAR)) {
+    Find => if (a.on_bar(y)) {
       bar_tap(a, x)
     } else { page_tap(a, x, y) },
+    Select => if (a.on_bar(y)) {
+      bar_tap(a, x)
+    } else { unpicked(a) },
     Page => page_tap(a, x, y),
   };
 }
@@ -1099,13 +1347,84 @@ function dragged(own a: App, from: Finger, dx: i32, dy: i32): App {
   return if (to_x == x && to_y == y) { a } else { ask(a) };
 }
 
+// The word of the page at the place (x, y) of the window. A word in a
+// highlight gives all of the highlight.
+function (a: App) word_at(x: f32, y: f32): Option[book.Range] {
+  let Some(r) = a.reader else {
+    return None;
+  };
+  let (left, top, _, _) = a.column();
+  let word = r.word_at(a.room(), x as i32 - left, y as i32 - top)?;
+  let spine = a.spine();
+  for l in a.lights {
+    if (l.spine == spine && book.overlap(l.range, word)) {
+      return Some(l.range);
+    }
+  }
+  return Some(word);
+}
+
+// True when a finger that stays down makes a long touch: it is on the
+// page of a book, and not on a bar.
+function (a: App) selects(): boolean {
+  let Some(r) = a.reader else {
+    return false;
+  };
+  if (a.layer == Select) {
+    return !a.on_bar(a.finger.y as i32);
+  }
+  return a.layer == Page && r.selects();
+}
+
+// The time to a long touch of the finger in milliseconds, or -1 when
+// the finger makes none.
+function (a: App) hold_left(): i32 {
+  let fg = a.finger;
+  if (!fg.down || fg.moved || fg.held || !a.selects()) {
+    return -1;
+  }
+  return (HOLD - (a.dev.now() - fg.since) as i32).max(0);
+}
+
+// The app after the time of a long touch: the word below the finger is
+// the selection. A long touch of no word selects nothing, and the
+// finger then does not turn the page.
+function held(own a: App): App {
+  if (a.hold_left() != 0) {
+    return a;
+  }
+  let fg = Finger { ...a.finger, held: true };
+  let word = a.word_at(fg.x, fg.y);
+  if (word.is_none()) {
+    return App { ...a, finger: fg, anchor: None };
+  }
+  return ask(App { ...a, finger: fg, picked: word, anchor: word, layer: Select });
+}
+
+// A finger that moved to (x, y), or went up there, after a long touch.
+// The selection goes from the first word to the word below the finger.
+function stretched(own a: App, action: i32, x: f32, y: f32): App {
+  let fg = Finger { ...a.finger, down: action == 2 };
+  let Some(first) = a.anchor else {
+    return App { ...a, finger: fg };
+  };
+  let Some(word) = a.word_at(x, y) else {
+    return ask(App { ...a, finger: fg });
+  };
+  return ask(App { ...a, finger: fg, picked: Some(book.joined(first, word)) });
+}
+
 function touch(own a: App, action: i32, x: f32, y: f32): App {
   if (action == 0) {
     let corner = a.corner();
-    return App { ...a, finger: Finger { down: true, x: x, y: y, top: a.scroll, corner: corner, moved: false } };
+    let now = a.dev.now();
+    return App { ...a, finger: Finger { down: true, x: x, y: y, top: a.scroll, corner: corner, moved: false, since: now, held: false } };
   }
   if (!a.finger.down || action > 2) {
     return App { ...a, finger: Finger { ...a.finger, down: false } };
+  }
+  if (a.finger.held) {
+    return stretched(a, action, x, y);
   }
   let fg = a.finger;
   let dx = x - fg.x;
@@ -1142,6 +1461,9 @@ function (a: App) turn_of(code: i32): i32 {
 function back(own a: App): App {
   if (a.layer == Find) {
     return unsought(a);
+  }
+  if (a.layer == Select) {
+    return unpicked(a);
   }
   if (a.layer != Page) {
     return ask(App { ...a, layer: Page });
@@ -1220,9 +1542,14 @@ function (a: App) busy(): boolean {
   return false;
 }
 
-// The time to the next `Tick` that the app needs, in milliseconds, or -1.
+// The time to the next `Tick` that the app needs, in milliseconds, or
+// -1: the next look at the worker, or the time of a long touch.
 pub function wait(a: App): i32 {
-  return if (a.waits || a.busy()) { LOOK } else { -1 };
+  let hold = a.hold_left();
+  if (a.waits || a.busy()) {
+    return if (hold < 0) { LOOK } else { hold.min(LOOK) };
+  }
+  return hold;
 }
 
 // The app with the picture and the text of its page, when the worker
@@ -1230,7 +1557,7 @@ pub function wait(a: App): i32 {
 // each event, because no `Tick` comes while other events come. A search
 // can give a different page, and the app saves that place.
 function looked(own a: App): App {
-  if (wait(a) < 0) {
+  if (!a.waits && !a.busy()) {
     return a;
   }
   let place = shows(a);
@@ -1306,7 +1633,7 @@ function input_step(own a: App, e: android.Event): App {
 }
 
 pub function step(own before: App, e: android.Event): App {
-  let a = looked(before);
+  let a = held(looked(before));
   match (e) {
     android.WindowCreated(w) => {
       return drawn(laid_out(App { ...a, window: w.ptr }));
@@ -1347,7 +1674,7 @@ pub function targets(a: App): string {
   let size = a.dp(BAR);
   let y = a.top + size / 2;
   let bs = a.buttons(w);
-  let entry = a.list_top() + a.marks.len() * a.dp(ENTRY) + a.dp(ENTRY) / 2;
+  let entry = a.list_top() + a.kept_rows() * a.dp(ENTRY) + a.dp(ENTRY) / 2;
   return f"contents {bs[0].x + size},{y} larger {bs[1].x + size / 2},{y} smaller {bs[2].x + size / 2},{y} entry {w / 2},{entry} step {a.dp(ENTRY)}";
 }
 

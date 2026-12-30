@@ -15,14 +15,16 @@ const readApp = "examples/android/read"
 // book_test.fern checks the reader of a book: the pages of each document
 // of the spine, a new size of the page, the table of contents, the links,
 // a saved place, the pictures, the hyphens, the passages of a page, the
-// fonts of a book, a search for a text, and bytes that are not a book.
+// fonts of a book, a search for a text, the word at a place of a page,
+// and bytes that are not a book.
 func TestAndroidReadBook(t *testing.T) {
 	runAppSuite(t, readApp, "book_test.fern")
 }
 
-// shelf_test.fern checks the text that the app saves: the place and the
-// bookmarks of each document. It checks also a text that the module did
-// not write, the order of the bookmarks, and the most documents.
+// shelf_test.fern checks the text that the app saves: the place, the
+// bookmarks and the highlights of each document. It checks also a text
+// that the module did not write, the order of the bookmarks, and the
+// most documents.
 func TestAndroidReadShelf(t *testing.T) {
 	runAppSuite(t, readApp, "shelf_test.fern")
 }
@@ -51,7 +53,8 @@ func TestAndroidReadPdfBook(t *testing.T) {
 // the table of contents, the saved place, a book from a different app, a
 // new size of the window, the links, the night theme, the items for an
 // accessibility service, the voice that reads the book, the bookmarks,
-// and the bar of a search with the keyboard of the system. It runs the app on a PDF file
+// and the bar of a search with the keyboard of the system. It checks
+// also the selection of text with a long touch, and the highlights. It runs the app on a PDF file
 // also: its pages, its links, its outline, a page that is larger than
 // the column, its saved page, the voice, and a search. A page with much
 // work does not stop the app, and the voice waits for the text of such a

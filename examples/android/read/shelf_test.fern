@@ -22,6 +22,19 @@ function marked(spine: i32, block: i32, byte: i32, label: string): shelf.Bookmar
   return shelf.Bookmark { mark: at(spine, block, byte), label: label };
 }
 
+function lighted(spine: i32, block: i32, from: i32, last: i32, to: i32, label: string): shelf.Light {
+  let range = book.Range { from: page.Place { block: block, at: from }, to: page.Place { block: last, at: to } };
+  return shelf.Light { spine: spine, range: range, label: label };
+}
+
+function lights(ls: shelf.Light[]): string {
+  let out = "";
+  for l in ls {
+    out += f"{l.spine}.{l.range.from.block}.{l.range.from.at}-{l.range.to.block}.{l.range.to.at} {l.label}|";
+  }
+  return out;
+}
+
 function labels(marks: shelf.Bookmark[]): string {
   let out = "";
   for b in marks {
@@ -32,8 +45,8 @@ function labels(marks: shelf.Bookmark[]): string {
 
 // A text that the module wrote gives the same shelf again.
 function test_round_trip(): test.TestOutcome {
-  let first = shelf.Volume { id: "urn:one", place: at(2, 7, 789), marks: [marked(0, 3, 0, "The first words"), marked(2, 0, 5, "mark 1 2 3")] };
-  let second = shelf.Volume { id: "pdf 12 a b", place: at(4, 0, 0), marks: [] };
+  let first = shelf.Volume { id: "urn:one", place: at(2, 7, 789), marks: [marked(0, 3, 0, "The first words"), marked(2, 0, 5, "mark 1 2 3")], lights: [lighted(1, 2, 3, 4, 5, "some words")] };
+  let second = shelf.Volume { id: "pdf 12 a b", place: at(4, 0, 0), marks: [], lights: [] };
   let s = shelf.Shelf { zoom: 115, volumes: [first, second] };
   let text = s.text();
   let again = shelf.parse(text);
@@ -41,10 +54,11 @@ function test_round_trip(): test.TestOutcome {
     return test.fail("no document");
   };
   return all_of([
-    test.assert_eq(text, "fern-read 1\nzoom 115\nbook urn:one\nat 2 7 789\nmark 0 3 0 The first words\nmark 2 0 5 mark 1 2 3\nbook pdf 12 a b\nat 4 0 0\n"),
+    test.assert_eq(text, "fern-read 1\nzoom 115\nbook urn:one\nat 2 7 789\nmark 0 3 0 The first words\nmark 2 0 5 mark 1 2 3\nlight 1 2 3 4 5 some words\nbook pdf 12 a b\nat 4 0 0\n"),
     test.assert_eq(again.text(), text),
     test.assert_eq(f"{again.zoom} {again.volumes.len()} {v.place.spine} {v.place.place.block} {v.place.place.at}", "115 2 2 7 789"),
     test.assert_eq(labels(v.marks), "The first words|mark 1 2 3|"),
+    test.assert_eq(lights(v.lights), "1.2.3-4.5 some words|"),
     test.assert_true(again.volume("urn:two").is_none()),
   ]);
 }
@@ -81,16 +95,33 @@ function test_marks(): test.TestOutcome {
   ]);
 }
 
+// The highlights are in the order of the pages. A line with too few
+// numbers is no highlight, and a document has `MOST_LIGHTS` highlights
+// at most.
+function test_lights(): test.TestOutcome {
+  let ls = shelf.lit(shelf.lit(shelf.lit([], lighted(1, 0, 9, 0, 12, "c")), lighted(0, 5, 0, 6, 2, "a\nb")), lighted(1, 0, 2, 0, 4, "b"));
+  let odd = shelf.parse("fern-read 1\nbook b\nlight 1 2 3\nlight 1 2 3 4\nlight 1 2 3 x 5 no\nlight 0 1 2 3 4\nlight 0 0 0 0 9 some words\n");
+  let full: shelf.Light[] = [];
+  for k in 0..shelf.MOST_LIGHTS + 5 {
+    full = shelf.lit(full, lighted(k, 0, 0, 0, 1, "m"));
+  }
+  return all_of([
+    test.assert_eq(lights(ls), "0.5.0-6.2 a b|1.0.2-0.4 b|1.0.9-0.12 c|"),
+    test.assert_eq(lights(odd.volumes[0].lights), "0.0.0-0.9 some words|0.1.2-3.4 |"),
+    test.assert_eq(full.len(), shelf.MOST_LIGHTS),
+  ]);
+}
+
 // The document that the person read last is first, and the shelf has
 // one record for a document. A document with no identifier is not on
 // the shelf. The oldest document leaves a full shelf.
 function test_volumes(): test.TestOutcome {
-  let s = shelf.empty().with(shelf.Volume { id: "a", place: at(1, 0, 0), marks: [] }).with(shelf.Volume { id: "b", place: at(2, 0, 0), marks: [] });
-  let again = s.with(shelf.Volume { id: "a", place: at(3, 0, 0), marks: [marked(0, 0, 0, "m")] });
-  let none = again.with(shelf.Volume { id: " \n", place: at(9, 0, 0), marks: [] });
+  let s = shelf.empty().with(shelf.Volume { id: "a", place: at(1, 0, 0), marks: [], lights: [] }).with(shelf.Volume { id: "b", place: at(2, 0, 0), marks: [], lights: [] });
+  let again = s.with(shelf.Volume { id: "a", place: at(3, 0, 0), marks: [marked(0, 0, 0, "m")], lights: [] });
+  let none = again.with(shelf.Volume { id: " \n", place: at(9, 0, 0), marks: [], lights: [] });
   let full = shelf.empty();
   for k in 0..70 {
-    full = full.with(shelf.Volume { id: f"book {k}", place: shelf.start(), marks: [] });
+    full = full.with(shelf.Volume { id: f"book {k}", place: shelf.start(), marks: [], lights: [] });
   }
   return all_of([
     test.assert_eq(again.text(), "fern-read 1\nzoom 100\nbook a\nat 3 0 0\nmark 0 0 0 m\nbook b\nat 2 0 0\n"),
@@ -105,6 +136,7 @@ function main(): i32 {
   r = r.it("a text that the module wrote", test_round_trip);
   r = r.it("a text that the module did not write", test_faults);
   r = r.it("the order of the bookmarks", test_marks);
+  r = r.it("the highlights of a document", test_lights);
   r = r.it("the documents of the shelf", test_volumes);
   return r.finish();
 }

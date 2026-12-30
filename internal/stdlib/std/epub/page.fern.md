@@ -44,6 +44,8 @@ A picture in a line is a glyph also. Its glyph number is negative: -1 is the pic
 
 `boxes(pages, k, block, from, to)` gives the rectangles of the page `k` that have a range of the bytes of `Flow.text` in one block. A program uses them to mark a text that a person looks for.
 
+`place_at(pages, k, x, y)` gives the place of the character at a point of the page `k`. A program uses it for the word that a person touches.
+
 `words(pages, row)` gives the text of a row, for a search and for a program that reads the page aloud.
 
 ### Places in the book
@@ -84,7 +86,8 @@ The space above a block that starts a page is not there, as in CSS. It stays abo
 - A part of `spans` starts at its first glyph and ends at the end of its last glyph. A space at the start or at the end of a run is not in the part of the run.
 - `shape_again` gives the result of `shape`. It uses the text of the old result for a block only when the block, its runs and its styles did not change.
 - A rectangle of `boxes` starts at its first glyph and ends at the end of its last glyph. It has the height of its row. A range in two rows has one rectangle for each row. Text from right to left in a row from left to right can give more than one rectangle for a row.
-- `place`, `page_at` and `boxes` are exact to the line, not to the character, for two texts: one with bytes that are not UTF-8, and one with soft hyphens that the module removed.
+- `place_at` gives the character of a row of text that is nearest to the point. A point above, below or between the rows of text has no place.
+- `place`, `page_at`, `boxes` and `place_at` are exact to the line, not to the character, for two texts: one with bytes that are not UTF-8, and one with soft hyphens that the module removed.
 - A document always has one page or more. A flow with no block has one page with no row.
 
 ## Speed
@@ -1771,6 +1774,50 @@ pub function (s: Shaped) boxes(p: Pages, k: i32, block: i32, from: i32, to: i32)
     }
   }
   return out;
+}
+```
+
+`place_at` goes the other way. It finds the row that has the point, and then the glyph of the row that is nearest to the point.
+
+```fern
+<<marks>>=
+// The place of the glyph of the row `row` that is nearest to `x`, or
+// `None` for a row with no text.
+function (s: Shaped) place_in(p: Pages, row: i32, x: i32): Option[Place] {
+  let block = p.block[row];
+  if (p.line[row] < 0 || s.text_of[block] < 0) {
+    return None;
+  }
+  let g = s.texts[s.text_of[block]].glyphs(p.lines[p.first[block] + p.line[row]]);
+  let i = s.ink(p, row);
+  let skip = i.glyphs.len() - g.glyphs.len();
+  let best = -1;
+  let least = 0;
+  for k in 0..g.glyphs.len() {
+    let (left, right) = (i.xs[skip + k], s.right_of(i, skip + k));
+    let far = if (x < left) { left - x } else { (x - right + 1).max(0) };
+    if (best < 0 || far < least) {
+      best = k;
+      least = far;
+    }
+  }
+  return if (best < 0) { None } else { Some(Place { block: block, at: s.byte_of(block, g.offsets[best]) }) };
+}
+
+// The place of the character of the page `k` of `p` at the point (x, y).
+// The point is in units from the top left corner of the column. A point
+// in a row of text gives the character of the row that is nearest to it.
+// A point in no row of text gives `None`.
+pub function (s: Shaped) place_at(p: Pages, k: i32, x: i32, y: i32): Option[Place] {
+  if (k < 0 || k >= p.count()) {
+    return None;
+  }
+  for row in p.starts[k]..p.starts[k + 1] {
+    if (y >= p.y[row] && y < p.y[row] + p.height[row]) {
+      return s.place_in(p, row, x);
+    }
+  }
+  return None;
 }
 ```
 

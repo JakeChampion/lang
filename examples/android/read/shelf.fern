@@ -9,6 +9,7 @@
 //   book urn:uuid:1234
 //   at 2 7 789
 //   mark 2 7 789 The first words of the page
+//   light 2 7 789 7 812 The words of the highlight
 //
 // A `book` line starts a document, and the lines after it are for that
 // document. The document that the person read last is first.
@@ -24,20 +25,28 @@ import "./book";
 // it. The text has no line break.
 pub struct Bookmark { mark: book.Mark, label: string }
 
+// A part of the text that the person marked with a colour: the document
+// of the spine, the range in it, and the start of its words. The text
+// has no line break.
+pub struct Light { spine: i32, range: book.Range, label: string }
+
 // What the app saves for one document: the identifier of the document,
-// the place of the reader, and the bookmarks in the order of the pages.
-pub struct Volume { id: string, place: book.Mark, marks: Bookmark[] }
+// the place of the reader, and the bookmarks and the highlights in the
+// order of the pages.
+pub struct Volume { id: string, place: book.Mark, marks: Bookmark[], lights: Light[] }
 
 // `zoom` is the size of the text in percent.
 pub struct Shelf { zoom: i32, volumes: Volume[] }
 
 const HEAD: string = "fern-read 1";
 
-// The most documents that the saved text has, and the most bookmarks of
-// one document.
+// The most documents that the saved text has, and the most bookmarks
+// and the most highlights of one document.
 const MOST_VOLUMES: i32 = 64;
 
 pub const MOST_MARKS: i32 = 200;
+
+pub const MOST_LIGHTS: i32 = 500;
 
 pub function start(): book.Mark {
   return book.Mark { spine: 0, place: page.Place { block: 0, at: 0 } };
@@ -72,6 +81,21 @@ pub function added(marks: Bookmark[], b: Bookmark): Bookmark[] {
   return marks.take(at).append(Bookmark { mark: b.mark, label: label }).concat(marks.drop(at));
 }
 
+// `lights` with the highlight `l`, in the order of the pages. A list
+// with `MOST_LIGHTS` highlights stays as it is.
+pub function lit(lights: Light[], l: Light): Light[] {
+  if (lights.len() >= MOST_LIGHTS) {
+    return lights;
+  }
+  let here = book.Mark { spine: l.spine, place: l.range.from };
+  let at = 0;
+  while (at < lights.len() && !before(here, book.Mark { spine: lights[at].spine, place: lights[at].range.from })) {
+    at += 1;
+  }
+  let label = l.label.replace("\n", " ").trim().to_owned();
+  return lights.take(at).append(Light { ...l, label: label }).concat(lights.drop(at));
+}
+
 // The place of the three numbers at the start of `words`, and the text
 // after them. A line with fewer numbers gives `None`.
 function place_of(words: string): Option[(book.Mark, string)] {
@@ -84,7 +108,16 @@ function place_of(words: string): Option[(book.Mark, string)] {
   return Some((book.Mark { spine: s, place: page.Place { block: b, at: a } }, rest.to_owned()));
 }
 
-// `v` with the record of one line: a place or a bookmark.
+// The highlight of a line: the place of its start, and then the block
+// and the byte of its end with its words.
+function light_of(from: book.Mark, rest: string): Option[Light] {
+  let (block, after) = rest.split_once(" ")?;
+  let (at, label) = after.split_once(" ").unwrap_or((after, ""));
+  let to = page.Place { block: block.parse[i32]().ok()?, at: at.parse[i32]().ok()? };
+  return Some(Light { spine: from.spine, range: book.Range { from: from.place, to: to }, label: label.to_owned() });
+}
+
+// `v` with the record of one line: a place, a bookmark or a highlight.
 function (v: Volume) with_line(kind: string, rest: string): Volume {
   let Some((mark, label)) = place_of(rest) else {
     return v;
@@ -92,7 +125,13 @@ function (v: Volume) with_line(kind: string, rest: string): Volume {
   if (kind == "at") {
     return Volume { ...v, place: mark };
   }
-  return if (kind == "mark") { Volume { ...v, marks: added(v.marks, Bookmark { mark: mark, label: label }) } } else { v };
+  if (kind == "mark") {
+    return Volume { ...v, marks: added(v.marks, Bookmark { mark: mark, label: label }) };
+  }
+  if let Some(l) = light_of(mark, label) {
+    return if (kind == "light") { Volume { ...v, lights: lit(v.lights, l) } } else { v };
+  }
+  return v;
 }
 
 // The shelf of a saved text. A text that this module did not write is an
@@ -109,7 +148,7 @@ pub function parse(text: string): Shelf {
     if (kind == "zoom") {
       out = Shelf { ...out, zoom: rest.parse[i32]().unwrap_or(out.zoom) };
     } else if (kind == "book" && rest != "" && n < MOST_VOLUMES) {
-      out = Shelf { ...out, volumes: out.volumes.append(Volume { id: rest.to_owned(), place: start(), marks: [] }) };
+      out = Shelf { ...out, volumes: out.volumes.append(Volume { id: rest.to_owned(), place: start(), marks: [], lights: [] }) };
     } else if (n > 0) {
       out = Shelf { ...out, volumes: out.volumes.take(n - 1).append(out.volumes[n - 1].with_line(kind, rest)) };
     }
@@ -128,6 +167,9 @@ pub function (s: Shelf) text(): string {
     out += "book " + v.id + "\nat " + numbers(v.place) + "\n";
     for b in v.marks {
       out += "mark " + numbers(b.mark) + " " + b.label + "\n";
+    }
+    for l in v.lights {
+      out += f"light {l.spine} {l.range.from.block} {l.range.from.at} {l.range.to.block} {l.range.to.at} {l.label}\n";
     }
   }
   return out;

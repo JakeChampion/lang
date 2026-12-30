@@ -84,6 +84,7 @@ struct Run {
   sent: Cell[u8[]],
   dark: Cell[boolean],
   tree: Cell[android.AccessItem[]],
+  clock: Cell[i64],
 }
 
 function taken(sent: Cell[u8[]]): Option[u8[]] {
@@ -111,6 +112,7 @@ function made_in(bytes: u8[], saved: string, night: boolean, patience: i32): Run
   let window = cell_new(Size { w: W, h: H });
   let kept = cell_new(saved);
   let sent: Cell[u8[]] = cell_new([]);
+  let clock = cell_new(0i64);
   let f = draw.offscreen(W, H);
   let dev = control.Device {
     size: (ptr: usize): (i32, i32) => (window.get().w, window.get().h),
@@ -126,6 +128,8 @@ function made_in(bytes: u8[], saved: string, night: boolean, patience: i32): Run
     show_keyboard: (field: string): void => note(log, "keyboard " + field),
     hide_keyboard: (): void => note(log, "no keyboard"),
     set_field: (field: string): void => note(log, "field " + field),
+    copy: (words: string): void => note(log, "copy " + words),
+    now: (): i64 => clock.get(),
     night: (): boolean => dark.get(),
     load: (): string => kept.get(),
     save: (s: string): void => kept.set(s),
@@ -133,7 +137,7 @@ function made_in(bytes: u8[], saved: string, night: boolean, patience: i32): Run
     patience: patience,
   };
   let ui = ui_fonts();
-  return Run { app: control.new(dev, ui, book_fonts(ui), 2.0, bytes), log: log, frame: f, window: window, saved: kept, sent: sent, dark: dark, tree: tree };
+  return Run { app: control.new(dev, ui, book_fonts(ui), 2.0, bytes), log: log, frame: f, window: window, saved: kept, sent: sent, dark: dark, tree: tree, clock: clock };
 }
 
 function on(own r: Run, e: android.Event): Run {
@@ -1238,6 +1242,150 @@ function test_bookmarks_saved(): test.TestOutcome {
   ]);
 }
 
+// A finger that goes down at (x, y) and stays there for the time of a
+// long touch.
+function hold(own r: Run, x: i32, y: i32): Run {
+  r = on(r, android.Touch(0, x as f32, y as f32));
+  r.clock.set(r.clock.get() + 600i64);
+  return on(on(r, android.Tick), android.Vsync(0i64));
+}
+
+// The finger of a long touch goes to (x, y) and goes up there.
+function lift(own r: Run, x: i32, y: i32): Run {
+  r = on(r, android.Touch(2, x as f32, y as f32));
+  return on(on(r, android.Touch(1, x as f32, y as f32)), android.Vsync(0i64));
+}
+
+// The count of the pixels of the row `y` of the frame with `color`.
+function tint(r: Run, y: i32, color: i32): i32 {
+  let n = 0;
+  for x in 0..W {
+    n += if (r.frame.pixel(x, y) == color) { 1 } else { 0 };
+  }
+  return n;
+}
+
+// The texts that the app put on the clipboard.
+function copies(r: Run): string {
+  return r.log.get().filter((l: string): boolean => l.starts_with("copy ")).join("|");
+}
+
+// A finger that stays on a word for 500 milliseconds selects the word,
+// and the app asks for a `Tick` at that time. The selection has a
+// colour behind it. A move of the finger selects to the word below it.
+// The bar of the selection shows when the finger goes up, and `Copy`
+// puts the text on the clipboard. The page does not turn.
+function test_select(): test.TestOutcome {
+  let pick = paint.day().pick;
+  let paper = paint.day().paper;
+  let r = on(shown(sample.book(), ""), android.Touch(0, 300.0f32, 400.0f32));
+  let first = control.wait(r.app);
+  r.clock.set(200i64);
+  let second = control.wait(r.app);
+  r.clock.set(500i64);
+  r = on(on(r, android.Tick), android.Vsync(0i64));
+  let word = f"{first} {second} {control.wait(r.app)} {read(r).starts_with("Selection: wrong|Copy the selection*|Highlight the selection*|Close the selection*|The keeper|")}";
+  let narrow = tint(r, 400, pick);
+  let hidden = r.frame.pixel(10, 112) == paper;
+  r = on(on(r, android.Touch(2, 500.0f32, 480.0f32)), android.Vsync(0i64));
+  let words = "wrong by much. Each evening it lost a little time, and each morning it had the time back again. She wound it on";
+  let more = f"{read(r).starts_with("Selection: " + words + "|")} {tint(r, 400, pick) > narrow} {tint(r, 480, pick) > narrow}";
+  r = on(on(r, android.Touch(1, 500.0f32, 480.0f32)), android.Vsync(0i64));
+  let bar = f"{where(r.app)} {hidden} {r.frame.pixel(10, 112) == paper} {in_window(r)}";
+  r = touched(r, 328, 50);
+  let after = f"{read(r).starts_with("The keeper|")} {tint(r, 400, pick)} {where(r.app)}";
+  let one = copies(r);
+  r = touched(lift(hold(r, 300, 400), 300, 720), 328, 50);
+  return done(r, [
+    test.assert_eq(word, "500 300 -1 true"),
+    test.assert_true(narrow > 20 && narrow < 150),
+    test.assert_eq(more, "true true true"),
+    test.assert_eq(bar, "0:0/3 true false true"),
+    test.assert_eq(after, "true 0 0:0/3"),
+    test.assert_eq(one, "copy " + words),
+    test.assert_ends_with(copies(r), "Only the sea did not agree with them.\nThe tide came"),
+  ]);
+}
+
+// `Highlight` keeps the selection with a colour, and the app saves it.
+// The highlight is a row of the list above the table of contents, after
+// the bookmarks. A touch of the row goes to its page. A long touch of a
+// word of a highlight selects all of the highlight, and `Remove`
+// removes it.
+function test_highlight(): test.TestOutcome {
+  let light = paint.day().light;
+  let words = "wrong by much. Each evening it lost a little time, and each...";
+  let r = touched(lift(hold(shown(sample.book(), ""), 300, 400), 500, 480), 496, 50);
+  let lit = f"{read(r).starts_with("The keeper|")} {tint(r, 400, light) > 150} {tint(r, 480, light) > 100}";
+  let saved = r.saved.get();
+  let again = shown(sample.book(), saved);
+  let kept = tint(again, 400, light) > 150;
+  draw.release(again.frame);
+  r = touched(listed(touched(r, 650, 600)), 540, 50);
+  r = listed(touched(r, 650, 600));
+  let rows = read(r);
+  let places = control.targets(r.app);
+  let sign = r.frame.pixel(50, 112 + 96 + 48) == light;
+  r = touched(r, 300, 112 + 96 + 40);
+  let back = where(r.app);
+  r = lift(hold(r, 400, 440), 400, 440);
+  let all = read(r);
+  r = click(r, "Remove the highlight");
+  return done(r, [
+    test.assert_eq(lit, "true true true"),
+    test.assert_eq(saved, "fern-read 1\nzoom 100\nbook urn:fern:read:the-lighthouse-clock\nat 0 0 0\nlight 0 2 127 2 238 " + words + "\n"),
+    test.assert_true(kept),
+    test.assert_contains(rows, "|Bookmark: the log was not a place for thoughts, and the inspector read...*|Highlight: " + words + "*|The keeper*|"),
+    test.assert_ends_with(places, " entry 360,352 step 96"),
+    test.assert_true(sign),
+    test.assert_eq(back, "0:0/3"),
+    test.assert_starts_with(all, "Selection: wrong by much. Each evening it lost a little time, and each morning it had the time back again. She wound it on|Copy the selection*|Remove the highlight*|"),
+    test.assert_eq(f"{tint(r, 400, light)} {r.saved.get().contains("light ")} {read(r).starts_with("The keeper|")}", "0 false true"),
+  ]);
+}
+
+// A finger that moves before the time of a long touch turns the page.
+// A long touch of no word selects nothing, and it does not turn the
+// page. A touch of the page and the back key close a selection. The
+// bar is at the lower edge of the window when the bar at the top hides
+// the selection. A long touch on a PDF file is a touch.
+function test_select_rules(): test.TestOutcome {
+  let r = on(on(shown(sample.book(), ""), android.Touch(0, 600.0f32, 400.0f32)), android.Touch(2, 300.0f32, 400.0f32));
+  r.clock.set(600i64);
+  r = on(on(on(r, android.Tick), android.Touch(1, 300.0f32, 400.0f32)), android.Vsync(0i64));
+  let swipe = f"{where(r.app)} {read(r).contains("Selection")}";
+  r = lift(hold(touched(r, 100, 600), 300, 100), 300, 100);
+  let none = f"{where(r.app)} {read(r).contains("Selection")}";
+  r = touched(lift(hold(r, 300, 400), 300, 400), 650, 900);
+  let closed = f"{where(r.app)} {read(r).contains("Selection")}";
+  r = key(lift(hold(r, 300, 400), 300, 400), 4);
+  r = on(r, android.Vsync(0i64));
+  let left = f"{read(r).contains("Selection")} {r.log.get().contains("finish")}";
+  r = lift(hold(r, 400, 150), 400, 150);
+  let low = f"{read(r).starts_with("Selection: keeper|")} {r.tree.get()[1].y} {r.frame.pixel(10, 112) == paint.day().paper} {in_window(r)}";
+  r = touched(r, 328, 1200);
+  let copied = copies(r);
+  draw.release(r.frame);
+  let f = ticked(shown(fixture.file(), ""));
+  f = on(f, android.Touch(0, 650.0f32, 600.0f32));
+  let idle = control.wait(f.app);
+  f.clock.set(600i64);
+  f = on(on(on(f, android.Tick), android.Touch(1, 650.0f32, 600.0f32)), android.Vsync(0i64));
+  let pdf = f"{idle} {where(f.app)} {read(f).contains("Selection")}";
+  let app = f.app;
+  control.closed(app);
+  draw.release(f.frame);
+  return all_of([
+    test.assert_eq(swipe, "0:1/3 false"),
+    test.assert_eq(none, "0:0/3 false"),
+    test.assert_eq(closed, "0:0/3 false"),
+    test.assert_eq(left, "false false"),
+    test.assert_eq(low, "true 1168 true true"),
+    test.assert_eq(copied, "copy keeper"),
+    test.assert_eq(pdf, "-1 0:1/4 false"),
+  ]);
+}
+
 // A search does not stop the app. The worker of the document looks for
 // the page while the app shows the open page. The app saves the place
 // of the page that the search found.
@@ -1284,6 +1432,9 @@ function main(): i32 {
   r = r.it("a search in a book", test_book_find);
   r = r.it("a bookmark of a page", test_bookmarks);
   r = r.it("the saved bookmarks of a document", test_bookmarks_saved);
+  r = r.it("a selection of text", test_select);
+  r = r.it("a highlight of text", test_highlight);
+  r = r.it("the rules of a long touch", test_select_rules);
   r = r.it("the controls of a search", test_find_controls);
   r = r.it("a search with the keys of a hardware keyboard", test_find_keys);
   r = r.it("a search that takes time", test_find_waits);
