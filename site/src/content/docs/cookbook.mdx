@@ -62,7 +62,7 @@ same way whatever the operation is — even when success carries nothing.
 ```fern
 function save(path: string, body: string): Result[(), IoError] {
     write_file(path, body)?;
-    return Ok(());
+    Ok(())
 }
 
 function main(): i32 {
@@ -82,7 +82,7 @@ have yet is two calls rather than a walk.
 function save_into(dir: string, name: string, body: string): Result[(), IoError] {
     create_dir_all(dir)?;
     write_file(dir + "/" + name, body)?;
-    return Ok(());
+    Ok(())
 }
 ```
 
@@ -99,7 +99,7 @@ function main(): i32 {
         None    => {}
     }
     print(level);
-    return 0;
+    0
 }
 ```
 
@@ -400,7 +400,7 @@ function main(): i32 {
         return r.exit_code;
     }
     print(r.stdout);
-    return 0;
+    0
 }
 ```
 
@@ -424,7 +424,7 @@ function main(): i32 {
         },
         Err(e) => { print("fetch failed: " + e.message()); },
     }
-    return 0;
+    0
 }
 ```
 
@@ -457,7 +457,7 @@ function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
     if req.path == "/health" {
         return http.ok("ok");
     }
-    return http.not_found();
+    http.not_found()
 }
 ```
 
