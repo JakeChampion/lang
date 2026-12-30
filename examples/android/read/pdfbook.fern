@@ -42,7 +42,13 @@ struct Held { file: read.Document, fonts: render.Fonts, words: text.Fonts, spare
 // picture at the top left corner of the column. `width` and `height` are
 // the size of the picture of the open page. The worker `painter` gives
 // the picture and the text of the open page. `picture` has no pixel
-// before that time, and for a page that the app cannot draw. `passages`
+// before that time, and for a page that the app cannot draw.
+//
+// `picture` has the pixels of the rectangle `window` of the picture of
+// the page. That is the whole picture when the module can make it. For a
+// larger picture, the worker makes a new rectangle when the column
+// leaves the rectangle. `sought` is the rectangle that the worker makes,
+// and `only` tells that the worker gives no other part. `passages`
 // has the text of the page for a voice, and it is empty before that
 // time. `lines` has the rectangles of the lines of the passages in the
 // picture. `stage` is the count of the parts that the worker gave for the
@@ -73,6 +79,9 @@ pub struct Reading {
   width: i32,
   height: i32,
   picture: render.Picture,
+  window: render.Section,
+  sought: render.Section,
+  only: bool,
   painter: worker.Service[Held],
   stage: i32,
   wait: i32,
@@ -103,7 +112,8 @@ pub struct Line { passage: i32, x: i32, y: i32, width: i32, height: i32 }
 const WHOLE: f64 = 0.75;
 
 // The count of the pixels of one point of the page `p` in `room`, or 0.0
-// for a page with no size.
+// for a page with no size. A side of the picture is smaller than
+// `render.MAX_PIXELS` pixels.
 function scale_of(p: read.Page, room: Room): f64 {
   let turned = p.rotate % 180 != 0;
   let w = (p.crop.right - p.crop.left) * p.unit;
@@ -115,8 +125,32 @@ function scale_of(p: read.Page, room: Room): f64 {
   let wide = room.width as f64 / across;
   let whole = wide.min(room.height as f64 / up);
   let fit = if (whole >= wide * WHOLE) { whole } else { wide };
-  let most = (render.MAX_PIXELS as f64 / (across * up)).sqrt() * 0.99;
+  let most = render.MAX_PIXELS as f64 * 0.99 / across.max(up);
   return (fit * (room.zoom as f64) / 100.0).min(most);
+}
+
+// The rectangle of the picture of the page `p` that the reader keeps
+// when the pixel (left, top) of that picture is at the corner of the
+// column. That is the whole picture when the module can make it. If not,
+// the rectangle has two times the width and three times the height of
+// the column, with the column in its centre. The rectangle is smaller
+// when the picture or `render.MAX_PIXELS` permits no more. A page with no
+// picture has a rectangle with no pixels.
+function window_of(p: read.Page, room: Room, left: i32, top: i32): render.Section {
+  let scale = scale_of(p, room);
+  let Some((w, h)) = render.extent_of(p, scale) else {
+    return render.Section { left: 0, top: 0, width: 0, height: 0 };
+  };
+  if (render.size_of(p, scale).is_some()) {
+    return render.Section { left: 0, top: 0, width: w, height: h };
+  }
+  let across = room.width.max(1).min(w);
+  let down = room.height.max(1).min(h);
+  let width = w.min(2 * across).min((render.MAX_PIXELS / down).max(across));
+  let height = h.min(3 * down).min(render.MAX_PIXELS / width);
+  let x = (left - (width - across) / 2).max(0).min(w - width);
+  let y = (top - (height - down) / 2).max(0).min(h - height);
+  return render.Section { left: x, top: y, width: width, height: height };
 }
 
 // A passage for a voice has this many bytes or more when the page has
@@ -188,7 +222,7 @@ function lines_in(p: read.Page, room: Room, placed: text.Placed, passages: [Pass
   let Some(m) = render.page_matrix(p, scale) else {
     return [];
   };
-  let (w, h) = render.size_of(p, scale).unwrap_or((0, 0));
+  let (w, h) = render.extent_of(p, scale).unwrap_or((0, 0));
   let out: Line[] = [];
   for k in 0..passages.len() {
     for c in placed.cells_of(passages[k].from, passages[k].to) {
@@ -212,7 +246,7 @@ function words_in(p: read.Page, room: Room, placed: text.Placed): Word[] {
   let Some(m) = render.page_matrix(p, scale) else {
     return [];
   };
-  let (w, h) = render.size_of(p, scale).unwrap_or((0, 0));
+  let (w, h) = render.extent_of(p, scale).unwrap_or((0, 0));
   let out: Word[] = [];
   let n = placed.text.len();
   let at = 0;
@@ -363,11 +397,11 @@ function word_at(bytes: [u8], at: i32): i32 {
   return bytes[at] as i32 | bytes[at + 1] as i32 << 8 | bytes[at + 2] as i32 << 16 | bytes[at + 3] as i32 << 24;
 }
 
-// The pixels of the picture of the page `p` of `file` for `room`, and
-// the fonts for the next page. A page that the worker cannot draw has no
-// pixel.
-function painted(file: read.Document, p: read.Page, room: Room, own fonts: render.Fonts, spares: Spare[]): (u8[], render.Fonts) {
-  match (render.page_with(file, p, scale_of(p, room), fonts)) {
+// The pixels of the rectangle `at` of the picture of the page `p` of
+// `file` for `room`, and the fonts for the next page. A page that the
+// worker cannot draw has no pixel.
+function painted(file: read.Document, p: read.Page, room: Room, at: render.Section, own fonts: render.Fonts, spares: Spare[]): (u8[], render.Fonts) {
+  match (render.section_with(file, p, scale_of(p, room), at, fonts)) {
     Ok((picture, after)) => {
       return (picture.rgba, after);
     },
@@ -377,22 +411,32 @@ function painted(file: read.Document, p: read.Page, room: Room, own fonts: rende
   }
 }
 
-// A request to the worker: the page, the room, the direction of a
-// search or 0, the first page of the search, and then the query.
-function asked(page: i32, room: Room, step: i32, from: i32, query: string): u8[] {
-  return word(page).concat(word(room.width)).concat(word(room.height)).concat(word(room.zoom)).concat(word(step)).concat(word(from)).concat(query.bytes());
+// The kind of a request for the picture of a page and for no other part.
+const PICTURE: i32 = 2;
+
+// A place on a page: the page, and the pixel of its picture at the top
+// left corner of the column.
+struct Place { page: i32, left: i32, top: i32 }
+
+// A request to the worker: the place, the room, the kind, the first
+// page of a search, and then the query. The kind is the direction of a
+// search, 0 for the parts of a page, or `PICTURE`.
+function asked(at: Place, room: Room, kind: i32, from: i32, query: string): u8[] {
+  let place = word(at.page).concat(word(at.left)).concat(word(at.top));
+  return place.concat(word(room.width)).concat(word(room.height)).concat(word(room.zoom)).concat(word(kind)).concat(word(from)).concat(query.bytes());
 }
 
-// The worker gives four parts for the page `k`: the pixels of its
-// picture, its passages with their lines, the places of `query`, and
-// its text with its words.
-function shown_page(own h: Held, k: i32, room: Room, query: string, out: worker.Outbox): Held {
+// The worker gives four parts for the page of the place `at`: the
+// pixels of its picture, its passages with their lines, the places of
+// `query`, and its text with its words. `only` tells that the worker
+// gives the first part and no other part.
+function shown_page(own h: Held, at: Place, room: Room, query: string, only: bool, out: worker.Outbox): Held {
   let Held { file, fonts, words, spares } = h;
-  let Some(p) = file.page(k) else {
+  let Some(p) = file.page(at.page) else {
     return Held { file: file, fonts: fonts, words: words, spares: spares };
   };
-  let (rgba, after) = painted(file, p, room, fonts, spares);
-  if (!out.emit(rgba)) {
+  let (rgba, after) = painted(file, p, room, window_of(p, room, at.left, at.top), fonts, spares);
+  if (!out.emit(rgba) || only) {
     return Held { file: file, fonts: after, words: words, spares: spares };
   }
   let (parts, known) = words_at(file, p, room, query, words);
@@ -402,23 +446,23 @@ function shown_page(own h: Held, k: i32, room: Room, query: string, out: worker.
 
 // The worker gives the parts of the page of a request. A request with a
 // direction is a search. Its first part is the page that the search
-// found, or -1, in four bytes. The parts of that page follow, or the
-// parts of the page of the request when the search found none.
+// found, or -1, in four bytes. The parts of the top of that page follow,
+// or the parts of the place of the request when the search found none.
 function served(own h: Held, request: u8[], out: worker.Outbox): Held {
-  let room = Room { width: word_at(request, 4), height: word_at(request, 8), zoom: word_at(request, 12) };
-  let step = word_at(request, 16);
-  let query = utf8.from_bytes_lossy(request[24:]);
-  let home = word_at(request, 0);
-  if (step == 0) {
-    return shown_page(h, home, room, query, out);
+  let home = Place { page: word_at(request, 0), left: word_at(request, 4), top: word_at(request, 8) };
+  let room = Room { width: word_at(request, 12), height: word_at(request, 16), zoom: word_at(request, 20) };
+  let kind = word_at(request, 24);
+  let query = utf8.from_bytes_lossy(request[32:]);
+  if (kind == 0 || kind == PICTURE) {
+    return shown_page(h, home, room, query, kind == PICTURE, out);
   }
   let Held { file, fonts, words, spares } = h;
-  let (found, known) = page_with(file, word_at(request, 20), step, query, words);
+  let (found, known) = page_with(file, word_at(request, 28), kind, query, words);
   let after = Held { file: file, fonts: fonts, words: known, spares: spares };
   if (!out.emit(word(found))) {
     return after;
   }
-  return shown_page(after, if (found < 0) { home } else { found }, room, query, out);
+  return shown_page(after, if (found < 0) { home } else { Place { page: found, left: 0, top: 0 } }, room, query, false, out);
 }
 
 // A worker that gives the pictures and the text of the pages of `file`.
@@ -435,10 +479,47 @@ pub function (r: Reading) busy(): bool {
 // (0, 0) for a page that the app cannot draw.
 function (r: Reading) size_at(k: i32): (i32, i32) {
   let size = match (r.file.page(k)) {
-    Some(p) => render.size_of(p, scale_of(p, r.room)),
+    Some(p) => render.extent_of(p, scale_of(p, r.room)),
     None => None,
   };
   return size.unwrap_or((0, 0));
+}
+
+// The rectangle of the picture of the page of the place `at` that the
+// reader keeps for that place.
+function (r: Reading) window_at(at: Place): render.Section {
+  return match (r.file.page(at.page)) {
+    Some(p) => window_of(p, r.room, at.left, at.top),
+    None => render.Section { left: 0, top: 0, width: 0, height: 0 },
+  };
+}
+
+// The place of `r`.
+function (r: Reading) place(): Place {
+  return Place { page: r.page, left: r.left, top: r.top };
+}
+
+// True when `picture` has each pixel of the part of the page that shows.
+function (r: Reading) covered(): bool {
+  let (_, _, w, h) = r.bounds();
+  let at = r.window;
+  return at.left <= r.left && at.top <= r.top && r.left + w <= at.left + at.width && r.top + h <= at.top + at.height;
+}
+
+// `r` with its worker at work on the picture of its place, when
+// `picture` does not have each pixel that shows. A worker that is at
+// work makes no new picture: `heard` calls this function again at its
+// end. The reader waits for the picture as it does for a new page.
+function (own r: Reading) refreshed(): Reading {
+  let want = r.window_at(r.place());
+  let same = want.left == r.window.left && want.top == r.window.top && want.width == r.window.width && want.height == r.window.height;
+  if (r.covered() || same || r.busy()) {
+    return r;
+  }
+  let request = asked(r.place(), r.room, PICTURE, 0, "");
+  let at_work = r.painter.request(request);
+  let wait = r.wait;
+  return Reading { ...r, painter: at_work, sought: want, only: true }.settled(wait);
 }
 
 // `r` with the first part `bytes` of a search: the page that the search
@@ -451,7 +532,8 @@ function (own r: Reading) arrived(bytes: u8[]): Reading {
   }
   let (w, h) = r.size_at(k);
   let none = render.Picture { width: 0, height: 0, rgba: [] };
-  return Reading { ...r, page: k, width: w, height: h, picture: none, passages: [], lines: [], text: "", words: [], hits: [], left: 0, top: 0, seek: 0, aim: true, stage: 0 };
+  let want = r.window_at(Place { page: k, left: 0, top: 0 });
+  return Reading { ...r, page: k, width: w, height: h, picture: none, window: want, sought: want, passages: [], lines: [], text: "", words: [], hits: [], left: 0, top: 0, seek: 0, aim: true, stage: 0 };
 }
 
 // `r` with the places `hits` of its query on the open page. After a
@@ -479,6 +561,9 @@ function (own r: Reading) given(bytes: u8[]): Reading {
   if (r.seek != 0) {
     return r.arrived(bytes);
   }
+  if (r.only) {
+    return Reading { ...r.framed(bytes), only: false };
+  }
   let stage = r.stage + 1;
   if (stage > 3) {
     let (text, words) = unpacked_words(bytes);
@@ -492,11 +577,17 @@ function (own r: Reading) given(bytes: u8[]): Reading {
     let (passages, lines) = unpacked(bytes);
     return Reading { ...r, passages: passages, lines: lines, stage: stage };
   }
-  let (w, h) = (r.width, r.height);
-  if (w == 0 || bytes.len() != 4 * w * h) {
-    return Reading { ...r, stage: stage };
+  return Reading { ...r.framed(bytes), stage: stage };
+}
+
+// `r` with the pixels `bytes` of the rectangle `sought` of the picture
+// of its page. Bytes that are not those pixels give no picture.
+function (own r: Reading) framed(bytes: u8[]): Reading {
+  let at = r.sought;
+  if (at.width == 0 || bytes.len() != 4 * at.width * at.height) {
+    return Reading { ...r, picture: render.Picture { width: 0, height: 0, rgba: [] }, window: at };
   }
-  return Reading { ...r, picture: render.Picture { width: w, height: h, rgba: bytes }, stage: stage };
+  return Reading { ...r, picture: render.Picture { width: at.width, height: at.height, rgba: bytes }, window: at };
 }
 
 // `r` after the event `e` of its worker, and true when a later event can
@@ -509,13 +600,13 @@ pub function (own r: Reading) heard(e: worker.Event): (Reading, bool) {
       return (r.given(bytes), true);
     },
     worker.End => {
-      return (Reading { ...r, seek: 0 }, false);
+      return (Reading { ...r, seek: 0, only: false }.refreshed(), false);
     },
     worker.Gone(_) => {
       let _ = r.painter.stop();
       let again = painter_of(r.file, r.spares);
       let missed = r.missed || r.seek != 0;
-      return (Reading { ...r, painter: again, seek: 0, missed: missed }, false);
+      return (Reading { ...r, painter: again, seek: 0, missed: missed, only: false }, false);
     },
     worker.Nothing => {
       return (r, false);
@@ -539,7 +630,7 @@ pub function (own r: Reading) settled(ms: i32): Reading {
   return r;
 }
 
-// `r` with a worker at work on the picture and the text of its page for
+// `r` with a worker at work on the picture and the text of its place for
 // its room. A worker that is at work on a page before is stopped. The
 // picture and the text are there when the worker gives them in the time
 // `wait`. They come with a later call of `settled` if not. A page that
@@ -547,10 +638,11 @@ pub function (own r: Reading) settled(ms: i32): Reading {
 function (own r: Reading) pictured(): Reading {
   let none = render.Picture { width: 0, height: 0, rgba: [] };
   r = r.free();
-  let (w, h) = r.size_at(r.page);
-  let at_work = r.painter.request(asked(r.page, r.room, 0, 0, r.query));
+  let want = r.window_at(r.place());
+  let request = asked(r.place(), r.room, 0, 0, r.query);
+  let at_work = r.painter.request(request);
   let wait = r.wait;
-  return Reading { ...r, width: w, height: h, picture: none, painter: at_work, stage: 0, lines: [], text: "", words: [], hits: [], seek: 0, aim: false }.settled(wait);
+  return Reading { ...r, picture: none, window: want, sought: want, only: false, painter: at_work, stage: 0, lines: [], text: "", words: [], hits: [], seek: 0, aim: false }.settled(wait);
 }
 
 // `r` with a worker that has no work. A worker that is at work on a
@@ -578,9 +670,11 @@ pub function (own r: Reading) searched(query: string, step: i32): Reading {
   }
   r = r.free();
   let way = if (step < 0) { -1 } else { 1 };
-  let at_work = r.painter.request(asked(r.page, r.room, way, r.page + step, query));
+  let want = r.window_at(r.place());
+  let request = asked(r.place(), r.room, way, r.page + step, query);
+  let at_work = r.painter.request(request);
   let wait = r.wait;
-  return Reading { ...r, query: query, painter: at_work, stage: 0, seek: way, missed: false, aim: false }.settled(wait);
+  return Reading { ...r, query: query, sought: want, only: false, painter: at_work, stage: 0, seek: way, missed: false, aim: false }.settled(wait);
 }
 
 // Stops the worker of the reader.
@@ -595,9 +689,27 @@ pub function (own r: Reading) at(k: i32): Reading {
     return r;
   }
   if (k == r.page) {
-    return Reading { ...r, top: 0 };
+    let left = r.left;
+    return r.moved(left, 0);
   }
-  return Reading { ...r, page: k, passages: [], left: 0, top: 0, missed: false }.pictured();
+  return r.turned(k, 0, 0);
+}
+
+// `r` with the pixel (left, top) of the picture of its page for its
+// room at the top left corner of the column, or with the nearest pixel
+// that keeps the column full. Also the size of that picture. The worker
+// gets no request.
+function (own r: Reading) placed(left: i32, top: i32): Reading {
+  let (w, h) = r.size_at(r.page);
+  let sized = Reading { ...r, width: w, height: h };
+  let (across, down) = sized.most();
+  return Reading { ...sized, left: left.max(0).min(across), top: top.max(0).min(down) };
+}
+
+// The reader at the pixel (left, top) of the picture of the page `k`,
+// which is a page of the file and not the open page.
+function (own r: Reading) turned(k: i32, left: i32, top: i32): Reading {
+  return Reading { ...r, page: k, passages: [], missed: false }.placed(left, top).pictured();
 }
 
 // The reader of the bytes of a PDF file, at its first page. `spares`
@@ -631,7 +743,7 @@ pub function open_with(bytes: u8[], spares: Spare[], room: Room, wait: i32, pass
   let outline = file.outline();
   let none = render.Picture { width: 0, height: 0, rgba: [] };
   let painter = painter_of(file, spares);
-  let r = Reading { file: file, title: title, language: language, id: id, outline: outline, spares: spares, room: room, page: -1, width: 0, height: 0, picture: none, painter: painter, stage: 0, wait: wait, passages: [], lines: [], text: "", words: [], left: 0, top: 0, query: "", hits: [], seek: 0, missed: false, aim: false };
+  let r = Reading { file: file, title: title, language: language, id: id, outline: outline, spares: spares, room: room, page: -1, width: 0, height: 0, picture: none, window: render.Section { left: 0, top: 0, width: 0, height: 0 }, sought: render.Section { left: 0, top: 0, width: 0, height: 0 }, only: false, painter: painter, stage: 0, wait: wait, passages: [], lines: [], text: "", words: [], left: 0, top: 0, query: "", hits: [], seek: 0, missed: false, aim: false };
   return Ok(r.at(0));
 }
 
@@ -656,7 +768,7 @@ pub function (r: Reading) wide(): bool {
 // full.
 pub function (own r: Reading) moved(left: i32, top: i32): Reading {
   let (across, down) = r.most();
-  return Reading { ...r, left: left.max(0).min(across), top: top.max(0).min(down) };
+  return Reading { ...r, left: left.max(0).min(across), top: top.max(0).min(down) }.refreshed();
 }
 
 // The pixels that one turn moves a page that is longer than the column.
@@ -673,7 +785,7 @@ pub function (own r: Reading) next(): Reading {
     let down = r.top + r.step();
     return r.moved(left, down);
   }
-  return r.at(k).moved(left, 0);
+  return r.turned(k, left, 0);
 }
 
 // The reader at the part before of a page that is longer than the column,
@@ -685,9 +797,7 @@ pub function (own r: Reading) previous(): Reading {
     let up = r.top - r.step();
     return r.moved(left, up);
   }
-  let before = r.at(k);
-  let end = before.most().1;
-  return before.moved(left, end);
+  return r.turned(k, left, 2147483647);
 }
 
 // The reader at the next page for a voice, and true. The reader stays,
@@ -705,10 +815,11 @@ pub function (own r: Reading) resized(room: Room): Reading {
   }
   let (w, h) = (r.width.max(1) as i64, r.height.max(1) as i64);
   let (left, top) = (r.left as i64, r.top as i64);
-  let to = Reading { ...r, room: room }.pictured();
-  let across = (left * (to.width as i64) / w) as i32;
-  let down = (top * (to.height as i64) / h) as i32;
-  return to.moved(across, down);
+  let to = Reading { ...r, room: room };
+  let (wide, high) = to.size_at(to.page);
+  let across = (left * (wide as i64) / w) as i32;
+  let down = (top * (high as i64) / h) as i32;
+  return to.placed(across, down).pictured();
 }
 
 // The target of a link as the app has it: an address, or `#page=` and
@@ -898,11 +1009,16 @@ pub function (r: Reading) frames(): Line[] {
 // of the column. A page with no picture is white.
 pub function (r: Reading) draw(f: draw.Frame, x: i32, y: i32): void {
   let (left, top, w, h) = r.bounds();
-  if (r.picture.width == 0) {
+  let at = r.window;
+  let (x0, y0) = (r.left.max(at.left), r.top.max(at.top));
+  let (x1, y1) = ((r.left + w).min(at.left + at.width), (r.top + h).min(at.top + at.height));
+  let none = r.picture.width == 0 || x1 <= x0 || y1 <= y0;
+  if (none || x1 - x0 < w || y1 - y0 < h) {
     f.store(x + left, y + top, w, h, draw.rgb(255, 255, 255));
-    return;
   }
-  f.blend_part(x + left, y + top, w, h, r.picture.rgba, r.picture.width, r.left, r.top);
+  if (!none) {
+    f.blend_part(x + left + x0 - r.left, y + top + y0 - r.top, x1 - x0, y1 - y0, r.picture.rgba, r.picture.width, x0 - at.left, y0 - at.top);
+  }
 }
 
 // The item of the outline that the open page is in, or -1: the last of
