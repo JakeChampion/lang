@@ -6297,6 +6297,20 @@ type captureEntry struct {
 	send string
 }
 
+// selfReceiver is the type that `Self` names here: the receiver type of the
+// method that holds this code, through each lambda. It is "" outside a method.
+func (c *checker) selfReceiver() string {
+	if c.current != nil && c.current.MethodRecv != "" {
+		return c.current.MethodRecv
+	}
+	for i := len(c.captureChain) - 1; i >= 0; i-- {
+		if d := c.captureChain[i].outer; d != nil && d.MethodRecv != "" {
+			return d.MethodRecv
+		}
+	}
+	return ""
+}
+
 func (c *checker) typeParamDecl(name string) *ast.FuncDecl {
 	if c.current != nil && containsString(c.current.TypeParams, name) {
 		return c.current
@@ -14320,6 +14334,25 @@ func (c *checker) errE040GenericFuncAsValue(p ast.Position, name string, fn *ast
 		name, plural, tps, strings.Join(params, ", "), name, strings.Join(args, ", "))
 }
 
+// selfTypeArgs gives the type arguments of a call of the associated function
+// name on `Self`: the type parameters of the impl, which the function that
+// holds the call has too. It is nil when name has a type parameter of its own.
+func (c *checker) selfTypeArgs(name string) []ast.Type {
+	gd := c.info.Generics[name]
+	if gd == nil {
+		return nil
+	}
+	inScope := c.typeParamsInScope()
+	var args []ast.Type
+	for _, tp := range gd.GenericTypeParams() {
+		if !inScope[tp] {
+			return nil
+		}
+		args = append(args, ast.ParamType{Name: tp})
+	}
+	return args
+}
+
 func (c *checker) typeParamsInScope() map[string]bool {
 	var set map[string]bool
 	add := func(d *ast.FuncDecl) {
@@ -15368,8 +15401,10 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		}
 		if fa, ok := n.Callee.(*ast.FieldAccess); ok {
 			if tid, ok := fa.Target.(*ast.Ident); ok {
-				if tid.Name == "Self" && c.current != nil && c.current.MethodRecv != "" {
-					tid.Name = c.current.MethodRecv
+				onSelf := false
+				if recv := c.selfReceiver(); tid.Name == "Self" && recv != "" {
+					tid.Name = recv
+					onSelf = true
 				}
 				if _, shadowed := c.identValueBinding(tid.Name, s); !shadowed {
 					if c.typeParamDecl(tid.Name) != nil {
@@ -15426,6 +15461,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 								n.Callee = &ast.Ident{P: fa.P, Name: mangled}
 								if n.SourceCallee == "" {
 									n.SourceCallee = fa.Field
+								}
+								if onSelf && len(n.TypeArgs) == 0 {
+									n.TypeArgs = c.selfTypeArgs(mangled)
 								}
 							} else {
 								c.errfCode(n.P, "E043", "%s.%s is a method; call it on a value (`v.%s(...)`), not on the type — only associated functions (no receiver) use `%s.%s(...)`",
