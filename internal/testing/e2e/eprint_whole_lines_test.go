@@ -21,6 +21,7 @@ const (
 
 func eprintWorkersSource() string {
 	return fmt.Sprintf(`import "core/int";
+import "std/process";
 
 function main(): i32 {
     let pay: string = "";
@@ -32,7 +33,7 @@ function main(): i32 {
     let pids: i32[] = [];
     let w: i32 = 0;
     while (w < %d) {
-        let pid: i32 = proc_fork();
+        let pid: i32 = process.fork();
         if (pid < 0) {
             return 20;
         }
@@ -50,7 +51,7 @@ function main(): i32 {
     }
     let k: i32 = 0;
     while (k < pids.len()) {
-        if (proc_waitpid(pids[k]) != 0) {
+        if (process.wait_code(pids[k]) != 0) {
             return 21;
         }
         k = k + 1;

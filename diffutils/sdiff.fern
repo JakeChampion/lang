@@ -591,7 +591,7 @@ function run_editor(m: Merge, name: string): () {
 }
 
 function spawn_editor(m: Merge, editor: string, name: string): () {
-  let pid = proc_fork();
+  let pid = process.fork();
   if (pid == 0) {
     let rc = gnu.exec_command(editor, [editor, name], environ());
     exit(if (rc == 2) { 127 } else { 126 });
@@ -599,7 +599,7 @@ function spawn_editor(m: Merge, editor: string, name: string): () {
   if (pid < 0) {
     die(m, "fork: " + errno.text(-pid));
   }
-  check_child(m, editor, proc_waitpid_status(pid), 0);
+  check_child(m, editor, process.wait_status(pid), 0);
 }
 
 // check_child_status: a program that the merge runs must exit with a status
@@ -657,7 +657,7 @@ function forked_commands(cfg: Cfg, argv: string[]): Commands {
       return Commands { lines: lines_of([]), pid: 0, status: 0 };
     },
   };
-  let pid = proc_fork();
+  let pid = process.fork();
   if (pid == 0) {
     let _ = signal.default(signal.SIGPIPE);
     p.r.close();
@@ -685,7 +685,7 @@ function finish_commands(own c: Commands): i32 {
     if let Some(reader) = lines.source {
       reader.close();
     }
-    return proc_waitpid_status(pid);
+    return process.wait_status(pid);
   }
   return c.status;
 }

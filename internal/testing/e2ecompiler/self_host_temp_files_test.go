@@ -103,16 +103,17 @@ const cloexecSrc = `function main(): i32 {
 
 // The same probe through proc_fork and proc_exec, which subprocess does not
 // use. The child writes its listing to the stdout it shares with the parent.
-const cloexecForkSrc = `function main(): i32 {
+const cloexecForkSrc = `import "std/process";
+function main(): i32 {
   let path: string = args()[1];
   match (open_reader(path)) {
     Ok(r) => {
-      let pid: i32 = proc_fork();
+      let pid: i32 = process.fork();
       if (pid == 0) {
-        proc_exec("/bin/sh", ["-c", "ls -l /proc/self/fd"]);
+        process.exec("/bin/sh", ["-c", "ls -l /proc/self/fd"]);
         return 71;
       }
-      print("child exit " + proc_waitpid(pid).to_string());
+      print("child exit " + process.wait_code(pid).to_string());
       match (r.close()) { Ok(_) => { }, Err(_) => { } }
     },
     Err(_) => { print("open err"); }

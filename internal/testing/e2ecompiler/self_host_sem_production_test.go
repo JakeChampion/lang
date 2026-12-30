@@ -4869,14 +4869,15 @@ function main(): i32 {
 		"runtime __fern_timer_fd: produced",
 	}, src: `import "std/poll";
 import "std/signal";
+import "std/process";
 
 function main(): i32 {
     let n: i32 = 0;
     let r: ProcessResult = subprocess("/bin/echo", ["hi", "there"], "");
     n = n + r.stdout.len() + r.exit_code * 100;
-    let pid: i32 = proc_fork();
+    let pid: i32 = process.fork();
     if (pid == 0) { exit(7); }
-    let st: i32 = proc_waitpid(pid);
+    let st: i32 = process.wait_code(pid);
     n = n + st * 1000;
     let old: i64 = signal.block(0 as i64);
     if (old >= (0 as i64)) { n = n + 1; }

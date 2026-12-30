@@ -303,7 +303,7 @@ pub function start(argv: string[], dir: string, stdin_mode: i32, envp: string[])
       return (-1, errno.of(e));
     },
   };
-  let pid = proc_fork();
+  let pid = process.fork();
   if (pid == 0) {
     child(argv, dir, stdin_mode, envp, ep.w);
   }
@@ -314,7 +314,7 @@ pub function start(argv: string[], dir: string, stdin_mode: i32, envp: string[])
   let failed = read_errno(ep.r);
   ep.r.close();
   if (failed != 0) {
-    proc_waitpid_status(pid);
+    process.wait_status(pid);
     return (pid, failed);
   }
   return (pid, 0);
@@ -403,7 +403,7 @@ function read_errno(r: Reader): i32 {
 
 // Waits for a process and says how it ended.
 pub function wait(pid: i32): Outcome {
-  let st = proc_waitpid_status(pid);
+  let st = process.wait_status(pid);
   return Outcome { ...outcome_of(st), pid: pid };
 }
 

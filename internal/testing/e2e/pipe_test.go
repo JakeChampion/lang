@@ -16,19 +16,19 @@ func pipeSource(forks bool) string {
 	if forks {
 		child = `
     let Ok(q) = process.new_pipe() else { return 20; };
-    let pid: i32 = proc_fork();
+    let pid: i32 = process.fork();
     if (pid < 0) {
         return 21;
     }
     if (pid == 0) {
         match (q.r.dup_onto(0)) { Ok(_) => {}, Err(_) => { exit(22); } }
-        proc_exec("/bin/sh", ["-c", "c=$(cat); [ \"$c\" = piped ] && exit 7; exit 9"]);
+        process.exec("/bin/sh", ["-c", "c=$(cat); [ \"$c\" = piped ] && exit 7; exit 9"]);
         exit(23);
     }
     q.r.close();
     match (q.w.write("piped\n")) { Ok(_) => {}, Err(_) => { return 24; } }
     q.w.close();
-    return proc_waitpid(pid);`
+    return process.wait_code(pid);`
 	}
 	return `import "std/process";
 function main(): i32 {

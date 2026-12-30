@@ -21,7 +21,7 @@ func ptySource(forks bool) string {
 	child := ""
 	if forks {
 		child = `
-    let pid: i32 = proc_fork();
+    let pid: i32 = process.fork();
     if (pid < 0) {
         return 20;
     }
@@ -33,15 +33,16 @@ func ptySource(forks bool) string {
         if (pty.new_session(0) >= 0) {
             exit(23);
         }
-        proc_exec("/bin/sh", ["-c", ": < /dev/tty && exit 7; exit 9"]);
+        process.exec("/bin/sh", ["-c", ": < /dev/tty && exit 7; exit 9"]);
         exit(24);
     }
-    let code: i32 = proc_waitpid(pid);
+    let code: i32 = process.wait_code(pid);
     if (code != 7) {
         return 30 + code;
     }`
 	}
-	return `import "std/pty";
+	return `import "std/process";
+import "std/pty";
 function main(): i32 {
     let Ok(p) = pty.open() else { return 10; };
     if (!p.slave.isatty() || !p.r.isatty()) {

@@ -15267,6 +15267,30 @@ function stdlib_only_wrapper(name: string): string {
   if (name == "pipe") {
     return "process.new_pipe from \"std/process\"";
   }
+  if (name == "proc_fork") {
+    return "process.fork from \"std/process\"";
+  }
+  if (name == "proc_exec") {
+    return "process.exec from \"std/process\"";
+  }
+  if (name == "proc_exec_as") {
+    return "process.exec_as from \"std/process\"";
+  }
+  if (name == "proc_waitpid") {
+    return "process.wait_code from \"std/process\"";
+  }
+  if (name == "proc_waitpid_nohang") {
+    return "process.wait_code_now from \"std/process\"";
+  }
+  if (name == "proc_waitpid_status") {
+    return "process.wait_status from \"std/process\"";
+  }
+  if (name == "proc_wait_any") {
+    return "process.wait_any from \"std/process\"";
+  }
+  if (name == "proc_wait_any_nohang") {
+    return "process.wait_any_now from \"std/process\"";
+  }
   return "";
 }
 
