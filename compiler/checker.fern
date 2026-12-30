@@ -3,6 +3,7 @@ import "./literals";
 import "./util";
 import "./lexer";
 import "./parser";
+import "./typesubst";
 import "./instkey";
 import "./reserved";
 import "./builtinenums";
@@ -20571,7 +20572,7 @@ function dyn_method_type(traits: string, name: string, s: Scope): typeinfo.Type 
       match trait_req_sig(s.trait_reqs[idx], name) {
         Some(m) => {
           let ret = dyn_ret_at_spelling(m.ret_type, tr, s.trait_reqs[idx].type_params);
-          if ret.len() == 0 || parser.subst_self(ret, "__dyn") != ret {
+          if ret.len() == 0 || typesubst.subst_self(ret, "__dyn") != ret {
             return t_unknown("dyn method result spells Self");
           }
           return s.resolve_type(ret);
@@ -20594,7 +20595,7 @@ function dyn_param_type(traits: string, name: string, k: i32, s: Scope): typeinf
           }
           let p = m.params[k];
           let pt = dyn_ret_at_spelling(typeref.fn_tag_spelling(p.type_name, p.fn_ret, p.fn_param_types), tr, s.trait_reqs[idx].type_params);
-          if pt.len() == 0 || parser.subst_self(pt, "__dyn") != pt {
+          if pt.len() == 0 || typesubst.subst_self(pt, "__dyn") != pt {
             return t_unknown("dyn method parameter spells Self");
           }
           return s.resolve_type(pt);
@@ -20833,12 +20834,12 @@ function trait_bound_method(s: Scope, bound: string, self: string, field: string
       let owns: bool[] = [];
       for i in 1..m.params.len() {
         let p = m.params[i];
-        let spelling = typeref.subst_ty(parser.subst_self(typeref.fn_tag_spelling(p.type_name, p.fn_ret, p.fn_param_types), self), req.type_params, args);
+        let spelling = typeref.subst_ty(typesubst.subst_self(typeref.fn_tag_spelling(p.type_name, p.fn_ret, p.fn_param_types), self), req.type_params, args);
         owns = owns.append(p.own);
         ptn = ptn.append(spelling);
         pts = pts.append(type_from_name_subst(spelling, tps, subst, s.type_names()));
       }
-      let rt = typeref.subst_ty(parser.subst_self(typeref.fn_tag_spelling(m.ret_type, m.ret_fn_ret, m.ret_fn_param_types), self), req.type_params, args);
+      let rt = typeref.subst_ty(typesubst.subst_self(typeref.fn_tag_spelling(m.ret_type, m.ret_fn_ret, m.ret_fn_param_types), self), req.type_params, args);
       return Some(MethodSig { ret_own: m.ret_own, name: m.name, receiver_type: self, receiver_own: m.params[0].own, param_types: pts, param_own: owns, ret_type: type_from_name_subst(rt, tps, subst, s.type_names()), ret_type_name: rt, param_type_names: ptn, all_type_params: m.all_type_params, type_params: m.type_params, type_bounds: m.bound_traits, module: m.module, impl_trait: req.trait_name, line: m.line, col: m.col, file: decl_file_label(m), is_unsafe: m.is_unsafe, is_pub: true, is_package: false });
     }
   }
@@ -20897,9 +20898,9 @@ function type_assoc_req(s: Scope, tyname: string, field: string): AssocHit {
           if base == "string" && imp.impl_type != tyname {
             let params: string[] = [];
             for param in h.params {
-              params = params.append(parser.subst_self(param, imp.impl_type));
+              params = params.append(typesubst.subst_self(param, imp.impl_type));
             }
-            return AssocHit { ...h, ret: parser.subst_self(h.ret, imp.impl_type), params: params };
+            return AssocHit { ...h, ret: typesubst.subst_self(h.ret, imp.impl_type), params: params };
           }
           return h;
         }
@@ -20968,7 +20969,7 @@ function assoc_hit_type(h: AssocHit, obj: ast.Expr, s: Scope): typeinfo.Type {
     },
     _ => {}
   }
-  return s.resolve_type(parser.subst_self(h.ret, self_name));
+  return s.resolve_type(typesubst.subst_self(h.ret, self_name));
 }
 
 function assoc_base_name(obj: ast.Expr): string {
@@ -21056,7 +21057,7 @@ function assoc_arg_diags(h: AssocHit, c: ast.ExprCall, mfa: ast.ExprFieldAccess,
   if h.owner.len() > 0 {
     let spellings: string[] = [];
     for ps in h.params {
-      let spelling = parser.subst_self(ps, self_name);
+      let spelling = typesubst.subst_self(ps, self_name);
       pts = pts.append(s.resolve_type(spelling));
       if let Some(_) = h.generic_decl {
         spellings = spellings.append(spelling);
@@ -47498,7 +47499,7 @@ function e021_const_kind_diags(req: ast.FuncDecl, impl_fn: ast.FuncDecl, im: ast
     return [];
   }
   if req.is_const {
-    return [dg_at("E021", im.impl_type + "." + req.name + " is an associated constant of trait " + im.trait_name + "; bind it with `const " + req.name + ": " + parser.subst_self(req.ret_type, im.impl_type) + " = …;`, not a function", im.line, im.col)];
+    return [dg_at("E021", im.impl_type + "." + req.name + " is an associated constant of trait " + im.trait_name + "; bind it with `const " + req.name + ": " + typesubst.subst_self(req.ret_type, im.impl_type) + " = …;`, not a function", im.line, im.col)];
   }
   return [dg_at("E021", im.impl_type + "." + req.name + " is an associated function of trait " + im.trait_name + "; provide it with `function`, not a const", im.line, im.col)];
 }
@@ -47645,7 +47646,7 @@ function e021_self_matches(req: ast.FuncDecl, im: ast.ImplInfo, tparams: string[
 }
 
 function e021_req_spelling(t: string, im: ast.ImplInfo, tparams: string[], impls: ast.ImplInfo[]): string {
-  let spelled = parser.subst_self(t, im.impl_type);
+  let spelled = typesubst.subst_self(t, im.impl_type);
   if tparams.len() > 0 {
     spelled = dyn_ret_at_spelling(spelled, im.trait_ref, tparams);
   }

@@ -1,6 +1,7 @@
 import "./ast";
 import "./lexer";
 import "./parser";
+import "./blockspans";
 import "./typevars";
 import "./typeref";
 import "./astbuild";
@@ -1420,7 +1421,7 @@ function list_lines(elems: ast.Expr[], open_line: i32, f: Fmt): i32[] {
 
 // An element after a comma on its own line stays in the group of the element
 // before it.
-function grouped_lines(elems: ast.Expr[], open_line: i32, spans: parser.BlockSpans): i32[] {
+function grouped_lines(elems: ast.Expr[], open_line: i32, spans: blockspans.BlockSpans): i32[] {
   let lines = elem_lines(elems, open_line);
   for i in 1..elems.len() {
     if follows_comma(elems[i], spans) {
@@ -1430,7 +1431,7 @@ function grouped_lines(elems: ast.Expr[], open_line: i32, spans: parser.BlockSpa
   return lines;
 }
 
-function follows_comma(e: ast.Expr, spans: parser.BlockSpans): bool {
+function follows_comma(e: ast.Expr, spans: blockspans.BlockSpans): bool {
   let line = first_line(e);
   return line > 0 && line < spans.commas.len() && spans.commas[line] > 0 && spans.commas[line] < ast.expr_col(first_part(e));
 }
@@ -1509,14 +1510,14 @@ function indent_str(depth: i32): string {
 // `limit` is the line where the code after the text in print starts, or 0. A
 // comment at the end of that line is after that code. `end` is the line of the
 // brace that closes the last block printed, or 0.
-struct Fmt { comments: lexer.Comment[], ci: i32, blanks: bool[], spans: parser.BlockSpans, si: i32, at: i32, own: i32, close: i32, limit: i32, end: i32 }
+struct Fmt { comments: lexer.Comment[], ci: i32, blanks: bool[], spans: blockspans.BlockSpans, si: i32, at: i32, own: i32, close: i32, limit: i32, end: i32 }
 
 function empty_fmt(): Fmt {
   return Fmt { comments: [], ci: 0, blanks: [], spans: no_spans(), si: 0, at: 0, own: -1, close: 0, limit: 0, end: 0 };
 }
 
-function no_spans(): parser.BlockSpans {
-  return parser.BlockSpans { opens: [], firsts: [], closes: [], else_of: [], heads: [], commas: [], matches: [] };
+function no_spans(): blockspans.BlockSpans {
+  return blockspans.BlockSpans { opens: [], firsts: [], closes: [], else_of: [], heads: [], commas: [], matches: [] };
 }
 
 function take_span(f: Fmt, first: i32): (i32, i32, Fmt) {
@@ -1629,7 +1630,7 @@ function emit_trailing(f: Fmt, line: i32): (string, Fmt) {
   return ("", f);
 }
 
-function written_break(b: ast.ExprBinary, spans: parser.BlockSpans): bool {
+function written_break(b: ast.ExprBinary, spans: blockspans.BlockSpans): bool {
   if b.line == 0 {
     return false;
   }
@@ -1672,7 +1673,7 @@ function is_postfix_unary(op: string): bool {
   return op == ast.CAST || op == ast.CHECKED_CAST || op == "try_";
 }
 
-function last_line(e: ast.Expr, spans: parser.BlockSpans): i32 {
+function last_line(e: ast.Expr, spans: blockspans.BlockSpans): i32 {
   let ln = ast.expr_line(e);
   match e {
     ast.ExprBinary(b) => {
@@ -1718,7 +1719,7 @@ function last_line(e: ast.Expr, spans: parser.BlockSpans): i32 {
   }
 }
 
-function list_closer(open: i32, es: ast.Expr[], spans: parser.BlockSpans): i32 {
+function list_closer(open: i32, es: ast.Expr[], spans: blockspans.BlockSpans): i32 {
   if open <= 0 || es.len() == 0 {
     return 0;
   }
@@ -1729,7 +1730,7 @@ function list_closer(open: i32, es: ast.Expr[], spans: parser.BlockSpans): i32 {
   return 0;
 }
 
-function last_line_of(es: ast.Expr[], spans: parser.BlockSpans): i32 {
+function last_line_of(es: ast.Expr[], spans: blockspans.BlockSpans): i32 {
   let m = 0;
   for x in es {
     m = max_line(m, last_line(x, spans));
@@ -3656,7 +3657,7 @@ function print_annotated_function(fd: ast.FuncDecl, mod: ast.Module, hints: pars
   return (prefix + text, next, next_hint);
 }
 
-function format_module_with_inline(mod: ast.Module, traits: ast.TraitDecl[], impls: parser.ImplDecl[], flines: parser.FieldLines[], hints: parser.FunctionInlineHint[], spans: parser.BlockSpans, comments: lexer.Comment[], blanks: bool[]): string {
+function format_module_with_inline(mod: ast.Module, traits: ast.TraitDecl[], impls: parser.ImplDecl[], flines: parser.FieldLines[], hints: parser.FunctionInlineHint[], spans: blockspans.BlockSpans, comments: lexer.Comment[], blanks: bool[]): string {
   let f = Fmt { comments: comments, ci: 0, blanks: blanks, spans: spans, si: 0, at: 0, own: -1, close: 0, limit: 0, end: 0 };
   let chunks: string[] = [];
   let kinds: i32[] = [];

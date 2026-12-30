@@ -6,7 +6,11 @@ import "./astwalk";
 import "./util";
 import "./instkey";
 import "./consttable";
+import "./blockspans";
+import "./implmethods";
 import "./lexer";
+import "./vecimpls";
+import "./typesubst";
 import "./traitparams";
 import "./reserved";
 import "./builtinsigs";
@@ -81,195 +85,7 @@ pub struct FieldLines { name: string, decl_line: i32, lines: i32[] }
 
 pub struct FunctionInlineHint { line: i32, col: i32, never: bool }
 
-pub struct ParsedFmt { pmod: ast.Module, ptraits: ast.TraitDecl[], pimpls: ImplDecl[], pflines: FieldLines[], pinline: FunctionInlineHint[], pspans: BlockSpans }
-
-// close is the line of the brace that closes the arms of the `match` at line
-// and col.
-pub struct MatchSpan { line: i32, col: i32, close: i32 }
-
-// else_of[i] is the span whose `}` comes just before `else` and span i, or -1.
-// heads and commas give the column of the first token and of the first comma
-// on each line, or 0.
-pub struct BlockSpans { opens: i32[], firsts: i32[], closes: i32[], else_of: i32[], heads: i32[], commas: i32[], matches: MatchSpan[] }
-
-function token_line(t: lexer.Token): i32 {
-  let (line, _) = token_place(t);
-  return line;
-}
-
-function token_place(t: lexer.Token): (i32, i32) {
-  match t {
-    lexer.TokEof(x) => {
-      return (x.line, x.col);
-    },
-    lexer.TokNumber(x) => {
-      return (x.line, x.col);
-    },
-    lexer.TokIdent(x) => {
-      return (x.line, x.col);
-    },
-    lexer.TokKeyword(x) => {
-      return (x.line, x.col);
-    },
-    lexer.TokPunct(x) => {
-      return (x.line, x.col);
-    },
-    lexer.TokString(x) => {
-      return (x.line, x.col);
-    },
-    lexer.TokError(x) => {
-      return (x.line, x.col);
-    },
-    lexer.TokFString(x) => {
-      return (x.line, x.col);
-    }
-  }
-}
-
-function opens_non_block(t: lexer.Token): bool {
-  if let lexer.TokKeyword(k) = t {
-    return k.name == "match" || k.name == "struct" || k.name == "enum" || k.name == "trait" || k.name == "impl";
-  }
-  return false;
-}
-
-function token_text(toks: lexer.Token[], i: i32): string {
-  if i >= toks.len() {
-    return "";
-  }
-  return tok_spelling(toks[i]);
-}
-
-// Whether the brace at `i` opens the fields of a struct literal: a spread, or
-// a name and a colon. A label also has a colon, and a loop follows it.
-function opens_literal(toks: lexer.Token[], i: i32): bool {
-  if token_text(toks, i + 1) == "..." {
-    return true;
-  }
-  let next = token_text(toks, i + 3);
-  return token_text(toks, i + 2) == ":" && next != "while" && next != "for" && next != "loop";
-}
-
-// The line of the token after `i`, or 0.
-function line_after(toks: lexer.Token[], i: i32): i32 {
-  return if i + 1 < toks.len() { token_line(toks[i + 1]) } else { 0 };
-}
-
-// A construct whose "{" comes later. at is its token, and nest is the number
-// of open brackets and braces around it. An if is there only in the head of
-// another construct.
-struct OpenHead { at: i32, nest: i32, is_if: bool }
-
-function keyword_name(t: lexer.Token): string {
-  if let lexer.TokKeyword(k) = t {
-    return k.name;
-  }
-  return "";
-}
-
-function block_spans(toks: lexer.Token[]): BlockSpans {
-  let opens: i32[] = [];
-  let firsts: i32[] = [];
-  let closes: i32[] = [];
-  let else_of: i32[] = [];
-  let stack: i32[] = [];
-  let closed = -1;
-  let nest = 0;
-  let heads_open: OpenHead[] = [];
-  let let_at = -1;
-  let matches: MatchSpan[] = [];
-  for i in 0..toks.len() {
-    let word = if heads_open.len() > 0 { keyword_name(toks[i]) } else { "" };
-    if opens_non_block(toks[i]) || word == "if" && token_text(toks, i + 1) != "let" {
-      heads_open = heads_open.append(OpenHead { at: i, nest: nest, is_if: word == "if" });
-    } else if word == "let" {
-      let_at = i;
-    }
-    if let lexer.TokPunct(x) = toks[i] {
-      if x.text == "(" || x.text == "[" {
-        nest += 1;
-      } else if x.text == ")" || x.text == "]" {
-        nest -= 1;
-      } else if x.text == ";" {
-        while heads_open.len() > 0 && heads_open[heads_open.len() - 1].nest >= nest {
-          heads_open = heads_open.truncate(heads_open.len() - 1);
-        }
-      } else if x.text == "=" && let_at >= 0 {
-        if let_at > 0 && keyword_name(toks[let_at - 1]) == "if" {
-          heads_open = heads_open.append(OpenHead { at: i, nest: nest, is_if: true });
-        }
-        let_at = -1;
-      } else if x.text == "{" {
-        let at = -1;
-        let owner = -1;
-        let last = heads_open.len() - 1;
-        if last >= 0 && let_at < 0 && heads_open[last].nest == nest && token_text(toks, i - 1) != "else" {
-          owner = if heads_open[last].is_if { -1 } else { heads_open[last].at };
-          heads_open = heads_open.truncate(last);
-        }
-        nest += 1;
-        if owner >= 0 {
-          let (line, col) = token_place(toks[owner]);
-          at = -2 - matches.len();
-          matches = matches.append(MatchSpan { line: line, col: col, close: 0 });
-        } else if let_at < 0 && !opens_literal(toks, i) {
-          at = opens.len();
-          opens = opens.append(x.line);
-          firsts = firsts.append(line_after(toks, i));
-          closes = closes.append(0);
-          else_of = else_of.append(else_owner(toks, i, closed));
-        }
-        stack = stack.append(at);
-      } else if x.text == "}" && stack.len() > 0 {
-        nest -= 1;
-        let at = stack[stack.len() - 1];
-        stack = stack.truncate(stack.len() - 1);
-        if at >= 0 {
-          closes = closes.with(at, x.line);
-        } else if at < -1 {
-          let k = -2 - at;
-          matches = matches.with(k, MatchSpan { ...matches[k], close: x.line });
-        }
-        closed = if at < 0 { -1 } else { at };
-      }
-    }
-  }
-  let (heads, commas) = line_columns(toks);
-  return BlockSpans { opens: opens, firsts: firsts, closes: closes, else_of: else_of, heads: heads, commas: commas, matches: matches };
-}
-
-function line_columns(toks: lexer.Token[]): (i32[], i32[]) {
-  let heads: i32[] = [];
-  let commas: i32[] = [];
-  for i in 0..toks.len() {
-    let (line, col) = token_place(toks[i]);
-    if heads.len() <= line {
-      while heads.len() <= line {
-        heads = heads.append(0);
-        commas = commas.append(0);
-      }
-      heads = heads.with(line, col);
-    }
-    if commas[line] == 0 && token_text(toks, i) == "," {
-      commas = commas.with(line, col);
-    }
-  }
-  return (heads, commas);
-}
-
-function else_owner(toks: lexer.Token[], i: i32, closed: i32): i32 {
-  if i < 2 {
-    return -1;
-  }
-  if let lexer.TokKeyword(k) = toks[i - 1] {
-    if let lexer.TokPunct(x) = toks[i - 2] {
-      if k.name == "else" && x.text == "}" {
-        return closed;
-      }
-    }
-  }
-  return -1;
-}
+pub struct ParsedFmt { pmod: ast.Module, ptraits: ast.TraitDecl[], pimpls: ImplDecl[], pflines: FieldLines[], pinline: FunctionInlineHint[], pspans: blockspans.BlockSpans }
 
 // Whether code outside the program names the function: an export, or an
 // `@interrupt` handler, which the vector table calls.
@@ -1020,29 +836,6 @@ function missing_fault(what: string): ast.Fault {
   });
 }
 
-function tok_spelling(t: lexer.Token): string {
-  match t {
-    lexer.TokPunct(x) => {
-      return x.text;
-    },
-    lexer.TokIdent(x) => {
-      return x.name;
-    },
-    lexer.TokKeyword(x) => {
-      return x.name;
-    },
-    lexer.TokNumber(x) => {
-      return x.text;
-    },
-    lexer.TokString(x) => {
-      return x.value;
-    },
-    _ => {
-      return "";
-    }
-  }
-}
-
 // The token t as the Go parser names it: its source text, quoted as Go's
 // strconv.Quote does. A number names its digits without the suffix, and a
 // character names its quoted source.
@@ -1058,7 +851,7 @@ function tok_desc(t: lexer.Token): string {
       return go_quoted(slice_unchecked(n.raw, 0, n.raw.len() - n.suffix().len()).to_owned());
     }
   }
-  return go_quoted(tok_spelling(t));
+  return go_quoted(lexer.tok_spelling(t));
 }
 
 function go_quoted(s: string): string {
@@ -1248,7 +1041,7 @@ function at_float_type(p: Par, seg: string): bool {
   if p.pos == 0 {
     return true;
   }
-  let prev = tok_spelling(p.toks[p.pos - 1]);
+  let prev = lexer.tok_spelling(p.toks[p.pos - 1]);
   if prev == "|" || prev == "=" && p.peek_punct_at(1) == "|" {
     return false;
   }
@@ -1274,7 +1067,7 @@ function (p: Par) expect_semi(): Par {
   if p.peek_punct() == ";" {
     return p.advance();
   }
-  if p.pos > 0 && tok_spelling(p.toks[p.pos - 1]) == ";" || p.reported_at(p.peek_line(), p.peek_col()) {
+  if p.pos > 0 && lexer.tok_spelling(p.toks[p.pos - 1]) == ";" || p.reported_at(p.peek_line(), p.peek_col()) {
     return p;
   }
   return Par { ...p, type_errs: p.type_errs.append(s_unknown(p, decl_fault("expected \";\", got " + tok_desc(p.peek())))) };
@@ -5061,7 +4854,7 @@ function sync_to_stmt(p: Par, start: i32, may_have_ended: bool): Par {
   }
   let opened = false;
   for i in start..p.pos {
-    if tok_spelling(p.toks[i]) == "{" && (p.tables.closers[i] < 0 || p.tables.closers[i] >= p.pos) {
+    if lexer.tok_spelling(p.toks[i]) == "{" && (p.tables.closers[i] < 0 || p.tables.closers[i] >= p.pos) {
       if p.tables.closers[i] < 0 {
         return Par { ...p, pos: p.tables.closers.len() - 1 };
       }
@@ -9583,8 +9376,6 @@ function try_payload_spelling(t: string): string {
 // An impl for `Vec[N, T]` whose arguments name its own parameters is one impl
 // per lane type the spelling can stand for, with N and T bound to that lane
 // type's count and element. A module that declares its own `Vec` keeps it.
-struct VecImpl { funcs: ast.FuncDecl[], info: ast.ImplInfo }
-
 function generic_vec_impl(impl_type: string, tparams: string[]): bool {
   let ref = typeref.parse_type_ref(impl_type);
   if ref.base != "Vec" || ref.args.len() != 2 || ref.array_depth > 0 {
@@ -9610,107 +9401,6 @@ pub function declares_vec(structs: ast.StructDecl[], enums: ast.EnumDecl[], trai
     }
   }
   return false;
-}
-
-function vec_impl_parts(v: VecImpl, own_vec: bool): VecImpl[] {
-  if own_vec {
-    return [v];
-  }
-  let ref = typeref.parse_type_ref(v.info.impl_type);
-  let out: VecImpl[] = [];
-  for lane in typeinfo.vec_candidates(ref.args[1].base) {
-    let parts = typeinfo.lane_vec_spellings(lane);
-    let names = vec_binding(ref.args, v.info.all_type_params, parts);
-    if names.len() > 0 {
-      out = out.append(bound_vec_impl(v, lane, names, vec_binding_values(ref.args, names, parts)));
-    }
-  }
-  if out.len() == 0 {
-    return [v];
-  }
-  return out;
-}
-
-// The parameters of the impl that `args` names, when the lane type whose
-// spellings are `parts` fits it, and none when it does not.
-function vec_binding(args: typeref.TypeRef[], tparams: string[], parts: string[]): string[] {
-  let names: string[] = [];
-  let values: string[] = [];
-  for k in 0..2 {
-    let a = args[k];
-    let bound = names_param(a, tparams);
-    let at = typeref.tp_index(a.base, names);
-    if !bound && a.base != parts[k] || bound && at >= 0 && values[at] != parts[k] {
-      return [];
-    }
-    if bound && at < 0 {
-      names = names.append(a.base);
-      values = values.append(parts[k]);
-    }
-  }
-  return names;
-}
-
-function names_param(a: typeref.TypeRef, tparams: string[]): bool {
-  return a.args.len() == 0 && a.array_depth == 0 && typeref.tp_index(a.base, tparams) >= 0;
-}
-
-function vec_binding_values(args: typeref.TypeRef[], names: string[], parts: string[]): string[] {
-  let out: string[] = [];
-  for n in names {
-    let k = 0;
-    if args[0].base != n {
-      k = 1;
-    }
-    out = out.append(parts[k]);
-  }
-  return out;
-}
-
-function bound_vec_impl(v: VecImpl, lane: string, names: string[], cts: string[]): VecImpl {
-  let funcs: ast.FuncDecl[] = [];
-  for fd in v.funcs {
-    funcs = funcs.append(bound_vec_method(fd, lane, names, cts));
-  }
-  let (tps, tbs) = without_params(v.info.type_params, v.info.bounds, names);
-  let (all, _) = without_params(v.info.all_type_params, [], names);
-  return VecImpl { funcs: funcs, info: ast.ImplInfo { ...v.info, impl_type: lane, type_params: tps, bounds: tbs, all_type_params: all } };
-}
-
-function bound_vec_method(fd: ast.FuncDecl, lane: string, names: string[], cts: string[]): ast.FuncDecl {
-  let params: ast.ParamDecl[] = [];
-  for pd in fd.params {
-    params = params.append(ast.ParamDecl { ...pd, type_name: typeref.subst_ty(pd.type_name, names, cts), fn_ret: typeref.subst_ty(pd.fn_ret, names, cts), fn_param_types: typeref.subst_ty_each(pd.fn_param_types, names, cts) });
-  }
-  let (tps, tbs) = without_params(fd.type_params, fd.bound_traits, names);
-  let (all, _) = without_params(fd.all_type_params, [], names);
-  return ast.FuncDecl {
-    ...fd,
-    receiver_type: lane,
-    type_params: tps,
-    bound_traits: tbs,
-    all_type_params: all,
-    params: params,
-    ret_type: typeref.subst_ty(fd.ret_type, names, cts),
-    ret_fn_ret: typeref.subst_ty(fd.ret_fn_ret, names, cts),
-    ret_fn_param_types: typeref.subst_ty_each(fd.ret_fn_param_types, names, cts),
-    body: const_reads(fd, subst_stmts(fd.body, names, cts), names, cts),
-  };
-}
-
-// The parameters, and the bounds that line up with them, less `drop`.
-function without_params(params: string[], bounds: string[], drop: string[]): (string[], string[]) {
-  let ps: string[] = [];
-  let bs: string[] = [];
-  for i in 0..params.len() {
-    if typeref.tp_index(params[i], drop) < 0 {
-      ps = ps.append(params[i]);
-      if i < bounds.len() {
-        bs = bs.append(bounds[i]);
-      }
-    }
-  }
-  return (ps, bs);
 }
 
 function spelling_mentions_tparam(name: string, tparams: string[]): bool {
@@ -11361,150 +11051,6 @@ pub function env_from_decl(fd: ast.FuncDecl): MEnv {
   return e.ebind(fd.receiver_name, fd.receiver_type);
 }
 
-function subst_expr(e: ast.Expr, tparams: string[], cts: string[]): ast.Expr {
-  match e {
-    ast.ExprIdent(id) => {
-      let k = typeref.tp_index(id.name, tparams);
-      if k >= 0 && typeref.is_const_arg(cts[k]) {
-        return e;
-      }
-      if k >= 0 {
-        return ast.ExprIdent(ast.ExprIdent { ...id, name: cts[k] });
-      }
-      // `Self` in an impl of a generic type is the type with its arguments.
-      if !typeref.plain_type_spelling(id.name) {
-        return ast.ExprIdent(ast.ExprIdent { ...id, name: typeref.subst_ty(id.name, tparams, cts) });
-      }
-      return e;
-    },
-    ast.ExprFieldAccess(fa) => {
-      return ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: subst_expr(fa.obj, tparams, cts) });
-    },
-    ast.ExprCall(c) => {
-      match c.callee {
-        ast.ExprFieldAccess(cfa) => {
-          match cfa.obj {
-            ast.ExprIdent(oid) => {
-              if c.args.len() == 0 {
-                let pk = typeref.tp_index(oid.name, tparams);
-                if pk >= 0 {
-                  if cfa.field == "default" && derive.dv_is_scalar(cts[pk]) {
-                    return derive.dv_default_expr(cts[pk]);
-                  }
-                  if cfa.field == "zero" && derive.dv_is_num_scalar(cts[pk]) {
-                    return derive.dv_num_identity_expr(cts[pk], false);
-                  }
-                  if cfa.field == "one" && derive.dv_is_num_scalar(cts[pk]) {
-                    return derive.dv_num_identity_expr(cts[pk], true);
-                  }
-                }
-              }
-            },
-            _ => {}
-          }
-        },
-        _ => {}
-      }
-      let na: ast.Expr[] = [];
-      for ci in 0..c.args.len() {
-        na = na.append(subst_expr(c.args[ci], tparams, cts));
-      }
-      return ast.ExprCall(ast.ExprCall { callee: subst_expr(c.callee, tparams, cts), args: na, line: c.line, col: c.col, type_args: typeref.subst_ty_each(c.type_args, tparams, cts), ty: c.ty });
-    },
-    ast.ExprStructLit(sl) => {
-      let nv: ast.Expr[] = [];
-      for si in 0..sl.field_values.len() {
-        nv = nv.append(subst_expr(sl.field_values[si], tparams, cts));
-      }
-      let nb = sl.base;
-      if sl.has_base {
-        nb = subst_expr(sl.base, tparams, cts);
-      }
-      return ast.ExprStructLit(ast.ExprStructLit { ...sl, field_values: nv, base: nb, written: typeref.subst_ty(sl.written, tparams, cts) });
-    },
-    ast.ExprBinary(b) => {
-      return ast.binary(b.op, subst_expr(b.left, tparams, cts), subst_expr(b.right, tparams, cts), b.line, b.col, b.ty);
-    },
-    ast.ExprUnary(u) => {
-      return ast.ExprUnary(ast.rebuild_unary(u, subst_expr(u.operand, tparams, cts), u.line, u.col, u.ty));
-    },
-    ast.ExprIndex(ix) => {
-      return ast.ExprIndex(ast.ExprIndex { array: subst_expr(ix.array, tparams, cts), index: subst_expr(ix.index, tparams, cts), unchecked: ix.unchecked, ty: ix.ty, line: ix.line, col: ix.col });
-    },
-    ast.ExprSlice(sl2) => {
-      return ast.ExprSlice(ast.ExprSlice { ...sl2, array: subst_expr(sl2.array, tparams, cts), start: subst_expr(sl2.start, tparams, cts), end: subst_expr(sl2.end, tparams, cts) });
-    },
-    ast.ExprArray(ar) => {
-      let ne: ast.Expr[] = [];
-      for ai in 0..ar.elements.len() {
-        ne = ne.append(subst_expr(ar.elements[ai], tparams, cts));
-      }
-      return ast.ExprArray(ast.ExprArray { ...ar, elements: ne, elem_ty: typeref.subst_ty(ar.elem_ty, tparams, cts) });
-    },
-    ast.ExprTuple(tp) => {
-      let nt: ast.Expr[] = [];
-      for ti in 0..tp.elements.len() {
-        nt = nt.append(subst_expr(tp.elements[ti], tparams, cts));
-      }
-      return ast.ExprTuple(ast.ExprTuple { ...tp, elements: nt });
-    },
-    ast.ExprLambda(lm) => {
-      let lps: ast.ParamDecl[] = [];
-      for lpd in lm.params {
-        lps = lps.append(ast.ParamDecl { ...lpd, type_name: typeref.subst_ty(lpd.type_name, tparams, cts), fn_ret: typeref.subst_ty(lpd.fn_ret, tparams, cts), fn_param_types: typeref.subst_ty_each(lpd.fn_param_types, tparams, cts) });
-      }
-      return ast.ExprLambda(ast.ExprLambda { ...lm, params: lps, ret_type: typeref.subst_ty(lm.ret_type, tparams, cts), ret_fn_ret: typeref.subst_ty(lm.ret_fn_ret, tparams, cts), ret_fn_param_types: typeref.subst_ty_each(lm.ret_fn_param_types, tparams, cts), body: subst_stmts(lm.body, tparams, cts), captures: [], captures_known: false });
-    },
-    _ => {
-      return e;
-    }
-  }
-}
-
-pub function subst_stmts(stmts: ast.Stmt[], tparams: string[], cts: string[]): ast.Stmt[] {
-  let out: ast.Stmt[] = [];
-  for i in 0..stmts.len() {
-    let st = stmts[i];
-    match st {
-      ast.StmtVar(v) => {
-        out = out.append(ast.StmtVar(ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: typeref.subst_ty(v.type_name, tparams, cts), init: subst_expr(v.init, tparams, cts), line: v.line, col: v.col, fn_ret: typeref.subst_ty(v.fn_ret, tparams, cts), fn_param_types: typeref.subst_ty_each(v.fn_param_types, tparams, cts), destr: v.destr, header: v.header, lit_until: v.lit_until }));
-      },
-      ast.StmtReturn(r) => {
-        out = out.append(ast.StmtReturn(ast.StmtReturn { value: subst_expr(r.value, tparams, cts), line: r.line, col: r.col }));
-      },
-      ast.StmtExpr(x) => {
-        out = out.append(ast.StmtExpr(ast.StmtExpr { ...x, value: subst_expr(x.value, tparams, cts) }));
-      },
-      ast.StmtAssign(a) => {
-        out = out.append(ast.StmtAssign(ast.StmtAssign { ...a, value: subst_expr(a.value, tparams, cts) }));
-      },
-      ast.StmtIf(f) => {
-        out = out.append(ast.StmtIf(ast.StmtIf { ...f, cond: subst_expr(f.cond, tparams, cts), then_body: subst_stmts(f.then_body, tparams, cts), else_body: subst_stmts(f.else_body, tparams, cts) }));
-      },
-      ast.StmtWhile(w) => {
-        out = out.append(ast.StmtWhile(ast.StmtWhile { cond: subst_expr(w.cond, tparams, cts), body: subst_stmts(w.body, tparams, cts), label: w.label, line: w.line, is_loop: w.is_loop }));
-      },
-      ast.StmtFor(fr) => {
-        out = out.append(ast.StmtFor(ast.StmtFor { decl_id: fr.decl_id, var_name: fr.var_name, iter: subst_expr(fr.iter, tparams, cts), body: subst_stmts(fr.body, tparams, cts), label: fr.label, line: fr.line, col: fr.col, destr: fr.destr }));
-      },
-      ast.StmtMatch(m) => {
-        let arms: ast.MatchArm[] = [];
-        for j in 0..m.arms.len() {
-          arms = arms.append(ast.MatchArm { pattern: m.arms[j].pattern, body: subst_stmts(m.arms[j].body, tparams, cts), line: m.arms[j].line, col: m.arms[j].col, guard: subst_expr(m.arms[j].guard, tparams, cts), has_guard: m.arms[j].has_guard, alt_cont: false });
-        }
-        out = out.append(ast.StmtMatch(ast.StmtMatch { ...m, scrutinee: subst_expr(m.scrutinee, tparams, cts), arms: arms }));
-      },
-      ast.StmtDefer(d) => {
-        out = out.append(ast.StmtDefer(ast.StmtDefer { ...d, action: subst_stmts([d.action], tparams, cts)[0] }));
-      },
-      _ => {
-        out = out.append(st);
-      }
-    }
-  }
-  return out;
-}
-
 pub function bound_entry_substitutions(entry: string, concrete: string, impls: ast.ImplInfo[], names: string[], types: string[]): (string[], string[]) {
   let bref = typeref.parse_type_ref(entry);
   if bref.args.len() == 0 {
@@ -11799,7 +11345,7 @@ pub function instantiate_func(fd: ast.FuncDecl, name: string, tparams: string[],
     ret_type: assocproj.resolve_proj_in_type(typeref.subst_ty(fd.ret_type, tparams, cts), impls),
     ret_fn_ret: typeref.subst_ty(fd.ret_fn_ret, tparams, cts),
     ret_fn_param_types: typeref.subst_ty_each(fd.ret_fn_param_types, tparams, cts),
-    body: const_reads(fd, subst_stmts(fd.body, pvars, pvals), tparams, cts),
+    body: typesubst.const_reads(fd, typesubst.subst_stmts(fd.body, pvars, pvals), tparams, cts),
   };
 }
 
@@ -11823,27 +11369,6 @@ function projection_args(tparams: string[], cts: string[], impls: ast.ImplInfo[]
     }
   }
   return (vars, vals);
-}
-
-pub function const_reads(fd: ast.FuncDecl, body: ast.Stmt[], tparams: string[], cts: string[]): ast.Stmt[] {
-  let vars: string[] = [];
-  let lits: string[] = [];
-  let i = 0;
-  while i < tparams.len() && i < cts.len() {
-    if typeref.is_const_arg(cts[i]) {
-      vars = vars.append(tparams[i]);
-      lits = lits.append(cts[i]);
-    }
-    i += 1;
-  }
-  if vars.len() == 0 {
-    return body;
-  }
-  let values = astwalk.append_bound_name([], fd.receiver_name);
-  for pd in fd.params {
-    values = astwalk.append_bound_name(values, pd.name);
-  }
-  return typevars.tv_obj_body(body, typevars.TvScope { vars: vars, cts: lits, values: values, lits: true });
 }
 
 pub function array_method_element(spelling: string): string {
@@ -13837,7 +13362,7 @@ function parse_impl_decl(p: Par): (ast.FuncDecl[], string, string, string[], str
       p = p.expect_semi();
       if ab_name.len() > 0 {
         assoc_names = assoc_names.append(ab_name);
-        assoc_values = assoc_values.append(subst_self(ab_ty, impl_type));
+        assoc_values = assoc_values.append(typesubst.subst_self(ab_ty, impl_type));
       }
       continue;
     }
@@ -13849,7 +13374,7 @@ function parse_impl_decl(p: Par): (ast.FuncDecl[], string, string, string[], str
         impl_bad = vc_bad;
         out = out.append(vc_func);
       } else {
-        out = out.append(finalize_impl_method(ic_func, impl_type, impl_tps, impl_tbs));
+        out = out.append(implmethods.finalize_impl_method(ic_func, impl_type, impl_tps, impl_tbs));
       }
       method_names = method_names.append(ic_func.name);
       continue;
@@ -13892,7 +13417,7 @@ function parse_impl_decl(p: Par): (ast.FuncDecl[], string, string, string[], str
     }
     let m = fr_func;
     if m.params.len() > 0 && m.params[0].recv && m.params[0].type_name.len() > 0 {
-      let written = subst_self(m.params[0].type_name, impl_type);
+      let written = typesubst.subst_self(m.params[0].type_name, impl_type);
       if written != impl_type {
         impl_bad = impl_bad.append(s_unknown_at(decl_fault("the receiver of impl method \"" + m.name + "\" has type " + written + ", not the type " + impl_type + " of its impl block: write the receiver type as Self"), m.params[0].line, m.params[0].col));
       }
@@ -13904,7 +13429,7 @@ function parse_impl_decl(p: Par): (ast.FuncDecl[], string, string, string[], str
       impl_bad = vm_bad;
       out = out.append(vm);
     } else {
-      out = out.append(finalize_impl_method(m, impl_type, impl_tps, impl_tbs));
+      out = out.append(implmethods.finalize_impl_method(m, impl_type, impl_tps, impl_tbs));
     }
     method_names = method_names.append(m.name);
   }
@@ -14387,48 +13912,6 @@ pub function token_in_tuple_param(ty: string, name: string): bool {
   return false;
 }
 
-pub function subst_self(ty: string, impl_type: string): string {
-  if ty.len() == 0 {
-    return ty;
-  }
-  let out = "";
-  let run = 0;
-  let i = 0;
-  while i < ty.len() {
-    if i + 4 <= ty.len() && util.str_eq_at(ty, i, "Self") {
-      let prev_ok = true;
-      if i > 0 && typeref.ident_byte(ty[i - 1] as i32) {
-        prev_ok = false;
-      }
-      let next_ok = true;
-      if i + 4 < ty.len() && typeref.ident_byte(ty[i + 4] as i32) {
-        next_ok = false;
-      }
-      if prev_ok && next_ok {
-        out = out + slice_unchecked(ty, run, i) + impl_type;
-        i += 4;
-        run = i;
-        continue;
-      }
-    }
-    i += 1;
-  }
-  return out + slice_unchecked(ty, run, ty.len());
-}
-
-function renamed_list(xs: string[], from: string[], to: string[]): string[] {
-  let out: string[] = [];
-  for x in xs {
-    let at = util.index_of_str(from, x);
-    if at >= 0 {
-      out = out.append(to[at]);
-    } else {
-      out = out.append(x);
-    }
-  }
-  return out;
-}
-
 // tparam_consts is the names in tpl that are const parameters.
 function tparam_consts(tpl: TpList): string[] {
   let out: string[] = [];
@@ -14438,110 +13921,6 @@ function tparam_consts(tpl: TpList): string[] {
     }
   }
   return out;
-}
-
-// trait_const_reads puts in each read of a trait's const parameter the
-// impl's argument for it: the integer of `impl Fixed[8] for B`, or the name
-// of `impl[const M: i32] Fixed[M] for Ring[M, i32]`.
-function trait_const_reads(m: ast.FuncDecl, body: ast.Stmt[], consts: string[], trait_params: string[], args: string[]): ast.Stmt[] {
-  let vars: string[] = [];
-  let cts: string[] = [];
-  for i in 0..trait_params.len() {
-    if i < args.len() && util.has_str(consts, trait_params[i]) && args[i] != trait_params[i] {
-      vars = vars.append(trait_params[i]);
-      cts = cts.append(args[i]);
-    }
-  }
-  if vars.len() == 0 {
-    return body;
-  }
-  let values = astwalk.append_bound_name([], m.receiver_name);
-  for pd in m.params {
-    values = astwalk.append_bound_name(values, pd.name);
-  }
-  return typevars.tv_obj_body(body, typevars.TvScope { vars: vars, cts: cts, values: values, lits: true });
-}
-
-pub function inherit_default(m: ast.FuncDecl, trait_params: string[], trait_consts: string[], im: ast.ImplInfo): ast.FuncDecl {
-  let args = typeref.type_args_of(im.trait_ref);
-  let from: string[] = [];
-  let to: string[] = [];
-  for v in m.all_type_params {
-    let fresh = v;
-    let n = 1;
-    while util.has_str(im.all_type_params, fresh) || util.has_str(args, fresh) || fresh != v && util.has_str(m.all_type_params, fresh) {
-      fresh = v + util.i32_to_string(n);
-      n += 1;
-    }
-    if fresh != v {
-      from = from.append(v);
-      to = to.append(fresh);
-    }
-  }
-  if args.len() == trait_params.len() {
-    from = util.append_all(from, trait_params);
-    to = util.append_all(to, args);
-  }
-  from = from.append("Self");
-  to = to.append(im.impl_type);
-  let params: ast.ParamDecl[] = [];
-  for pd in m.params {
-    params = params.append(ast.ParamDecl { ...pd, type_name: typeref.subst_ty(pd.type_name, from, to), fn_ret: typeref.subst_ty(pd.fn_ret, from, to), fn_param_types: typeref.subst_ty_each(pd.fn_param_types, from, to) });
-  }
-  let sub = ast.FuncDecl { ...m, type_params: renamed_list(m.type_params, from, to), all_type_params: renamed_list(m.all_type_params, from, to), params: params, ret_type: typeref.subst_ty(m.ret_type, from, to), ret_fn_ret: typeref.subst_ty(m.ret_fn_ret, from, to), ret_fn_param_types: typeref.subst_ty_each(m.ret_fn_param_types, from, to), body: trait_const_reads(m, subst_stmts(m.body, from, to), trait_consts, trait_params, args) };
-  let modules: string[] = [];
-  for i in 0..m.type_params.len() {
-    let module = m.module;
-    if i < m.bound_modules.len() {
-      module = m.bound_modules[i];
-    }
-    modules = modules.append(module);
-  }
-  for tp in im.type_params {
-    modules = modules.append(im.module);
-  }
-  return ast.FuncDecl { ...finalize_impl_method(sub, im.impl_type, im.type_params, im.bounds), bound_modules: modules };
-}
-
-function finalize_impl_method(m0: ast.FuncDecl, impl_type: string, impl_tps: string[], impl_tbs: string[]): ast.FuncDecl {
-  let m = ast.FuncDecl { ...m0, body: subst_stmts(m0.body, ["Self"], [impl_type]) };
-  let rt = subst_self(m.ret_type, impl_type);
-  let mtps = m.type_params;
-  let mtbs = m.bound_traits;
-  while mtbs.len() < m.type_params.len() {
-    mtbs = mtbs.append("");
-  }
-  for ti in 0..impl_tps.len() {
-    mtps = mtps.append(impl_tps[ti]);
-    mtbs = mtbs.append(impl_tbs[ti]);
-  }
-  let has_self = false;
-  if m.params.len() > 0 {
-    if m.params[0].recv && m.params[0].type_name.len() > 0 {
-      has_self = true;
-    }
-  }
-  if !has_self {
-    let aparams: ast.ParamDecl[] = [];
-    for ai in 0..m.params.len() {
-      let apt = m.params[ai].type_name;
-      apt = subst_self(apt, impl_type);
-      aparams = aparams.append(ast.ParamDecl { ...m.params[ai], type_name: apt });
-    }
-    return ast.FuncDecl { ...m, receiver_name: "", receiver_type: impl_type, type_params: mtps, bound_traits: mtbs, params: aparams, ret_type: rt };
-  }
-  let rname = "self";
-  let newparams: ast.ParamDecl[] = [];
-  for i in 0..m.params.len() {
-    if i == 0 {
-      rname = m.params[i].name;
-    } else {
-      let pt = m.params[i].type_name;
-      pt = subst_self(pt, impl_type);
-      newparams = newparams.append(ast.ParamDecl { ...m.params[i], type_name: pt });
-    }
-  }
-  return ast.FuncDecl { ...m, receiver_name: rname, receiver_type: impl_type, receiver_own: m.params[0].own, receiver_line: m.params[0].line, receiver_col: m.params[0].col, type_params: mtps, bound_traits: mtbs, params: newparams, ret_type: rt };
 }
 
 function required_own_tps(bad: ast.Stmt[], at: Par, fd: ast.FuncDecl): ast.Stmt[] {
@@ -14732,7 +14111,7 @@ pub function parse_module(toks: lexer.Token[]): ast.Module {
 
 pub function parse_module_verbatim(toks: lexer.Token[]): ParsedFmt {
   let (m, t, im, fl, ih) = parse_module_flagged(toks, true);
-  return ParsedFmt { pmod: m, ptraits: t, pimpls: im, pflines: fl, pinline: ih, pspans: block_spans(toks) };
+  return ParsedFmt { pmod: m, ptraits: t, pimpls: im, pflines: fl, pinline: ih, pspans: blockspans.block_spans(toks) };
 }
 
 function field_lines(fields: ast.StructFieldDecl[]): i32[] {
@@ -14770,7 +14149,7 @@ function parse_module_flagged(toks: lexer.Token[], verbatim: bool): (ast.Module,
   let impl_decls: ImplDecl[] = [];
   let flines: FieldLines[] = [];
   let inline_hints: FunctionInlineHint[] = [];
-  let vec_impls: VecImpl[] = [];
+  let vec_impls: vecimpls.VecImpl[] = [];
   let mth_keys = util.name_index([]);
   let mth_traits: string[] = [];
   while !p.at_end() {
@@ -14986,7 +14365,7 @@ function parse_module_flagged(toks: lexer.Token[], verbatim: bool): (ast.Module,
       impl_decls = impl_decls.append(imr_decl);
       let imr_info = ast.ImplInfo { trait_name: imr_trait_name, impl_type: imr_impl_type, type_params: imr_type_params, all_type_params: imr_decl.type_params, bounds: imr_bounds, method_names: imr_method_names, trait_spelling: imr_trait_spelling, trait_ref: imr_decl.trait_ref, assoc_names: imr_decl.assoc_names, assoc_values: imr_decl.assoc_values, trait_module: "", module: "", line: imr_decl.line, col: imr_decl.col, trait_line: imr_decl.trait_line, trait_col: imr_decl.trait_col };
       if !p.verbatim && generic_vec_impl(imr_impl_type, imr_decl.type_params) {
-        vec_impls = vec_impls.append(VecImpl { funcs: imr_funcs, info: imr_info });
+        vec_impls = vec_impls.append(vecimpls.VecImpl { funcs: imr_funcs, info: imr_info });
         continue;
       }
       let mi = 0;
@@ -15018,7 +14397,7 @@ function parse_module_flagged(toks: lexer.Token[], verbatim: bool): (ast.Module,
   }
   let own_vec = declares_vec(structs, enums, traits);
   for v in vec_impls {
-    for part in vec_impl_parts(v, own_vec) {
+    for part in vecimpls.vec_impl_parts(v, own_vec) {
       for fd in part.funcs {
         let vi_cl = claim_method_name(fd, part.info.trait_name, mth_keys, mth_traits);
         mth_keys = vi_cl.keys;
@@ -15035,7 +14414,7 @@ function parse_module_flagged(toks: lexer.Token[], verbatim: bool): (ast.Module,
       let td = trait_defaults[ddi];
       if td.trait_name == info.trait_name {
         if !util.has_str(info.method_names, td.method.name) {
-          let td_cl = claim_method_name(inherit_default(td.method, td.trait_params, td.trait_consts, info), info.trait_name, mth_keys, mth_traits);
+          let td_cl = claim_method_name(implmethods.inherit_default(td.method, td.trait_params, td.trait_consts, info), info.trait_name, mth_keys, mth_traits);
           mth_keys = td_cl.keys;
           mth_traits = td_cl.traits;
           funcs = funcs.append(td_cl.fn);

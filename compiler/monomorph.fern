@@ -3,6 +3,7 @@
 import "./ast";
 import "./astwalk";
 import "./parser";
+import "./typesubst";
 import "./instkey";
 import "./dyntraits";
 import "./typevars";
@@ -3384,7 +3385,7 @@ function clone_struct_method(m: ast.FuncDecl, base: string, key: string, gstruct
   let rl = to_concrete_struct_ty_list(typeref.subst_ty_each(m.ret_fn_param_types, tparams, cts), base, mang, gstructs, rr.mins);
   let notp: string[] = [];
   return FRes {
-    ffn: ast.FuncDecl { ...m, receiver_type: mang, type_params: notp, all_type_params: own_erased_params(m, tparams), params: nparams, ret_type: rt.ty, ret_fn_ret: rr.ty, ret_fn_param_types: rl.tys, body: parser.const_reads(m, parser.subst_stmts(method_bound_rewritten(m, tparams, cts, mod.trait_reqs, funcs), tparams, cts), tparams, cts), bound_traits: [] },
+    ffn: ast.FuncDecl { ...m, receiver_type: mang, type_params: notp, all_type_params: own_erased_params(m, tparams), params: nparams, ret_type: rt.ty, ret_fn_ret: rr.ty, ret_fn_param_types: rl.tys, body: typesubst.const_reads(m, typesubst.subst_stmts(method_bound_rewritten(m, tparams, cts, mod.trait_reqs, funcs), tparams, cts), tparams, cts), bound_traits: [] },
     fins: rl.mins,
   };
 }
@@ -4940,7 +4941,7 @@ function clone_enum_method(m: ast.FuncDecl, ed: ast.EnumDecl, cts: string[], mna
     menv = menv.ebind(m.receiver_name, recv);
   }
   let mfns = parser.mfns_in(efns, m);
-  let mb = mono_body(parser.const_reads(m, parser.subst_stmts(method_bound_rewritten(m, tps, scts, mod.trait_reqs, efns), tps, scts), tps, scts), menv, mfns, cur, typeref.fn_tag_spelling(rt, rfr, rfps));
+  let mb = mono_body(typesubst.const_reads(m, typesubst.subst_stmts(method_bound_rewritten(m, tps, scts, mod.trait_reqs, efns), tps, scts), tps, scts), menv, mfns, cur, typeref.fn_tag_spelling(rt, rfr, rfps));
   let rb = me_stmts(mb.rstmts, env, rt, mod.enums, mod.structs, mfns, mb.rins3);
   let notp: string[] = [];
   let fn = ast.FuncDecl {
