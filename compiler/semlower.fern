@@ -417,7 +417,7 @@ function pure_rows(keys: string[], funcs: ssasem.Func[]): util.NameIndex {
       }
     }
   }
-  return util.name_index(unmarked(keys, spread_marks(bad, callers)));
+  return util.name_index(unmarked(keys, util.spread_marks(bad, callers)));
 }
 
 function any_map_call(funcs: ssasem.Func[]): bool {
@@ -439,27 +439,6 @@ function effect_builtins(): string[] {
     out = out.append(c.builtin);
   }
   return out;
-}
-
-function spread_marks(seed: bool[], callers: i32[][]): bool[] {
-  let marks = seed;
-  let work: i32[] = [];
-  for i in 0..marks.len() {
-    if (marks[i]) {
-      work = work.append(i);
-    }
-  }
-  let next = 0;
-  while (next < work.len()) {
-    for c in callers[work[next]] {
-      if (!marks[c]) {
-        marks = marks.with(c, true);
-        work = work.append(c);
-      }
-    }
-    next += 1;
-  }
-  return marks;
 }
 
 function unmarked(keys: string[], marks: bool[]): string[] {

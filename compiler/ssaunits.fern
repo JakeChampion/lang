@@ -2590,10 +2590,10 @@ function supplied(supplies: Supply[], v: i32): bool {
 
 function consumed_values(f: ssasem.Func, owned: bool[], sup: SupplyTable): bool[] {
   let out = __alloc_bool(f.graph.nvals);
-  let bi = 0;
-  for b in f.graph.blocks {
-    let pos = 0;
-    for ins in b.insts {
+  for bi in 0..f.graph.blocks.len() {
+    let b = f.graph.blocks[bi];
+    for pos in 0..b.insts.len() {
+      let ins = b.insts[pos];
       if (ins.kind_tag == ssa.PHI) {
         if (owned[ins.result]) {
           out = mark_all(out, ins.args);
@@ -2603,12 +2603,10 @@ function consumed_values(f: ssasem.Func, owned: bool[], sup: SupplyTable): bool[
           out = out.with(got.value, true);
         }
       }
-      pos += 1;
     }
     if (b.term.kind_tag == ssa.RetTerm && b.term.value >= 0) {
       out = out.with(b.term.value, true);
     }
-    bi += 1;
   }
   return out;
 }
@@ -2819,7 +2817,7 @@ function kept_store_back(a: ssasem.Analysis, defs: ssa.SInst[], b: ssa.SBlock, b
       }
       return util.append_all([rec, field], through);
     }
-    if (later.kind_tag == ssasem.with() && later.args.len() == 3 && a.uses.slot[u] == 0 && same_index(defs, later.args[1], take.args[1])) {
+    if (later.kind_tag == ssasem.with() && later.args.len() == 3 && a.uses.slot[u] == 0 && ssasem.same_index(defs, later.args[1], take.args[1])) {
       store = later.result;
     }
     u += 1;
@@ -2952,19 +2950,7 @@ function block_reads(u: ssasem.Uses, defs: ssa.SInst[], blk: ssa.SBlock, k: i32,
 
 function same_slot_with(defs: ssa.SInst[], later: ssa.SInst, take: ssa.SInst): bool {
   return take.kind_tag == ssasem.array_get() && later.kind_tag == ssasem.with() && later.args.len() == 3 && later.args[0] == take.args[0]
-    && same_index(defs, later.args[1], take.args[1]);
-}
-
-pub function same_index(defs: ssa.SInst[], x: i32, y: i32): bool {
-  if (x == y) {
-    return true;
-  }
-  if (x < 0 || y < 0 || x >= defs.len() || y >= defs.len()) {
-    return false;
-  }
-  let a = defs[x];
-  let b = defs[y];
-  return a.kind_tag == ssa.CONST_INT && b.kind_tag == ssa.CONST_INT && a.imm == b.imm && a.str == b.str;
+    && ssasem.same_index(defs, later.args[1], take.args[1]);
 }
 
 function other_slot_get(later: ssa.SInst, take: ssa.SInst): bool {
