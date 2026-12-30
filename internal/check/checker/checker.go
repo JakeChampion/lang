@@ -18449,6 +18449,7 @@ func (c *checker) settleNumeric(e ast.Expr, hint ast.Type) {
 	}
 	if ix, ok := e.(*ast.Index); ok && !ix.IsString && !ix.IsSlice {
 		c.settleLitPlace(ix, hint)
+		c.settleMapColumnCall(ix.Array, ast.ArrayType{Elem: hint})
 	}
 	switch hn := hint.(type) {
 	case ast.NumberType:
@@ -19287,6 +19288,11 @@ func (c *checker) postSettleType(e ast.Expr, prior ast.Type) ast.Type {
 		if t := c.litPlaceType(x, prior); t != nil {
 			return t
 		}
+		if call, ok := x.Array.(*ast.Call); ok && !x.IsSlice {
+			if i := mapColumn(call); i >= 0 {
+				return call.TypeArgs[i]
+			}
+		}
 	case *ast.FieldAccess:
 		if t := c.settledReads[x]; t != nil {
 			return t
@@ -19373,6 +19379,9 @@ func (c *checker) postSettleType(e ast.Expr, prior ast.Type) ast.Type {
 	case *ast.Call:
 		if isCellNew(x) && len(x.TypeArgs) == 1 {
 			return ast.StructType{Name: "Cell", Args: []ast.Type{x.TypeArgs[0]}}
+		}
+		if i := mapColumn(x); i >= 0 {
+			return ast.ArrayType{Elem: x.TypeArgs[i]}
 		}
 		if ll := c.litCalls[x]; ll != nil && ll.fixed {
 			if ll.float {
@@ -20013,6 +20022,7 @@ func (c *checker) settleGenericCallByHint(e ast.Expr, hint ast.Type) {
 	call, fn, declared := c.genericCallProjection(e)
 	if call == nil {
 		c.settleLitArrayStepCall(e, hint)
+		c.settleMapColumnCall(e, hint)
 		return
 	}
 	for i, tp := range fn.TypeParams {
@@ -20075,6 +20085,38 @@ func (c *checker) settleGenericCallByHint(e ast.Expr, hint ast.Type) {
 			continue
 		}
 		call.TypeArgs[i] = want
+	}
+}
+
+// mapColumn is the index of the type argument of the map that the call
+// `m.keys()` or `m.values()` gives the elements of, or -1 for another call.
+func mapColumn(call *ast.Call) int {
+	id, ok := call.Callee.(*ast.Ident)
+	if !ok || len(call.TypeArgs) != 2 || len(call.Args) != 1 {
+		return -1
+	}
+	return slices.Index([]string{"__method_Map_keys", "__method_Map_values"}, id.Name)
+}
+
+// settleMapColumnCall gives the open literals in the keys or the values of a
+// map the element type of hint, such as the `2` of `m` in
+// `let v: u8[] = m.values();`.
+func (c *checker) settleMapColumnCall(e ast.Expr, hint ast.Type) {
+	call, ok := e.(*ast.Call)
+	want, isArray := hint.(ast.ArrayType)
+	if !ok || !isArray {
+		return
+	}
+	i := mapColumn(call)
+	if i < 0 || !holdsPolymorphicNumeric(call.TypeArgs[i]) || !openPartsTake(call.TypeArgs[i], want.Elem) {
+		return
+	}
+	args := slices.Clone(call.TypeArgs)
+	args[i] = want.Elem
+	recv := ast.StructType{Name: "Map", Args: args}
+	c.settleNumeric(call.Args[0], recv)
+	if st, ok := c.postSettleType(call.Args[0], recv).(ast.StructType); ok && len(st.Args) == len(args) {
+		call.TypeArgs = st.Args
 	}
 }
 
