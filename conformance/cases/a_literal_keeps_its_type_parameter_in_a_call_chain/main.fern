@@ -47,4 +47,13 @@ function main(): () {
   print(turned.b[0]);
   let real = Pair { a: 1.5, b: "x" }.nest().swap();
   print(real.a[0]);
+  // Each type parameter of one argument takes its own width.
+  let widths: Pair[i32, i64] = Pair { a: 1, b: 2 }.swap().swap();
+  print(wide(widths.b));
+  let second = Pair { a: 3, b: 4 }.swap().swap();
+  print(wide(second.b));
+  let parts: Pair[i64[], i32[]] = Pair { a: 5, b: 6 }.nest().nest();
+  print(wide(parts.a[0]));
+  let bytes: Box[u8[][]] = Box { v: 7 }.many().many();
+  print(bytes.v[0][0]);
 }

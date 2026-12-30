@@ -60187,7 +60187,7 @@ function lit_part_demand(c: ast.ExprCall, sig: FuncSig, k: i32, tp: string, w: t
     return LitInfer { ...st, pargs: st.pargs.append(lit_arg_site(c, k)), ptypes: st.ptypes.append(want) };
   }
   let passed = lit_part_param(sig, k, tp) && lit_plain_call(e) && gcall_yields_typevar(e, s);
-  if !passed && !lit_part_call(sig, k, tp, e, s) && !lit_part_place(sig, k, tp, e, s) {
+  if !passed && !lit_part_call(sig, k, tp, e, s) && lit_nested_part(sig, k, tp, e, s).is_none() && !lit_part_place(sig, k, tp, e, s) {
     return st;
   }
   return lit_first_demand(e, want, s, st);
@@ -60366,6 +60366,10 @@ function lit_part_literal_ids(c: ast.ExprCall, sig: FuncSig, k: i32, tp: string,
   if k >= c.args.len() || !lit_part_literal(sig, k, tp, c.args[k], s) {
     return (none, st);
   }
+  let kept = lit_kept_part_ids(c, sig, k, tp, st);
+  if kept.len() > 0 {
+    return (kept, st);
+  }
   let (at, opened, found) = lit_composite_local(c.args[k], s, LitInfer { ...st, open_wide: true, wide_seen: false });
   let next = LitInfer { ...opened, open_wide: st.open_wide, wide_seen: st.wide_seen };
   if !found {
@@ -60379,6 +60383,22 @@ function lit_part_literal_ids(c: ast.ExprCall, sig: FuncSig, k: i32, tp: string,
     next = LitInfer { ...next, wides: next.wides.concat(ids) };
   }
   return (ids, LitInfer { ...next, pargs: next.pargs.append(lit_arg_site(c, k)), ptypes: next.ptypes.append(at) });
+}
+
+// lit_kept_part_ids gives the groups that an earlier type parameter of c
+// opened in the parts of argument k that bind tp. The groups of one argument
+// serve each of its type parameters, such as A and B for `Pair { a: 1, b: 2 }`.
+function lit_kept_part_ids(c: ast.ExprCall, sig: FuncSig, k: i32, tp: string, st: LitInfer): i32[] {
+  let site = lit_arg_site(c, k);
+  for i in 0..st.pargs.len() {
+    if st.pargs[i].position == site.position && st.pargs[i].slot == site.slot && st.pargs[i].detail == site.detail && holds_lit_marker(st.ptypes[i]) {
+      let (ok, ids) = lit_ref_part_ids(sig_param_ref(sig, k), st.ptypes[i], tp, []);
+      if ok {
+        return ids;
+      }
+    }
+  }
+  return [];
 }
 
 // lit_part_call_ids gives the literal groups of the parts of argument k of
@@ -66800,6 +66820,22 @@ function lit_first_call_arg(ix: LitExprIndex, c: ast.ExprCall, first: i32): i32 
   return -1;
 }
 
+// lit_settle_parts_at gives the argument e the types that the walk kept for
+// its site. The destination binds each type parameter in its own type, with
+// the others open, so the types apply in turn until one has no open part.
+function lit_settle_parts_at(e: ast.Expr, site: LitExprSite, start: i32, rw: LitRewrite): ast.Expr {
+  let at = rw.pargs.find_from(site, start);
+  while at >= 0 {
+    let t = rw.ptypes[at];
+    e = lit_settle_part_arg(e, t);
+    if settled_type(t) && !mentions_type_variable(t) {
+      return e;
+    }
+    at = rw.pargs.find_from(site, rw.pargs.next[at]);
+  }
+  return e;
+}
+
 function lit_rewrite_call(c: ast.ExprCall, rw: LitRewrite, scalar: i32, composite: i32): ast.Expr {
   let block = rw.pargs.find_from(lit_arg_site(c, LIT_BLOCK_VALUE), composite);
   if block >= 0 {
@@ -66816,10 +66852,7 @@ function lit_rewrite_call(c: ast.ExprCall, rw: LitRewrite, scalar: i32, composit
     if at >= 0 {
       a = lit_settle_arg(a, rw.ctags[at]);
     }
-    let pt = rw.pargs.find_from(site, composite);
-    if pt >= 0 {
-      a = lit_settle_part_arg(a, rw.ptypes[pt]);
-    }
+    a = lit_settle_parts_at(a, site, composite, rw);
     let (ae, aa, ah) = astwalk.map_expr_where(a, rw, lit_rewrite_stmt, lit_rewrite_expr, astwalk.descend_all);
     args = args.append(ae);
   }
@@ -66832,10 +66865,7 @@ function lit_rewrite_call(c: ast.ExprCall, rw: LitRewrite, scalar: i32, composit
     if ra >= 0 {
       obj = lit_settle_arg(obj, rw.ctags[ra]);
     }
-    let rp = rw.pargs.find_from(rsite, composite);
-    if rp >= 0 {
-      obj = lit_settle_part_arg(obj, rw.ptypes[rp]);
-    }
+    obj = lit_settle_parts_at(obj, rsite, composite, rw);
     callee = ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: obj });
   }
   let (ce, ca, ch) = astwalk.map_expr_where(callee, rw, lit_rewrite_stmt, lit_rewrite_expr, astwalk.descend_all);
