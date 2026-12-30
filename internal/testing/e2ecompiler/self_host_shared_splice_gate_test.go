@@ -116,7 +116,7 @@ function mk(a: i32[], n: i32): P {
 }
 
 @noinline
-function step(p: P, c: boolean): P {
+function step(p: P, c: bool): P {
   let xs: i32[] = p.a;
   let q: P = mk(xs, p.n);
   if (c) {
@@ -220,7 +220,7 @@ func TestSelfHostMutualRecursionNotSharedX86_64(t *testing.T) {
 const exhaustiveLeafSrc = `enum Color { Red, Black }
 enum Tree { Node(Color, Tree, i32, Tree), Leaf }
 
-function is_red(t: Tree): boolean {
+function is_red(t: Tree): bool {
   match (t) {
     Node(Red(), _, _, _) => {
       return true;

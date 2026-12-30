@@ -201,19 +201,19 @@ const pairTupleProg = `import "std/bench";
 struct Box2 { n: i32, s: string }
 
 // A pair built at the return.
-@noinline function pair(n: i32, b: Box2): (Box2, boolean) {
+@noinline function pair(n: i32, b: Box2): (Box2, bool) {
   return (b, n % 2 == 0);
 }
 
 // A pair returned from another paired call.
-@noinline function pair_fwd(n: i32, b: Box2): (Box2, boolean) {
+@noinline function pair_fwd(n: i32, b: Box2): (Box2, bool) {
   return pair(n + 1, b);
 }
 
 // A pair whose return is a join of two constructions, so the callee
 // projects it rather than reading a construction.
-@noinline function picked(n: i32, b: Box2): (Box2, boolean) {
-  let p: (Box2, boolean) = (b, false);
+@noinline function picked(n: i32, b: Box2): (Box2, bool) {
+  let p: (Box2, bool) = (b, false);
   if (n % 2 == 0) {
     p = (b, true);
   }
@@ -264,12 +264,12 @@ function main(): i32 {
   let i: i32 = 0;
   let a0: i64 = bench.alloc_count();
   while (i < 12) {
-    let p: (Box2, boolean) = pair_fwd(i, b);
+    let p: (Box2, bool) = pair_fwd(i, b);
     total = total + p.0.n;
     if (p.1) {
       total = total + 1;
     }
-    let k: (Box2, boolean) = picked(i, b);
+    let k: (Box2, bool) = picked(i, b);
     total = total + k.0.s.len();
     if (k.1) {
       total = total + 10;
@@ -319,7 +319,7 @@ import "std/bench";
 struct Box2 { n: i32, s: string }
 
 // Parks on a bound alone when asked, then returns a pair.
-@noinline function parked_pair(n: i32, b: Box2, park: boolean): (Box2, boolean) {
+@noinline function parked_pair(n: i32, b: Box2, park: bool): (Box2, bool) {
   let k: i32 = n;
   if (park) {
     let none: i32[] = [];
@@ -332,7 +332,7 @@ struct Box2 { n: i32, s: string }
 }
 
 // Parks when asked, then returns a Result.
-@noinline function parked_res(n: i32, b: Box2, park: boolean): Result[Box2, i32] {
+@noinline function parked_res(n: i32, b: Box2, park: bool): Result[Box2, i32] {
   let k: i32 = n;
   if (park) {
     let none: i32[] = [];
@@ -349,7 +349,7 @@ struct Box2 { n: i32, s: string }
 
 // Calls through a value, so it counts as able to park once the program has
 // a parking closure in it.
-@noinline function via(n: i32, f: (i32) => i32, b: Box2): (Box2, boolean) {
+@noinline function via(n: i32, f: (i32) => i32, b: Box2): (Box2, bool) {
   return (b, f(n) % 2 == 0);
 }
 
@@ -363,7 +363,7 @@ function body(b: Box2): i32 {
   let i: i32 = 0;
   let a0: i64 = bench.alloc_count();
   while (i < 12) {
-    let p: (Box2, boolean) = parked_pair(i, b, false);
+    let p: (Box2, bool) = parked_pair(i, b, false);
     total = total + p.0.n;
     if (p.1) {
       total = total + 1;
@@ -376,7 +376,7 @@ function body(b: Box2): i32 {
         total = total + e * 100;
       }
     }
-    let v: (Box2, boolean) = via(i, f, b);
+    let v: (Box2, bool) = via(i, f, b);
     total = total + v.0.n;
     if (v.1) {
       total = total + 1;
@@ -387,7 +387,7 @@ function body(b: Box2): i32 {
   if (a1 != a0) {
     return 0 - 2;
   }
-  let q: (Box2, boolean) = parked_pair(3, b, true);
+  let q: (Box2, bool) = parked_pair(3, b, true);
   total = total + q.0.s.len();
   if (q.1) {
     total = total + 1000;
@@ -1132,23 +1132,23 @@ function main(): i32 {
 
 const pairTailPhiProg = `import "std/bench";
 
-@noinline function leaf_pair(xs: string[]): (boolean, string[]) {
+@noinline function leaf_pair(xs: string[]): (bool, string[]) {
   return (xs.len() > 0, xs);
 }
 
-@noinline function tail_pair(n: i32, xs: string[]): (boolean, string[]) {
+@noinline function tail_pair(n: i32, xs: string[]): (bool, string[]) {
   if (n > 0) { return tail_pair(n - 1, xs); }
   return leaf_pair(xs);
 }
 
-@noinline function kept_tail_pair(n: i32, xs: string[]): (boolean, string[]) {
+@noinline function kept_tail_pair(n: i32, xs: string[]): (bool, string[]) {
   if (n > 0) { return kept_tail_pair(n - 1, xs); }
   return (xs.len() > 0, xs);
 }
 
 function main(): i32 {
   let xs: string[] = ["held"];
-  let f: (i32, string[]) => (boolean, string[]) = kept_tail_pair;
+  let f: (i32, string[]) => (bool, string[]) = kept_tail_pair;
   let before: i64 = bench.alloc_count();
   for i in 0..50 {
     let (yes, next) = tail_pair(i % 7, xs);
@@ -1167,7 +1167,7 @@ function main(): i32 {
 const pairRecordProg = `import "std/bench";
 
 struct Box { n: i32, s: string }
-struct First { b: Box, yes: boolean }
+struct First { b: Box, yes: bool }
 struct Last { n: i32, s: string }
 struct Both { xs: string[], s: string }
 struct Wide { n: i64, s: string }
@@ -1255,7 +1255,7 @@ function main(): i32 {
 
 const pairTupleRecordProg = `import "std/bench";
 
-struct Bits { at: i32, bit: i32, bad: boolean }
+struct Bits { at: i32, bit: i32, bad: bool }
 
 // The fields of Bits return in three lanes beside the u64.
 @noinline function take(own b: Bits): (Bits, u64) {
@@ -1263,7 +1263,7 @@ struct Bits { at: i32, bit: i32, bad: boolean }
 }
 
 // Each return builds the record.
-@noinline function step(own b: Bits, up: boolean): (Bits, u64) {
+@noinline function step(own b: Bits, up: bool): (Bits, u64) {
   if (up) {
     return (Bits { at: b.at + 1, bit: b.bit, bad: false }, 1u64);
   }
@@ -1320,7 +1320,7 @@ function main(): i32 {
 
 const pairTupleRecordAnyProg = `import "std/bench";
 
-struct Bits { at: i32, bit: i32, bad: boolean }
+struct Bits { at: i32, bit: i32, bad: bool }
 
 // The record is the second element.
 @noinline function second(own b: Bits): (u64, Bits) {
@@ -1333,7 +1333,7 @@ struct Bits { at: i32, bit: i32, bad: boolean }
 }
 
 // Each return builds the record.
-@noinline function step(own b: Bits, up: boolean): (boolean, Bits) {
+@noinline function step(own b: Bits, up: bool): (bool, Bits) {
   if (up) {
     return (true, Bits { at: b.at + 1, bit: b.bit, bad: false });
   }
@@ -1401,7 +1401,7 @@ function main(): i32 {
 
 const pairTupleRecordReferenceProg = `import "std/bench";
 
-struct Bits { at: i32, bit: i32, bad: boolean }
+struct Bits { at: i32, bit: i32, bad: bool }
 struct Pt { x: i32, y: i32 }
 
 // The record is the second element, beside a string.
@@ -1410,7 +1410,7 @@ struct Pt { x: i32, y: i32 }
 }
 
 // Each return builds the record and gives a different string.
-@noinline function named(own b: Bits, up: boolean): (string, Bits) {
+@noinline function named(own b: Bits, up: bool): (string, Bits) {
   if (up) {
     return ("up", Bits { at: b.at + 1, bit: b.bit, bad: false });
   }
@@ -1477,7 +1477,7 @@ function main(): i32 {
 
 const pairTupleRecordAfterProg = `import "std/bench";
 
-struct Bits { at: i32, bit: i32, bad: boolean }
+struct Bits { at: i32, bit: i32, bad: bool }
 struct Pt { x: i32, y: i32 }
 
 // The string is in the lane after the fields.
@@ -1563,7 +1563,7 @@ struct One { n: i32 }
 }
 
 // Each return builds the two records.
-@noinline function either(i: i32, up: boolean): (Pt, Pt) {
+@noinline function either(i: i32, up: bool): (Pt, Pt) {
   if (up) {
     return (Pt { x: i, y: 1 }, Pt { x: 2, y: i });
   }
@@ -1624,7 +1624,7 @@ function main(): i32 {
 const pairTupleWideProg = `import "std/bench";
 
 struct Pt { x: i32, y: i32 }
-struct Bits { at: i32, bit: i32, bad: boolean }
+struct Bits { at: i32, bit: i32, bad: bool }
 struct Five { a: i32, b: i32, c: i64, d: i32, e: i32 }
 
 // The two records and the scalar need five words.
@@ -1648,7 +1648,7 @@ struct Five { a: i32, b: i32, c: i64, d: i32, e: i32 }
 }
 
 // Each return builds the records.
-@noinline function either(i: i32, up: boolean): (Pt, Bits) {
+@noinline function either(i: i32, up: bool): (Pt, Bits) {
   if (up) {
     return (Pt { x: i, y: 1 }, Bits { at: 2, bit: i, bad: true });
   }
@@ -1842,7 +1842,7 @@ struct Wide { w: i64, z: i32 }
 }
 
 // One branch reads the array, and the other builds the record.
-@noinline function either(a: Pt[], i: i32, up: boolean): (string, Pt) {
+@noinline function either(a: Pt[], i: i32, up: bool): (string, Pt) {
   if (up) {
     return ("a", a[i]);
   }
@@ -2018,15 +2018,15 @@ struct Box2 { n: i32, s: string }
   return total;
 }
 
-@noinline function kept(b: Box2, c: Box2): (Box2, Box2, boolean) {
+@noinline function kept(b: Box2, c: Box2): (Box2, Box2, bool) {
   return (b, c, false);
 }
 
-@noinline function swapped(b: Box2, c: Box2): (Box2, Box2, boolean) {
+@noinline function swapped(b: Box2, c: Box2): (Box2, Box2, bool) {
   return (c, b, true);
 }
 
-@noinline function pick_boxes(n: i32): (Box2, Box2) => (Box2, Box2, boolean) {
+@noinline function pick_boxes(n: i32): (Box2, Box2) => (Box2, Box2, bool) {
   if (n % 2 == 0) {
     return kept;
   }
@@ -2034,7 +2034,7 @@ struct Box2 { n: i32, s: string }
 }
 
 // A tuple of two references and a flag, as the visitor of a tree walk returns.
-@noinline function boxes(n: i32, f: (Box2, Box2) => (Box2, Box2, boolean), b: Box2, c: Box2): i32 {
+@noinline function boxes(n: i32, f: (Box2, Box2) => (Box2, Box2, bool), b: Box2, c: Box2): i32 {
   let total: i32 = 0;
   for i in 0..n {
     let (x, y, changed) = f(b, c);
@@ -2282,7 +2282,7 @@ struct Box2 { n: i32, s: string }
   return total;
 }
 
-@noinline function parked(b: Box2, park: boolean): (Box2, i32) {
+@noinline function parked(b: Box2, park: bool): (Box2, i32) {
   if (park) {
     let none: i32[] = [];
     if let async.Wake.TimedOut = async.wait_any(none, Some(clock.instant().add(time.duration_millis(1)))) {
@@ -2292,11 +2292,11 @@ struct Box2 { n: i32, s: string }
   return (b, 2);
 }
 
-@noinline function ready(b: Box2, park: boolean): (Box2, i32) {
+@noinline function ready(b: Box2, park: bool): (Box2, i32) {
   return (b, 3);
 }
 
-@noinline function pick_park(n: i32): (Box2, boolean) => (Box2, i32) {
+@noinline function pick_park(n: i32): (Box2, bool) => (Box2, i32) {
   if (n % 2 == 0) {
     return parked;
   }
@@ -2304,7 +2304,7 @@ struct Box2 { n: i32, s: string }
 }
 
 // The second call parks inside the function value.
-@noinline function across_park(b: Box2, f: (Box2, boolean) => (Box2, i32)): i32 {
+@noinline function across_park(b: Box2, f: (Box2, bool) => (Box2, i32)): i32 {
   let total: i32 = 0;
   for i in 0..3 {
     let (x, k) = f(b, i == 1);

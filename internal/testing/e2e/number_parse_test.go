@@ -21,7 +21,7 @@ func TestF32ParserCorrectlyRounded(t *testing.T) {
 	delta := new(big.Rat).SetFrac(big.NewInt(1), new(big.Int).Exp(big.NewInt(10), big.NewInt(200), nil))
 	var source strings.Builder
 	source.WriteString("import \"std/f32\";\nimport \"std/number_parse\";\n")
-	source.WriteString("struct Case { text: string, bits: i32, ranged: boolean }\nfunction main(): i32 {\nlet cases: Case[] = [\n")
+	source.WriteString("struct Case { text: string, bits: i32, ranged: bool }\nfunction main(): i32 {\nlet cases: Case[] = [\n")
 	for _, bits := range lower {
 		a := new(big.Rat).SetFloat64(float64(math.Float32frombits(bits)))
 		var b *big.Rat

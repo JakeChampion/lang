@@ -1,6 +1,6 @@
 import "core/map";
 
-function pick(b: boolean): Map[string, i32] {
+function pick(b: bool): Map[string, i32] {
   return if (b) { Map { } } else { Map { "a": 1, "b": 2 } };
 }
 

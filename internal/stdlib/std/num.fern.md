@@ -45,7 +45,7 @@ function main(): i32 {
 
 ```fern
 <<decimal palindromes>>=
-pub function (n: u64) is_palindrome(): boolean {
+pub function (n: u64) is_palindrome(): bool {
   if (n != 0u64 && n % 10u64 == 0u64) {
     return false;
   }
@@ -58,15 +58,15 @@ pub function (n: u64) is_palindrome(): boolean {
   return leading == trailing || leading == trailing / 10u64;
 }
 
-pub function (n: i32) is_palindrome(): boolean {
+pub function (n: i32) is_palindrome(): bool {
   return n >= 0 && (n as u64).is_palindrome();
 }
 
-pub function (n: u32) is_palindrome(): boolean {
+pub function (n: u32) is_palindrome(): bool {
   return (n as u64).is_palindrome();
 }
 
-pub function (n: i64) is_palindrome(): boolean {
+pub function (n: i64) is_palindrome(): bool {
   return n >= 0 && (n as u64).is_palindrome();
 }
 ```

@@ -94,7 +94,7 @@ function borrowed_source(source: H[]): i32 { let xs: H[] = source; return keep(r
 `, "E051"},
 		{"resource counterpart e051-result-borrowed-through-a-value-if", `struct H { fd: i32 } function (own h: H) close(): void {}
 function keep(own ys: H[]): i32 { return ys[0].fd; }
-function pick(c: boolean, xs: H[], ys: H[]): H[] { return if (c) { xs } else { ys }; }
+function pick(c: bool, xs: H[], ys: H[]): H[] { return if (c) { xs } else { ys }; }
 function borrowed_source(source: H[]): i32 { let xs: H[] = source; let ys: H[] = []; return keep(pick(true, xs, ys)); }
 `, "E051"},
 		{"resource counterpart e051-result-borrowed-through-an-else-if-arm", `struct H { fd: i32 } function (own h: H) close(): void {}
@@ -106,7 +106,7 @@ function borrowed_source(source: H[]): i32 { let xs: H[] = source; return keep(p
 		{"resource counterpart e051-result-borrowed-through-a-value-if-local", `struct H { fd: i32 } function (own h: H) close(): void {}
 function mk(): H[] { return [H { fd: 2 }]; }
 function keep(own ys: H[]): i32 { return ys[0].fd; }
-function pick(c: boolean, xs: H[]): H[] {
+function pick(c: bool, xs: H[]): H[] {
     let r: H[] = if (c) { xs } else { mk() };
     return r;
 }
@@ -146,10 +146,10 @@ function borrowed_source(source: H[]): i32 { return keep(firsts(source)); }
 		{"shadowed data name", `struct Data { bytes: u8[] } function loan[Data](x: Data): Data { return x; } function consume[Data](own x: Data): void {} function run[Data](x: Data): void { consume(loan(x)); }`, "E051"},
 		{"copy cache concrete first", `struct Data { bytes: u8[] } struct Wrap[T] { value: T } function loan_concrete(x: Wrap[Data]): Wrap[Data] { return x; } function consume_concrete(own x: Wrap[Data]): void {} function concrete(x: Wrap[Data]): void { consume_concrete(loan_concrete(x)); } function loan_generic[Data](x: Wrap[Data]): Wrap[Data] { return x; } function consume_generic[Data](own x: Wrap[Data]): void {} function generic[Data](x: Wrap[Data]): void { consume_generic(loan_generic(x)); } `, "E051"},
 		{"copy cache generic first", `struct Data { bytes: u8[] } struct Wrap[T] { value: T } function loan_generic[Data](x: Wrap[Data]): Wrap[Data] { return x; } function consume_generic[Data](own x: Wrap[Data]): void {} function generic[Data](x: Wrap[Data]): void { consume_generic(loan_generic(x)); } function loan_concrete(x: Wrap[Data]): Wrap[Data] { return x; } function consume_concrete(own x: Wrap[Data]): void {} function concrete(x: Wrap[Data]): void { consume_concrete(loan_concrete(x)); } `, "E051"},
-		{"conditional result", `function pass[T](own x: T, b: boolean): own T { return if (b) { x } else { x }; }`, ""},
-		{"match result", `function pass[T](own x: T, b: boolean): own T { return match (b) { true => x, false => x }; }`, ""},
+		{"conditional result", `function pass[T](own x: T, b: bool): own T { return if (b) { x } else { x }; }`, ""},
+		{"match result", `function pass[T](own x: T, b: bool): own T { return match (b) { true => x, false => x }; }`, ""},
 		{"local function capture", `function run(own x: Box): void { function f(): own Box { return x; } }`, "E051"},
-		{"borrowed conditional", `function pass(x: Box, b: boolean): own Box { return if (b) { x } else { Box { values: [] } }; }`, "E051"},
+		{"borrowed conditional", `function pass(x: Box, b: bool): own Box { return if (b) { x } else { Box { values: [] } }; }`, "E051"},
 		{"bound factory", `trait Factory { function make(): own Self; } impl Factory for Box { function make(): own Self { return Box { values: [] }; } } function make[T: Factory](): own T { return T.make(); }`, ""},
 		{"trait promise", `trait Factory { function make(): own Self; } impl Factory for Box { function make(): Self { return Box { values: [] }; } }`, "E021"},
 		{"copied array element", `struct Data { bytes: u8[] } function wrap(data: Data): own Data[] { return [data]; }`, ""},
@@ -172,9 +172,9 @@ function borrowed_source(source: H[]): i32 { return keep(firsts(source)); }
 		{"nested aggregate capture", `function run(x: Box): void { let f = (): own Box[] => { let xs = [x]; return xs; }; }`, "E051"},
 		{"copied f64 lanes", `function copy(x: f64x2): own f64x2 { return x; }`, ""},
 		{"copied f32 lanes", `function copy(x: f32x4): own f32x4 { return x; }`, ""},
-		{"copied map root", `function copy(m: Map[string, boolean]): own Map[string, boolean] { return m; }`, ""},
-		{"copied map update", `function update(own m: Map[string, boolean]): own Map[string, boolean] { return m.insert("k", true); }`, ""},
-		{"copied nested map", `struct Data { entries: Map[string, boolean] } function copy(d: Data): own Data { return d; }`, ""},
+		{"copied map root", `function copy(m: Map[string, bool]): own Map[string, bool] { return m; }`, ""},
+		{"copied map update", `function update(own m: Map[string, bool]): own Map[string, bool] { return m.insert("k", true); }`, ""},
+		{"copied nested map", `struct Data { entries: Map[string, bool] } function copy(d: Data): own Data { return d; }`, ""},
 		{"borrowed map resource", `function bad(m: Map[string, Box]): own Map[string, Box] { return m; }`, "E051"},
 		{"borrowed map cell", `function bad(m: Map[string, Cell[i32]]): own Map[string, Cell[i32]] { return m; }`, "E051"},
 		{"borrowed map callback", `function bad(m: Map[string, () => i32]): own Map[string, () => i32] { return m; }`, "E051"},

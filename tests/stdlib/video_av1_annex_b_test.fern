@@ -10,15 +10,15 @@ function parse(text: string, limits: annex_b.Limits): Result[Option[annex_b.Temp
   return annex_b.next_temporal_unit(bytes, 0, limits);
 }
 
-function temporal_range(tu: annex_b.TemporalUnit, count: i32): boolean {
+function temporal_range(tu: annex_b.TemporalUnit, count: i32): bool {
   return tu.offset == 1 && tu.size == count - 1 && tu.next_offset == count && tu.frames.len() == 1;
 }
 
-function frame_range(fu: annex_b.FrameUnit, count: i32): boolean {
+function frame_range(fu: annex_b.FrameUnit, count: i32): bool {
   return fu.offset == 2 && fu.size == count - 2 && fu.units.len() == 2;
 }
 
-function payload_ranges(fu: annex_b.FrameUnit, bytes: [u8]): boolean {
+function payload_ranges(fu: annex_b.FrameUnit, bytes: [u8]): bool {
   let first = fu.units[0];
   let last = fu.units[1];
   return first.kind == 2 && first.size == 0 && first.offset == first.next_offset && last.kind == 15 && last.size == 1 && last.next_offset == bytes.len() && bytes[last.offset] == 85u8;
@@ -187,7 +187,7 @@ function limits(): test.TestOutcome {
   return test.pass();
 }
 
-function extension_case(kind: i32, sized: boolean, extra: i32): boolean {
+function extension_case(kind: i32, sized: bool, extra: i32): bool {
   let count = if (sized) { 3 } else { 2 };
   let byte = kind * 8 + 4 + (if (sized) { 2 } else { 0 });
   let bytes: u8[] = [(count + 4) as u8, (count + 3) as u8, 1, 16, count as u8, byte as u8, (extra * 8) as u8];
@@ -204,7 +204,7 @@ function extension_case(kind: i32, sized: boolean, extra: i32): boolean {
   return layer_fields(tu.frames[0], kind, extra);
 }
 
-function layer_fields(fu: annex_b.FrameUnit, kind: i32, extra: i32): boolean {
+function layer_fields(fu: annex_b.FrameUnit, kind: i32, extra: i32): bool {
   let obu = fu.units[1];
   return obu.extension && obu.kind == kind && obu.temporal_id == extra / 4 && obu.spatial_id == extra % 4 && obu.size == 0;
 }

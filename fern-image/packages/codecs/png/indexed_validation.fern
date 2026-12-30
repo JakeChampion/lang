@@ -16,7 +16,7 @@ function unfiltered(state: ValidationState, value: u8): ValidationState {
   return ValidationState { ...state, position: state.position + 1, current: state.current.with(x, sample) };
 }
 
-function byte(state: ValidationState, value: u8, width: i32, stride: i32, table: palette.IndexedPalette, cancelled: () => boolean): Result[ValidationState, palette.PaletteError] {
+function byte(state: ValidationState, value: u8, width: i32, stride: i32, table: palette.IndexedPalette, cancelled: () => bool): Result[ValidationState, palette.PaletteError] {
   let next = state;
   if (state.position == 0) {
     if (value > 4) {
@@ -34,7 +34,7 @@ function byte(state: ValidationState, value: u8, width: i32, stride: i32, table:
 }
 
 // The caller supplies a checked indexed layout and state from this module.
-pub function chunk(state: ValidationState, bytes: [u8], width: i32, stride: i32, table: palette.IndexedPalette, cancelled: () => boolean): Result[ValidationState, palette.PaletteError] {
+pub function chunk(state: ValidationState, bytes: [u8], width: i32, stride: i32, table: palette.IndexedPalette, cancelled: () => bool): Result[ValidationState, palette.PaletteError] {
   let next = state;
   for i in 0..bytes.len() {
     if (i % 256 == 0 && cancelled()) {

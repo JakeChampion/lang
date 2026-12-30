@@ -56,7 +56,7 @@ pub function alloc(f: frames.Frames, tables: pagetable.Tables, bytes: usize): Op
 }
 
 // Returns the frames of `b`. False when `b` is not a buffer of `f`.
-pub function free(f: frames.Frames, tables: pagetable.Tables, b: Buffer): boolean {
+pub function free(f: frames.Frames, tables: pagetable.Tables, b: Buffer): bool {
   let n = b.bytes / frames.FRAME_BYTES;
   if (!tables.map_normal(b.virtual, b.bytes)) {
     return false;
@@ -66,7 +66,7 @@ pub function free(f: frames.Frames, tables: pagetable.Tables, b: Buffer): boolea
 }
 
 // Whether the buffer lies entirely outside [start, end).
-pub function (b: Buffer) outside(start: usize, end: usize): boolean {
+pub function (b: Buffer) outside(start: usize, end: usize): bool {
   return b.virtual + b.bytes <= start || b.virtual >= end;
 }
 

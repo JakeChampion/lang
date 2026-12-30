@@ -139,7 +139,7 @@ Fern function gets the Java value:
 | Java | Fern |
 |---|---|
 | a reference, such as `String`, `Object` or `int[]` | `usize`, or a struct with one `usize` field |
-| `boolean` | `u8` |
+| `bool` | `u8` |
 | `byte`, `char`, `short`, `int` | `i32` |
 | `long` | `i64` |
 | `float`, `double` | `f32`, `f64` |

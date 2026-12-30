@@ -1159,7 +1159,7 @@ grammar runs once a line. Its per-line cost is 54k retired instructions
 against GNU's roughly 30k, and it is the backend's indexed-byte floor
 across the lexer plus the parse state's struct copies, after the two
 larger costs were taken out: a tuple carrying a struct is boxed on every
-return (a `(boolean, Pc, i32)` from each grammar item cost 330
+return (a `(bool, Pc, i32)` from each grammar item cost 330
 instructions where returning the struct costs 55), and the word tables
 were a strcmp per entry.
 

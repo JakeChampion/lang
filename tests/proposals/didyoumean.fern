@@ -90,7 +90,7 @@ function rank(typed: string, candidates: string[]): Ranked[] {
   return out;
 }
 
-function name_lt(a: string, b: string): boolean {
+function name_lt(a: string, b: string): bool {
   let n = a.len();
   if (b.len() < n) {
     n = b.len();

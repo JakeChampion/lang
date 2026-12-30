@@ -85,7 +85,7 @@ pub function event(e: android.Event): Option[Event] {
 // the title and the text, the label of the action of the app or "" for no
 // action, and the label of the stop action or "" for no stop action. When `unlock` is set, the
 // action of the app needs an unlocked phone, from API level 31.
-pub struct Notice { channel: string, channel_name: string, title: string, text: string, action: string, stop: string, unlock: boolean }
+pub struct Notice { channel: string, channel_name: string, title: string, text: string, action: string, stop: string, unlock: bool }
 
 // An action in the media notification. The service handles its intent.
 pub struct MediaButton { label: string, action: string, icon: i32 }
@@ -140,11 +140,11 @@ function text(e: jni.Env, value: string): Result[jni.Object, jni.JavaError] {
 // Starts the foreground service `class`, the Java name of the app's @jni
 // subclass of Service. It is false when Android refuses, for example while
 // the app is in the background. Call it on the loop thread.
-pub function start(ctx: usize, class: string): boolean {
+pub function start(ctx: usize, class: string): bool {
   return start_media(ctx, class, jni.Global { ref: 0 as usize });
 }
 
-function started(e: jni.Env, c: bindings.Classes, activity: bindings.Context, class: string, session: jni.Global): Result[boolean, jni.JavaError] {
+function started(e: jni.Env, c: bindings.Classes, activity: bindings.Context, class: string, session: jni.Global): Result[bool, jni.JavaError] {
   let intent = c.intent.new(e, activity, load(e, c, activity, class)?)?;
   if (!session.is_null()) {
     let with_session = c.intent.put_extra(e, intent, SESSION_EXTRA, jni.Object { ref: session.ref })?;
@@ -156,7 +156,7 @@ function started(e: jni.Env, c: bindings.Classes, activity: bindings.Context, cl
 // Starts the foreground service `class` with the notification of the media
 // session whose token is `session`, from `std/android/session`. Android
 // shows that notification as the media controls of the app.
-pub function start_media(ctx: usize, class: string, session: jni.Global): boolean {
+pub function start_media(ctx: usize, class: string, session: jni.Global): bool {
   let e = android.env(ctx);
   let Some(c) = begin(e) else {
     return false;

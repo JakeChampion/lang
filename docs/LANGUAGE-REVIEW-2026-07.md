@@ -191,7 +191,7 @@ match (s) {
   verbose form with annotations is common:
 
   ```fern
-  let evens = iter.filter(iter.of(xs), function(x: i32): boolean { return x % 2 == 0; });
+  let evens = iter.filter(iter.of(xs), function(x: i32): bool { return x % 2 == 0; });
   ```
 
 - Enum variant names are globally unique (#15): `Color { Red }` and

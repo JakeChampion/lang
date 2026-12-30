@@ -208,7 +208,7 @@ pub(package) function environment_with(more: string[]): string[] {
 }
 
 // An entry of `entries` has the name of `entry`.
-function __proc_names(entries: string[], entry: string): boolean {
+function __proc_names(entries: string[], entry: string): bool {
   let name = entry.split("=")[0] + "=";
   for e in entries {
     if (e.starts_with(name)) {
@@ -308,7 +308,7 @@ function __proc_drain(out: Reader, err: Reader): (u8[], u8[]) {
 
 // The pipe to read next: 0 for the standard output and 1 for the standard
 // error. `open` says which pipes have not ended.
-function __proc_ready(out: i32, err: i32, open: boolean[]): i32 {
+function __proc_ready(out: i32, err: i32, open: bool[]): i32 {
   if (!open[0] || !open[1]) {
     return if (open[0]) { 0 } else { 1 };
   }
@@ -422,7 +422,7 @@ A core dump holds the memory of a process. `disable_dumps` calls `prctl(PR_SET_D
 <<the control of a process>>=
 // A process with the id `pid` exists. The caller can have no permission to
 // send a signal to it. A `pid` of zero or less gives false.
-pub function is_alive(pid: i32): boolean {
+pub function is_alive(pid: i32): bool {
   return process_alive(pid);
 }
 
@@ -463,7 +463,7 @@ pub function set_arguments(argv: string[]): void {
 }
 
 // Keeps the caller out of a core dump. True when the kernel accepts it.
-pub function disable_dumps(): boolean {
+pub function disable_dumps(): bool {
   return disable_core_dumps();
 }
 ```

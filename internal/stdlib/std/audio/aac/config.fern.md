@@ -39,9 +39,9 @@ import "std/audio/pcm";
 import "core/cmp";
 
 @derive(cmp.Eq)
-pub struct Config { object_type: i32, sample_rate: i32, rate_index: i32, channel_config: i32, channels: i32, frame_size: i32, layout: i32[], sbr: boolean, stereo: boolean }
+pub struct Config { object_type: i32, sample_rate: i32, rate_index: i32, channel_config: i32, channels: i32, frame_size: i32, layout: i32[], sbr: bool, stereo: bool }
 
-pub struct Adts { config: Config, bytes: i32, header_bytes: i32, blocks: i32, protected: boolean, mpeg2: boolean }
+pub struct Adts { config: Config, bytes: i32, header_bytes: i32, blocks: i32, protected: bool, mpeg2: bool }
 
 pub const SAMPLE_RATES: i32[] = [96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350];
 

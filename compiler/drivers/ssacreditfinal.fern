@@ -13,13 +13,13 @@ import "../ssacreditabi" as abi;
 import "./ssacreditsparse" as sparse;
 import "../util";
 
-function require(ok: boolean, code: i32): void {
+function require(ok: bool, code: i32): void {
   if (!ok) {
     exit(code);
   }
 }
 
-function check(sub: ircore.Sub, fs: ssa.SFunc[], calls: string[], ok: boolean): void {
+function check(sub: ircore.Sub, fs: ssa.SFunc[], calls: string[], ok: bool): void {
   let p = abi.check_wrapper_final(sub, fs, "handoff", "replace", "__sem_drop_Parent", "__sem_release_Parent", calls);
   if (p.ok != ok || p.function_name == "" || p.message == "" || ok && (p.function_name != "handoff" || p.message != "proved checked storage wrapper continuation")) {
     print(p.function_name + ": " + p.message);
@@ -46,7 +46,7 @@ function assertion_names(fs: ssa.SFunc[]): string[] {
   return [];
 }
 
-function ownership_effect(name: string, op: ssa.SInst): boolean {
+function ownership_effect(name: string, op: ssa.SInst): bool {
   if (name == "parent") {
     return op.kind_tag == ssa.ST_AT;
   }
@@ -127,7 +127,7 @@ function metadata_controls(sub: ircore.Sub, fs: ssa.SFunc[], calls: string[]): v
   check(ircore.Sub { ...sub, physical_finalizers: [ssasem.Finalizer { receiver: "Parent", symbol: "finalize", writes: true }] }, fs, calls, false);
 }
 
-function controls(sub: ircore.Sub, fs: ssa.SFunc[], sparse_ids: boolean): void {
+function controls(sub: ircore.Sub, fs: ssa.SFunc[], sparse_ids: bool): void {
   let actual: ssa.SFunc[] = [];
   for f in fs {
     actual = actual.append(if (sparse_ids && f.name != "require") { sparse.rename(f) } else { f });
@@ -157,7 +157,7 @@ function controls(sub: ircore.Sub, fs: ssa.SFunc[], sparse_ids: boolean): void {
   }
 }
 
-pub function run(source: string, target: string, exiting: boolean): void {
+pub function run(source: string, target: string, exiting: bool): void {
   let driven = semlower.driven(boxed.parsed(source, ["parent", "replace", "handoff"]), target);
   let sub = driven.sub;
   let initial: ssa.SFunc[] = [];

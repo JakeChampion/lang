@@ -14,7 +14,7 @@ import "./passing";
 // receiver is, so every write in the loop then tests only its bounds or
 // capacity.
 
-pub struct Hoisted { func: ssasem.Func, changed: boolean }
+pub struct Hoisted { func: ssasem.Func, changed: bool }
 
 pub function hoisted(f: ssasem.Func, modes: passing.Mode[]): Hoisted {
   let at = ssa.block_positions(f.graph);
@@ -63,7 +63,7 @@ pub function hoisted(f: ssasem.Func, modes: passing.Mode[]): Hoisted {
   return Hoisted { func: ssasem.Func { ...f, values: values, calls: calls, graph: graph, source_positions: sourcepos.pad_values(f.source_positions, values.len()) }, changed: true };
 }
 
-function carries_array(f: ssasem.Func, h: ssa.SBlock): boolean {
+function carries_array(f: ssasem.Func, h: ssa.SBlock): bool {
   for ins in h.insts {
     if (ins.kind_tag != ssa.PHI) {
       return false;
@@ -96,11 +96,11 @@ function entry_pred(at: i32[], h: ssa.SBlock, dom: ssadeps.Dom): i32 {
   return entry;
 }
 
-function jumps_only_to(b: ssa.SBlock, target: i32): boolean {
+function jumps_only_to(b: ssa.SBlock, target: i32): bool {
   return b.term.kind_tag == ssa.BrTerm && b.term.target == target;
 }
 
-function wanted(f: ssasem.Func, phi: ssa.SInst, e: i32, dom: ssadeps.Dom, hi: i32): boolean {
+function wanted(f: ssasem.Func, phi: ssa.SInst, e: i32, dom: ssadeps.Dom, hi: i32): bool {
   return typeinfo.is_owned_array(f.values[phi.result]) && !fresh(f, e) && grown_in_loop(f.graph, phi.result, dom, hi);
 }
 
@@ -115,7 +115,7 @@ function wanted(f: ssasem.Func, phi: ssa.SInst, e: i32, dom: ssadeps.Dom, hi: i3
 // function made from owned arrays is checked. A slot of an option that is
 // None holds no array, and the check reads its array, so an entry that can be
 // such a slot has no check.
-function owned_entry(f: ssasem.Func, modes: passing.Mode[], e: i32): boolean {
+function owned_entry(f: ssasem.Func, modes: passing.Mode[], e: i32): bool {
   let seen = __alloc_bool(f.values.len());
   let frontier: i32[] = [e];
   while (frontier.len() > 0) {
@@ -170,7 +170,7 @@ function lent_arrays(f: ssasem.Func, call: ssa.SInst, own acc: i32[]): i32[] {
   return acc;
 }
 
-function keeps_receiver(ins: ssa.SInst): boolean {
+function keeps_receiver(ins: ssa.SInst): bool {
   return ins.kind_tag == ssasem.append() || ins.kind_tag == ssasem.with() || ins.kind_tag == ssasem.arr_concat() || ins.kind_tag == ssasem.truncate() || ins.kind_tag == ssasem.arr_swap();
 }
 
@@ -185,7 +185,7 @@ function def_of(f: ssasem.Func, v: i32): ssa.SInst {
   return ssa.no_inst();
 }
 
-function fresh(f: ssasem.Func, v: i32): boolean {
+function fresh(f: ssasem.Func, v: i32): bool {
   for b in f.graph.blocks {
     for ins in b.insts {
       if (ins.result == v) {
@@ -202,7 +202,7 @@ function fresh(f: ssasem.Func, v: i32): boolean {
 // A phi reads its operand at the end of the matching predecessor, so it
 // counts only when that predecessor is `from` or reachable from it. The walk
 // stops at the block that defines v, because past it v is a new value.
-function used_after(g: ssa.SFunc, at: i32[], from: i32, v: i32, phi: i32): boolean {
+function used_after(g: ssa.SFunc, at: i32[], from: i32, v: i32, phi: i32): bool {
   let seen = __alloc_bool(g.blocks.len());
   let def = defining_block(g, v);
   let work: i32[] = [at[g.blocks[at[from]].term.target]];
@@ -242,7 +242,7 @@ function defining_block(g: ssa.SFunc, v: i32): i32 {
   return -1;
 }
 
-function reads(b: ssa.SBlock, at: i32[], reached: boolean[], v: i32, phi: i32): boolean {
+function reads(b: ssa.SBlock, at: i32[], reached: bool[], v: i32, phi: i32): bool {
   for ins in b.insts {
     if (ins.result == phi) {
       continue;
@@ -266,7 +266,7 @@ function reads(b: ssa.SBlock, at: i32[], reached: boolean[], v: i32, phi: i32): 
 // append, a write, or a byte-copy helper whose receiver is the phi. The
 // receiver can also be a phi that the first one goes into. An inner loop
 // makes such a phi, and so do the arms of a branch.
-function grown_in_loop(g: ssa.SFunc, phi: i32, dom: ssadeps.Dom, hi: i32): boolean {
+function grown_in_loop(g: ssa.SFunc, phi: i32, dom: ssadeps.Dom, hi: i32): bool {
   let held: i32[] = [phi];
   let seen = 0;
   while (seen < held.len()) {
@@ -277,7 +277,7 @@ function grown_in_loop(g: ssa.SFunc, phi: i32, dom: ssadeps.Dom, hi: i32): boole
       }
       for ins in g.blocks[i].insts {
         if (ins.kind_tag == ssa.PHI) {
-          if (ins.args.any((v: i32): boolean => util.has_i32(held, v)) && !util.has_i32(held, ins.result)) {
+          if (ins.args.any((v: i32): bool => util.has_i32(held, v)) && !util.has_i32(held, ins.result)) {
             held = held.append(ins.result);
           }
         } else if (ins.args.len() > 0 && grows(ins) && util.has_i32(held, ins.args[0])) {
@@ -289,6 +289,6 @@ function grown_in_loop(g: ssa.SFunc, phi: i32, dom: ssadeps.Dom, hi: i32): boole
   return false;
 }
 
-function grows(ins: ssa.SInst): boolean {
+function grows(ins: ssa.SInst): bool {
   return ins.kind_tag == ssasem.append() || ins.kind_tag == ssasem.with() || ins.kind_tag == ssasem.truncate() || ins.kind_tag == ssasem.arr_swap() || ins.kind_tag == ssasem.call() && rtbytecopy.is_helper(ins.str);
 }

@@ -2,11 +2,11 @@ import "../packages/codecs/qoi/qoi";
 import "../packages/pixels/pixels";
 import "std/test";
 
-function active(): boolean {
+function active(): bool {
   return false;
 }
 
-function equal(a: [u8], b: [u8]): boolean {
+function equal(a: [u8], b: [u8]): bool {
   if (a.len() != b.len()) {
     return false;
   }
@@ -29,7 +29,7 @@ function stream(width: u8, channels: u8, color: u8, body: [u8]): u8[] {
   return out.append(1);
 }
 
-function decoded(data: [u8], expected: [u8]): boolean {
+function decoded(data: [u8], expected: [u8]): bool {
   let Ok(value) = qoi.decode(data, qoi.default_limits(), active) else {
     return false;
   };
@@ -66,7 +66,7 @@ function metadata(): test.TestOutcome {
     && a.color_space == qoi.Srgb && b.color_space == qoi.Linear && b.image.layout.stride == 4);
 }
 
-function roundtrip(channels: i32, count: i32, color: qoi.ColorSpace): boolean {
+function roundtrip(channels: i32, count: i32, color: qoi.ColorSpace): bool {
   let format = if (channels == 3) { pixels.RGB8 } else { pixels.RGBA8 };
   let Ok(image) = pixels.create(count, 2, count * channels + 3, format, pixels.default_limits()) else {
     return false;
@@ -118,7 +118,7 @@ function runs(): test.TestOutcome {
   return test.assert_true(true);
 }
 
-function rejects(data: [u8], want: qoi.QoiError): boolean {
+function rejects(data: [u8], want: qoi.QoiError): bool {
   return match (qoi.decode(data, qoi.default_limits(), active)) { Err(e) => e == want, Ok(_) => false };
 }
 
@@ -164,16 +164,16 @@ function budgets(): test.TestOutcome {
 
 function cancellation(): test.TestOutcome {
   let data = stream(1, 4, 0, [192 as u8]);
-  let cancelled = match (qoi.decode(data, qoi.default_limits(), (): boolean => true)) { Err(qoi.Cancelled) => true, _ => false };
+  let cancelled = match (qoi.decode(data, qoi.default_limits(), (): bool => true)) { Err(qoi.Cancelled) => true, _ => false };
   let count = cell_new(0);
-  let late = match (qoi.decode(data, qoi.default_limits(), (): boolean => {
+  let late = match (qoi.decode(data, qoi.default_limits(), (): bool => {
     count.set(count.get() + 1);
     return count.get() > 2;
   })) { Err(qoi.Cancelled) => true, _ => false };
   let Ok(image) = pixels.create(1, 1, 3, pixels.RGB8, pixels.default_limits()) else {
     return test.fail("cancellation source");
   };
-  let encoded = match (qoi.encode(image, qoi.Srgb, 1000, (): boolean => true)) { Err(qoi.Cancelled) => true, _ => false };
+  let encoded = match (qoi.encode(image, qoi.Srgb, 1000, (): bool => true)) { Err(qoi.Cancelled) => true, _ => false };
   return test.assert_true(cancelled && late && encoded);
 }
 
@@ -224,7 +224,7 @@ function every_output_limit(): test.TestOutcome {
 
 function every_cancellation(): test.TestOutcome {
   let calls = cell_new(0);
-  let count = (): boolean => {
+  let count = (): bool => {
     calls.set(calls.get() + 1);
     return false;
   };
@@ -240,7 +240,7 @@ function every_cancellation(): test.TestOutcome {
       let total = calls.get();
       for stop in 1..total + 1 {
         calls.set(0);
-        let cancel = (): boolean => {
+        let cancel = (): bool => {
           calls.set(calls.get() + 1);
           return calls.get() >= stop;
         };
@@ -261,7 +261,7 @@ function every_cancellation(): test.TestOutcome {
   let total = calls.get();
   for stop in 1..total + 1 {
     calls.set(0);
-    let cancel = (): boolean => {
+    let cancel = (): bool => {
       calls.set(calls.get() + 1);
       return calls.get() >= stop;
     };
@@ -364,7 +364,7 @@ function reference(input: [u8]): Option[u8[]] {
   return Some(out);
 }
 
-function agrees(input: [u8]): boolean {
+function agrees(input: [u8]): bool {
   return match (qoi.decode(input, qoi.default_limits(), active)) {
     Ok(v) => match (reference(input)) { Some(want) => equal(v.image.data, want), None => false },
     Err(qoi.Cancelled) => false,

@@ -41,7 +41,7 @@ import "std/audio/pcm";
 import "std/u32";
 import "std/u64";
 
-pub opaque struct Channel { frames: i32, channels: i32, channel: i32, assignment: i32, kind: i32, wasted: i32, bits: i32, cost: i64, partition: i32, rice2: boolean, parameters: i32[], model: Option[lpc.Model] }
+pub opaque struct Channel { frames: i32, channels: i32, channel: i32, assignment: i32, kind: i32, wasted: i32, bits: i32, cost: i64, partition: i32, rice2: bool, parameters: i32[], model: Option[lpc.Model] }
 
 struct Rice { first_cost: i64, second_cost: i64, first: i32, second: i32 }
 
@@ -156,7 +156,7 @@ function predictor_cost(base: Channel, order: i32): i64 {
     + (if (base.kind >= 32) { 9i64 + order as i64 * 15i64 } else { 0i64 });
 }
 
-function partition_parameters(nodes: [i64], count: i32, wide: boolean): i32[] {
+function partition_parameters(nodes: [i64], count: i32, wide: bool): i32[] {
   let output: i32[] = [];
   for part in 0..count {
     let pair = nodes[count + part];
@@ -397,7 +397,7 @@ pub function (plan: Channel) bit_count(): i64 {
   return plan.cost;
 }
 
-pub function (plan: Channel) is_constant(): boolean {
+pub function (plan: Channel) is_constant(): bool {
   return plan.kind == 0;
 }
 

@@ -23,7 +23,7 @@ func TestSelfHostEqOwnedAndView(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			src := "import \"core/cmp\";\nfunction f(" + c.params + "): boolean { return a == b; }\nfunction main(): i32 { return 0; }\n"
+			src := "import \"core/cmp\";\nfunction f(" + c.params + "): bool { return a == b; }\nfunction main(): i32 { return 0; }\n"
 			path := filepath.Join(t.TempDir(), "main.fern")
 			if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
 				t.Fatal(err)

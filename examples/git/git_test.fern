@@ -956,7 +956,7 @@ function test_config_lines(): test.TestOutcome {
   }
   let c = config.Config { ...config.parse("[gpg]\n\t# c\n\tformat = bogus\n\n[diff \"Mine\"]\n\txfuncname\n\tfuncname = a\\\n b\n\tlast = z"), file: ".git/config" };
   let lines = c.entries.map((e: config.Entry): i32 => e.line);
-  let bare = c.entries.map((e: config.Entry): boolean => e.bare);
+  let bare = c.entries.map((e: config.Entry): bool => e.bare);
   if (lines != [3, 6, 8, 9] || bare != [false, true, false, false]) {
     return test.fail("the lines of the entries");
   }
@@ -1296,7 +1296,7 @@ function test_deferred_blobs(): test.TestOutcome {
 
 // The merge of three texts with the names `ours`, `base` and `theirs`,
 // and its status in front.
-function merged_text(o: merge.Options, driver: string, marker: i32, inner: boolean, base: string, ours: string, theirs: string): string {
+function merged_text(o: merge.Options, driver: string, marker: i32, inner: bool, base: string, ours: string, theirs: string): string {
   let t = merge.merge_text(o, driver, marker, inner, base.bytes(), ours.bytes(), theirs.bytes(), merge.Labels { base: "base", ours: "ours", theirs: "theirs" });
   return t.status.to_string() + ":" + unsafe { string_from_bytes_unchecked(t.bytes) };
 }
@@ -1354,7 +1354,7 @@ function test_merge_binary(): test.TestOutcome {
   if (merged_text(o, "text", 7, false, "b\n", "o\x00\n", "t\n") != "2:o\x00\n" || merged_text(o, "union", 7, true, "b\n", "o\n", "t\x00\n") != "0:b\n") {
     return test.fail("a content with a NUL");
   }
-  let sizes: (string, i32, boolean)[] = [(attr.UNSPECIFIED, 7, true), ("12", 12, true), (" +9", 9, true), ("0", 7, true), ("-3", 7, true), ("12x", 7, false), ("", 7, false), ("x", 7, false), (attr.SET, 7, false), (attr.UNSET, 7, false), ("99999999999", 7, false)];
+  let sizes: (string, i32, bool)[] = [(attr.UNSPECIFIED, 7, true), ("12", 12, true), (" +9", 9, true), ("0", 7, true), ("-3", 7, true), ("12x", 7, false), ("", 7, false), ("x", 7, false), (attr.SET, 7, false), (attr.UNSET, 7, false), ("99999999999", 7, false)];
   for c in sizes {
     let (value, want, sound) = c;
     let (size, ok) = merge.marker_size(value);

@@ -10,7 +10,7 @@ function one_plus[T: ops.Add + ops.One](x: T): T {
   return T.one().add(x);
 }
 
-function big(x: f64): boolean {
+function big(x: f64): bool {
   return x > 0.75;
 }
 

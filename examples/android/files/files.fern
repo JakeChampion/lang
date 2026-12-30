@@ -57,17 +57,17 @@ pub struct Root { label: string, path: string, total: i64, free: i64 }
 pub struct Saved { name: string, link: store.Link }
 
 // What the person copied or cut: items of one directory of one place.
-pub struct Clip { place: store.Place, dir: string, items: smb.Entry[], cut: boolean }
+pub struct Clip { place: store.Place, dir: string, items: smb.Entry[], cut: bool }
 
 // A copy that runs: its steps, the step that it is at, and its progress.
 // `open` is the path of a download that another app shows at the end.
 // `tries` counts the times that the step it is at failed.
-pub struct Task { src: store.Place, dst: store.Place, steps: store.Step[], at: i32, offset: i64, done: i64, total: i64, clip: Clip, stop: boolean, open: string, tries: i32, note: string }
+pub struct Task { src: store.Place, dst: store.Place, steps: store.Step[], at: i32, offset: i64, done: i64, total: i64, clip: Clip, stop: bool, open: string, tries: i32, note: string }
 
 // Two folders that the app keeps in step. With `both` false, files go
 // from `left` to `right` only. With `auto` true, the sync runs at each
 // start of the app.
-pub struct Sync { left: Mark, right: Mark, both: boolean, auto: boolean }
+pub struct Sync { left: Mark, right: Mark, both: bool, auto: bool }
 
 // A folder that the person pinned, or the folder of a file that the person
 // opened. `server` is the name of a saved server, or "" for the phone.
@@ -76,12 +76,12 @@ pub struct Mark { label: string, path: string, server: string }
 // A copy that did not end. `from` and `to` are the names of saved
 // servers, or "" for the phone. `names` has the name that each item got
 // in the folder `into`, or it is empty before the copy has its steps.
-pub struct Left { from: string, dir: string, items: smb.Entry[], names: string[], to: string, into: string, cut: boolean }
+pub struct Left { from: string, dir: string, items: smb.Entry[], names: string[], to: string, into: string, cut: bool }
 
 // What the app keeps from one start to the next.
 // `films` has the place where the person stopped each of the last
 // videos: the label of a mark is the position in ms.
-pub struct Prefs { sort: i32, hidden: boolean, grid: boolean, pins: Mark[], recent: Mark[], films: Mark[], left: Option[Left], syncs: Sync[], tags: Mark[], lock: string, vault: string, proof: boolean }
+pub struct Prefs { sort: i32, hidden: bool, grid: bool, pins: Mark[], recent: Mark[], films: Mark[], left: Option[Left], syncs: Sync[], tags: Mark[], lock: string, vault: string, proof: bool }
 
 // The names of the tags, and the colour of each of them. The label of the
 // mark of a tagged item is the name of its tag.
@@ -151,9 +151,9 @@ enum Job {
   Scan(i64, i32),
   Trash(i64, string, string, smb.Entry[], i64),
   Restore(i64, string, smb.Entry[]),
-  Stream(store.Place, string, i64, string, i32, i32, string, boolean),
+  Stream(store.Place, string, i64, string, i32, i32, string, bool),
   EndStream(i32, string),
-  ServeDir(store.Place, string, string, i32, i32, string, boolean),
+  ServeDir(store.Place, string, string, i32, i32, string, bool),
   ReadThumb(string, store.Place, string),
   // The last value of the two is the password of the archive, or "".
   Unpack(i64, store.Place, string, string, string),
@@ -174,7 +174,7 @@ enum Job {
   UnpackBundle(store.Place, string, string, string, i32),
   Report(i64, store.Place, string),
   Compare(i64, store.Place, string, store.Place, string),
-  PlanSync(i64, i32, store.Place, string, store.Place, string, boolean),
+  PlanSync(i64, i32, store.Place, string, store.Place, string, bool),
   PlanWeb(i64, string, string),
   RemoveTwins(i64, store.Place, string, usage.Twins),
   RenameMany(i64, store.Place, string, string[], string[]),
@@ -198,7 +198,7 @@ pub const SHORTCUTS: (string, string)[] = [("DOWNLOADS", "Downloads"), ("SEARCH"
 // What the video player of the app tells after a command: false when
 // the command failed, the position and the length in ms, and true while
 // the video plays.
-pub struct Film { ok: boolean, at: i64, long: i64, playing: boolean }
+pub struct Film { ok: bool, at: i64, long: i64, playing: bool }
 
 // The commands of the video player. FILM_OPEN takes a path or an HTTP
 // address, and FILM_SEEK takes a position in ms.
@@ -263,12 +263,12 @@ pub struct Tab { place: store.Place, label: string, top: string, path: string }
 // The most tabs at one time.
 const MOST_TABS: i32 = 6;
 
-pub struct Platform { roots: () => Root[], access: () => boolean, ask_access: () => boolean, save: (Saved[]) => boolean, keep: (Prefs) => boolean, open: (string, boolean) => boolean, install: (string) => boolean, installed: (string) => Option[Have], install_parts: () => boolean, incoming: () => Option[Incoming], play: (string, string) => boolean, busy: (string) => boolean, share: (string) => boolean, decode: (u8[], i32) => Option[draw.Image], pdf: (string, i32, i32, string) => Paper, film: (i32, string, i64) => Film, apps: () => apps.App[], app_act: (i32, string) => boolean, backup: (Prefs, Saved[], string, string) => boolean, restore: (string, string) => Result[(Prefs, Saved[]), string] }
+pub struct Platform { roots: () => Root[], access: () => bool, ask_access: () => bool, save: (Saved[]) => bool, keep: (Prefs) => bool, open: (string, bool) => bool, install: (string) => bool, installed: (string) => Option[Have], install_parts: () => bool, incoming: () => Option[Incoming], play: (string, string) => bool, busy: (string) => bool, share: (string) => bool, decode: (u8[], i32) => Option[draw.Image], pdf: (string, i32, i32, string) => Paper, film: (i32, string, i64) => Film, apps: () => apps.App[], app_act: (i32, string) => bool, backup: (Prefs, Saved[], string, string) => bool, restore: (string, string) => Result[(Prefs, Saved[]), string] }
 
 pub struct Model {
   roots: Root[],
   servers: Saved[],
-  granted: boolean,
+  granted: bool,
   // The directory for the copy of a server file that another app shows,
   // and the path of the file that waits for that app.
   cache: string,
@@ -289,7 +289,7 @@ pub struct Model {
   // The time in milliseconds when the app left the screen, or 0.
   left_at: i64,
   // True when a browser can send files to the folder of the link.
-  link_takes: boolean,
+  link_takes: bool,
   // The part of a document that the text page shows, and the number of
   // its parts. A file that is not a document has 0 parts.
   doc_part: i32,
@@ -311,7 +311,7 @@ pub struct Model {
   // What the app keeps for its password, or "" with no password. The
   // screen shows nothing of the phone while `locked`.
   lock: string,
-  locked: boolean,
+  locked: bool,
   lock_text: string,
   lock_new: string,
   // The items that have a tag, and the tag whose items the home screen
@@ -354,7 +354,7 @@ pub struct Model {
   pdf_path: string,
   leaf: i32,
   leaves: i32,
-  leaf_wanted: boolean,
+  leaf_wanted: bool,
   // The video of the Video page. `film_do` is the command that waits for
   // the player, or 0, with its address and its position. `film_ready` is
   // true when the player can start. `film_polled` is the time in ns of
@@ -376,16 +376,16 @@ pub struct Model {
   undo_next: Option[Undo],
   undo_note: string,
   apps: apps.App[],
-  apps_wanted: boolean,
+  apps_wanted: bool,
   app_needle: string,
-  app_system: boolean,
+  app_system: bool,
   app_command: i32,
   secret: string,
   ask: Option[Msg],
   retry: Option[Msg],
   film_do: i32,
   // True when the video fills the screen and the page has no controls.
-  film_bare: boolean,
+  film_bare: bool,
   // The time of the frame after the last touch of the controls, or 0
   // when the next frame gives it.
   film_seen: i64,
@@ -403,11 +403,11 @@ pub struct Model {
   // false when the person turned them off.
   cues: subs.Cue[],
   film_cue: string,
-  subs_on: boolean,
+  subs_on: bool,
   film_uri: string,
   film_ms: i64,
-  film_ready: boolean,
-  film_playing: boolean,
+  film_ready: bool,
+  film_playing: bool,
   film_at: i64,
   film_long: i64,
   film_polled: i64,
@@ -415,16 +415,16 @@ pub struct Model {
   // is a file that another app gave to this app.
   show: string,
   pack: Option[bundle.Info],
-  installing: boolean,
+  installing: bool,
   // What the Install button says while the app installs.
   install_text: string,
   // True when the index of the storage is older than the storage.
-  index_due: boolean,
+  index_due: bool,
   // How the fingers changed the picture that shows.
   zoomed: zoom.View,
   // True when the home page shows the search of the phone, what the
   // person looks for, and what the index has.
-  searching: boolean,
+  searching: bool,
   everywhere: string,
   hits: smb.Entry[],
   hit_revision: i64,
@@ -435,7 +435,7 @@ pub struct Model {
   keep_which: i32,
   // True when `preview` is all of the file as valid UTF-8, so the person
   // can edit it.
-  whole: boolean,
+  whole: bool,
   // The first bytes of the file of the text page, and how the page
   // shows them: `AS_TEXT`, `AS_BYTES` or `AS_DOCUMENT`.
   bytes: u8[],
@@ -445,21 +445,21 @@ pub struct Model {
   swap: string,
   // The text in the editor, or None when the person only reads the file.
   edit: Option[string],
-  parts: boolean,
+  parts: bool,
   // The SHA-256 sum of the file of the file screen, true while the app
   // makes it, and the sum that the person compares it with.
   sum: string,
-  summing: boolean,
+  summing: bool,
   expect: string,
   pins: Mark[],
   recent: Mark[],
   // True when the preferences changed and the file does not have them.
-  unkept: boolean,
+  unkept: bool,
   // True when the entries are what a search below the folder found. The
   // name of each entry is then its path below the folder.
-  found: boolean,
+  found: bool,
   // True when a folder shows as a grid of tiles.
-  grid: boolean,
+  grid: bool,
   // The password that the person typed for a backup, the path of the
   // backup file that the app must write, and the path of the one that it
   // must read.
@@ -467,7 +467,7 @@ pub struct Model {
   backup_to: string,
   backup_from: string,
   // True when the app compares each copied file with its source.
-  proof: boolean,
+  proof: bool,
   // The small pictures of the folder that shows, the names of the image
   // files that wait for one, and the bytes of the one that waits for the
   // decoder with its name.
@@ -481,14 +481,14 @@ pub struct Model {
   top: string,
   path: string,
   entries: smb.Entry[],
-  loading: boolean,
+  loading: bool,
   note: string,
   // The text of the last note that tells of a fault.
   fault: string,
   sort: i32,
-  hidden: boolean,
+  hidden: bool,
   query: string,
-  selecting: boolean,
+  selecting: bool,
   picked: string[],
   clip: Option[Clip],
   task: Option[Task],
@@ -506,16 +506,16 @@ pub struct Model {
   // The shares that the server of the draft has, and true while the app
   // asks for them.
   shares: string[],
-  finding: boolean,
+  finding: bool,
   // The servers that a scan of the network found, and true while it runs.
   hosts: string[],
-  scanning: boolean,
+  scanning: bool,
   revision: i64,
   task_revision: i64,
   job: Option[Job],
-  need_roots: boolean,
-  ask_access: boolean,
-  unsaved: boolean,
+  need_roots: bool,
+  ask_access: bool,
+  unsaved: bool,
 }
 
 pub enum Msg {
@@ -540,8 +540,8 @@ pub enum Msg {
   Tap(string),
   Hold(string),
   StopSelecting,
-  Copy(boolean),
-  CopyOne(string, boolean),
+  Copy(bool),
+  CopyOne(string, bool),
   Paste,
   // Starts the copy that did not end from the place where it stopped,
   // or forgets it.
@@ -551,7 +551,7 @@ pub enum Msg {
   ClearClip,
   Planned(i64, Result[store.Step[], string]),
   Advanced(i64, Result[i64, string]),
-  Proved(i64, Result[boolean, string]),
+  Proved(i64, Result[bool, string]),
   ToggleProof,
   BackupText(string),
   MakeBackup,
@@ -597,13 +597,13 @@ pub enum Msg {
   RestorePicked,
   TakeBack,
   // With true, the archive has the password that the person typed.
-  Zip(boolean),
+  Zip(bool),
   NewTab,
   ShowTab(i32),
   CloseTab,
   OpenApps,
   AppNeedle(string),
-  AppSystem(boolean),
+  AppSystem(bool),
   OpenApp(string),
   AppAct(i32),
   SaveApp,
@@ -621,7 +621,7 @@ pub enum Msg {
   InstallFile(string),
   ShareFile(string),
   ShareLink(string),
-  ServeFolder(boolean),
+  ServeFolder(bool),
   StopLink,
   ApkRead(string, Result[apkinfo.Info, string]),
   BundleRead(string, Result[bundle.Info, string]),
@@ -644,7 +644,7 @@ pub enum Msg {
   DeepSearch,
   Searched(i64, Result[smb.Entry[], string]),
   SearchInside,
-  Sought(i64, Result[(smb.Entry[], boolean), string]),
+  Sought(i64, Result[(smb.Entry[], bool), string]),
   AskAccess,
   Resumed,
   Survey,
@@ -662,10 +662,10 @@ pub enum Msg {
   RemoveCopies(i32),
   KeepCopy(i32, i32),
   IndexBuilt(Result[i32, string]),
-  SearchPhone(boolean),
+  SearchPhone(bool),
   Everywhere(string),
   Hits(i64, Result[smb.Entry[], string]),
-  OpenHit(string, boolean),
+  OpenHit(string, bool),
   RenamePicked,
   OpenFound(string),
   MapInto(string),
@@ -680,7 +680,7 @@ pub enum Msg {
   TakeOut(string),
   LockText(string),
   Unlock,
-  LockChecked(boolean),
+  LockChecked(bool),
   NewLockText(string),
   SetLock,
   LockMade(string),
@@ -701,7 +701,7 @@ pub enum Msg {
   FilmChange(i32),
   FilmFailed(i32, i32),
   FilmToggle,
-  FilmBare(boolean),
+  FilmBare(bool),
   FilmSkip(i64),
   FilmSlide(f64),
   FilmFrame(i64),
@@ -746,7 +746,7 @@ function no_server(): Saved {
 
 // The model of the home screen, with the storages and the servers.
 // `granted` is false when Android hides the files of the storages.
-pub function start(roots: Root[], granted: boolean, servers: Saved[], cache: string, prefs: Prefs): Model {
+pub function start(roots: Root[], granted: bool, servers: Saved[], cache: string, prefs: Prefs): Model {
   return Model {
     roots: roots, servers: servers, granted: granted, cache: cache, launch: "", busy: "", play: "", play_name: "", stream_port: 0, stream_token: "", link: "", link_name: "", link_takes: false, left_at: 0i64, doc_part: 0, doc_parts: 0, comic_at: 0, comic: 0, vault: prefs.vault, vault_secret: "", vault_items: [], vault_text: "", vault_again: "", vault_try: "", lock: prefs.lock, locked: prefs.lock.len() > 0, lock_text: "", lock_new: "", tags: prefs.tags, tag_shown: -1, ops: [], address: "", untrusted: "", zoomed: zoom.whole(), index_due: true, searching: false, everywhere: "", hits: [], hit_revision: 0i64, hit_note: "", keep_group: -1, keep_which: 0, whole: false, bytes: [], view_as: AS_TEXT, seek: "", swap: "", edit: None, launch_as: Show, apk: None, ask_package: "", have: None, apk_fault: "", pack: None, installing: false, install_text: "", parts: false, show: "", inside: [], inside_dir: "", usage: usage.empty(), diff: compare.empty(), diff_left: "", diff_right: "", pdf_path: "", leaf: 0, leaves: 0, leaf_wanted: false, tabs: [], tab: 0, undo: None, undo_next: None, undo_note: "", apps: [], apps_wanted: false, app_needle: "", app_system: false, app_command: 0, secret: "", ask: None, retry: None, film_do: 0, film_bare: false, film_seen: 0i64, film_resume: 0i64, films: prefs.films, left: prefs.left, syncs: prefs.syncs, sync_back: None, sync_due: auto_syncs(prefs.syncs), cues: [], film_cue: "", subs_on: true, film_uri: "", film_ms: 0i64, film_ready: false, film_playing: false, film_at: 0i64, film_long: 0i64, film_polled: 0i64, sum: "", summing: false, expect: "", pins: prefs.pins, recent: prefs.recent, unkept: false, found: false, grid: prefs.grid, proof: prefs.proof, backup_text: "", backup_to: "", backup_from: "", thumbs: [], thumb_wait: [], thumb_raw: [], thumb_name: "", page: Home, place: store.Local, label: "", top: "", path: "", entries: [], loading: false, note: "", fault: "", sort: prefs.sort, hidden: prefs.hidden, query: "",
     selecting: false, picked: [], clip: None, task: None, naming: None, name_text: "", confirm: "", draft: no_server(), preview: "", picture: None, raw: [], wide: 0, shares: [], finding: false, hosts: [], scanning: false, revision: 0i64, task_revision: 0i64, job: None, need_roots: false, ask_access: false, unsaved: false,
@@ -776,20 +776,20 @@ function open(m: Model, place: store.Place, label: string, top: string, path: st
 }
 
 function entry_named(m: Model, name: string): Option[smb.Entry] {
-  return m.entries.find((e: smb.Entry): boolean => e.name == name);
+  return m.entries.find((e: smb.Entry): bool => e.name == name);
 }
 
 // The entries of the selection, in the order that the app shows them. The
 // storage can list a folder in a different order.
 pub function picked_entries(m: Model): smb.Entry[] {
-  return ordered(m, m.entries.filter((e: smb.Entry): boolean => m.picked.contains(e.name)));
+  return ordered(m, m.entries.filter((e: smb.Entry): bool => m.picked.contains(e.name)));
 }
 
 // The entries that the list shows: with the filter and the sort order of
 // the person, and with each directory before the files.
 pub function shown(m: Model): smb.Entry[] {
   let needle = m.query.trim().to_lower();
-  let kept = m.entries.filter((e: smb.Entry): boolean => (m.hidden || !e.name.starts_with(".")) && (needle.len() == 0 || e.name.to_lower().contains(needle)));
+  let kept = m.entries.filter((e: smb.Entry): bool => (m.hidden || !e.name.starts_with(".")) && (needle.len() == 0 || e.name.to_lower().contains(needle)));
   return ordered(m, kept);
 }
 
@@ -810,7 +810,7 @@ function ordered(m: Model, entries: smb.Entry[]): smb.Entry[] {
   });
 }
 
-function valid_name(name: string): boolean {
+function valid_name(name: string): bool {
   let text = name.trim();
   return text.len() > 0 && !text.contains("/") && !text.contains("\\") && text != "." && text != "..";
 }
@@ -825,7 +825,7 @@ function start_paste(m: Model): Model {
       return told(Model { ...m, clip: None }, "The items are in this folder already.");
     }
     // A name that this folder has gets a new name, so no undo knows it.
-    let back = if (clip.items.any((e: smb.Entry): boolean => entry_named(m, e.name).is_some())) { None } else { Some(Unmove(m.place, m.path, clip.items, clip.dir)) };
+    let back = if (clip.items.any((e: smb.Entry): bool => entry_named(m, e.name).is_some())) { None } else { Some(Unmove(m.place, m.path, clip.items, clip.dir)) };
     return Model { ...m, task_revision: revision, clip: None, loading: true, undo_next: back, job: Some(Move(revision, m.place, clip.dir, clip.items, m.path)) };
   }
   let waiting = Task { src: clip.place, dst: m.place, steps: [], at: 0, offset: 0i64, done: 0i64, total: 0i64, clip: clip, stop: false, open: "", tries: 0, note: "" };
@@ -835,7 +835,7 @@ function start_paste(m: Model): Model {
 
 // The name of the saved server of `place`, or "" for the phone.
 function saved_name(m: Model, place: store.Place): string {
-  return m.servers.find((s: Saved): boolean => store.same_place(store.Remote(s.link), place)).map((s: Saved): string => s.name).unwrap_or("");
+  return m.servers.find((s: Saved): bool => store.same_place(store.Remote(s.link), place)).map((s: Saved): string => s.name).unwrap_or("");
 }
 
 // The place of the saved server `name`, or the phone for "".
@@ -843,7 +843,7 @@ function place_named(m: Model, name: string): Option[store.Place] {
   if (name.len() == 0) {
     return Some(store.Local);
   }
-  return m.servers.find((s: Saved): boolean => s.name == name).map((s: Saved): store.Place => store.Remote(s.link));
+  return m.servers.find((s: Saved): bool => s.name == name).map((s: Saved): store.Place => store.Remote(s.link));
 }
 
 // The positions of the syncs that run at the start of the app.
@@ -859,7 +859,7 @@ function auto_syncs(syncs: Sync[]): i32[] {
 
 // The name of the saved server of `place`, or "" for the phone.
 function name_of(m: Model, place: store.Place): string {
-  return m.servers.find((s: Saved): boolean => store.same_place(store.Remote(s.link), place)).map((s: Saved): string => s.name).unwrap_or("");
+  return m.servers.find((s: Saved): bool => store.same_place(store.Remote(s.link), place)).map((s: Saved): string => s.name).unwrap_or("");
 }
 
 const IN_STEP: string = "The two folders are in step.";
@@ -1001,7 +1001,7 @@ function named(left: Left, steps: store.Step[]): Left {
   let names: string[] = [];
   for item in left.items {
     let from = store.join(left.dir, item.name);
-    if let Some(step) = steps.find((s: store.Step): boolean => s.from == from) {
+    if let Some(step) = steps.find((s: store.Step): bool => s.from == from) {
       names = names.append(store.base(step.to));
     }
   }
@@ -1009,7 +1009,7 @@ function named(left: Left, steps: store.Step[]): Left {
 }
 
 // True when the two files of a step have the same SHA-256 sum.
-pub function same_sums(src: store.Place, dst: store.Place, step: store.Step): Result[boolean, string] {
+pub function same_sums(src: store.Place, dst: store.Place, step: store.Step): Result[bool, string] {
   let a = store.sha256(src, step.from)?;
   let b = store.sha256(dst, step.to)?;
   return Ok(a == b);
@@ -1206,14 +1206,14 @@ function name_update(own m: Model, msg: Msg): Model {
   }
 }
 
-function at_usage(m: Model): boolean {
+function at_usage(m: Model): bool {
   return match (m.page) {
     Usage => true,
     _ => false,
   };
 }
 
-function is_many(kind: Naming): boolean {
+function is_many(kind: Naming): bool {
   return match (kind) {
     Many => true,
     _ => false,
@@ -1222,7 +1222,7 @@ function is_many(kind: Naming): boolean {
 
 // The selected names in the order that the folder shows them.
 function picked_in_order(m: Model): string[] {
-  return shown(m).map((e: smb.Entry): string => e.name).filter((name: string): boolean => m.picked.contains(name));
+  return shown(m).map((e: smb.Entry): string => e.name).filter((name: string): bool => m.picked.contains(name));
 }
 
 // Starts the rename of each selected item with the pattern of the name
@@ -1272,7 +1272,7 @@ function remove_items(m: Model, items: smb.Entry[], key: string): Model {
 }
 
 // True when `path` is the folder `dir` or is below it.
-function inside(path: string, dir: string): boolean {
+function inside(path: string, dir: string): bool {
   return path == dir || path.starts_with(dir + "/");
 }
 
@@ -1297,13 +1297,13 @@ function vault_of(m: Model): string {
   return if (m.roots.len() > 0) { store.join(m.roots[0].path, safe.FOLDER) } else { "" };
 }
 
-function at_vault(m: Model): boolean {
+function at_vault(m: Model): bool {
   return m.roots.len() > 0 && m.path == vault_of(m);
 }
 
 // True when the items of the folder that shows can go to the vault: a
 // folder of the phone that is not the vault and not the trash.
-function vault_takes(m: Model): boolean {
+function vault_takes(m: Model): bool {
   let local = match (m.place) {
     store.Local => true,
     _ => false,
@@ -1336,7 +1336,7 @@ function vault_card(m: Model): ui.El[Msg][] {
   return [ui.card(rows.append(actions_row([ui.button("Move to the vault", VaultGo), ui.text_button("Cancel", VaultCancel)]))).spaced(8.0).wide()];
 }
 
-function at_trash(m: Model): boolean {
+function at_trash(m: Model): bool {
   return m.path == trash_of(m);
 }
 
@@ -1355,7 +1355,7 @@ function select_update(own m: Model, msg: Msg): Model {
   match (msg) {
     Tap(name) => {
       if (m.selecting) {
-        let picked = if (m.picked.contains(name)) { m.picked.filter((p: string): boolean => p != name) } else { m.picked.append(name) };
+        let picked = if (m.picked.contains(name)) { m.picked.filter((p: string): bool => p != name) } else { m.picked.append(name) };
         return Model { ...m, picked: picked, confirm: "" };
       }
       if let Some(e) = entry_named(m, name) {
@@ -1563,7 +1563,7 @@ function select_update(own m: Model, msg: Msg): Model {
       return remove_items(m, picked_entries(m), "delete");
     },
     DeleteOne(name) => {
-      return remove_items(m, m.entries.filter((e: smb.Entry): boolean => e.name == name), "delete:" + name);
+      return remove_items(m, m.entries.filter((e: smb.Entry): bool => e.name == name), "delete:" + name);
     },
     _ => {
       return m;
@@ -2125,12 +2125,12 @@ pub function thumb_names(m: Model): string[] {
     store.Web => (0, 0),
   };
   let have = m.thumbs.map((t: Thumb): string => t.name);
-  return shown(m).filter((e: smb.Entry): boolean => !e.dir && is_photo(e.name) && e.size <= bytes as i64 && !have.contains(e.name)).map((e: smb.Entry): string => e.name).take(most);
+  return shown(m).filter((e: smb.Entry): bool => !e.dir && is_photo(e.name) && e.size <= bytes as i64 && !have.contains(e.name)).map((e: smb.Entry): string => e.name).take(most);
 }
 
 // Starts the small pictures of the image files of the folder.
 function thumbs_started(m: Model): Model {
-  return next_thumb(Model { ...m, thumbs: m.thumbs.filter((t: Thumb): boolean => entry_named(m, t.name).is_some()), thumb_wait: thumb_names(m) });
+  return next_thumb(Model { ...m, thumbs: m.thumbs.filter((t: Thumb): bool => entry_named(m, t.name).is_some()), thumb_wait: thumb_names(m) });
 }
 
 // Reads the first image file that waits for a small picture.
@@ -2196,24 +2196,24 @@ function tab_row(m: Model): ui.El[Msg][] {
   return [actions_row(buttons.append(ui.text_button("Close", CloseTab).described("Close this tab")))];
 }
 
-function pinned(m: Model): boolean {
+function pinned(m: Model): bool {
   let here = mark_here(m);
-  return m.pins.any((p: Mark): boolean => p.path == here.path && p.server == here.server);
+  return m.pins.any((p: Mark): bool => p.path == here.path && p.server == here.server);
 }
 
 // The model with the file `name` first in the recent files, which hold 8.
 function remembered(m: Model, name: string): Model {
   let path = store.join(m.path, name);
   let mark = Mark { label: store.base(name), path: path, server: server_name(m) };
-  let rest = m.recent.filter((r: Mark): boolean => r.path != path || r.server != mark.server);
+  let rest = m.recent.filter((r: Mark): bool => r.path != path || r.server != mark.server);
   return Model { ...m, recent: [mark].concat(rest).take(8), unkept: true };
 }
 
 // Opens the folder of a pin, or the folder that holds a recent file.
 function open_mark(m: Model, mark: Mark): Model {
-  let dir = if (m.pins.any((p: Mark): boolean => p.path == mark.path && p.server == mark.server)) { mark.path } else { store.parent(mark.path) };
+  let dir = if (m.pins.any((p: Mark): bool => p.path == mark.path && p.server == mark.server)) { mark.path } else { store.parent(mark.path) };
   if (mark.server.len() > 0) {
-    let Some(saved) = m.servers.find((s: Saved): boolean => s.name == mark.server) else {
+    let Some(saved) = m.servers.find((s: Saved): bool => s.name == mark.server) else {
       return failed(m, "The server of this item is not saved.");
     };
     return open(m, store.Remote(saved.link), saved.name, "", dir);
@@ -2257,7 +2257,7 @@ function copied_in(fd: i32, to: string): Result[string, string] {
 // that installs them reads the same folder.
 const BUNDLE_DIR: string = ".bundle";
 
-function at_item(m: Model, path: string): boolean {
+function at_item(m: Model, path: string): bool {
   if let Item(name) = m.page {
     return store.join(m.path, name) == path;
   }
@@ -2300,7 +2300,7 @@ function play_here(m: Model, name: string): Model {
     return m;
   };
   let mark = film_mark(m, name, 0i64);
-  let kept = m.films.filter((f: Mark): boolean => f.path == mark.path && f.server == mark.server);
+  let kept = m.films.filter((f: Mark): bool => f.path == mark.path && f.server == mark.server);
   let resume = if (kept.len() > 0) { kept[0].label.parse[i64]().unwrap_or(0i64) } else { 0i64 };
   let clear = Model { ...m, page: Video(name), note: "", fault: "", film_do: FILM_OPEN, film_bare: false, film_seen: 0i64, film_resume: resume, cues: [], film_cue: "", film_ready: false, film_playing: false, film_at: 0i64, film_long: 0i64, film_polled: 0i64 };
   if let store.Local = m.place {
@@ -2325,7 +2325,7 @@ function film_kept(m: Model): Model {
     return m;
   };
   let mark = film_mark(m, name, m.film_at);
-  let rest = m.films.filter((f: Mark): boolean => f.path != mark.path || f.server != mark.server);
+  let rest = m.films.filter((f: Mark): bool => f.path != mark.path || f.server != mark.server);
   let middle = m.film_at > FILM_EDGE_MS && m.film_at < m.film_long - FILM_EDGE_MS;
   let films = if (middle) { [mark].concat(rest).take(20) } else { rest };
   if (films.len() == m.films.len() && !middle) {
@@ -2336,13 +2336,13 @@ function film_kept(m: Model): Model {
 
 // The names of the videos of the folder, in the order of the list.
 function videos(m: Model): string[] {
-  return shown(m).filter((e: smb.Entry): boolean => !e.dir && open.plays(e.name)).map((e: smb.Entry): string => e.name);
+  return shown(m).filter((e: smb.Entry): bool => !e.dir && open.plays(e.name)).map((e: smb.Entry): string => e.name);
 }
 
 // The controls hide after the video played this long with no touch.
 const FILM_HIDE_NS: i64 = 3000000000i64;
 
-function at_video(m: Model): boolean {
+function at_video(m: Model): bool {
   return match (m.page) {
     Video(_) => true,
     _ => false,
@@ -2363,7 +2363,7 @@ function film_update(own m: Model, msg: Msg): Model {
         let Video(name) = m.page else {
           return ready;
         };
-        let Some(file) = subs.beside(m.entries.filter((e: smb.Entry): boolean => !e.dir).map((e: smb.Entry): string => e.name), name) else {
+        let Some(file) = subs.beside(m.entries.filter((e: smb.Entry): bool => !e.dir).map((e: smb.Entry): string => e.name), name) else {
           return ready;
         };
         return Model { ...ready, job: Some(ReadSubs(name, m.place, store.join(m.path, file))) };
@@ -2735,7 +2735,7 @@ function browse_update(own m: Model, msg: Msg): Model {
     },
     TogglePin => {
       let here = mark_here(m);
-      let pins = if (pinned(m)) { m.pins.filter((p: Mark): boolean => p.path != here.path || p.server != here.server) } else { m.pins.append(here) };
+      let pins = if (pinned(m)) { m.pins.filter((p: Mark): bool => p.path != here.path || p.server != here.server) } else { m.pins.append(here) };
       return Model { ...m, pins: pins, unkept: true };
     },
     OpenMark(mark) => {
@@ -2841,7 +2841,7 @@ function browse_update(own m: Model, msg: Msg): Model {
       return Model { ...m, ask_access: true };
     },
     ToVault(name) => {
-      let items = if (name.len() > 0) { m.entries.filter((e: smb.Entry): boolean => e.name == name) } else { picked_entries(m) };
+      let items = if (name.len() > 0) { m.entries.filter((e: smb.Entry): bool => e.name == name) } else { picked_entries(m) };
       if (items.len() == 0 || !vault_takes(m) || m.task.is_some()) {
         return m;
       }
@@ -2956,7 +2956,7 @@ function browse_update(own m: Model, msg: Msg): Model {
     TagAs(name, tag) => {
       let path = store.join(m.path, name);
       let server = server_name(m);
-      let others = m.tags.filter((t: Mark): boolean => t.path != path || t.server != server);
+      let others = m.tags.filter((t: Mark): bool => t.path != path || t.server != server);
       if (tag < 0 || tag >= TAGS.len() || tag_of(m, name) == tag) {
         return Model { ...m, tags: others, unkept: true };
       }
@@ -3146,7 +3146,7 @@ function index_update(own m: Model, msg: Msg): own Model {
 }
 
 // True for the answer of a job that changed files.
-function changed_files(msg: Msg): boolean {
+function changed_files(msg: Msg): bool {
   return match (msg) {
     Finished(_, _, _) => true,
     _ => false,
@@ -3164,7 +3164,7 @@ function with_due_sync(own m: Model): own Model {
 
 // Starts the job that writes the index when it is due and no other job
 // starts with this message.
-function with_index(own m: Model, due: boolean): own Model {
+function with_index(own m: Model, due: bool): own Model {
   let wanted = m.index_due || due;
   if (!wanted || !m.granted || m.roots.len() == 0 || m.job.is_some()) {
     return Model { ...m, index_due: wanted };
@@ -3178,7 +3178,7 @@ pub const AWAY_MILLIS: i64 = 60000i64;
 // True when the app comes back to the screen at the time `now` and must
 // lock. A copy that runs keeps the app open, because a locked app drops
 // the results of its jobs.
-pub function returns_locked(m: Model, now: i64): boolean {
+pub function returns_locked(m: Model, now: i64): bool {
   return m.lock.len() > 0 && m.left_at > 0i64 && now - m.left_at >= AWAY_MILLIS && m.task.is_none();
 }
 
@@ -3187,12 +3187,12 @@ pub const SYNC_AWAY_MILLIS: i64 = 3600000i64;
 
 // True when the app comes back to the screen at the time `now` after an
 // hour or more, with no copy and no sync that waits.
-pub function returns_to_sync(m: Model, now: i64): boolean {
+pub function returns_to_sync(m: Model, now: i64): bool {
   return m.left_at > 0i64 && now - m.left_at >= SYNC_AWAY_MILLIS && m.task.is_none() && m.sync_due.len() == 0;
 }
 
 // True for a message that the app takes while it is locked.
-function for_lock(msg: Msg): boolean {
+function for_lock(msg: Msg): bool {
   return match (msg) {
     LockText(_) | Unlock | LockChecked(_) => true,
     _ => false,
@@ -3466,7 +3466,7 @@ pub const BACKUP_FEWEST: i32 = 8;
 
 const BACKUP_END: string = ".fernbackup";
 
-function on_phone(place: store.Place): boolean {
+function on_phone(place: store.Place): bool {
   return match (place) {
     store.Local => true,
     _ => false,
@@ -3567,7 +3567,7 @@ function effects(m: Model, platform: Platform): Model {
     next = Model { ...next, apps_wanted: false, apps: found };
     // The page of an app that is not on the phone closes.
     if let App(package) = next.page {
-      if (!found.any((a: apps.App): boolean => a.package == package)) {
+      if (!found.any((a: apps.App): bool => a.package == package)) {
         next = Model { ...next, page: Apps };
       }
     }
@@ -3671,7 +3671,7 @@ const SOUND_ENDS: string[] = [".mp3", ".flac", ".wav", ".ogg", ".m4a", ".opus", 
 
 const FILM_ENDS: string[] = [".mp4", ".mkv", ".mov", ".avi", ".webm"];
 
-function is_photo(name: string): boolean {
+function is_photo(name: string): bool {
   return name.to_lower().ends_with_any(PHOTO_ENDS);
 }
 
@@ -3933,7 +3933,7 @@ function entry_detail(e: smb.Entry): string {
 // The picture of an entry at `size` dp: its small picture when it has one,
 // or dots for what it holds.
 function entry_picture(m: Model, e: smb.Entry, size: f64): ui.El[Msg] {
-  if let Some(thumb) = m.thumbs.find((t: Thumb): boolean => t.name == e.name) {
+  if let Some(thumb) = m.thumbs.find((t: Thumb): bool => t.name == e.name) {
     return ui.picture[Msg]("thumb:" + m.path + "/" + e.name, thumb.image).width(size).height(size).rounded(6.0);
   }
   let dots = if (e.dir) { glyph(FOLDER, "dir", ui.INK) } else { file_glyph(e.name, ui.MUTED) };
@@ -3968,7 +3968,7 @@ function tag_of(m: Model, name: string): i32 {
   }
   let path = store.join(m.path, name);
   let server = server_name(m);
-  return match (m.tags.find((t: Mark): boolean => t.path == path && t.server == server)) {
+  return match (m.tags.find((t: Mark): bool => t.path == path && t.server == server)) {
     Some(found) => TAGS.index_of(found.label).unwrap_or(-1),
     None => -1,
   };
@@ -4000,7 +4000,7 @@ function tag_rows(m: Model): ui.El[Msg][] {
   }
   let rows: ui.El[Msg][] = [section("TAGS")];
   for tag in 0..TAGS.len() {
-    let items = m.tags.filter((t: Mark): boolean => t.label == TAGS[tag]);
+    let items = m.tags.filter((t: Mark): bool => t.label == TAGS[tag]);
     if (items.len() == 0) {
       continue;
     }
@@ -4035,7 +4035,7 @@ function entry_row(m: Model, e: smb.Entry): ui.El[Msg] {
 // The path of the folder that shows, below the name of its place.
 function trail(m: Model): string {
   let below = if (m.path.len() > m.top.len()) { m.path.drop(m.top.len()) } else { "" };
-  let parts = below.split("/").filter((p: string): boolean => p.len() > 0);
+  let parts = below.split("/").filter((p: string): bool => p.len() > 0);
   return [m.label].concat(parts).join(" / ");
 }
 
@@ -4190,7 +4190,7 @@ function apk_card(m: Model, name: string): ui.El[Msg][] {
 
 // True when the phone has the app of `info` from a different signer.
 // Android does not install such a file as an update.
-function signer_differs(info: apkinfo.Info, have: Option[Have]): boolean {
+function signer_differs(info: apkinfo.Info, have: Option[Have]): bool {
   return match (have) {
     Some(h) => h.signer.len() > 0 && info.signer.len() > 0 && h.signer != info.signer,
     None => false,
@@ -4230,7 +4230,7 @@ function install_label(m: Model): string {
   let Some(info) = m.apk else {
     return "Install";
   };
-  let older = m.have.map((have: Have): boolean => have.code < info.code).unwrap_or(false);
+  let older = m.have.map((have: Have): bool => have.code < info.code).unwrap_or(false);
   return if (older) { "Update" } else { "Install" };
 }
 
@@ -4408,7 +4408,7 @@ pub function mapped(tops: usage.Share[]): usage.Share[] {
 // The map of the folder: a box for each folder and file at its top, with
 // an area in proportion to its bytes. A row below names each box.
 function map_rows(u: usage.Report): ui.El[Msg][] {
-  let items = mapped(u.tops).filter((share: usage.Share): boolean => share.bytes > 0i64);
+  let items = mapped(u.tops).filter((share: usage.Share): bool => share.bytes > 0i64);
   if (items.len() < 2) {
     return [];
   }
@@ -4485,7 +4485,7 @@ function app_shown(m: Model): Option[apps.App] {
   let App(package) = m.page else {
     return None;
   };
-  let found = m.apps.filter((a: apps.App): boolean => a.package == package);
+  let found = m.apps.filter((a: apps.App): bool => a.package == package);
   return if (found.len() > 0) { Some(found[0]) } else { None };
 }
 
@@ -4863,7 +4863,7 @@ function place_in(names: string[], name: string): i32 {
 
 // The names of the pictures of the folder, in the order of the list.
 function pictures(m: Model): string[] {
-  return shown(m).filter((e: smb.Entry): boolean => !e.dir && is_photo(e.name)).map((e: smb.Entry): string => e.name);
+  return shown(m).filter((e: smb.Entry): bool => !e.dir && is_photo(e.name)).map((e: smb.Entry): string => e.name);
 }
 
 // The model with the picture `step` places after the one that shows, or
@@ -5150,5 +5150,5 @@ function system(event: android.Event, platform: Platform): Option[Msg] {
 }
 
 pub function program(platform: Platform): ui.Program[Model, Msg] {
-  return ui.program(view, update).with_jobs(start_job).with_effects((own m: Model): own Model => effects(m, platform)).with_back(back).with_frames((m: Model): boolean => at_video(m) && m.fault.len() == 0 && (m.film_playing || !m.film_ready), (ns: i64): Msg => FilmFrame(ns)).with_system((e: android.Event): Option[Msg] => system(e, platform)).with_theme(look_ui.theme);
+  return ui.program(view, update).with_jobs(start_job).with_effects((own m: Model): own Model => effects(m, platform)).with_back(back).with_frames((m: Model): bool => at_video(m) && m.fault.len() == 0 && (m.film_playing || !m.film_ready), (ns: i64): Msg => FilmFrame(ns)).with_system((e: android.Event): Option[Msg] => system(e, platform)).with_theme(look_ui.theme);
 }

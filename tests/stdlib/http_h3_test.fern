@@ -6,7 +6,7 @@ import "std/codec";
 import "std/string";
 import "std/option";
 
-struct Link { c: h3.Session, s: h3.Session, log: string, trickle: boolean }
+struct Link { c: h3.Session, s: h3.Session, log: string, trickle: bool }
 
 function linked(): Link {
   let c = h3.client(h3.config()).start(2 as i64, 6 as i64, 10 as i64);
@@ -41,7 +41,7 @@ function flow(p: Link): Link {
   return cur;
 }
 
-function deliver(to: h3.Session, a: h3.Action, trickle: boolean): h3.Session {
+function deliver(to: h3.Session, a: h3.Action, trickle: bool): h3.Session {
   match (a) {
     h3.Write(id, bytes, fin) => {
       if (!trickle || bytes.len() <= 1) {

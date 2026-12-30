@@ -51,8 +51,8 @@ function main(): i32 {
 function main(): i32 {
     let xs: i32[] = [1, 2, 3];
     let ss: string[] = ["b", "a"];
-    let a: boolean = xs.is_sorted();
-    let b: boolean = ss.is_sorted();
+    let a: bool = xs.is_sorted();
+    let b: bool = ss.is_sorted();
     if (a && !b) { return 7; }
     return 9;
 }`, []string{"__arrm_is_sorted__string"}},
@@ -75,9 +75,9 @@ function main(): i32 {
 
 	{"chained-pipeline", `import "std/array";
 function dbl(x: i32): i32 { return x * 2; }
-function big(x: i32): boolean { return x > 2; }
+function big(x: i32): bool { return x > 2; }
 @noinline function id_s(s: string): string { return s; }
-function nonempty(s: string): boolean { return s.len() > 0; }
+function nonempty(s: string): bool { return s.len() > 0; }
 function main(): i32 {
     let xs: i32[] = [1, 2, 3];
     let ss: string[] = ["a", "", "b"];
@@ -87,10 +87,10 @@ function main(): i32 {
 }`, []string{"__arrm_map__i32", "__arrm_map__string", "__arrm_filter__"}},
 
 	{"filter-narrow-and-wide", `import "std/array";
-function bigi(x: i32): boolean { return x > 1; }
-function bigl(x: i64): boolean { return x > 1i64; }
-function bigf(x: f64): boolean { return x > 1.0; }
-function nonempty(s: string): boolean { return s.len() > 0; }
+function bigi(x: i32): bool { return x > 1; }
+function bigl(x: i64): bool { return x > 1i64; }
+function bigf(x: f64): bool { return x > 1.0; }
+function nonempty(s: string): bool { return s.len() > 0; }
 function main(): i32 {
     let xs: i32[] = [1, 2, 3];
     let ls: i64[] = [1i64, 5i64, 9i64];

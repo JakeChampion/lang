@@ -33,14 +33,14 @@ impl mem.Drop for DropCell {
  function (self: Self) drop(): void { unsafe { __store_i64(self.p, __load_i64(self.p) + 1i64); } }
 }
 struct Bundle { xs: string[], label: string, cell: DropCell }
-@noinline function triple(xs: string[], n: i32): (string[], i32, boolean) { return (xs, n, n % 2 == 0); }
-@noinline function text_result(s: string, n: i32): (string, i64, boolean) { return (s, 4294967338i64 + (n as i64), n % 2 == 0); }
-@noinline function literal_result(n: i32): (string, i32, boolean) { if (n % 2 == 0) { return ("", n, true); } return ("short", n, false); }
-@noinline function quad(b: Bundle, n: i32): (Bundle, i64, f64, boolean) {
+@noinline function triple(xs: string[], n: i32): (string[], i32, bool) { return (xs, n, n % 2 == 0); }
+@noinline function text_result(s: string, n: i32): (string, i64, bool) { return (s, 4294967338i64 + (n as i64), n % 2 == 0); }
+@noinline function literal_result(n: i32): (string, i32, bool) { if (n % 2 == 0) { return ("", n, true); } return ("short", n, false); }
+@noinline function quad(b: Bundle, n: i32): (Bundle, i64, f64, bool) {
  if (n % 2 == 0) { return (b, n as i64, 1.5, true); }
  return (b, n as i64, 2.5, false);
 }
-@noinline function whole(t: (Bundle, i64, f64, boolean)): i64 { return t.1; }
+@noinline function whole(t: (Bundle, i64, f64, bool)): i64 { return t.1; }
 function main(): i32 { unsafe {
  let counter: i64[] = __alloc_i64(1);
  let ptr = (counter as usize) + 8;
@@ -64,7 +64,7 @@ function main(): i32 { unsafe {
  return 0;
 } }
 `
-const primaryReferenceAlloc = `@noinline function first(xs: i64[], n: i32): (i64[], i32, boolean) { return (xs, n, n % 2 == 0); }
+const primaryReferenceAlloc = `@noinline function first(xs: i64[], n: i32): (i64[], i32, bool) { return (xs, n, n % 2 == 0); }
 function main(): i32 {
  let xs: i64[] = __alloc_i64(args().len() + 1); xs = xs.with(0, 17i64); let before = __heap_alloc_count();
  for i in 0..1000 { let (a, n, even) = first(xs, i); if (a[0] != 17i64 || n != i || even != (i % 2 == 0)) { return 91; } }

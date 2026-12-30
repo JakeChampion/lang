@@ -69,11 +69,11 @@ pub function default_limits(): Limits {
   return Limits { max_packet_bytes: 1048576, max_output_bytes: 1048576, max_sample_rate: 192000, max_channels: 8 };
 }
 
-function valid_limits(request: capabilities.Request, limits: Limits): boolean {
+function valid_limits(request: capabilities.Request, limits: Limits): bool {
   return limits.max_packet_bytes > 0 && limits.max_output_bytes > 0 && limits.max_sample_rate >= request.sample_rate && limits.max_channels >= request.channels && limits.max_channels <= 8 && limits.max_sample_rate <= 768000;
 }
 
-function valid_encoding(value: i32): boolean {
+function valid_encoding(value: i32): bool {
   return value == PCM_I16 || value == PCM_F32;
 }
 

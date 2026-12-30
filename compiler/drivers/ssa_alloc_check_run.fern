@@ -29,7 +29,7 @@ function slot(n: i32): i32 {
   return ssa.spill_code(n);
 }
 
-struct Case { name: string, f: ssa.SFunc, reg_of: i32[], m: ssaalloccheck.Rules, ok: boolean }
+struct Case { name: string, f: ssa.SFunc, reg_of: i32[], m: ssaalloccheck.Rules, ok: bool }
 
 // v0 lives across the definition of v1.
 function overlap(): ssa.SFunc {

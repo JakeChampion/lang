@@ -13,7 +13,7 @@ struct Samples { rate: i32, channels: i32, data: f32[] }
 
 pub struct Wave { duration: i32, peaks: f64[] }
 
-pub struct Edit { first: i32, last: i32, markers: i32[], match_volume: boolean }
+pub struct Edit { first: i32, last: i32, markers: i32[], match_volume: bool }
 
 function limits(): pcm.Limits {
   return pcm.Limits { max_input_bytes: 48000000, max_samples: 12000000 };
@@ -80,7 +80,7 @@ function gain_for(input: f32[], first: i32, last: i32): f64 {
   return (0.1 / rms).min(4.0).min(0.95 / peak);
 }
 
-function segment(audio: Samples, first: i32, last: i32, match_volume: boolean): Result[u8[], string] {
+function segment(audio: Samples, first: i32, last: i32, match_volume: bool): Result[u8[], string] {
   let start = ((first as i64 * (audio.rate as i64) / 1000i64) as i32 * audio.channels).min(audio.data.len());
   let end = ((last as i64 * (audio.rate as i64) / 1000i64) as i32 * audio.channels).min(audio.data.len());
   if (end <= start) {
@@ -113,7 +113,7 @@ pub function render(source: api.LocalAudio, title: string, dir: string, edit: Ed
   if (edit.first < 0 || edit.last > duration || edit.last <= edit.first) {
     return Err("Choose a start and end inside the audio file.");
   }
-  let marks = cmp.sort_by(edit.markers.filter((time: i32): boolean => time > edit.first && time < edit.last), (a: i32, b: i32): i32 => a - b);
+  let marks = cmp.sort_by(edit.markers.filter((time: i32): bool => time > edit.first && time < edit.last), (a: i32, b: i32): i32 => a - b);
   let bounds = [edit.first].concat(marks).append(edit.last);
   let clip: api.LocalAudio[] = [];
   for i in 0..bounds.len() - 1 {

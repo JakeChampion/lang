@@ -78,8 +78,8 @@ struct Tag { name: string, n: i32 }
   for i in 0..n { out = out.append((i as f32) * (0.5 as f32)); }
   return out;
 }
-@noinline function flags(n: i32): boolean[] {
-  let out: boolean[] = [];
+@noinline function flags(n: i32): bool[] {
+  let out: bool[] = [];
   for i in 0..n { out = out.append(i % 2 == 0); }
   return out;
 }

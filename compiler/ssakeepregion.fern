@@ -2,9 +2,9 @@ import "./ssaunits";
 import "./ssatokens";
 import "./util";
 
-pub struct Bound { ok: boolean, why: string, blocks: ssaunits.Keeps[], region: ssatokens.Region }
+pub struct Bound { ok: bool, why: string, blocks: ssaunits.Keeps[], region: ssatokens.Region }
 
-pub struct Witness { ok: boolean, why: string, row: i32, slot: i32, tested: boolean }
+pub struct Witness { ok: bool, why: string, row: i32, slot: i32, tested: bool }
 
 function invalid(why: string): Bound {
   return Bound {
@@ -21,11 +21,11 @@ function end(k: ssaunits.Keeps, row: i32): i32 {
   return if (k.built[row] >= 0) { k.built[row] } else { k.taken[row] };
 }
 
-function contains(k: ssaunits.Keeps, row: i32, value: i32): boolean {
+function contains(k: ssaunits.Keeps, row: i32, value: i32): bool {
   return util.index_of_i32(k.values[row], value) >= 0 || util.index_of_i32(k.moved[row], value) >= 0;
 }
 
-function shared_value(k: ssaunits.Keeps, row: i32, other: i32): boolean {
+function shared_value(k: ssaunits.Keeps, row: i32, other: i32): bool {
   for value in k.values[row] {
     if (contains(k, other, value)) {
       return true;
@@ -39,18 +39,18 @@ function shared_value(k: ssaunits.Keeps, row: i32, other: i32): boolean {
   return false;
 }
 
-function same_row_lengths(k: ssaunits.Keeps): boolean {
+function same_row_lengths(k: ssaunits.Keeps): bool {
   let n = k.donors.len();
   return k.slots.len() == n && k.values.len() == n && k.late.len() == n && k.moved.len() == n
     && k.freed.len() == n && k.start.len() == n && k.taken.len() == n && k.built.len() == n && k.lives.len() == n;
 }
 
-function invalid_interval(k: ssaunits.Keeps, row: i32): boolean {
+function invalid_interval(k: ssaunits.Keeps, row: i32): bool {
   return k.donors[row] < 0 || k.start[row] < 0 || k.taken[row] < k.start[row]
     || k.built[row] < -1 || k.built[row] >= 0 && (k.built[row] < k.taken[row] || k.lives[row]);
 }
 
-function negative_identity(values: i32[]): boolean {
+function negative_identity(values: i32[]): bool {
   for value in values {
     if (value < 0) {
       return true;
@@ -59,7 +59,7 @@ function negative_identity(values: i32[]): boolean {
   return false;
 }
 
-function ambiguous_live(k: ssaunits.Keeps, row: i32, other: i32): boolean {
+function ambiguous_live(k: ssaunits.Keeps, row: i32, other: i32): bool {
   return k.start[row] <= end(k, other) && k.start[other] <= end(k, row)
     && (k.donors[row] == k.donors[other] || shared_value(k, row, other));
 }
@@ -122,12 +122,12 @@ pub function at(bound: Bound, block: i32, row: i32): Witness {
   };
 }
 
-function row_matches(k: ssaunits.Keeps, row: i32, pos: i32, value: i32, donor: boolean): boolean {
+function row_matches(k: ssaunits.Keeps, row: i32, pos: i32, value: i32, donor: bool): bool {
   return k.start[row] <= pos && pos <= end(k, row)
     && (donor && k.donors[row] == value || !donor && contains(k, row, value));
 }
 
-function find_row(bound: Bound, block: i32, pos: i32, value: i32, donor: boolean): i32 {
+function find_row(bound: Bound, block: i32, pos: i32, value: i32, donor: bool): i32 {
   if (!bound.ok || block < 0 || block >= bound.blocks.len() || pos < 0 || value < 0) {
     return -1;
   }
@@ -140,7 +140,7 @@ function find_row(bound: Bound, block: i32, pos: i32, value: i32, donor: boolean
   return -1;
 }
 
-function find(bound: Bound, block: i32, pos: i32, value: i32, donor: boolean): Witness {
+function find(bound: Bound, block: i32, pos: i32, value: i32, donor: bool): Witness {
   if (!bound.ok || block < 0 || block >= bound.blocks.len() || pos < 0 || value < 0) {
     return missing("invalid keep witness query");
   }

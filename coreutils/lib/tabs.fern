@@ -9,11 +9,11 @@ pub function tabs_new(): Tabs {
   return Tabs { list: none, extend: 0 as u64, increment: 0 as u64, size: 0 as u64 };
 }
 
-function is_digit(c: i32): boolean {
+function is_digit(c: i32): bool {
   return c >= 48 && c <= 57;
 }
 
-function is_blank(c: i32): boolean {
+function is_blank(c: i32): bool {
   return c == 32 || c == 9;
 }
 
@@ -101,7 +101,7 @@ function digits_start(stops: string, i: i32): i32 {
   return from;
 }
 
-function commit(t: Tabs, value: u64, want_extend: boolean, want_increment: boolean): Tabs {
+function commit(t: Tabs, value: u64, want_extend: bool, want_increment: bool): Tabs {
   if (want_extend) {
     if (t.extend != 0 as u64) {
       gnu.error("'/' specifier only allowed with the last value");

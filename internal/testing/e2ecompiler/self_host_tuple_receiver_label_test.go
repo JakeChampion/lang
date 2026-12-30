@@ -11,7 +11,7 @@ import (
 // name is never looked up. A body with a branch stays a call, and the
 // emitters must define it under the same name.
 const tupleReceiverLabelProg = `@noinline
-function flag(): boolean {
+function flag(): bool {
   return true;
 }
 
@@ -22,7 +22,7 @@ function (t: (i32, i32)) sum(): i32 {
   return t.0 - t.1;
 }
 
-function (t: (i32, string, boolean)) tag(): string {
+function (t: (i32, string, bool)) tag(): string {
   if (t.2) {
     return t.1 + t.0.to_string();
   }
@@ -31,7 +31,7 @@ function (t: (i32, string, boolean)) tag(): string {
 
 function main(): i32 {
   let p: (i32, i32) = (1, 2);
-  let q: (i32, string, boolean) = (7, "q", true);
+  let q: (i32, string, bool) = (7, "q", true);
   print(p.sum().to_string() + " " + q.tag());
   return 0;
 }

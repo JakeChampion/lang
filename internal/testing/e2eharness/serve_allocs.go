@@ -267,7 +267,7 @@ function pump(k: Cli, ms: i32): Cli {
     let r: Result[i32, net.NetError] = net.send_to(k.sock, d, k.peer);
   }
   let woke: async.Wake = async.wait_any([k.sock.fd, 1], Some(clock.instant().add(time.duration_millis(ms))));
-  let going: boolean = true;
+  let going: bool = true;
   while (going) {
     match (net.recv_from(k.sock, k.buf)) {
       Ok(got) => {
@@ -416,7 +416,7 @@ function drive(k0: Cli, rounds: i32, m: i32): (Cli, i32, i32) {
   let peak: i32 = 0;
   let last: time.Instant = now();
   while (completed < rounds) {
-    let topping: boolean = true;
+    let topping: bool = true;
     while (topping) {
       if (inflight >= m || completed + inflight >= rounds || !k.c.quic().can_open(false)) {
         topping = false;
@@ -607,7 +607,7 @@ function pump(k: Cli, ms: i32): Cli {
   }
   let woke: async.Wake = async.wait_any([k.sock.fd, 1], Some(clock.instant().add(time.duration_millis(ms))));
   let ib: net.Inbox = k.inbox;
-  let going: boolean = true;
+  let going: bool = true;
   while (going) {
     let r = ib.receive(k.sock);
     ib = r.0;

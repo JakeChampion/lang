@@ -18,7 +18,7 @@ function mark_byte(own xs: u8[], at: i32, x: u8): u8[] {
 }
 function add_byte(own xs: u8[], x: u8): u8[] { return xs.append(x); }
 function add_float(own xs: f32[], x: f32): f32[] { return xs.append(x); }
-function add_bool(own xs: boolean[], x: boolean): boolean[] { return xs.append(x); }
+function add_bool(own xs: bool[], x: bool): bool[] { return xs.append(x); }
 function add_char(own xs: char[], x: char): char[] { return xs.append(x); }
 @noinline function kept_pair(own xs: u64[], x: u64): u64[] {
   return xs.append(x).append(x + 1u64);

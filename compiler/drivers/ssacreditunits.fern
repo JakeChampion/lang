@@ -5,13 +5,13 @@ import "../ircore";
 import "../physicalbody";
 import "./ssacredithelperorigins" as helpers;
 
-function require(ok: boolean, code: i32): void {
+function require(ok: bool, code: i32): void {
   if (!ok) {
     exit(code);
   }
 }
 
-function same(a: physicalbody.Origin, b: physicalbody.Origin): boolean {
+function same(a: physicalbody.Origin, b: physicalbody.Origin): bool {
   return helpers.same(a, b);
 }
 

@@ -178,7 +178,7 @@ pub function to_annex_b(input: [u8], prefix_bytes: i32, limits: frame.Limits): R
 }
 
 // Whether the unit at `pos` is of the parameter-set type the array holds.
-function unit_kind_ok(input: [u8], pos: i32, nal_type: i32, hevc: boolean): boolean {
+function unit_kind_ok(input: [u8], pos: i32, nal_type: i32, hevc: bool): bool {
   if ((input[pos] & 128u8) != 0u8) {
     return false;
   }
@@ -193,7 +193,7 @@ function unit_kind_ok(input: [u8], pos: i32, nal_type: i32, hevc: boolean): bool
   return temporal != 0u8 && (nal_type >= 34 || temporal == 1u8);
 }
 
-function read_units(input: [u8], at: i32, count: i32, nal_type: i32, hevc: boolean, own output: u8[], budget: i32): Result[Units, frame.VideoError] {
+function read_units(input: [u8], at: i32, count: i32, nal_type: i32, hevc: bool, own output: u8[], budget: i32): Result[Units, frame.VideoError] {
   let pos = at;
   let least = if (hevc) { 2 } else { 1 };
   for _ in 0..count {
@@ -218,7 +218,7 @@ function read_units(input: [u8], at: i32, count: i32, nal_type: i32, hevc: boole
 }
 
 // The AVC profiles whose avcC record may carry the extension block.
-function extended_profile(profile: u8): boolean {
+function extended_profile(profile: u8): bool {
   for p in [100, 110, 122, 144, 244, 44, 83, 86, 118, 128, 138, 139, 134, 135] {
     if (p == profile as i32) {
       return true;
@@ -292,7 +292,7 @@ pub function avc_config(input: [u8], limits: frame.Limits): Result[Config, frame
 struct Arrays { vps: u8[], sps: u8[], pps: u8[], sei: u8[] }
 
 // The reserved bits of an hvcC record's fixed part, all set.
-function hevc_header_ok(input: [u8]): boolean {
+function hevc_header_ok(input: [u8]): bool {
   return (input[13] & 240u8) == 240u8 && (input[15] & 252u8) == 252u8 && (input[16] & 252u8) == 252u8 && (input[17] & 248u8) == 248u8 && (input[18] & 248u8) == 248u8;
 }
 

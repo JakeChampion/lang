@@ -32,7 +32,7 @@ func nestedRowLifetimeCases() map[string]string {
 	for _, tc := range []struct{ element, first, second, churn string }{
 		{"i32", "7", "9", "0"},
 		{"u8", "7 as u8", "9 as u8", "0 as u8"},
-		{"boolean", "true", "false", "true"},
+		{"bool", "true", "false", "true"},
 		{"i64", "7i64", "9i64", "0i64"},
 		{"f64", "7.0", "9.0", "0.0"},
 	} {

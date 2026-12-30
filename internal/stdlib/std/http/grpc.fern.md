@@ -34,7 +34,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<3 pub const OK: i32>>
 
-<<4 pub function is_grpc(req: HttpRequest): boolean>>
+<<4 pub function is_grpc(req: HttpRequest): bool>>
 
 <<5 function __unit(unit: i32, n: i64): Option[time.Duration]>>
 
@@ -104,11 +104,11 @@ pub const DATA_LOSS: i32 = 15;
 pub const UNAUTHENTICATED: i32 = 16;
 ```
 
-### `4 pub function is_grpc(req: HttpRequest): boolean`
+### `4 pub function is_grpc(req: HttpRequest): bool`
 
 ```fern
-<<4 pub function is_grpc(req: HttpRequest): boolean>>=
-pub function is_grpc(req: HttpRequest): boolean {
+<<4 pub function is_grpc(req: HttpRequest): bool>>=
+pub function is_grpc(req: HttpRequest): bool {
   match (req.headers.get("content-type")) {
     Some(ct) => {
       let lower = ct.to_lower();

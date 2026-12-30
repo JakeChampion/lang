@@ -311,7 +311,7 @@ streaming wire — the wire is incremental, the Fern surface is eager).
 ## Status — DONE in the self-host (#11530)
 
 On `-target wasm32-wasi` the self-host compiler takes `Stream[T]` in an async
-`@import`'s signature, for the scalar elements `boolean`, `u8`, `i32`, `u32`,
+`@import`'s signature, for the scalar elements `bool`, `u8`, `i32`, `u32`,
 `i64`, `u64`, `f32` and `f64`.
 
 - `parser.lower_stream_signatures`, run by `flatten.bundle`, rewrites each

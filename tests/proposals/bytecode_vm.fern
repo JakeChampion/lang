@@ -602,7 +602,7 @@ function test_known_answers(): test.TestOutcome {
   return test.pass();
 }
 
-function slot_is(prog: Stmt[], slot: i32, want: i32): boolean {
+function slot_is(prog: Stmt[], slot: i32, want: i32): bool {
   match (run(compile(prog), slots())) {
     Err(_) => {
       return false;

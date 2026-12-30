@@ -10,7 +10,7 @@ pub struct UnitObj {
   text: string,
 }
 
-pub struct MaybeUnit { found: boolean, obj: UnitObj }
+pub struct MaybeUnit { found: bool, obj: UnitObj }
 
 pub function empty_unit(): UnitObj {
   return UnitObj { strs: [], caggs: [], fns: [], needs: [], fn_sigs: [], text: "" };
@@ -32,7 +32,7 @@ pub function magic(): string {
   return "FERNWU4\n";
 }
 
-pub function is_current(s: string): boolean {
+pub function is_current(s: string): bool {
   if (s.len() < magic().len()) {
     return false;
   }

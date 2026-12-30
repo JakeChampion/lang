@@ -3,7 +3,7 @@
 
 struct Conn { n: i32, b: u8[] }
 
-struct Quic { stopping: boolean, conns: Conn[], name: string }
+struct Quic { stopping: bool, conns: Conn[], name: string }
 
 function (c: Conn) shutdown(): Conn {
   exit(c.n);

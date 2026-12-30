@@ -35,7 +35,7 @@ pub struct Listener { id: string, room: string, sock: Socket, address: net.Socke
 
 pub struct State { listeners: Cell[Listener[]] }
 
-pub struct Subscription { state: State, listener: Listener, alive: Cell[boolean], held: Cell[Option[Socket]] }
+pub struct Subscription { state: State, listener: Listener, alive: Cell[bool], held: Cell[Option[Socket]] }
 
 pub function state(): State {
   return State { listeners: cell_new([] as Listener[]) };
@@ -104,11 +104,11 @@ pub function wake(subscription: Subscription): void {
   signal(subscription.listener);
 }
 
-pub function wait(subscription: Subscription): boolean {
+pub function wait(subscription: Subscription): bool {
   return wait_for(subscription, None);
 }
 
-pub function wait_for(subscription: Subscription, timeout: Option[time.Duration]): boolean {
+pub function wait_for(subscription: Subscription, timeout: Option[time.Duration]): bool {
   if (!subscription.alive.get() || async.task_cancelled()) {
     return false;
   }
@@ -135,7 +135,7 @@ pub function cancel(subscription: Subscription): void {
     return;
   }
   subscription.alive.set(false);
-  let kept = subscription.state.listeners.get() |> array.filter((listener: Listener): boolean => listener.id != subscription.listener.id);
+  let kept = subscription.state.listeners.get() |> array.filter((listener: Listener): bool => listener.id != subscription.listener.id);
   subscription.state.listeners.set(kept);
   wake(subscription);
 }

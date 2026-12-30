@@ -42,14 +42,14 @@ function main(): i32 {
 }`
 
 const ownBoxedCellRebind = `function eat(own xs: string[], s: string): string[] { return xs.append(s); }
-function has(xs: string[], s: string): boolean {
+function has(xs: string[], s: string): bool {
     for x in xs { if (x == s) { return true; } }
     return false;
 }
 function run(names: string[]): i32 {
     let acc: string[] = [];
     for n in names { acc = eat(acc, n); }
-    function seen(s: string): boolean { return has(acc, s); }
+    function seen(s: string): bool { return has(acc, s); }
     let hits: i32 = 0;
     for n in names { if (seen(n)) { hits = hits + 1; } }
     return hits + acc.len();

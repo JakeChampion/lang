@@ -50,7 +50,7 @@ function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
     }
     let q: string = url.query_get(query, "q").unwrap_or("");
     let tags: string[] = url.query_get_all(query, "tag");
-    let verbose: boolean = url.query_has(query, "verbose");
+    let verbose: bool = url.query_has(query, "verbose");
     return http.plain("q=" + q + " tags=" + tags.len().to_string() + " verbose=" + verbose.to_string() + "\n");
 }
 ```

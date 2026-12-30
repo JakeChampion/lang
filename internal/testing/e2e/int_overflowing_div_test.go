@@ -7,10 +7,10 @@ import "std/i32";
 import "std/i64" as i64m;
 import "std/u32" as u32m;
 import "std/u64" as u64m;
-function di32(t: (i32, boolean), w: i32, f: boolean): boolean { return t.0 == w && t.1 == f; }
-function di64(t: (i64, boolean), w: i64, f: boolean): boolean { return t.0 == w && t.1 == f; }
-function du32(t: (u32, boolean), w: u32, f: boolean): boolean { return t.0 == w && t.1 == f; }
-function du64(t: (u64, boolean), w: u64, f: boolean): boolean { return t.0 == w && t.1 == f; }
+function di32(t: (i32, bool), w: i32, f: bool): bool { return t.0 == w && t.1 == f; }
+function di64(t: (i64, bool), w: i64, f: bool): bool { return t.0 == w && t.1 == f; }
+function du32(t: (u32, bool), w: u32, f: bool): bool { return t.0 == w && t.1 == f; }
+function du64(t: (u64, bool), w: u64, f: bool): bool { return t.0 == w && t.1 == f; }
 function main(): i32 {
     let min32: i32 = 0 - 2147483647 - 1;
     let min64: i64 = (0 as i64) - 9223372036854775807 - 1;

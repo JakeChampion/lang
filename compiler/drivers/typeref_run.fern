@@ -2,7 +2,7 @@ import "../ast";
 import "../typeref";
 import "../util";
 
-function b2s(b: boolean): string {
+function b2s(b: bool): string {
   if (b) {
     return "1";
   }
@@ -38,7 +38,7 @@ function main(): i32 {
     "(i32, string)[]", "dyn Shape", "dyn Shape[]",
     "() => P", "(i32) => i32", "(T, T) => i32", "(T) => U[]",
     "(ast.Expr, T) => T", "(() => T) => U", "(i32) => (string, i32)",
-    "Vec[(T) => boolean]", "((T) => U)[]", "(T) => U[][]",
+    "Vec[(T) => bool]", "((T) => U)[]", "(T) => U[][]",
     "(T) => () => U[]", "((((T) => U)))", "((() => U)[])",
     "(((T) => U)[][])", "(() => T, () => U)", "() => (() => U[])[]",
     "[u8]", "[u8][]", "([u8], i32)", "Option[[u8]]", "[[u8]]", "[(i32) => i32]",
@@ -164,14 +164,14 @@ function main(): i32 {
     bad += 1;
   }
 
-  out = out + "tag fn=" + typeref.fn_tag_spelling("fn", "boolean", ["T"]) + "\n";
+  out = out + "tag fn=" + typeref.fn_tag_spelling("fn", "bool", ["T"]) + "\n";
   out = out + "tag fn0=" + typeref.fn_tag_spelling("fn", "U", []) + "\n";
   out = out + "tag fn2=" + typeref.fn_tag_spelling("fn", "(string, i32)", ["T", "Map[string, U]"]) + "\n";
   out = out + "tag fnarr=" + typeref.fn_tag_spelling("fn[]", "U", ["T"]) + "\n";
   out = out + "tag fnview=" + typeref.fn_tag_spelling("[fn]", "U", ["T"]) + "\n";
   out = out + "tag opaque=" + typeref.fn_tag_spelling("fn", "", []) + "\n";
   out = out + "tag plain=" + typeref.fn_tag_spelling("i32[]", "", []) + "\n";
-  let tagged = typeref.parse_type_ref(typeref.fn_tag_spelling("fn", "boolean", ["T"]));
+  let tagged = typeref.parse_type_ref(typeref.fn_tag_spelling("fn", "bool", ["T"]));
   if (!typeref.ref_is_fn_value(tagged) || typeref.ref_ungroup(tagged).args[0].base != "T") {
     bad += 1;
   }

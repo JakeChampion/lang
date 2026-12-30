@@ -99,7 +99,7 @@ pub function at(cues: Cue[], ms: i64): string {
 pub function beside(names: string[], video: string): Option[string] {
   let stem = unicode.to_lower(video.rsplit_once(".").map((p: (string, string)): string => p.0).unwrap_or(video)) + ".";
   let fits = cmp.sort_by(
-    names.filter((name: string): boolean => {
+    names.filter((name: string): bool => {
       let low = unicode.to_lower(name);
       return low.starts_with(stem) && (low.ends_with(".srt") || low.ends_with(".vtt")) && low.drop(stem.len()).split(".").len() <= 2;
     }),

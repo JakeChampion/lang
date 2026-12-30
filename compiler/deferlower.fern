@@ -6,7 +6,7 @@ import "./util";
 
 struct DeferAcc { stmts: ast.Stmt[], actions: ast.Stmt[], flags: i32[] }
 
-function dl_stmts_have_defer(stmts: ast.Stmt[]): boolean {
+function dl_stmts_have_defer(stmts: ast.Stmt[]): bool {
   for i in 0..stmts.len() {
     if (dl_stmt_has_defer(stmts[i])) {
       return true;
@@ -15,8 +15,8 @@ function dl_stmts_have_defer(stmts: ast.Stmt[]): boolean {
   return false;
 }
 
-function dl_stmts_have_defer_deep(stmts: ast.Stmt[]): boolean {
-  function vs(st: ast.Stmt, own hit: boolean): boolean {
+function dl_stmts_have_defer_deep(stmts: ast.Stmt[]): bool {
+  function vs(st: ast.Stmt, own hit: bool): bool {
     if (hit) {
       return true;
     }
@@ -29,7 +29,7 @@ function dl_stmts_have_defer_deep(stmts: ast.Stmt[]): boolean {
       }
     }
   }
-  function ve(e: ast.Expr, own hit: boolean): boolean {
+  function ve(e: ast.Expr, own hit: bool): bool {
     return hit;
   }
   let hit = false;
@@ -39,7 +39,7 @@ function dl_stmts_have_defer_deep(stmts: ast.Stmt[]): boolean {
   return hit;
 }
 
-function dl_stmt_has_defer(st: ast.Stmt): boolean {
+function dl_stmt_has_defer(st: ast.Stmt): bool {
   match (st) {
     ast.StmtDefer(_) => {
       return true;
@@ -85,7 +85,7 @@ function dl_stmt_has_defer(st: ast.Stmt): boolean {
   }
 }
 
-function dl_exprs_have_defer(es: ast.Expr[]): boolean {
+function dl_exprs_have_defer(es: ast.Expr[]): bool {
   for i in 0..es.len() {
     if (dl_expr_has_defer(es[i])) {
       return true;
@@ -94,7 +94,7 @@ function dl_exprs_have_defer(es: ast.Expr[]): boolean {
   return false;
 }
 
-function dl_expr_has_defer(e: ast.Expr): boolean {
+function dl_expr_has_defer(e: ast.Expr): bool {
   match (e) {
     ast.ExprCall(c) => {
       if (parser.is_value_block(c)) {
@@ -197,7 +197,7 @@ pub function armed_after_assign(a: ast.StmtAssign, armed: i32): i32 {
 
 struct DeferEdgeExpr { expr: ast.Expr, armed: i32 }
 
-function dl_edges_expr(e: ast.Expr, actions: ast.Stmt[], flags: i32[], start: i32, armed0: i32, label: string, own_level: boolean): DeferEdgeExpr {
+function dl_edges_expr(e: ast.Expr, actions: ast.Stmt[], flags: i32[], start: i32, armed0: i32, label: string, own_level: bool): DeferEdgeExpr {
   match (e) {
     ast.ExprCall(c) => {
       if (parser.is_value_block(c)) {
@@ -226,7 +226,7 @@ function dl_edges_expr(e: ast.Expr, actions: ast.Stmt[], flags: i32[], start: i3
   return DeferEdgeExpr { expr: astwalk.with_expr_children(e, out), armed: armed };
 }
 
-function dl_expand_loop_edges(stmts: ast.Stmt[], actions: ast.Stmt[], flags: i32[], start: i32, armed0: i32, label: string, own_level: boolean): DeferEdges {
+function dl_expand_loop_edges(stmts: ast.Stmt[], actions: ast.Stmt[], flags: i32[], start: i32, armed0: i32, label: string, own_level: bool): DeferEdges {
   let out: ast.Stmt[] = [];
   let armed = armed0;
   for i in 0..stmts.len() {
@@ -482,7 +482,7 @@ function dl_cleanup_kind(actions: ast.Stmt[], flags: i32[], want: i32, end: i32)
   return out;
 }
 
-function dl_is_err_value(e: ast.Expr): boolean {
+function dl_is_err_value(e: ast.Expr): bool {
   match (e) {
     ast.ExprIdent(id) => {
       return id.name == "None";
@@ -532,7 +532,7 @@ function dl_arm_expr(e: ast.Expr, own acc: i32): i32 {
   return acc;
 }
 
-function dl_arm_descend(e: ast.Expr): boolean {
+function dl_arm_descend(e: ast.Expr): bool {
   if let ast.ExprLambda(l) = e {
     return parser.is_value_block_origin(l.origin);
   }
@@ -675,7 +675,7 @@ function dl_expand_return_stmt(st: ast.Stmt, actions: ast.Stmt[], flags: i32[], 
   }
 }
 
-function dl_zeroable(t: string): boolean {
+function dl_zeroable(t: string): bool {
   return t.len() > 0;
 }
 
@@ -716,10 +716,10 @@ function lower_defers_body(body0: ast.Stmt[], ret: string, fn_ret: string, fn_pa
     body = body.append(dl_defret_decl(ret, fn_ret, fn_param_types));
   }
   for i in 0..cr.actions.len() {
-    body = body.append(astbuild.s_var("__dfa" + util.i32_to_string(i), "boolean", astbuild.e_bool(false)));
+    body = body.append(astbuild.s_var("__dfa" + util.i32_to_string(i), "bool", astbuild.e_bool(false)));
   }
-  body = body.append(astbuild.s_var(parser.DFA_TRYALL, "boolean", astbuild.e_bool(false)));
-  body = body.append(astbuild.s_var(parser.DFA_TRYERR, "boolean", astbuild.e_bool(false)));
+  body = body.append(astbuild.s_var(parser.DFA_TRYALL, "bool", astbuild.e_bool(false)));
+  body = body.append(astbuild.s_var(parser.DFA_TRYERR, "bool", astbuild.e_bool(false)));
   for k in 0..expanded.len() {
     body = body.append(expanded[k]);
   }
@@ -847,7 +847,7 @@ function dl_ll_expr(e: ast.Expr): ast.Expr {
   }
 }
 
-function dl_is_source_iife(c: ast.ExprCall): boolean {
+function dl_is_source_iife(c: ast.ExprCall): bool {
   if (c.args.len() != 0) {
     return false;
   }

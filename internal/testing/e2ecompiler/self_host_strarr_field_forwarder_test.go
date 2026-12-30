@@ -208,7 +208,7 @@ function main(): i32 {
 		{
 			name: "two_field_forwarder_not_registered",
 			src: `struct Holder { xs: string[], ys: string[] }
-function (h: Holder) get(pick: boolean): string[] { if (pick) { return h.xs; } return h.ys; }
+function (h: Holder) get(pick: bool): string[] { if (pick) { return h.xs; } return h.ys; }
 function w(pre: string): string { return pre + "-a-wide-payload-past-any-inline-threshold-0123456789"; }
 function main(): i32 {
     let t: i32 = 0;

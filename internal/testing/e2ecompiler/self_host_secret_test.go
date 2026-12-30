@@ -97,9 +97,9 @@ function main(): i32 {
 // get the box that the scan reads. The scan counts a byte only when the other
 // byte of its pair is also 65, because a freed block can hold a stack address.
 const secretScalarsSrc = `@secret
-struct Key { a: u64, b: i64, c: i32, d: f64, e: u64, f: u64, g: boolean }
+struct Key { a: u64, b: i64, c: i32, d: f64, e: u64, f: u64, g: bool }
 
-struct Plain { a: u64, b: i64, c: i32, d: f64, e: u64, f: u64, g: boolean }
+struct Plain { a: u64, b: i64, c: i32, d: f64, e: u64, f: u64, g: bool }
 
 @noinline
 function make_key(v: u64): Key {

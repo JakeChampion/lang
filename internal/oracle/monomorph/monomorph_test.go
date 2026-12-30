@@ -146,7 +146,7 @@ func TestRunRewritesGenericStructLitsInEveryPosition(t *testing.T) {
 function rewrap[T](x: T): Box[T] { return Box { ...Box { v: x }, v: x }; }
 function main(): i32 {
     let a: Box[i32] = rewrap(1);
-    let b: Box[boolean] = rewrap(true);
+    let b: Box[bool] = rewrap(true);
     if (b.v) { return a.v; }
     return 0;
 }`,
@@ -258,7 +258,7 @@ func TestRunHandlesPartiallyInferredGenericCalls(t *testing.T) {
 	}{
 		{
 			name: "pick with Ok+Err args, Result destination annotation",
-			src: `function pick[T](cond: boolean, a: T, b: T): T { return if (cond) { a } else { b }; }
+			src: `function pick[T](cond: bool, a: T, b: T): T { return if (cond) { a } else { b }; }
 function main(): i32 {
     let r: Result[i32, i32] = pick(true, Ok(1), Err(2));
     return 0;
@@ -274,7 +274,7 @@ function main(): i32 {
 		},
 		{
 			name: "pick with None+None args, Option destination annotation",
-			src: `function pick[T](cond: boolean, a: T, b: T): T { return if (cond) { a } else { b }; }
+			src: `function pick[T](cond: bool, a: T, b: T): T { return if (cond) { a } else { b }; }
 function main(): i32 {
     let o: Option[i32] = pick(true, None, None);
     return 0;
@@ -1115,7 +1115,7 @@ func TestAssocCallRewriteNamesEveryScalarWidth(t *testing.T) {
 		{"u8", "0 as u8", "b as i32"},
 		{"f32", "0.0 as f32", "b as i32"},
 		{"f64", "0.0", "b as i32"},
-		{"boolean", "false", "0"},
+		{"bool", "false", "0"},
 		{"string", `""`, "b.len()"},
 	}
 	for _, s := range scalars {

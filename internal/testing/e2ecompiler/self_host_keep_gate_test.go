@@ -26,14 +26,14 @@ func TestSelfHostKeepGateBeforeRetain(t *testing.T) {
 const keepGateBeforeRetainSrc = `struct SInst { kind_tag: i32, result: i32, args: i32[], imm: i32, str: string, ir_kind: i32 }
 struct STerm { kind_tag: i32, cond: i32, target: i32, t: i32, f: i32, value: i32 }
 struct SBlock { id: i32, insts: SInst[], term: STerm, preds: i32[] }
-struct SFunc { name: string, nparams: i32, nvals: i32, blocks: SBlock[], entry: i32, takes_env: boolean }
+struct SFunc { name: string, nparams: i32, nvals: i32, blocks: SBlock[], entry: i32, takes_env: bool }
 function inst(k: i32, v: i32, args: i32[], imm: i32, name: string): SInst {
   return SInst { ir_kind: name.len(), kind_tag: k, result: v, args: args, imm: imm, str: name };
 }
 function call(v: i32, a: i32, name: string): SInst {
   return inst(9, v, [a], 0, name);
 }
-@noinline function expect(f: SFunc, modes: i32[], owned: boolean, status: i32, phrase: string, id: i32): void {
+@noinline function expect(f: SFunc, modes: i32[], owned: bool, status: i32, phrase: string, id: i32): void {
   let n = 0;
   for b in f.blocks {
     n += b.id + b.insts.len() + b.term.t + b.preds.len();

@@ -60,7 +60,7 @@ pub struct Unit { offset: i64, bytes: u8[] }
 
 pub enum Event { Waiting, UnitReady(Unit), End }
 
-pub struct Stream { buffer: source.Buffer, limits: Limits, offset: i64, scan: i32, start: i32, zeros: i32, units: i32, operations: i32, done: boolean }
+pub struct Stream { buffer: source.Buffer, limits: Limits, offset: i64, scan: i32, start: i32, zeros: i32, units: i32, operations: i32, done: bool }
 
 pub struct Step { stream: Stream, event: Event }
 
@@ -170,7 +170,7 @@ function finish(own stream: Stream): Result[Step, ReadError] {
   return emit(stream);
 }
 
-function read_more(own buffer: source.Buffer, probe: boolean, read: (i32) => Result[u8[], IoError]): Result[source.Buffer, ReadError] {
+function read_more(own buffer: source.Buffer, probe: bool, read: (i32) => Result[u8[], IoError]): Result[source.Buffer, ReadError] {
   let limits = buffer.limits;
   let needed = buffer.available() + 1;
   let chunk = if (probe) { 1 } else { limits.chunk_size };

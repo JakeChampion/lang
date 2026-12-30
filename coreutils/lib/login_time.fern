@@ -2,7 +2,7 @@ import "std/time";
 import "std/tz";
 import "./locale";
 
-pub struct Format { iso: boolean }
+pub struct Format { iso: bool }
 
 pub function selected(): Format {
   return Format { iso: locale.hard("LC_TIME") };

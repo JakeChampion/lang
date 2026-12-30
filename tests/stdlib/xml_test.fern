@@ -437,7 +437,7 @@ function test_work(): test.TestOutcome {
 }
 
 // The bytes of `text` in UTF-16. `text` has only ASCII characters.
-function utf16(text: string, big: boolean, mark: boolean): u8[] {
+function utf16(text: string, big: bool, mark: bool): u8[] {
   let out: u8[] = [];
   if (mark) {
     out = if (big) { [0xFEu8, 0xFFu8] } else { [0xFFu8, 0xFEu8] };

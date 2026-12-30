@@ -81,9 +81,9 @@ class AstEqGeneratorTest(unittest.TestCase):
     def test_a_comparison_has_a_limit(self):
         out = render()
         self.assertIn(f"const LIMIT: i32 = {gen_ast_eq.LIMIT};", out)
-        self.assertIn("pub function same_expr_call(a: ast.ExprCall, b: ast.ExprCall): boolean {\n"
+        self.assertIn("pub function same_expr_call(a: ast.ExprCall, b: ast.ExprCall): bool {\n"
                       "  return expr_call_left(a, b, LIMIT) >= 0;\n}", out)
-        self.assertIn("pub function same_type(a: typeinfo.Type, b: typeinfo.Type): boolean {\n"
+        self.assertIn("pub function same_type(a: typeinfo.Type, b: typeinfo.Type): bool {\n"
                       "  return type_left(a, b, LIMIT) >= 0;\n}", out)
         # A struct with no node below it is one node.
         self.assertIn("  if (left <= 0 || a.width != b.width) {\n    return -1;\n  }\n  return left - 1;\n}", out)

@@ -1,7 +1,7 @@
 function __fern_write_file_bytes(path: string, bytes: i32[]): Result[void, IoError] {
   let plen: i32 = path.len();
   let pathz: usize = __raw_alloc(plen + 1);
-  let invalid: boolean = false;
+  let invalid: bool = false;
   let i: i32 = 0;
   while (i < plen) {
     let c: i32 = path[i] as i32;

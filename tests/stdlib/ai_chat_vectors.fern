@@ -10,7 +10,7 @@ pub const TEMPLATE_SHA256: string = "872be49dbb638044ad01b60388f48d469ff2980e5f0
 // One conversation. `roles` has "system", "user" or "assistant" for each
 // message. `texts` and `prompt` are UTF-8 in hexadecimal. `ids` has the
 // tokens of the prompt with the tokenizer of ai_tokenizer_vectors.fern.
-pub struct Case { roles: string[], texts: string[], start_answer: boolean, prompt: string, ids: i32[] }
+pub struct Case { roles: string[], texts: string[], start_answer: bool, prompt: string, ids: i32[] }
 
 pub function cases(): Case[] {
   return [

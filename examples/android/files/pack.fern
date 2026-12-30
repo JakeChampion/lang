@@ -45,7 +45,7 @@ pub function put(place: store.Place, path: string, data: u8[]): Result[void, str
 // The parts of the name of an entry that are safe below a folder: no
 // empty part, no "." and no "..", so no entry leaves the folder.
 pub function safe_parts(name: string): string[] {
-  return name.replace("\\", "/").split("/").filter((p: string): boolean => p.len() > 0 && p != "." && p != "..");
+  return name.replace("\\", "/").split("/").filter((p: string): bool => p.len() > 0 && p != "." && p != "..");
 }
 
 // One file of a new archive: its name in the archive and its bytes.
@@ -119,5 +119,5 @@ pub function pack(place: store.Place, dir: string, items: smb.Entry[], to: strin
     files = members(place, dir, item, "", files, MOST - used)?;
   }
   put(place, to, archive_of(files, secret))?;
-  return Ok(files.filter((m: Member): boolean => !m.name.ends_with("/")).len());
+  return Ok(files.filter((m: Member): bool => !m.name.ends_with("/")).len());
 }

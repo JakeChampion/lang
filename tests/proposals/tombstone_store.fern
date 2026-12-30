@@ -2,7 +2,7 @@ import "std/test";
 import "std/i32";
 import "std/i64";
 
-struct Slot { key: string, val: string, live: boolean }
+struct Slot { key: string, val: string, live: bool }
 
 struct Store { slots: Slot[], live: i32, dead: i32 }
 
@@ -29,7 +29,7 @@ function get(s: Store, k: string): Option[string] {
   return Some(s.slots[at].val);
 }
 
-function has(s: Store, k: string): boolean {
+function has(s: Store, k: string): bool {
   return find_live(s, k) >= 0;
 }
 
@@ -55,7 +55,7 @@ function put(s: Store, k: string, v: string): Store {
   };
 }
 
-function del(s: Store, k: string): (Store, boolean) {
+function del(s: Store, k: string): (Store, bool) {
   let at = find_live(s, k);
   if (at < 0) {
     return (s, false);

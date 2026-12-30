@@ -14,7 +14,7 @@ const MESSAGE_IDS: string = "nulinheader unterminatedheader badheadercontinuatio
 
 const INFO_IDS: string = "badfilemode badtagname emptypackedrefsfile gitattributessymlink gitignoresymlink gitmodulesparse mailmapsymlink missingtaggerentry refmissingnewline symlinkref symreftargetisnotaref trailingrefcontent";
 
-pub struct Policy { enabled: boolean, strict: boolean, levels: Map[string, i32] }
+pub struct Policy { enabled: bool, strict: bool, levels: Map[string, i32] }
 
 pub function policy(): Policy {
   return Policy { enabled: false, strict: false, levels: Map { } };
@@ -71,9 +71,9 @@ pub function configure(p_in: Policy, text: string): Result[Policy, string] {
 
 pub struct Task { name: string, kind: string }
 
-pub struct Report { ok: boolean, lines: string[], delayed: Task[] }
+pub struct Report { ok: bool, lines: string[], delayed: Task[] }
 
-function report(ok: boolean, lines: string[]): Report {
+function report(ok: bool, lines: string[]): Report {
   return Report { ok: ok, lines: lines, delayed: [] };
 }
 
@@ -110,9 +110,9 @@ function tree_tasks(body: u8[], width: i32): Task[] {
   return out;
 }
 
-struct Links { types: Map[string, string], linked: Map[string, boolean], order: string[], checked: Map[string, boolean] }
+struct Links { types: Map[string, string], linked: Map[string, bool], order: string[], checked: Map[string, bool] }
 
-function claim(s: Links, name: string, kind: string, linked: boolean): (Links, string) {
+function claim(s: Links, name: string, kind: string, linked: bool): (Links, string) {
   let old = s.types.get_or(name, "");
   if (old.len() > 0 && old != kind) {
     return (s, "error: object " + name + " is a " + old + ", not a " + kind);
@@ -130,13 +130,13 @@ function named_line(body: u8[], at: i32, key: string, width: i32): string {
   return objects.canonical_name(width, name);
 }
 
-struct Parsed { links: Links, lines: string[], ok: boolean }
+struct Parsed { links: Links, lines: string[], ok: bool }
 
 function parsed(s: Links, lines: string[]): Parsed {
   return Parsed { links: s, lines: lines, ok: lines.len() == 0 };
 }
 
-function parse_commit(s_in: Links, name: string, body: u8[], width: i32, strict: boolean): Parsed {
+function parse_commit(s_in: Links, name: string, body: u8[], width: i32, strict: bool): Parsed {
   let tree = named_line(body, 0, "tree ", width);
   if (body.len() <= 2 * width + 6 || !objects.part_bytes(body, 0, body.len().min(5)).starts_with("tree ") || body.len() > 2 * width + 5 && body[2 * width + 5] != b'\n') {
     return parsed(s_in, ["error: bogus commit object " + name]);
@@ -164,7 +164,7 @@ function parse_commit(s_in: Links, name: string, body: u8[], width: i32, strict:
   return parsed(s, []);
 }
 
-function parse_tag(s_in: Links, name: string, body: u8[], width: i32, strict: boolean): Parsed {
+function parse_tag(s_in: Links, name: string, body: u8[], width: i32, strict: bool): Parsed {
   let target = named_line(body, 0, "object ", width);
   let at = 2 * width + 8;
   if (body.len() < 2 * width + 24 || target.len() == 0 || objects.part_bytes(body, at, at + 5) != "type ") {
@@ -314,8 +314,8 @@ pub function validate(b: index.Built, width: i32, p: Policy, local: (string) => 
   let s = Links { types: Map { }, linked: Map { }, order: [], checked: Map { } };
   let lines: string[] = [];
   let tasks: Task[] = [];
-  let scheduled: Map[string, boolean] = Map { };
-  let done: Map[string, boolean] = Map { };
+  let scheduled: Map[string, bool] = Map { };
+  let done: Map[string, bool] = Map { };
   for i in order {
     let name = pack.hex_name_at(ix, i);
     let (got, after) = pack.object_cached(src, pack.offset_at(ix, i), cache);
@@ -377,10 +377,10 @@ pub function validate(b: index.Built, width: i32, p: Policy, local: (string) => 
   return Report { ok: missing.len() == 0, lines: lines.concat(missing), delayed: delayed };
 }
 
-pub struct Queued { ok: boolean, lines: string[], missing_modules: string[] }
+pub struct Queued { ok: bool, lines: string[], missing_modules: string[] }
 
 // Git installs the index before it checks blobs that precede their trees.
-pub function queued(b: index.Built, width: i32, p: Policy, tasks: Task[], local: (string) => Option[objects.Object], in_repo: boolean, own_visible: boolean): Queued {
+pub function queued(b: index.Built, width: i32, p: Policy, tasks: Task[], local: (string) => Option[objects.Object], in_repo: bool, own_visible: bool): Queued {
   if (!in_repo && tasks.len() > 0) {
     return Queued { ok: false, lines: ["fatal: cannot perform queued object checks outside of a repository"], missing_modules: [] };
   }

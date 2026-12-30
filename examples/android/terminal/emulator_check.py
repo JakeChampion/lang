@@ -19,7 +19,7 @@ import sys
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tests" / "android"))
-from emulator import adb, count, crashes, fail, finish, logcat, screen, wait_for  # noqa: E402
+from emulator import adb, count, crashes, fail, finish, logcat, read_until, screen, wait_for  # noqa: E402
 
 PACKAGE = "dev.fern.terminal"
 # The background and the text colour of view.fern.
@@ -54,7 +54,7 @@ def main(apk, out):
     adb("shell", "am", "start", "-W", "-n", PACKAGE + "/android.app.NativeActivity")
     if not wait_for(r"terminal: the shell runs", timeout=60):
         fail("the app did not start the shell")
-    part, empty = frame(out, "start")
+    part, empty = read_until(lambda: frame(out, "start"), lambda got: got[0] >= 0.5 and got[1] > 0)
     if part < 0.5:
         fail(f"the background covers {part:.3f} of the screen, want 0.5 or more")
     if empty == 0:

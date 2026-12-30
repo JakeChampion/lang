@@ -996,7 +996,7 @@ function test_key_update(): test.TestOutcome {
   return test.fail("unreachable");
 }
 
-function supdate(s: server.Session, request: boolean): Result[server.Step, string] {
+function supdate(s: server.Session, request: bool): Result[server.Step, string] {
   match (s.update_keys(request)) {
     Ok(step) => {
       return Ok(step);
@@ -1008,7 +1008,7 @@ function supdate(s: server.Session, request: boolean): Result[server.Step, strin
   return Err("server");
 }
 
-function cupdate(s: client.Session, request: boolean): Result[client.Step, string] {
+function cupdate(s: client.Session, request: bool): Result[client.Step, string] {
   match (s.update_keys(request)) {
     Ok(step) => {
       return Ok(step);
@@ -1067,7 +1067,7 @@ function bytes_text(b: u8[]): string {
   return out;
 }
 
-function same(a: u8[], b: u8[]): boolean {
+function same(a: u8[], b: u8[]): bool {
   if (a.len() != b.len()) {
     return false;
   }

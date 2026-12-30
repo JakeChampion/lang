@@ -7,7 +7,7 @@ import "std/android/draw";
 import "std/android/gl";
 
 // The two pixels differ by at most 2 in each channel.
-function near(a: i32, b: i32): boolean {
+function near(a: i32, b: i32): bool {
   for shift in [0, 8, 16, 24] {
     if (((a >> shift & 255) - (b >> shift & 255)).abs() > 2) {
       return false;
@@ -22,7 +22,7 @@ const BLUE: i32 = -65536;
 // The frame of `c` after a clear to `bg`, the texture `t` at 4 and 2, and
 // the layer with `t` at its top left corner, drawn 5 rows down at half
 // alpha.
-function frame(c: gl.Canvas, t: gl.Texture, bg: i32): boolean {
+function frame(c: gl.Canvas, t: gl.Texture, bg: i32): bool {
   if (c.make_current() != gl.OnSurface) {
     return false;
   }
@@ -36,7 +36,7 @@ function frame(c: gl.Canvas, t: gl.Texture, bg: i32): boolean {
 }
 
 // The canvas shows what `frame` drew on a surface of `width` by `height`.
-function shows(c: gl.Canvas, bg: i32, width: i32, height: i32): boolean {
+function shows(c: gl.Canvas, bg: i32, width: i32, height: i32): bool {
   if (c.make_current() != gl.OnSurface) {
     return false;
   }

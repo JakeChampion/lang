@@ -1,6 +1,6 @@
 package e2eharness
 
-const BufByteRangeProgram = `function matches(out: u8[], at: i32, lo: i32, n: i32): boolean {
+const BufByteRangeProgram = `function matches(out: u8[], at: i32, lo: i32, n: i32): bool {
     let i: i32 = 0;
     while (i < n) {
         if (out[at + i] != (lo + i) as u8) { return false; }

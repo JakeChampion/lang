@@ -71,7 +71,7 @@ function render(stream: usize, user: usize, data: usize, frames: i32): i32 {
 // The device takes `frames` frames, which start at the frame `from` of the
 // sound. Gives false when a sample is not the sample of its frame, or when
 // the function does not give `want`.
-function takes(frames: i32, from: i64, want: i32): boolean {
+function takes(frames: i32, from: i64, want: i32): bool {
   if (pull(frames) != want) {
     return false;
   }
@@ -101,7 +101,7 @@ function word(state: usize, at: usize): i64 {
 }
 
 // A stream with no function does not open.
-function needs_a_function(): boolean {
+function needs_a_function(): bool {
   let before = mock_opened();
   let d = audio.driven(48000, 2, 0 as usize, 0 as usize);
   return d.ptr == 0 as usize && !d.start() && d.buffer_frames() == 0 && d.grow() == 0 && d.xrun_count().is_none() && mock_opened() == before;
@@ -109,20 +109,20 @@ function needs_a_function(): boolean {
 
 // The stream asks for f32 samples and the low-latency mode, and its buffer
 // holds two bursts.
-function opens_for_low_latency(d: audio.Driven): boolean {
+function opens_for_low_latency(d: audio.Driven): bool {
   return d.ptr != 0 as usize && d.rate == 48000 && d.channels == 2 && d.burst == 48 && mock_format() == 2 && mock_mode() == 12 && mock_buffer_size() == 96 && d.buffer_frames() == 96;
 }
 
 // The audio thread calls the function for each burst, and the function
 // stops the stream at its third call.
-function plays(d: audio.Driven, state: usize): boolean {
+function plays(d: audio.Driven, state: usize): bool {
   if (!d.start() || !takes(48, 0i64, audio.CONTINUE) || !takes(32, 48i64, audio.CONTINUE)) {
     return false;
   }
   return takes(48, 80i64, audio.STOP) && word(state, NEXT_AT) == 128i64 && word(state, CALLS_AT) == 3i64;
 }
 
-function grows_after_a_gap(d: audio.Driven): boolean {
+function grows_after_a_gap(d: audio.Driven): bool {
   if (d.xrun_count().unwrap_or(-1) != 0) {
     return false;
   }
@@ -130,7 +130,7 @@ function grows_after_a_gap(d: audio.Driven): boolean {
   return d.xrun_count().unwrap_or(-1) == 1 && d.grow() == 144 && mock_buffer_size() == 144 && d.buffer_frames() == 144;
 }
 
-function reports_its_device(d: audio.Driven): boolean {
+function reports_its_device(d: audio.Driven): bool {
   if (d.disconnected() || d.device_id().unwrap_or(0) != 73) {
     return false;
   }
@@ -140,7 +140,7 @@ function reports_its_device(d: audio.Driven): boolean {
 
 // A rate of 0 takes the rate of the device, and a stream has at most two
 // channels.
-function takes_the_device_rate(state: usize): boolean {
+function takes_the_device_rate(state: usize): bool {
   let d = audio.driven(0, 5, render_entry(), state);
   let ok = d.rate == 48000 && d.channels == 2;
   d.close();

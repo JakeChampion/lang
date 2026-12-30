@@ -52,7 +52,7 @@ import "std/android/ime";
 <<the view>>=
 // Gives the service the items `items` of the view of the keys. `class_name`
 // is the service class of the input method, such as "dev.example.Keys".
-pub function publish(ctx: usize, class_name: string, items: android.AccessItem[]): boolean {
+pub function publish(ctx: usize, class_name: string, items: android.AccessItem[]): bool {
   return ime.send_items(ctx, class_name, items);
 }
 

@@ -37,7 +37,7 @@ const resultAreaNestedMain = `import "std/bench";
 
 struct Inner { k: i32, d: u8[], m: i64 }
 struct Outer { n: i32, inner: Inner, s: string }
-struct Wide { a: i32, p: Inner, q: Inner, z: boolean }
+struct Wide { a: i32, p: Inner, q: Inner, z: bool }
 
 @noinline function fresh(i: i32, x: u8[]): Outer {
   return Outer { n: i, inner: Inner { k: i * 2, d: x, m: 7i64 }, s: "ab" };
@@ -55,7 +55,7 @@ struct Wide { a: i32, p: Inner, q: Inner, z: boolean }
 }
 
 struct Conn { id: i32, buf: u8[] }
-struct Out { output: u8[], data: u8[], closed: boolean, n: i32 }
+struct Out { output: u8[], data: u8[], closed: bool, n: i32 }
 struct Absorbed { conn: Conn, out: Out }
 enum Fail { Closed, Bad(string) }
 

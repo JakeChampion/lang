@@ -4,7 +4,7 @@ import "std/jni";
 // A android.app.job.JobInfo.
 pub struct JobInfo { ref: usize }
 
-pub function (x: JobInfo) is_null(): boolean {
+pub function (x: JobInfo) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -34,7 +34,7 @@ pub function (c: JobInfoClass) release(e: jni.Env): void {
 // A android.app.job.JobInfo.Builder.
 pub struct JobInfo_Builder { ref: usize }
 
-pub function (x: JobInfo_Builder) is_null(): boolean {
+pub function (x: JobInfo_Builder) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -103,7 +103,7 @@ pub function (c: JobInfo_BuilderClass) set_minimum_latency(e: jni.Env, self: Job
 }
 
 // android.app.job.JobInfo.Builder.setPersisted(Z)Landroid/app/job/JobInfo$Builder;
-pub function (c: JobInfo_BuilderClass) set_persisted(e: jni.Env, self: JobInfo_Builder, a0: boolean): Result[JobInfo_Builder, jni.JavaError] {
+pub function (c: JobInfo_BuilderClass) set_persisted(e: jni.Env, self: JobInfo_Builder, a0: bool): Result[JobInfo_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, jni.jbool(a0));
   let got = jni.invoke(e, 0, self.ref, c.id_set_persisted, args);
@@ -125,7 +125,7 @@ pub function (c: JobInfo_BuilderClass) set_required_network_type(e: jni.Env, sel
 // A android.app.job.JobParameters.
 pub struct JobParameters { ref: usize }
 
-pub function (x: JobParameters) is_null(): boolean {
+pub function (x: JobParameters) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -167,7 +167,7 @@ pub function (c: JobParametersClass) get_job_id(e: jni.Env, self: JobParameters)
 // A android.app.job.JobScheduler.
 pub struct JobScheduler { ref: usize }
 
-pub function (x: JobScheduler) is_null(): boolean {
+pub function (x: JobScheduler) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -222,7 +222,7 @@ pub function (c: JobSchedulerClass) schedule(e: jni.Env, self: JobScheduler, a0:
 // A android.app.job.JobService.
 pub struct JobService { ref: usize }
 
-pub function (x: JobService) is_null(): boolean {
+pub function (x: JobService) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -257,7 +257,7 @@ pub function (c: JobServiceClass) release(e: jni.Env): void {
 }
 
 // android.app.job.JobService.jobFinished(Landroid/app/job/JobParameters;Z)V
-pub function (c: JobServiceClass) job_finished(e: jni.Env, self: JobService, a0: JobParameters, a1: boolean): Result[void, jni.JavaError] {
+pub function (c: JobServiceClass) job_finished(e: jni.Env, self: JobService, a0: JobParameters, a1: bool): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.jvalue_set_int(args, 1, jni.jbool(a1));
@@ -270,7 +270,7 @@ pub function (c: JobServiceClass) job_finished(e: jni.Env, self: JobService, a0:
 // A android.content.ComponentName.
 pub struct ComponentName { ref: usize }
 
-pub function (x: ComponentName) is_null(): boolean {
+pub function (x: ComponentName) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -316,7 +316,7 @@ pub function (c: ComponentNameClass) new(e: jni.Env, a0: Context, a1: string): R
 // A android.content.Context.
 pub struct Context { ref: usize }
 
-pub function (x: Context) is_null(): boolean {
+pub function (x: Context) is_null(): bool {
   return x.ref == 0 as usize;
 }
 

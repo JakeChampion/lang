@@ -25,7 +25,7 @@ function accepted(bytes: u8[]): i32 {
     };
 }
 
-function agree(bytes: u8[]): boolean {
+function agree(bytes: u8[]): bool {
     let want: i32 = 0;
     if (utf8.is_valid(unsafe { string_from_bytes_unchecked(bytes) })) { want = 1; }
     return accepted(bytes) == want;

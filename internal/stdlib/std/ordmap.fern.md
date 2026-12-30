@@ -619,7 +619,7 @@ function children_tree[K: cmp.Ord, V](ks: K[], kids: Node[K, V][], sizes: i32[],
 }
 
 // The entries below k (above k when above is true).
-function split_side[K: cmp.Ord, V](n: Node[K, V], height: i32, k: K, above: boolean): Tree[K, V] {
+function split_side[K: cmp.Ord, V](n: Node[K, V], height: i32, k: K, above: bool): Tree[K, V] {
   match (n) {
     Leaf(pre, ws, ks, vs) => {
       if (above) {
@@ -846,7 +846,7 @@ function node_rank[K: cmp.Ord, V](n: Node[K, V], k: K): i32 {
 }
 
 // The leaf at the end of the tree: the last leaf when last is true, else the first.
-function edge_leaf[K, V](n: Node[K, V], last: boolean): Node[K, V] {
+function edge_leaf[K, V](n: Node[K, V], last: bool): Node[K, V] {
   let cur = n;
   while (true) {
     match (cur) {
@@ -872,7 +872,7 @@ function edge_leaf[K, V](n: Node[K, V], last: boolean): Node[K, V] {
 ```fern
 <<validation>>=
 // The keys are in order, and each prefix is the prefix of its key after the shared bytes.
-function prefixes_valid[K: cmp.Ord](pre: i32, ws: u64[], ks: K[]): boolean {
+function prefixes_valid[K: cmp.Ord](pre: i32, ws: u64[], ks: K[]): bool {
   if (ws.len() != ks.len() || pre < 0 || ks.len() > 0 && pre > ks[0].cmp_shared(ks[ks.len() - 1])) {
     return false;
   }
@@ -887,7 +887,7 @@ function prefixes_valid[K: cmp.Ord](pre: i32, ws: u64[], ks: K[]): boolean {
 }
 
 // No key is below lo, and every key is below hi.
-function bounds_valid[K: cmp.Ord](ks: K[], lo: Option[K], hi: Option[K]): boolean {
+function bounds_valid[K: cmp.Ord](ks: K[], lo: Option[K], hi: Option[K]): bool {
   if (ks.len() == 0) {
     return true;
   }
@@ -909,7 +909,7 @@ function bounds_valid[K: cmp.Ord](ks: K[], lo: Option[K], hi: Option[K]): boolea
 }
 
 // Each child is valid between the separators on either side of it, and the sizes add up to total.
-function children_valid[K: cmp.Ord, V](ks: K[], kids: Node[K, V][], sizes: i32[], total: i32, height: i32, lo: Option[K], hi: Option[K]): boolean {
+function children_valid[K: cmp.Ord, V](ks: K[], kids: Node[K, V][], sizes: i32[], total: i32, height: i32, lo: Option[K], hi: Option[K]): bool {
   let sum = 0;
   let i = 0;
   while (i < kids.len()) {
@@ -930,21 +930,21 @@ function children_valid[K: cmp.Ord, V](ks: K[], kids: Node[K, V][], sizes: i32[]
   return sum == total;
 }
 
-function keys_valid[K: cmp.Ord](pre: i32, ws: u64[], ks: K[], lo: Option[K], hi: Option[K]): boolean {
+function keys_valid[K: cmp.Ord](pre: i32, ws: u64[], ks: K[], lo: Option[K], hi: Option[K]): bool {
   return prefixes_valid(pre, ws, ks) && bounds_valid(ks, lo, hi);
 }
 
-function width_valid[K, V](n: Node[K, V], is_root: boolean): boolean {
+function width_valid[K, V](n: Node[K, V], is_root: bool): bool {
   let width = node_width(n);
   return width <= NODE_MAX && (is_root || width >= NODE_MIN);
 }
 
 // A branch with n children has n - 1 separators and n sizes.
-function shape_valid[K, V](ks: K[], kids: Node[K, V][], sizes: i32[]): boolean {
+function shape_valid[K, V](ks: K[], kids: Node[K, V][], sizes: i32[]): bool {
   return kids.len() >= 2 && ks.len() == kids.len() - 1 && sizes.len() == kids.len();
 }
 
-function node_valid[K: cmp.Ord, V](n: Node[K, V], height: i32, is_root: boolean, lo: Option[K], hi: Option[K]): boolean {
+function node_valid[K: cmp.Ord, V](n: Node[K, V], height: i32, is_root: bool, lo: Option[K], hi: Option[K]): bool {
   if (!width_valid(n, is_root)) {
     return false;
   }
@@ -1049,7 +1049,7 @@ pub function (m: OrdMap[K, V]) len(): i32 {
   return node_size(m.root);
 }
 
-pub function (m: OrdMap[K, V]) is_empty(): boolean {
+pub function (m: OrdMap[K, V]) is_empty(): bool {
   return node_size(m.root) == 0;
 }
 
@@ -1091,7 +1091,7 @@ pub function (m: OrdMap[K: cmp.Ord, V]) get_or(k: K, fallback: V): V {
   }
 }
 
-pub function (m: OrdMap[K: cmp.Ord, V]) contains(k: K): boolean {
+pub function (m: OrdMap[K: cmp.Ord, V]) contains(k: K): bool {
   let f = find_leaf(m.root, k);
   return f.1 >= 0;
 }
@@ -1217,7 +1217,7 @@ pub function (m: OrdMap[K, V]) map_values[W](f: (V) => W): OrdMap[K, W] {
   return OrdMap { root: node_map_values(m.root, f) };
 }
 
-pub function (m: OrdMap[K: cmp.Ord, V]) filter(pred: (K, V) => boolean): OrdMap[K, V] {
+pub function (m: OrdMap[K: cmp.Ord, V]) filter(pred: (K, V) => bool): OrdMap[K, V] {
   let ks: K[] = [];
   let vs: V[] = [];
   for e in m.iter() {
@@ -1230,7 +1230,7 @@ pub function (m: OrdMap[K: cmp.Ord, V]) filter(pred: (K, V) => boolean): OrdMap[
 }
 
 // One map is much smaller than the other when it has fewer than a sixteenth of the entries.
-function much_smaller(a: i32, b: i32): boolean {
+function much_smaller(a: i32, b: i32): bool {
   return a < b / 16;
 }
 
@@ -1309,7 +1309,7 @@ pub function (m: OrdMap[K: cmp.Ord, V]) intersection(other: OrdMap[K, V]): OrdMa
     return of_entries(ks, vs);
   }
   if (much_smaller(m.len(), other.len())) {
-    return m.filter((k: K, v: V): boolean => other.contains(k));
+    return m.filter((k: K, v: V): bool => other.contains(k));
   }
   let a = m.keys();
   let av = m.values();
@@ -1342,7 +1342,7 @@ pub function (m: OrdMap[K: cmp.Ord, V]) difference(other: OrdMap[K, V]): OrdMap[
     return out;
   }
   if (much_smaller(m.len(), other.len())) {
-    return m.filter((k: K, v: V): boolean => !other.contains(k));
+    return m.filter((k: K, v: V): bool => !other.contains(k));
   }
   let ks: K[] = [];
   let vs: V[] = [];
@@ -1380,12 +1380,12 @@ pub function (m: OrdMap[K: cmp.Ord, V]) split_gt(k: K): OrdMap[K, V] {
   return OrdMap { root: shrunk_root(t.root) };
 }
 
-pub function (m: OrdMap[K: cmp.Ord, V]) is_valid(): boolean {
+pub function (m: OrdMap[K: cmp.Ord, V]) is_valid(): bool {
   return node_valid(m.root, node_height(m.root), true, None, None);
 }
 
 impl[K: cmp.Ord, V: cmp.Eq] cmp.Eq for OrdMap[K, V] {
-  function (self: OrdMap[K, V]) eq(other: OrdMap[K, V]): boolean {
+  function (self: OrdMap[K, V]) eq(other: OrdMap[K, V]): bool {
     if (self.len() != other.len()) {
       return false;
     }

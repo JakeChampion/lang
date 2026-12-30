@@ -17,7 +17,7 @@ function main(): i32 { let a: Cell[i32] = cell_new(0); let r: i32 = f(a); return
 function main(): i32 { let a: Cell[i32] = cell_new(0); let r: i32 = f(a, Some(4)); return a.get() * 10 + r; }`, 51},
 	{"sibling_blocks_same_name", `function f(a: Cell[i32]): i32 { let n: i32 = 1; if (n > 0) { let k: i32 = 3; defer a.set(a.get() * 4 + k); } if (n > 0) { let k: i32 = 5; defer a.set(a.get() * 4 + k); } return 0; }
 function main(): i32 { let a: Cell[i32] = cell_new(0); let r: i32 = f(a); return a.get() * 4 + r; }`, 92},
-	{"block_never_entered", `function f(a: Cell[i32], c: boolean): i32 { if (c) { let k: i32 = 7; defer a.set(a.get() + k); } return 1; }
+	{"block_never_entered", `function f(a: Cell[i32], c: bool): i32 { if (c) { let k: i32 = 7; defer a.set(a.get() + k); } return 1; }
 function main(): i32 { let a: Cell[i32] = cell_new(0); let r: i32 = f(a, false); return a.get() * 10 + r; }`, 1},
 	{"nested_defer_no_local", `function f(a: Cell[i32]): i32 { let n: i32 = 1; if (n > 0) { defer a.set(4); } return 1; }
 function main(): i32 { let a: Cell[i32] = cell_new(0); let r: i32 = f(a); return a.get() * 10 + r; }`, 41},
@@ -25,7 +25,7 @@ function main(): i32 { let a: Cell[i32] = cell_new(0); let r: i32 = f(a); return
 function main(): i32 { let a: Cell[i32] = cell_new(0); let r: i32 = f(a); return a.get() * 10 + r; }`, 81},
 	{"reads_value_at_exit", `function f(a: Cell[i32]): i32 { let n: i32 = 1; if (n > 0) { let k: i32 = 2; defer a.set(a.get() + k); k = 9; } return 1; }
 function main(): i32 { let a: Cell[i32] = cell_new(0); let r: i32 = f(a); return a.get() * 10 + r; }`, 91},
-	{"return_in_later_block", `function f(a: Cell[i32], c: boolean): i32 { let n: i32 = 1; if (n > 0) { let k: i32 = 6; defer a.set(a.get() + k); } if (c) { return 3; } return 4; }
+	{"return_in_later_block", `function f(a: Cell[i32], c: bool): i32 { let n: i32 = 1; if (n > 0) { let k: i32 = 6; defer a.set(a.get() + k); } if (c) { return 3; } return 4; }
 function main(): i32 { let a: Cell[i32] = cell_new(0); let r: i32 = f(a, true); return a.get() * 10 + r; }`, 63},
 	{"inner_defer_outer_block_local", `function f(a: Cell[i32]): i32 { let n: i32 = 1; if (n > 0) { let k: i32 = 5; if (n > 0) { defer a.set(a.get() + k); } } return 1; }
 function main(): i32 { let a: Cell[i32] = cell_new(0); let r: i32 = f(a); return a.get() * 10 + r; }`, 51},

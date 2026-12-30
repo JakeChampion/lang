@@ -26,7 +26,7 @@ func MakeReaderTextFixture() ReaderTextFixture {
 		[]byte("tail\x00"),
 	}
 	var src strings.Builder
-	src.WriteString(`function same(s: string, want: u8[]): boolean {
+	src.WriteString(`function same(s: string, want: u8[]): bool {
   if (s.len() != want.len()) { return false; }
   let i: i32 = 0;
   while (i < want.len()) { if (s[i] != want[i]) { return false; } i = i + 1; }

@@ -201,7 +201,7 @@ A temporary file is created exclusively, with mode 0600, under a name that carri
 <<7 pub function temp_file(prefix: string): Result[TempFile, IoError]>>=
 pub struct TempFile { path: string, file: Writer }
 
-function __has_separator(prefix: string): boolean {
+function __has_separator(prefix: string): bool {
   for b in prefix.bytes() {
     if (b == 47 as u8) {
       return true;

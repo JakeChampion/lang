@@ -27,7 +27,7 @@ struct P { n: i32 }
 struct Q { n: i32 }
 impl Size for P { function (self: P) size(): i32 { return self.n; } }
 impl Size for Q { function (self: Q) size(): i32 { return self.n + 2; } }
-@noinline function make(flag: boolean): dyn Size {
+@noinline function make(flag: bool): dyn Size {
   if (flag) { return P { n: 42 }; }
   return Q { n: 40 };
 }
@@ -86,7 +86,7 @@ import "./parser";
 import "./util";
 import "./wasm_ir";
 import "./semlower";
-function emit(mode: i32, io: boolean): string {
+function emit(mode: i32, io: bool): string {
   let mod = parser.parse_module(lexer.tokenize("function main(): i32 { return 0; }"));
   let text = wasm_ir.WasmUnit { ns: "", text: "  (func $main (result i32) (i32.const 0))\n", strs: [], caggs: [], fns: [] };
   let needs: string[] = if (io) { ["read_file", "@uses_strings", "@allocates"] } else { [] };

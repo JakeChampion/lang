@@ -178,7 +178,7 @@ pub function parse(target: string, secret: [u8], limits: Limits): Result[Request
 
 // True when an Accept media range names `media` with a nonzero weight.
 // A wildcard range does not select a format: only an explicit type does.
-function accepts(accept: string, media: string): boolean {
+function accepts(accept: string, media: string): bool {
   for range in accept.split(",") {
     let params = range.split(";");
     if (params[0].trim().to_ascii_lower() != media) {
@@ -200,7 +200,7 @@ function accepts(accept: string, media: string): boolean {
 
 // The output format of a request. An explicit format is kept. For `auto`,
 // WebP when the client names it, PNG when the image keeps alpha, else JPEG.
-pub function negotiate(format: Format, accept: string, alpha: boolean): Format {
+pub function negotiate(format: Format, accept: string, alpha: bool): Format {
   if (format != Format.Auto) {
     return format;
   }

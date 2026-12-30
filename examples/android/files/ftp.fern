@@ -21,7 +21,7 @@ import "./smb";
 // `secure` asks for TLS on the control connection and on each data
 // connection (RFC 4217). `pin` is the SHA-256 fingerprint in hex of a
 // certificate that the person chose to trust, or "".
-pub struct Server { host: string, port: i32, user: string, password: string, root: string, secure: boolean, pin: string }
+pub struct Server { host: string, port: i32, user: string, password: string, root: string, secure: bool, pin: string }
 
 pub const UNTRUSTED: string = "The server has a certificate that this phone does not trust.";
 
@@ -37,7 +37,7 @@ struct Conn { link: Link, held: u8[] }
 // A reply of the server: its code and its last line.
 struct Reply { code: i32, text: string }
 
-function send_all(sock: Socket, data: u8[]): boolean {
+function send_all(sock: Socket, data: u8[]): bool {
   let rest = data;
   while (rest.len() > 0) {
     let sent = tcp_send_bytes(sock, rest);
@@ -177,7 +177,7 @@ pub function refusal(code: i32, said: string): string {
 }
 
 // A path cannot hold the end of a line: the rest would be a command.
-function one_line(text: string): boolean {
+function one_line(text: string): bool {
   return !text.contains("\n") && !text.contains("\r");
 }
 
@@ -253,7 +253,7 @@ function agreed(start: Conn): Result[Conn, string] {
 // Signs in on `start`, and asks for bytes as they are and for names in
 // UTF-8. `start` has the first reply of the server before it when
 // `greeted` is false.
-function signed_in(s: Server, start: Conn, greeted: boolean): Result[Conn, string] {
+function signed_in(s: Server, start: Conn, greeted: bool): Result[Conn, string] {
   let first = start;
   if (!greeted) {
     let (c1, hello) = reply(start)?;
@@ -286,7 +286,7 @@ function worked[T](s: Server, t: client.Connection, work: (Conn) => Result[(Conn
 
 // Closes the TLS of `link`. `wait` is true when the server must get
 // each byte that was written before the socket closes.
-function ended(link: Link, wait: boolean): void {
+function ended(link: Link, wait: bool): void {
   if let Secure(t) = link {
     let closed = if (wait) { t.finish(time.duration_seconds(WAIT_SECONDS)) } else { t.close() };
   }
@@ -386,7 +386,7 @@ pub function data_port(code: i32, text: string): i32 {
   for b in text.bytes() {
     digits += if (b >= 48u8 && b <= 57u8) { utf8.from_bytes_lossy([b]) } else { " " };
   }
-  let numbers = digits.split(" ").filter((part: string): boolean => part.len() > 0);
+  let numbers = digits.split(" ").filter((part: string): bool => part.len() > 0);
   if (code != 227 || numbers.len() < 6) {
     return 0;
   }
@@ -616,7 +616,7 @@ function listed(c: Conn, s: Server, dir: string): Result[(Conn, smb.Entry[]), st
   return Ok((now, out));
 }
 
-function settled(r: Result[boolean, string]): Result[void, string] {
+function settled(r: Result[bool, string]): Result[void, string] {
   return match (r) {
     Ok(_) => Ok(()),
     Err(e) => Err(e),
@@ -654,7 +654,7 @@ pub function read(s: Server, path: string, offset: i64, limit: i32): Result[smb.
 
 // Writes `data` at `offset`. An offset of 0 makes the file new.
 pub function write(s: Server, path: string, offset: i64, data: u8[]): Result[void, string] {
-  return settled(session(s, (c: Conn): Result[(Conn, boolean), string] => {
+  return settled(session(s, (c: Conn): Result[(Conn, bool), string] => {
     let now = c;
     if (offset > 0i64) {
       let (c1, from) = ask(c, "REST " + offset.to_string())?;
@@ -673,7 +673,7 @@ pub function write(s: Server, path: string, offset: i64, data: u8[]): Result[voi
       let closed = tcp_close(sock);
       return Err(refusal(first.code, first.text));
     }
-    let sent = on_data(c3, s, sock, (link: Link): Result[(Link, boolean), string] => Ok((put(link, data)?, true)))?;
+    let sent = on_data(c3, s, sock, (link: Link): Result[(Link, bool), string] => Ok((put(link, data)?, true)))?;
     let (c4, end) = reply(c3)?;
     if (end.code < 200 || end.code > 299) {
       return Err(refusal(end.code, end.text));
@@ -683,7 +683,7 @@ pub function write(s: Server, path: string, offset: i64, data: u8[]): Result[voi
 }
 
 pub function make_dir(s: Server, path: string): Result[void, string] {
-  return settled(session(s, (c: Conn): Result[(Conn, boolean), string] => Ok((done(c, "MKD " + full(s, path))?, true))));
+  return settled(session(s, (c: Conn): Result[(Conn, bool), string] => Ok((done(c, "MKD " + full(s, path))?, true))));
 }
 
 // Removes the folder `dir` and all that it holds.
@@ -701,8 +701,8 @@ function emptied(c: Conn, s: Server, dir: string, depth: i32): Result[Conn, stri
 }
 
 // Removes the file, or the folder and all that it holds.
-pub function remove(s: Server, path: string, dir: boolean): Result[void, string] {
-  return settled(session(s, (c: Conn): Result[(Conn, boolean), string] => {
+pub function remove(s: Server, path: string, dir: bool): Result[void, string] {
+  return settled(session(s, (c: Conn): Result[(Conn, bool), string] => {
     let name = full(s, path);
     let after = if (dir) { emptied(c, s, name, 0)? } else { done(c, "DELE " + name)? };
     return Ok((after, true));
@@ -710,7 +710,7 @@ pub function remove(s: Server, path: string, dir: boolean): Result[void, string]
 }
 
 pub function rename(s: Server, from: string, to: string): Result[void, string] {
-  return settled(session(s, (c: Conn): Result[(Conn, boolean), string] => {
+  return settled(session(s, (c: Conn): Result[(Conn, bool), string] => {
     let (c1, found) = ask(c, "RNFR " + full(s, from))?;
     if (found.code != 350) {
       return Err(refusal(found.code, found.text));

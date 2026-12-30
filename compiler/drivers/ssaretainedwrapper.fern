@@ -14,28 +14,28 @@ import "../util";
 import "./ssaretainedmutations" as mutations;
 import "./ssaretainednativewrapper" as nativewrapper;
 
-function require(ok: boolean, code: i32): void {
+function require(ok: bool, code: i32): void {
   if (!ok) {
     exit(code);
   }
 }
 
-function source(exiting: boolean): string {
+function source(exiting: bool): string {
   let assertion = if (exiting) { "if (!ok) { exit(code); }" } else { "if (ok) { return; } return;" };
   return "struct Leaf { n: i32, a: i32, b: i32, c: i32, d: i32 } struct Parent { left: Leaf, right: Leaf } struct Other { first: Leaf, second: Leaf } "
-    + "@noinline function require(ok: boolean, code: i32): void { " + assertion + " } "
+    + "@noinline function require(ok: bool, code: i32): void { " + assertion + " } "
     + "@noinline function parent(left: Leaf, right: Leaf): Parent { return Parent { left: left, right: right }; } "
     + "@noinline function replace(own p: Parent, child: Leaf): Other { let n = p.left.n + p.right.n; require(n > 0, 1); return Other { first: child, second: child }; } "
-    + "@noinline function handoff(flag: boolean, left: Leaf, right: Leaf, incoming: Leaf): Other { let p = if (flag) { parent(left, right) } else { parent(right, left) }; return replace(p, incoming); } "
+    + "@noinline function handoff(flag: bool, left: Leaf, right: Leaf, incoming: Leaf): Other { let p = if (flag) { parent(left, right) } else { parent(right, left) }; return replace(p, incoming); } "
     + "@noinline function boxed_result(p: Other): i32 { return p.first.n - 7; } "
     + "function main(): i32 { let c: Leaf = Leaf { n: 7, a: 0, b: 0, c: 0, d: 0 }; let p = handoff(true,c,c,c); return boxed_result(p); }";
 }
 
-function emit(arm: boolean, exiting: boolean, debug: boolean): ssaprepare.Emitted[] {
+function emit(arm: bool, exiting: bool, debug: bool): ssaprepare.Emitted[] {
   return emit_source(arm, source(exiting), debug);
 }
 
-function emit_source(arm: boolean, src: string, debug: boolean): ssaprepare.Emitted[] {
+function emit_source(arm: bool, src: string, debug: bool): ssaprepare.Emitted[] {
   let mod = boxed.parsed(src, ["parent", "replace", "handoff"]);
   require(!asmcore.refuse_parse_errors([mod]), 61);
   let g = semlower.program(semlower.driven(mod, "x86-64-linux"));
@@ -46,7 +46,7 @@ function emit_source(arm: boolean, src: string, debug: boolean): ssaprepare.Emit
   return asm_ir.emit_module_ir_unit_prepared(g.im, false, false, "", [], g.im.funcs, g.stab, 0, -1, g.cache, g.physical, semlower.runtime_module_lowering, 0 as usize, sw, true).bodies;
 }
 
-function check(rows: ssaprepare.Emitted[], architecture: string, ok: boolean): void {
+function check(rows: ssaprepare.Emitted[], architecture: string, ok: bool): void {
   nativewrapper.check(rows, architecture, ok);
   let p = emitted.check_wrapper(rows, "handoff", "replace", "__sem_drop_Parent", "__sem_release_Parent", ["require"], architecture);
   if (p.ok != ok || p.function_name == "" || p.message == "") {
@@ -143,7 +143,7 @@ function own_stores(rows: ssaprepare.Emitted[], architecture: string): void {
   schemas(separate, architecture);
 }
 
-pub function run(arm: boolean): void {
+pub function run(arm: bool): void {
   let architecture = if (arm) { "arm64" } else { "x86-64" };
   let rows = emit(arm, false, true);
   check(rows, architecture, true);
@@ -163,9 +163,9 @@ pub function run(arm: boolean): void {
   check(emit(arm, true, true), architecture, false);
 }
 
-function independent_producer(rows: ssaprepare.Emitted[], arm: boolean, architecture: string): void {
+function independent_producer(rows: ssaprepare.Emitted[], arm: bool, architecture: string): void {
   for wide in [false, true] {
-    let src = "struct Leaf { n: " + (if (wide) { "i64" } else { "i32" }) + ", a: i32, b: i32, c: i32, d: i32 } struct Parent { left: Leaf, right: Leaf } struct Unrelated { flag: boolean } "
+    let src = "struct Leaf { n: " + (if (wide) { "i64" } else { "i32" }) + ", a: i32, b: i32, c: i32, d: i32 } struct Parent { left: Leaf, right: Leaf } struct Unrelated { flag: bool } "
       + "@noinline function parent(left: Leaf, right: Leaf): Parent { return Parent { left: left, right: right }; } function main(): i32 { return 0; }";
     let independent = emit_source(arm, src, true);
     let hits = 0;

@@ -52,7 +52,7 @@ function find_loop(f: ssa.SFunc): Loop {
   return no_loop();
 }
 
-function distinct(xs: i32[]): boolean {
+function distinct(xs: i32[]): bool {
   for k in 0..xs.len() {
     for j in 0..k {
       if (xs[j] == xs[k]) {
@@ -63,7 +63,7 @@ function distinct(xs: i32[]): boolean {
   return true;
 }
 
-function all_consts(defs: ssa.SInst[], args: i32[]): boolean {
+function all_consts(defs: ssa.SInst[], args: i32[]): bool {
   for a in args {
     if (defs[a].kind_tag != ssa.CONST_INT) {
       return false;
@@ -114,21 +114,21 @@ function with_test(f: ssa.SFunc, at: i32[], defs: ssa.SInst[], site: Loop, bi: i
 }
 
 // Whether ins compares the index i with a constant and b branches on it.
-function index_test(defs: ssa.SInst[], b: ssa.SBlock, ins: ssa.SInst, i: i32): boolean {
+function index_test(defs: ssa.SInst[], b: ssa.SBlock, ins: ssa.SInst, i: i32): bool {
   if (ins.kind_tag != ssa.BINARY || ins.ir_kind != ir.K_EQ || ins.args[0] != i || defs[ins.args[1]].kind_tag != ssa.CONST_INT) {
     return false;
   }
   return b.term.kind_tag == ssa.BrIfTerm && b.term.cond == ins.result && b.term.t != b.term.f;
 }
 
-function same_fill(a: Loop, b: Loop): boolean {
+function same_fill(a: Loop, b: Loop): bool {
   return a.h == b.h && a.key == b.key && a.when_eq == b.when_eq && a.when_ne == b.when_ne;
 }
 
 // Whether the blocks at t and e each hold one store of one value to one box,
 // have the block from as their one predecessor, and jump to one block that
 // only they enter.
-function fill_arms(f: ssa.SFunc, at: i32[], from: i32, t: i32, e: i32): boolean {
+function fill_arms(f: ssa.SFunc, at: i32[], from: i32, t: i32, e: i32): bool {
   if (t < 0 || e < 0 || !fill_arm(f.blocks[t], from) || !fill_arm(f.blocks[e], from)) {
     return false;
   }
@@ -140,11 +140,11 @@ function fill_arms(f: ssa.SFunc, at: i32[], from: i32, t: i32, e: i32): boolean 
   return fill_join(f, ssa.position_of(at, a.term.target));
 }
 
-function fill_join(f: ssa.SFunc, j: i32): boolean {
+function fill_join(f: ssa.SFunc, j: i32): bool {
   return j >= 0 && f.blocks[j].preds.len() == 2 && (f.blocks[j].insts.len() == 0 || f.blocks[j].insts[0].kind_tag != ssa.PHI);
 }
 
-function fill_arm(b: ssa.SBlock, from: i32): boolean {
+function fill_arm(b: ssa.SBlock, from: i32): bool {
   if (b.preds.len() != 1 || b.preds[0] != from || b.insts.len() != 1 || b.term.kind_tag != ssa.BrTerm) {
     return false;
   }
@@ -155,7 +155,7 @@ function fill_arm(b: ssa.SBlock, from: i32): boolean {
 // Whether the box of the loop is a phi of the head block with each use a
 // fill of the loop or a null test, and each edge into the head gives a null
 // box or a constant index.
-function box_phi(f: ssa.SFunc, defs: ssa.SInst[], head: i32, site: Loop): boolean {
+function box_phi(f: ssa.SFunc, defs: ssa.SInst[], head: i32, site: Loop): bool {
   let phi = defs[site.h];
   if (phi.kind_tag != ssa.PHI || util.index_of_i32(results(f.blocks[head]), site.h) < 0 || phi.args.len() != defs[site.i].args.len()) {
     return false;
@@ -196,7 +196,7 @@ function results(b: ssa.SBlock): i32[] {
   return out;
 }
 
-function null_test(defs: ssa.SInst[], ins: ssa.SInst, h: i32): boolean {
+function null_test(defs: ssa.SInst[], ins: ssa.SInst, h: i32): bool {
   if (ins.kind_tag != ssa.BINARY || ins.ir_kind != ir.K_EQ && ins.ir_kind != ir.K_NE || ins.args.len() != 2 || ins.args[0] != h) {
     return false;
   }

@@ -47,7 +47,7 @@ func TestSelfHostVoidLambdaStatementMatch(t *testing.T) {
 	writeTree(t, dir, map[string]string{"main.fern": `enum Color { Red, Blue }
 function main(): i32 {
  let total=cell_new(0);
- let run=(value: boolean): void => {
+ let run=(value: bool): void => {
    match(value) {
     true => { if(value) { total.set(total.get()+1); } },
     false => { total.set(total.get()+2); }

@@ -79,7 +79,7 @@ const MAX_CLUSTERS: i32 = 65536;
 const MAX_LINKS: i32 = 65536;
 
 // What DECSC saves.
-pub struct Saved { cx: i32, cy: i32, pending: boolean, fg: i32, bg: i32, g0: i32, g1: i32, shifted: boolean, origin: boolean, autowrap: boolean }
+pub struct Saved { cx: i32, cy: i32, pending: bool, fg: i32, bg: i32, g0: i32, g1: i32, shifted: bool, origin: bool, autowrap: bool }
 
 // A hyperlink of OSC 8. `id` is the id parameter, or "".
 pub struct Link { id: string, uri: string }
@@ -113,14 +113,14 @@ pub struct Grid {
   cols: i32,
   cells: i32[],
   map: i32[],
-  wraps: boolean[],
+  wraps: bool[],
   other_cells: i32[],
   other_map: i32[],
-  other_wraps: boolean[],
-  alt: boolean,
+  other_wraps: bool[],
+  alt: bool,
   cx: i32,
   cy: i32,
-  pending: boolean,
+  pending: bool,
   fg: i32,
   bg: i32,
   link: i32,
@@ -129,12 +129,12 @@ pub struct Grid {
   bottom: i32,
   g0: i32,
   g1: i32,
-  shifted: boolean,
+  shifted: bool,
   saved: Saved,
   other_saved: Saved,
-  tabs: boolean[],
-  dirty: boolean[],
-  all_dirty: boolean,
+  tabs: bool[],
+  dirty: bool[],
+  all_dirty: bool,
   history: scrollback.Scrollback,
   out: u8[],
   title: string,
@@ -157,8 +157,8 @@ function zeros(n: i32): i32[] {
   return out;
 }
 
-function falses(n: i32): boolean[] {
-  let out: boolean[] = [];
+function falses(n: i32): bool[] {
+  let out: bool[] = [];
   for _ in 0..n {
     out = out.append(false);
   }
@@ -175,8 +175,8 @@ function identity(n: i32): i32[] {
 
 // A tab stop at each eighth column from `from`. The columns before `from`
 // keep the stops of `old`.
-function tab_stops(old: [boolean], from: i32, cols: i32): boolean[] {
-  let out: boolean[] = [];
+function tab_stops(old: [bool], from: i32, cols: i32): bool[] {
+  let out: bool[] = [];
   for x in 0..cols {
     out = out.append(if (x < from) { old[x] } else { x % 8 == 0 });
   }
@@ -330,7 +330,7 @@ function rolled_down(own map: i32[], from: i32, to: i32): i32[] {
   return map.with(from, last);
 }
 
-function flagged(own dirty: boolean[], from: i32, to: i32, flag: boolean): boolean[] {
+function flagged(own dirty: bool[], from: i32, to: i32, flag: bool): bool[] {
   for y in from..=to {
     dirty = dirty.with(y, flag);
   }
@@ -366,7 +366,7 @@ function (g: Grid) row(y: i32): i32 {
   return g.map[y] * g.cols * cell.WORDS;
 }
 
-function (g: Grid) on(mode: i32): boolean {
+function (g: Grid) on(mode: i32): bool {
   return (g.modes & mode) != 0;
 }
 
@@ -421,7 +421,7 @@ pub function (g: Grid) link_at(y: i32, x: i32): Option[Link] {
 }
 
 // The row `y` changed since `shown`.
-pub function (g: Grid) damaged(y: i32): boolean {
+pub function (g: Grid) damaged(y: i32): bool {
   return g.all_dirty || g.dirty[y];
 }
 
@@ -484,7 +484,7 @@ function (own g: Grid) keep(y: i32, width: i32): Grid {
 // Moves the rows `from` to `to` up by `count`. The rows that come in at
 // `to` are erased. With `history`, a row that leaves the top of the primary
 // screen goes to the scrollback.
-function (own g: Grid) shift_up(from: i32, to: i32, count: i32, history: boolean): Grid {
+function (own g: Grid) shift_up(from: i32, to: i32, count: i32, history: bool): Grid {
   let n = at_most(count, to - from + 1);
   let bg = g.bg & cell.COLOR;
   for _ in 0..n {
@@ -619,7 +619,7 @@ function (g: Grid) before(): i32 {
 // `cp` continues the character of the cell before the cursor: it comes
 // after a zero width joiner, or it is the second regional indicator of a
 // flag.
-function (g: Grid) joins(cp: i32): boolean {
+function (g: Grid) joins(cp: i32): bool {
   let x = g.before();
   if (x < 0) {
     return false;
@@ -770,7 +770,7 @@ function (own g: Grid) restore(): Grid {
 
 // Shows the alternate screen or the primary screen. The cursor stays at
 // its place.
-function (own g: Grid) screen(alt: boolean, clear: boolean): Grid {
+function (own g: Grid) screen(alt: bool, clear: bool): Grid {
   if (g.alt != alt) {
     g = Grid { ...g, cells: g.other_cells, map: g.other_map, wraps: g.other_wraps, saved: g.other_saved, other_cells: g.cells, other_map: g.map, other_wraps: g.wraps, other_saved: g.saved, alt: alt, pending: false, all_dirty: true };
   }
@@ -985,7 +985,7 @@ function (own g: Grid) sgr(params: [i32]): Grid {
 }
 
 // DECSET and DECRST: the private mode `n`.
-function (own g: Grid) private_mode(n: i32, on: boolean): Grid {
+function (own g: Grid) private_mode(n: i32, on: bool): Grid {
   let bit = match (n) {
     1 => APP_CURSOR,
     6 => ORIGIN,
@@ -1111,7 +1111,7 @@ function (own g: Grid) delete_lines(count: i32): Grid {
 }
 
 // DSR and the device attributes: the text goes to `out`.
-function (own g: Grid) report(kind: i32, private: boolean): Grid {
+function (own g: Grid) report(kind: i32, private: bool): Grid {
   if (kind == 5 && !private) {
     return g.reply("\x1b[0n");
   }
@@ -1228,7 +1228,7 @@ function (own g: Grid) csi(head: i32, params: [i32]): Grid {
 }
 
 // The cells of a screen after a change of its size.
-struct Page { cells: i32[], wraps: boolean[] }
+struct Page { cells: i32[], wraps: bool[] }
 
 // Copies `n` cells of `src` from the word `from` to the row `y` of a screen
 // of `cols` columns. A wide character with no room for its right half goes
@@ -1270,7 +1270,7 @@ function clamped(s: Saved, rows: i32, cols: i32): Saved {
 // grid. The newest `back` lines of the scrollback come first, and then the
 // rows `first` to `used` of the screen, with `used` not in the range. A
 // cell with no place in the new size goes away.
-function (g: Grid) page(cells: [i32], map: [i32], wraps: [boolean], first: i32, used: i32, back: i32, rows: i32, cols: i32): Page {
+function (g: Grid) page(cells: [i32], map: [i32], wraps: [bool], first: i32, used: i32, back: i32, rows: i32, cols: i32): Page {
   let next = zeros(rows * cols * cell.WORDS);
   let flags = falses(rows);
   let same = cols == g.cols;

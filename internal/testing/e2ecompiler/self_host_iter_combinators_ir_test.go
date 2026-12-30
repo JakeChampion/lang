@@ -13,24 +13,24 @@ var iterCombinatorIRCases = []struct {
 	src  string
 }{
 	{"find-named", `import "core/iter";
-function gt1(x: i32): boolean { return x > 1; }
+function gt1(x: i32): bool { return x > 1; }
 function main(): i32 { let xs: i32[] = [1, 2, 3]; match (iter.of(xs).find(gt1)) { Some(v) => { return v; }, None => { return 0; } } }`},
 	{"find-named-none", `import "core/iter";
-function big(x: i32): boolean { return x > 100; }
+function big(x: i32): bool { return x > 100; }
 function main(): i32 { let xs: i32[] = [1, 2, 3]; match (iter.of(xs).find(big)) { Some(v) => { return v; }, None => { return 7; } } }`},
 	{"find-lambda", `import "core/iter";
-function main(): i32 { match (iter.of([1, 2, 3]).find((x: i32): boolean => { return x >= 2; })) { Some(v) => { return v; }, None => { return 0; } } }`},
+function main(): i32 { match (iter.of([1, 2, 3]).find((x: i32): bool => { return x >= 2; })) { Some(v) => { return v; }, None => { return 0; } } }`},
 	{"any", `import "core/iter";
-function gt2(x: i32): boolean { return x > 2; }
+function gt2(x: i32): bool { return x > 2; }
 function main(): i32 { let xs: i32[] = [1, 2, 3]; if (iter.of(xs).any(gt2)) { return 1; } return 0; }`},
 	{"all", `import "core/iter";
-function gt0(x: i32): boolean { return x > 0; }
+function gt0(x: i32): bool { return x > 0; }
 function main(): i32 { let xs: i32[] = [1, 2, 3]; if (iter.of(xs).all(gt0)) { return 1; } return 0; }`},
 	{"position", `import "core/iter";
-function gt1(x: i32): boolean { return x > 1; }
+function gt1(x: i32): bool { return x > 1; }
 function main(): i32 { let xs: i32[] = [1, 2, 3]; match (iter.position(iter.of(xs), gt1)) { Some(v) => { return v; }, None => { return 9; } } }`},
 	{"count_where", `import "core/iter";
-function gt1(x: i32): boolean { return x > 1; }
+function gt1(x: i32): bool { return x > 1; }
 function main(): i32 { let xs: i32[] = [1, 2, 3]; return iter.count_where(iter.of(xs), gt1); }`},
 	{"flat_map", `import "core/iter";
 function dup(x: i32): i32[] { return [x, x]; }

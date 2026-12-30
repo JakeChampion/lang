@@ -25,14 +25,14 @@ func TestSelfHostCheckUnitVariantBesideLiteralAgreesWithGo(t *testing.T) {
 		"let a: Bx[Option[u8]] = Bx { v: two(None, Some(1)) };",
 		// A later use is the destination.
 		"let a = two(None, Some(1)); let b: Option[u8] = a;",
-		"let a = two(Some(1), None); let b: Option[u8] = a; let g: boolean = a;",
-		"let a = two(None, Some(1)); let b = [a, Some(u)]; let g: boolean = a;",
+		"let a = two(Some(1), None); let b: Option[u8] = a; let g: bool = a;",
+		"let a = two(None, Some(1)); let b = [a, Some(u)]; let g: bool = a;",
 		// The literal does not fit, or a typed payload decides.
 		"let a: Option[u8] = two(None, Some(300));",
 		"let a: Option[u8] = two(None, Some(1.5));",
 		"let a: Option[u8] = two(None, Some(u));",
 		"let a: Option[u16] = two(None, Some(u));",
 		"let a: Option[u8] = two(None, None);",
-		"let a = two(None, Some(1)); let g: boolean = a;",
+		"let a = two(None, Some(1)); let g: bool = a;",
 	})
 }

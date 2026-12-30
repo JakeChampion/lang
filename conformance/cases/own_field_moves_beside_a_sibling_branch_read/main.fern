@@ -3,7 +3,7 @@
 // the move is allowed.
 
 struct P { n: i32 }
-struct S { p: P, k: i32, flag: boolean }
+struct S { p: P, k: i32, flag: bool }
 
 function take(own p: P): P {
   return P { n: p.n + 10 };

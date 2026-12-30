@@ -175,7 +175,7 @@ func TestForEachNotIterableE083(t *testing.T) {
 
 func TestForEachOverIteratorChecks(t *testing.T) {
 	for _, tc := range []struct{ name, src string }{
-		{"adapter-chain", "import \"core/iter\";\nfunction main(): i32 { let n: i32 = 0; for x in iter.range(0, 9).filter((v: i32): boolean => v > 2) { n = n + x; } return n; }\n"},
+		{"adapter-chain", "import \"core/iter\";\nfunction main(): i32 { let n: i32 = 0; for x in iter.range(0, 9).filter((v: i32): bool => v > 2) { n = n + x; } return n; }\n"},
 		{"pattern-header", "import \"core/iter\";\nfunction main(): i32 { let n: i32 = 0; for (i, w) in iter.of([\"a\"]).enumerate() { n = n + i + w.len(); } return n; }\n"},
 		{"bounded-type-parameter", "import \"core/iter\";\nfunction total[I: iter.Iterator[i32]](it: I): i32 { let n: i32 = 0; for v in it { n = n + v; } return n; }\nfunction main(): i32 { return total(iter.range(0, 4)); }\n"},
 		{"iter-method", "import \"core/iter\";\nstruct Bag { xs: string[] }\nfunction (b: Bag) iter(): iter.ArrayIter[string] { return iter.of(b.xs); }\nfunction main(): i32 { let n: i32 = 0; let b: Bag = Bag { xs: [\"a\"] }; for s in b { n = n + s.len(); } return n; }\n"},

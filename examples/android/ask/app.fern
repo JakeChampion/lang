@@ -137,7 +137,7 @@ function planned(ctx: usize, d: daily.Daily, runs: Option[job.Job]): void {
     Some(j) => job.id(ctx, j),
     None => 0,
   };
-  let free = JOBS.filter((id: i32): boolean => id != busy);
+  let free = JOBS.filter((id: i32): bool => id != busy);
   for id in free {
     job.cancel(ctx, id);
   }
@@ -196,7 +196,7 @@ const COMPLETE: i32 = 2;
 // lock that keeps the CPU awake or 0, the app asked for the permission to
 // notify, the window of the app is away, and the job of the summary of the
 // day that runs.
-struct Work { running: Cell[boolean], lock: Cell[jni.Global], asked: Cell[boolean], away: Cell[boolean], day: Cell[Option[job.Job]] }
+struct Work { running: Cell[bool], lock: Cell[jni.Global], asked: Cell[bool], away: Cell[bool], day: Cell[Option[job.Job]] }
 
 // Lets the system stop the app again: stops the service and releases the
 // lock.
@@ -213,7 +213,7 @@ function rest(ctx: usize, w: Work): void {
 // The model starts the work for an answer, or the work ended. During the
 // work, a foreground service and a lock keep the app and the CPU at work.
 // A person who is away gets a notification when the answer is complete.
-function working(ctx: usize, w: Work, on: boolean): void {
+function working(ctx: usize, w: Work, on: bool): void {
   if (!on) {
     rest(ctx, w);
     if (w.away.get() && w.day.get().is_none()) {
@@ -387,7 +387,7 @@ function dirs(ctx: usize): page.Dirs {
 // The downloads of the page: the DownloadManager of Android.
 function fetch(ctx: usize): page.Fetch {
   return page.Fetch {
-    start: (address: string, name: string, wifi: boolean): i64 => download.start_with_network(ctx, address, [], name, "Fern Ask: " + name, wifi),
+    start: (address: string, name: string, wifi: bool): i64 => download.start_with_network(ctx, address, [], name, "Fern Ask: " + name, wifi),
     state: (id: i64): (i32, i64) => {
       let p = download.progress(ctx, id);
       if (p.status == download.DONE) {
@@ -427,31 +427,31 @@ function app_main(ctx: usize): usize {
   let base = page.system(fetch(ctx));
   let sys = page.System {
     ...base,
-    pictures: pictures.System { ...base.pictures, pick: (): boolean => photo.pick(ctx) },
-    copy: (text: string): boolean => clipboard.set_text(ctx, "Fern Ask", text),
-    spare: (): boolean => thermal.status(ctx) < thermal.MODERATE,
-    browse: (link: string): boolean => intents.browse(ctx, link),
-    act: (a: actions.Action): boolean => intents.start(ctx, a.action, a.uri, a.extras),
+    pictures: pictures.System { ...base.pictures, pick: (): bool => photo.pick(ctx) },
+    copy: (text: string): bool => clipboard.set_text(ctx, "Fern Ask", text),
+    spare: (): bool => thermal.status(ctx) < thermal.MODERATE,
+    browse: (link: string): bool => intents.browse(ctx, link),
+    act: (a: actions.Action): bool => intents.start(ctx, a.action, a.uri, a.extras),
     events: (from: i64, to: i64): agenda.Reply => events(ctx, from, to),
     plan: (d: daily.Daily): void => changed(ctx, d, work.day.get()),
     brief: (text: string): void => brief(ctx, work.day, text),
-    share: (text: string): boolean => intents.share(ctx, text),
-    keep: (name: string, text: string): boolean => media.share(ctx, name, "application/json", "Download/Fern Ask/", text.bytes()),
+    share: (text: string): bool => intents.share(ctx, text),
+    keep: (name: string, text: string): bool => media.share(ctx, name, "application/json", "Download/Fern Ask/", text.bytes()),
     hears: ears.is_some(),
     listen: (): i32 => listen(ctx, ears),
-    deafen: (): boolean => match (ears) {
+    deafen: (): bool => match (ears) {
       Some(r) => speech.stop(ctx, r),
       None => false,
     },
-    say: (text: string): boolean => match (mouth) {
+    say: (text: string): bool => match (mouth) {
       Some(v) => voice.say(ctx, v, text),
       None => false,
     },
-    hush: (): boolean => match (mouth) {
+    hush: (): bool => match (mouth) {
       Some(v) => voice.stop(ctx, v),
       None => false,
     },
-    working: (on: boolean): void => working(ctx, work, on),
+    working: (on: bool): void => working(ctx, work, on),
   };
   let program = page.program(sys).with_effects((own p: page.Page): own page.Page => effects(p, sys)).with_system((e: android.Event): Option[page.Msg] => {
     seen(ctx, work, e);

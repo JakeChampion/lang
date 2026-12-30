@@ -4,7 +4,7 @@ import "./fixtures/jpeg_headers";
 import "./fixtures/jpeg_entropy";
 import "std/test";
 
-function never(): boolean {
+function never(): bool {
   return false;
 }
 
@@ -12,7 +12,7 @@ function count_blocks(input: [u8], limits: entropy.BlockLimits): Result[entropy.
   return entropy.fold_blocks(input, limits, never, 0, (count: i32, block: entropy.CoefficientBlock): Result[i32, string] => Ok(count + 1));
 }
 
-function fails(input: [u8], wanted: entropy.EntropyError): boolean {
+function fails(input: [u8], wanted: entropy.EntropyError): bool {
   return match (count_blocks(input, entropy.default_limits())) { Err(entropy.BlockDecode(e)) => e == wanted, _ => false };
 }
 
@@ -246,7 +246,7 @@ function ownership_errors(): test.TestOutcome {
 function cancellation(): test.TestOutcome {
   for input in [jpeg_entropy.signed(), jpeg_entropy.restart_cycle()] {
     let observed = cell_new(0);
-    let baseline = entropy.fold_blocks(input, entropy.default_limits(), (): boolean => {
+    let baseline = entropy.fold_blocks(input, entropy.default_limits(), (): bool => {
       observed.set(observed.get() + 1);
       return false;
     }, 0, (count: i32, block: entropy.CoefficientBlock): Result[i32, string] => Ok(count + 1));
@@ -256,7 +256,7 @@ function cancellation(): test.TestOutcome {
     for stop in 1..=observed.get() {
       let polls = cell_new(0);
       let kept: entropy.CoefficientBlock[] = [];
-      let result = entropy.fold_blocks(input, entropy.default_limits(), (): boolean => {
+      let result = entropy.fold_blocks(input, entropy.default_limits(), (): bool => {
         polls.set(polls.get() + 1);
         return polls.get() == stop;
       }, kept, (value: entropy.CoefficientBlock[], block: entropy.CoefficientBlock): Result[entropy.CoefficientBlock[], string] => Ok(value.append(block)));

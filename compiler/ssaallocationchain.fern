@@ -4,14 +4,14 @@ import "./ssaarrayboxmachine" as box;
 import "./ssaconstructormachine" as constructor;
 import "./ssaprepare";
 
-pub function allocator(output: string): boolean {
+pub function allocator(output: string): bool {
   return initialized.check(output) && first.check(output);
 }
 
-pub function array_box(output: string): boolean {
+pub function array_box(output: string): bool {
   return allocator(output) && box.check(output);
 }
 
-pub function record(output: ssaprepare.Output, name: string): boolean {
+pub function record(output: ssaprepare.Output, name: string): bool {
   return allocator(output.text) && constructor.check(output, name);
 }

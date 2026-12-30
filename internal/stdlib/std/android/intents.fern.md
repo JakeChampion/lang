@@ -96,7 +96,7 @@ pub struct Intent { held: jni.Global }
 
 // Starts a local frame, or is false when an exception waits or the frame
 // cannot start.
-function begin(e: jni.Env): boolean {
+function begin(e: jni.Env): bool {
   if (e.is_null()) {
     return false;
   }
@@ -135,7 +135,7 @@ pub function arrived(e: jni.Env, activity: usize, intent: usize): void {
 <<the loop>>=
 // The event `e` of the loop tells that `arrived` gave an activity a new
 // intent.
-pub function event(e: android.Event): boolean {
+pub function event(e: android.Event): bool {
   return match (e) {
     android.Posted(kind, _) => kind == ARRIVED,
     _ => false,
@@ -176,7 +176,7 @@ const TAKEN: string = "dev.fern.intents.taken";
 
 // Marks the intent `i`. It is false when `i` already has the mark, or when
 // Java refuses the mark.
-function mark(ctx: usize, i: Intent): boolean {
+function mark(ctx: usize, i: Intent): bool {
   let e = android.env(ctx);
   if (!begin(e)) {
     return false;
@@ -417,7 +417,7 @@ function first_name(e: jni.Env, c: bindings.CursorClass, rows: bindings.Cursor):
 // Asks Android to show the link `uri`, such as "https://example.com/a", in
 // a browser or in an app that takes such links. It is false when no app
 // takes the link.
-pub function browse(ctx: usize, uri: string): boolean {
+pub function browse(ctx: usize, uri: string): bool {
   let e = android.env(ctx);
   if (uri == "" || android.detached(ctx) || !begin(e)) {
     return false;
@@ -430,7 +430,7 @@ pub function browse(ctx: usize, uri: string): boolean {
   return sent(e, c, bindings.Activity { ref: android.activity_object(ctx) }, uri).unwrap_or(false);
 }
 
-function sent(e: jni.Env, c: bindings.Classes, activity: bindings.Activity, uri: string): Result[boolean, jni.JavaError] {
+function sent(e: jni.Env, c: bindings.Classes, activity: bindings.Activity, uri: string): Result[bool, jni.JavaError] {
   let parsed = c.uri.parse(e, uri)?;
   if (parsed.is_null()) {
     return Ok(false);
@@ -443,14 +443,14 @@ function sent(e: jni.Env, c: bindings.Classes, activity: bindings.Activity, uri:
 
 // A value with a name that an intent carries to the activity that it
 // starts: a text, a whole number of 32 bits or of 64 bits, or a boolean.
-pub enum Extra { Text(string, string), Whole(string, i32), Long(string, i64), Flag(string, boolean) }
+pub enum Extra { Text(string, string), Whole(string, i32), Long(string, i64), Flag(string, bool) }
 
 // Asks Android to start the activity of a different app that takes the
 // action `action`, such as "android.intent.action.DIAL". `uri` is the data
 // of the intent, such as "tel:5550100", or "" for no data. The intent
 // carries each value of `extras`. It is false when no app takes the
 // intent, and when Android does not let the app start it.
-pub function start(ctx: usize, action: string, uri: string, extras: [Extra]): boolean {
+pub function start(ctx: usize, action: string, uri: string, extras: [Extra]): bool {
   let e = android.env(ctx);
   if (action == "" || android.detached(ctx) || !begin(e)) {
     return false;
@@ -463,7 +463,7 @@ pub function start(ctx: usize, action: string, uri: string, extras: [Extra]): bo
   return asked(e, c, bindings.Activity { ref: android.activity_object(ctx) }, action, uri, extras).unwrap_or(false);
 }
 
-function asked(e: jni.Env, c: bindings.Classes, activity: bindings.Activity, action: string, uri: string, extras: [Extra]): Result[boolean, jni.JavaError] {
+function asked(e: jni.Env, c: bindings.Classes, activity: bindings.Activity, action: string, uri: string, extras: [Extra]): Result[bool, jni.JavaError] {
   let parsed = bindings.Uri { ref: 0 as usize };
   if (uri != "") {
     parsed = c.uri.parse(e, uri)?;
@@ -487,7 +487,7 @@ function asked(e: jni.Env, c: bindings.Classes, activity: bindings.Activity, act
 // Asks Android to show the sheet for the share of the text `text`, so the
 // person can choose the app that takes it. It is false for an empty text,
 // and when Android cannot show the sheet.
-pub function share(ctx: usize, text: string): boolean {
+pub function share(ctx: usize, text: string): bool {
   let e = android.env(ctx);
   if (text == "" || android.detached(ctx) || !begin(e)) {
     return false;
@@ -500,7 +500,7 @@ pub function share(ctx: usize, text: string): boolean {
   return offered(e, c, bindings.Activity { ref: android.activity_object(ctx) }, text).unwrap_or(false);
 }
 
-function offered(e: jni.Env, c: bindings.Classes, activity: bindings.Activity, text: string): Result[boolean, jni.JavaError] {
+function offered(e: jni.Env, c: bindings.Classes, activity: bindings.Activity, text: string): Result[bool, jni.JavaError] {
   let intent = c.intent.new(e, "android.intent.action.SEND", bindings.Uri { ref: 0 as usize })?;
   let typed = c.intent.set_type(e, intent, "text/plain")?;
   let filled = c.intent.put_extra_string_string(e, intent, "android.intent.extra.TEXT", text)?;

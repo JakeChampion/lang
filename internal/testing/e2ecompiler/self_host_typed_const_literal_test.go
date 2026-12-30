@@ -32,7 +32,7 @@ function main(): i32 {
 }
 
 const LOCAL_ONE: i32 = 1;
-const LOCAL_ON: boolean = true;
+const LOCAL_ON: bool = true;
 `
 
 // A typed const whose value is a literal of its declared type compiles as

@@ -90,7 +90,7 @@ func TestExternBoolRecordFieldCustomProvider(t *testing.T) {
 	}
 
 	const want = "flag-ok"
-	src := `struct Flag { on: boolean, n: i32 }
+	src := `struct Flag { on: bool, n: i32 }
 
 @import("local:test/sink@0.1.0", "mk")
 function mk(n: i32): Flag;

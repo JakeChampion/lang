@@ -10,7 +10,7 @@ pub function stdin_input(): Input {
   return Input { r: stdin(), pending: "" };
 }
 
-pub struct Frame { inp: Input, body: string, done: boolean, err: string }
+pub struct Frame { inp: Input, body: string, done: bool, err: string }
 
 function fill(inp: Input, eof: string): Result[Input, string] {
   match (inp.r.read_chunk_bytes(65536)) {
@@ -391,11 +391,11 @@ pub function json_array(items: string[]): string {
   };
 }
 
-pub function diagnostic(src: Text, line: i32, col: i32, code: string, message: string, warning: boolean, data: string): string {
+pub function diagnostic(src: Text, line: i32, col: i32, code: string, message: string, warning: bool, data: string): string {
   return diagnostic_with_related(src, line, col, code, message, warning, data, []);
 }
 
-pub function diagnostic_with_related(src: Text, line: i32, col: i32, code: string, message: string, warning: boolean, data: string, related: string[]): string {
+pub function diagnostic_with_related(src: Text, line: i32, col: i32, code: string, message: string, warning: bool, data: string, related: string[]): string {
   let r = range_json(0, 0, 0, 0);
   if (line > 0) {
     r = span_range(src, line, col, 1);
@@ -456,8 +456,8 @@ pub function text_edit(range: string, text: string): string {
   return "{\"range\":" + range + ",\"newText\":" + quote(text) + "}";
 }
 
-pub function include_declaration(params: json.JsonValue): boolean {
-  match (json.get[boolean](get_value(params, "context"), "includeDeclaration")) {
+pub function include_declaration(params: json.JsonValue): bool {
+  match (json.get[bool](get_value(params, "context"), "includeDeclaration")) {
     Some(b) => {
       return b;
     },
@@ -610,7 +610,7 @@ pub function file_uri(path: string): string {
   }
 }
 
-function uri_unreserved(b: i32): boolean {
+function uri_unreserved(b: i32): bool {
   return b >= 97 && b <= 122 || b >= 65 && b <= 90 || b >= 48 && b <= 57 || b == 45 || b == 46 || b == 95 || b == 126 || b == 47;
 }
 

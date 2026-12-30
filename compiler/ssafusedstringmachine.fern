@@ -5,15 +5,15 @@ import "./ssastringvalue" as value;
 import "./ssacapacitymachine" as capacity;
 import "./ssalargepushwidemachine" as large;
 
-function base_at(grown: boolean): i32 {
+function base_at(grown: bool): i32 {
   return if (grown) { -16 } else { -8 };
 }
 
-function base_cell(grown: boolean): i32 {
+function base_cell(grown: bool): i32 {
   return if (grown) { 22 } else { 0 };
 }
 
-function initial(r: value.Interval, register_entry: boolean, grown: boolean): machine.State {
+function initial(r: value.Interval, register_entry: bool, grown: bool): machine.State {
   let regs: machine.Word[] = [];
   let i = 0;
   while (i < 16) {
@@ -39,7 +39,7 @@ function initial(r: value.Interval, register_entry: boolean, grown: boolean): ma
   return machine.initial(regs, cells, grown, 0);
 }
 
-function simple_address(w: machine.Word, offset: i32, width: i32, grown: boolean): i32 {
+function simple_address(w: machine.Word, offset: i32, width: i32, grown: bool): i32 {
   let at = w.low.identity as i64 + offset as i64;
   if (grown && machine.pointer(w, 6) && machine.extent(at, -16, -8, width)) {
     return 22 + (at as i32 + 16) / 4;
@@ -145,11 +145,11 @@ function test(s: machine.State, r: value.Interval, op: isa.Op): machine.State {
   return machine.State { ...s, flags: condition.Flags { order: condition.Comparison { less: 0, equal: cmp.equal, less_equal: cmp.equal }, signed: cmp, sign: 0 } };
 }
 
-function words(r: value.Interval, grown: boolean): value.Value {
+function words(r: value.Interval, grown: bool): value.Value {
   return if (grown) { value.words(r) } else { value.add(r, value.words(r), 3 as i64) };
 }
 
-function bytes(r: value.Interval, grown: boolean): value.Value {
+function bytes(r: value.Interval, grown: bool): value.Value {
   return value.times_eight(r, words(r, grown));
 }
 
@@ -193,7 +193,7 @@ function large_call(s: machine.State, r: value.Interval, pc: i32, op: isa.Op): m
   return machine.State { ...called, call_return: pc + 1, flags: condition.unknown_flags() };
 }
 
-function expected_register(r: value.Interval, reg: i32, grown: boolean): machine.Word {
+function expected_register(r: value.Interval, reg: i32, grown: bool): machine.Word {
   let class = value.expected_class(r, !grown);
   if (class == -3) {
     return small_register(r, reg, grown);
@@ -206,7 +206,7 @@ function expected_register(r: value.Interval, reg: i32, grown: boolean): machine
   };
 }
 
-function large_register(r: value.Interval, reg: i32, grown: boolean): machine.Word {
+function large_register(r: value.Interval, reg: i32, grown: bool): machine.Word {
   if (reg == 6) {
     return machine.numeric(r, bytes(r, grown));
   }
@@ -216,7 +216,7 @@ function large_register(r: value.Interval, reg: i32, grown: boolean): machine.Wo
   return if (reg == 4) { machine.identity(3, 0) } else { machine.identity(2, reg) };
 }
 
-function small_register(r: value.Interval, reg: i32, grown: boolean): machine.Word {
+function small_register(r: value.Interval, reg: i32, grown: bool): machine.Word {
   return match (reg) {
     0 => machine.identity(6, 0),
     1 => machine.identity(6, base_at(grown)),
@@ -243,11 +243,11 @@ function expected_scratch(s: machine.State, r: value.Interval): machine.Half[] {
   return expected.cells;
 }
 
-function big(r: value.Interval, grown: boolean): boolean {
+function big(r: value.Interval, grown: bool): bool {
   return r.low + (if (grown) { 0 } else { 3 }) as i64 > 256 as i64;
 }
 
-function final_registers(s: machine.State, r: value.Interval): boolean {
+function final_registers(s: machine.State, r: value.Interval): bool {
   for i in 0..16 {
     if (!machine.same_word(s.regs[i], expected_register(r, i, s.grown))) {
       return false;
@@ -256,12 +256,12 @@ function final_registers(s: machine.State, r: value.Interval): boolean {
   return true;
 }
 
-function final_counts(s: machine.State, r: value.Interval): boolean {
+function final_counts(s: machine.State, r: value.Interval): bool {
   let recycled = if (value.expected_class(r, !s.grown) == -2) { 0 } else { 1 };
   return s.zeros == 1 && s.links == recycled && s.slots == recycled && big(r, s.grown) == s.call_return >= 0;
 }
 
-function finished(s: machine.State, r: value.Interval, register_entry: boolean): boolean {
+function finished(s: machine.State, r: value.Interval, register_entry: bool): bool {
   let class = value.expected_class(r, !s.grown);
   let recycled = if (class == -2) { 0 } else { 1 };
   if (!final_counts(s, r) || !final_registers(s, r)) {
@@ -306,12 +306,12 @@ function reject_heap_operation(s: machine.State, r: value.Interval, op: isa.Op):
   return machine.State { ...s, ok: false };
 }
 
-function path(p: isa.ArrayProgram, r: value.Interval, register_entry: boolean, grown: boolean): boolean {
+function path(p: isa.ArrayProgram, r: value.Interval, register_entry: bool, grown: bool): bool {
   let ops = machine.Instructions { address: address, heap_store: heap_store, stack_step: stack_step, pointer_lea: pointer_lea, comparison: comparison, test: test, dependency_call: dependency_call, heap_operation: reject_heap_operation };
   return machine.path(p, r, register_entry, initial(r, register_entry, grown), unguarded, ops, finished);
 }
 
-pub function check(output: string): boolean {
+pub function check(output: string): bool {
   let p = isa.string_program(output);
   if (p.error != "" || p.register_entry < 0 || p.unguarded_entry < 0 || !capacity.check(output) || !large.check(output)) {
     return false;

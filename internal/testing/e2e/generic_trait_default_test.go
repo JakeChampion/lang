@@ -117,10 +117,10 @@ impl[I: Iter[T], T, U] Iter[U] for MapIt[I, T, U] {
 
 function main(): i32 {
   let it: ArrIt[i64] = ArrIt { xs: [1 as i64, 2 as i64, 3 as i64], idx: 0 };
-  let m = it.map((x: i64): i64 => x * (10 as i64)).map((y: i64): boolean => y > (15 as i64));
+  let m = it.map((x: i64): i64 => x * (10 as i64)).map((y: i64): bool => y > (15 as i64));
   let cur = m;
   let n: i32 = 0;
-  let go: boolean = true;
+  let go: bool = true;
   while (go) {
     match (cur.next()) {
       Some(t) => { if (t.0) { n = n + 1; } cur = t.1; },

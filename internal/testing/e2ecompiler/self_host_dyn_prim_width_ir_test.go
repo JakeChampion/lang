@@ -45,7 +45,7 @@ trait Take {
     function (self: Self) t_u8(n: u8): u8;
     function (self: Self) t_f32(n: f32): f32;
     function (self: Self) t_f64(n: f64): f64;
-    function (self: Self) t_bool(n: boolean): boolean;
+    function (self: Self) t_bool(n: bool): bool;
     function (self: Self) t_char(n: char): char;
     function (self: Self) t_str(n: string): string;
 }
@@ -58,7 +58,7 @@ impl Take for i32 {
     function (self: Self) t_u8(n: u8): u8 { return n + 1; }
     function (self: Self) t_f32(n: f32): f32 { return n * 2.0; }
     function (self: Self) t_f64(n: f64): f64 { return n + 0.25; }
-    function (self: Self) t_bool(n: boolean): boolean { return !n; }
+    function (self: Self) t_bool(n: bool): bool { return !n; }
     function (self: Self) t_char(n: char): char { return n; }
     function (self: Self) t_str(n: string): string { return n + "!"; }
 }
@@ -70,7 +70,7 @@ impl Take for P {
     function (self: Self) t_u8(n: u8): u8 { return n + 2; }
     function (self: Self) t_f32(n: f32): f32 { return n * 4.0; }
     function (self: Self) t_f64(n: f64): f64 { return n + 0.5; }
-    function (self: Self) t_bool(n: boolean): boolean { return n; }
+    function (self: Self) t_bool(n: bool): bool { return n; }
     function (self: Self) t_char(n: char): char { return n; }
     function (self: Self) t_str(n: string): string { return n + "?"; }
 }
@@ -114,7 +114,7 @@ impl Show for u64 { function (self: Self) show(n: i32): string { return "u64:" +
 impl Show for u8 { function (self: Self) show(n: i32): string { return "u8:" + ((self as i32) + n).to_string(); } }
 impl Show for f32 { function (self: Self) show(n: i32): string { return "f32:" + self.to_string(); } }
 impl Show for f64 { function (self: Self) show(n: i32): string { return "f64:" + self.to_string(); } }
-impl Show for boolean { function (self: Self) show(n: i32): string { if (self) { return "bool:T"; } return "bool:F"; } }
+impl Show for bool { function (self: Self) show(n: i32): string { if (self) { return "bool:T"; } return "bool:F"; } }
 impl Show for char { function (self: Self) show(n: i32): string { return "char:" + ((self as i32) + n).to_string(); } }
 impl Show for string { function (self: Self) show(n: i32): string { return "str:" + self; } }
 function main(): i32 {
@@ -126,7 +126,7 @@ function main(): i32 {
     let e: u8 = s[0];
     let f: f32 = 0.1;
     let g: f64 = 2.5;
-    let h: boolean = true;
+    let h: bool = true;
     let k: char = 'a';
     let xs: dyn Show[] = [a, b, c, d, e, f, g, h, k, "hi"];
     let out: string = "";

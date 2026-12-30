@@ -24,7 +24,7 @@ function body(name: string, params: typeinfo.Type[], types: typeinfo.Type[], ops
   return ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  graph: graph, values: types, params: params, result: word(), records: semrecords.no_records(),
     enums: semrecords.no_enums(), calls: ssasem.no_calls(), envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: false, dbg_vals: [], dbg_names: [], dbg_pieces: [] };
 }
-function callback(captured: boolean, reads_env: boolean, size: i32): ssasem.Func {
+function callback(captured: bool, reads_env: bool, size: i32): ssasem.Func {
   let env: typeinfo.Type = typeinfo.TypeArray(typeinfo.TypeArray { elem: word(), view: false });
   if (captured) { env = typeinfo.env_type("cb", [word()], false); }
   let ops = [inst(ssasem.param(), 0, [], 0, ""), inst(ssasem.param(), 1, [], 1, "")];
@@ -40,7 +40,7 @@ function callback(captured: boolean, reads_env: boolean, size: i32): ssasem.Func
   }
   return body("cb", [env, word()], types, ops, 1);
 }
-function caller(cb: ssasem.Func, captured: boolean, alias: boolean, size: i32, calls: i32): ssasem.Func {
+function caller(cb: ssasem.Func, captured: bool, alias: bool, size: i32, calls: i32): ssasem.Func {
   let contract = ssasem.Contract { name: "cb", params: cb.params, modes: [passing.Borrow, passing.Value], result: word() };
   let fn_ty = ssasem.closure_type(contract);
   let args: i32[] = [];

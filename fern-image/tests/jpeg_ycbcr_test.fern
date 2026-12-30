@@ -2,7 +2,7 @@ import "../packages/codecs/jpeg/ycbcr";
 import "../packages/pixels/pixels";
 import "std/test";
 
-function never(): boolean {
+function never(): bool {
   return false;
 }
 
@@ -14,7 +14,7 @@ function filled(count: i32, value: u8): u8[] {
   return out;
 }
 
-function same(pixel: pixels.Pixel, r: u8, g: u8, b: u8): boolean {
+function same(pixel: pixels.Pixel, r: u8, g: u8, b: u8): bool {
   return pixel.r == r && pixel.g == g && pixel.b == b && pixel.a == 255;
 }
 
@@ -61,7 +61,7 @@ function rows(): test.TestOutcome {
 
 function admission(): test.TestOutcome {
   let polls = cell_new(0);
-  let cancel = (): boolean => {
+  let cancel = (): bool => {
     polls.set(polls.get() + 1);
     return true;
   };
@@ -124,7 +124,7 @@ function cancellation(): test.TestOutcome {
   let cb = filled(257, 33);
   let cr = filled(257, 222);
   let polls = cell_new(0);
-  let count = (): boolean => {
+  let count = (): bool => {
     polls.set(polls.get() + 1);
     return false;
   };
@@ -144,7 +144,7 @@ function cancellation(): test.TestOutcome {
   }
   for stop in 1..=total {
     let observed = cell_new(0);
-    let cancel = (): boolean => {
+    let cancel = (): bool => {
       observed.set(observed.get() + 1);
       return observed.get() == stop;
     };

@@ -11,7 +11,7 @@ var u64MixWidthIRCases = []struct {
 	{"u32-mul", `function main(): i32 { let u: u32 = 6; let s: u64 = 0; return (s + u * u) as i32; }`},
 	{"u32-field", `struct P { x: u32 } function main(): i32 { let p: P = P { x: 12 }; let s: u64 = 30; return (s + p.x) as i32; }`},
 	{"u32-field-lhs", `struct P { x: u32 } function main(): i32 { let p: P = P { x: 12 }; let s: u64 = 30; return (p.x + s) as i32; }`},
-	{"u32-field-static-mixed", `struct P { a: i32, x: u32, on: boolean } function main(): i32 { let p: P = P { a: 0 - 5, x: 40, on: true }; let s: u64 = 7; if (p.on) { return (s + p.x) as i32 + p.a; } return 0; }`},
+	{"u32-field-static-mixed", `struct P { a: i32, x: u32, on: bool } function main(): i32 { let p: P = P { a: 0 - 5, x: 40, on: true }; let s: u64 = 7; if (p.on) { return (s + p.x) as i32 + p.a; } return 0; }`},
 	{"u32-field-static-distinct", `struct P { x: u32 } function main(): i32 { let p: P = P { x: 30 }; let q: P = P { x: 12 }; let s: u64 = 0; return (s + p.x + q.x) as i32; }`},
 	{"u32-field-heap-high", `struct P { x: u32 } function main(): i32 { let p: P = P { x: 4000000000 }; let s: u64 = 0; if (s + p.x == 4000000000) { return 42; } return 7; }`},
 	{"u32-field-heap-hex", `struct P { x: u32 } function main(): i32 { let p: P = P { x: 0x1E }; let s: u64 = 12; return (s + p.x) as i32; }`},

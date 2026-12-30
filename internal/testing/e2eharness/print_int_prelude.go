@@ -38,11 +38,11 @@ function print_i64(n: i64): i32 {
 	{"read_int", `
 function read_int(): i32 {
     let r: Reader = stdin();
-    let neg: boolean = false;
-    let digits: boolean = true;
+    let neg: bool = false;
+    let digits: bool = true;
     let acc: i32 = 0;
     let i: i32 = 0;
-    let more: boolean = true;
+    let more: bool = true;
     while (more) {
         match (r.read_chunk_bytes(1)) {
             Ok(b) => {

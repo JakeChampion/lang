@@ -46,7 +46,7 @@ import "std/url";
 // Wi-Fi Direct is on or off, the list of peers changed, or the group
 // changed.
 pub enum Event {
-  Enabled(boolean),
+  Enabled(bool),
   Peers(Peer[]),
   Group(Group),
 }
@@ -87,7 +87,7 @@ pub struct Peer { name: string, address: string, status: i32 }
 
 // A group is formed when the two phones are connected. The owner address
 // is the IP address of the group owner.
-pub struct Group { formed: boolean, owner: boolean, owner_address: string }
+pub struct Group { formed: bool, owner: bool, owner_address: string }
 
 // The global references of the manager, the channel and the receiver.
 pub struct Manager { manager: jni.Global, channel: jni.Global, receiver: jni.Global }
@@ -206,7 +206,7 @@ pub function start(ctx: usize, class: string): Option[Manager] {
 
 // Looks for peers. Peers events follow. It is false when Android
 // refuses, for example without the permission.
-pub function discover(ctx: usize, p: Manager): boolean {
+pub function discover(ctx: usize, p: Manager): bool {
   let e = android.env(ctx);
   let Ok(c) = bindings.wifi_p2p_manager_class(e) else {
     return false;
@@ -227,7 +227,7 @@ function invite(e: jni.Env, p: Manager, address: string): Result[void, jni.JavaE
 
 // Invites the peer with the MAC address `address`. A Group event
 // follows when the other user accepts.
-pub function connect(ctx: usize, p: Manager, address: string): boolean {
+pub function connect(ctx: usize, p: Manager, address: string): bool {
   let e = android.env(ctx);
   if (!jni.push_local_frame(e, 8)) {
     return false;
@@ -303,7 +303,7 @@ function enabled(e: jni.Env, c: bindings.Classes, intent: bindings.Intent): Resu
   return Ok(0 as usize);
 }
 
-function flag(on: boolean): string {
+function flag(on: bool): string {
   if (on) {
     return "1";
   }

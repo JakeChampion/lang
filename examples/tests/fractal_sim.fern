@@ -28,7 +28,7 @@ function main(): i32 {
   return 0;
 }
 
-function tile_is_png(resp: HttpResponse): boolean {
+function tile_is_png(resp: HttpResponse): bool {
   let png = resp.body_bytes();
   if (resp.status != 200 || png.len() < 8) {
     return false;

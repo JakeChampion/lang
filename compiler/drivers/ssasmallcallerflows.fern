@@ -13,14 +13,14 @@ import "./ssasmallcallermachines" as machines;
 import "../util";
 import "std/string";
 
-function require(ok: boolean, group: string): void {
+function require(ok: bool, group: string): void {
   if (!ok) {
     print("small caller flow controls failed: " + group);
     exit(180);
   }
 }
 
-function emit(single: boolean): ssaprepare.Output {
+function emit(single: bool): ssaprepare.Output {
   let record = if (single) { "struct Parent { only: i32 } @noinline function parent(value: i32): Parent { return Parent { only: value }; } @noinline function caller(value: i32): i32 { let p = parent(value); let a = p.only; let q = parent(a); return q.only; }" } else { "struct Parent { left: i32, right: i32 } @noinline function parent(left: i32, right: i32): Parent { return Parent { left: left, right: right }; } @noinline function caller(value: i32, other: i32): i32 { let p = parent(value, other); let a = p.left; let q = parent(other, a); return q.right; }" };
   let m = parser.parse_module(lexer.tokenize(record + " function main(): i32 { return 0; }"));
   m = parser.Module { ...m, exports: [parser.ExportBinding { func_name: "parent", iface: "", wit: "", c_abi: true, method: false, jni: false }] };
@@ -37,7 +37,7 @@ function replaced(output: ssaprepare.Output, f: ssa.SFunc): ssaprepare.Output {
   return ssaprepare.Output { ...output, bodies: rows };
 }
 
-function checked(output: ssaprepare.Output, f: ssa.SFunc, expected: boolean, group: string): void {
+function checked(output: ssaprepare.Output, f: ssa.SFunc, expected: bool, group: string): void {
   require(flow.derive(replaced(output, f), "caller", "parent").error == "" == expected, group);
 }
 
@@ -136,7 +136,7 @@ function graph_controls(output: ssaprepare.Output, f: ssa.SFunc): void {
   checked(output, ssa.SFunc { ...f, blocks: [ssa.SBlock { ...b, term: ssa.STerm { ...b.term, value: b.insts[call].result } }] }, false, "reference return");
 }
 
-function relations(output: ssaprepare.Output, f: ssa.SFunc, single: boolean): void {
+function relations(output: ssaprepare.Output, f: ssa.SFunc, single: bool): void {
   let ops = f.blocks[0].insts;
   let release = position(ops, 11, "__fern_rc_dec", 0);
   let second = position(ops, 11, "parent", 1);

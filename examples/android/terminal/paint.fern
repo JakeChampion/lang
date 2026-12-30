@@ -134,12 +134,12 @@ function (own p: Painter) cursor_on(f: draw.Frame, g: grid.Grid, th: view.Theme,
   return p.glyph(f, g, v.rows[c.y].glyphs[at + 1], v.rows[c.y].glyphs[at + 3], left, base, th.bg);
 }
 
-function same(a: view.Cursor, b: view.Cursor): boolean {
+function same(a: view.Cursor, b: view.Cursor): bool {
   return a.shown == b.shown && a.x == b.x && a.y == b.y && a.shape == b.shape;
 }
 
 // The cursor `c` is on the row `y`.
-function on(c: view.Cursor, y: i32): boolean {
+function on(c: view.Cursor, y: i32): bool {
   return c.shown && c.y == y;
 }
 
@@ -147,7 +147,7 @@ function on(c: view.Cursor, y: i32): boolean {
 // rows that the last update of the view read, and the rows of the cursor
 // when the cursor is not as the last call drew it. With `all`, it draws
 // each row: the caller gives a frame that does not have the last picture.
-pub function (own p: Painter) paint(f: draw.Frame, g: grid.Grid, th: view.Theme, v: view.View, c: view.Cursor, x0: i32, y0: i32, all: boolean): Painter {
+pub function (own p: Painter) paint(f: draw.Frame, g: grid.Grid, th: view.Theme, v: view.View, c: view.Cursor, x0: i32, y0: i32, all: bool): Painter {
   let moved = !same(c, p.cursor);
   let was = p.cursor;
   for y in 0..v.rows.len() {

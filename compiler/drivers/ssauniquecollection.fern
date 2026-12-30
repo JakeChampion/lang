@@ -10,18 +10,18 @@ import "../ssaprepare";
 import "../ssauniqueunit" as unit;
 import "std/string";
 
-function require(ok: boolean): void {
+function require(ok: bool): void {
   if (!ok) {
     exit(187);
   }
 }
 
-function check(text: string, arch: string, fs: ssa.SFunc[], expected: boolean): void {
+function check(text: string, arch: string, fs: ssa.SFunc[], expected: bool): void {
   let proof = unit.check_collection(text, arch, fs);
   require(proof.ok == expected && (proof.ok || proof.message != ""));
 }
 
-function emit(g: ircore.Gated, arm: boolean): ssaprepare.Output {
+function emit(g: ircore.Gated, arm: bool): ssaprepare.Output {
   let ops = [ir.op_load_local(0), ir.op_call_direct("__fern_rc_is_unique", 1)];
   let first = irtables.LowerResult { ...g.cache[0], n_params: 1, n_locals: 1, ops: ops.append(ir.op_return()) };
   let second = irtables.LowerResult { ...g.cache[1], n_params: 1, n_locals: 2, ops: ops.append(ir.op_bin("not", 32, false)).append(ir.op_if(0)).append(ir.op_const_i32(7)).append(ir.op_store_local(1)).append(ir.op_else()).append(ir.op_const_i32(9)).append(ir.op_store_local(1)).append(ir.op_end()).append(ir.op_load_local(1)).append(ir.op_return()) };
@@ -76,7 +76,7 @@ function indexed(a: ssaprepare.Emitted, prefix: string, suffix: string): void {
   require(!duplicate.ok && duplicate.function_name == fs[0].name);
 }
 
-pub function run(g: ircore.Gated, arm: boolean): void {
+pub function run(g: ircore.Gated, arm: bool): void {
   let out = emit(g, arm);
   require(out.bodies.len() == 2);
   let a = out.bodies[0];

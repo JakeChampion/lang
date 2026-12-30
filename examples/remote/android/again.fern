@@ -12,12 +12,12 @@ const LONGEST_MS: i64 = 8000i64;
 
 // `tries` is the number of connections that failed. `at_ms` is the time
 // of the next connection. `live` tells that a connection is in progress.
-pub struct Again { tries: i32, at_ms: i64, live: boolean }
+pub struct Again { tries: i32, at_ms: i64, live: bool }
 
 // True when the end of a session is a lost link. `opened` tells that the
 // session was open, or that it replaces a lost one. `closed` tells that the
 // host ended the session with a message.
-pub function is_lost(opened: boolean, closed: boolean): boolean {
+pub function is_lost(opened: bool, closed: bool): bool {
   return opened && !closed;
 }
 
@@ -27,7 +27,7 @@ pub function lost(now_ms: i64): Again {
 }
 
 // True when the client must start the next connection.
-pub function (a: Again) due(now_ms: i64): boolean {
+pub function (a: Again) due(now_ms: i64): bool {
   return !a.live && now_ms >= a.at_ms;
 }
 

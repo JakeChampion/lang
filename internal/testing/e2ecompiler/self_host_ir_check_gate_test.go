@@ -44,9 +44,6 @@ func TestSelfHostIRCheckGate(t *testing.T) {
 		{"option-as-i32-return", "function find(i: i32): Option[i32] { if (i > 0) { return Some(i); } return None; }\nfunction main(): i32 { return find(3); }"},
 		{"option-as-i32-var", "function find(i: i32): Option[i32] { if (i > 0) { return Some(i); } return None; }\nfunction main(): i32 { let x: i32 = find(3); return 0; }"},
 		{"option-as-i32-assign", "function find(i: i32): Option[i32] { if (i > 0) { return Some(i); } return None; }\nfunction main(): i32 { let x = 1; x = find(3); return 0; }"},
-		{"mapnew-chain-num-key", "function main(): i32 { let mm: Map[i32, i32] = map_new(8).insert(1, 10); return mm.len(); }"},
-		{"mapnew-i32-chain-str-key", `function main(): i32 { let mm: Map[string, i32] = __map_new_i32(8).insert("a", 1); return mm.len(); }`},
-		{"mapnew-chain-num-key-deep", "function main(): i32 { let mm: Map[i32, i32] = map_new(8).insert(1, 10).insert(2, 20); return mm.len(); }"},
 	}
 	for _, tc := range rejects {
 		t.Run("reject-"+tc.name, func(t *testing.T) {

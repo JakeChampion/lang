@@ -87,9 +87,9 @@ function v_all(): i32 {
   return 2;
 }
 
-struct Settings { verbosity: i32, quiet: boolean, recursive: boolean, preserve_root: boolean, deref: i32, traverse: i32 }
+struct Settings { verbosity: i32, quiet: bool, recursive: bool, preserve_root: bool, deref: i32, traverse: i32 }
 
-struct Target { changes: mode.Changes, fixed: i32, has_fixed: boolean, mask: i32, from_option: boolean }
+struct Target { changes: mode.Changes, fixed: i32, has_fixed: bool, mask: i32, from_option: bool }
 
 struct St { out: gnu.Stdio, status: i32 }
 
@@ -152,7 +152,7 @@ function option_table(): gnu.Opt[] {
   return opts;
 }
 
-struct Parsed { s: Settings, mode: string, has_mode: boolean, reference: string, has_reference: boolean, files: string[] }
+struct Parsed { s: Settings, mode: string, has_mode: bool, reference: string, has_reference: bool, files: string[] }
 
 function parse(argv: string[]): Parsed {
   let s = Settings { verbosity: v_quiet(), quiet: false, recursive: false, preserve_root: false, deref: deref_unset(), traverse: trav_command_line() };
@@ -232,7 +232,7 @@ function unreachable(st0: St, s: Settings, path: string, msg: string): St {
   return say(st, s, gnu.quotea(path) + " could not be accessed\n");
 }
 
-function is_root_dir(info: FileStat): boolean {
+function is_root_dir(info: FileStat): bool {
   match (stat("/")) {
     Ok(root) => {
       return info.dev == root.dev && info.ino == root.ino;
@@ -252,7 +252,7 @@ function refuse_root(st0: St, path: string): St {
   return fail_loud(st, "use --no-preserve-root to override this failsafe");
 }
 
-function target_mode(t: Target, old: i32, is_dir: boolean): (i32, i32, boolean) {
+function target_mode(t: Target, old: i32, is_dir: bool): (i32, i32, bool) {
   if (t.has_fixed) {
     return (t.fixed, t.fixed, false);
   }
@@ -264,7 +264,7 @@ function target_mode(t: Target, old: i32, is_dir: boolean): (i32, i32, boolean) 
   return (masked.mode, naive.mode, (masked.mode & mode.complement(naive.mode)) != 0);
 }
 
-function change_one(st0: St, s: Settings, t: Target, ent: Ent, info: FileStat, link: Option[FileStat], follows: boolean): St {
+function change_one(st0: St, s: Settings, t: Target, ent: Ent, info: FileStat, link: Option[FileStat], follows: bool): St {
   let st = st0;
   let path = ent.path;
   let on_link = false;
@@ -278,7 +278,7 @@ function change_one(st0: St, s: Settings, t: Target, ent: Ent, info: FileStat, l
   }
   let old = info.mode as i32 & mode.all_bits();
   let is_dir = filetype.is_dir(info.mode);
-  let r: (i32, i32, boolean) = target_mode(t, old, is_dir);
+  let r: (i32, i32, bool) = target_mode(t, old, is_dir);
   let wanted = r.0;
   match (ent_chmod(ent, wanted, !on_link)) {
     Ok(_) => {
@@ -300,7 +300,7 @@ function change_one(st0: St, s: Settings, t: Target, ent: Ent, info: FileStat, l
   return st;
 }
 
-function link_has_no_mode(e: IoError): boolean {
+function link_has_no_mode(e: IoError): bool {
   let n = errno.of(e);
   return n == errno.EOPNOTSUPP || n == errno.ENOSYS;
 }
@@ -340,7 +340,7 @@ function ent_stat(e: Ent): Result[FileStat, IoError] {
   }
 }
 
-function ent_chmod(e: Ent, m: i32, follow: boolean): Result[void, IoError] {
+function ent_chmod(e: Ent, m: i32, follow: bool): Result[void, IoError] {
   match (e.dir) {
     Some(d) => {
       return d.chmod(e.name, m, follow);
@@ -351,7 +351,7 @@ function ent_chmod(e: Ent, m: i32, follow: boolean): Result[void, IoError] {
   }
 }
 
-function ent_open(e: Ent, via_link: boolean): Result[Dir, IoError] {
+function ent_open(e: Ent, via_link: bool): Result[Dir, IoError] {
   match (e.dir) {
     Some(d) => {
       if (!via_link) {
@@ -363,7 +363,7 @@ function ent_open(e: Ent, via_link: boolean): Result[Dir, IoError] {
   return filesystem.directory(e.path);
 }
 
-function process(st0: St, s: Settings, t: Target, ent: Ent, top: boolean): St {
+function process(st0: St, s: Settings, t: Target, ent: Ent, top: bool): St {
   let st = st0;
   let path = ent.path;
   let followed = s.traverse == trav_logical() || top && s.traverse != trav_physical();
@@ -426,7 +426,7 @@ function link_stat(ent: Ent): Option[FileStat] {
   }
 }
 
-function visit(st0: St, s: Settings, t: Target, ent: Ent, info: FileStat, link: Option[FileStat], follows: boolean, top: boolean): St {
+function visit(st0: St, s: Settings, t: Target, ent: Ent, info: FileStat, link: Option[FileStat], follows: bool, top: bool): St {
   let st = st0;
   let path = ent.path;
   if (top && s.recursive && s.preserve_root && filetype.is_dir(info.mode) && is_root_dir(info)) {

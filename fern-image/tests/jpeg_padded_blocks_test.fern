@@ -2,7 +2,7 @@ import "../packages/codecs/jpeg/component_blocks" as blocks;
 import "../packages/codecs/jpeg/mcu_order" as order;
 import "std/test";
 
-function never(): boolean {
+function never(): bool {
   return false;
 }
 
@@ -16,7 +16,7 @@ function input(layout: blocks.PlaneLayout): u8[] {
   return bytes;
 }
 
-function samples(bytes: [u8], layout: blocks.PlaneLayout, extent: blocks.BlockExtent, bx: i32, by: i32, fill: i32): boolean {
+function samples(bytes: [u8], layout: blocks.PlaneLayout, extent: blocks.BlockExtent, bx: i32, by: i32, fill: i32): bool {
   let edge = if (fill < 0) { blocks.Replicate } else { blocks.Constant(fill as u8) };
   let Ok(result) = blocks.block_padded(bytes, layout, extent, bx, by, edge, never) else {
     return false;
@@ -92,7 +92,7 @@ function mcu_integration(): test.TestOutcome {
 
 function malformed(): test.TestOutcome {
   let calls = cell_new(0);
-  let cancel = (): boolean => {
+  let cancel = (): bool => {
     calls.set(calls.get() + 1);
     return true;
   };
@@ -161,7 +161,7 @@ function cancellation(): test.TestOutcome {
     let (x, y) = position;
     for stop in 1..11 {
       let polls = cell_new(0);
-      let cancel = (): boolean => {
+      let cancel = (): bool => {
         polls.set(polls.get() + 1);
         return polls.get() == stop;
       };

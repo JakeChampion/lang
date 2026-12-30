@@ -118,7 +118,7 @@ function status_error(): i32 {
 }
 
 // The caller already searched the suffix of the initial chunk.
-function next_line_slow(r: Reader, chunk0: u8[], pos0: i32, eof0: boolean, term: i32): (u8[], u8[], i32, boolean, i32, string) {
+function next_line_slow(r: Reader, chunk0: u8[], pos0: i32, eof0: bool, term: i32): (u8[], u8[], i32, bool, i32, string) {
   let chunk = chunk0;
   let pos = pos0;
   let eof = eof0;
@@ -162,7 +162,7 @@ function next_line_slow(r: Reader, chunk0: u8[], pos0: i32, eof0: boolean, term:
   }
 }
 
-struct Cfg { only1: boolean, only2: boolean, both: boolean, sep: string, check: i32, total: boolean, term: i32 }
+struct Cfg { only1: bool, only2: bool, both: bool, sep: string, check: i32, total: bool, term: i32 }
 
 pub function main(): i32 {
   let argv = args();
@@ -331,7 +331,7 @@ function merge(name1: string, name2: string, cfg: Cfg): i32 {
         lhi = j + 1;
         pos1 = j + 1;
       } else {
-        let u: (u8[], u8[], i32, boolean, i32, string) = next_line_slow(r1, chunk1, pos1, eof1, term);
+        let u: (u8[], u8[], i32, bool, i32, string) = next_line_slow(r1, chunk1, pos1, eof1, term);
         line = u.0;
         lhi = line.len();
         chunk1 = u.1;
@@ -377,7 +377,7 @@ function merge(name1: string, name2: string, cfg: Cfg): i32 {
         lhi = j + 1;
         pos2 = j + 1;
       } else {
-        let u: (u8[], u8[], i32, boolean, i32, string) = next_line_slow(r2, chunk2, pos2, eof2, term);
+        let u: (u8[], u8[], i32, bool, i32, string) = next_line_slow(r2, chunk2, pos2, eof2, term);
         line = u.0;
         lhi = line.len();
         chunk2 = u.1;
@@ -499,7 +499,7 @@ function merge(name1: string, name2: string, cfg: Cfg): i32 {
   return 0;
 }
 
-function should_check(cfg: Cfg, seen_unpairable: boolean, issued: boolean): boolean {
+function should_check(cfg: Cfg, seen_unpairable: bool, issued: bool): bool {
   if (cfg.check == order_disabled() || issued) {
     return false;
   }

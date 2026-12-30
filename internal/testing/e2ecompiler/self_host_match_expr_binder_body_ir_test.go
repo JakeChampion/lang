@@ -109,8 +109,8 @@ function main(): i32 {
     return (got * 4.0) as i32;
 }`},
 	{"tuple_bool_binder", `function main(): i32 {
-    let t: (boolean, i32) = (true, 4);
-    let got: boolean = match (t) { (q, n) => q };
+    let t: (bool, i32) = (true, 4);
+    let got: bool = match (t) { (q, n) => q };
     if (!got) { return 13; }
     return 7;
 }`},

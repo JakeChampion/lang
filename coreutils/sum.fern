@@ -26,9 +26,9 @@ function help_text(): string {
   return out;
 }
 
-struct Ctx { sysv: boolean, bsd: bsd_sum.BsdSum, sv: sysv_sum.SysvSum }
+struct Ctx { sysv: bool, bsd: bsd_sum.BsdSum, sv: sysv_sum.SysvSum }
 
-function ctx_new(sysv: boolean): Ctx {
+function ctx_new(sysv: bool): Ctx {
   return Ctx { sysv: sysv, bsd: bsd_sum.new(), sv: sysv_sum.new() };
 }
 
@@ -53,13 +53,13 @@ function ctx_blocks(c: Ctx): i64 {
   return c.bsd.blocks() as i64;
 }
 
-struct Tally { checksum: i64, blocks: i64, err: Option[IoError], failed: boolean }
+struct Tally { checksum: i64, blocks: i64, err: Option[IoError], failed: bool }
 
 function read_size(): i32 {
   return 65536;
 }
 
-function sum_reader(own r: Reader, sysv: boolean, owned: boolean): Tally {
+function sum_reader(own r: Reader, sysv: bool, owned: bool): Tally {
   let c = ctx_new(sysv);
   while (true) {
     match (r.read_chunk_bytes(read_size())) {
@@ -83,7 +83,7 @@ function sum_reader(own r: Reader, sysv: boolean, owned: boolean): Tally {
   return Tally { checksum: ctx_checksum(c), blocks: ctx_blocks(c), err: None, failed: false };
 }
 
-function sum_path(path: string, sysv: boolean): Tally {
+function sum_path(path: string, sysv: bool): Tally {
   if (path == "-") {
     return sum_reader(stdin(), sysv, false);
   }
@@ -97,7 +97,7 @@ function sum_path(path: string, sysv: boolean): Tally {
   }
 }
 
-function write_line(out: io_buffered.BufWriter, t: Tally, sysv: boolean, name: string, named: boolean): io_buffered.BufWriter {
+function write_line(out: io_buffered.BufWriter, t: Tally, sysv: bool, name: string, named: bool): io_buffered.BufWriter {
   let h = out.handle();
   let checksum = t.checksum as u64;
   let blocks = t.blocks as u64;

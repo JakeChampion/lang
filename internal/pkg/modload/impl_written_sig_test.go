@@ -22,7 +22,7 @@ impl cmp.Debug for P {
     function (self: Self) to_debug(): string { return "p"; }
 }
 impl cmp.Eq for P {
-    function (self: P) eq(other: P): boolean { return self.x == other.x; }
+    function (self: P) eq(other: P): bool { return self.x == other.x; }
 }`,
 		"main.fern": `import "./lib";
 function main(): i32 { return lib.zero().x; }`,
@@ -31,7 +31,7 @@ function main(): i32 { return lib.zero().x; }`,
 	for _, want := range []string{
 		"function default(): lib__P {",
 		"function (self: Self) to_debug(): string {",
-		"function (self: lib__P) eq(other: lib__P): boolean {",
+		"function (self: lib__P) eq(other: lib__P): bool {",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("merged program lacks %q:\n%s", want, out)

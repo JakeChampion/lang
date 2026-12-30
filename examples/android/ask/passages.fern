@@ -181,7 +181,7 @@ function spread(all: i32, some: i32): i32[] {
 // from the start to the end of the text. When
 // all the parts that the model does not have are in the limit, the result
 // has them all.
-pub function pick(parts: [string], question: string, had: [boolean], most: i32): i32[] {
+pub function pick(parts: [string], question: string, had: [bool], most: i32): i32[] {
   let fit = scores(parts, question);
   let order: i32[] = [];
   let any = false;
@@ -220,7 +220,7 @@ pub function pick(parts: [string], question: string, had: [boolean], most: i32):
 
 // True when `question` asks about the whole of a text, and not about a
 // part of it.
-pub function wants_all(question: string): boolean {
+pub function wants_all(question: string): bool {
   let low = question.to_ascii_lower();
   return low.contains("summar") || low.contains("overview") || low.contains("main points") || low.contains("key points");
 }

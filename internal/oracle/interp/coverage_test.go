@@ -18,7 +18,7 @@ func TestInterpHandlesEveryASTNode(t *testing.T) {
 	}{
 		{node: "NumberLit", src: `function main(): i32 { return 42; }`},
 		{node: "CastExpr", src: `function main(): i64 { let n: i32 = 7; return n as i64; }`},
-		{node: "BoolLit", src: `function main(): boolean { return true; }`},
+		{node: "BoolLit", src: `function main(): bool { return true; }`},
 		{node: "StringLit", src: `function main(): i32 { let s: string = "hi"; return s.len(); }`},
 		{node: "FString", src: `
 import "std/i32";

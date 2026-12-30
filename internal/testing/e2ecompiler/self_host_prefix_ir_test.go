@@ -2,10 +2,10 @@ package e2ecompiler
 
 import "testing"
 
-const prefixIRPrelude = `trait Eq { function (self: Self) eq(other: Self): boolean; }
-impl Eq for i32 { function (self: Self) eq(other: Self): boolean { return self == other; } }
-impl Eq for string { function (self: Self) eq(other: Self): boolean { return self == other; } }
-pub function starts_with[T: Eq](xs: T[], prefix: T[]): boolean {
+const prefixIRPrelude = `trait Eq { function (self: Self) eq(other: Self): bool; }
+impl Eq for i32 { function (self: Self) eq(other: Self): bool { return self == other; } }
+impl Eq for string { function (self: Self) eq(other: Self): bool { return self == other; } }
+pub function starts_with[T: Eq](xs: T[], prefix: T[]): bool {
     if (prefix.len() > xs.len()) { return false; }
     let i: i32 = 0;
     while (i < prefix.len()) {
@@ -14,7 +14,7 @@ pub function starts_with[T: Eq](xs: T[], prefix: T[]): boolean {
     }
     return true;
 }
-pub function ends_with[T: Eq](xs: T[], suffix: T[]): boolean {
+pub function ends_with[T: Eq](xs: T[], suffix: T[]): bool {
     let n: i32 = xs.len();
     let m: i32 = suffix.len();
     if (m > n) { return false; }

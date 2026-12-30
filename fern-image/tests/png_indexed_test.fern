@@ -5,11 +5,11 @@ import "../packages/pipeline/pipeline";
 import "./fixtures/png_indexed" as fixtures;
 import "std/test";
 
-function never(): boolean {
+function never(): bool {
   return false;
 }
 
-function same(a: [u8], b: [u8]): boolean {
+function same(a: [u8], b: [u8]): bool {
   if (a.len() != b.len()) {
     return false;
   }
@@ -111,7 +111,7 @@ function limits(): test.TestOutcome {
   return test.assert_true(true);
 }
 
-function open(input: [u8], incremental: boolean): Result[png.RowDecoder, png.DecoderError] {
+function open(input: [u8], incremental: bool): Result[png.RowDecoder, png.DecoderError] {
   return if (incremental) { png.open_incremental_rows(input, pixels.default_limits(), png.default_row_limits(), never) } else { png.open_rows(input, pixels.default_limits(), png.default_row_limits(), never) };
 }
 
@@ -155,7 +155,7 @@ function cancellation(): test.TestOutcome {
       return test.fail("indexed cancellation baseline");
     };
     let polls = cell_new(0);
-    let counter = (): boolean => {
+    let counter = (): bool => {
       polls.set(polls.get() + 1);
       return false;
     };
@@ -167,7 +167,7 @@ function cancellation(): test.TestOutcome {
         return test.fail("indexed cancellation session");
       };
       let count = cell_new(0);
-      let cancel = (): boolean => {
+      let cancel = (): bool => {
         count.set(count.get() + 1);
         return count.get() == stop;
       };
@@ -282,7 +282,7 @@ function preflight_cancellation(): test.TestOutcome {
   let fixture = fixtures.get(fixtures.count() - 1);
   for incremental in [false, true] {
     let total = cell_new(0);
-    let counter = (): boolean => {
+    let counter = (): bool => {
       total.set(total.get() + 1);
       return false;
     };
@@ -292,7 +292,7 @@ function preflight_cancellation(): test.TestOutcome {
     };
     for stop in 1..total.get() + 1 {
       let calls = cell_new(0);
-      let cancel = (): boolean => {
+      let cancel = (): bool => {
         calls.set(calls.get() + 1);
         return calls.get() == stop;
       };

@@ -5,7 +5,7 @@ import "std/f32";
 
 struct Case64 { x: f64, s: i64, c: i64, t: i64 }
 
-function near64(got: f64, want: i64): boolean {
+function near64(got: f64, want: i64): bool {
   let actual: i64 = f64_bits(got);
   if (actual == want) {
     return true;
@@ -142,7 +142,7 @@ function check64(): i32 {
 
 struct Case32 { x: f32, s: i32, c: i32, t: i32 }
 
-function near32(got: f32, want: i32): boolean {
+function near32(got: f32, want: i32): bool {
   let actual: i32 = f32_bits(got);
   if (actual == want) {
     return true;

@@ -8,7 +8,7 @@ import "../packages/codecs/icc/affine_inverse";
 import "std/test";
 import "std/f64";
 
-function never(): boolean {
+function never(): bool {
   return false;
 }
 
@@ -20,7 +20,7 @@ function evaluate(curve: tag_data.CurveData, input: f64): Result[f64, inverse.In
   return inverse.invert(curve, input, curv_eval.default_limits(), never);
 }
 
-function exact(result: Result[f64, inverse.InvertError], expected: f64): boolean {
+function exact(result: Result[f64, inverse.InvertError], expected: f64): bool {
   return match (result) { Ok(value) => f64_bits(value) == f64_bits(expected), _ => false };
 }
 
@@ -61,7 +61,7 @@ function precedence(): test.TestOutcome {
   for curve in [tag_data.Identity, tag_data.Gamma(0), tag_data.Samples([]), para(-1, []), para(0, [-1]), para(3, [])] {
     for limit in [-1, 0, 4096] {
       let polls = cell_new(0);
-      let result = inverse.invert(curve, f64_from_bits(0x7ff8000000000000), curv_eval.EvalLimits { max_samples: limit }, (): boolean => {
+      let result = inverse.invert(curve, f64_from_bits(0x7ff8000000000000), curv_eval.EvalLimits { max_samples: limit }, (): bool => {
         polls.set(polls.get() + 1);
         return true;
       });
@@ -111,7 +111,7 @@ function cancellation(): test.TestOutcome {
     let expected_polls = match (curve) { tag_data.Samples(_) => 3, _ => 2 };
     for stop in 1..expected_polls + 2 {
       let polls = cell_new(0);
-      let result = inverse.invert(curve, 0.5, curv_eval.default_limits(), (): boolean => {
+      let result = inverse.invert(curve, 0.5, curv_eval.default_limits(), (): bool => {
         polls.set(polls.get() + 1);
         return polls.get() == stop;
       });
@@ -130,7 +130,7 @@ function cancellation(): test.TestOutcome {
 function ownership(): test.TestOutcome {
   let samples = [0, 65535];
   let shared = cell_new(samples);
-  let result = inverse.invert(tag_data.Samples(samples), 0.5, curv_eval.default_limits(), (): boolean => {
+  let result = inverse.invert(tag_data.Samples(samples), 0.5, curv_eval.default_limits(), (): bool => {
     shared.set(shared.get().with(0, -1));
     return false;
   });
@@ -140,7 +140,7 @@ function ownership(): test.TestOutcome {
   }
   let values = [131072];
   let alias = cell_new(values);
-  let power = inverse.invert(para(0, values), 0.25, curv_eval.default_limits(), (): boolean => {
+  let power = inverse.invert(para(0, values), 0.25, curv_eval.default_limits(), (): bool => {
     alias.set(alias.get().with(0, 65536));
     return false;
   });

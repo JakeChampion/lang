@@ -38,7 +38,7 @@ function emit(path: string): i32 {
     coefficients = coefficients.append(signed(input, 24 + index * 4));
   }
   let polls = cell_new(0);
-  let result = power_inverse.invert(tag_data.ParametricData { function_type: signed(input, 4), coefficients: coefficients }, f64_from_bits(bits(input, 16)), (): boolean => {
+  let result = power_inverse.invert(tag_data.ParametricData { function_type: signed(input, 4), coefficients: coefficients }, f64_from_bits(bits(input, 16)), (): bool => {
     polls.set(polls.get() + 1);
     return stop != 0 && polls.get() == stop;
   });

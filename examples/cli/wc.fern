@@ -7,7 +7,7 @@ import "std/io";
 struct Counts { lines: i32, words: i32, bytes: i32, chars: i32 }
 
 @derive(cmp.Eq)
-struct Show { lines: boolean, words: boolean, bytes: boolean, chars: boolean }
+struct Show { lines: bool, words: bool, bytes: bool, chars: bool }
 
 function count(text: string): Counts {
   let lines = 0;

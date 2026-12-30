@@ -50,7 +50,7 @@ pub function from_invite(text: string): Result[Settings, string] {
 }
 
 // True when a host with the public key `key` is the host of the settings.
-pub function (s: Settings) expects(key: [u8]): boolean {
+pub function (s: Settings) expects(key: [u8]): bool {
   if (s.host_key.len() == 0) {
     return true;
   }

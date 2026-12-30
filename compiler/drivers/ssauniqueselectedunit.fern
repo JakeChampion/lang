@@ -6,13 +6,13 @@ import "../physicalbody";
 import "../asmcore";
 import "std/string";
 
-function require(ok: boolean): void {
+function require(ok: bool): void {
   if (!ok) {
     exit(194);
   }
 }
 
-function check(text: string, arch: string, rows: ssaprepare.Emitted[], expected: boolean): void {
+function check(text: string, arch: string, rows: ssaprepare.Emitted[], expected: bool): void {
   let p = unit.check_selected_collection(text, arch, rows);
   if (p.ok != expected) {
     print(p.function_name + ": " + p.message);
@@ -85,7 +85,7 @@ function normalized_names(out: ssaprepare.Output): void {
   check(parts[0] + dotted.assembly + parts[1], arch, [swapped], false);
 }
 
-pub function dotted_output(out: ssaprepare.Output, aligned: boolean): void {
+pub function dotted_output(out: ssaprepare.Output, aligned: bool): void {
   require(out.bodies.len() == 1);
   let row = out.bodies[0];
   let f = row.body.formed.f;

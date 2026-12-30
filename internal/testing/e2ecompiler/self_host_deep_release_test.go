@@ -26,7 +26,7 @@ enum Tree {
   Obj(Map[string, Tree]),
 }
 
-function tree(n: i32, obj: boolean): Tree {
+function tree(n: i32, obj: bool): Tree {
   let t = Tree.Leaf(1);
   let i = 0;
   while (i < n) {

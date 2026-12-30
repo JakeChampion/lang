@@ -1,6 +1,6 @@
 
 function main(): i32 {
-    let t: boolean = (3 > 2);
+    let t: bool = (3 > 2);
     if (t) {
         print("yes");
     } else {

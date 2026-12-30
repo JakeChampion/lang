@@ -94,7 +94,7 @@ function writes_below_cap(b0: io.BufWriter): Result[i32, IoError] {
   return Ok(b.buffered());
 }
 
-function u64_widths(b0: io.BufWriter): Result[boolean, IoError] {
+function u64_widths(b0: io.BufWriter): Result[bool, IoError] {
   let b = b0.write_u64(0 as u64)?;
   let one = b.buffered();
   b = b.write_u64(9 as u64)?;
@@ -110,7 +110,7 @@ function test_buf_writer_write_u64(): test.TestOutcome {
   return test.assert_true(got.unwrap_or(false));
 }
 
-function i64_widths(b0: io.BufWriter): Result[boolean, IoError] {
+function i64_widths(b0: io.BufWriter): Result[bool, IoError] {
   let b = b0.write_i64(-5i64)?;
   let two = b.buffered();
   b = b.write_i64(42 as i64)?;
@@ -124,7 +124,7 @@ function test_buf_writer_write_i64(): test.TestOutcome {
   return test.assert_true(got.unwrap_or(false));
 }
 
-function flushes_at_cap(b0: io.BufWriter): Result[boolean, IoError] {
+function flushes_at_cap(b0: io.BufWriter): Result[bool, IoError] {
   let b = b0.write_string("abcd")?;
   b = b.write_string("efgh")?;
   let after_cap = b.buffered();
@@ -146,7 +146,7 @@ function test_buf_writer_flushes_at_cap(): test.TestOutcome {
   }
 }
 
-function is_no_space(r: Result[io.BufWriter, IoError]): boolean {
+function is_no_space(r: Result[io.BufWriter, IoError]): bool {
   match (r) {
     Err(Other(_, msg, _)) => {
       return msg == "No space left on device";
@@ -345,7 +345,7 @@ function test_buf_writer_close_empty(): test.TestOutcome {
   }
 }
 
-function is_read_failure[T](r: Result[T, IoError]): boolean {
+function is_read_failure[T](r: Result[T, IoError]): bool {
   match (r) {
     Err(Other(_, _, _)) => {
       return true;
@@ -392,7 +392,7 @@ function test_readers_answer_read_failure(): test.TestOutcome {
   }
 }
 
-function is_invalid_text(r: Result[(Option[string], io.LineReader), IoError]): boolean {
+function is_invalid_text(r: Result[(Option[string], io.LineReader), IoError]): bool {
   match (r) {
     Err(InvalidUtf8(path)) => {
       return path == "";
@@ -455,7 +455,7 @@ function test_line_reader_empty_and_nul(): test.TestOutcome {
 }
 
 // Darwin has no /dev/full, the device that refuses every write.
-function has_dev_full(): boolean {
+function has_dev_full(): bool {
   match (open_writer("/dev/full")) {
     Ok(_) => {
       return true;

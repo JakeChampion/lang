@@ -1,5 +1,5 @@
 // A value `if` whose arms are void is a statement in a match arm.
-function show(r: Result[i32, i32], flag: boolean): void {
+function show(r: Result[i32, i32], flag: bool): void {
   match (r) {
     Ok(v) => {
       print("ok " + v.to_string());

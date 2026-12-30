@@ -48,7 +48,7 @@ func runDynZeroProg(t *testing.T, name, src string, wantExit int) {
 
 func TestX86_64DynCondDeclSweepsNull(t *testing.T) {
 	runDynZeroProg(t, "dyn_cond", dynZeroPrelude+`
-function f(cond: boolean): i32 {
+function f(cond: bool): i32 {
     if (cond) {
         let d: dyn Shape = Circle { r: 5 };
         print(d.area().to_string());

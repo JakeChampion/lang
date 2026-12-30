@@ -115,7 +115,7 @@ pub function warped_autocorrelation(x: [f32], warping: f32, order: i32): f32[] {
 <<filters>>=
 // Appends `count` values with a sine slope: from 0 to 1, or from 1 to 0
 // when `falling`. `count` is a multiple of 4.
-pub function sine_window(own out: f32[], x: [f32], at: i32, count: i32, falling: boolean): f32[] {
+pub function sine_window(own out: f32[], x: [f32], at: i32, count: i32, falling: bool): f32[] {
   let step = 3.1415926536f32 / ((count + 1) as f32);
   let c = 2.0f32 - step * step;
   let s0 = if (falling) { 1.0f32 } else { 0.0f32 };

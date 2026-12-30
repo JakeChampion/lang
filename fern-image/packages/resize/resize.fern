@@ -91,11 +91,11 @@ function opaque_channel(a: u8, b: u8, c: u8, d: u8, fx: f64, fy: f64): u8 {
   ));
 }
 
-function valid_weight(weight: f64): boolean {
+function valid_weight(weight: f64): bool {
   return weight >= 0.0 && weight <= 1.0;
 }
 
-function endpoint(weight: f64): boolean {
+function endpoint(weight: f64): bool {
   return weight == 0.0 || weight == 1.0;
 }
 

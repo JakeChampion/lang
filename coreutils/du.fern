@@ -147,7 +147,7 @@ function time_ctime(): i32 {
   return 2;
 }
 
-pub struct Conf { all: boolean, apparent: boolean, block_size: u64, suffix: string, human: u64, numeric: locale.Numeric, total: boolean, deref: i32, max_depth: u64, inodes: boolean, count_links: boolean, separate_dirs: boolean, threshold: i64, has_threshold: boolean, time_kind: i32, time_format: timefmt.Format, zone: tz.Zone, excludes: fnmatch.BytePattern[], one_file_system: boolean, terminator: string }
+pub struct Conf { all: bool, apparent: bool, block_size: u64, suffix: string, human: u64, numeric: locale.Numeric, total: bool, deref: i32, max_depth: u64, inodes: bool, count_links: bool, separate_dirs: bool, threshold: i64, has_threshold: bool, time_kind: i32, time_format: timefmt.Format, zone: tz.Zone, excludes: fnmatch.BytePattern[], one_file_system: bool, terminator: string }
 
 function help_text(): string {
   let out = "";
@@ -193,7 +193,7 @@ function help_text(): string {
   return out;
 }
 
-function excluded(c: Conf, name: string): boolean {
+function excluded(c: Conf, name: string): bool {
   let i = 0;
   while (i < c.excludes.len()) {
     if (c.excludes[i].matches(name)) {
@@ -248,11 +248,11 @@ function display_name(arg: string): string {
   return b + "/";
 }
 
-function is_symlink(st: FileStat): boolean {
+function is_symlink(st: FileStat): bool {
   return (st.mode & 61440 as u32) == 40960 as u32;
 }
 
-function entry_size(c: Conf, st: FileStat, is_dir: boolean): u64 {
+function entry_size(c: Conf, st: FileStat, is_dir: bool): u64 {
   if (c.inodes) {
     return 1 as u64;
   }
@@ -278,7 +278,7 @@ function stamp_of(c: Conf, st: FileStat): (i64, i64) {
   return (st.mtime, st.mtime_nsec);
 }
 
-function newer(a: i64, an: i64, b: i64, bn: i64): boolean {
+function newer(a: i64, an: i64, b: i64, bn: i64): bool {
   if (a != b) {
     return a > b;
   }
@@ -295,7 +295,7 @@ function access_failure(name: string, e: IoError): string {
   return "cannot access " + gnu.quotea(name) + ": " + gnu.io_error_text(e);
 }
 
-function passes_threshold(c: Conf, size: u64): boolean {
+function passes_threshold(c: Conf, size: u64): bool {
   if (!c.has_threshold) {
     return true;
   }
@@ -305,7 +305,7 @@ function passes_threshold(c: Conf, size: u64): boolean {
   return size <= 0 as u64 - c.threshold as u64;
 }
 
-function wants_line(c: Conf, depth: i32, is_dir: boolean): boolean {
+function wants_line(c: Conf, depth: i32, is_dir: bool): bool {
   if (depth as u64 > c.max_depth) {
     return false;
   }
@@ -324,7 +324,7 @@ function emit(c: Conf, o: io_buffered.BufWriter, size: u64, tsec: i64, tnsec: i6
 
 struct Frame { path: string, display: string, dir: Option[Dir], names: string[], idx: i32, depth: i32, dev: i64, ino: i64, full: u64, shown: u64, ftime: i64, fnsec: i64, stime: i64, snsec: i64 }
 
-function open_child(stack: Frame[], sp: i32, path: string, name: string, via_link: boolean): Result[Dir, IoError] {
+function open_child(stack: Frame[], sp: i32, path: string, name: string, via_link: bool): Result[Dir, IoError] {
   if (sp > 0 && !via_link) {
     match (stack[sp - 1].dir) {
       Some(d) => {
@@ -688,7 +688,7 @@ function zero_stat(): FileStat {
   return FileStat { is_file: false, is_dir: false, size: 0 as i64, mode: 0 as u32, nlink: 0 as u32, uid: 0 as u32, gid: 0 as u32, dev: 0 as i64, rdev: 0 as i64, ino: 0 as i64, blksize: 0 as i64, blocks: 0 as i64, atime: 0 as i64, atime_nsec: 0 as i64, mtime: 0 as i64, mtime_nsec: 0 as i64, ctime: 0 as i64, ctime_nsec: 0 as i64, btime: 0 as i64, btime_nsec: 0 as i64 };
 }
 
-struct Slurp { bytes: u8[], ok: boolean, err: Option[IoError] }
+struct Slurp { bytes: u8[], ok: bool, err: Option[IoError] }
 
 function slurp(path: string): Slurp {
   let r = stdin();
@@ -774,7 +774,7 @@ function time_word(v: string): i32 {
   return time_mtime();
 }
 
-pub function die_time_style(spec: string, names: string[], posix: boolean, status: i32, what: string): void {
+pub function die_time_style(spec: string, names: string[], posix: bool, status: i32, what: string): void {
   gnu.error(what + " argument " + diagnostic.quote(spec) + " for " + diagnostic.quote("time style"));
   eprint("Valid arguments are:");
   let prefix = "";
@@ -830,7 +830,7 @@ function parse_depth(spec: string): u64 {
     neg = true;
     i += 1;
   }
-  let n: (u64, i32, boolean) = blocks.scan_number(spec, i);
+  let n: (u64, i32, bool) = blocks.scan_number(spec, i);
   if (n.1 == i || n.1 != spec.len() || n.2 || n.0 > 9223372036854775807u64 || neg && n.0 != 0 as u64) {
     gnu.die_usage("invalid maximum depth " + diagnostic.quote(spec), 1);
   }

@@ -37,7 +37,7 @@ function admit(rgb: [u8], max_output_bytes: i32): Result[void, ConvertError] {
 }
 
 // Input and output use explicit packed RGB and Y, Cb, Cr order respectively.
-pub function convert_row(rgb: [u8], max_output_bytes: i32, cancelled: () => boolean): Result[u8[], ConvertError] {
+pub function convert_row(rgb: [u8], max_output_bytes: i32, cancelled: () => bool): Result[u8[], ConvertError] {
   admit(rgb, max_output_bytes)?;
   if (cancelled()) {
     return Err(ConvertError.Cancelled);

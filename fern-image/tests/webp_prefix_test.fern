@@ -4,11 +4,11 @@ import "../packages/pixels/pixels";
 import "./fixtures/webp_prefix" as fixtures;
 import "std/test";
 
-function active(): boolean {
+function active(): bool {
   return false;
 }
 
-function stop(): boolean {
+function stop(): bool {
   return true;
 }
 

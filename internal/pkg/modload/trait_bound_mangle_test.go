@@ -18,7 +18,7 @@ func TestImportedTraitBoundsAreQualified(t *testing.T) {
     function (self: Self) count(): i32 {
         let n: i32 = 0;
         let cur: Self = self;
-        let go: boolean = true;
+        let go: bool = true;
         while (go) {
             match (cur.next()) {
                 Some(t) => { n = n + 1; cur = t.1; },

@@ -563,7 +563,7 @@ function wasm_sections(b: i32[]): Option[WasmSection[]] {
   return Some(out);
 }
 
-function has_wasm_magic(b: i32[], version: i32[]): boolean {
+function has_wasm_magic(b: i32[], version: i32[]): bool {
   if (b.len() < 8) {
     return false;
   }
@@ -745,9 +745,9 @@ pub struct WitImportPlan {
   index: i32[],
   n_inst: i32,
   n_type: i32,
-  decl_keep: boolean[],
+  decl_keep: bool[],
   type_map: i32[],
-  whole: boolean[],
+  whole: bool[],
   names: string[][],
 }
 
@@ -779,13 +779,13 @@ pub function wit_import_plan(tbody: i32[], ifaces: string[], names: string[]): W
 }
 
 struct WitNeeds {
-  keep: boolean[],
-  whole: boolean[],
+  keep: bool[],
+  whole: bool[],
   want: string[][],
-  t_need: boolean[],
-  t_whole: boolean[],
+  t_need: bool[],
+  t_whole: bool[],
   t_names: string[][],
-  decl_keep: boolean[],
+  decl_keep: bool[],
 }
 
 function wit_no_names(n: i32): string[][] {
@@ -850,7 +850,7 @@ function wit_needs_slots(n: WitNeeds, refs: i32[]): WitNeeds {
   return WitNeeds { ...n, t_need: need };
 }
 
-function wit_numbering(kept: boolean[]): (i32[], i32) {
+function wit_numbering(kept: bool[]): (i32[], i32) {
   let map: i32[] = [];
   let count = 0;
   for k in kept {
@@ -873,18 +873,18 @@ function wit_names_index(names: string[], s: string): Option[i32] {
   return None;
 }
 
-function wit_names_has(names: string[], s: string): boolean {
+function wit_names_has(names: string[], s: string): bool {
   return wit_names_index(names, s).is_some();
 }
 
-function wit_world_def_refs(tbody: i32[], q: i32, whole: boolean, names: string[]): i32[] {
+function wit_world_def_refs(tbody: i32[], q: i32, whole: bool, names: string[]): i32[] {
   if (tbody[q] == 66) {
     return wit_inst_prune(tbody, q, whole, names).outer;
   }
   return wit_def_refs(tbody, q);
 }
 
-function wit_decl_defines_type(tbody: i32[], p: i32): boolean {
+function wit_decl_defines_type(tbody: i32[], p: i32): bool {
   let kind = tbody[p];
   if (kind == 1) {
     return true;
@@ -1017,9 +1017,9 @@ function wit_inline_def(tbody: i32[], ws: i32): Option[i32] {
   return None;
 }
 
-struct WitInstPrune { keep: boolean[], inline: Option[i32][], outer: i32[] }
+struct WitInstPrune { keep: bool[], inline: Option[i32][], outer: i32[] }
 
-function wit_inst_prune(tbody: i32[], q: i32, whole: boolean, names: string[]): WitInstPrune {
+function wit_inst_prune(tbody: i32[], q: i32, whole: bool, names: string[]): WitInstPrune {
   let decls = wit_inst_decls(tbody, q);
   let keep = wit_inst_closure(tbody, decls, wit_inst_asked(tbody, decls, whole, names));
   let inline: Option[i32][] = [];
@@ -1055,8 +1055,8 @@ function wit_inst_decls(tbody: i32[], q: i32): i32[] {
   return decls;
 }
 
-function wit_inst_asked(tbody: i32[], decls: i32[], whole: boolean, names: string[]): boolean[] {
-  let asked: boolean[] = [];
+function wit_inst_asked(tbody: i32[], decls: i32[], whole: bool, names: string[]): bool[] {
+  let asked: bool[] = [];
   for p in decls {
     let kept = whole;
     if (tbody[p] == 4) {
@@ -1067,7 +1067,7 @@ function wit_inst_asked(tbody: i32[], decls: i32[], whole: boolean, names: strin
   return asked;
 }
 
-function wit_inst_closure(tbody: i32[], decls: i32[], keep: boolean[]): boolean[] {
+function wit_inst_closure(tbody: i32[], decls: i32[], keep: bool[]): bool[] {
   let slot_decl: i32[] = [];
   for i in 0..decls.len() {
     if (wit_decl_defines_type(tbody, decls[i])) {
@@ -1264,7 +1264,7 @@ function wit_externdesc_mapped(tbody: i32[], e: i32, map: i32[]): i32[] {
   return wit_tx_externdesc(tbody, e, none).out;
 }
 
-pub function wit_iface_instance_offset(tbody: i32[], iface: string, exported: boolean = false): Option[i32] {
+pub function wit_iface_instance_offset(tbody: i32[], iface: string, exported: bool = false): Option[i32] {
   let none: i32[] = [];
   let world = wit_world_start(tbody);
   let p = world.next;
@@ -1301,7 +1301,7 @@ function wit_inner_scope(tbody: i32[], scope: WitScope, v: i32): WitScope {
   return scope;
 }
 
-pub function wit_contains_heap(tbody: i32[], scope: WitScope, v: i32): boolean {
+pub function wit_contains_heap(tbody: i32[], scope: WitScope, v: i32): bool {
   if (v < 0) {
     return v == -13;
   }
@@ -1552,9 +1552,9 @@ function wit_iface_export_type_slot(tbody: i32[], instOff: i32, name: string): O
   return None;
 }
 
-pub struct WitFuncLookup { found: boolean, off: i32, scope: WitScope }
+pub struct WitFuncLookup { found: bool, off: i32, scope: WitScope }
 
-pub function wit_iface_func_lookup(tbody: i32[], iface: string, fname: string, exported: boolean = false): WitFuncLookup {
+pub function wit_iface_func_lookup(tbody: i32[], iface: string, fname: string, exported: bool = false): WitFuncLookup {
   let none: i32[] = [];
   let Some(instOff) = wit_iface_instance_offset(tbody, iface, exported) else {
     return WitFuncLookup { found: false, off: -1, scope: WitScope { offs: none, owners: none } };
@@ -1579,7 +1579,7 @@ pub function wit_iface_func_lookup(tbody: i32[], iface: string, fname: string, e
   return WitFuncLookup { found: funcOff >= 0, off: funcOff, scope: scope };
 }
 
-pub function wit_iface_has_resource(tbody: i32[], iface: string, res: string): boolean {
+pub function wit_iface_has_resource(tbody: i32[], iface: string, res: string): bool {
   let none: i32[] = [];
   let Some(instOff) = wit_iface_instance_offset(tbody, iface) else {
     return false;
@@ -1642,7 +1642,7 @@ pub function wit_classify(tbody: i32[], iface: string, fname: string): i32 {
   return 0;
 }
 
-pub function wit_world_declares(tbody: i32[], iface: string): boolean {
+pub function wit_world_declares(tbody: i32[], iface: string): bool {
   return wit_names_index(wit_world_decls(tbody).imp_names, iface).is_some();
 }
 

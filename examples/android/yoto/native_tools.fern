@@ -13,11 +13,11 @@ const MIC: string = "android.permission.RECORD_AUDIO";
 
 pub struct Recorder { object: jni.Global, path: string }
 
-function healthy(e: jni.Env, obj: usize): boolean {
+function healthy(e: jni.Env, obj: usize): bool {
   return jni.check(e).is_ok() && obj != 0 as usize;
 }
 
-function network_flag(e: jni.Env, capabilities: usize, name: string, value: i32): boolean {
+function network_flag(e: jni.Env, capabilities: usize, name: string, value: i32): bool {
   let cls = jni.get_object_class(e, capabilities);
   defer jni.delete_local_class(e, cls);
   let method = jni.get_method_id(e, cls.borrow(), name, "(I)Z");
@@ -30,7 +30,7 @@ function network_flag(e: jni.Env, capabilities: usize, name: string, value: i32)
   return jni.check(e).is_ok() && found != 0;
 }
 
-pub function on_wifi(ctx: usize): boolean {
+pub function on_wifi(ctx: usize): bool {
   if (android.detached(ctx)) {
     return false;
   }
@@ -77,7 +77,7 @@ function adapter(e: jni.Env, activity: usize): jni.Local {
   return if (healthy(e, obj.ref)) { obj } else { jni.Local { ref: 0 as usize } };
 }
 
-pub function scan(ctx: usize, enabled: boolean): boolean {
+pub function scan(ctx: usize, enabled: bool): bool {
   let e = android.env(ctx);
   let activity = android.activity_object(ctx);
   let nfc = adapter(e, activity);
@@ -216,7 +216,7 @@ pub function record(ctx: usize): Result[Recorder, string] {
   return Ok(Recorder { object: jni.new_global_ref(e, obj.ref), path: path });
 }
 
-pub function stop(ctx: usize, recorder: Recorder, keep: boolean): Result[api.LocalAudio, string] {
+pub function stop(ctx: usize, recorder: Recorder, keep: bool): Result[api.LocalAudio, string] {
   let e = android.env(ctx);
   let stopped = jni.call_void(e, recorder.object.ref, "stop", "()V", []);
   release(e, recorder.object.ref);
@@ -228,7 +228,7 @@ pub function stop(ctx: usize, recorder: Recorder, keep: boolean): Result[api.Loc
   return Ok(api.LocalAudio { path: recorder.path, title: "Recording", mime: "audio/mp4", temporary: true });
 }
 
-pub function official_app(ctx: usize): boolean {
+pub function official_app(ctx: usize): bool {
   let e = android.env(ctx);
   let activity = android.activity_object(ctx);
   let cls = jni.find_class(e, "android/content/Intent");

@@ -435,7 +435,7 @@ function hevc_temporal_bytes(kind: i32, plus_one: i32): u8[] {
   return expected;
 }
 
-function hevc_temporal_valid(kind: i32, plus_one: i32): boolean {
+function hevc_temporal_valid(kind: i32, plus_one: i32): bool {
   return plus_one != 0 && (kind >= 34 || plus_one == 1);
 }
 

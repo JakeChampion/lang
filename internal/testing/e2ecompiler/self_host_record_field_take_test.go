@@ -137,7 +137,7 @@ function kept(f: F): F {
   return C { ...c, a: c.a.with(at, c.a[at] + f.n), b: c.b.with(at, 1), last: kept(f) };
 }
 
-@noinline function reread(c: C, at: i32, flag: boolean): i32 {
+@noinline function reread(c: C, at: i32, flag: bool): i32 {
   let w: i32[] = c.a.with(at, 100);
   let s: i32 = 0;
   if (flag) {

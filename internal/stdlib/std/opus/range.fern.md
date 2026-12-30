@@ -121,7 +121,7 @@ The encoder holds the top byte of the range in `rem` until it knows that no carr
 
 ```fern
 <<encoder>>=
-pub struct Encoder { buf: u8[], storage: i32, offs: i32, end_offs: i32, end_window: u32, nend_bits: i32, nbits_total: i32, rng: u32, val: u32, rem: i32, ext: i32, error: boolean }
+pub struct Encoder { buf: u8[], storage: i32, offs: i32, end_offs: i32, end_window: u32, nend_bits: i32, nbits_total: i32, rng: u32, val: u32, rem: i32, ext: i32, error: bool }
 
 // An encoder that writes a packet of `size` bytes.
 pub function encoder(size: i32): Encoder {
@@ -210,7 +210,7 @@ pub function (own e: Encoder) encode_bin(fl: i32, fh: i32, bits: i32): Encoder {
 }
 
 // Codes a bit that is true with the probability 1 / 2 to the power `logp`.
-pub function (own e: Encoder) bit_logp(v: boolean, logp: i32): Encoder {
+pub function (own e: Encoder) bit_logp(v: bool, logp: i32): Encoder {
   let s = e.rng >> logp as u32;
   let r = e.rng - s;
   if (v) {
@@ -359,7 +359,7 @@ function last_bits(own e: Encoder, window0: u32, used: i32, room: i32): Encoder 
 
 ```fern
 <<decoder>>=
-pub struct Decoder { buf: u8[], storage: i32, offs: i32, end_offs: i32, end_window: u32, nend_bits: i32, nbits_total: i32, rng: u32, val: u32, ext: u32, rem: i32, error: boolean }
+pub struct Decoder { buf: u8[], storage: i32, offs: i32, end_offs: i32, end_window: u32, nend_bits: i32, nbits_total: i32, rng: u32, val: u32, ext: u32, rem: i32, error: bool }
 
 // The next byte of the range data, or 0 past the end of the packet.
 function read(d: Decoder): (i32, i32) {
@@ -433,7 +433,7 @@ pub function (own d: Decoder) update(fl: i32, fh: i32, ft: i32): Decoder {
 }
 
 // Decodes a bit that is true with the probability 1 / 2 to the power `logp`.
-pub function (own d: Decoder) bit_logp(logp: i32): (Decoder, boolean) {
+pub function (own d: Decoder) bit_logp(logp: i32): (Decoder, bool) {
   let s = d.rng >> logp as u32;
   if (d.val < s) {
     return (renormalize(Decoder { ...d, rng: s }), true);
@@ -507,7 +507,7 @@ pub enum Coder {
   Decoding(Decoder),
 }
 
-pub function (c: Coder) encoding(): boolean {
+pub function (c: Coder) encoding(): bool {
   match (c) {
     Encoding(_) => {
       return true;
@@ -554,7 +554,7 @@ pub function (c: Coder) tell_frac(): i32 {
 }
 
 // A bit that is true with the probability 1 / 2 to the power `logp`.
-pub function (own c: Coder) bit(v: boolean, logp: i32): (Coder, boolean) {
+pub function (own c: Coder) bit(v: bool, logp: i32): (Coder, bool) {
   match (c) {
     Encoding(e) => {
       return (Encoding(e.bit_logp(v, logp)), v);

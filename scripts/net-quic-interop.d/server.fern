@@ -15,7 +15,7 @@ struct Server {
   sock: Socket,
   current: Option[conn.Conn],
   peer: Option[net.SocketAddr],
-  connected: boolean,
+  connected: bool,
 }
 
 function now(): time.Instant {
@@ -23,7 +23,7 @@ function now(): time.Instant {
 }
 
 // Whether a connection's next deadline has come.
-function passed(deadline: Option[time.Instant]): boolean {
+function passed(deadline: Option[time.Instant]): bool {
   let Some(at) = deadline else {
     return false;
   };

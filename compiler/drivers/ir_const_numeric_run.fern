@@ -44,7 +44,7 @@ function rebuilt(sub: ircore.Sub): ircore.Sub {
   return ircore.Sub { ...sub, bodies: rb.cache, extra: rx.cache };
 }
 
-function bits_round_trip(): boolean {
+function bits_round_trip(): bool {
   let pats: i64[] = [0x7ff8000000000123i64, 0i64 - 0x0007fffffffffffdi64, 0x7ff0000000000000i64, 0i64 - 0x0010000000000000i64, 0i64 - 0x7fffffffffffffffi64 - 1i64, 1i64];
   for b in pats {
     if (ir.const_f64_bits(ir.op_const_f64(f64_from_bits(b))) != b) {

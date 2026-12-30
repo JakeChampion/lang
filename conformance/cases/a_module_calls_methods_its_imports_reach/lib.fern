@@ -1,5 +1,5 @@
 import "text";
 
-pub function has_x(s: string): boolean {
+pub function has_x(s: string): bool {
     return text.ready() && s.contains("x");
 }

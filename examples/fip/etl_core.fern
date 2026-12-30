@@ -54,7 +54,7 @@ pub fip function reading(data: u8[], at: i32): i32 {
   return value;
 }
 
-pub fip function valid(sensor: i32, quality: i32, value: i32): boolean {
+pub fip function valid(sensor: i32, quality: i32, value: i32): bool {
   return sensor < 16 && quality < 4 && value >= -4000 && value <= 12500;
 }
 
@@ -99,7 +99,7 @@ pub function dataset(records: i32): u8[] {
   return data;
 }
 
-pub fip function fits(s: State, data: u8[], offset: i32, count: i32): boolean {
+pub fip function fits(s: State, data: u8[], offset: i32, count: i32): bool {
   if (count < 0 || count > s.capacity || offset < 0 || offset > data.len()) {
     return false;
   }

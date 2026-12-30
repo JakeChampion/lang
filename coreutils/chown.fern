@@ -93,9 +93,9 @@ function deref_no(): i32 {
   return 2;
 }
 
-pub struct Settings { verbosity: i32, quiet: boolean, recursive: boolean, preserve_root: boolean, deref: i32, traverse: i32, chgrp_mode: boolean }
+pub struct Settings { verbosity: i32, quiet: bool, recursive: bool, preserve_root: bool, deref: i32, traverse: i32, chgrp_mode: bool }
 
-pub struct Target { spec: owner.Spec, from: owner.Spec, has_from: boolean, db: owner.Db }
+pub struct Target { spec: owner.Spec, from: owner.Spec, has_from: bool, db: owner.Db }
 
 pub struct St { out: gnu.Stdio, status: i32 }
 
@@ -140,7 +140,7 @@ function help_text(): string {
   return out;
 }
 
-pub function option_table(chgrp_mode: boolean): gnu.Opt[] {
+pub function option_table(chgrp_mode: bool): gnu.Opt[] {
   let opts: gnu.Opt[] = [];
   opts = opts.append(gnu.flag("R", "recursive", opt_recursive()));
   opts = opts.append(gnu.flag("c", "changes", opt_changes()));
@@ -159,9 +159,9 @@ pub function option_table(chgrp_mode: boolean): gnu.Opt[] {
   return opts;
 }
 
-pub struct Parsed { s: Settings, from: string, has_from: boolean, reference: string, has_reference: boolean, files: string[] }
+pub struct Parsed { s: Settings, from: string, has_from: bool, reference: string, has_reference: bool, files: string[] }
 
-function table_with_reference(chgrp_mode: boolean): gnu.Opt[] {
+function table_with_reference(chgrp_mode: bool): gnu.Opt[] {
   let opts: gnu.Opt[] = [];
   let base = option_table(chgrp_mode);
   let i = 0;
@@ -176,7 +176,7 @@ function table_with_reference(chgrp_mode: boolean): gnu.Opt[] {
   return opts;
 }
 
-pub function parse(argv: string[], chgrp_mode: boolean, name: string): Parsed {
+pub function parse(argv: string[], chgrp_mode: bool, name: string): Parsed {
   let s = Settings { verbosity: v_quiet(), quiet: false, recursive: false, preserve_root: false, deref: deref_default(), traverse: trav_p(), chgrp_mode: chgrp_mode };
   let from = "";
   let has_from = false;
@@ -261,7 +261,7 @@ function say(st: St, s: Settings, line: string): St {
   return St { ...st, out: st.out.fwrite(line) };
 }
 
-function is_root_dir(info: FileStat): boolean {
+function is_root_dir(info: FileStat): bool {
   match (stat("/")) {
     Ok(root) => {
       return info.dev == root.dev && info.ino == root.ino;
@@ -281,7 +281,7 @@ function refuse_root(st0: St, path: string): St {
   return fail_loud(st, "use --no-preserve-root to override this failsafe");
 }
 
-function follows(s: Settings): boolean {
+function follows(s: Settings): bool {
   if (s.recursive && s.traverse == trav_l()) {
     return true;
   }
@@ -294,7 +294,7 @@ function follows(s: Settings): boolean {
   return true;
 }
 
-function descends_links(s: Settings, top: boolean): boolean {
+function descends_links(s: Settings, top: bool): bool {
   if (!s.recursive) {
     return false;
   }
@@ -304,7 +304,7 @@ function descends_links(s: Settings, top: boolean): boolean {
   return s.traverse == trav_h() && top;
 }
 
-function describe(t: Target, s: Settings, path: string, old_uid: i64, old_gid: i64, known: boolean, changed: boolean, failed: boolean): string {
+function describe(t: Target, s: Settings, path: string, old_uid: i64, old_gid: i64, known: bool, changed: bool, failed: bool): string {
   let gv = t.spec.group_verb(s.chgrp_mode);
   let noun = "ownership of ";
   if (gv) {
@@ -334,7 +334,7 @@ function describe(t: Target, s: Settings, path: string, old_uid: i64, old_gid: i
   return noun + gnu.quotea(path) + " retained as " + from + "\n";
 }
 
-function from_matches(t: Target, uid: i64, gid: i64): boolean {
+function from_matches(t: Target, uid: i64, gid: i64): bool {
   if (!t.has_from) {
     return true;
   }
@@ -429,7 +429,7 @@ function ent_stat(e: Ent): Result[FileStat, IoError] {
   }
 }
 
-function ent_chown(e: Ent, uid: i32, gid: i32, follow: boolean): Result[void, IoError] {
+function ent_chown(e: Ent, uid: i32, gid: i32, follow: bool): Result[void, IoError] {
   match (e.dir) {
     Some(d) => {
       return d.chown(e.name, uid, gid, follow);
@@ -440,7 +440,7 @@ function ent_chown(e: Ent, uid: i32, gid: i32, follow: boolean): Result[void, Io
   }
 }
 
-function ent_open(e: Ent, via_link: boolean): Result[Dir, IoError] {
+function ent_open(e: Ent, via_link: bool): Result[Dir, IoError] {
   match (e.dir) {
     Some(d) => {
       if (!via_link) {
@@ -452,9 +452,9 @@ function ent_open(e: Ent, via_link: boolean): Result[Dir, IoError] {
   return filesystem.directory(e.path);
 }
 
-struct Seen { ok: boolean, uid: i64, gid: i64, is_dir: boolean, is_link: boolean }
+struct Seen { ok: bool, uid: i64, gid: i64, is_dir: bool, is_link: bool }
 
-function look(s: Settings, ent: Ent, top: boolean): (Seen, string) {
+function look(s: Settings, ent: Ent, top: bool): (Seen, string) {
   let path = ent.path;
   let want_target = follows(s) || descends_links(s, top);
   match (ent_lstat(ent)) {
@@ -484,7 +484,7 @@ function look(s: Settings, ent: Ent, top: boolean): (Seen, string) {
   }
 }
 
-function process(st0: St, s: Settings, t: Target, ent: Ent, top: boolean): St {
+function process(st0: St, s: Settings, t: Target, ent: Ent, top: bool): St {
   if (!s.recursive && s.verbosity == v_quiet() && !t.has_from) {
     return change_quiet(st0, s, t, ent);
   }
@@ -524,7 +524,7 @@ function process(st0: St, s: Settings, t: Target, ent: Ent, top: boolean): St {
   return change_one(st, s, t, ent, seen.uid, seen.gid);
 }
 
-function is_root(path: string): boolean {
+function is_root(path: string): bool {
   match (stat(path)) {
     Ok(info) => {
       return is_root_dir(info);
@@ -535,7 +535,7 @@ function is_root(path: string): boolean {
   }
 }
 
-pub function run(argv: string[], chgrp_mode: boolean, name: string): i32 {
+pub function run(argv: string[], chgrp_mode: bool, name: string): i32 {
   let p = parse(argv, chgrp_mode, name);
   let s = p.s;
   let files = p.files;

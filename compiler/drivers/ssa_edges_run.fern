@@ -17,7 +17,7 @@ function back(): ssa.STerm {
   return ssa.STerm { kind_tag: ssa.RetTerm, cond: 0, target: 0, t: 0, f: 0, value: 0, targets: [] };
 }
 
-function same(a: i32[], b: i32[]): boolean {
+function same(a: i32[], b: i32[]): bool {
   if (a.len() != b.len()) {
     return false;
   }
@@ -29,7 +29,7 @@ function same(a: i32[], b: i32[]): boolean {
   return true;
 }
 
-function check(cond: boolean, what: string, failures: i32): i32 {
+function check(cond: bool, what: string, failures: i32): i32 {
   if (cond) {
     return failures;
   }

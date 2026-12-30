@@ -25,7 +25,7 @@ function update(t: Tree, n: i32): Tree {
 }
 
 @noinline
-function paint(t: Tree, black: boolean): Tree {
+function paint(t: Tree, black: bool): Tree {
     match (t) {
         Node(_, l, n, r) => { if (black) { return Node(Black, l, n, r); } return Node(Red, l, n, r); },
         Leaf => { return t; }
@@ -39,7 +39,7 @@ function value(t: Tree): i32 {
     }
 }
 
-function black(t: Tree): boolean {
+function black(t: Tree): bool {
     match (t) {
         Node(Black(), _, _, _) => { return true; },
         _ => { return false; }
@@ -60,7 +60,7 @@ function main(): i32 {
     i = 0;
     while (i < %d) {
         t = paint(t, i %% 3 == 0);
-        let was: boolean = black(t);
+        let was: bool = black(t);
         %s
         t = update(t, i);
         if (%s || value(t) != i || black(t) != was || size(t) != 3) { return 1; }

@@ -124,7 +124,7 @@ pub function decoder(limits: Limits): Result[Decoder, pcm.AudioError] {
   return Ok(Decoder { control: Control { limits: limits, links: 0 }, container: ogg.decoder(limits.ogg)?, link: None, queue: None, index: 0 });
 }
 
-function incomplete(container: ogg.Decoder, serial: u32): boolean {
+function incomplete(container: ogg.Decoder, serial: u32): bool {
   for stream in container.streams {
     if (stream.serial == serial) {
       return stream.incomplete;
@@ -239,7 +239,7 @@ function clipped(own samples: f32[], range: timing.Range, channels: i32): f32[] 
 
 // Read the comment and setup packets in order, then require a fresh audio page.
 // fern-lint: allow cyclomatic-complexity
-function header(control: Control, own container: ogg.Decoder, own link: Link, own page: ogg.Page, index: i32, scanning: boolean): Result[(Decoder, Option[CoreEvent]), pcm.AudioError] {
+function header(control: Control, own container: ogg.Decoder, own link: Link, own page: ogg.Page, index: i32, scanning: bool): Result[(Decoder, Option[CoreEvent]), pcm.AudioError] {
   let event: Option[CoreEvent] = None;
   if (link.stage == 0) {
     let tags = headers.comments(page.packets[index].bytes, control.limits.codec)?;
@@ -286,7 +286,7 @@ function indexed(control: Control, own container: ogg.Decoder, own link: Link, o
   return Ok((Decoder { control: control, container: container, link: Some(next), queue: Some(page), index: index + 1 }, Some(Packet(value))));
 }
 
-function drain(own decoder: Decoder, scanning: boolean): Result[(Decoder, Option[CoreEvent]), pcm.AudioError] {
+function drain(own decoder: Decoder, scanning: bool): Result[(Decoder, Option[CoreEvent]), pcm.AudioError] {
   let Decoder { control, container, link, queue, index } = decoder;
   let Some(page) = queue else {
     return Err(pcm.Header);
@@ -307,7 +307,7 @@ function drain(own decoder: Decoder, scanning: boolean): Result[(Decoder, Option
   return Ok((Decoder { control: control, container: container, link: None, queue: None, index: 0 }, Some(Public(End(summary)))));
 }
 
-function feed_core(own decoder: Decoder, input: [u8], scanning: boolean): Result[(Decoder, i32, Option[CoreEvent]), pcm.AudioError] {
+function feed_core(own decoder: Decoder, input: [u8], scanning: bool): Result[(Decoder, i32, Option[CoreEvent]), pcm.AudioError] {
   if let Some(_) = decoder.queue {
     let (next, event) = drain(decoder, scanning)?;
     if let Some(_) = event {

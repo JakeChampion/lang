@@ -13,13 +13,13 @@ func TestSelfHostCheckCallResultFieldAgreesWithGo(t *testing.T) {
 		"function main(): i32 {\n  "
 	linesAgreeWithGo(t, before, "\n  return 0;\n}\n", []string{
 		"let q = hr(Box { v: 2 }, Box { v: 2.5 }).v;",
-		"let q = hr(Box { v: 2 }, Box { v: 2.5 }).v; let g: boolean = q;",
+		"let q = hr(Box { v: 2 }, Box { v: 2.5 }).v; let g: bool = q;",
 		"let q = hr(Box { v: 2 }, Box { v: 2.5 }).v; let w: f32 = q;",
-		"let q = hr((2, 1), (2.5, 1)).0; let g: boolean = q;",
-		"let q = pr(Box { v: 2 }, Box { v: 2.5 }).0.v; let g: boolean = q;",
-		"let q = hr(mk(2), mk(2.5)).v; let g: boolean = q;",
-		"let q = hr([2], [2.5])[0]; let g: boolean = q;",
+		"let q = hr((2, 1), (2.5, 1)).0; let g: bool = q;",
+		"let q = pr(Box { v: 2 }, Box { v: 2.5 }).0.v; let g: bool = q;",
+		"let q = hr(mk(2), mk(2.5)).v; let g: bool = q;",
+		"let q = hr([2], [2.5])[0]; let g: bool = q;",
 		// Integer arguments only keep the integer.
-		"let q = hr(Box { v: 2 }, Box { v: 3 }).v; let g: boolean = q;",
+		"let q = hr(Box { v: 2 }, Box { v: 3 }).v; let g: bool = q;",
 	})
 }

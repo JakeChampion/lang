@@ -60,14 +60,14 @@ function view(path: string, started: i64, allocations: i64, fresh: i64): Result[
   return Err("missing byte-view PCM");
 }
 
-function source_step(own builder: file.Builder, reader: Reader, seek: (i64) => Result[i64, IoError], read: (i32) => Result[u8[], IoError], reuse: boolean): Result[(file.Builder, file.BuildEvent), source.ReadError] {
+function source_step(own builder: file.Builder, reader: Reader, seek: (i64) => Result[i64, IoError], read: (i32) => Result[u8[], IoError], reuse: bool): Result[(file.Builder, file.BuildEvent), source.ReadError] {
   if (reuse) {
     return builder.step_with(seek, read);
   }
   return builder.step(reader);
 }
 
-function source_index(reader: Reader, bytes: i64, reuse_callbacks: boolean): Result[file.Index, string] {
+function source_index(reader: Reader, bytes: i64, reuse_callbacks: bool): Result[file.Index, string] {
   let builder = match (file.create(bytes, file.default_limits())) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
   let seek = (at: i64): Result[i64, IoError] => reader.seek(at, 0);
   let read = (count: i32): Result[u8[], IoError] => reader.read_chunk_bytes(count);
@@ -86,7 +86,7 @@ function source_index(reader: Reader, bytes: i64, reuse_callbacks: boolean): Res
   }
 }
 
-function source_read(reader: Reader, started: i64, allocations: i64, fresh: i64, reuse_callbacks: boolean): Result[u32, string] {
+function source_read(reader: Reader, started: i64, allocations: i64, fresh: i64, reuse_callbacks: bool): Result[u32, string] {
   let bytes = match (reader.seek(0i64, 2)) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
   let index = source_index(reader, bytes, reuse_callbacks)?;
   report(started, allocations, fresh, index.information(), index.packet_count());
@@ -109,7 +109,7 @@ function source_read(reader: Reader, started: i64, allocations: i64, fresh: i64,
   }
 }
 
-function source(path: string, started: i64, allocations: i64, fresh: i64, reuse_callbacks: boolean): Result[u32, string] {
+function source(path: string, started: i64, allocations: i64, fresh: i64, reuse_callbacks: bool): Result[u32, string] {
   let reader = match (open_reader(path)) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
   let result = source_read(reader, started, allocations, fresh, reuse_callbacks);
   let closed = reader.close();

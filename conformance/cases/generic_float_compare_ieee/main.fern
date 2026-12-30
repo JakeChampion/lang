@@ -8,12 +8,12 @@ struct P { x: i32 }
 @derive(cmp.Eq, cmp.Ord)
 enum Size { Small, Large }
 
-function same_op[T: cmp.Eq](a: T, b: T): boolean { return a == b; }
-function differ_op[T: cmp.Eq](a: T, b: T): boolean { return a != b; }
-function lt_op[T: cmp.Ord](a: T, b: T): boolean { return a < b; }
-function ge_op[T: cmp.Ord](a: T, b: T): boolean { return a >= b; }
+function same_op[T: cmp.Eq](a: T, b: T): bool { return a == b; }
+function differ_op[T: cmp.Eq](a: T, b: T): bool { return a != b; }
+function lt_op[T: cmp.Ord](a: T, b: T): bool { return a < b; }
+function ge_op[T: cmp.Ord](a: T, b: T): bool { return a >= b; }
 
-function show(label: string, v: boolean): void {
+function show(label: string, v: bool): void {
     if (v) {
         print(label + " true");
     } else {

@@ -134,28 +134,28 @@ function options(): gnu.Opt[] {
 }
 
 struct Opts {
-  null: boolean,
+  null: bool,
   delim: i32,
   arg_file: string,
-  has_arg_file: boolean,
+  has_arg_file: bool,
   eof: string,
-  has_eof: boolean,
+  has_eof: bool,
   replace: string,
-  has_replace: boolean,
+  has_replace: bool,
   max_lines: i64,
   max_args: i64,
   limit: i32,
   max_chars: i64,
-  has_max_chars: boolean,
-  verbose: boolean,
-  interactive: boolean,
-  no_empty: boolean,
-  exit_size: boolean,
+  has_max_chars: bool,
+  verbose: bool,
+  interactive: bool,
+  no_empty: bool,
+  exit_size: bool,
   procs: i64,
   slot_var: string,
   env: string[],
-  open_tty: boolean,
-  show_limits: boolean,
+  open_tty: bool,
+  show_limits: bool,
 }
 
 function fail(msg: string, status: i32): void {
@@ -170,7 +170,7 @@ function usage_fail(msg: string): void {
 
 // A number as strtol reads it: blanks, a sign, then decimal digits to the
 // end. The second value says whether the text is a number.
-function parse_long(s: string): (i64, boolean) {
+function parse_long(s: string): (i64, bool) {
   let i = 0;
   while (i < s.len() && gnu.is_blank(s[i] as i32)) {
     i += 1;
@@ -399,11 +399,11 @@ function apply_option2(own o: Opts, m: gnu.OptMatch): Opts {
 
 // The reader of the arguments. `buf` holds what the last read gave from
 // `pos` on.
-struct Input { r: Reader, buf: u8[], pos: i32, eof: boolean, failed: boolean, nul_warned: boolean, continued: boolean }
+struct Input { r: Reader, buf: u8[], pos: i32, eof: bool, failed: bool, nul_warned: bool, continued: bool }
 
 // One item of the input, and whether a line ends after it. `end` says that
 // the input has ended (an item may come with it).
-struct Item { text: string, has: boolean, line_end: boolean, end: boolean, error: string }
+struct Item { text: string, has: bool, line_end: bool, end: bool, error: string }
 
 function read_more(own inp: Input): Input {
   if (inp.eof) {
@@ -475,7 +475,7 @@ function delimited_item(own inp: Input, delim: i32, cap: i64): (Item, Input) {
   return (Item { text: "", has: false, line_end: false, end: true, error: "" }, inp);
 }
 
-function is_space(c: i32): boolean {
+function is_space(c: i32): bool {
   return c == 32 || c == 9;
 }
 
@@ -619,10 +619,10 @@ struct Run {
   lines: i64,
   limit: i64,
   status: i32,
-  stdin_failed: boolean,
-  limits_write_failed: boolean,
+  stdin_failed: bool,
+  limits_write_failed: bool,
   children: Child[],
-  ran: boolean,
+  ran: bool,
   printable: i32[],
   tty: Option[Reader],
   procs: i64,
@@ -654,7 +654,7 @@ function write_trace(own run: Run, text: string): Run {
 }
 
 // Asks before a command, on the terminal.
-function confirm(own run: Run, argv: string[]): (boolean, Run) {
+function confirm(own run: Run, argv: string[]): (bool, Run) {
   let text = shown(argv, run.printable);
   run = write_trace(run, text);
   let tty = run.tty;
@@ -687,7 +687,7 @@ function confirm(own run: Run, argv: string[]): (boolean, Run) {
 }
 
 // GNU decides from the first byte only after reading the terminating newline.
-function read_confirmation(t: Reader): Result[boolean, string] {
+function read_confirmation(t: Reader): Result[bool, string] {
   let first = -1;
   loop {
     match (t.read_chunk_bytes(1)) {
@@ -732,7 +732,7 @@ function catch_usr_signals(): void {
 }
 
 // Applies the SIGUSR1 and SIGUSR2 that came, and tells whether SIGUSR1 came.
-function take_usr_signals(own run: Run): (boolean, Run) {
+function take_usr_signals(own run: Run): (bool, Run) {
   let more = signal.taken(signals.number("USR1"));
   let procs = run.procs;
   if (more && procs < MAX_PROCS) {
@@ -749,7 +749,7 @@ function take_usr_signals(own run: Run): (boolean, Run) {
 // not start does not end the wait, as in GNU xargs. A signal does not end
 // the wait. When `early` is set, SIGUSR1 ends it with -2, because -P then
 // has room for one more command. A poll also returns -1 when no child is ready.
-function wait_child(own run0: Run, early: boolean, block: boolean): (i32, Run) {
+function wait_child(own run0: Run, early: bool, block: bool): (i32, Run) {
   let run = run0;
   loop {
     let r = if (block) { proc_wait_any() } else { proc_wait_any_nohang() };
@@ -796,7 +796,7 @@ function without(own children: Child[], pid: i32): Child[] {
 }
 
 // Collect completed commands. At capacity, wait for the first completion.
-function reap(own run0: Run, wait_first: boolean): Run {
+function reap(own run0: Run, wait_first: bool): Run {
   let run = run0;
   let block = wait_first;
   while (run.children.len() > 0) {
@@ -1004,7 +1004,7 @@ function item_cap(o: Opts, run: Run): i64 {
   return run.limit;
 }
 
-function run_replace(o: Opts, own run: Run, templates: i32[][], line: string, may_have_nul: boolean): Run {
+function run_replace(o: Opts, own run: Run, templates: i32[][], line: string, may_have_nul: bool): Run {
   if (line.len() as i64 >= item_cap(o, run)) {
     stop(run, "argument line too long", 1);
   }

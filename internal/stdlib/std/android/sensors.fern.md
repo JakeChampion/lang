@@ -154,7 +154,7 @@ function manager_of(ctx: usize): usize {
   }
 }
 
-pub function has(ctx: usize, kind: i32): boolean {
+pub function has(ctx: usize, kind: i32): bool {
   let m = manager_of(ctx);
   unsafe {
     return m != 0 as usize && c_default_sensor(m, kind) != 0 as usize;

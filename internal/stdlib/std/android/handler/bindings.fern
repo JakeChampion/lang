@@ -4,7 +4,7 @@ import "std/jni";
 // A android.os.Looper.
 pub struct Looper { ref: usize }
 
-pub function (x: Looper) is_null(): boolean {
+pub function (x: Looper) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -57,7 +57,7 @@ pub function (c: LooperClass) quit_safely(e: jni.Env, self: Looper): Result[void
 // A java.lang.Thread.
 pub struct Thread { ref: usize }
 
-pub function (x: Thread) is_null(): boolean {
+pub function (x: Thread) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -99,7 +99,7 @@ pub function (c: ThreadClass) start(e: jni.Env, self: Thread): Result[void, jni.
 // A android.os.HandlerThread.
 pub struct HandlerThread { ref: usize }
 
-pub function (x: HandlerThread) is_null(): boolean {
+pub function (x: HandlerThread) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -159,7 +159,7 @@ pub function (c: HandlerThreadClass) get_looper(e: jni.Env, self: HandlerThread)
 // A android.os.Handler.
 pub struct Handler { ref: usize }
 
-pub function (x: Handler) is_null(): boolean {
+pub function (x: Handler) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -229,7 +229,7 @@ pub function (c: HandlerClass) obtain_message(e: jni.Env, self: Handler, a0: i32
 // A android.os.Message.
 pub struct Message { ref: usize }
 
-pub function (x: Message) is_null(): boolean {
+pub function (x: Message) is_null(): bool {
   return x.ref == 0 as usize;
 }
 

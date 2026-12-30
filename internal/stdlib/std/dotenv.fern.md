@@ -42,7 +42,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<dependencies 2>>
 
-<<3 function __de_is_space(c: i32): boolean>>
+<<3 function __de_is_space(c: i32): bool>>
 
 <<4 pub function parse(s: string): Map[string, string]>>
 ```
@@ -62,11 +62,11 @@ import "core/map";
 import "std/string";
 ```
 
-### `3 function __de_is_space(c: i32): boolean`
+### `3 function __de_is_space(c: i32): bool`
 
 ```fern
-<<3 function __de_is_space(c: i32): boolean>>=
-function __de_is_space(c: i32): boolean {
+<<3 function __de_is_space(c: i32): bool>>=
+function __de_is_space(c: i32): bool {
   return c == 32 || c == 9 || c == 13;
 }
 

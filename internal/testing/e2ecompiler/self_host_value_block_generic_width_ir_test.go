@@ -17,7 +17,7 @@ function main(): i32 {
     return (s.n / 1000000000i64) as i32;
 }`, 5},
 	{"call-argument-position", `function id[T](x: T): T { return x; }
-function pick[T](c: boolean, a: T, b: T): T { if (c) { return a; } return b; }
+function pick[T](c: bool, a: T, b: T): T { if (c) { return a; } return b; }
 function widen(v: i64): i64 { return v; }
 function main(): i32 {
     let v: i64 = widen((if (false) { id(3i64) } else { pick(true, 6000000000i64, 4i64) }));

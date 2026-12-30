@@ -8,7 +8,7 @@ struct Layer { name: string, entries: Entry[] }
 
 struct Resolved { key: string, value: string, from: string }
 
-function str_lt(a: string, b: string): boolean {
+function str_lt(a: string, b: string): bool {
   let n = a.len();
   if (b.len() < n) {
     n = b.len();
@@ -140,7 +140,7 @@ function all_keys(ls: Layer[]): string[] {
   return out;
 }
 
-struct MappedKey { ok: boolean, key: string }
+struct MappedKey { ok: bool, key: string }
 
 function env_to_key(name: string): MappedKey {
   if (!name.starts_with("FERN_")) {
@@ -206,7 +206,7 @@ function env_layer(vars: string[]): Layer {
   return Layer { name: "env", entries: es };
 }
 
-struct IntGet { ok: boolean, value: i32, err: string }
+struct IntGet { ok: bool, value: i32, err: string }
 
 function parse_i32_strict(s: string): IntGet {
   if (s.len() == 0) {
@@ -309,7 +309,7 @@ function stacks(): Layer[][] {
   return out;
 }
 
-function resolved_equal(a: Resolved[], b: Resolved[]): boolean {
+function resolved_equal(a: Resolved[], b: Resolved[]): bool {
   if (a.len() != b.len()) {
     return false;
   }

@@ -107,12 +107,12 @@ function lent_reads(f: ssasem.Func): Lent {
 
 // A word read of a lend of an array reads the array: the address of its
 // first element plus the index, with no test of the kind of the view.
-function lent_word(f: ssasem.Func, ins: ssa.SInst, owner: i32[]): boolean {
+function lent_word(f: ssasem.Func, ins: ssa.SInst, owner: i32[]): bool {
   return ins.kind_tag == ssasem.call() && ssabytes.word_bytes(ins.str) > 0 && !util.has_str(f.shadows, ins.str) && ins.args.len() == 2
     && ins.args[0] >= 0 && ins.args[0] < owner.len() && owner[ins.args[0]] >= 0 && has_call(f, "__raw_arr_ptr") && has_call(f, ssabounds.word_loader(ssabytes.word_bytes(ins.str)));
 }
 
-function has_call(f: ssasem.Func, name: string): boolean {
+function has_call(f: ssasem.Func, name: string): bool {
   for c in f.calls.list {
     if (c.name == name) {
       return true;
@@ -135,11 +135,11 @@ function owned_word(own insts: ssa.SInst[], own values: typeinfo.Type[], ins: ss
   return Word { insts: insts, values: values.append(addr).append(addr).append(addr).append(addr).append(addr) };
 }
 
-function lent_length(f: ssasem.Func, ins: ssa.SInst, owner: i32[]): boolean {
+function lent_length(f: ssasem.Func, ins: ssa.SInst, owner: i32[]): bool {
   return ins.kind_tag == ssasem.length() && lent_read(f, ins) && ins.args[0] < owner.len() && owner[ins.args[0]] >= 0;
 }
 
-function lent_read(f: ssasem.Func, ins: ssa.SInst): boolean {
+function lent_read(f: ssasem.Func, ins: ssa.SInst): bool {
   if (ins.result < 0 || ins.args.len() == 0 || ins.args[0] < 0) {
     return false;
   }
@@ -247,7 +247,7 @@ function index_keys(f: ssasem.Func, n: i32): i32[] {
   return key;
 }
 
-function arithmetic(ins: ssa.SInst, values: typeinfo.Type[]): boolean {
+function arithmetic(ins: ssa.SInst, values: typeinfo.Type[]): bool {
   if (ins.kind_tag != ssa.BINARY || ins.result < 0 || ins.result >= values.len() || !ssasem.is_scalar(values[ins.result]) || ssasem.is_bool(values[ins.result])) {
     return false;
   }
@@ -400,17 +400,17 @@ function renamed_inst(ins: ssa.SInst, same: i32[]): ssa.SInst {
   return ssa.SInst { ...ins, args: renamed(ins.args, same) };
 }
 
-pub function same_slot(a: ssa.SInst, b: ssa.SInst, same: i32[], values: typeinfo.Type[]): boolean {
+pub function same_slot(a: ssa.SInst, b: ssa.SInst, same: i32[], values: typeinfo.Type[]): bool {
   return read(a.kind_tag) && a.kind_tag == b.kind_tag && a.imm == b.imm && a.str == b.str
     && util.same_i32s(renamed(a.args, same), renamed(b.args, same)) && semtypes.equal(values[a.result], values[b.result]);
 }
 
-function same_read(a: ssa.SInst, b: ssa.SInst, same: Same, values: typeinfo.Type[]): boolean {
+function same_read(a: ssa.SInst, b: ssa.SInst, same: Same, values: typeinfo.Type[]): bool {
   return read(a.kind_tag) && a.kind_tag == b.kind_tag && a.imm == b.imm && a.str == b.str
     && util.same_i32s(keyed(a.args, same), keyed(b.args, same)) && semtypes.equal(values[a.result], values[b.result]);
 }
 
-function read(kind: i32): boolean {
+function read(kind: i32): bool {
   return kind == ssasem.record_get() || kind == ssasem.tuple_get() || kind == ssasem.variant_get() || kind == ssasem.array_get() || kind == ssasem.str_index();
 }
 

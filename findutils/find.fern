@@ -307,11 +307,11 @@ struct Node { kind: i32, l: i32, r: i32, cmp: i32, a: i32, b: i32, num: i64, num
 // A node as the parser and the optimiser hold it. `name` and `arg` are the
 // words that -D prints, and `cost`, `rate` and `side` are the data of GNU
 // find's optimiser.
-struct Pred { kind: i32, l: i32, r: i32, cmp: i32, a: i32, b: i32, num: i64, num2: i64, s: string, name: string, arg: string, has_arg: boolean, cost: i32, rate: f32, needs: i32, side: boolean }
+struct Pred { kind: i32, l: i32, r: i32, cmp: i32, a: i32, b: i32, num: i64, num2: i64, s: string, name: string, arg: string, has_arg: bool, cost: i32, rate: f32, needs: i32, side: bool }
 
 // A compiled -name or -path pattern. `lit` is the fixed part for the fast
 // kinds. `fold` compares without case.
-struct Glob { kind: i32, lit: u8[], pat: string, fold: boolean, wide: Option[string], chars: Option[char[]], c_collation: boolean }
+struct Glob { kind: i32, lit: u8[], pat: string, fold: bool, wide: Option[string], chars: Option[char[]], c_collation: bool }
 
 // One piece of a -printf format: text, or a directive with its flags.
 struct Piece { text: u8[], dir: i32, sub: i32, flags: string, width: i32, prec: i32 }
@@ -324,26 +324,26 @@ struct OutSpec { name: string }
 
 // A token of the expression. `art` marks the parentheses, the -a and the
 // -print that GNU find adds round an expression without an action.
-struct Tok { kind: i32, node: i32, text: string, art: boolean }
+struct Tok { kind: i32, node: i32, text: string, art: bool }
 
 struct Opts {
   follow: i32,
   maxdepth: i32,
   mindepth: i32,
-  depth_first: boolean,
-  xdev: boolean,
-  warn: boolean,
-  posixly_correct: boolean,
-  ignore_race: boolean,
+  depth_first: bool,
+  xdev: bool,
+  warn: bool,
+  posixly_correct: bool,
+  ignore_race: bool,
   regextype: i32,
   now: i64,
   now_nsec: i64,
-  daystart: boolean,
+  daystart: bool,
   files0: string,
-  has_files0: boolean,
-  delete: boolean,
-  prune: boolean,
-  explicit_depth: boolean,
+  has_files0: bool,
+  delete: bool,
+  prune: bool,
+  explicit_depth: bool,
   dbg: i32,
   level: i32,
 }
@@ -361,7 +361,7 @@ struct Prog {
   execs: cmdline.Spec[],
   env: string[],
   zone: tz.Zone,
-  needs_names: boolean,
+  needs_names: bool,
 }
 
 // One file of the walk. `base` is where the name starts in `path`, and
@@ -376,8 +376,8 @@ struct Ent {
   lst: FileStat,
   lhave: i32,
   top: string,
-  is_top: boolean,
-  rel: boolean,
+  is_top: bool,
+  rel: bool,
   name: string,
   ino: i64,
 }
@@ -387,23 +387,23 @@ struct Ent {
 // point that it walks now.
 struct Run {
   e: Ent,
-  ok: boolean,
+  ok: bool,
   outs: Out[],
   status: i32,
-  prune: boolean,
-  quit: boolean,
+  prune: bool,
+  quit: bool,
   names: pwdb.Names,
   mounts: MountEntry[],
-  have_mounts: boolean,
+  have_mounts: bool,
   batches: cmdline.Batch[],
-  stdout_tty: boolean,
+  stdout_tty: bool,
   user_width: i32,
   group_width: i32,
   pd: Option[Dir],
   level: i32,
   // An empty start point makes GNU find skip its cleanup at exit: the
   // pending commands of -exec ... + and the -D rates report.
-  empty_start: boolean,
+  empty_start: bool,
 }
 
 // What -D search and -D rates keep across the walk: the depth of the last
@@ -427,7 +427,7 @@ function node(kind: i32): Pred {
 }
 
 // A node with the data of the optimiser.
-function traits(n: Pred, rate: f32, needs: i32, side: boolean): Pred {
+function traits(n: Pred, rate: f32, needs: i32, side: bool): Pred {
   return Pred { ...n, rate: rate, needs: needs, side: side };
 }
 
@@ -447,7 +447,7 @@ function q(s: string): string {
   return quote_for_locale(s, locale.utf8());
 }
 
-function quote_for_locale(s: string, wide: boolean): string {
+function quote_for_locale(s: string, wide: bool): string {
   if (!wide) {
     return gnu.quote(s);
   }
@@ -471,7 +471,7 @@ function report(own r: Run, msg: string): Run {
 // ---------------------------------------------------------------------------
 // Numbers
 
-function digit(c: i32): boolean {
+function digit(c: i32): bool {
   return c >= 48 && c <= 57;
 }
 
@@ -514,7 +514,7 @@ function cmp_of(s: string): (i32, i32) {
 }
 
 // Numeric predicates store uintmax_t bits in the shared signed node field.
-function compare_count(cmp: i32, v: i64, n: i64): boolean {
+function compare_count(cmp: i32, v: i64, n: i64): bool {
   if (cmp == CMP_GT) {
     return v as u64 > n as u64;
   }
@@ -535,7 +535,7 @@ function skip_space(s: string, at: i32): i32 {
 
 // A number as strtod reads it: a sign, digits, a fraction and an exponent.
 // The result is (ok, value as seconds, nanoseconds of the fraction).
-function parse_real(s: string, at: i32): (boolean, f64) {
+function parse_real(s: string, at: i32): (bool, f64) {
   let i = skip_space(s, at);
   let neg = false;
   if (i < s.len() && (s[i] == b'+' || s[i] == b'-')) {
@@ -608,12 +608,12 @@ function lower(c: i32): i32 {
   return c;
 }
 
-function special(c: i32): boolean {
+function special(c: i32): bool {
   return c == 42 || c == 63 || c == 91 || c == 92;
 }
 
 // Whether `s` from `lo` to `hi` has no glob character.
-function plain(s: string, lo: i32, hi: i32): boolean {
+function plain(s: string, lo: i32, hi: i32): bool {
   let i = lo;
   while (i < hi) {
     if (special(s[i] as i32)) {
@@ -647,12 +647,12 @@ function folded_text(text: string, at: i32, end: i32): Option[string] {
   return Some(utf8.encode_all(chars));
 }
 
-function literal_glob(kind: i32, pat: string, lo: i32, hi: i32, fold: boolean): Glob {
+function literal_glob(kind: i32, pat: string, lo: i32, hi: i32, fold: bool): Glob {
   let wide = if (fold && locale.utf8()) { folded_text(pat, lo, hi) } else { None };
   return Glob { kind: kind, lit: bytes_of(pat, lo, hi), pat: pat, fold: fold, wide: wide, chars: None, c_collation: false };
 }
 
-function glob_new(pat: string, fold: boolean): Glob {
+function glob_new(pat: string, fold: bool): Glob {
   let n = pat.len();
   if (plain(pat, 0, n)) {
     return literal_glob(G_LITERAL, pat, 0, n, fold);
@@ -670,7 +670,7 @@ function glob_new(pat: string, fold: boolean): Glob {
   return Glob { kind: G_GENERAL, lit: [], pat: pat, fold: fold, wide: None, chars: chars, c_collation: fnmatch.c_collation() };
 }
 
-function byte_eq(a: i32, b: i32, fold: boolean): boolean {
+function byte_eq(a: i32, b: i32, fold: bool): bool {
   if (fold) {
     return lower(a) == lower(b);
   }
@@ -678,7 +678,7 @@ function byte_eq(a: i32, b: i32, fold: boolean): boolean {
 }
 
 // Whether `lit` is in `s` at `at`.
-function lit_at(s: string, at: i32, lit: u8[], fold: boolean): boolean {
+function lit_at(s: string, at: i32, lit: u8[], fold: bool): bool {
   if (at < 0 || at + lit.len() > s.len()) {
     return false;
   }
@@ -692,7 +692,7 @@ function lit_at(s: string, at: i32, lit: u8[], fold: boolean): boolean {
   return true;
 }
 
-function lit_in(s: string, lo: i32, hi: i32, lit: u8[], fold: boolean): boolean {
+function lit_in(s: string, lo: i32, hi: i32, lit: u8[], fold: bool): bool {
   let last = hi - lit.len();
   let i = lo;
   while (i <= last) {
@@ -705,7 +705,7 @@ function lit_in(s: string, lo: i32, hi: i32, lit: u8[], fold: boolean): boolean 
 }
 
 // Whether the glob matches `s` from `lo` to the end.
-function glob_match(g: Glob, s: string, lo: i32): boolean {
+function glob_match(g: Glob, s: string, lo: i32): bool {
   if let Some(pattern) = g.wide {
     if (__ascii_run(s, lo) < s.len() || __ascii_run(g.pat, 0) < g.pat.len()) {
       if let Some(name) = folded_text(s, lo, s.len()) {
@@ -832,7 +832,7 @@ function kind_of(st: FileStat): u32 {
 // The stat that the walk uses for the entry: it follows a link with -L,
 // and with -H at the top. A link that does not resolve keeps the stat of
 // the link.
-function stat_entry(follow: boolean, path: string): Result[FileStat, IoError] {
+function stat_entry(follow: bool, path: string): Result[FileStat, IoError] {
   if (follow) {
     let got = stat(path);
     if (!dangling(got)) {
@@ -862,7 +862,7 @@ function with_type(got: Result[FileStat, IoError]): Result[FileStat, IoError] {
 
 // Whether a stat through a link failed because the link leads nowhere, so
 // that the stat of the link itself stands for it.
-function dangling(got: Result[FileStat, IoError]): boolean {
+function dangling(got: Result[FileStat, IoError]): bool {
   if let Err(e) = got {
     let n = errno.of(e);
     return n == errno.ENOENT || n == errno.ENOTDIR;
@@ -872,7 +872,7 @@ function dangling(got: Result[FileStat, IoError]): boolean {
 
 // stat_entry for an entry of the directory that the run holds open: the
 // stat goes by the name of the entry in it, as fstatat does.
-function stat_in(r: Run, e: Ent, follow: boolean): Result[FileStat, IoError] {
+function stat_in(r: Run, e: Ent, follow: bool): Result[FileStat, IoError] {
   if (!e.rel) {
     return stat_entry(follow, e.path);
   }
@@ -888,7 +888,7 @@ function stat_in(r: Run, e: Ent, follow: boolean): Result[FileStat, IoError] {
   return d.lstat(e.name);
 }
 
-function follows(p: Prog, e: Ent): boolean {
+function follows(p: Prog, e: Ent): bool {
   return p.o.follow == FOLLOW_ALL || p.o.follow == FOLLOW_ARGS && e.is_top;
 }
 
@@ -970,7 +970,7 @@ function with_lstat(own r: Run): Run {
 
 // Whether the stat of the entry may have gone through a link: only a link
 // can give two different stats.
-function follows_link(e: Ent): boolean {
+function follows_link(e: Ent): bool {
   return e.dtype == S_IFLNK || e.dtype == 0u32;
 }
 
@@ -1002,15 +1002,15 @@ struct Parser {
   fmts: Fmt[],
   outs: OutSpec[],
   execs: cmdline.Spec[],
-  has_action: boolean,
+  has_action: bool,
   first_test: string,
   last_arg: string,
   last_pred: string,
-  names: boolean,
+  names: bool,
   writers: Out[],
 }
 
-function after_operand(ps: Parser): boolean {
+function after_operand(ps: Parser): bool {
   let n = ps.toks.len();
   return n > 0 && ends_operand(ps.toks[n - 1]);
 }
@@ -1083,7 +1083,7 @@ function count_arg(own ps0: Parser, name: string): (i32, u64, Parser) {
   return (cmp, v, ps);
 }
 
-function name_test(own ps0: Parser, name: string, fold: boolean): Parser {
+function name_test(own ps0: Parser, name: string, fold: bool): Parser {
   let (pat, ps) = arg_of(ps0, name);
   if (ps.o.warn && pat.contains("/")) {
     let other = if (fold) { "-iwholename" } else { "-wholename" };
@@ -1094,12 +1094,12 @@ function name_test(own ps0: Parser, name: string, fold: boolean): Parser {
   return add_node(ps, traits(Pred { ...node(P_NAME), a: g }, pattern_rate(pat, false), 0, false), name);
 }
 
-function path_test(own ps0: Parser, name: string, fold: boolean, kind: i32): Parser {
+function path_test(own ps0: Parser, name: string, fold: bool, kind: i32): Parser {
   let (pat, ps) = arg_of(ps0, name);
   let pattern = glob_new(pat, fold);
   let rate = pattern_rate(pat, false);
   if (kind == P_PATH && pat.ends_with("/") && !ps.o.posixly_correct) {
-    if (!ps.start_paths.any((path: string): boolean => glob_match(pattern, path, 0))) {
+    if (!ps.start_paths.any((path: string): bool => glob_match(pattern, path, 0))) {
       warn(name + " " + pat + " will not match anything because it ends with /.");
       rate = 0.00000001;
     }
@@ -1113,7 +1113,7 @@ function path_test(own ps0: Parser, name: string, fold: boolean, kind: i32): Par
   return add_node(ps, traits(n, rate, 0, false), name);
 }
 
-function rx_syntax(kind: i32, fold: boolean): bre.Syntax {
+function rx_syntax(kind: i32, fold: bool): bre.Syntax {
   let s = bre.posix_basic();
   if (kind == RX_EMACS) {
     s = bre.emacs_syntax();
@@ -1126,7 +1126,7 @@ function rx_syntax(kind: i32, fold: boolean): bre.Syntax {
   return bre.Syntax { ...s, icase: fold };
 }
 
-function regex_test(own ps0: Parser, name: string, fold: boolean): Parser {
+function regex_test(own ps0: Parser, name: string, fold: bool): Parser {
   let (pat, ps) = arg_of(ps0, name);
   let re = bre.bre_compile_syntax(pat, rx_syntax(ps.o.regextype, fold));
   if (re.err != "") {
@@ -1232,7 +1232,7 @@ function type_rate(c: i32): f32 {
 
 // GNU's estimate of how often a pattern matches: a pattern with a wildcard
 // matches most files.
-function pattern_rate(pat: string, regex: boolean): f32 {
+function pattern_rate(pat: string, regex: bool): f32 {
   let wild = if (regex) { "*?[." } else { "*?[" };
   let i = 0;
   while (i < pat.len()) {
@@ -1362,7 +1362,7 @@ function time_of(st: FileStat, which: i32): (i64, i64) {
 
 // Only Darwin gives a birth time, and there a time of 0 or a nanosecond count
 // out of range means that the file system keeps none.
-function birth_known(st: FileStat): boolean {
+function birth_known(st: FileStat): bool {
   return target_os() == "darwin" && st.btime != 0 as i64 && st.btime_nsec >= 0 as i64 && st.btime_nsec < 1000000000 as i64;
 }
 
@@ -1493,7 +1493,7 @@ function used_test(own ps0: Parser): Parser {
 
 // An account name that failed lookup can still be a decimal ID. GNU find
 // accepts IDs through INT_MAX and checks the entire spelling before its range.
-function numeric_account_id(a: string, group: boolean): i64 {
+function numeric_account_id(a: string, group: bool): i64 {
   if (a.len() == 0) {
     if (group) {
       fail("argument to -group is empty, but should be a group name");
@@ -1597,7 +1597,7 @@ function out_file(own ps: Parser, f: string): (i32, Parser) {
   return (k, Parser { ...ps, outs: ps.outs.append(spec), writers: ps.writers.append(w) });
 }
 
-function print_action(own ps0: Parser, name: string, kind: i32, to_file: boolean): Parser {
+function print_action(own ps0: Parser, name: string, kind: i32, to_file: bool): Parser {
   let ps = Parser { ...ps0, has_action: true };
   let f = 0;
   if (to_file) {
@@ -1612,7 +1612,7 @@ function print_action(own ps0: Parser, name: string, kind: i32, to_file: boolean
   return add_node(ps, traits(Pred { ...node(kind), b: f }, 1.0 as f32, 0, true), name);
 }
 
-function printf_action(own ps0: Parser, name: string, to_file: boolean): Parser {
+function printf_action(own ps0: Parser, name: string, to_file: bool): Parser {
   let ps = Parser { ...ps0, has_action: true };
   let f = 0;
   if (to_file && ps.i + 1 == ps.argv.len()) {
@@ -1814,7 +1814,7 @@ function mount_list(): MountEntry[] {
 
 // GNU's is_used_fs_type. AFS can be in use with no mount. When GNU cannot
 // read the mounts, or reads none, each type can be in use.
-function used_fs_type(fstype: string): boolean {
+function used_fs_type(fstype: string): bool {
   if (fstype == "afs") {
     return true;
   }
@@ -1845,7 +1845,7 @@ function root_fs_type(): string {
 
 // The trace of a stat of -D stat. A stat that follows a link and finds
 // nothing goes back to the link, and -D stat says so.
-function debug_stat(dbg: i32, path: string, fell_back: boolean): void {
+function debug_stat(dbg: i32, path: string, fell_back: bool): void {
   if ((dbg & D_STAT) == 0) {
     return;
   }
@@ -1890,7 +1890,7 @@ function files0_option(own ps0: Parser): Parser {
   return global_option(ps, "-files0-from");
 }
 
-function depth_option(own ps0: Parser, name: string, max: boolean): Parser {
+function depth_option(own ps0: Parser, name: string, max: bool): Parser {
   let (v, ps) = depth_arg(ps0, name);
   if (max) {
     ps = Parser { ...ps, o: Opts { ...ps.o, maxdepth: v } };
@@ -1964,7 +1964,7 @@ function show_version(): void {
 }
 
 // The predicates that only test the file.
-function parse_test(own ps: Parser, name: string): (boolean, Parser) {
+function parse_test(own ps: Parser, name: string): (bool, Parser) {
   if (name == "-name" || name == "-iname") {
     return (true, name_test(ps, name, name == "-iname"));
   }
@@ -2010,7 +2010,7 @@ function parse_test(own ps: Parser, name: string): (boolean, Parser) {
   return parse_test2(ps, name);
 }
 
-function parse_test2(own ps: Parser, name: string): (boolean, Parser) {
+function parse_test2(own ps: Parser, name: string): (bool, Parser) {
   if (name == "-amin" || name == "-atime" || name == "-cmin" || name == "-ctime" || name == "-mmin" || name == "-mtime") {
     return (true, age_test(ps, name));
   }
@@ -2070,7 +2070,7 @@ function parse_test2(own ps: Parser, name: string): (boolean, Parser) {
   return (true, add_node(ps, traits(Pred { ...node(simple), a: bit }, rate, needs, false), name));
 }
 
-function parse_action(own ps: Parser, name: string): (boolean, Parser) {
+function parse_action(own ps: Parser, name: string): (bool, Parser) {
   if (name == "-print") {
     return (true, print_action(ps, name, A_PRINT, false));
   }
@@ -2115,7 +2115,7 @@ function parse_action(own ps: Parser, name: string): (boolean, Parser) {
   return (false, ps);
 }
 
-function parse_option(own ps: Parser, name: string): (boolean, Parser) {
+function parse_option(own ps: Parser, name: string): (bool, Parser) {
   if (name == "-maxdepth") {
     return (true, depth_option(ps, name, true));
   }
@@ -2160,7 +2160,7 @@ function operator_kind(a: string): i32 {
 }
 
 // Whether a token ends an operand, so that an implicit -a goes after it.
-function ends_operand(t: Tok): boolean {
+function ends_operand(t: Tok): bool {
   return t.kind == T_PRED || t.kind == T_CLOSE;
 }
 
@@ -2200,15 +2200,15 @@ function parse_one(own ps0: Parser): Parser {
   }
   let start = ps.i;
   let before = ps.toks.len();
-  let r1: (boolean, Parser) = parse_option(ps, a);
+  let r1: (bool, Parser) = parse_option(ps, a);
   if (r1.0) {
     return name_last(r1.1, a, start, before);
   }
-  let r2: (boolean, Parser) = parse_test(note_test(r1.1, a), a);
+  let r2: (bool, Parser) = parse_test(note_test(r1.1, a), a);
   if (r2.0) {
     return name_last(r2.1, a, start, before);
   }
-  let r3: (boolean, Parser) = parse_action(r2.1, a);
+  let r3: (bool, Parser) = parse_action(r2.1, a);
   if (r3.0) {
     return name_last(r3.1, a, start, before);
   }
@@ -2266,7 +2266,7 @@ function op_node(kind: i32): i32 {
   };
 }
 
-function is_operator(t: Tok): boolean {
+function is_operator(t: Tok): bool {
   return t.kind == T_NOT || t.kind == T_AND || t.kind == T_OR || t.kind == T_COMMA;
 }
 
@@ -2421,7 +2421,7 @@ function dbg_out(s: string): void {
   w.write(s);
 }
 
-function is_binary(kind: i32): boolean {
+function is_binary(kind: i32): bool {
   return kind == N_AND || kind == N_OR || kind == N_COMMA;
 }
 
@@ -2774,14 +2774,14 @@ function merge_lists(own o: Opt, own ls: Lists, last: i32): (Opt, Lists) {
 // goes to. GCC builds GNU find on Linux, and it reads the operand before the
 // call. Clang builds it on the other targets, and it reads the operand after
 // the call.
-function flag_before_call(): boolean {
+function flag_before_call(): bool {
   return target_os() == "linux";
 }
 
 // GNU's opt_expr on the subtree in `slot`: the tree as a chain of operators
 // down the left, then the predicates of each run between two side effects
 // in order of cost. The result tells whether the subtree has side effects.
-function opt_expr(own o: Opt, slot: i32): (Opt, boolean) {
+function opt_expr(own o: Opt, slot: i32): (Opt, bool) {
   if (slot_get(o, slot) < 0) {
     return (o, false);
   }
@@ -2863,7 +2863,7 @@ function opt_expr(own o: Opt, slot: i32): (Opt, boolean) {
   return (o8, side);
 }
 
-function subtree_side(o: Opt, p: i32): boolean {
+function subtree_side(o: Opt, p: i32): bool {
   if (p < 0) {
     return false;
   }
@@ -2882,7 +2882,7 @@ function worst_cost(o: Opt, p: i32): i32 {
 
 // GNU's consider_arm_swap: whether to swap the right operand of a node
 // with the right operand of its left operand, and the swap.
-function arm_swap(own o: Opt, p: i32): (Opt, boolean) {
+function arm_swap(own o: Opt, p: i32): (Opt, bool) {
   let n = o.nodes[p];
   let reason = "";
   if (!is_binary(n.kind)) {
@@ -3014,7 +3014,7 @@ function exact_digits(v: f64): (string, i32) {
 
 // The first `keep` digits of `ds`, rounded to nearest with ties to even.
 // The flag tells that the result has one more digit than it kept.
-function round_digits(ds: string, keep: i32): (string, boolean) {
+function round_digits(ds: string, keep: i32): (string, bool) {
   if (keep >= ds.len()) {
     return (ds + repeat_byte(48, keep - ds.len()), false);
   }
@@ -3076,7 +3076,7 @@ function strip_point_zeros(s: string): string {
 }
 
 // %.<prec>g, and %#.<prec>g with `alt`, of v >= 0.
-function fmt_g(v: f64, prec0: i32, alt: boolean): string {
+function fmt_g(v: f64, prec0: i32, alt: bool): string {
   let prec = if (prec0 == 0) { 1 } else { prec0 };
   if (v == 0.0) {
     if (alt) {
@@ -3131,11 +3131,11 @@ function fmt_f(v: f64): string {
 // ---------------------------------------------------------------------------
 // -printf formats
 
-function is_flag(c: i32): boolean {
+function is_flag(c: i32): bool {
   return c == 45 || c == 43 || c == 32 || c == 35 || c == 48;
 }
 
-function time_dir(c: i32): boolean {
+function time_dir(c: i32): bool {
   return c == 65 || c == 66 || c == 67 || c == 84;
 }
 
@@ -3146,7 +3146,7 @@ function str_of_byte(c: i32): string {
   return s;
 }
 
-function known_dir(c: i32): boolean {
+function known_dir(c: i32): bool {
   return "abcdDfFgGhHiklmMnpPsStuUyYZ".contains(str_of_byte(c));
 }
 
@@ -3179,7 +3179,7 @@ function append_range(own lit: u8[], f: string, lo: i32, hi: i32): u8[] {
 
 // An escape of a -printf format at `i`: the bytes it gives and where the
 // format goes on. A \c gives the piece that ends the output.
-function format_escape(f: string, i: i32, own lit: u8[]): (u8[], i32, boolean) {
+function format_escape(f: string, i: i32, own lit: u8[]): (u8[], i32, bool) {
   let n = f.len();
   if (i + 1 >= n) {
     warn("escape `\\' followed by nothing at all");
@@ -3292,7 +3292,7 @@ function compile_format(f: string): Fmt {
   return Fmt { pieces: pieces };
 }
 
-function has_flag(p: Piece, c: string): boolean {
+function has_flag(p: Piece, c: string): bool {
   return p.flags.contains(c);
 }
 
@@ -3331,7 +3331,7 @@ function pad_text(p: Piece, s0: string): string {
 
 // The digits of a number under the rules of %d or %o: the sign, the
 // precision as a least count of digits, and the padding.
-function pad_number(p: Piece, digits0: string, neg: boolean, octal: boolean): string {
+function pad_number(p: Piece, digits0: string, neg: bool, octal: bool): string {
   let digits = digits0;
   if (p.prec >= 0 && digits.len() < p.prec) {
     digits = repeat_byte(48, p.prec - digits.len()) + digits;
@@ -3417,7 +3417,7 @@ function significant(v: f64, prec: i32): (string, i32) {
 }
 
 // %g of a real that is not negative.
-function g_text(v: f64, prec0: i32, alt: boolean): string {
+function g_text(v: f64, prec0: i32, alt: bool): string {
   let prec = if (prec0 < 0) { 6 } else if (prec0 == 0) { 1 } else { prec0 };
   if (v == 0.0) {
     if (alt) {
@@ -3814,7 +3814,7 @@ function write_out(o: Out, n: i32): void {
 
 // Gives each output that `lists` marks a stream for -ls. The stream takes the
 // writer of the output.
-function with_streams(own outs: Out[], lists: boolean[]): Out[] {
+function with_streams(own outs: Out[], lists: bool[]): Out[] {
   let made: Out[] = [];
   let k = 0;
   for o in outs {
@@ -4093,7 +4093,7 @@ function run_format(p: Prog, own r0: Run, f: Fmt, dest: i32): Run {
 // ---------------------------------------------------------------------------
 // Evaluation
 
-function set_ok(own r: Run, ok: boolean): Run {
+function set_ok(own r: Run, ok: bool): Run {
   return Run { ...r, ok: ok };
 }
 
@@ -4210,7 +4210,7 @@ function eval_rest(p: Prog, n: Node, own r: Run): Run {
 // The tests that take the stat that they need first, and are false when
 // it fails, as after GNU's get_info. They need no check before them, but
 // for the trace of -D stat.
-function takes_stat(kind: i32): boolean {
+function takes_stat(kind: i32): bool {
   return kind == P_TYPE || kind >= P_LINKS && kind <= P_USED && kind != P_INUM && kind != P_ACCESS || kind == P_FSTYPE || kind == P_SAMEFILE;
 }
 
@@ -4229,7 +4229,7 @@ function eval_with_info(p: Prog, n: Node, own r: Run): Run {
 // GNU's get_info: whether a node needs the stat of an entry that has none.
 // It needs it for the stat, for a type that readdir did not give, or for an
 // inode number that readdir did not give for a file that is not a directory.
-function info_needed(needs: i32, e: Ent): boolean {
+function info_needed(needs: i32, e: Ent): bool {
   let typed = e.dtype != 0u32;
   return (needs & NEED_STAT) != 0 || (needs & NEED_TYPE) != 0 && !typed || (needs & NEED_INUM) != 0 && (e.ino == 0i64 || !typed || e.dtype == S_IFDIR);
 }
@@ -4261,7 +4261,7 @@ function eval_name(p: Prog, n: Node, own r: Run): Run {
   return set_ok(r2, glob_match(p.globs[n.a], link_target(e.path), 0));
 }
 
-function type_in(set: i64, kind: u32): boolean {
+function type_in(set: i64, kind: u32): bool {
   if (kind == 0u32) {
     return false;
   }
@@ -4305,7 +4305,7 @@ function eval_xtype(p: Prog, n: Node, own r: Run): Run {
 
 // Whether the directory of the entry has no entries. As in GNU find, the
 // test opens the directory, and a failure is an error of the run.
-function empty_dir(own r: Run): (boolean, Run) {
+function empty_dir(own r: Run): (bool, Run) {
   match (dir_size(r)) {
     Ok(n) => {
       return (n == 0, r);
@@ -4331,11 +4331,11 @@ function dir_size(r: Run): Result[i32, IoError] {
   }
 }
 
-function time_after(sec: i64, nsec: i64, rs: i64, rn: i64): boolean {
+function time_after(sec: i64, nsec: i64, rs: i64, rn: i64): bool {
   return sec > rs || sec == rs && nsec > rn;
 }
 
-function eval_age(n: Node, st: FileStat): boolean {
+function eval_age(n: Node, st: FileStat): bool {
   let (sec, nsec) = time_of(st, n.a);
   if (n.cmp == CMP_LT) {
     return time_after(sec, nsec, n.num, n.num2);
@@ -4347,7 +4347,7 @@ function eval_age(n: Node, st: FileStat): boolean {
 }
 
 // A file accessed before its status changed was not used after it.
-function eval_used(n: Node, st: FileStat): boolean {
+function eval_used(n: Node, st: FileStat): bool {
   let sec = st.atime - st.ctime;
   let nsec = st.atime_nsec - st.ctime_nsec;
   if (nsec < 0i64) {
@@ -4366,7 +4366,7 @@ function eval_used(n: Node, st: FileStat): boolean {
   return time_after(n.num, n.num2, sec, nsec) && !time_after(n.num - DAY, n.num2, sec, nsec);
 }
 
-function eval_perm(n: Node, m: u32): boolean {
+function eval_perm(n: Node, m: u32): bool {
   let have = (m & 4095u32) as i64;
   let bits = if ((m & S_IFMT) == S_IFDIR) { n.num2 } else { n.num };
   if (n.a == 0) {
@@ -4672,7 +4672,7 @@ function eval_exec_here(p: Prog, x: i32, own r0: Run): Run {
 }
 
 // A command, with the trace of -D exec before it starts.
-function run_traced(p: Prog, argv: string[], dir: string, ask: boolean): cmdline.Outcome {
+function run_traced(p: Prog, argv: string[], dir: string, ask: bool): cmdline.Outcome {
   if ((p.o.dbg & D_EXEC) != 0) {
     let line = "DebugExec: launching process (argc=" + argv.len().to_string() + "):";
     for a in argv {
@@ -4840,7 +4840,7 @@ function fts_order(path: string, es: DirEntry[]): DirEntry[] {
 
 // An entry of the directory `parent`. `prefix` is the path of the
 // directory with the slash that a name follows.
-function child_ent(parent: Ent, prefix: string, d: DirEntry, rel: boolean): Ent {
+function child_ent(parent: Ent, prefix: string, d: DirEntry, rel: bool): Ent {
   let path = prefix + d.name;
   return Ent { path: path, base: prefix.len(), depth: parent.depth + 1, dtype: d.kind, st: parent.st, have: ST_NONE, lst: parent.st, lhave: ST_NONE, top: parent.top, is_top: false, rel: rel, name: d.name, ino: d.ino };
 }
@@ -4854,7 +4854,7 @@ function dir_prefix(path: string): string {
 
 // The children of a directory. The flag tells that the directory could not
 // be read.
-function walk_children(p: Prog, own r0: Run, w: Walker, dir: Ent): (Run, boolean) {
+function walk_children(p: Prog, own r0: Run, w: Walker, dir: Ent): (Run, bool) {
   if (target_os() == "wasi") {
     return walk_children_by_path(p, r0, w, dir);
   } else {
@@ -4863,7 +4863,7 @@ function walk_children(p: Prog, own r0: Run, w: Walker, dir: Ent): (Run, boolean
 }
 
 // The walk by paths, for WASI, which has no directory handles.
-function walk_children_by_path(p: Prog, own r0: Run, w: Walker, dir: Ent): (Run, boolean) {
+function walk_children_by_path(p: Prog, own r0: Run, w: Walker, dir: Ent): (Run, bool) {
   let r = r0;
   let es: DirEntry[] = [];
   match (list_dir(dir.path)) {
@@ -4932,7 +4932,7 @@ function entries_of(d: Dir): Result[DirEntry[], IoError] {
   return Ok(unchecked_entries(d.entries_ino_bytes()?));
 }
 
-function walk_children_in(p: Prog, own r0: Run, w: Walker, dir: Ent): (Run, boolean) {
+function walk_children_in(p: Prog, own r0: Run, w: Walker, dir: Ent): (Run, bool) {
   let r = r0;
   let opened = open_entry(r, dir);
   let Ok(d) = opened else {
@@ -5047,12 +5047,12 @@ function early(p: Prog, own r0: Run, e: Ent, info: string): Run {
   return r;
 }
 
-function bit(b: boolean): string {
+function bit(b: bool): string {
   return if (b) { "1" } else { "0" };
 }
 
 // The second line of -D search, before find evaluates the entry.
-function late(p: Prog, e: Ent, info: string, isdir: boolean, ignore: boolean): void {
+function late(p: Prog, e: Ent, info: string, isdir: bool, ignore: bool): void {
   if ((p.o.dbg & D_SEARCH) == 0) {
     return;
   }
@@ -5071,7 +5071,7 @@ function loop_trace(p: Prog, e: Ent): void {
 }
 
 // An entry that fts gives without a stat.
-function nsok_entry(p: Prog, own r0: Run, own e: Ent, shallow: boolean): Run {
+function nsok_entry(p: Prog, own r0: Run, own e: Ent, shallow: bool): Run {
   let r = early(p, r0, e, "FTS_NSOK");
   late(p, e, "FTS_NSOK", false, shallow);
   if (shallow) {
@@ -5312,7 +5312,7 @@ function debug_flags(arg: string): i32 {
   return flags;
 }
 
-function starts_expression(a: string): boolean {
+function starts_expression(a: string): bool {
   if (a.len() >= 2 && a[0] == b'-') {
     return true;
   }
@@ -5401,7 +5401,7 @@ function main(): i32 {
   let fmts = ps.fmts;
   let outs = ps.outs;
   let execs = ps.execs;
-  let lists: boolean[] = [];
+  let lists: bool[] = [];
   for o in ps.writers {
     lists = lists.append(false);
   }
@@ -5434,7 +5434,7 @@ function main(): i32 {
       gnu.error("extra operand " + q(paths[0]));
       fail("file operands cannot be combined with -files0-from");
     }
-    if (opts.files0 == "-" && execs.any((spec: cmdline.Spec): boolean => spec.ask)) {
+    if (opts.files0 == "-" && execs.any((spec: cmdline.Spec): bool => spec.ask)) {
       fail("option -files0-from reading from standard input cannot be combined with -ok, -okdir\n");
     }
   } else if (paths.len() == 0) {
@@ -5476,7 +5476,7 @@ function main(): i32 {
 // Writes what the outputs still hold, and reports the outputs that failed.
 // Without the cleanup of GNU find, stdio flushes the files at exit and
 // reports no error, and only close_stdout reports standard output.
-function finish(r: Run, cleanup: boolean): i32 {
+function finish(r: Run, cleanup: bool): i32 {
   let status = r.status;
   let k = 1;
   while (k < r.outs.len()) {

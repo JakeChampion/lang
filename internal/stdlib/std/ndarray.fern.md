@@ -222,7 +222,7 @@ pub function (a: NdArray[T]) len(): i32 {
   return count_of(a.shape);
 }
 
-pub function (a: NdArray[T]) is_row_major(): boolean {
+pub function (a: NdArray[T]) is_row_major(): bool {
   let rm = row_major(a.shape);
   let k = 0;
   while (k < a.shape.len()) {
@@ -234,7 +234,7 @@ pub function (a: NdArray[T]) is_row_major(): boolean {
   return true;
 }
 
-pub function (a: NdArray[T]) is_packed(): boolean {
+pub function (a: NdArray[T]) is_packed(): bool {
   return a.is_row_major() && a.offset == 0 && a.data.len() == a.len();
 }
 ```
@@ -330,7 +330,7 @@ pub function (a: NdArray[T]) try_permute(axes: i32[]): Option[NdArray[T]] {
   if (axes.len() != a.shape.len()) {
     return None;
   }
-  let seen: boolean[] = [];
+  let seen: bool[] = [];
   let shape: i32[] = [];
   let strides: i32[] = [];
   let k = 0;
@@ -531,7 +531,7 @@ function packed_map[T, U](data: T[], f: (T) => U): U[] {
   return out;
 }
 
-function same_shape(x: i32[], y: i32[]): boolean {
+function same_shape(x: i32[], y: i32[]): bool {
   if (x.len() != y.len()) {
     return false;
   }
@@ -830,7 +830,7 @@ function inner_to_shape[T, A](a: NdArray[T], b: NdArray[T], shape: i32[], total:
 
 ```fern
 <<17 function inner_shape(a: i32[], b: i32[]): i32[]>>=
-function can_contract(a: i32[], b: i32[]): boolean {
+function can_contract(a: i32[], b: i32[]): bool {
   return a.len() > 0 && b.len() > 0 && a[a.len() - 1] == b[0];
 }
 
@@ -1222,7 +1222,7 @@ Two arrays are equal when they have the same shape and the same elements in row-
 ```fern
 <<22 cmp impls>>=
 impl[T: cmp.Eq] cmp.Eq for NdArray[T] {
-  function (self: NdArray[T]) eq(other: NdArray[T]): boolean {
+  function (self: NdArray[T]) eq(other: NdArray[T]): bool {
     return self.shape == other.shape && self.to_flat() == other.to_flat();
   }
 }

@@ -10,11 +10,11 @@ import (
 )
 
 func TestSelfHostCapturedBooleanType(t *testing.T) {
-	const src = `function both(a: boolean, b: boolean): boolean { return a && b; }
+	const src = `function both(a: bool, b: bool): bool { return a && b; }
 function main(): i32 {
-  let flag: boolean = false;
-  let flip: () => boolean = (): boolean => { flag = !flag; return flag; };
-  let read: () => boolean = (): boolean => flag;
+  let flag: bool = false;
+  let flip: () => bool = (): bool => { flag = !flag; return flag; };
+  let read: () => bool = (): bool => flag;
   if (flag || read() || flag != false) { return 1; }
   if (!flip() || !(flag && read()) || !both(flag, true) || flag != true) { return 2; }
   if (flip() || flag || !(!read() && true)) { return 3; }

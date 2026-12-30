@@ -2,7 +2,7 @@ import "../packages/codecs/jpeg/grayscale";
 import "../packages/pixels/pixels";
 import "std/i32";
 
-function never(): boolean {
+function never(): bool {
   return false;
 }
 

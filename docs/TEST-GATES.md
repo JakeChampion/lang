@@ -1963,7 +1963,7 @@ it rejects both with the same E003 the Go checker gives.
 
 This cost two wrong diagnoses in one session — a reported SIGSEGV in
 `Map.without` that was an ill-typed test (`m.without(k)` is
-`(Map[K, V], boolean)`, not a `Map`), and a reported checker divergence that
+`(Map[K, V], bool)`, not a `Map`), and a reported checker divergence that
 was the same thing one layer up. Both would have been caught by one control
 run.
 

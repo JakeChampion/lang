@@ -1,4 +1,4 @@
-function __fern_streq(a: usize, b: usize): boolean {
+function __fern_streq(a: usize, b: usize): bool {
   let n = __fern_str_len(a) as u32;
   if (n != __fern_str_len(b) as u32) {
     return false;

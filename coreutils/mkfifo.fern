@@ -35,7 +35,7 @@ function help_text(): string {
   return out;
 }
 
-function security_context(named: boolean): void {
+function security_context(named: bool): void {
   if (selinux.enabled()) {
     gnu.error("setting a security context is not supported on this system");
     exit(1);
@@ -45,7 +45,7 @@ function security_context(named: boolean): void {
   }
 }
 
-struct Scan { mode_text: string, mode_given: boolean }
+struct Scan { mode_text: string, mode_given: bool }
 
 function scan_options(): (Scan, string[]) {
   let opts: gnu.Opt[] = [];
@@ -93,7 +93,7 @@ function compile_mode(text: string): i32 {
   return 0;
 }
 
-function make(name: string, perm: i32, mode_given: boolean): boolean {
+function make(name: string, perm: i32, mode_given: bool): bool {
   match (filesystem.make_node(name, perm | s_ififo(), 0, 0)) {
     Ok(_) => {},
     Err(e) => {

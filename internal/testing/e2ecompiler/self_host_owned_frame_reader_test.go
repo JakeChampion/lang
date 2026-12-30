@@ -15,10 +15,10 @@ struct State { buffer: Buffer, other: u8[] }
 enum Failure { Bad }
 function (own b: Buffer) advance(): Result[Buffer, Failure] { return Ok(b); }
 function (own b: Buffer) with_view(view: [u8]): Result[Buffer, Failure] { return Ok(b); }
-function (own b: Buffer) maybe(flag: boolean): Result[Buffer, Failure] { return if (flag) { Ok(b) } else { Err(Failure.Bad) }; }
+function (own b: Buffer) maybe(flag: bool): Result[Buffer, Failure] { return if (flag) { Ok(b) } else { Err(Failure.Bad) }; }
 function advance(own b: Buffer, view: [u8]): Result[Buffer, Failure] { return Ok(b); }
 function make(): Result[State, Failure] { return Ok(State { buffer: Buffer { bytes: [7u8] }, other: [] }); }
-function number(view: [u8], flag: boolean): Result[i32, Failure] { return if (flag) { Ok(view.len()) } else { Err(Failure.Bad) }; }
+function number(view: [u8], flag: bool): Result[i32, Failure] { return if (flag) { Ok(view.len()) } else { Err(Failure.Bad) }; }
 function take(own s: State): i32 { return s.buffer.bytes.len(); }
 function both(own a: State, own b: State): i32 { return a.other.len() + b.other.len(); }
 `
@@ -40,11 +40,11 @@ func ownedFrameReaderCases(t *testing.T, bin string, runner []string, dir string
 		{"defer-field", "own s: State", "Result[State, Failure]", `let b = State { ...s, other: [] }; defer { let n = b.buffer.bytes.len(); } let next = b.buffer.advance()?; return Ok(State { ...b, buffer: next });`, true},
 		{"duplicate-receiver", "own s: State", "Result[State, Failure]", `return Ok(State { ...s, buffer: s.buffer.with_view(s.buffer.bytes)? });`, true},
 		{"wrong-replacement", "own s: State", "Result[State, Failure]", `let b = s.buffer.advance()?; return Ok(State { ...s, other: b.bytes });`, true},
-		{"value-match-return", "flag: boolean", "i32", `let s = match (make()) { Ok(value) => value, Err(_) => { return 1; } }; let n = match (number(s.other, flag)) { Ok(value) => value, Err(_) => { return take(s); } }; return s.other.len() + n;`, false},
-		{"value-if-return", "flag: boolean", "i32", `let s = match (make()) { Ok(value) => value, Err(_) => { return 1; } }; let n = if (flag) { 0 } else { return take(s); }; return s.other.len() + n;`, false},
-		{"value-match-yield", "flag: boolean", "i32", `let s = match (make()) { Ok(value) => value, Err(_) => { return 1; } }; let n = match (number(s.other, flag)) { Ok(value) => value, Err(_) => take(s) }; return s.other.len() + n;`, true},
-		{"value-return-duplicate", "flag: boolean", "i32", `let s = match (make()) { Ok(value) => value, Err(_) => { return 1; } }; let n = match (number(s.other, flag)) { Ok(value) => value, Err(_) => { return both(s, s); } }; return s.other.len() + n;`, true},
-		{"value-return-later-argument", "flag: boolean", "i32", `let s = match (make()) { Ok(value) => value, Err(_) => { return 1; } }; let n = match (number(s.other, flag)) { Ok(value) => value, Err(_) => { return take(s) + s.other.len(); } }; return s.other.len() + n;`, true},
+		{"value-match-return", "flag: bool", "i32", `let s = match (make()) { Ok(value) => value, Err(_) => { return 1; } }; let n = match (number(s.other, flag)) { Ok(value) => value, Err(_) => { return take(s); } }; return s.other.len() + n;`, false},
+		{"value-if-return", "flag: bool", "i32", `let s = match (make()) { Ok(value) => value, Err(_) => { return 1; } }; let n = if (flag) { 0 } else { return take(s); }; return s.other.len() + n;`, false},
+		{"value-match-yield", "flag: bool", "i32", `let s = match (make()) { Ok(value) => value, Err(_) => { return 1; } }; let n = match (number(s.other, flag)) { Ok(value) => value, Err(_) => take(s) }; return s.other.len() + n;`, true},
+		{"value-return-duplicate", "flag: bool", "i32", `let s = match (make()) { Ok(value) => value, Err(_) => { return 1; } }; let n = match (number(s.other, flag)) { Ok(value) => value, Err(_) => { return both(s, s); } }; return s.other.len() + n;`, true},
+		{"value-return-later-argument", "flag: bool", "i32", `let s = match (make()) { Ok(value) => value, Err(_) => { return 1; } }; let n = match (number(s.other, flag)) { Ok(value) => value, Err(_) => { return take(s) + s.other.len(); } }; return s.other.len() + n;`, true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -90,7 +90,7 @@ func TestSelfHostOwnedFrameReaderWasm(t *testing.T) {
 
 func TestSelfHostOwnedFrameReaderRuns(t *testing.T) {
 	cli := buildSelfHostCLI(t)
-	source := "import \"std/string\";\n" + ownedFrameDecls + `function work(flag: boolean, name: string): i32 {
+	source := "import \"std/string\";\n" + ownedFrameDecls + `function work(flag: bool, name: string): i32 {
   let s = State { buffer: Buffer { bytes: name.bytes() }, other: [] };
   let n = match (number(s.other, flag)) { Ok(value) => value, Err(_) => { return take(s); } };
   let next = s.buffer.advance();
@@ -98,7 +98,7 @@ func TestSelfHostOwnedFrameReaderRuns(t *testing.T) {
   let done = State { ...s, buffer: buffer };
   return take(done) + n;
 }
-function rebuild(own s: State, flag: boolean): Result[State, Failure] {
+function rebuild(own s: State, flag: bool): Result[State, Failure] {
   return Ok(State { ...s, buffer: s.buffer.maybe(flag)? });
 }
 function main(): i32 {

@@ -115,7 +115,7 @@ function charset_index(c: u8): Option[i32] {
   return None;
 }
 
-function has_case(s: [u8], lo: u8, hi: u8): boolean {
+function has_case(s: [u8], lo: u8, hi: u8): bool {
   for c in s {
     if (c >= lo && c <= hi) {
       return true;

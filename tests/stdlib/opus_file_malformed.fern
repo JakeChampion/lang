@@ -35,7 +35,7 @@ function seal(bytes: u8[], at: i32): u8[] {
   return bytes;
 }
 
-function stopped(event: Option[opusfile.Event], used: i32, at: i32, total: i32): Result[boolean, pcm.AudioError] {
+function stopped(event: Option[opusfile.Event], used: i32, at: i32, total: i32): Result[bool, pcm.AudioError] {
   if (used == 0) {
     if let None = event {
       if (at != total) {
@@ -66,7 +66,7 @@ function consume(bytes: [u8], limits: opusfile.Limits): Result[void, pcm.AudioEr
   return state.finish();
 }
 
-function expect(bytes: [u8], limits: opusfile.Limits, error: pcm.AudioError): boolean {
+function expect(bytes: [u8], limits: opusfile.Limits, error: pcm.AudioError): bool {
   match (consume(bytes, limits)) {
     Err(value) => {
       return value == error;

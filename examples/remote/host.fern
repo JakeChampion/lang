@@ -22,9 +22,9 @@ pub struct Host {
   format: frame.Format,
   depth: i32,
   session: u64,
-  view_only: boolean,
-  greeted: boolean,
-  closed: boolean,
+  view_only: bool,
+  greeted: bool,
+  closed: bool,
   previous: u32[],
   sequence: u32,
   keys: u32[],
@@ -35,7 +35,7 @@ pub struct Host {
 // seal and send, and input events to give to the system.
 pub struct Reply { messages: u8[][], inputs: Input[] }
 
-pub function host(format: frame.Format, depth: i32, session: u64, view_only: boolean): Host {
+pub function host(format: frame.Format, depth: i32, session: u64, view_only: bool): Host {
   return Host { format: format, depth: depth, session: session, view_only: view_only, greeted: false, closed: false, previous: [], sequence: 0u32, keys: [], buttons: 0 };
 }
 
@@ -141,7 +141,7 @@ pub function (own h: Host) receive(message: [u8]): (Host, Reply) {
 }
 
 // The host can send a picture now.
-pub function (h: Host) streams(): boolean {
+pub function (h: Host) streams(): bool {
   return h.greeted && !h.closed;
 }
 

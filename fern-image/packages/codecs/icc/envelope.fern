@@ -29,7 +29,7 @@ function get32(input: [u8], at: i32): i64 {
   return input[at] as i64 << 24i64 | input[at + 1] as i64 << 16i64 | input[at + 2] as i64 << 8i64 | input[at + 3] as i64;
 }
 
-function d50(value: i64, decimal: i64): boolean {
+function d50(value: i64, decimal: i64): bool {
   return value * 20000i64 >= (decimal * 2i64 - 1i64) * 65536i64 && value * 20000i64 < (decimal * 2i64 + 1i64) * 65536i64;
 }
 
@@ -42,7 +42,7 @@ function date(input: [u8]): Result[ProfileDate, IccError] {
 }
 
 // Success describes an envelope, not required-tag semantics or transform eligibility.
-pub function inspect(input: [u8], limits: IccLimits, cancelled: () => boolean): Result[ProfileInfo, IccError] {
+pub function inspect(input: [u8], limits: IccLimits, cancelled: () => bool): Result[ProfileInfo, IccError] {
   if (limits.max_bytes <= 0 || limits.max_tags <= 0 || input.len() > limits.max_bytes || input.len() > 16777216) {
     return Err(IccError.Limit);
   }

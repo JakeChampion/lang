@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-const bufCopyProg = `function matches(out: string, at: i32, alpha: string, lo: i32, n: i32): boolean {
+const bufCopyProg = `function matches(out: string, at: i32, alpha: string, lo: i32, n: i32): bool {
     let i: i32 = 0;
     while (i < n) {
         if (out[at + i] != alpha[lo + i]) { return false; }

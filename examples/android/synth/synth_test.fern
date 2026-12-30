@@ -41,7 +41,7 @@ const RATE: f64 = 48000.0;
 
 // The engine, what the program asked of the stream, and `fresh`: the
 // stream lost its device, so the next look at it opens a new one.
-struct Fake { o: offline.Offline, calls: Cell[string[]], fresh: Cell[boolean] }
+struct Fake { o: offline.Offline, calls: Cell[string[]], fresh: Cell[bool] }
 
 function fake(): Fake {
   let none: string[] = [];
@@ -50,10 +50,10 @@ function fake(): Fake {
 
 function device(f: Fake): synth.Device {
   return synth.Device {
-    send: (e: i64): boolean => engine.send(f.o.block, e),
+    send: (e: i64): bool => engine.send(f.o.block, e),
     rate: (): f64 => f.o.rate,
-    play: (on: boolean): void => f.calls.set(f.calls.get().append("play " + on.to_string())),
-    renewed: (): boolean => {
+    play: (on: bool): void => f.calls.set(f.calls.get().append("play " + on.to_string())),
+    renewed: (): bool => {
       if (!f.fresh.get()) {
         return false;
       }

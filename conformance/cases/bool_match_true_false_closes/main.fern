@@ -1,7 +1,7 @@
 
 
 
-function pick(b: boolean): i32 {
+function pick(b: bool): i32 {
   match (b) {
     true => {
       return 7;
@@ -12,7 +12,7 @@ function pick(b: boolean): i32 {
   }
 }
 
-function name(b: boolean): string {
+function name(b: bool): string {
   return match (b) { false => "no", true => "yes" };
 }
 

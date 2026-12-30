@@ -8,7 +8,7 @@
 
 
 function main(): i32 {
-    let b: boolean = true;
+    let b: bool = true;
 
 
     let w: u32 = (match ((2147484129u32) -? (2147484571u32)) { Some(c) => c, None => (if (b) { 5u32 } else { 687u32 }) });

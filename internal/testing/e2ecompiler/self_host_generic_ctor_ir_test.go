@@ -200,14 +200,14 @@ function main(): i32 {
 }`},
 	{"closure_named_per_receiver", `struct A[T] { xs: T[] }
 struct B[T] { xs: T[] }
-function keep[T](xs: T[], p: (T) => boolean): T[] {
+function keep[T](xs: T[], p: (T) => bool): T[] {
     let out: T[] = [];
     let i: i32 = 0;
     while (i < xs.len()) { if (p(xs[i])) { out = out.append(xs[i]); } i = i + 1; }
     return out;
 }
-pub function (a: A[T]) filter(pred: (T) => boolean): A[T] { return A { xs: keep(a.xs, (x: T) => pred(x)) }; }
-pub function (b: B[T]) filter(pred: (T) => boolean): B[T] { return B { xs: keep(b.xs, (x: T) => pred(x)) }; }
+pub function (a: A[T]) filter(pred: (T) => bool): A[T] { return A { xs: keep(a.xs, (x: T) => pred(x)) }; }
+pub function (b: B[T]) filter(pred: (T) => bool): B[T] { return B { xs: keep(b.xs, (x: T) => pred(x)) }; }
 function main(): i32 {
     let a: A[i32] = A { xs: [1, 2, 3, 4, 5, 6] };
     let b: B[i32] = B { xs: [1, 2, 3, 4, 5] };

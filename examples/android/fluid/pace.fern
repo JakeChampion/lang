@@ -91,7 +91,7 @@ pub struct Pace {
   slower: i32,
   calm: i32,
   wait: i32,
-  tried: boolean,
+  tried: bool,
   from_ns: i64,
   last_ns: i64,
   frames: i32,
@@ -103,10 +103,10 @@ pub struct Pace {
   told: i32,
   least_ns: i64,
   over: i32,
-  skip: boolean,
+  skip: bool,
   since_skip: i32,
   skips: i32,
-  fresh: boolean,
+  fresh: bool,
   sent: Sent[],
   done_ns: i64,
   times: i32,
@@ -151,7 +151,7 @@ pub function (p: Pace) every(): i32 {
 
 // The pace after the refresh of the display at `ns`, and whether the app
 // draws a frame at this refresh.
-pub function (p: Pace) vsync(ns: i64): (Pace, boolean) {
+pub function (p: Pace) vsync(ns: i64): (Pace, bool) {
   let delta = ns - p.vsync_ns;
   let out = Pace { ...p, vsync_ns: ns };
   // A longer time is a pause of the app, and a frame is due after it.

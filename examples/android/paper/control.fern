@@ -48,12 +48,13 @@ const WEATHER_MAX_AGE_MS: i64 = 1800000;
 // the text), "info" and "uninstall" (with a package), "music",
 // "home-settings", "listener-settings" and "wallpaper", the wallpaper
 // picker. `translucent` lets the wallpaper of the system show through the
-// window, or makes the window opaque again.
+// window, or makes the window opaque again. `rotate` lets the screen turn
+// with the phone, or keeps it upright.
 pub struct Device {
   mono_ms: () => i64,
   wall_ms: () => i64,
   utc_offset_ms: (i64) => i32,
-  is_24h: () => boolean,
+  is_24h: () => bool,
   country: () => string,
   read: (string) => string,
   write: (string, string) => void,
@@ -61,20 +62,21 @@ pub struct Device {
   wallpaper: (i32) => worker.Worker[draw.Image],
   apps: () => paper.Entry[],
   app_keys: () => string[],
-  launch: (string, i32, i32, i32, i32) => boolean,
-  open: (string, string) => boolean,
-  translucent: (boolean) => void,
+  launch: (string, i32, i32, i32, i32) => bool,
+  open: (string, string) => bool,
+  translucent: (bool) => void,
+  rotate: (bool) => void,
   notifications: () => void,
   show_field: (string, i32) => void,
   set_field: (string) => void,
   hide_field: () => void,
   access: (android.AccessItem[]) => void,
   bars: () => void,
-  has_location: () => boolean,
+  has_location: () => bool,
   ask_location: () => void,
   location: () => Option[(f64, f64)],
   fetch: (string) => worker.Worker[string],
-  listener_on: () => boolean,
+  listener_on: () => bool,
   default_allowed: () => string[],
   open_held: (string, string) => void,
   request_frame: () => void,
@@ -87,14 +89,14 @@ pub struct Device {
 
 // A touch from its down event to its up event. `samples` are the last
 // positions of the finger, for its speed.
-struct Press { active: boolean, x0: f32, y0: f32, x: f32, y: f32, at: i64, moved: boolean, fired: boolean, group: string, scroll0: i32, samples: motion.Sample[] }
+struct Press { active: bool, x0: f32, y0: f32, x: f32, y: f32, at: i64, moved: bool, fired: bool, group: string, scroll0: i32, samples: motion.Sample[] }
 
 // A list that keeps scrolling after a flick.
 struct Fling { group: string, f: motion.Fling }
 
 // The app list sliding in or out: it starts at the first frame after it is
 // asked for, when `t0` is 0.
-struct Slide { active: boolean, opening: boolean, t0: i64 }
+struct Slide { active: bool, opening: bool, t0: i64 }
 
 pub struct App {
   dev: Device,
@@ -115,14 +117,14 @@ pub struct App {
   // whether the overlay shows them: the property debug.fern.frames is 1.
   frames: trace.Frames,
   drawn_ns: i64,
-  overlay: boolean,
+  overlay: bool,
   settings: paper.Settings,
   installed: paper.Entry[],
   apps: paper.Entry[],
   held: paper.Held[],
   layer: i32,
   query: string,
-  typing: boolean,
+  typing: bool,
   list_scroll: i32,
   fav_scroll: i32,
   sheet: Option[ui.Sheet],
@@ -140,11 +142,11 @@ pub struct App {
   wall_for: i32,
   note: string,
   note_until: i64,
-  shown: boolean,
+  shown: bool,
   minute: i64,
   nodes: scene.Node[],
-  dirty: boolean,
-  bars_set: boolean,
+  dirty: bool,
+  bars_set: bool,
 }
 
 function no_press(): Press {
@@ -209,7 +211,7 @@ function show_note(own s: App, text: string): App {
 
 // Loads the apps again when the keys of the apps changed. Loading the
 // labels is the slow part, so the keys come first.
-function reload_apps(own s: App, force: boolean): App {
+function reload_apps(own s: App, force: bool): App {
   if (!force && s.installed.len() > 0 && same_keys(s.installed, s.dev.app_keys())) {
     return s;
   }
@@ -217,7 +219,7 @@ function reload_apps(own s: App, force: boolean): App {
   return App { ...s, installed: installed, apps: paper.named(installed, s.settings), dirty: true };
 }
 
-function same_keys(apps: paper.Entry[], keys: string[]): boolean {
+function same_keys(apps: paper.Entry[], keys: string[]): bool {
   if (apps.len() != keys.len()) {
     return false;
   }
@@ -352,7 +354,7 @@ function sheet_of(title: string, rows: ui.Row[], buttons: ui.Row[]): ui.Sheet {
   return ui.Sheet { title: title, rows: rows, buttons: buttons, field: false, text: "", hint: "", scroll: 0 };
 }
 
-function app_menu(own s: App, key: string, on_home: boolean): App {
+function app_menu(own s: App, key: string, on_home: bool): App {
   let Some(a) = paper.find(s.apps, key) else {
     return s;
   };
@@ -390,43 +392,36 @@ function app_menu(own s: App, key: string, on_home: boolean): App {
   return show_sheet(s, "app", key, sheet_of(a.label, rows, []));
 }
 
+function on_off(on: bool): string {
+  if (on) {
+    return "on";
+  }
+  return "off";
+}
+
 function settings_menu(own s: App): App {
   let st = s.settings;
   let music = "not set";
   if let Some(a) = paper.find_package(s.apps, st.music) {
     music = a.label;
   }
-  let filter = "off";
-  if (st.filter_on && s.dev.listener_on()) {
-    filter = "on";
-  }
   let units = "°C";
   if (paper.fahrenheit(st, s.dev.country())) {
     units = "°F";
-  }
-  let auto = "off";
-  if (st.auto_open) {
-    auto = "on";
-  }
-  let search_hidden = "off";
-  if (st.search_hidden) {
-    search_hidden = "on";
   }
   let background = "Paper";
   if (st.system_wallpaper) {
     background = "system wallpaper";
   }
-  let rows = [
-    row("Choose home apps", "pick-home"),
-    row("Music button: " + music, "pick-music"),
-    row("Notification filter: " + filter, "filter"),
-    row("Apps that can notify (" + st.allowed.len().to_string() + ")", "pick-allow"),
-    row("Temperature: " + units, "units"),
-    row("Open a single search match: " + auto, "auto"),
-    row("Search hidden apps: " + search_hidden, "search-hidden"),
-    row("Hidden apps (" + st.hidden.len().to_string() + ")", "hidden"),
-    row("Background: " + background, "background"),
-  ];
+  let rows = [row("Choose home apps", "pick-home"), row("Weather: " + on_off(st.weather), "weather-on")];
+  if (st.weather) {
+    rows = rows.append(row("Temperature: " + units, "units"));
+  }
+  rows = rows.append(row("Music button: " + on_off(st.music_button), "music-on"));
+  if (st.music_button) {
+    rows = rows.append(row("Music app: " + music, "pick-music"));
+  }
+  rows = rows.append(row("Notification filter: " + on_off(st.filter_on && s.dev.listener_on()), "filter")).append(row("Apps that can notify (" + st.allowed.len().to_string() + ")", "pick-allow")).append(row("Open a single search match: " + on_off(st.auto_open), "auto")).append(row("Search hidden apps: " + on_off(st.search_hidden), "search-hidden")).append(row("Hidden apps (" + st.hidden.len().to_string() + ")", "hidden")).append(row("Rotate with the phone: " + on_off(st.rotate), "rotate")).append(row("Background: " + background, "background"));
   if (st.system_wallpaper) {
     rows = rows.append(row("Choose a wallpaper", "wallpaper"));
   }
@@ -446,7 +441,7 @@ function app_list_sheet(own s: App, kind: string, title: string, keys: string[],
 
 // A list of every app (or each package once, with `packages`) with a check
 // box, `chosen` checked, and Done and Cancel.
-function pick_sheet(own s: App, kind: string, title: string, chosen: string[], packages: boolean): App {
+function pick_sheet(own s: App, kind: string, title: string, chosen: string[], packages: bool): App {
   let rows: ui.Row[] = [];
   let keys: string[] = [];
   for a in s.apps {
@@ -661,6 +656,16 @@ function settings_act(own s: App, a: string): App {
   }
   if (a == "auto") {
     return set(s, paper.Settings { ...st, auto_open: !st.auto_open });
+  }
+  if (a == "weather-on") {
+    return weather_tap(set(s, paper.Settings { ...st, weather: !st.weather }));
+  }
+  if (a == "music-on") {
+    return set(s, paper.Settings { ...st, music_button: !st.music_button });
+  }
+  if (a == "rotate") {
+    s.dev.rotate(!st.rotate);
+    return set(s, paper.Settings { ...st, rotate: !st.rotate });
   }
   if (a == "search-hidden") {
     return set(s, paper.Settings { ...st, search_hidden: !st.search_hidden });
@@ -1116,7 +1121,7 @@ function drop_last(q: string): string {
 }
 
 // The app list takes no typing while it slides out.
-function takes_text(s: App): boolean {
+function takes_text(s: App): bool {
   return s.typing && !(s.slide.active && !s.slide.opening);
 }
 
@@ -1180,6 +1185,9 @@ function local_offset(s: App, unix_ms: i64): i32 {
 }
 
 function weather_tap(own s: App): App {
+  if (!s.settings.weather) {
+    return s;
+  }
   if (!s.dev.has_location()) {
     s.dev.ask_location();
     return s;
@@ -1187,7 +1195,7 @@ function weather_tap(own s: App): App {
   return refresh_weather(show_note(s, "Updating the weather"), true);
 }
 
-function job_running(s: App): boolean {
+function job_running(s: App): bool {
   match (s.job) {
     Some(_) => {
       return true;
@@ -1198,8 +1206,8 @@ function job_running(s: App): boolean {
   }
 }
 
-function refresh_weather(own s: App, force: boolean): App {
-  if (job_running(s) || !s.dev.has_location()) {
+function refresh_weather(own s: App, force: bool): App {
+  if (!s.settings.weather || job_running(s) || !s.dev.has_location()) {
     return s;
   }
   let fresh = s.dev.wall_ms() - s.weather_at < WEATHER_MAX_AGE_MS;
@@ -1254,7 +1262,8 @@ function started(own s: App): App {
   if (t.settings.system_wallpaper) {
     t.dev.translucent(true);
   }
-  if (!t.settings.asked_location && !t.dev.has_location()) {
+  t.dev.rotate(t.settings.rotate);
+  if (t.settings.weather && !t.settings.asked_location && !t.dev.has_location()) {
     t.dev.ask_location();
     let next = paper.Settings { ...t.settings, asked_location: true };
     t = set(t, next);
@@ -1378,7 +1387,7 @@ function timers(own s: App, now: i64): App {
     t = App { ...t, note: "", note_until: 0i64, dirty: true };
   }
   let minute = t.dev.wall_ms() / 60000i64;
-  if (minute != t.minute) {
+  if (t.shown && minute != t.minute) {
     t = App { ...t, minute: minute, dirty: true };
   }
   if (t.layer == ui.BLOCKED && t.dev.wall_ms() >= t.pause_at) {
@@ -1388,7 +1397,7 @@ function timers(own s: App, now: i64): App {
 }
 
 // Something moves on the screen, so each frame draws.
-function animating(s: App): boolean {
+function animating(s: App): bool {
   return s.slide.active || s.fling.group.len() > 0 || s.layer == ui.PAUSE;
 }
 
@@ -1426,7 +1435,7 @@ pub function view(s: App, ns: i64): ui.View {
   if (s.weather.is_none() && s.dev.has_location()) {
     weather_note = "Loading…";
   }
-  return ui.View { m: metrics(s), layer: s.layer, date: paper.date_text(local), time: paper.time_text(local, s.dev.is_24h()), weather: s.weather, weather_note: weather_note, favourites: favourites(s), fav_scroll: s.fav_scroll, held: s.held.len(), hint: s.installed.len() > 0, query: s.query, typing: s.typing, results: results(s), dim: dimmed(s), list_scroll: s.list_scroll, sheet: s.sheet, pause: pause_view(s, ns), note: s.note, wall: s.wall, system_wall: s.settings.system_wallpaper };
+  return ui.View { m: metrics(s), layer: s.layer, date: paper.date_text(local), time: paper.time_text(local, s.dev.is_24h()), weather: s.weather, weather_note: weather_note, favourites: favourites(s), fav_scroll: s.fav_scroll, held: s.held.len(), hint: s.installed.len() > 0, query: s.query, typing: s.typing, results: results(s), dim: dimmed(s), list_scroll: s.list_scroll, sheet: s.sheet, pause: pause_view(s, ns), note: s.note, wall: s.wall, system_wall: s.settings.system_wallpaper, show_weather: s.settings.weather, show_music: s.settings.music_button };
 }
 
 // Set light icons on the system bars when the app starts.
@@ -1523,11 +1532,12 @@ function frame(own s: App, ns: i64): App {
 
 // The state after event `e`: the app handles it, runs its timers and polls
 // the weather. It draws only at a vsync, so it asks for the next one when
-// the screen changed or moves.
+// the screen changed or moves. With no window, it draws nothing and asks
+// for no vsync.
 pub function step(own s: App, e: android.Event): App {
   let now = now_ms(s);
   let t = sync_bars(poll_wall(poll_weather(timers(event(s, e), now))));
-  if (t.dirty || animating(t)) {
+  if (t.window != 0 as usize && (t.dirty || animating(t))) {
     t.dev.request_frame();
   }
   return t;
@@ -1545,6 +1555,9 @@ pub function timeout(s: App, now: i64): i32 {
   if (job_running(s)) {
     return 200;
   }
+  if (!s.shown) {
+    return HIDDEN_WAIT_MS;
+  }
   let wait = paper.to_next_minute(s.dev.wall_ms()) as i32 + 50;
   if (s.note_until > 0i64) {
     let n = (s.note_until - now) as i32;
@@ -1560,6 +1573,10 @@ pub function timeout(s: App, now: i64): i32 {
   }
   return clamp(wait, 1, 60050);
 }
+
+// The time between two Ticks while another app shows: the clock does not
+// draw, so the app sleeps.
+const HIDDEN_WAIT_MS: i32 = 3600000;
 
 // The time between two looks at the worker of the wallpaper.
 const WALL_POLL_MS: i32 = 20;

@@ -831,7 +831,7 @@ function playback_output_limit(): i32 {
   return 0;
 }
 
-function recovery_source(rendered: boolean, paused: boolean): Result[player.Player, i32] {
+function recovery_source(rendered: bool, paused: bool): Result[player.Player, i32] {
   mode(16);
   allow_hardware();
   jni_mode(0);
@@ -856,7 +856,7 @@ function recovery_source(rendered: boolean, paused: boolean): Result[player.Play
   return Ok(p);
 }
 
-function recovery_at(value: player.Tick, target_us: i64, paused: boolean): boolean {
+function recovery_at(value: player.Tick, target_us: i64, paused: bool): bool {
   match (value.event) {
     player.Recovered(info) => {
       return info.implementation == capabilities.Software && value.player.target_us == target_us && seek_time() == target_us && value.player.paused == paused;
@@ -867,7 +867,7 @@ function recovery_at(value: player.Tick, target_us: i64, paused: boolean): boole
   }
 }
 
-function check_recovery(own p: player.Player, target_us: i64, paused: boolean, previous_frame: i64): i32 {
+function check_recovery(own p: player.Player, target_us: i64, paused: bool, previous_frame: i64): i32 {
   let recovered = p.recover_software(jni_env(), 29);
   let valid = recovery_at(recovered, target_us, paused) && recovered.player.last_frame_us == previous_frame;
   let Ok(_) = recovered.player.close() else {
@@ -882,7 +882,7 @@ function check_recovery(own p: player.Player, target_us: i64, paused: boolean, p
   return 0;
 }
 
-function recovery_seek_case(target_us: i64, rendered: boolean, paused: boolean, discard: boolean): i32 {
+function recovery_seek_case(target_us: i64, rendered: bool, paused: bool, discard: bool): i32 {
   let Ok(p) = recovery_source(rendered, paused) else {
     return 908;
   };

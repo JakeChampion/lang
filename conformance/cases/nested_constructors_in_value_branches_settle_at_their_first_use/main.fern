@@ -39,7 +39,7 @@ function deep(b: Bx[Bx[Bx[f64]]]): f64 {
 }
 
 function main(): i32 {
-  let c: boolean = true;
+  let c: bool = true;
   let floats = if (c) { Full(Some(1)) } else { Full(Some(2.5)) };
   match (floats) {
     Full(o) => {

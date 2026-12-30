@@ -20,7 +20,7 @@ pub enum Edit { Compose(string), Commit(string), Clear, Keep, Replace(i32, i32, 
 // work. `said` is the number of bytes of the last result in `tail`.
 // `spans` has the final results that a second recognizer did not check,
 // and it stays after the end of the dictation.
-pub struct Transcript { listening: boolean, closing: boolean, provisional: string, tail: string, marks: boolean, said: i32, spans: Span[] }
+pub struct Transcript { listening: bool, closing: bool, provisional: string, tail: string, marks: bool, said: i32, spans: Span[] }
 
 // The words of a final result, at the byte `at` of `tail`. A result that
 // did more than add its words has none.
@@ -45,7 +45,7 @@ pub function idle(): Transcript {
 
 // A dictation that starts after the text `before` of the cursor. With
 // `marks`, a word for a mark gives the mark.
-pub function begin(before: string, marks: boolean): Transcript {
+pub function begin(before: string, marks: bool): Transcript {
   return Transcript { listening: true, closing: false, provisional: "", tail: before, marks: marks, said: 0, spans: [] };
 }
 
@@ -54,12 +54,12 @@ function ended(t: Transcript, tail: string): Transcript {
   return Transcript { ...idle(), marks: t.marks, tail: tail, spans: t.spans };
 }
 
-function is_space(b: u8): boolean {
+function is_space(b: u8): bool {
   return b == 32u8 || b == 10u8 || b == 9u8 || b == 13u8;
 }
 
 // True when words after `tail` need a space before them.
-function needs_space(tail: string): boolean {
+function needs_space(tail: string): bool {
   if (tail.len() == 0) {
     return false;
   }
@@ -68,7 +68,7 @@ function needs_space(tail: string): boolean {
 }
 
 // True when words after `tail` start a sentence.
-function starts_sentence(tail: string): boolean {
+function starts_sentence(tail: string): bool {
   let end = tail.trim_end();
   if (end.len() == 0 || tail.ends_with("\n")) {
     return true;
@@ -76,7 +76,7 @@ function starts_sentence(tail: string): boolean {
   return end.ends_with_any([".", "!", "?"]);
 }
 
-function is_upper(b: u8): boolean {
+function is_upper(b: u8): bool {
   return b >= 65u8 && b <= 90u8;
 }
 
@@ -94,7 +94,7 @@ function lowered(words: string): string {
 }
 
 // The words `text` of the recognizer as they go after `tail`.
-function shaped(tail: string, text: string, marks: boolean): string {
+function shaped(tail: string, text: string, marks: bool): string {
   let words = if (marks) { spoken.marks(text) } else { text.trim().to_owned() };
   if (words.len() == 0) {
     return "";
@@ -167,7 +167,7 @@ pub function (t: Transcript) final(text: string): (Transcript, Edit[]) {
 
 // A command removes `gone` bytes from the end of the text. The words of
 // the command do not stay. With `end`, the command stops the dictation.
-function (t: Transcript) removed(gone: i32, end: boolean): (Transcript, Edit[]) {
+function (t: Transcript) removed(gone: i32, end: bool): (Transcript, Edit[]) {
   let (tail, cut) = t.tail.split_at(t.tail.len() - gone);
   let edits: Edit[] = [];
   if (gone > 0) {
@@ -227,7 +227,7 @@ pub function (t: Transcript) expected(): string {
 // True when `text`, the text before the cursor, ends with `words`. The
 // editor gives WINDOW characters at most, so a full `text` can be shorter
 // than `words`.
-pub function shows(text: string, words: string): boolean {
+pub function shows(text: string, words: string): bool {
   return text.ends_with(words) || units(text) >= WINDOW && words.ends_with(text);
 }
 
@@ -290,11 +290,11 @@ function plain(text: string): string[] {
       kept = kept.append(b);
     }
   }
-  return utf8.from_bytes_lossy(kept).split(" ").filter((w: string): boolean => w != "");
+  return utf8.from_bytes_lossy(kept).split(" ").filter((w: string): bool => w != "");
 }
 
 // True when at most half of the words of the longer text differ.
-pub function near(a: string, b: string): boolean {
+pub function near(a: string, b: string): bool {
   let x = plain(a);
   let y = plain(b);
   let row: i32[] = [];

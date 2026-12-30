@@ -4,7 +4,7 @@ import "core/cmp" as cmp;
 function main(): i32 {
   let xs = [5, 2, 8, 1, 4, 7, 6];
 
-  let evens = iter.of(xs).filter((x: i32): boolean => x % 2 == 0).collect();
+  let evens = iter.of(xs).filter((x: i32): bool => x % 2 == 0).collect();
 
   let total = iter.of(evens).map((x: i32): i32 => x * x).fold(0, (a: i32, b: i32): i32 => a + b);
 

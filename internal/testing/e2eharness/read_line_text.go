@@ -24,7 +24,7 @@ function main(): i32 {
   let r = stdin();
   let held: string = "";
   let count: i32 = 0;
-  let done: boolean = false;
+  let done: bool = false;
   while (!done) {
     match (io.read_line(r)) {
       Ok(Some(s)) => {

@@ -27,7 +27,7 @@ function process(own g: dsp_core.Graph, input: f64[], block: i32, variant: strin
   return dsp_direct.process(g, input, block);
 }
 
-function run(variant: string, block: i32, blocks: i32, delay: i32, sharing: string, export_samples: boolean): i32 {
+function run(variant: string, block: i32, blocks: i32, delay: i32, sharing: string, export_samples: bool): i32 {
   let startup_alloc = bench.alloc_count();
   let startup_fresh = bench.bump_bytes();
   let startup = clock.monotonic_nanos();

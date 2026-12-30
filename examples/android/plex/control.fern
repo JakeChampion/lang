@@ -39,14 +39,14 @@ pub struct Device {
   lock: (usize) => draw.Frame,
   post: (draw.Frame) => void,
   finish: () => void,
-  keep_screen_on: (boolean) => void,
-  immersive: (boolean) => void,
+  keep_screen_on: (bool) => void,
+  immersive: (bool) => void,
   // Turns the screen to the wide side of the video, or gives the turn back
   // to the device.
-  turn: (boolean) => void,
-  has_voice: boolean,
+  turn: (bool) => void,
+  has_voice: bool,
   voice_result: (android.Event) => Option[string],
-  voice_start: () => boolean,
+  voice_start: () => bool,
   voice_cancel: () => void,
   show_field: (string) => void,
   set_field: (string) => void,
@@ -56,27 +56,27 @@ pub struct Device {
   // storage, and a new one goes there.
   fetch_images: (plex.Request[]) => worker.Worker[plex.Reply[]],
   decode: (u8[], i32, i32) => Option[draw.Image],
-  play: (string) => boolean,
+  play: (string) => bool,
   // Puts the video on the window, and false when it cannot.
-  show_video: (usize) => boolean,
+  show_video: (usize) => bool,
   // Asks the display of the window to show it at a frame rate, or takes the
   // request away with 0.
   frame_rate: (usize, f32) => void,
   // Shows the subtitle track of the file with an index among its subtitle
   // tracks, or none with -1. The player draws the subtitles of images.
-  select_text: (i32) => boolean,
+  select_text: (i32) => bool,
   // The subtitles of images that show now, with no keys.
   image_cues: () => ui.Picture[],
   // The width and the height of the video in pixels, or (0, 0).
   video_size: () => (i32, i32),
   // Puts the GPU painter on the window, and false when the phone has none:
   // then the app draws with `lock` and `post`.
-  attach: (usize) => boolean,
+  attach: (usize) => bool,
   // Takes the painter off the window, before the window goes.
   detach: () => void,
   // Draws the nodes on the window with the GPU, over the newest frame of
   // the video when the bool is true. False when it cannot.
-  present: (usize, scene.Node[], boolean) => boolean,
+  present: (usize, scene.Node[], bool) => bool,
   hide_video: () => void,
   // Takes the video off the window for a pause. The next show_video goes on
   // from the same place.
@@ -92,12 +92,12 @@ pub struct Device {
   // The index of each sound track of the prepared player, and the track
   // that plays.
   audio_tracks: () => i32[],
-  select_track: (i32) => boolean,
+  select_track: (i32) => bool,
   // Plays at a rate in hundredths: 100 is the normal speed. A rate also
   // starts a paused player, so the app sets it only while the player plays.
   set_speed: (i32) => void,
   // True when the prepared player selected a sound track.
-  has_audio: () => boolean,
+  has_audio: () => bool,
   // Sets the brightness of the window from 0.0 to 1.0, or that of the
   // system for a negative level, and gives the brightness of the system.
   brightness: (f32) => void,
@@ -108,20 +108,20 @@ pub struct Device {
   // Tells the media controls of Android the track that plays: its title,
   // artist and album, its length, whether it plays, and where. The system
   // then keeps the app at work while its window is away.
-  now_playing: (string, string, string, i64, boolean, i64) => void,
+  now_playing: (string, string, string, i64, bool, i64) => void,
   // Ends the media controls, and lets the app stop with its window.
   media_end: () => void,
   // Asks Android for the audio focus, so another app that plays stops.
   // False when Android refuses it, as during a call. And lets it go.
-  take_focus: () => boolean,
+  take_focus: () => bool,
   drop_focus: () => void,
   // Asks for the permission to post notifications, where Android needs it
   // and the app has not got it, so the media controls can show.
   ask_notifications: () => void,
   // Lets Android show the video in a picture-in-picture window when the
   // user leaves the app, or stops that. True while the app shows in one.
-  pip: (boolean) => void,
-  in_pip: () => boolean,
+  pip: (bool) => void,
+  in_pip: () => bool,
   // Puts a video on the Watch Next row of Android TV: its key, title, kind
   // (watchnext.MOVIE or EPISODE), place, length and poster address. And
   // takes the video of a key off the row.
@@ -139,14 +139,14 @@ pub struct Device {
   download_remove: (i64) => void,
   downloads_dir: string,
   // Prepares `uri` on the second player, to follow the track that plays.
-  queue_next: (string) => boolean,
+  queue_next: (string) => bool,
   // Gives the prepared second player to the one that plays, so it starts
   // with no gap at the end of the track. False takes it away and stops it.
-  chain: (boolean) => void,
+  chain: (bool) => void,
   // The second player took over at the end of the track, and plays now.
   swap: () => void,
   // Whether the second player sent the event.
-  from_next: (android.Event) => boolean,
+  from_next: (android.Event) => bool,
   // Gives an accessibility service, such as TalkBack, the items that the
   // screen shows.
   access: (android.AccessItem[]) => void,
@@ -159,7 +159,7 @@ pub struct Device {
   // The id of the parent of a request of a media browser, the answer to
   // it, and the id of an item to play.
   browse_parent: (browse.Request) => string,
-  browse_answer: (browse.Request, browse.Item[]) => boolean,
+  browse_answer: (browse.Request, browse.Item[]) => bool,
   media_id: (browse.MediaId) => string,
   // The languages of the person, the first one the best.
   languages: string[],
@@ -170,7 +170,7 @@ pub struct Device {
 struct Ask { purpose: string, req: plex.Request }
 
 // What the server must hear about the item `key` when it answers again.
-struct Pending { key: string, seen: boolean, at: i64, total: i64 }
+struct Pending { key: string, seen: bool, at: i64, total: i64 }
 
 // The request to the API that a worker sends now.
 struct Call { purpose: string, w: worker.Worker[plex.Reply[]] }
@@ -179,13 +179,13 @@ struct Call { purpose: string, w: worker.Worker[plex.Reply[]] }
 struct Batch { keys: string[], w: worker.Worker[plex.Reply[]] }
 
 // A screen on the back stack, as the user left it.
-struct Page { screen: i32, title: string, scroll: i32, rows: i32[], items: plex.Item[], total: i32, section: plex.Section, item: plex.Item, children: plex.Item[], local: boolean }
+struct Page { screen: i32, title: string, scroll: i32, rows: i32[], items: plex.Item[], total: i32, section: plex.Section, item: plex.Item, children: plex.Item[], local: bool }
 
 // A finger on the screen. `axis` is 0 until it moves, 1 when it moves a
 // row across and 2 when it moves the screen up or down. `xs` and `ys` are
 // its recent positions, for the speed of a fling. `caught` is true when the
 // finger stopped a fling, and then it is no tap.
-struct Press { active: boolean, down_ms: i64, x0: f32, y0: f32, x: f32, y: f32, axis: i32, group: string, scroll0: i32, row0: i32, xs: motion.Sample[], ys: motion.Sample[], caught: boolean }
+struct Press { active: bool, down_ms: i64, x0: f32, y0: f32, x: f32, y: f32, axis: i32, group: string, scroll0: i32, row0: i32, xs: motion.Sample[], ys: motion.Sample[], caught: bool }
 
 // A list that moves on after the finger leaves: "list" for the screen, or
 // the group of a row of posters. The group is "" when nothing moves.
@@ -200,22 +200,22 @@ function no_fling(): Fling {
 // the app draws the video itself, so its controls can show over it until
 // `controls_until`.
 struct Play {
-  active: boolean,
+  active: bool,
   item: plex.Item,
   stream: plex.Stream,
   session: string,
-  prepared: boolean,
-  paused: boolean,
-  video: boolean,
-  overlay: boolean,
-  drawn: boolean,
+  prepared: bool,
+  paused: bool,
+  video: bool,
+  overlay: bool,
+  drawn: bool,
   controls_until: i64,
-  buffering: boolean,
+  buffering: bool,
   position: i64,
   duration: i64,
   reported_at: i64,
   updated_at: i64,
-  retried: boolean,
+  retried: bool,
   status: string,
   queue: plex.Item[],
   // The items of the album or the list that the play started from, in
@@ -238,7 +238,7 @@ struct Play {
   // draws over the video.
   choice: plex.Choice,
   cues: plex.Cue[],
-  sheet: boolean,
+  sheet: bool,
   // The subtitles of images that the player shows now, and the delay of
   // the text subtitles: a positive delay shows each line later.
   images: ui.Picture[],
@@ -246,12 +246,12 @@ struct Play {
   // The time that the card of the next item came, or 0, and whether the
   // user turned the next item off.
   up_next_at: i64,
-  next_off: boolean,
+  next_off: bool,
   // The time and the place of the last tap on the video, and whether the
   // controls showed before it. A second tap at the side soon after seeks.
   tap_at: i64,
   tap_x: i32,
-  tap_overlay: boolean,
+  tap_overlay: bool,
   // A short note over the video, such as "+10", and when it goes.
   badge: string,
   badge_until: i64,
@@ -272,15 +272,15 @@ struct Play {
   next_queue: plex.Item[],
   next_stream: plex.Stream,
   next_session: string,
-  next_ready: boolean,
+  next_ready: bool,
   next_plan: string,
   next_tried: string,
   // True when the play paused because another app or a call took the
   // audio focus, so it goes on when the focus comes back.
-  focus_paused: boolean,
+  focus_paused: bool,
   // True when the new stream waits until the server remembers the tracks
   // of a choice.
-  held: boolean,
+  held: bool,
 }
 
 pub struct App {
@@ -292,7 +292,7 @@ pub struct App {
   // The pixels that the status bar and the navigation bar cover.
   top: i32,
   bottom: i32,
-  shown: boolean,
+  shown: bool,
   client: plex.Client,
   server: plex.Server,
   base: plex.Base,
@@ -307,7 +307,7 @@ pub struct App {
   probes: Probe[],
   // True while the app races the connections of the server that it uses
   // again, and the time that it last asked for that.
-  rechecking: boolean,
+  rechecking: bool,
   recheck_at: i64,
   left: worker.Worker[plex.Reply[]][],
   pin: plex.Pin,
@@ -331,7 +331,7 @@ pub struct App {
   // The size of the text subtitles, an index of `caption_sizes()`, and
   // whether a dark panel is behind them, else a shadow.
   caption_size: i32,
-  caption_box: boolean,
+  caption_box: bool,
   // The shows whose next episodes that are not watched stay downloaded, the
   // number of them as an index of `smart_counts()`, and the time of the
   // last check.
@@ -347,15 +347,15 @@ pub struct App {
   // Whether a list plays in a random order, and its repeat: 0 none, 1 the
   // list, 2 the item. `sleep` is the index in `sleeps()` of the sleep timer,
   // and `sleep_at` the time that the music stops, or 0.
-  shuffle: boolean,
+  shuffle: bool,
   repeat: i32,
   sleep: i32,
   sleep_at: i64,
   // True while the screen keeps the shape of the video.
-  turned: boolean,
+  turned: bool,
   // True while the detail screen shows downloads: its items play from the
   // phone, and its second button removes them.
-  local: boolean,
+  local: bool,
   screen: i32,
   tab: i32,
   title: string,
@@ -374,13 +374,13 @@ pub struct App {
   // show only the items not watched, and the first letters of the titles
   // of the library that shows.
   sort: i32,
-  unwatched: boolean,
+  unwatched: bool,
   letters: plex.Letter[],
   item: plex.Item,
   children: plex.Item[],
   query: string,
-  typing: boolean,
-  listening: boolean,
+  typing: bool,
+  listening: bool,
   search_at: i64,
   error: string,
   api: Option[Call],
@@ -402,25 +402,25 @@ pub struct App {
   // "" while the app takes touches.
   focus: string,
   // True once the app asked for the permission to post notifications.
-  asked_notifications: boolean,
+  asked_notifications: bool,
   // The users of the Plex Home of the account, the user whose PIN the
   // keypad asks for, or "", and the digits typed so far.
   users: plex.HomeUser[],
   pin_for: string,
   pin_digits: string,
   nodes: scene.Node[],
-  dirty: boolean,
+  dirty: bool,
   // The painter draws on the window, and `paint` is true when the nodes
   // wait for the next vsync.
-  gpu: boolean,
-  paint: boolean,
+  gpu: bool,
+  paint: bool,
   fling: Fling,
   // The downloads of items, and the last time that the app read their
   // progress.
   downloads: Saved[],
   downloads_at: i64,
   // True from a request that reached no server to the next reply of one.
-  offline: boolean,
+  offline: bool,
 }
 
 // A download of an item: the ID that Android gave, the item as the server
@@ -607,8 +607,8 @@ enum Want {
   SwitchUser(string, string),
   Sections,
   Hubs,
-  Items(string, i32, i32, boolean),
-  Letters(string, boolean),
+  Items(string, i32, i32, bool),
+  Letters(string, bool),
   Meta(string),
   Children(string),
   Leaves(string),
@@ -616,7 +616,7 @@ enum Want {
   Subtitle(plex.Track),
   SelectTracks(string, plex.Choice),
   Search(string),
-  Scrobble(string, boolean),
+  Scrobble(string, bool),
   Timeline(string, string, i64, i64, string),
   PingTranscode(string),
   StopTranscode(string),
@@ -696,7 +696,7 @@ function ask(own s: App, purpose: string, w: Want): App {
 }
 
 // Starts the next request when no worker sends one.
-function start_call(own c: Option[Call], dev: Device, next: Ask): (Option[Call], boolean) {
+function start_call(own c: Option[Call], dev: Device, next: Ask): (Option[Call], bool) {
   match (c) {
     Some(call) => {
       return (Some(call), false);
@@ -844,10 +844,10 @@ function save_pending(s: App): void {
 }
 
 function without_pending(own s: App, key: string): App {
-  if (s.pending.filter((p: Pending): boolean => p.key == key).len() == 0) {
+  if (s.pending.filter((p: Pending): bool => p.key == key).len() == 0) {
     return s;
   }
-  let kept = s.pending.filter((p: Pending): boolean => p.key != key);
+  let kept = s.pending.filter((p: Pending): bool => p.key != key);
   let t = App { ...s, pending: kept };
   save_pending(t);
   return t;
@@ -861,11 +861,11 @@ function keep_pending(own s: App, purpose: string): App {
     return s;
   }
   let key = f[2];
-  let had = s.pending.filter((p: Pending): boolean => p.key == key);
+  let had = s.pending.filter((p: Pending): bool => p.key == key);
   let seen = f[1] == "seen" || had.len() > 0 && had[0].seen;
   let at = if (f[1] == "stop" && f.len() == 5) { num64(f[3]) } else if (had.len() > 0) { had[0].at } else { 0i64 };
   let total = if (f[1] == "stop" && f.len() == 5) { num64(f[4]) } else if (had.len() > 0) { had[0].total } else { 0i64 };
-  let kept = s.pending.filter((p: Pending): boolean => p.key != key).append(Pending { key: key, seen: seen, at: at, total: total });
+  let kept = s.pending.filter((p: Pending): bool => p.key != key).append(Pending { key: key, seen: seen, at: at, total: total });
   let t = App { ...s, pending: kept };
   save_pending(t);
   return t;
@@ -893,7 +893,7 @@ function image_request(key: string): plex.Request {
   return plex.Request { method: "GET", url: key, headers: [("Accept", "image/jpeg, image/png, image/webp")], body: "" };
 }
 
-function in_flight(b: Option[Batch], key: string): boolean {
+function in_flight(b: Option[Batch], key: string): bool {
   match (b) {
     Some(batch) => {
       return batch.keys.contains(key);
@@ -1419,7 +1419,7 @@ function poll_left(own ws: worker.Worker[plex.Reply[]][]): worker.Worker[plex.Re
 // The connection that wins: the first that answered with no better one
 // that still waits, or -1. After PROBE_MS, a probe that waits counts as
 // failed.
-pub function winner(states: i32[], expired: boolean): i32 {
+pub function winner(states: i32[], expired: bool): i32 {
   for k in 0..states.len() {
     if (states[k] == 1) {
       return k;
@@ -1600,7 +1600,7 @@ function jump_to_letter(own s: App, i: i32): App {
   return more_items(App { ...s, scroll: next, fling: no_fling(), dirty: true });
 }
 
-function has_call(c: Option[Call], purpose: string): boolean {
+function has_call(c: Option[Call], purpose: string): bool {
   match (c) {
     Some(call) => {
       return call.purpose == purpose;
@@ -1683,7 +1683,7 @@ function play_list(own s: App, items: plex.Item[], i: i32): App {
   let first = items[i];
   let rest = items.drop(i + 1);
   if (s.shuffle) {
-    rest = shuffled(s.dev, items.filter((it: plex.Item): boolean => it.key != first.key));
+    rest = shuffled(s.dev, items.filter((it: plex.Item): bool => it.key != first.key));
   }
   let t = start_play(s, first, rest);
   return App { ...t, play: Play { ...t.play, album: items } };
@@ -1938,19 +1938,19 @@ function download_percent(s: App, key: string): i32 {
 }
 
 // True while a download is not done.
-function downloading(s: App): boolean {
-  return s.downloads.filter((d: Saved): boolean => d.status != download.DONE).len() > 0;
+function downloading(s: App): bool {
+  return s.downloads.filter((d: Saved): bool => d.status != download.DONE).len() > 0;
 }
 
 // True when the play reads a downloaded file.
-function on_disk(p: Play): boolean {
+function on_disk(p: Play): bool {
   return p.stream.url.starts_with("file://");
 }
 
 // The home screen with no server and with downloads that play: it shows
 // a note in place of the error of the connection.
-function offline_home(s: App): boolean {
-  return s.offline && s.screen == ui.HOME && s.downloads.filter((d: Saved): boolean => d.status == download.DONE).len() > 0;
+function offline_home(s: App): bool {
+  return s.offline && s.screen == ui.HOME && s.downloads.filter((d: Saved): bool => d.status == download.DONE).len() > 0;
 }
 
 // The rows of the screen: on the home screen, the downloads that are done
@@ -1959,7 +1959,7 @@ function shown_hubs(s: App): plex.Hub[] {
   if (s.screen == ui.SEARCH) {
     return s.results;
   }
-  let done = s.downloads.filter((d: Saved): boolean => d.status == download.DONE).map((d: Saved): plex.Item => d.item);
+  let done = s.downloads.filter((d: Saved): bool => d.status == download.DONE).map((d: Saved): plex.Item => d.item);
   if (s.screen == ui.DOWNLOADS) {
     return saved_hubs(s, done);
   }
@@ -1991,12 +1991,12 @@ function saved_hubs(s: App, done: plex.Item[]): plex.Hub[] {
   let cards = plex.shelves(done).map((sh: plex.Shelf): plex.Item => sh.card);
   let out: plex.Hub[] = [];
   for (title, kinds) in [("SHOWS", ["show"]), ("MOVIES", ["movie"]), ("MUSIC", ["album", "track"])] {
-    let row = cards.filter((c: plex.Item): boolean => position_of(kinds, c.kind) >= 0);
+    let row = cards.filter((c: plex.Item): bool => position_of(kinds, c.kind) >= 0);
     if (row.len() > 0) {
       out = out.append(plex.Hub { title: s.texts.text(title), ident: "saved-" + title, items: row });
     }
   }
-  let rest = cards.filter((c: plex.Item): boolean => c.kind != "show" && c.kind != "movie" && c.kind != "album" && c.kind != "track");
+  let rest = cards.filter((c: plex.Item): bool => c.kind != "show" && c.kind != "movie" && c.kind != "album" && c.kind != "track");
   if (rest.len() > 0) {
     out = out.append(plex.Hub { title: s.texts.text("Downloads"), ident: "saved-other", items: rest });
   }
@@ -2007,7 +2007,7 @@ function saved_hubs(s: App, done: plex.Item[]): plex.Hub[] {
 // come from the phone. With a server, the metadata of a card that the
 // server knows gives the synopsis.
 function open_saved(own s: App, card: plex.Item): App {
-  let done = s.downloads.filter((d: Saved): boolean => d.status == download.DONE).map((d: Saved): plex.Item => d.item);
+  let done = s.downloads.filter((d: Saved): bool => d.status == download.DONE).map((d: Saved): plex.Item => d.item);
   let children: plex.Item[] = [];
   for sh in plex.shelves(done) {
     if (sh.card.key == card.key && card.kind != "movie" && card.kind != "episode") {
@@ -2099,7 +2099,7 @@ pub struct Card { key: string, title: string, kind: string, poster: string }
 // last: the rows of the home screen that the server names "recent". The
 // row of the items to go on with is Watch Next, so it is not in the channel.
 function fill_channel(own t: App): App {
-  let recent = t.hubs.filter((h: plex.Hub): boolean => h.ident.contains("recent"));
+  let recent = t.hubs.filter((h: plex.Hub): bool => h.ident.contains("recent"));
   let items: plex.Item[] = [];
   for h in recent {
     for it in h.items {
@@ -2141,7 +2141,7 @@ pub function browse_root(sections: plex.Section[], saved: plex.Item[], downloads
       out = out.append(browse.Item { id: "section:" + sec.key, title: sec.title, subtitle: "", playable: false });
     }
   }
-  if (saved.any((it: plex.Item): boolean => it.kind == "track")) {
+  if (saved.any((it: plex.Item): bool => it.kind == "track")) {
     out = out.append(browse.Item { id: "downloads", title: downloads, subtitle: "", playable: false });
   }
   return out;
@@ -2181,13 +2181,13 @@ function browse_event(own s: App, b: browse.Event): App {
 // Answers a request at once from what the app has, or asks the server and
 // answers when it replies.
 function browse_asked(own s: App, parent: string, req: browse.Request): App {
-  let saved = s.downloads.filter((d: Saved): boolean => d.status == download.DONE).map((d: Saved): plex.Item => d.item);
+  let saved = s.downloads.filter((d: Saved): bool => d.status == download.DONE).map((d: Saved): plex.Item => d.item);
   if (parent == browse.ROOT && (s.sections.len() > 0 || s.base.uri.len() == 0)) {
     let ok = s.dev.browse_answer(req, browse_root(s.sections, saved, s.texts.text("Downloads")));
     return s;
   }
   if (parent == "downloads" || s.base.uri.len() == 0) {
-    let ok = s.dev.browse_answer(req, browse_items(saved.filter((it: plex.Item): boolean => it.kind == "track")));
+    let ok = s.dev.browse_answer(req, browse_items(saved.filter((it: plex.Item): bool => it.kind == "track")));
     return s;
   }
   let (kind, key) = split_purpose(parent);
@@ -2198,8 +2198,8 @@ function browse_asked(own s: App, parent: string, req: browse.Request): App {
 
 // The reply of the server to the request of the browser for `parent`.
 function got_browse(own t: App, parent: string, r: plex.Reply): App {
-  let waiting = t.browsing.filter((b: Browsing): boolean => b.parent == parent);
-  let u = App { ...t, browsing: t.browsing.filter((b: Browsing): boolean => b.parent != parent) };
+  let waiting = t.browsing.filter((b: Browsing): bool => b.parent == parent);
+  let u = App { ...t, browsing: t.browsing.filter((b: Browsing): bool => b.parent != parent) };
   let items: browse.Item[] = [];
   if (r.ok() && parent == browse.ROOT) {
     let sections = plex.parse_sections(r.text());
@@ -2208,7 +2208,7 @@ function got_browse(own t: App, parent: string, r: plex.Reply): App {
   } else if (r.ok()) {
     let got = plex.parse_items(r.text()).items;
     items = browse_items(got);
-    if (got.any((it: plex.Item): boolean => it.kind == "track")) {
+    if (got.any((it: plex.Item): bool => it.kind == "track")) {
       u = App { ...u, browsed: got };
     }
   }
@@ -2280,7 +2280,7 @@ function got_smart(own t: App, show: string, r: plex.Reply): App {
     return t;
   }
   let episodes = plex.parse_items(r.text()).items;
-  let wanted = episodes.filter((it: plex.Item): boolean => it.views == 0).take(smart_counts()[t.smart_count]);
+  let wanted = episodes.filter((it: plex.Item): bool => it.views == 0).take(smart_counts()[t.smart_count]);
   let u = download_all(t, wanted);
   for it in episodes {
     let at = saved_at(u, it.key);
@@ -2296,7 +2296,7 @@ function got_smart(own t: App, show: string, r: plex.Reply): App {
 // Turns the smart downloads of the show `show` on or off.
 function toggle_smart(own s: App, show: string): App {
   if (s.smart.contains(show)) {
-    let off = App { ...s, smart: s.smart.filter((k: string): boolean => k != show), dirty: true };
+    let off = App { ...s, smart: s.smart.filter((k: string): bool => k != show), dirty: true };
     save(off);
     return off;
   }
@@ -2316,7 +2316,7 @@ function drop_download(own s: App, at: i32): App {
       s.dev.remove(download_subtitle_path(s.dir, it.key, track.id));
     }
   }
-  let kept = s.downloads.filter((d: Saved): boolean => d.id != id);
+  let kept = s.downloads.filter((d: Saved): bool => d.id != id);
   let t = App { ...s, downloads: kept, dirty: true };
   save_downloads(t);
   return t;
@@ -2468,7 +2468,7 @@ function tracks_for(s: App, it: plex.Item): plex.Choice {
   return plex.preferred(it, language(s), subtitle_mode(s));
 }
 
-function same_choice(a: plex.Choice, b: plex.Choice): boolean {
+function same_choice(a: plex.Choice, b: plex.Choice): bool {
   return a.audio == b.audio && a.subtitle == b.subtitle;
 }
 
@@ -2517,7 +2517,7 @@ const STALL_WINDOW_MS: i64 = 60000i64;
 
 // With Auto, two stalls of the stream in a minute take the next lower
 // quality. The stream then starts again as a transcode where it is.
-function stalled(own s: App, on: boolean): App {
+function stalled(own s: App, on: bool): App {
   let p = s.play;
   if (!on || s.quality != plex.auto_quality() || !p.prepared || p.level + 1 >= plex.auto_quality() || on_disk(p)) {
     return s;
@@ -2626,7 +2626,7 @@ function part_of(it: plex.Item): string {
 
 // True when a transcode of `it` with `choice` waits for the server to take
 // the choice: a transcode plays the tracks that the server remembers.
-function needs_retrack(it: plex.Item, stream: plex.Stream, choice: plex.Choice): boolean {
+function needs_retrack(it: plex.Item, stream: plex.Stream, choice: plex.Choice): bool {
   return stream.transcode && part_of(it).len() > 0 && !same_choice(choice, plex.remembered(it));
 }
 
@@ -2675,7 +2675,7 @@ function art_of(it: plex.Item): string {
   return plex.poster(it);
 }
 
-function audio(p: Play): boolean {
+function audio(p: Play): bool {
   return p.item.kind == "track";
 }
 
@@ -2841,7 +2841,7 @@ function sound_now(own s: App, next: Play): App {
 }
 
 // True when the first version of the item has a sound track.
-function has_sound(it: plex.Item): boolean {
+function has_sound(it: plex.Item): bool {
   return it.media.len() > 0 && it.media[0].audio.len() > 0;
 }
 
@@ -3019,7 +3019,7 @@ function media_command(own s: App, c: session.Command): App {
 }
 
 // Ends the playback and goes back. A watched item is marked so.
-function stop_play(own s: App, completed: boolean): App {
+function stop_play(own s: App, completed: bool): App {
   if (s.play.next.key.len() > 0) {
     s = drop_next(s);
   }
@@ -3113,7 +3113,7 @@ function completed(own s: App): App {
   return t;
 }
 
-function sleeps_at_end(s: App): boolean {
+function sleeps_at_end(s: App): bool {
   return s.sleep_at == 0i64 && sleeps()[s.sleep] < 0;
 }
 
@@ -3179,7 +3179,7 @@ function line_up(own s: App): App {
 
 // True when the second player can prepare `it` to follow `p`: a track
 // follows a track, and a video follows a video.
-function follows(p: Play, it: plex.Item): boolean {
+function follows(p: Play, it: plex.Item): bool {
   if (audio(p)) {
     return it.kind == "track";
   }
@@ -3537,7 +3537,7 @@ const SCRUB_SEEK_MS: i64 = 200i64;
 // The finger on the seek bar at `x`: the time under it shows with its
 // thumbnail, and the player seeks there at most every SCRUB_SEEK_MS. When
 // the finger leaves, the player seeks there at once.
-function scrub(own s: App, x: i32, done: boolean): App {
+function scrub(own s: App, x: i32, done: bool): App {
   let p = s.play;
   let Some(n) = seek_bar_of(s.nodes) else {
     return s;
@@ -3873,7 +3873,7 @@ function touch(own s: App, action: i32, x: f32, y: f32): App {
 // the finger moved more up or down than across. Each change shows its level.
 // A drag from the top or the bottom edge belongs to Android, which opens
 // its notifications or its navigation with it.
-function player_drag(own s: App, vertical: boolean): App {
+function player_drag(own s: App, vertical: bool): App {
   let p = s.play;
   let pr = s.press;
   if (p.gesture == 0) {
@@ -4296,7 +4296,7 @@ function remote_key(own s: App, code: i32): App {
 
 // Whether node `n` can take the focus: it acts, and it is not a veil over
 // most of the screen. The seek bar takes the left and right keys instead.
-function focusable(n: scene.Node, w: i32, h: i32): boolean {
+function focusable(n: scene.Node, w: i32, h: i32): bool {
   return n.acts() && n.w * n.h * 2 < w * h && n.tap.name != "seek";
 }
 
@@ -4505,7 +4505,7 @@ pub function view(s: App): ui.View {
     texts: s.texts,
     top: s.top, bottom: s.bottom,
     screen: s.screen, tab: s.tab, title: s.title, scroll: s.scroll, rows: s.rows, hubs: hubs,
-    sections: s.sections, items: s.items, total: s.total, sort: s.sort, unwatched: s.unwatched, letters: s.letters, menu: s.menu, menu_download: download_percent(s, s.menu.key), menu_smart: s.smart.contains(s.menu.key), saved: waiting_rows(s), saved_done: s.downloads.filter((d: Saved): boolean => d.status == download.DONE).len(), saved_total: s.downloads.len(), now_playing: if (s.play.active && s.screen != ui.PLAYER) { p.item.title + " · " + p.item.grandparent } else { "" }, users: s.users, pin_for: s.pin_for, pin_digits: s.pin_digits, item: s.item, children: s.children,
+    sections: s.sections, items: s.items, total: s.total, sort: s.sort, unwatched: s.unwatched, letters: s.letters, menu: s.menu, menu_download: download_percent(s, s.menu.key), menu_smart: s.smart.contains(s.menu.key), saved: waiting_rows(s), saved_done: s.downloads.filter((d: Saved): bool => d.status == download.DONE).len(), saved_total: s.downloads.len(), now_playing: if (s.play.active && s.screen != ui.PLAYER) { p.item.title + " · " + p.item.grandparent } else { "" }, users: s.users, pin_for: s.pin_for, pin_digits: s.pin_digits, item: s.item, children: s.children,
     pin_code: s.pin.code, error: if (offline_home(s)) { "" } else { s.texts.text(s.error) }, offline: offline_home(s), servers: s.servers, server_states: s.states,
     has_voice: s.dev.has_voice, listening: s.listening, query: s.query, typing: s.typing, account: s.account, server_name: s.server.name,
     quality: plex.qualities()[s.quality].name, language: language_text(s), subtitles: subtitles_text(s), caption_size: s.texts.text(["Small", "Medium", "Large"][s.caption_size]), caption_back: s.texts.text(if (s.caption_box) { "Panel" } else { "Shadow" }), smart: s.texts.format("{0} episodes", [smart_counts()[s.smart_count].to_string()]), player: pv, base: s.base,
@@ -4549,11 +4549,11 @@ function player_subtitle(it: plex.Item): string {
   return "";
 }
 
-function busy(s: App): boolean {
+function busy(s: App): bool {
   return s.asks.len() > 0 || is_some_call(s.api);
 }
 
-function is_some_call(c: Option[Call]): boolean {
+function is_some_call(c: Option[Call]): bool {
   match (c) {
     Some(_) => {
       return true;
@@ -4564,7 +4564,7 @@ function is_some_call(c: Option[Call]): boolean {
   }
 }
 
-function is_some_batch(b: Option[Batch]): boolean {
+function is_some_batch(b: Option[Batch]): bool {
   match (b) {
     Some(_) => {
       return true;

@@ -16,14 +16,14 @@ import "../ssacredittext" as retained;
 import "../passing";
 import "std/string";
 
-function require(ok: boolean, group: string): void {
+function require(ok: bool, group: string): void {
   if (!ok) {
     print("selected constructor boundary controls failed: " + group);
     exit(180);
   }
 }
 
-function check(output: ssaprepare.Output, ok: boolean, group: string): boundary.Boundary {
+function check(output: ssaprepare.Output, ok: bool, group: string): boundary.Boundary {
   let b = boundary.resolve(output, "parent");
   require(b.error == "" == ok, group + ": " + b.error);
   if (!ok) {

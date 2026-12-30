@@ -49,7 +49,7 @@ func TestSelfHostConstGrammarX86_64(t *testing.T) {
 		{"unary-ok", "const A: i32 = 0 - 5;\nfunction main(): i32 { return A; }\n"},
 		{"string-ok", "const S: string = \"ab\";\nfunction main(): i32 { return S.len(); }\n"},
 		{"bitwise-ok", "const A: i32 = (6 >> 1) & 3;\nfunction main(): i32 { return A; }\n"},
-		{"logical-ok", "const A: boolean = true && false;\nfunction main(): i32 { if (A) { return 1; } return 0; }\n"},
+		{"logical-ok", "const A: bool = true && false;\nfunction main(): i32 { if (A) { return 1; } return 0; }\n"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			src := filepath.Join(dir, c.name+".fern")

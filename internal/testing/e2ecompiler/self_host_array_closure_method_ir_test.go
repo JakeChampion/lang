@@ -15,24 +15,24 @@ var arrayClosureMethodIRCases = []struct {
 	{"reduce", `import "std/array";
 function main(): i32 { let xs: i32[] = [1, 2, 3, 4]; match (xs.reduce((a: i32, b: i32): i32 => { return a + b; })) { Some(v) => { return v; }, None => { return 0; } } }`},
 	{"filter", `import "std/array";
-function main(): i32 { let xs: i32[] = [1, 2, 3, 4, 5, 6]; let e: i32[] = xs.filter((n: i32): boolean => { return n % 2 == 0; }); return e.len() * 100 + e[0] * 10 + e[2]; }`},
+function main(): i32 { let xs: i32[] = [1, 2, 3, 4, 5, 6]; let e: i32[] = xs.filter((n: i32): bool => { return n % 2 == 0; }); return e.len() * 100 + e[0] * 10 + e[2]; }`},
 	{"find", `import "std/array";
-function main(): i32 { let xs: i32[] = [5, 8, 3, 9]; match (xs.find((n: i32): boolean => { return n > 7; })) { Some(v) => { return v; }, None => { return 0; } } }`},
+function main(): i32 { let xs: i32[] = [5, 8, 3, 9]; match (xs.find((n: i32): bool => { return n > 7; })) { Some(v) => { return v; }, None => { return 0; } } }`},
 	{"find_last", `import "std/array";
-function main(): i32 { let xs: i32[] = [5, 8, 3, 9, 2]; match (xs.find_last((n: i32): boolean => { return n > 4; })) { Some(v) => { return v; }, None => { return 0; } } }`},
+function main(): i32 { let xs: i32[] = [5, 8, 3, 9, 2]; match (xs.find_last((n: i32): bool => { return n > 4; })) { Some(v) => { return v; }, None => { return 0; } } }`},
 	{"rposition", `import "std/array";
-function main(): i32 { let xs: i32[] = [1, 2, 3, 2, 1]; match (xs.rposition((n: i32): boolean => { return n == 2; })) { Some(i) => { return i; }, None => { return 9; } } }`},
+function main(): i32 { let xs: i32[] = [1, 2, 3, 2, 1]; match (xs.rposition((n: i32): bool => { return n == 2; })) { Some(i) => { return i; }, None => { return 9; } } }`},
 	// A function named all with no receiver, and a method named all with a
 	// function parameter. A call of the function has a call of the array
 	// method in its argument.
 	{"all", `import "std/array";
 struct Box { xs: i32[] }
-function (b: Box) all(pred: (i32) => boolean): boolean { return b.xs.all(pred); }
-function all(outcomes: boolean[]): i32 { return outcomes.len(); }
+function (b: Box) all(pred: (i32) => bool): bool { return b.xs.all(pred); }
+function all(outcomes: bool[]): i32 { return outcomes.len(); }
 function main(): i32 {
     let b = Box { xs: [1, 2] };
-    let small = b.all((x: i32): boolean => x < 3);
-    return all([small, ["p", "q"].all((p: string): boolean => p.len() == 1)]) + 40;
+    let small = b.all((x: i32): bool => x < 3);
+    return all([small, ["p", "q"].all((p: string): bool => p.len() == 1)]) + 40;
 }`},
 }
 

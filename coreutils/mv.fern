@@ -103,7 +103,7 @@ function update_values(): i32[] {
   return [update_all(), update_none(), update_none_fail(), update_older()];
 }
 
-function update_skips(u: i32): boolean {
+function update_skips(u: i32): bool {
   return u == update_none() || u == update_none_fail();
 }
 
@@ -143,9 +143,9 @@ function help_text(): string {
   return out;
 }
 
-struct Cfg { ask: i32, update: i32, strip: boolean, verbose: boolean, debug: boolean, exchange: boolean, backups: boolean, control: i32, suffix: string, no_copy: boolean }
+struct Cfg { ask: i32, update: i32, strip: bool, verbose: bool, debug: bool, exchange: bool, backups: bool, control: i32, suffix: string, no_copy: bool }
 
-struct StatInfo { ok: boolean, is_dir: boolean, dev: i64, ino: i64, mtime: i64, mtime_nsec: i64, errnum: i32, err: string }
+struct StatInfo { ok: bool, is_dir: bool, dev: i64, ino: i64, mtime: i64, mtime_nsec: i64, errnum: i32, err: string }
 
 function no_stat(e: IoError): StatInfo {
   return StatInfo { ok: false, is_dir: false, dev: 0, ino: 0, mtime: 0, mtime_nsec: 0, errnum: errno.of(e), err: gnu.io_error_text(e) };
@@ -180,7 +180,7 @@ function dest_path(dest: string): string {
   return dest;
 }
 
-function dest_present(dest: string): boolean {
+function dest_present(dest: string): bool {
   let st = lstat_info(dest);
   if (st.ok) {
     return true;
@@ -206,7 +206,7 @@ function resolved(p: string): string {
   }
 }
 
-function same_file(cfg: Cfg, src: string, dest: string, s: StatInfo, d: StatInfo): boolean {
+function same_file(cfg: Cfg, src: string, dest: string, s: StatInfo, d: StatInfo): bool {
   if (copy.same_entry(src, dest)) {
     return true;
   }
@@ -219,7 +219,7 @@ function same_file(cfg: Cfg, src: string, dest: string, s: StatInfo, d: StatInfo
   return copy.same_entry(resolved(src), dest);
 }
 
-struct MoveOut { status: i32, out: io_buffered.BufWriter, moved: boolean }
+struct MoveOut { status: i32, out: io_buffered.BufWriter, moved: bool }
 
 function move_failure(src: string, dest: string, n: i32, text: string): string {
   if (n == errno.EINVAL) {
@@ -233,7 +233,7 @@ function move_failure(src: string, dest: string, n: i32, text: string): string {
 
 struct Move { raw_src: string, raw_dest: string, src: string, dest: string }
 
-function do_move(cfg: Cfg, m0: Move, allow_into: boolean, created: copy.Entries, o: io_buffered.BufWriter): MoveOut {
+function do_move(cfg: Cfg, m0: Move, allow_into: bool, created: copy.Entries, o: io_buffered.BufWriter): MoveOut {
   let w = o;
   let m = m0;
   let present = dest_present(m.raw_dest);
@@ -305,7 +305,7 @@ function do_move(cfg: Cfg, m0: Move, allow_into: boolean, created: copy.Entries,
   return replace_dest(cfg, m, s, d, created, skipped2.out);
 }
 
-function lacks_noreplace(n: i32): boolean {
+function lacks_noreplace(n: i32): bool {
   return n == errno.EINVAL || n == errno.ENOTSUP || n == errno.ENOSYS;
 }
 
@@ -444,7 +444,7 @@ function drop_source(cfg: Cfg, path: string, o: io_buffered.BufWriter): MoveOut 
   }
 }
 
-function removed_line(cfg: Cfg, path: string, is_dir: boolean, o: io_buffered.BufWriter): MoveOut {
+function removed_line(cfg: Cfg, path: string, is_dir: bool, o: io_buffered.BufWriter): MoveOut {
   let w = o;
   if (cfg.verbose) {
     let what = "removed ";
@@ -527,7 +527,7 @@ function refuse_existing(cfg: Cfg, dest: string, o: io_buffered.BufWriter): Move
   return MoveOut { status: 0 - 1, out: o, moved: false };
 }
 
-function newer(s: StatInfo, d: StatInfo): boolean {
+function newer(s: StatInfo, d: StatInfo): bool {
   if (s.mtime != d.mtime) {
     return s.mtime > d.mtime;
   }
@@ -566,7 +566,7 @@ function option_table(): gnu.Opt[] {
   return opts;
 }
 
-struct Scan { cfg: Cfg, backup_given: boolean, control_given: boolean, control_text: string, suffix_given: boolean, target_dir: string, have_target_dir: boolean, no_target_dir: boolean }
+struct Scan { cfg: Cfg, backup_given: bool, control_given: bool, control_text: string, suffix_given: bool, target_dir: string, have_target_dir: bool, no_target_dir: bool }
 
 function scan_options(argv: string[]): (Scan, string[]) {
   let cfg = Cfg { ask: ask_yes(), update: update_all(), strip: false, verbose: false, debug: false, exchange: false, backups: false, control: gnu.backup_existing(), suffix: "~", no_copy: false };

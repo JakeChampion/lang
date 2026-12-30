@@ -6,13 +6,13 @@ func TestAndroidMediaBindings(t *testing.T) {
 	const src = `import "std/android/media";
 import "std/jni";
 pub function locate(e: usize): usize { return media.audio_uri(jni.Env { ptr: e }, 100 as usize, "/music/test").ref; }
-pub function write_file(e: usize): boolean { return media.write(jni.Env { ptr: e }, 100 as usize, "/music/test", [1 as u8, 2 as u8]); }
-pub function ask(ctx: usize): boolean { return media.ask_write(ctx, "/music/test"); }
-pub function keep(e: usize, kind: i32): boolean {
+pub function write_file(e: usize): bool { return media.write(jni.Env { ptr: e }, 100 as usize, "/music/test", [1 as u8, 2 as u8]); }
+pub function ask(ctx: usize): bool { return media.ask_write(ctx, "/music/test"); }
+pub function keep(e: usize, kind: i32): bool {
   let dirs = ["Download/Rides/", "Pictures/Rides/", "Movies/Rides/", "Podcasts/Rides/", "Documents/Rides/"];
   return media.save(jni.Env { ptr: e }, 100 as usize, "ride.csv", "text/csv", dirs[kind], [1 as u8, 2 as u8]);
 }
-pub function give(ctx: usize): boolean { return media.share(ctx, "ride.csv", "text/csv", "Download/Rides/", [1 as u8, 2 as u8]); }
+pub function give(ctx: usize): bool { return media.share(ctx, "ride.csv", "text/csv", "Download/Rides/", [1 as u8, 2 as u8]); }
 `
 	const check = `#include <assert.h>
 #include <dlfcn.h>

@@ -73,7 +73,7 @@ function help_text(): string {
   return out;
 }
 
-struct Mode { long_format: boolean, home: boolean, project: boolean, plan: boolean, heading: boolean, name: boolean, where: boolean, idle: boolean, lookup: boolean, times: login_time.Format }
+struct Mode { long_format: bool, home: bool, project: bool, plan: bool, heading: bool, name: bool, where: bool, idle: bool, lookup: bool, times: login_time.Format }
 
 function mode_new(): Mode {
   return Mode { long_format: false, home: true, project: true, plan: true, heading: true, name: true, where: true, idle: true, lookup: false, times: login_time.Format { iso: false } };
@@ -239,7 +239,7 @@ function entry_row(m: Mode, z: tz.Zone, now: i64, e: utmp.Entry): string {
   return out + "\n";
 }
 
-function wanted(names: string[], user: string): boolean {
+function wanted(names: string[], user: string): bool {
   if (names.len() == 0) {
     return true;
   }

@@ -13,7 +13,7 @@ The frame buffer cannot exceed four MiB.
 import "std/audio/flac/checksum";
 import "std/audio/pcm";
 
-pub opaque struct BitWriter { data: u8[], at: i32, bit: i32, bad: boolean }
+pub opaque struct BitWriter { data: u8[], at: i32, bit: i32, bad: bool }
 
 pub function create(bytes: i32, header: [u8]): Result[BitWriter, pcm.AudioError] {
   if (bytes > 4194304) {

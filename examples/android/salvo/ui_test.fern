@@ -48,7 +48,7 @@ function at(x: i32, y: i32): i32[] {
   return [l.x0 + x * l.scale + l.scale / 2, l.y0 + y * l.scale + l.scale / 2];
 }
 
-function foe(kind: i32, x: f64, y: f64, up: boolean): salvo.Foe {
+function foe(kind: i32, x: f64, y: f64, up: bool): salvo.Foe {
   return salvo.Foe { kind: kind, x: x, y: y, y0: y, w: 480.0, hp: 3, age: 6.0, fire: 1.0, shots: 0, up: up, lit: 0.0 };
 }
 

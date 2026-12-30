@@ -61,7 +61,7 @@ func TestSelfHostResultAreaUnreadParts(t *testing.T) {
 	}
 }
 
-const resultAreaUnreadMain = `struct Mix { a: i32, b: boolean, c: u8, d: f64, e: i64, s: string, f: u16, g: i32 }
+const resultAreaUnreadMain = `struct Mix { a: i32, b: bool, c: u8, d: f64, e: i64, s: string, f: u16, g: i32 }
 
 @noinline function mix(i: i32, s: string): Mix {
   return Mix { a: i, b: i > 2, c: 7 as u8, d: 1.5, e: 9i64, s: s + "!", f: 3 as u16, g: i + 4 };

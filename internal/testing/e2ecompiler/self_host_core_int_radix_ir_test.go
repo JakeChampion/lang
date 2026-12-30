@@ -15,7 +15,7 @@ function radix_char(d: i32): i32 {
 function int_to_string_radix(n: i32, base: i32): string {
     if (base < 2 || base > 36) { return ""; }
     if (n == 0) { return "0"; }
-    let neg: boolean = (n < 0);
+    let neg: bool = (n < 0);
     let mag: i64 = n as i64;
     if (neg) { mag = 0 - mag; }
     let digits: u8[] = __alloc_u8(33);
@@ -40,7 +40,7 @@ function parse_int_radix(s: string, base: i32): Option[i32] {
     if (base < 2 || base > 36) { return None; }
     let n: i32 = s.len();
     if (n == 0) { return None; }
-    let neg: boolean = false;
+    let neg: bool = false;
     let i: i32 = 0;
     if (s[0] == 45) { neg = true; i = 1; }
     else if (s[0] == 43) { i = 1; }

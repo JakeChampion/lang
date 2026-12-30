@@ -29,7 +29,7 @@ function main(): i32 {
 	{"second_of_two_params", `enum Pair[A, B] { Both(A, B), Neither }
 function second[X, Y](x: X, y: Y): Y { return y; }
 function main(): i32 {
-    let p: Pair[string, boolean] = Both("abcd", true);
+    let p: Pair[string, bool] = Both("abcd", true);
     let q = second(7, p);
     match (q) {
         Both(s, b) => { if (b) { return s.len(); } return 8; },

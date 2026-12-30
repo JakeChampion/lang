@@ -735,7 +735,7 @@ impl[T: cmp.Display] cmp.Display for Box[T] {
 }
 
 impl[T: cmp.Eq] cmp.Eq for Box[T] {
-    function (self: Self) eq(other: Self): boolean {
+    function (self: Self) eq(other: Self): bool {
         return self.v.eq(other.v);
     }
 }
@@ -991,12 +991,12 @@ func TestWASMTraitDefaultMethod(t *testing.T) {
 
 const traitSupertraitSrc = `import "std/i32";
 
-trait Eq { function (self: Self) eq(other: Self): boolean; }
-trait Ord: Eq { function (self: Self) lt(other: Self): boolean; }
+trait Eq { function (self: Self) eq(other: Self): bool; }
+trait Ord: Eq { function (self: Self) lt(other: Self): bool; }
 
 struct P { x: i32 }
-impl Eq for P { function (self: Self) eq(other: Self): boolean { return self.x == other.x; } }
-impl Ord for P { function (self: Self) lt(other: Self): boolean { return self.x < other.x; } }
+impl Eq for P { function (self: Self) eq(other: Self): bool { return self.x == other.x; } }
+impl Ord for P { function (self: Self) lt(other: Self): bool { return self.x < other.x; } }
 
 function rank[T: Ord](a: T, b: T): string {
     if (a.eq(b)) { return "eq"; }   // Eq method via the Ord supertrait bound
@@ -1060,12 +1060,12 @@ func TestWASMTraitSupertrait(t *testing.T) {
 
 const traitSupertraitDirectSrc = `import "std/i32";
 
-trait Eq { function (self: Self) eq(other: Self): boolean; }
-trait Ord: Eq { function (self: Self) lt(other: Self): boolean; }
+trait Eq { function (self: Self) eq(other: Self): bool; }
+trait Ord: Eq { function (self: Self) lt(other: Self): bool; }
 
 struct P { x: i32 }
-impl Eq for P { function (self: Self) eq(other: Self): boolean { return self.x == other.x; } }
-impl Ord for P { function (self: Self) lt(other: Self): boolean { return self.x < other.x; } }
+impl Eq for P { function (self: Self) eq(other: Self): bool { return self.x == other.x; } }
+impl Ord for P { function (self: Self) lt(other: Self): bool { return self.x < other.x; } }
 
 function main(): i32 {
     let p: P = P { x: 3 };

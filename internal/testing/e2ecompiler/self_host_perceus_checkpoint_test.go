@@ -54,11 +54,11 @@ func TestSelfHostPerceusCheckpoint(t *testing.T) {
 	}
 	var src strings.Builder
 	src.WriteString(`import "./rbtree_ck";
-function walk(t: rbtree_ck.Tree, keys: i64[], values: boolean[], at: i32, parent_red: boolean): (i32, i32) {
+function walk(t: rbtree_ck.Tree, keys: i64[], values: bool[], at: i32, parent_red: bool): (i32, i32) {
   match (t) {
     rbtree_ck.Leaf => { return (at, 1); },
     rbtree_ck.Node(color, left, key, value, right) => {
-      let red: boolean = false;
+      let red: bool = false;
       match (color) { rbtree_ck.Red => { red = true; }, rbtree_ck.Black => {} }
       if (parent_red && red) { return (-1, -1); }
       let (pos, height) = walk(left, keys, values, at, red);
@@ -71,16 +71,16 @@ function walk(t: rbtree_ck.Tree, keys: i64[], values: boolean[], at: i32, parent
     }
   }
 }
-function check(t: rbtree_ck.Tree, keys: i64[], values: boolean[]): boolean {
+function check(t: rbtree_ck.Tree, keys: i64[], values: bool[]): bool {
   let (end, height) = walk(t, keys, values, 0, false);
   if (end != keys.len() || height < 1) { return false; }
   let count: i64 = 0i64;
   for v in values { if (v) { count = count + 1i64; } }
   return rbtree_ck.count_true(t) == count;
 }
-function check_all(trees: rbtree_ck.Trees, keys: i64[][], values: boolean[][]): boolean {
+function check_all(trees: rbtree_ck.Trees, keys: i64[][], values: bool[][]): bool {
   let i: i32 = 0;
-  let done: boolean = false;
+  let done: bool = false;
   while (!done) {
     match (trees) {
       rbtree_ck.NoTrees => { done = true; },
@@ -93,7 +93,7 @@ function check_all(trees: rbtree_ck.Trees, keys: i64[][], values: boolean[][]): 
   }
   return i == keys.len();
 }
-function run(n: i64, frequency: i64, keys: i64[][], values: boolean[][], changed_keys: i64[], changed_values: boolean[]): boolean {
+function run(n: i64, frequency: i64, keys: i64[][], values: bool[][], changed_keys: i64[], changed_values: bool[]): bool {
   let trees: rbtree_ck.Trees = rbtree_ck.make_tree(frequency, n);
   if (!check_all(trees, keys, values)) { return false; }
   match (trees) {

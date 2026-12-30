@@ -89,7 +89,7 @@ function hex_value(s: string, p: i32): i32 {
   return out;
 }
 
-function printable(cp: i32): boolean {
+function printable(cp: i32): bool {
   if (cp < 128) {
     return cp >= 32 && cp < 127;
   }

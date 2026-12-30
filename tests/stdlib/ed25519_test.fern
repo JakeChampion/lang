@@ -15,7 +15,7 @@ function refused(r: Result[ed25519.PublicKey, ed25519.Ed25519Error]): string {
   return "";
 }
 
-function verifies(public: [u8], msg: [u8], sig: [u8]): boolean {
+function verifies(public: [u8], msg: [u8], sig: [u8]): bool {
   match (ed25519.public_key(public)) {
     Ok(k) => {
       return k.verify(msg, sig);

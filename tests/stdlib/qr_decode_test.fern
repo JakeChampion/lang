@@ -191,8 +191,8 @@ const OVER_THE_LIMIT: string[] = [
   "111111101100001111111100000101010101000001101110101011101011101101110100010001011101101110100011001011101100000101110101000001111111101010101111111000000001111100000000001110101010111100111010010010100111000101000111100110110101010110101001011111000001000100100001000100110000000001111011100001111111100011000011110100000100100001111010101110101010001011110101110101001101000100101110101100010111000100000100110010010100111111100001010111110",
 ];
 
-function modules_of(rows: string[]): boolean[] {
-  let out: boolean[] = [];
+function modules_of(rows: string[]): bool[] {
+  let out: bool[] = [];
   for row in rows {
     for b in row.as_bytes() {
       out = out.append(b == 49 as u8);
@@ -451,7 +451,7 @@ function test_fnc1_and_append(): test.TestOutcome {
 }
 
 // The modules of `c` with the color of each module of `at` changed.
-function flipped(c: qr.Code, at: [(i32, i32)]): boolean[] {
+function flipped(c: qr.Code, at: [(i32, i32)]): bool[] {
   let out = c.modules.clone();
   for (x, y) in at {
     out = out.with(y * c.size + x, !out[y * c.size + x]);
@@ -547,7 +547,7 @@ function test_format(): test.TestOutcome {
 
 // The modules of a symbol with their rows and their columns exchanged,
 // which is the symbol in a mirror.
-function mirror(size: i32, m: [boolean]): boolean[] {
+function mirror(size: i32, m: [bool]): bool[] {
   let out = __alloc_bool(size * size);
   for y in 0..size {
     for x in 0..size {

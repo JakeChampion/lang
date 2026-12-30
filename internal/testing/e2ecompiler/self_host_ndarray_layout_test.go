@@ -61,7 +61,7 @@ function exported_scale(a: ndarray.NdArray[f64]): ndarray.NdArray[f64] {
 }
 @noinline function apply(f: (ndarray.NdArray[f64]) => ndarray.NdArray[f64], a: ndarray.NdArray[f64]): ndarray.NdArray[f64] { return f(a); }
 
-function check(a: ndarray.NdArray[f64], xs: f64[], transposed: boolean): boolean {
+function check(a: ndarray.NdArray[f64], xs: f64[], transposed: bool): bool {
   let i: i32 = 0;
   while (i < xs.len()) {
     let row: i32 = i / 3;

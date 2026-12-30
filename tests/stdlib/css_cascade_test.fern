@@ -33,7 +33,7 @@ function device(): css.Media {
 }
 
 // The queries of `queries` whose result for `m` is not `want`.
-function wrong(queries: string[], m: css.Media, want: boolean): string {
+function wrong(queries: string[], m: css.Media, want: bool): string {
   let out = "";
   for q in queries {
     if (css.media_matches(q, m) != want) {
@@ -104,12 +104,12 @@ function test_media_conditions(): test.TestOutcome {
 
 // A program that supports `display` with two values, and a custom
 // property.
-function can(name: string, value: string): boolean {
+function can(name: string, value: string): bool {
   return name == "display" && (value == "flex" || value == "block") || name == "--x";
 }
 
 // The conditions of `conditions` whose result is not `want`.
-function unsupported(conditions: string[], want: boolean): string {
+function unsupported(conditions: string[], want: bool): string {
   let out = "";
   for c in conditions {
     if (css.supports(c, can) != want) {
@@ -337,7 +337,7 @@ function placed(list: Match[], m: Match): Match[] {
 
 // The declarations of the matches `list[from:to]` that have `!important`,
 // or those that do not have it.
-function chosen(sheets: css.Stylesheet[], list: Match[], from: i32, to: i32, important: boolean): string {
+function chosen(sheets: css.Stylesheet[], list: Match[], from: i32, to: i32, important: bool): string {
   let out = "";
   for k in from..to {
     for decl in sheets[list[k].sheet].declarations(list[k].rule) {

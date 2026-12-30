@@ -2,6 +2,7 @@ import "core/map";
 import "./ast";
 import "./parser";
 import "./typeref";
+import "./typeinfo";
 import "./returninfer";
 import "./rtmodule";
 import "./util";
@@ -120,23 +121,23 @@ pub function fn_table_base(): i32 {
   return 0;
 }
 
-pub function need(needs: string[], name: string): boolean {
+pub function need(needs: string[], name: string): bool {
   return util.index_of_str(needs, name) >= 0;
 }
 
-function need_tcp_send(needs: string[]): boolean {
+function need_tcp_send(needs: string[]): bool {
   return need_any(needs, ["tcp_send_bytes", "tcp_send_buf"]);
 }
 
-function need_udp_socket(needs: string[]): boolean {
+function need_udp_socket(needs: string[]): bool {
   return need_any(needs, ["udp_bind", "udp_connect"]);
 }
 
-function need_udp_send(needs: string[]): boolean {
+function need_udp_send(needs: string[]): bool {
   return need_any(needs, ["udp_sendto", "udp_sendto_bytes"]);
 }
 
-function need_any(needs: string[], names: string[]): boolean {
+function need_any(needs: string[], names: string[]): bool {
   for i in 0..names.len() {
     if (need(needs, names[i])) {
       return true;
@@ -145,7 +146,7 @@ function need_any(needs: string[], names: string[]): boolean {
   return false;
 }
 
-function need_open_file(needs: string[]): boolean {
+function need_open_file(needs: string[]): bool {
   return need(needs, "open_file") || need(needs, "open_with");
 }
 
@@ -415,8 +416,8 @@ pub function needs_of(cache: irtables.LowerResult[]): string[] {
 }
 
 // Record the operation kinds and direct runtime calls used by the lowered bodies.
-function runtime_ops(cache: irtables.LowerResult[]): (i32[], Map[string, boolean]) {
-  let calls: Map[string, boolean] = map_new(32);
+function runtime_ops(cache: irtables.LowerResult[]): (i32[], Map[string, bool]) {
+  let calls: Map[string, bool] = map_new(32);
   let seen: i32[] = [];
   for r in cache {
     for o in r.ops {
@@ -435,7 +436,7 @@ function runtime_ops(cache: irtables.LowerResult[]): (i32[], Map[string, boolean
   return (seen, calls);
 }
 
-function has_kind(seen: i32[], kind: string): boolean {
+function has_kind(seen: i32[], kind: string): bool {
   let k = ir.kind_id(kind);
   return k < seen.len() && seen[k] != 0;
 }
@@ -467,19 +468,19 @@ pub function tid_get(name: string): string {
 }
 
 // Under -sanitize a raw load first checks the address on the stack.
-function san_rd(san: boolean): string {
+function san_rd(san: bool): string {
   return if (san) { "    call $__fern_san_rd\n" } else { "" };
 }
 
 // Under -sanitize a raw store first checks the address on the stack.
-function san_wr_top(san: boolean): string {
+function san_wr_top(san: bool): string {
   return if (san) { "    call $__fern_san_wr\n" } else { "" };
 }
 
 // Under -sanitize a __memcpy or a __memset first checks each word of its
 // destination, and a __memcpy each word of its source. The three operands wait
 // in locals `d`, `v` and `n` during the checks.
-function san_bulk(san: boolean, copy: boolean, d: i32, v: i32, n: i32): string {
+function san_bulk(san: bool, copy: bool, d: i32, v: i32, n: i32): string {
   if (!san) {
     return "";
   }
@@ -497,7 +498,7 @@ function san_bulk(san: boolean, copy: boolean, d: i32, v: i32, n: i32): string {
 
 // Under -sanitize a vector access first checks each word of its `bytes` bytes.
 // A store's address is under its v128 value, which waits in a lane scratch local.
-function san_span(cx: WasmOpCtx, bytes: i32, store: boolean): string {
+function san_span(cx: WasmOpCtx, bytes: i32, store: bool): string {
   if (!cx.san) {
     return "";
   }
@@ -512,7 +513,7 @@ function san_span(cx: WasmOpCtx, bytes: i32, store: boolean): string {
 
 // The same check when the address is under the value on the stack. The value
 // waits in local `tmp`.
-function san_wr(san: boolean, tmp: i32): string {
+function san_wr(san: bool, tmp: i32): string {
   if (!san) {
     return "";
   }
@@ -522,7 +523,7 @@ function san_wr(san: boolean, tmp: i32): string {
 
 // Under -sanitize the link record of the box in local `box` gets the shape
 // `name`, for the leak census.
-function san_shape_op(san: boolean, box: i32, name: string): string {
+function san_shape_op(san: bool, box: i32, name: string): string {
   if (!san) {
     return "";
   }
@@ -530,7 +531,7 @@ function san_shape_op(san: boolean, box: i32, name: string): string {
 }
 
 // The same for a runtime routine: `box` and `tid` are WAT expressions.
-function san_shape_wat(san: boolean, box: string, tid: string): string {
+function san_shape_wat(san: bool, box: string, tid: string): string {
   if (!san) {
     return "";
   }
@@ -648,7 +649,7 @@ pub function const_agg_values(cache: irtables.LowerResult[]): string[] {
   return vals.names;
 }
 
-function answers_empty_bytes(o: ir.Op): boolean {
+function answers_empty_bytes(o: ir.Op): bool {
   return o.kind_tag == ir.K_ALLOC_U8 || o.kind_tag == ir.K_ALLOC_UNINIT || o.kind_tag == ir.K_ARR_SLICE || o.kind_tag == ir.K_CALL_DIRECT && (o.str == "__fern_bytes_owned" || o.str == "__fern_bytes_range");
 }
 
@@ -729,7 +730,7 @@ pub function cagg_base_global(ns: string): string {
   return "$__cagg_base" + ns;
 }
 
-pub function any_op(cache: irtables.LowerResult[], pred: (ir.Op) => boolean): boolean {
+pub function any_op(cache: irtables.LowerResult[], pred: (ir.Op) => bool): bool {
   for fi in 0..cache.len() {
     let r = cache[fi];
     for i in 0..r.ops.len() {
@@ -741,8 +742,8 @@ pub function any_op(cache: irtables.LowerResult[], pred: (ir.Op) => boolean): bo
   return false;
 }
 
-pub function module_uses_strings(cache: irtables.LowerResult[]): boolean {
-  function is_string_use(o: ir.Op): boolean {
+pub function module_uses_strings(cache: irtables.LowerResult[]): bool {
+  function is_string_use(o: ir.Op): bool {
     return o.kind_tag == ir.K_CONST_STR || o.kind_tag == ir.K_STR_LEN || o.kind_tag == ir.K_STR_CONCAT
       || o.kind_tag == ir.K_STR_EQ || o.kind_tag == ir.K_STR_CMP
       || o.kind_tag == ir.K_STR_INDEX || o.kind_tag == ir.K_STR_SLICE;
@@ -750,20 +751,20 @@ pub function module_uses_strings(cache: irtables.LowerResult[]): boolean {
   return any_op(cache, is_string_use);
 }
 
-function is_scan_masks(o: ir.Op): boolean {
+function is_scan_masks(o: ir.Op): bool {
   return o.kind_tag == ir.K_SCAN_MASKS;
 }
 
-function is_scan_masks_bytes(o: ir.Op): boolean {
+function is_scan_masks_bytes(o: ir.Op): bool {
   return o.kind_tag == ir.K_SCAN_MASKS_BYTES;
 }
 
-function uses_aes_gcm(kinds: i32[]): boolean {
+function uses_aes_gcm(kinds: i32[]): bool {
   return has_kind(kinds, "aes_expand_key") || has_kind(kinds, "aes_ctr32") || has_kind(kinds, "aes_dec_blocks") || has_kind(kinds, "ghash")
     || has_kind(kinds, "aes_gcm_seal_into") || has_kind(kinds, "aes_gcm_open_into");
 }
 
-function uses_sha_hw_blocks(kinds: i32[]): boolean {
+function uses_sha_hw_blocks(kinds: i32[]): bool {
   return has_kind(kinds, "sha256_hw_blocks") || has_kind(kinds, "sha1_hw_blocks")
     || has_kind(kinds, "sha1x8_hw_blocks") || has_kind(kinds, "sha256x8_hw_blocks");
 }
@@ -846,7 +847,7 @@ function limb_kernel_parts(needs: string[], own parts: string[]): string[] {
 }
 
 // Whether a kernel reads its arguments through the view functions of wasm_aes.
-function uses_crypto_views(needs: string[]): boolean {
+function uses_crypto_views(needs: string[]): bool {
   return need(needs, "@uses_aes_gcm") || need(needs, "@uses_chacha20") || need(needs, "@uses_poly1305") || need(needs, "@uses_chacha20poly1305")
     || need(needs, "@uses_mont_mul") || need(needs, "@uses_half") || need(needs, "@uses_blocks") || need(needs, "@uses_nibbles") || need(needs, "@uses_bf16") || need(needs, "@uses_attend_dots") || need(needs, "@uses_attend_sums");
 }
@@ -1092,7 +1093,7 @@ function wasm_binop_w(tag: i32, width: i32): string {
   return ircore.unsupported_op_refuse(tag, "wasm");
 }
 
-function slot_in_list(list: i32[], x: i32): boolean {
+function slot_in_list(list: i32[], x: i32): bool {
   for i in 0..list.len() {
     if (list[i] == x) {
       return true;
@@ -1141,8 +1142,8 @@ function wasm_helper_symbol(name: string): string {
   return "$" + name;
 }
 
-pub function module_allocates(cache: irtables.LowerResult[]): boolean {
-  function needs_heap(o: ir.Op): boolean {
+pub function module_allocates(cache: irtables.LowerResult[]): bool {
+  function needs_heap(o: ir.Op): bool {
     return o.kind_tag == ir.K_TCP_CLOSE || ir.op_needs_heap(o);
   }
   if (any_op(cache, needs_heap)) {
@@ -1151,17 +1152,17 @@ pub function module_allocates(cache: irtables.LowerResult[]): boolean {
   return module_uses_strings(cache);
 }
 
-pub function module_emits_op_cached(cache: irtables.LowerResult[], kind: string): boolean {
+pub function module_emits_op_cached(cache: irtables.LowerResult[], kind: string): bool {
   let ktag: i32 = ir.kind_id(kind);
-  function is_kind(o: ir.Op): boolean {
+  function is_kind(o: ir.Op): bool {
     return o.kind_tag == ktag;
   }
   return any_op(cache, is_kind);
 }
 
-function module_emits_push(cache: irtables.LowerResult[], kind: string, sfx: string): boolean {
+function module_emits_push(cache: irtables.LowerResult[], kind: string, sfx: string): bool {
   let ktag = ir.kind_id(kind);
-  function is_push(o: ir.Op): boolean {
+  function is_push(o: ir.Op): bool {
     return o.kind_tag == ktag && packed_suffix(o) == sfx;
   }
   return any_op(cache, is_push);
@@ -1204,11 +1205,11 @@ function elem_offset(size: i32): string {
   return "    i32.const " + util.i32_to_string(size) + "\n    i32.mul\n    i32.const 8\n    i32.add\n    i32.add\n";
 }
 
-pub function module_uses_frame_window(cache: irtables.LowerResult[]): boolean {
+pub function module_uses_frame_window(cache: irtables.LowerResult[]): bool {
   return any_op(cache, is_frame_window);
 }
 
-function is_frame_window(o: ir.Op): boolean {
+function is_frame_window(o: ir.Op): bool {
   return ir.frame_box_base(o) >= 0 && (o.kind_tag == ir.K_RAW_STRING || o.kind_tag == ir.K_STR_SLICE) || o.kind_tag == ir.K_AREA;
 }
 
@@ -1221,8 +1222,8 @@ function frame_words(o: ir.Op): i32 {
   return 1;
 }
 
-pub function module_uses_task(cache: irtables.LowerResult[]): boolean {
-  function is_task_call(o: ir.Op): boolean {
+pub function module_uses_task(cache: irtables.LowerResult[]): bool {
+  function is_task_call(o: ir.Op): bool {
     // A close counts in the table of the task runtime.
     return o.kind_tag == ir.K_TCP_CLOSE || o.kind_tag == ir.K_CALL_DIRECT && ircore.is_task_runtime_fn(o.str);
   }
@@ -1230,7 +1231,7 @@ pub function module_uses_task(cache: irtables.LowerResult[]): boolean {
 }
 
 // count is true when the module has the allocation count of the program.
-pub function task_funcs(lc: boolean, count: boolean): string {
+pub function task_funcs(lc: bool, count: bool): string {
   // The table of closes is storage of the runtime, not of the program.
   let fd_uncount = "";
   if (count) {
@@ -1452,7 +1453,7 @@ pub function task_funcs(lc: boolean, count: boolean): string {
     + "    (i32.wrap_i64 (i64.load (i32.add (i32.wrap_i64 (i64.load offset=32 (local.get $r))) (i32.shl (local.get $len) (i32.const 3))))))\n";
 }
 
-function array_helper_needs(calls: Map[string, boolean], own out: string[]): string[] {
+function array_helper_needs(calls: Map[string, bool], own out: string[]): string[] {
   if (calls.contains("__fern_arr_str_join")) {
     out = out.append("@uses_arr_str_join");
     out = out.append("@abort_checks");
@@ -1487,7 +1488,7 @@ function array_helper_needs(calls: Map[string, boolean], own out: string[]): str
 }
 
 // A byte-copy helper that the module defines itself gets no runtime copy.
-function byte_copy_need(needs: string[], key: string, name: string, mod: parser.Module): boolean {
+function byte_copy_need(needs: string[], key: string, name: string, mod: parser.Module): bool {
   if (!need(needs, key)) {
     return false;
   }
@@ -1530,7 +1531,7 @@ function array_helper_parts(needs: string[], mod: parser.Module, own parts: stri
   return parts;
 }
 
-function uses_buf(kinds: i32[]): boolean {
+function uses_buf(kinds: i32[]): bool {
   return has_kind(kinds, "buf_new") || has_kind(kinds, "buf_push")
     || has_kind(kinds, "buf_push_range") || has_kind(kinds, "buf_push_byte")
     || has_kind(kinds, "buf_push_mapped") || has_kind(kinds, "buf_push_filtered")
@@ -1544,59 +1545,59 @@ function uses_buf(kinds: i32[]): boolean {
     || has_kind(kinds, "buf_free");
 }
 
-pub function module_uses_divrem(cache: irtables.LowerResult[]): boolean {
-  function is_divrem(o: ir.Op): boolean {
+pub function module_uses_divrem(cache: irtables.LowerResult[]): bool {
+  function is_divrem(o: ir.Op): bool {
     return o.kind_tag == ir.K_DIV_S || o.kind_tag == ir.K_REM_S;
   }
   return any_op(cache, is_divrem);
 }
 
-pub function module_uses_arr_slice(cache: irtables.LowerResult[]): boolean {
-  function is_arr_slice(o: ir.Op): boolean {
+pub function module_uses_arr_slice(cache: irtables.LowerResult[]): bool {
+  function is_arr_slice(o: ir.Op): bool {
     return o.kind_tag == ir.K_ARR_SLICE && o.width != 64 && packed_suffix(o) == "";
   }
   return any_op(cache, is_arr_slice);
 }
 
 // The module slices an array whose elements pack with the suffix `sfx`.
-function module_uses_arr_slice_packed(cache: irtables.LowerResult[], sfx: string): boolean {
-  function is_arr_slice_packed(o: ir.Op): boolean {
+function module_uses_arr_slice_packed(cache: irtables.LowerResult[], sfx: string): bool {
+  function is_arr_slice_packed(o: ir.Op): bool {
     return o.kind_tag == ir.K_ARR_SLICE && packed_suffix(o) == sfx;
   }
   return any_op(cache, is_arr_slice_packed);
 }
 
-pub function module_uses_arr_slice8(cache: irtables.LowerResult[]): boolean {
-  function is_arr_slice8(o: ir.Op): boolean {
+pub function module_uses_arr_slice8(cache: irtables.LowerResult[]): bool {
+  function is_arr_slice8(o: ir.Op): bool {
     return o.kind_tag == ir.K_ARR_SLICE && o.width == 64;
   }
   return any_op(cache, is_arr_slice8);
 }
 
-pub function module_uses_udivrem(cache: irtables.LowerResult[]): boolean {
+pub function module_uses_udivrem(cache: irtables.LowerResult[]): bool {
   return any_op(cache, is_udivrem);
 }
 
-pub function module_uses_i64_udivrem(cache: irtables.LowerResult[]): boolean {
+pub function module_uses_i64_udivrem(cache: irtables.LowerResult[]): bool {
   return any_op(cache, is_i64_udivrem);
 }
 
-function is_udivrem(o: ir.Op): boolean {
+function is_udivrem(o: ir.Op): bool {
   return (o.kind_tag == ir.K_DIV_U || o.kind_tag == ir.K_REM_U) && o.width != 64;
 }
 
-function is_i64_udivrem(o: ir.Op): boolean {
+function is_i64_udivrem(o: ir.Op): bool {
   return (o.kind_tag == ir.K_DIV_U || o.kind_tag == ir.K_REM_U) && o.width == 64;
 }
 
-pub function module_uses_i64_divrem(cache: irtables.LowerResult[]): boolean {
-  function is_i64_divrem(o: ir.Op): boolean {
+pub function module_uses_i64_divrem(cache: irtables.LowerResult[]): bool {
+  function is_i64_divrem(o: ir.Op): bool {
     return (o.kind_tag == ir.K_DIV_S || o.kind_tag == ir.K_REM_S) && o.width == 64;
   }
   return any_op(cache, is_i64_divrem);
 }
 
-function module_erased_wide(cache: irtables.LowerResult[]): boolean {
+function module_erased_wide(cache: irtables.LowerResult[]): bool {
   for i in 0..cache.len() {
     if (cache[i].erased_wide) {
       return true;
@@ -1605,7 +1606,7 @@ function module_erased_wide(cache: irtables.LowerResult[]): boolean {
   return false;
 }
 
-function all_lowered_ok(cache: irtables.LowerResult[]): boolean {
+function all_lowered_ok(cache: irtables.LowerResult[]): bool {
   for i in 0..cache.len() {
     if (!cache[i].ok) {
       return false;
@@ -1647,13 +1648,13 @@ pub function wasm_unsupported_import(mod: parser.Module): string {
   return "";
 }
 
-pub function wasm_ir_deferrals_ok(cache: irtables.LowerResult[]): boolean {
+pub function wasm_ir_deferrals_ok(cache: irtables.LowerResult[]): bool {
   return true
     && all_lowered_ok(cache)
     && !module_erased_wide(cache);
 }
 
-pub function component_refused_need(needs: string[], io: boolean, proxy: boolean): string {
+pub function component_refused_need(needs: string[], io: bool, proxy: bool): string {
   let i = 0;
   while (i < needs.len()) {
     let n = needs[i];
@@ -1725,7 +1726,7 @@ pub function component_refused_need(needs: string[], io: boolean, proxy: boolean
   return "";
 }
 
-pub function clock_imports_p2(has_wall: boolean, has_mono: boolean): string {
+pub function clock_imports_p2(has_wall: bool, has_mono: bool): string {
   let o = "";
   if (has_wall) {
     o += "  (import \"wasi:clocks/wall-clock@0.2.0\" \"now\" (func $__fern_wall_now (param i32)))\n";
@@ -1755,7 +1756,7 @@ function free_env_list_p2(): string {
   return o + "    (call $__fern_raw_free (local.get $base) (i32.const 16))\n";
 }
 
-pub function clock_funcs_p2(has_wall: boolean, has_mono: boolean): string {
+pub function clock_funcs_p2(has_wall: bool, has_mono: bool): string {
   let o = "";
   if (has_wall) {
     o += "  (func $__fern_now_ns (result i64)\n";
@@ -1888,7 +1889,7 @@ pub function config_env_func_p2(): string {
   return o;
 }
 
-function module_is_proxy(mod: parser.Module): boolean {
+function module_is_proxy(mod: parser.Module): bool {
   for e in mod.exports {
     if (e.iface == "wasi:http/incoming-handler@0.2.0") {
       return true;
@@ -1901,7 +1902,7 @@ pub function args_imports_p2(): string {
   return "  (import \"wasi:cli/environment@0.2.0\" \"get-arguments\" (func $__fern_get_arguments (param i32)))\n";
 }
 
-pub function args_func_p2(set_args: boolean): string {
+pub function args_func_p2(set_args: bool): string {
   let o = "";
   o += "  (func $__fern_args (result i32)\n";
   o += "    (local $base i32) (local $ra i32) (local $ptr i32) (local $count i32) (local $arr i32)\n";
@@ -1988,7 +1989,7 @@ pub function fs_imports_p2(needs: string[]): string {
   return o;
 }
 
-struct GatedImport { on: boolean, text: string }
+struct GatedImport { on: bool, text: string }
 
 function fs_import_gates_p2(needs: string[]): GatedImport[] {
   let t = "wasi:filesystem/types@0.2.0\" \"[method]descriptor.";
@@ -2031,51 +2032,51 @@ function fs_import_gates_p2(needs: string[]): GatedImport[] {
   ];
 }
 
-function files_need(needs: string[], ops: string[]): boolean {
+function files_need(needs: string[], ops: string[]): bool {
   return need_open_file(needs) && need_any(needs, ops);
 }
 
-function need_in_drop_p2(needs: string[]): boolean {
+function need_in_drop_p2(needs: string[]): bool {
   let ins = need_open_file(needs) || need(needs, "@stdin");
   return need_read_file(needs) || ins && need_any(needs, ["reader_close", "reader_seek"]);
 }
 
-function need_out_drop_p2(needs: string[]): boolean {
+function need_out_drop_p2(needs: string[]): bool {
   return need_write_file(needs) || need(needs, "reader_close") || files_need(needs, ["reader_seek"]);
 }
 
-function need_stdin_p2(needs: string[]): boolean {
+function need_stdin_p2(needs: string[]): bool {
   return need(needs, "@stdin") && need_fd_read(needs);
 }
 
-function need_read_file(needs: string[]): boolean {
+function need_read_file(needs: string[]): bool {
   return need(needs, "read_file") || need(needs, "read_file_bytes") || need(needs, "map_file");
 }
 
-function need_write_file(needs: string[]): boolean {
+function need_write_file(needs: string[]): bool {
   return need(needs, "write_file") || need(needs, "write_file_bytes");
 }
 
-function need_fd_read(needs: string[]): boolean {
+function need_fd_read(needs: string[]): bool {
   return need_any(needs, ["read_chunk", "read_chunk_bytes"]);
 }
 
-function need_dir_list(needs: string[]): boolean {
+function need_dir_list(needs: string[]): bool {
   return need_any(needs, ["read_dir", "read_dir_bytes", "read_dir_all", "read_dir_ino", "read_dir_ino_all", "remove_dir_all"]);
 }
 
-function need_open_at_p2(needs: string[]): boolean {
+function need_open_at_p2(needs: string[]): bool {
   return need_read_file(needs) || need_write_file(needs) || need_open_file(needs) || need(needs, "truncate") || need_dir_list(needs);
 }
 
-function need_preopen_p2(needs: string[]): boolean {
+function need_preopen_p2(needs: string[]): bool {
   return need_open_at_p2(needs) || need_any(needs, [
     "stat", "lstat", "create_dir", "create_dir_all", "remove_file", "remove_dir", "rename",
     "read_link", "read_link_bytes", "create_symlink", "create_link", "set_file_times", "temp_dir",
   ]);
 }
 
-function need_fd_table(needs: string[]): boolean {
+function need_fd_table(needs: string[]): bool {
   return need_open_file(needs) || need_fd_read(needs) || need_any(needs, [
     "reader_close", "fd_stat", "fd_fsync", "fd_fdatasync", "fd_drop_cache", "reader_seek", "fd_flags", "writer_truncate", "writer_set_times",
   ]);
@@ -2091,15 +2092,15 @@ function component_fs_needs(): string[] {
   ];
 }
 
-function component_admits_fs(n: string): boolean {
+function component_admits_fs(n: string): bool {
   return util.has_str(component_fs_needs(), n) || util.has_str(["fd_syncfs", "fd_dup_onto", "writer_nonblocking", "reader_splice", "reader_copy_range", "writer_splice_forever"], n);
 }
 
-pub function component_framable(needs: string[]): boolean {
+pub function component_framable(needs: string[]): bool {
   return !need_any(needs, component_fs_needs());
 }
 
-pub function component_fs_shims(needs: string[], stderr: boolean): string {
+pub function component_fs_shims(needs: string[], stderr: bool): string {
   let files = need_open_file(needs);
   let o = "";
   if (need_preopen_p2(needs)) {
@@ -2123,7 +2124,7 @@ pub function component_fs_shims(needs: string[], stderr: boolean): string {
   return o + fd_query_shims(needs, files) + path_shims(needs);
 }
 
-function fd_query_shims(needs: string[], files: boolean): string {
+function fd_query_shims(needs: string[], files: bool): string {
   let o = "";
   if (need(needs, "fd_stat")) {
     o += desc_shim("fd_filestat_get", "(param $buf i32)", files, "desc_stat", "", "104", "8");
@@ -2306,7 +2307,7 @@ function is_dir_at_func_p2(): string {
   return o;
 }
 
-function fd_read_shim(stdin: boolean): string {
+function fd_read_shim(stdin: bool): string {
   let o = "  (func $__fern_fd_read (param $fd i32) (param $iovs i32) (param $iovn i32) (param $nr i32) (result i32)\n";
   o += "    (local $slot i32) (local $h i32) (local $ra i32) (local $vec i32) (local $len i32) (local $got i32) (local $total i32) (local $cp i32) (local $err i32)\n";
   o += "    (i32.store (local.get $nr) (i32.const 0))\n";
@@ -2349,7 +2350,7 @@ function fd_read_shim(stdin: boolean): string {
   return o;
 }
 
-function fd_close_shim(files: boolean, ins: boolean, stderr: boolean): string {
+function fd_close_shim(files: bool, ins: bool, stderr: bool): string {
   let o = "  (func $__fern_fd_close (param $fd i32) (result i32)\n";
   o += "    (local $slot i32) (local $s i32)\n";
   o += "    (local.set $slot (call $__fern_fdt_slot (local.get $fd)))\n";
@@ -2375,7 +2376,7 @@ function fd_close_shim(files: boolean, ins: boolean, stderr: boolean): string {
   return o;
 }
 
-function desc_shim(name: string, extra: string, files: boolean, method: string, args: string, bytes: string, code_off: string): string {
+function desc_shim(name: string, extra: string, files: bool, method: string, args: string, bytes: string, code_off: string): string {
   let stat = name == "fd_filestat_get";
   let o = "  (func $__fern_" + name + " (param $fd i32) " + extra + " (result i32)\n";
   o += "    (local $slot i32) (local $ra i32) (local $err i32)\n";
@@ -2401,7 +2402,7 @@ function desc_shim(name: string, extra: string, files: boolean, method: string, 
   return o + p2_ok_ret(bytes);
 }
 
-function fd_seek_shim(files: boolean): string {
+function fd_seek_shim(files: bool): string {
   let o = "  (func $__fern_fd_seek (param $fd i32) (param $off i64) (param $whence i32) (param $rb i32) (result i32)\n";
   o += "    (local $slot i32) (local $ra i32) (local $err i32) (local $d i32) (local $bits i32) (local $late i32) (local $size i64) (local $cur i64) (local $target i64)\n";
   o += "    (if (i32.gt_u (local.get $whence) (i32.const 2)) (then (return (i32.const 28))))\n";
@@ -2634,7 +2635,7 @@ function truncate_body(mode: i32): string {
   return truncate_func();
 }
 
-function read_dir_body(fname: string, mode: i32, san: boolean): string {
+function read_dir_body(fname: string, mode: i32, san: bool): string {
   if (fname.starts_with("__fern_read_dir_ino")) {
     let raw = fname.ends_with("_bytes");
     if (mode == 2) {
@@ -2665,7 +2666,7 @@ function wasi_kind_func(): string {
 }
 
 // With raw, the name of each entry is a byte array with the bytes of the name.
-function read_dir_ino_func_p2(fname: string, raw: boolean, san: boolean): string {
+function read_dir_ino_func_p2(fname: string, raw: bool, san: bool): string {
   let o = "  (func $" + fname + " (param $path i32) (param $tid i32) (result i32)\n";
   o += "    (local $r i32) (local $res i32) (local $arr i32) (local $ent i32) (local $i i32) (local $n i32) (local $s i32) (local $b i32) (local $len i32)\n";
   o += "    (local.set $r (call $__fern_dir_names_p2 (local.get $path) (i32.const 1)))\n";
@@ -2706,7 +2707,7 @@ function read_dir_ino_func_p2(fname: string, raw: boolean, san: boolean): string
   return o;
 }
 
-function need_push_owned(needs: string[], mode: i32): boolean {
+function need_push_owned(needs: string[], mode: i32): bool {
   return need(needs, "arr_push_owned") || need_dir_list(needs);
 }
 
@@ -2755,7 +2756,7 @@ pub function readfile_func_p2(): string {
 
 // The read of a file into a string. Without `checked` it does not check UTF-8,
 // as map_file_unchecked reads a file on wasm.
-function readfile_named_p2(name: string, checked: boolean): string {
+function readfile_named_p2(name: string, checked: bool): string {
   let o = "";
   o += "  (func " + name + " (param $np i32) (result i32)\n";
   o += "    (local $ra i32) (local $fd i32) (local $strm i32) (local $buf i32) (local $off i32) (local $cp i32) (local $cl i32) (local $tmp i32) (local $cap i32) (local $grown i32) (local $failed i32)\n";
@@ -2883,7 +2884,7 @@ function read_failed(failed: string, buf: string, errno: string): string {
   return o;
 }
 
-function read_room(buf: string, packed: boolean, want: string): string {
+function read_room(buf: string, packed: bool, want: string): string {
   let to = str_data_wat("(local.get $grown)");
   let from = str_data_wat("(local.get " + buf + ")");
   let fresh = str_alloc_wat("(local.get $cap)");
@@ -2956,7 +2957,7 @@ pub function writefile_func_p2(): string {
   return o;
 }
 
-pub function component_io_imports(needs: string[], stderr: boolean, proxy: boolean): string {
+pub function component_io_imports(needs: string[], stderr: bool, proxy: bool): string {
   let o = "  (import \"wasi:io/error@0.2.0\" \"[resource-drop]error\" (func $__fern_io_error_drop (param i32)))\n";
   if (stderr) {
     o += "  (import \"wasi:cli/stderr@0.2.0\" \"get-stderr\" (func $__fern_get_stderr (result i32)))\n";
@@ -2989,11 +2990,11 @@ pub function component_io_imports(needs: string[], stderr: boolean, proxy: boole
   return o + fs_imports_p2(needs);
 }
 
-pub function component_uses_stderr(mod: parser.Module, needs: string[]): boolean {
+pub function component_uses_stderr(mod: parser.Module, needs: string[]): bool {
   return needs_abort(needs) || need(needs, "eprint_str") || called_names(mod).has("stderr");
 }
 
-pub function needs_abort(needs: string[]): boolean {
+pub function needs_abort(needs: string[]): bool {
   return need(needs, "@allocates") || need(needs, "free") || need(needs, "@abort_checks") || need(needs, "@uses_random");
 }
 
@@ -3010,11 +3011,11 @@ function runtime_needs(mod: parser.Module, needs: string[]): string[] {
   return needs;
 }
 
-pub function needs_wall_clock(needs: string[]): boolean {
+pub function needs_wall_clock(needs: string[]): bool {
   return need(needs, "now_ns") || need(needs, "now_unix_ms");
 }
 
-function fd_write_handle(stderr: boolean, table: boolean): string {
+function fd_write_handle(stderr: bool, table: bool): string {
   let o = "";
   let pre = "    ";
   if (table) {
@@ -3054,7 +3055,7 @@ function proxy_exit_shim(): string {
   return "  (func $__fern_proc_exit (param $c i32)\n    (unreachable))\n";
 }
 
-pub function component_io_shims(needs: string[], stderr: boolean, proxy: boolean, lc: boolean): string {
+pub function component_io_shims(needs: string[], stderr: bool, proxy: bool, lc: bool): string {
   let o = "  (global $__stdout_handle (mut i32) (i32.const -1))\n";
   if (stderr) {
     o += "  (global $__stderr_handle (mut i32) (i32.const -1))\n";
@@ -3168,21 +3169,21 @@ pub function emit_ir_module_mode(mod: parser.Module, ir_cache: irtables.LowerRes
   );
 }
 
-pub function ir_route_ok(lm: parser.Module, component: boolean, io: boolean, sub: ircore.Sub): boolean {
+pub function ir_route_ok(lm: parser.Module, component: bool, io: bool, sub: ircore.Sub): bool {
   return match (ircore.gate(ircore.with_records(lm, sub), sub)) { Some(g) => ir_route_final(g.cache, component, io, module_is_proxy(lm)), None => false };
 }
 
-pub function ir_route_final(cache: irtables.LowerResult[], component: boolean, io: boolean, proxy: boolean): boolean {
+pub function ir_route_final(cache: irtables.LowerResult[], component: bool, io: bool, proxy: bool): bool {
   return wasm_ir_deferrals_ok(cache) && (!component || component_refused_need(needs_of(cache), io, proxy) == "");
 }
 
-pub function emit_module_mode_or_error_sub(mod: parser.Module, component: boolean, io: boolean, sub: ircore.Sub): string {
+pub function emit_module_mode_or_error_sub(mod: parser.Module, component: bool, io: bool, sub: ircore.Sub): string {
   return emit_core_or_error_sub(mod, component, io, sub).wat;
 }
 
 pub struct EmittedCore { wat: string, needs: string[] }
 
-pub function emit_core_or_error_sub(mod: parser.Module, component: boolean, io: boolean, sub: ircore.Sub): EmittedCore {
+pub function emit_core_or_error_sub(mod: parser.Module, component: bool, io: bool, sub: ircore.Sub): EmittedCore {
   ircore.refuse_claims(sub.refused);
   let lm = ircore.with_records(route_normalized(mod), sub);
   let bad_import = wasm_unsupported_import(lm);
@@ -3401,7 +3402,7 @@ function tcp_listen_step(call: string): string {
   return o;
 }
 
-function tcp_listen_wat(name: string, params: string, with_backlog: boolean): string {
+function tcp_listen_wat(name: string, params: string, with_backlog: bool): string {
   let o = "";
   o = o + "  (func " + name + " " + params + " (result i32)\n";
   o += "    (local $sock i32) (local $ret i32) (local $st i32) (local $e i32) (local $flat i32) (local $tmp i32)\n";
@@ -3447,7 +3448,7 @@ function tcp_listen_wat(name: string, params: string, with_backlog: boolean): st
 
 // tcp_addr_into_func fills out with the 19-byte sender record udp_recvfrom
 // writes: the family, the address in network order, then the port.
-pub function tcp_addr_into_func(udp: boolean): string {
+pub function tcp_addr_into_func(udp: bool): string {
   let o = "";
   o += "  (func $__fern_tcp_addr_into (param $c i32) (param $peer i32) (param $out i32) (result i32)\n";
   o += "    (local $ret i32) (local $e i32) (local $k i32)\n";
@@ -3602,7 +3603,7 @@ pub function tcp_socket_ctl_func(): string {
   return o;
 }
 
-function peer_word(at: i32, swapped: boolean): string {
+function peer_word(at: i32, swapped: bool): string {
   let order: i32[] = [0, 1, 2, 3];
   if (swapped) {
     order = [1, 0, 3, 2];
@@ -3663,7 +3664,7 @@ pub function tcp_sendfile_func(): string {
   return "  (func $__fern_tcp_sendfile (param $c i32) (param $file i32) (param $max i32) (result i32)\n    (i32.const -58))\n";
 }
 
-pub function tcp_local_port_func(udp: boolean): string {
+pub function tcp_local_port_func(udp: bool): string {
   let o = "";
   o += "  (func $__fern_tcp_local_port (param $c i32) (result i32)\n";
   o += "    (local $ret i32) (local $result i32)\n";
@@ -3684,7 +3685,7 @@ pub function tcp_local_port_func(udp: boolean): string {
   return o;
 }
 
-pub function tcp_pollable_func(has_udp: boolean): string {
+pub function tcp_pollable_func(has_udp: bool): string {
   let o = "";
   o += "  (func $__fern_tcp_pollable (param $c i32) (result i32)\n";
   o += closed_socket_guard("c");
@@ -4059,7 +4060,7 @@ pub function udp_connect_func(): string {
   return o;
 }
 
-pub function udp_sendto_func(raw: boolean): string {
+pub function udp_sendto_func(raw: bool): string {
   let name = "__fern_udp_sendto";
   if (raw) {
     name = "__fern_udp_sendto_bytes";
@@ -4267,7 +4268,7 @@ function closed_socket_guard(param: string): string {
 
 // With sends linked, a connection's output stream is flushed before it is
 // dropped: wasmtime cancels a write still in flight when its stream drops.
-pub function tcp_close_func(udp: boolean, watched: boolean, sends: boolean): string {
+pub function tcp_close_func(udp: bool, watched: bool, sends: bool): string {
   let o = "";
   o += "  (func $__fern_tcp_close (param $c i32) (result i32)\n";
   o += closed_socket_guard("c");
@@ -4474,7 +4475,7 @@ pub function fn_support_section_units(nss: string[], all_fns: string[], counts: 
   return util.str_join_chunks(parts);
 }
 
-function wasm_arr_bounds_check(base_local: i32, idx_local: i32, cause: string, san: boolean): string {
+function wasm_arr_bounds_check(base_local: i32, idx_local: i32, cause: string, san: bool): string {
   let s = wasm_arr_index_trap(base_local, idx_local, cause, san);
   s = s + "    local.get " + util.i32_to_string(base_local) + "\n";
   s = s + "    local.get " + util.i32_to_string(idx_local) + "\n";
@@ -4489,11 +4490,11 @@ function wasm_index_sign_trap(idx_local: i32, cause: string): string {
 // Under -sanitize an index that is out of range first checks that the array is
 // not released, because a release overwrites the length. The check of the
 // element finds the release for an index in range.
-function san_outside(base_local: i32, san: boolean): string {
+function san_outside(base_local: i32, san: bool): string {
   return if (san) { "      local.get " + util.i32_to_string(base_local) + "\n      call $__fern_san_held\n      drop\n" } else { "" };
 }
 
-function wasm_arr_index_trap(base_local: i32, idx_local: i32, cause: string, san: boolean): string {
+function wasm_arr_index_trap(base_local: i32, idx_local: i32, cause: string, san: bool): string {
   let s = "";
   s = s + "    local.tee " + util.i32_to_string(base_local) + "\n";
   if (cause == "str") {
@@ -4514,7 +4515,7 @@ function emit_map_hash_seed_wat(): string {
     + "    i32.const " + seed_at + "\n    i32.load\n";
 }
 
-function is_host_op_kind(tag: i32): boolean {
+function is_host_op_kind(tag: i32): bool {
   return tag == ir.K_PRINT_STR || tag == ir.K_EPRINT_STR || tag == ir.K_MONOTONIC_NS || tag == ir.K_NOW_UNIX_MS
     || tag == ir.K_NOW_NS || tag == ir.K_CLOCK_RESOLUTION || tag == ir.K_CLOCK_SET || tag == ir.K_READ_FILE || tag == ir.K_READ_FILE_BYTES || tag == ir.K_WRITE_FILE || tag == ir.K_WRITE_FILE_BYTES
     || tag == ir.K_OPEN_FILE || tag == ir.K_OPEN_READER_WITH || tag == ir.K_OPEN_WRITER_WITH || tag == ir.K_WRITER_WRITE || tag == ir.K_WRITE_SOME || tag == ir.K_ENV || tag == ir.K_STAT || tag == ir.K_LSTAT || tag == ir.K_REMOVE_FILE || tag == ir.K_CREATE_DIR_ALL
@@ -4673,7 +4674,7 @@ function emit_dyn_dispatch_wat(o: ir.Op, structs: irtables.StructTab, funcs: ast
       if (nimpl == 0) {
         if (parser.is_wide_int_type_name(funcs[df0].ret_type)) {
           drt = "i64";
-        } else if (parser.is_float_type_name(funcs[df0].ret_type)) {
+        } else if (typeinfo.is_float_type_name(funcs[df0].ret_type)) {
           drt = "f64";
         }
       }
@@ -4738,10 +4739,10 @@ struct WasmOpCtx {
   funcs: ast.FuncDecl[],
   base: i32,
   window: i32,
-  san: boolean,
+  san: bool,
 }
 
-function has_lane_op(ops: ir.Op[]): boolean {
+function has_lane_op(ops: ir.Op[]): bool {
   for o in ops {
     if (ir.is_lane_kind(o.kind_tag)) {
       return true;
@@ -4816,7 +4817,7 @@ function emit_wasm_lane_shape(o: ir.Op): string {
   return ircore.unsupported_op_refuse(o.kind_tag, "wasm");
 }
 
-function wasm_lane_widen(low: boolean, w: i32): string {
+function wasm_lane_widen(low: bool, w: i32): string {
   let half = if (low) { "extend_low_" } else { "extend_high_" };
   return if (w == 8) { "i16x8." + half + "i8x16" } else { "i32x4." + half + "i16x8" };
 }
@@ -4905,7 +4906,7 @@ function emit_wasm_lane(o: ir.Op, cx: WasmOpCtx): string {
   return "    " + wasm_lane_verb(k, sh) + "\n";
 }
 
-function emit_wasm_lane_group(cx: WasmOpCtx, width: i32, set: boolean, packed: boolean, unchecked: boolean): string {
+function emit_wasm_lane_group(cx: WasmOpCtx, width: i32, set: bool, packed: bool, unchecked: bool): string {
   let base = cx.base;
   let arr = util.i32_to_string(base);
   let at = "    local.get " + util.i32_to_string(base + 4) + "\n";
@@ -5621,7 +5622,7 @@ function emit_str_op_wat(o: ir.Op): string {
   return ircore.unsupported_op_refuse(o.kind_tag, "wasm");
 }
 
-function emit_function_ir(ns: string, r: irtables.LowerResult, fd: ast.FuncDecl, strs: Placed, caggs: Placed, structs: irtables.StructTab, fn_table: util.NameIndex, funcs: ast.FuncDecl[], vgate: irverifygate.Gate, san: boolean): string {
+function emit_function_ir(ns: string, r: irtables.LowerResult, fd: ast.FuncDecl, strs: Placed, caggs: Placed, structs: irtables.StructTab, fn_table: util.NameIndex, funcs: ast.FuncDecl[], vgate: irverifygate.Gate, san: bool): string {
   let fn_name = parser.decl_key(fd);
   let body = ircore.body_for_emit(fn_name, r);
   return emit_function_ir_named(ns, body, fn_name, result_wat(body, fd, structs), strs, caggs, structs, fn_table, funcs, vgate, san);
@@ -5638,7 +5639,7 @@ function decl_result_wat(fd: ast.FuncDecl, structs: irtables.StructTab): string 
   if (parser.is_wide_int_type_name(fd.ret_type)) {
     return " (result i64)\n";
   }
-  if (parser.is_float_type_name(fd.ret_type)) {
+  if (typeinfo.is_float_type_name(fd.ret_type)) {
     return " (result f64)\n";
   }
   if (parser.is_lanes_type_name(fd.ret_type)) {
@@ -5804,7 +5805,7 @@ function branch_only_if(ops: ir.Op[], i: i32): string {
 
 // Whether the op after the call at `i` only gives its result to a return:
 // the return itself, or a local that block ends and a return read next.
-function only_returned(ops: ir.Op[], i: i32): boolean {
+function only_returned(ops: ir.Op[], i: i32): bool {
   if (i + 1 >= ops.len()) {
     return false;
   }
@@ -5847,7 +5848,7 @@ function tail_call_wat(ops: ir.Op[], i: i32, windows: i32): string {
 }
 
 // fern-lint: allow cyclomatic-complexity
-function emit_function_ir_named(ns: string, r: irtables.Lowered, fn_name: string, result_wat: string, strs: Placed, caggs: Placed, structs: irtables.StructTab, fn_table: util.NameIndex, funcs: ast.FuncDecl[], vgate: irverifygate.Gate, san: boolean): string {
+function emit_function_ir_named(ns: string, r: irtables.Lowered, fn_name: string, result_wat: string, strs: Placed, caggs: Placed, structs: irtables.StructTab, fn_table: util.NameIndex, funcs: ast.FuncDecl[], vgate: irverifygate.Gate, san: bool): string {
   irverifygate.verify_or_refuse(fn_name, r, vgate);
   irverifygate.certify_lowered_or_refuse(fn_name, r, vgate);
   ircore.require_variant_order(fn_name, r.ops, structs);
@@ -5931,7 +5932,7 @@ function emit_function_ir_named(ns: string, r: irtables.Lowered, fn_name: string
   return util.str_join_chunks(parts);
 }
 
-pub function emit_functions_view(ns: string, mod: parser.Module, cache: irtables.LowerResult[], all_funcs: ast.FuncDecl[], all_structs: irtables.StructTab, physical: physicalbody.Collection, san: boolean, quick: boolean): string {
+pub function emit_functions_view(ns: string, mod: parser.Module, cache: irtables.LowerResult[], all_funcs: ast.FuncDecl[], all_structs: irtables.StructTab, physical: physicalbody.Collection, san: bool, quick: bool): string {
   mod = returninfer.infer_ret_types_module(mod);
   let strs = placed_strs(str_values(cache));
   let caggs = placed_caggs(const_agg_values(cache), 0);
@@ -5952,7 +5953,7 @@ pub function emit_functions_view(ns: string, mod: parser.Module, cache: irtables
   return util.str_join_chunks(parts);
 }
 
-pub function emit_functions_ns(ns: string, mod: parser.Module, cache: irtables.LowerResult[], physical: physicalbody.Collection, san: boolean, quick: boolean): string {
+pub function emit_functions_ns(ns: string, mod: parser.Module, cache: irtables.LowerResult[], physical: physicalbody.Collection, san: bool, quick: bool): string {
   let im = returninfer.infer_ret_types_module(mod);
   return emit_functions_view(ns, im, cache, im.funcs, irtables.struct_tab(im.structs, im.enums), physical, san, quick);
 }
@@ -5994,34 +5995,34 @@ function io_err_field_off(i: i32): string {
   return util.i32_to_string(xbox_field_off(i));
 }
 
-function needs_fd_sync(needs: string[]): boolean {
+function needs_fd_sync(needs: string[]): bool {
   return need_any(needs, ["fd_fsync", "fd_fdatasync", "fd_syncfs", "fd_drop_cache", "fd_dup_onto", "writer_nonblocking", "reader_splice", "reader_copy_range", "writer_splice_forever", "clock_set", "clone_file"]);
 }
 
-pub function needs_io_error(needs: string[]): boolean {
+pub function needs_io_error(needs: string[]): bool {
   return needs_path_query_error(needs) || needs_path_change_error(needs)
     || needs_file_data_error(needs) || needs_file_handle_error(needs);
 }
 
-function needs_path_query_error(needs: string[]): boolean {
+function needs_path_query_error(needs: string[]): bool {
   return need(needs, "stat") || need(needs, "lstat") || need(needs, "read_link")
     || need_dir_list(needs) || need(needs, "temp_dir");
 }
 
-function needs_path_change_error(needs: string[]): boolean {
+function needs_path_change_error(needs: string[]): bool {
   return need(needs, "remove_file") || need(needs, "create_dir_all") || need(needs, "create_dir")
     || need(needs, "remove_dir") || need(needs, "create_link") || need(needs, "create_symlink")
     || need(needs, "rename") || need(needs, "set_file_times") || need(needs, "truncate");
 }
 
-function needs_file_data_error(needs: string[]): boolean {
+function needs_file_data_error(needs: string[]): bool {
   return need(needs, "read_file") || need(needs, "read_file_bytes") || need(needs, "map_file") || need(needs, "write_file")
     || need(needs, "write_file_bytes") || need(needs, "writer_write") || need(needs, "write_some")
     || need(needs, "write_bytes") || need(needs, "write_some_bytes") || need(needs, "read_chunk")
     || need(needs, "read_chunk_bytes");
 }
 
-function needs_file_handle_error(needs: string[]): boolean {
+function needs_file_handle_error(needs: string[]): bool {
   return need_open_file(needs) || need(needs, "reader_close") || need(needs, "fd_stat")
     || need(needs, "reader_seek") || need(needs, "writer_truncate") || need(needs, "writer_set_times") || need(needs, "fd_flags")
     || needs_fd_sync(needs);
@@ -6039,7 +6040,7 @@ function refused_errno(): string {
   return "(i32.const -1)";
 }
 
-function build_io_error_func(strs: Placed, san: boolean): string {
+function build_io_error_func(strs: Placed, san: bool): string {
   let o = "";
   o += "  (func $__fern_build_io_error (param $errno i32) (param $path i32) (result i32)\n";
   o += "    (local $r i32) (local $e i32) (local $n i32) (local $t i32) (local $l i32)\n";
@@ -6267,11 +6268,11 @@ pub function str_bytes_func(): string {
   return o;
 }
 
-pub function stat_func(san: boolean): string {
+pub function stat_func(san: bool): string {
   return stat_like_func("__fern_stat", "1", san);
 }
 
-pub function lstat_func(san: boolean): string {
+pub function lstat_func(san: bool): string {
   return stat_like_func("__fern_lstat", "0", san);
 }
 
@@ -6298,7 +6299,7 @@ function filestat_zero(slot: i32): string {
     + ")) (i64.const 0))\n";
 }
 
-function stat_like_func(name: string, lookupflags: string, san: boolean): string {
+function stat_like_func(name: string, lookupflags: string, san: bool): string {
   let o = "";
   o = o + "  (func $" + name + " (param $path i32) (param $fstype i32) (result i32)\n";
   o += "    (local $err i32) (local $buf i32) (local $ft i32) (local $fs i32) (local $res i32)\n";
@@ -6314,7 +6315,7 @@ function stat_like_func(name: string, lookupflags: string, san: boolean): string
   return o;
 }
 
-pub function fd_stat_func(san: boolean): string {
+pub function fd_stat_func(san: bool): string {
   let o = "";
   o += "  (func $__fern_fd_stat (param $fd i32) (param $fstype i32) (result i32)\n";
   o += "    (local $err i32) (local $buf i32) (local $ft i32) (local $fs i32) (local $res i32) (local $path i32)\n";
@@ -6552,7 +6553,7 @@ pub function fd_flags_func(): string {
   return o;
 }
 
-function filestat_project_wat(san: boolean): string {
+function filestat_project_wat(san: bool): string {
   let o = "";
   o += "    (local.set $ft (i32.load8_u (i32.add (local.get $buf) (i32.const 16))))\n";
   o = o + "    (local.set $fs (call $__fern_str_box (i32.const " + util.i32_to_string(filestat_bytes()) + ")))\n";
@@ -6731,7 +6732,7 @@ pub function read_link_func(): string {
   return read_link_payload_func(false) + read_link_payload_func(true);
 }
 
-function read_link_payload_func(raw: boolean): string {
+function read_link_payload_func(raw: bool): string {
   let o = "";
   let name = "__fern_read_link";
   if (raw) {
@@ -6813,7 +6814,7 @@ pub function read_dir_all_func(): string {
   return read_dir_func_like("__fern_read_dir_all", false, false, false, false);
 }
 
-function read_dir_func_like(fname: string, skip_dots: boolean, ino: boolean, raw: boolean, san: boolean): string {
+function read_dir_func_like(fname: string, skip_dots: bool, ino: bool, raw: bool, san: bool): string {
   let o = "";
   let tid_param = "";
   if (ino) {
@@ -6916,7 +6917,7 @@ function read_dir_func_like(fname: string, skip_dots: boolean, ino: boolean, raw
   return o;
 }
 
-pub function remove_dir_all_func(p2: boolean): string {
+pub function remove_dir_all_func(p2: bool): string {
   let o = "";
   o += "  (func $__fern_rda_ok (result i32)\n";
   o += "    (local $r i32)\n";
@@ -7046,7 +7047,7 @@ function rda_refusal(): string {
   return o;
 }
 
-pub function sleep_ms_func(p2: boolean): string {
+pub function sleep_ms_func(p2: bool): string {
   return sleep_body(
     "$__fern_sleep_ms", "ms",
     "(i64.mul (local.get $ms) (i64.const 1000000))",
@@ -7054,11 +7055,11 @@ pub function sleep_ms_func(p2: boolean): string {
   );
 }
 
-pub function sleep_ns_func(p2: boolean): string {
+pub function sleep_ns_func(p2: bool): string {
   return sleep_body("$__fern_sleep_ns", "ns", "(local.get $ns)", p2);
 }
 
-function sleep_body(name: string, param: string, timeout: string, p2: boolean): string {
+function sleep_body(name: string, param: string, timeout: string, p2: bool): string {
   if (p2) {
     let o2 = "  (func " + name + " (param $" + param + " i64) (result i32)\n";
     o2 += "    (local $p i32)\n";
@@ -7507,7 +7508,7 @@ pub function crc32_cksum_helper(): string {
   return crc32_cksum_helper_for(false);
 }
 
-function crc32_cksum_helper_for(array: boolean): string {
+function crc32_cksum_helper_for(array: bool): string {
   let o = "";
   let name = "__fern_crc32_cksum";
   let decode = view_string_decode("$s", "$p", "$len");
@@ -8137,7 +8138,7 @@ function buf_take_bytes_helper(): string {
   return o + "    (local.get $a))\n";
 }
 
-function buf_table_helpers(needs: string[], raw: boolean): string {
+function buf_table_helpers(needs: string[], raw: bool): string {
   let variant = "";
   let s_len = str_len_wat("(local.get $s)");
   let s_data = str_data_wat("(local.get $s)");
@@ -8595,7 +8596,7 @@ pub function args_helpers(): string {
   return o;
 }
 
-pub function args_func(set_args: boolean): string {
+pub function args_func(set_args: bool): string {
   let o = "";
   o += "  (func $__fern_args (result i32)\n";
   o += "    (local $argc i32) (local $bufsz i32) (local $ptrs i32) (local $buf i32)\n";
@@ -8636,7 +8637,7 @@ pub function args_func(set_args: boolean): string {
   return o;
 }
 
-function args_set_answer(set_args: boolean): string {
+function args_set_answer(set_args: bool): string {
   if (!set_args) {
     return "";
   }
@@ -8761,7 +8762,7 @@ pub function readfile_func(): string {
   return readfile_named("$__fern_read_file", true);
 }
 
-function readfile_named(name: string, checked: boolean): string {
+function readfile_named(name: string, checked: bool): string {
   let o = "";
   o += "  (func " + name + " (param $np i32) (result i32)\n";
   o += "    (local $err i32) (local $fd i32) (local $blk i32) (local $off i32) (local $n i32) (local $tmp i32) (local $cap i32) (local $grown i32)\n";
@@ -8838,7 +8839,7 @@ pub function readfile_bytes_func(): string {
   return o;
 }
 
-pub function writefile_bytes_func(p2: boolean): string {
+pub function writefile_bytes_func(p2: bool): string {
   let o = "";
   o += "(func $__fern_write_file_bytes (param $np i32) (param $bytes i32) (result i32)\n";
   o += "    (local $err i32) (local $fd i32) (local $strm i32) (local $n i32) (local $i i32) (local $at i32) (local $count i32) (local $closed i32) (local $res i32)\n";
@@ -9016,7 +9017,7 @@ pub function writer_write_func(): string {
   return o;
 }
 
-pub function writer_bytes_func(all: boolean, p2: boolean): string {
+pub function writer_bytes_func(all: bool, p2: bool): string {
   let name = "write_some_bytes";
   let more = "      (br $done)\n";
   let success = "    (local.set $res (call $__fern_str_box (i32.const 16))) (i32.store (local.get $res) (i32.const 0))\n    (i64.store offset=8 (local.get $res) (i64.extend_i32_u (local.get $count)))\n    (local.get $res)\n";
@@ -9048,14 +9049,14 @@ pub function writer_bytes_func(all: boolean, p2: boolean): string {
   return o;
 }
 
-function p2_chunk(p2: boolean, n: string): string {
+function p2_chunk(p2: bool, n: string): string {
   if (!p2) {
     return n;
   }
   return "(select (i32.const 4096) " + n + " (i32.gt_u " + n + " (i32.const 4096)))";
 }
 
-pub function writer_write_some_func(p2: boolean): string {
+pub function writer_write_some_func(p2: bool): string {
   let o = "";
   o += "  (func $__fern_writer_write_some (param $fd i32) (param $box i32) (result i32)\n";
   o += "    (local $err i32) (local $n i32) (local $res i32) (local $path i32)\n";
@@ -9158,7 +9159,7 @@ pub function reader_read_chunk_func(): string {
   return o;
 }
 
-pub function reader_close_func(dir_off: boolean): string {
+pub function reader_close_func(dir_off: bool): string {
   let o = "";
   o += "  (func $__fern_reader_close (param $fd i32) (result i32)\n";
   o += "    (local $opt i32) (local $err i32) (local $path i32)\n";
@@ -9224,7 +9225,7 @@ pub function udivrem_helpers(t: string, suffix: string): string {
   return util.str_join_chunks(parts);
 }
 
-pub function lc_globals(lc: boolean): string {
+pub function lc_globals(lc: bool): string {
   if (!lc) {
     return "";
   }
@@ -9236,7 +9237,7 @@ pub function lc_globals(lc: boolean): string {
   return o;
 }
 
-function lc_bump_alloc(nexpr: string, lc: boolean): string {
+function lc_bump_alloc(nexpr: string, lc: bool): string {
   if (!lc) {
     return "";
   }
@@ -9245,7 +9246,7 @@ function lc_bump_alloc(nexpr: string, lc: boolean): string {
   return o;
 }
 
-function lc_bump_free(nexpr: string, lc: boolean): string {
+function lc_bump_free(nexpr: string, lc: bool): string {
   if (!lc) {
     return "";
   }
@@ -9288,7 +9289,7 @@ function lc_label(text: string): string {
 }
 
 // `quar` says that the module has the -sanitize quarantine.
-pub function lc_report_and_exit_wrapper(lc: boolean, sanitize: boolean, quar: boolean, set_args: boolean, dir_off: boolean, structs: irtables.StructTab): string {
+pub function lc_report_and_exit_wrapper(lc: bool, sanitize: bool, quar: bool, set_args: bool, dir_off: bool, structs: irtables.StructTab): string {
   if (!lc) {
     return "";
   }
@@ -9311,7 +9312,7 @@ function dir_off_release(): string {
   return o + "      (global.set $__fern_dir_off (i32.const 0))))\n";
 }
 
-function lc_exit_report(lc: boolean): string {
+function lc_exit_report(lc: bool): string {
   if (!lc) {
     return "";
   }
@@ -9331,7 +9332,7 @@ function low_byte_wat(result: string): string {
   return "(i32.and " + result + " (i32.const 255))";
 }
 
-function component_run_entry(report: boolean, sanitize: boolean, quar: boolean, set_args: boolean, fdt: boolean, call_main: string, structs: irtables.StructTab): string {
+function component_run_entry(report: bool, sanitize: bool, quar: bool, set_args: bool, fdt: bool, call_main: string, structs: irtables.StructTab): string {
   if (!report) {
     return "  (func $__fern_lang_run (result i32) (i32.eqz (i32.eqz " + call_main + ")))\n";
   }
@@ -9403,7 +9404,7 @@ function san_census_funcs(structs: irtables.StructTab): string {
   return o;
 }
 
-function lc_report_funcs(sanitize: boolean, quar: boolean, set_args: boolean, tables: string, structs: irtables.StructTab): string {
+function lc_report_funcs(sanitize: bool, quar: bool, set_args: bool, tables: string, structs: irtables.StructTab): string {
   let o = "";
   if (quar) {
     o += san_census_funcs(structs);
@@ -9577,14 +9578,14 @@ function san_redzone_funcs(h: WasmHeap, flc: string): string {
   return o + "    (local.get $p))\n";
 }
 
-function san_poison_check(san: boolean, rc: string): string {
+function san_poison_check(san: bool, rc: string): string {
   if (!san) {
     return "";
   }
   return "    (if (i32.eq (local.get " + rc + ") (i32.const " + san_poison() + ")) (then (call $__fern_san_uaf)))\n";
 }
 
-function san_over_call(san: boolean): string {
+function san_over_call(san: bool): string {
   if (!san) {
     return "";
   }
@@ -9814,7 +9815,7 @@ function san_probe_wat(probe: string, abort: string, h: WasmHeap, slot: string, 
 
 // The layout and the switches of the wasm heap runtime. Under `san` a release
 // goes to a quarantine of `budget` bytes (0 for no bound).
-pub struct WasmHeap { base: i32, fl_base: i32, fl_cells: i32, lfl_base: i32, rawdir: i32, sandir: i32, raw_user: boolean, count: boolean, lc: boolean, san: boolean, harden: boolean, budget: i64 }
+pub struct WasmHeap { base: i32, fl_base: i32, fl_cells: i32, lfl_base: i32, rawdir: i32, sandir: i32, raw_user: bool, count: bool, lc: bool, san: bool, harden: bool, budget: i64 }
 
 // Takes `$n` bytes from the heap cursor into `$p` and returns `$p`.
 function bump_wat(): string {
@@ -10132,7 +10133,7 @@ pub function heap_alloc_helpers(h: WasmHeap): string {
   return o;
 }
 
-pub function rc_runtime_helpers(heap_base: i32, san: boolean): string {
+pub function rc_runtime_helpers(heap_base: i32, san: bool): string {
   let lo = util.i32_to_string(heap_base);
   let o = "";
   o += "  (func $__fern_oob_abort (result i32) (call $__fern_abort_arr) (unreachable))\n";
@@ -10574,11 +10575,11 @@ pub function arr_push_strided(suffix: string, vty: string, sop: string, stride: 
   return o;
 }
 
-function p1_file_io(needs: string[]): boolean {
+function p1_file_io(needs: string[]): bool {
   return need_any(needs, ["read_file", "read_file_bytes", "map_file", "write_file", "write_file_bytes", "truncate"]) || need_dir_list(needs) || need_open_file(needs);
 }
 
-function p1_fd_read(needs: string[]): boolean {
+function p1_fd_read(needs: string[]): bool {
   return p1_file_io(needs) || need_fd_read(needs);
 }
 
@@ -10607,7 +10608,7 @@ function preview1_metadata_imports(parts: string[], needs: string[]): string[] {
   return parts;
 }
 
-function preview1_imports(needs: string[], lc: boolean): string {
+function preview1_imports(needs: string[], lc: bool): string {
   let parts: string[] = [];
   if (lc) {
     parts = parts.append("  (import \"wasi_snapshot_preview1\" \"proc_exit\" (func $__fern_proc_exit_raw (param i32)))\n");
@@ -10620,14 +10621,14 @@ function preview1_imports(needs: string[], lc: boolean): string {
   return preview1_imports_part_1(needs, lc, parts);
 }
 
-function preview1_imports_part_1(needs: string[], lc: boolean, parts: string[]): string {
+function preview1_imports_part_1(needs: string[], lc: bool, parts: string[]): string {
   if (lc || needs_abort(needs) || need(needs, "print_str") || need(needs, "eprint_str") || need(needs, "putchar") || (need(needs, "write_file") || need(needs, "write_file_bytes")) || need(needs, "writer_write") || (need(needs, "write_some") || need(needs, "write_bytes") || need(needs, "write_some_bytes"))) {
     parts = parts.append("  (import \"wasi_snapshot_preview1\" \"fd_write\" (func $__fern_fd_write (param i32 i32 i32 i32) (result i32)))\n");
   }
   return preview1_imports_part_2(needs, lc, parts);
 }
 
-function preview1_imports_part_2(needs: string[], lc: boolean, parts: string[]): string {
+function preview1_imports_part_2(needs: string[], lc: bool, parts: string[]): string {
   if (p1_file_io(needs)) {
     parts = parts.append(file_imports());
   }
@@ -10646,7 +10647,7 @@ function preview1_imports_part_2(needs: string[], lc: boolean, parts: string[]):
   return preview1_imports_part_3(needs, lc, parts);
 }
 
-function preview1_imports_part_3(needs: string[], lc: boolean, parts: string[]): string {
+function preview1_imports_part_3(needs: string[], lc: bool, parts: string[]): string {
   if (need(needs, "monotonic_ns") || need(needs, "now_unix_ms") || need(needs, "now_ns")) {
     parts = parts.append("  (import \"wasi_snapshot_preview1\" \"clock_time_get\" (func $__fern_clock_time_get (param i32 i64 i32) (result i32)))\n");
   }
@@ -10666,7 +10667,7 @@ function preview1_imports_part_3(needs: string[], lc: boolean, parts: string[]):
   return preview1_imports_part_4(needs, lc, parts);
 }
 
-function preview1_imports_part_4(needs: string[], lc: boolean, parts: string[]): string {
+function preview1_imports_part_4(needs: string[], lc: bool, parts: string[]): string {
   if (need(needs, "remove_dir_all")) {
     parts = parts.append(remove_dir_import());
   }
@@ -10688,7 +10689,7 @@ function preview1_imports_part_4(needs: string[], lc: boolean, parts: string[]):
   return preview1_imports_part_5(needs, lc, parts);
 }
 
-function preview1_imports_part_5(needs: string[], lc: boolean, parts: string[]): string {
+function preview1_imports_part_5(needs: string[], lc: bool, parts: string[]): string {
   if (need(needs, "read_link")) {
     parts = parts.append(readlink_import());
   }
@@ -10708,7 +10709,7 @@ function preview1_imports_part_5(needs: string[], lc: boolean, parts: string[]):
   return util.str_join_chunks(parts);
 }
 
-function preview2_wasi_imports(needs: string[], sleep_p2: boolean): string {
+function preview2_wasi_imports(needs: string[], sleep_p2: bool): string {
   let parts: string[] = [];
   if (need_any(needs, ["tcp_connect_with", "tcp_close", "tcp_listen", "tcp_listen_with", "tcp_accept", "tcp_accept_with", "tcp_pollable", "wasm_name_lookup"]) || need_udp_socket(needs)) {
     parts = parts.append(wasi_instance_network_import());
@@ -10790,11 +10791,11 @@ pub struct WasmUnit {
   fns: string[],
 }
 
-function needs_str_split(needs: string[]): boolean {
+function needs_str_split(needs: string[]): bool {
   return need(needs, "str_split") || need(needs, "@uses_str_lines");
 }
 
-pub function with_runtime_units(units: WasmUnit[], needs: string[], rt_lower: (parser.Module) => physicalbody.Lowered, san: boolean, quick: boolean): WasmUnit[] {
+pub function with_runtime_units(units: WasmUnit[], needs: string[], rt_lower: (parser.Module) => physicalbody.Lowered, san: bool, quick: bool): WasmUnit[] {
   let roots = "";
   if (need(needs, "@uses_str_cmp")) {
     roots += " __fern_strcmp";
@@ -10879,7 +10880,7 @@ function declared_runtime(mod: parser.Module, declared: util.NameIndex): parser.
   return parser.Module { ...mod, funcs: funcs };
 }
 
-function module_needs_type_ids(units: WasmUnit[], needs: string[]): boolean {
+function module_needs_type_ids(units: WasmUnit[], needs: string[]): bool {
   // Runtime IO helpers can read IDs outside the complete unit bodies.
   if (needs_io_error(needs)) {
     return true;
@@ -10982,13 +10983,13 @@ function kernel_helper_parts(needs: string[], parts0: string[]): string[] {
   return parts;
 }
 
-function path_fs_bodies(parts: string[], needs: string[], mode: i32, san: boolean): string[] {
+function path_fs_bodies(parts: string[], needs: string[], mode: i32, san: bool): string[] {
   parts = path_fs_metadata_bodies(parts, needs, san);
   parts = path_fs_link_bodies(parts, needs, mode);
   return path_fs_directory_bodies(parts, needs, mode, san);
 }
 
-function path_fs_metadata_bodies(parts: string[], needs: string[], san: boolean): string[] {
+function path_fs_metadata_bodies(parts: string[], needs: string[], san: bool): string[] {
   if (need(needs, "stat")) {
     parts = parts.append(stat_func(san));
   }
@@ -11035,7 +11036,7 @@ function path_fs_link_bodies(parts: string[], needs: string[], mode: i32): strin
   return parts;
 }
 
-function path_fs_directory_bodies(parts: string[], needs: string[], mode: i32, san: boolean): string[] {
+function path_fs_directory_bodies(parts: string[], needs: string[], mode: i32, san: bool): string[] {
   for name in ["read_dir", "read_dir_all", "read_dir_ino", "read_dir_ino_all"] {
     if (need(needs, name)) {
       parts = parts.append(read_dir_body("__fern_" + name, mode, san));
@@ -11576,7 +11577,7 @@ pub function emit_ir_module_units(units: WasmUnit[], mod: parser.Module, needs: 
   return util.str_join_chunks(parts);
 }
 
-pub function is_struct_type(structs: irtables.StructTab, t: string): boolean {
+pub function is_struct_type(structs: irtables.StructTab, t: string): bool {
   for i in 0..structs.decls.len() {
     if (structs.decls[i].name == t) {
       return true;
@@ -11586,7 +11587,7 @@ pub function is_struct_type(structs: irtables.StructTab, t: string): boolean {
 }
 
 pub function wat_extern_valtype(t: string): string {
-  if (parser.is_float_type_name(t)) {
+  if (typeinfo.is_float_type_name(t)) {
     return "f64";
   }
   if (t == "i64" || t == "u64" || t == "s64") {
@@ -11609,7 +11610,7 @@ function extern_core_arg(t: string, local: string): string {
   return "(local.get " + local + ")";
 }
 
-function has_extern_f32(f: ast.FuncDecl): boolean {
+function has_extern_f32(f: ast.FuncDecl): bool {
   if (f.ret_type == "f32") {
     return true;
   }
@@ -11621,11 +11622,11 @@ function has_extern_f32(f: ast.FuncDecl): boolean {
   return false;
 }
 
-pub function is_extern_composite_ret(mod: parser.Module, t: string): boolean {
-  return t == "string" || t == "u8[]" || t == "boolean[]" || extern_array_param_supported(t) || extern_record_result_supported(mod, t) || extern_sum_result_supported(t) || extern_variant_result_supported(mod, t) || extern_string_tuple_array_result(t) || extern_tuple_param_supported(t);
+pub function is_extern_composite_ret(mod: parser.Module, t: string): bool {
+  return t == "string" || t == "u8[]" || t == "bool[]" || extern_array_param_supported(t) || extern_record_result_supported(mod, t) || extern_sum_result_supported(t) || extern_variant_result_supported(mod, t) || extern_string_tuple_array_result(t) || extern_tuple_param_supported(t);
 }
 
-pub function extern_array_param_supported(t: string): boolean {
+pub function extern_array_param_supported(t: string): bool {
   if (t.len() <= 2 || !t.ends_with("[]")) {
     return false;
   }
@@ -11634,21 +11635,21 @@ pub function extern_array_param_supported(t: string): boolean {
 }
 
 // The list types an @export function takes and returns through the canonical ABI.
-pub function extern_export_list(t: string): boolean {
+pub function extern_export_list(t: string): bool {
   return extern_array_param_supported(t) || extern_byte_array_param(t);
 }
 
-pub function extern_byte_array_param(t: string): boolean {
-  return t == "u8[]" || t == "boolean[]";
+pub function extern_byte_array_param(t: string): bool {
+  return t == "u8[]" || t == "bool[]";
 }
 
 // A canonical string or list field consists of a pointer and a length.
-function extern_span_type(t: string): boolean {
+function extern_span_type(t: string): bool {
   return t == "string" || extern_export_list(t);
 }
 
-pub function extern_field_is_scalar(ft: string): boolean {
-  return ft == "i32" || ft == "u32" || ft == "u8" || ft == "boolean" || ft == "i64" || ft == "u64" || parser.is_float_type_name(ft);
+pub function extern_field_is_scalar(ft: string): bool {
+  return ft == "i32" || ft == "u32" || ft == "u8" || ft == "bool" || ft == "i64" || ft == "u64" || typeinfo.is_float_type_name(ft);
 }
 
 function extern_param_field_load(ft: string, addr: string): string {
@@ -11658,7 +11659,7 @@ function extern_param_field_load(ft: string, addr: string): string {
   if (ft == "f32") {
     return "(f32.demote_f64 (f64.load " + addr + "))";
   }
-  if (parser.is_float_type_name(ft)) {
+  if (typeinfo.is_float_type_name(ft)) {
     return "(f64.load " + addr + ")";
   }
   return "(" + extern_field_load_op(ft) + " " + addr + ")";
@@ -11707,7 +11708,7 @@ pub function extern_record_leaf_count(mod: parser.Module, t: string): i32 {
   return 0;
 }
 
-pub function extern_record_nestable(mod: parser.Module, t: string): boolean {
+pub function extern_record_nestable(mod: parser.Module, t: string): bool {
   for i in 0..mod.structs.len() {
     if (mod.structs[i].name == t) {
       let n = mod.structs[i].fields.len();
@@ -11749,7 +11750,7 @@ pub function extern_record_depth(mod: parser.Module, t: string): i32 {
   return 0;
 }
 
-pub function extern_record_param_supported(mod: parser.Module, t: string): boolean {
+pub function extern_record_param_supported(mod: parser.Module, t: string): bool {
   if (!extern_record_nestable(mod, t)) {
     return false;
   }
@@ -11757,7 +11758,7 @@ pub function extern_record_param_supported(mod: parser.Module, t: string): boole
   return leaves >= 1 && leaves <= 16;
 }
 
-pub function extern_record_result_supported(mod: parser.Module, t: string): boolean {
+pub function extern_record_result_supported(mod: parser.Module, t: string): bool {
   if (!extern_record_param_supported(mod, t)) {
     return false;
   }
@@ -11765,7 +11766,7 @@ pub function extern_record_result_supported(mod: parser.Module, t: string): bool
   return extern_record_leaf_count(mod, t) > 1 || extern_field_is_scalar(struct_field_type_at(stab, t, 0));
 }
 
-pub function extern_plain_enum_param(mod: parser.Module, t: string): boolean {
+pub function extern_plain_enum_param(mod: parser.Module, t: string): bool {
   let stab = irtables.struct_tab(mod.structs, mod.enums);
   for i in 0..mod.enums.len() {
     if (mod.enums[i].name == t) {
@@ -11785,7 +11786,7 @@ pub function extern_plain_enum_param(mod: parser.Module, t: string): boolean {
   return false;
 }
 
-pub function extern_variant_param_supported(mod: parser.Module, t: string): boolean {
+pub function extern_variant_param_supported(mod: parser.Module, t: string): bool {
   let stab = irtables.struct_tab(mod.structs, mod.enums);
   for i in 0..mod.enums.len() {
     if (mod.enums[i].name == t) {
@@ -11871,7 +11872,7 @@ pub function extern_variant_max_fields(mod: parser.Module, t: string): i32 {
   return 0;
 }
 
-pub function extern_variant_is_multifield(mod: parser.Module, t: string): boolean {
+pub function extern_variant_is_multifield(mod: parser.Module, t: string): bool {
   return extern_variant_max_fields(mod, t) >= 2;
 }
 
@@ -12067,7 +12068,7 @@ function extern_variant_area_size(mod: parser.Module, t: string): i32 {
   return extern_variant_payload_align(mod, t) + big;
 }
 
-pub function extern_variant_join_is64(mod: parser.Module, t: string): boolean {
+pub function extern_variant_join_is64(mod: parser.Module, t: string): bool {
   let stab = irtables.struct_tab(mod.structs, mod.enums);
   for i in 0..mod.enums.len() {
     if (mod.enums[i].name == t) {
@@ -12087,7 +12088,7 @@ pub function extern_variant_join_is64(mod: parser.Module, t: string): boolean {
   return false;
 }
 
-pub function extern_variant_is_uniform_f64(mod: parser.Module, t: string): boolean {
+pub function extern_variant_is_uniform_f64(mod: parser.Module, t: string): bool {
   let stab = irtables.struct_tab(mod.structs, mod.enums);
   for i in 0..mod.enums.len() {
     if (mod.enums[i].name == t) {
@@ -12108,7 +12109,7 @@ pub function extern_variant_is_uniform_f64(mod: parser.Module, t: string): boole
   return false;
 }
 
-pub function extern_variant_has_f32_arm(mod: parser.Module, t: string): boolean {
+pub function extern_variant_has_f32_arm(mod: parser.Module, t: string): bool {
   let stab = irtables.struct_tab(mod.structs, mod.enums);
   for i in 0..mod.enums.len() {
     if (mod.enums[i].name == t) {
@@ -12211,7 +12212,7 @@ pub function extern_variant_result_store_f32_arm(mod: parser.Module, vn: string)
   return "(i32.store offset=" + poff + " (local.get $s) (i32.load offset=4 (local.get $rb)))";
 }
 
-pub function extern_variant_result_supported(mod: parser.Module, t: string): boolean {
+pub function extern_variant_result_supported(mod: parser.Module, t: string): bool {
   return extern_variant_param_supported(mod, t) || extern_variant_string_arms(mod, t).len() > 0;
 }
 
@@ -12291,14 +12292,14 @@ pub function extern_plain_enum_sid(mod: parser.Module, t: string, dloc: string):
 }
 
 pub function extern_field_load_op(ft: string): string {
-  if (ft == "u8" || ft == "boolean") {
+  if (ft == "u8" || ft == "bool") {
     return "i32.load8_u";
   }
   return "i32.load";
 }
 
 pub function extern_canon_field_size(ft: string): i32 {
-  if (ft == "u8" || ft == "boolean") {
+  if (ft == "u8" || ft == "bool") {
     return 1;
   }
   if (ft == "i64" || ft == "u64" || ft == "f64") {
@@ -12314,7 +12315,7 @@ function extern_canon_load(ft: string, addr: string): string {
   if (ft == "f32") {
     return "(f32.load " + addr + ")";
   }
-  if (parser.is_float_type_name(ft)) {
+  if (typeinfo.is_float_type_name(ft)) {
     return "(f64.load " + addr + ")";
   }
   return "(" + extern_field_load_op(ft) + " " + addr + ")";
@@ -12327,7 +12328,7 @@ function extern_slot_store(ft: string, addr: string, v: string): string {
   if (ft == "f32") {
     return "(f64.store " + addr + " (f64.promote_f32 " + v + "))";
   }
-  if (parser.is_float_type_name(ft)) {
+  if (typeinfo.is_float_type_name(ft)) {
     return "(f64.store " + addr + " " + v + ")";
   }
   return "(i32.store " + addr + " " + v + ")";
@@ -12470,14 +12471,14 @@ pub function struct_field_type_at(structs: irtables.StructTab, tn: string, idx: 
   return "";
 }
 
-pub function extern_record_ret_direct(mod: parser.Module, t: string): boolean {
+pub function extern_record_ret_direct(mod: parser.Module, t: string): bool {
   let stab = irtables.struct_tab(mod.structs, mod.enums);
   return extern_record_result_supported(mod, t)
     && struct_field_count(stab, t) == 1
     && extern_field_is_scalar(struct_field_type_at(stab, t, 0));
 }
 
-pub function extern_sum_param_supported(t: string): boolean {
+pub function extern_sum_param_supported(t: string): bool {
   let r = typeref.parse_type_ref(t);
   if (r.array_depth != 0) {
     return false;
@@ -12491,23 +12492,23 @@ pub function extern_sum_param_supported(t: string): boolean {
   return false;
 }
 
-function extern_i32_payload(p: string): boolean {
+function extern_i32_payload(p: string): bool {
   return p == "i32" || p == "u32" || typeref.spelling_is_own(p);
 }
 
-pub function extern_sum_param_is_option(t: string): boolean {
+pub function extern_sum_param_is_option(t: string): bool {
   let r = typeref.parse_type_ref(t);
   return r.base == "Option" && (r.args.len() > 0 || r.array_depth > 0);
 }
 
-pub function extern_sum_result_supported(t: string): boolean {
+pub function extern_sum_result_supported(t: string): bool {
   if (extern_sum_param_supported(t) || extern_sum_wide_payload(t)) {
     return true;
   }
   return extern_sum_heap_payload(t).len() > 0;
 }
 
-function extern_sum_wide_payload(t: string): boolean {
+function extern_sum_wide_payload(t: string): bool {
   let r = typeref.parse_type_ref(t);
   if (r.array_depth != 0) {
     return false;
@@ -12521,7 +12522,7 @@ function extern_sum_wide_payload(t: string): boolean {
   return false;
 }
 
-function extern_i64_payload(p: string): boolean {
+function extern_i64_payload(p: string): bool {
   return p == "i64" || p == "u64";
 }
 
@@ -12548,7 +12549,7 @@ pub function extern_sum_heap_payload(t: string): string {
   return "";
 }
 
-pub function extern_string_tuple_array_result(t: string): boolean {
+pub function extern_string_tuple_array_result(t: string): bool {
   if (t.len() <= 2 || !t.ends_with("[]")) {
     return false;
   }
@@ -12576,7 +12577,7 @@ pub function tuple_type_elem_count(t: string): i32 {
   return idx;
 }
 
-pub function extern_tuple_param_supported(t: string): boolean {
+pub function extern_tuple_param_supported(t: string): bool {
   let n = tuple_type_elem_count(t);
   if (n < 2 || n > 16) {
     return false;
@@ -12590,7 +12591,7 @@ pub function extern_tuple_param_supported(t: string): boolean {
   return true;
 }
 
-pub function has_extern_mem_param(mod: parser.Module, f: ast.FuncDecl): boolean {
+pub function has_extern_mem_param(mod: parser.Module, f: ast.FuncDecl): bool {
   for i in 0..f.params.len() {
     let pt = f.params[i].type_name;
     if (pt == "string" || extern_array_param_supported(pt) || extern_byte_array_param(pt) || extern_record_param_supported(mod, pt) || extern_sum_param_supported(pt) || extern_tuple_param_supported(pt) || extern_plain_enum_param(mod, pt) || extern_variant_param_supported(mod, pt)) {
@@ -12600,14 +12601,14 @@ pub function has_extern_mem_param(mod: parser.Module, f: ast.FuncDecl): boolean 
   return false;
 }
 
-function extern_marshals(mod: parser.Module, f: ast.FuncDecl): boolean {
+function extern_marshals(mod: parser.Module, f: ast.FuncDecl): bool {
   if (has_extern_mem_param(mod, f)) {
     return true;
   }
   return has_extern_f32(f) && (extern_sum_result_supported(f.ret_type) || !is_extern_composite_ret(mod, f.ret_type) && !extern_plain_enum_param(mod, f.ret_type));
 }
 
-pub function extern_needs_wrapper(mod: parser.Module, f: ast.FuncDecl): boolean {
+pub function extern_needs_wrapper(mod: parser.Module, f: ast.FuncDecl): bool {
   return is_extern_composite_ret(mod, f.ret_type) || has_extern_mem_param(mod, f) || extern_plain_enum_param(mod, f.ret_type)
     || has_extern_f32(f) || !returns_value(f.ret_type);
 }
@@ -12715,7 +12716,7 @@ pub function export_func_params(mod: parser.Module, name: string): ast.ParamDecl
   return none;
 }
 
-pub function export_has_param(params: ast.ParamDecl[], ty: string): boolean {
+pub function export_has_param(params: ast.ParamDecl[], ty: string): bool {
   for i in 0..params.len() {
     if (params[i].type_name == ty) {
       return true;
@@ -12724,7 +12725,7 @@ pub function export_has_param(params: ast.ParamDecl[], ty: string): boolean {
   return false;
 }
 
-pub function export_has_numeric_array_param(params: ast.ParamDecl[]): boolean {
+pub function export_has_numeric_array_param(params: ast.ParamDecl[]): bool {
   for i in 0..params.len() {
     if (extern_export_list(params[i].type_name)) {
       return true;
@@ -12733,7 +12734,7 @@ pub function export_has_numeric_array_param(params: ast.ParamDecl[]): boolean {
   return false;
 }
 
-pub function module_has_array_param_export(mod: parser.Module): boolean {
+pub function module_has_array_param_export(mod: parser.Module): bool {
   for i in 0..mod.exports.len() {
     if (export_has_numeric_array_param(export_func_params(mod, mod.exports[i].func_name))) {
       return true;
@@ -12932,7 +12933,7 @@ pub function build_export_wrapper(fname: string, params: ast.ParamDecl[], ret: s
   return head + locals + body + cleanup + "  )\n";
 }
 
-pub function export_needs_heap(mod: parser.Module): boolean {
+pub function export_needs_heap(mod: parser.Module): bool {
   for i in 0..mod.exports.len() {
     let nm = mod.exports[i].func_name;
     let params = export_func_params(mod, nm);
@@ -12943,7 +12944,7 @@ pub function export_needs_heap(mod: parser.Module): boolean {
   return false;
 }
 
-pub function export_needs_realloc(mod: parser.Module): boolean {
+pub function export_needs_realloc(mod: parser.Module): bool {
   for i in 0..mod.exports.len() {
     let params = export_func_params(mod, mod.exports[i].func_name);
     if (export_has_param(params, "string") || export_has_numeric_array_param(params)) {
@@ -12977,7 +12978,7 @@ pub function extern_exports(mod: parser.Module): string {
   return util.str_join_chunks(parts);
 }
 
-function lifts_async(mod: parser.Module, mode: i32): boolean {
+function lifts_async(mod: parser.Module, mode: i32): bool {
   return mode == 2 && !module_is_proxy(mod) && async_exports(mod).len() > 0;
 }
 
@@ -12991,7 +12992,7 @@ pub function async_exports(mod: parser.Module): ast.FuncDecl[] {
   return out;
 }
 
-pub function is_sync_extern(f: ast.FuncDecl): boolean {
+pub function is_sync_extern(f: ast.FuncDecl): bool {
   return f.import_iface.len() > 0 && !f.async;
 }
 
@@ -13035,7 +13036,7 @@ function async_lower_imports(mod: parser.Module): string {
   return util.str_join_chunks(parts);
 }
 
-function is_stream_slot(f: ast.FuncDecl, i: i32): boolean {
+function is_stream_slot(f: ast.FuncDecl, i: i32): bool {
   for k in f.streams {
     if (k == i) {
       return true;
@@ -13053,7 +13054,7 @@ function stream_elem_of(f: ast.FuncDecl, i: i32): string {
 }
 
 pub function stream_wit_elem(t: string): string {
-  let fern: string[] = ["boolean", "u8", "i32", "u32", "i64", "u64", "f32", "f64"];
+  let fern: string[] = ["bool", "u8", "i32", "u32", "i64", "u64", "f32", "f64"];
   let wit: string[] = ["bool", "u8", "s32", "u32", "s64", "u64", "f32", "f64"];
   for i in 0..fern.len() {
     if (fern[i] == t) {
@@ -13251,7 +13252,7 @@ function stream_result_collect(f: ast.FuncDecl): string {
 }
 
 function async_result_load(t: string): string {
-  if (t == "u8" || t == "boolean") {
+  if (t == "u8" || t == "bool") {
     return "(i32.load8_u (local.get $rb))";
   }
   let vt = extern_core_valtype(t);
@@ -13273,7 +13274,7 @@ pub function list_elem(t: string): string {
 }
 
 pub function async_lift_valtype(t: string): i32 {
-  let names: string[] = ["boolean", "u8", "i32", "u32", "i64", "u64", "f32", "f64"];
+  let names: string[] = ["bool", "u8", "i32", "u32", "i64", "u64", "f32", "f64"];
   let vts: i32[] = [127, 125, 122, 121, 120, 119, 118, 117];
   for i in 0..names.len() {
     if (t == names[i]) {
@@ -13324,7 +13325,7 @@ function async_lift_wrappers(mod: parser.Module): string {
   return util.str_join_chunks(parts);
 }
 
-pub function module_has_extern_composite_result(mod: parser.Module): boolean {
+pub function module_has_extern_composite_result(mod: parser.Module): bool {
   for i in 0..mod.funcs.len() {
     if (mod.funcs[i].import_iface.len() > 0 && is_extern_composite_ret(mod, mod.funcs[i].ret_type)) {
       return true;
@@ -13333,13 +13334,13 @@ pub function module_has_extern_composite_result(mod: parser.Module): boolean {
   return false;
 }
 
-pub function module_extern_needs_heap(mod: parser.Module): boolean {
+pub function module_extern_needs_heap(mod: parser.Module): bool {
   return module_needs_extern_wrappers(mod) || module_has_extern_composite_result(mod)
     || export_needs_heap(mod) || export_needs_realloc(mod) || module_has_array_param_export(mod)
     || async_imports(mod).len() > 0;
 }
 
-pub function module_needs_extern_wrappers(mod: parser.Module): boolean {
+pub function module_needs_extern_wrappers(mod: parser.Module): bool {
   for i in 0..mod.funcs.len() {
     if (is_sync_extern(mod.funcs[i]) && extern_needs_wrapper(mod, mod.funcs[i])) {
       return true;
@@ -13864,7 +13865,7 @@ pub function elem_slot_size(kind: string): i32 {
   if (kind == "f32") {
     return 4;
   }
-  if (elem_is_i64slot(kind) || parser.is_float_type_name(kind)) {
+  if (elem_is_i64slot(kind) || typeinfo.is_float_type_name(kind)) {
     return 8;
   }
   return 4;
@@ -13877,13 +13878,13 @@ pub function elem_store_op(kind: string): string {
   if (kind == "f32") {
     return "f32.store";
   }
-  if (parser.is_float_type_name(kind)) {
+  if (typeinfo.is_float_type_name(kind)) {
     return "f64.store";
   }
   return "i32.store";
 }
 
-function elem_is_i64slot(kind: string): boolean {
+function elem_is_i64slot(kind: string): bool {
   return kind == "i64" || kind == "u64";
 }
 
@@ -13894,13 +13895,13 @@ pub function elem_load_op(kind: string): string {
   if (kind == "f32") {
     return "f32.load";
   }
-  if (parser.is_float_type_name(kind)) {
+  if (typeinfo.is_float_type_name(kind)) {
     return "f64.load";
   }
   return "i32.load";
 }
 
-pub function returns_value(ret_type: string): boolean {
+pub function returns_value(ret_type: string): bool {
   if (ret_type.len() == 0) {
     return false;
   }
@@ -13926,7 +13927,7 @@ pub function parse_option_payload(t: string): string {
   return "";
 }
 
-function call_name_of(e: ast.Expr, own acc: Map[string, boolean]): Map[string, boolean] {
+function call_name_of(e: ast.Expr, own acc: Map[string, bool]): Map[string, bool] {
   match (e) {
     ast.ExprCall(c) => {
       match (c.callee) {
@@ -13942,7 +13943,7 @@ function call_name_of(e: ast.Expr, own acc: Map[string, boolean]): Map[string, b
 }
 
 function called_names(mod: parser.Module): util.NameIndex {
-  let acc: Map[string, boolean] = map_new(64);
+  let acc: Map[string, bool] = map_new(64);
   for f in 0..mod.funcs.len() {
     let i = 0;
     while (i < mod.funcs[f].body.len()) {
@@ -13953,13 +13954,13 @@ function called_names(mod: parser.Module): util.NameIndex {
   return util.name_index(acc.keys());
 }
 
-struct HostNeeds { io: boolean, rd: boolean, wr: boolean, env: boolean, args: boolean, rnd: boolean, clkw: boolean, clkm: boolean, clkres: boolean, ep: boolean, ex: boolean, net: boolean, fs: boolean, wait: boolean }
+struct HostNeeds { io: bool, rd: bool, wr: bool, env: bool, args: bool, rnd: bool, clkw: bool, clkm: bool, clkres: bool, ep: bool, ex: bool, net: bool, fs: bool, wait: bool }
 
-pub function census_on(sw: asmcore.Switches): boolean {
+pub function census_on(sw: asmcore.Switches): bool {
   return sw.sanitize || sw.leak_check;
 }
 
-function host_needs(mod: parser.Module, census: boolean): HostNeeds {
+function host_needs(mod: parser.Module, census: bool): HostNeeds {
   let calls = called_names(mod);
   return HostNeeds {
     io: calls.has("print") || calls.has("write") || calls.has("putchar") || calls.has("stdout"),
@@ -13979,7 +13980,7 @@ function host_needs(mod: parser.Module, census: boolean): HostNeeds {
   };
 }
 
-function calls_any(calls: util.NameIndex, names: string[]): boolean {
+function calls_any(calls: util.NameIndex, names: string[]): bool {
   for name in names {
     if (calls.has(name)) {
       return true;
@@ -14028,7 +14029,7 @@ pub function lowered_shape(mod: parser.Module, sw: asmcore.Switches, bodies: irt
   return shape;
 }
 
-pub function component_needs_host(mod: parser.Module, sw: asmcore.Switches): boolean {
+pub function component_needs_host(mod: parser.Module, sw: asmcore.Switches): bool {
   let n = host_needs(mod, census_on(sw));
   return n.io || n.rd || n.wr || n.env || n.args || n.rnd || n.clkw || n.clkm || n.clkres || n.ep || n.ex || n.net || n.fs || n.wait;
 }
@@ -14183,7 +14184,7 @@ function emit_wasm_fround(f64tmp: i32, parts: string[]): string[] {
 }
 
 // On WASI each of these ops drops its operand and gives 0.
-function drops_to_zero(k: i32): boolean {
+function drops_to_zero(k: i32): bool {
   return k == ir.K_ISATTY || k == ir.K_SIGNAL_IGNORE || k == ir.K_SIGNAL_DEFAULT || k == ir.K_SIGNAL_CATCH
     || k == ir.K_SIGNAL_CATCH_INTERRUPTING || k == ir.K_SIGNAL_TAKEN || k == ir.K_CT_MARK || k == ir.K_SIGNAL_DISPOSITION;
 }
@@ -14239,7 +14240,7 @@ function empty_bytes_const(): string {
   return ir.op_const_bytes("").str;
 }
 
-function emit_wasm_alloc_u8(caggs: Placed, ns: string, arrtmp: i32, eltmp: i32, o: ir.Op, parts: string[], san: boolean): string[] {
+function emit_wasm_alloc_u8(caggs: Placed, ns: string, arrtmp: i32, eltmp: i32, o: ir.Op, parts: string[], san: bool): string[] {
   let stride = narrow_elem(o).size;
   if (o.width == 64) {
     stride = 8;
@@ -14266,7 +14267,7 @@ function emit_wasm_alloc_u8(caggs: Placed, ns: string, arrtmp: i32, eltmp: i32, 
   return parts;
 }
 
-function emit_wasm_raw_store_ptr(arrtmp: i32, eltmp: i32, parts: string[], san: boolean): string[] {
+function emit_wasm_raw_store_ptr(arrtmp: i32, eltmp: i32, parts: string[], san: bool): string[] {
   parts = parts.append("    local.set " + util.i32_to_string(eltmp) + "\n");
   parts = parts.append("    local.set " + util.i32_to_string(arrtmp) + "\n");
   parts = parts.append("    local.get " + util.i32_to_string(arrtmp) + "\n    i32.const 4\n    i32.mul\n    i32.add\n" + san_wr_top(san));
@@ -14310,7 +14311,7 @@ function emit_wasm_arr_make(arrtmp: i32, eltmp: i32, f64tmp: i32, i64tmp: i32, o
   return parts;
 }
 
-function emit_wasm_arr_get(arrtmp: i32, bctmp: i32, o: ir.Op, parts: string[], san: boolean): string[] {
+function emit_wasm_arr_get(arrtmp: i32, bctmp: i32, o: ir.Op, parts: string[], san: bool): string[] {
   parts = parts.append("    local.set " + util.i32_to_string(bctmp) + "\n");
   if (o.i32_imm == 2 || o.i32_imm == 3) {
     parts = parts.append(if (o.i32_imm == 3) { wasm_index_sign_trap(bctmp, "arr") } else { wasm_arr_index_trap(arrtmp, bctmp, "arr", san) });
@@ -14352,7 +14353,7 @@ function emit_wasm_str_index(arrtmp: i32, bctmp: i32, check: i32, parts: string[
   return parts;
 }
 
-function emit_wasm_arr_set(arrtmp: i32, bctmp: i32, eltmp: i32, f64tmp: i32, i64tmp: i32, o: ir.Op, parts: string[], san: boolean): string[] {
+function emit_wasm_arr_set(arrtmp: i32, bctmp: i32, eltmp: i32, f64tmp: i32, i64tmp: i32, o: ir.Op, parts: string[], san: bool): string[] {
   if (o.width == 64 && o.unsigned) {
     parts = parts.append("    local.set " + util.i32_to_string(i64tmp) + "\n");
     parts = parts.append("    local.set " + util.i32_to_string(bctmp) + "\n");
@@ -14389,7 +14390,7 @@ function fn_slot_push(cx: WasmOpCtx, name: string): string {
   return "    global.get " + fn_base_global(cx.ns) + "\n    i32.const " + util.i32_to_string(cx.fn_table.find(name) - fn_table_base()) + "\n    i32.add\n";
 }
 
-function emit_wasm_struct_make(arrtmp: i32, eltmp: i32, f64tmp: i32, i64tmp: i32, o: ir.Op, structs: irtables.StructTab, parts: string[], san: boolean): string[] {
+function emit_wasm_struct_make(arrtmp: i32, eltmp: i32, f64tmp: i32, i64tmp: i32, o: ir.Op, structs: irtables.StructTab, parts: string[], san: bool): string[] {
   let nf = o.i32_imm;
   parts = parts.append("    i32.const " + util.i32_to_string(8 + nf * 8) + "\n    call $__fern_str_box\n    local.set " + util.i32_to_string(arrtmp) + "\n");
   parts = parts.append("    local.get " + util.i32_to_string(arrtmp) + "\n" + tid_get(o.str) + "    i32.store\n" + san_shape_op(san, arrtmp, o.str));
@@ -14469,7 +14470,7 @@ function emit_wasm_tuple_make(arrtmp: i32, eltmp: i32, f64tmp: i32, i64tmp: i32,
     if (tk == "i64") {
       parts = parts.append("    local.set " + util.i32_to_string(i64tmp) + "\n");
       parts = parts.append("    local.get " + util.i32_to_string(arrtmp) + "\n    i32.const " + util.i32_to_string(tem * 8) + "\n    i32.add\n    local.get " + util.i32_to_string(i64tmp) + "\n    i64.store\n");
-    } else if (parser.is_float_type_name(tk)) {
+    } else if (typeinfo.is_float_type_name(tk)) {
       parts = parts.append("    local.set " + util.i32_to_string(f64tmp) + "\n");
       parts = parts.append("    local.get " + util.i32_to_string(arrtmp) + "\n    i32.const " + util.i32_to_string(tem * 8) + "\n    i32.add\n    local.get " + util.i32_to_string(f64tmp) + "\n    f64.store\n");
     } else {
@@ -14489,7 +14490,7 @@ function emit_wasm_call_direct(parts: string[]): string[] {
   return parts;
 }
 
-function emit_wasm_dyn_box(arrtmp: i32, eltmp: i32, f64tmp: i32, i64tmp: i32, o: ir.Op, parts: string[], san: boolean): string[] {
+function emit_wasm_dyn_box(arrtmp: i32, eltmp: i32, f64tmp: i32, i64tmp: i32, o: ir.Op, parts: string[], san: bool): string[] {
   let vt = dyn_prim_valtype(o.str);
   let tmp = eltmp;
   if (vt == "i64") {

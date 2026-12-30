@@ -29,7 +29,7 @@ func TestSelfHostKVConfigBoundaries(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	source := `
 function zeros(n:i32):u8[] {let a:u8[]=__alloc_u8(n);let i:i32=0;while(i<n){a=a.with(i,0 as u8);i=i+1;}return a;}
-function unchanged(a:kv_config_core.Db,b:kv_config_core.Db):boolean {return same_snapshot(a,kv_config_core.Db{...b,refused:a.refused});}
+function unchanged(a:kv_config_core.Db,b:kv_config_core.Db):bool {return same_snapshot(a,kv_config_core.Db{...b,refused:a.refused});}
 function main():i32 {
   let mark:i64=__heap_alloc_count();
   match(kv_config_core.new_db(0,1,8,1)){Some(db)=>{return 1;},None=>{}}
@@ -130,7 +130,7 @@ func TestSelfHostKVConfigOrdinaryBoundaries(t *testing.T) {
 	for _, representation := range []string{"map", "pmap"} {
 		module := "kv_config_" + representation
 		source := `
-function unchanged(a:subject.Db,b:subject.Db):boolean{return same_snapshot(a,subject.Db{...b,refused:a.refused});}
+function unchanged(a:subject.Db,b:subject.Db):bool{return same_snapshot(a,subject.Db{...b,refused:a.refused});}
 function main():i32 {
   let mark:i64=__heap_alloc_count();
   match(subject.new_db(0,1,8,1)){Some(db)=>{return 1;},None=>{}}

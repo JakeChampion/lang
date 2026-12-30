@@ -46,7 +46,7 @@ function compare_packets(packets: [ogg.Packet], data: [u8], own at: i32): test.T
   return test.pass();
 }
 
-function valid_flags(page: ogg.Page, flags: i32): boolean {
+function valid_flags(page: ogg.Page, flags: i32): bool {
   return page.bos == ((flags & 2) != 0) && page.eos == ((flags & 4) != 0) && page.continued == ((flags & 1) != 0);
 }
 
@@ -75,7 +75,7 @@ function chunk_size(remaining: i32, total: i32, mode: i32, turn: i32): i32 {
   return if (remaining > limit) { limit } else { remaining };
 }
 
-function valid_progress(state: ogg.Decoder, used: i32, count: i32): boolean {
+function valid_progress(state: ogg.Decoder, used: i32, count: i32): bool {
   return used > 0 && used <= count && state.buffer.len() <= ogg.MAX_PAGE_BYTES && state.pending_bytes <= state.limits.max_pending_bytes;
 }
 
@@ -197,7 +197,7 @@ function check_stream(input: [u8], limits: ogg.Limits): Result[void, pcm.AudioEr
   return state.finish();
 }
 
-function expect_error(input: [u8], limits: ogg.Limits, expected: pcm.AudioError): boolean {
+function expect_error(input: [u8], limits: ogg.Limits, expected: pcm.AudioError): bool {
   match (check_stream(input, limits)) {
     Err(actual) => {
       return actual == expected;

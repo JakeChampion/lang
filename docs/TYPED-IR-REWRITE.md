@@ -247,7 +247,7 @@ function main(): i32 { return ((M >> 1u32) % 100u32) as i32; }   // wasm: 11, or
 ```
 ```fern
 import "std/json";
-const B: boolean = true;
+const B: bool = true;
 function main(): i32 { return B.to_json().len() as i32; }        // 1 ("1"), oracle 4 ("true")
 ```
 
@@ -696,7 +696,7 @@ function (a: V) mul(b: V): f64 { return a.x * b.x + a.y * b.y; }
 let d: f64 = p * q;               // f64 — and no walk over p / q can say so
 ```
 
-Every scalar-returning overload — `f64`, `i64`, `string`, `boolean`, and the
+Every scalar-returning overload — `f64`, `i64`, `string`, `bool`, and the
 unary `neg` sibling — **bailed the IR path on both backends**, while native
 compiled them and the interpreter ran them. Two layers were responsible, and
 finding the lower one before building is what kept this slice honest:

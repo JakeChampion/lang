@@ -258,7 +258,7 @@ function pattern(n: i32): u8[] {
   return out;
 }
 
-function where(offloaded: boolean): string {
+function where(offloaded: bool): string {
   if (offloaded) {
     return "kernel";
   }

@@ -167,7 +167,7 @@ function slot_of(w: i32): i32 {
   return slot(w >> 24 & 255, w >> 16 & 255, w >> 8 & 255, w & 255);
 }
 
-function in_range(v: i32, lo: i32, hi: i32): boolean {
+function in_range(v: i32, lo: i32, hi: i32): bool {
   return v >= lo && v <= hi;
 }
 
@@ -238,7 +238,7 @@ function get_u32(b: [u8], at: i32): i64 {
 }
 
 // The file starts with the signature "qoif" and holds a header.
-function is_qoi(data: [u8]): boolean {
+function is_qoi(data: [u8]): bool {
   return data.len() >= 14 && data[0] == 113u8 && data[1] == 111u8 && data[2] == 105u8 && data[3] == 102u8;
 }
 

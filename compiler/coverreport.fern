@@ -380,7 +380,7 @@ function lcov(files: File[]): string {
   return out;
 }
 
-pub function report(text: string, as_lcov: boolean): (string, string) {
+pub function report(text: string, as_lcov: bool): (string, string) {
   let fd = fold(text);
   if (fd.err.len() > 0) {
     return ("", fd.err);

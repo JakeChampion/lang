@@ -57,7 +57,7 @@ function prepare(own previous: State, rate: i32): State {
   return previous;
 }
 
-function valid_pitch(control: entropy.Control, rate: i32, duration: i32): boolean {
+function valid_pitch(control: entropy.Control, rate: i32, duration: i32): bool {
   if (control.pitch.len() != duration / 5 || control.ltp.len() != duration) {
     return false;
   }
@@ -69,7 +69,7 @@ function valid_pitch(control: entropy.Control, rate: i32, duration: i32): boolea
   return true;
 }
 
-function valid_signal(control: entropy.Control, rate: i32, duration: i32): boolean {
+function valid_signal(control: entropy.Control, rate: i32, duration: i32): bool {
   if (control.signal == 1 || control.signal == 2) {
     return true;
   }
@@ -79,7 +79,7 @@ function valid_signal(control: entropy.Control, rate: i32, duration: i32): boole
   return valid_pitch(control, rate, duration);
 }
 
-function valid_control(control: entropy.Control, rate: i32, duration: i32): boolean {
+function valid_control(control: entropy.Control, rate: i32, duration: i32): bool {
   if (!entropy.valid_frame(rate, duration)) {
     return false;
   }
@@ -98,7 +98,7 @@ function valid_control(control: entropy.Control, rate: i32, duration: i32): bool
   return valid_signal(control, rate, duration);
 }
 
-function valid_state(previous: State): boolean {
+function valid_state(previous: State): bool {
   return previous.lpc.len() == 16 && previous.history.len() == 480 && previous.pitch_buffer.len() == 320
     && previous.pitch_q15.len() == 640 && previous.residual.len() == 80 && previous.lpc_scratch.len() == 96 && previous.output.len() == 320;
 }
@@ -219,11 +219,11 @@ function recovery_pitch(control: entropy.Control, subframe: i32, recovery_lag: i
   return (0, []);
 }
 
-function valid_recovery_lag(lag: i32, rate: i32): boolean {
+function valid_recovery_lag(lag: i32, rate: i32): bool {
   return lag == 0 || lag >= rate * 2 && lag <= rate * 18;
 }
 
-function valid_request(previous: State, control: entropy.Control, rate: i32, duration: i32, recovery_lag: i32): boolean {
+function valid_request(previous: State, control: entropy.Control, rate: i32, duration: i32, recovery_lag: i32): bool {
   return valid_control(control, rate, duration) && valid_state(previous) && valid_recovery_lag(recovery_lag, rate);
 }
 

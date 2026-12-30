@@ -34,7 +34,7 @@ import "std/audio/wavpack/tags";
 
 pub struct Limits { audio: pcm.Limits, max_blocks: i32, max_metadata: i32 }
 
-pub struct Info { format: pcm.Format, floating: boolean, norm_exp: i32, channel_mask: u32, channel_identities: u8[], total_frames: i64 }
+pub struct Info { format: pcm.Format, floating: bool, norm_exp: i32, channel_mask: u32, channel_identities: u8[], total_frames: i64 }
 
 struct Group { first: i32, count: i32, frame: i64, frames: i32 }
 
@@ -68,7 +68,7 @@ function close_group(groups: Group[], first: i32, blocks: i32, frame: i64, frame
   return Ok(groups.append(Group { first: first, count: blocks - first, frame: frame, frames: frames }));
 }
 
-function compatible(input: [u8], value: block.Block, first: pcm.Format, floating: boolean, norm: i32): Result[void, pcm.AudioError] {
+function compatible(input: [u8], value: block.Block, first: pcm.Format, floating: bool, norm: i32): Result[void, pcm.AudioError] {
   if (value.frames == 0) {
     return packet.validate_metadata(value);
   }
@@ -122,7 +122,7 @@ function push_audio(own state: Scan, value: block.Block, limits: Limits): Result
   return Ok(state);
 }
 
-function push_block(input: [u8], own state: Scan, value: block.Block, format: pcm.Format, floating: boolean, norm: i32, limits: Limits): Result[Scan, pcm.AudioError] {
+function push_block(input: [u8], own state: Scan, value: block.Block, format: pcm.Format, floating: bool, norm: i32, limits: Limits): Result[Scan, pcm.AudioError] {
   compatible(input, value, format, floating, norm)?;
   let layout = config.layout(input, value, state.layout)?;
   let total = if (value.frames == 0) { state.declared_total } else { merge_total(state.declared_total, value.total)? };
@@ -146,7 +146,7 @@ function speaker_mask(layout: config.Layout, channels: i32): u32 {
   return if (channels == 2) { 3u32 } else { 0u32 };
 }
 
-function finish_scan(state: Scan, input_bytes: i32, format: pcm.Format, floating: boolean, norm: i32, limits: Limits): Result[Index, pcm.AudioError] {
+function finish_scan(state: Scan, input_bytes: i32, format: pcm.Format, floating: bool, norm: i32, limits: Limits): Result[Index, pcm.AudioError] {
   if (state.group_first >= 0 || state.declared_total >= 0i64 && state.frame != state.declared_total) {
     return Err(pcm.Truncated);
   }
@@ -404,7 +404,7 @@ function grow_group(previous: [i32], to: i32, count: i32): i32[] {
   return output;
 }
 
-function single_output(group: Group, skip: i32, to: i32): boolean {
+function single_output(group: Group, skip: i32, to: i32): bool {
   return group.count == 1 && skip == 0 && to == 0;
 }
 

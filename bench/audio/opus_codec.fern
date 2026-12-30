@@ -51,7 +51,7 @@ function packets_of(input: [u8]): Option[u8[][]] {
   return Some(out);
 }
 
-function encode_all(frames: [f32[]], bitrate: i32, voice: boolean, dump: boolean): i64 {
+function encode_all(frames: [f32[]], bitrate: i32, voice: bool, dump: bool): i64 {
   let Ok(enc) = opus.encoder(1, bitrate, if (voice) { opus.Voice } else { opus.LowDelay }) else {
     return -1;
   };
@@ -69,7 +69,7 @@ function encode_all(frames: [f32[]], bitrate: i32, voice: boolean, dump: boolean
   return checksum;
 }
 
-function decode_all(packets: [u8[]], dump: boolean, ranges: boolean): i64 {
+function decode_all(packets: [u8[]], dump: bool, ranges: bool): i64 {
   let Ok(dec) = opus.decoder(48000, 1) else {
     return -1;
   };

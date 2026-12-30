@@ -4,7 +4,7 @@
 struct Box { v: i32 }
 
 impl cmp.Eq for Box {
-  function (self: Self) eq(other: Self): boolean {
+  function (self: Self) eq(other: Self): bool {
     return self.v == other.v;
   }
 }

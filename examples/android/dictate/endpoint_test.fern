@@ -23,7 +23,7 @@ function name_of(e: endpoint.Event): string {
 
 // Feeds each part of `parts`, which has a time in ms and an amplitude, in
 // blocks of `block` samples. It gives each event with its time in ms.
-function run(parts: i32[][], block: i32, timed: boolean): string {
+function run(parts: i32[][], block: i32, timed: bool): string {
   let e = endpoint.start(RATE);
   let out = "";
   let fed = 0;

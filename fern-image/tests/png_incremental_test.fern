@@ -8,11 +8,11 @@ import "./fixtures/png" as fixtures;
 import "./fixtures/png_incremental" as wide;
 import "std/test";
 
-function never_cancel(): boolean {
+function never_cancel(): bool {
   return false;
 }
 
-function same(a: [u8], b: [u8]): boolean {
+function same(a: [u8], b: [u8]): bool {
   if (a.len() != b.len()) {
     return false;
   }
@@ -133,7 +133,7 @@ function malformed(): test.TestOutcome {
   return test.assert_true(priority && calls.get() == 0);
 }
 
-function graph_rows(graph: pipeline.Graph, cache: i32, fused: boolean): Result[pixels.Image[], pipeline.RowFailure[string]] {
+function graph_rows(graph: pipeline.Graph, cache: i32, fused: bool): Result[pixels.Image[], pipeline.RowFailure[string]] {
   let meta = match (pipeline.metadata(graph, pipeline.default_limits())) { Ok(v) => v, Err(e) => { return Err(pipeline.GraphFailure(e)); } };
   let rows: pixels.Image[] = [];
   let consume = (value: pixels.Image[], row: pixels.Image): Result[pixels.Image[], string] => Ok(value.append(row));
@@ -219,7 +219,7 @@ function ownership_reentry(): test.TestOutcome {
   input = input.with(0, 0);
   let entered = cell_new(false);
   let denied = cell_new(false);
-  let cancel = (): boolean => {
+  let cancel = (): bool => {
     if (!entered.get()) {
       entered.set(true);
       denied.set(match (decoder.read(0, never_cancel)) { Err(png.DecoderAccess) => true, _ => false });
@@ -255,7 +255,7 @@ function ownership_reentry(): test.TestOutcome {
 function cancellation(): test.TestOutcome {
   let input = fixtures.rgba4();
   let polls = cell_new(0);
-  let count = (): boolean => {
+  let count = (): bool => {
     polls.set(polls.get() + 1);
     return false;
   };
@@ -267,7 +267,7 @@ function cancellation(): test.TestOutcome {
   }
   for stop in 1..=total {
     polls.set(0);
-    let cancel = (): boolean => {
+    let cancel = (): bool => {
       polls.set(polls.get() + 1);
       return polls.get() >= stop;
     };
@@ -279,7 +279,7 @@ function cancellation(): test.TestOutcome {
   let Ok(decoder) = png.open_incremental_rows(input, pixels.default_limits(), png.default_row_limits(), never_cancel) else {
     return test.fail("terminal session");
   };
-  let cancel = (): boolean => true;
+  let cancel = (): bool => true;
   let initial = match (decoder.read(0, cancel)) { Err(png.DecoderCancelled) => true, _ => false };
   let terminal = match (decoder.read(0, never_cancel)) { Err(png.DecoderCancelled) => true, _ => false };
   return test.assert_true(initial && terminal);
@@ -296,7 +296,7 @@ function consumer_failure(): test.TestOutcome {
 function wide_cancellation(): test.TestOutcome {
   let input = wide.wide_rgb();
   let polls = cell_new(0);
-  let count = (): boolean => {
+  let count = (): bool => {
     polls.set(polls.get() + 1);
     return false;
   };
@@ -315,7 +315,7 @@ function wide_cancellation(): test.TestOutcome {
   let consume = (n: i32, _row: pixels.Image): Result[i32, string] => Ok(n + 1);
   for offset in [1, row_polls / 4, row_polls / 2, row_polls - 1, row_polls] {
     polls.set(0);
-    let cancel = (): boolean => {
+    let cancel = (): bool => {
       polls.set(polls.get() + 1);
       return polls.get() >= setup + offset;
     };

@@ -29,7 +29,7 @@ function reference(): test.TestOutcome {
   return test.pass();
 }
 
-function prefix_case(bytes: [u8], fields: i64[]): boolean {
+function prefix_case(bytes: [u8], fields: i64[]): bool {
   let extent = fields[20] as i32;
   for cut in 0..extent + 1 {
     match (vp9.inspect_keyframe(bytes[:cut], frame.default_limits())) {
@@ -93,7 +93,7 @@ function unsupported(): test.TestOutcome {
   return test.pass();
 }
 
-function budget_case(bytes: [u8], fields: [i64]): boolean {
+function budget_case(bytes: [u8], fields: [i64]): bool {
   let coded = fields[1] * fields[2];
   let render = fields[3] * fields[4];
   let pixels = (if (coded > render) { coded } else { render }) as i32;

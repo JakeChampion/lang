@@ -64,7 +64,7 @@ pub function tab_screens(): i32[] {
 // or large. `caption_box` puts a dark panel behind them, else a shadow.
 pub struct Picture { image: draw.Image, key: string, x: f32, y: f32, w: f32, h: f32 }
 
-pub struct PlayerView { title: string, subtitle: string, position_ms: i64, duration_ms: i64, paused: boolean, buffering: boolean, overlay: boolean, over_video: boolean, skip: string, up_next: string, up_next_secs: i32, badge: string, sheet: boolean, sounds: plex.Track[], subtitles: plex.Track[], choice: plex.Choice, speed: string, shuffle: boolean, repeat: string, sleep: string, has_next: boolean, caption: string, scrub_ms: i64, thumb: Option[draw.Image], thumb_key: string, art: string, audio: boolean, status: string, turned: boolean, pictures: Picture[], video_w: i32, video_h: i32, delay: string, caption_size: i32, caption_box: boolean }
+pub struct PlayerView { title: string, subtitle: string, position_ms: i64, duration_ms: i64, paused: bool, buffering: bool, overlay: bool, over_video: bool, skip: string, up_next: string, up_next_secs: i32, badge: string, sheet: bool, sounds: plex.Track[], subtitles: plex.Track[], choice: plex.Choice, speed: string, shuffle: bool, repeat: string, sleep: string, has_next: bool, caption: string, scrub_ms: i64, thumb: Option[draw.Image], thumb_key: string, art: string, audio: bool, status: string, turned: bool, pictures: Picture[], video_w: i32, video_h: i32, delay: string, caption_size: i32, caption_box: bool }
 
 pub function no_player(): PlayerView {
   return PlayerView { title: "", subtitle: "", position_ms: 0i64, duration_ms: 0i64, paused: false, buffering: false, overlay: false, over_video: false, skip: "", up_next: "", up_next_secs: -1, badge: "", sheet: false, sounds: [], subtitles: [], choice: plex.no_choice(), speed: "1x", shuffle: false, repeat: "", sleep: "", has_next: false, caption: "", scrub_ms: -1i64, thumb: None, thumb_key: "", art: "", audio: false, status: "", turned: false, pictures: [], video_w: 0, video_h: 0, delay: "", caption_size: 0, caption_box: true };
@@ -87,14 +87,14 @@ pub struct View {
   items: plex.Item[],
   total: i32,
   sort: i32,
-  unwatched: boolean,
+  unwatched: bool,
   letters: plex.Letter[],
   // The item of the menu of a held poster, or no_item, and the part of its
   // download that came in percent, or -1 when it has none.
   menu: plex.Item,
   menu_download: i32,
   // True when the show of the menu keeps its next episodes downloaded.
-  menu_smart: boolean,
+  menu_smart: bool,
   // The rows of the downloads that are not done, and the numbers of the
   // downloads that are done and of all of them.
   saved: SavedRow[],
@@ -111,15 +111,15 @@ pub struct View {
   status: string,
   error: string,
   // True on the home screen with no server, where only the downloads show.
-  offline: boolean,
+  offline: bool,
   // True on a detail screen of the downloads.
-  local: boolean,
+  local: bool,
   servers: plex.Server[],
   server_states: string[],
   query: string,
-  has_voice: boolean,
-  listening: boolean,
-  typing: boolean,
+  has_voice: bool,
+  listening: bool,
+  typing: bool,
   account: string,
   server_name: string,
   quality: string,
@@ -135,7 +135,7 @@ pub struct View {
   smart: string,
   player: PlayerView,
   base: plex.Base,
-  loading: boolean,
+  loading: bool,
   // The images that the app has, by their keys.
   cache: Map[string, draw.Image],
   // The texts of the language of the person.
@@ -193,7 +193,7 @@ pub function bottom_height(m: Metrics): i32 {
   return 64 * m.u + m.bottom;
 }
 
-pub function has_tabs(screen: i32): boolean {
+pub function has_tabs(screen: i32): bool {
   return screen != LOGIN && screen != SERVERS && screen != PLAYER;
 }
 
@@ -316,7 +316,7 @@ pub function button_height(m: Metrics): i32 {
 
 // A button: a pill with dot-matrix words. The primary button is white with
 // black dots, and the others are a white outline.
-function button(m: Metrics, x: i32, y: i32, text: string, primary: boolean, act: string): scene.Node[] {
+function button(m: Metrics, x: i32, y: i32, text: string, primary: bool, act: string): scene.Node[] {
   let p = small_pitch(m);
   let ts = m.ts;
   let key = "button|" + p.to_string() + "|" + ts.to_string() + "|" + primary.to_string() + "|" + text;
@@ -326,7 +326,7 @@ function button(m: Metrics, x: i32, y: i32, text: string, primary: boolean, act:
 
 // The words of a button are dot-matrix words when the dot font has each
 // character of them, else the text font.
-function paint_button(f: draw.Frame, r: look.Rect, text: string, pitch: i32, ts: i32, primary: boolean): void {
+function paint_button(f: draw.Frame, r: look.Rect, text: string, pitch: i32, ts: i32, primary: bool): void {
   let color = look.ink();
   if (primary) {
     f.round_rect(r.x, r.y, r.w, r.h, r.h / 2, look.ink());
@@ -376,7 +376,7 @@ function card(m: Metrics, v: View, x: i32, y: i32, w: i32, it: plex.Item, act: s
   return out;
 }
 
-function top_bar(m: Metrics, v: View, back: boolean): scene.Node[] {
+function top_bar(m: Metrics, v: View, back: bool): scene.Node[] {
   let h = top_height(m);
   let p = title_pitch(m);
   let ty = m.top + (h - m.top - matrix.height(p)) / 2;
@@ -854,7 +854,7 @@ pub function second_label(m: Metrics, v: View): string {
 
 // True when the two buttons of the detail screen do not fit on one row, so
 // the second goes below the first.
-pub function buttons_stack(m: Metrics, v: View): boolean {
+pub function buttons_stack(m: Metrics, v: View): bool {
   return button_width(m, play_label(m, v.item)) + 12 * m.u + button_width(m, second_label(m, v)) > m.w - 32 * m.u;
 }
 
@@ -1026,7 +1026,7 @@ function settings(m: Metrics, v: View): scene.Node[] {
 
 // A download that is not done: the title of its item, its state, such as
 // "42%", and its place `at` in the downloads.
-pub struct SavedRow { title: string, detail: string, state: string, done: boolean, at: i32 }
+pub struct SavedRow { title: string, detail: string, state: string, done: bool, at: i32 }
 
 // The downloads: a row of cards for the shows, the movies and the music,
 // as on the home screen. Under them, the downloads that are not done, one
@@ -1269,11 +1269,11 @@ function player(m: Metrics, v: View): scene.Node[] {
 
 // The buttons of music under the seek bar: shuffle, repeat, the sleep
 // timer and the next track. None for a video.
-function music_words(m: Metrics, p: PlayerView): (string, boolean, string)[] {
+function music_words(m: Metrics, p: PlayerView): (string, bool, string)[] {
   if (!p.audio) {
     return [];
   }
-  let words: (string, boolean, string)[] = [(tr(m, "SHUFFLE"), p.shuffle, "shuffle"), (p.repeat, false, "repeat"), (p.sleep, false, "sleep")];
+  let words: (string, bool, string)[] = [(tr(m, "SHUFFLE"), p.shuffle, "shuffle"), (p.repeat, false, "repeat"), (p.sleep, false, "sleep")];
   if (p.has_next) {
     words = words.append((tr(m, "NEXT"), false, "next_track"));
   }
@@ -1473,7 +1473,7 @@ function delay_row(m: Metrics, x: i32, y: i32, w: i32, h: i32, delay: string): s
   return out;
 }
 
-function track_row(m: Metrics, x: i32, y: i32, w: i32, h: i32, title: string, on: boolean, act: string): scene.Node[] {
+function track_row(m: Metrics, x: i32, y: i32, w: i32, h: i32, title: string, on: bool, act: string): scene.Node[] {
   let color = look.muted();
   let out: scene.Node[] = [tap(fill(x, y, w, h, look.surface(), 0), act)];
   if (on) {
@@ -1488,7 +1488,7 @@ function track_row(m: Metrics, x: i32, y: i32, w: i32, h: i32, title: string, on
 // The play or pause sign in white dots, `pitch` pixels from dot to dot,
 // with its centre at cx and cy. Play is a triangle of four columns, and
 // pause is two columns.
-function play_glyph(f: draw.Frame, cx: i32, cy: i32, pitch: i32, paused: boolean): void {
+function play_glyph(f: draw.Frame, cx: i32, cy: i32, pitch: i32, paused: bool): void {
   let d = pitch * 45 / 100;
   if (d < 1) {
     d = 1;
@@ -1576,7 +1576,7 @@ pub function nodes(v: View): scene.Node[] {
 // episode, and Cancel. `download` is the percent of its download that came,
 // or -1, and `smart` is true for a show that keeps its next episodes. A tap
 // on the veil closes it.
-function poster_menu(m: Metrics, it: plex.Item, download: i32, smart: boolean): scene.Node[] {
+function poster_menu(m: Metrics, it: plex.Item, download: i32, smart: bool): scene.Node[] {
   let rows: (string, string)[] = [];
   if (plex.playable_kind(it.kind)) {
     rows = rows.append((tr(m, "Play"), "menu:play"));

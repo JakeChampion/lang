@@ -26,7 +26,7 @@ function id_unset(): i64 {
   return 0i64 - 1i64;
 }
 
-function is_set(id: i64): boolean {
+function is_set(id: i64): bool {
   return id >= 0i64;
 }
 
@@ -59,7 +59,7 @@ function help_text(): string {
   return out;
 }
 
-function is_old_root(dir: string): boolean {
+function is_old_root(dir: string): bool {
   match (canon.canonicalize(dir, canon.existing(), false)) {
     Ok(p) => {
       return p == "/";
@@ -91,7 +91,7 @@ function split_commas(s: string): string[] {
   return out;
 }
 
-function is_space(c: i32): boolean {
+function is_space(c: i32): bool {
   return c == 32 || c >= 9 && c <= 13;
 }
 
@@ -134,7 +134,7 @@ function parse_gid_number(tok: string): Option[i64] {
   return Some(v);
 }
 
-struct Gid { ok: boolean, value: i64 }
+struct Gid { ok: bool, value: i64 }
 
 function resolve_group_token(db: owner.Db, tok: string): Gid {
   match (parse_gid_number(tok)) {
@@ -165,7 +165,7 @@ function resolve_group_token(db: owner.Db, tok: string): Gid {
   return Gid { ok: false, value: 0i64 };
 }
 
-function parse_groups(db: owner.Db, spec: string, show_errors: boolean): Option[i64[]] {
+function parse_groups(db: owner.Db, spec: string, show_errors: bool): Option[i64[]] {
   let out: i64[] = [];
   let bad = false;
   for tok in split_commas(spec) {
@@ -194,7 +194,7 @@ function parse_groups(db: owner.Db, spec: string, show_errors: boolean): Option[
 
 struct Ids { uid: i64, gid: i64, uname: string }
 
-function fill_from_passwd(db: owner.Db, ids: Ids, has_groups: boolean, fatal: boolean): Ids {
+function fill_from_passwd(db: owner.Db, ids: Ids, has_groups: bool, fatal: bool): Ids {
   if (!is_set(ids.uid)) {
     return ids;
   }
@@ -248,7 +248,7 @@ function strip_trailing_colon(s: string): string {
   return slice_unchecked(s, 0, s.len() - 1) + "";
 }
 
-struct Scan { userspec: string, has_userspec: boolean, groups: string, has_groups: boolean, skip_chdir: boolean }
+struct Scan { userspec: string, has_userspec: bool, groups: string, has_groups: bool, skip_chdir: bool }
 
 function scan(g: gnu.Getopt): (Scan, gnu.Getopt) {
   let s = Scan { userspec: "", has_userspec: false, groups: "", has_groups: false, skip_chdir: false };
@@ -275,9 +275,9 @@ function scan(g: gnu.Getopt): (Scan, gnu.Getopt) {
   return (s, g);
 }
 
-struct Supp { gids: i64[], found: boolean }
+struct Supp { gids: i64[], found: bool }
 
-function lookup_groups(db: owner.Db, spec: string, has_groups: boolean, ids: Ids, prior: Supp, report: boolean): Supp {
+function lookup_groups(db: owner.Db, spec: string, has_groups: bool, ids: Ids, prior: Supp, report: bool): Supp {
   if (has_groups && spec.len() > 0) {
     return groups_from_spec(db, spec, prior, report);
   }
@@ -287,7 +287,7 @@ function lookup_groups(db: owner.Db, spec: string, has_groups: boolean, ids: Ids
   return prior;
 }
 
-function groups_from_spec(db: owner.Db, spec: string, prior: Supp, report: boolean): Supp {
+function groups_from_spec(db: owner.Db, spec: string, prior: Supp, report: bool): Supp {
   let last = report && !prior.found;
   match (parse_groups(db, spec, last)) {
     Some(gs) => {
@@ -302,7 +302,7 @@ function groups_from_spec(db: owner.Db, spec: string, prior: Supp, report: boole
   }
 }
 
-function groups_from_passwd(db: owner.Db, ids: Ids, prior: Supp, report: boolean): Supp {
+function groups_from_passwd(db: owner.Db, ids: Ids, prior: Supp, report: bool): Supp {
   let gl = pwdb.group_list_in(db.gr, ids.uname, ids.gid);
   if (gl.len() > 0) {
     return Supp { gids: gl, found: true };
@@ -314,7 +314,7 @@ function groups_from_passwd(db: owner.Db, ids: Ids, prior: Supp, report: boolean
   return prior;
 }
 
-function apply(ids: Ids, supp: Supp, has_groups: boolean): void {
+function apply(ids: Ids, supp: Supp, has_groups: bool): void {
   if (is_set(ids.uid) || has_groups) {
     must(identity.set_groups(supp.gids), "failed to set supplemental groups");
   }
@@ -338,7 +338,7 @@ function must(r: Result[void, IoError], what: string): void {
 
 struct Creds { ids: Ids, supp: Supp }
 
-function outer_pass(s: Scan, is_oldroot: boolean): Creds {
+function outer_pass(s: Scan, is_oldroot: bool): Creds {
   let c = Creds { ids: Ids { uid: id_unset(), gid: id_unset(), uname: "" }, supp: Supp { gids: [], found: false } };
   if (is_oldroot) {
     return c;

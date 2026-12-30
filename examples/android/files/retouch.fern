@@ -18,7 +18,7 @@ const MOST_PIXELS: i32 = 26000000;
 const QUALITY: i32 = 92;
 
 // True for a name of a picture that the app changes.
-pub function takes(name: string): boolean {
+pub function takes(name: string): bool {
   return name.to_lower().ends_with_any(ENDS);
 }
 
@@ -114,7 +114,7 @@ pub function upright(value: i32): Op[] {
   };
 }
 
-function is_png(data: u8[]): boolean {
+function is_png(data: u8[]): bool {
   return data.len() > 8 && data[0] == 137u8 && data[1] == 80u8 && data[2] == 78u8 && data[3] == 71u8;
 }
 
@@ -133,7 +133,7 @@ pub function decode(data: u8[]): Result[Pixels, string] {
 }
 
 // The file of the pixels `p`: a PNG file when `as_png`, or a JPEG file.
-pub function encode(p: Pixels, as_png: boolean): Result[u8[], string] {
+pub function encode(p: Pixels, as_png: bool): Result[u8[], string] {
   if (as_png) {
     return match (png.encode_rgba8(p.width, p.height, p.rgba)) {
       Ok(data) => Ok(data),

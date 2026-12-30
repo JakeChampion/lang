@@ -4,7 +4,7 @@ import "std/json";
 struct Address { city: string, zip: i32 }
 
 @derive(json.FromJson)
-struct User { id: i32, tags: string[], nick: Option[string], home: Address, score: f64, big: i64, wide: u32, huge: u64, ok: boolean }
+struct User { id: i32, tags: string[], nick: Option[string], home: Address, score: f64, big: i64, wide: u32, huge: u64, ok: bool }
 
 function show(r: Result[User, json.JsonError]): string {
   match (r) {

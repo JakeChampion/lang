@@ -54,7 +54,7 @@ pub struct Options {
   unrestricted: i32,
   // "" is no sort.
   sort: string,
-  sort_reverse: boolean,
+  sort_reverse: bool,
   path_separator: string,
   globs: string[],
   iglobs: string[],
@@ -286,11 +286,11 @@ pub function defaults(): Options {
 }
 
 // Whether switch `bit` is on.
-pub function (o: Options) has(bit: i32): boolean {
+pub function (o: Options) has(bit: i32): bool {
   return (o.on >> bit as i64 & 1i64) == 1i64;
 }
 
-function with_bit(o: Options, bit: i32, yes: boolean): Options {
+function with_bit(o: Options, bit: i32, yes: bool): Options {
   let mask = 1i64 << bit as i64;
   if (yes) {
     return Options { ...o, on: o.on | mask };
@@ -316,11 +316,11 @@ function long_name(c: u8): string {
   return SHORT_NAMES[i];
 }
 
-function takes_value(name: string): boolean {
+function takes_value(name: string): bool {
   return index_of(VALUE_FLAGS, name) >= 0;
 }
 
-function known(name: string): boolean {
+function known(name: string): bool {
   return takes_value(name) || index_of(OTHER_SWITCHES, name) >= 0 || index_of(SWITCHES, name) >= 0 || name != "" && index_of(SWITCHES_OFF, name) >= 0;
 }
 
@@ -353,7 +353,7 @@ function set_mode(o: Options, name: string): Options {
 }
 
 // --no-ignore and its negation set five switches.
-function set_no_ignore(o: Options, yes: boolean): Options {
+function set_no_ignore(o: Options, yes: bool): Options {
   let next = o;
   for bit in [NO_IGNORE_DOT, NO_IGNORE_EXCLUDE, NO_IGNORE_GLOBAL, NO_IGNORE_PARENT, NO_IGNORE_VCS] {
     next = with_bit(next, bit, yes);
@@ -432,7 +432,7 @@ function set_buffer_switch(o: Options, name: string): Options {
   };
 }
 
-function is_mode(name: string): boolean {
+function is_mode(name: string): bool {
   return index_of(["json", "count", "count-matches", "files-with-matches", "files-without-match", "files", "type-list"], name) >= 0;
 }
 
@@ -513,7 +513,7 @@ pub function parse_size(flag: string, value: string): Result[i64, string] {
 
 // The value of the digits of a size. The error is true for a text that is
 // not digits, and false for a value too large for a u64.
-function size_digits(digits: str): Result[u64, boolean] {
+function size_digits(digits: str): Result[u64, bool] {
   if (digits.len() > 0 && digits[0] == b'+') {
     return Err(true);
   }
@@ -968,7 +968,7 @@ function normalize(o: Options): Options {
 
 // Whether the mode searches. --files, --type-list and --generate take no
 // pattern.
-pub function (o: Options) searches(): boolean {
+pub function (o: Options) searches(): bool {
   return o.mode != List && o.mode != TypeList && o.mode != Generate;
 }
 
@@ -1001,7 +1001,7 @@ pub function escape(text: string): string {
 }
 
 // Unicode Uppercase includes both category Lu and Other_Uppercase.
-function uppercase(cp: i32, extra: Cell[i32[]]): boolean {
+function uppercase(cp: i32, extra: Cell[i32[]]): bool {
   if ((cp as char).is_upper()) {
     return true;
   }
@@ -1022,7 +1022,7 @@ function uppercase(cp: i32, extra: Cell[i32[]]): boolean {
 }
 
 // PCRE2 checks unescaped characters in the pattern text.
-function has_upper(p: string, fixed: boolean, extra: Cell[i32[]]): boolean {
+function has_upper(p: string, fixed: bool, extra: Cell[i32[]]): bool {
   let i = 0;
   let escaped = false;
   while (i < p.len()) {
@@ -1040,7 +1040,7 @@ function has_upper(p: string, fixed: boolean, extra: Cell[i32[]]): boolean {
   return false;
 }
 
-function ignores_case(o: Options, syntax: Option[string]): boolean {
+function ignores_case(o: Options, syntax: Option[string]): bool {
   if (o.case != 2) {
     return o.case == 1;
   }

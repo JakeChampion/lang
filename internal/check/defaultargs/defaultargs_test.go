@@ -140,7 +140,7 @@ function main(): i32 { let s: string = greet("x"); return 0; }`,
 		},
 		{
 			name: "bool-literal",
-			src: `function go(a: i32, verbose: boolean = true): i32 { return a; }
+			src: `function go(a: i32, verbose: bool = true): i32 { return a; }
 function main(): i32 { return go(1); }`,
 			wantArgs: 2,
 		},

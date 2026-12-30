@@ -172,7 +172,7 @@ func testSimulation(t *testing.T, variant string) {
 			if variant != "fip" {
 				src.WriteString("import \"./simulation_entity\";\n")
 			}
-			src.WriteString("function same(w: simulation_fip.World, expected: i32[], at: i32): boolean { let i: i32 = 0; while (i < w.count) { let p: i32 = at + i * 9;\n")
+			src.WriteString("function same(w: simulation_fip.World, expected: i32[], at: i32): bool { let i: i32 = 0; while (i < w.count) { let p: i32 = at + i * 9;\n")
 			if variant != "fip" {
 				src.WriteString("let row: simulation_entity.Entity = simulation_fip.get(w, i);\n")
 			}

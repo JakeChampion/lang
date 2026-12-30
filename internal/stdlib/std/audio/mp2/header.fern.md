@@ -13,7 +13,7 @@ MPEG-2.5 is unsupported.
 import "std/audio/mp3/framing";
 import "std/audio/pcm";
 
-pub struct Header { version: i32, channels: i32, sample_rate: i32, bitrate: i32, bytes: i32, crc: boolean, mode: i32, mode_ext: i32, rate_index: i32, padding: i32 }
+pub struct Header { version: i32, channels: i32, sample_rate: i32, bitrate: i32, bytes: i32, crc: bool, mode: i32, mode_ext: i32, rate_index: i32, padding: i32 }
 
 const RATES: i32[] = [44100, 48000, 32000];
 

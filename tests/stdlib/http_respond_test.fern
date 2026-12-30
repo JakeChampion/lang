@@ -131,7 +131,7 @@ function test_string_error_answers_500_without_the_message(): test.TestOutcome {
   return testing.assert_body(resp, "{\"type\":\"about:blank\",\"title\":\"Internal Server Error\",\"status\":500}");
 }
 
-function counted(n: i32, ok: boolean): (i32, Result[HttpResponse, http.HttpError]) {
+function counted(n: i32, ok: bool): (i32, Result[HttpResponse, http.HttpError]) {
   if (!ok) {
     return (n, Err(http.fail(409, "conflict")));
   }
@@ -193,7 +193,7 @@ function test_dyn_error_answers_500_and_logs_the_message(): test.TestOutcome {
   }
 }
 
-function counted_dyn(n: i32, ok: boolean): (i32, Result[HttpResponse, dyn error.Error]) {
+function counted_dyn(n: i32, ok: bool): (i32, Result[HttpResponse, dyn error.Error]) {
   if (!ok) {
     return (n, Err(Boom { what: "the count" }));
   }

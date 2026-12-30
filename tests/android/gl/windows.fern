@@ -41,7 +41,7 @@ function window(width: i32): android.Window {
 }
 
 // One frame of `c` goes to its surface, with the viewport of its size.
-function frame(c: gl.Canvas): boolean {
+function frame(c: gl.Canvas): bool {
   if (c.make_current() != gl.OnSurface || mock_current() != c.surface || mock_viewport() != c.width) {
     return false;
   }
@@ -51,7 +51,7 @@ function frame(c: gl.Canvas): boolean {
 
 // The mock holds `windows` window surfaces, one pbuffer and one context,
 // and a layer for each window surface.
-function holds(windows: i32): boolean {
+function holds(windows: i32): bool {
   return mock_windows() == windows && mock_pbuffers() == 1 && mock_contexts() == 1 && mock_textures() == windows && mock_framebuffers() == windows;
 }
 

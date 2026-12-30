@@ -18,7 +18,7 @@ func MakeOSTextFixture(t *testing.T, dirMethods bool) OSTextFixture {
 	source.WriteString(`import "std/filesystem";
 import "std/system";
 import "std/workdir";
-function invalid[T](r: Result[T, IoError], path: string): boolean {
+function invalid[T](r: Result[T, IoError], path: string): bool {
   match (r) { Ok(_) => { return false; }, Err(e) => {
     match (e) { InvalidUtf8(p) => { return p == path; }, _ => { return false; } }
   } }
@@ -66,7 +66,7 @@ function main(): i32 {
 			check(fmt.Sprintf(`if (!invalid(%s(%q), %q)) { return FAIL; }`, op, rel, rel))
 		}
 		if dirMethods {
-			check(fmt.Sprintf(`match (filesystem.directory(%q)) { Err(_) => { return FAIL; }, Ok(d) => { let ok: boolean = invalid(d.entries(), ""); let again: boolean = invalid(d.entries(), ""); d.close(); if (!ok || !again) { return FAIL; } } }`, rel))
+			check(fmt.Sprintf(`match (filesystem.directory(%q)) { Err(_) => { return FAIL; }, Ok(d) => { let ok: bool = invalid(d.entries(), ""); let again: bool = invalid(d.entries(), ""); d.close(); if (!ok || !again) { return FAIL; } } }`, rel))
 		}
 		link := fmt.Sprintf("link%d", i)
 		if err := os.Symlink(name, filepath.Join(dir, link)); err != nil {
@@ -109,7 +109,7 @@ func MakeOSBytesFixture(t *testing.T, handles bool, malformed bool) OSTextFixtur
 	}
 	var extra strings.Builder
 	extra.WriteString(`match (filesystem.link_target_bytes("valid-link")) { Ok(b) => { if (unsafe { string_from_bytes_unchecked(b) } != "é-文件") { return 200; } }, Err(_) => { return 201; } }
-match (read_dir_bytes("valid")) { Ok(names) => { if (names.len() != 3) { return 202; } let found: boolean = false; for n in names { if (unsafe { string_from_bytes_unchecked(n) } == "é-文件") { found = true; } } if (!found) { return 203; } }, Err(_) => { return 204; } }
+match (read_dir_bytes("valid")) { Ok(names) => { if (names.len() != 3) { return 202; } let found: bool = false; for n in names { if (unsafe { string_from_bytes_unchecked(n) } == "é-文件") { found = true; } } if (!found) { return 203; } }, Err(_) => { return 204; } }
 match (filesystem.link_target_bytes("absent")) { Err(NotFound(_)) => {}, _ => { return 205; } }
 match (read_dir_bytes("absent")) { Err(NotFound(_)) => {}, _ => { return 206; } }
 `)
@@ -124,19 +124,19 @@ match (read_dir_bytes("absent")) { Err(NotFound(_)) => {}, _ => { return 206; } 
 		}
 		for i, name := range bad {
 			fmt.Fprintf(&extra, `match (filesystem.link_target_bytes("link%d")) { Ok(b) => { if (!same_bytes(b, %s)) { return 210; } }, Err(_) => { return 211; } }
-match (read_dir_bytes("bad%d")) { Ok(names) => { let found: boolean = false; for n in names { if (same_bytes(n, %s)) { found = true; } } if (names.len() != 2 || !found) { return 212; } }, Err(_) => { return 213; } }
+match (read_dir_bytes("bad%d")) { Ok(names) => { let found: bool = false; for n in names { if (same_bytes(n, %s)) { found = true; } } if (names.len() != 2 || !found) { return 212; } }, Err(_) => { return 213; } }
 `, i, bytesLiteral(name), i, bytesLiteral("bad_"+name))
 			if handles {
 				fmt.Fprintf(&extra, `match (filesystem.directory("bad%d")) { Ok(d) => {
 match (d.entries()) { Err(InvalidUtf8(_)) => {}, _ => { return 214; } }
 let i: i32 = 0; while (i < 2) {
-match (d.entries_bytes()) { Ok(names) => { let found: boolean = false; for n in names { if (same_bytes(n, %s)) { found = true; } } if (names.len() != 2 || !found) { return 215; } }, Err(_) => { return 216; } }
+match (d.entries_bytes()) { Ok(names) => { let found: bool = false; for n in names { if (same_bytes(n, %s)) { found = true; } } if (names.len() != 2 || !found) { return 215; } }, Err(_) => { return 216; } }
 i = i + 1; } d.close(); }, Err(_) => { return 217; } }
 `, i, bytesLiteral("bad_"+name))
 			}
 		}
 	}
-	f.Source = `function same_bytes(a: u8[], b: u8[]): boolean {
+	f.Source = `function same_bytes(a: u8[], b: u8[]): bool {
  if (a.len() != b.len()) { return false; } let i: i32 = 0;
  while (i < a.len()) { if (a[i] != b[i]) { return false; } i = i + 1; } return true;
 }

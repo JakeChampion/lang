@@ -317,7 +317,7 @@ function __bound(plat: platform.Platform): string {
   return "";
 }
 
-function __traced(plat: platform.Platform): boolean {
+function __traced(plat: platform.Platform): bool {
   match (plat.trace()) {
     Some(c) => {
       return c.span_id == "00f067aa0ba902b7";

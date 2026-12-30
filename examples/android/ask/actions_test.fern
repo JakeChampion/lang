@@ -141,7 +141,7 @@ function test_event(): test.TestOutcome {
     used(actions.EVENT, "\"title\": \"Dentist\", \"day\": \"2027-01-08\", \"time\": \"3 pm\", \"place\": \"5 High Street\""),
     used(actions.EVENT, "\"title\": \"Dentist\", \"day\": \"2027-01-08\""),
     used(actions.EVENT, "\"title\": \"Dentist\""),
-    actions.done(actions.EVENT, actions.event_text("Dentist", "2027-01-08", "", ""), (a: actions.Action): boolean => true).contains("taps the save button").to_string(),
+    actions.done(actions.EVENT, actions.event_text("Dentist", "2027-01-08", "", ""), (a: actions.Action): bool => true).contains("taps the save button").to_string(),
   ];
   let want = [
     "INSERT [content://com.android.calendar/events] title=Dentist beginTime=" + begin.to_string() + " endTime=" + (begin + 3600000i64).to_string() + " allDay=false eventLocation=5 High Street",
@@ -157,8 +157,8 @@ function test_event(): test.TestOutcome {
 }
 
 function test_done(): test.TestOutcome {
-  let yes = (a: actions.Action): boolean => true;
-  let no = (a: actions.Action): boolean => false;
+  let yes = (a: actions.Action): bool => true;
+  let no = (a: actions.Action): bool => false;
   let got = [
     actions.done(actions.TIMER, "10", yes),
     actions.done(actions.TIMER, "10", no),

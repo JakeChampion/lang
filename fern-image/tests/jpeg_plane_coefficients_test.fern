@@ -6,7 +6,7 @@ import "../packages/codecs/jpeg/grayscale";
 import "../packages/codecs/jpeg/quantization";
 import "std/test";
 
-function never(): boolean {
+function never(): bool {
   return false;
 }
 
@@ -28,7 +28,7 @@ function samples(layout: blocks.PlaneLayout, value: u8): u8[] {
   return bytes;
 }
 
-function collect(input: [u8], layout: blocks.PlaneLayout, q: [u8], max_blocks: i32, cancelled: () => boolean): Result[plane.Fold[i32[]], plane.FoldError[string]] {
+function collect(input: [u8], layout: blocks.PlaneLayout, q: [u8], max_blocks: i32, cancelled: () => bool): Result[plane.Fold[i32[]], plane.FoldError[string]] {
   let initial: i32[] = [];
   return plane.fold_blocks(
     input, layout, q, blocks.Replicate, max_blocks, cancelled, initial,
@@ -91,7 +91,7 @@ function admission(): test.TestOutcome {
   let bytes = samples(layout, 128);
   let q = quantizers();
   let calls = cell_new(0);
-  let cancel = (): boolean => {
+  let cancel = (): bool => {
     calls.set(calls.get() + 1);
     return true;
   };
@@ -136,7 +136,7 @@ function cancellation(): test.TestOutcome {
   let bytes = samples(layout, 17);
   let q = quantizers();
   let total = cell_new(0);
-  let count = (): boolean => {
+  let count = (): bool => {
     total.set(total.get() + 1);
     return false;
   };
@@ -145,7 +145,7 @@ function cancellation(): test.TestOutcome {
   }
   for stop in 1..total.get() + 1 {
     let calls = cell_new(0);
-    let cancel = (): boolean => {
+    let cancel = (): bool => {
       calls.set(calls.get() + 1);
       return calls.get() == stop;
     };
@@ -154,7 +154,7 @@ function cancellation(): test.TestOutcome {
     }
   }
   let visits = cell_new(0);
-  let stopped = (): boolean => visits.get() == 4;
+  let stopped = (): bool => visits.get() == 4;
   let result = plane.fold_blocks(
     bytes, layout, q, blocks.Replicate, 4, stopped, 0,
     (state: i32, block: plane.QuantizedBlock): Result[i32, string] => {
@@ -226,7 +226,7 @@ function ownership(): test.TestOutcome {
   return test.pass();
 }
 
-function table(ac: boolean): header.HuffmanTable {
+function table(ac: bool): header.HuffmanTable {
   let symbols: u8[] = [];
   for value in 0..256 {
     if (!ac && value <= 11 || ac && ((value & 15) >= 1 && (value & 15) <= 10 || value == 0 || value == 240)) {

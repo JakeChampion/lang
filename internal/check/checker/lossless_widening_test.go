@@ -16,14 +16,14 @@ func TestLosslessWideningContexts(t *testing.T) {
 		{"tuple", `function f(n: i32): (i64, i64) { return (n, n); }`},
 		{"method", `struct S { value: i32 } function (s: S) take(n: i64): i64 { return n; } function f(n: i32): i64 { return S { value: 0 }.take(n); }`},
 		{"lambda", `function f(n: i32): i64 { let take = (x: i64): i64 => x; return take(n); }`},
-		{"branch", `function f(n: i32, b: boolean): i64 { return if (b) { n } else { 0i64 }; }`},
+		{"branch", `function f(n: i32, b: bool): i64 { return if (b) { n } else { 0i64 }; }`},
 		{"float_assignment", `function f(n: f32): f64 { let x: f64 = n; return x; }`},
 		{"float_argument", `function take(n: f64): f64 { return n; } function f(n: f32): f64 { return take(n); }`},
 		{"float_return", `function f(n: f32): f64 { return n; }`},
 		{"float_operator", `function f(a: f32, b: f64): f64 { return a + b; }`},
 		{"mixed_operator", `function f(a: u32, b: i32): i64 { return a + b; }`},
 		{"literal_retains_byte_width", `function f(n: u8): u8 { return n & 15; }`},
-		{"mixed_compare", `function f(a: u8, b: i32): boolean { return a < b; }`},
+		{"mixed_compare", `function f(a: u8, b: i32): bool { return a < b; }`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if err := checkSource(t, tc.source); err != nil {
@@ -67,8 +67,8 @@ func TestLosslessWideningRejectsRepresentationChanges(t *testing.T) {
 		`function f(xs: i32[]): i64[][] { return [xs]; }`,
 		`function f(xs: (i32, i32)): (i64, i64) { return xs; }`,
 		`struct Box[T] { value: T } function f(x: Box[i32]): Box[i64] { return x; }`,
-		`function f(b: boolean, a: i32[], c: i64[]): void { let x = if (b) { a } else { c }; }`,
-		`function f(b: boolean, a: (i32, i32), c: (i64, i64)): void { let x = if (b) { a } else { c }; }`,
+		`function f(b: bool, a: i32[], c: i64[]): void { let x = if (b) { a } else { c }; }`,
+		`function f(b: bool, a: (i32, i32), c: (i64, i64)): void { let x = if (b) { a } else { c }; }`,
 	} {
 		if err := checkSource(t, source); err == nil {
 			t.Fatalf("accepted lossy or container conversion: %s", source)
@@ -84,15 +84,15 @@ func TestLosslessWideningEnumBranchOrder(t *testing.T) {
 		`match (c) { true => Some(1), false => Some(n) }`,
 		`match (c) { true => Some(n), false => Some(1) }`,
 	} {
-		if err := checkSource(t, `function f(c: boolean, n: i32): Option[i64] { return `+body+`; }`); err != nil {
+		if err := checkSource(t, `function f(c: bool, n: i32): Option[i64] { return `+body+`; }`); err != nil {
 			t.Fatalf("%s: %v", body, err)
 		}
 	}
 	for _, source := range []string{
-		`function f(c: boolean, n: i32): Option[i64] { let held: Option[i32] = Some(n); return if (c) { held } else { Some(n) }; }`,
-		`function f(c: boolean, n: i32): Option[i64] { let held: Option[i32] = Some(n); return if (c) { Some(1) } else { held }; }`,
-		`function f(c: boolean, n: i32): Option[i64] { let held: Option[i32] = Some(n); return match (c) { true => Some(1), false => held }; }`,
-		`function f(c: boolean, n: i32): Option[i64] { let held: Option[i32] = Some(n); return match (c) { true => held, false => Some(1) }; }`,
+		`function f(c: bool, n: i32): Option[i64] { let held: Option[i32] = Some(n); return if (c) { held } else { Some(n) }; }`,
+		`function f(c: bool, n: i32): Option[i64] { let held: Option[i32] = Some(n); return if (c) { Some(1) } else { held }; }`,
+		`function f(c: bool, n: i32): Option[i64] { let held: Option[i32] = Some(n); return match (c) { true => Some(1), false => held }; }`,
+		`function f(c: bool, n: i32): Option[i64] { let held: Option[i32] = Some(n); return match (c) { true => held, false => Some(1) }; }`,
 	} {
 		if err := checkSource(t, source); err == nil {
 			t.Fatalf("accepted stored container conversion: %s", source)

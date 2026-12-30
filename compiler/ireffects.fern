@@ -26,15 +26,15 @@ pub function unknown_effects(): i32 {
 
 // The bits of `effects` that a pass over an op list must keep in their order.
 // A read has a free place, because a pass moves the length of a string.
-pub function pinned(effects: i32): boolean {
+pub function pinned(effects: i32): bool {
   return (effects & ~READS) != 0;
 }
 
-function is_control(t: i32): boolean {
+function is_control(t: i32): bool {
   return t >= ir.K_BLOCK && t <= ir.K_BRIF || t == ir.K_BR_TABLE || t == ir.K_RETURN;
 }
 
-function is_value(t: i32): boolean {
+function is_value(t: i32): bool {
   return t >= ir.K_CONST_I32 && t <= ir.K_FROUND || t == ir.K_DROP || t == ir.K_LINE || is_control(t)
     || t == ir.K_CONST_STRUCT || t == ir.K_AREA || t == ir.K_PTR_WIDTH || ir.is_bit_count_or_swap(t) || t == ir.K_BSWAP
     || t == ir.K_MULHI_U || t == ir.K_MULHI_S || t == ir.K_FFMA || t == ir.K_FFMA32
@@ -42,7 +42,7 @@ function is_value(t: i32): boolean {
     || ir.is_lane_kind(t) && !lane_memory(t);
 }
 
-function lane_memory(t: i32): boolean {
+function lane_memory(t: i32): bool {
   return t == ir.K_VLOAD || t == ir.K_VLOAD_F32 || t == ir.K_VSTORE || t == ir.K_VGET || t == ir.K_VSET;
 }
 
@@ -115,11 +115,11 @@ pub function effects_of(o: ir.Op): i32 {
   return if (ordered >= 0) { ordered } else { unknown_effects() };
 }
 
-function is_pinned(o: ir.Op): boolean {
+function is_pinned(o: ir.Op): bool {
   return o.kind_tag != ir.K_LOAD_LOCAL && o.kind_tag != ir.K_STORE_LOCAL && pinned(effects_of(o));
 }
 
-function same_effect(a: ir.Op, b: ir.Op): boolean {
+function same_effect(a: ir.Op, b: ir.Op): bool {
   return a.kind_tag == b.kind_tag && a.i32_imm == b.i32_imm && a.width == b.width && a.unsigned == b.unsigned && a.str == b.str;
 }
 
@@ -133,7 +133,7 @@ function next_pinned(ops: ir.Op[], from: i32): i32 {
 }
 
 // The common case: a pass that keeps every effect.
-function kept_all(before: ir.Op[], after: ir.Op[]): boolean {
+function kept_all(before: ir.Op[], after: ir.Op[]): bool {
   let i = next_pinned(before, 0);
   let j = next_pinned(after, 0);
   while (i < before.len() && j < after.len()) {
@@ -178,13 +178,13 @@ function matched(block: ir.Op[], after: ir.Op[], left: i32[], start: i32): i32 {
 
 // What the effects of a body can repeat: whether some choice of blocks to leave
 // out gives all of them, and the most of them that a choice gives.
-struct Reach { whole: boolean, far: i32 }
+struct Reach { whole: bool, far: i32 }
 
 // The effects `left` of `after` against the blocks of `before`. `at` holds each
 // count of effects that some choice of blocks can reach, and `held` has a flag
 // for each of them. `prune` leaves out a count that is too small for the
 // effects of `before` that remain, so `far` can then be too small.
-function reach(before: ir.Op[], after: ir.Op[], left: i32[], prune: boolean): Reach {
+function reach(before: ir.Op[], after: ir.Op[], left: i32[], prune: bool): Reach {
   let at: i32[] = [0];
   let held = __alloc_bool(left.len() + 1).with(0, true);
   let rest = if (prune) { pinned_ops(before).len() } else { left.len() };

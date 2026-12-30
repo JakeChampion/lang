@@ -8,7 +8,7 @@ function parse(text: string): parser.Module {
   return parser.parse_module(lexer.tokenize(text));
 }
 
-function require(ok: boolean): void {
+function require(ok: bool): void {
   if (!ok) {
     print("function binding check failed");
     exit(1);

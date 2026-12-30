@@ -472,7 +472,7 @@ function some_status(k: i32): i32 {
 // progress. `link` is true from a Connect command to a Close command.
 // `kinds` counts the reports: successful, failed, timed out and not
 // connected.
-struct Model { link: boolean, up: boolean, flying: Option[queue.Operation], submitted: i32[], done: i32[], kinds: i32[], fault: string }
+struct Model { link: bool, up: bool, flying: Option[queue.Operation], submitted: i32[], done: i32[], kinds: i32[], fault: string }
 
 function (m: Model) took(c: queue.Command): Model {
   return match (c) {

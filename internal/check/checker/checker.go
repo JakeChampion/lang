@@ -6034,7 +6034,7 @@ var scalarToStringReceivers = map[string]ast.Type{
 	"i32": ast.NumberType{}, "i64": ast.NumberType{Width: 64, Signed: true},
 	"u8": ast.NumberType{Width: 8}, "u32": ast.NumberType{Width: 32}, "u64": ast.NumberType{Width: 64},
 	"usize": ast.NumberType{Width: ast.WidthPtr}, "f32": ast.FloatType{Width: 32}, "f64": ast.FloatType{Width: 64},
-	"boolean": ast.BoolType{}, "char": ast.CharType{}, "string": ast.StringType{},
+	"bool": ast.BoolType{}, "char": ast.CharType{}, "string": ast.StringType{},
 }
 
 // displayOwners maps a type to the type whose `to_string` shows it, as
@@ -6051,14 +6051,14 @@ func builtinScalarMethod(typeName, name string) (string, bool) {
 	if _, ok := scalarToStringReceivers[typeName]; !ok {
 		return "", false
 	}
-	if typeName == "boolean" {
-		return "__method_boolean_to_string", true
+	if typeName == "bool" {
+		return "__method_bool_to_string", true
 	}
 	return "__primitive_" + typeName + "_to_string", true
 }
 
 func isScalarBuiltinMethod(mangled string) bool {
-	if mangled == "__method_boolean_to_string" {
+	if mangled == "__method_bool_to_string" {
 		return true
 	}
 	name := strings.TrimSuffix(strings.TrimPrefix(mangled, "__primitive_"), "_to_string")
@@ -11408,7 +11408,7 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 	case *ast.If:
 		t := c.checkExpr(n.Cond, s)
 		if t != nil && !ast.Equal(t, ast.BoolType{}) {
-			c.errfCode(n.Cond.Pos(), "E008", "if condition must be boolean, got %s", t)
+			c.errfCode(n.Cond.Pos(), "E008", "if condition must be bool, got %s", t)
 		}
 		n.Then = c.checkStmtLoweringForEach(n.Then, s)
 		if n.Else != nil {
@@ -11417,7 +11417,7 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 	case *ast.While:
 		t := c.checkExpr(n.Cond, s)
 		if t != nil && !ast.Equal(t, ast.BoolType{}) {
-			c.errfCode(n.Cond.Pos(), "E008", "while condition must be boolean, got %s", t)
+			c.errfCode(n.Cond.Pos(), "E008", "while condition must be bool, got %s", t)
 		}
 		c.loopDepth++
 		if n.Label != "" {
@@ -11445,7 +11445,7 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 		}
 		ct := c.checkExpr(n.Cond, inner)
 		if ct != nil && !ast.Equal(ct, ast.BoolType{}) {
-			c.errfCode(n.Cond.Pos(), "E008", "for condition must be boolean, got %s", ct)
+			c.errfCode(n.Cond.Pos(), "E008", "for condition must be bool, got %s", ct)
 		}
 		c.loopDepth++
 		if n.Label != "" {
@@ -12628,7 +12628,7 @@ func (c *checker) poisonedMatchScope(s *scope, binders []string, guard, tag ast.
 	if guard != nil {
 		gt := c.checkExpr(guard, armScope)
 		if gt != nil && !ast.Equal(gt, ast.BoolType{}) {
-			c.errfCode(guard.Pos(), "E027", "match guard must be boolean, got %s", gt)
+			c.errfCode(guard.Pos(), "E027", "match guard must be bool, got %s", gt)
 		}
 	}
 	return armScope
@@ -12705,7 +12705,7 @@ func (c *checker) checkMatchArms(n *ast.Match, s *scope) {
 			if arm.Guard != nil {
 				gt := c.checkExpr(arm.Guard, s)
 				if gt != nil && !ast.Equal(gt, ast.BoolType{}) {
-					c.errfCode(arm.Guard.Pos(), "E027", "match guard must be boolean, got %s", gt)
+					c.errfCode(arm.Guard.Pos(), "E027", "match guard must be bool, got %s", gt)
 				}
 			}
 			c.checkBlock(arm.Body, s)
@@ -12764,7 +12764,7 @@ func (c *checker) checkMatchArms(n *ast.Match, s *scope) {
 		if arm.Guard != nil {
 			gt := c.checkExpr(arm.Guard, armScope)
 			if gt != nil && !ast.Equal(gt, ast.BoolType{}) {
-				c.errfCode(arm.Guard.Pos(), "E027", "match guard must be boolean, got %s", gt)
+				c.errfCode(arm.Guard.Pos(), "E027", "match guard must be bool, got %s", gt)
 			}
 		}
 		c.checkBlock(arm.Body, armScope)
@@ -12990,7 +12990,7 @@ func (c *checker) checkLiteralMatch(n *ast.Match, tagT ast.Type, s *scope) {
 					c.errIrrefutableArmNotLast(arm.P, arm.ScalarBinding)
 				}
 			} else if gt := c.checkExpr(arm.Guard, armScope); gt != nil && !ast.Equal(gt, ast.BoolType{}) {
-				c.errfCode(arm.Guard.Pos(), "E027", "match guard must be boolean, got %s", gt)
+				c.errfCode(arm.Guard.Pos(), "E027", "match guard must be bool, got %s", gt)
 			}
 			c.constShapedBinders(arm.P, []string{arm.ScalarBinding})
 			c.checkBlock(arm.Body, armScope)
@@ -13007,7 +13007,7 @@ func (c *checker) checkLiteralMatch(n *ast.Match, tagT ast.Type, s *scope) {
 			if arm.Guard != nil {
 				gt := c.checkExpr(arm.Guard, armScope)
 				if gt != nil && !ast.Equal(gt, ast.BoolType{}) {
-					c.errfCode(arm.Guard.Pos(), "E027", "match guard must be boolean, got %s", gt)
+					c.errfCode(arm.Guard.Pos(), "E027", "match guard must be bool, got %s", gt)
 				}
 			}
 			c.checkBlock(arm.Body, armScope)
@@ -13049,7 +13049,7 @@ func (c *checker) checkLiteralMatch(n *ast.Match, tagT ast.Type, s *scope) {
 		if arm.Guard != nil {
 			gt := c.checkExpr(arm.Guard, armScope)
 			if gt != nil && !ast.Equal(gt, ast.BoolType{}) {
-				c.errfCode(arm.Guard.Pos(), "E027", "match guard must be boolean, got %s", gt)
+				c.errfCode(arm.Guard.Pos(), "E027", "match guard must be bool, got %s", gt)
 			}
 		}
 		c.checkBlock(arm.Body, armScope)
@@ -13132,7 +13132,7 @@ func closesBool(tagT ast.Type, lits []ast.Expr) bool {
 
 func literalMatchNotExhaustive(tagT ast.Type) string {
 	if _, ok := tagT.(ast.BoolType); ok {
-		return "match on boolean is not exhaustive — add the missing `true` or `false` arm, or an unguarded `_`"
+		return "match on bool is not exhaustive — add the missing `true` or `false` arm, or an unguarded `_`"
 	}
 	return "match on non-enum value is not exhaustive — add an unguarded `_` arm"
 }
@@ -13152,7 +13152,7 @@ func (c *checker) checkTupleMatch(n *ast.Match, tup ast.TupleType, s *scope) {
 			if arm.Guard != nil {
 				gt := c.checkExpr(arm.Guard, s)
 				if gt != nil && !ast.Equal(gt, ast.BoolType{}) {
-					c.errfCode(arm.Guard.Pos(), "E027", "match guard must be boolean, got %s", gt)
+					c.errfCode(arm.Guard.Pos(), "E027", "match guard must be bool, got %s", gt)
 				}
 			}
 			c.checkBlock(arm.Body, s)
@@ -13186,7 +13186,7 @@ func (c *checker) checkTupleMatch(n *ast.Match, tup ast.TupleType, s *scope) {
 			irrefutable = false
 			gt := c.checkExpr(arm.Guard, armScope)
 			if gt != nil && !ast.Equal(gt, ast.BoolType{}) {
-				c.errfCode(arm.Guard.Pos(), "E027", "match guard must be boolean, got %s", gt)
+				c.errfCode(arm.Guard.Pos(), "E027", "match guard must be bool, got %s", gt)
 			}
 		}
 		if irrefutable {
@@ -13245,7 +13245,7 @@ func (c *checker) checkStructMatch(n *ast.Match, st ast.StructType, s *scope) {
 			} else {
 				gt := c.checkExpr(arm.Guard, s)
 				if gt != nil && !ast.Equal(gt, ast.BoolType{}) {
-					c.errfCode(arm.Guard.Pos(), "E027", "match guard must be boolean, got %s", gt)
+					c.errfCode(arm.Guard.Pos(), "E027", "match guard must be bool, got %s", gt)
 				}
 			}
 			c.checkBlock(arm.Body, s)
@@ -13326,7 +13326,7 @@ func (c *checker) checkStructMatch(n *ast.Match, st ast.StructType, s *scope) {
 			irrefutable = false
 			gt := c.checkExpr(arm.Guard, armScope)
 			if gt != nil && !ast.Equal(gt, ast.BoolType{}) {
-				c.errfCode(arm.Guard.Pos(), "E027", "match guard must be boolean, got %s", gt)
+				c.errfCode(arm.Guard.Pos(), "E027", "match guard must be bool, got %s", gt)
 			}
 		}
 		if irrefutable {
@@ -13386,7 +13386,7 @@ func (c *checker) checkLiteralMatchExpr(n *ast.MatchExpr, tagT ast.Type, s *scop
 					c.errIrrefutableArmNotLast(arm.P, arm.ScalarBinding)
 				}
 			} else if gt := c.checkExpr(arm.Guard, armScope); gt != nil && !ast.Equal(gt, ast.BoolType{}) {
-				c.errfCode(arm.Guard.Pos(), "E027", "match guard must be boolean, got %s", gt)
+				c.errfCode(arm.Guard.Pos(), "E027", "match guard must be bool, got %s", gt)
 			}
 			c.constShapedBinders(arm.P, []string{arm.ScalarBinding})
 			unify(c.checkArmAt(&arm.Body, armScope, want), arm.P, arm.Body)
@@ -13403,7 +13403,7 @@ func (c *checker) checkLiteralMatchExpr(n *ast.MatchExpr, tagT ast.Type, s *scop
 			if arm.Guard != nil {
 				gt := c.checkExpr(arm.Guard, armScope)
 				if gt != nil && !ast.Equal(gt, ast.BoolType{}) {
-					c.errfCode(arm.Guard.Pos(), "E027", "match guard must be boolean, got %s", gt)
+					c.errfCode(arm.Guard.Pos(), "E027", "match guard must be bool, got %s", gt)
 				}
 			}
 			unify(c.checkArmAt(&arm.Body, armScope, want), arm.P, arm.Body)
@@ -13442,7 +13442,7 @@ func (c *checker) checkLiteralMatchExpr(n *ast.MatchExpr, tagT ast.Type, s *scop
 		if arm.Guard != nil {
 			gt := c.checkExpr(arm.Guard, armScope)
 			if gt != nil && !ast.Equal(gt, ast.BoolType{}) {
-				c.errfCode(arm.Guard.Pos(), "E027", "match guard must be boolean, got %s", gt)
+				c.errfCode(arm.Guard.Pos(), "E027", "match guard must be bool, got %s", gt)
 			}
 		}
 		unify(c.checkArmAt(&arm.Body, armScope, want), arm.P, arm.Body)
@@ -13501,7 +13501,7 @@ func (c *checker) checkTupleMatchExpr(n *ast.MatchExpr, tup ast.TupleType, s *sc
 			if arm.Guard != nil {
 				gt := c.checkExpr(arm.Guard, s)
 				if gt != nil && !ast.Equal(gt, ast.BoolType{}) {
-					c.errfCode(arm.Guard.Pos(), "E027", "match guard must be boolean, got %s", gt)
+					c.errfCode(arm.Guard.Pos(), "E027", "match guard must be bool, got %s", gt)
 				}
 			}
 			unify(c.checkArmAt(&arm.Body, s, want), arm.P, arm.Body)
@@ -13534,7 +13534,7 @@ func (c *checker) checkTupleMatchExpr(n *ast.MatchExpr, tup ast.TupleType, s *sc
 			irrefutable = false
 			gt := c.checkExpr(arm.Guard, armScope)
 			if gt != nil && !ast.Equal(gt, ast.BoolType{}) {
-				c.errfCode(arm.Guard.Pos(), "E027", "match guard must be boolean, got %s", gt)
+				c.errfCode(arm.Guard.Pos(), "E027", "match guard must be bool, got %s", gt)
 			}
 		}
 		if irrefutable {
@@ -13603,7 +13603,7 @@ func (c *checker) checkStructMatchExpr(n *ast.MatchExpr, st ast.StructType, s *s
 			} else {
 				gt := c.checkExpr(arm.Guard, s)
 				if gt != nil && !ast.Equal(gt, ast.BoolType{}) {
-					c.errfCode(arm.Guard.Pos(), "E027", "match guard must be boolean, got %s", gt)
+					c.errfCode(arm.Guard.Pos(), "E027", "match guard must be bool, got %s", gt)
 				}
 			}
 			unify(c.checkArmAt(&arm.Body, s, want), arm.P, arm.Body)
@@ -13684,7 +13684,7 @@ func (c *checker) checkStructMatchExpr(n *ast.MatchExpr, st ast.StructType, s *s
 			irrefutable = false
 			gt := c.checkExpr(arm.Guard, armScope)
 			if gt != nil && !ast.Equal(gt, ast.BoolType{}) {
-				c.errfCode(arm.Guard.Pos(), "E027", "match guard must be boolean, got %s", gt)
+				c.errfCode(arm.Guard.Pos(), "E027", "match guard must be bool, got %s", gt)
 			}
 		}
 		if irrefutable {
@@ -13783,7 +13783,7 @@ func (c *checker) checkMatchExprArms(n *ast.MatchExpr, s *scope, want ast.Type) 
 			if arm.Guard != nil {
 				gt := c.checkExpr(arm.Guard, s)
 				if gt != nil && !ast.Equal(gt, ast.BoolType{}) {
-					c.errfCode(arm.Guard.Pos(), "E027", "match guard must be boolean, got %s", gt)
+					c.errfCode(arm.Guard.Pos(), "E027", "match guard must be bool, got %s", gt)
 				}
 			}
 			unify(c.checkArmAt(&arm.Body, s, want), arm.Body.Pos(), arm.Body)
@@ -13840,7 +13840,7 @@ func (c *checker) checkMatchExprArms(n *ast.MatchExpr, s *scope, want ast.Type) 
 		if arm.Guard != nil {
 			gt := c.checkExpr(arm.Guard, armScope)
 			if gt != nil && !ast.Equal(gt, ast.BoolType{}) {
-				c.errfCode(arm.Guard.Pos(), "E027", "match guard must be boolean, got %s", gt)
+				c.errfCode(arm.Guard.Pos(), "E027", "match guard must be bool, got %s", gt)
 			}
 		}
 		unify(c.checkArmAt(&arm.Body, armScope, want), arm.Body.Pos(), arm.Body)
@@ -16597,7 +16597,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 						eqCall := &ast.Call{Callee: &ast.FieldAccess{Target: n.Left, Field: "eq"}, Args: []ast.Expr{n.Right}}
 						if rt2 := c.checkExpr(eqCall, s); rt2 != nil {
 							if _, isBool := rt2.(ast.BoolType); !isBool {
-								c.errfCode(n.P, "E041", "cannot compare values of type %s with %q: its `eq` method must return boolean", lt, n.Op)
+								c.errfCode(n.P, "E041", "cannot compare values of type %s with %q: its `eq` method must return bool", lt, n.Op)
 							}
 						}
 						n.EqCall = eqCall
@@ -16906,7 +16906,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		c.expectedType = nil
 		ct := c.checkExpr(n.Cond, s)
 		if ct != nil && !ast.Equal(ct, ast.BoolType{}) {
-			c.errfCode(n.Cond.Pos(), "E008", "if-expression condition must be boolean, got %s", ct)
+			c.errfCode(n.Cond.Pos(), "E008", "if-expression condition must be bool, got %s", ct)
 		}
 		var joined openValues
 		if !c.joinExpects(want) {
@@ -17606,7 +17606,7 @@ var primitiveTypeNames = map[string]bool{
 	"i32": true, "i64": true, "u8": true, "u16": true, "i16": true, "u32": true, "u64": true, "usize": true,
 	"f32": true, "f64": true, "f64x2": true, "f32x4": true,
 	"u8x16": true, "i8x16": true, "u16x8": true, "i16x8": true, "u32x4": true, "i32x4": true, "u64x2": true, "i64x2": true,
-	"boolean": true, "bool": true, "string": true, "str": true, "char": true, "void": true,
+	"bool": true, "string": true, "str": true, "char": true, "void": true,
 }
 
 func isPrimitiveTypeName(name string) bool { return primitiveTypeNames[name] }
@@ -20405,12 +20405,18 @@ func (c *checker) floatLitParts(e ast.Expr, want, label ast.Type, path []int) as
 }
 
 // openNumericArg reports an argument whose type is still open: a literal
-// tree, an open generic call, or arithmetic over them, such as `-id(2.5)`.
+// tree, an open generic call, a branch where each arm is open, or arithmetic
+// over them, such as `-id(2.5)`.
 func (c *checker) openNumericArg(e ast.Expr) bool {
 	if unsettledNumericShape(e) || c.openGenericCall(e) || c.literalArg(e) || c.openLitRead(e) {
 		return true
 	}
 	switch x := e.(type) {
+	case *ast.IfExpr, *ast.MatchExpr, *ast.BlockExpr:
+		leaves := valueLeaves(x)
+		return len(leaves) > 0 && !slices.ContainsFunc(leaves, func(leaf ast.Expr) bool {
+			return leaf == e || !c.openNumericArg(leaf)
+		})
 	case *ast.Unary:
 		return (x.Op == "-" || x.Op == "+") && c.openNumericArg(x.Operand)
 	case *ast.Binary:
@@ -21529,7 +21535,7 @@ func synthesiseHandleMain(prog *ast.Program, supervised bool) *ast.FuncDecl {
 
 func (c *checker) requireBool(p ast.Position, t ast.Type, op string) {
 	if t != nil && !ast.Equal(t, ast.BoolType{}) {
-		c.errfCode(p, "E009", "operator %q requires boolean, got %s", op, t)
+		c.errfCode(p, "E009", "operator %q requires bool, got %s", op, t)
 	}
 }
 

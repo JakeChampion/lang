@@ -39,7 +39,7 @@ const HASH_MASK: i32 = 32767;
 // The settings of -11: -I, -J and -O.
 pub struct Options {
   iterations: i32,
-  blocksplitting: boolean,
+  blocksplitting: bool,
   maxblocks: i32,
 }
 
@@ -290,7 +290,7 @@ function window_hash(data: u8[], instart: i32, inend: i32): Hash {
 // The cache of the longest matches of a block, and the sublengths of the
 // last search. `on` is false when the block has no cache.
 struct Matcher {
-  on: boolean,
+  on: bool,
   blockstart: i32,
   // Zero is unvisited. A visited slot holds its best match length plus one.
   length_code: u16[],
@@ -299,7 +299,7 @@ struct Matcher {
   sublen: i32[],
 }
 
-function new_matcher(on: boolean, blockstart: i32, blockend: i32): Matcher {
+function new_matcher(on: bool, blockstart: i32, blockend: i32): Matcher {
   let n = if (on) { blockend - blockstart } else { 0 };
   return Matcher { on: on, blockstart: blockstart, length_code: __alloc_u16(n), dist: __alloc_u16(n), sub: __alloc_u8(CACHE_LENGTH * 3 * n), sublen: __alloc_i32(259) };
 }
@@ -373,7 +373,7 @@ struct Found {
 // array.
 // It keeps the branches of ZopfliFindLongestMatch() of zopfli in their order, to check against it.
 // fern-lint: allow cyclomatic-complexity
-function find_longest(own m: Matcher, h: Hash, data: u8[], pos: i32, size: i32, limit0: i32, want: boolean): Found {
+function find_longest(own m: Matcher, h: Hash, data: u8[], pos: i32, size: i32, limit0: i32, want: bool): Found {
   let limit = limit0;
   let lmcpos = pos - m.blockstart;
   if (m.on) {
@@ -616,7 +616,7 @@ function randomized(r0: Ran, f: i32[]): (Ran, i32[]) {
 
 // The cost of a symbol: the fixed tree when `stat` is false, else the
 // entropy of the statistics.
-function cost(stat: boolean, s: Stats, litlen: i32, dist: i32): f64 {
+function cost(stat: bool, s: Stats, litlen: i32, dist: i32): f64 {
   if (!stat) {
     if (dist == 0) {
       return if (litlen <= 143) { 8.0 } else { 9.0 };
@@ -630,7 +630,7 @@ function cost(stat: boolean, s: Stats, litlen: i32, dist: i32): f64 {
   return (length_extra_bits(litlen) + dist_extra_bits(dist)) as f64 + s.ll_symbols[length_symbol(litlen)] + s.d_symbols[dist_symbol(dist)];
 }
 
-function min_cost(stat: boolean, s: Stats): f64 {
+function min_cost(stat: bool, s: Stats): f64 {
   if (!stat) {
     // Length three and distance one have no extra bits and the shortest fixed codes.
     return cost(false, s, MIN_MATCH, 1);
@@ -667,7 +667,7 @@ function f32_of(x: f64): f64 {
 // cheapest parse.
 // It keeps the branches of GetBestLengths() of zopfli in their order, to check against it.
 // fern-lint: allow cyclomatic-complexity
-function best_lengths(own m: Matcher, data: u8[], instart: i32, inend: i32, stat: boolean, s: Stats): (Matcher, u16[]) {
+function best_lengths(own m: Matcher, data: u8[], instart: i32, inend: i32, stat: bool, s: Stats): (Matcher, u16[]) {
   let blocksize = inend - instart;
   let lengths = __alloc_u16(blocksize + 1);
   if (instart == inend) {
@@ -766,7 +766,7 @@ function follow_path(own m: Matcher, data: u8[], instart: i32, inend: i32, own l
   return (m, st);
 }
 
-function optimal_run(own m: Matcher, data: u8[], instart: i32, inend: i32, stat: boolean, s: Stats): (Matcher, Store) {
+function optimal_run(own m: Matcher, data: u8[], instart: i32, inend: i32, stat: bool, s: Stats): (Matcher, Store) {
   let (m2, lengths) = best_lengths(m, data, instart, inend, stat, s);
   return follow_path(m2, data, instart, inend, lengths);
 }
@@ -1041,7 +1041,7 @@ function cl_order(): i32[] {
 // three flags allow, and the tree itself when `write` is true.
 // It keeps the branches of EncodeTree() of zopfli in their order, to check against it.
 // fern-lint: allow cyclomatic-complexity
-function encode_tree(ll: i32[], d: i32[], use16: boolean, use17: boolean, use18: boolean, write: boolean, own w: Bits): (i64, Bits) {
+function encode_tree(ll: i32[], d: i32[], use16: bool, use17: bool, use18: bool, write: bool, own w: Bits): (i64, Bits) {
   let hlit = 29;
   let hdist = 29;
   while (hlit > 0 && ll[257 + hlit - 1] == 0) {
@@ -1484,7 +1484,7 @@ function block_split(data: u8[], instart: i32, inend: i32, maxblocks: i32): i32[
 
 // --- writing blocks ---
 
-function add_stored(own w: Bits, final: boolean, data: u8[], instart: i32, inend: i32): Bits {
+function add_stored(own w: Bits, final: bool, data: u8[], instart: i32, inend: i32): Bits {
   let pos = instart;
   loop {
     let size = 65535;
@@ -1527,7 +1527,7 @@ function add_lz77_data(own w: Bits, st: Store, lstart: i32, lend: i32, llsym: i3
   return w;
 }
 
-function add_block(own w: Bits, btype: i32, final: boolean, st: Store, data: u8[], lstart: i32, lend: i32): Bits {
+function add_block(own w: Bits, btype: i32, final: bool, st: Store, data: u8[], lstart: i32, lend: i32): Bits {
   if (btype == 0) {
     let length = byte_range(st, lstart, lend);
     let pos = if (lstart == lend) { 0 } else { st.pos[lstart] };
@@ -1556,7 +1556,7 @@ function add_block(own w: Bits, btype: i32, final: boolean, st: Store, data: u8[
   return add_bits(w, llsym[256], ll[256]);
 }
 
-function add_block_auto(own w: Bits, final: boolean, st: Store, data: u8[], lstart: i32, lend: i32): Bits {
+function add_block_auto(own w: Bits, final: bool, st: Store, data: u8[], lstart: i32, lend: i32): Bits {
   let uncompressed = block_size(st, lstart, lend, 0);
   let fixedcost = block_size(st, lstart, lend, 1);
   let dyncost = block_size(st, lstart, lend, 2);
@@ -1591,7 +1591,7 @@ function add_block_auto(own w: Bits, final: boolean, st: Store, data: u8[], lsta
 // where 0 means all eight.
 // It keeps the branches of ZopfliDeflatePart() of zopfli in their order, to check against it.
 // fern-lint: allow cyclomatic-complexity
-pub function deflate_part(o: Options, data: u8[], instart: i32, inend: i32, final: boolean): (u8[], i32) {
+pub function deflate_part(o: Options, data: u8[], instart: i32, inend: i32, final: bool): (u8[], i32) {
   if (instart == inend) {
     // BFINAL, fixed Huffman block type, then the seven zero bits of end-of-block.
     let empty: u8[] = [if (final) { 3u8 } else { 2u8 }, 0u8];
@@ -1640,7 +1640,7 @@ pub function deflate_part(o: Options, data: u8[], instart: i32, inend: i32, fina
 // The deflate data of pigz -11 for data[from:from + len], with the bytes of
 // data[window:from] before it, brought to a byte boundary as pigz does when
 // `more` is true. `setdict` is false for -i.
-pub function block(o: Options, data: u8[], window: i32, from: i32, len: i32, more: boolean, setdict: boolean): u8[] {
+pub function block(o: Options, data: u8[], window: i32, from: i32, len: i32, more: bool, setdict: bool): u8[] {
   let part = if (window == 0 && from + len == data.len()) { data } else { array.slice(data, window, from + len) };
   let (out, bits0) = deflate_part(o, part, from - window, from - window + len, !more);
   if (!more) {

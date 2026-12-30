@@ -15,7 +15,7 @@ import "./smb";
 const MOST_BODY: i32 = 16777216;
 
 // True for an address that the app downloads.
-pub function valid(url: string): boolean {
+pub function valid(url: string): bool {
   let rest = if (url.starts_with("https://")) { url.drop(8) } else if (url.starts_with("http://")) { url.drop(7) } else { "" };
   return rest.len() > 0 && !rest.starts_with("/") && !url.contains(" ");
 }

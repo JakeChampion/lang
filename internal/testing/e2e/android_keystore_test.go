@@ -8,7 +8,7 @@ func TestAndroidKeystoreInputBounds(t *testing.T) {
 	const program = `import "std/android/keystore";
 import "std/jni";
 
-function refused(r: Result[u8[], jni.JavaError]): boolean {
+function refused(r: Result[u8[], jni.JavaError]): bool {
   return match (r) { Err(_) => true, Ok(_) => false };
 }
 
@@ -36,7 +36,7 @@ func TestAndroidKeystoreSigningInputBounds(t *testing.T) {
 	const program = `import "std/android/keystore";
 import "std/jni";
 
-function refused(r: Result[keystore.SigningKey, jni.JavaError]): boolean {
+function refused(r: Result[keystore.SigningKey, jni.JavaError]): bool {
   return match (r) { Err(_) => true, Ok(_) => false };
 }
 

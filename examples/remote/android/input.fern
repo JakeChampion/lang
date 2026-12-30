@@ -82,7 +82,7 @@ const TAB: i32 = 0x2B;
 // them, at the last change of the view. `change` is the change of the view
 // from the last touch. `tapped` is the time of the last tap in the trackpad
 // mode, or -1.
-pub struct Pad { hold: i32, x: f32, y: f32, scrolled: boolean, modifiers: u8, typed: boolean, field: string, asks: boolean, trackpad: boolean, px: u16, py: u16, spread: f32, mx: f32, my: f32, change: Pinch, tapped: i64 }
+pub struct Pad { hold: i32, x: f32, y: f32, scrolled: bool, modifiers: u8, typed: bool, field: string, asks: bool, trackpad: bool, px: u16, py: u16, spread: f32, mx: f32, my: f32, change: Pinch, tapped: i64 }
 
 // A change of the view. The zoom changes by `ratio` and the point at `x`,
 // `y` in the window stays there. Then the picture moves `dx` and `dy`
@@ -121,7 +121,7 @@ function scale(at: f32, start: i32, size: i32): u16 {
   return part as u16;
 }
 
-function inside(place: screen.Place, x: f32, y: f32): boolean {
+function inside(place: screen.Place, x: f32, y: f32): bool {
   return x >= place.x as f32 && x < (place.x + place.width) as f32 && y >= place.y as f32 && y < (place.y + place.height) as f32;
 }
 
@@ -434,12 +434,12 @@ pub function (p: Pad) pinch(): Pinch {
 }
 
 // It is true when the pad is in the trackpad mode.
-pub function (p: Pad) is_trackpad(): boolean {
+pub function (p: Pad) is_trackpad(): bool {
   return p.trackpad;
 }
 
 // The pad in the trackpad mode, or in the touch mode. No finger is down.
-pub function (p: Pad) with_trackpad(on: boolean): Pad {
+pub function (p: Pad) with_trackpad(on: bool): Pad {
   return Pad { ...p, hold: FREE, trackpad: on, tapped: -1i64 };
 }
 
@@ -451,7 +451,7 @@ pub function (p: Pad) pointer(): (f32, f32) {
 
 // It is true when the last touch was a tap of three fingers. The app then
 // shows the keyboard of the phone with an empty field.
-pub function (p: Pad) asks_keyboard(): boolean {
+pub function (p: Pad) asks_keyboard(): bool {
   return p.asks;
 }
 
@@ -585,7 +585,7 @@ function stroke(p: Pad, id: i32): u8[][] {
 
 // It is true for a scalar of the field that goes to the host. A new line
 // and a tab go as keys. Other control characters do not go.
-function sent(c: i32): boolean {
+function sent(c: i32): bool {
   return c >= 32 && c != 127 || c == 10 || c == 9;
 }
 

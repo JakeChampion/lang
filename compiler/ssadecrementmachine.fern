@@ -5,7 +5,7 @@ import "./ssadecrementtext" as text;
 
 struct Value { kind: i32, identity: i32, rc: count.Value }
 
-struct State { regs: Value[], heap: memory.Memory, flags: count.Flags, zero: boolean, increments: i32, ok: boolean }
+struct State { regs: Value[], heap: memory.Memory, flags: count.Flags, zero: bool, increments: i32, ok: bool }
 
 function token(kind: i32, identity: i32): Value {
   return Value { kind: kind, identity: identity, rc: count.unknown() };
@@ -15,7 +15,7 @@ function unknown_flags(): count.Flags {
   return count.Flags { zero: -1, negative: -1, carry: -1, overflow: -1, signed_less: -1 };
 }
 
-function initial(shared: boolean, register_entry: boolean, zero: boolean): State {
+function initial(shared: bool, register_entry: bool, zero: bool): State {
   let regs: Value[] = [];
   for i in 0..16 {
     regs = regs.append(token(if (i == 4) { 3 } else { 1 }, i));
@@ -38,7 +38,7 @@ function write(s: State, reg: i32, v: Value): State {
   return State { ...s, regs: s.regs.with(reg, v) };
 }
 
-function load(s: State, op: isa.Op, register_entry: boolean): State {
+function load(s: State, op: isa.Op, register_entry: bool): State {
   let base = s.regs[op.base];
   if (base.kind == 2 && op.width == 32 && op.offset == -8) {
     if (s.zero) {
@@ -108,7 +108,7 @@ function arithmetic(s: State, op: isa.Op): State {
   return State { ...s, ok: false };
 }
 
-function step(s: State, op: isa.Op, register_entry: boolean): State {
+function step(s: State, op: isa.Op, register_entry: bool): State {
   if (op.kind == 1) {
     return s;
   }
@@ -185,11 +185,11 @@ function branch(f: count.Flags, name: string): i32 {
   return carry_branch(f, name);
 }
 
-function heap_finished(s: State): boolean {
+function heap_finished(s: State): bool {
   return if (s.zero) { s.increments == 1 } else { memory.finished(s.heap) };
 }
 
-function finished(s: State): boolean {
+function finished(s: State): bool {
   if (!heap_finished(s) || s.regs[0].kind != 2 || s.regs[4].kind != 3) {
     return false;
   }
@@ -201,11 +201,11 @@ function finished(s: State): boolean {
   return true;
 }
 
-function in_program(pc: i32, length: i32): boolean {
+function in_program(pc: i32, length: i32): bool {
   return pc >= 0 && pc < length;
 }
 
-function same_value(a: Value, b: Value): boolean {
+function same_value(a: Value, b: Value): bool {
   return a.kind == b.kind && a.identity == b.identity && a.rc.family == b.rc.family && a.rc.delta == b.rc.delta;
 }
 
@@ -220,10 +220,10 @@ function unguarded(s: State, original: State): State {
   return State { ...s, regs: regs, flags: unknown_flags(), ok: s.ok && same_heap && s.increments == 0 };
 }
 
-function path(p: isa.Program, shared: boolean, register_entry: boolean, zero: boolean): boolean {
+function path(p: isa.Program, shared: bool, register_entry: bool, zero: bool): bool {
   let s = initial(shared, register_entry, zero);
   let original = s;
-  let visited: boolean[] = [];
+  let visited: bool[] = [];
   for op in p.ops {
     visited = visited.append(false);
   }
@@ -257,7 +257,7 @@ function path(p: isa.Program, shared: boolean, register_entry: boolean, zero: bo
   return false;
 }
 
-pub function check(output: string, entry: string): boolean {
+pub function check(output: string, entry: string): bool {
   let p = isa.program(output, entry);
   if (p.error != "") {
     return false;
@@ -272,7 +272,7 @@ pub function check(output: string, entry: string): boolean {
   return true;
 }
 
-pub function check_zero(output: string, entry: string): boolean {
+pub function check_zero(output: string, entry: string): bool {
   if (!text.counter_storage(output)) {
     return false;
   }

@@ -2,11 +2,11 @@
 
 
 function first(x: i32[]): i32[] { return x; }
-function or_default(x: i32[], d: boolean): i32[] {
+function or_default(x: i32[], d: bool): i32[] {
     if (d) { return [9, 9, 9]; }
     return x;
 }
-function pick(a: i32[], b: i32[], c: boolean): i32[] {
+function pick(a: i32[], b: i32[], c: bool): i32[] {
     if (c) { return a; }
     return b;
 }

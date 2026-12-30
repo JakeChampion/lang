@@ -12,7 +12,7 @@ import "std/unicode";
 // One app of the phone. `path` is its base APK, and `splits` has its
 // split APKs. `system` is true for an app that came with the phone.
 // `size` is the bytes of its APK files.
-pub struct App { package: string, label: string, version: string, path: string, splits: string[], system: boolean, size: i64 }
+pub struct App { package: string, label: string, version: string, path: string, splits: string[], system: bool, size: i64 }
 
 // Starts the app.
 pub const OPEN: i32 = 1;
@@ -26,9 +26,9 @@ pub const REMOVE: i32 = 3;
 // The apps of `all` that the list shows, in the order of their names:
 // those with `needle` in the name or the package, and the apps of the
 // phone itself only with `system`.
-pub function shown(all: App[], needle: string, system: boolean): App[] {
+pub function shown(all: App[], needle: string, system: bool): App[] {
   let low = needle.trim().to_lower();
-  let kept = all.filter((a: App): boolean => (system || !a.system) && (low.len() == 0 || a.label.to_lower().contains(low) || a.package.to_lower().contains(low)));
+  let kept = all.filter((a: App): bool => (system || !a.system) && (low.len() == 0 || a.label.to_lower().contains(low) || a.package.to_lower().contains(low)));
   return cmp.sort_by(kept, (a: App, b: App): i32 => {
     let x = a.label.to_lower() + " " + a.package;
     let y = b.label.to_lower() + " " + b.package;
@@ -138,7 +138,7 @@ function intent_for(e: jni.Env, action: string, package: string): jni.Local {
 
 // Does `command` for the app `package`: OPEN, INFO or REMOVE. It is false
 // when Android has no activity for it.
-pub function act(ctx: usize, command: i32, package: string): boolean {
+pub function act(ctx: usize, command: i32, package: string): bool {
   let e = android.env(ctx);
   if (!jni.push_local_frame(e, 16)) {
     return false;

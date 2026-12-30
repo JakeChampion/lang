@@ -39,7 +39,7 @@ var diagnosticGoldenCases = []struct {
 	{"E064_unknown_type", "function f(a: Wibble): i32 { return 0; }\nfunction main(): i32 { return 0; }\n"},
 	{"E024_tuple_destructure", "function main(): i32 { let (a, b) = 5; return a; }\n"},
 	{"E026_wildcard_not_last", "function main(): i32 { let x = 1; match (x) { _ => { return 0; }, 1 => { return 1; } } }\n"},
-	{"E033_invalid_cast", "function main(): i32 { let b: boolean = true; return b as i32; }\n"},
+	{"E033_invalid_cast", "function main(): i32 { let b: bool = true; return b as i32; }\n"},
 	{"E037_slice_bound", "function main(): i32 { let a = [1, 2, 3]; let s = a[\"x\":2]; return 0; }\n"},
 	{"E041_eq_mismatch", "function main(): i32 { if (\"a\" == 1) { return 1; } return 0; }\n"},
 	{"E046_tuple_index_oor", "function main(): i32 { let t = (1, 2); return t.5; }\n"},

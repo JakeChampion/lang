@@ -47,7 +47,7 @@ func testPayloadStructRefusals(t *testing.T, cli *selfHostCLI, oracle string) {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct{ name, code, source string }{
-		{"incomplete-bool", "E030", `struct F { bit: boolean }
+		{"incomplete-bool", "E030", `struct F { bit: bool }
 enum H { S(F) }
 function f(h: H): i32 { return match (h) { S(F { bit: true }) => 1 }; }
 function main(): i32 { return 0; }`},
@@ -62,7 +62,7 @@ function f(h: H): i32 { return match (h) { S(P { missing, .. }) => 1 }; }
 function main(): i32 { return 0; }`},
 		{"wrong-generic-struct", "E035", `struct P[T] { x: T }
 struct Q[T] { x: T }
-enum H { S(P[boolean]) }
+enum H { S(P[bool]) }
 function f(h: H): i32 { return match (h) { S(Q { x: true }) => 1, _ => 0 }; }
 function main(): i32 { return 0; }`},
 		{"primitive-slot", "E035", `struct P { x: i32 }

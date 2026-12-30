@@ -15,7 +15,7 @@ import "../ssauniquecaller" as caller;
 import "../ssauniquemeaning" as meaning;
 import "../ssauniqueunit" as unit;
 
-function require(ok: boolean, code: i32): void {
+function require(ok: bool, code: i32): void {
   if (!ok) {
     exit(code);
   }
@@ -50,7 +50,7 @@ function kind_of(row: ssaprepare.Emitted, v: i32): i32 {
 // Whether `v` is a link loaded from a node, or a cell of the drop stack: a
 // load, or a phi of loads, of other such phis, of the node of the call and of
 // the integer that a link local holds before the first load.
-function loaded_value(row: ssaprepare.Emitted, v: i32): boolean {
+function loaded_value(row: ssaprepare.Emitted, v: i32): bool {
   let loaded = false;
   for at in reached(row, v, []) {
     let kind = kind_of(row, at);
@@ -128,7 +128,7 @@ function refusals(out: ssaprepare.Output, name: string): void {
   require(bound.release_selected(out.bodies, release.label_name, drop.label_name, arch).error != "", 224);
 }
 
-function program(source: string, name: string, arm: boolean): void {
+function program(source: string, name: string, arm: bool): void {
   let target = if (arm) { "arm64-darwin" } else { "x86-64-linux" };
   let g = semlower.program(semlower.driven(parser.parse_module(lexer.tokenize(source)), target));
   let sw = asmcore.Switches { backtrace: false, sanitize: false, sandbox: false, cover: false, symbols: false, optimize: false, leak_check: false, rc_free_debug: false, rc_trace: false, rc_trace_deep: false, var_rows: false, shared: false, size: false, harden: false, heap_limit: 0i64, quarantine: asmcore.quarantine_default(), cpu_limit: 0i64, pie: false, profile: "", target: "", line_maps: [], ram_base: 0i64, ram_size: 0i64, interrupts: [], early: "", secondary: "", user_mode: false, jobs: 1, quick: false };
@@ -136,7 +136,7 @@ function program(source: string, name: string, arm: boolean): void {
   refusals(out, name);
 }
 
-pub function run(arm: boolean): void {
+pub function run(arm: bool): void {
   program("enum List { Cons(string, List), Nil } @noinline function discard(own xs: List): i32 { return 0; } function main(): i32 { return discard(Cons(\"one\", Cons(\"two\", Nil))); }", "List", arm);
   program("enum Tree { Branch(Tree, string, Tree), Leaf(string), Empty } @noinline function discard(own tree: Tree): i32 { return 0; } function main(): i32 { return discard(Branch(Leaf(\"left\"), \"node\", Leaf(\"right\"))); }", "Tree", arm);
 }

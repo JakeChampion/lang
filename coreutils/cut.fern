@@ -92,7 +92,7 @@ function help_text(): string {
 
 // The horizontal blanks in the standard UTF-8 locales exclude the
 // nonbreaking spaces and the Unicode line and paragraph separators.
-function blank_width(buf: u8[], at: i32, wide: boolean): i32 {
+function blank_width(buf: u8[], at: i32, wide: bool): i32 {
   let b = buf[at];
   if (b == 32u8 || b == 9u8) {
     return 1;
@@ -107,7 +107,7 @@ function blank_width(buf: u8[], at: i32, wide: boolean): i32 {
   return 0;
 }
 
-function skip_blanks(buf: u8[], start: i32, end: i32, wide: boolean): i32 {
+function skip_blanks(buf: u8[], start: i32, end: i32, wide: bool): i32 {
   let at = start;
   while (at < end) {
     let n = blank_width(buf, at, wide);
@@ -119,7 +119,7 @@ function skip_blanks(buf: u8[], start: i32, end: i32, wide: boolean): i32 {
   return at;
 }
 
-function field_end(buf: u8[], start: i32, end: i32, wide: boolean): i32 {
+function field_end(buf: u8[], start: i32, end: i32, wide: bool): i32 {
   let at = start;
   while (at < end && blank_width(buf, at, wide) == 0) {
     at += 1;
@@ -186,7 +186,7 @@ function complement_of(r: setfields.Ranges): setfields.Ranges {
   return setfields.Ranges { los: los, his: his };
 }
 
-struct Settings { r: setfields.Ranges, characters: boolean, no_partial: boolean, fields: boolean, delim: u8[], decode_delim: boolean, term: i32, suppress: boolean, out_delim: u8[], out_delim_set: boolean, ws: boolean, wide_blanks: boolean, trim: boolean }
+struct Settings { r: setfields.Ranges, characters: bool, no_partial: bool, fields: bool, delim: u8[], decode_delim: bool, term: i32, suppress: bool, out_delim: u8[], out_delim_set: bool, ws: bool, wide_blanks: bool, trim: bool }
 
 pub function main(): i32 {
   let argv = args();
@@ -311,7 +311,7 @@ pub function main(): i32 {
   return run(files, Settings { r: r, characters: wide && characters, no_partial: wide && !characters, fields: mode == 2, delim: delim, decode_delim: decode_delim, term: term, suppress: suppress, out_delim: out_delim, out_delim_set: out_delim_set, ws: ws, wide_blanks: ws && locale.utf8(), trim: trim });
 }
 
-struct Selection { offset: u64, range_no: i32, printed: boolean }
+struct Selection { offset: u64, range_no: i32, printed: bool }
 
 function start_selection(): Selection {
   return Selection { offset: 0u64, range_no: 0, printed: false };

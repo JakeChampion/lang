@@ -16,11 +16,11 @@ import "./asmcore";
 import "./passing";
 import "std/string";
 
-struct Program { lines: string[], labels: string[], ops: isa.Op[], targets: i32[], entry: i32, register_entry: i32, ok: boolean }
+struct Program { lines: string[], labels: string[], ops: isa.Op[], targets: i32[], entry: i32, register_entry: i32, ok: bool }
 
-struct Destinations { targets: i32[], ok: boolean }
+struct Destinations { targets: i32[], ok: bool }
 
-function symbol(s: string): boolean {
+function symbol(s: string): bool {
   if (s == "") {
     return false;
   }
@@ -32,14 +32,14 @@ function symbol(s: string): boolean {
   return true;
 }
 
-function directive(s: string, arm: boolean): boolean {
+function directive(s: string, arm: bool): bool {
   if (s == ".cfi_startproc" || s == ".cfi_endproc") {
     return true;
   }
   return arm && util.has_str([".cfi_def_cfa_offset 16", ".cfi_offset x29, -16", ".cfi_offset x30, -8", ".cfi_def_cfa_register x29", ".cfi_remember_state", ".cfi_def_cfa sp, 0", ".cfi_restore_state", ".ltorg"], s);
 }
 
-function program(input: string[], name: string, arm: boolean): Program {
+function program(input: string[], name: string, arm: bool): Program {
   let lines: string[] = [];
   let labels: string[] = [];
   let ops: isa.Op[] = [];
@@ -99,7 +99,7 @@ function destinations(ops: isa.Op[], labels: string[]): Destinations {
   return Destinations { targets: targets, ok: ok };
 }
 
-function instruction(line: string, arm: boolean): boolean {
+function instruction(line: string, arm: bool): bool {
   if (line == "ret" || isa.decode(line, arm).kind > 0) {
     return true;
   }
@@ -109,7 +109,7 @@ function instruction(line: string, arm: boolean): boolean {
   return util.has_str(["movq 8(%rsp), %rax", "testq %rax, %rax", "setz %al", "movzbq %al, %rax", "movl $7, %eax", "movl $9, %eax"], line);
 }
 
-function immediate(s: flow.State, line: string, arm: boolean): flow.State {
+function immediate(s: flow.State, line: string, arm: bool): flow.State {
   for n in [7, 9] {
     if (line == (if (arm) { "mov x0, #" + n.to_string() } else { "movl $" + n.to_string() + ", %eax" })) {
       return flow.State { ...s, regs: s.regs.with(0, if (n == 7) { 6 } else { 7 }) };
@@ -118,12 +118,12 @@ function immediate(s: flow.State, line: string, arm: boolean): flow.State {
   return flow.State { ...s, ok: false };
 }
 
-function set_equal(s: flow.State, arm: boolean): flow.State {
+function set_equal(s: flow.State, arm: bool): flow.State {
   let v = s.regs[0];
   return flow.State { ...s, ok: s.zero >= 0 && (arm || v == 3 || v == 4), regs: s.regs.with(0, if (s.zero == 1) { 4 } else { 3 }) };
 }
 
-function boolean_op(s: flow.State, line: string, arm: boolean): flow.State {
+function boolean_op(s: flow.State, line: string, arm: bool): flow.State {
   if (line == (if (arm) { "cmp x0, #0" } else { "testq %rax, %rax" })) {
     let v = s.regs[0];
     return flow.State { ...s, ok: v == 3 || v == 4, zero: if (v == 3) { 1 } else { 0 }, below: 0 };
@@ -153,11 +153,11 @@ function frame_step(line: string, frame: i32): i32 {
   return -1;
 }
 
-function parameter_load(p: Program, pc: i32, b: flow.Boundary, s: flow.State, register_entry: boolean, frame: i32): boolean {
+function parameter_load(p: Program, pc: i32, b: flow.Boundary, s: flow.State, register_entry: bool, frame: i32): bool {
   return pc < p.register_entry && p.lines[pc] == (if (b.arm) { "ldr x0, [sp, #0]" } else { "movq 8(%rsp), %rax" }) && !register_entry && s.regs[0] == 0 && frame == 0;
 }
 
-function result(s: flow.State, c: flow.Case, m: semantics.Meaning, frame: i32): boolean {
+function result(s: flow.State, c: flow.Case, m: semantics.Meaning, frame: i32): bool {
   let unique = !c.tagged && !c.low && c.one;
   return frame == 0 && s.ok && s.regs[0] == (if (unique) { m.yes } else { m.no });
 }
@@ -178,13 +178,13 @@ function step(s: flow.State, op: isa.Op, line: string, b: flow.Boundary, c: flow
   return if (op.kind == 0) { boolean_op(s, line, b.arm) } else { flow.step(s, op, b, c) };
 }
 
-function path(p: Program, b: flow.Boundary, c: flow.Case, m: semantics.Meaning, register_entry: boolean): boolean {
+function path(p: Program, b: flow.Boundary, c: flow.Case, m: semantics.Meaning, register_entry: bool): bool {
   let s = flow.initial(b);
   if (!register_entry) {
     s = flow.State { ...s, regs: s.regs.with(0, 0) };
   }
   let pc = if (register_entry) { p.register_entry } else { p.entry };
-  let seen: boolean[] = [];
+  let seen: bool[] = [];
   for line in p.lines {
     seen = seen.append(false);
   }
@@ -221,7 +221,7 @@ function path(p: Program, b: flow.Boundary, c: flow.Case, m: semantics.Meaning, 
   return false;
 }
 
-function cases(p: Program, b: flow.Boundary, m: semantics.Meaning, views: boolean): boolean {
+function cases(p: Program, b: flow.Boundary, m: semantics.Meaning, views: bool): bool {
   let ok = true;
   for tagged in [false, true] {
     for view in [false, true] {
@@ -244,7 +244,7 @@ pub function check_lines(lines: string[], architecture: string, f: ssa.SFunc): h
   return check(lines, architecture, f, true);
 }
 
-function check(lines: string[], architecture: string, f: ssa.SFunc, views: boolean): helper.Proof {
+function check(lines: string[], architecture: string, f: ssa.SFunc, views: bool): helper.Proof {
   let arm = architecture == "arm64";
   let m = semantics.check(f);
   let p = program(lines, f.name, arm);
@@ -260,7 +260,7 @@ pub function check_body(text: string, architecture: string, f: ssa.SFunc): helpe
   return check_lines(text.split("\n"), architecture, f);
 }
 
-function parameter(t: typeinfo.Type): boolean {
+function parameter(t: typeinfo.Type): bool {
   if (!semtypes.concrete(t, false)) {
     return false;
   }
@@ -282,7 +282,7 @@ function parameter(t: typeinfo.Type): boolean {
   return false;
 }
 
-function record_fields(fields: semrecords.Field[]): boolean {
+function record_fields(fields: semrecords.Field[]): bool {
   let labels: string[] = [];
   for field in fields {
     if (field.name == "" || !semtypes.concrete(field.ty, false)) {
@@ -293,7 +293,7 @@ function record_fields(fields: semrecords.Field[]): boolean {
   return names.index(labels).duplicate < 0;
 }
 
-function record_parameter(row: ssaprepare.Emitted, t: typeinfo.Type): boolean {
+function record_parameter(row: ssaprepare.Emitted, t: typeinfo.Type): bool {
   if (!semtypes.concrete(t, false)) {
     return false;
   }
@@ -311,7 +311,7 @@ function record_parameter(row: ssaprepare.Emitted, t: typeinfo.Type): boolean {
   return false;
 }
 
-function same_fields(a: semrecords.Field[], b: semrecords.Field[]): boolean {
+function same_fields(a: semrecords.Field[], b: semrecords.Field[]): bool {
   if (a.len() != b.len()) {
     return false;
   }
@@ -325,7 +325,7 @@ function same_fields(a: semrecords.Field[], b: semrecords.Field[]): boolean {
   return true;
 }
 
-function member_parameter(row: ssaprepare.Emitted, v: semrecords.Variant): boolean {
+function member_parameter(row: ssaprepare.Emitted, v: semrecords.Variant): bool {
   let t: typeinfo.Type = typeinfo.TypeStruct(typeinfo.TypeStruct { name: v.name, args: [] });
   if (!record_parameter(row, t)) {
     return false;
@@ -338,7 +338,7 @@ function member_parameter(row: ssaprepare.Emitted, v: semrecords.Variant): boole
   return false;
 }
 
-function enum_schema(row: ssaprepare.Emitted, e: semrecords.Enum): boolean {
+function enum_schema(row: ssaprepare.Emitted, e: semrecords.Enum): bool {
   if (e.variants.len() == 0 || e.layout != semrecords.OwnVariants && e.layout != semrecords.MemberStructs) {
     return false;
   }
@@ -355,7 +355,7 @@ function enum_schema(row: ssaprepare.Emitted, e: semrecords.Enum): boolean {
   return names.index(labels).duplicate < 0;
 }
 
-function union_parameter(row: ssaprepare.Emitted, t: typeinfo.Type): boolean {
+function union_parameter(row: ssaprepare.Emitted, t: typeinfo.Type): bool {
   if (!semtypes.concrete(t, false)) {
     return false;
   }
@@ -373,7 +373,7 @@ function union_parameter(row: ssaprepare.Emitted, t: typeinfo.Type): boolean {
   return false;
 }
 
-function signature(row: ssaprepare.Emitted, c: ssasem.Contract): boolean {
+function signature(row: ssaprepare.Emitted, c: ssasem.Contract): bool {
   if (c.params.len() != 1 || c.modes.len() != 1 || c.modes[0] != passing.Borrow) {
     return false;
   }

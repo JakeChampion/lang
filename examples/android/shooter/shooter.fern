@@ -115,7 +115,7 @@ pub struct Shot { x: f64, y: f64, vx: f64, vy: f64 }
 pub struct Drop { kind: i32, x: f64, y: f64 }
 
 // The place of a foe that went down, for the screen to show.
-pub struct Burst { x: f64, y: f64, age: f64, big: boolean }
+pub struct Burst { x: f64, y: f64, age: f64, big: bool }
 
 // Space is `h` units high. The ship is at (`x`, `y`) and goes to (`tx`,
 // `ty`). `gun` is the count
@@ -251,7 +251,7 @@ function pick(seed: i64, n: i32): i32 {
   return ((seed >> 8) % (n as i64)) as i32;
 }
 
-function near(x1: f64, y1: f64, x2: f64, y2: f64, d: f64): boolean {
+function near(x1: f64, y1: f64, x2: f64, y2: f64, d: f64): bool {
   let dx = x1 - x2;
   let dy = y1 - y2;
   return dx * dx + dy * dy < d * d;

@@ -2,11 +2,11 @@ import "std/string";
 import "std/io_buffered";
 import "./gnu";
 
-pub struct Codec { bits: i32, in_block: i32, out_block: i32, pad: boolean, rev: boolean, alpha: usize, alpha_bytes: i32, dec: usize, kernel_alphabet: u8[], dec_ranges: u8[] }
+pub struct Codec { bits: i32, in_block: i32, out_block: i32, pad: bool, rev: bool, alpha: usize, alpha_bytes: i32, dec: usize, kernel_alphabet: u8[], dec_ranges: u8[] }
 
 struct Chars { v: i64, n: i32 }
 
-struct Grp { v: i64, n: i32, ok: boolean }
+struct Grp { v: i64, n: i32, ok: bool }
 
 pub function block_bytes(): i32 {
   return 30720;
@@ -33,7 +33,7 @@ function tables(alphabet: string): (usize, usize) {
   }
 }
 
-function bit_codec(alphabet: string, bits: i32, in_block: i32, out_block: i32, pad: boolean, rev: boolean): Codec {
+function bit_codec(alphabet: string, bits: i32, in_block: i32, out_block: i32, pad: bool, rev: bool): Codec {
   let t: (usize, usize) = tables(alphabet);
   let kernel_alphabet: u8[] = [];
   if ((bits == 6 || bits == 5) && alphabet.len() == 1 << bits && !rev) {
@@ -420,7 +420,7 @@ pub function parse_wrap(arg: string): i64 {
   return v;
 }
 
-function is_space(b: i32): boolean {
+function is_space(b: i32): bool {
   return b == 32 || b >= 9 && b <= 13;
 }
 
@@ -467,7 +467,7 @@ function read_block(r: Reader, o: io_buffered.BufWriter, cap: i32): u8[] {
   return bytes;
 }
 
-function open_input(has_file: boolean, file: string): Reader {
+function open_input(has_file: bool, file: string): Reader {
   if (!has_file || file == "-") {
     return stdin();
   }
@@ -795,7 +795,7 @@ function push_low_bytes(h: usize, word: u64, bits: i32): void {
   }
 }
 
-function decode(r: Reader, c: Codec, ignore: boolean, own o: io_buffered.BufWriter): void {
+function decode(r: Reader, c: Codec, ignore: bool, own o: io_buffered.BufWriter): void {
   unsafe {
     let out = o;
     let cap = block_bytes();
@@ -921,7 +921,7 @@ function decode(r: Reader, c: Codec, ignore: boolean, own o: io_buffered.BufWrit
   }
 }
 
-pub function run(c: Codec, decoding: boolean, ignore: boolean, wrap: i64, has_file: boolean, file: string): void {
+pub function run(c: Codec, decoding: bool, ignore: bool, wrap: i64, has_file: bool, file: string): void {
   unsafe {
     let r = open_input(has_file, file);
     let o = gnu.out_new();
@@ -1033,7 +1033,7 @@ function wrapped(text: string, wrap: i64): string {
   return out;
 }
 
-function b58_decode(r: Reader, c: Codec, ignore: boolean, own o: io_buffered.BufWriter): void {
+function b58_decode(r: Reader, c: Codec, ignore: bool, own o: io_buffered.BufWriter): void {
   unsafe {
     let text = read_all(r, o);
     let vals: u8[] = [];

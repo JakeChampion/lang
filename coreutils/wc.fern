@@ -82,7 +82,7 @@ function add_counts(a: Counts, b: Counts): Counts {
   return Counts { lines: a.lines + b.lines, words: a.words + b.words, chars: a.chars + b.chars, bytes: a.bytes + b.bytes, maxlen: m };
 }
 
-struct Show { lines: boolean, words: boolean, chars: boolean, bytes: boolean, maxlen: boolean }
+struct Show { lines: bool, words: bool, chars: bool, bytes: bool, maxlen: bool }
 
 function show_count(s: Show): i32 {
   let n = 0;
@@ -104,9 +104,9 @@ function show_count(s: Show): i32 {
   return n;
 }
 
-struct WideTables { widths: u8[], widths_loaded: boolean, spaces: u8[], spaces_loaded: boolean }
+struct WideTables { widths: u8[], widths_loaded: bool, spaces: u8[], spaces_loaded: bool }
 
-struct Scan { in_word: boolean, linepos: i64, tail: u8[], tables: WideTables }
+struct Scan { in_word: bool, linepos: i64, tail: u8[], tables: WideTables }
 
 function other_table(): u8[] {
   let t = __alloc_u8(256);
@@ -132,7 +132,7 @@ function nonbreaking_byte(codeset: string): i32 {
   };
 }
 
-function space_table(gnu_spaces: boolean): u8[] {
+function space_table(gnu_spaces: bool): u8[] {
   let t = __alloc_u8(256);
   t = t.with(32, 1 as u8);
   let b = 9;
@@ -157,7 +157,7 @@ function count_words(c: Counts, st: Scan, s: u8[], space: u8[]): (Counts, Scan) 
 }
 
 // GNU wc excludes encoding errors from both characters and display columns.
-function scan_text(c: Counts, st: Scan, chunk: u8[], other: u8[], columns: boolean, multibyte: boolean, words: boolean, gnu_spaces: boolean, cache: Cell[WideTables]): (Counts, Scan) {
+function scan_text(c: Counts, st: Scan, chunk: u8[], other: u8[], columns: bool, multibyte: bool, words: bool, gnu_spaces: bool, cache: Cell[WideTables]): (Counts, Scan) {
   let bytes = if (st.tail.len() == 0) { chunk } else { st.tail.concat(chunk) };
   let text = unsafe { string_from_bytes_unchecked(bytes) };
   let in_word = st.in_word;
@@ -244,7 +244,7 @@ function scan_text(c: Counts, st: Scan, chunk: u8[], other: u8[], columns: boole
   return (Counts { ...c, words: completed, chars: chars, lines: lines, maxlen: maxlen }, Scan { ...st, in_word: in_word, linepos: pos, tail: tail });
 }
 
-struct ScanSettings { show: Show, multibyte: boolean, wide_words: boolean, gnu_spaces: boolean, space: u8[], other: u8[], word_stops: u8[], wide_tables: Cell[WideTables] }
+struct ScanSettings { show: Show, multibyte: bool, wide_words: bool, gnu_spaces: bool, space: u8[], other: u8[], word_stops: u8[], wide_tables: Cell[WideTables] }
 
 function scan_settings(show: Show): ScanSettings {
   let multibyte = (show.chars || (show.maxlen || show.words) && target_os() == "linux") && locale.utf8();
@@ -340,7 +340,7 @@ function append_field(h: usize, start: i32, n: i64, width: i32): void {
   buf_push(h, text);
 }
 
-function write_counts(out: io_buffered.BufWriter, c: Counts, show: Show, width: i32, name: string, named: boolean): io_buffered.BufWriter {
+function write_counts(out: io_buffered.BufWriter, c: Counts, show: Show, width: i32, name: string, named: bool): io_buffered.BufWriter {
   let h = out.handle();
   let start = buf_len(h);
   if (show.lines) {
@@ -431,7 +431,7 @@ function read_names(r: Reader, file: string): Option[NameList] {
   return Some(NameList { jobs: jobs, stream: None });
 }
 
-function width_for(jobs: Job[], show: Show, total: i32, stdin_names: boolean): i32 {
+function width_for(jobs: Job[], show: Show, total: i32, stdin_names: bool): i32 {
   if (total == total_only()) {
     return 1;
   }
@@ -478,7 +478,7 @@ function job_stat(path: string): Result[FileStat, IoError] {
 }
 
 // wc reports read_error after the counts line of its file.
-struct Done { counts: Counts, counted: boolean, failed: boolean, read_error: string, w: io_buffered.BufWriter }
+struct Done { counts: Counts, counted: bool, failed: bool, read_error: string, w: io_buffered.BufWriter }
 
 function job_label(job: Job): string {
   if (job.name.len() == 0) {
@@ -489,7 +489,7 @@ function job_label(job: Job): string {
 
 // A page-aligned size can be a sysfs size hint. Linux AArch64 supports
 // 4, 16 and 64 KiB pages; only ambiguous sizes need the auxiliary vector.
-function page_aligned(size: i64): boolean {
+function page_aligned(size: i64): bool {
   if (size % 4096i64 != 0) {
     return false;
   }
@@ -534,7 +534,7 @@ function count_bytes(r: Reader, cfg: ScanSettings): (Counts, Option[IoError]) {
   return (Counts { ...count, bytes: count.bytes + skipped }, err);
 }
 
-function count_job(job: Job, cfg: ScanSettings, o: io_buffered.BufWriter, stdin_names: boolean): Done {
+function count_job(job: Job, cfg: ScanSettings, o: io_buffered.BufWriter, stdin_names: bool): Done {
   let show = cfg.show;
   let w = o;
   if (stdin_names && job.path == "-") {

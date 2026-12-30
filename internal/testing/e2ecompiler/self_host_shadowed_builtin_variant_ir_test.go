@@ -37,7 +37,7 @@ function main(): i32 { let o: Outer = Outer.Sm(Inner.Ok(9)); match (o) { Sm(Ok(n
 function main(): i32 { match (f(9)) { Ok(v) => { return v; }, Err(e) => { return 1; } } }`},
 	{"builtin-result-err", `function f(x: i32): Result[i32, string] { if (x > 0) { return Ok(x); } return Err("neg"); }
 function main(): i32 { match (f(0 - 1)) { Ok(v) => { return v; }, Err(e) => { return 6; } } }`},
-	{"builtin-bool", `function main(): i32 { let b: boolean = true; match (b) { true => { return 8; }, _ => { return 2; } } }`},
+	{"builtin-bool", `function main(): i32 { let b: bool = true; match (b) { true => { return 8; }, _ => { return 2; } } }`},
 
 	{"qualified-user-none-idx-2", `enum E { Aa(i32), Bb(i32), None }
 function main(): i32 { let e: E = E.None; match (e) { E.None => { return 7; }, _ => { return 4; } } }`},

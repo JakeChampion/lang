@@ -40,7 +40,7 @@ function corners_of(p: Place, modules: i32): (f64, f64)[] {
 // of the pixel is `u` pixels along the text from the start of the symbol
 // and `v` pixels down the bars from their middle. (ca, sa) is the direction
 // of the text.
-function covered(bars: [boolean], p: Place, u: f64, v: f64, ca: f64, sa: f64): i32 {
+function covered(bars: [bool], p: Place, u: f64, v: f64, ca: f64, sa: f64): i32 {
   let count = 0;
   for k in 0..4 {
     let ox = (k % 2) as f64 * 0.5 - 0.25;
@@ -54,7 +54,7 @@ function covered(bars: [boolean], p: Place, u: f64, v: f64, ca: f64, sa: f64): i
 }
 
 // Draws the bars `bars` at `p`. Each pixel is the mean of 2 by 2 samples.
-function draw(c: vision.Gray, bars: [boolean], p: Place): vision.Gray {
+function draw(c: vision.Gray, bars: [bool], p: Place): vision.Gray {
   let a = p.degrees * 3.141592653589793 / 180.0;
   let ca = a.cos();
   let sa = a.sin();
@@ -83,7 +83,7 @@ function draw(c: vision.Gray, bars: [boolean], p: Place): vision.Gray {
 
 // The bars of the symbol of `text`. A text that does not encode gives no
 // bars, which no test reads.
-function bars_of(kind: barcode.Kind, text: string): boolean[] {
+function bars_of(kind: barcode.Kind, text: string): bool[] {
   return match (barcode.encode(kind, text)) {
     Ok(w) => barcode.modules(w),
     Err(_) => [],
@@ -520,7 +520,7 @@ function test_no_quiet_zone(): test.TestOutcome {
 }
 
 function test_no_symbol(): test.TestOutcome {
-  let stripes: boolean[] = [];
+  let stripes: bool[] = [];
   for i in 0..90 {
     stripes = stripes.append(i % 2 == 0);
   }

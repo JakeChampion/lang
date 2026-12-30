@@ -17,7 +17,7 @@ import "./pack";
 // and `order` holds the offsets of the objects in their order. Each copy
 // of a store shares the cache of the bases of the deltas: an update of a
 // cache that two stores hold would copy it.
-pub struct Packed { index_by_offset: Map[i64, i32], path: string, ix: pack.Index, verified: Cell[boolean], observed_size: Cell[i64], data: string, loaded: boolean, cache: Cell[pack.Cache], order: i64[], reads: i32, file: Reader[], size: i64 }
+pub struct Packed { index_by_offset: Map[i64, i32], path: string, ix: pack.Index, verified: Cell[bool], observed_size: Cell[i64], data: string, loaded: bool, cache: Cell[pack.Cache], order: i64[], reads: i32, file: Reader[], size: i64 }
 
 // A packfile larger than this is never read whole.
 const LARGE_PACK: i64 = 1073741824;
@@ -31,9 +31,9 @@ const LARGE_PACK: i64 = 1073741824;
 // `trees` holds the trees that the store read last, with their entries.
 // `held` holds the objects that a command makes and does not write. Each
 // copy of a store shares them.
-struct Alternates { multi: boolean, ignore_case: boolean, paths: Cell[Option[string[]]] }
+struct Alternates { multi: bool, ignore_case: bool, paths: Cell[Option[string[]]] }
 
-pub struct Store { others: Store[], alternates: Option[Alternates], abbrev: i32, objects: string, shown_objects: string, width: i32, packs: Packed[], shallow_path: string, shallow: Cell[Option[Shallow]], loose: string[], listed: boolean, hot: i32, multi: midx.Midx[], multi_packs: i32[], trees: Cell[Trees], held: Cell[Map[string, objects.Object]] }
+pub struct Store { others: Store[], alternates: Option[Alternates], abbrev: i32, objects: string, shown_objects: string, width: i32, packs: Packed[], shallow_path: string, shallow: Cell[Option[Shallow]], loose: string[], listed: bool, hot: i32, multi: midx.Midx[], multi_packs: i32[], trees: Cell[Trees], held: Cell[Map[string, objects.Object]] }
 
 // The last trees that a diff read: a walk of the history compares the tree
 // of each commit with the tree of its parent, which the next commit of
@@ -93,7 +93,7 @@ pub function release(s: Store): void {
 // the read loaded.
 pub struct Found { store: Store, object: Result[objects.Object, string] }
 
-pub struct Shallow { present: boolean, boundaries: string[], error: string }
+pub struct Shallow { present: bool, boundaries: string[], error: string }
 
 // Git reads shallow boundaries with a 1024-byte fgets buffer and parses
 // the leading object ID. A readable empty file still marks a shallow repo.
@@ -149,7 +149,7 @@ function scan_packs(dir: string, a: i32, packs: Packed[]): Packed[] {
   let Ok(names) = read_dir_bytes(dir + "/pack") else {
     return packs;
   };
-  let known: Map[string, boolean] = Map { };
+  let known: Map[string, bool] = Map { };
   for p in packs {
     known = known.insert(p.path, true);
   }
@@ -171,7 +171,7 @@ function scan_packs(dir: string, a: i32, packs: Packed[]): Packed[] {
 }
 
 // Retry a batch miss only if a primary or alternate database gained a pack.
-pub function refresh_packs(s: Store): (Store, boolean) {
+pub function refresh_packs(s: Store): (Store, bool) {
   let packs = scan_packs(s.objects, s.width, s.packs);
   let changed = packs.len() != s.packs.len();
   let others = other_stores(s);
@@ -187,7 +187,7 @@ pub function refresh_packs(s: Store): (Store, boolean) {
 }
 
 // The store of the directory `objects`, with its pack indexes and optional MIDX.
-pub function open(dir: string, a: i32, multi: boolean, shallow_path: string): Store {
+pub function open(dir: string, a: i32, multi: bool, shallow_path: string): Store {
   let empty: Option[Shallow] = None;
   let packs = scan_packs(dir, a, []);
   let s = Store { others: [], alternates: None, abbrev: 0, objects: dir, shown_objects: dir, width: a, packs: packs, shallow_path: shallow_path, shallow: cell_new(empty), loose: [], listed: false, hot: 0, multi: [], multi_packs: [], trees: cell_new(Trees { names: [], lists: [] }), held: cell_new(no_objects()) };
@@ -214,7 +214,7 @@ pub function open(dir: string, a: i32, multi: boolean, shallow_path: string): St
 
 // A repository consults its alternates lazily. Single databases opened by
 // the all-objects walker already have an explicit traversal order.
-pub function with_alternates(s: Store, multi: boolean, ignore_case: boolean): Store {
+pub function with_alternates(s: Store, multi: bool, ignore_case: bool): Store {
   let empty: Option[string[]] = None;
   return Store { ...s, alternates: Some(Alternates { multi: multi, ignore_case: ignore_case, paths: cell_new(empty) }) };
 }
@@ -274,7 +274,7 @@ pub function parents(s: Store, hash: string, body: u8[]): string[] {
 }
 
 // True if the commit `hash` is at the edge of a shallow clone.
-pub function at_edge(s: Store, hash: string): boolean {
+pub function at_edge(s: Store, hash: string): bool {
   return s.shallow_info().boundaries.contains(hash);
 }
 
@@ -410,7 +410,7 @@ function part_at(file: Reader[], order: i64[], from: i64, most: i32, raw: i32): 
 @derive(cmp.Eq)
 enum PackLookup { IndexOnly, BeforeRefresh, AfterRefresh, PreviouslyVerified }
 
-function accept_pack(s: Store, index: i32, mode: PackLookup): boolean {
+function accept_pack(s: Store, index: i32, mode: PackLookup): bool {
   return match (mode) {
     IndexOnly => true,
     PreviouslyVerified => s.packs[index].verified.get(),
@@ -489,16 +489,16 @@ function memory_object(s: Store, name: string): Option[objects.Object] {
 }
 
 // Test an object name without reading or inflating its contents.
-pub function exists(s: Store, name: string): boolean {
+pub function exists(s: Store, name: string): bool {
   let (_, present) = lookup_exists(s, name);
   return present;
 }
 
-pub function lookup_exists(s: Store, name: string): (Store, boolean) {
+pub function lookup_exists(s: Store, name: string): (Store, bool) {
   return find_exists(s, name, BeforeRefresh);
 }
 
-function find_exists(s: Store, name: string, mode: PackLookup): (Store, boolean) {
+function find_exists(s: Store, name: string, mode: PackLookup): (Store, bool) {
   let others = other_stores(s);
   let (now, found) = local_exists(Store { ...s, others: others }, name, mode);
   if (found) {
@@ -518,7 +518,7 @@ function find_exists(s: Store, name: string, mode: PackLookup): (Store, boolean)
   return (now, false);
 }
 
-function local_exists(s: Store, name: string, mode: PackLookup): (Store, boolean) {
+function local_exists(s: Store, name: string, mode: PackLookup): (Store, bool) {
   if (memory_object(s, name).is_some()) {
     return (s, true);
   }
@@ -563,7 +563,7 @@ function retry_packed(s: Store, name: string): Option[Store] {
   return Some(now);
 }
 
-function verified_pack(s: Store, p: Packed): boolean {
+function verified_pack(s: Store, p: Packed): bool {
   let width = s.width;
   if (p.verified.get()) {
     return true;
@@ -697,7 +697,7 @@ function local_info(s: Store, name: string, mode: PackLookup): Info {
 
 // The span in the pack and the immediate delta base, when a batch format
 // requests them. Cache the offset index across objects in the same pack.
-pub function storage_details(s: Store, name: string, disk: boolean, base: boolean, location: Option[(i32, i64)]): (Store, i64, string) {
+pub function storage_details(s: Store, name: string, disk: bool, base: bool, location: Option[(i32, i64)]): (Store, i64, string) {
   let zero = objects.null_name(s.width);
   if (location.is_none() && memory_object(s, name).is_some()) {
     return (s, 0i64, zero);
@@ -815,7 +815,7 @@ function loose_names(s: Store, dir: string): string[] {
     return names;
   }
   // Keep the first spelling in directory order for --unordered.
-  let seen: Map[string, boolean] = Map { };
+  let seen: Map[string, bool] = Map { };
   let unique: string[] = [];
   for name in names {
     if (!seen.contains(name)) {
@@ -891,7 +891,7 @@ function names_with_prefix(s: Store, short: string, limit: i32): string[] {
     }
     return [first];
   }
-  let seen: Map[string, boolean] = Map { };
+  let seen: Map[string, bool] = Map { };
   let found: string[] = [];
   for name in candidates {
     if (!seen.contains(name)) {

@@ -154,7 +154,7 @@ function check_unset(c: Ck, s: ast.UnsetStmt, out: Problem[]): Problem[] {
   return out;
 }
 
-function check_return(c: Ck, s: ast.ReturnStmt, in_custom: boolean, out: Problem[]): Problem[] {
+function check_return(c: Ck, s: ast.ReturnStmt, in_custom: bool, out: Problem[]): Problem[] {
   let acc = check_exprs(c, s.args, out);
   if (s.action == "") {
     if (in_custom) {
@@ -169,7 +169,7 @@ function check_return(c: Ck, s: ast.ReturnStmt, in_custom: boolean, out: Problem
   return acc.append(problem(c, f"'{s.action}' is not a valid return from {c.entry} (expected one of: {allowed.join(", ")})", s.line, s.col));
 }
 
-function check_if(c: Ck, s: ast.IfStmt, in_custom: boolean, depth: i32, out: Problem[]): Problem[] {
+function check_if(c: Ck, s: ast.IfStmt, in_custom: bool, depth: i32, out: Problem[]): Problem[] {
   let acc = out;
   for arm in s.arms {
     acc = check_expr(c, arm.cond, acc);
@@ -193,7 +193,7 @@ function check_call_stmt(c: Ck, s: ast.CallStmt, depth: i32, out: Problem[]): Pr
 }
 
 // fern-lint: allow cyclomatic-complexity
-function check_stmt(c: Ck, s: ast.Stmt, in_custom: boolean, depth: i32, out: Problem[]): Problem[] {
+function check_stmt(c: Ck, s: ast.Stmt, in_custom: bool, depth: i32, out: Problem[]): Problem[] {
   match (s) {
     SSet(x) => {
       return check_set(c, x, out);
@@ -231,7 +231,7 @@ function check_stmt(c: Ck, s: ast.Stmt, in_custom: boolean, depth: i32, out: Pro
   }
 }
 
-function check_block(c: Ck, b: ast.Block, in_custom: boolean, depth: i32, out: Problem[]): Problem[] {
+function check_block(c: Ck, b: ast.Block, in_custom: bool, depth: i32, out: Problem[]): Problem[] {
   let acc = out;
   for stmt in b.stmts {
     acc = check_stmt(c, stmt, in_custom, depth, acc);

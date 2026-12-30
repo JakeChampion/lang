@@ -3,7 +3,7 @@ package e2ecompiler
 import "testing"
 
 const urlCodecIRPrelude = `function url_hex_char(d: i32): i32 { if (d < 10) { return d + 48; } return d + 55; }
-function url_unreserved(b: i32): boolean {
+function url_unreserved(b: i32): bool {
     if (b >= 65 && b <= 90) { return true; }
     if (b >= 97 && b <= 122) { return true; }
     if (b >= 48 && b <= 57) { return true; }

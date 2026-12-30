@@ -64,14 +64,14 @@ pub function provided_names(): string[] {
   ].concat(rtbytecopy.KERNEL_NAMES);
 }
 
-pub function is_generated_helper(name: string): boolean {
+pub function is_generated_helper(name: string): bool {
   if (name.len() > 11 && name.starts_with("__sem_drop_")) {
     return true;
   }
   return name.len() > 14 && name.starts_with("__sem_release_");
 }
 
-pub function is_c_call_shim(name: string): boolean {
+pub function is_c_call_shim(name: string): bool {
   if (name.len() < 9) {
     return false;
   }
@@ -86,7 +86,7 @@ pub function is_c_call_shim(name: string): boolean {
   return rest == "" || rest == "_f32" || rest == "_f64";
 }
 
-pub function is_provided(name: string): boolean {
+pub function is_provided(name: string): bool {
   if (is_generated_helper(name)) {
     return true;
   }

@@ -4,7 +4,7 @@ import "std/jni";
 // A android.content.Context.
 pub struct Context { ref: usize }
 
-pub function (x: Context) is_null(): boolean {
+pub function (x: Context) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -60,7 +60,7 @@ pub function (c: ContextClass) get_system_service(e: jni.Env, self: Context, a0:
 // A java.lang.ClassLoader.
 pub struct ClassLoader { ref: usize }
 
-pub function (x: ClassLoader) is_null(): boolean {
+pub function (x: ClassLoader) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -105,7 +105,7 @@ pub function (c: ClassLoaderClass) load_class(e: jni.Env, self: ClassLoader, a0:
 // A java.lang.Class.
 pub struct Class { ref: usize }
 
-pub function (x: Class) is_null(): boolean {
+pub function (x: Class) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -147,7 +147,7 @@ pub function (c: ClassClass) new_instance(e: jni.Env, self: Class): Result[jni.O
 // A android.media.AudioManager.
 pub struct AudioManager { ref: usize }
 
-pub function (x: AudioManager) is_null(): boolean {
+pub function (x: AudioManager) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -202,7 +202,7 @@ pub function (c: AudioManagerClass) request_audio_focus(e: jni.Env, self: AudioM
 // A android.media.AudioManager.OnAudioFocusChangeListener.
 pub struct AudioManager_OnAudioFocusChangeListener { ref: usize }
 
-pub function (x: AudioManager_OnAudioFocusChangeListener) is_null(): boolean {
+pub function (x: AudioManager_OnAudioFocusChangeListener) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -232,7 +232,7 @@ pub function (c: AudioManager_OnAudioFocusChangeListenerClass) release(e: jni.En
 // A android.media.AudioFocusRequest.
 pub struct AudioFocusRequest { ref: usize }
 
-pub function (x: AudioFocusRequest) is_null(): boolean {
+pub function (x: AudioFocusRequest) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -262,7 +262,7 @@ pub function (c: AudioFocusRequestClass) release(e: jni.Env): void {
 // A android.media.AudioFocusRequest.Builder.
 pub struct AudioFocusRequest_Builder { ref: usize }
 
-pub function (x: AudioFocusRequest_Builder) is_null(): boolean {
+pub function (x: AudioFocusRequest_Builder) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -340,7 +340,7 @@ pub function (c: AudioFocusRequest_BuilderClass) set_on_audio_focus_change_liste
 // A android.media.AudioAttributes.
 pub struct AudioAttributes { ref: usize }
 
-pub function (x: AudioAttributes) is_null(): boolean {
+pub function (x: AudioAttributes) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -370,7 +370,7 @@ pub function (c: AudioAttributesClass) release(e: jni.Env): void {
 // A android.media.AudioAttributes.Builder.
 pub struct AudioAttributes_Builder { ref: usize }
 
-pub function (x: AudioAttributes_Builder) is_null(): boolean {
+pub function (x: AudioAttributes_Builder) is_null(): bool {
   return x.ref == 0 as usize;
 }
 

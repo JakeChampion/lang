@@ -38,7 +38,7 @@ function func(nparams: i32, nvals: i32, blocks: ssa.SBlock[]): ssa.SFunc {
     return ssa.SFunc { name: "case", nparams: nparams, nvals: nvals, blocks: blocks, entry: 0, takes_env: false };
 }
 
-struct Case { f: ssa.SFunc, modes: passing.Mode[], returns_unit: boolean }
+struct Case { f: ssa.SFunc, modes: passing.Mode[], returns_unit: bool }
 
 function sparse_value(v: i32, nparams: i32): i32 {
     if (v < nparams) { return v; }

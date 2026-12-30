@@ -90,7 +90,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<30 function __huf_head(n: i32, body: u8[]): Option[u8[]]>>
 
-<<31 function __same(a: i32[], b: i32[]): boolean>>
+<<31 function __same(a: i32[], b: i32[]): bool>>
 
 <<32 struct __Ct>>
 
@@ -304,7 +304,7 @@ function __peek(c: u64, top: i32, p: i32, n: i32): i32 {
 <<7 struct __Frame>>=
 struct __Frame { out: u8[], end: i32 }
 
-struct __Header { size: i64, checksum: boolean, at: i32 }
+struct __Header { size: i64, checksum: bool, at: i32 }
 ```
 
 ### `8 function __frame(input: [u8], at: i32, max_out: i32): Result[__Frame, ZstdError]`
@@ -407,7 +407,7 @@ function __frame_header(input: [u8], at: i32): Result[__Header, ZstdError] {
   return Ok(__Header { size: size, checksum: (d & 4) != 0, at: pos + fcs });
 }
 
-function __fcs_width(flag: i32, single: boolean): i32 {
+function __fcs_width(flag: i32, single: bool): i32 {
   if (flag == 0 && single) {
     return 1;
   }
@@ -643,7 +643,7 @@ function __zeros(n: i32): i32[] {
 
 ```fern
 <<15 struct __Nc>>=
-struct __Nc { probs: i32[], bit: i32, remaining: i32, threshold: i32, nbits: i32, zero: boolean }
+struct __Nc { probs: i32[], bit: i32, remaining: i32, threshold: i32, nbits: i32, zero: bool }
 ```
 
 ### `16 function __read_fse(buf: [u8], at: i32, end: i32, max_sym: i32, max_log: i32): Result[(__Fse, i32), ZstdError]`
@@ -1298,11 +1298,11 @@ function __rep_offset(k: i32, ofv: i32, r0: i32, r1: i32, r2: i32): i32 {
 }
 
 @inline
-function __seq_ok(lits_ok: boolean, off: i32, avail: i32, room_ok: boolean, ox: i32): boolean {
+function __seq_ok(lits_ok: bool, off: i32, avail: i32, room_ok: bool, ox: i32): bool {
   return lits_ok && room_ok && off > 0 && off <= avail && ox <= 30;
 }
 
-function __seq_error(ox: i32, too_large: boolean): ZstdError {
+function __seq_error(ox: i32, too_large: bool): ZstdError {
   if (ox > 30) {
     return Unsupported("offset code past 30");
   }
@@ -1597,7 +1597,7 @@ function __put_block(own out: u8[], input: [u8], at: i32, end: i32, body: u8[], 
   return __copied(__put_le(out, (last | end - at << 3) as i64, 3), input, at, end);
 }
 
-function __one_byte(input: [u8], at: i32, end: i32): boolean {
+function __one_byte(input: [u8], at: i32, end: i32): bool {
   let i = at + 1;
   while (i < end) {
     if (input[i] != input[at]) {
@@ -1819,11 +1819,11 @@ function __fse_weight_desc(w: i32[]): Option[u8[]] {
 }
 ```
 
-### `31 function __same(a: i32[], b: i32[]): boolean`
+### `31 function __same(a: i32[], b: i32[]): bool`
 
 ```fern
-<<31 function __same(a: i32[], b: i32[]): boolean>>=
-function __same(a: i32[], b: i32[]): boolean {
+<<31 function __same(a: i32[], b: i32[]): bool>>=
+function __same(a: i32[], b: i32[]): bool {
   if (a.len() != b.len()) {
     return false;
   }

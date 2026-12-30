@@ -83,7 +83,7 @@ function glyph_index(c: u8): i32 {
 }
 
 // True when the font draws each character of `s`. A space is a blank cell.
-pub function covers(s: string): boolean {
+pub function covers(s: string): bool {
   let bytes: [u8] = s.as_bytes();
   for k in 0..bytes.len() {
     if (bytes[k] != 32u8 && glyph_index(bytes[k]) < 0) {
@@ -94,7 +94,7 @@ pub function covers(s: string): boolean {
 }
 
 // True when the dot at `col` and `row` of `c` is on.
-pub function lit(c: u8, col: i32, row: i32): boolean {
+pub function lit(c: u8, col: i32, row: i32): bool {
   let k: i32 = glyph_index(c);
   if (k < 0 || col < 0 || col >= COLS || row < 0 || row >= ROWS) {
     return false;

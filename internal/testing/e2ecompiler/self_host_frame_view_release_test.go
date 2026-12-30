@@ -96,7 +96,7 @@ function after_last_read(n: i32): i32 {
 }
 
 @noinline
-function joined_bytes(a: string, b: string, first: boolean): i32 {
+function joined_bytes(a: string, b: string, first: bool): i32 {
     let v: [u8] = if (first) { a.as_bytes() } else { b.as_bytes() };
     return total(v);
 }

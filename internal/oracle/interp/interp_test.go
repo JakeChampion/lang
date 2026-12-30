@@ -183,7 +183,7 @@ func TestInterpStringIndex(t *testing.T) {
 }
 
 func TestInterpStringEquality(t *testing.T) {
-	src := `function main(): boolean {
+	src := `function main(): bool {
 		let a: string = "hello";
 		let b: string = "hello";
 		return a == b;
@@ -271,7 +271,7 @@ func TestInterpMapBasic(t *testing.T) {
 			let m: Map[i32, i32] = map_new(4);
 			m = m.insert(1, 100);
 			if (m.contains(1) && !m.contains(2)) {
-				let had: boolean = m.contains(1);
+				let had: bool = m.contains(1);
 				let rest = m.remove(1);
 				if (had && !rest.contains(1) && m.contains(1)) { return 0; }
 				return -1;
@@ -472,7 +472,7 @@ func TestInterpMatchLiteralNonEnum(t *testing.T) {
 			return 0;
 		}`, 7},
 		{"bool-stmt", `function main(): i32 {
-			let b: boolean = true;
+			let b: bool = true;
 			match (b) { true => { return 42; }, false => { return 1; }, _ => { return 0; } }
 			return 0;
 		}`, 42},
@@ -519,7 +519,7 @@ func TestInterpScalarMatchBindings(t *testing.T) {
             let tag = 3;
             let next = (): i32 => { calls += 1; return tag; };
             let result = match (next()) {
-              n when ((): boolean => { n += 10; tag = 9; return false; })() => n,
+              n when ((): bool => { n += 10; tag = 9; return false; })() => n,
               3 => 4,
               rest => rest
             };
@@ -528,7 +528,7 @@ func TestInterpScalarMatchBindings(t *testing.T) {
 		{"identifier-is-a-snapshot", `function main(): i32 {
             let tag = 3;
             match (tag) {
-              n when ((): boolean => { n += 10; tag = 9; return false; })() => { return n; },
+              n when ((): bool => { n += 10; tag = 9; return false; })() => { return n; },
               3 => { return 4 + tag; },
               rest => { return rest; }
             }

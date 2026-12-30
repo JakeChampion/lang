@@ -195,7 +195,7 @@ function fmax(a: f32, b: f32): f32 {
   return b;
 }
 
-function model_at(lm: i32, intra: boolean, i: i32): i32 {
+function model_at(lm: i32, intra: bool, i: i32): i32 {
   let k = 0;
   if (intra) {
     k = 1;
@@ -203,14 +203,14 @@ function model_at(lm: i32, intra: boolean, i: i32): i32 {
   return (lm * 2 + k) * 42 + 2 * min(i, 20);
 }
 
-function coef_of(lm: i32, intra: boolean): f32 {
+function coef_of(lm: i32, intra: bool): f32 {
   if (intra) {
     return 0.0f32;
   }
   return PRED_COEF[lm];
 }
 
-function beta_of(lm: i32, intra: boolean): f32 {
+function beta_of(lm: i32, intra: bool): f32 {
   if (intra) {
     return BETA_INTRA;
   }
@@ -218,7 +218,7 @@ function beta_of(lm: i32, intra: boolean): f32 {
 }
 
 // Decodes the coarse energies of the bands from `start` to `end`.
-pub function unquant_coarse_energy(own d: range.Decoder, start: i32, end: i32, own old: f32[], intra: boolean, channels: i32, lm: i32): (range.Decoder, f32[]) {
+pub function unquant_coarse_energy(own d: range.Decoder, start: i32, end: i32, own old: f32[], intra: bool, channels: i32, lm: i32): (range.Decoder, f32[]) {
   let coef = coef_of(lm, intra);
   let beta = beta_of(lm, intra);
   let budget = d.storage * 8;
@@ -278,7 +278,7 @@ function abs(x: i32): i32 {
 // `qi` limited for the bits that are left: with few bits, a band after the
 // first takes a small step. The LFE channel does not raise the energy of its
 // upper bands.
-function limit(qi0: i32, bits_left: i32, not_first: boolean, lfe_band: boolean): i32 {
+function limit(qi0: i32, bits_left: i32, not_first: bool, lfe_band: bool): i32 {
   let qi = qi0;
   if (not_first && bits_left < 24) {
     qi = min(1, qi);
@@ -312,7 +312,7 @@ function code_coarse(own e: range.Encoder, qi0: i32, left: i32, at: i32): (range
   return (e, -1);
 }
 
-function coarse_pass(own e0: range.Encoder, start: i32, end: i32, bands: [f32], old0: f32[], error0: f32[], budget: i32, tell0: i32, channels: i32, lm: i32, intra: boolean, max_decay: f32, lfe: boolean): Pass {
+function coarse_pass(own e0: range.Encoder, start: i32, end: i32, bands: [f32], old0: f32[], error0: f32[], budget: i32, tell0: i32, channels: i32, lm: i32, intra: bool, max_decay: f32, lfe: bool): Pass {
   let e = e0;
   let old = old0;
   let error = error0;
@@ -368,11 +368,11 @@ function loss_distortion(bands: [f32], old: [f32], start: i32, end: i32, channel
 
 pub struct Coarse { e: range.Encoder, old: f32[], error: f32[], delayed_intra: f32 }
 
-pub struct CoarseRequest { start: i32, end: i32, eff_end: i32, budget: i32, channels: i32, lm: i32, available_bytes: i32, force_intra: boolean, delayed_intra: f32, two_pass: boolean, loss_rate: i32, lfe: boolean }
+pub struct CoarseRequest { start: i32, end: i32, eff_end: i32, budget: i32, channels: i32, lm: i32, available_bytes: i32, force_intra: bool, delayed_intra: f32, two_pass: bool, loss_rate: i32, lfe: bool }
 
 // Whether the frame is intra before the encoder tries both ways: when the
 // caller asks for it, or when the last frames drifted and the frame has room.
-function start_intra(r: CoarseRequest): boolean {
+function start_intra(r: CoarseRequest): bool {
   let width = r.end - r.start;
   return r.force_intra || !r.two_pass && r.delayed_intra > (2 * r.channels * width) as f32 && r.available_bytes > width * r.channels;
 }
@@ -391,7 +391,7 @@ function max_decay_of(r: CoarseRequest): f32 {
 
 // Whether the intra pass is better: it moved the energies less, or the same
 // with fewer bits, after the bias for packet loss.
-function intra_wins(first: Pass, second: Pass, intra_bias: i32, tell_intra: i32): boolean {
+function intra_wins(first: Pass, second: Pass, intra_bias: i32, tell_intra: i32): bool {
   return first.badness < second.badness || first.badness == second.badness && second.e.tell_frac() + intra_bias > tell_intra;
 }
 

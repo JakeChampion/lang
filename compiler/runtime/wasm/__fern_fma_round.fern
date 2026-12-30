@@ -2,7 +2,7 @@
 // 62 of m is set, and bit 0 is sticky. Below the normal range, m first keeps
 // only the bits that the subnormal result can hold, so that the scale does not
 // round a second time.
-function __fern_fma_round(m: u64, e: i32, neg: boolean): f64 {
+function __fern_fma_round(m: u64, e: i32, neg: bool): f64 {
   let r = __fern_fma_signed(m, neg);
   if (e >= -1084) {
     return __fern_fma_scale(r, e);

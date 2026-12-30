@@ -26,7 +26,7 @@ struct Above { block: i32, at: i32, spent: i32, value: i32 }
 
 // joined marks a value a phi takes: a phi needs its count on every arm, so
 // the read off it holds its count from the read on in any case.
-struct Graph { defs: i32[], def_block: i32[], joined: boolean[], dom: ssadeps.Dom }
+struct Graph { defs: i32[], def_block: i32[], joined: bool[], dom: ssadeps.Dom }
 
 // facts describe the graph of f when they are checked.
 pub function reread_before_spends(f: ssasem.Func, facts: ssadeps.Facts): Late {
@@ -75,7 +75,7 @@ function graph_of(g: ssa.SFunc, facts: ssadeps.Facts): Graph {
   return Graph { defs: defs, def_block: def_block, joined: joined, dom: dom };
 }
 
-function marked(own flags: boolean[], vs: i32[]): boolean[] {
+function marked(own flags: bool[], vs: i32[]): bool[] {
   for v in vs {
     if (v >= 0 && v < flags.len()) {
       flags = flags.with(v, true);
@@ -135,7 +135,7 @@ function reads_below(f: ssasem.Func, gr: Graph): i32[][] {
 }
 
 // block_named says block bi already has a candidate.
-function block_named(cands: Cand[], bi: i32): boolean {
+function block_named(cands: Cand[], bi: i32): bool {
   for c in cands {
     if (c.block == bi) {
       return true;
@@ -164,12 +164,12 @@ function spent_args(f: ssasem.Func, ins: ssa.SInst): i32[] {
 
 // Whether v, a read off a value that a call in block bi consumes, is made
 // above bi, and no phi takes it.
-function read_above(gr: Graph, bi: i32, v: i32): boolean {
+function read_above(gr: Graph, bi: i32, v: i32): bool {
   let vb = gr.def_block[v];
   return vb >= 0 && vb != bi && ssadeps.dom_holds(gr.dom, bi, vb) && !gr.joined[v];
 }
 
-function counted_read(f: ssasem.Func, gr: Graph, v: i32): boolean {
+function counted_read(f: ssasem.Func, gr: Graph, v: i32): bool {
   if (gr.def_block[v] < 0) {
     return false;
   }
@@ -199,7 +199,7 @@ function chain_of(f: ssasem.Func, gr: Graph, r: i32, v: i32): i32[] {
   return out;
 }
 
-function used_after(b: ssa.SBlock, k: i32, v: i32): boolean {
+function used_after(b: ssa.SBlock, k: i32, v: i32): bool {
   for j in k + 1..b.insts.len() {
     if (util.has_i32(b.insts[j].args, v)) {
       return true;
@@ -208,7 +208,7 @@ function used_after(b: ssa.SBlock, k: i32, v: i32): boolean {
   return term_reads(b.term, v);
 }
 
-function term_reads(t: ssa.STerm, v: i32): boolean {
+function term_reads(t: ssa.STerm, v: i32): bool {
   return t.kind_tag == ssa.RetTerm && t.value == v || t.kind_tag == ssa.BrIfTerm && t.cond == v;
 }
 

@@ -14,7 +14,7 @@ function mk(): i32 {
     sm = sm.insert("ke" + "y", 7);
     sm = sm.insert("ot" + "her", 3);
     sm = sm.insert("th" + "ird", 10);
-    let sm2_had: boolean = sm.contains("zz" + "zz");
+    let sm2_had: bool = sm.contains("zz" + "zz");
     let sm2 = sm.remove("zz" + "zz");
     sm = sm2;
     if (sm2_had) { acc = acc + 100; }

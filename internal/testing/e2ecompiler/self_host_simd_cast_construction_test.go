@@ -38,7 +38,7 @@ func simdCastConstructionProgram() string {
   let sum = (a as f32) + (b as f32);
   return __f32x4_of(sum, c as f32, d as f32, a as f32);
 }
-function check(v: f32x4, a: f32, b: f32, c: f32, d: f32): boolean {
+function check(v: f32x4, a: f32, b: f32, c: f32, d: f32): bool {
   return __f32x4_lane_bits(v, 0) == f32_bits(a) as u32
     && __f32x4_lane_bits(v, 1) == f32_bits(b) as u32
     && __f32x4_lane_bits(v, 2) == f32_bits(c) as u32

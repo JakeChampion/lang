@@ -14,8 +14,7 @@ func TestSelfHostTypeResolve(t *testing.T) {
 		"i64 => i64\n" +
 		"u32 => u32\n" +
 		"u64 => u64\n" +
-		"bool => unknown(unrecognised type name: bool)\n" +
-		"boolean => bool\n" +
+		"bool => bool\n" +
 		"string => string\n" +
 		"f64 => f64\n" +
 		"f32 => f32\n" +
@@ -31,8 +30,8 @@ func TestSelfHostTypeResolve(t *testing.T) {
 		"Foo[][] => array<array<struct:Foo>>\n" +
 		"(i32, string) => tuple<i32, string>\n" +
 		"(Foo, Shape) => tuple<struct:Foo, union:Shape>\n" +
-		"(i32, string, boolean) => tuple<i32, string, bool>\n" +
-		"(string, (i32, boolean)) => tuple<string, tuple<i32, bool>>\n" +
+		"(i32, string, bool) => tuple<i32, string, bool>\n" +
+		"(string, (i32, bool)) => tuple<string, tuple<i32, bool>>\n" +
 		"(i32) => i32\n" +
 		"() => unknown(unrecognised type name: )\n" +
 		"Map[string, i32] => map<string, i32>\n" +

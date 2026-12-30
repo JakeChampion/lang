@@ -12,14 +12,14 @@ import "std/array";
 import "std/f64";
 import "std/i64";
 
-function above[T: cmp.Ord](a: T, b: T): boolean { return a > b; }
-function same[T: cmp.Eq](a: T, b: T): boolean { return a == b; }
-function differ[T: cmp.Eq](a: T, b: T): boolean { return a != b; }
+function above[T: cmp.Ord](a: T, b: T): bool { return a > b; }
+function same[T: cmp.Eq](a: T, b: T): bool { return a == b; }
+function differ[T: cmp.Eq](a: T, b: T): bool { return a != b; }
 
 struct Box[T] { v: T }
-function (bx: Box[T]) wider[U: cmp.Ord](a: U, c: U): boolean { return a >= c; }
+function (bx: Box[T]) wider[U: cmp.Ord](a: U, c: U): bool { return a >= c; }
 
-function flag(x: boolean): string { if (x) { return "T"; } return "F"; }
+function flag(x: bool): string { if (x) { return "T"; } return "F"; }
 function bits(x: f64): string { if (x != x) { return "nan"; } return f64_bits(x).to_string(); }
 
 function main(): i32 {

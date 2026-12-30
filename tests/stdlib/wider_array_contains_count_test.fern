@@ -119,7 +119,7 @@ function test_array_not_contains_string_pass(): test.TestOutcome {
   return test.assert_array_not_contains(["a", "b"], "z");
 }
 
-function is_even(n: i32): boolean {
+function is_even(n: i32): bool {
   return n % 2 == 0;
 }
 
@@ -149,7 +149,7 @@ function test_count_i32_wrong_count_reports(): test.TestOutcome {
   }
 }
 
-function is_non_empty(s: string): boolean {
+function is_non_empty(s: string): bool {
   return s.len() > 0;
 }
 

@@ -16,7 +16,7 @@ import (
 const signalCatchSource = `import "std/signal";
 import "std/clock";
 import "std/process";
-function wait_taken(sig: i32): boolean {
+function wait_taken(sig: i32): bool {
     let n: i32 = 0;
     while (n < 5000) {
         if (signal.taken(sig)) { return true; }

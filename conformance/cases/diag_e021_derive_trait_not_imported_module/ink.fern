@@ -1,6 +1,6 @@
 @derive(cmp.Eq)
 pub enum Ink { Color, Gray }
 
-pub function same(a: Ink, b: Ink): boolean {
+pub function same(a: Ink, b: Ink): bool {
   return a == b;
 }

@@ -10,7 +10,7 @@ import "std/android/nfc";
 import "std/jni";
 import "std/log";
 
-struct App { ctx: usize, done: boolean }
+struct App { ctx: usize, done: bool }
 
 pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): void {
   launch.start(activity, app_main_entry());
@@ -34,7 +34,7 @@ function app_main(ctx: usize): usize {
 }
 
 // Android loads the class `name` of the app.
-function loads(ctx: usize, name: string): boolean {
+function loads(ctx: usize, name: string): bool {
   let e = android.env(ctx);
   let class = jni.load_class(e, android.activity_object(ctx), name);
   if (jni.check(e).is_err() || class.is_null()) {
@@ -45,7 +45,7 @@ function loads(ctx: usize, name: string): boolean {
 }
 
 // Sends one command to a new thread, and ends the thread after it.
-function thread(ctx: usize): boolean {
+function thread(ctx: usize): bool {
   let e = android.env(ctx);
   let class = jni.load_class(e, android.activity_object(ctx), "dev.fern.nfctest.Echo");
   if (jni.check(e).is_err() || class.is_null()) {

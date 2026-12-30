@@ -100,7 +100,7 @@ pub function bare(text: string): string {
   return (out + rest).replace("**", "").replace("__", "").replace("`", "").replace("*", "");
 }
 
-function is_rule(line: string): boolean {
+function is_rule(line: string): bool {
   let marks = line.replace(" ", "");
   return marks.len() >= 3 && (marks.replace("-", "").len() == 0 || marks.replace("*", "").len() == 0 || marks.replace("_", "").len() == 0);
 }
@@ -110,7 +110,7 @@ function point_of(line: string): Option[string] {
     return Some("• " + bare(line.drop(2).trim()));
   }
   if let Some(at) = line.index_of(". ") {
-    if (at > 0 && at <= 3 && line.take(at).bytes().all((b: u8): boolean => b >= 48u8 && b <= 57u8)) {
+    if (at > 0 && at <= 3 && line.take(at).bytes().all((b: u8): bool => b >= 48u8 && b <= 57u8)) {
       return Some(line.take(at) + ". " + bare(line.drop(at + 2).trim()));
     }
   }
@@ -170,7 +170,7 @@ pub function blocks(text: string): Block[] {
 }
 
 // True when the name is that of a Markdown file.
-pub function is_markdown(name: string): boolean {
+pub function is_markdown(name: string): bool {
   let low = name.to_lower();
   return low.ends_with(".md") || low.ends_with(".markdown");
 }

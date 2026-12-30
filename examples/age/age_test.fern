@@ -636,7 +636,7 @@ function test_armor(): test.TestOutcome {
   ]);
 }
 
-function b64(s: string, pad: boolean): string {
+function b64(s: string, pad: bool): string {
   return match (text.b64_decode(s.as_bytes(), pad)) {
     Ok(b) => "ok " + hex.encode(b),
     Err(at) => "error at " + at.to_string(),

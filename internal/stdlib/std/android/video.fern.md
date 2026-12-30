@@ -98,7 +98,7 @@ pub function mime(codec: Codec): string {
 
 pub struct FormatKey { name: string, value: i32 }
 
-pub struct Config { codec: Codec, format: frame.Format, csd0: u8[], csd1: u8[], low_latency: boolean, realtime: boolean, operating_rate: i32, keys: FormatKey[] }
+pub struct Config { codec: Codec, format: frame.Format, csd0: u8[], csd1: u8[], low_latency: bool, realtime: bool, operating_rate: i32, keys: FormatKey[] }
 
 pub const MAX_FORMAT_KEYS: i32 = 32;
 
@@ -308,11 +308,11 @@ pub function default_config(codec: Codec, format: frame.Format, csd0: u8[], csd1
 }
 
 // A key that `open` sets itself.
-function decoder_key(name: string): boolean {
+function decoder_key(name: string): bool {
   return ["mime", "width", "height", "max-input-size", "csd-0", "csd-1", "low-latency", "priority", "operating-rate"].contains(name);
 }
 
-function valid_format_key(name: string): boolean {
+function valid_format_key(name: string): bool {
   if (name.len() == 0 || name.len() > 128 || decoder_key(name)) {
     return false;
   }
@@ -324,7 +324,7 @@ function valid_format_key(name: string): boolean {
   return true;
 }
 
-function valid_format_keys(keys: [FormatKey]): boolean {
+function valid_format_keys(keys: [FormatKey]): bool {
   if (keys.len() > MAX_FORMAT_KEYS) {
     return false;
   }
@@ -341,7 +341,7 @@ function valid_format_keys(keys: [FormatKey]): boolean {
   return true;
 }
 
-function validate_decoder(config: Config, window: usize, name: string, require_window: boolean, limits: frame.Limits): Result[void, frame.VideoError] {
+function validate_decoder(config: Config, window: usize, name: string, require_window: bool, limits: frame.Limits): Result[void, frame.VideoError] {
   let _ = frame.pixel_count(config.format, limits)?;
   frame.check_packet(config.csd0, limits)?;
   frame.check_packet(config.csd1, limits)?;
@@ -359,7 +359,7 @@ function validate_decoder(config: Config, window: usize, name: string, require_w
   return Ok(());
 }
 
-function open_impl(config: Config, window: usize, name: string, require_window: boolean, limits: frame.Limits): Result[Decoder, frame.VideoError] {
+function open_impl(config: Config, window: usize, name: string, require_window: bool, limits: frame.Limits): Result[Decoder, frame.VideoError] {
   validate_decoder(config, window, name, require_window, limits)?;
   let format = c_format_new();
   if (format == 0 as usize) {
@@ -542,7 +542,7 @@ function validate_input(slot: InputBuffer, size: i32, presentation_time_us: i64,
   return Ok(());
 }
 
-function empty_input_valid(size: i32, flags: u32): boolean {
+function empty_input_valid(size: i32, flags: u32): bool {
   return size > 0 || (flags & FLAG_END_OF_STREAM) != 0u32;
 }
 
@@ -576,7 +576,7 @@ pub function (decoder: Decoder) submit_input(slot: InputBuffer, size: i32, prese
   return Ok(());
 }
 
-function valid_crop(format: OutputFormat): boolean {
+function valid_crop(format: OutputFormat): bool {
   return format.crop_left >= 0 && format.crop_top >= 0 && format.crop_right >= format.crop_left && format.crop_right < format.width && format.crop_bottom >= format.crop_top && format.crop_bottom < format.height;
 }
 
@@ -635,7 +635,7 @@ pub function (decoder: Decoder) output(timeout_us: i64): Result[Output, frame.Vi
   }
 }
 
-pub function (decoder: Decoder) release(buffer: OutputBuffer, render: boolean): Result[void, frame.VideoError] {
+pub function (decoder: Decoder) release(buffer: OutputBuffer, render: bool): Result[void, frame.VideoError] {
   if (buffer.index < 0) {
     return Err(frame.Header);
   }
@@ -881,15 +881,15 @@ pub function encoder_request(config: EncoderConfig): capabilities.Request {
   return capabilities.Request { mime: mime(config.codec), width: config.format.width, height: config.format.height, encoder: true, frame_rate: config.frame_rate, bitrate: config.bitrate, profile: config.profile, level: config.level, color_format: config.color_format };
 }
 
-function encoder_tuning_valid(config: EncoderConfig): boolean {
+function encoder_tuning_valid(config: EncoderConfig): bool {
   return config.bitrate > 0 && config.frame_rate > 0 && config.keyframe_interval >= 0 && config.profile >= 0 && config.level >= 0 && config.bitrate_mode >= 0 && config.bitrate_mode <= 2;
 }
 
-function encoder_color_valid(config: EncoderConfig): boolean {
+function encoder_color_valid(config: EncoderConfig): bool {
   return config.color_standard >= 0 && config.color_range >= 0 && config.color_transfer >= 0 && config.format.width % 2 == 0 && config.format.height % 2 == 0;
 }
 
-function valid_codec_name(name: string): boolean {
+function valid_codec_name(name: string): bool {
   if (name.len() == 0 || name.len() > 512) {
     return false;
   }
@@ -901,7 +901,7 @@ function valid_codec_name(name: string): boolean {
   return true;
 }
 
-function encoder_color_format_valid(color_format: i32): boolean {
+function encoder_color_format_valid(color_format: i32): bool {
   return color_format == COLOR_SURFACE || color_format == COLOR_YUV420_PLANAR || color_format == COLOR_YUV420_SEMIPLANAR;
 }
 
@@ -1040,14 +1040,14 @@ pub function (encoder: Encoder) input(timeout_us: i64): Result[Option[InputBuffe
   return input_handle(encoder.handle, encoder.scratch, encoder.max_packet_bytes, timeout_us);
 }
 
-function encoder_sample_valid(encoder: Encoder, size: i32, flags: u32): boolean {
+function encoder_sample_valid(encoder: Encoder, size: i32, flags: u32): bool {
   if (flags == FLAG_END_OF_STREAM) {
     return size == 0;
   }
   return flags == 0u32 && size == encoder.input_bytes;
 }
 
-function encoder_timestamp_valid(last: i64, next: i64, eos: boolean): boolean {
+function encoder_timestamp_valid(last: i64, next: i64, eos: bool): bool {
   return next >= 0i64 && next >= last && (eos || next != last);
 }
 

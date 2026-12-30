@@ -22,7 +22,7 @@ Call each function on the loop thread. Each one works while the loop has no acti
 
 From Android 10, only the app that has the input focus, and the current input method, can read the clipboard. For each other app, `has_text` gives `false` and `text` gives `None`. An app has the focus from its `Focus(true)` event to its `Focus(false)` event.
 
-Each function that gives a `boolean` gives `false` when Android refuses the call, or when the call throws.
+Each function that gives a `bool` gives `false` when Android refuses the call, or when the call throws.
 
 ## Module assembly
 
@@ -78,7 +78,7 @@ A Java `String` is a `CharSequence`, so the label and the text go to `ClipData.n
 
 ```fern
 <<write>>=
-function put(e: jni.Env, c: bindings.Classes, ctx: usize, label: string, text: string, secret: boolean): Result[boolean, jni.JavaError] {
+function put(e: jni.Env, c: bindings.Classes, ctx: usize, label: string, text: string, secret: bool): Result[bool, jni.JavaError] {
   let clips = manager(e, c, ctx)?;
   if (clips.is_null()) {
     return Ok(false);
@@ -98,7 +98,7 @@ function put(e: jni.Env, c: bindings.Classes, ctx: usize, label: string, text: s
   return Ok(true);
 }
 
-function write(ctx: usize, label: string, text: string, secret: boolean): boolean {
+function write(ctx: usize, label: string, text: string, secret: bool): bool {
   let e = android.env(ctx);
   if (!jni.push_local_frame(e, 32)) {
     return false;
@@ -113,17 +113,17 @@ function write(ctx: usize, label: string, text: string, secret: boolean): boolea
 
 // Puts `text` on the clipboard in place of the clip that it holds. `label`
 // is the name of the clip for the person.
-pub function set_text(ctx: usize, label: string, text: string): boolean {
+pub function set_text(ctx: usize, label: string, text: string): bool {
   return write(ctx, label, text, false);
 }
 
 // Puts a secret, such as a password, on the clipboard. From Android 13 the
 // system does not show its text in the preview of the clip.
-pub function set_secret(ctx: usize, label: string, text: string): boolean {
+pub function set_secret(ctx: usize, label: string, text: string): bool {
   return write(ctx, label, text, true);
 }
 
-function remove(e: jni.Env, c: bindings.Classes, ctx: usize): Result[boolean, jni.JavaError] {
+function remove(e: jni.Env, c: bindings.Classes, ctx: usize): Result[bool, jni.JavaError] {
   if (!c.clipboard_manager.has_clear_primary_clip()) {
     return Ok(false);
   }
@@ -136,7 +136,7 @@ function remove(e: jni.Env, c: bindings.Classes, ctx: usize): Result[boolean, jn
 }
 
 // Removes the clip from the clipboard. It gives `false` before API level 28.
-pub function clear(ctx: usize): boolean {
+pub function clear(ctx: usize): bool {
   let e = android.env(ctx);
   if (!jni.push_local_frame(e, 32)) {
     return false;
@@ -156,7 +156,7 @@ pub function clear(ctx: usize): boolean {
 
 ```fern
 <<read>>=
-function described(e: jni.Env, c: bindings.Classes, ctx: usize): Result[boolean, jni.JavaError] {
+function described(e: jni.Env, c: bindings.Classes, ctx: usize): Result[bool, jni.JavaError] {
   let clips = manager(e, c, ctx)?;
   if (clips.is_null()) {
     return Ok(false);
@@ -171,7 +171,7 @@ function described(e: jni.Env, c: bindings.Classes, ctx: usize): Result[boolean,
 // What the description of a clip tells. `stamp` is the time in
 // milliseconds when the clip went on the clipboard. `secret` tells that
 // the clip has the mark of a secret, as `set_secret` gives it.
-pub struct About { stamp: i64, secret: boolean }
+pub struct About { stamp: i64, secret: bool }
 
 function told(e: jni.Env, c: bindings.Classes, ctx: usize): Result[Option[About], jni.JavaError] {
   let clips = manager(e, c, ctx)?;
@@ -207,7 +207,7 @@ pub function about(ctx: usize): Option[About] {
 }
 
 // The clipboard holds a clip with text. The call does not read the text.
-pub function has_text(ctx: usize): boolean {
+pub function has_text(ctx: usize): bool {
   let e = android.env(ctx);
   if (!jni.push_local_frame(e, 32)) {
     return false;

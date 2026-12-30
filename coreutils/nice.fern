@@ -30,7 +30,7 @@ function default_adjustment(): i64 {
   return 10 as i64;
 }
 
-function is_dash_number(a: string): boolean {
+function is_dash_number(a: string): bool {
   if (a.len() < 2 || a[0] as i32 != 45) {
     return false;
   }
@@ -41,11 +41,11 @@ function is_dash_number(a: string): boolean {
   return i < a.len() && gnu.is_digit(a[i] as i32);
 }
 
-function is_option(a: string): boolean {
+function is_option(a: string): bool {
   return a.len() > 1 && a[0] as i32 == 45;
 }
 
-function takes_next_value(a: string): boolean {
+function takes_next_value(a: string): bool {
   if (a == "-n") {
     return true;
   }
@@ -90,7 +90,7 @@ function rewrite_obsolete(argv: string[]): string[] {
   return out;
 }
 
-struct Adj { value: i64, ok: boolean }
+struct Adj { value: i64, ok: bool }
 
 function saturation(): i64 {
   return 1000000 as i64;
@@ -128,7 +128,7 @@ function parse_adjustment(v: string): Adj {
   return Adj { value: n, ok: true };
 }
 
-function is_blank(c: i32): boolean {
+function is_blank(c: i32): bool {
   return c == 32 || c >= 9 && c <= 13;
 }
 

@@ -13,11 +13,11 @@ const ENDS: string[] = [".cbz"];
 const PAGE_ENDS: string[] = [".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp"];
 
 // True for a name of a comic book that the app reads.
-pub function reads(name: string): boolean {
+pub function reads(name: string): bool {
   return name.to_lower().ends_with_any(ENDS);
 }
 
-function digit(b: u8): boolean {
+function digit(b: u8): bool {
   return b >= 48u8 && b <= 57u8;
 }
 
@@ -57,7 +57,7 @@ pub function natural(left: string, right: string): i32 {
 // The members of an archive that are the pages of a comic, in the order
 // of the book. A hidden file and a file of macOS are not a page.
 pub function pages(all: archive.Member[]): archive.Member[] {
-  let kept = all.filter((m: archive.Member): boolean => m.name.to_lower().ends_with_any(PAGE_ENDS) && !m.name.starts_with("__MACOSX/") && !store.base(m.name).starts_with("."));
+  let kept = all.filter((m: archive.Member): bool => m.name.to_lower().ends_with_any(PAGE_ENDS) && !m.name.starts_with("__MACOSX/") && !store.base(m.name).starts_with("."));
   return cmp.sort_by(kept, (a: archive.Member, b: archive.Member): i32 => natural(a.name, b.name));
 }
 

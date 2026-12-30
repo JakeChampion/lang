@@ -193,7 +193,7 @@ function scaled(c: gl.Canvas, f: sim.Fluid, cfg: config.Config): i32 {
 
 // The frame of the app for the model `m`: the fluid, and the controls over
 // it.
-function framed(c: gl.Canvas, f: sim.Fluid, m: fluid.Model, mt: overlay.Metrics, unfit: boolean, name: string): draw.Frame {
+function framed(c: gl.Canvas, f: sim.Fluid, m: fluid.Model, mt: overlay.Metrics, unfit: bool, name: string): draw.Frame {
   f.render(m.cfg, f.window(), true);
   c.resume();
   if (unfit) {

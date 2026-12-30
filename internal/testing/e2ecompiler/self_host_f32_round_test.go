@@ -57,7 +57,7 @@ func f32RoundProgram() string {
 	}
 	var src strings.Builder
 	src.WriteString(f32RoundFunctions)
-	src.WriteString(`function same(got: f32, want: i32): boolean {
+	src.WriteString(`function same(got: f32, want: i32): bool {
   let w = f32_from_bits(want);
   if (w != w) { return got != got; }
   return f32_bits(got) == want;

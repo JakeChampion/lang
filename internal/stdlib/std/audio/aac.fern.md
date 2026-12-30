@@ -96,14 +96,14 @@ const GAIN_SCALES: f32[] = [1.0905077326652577f32, 1.189207115002721f32, 1.41421
 
 // `upsampled` is set from the first SBR payload of the stream, or from an explicit SBR configuration.
 // `stereo` is set from the first parametric stereo data, or from an explicit configuration of it.
-pub opaque struct Decoder { config: config.Config, order: i32[], delay: f32[], scratch: dsp.Scratch, shapes: i32[], seed: u32, elements: Element[], held: Held[], upsampled: boolean, stereo: boolean, kernel: sbr.Kernel }
+pub opaque struct Decoder { config: config.Config, order: i32[], delay: f32[], scratch: dsp.Scratch, shapes: i32[], seed: u32, elements: Element[], held: Held[], upsampled: bool, stereo: bool, kernel: sbr.Kernel }
 
 pub struct Frame { sample_rate: i32, channels: i32, channel_config: i32, frames: i32, bytes_read: i32, samples: f32[] }
 
 pub struct Decoded { sample_rate: i32, channels: i32, channel_config: i32, samples: f32[] }
 
 // `last` is the element index of the last channel element of the block: -1 before the first, and -2 after a coupling channel element.
-struct Run { config: config.Config, order: i32[], reader: bits.Reader, work: dsp.Work, shapes: i32[], seed: u32, elements: Element[], seen: i32[], program: i32[], channels: i32, count: i32, first: boolean, out_at: i32, protected: boolean, crc: u32, pending: Pending[], couplings: Coupling[], held: Held[], upsampled: boolean, stereo: boolean, kernel: sbr.Kernel, last: i32, limits: audio.Limits }
+struct Run { config: config.Config, order: i32[], reader: bits.Reader, work: dsp.Work, shapes: i32[], seed: u32, elements: Element[], seen: i32[], program: i32[], channels: i32, count: i32, first: bool, out_at: i32, protected: bool, crc: u32, pending: Pending[], couplings: Coupling[], held: Held[], upsampled: bool, stereo: bool, kernel: sbr.Kernel, last: i32, limits: audio.Limits }
 
 pub function create(c: config.Config, limits: audio.Limits): Result[Decoder, audio.AudioError] {
   let canonical = config.canonical(c)?;
@@ -291,7 +291,7 @@ function data_element(input: [u8], own run: Run): Result[Run, audio.AudioError] 
   return checked(input, Run { ...run, reader: bits.skip(input, reader, count * 8)? }, start, 0);
 }
 
-function same_layout(c: config.Config, elements: Element[], found: i32[]): boolean {
+function same_layout(c: config.Config, elements: Element[], found: i32[]): bool {
   if (c.channel_config == 0) {
     return found == c.layout;
   }
@@ -348,7 +348,7 @@ function gain_value(scale: f32, t: i32): f32 {
 
 // Read one gain for each band that is not zero, as deltas from the previous gain.
 // With `sign`, the low bit of a gain is its sign. A zero delta keeps the previous gain and its sign.
-function band_gains(input: [u8], reader: bits.Reader, sign: boolean, scale: f32, books: [i32], own out: f32[]): Result[(bits.Reader, f32[]), audio.AudioError] {
+function band_gains(input: [u8], reader: bits.Reader, sign: bool, scale: f32, books: [i32], own out: f32[]): Result[(bits.Reader, f32[]), audio.AudioError] {
   let gain = 0;
   let cache = 1.0f32;
   for book in books {
@@ -373,7 +373,7 @@ function band_gains(input: [u8], reader: bits.Reader, sign: boolean, scale: f32,
 
 // Read the gain element lists. The first list is a gain of 1.
 // A later list gives one common gain, or a gain for each band when the coupling is before the transform.
-function gains(input: [u8], reader: bits.Reader, point: i32, sign: boolean, scale: f32, books: [i32], lists: i32): Result[(bits.Reader, f32[]), audio.AudioError] {
+function gains(input: [u8], reader: bits.Reader, point: i32, sign: bool, scale: f32, books: [i32], lists: i32): Result[(bits.Reader, f32[]), audio.AudioError] {
   let out: f32[] = [];
   for list in 0..lists {
     let common = true;
@@ -604,7 +604,7 @@ function upsample_from(own run: Run): Result[Run, audio.AudioError] {
 }
 
 // Decode an SBR payload into the state of the channel element before it.
-function replicate(input: [u8], own run: Run, payload: bits.Reader, count: i32, crc: boolean): Result[Run, audio.AudioError] {
+function replicate(input: [u8], own run: Run, payload: bits.Reader, count: i32, crc: bool): Result[Run, audio.AudioError] {
   if (run.last == -2) {
     return Err(audio.Unsupported);
   }
@@ -691,7 +691,7 @@ function upsample(own run: Run): Result[Run, audio.AudioError] {
 
 // Dispatch the fixed three-bit raw-data-block element identifiers.
 // fern-lint: allow cyclomatic-complexity
-function step(input: [u8], own run: Run): Result[(Run, boolean), audio.AudioError] {
+function step(input: [u8], own run: Run): Result[(Run, bool), audio.AudioError] {
   if (run.count >= 64) {
     return Err(audio.Limit);
   }

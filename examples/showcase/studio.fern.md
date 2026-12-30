@@ -40,7 +40,7 @@ import "std/clock";
 pub struct Change { kind: string, revision: i64, points: i32[], values: i32[], sender: string }
 
 @derive(json.Json)
-pub struct Snapshot { kind: string, revision: i64, cells: i32[], persistent: boolean, client_id: string, epoch_ms: i64, server_ms: i64, program: i32[] }
+pub struct Snapshot { kind: string, revision: i64, cells: i32[], persistent: bool, client_id: string, epoch_ms: i64, server_ms: i64, program: i32[] }
 
 @derive(json.FromJson)
 struct Input { kind: string, seq: i64, points: i32[], values: i32[] }
@@ -48,7 +48,7 @@ struct Input { kind: string, seq: i64, points: i32[], values: i32[] }
 @derive(json.Json)
 struct Ack { kind: string, seq: i64, revision: i64, server_us: i64, server_ms: i64 }
 
-pub struct Project { name: string, revision: i64, cells: i32[], history: Change[], factory: foundry.Factory, updated: i64, running: boolean, packet: u8[], step_us: i32, epoch_ms: i64, program: i32[], delta: u8[], publication: i64, base_publication: i64, sent_cargo: i32[], sent_power: i32[] }
+pub struct Project { name: string, revision: i64, cells: i32[], history: Change[], factory: foundry.Factory, updated: i64, running: bool, packet: u8[], step_us: i32, epoch_ms: i64, program: i32[], delta: u8[], publication: i64, base_publication: i64, sent_cargo: i32[], sent_power: i32[] }
 
 pub struct State { directory: string, projects: Cell[Project[]], live: live.State, inputs: Cell[i64] }
 
@@ -64,7 +64,7 @@ pub function room(state: State, app: string, name: string): Result[Room, http.Ht
   }
   let key = f"{app}/{name}";
   let projects = state.projects.get();
-  if let Some(at) = array.position(projects, (project: Project): boolean => project.name == key) {
+  if let Some(at) = array.position(projects, (project: Project): bool => project.name == key) {
     return Ok(Room { state: state, at: at });
   }
   let at = projects.len();
@@ -323,7 +323,7 @@ function put64(bytes: u8[], at: i32, value: i64): u8[] {
   return out;
 }
 
-function header(bytes: u8[], p: Project, publication: i64, base: i64, count: i32, delta: boolean): u8[] {
+function header(bytes: u8[], p: Project, publication: i64, base: i64, count: i32, delta: bool): u8[] {
   let out = bytes.with(0, b'F').with(1, b'F').with(2, 2 as u8);
   if (delta) {
     out = out.with(3, 1 as u8);
@@ -407,7 +407,7 @@ function factory_pending(room: Room, cursor: Cell[i64], connection: websocket.Co
   }
 }
 
-function control(room: Room, command: string): boolean {
+function control(room: Room, command: string): bool {
   let p = room.state.projects.get()[room.at];
   match (command) {
     "pause" => {
@@ -431,7 +431,7 @@ function control(room: Room, command: string): boolean {
   return true;
 }
 
-function valid_edit(name: string, point: i32, value: i32): boolean {
+function valid_edit(name: string, point: i32, value: i32): bool {
   if (value < 0) {
     return false;
   }
@@ -470,10 +470,10 @@ function valid_edit(name: string, point: i32, value: i32): boolean {
 }
 
 @derive(json.Json, json.FromJson)
-struct SavedProject { version: i32, application: string, revision: i64, cells: i32[], factory: foundry.Factory, running: boolean, program: i32[] }
+struct SavedProject { version: i32, application: string, revision: i64, cells: i32[], factory: foundry.Factory, running: bool, program: i32[] }
 
 @derive(json.Json)
-struct Checkpoint { revision: i64, persistent: boolean }
+struct Checkpoint { revision: i64, persistent: bool }
 
 pub function checkpoint(state: State, app: string, request: HttpRequest): Result[HttpResponse, http.HttpError] {
   let target = room(state, app, common.query(request, "room", "commons"))?;

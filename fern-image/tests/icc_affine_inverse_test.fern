@@ -3,7 +3,7 @@ import "../packages/codecs/icc/tag_data";
 import "std/test";
 import "std/f64";
 
-function never(): boolean {
+function never(): bool {
   return false;
 }
 
@@ -11,11 +11,11 @@ function evaluate(kind: i32, values: i32[], input: f64): Result[f64, affine_inve
   return affine_inverse.invert(tag_data.ParametricData { function_type: kind, coefficients: values }, input, never);
 }
 
-function exact(result: Result[f64, affine_inverse.InvertError], expected: f64): boolean {
+function exact(result: Result[f64, affine_inverse.InvertError], expected: f64): bool {
   return match (result) { Ok(value) => f64_bits(value) == f64_bits(expected), _ => false };
 }
 
-function close(result: Result[f64, affine_inverse.InvertError], expected: f64): boolean {
+function close(result: Result[f64, affine_inverse.InvertError], expected: f64): bool {
   return match (result) { Ok(value) => (value - expected).abs() <= 1e-12, _ => false };
 }
 
@@ -84,7 +84,7 @@ function admission(): test.TestOutcome {
     (2, [65536, 65536, -65537, 32768], affine_inverse.InvertError.NonInvertible),
   ] {
     let polls = cell_new(0);
-    let result = affine_inverse.invert(tag_data.ParametricData { function_type: kind, coefficients: values }, 0.5, (): boolean => {
+    let result = affine_inverse.invert(tag_data.ParametricData { function_type: kind, coefficients: values }, 0.5, (): bool => {
       polls.set(polls.get() + 1);
       return true;
     });
@@ -104,7 +104,7 @@ function cancellation(): test.TestOutcome {
   for values in [[131072, 65536, 0, 32768], [262144, 16384, -16383, 32768]] {
     for stop in [1, 2, 3] {
       let polls = cell_new(0);
-      let result = affine_inverse.invert(tag_data.ParametricData { function_type: 2, coefficients: values }, 1.0, (): boolean => {
+      let result = affine_inverse.invert(tag_data.ParametricData { function_type: 2, coefficients: values }, 1.0, (): bool => {
         polls.set(polls.get() + 1);
         return polls.get() == stop;
       });
@@ -123,7 +123,7 @@ function cancellation(): test.TestOutcome {
 function ownership(): test.TestOutcome {
   let values = [131072, 65536, 0];
   let shared = cell_new(values);
-  let result = affine_inverse.invert(tag_data.ParametricData { function_type: 1, coefficients: values }, 0.25, (): boolean => {
+  let result = affine_inverse.invert(tag_data.ParametricData { function_type: 1, coefficients: values }, 0.25, (): bool => {
     shared.set(shared.get().with(0, 65536));
     return false;
   });

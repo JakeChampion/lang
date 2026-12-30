@@ -17,7 +17,7 @@ pub struct Violation {
   fn_module: string,
 }
 
-pub function is_bag_method(fd: ast.FuncDecl): boolean {
+pub function is_bag_method(fd: ast.FuncDecl): bool {
   return parser.trait_simple_name(fd.impl_trait) == "Platform";
 }
 
@@ -64,12 +64,12 @@ function chain_of(mod: parser.Module, parent: i32[], at: i32): string[] {
 }
 
 // The functions each function reaches. Every handler's search shares it.
-struct Reach { known: boolean[], edges: i32[][], refs: treeshake.RefIndex }
+struct Reach { known: bool[], edges: i32[][], refs: treeshake.RefIndex }
 
 struct Found { out: Violation[], reach: Reach }
 
 function no_reach(mod: parser.Module): Reach {
-  let known: boolean[] = [];
+  let known: bool[] = [];
   let edges: i32[][] = [];
   while (known.len() < mod.funcs.len()) {
     known = known.append(false);
@@ -137,7 +137,7 @@ function handler_violations(mod: parser.Module, hi: i32, bag: string, wanted: ut
 // that type, or whose receiver type the annotation did not settle. The
 // reference sets name an array or primitive receiver's method by its bare
 // name, which a method of the same name on an unrelated type also matches.
-function method_edge(fd: ast.FuncDecl, callee: ast.FuncDecl): boolean {
+function method_edge(fd: ast.FuncDecl, callee: ast.FuncDecl): bool {
   if (callee.receiver_type.len() == 0 || callee.impl_trait.len() > 0) {
     return true;
   }
@@ -157,7 +157,7 @@ function method_edge(fd: ast.FuncDecl, callee: ast.FuncDecl): boolean {
   return edge.hit;
 }
 
-struct MethodEdge { name: string, receiver: string, hit: boolean }
+struct MethodEdge { name: string, receiver: string, hit: bool }
 
 function method_edge_call(e: ast.Expr, own edge: MethodEdge): MethodEdge {
   if (edge.hit) {

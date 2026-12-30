@@ -10,7 +10,7 @@ The app declares two @jni classes. The first one extends `android.inputmethodser
 |---|---|
 | `android.view.View onCreateInputView()` | `input_view` |
 | `void onStartInputView(android.view.inputmethod.EditorInfo, boolean)` | `started` |
-| `void onFinishInputView(boolean)` | `finished` |
+| `void onFinishInputView(bool)` | `finished` |
 | `boolean handleMessage(android.os.Message)` | `message` |
 | `void onConfigurationChanged(android.content.res.Configuration)` | `configured` |
 | `void onUpdateSelection(int, int, int, int, int, int)` | `selected` |
@@ -153,7 +153,7 @@ const SELECTED: i32 = -2;
 // The editor that the keys are for. `input_type` is the inputType of its
 // EditorInfo and `options` is its imeOptions. `restarting` tells that the
 // same editor starts its input again.
-pub struct Editor { input_type: i32, options: i32, restarting: boolean }
+pub struct Editor { input_type: i32, options: i32, restarting: bool }
 
 // The action that the Enter key of the editor does, for `act`: 2 for go,
 // 3 for search, 4 for send, 5 for next, 6 for done and 7 for previous. It
@@ -251,7 +251,7 @@ function unpacked(kind: i32, n: Note): Event {
 }
 
 // True for the kinds whose argument is a note.
-function noted(kind: i32): boolean {
+function noted(kind: i32): bool {
   return kind == STARTED || kind == SELECTED || kind >= SURFACE_CREATED && kind <= TOUCHED;
 }
 
@@ -337,7 +337,7 @@ const WORDS: i32 = 8;
 
 // The table of the class `class`, which this call makes when `make` is
 // true and the class has none. It is 0 when there is none.
-function table_of(e: jni.Env, class: jni.Class, make: boolean): usize {
+function table_of(e: jni.Env, class: jni.Class, make: bool): usize {
   let field = jni.get_static_field_id(e, class, "fern", "J");
   if (jni.check(e).is_err()) {
     return 0 as usize;
@@ -387,7 +387,7 @@ function drop_ref(e: jni.Env, table: usize, k: i32): void {
 
 // Sends `ev` to the live loop and waits for its step. It is false when no
 // loop took the event.
-function send(e: jni.Env, ev: Event): boolean {
+function send(e: jni.Env, ev: Event): bool {
   let (kind, arg) = packed(ev);
   let sent = android.tell(e, kind, arg);
   if (kind == BEFORE) {
@@ -809,7 +809,7 @@ const SET_TEXT: string = "(Ljava/lang/CharSequence;I)Z";
 
 // Calls the boolean method `name` of `obj`. It is false when the method
 // gives false or throws.
-function call_flag(e: jni.Env, obj: usize, name: string, sig: string, values: usize[]): boolean {
+function call_flag(e: jni.Env, obj: usize, name: string, sig: string, values: usize[]): bool {
   let args: usize = jni.jvalues(values);
   let class = jni.get_object_class(e, obj);
   let got: i32 = jni.call_boolean_method_a(e, obj, jni.get_method_id(e, class.borrow(), name, sig), args);
@@ -870,7 +870,7 @@ function erase_one(e: jni.Env, service: usize, ic: jni.Local): void {
 }
 
 // Tells if the editor of `ic` gave a selection or a character to remove.
-function erased_text(e: jni.Env, ic: usize): boolean {
+function erased_text(e: jni.Env, ic: usize): bool {
   let selected = text_of(e, jni.call_object(e, ic, "getSelectedText", "(I)Ljava/lang/CharSequence;", [0 as usize]));
   if (selected.len() > 0) {
     let kept = call_flag(e, ic, "finishComposingText", "()Z", []);
@@ -958,7 +958,7 @@ function lay_out(e: jni.Env, service: usize): void {
 
 // Tells Android whether the window of `service` is light below the keys.
 // Android 10 and earlier do not have the class.
-function shade(e: jni.Env, service: usize, light: boolean): void {
+function shade(e: jni.Env, service: usize, light: bool): void {
   let class = jni.find_class(e, "android/view/WindowInsetsController");
   if (jni.check(e).is_err() || class.is_null()) {
     return;
@@ -986,7 +986,7 @@ function decor(e: jni.Env, service: usize): jni.Local {
 
 // Gives the window of `service` the visibility `to`. It is false when the
 // visibility is not `from`, as when Android hid the window itself.
-function turn(e: jni.Env, service: usize, from: i32, to: i32): boolean {
+function turn(e: jni.Env, service: usize, from: i32, to: i32): bool {
   let view = decor(e, service);
   if (view.is_null()) {
     return false;
@@ -1119,7 +1119,7 @@ const MOST: i32 = 32767;
 // Sends the command `what` with the number `arg` and the text `text` to
 // the Handler of the service class `class_name`. `texted` tells that the
 // command has a text.
-function command(ctx: usize, class_name: string, what: i32, arg: i32, texted: boolean, text: string): boolean {
+function command(ctx: usize, class_name: string, what: i32, arg: i32, texted: bool, text: string): bool {
   let e = android.env(ctx);
   if (!jni.push_local_frame(e, 16)) {
     return false;
@@ -1150,23 +1150,23 @@ function command(ctx: usize, class_name: string, what: i32, arg: i32, texted: bo
 // Puts `text` at the cursor of the editor, in the place of the composing
 // text when the editor has one. `class_name` is the service class, such as
 // "dev.example.Keys".
-pub function commit(ctx: usize, class_name: string, text: string): boolean {
+pub function commit(ctx: usize, class_name: string, text: string): bool {
   return command(ctx, class_name, COMMIT, 0, true, text);
 }
 
 // Makes `text` the composing text of the editor.
-pub function compose(ctx: usize, class_name: string, text: string): boolean {
+pub function compose(ctx: usize, class_name: string, text: string): bool {
   return command(ctx, class_name, COMPOSE, 0, true, text);
 }
 
 // Makes the composing text of the editor stay as it is.
-pub function finish(ctx: usize, class_name: string): boolean {
+pub function finish(ctx: usize, class_name: string): bool {
   return command(ctx, class_name, FINISH, 0, false, "");
 }
 
 // Removes `before` characters before the cursor and `after` characters
 // after it.
-pub function delete(ctx: usize, class_name: string, before: i32, after: i32): boolean {
+pub function delete(ctx: usize, class_name: string, before: i32, after: i32): bool {
   return command(ctx, class_name, DELETE, before.max(0).min(MOST) << 16 | after.max(0).min(MOST), false, "");
 }
 
@@ -1174,7 +1174,7 @@ pub function delete(ctx: usize, class_name: string, before: i32, after: i32): bo
 // characters before it. Then `text` goes in as text that stays, and
 // `composed` as the composing text after it. The counts are of UTF-16 code
 // units. The screen shows the change in one step.
-pub function replace(ctx: usize, class_name: string, before: i32, live: i32, text: string, composed: string): boolean {
+pub function replace(ctx: usize, class_name: string, before: i32, live: i32, text: string, composed: string): bool {
   let head = [before.max(0), live.max(0), text.len()].map((n: i32): string => n.to_string()).join(" ");
   return command(ctx, class_name, REPLACE, 0, true, head + "\n" + text + composed);
 }
@@ -1182,7 +1182,7 @@ pub function replace(ctx: usize, class_name: string, before: i32, live: i32, tex
 // Removes the selection of the editor, or else the whole character before
 // the cursor: an emoji of some code points goes as one. `delete` counts
 // UTF-16 code units, so it can cut such a character.
-pub function erase(ctx: usize, class_name: string): boolean {
+pub function erase(ctx: usize, class_name: string): bool {
   return command(ctx, class_name, ERASE, 0, false, "");
 }
 
@@ -1190,13 +1190,13 @@ pub function erase(ctx: usize, class_name: string): boolean {
 // code `code`. The editor moves its cursor or changes its text at a later
 // time, so an `ask_before` after `key` can give the text from before the
 // key.
-pub function key(ctx: usize, class_name: string, code: i32): boolean {
+pub function key(ctx: usize, class_name: string, code: i32): bool {
   return command(ctx, class_name, KEY, code, false, "");
 }
 
 // Makes the phone give the short vibration of a key of a keyboard. The
 // phone gives none when the person has the vibration of touches off.
-pub function tap(ctx: usize, class_name: string): boolean {
+pub function tap(ctx: usize, class_name: string): bool {
   return command(ctx, class_name, TAP, 0, false, "");
 }
 
@@ -1211,13 +1211,13 @@ pub const SOUND_ENTER: i32 = 8;
 
 // Plays the sound `effect` of a key of a keyboard, also when the person
 // has the sound of touches off. An app thus gives its own setting.
-pub function sound(ctx: usize, class_name: string, effect: i32): boolean {
+pub function sound(ctx: usize, class_name: string, effect: i32): bool {
   return command(ctx, class_name, SOUND, effect, false, "");
 }
 
 // Gives the view of the keys the height `height_dp` in dp. The loop gets
 // `SurfaceChanged` when the view has its new size.
-pub function resize(ctx: usize, class_name: string, height_dp: i32): boolean {
+pub function resize(ctx: usize, class_name: string, height_dp: i32): bool {
   return command(ctx, class_name, RESIZE, height_dp.max(1), false, "");
 }
 
@@ -1236,29 +1236,29 @@ pub const EDIT_REDO: i32 = 16908339;
 
 // Makes the editor do the command `id` of its menu: one of the `EDIT_`
 // values.
-pub function edit(ctx: usize, class_name: string, id: i32): boolean {
+pub function edit(ctx: usize, class_name: string, id: i32): bool {
   return command(ctx, class_name, EDIT, id, false, "");
 }
 
 // Does the action `action` of the editor, as its `action` gives it.
-pub function act(ctx: usize, class_name: string, action: i32): boolean {
+pub function act(ctx: usize, class_name: string, action: i32): bool {
   return command(ctx, class_name, ACT, action, false, "");
 }
 
 // Asks for the text before the cursor, at most `n` characters. The answer
 // comes as a Before event.
-pub function ask_before(ctx: usize, class_name: string, n: i32): boolean {
+pub function ask_before(ctx: usize, class_name: string, n: i32): bool {
   return command(ctx, class_name, ASK_BEFORE, n.max(0), false, "");
 }
 
 // Tells Android that the view is light below the keys, or dark. The
 // buttons of the system there then have a color that is clear on it.
-pub function light_bar(ctx: usize, class_name: string, light: boolean): boolean {
+pub function light_bar(ctx: usize, class_name: string, light: bool): bool {
   return command(ctx, class_name, BAR, if (light) { 1 } else { 0 }, false, "");
 }
 
 // Closes the keys.
-pub function hide(ctx: usize, class_name: string): boolean {
+pub function hide(ctx: usize, class_name: string): bool {
   return command(ctx, class_name, HIDE, 0, false, "");
 }
 ```
@@ -1298,7 +1298,7 @@ pub(package) function tree_items(text: string): android.AccessItem[] {
   return out;
 }
 
-pub(package) function send_items(ctx: usize, class_name: string, items: android.AccessItem[]): boolean {
+pub(package) function send_items(ctx: usize, class_name: string, items: android.AccessItem[]): bool {
   return command(ctx, class_name, ITEMS, 0, true, tree_text(items));
 }
 
@@ -1341,7 +1341,7 @@ pub(package) function tree_of(e: jni.Env, obj: usize): usize {
 
 // The onHoverEvent of the view `view`. An accessibility service sends the
 // finger that explores the keys as a pointer that hovers.
-pub(package) function hovered(e: jni.Env, view: usize, motion: usize): boolean {
+pub(package) function hovered(e: jni.Env, view: usize, motion: usize): bool {
   let at = tree_of(e, view);
   let Some((action, _, pointers)) = android.motion_touch(e, motion) else {
     return false;
@@ -1362,7 +1362,7 @@ pub(package) function hovered(e: jni.Env, view: usize, motion: usize): boolean {
 
 // The action `action` of the service on the item `id`. A click goes to the
 // loop as `Acted`.
-pub(package) function acted(e: jni.Env, nodes: usize, id: i32, action: i32, args: usize): boolean {
+pub(package) function acted(e: jni.Env, nodes: usize, id: i32, action: i32, args: usize): bool {
   let at = tree_of(e, nodes);
   if (!android.tree_clicks(at, id, action)) {
     return android.tree_action(at, e, id, action, args);

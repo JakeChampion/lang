@@ -34,7 +34,7 @@ struct Held { bytes: [u8] }
   let s = text(n);
   return byte_of(same(s.as_bytes()), 0);
 }
-@noinline function chosen(n: i32, left: boolean): i32 {
+@noinline function chosen(n: i32, left: bool): i32 {
   let a = text(n);
   let c = text(n * 10);
   let b = if (left) { a.as_bytes() } else { c.as_bytes() };

@@ -22,7 +22,6 @@ func TestSelfHostTyFromRef(t *testing.T) {
 		"f64 => f64\n" +
 		"f32 => f64\n" +
 		"bool => bool\n" +
-		"boolean => bool\n" +
 		"string => string\n" +
 		"i32[] => array_i32\n" +
 		"u32[] => array_u32\n" +
@@ -30,7 +29,6 @@ func TestSelfHostTyFromRef(t *testing.T) {
 		"i64[] => array_i64\n" +
 		"string[] => array_string\n" +
 		"bool[] => array_i32\n" +
-		"boolean[] => array_i32\n" +
 		"f64[] => array\n" +
 		"i32[][] => array\n" +
 		"string[][] => array\n" +

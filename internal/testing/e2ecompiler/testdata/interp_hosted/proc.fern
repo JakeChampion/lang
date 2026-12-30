@@ -38,7 +38,7 @@ function main(): i32 {
       Some(v) => { print("config: " + v); },
       None => { print("config: none"); }
     }
-    let found: boolean = false;
+    let found: bool = false;
     for kv in environ() {
       if (kv == "FERN_HOSTED_PROBE=yes") {
         found = true;

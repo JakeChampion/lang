@@ -1,11 +1,11 @@
 import "std/test";
 import "std/array";
 
-function cs_is_even(x: i32): boolean {
+function cs_is_even(x: i32): bool {
   return x % 2 == 0;
 }
 
-function cs_is_neg(x: i32): boolean {
+function cs_is_neg(x: i32): bool {
   return x < 0;
 }
 

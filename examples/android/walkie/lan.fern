@@ -96,7 +96,7 @@ pub function new(me: i64): Link {
   return Link { me: me, peer: 0i64, phase: Searching, hs: None, keys: None, last_in: [], last_out: [], resend_at: 0i64, pair_until: 0i64, sas: "" };
 }
 
-pub function initiator(l: Link): boolean {
+pub function initiator(l: Link): bool {
   return l.me < l.peer;
 }
 
@@ -167,7 +167,7 @@ pub function pair(l: Link, peer: i64, now: i64, own random_key: u8[], random_non
 }
 
 // The key exchange did not finish in PAIR_TIMEOUT_MS.
-pub function expired(l: Link, now: i64): boolean {
+pub function expired(l: Link, now: i64): bool {
   if let Pairing = l.phase {
     return now >= l.pair_until;
   }

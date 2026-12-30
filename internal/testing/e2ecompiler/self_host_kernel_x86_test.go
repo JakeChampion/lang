@@ -69,7 +69,7 @@ const kernelX86MainSrc = `import "./board";
 import "std/pvh";
 
 // Whether one RAM region of the memory map holds the image's RAM.
-function covers(regions: pvh.MemoryRegion[], start: u64, end: u64): boolean {
+function covers(regions: pvh.MemoryRegion[], start: u64, end: u64): bool {
   for r in regions {
     if (r.is_ram() && r.address <= start && r.address + r.size >= end) {
       return true;

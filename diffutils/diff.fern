@@ -303,60 +303,60 @@ function help_text(): string {
   return out;
 }
 
-struct Exclude { pattern: string, fold_case: boolean, chars: Option[char[]] }
+struct Exclude { pattern: string, fold_case: bool, chars: Option[char[]] }
 
 struct Cfg {
   style: i32,
   context: i64,
-  explicit_context: boolean,
+  explicit_context: bool,
   ocontext: i64,
   prev: i32,
   horizon: i64,
-  brief: boolean,
-  identical: boolean,
-  ignore_case: boolean,
+  brief: bool,
+  identical: bool,
+  ignore_case: bool,
   white: i32,
-  blank: boolean,
-  text: boolean,
-  new_file: boolean,
-  unidirectional: boolean,
-  recursive: boolean,
-  minimal: boolean,
-  speed: boolean,
+  blank: bool,
+  text: bool,
+  new_file: bool,
+  unidirectional: bool,
+  recursive: bool,
+  minimal: bool,
+  speed: bool,
   labels: string[],
   switches: string,
   width: i64,
-  left_column: boolean,
-  suppress_common: boolean,
+  left_column: bool,
+  suppress_common: bool,
   // The group formats by group kind and the line formats by line kind, with
   // a flag for each that an option set it.
   groups: string[],
-  groups_set: boolean[],
+  groups_set: bool[],
   lines: string[],
-  lines_set: boolean[],
-  show_c_function: boolean,
+  lines_set: bool[],
+  show_c_function: bool,
   function_res: bre.Bre[],
   ignore_res: bre.Bre[],
-  expand_tabs: boolean,
-  initial_tab: boolean,
+  expand_tabs: bool,
+  initial_tab: bool,
   tabsize: i64,
-  suppress_blank: boolean,
-  paginate: boolean,
+  suppress_blank: bool,
+  paginate: bool,
   color: i32,
   palette: string,
   excludes: Exclude[],
-  wide_excludes: boolean,
-  c_collation: boolean,
+  wide_excludes: bool,
+  c_collation: bool,
   starting_file: string[],
   from_file: string[],
   to_file: string[],
-  no_dereference: boolean,
-  name_case: boolean,
-  strip_cr: boolean,
-  inhibit_merge: boolean,
-  merge_assist: boolean,
-  no_directory: boolean,
-  presume_output_tty: boolean,
+  no_dereference: bool,
+  name_case: bool,
+  strip_cr: bool,
+  inhibit_merge: bool,
+  merge_assist: bool,
+  no_directory: bool,
+  presume_output_tty: bool,
 }
 
 // The options of GNU diff in the order of its table, which is the order of
@@ -402,7 +402,7 @@ pub function missing_operand(argv: string[], ops: string[]): void {
   usage_error("missing operand after '" + last + "'");
 }
 
-function is_space(c: i32): boolean {
+function is_space(c: i32): bool {
   return c == 32 || c >= 9 && c <= 13;
 }
 
@@ -496,7 +496,7 @@ function label_option(cfg: Cfg, v: string): Cfg {
 }
 
 // specify_value: an option that sets a value twice must give the same value.
-function same_value(set: boolean, old: string, v: string, option: string): void {
+function same_value(set: bool, old: string, v: string, option: string): void {
   if (set && old != v) {
     usage_error("conflicting " + option + " option value '" + v + "'");
   }
@@ -512,7 +512,7 @@ function line_format(cfg: Cfg, kind: i32, v: string, option: string): Cfg {
   return Cfg { ...cfg, lines: cfg.lines.with(kind, v), lines_set: cfg.lines_set.with(kind, true) };
 }
 
-function format_option(cfg: Cfg, id: i32, v: string, long: boolean): Cfg {
+function format_option(cfg: Cfg, id: i32, v: string, long: bool): Cfg {
   let c = specify_style(cfg, STYLE_IFDEF);
   if (id < OPT_LINE_FORMAT) {
     return group_format(c, id - OPT_GROUP_FORMAT, v, "--" + group_name(id - OPT_GROUP_FORMAT) + "-group-format");
@@ -711,7 +711,7 @@ function context_flag(cfg: Cfg, style: i32): Cfg {
 // The argv elements that getopt took as options, shell-quoted, each after a
 // space. This is the text that follows "diff" in the header of a file
 // compared inside a directory.
-function switch_text(argv: string[], taken: boolean[]): string {
+function switch_text(argv: string[], taken: bool[]): string {
   let out = "";
   for i in 1..argv.len() {
     if (taken[i]) {
@@ -723,7 +723,7 @@ function switch_text(argv: string[], taken: boolean[]): string {
 
 // One call of getopt went from argv element `from` to `to`. It first passed
 // over `operands` operands, then took an option and maybe its value.
-function mark_taken(own taken: boolean[], from: i32, to: i32, operands: i32): boolean[] {
+function mark_taken(own taken: bool[], from: i32, to: i32, operands: i32): bool[] {
   for i in from + operands..to {
     taken = taken.with(i, true);
   }
@@ -734,7 +734,7 @@ function parse(argv: string[]): (Cfg, string[]) {
   let empty: string[] = [];
   let cfg = Cfg { style: STYLE_NONE, context: 0i64, explicit_context: false, ocontext: -1i64, prev: -1, horizon: 0i64, brief: false, identical: false, ignore_case: false, white: WS_NONE, blank: false, text: false, new_file: false, unidirectional: false, recursive: false, minimal: false, speed: false, labels: empty, switches: "", width: 0i64, left_column: false, suppress_common: false, groups: ["", "", "", ""], groups_set: [false, false, false, false], lines: ["", "", ""], lines_set: [false, false, false], show_c_function: false, function_res: [], ignore_res: [], expand_tabs: false, initial_tab: false, tabsize: 0i64, suppress_blank: false, paginate: false, color: COLOR_NEVER, palette: "", excludes: [], wide_excludes: false, c_collation: false, starting_file: empty, from_file: empty, to_file: empty, no_dereference: false, name_case: false, strip_cr: false, inhibit_merge: false, merge_assist: false, no_directory: false, presume_output_tty: false };
   let g = gnu.getopt_new(argv, options(), "diff", help_text(), EXIT_TROUBLE).in_package("diffutils");
-  let taken: boolean[] = [];
+  let taken: bool[] = [];
   for _ in 0..argv.len() {
     taken = taken.append(false);
   }
@@ -755,7 +755,7 @@ function parse(argv: string[]): (Cfg, string[]) {
 }
 
 // A "--" that ends the options is part of the switches. The operands are not.
-function mark_dashdash(own taken: boolean[], argv: string[], from: i32, to: i32): boolean[] {
+function mark_dashdash(own taken: bool[], argv: string[], from: i32, to: i32): bool[] {
   for i in from..to {
     if (argv[i] == "--") {
       return taken.with(i, true);
@@ -810,7 +810,7 @@ function finish_options(cfg: Cfg): Cfg {
 // waits for 'pr', and `queue` the output that waits for the end. When
 // `capture` is set, the output stays in the buffer for diff3. `stopped` is
 // set after a read error, which ends the run.
-struct Run { cfg: Cfg, widths: locale.Widths, printable: locale.Class, out: usize, zone: tz.Zone, time_format: string, colors: boolean, palette: Cell[string[]], context: Cell[i32], pager: Cell[string], paging: Cell[boolean], queue: usize, capture: boolean, stopped: Cell[boolean] }
+struct Run { cfg: Cfg, widths: locale.Widths, printable: locale.Class, out: usize, zone: tz.Zone, time_format: string, colors: bool, palette: Cell[string[]], context: Cell[i32], pager: Cell[string], paging: Cell[bool], queue: usize, capture: bool, stopped: Cell[bool] }
 
 function flush_out(run: Run): void {
   if (buf_len(run.out) == 0 || run.paging.get() || run.capture) {
@@ -882,7 +882,7 @@ function set_color(run: Run, ctx: i32): void {
 
 // One operand of a comparison: its name, how it was found and its status.
 // `shared` is set on the second operand when it is the open file of the first.
-struct Side { name: string, kind: i32, st: FileStat, err: i32, err_text: string, shared: boolean }
+struct Side { name: string, kind: i32, st: FileStat, err: i32, err_text: string, shared: bool }
 
 // The directories that hold the files of a comparison, with the status of
 // each directory above them, to find a loop.
@@ -892,11 +892,11 @@ function zero_stat(): FileStat {
   return FileStat { is_file: false, is_dir: false, size: 0i64, mode: 0 as u32, nlink: 0 as u32, uid: 0 as u32, gid: 0 as u32, dev: 0i64, rdev: 0i64, ino: 0i64, blksize: 0i64, blocks: 0i64, atime: 0i64, atime_nsec: 0i64, mtime: 0i64, mtime_nsec: 0i64, ctime: 0i64, ctime_nsec: 0i64, btime: 0i64, btime_nsec: 0i64 };
 }
 
-function is_dir(s: Side): boolean {
+function is_dir(s: Side): bool {
   return filetype.is_dir(s.st.mode);
 }
 
-function is_reg(s: Side): boolean {
+function is_reg(s: Side): bool {
   return filetype.is_reg(s.st.mode);
 }
 
@@ -929,7 +929,7 @@ function stdin_side(name: string): Side {
   }
 }
 
-function stat_side(name: string, follow: boolean): Side {
+function stat_side(name: string, follow: bool): Side {
   if (name == "-") {
     return stdin_side(name);
   }
@@ -979,11 +979,11 @@ function file_name_concat(dir: string, base: string): string {
 }
 
 // WASI gives no inode numbers, and a zero is not the identity of a file.
-function same_file(a: FileStat, b: FileStat): boolean {
+function same_file(a: FileStat, b: FileStat): bool {
   return a.ino != 0i64 && a.dev == b.dev && a.ino == b.ino;
 }
 
-function same_attributes(a: FileStat, b: FileStat): boolean {
+function same_attributes(a: FileStat, b: FileStat): bool {
   return a.mode == b.mode && a.nlink == b.nlink && a.uid == b.uid && a.gid == b.gid && a.size == b.size && a.mtime == b.mtime && a.mtime_nsec == b.mtime_nsec && a.ctime == b.ctime && a.ctime_nsec == b.ctime_nsec;
 }
 
@@ -996,7 +996,7 @@ function label_or(run: Run, f: i32, name: string): string {
 
 // The two sides of a comparison after the stat step: the -N and -P rules turn
 // a missing file into an empty one.
-function stat_both(run: Run, parent: Option[Parent], names: string[], present: boolean[]): Side[] {
+function stat_both(run: Run, parent: Option[Parent], names: string[], present: bool[]): Side[] {
   let sides: Side[] = [];
   for f in 0..2 {
     let s = Side { name: names[f], kind: K_NONEXISTENT, st: zero_stat(), err: 0, err_text: "", shared: false };
@@ -1134,11 +1134,11 @@ function directory_match(cfg: Cfg, dir: string, base: string): string {
   return found;
 }
 
-function regular_or_link(s: Side): boolean {
+function regular_or_link(s: Side): bool {
   return filetype.is_reg(s.st.mode) || filetype.is_link(s.st.mode);
 }
 
-function pretend_binary(cfg: Cfg): boolean {
+function pretend_binary(cfg: Cfg): bool {
   return cfg.brief && !cfg.blank && !cfg.ignore_case && cfg.white == WS_NONE && !cfg.strip_cr && cfg.ignore_res.len() == 0;
 }
 
@@ -1204,7 +1204,7 @@ function kinds_differ(run: Run, sides: Side[]): i32 {
   return EXIT_DIFFER;
 }
 
-function is_link(s: Side): boolean {
+function is_link(s: Side): bool {
   return filetype.is_link(s.st.mode);
 }
 
@@ -1236,7 +1236,7 @@ function compare_links(run: Run, sides: Side[]): i32 {
   return EXIT_DIFFER;
 }
 
-function compare_contents(run: Run, nested: boolean, sides: Side[]): i32 {
+function compare_contents(run: Run, nested: bool, sides: Side[]): i32 {
   let t0 = read_side(sides[0]);
   let t1 = if (sides[1].shared) { t0 } else { read_side(sides[1]) };
   // GNU diff closes standard input after the comparison that reads it. A
@@ -1265,7 +1265,7 @@ function compare_contents(run: Run, nested: boolean, sides: Side[]): i32 {
 
 // A file's contents, as read: the bytes, the block size of the file and an
 // error message when the open or the read failed.
-struct Contents { bytes: u8[], blksize: i64, err: string, read_failed: boolean }
+struct Contents { bytes: u8[], blksize: i64, err: string, read_failed: bool }
 
 const READ_CHUNK: i32 = 65536;
 
@@ -1329,7 +1329,7 @@ function read_side(s: Side): Contents {
 
 // The first buffer that GNU diff reads holds a multiple of the block size and
 // of the word size. A file is binary when that buffer holds a NUL.
-function looks_binary(c: Contents): boolean {
+function looks_binary(c: Contents): bool {
   if (c.blksize < 0i64) {
     return false;
   }
@@ -1475,7 +1475,7 @@ function compare_names(cfg: Cfg, a: string, b: string): i32 {
   return if (a < b) { -1 } else if (a > b) { 1 } else { 0 };
 }
 
-function excluded(cfg: Cfg, name: string): boolean {
+function excluded(cfg: Cfg, name: string): bool {
   for rule in cfg.excludes {
     if let Some(chars) = rule.chars {
       if (__ascii_run(name, 0) < name.len() || __ascii_run(rule.pattern, 0) < rule.pattern.len()) {
@@ -1492,7 +1492,7 @@ function excluded(cfg: Cfg, name: string): boolean {
   return false;
 }
 
-function in_chain(chain: FileStat[], st: FileStat): boolean {
+function in_chain(chain: FileStat[], st: FileStat): bool {
   for s in chain {
     if (same_file(s, st)) {
       return true;
@@ -1555,7 +1555,7 @@ function c_escape(s: string): string {
 // One file prepared for the comparison. `buf` ends in a newline: when the file
 // does not, one is added and `missing` is set. `starts` holds the offset of
 // each line and, last, the length of `buf`.
-struct Text { buf: u8[], missing: boolean, starts: i32[] }
+struct Text { buf: u8[], missing: bool, starts: i32[] }
 
 function prepare(cfg: Cfg, bytes: u8[]): Text {
   let buf = if (cfg.strip_cr) { strip_cr(bytes) } else { bytes };
@@ -1669,7 +1669,7 @@ struct Classes { eq0: i32[], eq1: i32[], count: i32 }
 
 // The canonical byte at `i` of a line that ends at `hi`, under -b or -w, and
 // the index after it. The byte is -1 at the end of the line.
-function canon_next(buf: u8[], i: i32, hi: i32, white: i32, fold: boolean): (i32, i32) {
+function canon_next(buf: u8[], i: i32, hi: i32, white: i32, fold: bool): (i32, i32) {
   let j = i;
   if (white == WS_ALL) {
     while (j < hi && is_space(buf[j] as i32)) {
@@ -1720,7 +1720,7 @@ function trim_end(buf: u8[], lo: i32, hi: i32, white: i32): i32 {
 // end of the line.
 struct TabState { c: i32, i: i32, col: i64, spaces: i64 }
 
-function tab_next(buf: u8[], st: TabState, hi: i32, ts: i64, fold: boolean): TabState {
+function tab_next(buf: u8[], st: TabState, hi: i32, ts: i64, fold: bool): TabState {
   if (st.spaces > 0i64) {
     return TabState { ...st, c: 32, spaces: st.spaces - 1i64 };
   }
@@ -1774,7 +1774,7 @@ function hash_canon(cfg: Cfg, buf: u8[], lo: i32, hi0: i32): u64 {
   return h;
 }
 
-function lines_equal(cfg: Cfg, a: u8[], alo: i32, ahi0: i32, b: u8[], blo: i32, bhi0: i32): boolean {
+function lines_equal(cfg: Cfg, a: u8[], alo: i32, ahi0: i32, b: u8[], blo: i32, bhi0: i32): bool {
   let ahi = trim_end(a, alo, ahi0, cfg.white);
   let bhi = trim_end(b, blo, bhi0, cfg.white);
   if (cfg.white == WS_TAB) {
@@ -1940,7 +1940,7 @@ function classes(cfg: Cfg, texts: Text[], first: i32, lens: i32[]): Classes {
 struct Sources { buf0: u8[], buf1: u8[], starts0: i32[], starts1: i32[], part0: i32, part1: i32 }
 
 // Whether line i of file f equals the first line of a class, given its key.
-function same_line(cfg: Cfg, tx: Sources, key: i64, f: i32, i: i32): boolean {
+function same_line(cfg: Cfg, tx: Sources, key: i64, f: i32, i: i32): bool {
   let rl = (key & 2147483647i64) as i32;
   if ((key >> 31i64 & 1i64) == 0i64) {
     return same_lines(cfg, tx.buf0, tx.starts0, tx.part0, rl, if (f == 0) { tx.buf0 } else { tx.buf1 }, if (f == 0) { tx.starts0 } else { tx.starts1 }, if (f == 0) { tx.part0 } else { tx.part1 }, i);
@@ -1950,7 +1950,7 @@ function same_line(cfg: Cfg, tx: Sources, key: i64, f: i32, i: i32): boolean {
 
 // Whether line a of one file equals line b of another. `apart` and `bpart`
 // are the partial lines of the two files, as partial_line gives them.
-function same_lines(cfg: Cfg, abuf: u8[], astarts: i32[], apart: i32, a: i32, bbuf: u8[], bstarts: i32[], bpart: i32, b: i32): boolean {
+function same_lines(cfg: Cfg, abuf: u8[], astarts: i32[], apart: i32, a: i32, bbuf: u8[], bstarts: i32[], bpart: i32, b: i32): bool {
   if (a == apart != (b == bpart)) {
     return false;
   }
@@ -2246,7 +2246,7 @@ function build_script(flags: u8[], len0: i32, len1: i32): Script {
   return Script { line0: l0, line1: l1, del: dl, ins: il };
 }
 
-function compare_with_discards(own flags: u8[], cls: Classes, len0: i32, heuristic: boolean): u8[] {
+function compare_with_discards(own flags: u8[], cls: Classes, len0: i32, heuristic: bool): u8[] {
   let counts0 = __alloc_i32(cls.count);
   let counts1 = __alloc_i32(cls.count);
   for c in cls.eq0 {
@@ -2299,21 +2299,21 @@ function diff_texts(cfg: Cfg, a: Text, b: Text): (Script, i32) {
 // part, the names for the header and the status of each file. `searched`
 // is the line where the last search for a function line of -F started, and
 // `found` the line that it found, or -1.
-struct Pair { a: Text, b: Text, first: i32, names: string[], stats: FileStat[], nested: boolean, searched: Cell[i32], found: Cell[i32] }
+struct Pair { a: Text, b: Text, first: i32, names: string[], stats: FileStat[], nested: bool, searched: Cell[i32], found: Cell[i32] }
 
 // A hunk: the kinds of change in it (1 deletes, 2 inserts, 3 both, 0 when
 // each line is one that -B or -I ignores) and its bounds in each file,
 // counted from the start of the middle part.
 struct Hunk { kind: i32, first0: i32, last0: i32, first1: i32, last1: i32 }
 
-function ignoring(cfg: Cfg): boolean {
+function ignoring(cfg: Cfg): bool {
   return cfg.blank || cfg.ignore_res.len() > 0;
 }
 
 // A line that -B or -I ignores: an empty line, a line of white space when
 // the comparison ignores trailing white space, or a line that an -I
 // expression matches.
-function trivial_line(cfg: Cfg, t: Text, i: i32): boolean {
+function trivial_line(cfg: Cfg, t: Text, i: i32): bool {
   let lo = t.starts[i];
   let hi = t.starts[i + 1] - 1;
   if (cfg.blank) {
@@ -2335,7 +2335,7 @@ function trivial_line(cfg: Cfg, t: Text, i: i32): boolean {
   return false;
 }
 
-function all_trivial(cfg: Cfg, t: Text, from: i32, n: i32): boolean {
+function all_trivial(cfg: Cfg, t: Text, from: i32, n: i32): bool {
   for i in from..from + n {
     if (!trivial_line(cfg, t, i)) {
       return false;
@@ -2363,7 +2363,7 @@ function analyze(cfg: Cfg, p: Pair, s: Script, lo: i32, hi: i32): Hunk {
   return Hunk { kind: kind, first0: s.line0[lo], last0: s.line0[hi] + s.del[hi] - 1, first1: s.line1[lo], last1: s.line1[hi] + s.ins[hi] - 1 };
 }
 
-function any_change(cfg: Cfg, p: Pair, s: Script): boolean {
+function any_change(cfg: Cfg, p: Pair, s: Script): bool {
   if (!ignoring(cfg)) {
     return s.line0.len() > 0;
   }
@@ -2377,14 +2377,14 @@ function any_change(cfg: Cfg, p: Pair, s: Script): boolean {
 
 // Whether a comparison that finds no change writes nothing. The side by side
 // format and most group formats write the common lines.
-function silent_when_same(cfg: Cfg): boolean {
+function silent_when_same(cfg: Cfg): bool {
   if (cfg.style == STYLE_IFDEF) {
     return cfg.groups[G_UNCHANGED] == "" || cfg.groups[G_UNCHANGED] == "%=" && cfg.lines[G_UNCHANGED] == "";
   }
   return cfg.style != STYLE_SDIFF || cfg.suppress_common;
 }
 
-function has_newline(t: Text, i: i32): boolean {
+function has_newline(t: Text, i: i32): bool {
   return !t.missing || i != line_count(t) - 1;
 }
 
@@ -2397,7 +2397,7 @@ function line_end(t: Text, i: i32): i32 {
   return t.starts[i + 1] - 1;
 }
 
-function isprint(c: i32): boolean {
+function isprint(c: i32): bool {
   return c >= 32 && c < 127;
 }
 
@@ -2746,7 +2746,7 @@ function print_rcs(run: Run, p: Pair, s: Script): void {
 // find_hunk: the last change of the hunk that starts at change k. Changes
 // closer than 2 * context + 1 lines join, and closer than context lines when
 // the second one is ignorable.
-function hunk_end(run: Run, s: Script, ignore: boolean[], k: i32): i32 {
+function hunk_end(run: Run, s: Script, ignore: bool[], k: i32): i32 {
   let ctx = run.cfg.context;
   let e = k;
   while (e + 1 < s.line0.len()) {
@@ -2819,7 +2819,7 @@ function put_function(run: Run, p: Pair, at: i32): void {
 
 function print_context(run: Run, p: Pair, s: Script): void {
   let n = s.line0.len();
-  let ignore: boolean[] = [];
+  let ignore: bool[] = [];
   for k in 0..n {
     ignore = ignore.append(ignoring(run.cfg) && analyze(run.cfg, p, s, k, k).kind == 0);
   }
@@ -2924,7 +2924,7 @@ function fmt_at(f: string, i: i32): i32 {
   return 0;
 }
 
-function is_digit(c: i32): boolean {
+function is_digit(c: i32): bool {
   return c >= 48 && c <= 57;
 }
 
@@ -3035,7 +3035,7 @@ function printf_number(spec: string, conv: i32, v: i64): string {
 
 // do_printf_spec: a printf spec of a group format (`line` < 0) or a line
 // format, at index `at` of the '%'. It gives the index after it, or -1.
-function printf_spec(run: Run, f: string, at: i32, out: boolean, g: Groups, line: i32): i32 {
+function printf_spec(run: Run, f: string, at: i32, out: bool, g: Groups, line: i32): i32 {
   let i = at + 1;
   let c = fmt_at(f, i);
   i += 1;
@@ -3137,7 +3137,7 @@ function format_lines(run: Run, f: string, t: Text, from: i32, to: i32): void {
 
 // format_group: the format `f` from index `at` up to the byte `endc` or its
 // end, written when `out` is set. It gives the index where it stopped.
-function format_group(run: Run, p: Pair, f: string, at: i32, endc: i32, out: boolean, g: Groups): i32 {
+function format_group(run: Run, p: Pair, f: string, at: i32, endc: i32, out: bool, g: Groups): i32 {
   let i = at;
   while (i < f.len() && f[i] as i32 != endc) {
     let c = f[i] as i32;
@@ -3187,7 +3187,7 @@ function format_group(run: Run, p: Pair, f: string, at: i32, endc: i32, out: boo
 // %(A=B?T:E): T when A equals B, else E. A and B are numbers or letters. It
 // gives the index after the closing parenthesis, or -1 when the condition is
 // not valid.
-function format_condition(run: Run, p: Pair, f: string, at: i32, out: boolean, g: Groups): i32 {
+function format_condition(run: Run, p: Pair, f: string, at: i32, out: bool, g: Groups): i32 {
   let i = at;
   let values: i64[] = [0i64, 0i64];
   for k in 0..2 {
@@ -3525,7 +3525,7 @@ function report_differ(run: Run, sides: Side[], what: string): void {
   message(run, what + label_or(run, 0, sides[0].name) + " and " + label_or(run, 1, sides[1].name) + " differ\n");
 }
 
-function contents_differ(sides: Side[], c0: Contents, c1: Contents): boolean {
+function contents_differ(sides: Side[], c0: Contents, c1: Contents): bool {
   let a = sides[0];
   let b = sides[1];
   let sized = (a.kind == K_NONEXISTENT || is_reg(a)) && (b.kind == K_NONEXISTENT || is_reg(b));
@@ -3536,7 +3536,7 @@ function contents_differ(sides: Side[], c0: Contents, c1: Contents): boolean {
   return n != c1.bytes.len() || __mismatch_bytes(c0.bytes, 0, c1.bytes, 0, n) < n;
 }
 
-function diff_2_files(run: Run, nested: boolean, sides: Side[], c0: Contents, c1: Contents): i32 {
+function diff_2_files(run: Run, nested: bool, sides: Side[], c0: Contents, c1: Contents): i32 {
   let cfg = run.cfg;
   let binary = pretend_binary(cfg) || !cfg.text && (looks_binary(c0) || looks_binary(c1));
   if (binary) {
@@ -3553,7 +3553,7 @@ function diff_2_files(run: Run, nested: boolean, sides: Side[], c0: Contents, c1
   }
   let a = prepare(cfg, c0.bytes);
   let b = prepare(cfg, c1.bytes);
-  let missing: boolean[] = [ed && a.missing, ed && b.missing];
+  let missing: bool[] = [ed && a.missing, ed && b.missing];
   if (ed) {
     a = Text { ...a, missing: false };
     b = Text { ...b, missing: false };
@@ -3601,7 +3601,7 @@ function print_script(run: Run, p: Pair, s: Script): void {
 }
 
 // should_colorize: --color=auto colors a terminal that is not dumb.
-function colors_on(cfg: Cfg): boolean {
+function colors_on(cfg: Cfg): bool {
   if (cfg.color == COLOR_ALWAYS) {
     return true;
   }
@@ -3678,7 +3678,7 @@ function palette_failed(): string[] {
 // get_funky_string: a value of the palette from index `at` to a colon or the
 // end, or an equals sign when `equals_end` is set, with its backslash and
 // caret escapes. It gives the bytes and the index where it stops, or -1.
-function funky_string(spec: string, at: i32, equals_end: boolean): (string, i32) {
+function funky_string(spec: string, at: i32, equals_end: bool): (string, i32) {
   let h = buf_new(16);
   let i = at;
   let ok = true;
@@ -3800,7 +3800,7 @@ pub function capture_diff(argv: string[]): (i32, u8[]) {
   return r;
 }
 
-function run_with(argv: string[], capture: boolean): (i32, u8[]) {
+function run_with(argv: string[], capture: bool): (i32, u8[]) {
   let parsed = parse(argv);
   let cfg = parsed.0;
   let ops = parsed.1;

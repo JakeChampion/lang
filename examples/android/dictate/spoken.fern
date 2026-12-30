@@ -3,7 +3,7 @@
 import "std/string";
 
 // True for a mark that ends a word: , . ! ? ; :
-function ends(b: u8): boolean {
+function ends(b: u8): bool {
   return b == 44u8 || b == 46u8 || b == 33u8 || b == 63u8 || b == 59u8 || b == 58u8;
 }
 
@@ -43,7 +43,7 @@ function mark(first: string, second: string): (string, i32) {
 }
 
 // `text` with no spaces at its end. With `all`, also with no marks there.
-function open(text: string, all: boolean): string {
+function open(text: string, all: bool): string {
   let end = text.len();
   while (end > 0 && (text[end - 1] == 32u8 || all && ends(text[end - 1]))) {
     end -= 1;
@@ -53,7 +53,7 @@ function open(text: string, all: boolean): string {
 
 // True for text that starts with a mark or a new line: it goes after a
 // word with no space.
-pub function joins(text: string): boolean {
+pub function joins(text: string): bool {
   return text.len() > 0 && (ends(text[0]) || text[0] == 10u8);
 }
 
@@ -105,7 +105,7 @@ pub function last_word(tail: string): i32 {
   return tail.len() - from;
 }
 
-function closes(b: u8): boolean {
+function closes(b: u8): bool {
   return b == 46u8 || b == 33u8 || b == 63u8;
 }
 
@@ -154,7 +154,7 @@ pub function joined(tail: string, text: string): (i32, string) {
 
 // True when the mark at the start of `words` takes the place of the mark
 // at the end of `tail`. A new line does not.
-pub function replaces(tail: string, words: string): boolean {
+pub function replaces(tail: string, words: string): bool {
   return tail.len() > 0 && words.len() > 0 && ends(tail[tail.len() - 1]) && ends(words[0]);
 }
 

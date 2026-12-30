@@ -100,7 +100,7 @@ struct Card { id: string, title: string }
 enum Kind { Folder, Named(string) }
 struct State { queue: Card[], fetching: Option[Card], failed: i32, note: string, kind: Option[Kind], path: string }
 @noinline function joined(a: string, b: string): string { return a + "/" + b; }
-@noinline function received(s: State, pause: boolean): State {
+@noinline function received(s: State, pause: bool): State {
   let Some(card) = s.fetching else { return s; };
   let next = State { ...s, fetching: None };
   if (pause) { return State { ...next, queue: [card].concat(next.queue), note: "p" }; }
@@ -121,8 +121,8 @@ struct State { queue: Card[], fetching: Option[Card], failed: i32, note: string,
   }
   return 0;
 }
-function some_card(o: Option[Card]): boolean { match (o) { Some(_) => { return true; }, None => { return false; } } }
-function some_kind(o: Option[Kind]): boolean { match (o) { Some(_) => { return true; }, None => { return false; } } }
+function some_card(o: Option[Card]): bool { match (o) { Some(_) => { return true; }, None => { return false; } } }
+function some_kind(o: Option[Kind]): bool { match (o) { Some(_) => { return true; }, None => { return false; } } }
 function card(i: i32): Card { return Card { id: "c" + i.to_string(), title: "t" + i.to_string() }; }
 function main(): i32 {
   let s = State { queue: [], fetching: None, failed: 0, note: "", kind: None, path: "/r" + "" };

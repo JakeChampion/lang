@@ -198,7 +198,7 @@ function test_decode_checked_valid(): test.TestOutcome {
   }
 }
 
-function b64_is_err(s: string): boolean {
+function b64_is_err(s: string): bool {
   match (base64.decode(s)) {
     Ok(v) => {
       return false;
@@ -243,7 +243,7 @@ function b64url_opt(o: Result[u8[], codec.DecodeError], fb: string): string {
   }
 }
 
-function b64url_is_err(s: string): boolean {
+function b64url_is_err(s: string): bool {
   match (base64.decode_url(s)) {
     Ok(v) => {
       return false;

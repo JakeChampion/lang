@@ -120,7 +120,7 @@ impl mem.Drop for Block {
 pub opaque struct Pages { block: Block, lock_errno: i32 }
 
 // True when the target maps secret pages. `new` returns `Unsupported` when it is false.
-pub function supported(): boolean {
+pub function supported(): bool {
   return target_os() == "linux" || target_os() == "android" || target_os() == "darwin";
 }
 
@@ -155,7 +155,7 @@ pub function (p: Pages) len(): i32 {
 }
 
 // True when the kernel locked the pages in memory.
-pub function (p: Pages) locked(): boolean {
+pub function (p: Pages) locked(): bool {
   return p.lock_errno == 0;
 }
 
@@ -164,7 +164,7 @@ pub function (p: Pages) lock_errno(): i32 {
   return p.lock_errno;
 }
 
-function __in_range(p: Pages, off: i32, n: i32): boolean {
+function __in_range(p: Pages, off: i32, n: i32): bool {
   return off >= 0 && n >= 0 && off as i64 + n as i64 <= p.block.size;
 }
 

@@ -43,13 +43,13 @@ function (p: Pair) swapped(): (Pair, i32) { return (Pair { hi: p.lo, lo: p.hi },
 function main(): i32 { let p: Pair = Pair { hi: 7, lo: 3 }; let (q, old) = p.swapped(); return q.hi + q.lo + old; }`, 17},
 
 	{"map-remove", `import "core/map";
-function main(): i32 { let m: Map[i32,i32] = map_new(8); m = m.insert(1,10); m = m.insert(2,20); let ex: boolean = m.contains(1); let m2 = m.remove(1); if (!ex) { return 70; } return m2.get_or(2,-1); }`, 20},
+function main(): i32 { let m: Map[i32,i32] = map_new(8); m = m.insert(1,10); m = m.insert(2,20); let ex: bool = m.contains(1); let m2 = m.remove(1); if (!ex) { return 70; } return m2.get_or(2,-1); }`, 20},
 	{"map-remove-reads-default", `import "core/map";
-function main(): i32 { let m: Map[i32,i32] = map_new(8); m = m.insert(1,10); m = m.insert(2,20); let ex: boolean = m.contains(2); let m2 = m.remove(2); if (!ex) { return 70; } return m2.get_or(1,-1) + (m2.get_or(2,-1) + 1); }`, 10},
+function main(): i32 { let m: Map[i32,i32] = map_new(8); m = m.insert(1,10); m = m.insert(2,20); let ex: bool = m.contains(2); let m2 = m.remove(2); if (!ex) { return 70; } return m2.get_or(1,-1) + (m2.get_or(2,-1) + 1); }`, 10},
 	{"map-remove-absent", `import "core/map";
-function main(): i32 { let m: Map[i32,i32] = map_new(8); m = m.insert(1,10); let ex: boolean = m.contains(9); let m2 = m.remove(9); if (ex) { return 1; } return m2.get_or(1,-1); }`, 10},
+function main(): i32 { let m: Map[i32,i32] = map_new(8); m = m.insert(1,10); let ex: bool = m.contains(9); let m2 = m.remove(9); if (ex) { return 1; } return m2.get_or(1,-1); }`, 10},
 	{"smap-remove", `import "core/map";
-function main(): i32 { let m: Map[string,i32] = map_new(8); m = m.insert("a",10); m = m.insert("b",20); let ex: boolean = m.contains("a"); let m2 = m.remove("a"); if (!ex) { return 70; } return m2.get_or("b",-1) + (m2.get_or("a",-1) + 1); }`, 20},
+function main(): i32 { let m: Map[string,i32] = map_new(8); m = m.insert("a",10); m = m.insert("b",20); let ex: bool = m.contains("a"); let m2 = m.remove("a"); if (!ex) { return 70; } return m2.get_or("b",-1) + (m2.get_or("a",-1) + 1); }`, 20},
 }
 
 func TestSelfHostProgsX86_64(t *testing.T) {

@@ -36,7 +36,7 @@ function main(): i32 {
     s = s + m.get_or(50, 0) + m.get_or(123456, -9);
     match (m.get(51)) { Some(v) => { s = s + v; }, None => { s = s - 1; } }
     match (m.get(99999)) { Some(v) => { s = s + v; }, None => { s = s - 1; } }
-    let r_had: boolean = m.contains(50);
+    let r_had: bool = m.contains(50);
     let r: Map[i32, i32] = m.remove(50);
     let m2: Map[i32, i32] = r;
     if (r_had) { s = s + 11; }
@@ -103,7 +103,7 @@ function main(): i32 {
     big = big.insert(1 as u32, 2 as u32);
     let sum: u64 = 0 as u64;
     for (k, v) in big { sum = sum + (k as u64) + (v as u64); }
-    let flags: Map[boolean, boolean] = Map {};
+    let flags: Map[bool, bool] = Map {};
     flags = flags.insert(true, false);
     flags = flags.insert(false, true);
     flags = flags.insert(true, true);
@@ -136,7 +136,7 @@ function main(): i32 {
     s = s + m.get_or(key(5), 0) + m.get_or("nope", -9) + alias.get_or(key(6), 0) + m.get_or(key(6), 0);
     if (m.contains("lit")) { s = s + 1; }
     match (m.get(key(7))) { Some(v) => { s = s + v; }, None => { s = s - 1; } }
-    let r_had: boolean = m.contains(key(8));
+    let r_had: bool = m.contains(key(8));
     let r: Map[string, i32] = m.remove(key(8));
     let m2: Map[string, i32] = r;
     if (r_had && !m2.contains(key(8)) && m.contains(key(8))) { s = s + 13; }
@@ -170,7 +170,7 @@ function main(): i32 {
     a = a.insert(pt(7), 700);
     let alias: Map[Pt, i32] = a;
     a = a.insert(pt(8), 800);
-    let had: boolean = a.contains(pt(9));
+    let had: bool = a.contains(pt(9));
     let a2 = a.remove(pt(9));
     let s: i32 = a2.get_or(pt(7), 0) + a2.get_or(pt(8), 0) + alias.get_or(pt(8), 0) + a2.get_or(pt(9), -1) + a2.len() + alias.len();
     if (a2.contains(pt(10)) && !a2.contains(pt(9)) && had) { s = s + 1; }
@@ -183,7 +183,7 @@ function main(): i32 {
     i = 0;
     while (i < 20) { c = c.insert(("r" + i.to_string(), i % 3), Rec { name: "n" + i.to_string(), n: i }); i = i + 1; }
     c = c.insert(("r4", 1), Rec { name: "four" + "!", n: 4 });
-    let gone: boolean = c.contains(("r5", 2));
+    let gone: bool = c.contains(("r5", 2));
     let c2 = c.remove(("r5", 2));
     let cs: string = c2.get_or(("r4", 1), Rec { name: "", n: 0 }).name + " " + c2.len().to_string();
     let d: Map[i32[], i32] = Map { [1, 2]: 3 };
@@ -200,7 +200,7 @@ function main(): i32 {
     w = w.insert(pt(3), 1i64);
     let walias: Map[Pt, i64] = w;
     w = w.insert(pt(4), 2i64);
-    let wgone: boolean = w.contains(pt(5));
+    let wgone: bool = w.contains(pt(5));
     let w2 = w.remove(pt(5));
     let wsum: i64 = w2.get_or(pt(3), 0i64) + w2.get_or(pt(4), 0i64) + walias.get_or(pt(4), 0i64) + w2.get_or(pt(5), 7i64);
     match (w2.get(pt(6))) { Some(v) => { wsum = wsum + v; }, None => {} }
@@ -229,7 +229,7 @@ function main(): i32 {
     p = p.insert(Pair[string] { a: "a3", b: "b3" }, 300);
     let palias: Map[Pair[string], i32] = p;
     p = p.insert(Pair[string] { a: "a4", b: "b4" }, 400);
-    let phad: boolean = p.contains(Pair[string] { a: "a5", b: "b5" });
+    let phad: bool = p.contains(Pair[string] { a: "a5", b: "b5" });
     let p2 = p.remove(Pair[string] { a: "a5", b: "b5" });
     let s: i32 = p2.get_or(Pair[string] { a: "a3", b: "b3" }, 0) + p2.get_or(Pair[string] { a: "a4", b: "b4" }, 0) + palias.get_or(Pair[string] { a: "a4", b: "b4" }, 0) + p2.len() + palias.len();
     if (phad && !p2.contains(Pair[string] { a: "a5", b: "b5" })) { s = s + 1; }
@@ -241,7 +241,7 @@ function main(): i32 {
     q = q.insert(Slot.Two(2, 6), "two");
     let qs: string = q.get_or(Slot.Two(2, 6), "-") + q.get_or(Slot.Empty, "-") + q.get_or(Slot.One(6), "-");
     match (q.get(Slot.One(5))) { Some(v) => { qs = qs + v; }, None => { qs = qs + "?"; } }
-    let qhad: boolean = q.contains(Slot.Empty);
+    let qhad: bool = q.contains(Slot.Empty);
     let q2 = q.remove(Slot.Empty);
     if (qhad && !q2.contains(Slot.Empty) && q.contains(Slot.Empty)) { qs = qs + "!"; }
     let ks: i32 = 0;
@@ -276,7 +276,7 @@ function main(): i32 {
   let s: i32 = outer.get_or("k3", e).len() * 1000 + got.len();
   outer = outer.insert("k3", got);
   s = s + outer.get_or("k3", e).get_or(99, 0) * 100 + alias.get_or("k3", e).get_or(99, -1);
-  let had: boolean = outer.contains("k4");
+  let had: bool = outer.contains("k4");
   let o2 = outer.remove("k4");
   if (had && !o2.contains("k4") && outer.contains("k4")) { s = s + 1; }
   let t: i32 = 0;
@@ -315,7 +315,7 @@ function main(): i32 {
     let alias: Map[i32, str] = m;
     alias = alias.insert(0, "over");
     alias = alias.insert(1, slice_unchecked(t, 6, 10));
-    let r_had: boolean = m.contains(2);
+    let r_had: bool = m.contains(2);
     let r: Map[i32, str] = m.remove(2);
     let m2: Map[i32, str] = r;
     m = m.insert(3, slice_unchecked(s, 7, 9));
@@ -369,7 +369,7 @@ function main(): i32 {
     let alias: Map[i32, usize] = m;
     alias = alias.insert(8, 5 as usize);
     let r: Map[i32, usize] = m.remove(9);
-    let hit: boolean = m.get_or(7, 0 as usize) == big + (1000 as usize) && alias.get_or(8, 0 as usize) == (5 as usize)
+    let hit: bool = m.get_or(7, 0 as usize) == big + (1000 as usize) && alias.get_or(8, 0 as usize) == (5 as usize)
         && m.get_or(8, 0 as usize) == big + (8 as usize) && m.get_or(999, 3 as usize) == (3 as usize) && !r.contains(9) && m.contains(9);
     let got: i32 = 0;
     match (m.get(299)) { Some(v) => { if (v == big + (299 as usize)) { got = 1; } }, None => {} }
@@ -395,7 +395,7 @@ function main(): i32 {
     let i: i32 = 0;
     while (i < 300) { m = m.insert(big + (i as usize), i * 2); i = i + 1; }
     m = m.insert(big + (7 as usize), 1000);
-    let r_had: boolean = m.contains(big + (9 as usize));
+    let r_had: bool = m.contains(big + (9 as usize));
     let r: Map[usize, i32] = m.remove(big + (9 as usize));
     let s: i32 = m.get_or(big + (7 as usize), 0) + m.get_or(5 as usize, -1) + r.len();
     match (m.get(big + (299 as usize))) { Some(v) => { s = s + v; }, None => { s = s - 1; } }
@@ -442,7 +442,7 @@ function main(): i32 {
     let out: string = m.get_or("k7", "none") + " " + alias.get_or("k8", "none") + " " + m.get_or("k8", "none");
     out = out + " " + m.get_or("zz", "miss" + "ed");
     match (m.get("k9")) { Some(v) => { out = out + " " + v; }, None => { out = out + " none"; } }
-    let r_had: boolean = m.contains("k10");
+    let r_had: bool = m.contains("k10");
     let r: Map[string, string] = m.remove("k10");
     let m2: Map[string, string] = r;
     out = out + " " + r_had.to_string() + " " + m.contains("k10").to_string() + " " + m2.contains("k10").to_string();
@@ -488,7 +488,7 @@ function main(): i32 {
     let out: string = m.get_or("k7", []).len().to_string() + " " + alias.get_or("k8", []).len().to_string() + " " + m.get_or("k8", []).len().to_string();
     out = out + " " + m.get_or("zz", [9, 9, 9, 9]).len().to_string();
     match (m.get("k9")) { Some(v) => { out = out + " " + v[2].to_string(); }, None => { out = out + " none"; } }
-    let r_had: boolean = m.contains("k10");
+    let r_had: bool = m.contains("k10");
     let r: Map[string, i32[]] = m.remove("k10");
     let m2: Map[string, i32[]] = r;
     out = out + " " + r_had.to_string() + " " + m.contains("k10").to_string() + " " + m2.contains("k10").to_string();
@@ -531,7 +531,7 @@ function main(): i32 {
     while (i < 30) { m = m.insert("k" + (i % 7).to_string(), (i, "v" + i.to_string())); i = i + 1; }
     let alias: Map[string, (i32, string)] = m;
     alias = alias.insert("k1", (100, "over" + "ride"));
-    let r_had: boolean = m.contains("k2");
+    let r_had: bool = m.contains("k2");
     let r: Map[string, (i32, string)] = m.remove("k2");
     let m2: Map[string, (i32, string)] = r;
     let total: i32 = 0;
@@ -621,7 +621,7 @@ function main(): i32 {
     for (k, v) in r { t = t + v.tag(); }
     for v in m.values() { t = t + v.tag(); }
     let ds: dyn Tagged[i32, u32][] = [Q { t: "x" + "y" }];
-    let flags: boolean[] = [true, false];
+    let flags: bool[] = [true, false];
     t = t + ds[0].tag() + flags.len();
     print(t.to_string());
     return 0;
@@ -636,7 +636,7 @@ function main(): i32 {
     while (i < 40) { m = m.insert("k" + (i % 9).to_string(), ["a" + i.to_string(), "b", "c" + (i * 2).to_string()]); i = i + 1; }
     let alias: Map[string, string[]] = m;
     alias = alias.insert("k1", ["over" + "ride"]);
-    let r_had: boolean = m.contains("k2");
+    let r_had: bool = m.contains("k2");
     let r: Map[string, string[]] = m.remove("k2");
     let m2: Map[string, string[]] = r;
     let total: i32 = 0;

@@ -82,7 +82,7 @@ impl error.Error for StreamError {}
 impl cmp.Display for StreamError {}
 
 @secret
-opaque struct State { key: chacha20poly1305.Key, prefix: u8[], aad: u8[], counter: u64, done: boolean }
+opaque struct State { key: chacha20poly1305.Key, prefix: u8[], aad: u8[], counter: u64, done: bool }
 
 pub opaque struct StreamWriter { state: State }
 
@@ -116,7 +116,7 @@ pub function reader(key: [u8], prefix: [u8]): Result[StreamReader, StreamError] 
   return Ok(StreamReader { state: start(key, prefix, [])? });
 }
 
-function nonce(s: State, last: boolean): u8[] {
+function nonce(s: State, last: bool): u8[] {
   let n = __bytes_into(__alloc_u8(24), 0, s.prefix, 0, 16);
   for i in 0..7 {
     n = n.with(22 - i, (s.counter >> (8 * i) as u64) as u8);
@@ -124,11 +124,11 @@ function nonce(s: State, last: boolean): u8[] {
   return n.with(23, if (last) { 1u8 } else { 0u8 });
 }
 
-function valid_size(n: i32, last: boolean): boolean {
+function valid_size(n: i32, last: bool): bool {
   return n <= CHUNK_BYTES && (last || n == CHUNK_BYTES);
 }
 
-pub function (own w: StreamWriter) write_chunk(plain: [u8], last: boolean): Result[(u8[], StreamWriter), StreamError] {
+pub function (own w: StreamWriter) write_chunk(plain: [u8], last: bool): Result[(u8[], StreamWriter), StreamError] {
   let s = w.state;
   if (s.done || !valid_size(plain.len(), last)) {
     return Err(Format);

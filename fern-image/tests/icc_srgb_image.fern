@@ -5,7 +5,7 @@ import "../packages/codecs/icc/envelope";
 import "../packages/codecs/icc/tag_data";
 import "../packages/pixels/pixels";
 
-function never(): boolean {
+function never(): bool {
   return false;
 }
 
@@ -109,7 +109,7 @@ function emit(path: string): i32 {
   let requested = match (request) { 0 => envelope.Intent.Perceptual, 1 => envelope.Intent.Relative, 2 => envelope.Intent.Saturation, _ => envelope.Intent.Absolute };
   let format = if (channels == 3) { pixels.RGB8 } else { pixels.RGBA8 };
   let polls = cell_new(0);
-  let cancelled = (): boolean => {
+  let cancelled = (): bool => {
     polls.set(polls.get() + 1);
     return stop != 0 && polls.get() == stop;
   };

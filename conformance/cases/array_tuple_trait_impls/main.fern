@@ -2,7 +2,7 @@
 // receiver of a method. A parametric impl covers a type only when the parts
 // it binds meet its bounds, and == and < call the impl's eq and cmp.
 trait Eq {
-  function (self: Self) eq(other: Self): boolean;
+  function (self: Self) eq(other: Self): bool;
 }
 
 trait Ord {
@@ -14,7 +14,7 @@ trait Size {
 }
 
 impl Eq for i32 {
-  function (self: i32) eq(other: i32): boolean {
+  function (self: i32) eq(other: i32): bool {
     return self - other == 0;
   }
 }
@@ -32,13 +32,13 @@ impl Ord for i32 {
 }
 
 impl Eq for string {
-  function (self: string) eq(other: string): boolean {
+  function (self: string) eq(other: string): bool {
     return self == other;
   }
 }
 
 impl[T: Eq] Eq for T[] {
-  function (self: T[]) eq(other: T[]): boolean {
+  function (self: T[]) eq(other: T[]): bool {
     if (self.len() != other.len()) {
       return false;
     }
@@ -52,7 +52,7 @@ impl[T: Eq] Eq for T[] {
 }
 
 impl[A: Eq, B: Eq] Eq for (A, B) {
-  function (self: (A, B)) eq(other: (A, B)): boolean {
+  function (self: (A, B)) eq(other: (A, B)): bool {
     return self.0.eq(other.0) && self.1.eq(other.1);
   }
 }
@@ -89,7 +89,7 @@ function (t: (i32, i32)) sum(): i32 {
   return t.0 + t.1;
 }
 
-function all_equal[T: Eq](xs: T[], want: T): boolean {
+function all_equal[T: Eq](xs: T[], want: T): bool {
   for x in xs {
     if (!x.eq(want)) {
       return false;

@@ -42,7 +42,7 @@ pub function case_of(line: string): Option[Case] {
 
 // If the first function that the model called is correct for `c`. `used`
 // has the names of the functions in the sequence of the calls.
-pub function chose(c: Case, used: string[]): boolean {
+pub function chose(c: Case, used: string[]): bool {
   if (c.functions.len() == 0) {
     return used.len() == 0;
   }
@@ -57,7 +57,7 @@ function plain(text: string): string {
 
 // If the answer `answer` has each fact of `c`. None when the case has no
 // fact.
-pub function agrees(c: Case, answer: string): Option[boolean] {
+pub function agrees(c: Case, answer: string): Option[bool] {
   if (c.facts.len() == 0) {
     return None;
   }

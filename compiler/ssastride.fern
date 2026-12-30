@@ -18,12 +18,12 @@ import "./ssa";
 // pre is the position of the other predecessor of head, and slot is the
 // place of that predecessor in the phis of head. inside marks the blocks of
 // the loop by position.
-struct Loop { head: i32, latch: i32, pre: i32, slot: i32, inside: boolean[] }
+struct Loop { head: i32, latch: i32, pre: i32, slot: i32, inside: bool[] }
 
 // An expression as coef times the phi iv, plus a value that the loop does
 // not change, modulo 2 to the power 32. iv is -1 when the expression reads
 // no phi.
-struct Affine { ok: boolean, iv: i32, coef: i64 }
+struct Affine { ok: bool, iv: i32, coef: i64 }
 
 // defs, home and uses give each value its definition, the position of its
 // block and the number of its readers.
@@ -33,11 +33,11 @@ struct Facts { defs: ssa.SInst[], home: i32[], uses: i32[] }
 // value of the address, or -1 when the load with the result load makes its
 // own address. The address is base plus index shifted left by shift, and it
 // moves by step bytes in each pass.
-struct Site { ok: boolean, lp: Loop, block: i32, load: i32, addr: i32, base: i32, index: i32, shift: i32, step: i64 }
+struct Site { ok: bool, lp: Loop, block: i32, load: i32, addr: i32, base: i32, index: i32, shift: i32, step: i64 }
 
 // The sites of a function, and the values that have a site: an address, or
 // the result of a load that makes its own address.
-struct Sites { all: Site[], claimed: boolean[] }
+struct Sites { all: Site[], claimed: bool[] }
 
 // The instructions that make a value in front of the loop.
 struct Clone { insts: ssa.SInst[], next: i32, value: i32 }
@@ -65,11 +65,11 @@ pub function pointers(f: ssa.SFunc): ssa.SFunc {
   return ssa.prune_dead(g);
 }
 
-function lane_read(ins: ssa.SInst): boolean {
+function lane_read(ins: ssa.SInst): bool {
   return ssa.unchecked_lane_load(ins) || ins.kind_tag == ssa.BINARY && ins.ir_kind == ir.K_VGET && ins.args.len() == 2 && ssa.lane_shared(ins.str);
 }
 
-function reads_lanes(f: ssa.SFunc): boolean {
+function reads_lanes(f: ssa.SFunc): bool {
   for blk in f.blocks {
     if (block_reads_lanes(blk)) {
       return true;
@@ -78,7 +78,7 @@ function reads_lanes(f: ssa.SFunc): boolean {
   return false;
 }
 
-function block_reads_lanes(blk: ssa.SBlock): boolean {
+function block_reads_lanes(blk: ssa.SBlock): bool {
   for ins in blk.insts {
     if (lane_read(ins)) {
       return true;
@@ -97,7 +97,7 @@ function no_site(): Site {
 
 function find_sites(f: ssa.SFunc, c: Facts): Site[] {
   let at = ssa.block_positions(f);
-  let reads: boolean[] = [];
+  let reads: bool[] = [];
   for blk in f.blocks {
     reads = reads.append(block_reads_lanes(blk));
   }
@@ -113,7 +113,7 @@ function find_sites(f: ssa.SFunc, c: Facts): Site[] {
   return sites.all;
 }
 
-function reads_inside(lp: Loop, reads: boolean[]): boolean {
+function reads_inside(lp: Loop, reads: bool[]): bool {
   for b in 0..reads.len() {
     if (reads[b] && lp.inside[b]) {
       return true;
@@ -155,20 +155,20 @@ function loop_of(f: ssa.SFunc, at: i32[], h: i32, l: i32): Loop {
 
 // The first block of the function is in the marked blocks, so the head does
 // not dominate them.
-function has_entry(f: ssa.SFunc, at: i32[], inside: boolean[]): boolean {
+function has_entry(f: ssa.SFunc, at: i32[], inside: bool[]): bool {
   let entry = ssa.position_of(at, f.entry);
   return entry < 0 || inside[entry];
 }
 
 // The block at pre is not the latch at l, and it goes to one block.
-function enters(f: ssa.SFunc, pre: i32, l: i32): boolean {
+function enters(f: ssa.SFunc, pre: i32, l: i32): bool {
   return pre >= 0 && pre != l && f.blocks[pre].term.kind_tag == ssa.BrTerm;
 }
 
 // The block at l, and the blocks that reach it with no pass through the
 // block at h or the block at g. Those two blocks have a mark when the walk
 // met them. No marks when a predecessor has no block.
-function blocks_to(f: ssa.SFunc, at: i32[], h: i32, g: i32, l: i32): boolean[] {
+function blocks_to(f: ssa.SFunc, at: i32[], h: i32, g: i32, l: i32): bool[] {
   let marks = __alloc_bool(f.blocks.len()).with(l, true);
   let work: i32[] = if (l == h || l == g) { [] } else { [l] };
   for done in 0..f.blocks.len() {
@@ -189,7 +189,7 @@ function blocks_to(f: ssa.SFunc, at: i32[], h: i32, g: i32, l: i32): boolean[] {
   return marks;
 }
 
-function sites_in(f: ssa.SFunc, at: i32[], c: Facts, lp: Loop, reads: boolean[], found: Sites): Sites {
+function sites_in(f: ssa.SFunc, at: i32[], c: Facts, lp: Loop, reads: bool[], found: Sites): Sites {
   let sites = found;
   for b in 0..f.blocks.len() {
     if (!reads[b] || !lp.inside[b] || !runs_once(f, at, lp, b)) {
@@ -209,7 +209,7 @@ function sites_in(f: ssa.SFunc, at: i32[], c: Facts, lp: Loop, reads: boolean[],
 // The block at b runs one time in each pass that the loop completes: each
 // path from the head to the latch has it, and no path from it comes back to
 // it with no pass through the head.
-function runs_once(f: ssa.SFunc, at: i32[], lp: Loop, b: i32): boolean {
+function runs_once(f: ssa.SFunc, at: i32[], lp: Loop, b: i32): bool {
   if (b == lp.head) {
     return true;
   }
@@ -257,7 +257,7 @@ function shared_site(blk: ssa.SBlock, c: Facts, s: Site): Site {
   };
 }
 
-function full(d: ssa.SInst, kind: i32): boolean {
+function full(d: ssa.SInst, kind: i32): bool {
   return d.kind_tag == ssa.BINARY && d.ir_kind == kind && d.imm == 64 && d.args.len() == 2;
 }
 
@@ -320,12 +320,12 @@ function constant(c: Facts, v: i32): Option[i64] {
 }
 
 // A block outside the loop makes `v`.
-function outside(c: Facts, lp: Loop, v: i32): boolean {
+function outside(c: Facts, lp: Loop, v: i32): bool {
   return v >= 0 && v < c.home.len() && c.home[v] >= 0 && !lp.inside[c.home[v]];
 }
 
 // A copy or a cast that keeps the low 32 bits of its operand.
-function passes(d: ssa.SInst): boolean {
+function passes(d: ssa.SInst): bool {
   if (d.args.len() != 1) {
     return false;
   }
@@ -386,7 +386,7 @@ function affine_product(c: Facts, lp: Loop, d: ssa.SInst, depth: i32): Affine {
   };
 }
 
-function affine_sum(l: Affine, r: Affine, minus: boolean): Affine {
+function affine_sum(l: Affine, r: Affine, minus: bool): Affine {
   if (!l.ok || !r.ok || l.iv >= 0 && r.iv >= 0 && l.iv != r.iv) {
     return not_affine();
   }
@@ -563,7 +563,7 @@ function last_read(blk: ssa.SBlock, s: Site): i32 {
 }
 
 // `ins` is a load of the site.
-function reads_site(ins: ssa.SInst, s: Site): boolean {
+function reads_site(ins: ssa.SInst, s: Site): bool {
   if (s.addr < 0) {
     return ins.result == s.load;
   }

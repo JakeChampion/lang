@@ -13,7 +13,7 @@ func stringIndentLengthValidSource() string {
 @noinline function indented(text: string, prefix: string): string {
   return text.repeat(2).indent(prefix.repeat(2));
 }
-@noinline function check(text: string, prefix: string, want: string): boolean {
+@noinline function check(text: string, prefix: string, want: string): bool {
   let result = indented(text, prefix);
   let churn = "heap churn".repeat(32);
   return churn.len() == 320 && result == want;

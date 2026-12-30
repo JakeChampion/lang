@@ -407,9 +407,9 @@ function locale_glyphs(): Glyphs {
   return Glyphs { printable: libc_ctype.class_ranges("print"), widths: locale.widths() };
 }
 
-pub struct Cfg { format: i32, ignore_mode: i32, sort_key: i32, reverse: boolean, time_type: i32, deref: i32, immediate_dirs: boolean, recursive: boolean, inode: boolean, show_blocks: boolean, indicator: i32, qstyle: i32, qmark: boolean, qmark_newline: boolean, show_owner: boolean, show_group: boolean, show_author: boolean, numeric_ids: boolean, show_context: boolean, width: i64, tabsize: i64, ignores: string[], hides: string[], ignore_backups: boolean, dirs_first: boolean, dired: boolean, hyperlink: boolean, color: boolean, zero: boolean, size_locale: blocks.SizeLocale, fsize: blocks.Unit, bsize: blocks.Unit, nonrecent_fmt: timefmt.Format, recent_fmt: timefmt.Format, zone: tz.Zone, now: i64, colors: Palette, glyphs: Glyphs }
+pub struct Cfg { format: i32, ignore_mode: i32, sort_key: i32, reverse: bool, time_type: i32, deref: i32, immediate_dirs: bool, recursive: bool, inode: bool, show_blocks: bool, indicator: i32, qstyle: i32, qmark: bool, qmark_newline: bool, show_owner: bool, show_group: bool, show_author: bool, numeric_ids: bool, show_context: bool, width: i64, tabsize: i64, ignores: string[], hides: string[], ignore_backups: bool, dirs_first: bool, dired: bool, hyperlink: bool, color: bool, zero: bool, size_locale: blocks.SizeLocale, fsize: blocks.Unit, bsize: blocks.Unit, nonrecent_fmt: timefmt.Format, recent_fmt: timefmt.Format, zone: tz.Zone, now: i64, colors: Palette, glyphs: Glyphs }
 
-pub function defaults(format: i32, qstyle: i32, qmark: boolean): Cfg {
+pub function defaults(format: i32, qstyle: i32, qmark: bool): Cfg {
   return Cfg { format: format, ignore_mode: ignore_default(), sort_key: sort_name(), reverse: false, time_type: time_mtime(), deref: deref_none(), immediate_dirs: false, recursive: false, inode: false, show_blocks: false, indicator: ind_none(), qstyle: qstyle, qmark: qmark, qmark_newline: false, show_owner: true, show_group: true, show_author: false, numeric_ids: false, show_context: false, width: 80 as i64, tabsize: 8 as i64, ignores: [], hides: [], ignore_backups: false, dirs_first: false, dired: false, hyperlink: false, color: false, zero: false, size_locale: blocks.plain_size_locale(), fsize: blocks.plain_unit(1 as u64), bsize: blocks.default_unit(), nonrecent_fmt: timefmt.compile("%b %e  %Y"), recent_fmt: timefmt.compile("%b %e %H:%M"), zone: tz.utc_zone(), now: 0 as i64, colors: palette_off(), glyphs: byte_glyphs() };
 }
 
@@ -590,7 +590,7 @@ function cap_count(): i32 {
   return 20;
 }
 
-pub struct Palette { on: boolean, link_target: boolean, lc: string, rc: string, rs: string, ec: string, has_ec: boolean, code: string[], set: boolean[], suffix: string[], suffix_code: string[] }
+pub struct Palette { on: bool, link_target: bool, lc: string, rc: string, rs: string, ec: string, has_ec: bool, code: string[], set: bool[], suffix: string[], suffix_code: string[] }
 
 function empty_caps(): string[] {
   let out: string[] = [];
@@ -602,8 +602,8 @@ function empty_caps(): string[] {
   return out;
 }
 
-function unset_caps(): boolean[] {
-  let out: boolean[] = [];
+function unset_caps(): bool[] {
+  let out: bool[] = [];
   let i = 0;
   while (i < cap_count()) {
     out = out.append(false);
@@ -639,11 +639,11 @@ function cap_put(p: Palette, id: i32, value: string): Palette {
   return Palette { ...p, code: p.code.with(id, value), set: p.set.with(id, true) };
 }
 
-function cap_set(p: Palette, id: i32): boolean {
+function cap_set(p: Palette, id: i32): bool {
   return p.set[id];
 }
 
-function cap_on(p: Palette, id: i32): boolean {
+function cap_on(p: Palette, id: i32): bool {
   if (!p.set[id]) {
     return false;
   }
@@ -832,7 +832,7 @@ function wrap_seq(p: Palette, code: string): string {
   return p.lc + code + p.rc;
 }
 
-struct Ent { name: string, dir: string, st: FileStat, stated: boolean, followed: boolean, target: string, has_target: boolean, link_mode: u32, link_ok: boolean, owner: string, group: string, context: string, dkind: u32 }
+struct Ent { name: string, dir: string, st: FileStat, stated: bool, followed: bool, target: string, has_target: bool, link_mode: u32, link_ok: bool, owner: string, group: string, context: string, dkind: u32 }
 
 function blank_stat(): FileStat {
   return FileStat { is_file: false, is_dir: false, size: 0 as i64, mode: 0 as u32, nlink: 0 as u32, uid: 0 as u32, gid: 0 as u32, dev: 0 as i64, rdev: 0 as i64, ino: 0 as i64, blksize: 0 as i64, blocks: 0 as i64, atime: 0 as i64, atime_nsec: 0 as i64, mtime: 0 as i64, mtime_nsec: 0 as i64, ctime: 0 as i64, ctime_nsec: 0 as i64, btime: 0 as i64, btime_nsec: 0 as i64 };
@@ -842,15 +842,15 @@ function ent_new(name: string, dir: string): Ent {
   return Ent { name: name, dir: dir, st: blank_stat(), stated: false, followed: false, target: "", has_target: false, link_mode: 0 as u32, link_ok: false, owner: "", group: "", context: "?", dkind: 0 as u32 };
 }
 
-function needs_stat(c: Cfg): boolean {
+function needs_stat(c: Cfg): bool {
   return needs_record(c) || c.indicator != ind_none() || c.dirs_first || c.recursive;
 }
 
-function needs_record(c: Cfg): boolean {
+function needs_record(c: Cfg): bool {
   return c.format == fmt_long() || c.inode || c.show_blocks || c.show_context || c.color || c.sort_key == sort_time() || c.sort_key == sort_size();
 }
 
-function stat_needed(c: Cfg, e: Ent): boolean {
+function stat_needed(c: Cfg, e: Ent): bool {
   if (needs_record(c) || e.dkind == 0 as u32) {
     return true;
   }
@@ -861,7 +861,7 @@ function stat_needed(c: Cfg, e: Ent): boolean {
   return c.indicator == ind_classify() && filetype.is_reg(e.dkind);
 }
 
-function needs_link_mode(c: Cfg): boolean {
+function needs_link_mode(c: Cfg): bool {
   if (c.format == fmt_long() && (c.indicator == ind_file_type() || c.indicator == ind_classify())) {
     return true;
   }
@@ -874,15 +874,15 @@ function needs_link_mode(c: Cfg): boolean {
   return c.colors.link_target || cap_on(c.colors, cap_or()) || cap_on(c.colors, cap_mi());
 }
 
-function stat_entry(c: Cfg, e: Ent, cmdline: boolean): (Ent, boolean, string) {
-  let r: (Ent, boolean, string) = stat_record(c, e, cmdline);
+function stat_entry(c: Cfg, e: Ent, cmdline: bool): (Ent, bool, string) {
+  let r: (Ent, bool, string) = stat_record(c, e, cmdline);
   if (!r.1 || !c.show_context) {
     return r;
   }
   return (Ent { ...r.0, context: context_of(r.0) }, true, "");
 }
 
-function stat_record(c: Cfg, e: Ent, cmdline: boolean): (Ent, boolean, string) {
+function stat_record(c: Cfg, e: Ent, cmdline: bool): (Ent, bool, string) {
   let follow = c.deref == deref_all() || cmdline && c.deref == deref_cmd();
   let out = e;
   let path = ent_path(e);
@@ -968,7 +968,7 @@ function ent_nsec(c: Cfg, e: Ent): i64 {
   return e.st.mtime_nsec;
 }
 
-function no_birth(e: Ent): boolean {
+function no_birth(e: Ent): bool {
   if (target_os() == "darwin") {
     return e.st.btime == 0 as i64 || e.st.btime_nsec < 0 as i64 || e.st.btime_nsec >= 1000000000 as i64;
   }
@@ -1061,7 +1061,7 @@ function cmp_key(c: Cfg, a: Ent, b: Ent): i32 {
   return byte_cmp(a.name, b.name);
 }
 
-function before(c: Cfg, es: Ent[], a: i32, b: i32): boolean {
+function before(c: Cfg, es: Ent[], a: i32, b: i32): bool {
   if (c.dirs_first) {
     let ad = is_dir_entry(c, es[a]);
     let bd = is_dir_entry(c, es[b]);
@@ -1075,21 +1075,21 @@ function before(c: Cfg, es: Ent[], a: i32, b: i32): boolean {
   return key_before(c, es, a, b);
 }
 
-function key_before(c: Cfg, es: Ent[], a: i32, b: i32): boolean {
+function key_before(c: Cfg, es: Ent[], a: i32, b: i32): bool {
   if (c.sort_key == sort_name()) {
     return es[a].name < es[b].name;
   }
   return cmp_key(c, es[a], es[b]) < 0;
 }
 
-function is_dir_entry(c: Cfg, e: Ent): boolean {
+function is_dir_entry(c: Cfg, e: Ent): bool {
   if (filetype.is_dir(kind_mode(e))) {
     return true;
   }
   return e.link_ok && filetype.is_dir(e.link_mode);
 }
 
-function version_before(c: Cfg, es: Ent[], prefixes: i32[], a: i32, b: i32): boolean {
+function version_before(c: Cfg, es: Ent[], prefixes: i32[], a: i32, b: i32): bool {
   if (c.dirs_first) {
     let ad = is_dir_entry(c, es[a]);
     let bd = is_dir_entry(c, es[b]);
@@ -1188,7 +1188,7 @@ function sort_entries(c: Cfg, es: Ent[]): Ent[] {
   return out;
 }
 
-function qmark_applies(style: i32): boolean {
+function qmark_applies(style: i32): bool {
   return style == 0 || style == 1 || style == 2;
 }
 
@@ -1365,7 +1365,7 @@ function color_slot(c: Cfg, e: Ent): i32 {
   return cap_fi();
 }
 
-function color_code(c: Cfg, e: Ent): (string, boolean) {
+function color_code(c: Cfg, e: Ent): (string, bool) {
   if (!c.color) {
     return ("", false);
   }
@@ -1386,7 +1386,7 @@ function color_code(c: Cfg, e: Ent): (string, boolean) {
   return (p.code[slot], true);
 }
 
-function ends_with_fold(name: string, suffix: string): boolean {
+function ends_with_fold(name: string, suffix: string): bool {
   if (suffix.len() > name.len()) {
     return false;
   }
@@ -1459,7 +1459,7 @@ function canonical(path: string): string {
   }
 }
 
-struct Widths { inode: i32, blocks: i32, nlink: i32, owner: i32, group: i32, author: i32, context: i32, size: i32, major: i32, minor: i32, time: i32, pad: boolean }
+struct Widths { inode: i32, blocks: i32, nlink: i32, owner: i32, group: i32, author: i32, context: i32, size: i32, major: i32, minor: i32, time: i32, pad: bool }
 
 function widths_new(): Widths {
   return Widths { inode: 0, blocks: 0, nlink: 0, owner: 0, group: 0, author: 0, context: 0, size: 0, major: 0, minor: 0, time: 0, pad: false };
@@ -1487,7 +1487,7 @@ function linux_dev_minor(dev: u64): u64 {
   return dev & 0xff as u64 | dev >> 12 as u64 & 0xffffff00 as u64;
 }
 
-function is_device(e: Ent): boolean {
+function is_device(e: Ent): bool {
   return filetype.is_blk(e.st.mode) || filetype.is_chr(e.st.mode);
 }
 
@@ -1631,7 +1631,7 @@ function measure(c: Cfg, es: Ent[]): Widths {
   return w;
 }
 
-function field_or_query(stated: boolean, s: string): string {
+function field_or_query(stated: bool, s: string): string {
   if (stated) {
     return s;
   }
@@ -1752,13 +1752,13 @@ function push_field(c: Cfg, h: usize, s: string, w: i32): void {
   }
 }
 
-struct Paint { started: boolean, used: boolean }
+struct Paint { started: bool, used: bool }
 
 function paint_new(): Paint {
   return Paint { started: false, used: false };
 }
 
-function write_name(c: Cfg, o: Out, p: Paint, e: Ent, colour: (string, boolean), text: string, record: boolean, hoist: boolean): (Out, Paint) {
+function write_name(c: Cfg, o: Out, p: Paint, e: Ent, colour: (string, bool), text: string, record: bool, hoist: bool): (Out, Paint) {
   let out = o;
   let paint = p;
   let pal = c.colors;
@@ -1814,7 +1814,7 @@ function start_entry(c: Cfg, o: Out, p: Paint): (Out, Paint) {
   return (put(out, wrap_seq(c.colors, c.colors.code[cap_no()])), paint);
 }
 
-function aligns_quotes(c: Cfg): boolean {
+function aligns_quotes(c: Cfg): bool {
   let laid_out = c.format == fmt_long() || (c.format == fmt_vertical() || c.format == fmt_across()) && c.width != 0 as i64;
   if (!laid_out) {
     return false;
@@ -1822,11 +1822,11 @@ function aligns_quotes(c: Cfg): boolean {
   return c.qstyle == 1 || c.qstyle == 3 || c.qstyle == 6;
 }
 
-function wears_quotes(text: string): boolean {
+function wears_quotes(text: string): bool {
   return text.len() > 0 && (text[0] as i32 == 39 || text[0] as i32 == 34);
 }
 
-function some_quoted(c: Cfg, es: Ent[]): boolean {
+function some_quoted(c: Cfg, es: Ent[]): bool {
   if (!aligns_quotes(c)) {
     return false;
   }
@@ -1840,7 +1840,7 @@ function some_quoted(c: Cfg, es: Ent[]): boolean {
   return false;
 }
 
-function emit_name(c: Cfg, o: Out, p: Paint, e: Ent, long: boolean, pad: boolean): (Out, Paint) {
+function emit_name(c: Cfg, o: Out, p: Paint, e: Ent, long: bool, pad: bool): (Out, Paint) {
   let text = quoted_name(c, e.name);
   let lead = o;
   let quoted = wears_quotes(text);
@@ -1859,7 +1859,7 @@ function emit_name(c: Cfg, o: Out, p: Paint, e: Ent, long: boolean, pad: boolean
     if (e.link_ok) {
       target = Ent { ...target, st: FileStat { ...e.st, mode: e.link_mode }, stated: true };
     }
-    let code: (string, boolean) = color_code(c, target);
+    let code: (string, bool) = color_code(c, target);
     if (!e.link_ok && cap_set(c.colors, cap_mi())) {
       code = (c.colors.code[cap_mi()], true);
     }
@@ -1939,7 +1939,7 @@ function checked_add(a: u64, b: u64): Option[u64] {
   return if (sum < a) { None } else { Some(sum) };
 }
 
-function column_count(lens: u64[], by_columns: boolean, width: u64): i32 {
+function column_count(lens: u64[], by_columns: bool, width: u64): i32 {
   let n = lens.len();
   let floor = min_column_width() as u64;
   let max_cols = width / floor;
@@ -1993,7 +1993,7 @@ function column_count(lens: u64[], by_columns: boolean, width: u64): i32 {
   return 1;
 }
 
-function column_widths(lens: u64[], cols: i32, by_columns: boolean): u64[] {
+function column_widths(lens: u64[], cols: i32, by_columns: bool): u64[] {
   let n = lens.len();
   let w: u64[] = [];
   let i = 0;
@@ -2119,7 +2119,7 @@ function emit_separated(c: Cfg, o: Out, p: Paint, es: Ent[], w: Widths, sep: str
   return (out, paint);
 }
 
-function emit_columns(c: Cfg, o: Out, p: Paint, es: Ent[], w: Widths, by_columns: boolean): (Out, Paint) {
+function emit_columns(c: Cfg, o: Out, p: Paint, es: Ent[], w: Widths, by_columns: bool): (Out, Paint) {
   let n = es.len();
   if (c.width == 0 as i64) {
     return emit_separated(c, o, p, es, w, " ");
@@ -2200,14 +2200,14 @@ function emit_total(c: Cfg, o: Out, es: Ent[]): Out {
   return put(out, "total " + text + eol(c));
 }
 
-function hidden(c: Cfg, name: string): boolean {
+function hidden(c: Cfg, name: string): bool {
   if (c.ignore_mode != ignore_default()) {
     return false;
   }
   return name.len() > 0 && name[0] as i32 == 46;
 }
 
-function matches_any(pats: string[], name: string): boolean {
+function matches_any(pats: string[], name: string): bool {
   let i = 0;
   while (i < pats.len()) {
     if (fnmatch.fnmatch(pats[i], name)) {
@@ -2218,7 +2218,7 @@ function matches_any(pats: string[], name: string): boolean {
   return false;
 }
 
-function ignored(c: Cfg, name: string): boolean {
+function ignored(c: Cfg, name: string): bool {
   if (c.ignore_backups && name.len() > 0 && name[name.len() - 1] as i32 == 126) {
     return true;
   }
@@ -2263,7 +2263,7 @@ function dir_entries(c: Cfg, o: Out, path: string, seed: pwdb.Names, read: DirEn
       k += 1;
       continue;
     }
-    let r: (Ent, boolean, string) = stat_entry(c, list[k], false);
+    let r: (Ent, bool, string) = stat_entry(c, list[k], false);
     let e = r.0;
     if (!r.1) {
       let at = ent_path(e);
@@ -2285,9 +2285,9 @@ function dir_entries(c: Cfg, o: Out, path: string, seed: pwdb.Names, read: DirEn
 
 struct Pending { path: string }
 
-struct State { out: Out, paint: Paint, wrote: boolean, queue: Pending[], names: pwdb.Names }
+struct State { out: Out, paint: Paint, wrote: bool, queue: Pending[], names: pwdb.Names }
 
-function dir_header(c: Cfg, st: State, path: string, header: boolean): State {
+function dir_header(c: Cfg, st: State, path: string, header: bool): State {
   let state = st;
   if (header) {
     if (state.wrote) {
@@ -2310,7 +2310,7 @@ function byte_entries(c: Cfg, path: string): Result[DirEntry[], IoError] {
   return Ok(entries);
 }
 
-function list_dir(c: Cfg, st: State, p: Pending, header: boolean): State {
+function list_dir(c: Cfg, st: State, p: Pending, header: bool): State {
   let read = if (c.ignore_mode == ignore_minimal()) { read_dir_ino_all(p.path) } else { read_dir_ino(p.path) };
   let entries = match (read) {
     Ok(es) => es,
@@ -2367,7 +2367,7 @@ function run_operands(c: Cfg, o: Out, operands: string[]): Out {
   while (i < args.len()) {
     let arg = args[i];
     let e = ent_new(arg, ".");
-    let r: (Ent, boolean, string) = stat_entry(c, e, true);
+    let r: (Ent, bool, string) = stat_entry(c, e, true);
     if (!r.1) {
       out = fail(out, "cannot access " + gnu.quotea(arg) + ": " + r.2, status_usage());
       i += 1;
@@ -2434,7 +2434,7 @@ function dired_line(tag: string, offs: i64[]): string {
   return out + "\n";
 }
 
-function apply_time_style(c: Cfg, spec: string, from_env: boolean): Cfg {
+function apply_time_style(c: Cfg, spec: string, from_env: bool): Cfg {
   if (spec.len() > 0 && spec[0] as i32 == 43) {
     let body = slice_unchecked(spec, 1, spec.len()) + "";
     let parts = body.lines();
@@ -2556,7 +2556,7 @@ function parse_when(m: gnu.OptMatch, option: string): i32 {
   return gnu.argmatch_valued(m.value, when_names(), when_values(), option);
 }
 
-function when_on(w: i32): boolean {
+function when_on(w: i32): bool {
   if (w == when_always()) {
     return true;
   }
@@ -2594,7 +2594,7 @@ function indicator_names(): string[] {
   return ["none", "slash", "file-type", "classify"];
 }
 
-function parse_ulong0(spec: string): (i64, boolean) {
+function parse_ulong0(spec: string): (i64, bool) {
   let n = spec.len();
   let i = 0;
   while (i < n && gnu.is_blank(spec[i] as i32)) {
@@ -2638,7 +2638,7 @@ function parse_ulong0(spec: string): (i64, boolean) {
 }
 
 function parse_count(spec: string, what: string): i64 {
-  let r: (i64, boolean) = parse_ulong0(spec);
+  let r: (i64, bool) = parse_ulong0(spec);
   if (!r.1) {
     gnu.error("invalid " + what + ": " + gnu.quote(spec));
     exit(status_usage());
@@ -2731,7 +2731,7 @@ function help_text(): string {
   return out;
 }
 
-struct Scan { c: Cfg, width_seen: boolean, hide_opt: i32, operands: string[] }
+struct Scan { c: Cfg, width_seen: bool, hide_opt: i32, operands: string[] }
 
 function scan(argv: string[], start: Cfg): Scan {
   let c = start;
@@ -2997,11 +2997,11 @@ function env_or_empty(name: string): string {
   }
 }
 
-function colorterm_set(): boolean {
+function colorterm_set(): bool {
   return env_or_empty("COLORTERM").len() > 0;
 }
 
-function env_named_block_size(): boolean {
+function env_named_block_size(): bool {
   match (env("LS_BLOCK_SIZE")) {
     Some(_) => {
       return true;
@@ -3017,7 +3017,7 @@ function env_named_block_size(): boolean {
   return false;
 }
 
-function resolve_width(c: Cfg, seen: boolean): Cfg {
+function resolve_width(c: Cfg, seen: bool): Cfg {
   if (seen) {
     return c;
   }
@@ -3032,7 +3032,7 @@ function resolve_width(c: Cfg, seen: boolean): Cfg {
   match (env("COLUMNS")) {
     Some(v) => {
       if (v.len() > 0) {
-        let r: (i64, boolean) = parse_ulong0(v);
+        let r: (i64, bool) = parse_ulong0(v);
         if (r.1) {
           return Cfg { ...c, width: r.0 };
         }
@@ -3071,7 +3071,7 @@ function qstyle_escape(): i32 {
   return 7;
 }
 
-function run(format: i32, qstyle: i32, qmark: boolean): i32 {
+function run(format: i32, qstyle: i32, qmark: bool): i32 {
   let argv = args();
   let start = defaults(format, qstyle, qmark);
   let s = scan(argv, start);
