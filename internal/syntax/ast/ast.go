@@ -1042,6 +1042,8 @@ func ReceiverTypeName(t Type) (string, bool) {
 		return rt.String(), true
 	case BoolType:
 		return "bool", true
+	case VoidType:
+		return TupleNamespace(0), true
 	default:
 		return "", false
 	}
@@ -1327,6 +1329,9 @@ type MethodCallSite struct {
 	Receiver   Type
 	OwnerTrait string
 	Assoc      bool
+	// DynSignature holds the result and then the parameter types of a call
+	// through `dyn`, so that instances of them are made.
+	DynSignature []Type
 }
 
 type ModuleCallSite struct {

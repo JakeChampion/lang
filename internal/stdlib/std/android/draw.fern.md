@@ -654,50 +654,82 @@ pub function (img: Image) pixel(x: i32, y: i32): i32 {
 }
 
 // `img` at w by h pixels. Each pixel takes the four pixels of `img` nearest
-// to its centre, weighed by how near they are.
+// to its centre, weighed by how near they are. A weight has 8 bits.
 pub function (img: Image) scaled(w: i32, h: i32): Image {
   if w <= 0 || h <= 0 || img.width <= 0 || img.height <= 0 || img.pixels.len() < img.width * img.height * 4 {
     return Image { width: 0, height: 0, pixels: [] };
   }
-  let px = img.pixels;
   let sx = img.width as f64 / (w as f64);
   let sy = img.height as f64 / (h as f64);
-  let cols = __alloc_i32(2 * w);
-  let weights = __alloc_f64(w);
+  let cols = __alloc_i32(3 * w);
   for x in 0..w {
     let (x0, x1, tx) = nearest(x, sx, img.width);
-    cols = cols.with(2 * x, x0 * 4).with(2 * x + 1, x1 * 4);
-    weights = weights.with(x, tx);
+    cols = cols.with(3 * x, x0 * 4).with(3 * x + 1, x1 * 4).with(3 * x + 2, fixed(tx));
   }
-  let half = __f64x2_splat(0.5);
-  // 2^52: a whole number from 0 to 255 plus it has that number in its low byte.
-  let point = __f64x2_splat(4503599627370496.0);
   let out = __alloc_u8(w * h * 4);
-  for y in 0..h {
-    let (y0, y1, ty) = nearest(y, sy, img.height);
-    let up = y0 * img.width * 4;
-    let down = y1 * img.width * 4;
-    let tyv = __f64x2_splat(ty);
-    for x in 0..w {
-      let txv = __f64x2_splat(weights[x]);
-      let a = up + cols[2 * x];
-      let b = up + cols[2 * x + 1];
-      let c = down + cols[2 * x];
-      let d = down + cols[2 * x + 1];
-      // Two channels in each step, each lane with the operations of one.
-      // A channel is from 0 to 255.5, so its floor is the cast to u8.
-      for k in [0, 2] {
-        let pa = __f64x2_of(px[a + k] as f64, px[a + k + 1] as f64);
-        let pc = __f64x2_of(px[c + k] as f64, px[c + k + 1] as f64);
-        let top = pa + (__f64x2_of(px[b + k] as f64, px[b + k + 1] as f64) - pa) * txv;
-        let bottom = pc + (__f64x2_of(px[d + k] as f64, px[d + k + 1] as f64) - pc) * txv;
-        let v = __f64x2_floor(top + (bottom - top) * tyv + half) + point;
-        let at = (y * w + x) * 4 + k;
-        out = out.with(at, (__f64x2_lane_bits(v, 0) & 255u64) as u8).with(at + 1, (__f64x2_lane_bits(v, 1) & 255u64) as u8);
+  let across = img.width * 4;
+  unsafe {
+    // The two rows of `img` for a row of the result, and that row.
+    let rows = __alloc(2 * across);
+    let line = __alloc(w * 4);
+    let held = -1;
+    for y in 0..h {
+      let (y0, y1, ty) = nearest(y, sy, img.height);
+      if y0 != held {
+        __memcpy(rows, __bytes_data(img.pixels[y0 * across:(y0 + 1) * across]), across);
+        __memcpy(rows + across as usize, __bytes_data(img.pixels[y1 * across:(y1 + 1) * across]), across);
+        held = y0;
       }
+      scaled_row(rows, rows + across as usize, cols, line, fixed(ty) as i64);
+      __memcpy(__bytes_data(out[y * w * 4:(y + 1) * w * 4]), line, w * 4);
     }
+    __free(rows, 2 * across);
+    __free(line, w * 4);
   }
   return Image { width: w, height: h, pixels: out };
+}
+
+// Writes one row of `scaled` at `to`, from the rows of pixels at `up` and
+// `down`. `wy` is the weight of `down`. `cols` has three numbers for each
+// pixel: the places of its two pixels in a row, and the weight of the
+// second.
+function scaled_row(up: usize, down: usize, cols: [i32], to: usize, wy: i64): () {
+  for x in 0..cols.len() / 3 {
+    let left = cols[3 * x] as usize;
+    let right = cols[3 * x + 1] as usize;
+    let wx = cols[3 * x + 2] as i64;
+    unsafe {
+      let a = __load_i32(up + left);
+      let b = __load_i32(up + right);
+      let c = __load_i32(down + left);
+      let d = __load_i32(down + right);
+      let rb = mixed(pair(a, 0), pair(b, 0), pair(c, 0), pair(d, 0), wx, wy);
+      let ga = mixed(pair(a, 8), pair(b, 8), pair(c, 8), pair(d, 8), wx, wy);
+      __store_i32(to + (x * 4) as usize, (rb & 255i64 | (ga & 255i64) << 8 | rb >> 32 << 16 | ga >> 32 << 24) as i32);
+    }
+  }
+}
+
+// The weight `t`, from 0 to 1, as a number from 0 to 256.
+function fixed(t: f64): i32 {
+  return clamp((t * 256.0 + 0.5) as i32, 0, 256);
+}
+
+// Two channels of the pixel word `p`, each in the low byte of one half of
+// a 64-bit word. A shift of 0 gives red and blue, and 8 gives green and
+// alpha.
+function pair(p: i32, shift: i32): i64 {
+  let v = (p >> shift) as i64;
+  return v & 255i64 | (v & 16711680i64) << 16;
+}
+
+// The two channels of `pair` of four pixels: `a` and `b` on one row, `c`
+// and `d` on the row below. `wx` is the weight of `b` and `d`, and `wy` the
+// weight of the row below, each from 0 to 256.
+function mixed(a: i64, b: i64, c: i64, d: i64, wx: i64, wy: i64): i64 {
+  let top = a * (256i64 - wx) + b * wx;
+  let bottom = c * (256i64 - wx) + d * wx;
+  return top * (256i64 - wy) + bottom * wy + 140737488388096i64 >> 16 & 1095216660735i64;
 }
 
 // The two source pixels, of `n`, nearest to the centre of pixel `i` at

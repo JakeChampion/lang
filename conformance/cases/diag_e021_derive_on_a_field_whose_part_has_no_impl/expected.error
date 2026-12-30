@@ -1,0 +1,5 @@
+main.fern:6:1: error[E021]: cannot @derive(cmp.Eq) for Rows: field all of type Plain[] does not implement cmp.Eq, because its part Plain does not — add `impl cmp.Eq for Plain` (or remove the derive)
+main.fern:9:1: error[E021]: cannot @derive(cmp.Debug) for Pair: field both of type (i32, Plain) does not implement cmp.Debug, because its part Plain does not — add `impl cmp.Debug for Plain` (or remove the derive)
+main.fern:12:1: error[E021]: cannot @derive(cmp.Hash) for Maybe: field one of type Option[Plain[]] does not implement cmp.Hash, because its part Plain does not — add `impl cmp.Hash for Plain` (or remove the derive)
+main.fern:15:1: error[E021]: cannot @derive(cmp.Ord) for Shape: variant Many payload of type Result[i32, Plain] does not implement cmp.Ord, because its part Plain does not — add `impl cmp.Ord for Plain` (or remove the derive)
+main.fern:18:1: error[E021]: cannot @derive(cmp.Eq) for Calls: field fs of type ((i32) => i32)[] does not implement cmp.Eq, and no module can implement it for that type — remove the derive

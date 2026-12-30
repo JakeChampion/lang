@@ -388,7 +388,9 @@ builtins (`getxattr`, `setxattr` and their forms), the file system builtins
 (`set_file_times`), the configuration builtin (`config_get`), the kernel TLS
 builtin (`tcp_ktls`), the builtins that wait for a source (`poll`, `timer_fd`,
 `tcp_pollable`, `wasm_poll`, `wasm_block`, `wasm_timer_pollable`,
-`wasm_pollable_drop`, `reactor_new`, `reactor_ctl`, `reactor_wait`), and the process builtins (`process_alive`,
+`wasm_pollable_drop`, `reactor_new`, `reactor_ctl`, `reactor_wait`), the io_uring
+builtins (`ring_new`, `ring_ctl`, `ring_wait`, `ring_recv`, `ring_send_zc`), and
+the process builtins (`process_alive`,
 `set_process_group`, `priority`, `set_priority`, `rlimit_nofile`,
 `disable_core_dumps`, `reader_from_fd`, `set_args`, `pipe`, `subprocess`, `environ`,
 `proc_fork`, `proc_exec`, `proc_exec_as`, and the `proc_waitpid` and

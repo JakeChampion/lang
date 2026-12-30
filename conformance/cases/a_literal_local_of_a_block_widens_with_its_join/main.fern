@@ -1,0 +1,27 @@
+// An untyped literal local of a block takes the type of the values beside
+// the block.
+function two[T](x: T, y: T): T[] {
+  return [x, y];
+}
+
+function main(): i32 {
+  let c = args().len() >= 0;
+  let a = [if c { let q = 3; q } else { 2 }, 5000000000];
+  print(a[0] + a[1]);
+  let b = [if c { let q = 3; let p = q + 1; p } else { let z = 4; z }, 5i64];
+  print(b[0] + 5000000000);
+  let d = (if c { let q = 3; q } else { if c { let w = 9; w } else { 1 } }) * 5000000000;
+  print(d);
+  let n = 1 + (if c { let q = 1; q + (if c { let p = 2; p } else { 2 }) } else { 2 }) + 5000000000;
+  print(n);
+  let e = two(if c { let q = 3; q + 1 } else { 2 }, 5000000000);
+  print(e[0] + e[1]);
+  let r = 2;
+  r = (if c { let q = 3; q } else { 2 }) + 1;
+  print(r + 5000000000);
+  let q = 1.5;
+  let f = [if c { let q = 200; q } else { 2 }, 5u8];
+  print(f[0] + 55u8);
+  print(q);
+  return 0;
+}

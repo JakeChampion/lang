@@ -420,6 +420,35 @@ function test_scaled(): test.TestOutcome {
   return test.assert_eq(big.width.to_string() + "x" + big.height.to_string() + " " + reds.join(" "), "4x2 0 64 191 255");
 }
 
+// `bytes` gives the pixels row after row, with no byte of the space
+// between two rows.
+function test_bytes(): test.TestOutcome {
+  let f = draw.offscreen(2, 2);
+  defer draw.release(f);
+  f.store(0, 0, 2, 2, 0);
+  f.store(0, 0, 2, 1, draw.rgb(1, 2, 3));
+  f.store(1, 1, 1, 1, draw.rgba(9, 8, 7, 6));
+  let got: string[] = [];
+  for b in f.bytes() {
+    got = got.append(b.to_string());
+  }
+  return test.assert_eq(got.join(" "), "1 2 3 255 1 2 3 255 0 0 0 0 9 8 7 6");
+}
+
+// Each channel of a pixel blends by itself, alpha included, and an image
+// at its own size keeps its pixels.
+function test_scaled_channels(): test.TestOutcome {
+  let img = draw.Image { width: 2, height: 2, pixels: [200u8, 0u8, 40u8, 255u8, 0u8, 100u8, 40u8, 55u8, 200u8, 0u8, 40u8, 255u8, 0u8, 100u8, 40u8, 55u8] };
+  let big = img.scaled(4, 4);
+  let got: string[] = [];
+  for x in 0..4 {
+    let at = (4 + x) * 4;
+    got = got.append(f"{big.pixels[at]},{big.pixels[at + 1]},{big.pixels[at + 2]},{big.pixels[at + 3]}");
+  }
+  let same = img.scaled(2, 2).pixels == img.pixels;
+  return test.assert_eq(got.join(" ") + f" {same}", "200,0,40,255 150,25,40,205 50,75,40,105 0,100,40,55 true");
+}
+
 function test_offscreen_blit(): test.TestOutcome {
   let layer = draw.offscreen(2, 2);
   layer.store(0, 0, 2, 2, draw.rgb(10, 20, 30));
@@ -958,6 +987,8 @@ function main(): i32 {
   r = r.it("clip_corners rounds the corners of a box", test_clip_corners);
   r = r.it("cover blends a colour by the part of a pixel it covers", test_cover);
   r = r.it("scaled blends the four nearest pixels", test_scaled);
+  r = r.it("bytes gives the pixels of a frame", test_bytes);
+  r = r.it("scaled blends each channel by itself", test_scaled_channels);
   r = r.it("blit copies an offscreen frame", test_offscreen_blit);
   r = r.it("blend_frame blends a frame by an alpha", test_blend_frame);
   r = r.it("blend_frame blends a wide frame as each channel gives", test_blend_frame_wide);

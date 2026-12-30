@@ -36,6 +36,7 @@ pub struct MFns {
   from: Option[string],
   // The result type of the function or closure that a return leaves.
   returns: string,
+  traits: ast.TraitReq[],
 }
 
 function mfns_buckets(): i32 {
@@ -123,7 +124,7 @@ pub function mfns_of(decls: ast.FuncDecl[], structs: ast.StructDecl[], enums: as
       projecting = projecting.append(im);
     }
   }
-  return MFns { decls: decls, ghead: ghead, gnext: gnext, gname: gname, gat: gat, pix: util.name_index(pnames), pat: pat, mix: util.name_index(mnames), mat: mat, rix: util.name_index(rnames), rat: rat, smm: smm, array_concrete: array_concrete, structs: structs, snames: util.name_index(struct_names(structs)), enums: enums, eix: util.name_index(enames), eat: eat, vix: util.name_index(vnames), vat: vat, impls: impls, projecting: projecting, keep_vars: false, on_call: [], renamed: renamed_receivers(decls), lane_bounds: [], from: None, returns: "" };
+  return MFns { decls: decls, ghead: ghead, gnext: gnext, gname: gname, gat: gat, pix: util.name_index(pnames), pat: pat, mix: util.name_index(mnames), mat: mat, rix: util.name_index(rnames), rat: rat, smm: smm, array_concrete: array_concrete, structs: structs, snames: util.name_index(struct_names(structs)), enums: enums, eix: util.name_index(enames), eat: eat, vix: util.name_index(vnames), vat: vat, impls: impls, projecting: projecting, keep_vars: false, on_call: [], renamed: renamed_receivers(decls), lane_bounds: [], from: None, returns: "", traits: [] };
 }
 
 function renamed_receivers(decls: ast.FuncDecl[]): string[] {

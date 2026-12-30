@@ -1,0 +1,25 @@
+// A wide literal gives its type to a literal local beside it in a generic
+// call that no `let` holds.
+function two[T](x: T, y: T): T {
+  return y;
+}
+
+function main(): i32 {
+  let c = args().len() >= 0;
+  let a = 3;
+  print(two(a, 5000000000));
+  let b = 3;
+  print(two(5000000000, b) + 1);
+  let d = 3;
+  if two(d, 5000000000) > 4 {
+    print("large");
+  }
+  let e = 3;
+  print(two(two(e, 5000000000), 6));
+  print(two(if c { let q = 3; q } else { 2 }, 5000000000));
+  let f = 3;
+  print(two(f, 7));
+  let g: i32 = f;
+  print(g);
+  return 0;
+}

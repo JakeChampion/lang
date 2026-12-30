@@ -3891,7 +3891,7 @@ function value_chain_expr(chain: IfChain, origin: string, line: i32, col: i32): 
   let args: ast.Expr[] = [];
   let body: ast.Stmt[] = [chain.stmt];
   if chain.value_local.len() > 0 {
-    body = [astbuild.s_var(chain.value_local, "", value_placeholder()), chain.stmt, astbuild.s_return(astbuild.e_ident(chain.value_local))];
+    body = [astbuild.s_var(chain.value_local, "", value_placeholder()), chain.stmt, astbuild.s_return(astbuild.e_ident_at(chain.value_local, line, col))];
   }
   if chain.scrut_bind.len() > 0 {
     let inner = astbuild.e_call(astbuild.e_lambda_origin(params, "", body, origin), args);
@@ -5383,9 +5383,9 @@ pub function struct_record_value_body(m: ast.StmtMatch): ast.Stmt[] {
   return [astbuild.s_var(value, "", value_placeholder()), lower_struct_record_match(m, value), astbuild.s_return(astbuild.e_ident(value))];
 }
 
-pub function struct_record_head(m: ast.StmtMatch): string {
+pub function struct_record_head(arms: ast.MatchArm[]): string {
   let name = "";
-  for arm in m.arms {
+  for arm in arms {
     if let ast.PatVariant(pv) = arm.pattern {
       if !ast.is_record_pattern(pv) || name.len() > 0 && name != pv.type_name {
         return "";
@@ -11690,9 +11690,9 @@ pub function me_field_type_of(structs: ast.StructDecl[], sname: string, fname: s
         if fs[j].name == fname {
           let targs = typeref.type_args_of(sname);
           if structs[i].type_params.len() > 0 && targs.len() == structs[i].type_params.len() {
-            return typeref.subst_ty(fs[j].type_name, structs[i].type_params, targs);
+            return typeref.subst_ty(field_spelling(fs[j]), structs[i].type_params, targs);
           }
-          return fs[j].type_name;
+          return field_spelling(fs[j]);
         }
       }
     }
@@ -11711,9 +11711,9 @@ pub function me_field_type_in(funcs: monofns.MFns, sname: string, fname: string)
         if f.name == fname {
           let targs = typeref.type_args_of(sname);
           if sd.type_params.len() > 0 && targs.len() == sd.type_params.len() {
-            return typeref.subst_ty(f.type_name, sd.type_params, targs);
+            return typeref.subst_ty(field_spelling(f), sd.type_params, targs);
           }
-          return f.type_name;
+          return field_spelling(f);
         }
       }
     }
@@ -11763,18 +11763,8 @@ pub function lit_field_spelling(funcs: monofns.MFns, sname: string, written: str
 }
 
 pub function me_fn_ret_spelling(t: string): string {
-  let last: i32 = -1;
-  let i = 0;
-  while i + 4 <= t.len() {
-    if util.str_eq_at(t, i, " => ") {
-      last = i;
-    }
-    i += 1;
-  }
-  if last < 0 {
-    return "";
-  }
-  return slice_unchecked(t, last + 4, t.len()).to_owned();
+  let at = typeref.top_arrow_at(t);
+  return if at < 0 { "" } else { slice_unchecked(t, at + 3, t.len()).to_owned() };
 }
 
 pub function me_tuple_elem_type(ty: string, field: string): string {
@@ -11832,6 +11822,11 @@ function dl_itoa(n: i32): string {
     x /= 10;
   }
   return s;
+}
+
+// True for the local that holds the subject of a match with nested patterns.
+pub function is_nested_match_subject(name: string): bool {
+  return name.starts_with("__na") && name.ends_with("_s");
 }
 
 // True for the local that holds the subject of a match on a struct pattern.
