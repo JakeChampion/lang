@@ -84,6 +84,7 @@ pub function (g: Gpu) draw(width: i32, height: i32, pixels: [u32], w0: i32, h0: 
   };
   if next.cross.id == 0 {
     let f = draw.offscreen(2 * ARM, 2 * ARM);
+    f.store(0, 0, f.width, f.height, 0);
     cross(f, ARM, ARM);
     next = Gpu { ...next, cross: gl.texture(f) };
     draw.release(f);
