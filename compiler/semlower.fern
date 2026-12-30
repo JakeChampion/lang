@@ -11,6 +11,7 @@ import "./ireffects";
 import "./physicalbody";
 import "./lift";
 import "./parser";
+import "./builtinenums";
 import "./astbuild";
 import "./ast";
 import "./returninfer";
@@ -952,7 +953,7 @@ pub function runtime_lowering(src: string): physicalbody.Lowered {
 
 pub function runtime_module_lowering(source: ast.Module): physicalbody.Lowered {
   let parsed = returninfer.infer_ret_types_module(source);
-  let mod = ast.Module { ...parsed, structs: parser.inject_builtin_enums(unpositioned(parsed.structs)) };
+  let mod = ast.Module { ...parsed, structs: builtinenums.inject_builtin_enums(unpositioned(parsed.structs)) };
   let diags = checker.build_runtime_gate_diags(mod);
   if (diags.len() > 0) {
     eprint(util.pos_str("(runtime)", rtmodule.paths(), diags[0].line, diags[0].col) + ": " + diags[0].code + ": " + diags[0].message);

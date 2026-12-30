@@ -12,9 +12,10 @@ import "./dim";
 pub enum Page { Home, More, OnTime, OffTime }
 
 // `ready` tells that Android runs the accessibility service, so the overlay
-// can show. `seen` is the last minute that the schedule looked at. `boot`
+// can show. `stopped` tells that the person turned the service off, which it
+// is before its first start also. `seen` is the last minute that the schedule looked at. `boot`
 // is the number of starts of the phone. `shown` is what the phone has now.
-pub struct Model { set: dim.Settings, on: bool, ready: bool, page: Page, light: dim.Light, bright: bool, seen: i64, boot: i32, shown: Shown }
+pub struct Model { set: dim.Settings, on: bool, ready: bool, stopped: bool, page: Page, light: dim.Light, bright: bool, seen: i64, boot: i32, shown: Shown }
 
 // What the program last gave the phone.
 pub struct Shown { color: i32, note: string, tile: string, sensor: bool, store: string }
@@ -79,7 +80,7 @@ pub function start(phone: Phone): Model {
   let again = k.int("boots", -1i64) == boot as i64;
   let on = k.flag("on", false) && (again || set.boot);
   let seen = if (again || set.boot) { k.int("seen", now).min(now) } else { now };
-  let m = Model { set: set, on: on, ready: false, page: Home, light: dim.Light { raw: 0.0, level: 0.0 }, bright: false, seen: seen, boot: boot, shown: Shown { color: 0, note: "", tile: UNKNOWN, sensor: false, store: "" } };
+  let m = Model { set: set, on: on, ready: false, stopped: k.flag("stopped", true), page: Home, light: dim.Light { raw: 0.0, level: 0.0 }, bright: false, seen: seen, boot: boot, shown: Shown { color: 0, note: "", tile: UNKNOWN, sensor: false, store: "" } };
   return clocked(m, now);
 }
 
@@ -113,8 +114,10 @@ function timed(m: Model, hour: Option[i32], minute: Option[i32]): dim.Settings {
 pub function update(own m: Model, msg: Msg): own Model {
   let set = m.set;
   match (msg) {
+    // The shortcut button of Android turns the accessibility service off and
+    // on, so a service that comes back turns the darker screen on.
     Overlay(ready) => {
-      return Model { ...m, ready: ready, shown: Shown { ...m.shown, color: 0 } };
+      return Model { ...m, on: m.on || ready && m.stopped, ready: ready, stopped: !ready, shown: Shown { ...m.shown, color: 0 } };
     },
     Turn => {
       return Model { ...m, on: !m.on };
@@ -197,7 +200,7 @@ function dims(m: Model): bool {
 }
 
 function store_of(m: Model): kv.Store {
-  return dim.saved(m.set, kv.empty("")).set_flag("on", m.on).set_int("boots", m.boot as i64);
+  return dim.saved(m.set, kv.empty("")).set_flag("on", m.on).set_flag("stopped", m.stopped).set_int("boots", m.boot as i64);
 }
 
 // What the phone shows for the state `m`.
@@ -299,13 +302,13 @@ function swatch(i: i32, m: Model): ui.El[Msg] {
   let t = dim.tints()[i];
   let picked = i == m.set.tint;
   let fill = if (i == 0) { draw.rgb(0, 0, 0) } else { draw.rgb(t.color >> 16 & 255, t.color >> 8 & 255, t.color & 255) };
-  let dot: ui.El[Msg] = ui.box().width(36.0).height(36.0).rounded(18.0).background(fill).border(ui.OUTLINE, 1.0);
-  let ring: ui.El[Msg] = ui.row([dot]).centered().width(48.0).height(48.0).rounded(24.0);
+  let dot: ui.El[Msg] = ui.box().width(30.0).height(30.0).rounded(15.0).background(fill).border(ui.OUTLINE, 1.0);
+  let ring: ui.El[Msg] = ui.row([dot]).centered().width(40.0).height(40.0).rounded(20.0);
   if (picked) {
     ring = ring.border(ui.PRIMARY, 3.0);
   }
   let state = if (picked) { "selected" } else { "not selected" };
-  return ui.column([ring, ui.text(t.name).sized(12.0).colored(ui.MUTED)]).aligned(ui.CENTER).spaced(4.0).on_tap(Tint(i)).described(t.name + " tint, " + state);
+  return ui.column([ring, ui.text(t.name).sized(12.0).colored(ui.MUTED).fitted()]).aligned(ui.CENTER).spaced(4.0).grow(1.0).on_tap(Tint(i)).described(t.name + " tint, " + state);
 }
 
 function amount(title: string, value: i32): ui.El[Msg] {
@@ -324,12 +327,12 @@ function home(m: Model): ui.El[Msg][] {
   for i in 0..dim.tints().len() {
     swatches = swatches.append(swatch(i, m));
   }
-  let tint: ui.El[Msg][] = [ui.text("Colour"), ui.row(swatches).justified(ui.BETWEEN).wide()];
+  let tint: ui.El[Msg][] = [ui.text("Colour"), ui.row(swatches).wide()];
   if (m.set.tint > 0) {
     tint = tint.append(amount("Strength of the colour", m.set.strength)).append(ui.slider(m.set.strength as f64 / (dim.STRONGEST as f64), (part: f64): Msg => Strength(part)).described("Strength of the colour"));
   }
   kids = kids.append(ui.card(tint).spaced(12.0).wide());
-  return kids.append(ui.text("Add the Fern Dim tile to Quick Settings to turn it on or off from any app.").sized(14.0).colored(ui.MUTED));
+  return kids.append(ui.text("To turn it on or off from any app, add the Fern Dim tile to Quick Settings, or use the shortcut button of Android.").sized(14.0).colored(ui.MUTED));
 }
 
 function limit_text(lux: i32): string {

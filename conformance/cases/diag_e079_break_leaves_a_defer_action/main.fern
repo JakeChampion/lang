@@ -1,0 +1,17 @@
+function c(): i32 {
+  let n = 0;
+  for i in 0..5 {
+    defer {
+      if (i == 1) {
+        break;
+      }
+    }
+    n = n + 1;
+  }
+  return n;
+}
+
+function main(): i32 {
+  print(c().to_string());
+  return 0;
+}

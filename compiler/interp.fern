@@ -4,6 +4,7 @@ import "./literals";
 import "./lexer";
 import "./lexical";
 import "./parser";
+import "./builtinenums";
 import "./astbuild";
 import "./assocproj";
 import "./typevars";
@@ -1137,7 +1138,7 @@ function unwrap_try(v: Value): Value {
 pub struct TypeDecls { decls: ast.StructDecl[], names: util.NameIndex }
 
 pub function module_type_decls(structs: ast.StructDecl[]): TypeDecls {
-  let all = parser.inject_builtin_enums(structs);
+  let all = builtinenums.inject_builtin_enums(structs);
   all = add_variant_decl(all, "Some", 1, "Option");
   all = add_variant_decl(all, "None", 0, "Option");
   all = add_variant_decl(all, "Ok", 1, "Result");

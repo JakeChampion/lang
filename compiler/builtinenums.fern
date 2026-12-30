@@ -1,0 +1,205 @@
+import "./ast";
+import "./astbuild";
+
+function struct_declared(structs: ast.StructDecl[], name: string): bool {
+  for i in 0..structs.len() {
+    if (structs[i].name == name) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function name_declared(structs: ast.StructDecl[], name: string): bool {
+  if (struct_declared(structs, name)) {
+    return true;
+  }
+  for sd in structs {
+    if (sd.enum_owner == name) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function add_builtin_variant(acc: ast.StructDecl[], name: string, payload_types: string[], enum_name: string): ast.StructDecl[] {
+  for sd in acc {
+    if (sd.name == name && sd.enum_owner == enum_name) {
+      return acc;
+    }
+  }
+  let fields: ast.StructFieldDecl[] = [];
+  for t in payload_types {
+    fields = fields.append(astbuild.bare_field(astbuild.variant_payload_name(fields.len()), t));
+  }
+  return acc.append(ast.StructDecl { name: name, fields: fields, type_params: [], const_params: [], derives: [], line: 0, col: 0, enum_owner: enum_name, must_consume: false, secret: false, value_type: false, variant_field_names: [], is_pub: true, is_package: false, opaque: false, module: "" });
+}
+
+pub function inject_builtin_enums(structs: ast.StructDecl[]): ast.StructDecl[] {
+  let none: string[] = [];
+  structs = add_builtin_variant(structs, "NotFound", ["string"], "IoError");
+  structs = add_builtin_variant(structs, "PermissionDenied", ["string"], "IoError");
+  structs = add_builtin_variant(structs, "AlreadyExists", ["string"], "IoError");
+  structs = add_builtin_variant(structs, "InvalidUtf8", ["string"], "IoError");
+  structs = add_builtin_variant(structs, "Interrupted", none, "IoError");
+  structs = add_builtin_variant(structs, "Unsupported", none, "IoError");
+  structs = add_builtin_variant(structs, "Other", ["string", "string", "i32"], "IoError");
+  structs = add_builtin_variant(structs, "BodyText", ["string"], "Body");
+  structs = add_builtin_variant(structs, "BodyBytes", ["u8[]"], "Body");
+  structs = add_builtin_variant(structs, "BodyStream", ["ByteStream"], "Body");
+  structs = add_builtin_variant(structs, "BodyFile", ["string"], "Body");
+  structs = add_builtin_variant(structs, "BodyChunks", ["ChunkProducer"], "Body");
+  structs = add_builtin_variant(structs, "BodyFileRanges", ["string", "i64[]", "u8[][]"], "Body");
+  structs = add_builtin_variant(structs, "StreamTooLarge", none, "StreamFault");
+  structs = add_builtin_variant(structs, "StreamFramingTooLarge", none, "StreamFault");
+  structs = add_builtin_variant(structs, "StreamTimeout", none, "StreamFault");
+  structs = add_builtin_variant(structs, "StreamMalformed", none, "StreamFault");
+  structs = add_builtin_variant(structs, "StreamCutShort", none, "StreamFault");
+  structs = add_builtin_variant(structs, "StreamCancelled", none, "StreamFault");
+  if (!name_declared(structs, "FileStat")) {
+    let fsf: ast.StructFieldDecl[] = [];
+    fsf = fsf.append(astbuild.bare_field("is_file", "bool"));
+    fsf = fsf.append(astbuild.bare_field("is_dir", "bool"));
+    fsf = fsf.append(astbuild.bare_field("size", "i64"));
+    fsf = fsf.append(astbuild.bare_field("mode", "u32"));
+    fsf = fsf.append(astbuild.bare_field("nlink", "u32"));
+    fsf = fsf.append(astbuild.bare_field("uid", "u32"));
+    fsf = fsf.append(astbuild.bare_field("gid", "u32"));
+    fsf = fsf.append(astbuild.bare_field("dev", "i64"));
+    fsf = fsf.append(astbuild.bare_field("rdev", "i64"));
+    fsf = fsf.append(astbuild.bare_field("ino", "i64"));
+    fsf = fsf.append(astbuild.bare_field("blksize", "i64"));
+    fsf = fsf.append(astbuild.bare_field("blocks", "i64"));
+    fsf = fsf.append(astbuild.bare_field("atime", "i64"));
+    fsf = fsf.append(astbuild.bare_field("atime_nsec", "i64"));
+    fsf = fsf.append(astbuild.bare_field("mtime", "i64"));
+    fsf = fsf.append(astbuild.bare_field("mtime_nsec", "i64"));
+    fsf = fsf.append(astbuild.bare_field("ctime", "i64"));
+    fsf = fsf.append(astbuild.bare_field("ctime_nsec", "i64"));
+    fsf = fsf.append(astbuild.bare_field("btime", "i64"));
+    fsf = fsf.append(astbuild.bare_field("btime_nsec", "i64"));
+    structs = structs.append(ast.StructDecl { name: "FileStat", fields: fsf, type_params: [], const_params: [], derives: [], line: 0, col: 0, enum_owner: "", must_consume: false, secret: false, value_type: false, variant_field_names: [], is_pub: true, is_package: false, opaque: false, module: "" });
+  }
+  if (!name_declared(structs, "DirEntry")) {
+    let def: ast.StructFieldDecl[] = [];
+    def = def.append(astbuild.bare_field("name", "string"));
+    def = def.append(astbuild.bare_field("ino", "i64"));
+    def = def.append(astbuild.bare_field("kind", "u32"));
+    structs = structs.append(ast.StructDecl { name: "DirEntry", fields: def, type_params: [], const_params: [], derives: [], line: 0, col: 0, enum_owner: "", must_consume: false, secret: false, value_type: false, variant_field_names: [], is_pub: true, is_package: false, opaque: false, module: "" });
+  }
+  if (!name_declared(structs, "DirEntryBytes")) {
+    let deb: ast.StructFieldDecl[] = [];
+    deb = deb.append(astbuild.bare_field("name", "u8[]"));
+    deb = deb.append(astbuild.bare_field("ino", "i64"));
+    deb = deb.append(astbuild.bare_field("kind", "u32"));
+    structs = structs.append(ast.StructDecl { name: "DirEntryBytes", fields: deb, type_params: [], const_params: [], derives: [], line: 0, col: 0, enum_owner: "", must_consume: false, secret: false, value_type: false, variant_field_names: [], is_pub: true, is_package: false, opaque: false, module: "" });
+  }
+  if (!name_declared(structs, "FsStat")) {
+    let fvf: ast.StructFieldDecl[] = [];
+    fvf = fvf.append(astbuild.bare_field("block_size", "i64"));
+    fvf = fvf.append(astbuild.bare_field("blocks", "i64"));
+    fvf = fvf.append(astbuild.bare_field("blocks_free", "i64"));
+    fvf = fvf.append(astbuild.bare_field("blocks_avail", "i64"));
+    fvf = fvf.append(astbuild.bare_field("files", "i64"));
+    fvf = fvf.append(astbuild.bare_field("files_free", "i64"));
+    fvf = fvf.append(astbuild.bare_field("name_max", "i64"));
+    fvf = fvf.append(astbuild.bare_field("path_max", "i64"));
+    fvf = fvf.append(astbuild.bare_field("fs_type", "i64"));
+    fvf = fvf.append(astbuild.bare_field("fsid", "i64"));
+    fvf = fvf.append(astbuild.bare_field("frag_size", "i64"));
+    fvf = fvf.append(astbuild.bare_field("fs_type_name", "string"));
+    structs = structs.append(ast.StructDecl { name: "FsStat", fields: fvf, type_params: [], const_params: [], derives: [], line: 0, col: 0, enum_owner: "", must_consume: false, secret: false, value_type: false, variant_field_names: [], is_pub: true, is_package: false, opaque: false, module: "" });
+  }
+  if (!name_declared(structs, "MountEntry")) {
+    let mef: ast.StructFieldDecl[] = [];
+    mef = mef.append(astbuild.bare_field("source", "string"));
+    mef = mef.append(astbuild.bare_field("target", "string"));
+    mef = mef.append(astbuild.bare_field("fstype", "string"));
+    mef = mef.append(astbuild.bare_field("dev", "i64"));
+    structs = structs.append(ast.StructDecl { name: "MountEntry", fields: mef, type_params: [], const_params: [], derives: [], line: 0, col: 0, enum_owner: "", must_consume: false, secret: false, value_type: false, variant_field_names: [], is_pub: true, is_package: false, opaque: false, module: "" });
+  }
+  if (!name_declared(structs, "WinSize")) {
+    let wsf: ast.StructFieldDecl[] = [];
+    wsf = wsf.append(astbuild.bare_field("rows", "i64"));
+    wsf = wsf.append(astbuild.bare_field("cols", "i64"));
+    structs = structs.append(ast.StructDecl { name: "WinSize", fields: wsf, type_params: [], const_params: [], derives: [], line: 0, col: 0, enum_owner: "", must_consume: false, secret: false, value_type: false, variant_field_names: [], is_pub: true, is_package: false, opaque: false, module: "" });
+  }
+  structs = add_builtin_pipes(structs);
+  if (!name_declared(structs, "ProcessResult")) {
+    let prf: ast.StructFieldDecl[] = [];
+    prf = prf.append(astbuild.bare_field("stdout", "string"));
+    prf = prf.append(astbuild.bare_field("stderr", "string"));
+    prf = prf.append(astbuild.bare_field("exit_code", "i32"));
+    structs = structs.append(ast.StructDecl { name: "ProcessResult", fields: prf, type_params: [], const_params: [], derives: [], line: 0, col: 0, enum_owner: "", must_consume: false, secret: false, value_type: false, variant_field_names: [], is_pub: true, is_package: false, opaque: false, module: "" });
+  }
+  if (!name_declared(structs, "HeaderMap")) {
+    let hmf: ast.StructFieldDecl[] = [];
+    hmf = hmf.append(astbuild.bare_field("names", "string[]"));
+    hmf = hmf.append(astbuild.bare_field("values", "string[]"));
+    structs = structs.append(ast.StructDecl { name: "HeaderMap", fields: hmf, type_params: [], const_params: [], derives: [], line: 0, col: 0, enum_owner: "", must_consume: false, secret: false, value_type: false, variant_field_names: [], is_pub: true, is_package: false, opaque: false, module: "" });
+  }
+  structs = add_builtin_stream(structs);
+  if (!name_declared(structs, "ChunkProducer")) {
+    let cpf: ast.StructFieldDecl[] = [];
+    cpf = cpf.append(ast.StructFieldDecl { name: "next", type_name: "fn", fn_ret: "Option[u8[]]", fn_param_types: ["i32"], line: 0, col: 0 });
+    cpf = cpf.append(astbuild.bare_field("idle_ms", "i32"));
+    cpf = cpf.append(astbuild.bare_field("filler", "u8[]"));
+    cpf = cpf.append(ast.StructFieldDecl { name: "trailers", type_name: "fn", fn_ret: "HeaderMap", fn_param_types: [], line: 0, col: 0 });
+    structs = structs.append(ast.StructDecl { name: "ChunkProducer", fields: cpf, type_params: [], const_params: [], derives: [], line: 0, col: 0, enum_owner: "", must_consume: false, secret: false, value_type: false, variant_field_names: [], is_pub: true, is_package: false, opaque: false, module: "" });
+  }
+  if (!name_declared(structs, "HttpRequest")) {
+    let hrf: ast.StructFieldDecl[] = [];
+    hrf = hrf.append(astbuild.bare_field("method", "string"));
+    hrf = hrf.append(astbuild.bare_field("path", "string"));
+    hrf = hrf.append(astbuild.bare_field("body", "ByteStream"));
+    hrf = hrf.append(astbuild.bare_field("headers", "HeaderMap"));
+    hrf = hrf.append(astbuild.bare_field("trailers", "HeaderMap"));
+    structs = structs.append(ast.StructDecl { name: "HttpRequest", fields: hrf, type_params: [], const_params: [], derives: [], line: 0, col: 0, enum_owner: "", must_consume: false, secret: false, value_type: false, variant_field_names: [], is_pub: true, is_package: false, opaque: false, module: "" });
+  }
+  if (!name_declared(structs, "HttpResponse")) {
+    let hsf: ast.StructFieldDecl[] = [];
+    hsf = hsf.append(astbuild.bare_field("status", "i32"));
+    hsf = hsf.append(astbuild.bare_field("body", "Body"));
+    hsf = hsf.append(astbuild.bare_field("headers", "HeaderMap"));
+    hsf = hsf.append(astbuild.bare_field("trailers", "HeaderMap"));
+    hsf = hsf.append(astbuild.bare_field("background", "Option[() => ()]"));
+    structs = structs.append(ast.StructDecl { name: "HttpResponse", fields: hsf, type_params: [], const_params: [], derives: [], line: 0, col: 0, enum_owner: "", must_consume: false, secret: false, value_type: false, variant_field_names: [], is_pub: true, is_package: false, opaque: false, module: "" });
+  }
+  return structs;
+}
+
+// The results of `pipe` and of `pty_open`.
+function add_builtin_pipes(structs: ast.StructDecl[]): ast.StructDecl[] {
+  if (!name_declared(structs, "Pipe")) {
+    let pf: ast.StructFieldDecl[] = [];
+    pf = pf.append(astbuild.bare_field("r", "Reader"));
+    pf = pf.append(astbuild.bare_field("w", "Writer"));
+    structs = structs.append(ast.StructDecl { name: "Pipe", fields: pf, type_params: [], const_params: [], derives: [], line: 0, col: 0, enum_owner: "", must_consume: false, secret: false, value_type: false, variant_field_names: [], is_pub: true, is_package: false, opaque: false, module: "" });
+  }
+  if (!name_declared(structs, "Pty")) {
+    let tf: ast.StructFieldDecl[] = [];
+    tf = tf.append(astbuild.bare_field("r", "Reader"));
+    tf = tf.append(astbuild.bare_field("w", "Writer"));
+    tf = tf.append(astbuild.bare_field("slave", "Reader"));
+    structs = structs.append(ast.StructDecl { name: "Pty", fields: tf, type_params: [], const_params: [], derives: [], line: 0, col: 0, enum_owner: "", must_consume: false, secret: false, value_type: false, variant_field_names: [], is_pub: true, is_package: false, opaque: false, module: "" });
+  }
+  return structs;
+}
+
+function add_builtin_stream(structs: ast.StructDecl[]): ast.StructDecl[] {
+  if (!name_declared(structs, "BodySource")) {
+    let bsf: ast.StructFieldDecl[] = [];
+    bsf = bsf.append(ast.StructFieldDecl { name: "next", type_name: "fn", fn_ret: "Option[u8[]]", fn_param_types: [], line: 0, col: 0 });
+    bsf = bsf.append(astbuild.bare_field("fault", "Cell[Option[StreamFault]]"));
+    bsf = bsf.append(ast.StructFieldDecl { name: "send", type_name: "fn", fn_ret: "i32", fn_param_types: ["u8[]"], line: 0, col: 0 });
+    structs = structs.append(ast.StructDecl { name: "BodySource", fields: bsf, type_params: [], const_params: [], derives: [], line: 0, col: 0, enum_owner: "", must_consume: false, secret: false, value_type: false, variant_field_names: [], is_pub: true, is_package: false, opaque: false, module: "" });
+  }
+  if (!name_declared(structs, "ByteStream")) {
+    let stf: ast.StructFieldDecl[] = [];
+    stf = stf.append(astbuild.bare_field("data", "u8[]"));
+    stf = stf.append(astbuild.bare_field("pos", "i32"));
+    stf = stf.append(astbuild.bare_field("source", "Option[BodySource]"));
+    structs = structs.append(ast.StructDecl { name: "ByteStream", fields: stf, type_params: [], const_params: [], derives: [], line: 0, col: 0, enum_owner: "", must_consume: false, secret: false, value_type: false, variant_field_names: [], is_pub: true, is_package: false, opaque: false, module: "" });
+  }
+  return structs;
+}
