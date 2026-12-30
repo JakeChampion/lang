@@ -1466,7 +1466,7 @@ function lane_index_diags(name: string, c: ast.ExprCall): util.Diag[] {
     if (ast.is_hex_lit(n.text)) {
       start = 2;
     }
-    if (!n.is_float && !parser.is_quoted_literal(n) && ast.magnitude_fits(n.text, start, util.i32_to_string(lanes - 1))) {
+    if (!n.is_float && !ast.is_quoted_literal(n) && ast.magnitude_fits(n.text, start, util.i32_to_string(lanes - 1))) {
       return [];
     }
   }
@@ -19110,10 +19110,10 @@ function numeral_spelling(n: ast.ExprNumber): string {
 
 function suffix_range_diag(num: ast.ExprNumber, negated: bool): util.Diag[] {
   let out: util.Diag[] = [];
-  if ((!num.is_float && num.suffix.len() == 0 || ast.float_settled_int(num)) && !parser.is_quoted_literal(num) && !ast.is_unit_literal(num) && !int_lit_fits(num.text, "u64", false)) {
+  if ((!num.is_float && num.suffix.len() == 0 || ast.float_settled_int(num)) && !ast.is_quoted_literal(num) && !ast.is_unit_literal(num) && !int_lit_fits(num.text, "u64", false)) {
     return out.append(dg_at("E047", "literal " + num.text + " does not fit in any integer type; write it as a float for f64", num.line, num.col));
   }
-  if (num.is_float || parser.is_quoted_literal(num) || num.suffix.len() == 0) {
+  if (num.is_float || ast.is_quoted_literal(num) || num.suffix.len() == 0) {
     return out;
   }
   if (int_lit_fits(num.text, num.suffix, negated)) {
@@ -19542,7 +19542,7 @@ function int_range_diags(e: ast.Expr, ty: string, negated: bool): util.Diag[] {
   let out: util.Diag[] = [];
   match (e) {
     ast.ExprNumber(n) => {
-      if (n.is_float || parser.is_quoted_literal(n) || n.suffix.len() > 0 || ast.is_unit_literal(n)) {
+      if (n.is_float || ast.is_quoted_literal(n) || n.suffix.len() > 0 || ast.is_unit_literal(n)) {
         return out;
       }
       if (int_lit_fits(n.text, ty, negated)) {
@@ -47567,7 +47567,7 @@ function e021_source_qualifier_visible(mod: ast.Module, module: string, spelling
     return false;
   }
   for imported in mod.imports {
-    if (parser.import_qualifier(imported) == qual) {
+    if (ast.import_qualifier(imported) == qual) {
       return true;
     }
   }
@@ -50182,7 +50182,7 @@ function unloaded_qualifiers(mod: ast.Module): string[] {
   let out: string[] = [];
   for im in mod.imports {
     if (im.resolved.len() == 0) {
-      out = out.append(parser.import_qualifier(im));
+      out = out.append(ast.import_qualifier(im));
     }
   }
   return out;
