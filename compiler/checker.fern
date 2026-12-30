@@ -22349,6 +22349,16 @@ function lanes_operator_diags(b: ast.ExprBinary, lt: typeinfo.Type, rt: typeinfo
   return [dg_at("E009", "operator \"" + b.op + "\" requires matching " + what + " operands, got " + type_label(lt) + " and " + type_label(rt), b.line, b.col)];
 }
 
+// compared_type is the type of the left operand of a comparison, where the
+// right operand gives each type argument that the left leaves open.
+function compared_type(lt: typeinfo.Type, rt: typeinfo.Type, s: Scope): typeinfo.Type {
+  if !holds_open_enum(lt, s) {
+    return lt;
+  }
+  let (filled, ok) = fill_open_enum(lt, rt);
+  return if ok { filled } else { lt };
+}
+
 function binary_diags_typed(b: ast.ExprBinary, s: Scope): (util.Diag[], typeinfo.Type) {
   let (ldiags, blt) = operand_diags_typed(b.left, s);
   let (rdiags, brt) = operand_diags_typed(b.right, s);
@@ -22379,7 +22389,7 @@ function binary_diags_typed(b: ast.ExprBinary, s: Scope): (util.Diag[], typeinfo
       out = util.append_diags(out, literal_type_diags(b.right, brt, blt, s, "literal pattern", b.line, b.col));
     } else if !is_unknown(blt) && !is_unknown(brt) && !eq_widths {
       out = out.append(dg_at("E041", "cannot compare " + type_label(blt) + " with " + type_label(brt) + ": both sides of \"" + b.op + "\" must have the same type", b.line, b.col));
-    } else if !is_unknown(blt) && eq_widths && is_composite_type(blt) && !s.has_cmp_method("eq", blt) {
+    } else if !is_unknown(blt) && eq_widths && is_composite_type(blt) && !s.has_cmp_method("eq", compared_type(blt, brt, s)) {
       out = out.append(dg_at("E041", "cannot compare values of type " + util.demangle(type_label(blt)) + " with \"" + b.op + "\": type does not implement `Eq` — " + cmp_hint(blt, "cmp.Eq") + ", so `==` can use structural equality", b.line, b.col));
     } else if eq_widths {
       out = util.append_diags(out, eq_operand_diags(b, blt, s));
@@ -22462,7 +22472,7 @@ function binary_diags_typed(b: ast.ExprBinary, s: Scope): (util.Diag[], typeinfo
       let okc_o = type_eq(olt, typeinfo.t_char()) && type_eq(ort, typeinfo.t_char());
       if !oki_o && !okf_o && !oks_o && !okc_o {
         if type_eq(olt, ort) && is_composite_type(olt) {
-          if !s.has_cmp_method("cmp", olt) {
+          if !s.has_cmp_method("cmp", compared_type(olt, ort, s)) {
             out = out.append(dg_at("E041", "cannot order values of type " + util.demangle(type_label(olt)) + " with \"" + b.op + "\": type does not implement `Ord` — " + cmp_hint(olt, "cmp.Ord") + ", so ordering can use structural comparison", b.line, b.col));
           }
         } else if o_both_int {
@@ -54663,7 +54673,7 @@ function literal_number(t: typeinfo.Type): bool {
   return is_poly_int(t) || is_poly_float(t);
 }
 
-function holds_open_enum(t: typeinfo.Type, s: Scope): bool {
+pub function holds_open_enum(t: typeinfo.Type, s: Scope): bool {
   match t {
     typeinfo.TypeUnion(u) => {
       if bare_union(u) {
@@ -54733,7 +54743,7 @@ function fill_open_args(have: typeinfo.Type[], want: typeinfo.Type[]): (typeinfo
 
 // holds_open_part is holds_any_unknown, where a literal marker counts as a
 // known part. A fill can hold the marker of a joined literal.
-function holds_open_part(t: typeinfo.Type): bool {
+pub function holds_open_part(t: typeinfo.Type): bool {
   return is_unknown(t) && lit_id(t) < 0 || typeinfo.any_child(t, holds_open_part);
 }
 
