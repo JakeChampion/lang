@@ -52674,7 +52674,7 @@ function struct_record_value_body(lm: ast.ExprLambda, s: Scope): ast.Stmt[] {
   if (lm.body.len() == 1) {
     if let Some(m) = parser.struct_record_source(lm.body[0]) {
       if (struct_record_match(m, s)) {
-        return parser.struct_record_value_body(m, lm.ret_type);
+        return parser.struct_record_value_body(m);
       }
     }
   }
