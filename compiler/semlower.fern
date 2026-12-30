@@ -11,6 +11,7 @@ import "./ireffects";
 import "./physicalbody";
 import "./lift";
 import "./parser";
+import "./astbuild";
 import "./ast";
 import "./returninfer";
 import "./astpasses";
@@ -574,7 +575,7 @@ function instance_records(built: semsource.Built): ast.StructDecl[] {
       }
       let fields: ast.StructFieldDecl[] = [];
       for fl in rec.fields {
-        fields = fields.append(parser.bare_field(fl.name, field_spelling(fl.ty)));
+        fields = fields.append(astbuild.bare_field(fl.name, field_spelling(fl.ty)));
       }
       out = out.append(ast.StructDecl { name: ssasem.type_key(rec.ty), fields: fields, type_params: [], const_params: [], derives: [], line: 0, col: 0, enum_owner: "", must_consume: false, secret: false, value_type: false, variant_field_names: [], is_pub: false, is_package: false, opaque: false, module: "" });
     }
@@ -589,7 +590,7 @@ function laid_decls(structs: irtables.StructTab, built: semsource.Built): ast.St
   for rec in built.laid {
     let fields: ast.StructFieldDecl[] = [];
     for fl in rec.fields {
-      fields = fields.append(parser.bare_field(fl.name, field_spelling(fl.ty)));
+      fields = fields.append(astbuild.bare_field(fl.name, field_spelling(fl.ty)));
     }
     let at = irtables.decl_index_of(structs, ssasem.type_key(rec.ty));
     if (at >= 0) {
@@ -617,7 +618,7 @@ function packed_decls(structs: irtables.StructTab, built: semsource.Built): ast.
       }
       let fields: ast.StructFieldDecl[] = [];
       for fl in v.fields {
-        fields = fields.append(parser.bare_field(fl.name, field_spelling(fl.ty)));
+        fields = fields.append(astbuild.bare_field(fl.name, field_spelling(fl.ty)));
       }
       out = out.append(ast.StructDecl { ...structs.decls[at], fields: fields });
     }
@@ -638,7 +639,7 @@ function instance_variants(built: semsource.Built): ast.StructDecl[] {
       }
       let fields: ast.StructFieldDecl[] = [];
       for fl in v.fields {
-        fields = fields.append(parser.bare_field(fl.name, field_spelling(fl.ty)));
+        fields = fields.append(astbuild.bare_field(fl.name, field_spelling(fl.ty)));
       }
       out = out.append(ast.StructDecl { name: name, fields: fields, type_params: [], const_params: [], derives: [], line: 0, col: 0, enum_owner: ssasem.type_key(e.ty), must_consume: false, secret: false, value_type: false, variant_field_names: [], is_pub: false, is_package: false, opaque: false, module: "" });
     }

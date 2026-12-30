@@ -6,6 +6,7 @@
 // documents and the system calls of the activity.
 import "std/android";
 import "std/android/audio";
+import "std/android/clipboard";
 import "std/android/download";
 import "std/android/draw";
 import "std/android/intents";
@@ -15,6 +16,7 @@ import "std/io";
 import "std/jni";
 import "std/log";
 import "std/process";
+import "std/option";
 import "std/result";
 import "../document";
 import "./control";
@@ -26,8 +28,13 @@ pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size:
 // The `android.tell` kind of the result of the picker.
 const PICKED: i32 = 0x46474252;
 
-// The request code of the picker in onActivityResult.
+// The kind of the result of the picker for a new document.
+const CREATED: i32 = 0x46474243;
+
+// The request codes of the two pickers in onActivityResult.
 const REQUEST: i32 = 7411;
+
+const CREATE: i32 = 7412;
 
 // The most bytes of a file that the app reads: the largest ROM of the
 // Game Boy Advance console.
@@ -37,6 +44,8 @@ const MOST_BYTES: i32 = 33554432;
 pub function activity_result(env: jni.Env, thiz: usize, request: i32, result: i32, data: usize): () {
   if (request == REQUEST) {
     document.picked(env, PICKED, result, data);
+  } else if (request == CREATE) {
+    document.picked(env, CREATED, result, data);
   }
 }
 
@@ -196,12 +205,15 @@ function device(ctx: usize, stream: Cell[audio.Buffered]): control.Device {
     quiet: (): () => quiet(stream),
     touches: (action: i32): f32[] => fingers(ctx, action),
     tap: (): () => android.tap(ctx),
+    paste: (): string => clipboard.text(ctx).unwrap_or(""),
     turn: (which: i32): () => android.orientation(ctx, [android.ORIENTATION_ANY, android.ORIENTATION_PORTRAIT, android.ORIENTATION_LANDSCAPE][which]),
     axes: (): f32[] => axes(ctx),
     pick: (): () => { let shown = document.pick(ctx, "*/*", document.DOWNLOADS, REQUEST); },
+    create: (name: string): () => { let shown = document.create(ctx, "application/zip", name, CREATE); },
     wall: (): i64 => clock.unix_millis() / 1000i64,
     zone: (): i32 => android.utc_offset_ms(ctx, clock.unix_millis()) / 1000,
     waiting: (): i32 => waiting(stream, floor),
+    now: (): i64 => clock.monotonic_nanos(),
     fetch: (url: string, name: string, title: string): i64 => fetch(ctx, url, name, title),
     progress: (id: i64): download.Progress => download.progress(ctx, id),
     fetched: (name: string): u8[] => read_file_bytes(download.dir(ctx) + "/" + name).unwrap_or([]),
@@ -260,10 +272,23 @@ function chosen(ctx: usize, own s: control.App, uri: usize): control.App {
   return control.imported(s, name, bytes);
 }
 
+// The app after the person chose the place `uri` of the file with the saves,
+// or nothing when `uri` is 0.
+function placed(ctx: usize, own s: control.App, uri: usize): control.App {
+  if (uri == 0 as usize) {
+    return s;
+  }
+  let wrote = document.write(ctx, uri, control.saves(s));
+  return control.told(s, if (wrote) { "Your saves are in the file." } else { "Android did not write the file." });
+}
+
 function step(ctx: usize, own s: control.App, e: android.Event): control.App {
   if let android.Posted(kind, uri) = e {
     if (kind == PICKED) {
       return control.step(chosen(ctx, s, uri), android.Tick);
+    }
+    if (kind == CREATED) {
+      return control.step(placed(ctx, s, uri), android.Tick);
     }
   }
   let back = match (e) {

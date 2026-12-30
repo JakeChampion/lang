@@ -3,6 +3,7 @@
 import "./ast";
 import "./astwalk";
 import "./parser";
+import "./dyntraits";
 import "./typevars";
 import "./typeref";
 import "./astbuild";
@@ -3760,7 +3761,7 @@ function ms_module(mod: ast.Module): ast.Module {
 
   let ins = parser.no_insts();
   let sfns = parser.MFns { ...parser.mfns_of(mod.funcs, mod.structs, mod.enums, mod.impls), on_call: wrapping_methods(mod.funcs, gstructs) };
-  let impls = parser.impls_with_derives(mod);
+  let impls = dyntraits.impls_with_derives(mod);
 
   let nstructs: ast.StructDecl[] = [];
   for si in 0..mod.structs.len() {
@@ -5192,7 +5193,7 @@ function me_mono_enums(mod: ast.Module): ast.EnumDecl[] {
 
 pub function monomorphize_enums(mod: ast.Module): ast.Module {
   let menums = me_mono_enums(mod);
-  let eimpls = parser.impls_with_derives(mod);
+  let eimpls = dyntraits.impls_with_derives(mod);
   let any = false;
   for ei in 0..menums.len() {
     if (menums[ei].type_params.len() > 0) {

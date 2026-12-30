@@ -1,0 +1,179 @@
+// The codes of cheats: each kind of code on a small machine of its console,
+// and the text of the cheats of a game.
+import "std/array";
+import "std/i32";
+import "std/string";
+import "std/test";
+import "./cheats";
+import "./console";
+import "./testrom";
+
+// ld a, (4000); ld (C010), a; jr back
+const CLASSIC: i32[] = [0xFA, 0x00, 0x40, 0xEA, 0x10, 0xC0, 0x18, 0xF8];
+
+// A machine of the kind `kind`. The programs of the first and of the third
+// console copy a byte 1 of their ROM to C010 and to 10 for ever.
+function machine(kind: i32): console.Console {
+  let rom = match (kind) {
+    console.CLASSIC => testrom.cartridge(0, 0, 2, CLASSIC),
+    console.ADVANCE => testrom.advance("EAFFFFFE"),
+    console.NES => testrom.nes(0, 0, 1, "ADF0FF 8510 4C00E0", "40"),
+    _ => testrom.snes(false, 0, 0, 1, "80FE", "40"),
+  };
+  let Ok(m) = console.load(rom, 48000) else {
+    exit(1);
+  };
+  if (kind == console.ADVANCE) {
+    for pair in [[0x02000000, 5], [0x02000003, 0x80], [0x02000010, 0x20], [0x02000013, 2]] {
+      console.poke(m, pair[0], pair[1], 0);
+    }
+  }
+  return m;
+}
+
+// The byte at `a` after the cheat with the codes `codes`, or -1 for codes
+// that the app refuses. The button A is down.
+function after(kind: i32, codes: string, a: i32): i32 {
+  let Ok(steps) = cheats.steps(kind, codes.split("+")) else {
+    return -1;
+  };
+  let m = machine(kind);
+  defer console.release(m);
+  let changes = cheats.patched(m, steps);
+  console.run(m, 0.02);
+  cheats.apply(m, steps, 1);
+  return console.peek(m, a);
+}
+
+// `after` for each row: the codes, the address and the byte.
+function checked(kind: i32, rows: [(string, i32, i32)]): test.TestOutcome {
+  let got: string[] = [];
+  let want: string[] = [];
+  for (codes, a, v) in rows {
+    got = got.append(codes + " " + after(kind, codes, a).to_string());
+    want = want.append(codes + " " + v.to_string());
+  }
+  return test.assert_eq(got.join("\n"), want.join("\n"));
+}
+
+// GameShark and Game Genie of the first console. The bank of a code is not
+// always the bank that the program uses.
+function test_classic(): test.TestOutcome {
+  return checked(console.CLASSIC, [
+    ("015A80DD", 0xDD80, 90),
+    ("925A80DD", 0xDD80, 0),
+    ("2A0-00B", 0xC010, 42),
+    ("2A0-00B-E4E", 0xC010, 42),
+    ("2A0-00B-E22", 0xC010, 1),
+  ]);
+}
+
+// An address with its value, and Game Genie with 6 and with 8 letters.
+function test_nes(): test.TestOutcome {
+  return checked(console.NES, [
+    ("0020:5A", 0x20, 90),
+    ("ZXYYEN", 0x10, 42),
+    ("ZXNYEYPE", 0x10, 42),
+    ("ZXNYEYZE", 0x10, 1),
+    ("FFF0:2A:01", 0x10, 42),
+  ]);
+}
+
+// Action Replay and Game Genie of the SNES console.
+function test_snes(): test.TestOutcome {
+  return checked(console.SNES, [
+    ("7E00205A", 0x7E0020, 90),
+    ("9CD4-FA76", 0x7E0020, 90),
+    ("0090002A", 0x809000, 42),
+    ("7E0020:5A", 0x20, 90),
+  ]);
+}
+
+// CodeBreaker: writes, changes, conditions, many writes and the buttons.
+function test_breaker(): test.TestOutcome {
+  return checked(console.ADVANCE, [
+    ("32000020005A", 0x2000020, 90),
+    ("82000020005A", 0x2000020, 90),
+    ("220000000002", 0x2000000, 7),
+    ("620000000004", 0x2000000, 4),
+    ("E20000000003", 0x2000000, 8),
+    ("720000000005+82000020005A", 0x2000020, 90),
+    ("A20000000005+82000020005A", 0x2000020, 0),
+    ("420000200001+000300050004", 0x200002C, 10),
+    ("D00000200001+82000020005A", 0x2000020, 90),
+    ("D00000200002+82000020005A", 0x2000020, 0),
+  ]);
+}
+
+// The first devices of GameShark, whose codes have a cipher.
+function test_shark(): test.TestOutcome {
+  return checked(console.ADVANCE, [
+    ("C0294AE6267C9B3E", 0x2000020, 90),
+    ("FA876B4A195EE2DD", 0x2000020, 90),
+    ("873CBEAC1A508715+1E0972E17F23A36B", 0x2000020, 0),
+    ("860C4C1C1CD20105+A74312521E77DDB4+1E0972E17F23A36B", 0x2000020, 90),
+    ("BA263D2E52A2DDAB", 0x8000040, 90),
+  ]);
+}
+
+// The later devices, with the codes of Action Replay.
+function test_replay(): test.TestOutcome {
+  return checked(console.ADVANCE, [
+    ("7507E735DD1ED79F", 0x2000020, 90),
+    ("930659C4CAF1BE5D", 0x2000023, 90),
+    ("F237E25AB1F9B92B", 0x2000000, 8),
+    ("D2923C6B2AF80207", 0x2000024, 90),
+    ("F8E8FC097B7D14DE+ED0419314B6B9162+31BAA6928FE5A1D2", 0x2000020, 0),
+    ("73D287A3DDDDBB4A+31BAA6928FE5A1D2", 0x2000020, 90),
+    ("BEC25DE70698E9BE+31BAA6928FE5A1D2", 0x2000020, 0),
+    ("23B1F2419E69692E+ED0419314B6B9162+00099EEC7CE361A4+31BAA6928FE5A1D2+1E27D83BBBFB6923", 0x2000020, 90),
+    ("5ECDB478E5B7D4CC+06D9D9DC504A5643", 0x2000038, 7),
+    ("57B5956C0C9B860D+5B5B8C183C5C5CFF", 0x8000040, 90),
+  ]);
+}
+
+// A program has its own bytes again after two changes of one byte.
+function test_undone(): test.TestOutcome {
+  let m = machine(console.SNES);
+  defer console.release(m);
+  let a = 0x009000;
+  let before = console.peek(m, a);
+  let Ok(steps) = cheats.steps(console.SNES, ["00900011", "00900022"]) else {
+    return test.fail("no steps");
+  };
+  let changes = cheats.patched(m, steps);
+  let got = console.peek(m, a).to_string() + " ";
+  cheats.undone(m, changes);
+  return test.assert_eq(got + (console.peek(m, a) == before).to_string(), "34 true");
+}
+
+// The text of the cheats gives the same cheats back.
+function test_text(): test.TestOutcome {
+  let all = cheats.parsed(console.NES, "Lives\n0020:05\n\n- off\nSXIOPO\n0021:07\n\nnothing\n\n0022:01\n");
+  let kept = cheats.text(all);
+  let again = cheats.text(cheats.parsed(console.NES, kept));
+  return test.assert_eq(kept.replace("\n", "|") + (again == kept).to_string(), "+ LIVES|0020:05||- OFF|SXIOPO|0021:07||+ 0022:01|0022:01||true");
+}
+
+// Texts that are not codes, and codes of other consoles.
+function test_refused(): test.TestOutcome {
+  let got = "";
+  for (kind, code) in [(0, ""), (0, "01FF"), (0, "SXIOPO"), (0, "01FF0010"), (1, "82000020"), (1, "015A80DD"), (2, "SXIOP"), (2, "0020:"), (3, "7E0020"), (3, "7E00205G")] {
+    got += cheats.steps(kind, [code]).is_err().to_string() + " ";
+  }
+  return test.assert_eq(got, "true ".repeat(10));
+}
+
+function main(): i32 {
+  let r = test.new("android gb cheats");
+  r = r.it("the codes of the first console", test_classic);
+  r = r.it("the codes of the NES console", test_nes);
+  r = r.it("the codes of the SNES console", test_snes);
+  r = r.it("CodeBreaker", test_breaker);
+  r = r.it("GameShark", test_shark);
+  r = r.it("Action Replay", test_replay);
+  r = r.it("a program without its codes", test_undone);
+  r = r.it("the text of the cheats", test_text);
+  r = r.it("a text that is not a code", test_refused);
+  return r.finish();
+}
