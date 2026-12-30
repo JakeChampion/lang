@@ -625,19 +625,21 @@ function voice(own r: Run, v: control.Voice): Run {
   return on(Run { ...r, app: control.voiced(app, v) }, android.Vsync(0i64));
 }
 
-// The count of the passages of the page that shows.
-function passages(a: control.App): i32 {
+// The count of the sentences of the page that shows.
+function sentences(a: control.App): i32 {
   return match (a.reader) {
-    Some(doc.Epub(r)) => r.passages().len(),
-    Some(doc.Pdf(r)) => r.passages.len(),
+    Some(doc.Epub(r)) => r.sayings().len(),
+    Some(doc.Pdf(r)) => r.sayings().len(),
     None => 0,
   };
 }
 
-// The voice reads the passages of a page in sequence, and it goes on
-// with the next page. The passage that it reads has the colour of the
-// mark behind it. A turn of the page by the person starts the voice at
-// the new page. The button of the bar stops the voice.
+// The voice reads the sentences of a page in sequence, and it goes on
+// with the next page. The sentence that it reads has the colour of the
+// mark behind it: the third sentence is in the row 400 of the window,
+// and the next sentence starts in the row 440. A turn of the page by
+// the person starts the voice at the new page. The button of the bar
+// stops the voice.
 function test_aloud(): test.TestOutcome {
   let mark = paint.day().mark;
   let r = touched(shown(sample.book(), ""), 360, 600);
@@ -648,10 +650,12 @@ function test_aloud(): test.TestOutcome {
   let first = said(r);
   let marked = colored(r, mark, 0, H);
   let page = read(r);
-  let count = passages(r.app);
+  let count = sentences(r.app);
   r = voice(r, control.Spoke);
   let second = control.aloud(r.app);
-  for _ in 1..count {
+  r = voice(r, control.Spoke);
+  let third_said = f"{said(r)}|{tint(r, 400, mark) > 100}|{tint(r, 440, mark)}";
+  for _ in 2..count {
     r = voice(r, control.Spoke);
   }
   let turned = where(r.app);
@@ -673,8 +677,9 @@ function test_aloud(): test.TestOutcome {
     test.assert_eq(first, "The keeper"),
     test.assert_gt(marked, 1000),
     test.assert_starts_with(page, "The keeper|"),
-    test.assert_gt(count, 2),
+    test.assert_gt(count, 8),
     test.assert_eq(second, 1),
+    test.assert_eq(third_said, "It was not wrong by much.|true|0"),
     test.assert_starts_with(turned, "0:1/"),
     test.assert_eq(texts, count + 1),
     test.assert_eq(control.aloud(r.app), -1),
@@ -988,12 +993,13 @@ function test_pdf_saved(): test.TestOutcome {
   ]);
 }
 
-// The voice reads the text of each page of a PDF file. It goes over the
-// third page, which has no text, and it stops at the end of the file.
-// The lines of the passage that it reads have the colour of the mark
-// over the white of the page. The first page has two such lines, each
-// 39 pixels high, and no pixel outside them has that colour. No pixel
-// at the sides of the page has the colour of the mark of a book.
+// The voice reads the sentences of each page of a PDF file. It goes
+// over the third page, which has no text, and it stops at the end of
+// the file. The sentence that it reads has the colour of the mark over
+// the white of the page. The first page has two sentences, each in a
+// line 39 pixels high. No pixel outside the line of the first sentence
+// has that colour. No pixel at the sides of the page has the colour of
+// the mark of a book.
 function test_pdf_aloud(): test.TestOutcome {
   let tint = draw.over(draw.with_alpha(paint.day().mark, 112), draw.rgb(255, 255, 255));
   let r = voice(shown(fixture.file(), ""), control.CanSpeak);
@@ -1003,6 +1009,8 @@ function test_pdf_aloud(): test.TestOutcome {
   let lines = [colored(r, tint, 0, 745), colored(r, tint, 745, 784), colored(r, tint, 784, 789), colored(r, tint, 789, 828), colored(r, tint, 828, H)];
   let beside = colored(r, paint.day().mark, 0, H);
   r = voice(r, control.Spoke);
+  let next = f"{said(r)} {where(r.app)} {colored(r, tint, 745, 784)} {colored(r, tint, 789, 828) > 5000}";
+  r = voice(r, control.Spoke);
   let second = said(r) + " " + where(r.app);
   r = voice(r, control.Spoke);
   let last = said(r) + " " + where(r.app);
@@ -1010,13 +1018,14 @@ function test_pdf_aloud(): test.TestOutcome {
   return done(r, [
     test.assert_eq(before, 0),
     test.assert_eq(beside, 0),
-    test.assert_eq(lines.map((n: i32): string => if (n > 5000) { "much" } else { n.to_string() }).join(" "), "0 much 0 much 0"),
+    test.assert_eq(lines.map((n: i32): string => if (n > 5000) { "much" } else { n.to_string() }).join(" "), "0 much 0 0 0"),
     test.assert_eq(colored(r, tint, 0, H), 0),
-    test.assert_eq(first, "The first page. It has two lines."),
+    test.assert_eq(first, "The first page."),
+    test.assert_eq(next, "It has two lines. 0:0/4 0 true"),
     test.assert_eq(second, "The second page. 0:1/4"),
     test.assert_eq(last, "The last page. 0:3/4"),
     test.assert_eq(control.aloud(r.app), -1),
-    test.assert_eq(says(r), 3),
+    test.assert_eq(says(r), 4),
     test.assert_eq(where(r.app), "0:3/4"),
   ]);
 }

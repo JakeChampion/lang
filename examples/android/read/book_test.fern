@@ -634,6 +634,47 @@ function test_words(): test.TestOutcome {
   ]);
 }
 
+function spans(text: string): string {
+  let out = "";
+  for (from, to) in book.sentences_of(text) {
+    out += "[" + text[from:to].unwrap_or("") + "]";
+  }
+  return out;
+}
+
+function sayings(r: book.Reading): string {
+  let out = "";
+  for s in r.sayings() {
+    out += f"[{s.text}]{r.said(s).len()}";
+  }
+  return out;
+}
+
+// A sentence ends after a full stop, a question mark or an exclamation
+// mark, with the marks that close a quotation. A title such as `Dr` and
+// one capital letter do not end a sentence, and a stop with no space
+// after it does not. The voice reads one sentence of a block at a time,
+// and each has its rectangles on the page. A block with a picture is
+// one part with the text of the picture. A text of 1000 bytes with no
+// stop is two parts.
+function test_sayings(): test.TestOutcome {
+  let body = "<h2>Head</h2><p>One two. “Three?” she said! Dr. J. Fern paid 3.50 to St. Ives... Then no stop</p><p>Ex\u{00AD}tra words. <img src=\"dot.png\" alt=\"A dot\"/> After it.</p>";
+  let Ok(short) = book.open(packed(ENGLISH, document("", body), GOOD), fonts(), PHONE) else {
+    return test.fail("no book");
+  };
+  let all = short.sayings();
+  let boxes = short.said(all[1]);
+  let lines = if (all.len() > 4) { short.said(all[4]).len() } else { 0 };
+  return all_of([
+    test.assert_eq(spans("One. Two!  Three?"), "[One.][Two!][Three?]"),
+    test.assert_eq(spans(" “Go!” he said. (Why?) No\nstop"), "[“Go!”][he said.][(Why?)][No\nstop]"),
+    test.assert_eq(spans("Mr. A. Fern paid 3.50. Wait… Yes.") + spans("") + spans("  "), "[Mr. A. Fern paid 3.50.][Wait…][Yes.]"),
+    test.assert_eq(book.sentences_of("word ".repeat(200)).len(), 2),
+    test.assert_eq(sayings(short), "[Head]1[One two.]1[“Three?”]1[she said!]1[Dr. J. Fern paid 3.50 to St. Ives...]2[Then no stop]1[Extra words. A dot After it.]1"),
+    test.assert_eq(f"{boxes.len()} {boxes[0].x.round() as i32},{boxes[0].y.round() as i32} {lines}", "1 0,68 2"),
+  ]);
+}
+
 function main(): i32 {
   let r = test.new("examples/android/read book");
   r = r.it("the first page of a book", test_open);
@@ -651,5 +692,6 @@ function main(): i32 {
   r = r.it("a search in the other documents of a book", test_search_steps);
   r = r.it("the places of a query on a page", test_search_places);
   r = r.it("the word at a place of a page", test_words);
+  r = r.it("the sentences of a page for a voice", test_sayings);
   return r.finish();
 }

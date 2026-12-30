@@ -452,6 +452,35 @@ pub function (d: Reading) rects(m: Room, g: book.Range): Rect[] {
   };
 }
 
+// A part of the text of the open page that a voice reads at one time: a
+// sentence. `rects` has the rectangles of the column that have it.
+pub struct Saying { text: string, rects: Rect[] }
+
+// The text of the open page in the parts that a voice reads.
+pub function (d: Reading) sayings(m: Room): Saying[] {
+  let out: Saying[] = [];
+  match (d) {
+    Epub(r) => {
+      for s in r.sayings() {
+        out = out.append(Saying { text: s.text, rects: rects_of(r.said(s), m.scale()) });
+      }
+    },
+    Pdf(r) => {
+      for s in r.sayings() {
+        out = out.append(Saying { text: s.text, rects: d.rects(m, page_range((s.from, s.to))) });
+      }
+    }
+  }
+  return out;
+}
+
+// The rectangles of the part `k` of the open page for a voice. No part
+// has the number -1.
+function (d: Reading) said(m: Room, k: i32): Rect[] {
+  let all = if (k >= 0) { d.sayings(m) } else { [] };
+  return if (k >= 0 && k < all.len()) { all[k].rects } else { [] };
+}
+
 // The parts of the text of the open document that have a colour behind
 // them: the highlights with the colour `light`, and the selection with
 // the colour `pick`. The highlights of `noted` have a line of the
@@ -486,17 +515,17 @@ function (d: Reading) picked(f: draw.Frame, x: i32, y: i32, m: Room, tints: Tint
   }
 }
 
-// The mark of the passage `passage` that a voice reads. A book has the
-// colour `color` behind the passage, and `pad` pixels more at each side.
-// No passage has the number -1.
-pub struct Mark { passage: i32, pad: i32, color: i32 }
+// The mark of the sentence `said` that a voice reads. A book has the
+// colour `color` behind the sentence, and `pad` pixels more at each
+// side. No sentence has the number -1.
+pub struct Mark { said: i32, pad: i32, color: i32 }
 
 // The weight from 0 to 255 of the colour of the mark over a line of a
 // page of a PDF file.
 const OVER: i32 = 112;
 
 // Draws the open page with the top left corner of the column at (x, y).
-// `painter` draws the page of a book, and `m` is the column. The passage
+// `painter` draws the page of a book, and `m` is the column. The sentence
 // of `mark` has the colour of the mark. The colour is behind the text of
 // a book, and over the lines of a page of a PDF file. The paper of a PDF
 // file is not the paper of the theme, so its mark has the colour of the
@@ -508,10 +537,8 @@ pub function (d: Reading) draw(f: draw.Frame, own painter: paint.Painter, x: i32
   match (d) {
     Epub(r) => {
       d.lit(f, x, y, m, tints);
-      let ps = if (mark.passage >= 0) { d.passages(m) } else { [] };
-      if (mark.passage >= 0 && mark.passage < ps.len()) {
-        let p = ps[mark.passage];
-        f.fill(x + p.x - mark.pad, y + p.y, p.width + mark.pad * 2, p.height, mark.color);
+      for q in d.said(m, mark.said) {
+        f.fill(x + q.x - mark.pad, y + q.y, q.width + mark.pad * 2, q.height, mark.color);
       }
       filled(f, rects_of(r.found(), m.scale()), x, y, mark.color);
       d.picked(f, x, y, m, tints);
@@ -520,7 +547,8 @@ pub function (d: Reading) draw(f: draw.Frame, own painter: paint.Painter, x: i32
     Pdf(r) => {
       r.draw(f, x, y);
       let over = draw.with_alpha(paint.day().mark, OVER);
-      for l in r.lines_of(mark.passage).concat(r.found()) {
+      filled(f, d.said(m, mark.said), x, y, over);
+      for l in r.found() {
         f.fill(x + l.x, y + l.y, l.width, l.height, over);
       }
       let day = paint.day();

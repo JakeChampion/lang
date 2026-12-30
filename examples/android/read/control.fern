@@ -165,7 +165,7 @@ pub struct App {
   anchor: Option[book.Range],
   // True when the device has a voice that can read.
   speaks: boolean,
-  // The passage of the page that the voice reads, or -1.
+  // The sentence of the page that the voice reads, or -1.
   aloud: i32,
   // True while the voice waits for the text of the page.
   waits: boolean,
@@ -345,8 +345,8 @@ function silent(own a: App): App {
 // The most pages with no text that the voice goes over in sequence.
 const EMPTY_PAGES: i32 = 64;
 
-// The app with the voice at the passage `k` of the page. After the last
-// passage of a page, the voice goes on with the next page. It stops at
+// The app with the voice at the sentence `k` of the page. After the last
+// sentence of a page, the voice goes on with the next page. It stops at
 // the end of the book. While a worker makes the text of the page, the
 // voice waits, and a `Tick` starts it.
 function reading(own a: App, k: i32): App {
@@ -358,7 +358,7 @@ function reading(own a: App, k: i32): App {
     if (r.busy()) {
       return ask(App { ...a, aloud: at, waits: true });
     }
-    let ps = r.passages(a.room());
+    let ps = r.sayings(a.room());
     if (at < ps.len()) {
       a.dev.say(ps[at].text);
       return ask(App { ...a, aloud: at, waits: false, empty: 0 });
@@ -384,7 +384,7 @@ pub function voiced(own a: App, v: Voice): App {
   };
 }
 
-// Starts the voice at the first passage of the page, or stops it.
+// Starts the voice at the first sentence of the page, or stops it.
 function spoken(own a: App): App {
   if (a.aloud >= 0) {
     return ask(silent(a));
@@ -730,7 +730,7 @@ function with_page(own a: App, f: draw.Frame): App {
     let base = y + a.dp(40);
     return a.written(f, problem, 400, 16, x, base, w, ink);
   };
-  let mark = doc.Mark { passage: a.aloud, pad: a.dp(3), color: a.theme.mark };
+  let mark = doc.Mark { said: a.aloud, pad: a.dp(3), color: a.theme.mark };
   a = App { ...a, painter: r.draw(f, a.painter, x, y, a.room(), mark, a.tints()) };
   if (a.marked()) {
     a.ribbon(f, x + w);
@@ -1795,7 +1795,7 @@ pub function targets(a: App): string {
   return f"contents {bs[0].x + size},{y} larger {bs[1].x + size / 2},{y} smaller {bs[2].x + size / 2},{y} entry {w / 2},{entry} step {a.dp(ENTRY)}";
 }
 
-// The passage of the page that the voice reads, or -1.
+// The sentence of the page that the voice reads, or -1.
 pub function aloud(a: App): i32 {
   return a.aloud;
 }

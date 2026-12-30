@@ -403,28 +403,175 @@ pub function (r: Reading) link_at(x: f64, y: f64): string {
 // column of the page.
 pub struct Passage { text: string, x: f64, y: f64, width: f64, height: f64 }
 
+// A passage with its block, and the bytes of the text of the flow that
+// its rows have.
+struct Part { passage: Passage, block: i32, from: i32, to: i32 }
+
 // `to` with the row `row` of `c`, whose text is `words`. A row of the
 // block of the last passage goes into that passage.
-function with_row(to: Passage[], c: Chapter, row: i32, words: string, joined: boolean): Passage[] {
+function with_row(to: Part[], c: Chapter, row: i32, words: string, joined: boolean): Part[] {
   let at = c.pages.row(row);
+  let (from, end) = c.shaped.span(c.pages, row);
   let (x, y, w, h) = (at.x as f64 / 64.0, at.y as f64 / 64.0, at.width as f64 / 64.0, at.height as f64 / 64.0);
   let n = to.len();
   if (n == 0 || row == 0 || c.pages.block[row - 1] != at.block) {
-    return to.append(Passage { text: words, x: x, y: y, width: w, height: h });
+    return to.append(Part { passage: Passage { text: words, x: x, y: y, width: w, height: h }, block: at.block, from: from, to: end });
   }
-  let last = to[n - 1];
+  let last = to[n - 1].passage;
   let left = last.x.min(x);
   let right = (last.x + last.width).max(x + w);
   let text = last.text + (if (joined) { "" } else { " " }) + words;
-  return to.take(n - 1).append(Passage { text: text, x: left, y: last.y, width: right - left, height: y + h - last.y });
+  let all = Passage { text: text, x: left, y: last.y, width: right - left, height: y + h - last.y };
+  return to.take(n - 1).append(Part { ...to[n - 1], passage: all, to: end });
 }
 
 // The passages of the page that shows, for a program that reads the page
 // aloud. A word that a hyphen breaks at the end of a row is one word in
 // the text.
 pub function (r: Reading) passages(): Passage[] {
+  return r.parts().map((p: Part): Passage => p.passage);
+}
+
+// The characters after which a sentence can end, and the marks that
+// can follow them in the sentence.
+function is_stop(c: i32): boolean {
+  return c == 0x2E || c == 0x21 || c == 0x3F || c == 0x2026;
+}
+
+function is_closer(c: i32): boolean {
+  return c == 0x22 || c == 0x27 || c == 0x29 || c == 0x5D || c == 0x201D || c == 0x2019 || c == 0xBB;
+}
+
+function is_space(c: i32): boolean {
+  return c == 0x20 || c == 0x0A || c == 0x09 || c == 0xA0;
+}
+
+// The words before a full stop that do not end a sentence.
+const TITLES: string[] = ["Mr", "Mrs", "Ms", "Dr", "St", "Prof", "Sr", "Jr", "vs"];
+
+// True when the full stop before the byte `at` of `text` is after a
+// title such as `Dr`, or after one capital letter. The sentence does
+// not end there.
+function after_title(text: string, at: i32): boolean {
+  let stop = at - 1;
+  let from = word_start(text, 0, stop);
+  let word = text[from:stop].unwrap_or("");
+  let initial = word.len() == 1 && word[0] >= 0x41u8 && word[0] <= 0x5Au8;
+  return text[stop] == 0x2Eu8 && (initial || TITLES.contains(word));
+}
+
+// The first byte of `text` at `at` or after it that is not a stop and
+// not a mark that can follow a stop.
+function past_marks(text: string, at: i32): i32 {
+  let to = at;
+  while (to < text.len() && (is_stop(char_at(text, to).0) || is_closer(char_at(text, to).0))) {
+    to += char_at(text, to).1;
+  }
+  return to;
+}
+
+// A sentence with no stop has this many bytes at most, to the next
+// space.
+const MOST_SAID: i32 = 600;
+
+// The byte after the sentence of `text` that starts at the byte `from`.
+// A sentence ends after a full stop, a question mark, an exclamation
+// mark or an ellipsis. A space or the end of the text follows the marks
+// of such an end.
+function sentence_end(text: string, from: i32): i32 {
+  let at = from;
+  while (at < text.len()) {
+    let (c, width) = char_at(text, at);
+    at += width;
+    let to = if (is_stop(c)) { past_marks(text, at) } else { at };
+    let open = to < text.len() && !is_space(char_at(text, to).0);
+    if (is_stop(c) && !open && !after_title(text, at)) {
+      return to;
+    }
+    if (is_space(c) && at - from > MOST_SAID) {
+      return at;
+    }
+  }
+  return at;
+}
+
+// The sentences of `text`: for each, its first byte and the byte after
+// its last byte. A sentence does not start or end with a space.
+pub function sentences_of(text: string): (i32, i32)[] {
+  let out: (i32, i32)[] = [];
+  let from = 0;
+  while (from < text.len()) {
+    if (is_space(char_at(text, from).0)) {
+      from += char_at(text, from).1;
+    } else {
+      let end = sentence_end(text, from);
+      let to = end;
+      while (to > from && is_space(text[to - 1] as i32)) {
+        to -= 1;
+      }
+      out = out.append((from, to));
+      from = end.max(from + 1);
+    }
+  }
+  return out;
+}
+
+// A part of the text of the page that a voice reads at one time. A
+// sentence has its range in the text, and `whole` is -1. A block whose
+// words are not only the text of the flow, such as a picture with a
+// text, is one part: `whole` is then the number of its passage.
+pub struct Saying { text: string, range: Range, whole: i32 }
+
+function squeezed(words: string): string {
+  return words.replace(" ", "").replace("\n", "").replace("\t", "").replace(SOFT_HYPHEN, "");
+}
+
+// The parts of the passage `k` of a page for a voice.
+function sayings_of(f: flow.Flow, p: Part, k: i32): Saying[] {
+  let text = f.text[p.from.max(0):p.to.max(0)].unwrap_or("");
+  let none = page.Place { block: p.block, at: 0 };
+  if (squeezed(text) != squeezed(p.passage.text)) {
+    return [Saying { text: p.passage.text, range: Range { from: none, to: none }, whole: k }];
+  }
+  let out: Saying[] = [];
+  for (a, b) in sentences_of(text) {
+    let words = text[a:b].unwrap_or("").replace(SOFT_HYPHEN, "").replace("\n", " ");
+    let range = Range { from: page.Place { block: p.block, at: p.from + a }, to: page.Place { block: p.block, at: p.from + b } };
+    out = out.append(Saying { text: words, range: range, whole: -1 });
+  }
+  return out;
+}
+
+// The text of the page that shows, in the parts that a voice reads: the
+// sentences of each block.
+pub function (r: Reading) sayings(): Saying[] {
+  let f = r.chapter.shaped.source;
+  let parts = r.parts();
+  let out: Saying[] = [];
+  for k in 0..parts.len() {
+    out = out.concat(sayings_of(f, parts[k], k));
+  }
+  return out;
+}
+
+// The rectangles of the part `s` of the page for a voice.
+pub function (r: Reading) said(s: Saying): Box[] {
+  if (s.whole < 0) {
+    return r.boxes_of(s.range);
+  }
+  let ps = r.passages();
+  if (s.whole >= ps.len()) {
+    return [];
+  }
+  let p = ps[s.whole];
+  return [Box { x: p.x, y: p.y, width: p.width, height: p.height }];
+}
+
+// The passages of the page that shows, each with its block and the
+// bytes of its rows.
+function (r: Reading) parts(): Part[] {
   let c = r.chapter;
-  let out: Passage[] = [];
+  let out: Part[] = [];
   if (r.page < 0 || r.page >= c.pages.count()) {
     return out;
   }

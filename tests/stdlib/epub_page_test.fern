@@ -298,6 +298,35 @@ function test_place_at(): test.TestOutcome {
   ]);
 }
 
+// The bytes of each row of the first page of `body` in a column of 60
+// CSS pixels, with the text of those bytes.
+function rows_of(body: string): string {
+  let Some(s) = shaped_of("p{margin:0}", body, 60.0, 400.0) else {
+    return "no document";
+  };
+  let p = s.pages();
+  let out = "";
+  for row in p.starts[0]..p.starts[1] {
+    let (from, to) = s.span(p, row);
+    out += f"{from}-{to}[{s.source.text[from.max(0):to.max(0)].unwrap_or("")}] ";
+  }
+  return out;
+}
+
+// The lines of a block have the bytes of its text in sequence. The
+// space at the end of a line is in no line. A row with no text has no
+// byte.
+function test_row_spans(): test.TestOutcome {
+  let Some(s) = shaped_of("p{margin:0}", "<p>ab</p>", 60.0, 400.0) else {
+    return test.fail("no document");
+  };
+  return all_of([
+    test.assert_eq(rows_of("<p>ab cd ef gh ij kl</p><p>mn <b>op</b></p>"), "0-5[ab cd] 6-11[ef gh] 12-17[ij kl] 17-22[mn op] "),
+    test.assert_eq(rows_of("<p>ab</p><hr/><p>cd</p>"), "0-2[ab] -1--1[] 2-4[cd] "),
+    test.assert_eq(f"{s.span(s.pages(), -1).0} {s.span(s.pages(), 99).1}", "-1 -1"),
+  ]);
+}
+
 function test_spans(): test.TestOutcome {
   return all_of([
     test.assert_eq(spans_of("<p>ab <a href='x'>cd</a> ef</p>", 0), "0:0-20 1(x):25-45 2:50-70 "),
@@ -586,6 +615,7 @@ function main(): i32 {
   r = r.it("the parts of a row", test_spans);
   r = r.it("the rectangles of a range of text", test_boxes);
   r = r.it("the place at a point", test_place_at);
+  r = r.it("the bytes of a row", test_row_spans);
   r = r.it("text that does not wrap, and hyphens", test_text);
   r = r.it("the size of a picture", test_pictures);
   r = r.it("the text of a row", test_words);

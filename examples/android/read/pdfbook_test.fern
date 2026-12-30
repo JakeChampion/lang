@@ -84,9 +84,9 @@ function lines_text(lines: pdfbook.Line[]): string {
   return lines.map((l: pdfbook.Line): string => line_text(l)).join(" | ");
 }
 
-// The text of the first page is one passage of two lines in Helvetica of
-// 12 units, from 20 units. The first line is 76.704 units long, and its
-// baseline is at 100 units. The second line is 82.704 units long, and
+// The text of the first page is one passage of two lines, which are its
+// bytes 0 to 33. The lines are in Helvetica of 12 units, from 20 units.
+// The first line is 76.704 units long, and its baseline is at 100 units. The second line is 82.704 units long, and
 // its baseline is at 86 units. A line is from 0.2 of its size below the
 // baseline to 0.8 above it. The picture has 2 pixels for each unit, and
 // it is from the row 50 of the column.
@@ -95,17 +95,17 @@ function test_lines(): Result[test.TestOutcome, string] {
   // At 200 percent the lines are from the row 761 of the picture, below
   // the column of 700 rows.
   let big = opened(200)?;
-  let top = lines_text(big.lines_of(0)) + "|" + lines_text(big.frames());
+  let top = lines_text(big.rects_of(0, 33)) + "|" + lines_text(big.frames());
   // The column has the pixels from (150, 500) of the picture, so the
   // lines start left of the column.
   let part = zoomed()?;
   let third = opened(100)?.at(2);
   return Ok(all_of([
-    test.assert_eq(lines_text(r.lines_of(0)), "0:40,430 154x25 | 0:40,458 166x25"),
+    test.assert_eq(lines_text(r.rects_of(0, 33)), "0:40,430 154x25 | 0:40,458 166x25"),
     test.assert_eq(lines_text(r.frames()), "0:40,430 166x53"),
-    test.assert_eq(lines_text(r.lines_of(1)) + "|" + lines_text(r.lines_of(-1)), "|"),
+    test.assert_eq(lines_text(r.rects_of(33, 33)) + "|" + lines_text(r.rects_of(16, 40)), "|0:40,458 166x25"),
     test.assert_eq(top, "|0:0,0 400x700"),
-    test.assert_eq(lines_text(part.lines_of(0)), "0:0,261 237x49 | 0:0,317 261x49"),
+    test.assert_eq(lines_text(part.rects_of(0, 33)), "0:0,261 237x49 | 0:0,317 261x49"),
     test.assert_eq(lines_text(part.frames()), "0:0,261 261x105"),
     // A page with no text has no passage.
     test.assert_eq(third.passages.len().to_string() + lines_text(third.frames()), "0"),
@@ -127,7 +127,8 @@ function at(r: pdfbook.Reading, x: i32, y: i32): string {
 // gives the nearer word, and a pixel far from each word gives none. The
 // words of a range have one rectangle for each line. At 200 percent
 // the column has the pixels from (150, 500) of the picture, so only
-// the end of the first word shows.
+// the end of the first word shows. The sentences of the text are the
+// parts that a voice reads.
 function test_words(): Result[test.TestOutcome, string] {
   let r = opened(100)?;
   let big = zoomed()?;
@@ -142,6 +143,8 @@ function test_words(): Result[test.TestOutcome, string] {
     test.assert_eq(lines_text(big.rects_of(0, 3)) + " " + at(big, 30, 280), "0:0,261 13x49 first"),
     test.assert_eq(third.words.len().to_string() + third.text + lines_text(third.rects_of(0, 9)), "0"),
     test.assert_eq(opened(100)?.next().text, "The second page."),
+    test.assert_eq(r.sayings().map((s: pdfbook.Saying): string => f"{s.from}-{s.to} {s.text}").join("|"), "0-15 The first page.|16-33 It has two lines."),
+    test.assert_eq(third.sayings().len(), 0),
   ]));
 }
 

@@ -777,11 +777,6 @@ function (r: Reading) showing(lines: [Line]): Line[] {
   return out;
 }
 
-// The lines of the passage `k` that show, as rectangles of the column.
-pub function (r: Reading) lines_of(k: i32): Line[] {
-  return r.showing(r.lines.filter((l: Line): boolean => l.passage == k));
-}
-
 // The places of the query that show, as rectangles of the column. The
 // number of a rectangle is the number of its place on the page.
 pub function (r: Reading) found(): Line[] {
@@ -838,6 +833,19 @@ pub function (r: Reading) rects_of(from: i32, to: i32): Line[] {
 // line.
 pub function (r: Reading) text_of(from: i32, to: i32): string {
   return r.text[from.max(0):to.min(r.text.len())].unwrap_or("").replace("\n", " ").trim().to_owned();
+}
+
+// A sentence of the text of the page, for a voice: its text on one
+// line, and its bytes in the text of the page.
+pub struct Saying { text: string, from: i32, to: i32 }
+
+// The text of the page in the parts that a voice reads: its sentences.
+pub function (r: Reading) sayings(): Saying[] {
+  let out: Saying[] = [];
+  for (from, to) in book.sentences_of(r.text) {
+    out = out.append(Saying { text: r.text_of(from, to), from: from, to: to });
+  }
+  return out;
 }
 
 // `a` with the rectangle `b` in it. A rectangle with no width is empty.

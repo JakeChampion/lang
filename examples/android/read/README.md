@@ -88,8 +88,11 @@ page. The buttons of the bar and the entries of the table of contents
 have names also.
 
 `Read` in the bar starts a voice that reads the book from the top of
-the page. The paragraph that the voice reads has a colour behind it. The
-voice turns the pages, and it stops at the end of the book. `Stop` in
+the page. It reads one sentence at a time, and that sentence has a
+colour behind it. A full stop after a title such as `Dr` does not end a
+sentence.
+
+The voice turns the pages, and it stops at the end of the book. `Stop` in
 the bar stops it. The button shows only when the device has a speech
 engine. The voice reads in the language of the device.
 
@@ -150,8 +153,8 @@ A search finds the text of the pages of the file. A word that a line
 breaks with a hyphen is two words for the search.
 
 The voice reads the text of each page, and it goes over a page with no
-text. The lines of the passage that the voice reads have a colour over
-them. An accessibility service reads the same text, and each passage
+text. The sentence that the voice reads has a colour over it. An
+accessibility service reads the same text in passages, and each passage
 has the rectangle of its lines that show. A page of a PDF file has its
 own colours in the dark theme.
 
@@ -295,8 +298,7 @@ documentation of `std/epub/page` has the time of each step.
 - A choice of the theme. The app follows the theme of the system.
 - GIF, WebP and SVG pictures.
 - Text from the top to the bottom, and the layout of fixed pages.
-- A mark for the sentence that the voice reads, and a voice in the
-  language of the book.
+- A voice in the language of the book.
 - For a PDF file: the text of a composite font that the file does not
   hold, and a password.
   The parts of PDF that `std/pdf/render` does not draw are in its

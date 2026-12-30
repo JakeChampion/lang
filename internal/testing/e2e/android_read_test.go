@@ -16,7 +16,7 @@ const readApp = "examples/android/read"
 // of the spine, a new size of the page, the table of contents, the links,
 // a saved place, the pictures, the hyphens, the passages of a page, the
 // fonts of a book, a search for a text, the word at a place of a page,
-// and bytes that are not a book.
+// the sentences of a page for a voice, and bytes that are not a book.
 func TestAndroidReadBook(t *testing.T) {
 	runAppSuite(t, readApp, "book_test.fern")
 }

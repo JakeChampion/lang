@@ -44,6 +44,8 @@ A picture in a line is a glyph also. Its glyph number is negative: -1 is the pic
 
 `boxes(pages, k, block, from, to)` gives the rectangles of the page `k` that have a range of the bytes of `Flow.text` in one block. A program uses them to mark a text that a person looks for.
 
+`span(pages, row)` gives the bytes of `Flow.text` that the line of a row has. A program uses it for the text of a block that is on one page.
+
 `place_at(pages, k, x, y)` gives the place of the character at a point of the page `k`. A program uses it for the word that a person touches. Two places are equal with `==` when they have the same block and the same byte.
 
 `words(pages, row)` gives the text of a row, for a search and for a program that reads the page aloud.
@@ -87,7 +89,7 @@ The space above a block that starts a page is not there, as in CSS. It stays abo
 - `shape_again` gives the result of `shape`. It uses the text of the old result for a block only when the block, its runs and its styles did not change.
 - A rectangle of `boxes` starts at its first glyph and ends at the end of its last glyph. It has the height of its row. A range in two rows has one rectangle for each row. Text from right to left in a row from left to right can give more than one rectangle for a row.
 - `place_at` gives the character of a row of text that is nearest to the point. A point above, below or between the rows of text has no place.
-- `place`, `page_at`, `boxes` and `place_at` are exact to the line, not to the character, for two texts: one with bytes that are not UTF-8, and one with soft hyphens that the module removed.
+- `place`, `page_at`, `boxes`, `span` and `place_at` are exact to the line, not to the character, for two texts: one with bytes that are not UTF-8, and one with soft hyphens that the module removed.
 - A document always has one page or more. A flow with no block has one page with no row.
 
 ## Speed
@@ -1782,6 +1784,18 @@ pub function (s: Shaped) boxes(p: Pages, k: i32, block: i32, from: i32, to: i32)
 
 ```fern
 <<marks>>=
+// The bytes of `Flow.text` that the line of the row `row` has: the first
+// byte, and the byte after the last byte. A space at the end of the
+// line is not in them. A row with no text gives (-1, -1).
+pub function (s: Shaped) span(p: Pages, row: i32): (i32, i32) {
+  if (row < 0 || row >= p.block.len() || p.line[row] < 0 || s.text_of[p.block[row]] < 0) {
+    return (-1, -1);
+  }
+  let block = p.block[row];
+  let line = p.lines[p.first[block] + p.line[row]];
+  return (s.byte_of(block, line.from), s.byte_of(block, line.to));
+}
+
 // The place of the glyph of the row `row` that is nearest to `x`, or
 // `None` for a row with no text.
 function (s: Shaped) place_in(p: Pages, row: i32, x: i32): Option[Place] {
