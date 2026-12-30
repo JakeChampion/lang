@@ -79,6 +79,7 @@ import "std/filemode";
 import "std/system";
 import "std/terminal";
 import "std/workdir";
+import "std/process";
 
 function blank_line_map(src: string): bool[] {
   let out: bool[] = [false];
@@ -5957,17 +5958,17 @@ function exec_and_wait(path: string, argv: string[]): i32 {
   for i in 1..argv.len() {
     rest = rest.append(argv[i]);
   }
-  let pid = proc_fork();
+  let pid = process.fork();
   if (pid < 0) {
     eprint("fern: -run: cannot start " + path + " (fork failed: " + util.i32_to_string(-pid) + ")");
     return 1;
   }
   if (pid == 0) {
-    let rc = proc_exec(path, rest);
+    let rc = process.exec(path, rest);
     eprint("fern: -run: cannot execute " + path + " (" + util.i32_to_string(-rc) + ")");
     exit(127);
   }
-  return proc_waitpid(pid);
+  return process.wait_code(pid);
 }
 
 function run_built(target: string, out: string, prog_args: string[], qemu: string): i32 {

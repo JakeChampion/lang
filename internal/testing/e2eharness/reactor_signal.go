@@ -9,13 +9,13 @@ func ReactorSignalProbe(mode string) string {
 	if mode == "native" {
 		deliver = `import "std/clock";
 function deliver(): i32 {
-    let child: i32 = proc_fork();
+    let child: i32 = process.fork();
     if (child == 0) {
-        proc_exec("/bin/sh", ["-c", "kill -USR1 $PPID"]);
+        process.exec("/bin/sh", ["-c", "kill -USR1 $PPID"]);
         exit(1);
     }
     if (child < 0) { return child; }
-    return proc_waitpid(child);
+    return process.wait_code(child);
 }
 
 function watcher(port: i32): i32 {
@@ -30,13 +30,13 @@ function watcher(port: i32): i32 {
 function parent_exit(drv: async.RealDriver): i32 {
     let ln: Socket = match (net.listen_with(0, net.listen_options())) { Ok(fd) => fd, Err(e) => { return 1; } };
     let port: i32 = tcp_local_port(ln);
-    let child: i32 = proc_fork();
+    let child: i32 = process.fork();
     if (child == 0) {
-        if (proc_fork() == 0) { exit(watcher(port)); }
+        if (process.fork() == 0) { exit(watcher(port)); }
         clock.sleep_millis(1000 as i64);
         exit(0);
     }
-    if (child < 0 || proc_waitpid(child) != 0) { return 2; }
+    if (child < 0 || process.wait_code(child) != 0) { return 2; }
     if (drv.watch(ln.fd, 1) != 0) { return 3; }
     let got: i32[] = drv.wait(2, Some(time.duration_millis(15000)));
     if (got.len() < 2 || got[0] != ln.fd) { return 4; }
@@ -72,6 +72,7 @@ import "std/time";
 		body += `    if (parent_exit(drv) != 0) { return fail(12); }
 `
 		imports += `import "std/net";
+import "std/process";
 `
 	case "interp":
 		body += `    if (drv.watch_parent() != 0) { return fail(12); }

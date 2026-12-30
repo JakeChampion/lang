@@ -156,6 +156,29 @@ func TestSelfHostConditionalAssignmentsCompileInLinearTime(t *testing.T) {
 	}
 }
 
+// The time to compile a function with N locals that are live across N `if`
+// statements must grow with less than the square of N. A scope for each later
+// statement, or a list of the live locals at each block, gives the square.
+func TestSelfHostLiveLocalsAcrossTestsCompileInLessThanSquareTime(t *testing.T) {
+	program := func(locals int) string {
+		var b strings.Builder
+		b.WriteString("@noinline\nfunction h(x: i32): i32 { return x * 3; }\nfunction main(): i32 {\n  let t = args().len() as i32;\n")
+		for i := range locals {
+			fmt.Fprintf(&b, "  let v%d = h(t);\n", i)
+		}
+		for i := range locals {
+			fmt.Fprintf(&b, "  if (v%[1]d > 3) { t = t ^ %[1]d; }\n", i)
+		}
+		b.WriteString("  return t & 63;\n}\n")
+		return b.String()
+	}
+	const locals = 1000
+	short, long, over := compileGrowth(t, program, locals, 8)
+	if over {
+		t.Errorf("%d locals take %v and %d locals take %v: the time grows too fast", locals, short, 4*locals, long)
+	}
+}
+
 // The time to compile a function that reads N optional results must grow with
 // N, not with the square of N. Each inlined call leaves a join of constant
 // tags to split.

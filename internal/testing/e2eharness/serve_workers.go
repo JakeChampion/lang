@@ -152,8 +152,9 @@ func CheckWorkersStopWithSupervisor(t *testing.T, cmd *exec.Cmd, addr string) {
 func ParentGoneProbe() string {
 	return `import "std/clock";
 import "std/async";
+import "std/process";
 function main(): i32 {
-    let pid: i32 = proc_fork();
+    let pid: i32 = process.fork();
     if (pid != 0) {
         print(pid.to_string());
         return 0;

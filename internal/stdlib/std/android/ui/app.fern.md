@@ -155,6 +155,8 @@ function device(ctx: usize, under: (own painter.Painter) => (painter.Painter, Op
     fallbacks: text.system_fallbacks(ctx, "sans-serif"),
     rtl: (): bool => android.rtl_layout(ctx),
     pointers: (action: i32): ui.Pointer[] => pointers(ctx, action),
+    watch: (fd: i32): bool => android.watch_as(fd, android.IDENT_JOBS),
+    unwatch: (fd: i32): () => android.unwatch(fd),
   };
 }
 ```

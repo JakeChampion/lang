@@ -59,8 +59,9 @@ function main(): i32 {
 
 const signalSendDeliverySource = `import "std/signal";
 import "std/clock";
+import "std/process";
 function main(): i32 {
-    let pid: i32 = proc_fork();
+    let pid: i32 = process.fork();
     if (pid < 0) { return 1; }
     if (pid == 0) {
         clock.sleep_millis(60000 as i64);
@@ -73,7 +74,7 @@ function main(): i32 {
         Err(_) => { return 2; }
     }
     // proc_waitpid reports a signal death as 128+signal.
-    let st: i32 = proc_waitpid(pid);
+    let st: i32 = process.wait_code(pid);
     if (st != 137) { return 3; }
     return 0;
 }

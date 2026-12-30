@@ -64,6 +64,20 @@ function main(): i32 {
       }
       v = v + 1;
     }
+    let keep: bool[] = [];
+    let kept: i32[] = [];
+    for w in 0..f.nvals {
+      keep = keep.append(w % 3 != 1);
+    }
+    for w in ins {
+      if (keep[w]) {
+        kept = kept.append(w);
+      }
+    }
+    if (!same(ssalive.live_in_among(result, bi, ssalive.row_of(result, keep)), kept)) {
+      print("live_in_among");
+      return 3;
+    }
     if (!same(ssalive.live_in_ids(result, bi), ins)) {
       print("live_in_ids");
       return 3;

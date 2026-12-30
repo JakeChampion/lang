@@ -13,6 +13,7 @@ import (
 // moves it above the standard descriptors. The program that the child runs
 // must find none of the moved descriptors open.
 const openCloexecSource = `import "std/filesystem";
+import "std/process";
 
 function main(): i32 {
     stdin().close();
@@ -25,15 +26,15 @@ function main(): i32 {
     if (e.fd < 3) {
         return 14;
     }
-    let pid: i32 = proc_fork();
+    let pid: i32 = process.fork();
     if (pid < 0) {
         return 15;
     }
     if (pid == 0) {
-        proc_exec("/bin/sh", ["-c", "for fd in 3 4 5 6 7 8 9; do if (: <&$fd) 2>/dev/null; then exit 9; fi; done; exit 7"]);
+        process.exec("/bin/sh", ["-c", "for fd in 3 4 5 6 7 8 9; do if (: <&$fd) 2>/dev/null; then exit 9; fi; done; exit 7"]);
         exit(16);
     }
-    let code: i32 = proc_waitpid(pid);
+    let code: i32 = process.wait_code(pid);
     r.close();
     e.close();
     d.close();

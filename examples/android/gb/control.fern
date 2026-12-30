@@ -19,6 +19,7 @@ import "./free";
 import "./keys";
 import "./meter";
 import "./panel";
+import "./party";
 import "./patch";
 import "./roam";
 import "./slots";
@@ -42,7 +43,7 @@ import "./ui";
 // get the file at an address, with a name and a title, and gives the ID of
 // the download or -1. `progress` tells how far a download is, `fetched`
 // gives the bytes of a file that came, and `forget` removes a download and
-// its file.
+// its file. `phone` is the name of the phone.
 pub struct Device {
   read: (string) => string,
   write: (string, string) => (),
@@ -74,6 +75,7 @@ pub struct Device {
   progress: (i64) => download.Progress,
   fetched: (string) => u8[],
   forget: (i64) => (),
+  phone: () => string,
 }
 
 // `machine` is the machine with the ROM that runs, and `name` the name of
@@ -115,6 +117,13 @@ pub struct Device {
 // `job` is the ID of the download that runs, or -1, and `game` the free
 // game that it gets. `line` tells how far it is, and `polls` counts the
 // frames to the next look at it.
+// `party` is the game of two persons, and `mail` what the network gave for it.
+// `joined` tells that the consoles of the two phones run together. `other` is
+// the console of the other person, with a cable. When the two play on the
+// console of the other person, `aside` is the one of this person. `tries`
+// counts the games that the search for the ROM of the other person looked
+// at, and `friend` is the name of its files. `owed` is the time that the consoles are late, and `still` the time that
+// they wait for the other phone, both in seconds.
 // `shown` tells that the window shows. `awake` tells that the app keeps
 // the screen on. `dirty` tells that the screen is not the picture of the
 // app.
@@ -178,6 +187,15 @@ pub struct App {
   line: string,
   polls: i32,
   asked: bool,
+  party: party.Party,
+  mail: party.Mail,
+  joined: bool,
+  other: Option[console.Console],
+  aside: Option[console.Console],
+  tries: i32,
+  friend: string,
+  owed: f64,
+  still: f64,
   shown: bool,
   awake: bool,
   dirty: bool,
@@ -185,7 +203,7 @@ pub struct App {
 
 // The app before its first event, with its files in the directory `dir`.
 pub function new(dev: Device, dir: string): App {
-  return App { dev: dev, window: 0 as usize, dir: dir, page: ui.LIBRARY, machine: None, name: "", library: [], covers: [], query: "", cheats: [], steps: [], changes: [], draft: [], cursor: -1, marked: 0, doomed: "", scroll: 0, note: "", patch: [], patched: "", sure: 0u32, top: 0, last_ns: 0, touched: 0, typed: 0, tilted: 0, codes: keys.plain(), waits: -1, felt: true, turns: 0, high: panel.plain(), broad: panel.plain(), group: -1, pressed: false, from_x: 0.0f32, from_y: 0.0f32, from_scroll: 0, moved: false, sound: true, palette: 0, look: 0, soft: false, ahead: 0, times: false, meter: meter.new(), fast: false, speed: 3, tape: tape.new(), beats: 0, rewound: false, slots: [], asking: -1, lit: 0, lit_frames: 0, job: -1i64, game: 0, line: "", polls: 0, asked: false, shown: false, awake: false, dirty: true };
+  return App { dev: dev, window: 0 as usize, dir: dir, page: ui.LIBRARY, machine: None, name: "", library: [], covers: [], query: "", cheats: [], steps: [], changes: [], draft: [], cursor: -1, marked: 0, doomed: "", scroll: 0, note: "", patch: [], patched: "", sure: 0u32, top: 0, last_ns: 0, touched: 0, typed: 0, tilted: 0, codes: keys.plain(), waits: -1, felt: true, turns: 0, high: panel.plain(), broad: panel.plain(), group: -1, pressed: false, from_x: 0.0f32, from_y: 0.0f32, from_scroll: 0, moved: false, sound: true, palette: 0, look: 0, soft: false, ahead: 0, times: false, meter: meter.new(), fast: false, speed: 3, tape: tape.new(), beats: 0, rewound: false, slots: [], asking: -1, lit: 0, lit_frames: 0, job: -1i64, game: 0, line: "", polls: 0, asked: false, party: party.off(), mail: party.no_mail(), joined: false, other: None, aside: None, tries: 0, friend: "", owed: 0.0, still: 0.0, shown: false, awake: false, dirty: true };
 }
 
 // The most ROMs that the list keeps.
@@ -288,8 +306,12 @@ pub function file_name(document: string): string {
   return unsafe { string_from_bytes_unchecked(out.take(28)) };
 }
 
-// The memory of a cartridge with a battery goes in its file.
+// The memory of a cartridge with a battery goes in its file. The console of
+// the other person has no file here.
 function stored(s: App): () {
+  if (s.aside.is_some()) {
+    return;
+  }
   if let Some(m) = s.machine {
     if (console.unsaved(m) && s.name.len() > 0 && s.dir.len() > 0) {
       s.dev.write_bytes(s.dir + "/" + s.name + ".sav", console.saved(m));
@@ -313,15 +335,17 @@ const LEFT: string = ".left";
 function held(own s: App): App {
   stored(s);
   if let Some(m) = s.machine {
-    if (s.dir.len() > 0 && s.page == ui.PLAY) {
+    if (s.dir.len() > 0 && s.page == ui.PLAY && s.aside.is_none()) {
       s.dev.write_bytes(files(s) + LEFT, console.snapshot(m));
       let picture = slots.picture(m, s.dev.wall(), slots.COVER_STEP);
       s.dev.write_bytes(files(s) + slots.COVER, picture);
       s = covered(s, picture);
     }
   }
-  if let Some(m) = s.machine {
-    console.press(m, 0);
+  if (!s.joined) {
+    if let Some(m) = s.machine {
+      console.press(m, 0);
+    }
   }
   return App { ...s, last_ns: 0, touched: 0, typed: 0, tilted: 0, rewound: false, fast: s.fast != ((all_held(s) & keys.FAST) != 0) };
 }
@@ -416,6 +440,7 @@ function rows(s: App): string[] {
     ui.FREE => free_rows(),
     ui.CODE => CODE_ROWS.take(CODE_ROWS.len()),
     ui.CHEATS => cheat_rows(s),
+    ui.LINK => link_rows(s),
     _ => library_rows(s),
   };
 }
@@ -436,12 +461,12 @@ function cheat_rows(s: App): string[] {
   return out;
 }
 
-// The ROM that runs and its cheats, the ROM of the app, and the ROMs of the
+// The ROM that runs with its cheats and the game of two persons, the ROM of the app, and the ROMs of the
 // person.
 function library_rows(s: App): string[] {
   let out: string[] = [];
   if (s.machine.is_some()) {
-    out = out.append("RESUME " + shown_name(s.name)).append("CHEATS");
+    out = out.append("RESUME " + shown_name(s.name)).append("CHEATS").append("TWO PLAYERS");
   }
   out = out.append("DEMO");
   for name in s.library {
@@ -455,7 +480,7 @@ function library_rows(s: App): string[] {
 // list.
 function opened(own s: App, name: string): App {
   let rom = if (name.len() == 0) { demo.rom() } else { s.dev.read_bytes(s.dir + "/" + name + ".gb") };
-  let t = held(s);
+  let t = unlinked(held(s));
   match (console.load(rom, t.dev.rate())) {
     Err(why) => {
       log.info("gb: refused " + why);
@@ -606,7 +631,8 @@ const MOST_BYTES: i32 = 67108864;
 // The person chose the document `document` with the bytes `bytes`: a ROM,
 // a patch, a save, an archive with a ROM or a patch, or the saves of all
 // games.
-pub function imported(own s: App, document: string, bytes: u8[]): App {
+pub function imported(own a: App, document: string, bytes: u8[]): App {
+  let s = unlinked(a);
   if (backup.is_backup(bytes)) {
     return saves_back(s, bytes);
   }
@@ -801,6 +827,7 @@ function details(s: App): string[] {
     ui.CODE => code_details(s),
     ui.CHEATS => cheat_details(s),
     ui.FREE => free_details(s),
+    ui.LINK => link_details(s),
     _ => library_details(s),
   };
 }
@@ -989,7 +1016,7 @@ function event(own s: App, e: android.Event): App {
     },
     android.Stop => {
       s.dev.quiet();
-      return App { ...held(s), shown: false };
+      return App { ...unlinked(held(s)), shown: false };
     },
     android.Pause => {
       return held(s);
@@ -1004,7 +1031,7 @@ function event(own s: App, e: android.Event): App {
       return sticks(s);
     },
     android.Vsync(ns) => {
-      return frame(polled(App { ...s, asked: false }), ns);
+      return frame(linked(polled(App { ...s, asked: false })), ns);
     },
     _ => {
       return window_event(s, e);
@@ -1052,11 +1079,16 @@ function pressed(own s: App, before: i32): App {
   if (now == before) {
     return s;
   }
-  if let Some(m) = s.machine {
-    console.press(m, now & 0xFFFF);
+  if (!s.joined) {
+    if let Some(m) = s.machine {
+      console.press(m, now & 0xFFFF);
+    }
   }
   log.info("gb: keys " + now.to_string());
   let times = if (s.times) { meter.touched(s.meter, s.dev.now()) } else { s.meter };
+  if (s.joined) {
+    return App { ...s, meter: times, dirty: true };
+  }
   let t = turning(App { ...s, meter: times, dirty: true }, (now & keys.REWIND) != 0);
   // The key of FAST holds the speed: its lift gives the old speed.
   if (((now ^ before) & keys.FAST) != 0) {
@@ -1069,7 +1101,8 @@ function pressed(own s: App, before: i32): App {
 function listed(own s: App): App {
   log.info("gb: menu");
   s.dev.quiet();
-  return App { ...held(s), page: ui.LIBRARY, pressed: false, dirty: true };
+  let page = if (s.joined) { ui.LINK } else { ui.LIBRARY };
+  return App { ...held(s), page: page, scroll: 0, pressed: false, dirty: true };
 }
 
 // The frames of the display that a button of the bar stays lit for.
@@ -1177,6 +1210,9 @@ function sped(own s: App): App {
 function bar_tap(own s: App, button: i32): App {
   if (button == ui.MENU) {
     return listed(s);
+  }
+  if (s.joined) {
+    return s;
   }
   if (button == ui.FAST) {
     return sped(s);
@@ -1461,18 +1497,26 @@ function settings_tap(own s: App, x: f32, y: f32): App {
 // A tap on the row `row` of the list.
 function row_tap(own s: App, row: i32, x: f32): App {
   let first = crossed(s) - 1;
-  if (row == 0 && first == 2) {
+  if (row == 0 && first > 0) {
     log.info("gb: resumed");
     return App { ...s, page: ui.PLAY, last_ns: 0, tilted: 0, dirty: true };
   }
   if (row == first) {
     return opened(s, "");
   }
-  if (row == 1 && first == 2) {
+  if (row > first) {
+    return game_tap(s, row, x);
+  }
+  if (row == 1) {
     log.info("gb: cheats");
     return cheat_page(App { ...s, asking: -1 });
   }
-  let name = s.library[row - first - 1];
+  return link_page(s);
+}
+
+// A tap on the row `row` of a ROM of the person.
+function game_tap(own s: App, row: i32, x: f32): App {
+  let name = s.library[row - crossed(s)];
   if (on_cross(s, row, x)) {
     return App { ...s, doomed: name, note: "", dirty: true };
   }
@@ -1481,7 +1525,7 @@ function row_tap(own s: App, row: i32, x: f32): App {
 
 // The first row of the list with a ROM of the person.
 function crossed(s: App): i32 {
-  return if (s.machine.is_some()) { 3 } else { 1 };
+  return if (s.machine.is_some()) { 4 } else { 1 };
 }
 
 // The row of the ROM that the list asks about, or -1.
@@ -1679,6 +1723,9 @@ function tapped(own s: App, x: f32, y: f32): App {
   if (s.page == ui.CODE) {
     return code_tap(s, x, y);
   }
+  if (s.page == ui.LINK) {
+    return link_tap(s, x, y);
+  }
   return library_tap(s, x, y);
 }
 
@@ -1710,6 +1757,9 @@ function back(own s: App): App {
   }
   if (s.page == ui.CODE) {
     return cheat_page(s);
+  }
+  if (s.page == ui.LINK) {
+    return link_back(s);
   }
   if (s.page != ui.LIBRARY) {
     log.info("gb: page closed");
@@ -1946,6 +1996,9 @@ function frame(own s: App, ns: i64): App {
   if (s.page != ui.PLAY) {
     return s;
   }
+  if (s.joined) {
+    return together(s, m, ns);
+  }
   if (s.rewound) {
     return App { ...wound(s, m), last_ns: ns };
   }
@@ -1961,9 +2014,306 @@ function frame(own s: App, ns: i64): App {
   return App { ...wound(s, m), last_ns: ns, lit: lit, lit_frames: lit_frames, dirty: true };
 }
 
-// The screen stays on while the machine runs.
+// The page of the game of two persons shows, and the search for a phone
+// starts.
+function link_page(own s: App): App {
+  log.info("gb: two players");
+  let orders = s.party.orders;
+  let p = party.search(s.dev.phone() + ": " + shown_name(s.name), s.dev.now());
+  return App { ...turned(s, ui.LINK), party: party.Party { ...p, orders: orders } };
+}
+
+function link_rows(s: App): string[] {
+  if (s.party.phase == party.SEARCH) {
+    let out: string[] = [];
+    for peer in s.party.peers {
+      out = out.append(peer.name);
+    }
+    return if (out.len() > 0) { out } else { ["SEARCHING"] };
+  }
+  if (s.party.phase == party.ASK) {
+    return if (s.party.said_yes) { ["STOP"] } else { ["YES", "NO"] };
+  }
+  return if (s.joined) { ["GO ON", "STOP"] } else { [] };
+}
+
+function link_details(s: App): string[] {
+  let out: string[] = [];
+  if (s.party.phase == party.SEARCH) {
+    for peer in s.party.peers {
+      out = out.append("TAP TO PLAY TOGETHER");
+    }
+    return if (out.len() > 0) { out } else { ["OPEN THIS PAGE ON THE OTHER PHONE"] };
+  }
+  if (s.party.phase == party.ASK && !s.party.said_yes) {
+    return ["BOTH PHONES SHOW " + s.party.code, "THE CODES ARE DIFFERENT"];
+  }
+  return out;
+}
+
+function link_note(s: App): string {
+  let phase = s.party.phase;
+  if (phase == party.SEARCH) {
+    return if (s.party.why.len() > 0) { s.party.why } else { "BOTH PHONES USE THE SAME WI-FI" };
+  }
+  if (phase == party.ASK) {
+    return if (s.party.said_yes) { "THE OTHER PHONE MUST SAY YES: " + s.party.code } else { "DO BOTH PHONES SHOW " + s.party.code + "?" };
+  }
+  if (phase == party.PLAY) {
+    return "THE GAME WAITS ON BOTH PHONES";
+  }
+  return if (phase < party.ASK) { "CALLING THE OTHER PHONE" } else { "THE GAMES GO TO BOTH PHONES" };
+}
+
+// A tap at (`x`, `y`) on the page of the game of two persons.
+function link_tap(own s: App, x: f32, y: f32): App {
+  let (w, h) = size(s);
+  if (look.contains(ui.main_button(w, h), x, y)) {
+    return link_back(s);
+  }
+  let row = ui.row_at(w, h, s.top, s.scroll, rows(s).len(), x, y);
+  if (row < 0) {
+    return s;
+  }
+  if (s.party.phase == party.SEARCH) {
+    let now = s.dev.now();
+    return App { ...s, party: party.choose(s.party, row, now), dirty: true };
+  }
+  if (s.joined && row == 0) {
+    return played(s, 0);
+  }
+  if (s.party.phase == party.ASK && !s.party.said_yes && row == 0) {
+    return accepted(s);
+  }
+  return link_page(unlinked(s));
+}
+
+function accepted(own s: App): App {
+  let Some(m) = s.machine else {
+    return s;
+  };
+  let sum = crc32.of(rom_of(s, s.name));
+  let kind = console.kind(m);
+  let name = s.name;
+  log.info("gb: two players, yes");
+  return App { ...s, party: party.accept(s.party, kind, sum, name), dirty: true };
+}
+
+// The back key goes to the game of two persons, or it ends the search.
+function link_back(own s: App): App {
+  return if (s.joined) { played(s, 0) } else { turned(unlinked(s), ui.LIBRARY) };
+}
+
+// The bytes of the ROM with the files `name`.
+function rom_of(s: App, name: string): u8[] {
+  return if (name.len() == 0) { demo.rom() } else { s.dev.read_bytes(s.dir + "/" + name + ".gb") };
+}
+
+// The game of two persons ends, or the search for one.
+function unlinked(own s: App): App {
+  if (s.party.phase == party.OFF) {
+    return s;
+  }
+  let t = App { ...s, party: party.close(s.party) };
+  return parted(t);
+}
+
+// The consoles of the two phones do not run together after this. The person
+// has the console of the time before, with the cheats of its game.
+function parted(own s: App): App {
+  if (!s.joined) {
+    return s;
+  }
+  log.info("gb: two players, end");
+  if let Some(o) = s.other {
+    console.release(o);
+  }
+  if let Some(mine) = s.aside {
+    if let Some(m) = s.machine {
+      console.release(m);
+    }
+    s = App { ...s, machine: Some(mine) };
+  } else if let Some(m) = s.machine {
+    console.part(m);
+    console.press(m, 0);
+  }
+  let all = s.cheats;
+  return cheated(App { ...s, joined: false, other: None, aside: None, still: 0.0, tape: tape.new(), last_ns: 0 }, all);
+}
+
+// The network has the orders of the app.
+pub function posted(own s: App): App {
+  return App { ...s, party: party.sent(s.party) };
+}
+
+// The game of two persons after a frame of the display.
+function linked(own s: App): App {
+  if (s.party.phase == party.OFF) {
+    return s;
+  }
+  let now = s.dev.now();
+  let phase = s.party.phase;
+  let mail = s.mail;
+  let p = party.step(s.party, mail, now);
+  let t = App { ...s, party: p, mail: party.no_mail(), dirty: s.dirty || s.page == ui.LINK };
+  if (t.party.phase != phase) {
+    log.info("gb: two players, phase " + t.party.phase.to_string() + " " + t.party.why);
+  }
+  if (t.joined && t.party.phase != party.PLAY) {
+    t.dev.quiet();
+    return turned(held(parted(t)), ui.LINK);
+  }
+  if (t.party.phase == party.MEET) {
+    return matched(t, now);
+  }
+  return if (t.party.phase == party.READY) { joined(t, now) } else { t };
+}
+
+function failed(own s: App, why: string, now: i64): App {
+  log.info("gb: two players, " + why);
+  return App { ...s, party: party.ended(s.party, why, now) };
+}
+
+// The two games go together: two pads need the same game, and a cable needs
+// the ROM of the other person on this phone also. The search for that ROM
+// looks at one game in each frame.
+function matched(own s: App, now: i64): App {
+  let Some(m) = s.machine else {
+    return s;
+  };
+  let Some(there) = s.party.hello else {
+    return s;
+  };
+  if (there.kind != console.kind(m)) {
+    return failed(s, "THE GAMES ARE FOR DIFFERENT CONSOLES", now);
+  }
+  let two = console.two_pads(m);
+  let names = [s.name].concat(if (two) { [] } else { ["", there.name].concat(s.library) });
+  if (s.tries >= names.len()) {
+    return failed(App { ...s, tries: 0 }, if (two) { "BOTH PHONES MUST RUN THE SAME GAME" } else { "THIS PHONE NEEDS THE GAME " + there.name }, now);
+  }
+  let name = names[s.tries];
+  if (crc32.of(rom_of(s, name)) != there.sum) {
+    return App { ...s, tries: s.tries + 1 };
+  }
+  return offered(App { ...s, friend: name, tries: 0 }, m, two);
+}
+
+// The state of the console of this phone goes to the other phone, with no
+// cheat. Two persons who share a console use the one of the phone that leads.
+function offered(own s: App, m: console.Console, two: bool): App {
+  let all = s.cheats;
+  let t = App { ...cheated(s, []), cheats: all };
+  let leads = t.party.leads;
+  let state = if (two && !leads) { [] } else { console.snapshot(m) };
+  let wall = t.dev.wall();
+  let zone = t.dev.zone();
+  return App { ...t, party: party.give(t.party, state, !two || !leads, wall, zone) };
+}
+
+// The states are on both phones: the consoles run together.
+function joined(own s: App, now: i64): App {
+  let Some(m) = s.machine else {
+    return s;
+  };
+  let same = console.resume(m, console.snapshot(m));
+  let two = console.two_pads(m);
+  if (two && s.party.leads) {
+    return started(s, None, None);
+  }
+  let Ok(o) = console.load(rom_of(s, s.friend), s.dev.rate()) else {
+    return failed(s, "THIS PHONE CANNOT RUN THE GAME", now);
+  };
+  if (!console.resume(o, s.party.state)) {
+    console.release(o);
+    return failed(s, "THE PHONES NEED THE SAME VERSION OF THE APP", now);
+  }
+  if (two) {
+    return started(App { ...s, machine: Some(o) }, None, Some(m));
+  }
+  let cable = if (s.party.leads) { console.join(m, o) } else { console.join(o, m) };
+  return started(s, Some(o), None);
+}
+
+function started(own s: App, other: Option[console.Console], aside: Option[console.Console]): App {
+  log.info("gb: two players, start with a delay of " + s.party.delay.to_string());
+  let t = App { ...s, party: party.begin(s.party), joined: true, other: other, aside: aside, owed: 0.0, still: 0.0, fast: false, rewound: false, touched: 0, typed: 0, tilted: 0 };
+  return played(t, 0);
+}
+
+// A step of a game of two persons, in seconds.
+const STEP: f64 = 1.0 / 60.0;
+
+// The seconds that the consoles wait before the display tells it.
+const STILL: f64 = 0.7;
+
+// The consoles of a game of two persons run for the time since the last frame
+// of the display, in whole steps. A step waits for the buttons of the other
+// phone.
+function together(own s: App, m: console.Console, ns: i64): App {
+  let dt = since(s.last_ns, ns);
+  let owed = s.owed + step_time(s, dt);
+  let now = s.dev.now();
+  let keys = all_held(s) & 0xFFFF;
+  let p = s.party;
+  let ran = 0;
+  while (owed > STEP * 0.9 && ran < 4 && party.due(p)) {
+    let (q, one, two) = party.next(p, keys);
+    p = q;
+    stepped(m, s.other, p, one, two);
+    if (party.marks(p)) {
+      p = party.marked(p, both_sums(m, s.other), now);
+    }
+    owed -= STEP;
+    ran += 1;
+  }
+  heard(s, m);
+  let still = if (ran > 0) { 0.0 } else { s.still + dt };
+  return App { ...s, party: p, owed: if (owed > 4.0 * STEP) { 4.0 * STEP } else { owed }, still: still, last_ns: ns, dirty: true };
+}
+
+// The consoles run for one step with the buttons `one` and `two`.
+function stepped(m: console.Console, other: Option[console.Console], p: party.Party, one: i32, two: i32): () {
+  let now = p.clock + (p.steps / 60) as i64;
+  console.time(m, now, p.zone);
+  let Some(o) = other else {
+    console.press_two(m, one, two);
+    console.run(m, STEP);
+    return;
+  };
+  console.time(o, now, p.zone);
+  let (first, second) = if (p.leads) { (m, o) } else { (o, m) };
+  console.press(first, one);
+  console.press(second, two);
+  console.run_two(first, second, STEP);
+}
+
+// The checksum of the memory of the consoles. It does not tell which console
+// is the first one.
+function both_sums(m: console.Console, other: Option[console.Console]): u32 {
+  let sum = console.sum(m);
+  if let Some(o) = other {
+    return sum ^ console.sum(o);
+  }
+  return sum;
+}
+
+// The sound of the console of this phone plays. The one of the other console
+// goes away.
+function heard(s: App, m: console.Console): () {
+  if let Some(o) = s.other {
+    let gone = console.sound(o);
+  }
+  let frames = console.sound(m);
+  if (s.sound) {
+    s.dev.sound(frames);
+  }
+}
+
+// The screen stays on while the machine runs, and while two phones make a
+// game together.
 function woken(own s: App): App {
-  let on = s.shown && s.page == ui.PLAY;
+  let on = s.shown && (s.page == ui.PLAY || s.party.phase != party.OFF);
   if (on == s.awake) {
     return s;
   }
@@ -2006,14 +2356,14 @@ function red_row(s: App): i32 {
 }
 
 function view(s: App): ui.View {
-  return ui.View { covers: pictures(s), query: s.query, cursor: cursor(s), look: s.look, soft: s.soft, page: s.page, top: s.top, rows: rows(s), details: details(s), values: row_values(s), crossed: first_cross(s), doomed: red_row(s), scroll: s.scroll, note: s.note, palette: s.palette, keys: all_held(s), fast: s.fast, rewound: s.rewound, lit: s.lit, slots: s.slots, ages: ages(s), tweaks: tweaks(s), group: s.group, times: if (s.times) { s.meter.line } else { "" }, machine: s.machine };
+  return ui.View { covers: pictures(s), query: s.query, cursor: cursor(s), look: s.look, soft: s.soft, page: s.page, top: s.top, rows: rows(s), details: details(s), values: row_values(s), crossed: first_cross(s), doomed: red_row(s), scroll: s.scroll, note: if (s.page == ui.LINK) { link_note(s) } else { s.note }, palette: s.palette, keys: all_held(s), fast: s.fast, rewound: s.rewound, lit: s.lit, slots: s.slots, ages: ages(s), tweaks: tweaks(s), group: s.group, times: if (s.still > STILL) { "THE OTHER PHONE WAITS" } else if (s.times) { s.meter.line } else { "" }, machine: s.machine };
 }
 
 // Draws the app on the frame `f`. A machine that runs at the speed of the
 // console can show its pictures early.
 function render(f: draw.Frame, s: App): () {
   let v = view(s);
-  if (s.page == ui.PLAY && s.ahead > 0 && !s.fast && !s.rewound) {
+  if (s.page == ui.PLAY && s.ahead > 0 && !s.fast && !s.rewound && s.other.is_none()) {
     if let Some(m) = s.machine {
       console.ahead(m, s.ahead, (): () => ui.render(f, v));
       return;
@@ -2038,7 +2388,7 @@ function drawn(own s: App): App {
 // A machine that runs on a window that shows gets each frame of the
 // display. A download gets them also, so the app can look at it.
 function framed(own s: App): App {
-  let busy = s.page == ui.PLAY || s.job >= 0i64;
+  let busy = s.page == ui.PLAY || s.job >= 0i64 || s.party.phase != party.OFF;
   if (s.asked || !busy || !s.shown || s.window == 0 as usize) {
     return s;
   }

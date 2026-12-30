@@ -80,8 +80,8 @@ func TestSelfHostInterruptRules(t *testing.T) {
 	}{
 		"unknown slot":  {"@interrupt(\"nmi2\")\nfunction h(): () {}" + main, "E103", "slot \"nmi2\""},
 		"slot twice":    {"@interrupt(\"irq\")\nfunction a(): () {}\n@interrupt(\"irq\")\nfunction b(): () {}" + main, "E103", "which another handler already takes"},
-		"a parameter":   {"@interrupt(\"irq\")\nfunction h(n: i32): () {}" + main, "E103", "must take no parameters and return void"},
-		"a result":      {"@interrupt(\"irq\")\nfunction h(): i32 {\n  return 1;\n}" + main, "E103", "must take no parameters and return void"},
+		"a parameter":   {"@interrupt(\"irq\")\nfunction h(n: i32): () {}" + main, "E103", "must take no parameters and return ()"},
+		"a result":      {"@interrupt(\"irq\")\nfunction h(): i32 {\n  return 1;\n}" + main, "E103", "must take no parameters and return ()"},
 		"implies @norc": {"@interrupt(\"irq\")\nfunction h(): () {\n  let s = \"x\";\n}" + main, "E102", "`@interrupt` function \"h\" may not use a string"},
 		"a recursion":   {"@norc\nfunction walk(n: i64): i64 {\n  if (n == 0i64) {\n    return 0i64;\n  }\n  return step(n);\n}\n@norc\nfunction step(n: i64): i64 {\n  return walk(n - 1i64);\n}\n@norc\nfunction (n: i64) start(): i64 {\n  return step(n);\n}\n@interrupt(\"irq\")\nfunction h(): () {\n  let n = 9i64;\n  n.start();\n}" + main, "E103", "`@interrupt` function \"h\" reaches \"walk\", which can call itself again before it returns"},
 	} {

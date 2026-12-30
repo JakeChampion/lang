@@ -27,27 +27,28 @@ func TestSupervisedServeInterpFallback(t *testing.T) {
 }
 
 const procForkProbeSrc = `
+import "std/process";
 function boom(i: i32): i32 {
     let a: i32[] = [1, 2, 3];
     return a[i];
 }
 function main(): i32 {
-    let pid: i32 = proc_fork();
+    let pid: i32 = process.fork();
     if (pid < 0) { return 90; }
     if (pid == 0) {
         exit(7);
         return 7;
     }
-    let code: i32 = proc_waitpid(pid);
+    let code: i32 = process.wait_code(pid);
     if (code != 7) { return 91; }
-    let pid2: i32 = proc_fork();
+    let pid2: i32 = process.fork();
     if (pid2 < 0) { return 92; }
     if (pid2 == 0) {
         let x: i32 = boom(9);
         exit(x);
         return x;
     }
-    let code2: i32 = proc_waitpid(pid2);
+    let code2: i32 = process.wait_code(pid2);
     if (code2 != 134) { return 93; }
     return 0;
 }`
@@ -65,9 +66,10 @@ func TestProcForkWaitpidArm64(t *testing.T) {
 }
 
 func TestProcForkWaitpidInterpENOSYS(t *testing.T) {
-	src := `function main(): i32 {
-    if (proc_fork() != -38) { return 1; }
-    if (proc_waitpid(12345) != -10) { return 2; }
+	src := `import "std/process";
+function main(): i32 {
+    if (process.fork() != -38) { return 1; }
+    if (process.wait_code(12345) != -10) { return 2; }
     return 0;
 }`
 	if code := runInterpExit(t, src); code != 0 {

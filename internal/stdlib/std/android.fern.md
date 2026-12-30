@@ -291,7 +291,7 @@ From Android 13 the system gives the back key and the back gesture to a callback
 
 Before Android 15, the keyboard counts only for an activity with `android:windowSoftInputMode` set to adjust its size, as `fern -apk` sets it. From Android 15 the window goes under the bars and the keyboard. Then the insets come from the bars, the keyboard and the cutout of the display.
 
-`Ready` has the ident of a source that another module added to the looper of the loop thread, when that source has data. The module reads the data when it gets the event, so the looper does not give the same data again. `std/android/sensors` adds its queue with the ident `IDENT_SENSORS`, and `std/android/camera` adds a pipe with the ident `IDENT_CAMERA`.
+`Ready` has the ident of a source that another module added to the looper of the loop thread, when that source has data. The module reads the data when it gets the event, so the looper does not give the same data again. `std/android/sensors` adds its queue with the ident `IDENT_SENSORS`, and `std/android/camera` adds a pipe with the ident `IDENT_CAMERA`. `std/android/ui` adds the end descriptor of each job with the ident `IDENT_JOBS`.
 
 An app adds a descriptor of its own with `watch`, such as a socket that does not block. While the descriptor has bytes to read, the loop gives `Ready` with the ident that the app gave. So an app with a connection does not need a short `timeout` to read it: it reads when `Ready` comes. The idents from `IDENT_APP` are free for the app. `unwatch` takes the descriptor from the looper. Call it before the descriptor closes.
 
@@ -1467,13 +1467,16 @@ const IDENT_MESSAGE: i32 = 1;
 const IDENT_INPUT: i32 = 2;
 
 // The first ident of a source that another module adds to the looper of
-// the loop thread. std/android/sensors uses IDENT_SENSORS, and
-// std/android/camera uses IDENT_CAMERA.
+// the loop thread. std/android/sensors uses IDENT_SENSORS,
+// std/android/camera uses IDENT_CAMERA, and std/android/ui uses IDENT_JOBS.
 const IDENT_READY: i32 = 3;
 
 pub const IDENT_SENSORS: i32 = 3;
 
 pub const IDENT_CAMERA: i32 = 4;
+
+// The ident of the end descriptor of a job of std/android/ui.
+pub const IDENT_JOBS: i32 = 5;
 
 // The first ident that an app can give to `watch`.
 pub const IDENT_APP: i32 = 16;
@@ -1484,7 +1487,15 @@ pub const IDENT_APP: i32 = 16;
 // `IDENT_APP` or the looper refuses the descriptor. Call it on the loop
 // thread, in a step.
 pub function watch(fd: i32, ident: i32): bool {
-  if (ident < IDENT_APP || fd < 0) {
+  if (ident < IDENT_APP) {
+    return false;
+  }
+  return watch_as(fd, ident);
+}
+
+// As `watch`, for the module that owns the ident `ident`.
+pub function watch_as(fd: i32, ident: i32): bool {
+  if (fd < 0) {
     return false;
   }
   unsafe {

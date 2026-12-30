@@ -10,7 +10,7 @@ import "std/net";
 import "std/opus";
 import "./lan";
 import "./protocol";
-import "./secure";
+import "../secure";
 import "./session";
 import "./voice";
 
