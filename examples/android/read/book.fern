@@ -3,14 +3,18 @@
 // pages of `std/epub/page`.
 //
 // The module has no Android code, so the host tests it.
+import "core/cmp";
 import "std/css";
 import "std/epub";
 import "std/epub/flow";
 import "std/epub/page";
+import "std/gif";
 import "std/jpeg";
 import "std/option";
 import "std/png";
 import "std/result";
+import "std/webp";
+import "std/string";
 import "std/truetype";
 import "std/utf8";
 import "std/woff";
@@ -49,7 +53,24 @@ pub struct Chapter {
 // that the person went to. A new size of the page does not change it.
 // Thus the reader comes back to the same page after a change and the
 // change back.
-pub struct Reading { book: epub.Book, fonts: page.Fonts, view: View, chapter: Chapter, page: i32, anchor: page.Place }
+//
+// `query` is the text that the person looks for, or "". `missed` tells
+// that the last search found no page. `seek` is 1 or -1 while a search
+// looks in the other documents of the spine, and 0 at other times. It
+// is the direction of the search. `from` is the document that the
+// search reads next.
+pub struct Reading {
+  book: epub.Book,
+  fonts: page.Fonts,
+  view: View,
+  chapter: Chapter,
+  page: i32,
+  anchor: page.Place,
+  query: string,
+  missed: bool,
+  seek: i32,
+  from: i32,
+}
 
 function head_of(d: xml.Document): Option[i32] {
   for n in d.elements(d.root()) {
@@ -165,7 +186,27 @@ function no_picture(): Picture {
   return Picture { width: 0, height: 0, pixels: [] };
 }
 
-// The picture of the bytes of a PNG file or of a JPEG file.
+// The picture of the bytes of a WebP file. An animated file gives its
+// first frame.
+function webp_picture(bytes: u8[]): Picture {
+  let Ok((w, h)) = webp.size_of(bytes) else {
+    return no_picture();
+  };
+  if (w as i64 * (h as i64) > MOST_PIXELS as i64) {
+    return no_picture();
+  }
+  let first = cell_new(no_picture());
+  let keep = (f: webp.Frame): void => {
+    if (first.get().width == 0) {
+      first.set(Picture { width: f.image.width, height: f.image.height, pixels: f.image.pixels });
+    }
+  };
+  let _ = webp.visit_animation(bytes, keep);
+  return first.get();
+}
+
+// The picture of the bytes of a PNG file, of a JPEG file, of a GIF file
+// or of a WebP file. An animated GIF file gives its first frame.
 pub function decoded(bytes: u8[]): Picture {
   if let Ok(p) = png.decode_rgba8(bytes, MOST_PIXELS) {
     return Picture { width: p.width, height: p.height, pixels: p.rgba };
@@ -173,7 +214,10 @@ pub function decoded(bytes: u8[]): Picture {
   if let Ok(j) = jpeg.decode_image_limit(bytes, MOST_PIXELS as i64) {
     return Picture { width: j.width, height: j.height, pixels: j.pixels };
   }
-  return no_picture();
+  if let Ok(g) = gif.decode(bytes, MOST_PIXELS as i64) {
+    return Picture { width: g.width, height: g.height, pixels: g.pixels };
+  }
+  return webp_picture(bytes);
 }
 
 function pictures_of(b: epub.Book, path: string, f: flow.Flow): Picture[] {
@@ -193,8 +237,12 @@ function natural(ps: Picture[]): page.Size[] {
   return ps.map((p: Picture): page.Size => page.Size { width: p.width as f64, height: p.height as f64 });
 }
 
-// The document `k` of the spine of `b` on pages of the size `v`.
-pub function chapter(b: epub.Book, k: i32, fonts: page.Fonts, v: View): Result[Chapter, string] {
+// A document of the spine before it is on pages: the name of its file,
+// its style sheets with the names of their files, and its flow.
+struct Source { path: string, document: xml.Document, sheets: css.Stylesheet[], files: string[], flow: flow.Flow }
+
+// The document `k` of the spine of `b` for pages of the size `v`.
+function source_of(b: epub.Book, k: i32, v: View): Result[Source, string] {
   if (k < 0 || k >= b.spine.len()) {
     return Err("the book has no document " + k.to_string());
   }
@@ -205,12 +253,17 @@ pub function chapter(b: epub.Book, k: i32, fonts: page.Fonts, v: View): Result[C
   let d = b.document(item).map_err((e: epub.EpubError): string => e.message())?;
   let path = b.items[item].path;
   let (sheets, files) = sheets_of(b, path, d);
+  let f = flow.flow(d, styles_of(d, sheets, v), flow.options(v.width).in_language(b.metadata.language));
+  return Ok(Source { path: path, document: d, sheets: sheets, files: files, flow: f });
+}
+
+// The document `k` of the spine of `b` on pages of the size `v`.
+pub function chapter(b: epub.Book, k: i32, fonts: page.Fonts, v: View): Result[Chapter, string] {
+  let Source { path, document, sheets, files, flow } = source_of(b, k, v)?;
   let all = with_faces(b, page.Fonts { ...fonts }, sheets, files, v);
-  let language = b.metadata.language;
-  let f = flow.flow(d, styles_of(d, sheets, v), flow.options(v.width).in_language(language));
-  let pictures = pictures_of(b, path, f);
-  let shaped = page.shape(f, all, natural(pictures), page.layout(v.width, v.height));
-  return Ok(Chapter { spine: k, path: path, language: language, document: d, sheets: sheets, fonts: all, pictures: pictures, shaped: shaped, pages: shaped.pages() });
+  let pictures = pictures_of(b, path, flow);
+  let shaped = page.shape(flow, all, natural(pictures), page.layout(v.width, v.height));
+  return Ok(Chapter { spine: k, path: path, language: b.metadata.language, document: document, sheets: sheets, fonts: all, pictures: pictures, shaped: shaped, pages: shaped.pages() });
 }
 
 // `c` on pages of the size `v`. Only the blocks that the new size changes
@@ -237,10 +290,11 @@ function loaded(b: epub.Book, fonts: page.Fonts, v: View, k: i32, step: i32): Op
 }
 
 // `r` at the page `k` of the chapter `c`. The reader keeps the fonts of
-// the book that `c` found, for the next chapter.
+// the book that `c` found, for the next chapter. A search that was in
+// progress stops.
 function (r: Reading) shown(c: Chapter, k: i32): Reading {
   let at = c.shaped.place(c.pages, k);
-  return Reading { ...r, fonts: c.fonts, chapter: c, page: k, anchor: at };
+  return Reading { ...r, fonts: c.fonts, chapter: c, page: k, anchor: at, missed: false, seek: 0 };
 }
 
 // The book of the bytes of an EPUB file, at its first page.
@@ -250,7 +304,7 @@ pub function open(bytes: u8[], fonts: page.Fonts, v: View): Result[Reading, stri
     return Err("the book has no document that the app can read");
   };
   let first = c.shaped.place(c.pages, 0);
-  return Ok(Reading { book: b, fonts: c.fonts, view: v, chapter: c, page: 0, anchor: first });
+  return Ok(Reading { book: b, fonts: c.fonts, view: v, chapter: c, page: 0, anchor: first, query: "", missed: false, seek: 0, from: 0 });
 }
 
 // The count of the pages of the open chapter.
@@ -374,28 +428,191 @@ pub function (r: Reading) link_at(x: f64, y: f64): string {
 // column of the page.
 pub struct Passage { text: string, x: f64, y: f64, width: f64, height: f64 }
 
+// A passage with its block, and the bytes of the text of the flow that
+// its rows have.
+struct Part { passage: Passage, block: i32, from: i32, to: i32 }
+
 // `to` with the row `row` of `c`, whose text is `words`. A row of the
 // block of the last passage goes into that passage.
-function with_row(to: Passage[], c: Chapter, row: i32, words: string, joined: bool): Passage[] {
+function with_row(to: Part[], c: Chapter, row: i32, words: string, joined: bool): Part[] {
   let at = c.pages.row(row);
+  let (from, end) = c.shaped.span(c.pages, row);
   let (x, y, w, h) = (at.x as f64 / 64.0, at.y as f64 / 64.0, at.width as f64 / 64.0, at.height as f64 / 64.0);
   let n = to.len();
   if (n == 0 || row == 0 || c.pages.block[row - 1] != at.block) {
-    return to.append(Passage { text: words, x: x, y: y, width: w, height: h });
+    return to.append(Part { passage: Passage { text: words, x: x, y: y, width: w, height: h }, block: at.block, from: from, to: end });
   }
-  let last = to[n - 1];
+  let last = to[n - 1].passage;
   let left = last.x.min(x);
   let right = (last.x + last.width).max(x + w);
   let text = last.text + (if (joined) { "" } else { " " }) + words;
-  return to.take(n - 1).append(Passage { text: text, x: left, y: last.y, width: right - left, height: y + h - last.y });
+  let all = Passage { text: text, x: left, y: last.y, width: right - left, height: y + h - last.y };
+  return to.take(n - 1).append(Part { ...to[n - 1], passage: all, to: end });
 }
 
 // The passages of the page that shows, for a program that reads the page
 // aloud. A word that a hyphen breaks at the end of a row is one word in
 // the text.
 pub function (r: Reading) passages(): Passage[] {
+  return r.parts().map((p: Part): Passage => p.passage);
+}
+
+// The characters after which a sentence can end, and the marks that
+// can follow them in the sentence.
+function is_stop(c: i32): bool {
+  return c == 0x2E || c == 0x21 || c == 0x3F || c == 0x2026;
+}
+
+function is_closer(c: i32): bool {
+  return c == 0x22 || c == 0x27 || c == 0x29 || c == 0x5D || c == 0x201D || c == 0x2019 || c == 0xBB;
+}
+
+function is_space(c: i32): bool {
+  return c == 0x20 || c == 0x0A || c == 0x09 || c == 0xA0;
+}
+
+// The words before a full stop that do not end a sentence.
+const TITLES: string[] = ["Mr", "Mrs", "Ms", "Dr", "St", "Prof", "Sr", "Jr", "vs"];
+
+// True when the full stop before the byte `at` of `text` is after a
+// title such as `Dr`, or after one capital letter. The sentence does
+// not end there.
+function after_title(text: string, at: i32): bool {
+  let stop = at - 1;
+  let from = word_start(text, 0, stop);
+  let word = text[from:stop].unwrap_or("");
+  let initial = word.len() == 1 && word[0] >= 0x41u8 && word[0] <= 0x5Au8;
+  return text[stop] == 0x2Eu8 && (initial || TITLES.contains(word));
+}
+
+// The first byte of `text` at `at` or after it that is not a stop and
+// not a mark that can follow a stop.
+function past_marks(text: string, at: i32): i32 {
+  let to = at;
+  while (to < text.len() && (is_stop(char_at(text, to).0) || is_closer(char_at(text, to).0))) {
+    to += char_at(text, to).1;
+  }
+  return to;
+}
+
+// A sentence with no stop has this many bytes at most, to the next
+// space.
+const MOST_SAID: i32 = 600;
+
+// The byte after the sentence of `text` that starts at the byte `from`.
+// A sentence ends after a full stop, a question mark, an exclamation
+// mark or an ellipsis. A space or the end of the text follows the marks
+// of such an end.
+function sentence_end(text: string, from: i32): i32 {
+  let at = from;
+  while (at < text.len()) {
+    let (c, width) = char_at(text, at);
+    at += width;
+    let to = if (is_stop(c)) { past_marks(text, at) } else { at };
+    let open = to < text.len() && !is_space(char_at(text, to).0);
+    if (is_stop(c) && !open && !after_title(text, at)) {
+      return to;
+    }
+    if (is_space(c) && at - from > MOST_SAID) {
+      return at;
+    }
+  }
+  return at;
+}
+
+// The sentences of `text`: for each, its first byte and the byte after
+// its last byte. A sentence does not start or end with a space.
+pub function sentences_of(text: string): (i32, i32)[] {
+  let out: (i32, i32)[] = [];
+  let from = 0;
+  while (from < text.len()) {
+    if (is_space(char_at(text, from).0)) {
+      from += char_at(text, from).1;
+    } else {
+      let end = sentence_end(text, from);
+      let to = end;
+      while (to > from && is_space(text[to - 1] as i32)) {
+        to -= 1;
+      }
+      out = out.append((from, to));
+      from = end.max(from + 1);
+    }
+  }
+  return out;
+}
+
+// A part of the text of the page that a voice reads at one time. A
+// sentence has its range in the text, and `whole` is -1. A block whose
+// words are not only the text of the flow, such as a picture with a
+// text, is one part: `whole` is then the number of its passage.
+// `language` is the BCP 47 tag of the language of the first words, or
+// "" for text with no language.
+pub struct Saying { text: string, range: Range, whole: i32, language: string }
+
+// The language of the text at the byte `at` of the block `block` of
+// `f`: the language of the last run of the block that starts at `at`
+// or before it.
+function language_at(f: flow.Flow, block: i32, at: i32): string {
+  let b = f.blocks[block];
+  let out = "";
+  for k in b.from.max(0)..b.to.min(f.runs.len()) {
+    if (k == b.from.max(0) || f.runs[k].from <= at) {
+      out = f.styles[f.runs[k].style].lang;
+    }
+  }
+  return out;
+}
+
+function squeezed(words: string): string {
+  return words.replace(" ", "").replace("\n", "").replace("\t", "").replace(SOFT_HYPHEN, "");
+}
+
+// The parts of the passage `k` of a page for a voice.
+function sayings_of(f: flow.Flow, p: Part, k: i32): Saying[] {
+  let text = f.text[p.from.max(0):p.to.max(0)].unwrap_or("");
+  let none = page.Place { block: p.block, at: 0 };
+  if (squeezed(text) != squeezed(p.passage.text)) {
+    return [Saying { text: p.passage.text, range: Range { from: none, to: none }, whole: k, language: language_at(f, p.block, p.from) }];
+  }
+  let out: Saying[] = [];
+  for (a, b) in sentences_of(text) {
+    let words = text[a:b].unwrap_or("").replace(SOFT_HYPHEN, "").replace("\n", " ");
+    let range = Range { from: page.Place { block: p.block, at: p.from + a }, to: page.Place { block: p.block, at: p.from + b } };
+    out = out.append(Saying { text: words, range: range, whole: -1, language: language_at(f, p.block, p.from + a) });
+  }
+  return out;
+}
+
+// The text of the page that shows, in the parts that a voice reads: the
+// sentences of each block.
+pub function (r: Reading) sayings(): Saying[] {
+  let f = r.chapter.shaped.source;
+  let parts = r.parts();
+  let out: Saying[] = [];
+  for k in 0..parts.len() {
+    out = out.concat(sayings_of(f, parts[k], k));
+  }
+  return out;
+}
+
+// The rectangles of the part `s` of the page for a voice.
+pub function (r: Reading) said(s: Saying): Box[] {
+  if (s.whole < 0) {
+    return r.boxes_of(s.range);
+  }
+  let ps = r.passages();
+  if (s.whole >= ps.len()) {
+    return [];
+  }
+  let p = ps[s.whole];
+  return [Box { x: p.x, y: p.y, width: p.width, height: p.height }];
+}
+
+// The passages of the page that shows, each with its block and the
+// bytes of its rows.
+function (r: Reading) parts(): Part[] {
   let c = r.chapter;
-  let out: Passage[] = [];
+  let out: Part[] = [];
   if (r.page < 0 || r.page >= c.pages.count()) {
     return out;
   }
@@ -416,6 +633,265 @@ pub function (r: Reading) followed(href: string): Option[Reading] {
   let (path, id) = epub.resolve(r.chapter.path, href);
   let spine = spine_of(r.book, r.book.find(path)?);
   return if (spine < 0) { None } else { Some(r.at_id(spine, id)) };
+}
+
+// A place of a query in a flow: its block, and its first byte and the
+// byte after its last byte in the text of the flow.
+struct Hit { block: i32, from: i32, to: i32 }
+
+// The bytes of the text of `f` that the block `k` has: the first byte,
+// and the byte after the last byte. A block with no text has no byte.
+function reach_of(f: flow.Flow, k: i32): (i32, i32) {
+  let b = f.blocks[k];
+  let (from, to) = (b.from.max(0), b.to.min(f.runs.len()));
+  return if (from < to) { (f.runs[from].from, f.runs[to - 1].to) } else { (0, 0) };
+}
+
+const SOFT_HYPHEN: string = "\u{00AD}";
+
+// The byte of a text for the byte `k` of that text with no soft hyphen.
+// `gaps` has the places of the soft hyphens of the text. `start` tells
+// that `k` is the first byte of a part, which a soft hyphen does not
+// start.
+function with_gaps(gaps: i32[], k: i32, start: bool): i32 {
+  let n = 0;
+  while (n < gaps.len() && (gaps[n] - 2 * n < k || start && gaps[n] - 2 * n == k)) {
+    n += 1;
+  }
+  return k + 2 * n;
+}
+
+// The places of `query` in the blocks `first` to `last` of `f`. A place
+// is in one block. A letter of ASCII is equal to its other case, and
+// the end of a line is equal to a space. A soft hyphen in the text of
+// the book does not divide a word.
+function hits_in(f: flow.Flow, query: string, first: i32, last: i32): Hit[] {
+  let out: Hit[] = [];
+  let wanted = query.to_ascii_lower();
+  if (wanted.trim() == "") {
+    return out;
+  }
+  for k in first.max(0)..(last + 1).min(f.blocks.len()) {
+    let (from, to) = reach_of(f, k);
+    let words = f.text[from:to].unwrap_or("");
+    let gaps = words.find_all(SOFT_HYPHEN);
+    for at in words.replace(SOFT_HYPHEN, "").replace("\n", " ").to_ascii_lower().find_all(wanted) {
+      out = out.append(Hit { block: k, from: from + with_gaps(gaps, at, true), to: from + with_gaps(gaps, at + wanted.len(), false) });
+    }
+  }
+  return out;
+}
+
+// A rectangle of the page that shows. The lengths are in CSS pixels
+// from the top left corner of the column of the page.
+pub struct Box { x: f64, y: f64, width: f64, height: f64 }
+
+// The places of the query on the page that shows.
+pub function (r: Reading) found(): Box[] {
+  let c = r.chapter;
+  let out: Box[] = [];
+  if (r.query == "" || r.page < 0 || r.page >= c.pages.count() || c.pages.starts[r.page] >= c.pages.starts[r.page + 1]) {
+    return out;
+  }
+  let first = c.pages.block[c.pages.starts[r.page]];
+  let last = c.pages.block[c.pages.starts[r.page + 1] - 1];
+  for h in hits_in(c.shaped.source, r.query, first, last) {
+    for b in c.shaped.boxes(c.pages, r.page, h.block, h.from, h.to) {
+      out = out.append(Box { x: b.x as f64 / 64.0, y: b.y as f64 / 64.0, width: b.width as f64 / 64.0, height: b.height as f64 / 64.0 });
+    }
+  }
+  return out;
+}
+
+// The page of the chapter `c` that a search goes to, or -1. The search
+// looks at the pages after the page `after` for `forward`, and at the
+// pages before the page `after` if not. It takes the nearest page.
+function page_with(c: Chapter, query: string, after: i32, forward: bool): i32 {
+  let found = -1;
+  for h in hits_in(c.shaped.source, query, 0, c.shaped.source.blocks.len() - 1) {
+    let k = c.shaped.page_at(c.pages, page.Place { block: h.block, at: h.from });
+    if (forward && k > after && found < 0 || !forward && k < after) {
+      found = k;
+    }
+  }
+  return found;
+}
+
+// The reader with the query `query`, at the first page of the open
+// document whose text has it. A `step` of 0 starts at the open page and
+// goes to the end. A `step` of 1 starts at the next page. A `step` of -1
+// starts at the page before and goes to the start.
+//
+// When the open document has no such page, the search goes on in the
+// other documents of the book. `seeks` is then true, and each call of
+// `sought` reads one document. A query of spaces is no query.
+pub function (r: Reading) searched(query: string, step: i32): Reading {
+  if (query.trim() == "") {
+    return Reading { ...r, query: "", missed: false, seek: 0 };
+  }
+  let forward = step >= 0;
+  let here = page_with(r.chapter, query, if (step == 0) { r.page - 1 } else { r.page }, forward);
+  let asked = Reading { ...r, query: query };
+  if (here >= 0) {
+    return asked.shown(r.chapter, here);
+  }
+  let way = if (forward) { 1 } else { -1 };
+  return Reading { ...asked, missed: false, seek: way, from: r.chapter.spine + way };
+}
+
+// True while a search looks in the other documents of the book.
+pub function (r: Reading) seeks(): bool {
+  return r.seek != 0;
+}
+
+// The page of the document `k` of the spine that the search of `r` goes
+// to, with the document on pages, or `None`. The search reads the text
+// of a document, and it puts only a document with the query on pages.
+function (r: Reading) page_in(k: i32): Option[(Chapter, i32)] {
+  if (!r.book.spine[k].linear) {
+    return None;
+  }
+  let Ok(s) = source_of(r.book, k, r.view) else {
+    return None;
+  };
+  if (hits_in(s.flow, r.query, 0, s.flow.blocks.len() - 1).len() == 0) {
+    return None;
+  }
+  let Ok(c) = chapter(r.book, k, r.fonts, r.view) else {
+    return None;
+  };
+  let at = page_with(c, r.query, if (r.seek > 0) { -1 } else { c.pages.count() }, r.seek > 0);
+  return if (at < 0) { None } else { Some((c, at)) };
+}
+
+// The reader after its search read one more document of the book. The
+// reader goes to the first page that has the query. A search that finds
+// no page keeps the open page, and `missed` tells it.
+pub function (r: Reading) sought(): Reading {
+  if (r.seek == 0) {
+    return r;
+  }
+  if (r.from < 0 || r.from >= r.book.spine.len()) {
+    return Reading { ...r, missed: true, seek: 0 };
+  }
+  if let Some((c, at)) = r.page_in(r.from) {
+    return r.shown(c, at);
+  }
+  return Reading { ...r, from: r.from + r.seek };
+}
+
+// A part of the text of the open document: its first place, and the
+// place after its last character. A place is a block and a byte of the
+// text of the flow.
+@derive(cmp.Eq)
+pub struct Range { from: page.Place, to: page.Place }
+
+function earlier(a: page.Place, b: page.Place): bool {
+  return a.block < b.block || a.block == b.block && a.at < b.at;
+}
+
+// The least range that has `a` and `b`.
+pub function joined(a: Range, b: Range): Range {
+  return Range { from: if (earlier(b.from, a.from)) { b.from } else { a.from }, to: if (earlier(a.to, b.to)) { b.to } else { a.to } };
+}
+
+// True when the ranges `a` and `b` have a character in common.
+pub function overlap(a: Range, b: Range): bool {
+  return earlier(a.from, b.to) && earlier(b.from, a.to);
+}
+
+// True for a character of a word: a letter, a mark, a digit, an
+// apostrophe or a soft hyphen.
+pub function in_word(c: i32): bool {
+  if (c >= 0x30 && c <= 0x39 || c == 0x27 || c == 0x2019 || c == 0xAD) {
+    return true;
+  }
+  return (c as char).is_letter() || (c as char).is_mark();
+}
+
+// The character of `text` at the byte `at`, and its count of bytes.
+function char_at(text: string, at: i32): (i32, i32) {
+  return utf8.decode_at(text, at).unwrap_or((0xFFFD, 1));
+}
+
+// The first byte of the word of `text` that ends before the byte `at`.
+// The word does not start before the byte `lo`.
+function word_start(text: string, lo: i32, at: i32): i32 {
+  let from = at;
+  while (from > lo) {
+    let before = utf8.floor_char_boundary(text, from - 1);
+    if (before < lo || !in_word(char_at(text, before).0)) {
+      return from;
+    }
+    from = before;
+  }
+  return from;
+}
+
+// The word of `text` that has the byte `at`, in the bytes `lo` to `hi`:
+// its first byte, and the byte after its last byte. A character that is
+// in no word is alone.
+pub function word_in(text: string, lo: i32, hi: i32, at: i32): (i32, i32) {
+  let (first, width) = char_at(text, at);
+  if (!in_word(first)) {
+    return (at, (at + width).min(hi));
+  }
+  let to = at;
+  while (to < hi && in_word(char_at(text, to).0)) {
+    to += char_at(text, to).1;
+  }
+  return (word_start(text, lo, at), to.min(hi));
+}
+
+// The word of the page that shows at the place (x, y), or `None` for a
+// place in no row of text. The place is in CSS pixels from the top left
+// corner of the column of the page.
+pub function (r: Reading) word_at(x: f64, y: f64): Option[Range] {
+  let c = r.chapter;
+  let at = c.shaped.place_at(c.pages, r.page, (x * 64.0) as i32, (y * 64.0) as i32)?;
+  let (lo, hi) = reach_of(c.shaped.source, at.block);
+  if (at.at < lo || at.at >= hi) {
+    return None;
+  }
+  let (from, to) = word_in(c.shaped.source.text, lo, hi, at.at);
+  return Some(Range { from: page.Place { block: at.block, at: from }, to: page.Place { block: at.block, at: to } });
+}
+
+// The bytes of the block `k` of `f` that are in `g`: the first byte, and
+// the byte after the last byte.
+function part_of(f: flow.Flow, g: Range, k: i32): (i32, i32) {
+  let (lo, hi) = reach_of(f, k);
+  let from = if (k == g.from.block) { g.from.at.max(lo) } else { lo };
+  let to = if (k == g.to.block) { g.to.at.min(hi) } else { hi };
+  return (from, to.max(from));
+}
+
+// The rectangles of `g` on the page that shows.
+pub function (r: Reading) boxes_of(g: Range): Box[] {
+  let c = r.chapter;
+  let out: Box[] = [];
+  for k in g.from.block.max(0)..(g.to.block + 1).min(c.shaped.source.blocks.len()) {
+    let (from, to) = part_of(c.shaped.source, g, k);
+    for b in c.shaped.boxes(c.pages, r.page, k, from, to) {
+      out = out.append(Box { x: b.x as f64 / 64.0, y: b.y as f64 / 64.0, width: b.width as f64 / 64.0, height: b.height as f64 / 64.0 });
+    }
+  }
+  return out;
+}
+
+// The text of `g`, with a line for each block. The text has no soft
+// hyphen.
+pub function (r: Reading) text_of(g: Range): string {
+  let f = r.chapter.shaped.source;
+  let out = "";
+  for k in g.from.block.max(0)..(g.to.block + 1).min(f.blocks.len()) {
+    let (from, to) = part_of(f, g, k);
+    let words = f.text[from:to].unwrap_or("").replace(SOFT_HYPHEN, "");
+    if (words != "") {
+      out += (if (out == "") { "" } else { "\n" }) + words;
+    }
+  }
+  return out;
 }
 
 // The place of the reader in the book: the document of the spine, and the

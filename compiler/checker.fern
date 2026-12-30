@@ -42549,11 +42549,9 @@ function ow_match_block_borrows(body: ast.Stmt[], ofuncs: OwnFuncs, borrowed: st
 
 // A match with a nested pattern lowers to `[let r = zero, match, return r]`.
 // Its arms assign to `r`, and the sugar of the match keeps them as written.
+// The match is an `if` with that sugar when an arm can go on to the next arm.
 function ow_nested_match_borrows(body: ast.Stmt[], ofuncs: OwnFuncs, borrowed: string[], locals: string[], values: string[], borrows: util.NameIndex, builtins: util.NameIndex, lenders: BorrowContext, handles_only: bool): bool {
   let ast.StmtVar(v) = body[0] else {
-    return true;
-  };
-  let ast.StmtMatch(m) = body[1] else {
     return true;
   };
   let ast.StmtReturn(r) = body[2] else {
@@ -42562,10 +42560,16 @@ function ow_nested_match_borrows(body: ast.Stmt[], ofuncs: OwnFuncs, borrowed: s
   let ast.ExprIdent(id) = r.value else {
     return true;
   };
-  if (id.name != v.name || m.sugar.len() == 0) {
+  if (id.name != v.name) {
     return true;
   }
-  return ow_value_match_borrows(m, ofuncs, borrowed, locals, values, borrows, builtins, lenders, handles_only);
+  if let ast.StmtIf(f) = body[1] {
+    return f.sugar.arms.len() == 0 || ow_value_arms_borrow(f.sugar.scrut, f.sugar.arms, ofuncs, borrowed, locals, values, borrows, builtins, lenders, handles_only);
+  }
+  let ast.StmtMatch(m) = body[1] else {
+    return true;
+  };
+  return m.sugar.len() == 0 || ow_value_arms_borrow(m.scrutinee, m.sugar, ofuncs, borrowed, locals, values, borrows, builtins, lenders, handles_only);
 }
 
 // A match on literals lowers to an if chain that keeps its arms in the sugar.
@@ -42588,9 +42592,13 @@ function ow_value_lits_borrows(sugar: ast.MatchSugar, ofuncs: OwnFuncs, borrowed
 
 // A value match borrows when an arm's value borrows.
 function ow_value_match_borrows(m: ast.StmtMatch, ofuncs: OwnFuncs, borrowed: string[], locals: string[], values: string[], borrows: util.NameIndex, builtins: util.NameIndex, lenders: BorrowContext, handles_only: bool): bool {
-  let lends = ow_expr_borrows(m.scrutinee, ofuncs, borrowed, locals, values, borrows, builtins, lenders, handles_only);
   // A nested pattern lowers its arms, and the sugar keeps them as written.
   let arms = if (m.sugar.len() > 0) { m.sugar } else { m.arms };
+  return ow_value_arms_borrow(m.scrutinee, arms, ofuncs, borrowed, locals, values, borrows, builtins, lenders, handles_only);
+}
+
+function ow_value_arms_borrow(scrutinee: ast.Expr, arms: ast.MatchArm[], ofuncs: OwnFuncs, borrowed: string[], locals: string[], values: string[], borrows: util.NameIndex, builtins: util.NameIndex, lenders: BorrowContext, handles_only: bool): bool {
+  let lends = ow_expr_borrows(scrutinee, ofuncs, borrowed, locals, values, borrows, builtins, lenders, handles_only);
   for arm in arms {
     if (ow_value_binder_arm_borrows(arm.body, astwalk.pattern_binders(arm.pattern, []), lends, ofuncs, borrowed, locals, values, borrows, builtins, lenders, handles_only)) {
       return true;

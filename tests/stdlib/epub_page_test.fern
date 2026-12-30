@@ -242,6 +242,91 @@ function spans_of(body: string, row: i32): string {
   return out;
 }
 
+// The rectangles of the first page for the bytes `from` to `to` of the
+// text of the block `block`: the left end, the top, the width and the
+// height of each.
+function boxes_of(css: string, body: string, block: i32, from: i32, to: i32): string {
+  let Some(s) = shaped_of(css, body, 400.0, 400.0) else {
+    return "no document";
+  };
+  let out = "";
+  for b in s.boxes(s.pages(), 0, block, from, to) {
+    out += page_checks.px(b.x) + "," + page_checks.px(b.y) + " " + page_checks.px(b.width) + "x" + page_checks.px(b.height) + " ";
+  }
+  return out;
+}
+
+// A glyph of the test font is 10 pixels wide, and a space is 5 pixels
+// wide. A range in two runs is one rectangle. A range in two rows has a
+// rectangle for each row. A block with no text has no rectangle.
+function test_boxes(): test.TestOutcome {
+  return all_of([
+    test.assert_eq(boxes_of("p{margin:0}", "<p>ab <a href='x'>cd</a> ef</p>", 0, 3, 5), "25,0 20x20 "),
+    test.assert_eq(boxes_of("p{margin:0}", "<p>ab <a href='x'>cd</a> ef</p>", 0, 1, 7), "10,0 50x20 "),
+    test.assert_eq(boxes_of("p{margin:0}", "<p>ab <a href='x'>cd</a> ef</p>", 0, 0, 8), "0,0 70x20 "),
+    test.assert_eq(boxes_of("p{margin:0}", "<p>ab cd</p><p>ef</p>", 1, 5, 7), "0,20 20x20 "),
+    test.assert_eq(boxes_of("p{margin:0;width:20px}", "<p>ab cd</p>", 0, 1, 4), "10,0 10x20 0,20 10x20 "),
+    test.assert_eq(boxes_of("p{margin:0}", "<p>ab</p><hr/>", 1, 0, 2), ""),
+    test.assert_eq(boxes_of("p{margin:0}", "<p>ab</p>", 0, 2, 2) + boxes_of("p{margin:0}", "<p>ab</p>", 4, 0, 2) + boxes_of("p{margin:0}", "<p>ab</p>", -1, 0, 2), ""),
+  ]);
+}
+
+// The place of the character at the point (x, y) of the first page, in
+// CSS pixels: the block and the byte of the text, or "none".
+function at_of(body: string, x: i32, y: i32): string {
+  let Some(s) = shaped_of("p{margin:0}", body, 400.0, 400.0) else {
+    return "no document";
+  };
+  return match (s.place_at(s.pages(), 0, x * 64, y * 64)) {
+    Some(at) => f"{at.block}:{at.at}",
+    None => "none",
+  };
+}
+
+// A point in a row of text gives the nearest character of the row, and
+// a space of the row has no glyph. A point in no row of text gives no
+// place.
+function test_place_at(): test.TestOutcome {
+  return all_of([
+    test.assert_eq(at_of("<p>ab cd</p>", 12, 5) + " " + at_of("<p>ab cd</p>", 27, 19) + " " + at_of("<p>ab cd</p>", 0, 0), "0:1 0:3 0:0"),
+    test.assert_eq(at_of("<p>ab cd</p>", 21, 5) + " " + at_of("<p>ab cd</p>", 24, 5), "0:1 0:3"),
+    test.assert_eq(at_of("<p>ab cd</p>", 300, 5) + " " + at_of("<p>ab cd</p>", -9, 5), "0:4 0:0"),
+    test.assert_eq(at_of("<p>ab</p><p>ef</p>", 3, 25) + " " + at_of("<p>ab</p><p>ef</p>", 13, 39), "1:2 1:3"),
+    test.assert_eq(at_of("<p>ab <b>cd</b></p>", 38, 5), "0:4"),
+    test.assert_eq(at_of("<p>ab</p>", 5, 20) + " " + at_of("<p>ab</p>", 5, -1) + " " + at_of("<p>ab</p><hr/>", 5, 21), "none none none"),
+    test.assert_true(page.Place { block: 1, at: 2 } == page.Place { block: 1, at: 2 } && page.Place { block: 1, at: 2 } != page.Place { block: 1, at: 3 }),
+  ]);
+}
+
+// The bytes of each row of the first page of `body` in a column of 60
+// CSS pixels, with the text of those bytes.
+function rows_of(body: string): string {
+  let Some(s) = shaped_of("p{margin:0}", body, 60.0, 400.0) else {
+    return "no document";
+  };
+  let p = s.pages();
+  let out = "";
+  for row in p.starts[0]..p.starts[1] {
+    let (from, to) = s.span(p, row);
+    out += f"{from}-{to}[{s.source.text[from.max(0):to.max(0)].unwrap_or("")}] ";
+  }
+  return out;
+}
+
+// The lines of a block have the bytes of its text in sequence. The
+// space at the end of a line is in no line. A row with no text has no
+// byte.
+function test_row_spans(): test.TestOutcome {
+  let Some(s) = shaped_of("p{margin:0}", "<p>ab</p>", 60.0, 400.0) else {
+    return test.fail("no document");
+  };
+  return all_of([
+    test.assert_eq(rows_of("<p>ab cd ef gh ij kl</p><p>mn <b>op</b></p>"), "0-5[ab cd] 6-11[ef gh] 12-17[ij kl] 17-22[mn op] "),
+    test.assert_eq(rows_of("<p>ab</p><hr/><p>cd</p>"), "0-2[ab] -1--1[] 2-4[cd] "),
+    test.assert_eq(f"{s.span(s.pages(), -1).0} {s.span(s.pages(), 99).1}", "-1 -1"),
+  ]);
+}
+
 function test_spans(): test.TestOutcome {
   return all_of([
     test.assert_eq(spans_of("<p>ab <a href='x'>cd</a> ef</p>", 0), "0:0-20 1(x):25-45 2:50-70 "),
@@ -528,6 +613,9 @@ function main(): i32 {
   r = r.it("the weight and the slope of a font", test_weights);
   r = r.it("the glyphs of a row", test_ink);
   r = r.it("the parts of a row", test_spans);
+  r = r.it("the rectangles of a range of text", test_boxes);
+  r = r.it("the place at a point", test_place_at);
+  r = r.it("the bytes of a row", test_row_spans);
   r = r.it("text that does not wrap, and hyphens", test_text);
   r = r.it("the size of a picture", test_pictures);
   r = r.it("the text of a row", test_words);

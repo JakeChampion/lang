@@ -8,6 +8,7 @@ import (
 	"hash/crc32"
 	"image"
 	"image/color"
+	"image/gif"
 	"image/jpeg"
 	"image/png"
 	"os"
@@ -402,6 +403,200 @@ func TestSelfHostStdPNGAgainstGo(t *testing.T) {
 		if fault := pngAgreesWithGo(readerRun{reader: "png", input: in, summary: got}); fault != "" {
 			t.Errorf("file %d: %s", i, fault)
 		}
+	}
+}
+
+// FuzzSelfHostStdGIF feeds hostile bytes to the GIF decoder. When Go's
+// image/gif and the decoder both accept an input, they must agree on the
+// size of its canvas, its frames, their time and their pixels.
+func FuzzSelfHostStdGIF(f *testing.F) {
+	fuzzReaderTarget(f)
+}
+
+// goGIFs returns GIF files that Go's encoder wrote: one image, and an
+// animation of three frames with each disposal method.
+func goGIFs(f testing.TB) [][]byte {
+	f.Helper()
+	pal := color.Palette{color.RGBA{}, color.RGBA{200, 30, 30, 255}, color.RGBA{30, 200, 30, 255}, color.RGBA{30, 30, 200, 255}}
+	frame := func(r image.Rectangle, step int) *image.Paletted {
+		p := image.NewPaletted(r, pal)
+		for y := r.Min.Y; y < r.Max.Y; y++ {
+			for x := r.Min.X; x < r.Max.X; x++ {
+				p.SetColorIndex(x, y, uint8((x+step*y)%4))
+			}
+		}
+		return p
+	}
+	whole := image.Rect(0, 0, 9, 7)
+	moving := &gif.GIF{
+		Image:     []*image.Paletted{frame(whole, 1), frame(image.Rect(2, 1, 6, 5), 2), frame(image.Rect(0, 3, 9, 7), 3)},
+		Delay:     []int{7, 0, 120},
+		Disposal:  []byte{gif.DisposalBackground, gif.DisposalPrevious, gif.DisposalNone},
+		LoopCount: 2,
+	}
+	var still, anim bytes.Buffer
+	if err := gif.Encode(&still, frame(whole, 1), nil); err != nil {
+		f.Fatal(err)
+	}
+	if err := gif.EncodeAll(&anim, moving); err != nil {
+		f.Fatal(err)
+	}
+	return [][]byte{still.Bytes(), anim.Bytes()}
+}
+
+// gifVectors returns the files of tests/stdlib/gif_vectors.fern.
+func gifVectors(f testing.TB) [][]byte {
+	f.Helper()
+	src, err := os.ReadFile(e2eharness.RepoPath("tests", "stdlib", "gif_vectors.fern"))
+	if err != nil {
+		f.Fatal(err)
+	}
+	var out [][]byte
+	for _, m := range regexp.MustCompile(`file: "([A-Za-z0-9+/=]+)"`).FindAllSubmatch(src, -1) {
+		file, err := base64.StdEncoding.DecodeString(string(m[1]))
+		if err != nil {
+			f.Fatal(err)
+		}
+		out = append(out, file)
+	}
+	if len(out) == 0 {
+		f.Fatal("gif_vectors.fern has no files")
+	}
+	return out
+}
+
+func gifSeeds(f testing.TB) [][]byte {
+	seeds := goGIFs(f)
+	base := seeds[1]
+	seeds = append(seeds, damaged(base)...)
+	seeds = append(seeds, base[:6], base[:13], []byte{0, 1}, []byte{})
+	for _, file := range gifVectors(f) {
+		if len(file) <= fuzzInputLimit/8 {
+			seeds = append(seeds, file)
+		}
+	}
+	return seeds
+}
+
+// gifControlled reports, for each image of a GIF file that Go accepts,
+// whether a graphic control extension comes between the image before it
+// and the image.
+func gifControlled(in []byte) []bool {
+	var out []bool
+	seen := false
+	at := 13
+	if in[10]&0x80 != 0 {
+		at += 3 * (2 << (in[10] & 7))
+	}
+	blocks := func() {
+		for in[at] != 0 {
+			at += 1 + int(in[at])
+		}
+		at++
+	}
+	for at < len(in) && in[at] != 0x3b {
+		if in[at] == 0x21 {
+			seen = seen || in[at+1] == 0xf9
+			at += 2
+			blocks()
+			continue
+		}
+		out, seen = append(out, seen), false
+		flags := in[at+9]
+		at += 10
+		if flags&0x80 != 0 {
+			at += 3 * (2 << (flags & 7))
+		}
+		at++
+		blocks()
+	}
+	return out
+}
+
+// gifCanvases returns the canvas after each frame of g, one after the other,
+// as RGBA bytes. Go keeps the disposal method of a frame for the frames after
+// it. The decoder gives a frame with no graphic control extension no
+// disposal method, as the specification of the format does, so this function
+// does the same.
+func gifCanvases(in []byte, g *gif.GIF) []byte {
+	w, h := g.Config.Width, g.Config.Height
+	canvas := make([]byte, 4*w*h)
+	controlled := gifControlled(in)
+	var all []byte
+	for i, frame := range g.Image {
+		before := append([]byte(nil), canvas...)
+		b := frame.Bounds()
+		for y := b.Min.Y; y < b.Max.Y; y++ {
+			for x := b.Min.X; x < b.Max.X; x++ {
+				if c := frame.Palette[frame.ColorIndexAt(x, y)].(color.RGBA); c.A != 0 {
+					copy(canvas[4*(y*w+x):], []byte{c.R, c.G, c.B, 255})
+				}
+			}
+		}
+		all = append(all, canvas...)
+		if !controlled[i] {
+			continue
+		}
+		switch g.Disposal[i] {
+		case gif.DisposalBackground:
+			for y := b.Min.Y; y < b.Max.Y; y++ {
+				clear(canvas[4*(y*w+b.Min.X) : 4*(y*w+b.Max.X)])
+			}
+		case gif.DisposalPrevious:
+			canvas = before
+		}
+	}
+	return all
+}
+
+// gifAgreesWithGo decodes the input with Go's image/gif. When both decoders
+// accept the file, the size of the canvas, the count of the frames, their
+// time and their canvases must agree.
+func gifAgreesWithGo(r readerRun) string {
+	if !strings.HasPrefix(r.summary, "gif ok ") {
+		return ""
+	}
+	g, err := gif.DecodeAll(bytes.NewReader(r.input))
+	if err != nil {
+		return ""
+	}
+	time := 0
+	for _, d := range g.Delay {
+		time += 10 * d
+	}
+	want := fmt.Sprintf("gif ok %d %d %d %d crc %d ", g.Config.Width, g.Config.Height, len(g.Image), time, crc32.ChecksumIEEE(gifCanvases(r.input, g)))
+	if !strings.HasPrefix(r.summary, want) {
+		return fmt.Sprintf("%s decodes %d bytes as %q, Go decodes them as %q\ninput: %x", r.reader, len(r.input), r.summary, want, r.input)
+	}
+	return ""
+}
+
+// TestSelfHostStdGIFAgainstGo decodes the files that Go's encoder wrote and
+// the vectors, and requires the canvases that Go reads for each file that
+// Go accepts.
+func TestSelfHostStdGIFAgainstGo(t *testing.T) {
+	bin := fuzzStdParse(t)
+	written := goGIFs(t)
+	compared := 0
+	for i, in := range append(written, gifVectors(t)...) {
+		got := runStdReader(t, bin, "gif", in)
+		if !strings.HasPrefix(got, "gif ok ") {
+			t.Errorf("file %d: stdparse gif gives %q, want a decode", i, got)
+			continue
+		}
+		if _, err := gif.DecodeAll(bytes.NewReader(in)); err != nil {
+			if i < len(written) {
+				t.Errorf("file %d: Go refuses its own file: %v", i, err)
+			}
+			continue
+		}
+		compared++
+		if fault := gifAgreesWithGo(readerRun{reader: "gif", input: in, summary: got}); fault != "" {
+			t.Errorf("file %d: %s", i, fault)
+		}
+	}
+	if compared < 20 {
+		t.Errorf("Go accepts %d files, so the comparison covers too few", compared)
 	}
 }
 

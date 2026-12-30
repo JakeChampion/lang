@@ -1,6 +1,6 @@
 # GIF images
 
-This module encodes GIF images, with one frame or with an animation.
+This module encodes GIF images, with one frame or with an animation. It also decodes GIF files to pixels.
 
 ## Model
 
@@ -12,6 +12,20 @@ The indices of each frame go through LZW compression with codes of 3 to 12 bits.
 
 The encoder accepts a width and a height from 1 to 65535. Each frame has RGBA pixels with four bytes each. Other dimensions give `InvalidDimensions`, and a frame with a different length gives `InvalidBufferLength`. No frames, or a count of delays that is not the count of frames, gives `NoFrames`. A count of colors below 2 is 2, and above 256 is 256. The delay of a frame is in milliseconds, and the file keeps it in hundredths of a second.
 
+`size_of` gives the width and the height of the canvas of a file. `decode` gives the canvas after the first frame, with four bytes for each pixel: red, green, blue and alpha. `decode_animation` gives the canvas after each frame, the time to show it in milliseconds, and the loop count.
+
+The decoder follows these rules:
+
+- A graphic control extension applies to the next image only. An image with no such extension has no transparent index, a time of 0 and the disposal method 0.
+- The canvas is transparent at the start. A pixel with the transparent index of its frame keeps the pixel of the canvas. An index with no color in the color table does the same.
+- A frame uses its local color table, or else the global color table. The part of a frame that is not on the canvas is not painted.
+- After a frame with the disposal method 2, the rectangle of the frame becomes transparent. After a frame with the disposal method 3, the canvas goes back to its pixels before the frame.
+- A file can end with no trailer after one frame or more. The data of an image can have more indices than its rectangle, and the decoder does not use them.
+
+A file that does not start as a GIF file gives `NotGif`. A file that ends in a block, and an image with fewer indices than its rectangle, give `Truncated`. A canvas with a width or a height of 0 gives `BadHeader`. A block of an unknown kind, and a literal of the codes that is not from 1 to 8 bits, also give `BadHeader`. A code that the table does not hold gives `BadCode`. A file with no image gives `NoImage`.
+
+`max_pixels` is the limit of the caller for a file from a stranger. For `decode`, the canvas and the rectangle of the first frame each have that many pixels at most. For `decode_animation`, the canvases of the frames have that many pixels at most together, and each rectangle also. More pixels give `TooLarge`.
+
 ## Executable example
 
 ```fern test name=std-gif-example
@@ -21,6 +35,8 @@ function main(): i32 {
   let px: u8[] = [255, 0, 0, 255, 0, 0, 255, 255];
   let Ok(file) = gif.encode_rgba8(2, 1, px, gif.options()) else { return 1; };
   if (file[0] != 71u8 || file[file.len() - 1] != 59u8) { return 2; }
+  let Ok(image) = gif.decode(file, 1000i64) else { return 3; };
+  if (image.width != 2 || image.height != 1 || image.pixels != px) { return 4; }
   return 0;
 }
 ```
@@ -29,10 +45,11 @@ function main(): i32 {
 
 ```fern
 <<*>>=
-// This module encodes GIF images.
+// This module encodes and decodes GIF images.
 import "core/cmp";
 import "core/error";
 import "std/i32";
+import "std/utf8";
 
 <<frames and errors>>
 
@@ -43,6 +60,8 @@ import "std/i32";
 <<LZW>>
 
 <<the file>>
+
+<<decoding>>
 ```
 
 ### `frames and errors`
@@ -518,5 +537,428 @@ function frame(own out: u8[], width: i32, height: i32, delay_ms: i32, transparen
     at += n;
   }
   return out.append(0u8);
+}
+```
+
+### `decoding`
+
+A file is a screen and then blocks. The screen gives the size of the canvas and the global color table. An extension block starts with the byte 0x21, and an image block starts with the byte 0x2C. The byte 0x3B ends the file. The data of a block is in sub-blocks of 255 bytes at most, and a sub-block of 0 bytes ends the data.
+
+The decoder joins the sub-blocks of an image and then reads its LZW codes. The table of the codes holds the code before each code, the last index of each code and the length of each code. Thus the decoder writes the indices of a code from the last one to the first one, with no stack.
+
+```fern
+<<decoding>>=
+// The RGBA pixels of an image: four bytes for each pixel.
+pub struct Image { width: i32, height: i32, pixels: u8[] }
+
+// The canvas after a frame, and the time to show it in milliseconds.
+pub struct Frame { image: Image, duration_ms: i32 }
+
+// The frames of a GIF file on a canvas of `width` by `height`.
+// `loop_count` is the count in the NETSCAPE2.0 extension: 0 for an
+// animation that loops for ever, and -1 for a file with no such extension.
+pub struct Animation { width: i32, height: i32, loop_count: i32, frames: Frame[] }
+
+pub enum DecodeError { NotGif, BadHeader, BadCode, Truncated, TooLarge, NoImage }
+
+pub function (e: DecodeError) message(): string {
+  match (e) {
+    NotGif => {
+      return "gif: not a GIF file";
+    },
+    BadHeader => {
+      return "gif: a block of the file is not valid";
+    },
+    BadCode => {
+      return "gif: the data of an image has a code that is not valid";
+    },
+    Truncated => {
+      return "gif: the data ends early";
+    },
+    TooLarge => {
+      return "gif: the image has more pixels than the limit";
+    },
+    NoImage => {
+      return "gif: the file has no image";
+    }
+  }
+}
+
+pub function (e: DecodeError) to_string(): string {
+  return e.message();
+}
+
+impl error.Error for DecodeError {}
+
+impl cmp.Display for DecodeError {}
+
+function u16_at(b: [u8], at: i32): i32 {
+  return b[at] as i32 | b[at + 1] as i32 << 8;
+}
+
+// The size of the canvas, the offset and the count of the colors of the
+// global color table, and the offset of the first block.
+struct Screen { width: i32, height: i32, table: i32, count: i32, at: i32 }
+
+// The count of the colors of the color table that the flags `packed`
+// give, or 0 for no table.
+function colors_of(packed: i32): i32 {
+  return if ((packed & 128) != 0) { 2 << (packed & 7) } else { 0 };
+}
+
+function is_gif(file: [u8]): bool {
+  if (file.len() < 6 || file[0] != 71u8 || file[1] != 73u8 || file[2] != 70u8) {
+    return false;
+  }
+  return file[3] == 56u8 && (file[4] == 55u8 || file[4] == 57u8) && file[5] == 97u8;
+}
+
+function screen_of(file: [u8]): Result[Screen, DecodeError] {
+  if (!is_gif(file)) {
+    return Err(NotGif);
+  }
+  if (file.len() < 13) {
+    return Err(Truncated);
+  }
+  let width = u16_at(file, 6);
+  let height = u16_at(file, 8);
+  if (width == 0 || height == 0) {
+    return Err(BadHeader);
+  }
+  let count = colors_of(file[10] as i32);
+  if (13 + 3 * count > file.len()) {
+    return Err(Truncated);
+  }
+  return Ok(Screen { width: width, height: height, table: 13, count: count, at: 13 + 3 * count });
+}
+
+// The offset after the sub-blocks that start at `at`.
+function after_blocks(file: [u8], at: i32): Result[i32, DecodeError] {
+  let p = at;
+  while (p < file.len()) {
+    let n = file[p] as i32;
+    if (n == 0) {
+      return Ok(p + 1);
+    }
+    p += 1 + n;
+  }
+  return Err(Truncated);
+}
+
+// The bytes of the sub-blocks that start at `at`, and the offset after
+// them.
+function joined(file: [u8], at: i32): Result[(u8[], i32), DecodeError] {
+  let end = after_blocks(file, at)?;
+  let out = __alloc_u8((end - at - 1).max(0));
+  let filled = 0;
+  let p = at;
+  while (file[p] != 0u8) {
+    let n = file[p] as i32;
+    for k in 0..n {
+      out = out.with(filled + k, file[p + 1 + k]);
+    }
+    filled += n;
+    p += 1 + n;
+  }
+  return Ok((out, end));
+}
+
+// What a graphic control extension gives to the next image: what the
+// canvas does after the frame, the transparent index or -1, and the
+// delay in hundredths of a second.
+struct Control { dispose: i32, transparent: i32, delay: i32 }
+
+const NO_CONTROL: Control = Control { dispose: 0, transparent: -1, delay: 0 };
+
+// After a frame, the canvas becomes transparent in the rectangle of the
+// frame.
+const TO_BACKGROUND: i32 = 2;
+
+// After a frame, the canvas goes back to its pixels before the frame.
+const TO_PREVIOUS: i32 = 3;
+
+// The control of the extension at `at`, or `otherwise` for a different
+// extension.
+function control_at(file: [u8], at: i32, otherwise: Control): Control {
+  if (file[at + 1] != 249u8 || at + 8 > file.len() || file[at + 2] != 4u8) {
+    return otherwise;
+  }
+  let packed = file[at + 3] as i32;
+  return Control { dispose: packed >> 2 & 7, transparent: if ((packed & 1) != 0) { file[at + 6] as i32 } else { -1 }, delay: u16_at(file, at + 4) };
+}
+
+// The loop count of the extension at `at`, or `otherwise` for a
+// different extension. The NETSCAPE2.0 extension and the ANIMEXTS1.0
+// extension have it.
+function loops_at(file: [u8], at: i32, otherwise: i32): i32 {
+  if (file[at + 1] != 255u8 || at + 18 > file.len() || file[at + 2] != 11u8 || file[at + 14] != 3u8 || file[at + 15] != 1u8) {
+    return otherwise;
+  }
+  let name = utf8.from_bytes_lossy(file[at + 3:at + 14]);
+  return if (name == "NETSCAPE2.0" || name == "ANIMEXTS1.0") { u16_at(file, at + 16) } else { otherwise };
+}
+
+// The rectangle of an image, the offset and the count of the colors of
+// its local color table, the bits of a literal of its codes, and the
+// offset of its data.
+struct Shape { left: i32, top: i32, width: i32, height: i32, interlaced: bool, table: i32, count: i32, lit: i32, data: i32 }
+
+function shape_at(file: [u8], at: i32): Result[Shape, DecodeError] {
+  if (at + 10 > file.len()) {
+    return Err(Truncated);
+  }
+  let packed = file[at + 9] as i32;
+  let count = colors_of(packed);
+  let lit_at = at + 10 + 3 * count;
+  if (lit_at >= file.len()) {
+    return Err(Truncated);
+  }
+  let lit = file[lit_at] as i32;
+  if (lit < 1 || lit > 8) {
+    return Err(BadHeader);
+  }
+  return Ok(Shape { left: u16_at(file, at + 1), top: u16_at(file, at + 3), width: u16_at(file, at + 5), height: u16_at(file, at + 7), interlaced: (packed & 64) != 0, table: at + 10, count: count, lit: lit, data: lit_at + 1 });
+}
+
+const MAX_CODES: i32 = 4096;
+
+// The table of the codes: the code before each code, the last index of
+// each code, its first index and its length. `next` is the next code
+// that the table gets, and `width` is the bits of a code.
+struct Codes { before: i32[], last: u8[], first: u8[], length: i32[], next: i32, width: i32 }
+
+function codes_of(lit: i32): Codes {
+  let last = __alloc_u8(MAX_CODES);
+  let first = __alloc_u8(MAX_CODES);
+  let length = __alloc_i32(MAX_CODES);
+  for c in 0..1 << lit {
+    last = last.with(c, c as u8);
+    first = first.with(c, c as u8);
+    length = length.with(c, 1);
+  }
+  return Codes { before: __alloc_i32(MAX_CODES), last: last, first: first, length: length, next: (1 << lit) + 2, width: lit + 1 };
+}
+
+// `t` with a new code: the indices of `old` and then the index `index`.
+// A full table gets no code.
+function (own t: Codes) with_code(old: i32, index: u8): Codes {
+  let Codes { before, last, first, length, next, width } = t;
+  if (next >= MAX_CODES) {
+    return Codes { before: before, last: last, first: first, length: length, next: next, width: width };
+  }
+  let wider = next + 1 == 1 << width && width < 12;
+  return Codes { before: before.with(next, old), last: last.with(next, index), first: first.with(next, first[old]), length: length.with(next, length[old] + 1), next: next + 1, width: if (wider) { width + 1 } else { width } };
+}
+
+// `out` with the indices of the code `code` from `at`. The indices past
+// the end of `out` are not written.
+function written(own out: u8[], t: Codes, code: i32, at: i32): u8[] {
+  let p = at + t.length[code] - 1;
+  let c = code;
+  while (p >= at) {
+    if (p < out.len()) {
+      out = out.with(p, t.last[c]);
+    }
+    c = t.before[c];
+    p -= 1;
+  }
+  return out;
+}
+
+// The bits of the data that the decoder did not use: `count` bits in
+// `value`, and the offset of the next byte.
+struct Taken { value: i32, count: i32, at: i32 }
+
+// The next code of `width` bits and the bits after it, or -1 for data
+// that ends before the code.
+function code_of(data: [u8], b: Taken, width: i32): (i32, Taken) {
+  let Taken { value, count, at } = b;
+  while (count < width) {
+    if (at >= data.len()) {
+      return (-1, Taken { value: value, count: count, at: at });
+    }
+    value |= data[at] as i32 << count;
+    count += 8;
+    at += 1;
+  }
+  return (value & (1 << width) - 1, Taken { value: value >> width, count: count - width, at: at });
+}
+
+// The first `count` indices that the LZW data `data` gives, with `lit`
+// bits for a literal.
+function indices_of(data: [u8], lit: i32, count: i32): Result[u8[], DecodeError] {
+  let clear = 1 << lit;
+  let out = __alloc_u8(count);
+  let filled = 0;
+  let t = codes_of(lit);
+  let old = -1;
+  let bits = Taken { value: 0, count: 0, at: 0 };
+  while (filled < count) {
+    let (code, rest) = code_of(data, bits, t.width);
+    bits = rest;
+    if (code < 0 || code == clear + 1) {
+      return Err(Truncated);
+    }
+    if (code == clear) {
+      t = codes_of(lit);
+      old = -1;
+      continue;
+    }
+    if (code > t.next || code == t.next && (old < 0 || t.next >= MAX_CODES) || old < 0 && code >= clear) {
+      return Err(BadCode);
+    }
+    if (old >= 0) {
+      let index = if (code < t.next) { t.first[code] } else { t.first[old] };
+      t = t.with_code(old, index);
+    }
+    out = written(out, t, code, filled);
+    filled += t.length[code];
+    old = code;
+  }
+  return Ok(out);
+}
+
+// The row of an interlaced image of `height` rows that the row `row` of
+// its data has: each eighth row, then each eighth row from the row 4,
+// then each fourth row from the row 2, then each second row from the
+// row 1.
+function line_of(row: i32, height: i32): i32 {
+  let one = (height + 7) / 8;
+  let two = (height + 3) / 8;
+  let three = (height + 1) / 4;
+  if (row < one) {
+    return row * 8;
+  }
+  if (row < one + two) {
+    return (row - one) * 8 + 4;
+  }
+  if (row < one + two + three) {
+    return (row - one - two) * 4 + 2;
+  }
+  return (row - one - two - three) * 2 + 1;
+}
+
+// The colors of an image: the offset and the count of the colors of its
+// color table, and its transparent index or -1.
+struct Palette { table: i32, count: i32, transparent: i32 }
+
+// `canvas` of `w` pixels in a row with the row `row` of the indices of
+// the image `s` on its row `y`. A transparent index, and an index with
+// no color, keep the pixel of the canvas.
+function with_row(own canvas: u8[], w: i32, y: i32, file: [u8], s: Shape, indices: [u8], row: i32, p: Palette): u8[] {
+  for x in 0..s.width.min(w - s.left).max(0) {
+    let i = indices[row * s.width + x] as i32;
+    if (i != p.transparent && i < p.count) {
+      let o = 4 * (y * w + s.left + x);
+      let c = p.table + 3 * i;
+      canvas = canvas.with(o, file[c]).with(o + 1, file[c + 1]).with(o + 2, file[c + 2]).with(o + 3, 255u8);
+    }
+  }
+  return canvas;
+}
+
+// `canvas` of `w` by `h` pixels with the image `s`. The part of the
+// image that is not on the canvas is not painted.
+function painted(own canvas: u8[], w: i32, h: i32, file: [u8], s: Shape, indices: [u8], p: Palette): u8[] {
+  for row in 0..s.height {
+    let y = s.top + (if (s.interlaced) { line_of(row, s.height) } else { row });
+    if (y < h) {
+      canvas = with_row(canvas, w, y, file, s, indices, row, p);
+    }
+  }
+  return canvas;
+}
+
+// `canvas` of `w` by `h` pixels with transparent pixels in the rectangle
+// of `s`.
+function cleared(own canvas: u8[], w: i32, h: i32, s: Shape): u8[] {
+  for y in s.top..(s.top + s.height).min(h) {
+    for o in 4 * (y * w + s.left.min(w))..4 * (y * w + (s.left + s.width).min(w)) {
+      canvas = canvas.with(o, 0u8);
+    }
+  }
+  return canvas;
+}
+
+// The canvas, the control for the next image, the loop count and the
+// frames so far. `used` is the pixels of the canvases of the frames.
+struct Reading { canvas: u8[], control: Control, loops: i32, frames: Frame[], used: i64 }
+
+// `r` after the image block at `at`, and the offset after the block.
+// `most` is the limit of the pixels.
+function with_image(own r: Reading, file: [u8], screen: Screen, at: i32, most: i64): Result[(Reading, i32), DecodeError] {
+  let Reading { canvas, control, loops, frames, used } = r;
+  let s = shape_at(file, at)?;
+  let size = screen.width as i64 * (screen.height as i64);
+  let pixels = s.width as i64 * (s.height as i64);
+  if (pixels > most || used + size > most) {
+    return Err(TooLarge);
+  }
+  let (data, next) = joined(file, s.data)?;
+  let indices = indices_of(data, s.lit, pixels as i32)?;
+  let local = s.count > 0;
+  let p = Palette { table: if (local) { s.table } else { screen.table }, count: if (local) { s.count } else { screen.count }, transparent: control.transparent };
+  let before = if (control.dispose == TO_PREVIOUS) { canvas } else { [] };
+  let shown = painted(canvas, screen.width, screen.height, file, s, indices, p);
+  let frame = Frame { image: Image { width: screen.width, height: screen.height, pixels: shown }, duration_ms: control.delay * 10 };
+  let after = if (control.dispose == TO_PREVIOUS) { before } else if (control.dispose == TO_BACKGROUND) { cleared(shown, screen.width, screen.height, s) } else { shown };
+  return Ok((Reading { canvas: after, control: NO_CONTROL, loops: loops, frames: frames.append(frame), used: used + size }, next));
+}
+
+// `r` after the block at `at`, and the offset after the block.
+function with_block(own r: Reading, file: [u8], screen: Screen, at: i32, most: i64): Result[(Reading, i32), DecodeError] {
+  if (file[at] == 44u8) {
+    return with_image(r, file, screen, at, most);
+  }
+  if (file[at] != 33u8) {
+    return Err(BadHeader);
+  }
+  if (at + 2 > file.len()) {
+    return Err(Truncated);
+  }
+  let next = after_blocks(file, at + 2)?;
+  let control = control_at(file, at, r.control);
+  let loops = loops_at(file, at, r.loops);
+  return Ok((Reading { ...r, control: control, loops: loops }, next));
+}
+
+// The frames of `file`, or its first frame only. `most` is the limit of
+// the pixels of the canvases of the frames together.
+function read(file: [u8], most: i64, all: bool): Result[Animation, DecodeError] {
+  let screen = screen_of(file)?;
+  if (screen.width as i64 * (screen.height as i64) > most) {
+    return Err(TooLarge);
+  }
+  let r = Reading { canvas: __alloc_u8(4 * screen.width * screen.height), control: NO_CONTROL, loops: -1, frames: [], used: 0i64 };
+  let at = screen.at;
+  while (at < file.len() && file[at] != 59u8 && (all || r.frames.len() == 0)) {
+    let (next, after) = with_block(r, file, screen, at, most)?;
+    r = next;
+    at = after;
+  }
+  if (r.frames.len() == 0) {
+    return Err(if (at < file.len()) { NoImage } else { Truncated });
+  }
+  return Ok(Animation { width: screen.width, height: screen.height, loop_count: r.loops, frames: r.frames });
+}
+
+// The width and the height of the canvas of the GIF file `file`. The
+// function reads the screen only.
+pub function size_of(file: [u8]): Result[(i32, i32), DecodeError] {
+  let screen = screen_of(file)?;
+  return Ok((screen.width, screen.height));
+}
+
+// The canvas of the GIF file `file` after its first frame, with
+// `max_pixels` pixels at most.
+pub function decode(file: [u8], max_pixels: i64): Result[Image, DecodeError] {
+  let a = read(file, max_pixels, false)?;
+  return Ok(a.frames[0].image);
+}
+
+// The frames of the GIF file `file`. The canvases of the frames have
+// `max_pixels` pixels at most together.
+pub function decode_animation(file: [u8], max_pixels: i64): Result[Animation, DecodeError] {
+  return read(file, max_pixels, true);
 }
 ```

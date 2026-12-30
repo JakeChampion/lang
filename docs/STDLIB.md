@@ -357,7 +357,8 @@ It obeys the page breaks, the widows and the orphans of the flow.
 
 `ink(pages, row)` gives the glyphs of a row and the place of each on the page.
 `place` and `page_at` keep the place of a reader in the book when the size of the page changes.
-`words(pages, row)` gives the text of a row, for a search and for a program that reads the page aloud.
+`words(pages, row)` and `span(pages, row)` give the text of a row and its bytes in the flow, for a search and for a voice.
+`boxes(pages, k, block, from, to)` gives the rectangles of a range of text on a page, for the marks of a search. `place_at(pages, k, x, y)` gives the place of the character at a point of a page, for the word that a person touches.
 `shape_again` then shapes only the blocks that changed.
 
 `std/barcode.encode(kind, text)` gives the widths of the bars and the spaces of an EAN-13, EAN-8, UPC-A, UPC-E, Code 128 or Code 39 symbol.

@@ -16,16 +16,16 @@ import "./book";
 // different colour shows in its own colour. On the dark paper of `night`,
 // text with a dark colour shows in `ink` also. `mark` is the colour
 // behind the text that a voice reads.
-pub struct Theme { paper: i32, ink: i32, mark: i32, night: bool }
+pub struct Theme { paper: i32, ink: i32, mark: i32, pick: i32, light: i32, night: bool }
 
 // Dark text on light paper.
 pub function day(): Theme {
-  return Theme { paper: draw.rgb(0xfb, 0xf8, 0xf1), ink: draw.rgb(0x1c, 0x1b, 0x1a), mark: draw.rgb(0xf3, 0xe4, 0xa6), night: false };
+  return Theme { paper: draw.rgb(0xfb, 0xf8, 0xf1), ink: draw.rgb(0x1c, 0x1b, 0x1a), mark: draw.rgb(0xf3, 0xe4, 0xa6), pick: draw.rgb(0xb9, 0xd4, 0xf5), light: draw.rgb(0xc6, 0xe6, 0xb3), night: false };
 }
 
 // Light text on dark paper.
 pub function night(): Theme {
-  return Theme { paper: draw.rgb(0x12, 0x12, 0x12), ink: draw.rgb(0xd8, 0xd4, 0xcc), mark: draw.rgb(0x3e, 0x36, 0x1c), night: true };
+  return Theme { paper: draw.rgb(0x12, 0x12, 0x12), ink: draw.rgb(0xd8, 0xd4, 0xcc), mark: draw.rgb(0x3e, 0x36, 0x1c), pick: draw.rgb(0x1f, 0x3a, 0x5c), light: draw.rgb(0x24, 0x40, 0x22), night: true };
 }
 
 // A painter of the pages of one chapter at one size. `scale` is the count

@@ -1,5 +1,17 @@
 // A PDF file for the tests of the app.
+import "std/base64";
+import "std/result";
 import "std/string";
+
+// The file `RC4_40` of tests/stdlib/pdf_encrypted_test.fern, which
+// scripts/gen-pdf-encrypted-fixtures.py writes.
+const LOCKED: string = "JVBERi0xLjcKJb/3ov4KMSAwIG9iago8PCAvTWV0YWRhdGEgMyAwIFIgL1BhZ2VzIDQgMCBSIC9UeXBlIC9DYXRhbG9nID4+CmVuZG9iagoyIDAgb2JqCjw8IC9BdXRob3IgPDA2NjkyMjBkNDlmMzNjMjBjMWVlYjZlYjVkZjQ+IC9UaXRsZSA8YjliNjUxODEyYWY1NTkzYmUxZjNkZmYzMzFmND4gPj4KZW5kb2JqCjMgMCBvYmoKPDwgL1N1YnR5cGUgL1hNTCAvVHlwZSAvTWV0YWRhdGEgL0xlbmd0aCAxMTQgPj4Kc3RyZWFtCkM/tykwbx+eRWo8/AeeI/+Wo/UJuZisrcOAx3uXzd4cKcO/HSkWOeIWLYVSfYM7b3bpPyZf1thQpFJPSSqLblzz3KmmBdpqLrvBzvfqy5pix5EBuqSQbQy2UmLsPnncTV8OKVpid/AeD3XdvPOrvCh/CgplbmRzdHJlYW0KZW5kb2JqCjQgMCBvYmoKPDwgL0NvdW50IDEgL0tpZHMgWyA1IDAgUiBdIC9UeXBlIC9QYWdlcyA+PgplbmRvYmoKNSAwIG9iago8PCAvQ29udGVudHMgNiAwIFIgL01lZGlhQm94IFsgMCAwIDIwMCAxMDAgXSAvUGFyZW50IDQgMCBSIC9SZXNvdXJjZXMgPDwgPj4gL1R5cGUgL1BhZ2UgPj4KZW5kb2JqCjYgMCBvYmoKPDwgL0xlbmd0aCA0MyA+PgpzdHJlYW0KyzD6rlhH6EjjjFE4JP64R5I5G9NEnT/BIuNfe/1cJo8TYJNQL/njOscXkgplbmRzdHJlYW0KZW5kb2JqCjcgMCBvYmoKPDwgL0ZpbHRlciAvU3RhbmRhcmQgL0xlbmd0aCA0MCAvTyA8OTRlODA5NDQxOTY2MmE3NzQ0NDJmYjA3MmUzZDlmMTllOWQxMzBlYzA5YTRkMDA2MWU3OGZlOTIwZjdhYjYyZj4gL1AgLTEyIC9SIDIgL1UgPGNjNWNkY2VjMDJmMzE3MTliMTg5OGY3NjQ2YWFkN2U0OTU3YzA1YTI1Y2I2ODcxZGM4Y2VlOGMxNjk1ZjFmZWU+IC9WIDEgPj4KZW5kb2JqCnhyZWYKMCA4CjAwMDAwMDAwMDAgNjU1MzUgZiAKMDAwMDAwMDAxNSAwMDAwMCBuIAowMDAwMDAwMDgwIDAwMDAwIG4gCjAwMDAwMDAxNzggMDAwMDAgbiAKMDAwMDAwMDM3MyAwMDAwMCBuIAowMDAwMDAwNDMyIDAwMDAwIG4gCjAwMDAwMDA1MzggMDAwMDAgbiAKMDAwMDAwMDYzMSAwMDAwMCBuIAp0cmFpbGVyIDw8IC9JbmZvIDIgMCBSIC9Sb290IDEgMCBSIC9TaXplIDggL0lEIFs8MzE0MTU5MjY1MzU4OTc5MzIzODQ2MjY0MzM4MzI3OTU+PDMxNDE1OTI2NTM1ODk3OTMyMzg0NjI2NDMzODMyNzk1Pl0gL0VuY3J5cHQgNyAwIFIgPj4Kc3RhcnR4cmVmCjgzOAolJUVPRgo=";
+
+// An encrypted file of one page with the text `The page text`. Its user
+// password is `user`, and its owner password is `owner`.
+pub function locked(): u8[] {
+  return base64.decode(LOCKED).unwrap_or([]);
+}
 
 // The text of an object with the number `n` and the body `body`.
 function object(n: i32, body: string): string {
@@ -31,7 +43,7 @@ function stream(content: string): string {
 // in its bottom right corner has an address that no app shows.
 function bodies(): string[] {
   return [
-    "<< /Type /Catalog /Pages 2 0 R /Outlines 11 0 R >>",
+    "<< /Type /Catalog /Pages 2 0 R /Outlines 11 0 R /Lang (en-GB) >>",
     "<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R 6 0 R] /Count 4 >>",
     leaf_with(200, 300, 7, " /Annots [18 0 R 19 0 R 20 0 R]"),
     leaf(200, 300, 8),

@@ -1541,6 +1541,7 @@ TestSelfHostStdELFSeeds 30
 TestSelfHostStdF64FmaEmission 2
 TestSelfHostStdFileReaderSeeds 21
 TestSelfHostStdFlowCost 21
+TestSelfHostStdGIFAgainstGo 20
 TestSelfHostStdHyphenSeeds 23
 TestSelfHostStdJPEGAgainstGo 31
 TestSelfHostStdLinebreakSeeds 30

@@ -2,11 +2,13 @@
 // a phone, with the Roboto fonts of the paper app.
 import "std/epub/flow";
 import "std/epub/page";
+import "std/gif";
 import "std/hyphen/en_us";
 import "std/option";
 import "std/result";
 import "std/test";
 import "std/truetype";
+import "std/webp";
 import "std/zip";
 import "./book";
 import "./sample";
@@ -209,6 +211,61 @@ function test_pictures(): test.TestOutcome {
     test.assert_eq(c.shaped.widths[0], 24 * page.UNIT),
     test.assert_eq(opened().chapter.pictures.len(), 0),
     test.assert_eq(book.decoded([1u8, 2u8, 3u8]).width, 0),
+  ]);
+}
+
+// The width, the height and the first pixel of the picture of `bytes`.
+function shown(bytes: u8[]): string {
+  let p = book.decoded(bytes);
+  let first = if (p.pixels.len() >= 4) { f"{p.pixels[0]},{p.pixels[1]},{p.pixels[2]},{p.pixels[3]}" } else { "none" };
+  return p.width.to_string() + "x" + p.height.to_string() + " " + first;
+}
+
+// A WebP picture of 2 by 3 pixels with one colour.
+function still(red: u8): u8[] {
+  return webp.encode_lossless(webp.Image { width: 2, height: 3, pixels: plain(red) }).unwrap_or([]);
+}
+
+// A WebP picture shows, and an animated file shows its first frame. A
+// picture with more pixels than the app accepts does not show: the
+// header of the third file gives 16384 by 16384 pixels.
+function test_webp(): test.TestOutcome {
+  let one = still(200u8);
+  let moving = webp.animate(2, 3, [still(90u8), one], [100, 100]).unwrap_or([]);
+  let short: u8[] = [];
+  short = short.concat(one[0:30]);
+  let large = one.with(21, 255u8).with(22, 255u8).with(23, 255u8).with(24, one[24] | 15u8);
+  return all_of([
+    test.assert_eq(shown(one), "2x3 200,20,30,255"),
+    test.assert_eq(shown(moving), "2x3 90,20,30,255"),
+    test.assert_eq(shown(large), "0x0 none"),
+    test.assert_eq(shown(short), "0x0 none"),
+  ]);
+}
+
+// The pixels of a picture of 2 by 3 pixels with one colour.
+function plain(red: u8): u8[] {
+  let pixels: u8[] = [];
+  for _ in 0..6 {
+    pixels = pixels.concat([red, 20u8, 30u8, 255u8]);
+  }
+  return pixels;
+}
+
+// A GIF picture shows, and an animated file shows its first frame. A
+// picture with more pixels than the app accepts does not show: the
+// header of the third file gives 65535 by 65535 pixels.
+function test_gif(): test.TestOutcome {
+  let one = gif.encode_rgba8(2, 3, plain(200u8), gif.options()).unwrap_or([]);
+  let moving = gif.encode_frames(2, 3, [plain(90u8), plain(200u8)], [100, 100], gif.options()).unwrap_or([]);
+  let short: u8[] = [];
+  short = short.concat(one[0:one.len() - 4]);
+  let large = one.with(6, 255u8).with(7, 255u8).with(8, 255u8).with(9, 255u8);
+  return all_of([
+    test.assert_eq(shown(one), "2x3 200,20,30,255"),
+    test.assert_eq(shown(moving), "2x3 90,20,30,255"),
+    test.assert_eq(shown(large), "0x0 none"),
+    test.assert_eq(shown(short), "0x0 none"),
   ]);
 }
 
@@ -496,6 +553,186 @@ function test_passages(): test.TestOutcome {
   ]);
 }
 
+// The places of the query on the page of `r`: the left end, the top,
+// the width and the height of each, in whole pixels.
+function marks(r: book.Reading): string {
+  let out = "";
+  for b in r.found() {
+    out += f"{b.x.round() as i32},{b.y.round() as i32} {b.width.round() as i32}x{b.height.round() as i32} ";
+  }
+  return out;
+}
+
+// The places that a search goes to: the first place, and then each next
+// place until the search finds no more.
+function trail(r: book.Reading, query: string, step: i32): string {
+  let at = sought(r.searched(query, if (step > 0) { 0 } else { step }));
+  let out = "";
+  for _ in 0..40 {
+    if (at.missed) {
+      return out + "end";
+    }
+    out += where(at) + " ";
+    at = sought(at.searched(query, step));
+  }
+  return out;
+}
+
+// The reader when its search ended.
+function sought(r: book.Reading): book.Reading {
+  let out = r;
+  while (out.seeks()) {
+    out = out.sought();
+  }
+  return out;
+}
+
+// A search goes through the documents of the book in the two
+// directions, and the end of the book stops it. A letter of ASCII is
+// equal to its other case. A search to the start does not look at the
+// open page.
+function test_search(): test.TestOutcome {
+  let end = turned(opened(), 1000);
+  return all_of([
+    test.assert_eq(trail(opened(), "watch", 1), "0:0 0:1 1:1 2:0 end"),
+    test.assert_eq(trail(end, "watch", -1), "2:0 1:1 0:1 0:0 end"),
+    test.assert_eq(trail(opened(), "REEF", 1), "1:0 1:1 2:0 end"),
+    test.assert_eq(trail(opened(), "the keeper", 1), "0:0 2:1 end"),
+    test.assert_eq(where(end) + " " + trail(end, "the keeper", -1), "2:1 0:0 end"),
+    test.assert_eq(trail(opened(), "zebra", 1), "end"),
+    test.assert_eq(where(sought(opened().next().searched("zebra", 0))), "0:1"),
+    test.assert_eq(marks(opened().searched("watch", 0)), "93,570 43x22 "),
+    test.assert_eq(marks(opened().searched("watch", 0).next()), "81,45 43x22 "),
+    test.assert_eq(marks(opened().searched("watch", 0).searched(" ", 0)) + marks(opened()), ""),
+  ]);
+}
+
+// A search reads one document of the book for each call of `sought`. A
+// turn of the page stops a search, and a document that is not in the
+// reading order is not read.
+function test_search_steps(): test.TestOutcome {
+  let far = opened().searched("capital", 0);
+  let one = far.sought();
+  let Ok(short) = book.open(packed(ENGLISH, document("", "<p>one</p>"), GOOD), fonts(), PHONE) else {
+    return test.fail("no book");
+  };
+  return all_of([
+    test.assert_eq(f"{far.seeks()} {where(far)} {far.missed}", "true 0:0 false"),
+    test.assert_eq(f"{one.seeks()} {where(one)}", "true 0:0"),
+    test.assert_eq(f"{one.sought().seeks()} {where(one.sought())}", "false 2:0"),
+    test.assert_eq(f"{far.next().seeks()} {where(far.next())} {where(far.next().sought())}", "false 0:1 0:1"),
+    test.assert_eq(trail(short, "e", 1), "0:0 2:0 end"),
+    test.assert_eq(f"{sought(short.searched("xhtml", 0)).missed} {short.searched("one", 0).seeks()}", "true false"),
+  ]);
+}
+
+// The places of a query on a page. A query can be in two runs and in
+// two rows. A soft hyphen in the text of the book does not divide a
+// word, and the end of a line is equal to a space.
+function test_search_places(): test.TestOutcome {
+  let body = "<h2>Head</h2><p>one <b>two</b> three</p><p>Two more<br/>li\u{00AD}nes of ex\u{00AD}tra text</p>";
+  let Ok(short) = book.open(packed(ENGLISH, document("", body), GOOD), fonts(), PHONE) else {
+    return test.fail("no book");
+  };
+  return all_of([
+    test.assert_eq(marks(short.searched("two", 0)), "30,68 26x19 0,103 30x19 "),
+    test.assert_eq(marks(short.searched("e t", 0)), "18,68 18x19 "),
+    test.assert_eq(marks(short.searched("more lines", 0)), "34,103 37x19 0,121 33x19 "),
+    test.assert_eq(marks(short.searched("extra", 0)), "56,121 35x19 "),
+    test.assert_eq(marks(short.searched("nes", 0)), "8,121 26x19 "),
+    test.assert_eq(marks(sought(short.searched("head two", 0))), ""),
+  ]);
+}
+
+function shape(g: Option[book.Range]): string {
+  return match (g) {
+    Some(v) => f"{v.from.block}:{v.from.at}-{v.to.block}:{v.to.at}",
+    None => "none",
+  };
+}
+
+function boxes(r: book.Reading, g: book.Range): string {
+  let out = "";
+  for b in r.boxes_of(g) {
+    out += f"{b.x.round() as i32},{b.y.round() as i32} {b.width.round() as i32}x{b.height.round() as i32} ";
+  }
+  return out;
+}
+
+// The text of the word at the place (x, y) of the page of `r`, or "-".
+function word(r: book.Reading, x: f64, y: f64): string {
+  return if let Some(g) = r.word_at(x, y) { r.text_of(g) } else { "-" };
+}
+
+// The word at a place of the page: its range, its text and its
+// rectangle. An apostrophe and a soft hyphen are in a word, and a
+// quotation mark is not. A mark that is in no word is alone. Two words
+// make one range, which can be in two paragraphs.
+function test_words(): test.TestOutcome {
+  let body = "<h2>Head</h2><p>one <b>two</b> three</p><p>“Don’t stop,” she said. Ex\u{00AD}tra 42nd.</p>";
+  let Ok(short) = book.open(packed(ENGLISH, document("", body), GOOD), fonts(), PHONE) else {
+    return test.fail("no book");
+  };
+  let Some(two) = short.word_at(35.0, 75.0) else {
+    return test.fail("no word");
+  };
+  let Some(stop) = short.word_at(60.0, 110.0) else {
+    return test.fail("no word");
+  };
+  let both = book.joined(stop, two);
+  return all_of([
+    test.assert_eq(shape(Some(two)) + " " + short.text_of(two) + " " + boxes(short, two), "1:8-1:11 two 30,68 26x19 "),
+    test.assert_eq(word(short, 2.0, 110.0) + word(short, 20.0, 110.0) + word(short, 150.0, 110.0), "“Don’t."),
+    test.assert_eq(word(short, 165.0, 110.0) + " " + word(short, 200.0, 110.0) + " " + word(short, 300.0, 110.0), "Extra 42nd ."),
+    test.assert_eq(shape(Some(both)) + " " + short.text_of(both), "1:8-2:32 two three\n“Don’t stop"),
+    test.assert_eq(boxes(short, both), "30,68 66x19 0,103 77x19 "),
+    test.assert_eq(f"{book.overlap(two, both)} {book.overlap(two, stop)} {book.overlap(two, two)}", "true false true"),
+    test.assert_eq(word(short, 35.0, 300.0) + word(short, 35.0, -3.0), "--"),
+  ]);
+}
+
+function spans(text: string): string {
+  let out = "";
+  for (from, to) in book.sentences_of(text) {
+    out += "[" + text[from:to].unwrap_or("") + "]";
+  }
+  return out;
+}
+
+function sayings(r: book.Reading): string {
+  let out = "";
+  for s in r.sayings() {
+    out += f"[{s.text}]{r.said(s).len()}";
+  }
+  return out;
+}
+
+// A sentence ends after a full stop, a question mark or an exclamation
+// mark, with the marks that close a quotation. A title such as `Dr` and
+// one capital letter do not end a sentence, and a stop with no space
+// after it does not. The voice reads one sentence of a block at a time,
+// and each has its rectangles on the page. A block with a picture is
+// one part with the text of the picture. A text of 1000 bytes with no
+// stop is two parts. Each part has the language of its first words.
+function test_sayings(): test.TestOutcome {
+  let body = "<h2>Head</h2><p>One two. “Three?” she said! Dr. J. Fern paid 3.50 to St. Ives... Then no stop</p><p>Ex\u{00AD}tra words. <img src=\"dot.png\" alt=\"A dot\"/> After it.</p><p lang=\"fr\">Bonjour. <span xml:lang=\"de\">Guten Tag.</span> Oui.</p>";
+  let Ok(short) = book.open(packed(ENGLISH, document("", body), GOOD), fonts(), PHONE) else {
+    return test.fail("no book");
+  };
+  let all = short.sayings();
+  let boxes = short.said(all[1]);
+  let lines = if (all.len() > 4) { short.said(all[4]).len() } else { 0 };
+  return all_of([
+    test.assert_eq(spans("One. Two!  Three?"), "[One.][Two!][Three?]"),
+    test.assert_eq(spans(" “Go!” he said. (Why?) No\nstop"), "[“Go!”][he said.][(Why?)][No\nstop]"),
+    test.assert_eq(spans("Mr. A. Fern paid 3.50. Wait… Yes.") + spans("") + spans("  "), "[Mr. A. Fern paid 3.50.][Wait…][Yes.]"),
+    test.assert_eq(book.sentences_of("word ".repeat(200)).len(), 2),
+    test.assert_eq(sayings(short), "[Head]1[One two.]1[“Three?”]1[she said!]1[Dr. J. Fern paid 3.50 to St. Ives...]2[Then no stop]1[Extra words. A dot After it.]1[Bonjour.]1[Guten Tag.]1[Oui.]1"),
+    test.assert_eq(all.map((s: book.Saying): string => s.language).join(","), "en,en,en,en,en,en,en,fr,de,fr"),
+    test.assert_eq(f"{boxes.len()} {boxes[0].x.round() as i32},{boxes[0].y.round() as i32} {lines}", "1 0,68 2"),
+  ]);
+}
+
 function main(): i32 {
   let r = test.new("examples/android/read book");
   r = r.it("the first page of a book", test_open);
@@ -507,7 +744,14 @@ function main(): i32 {
   r = r.it("the fonts of a book", test_fonts);
   r = r.it("a place in the book", test_marks);
   r = r.it("the pictures of a chapter", test_pictures);
+  r = r.it("a WebP picture", test_webp);
+  r = r.it("a GIF picture", test_gif);
   r = r.it("documents that the app cannot read", test_faults);
   r = r.it("hyphens in the language of the book", test_hyphens);
+  r = r.it("a search of the text of a book", test_search);
+  r = r.it("a search in the other documents of a book", test_search_steps);
+  r = r.it("the places of a query on a page", test_search_places);
+  r = r.it("the word at a place of a page", test_words);
+  r = r.it("the sentences of a page for a voice", test_sayings);
   return r.finish();
 }

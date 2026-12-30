@@ -7,11 +7,14 @@
 // sample.fern.
 import "std/android";
 import "std/android/access";
+import "std/android/clipboard";
 import "std/android/draw";
 import "std/android/intents";
+import "std/android/keyboard";
 import "std/android/launch";
 import "std/android/text";
 import "std/android/voice";
+import "std/clock";
 import "std/epub/page";
 import "std/hyphen/en_us";
 import "std/io";
@@ -136,9 +139,21 @@ function say(ctx: usize, mouth: Option[voice.Voice], words: string): void {
   }
 }
 
+function voice_in(ctx: usize, mouth: Option[voice.Voice], language: string): void {
+  if let Some(v) = mouth {
+    voice.set_language(ctx, v, language);
+  }
+}
+
 function hush(ctx: usize, mouth: Option[voice.Voice]): void {
   if let Some(v) = mouth {
     voice.stop(ctx, v);
+  }
+}
+
+function copied(ctx: usize, words: string): void {
+  if (!clipboard.set_text(ctx, "Fern Read", words)) {
+    log.info("read: the clipboard did not take the text");
   }
 }
 
@@ -153,7 +168,13 @@ function device(ctx: usize, mouth: Option[voice.Voice]): control.Device {
     browse: (uri: string): void => browse(ctx, uri),
     access: (items: android.AccessItem[]): void => access.publish(ctx, items),
     say: (words: string): void => say(ctx, mouth, words),
+    voice_in: (language: string): void => voice_in(ctx, mouth, language),
     hush: (): void => hush(ctx, mouth),
+    show_keyboard: (field: string, input: i32, action: i32): void => keyboard.show(ctx, field, input, action),
+    hide_keyboard: (): void => keyboard.hide(ctx),
+    set_field: (field: string): void => keyboard.set_text(ctx, field),
+    copy: (words: string): void => copied(ctx, words),
+    now: (): i64 => clock.monotonic_nanos() / 1000000i64,
     night: (): bool => android.night_mode(ctx),
     load: (): string => read_file(android.data_dir(ctx) + PLACE).unwrap_or(""),
     save: (text: string): void => saved(ctx, text),
