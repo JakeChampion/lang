@@ -176,7 +176,8 @@ func TestAndroidPaperGPU(t *testing.T) {
 
 // The painter of std/android/ui draws a page of elements, the page with
 // its list scrolled, the page in the dark theme, and a page at half alpha
-// over another, as the CPU draws them.
+// over another, as the CPU draws them. A frame that stays the same draws
+// one time.
 func TestAndroidUIPainter(t *testing.T) {
-	runGLCheck(t, "tests/android/ui/check.fern", "1111")
+	runGLCheck(t, "tests/android/ui/check.fern", "11111")
 }

@@ -12,6 +12,8 @@ A label draws from a glyph atlas. A new label costs only the glyphs that the atl
 
 `attach` puts the painter on a window, and `detach` takes it off. The context, the images and the glyphs stay through `detach`, so an app keeps them while its window is away. `present` draws a list of passes and shows the frame. A pass with an alpha below 1 draws as one image, so a screen fades as a whole.
 
+`present_new` draws nothing while the window shows the same frame, so an app can ask for a frame when it does not know that something changed. `with_size`, `attach` and each other way to draw make the next frame new.
+
 When the images hold more than 96 MB, `present` frees each image that the frame did not draw.
 
 On a device that gives no OpenGL ES 2 context, `attached` stays false. `present_cpu` then draws the nodes on the pixels of the window with the CPU.
@@ -59,8 +61,10 @@ struct Image { t: gl.Texture, m: i32 }
 
 // `images` holds the image of each node by its key, and `bytes` their
 // size. `atlas` holds the glyphs, and `slots` the slot of each glyph by its
-// key. `w` and `h` are the size of the window.
-pub struct Painter { canvas: Option[gl.Canvas], images: Map[string, Image], bytes: i64, atlas: gl.Atlas, slots: Map[i64, gl.Slot], cache: text.Cache, fonts: text.Fonts, w: i32, h: i32 }
+// key. `w` and `h` are the size of the window. `frames` counts the frames
+// that the painter showed with its context, and `shown` is the key of the frame that the
+// window shows, or 0 when the painter does not know it.
+pub struct Painter { canvas: Option[gl.Canvas], images: Map[string, Image], bytes: i64, atlas: gl.Atlas, slots: Map[i64, gl.Slot], cache: text.Cache, fonts: text.Fonts, w: i32, h: i32, frames: i64, shown: u64 }
 
 // The size of the images, in bytes, above which a frame frees the images
 // that it did not draw.
@@ -71,7 +75,7 @@ const ATLAS_SIZE: i32 = 1024;
 
 // A painter with no window, which draws text with `fonts`.
 pub function new(fonts: text.Fonts): Painter {
-  return Painter { canvas: None, images: map_new(256), bytes: 0i64, atlas: gl.atlas(ATLAS_SIZE), slots: map_new(512), cache: text.new_cache(), fonts: fonts, w: 0, h: 0 };
+  return Painter { canvas: None, images: map_new(256), bytes: 0i64, atlas: gl.atlas(ATLAS_SIZE), slots: map_new(512), cache: text.new_cache(), fonts: fonts, w: 0, h: 0, frames: 0i64, shown: 0 as u64 };
 }
 
 // The painter draws on a window or on an image.
@@ -87,18 +91,18 @@ pub function attached(p: Painter): bool {
 pub function attach(p: Painter, window: usize): Painter {
   let w = android.Window { ptr: window };
   if let Some(c) = p.canvas {
-    return Painter { ...p, canvas: Some(c.attach(w)) };
+    return Painter { ...p, canvas: Some(c.attach(w)), shown: 0 as u64 };
   }
   if let Some(c) = gl.open_context() {
-    return Painter { ...p, canvas: Some(c.attach(w)) };
+    return Painter { ...p, canvas: Some(c.attach(w)), shown: 0 as u64 };
   }
-  return p;
+  return Painter { ...p, shown: 0 as u64 };
 }
 
 // The painter on the canvas `c`, which it draws on from now on.
 pub function on_canvas(p: Painter, c: Option[gl.Canvas]): Painter {
   let q = close(p);
-  return Painter { ...q, canvas: c };
+  return Painter { ...q, canvas: c, shown: 0 as u64 };
 }
 
 // The painter with a new external texture on its canvas, for a producer
@@ -115,9 +119,9 @@ pub function external(p: Painter): (Painter, gl.Texture) {
 // The painter off its window. Its context and its images stay.
 pub function detach(p: Painter): Painter {
   if let Some(c) = p.canvas {
-    return Painter { ...p, canvas: Some(c.detach()) };
+    return Painter { ...p, canvas: Some(c.detach()), shown: 0 as u64 };
   }
-  return p;
+  return Painter { ...p, shown: 0 as u64 };
 }
 
 // The painter with no canvas: it frees each image and closes the canvas.
@@ -137,17 +141,24 @@ pub function close(p: Painter): Painter {
 // The painter with no canvas and no images, which it does not free: the
 // device lost them with the context.
 function forget(p: Painter): Painter {
-  return Painter { ...p, canvas: None, images: map_new(256), bytes: 0i64, atlas: gl.atlas(ATLAS_SIZE), slots: map_new(512) };
+  return Painter { ...p, canvas: None, images: map_new(256), bytes: 0i64, atlas: gl.atlas(ATLAS_SIZE), slots: map_new(512), frames: 0i64, shown: 0 as u64 };
 }
 
 // The painter `p` with the fonts `fonts`, which have more fallback fonts.
 pub function with_fonts(p: Painter, fonts: text.Fonts): Painter {
-  return Painter { ...p, fonts: fonts };
+  return Painter { ...p, fonts: fonts, shown: 0 as u64 };
 }
 
-// The painter for a window of `w` by `h` pixels.
+// The painter for a window of `w` by `h` pixels, which shows no frame of
+// the painter yet.
 pub function with_size(p: Painter, w: i32, h: i32): Painter {
-  return Painter { ...p, w: w, h: h };
+  return Painter { ...p, w: w, h: h, shown: 0 as u64 };
+}
+
+// The number of frames that the painter showed with the context that it
+// has. It starts again from 0 when the device takes the context away.
+pub function frames(p: Painter): i64 {
+  return p.frames;
 }
 ```
 
@@ -162,6 +173,31 @@ pub function present(own p: Painter, passes: scene.Pass[], background: i32): Pai
   return present_over(p, passes, background, (c: gl.Canvas): () => {});
 }
 
+// As `present`, but it draws nothing while the window shows the same
+// passes on the same background from this function. A Picture and a Custom
+// are the same when their keys are the same.
+pub function present_new(own p: Painter, passes: scene.Pass[], background: i32): Painter {
+  let key = passes_key(passes, background);
+  if (key != 0 as u64 && p.shown == key) {
+    return p;
+  }
+  let before = p.frames;
+  let q = present(p, passes, background);
+  if (q.frames != before + 1i64) {
+    return q;
+  }
+  return Painter { ...q, shown: key };
+}
+
+function passes_key(passes: scene.Pass[], background: i32): u64 {
+  let key = scene.frame_key(scene.KEY_START, [scene.node(0, 0, 0, 0, scene.Fill(background, 0))]);
+  for pass in passes {
+    key = scene.frame_key(key, [scene.node(0, pass.dy, 0, 0, scene.Fill((pass.alpha * 65536.0) as i32, 0))]);
+    key = scene.frame_key(key, pass.nodes);
+  }
+  return key;
+}
+
 // As `present`, with `under` drawing on the canvas before the passes, for
 // example the frame of a video under its controls.
 pub function present_over(own p: Painter, passes: scene.Pass[], background: i32, under: (gl.Canvas) => ()): Painter {
@@ -172,7 +208,7 @@ pub function present_over(own p: Painter, passes: scene.Pass[], background: i32,
     return p;
   }
   let c = c0.sized(p.w, p.h);
-  let q = Painter { ...p, canvas: Some(c) };
+  let q = Painter { ...p, canvas: Some(c), shown: 0 as u64 };
   c.clear(background);
   under(c);
   for pass in passes {
@@ -191,7 +227,7 @@ pub function present_over(own p: Painter, passes: scene.Pass[], background: i32,
       return attach(forget(q), c.window);
     },
     _ => {
-      return evict(q, passes);
+      return evict(Painter { ...q, frames: q.frames + 1i64 }, passes);
     }
   }
 }
@@ -206,7 +242,22 @@ pub function present_cpu(own p: Painter, window: usize, nodes: scene.Node[], bac
   f.fill(0, 0, f.width, f.height, background);
   let cache = scene.render(f, p.fonts, p.cache, nodes);
   android.post(f);
-  return Painter { ...p, cache: cache };
+  return Painter { ...p, cache: cache, frames: p.frames + 1i64, shown: 0 as u64 };
+}
+
+// As `present_cpu`, but it draws nothing while the window shows the same
+// nodes on the same background from this function.
+pub function present_cpu_new(own p: Painter, window: usize, nodes: scene.Node[], background: i32): Painter {
+  let key = passes_key([scene.Pass { nodes: nodes, dy: 0, alpha: 1.0 }], background);
+  if (key != 0 as u64 && p.shown == key) {
+    return p;
+  }
+  let before = p.frames;
+  let q = present_cpu(p, window, nodes, background);
+  if (q.frames != before + 1i64) {
+    return q;
+  }
+  return Painter { ...q, shown: key };
 }
 ```
 
