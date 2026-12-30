@@ -19758,13 +19758,20 @@ function array_step(c: ast.ExprCall): (ast.Expr, ast.Expr, bool) {
   return (c.callee, c.callee, false);
 }
 
+// The receiver of an append or a with call has the type of the call.
+pub function is_array_step(c: ast.ExprCall): bool {
+  return array_step(c).2;
+}
+
 // holds_open_array is true when `e` is, or holds in a tuple or array part, an
-// empty array literal that nothing gives an element type.
+// empty array literal that nothing gives an element type. An append or a with
+// call on such a value is one too.
 function holds_open_array(e: ast.Expr): bool {
-  if empty_array_rooted(e) {
+  let root = array_step_root(e);
+  if empty_array_literal(root) {
     return true;
   }
-  if let ast.ExprTuple(t) = e {
+  if let ast.ExprTuple(t) = root {
     for el in t.elements {
       if holds_open_array(el) {
         return true;
@@ -19772,8 +19779,11 @@ function holds_open_array(e: ast.Expr): bool {
     }
     return false;
   }
-  if let ast.ExprArray(arr) = e {
+  if let ast.ExprArray(arr) = root {
     return open_elements(arr.elements);
+  }
+  if let ast.ExprIndex(ix) = root {
+    return holds_open_array(ix.array);
   }
   return false;
 }
@@ -19806,7 +19816,7 @@ function open_elements(els: ast.Expr[]): bool {
   let inner: ast.Expr[] = [];
   for el in els {
     if !empty_array_rooted(el) {
-      let ast.ExprArray(a) = el else {
+      let ast.ExprArray(a) = array_step_root(el) else {
         return false;
       };
       for x in a.elements {
@@ -21538,7 +21548,7 @@ function call_diags_call(c: ast.ExprCall, s: Scope, result: typeinfo.Type, dest:
   let (recv, stored, step) = array_step(c);
   if let ast.ExprFieldAccess(efa) = c.callee {
     if let ast.ExprArray(root) = array_step_root(efa.obj) {
-      if !step && root.elements.len() == 0 && root.elem_ty.len() == 0 {
+      if !step && root.elem_ty.len() == 0 && open_elements(root.elements) {
         return out.append(dg_at("E020", "empty array literal needs a type annotation", root.line, root.col));
       }
     }
@@ -25470,6 +25480,9 @@ function (s: Scope) bound_method_param_types(c: ast.ExprCall, asig: MethodSig, r
 }
 
 function for_iter_diags(fr: ast.StmtFor, s: Scope): util.Diag[] {
+  if holds_open_array(fr.iter) {
+    return [dg_at("E020", "empty array literal needs a type annotation", fr.line, fr.col)];
+  }
   let none: util.Diag[] = [];
   if let ast.ExprCall(rc) = fr.iter {
     if for_iter_is_range(fr.iter) {

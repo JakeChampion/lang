@@ -15715,7 +15715,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				c.errfCode(fa.Target.Pos(), "E038", "an interpolated value of type %s does not implement `Display` — %s", tt, displayHint(tt))
 				return ast.StringType{}
 			}
-			if at, ok := tt.(ast.ArrayType); ok && at.Elem == nil {
+			if at, ok := tt.(ast.ArrayType); ok && (at.Elem == nil || litArrayStepArg(n, fa) < 0 && holdsOpenArray(tt) && openArrayLit(fa.Target)) {
 				for _, arg := range n.Args {
 					c.checkExpr(arg, s)
 				}

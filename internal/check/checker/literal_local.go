@@ -494,11 +494,21 @@ func litStepRoot(e ast.Expr) ast.Expr {
 		if !ok {
 			return e
 		}
-		fa, ok := call.Callee.(*ast.FieldAccess)
-		if !ok || litArrayStepArg(call, fa) < 0 {
+		switch callee := call.Callee.(type) {
+		case *ast.FieldAccess:
+			if litArrayStepArg(call, callee) < 0 {
+				return e
+			}
+			e = callee.Target
+		case *ast.Ident:
+			// The form of a step that is already checked.
+			if len(call.Args) == 0 || callee.Name != "__method_Array_push" && callee.Name != "__method_Array_set" {
+				return e
+			}
+			e = call.Args[0]
+		default:
 			return e
 		}
-		e = fa.Target
 	}
 }
 
@@ -3980,10 +3990,7 @@ func (c *checker) readLitLocalAsFloat(id *ast.Ident, ll *litLocal, hf ast.FloatT
 // array literal that nothing gives an element type. It reads the literal as
 // the self-host checker does.
 func openArrayLit(e ast.Expr) bool {
-	if emptyArrayRooted(e) {
-		return true
-	}
-	switch x := e.(type) {
+	switch x := litStepRoot(e).(type) {
 	case *ast.TupleLit:
 		for _, el := range x.Elems {
 			if openArrayLit(el) {
@@ -3992,6 +3999,8 @@ func openArrayLit(e ast.Expr) bool {
 		}
 	case *ast.ArrayLit:
 		return openElements(x.Elems)
+	case *ast.Index:
+		return openArrayLit(x.Array)
 	}
 	return false
 }
@@ -4024,7 +4033,7 @@ func openElements(els []ast.Expr) bool {
 		if emptyArrayRooted(el) {
 			continue
 		}
-		a, ok := el.(*ast.ArrayLit)
+		a, ok := litStepRoot(el).(*ast.ArrayLit)
 		if !ok {
 			return false
 		}
@@ -4036,14 +4045,8 @@ func openElements(els []ast.Expr) bool {
 // emptyArrayRooted is true for an empty array literal, and for an append or a
 // with call on one.
 func emptyArrayRooted(e ast.Expr) bool {
-	switch x := e.(type) {
-	case *ast.ArrayLit:
-		return len(x.Elems) == 0
-	case *ast.Call:
-		fa, ok := x.Callee.(*ast.FieldAccess)
-		return ok && litArrayStepArg(x, fa) >= 0 && emptyArrayRooted(fa.Target)
-	}
-	return false
+	lit, ok := litStepRoot(e).(*ast.ArrayLit)
+	return ok && len(lit.Elems) == 0
 }
 
 // holdsOpenArray is true when t is, or holds in a tuple or array part, an

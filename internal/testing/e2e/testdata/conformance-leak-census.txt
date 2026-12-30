@@ -2006,3 +2006,4 @@ zero_width_slice                                     0
 a_nested_call_result_is_an_owned_argument            0
 a_long_chain_of_method_calls_checks_fast             0
 a_unit_result_before_a_lambda_body                   0
+a_step_on_an_open_array_takes_the_declared_type      0
