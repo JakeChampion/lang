@@ -56838,16 +56838,43 @@ function lit_sib_restore(st: LitInfer, outer: LitInfer): LitInfer {
   return LitInfer { ...st, sib_open: outer.sib_open, sib_tails: outer.sib_tails, sib_scopes: outer.sib_scopes };
 }
 
+// holds_open_literal is true when t has the marker of an open literal local.
+function holds_open_literal(t: typeinfo.Type, st: LitInfer): bool {
+  let k = lit_id(t);
+  if (k >= 0) {
+    return st.width[lit_find(st, k)] == LIT_OPEN_WIDTH;
+  }
+  return typeinfo.any_child(t, (part: typeinfo.Type): bool => holds_open_literal(part, st));
+}
+
+// builds_from_open_literal is true when e is an open literal local, or a
+// literal or a call with one in a part or an argument.
+function builds_from_open_literal(e: ast.Expr, s: Scope, st: LitInfer): bool {
+  let open = (part: ast.Expr): bool => builds_from_open_literal(part, s, st);
+  if let ast.ExprIdent(id) = e {
+    return holds_open_literal(s.lookup(id.name), st);
+  }
+  if let ast.ExprArray(a) = e {
+    return a.elements.any(open);
+  }
+  if let ast.ExprTuple(t) = e {
+    return t.elements.any(open);
+  }
+  if let ast.ExprStructLit(sl) = e {
+    return sl.field_values.any(open);
+  }
+  if let ast.ExprCall(c) = e {
+    return c.args.any(open);
+  }
+  return false;
+}
+
 // lit_note_tail notes a value e of a branch value block: whether it is open,
-// as a local of open literals or a value that a match binds to an open
-// argument, or else e as a value that can give the type.
+// as a value with an open literal local in it or a value that a match binds to
+// an open argument, or else e as a value that can give the type.
 function lit_note_tail(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
-  if let ast.ExprIdent(_) = e {
-    let t = check_expr(e, s);
-    let k = lit_id(t);
-    if (lit_open_arg_id(t) >= 0 || k >= 0 && st.width[lit_find(st, k)] == LIT_OPEN_WIDTH) {
-      return LitInfer { ...st, sib_open: true };
-    }
+  if (lit_open_arg_read(e, s) || builds_from_open_literal(e, s, st)) {
+    return LitInfer { ...st, sib_open: true };
   }
   // A generic call that struct literals of literals bind is open too.
   if let ast.ExprCall(c) = e {

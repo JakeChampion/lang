@@ -1,0 +1,75 @@
+import "std/option";
+
+struct Box[T] {
+  v: T,
+}
+
+function wrap[T](x: T): Box[T] {
+  return Box { v: x };
+}
+
+function in_a_struct(c: bool): i64 {
+  let r = if (c) {
+    let j = 5;
+    Box { v: j }
+  } else {
+    Box { v: 5000000000i64 }
+  };
+  return r.v;
+}
+
+function in_a_call(c: bool): i64 {
+  let j = 6;
+  let r = if (c) { wrap(j) } else { wrap(5000000000i64) };
+  return r.v + j;
+}
+
+function in_a_read(c: bool): i64 {
+  return (if (c) {
+    let j = 7;
+    wrap(j)
+  } else {
+    wrap(1i64)
+  }).v;
+}
+
+function in_an_arm(o: Option[i32]): i64 {
+  let r = match (o) {
+    Some(_) => {
+      let j = 8;
+      wrap(j)
+    },
+    None => wrap(2i64),
+  };
+  return r.v;
+}
+
+function in_an_array(c: bool): i64 {
+  let r = if (c) {
+    let j = 9;
+    Some([j])
+  } else {
+    Some([3i64])
+  };
+  return r.unwrap_or([])[0];
+}
+
+function a_whole_array(c: bool): i64 {
+  let r = if (c) {
+    let j = [10];
+    Some(j)
+  } else {
+    Some([4i64])
+  };
+  return r.unwrap_or([])[0];
+}
+
+function main(): i32 {
+  print(in_a_struct(true).to_string() + " " + in_a_struct(false).to_string());
+  print(in_a_call(true).to_string() + " " + in_a_call(false).to_string());
+  print(in_a_read(true).to_string() + " " + in_a_read(false).to_string());
+  print(in_an_arm(Some(1)).to_string() + " " + in_an_arm(None).to_string());
+  print(in_an_array(true).to_string() + " " + in_an_array(false).to_string());
+  print(a_whole_array(true).to_string() + " " + a_whole_array(false).to_string());
+  return 0;
+}
