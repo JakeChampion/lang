@@ -1,0 +1,46 @@
+// The methods of a generic enum, derived and written, on an instance whose
+// type arguments are tuples, arrays and other instances.
+import "core/cmp";
+
+@derive(cmp.Eq, cmp.Hash)
+enum Step[T, U] { Done(T, U), Wait(i32) }
+
+@derive(cmp.Eq, cmp.Hash)
+enum One[T] { Is(T), Not }
+
+@derive(cmp.Eq, cmp.Hash)
+struct Box[T] { v: T }
+
+function (s: Step[T, U]) waits(): bool {
+  match s {
+    Done(t, u) => {
+      return false;
+    },
+    Wait(n) => {
+      return true;
+    }
+  }
+}
+
+function same[T: cmp.Eq](a: T, b: T): bool {
+  return a.eq(b) && a == b;
+}
+
+function main(): i32 {
+  let a: Step[(i32, i32), string] = Done((1, 2), "a");
+  print(f"{same(a, a)} {a == Wait(1)} {a.waits()}");
+  let b: Step[i32[], string] = Done([1], "a");
+  print(f"{same(b, b)} {b == Done([2], "a")} {b.waits()}");
+  let c: Step[string, string[][]] = Done("a", [["b"]]);
+  print(f"{same(c, c)} {c == Done("a", [["c"]])} {c.hash() == c.hash()}");
+  let d: Step[Box[i32[]], One[(i32, string)]] = Done(Box { v: [1] }, Is((3, "a")));
+  let d2: Step[Box[i32[]], One[(i32, string)]] = Done(Box { v: [1] }, Not);
+  print(f"{same(d, d)} {d == d2} {d.waits()}");
+  let e: Step[Step[i32[], i32], (One[i32], i32)] = Done(Wait(1), (Is(2), 1));
+  print(f"{same(e, e)} {e == Done(Done([1], 2), (Is(2), 1))}");
+  let f: Step[Option[i32[]], Box[i32][]] = Done(Some([1]), [Box { v: 1 }]);
+  print(f"{same(f, f)} {f == Done(Some([1]), [Box { v: 2 }])}");
+  let g: One[Step[i32[], i32]] = Is(Wait(1));
+  print(f"{same(g, g)} {g == Is(Done([3], 1))} {g == Not}");
+  return 0;
+}

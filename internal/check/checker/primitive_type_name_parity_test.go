@@ -51,7 +51,7 @@ func TestPrimitiveTypeNamesMatchCompiler(t *testing.T) {
 }
 
 // A trait function is callable on each type that a keyword spells, the lane
-// types included. `()` is no impl target.
+// types included. A function type is no impl target.
 func TestTraitFunctionOnTypeKeyword(t *testing.T) {
 	for _, ty := range []string{"i32", "i64", "u8", "u16", "i16", "u32", "u64", "usize", "f32", "f64", "f64x2", "f32x4",
 		"u8x16", "i8x16", "u16x8", "i16x8", "u32x4", "i32x4", "u64x2", "i64x2", "string", "str", "bool", "char"} {
@@ -62,8 +62,8 @@ func TestTraitFunctionOnTypeKeyword(t *testing.T) {
 			t.Errorf("%s.label(): %v", ty, err)
 		}
 	}
-	err := checkSource(t, "trait Named { function label(): string; }\nimpl Named for () { function label(): string { return \"void\"; } }\n")
-	if err == nil || !strings.Contains(err.Error(), "`impl … for ()`: type must be") {
-		t.Errorf("impl Named for (): got %v, want the E021 of an impl target", err)
+	err := checkSource(t, "trait Named { function label(): string; }\nimpl Named for () => i32 { function label(): string { return \"function\"; } }\n")
+	if err == nil || !strings.Contains(err.Error(), "`impl … for () => i32`: type must be") {
+		t.Errorf("impl Named for () => i32: got %v, want the E021 of an impl target", err)
 	}
 }

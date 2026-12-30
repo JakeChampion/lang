@@ -1,0 +1,22 @@
+// A block that reads a part of a composite of literals gives a literal, so
+// it takes the type of the value beside it.
+struct Box[T] { v: T }
+
+function two[T](x: T, y: T): T {
+  return y;
+}
+
+function main(): i32 {
+  let c = args().len() >= 0;
+  print((if c { let t = (3, 4); t.0 } else { 2 }) + 5000000000);
+  print((if c { let t = [3, 4]; t[1] } else { 2 }) + 5000000000);
+  print((if c { let t = Box { v: 5 }; t.v } else { 2 }) + 5000000000);
+  print((if c { let t = Box { v: 5 }; t.v } else { 2 }) + 250u8);
+  print(match Some(3) { Some(k) => k, None => 0 } + 5000000000);
+  let r = [match Some(3) { Some(k) => { let q = 3; q + k }, None => 2 }, 5000000000];
+  print(r[0] + r[1]);
+  let t = (1.5, "a");
+  print(two(if c { let t = (3, 4); t.0 } else { 2 }, 5000000000));
+  print(t.0);
+  return 0;
+}

@@ -114,8 +114,8 @@ func TestTablesAreStringsNotArrays(t *testing.T) {
 		t.Error("generated module declares an array table; tables must be string literals")
 	}
 	tables := regexp.MustCompile(`(?m)^function (_\w+(?:_table|_ranges))\(\)`).FindAllStringSubmatch(src, -1)
-	if len(tables) != 34 {
-		t.Fatalf("generated %d table functions, want 34", len(tables))
+	if len(tables) != 35 {
+		t.Fatalf("generated %d table functions, want 35", len(tables))
 	}
 	for _, table := range tables {
 		name := table[1]
@@ -129,7 +129,7 @@ func TestTablesAreStringsNotArrays(t *testing.T) {
 // The table of East_Asian_Width decodes to the value of EastAsianWidth.txt,
 // and a code point that the file does not name has no record.
 func TestEastAsianWidthKnownAnswers(t *testing.T) {
-	_, _, _, _, widths, _ := parseBidiData()
+	_, _, _, _, widths, _, _ := parseBidiData()
 	table := encodeRuns(widths)
 	for _, c := range []struct {
 		cp   rune
@@ -145,6 +145,30 @@ func TestEastAsianWidthKnownAnswers(t *testing.T) {
 		}
 		if got != c.want {
 			t.Errorf("East_Asian_Width of U+%04X = %s, want %s", c.cp, got, c.want)
+		}
+	}
+}
+
+// The table of Vertical_Orientation decodes to the value of
+// VerticalOrientation.txt, and a code point that the file does not name has
+// no record.
+func TestVerticalOrientationKnownAnswers(t *testing.T) {
+	_, _, _, _, _, turns, _ := parseBidiData()
+	table := encodeRuns(turns)
+	for _, c := range []struct {
+		cp   rune
+		want string
+	}{
+		{'A', "R"}, {0x00A7, "U"}, {0x2014, "R"}, {0x2025, "R"}, {0x3001, "Tu"}, {0x3041, "Tu"}, {0x3042, "U"},
+		{0x300C, "Tr"}, {0x301C, "Tr"}, {0x30FC, "Tr"}, {0x4E00, "U"}, {0xAC00, "U"}, {0xFF08, "Tr"}, {0xFF21, "U"},
+		{0xFF71, "R"}, {0x1F600, "U"}, {0x20000, "U"}, {0x10FFFF, "R"},
+	} {
+		got := "R"
+		if at := decodeRecord(table, 3, int(c.cp), true); at >= 0 {
+			got = turnNames[decField(table, at+2*fieldChars)]
+		}
+		if got != c.want {
+			t.Errorf("Vertical_Orientation of U+%04X = %s, want %s", c.cp, got, c.want)
 		}
 	}
 }

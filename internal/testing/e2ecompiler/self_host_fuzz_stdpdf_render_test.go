@@ -193,15 +193,48 @@ func pdfGroupsFile(paints string) []byte {
 	return w.table("/Root 1 0 R")
 }
 
+// The kinds of annotations that the renderer paints with no appearance, each
+// with the keys of its mark.
+var pdfMarks = []string{
+	"/Subtype /Link /C [1 0 0] /Border [0 0 2 [4 2]] /F 16",
+	"/Subtype /Highlight /C [1 1 0] /CA 0.5 /QuadPoints [4 28 40 28 4 18 40 18]",
+	"/Subtype /Underline /C [0 1 0] /QuadPoints [4 18 40 18 40 28 4 28]",
+	"/Subtype /StrikeOut /C [0 1 1 0] /QuadPoints [4 28 40 28 4 18 40 18]",
+	"/Subtype /Squiggly /C [0.5] /QuadPoints [4 28 40 28 4 18 40 18]",
+	"/Subtype /Square /C [0 0 1] /IC [0 1 0] /CA 0.5 /RD [2 2 2 2] /BS << /W 3 /S /D /D [3 1] >>",
+	"/Subtype /Circle /IC [1 0 1] /BS << /W 1 >>",
+	"/Subtype /Line /L [4 4 60 28] /LE [/ClosedArrow /Slash] /IC [1 0 0]",
+	"/Subtype /PolyLine /Vertices [4 4 30 28 60 4] /LE [/Circle /Diamond]",
+	"/Subtype /Polygon /Vertices [4 4 30 28 60 4] /IC [1 1 0]",
+	"/Subtype /Ink /InkList [[4 4 30 28 60 4] [32 16]] /BS << /W 2 >>",
+	"/Subtype /Text /C [1 1 0]",
+}
+
+// pdfMarksFile returns a file with a page that turns and the annotations
+// marks, which have no appearance.
+func pdfMarksFile(marks []string) []byte {
+	w := newPDF()
+	w.object(1, "<< /Type /Catalog /Pages 2 0 R >>")
+	w.object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 64 32] >>")
+	refs := ""
+	for i, mark := range marks {
+		refs += fmt.Sprintf("%d 0 R ", 5+i)
+		w.object(5+i, "<< /Type /Annot /Rect [4 4 60 28] "+mark+" >>")
+	}
+	w.object(3, "<< /Type /Page /Parent 2 0 R /Rotate 90 /Contents 4 0 R /Annots ["+refs+"] >>")
+	w.stream(4, "", []byte("0.9 g 0 0 64 32 re f"))
+	return w.table("/Root 1 0 R")
+}
+
 // pdfPaintedSeeds returns the files that the renderer tests compare with
 // PDFium: paths, text with each kind of font program, images, shadings,
 // patterns and forms. The two files with fonts that have no font program
-// follow them, and then the file with JPEG 2000 images and the file with
-// transparency groups.
+// follow them, and then the file with JPEG 2000 images, the file with
+// transparency groups and the file with annotations.
 func pdfPaintedSeeds(tb testing.TB) [][]byte {
 	tb.Helper()
 	files := append(pdfVectorFiles(tb, "pdf_render_vectors.fern"), pdfVectorFiles(tb, "pdf_render_image_vectors.fern")...)
-	return append(files, pdfNamedFontFile(pdfNamedShows), pdfDrawnFontFile(pdfDrawnShows), pdfJPXFile(tb, pdfJPXPaints), pdfGroupsFile(pdfGroupPaints))
+	return append(files, pdfNamedFontFile(pdfNamedShows), pdfDrawnFontFile(pdfDrawnShows), pdfJPXFile(tb, pdfJPXPaints), pdfGroupsFile(pdfGroupPaints), pdfMarksFile(pdfMarks))
 }
 
 func pdfRenderSeeds(tb testing.TB) [][]byte {
@@ -250,6 +283,13 @@ func TestSelfHostStdPDFRenderSeeds(t *testing.T) {
 	// The JPEG 2000 images have ink.
 	if with, blank := runStdReader(t, bin, "pdf-render", pdfJPXFile(t, pdfJPXPaints)), runStdReader(t, bin, "pdf-render", pdfJPXFile(t, "q Q")); with == blank {
 		t.Errorf("the page with JPEG 2000 images and the page with no image have the same picture, %q", with)
+	}
+	// Each annotation with no appearance has ink.
+	bare := runStdReader(t, bin, "pdf-render", pdfMarksFile(nil))
+	for _, mark := range pdfMarks {
+		if with := runStdReader(t, bin, "pdf-render", pdfMarksFile([]string{mark})); with == bare {
+			t.Errorf("the page with the annotation %s and the page with none have the same picture, %q", mark, with)
+		}
 	}
 	// The knockout group has ink.
 	const before = "1 0.5 0 rg 0 0 40 32 re f"

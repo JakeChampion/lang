@@ -4,6 +4,7 @@ import "std/epub/flow";
 import "std/epub/page";
 import "std/gif";
 import "std/hyphen/en_us";
+import "std/jpeg";
 import "std/option";
 import "std/result";
 import "std/test";
@@ -207,18 +208,41 @@ function test_pictures(): test.TestOutcome {
   return all_of([
     test.assert_eq(c.pictures.len(), 1),
     test.assert_eq(c.pictures[0].width, 48),
-    test.assert_eq(c.pictures[0].pixels.len(), 48 * 48 * 4),
+    test.assert_eq(c.pictures[0].pixels(48, 48).bytes.len(), 48 * 48 * 4),
     test.assert_eq(c.shaped.widths[0], 24 * page.UNIT),
     test.assert_eq(opened().chapter.pictures.len(), 0),
-    test.assert_eq(book.decoded([1u8, 2u8, 3u8]).width, 0),
+    test.assert_eq(book.picture([1u8, 2u8, 3u8]).width, 0),
   ]);
 }
 
-// The width, the height and the first pixel of the picture of `bytes`.
+// The width, the height and the first pixel of the picture of `bytes`. A
+// file that has its size and not all of its data has no pixel.
 function shown(bytes: u8[]): string {
-  let p = book.decoded(bytes);
-  let first = if p.pixels.len() >= 4 { f"{p.pixels[0]},{p.pixels[1]},{p.pixels[2]},{p.pixels[3]}" } else { "none" };
+  let p = book.picture(bytes);
+  let got = p.pixels(p.width, p.height).bytes;
+  let first = if got.len() >= 4 { f"{got[0]},{got[1]},{got[2]},{got[3]}" } else { "none" };
   return p.width.to_string() + "x" + p.height.to_string() + " " + first;
+}
+
+// The size of the pixels of `p` for a draw at `w` by `h` pixels.
+function size_at(p: book.Picture, w: i32, h: i32): string {
+  let got = p.pixels(w, h);
+  return f"{got.width}x{got.height}:{got.bytes.len()}";
+}
+
+// A JPEG picture gives the smallest of its sizes that is not smaller than
+// the draw.
+function test_jpeg(): test.TestOutcome {
+  let pixels: u8[] = [];
+  for _ in 0..64 * 48 {
+    pixels = pixels.append(200u8).append(100u8).append(50u8);
+  }
+  let p = book.picture(jpeg.encode_rgb8(64, 48, pixels[:], jpeg.options()).unwrap_or([]));
+  let got = [size_at(p, 64, 48), size_at(p, 33, 24), size_at(p, 32, 24), size_at(p, 20, 20), size_at(p, 8, 6), size_at(p, 1, 1)].join(" ");
+  return all_of([
+    test.assert_eq(f"{p.width}x{p.height}", "64x48"),
+    test.assert_eq(got, "64x48:12288 64x48:12288 32x24:3072 32x24:3072 8x6:192 8x6:192"),
+  ]);
 }
 
 // A WebP picture of 2 by 3 pixels with one colour.
@@ -265,7 +289,7 @@ function test_gif(): test.TestOutcome {
     test.assert_eq(shown(one), "2x3 200,20,30,255"),
     test.assert_eq(shown(moving), "2x3 90,20,30,255"),
     test.assert_eq(shown(large), "0x0 none"),
-    test.assert_eq(shown(short), "0x0 none"),
+    test.assert_eq(shown(short), "2x3 none"),
   ]);
 }
 
@@ -746,6 +770,7 @@ function main(): i32 {
   r = r.it("the pictures of a chapter", test_pictures);
   r = r.it("a WebP picture", test_webp);
   r = r.it("a GIF picture", test_gif);
+  r = r.it("a JPEG picture at a smaller size", test_jpeg);
   r = r.it("documents that the app cannot read", test_faults);
   r = r.it("hyphens in the language of the book", test_hyphens);
   r = r.it("a search of the text of a book", test_search);

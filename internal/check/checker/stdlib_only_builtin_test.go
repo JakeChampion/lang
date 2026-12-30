@@ -452,6 +452,32 @@ func TestPollBuiltinsAreStdlibOnly(t *testing.T) {
 	}
 }
 
+// A program uses an io_uring through the driver of std/async.
+func TestRingBuiltinsAreStdlibOnly(t *testing.T) {
+	for _, tc := range []struct{ call, wrapper string }{
+		{`ring_new(8)`, `d.io_uring()`},
+		{`ring_ctl(0i64, 1, 0, 0)`, `d.watch(3, 1)`},
+		{`ring_wait(0i64, [0, 0], 0)`, `d.wait_into([0, 0], None)`},
+		{`ring_recv(0i64, 0, [0u8])`, `d.recv_into(tcp_listen(0), [0u8])`},
+		{`ring_send_zc(0i64, 0, [0u8], 0)`, `d.send_zc(tcp_listen(0), [0u8], 0)`},
+	} {
+		builtin, _, _ := strings.Cut(tc.call, "(")
+		t.Run(builtin, func(t *testing.T) {
+			err := checkSource(t, "function main(): i32 { let _ = "+tc.call+"; return 0; }")
+			if err == nil || !hasCode(err, "E097") || !strings.Contains(err.Error(), StdlibOnlyBuiltins[builtin]) {
+				t.Fatalf("want E097 naming %s, got %v", StdlibOnlyBuiltins[builtin], err)
+			}
+			prog, _, err := modload.LoadSource("import \"std/async\";\nfunction main(): i32 { let d = async.real_driver_io_uring(); let _ = " + tc.wrapper + "; return 0; }")
+			if err == nil {
+				_, err = Check(prog)
+			}
+			if err != nil {
+				t.Fatalf("%s: %v", tc.wrapper, err)
+			}
+		})
+	}
+}
+
 // A program keeps a set of descriptors through std/reactor.
 func TestReactorBuiltinsAreStdlibOnly(t *testing.T) {
 	for _, tc := range []struct{ call, wrapper string }{

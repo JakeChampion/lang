@@ -287,6 +287,9 @@ function zero_value_of(heap: interpheap.Heap, type_name: string): Value {
   if type_name == "usize" {
     return v_usize(0);
   }
+  if type_name == "()" {
+    return v_void();
+  }
   return v_int(0);
 }
 
@@ -1083,8 +1086,9 @@ function slice_abort(cause: string, what: string, lo: i32, hi: i32, n: i32): Val
   return v_abort(cause, what + " [" + util.i32_to_string(lo) + ":" + util.i32_to_string(hi) + "], length " + util.i32_to_string(n));
 }
 
+// The unit value is the tuple with no elements.
 function v_void(): Value {
-  return v_int(0);
+  return v_tuple([]);
 }
 
 function v_absent(): Value {
@@ -4473,6 +4477,14 @@ function signal_mask_by_how(how: i32, mask: i64): i64 {
   return -(22 as i64);
 }
 
+// The status that a signal builtin gives: 0, or the negative of an error number.
+function status_of(r: Result[(), IoError]): i32 {
+  return match r {
+    Ok(_) => 0,
+    Err(e) => -errno.of(e),
+  };
+}
+
 // The number that `signal_disposition` gives, or -22 (EINVAL) for a signal
 // that the host does not have.
 function disposition_code(sig: i32): i32 {
@@ -4487,12 +4499,12 @@ function disposition_code(sig: i32): i32 {
 function call_host_signal(name: string, args: Value[]): Value {
   let sig = arg_i32(args, 0);
   return match name {
-    "signal_ignore" => v_int(signal.ignore(sig)),
-    "signal_default" => v_int(signal.default(sig)),
-    "signal_catch" => v_int(signal.catch(sig)),
-    "signal_catch_interrupting" => v_int(signal.catch_interrupting(sig)),
+    "signal_ignore" => v_int(status_of(signal.ignore(sig))),
+    "signal_default" => v_int(status_of(signal.default(sig))),
+    "signal_catch" => v_int(status_of(signal.catch(sig))),
+    "signal_catch_interrupting" => v_int(status_of(signal.catch_interrupting(sig))),
     "signal_disposition" => v_int(disposition_code(sig)),
-    "signal_raise" => v_int(signal.raise(sig)),
+    "signal_raise" => v_int(status_of(signal.raise(sig))),
     "signal_taken" => v_bool(signal.taken(sig)),
     "signal_mask" => v_int64(signal_mask_by_how(sig, arg_i64(args, 1))),
     _ => v_err("undefined function: " + name),
@@ -6761,6 +6773,9 @@ function cast_i32_value(v: Value): Value {
 }
 
 function eval_number_literal(n: ast.ExprNumber): Value {
+  if ast.is_unit_literal(n) {
+    return v_void();
+  }
   if n.is_float {
     return coerce_int_width(v_float(f64_from_bits(n.bits)), n.suffix);
   }

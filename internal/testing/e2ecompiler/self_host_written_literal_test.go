@@ -34,7 +34,6 @@ func TestSelfHostWrittenLiteralIsHeapX86_64(t *testing.T) {
 		{"through-two-calls", imports + watch + relay + "function main(): i32 { let r = reactor.open(); let e: i32[] = [0, 0, 0, 0]; return relay(r, e) + e[0]; }", box, true, false},
 		{"caller-first-chain", imports + forward + relay + watch + "function main(): i32 { let r = reactor.open(); let e: i32[] = [0, 0, 0, 0]; return forward(r, e) + e[0]; }", box, true, false},
 		{"leaf-first-chain", imports + watch + relay + forward + "function main(): i32 { let r = reactor.open(); let e: i32[] = [0, 0, 0, 0]; return forward(r, e) + e[0]; }", box, true, false},
-		{"ring-wait", "function main(): i32 { let e: i32[] = [0, 0, 0, 0]; let n = ring_wait(0 - 1 as i64, e, 0); return e[0]; }", box, true, false},
 		{"udp-data", "import \"std/net\"; import \"std/result\"; function main(): i32 { let e: u8[] = [0u8, 0u8, 0u8, 0u8]; let n = 0; unsafe { let s: Socket = __socket_from_fd(0 - 1); n = net.recv_into(s, e, __alloc_u8(19)).unwrap_or(0); } return e[0] as i32; }", copy, true, true},
 		{"udp-sender", "import \"std/net\"; import \"std/result\"; function main(): i32 { let e: u8[] = [0u8, 0u8, 0u8, 0u8]; let n = 0; unsafe { let s: Socket = __socket_from_fd(0 - 1); n = net.recv_into(s, __alloc_u8(4), e).unwrap_or(0); } return e[0] as i32; }", copy, true, true},
 		{"read-only-callee", peek + "function main(): i32 { let e: i32[] = [0, 0, 0, 0]; return peek(e); }", box, false, true},

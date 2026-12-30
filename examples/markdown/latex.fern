@@ -211,7 +211,7 @@ function link_kind(t: nodes.Tree, x: i32): i32 {
 // is its destination `url` without `mailto:`, and else NORMAL_LINK.
 function autolink_kind(t: nodes.Tree, url: [u8], first: i32): i32 {
   let fk = t.kind(first);
-  let text = t.text[0:0];
+  let text = url[0:0];
   if fk == nodes.TEXT || fk == nodes.CODE || fk == nodes.HTML {
     text = t.lit(first);
   }

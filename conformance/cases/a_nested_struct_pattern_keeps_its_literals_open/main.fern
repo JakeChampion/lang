@@ -1,0 +1,43 @@
+// A nested pattern in a struct pattern leaves the literals of its subject and
+// of its arm bodies open, so each takes the type of the value beside it.
+struct Box[T] { v: T }
+
+function main(): i32 {
+  match (Box { v: (1, 2) }) {
+    Box { v: (a, b) } => {
+      print(a + 5000000000);
+      print(b);
+    }
+  }
+  match (Box { v: Some(3) }) {
+    Box { v: Some(a) } => {
+      print(a + 5000000000);
+    },
+    _ => {}
+  }
+  match (Box { v: Box { v: 4 } }) {
+    Box { v: Box { v: a } } => {
+      print(a + 5000000000);
+    }
+  }
+  let t = Box { v: (5, 6) };
+  match t {
+    Box { v: (a, b) } => {
+      let q = 7;
+      print(q + 5000000000);
+      print(a + b);
+    }
+  }
+  match (Box { v: 8 }) {
+    Box { v: 1 } => {
+      let q = 3;
+      print(q + 5000000000);
+    },
+    Box { v: a } => {
+      let q = 9;
+      print(q + 5000000000);
+      print(a);
+    }
+  }
+  return 0;
+}
