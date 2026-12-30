@@ -3127,9 +3127,6 @@ function array_method_contract(receiver: typeinfo.Type, field: string, contracts
 }
 
 function folded_method(c: ast.ExprCall, fa: ast.ExprFieldAccess, recv: i32, s: State, statement: bool): Value {
-  if c.type_args.len() > 0 {
-    return refused(s, "unsupported call target");
-  }
   let receiver_type = checked(fa.obj, s);
   let prefix = array_method_prefix(receiver_type);
   if ssasem.is_map(s.values[recv]) {
