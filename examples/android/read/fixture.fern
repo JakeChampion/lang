@@ -40,7 +40,8 @@ function stream(content: string): string {
 // page, with `Tall` for the third page below it, and `Web` with no page.
 // The first page has three links. The link on its first line goes to the
 // fourth page, and the link on its second line has an address. The link
-// in its bottom right corner has an address that no app shows.
+// in its bottom right corner has an address that no app shows. No link
+// has a border, whose usual width is 1.
 function bodies(): string[] {
   return [
     "<< /Type /Catalog /Pages 2 0 R /Outlines 11 0 R /Lang (en-GB) >>",
@@ -60,9 +61,9 @@ function bodies(): string[] {
     "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
     "<< /Title (Web) /Parent 11 0 R /A << /S /URI /URI (https://example.com) >> >>",
     "<< /Title (The fixture) >>",
-    "<< /Type /Annot /Subtype /Link /Rect [20 96 120 112] /Dest [6 0 R /Fit] >>",
-    "<< /Type /Annot /Subtype /Link /Rect [20 82 120 96] /A << /S /URI /URI (https://example.com/pdf) >> >>",
-    "<< /Type /Annot /Subtype /Link /Rect [150 0 200 20] /A << /S /URI /URI (javascript:run\\(\\)) >> >>",
+    "<< /Type /Annot /Subtype /Link /Border [0 0 0] /Rect [20 96 120 112] /Dest [6 0 R /Fit] >>",
+    "<< /Type /Annot /Subtype /Link /Border [0 0 0] /Rect [20 82 120 96] /A << /S /URI /URI (https://example.com/pdf) >> >>",
+    "<< /Type /Annot /Subtype /Link /Border [0 0 0] /Rect [150 0 200 20] /A << /S /URI /URI (javascript:run\\(\\)) >> >>",
   ];
 }
 
