@@ -1,0 +1,26 @@
+struct W[T] { v: T }
+
+function wrap[T](v: T): W[T] {
+  return W { v: v };
+}
+
+function none_of[T](): Option[T] {
+  return None;
+}
+
+function list[T](v: T): T[] {
+  return [v, v];
+}
+
+function main(): i32 {
+  // Nothing gives the literal a type, so it takes f64.
+  print(wrap((16.5, none_of[f64]())).v.0.to_string());
+  print(list((1.5, none_of[i32]()))[1].0.to_string());
+  let (a, _) = wrap((2.5, none_of[i32]())).v;
+  print(a.to_string());
+  wrap((3.5, none_of[i32]()));
+  // The destination gives it f32.
+  let c: f32 = wrap((4.5, none_of[i32]())).v.0;
+  print(c.to_string());
+  return 0;
+}
