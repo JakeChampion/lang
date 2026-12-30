@@ -63,7 +63,7 @@ x86_64/deflate_encode.ir	35256233
 x86_64/deflate_encode.text	7135
 x86_64/enum_match.text	1088
 x86_64/enum_match.ir	13050096
-x86_64/http_hello.text	18964
+x86_64/http_hello.text	18769
 x86_64/http_hello.ir	19868352
 x86_64/int_loop.text	298
 x86_64/int_loop.ir	12000077
@@ -142,7 +142,7 @@ aarch64/deflate_encode.ir	35811384
 aarch64/deflate_encode.text	7548
 aarch64/enum_match.text	1332
 aarch64/enum_match.ir	11250110
-aarch64/http_hello.text	20183
+aarch64/http_hello.text	19975
 aarch64/http_hello.ir	21588520
 aarch64/int_loop.text	385
 aarch64/int_loop.ir	12000103
@@ -254,7 +254,7 @@ aarch64/hex_encode.dr	1061680
 aarch64/http_hello.dr	3864093
 aarch64/int_loop.dr	3
 aarch64/map_int.dr	4406513
-aarch64/map_probe_chain.dr	37842930
+aarch64/map_probe_chain.dr	38222915
 aarch64/map_string.dr	9032128	2
 aarch64/ordmap_insert.dr	17754195
 aarch64/perceus_cfold.dr	10445683
