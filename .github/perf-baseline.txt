@@ -256,7 +256,7 @@ aarch64/int_loop.dr	3
 aarch64/map_int.dr	4406513
 aarch64/map_probe_chain.dr	37272767
 aarch64/map_string.dr	9032128	2
-aarch64/ordmap_insert.dr	18366310
+aarch64/ordmap_insert.dr	17754195
 aarch64/perceus_cfold.dr	10672483
 aarch64/perceus_deriv.dr	14071316
 aarch64/perceus_nqueens.dr	8982606
@@ -309,7 +309,7 @@ x86_64/perceus_nqueens.dr	9744208
 x86_64/perceus_rbtree.dr	5775805
 x86_64/perceus_rbtree_ck.dr	7784323
 x86_64/pmap_insert.dr	10920316
-x86_64/pvec_with.dr	10204760
+x86_64/pvec_with.dr	10362438
 x86_64/record_update.dr	1246
 x86_64/sort_inplace.dr	5742534
 x86_64/sort_ints.dr	3476671
@@ -343,7 +343,7 @@ x86_64/draw_rgba.ir	117834512
 x86_64/draw_rgba.dr	11668870
 x86_64/jpeg_decode.text	25914
 x86_64/jpeg_decode.ir	71097681
-x86_64/jpeg_decode.dr	14185731
+x86_64/jpeg_decode.dr	13825925
 aarch64/draw_fill.text	1979
 aarch64/draw_fill.ir	61847450
 aarch64/draw_fill.dr	4032493

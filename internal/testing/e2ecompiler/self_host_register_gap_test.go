@@ -151,3 +151,19 @@ func TestSelfHostRegisterGapShape(t *testing.T) {
 		}
 	}
 }
+
+// Three values cross the hot loop of color_row and have no read in it. They
+// must leave the saved registers to four values that the loop reads.
+func TestSelfHostRegisterGapLeavesLoopHomes(t *testing.T) {
+	h := selfHostCLIForHost(t)
+	src := filepath.Join("..", "..", "..", "bench", "jpeg_decode.fern")
+	cmd := exec.Command(h.cli, "-target", "arm64-linux", "-emit", "asm", "-o", filepath.Join(t.TempDir(), "jpeg.s"), src, h.stdlib)
+	cmd.Env = append(os.Environ(), "FERN_SSA_ALLOC=jpeg__color_row")
+	dump, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("%v\n%s", err, dump)
+	}
+	if copies := regexp.MustCompile(`(?m)^ +v\d+ = copy v\d+$`).FindAll(dump, -1); len(copies) < 4 {
+		t.Errorf("color_row has %d loop copies, want 4 at least: %q", len(copies), copies)
+	}
+}

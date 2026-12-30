@@ -756,6 +756,11 @@ of a register for one of them is thus less than its weight (`ssa.gap_gain`).
 When no one value has a gain, the pass tries a phi and its mates together,
 and it keeps them only when they have a gain together (`ssa.web_gain`).
 
+A loop can use a free saved register for a copy of a value that it reads (see
+the entry split below). A value that is live in that loop does not take the
+register when the copy has the larger gain (`ssa.kept_for_loops`). The two
+gains come from the static weights of the blocks.
+
 A value in a frame slot has one home for its whole interval. Two splits
 give it a register in a part of the function.
 
