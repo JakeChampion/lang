@@ -1,0 +1,34 @@
+trait Sized {
+  const N: i32;
+  function unit(): i32;
+  function make(): Self;
+  function join(a: Self): Self;
+  function (self: Self) size(): i32;
+}
+
+struct Box[T] { v: T[] }
+
+impl[T] Sized for Box[T] {
+  const N: i32 = 4;
+  function unit(): i32 {
+    return 2;
+  }
+  function make(): Self {
+    return Box { v: [] };
+  }
+  function join(a: Self): Self {
+    return a;
+  }
+  function (self: Self) size(): i32 {
+    return Self.N + Self.unit() + self.v.len();
+  }
+}
+
+function main(): i32 {
+  let k: i32 = Box.N;
+  let u: i32 = Box.unit();
+  let open = Box.make();
+  let made: Box[i32] = Box.make();
+  let joined = Box.join(made);
+  return k + u + open.size() + joined.size();
+}
