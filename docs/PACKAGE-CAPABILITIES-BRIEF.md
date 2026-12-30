@@ -184,10 +184,7 @@ side:
   `internal/pkg/caps/selfhost_parity_test.go` reads the Fern tables as data
   and compares them with `BuiltinCaps` / `Ungated` / `Capabilities`
   entry-for-entry, so a builtin tagged on one side and not the other
-  fails a fast Go test. `frontend_ungated()` is the one list with no
-  Go counterpart: names the compiler's front end registers as
-  builtins that the Go checker does not (`__map_new_i32`), each held
-  to being absent from the Go registry.
+  fails a fast Go test.
 - **Package identity is the resolved directory, not the display name.**
   The compiler and the oracle both use the nearest governing manifest for each loaded module.
   Local imports remain in that package; an explicit grant also establishes

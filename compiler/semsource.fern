@@ -4202,7 +4202,7 @@ function free_call(e: ast.Expr, name: string, c: ast.ExprCall, s: State, stateme
   if (parser.is_send_builtin(name) && c.args.len() == 1) {
     return send_builtin(name, c, s, expected);
   }
-  if ((name == "map_new" || name == "__map_new_i32") && c.args.len() == 1) {
+  if (name == "map_new" && c.args.len() == 1) {
     return map_construction(e, c, s, expected);
   }
   let body = parser.mkclo_body(name);
