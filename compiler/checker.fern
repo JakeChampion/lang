@@ -20951,20 +20951,20 @@ function assoc_bound_params(sig: FuncSig, c: ast.ExprCall, mfa: ast.ExprFieldAcc
 function bare_receiver_diags(sig: FuncSig, c: ast.ExprCall, mfa: ast.ExprFieldAccess, dest: typeinfo.Type, s: Scope): util.Diag[] {
   let none: string[] = [];
   let vars = ref_type_vars(typeref.parse_type_ref(sig.receiver), none, s, []);
-  if (vars.len() == 0) {
+  if vars.len() == 0 {
     return [];
   }
   let bn: string[] = [];
   let bt: typeinfo.Type[] = [];
-  if (!is_unknown(dest)) {
+  if !is_unknown(dest) {
     let (rn, rt) = gc_bind_param(sig_ret_ref(sig), dest, vars, s.type_names(), bn, bt);
     bn = rn;
     bt = rt;
   }
-  if (c.args.len() == sig.param_type_names.len()) {
+  if c.args.len() == sig.param_type_names.len() {
     for i in 0..c.args.len() {
       let at = check_expr(c.args[i], s);
-      if (!is_unknown(at)) {
+      if !is_unknown(at) {
         let (an, aty) = gc_bind_param(sig_param_ref(sig, i), at, vars, s.type_names(), bn, bt);
         bn = an;
         bt = aty;
@@ -20974,7 +20974,7 @@ function bare_receiver_diags(sig: FuncSig, c: ast.ExprCall, mfa: ast.ExprFieldAc
   let subject = util.demangle(assoc_base_name(mfa.obj)) + "." + mfa.field;
   let out: util.Diag[] = [];
   for v in vars {
-    if (!util.has_str(bn, v)) {
+    if !util.has_str(bn, v) {
       out = out.append(dg_at("E040", "could not infer type parameter " + util.show_type_vars(v) + " for " + subject + " — supply it explicitly at the call site (e.g. " + subject + "[i32](...)) or annotate the binding", c.line, c.col));
     }
   }
@@ -21012,7 +21012,7 @@ function assoc_arg_diags(h: AssocHit, c: ast.ExprCall, mfa: ast.ExprFieldAccess,
     pts = params;
     owns = asig.param_own;
     out = diags;
-    if (typeref.plain_type_spelling(self_name)) {
+    if typeref.plain_type_spelling(self_name) {
       out = util.append_diags(out, bare_receiver_diags(asig, c, mfa, dest, s));
     }
   }
