@@ -15419,6 +15419,9 @@ function stdlib_only_wrapper(name: string): string {
   if (name == "reactor_wait") {
     return "the wait method of reactor.Reactor from \"std/reactor\"";
   }
+  if (name == "subprocess") {
+    return "process.run_text from \"std/process\"";
+  }
   if (name == "pipe") {
     return "process.new_pipe from \"std/process\"";
   }

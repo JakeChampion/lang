@@ -78,14 +78,24 @@ function no_reach(mod: ast.Module): Reach {
   return Reach { known: known, edges: edges, refs: treeshake.ref_index(mod.funcs) };
 }
 
+function callees(mod: ast.Module, refs: treeshake.RefIndex, cur: i32): i32[] {
+  let fd = mod.funcs[cur];
+  let out: i32[] = [];
+  for fi in treeshake.referenced(refs, treeshake.body_refs(fd)) {
+    if (method_edge(fd, mod.funcs[fi])) {
+      out = out.append(fi);
+    }
+  }
+  return out;
+}
+
 function with_edges(mod: ast.Module, cur: i32, own r: Reach): Reach {
   if (r.known[cur]) {
     return r;
   }
-  let fd = mod.funcs[cur];
   let out: i32[] = [];
-  for fi in treeshake.referenced(r.refs, treeshake.body_refs(fd)) {
-    if (!is_bag_method(mod.funcs[fi]) && method_edge(fd, mod.funcs[fi])) {
+  for fi in callees(mod, r.refs, cur) {
+    if (!is_bag_method(mod.funcs[fi])) {
       out = out.append(fi);
     }
   }
@@ -241,6 +251,71 @@ pub function enforce(mod: ast.Module): Violation[] {
     }
   }
   return out;
+}
+
+// Gives each violation in an imported module the position of the call in the
+// entry module that reaches it. The nearest function of the entry wins. The
+// line is 0 when no function of the entry reaches the violation.
+pub function at_entry_calls(mod: ast.Module, vs: platforms.Violation[]): platforms.Violation[] {
+  if (vs.len() == 0) {
+    return vs;
+  }
+  let refs = treeshake.ref_index(mod.funcs);
+  let callers: i32[][] = [];
+  for _ in 0..mod.funcs.len() {
+    callers = callers.append([]);
+  }
+  for fi in 0..mod.funcs.len() {
+    for callee in callees(mod, refs, fi) {
+      callers = callers.with(callee, callers[callee].append(fi));
+    }
+  }
+  let out: platforms.Violation[] = [];
+  for v in vs {
+    out = out.append(if (util.pos_file_index(v.line) == 0) { v } else { at_entry_call(mod, callers, v) });
+  }
+  return out;
+}
+
+function at_entry_call(mod: ast.Module, callers: i32[][], v: platforms.Violation): platforms.Violation {
+  let seen: bool[] = [];
+  for _ in 0..mod.funcs.len() {
+    seen = seen.append(false);
+  }
+  seen = seen.with(v.fn_index, true);
+  let queue: i32[] = [v.fn_index];
+  let qi = 0;
+  while (qi < queue.len()) {
+    let cur = queue[qi];
+    qi += 1;
+    for ci in callers[cur] {
+      if (util.pos_file_index(mod.funcs[ci].line) == 0) {
+        let (line, col) = call_position(mod.funcs[ci], mod.funcs[cur]);
+        return platforms.Violation { ...v, line: line, col: col };
+      }
+      if (!seen[ci]) {
+        seen = seen.with(ci, true);
+        queue = queue.append(ci);
+      }
+    }
+  }
+  return platforms.Violation { ...v, line: 0 };
+}
+
+// The first call of `callee` in `fd`, or `fd` itself when the body reaches
+// `callee` without a call of its name.
+function call_position(fd: ast.FuncDecl, callee: ast.FuncDecl): (i32, i32) {
+  let want = util.name_index([method_base_name(callee.name)]);
+  let calls: astwalk.CallSite[] = [];
+  for st in fd.body {
+    calls = astwalk.collect_calls_stmt(st, want, calls);
+  }
+  for c in calls {
+    if (c.method == callee.receiver_type.len() > 0) {
+      return (c.line, c.col);
+    }
+  }
+  return (fd.line, fd.col);
 }
 
 // Pairs of an ambient builtin and the method of the platform bag that stands in for it.
