@@ -1,5 +1,6 @@
 import "std/string";
 import "./ast";
+pub use "./ast".{Import, TodoSite, ModuleSight, Module, TraitReq, TraitDecl, ResourceDecl, ExportBinding, FuncMark, EnumDecl, ImplInfo};
 import "./astbuild";
 import "./derive";
 import "./astwalk";
@@ -27,9 +28,7 @@ pub function bare_field(name: string, type_name: string): ast.StructFieldDecl {
   return ast.StructFieldDecl { name: name, type_name: type_name, fn_ret: "", fn_param_types: [], line: 0, col: 0 };
 }
 
-pub struct Import { path: string, is_reexport: bool, reexport_names: string[], alias: string, line: i32, col: i32, resolved: string }
-
-pub function warn_unresolved_imports(mod: Module, driver: string): bool {
+pub function warn_unresolved_imports(mod: ast.Module, driver: string): bool {
   if (mod.imports.len() == 0) {
     return false;
   }
@@ -50,13 +49,9 @@ pub function warn_unresolved_imports(mod: Module, driver: string): bool {
   return true;
 }
 
-pub struct TodoSite { line: i32, col: i32 }
-
-pub struct ModuleSight { module: string, imports: string[], qualifiers: string[], direct: string[], reaches: string[], reexport_keys: string[], reexport_targets: string[], package: string }
-
 // How near module decl is to module from: 0 for the same module, 1 for a
 // direct import, 2 for the rest of the import closure, 3 when not visible.
-pub function module_rank(sights: ModuleSight[], from: string, decl: string): i32 {
+pub function module_rank(sights: ast.ModuleSight[], from: string, decl: string): i32 {
   if (from == decl) {
     return 0;
   }
@@ -74,9 +69,7 @@ pub function module_rank(sights: ModuleSight[], from: string, decl: string): i32
   return 2;
 }
 
-pub struct Module { funcs: ast.FuncDecl[], structs: ast.StructDecl[], imports: Import[], faults: ast.Stmt[], enums: EnumDecl[], resources: ResourceDecl[], exports: ExportBinding[], marks: FuncMark[], impls: ImplInfo[], trait_reqs: TraitReq[], trait_decls: TraitDecl[], substituted_consts: string[], todo_sites: TodoSite[], sights: ModuleSight[] }
-
-pub function with_stdlib_origin(mod: Module, path: string): Module {
+pub function with_stdlib_origin(mod: ast.Module, path: string): ast.Module {
   if (!util.is_stdlib_path(path)) {
     return mod;
   }
@@ -85,12 +78,8 @@ pub function with_stdlib_origin(mod: Module, path: string): Module {
   for f in mod.funcs {
     funcs = funcs.append(ast.FuncDecl { ...f, stdlib: path });
   }
-  return Module { ...mod, funcs: funcs };
+  return ast.Module { ...mod, funcs: funcs };
 }
-
-pub struct TraitReq { trait_name: string, type_params: string[], methods: string[], req_sigs: ast.FuncDecl[], supertraits: string[], assoc_sigs: ast.FuncDecl[], provided: string[], assoc_types: string[], module: string, default_sigs: ast.FuncDecl[], visible_from: string[] }
-
-pub struct TraitDecl { name: string, type_params: string[], const_params: string[], supertraits: string[], methods: ast.FuncDecl[], line: i32, col: i32, is_pub: bool, is_package: bool, assoc_types: string[] }
 
 pub struct ImplDecl { trait_ref: string, type_ref: string, type_params: string[], bounds: string[], methods: ast.FuncDecl[], line: i32, col: i32, trait_line: i32, trait_col: i32, assoc_names: string[], assoc_values: string[] }
 
@@ -98,7 +87,7 @@ pub struct FieldLines { name: string, decl_line: i32, lines: i32[] }
 
 pub struct FunctionInlineHint { line: i32, col: i32, never: bool }
 
-pub struct ParsedFmt { pmod: Module, ptraits: TraitDecl[], pimpls: ImplDecl[], pflines: FieldLines[], pinline: FunctionInlineHint[], pspans: BlockSpans }
+pub struct ParsedFmt { pmod: ast.Module, ptraits: ast.TraitDecl[], pimpls: ImplDecl[], pflines: FieldLines[], pinline: FunctionInlineHint[], pspans: BlockSpans }
 
 // close is the line of the brace that closes the arms of the `match` at line
 // and col.
@@ -265,20 +254,9 @@ function else_owner(toks: lexer.Token[], i: i32, closed: i32): i32 {
   return -1;
 }
 
-pub struct ResourceDecl { name: string, iface: string, wit: string, line: i32, col: i32 }
-
-// A function that the image exports. @export names a wasm world export,
-// and -export a C symbol (c_abi). @jni names a JNI method: `iface` is the
-// Java class and `wit` the Java declaration.
-pub struct ExportBinding { func_name: string, iface: string, wit: string, c_abi: bool, method: bool, jni: bool }
-
-// An attribute on a function that a later pass reads: `@provide("log")`, with
-// the capability as `arg`, or `@norc`.
-pub struct FuncMark { attr: string, arg: string, func_name: string, line: i32, col: i32 }
-
 // Whether code outside the program names the function: an export, or an
 // `@interrupt` handler, which the vector table calls.
-pub function named_outside(mod: Module, name: string): bool {
+pub function named_outside(mod: ast.Module, name: string): bool {
   for x in mod.exports {
     if (x.func_name == name) {
       return true;
@@ -296,7 +274,7 @@ pub function named_outside(mod: Module, name: string): bool {
 // name that starts with "__" may be called by name from emitted text.
 pub const DIRECT_MARK: string = "direct";
 
-pub function reached_directly(mod: Module, name: string): bool {
+pub function reached_directly(mod: ast.Module, name: string): bool {
   for m in mod.marks {
     if (m.attr == DIRECT_MARK && m.func_name == name) {
       return true;
@@ -306,12 +284,12 @@ pub function reached_directly(mod: Module, name: string): bool {
 }
 
 // An async export is named outside too: its lift wrapper calls it.
-pub function decl_named_outside(mod: Module, fd: ast.FuncDecl): bool {
+pub function decl_named_outside(mod: ast.Module, fd: ast.FuncDecl): bool {
   return fd.async && fd.import_iface == "" || named_outside(mod, fd.name);
 }
 
-pub function marked(mod: Module, attr: string): FuncMark[] {
-  let out: FuncMark[] = [];
+pub function marked(mod: ast.Module, attr: string): ast.FuncMark[] {
+  let out: ast.FuncMark[] = [];
   for m in mod.marks {
     if (m.attr == attr) {
       out = out.append(m);
@@ -319,8 +297,6 @@ pub function marked(mod: Module, attr: string): FuncMark[] {
   }
   return out;
 }
-
-pub struct EnumDecl { name: string, variant_names: string[], type_params: string[], const_params: string[], line: i32, col: i32, must_consume: bool, try_marker: bool, is_pub: bool, is_package: bool, module: string, instance: string, visible_from: string[] }
 
 function enum_variant_names(variants: ast.StructDecl[]): string[] {
   let out: string[] = [];
@@ -330,7 +306,7 @@ function enum_variant_names(variants: ast.StructDecl[]): string[] {
   return out;
 }
 
-function concat_enums(a: EnumDecl[], b: EnumDecl[]): EnumDecl[] {
+function concat_enums(a: ast.EnumDecl[], b: ast.EnumDecl[]): ast.EnumDecl[] {
   let out = a;
   for i in 0..b.len() {
     out = out.append(b[i]);
@@ -1274,7 +1250,7 @@ pub function resolve_labels_block(stmts: ast.Stmt[], labels: string[]): ast.Stmt
   return out;
 }
 
-pub function resolve_labels_module(mod: Module): Module {
+pub function resolve_labels_module(mod: ast.Module): ast.Module {
   let funcs: ast.FuncDecl[] = [];
   let none: string[] = [];
   for i in 0..mod.funcs.len() {
@@ -1284,7 +1260,7 @@ pub function resolve_labels_module(mod: Module): Module {
     }
     funcs = funcs.append(fd);
   }
-  return Module { ...mod, funcs: funcs };
+  return ast.Module { ...mod, funcs: funcs };
 }
 
 pub function has_labeled_jump(stmts: ast.Stmt[]): bool {
@@ -1320,7 +1296,7 @@ enum TailKind { NoTail, ValueTail, LambdaTail, VoidLambdaTail }
 // stream share it, so a state that goes back to an earlier token keeps it.
 struct ParseTables { constnames: util.NameIndex, closers: i32[], faulted: Cell[bool] }
 
-struct Par { decl_count: i32, toks: lexer.Token[], pos: i32, no_struct: bool, tables: ParseTables, verbatim: bool, depth: i32, type_errs: ast.Stmt[], todos: TodoSite[], tail_at: i32[], tail_is: bool[], strict_semi: bool, tail_close: i32, tail_kind: TailKind }
+struct Par { decl_count: i32, toks: lexer.Token[], pos: i32, no_struct: bool, tables: ParseTables, verbatim: bool, depth: i32, type_errs: ast.Stmt[], todos: ast.TodoSite[], tail_at: i32[], tail_is: bool[], strict_semi: bool, tail_close: i32, tail_kind: TailKind }
 
 function (p: Par) at_end(): bool {
   if (p.pos >= p.toks.len()) {
@@ -7261,7 +7237,7 @@ function parse_stmt_at(p: Par): (ast.Stmt, Par) {
     }
   }
   if (p.peek_ident() == "todo") {
-    let td_site = TodoSite { line: p.peek_line(), col: p.peek_col() };
+    let td_site = ast.TodoSite { line: p.peek_line(), col: p.peek_col() };
     let td0 = p.advance();
     let td0p = td0.peek_punct();
     if (td0p == "(" || td0p == ";") {
@@ -9420,7 +9396,7 @@ function close_decl(p: Par, closer: string, errs_before: i32): Par {
   return p;
 }
 
-function parse_import(p: Par): (Import, ast.Stmt[], Par) {
+function parse_import(p: Par): (ast.Import, ast.Stmt[], Par) {
   let imp_line = p.peek_line();
   let imp_col = p.peek_col();
   p = p.advance();
@@ -9434,7 +9410,7 @@ function parse_import(p: Par): (Import, ast.Stmt[], Par) {
     },
     _ => {
       bad = bad.append(decl_sentinel(p, "malformed import: its path could not be read"));
-      return (Import { path: "", is_reexport: false, reexport_names: [], alias: "", line: imp_line, col: imp_col, resolved: "" }, bad, sync_to_top_level(p));
+      return (ast.Import { path: "", is_reexport: false, reexport_names: [], alias: "", line: imp_line, col: imp_col, resolved: "" }, bad, sync_to_top_level(p));
     }
   }
   let alias = "";
@@ -9445,20 +9421,20 @@ function parse_import(p: Par): (Import, ast.Stmt[], Par) {
       p = p.advance();
     } else {
       bad = bad.append(decl_sentinel(p, "expected a name, got " + tok_desc(p.peek())));
-      return (Import { path: "", is_reexport: false, reexport_names: [], alias: "", line: imp_line, col: imp_col, resolved: "" }, bad, sync_to_top_level(p));
+      return (ast.Import { path: "", is_reexport: false, reexport_names: [], alias: "", line: imp_line, col: imp_col, resolved: "" }, bad, sync_to_top_level(p));
     }
   }
   if (p.peek_punct() != ";") {
     bad = bad.append(decl_sentinel(p, "expected \";\", got " + tok_desc(p.peek())));
-    return (Import { path: "", is_reexport: false, reexport_names: [], alias: "", line: imp_line, col: imp_col, resolved: "" }, bad, sync_to_top_level(p));
+    return (ast.Import { path: "", is_reexport: false, reexport_names: [], alias: "", line: imp_line, col: imp_col, resolved: "" }, bad, sync_to_top_level(p));
   }
   p = p.advance();
-  return (Import { path: path, is_reexport: false, reexport_names: [], alias: alias, line: imp_line, col: imp_col, resolved: "" }, bad, p);
+  return (ast.Import { path: path, is_reexport: false, reexport_names: [], alias: alias, line: imp_line, col: imp_col, resolved: "" }, bad, p);
 }
 
-function parse_pubuse(p: Par, pu_line: i32, pu_col: i32): (Import, ast.Stmt[], Par) {
+function parse_pubuse(p: Par, pu_line: i32, pu_col: i32): (ast.Import, ast.Stmt[], Par) {
   p = p.advance();
-  let none = Import { path: "", is_reexport: true, reexport_names: [], alias: "", line: pu_line, col: pu_col, resolved: "" };
+  let none = ast.Import { path: "", is_reexport: true, reexport_names: [], alias: "", line: pu_line, col: pu_col, resolved: "" };
   let path = "";
   let bad: ast.Stmt[] = [];
   let t = p.peek();
@@ -9505,7 +9481,7 @@ function parse_pubuse(p: Par, pu_line: i32, pu_col: i32): (Import, ast.Stmt[], P
     bad = bad.append(s_unknown_at(decl_fault("`pub use` must name at least one symbol, e.g. `pub use \"std/string\".{split};`"), pu_line, pu_col));
     return (none, bad, p);
   }
-  return (Import { ...none, path: path, reexport_names: names }, bad, p);
+  return (ast.Import { ...none, path: path, reexport_names: names }, bad, p);
 }
 
 function parse_const_decl(p: Par): (ast.FuncDecl, Par) {
@@ -9933,15 +9909,15 @@ pub struct MFns {
   array_concrete: i32[],
   structs: ast.StructDecl[],
   snames: util.NameIndex,
-  enums: EnumDecl[],
+  enums: ast.EnumDecl[],
   // The names of the generic enums, and the names of their variants.
   eix: util.NameIndex,
   eat: i32[],
   vix: util.NameIndex,
   vat: i32[],
-  impls: ImplInfo[],
+  impls: ast.ImplInfo[],
   // The impls that give an associated type.
-  projecting: ImplInfo[],
+  projecting: ast.ImplInfo[],
   keep_vars: bool,
   on_call: string[],
   renamed: string[],
@@ -9965,7 +9941,7 @@ function struct_names(structs: ast.StructDecl[]): string[] {
   return out;
 }
 
-pub function mfns_of(decls: ast.FuncDecl[], structs: ast.StructDecl[], enums: EnumDecl[], impls: ImplInfo[]): MFns {
+pub function mfns_of(decls: ast.FuncDecl[], structs: ast.StructDecl[], enums: ast.EnumDecl[], impls: ast.ImplInfo[]): MFns {
   let ghead: i32[] = [];
   let b = 0;
   let nb = mfns_buckets();
@@ -10032,7 +10008,7 @@ pub function mfns_of(decls: ast.FuncDecl[], structs: ast.StructDecl[], enums: En
     ghead = ghead.with(bk, k);
     k -= 1;
   }
-  let projecting: ImplInfo[] = [];
+  let projecting: ast.ImplInfo[] = [];
   for im in impls {
     if (im.assoc_names.len() > 0) {
       projecting = projecting.append(im);
@@ -10147,7 +10123,7 @@ pub function type_ends_arr(s: string): bool {
   return s.ends_with("[]") && typeref.top_arrow_at(s) < 0;
 }
 
-pub function import_paths(mod: Module): string[] {
+pub function import_paths(mod: ast.Module): string[] {
   let out: string[] = [];
   for im in mod.imports {
     out = out.append(im.path);
@@ -10157,7 +10133,7 @@ pub function import_paths(mod: Module): string[] {
 
 // import_qualifier is the name an import gives to the module it loads: its
 // alias, or the last segment of its path (`json` for `import "std/json"`).
-pub function import_qualifier(im: Import): string {
+pub function import_qualifier(im: ast.Import): string {
   if (im.alias.len() > 0) {
     return im.alias;
   }
@@ -10171,12 +10147,12 @@ pub function import_qualifier(im: Import): string {
   return slice_unchecked(p, start, p.len()).to_owned();
 }
 
-pub function std_qualifier(mod: Module, name: string): string {
+pub function std_qualifier(mod: ast.Module, name: string): string {
   return module_qualifier(mod, "std/" + name);
 }
 
 // The qualifier mod uses for its import of want, or "" when it does not import it.
-pub function module_qualifier(mod: Module, want: string): string {
+pub function module_qualifier(mod: ast.Module, want: string): string {
   for imp in mod.imports {
     if (library_path_is(imp.path, want)) {
       return import_qualifier(imp);
@@ -10225,7 +10201,7 @@ function try_payload_spelling(t: string): string {
 // An impl for `Vec[N, T]` whose arguments name its own parameters is one impl
 // per lane type the spelling can stand for, with N and T bound to that lane
 // type's count and element. A module that declares its own `Vec` keeps it.
-struct VecImpl { funcs: ast.FuncDecl[], info: ImplInfo }
+struct VecImpl { funcs: ast.FuncDecl[], info: ast.ImplInfo }
 
 function generic_vec_impl(impl_type: string, tparams: string[]): bool {
   let ref = typeref.parse_type_ref(impl_type);
@@ -10235,7 +10211,7 @@ function generic_vec_impl(impl_type: string, tparams: string[]): bool {
   return tp_index(ref.args[0].base, tparams) >= 0 || tp_index(ref.args[1].base, tparams) >= 0;
 }
 
-pub function declares_vec(structs: ast.StructDecl[], enums: EnumDecl[], traits: TraitDecl[]): bool {
+pub function declares_vec(structs: ast.StructDecl[], enums: ast.EnumDecl[], traits: ast.TraitDecl[]): bool {
   for sd in structs {
     if (sd.name == "Vec") {
       return true;
@@ -10316,7 +10292,7 @@ function bound_vec_impl(v: VecImpl, lane: string, names: string[], cts: string[]
   }
   let (tps, tbs) = without_params(v.info.type_params, v.info.bounds, names);
   let (all, _) = without_params(v.info.all_type_params, [], names);
-  return VecImpl { funcs: funcs, info: ImplInfo { ...v.info, impl_type: lane, type_params: tps, bounds: tbs, all_type_params: all } };
+  return VecImpl { funcs: funcs, info: ast.ImplInfo { ...v.info, impl_type: lane, type_params: tps, bounds: tbs, all_type_params: all } };
 }
 
 function bound_vec_method(fd: ast.FuncDecl, lane: string, names: string[], cts: string[]): ast.FuncDecl {
@@ -10359,7 +10335,7 @@ pub function split_dunder(s: string): string[] {
   return s.split(util.NAME_SEP);
 }
 
-pub function split_key(s: string, n: i32, structs: ast.StructDecl[], enums: EnumDecl[]): string[] {
+pub function split_key(s: string, n: i32, structs: ast.StructDecl[], enums: ast.EnumDecl[]): string[] {
   if (util.contains(s, ";")) {
     return util.split_char(s, b';');
   }
@@ -10390,7 +10366,7 @@ pub function split_key(s: string, n: i32, structs: ast.StructDecl[], enums: Enum
 
 struct Grouped { pieces: string[], at: i32 }
 
-function group_tokens(tokens: string[], at0: i32, n: i32, spare0: i32, structs: ast.StructDecl[], enums: EnumDecl[]): Grouped {
+function group_tokens(tokens: string[], at0: i32, n: i32, spare0: i32, structs: ast.StructDecl[], enums: ast.EnumDecl[]): Grouped {
   let pieces: string[] = [];
   let at = at0;
   let spare = spare0;
@@ -10403,7 +10379,7 @@ function group_tokens(tokens: string[], at0: i32, n: i32, spare0: i32, structs: 
   return Grouped { pieces: pieces, at: at };
 }
 
-function take_piece(tokens: string[], at: i32, spare: i32, structs: ast.StructDecl[], enums: EnumDecl[]): Grouped {
+function take_piece(tokens: string[], at: i32, spare: i32, structs: ast.StructDecl[], enums: ast.EnumDecl[]): Grouped {
   if (tokens[at] == "view" && at + 1 < tokens.len()) {
     let elem = take_piece(tokens, at + 1, spare - 1, structs, enums);
     return Grouped { pieces: ["[" + elem.pieces[0] + "]"], at: elem.at };
@@ -10451,7 +10427,7 @@ function take_piece(tokens: string[], at: i32, spare: i32, structs: ast.StructDe
 
 // The largest count of tokens from `at`, `limit` at most, that spell a
 // declared name. One token is a candidate each time.
-function declared_span(tokens: string[], at: i32, limit: i32, structs: ast.StructDecl[], enums: EnumDecl[]): i32 {
+function declared_span(tokens: string[], at: i32, limit: i32, structs: ast.StructDecl[], enums: ast.EnumDecl[]): i32 {
   if (limit < 2) {
     return limit;
   }
@@ -10491,7 +10467,7 @@ function name_span(name: string, tokens: string[], at: i32): i32 {
   return 0;
 }
 
-function take_tuple(tokens: string[], at: i32, structs: ast.StructDecl[], enums: EnumDecl[]): Grouped {
+function take_tuple(tokens: string[], at: i32, structs: ast.StructDecl[], enums: ast.EnumDecl[]): Grouped {
   let close = at + 1;
   let depth = 1;
   while (close < tokens.len() && depth > 0) {
@@ -10517,7 +10493,7 @@ function take_tuple(tokens: string[], at: i32, structs: ast.StructDecl[], enums:
   return Grouped { pieces: ["(" + elems + ")"], at: close + 1 };
 }
 
-function declared_params(name: string, structs: ast.StructDecl[], enums: EnumDecl[]): i32 {
+function declared_params(name: string, structs: ast.StructDecl[], enums: ast.EnumDecl[]): i32 {
   if (is_reserved_enum_name(name)) {
     return reserved_enum_tparams(name).len();
   }
@@ -10638,18 +10614,18 @@ pub function bind_unify(pattern: string, concrete: string, tparams: string[], bi
 
 // open_enum_settles is true when have is a generic enum without arguments
 // (`Op`) and concrete is an instance of it (`Op[i32]`).
-function open_enum_settles(have: string, concrete: string, enums: EnumDecl[]): bool {
+function open_enum_settles(have: string, concrete: string, enums: ast.EnumDecl[]): bool {
   return generic_enum_name(have, enums) && strip_struct_base(concrete) == have && concrete != have;
 }
 
 // generic_enum_name is true when name is a generic enum, a built-in one too.
-function generic_enum_name(name: string, enums: EnumDecl[]): bool {
+function generic_enum_name(name: string, enums: ast.EnumDecl[]): bool {
   return genum_index(enums, name) >= 0 || reserved_enum_tparams(name).len() > 0;
 }
 
 // settle_open_parts gives each open part of have the part of other at the same
 // place. An open part changes only to an instance of its own enum.
-pub function settle_open_parts(have: string, other: string, enums: EnumDecl[]): string {
+pub function settle_open_parts(have: string, other: string, enums: ast.EnumDecl[]): string {
   if (open_enum_settles(have, other, enums)) {
     return other;
   }
@@ -10671,7 +10647,7 @@ pub function settle_open_parts(have: string, other: string, enums: EnumDecl[]): 
   return have;
 }
 
-function settled_parts(have: string[], other: string[], enums: EnumDecl[]): string[] {
+function settled_parts(have: string[], other: string[], enums: ast.EnumDecl[]): string[] {
   let out: string[] = [];
   for i in 0..have.len() {
     out = out.append(settle_open_parts(have[i], other[i], enums));
@@ -10680,7 +10656,7 @@ function settled_parts(have: string[], other: string[], enums: EnumDecl[]): stri
 }
 
 // has_open_part is true when t names a generic enum without its arguments.
-pub function has_open_part(t: string, enums: EnumDecl[]): bool {
+pub function has_open_part(t: string, enums: ast.EnumDecl[]): bool {
   if (generic_enum_name(t, enums)) {
     return true;
   }
@@ -10699,7 +10675,7 @@ pub function has_open_part(t: string, enums: EnumDecl[]): bool {
   return false;
 }
 
-function bind_argument_types(pattern: string, concrete: string, tparams: string[], binds: MEnv, structs: ast.StructDecl[], enums: EnumDecl[]): MEnv {
+function bind_argument_types(pattern: string, concrete: string, tparams: string[], binds: MEnv, structs: ast.StructDecl[], enums: ast.EnumDecl[]): MEnv {
   if (tp_index(pattern, tparams) >= 0) {
     let have = binds.elook(pattern);
     if (concrete.len() > 0 && have.len() == 0) {
@@ -12082,7 +12058,7 @@ pub function mono_variant_field_tys(sty: string, vname: string, fns: MFns): stri
   return variant_fields_of(sty, fns.enums[ei], fns.structs[vi], []);
 }
 
-pub function variant_field_types(sty: string, vname: string, enums: EnumDecl[], structs: ast.StructDecl[], field_names: string[]): string[] {
+pub function variant_field_types(sty: string, vname: string, enums: ast.EnumDecl[], structs: ast.StructDecl[], field_names: string[]): string[] {
   let ei = variant_owner(sty, enums);
   if (ei < 0) {
     return [];
@@ -12095,7 +12071,7 @@ pub function variant_field_types(sty: string, vname: string, enums: EnumDecl[], 
 
 // The position of the enum of the type `sty`, or -1 when `sty` does not give
 // each type parameter of the enum.
-function variant_owner(sty: string, enums: EnumDecl[]): i32 {
+function variant_owner(sty: string, enums: ast.EnumDecl[]): i32 {
   let base = strip_struct_base(sty);
   for i in 0..enums.len() {
     if (enums[i].name == base) {
@@ -12105,7 +12081,7 @@ function variant_owner(sty: string, enums: EnumDecl[]): i32 {
   return -1;
 }
 
-function variant_fields_of(sty: string, ed: EnumDecl, variant: ast.StructDecl, field_names: string[]): string[] {
+function variant_fields_of(sty: string, ed: ast.EnumDecl, variant: ast.StructDecl, field_names: string[]): string[] {
   let cts = type_args_of(sty);
   let fields = variant.fields;
   let out: string[] = [];
@@ -12486,7 +12462,7 @@ pub function subst_stmts(stmts: ast.Stmt[], tparams: string[], cts: string[]): a
   return out;
 }
 
-pub function bound_entry_substitutions(entry: string, concrete: string, impls: ImplInfo[], names: string[], types: string[]): (string[], string[]) {
+pub function bound_entry_substitutions(entry: string, concrete: string, impls: ast.ImplInfo[], names: string[], types: string[]): (string[], string[]) {
   let bref = typeref.parse_type_ref(entry);
   if (bref.args.len() == 0) {
     return (names, types);
@@ -12578,7 +12554,7 @@ pub function split_plus_bounds(bound: string): string[] {
 
 struct BoundUse { env: MEnv, funcs: MFns, ord: string[], eq: string[], routed: string[], bases: string[], traits: string[][], by_trait: bool }
 
-pub function bound_use(fd: ast.FuncDecl, cts: string[], reqs: TraitReq[], funcs: MFns): BoundUse {
+pub function bound_use(fd: ast.FuncDecl, cts: string[], reqs: ast.TraitReq[], funcs: MFns): BoundUse {
   let ord: string[] = [];
   let eq: string[] = [];
   let k = 0;
@@ -12595,7 +12571,7 @@ pub function bound_use(fd: ast.FuncDecl, cts: string[], reqs: TraitReq[], funcs:
   return BoundUse { env: env_from_decl(fd), funcs: MFns { ...funcs, keep_vars: true }, ord: ord, eq: eq, routed: routed, bases: bases, traits: traits, by_trait: false };
 }
 
-pub function route_bound_calls(fd: ast.FuncDecl, cts: string[], reqs: TraitReq[], funcs: MFns): ast.Stmt[] {
+pub function route_bound_calls(fd: ast.FuncDecl, cts: string[], reqs: ast.TraitReq[], funcs: MFns): ast.Stmt[] {
   let ctx = BoundUse { ...bound_use(fd, cts, reqs, funcs), by_trait: true };
   if (ctx.ord.len() == 0 && ctx.eq.len() == 0 && ctx.routed.len() == 0) {
     return fd.body;
@@ -12645,7 +12621,7 @@ function bound_field(fa: ast.ExprFieldAccess, ctx: BoundUse): string {
   return bound_method(mono_infer(fa.obj, ctx.env, ctx.funcs), fa.field, true, ctx);
 }
 
-function bound_supplies(reqs: TraitReq[], bound: string, method: string): bool {
+function bound_supplies(reqs: ast.TraitReq[], bound: string, method: string): bool {
   for entry in split_plus_bounds(bound) {
     for ri in trait_closure(reqs, derive_simple_name(util.base_type_name(entry)), "") {
       if (util.has_str(reqs[ri].methods, method) || util.has_str(reqs[ri].provided, method)) {
@@ -12784,7 +12760,7 @@ function bc_call(c: ast.ExprCall, ctx: BoundUse): ast.Expr {
 
 // instantiate_func is the instance of fd at the type arguments cts. impls has
 // each impl that gives an associated type.
-pub function instantiate_func(fd: ast.FuncDecl, name: string, tparams: string[], cts: string[], impls: ImplInfo[]): ast.FuncDecl {
+pub function instantiate_func(fd: ast.FuncDecl, name: string, tparams: string[], cts: string[], impls: ast.ImplInfo[]): ast.FuncDecl {
   let (pvars, pvals) = projection_args(tparams, cts, impls);
   let nparams: ast.ParamDecl[] = [];
   for i in 0..fd.params.len() {
@@ -12810,7 +12786,7 @@ pub function instantiate_func(fd: ast.FuncDecl, name: string, tparams: string[],
 
 // The substitutions of a body: each type parameter, then each associated type
 // of its argument. `T::Item` takes what the impl for the argument binds.
-function projection_args(tparams: string[], cts: string[], impls: ImplInfo[]): (string[], string[]) {
+function projection_args(tparams: string[], cts: string[], impls: ast.ImplInfo[]): (string[], string[]) {
   let vars = tparams;
   let vals = cts;
   for i in 0..tparams.len().min(cts.len()) {
@@ -13172,7 +13148,7 @@ pub function array_element_expected(e: ast.Expr, expected: string): string {
   return expected;
 }
 
-pub function genum_index(enums: EnumDecl[], name: string): i32 {
+pub function genum_index(enums: ast.EnumDecl[], name: string): i32 {
   for i in 0..enums.len() {
     if (enums[i].name == name && enums[i].type_params.len() > 0) {
       return i;
@@ -13187,7 +13163,7 @@ pub function mfns_in(funcs: MFns, fd: ast.FuncDecl): MFns {
 }
 
 // An enum is visible from its own module and from each module that imports it.
-function enum_seen_from(ed: EnumDecl, from: Option[string]): bool {
+function enum_seen_from(ed: ast.EnumDecl, from: Option[string]): bool {
   let Some(m) = from else {
     return true;
   };
@@ -13313,7 +13289,7 @@ pub function variant_struct_index(structs: ast.StructDecl[], vname: string, owne
   return None;
 }
 
-pub function me_variant_binds(ed: EnumDecl, vname: string, args: ast.Expr[], env: MEnv, structs: ast.StructDecl[], funcs: MFns): MEnv {
+pub function me_variant_binds(ed: ast.EnumDecl, vname: string, args: ast.Expr[], env: MEnv, structs: ast.StructDecl[], funcs: MFns): MEnv {
   let binds = MEnv { mnames: [], mtypes: [] };
   let Some(vidx) = variant_struct_index(structs, vname, ed.name) else {
     return binds;
@@ -13770,7 +13746,7 @@ pub function reserved_struct_tparams(name: string): string[] {
   return none;
 }
 
-pub function resource_collision(mod: Module, idx: i32): string {
+pub function resource_collision(mod: ast.Module, idx: i32): string {
   let name = mod.resources[idx].name;
   for j in 0..idx {
     if (mod.resources[j].name == name) {
@@ -13796,8 +13772,8 @@ pub function resource_collision(mod: Module, idx: i32): string {
   return "";
 }
 
-pub function registered_resources(mod: Module): ResourceDecl[] {
-  let out: ResourceDecl[] = [];
+pub function registered_resources(mod: ast.Module): ast.ResourceDecl[] {
+  let out: ast.ResourceDecl[] = [];
   for i in 0..mod.resources.len() {
     if (resource_collision(mod, i).len() == 0) {
       out = out.append(mod.resources[i]);
@@ -14166,7 +14142,7 @@ function rvf_block(stmts: ast.Stmt[], decls: VariantDecls): ast.Stmt[] {
   return out;
 }
 
-pub function resolve_variant_fields_module(mod: Module): Module {
+pub function resolve_variant_fields_module(mod: ast.Module): ast.Module {
   let any = false;
   for s in 0..mod.structs.len() {
     if (mod.structs[s].variant_field_names.len() > 0) {
@@ -14185,12 +14161,12 @@ pub function resolve_variant_fields_module(mod: Module): Module {
     let structs = if (shared.len() == 0) { mod.structs } else if (owns_one_of(fd.module, shared)) { structs_without(mod.structs, shared, fd.module) } else { foreign };
     funcs = funcs.append(ast.FuncDecl { ...fd, body: rvf_block(fd.body, VariantDecls { structs: structs, imports_unknown: imports_unknown }) });
   }
-  return Module { ...mod, funcs: funcs };
+  return ast.Module { ...mod, funcs: funcs };
 }
 
 // The variants that a module declares under a name that it re-exports also.
 // A different module names the two with one name, and the checker selects.
-function shared_variant_names(mod: Module): string[] {
+function shared_variant_names(mod: ast.Module): string[] {
   let out: string[] = [];
   if (mod.sights.len() == 0 || mod.sights[0].reexport_keys.len() == 0) {
     return out;
@@ -14343,7 +14319,7 @@ pub function default_nonconst_reason(e: ast.Expr): (string, bool) {
   }
 }
 
-pub function retag_type_arg_indexes(mod: Module): Module {
+pub function retag_type_arg_indexes(mod: ast.Module): ast.Module {
   let generics: string[] = [];
   let methods: string[] = [];
   let types: string[] = [];
@@ -14410,7 +14386,7 @@ pub function retag_type_arg_indexes(mod: Module): Module {
     }
     funcs = funcs.append(ast.FuncDecl { ...fd, body: astwalk.map_stmts(fd.body, rw) });
   }
-  return Module { ...mod, funcs: funcs };
+  return ast.Module { ...mod, funcs: funcs };
 }
 
 function rta_has_index_call(stmts: ast.Stmt[]): bool {
@@ -14585,7 +14561,7 @@ function rta_callee_name(callee: ast.Expr, shadow: string[]): string {
   return "";
 }
 
-pub function lower_stream_signatures(mod: Module): Module {
+pub function lower_stream_signatures(mod: ast.Module): ast.Module {
   let funcs: ast.FuncDecl[] = [];
   for f in mod.funcs {
     if (f.async && f.import_iface.len() > 0) {
@@ -14594,7 +14570,7 @@ pub function lower_stream_signatures(mod: Module): Module {
       funcs = funcs.append(f);
     }
   }
-  return Module { ...mod, funcs: funcs };
+  return ast.Module { ...mod, funcs: funcs };
 }
 
 function lower_stream_signature(f: ast.FuncDecl): ast.FuncDecl {
@@ -14721,7 +14697,7 @@ function irt_is_cmp(op: string): bool {
     || op == "==" || op == "!=" || op == "&&" || op == "||";
 }
 
-pub function irt_guess(e: ast.Expr, params: ast.ParamDecl[], funcs: ast.FuncDecl[], structs: ast.StructDecl[], enums: EnumDecl[]): string {
+pub function irt_guess(e: ast.Expr, params: ast.ParamDecl[], funcs: ast.FuncDecl[], structs: ast.StructDecl[], enums: ast.EnumDecl[]): string {
   match (e) {
     ast.ExprNumber(n) => {
       return number_type_name(n);
@@ -14915,7 +14891,7 @@ function irt_checked_integer(b: ast.ExprBinary, left: string, right: string): st
   return "";
 }
 
-function irt_call_ret(name: string, call: ast.ExprCall, params: ast.ParamDecl[], funcs: ast.FuncDecl[], structs: ast.StructDecl[], enums: EnumDecl[]): string {
+function irt_call_ret(name: string, call: ast.ExprCall, params: ast.ParamDecl[], funcs: ast.FuncDecl[], structs: ast.StructDecl[], enums: ast.EnumDecl[]): string {
   for param in params {
     if (param.name == name) {
       return if (param.type_name == "fn") { typeref.spelling_without_own(param.fn_ret) } else { "" };
@@ -15090,7 +15066,7 @@ function tvar_spelling(name: string): string {
   return "0_" + name;
 }
 
-pub function desugar_trait_params(mod: Module, traits: string[], spelled: bool): Module {
+pub function desugar_trait_params(mod: ast.Module, traits: string[], spelled: bool): ast.Module {
   if (traits.len() == 0) {
     return mod;
   }
@@ -15098,7 +15074,7 @@ pub function desugar_trait_params(mod: Module, traits: string[], spelled: bool):
   for fd in mod.funcs {
     funcs = funcs.append(desugar_fn_trait_params(fd, traits, spelled));
   }
-  return Module { ...mod, funcs: funcs };
+  return ast.Module { ...mod, funcs: funcs };
 }
 
 function desugar_fn_trait_params(fd: ast.FuncDecl, traits: string[], spelled: bool): ast.FuncDecl {
@@ -15164,7 +15140,7 @@ pub function trait_simple_name(b: string): string {
   return base;
 }
 
-pub function trait_decl_names(traits: TraitDecl[]): string[] {
+pub function trait_decl_names(traits: ast.TraitDecl[]): string[] {
   let out: string[] = [];
   for t in traits {
     out = out.append(t.name);
@@ -15185,15 +15161,15 @@ function fresh_trait_param(want: string, taken: string[], spelled: bool): string
   return name;
 }
 
-function rename_type_vars_module(mod: Module): Module {
+function rename_type_vars_module(mod: ast.Module): ast.Module {
   return respell_type_vars_module(mod, false);
 }
 
-pub function written_type_vars_module(mod: Module): Module {
+pub function written_type_vars_module(mod: ast.Module): ast.Module {
   return respell_type_vars_module(mod, true);
 }
 
-function respell_type_vars_module(mod: Module, written: bool): Module {
+function respell_type_vars_module(mod: ast.Module, written: bool): ast.Module {
   let mvals = module_value_names(mod);
   let types = type_names(mod);
   let funcs: ast.FuncDecl[] = [];
@@ -15209,18 +15185,18 @@ function respell_type_vars_module(mod: Module, written: bool): Module {
     }
     structs = structs.append(rename_struct_type_vars(sd, svars, tvar_respellings(svars, written)));
   }
-  let enums: EnumDecl[] = [];
+  let enums: ast.EnumDecl[] = [];
   for ed in mod.enums {
     let evars = type_vars(ed.type_params, ed.const_params);
-    enums = enums.append(EnumDecl { ...ed, type_params: rename_ty_list(ed.type_params, evars, tvar_respellings(evars, written)) });
+    enums = enums.append(ast.EnumDecl { ...ed, type_params: rename_ty_list(ed.type_params, evars, tvar_respellings(evars, written)) });
   }
-  let impls: ImplInfo[] = [];
+  let impls: ast.ImplInfo[] = [];
   for im in mod.impls {
     let none: string[] = [];
     let ivars = add_tvars(add_tvars(none, im.all_type_params), im.type_params);
     impls = impls.append(rename_impl_type_vars(im, ivars, tvar_respellings(ivars, written)));
   }
-  let traits: TraitDecl[] = [];
+  let traits: ast.TraitDecl[] = [];
   for td in mod.trait_decls {
     let tvars = type_vars(td.type_params, td.const_params);
     let methods: ast.FuncDecl[] = [];
@@ -15228,12 +15204,12 @@ function respell_type_vars_module(mod: Module, written: bool): Module {
       let mvars = add_tvars(fn_type_vars(m, mod, types, written), tvars);
       methods = methods.append(rename_fn_type_vars(m, mvars, tvar_respellings(mvars, written), mvals));
     }
-    traits = traits.append(TraitDecl { ...td, type_params: rename_ty_list(td.type_params, tvars, tvar_respellings(tvars, written)), methods: methods });
+    traits = traits.append(ast.TraitDecl { ...td, type_params: rename_ty_list(td.type_params, tvars, tvar_respellings(tvars, written)), methods: methods });
   }
-  return Module { ...mod, funcs: funcs, structs: structs, enums: enums, impls: impls, trait_decls: traits };
+  return ast.Module { ...mod, funcs: funcs, structs: structs, enums: enums, impls: impls, trait_decls: traits };
 }
 
-function module_value_names(mod: Module): string[] {
+function module_value_names(mod: ast.Module): string[] {
   let out: string[] = [];
   for fd in mod.funcs {
     if (fd.receiver_type.len() == 0) {
@@ -15275,7 +15251,7 @@ function add_tvars(acc: string[], vars: string[]): string[] {
 
 // decl_type_vars is the type parameters of the struct or enum `name` that
 // are not const.
-function decl_type_vars(name: string, mod: Module, types: TypeNames): string[] {
+function decl_type_vars(name: string, mod: ast.Module, types: TypeNames): string[] {
   let e = types.enums.find(name);
   if (e >= 0) {
     return type_vars(mod.enums[e].type_params, mod.enums[e].const_params);
@@ -15292,7 +15268,7 @@ function decl_type_vars(name: string, mod: Module, types: TypeNames): string[] {
 // of its declarations.
 pub struct TypeNames { structs: util.NameIndex, enums: util.NameIndex }
 
-pub function type_names(mod: Module): TypeNames {
+pub function type_names(mod: ast.Module): TypeNames {
   let structs: string[] = [];
   for sd in mod.structs {
     structs = structs.append(sd.name);
@@ -15318,7 +15294,7 @@ function type_vars(type_params: string[], const_params: string[]): string[] {
   return out;
 }
 
-function fn_type_vars(fd: ast.FuncDecl, mod: Module, types: TypeNames, respelled: bool): string[] {
+function fn_type_vars(fd: ast.FuncDecl, mod: ast.Module, types: TypeNames, respelled: bool): string[] {
   let none: string[] = [];
   let vars: string[] = [];
   for v in add_tvars(add_tvars(none, fd.all_type_params), fd.type_params) {
@@ -15349,7 +15325,7 @@ function fn_type_vars(fd: ast.FuncDecl, mod: Module, types: TypeNames, respelled
 
 // receiver_const_names is the names a receiver spelling gives to the const
 // parameters of its struct or enum: N in `function (r: Ring[N, T]) cap()`.
-function receiver_const_names(receiver_type: string, mod: Module, types: TypeNames): string[] {
+function receiver_const_names(receiver_type: string, mod: ast.Module, types: TypeNames): string[] {
   let out: string[] = [];
   let r = typeref.parse_type_ref(receiver_type);
   let s = types.structs.find(r.base);
@@ -15470,11 +15446,11 @@ function rename_struct_type_vars(sd: ast.StructDecl, vars: string[], cts: string
   return ast.StructDecl { ...sd, fields: fields, type_params: rename_ty_list(sd.type_params, vars, cts), const_params: rename_ty_list(sd.const_params, vars, cts) };
 }
 
-function rename_impl_type_vars(im: ImplInfo, vars: string[], cts: string[]): ImplInfo {
+function rename_impl_type_vars(im: ast.ImplInfo, vars: string[], cts: string[]): ast.ImplInfo {
   if (vars.len() == 0) {
     return im;
   }
-  return ImplInfo {
+  return ast.ImplInfo {
     ...im, impl_type: subst_ty(im.impl_type, vars, cts), type_params: rename_ty_list(im.type_params, vars, cts),
     all_type_params: rename_ty_list(im.all_type_params, vars, cts), bounds: rename_bounds(im.bounds, vars, cts),
     trait_ref: subst_ty(im.trait_ref, vars, cts), assoc_values: rename_ty_list(im.assoc_values, vars, cts),
@@ -15695,9 +15671,7 @@ function rename_tv_annot(st: ast.Stmt, vars: string[], cts: string[]): ast.Stmt 
 
 pub struct TraitDefault { trait_name: string, trait_params: string[], trait_consts: string[], method: ast.FuncDecl }
 
-pub struct ImplInfo { trait_name: string, impl_type: string, type_params: string[], all_type_params: string[], bounds: string[], method_names: string[], trait_spelling: string, trait_ref: string, assoc_names: string[], assoc_values: string[], trait_module: string, module: string, line: i32, col: i32, trait_line: i32, trait_col: i32 }
-
-pub function impl_trait_key(im: ImplInfo): string {
+pub function impl_trait_key(im: ast.ImplInfo): string {
   if (im.trait_module.len() == 0) {
     return im.trait_name;
   }
@@ -15746,7 +15720,7 @@ pub function derive_method_name(kind: string): string {
 // The impls of mod and one impl for each trait that a struct or an enum
 // derives, so that a lowering finds a derived method as it finds an
 // explicit one.
-pub function impls_with_derives(mod: Module): ImplInfo[] {
+pub function impls_with_derives(mod: ast.Module): ast.ImplInfo[] {
   let out = mod.impls;
   let seen: string[] = [];
   for sd in mod.structs {
@@ -15765,13 +15739,13 @@ pub function impls_with_derives(mod: Module): ImplInfo[] {
       if (d.len() > name.len()) {
         module = slice_unchecked(d, 0, d.len() - name.len() - 1).to_owned();
       }
-      out = out.append(ImplInfo { trait_name: name, impl_type: owner, type_params: [], all_type_params: sd.type_params, bounds: [], method_names: [method], trait_spelling: d, trait_ref: "", assoc_names: [], assoc_values: [], trait_module: module, module: sd.module, line: sd.line, col: sd.col, trait_line: sd.line, trait_col: sd.col });
+      out = out.append(ast.ImplInfo { trait_name: name, impl_type: owner, type_params: [], all_type_params: sd.type_params, bounds: [], method_names: [method], trait_spelling: d, trait_ref: "", assoc_names: [], assoc_values: [], trait_module: module, module: sd.module, line: sd.line, col: sd.col, trait_line: sd.line, trait_col: sd.col });
     }
   }
   return out;
 }
 
-pub function resolve_dyn_traits(mod: Module): Module {
+pub function resolve_dyn_traits(mod: ast.Module): ast.Module {
   let bases: string[] = [];
   let served: string[][] = [];
   for fd in mod.funcs {
@@ -15809,7 +15783,7 @@ pub function resolve_dyn_traits(mod: Module): Module {
     }
     out = out.append(fd);
   }
-  return Module { ...mod, funcs: out };
+  return ast.Module { ...mod, funcs: out };
 }
 
 function answering_method(funcs: ast.FuncDecl[], ix: util.NameIndex, bn: string, m: string, tn: string): i32 {
@@ -15829,7 +15803,7 @@ function answering_method(funcs: ast.FuncDecl[], ix: util.NameIndex, bn: string,
   return inherent;
 }
 
-function trait_closure(reqs: TraitReq[], tn: string, module: string): i32[] {
+function trait_closure(reqs: ast.TraitReq[], tn: string, module: string): i32[] {
   let out: i32[] = [];
   let first = trait_req_index(reqs, tn, module);
   if (first >= 0) {
@@ -15849,7 +15823,7 @@ function trait_closure(reqs: TraitReq[], tn: string, module: string): i32[] {
   return out;
 }
 
-function trait_req_index(reqs: TraitReq[], tn: string, module: string): i32 {
+function trait_req_index(reqs: ast.TraitReq[], tn: string, module: string): i32 {
   let base = util.base_type_name(tn);
   let name = derive_simple_name(base);
   let owner = module;
@@ -15929,7 +15903,7 @@ function trait_provider_index(funcs: ast.FuncDecl[], recv_type: string, traits: 
   return None;
 }
 
-pub function route_inherited_defaults(mod: Module): Module {
+pub function route_inherited_defaults(mod: ast.Module): ast.Module {
   let funcs = mod.funcs;
   let mf = MFns { ...mfns_of(mod.funcs, mod.structs, mod.enums, mod.impls), keep_vars: true };
   let i = 0;
@@ -15943,10 +15917,10 @@ pub function route_inherited_defaults(mod: Module): Module {
     }
     i += 1;
   }
-  return Module { ...mod, funcs: funcs };
+  return ast.Module { ...mod, funcs: funcs };
 }
 
-pub function is_inherited_default(impls: ImplInfo[], reqs: TraitReq[], fd: ast.FuncDecl): bool {
+pub function is_inherited_default(impls: ast.ImplInfo[], reqs: ast.TraitReq[], fd: ast.FuncDecl): bool {
   let name = derive_simple_name(fd.name);
   if (!has_default_sig(reqs, fd.impl_trait, name)) {
     return false;
@@ -15960,7 +15934,7 @@ pub function is_inherited_default(impls: ImplInfo[], reqs: TraitReq[], fd: ast.F
   return false;
 }
 
-function has_default_sig(reqs: TraitReq[], trait_name: string, name: string): bool {
+function has_default_sig(reqs: ast.TraitReq[], trait_name: string, name: string): bool {
   for tr in reqs {
     if (tr.trait_name == trait_name) {
       for ds in tr.default_sigs {
@@ -15993,7 +15967,7 @@ pub function derive_spelling(d: string): string {
 
 // Whether `mod` imports the qualifier of the derive `d`. A derive with no
 // qualifier needs no import.
-pub function derive_qualifier_imported(mod: Module, d: string): bool {
+pub function derive_qualifier_imported(mod: ast.Module, d: string): bool {
   let name = derive_simple_name(d);
   if (name.len() == d.len()) {
     return true;
@@ -16029,7 +16003,7 @@ function derive_kinds(derives: string[]): string[] {
 }
 
 // std_json_alias returns the qualifier for std/json, or an empty string.
-function std_json_alias(imports: Import[]): string {
+function std_json_alias(imports: ast.Import[]): string {
   for im in imports {
     if (im.path == "std/json") {
       if (im.alias.len() > 0) {
@@ -16044,11 +16018,11 @@ function std_json_alias(imports: Import[]): string {
 struct DeclAttr { name: string, derives: string[], iface: string, wit: string, form: ast.ImportForm }
 
 // The export binding of an @export or @jni attribute on `f`.
-function with_attr_export(exports: ExportBinding[], attr: DeclAttr, f: ast.FuncDecl): ExportBinding[] {
+function with_attr_export(exports: ast.ExportBinding[], attr: DeclAttr, f: ast.FuncDecl): ast.ExportBinding[] {
   if (!util.has_str(["export", "jni"], attr.name)) {
     return exports;
   }
-  return exports.append(ExportBinding { func_name: f.name, iface: attr.iface, wit: attr.wit, c_abi: false, method: f.receiver_name.len() > 0, jni: attr.name == "jni" });
+  return exports.append(ast.ExportBinding { func_name: f.name, iface: attr.iface, wit: attr.wit, c_abi: false, method: f.receiver_name.len() > 0, jni: attr.name == "jni" });
 }
 
 // bodiless tells if the function declaration that ends before p ended with
@@ -17141,7 +17115,7 @@ function trait_const_reads(m: ast.FuncDecl, body: ast.Stmt[], consts: string[], 
   return tv_obj_body(body, TvScope { vars: vars, cts: cts, values: values, lits: true });
 }
 
-pub function inherit_default(m: ast.FuncDecl, trait_params: string[], trait_consts: string[], im: ImplInfo): ast.FuncDecl {
+pub function inherit_default(m: ast.FuncDecl, trait_params: string[], trait_consts: string[], im: ast.ImplInfo): ast.FuncDecl {
   let args = type_args_of(im.trait_ref);
   let from: string[] = [];
   let to: string[] = [];
@@ -17238,7 +17212,7 @@ function trait_parent_path_end(p: Par): Par {
   return out;
 }
 
-function parse_trait_decl(p: Par): (TraitDefault[], TraitReq, TraitDecl, ast.Stmt[], Par) {
+function parse_trait_decl(p: Par): (TraitDefault[], ast.TraitReq, ast.TraitDecl, ast.Stmt[], Par) {
   let defaults: TraitDefault[] = [];
   let trait_bad: ast.Stmt[] = [];
   let required: string[] = [];
@@ -17372,7 +17346,7 @@ function parse_trait_decl(p: Par): (TraitDefault[], TraitReq, TraitDecl, ast.Stm
       p = p.advance();
     }
   }
-  return (defaults, TraitReq { trait_name: simple, type_params: trait_tps.tnames, methods: required, req_sigs: required_sigs, supertraits: supertraits, assoc_sigs: assoc_sigs, provided: provided, assoc_types: assoc_types, module: "", default_sigs: default_sigs, visible_from: [] }, TraitDecl { name: tname, type_params: trait_tps.tnames, const_params: trait_consts, supertraits: decl_supers, methods: decl_methods, line: tline, col: tcol, is_pub: false, assoc_types: assoc_types, is_package: false }, trait_bad, p);
+  return (defaults, ast.TraitReq { trait_name: simple, type_params: trait_tps.tnames, methods: required, req_sigs: required_sigs, supertraits: supertraits, assoc_sigs: assoc_sigs, provided: provided, assoc_types: assoc_types, module: "", default_sigs: default_sigs, visible_from: [] }, ast.TraitDecl { name: tname, type_params: trait_tps.tnames, const_params: trait_consts, supertraits: decl_supers, methods: decl_methods, line: tline, col: tcol, is_pub: false, assoc_types: assoc_types, is_package: false }, trait_bad, p);
 }
 
 function skip_decl_modifier(p: Par, name: string, before: string): Par {
@@ -17413,7 +17387,7 @@ pub function inferred_const_table(funcs: ast.FuncDecl[], names: string[], t: Con
   return ConstTable { names: found.names, values: values };
 }
 
-pub function substitute_const_refs(mod: Module, t: ConstTable): Module {
+pub function substitute_const_refs(mod: ast.Module, t: ConstTable): ast.Module {
   if (t.names.len() == 0) {
     return mod;
   }
@@ -17454,10 +17428,10 @@ pub function substitute_const_refs(mod: Module, t: ConstTable): Module {
     }
     funcs = funcs.append(ast.FuncDecl { ...fd, params: params, body: astwalk.substitute_consts(fd.body, bound, named, t.values) });
   }
-  return Module { ...mod, funcs: funcs };
+  return ast.Module { ...mod, funcs: funcs };
 }
 
-pub function rewrite_assoc_const_reads(mod: Module): Module {
+pub function rewrite_assoc_const_reads(mod: ast.Module): ast.Module {
   let qualifiers: string[] = [];
   for imp in mod.imports {
     qualifiers = qualifiers.append(import_qualifier(imp));
@@ -17498,7 +17472,7 @@ pub function rewrite_assoc_const_reads(mod: Module): Module {
     let fn_types = astwalk.TypeNames { index: index, params: util.append_all(fd.type_params, fd.all_type_params) };
     funcs = funcs.append(ast.FuncDecl { ...fd, body: astwalk.rewrite_assoc_const_reads(fd.body, bound, fn_types, enums, enum_assoc) });
   }
-  return Module { ...mod, funcs: funcs };
+  return ast.Module { ...mod, funcs: funcs };
 }
 
 // The consts whose uses become their value: each one without a type, and
@@ -17546,7 +17520,7 @@ function const_value(fd: ast.FuncDecl, value: ast.Expr): ast.Expr {
   return value;
 }
 
-function settle_const_types(funcs: ast.FuncDecl[], structs: ast.StructDecl[], enums: EnumDecl[]): ast.FuncDecl[] {
+function settle_const_types(funcs: ast.FuncDecl[], structs: ast.StructDecl[], enums: ast.EnumDecl[]): ast.FuncDecl[] {
   let known: ast.ParamDecl[] = [];
   let out: ast.FuncDecl[] = [];
   for fd in funcs {
@@ -17564,7 +17538,7 @@ function settle_const_types(funcs: ast.FuncDecl[], structs: ast.StructDecl[], en
   return out;
 }
 
-pub function parse_module(toks: lexer.Token[]): Module {
+pub function parse_module(toks: lexer.Token[]): ast.Module {
   let (m, t, im, fl, ih) = parse_module_flagged(toks, false);
   return m;
 }
@@ -17589,23 +17563,23 @@ function record_field_lines(acc: FieldLines[], verbatim: bool, name: string, dec
   return acc.append(FieldLines { name: name, decl_line: decl_line, lines: lines });
 }
 
-function parse_module_flagged(toks: lexer.Token[], verbatim: bool): (Module, TraitDecl[], ImplDecl[], FieldLines[], FunctionInlineHint[]) {
+function parse_module_flagged(toks: lexer.Token[], verbatim: bool): (ast.Module, ast.TraitDecl[], ImplDecl[], FieldLines[], FunctionInlineHint[]) {
   if let Some(le) = stream_lex_error(toks) {
     return lex_error_module(le);
   }
   let p = Par { decl_count: 0, toks: toks, pos: 0, no_struct: false, tables: scan_tables(toks), verbatim: verbatim, depth: 0, type_errs: [], todos: [], tail_at: [], tail_is: [], strict_semi: false, tail_close: -1, tail_kind: NoTail };
   let funcs: ast.FuncDecl[] = [];
   let trait_defaults: TraitDefault[] = [];
-  let trait_reqs: TraitReq[] = [];
-  let impl_infos: ImplInfo[] = [];
+  let trait_reqs: ast.TraitReq[] = [];
+  let impl_infos: ast.ImplInfo[] = [];
   let structs: ast.StructDecl[] = [];
-  let imports: Import[] = [];
+  let imports: ast.Import[] = [];
   let faults: ast.Stmt[] = [];
-  let enums: EnumDecl[] = [];
-  let resources: ResourceDecl[] = [];
-  let exports: ExportBinding[] = [];
-  let marks: FuncMark[] = [];
-  let traits: TraitDecl[] = [];
+  let enums: ast.EnumDecl[] = [];
+  let resources: ast.ResourceDecl[] = [];
+  let exports: ast.ExportBinding[] = [];
+  let marks: ast.FuncMark[] = [];
+  let traits: ast.TraitDecl[] = [];
   let impl_decls: ImplDecl[] = [];
   let flines: FieldLines[] = [];
   let inline_hints: FunctionInlineHint[] = [];
@@ -17731,7 +17705,7 @@ function parse_module_flagged(toks: lexer.Token[], verbatim: bool): (Module, Tra
         }
         exports = with_attr_export(exports, attr, fr_func);
         if (attr.name == "provide" || attr.name == "norc" || attr.name == "interrupt" || attr.name == "early" || attr.name == "secondary") {
-          marks = marks.append(FuncMark { attr: attr.name, arg: attr.wit, func_name: fr_func.name, line: fr_func.line, col: fr_func.col });
+          marks = marks.append(ast.FuncMark { attr: attr.name, arg: attr.wit, func_name: fr_func.name, line: fr_func.line, col: fr_func.col });
         }
       }
       let fr_out = fr_pub;
@@ -17765,7 +17739,7 @@ function parse_module_flagged(toks: lexer.Token[], verbatim: bool): (Module, Tra
       let (enr_name, enr_variants, enr_type_params, enr_const_params, enr_vlines, enr_p) = parse_enum_decl(p);
       p = enr_p;
       flines = record_field_lines(flines, verbatim, enr_name, eline, enr_vlines);
-      enums = enums.append(EnumDecl { name: enr_name, variant_names: enum_variant_names(enr_variants), type_params: enr_type_params, const_params: enr_const_params, line: eline, col: ecol, must_consume: has_decl_attr(attrs, "must_consume"), try_marker: has_decl_attr(attrs, "try"), is_pub: decl_pub, is_package: decl_package, module: "", instance: "", visible_from: [] });
+      enums = enums.append(ast.EnumDecl { name: enr_name, variant_names: enum_variant_names(enr_variants), type_params: enr_type_params, const_params: enr_const_params, line: eline, col: ecol, must_consume: has_decl_attr(attrs, "must_consume"), try_marker: has_decl_attr(attrs, "try"), is_pub: decl_pub, is_package: decl_package, module: "", instance: "", visible_from: [] });
       for ei in 0..enr_variants.len() {
         structs = structs.append(ast.StructDecl { ...enr_variants[ei], derives: decl_attr_named(attrs, "derive").derives });
       }
@@ -17809,7 +17783,7 @@ function parse_module_flagged(toks: lexer.Token[], verbatim: bool): (Module, Tra
       for b in tpr_bad {
         faults = faults.append(b);
       }
-      traits = traits.append(TraitDecl { ...tpr_decl, is_pub: decl_pub, is_package: decl_package });
+      traits = traits.append(ast.TraitDecl { ...tpr_decl, is_pub: decl_pub, is_package: decl_package });
       for tdi in 0..tpr_defaults.len() {
         trait_defaults = trait_defaults.append(tpr_defaults[tdi]);
       }
@@ -17823,7 +17797,7 @@ function parse_module_flagged(toks: lexer.Token[], verbatim: bool): (Module, Tra
         faults = faults.append(b);
       }
       impl_decls = impl_decls.append(imr_decl);
-      let imr_info = ImplInfo { trait_name: imr_trait_name, impl_type: imr_impl_type, type_params: imr_type_params, all_type_params: imr_decl.type_params, bounds: imr_bounds, method_names: imr_method_names, trait_spelling: imr_trait_spelling, trait_ref: imr_decl.trait_ref, assoc_names: imr_decl.assoc_names, assoc_values: imr_decl.assoc_values, trait_module: "", module: "", line: imr_decl.line, col: imr_decl.col, trait_line: imr_decl.trait_line, trait_col: imr_decl.trait_col };
+      let imr_info = ast.ImplInfo { trait_name: imr_trait_name, impl_type: imr_impl_type, type_params: imr_type_params, all_type_params: imr_decl.type_params, bounds: imr_bounds, method_names: imr_method_names, trait_spelling: imr_trait_spelling, trait_ref: imr_decl.trait_ref, assoc_names: imr_decl.assoc_names, assoc_values: imr_decl.assoc_values, trait_module: "", module: "", line: imr_decl.line, col: imr_decl.col, trait_line: imr_decl.trait_line, trait_col: imr_decl.trait_col };
       if (!p.verbatim && generic_vec_impl(imr_impl_type, imr_decl.type_params)) {
         vec_impls = vec_impls.append(VecImpl { funcs: imr_funcs, info: imr_info });
         continue;
@@ -17845,7 +17819,7 @@ function parse_module_flagged(toks: lexer.Token[], verbatim: bool): (Module, Tra
       let (rnr_name, rnr_p) = parse_resource_decl_name(p);
       p = rnr_p;
       let rnr_import = decl_attr_named(attrs, "import");
-      resources = resources.append(ResourceDecl { name: rnr_name, iface: rnr_import.iface, wit: rnr_import.wit, line: rnr_line, col: rnr_col });
+      resources = resources.append(ast.ResourceDecl { name: rnr_name, iface: rnr_import.iface, wit: rnr_import.wit, line: rnr_line, col: rnr_col });
       continue;
     }
     faults = faults.append(decl_sentinel(p, "expected \"function\", got " + tok_desc(p.peek())));
@@ -17895,20 +17869,20 @@ function parse_module_flagged(toks: lexer.Token[], verbatim: bool): (Module, Tra
     },
     None => {}
   }
-  let parsed = Module { funcs: funcs, structs: structs, imports: imports, faults: faults, enums: enums, resources: resources, exports: exports, marks: marks, impls: impl_infos, trait_reqs: trait_reqs, trait_decls: traits, substituted_consts: [], todo_sites: p.todos, sights: [] };
+  let parsed = ast.Module { funcs: funcs, structs: structs, imports: imports, faults: faults, enums: enums, resources: resources, exports: exports, marks: marks, impls: impl_infos, trait_reqs: trait_reqs, trait_decls: traits, substituted_consts: [], todo_sites: p.todos, sights: [] };
   if (!verbatim) {
     let inferred = substituted_const_names(funcs);
     let nothing: string[] = [];
     parsed = substitute_const_refs(parsed, inferred_const_table(funcs, inferred, ConstTable { names: nothing, values: [] }));
     parsed = rewrite_assoc_const_reads(parsed);
-    parsed = Module { ...parsed, funcs: settle_const_types(parsed.funcs, structs, parsed.enums), substituted_consts: inferred };
+    parsed = ast.Module { ...parsed, funcs: settle_const_types(parsed.funcs, structs, parsed.enums), substituted_consts: inferred };
     parsed = desugar_trait_params(parsed, trait_decl_names(traits), false);
   }
   let labelled = resolve_labels_module(resolve_assoc_projections(parsed));
   if (!verbatim) {
     labelled = resolve_variant_fields_module(labelled);
   }
-  let settled = Module { ...labelled, funcs: settle.settle_funcs(labelled.funcs, labelled.structs) };
+  let settled = ast.Module { ...labelled, funcs: settle.settle_funcs(labelled.funcs, labelled.structs) };
   if (!verbatim) {
     settled = route_inherited_defaults(resolve_dyn_traits(rename_type_vars_module(settled)));
   }
@@ -17925,9 +17899,9 @@ function stream_lex_error(toks: lexer.Token[]): Option[lexer.TokError] {
   return None;
 }
 
-function lex_error_module(le: lexer.TokError): (Module, TraitDecl[], ImplDecl[], FieldLines[], FunctionInlineHint[]) {
-  let m = Module { funcs: [], structs: [], imports: [], faults: [s_unknown_at(lex_fault(le), le.line, le.col)], enums: [], resources: [], exports: [], marks: [], impls: [], trait_reqs: [], trait_decls: [], substituted_consts: [], todo_sites: [], sights: [] };
-  let traits: TraitDecl[] = [];
+function lex_error_module(le: lexer.TokError): (ast.Module, ast.TraitDecl[], ImplDecl[], FieldLines[], FunctionInlineHint[]) {
+  let m = ast.Module { funcs: [], structs: [], imports: [], faults: [s_unknown_at(lex_fault(le), le.line, le.col)], enums: [], resources: [], exports: [], marks: [], impls: [], trait_reqs: [], trait_decls: [], substituted_consts: [], todo_sites: [], sights: [] };
+  let traits: ast.TraitDecl[] = [];
   let impls: ImplDecl[] = [];
   let flines: FieldLines[] = [];
   let hints: FunctionInlineHint[] = [];
@@ -18051,7 +18025,7 @@ function mute_funcs_at(funcs: ast.FuncDecl[], at: FaultAt): ast.FuncDecl[] {
   return out;
 }
 
-pub function merge_module(into: Module, from: Module): Module {
+pub function merge_module(into: ast.Module, from: ast.Module): ast.Module {
   let nfuncs = into.funcs;
   for fi in 0..from.funcs.len() {
     nfuncs = nfuncs.append(from.funcs[fi]);
@@ -18084,10 +18058,10 @@ pub function merge_module(into: Module, from: Module): Module {
   for nti in 0..from.trait_reqs.len() {
     ntreqs = ntreqs.append(from.trait_reqs[nti]);
   }
-  return resolve_assoc_projections(Module { ...into, funcs: nfuncs, structs: nstructs, enums: concat_enums(into.enums, from.enums), resources: nresources, exports: nexports, marks: nmarks, impls: nimpls, trait_reqs: ntreqs, trait_decls: ntdecls });
+  return resolve_assoc_projections(ast.Module { ...into, funcs: nfuncs, structs: nstructs, enums: concat_enums(into.enums, from.enums), resources: nresources, exports: nexports, marks: nmarks, impls: nimpls, trait_reqs: ntreqs, trait_decls: ntdecls });
 }
 
-pub function merge_module_prefixed(into: Module, from: Module, prefix: string): Module {
+pub function merge_module_prefixed(into: ast.Module, from: ast.Module, prefix: string): ast.Module {
   let nfuncs = into.funcs;
   for fi in 0..from.funcs.len() {
     let fd = from.funcs[fi];
@@ -18101,16 +18075,16 @@ pub function merge_module_prefixed(into: Module, from: Module, prefix: string): 
   let nresources = into.resources;
   for ri in 0..from.resources.len() {
     let rd = from.resources[ri];
-    nresources = nresources.append(ResourceDecl { ...rd, name: prefix + "." + rd.name });
+    nresources = nresources.append(ast.ResourceDecl { ...rd, name: prefix + "." + rd.name });
   }
   let nmarks = into.marks;
   for pv in from.marks {
-    nmarks = nmarks.append(FuncMark { ...pv, func_name: prefix + "." + pv.func_name });
+    nmarks = nmarks.append(ast.FuncMark { ...pv, func_name: prefix + "." + pv.func_name });
   }
   let nexports = into.exports;
   for xi in 0..from.exports.len() {
     let xb = from.exports[xi];
-    nexports = nexports.append(ExportBinding { func_name: prefix + "." + xb.func_name, iface: xb.iface, wit: xb.wit, c_abi: xb.c_abi, method: xb.method, jni: xb.jni });
+    nexports = nexports.append(ast.ExportBinding { func_name: prefix + "." + xb.func_name, iface: xb.iface, wit: xb.wit, c_abi: xb.c_abi, method: xb.method, jni: xb.jni });
   }
   let nimpls = into.impls;
   for nii in 0..from.impls.len() {
@@ -18124,10 +18098,10 @@ pub function merge_module_prefixed(into: Module, from: Module, prefix: string): 
   for nti in 0..from.trait_reqs.len() {
     ntreqs = ntreqs.append(from.trait_reqs[nti]);
   }
-  return resolve_assoc_projections(Module { ...into, funcs: nfuncs, structs: nstructs, enums: concat_enums(into.enums, from.enums), resources: nresources, exports: nexports, marks: nmarks, impls: nimpls, trait_reqs: ntreqs, trait_decls: ntdecls });
+  return resolve_assoc_projections(ast.Module { ...into, funcs: nfuncs, structs: nstructs, enums: concat_enums(into.enums, from.enums), resources: nresources, exports: nexports, marks: nmarks, impls: nimpls, trait_reqs: ntreqs, trait_decls: ntdecls });
 }
 
-function subst_impl_params(im: ImplInfo, base: string, bound: string): string {
+function subst_impl_params(im: ast.ImplInfo, base: string, bound: string): string {
   if (im.all_type_params.len() == 0) {
     return bound;
   }
@@ -18150,7 +18124,7 @@ function subst_impl_params(im: ImplInfo, base: string, bound: string): string {
   return subst_ty(bound, ps, cs);
 }
 
-function assoc_binding_for(impls: ImplInfo[], base: string, name: string): string {
+function assoc_binding_for(impls: ast.ImplInfo[], base: string, name: string): string {
   let bare = util.base_type_name(base);
   for im in impls {
     if (util.base_type_name(im.impl_type) == bare) {
@@ -18164,7 +18138,7 @@ function assoc_binding_for(impls: ImplInfo[], base: string, name: string): strin
   return "";
 }
 
-pub function resolve_proj_in_type(t: string, impls: ImplInfo[]): string {
+pub function resolve_proj_in_type(t: string, impls: ast.ImplInfo[]): string {
   if (!util.contains(t, "::")) {
     return t;
   }
@@ -18216,7 +18190,7 @@ pub function resolve_proj_in_type(t: string, impls: ImplInfo[]): string {
   return out + slice_unchecked(t, run, t.len());
 }
 
-pub function resolve_assoc_projections(mod: Module): Module {
+pub function resolve_assoc_projections(mod: ast.Module): ast.Module {
   let any = false;
   for im in mod.impls {
     if (im.assoc_names.len() > 0) {
@@ -18247,5 +18221,5 @@ pub function resolve_assoc_projections(mod: Module): Module {
     }
     sds = sds.append(ast.StructDecl { ...sd, fields: flds });
   }
-  return Module { ...mod, funcs: fs, structs: sds };
+  return ast.Module { ...mod, funcs: fs, structs: sds };
 }
