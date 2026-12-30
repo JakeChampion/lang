@@ -87,15 +87,15 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<28 function __http_body_framing(h: HeaderMap, cl: i32, te: i32): Result[__BodyFraming, i32]>>
 
-<<29 function __chunk_size_line(buf: u8[], at: i32, budget: i32, room: i32): (i32, i32, i32)>>
+<<29 function __chunk_size_line(buf: u8[], at: i32, budget: i32, room: i32): (__Scan, i32, i32)>>
 
-<<30 function __chunked_trailers(buf: u8[], at: i32, budget: i32, spans: i32[], fields: i32): (i32, i32, i32[], ...>>
+<<30 function __chunked_trailers(buf: u8[], at: i32, budget: i32, spans: i32[], fields: i32): (__Scan, i32, i32[], ...>>
 
 <<31 pub struct ChunkDecoder>>
 
 <<32 pub function chunk_decoder(limits: HttpLimits): ChunkDecoder>>
 
-<<33 function __chunk_step(d: ChunkDecoder, buf: u8[], at: i32, out: u8[]): (i32, ChunkDecoder, i32, u8[])>>
+<<33 function __chunk_step(d: ChunkDecoder, buf: u8[], at: i32, out: u8[]): (__Scan, ChunkDecoder, i32, u8[])>>
 
 <<34 pub function parse_request_bytes(buf: u8[]): Result[HttpRequest, RequestParseError]>>
 
@@ -1253,7 +1253,12 @@ function __hex_digit(b: u8): i32 {
   return -1;
 }
 
-function __chunked_walk(buf: u8[], from: i32, limits: HttpLimits): (i32, i32, i32[], HeaderMap) {
+// What a read of a part of a message found: the whole part, too few bytes, or
+// a fault with the status that answers it.
+@derive(cmp.Eq)
+enum __Scan { ScanDone, ScanShort, ScanRefused(i32) }
+
+function __chunked_walk(buf: u8[], from: i32, limits: HttpLimits): (__Scan, i32, i32[], HeaderMap) {
   let n = buf.len();
   let at = from;
   let budget = limits.header_bytes;
@@ -1261,25 +1266,22 @@ function __chunked_walk(buf: u8[], from: i32, limits: HttpLimits): (i32, i32, i3
   let spans: i32[] = [];
   let none = headers.new();
   while (true) {
-    let line: (i32, i32, i32) = __chunk_size_line(buf, at, budget, room);
-    if (line.0 != 2) {
+    let line: (__Scan, i32, i32) = __chunk_size_line(buf, at, budget, room);
+    if (line.0 != ScanDone) {
       return (line.0, 0, spans, none);
     }
     let data = line.1 + 2;
     let size = line.2;
     budget = budget - (data - at) - 2;
     if (budget < 0) {
-      return (431, 0, spans, none);
+      return (ScanRefused(431), 0, spans, none);
     }
     if (size == 0) {
       return __chunked_trailers(buf, data, budget + 2, spans, limits.header_fields);
     }
     let crlf = __crlf_at(buf, data + size);
-    if (crlf == 0) {
-      return (400, 0, spans, none);
-    }
-    if (crlf == 1) {
-      return (1, 0, spans, none);
+    if (crlf != ScanDone) {
+      return (crlf, 0, spans, none);
     }
     spans = spans.append(data).append(size);
     room -= size;
@@ -1287,26 +1289,26 @@ function __chunked_walk(buf: u8[], from: i32, limits: HttpLimits): (i32, i32, i3
   }
 }
 
-function __crlf_at(buf: u8[], at: i32): i32 {
+function __crlf_at(buf: u8[], at: i32): __Scan {
   let n = buf.len();
   if (at < n && buf[at] != 13 as u8) {
-    return 0;
+    return ScanRefused(400);
   }
   if (at + 1 < n && buf[at + 1] != 10 as u8) {
-    return 0;
+    return ScanRefused(400);
   }
   if (at + 2 > n) {
-    return 1;
+    return ScanShort;
   }
-  return 2;
+  return ScanDone;
 }
 ```
 
-### `29 function __chunk_size_line(buf: u8[], at: i32, budget: i32, room: i32): (i32, i32, i32)`
+### `29 function __chunk_size_line(buf: u8[], at: i32, budget: i32, room: i32): (__Scan, i32, i32)`
 
 ```fern
-<<29 function __chunk_size_line(buf: u8[], at: i32, budget: i32, room: i32): (i32, i32, i32)>>=
-function __chunk_size_line(buf: u8[], at: i32, budget: i32, room: i32): (i32, i32, i32) {
+<<29 function __chunk_size_line(buf: u8[], at: i32, budget: i32, room: i32): (__Scan, i32, i32)>>=
+function __chunk_size_line(buf: u8[], at: i32, budget: i32, room: i32): (__Scan, i32, i32) {
   let n = buf.len();
   let limit = at + budget;
   if (limit > n) {
@@ -1318,39 +1320,39 @@ function __chunk_size_line(buf: u8[], at: i32, budget: i32, room: i32): (i32, i3
     scanned = crlf;
   }
   if (!__crlf_terminated(buf, at, scanned)) {
-    return (400, 0, 0);
+    return (ScanRefused(400), 0, 0);
   }
   if (crlf < 0) {
     if (n >= at + budget) {
-      return (431, 0, 0);
+      return (ScanRefused(431), 0, 0);
     }
-    return (1, 0, 0);
+    return (ScanShort, 0, 0);
   }
-  let size: (i32, i32, i32) = __chunk_size(buf, at, crlf, room);
-  if (size.0 != 0) {
+  let size: (__Scan, i32, i32) = __chunk_size(buf, at, crlf, room);
+  if (size.0 != ScanDone) {
     return (size.0, 0, 0);
   }
   if (!__chunk_exts_ok(buf, size.2, crlf)) {
-    return (400, 0, 0);
+    return (ScanRefused(400), 0, 0);
   }
-  return (2, crlf, size.1);
+  return (ScanDone, crlf, size.1);
 }
 
-function __chunk_size(buf: u8[], at: i32, end: i32, room: i32): (i32, i32, i32) {
+function __chunk_size(buf: u8[], at: i32, end: i32, room: i32): (__Scan, i32, i32) {
   let size = 0;
   let i = at;
   while (i < end && __hex_digit(buf[i]) >= 0) {
     let d = __hex_digit(buf[i]);
     if (size * 16 + d > room) {
-      return (413, 0, i);
+      return (ScanRefused(413), 0, i);
     }
     size = size * 16 + d;
     i += 1;
   }
   if (i == at) {
-    return (400, 0, i);
+    return (ScanRefused(400), 0, i);
   }
-  return (0, size, i);
+  return (ScanDone, size, i);
 }
 
 function __chunk_exts_ok(buf: u8[], from: i32, end: i32): bool {
@@ -1426,11 +1428,11 @@ function __is_quoted_byte(b: u8): bool {
 }
 ```
 
-### `30 function __chunked_trailers(buf: u8[], at: i32, budget: i32, spans: i32[], fields: i32): (i32, i32, i32[], ...`
+### `30 function __chunked_trailers(buf: u8[], at: i32, budget: i32, spans: i32[], fields: i32): (__Scan, i32, i32[], ...`
 
 ```fern
-<<30 function __chunked_trailers(buf: u8[], at: i32, budget: i32, spans: i32[], fields: i32): (i32, i32, i32[], ...>>=
-function __chunked_trailers(buf: u8[], at: i32, budget: i32, spans: i32[], fields: i32): (i32, i32, i32[], HeaderMap) {
+<<30 function __chunked_trailers(buf: u8[], at: i32, budget: i32, spans: i32[], fields: i32): (__Scan, i32, i32[], ...>>=
+function __chunked_trailers(buf: u8[], at: i32, budget: i32, spans: i32[], fields: i32): (__Scan, i32, i32[], HeaderMap) {
   let n = buf.len();
   let trailers = headers.new();
   let limit = at + budget;
@@ -1443,13 +1445,13 @@ function __chunked_trailers(buf: u8[], at: i32, budget: i32, spans: i32[], field
     scanned = sep;
   }
   if (scanned > at && !__crlf_terminated(buf, at, scanned)) {
-    return (400, 0, spans, trailers);
+    return (ScanRefused(400), 0, spans, trailers);
   }
   if (sep < 0) {
     if (n >= at + budget) {
-      return (431, 0, spans, trailers);
+      return (ScanRefused(431), 0, spans, trailers);
     }
-    return (1, 0, spans, trailers);
+    return (ScanShort, 0, spans, trailers);
   }
   if (sep > at) {
     match (__parse_header_bytes(buf, at, sep, fields, headers.new())) {
@@ -1457,11 +1459,11 @@ function __chunked_trailers(buf: u8[], at: i32, budget: i32, spans: i32[], field
         trailers = h;
       },
       Err(status) => {
-        return (status, 0, spans, trailers);
+        return (ScanRefused(status), 0, spans, trailers);
       }
     }
   }
-  return (2, sep + 4, spans, trailers);
+  return (ScanDone, sep + 4, spans, trailers);
 }
 
 function __chunked_body(buf: u8[], spans: i32[]): u8[] {
@@ -1482,28 +1484,28 @@ function __chunked_body(buf: u8[], spans: i32[]): u8[] {
   return out;
 }
 
-function __framed_body(buf: u8[], at: i32, framing: __BodyFraming, version: string, limits: HttpLimits): (i32, u8[], i32, HeaderMap) {
+function __framed_body(buf: u8[], at: i32, framing: __BodyFraming, version: string, limits: HttpLimits): (__Scan, u8[], i32, HeaderMap) {
   let empty: u8[] = [];
   let none = headers.new();
   match (framing) {
     Length(content_length) => {
       if (content_length > limits.body) {
-        return (413, empty, 0, none);
+        return (ScanRefused(413), empty, 0, none);
       }
       if (at + content_length > buf.len()) {
-        return (1, empty, 0, none);
+        return (ScanShort, empty, 0, none);
       }
-      return (2, __bytes_range(buf, at, at + content_length), at + content_length, none);
+      return (ScanDone, __bytes_range(buf, at, at + content_length), at + content_length, none);
     },
     Chunked => {
       if (version != "HTTP/1.1") {
-        return (400, empty, 0, none);
+        return (ScanRefused(400), empty, 0, none);
       }
-      let walk: (i32, i32, i32[], HeaderMap) = __chunked_walk(buf, at, limits);
-      if (walk.0 != 2) {
+      let walk: (__Scan, i32, i32[], HeaderMap) = __chunked_walk(buf, at, limits);
+      if (walk.0 != ScanDone) {
         return (walk.0, empty, 0, none);
       }
-      return (2, __chunked_body(buf, walk.2), walk.1, walk.3);
+      return (ScanDone, __chunked_body(buf, walk.2), walk.1, walk.3);
     }
   }
 }
@@ -1513,7 +1515,11 @@ function __framed_body(buf: u8[], at: i32, framing: __BodyFraming, version: stri
 
 ```fern
 <<31 pub struct ChunkDecoder>>=
-pub struct ChunkDecoder { state: i32, held: u8[], left: i32, budget: i32, room: i32, fields: i32, trailers: HeaderMap }
+// The part of a chunked body that the next byte belongs to.
+@derive(cmp.Eq)
+pub enum ChunkPart { SizeLine, ChunkBytes, ChunkBreak, TrailerLines, BodyEnd }
+
+pub struct ChunkDecoder { part: ChunkPart, held: u8[], left: i32, budget: i32, room: i32, fields: i32, trailers: HeaderMap }
 
 pub enum ChunkStep { ChunkData(ChunkDecoder, u8[]), ChunkEnd(u8[], HeaderMap, u8[]), ChunkRefused(i32) }
 ```
@@ -1524,7 +1530,7 @@ pub enum ChunkStep { ChunkData(ChunkDecoder, u8[]), ChunkEnd(u8[], HeaderMap, u8
 <<32 pub function chunk_decoder(limits: HttpLimits): ChunkDecoder>>=
 pub function chunk_decoder(limits: HttpLimits): ChunkDecoder {
   let none: u8[] = [];
-  return ChunkDecoder { state: 0, held: none, left: 0, budget: limits.header_bytes, room: limits.body, fields: limits.header_fields, trailers: headers.new() };
+  return ChunkDecoder { part: SizeLine, held: none, left: 0, budget: limits.header_bytes, room: limits.body, fields: limits.header_fields, trailers: headers.new() };
 }
 
 pub function (d: ChunkDecoder) feed(bytes: u8[]): ChunkStep {
@@ -1541,47 +1547,52 @@ pub function (d: ChunkDecoder) feed(bytes: u8[]): ChunkStep {
     cur = step.1;
     at = step.2;
     out = step.3;
-    if (step.0 == 1) {
-      return ChunkData(ChunkDecoder { ...cur, held: __bytes_range(buf, at, buf.len()) }, out);
-    }
-    if (step.0 == 2) {
-      return ChunkEnd(out, cur.trailers, __bytes_range(buf, at, buf.len()));
-    }
-    if (step.0 >= 400) {
-      return ChunkRefused(step.0);
+    match (step.0) {
+      ScanDone => {
+        if (cur.part == BodyEnd) {
+          return ChunkEnd(out, cur.trailers, __bytes_range(buf, at, buf.len()));
+        }
+      },
+      ScanShort => {
+        return ChunkData(ChunkDecoder { ...cur, held: __bytes_range(buf, at, buf.len()) }, out);
+      },
+      ScanRefused(status) => {
+        return ChunkRefused(status);
+      }
     }
   }
 }
 ```
 
-### `33 function __chunk_step(d: ChunkDecoder, buf: u8[], at: i32, out: u8[]): (i32, ChunkDecoder, i32, u8[])`
+### `33 function __chunk_step(d: ChunkDecoder, buf: u8[], at: i32, out: u8[]): (__Scan, ChunkDecoder, i32, u8[])`
 
 ```fern
-<<33 function __chunk_step(d: ChunkDecoder, buf: u8[], at: i32, out: u8[]): (i32, ChunkDecoder, i32, u8[])>>=
-function __chunk_step(d: ChunkDecoder, buf: u8[], at: i32, out: u8[]): (i32, ChunkDecoder, i32, u8[]) {
-  if (d.state == 1) {
-    return __chunk_data_step(d, buf, at, out);
-  }
-  if (d.state == 2) {
-    let crlf = __crlf_at(buf, at);
-    if (crlf == 0) {
-      return (400, d, at, out);
+<<33 function __chunk_step(d: ChunkDecoder, buf: u8[], at: i32, out: u8[]): (__Scan, ChunkDecoder, i32, u8[])>>=
+function __chunk_step(d: ChunkDecoder, buf: u8[], at: i32, out: u8[]): (__Scan, ChunkDecoder, i32, u8[]) {
+  match (d.part) {
+    SizeLine => {
+      return __chunk_size_step(d, buf, at, out);
+    },
+    ChunkBytes => {
+      return __chunk_data_step(d, buf, at, out);
+    },
+    ChunkBreak => {
+      let crlf = __crlf_at(buf, at);
+      if (crlf != ScanDone) {
+        return (crlf, d, at, out);
+      }
+      return (ScanDone, ChunkDecoder { ...d, part: SizeLine }, at + 2, out);
+    },
+    TrailerLines => {
+      return __chunk_trailers_step(d, buf, at, out);
+    },
+    BodyEnd => {
+      return (ScanDone, d, at, out);
     }
-    if (crlf == 1) {
-      return (1, d, at, out);
-    }
-    return (0, ChunkDecoder { ...d, state: 0 }, at + 2, out);
   }
-  if (d.state == 0) {
-    return __chunk_size_step(d, buf, at, out);
-  }
-  if (d.state == 3) {
-    return __chunk_trailers_step(d, buf, at, out);
-  }
-  return (2, d, at, out);
 }
 
-function __chunk_data_step(d: ChunkDecoder, buf: u8[], at: i32, out: u8[]): (i32, ChunkDecoder, i32, u8[]) {
+function __chunk_data_step(d: ChunkDecoder, buf: u8[], at: i32, out: u8[]): (__Scan, ChunkDecoder, i32, u8[]) {
   let take = d.left;
   if (take > buf.len() - at) {
     take = buf.len() - at;
@@ -1589,35 +1600,35 @@ function __chunk_data_step(d: ChunkDecoder, buf: u8[], at: i32, out: u8[]): (i32
   let passed = out.concat(__bytes_range(buf, at, at + take));
   let next = ChunkDecoder { ...d, left: d.left - take };
   if (next.left > 0) {
-    return (1, next, at + take, passed);
+    return (ScanShort, next, at + take, passed);
   }
-  return (0, ChunkDecoder { ...next, state: 2 }, at + take, passed);
+  return (ScanDone, ChunkDecoder { ...next, part: ChunkBreak }, at + take, passed);
 }
 
-function __chunk_size_step(d: ChunkDecoder, buf: u8[], at: i32, out: u8[]): (i32, ChunkDecoder, i32, u8[]) {
-  let line: (i32, i32, i32) = __chunk_size_line(buf, at, d.budget, d.room);
-  if (line.0 != 2) {
+function __chunk_size_step(d: ChunkDecoder, buf: u8[], at: i32, out: u8[]): (__Scan, ChunkDecoder, i32, u8[]) {
+  let line: (__Scan, i32, i32) = __chunk_size_line(buf, at, d.budget, d.room);
+  if (line.0 != ScanDone) {
     return (line.0, d, at, out);
   }
   let data = line.1 + 2;
   let size = line.2;
   let budget = d.budget - (data - at) - 2;
   if (budget < 0) {
-    return (431, d, at, out);
+    return (ScanRefused(431), d, at, out);
   }
   if (size == 0) {
-    return (0, ChunkDecoder { ...d, state: 3, budget: budget }, data - 2, out);
+    return (ScanDone, ChunkDecoder { ...d, part: TrailerLines, budget: budget }, data - 2, out);
   }
-  return (0, ChunkDecoder { ...d, state: 1, left: size, budget: budget, room: d.room - size }, data, out);
+  return (ScanDone, ChunkDecoder { ...d, part: ChunkBytes, left: size, budget: budget, room: d.room - size }, data, out);
 }
 
-function __chunk_trailers_step(d: ChunkDecoder, buf: u8[], at: i32, out: u8[]): (i32, ChunkDecoder, i32, u8[]) {
+function __chunk_trailers_step(d: ChunkDecoder, buf: u8[], at: i32, out: u8[]): (__Scan, ChunkDecoder, i32, u8[]) {
   let none: i32[] = [];
-  let t: (i32, i32, i32[], HeaderMap) = __chunked_trailers(buf, at + 2, d.budget + 2, none, d.fields);
-  if (t.0 != 2) {
+  let t: (__Scan, i32, i32[], HeaderMap) = __chunked_trailers(buf, at + 2, d.budget + 2, none, d.fields);
+  if (t.0 != ScanDone) {
     return (t.0, d, at, out);
   }
-  return (2, ChunkDecoder { ...d, state: 4, trailers: t.3 }, t.1, out);
+  return (ScanDone, ChunkDecoder { ...d, part: BodyEnd, trailers: t.3 }, t.1, out);
 }
 ```
 
@@ -1706,9 +1717,9 @@ function __header_rules(h: HeaderMap, host: i32, expectation: i32, version: stri
   return 0;
 }
 
-function __unframed(kind: i32, head: __Head): HttpFraming {
-  if (kind >= 400) {
-    return HttpFraming.Malformed(kind);
+function __unframed(scan: __Scan, head: __Head): HttpFraming {
+  if let ScanRefused(status) = scan {
+    return HttpFraming.Malformed(status);
   }
   if (head.version != "HTTP/1.0" && head.expectation == 1) {
     return Continue;
@@ -1781,7 +1792,7 @@ pub function parse_request_framed(buf: u8[]): HttpFraming {
   match (__request_head(buf, 0, lim, framed_none().request, "")) {
     Ok(head) => {
       let body = __framed_body(buf, head.len, head.framing, head.version, lim);
-      if (body.0 != 2) {
+      if (body.0 != ScanDone) {
         return __unframed(body.0, head);
       }
       return Complete(__framed_new(head, body.1, body.3, body.2, ""));
@@ -1808,7 +1819,7 @@ pub function parse_request_framed_from(buf: u8[], from: i32, limits: HttpLimits,
   match (__request_head(buf, from, limits, prev.request, prev.fields)) {
     Ok(head) => {
       let body = __framed_body(buf, from + head.len, head.framing, head.version, limits);
-      if (body.0 != 2) {
+      if (body.0 != ScanDone) {
         return __unframed(body.0, head);
       }
       let len = body.2 - from;
@@ -3393,12 +3404,15 @@ function __response_body(buf: u8[], from: i32, first_crlf: i32, headers_end: i32
   let version = __version_of(buf, from);
   let at = headers_end + 4;
   let fields: (i32, i32, i32, i32, i32) = __fields_of(h);
-  let body: (i32, u8[], i32, HeaderMap) = __response_payload(buf, at, h, fields, status, method, eof, version, limits);
-  if (body.0 == 1) {
-    return Incomplete;
-  }
-  if (body.0 != 2) {
-    return Malformed(body.0);
+  let body: (__Scan, u8[], i32, HeaderMap) = __response_payload(buf, at, h, fields, status, method, eof, version, limits);
+  match (body.0) {
+    ScanShort => {
+      return Incomplete;
+    },
+    ScanRefused(code) => {
+      return Malformed(code);
+    },
+    ScanDone => {}
   }
   let resp = HttpResponse { status: status, body: BodyBytes(body.1), headers: h, trailers: body.3, background: None };
   let keep = __persists(version, h, fields.4) && !__ends_at_close(status, method, fields);
@@ -3411,27 +3425,27 @@ function __ends_at_close(status: i32, method: string, fields: (i32, i32, i32, i3
   return method != "HEAD" && !bodiless(status) && fields.0 == -1 && fields.1 == -1;
 }
 
-function __response_payload(buf: u8[], at: i32, h: HeaderMap, fields: (i32, i32, i32, i32, i32), status: i32, method: string, eof: bool, version: string, limits: HttpLimits): (i32, u8[], i32, HeaderMap) {
+function __response_payload(buf: u8[], at: i32, h: HeaderMap, fields: (i32, i32, i32, i32, i32), status: i32, method: string, eof: bool, version: string, limits: HttpLimits): (__Scan, u8[], i32, HeaderMap) {
   let empty: u8[] = [];
   let none = headers.new();
   if (method == "HEAD" || bodiless(status)) {
-    return (2, empty, at, none);
+    return (ScanDone, empty, at, none);
   }
   if (fields.1 == -1 && fields.0 == -1) {
     if (buf.len() - at > limits.body) {
-      return (413, empty, 0, none);
+      return (ScanRefused(413), empty, 0, none);
     }
     if (!eof) {
-      return (1, empty, 0, none);
+      return (ScanShort, empty, 0, none);
     }
-    return (2, __bytes_range(buf, at, buf.len()), buf.len(), none);
+    return (ScanDone, __bytes_range(buf, at, buf.len()), buf.len(), none);
   }
   match (__http_body_framing(h, fields.0, fields.1)) {
     Ok(framing) => {
       return __framed_body(buf, at, framing, version, limits);
     },
     Err(code) => {
-      return (code, empty, 0, none);
+      return (ScanRefused(code), empty, 0, none);
     }
   }
 }
