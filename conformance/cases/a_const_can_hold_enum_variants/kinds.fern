@@ -1,0 +1,12 @@
+import "core/cmp";
+
+@derive(cmp.Eq)
+pub enum K { A, B, C }
+
+pub const ALL: K[] = [A, B, C];
+
+pub const LAST: K = C;
+
+pub struct Conf { kind: K, limit: Option[i32], n: i32 }
+
+pub const DEFAULTS: Conf = Conf { kind: B, limit: None, n: 7 };

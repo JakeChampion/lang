@@ -1,0 +1,54 @@
+import "./kinds";
+import "core/cmp";
+import "std/option";
+
+@derive(cmp.Eq)
+enum L { A, D }
+
+const FIRST: kinds.K = kinds.A;
+
+const OWN: L = A;
+
+const QUAL: L = L.D;
+
+const PAIRS: (L, i32)[] = [(A, 1), (D, 2)];
+
+const NOTHING: Option[i32] = None;
+
+const UNTYPED: L = D;
+
+const AGAIN: L[] = [OWN, UNTYPED];
+
+function code(k: kinds.K): i32 {
+  return match (k) { kinds.A => 1, kinds.B => 2, kinds.C => 4 };
+}
+
+function main(): i32 {
+  let D: i32 = 9;
+  let t = 0;
+  for k in kinds.ALL {
+    t += code(k);
+  }
+  let i = 0;
+  while (i < kinds.ALL.len()) {
+    t += code(kinds.ALL[i]);
+    i += 1;
+  }
+  if (kinds.LAST == kinds.C && FIRST == kinds.A) {
+    t += 100;
+  }
+  if (OWN == L.A && QUAL == L.D && UNTYPED == QUAL && AGAIN[1] == L.D && AGAIN[0] == OWN) {
+    t += 1000;
+  }
+  for (l, n) in PAIRS {
+    if (l == L.D) {
+      t += 10000 * n;
+    }
+  }
+  let c = kinds.DEFAULTS;
+  if (c.kind == kinds.B && c.limit.is_none() && NOTHING.is_none()) {
+    t += c.n * 100000;
+  }
+  print((t + D).to_string());
+  return 0;
+}

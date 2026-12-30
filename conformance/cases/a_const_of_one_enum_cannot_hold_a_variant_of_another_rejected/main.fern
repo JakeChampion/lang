@@ -1,0 +1,4 @@
+enum K { A, B, P(i32) }
+enum L { A, D }
+const X: K = D;
+function main(): i32 { return 0; }

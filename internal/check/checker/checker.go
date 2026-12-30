@@ -6306,6 +6306,11 @@ func (c *checker) typeParamDecl(name string) *ast.FuncDecl {
 }
 
 func (c *checker) resolveTypeNames(prog *ast.Program) {
+	for _, decls := range [][]*ast.ConstDecl{prog.FoldedConsts, prog.Consts} {
+		for _, cd := range decls {
+			c.resolveType(&cd.Type, nil, cd.P)
+		}
+	}
 	for _, td := range prog.Traits {
 		var params map[string]bool
 		if len(td.TypeParams) > 0 {
@@ -14846,8 +14851,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				return nil
 			}
 			n.EnumName = vr.enumName
-			c.recordEnumConstruction(n, vr, ast.EnumType{Name: vr.enumName}, nil, c.expectedType)
-			return ast.EnumType{Name: vr.enumName}
+			t := ast.EnumType{Name: vr.enumName, Args: n.TypeArgs}
+			c.recordEnumConstruction(n, vr, t, nil, c.expectedType)
+			return t
 		} else if multi {
 			c.errfCode(n.P, "E036", "variant %q is declared in multiple enums (%s) — qualify the reference, e.g. %s",
 				n.Name, c.variantEnumList(n.Name), c.variantQualifierHint(n.Name, ""))
