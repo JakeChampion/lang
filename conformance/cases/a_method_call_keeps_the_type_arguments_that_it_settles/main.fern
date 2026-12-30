@@ -1,0 +1,39 @@
+import "std/i64";
+import "std/option";
+import "std/result";
+
+struct P { a: i32 }
+
+function (p: P) two[U](a: U, b: U): U {
+  return b;
+}
+
+function pair[A, B](a: A, b: B): (A, B) {
+  return (a, b);
+}
+
+function (xs: T[]) joined[R](f: (T, T) => R): R {
+  return f(xs[0], xs[1]);
+}
+
+function main(): i32 {
+  let p = P { a: 1 };
+  print(p.two(Some(7), None).unwrap_or(1));
+  print(p.two(Some("a"), None).unwrap_or("b"));
+  print(p.two(None, Some("a")).unwrap_or("b"));
+  print(p.two(Ok(1), Err("a")).unwrap_or(3));
+  print(p.two(Ok(1), Err("a")).is_ok().to_string());
+  match (p.two(Some("a"), None)) {
+    Some(x) => {
+      print(x);
+    },
+    None => {
+      print("none");
+    }
+  }
+  print(p.two((7, 5000000000), (5000000000, 1)).0);
+  print(p.two((7, 5000000000), (5000000000, 1)).1);
+  // A written type argument is one of the method, not of the array.
+  print([8, 3].joined[(i32, i32)](pair).1);
+  return 0;
+}
