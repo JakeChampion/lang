@@ -26,7 +26,7 @@ android.service.notification.NotificationListenerService cancelNotification(Ljav
 android.service.notification.StatusBarNotification getKey()Ljava/lang/String; getNotification()Landroid/app/Notification; getPackageName()Ljava/lang/String; getPostTime()J isClearable()Z isOngoing()Z
 android.telecom.TelecomManager getDefaultDialerPackage()Ljava/lang/String;
 android.text.format.DateFormat is24HourFormat(Landroid/content/Context;)Z
-android.view.accessibility.AccessibilityNodeInfo findAccessibilityNodeInfosByText findAccessibilityNodeInfosByViewId getPackageName getText isEnabled isClickable getParent()Landroid/view/accessibility/AccessibilityNodeInfo; performAction(I)Z ACTION_CLICK
+android.view.accessibility.AccessibilityNodeInfo getPackageName getText isEnabled isClickable getParent()Landroid/view/accessibility/AccessibilityNodeInfo; getChildCount getChild(I)Landroid/view/accessibility/AccessibilityNodeInfo; performAction(I)Z ACTION_CLICK
 android.view.View setSystemUiVisibility(I)V SYSTEM_UI_FLAG_LIGHT_STATUS_BAR SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
 android.view.Window getDecorView
 java.io.File getAbsolutePath()Ljava/lang/String;

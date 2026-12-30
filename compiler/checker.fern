@@ -3718,7 +3718,7 @@ function is_resolvable_value(name: string, s: Scope): bool {
   if floor >= 0 || name.starts_with("__raw_") || name.starts_with("__syscall") {
     return floor >= 0 && raw_floor_allowed(s.sigs, name);
   }
-  return is_resolvable_raw_name(name) || parser.is_builtin_function(name);
+  return is_resolvable_raw_name(name) || builtinsigs.is_builtin_function(name);
 }
 
 // The parser's desugar names, the runtime's own entry points, and the
@@ -4243,9 +4243,13 @@ function map_shape_msgs(s: Scope, mt: typeinfo.TypeMap): string[] {
     out = out.append(msg);
   }
   if is_void(mt.value) {
-    out = out.append("map value type () is not supported — a set of keys is std/pset's `PSet`");
+    out = out.append(map_unit_value_msg());
   }
   return out;
+}
+
+function map_unit_value_msg(): string {
+  return "map value type () is not supported — a set of keys is std/pset's `PSet`";
 }
 
 function e045_annot_diags(type_name: string, line: i32, col: i32, s: Scope): util.Diag[] {
@@ -20946,6 +20950,42 @@ function assoc_bound_params(sig: FuncSig, c: ast.ExprCall, mfa: ast.ExprFieldAcc
   return (bound_param_types(sig, c, s, sig.param_types, bn, bt), util.append_diags(diags, bound_arg_diags(sig, c, bn, bt, s)));
 }
 
+// A call on the name of a generic type with no type arguments. Each type
+// variable of the receiver of the impl gets its type from an argument, or
+// from the type that the call site expects.
+function bare_receiver_diags(sig: FuncSig, c: ast.ExprCall, mfa: ast.ExprFieldAccess, dest: typeinfo.Type, s: Scope): util.Diag[] {
+  let none: string[] = [];
+  let vars = ref_type_vars(typeref.parse_type_ref(sig.receiver), none, s, []);
+  if vars.len() == 0 {
+    return [];
+  }
+  let bn: string[] = [];
+  let bt: typeinfo.Type[] = [];
+  if !is_unknown(dest) {
+    let (rn, rt) = gc_bind_param(sig_ret_ref(sig), dest, vars, s.type_names(), bn, bt);
+    bn = rn;
+    bt = rt;
+  }
+  if c.args.len() == sig.param_type_names.len() {
+    for i in 0..c.args.len() {
+      let at = check_expr(c.args[i], s);
+      if !is_unknown(at) {
+        let (an, aty) = gc_bind_param(sig_param_ref(sig, i), at, vars, s.type_names(), bn, bt);
+        bn = an;
+        bt = aty;
+      }
+    }
+  }
+  let subject = util.demangle(assoc_base_name(mfa.obj)) + "." + mfa.field;
+  let out: util.Diag[] = [];
+  for v in vars {
+    if !util.has_str(bn, v) {
+      out = out.append(dg_at("E040", "could not infer type parameter " + util.show_type_vars(v) + " for " + subject + " — supply it explicitly at the call site (e.g. " + subject + "[i32](...)) or annotate the binding", c.line, c.col));
+    }
+  }
+  return out;
+}
+
 function assoc_arg_diags(h: AssocHit, c: ast.ExprCall, mfa: ast.ExprFieldAccess, dest: typeinfo.Type, s: Scope): util.Diag[] {
   let self_name = "";
   if let ast.ExprIdent(oid) = mfa.obj {
@@ -20977,6 +21017,9 @@ function assoc_arg_diags(h: AssocHit, c: ast.ExprCall, mfa: ast.ExprFieldAccess,
     pts = params;
     owns = asig.param_own;
     out = diags;
+    if typeref.plain_type_spelling(self_name) {
+      out = util.append_diags(out, bare_receiver_diags(asig, c, mfa, dest, s));
+    }
   }
   if c.args.len() != pts.len() {
     return [dg_at("E004", util.arity_message("associated function \"" + mfa.field + "\"", pts.len(), c.args.len(), "argument"), c.line, c.col)];
@@ -21638,6 +21681,9 @@ function call_diags_call(c: ast.ExprCall, s: Scope, result: typeinfo.Type, dest:
         let kmsg = map_key_type_error(s, kt);
         if kmsg != "" {
           out = out.append(dg_at("E045", kmsg, expr_line(c.args[0]), expr_col(c.args[0])));
+        }
+        if c.args.len() == 2 && is_void(check_expr(c.args[1], s)) {
+          out = out.append(dg_at("E045", map_unit_value_msg(), expr_line(c.args[1]), expr_col(c.args[1])));
         }
       }
       if c.args.len() > 0 && !s.method_missing(receiver, mfa.field) {
@@ -27007,6 +27053,11 @@ function assign_pattern_diags(v: ast.StmtVar, whole: typeinfo.Type, s: Scope, tu
   if v.type_name.len() == 0 && bare_map(whole) {
     out = out.append(dg_at("E020", "map \"" + v.name + "\" needs a type annotation: no use gives the types of its keys and values", v.line, v.col));
   }
+  if let typeinfo.TypeMap(mt) = whole {
+    if v.type_name.len() == 0 && !mlit_is_desugared(v.init) && is_void(mt.value) {
+      out = out.append(dg_at("E045", map_unit_value_msg(), v.line, v.col));
+    }
+  }
   if ast.record_destr(v.destr) {
     return util.append_diags(out, struct_destr_diags(v, whole, s));
   }
@@ -27229,7 +27280,7 @@ function (s: Scope) visible_names(): string[] {
     out = astwalk.append_bound_name(out, s.bound_name(i));
     i -= 1;
   }
-  let funcs = parser.builtin_function_names();
+  let funcs = builtinsigs.builtin_function_names();
   for sig in s.sigs.sigs {
     if sig.receiver.len() == 0 {
       funcs = funcs.append(sig.name);

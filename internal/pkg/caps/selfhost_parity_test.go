@@ -165,14 +165,14 @@ func TestSelfHostRegistryFullyClassified(t *testing.T) {
 
 func selfHostBuiltinRegistry(t *testing.T) map[string]bool {
 	t.Helper()
-	const parserSrc = "../../../compiler/parser.fern"
-	b, err := os.ReadFile(parserSrc)
+	const builtinsSrc = "../../../compiler/builtinsigs.fern"
+	b, err := os.ReadFile(builtinsSrc)
 	if err != nil {
-		t.Fatalf("reading %s: %v", parserSrc, err)
+		t.Fatalf("reading %s: %v", builtinsSrc, err)
 	}
 	m := regexp.MustCompile(`(?s)builtin_function_names\(\): string\[\] \{\s*return \[(.*?)\];`).FindStringSubmatch(string(b))
 	if m == nil {
-		t.Fatalf("no builtin_function_names() list found in %s", parserSrc)
+		t.Fatalf("no builtin_function_names() list found in %s", builtinsSrc)
 	}
 	body := regexp.MustCompile(`(?m)//.*$`).ReplaceAllString(m[1], "")
 	out := map[string]bool{}
@@ -180,7 +180,7 @@ func selfHostBuiltinRegistry(t *testing.T) map[string]bool {
 		out[name] = true
 	}
 	if len(out) == 0 {
-		t.Fatalf("builtin_function_names() extracted empty from %s", parserSrc)
+		t.Fatalf("builtin_function_names() extracted empty from %s", builtinsSrc)
 	}
 	return out
 }

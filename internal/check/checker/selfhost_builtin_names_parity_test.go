@@ -27,7 +27,7 @@ func TestSelfHostKnowsEveryNativeBuiltin(t *testing.T) {
 	sort.Strings(missing)
 	t.Errorf("%d builtin(s) the native checker knows and the self-hosted compiler does not: %s\n"+
 		"Each one compiles on the native leg and fails the self-host leg with E001 at the call site.\n"+
-		"Teach compiler/parser.fern's builtin_function_names(), and lower it: ircore,\n"+
+		"Teach compiler/builtinsigs.fern's builtin_function_names(), and lower it: ircore,\n"+
 		"ir (op + extension kind id), semsource, ssarc, asmcore, and asm_ir / asm_arm64_ir / wasm_ir.\n"+
 		"See #9085. Do not add an exemption here.",
 		len(missing), strings.Join(missing, ", "))
@@ -48,7 +48,7 @@ func TestNativeKnowsEverySelfHostBuiltin(t *testing.T) {
 		sort.Strings(extra)
 		t.Errorf("%d builtin(s) the self-hosted compiler knows and the Go checker does not: %s\n"+
 			"A builtin the language has is missing from the Go checker's FuncSigs, which must learn it;\n"+
-			"a name the language does not have is a leftover in compiler/parser.fern's builtin_function_names().",
+			"a name the language does not have is a leftover in compiler/builtinsigs.fern's builtin_function_names().",
 			len(extra), strings.Join(extra, ", "))
 	}
 }
@@ -87,13 +87,13 @@ var selfHostBuiltinNamesRE = regexp.MustCompile(
 
 func selfHostBuiltinNames(t *testing.T) map[string]bool {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join("..", "..", "..", "compiler", "parser.fern"))
+	b, err := os.ReadFile(filepath.Join("..", "..", "..", "compiler", "builtinsigs.fern"))
 	if err != nil {
-		t.Fatalf("read self-host parser.fern: %v", err)
+		t.Fatalf("read self-host builtinsigs.fern: %v", err)
 	}
 	m := selfHostBuiltinNamesRE.FindStringSubmatch(string(b))
 	if m == nil {
-		t.Fatal("cannot find builtin_function_names() in compiler/parser.fern — " +
+		t.Fatal("cannot find builtin_function_names() in compiler/builtinsigs.fern — " +
 			"the pattern no longer matches, so this test proves nothing")
 	}
 	body := regexp.MustCompile(`//[^\n]*`).ReplaceAllString(m[1], "")

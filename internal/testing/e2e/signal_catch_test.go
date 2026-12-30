@@ -32,7 +32,7 @@ function main(): i32 {
     // Nothing is taken before anything is caught.
     if (signal.taken(usr1)) { return 1; }
     if (signal.catch(usr1) != 0) { return 2; }
-    if (signal.disposition(usr1) != 2) { return 3; }
+    if (signal.disposition(usr1) != Some(signal.Caught)) { return 3; }
     // Catching sets nothing by itself.
     if (signal.taken(usr1)) { return 4; }
     match (process.set_group(0, 0)) {
@@ -61,7 +61,7 @@ function main(): i32 {
     if (signal.taken(0) || signal.taken(65) || signal.taken(0 - 1)) { return 15; }
     // signal_default takes the catch back off.
     if (signal.default(usr1) != 0) { return 16; }
-    if (signal.disposition(usr1) != 0) { return 17; }
+    if (signal.disposition(usr1) != Some(signal.Default)) { return 17; }
     print("caught");
     return 0;
 }

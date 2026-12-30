@@ -351,7 +351,7 @@ def main():
              'pub struct Case { name: string, encoded: u8[], expected: u8[], width: i32, height: i32, error: string }', '',
              'pub function count(): i32 {', f'  return {len(rows)};', '}', '',
              'pub function get(index: i32): Case {',
-             '  let (name, data, pixels, width, height, error) = match (index) {']
+             '  let (name, data, pixels, width, height, error) = match index {']
     for index, (name, payload, data, width, height, error) in enumerate(rows):
         lines.append(f'    {index} => ("{name}", "{payload.hex()}", "{data.hex()}", {width}, {height}, "{error}"),')
     lines.extend(['    _ => ("", "", "", 0, 0, ""),', '  };',
